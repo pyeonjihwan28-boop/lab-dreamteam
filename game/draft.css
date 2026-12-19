@@ -1178,3 +1178,24 @@ dialog.dlg:has(> .dlg-body > .dr-fpick) { width: min(640px, calc(100% - 32px)); 
 .dr-spinbtn.is-short { opacity: .55; }
 .dr-short { color: var(--gold, #ffd23f); }
 .dr-fpick-short { color: var(--gold, #ffd23f); font-weight: 800; }
+
+/* a card that is not in the 도감 yet: a NEW tab on its top right corner, once it is face up */
+.dr-newtag {
+  position: absolute;
+  z-index: 6;
+  top: -7px;
+  right: -6px;
+  padding: 2px 6px 1px;
+  border: 1.5px solid var(--dr-black);
+  background: var(--dr-paper);
+  color: var(--dr-black);
+  box-shadow: 2px 2px 0 var(--dr-black);
+  font: italic 900 13px/1 var(--dr-fn);
+  letter-spacing: .05em;
+  white-space: nowrap;
+  transform: rotate(8deg);
+  pointer-events: none;
+}
+.card.flip:not(.is-revealed) .dr-newtag { opacity: 0; }
+.card:disabled .dr-newtag { opacity: .8; }
+.fly-clone .dr-newtag { display: none; }

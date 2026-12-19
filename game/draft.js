@@ -726,11 +726,14 @@ class DraftScreen {
     const state = dis ? 'disabled' : sel ? 'selected' : '';
     const tier = rareTier(c);
     const final = !!(imp && imp.last);
-    const cls = ['dr-cs', dis && 'is-dis', sel && 'is-sel', c.mom && 'is-mom', tier && `is-rare is-${tier}`, final && 'is-final']
+    const cls = ['dr-cs', dis && 'is-dis', sel && 'is-sel', c.mom && 'is-mom', tier && `is-rare is-${tier}`, final && 'is-final', !L.has(this.app.save, id) && 'is-fresh']
       .filter(Boolean).join(' ');
     const badge = dis ? '자리 없음' : final ? `평점 ${imp.rating}` : '';
     let card = C.cardHTML(c, { size: this.cardSize, button: true, flip: true, state, badge, cls: 'dr-card' });
     if (tier) card = intoButton(card, tierTagHTML(tier));
+    // a card that is not in the 도감 yet wears a NEW tab here too (the user's request of 2026-12-20)
+    const fresh = !L.has(this.app.save, id);
+    if (fresh) card = intoButton(card, '<span class="dr-newtag" aria-hidden="true">NEW</span><span class="dr-sr">, 도감에 없는 새 카드</span>');
     if (imp) card = card.replace(/^<button /, `<button aria-describedby="dr-imp-${i}" `);
     return `<div class="${cls}" data-i="${i}" data-card="${esc(id)}" style="--i:${i}">`
       + `<div class="dr-cs-c">${card}</div>`
@@ -947,7 +950,7 @@ class DraftScreen {
       const anyDis = (cur.roll.cards || []).some((id) => !L.openSlotsFor(this.app.save, id).length);
       const last = filledCount(cur.slots) === SLOT_COUNT - 1;
       const how = last ? ' 카드에 적힌 평점은 그 카드를 놓고 마쳤을 때의 팀 평점이에요.' : ' 카드 아래 숫자는 놓았을 때 바뀌는 평균과 케미예요.';
-      el.innerHTML = `<span>${esc(where)}카드를 골라 빈 자리에 놓으세요.${how}${anyDis ? ' 자리 없는 카드는 고를 수 없어요.' : ''}</span>`;
+      el.innerHTML = `<span>${esc(where)}카드를 누르면 가장 좋은 자리에 바로 들어가요.${how}${anyDis ? ' 자리 없는 카드는 고를 수 없어요.' : ''}</span>`;
       return;
     }
     const n = filledCount(cur.slots);
@@ -1082,9 +1085,12 @@ class DraftScreen {
     if (!id) return;
     const open = L.openSlotsFor(this.app.save, id);
     if (!open.length) { this.sfx('error'); this.flashHint('이 카드는 놓을 자리가 없어요. 다른 카드를 골라 주세요.'); return; }
-    if (this.sel === id) { this.select(null); return; }
-    if (open.length === 1) { this.place(id, open[0]); return; }
-    this.select(id);
+    // One press places the card (the user's request of 2026-12-20: "그냥 자동으로 넣게 해 누르면", every
+    // position): with several open slots it goes to the best one - the highest team rating, then the
+    // highest chemistry, then the first (pickImpact). No slot is chosen by hand any more.
+    const imp = pickImpact(this.app.save, id);
+    const slot = imp && open.includes(imp.best) ? imp.best : open[0];
+    this.place(id, slot);
   }
 
   select(id) {

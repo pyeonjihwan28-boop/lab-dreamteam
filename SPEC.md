@@ -1476,6 +1476,16 @@ Layout: the buttons sit where the user's reference screenshot has them (their se
   `#tile-stadium` carries the count of waiting teams. The old `#tile-cup`, `.lb-hero` and `.lb-tile` are gone.
 
 ### 4.7 `draft.js` + `draft.css` (draft agent; prefix classes `dr-`)
+**Changed 2026-12-20 (the user's requests; where the text below differs, this paragraph holds).**
+- One press places a card: "DF 가 3자리 남앗으면 가각 자리를 선택해서 넣는데 그냥 자동으로 넣게 해 누르면", "다른 포지션도
+  마찬가지". `onCard` no longer selects a card with several open slots: it places it at once in the best one - the
+  highest team rating, then the highest chemistry, then the first open slot (`pickImpact(save, id).best`). The
+  "놓을 자리를 고르세요" bar and the glowing slots are not shown any more (their code is still there, unused). The hint
+  reads "카드를 누르면 가장 좋은 자리에 바로 들어가요."
+- An offered card that is not in the 도감 yet wears a NEW tab (`.dr-newtag`, top right, once the card is face up;
+  `.dr-cs.is-fresh`): "여기서도 새로운 카든엔 NEW표시 뜨게". It stands beside the "자리 없음" / "평점 N" band, not in
+  its place.
+
 ```js
 export const draftView = { id: 'draft', render(root, params, app), leave(app) }
 export function openFormationPicker(app)   // modal with the 4 formations (FORMATION_IDS order, `#dr-f-321` …): each a

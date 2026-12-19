@@ -326,6 +326,45 @@ check('no coins, no spin (never free): the draft waits, the button says why, coi
   t2.close();
 });
 
+check('draft: offered cards new to the 도감 wear NEW; one press places a card in its best open slot', async () => {
+  const save = L.newSave();
+  L.startDraft(save, '321', new Date());
+  let seed = 7;
+  const rng = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+  // spin until a card with several open slots is offered (a DF in 3-2-1 has three)
+  let roll = null, multi = null;
+  for (let k = 0; k < 50 && !multi; k++) {
+    save.current.roll = null;
+    roll = L.spin(save, {}, rng);
+    multi = roll.cards.find((id) => L.openSlotsFor(save, id).length >= 2) || null;
+  }
+  assert.ok(multi, 'a card with two or more open slots');
+  const owned = roll.cards.find((id) => id !== multi);
+  L.addCopy(save, owned); // one of the four is already in the 도감
+  const t = await boot(save);
+  assert.equal(t.view(), 'draft');
+  const tagOf = (id) => t.d.querySelector(`.dr-cs[data-card="${id}"] .dr-newtag`);
+  assert.ok(tagOf(multi), 'a card not in the 도감 wears NEW');
+  assert.equal(tagOf(owned), null, 'a card already in the 도감 does not');
+  assert.equal(t.d.querySelectorAll('#dr-cards .dr-newtag').length, 3);
+  // the best slot: the highest rating, then chemistry, then the first open one
+  const open = L.openSlotsFor(save, multi);
+  let best = null;
+  for (const slot of open) {
+    const slots = save.current.slots.slice(); slots[slot] = multi;
+    const st = L.teamStats(save.current.formation, slots);
+    if (!best || st.rating > best.st.rating || (st.rating === best.st.rating && st.chem > best.st.chem)) best = { slot, st };
+  }
+  t.click(`.dr-cs[data-card="${multi}"] .card`); await sleep(80);
+  const cur = t.stored().current;
+  assert.equal(cur.slots[best.slot], multi, 'placed at once, in the best slot');
+  assert.equal(cur.slots.filter(Boolean).length, 1);
+  assert.equal(cur.roll, null, 'the pick is made: no slot to choose');
+  assert.equal(t.d.querySelector('.dr-pickbar'), null);
+  assert.deepEqual(t.errors, []);
+  t.close();
+});
+
 let failed = 0;
 for (const [name, fn] of checks) {
   try { await fn(); console.log('ok   ' + name); } catch (e) { failed += 1; console.log('FAIL ' + name + '\n' + (e && e.stack ? e.stack.split('\n').slice(0, 8).join('\n') : e)); }
