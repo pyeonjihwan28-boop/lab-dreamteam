@@ -952,6 +952,18 @@
   .mt-best { grid-template-columns: minmax(0, 1fr) minmax(260px, 330px); gap: 36px; }
 }
 
+/* the 베스트 XI screen shows its squad bigger (the user's "여기서 스쿼드 더 키워", 2026-12-19); the pitch and its
+   cards scale with the width */
+.mt-bestxi .mt-bx .mt-best-pitch { width: min(100%, 440px); }
+@media (min-width: 680px) {
+  .mt-bestxi .mt-bx { grid-template-columns: minmax(0, 1fr) minmax(260px, 40%); }
+  .mt-bestxi .mt-bx .mt-best-pitch { width: min(100%, 460px); }
+}
+@media (min-width: 1100px) {
+  .mt-bestxi .mt-bx { grid-template-columns: minmax(0, 1fr) minmax(420px, 46%); }
+  .mt-bestxi .mt-bx .mt-best-pitch { width: min(100%, 600px); }
+}
+
 .mt-xi { display: grid; margin: 0; padding: 0; list-style: none; }
 .mt-xi li {
   display: grid;
