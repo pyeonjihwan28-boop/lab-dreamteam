@@ -1446,7 +1446,8 @@ Layout: the buttons sit where the user's reference screenshot has them (their se
   스카우트 (from 700 px; → 상점) and `#lob-coins` (coins and + → 상점).
 - Stage (`.lob-stage`, a 4-column, 4-row grid; the buttons are its direct children in this order): left
   `#tile-records` 기록실, `#tile-shop` 상점, `#tile-bestxi` 베스트 XI stacked, then `#tile-album` 도감 and `#tile-trade`
-  거래소 side by side (거래소 lies on the hero's bottom left); centre the poster art with the title and `#lob-star` 대표
+  거래소 side by side (거래소 lies on the hero's bottom left); centre the title and the poster art, which stands smaller at the hero's bottom right (half its height on a phone,
+  64 % from 700 px; the user's "얼굴 사진 더 작게"), and `#lob-star` 대표
   선수 at the bottom right (→ 베스트 XI; on a phone the card alone); right `#tile-special` (the special stadium open now
   with its countdown, two rows tall), `#tile-tour` 토너먼트, `#tile-stadium` 경기장.
 - Bottom: left `#tile-rewards` 보상 (wide; 출석, 미션, 업적 waiting) with `#tile-missions` 미션 beside it; centre
