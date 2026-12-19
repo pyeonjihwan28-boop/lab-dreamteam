@@ -1,0 +1,1724 @@
+// game/draft.js — the draft screen (SPEC §3.6–3.10, §4.7). Class prefix: dr-.
+// Formation picker, the squad reel (styled like the poster's "다음 경기" band),
+// the 4-card pack, placing players on the pitch, the result and the bonus penalty.
+// The pitch (#dr-pitch) and the panel (#dr-panel) are updated separately so
+// animations stay smooth. Namespace imports keep a missing export in another
+// module from breaking the whole app at link time.
+// Design pillars (docs/00-overview/design-pillars.md):
+//  P2 "매 픽이 결정이다" — every placeable card shows what placing it would do (평균 / 케미 change,
+//     the final 평점 on the last pick), and a selected card labels each candidate slot with its
+//     own chemistry change. Computed with logic.teamStats only, never with hard-coded ratings.
+//  P3 "뽑는 손맛" — 스타 / 레전드 reveals get a label, a ring burst and a sound (a legend also
+//     trembles face down first); static label only under reduced motion or 빠른 공개.
+//  P4 "계속 강해지는 내 팀" — a picked card goes into the 도감 at once (one more copy; the 도감 is the
+//     permanent collection), a card new to it wears a small NEW tab on the pitch, and the result
+//     says when the team became the 베스트 XI ("베스트 XI 갱신! 평점 86 → 91" + "베스트 XI 보기").
+// Spins cost coins (the user's rule of 2026-12-18, logic.SPIN_COST / spinCost): the spin and MOM
+// buttons show the price ("스핀 · 10"), "무료 스핀" + a line when the player has fewer coins than it
+// (never a dead end), rerolls show none; the picker says the rule once and the result's coin ledger
+// shows "스핀 비용" and what the draft left ("이번 판"). Every call is guarded for an older logic.js.
+
+import * as C from './components.js';
+import * as A from './art.js';
+import * as D from './data.js';
+import * as L from './logic.js';
+
+const SLOT_COUNT = 7;
+const REEL_MS = 1100;
+const REEL_FAST_MS = 250;
+const FLIP_STAGGER_MS = 140;
+const SVG_NS = 'http://www.w3.org/2000/svg';
+// Rare reveals: a short beat after a 스타 / 레전드 turns, and a legend's face-down tremble, all
+// taken from one budget so the pack is never held back more than ~0.6 s longer than usual.
+const RARE_BEAT_MS = { star: 220, leg: 420 };
+const RARE_EXTRA_MAX_MS = 600;
+const LEG_CHARGE_MS = 240;
+const RARE_FX_MS = 1500;
+
+const esc = (s) => C.esc(s == null ? '' : String(s));
+const fmt = (n) => C.fmt(n);
+function ic(name, size = 20) {
+  try { return A.icon(name, { size }); } catch (err) { return ''; }
+}
+const formationOf = (id) => D.FORMATIONS[id] || D.FORMATIONS['321'];
+const filledCount = (slots) => (slots || []).filter(Boolean).length;
+const emptySlots = () => Array(SLOT_COUNT).fill(null);
+
+function formationSummary(fid) {
+  const n = { FW: 0, MF: 0, DF: 0 };
+  for (const s of formationOf(fid).slots) if (s.pos in n) n[s.pos] += 1;
+  return `FW ${n.FW} · MF ${n.MF} · DF ${n.DF}`;
+}
+
+function coinSum(coins) {
+  const c = coins || {};
+  return (c.base || 0) + (c.rating || 0) + (c.chem || 0) + (c.fresh || 0) + (c.record || 0);
+}
+
+// Coins a penalty goal adds (§3.9: bonus = total − coins.record, as in logic.penalty): it doubles
+// the draft's reward coins; the coins the spins cost (result.spinSpent) do not come into it.
+function penaltyPrize(res) {
+  const c = res.coins || {};
+  const total = Number.isFinite(res.total) ? res.total : coinSum(c);
+  return Math.max(0, total - (c.record || 0));
+}
+
+/* ---------- spin price (the user's rule of 2026-12-18: "스핀한번 하는데도 코인들게") ---------- */
+
+// logic.spinCost(save) -> { cost, free }: what the next spin of the reel (spin button or MOM ticket)
+// takes from save.coins; free when the player has fewer coins than that, so a draft is never blocked.
+// Rerolls never cost coins. null when this logic.js has no spin price (an older build): no price shown.
+function spinPrice(save) {
+  if (typeof L.spinCost !== 'function') return null;
+  try {
+    const r = L.spinCost(save);
+    const cost = Math.round(Number(r && r.cost));
+    return cost > 0 ? { cost, free: !!(r && r.free) } : null;
+  } catch (err) {
+    console.error('[draft] spinCost', err);
+    return null;
+  }
+}
+
+// The price of one spin for the rule's own text (the formation picker), 0 when there is none.
+function spinCostEach(save) {
+  const n = Math.round(Number(L.SPIN_COST));
+  if (n > 0 && typeof L.spinCost === 'function') return n;
+  const p = spinPrice(save);
+  return p ? p.cost : 0;
+}
+
+// Coins this result's spins cost (result.spinSpent; a result saved before spins cost coins has none).
+function spinSpentOf(res) {
+  const n = Number(res && res.spinSpent);
+  return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
+}
+
+// "· [coin] 10" after the spin button's label; the hidden word makes it read "스핀 10 코인".
+function costTagHTML(cost) {
+  return `<span class="dr-cost"><i aria-hidden="true">·</i>${C.coinHTML(cost)}<span class="dr-sr">코인</span></span>`;
+}
+
+/* ---------- pick-impact preview (P2) ---------- */
+
+const signed = (n) => (n > 0 ? `+${n}` : n < 0 ? `−${Math.abs(n)}` : '±0');
+const trend = (n) => (n > 0 ? 'is-up' : n < 0 ? 'is-down' : 'is-zero');
+
+/**
+ * What placing `cardId` would do to the live team numbers, or null when it has no open slot.
+ * Every open fitting slot is tried on a copy of the slots with logic.teamStats; the best slot gives
+ * the highest team rating, then (rating ties are common mid-draft, the chem bonus moves in steps) the
+ * highest chemistry, then comes first in openSlotsFor's order.
+ * { best, first, last, avg, dAvg, dChem, rating, per:[{ slot, dChem }] }
+ */
+function pickImpact(save, cardId) {
+  const cur = save && save.current;
+  if (!cur || !Array.isArray(cur.slots)) return null;
+  const open = L.openSlotsFor(save, cardId);
+  if (!open.length) return null;
+  const before = L.teamStats(cur.formation, cur.slots);
+  const per = open.map((slot) => {
+    const slots = cur.slots.slice();
+    slots[slot] = cardId;
+    const st = L.teamStats(cur.formation, slots);
+    return { slot, st, dChem: st.chem - before.chem };
+  });
+  let best = per[0];
+  for (const p of per) {
+    if (p.st.rating > best.st.rating || (p.st.rating === best.st.rating && p.st.chem > best.st.chem)) best = p;
+  }
+  return {
+    best: best.slot,
+    first: before.filled === 0,
+    last: before.filled === SLOT_COUNT - 1,
+    avg: best.st.avgRounded,
+    dAvg: best.st.avgRounded - before.avgRounded,
+    dChem: best.dChem,
+    rating: best.st.rating,
+    per: per.map((p) => ({ slot: p.slot, dChem: p.dChem })),
+  };
+}
+
+function chipHTML(label, value, cls) {
+  return `<span class="dr-chip ${cls}"><span>${esc(label)}</span><b>${esc(value)}</b></span>`;
+}
+
+// Two chips under a card: the rounded average (absolute on the first pick: there is no average
+// yet) and the chemistry change. The final 평점 of the last pick rides on the card itself (badge).
+function impactHTML(imp) {
+  if (!imp) return '';
+  const avg = imp.first ? chipHTML('평균', imp.avg, 'is-abs') : chipHTML('평균', signed(imp.dAvg), trend(imp.dAvg));
+  return `<span class="dr-sr">놓으면 </span>${avg}${chipHTML('케미', signed(imp.dChem), trend(imp.dChem))}`;
+}
+
+/* ---------- rare reveal (P3) ---------- */
+
+function rareTier(card) {
+  return card && (card.tier === 'star' || card.tier === 'leg') ? card.tier : null;
+}
+
+function tierName(id) {
+  const t = (D.TIERS || []).find((x) => x.id === id);
+  return t ? t.name : id === 'leg' ? '레전드' : '스타';
+}
+
+// "스타!" / "레전드!" over the card's top edge; lives inside the card button so it lifts with it.
+function tierTagHTML(tier) {
+  return `<span class="dr-tier dr-tier--${tier}" aria-hidden="true">${esc(`${tierName(tier)}!`)}</span>`;
+}
+
+// Ring burst + sparks behind the card (transform / opacity only).
+function burstHTML(tier) {
+  const n = tier === 'leg' ? 10 : 6;
+  let sparks = '';
+  for (let k = 0; k < n; k++) sparks += `<i class="dr-spark" style="--a:${Math.round((360 * k) / n + (tier === 'leg' ? 18 : 30))}deg"></i>`;
+  return `<span class="dr-burst dr-burst--${tier}" aria-hidden="true"><i class="dr-bring"></i><i class="dr-bring"></i>${sparks}</span>`;
+}
+
+// Puts markup at the end of a button string from cardHTML (o.button), else after it.
+function intoButton(html, inner) {
+  return html.endsWith('</button>') ? `${html.slice(0, -9)}${inner}</button>` : html + inner;
+}
+
+/* ---------- reel items ---------- */
+
+const Q_LAB = '<div class="dr-ri dr-ri-q"><span class="dr-qmark" aria-hidden="true">?</span><b>연구실</b></div>';
+const Q_ED = '<div class="dr-ri dr-ri-q"><b>경기</b><span class="dr-rt dr-rt-q">?</span></div>';
+
+function labItemHTML(code) {
+  const lab = D.LAB[code];
+  if (!lab) return Q_LAB;
+  return `<div class="dr-ri dr-ri-lab">${A.emblemSVG(code, { size: 26 })}<b>${esc(lab.short)}</b></div>`;
+}
+
+function edItemHTML(sq) {
+  if (!sq) return Q_ED;
+  const rt = sq.edition === 'B'
+    ? '<span class="dr-rt dr-rt-B">대회 종합</span>'
+    : `<span class="dr-rt dr-rt-${esc(sq.result || 'D')}">${esc(sq.resultText)}</span>`;
+  return `<div class="dr-ri dr-ri-ed"><b>${esc(sq.label)}</b>${rt}</div>`;
+}
+
+function reelLabelHTML(mom) {
+  return mom
+    ? '<b class="dr-reel-k">MOM</b><i class="dr-reel-e">TICKET</i>'
+    : '<b class="dr-reel-k">스쿼드</b><i class="dr-reel-e">SPIN</i>';
+}
+
+const LEGEND_HTML = `<div class="dr-legend" aria-label="케미 연결">
+  <span><i class="dr-lg dr-lg-3" aria-hidden="true"></i>같은 스쿼드 +3</span>
+  <span><i class="dr-lg dr-lg-2" aria-hidden="true"></i>같은 연구실 +2</span>
+  <span><i class="dr-lg dr-lg-1" aria-hidden="true"></i>같은 경기 +1</span>
+</div>`;
+
+const KEYS_HTML = '<p class="dr-keys">단축키 <kbd>1</kbd>–<kbd>4</kbd> 카드 · <kbd>S</kbd> 스핀 · <kbd>R</kbd> 리롤 · <kbd>Esc</kbd> 취소</p>';
+
+/* ---------- view object ---------- */
+
+let live = null; // the DraftScreen currently mounted
+
+export const draftView = {
+  id: 'draft',
+  render(root, params, app) {
+    if (live) live.destroy();
+    live = new DraftScreen(root, app, params || {});
+    live.mount();
+  },
+  leave(app) {
+    if (!live) return;
+    const s = live;
+    live = null;
+    s.leave(app);
+  },
+};
+
+class DraftScreen {
+  constructor(root, app, params) {
+    this.root = root;
+    this.app = app;
+    this.params = params;
+    this.alive = true;
+    this.mode = 'empty';      // 'empty' | 'draft' | 'result'
+    this.busy = null;         // null | 'spin' | 'place'
+    this.spinKind = null;     // 'spin' | 'mom' | 'reroll' while busy === 'spin'
+    this.run = null;          // token of the running spin sequence
+    this.sel = null;          // selected card id (several open slots)
+    this.revealed = false;    // the current roll's cards are face up
+    this.cheer = { ids: new Set(), fanfare: false, reveal: false }; // rare cards celebrated this roll
+    this.res = null;          // Result shown in the result state
+    this.shownResult = null;  // save.lastResult object we displayed (cleared on leave)
+    this.cardSize = 'md';
+    this.timers = new Set();
+    this.ticks = new Set();
+    this.waiters = new Set();
+    this.reelAnims = new Set();
+    this.fxAnims = new Set();
+    this.raf = 0;
+    this.ro = null;
+    this.confettiEl = null;
+    this.onKey = this.onKey.bind(this);
+    this.onClick = this.onClick.bind(this);
+    this.onChange = this.onChange.bind(this);
+  }
+
+  /* ----- lifecycle ----- */
+
+  mount() {
+    this.root.onclick = this.onClick;
+    this.root.onchange = this.onChange;
+    document.addEventListener('keydown', this.onKey);
+    const save = this.app.save;
+    const cur = save.current;
+    if (cur && Array.isArray(cur.slots) && cur.slots.length === SLOT_COUNT && cur.slots.every(Boolean)) {
+      // A full team that was never scored (e.g. a reload between pick and finish).
+      const res = L.finishDraft(save, this.app.now());
+      this.app.commit();
+      this.showResult(res || save.lastResult, false);
+      return;
+    }
+    if (cur) { this.showDraft(); return; }
+    if (save.lastResult) { this.showResult(save.lastResult, false); return; }
+    this.showEmpty();
+  }
+
+  leave(app) {
+    const wasResult = this.mode === 'result';
+    const shown = this.shownResult;
+    this.destroy();
+    // Leaving the result state clears it — only if it is still the very result we
+    // showed (a replaced save, e.g. remote/import, is never touched here).
+    const save = app && app.save;
+    if (wasResult && shown && save && save.lastResult === shown) {
+      try { L.clearResult(save); app.commit(); } catch (err) { console.error(err); }
+    }
+  }
+
+  destroy() {
+    if (!this.alive) return;
+    this.alive = false;
+    this.run = null;
+    document.removeEventListener('keydown', this.onKey);
+    if (this.root.onclick === this.onClick) this.root.onclick = null;
+    if (this.root.onchange === this.onChange) this.root.onchange = null;
+    for (const t of this.timers) clearTimeout(t);
+    for (const t of this.ticks) clearTimeout(t);
+    this.timers.clear();
+    this.ticks.clear();
+    this.flushWaiters();
+    for (const a of [...this.reelAnims, ...this.fxAnims]) { try { a.cancel(); } catch (err) { /* gone */ } }
+    this.reelAnims.clear();
+    this.fxAnims.clear();
+    if (this.raf) cancelAnimationFrame(this.raf);
+    if (this.ro) { try { this.ro.disconnect(); } catch (err) { /* ignore */ } this.ro = null; }
+    if (this.confettiEl) { this.confettiEl.remove(); this.confettiEl = null; }
+  }
+
+  /* ----- small helpers ----- */
+
+  $(sel) { return this.root.querySelector(sel); }
+  $$(sel) { return [...this.root.querySelectorAll(sel)]; }
+  card(id) { return this.app.db.byId[id]; }
+  squad(id) { return this.app.db.squadById[id]; }
+
+  later(fn, ms) {
+    const t = setTimeout(() => { this.timers.delete(t); if (this.alive) fn(); }, ms);
+    this.timers.add(t);
+    return t;
+  }
+
+  // Resolves after ms, or at once when the running animation is skipped/destroyed.
+  sleep(ms) {
+    if (!(ms > 0) || !this.alive) return Promise.resolve();
+    return new Promise((resolve) => {
+      let t = 0;
+      const done = () => { clearTimeout(t); this.timers.delete(t); this.waiters.delete(done); resolve(); };
+      t = setTimeout(done, ms);
+      this.timers.add(t);
+      this.waiters.add(done);
+    });
+  }
+
+  flushWaiters() {
+    for (const w of [...this.waiters]) w();
+    this.waiters.clear();
+  }
+
+  clearTicks() {
+    for (const t of this.ticks) clearTimeout(t);
+    this.ticks.clear();
+  }
+
+  motion() {
+    return { reduced: !!this.app.reducedMotion, fast: !!(this.app.save.settings && this.app.save.settings.fast) };
+  }
+
+  sfx(name) { try { this.app.sfx(name); } catch (err) { /* sound is optional */ } }
+
+  /* ----- state: no draft yet ----- */
+
+  // The shell hands us a fresh `.view` scroll container; it is our layout root.
+  setMode(mode) {
+    this.mode = mode;
+    const cl = this.root.classList;
+    cl.add('dr');
+    cl.remove('dr--empty', 'dr--draft', 'dr--result');
+    cl.add(`dr--${mode}`);
+  }
+
+  showEmpty() {
+    this.setMode('empty');
+    const s = this.app.save.settings;
+    const fid = s && D.FORMATIONS[s.formation] ? s.formation : '321';
+    this.root.innerHTML = `
+      <div class="dr-top"><div class="dr-top-l"><span class="dr-slash" aria-hidden="true">///</span><h1 class="dr-top-h">드림팀 드래프트</h1></div><span class="dr-top-e" aria-hidden="true">DRAFT</span></div>
+      <div class="dr-main">
+        <div class="dr-pcol"><div class="dr-pbox" id="dr-pitch">${C.pitchHTML(fid, emptySlots(), { db: this.app.db })}</div></div>
+        <section class="dr-panel" id="dr-panel" aria-label="드래프트 시작">
+          <div class="dr-empty">
+            <p class="dr-empty-t">포메이션을 고르면 드래프트가 시작돼요.</p>
+            <p class="dr-empty-s">7라운드 동안 스핀으로 나온 카드 4장 중 1장씩 골라 7인 드림팀을 채워요.</p>
+            <button type="button" class="btn btn-primary btn-lg btn-block" data-act="formation">${ic('play', 22)}<span>포메이션 고르기</span></button>
+            <button type="button" class="btn btn-ghost btn-block" data-act="home">${ic('home', 20)}<span>로비로</span></button>
+          </div>
+          ${LEGEND_HTML}
+        </section>
+      </div>`;
+    this.later(() => { if (this.mode === 'empty') openFormationPicker(this.app); }, 0);
+  }
+
+  /* ----- state: drafting ----- */
+
+  showDraft() {
+    this.setMode('draft');
+    const save = this.app.save;
+    const cur = save.current;
+    const fast = !!(save.settings && save.settings.fast);
+    this.root.innerHTML = `
+      <div class="dr-top" id="dr-top"></div>
+      <div class="dr-main">
+        <div class="dr-pcol"><div class="dr-pbox" id="dr-pitch"></div></div>
+        <section class="dr-panel" id="dr-panel" aria-label="드래프트 진행">
+          <div class="dr-reel is-idle" id="dr-reel" role="status" aria-label="스핀 전">
+            <div class="dr-reel-lab" id="dr-reel-lab">${reelLabelHTML(false)}</div>
+            <div class="dr-reel-band">
+              <div class="dr-win" data-win="lab"><div class="dr-rs">${Q_LAB}</div></div>
+              <span class="dr-sep" aria-hidden="true"></span>
+              <div class="dr-win" data-win="ed"><div class="dr-rs">${Q_ED}</div></div>
+            </div>
+          </div>
+          <div class="dr-acts" id="dr-acts"></div>
+          <div class="dr-cards" id="dr-cards" role="group" aria-label="이번 라운드 카드"></div>
+          <div class="dr-hint" id="dr-hint" aria-live="polite"></div>
+          <div class="dr-foot">
+            <label class="switch dr-fast"><input type="checkbox" id="dr-fast"${fast ? ' checked' : ''}><span>빠른 공개</span></label>
+            <button type="button" class="btn btn-ghost btn-sm" data-act="odds">${ic('odds', 18)}<span>확률표</span></button>
+            <button type="button" class="btn btn-ghost btn-sm" data-act="home">${ic('home', 18)}<span>로비로</span></button>
+            <button type="button" class="btn btn-ghost btn-sm dr-abandon" id="dr-abandon" data-act="abandon">드래프트 포기</button>
+          </div>
+          ${LEGEND_HTML}
+          ${KEYS_HTML}
+        </section>
+      </div>`;
+    this.measureCards();
+    this.renderTop();
+    this.renderPitch();
+    if (cur.roll) {
+      this.setReel(cur.roll.squad, { mom: !!cur.roll.mom });
+      this.renderCards('now');
+    } else {
+      this.renderBacks('idle');
+    }
+    this.renderActs();
+    this.renderHint();
+    this.observeCards();
+  }
+
+  // Card size follows the width each of the 4 columns gets (md needs ~85 px).
+  measureCards() {
+    const el = this.$('#dr-cards');
+    if (!el) return false;
+    // content width: the row has side padding (room for reveal effects) that cards never use
+    const cs = getComputedStyle(el);
+    const w = el.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0);
+    if (!(w > 0)) return false;
+    const size = (w - 3 * 8) / 4 >= 84 ? 'md' : 'sm';
+    const changed = size !== this.cardSize;
+    this.cardSize = size;
+    return changed;
+  }
+
+  observeCards() {
+    const el = this.$('#dr-cards');
+    if (!el || typeof ResizeObserver !== 'function') return;
+    this.ro = new ResizeObserver(() => {
+      if (!this.alive || this.mode !== 'draft') return;
+      if (this.measureCards() && !this.busy && this.revealed && this.app.save.current && this.app.save.current.roll) {
+        this.renderCards('now');
+      }
+    });
+    this.ro.observe(el);
+  }
+
+  /* ----- top strip: formation, round, live stats ----- */
+
+  renderTop({ fid, slots, bump = false } = {}) {
+    const top = this.$('#dr-top');
+    const cur = this.app.save.current;
+    if (!top) return;
+    fid = fid || (cur && cur.formation);
+    slots = slots || (cur && cur.slots);
+    if (!fid || !slots) return;
+    const f = formationOf(fid);
+    const n = filledCount(slots);
+    const st = L.teamStats(fid, slots);
+    const round = Math.min(SLOT_COUNT, n + 1);
+    const pips = Array.from({ length: SLOT_COUNT }, (_, i) => `<i${i < n ? ' class="on"' : ''}></i>`).join('');
+    const charm = cur && cur.charm
+      ? `<span class="dr-charm">${ic('charm', 16)}<span>행운 부적</span></span>` : '';
+    top.innerHTML = `
+      <div class="dr-top-l">
+        <span class="dr-slash" aria-hidden="true">///</span>
+        <b class="dr-fname">${esc(f.name)}</b>
+        ${charm}
+      </div>
+      <div class="dr-round">
+        <span class="dr-pips" aria-hidden="true">${pips}</span>
+        <span class="dr-sr">라운드</span>
+        <b class="dr-round-n">${round}</b> <span class="dr-round-of">/ ${SLOT_COUNT}</span>
+      </div>
+      <div class="dr-live${bump ? ' is-bump' : ''}" id="dr-live">평균 <b>${n ? esc(st.avgRounded) : '–'}</b> · 케미 <b>${esc(st.chem)}</b> <em>(+${esc(st.chemBonus)})</em></div>`;
+  }
+
+  /* ----- pitch ----- */
+
+  renderPitch(fx = null) {
+    const box = this.$('#dr-pitch');
+    if (!box) return null;
+    const cur = this.app.save.current;
+    let fid;
+    let slots;
+    let interactive = false;
+    if (fx && fx.fid) { fid = fx.fid; slots = fx.slots; interactive = !!cur; }
+    else if (this.mode === 'draft' && cur) { fid = cur.formation; slots = cur.slots; interactive = true; }
+    else if (this.res) { fid = this.res.formation; slots = this.res.ids; }
+    else { fid = '321'; slots = emptySlots(); }
+    const st = L.teamStats(fid, slots);
+    const hl = this.sel && cur ? L.openSlotsFor(this.app.save, this.sel) : [];
+    box.innerHTML = C.pitchHTML(fid, slots, { db: this.app.db, interactive, highlight: hl, links: st.links })
+      + '<div class="dr-fx" aria-hidden="true"></div>';
+    box.classList.toggle('is-choosing', hl.length > 0);
+    if (hl.length) this.labelSlots(box, this.sel);
+    if (interactive && cur) this.markFresh(box, slots, cur.freshIds);
+    if (fx && fx.pop != null) this.placeFx(box, fid, fx.pop, st);
+    return st;
+  }
+
+  // Cards this draft brought into the 도감 for the first time wear a small NEW tab on the pitch
+  // (static: it is there under reduced motion too). A card placed twice gets it on both slots.
+  markFresh(box, slots, freshIds) {
+    const fresh = new Set(Array.isArray(freshIds) ? freshIds : []);
+    if (!fresh.size) return;
+    (slots || []).forEach((id, i) => {
+      if (!id || !fresh.has(id)) return;
+      const el = box.querySelector(`.slot[data-slot="${i}"]`);
+      if (!el || el.querySelector('.dr-fresh')) return;
+      el.classList.add('dr-is-fresh');
+      el.insertAdjacentHTML('beforeend', '<span class="dr-fresh" aria-hidden="true">NEW</span>');
+      const al = el.getAttribute('aria-label');
+      if (al) el.setAttribute('aria-label', `${al}, 도감에 새로 들어온 카드`);
+    });
+  }
+
+  // A selected card: each glowing slot shows the chemistry change of placing it there (P2).
+  labelSlots(box, cardId) {
+    const imp = pickImpact(this.app.save, cardId);
+    if (!imp) return;
+    for (const p of imp.per) {
+      const el = box.querySelector(`.slot[data-slot="${p.slot}"]`);
+      const ring = el && el.querySelector('.slot-ring');
+      if (!ring) continue;
+      el.classList.add('dr-has-gain');
+      ring.insertAdjacentHTML('beforeend',
+        `<span class="dr-sgain ${trend(p.dChem)}" aria-hidden="true"><span>케미</span><b>${esc(signed(p.dChem))}</b></span>`);
+      const al = el.getAttribute('aria-label');
+      if (al) el.setAttribute('aria-label', `${al}, 케미 ${signed(p.dChem)}`);
+    }
+  }
+
+  // Pop the new player, ring burst, fade in the new chemistry lines, "+N 케미".
+  placeFx(box, fid, slotIdx, st) {
+    if (this.app.reducedMotion) return;
+    const slotEl = box.querySelector(`[data-slot="${slotIdx}"]`);
+    const inner = slotEl && (slotEl.querySelector('.mini') || slotEl.firstElementChild);
+    if (inner) inner.classList.add('dr-pop');
+    const fresh = (st.links || []).filter((l) => (l.a === slotIdx || l.b === slotIdx) && l.score > 0);
+    this.markNewLinks(box, fid, fresh);
+    const gain = fresh.reduce((s, l) => s + l.score, 0);
+    const pos = formationOf(fid).slots[slotIdx];
+    const layer = box.querySelector('.dr-fx');
+    if (!layer || !pos) return;
+    const at = `left:${pos.x}%;top:${pos.y}%`;
+    layer.innerHTML = `<span class="dr-ring" style="${at}"></span>`
+      + (gain > 0 ? `<span class="dr-gain" style="${at}">케미 +${gain}</span>` : '');
+    this.later(() => { if (layer.isConnected) layer.innerHTML = ''; }, 1500);
+  }
+
+  // Finds the chem-line elements (<line class="pitch-link link-N">) of the given
+  // links by their end points in the 100×120 pitch space and fades them in.
+  markNewLinks(box, fid, links) {
+    if (!links.length) return;
+    const f = formationOf(fid);
+    const pt = (i) => ({ x: f.slots[i].x, y: f.slots[i].y * 1.2 });
+    const near = (ax, ay, p) => Math.abs(ax - p.x) < 1.2 && Math.abs(ay - p.y) < 1.2;
+    for (const el of box.querySelectorAll('.pitch-links .pitch-link')) {
+      if (el.tagName.toLowerCase() !== 'line') continue;
+      const x1 = +el.getAttribute('x1'); const y1 = +el.getAttribute('y1');
+      const x2 = +el.getAttribute('x2'); const y2 = +el.getAttribute('y2');
+      for (const l of links) {
+        const pa = pt(l.a); const pb = pt(l.b);
+        if ((near(x1, y1, pa) && near(x2, y2, pb)) || (near(x1, y1, pb) && near(x2, y2, pa))) {
+          el.classList.add('dr-link-new');
+          break;
+        }
+      }
+    }
+  }
+
+  /* ----- reel ----- */
+
+  setReelLabel(mom) {
+    const lab = this.$('#dr-reel-lab');
+    if (lab) lab.innerHTML = reelLabelHTML(mom);
+    const reel = this.$('#dr-reel');
+    if (reel) reel.classList.toggle('is-mom', !!mom);
+  }
+
+  cancelReel() {
+    for (const a of this.reelAnims) { try { a.cancel(); } catch (err) { /* gone */ } }
+    this.reelAnims.clear();
+  }
+
+  // Shows a squad (or "?") at rest in both windows.
+  setReel(squadId, { mom = false, idle = false } = {}) {
+    const reel = this.$('#dr-reel');
+    if (!reel) return;
+    const sq = squadId ? this.squad(squadId) : null;
+    const sl = reel.querySelector('[data-win="lab"] .dr-rs');
+    const se = reel.querySelector('[data-win="ed"] .dr-rs');
+    if (sl) sl.innerHTML = sq ? labItemHTML(sq.lab) : Q_LAB;
+    if (se) se.innerHTML = edItemHTML(sq);
+    this.cancelReel();
+    this.reelSquad = sq ? sq.id : null;
+    this.setReelLabel(mom);
+    reel.classList.remove('is-spinning');
+    reel.classList.toggle('is-landed', !!sq && !idle);
+    reel.classList.toggle('is-idle', !sq || idle);
+    const lab = sq && D.LAB[sq.lab];
+    reel.setAttribute('aria-label', sq && lab
+      ? `스핀 결과: ${lab.name} ${sq.label}${sq.resultText ? ' ' + sq.resultText : ''}` : '스핀 전');
+  }
+
+  fillerLabs(n, finalLab) {
+    const codes = D.LABS.map((l) => l.code);
+    const out = [];
+    let prev = null;
+    for (let i = 0; i < n; i++) {
+      const pool = codes.filter((c) => c !== prev && (i < n - 1 || c !== finalLab));
+      prev = pool[Math.floor(Math.random() * pool.length)];
+      out.push(labItemHTML(prev));
+    }
+    return out;
+  }
+
+  fillerEds(n, finalSq) {
+    const all = this.app.db.squads;
+    const out = [];
+    let prev = null;
+    for (let i = 0; i < n; i++) {
+      let s = all[Math.floor(Math.random() * all.length)];
+      for (let k = 0; k < 6 && s && (s.label === prev || (i === n - 1 && s.label === finalSq.label)); k++) {
+        s = all[Math.floor(Math.random() * all.length)];
+      }
+      prev = s && s.label;
+      out.push(edItemHTML(s));
+    }
+    return out;
+  }
+
+  // Scrolls one window's strip through fillers and lands on finalHTML.
+  rollWindow(win, fillers, finalHTML, dur, withTicks) {
+    const strip = win && win.querySelector('.dr-rs');
+    if (!strip || !strip.animate) return Promise.resolve();
+    const first = strip.firstElementChild ? strip.firstElementChild.outerHTML : '';
+    // one spare item after the target so the small overshoot never shows a gap
+    strip.innerHTML = first + fillers.join('') + finalHTML + fillers[0];
+    const h = (strip.firstElementChild && strip.firstElementChild.getBoundingClientRect().height) || 48;
+    const n = strip.children.length - 2;
+    const dist = n * h;
+    let anim;
+    try {
+      anim = strip.animate([
+        { transform: 'translateY(0px)', easing: 'cubic-bezier(.16,.72,.3,1)' },
+        { transform: `translateY(${-(dist + h * 0.2)}px)`, offset: 0.88, easing: 'ease-in-out' },
+        { transform: `translateY(${-dist}px)` },
+      ], { duration: dur, fill: 'forwards' });
+    } catch (err) { return Promise.resolve(); }
+    this.reelAnims.add(anim);
+    if (withTicks) this.scheduleTicks(n, dur * 0.88);
+    return anim.finished.then(() => {}, () => {});
+  }
+
+  scheduleTicks(n, total) {
+    let last = -1e9;
+    for (let k = 1; k <= n; k++) {
+      const t = (1 - Math.cbrt(1 - k / n)) * total;
+      if (t - last < 55) continue;
+      last = t;
+      const id = setTimeout(() => {
+        this.ticks.delete(id);
+        if (this.alive && this.busy === 'spin') this.sfx('tick');
+      }, t);
+      this.ticks.add(id);
+    }
+  }
+
+  async spinReel(roll, dur, run) {
+    const reel = this.$('#dr-reel');
+    const sq = this.squad(roll.squad);
+    if (!reel || !sq) return;
+    this.setReelLabel(!!roll.mom);
+    reel.classList.remove('is-landed', 'is-idle');
+    reel.classList.add('is-spinning');
+    const long = dur >= 600;
+    const p1 = this.rollWindow(reel.querySelector('[data-win="lab"]'), this.fillerLabs(long ? 11 : 4, sq.lab),
+      labItemHTML(sq.lab), dur * 0.8, true);
+    const p2 = this.rollWindow(reel.querySelector('[data-win="ed"]'), this.fillerEds(long ? 15 : 5, sq),
+      edItemHTML(sq), dur, false);
+    await p1;
+    if (this.run !== run) return;
+    if (long) this.sfx('tick');
+    await p2;
+  }
+
+  /* ----- the 4 cards ----- */
+
+  // Face-down placeholders while no roll is showing (the closed "pack").
+  renderBacks(state = 'idle', deal = false) {
+    const el = this.$('#dr-cards');
+    if (!el) return;
+    el.className = `dr-cards is-${state}`;
+    let html = '';
+    for (let i = 0; i < 4; i++) {
+      // the empty .dr-imp keeps the row as tall as with the impact chips, so nothing jumps
+      html += `<div class="dr-cs dr-cs-back${deal ? ' is-deal' : ''}" data-i="${i}" style="--i:${i}"><div class="dr-back" aria-hidden="true">${A.cardBackSVG()}</div><div class="dr-imp" aria-hidden="true"></div></div>`;
+    }
+    el.innerHTML = html;
+  }
+
+  // One pack card: the card (+ the rare label inside its button) in .dr-cs-c, and under it the
+  // pick-impact chips. The last pick also shows the final team rating on the card ("평점 86").
+  cardSlotHTML(id, i) {
+    const c = this.card(id);
+    if (!c) return `<div class="dr-cs dr-cs-none" data-i="${i}"></div>`;
+    const imp = pickImpact(this.app.save, id);
+    const dis = !imp;
+    const sel = this.sel === id;
+    const state = dis ? 'disabled' : sel ? 'selected' : '';
+    const tier = rareTier(c);
+    const final = !!(imp && imp.last);
+    const cls = ['dr-cs', dis && 'is-dis', sel && 'is-sel', c.mom && 'is-mom', tier && `is-rare is-${tier}`, final && 'is-final']
+      .filter(Boolean).join(' ');
+    const badge = dis ? '자리 없음' : final ? `평점 ${imp.rating}` : '';
+    let card = C.cardHTML(c, { size: this.cardSize, button: true, flip: true, state, badge, cls: 'dr-card' });
+    if (tier) card = intoButton(card, tierTagHTML(tier));
+    if (imp) card = card.replace(/^<button /, `<button aria-describedby="dr-imp-${i}" `);
+    return `<div class="${cls}" data-i="${i}" data-card="${esc(id)}" style="--i:${i}">`
+      + `<div class="dr-cs-c">${card}</div>`
+      + `<div class="dr-imp" id="dr-imp-${i}">${impactHTML(imp)}</div>`
+      + '</div>';
+  }
+
+  // mode 'now' = face up at once; 'flip' = face down, flipSequence() turns them.
+  renderCards(mode = 'now') {
+    const el = this.$('#dr-cards');
+    const cur = this.app.save.current;
+    if (!el || !cur || !cur.roll) return;
+    el.className = 'dr-cards is-cards';
+    const ids = cur.roll.cards || [];
+    let html = '';
+    for (let i = 0; i < 4; i++) html += ids[i] ? this.cardSlotHTML(ids[i], i) : `<div class="dr-cs dr-cs-none" data-i="${i}"></div>`;
+    el.innerHTML = html;
+    if (mode === 'now') {
+      for (const w of this.$$('#dr-cards .dr-cs[data-card]')) this.revealOne(w, true);
+      this.revealed = true;
+    }
+  }
+
+  // Turns a card face up; its impact chips (.dr-imp) come with it (is-up).
+  revealOne(w, instant) {
+    const cardEl = w.querySelector('.card');
+    if (!cardEl) return;
+    if (instant) {
+      cardEl.classList.add('is-instant', 'is-revealed');
+      w.classList.add('is-instant', 'is-up');
+      void cardEl.offsetWidth; // commit the instant state before transitions come back
+      cardEl.classList.remove('is-instant');
+      w.classList.remove('is-instant');
+    } else {
+      cardEl.classList.add('is-revealed');
+      w.classList.add('is-up');
+    }
+  }
+
+  // Selection changed: swap only the affected cards' markup (face up, no flip).
+  updateCardStates() {
+    for (const w of this.$$('#dr-cards .dr-cs[data-card]')) {
+      const id = w.dataset.card;
+      const want = this.sel === id;
+      if (w.classList.contains('is-sel') === want) continue;
+      const tmp = document.createElement('div');
+      tmp.innerHTML = this.cardSlotHTML(id, +w.dataset.i);
+      const next = tmp.firstElementChild;
+      if (!next) continue;
+      w.replaceWith(next);
+      this.revealOne(next, true);
+    }
+  }
+
+  cardWrap(id) {
+    return this.$$('#dr-cards .dr-cs[data-card]').find((w) => w.dataset.card === id) || null;
+  }
+
+  // MOM card: pop, green ring and a "MOM" stamp. On a 스타 / 레전드 card the stamp rises from the
+  // card's middle (CSS) so it never collides with the rare label on the top edge, and a legend
+  // fanfare already playing for this pack replaces the 'record' jingle.
+  momFlourish(w) {
+    if (this.app.reducedMotion || !w) return;
+    w.classList.remove('is-momfx');
+    void w.offsetWidth;
+    w.classList.add('is-momfx');
+    (w.querySelector('.dr-cs-c') || w).insertAdjacentHTML('beforeend', '<span class="dr-momtag" aria-hidden="true">MOM</span>');
+    if (!this.cheer.fanfare) this.sfx('record');
+    this.later(() => {
+      w.classList.remove('is-momfx');
+      const t = w.querySelector('.dr-momtag');
+      if (t) t.remove();
+    }, 1300);
+  }
+
+  resetCheer() {
+    this.cheer = { ids: new Set(), fanfare: false, reveal: false };
+  }
+
+  // Rare reveal (P3) of one card, once per roll. animate: label pop, ring burst and sparks behind
+  // the card (never under reduced motion); otherwise the static label in the markup is all.
+  // Sound: 'fanfare' for a legend (one per roll); 'reveal' for a star when no flip played it.
+  cheerCard(w, animate) {
+    const id = w && w.dataset.card;
+    const tier = id ? rareTier(this.card(id)) : null;
+    if (!tier || this.cheer.ids.has(id)) return;
+    this.cheer.ids.add(id);
+    const motion = !!animate && !this.app.reducedMotion;
+    if (motion) {
+      const box = w.querySelector('.dr-cs-c');
+      w.classList.remove('is-rarefx');
+      void w.offsetWidth;
+      w.classList.add('is-rarefx');
+      if (box) box.insertAdjacentHTML('afterbegin', burstHTML(tier));
+      this.later(() => {
+        w.classList.remove('is-rarefx');
+        for (const b of w.querySelectorAll('.dr-burst')) b.remove();
+      }, RARE_FX_MS);
+    }
+    if (tier === 'leg' && !this.cheer.fanfare) {
+      this.cheer.fanfare = true;
+      if (motion) this.later(() => this.sfx('fanfare'), 170); else this.sfx('fanfare');
+    } else if (tier === 'star' && !motion && !this.cheer.fanfare && !this.cheer.reveal) {
+      this.cheer.reveal = true;
+      this.sfx('reveal');
+    }
+  }
+
+  // Cards shown at once (빠른 공개, reduced motion, a skipped reveal): the rare ones not celebrated
+  // yet get the static treatment; legends first so one fanfare covers the pack.
+  cheerRest() {
+    const ws = this.$$('#dr-cards .dr-cs.is-rare[data-card]').filter((w) => !this.cheer.ids.has(w.dataset.card));
+    ws.sort((a, b) => Number(b.classList.contains('is-leg')) - Number(a.classList.contains('is-leg')));
+    for (const w of ws) this.cheerCard(w, false);
+  }
+
+  async flipSequence(run) {
+    const ws = this.$$('#dr-cards .dr-cs[data-card]');
+    let extra = RARE_EXTRA_MAX_MS; // what rare beats may add to the whole sequence
+    await this.sleep(90);
+    for (const w of ws) {
+      if (this.run !== run) return;
+      const tier = rareTier(this.card(w.dataset.card));
+      if (tier === 'leg' && extra >= LEG_CHARGE_MS) {
+        // a legend trembles face down for a moment before it turns
+        extra -= LEG_CHARGE_MS;
+        w.classList.add('is-charge');
+        await this.sleep(LEG_CHARGE_MS);
+        w.classList.remove('is-charge');
+        if (this.run !== run) return;
+      }
+      this.revealOne(w, false);
+      this.sfx('reveal');
+      if (tier) this.cheerCard(w, true);
+      if (w.classList.contains('is-mom')) this.later(() => this.momFlourish(w), 260);
+      let beat = FLIP_STAGGER_MS;
+      if (tier) {
+        const b = Math.min(extra, RARE_BEAT_MS[tier] || 0);
+        extra -= b;
+        beat += b;
+      }
+      await this.sleep(beat);
+    }
+    await this.sleep(420);
+  }
+
+  /* ----- buttons + hint ----- */
+
+  renderActs() {
+    const el = this.$('#dr-acts');
+    if (!el) return;
+    const save = this.app.save;
+    const cur = save.current;
+    if (!cur) { el.innerHTML = ''; return; }
+    const spinning = this.busy === 'spin';
+    const busy = !!this.busy;
+    if (this.sel && !busy) {
+      el.innerHTML = '<p class="dr-pickbar" role="status"><i aria-hidden="true">///</i><span>놓을 자리를 고르세요</span></p>'
+        + '<button type="button" class="btn btn-ghost dr-cancel" data-act="cancel">취소</button>';
+      return;
+    }
+    const showSpin = (!cur.roll && !spinning) || this.busy === 'place' || (spinning && this.spinKind !== 'reroll');
+    if (showSpin) {
+      const mom = (save.inv && save.inv.mom) | 0;
+      // Every spin costs coins (spinCost), MOM-ticket spins too: "스핀 · [coin] 10", or "무료 스핀" and a
+      // line saying why when the player has fewer coins than the price. Rerolls show no coin price.
+      const price = spinPrice(save);
+      const freeSpin = !!(price && price.free);
+      let label = '<span class="dr-spin-t">스핀</span>';
+      if (spinning) label = '<span class="dr-spin-t">스핀 중</span>';
+      else if (freeSpin) label = '<span class="dr-spin-t">무료 스핀</span>';
+      else if (price) label += costTagHTML(price.cost);
+      // The note goes with the idle spin button only: it never moves the cards while they spin or fly.
+      const note = freeSpin && !busy;
+      const momCost = !price ? ''
+        : freeSpin ? '<span class="dr-mom-c is-free">무료</span>'
+          : `<span class="dr-mom-c">${C.coinHTML(price.cost)}<span class="dr-sr">코인</span></span>`;
+      el.innerHTML = `<button type="button" id="dr-spin" class="btn btn-primary btn-lg dr-spinbtn${spinning ? ' is-spinning' : ''}${freeSpin ? ' is-free' : ''}" data-act="spin"${note ? ' aria-describedby="dr-free"' : ''}${busy ? ' disabled' : ''}>${ic('spin', 24)}${label}</button>`
+        + (spinning
+          ? '<button type="button" class="btn btn-ghost dr-skip" data-act="skip">바로 공개</button>'
+          : mom > 0
+            ? `<button type="button" id="dr-mom" class="btn btn-dark dr-mombtn${momCost ? ' has-cost' : ''}" data-act="mom"${busy ? ' disabled' : ''}><span class="dr-mom-t"><span class="mom-box">MOM</span> 스핀 (${mom})</span>${momCost}</button>`
+            : '')
+        + (note
+          ? `<p class="dr-free" id="dr-free">${ic('coin', 18)}<span>${esc(`코인이 ${fmt(price.cost)} 미만이라 이번 스핀은 무료예요`)}</span></p>`
+          : '');
+      return;
+    }
+    const free = cur.freeRerolls | 0;
+    const tix = (save.inv && save.inv.reroll) | 0;
+    const label = free > 0 ? `리롤 · 무료 ${free}` : `리롤 · 티켓 ${tix}`;
+    const can = !spinning && L.canReroll(save);
+    el.innerHTML = `<button type="button" id="dr-reroll" class="btn btn-ghost btn-lg dr-rerollbtn${spinning ? ' is-spinning' : ''}" data-act="reroll"${can ? '' : ' disabled'}>${ic('reroll', 22)}<span>${esc(label)}</span></button>`
+      + (spinning ? '<button type="button" class="btn btn-ghost dr-skip" data-act="skip">바로 공개</button>' : '');
+  }
+
+  renderHint(text = null) {
+    const el = this.$('#dr-hint');
+    const cur = this.app.save.current;
+    if (!el) return;
+    el.classList.remove('is-pick', 'is-warn');
+    if (text) { el.innerHTML = `<span>${esc(text)}</span>`; el.classList.add('is-warn'); return; }
+    if (!cur) { el.innerHTML = ''; return; }
+    if (this.busy === 'spin') { el.innerHTML = '<span>스쿼드를 뽑는 중…</span>'; return; }
+    if (this.busy === 'place') { el.innerHTML = ''; return; }
+    if (this.sel) {
+      const c = this.card(this.sel);
+      el.innerHTML = `<span>${esc(c ? `${c.name} (${c.pos} ${c.ovr})` : '')} — 빛나는 자리를 누르면 놓여요. 자리마다 오르는 케미가 적혀 있어요. 같은 스쿼드·연구실 선수 옆이면 케미가 올라요.</span>`;
+      return;
+    }
+    if (cur.roll) {
+      const sq = this.squad(cur.roll.squad);
+      const lab = sq && D.LAB[sq.lab];
+      const where = sq && lab ? `${lab.short} ${sq.label}${sq.resultText ? ' ' + sq.resultText : ''} · ` : '';
+      const anyDis = (cur.roll.cards || []).some((id) => !L.openSlotsFor(this.app.save, id).length);
+      const last = filledCount(cur.slots) === SLOT_COUNT - 1;
+      const how = last ? ' 카드에 적힌 평점은 그 카드를 놓고 마쳤을 때의 팀 평점이에요.' : ' 카드 아래 숫자는 놓았을 때 바뀌는 평균과 케미예요.';
+      el.innerHTML = `<span>${esc(where)}카드를 골라 빈 자리에 놓으세요.${how}${anyDis ? ' 자리 없는 카드는 고를 수 없어요.' : ''}</span>`;
+      return;
+    }
+    const n = filledCount(cur.slots);
+    el.innerHTML = `<span>${n === 0
+      ? '스핀해서 첫 스쿼드를 뽑으세요. 나온 카드 4장 중 1장을 골라 자리를 채워요.'
+      : `스핀해서 ${n + 1}라운드 스쿼드를 뽑으세요.`}</span>`;
+  }
+
+  flashHint(text) {
+    this.renderHint(text);
+    clearTimeout(this.hintT);
+    this.hintT = this.later(() => this.renderHint(), 1800);
+  }
+
+  focusMain() {
+    const ae = document.activeElement;
+    if (ae && ae !== document.body && ae.isConnected && this.root.contains(ae)) return;
+    const b = this.$('#dr-acts button:not([disabled])');
+    if (b) { try { b.focus({ preventScroll: true }); } catch (err) { /* ignore */ } }
+  }
+
+  /* ----- spin / reroll ----- */
+
+  doSpin(mom = false) {
+    if (this.busy === 'spin') { this.finishNow(); return; }
+    if (this.busy) return;
+    const save = this.app.save;
+    const cur = save.current;
+    if (!cur || cur.roll) return;
+    if (mom && !(((save.inv && save.inv.mom) | 0) > 0)) return;
+    const coinsBefore = Number(save.coins) || 0;
+    const roll = L.spin(save, { mom });
+    if (!roll) { this.sfx('error'); this.app.toast('지금은 스핀할 수 없어요', { kind: 'bad' }); return; }
+    if ((Number(save.coins) || 0) < coinsBefore) this.sfx('pay'); // the spin's coins leave (ui-sound 'pay')
+    this.app.commit();
+    this.playRoll(mom ? 'mom' : 'spin');
+  }
+
+  doReroll() {
+    if (this.busy) return;
+    const save = this.app.save;
+    if (!save.current || !save.current.roll) return;
+    if (!L.canReroll(save)) { this.sfx('error'); this.flashHint('리롤할 수 있는 횟수가 없어요. 상점에서 리롤 티켓을 살 수 있어요.'); return; }
+    const roll = L.reroll(save);
+    if (!roll) { this.sfx('error'); return; }
+    this.app.commit();
+    this.playRoll('reroll');
+  }
+
+  async playRoll(kind) {
+    const cur = this.app.save.current;
+    if (!cur || !cur.roll) return;
+    const roll = cur.roll;
+    const run = {};
+    this.run = run;
+    this.busy = 'spin';
+    this.spinKind = kind;
+    this.sel = null;
+    this.revealed = false;
+    this.resetCheer();
+    const { reduced, fast } = this.motion();
+    this.renderActs();
+    this.renderHint();
+    this.renderPitch();
+    if (reduced) { this.completeRoll(); return; }
+    if (kind === 'reroll') {
+      for (const w of this.$$('#dr-cards .dr-cs')) w.classList.add('is-out');
+      await this.sleep(fast ? 60 : 170);
+      if (this.run !== run) return;
+    }
+    this.renderBacks('spinning', kind === 'reroll');
+    this.sfx('spin');
+    await this.spinReel(roll, fast ? REEL_FAST_MS : REEL_MS, run);
+    if (this.run !== run) return;
+    this.sfx('stop');
+    this.setReel(roll.squad, { mom: !!roll.mom });
+    if (fast) {
+      this.renderCards('now');
+      this.cheerRest(); // static rare label + sound (before the MOM flourish, which yields to a fanfare)
+      const m = this.$('#dr-cards .dr-cs.is-mom');
+      if (m) this.momFlourish(m);
+      this.completeRoll();
+      return;
+    }
+    this.renderCards('flip');
+    await this.flipSequence(run);
+    if (this.run !== run) return;
+    this.completeRoll();
+  }
+
+  // Ends the spin sequence now (also used to skip it): reel landed, cards face up.
+  completeRoll() {
+    const cur = this.app.save.current;
+    this.run = null;
+    this.clearTicks();
+    this.flushWaiters();
+    this.busy = null;
+    this.spinKind = null;
+    if (!cur || !cur.roll) { this.renderActs(); this.renderHint(); return; }
+    this.setReel(cur.roll.squad, { mom: !!cur.roll.mom });
+    // Reuse the dealt cards only if they are this roll's (a reroll under reduced motion, or a
+    // skip during a reroll's fade-out, still shows the previous roll's cards).
+    const ws = this.$$('#dr-cards .dr-cs[data-card]');
+    const ids = cur.roll.cards || [];
+    const current = ws.length === ids.length
+      && ws.every((w, i) => w.dataset.card === ids[i] && !w.classList.contains('is-out'));
+    if (!current) this.renderCards('now');
+    else ws.forEach((w) => this.revealOne(w, true));
+    this.revealed = true;
+    for (const w of this.$$('#dr-cards .dr-cs.is-charge')) w.classList.remove('is-charge');
+    this.cheerRest(); // rare cards that did not get their animated reveal (reduced motion, skipped)
+    this.renderActs();
+    this.renderHint();
+    this.focusMain();
+  }
+
+  finishNow() {
+    if (this.busy !== 'spin') return;
+    this.completeRoll();
+  }
+
+  /* ----- picking ----- */
+
+  onCard(i) {
+    if (this.busy === 'spin') this.finishNow();
+    if (this.busy) return;
+    const cur = this.app.save.current;
+    if (!cur || !cur.roll) return;
+    const id = (cur.roll.cards || [])[i];
+    if (!id) return;
+    const open = L.openSlotsFor(this.app.save, id);
+    if (!open.length) { this.sfx('error'); this.flashHint('이 카드는 놓을 자리가 없어요. 다른 카드를 골라 주세요.'); return; }
+    if (this.sel === id) { this.select(null); return; }
+    if (open.length === 1) { this.place(id, open[0]); return; }
+    this.select(id);
+  }
+
+  select(id) {
+    if (this.sel === id) return;
+    this.sel = id;
+    this.sfx('click');
+    this.updateCardStates();
+    this.renderPitch();
+    this.renderActs();
+    this.renderHint();
+  }
+
+  onSlot(i) {
+    if (this.busy) return;
+    const cur = this.app.save.current;
+    if (!cur) return;
+    if (this.sel) {
+      if (L.openSlotsFor(this.app.save, this.sel).includes(i)) { this.place(this.sel, i); return; }
+      this.sfx('error');
+      this.flashHint('초록색으로 빛나는 자리에 놓을 수 있어요.');
+      return;
+    }
+    const id = cur.slots[i];
+    // A picked card is in the 도감 from the moment it is picked (logic.pick adds its copy), so its
+    // detail always opens on the collected page.
+    if (id && L.has(this.app.save, id)) this.app.openModal('card', id);
+  }
+
+  async place(cardId, slot) {
+    if (this.busy) return;
+    const app = this.app;
+    const save = app.save;
+    const cur = save.current;
+    if (!cur || !cur.roll) return;
+    const fid = cur.formation;
+    const wrap = this.cardWrap(cardId);
+    const fromEl = wrap && wrap.querySelector('.card');
+    const toEl = this.$(`#dr-pitch [data-slot="${slot}"]`);
+    const r = L.pick(save, cardId, slot);
+    if (!r || !r.ok) {
+      this.sfx('error');
+      app.toast((r && r.reason) || '여기에는 놓을 수 없어요', { kind: 'bad' });
+      return;
+    }
+    const slots = cur.slots.slice();
+    const result = r.complete ? L.finishDraft(save, app.now()) : null;
+    app.commit();
+    this.sel = null;
+    this.busy = 'place';
+    this.revealed = false;
+    this.renderActs();
+    this.renderHint();
+    let flight = null;
+    try { flight = app.fly(fromEl, toEl); } catch (err) { flight = null; }
+    for (const w of this.$$('#dr-cards .dr-cs')) w.classList.add(w === wrap ? 'is-flying' : 'is-out');
+    try { await flight; } catch (err) { /* animation only */ }
+    if (!this.alive) return;
+    this.sfx('place');
+    this.renderPitch({ fid, slots, pop: slot });
+    this.renderTop({ fid, slots, bump: true });
+    if (result) {
+      await this.sleep(app.reducedMotion ? 0 : 750);
+      if (!this.alive) return;
+      this.showResult(save.lastResult || result, true);
+      return;
+    }
+    this.busy = null;
+    // No roll any more: the reel goes back to "?" (as after a reload), never announcing the old squad.
+    this.setReel(null, { idle: true });
+    this.renderBacks('idle');
+    this.renderActs();
+    this.renderHint();
+    this.focusMain();
+  }
+
+  /* ----- input ----- */
+
+  onClick(ev) {
+    if (!this.alive) return;
+    const t = ev.target;
+    if (!(t instanceof Element)) return;
+    const actEl = t.closest('[data-act]');
+    if (actEl && this.root.contains(actEl)) {
+      if (actEl.disabled) return;
+      switch (actEl.dataset.act) {
+        case 'spin': this.doSpin(false); return;
+        case 'mom': this.doSpin(true); return;
+        case 'reroll': this.doReroll(); return;
+        case 'skip': this.finishNow(); return;
+        case 'cancel': this.select(null); return;
+        case 'odds': this.app.openModal('odds', this.app.save.current && this.app.save.current.charm ? 'charm' : 'base'); return;
+        case 'home': this.app.go('lobby'); return;
+        case 'abandon': this.doAbandon(); return;
+        case 'formation': openFormationPicker(this.app); return;
+        case 'penalty': this.openPenalty(); return;
+        case 'share': this.doShare(); return;
+        case 'again': this.doAgain(); return;
+        case 'cup': this.doCup(); return;
+        case 'bestxi': this.sfx('click'); this.app.go('bestxi'); return;
+        default: return;
+      }
+    }
+    if (this.mode === 'result') {
+      const nc = t.closest('.dr-new [data-id]');
+      if (nc) { this.app.openModal('card', nc.dataset.id); return; }
+      const rs = t.closest('#dr-pitch [data-slot]');
+      const id = rs && this.res && (this.res.ids || [])[+rs.dataset.slot];
+      if (id) this.app.openModal('card', id);
+      return;
+    }
+    if (this.mode !== 'draft') return;
+    const cs = t.closest('#dr-cards .dr-cs');
+    if (cs) {
+      if (this.busy === 'spin') { this.finishNow(); if (cs.dataset.card) this.onCard(+cs.dataset.i); return; }
+      if (cs.dataset.card) this.onCard(+cs.dataset.i);
+      return;
+    }
+    const slot = t.closest('#dr-pitch [data-slot]');
+    if (slot) { this.onSlot(+slot.dataset.slot); return; }
+    if (this.busy === 'spin' && t.closest('#dr-reel')) this.finishNow();
+  }
+
+  onChange(ev) {
+    const t = ev.target;
+    if (!this.alive || !t || t.id !== 'dr-fast') return;
+    const save = this.app.save;
+    const v = !!t.checked;
+    if (typeof L.setSetting !== 'function' || !L.setSetting(save, 'fast', v)) {
+      if (save.settings) save.settings.fast = v;
+    }
+    this.app.commit();
+    this.sfx('click');
+  }
+
+  onKey(ev) {
+    if (!this.alive || this.mode !== 'draft') return;
+    if (ev.defaultPrevented || ev.ctrlKey || ev.metaKey || ev.altKey || ev.isComposing) return;
+    if (document.querySelector('dialog[open]')) return;
+    const tg = ev.target;
+    if (tg && (/^(INPUT|TEXTAREA|SELECT)$/.test(tg.tagName) || tg.isContentEditable)) return;
+    const k = ev.key || '';
+    const code = ev.code || '';
+    let idx = -1;
+    let m = /^(?:Digit|Numpad)([1-4])$/.exec(code);
+    if (m) idx = +m[1] - 1;
+    else if (/^[1-4]$/.test(k)) idx = +k - 1;
+    if (idx >= 0) {
+      ev.preventDefault();
+      // While the reel still spins (pack closed, or the old cards fading out after a reroll) a number
+      // key only reveals the roll, like a click on the closed pack: it never takes a card unseen.
+      const cur = this.app.save.current;
+      const w = this.busy === 'spin' && cur && cur.roll ? this.cardWrap((cur.roll.cards || [])[idx]) : null;
+      if (this.busy === 'spin' && (!w || w.classList.contains('is-out'))) { this.finishNow(); return; }
+      this.onCard(idx);
+      return;
+    }
+    if (code === 'KeyS' || k === 's' || k === 'S') {
+      ev.preventDefault();
+      if (this.busy === 'spin') this.finishNow(); else this.doSpin(false);
+      return;
+    }
+    if (code === 'KeyR' || k === 'r' || k === 'R') { ev.preventDefault(); this.doReroll(); return; }
+    if (k === 'Escape' || k === 'Esc') {
+      if (this.sel) { ev.preventDefault(); this.select(null); }
+      else if (this.busy === 'spin') { ev.preventDefault(); this.finishNow(); }
+    }
+  }
+
+  async doAbandon() {
+    if (this.busy === 'spin') this.finishNow();
+    if (this.busy) return;
+    const ok = await this.app.confirm({
+      title: '드래프트를 포기할까요?',
+      // logic.abandonDraft refunds nothing: the coins already paid for spins (current.spinSpent) stay spent
+      text: '지금까지 고른 카드는 도감에 그대로 남지만, 이 팀은 기록되지 않고 코인 보상도 받지 않아요. 스핀에 쓴 코인과 이미 쓴 행운 부적·티켓은 돌아오지 않아요.',
+      ok: '포기하기',
+      cancel: '계속하기',
+      danger: true,
+    });
+    if (!ok || !this.alive || !this.app.save.current) return;
+    L.abandonDraft(this.app.save);
+    this.app.commit();
+    this.app.go('lobby');
+  }
+
+  /* ----- state: result ----- */
+
+  showResult(res, fresh) {
+    if (!res) { this.showEmpty(); return; }
+    this.setMode('result');
+    this.res = res;
+    this.shownResult = this.app.save.lastResult === res ? res : null;
+    this.busy = null;
+    this.sel = null;
+    if (this.ro) { try { this.ro.disconnect(); } catch (err) { /* ignore */ } this.ro = null; }
+    const animate = fresh && !this.app.reducedMotion;
+    this.bxIntro = animate; // the 베스트 XI notice slides in once, after the rating count-up
+    this.root.innerHTML = `
+      <div class="dr-hero" id="dr-hero">${this.heroHTML(res, animate)}</div>
+      <div class="dr-main">
+        <div class="dr-pcol"><div class="dr-pbox" id="dr-pitch"></div></div>
+        <section class="dr-panel dr-res" id="dr-panel" aria-label="드래프트 결과"></section>
+      </div>`;
+    this.renderPitch();
+    this.renderResultPanel();
+    if (fresh) this.celebrate(res);
+  }
+
+  heroHTML(res, animate) {
+    const f = formationOf(res.formation);
+    const nNew = (res.newIds || []).length;
+    const moms = res.moms | 0;
+    const bits = [esc(f.name), `새 카드 ${nNew}장`];
+    if (moms) bits.push(`MOM 카드 ${moms}장`);
+    const start = animate ? Math.min(Math.round(res.avg), res.rating) : res.rating;
+    const prev = res.isBest && res.prevBest != null ? `<span class="dr-best-prev">이전 최고 ${esc(res.prevBest)}</span>` : '';
+    return `<div class="dr-hero-bg" aria-hidden="true">${A.brushSVG({ w: 600, h: 200, color: '#0e100f' })}</div>
+      <div class="dr-hero-l">
+        <span class="dr-kicker" aria-hidden="true">/// FULL TIME</span>
+        <h1 class="dr-hero-t">드림팀 완성</h1>
+        <div class="dr-hero-band">${bits.map((b) => `<span>${b}</span>`).join('')}</div>
+      </div>
+      <div class="dr-hero-r">
+        ${res.isBest ? `<div class="dr-best${animate ? '' : ' is-in'}" id="dr-best">${ic('trophy', 18)}<span>새 최고 기록!</span>${prev}</div>` : ''}
+        <span class="dr-hero-k">팀 평점</span>
+        <b class="dr-rating" id="dr-rating" aria-label="팀 평점 ${esc(res.rating)}">${esc(start)}</b>
+      </div>`;
+  }
+
+  // P4: this team became the 베스트 XI. "베스트 XI 갱신! 평점 86 → 91" (bestXIFrom → rating), "새 베스트
+  // XI! 평점 84" for the first one (bestXIFrom 0); a result saved before bestXIFrom existed shows the
+  // rating alone. One compact band at the top of the panel with a "베스트 XI 보기" button.
+  bestXINoticeHTML(res) {
+    if (!res || res.bestXI !== true) return '';
+    const rating = Number(res.rating) || 0;
+    const from = Number(res.bestXIFrom);
+    const known = Number.isFinite(from) && from >= 0 && res.bestXIFrom != null;
+    const first = known && from === 0;
+    const title = first ? '새 베스트 XI!' : '베스트 XI 갱신!';
+    const fig = known && !first && from !== rating
+      ? `평점 <i>${esc(from)}</i><em aria-hidden="true">→</em><span class="dr-sr">에서</span><b>${esc(rating)}</b>`
+      : `평점 <b>${esc(rating)}</b>`;
+    const anim = this.bxIntro ? ' is-anim' : '';
+    this.bxIntro = false;
+    return `<div class="dr-bx${anim}" id="dr-bx">
+        <span class="dr-bx-ic" aria-hidden="true">${ic('star', 22)}</span>
+        <p class="dr-bx-t"><b class="dr-bx-h">${esc(title)}</b><span class="dr-bx-r">${fig}</span></p>
+        <button type="button" id="dr-bestxi" class="btn btn-dark btn-sm dr-bx-go" data-act="bestxi"><span>베스트 XI 보기</span>${ic('chev-right', 18)}</button>
+      </div>`;
+  }
+
+  renderResultPanel() {
+    const el = this.$('#dr-panel');
+    const res = this.res;
+    if (!el || !res) return;
+    const c = res.coins || {};
+    const pen = res.penalty;
+    const penBonus = pen && pen.goal ? (pen.bonus | 0) : 0;
+    const grand = coinSum(c) + penBonus;
+    const nNew = (res.newIds || []).length;
+    const row = (label, v, cls = '') => `<li class="${cls}${v ? '' : ' is-zero'}"><span>${esc(label)}</span><b>+${fmt(v || 0)}</b></li>`;
+    // The spins were paid during the draft (result.spinSpent): the ledger reads like a receipt -
+    // 보상 합계 (rewards, + a penalty goal), 스핀 비용 −70, 이번 판 = what this draft left in the wallet.
+    // Nothing of it without a spin cost (free spins only, or a result from before spins cost coins).
+    const spent = spinSpentOf(res);
+    const net = grand - spent;
+    const costRows = spent
+      ? `<li class="is-cost"><span>스핀 비용</span><b>−${fmt(spent)}</b></li>
+          <li class="is-net${net < 0 ? ' is-minus' : ''}"><span>이번 판</span><b>${ic('coin', 24)}<span>${net < 0 ? '−' : '+'}${fmt(Math.abs(net))}</span></b></li>`
+      : '';
+
+    let pk;
+    if (!pen) {
+      pk = `<div class="dr-pkbox">
+          <div class="dr-pkbox-t"><b>골을 넣으면 이번 드래프트 코인이 2배!</b><span>한 번만 찰 수 있어요 · 성공하면 +${fmt(penaltyPrize(res))}</span></div>
+          <button type="button" id="dr-penalty" class="btn btn-primary" data-act="penalty">${ic('play', 20)}<span>보너스 페널티킥</span></button>
+        </div>`;
+    } else {
+      const what = pen.goal ? '골!' : pen.miss ? '빗나갔어요' : '막혔어요';
+      const sub = pen.goal ? `코인 2배 성공 · +${fmt(penBonus)}` : '코인은 그대로예요';
+      pk = `<div class="dr-pkbox is-done${pen.goal ? ' is-goal' : ''}"><div class="dr-pkbox-t"><b>페널티킥 ${esc(what)}</b><span>${esc(sub)}</span></div></div>`;
+    }
+
+    const newCards = nNew
+      ? `<div class="dr-newgrid">${res.newIds.map((id) => {
+        const cd = this.card(id);
+        return cd ? `<div class="dr-nc">${C.cardHTML(cd, { size: 'xs', button: true, state: 'new' })}</div>` : '';
+      }).join('')}</div>`
+      : '<p class="dr-none">이번에는 새 카드가 없어요. 고른 카드는 모두 도감에 한 장씩 더 쌓였어요.</p>';
+
+    el.innerHTML = `
+      ${this.bestXINoticeHTML(res)}
+      <div class="dr-stats">
+        <div class="dr-stat"><span>평균 OVR</span><b>${esc(Math.round(res.avg))}</b></div>
+        <div class="dr-stat"><span>케미</span><b>${esc(res.chem)}<em>(+${esc(res.chemBonus)})</em></b></div>
+      </div>
+      <section class="dr-sec" aria-label="코인 보상">
+        <h2 class="dr-h"><span>코인 보상</span><i aria-hidden="true">COINS</i></h2>
+        <ul class="dr-ledger${spent ? ' has-cost' : ''}">
+          ${row('기본', c.base)}
+          ${row('평점 보너스', c.rating)}
+          ${row('케미 보너스', c.chem)}
+          ${row(`새 카드 ${nNew}장`, c.fresh)}
+          ${row('최고 기록 보너스', c.record)}
+          ${penBonus ? row('페널티킥 보너스', penBonus, 'is-pen') : ''}
+          <li class="is-total"><span>${spent ? '보상 합계' : '합계'}</span><b>${C.coinHTML(grand)}</b></li>
+          ${costRows}
+        </ul>
+      </section>
+      ${pk}
+      <section class="dr-sec dr-new" aria-label="새로 모은 카드">
+        <h2 class="dr-h"><span>새로 모은 카드 ${nNew}장</span><i aria-hidden="true">NEW</i></h2>
+        ${newCards}
+      </section>
+      <div class="dr-res-acts">
+        <button type="button" id="dr-cup" class="btn btn-ghost" data-act="cup">${ic('cup', 20)}<span>이 팀으로 9경기 시뮬레이션</span></button>
+        <button type="button" id="dr-again" class="btn btn-primary btn-lg" data-act="again">${ic('spin', 22)}<span>다시 드래프트</span></button>
+        <button type="button" id="dr-share" class="btn btn-ghost" data-act="share">${ic('copy', 20)}<span>결과 복사</span></button>
+        <button type="button" class="btn btn-ghost" data-act="home">${ic('home', 20)}<span>로비로</span></button>
+      </div>`;
+  }
+
+  async celebrate(res) {
+    this.sfx('fanfare');
+    const reduced = !!this.app.reducedMotion;
+    const el = this.$('#dr-rating');
+    if (el && !reduced) {
+      await this.sleep(250);
+      if (!this.alive) return;
+      await this.countUp(el, Math.min(Math.round(res.avg), res.rating), res.rating, 900);
+      if (!this.alive) return;
+      el.classList.add('is-pop');
+    }
+    if (res.isBest) {
+      const b = this.$('#dr-best');
+      if (b) b.classList.add('is-in');
+      this.sfx('record');
+      if (!reduced) this.confetti();
+    }
+  }
+
+  countUp(el, from, to, ms) {
+    return new Promise((resolve) => {
+      if (from >= to) { el.textContent = String(to); resolve(); return; }
+      const t0 = performance.now();
+      let shown = from;
+      const step = (now) => {
+        if (!this.alive || !el.isConnected) { resolve(); return; }
+        const k = Math.min(1, (now - t0) / ms);
+        const v = Math.round(from + (to - from) * (1 - Math.pow(1 - k, 3)));
+        if (v !== shown) { shown = v; el.textContent = String(v); this.sfx('tick'); }
+        if (k < 1) this.raf = requestAnimationFrame(step);
+        else { el.textContent = String(to); resolve(); }
+      };
+      this.raf = requestAnimationFrame(step);
+      this.later(() => { el.textContent = String(to); resolve(); }, ms + 600); // hidden tabs pause rAF
+    });
+  }
+
+  // Light confetti in green / paper; transform + opacity only.
+  confetti() {
+    if (this.app.reducedMotion || this.confettiEl) return;
+    const layer = document.createElement('div');
+    layer.className = 'dr-confetti';
+    layer.setAttribute('aria-hidden', 'true');
+    const colors = ['#64f957', '#fbf8ee'];
+    const bits = [];
+    for (let i = 0; i < 38; i++) {
+      const p = document.createElement('i');
+      p.style.left = `${(Math.random() * 100).toFixed(1)}%`;
+      p.style.background = colors[i % colors.length];
+      if (i % 3 === 0) p.style.height = '6px';
+      layer.appendChild(p);
+      bits.push(p);
+    }
+    this.root.appendChild(layer);
+    this.confettiEl = layer;
+    for (const p of bits) {
+      const dx = (Math.random() - 0.5) * 220;
+      const rot = (Math.random() - 0.5) * 900;
+      try {
+        const a = p.animate([
+          { transform: 'translate(0, -24px) rotate(0deg)', opacity: 1 },
+          { transform: `translate(${dx * 0.6}px, 45vh) rotate(${rot * 0.6}deg)`, opacity: 1, offset: 0.6 },
+          { transform: `translate(${dx}px, 92vh) rotate(${rot}deg)`, opacity: 0 },
+        ], { duration: 1700 + Math.random() * 1100, delay: Math.random() * 300, easing: 'cubic-bezier(.25,.6,.45,1)', fill: 'both' });
+        this.fxAnims.add(a);
+      } catch (err) { /* no WAAPI: skip */ }
+    }
+    this.later(() => { layer.remove(); if (this.confettiEl === layer) this.confettiEl = null; this.fxAnims.clear(); }, 3400);
+  }
+
+  doShare() {
+    if (!this.res) return;
+    this.sfx('click');
+    this.app.copy(L.shareText(this.res));
+  }
+
+  doAgain() {
+    openFormationPicker(this.app);
+  }
+
+  // 이 팀으로 9경기 시뮬레이션: leaving this way is like 로비로 - leave() clears the result we showed;
+  // finishDraft already put the team in save.history, so the cup view finds it there by its `at`.
+  doCup() {
+    const res = this.res;
+    if (!res) return;
+    this.sfx('click');
+    this.app.go('cup', { mode: 'dream', at: res.at });
+  }
+
+  /* ----- penalty (app.dialog with goalSceneSVG) ----- */
+
+  openPenalty() {
+    const app = this.app;
+    const res = app.save.lastResult;
+    if (!res || res.penalty) { this.renderResultPanel(); return; }
+    const body = document.createElement('div');
+    body.className = 'dr-pk';
+    body.innerHTML = `
+      <p class="dr-pk-lead">골을 넣으면 이번 드래프트 코인이 2배!</p>
+      <p class="dr-pk-sub">성공하면 <b>+${fmt(penaltyPrize(res))}</b> 코인 · 방향을 골라 한 번 차요</p>
+      <div class="dr-pk-scene">${A.goalSceneSVG()}</div>
+      <div class="dr-pk-aim" role="group" aria-label="슛 방향">
+        <button type="button" id="pk-0" class="btn btn-primary" data-aim="0">${ic('chev-left', 18)}<span>왼쪽</span></button>
+        <button type="button" id="pk-1" class="btn btn-primary" data-aim="1"><span>가운데</span></button>
+        <button type="button" id="pk-2" class="btn btn-primary" data-aim="2"><span>오른쪽</span>${ic('chev-right', 18)}</button>
+      </div>
+      <div class="dr-pk-out" id="pk-out" aria-live="polite"></div>`;
+    prepGoalScene(body);
+    let taken = false;
+    body.addEventListener('click', (ev) => {
+      const b = ev.target instanceof Element ? ev.target.closest('[data-aim]') : null;
+      if (!b || taken) return;
+      taken = true;
+      this.shoot(body, +b.dataset.aim);
+    });
+    const p = app.dialog({
+      title: '보너스 페널티킥',
+      en: 'PENALTY',
+      body,
+      wide: true,
+      actions: [{ label: '나중에', kind: 'ghost', value: 'later', id: 'pk-later' }],
+    });
+    Promise.resolve(p).then(() => {
+      if (this.alive && this.mode === 'result') this.renderResultPanel();
+    });
+  }
+
+  async shoot(body, aim) {
+    const app = this.app;
+    const out = L.penalty(app.save, aim);
+    body.querySelectorAll('[data-aim]').forEach((b) => {
+      b.disabled = true;
+      if (+b.dataset.aim === aim) b.classList.add('is-aim');
+    });
+    if (!out) { app.toast('이미 페널티킥을 찼어요', { kind: 'bad' }); return; }
+    app.commit();
+    if (this.alive && this.mode === 'result') this.renderResultPanel();
+    this.sfx('click');
+    const reduced = !!app.reducedMotion;
+    animateShot(body, aim, out, reduced);
+    await new Promise((r) => setTimeout(r, reduced ? 0 : 900));
+    this.sfx(out.goal ? 'goal' : out.miss ? 'miss' : 'save');
+    const o = body.querySelector('#pk-out');
+    if (o) {
+      const head = out.goal ? '골!' : out.miss ? '빗나갔어요' : '막혔어요';
+      const sub = out.goal ? `코인 2배! ${C.coinHTML(out.bonus)} 추가` : out.miss ? '공이 골대를 벗어났어요. 코인은 그대로예요.' : '키퍼가 방향을 읽었어요. 코인은 그대로예요.';
+      o.className = `dr-pk-out is-in${out.goal ? ' is-goal' : ''}`;
+      o.innerHTML = `<b>${head}</b><span>${sub}</span>`;
+    }
+    if (out.goal) setTimeout(() => this.sfx('coin'), reduced ? 0 : 320);
+    const dlg = body.closest('dialog');
+    const later = dlg && dlg.querySelector('#pk-later');
+    if (later) {
+      later.textContent = '확인';
+      later.id = 'pk-ok';
+      later.classList.remove('btn-ghost');
+      later.classList.add('btn-primary');
+      try { later.focus({ preventScroll: true }); } catch (err) { /* ignore */ }
+    }
+  }
+}
+
+/* ---------- penalty scene helpers ---------- */
+
+const GEOM_FALLBACK = {
+  goal: { x0: 66, x1: 234, y0: 52, y1: 118 },
+  ball: { x: 150, y: 176, r: 9.5 },
+  keeper: { x: 150, y: 90, w: 66, h: 60 },
+  aims: [{ x: 98, y: 76 }, { x: 150, y: 68 }, { x: 202, y: 76 }],
+};
+
+// Wrap #pk-keeper / #pk-ball in our own groups so our transforms never fight theirs.
+function prepGoalScene(body) {
+  for (const id of ['pk-keeper', 'pk-ball']) {
+    const g = body.querySelector(`#${id}`);
+    if (!g || !g.parentNode) continue;
+    const w = document.createElementNS(SVG_NS, 'g');
+    w.setAttribute('class', `dr-pk-mv dr-pk-mv-${id === 'pk-ball' ? 'ball' : 'keeper'}`);
+    g.parentNode.insertBefore(w, g);
+    w.appendChild(g);
+  }
+}
+
+function animateShot(body, aim, out, reduced) {
+  const G = A.GOAL_GEOM || GEOM_FALLBACK;
+  const ball = body.querySelector('.dr-pk-mv-ball');
+  const keeper = body.querySelector('.dr-pk-mv-keeper');
+  const goal = G.goal || GEOM_FALLBACK.goal;
+  const b0 = G.ball || GEOM_FALLBACK.ball;
+  const aims = G.aims || GEOM_FALLBACK.aims;
+  const gw = goal.x1 - goal.x0;
+  const gh = goal.y1 - goal.y0;
+  let tx = (aims[aim] || aims[1]).x;
+  let ty = (aims[aim] || aims[1]).y;
+  if (out.goal && aim !== 1) { tx = aim === 0 ? goal.x0 + gw * 0.11 : goal.x1 - gw * 0.11; ty = goal.y0 + gh * 0.3; }
+  if (out.miss) { tx = aim === 0 ? goal.x0 - 20 : goal.x1 + 20; ty = goal.y0 - 6; }
+  const dx = tx - b0.x;
+  const dy = ty - b0.y;
+  const saved = !out.goal && !out.miss;
+  const kdx = [-gw * 0.3, 0, gw * 0.3][out.dive] || 0;
+  const krot = [-68, 0, 68][out.dive] || 0;
+  const kEnd = `translate(${kdx}px, ${out.dive === 1 ? -7 : 10}px) rotate(${krot}deg)`;
+  let bFrames;
+  if (saved) {
+    const sx = dx * 0.84;
+    const sy = dy * 0.84;
+    const bounce = aim === 0 ? 26 : aim === 2 ? -26 : 0;
+    bFrames = [
+      { transform: 'translate(0px, 0px) scale(1)' },
+      { transform: `translate(${sx}px, ${sy}px) scale(.62)`, offset: 0.62 },
+      { transform: `translate(${sx + bounce}px, ${sy + 46}px) scale(.7)` },
+    ];
+  } else {
+    bFrames = [
+      { transform: 'translate(0px, 0px) scale(1)' },
+      { transform: `translate(${dx}px, ${dy}px) scale(.56)` },
+    ];
+  }
+  if (reduced) {
+    if (ball) ball.style.transform = bFrames[bFrames.length - 1].transform;
+    if (keeper) keeper.style.transform = kEnd;
+    return;
+  }
+  try {
+    if (ball) ball.animate(bFrames, { duration: 820, easing: 'cubic-bezier(.2,.7,.35,1)', fill: 'forwards' });
+    if (keeper) keeper.animate([{ transform: 'translate(0px, 0px) rotate(0deg)' }, { transform: kEnd }],
+      { duration: 560, delay: 140, easing: 'cubic-bezier(.2,.8,.3,1)', fill: 'forwards' });
+  } catch (err) {
+    if (ball) ball.style.transform = bFrames[bFrames.length - 1].transform;
+    if (keeper) keeper.style.transform = kEnd;
+  }
+}
+
+/* ---------- formation picker (modal) ---------- */
+
+function formationOptionHTML(app, fid, on, tag) {
+  const f = formationOf(fid);
+  return `<button type="button" class="dr-fopt" id="dr-f-${esc(fid)}" data-formation="${esc(fid)}" aria-pressed="${on ? 'true' : 'false'}" aria-label="${esc(`${f.name} 포메이션, ${formationSummary(fid)}${on ? `, ${tag}` : ''}`)}">
+    <span class="dr-fopt-pitch">${C.pitchHTML(fid, emptySlots(), { db: app.db, compact: true })}</span>
+    <span class="dr-fopt-name">${esc(f.name)}</span>
+    <span class="dr-fopt-sub">${esc(formationSummary(fid))}</span>
+    ${on ? `<span class="dr-fopt-tag">${esc(tag)}</span>` : ''}
+  </button>`;
+}
+
+function startWith(app, fid) {
+  try {
+    const save = app.save;
+    if (save.current) { app.go('draft'); return true; }
+    if (save.lastResult) L.clearResult(save);
+    L.startDraft(save, fid);
+    if (!save.current) throw new Error('startDraft did not start a draft');
+    if (typeof L.setSetting !== 'function' || !L.setSetting(save, 'formation', fid)) {
+      if (save.settings) save.settings.formation = fid;
+    }
+    try { app.sfx('click'); } catch (err) { /* optional */ }
+    app.commit();
+    app.go('draft');
+    return true;
+  } catch (err) {
+    console.error('[draft] start', err);
+    app.toast('드래프트를 시작하지 못했어요', { kind: 'bad' });
+    return false;
+  }
+}
+
+/**
+ * Modal with one compact empty pitch per formation (3-2-1 / 3-1-2 / 2-3-1 / 2-2-2); the last used
+ * one (save.settings.formation) is pre-selected and focused. Choosing one starts
+ * the draft and opens the draft view. Resolves true when a draft was started.
+ */
+export function openFormationPicker(app) {
+  const save = app.save;
+  if (save.current) { app.go('draft'); return Promise.resolve(false); }
+  const s = save.settings || {};
+  const remembered = D.FORMATIONS[s.formation] ? s.formation : '321';
+  const played = ((save.stats && save.stats.drafts) | 0) > 0;
+  const tag = played ? '지난번' : '추천';
+  const charm = (save.inv && save.inv.charm) | 0;
+  // The spin price, said once before a draft starts (the spin button shows it on every spin).
+  const each = spinCostEach(save);
+  const body = document.createElement('div');
+  body.className = 'dr-fpick';
+  body.innerHTML = `
+    <p class="dr-fpick-lead">7명이 설 자리를 골라요. 선으로 이어진 자리에 같은 스쿼드나 같은 연구실 선수를 놓으면 케미가 올라가요.</p>
+    <div class="dr-fopts" role="group" aria-label="포메이션">
+      ${D.FORMATION_IDS.map((fid) => formationOptionHTML(app, fid, fid === remembered, tag)).join('')}
+    </div>
+    ${each > 0 ? `<p class="dr-fpick-cost">${ic('coin', 18)}<span>${esc(`스핀 1번에 ${fmt(each)}코인 · 한 판 ${fmt(each * SLOT_COUNT)}코인`)} <span class="dr-nowrap">(코인이 모자라면 무료)</span></span></p>` : ''}
+    ${charm > 0 ? `<p class="dr-fpick-note">${ic('charm', 18)}<span>행운 부적 1장이 자동으로 쓰여요 (보유 ${charm}장). 강한 스쿼드가 더 자주 나와요.</span></p>` : ''}`;
+  let chosen = null;
+  const p = app.dialog({
+    title: '포메이션 선택',
+    en: 'FORMATION',
+    body,
+    actions: [{ label: '취소', kind: 'ghost', value: null, id: 'dr-f-cancel' }],
+    onOpen: (d) => {
+      const b = d && d.querySelector('.dr-fopt[aria-pressed="true"]');
+      if (b) { try { b.focus(); } catch (err) { /* ignore */ } }
+    },
+  });
+  body.addEventListener('click', (ev) => {
+    const b = ev.target instanceof Element ? ev.target.closest('.dr-fopt[data-formation]') : null;
+    if (!b || chosen) return;
+    chosen = b.dataset.formation;
+    if (p && typeof p.close === 'function') p.close(chosen);
+    else {
+      const d = body.closest('dialog');
+      if (d) d.close();
+    }
+  });
+  return Promise.resolve(p).then((v) => {
+    const fid = chosen || (typeof v === 'string' && D.FORMATIONS[v] ? v : null);
+    return fid ? startWith(app, fid) : false;
+  });
+}

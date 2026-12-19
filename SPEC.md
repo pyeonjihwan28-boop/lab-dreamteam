@@ -1,0 +1,1899 @@
+# 연구실 드림팀 (Lab Dream Team) — build spec
+
+Read this whole file before writing code. It is the single source of truth. If something is
+ambiguous, choose the simplest reading that keeps the contracts below intact, and report it.
+
+## 0. What we are making and the hard limits
+
+A browser squad-draft game for the user's real inter-lab football tournament
+("연구실 대항 축구대회 / LAB FOOTBALL CUP"). The user first showed a Roblox squad-builder game
+(spin a nation + year, pick one of four player cards, fill a formation, team rating, coins, shop,
+collection) and then gave us their tournament poster. We keep the genre mechanics, but the
+players are the tournament's 28 real lab members, the "nation + year" spin becomes
+"연구실 + 경기" (lab + match edition), ratings come from the real results (goals, MOM, wins), and
+the look follows the user's poster: neon green #64f957, near-black #0e100f, paper #fbf8ee,
+heavy italic display type, halftone/brush-stroke texture.
+
+Hard limits:
+- The 28 players are real colleagues of the user. Be warm and respectful: no jokes at anyone's
+  expense, no negative labels, minimum rating 70. Positions and ratings are "for fun, from the
+  tournament record"; say so once in small text where ratings are explained (album header and
+  odds modal): "포지션과 능력치는 대회 기록(골·MOM·결과)을 바탕으로 재미로 정한 값이에요."
+- Card art never draws faces or tries to look like a real person: players are shown as
+  halftone silhouette poses by position (see §5).
+- Use names exactly as written in §3.4 (these come from the poster). Never invent players.
+- No real money anywhere. Everything is bought with in-game coins. No ads.
+- UI text is Korean (plus the poster-style English labels listed in §5). Code identifiers and
+  comments in English. No emoji anywhere in the UI; icons are SVG from `art.js`.
+- Static ES modules (no build step, no npm packages, no CDN JS libraries).
+
+## 1. Files and ownership
+
+Root = the folder that contains this SPEC.md. `package.json` there says `"type":"module"`, so
+`node tests/x.test.js` can import `../game/*.js`.
+
+| File | Owner |
+|---|---|
+| `game/data.js`, `game/logic.js`, `game/store.js`, `tests/data.test.js`, `tests/logic.test.js` | core agent |
+| `game/art.js`, `game/components.js`, `game/components.css`, `tests/art-preview.html` | art agent |
+| `game/index.html`, `game/base.css`, `game/app.js` | shell agent |
+| `game/draft.js`, `game/draft.css` | draft agent |
+| `game/meta.js`, `game/meta.css` | meta agent |
+| `game/sim.js`, `game/cup.js`, `game/cup.css`, `tests/sim.test.js` | cup agent (§3.19, §4.9, §4.10) |
+| `tests/e2e.py`, any cross-module fix | integration agent |
+| `game/hero.webp` (876×585, the poster's kicking-player art on green), `tests/shoot.py` | already there; do not modify |
+| `game/trade-net.js`, `tests/trade.test.js`, `tests/fake-db.js` | the 거래소 protocol (card trading, §3.20, §4.11; DEC-0011): no DOM, everything injected, tested alone. The approved rules live in `docs/02-systems/card-trading.md` |
+| `game/trade.js`, `game/trade.css` | the 거래소 screen, its lobby tile and the background settle (§3.20, §4.11; classes `trd-`) |
+| `tools/build-single.mjs` → `dist/lab-dreamteam.html`, `tests/single_smoke.py` | the one-file build (below) |
+
+One-file build (the user's phones open a single HTML file): `node tools/build-single.mjs` bundles `game/` into
+`dist/lab-dreamteam.html`: every local stylesheet of index.html inlined into one `<style>`, every ES module turned
+into a factory function in one classic `<script>` (imports become lazy requires, `import('./x.js')` a promise of
+the same module), `hero.webp` a data: URI; the Google Fonts link stays (offline: system fonts). A `<noscript>`
+panel tells HTML viewers without JavaScript to open the file in Chrome. It runs from `file://` or any static host.
+What the bundler accepts (it fails loudly otherwise): single-line `import { a, b as c } from './x.js'` and
+`import * as X from './x.js'` (a trailing `//` comment is fine), `export const|function|async function|class NAME`;
+no `export let`, `export default`, `export { … }`, top-level `await` or `import.meta`. Opened from disk there is no
+`window.claude`: the save stays in that browser's localStorage, the 거래소 shows its "claude.ai 전용" state (§3.20)
+and everything else works. `game/` stays the source of truth: rebuild after every change and check it with
+`python -I tests/single_smoke.py dist/lab-dreamteam.html <out dir> [w h] [--motion]` (plays a draft and visits
+every screen, the 거래소 included, from the file:// URL; prints `errors: none`).
+
+Write ONLY your own files during the build. Other modules are written in parallel against the
+contracts in §4: import them by these exact names and signatures even before they exist. If you
+need a dependency to run something and it does not exist yet, wait for it (check every 60 s,
+up to ~20 min) instead of stubbing it inside `game/`.
+
+`tests/shoot.py` serves the root on localhost and screenshots a page with the system Edge:
+`python -I tests/shoot.py game/index.html tests/shots/x.png --w 390 --h 844`
+(see its docstring: `--eval` runs JS after load, `--full` takes the full page, `--clear` clears
+localStorage first). Read the PNG to look at your work. Put screenshots in `tests/shots/`.
+
+## 2. Platform rules (the page runs in a sandboxed iframe on claude.ai, under a CSP)
+
+- `index.html`: `<!DOCTYPE html>`, `<html lang="ko">`, `<meta charset="utf-8">`,
+  `<meta name="viewport" content="width=device-width, initial-scale=1">`,
+  `<title>연구실 드림팀</title>` immediately followed by
+  `<meta name="claude:search" content="...">` (text in §4.6).
+- Fonts: one Google Fonts stylesheet link (fonts.googleapis.com) for `Black Han Sans`,
+  `Barlow Condensed` (ital,wght@0,700;0,800;1,700;1,800;1,900) and `Gothic A1` (400;700;800;900).
+  Stacks: Korean display `'Black Han Sans','Gothic A1',system-ui,sans-serif`; English labels and
+  numbers `'Barlow Condensed','Arial Narrow',system-ui,sans-serif`; body
+  `'Gothic A1',system-ui,-apple-system,'Malgun Gothic','Apple SD Gothic Neo',sans-serif`.
+- Our own CSS/JS/images load by relative path. `<script type="module" src="app.js"></script>`
+  is the last element in `<body>`. No other hosts: no fetch/XHR/WebSocket, no remote images.
+- Forbidden (refused by the frame): `alert`, `confirm`, `prompt`, `window.open`, `window.print`,
+  downloads (`<a download>`), clipboard reads. Use in-page `<dialog>`s.
+  `navigator.clipboard.writeText` only inside a click handler, in try/catch, with a fallback
+  (show the text selected in a readonly textarea and say "복사가 막혔어요. 직접 복사해 주세요").
+- WebAudio only after a user gesture; wrap in try/catch.
+- `localStorage` may be missing or throw: always try/catch. `window.claude` may be undefined
+  (local testing): always `window.claude?.use?.(...)`, `window.claude?.hot`.
+- Theme: the viewer may set `data-theme="dark"`, `"light"` or nothing on `<html>`. This page has
+  a named mood (the poster), so it uses ONE fixed palette in all three cases: set
+  `:root{color-scheme:dark}` (also for `[data-theme=light]`), explicit body background
+  `#0e100f`. It must look identical and read well whatever the attribute says.
+- Must work at 360–400 px wide, ~700 px (beside a chat) and wide desktop with NO sideways page
+  scroll: `*{box-sizing:border-box;min-width:0}`, body margin 0, `overflow-x:clip`, side gutters
+  ≥ 16 px. One-screen app: `html,body{height:100%}` (never `100vh` for the shell); a view scrolls
+  inside itself when it is taller than the screen.
+- Controls: real `<button type="button">`s, ≥ 44 px targets, visible `:focus-visible` ring
+  (2 px #64f957 outline + 2 px offset; on green surfaces use #0e100f), inputs ≥ 16 px font,
+  stable `id`s on form controls. No text under 13 px.
+- `prefers-reduced-motion: reduce` → no spin/flip/fly/confetti/shimmer/pulse; state changes are
+  instant. Animate only `transform` and `opacity`; never animate an element that has a CSS
+  `filter` or `mix-blend-mode`. No SVG filters (feTurbulence etc.) on repeated cards: use
+  pattern fills for halftone.
+- Every dynamic string put into HTML goes through `esc()` (components.js).
+- One error must not blank the app: the shell wraps every view render in try/catch and shows an
+  error panel with a "로비로" button (and `console.error`s it).
+
+## 3. Game design
+
+### 3.1 Loop
+Lobby → "드림팀 드래프트" → choose a 7-a-side formation → 7 rounds of: SPIN (the reel lands on a
+lab + an edition, e.g. "강승환·현지우 연구실 · 01경기 6:0 승") → 4 player cards from that squad
+are revealed → pick one that fits an open position → it is placed on the pitch and one copy of it
+goes into the 도감 at once. After the 7th pick the team is scored (average OVR + chemistry bonus)
+→ rewards (coins, record, the 베스트 XI when it rates higher) → optional free penalty kick that can
+double the draft coins → copy-to-share text → lobby or draft again.
+Meta: the 도감 of all 84 cards (the permanent collection: every card drawn - draft picks, card packs,
+오늘의 스카우트 - with copies, §3.12), 선수 강화 that turns spare copies + coins into stars (§3.12c), 카드 선택권
+that brings in the card the player chooses and 거래소에 팔기 for spare copies (§3.12d), the 베스트 XI built from it with goals up to 평점 119
+and a formation the player can change (§3.12b), shop, records, daily
+missions + achievements, daily login reward, codes, odds table, the 9경기 시뮬레이션 (§3.19),
+settings with backup/restore/reset. The lobby also shows the real tournament status (standings,
+results with MOM, top scorers, next matches) in the poster's style.
+
+### 3.2 Positions, fit, formations
+Positions `GK DF MF FW` = 골키퍼, 수비수, 미드필더, 공격수. Fit: `player.pos === slot.pos` only.
+
+Formations (7 slots). `x`,`y` are % of the pitch box, `y = 0` is the attacking end (top).
+Order in the picker = `FORMATION_IDS = ['321','312','231','222']`; default `'321'` (every real lab
+plays 1 GK + 3 DF, see §3.4; 3-1-2 fits the labs with two forwards).
+3-2-1 (`'321'`, default):
+```
+0 FW 50,13
+1 MF 32,44   2 MF 68,44
+3 DF 16,72   4 DF 50,75   5 DF 84,72
+6 GK 50,90
+edges: [0,1][0,2][1,2][1,3][1,4][2,4][2,5][3,4][4,5][3,6][4,6][5,6]
+```
+3-1-2 (`'312'`):
+```
+0 FW 32,14   1 FW 68,14
+2 MF 50,44
+3 DF 16,72   4 DF 50,75   5 DF 84,72
+6 GK 50,90
+edges: [0,1][0,2][1,2][2,3][2,4][2,5][3,4][4,5][3,6][4,6][5,6]
+```
+2-3-1 (`'231'`):
+```
+0 FW 50,13
+1 MF 17,42   2 MF 50,46   3 MF 83,42
+4 DF 30,72   5 DF 70,72
+6 GK 50,90
+edges: [0,1][0,2][0,3][1,2][2,3][1,4][2,4][2,5][3,5][4,5][4,6][5,6]
+```
+2-2-2 (`'222'`):
+```
+0 FW 32,14   1 FW 68,14
+2 MF 30,44   3 MF 70,44
+4 DF 30,72   5 DF 70,72
+6 GK 50,90
+edges: [0,1][0,2][1,3][2,3][2,4][3,5][4,5][4,6][5,6]
+```
+
+### 3.3 Tiers (OVR 70–99)
+Boundaries were moved on 2026-12-17 so that 루키 is the most common grade (the user's request);
+always read them from `TIERS` in data.js, never hard-code them.
+| id | name | OVR | card style (poster palette) |
+|---|---|---|---|
+| `rook` | 루키 | 70–80 | charcoal `#2b302c`, ink `#f4f2ea` |
+| `reg` | 주전 | 81–85 | paper `#fbf8ee`, ink `#0e100f` |
+| `ace` | 에이스 | 86–88 | neon green `#64f957`, ink `#0e100f` |
+| `star` | 스타 | 89–92 | black `#0e100f` with a 2 px `#64f957` frame, numbers in green, name in paper |
+| `leg` | 레전드 | 93–99 | foil: gradient `#64f957 → #e6ff4a`, moving light band, ink `#0e100f` |
+MOM cards (the MOM of that match edition) additionally carry a "MOM" badge (black box, green
+italic letters, like the poster) whatever their tier.
+
+### 3.4 Tournament data (from the poster — copy exactly)
+Tournament: 연구실 대항 축구대회 · LAB FOOTBALL CUP · 4개 팀 / 28명 / 9경기 ·
+"포스터 기준 · 12/15(화) 경기까지". Points: 승 3 · 무 1 · 패 0, 동점 시 골득실 순.
+
+Labs (code, name, short, emblem text, colour) and members in poster order (the order fixes the
+member idx, which is part of every saved id — never reorder) with each player's REAL position,
+as given by the user on 2026-12-17 (every lab: 1 GK + 3 DF + 3 FW/MF):
+| code | name | short | mark | colour | members (idx 0–6) |
+|---|---|---|---|---|---|
+| KH | 강승환·현지우 연구실 | 강승환·현지우 | 강현 | #64f957 | 천서준 FW, 이석진 MF, 신모수 GK, 박준현 DF, 김건우 MF, 남경모 DF, 김신우 DF |
+| SY | 신동호·육민정 연구실 | 신동호·육민정 | 신육 | #ffd23f | 전종우 MF, 김규승 DF, 김주영 FW, 이지환 GK, 김승수 DF, 오창윤 DF, 이동엽 FW |
+| KL | 김광호·이상문 연구실 | 김광호·이상문 | 김이 | #ff6b3d | 김현빈 FW, 편지환 FW, 문준혁 GK, 김성국 DF, 이백호 DF, 김태경 DF, 권은찬 MF |
+| PP | 박재현·박남규 연구실 | 박재현·박남규 | 박박 | #5cc8ff | 조우성 DF, 정하람 MF, 김지우 MF, 이민수 DF, 민길현 FW, 하다빈 DF, 윤지환 GK |
+Person id = lab code + idx (`KH0` = 천서준). Ratings stay formula-based (§3.5): the user removed
+hand-set ratings from their message, so never hard-code a rating for anyone.
+
+Matches (schedule order; `goals` per team):
+| no | date | time | teams | goals | MOM |
+|---|---|---|---|---|---|
+| 01 | 12/14(월) | 5:10–5:40 | KH vs KL | KH 6, KL 0 | 천서준 (KH0) |
+| 02 | 12/14(월) | 6:20–6:50 | PP vs SY | PP 1, SY 2 | 김규승 (SY1) |
+| 03 | 12/15(화) | 12:20–12:50 | SY vs KH | SY 1, KH 1 | 남경모 (KH5) |
+| 04 | 12/15(화) | 6:20–6:50 | PP vs KL | PP 2, KL 5 | 편지환 (KL1) |
+| 05 | 미정 | | KH vs PP | — | — |
+| 06 | 미정 | | KL vs SY | — | — |
+Knockout (all 미정): 3·4위전, 2·3위전, 결승전.
+Top scorers: 천서준 4골 (1위), 이석진 3골 · 김현빈 3골 (공동 2위), 편지환 2골 (3위).
+Standings (computed from the results; must equal the poster):
+1 강승환·현지우 2경기 1승 1무 0패 7득 1실 +6 4점 · 2 신동호·육민정 2 1 1 0 3 2 +1 4 ·
+3 김광호·이상문 2 1 0 1 5 8 −3 3 · 4 박재현·박남규 2 0 0 2 3 7 −4 0.
+
+### 3.5 Squads, cards, ratings
+A squad = one lab in one edition. Editions: `B` (기본, every lab) plus each played match of that
+lab: KH {B, 01, 03}, SY {B, 02, 03}, KL {B, 01, 04}, PP {B, 02, 04} → 12 squads × 7 = 84 cards.
+Squad id = lab + edition (`KHB`, `KH01`), card id = squad id + `-` + member idx (`KH01-0`).
+These ids are saved by players forever: never change the scheme. New matches later only add
+squads (`KH05`, …).
+
+Ratings (deterministic; integers; recompute from data every load):
+```
+base(person) = clamp(73 + (hashStr(personId + ':b') % 5) + 2*goals + 2*momCount + rankBonus(lab), 70, 99)
+  rankBonus: standings rank 1 → +2, rank 2 → +1, else 0
+ovr(card, edition B) = base(person)
+ovr(card, match m)   = clamp(base + {W:3, D:1, L:0}[result] + (cleanSheet && pos in {GK,DF} ? 2 : 0)
+                       + (person is MOM of m ? MOM_BONUS : 0) + ((hashStr(cardId + ':j') % 3) - 1), 70, 99)
+  MOM_BONUS = 4 (exported from data.js; it was 8 until the user found it too strong)
+  base also adds OVR_ADJUST[personId] (exported from data.js): the user's hand-tuned buffs,
+  currently 천서준 (KH0) +3, 이석진 (KH1) +3, 신모수 (KH2) +5, 박준현 (KH3) +10, 김신우 (KH6) −5,
+  전종우 (SY0) +10, 김규승 (SY1) +15, 김주영 (SY2) +10, 오창윤 (SY5) +5, 이동엽 (SY6) +5,
+  김현빈 (KL0) +5, 편지환 (KL1) +5,
+  김성국 (KL3) +10, 조우성 (PP0) +10, 정하람 (PP1) +10, 김지우 (PP2) +15, 민길현 (PP4) +10. No assist bonus (the user dropped it). The user may keep tuning these and MOM_BONUS:
+  tests must derive expected OVRs from data.js, never hard-code a player's rating.
+```
+`squad.strength` = mean OVR of its 7 cards. Edition label: `기본` or `01경기`; result text for a
+match edition: `6:0 승`, `1:1 무`, `2:5 패` (this lab's goals first).
+
+### 3.6 Draft rules
+- `startDraft(formation, now)`: `current = { formation, slots: Array(7).fill(null), freeRerolls: 1,
+  charm, roll: null, spins: 0, spinSpent: 0, startedAt: now ms, sawLegend: false, freshIds: [] }`. If
+  `inv.charm > 0`: `charm = true`, `inv.charm -= 1`. `spinSpent` = the coins this draft's spins have
+  cost so far (see "Spin price" below). `startedAt` / `sawLegend` are playtest data
+  (§3.13b): a draft saved by an older build has neither key, `migrate` keeps them only when stored
+  and valid, and such a draft is finished normally (just not timed). `freshIds` = the picked cards
+  that were new to the 도감 (§3.12; placed cards only, each once).
+- `spin({ mom })`: only when `roll === null` and the team is incomplete. Squad choice:
+  normal = uniform over the 12 squads; charm = weight `exp((strength − 78) / 2)`; MOM ticket = one
+  of the 4 squads that have a MOM (KH01, SY02, KH03, KL04): the squads whose MOM card fits an open
+  slot are shuffled and tried first (all 4 when none fits), then the others; the first squad that
+  yields a pack (with the fit guarantee below) is used, so a ticket is never wasted on a MOM card
+  that cannot be placed when another one can. It consumes `inv.mom` 1, is not allowed without one,
+  and that squad's MOM card is always among the cards. Cards: up to 4 distinct cards
+  from the squad (no card twice in one pack), drawn by a WEIGHTED draw without replacement with
+  `TIER_WEIGHT` from data.js (rook 1, reg 0.25, ace 0.07, star 0.02, leg 0.005 since 2026-12-18): the
+  user asked that higher grades come up less often, then "더 낮게", then "카드 등급별 확률 더 낮게"
+  (was 0.4 / 0.15 / 0.05 / 0.015). Base spin per card ≈ 루키 66 % · 주전 25 % · 에이스 6.9 % ·
+  스타 1.3 % · 레전드 0.2 %. The user may keep tuning TIER_WEIGHT: tests
+  must read it from data.js and compare oddsTable with real spins, never hard-code the numbers. The SAME CARD (and the same person in another
+  edition) MAY be used several times in one team — the user's rule from 2026-12-17 ("동일 카드
+  여러번 쓸 수 있어"): nothing already on the team is excluded from a spin, from `openSlotsFor` or
+  from `pick`; finished teams with repeated cards are valid records.
+  Fit guarantee: if no card fits an open slot, replace the last card with a card of the squad
+  that fits; if the squad has none, choose another squad (≤ 50 tries), finally any fitting card
+  from the whole DB. A spin can never soft-lock the draft.
+  `roll = { squad, cards: [ids], mom: boolean }`, `spins += 1`. Saved: a reload shows the same cards.
+- Spin price (the user's rule of 2026-12-18, "스핀한번 하는데도 코인들게", DEC-0012): `SPIN_COST = 10`
+  coins (logic.js, a balance knob: tests read it, never copy it) per spin of the reel. Every `spin()`
+  pays it, a MOM-ticket spin too (the ticket and the coins); `reroll()` never costs coins (the free
+  reroll or a 리롤 티켓 is its price). No dead end: `spinCost(save)` → `{ cost: SPIN_COST, free }`,
+  `free` = `save.coins < SPIN_COST` (junk coins read as free; never throws); a free spin deducts
+  nothing, so a draft can never stop for lack of coins, and the UI says so (§4.7). The price is set on
+  the coins before the spin and paid only when the spin returns a roll (a refused spin changes nothing);
+  paying never touches the draw (same rng calls, same odds). What a spin paid is added to
+  `current.spinSpent` and `metrics.spinCoins` (§3.13b). `abandonDraft` refunds nothing. A draft of 7
+  paid spins costs 70 and pays ≈ 174 on average (§3.8), so drafting stays worth it.
+- `reroll()`: only while a roll is showing; uses `freeRerolls` first, then `inv.reroll`; spins
+  again (normal or charm, never MOM), with no coin price. Counts `stats.rerolls` and the reroll mission.
+- `pick(cardId, slot)`: card in the roll, slot empty, fits → place; `roll = null`. The picked card -
+  only it, not the other cards shown - goes into the 도감 at once as one more copy (`addCopy`, §3.12);
+  a card new to the 도감 is added to `current.freshIds`. Returns `{ ok, complete, isNew, copies }`.
+- After 7 picks the UI calls `finishDraft`. `abandonDraft` clears `current` with no rewards; the cards
+  already picked stay in the 도감, and the coins already paid for spins are not returned.
+
+### 3.7 Chemistry and team rating
+For each formation edge with both ends filled: same squad 3, else same lab 2, else same match
+edition (both from match `03`, say) 1, else 0. `chem = min(100, round(100 × Σ / (2 × edges)))`.
+`chemBonus`: chem ≥ 80 → 3, ≥ 50 → 2, ≥ 25 → 1, else 0. `avg` = mean OVR of filled slots.
+`rating = min(99, round(avg) + chemBonus)` for a complete team. Live during the draft: rounded
+avg, chem so far (same formula, all edges in the denominator) and the bonus it would give.
+
+### 3.8 Rewards (`finishDraft`)
+`base 40` + `rating: max(0, rating − 72) × 6` + `chem: chemBonus × 10` + `fresh: newCards × 6`
++ `record: 100` if `rating > best.rating` (or no best yet). The cards are in the 도감 already (each
+pick added its copy); `newCards` = the different cards that were new to the 도감 in this draft
+(`current.freshIds`), each paid once whatever reloads happened, listed in slot order in
+`result.newIds`. A team card that is somehow still missing from the 도감 (a draft object filled
+without `pick`) gets its copy here and counts as fresh. History
+`unshift({ rating, avg, chem, formation, ids, at })`, keep 12. Best replaced only on a strictly
+higher rating. The team becomes the 베스트 XI when it rates strictly higher than the current one
+(§3.12b): `result.bestXI = true` and `result.bestXIFrom` = the 베스트 XI rating it replaced (0 when
+there was none). Stats: drafts, ratingSum, moms (MOM cards drafted), coinsEarned, bestChem.
+Missions tracked. `save.lastResult = result` (persisted: reload shows it; penalty not retryable).
+`result.spinSpent` (the result's last key) = `current.spinSpent`: the coins this draft's spins cost
+(§3.6; an integer ≥ 0, 0 when every spin was free). It is NOT part of `coins` / `total` (the reward):
+`stats.coinsEarned` and the penalty bonus (§3.9) come from the reward alone. The result screen lists it
+in the coin ledger (§4.7): the reward rows, "보상 합계" (reward + a penalty goal), "스핀 비용 −spinSpent"
+and "이번 판" (보상 합계 − spinSpent, signed: what the draft left in the wallet); a result with no spin
+cost keeps the plain "합계" row.
+Expected: median rating ≈ 80–83, coins per draft ≈ 120–220 (tests/logic.test.js prints both; with
+the 2026-12-18 ratings the plain-draft median is 85 and the mean reward ≈ 174). Spin cost per draft:
+70 when every spin is paid (net ≈ 105), less for a player who runs short (tests/logic.test.js prints
+reward / spin cost / net).
+
+### 3.9 Penalty bonus (once per result)
+Aim 0 왼쪽 / 1 가운데 / 2 오른쪽. Keeper dives 0/1/2 with 0.36/0.28/0.36. Corner shots (0, 2)
+miss wide 6 % of the time. Goal when not missed and dive ≠ aim. Goal → bonus =
+`total − coins.record` (the spin cost, `result.spinSpent`, does not change it). Stats penTaken / penGoals.
+
+### 3.10 Share text
+`shareText(result)` (logic) builds plain text for a "결과 복사" button: a title line, one line per
+line of the formation (FW, MF, DF, GK; the cards grouped by the slot they stand in, `name OVR`, a MOM
+card with `(01경기 MOM)`), then `/// LAB FOOTBALL CUP`. Illustrative example (a 3-2-1 of 강승환·현지우
+cards, numbers from data.js on 2026-12-18; they change whenever the user retunes data.js, so tests
+always derive them):
+```
+[연구실 드림팀] 팀 평점 89 · 평균 86 · 케미 100 (+3)
+FW 천서준 94 (01경기 MOM)
+MF 이석진 92 · 김건우 81
+DF 박준현 89 · 남경모 85 (03경기 MOM) · 김신우 77
+GK 신모수 87
+/// LAB FOOTBALL CUP
+```
+
+### 3.11 Shop (coins only)
+| id | name | effect | price |
+|---|---|---|---|
+| reroll1 | 리롤 티켓 | +1 `inv.reroll` | 150 |
+| reroll5 | 리롤 티켓 5장 | +5 `inv.reroll` | 600 |
+| charm | 행운 부적 | +3 `inv.charm` (each draft started uses one; strong squads come more often) | 450 |
+| mom | MOM 티켓 | +1 `inv.mom` (one spin from a MOM match squad, MOM card included) | 1500 |
+| pack1 | 루키 팩 | 3 different cards from all 84, weighted by `TIER_WEIGHT` | 300 |
+| pack2 | 주전 팩 | 1 card 주전+ guaranteed, the other 2 루키+ | 800 |
+| pack3 | 에이스 팩 | 1 card 에이스+ guaranteed, the other 2 주전+ | 2000 |
+| pack4 | 스타 팩 | 1 card 스타+ guaranteed, the other 2 에이스+ | 5000 |
+| pack5 | 레전드 팩 | 1 레전드 guaranteed, the other 2 스타+ | 12000 |
+
+Pack prices: the user asked to raise them per grade on 2026-12-18 ("등급 당 팩 가격 더 올려"): 150 / 400 / 1000 / 2500 / 6000 → doubled to 300 / 800 / 2000 / 5000 / 12000 (`PACK_PRICES` in logic.js).
+MOM 티켓 price (DEC-0014, the user's "1·2·3·5 적용" of 2026-12-18): 400 → 1,500 coins (`SHOP_ITEMS` in logic.js, a balance
+constant: tests read it). At 400 a ticket's 레전드 copy cost 410-547 coins, 18-24 times less than a 레전드 팩's - the hidden
+shortcut to the peak (docs/05-balance/peak-and-fun.md). The shop's MOM 티켓 row shows "보유 n" (`inv.mom`) and the link
+"MOM 티켓 확률 보기" (`.mt-item-odds[data-odds-mode="mom"]`, 44 px) that opens the odds modal on MOM 티켓 (§3.17;
+pillar P3, no hidden odds). The 4 items are coins only; the 카드 선택권 (§3.12d) is not sold.
+Packs (the user asked for five graded packs named after the grades, 2026-12-18; the single
+300-coin 스카우트 팩 is gone): `logic.drawPack(grade, rng)` draws 3 different cards by `TIER_WEIGHT`
+within each floor (the guaranteed card first, from grade g−1 or better; then two from grade g−2 or
+better, any card if that pool ran out; then shuffled). Every card goes into the 도감 as one more copy
+(§3.12): a duplicate is kept as a copy and **no coins come back** (the user's rule of 2026-12-18; the
+refunds by grade are gone). `buy` returns `{ ok, pack: [{ id, isNew, copies }], grade }` (copies =
+that card's count after the pack). Every pack counts for `stats.packs`, `metrics.packsByGrade` and the
+`sp` mission. The shop shows them in their own "카드 팩 PACKS" section as tiles with grade bars (meta.js
+packHTML) and the line "뽑은 카드는 모두 도감에 쌓이고, 이미 있는 카드는 사본으로 한 장 더 쌓여요";
+each tile has a 44 px "확률" button (`[data-odds-pack="1..5"]`) that opens the 카드 팩 확률 dialog
+(§3.17).
+Pack reveal (meta.js `revealDialog`): a card new to the 도감 wears NEW (note "새 카드"), a card it had
+already the "×N" sticker (N = its copies now; note "한 장 더 · ×N"); the summary says "새 카드 n장이 모두
+도감에 들어갔어요." / "새 카드 n장 · m장은 도감에 한 장 더 쌓였어요." / "3장 모두 도감에 있던 카드라서 한
+장씩 더 쌓였어요."; "한 팩 더 (price)" while affordable.
+Rarity flourish in the reveal (pillar P3, packs and 오늘의 스카우트): a 스타 or 레전드 card gets a label
+("스타!" / "레전드!", a black or foil sticker on the card's top edge, never over the OVR) and a ring burst
+as it flips (a 레전드 two rings and a glow, and the sequence waits a moment after it);
+`app.sfx('fanfare')` plays once when a pack holds a 레전드 (instead of that card's 'reveal'). Transform /
+opacity only; under reduced motion or 빠른 공개 the cards are shown at once (instant flip), the label is
+static and nothing bursts.
+오늘의 스카우트: 3 cards with OVR ≥ 85 and 3 different persons (top cards by OVR if fewer exist),
+chosen by an RNG seeded with the local date key; price = round to 50 of `1500 × 1.18^(ovr − 85)`.
+Buying adds one copy to the 도감 - also for a card already there - and each featured card can be
+bought once per local date (`save.scout = { date, ids }`; `buyFeatured` refuses with "오늘 이미
+데려왔어요"). `logic.featuredStatus(save, now)` → `[{ id, price, bought, copies, affordable }]`: each card
+shows "도감 ×N" or "새 카드"; a card bought today wears the badge "오늘 데려옴" and its button reads
+"영입 완료" (disabled); else "코인 부족" when unaffordable. The confirm says "도감에 새 카드로 들어가요." or
+"도감에 한 장 더 쌓여요 (지금 n장)."; the reveal note is "새 카드 · 도감에 들어갔어요" or "도감 ×N · 한 장 더".
+
+### 3.12 도감 (collection) = the permanent card collection
+The user's rule of 2026-12-18 ("팩에서 뽑은거 + roll 해서 뽑은거 다 도감에 한장다 여러개 저장되게 즉
+영구 소유 카드를 도감으로", DEC-0010): the 도감 IS the collection the player owns for good; there is no
+separate "영구 소유" (vault) any more. Every card the player gets is kept, duplicates as extra copies:
+- a draft pick adds one copy of the picked card at the moment it is picked (only that card, not the
+  other cards shown; `pick`, §3.6);
+- every card of a card pack adds one copy (no coins back for duplicates, §3.11);
+- a 오늘의 스카우트 purchase adds one copy (once per card per day, §3.11).
+Copies never limit anything: the same card may stand in several slots of a draft or of the 베스트 XI.
+Save: `save.owned = { [squadId]: bitmask7 }` (0–127: which cards are in the 도감, the key every build
+reads) and `save.copies = { [cardId]: n }` (1..`COPIES_MAX` 999: how many of each); `addCopy` and
+`migrate` keep them in step (every owned card has an entry). Distinct cards (`ownedCount`) drive the
+progress and the alb30 / alb60 / albAll achievements. Cards new to the 도감 go to `save.newIds` (NEW
+badge) until the 도감 view is left or that card's detail opens. `migrate` of older saves: the cards of
+`owned` and of the old `vault` key (round-1 builds) each get at least 1 copy (stored counts kept and
+clamped, junk dropped; the save keeps no vault key); a draft in progress saved before picks added
+copies (no `freshIds`) has each placed card counted once at load.
+View: the band "수집 n/84 · p%" with the line "카드 총 m장 · 같은 카드 사본 k장 포함", the line
+"드래프트에서 뽑은 카드, 카드 팩, 오늘의 스카우트 카드가 모두 도감에 쌓이고, 베스트 XI에 넣을 수 있어요."
++ "같은 카드는 사본으로 쌓이고, 카드마다 아래에 보유 2장처럼 가진 장수가 보여요. 아직 없는 카드는
+미보유예요.", filters (연구실, 에디션, 포지션, 등급, 보유만, 이름 검색), sort (OVR desc default, 연구실,
+에디션), all 84 fit in 2 pages of 48. Copies on every card (the user's request of 2026-12-18, "보유 장수도
+도감에서 바로 표시되게 각 카드별"): each grid card has a caption right under it, `.mt-alb-own` "보유 N장"
+for a card in the 도감 (N ≥ 1, 1 included; 2+ as a green `.is-multi` pill) and "미보유" (`.is-none`) for
+the rest; one line (≥ 13 px), level across a row; aria-hidden, since the card's aria-label says the same
+(an owned card's label ends ", 도감에 N장"; an unowned one starts "미보유 카드"). The grid has no "×N"
+corner sticker; the card detail and the pack / 스카우트 reveal keep theirs (`.mt-copies`). 보유만 lists
+exactly the 도감 cards. Unowned = silhouette with "?" plus lab
+emblem, edition and position (no name/OVR). Detail: big card (with its ×N), name, 연구실, 에디션 + result,
+포지션, 등급, OVR, the person's real stats line ("대회 4골 · MOM 1회"), "도감 n장 · 베스트 XI에 넣을 수
+있어요", the 선수 강화 panel (§3.12c), the 카드 선택권 panel and 거래소에 팔기 (§3.12d) and the person's other editions
+(owned/unowned) as xs cards. An unowned card's detail ("미보유 카드": silhouette, 연구실, 에디션, how it comes in) has the
+카드 선택권 panel too (nothing to sell); once the card comes in through it the detail redraws as an owned card with NEW
+(title "선수 카드"; its 상점 가기 action `#cd-shop` goes).
+A card with 강화 stars (§3.12c) shows them and its enhanced OVR on the grid card, the detail and the edition
+cards; "OVR 높은 순" sorts by the OVR each card shows (the 등급 filter keeps the base grade); the band's slanted
+line adds "강화 n" (cards with stars) when there are any.
+
+### 3.12c 선수 강화 (enhancement; the user's requests of 2026-12-18)
+"선수 강화도 넣어 (5강 까지 있고 강화등급은 별로 표시)", then "99넘어도 되고 카드 등급 마다 강화시 OVR 상승
+(레전드 : 강화 시 OVR+5) 그리고 각 단계마다 강화 성공률 20% 감소, 처음 100%". Balance constants in logic.js
+(tests read them; only the user's own numbers - 5 stars, 100 % then 20 points less, 레전드 +5 - are pinned):
+- Per card id in the 도감: stars 0..`ENH_MAX` (5), `save.enh = { [cardId]: 1..5 }` (absent = 0). The attempt
+  from n to n+1 stars costs `ENH_COPIES[n]` = [1, 2, 3, 4, 5] copies of that card AND `ENH_COINS[n]` =
+  [200, 400, 600, 800, 1000] coins; the card keeps at least 1 copy (it needs `ENH_COPIES[n] + 1` copies).
+- Success chance `ENH_RATE[n]` = [1.0, 0.8, 0.6, 0.4, 0.2] (100 % first, 20 points less each step), rolled
+  with an injectable rng (`rng() < ENH_RATE[n]`, one call per attempt). A failure spends the same copies and
+  coins and keeps the stars: no downgrade, the card is never lost. On average ★0 → ★5 costs 43.5 copies and
+  8,700 coins (tests/logic.test.js prints the table).
+- OVR per star by the card's grade (its base tier, which never changes): `ENH_OVR_BY_TIER` = { rook 1, reg 2,
+  ace 3, star 4, leg 5 } (레전드 +5 is the user's; the rest is the lead's ladder). Enhanced OVR = base + stars ×
+  gain, with NO 99 cap (a 레전드 at ★5 = base + 25).
+- Scope: the enhanced OVR counts ONLY in the 베스트 XI (§3.12b: its rating and 평균 - which may pass 99 -,
+  the 베스트 XI goals bx85 … bx119, the swap candidates, the formation change's rebuild, 베스트 XI 복사) and when the 베스트 XI plays the 9경기
+  (§3.19). Drafts, results, records (best / history, 도감 베스트 7), odds, packs, tiers and the cup with
+  drafted teams keep the base OVR (drafts keep the 99 cap). A card used in two 베스트 XI slots has its stars
+  in both.
+- Refusals (Korean, ready to show): "도감에 없는 카드예요" · "최대 강화예요" · "강화할 사본이 부족해요 (n장 더
+  필요)" (n = what is missing) · "코인이 부족해요", checked in that order; a refused attempt changes nothing.
+- Where: the 도감 card detail's "선수 강화 ENHANCE" panel (`.mt-enh`): the stars now (5 slots, "★n / 5"),
+  "OVR base → enhanced +k" (or "아직 강화 전이에요"), "<grade> 카드는 별 하나에 OVR +g · 99를 넘어도 돼요",
+  "다음 ★n+1 · OVR x +g", 비용 "사본 3장 + 600 코인" with 보유 (what the player holds; a shortfall in red),
+  성공률 "60%" with a meter, `#enh-go` "강화하기 ★2 → ★3" (`[data-act="enhance"]`; disabled with the reason
+  in `#enh-why` when it cannot be done), "최대 강화 · 별 5개를 모두 채웠어요" at ★5, and the note "실패해도
+  별은 그대로예요. 대신 쓴 사본과 코인은 돌아오지 않아요. 카드 1장은 늘 남아요. 강화한 OVR은 베스트 XI와 그
+  9경기에서만 쓰여요." The hero shows the enhanced OVR with "기본 91 · 강화 +15". The 베스트 XI's swap dialog
+  has a "강화" button (`[data-bx-enh]`) for the card in that slot: it closes the swap dialog, opens that card's
+  detail and redraws the band when it closes.
+- Feedback: success → the new star pops in on the big card and in the panel (transform / opacity; static
+  under reduced motion), `app.sfx('record')`, toast "천서준 01경기 ★3 강화 성공! · OVR 103 → 108"; failure →
+  the star rows shake (transform only; none under reduced motion), `app.sfx('miss')`, toast "강화 실패 · 사본
+  3장과 600 코인을 썼어요 (★2 유지)". The header coins and the copies count update at once (`app.commit`,
+  the detail redraws); focus goes to the new 강화하기 button (or the panel). A click within 450 ms of the last
+  attempt is ignored (no accidental double payment).
+- Display ("별로 표시"): 5 small star slots, n filled (gold on a black tab; `components.starsHTML`) on every
+  card with stars - the 도감 grid card and the card detail (a row above the name with "+k" where it fits),
+  the 베스트 XI pitch cards and the cup's 베스트 XI setup pitch (a tab at the bottom-right of the art, above the
+  name plate), the swap dialog rows (thumb + next to the name), the 베스트 XI squad in the cup (under the name),
+  "★n" after the OVR in the 베스트 XI lineup list and share text. Nothing on cards without stars, except the
+  card detail (☆☆☆☆☆ on the big card and in the panel). Those cards show the enhanced OVR; 3 digits fit at
+  every size without touching the position, NEW sticker, MOM box, emblem, stars or name. aria-labels say e.g.
+  "레전드 FW 천서준, 강승환·현지우 연구실 01경기 MOM, 강화 3단계, OVR 106 (기본 91)" (a pitch slot: "FW 천서준,
+  강화 3단계, OVR 106 (기본 91)").
+- Playtest data: `metrics.enhTries` / `metrics.enhWins` (§3.13b).
+
+### 3.12d 카드 선택권 (DEC-0014, the user's "1·2·3·5 적용" of 2026-12-18) and 거래소에 팔기 (2026-12-19)
+The 카드 선택권 is the way to the card the player wants, so a 레전드 no longer comes only through MOM 티켓
+(docs/05-balance/peak-and-fun.md). DEC-0014's second way, **사본 교환** (spare copies of other cards of the same grade
+for one copy of a chosen card, a 레전드 once a day), was **removed by the user's decision of 2026-12-19** ("아니 카드
+교환 말고 카드를 코인 가격에 파는걸로", then "거래소에 팔기 (추천)") and replaced by **거래소에 팔기**: spare copies are
+sold for coins at an asking price in the 거래소 (§3.20). logic.js has no exchange API any more (`EXCHANGE_NEED`,
+`EXCHANGE_LEG_DAILY`, `exchangeInfo`, `exchange` are gone), an older save's `exch` key is dropped by `migrate` (§4.4), and
+no exchange panel, confirm or toast is left.
+- **카드 선택권** (`save.inv.pick`, an integer ≥ 0; from the 베스트 XI goals bx105 / bx115 / bx119, §3.12b - not sold, no
+  code): `logic.usePick(save, cardId)` spends one for one copy of ANY card the player chooses - all 84, 레전드 included
+  → `{ ok, isNew, copies, reason }` (copies = that card's count now). It adds the copy like any other source (`addCopy`:
+  NEW for a card new to the 도감), costs no coins, refuses a card already at `COPIES_MAX` (the copy would be lost) and
+  changes nothing when it refuses; refusals '알 수 없는 카드예요' · '카드 선택권이 없어요' · '이 카드는 더 모을 수 없어요
+  (최대 999장)', in that order (ready to show).
+- Where (the 도감 card detail, owned or not, under the 선수 강화 panel; meta.js): `section.mt-pick` while `inv.pick > 0` -
+  `#pick-go` `[data-act="use-pick"]` "카드 선택권으로 받기 (n장 보유)" and "선택권 1장으로 이 카드를 바로 받아요. 레전드도
+  받을 수 있어요." ("한 장 더" for a card in the 도감). It asks first (`app.confirm`): "카드 선택권 1장으로 천서준 (01경기 ·
+  레전드 · OVR 94) 카드를 받을까요? 도감에 새 카드로 들어가요. 남는 선택권 0장." (선택권 쓰기; names and OVRs illustrative,
+  from data.js on 2026-12-18); then `app.commit()` (header coins / chips), the detail redraws (a card new to the 도감
+  wears NEW and "새 카드 · 도감에 들어갔어요"; the title becomes "선수 카드"), `app.sfx('fanfare')` for a 레전드 else
+  'reveal', toast "카드 선택권으로 천서준 01경기 카드를 받았어요 · 새 카드" ("· 도감 2장" for one more); the 도감 grid
+  redraws when the detail closes. The header shows the 카드 선택권 count as a chip (§4.6).
+- **거래소에 팔기** (the user's decision of 2026-12-19): in an OWNED card's detail, where the 사본 교환 panel was (under the
+  카드 선택권 panel), `section.mt-sell` with the mini head "거래소에 팔기" SELL (`#mt-sell-h`), built from
+  `logic.tradeSellInfo(save, cardId)`, which classifies the card as the user decided ("강화한 카드는 다르게 분류해서
+  해결해"): its 강화 카드 (one copy carrying the stars) and its 일반 사본 (the other copies) are items of their own.
+  - When the card has stars (`starred` not null), the item **강화 카드** (`.mt-sell-item.is-enh`): the star row like the
+    도감 card (★★☆☆☆ +2: `.mt-sell-st`, "+k" = the OVR the stars add), "1장 · OVR <ovr>" (the OVR with the stars), "팔면
+    ★<level>도 함께 넘어가요" and `#sell-enh-go` "강화 카드 팔기" `[data-act="sell-market"][data-enh="<level>"]`.
+  - The plain copies (`.mt-sell-item.is-plain`): "일반 사본 <count>장" (`plain.count`: the copies less the 강화 카드), "별
+    없이 넘어가요 · 내 ★n은 그대로예요" while they can be sold, and `#sell-plain-go` "일반 사본 팔기"; at ★0 "사본
+    <copies>장" and "사본 팔기"; `[data-act="sell-market"][data-enh="0"]`.
+  - A button the bank refuses (`ok` false, or a count of 0) is disabled with logic's reason under it (`#sell-enh-why` /
+    `#sell-plain-why`, the button's `aria-describedby`): e.g. "베스트 XI에 있는 카드의 마지막 한 장은 거래할 수 없어요" (the
+    last copy of a 베스트 XI card), "강화한 카드의 마지막 한 장은 사본만 팔 수 없어요" (a 강화 card's only copy as a 일반
+    사본).
+  - One line `.mt-sell-line`: "요구 금액은 거래소에서 정해요. 다른 사람이 그 값에 사면 코인이 들어와요."
+  - A card not in the 도감 has no section. No animation of its own (only the shared button hover of fx.css, none under
+    reduced motion), text ≥ 13 px, buttons ≥ 44 px; one column on phones, the two items side by side where the detail is
+    wide enough; no sideways scroll at 360-1366 px.
+  - **The contract with the 거래소** (§3.20): a click checks the item again with `tradeSellInfo` (a refused one only shows
+    its reason in a toast), closes the card detail, then calls `app.go('trade', { sell: { card: <cardId>, enh: <the
+    level for the 강화 카드, 0 for a 일반 사본> } })` - `params.sell`. trade.js opens its sell dialog with that item chosen
+    (enh > 0 = the 강화 카드, posted as give `{ card, coins: 0, enh }`; enh 0 = a 일반 사본, give `{ card, coins: 0 }`) when the
+    bank still allows it, and the player sets the asking price (요구 금액) there; another player who buys at that price pays
+    the coins. Nothing leaves the save before the listing is posted; the 거래소's own states (claude.ai 전용, 오프라인, 권한
+    없음, …) apply as usual.
+
+### 3.12b 베스트 XI from the 도감 (the user's rules, 2026-12-18)
+- `save.bestXI = { formation, slots[7], at }`: the highest-rated team among every draft so far (any
+  formation). `finishDraft` replaces it when the new team's rating is strictly higher than the
+  current 베스트 XI's (with its swaps): `result.bestXI = true`, `result.bestXIFrom` = the rating it
+  replaced (0 = there was none; migrate keeps it only together with bestXI true, results saved before
+  it keep none). 선수 강화 (§3.12c): every 베스트 XI number uses each card's enhanced OVR - `bestXIView(save).stats`
+  = `logic.bestXIStats` (teamStats' shape, chemistry as for a draft, avg of the enhanced OVRs, rating =
+  round(avg) + chemBonus with NO 99 cap; without stars it equals teamStats) - and the auto-replace compares
+  like with like on the screen: a new draft (base OVRs, cap 99: the rating its result shows) replaces the
+  베스트 XI only when that rating is strictly higher than the 베스트 XI's rating as shown, stars included. So
+  "베스트 XI 갱신! 평점 A → B" always rises (A = the enhanced rating replaced, at most 98), and a 베스트 XI that
+  강화 lifted to 99+ stays until the player swaps it. Any slot can be swapped for any 도감 card of the slot's position, from any source
+  (`logic.replaceBestXI`; copies never limit how many slots one card fills; putting in the card that
+  is already in the slot is an ok no-op and not counted). `logic.bestXICandidates(save, slot)` lists
+  every such card except the one in that slot - a card standing in another slot included - as
+  `[{ id, ovr, rating, delta, copies }]` (ovr = its 베스트 XI OVR with stars), best team rating first. Refusals: "아직 베스트 XI가 없어요.
+  드래프트를 먼저 완성해 주세요." · "없는 자리예요" · "도감에 있는 카드만 넣을 수 있어요" · "포지션이 맞지
+  않아요". Saves from before start with `bestXI = best`. Its formation can be changed to any of the 4 (포메이션 바꾸기,
+  below; DEC-0014).
+- Where it shows: the draft result of a team that became it (`#dr-bx`: "베스트 XI 갱신! 평점 A → B",
+  or "새 베스트 XI! 평점 B" for the first, with `#dr-bestxi` "베스트 XI 보기"; slides in once after the
+  count-up, static under reduced motion); the top of 기록실 (§3.13); its own screen from the first
+  lobby tile `#tile-bestxi` (team rating + "도감 카드 n장", and the earned 칭호 badge) → view `bestxi` (meta.js `bestxiView`, in
+  app.js VIEW_IDS): the same band, then the "도감 카드 COLLECTION" section (`.mt-bxc`: 수집 n/84 · 카드
+  총 m장, FW/MF/DF/GK counts, how many slots a 도감 card could raise now, `[data-act="album"]` 도감 보기,
+  `[data-act="shop"]` 상점 가기).
+- The band (`.mt-bx`, meta.js bestXIHTML): "/// BEST XI" with the earned 칭호 (below), rating / 평균 / 케미 / formation
+  with 포메이션 바꾸기 (below), the next goal and the goal ladder, the
+  lineup, the pitch whose players are `[data-slot]` buttons (swap dialog: every candidate as a
+  `[data-bx-pick]` row with its team rating and change, "×N" for 2+ copies, "다른 자리에도 있어요"),
+  `.mt-cup-go[data-cup="-1"]` "베스트 XI로 9경기" (the 베스트 XI's practice 9경기, §3.19), `#bx-copy`
+  "베스트 XI 복사", the note "9경기는 연습 경기라 코인이 없어요" and "최고 드래프트 기록 N" (+ " · 9경기
+  공식 기록 우승" once the best draft has played its official cup; that draft's own 9경기 button is on
+  its 최근 드래프트 row).
+- Milestones (pillar P4, the meta-loop "endgame" question; added 2026-12-18 and extended to the peak by DEC-0014, the
+  user's "1·2·3·5 적용" of 2026-12-18): the achievements of `logic.BEST_XI_GOAL_IDS` (§3.14), computed from the CURRENT
+  베스트 XI team rating with its 강화 stars (`bestXIView(save).stats.rating`, so a swap or a formation change that lowers
+  it can un-reach one that was not claimed yet; a claimed one stays claimed), claimed once like the others:
+
+  | id | goal | reward |
+  |---|---|---|
+  | `bx85` | 베스트 XI 평점 85 달성 | +300 코인 |
+  | `bx90` | 베스트 XI 평점 90 달성 | +800 코인 |
+  | `bx95` | 베스트 XI 평점 95 달성 | +2,000 코인 |
+  | `bx97` | 베스트 XI 평점 97 달성 | MOM 티켓 1장 |
+  | `bx100` | 베스트 XI 평점 100 달성 | MOM 티켓 2장 |
+  | `bx105` | 베스트 XI 평점 105 달성 | 카드 선택권 1장 |
+  | `bx110` | 베스트 XI 평점 110 달성 | MOM 티켓 3장 |
+  | `bx115` | 베스트 XI 평점 115 달성 | 카드 선택권 2장 |
+  | `bx119` | 베스트 XI 평점 119 달성 | 카드 선택권 3장 · 칭호 "정점의 감독" |
+
+  From 97 on the rewards are items, not coins (coins already pile up): MOM 티켓 into `inv.mom`, 카드 선택권 into
+  `inv.pick` (§3.12d), the 칭호 into `save.titles`; bx85 / bx90 / bx95 keep their coins. The rewards are balance constants
+  of logic.js (`ACHIEVEMENT_DEFS`: `reward` coins, or `rewardItems: { mom?, pick? }` and `rewardTitle`; tests read
+  them). 119 is the peak of 3-2-1 and 2-2-2 with every card at ★5 (3-1-2 reaches 121, 2-3-1 117; derived numbers of
+  2026-12-18, docs/05-balance/peak-and-fun.md); the formation change below lets every 베스트 XI aim for it. Saves from
+  before keep their claims; the new goals start unclaimed.
+  `logic.bestXIGoals(save)` → `{ rating, goals, next }` (`goals` = those 9 rows of `achievementList` in that order, each
+  with its reward fields and `rewardText`; `next` = the first not reached or null). The band shows under the 평균/케미
+  line "다음 목표: 평점 110 · MOM 티켓 3장" (the goal's `rewardText`) with a meter from the previous milestone (70 for
+  the first) and "n점 남음", or "모든 목표 달성"; then the goal ladder `ol.mt-bxl` (3 × 3 tiles `.mt-bxl-i`: "평점 N" and
+  the reward with icons - received ✓ `.is-got`, reached "달성" `.is-ready`, the next one dashed "다음" `.is-next`, the
+  rest with a lock `.is-locked`; each tile's screen-reader line "평점 N, <rewardText>, <state>"; every reward on one
+  line at 360-1366 px). Reached but unclaimed milestones also get a "달성 보상 받기" button (`[data-act="bx-claim"]`,
+  showing what they give together - coins, "MOM n장", "선택권 n장", "칭호" - with the aria-label "베스트 XI 목표 4개
+  달성 보상 받기: 2,000 코인 · MOM 티켓 3장 · 카드 선택권 1장"): it claims them all, `app.commit()` (header coins and
+  chips), toast "베스트 XI 목표 보상 +2,000 코인 · MOM 티켓 3장 · 카드 선택권 1장" and, for a new 칭호, `app.sfx('fanfare')`
+  and the toast "칭호 획득! 정점의 감독".
+- 칭호 (DEC-0014): `save.titles` = the titles earned (each once, in the order earned); `logic.titleOf(save)` = the best one
+  (the later achievement's) or ''. Shown as a badge (`components.titleBadgeHTML`: a black slanted tab, gold crown,
+  "칭호 정점의 감독") on the band's top row (`.mt-bx-title`), on the lobby tile `#tile-bestxi` (`.lb-title-badge`) and
+  in 미션's 업적 line (`.mt-mis-title`).
+- 포메이션 바꾸기 (DEC-0014: the formations' peaks differ, and a 베스트 XI used to keep the formation of its draft for good):
+  the band's `#bx-form` "포메이션 바꾸기" (`[data-act="bx-form"]`, next to the 평균/케미 line) opens the dialog "베스트 XI
+  포메이션" FORMATION - the lead "포메이션을 바꾸면 포지션이 맞는 지금 선수는 그대로 두고, 빈 자리는 도감에서 가장 좋은
+  카드로 채워요. 강화한 카드는 강화한 OVR 그대로예요.", the 4 formations (`#bxf-<id>[data-bxf]`, FORMATION_IDS order,
+  aria-pressed; 2 × 2 on phones, one row from 600 px), each with its line-up ("FW 2 · MF 1 · DF 3") and the rating it
+  would give (`logic.bestXIFormationPreview`: "평점 118 −1"; the current one "지금 · 평점 119"; one the 도감 cannot fill
+  "카드 부족"), the best other formation chosen first (ties: FORMATION_IDS order), and the chosen one's preview `#bxf-prev`:
+  its lineup on a pitch (the cards that come in lit), "팀 평점 119 → 118 −1", 평균 · 케미 · line-up, "지금 선수 n명은 맞는
+  자리에 그대로 서요.", "새로 들어오는 카드 …" and the lineup list; a refused one says why (`#bxf-why`, logic's reason).
+  Actions `#bxf-cancel` 취소 and `#bxf-go` "<name>로 바꾸기" (disabled on the current formation - "지금 포메이션이에요" - and
+  on a refused one) → `logic.setBestXIFormation`, `app.commit()`, the band redraws, sfx 'record' when the rating rises
+  else 'place', toast "베스트 XI 포메이션 2-3-1 · 평점 119 → 116".
+  The rebuild (logic.js; the user's rule): 1. keep - the current cards go into the new formation's slots of their own
+  position (when a position has more cards than slots, the best 베스트 XI OVR with stars stay, ties by the earlier slot),
+  in their old slot order; 2. fill - every open slot gets the 도감 card of its position with the best 베스트 XI OVR (ties:
+  the best team rating, then chemistry, then card order; copies never limit it, a card may fill several slots); 3. refuse
+  when a position has no 도감 card: "도감에 미드필더 카드가 없어요" (`POS_NAME`; only an odd save can get there: a 베스트 XI
+  card always keeps its last copy). Stars belong to the cards, so the 베스트 XI keeps its 강화; `at`, the claims and the 칭호
+  stay; it is not a swap (`metrics.bestXISwaps` unchanged) and does not touch `settings.formation` (the draft picker's).
+  Choosing the formation it has is an ok no-op; the auto-replace by a better draft is unchanged.
+- Share (pillar P5): `logic.shareBestXIText(save)` returns plain text like `shareText` (§3.10), '' without
+  a 베스트 XI:
+  ```
+  [연구실 드림팀] 베스트 XI 팀 평점 89 · 평균 86 · 케미 100 (+3) · 3-2-1
+  FW 천서준 94 (01경기 MOM)
+  MF 이석진 92 · 김건우 81
+  DF 박준현 89 · 남경모 85 (03경기 MOM) · 김신우 77
+  GK 신모수 87
+  /// LAB FOOTBALL CUP
+  ```
+  (illustrative: the §3.10 team as a 베스트 XI, numbers of 2026-12-18 - every OVR comes from data.js;
+  one line per line of the formation, grouped by the slot each card stands in, cards as in §3.10;
+  평균 = the exact average rounded; a card with 강화 stars reads "천서준 108 ★3 (01경기 MOM)" with its
+  enhanced OVR, and the header has the 베스트 XI's numbers, which may pass 99). The band's
+  `#bx-copy` "베스트 XI 복사" (`[data-act="bx-copy"]`) calls `app.copy(text)` inside the click
+  handler (clipboard fallback per §2).
+
+### 3.13 Records
+Top: the 베스트 XI band (§3.12b: team on a pitch with chem links + rating/avg/chem, 포메이션 바꾸기, 다음 목표 and the
+goal ladder, the 칭호, "베스트 XI로 9경기" `[data-cup="-1"]`, 베스트 XI 복사, the best draft record line); a save with a best
+team but no 베스트 XI shows that best team instead (with its own `[data-cup="<at>"]` 9경기 button), an
+empty save a designed empty state. Then recent drafts as rows with a bar (width = rating %), each
+with its "9경기" button `.mt-hist-cup[data-cup="<at>"]` showing the stored official place ("우승",
+"2위" …) once played; stats (드래프트, 평균 평점, MOM 카드 영입, 도감 수집률, 누적 코인, 페널티
+성공률); "도감 베스트 7" for 3-2-1 built greedily from owned cards (scarcest slots first, highest OVR
+that fits, no person twice) with its rating. Last, full width: "플레이 데이터" PLAYTEST (§3.13b).
+
+### 3.13b 플레이 데이터 (playtest metrics, added 2026-12-18)
+The design docs (`docs/00-overview/design-pillars.md`, `docs/01-gameplay/core-loop.md`,
+`docs/01-gameplay/meta-loop.md`) list hypotheses H1-H8 to measure. `save.metrics` counts what the game
+can see, in logic.js where each event happens, since the save started tracking (older saves start at
+0; keys are permanent; `migrate` coerces every counter to an integer ≥ 0 (missing → 0), `packsByGrade`
+to 5 counts, `lastDay` to a 'YYYY-MM-DD' key or null, and keeps parts ≤ their whole). Updating them
+never throws (a save without `metrics` gets a fresh one):
+
+| key | counted in | meaning |
+|---|---|---|
+| `picks`, `nonTopPicks` | `pick` | picks; those whose card's OVR is lower than the highest OVR among the pack's cards that fit an open slot at that moment (H1) |
+| `drafts` | `finishDraft` | drafts finished since tracking began |
+| `timedDrafts`, `draftMs` | `finishDraft` | drafts with a known, sane duration (`at − current.startedAt` within 0..2 h) and their total ms (H3) |
+| `draftsSawLegend` | `finishDraft` | drafts in which any shown pack had a 레전드 card (`current.sawLegend`, set by every spin / reroll and by `pick`) (H4) |
+| `bestXISwaps` | `replaceBestXI` (ok) | 베스트 XI swaps (H5); a formation change (`setBestXIFormation`, §3.12b) is not a swap and is not counted |
+| `activeDays`, `lastDay` | `startDraft`, `finishDraft`, pack `buy` | distinct local dates with a draft or a pack: a date ≠ `lastDay` counts one more (H5) |
+| `packsByGrade` | pack `buy` | `[루키, 주전, 에이스, 스타, 레전드]` packs bought (H6) |
+| `cupOfficial`, `cupPractice` | `logic.noteCupRun(save, official)` | 9경기 runs: cup.js reports each new run it starts, once: official = the paid first run of a drafted team (`sim.cupOfficial` with `stored: false`); practice = every other new run (real-lab modes, the 베스트 XI, "다시 시뮬레이션", another lab than the stored one); replaying a stored official record is not counted. The official count is committed with the official run; a practice count stays in memory until the next commit (practice runs write nothing) (H7) |
+| `spinCoins` | `spin` | coins paid for spins (`SPIN_COST` each, a free spin 0; added 2026-12-18 with the spin price, §3.6): next to `picks` it shows how often players spin for free. Saved and copied with backups, not shown as a tile or in `metricsText` yet (add both together) |
+| `enhTries`, `enhWins` | `enhance` | 선수 강화 attempts made (paid) and those that added a star (§3.12c; `enhWins ≤ enhTries`). Saved and copied with backups, not shown as a tile or in `metricsText` yet |
+
+Rerolls stay in `stats.rerolls` (one source). H2 (repeats on/off) and H8 (real results) need other
+sources and are not shown.
+기록실 section "플레이 데이터" (English label "PLAYTEST"): one tile per hypothesis, plain Korean, with a
+short note on what it tells the designer — H1 고민한 픽 비율 (`nonTopPicks / picks`, plus 리롤 판당
+`stats.rerolls / stats.drafts`), H3 평균 한 판 시간 (`draftMs / timedDrafts` as "m분 s초"), H4 레전드를
+본 판 비율 (`draftsSawLegend / drafts`), H5 베스트 XI 교체 횟수 · 플레이한 날, H6 팩 구매 (등급별, 5 small
+bars), H7 9경기 실행 (공식/연습; 공식 = max(`cupOfficial`, `stats.cups`) since sim.js already counts paid
+runs) — "–" and a short line while there is no data — then `#play-copy` "플레이 데이터 복사"
+(`[data-act="play-copy"]`: `app.copy(logic.metricsText(save, now))` inside the click handler) and the
+small line "이 기기에서 플레이한 기록으로, 게임 기획 검증용이에요. 복사해서 보내 주면 게임을 다듬는 데
+써요.". `metricsText` = the title line `[연구실 드림팀] 플레이 데이터 · YYYY-MM-DD`, one line per row with
+the same numbers and words as the tiles (e.g. `H4 레전드를 본 판 비율: 100% (1판 중 1판)`, `H6 팩 구매
+(등급별): 1팩 (루키 1 · 주전 0 · 에이스 0 · 스타 0 · 레전드 0)`), then `/// 연구실 드림팀 플레이 데이터`;
+never undefined / NaN.
+
+### 3.14 Missions and achievements
+Daily: 3 distinct missions per local date (date-seeded RNG) from:
+`d1` 드래프트 1회 완료 (1, 80) · `d3` 드래프트 3회 완료 (3, 200) · `r82` 팀 평점 82 이상으로 드래프트
+완료 (1, 150) · `c50` 케미 50 이상으로 드래프트 완료 (1, 150) · `s2` 스타 등급 이상 카드 2장 영입
+(2, 120) · `m1` MOM 카드 영입 (1, 200) · `rr` 리롤 사용 (1, 60) · `pk` 페널티킥 성공 (1, 100) ·
+`sp` 카드 팩 구매 (아무 등급) (1, 100) · `l4` 한 연구실 선수 4명 이상으로 팀 완성 (1, 150).
+`s2` counts the finished team's cards whose grade (the tier bands of data.js) is 스타 or 레전드 - never an
+OVR number (it used OVR ≥ 85 before the bands moved).
+`save.missions = { date, ids, prog: {id: n}, claimed: [] }`; rolls over when the date changes.
+Achievements (claim once; 20): `first` 첫 드래프트 완료 100 · `r82` 팀 평점 82 달성 200 · `r86` 팀 평점 86
+달성 500 · `r90` 팀 평점 90 달성 1000 · `chem100` 케미 100 달성 500 · `alb30` 도감 30장 200 ·
+`alb60` 도감 60장 500 · `albAll` 도감 완성 1500 · `mom4` MOM 카드 4장 모두 수집 800 · `squad7` 한
+스쿼드 7장 모두 수집 300 · `cupWin` 드림팀으로 우승 300 (§3.19) · `bx85` 베스트 XI 평점 85 달성 300 ·
+`bx90` 베스트 XI 평점 90 달성 800 · `bx95` 베스트 XI 평점 95 달성 2000 · `bx97` 베스트 XI 평점 97 달성 MOM 티켓 1장 ·
+`bx100` 베스트 XI 평점 100 달성 MOM 티켓 2장 · `bx105` 베스트 XI 평점 105 달성 카드 선택권 1장 · `bx110` 베스트 XI 평점
+110 달성 MOM 티켓 3장 · `bx115` 베스트 XI 평점 115 달성 카드 선택권 2장 · `bx119` 베스트 XI 평점 119 달성 카드 선택권 3장
++ 칭호 "정점의 감독" (§3.12b, DEC-0014), in this order.
+A reward is coins (`reward`, earned: `stats.coinsEarned` too) or, from bx97 on, items (`rewardItems`: MOM 티켓 into
+`inv.mom`, 카드 선택권 into `inv.pick`) and a 칭호 (`rewardTitle`, into `save.titles`). Every `achievementList` row carries
+`reward` (0 for an item reward), `rewardItems: { mom, pick }`, `rewardTitle` ('' for none) and `rewardText`, the Korean
+line every screen shows ("+300 코인", "MOM 티켓 2장", "카드 선택권 3장 · 칭호 정점의 감독"); `claimAchievement` applies
+all of it and returns `{ ok, reward, rewardItems, rewardTitle, rewardText }`. The 미션 rows show the reward (coins, or
+the items and the 칭호 with icons, `.mt-mis.has-items`), "n / 20 달성" and the earned 칭호 badge (`.mt-mis-title`); "모두
+받기" and its toast sum everything ("보상 3개 · 2,000 코인 · MOM 티켓 3장 · 카드 선택권 1장을 받았어요", then "칭호 획득!
+…"). Done-ness is computed from best/history/stats/도감, and for `bx*` from the current 베스트 XI team
+rating (with its 강화 stars, §3.12c: 강화 alone can reach them); `ach.claimed` keeps every known id through `migrate`
+(older saves keep their claims; the new goals start unclaimed).
+
+### 3.15 Daily reward
+Rewards `[100,150,200,250,300,400,600]`. `save.daily = { last, streak }`. Claimable when
+`last !== today` (local date). `last === yesterday` → streak + 1, else streak = 1. Day =
+`((streak − 1) % 7) + 1`.
+
+### 3.16 Codes (trimmed, case-insensitive, once each)
+`LABCUP` +500 coins · `HATTRICK` +3 리롤 티켓 · `MOM` +1 MOM 티켓. Modal hint: "처음이라면 LABCUP
+을 입력해 보세요". Unknown → "없는 코드예요". Used → "이미 사용한 코드예요".
+
+### 3.17 Odds
+Per-card tier probability (bars, one decimal %) for 기본 / 행운 부적 / MOM 티켓, computed exactly
+from the DB: squad weights × each card's exact chance to be among the 4 shown under the weighted
+draw (§3.6), enumerated over all ordered draws. It must match the grade share of real spins. Notes
+(updated 2026-12-18): "카드 한 장이 각 등급일 확률이에요. 첫 스핀 기준이에요. 진행 보장 때문에 마지막
+한두 픽은 높은 등급이 조금 더 나올 수 있어요." (the fit guarantee, §3.6, ignored by the table), "카드
+4장은 뽑힌 스쿼드 7명 중에서 나오고, 등급이 높을수록 덜 나와요. 한 번에 같은 카드가 두 장 나오지는
+않아요." plus the §0 line, and a `[data-act="pack-odds"]` "카드 팩 확률 보기" button. The modal opens on 기본 from the
+lobby / the draft, and on MOM 티켓 (`#odds-mom` checked) from the shop's "MOM 티켓 확률 보기" (§3.11, DEC-0014).
+카드 팩 확률 (pillar P3: no hidden odds; meta.js `modals.packOdds(app, grade)`, also from each pack
+tile's "확률" button): segmented 루키 / 주전 / 에이스 / 스타 / 레전드 (`#pack-odds-1..5`), the pack's name,
+price and description, and a table 등급 × "확정 1장" / "나머지 2장" from `logic.packOdds(grade)` →
+`{ guaranteed: [{ tier, name, p, pct }], others: [...] }` (rows 루키 → 레전드, each list sums to 1;
+guaranteed = the guaranteed card's grade, others = each of the other two cards), computed exactly from
+the same pools, weights and no-repeat rule as `drawPack` (a card's weight depends only on its grade,
+so the three draws are enumerated by grade with whole card counts). Cells: one decimal %, "<0.1%" for
+a tiny non-zero chance, "–" (screen readers: 0%) for zero; grades that never come out of that pack are
+left out.
+
+### 3.18 Settings
+소리 on/off · 빠른 공개 (skip the reveal animation) · save status (계정에 저장됨 / 이 기기에 저장됨 /
+저장되지 않음) · 백업 코드 복사 · 백업 불러오기 (textarea → confirm → replace) · 처음부터 다시
+(danger, two confirmations).
+Starting save: coins 300, inv all 0 (리롤 티켓, 행운 부적, MOM 티켓, 카드 선택권), no 칭호, settings `{ sound: true, fast: false,
+formation: '321' }`.
+
+### 3.19 9경기 시뮬레이션 (cup simulation)
+The user asked to simulate the tournament's 9 matches "with that team". The poster's format:
+4 teams, 9 matches = 6 group matches (round robin) + a 3-match stepladder knockout:
+3·4위전 (group 3rd vs 4th) → 2·3위전 (group 2nd vs the 3·4위전 winner) → 결승전 (group 1st vs
+the 2·3위전 winner). Final places: 1 final winner, 2 final loser, 3 the 2·3위전 loser, 4 the
+3·4위전 loser. Group pairings as on the poster: 01 KH–KL, 02 PP–SY, 03 SY–KH, 04 PP–KL,
+05 KH–PP, 06 KL–SY.
+
+Modes:
+- `rest` 남은 경기 예측: the 4 real labs; 01–04 keep their real score and MOM (no scorer list,
+  tagged "실제 결과"); 05, 06 and the knockout are simulated.
+- `all` 9경기 새로: the 4 real labs; all 9 simulated.
+- `dream` 드림팀 출전: a finished 7-card dream team takes one lab's place (the player picks which;
+  default = the lab with the most cards in the team, ties → current standings order); that lab's
+  code becomes `DT` in the pairings; all 9 simulated. Players picked for the dream team still play
+  for their own lab too (small note in the setup: "드림팀 선수도 자기 연구실 경기에는 그대로 뛰어요").
+  The 베스트 XI (§3.12b, DEC-0009) can play too: it is the finished team with `at = -1` (its current
+  lineup with the swaps, its own chemBonus), named "베스트 XI" with a paper "XI" badge everywhere on
+  the screen, and it is always a practice run (no coins, nothing stored).
+
+Teams: `{ code, name, short, mark, color, players: [{ id, person, name, pos, ovr, lab }] }`. A real
+lab fields its 7 members with their 기본 card OVR (`<LAB>B-<idx>`). The dream team fields its 7
+cards with their OVR + the team's chemBonus (cap 99); name/short "드림팀", mark "드림", colour
+`#fbf8ee` (paper badge with a black ring). The 베스트 XI (at -1) also plays with its 강화 stars
+(§3.12c): each player = min(99, OVR + chemBonus) + that card's star bonus (`logic.enhBonus` = stars × OVR
+per star), so a starred player may pass 99 (a card in two slots has its stars in both); without stars it
+plays exactly as before. Its chemBonus is the lineup's own, as before; drafted teams (practice and
+official) and the labs never have stars. Every strength formula takes OVRs past 99 (weighted means; λ,
+the PK chance and the scorer weights are clamped or floored as below).
+Strength: `atk` = weighted mean OVR with weights FW 3, MF 2, DF 1, GK 0; `def` = weighted mean
+with GK 3, DF 2, MF 1, FW 0.
+Goals of A vs B: `λ = clamp(2.2 × exp((atk_A − def_B) / GOAL_SCALE), 0.25, 6.5)` with `GOAL_SCALE = 24`
+in sim.js (it was 12; with the 2026-12-17 ratings 12 gave 65–75 % dream titles and 3.0–3.1 goals per
+team per match, outside the targets of §7, so the cup agent doubled it; sim.test.js prints the
+shares); goals = Poisson(λ) by inverse transform with the rng, capped at 9.
+Scorers: each goal goes to a player of the scoring team with weight `posW × max(1, ovr − 65)`,
+posW FW 6 · MF 3 · DF 1 · GK 0.05; minute uniform 1–30, listed in minute order.
+MOM: from the winning team (both teams on a draw): highest `3 × goals + (ovr − 70) / 4 + rng()`,
++2 for the GK/DFs of a team that kept a clean sheet.
+Knockout draw → 승부차기: 5 kicks each, then sudden death (max 10 rounds, then a coin flip); a
+kick scores with `p = clamp(0.78 − (keeperOvr − 75) × 0.01, 0.55, 0.9)`; shown "2:2 (PK 4:3)".
+Group table: 승 3 · 무 1 · 패 0; ties → goal difference, goals for, head-to-head, then the rng.
+Deterministic: everything is drawn from `mulberry32(seed)` in a fixed order, so the same inputs
+and seed always give the same cup.
+
+Rewards (dream mode only, once per drafted team): the first dream simulation of a finished team
+that is still in `save.history` (matched by its `at`) is official: it is stored on that history
+entry as `cup: { seed, replaced, place }`, pays `CUP_PRIZES = { 1: 250, 2: 150, 3: 100, 4: 60 }`
+coins, and counts `stats.cups` (+ `stats.cupWins` on a win). Opening it again replays the same
+stored cup (no coins). "다시 시뮬레이션", real-lab modes, the 베스트 XI and teams no longer in history
+are practice runs: new seed, nothing stored, no coins (`sim.cupOfficial` is null for any `at < 0`).
+New achievement `cupWin` 드림팀으로 우승 300 (done when `stats.cupWins ≥ 1`). Every new run started is
+reported once to `logic.noteCupRun` (playtest H7, §3.13b; a replay of a stored record is not).
+
+Screen (§4.10): setup (mode; for dream: which finished team — the latest result, the best team, the
+베스트 XI or a recent draft; default = the latest drafted team, the 베스트 XI only when it is the only
+team — and which lab it replaces; the 베스트 XI shows the status "베스트 XI 출전 · 도감 카드로 바꾼 선수
+그대로 나가요. 연습 경기라 코인은 없어요." and the start label "베스트 XI로 연습 시작") → run: the 9
+matches revealed one by one (~0.7 s each, "결과 바로 보기" skips; reduced motion = all at once) in the
+poster's results style (no., teams with emblems, big italic score, PK note, black MOM box + name, small
+scorer line), the 리그 순위 table updating after every group match, the knockout ladder, the
+simulation's 득점 순위, and a final banner ("우승 강승환·현지우", "드림팀 우승!" or "베스트 XI 우승!", the
+dream team's place and coins or "연습 경기 · 코인 없음") with `#cup-copy` "결과 복사" (pillar P5; only once
+the banner is up, never during the reveal): `app.copy(sim.cupShareText(cup, { kind, bestXI, record }))`,
+5 plain lines - e.g. `[연구실 드림팀] 9경기 시뮬레이션 · 드림팀 우승 (강승환·현지우 자리) · 공식 기록` (the
+베스트 XI: `베스트 XI … · 연습 경기`; real-lab modes: `남은 경기 예측 · 신동호·육민정 우승`), `최종 순위 1위 …
+· 4위 …`, `결승전 <champion> a:b (PK x:y) <opponent> · MOM <name>`, the top scorer line (`[공동 ]득점 1위
+<name> (<team>) N골`, `… 외 n명` past 3, ` · 시뮬레이션 경기만` in `rest`, or `득점 순위: 골 없음`), `/// LAB
+FOOTBALL CUP`.
+Entry points: lobby `#tile-cup` "9경기 시뮬레이션" (plus a link in the 대회 현황 panel), the draft
+result `#dr-cup` "이 팀으로 9경기 시뮬레이션", records `[data-cup="<at>"]` on each recent draft row (and
+on the best team when there is no 베스트 XI), and the 베스트 XI band's `[data-cup="-1"]` "베스트 XI로
+9경기" (기록실 and the 베스트 XI screen); every one does `app.go('cup', { mode: 'dream', at })`.
+
+### 3.20 카드 거래 (거래소; the user's requests of 2026-12-18 and 2026-12-19, DEC-0011, DEC-0015)
+"WIFI있을떄 되는 카드 거래도 만들어 (코인또는 카드로 교환, 예 : A카드 = B카드 +5000코인)", narrowed the same evening to
+one card for an asking price ("거래를 정확히는 코인으로 즉 요구 금액"), with the 강화 stars shown and going with the card
+("이것도 거래에 보이게 즉(강화 등급도 보이게)", "별도 함께 넘어감") and an enhanced card classified apart ("강화한 카드는
+다르게 분류해서 해결해"); on 2026-12-19 the 도감's 거래소에 팔기 took the place of 사본 교환 ("아니 카드 교환 말고 카드를 코인
+가격에 파는걸로", §3.12d). The rules the user approved are in `docs/02-systems/card-trading.md` (the source; do not
+restate them differently here), DEC-0011 and DEC-0015; this section says how the game carries them out. Protocol:
+`trade-net.js`; save side: `logic.tradeBank` / `tradeSellInfo` / `tradeReceiveInfo` / `tradeLedger` (§4.4); screen:
+`trade.js` (§4.11).
+- **Online only, with write access** (platform requirement): trading needs `window.claude` (db + user with a viewer
+  id), a connection and write access to the game's shared data (`user.can('data.write')`; refused writes decide when
+  the platform does not say). Other players get write access from the owner (Share: editor, or participant on a
+  team plan). Otherwise the 거래소 shows why and stays closed; the rest of the game works offline and without the
+  platform. The lead declares capabilities `{ db: {}, user: { scopes: ['profile'] } }` before publishing.
+- **A listing (판매)** = ONE card for an asking price (요구 금액): trade-net give `{ card, coins: 0, enh? }` for want
+  `{ card: null, coins: 1..COIN_CAP }` (99,999), the only shape the screen posts; e.g. "김건우 03경기 ★1 → 5,000 코인".
+  The buyer pays exactly that price. At most `MAX_OPEN` (5) open listings per player ("열린 판매는 최대 5개까지예요"); a
+  listing is open for `OFFER_TTL_MS` (3 days); no fee.
+- **강화 카드 and 일반 사본** (`logic.tradeSellInfo`; "강화한 카드는 다르게 분류해서 해결해"): a card at ★L > 0 is ONE 강화
+  카드 (one copy carrying the stars) plus copies − 1 일반 사본; a card at ★0 has 일반 사본 only. They are separate items
+  everywhere: the sell picker's two sections, the market's tabs, the 도감's two buttons (§3.12d).
+  - A 강화 카드 is posted with `enh` = L and its stars go with it: escrowed while it is listed (the seller's level for
+    that card is ★0 meanwhile, the copies left are plain), given back by a cancel or an expiry (the level becomes the
+    higher of the level then and L); the buyer's level becomes the higher of its own and L (a card new to its 도감
+    comes in at ★L): "받으면 ★2가 돼요" / "내 ★4가 더 높아서 그대로예요". The only copy may go this way (the card then
+    leaves the 도감).
+  - A 일반 사본 is posted without `enh`: a plain copy goes, the seller keeps ★L and the buyer's stars do not change
+    ("받으면 사본 +1 · 다음 ★3까지 사본 1장 더"). The only copy of a 강화-ed card never goes as a 일반 사본.
+  - Wherever the 거래소 shows a card (the market, 내 판매, 최근 거래, the picker, the dialogs) it is drawn like the 도감
+    card with the stars it carries (the star row, the enhanced OVR, "+k") and wears the chip "강화 카드 ★2" (gold) or
+    "일반 카드" ("일반 사본" in the sell dialog).
+- **Escrow**: posting takes the copy - with its stars for a 강화 카드 - out of the save at once (the 도감 copy count
+  drops; the last copy leaves the 도감); 거두기 (cancel) or expiry returns exactly that.
+- **Buy (구매)**: anyone but the seller who has the coins; the buyer gets the card at once and pays the price. One buyer
+  per listing: of simultaneous buys one wins, the loser sees "이미 다른 사람이 샀어요" (card-trading.md's "이미 거래됐어요" =
+  trade-net `REASONS.taken`, worded for a 판매) and nothing left their save. An expired listing cannot be bought ("기한이
+  지난 판매예요", decided by the store's clock). 구매 is disabled, with the reason on the row, for too few coins ("코인이
+  부족해요"), the player's own listing ("내가 올린 판매예요") and a card already at `COPIES_MAX` ("이 카드는 더 모을 수 없어요
+  (최대 999장)").
+- **Settle**: the seller is paid, or refunded after expiry, exactly once (also with several devices): at once while
+  the game is open on the 거래소 or the seller has an open listing (the market watch runs off the screen too), else at
+  the next boot (background reconcile + settle, `bootTrade`) or 거래소 entry. A refund after expiry made while the
+  game is open on another screen comes at the next boot / entry.
+- **Protected** (interpretation; the bank refuses with the reason, and the picker row, the 도감 button and 판매 올리기 are
+  disabled with it): the last copy of a card in the 베스트 XI ("베스트 XI에 있는 카드의 마지막 한 장은 거래할 수 없어요", the
+  documented rule) or in the draft in progress ("드래프트 중인 팀에 있는 카드의 마지막 한 장은 거래할 수 없어요"; a placed card
+  always stays in the 도감), stars or not; the only copy of a 강화-ed card as a 일반 사본 ("강화한 카드의 마지막 한 장은 사본만
+  팔 수 없어요"; it goes as its 강화 카드); a 강화 카드 whose level is not the one on screen any more ("★2를 함께 팔려면 지금 강화
+  단계가 ★2여야 해요"). A 베스트 XI card's 강화 카드 that is not its last copy may go; the price step warns "베스트 XI에 있는
+  카드예요. 별이 함께 넘어가서 베스트 XI에서는 ★0이 돼요."
+- **Received**: a card is one more 도감 copy (NEW badge when new) and may go into the 베스트 XI; trade coins are
+  moved, not earned (`stats.coinsEarned` unchanged). A payout past `COPIES_MAX` (999) copies or 1e9 coins stays
+  pending until there is room.
+- **Older card ⇄ card documents** (the first design, e.g. "천서준 01경기 ⇄ 김규승 03경기 + 5,000 코인"): the screen makes
+  none any more, but every valid one in the market is still shown - two-sided ("<이름>님의 제안" with the chip 교환 제안,
+  내놓는 것 ⇄ 원하는 것, "수락 가능" or the bank's reason), under 전체 and 일반 카드 (강화 카드 when its give card carries
+  stars) - and can be accepted (수락; the confirm 거래 수락 ACCEPT); their rows, confirms and toasts keep the 제안 words.
+- **Document versions**: a listing whose card carries stars is written with `v: 2`, any other with `v: 1`; this build
+  reads both, a build from before stars reads `v: 1` only and so skips a 강화 카드 instead of buying it without its stars.
+- **Offer states** (the shared document `market/<offerId>`): open → taken (the buyer has it; the seller waits) →
+  done; open → cancelled (taken back, refunded); open past its 3 days → expired (it cannot be bought) → cancelled with
+  reason 'expired' once the seller's settle refunds it.
+- **How exactly-once works** (trade-net.js header): every state change is a lease claim on the offer's document;
+  each save keeps a journal (`save.trade`, written and committed before every network step), so a crash or a lost
+  answer is finished by `reconcile()`; a payment or refund is claimed on the document once. Documents hold ids only.
+- **One tab trades**: in one browser only one tab holds the 거래소 (a localStorage lease, `store.tradeLock`); another
+  tab shows "다른 탭에서 거래소가 열려 있어요" with no trade buttons and "이 탭에서 거래하기" (takes it over; the first
+  tab switches to that state, and gets it back when the other tab lets go).
+- **Names**: the seller's / buyer's name comes from `user.profiles(ids)` at render, in memory only, through `esc()`;
+  never stored, never read from a document; "동료" when unknown.
+- **Phases** (the chip on the lobby tile and the band; closed panels say why, end with "나머지 게임은 그대로 할 수
+  있어요." and offer the one action that can help): 온라인 · 연결 중 (at most 10 s, then 오프라인 with "10초 동안 거래소에
+  연결하지 못했어요…" and 다시 연결) · 오프라인 ("오프라인이에요" / "인터넷에 연결되면 거래할 수 있어요.", 다시 연결;
+  `navigator.onLine` and the online/offline events) · 권한 없음 ("거래할 권한이 없어요" / "이 게임 링크에 쓰기 권한이
+  있어야 거래할 수 있어요. 게임 주인에게 편집 권한을 받아 주세요.", 권한 다시 확인) · claude.ai 전용 (no platform:
+  the one-file build, a local preview; "claude.ai에서 열어야 거래할 수 있어요") · 연결 안 됨 · 로그인 필요 · 다른 탭에서
+  사용 중 (이 탭에서 거래하기) · 저장 불가 (no localStorage).
+- **Screen** (`trade`, from `#tile-trade`; header 카드 거래 TRADE): green band 거래소 (/// CARD MARKET, "카드 한 장을 요구
+  금액(코인)에 팔고, 동료가 올린 카드를 코인으로 사요. 강화 카드는 별도 함께 넘어가요.", the example "예: 김건우 03경기 ★1 →
+  5,000 코인", the chip, `#trd-album` "도감 n/84 · 카드 m장", 카드 팔기 when online); 내 판매 MY SALES ("열린 판매 n / 5"
+  (when not online "… · 연결되면 거둘 수 있어요" or the like); each listing drawn as listed, with its chip and state: "판매
+  중 · 5,000 코인" + time left + 거두기 · "올리는 중 · 5,000 코인" · 거두는 중 · "<이름>님이 구매 · 정산 중" · "기한 지남 · 곧
+  돌려받아요" · 구매 처리 중; none: "아직 올린 판매가 없어요. 판매는 한 번에 5개까지 열어 둘 수 있어요."; escrow of another
+  account that signed in on this browser only as a count); 시장 MARKET (online only): the tabs 전체 / 강화 카드 / 일반 카드
+  with their counts, "판매 n개 · 구매 가능 m개", a "구매 가능만" switch and "강화 카드는 별도 함께 넘어와요", then the listings,
+  newest first, 30 at a time + 더 보기 - each with its card as listed (the stars and the OVR the buyer gets), the chip, time
+  left, the name and "01경기 · FW · OVR 104", what it does to my own card (`tradeReceiveInfo`: "내 ★1 · 받으면 ★2가 돼요",
+  "받으면 사본 +1 · 다음 ★3까지 사본 1장 더", "처음 받는 카드예요 · 다음 ★1까지 사본 1장 더"), "<이름>님의 판매" (or "내
+  판매": the player's own listings are in the market too), 요구 금액 and 구매 (enabled only when the bank allows paying,
+  else the reason) - or "아직 올라온 판매가 없어요" (with 카드 팔기), "강화 카드 판매가 없어요" / "일반 카드 판매가 없어요", "지금
+  살 수 있는 판매가 없어요"; 최근 거래 HISTORY (the 12 newest finished journal entries; a 판매 with its card as listed:
+  "판매 완료 · +5,000 코인", "구매 완료 · −5,000 코인", 거둠 / 기한 만료 / 돌려받음 with "카드와 ★1이 돌아왔어요 · 김지우
+  04경기", 구매 못 함 with "5,000 코인이 돌아왔어요 · …", 정리됨 with "… · 다른 기기에서 끝난 판매예요"); the rules line (1~99,999
+  코인, 5개, 3일; a 강화 카드's stars go with it, a 일반 사본's stay; the buyer's higher level; the protected last copies;
+  escrow; no fee). Phones: one column; from 960 px 시장 on the left, 내 판매 + 최근 거래 on the right.
+- **Sell dialog** 카드 팔기 SELL (from 카드 팔기, or from the 도감 below), in two steps. (1) "팔 카드 고르기": the sections 강화
+  카드 (★) / 일반 카드 with their counts (카드 팔기 opens on 강화 카드 when the player has one), each with its own name search,
+  position and grade filters, and a hint ("강화한 카드는 한 장씩 따로 팔아요. 별도 카드와 함께 넘어가고, 올리면 내 그 카드는
+  ★0이 돼요." / "일반 사본을 팔면 내 별은 그대로예요. 사는 사람은 별 없는 사본을 받아요."); a row is the card as it would be
+  listed with "강화 카드 1장 · 별도 함께 넘어가요" / "일반 사본 n장 · 내 ★L 유지" / "사본 n장", OVR first; a refused row is
+  disabled with the bank's reason. (2) The price: 팔 카드 (the item with its chip and what selling it does: "★2가 이 카드와
+  함께 넘어가요. 남은 사본 1장은 ★0이 돼요." / "… 마지막 한 장이라 도감에서 빠져요." / "내 ★3은 그대로예요. 사는 사람은 별
+  없는 사본을 받아요." / "사본 n장 중 한 장을 팔아요."; 다른 카드 고르기 → step 1 on that item's section, with 돌아가기 - Esc
+  there goes back to the price too), 요구 금액 (a digits field; +100 / +1,000 / +10,000 / 지우기; "1~99,999 코인 · 사는 사람이
+  이 금액을 그대로 내요", 보유 n), "올리면 카드 한 장이 바로 빠져 판매에 보관돼요. 거두거나 3일이 지나면 돌아와요." ("카드 한
+  장과 별이" for a 강화 카드), then pinned: the summary "김건우 03경기 ★1 (강화 카드) → 5,000 코인에 팔기", why it cannot go up
+  yet ("팔 카드를 골라 주세요" · "고른 카드가 바뀌었어요. 다시 골라 주세요" · the bank's reason · "요구 금액을 정해 주세요
+  (1~99,999 코인)" · "요구 금액은 1~99,999 코인 사이의 정수여야 해요" · "열린 판매는 최대 5개까지예요"; else "사는 동료가 요구
+  금액을 내면 카드가 넘어가고, 코인이 들어와요.") and 취소 / 판매 올리기.
+- **From the 도감** (거래소에 팔기, the user's decision of 2026-12-19; §3.12d): the card detail's 강화 카드 팔기 / 일반 사본
+  팔기 closes the detail and opens this screen with `params.sell = { card: <cardId>, enh: <the card's level for its 강화
+  카드, 0 for a 일반 사본> }`. trade.js honours it once per navigation (`app.setSave()` re-renders the view with the same
+  params object and the lobby tile passes `{}`: neither opens anything, and nothing reopens the dialog once it is closed):
+  - online: checked again with `tradeSellInfo`. The item as the 도감 showed it → the sell dialog straight on the price
+    step with it chosen (the price field focused; 다른 카드 고르기 shows that item's section). Otherwise - an unknown or
+    unowned card, the bank's refusal, stars that changed since - step 1 on that item's section, its search filled with
+    the card's name, with one line saying why (`#trd-pick-from`, e.g. "천서준 01경기 ★2 (강화 카드) · 강화 단계가
+    바뀌었어요 (지금 ★3)"; "도감에서 고른 카드를 찾을 수 없어요. 팔 카드를 골라 주세요." for an unknown card).
+  - 연결 중: it waits until the market is online, or the player leaves the 거래소.
+  - closed (오프라인, 권한 없음, 다른 탭에서 사용 중, claude.ai 전용, …): the panel as always plus "도감에서 고른 천서준 01경기
+    ★2 카드는 거래소가 열리면 팔 수 있어요" (`#trd-from`) and no dialog; the intent is dropped, and the line goes once the
+    market is open.
+  - the listing limit reached: no dialog; under 카드 팔기 "도감에서 고른 천서준 01경기 ★2 카드를 올릴 수 없어요 · 열린 판매는
+    최대 5개까지예요" (`#trd-from`, while the limit holds).
+  The asking price is set there; nothing leaves the save before 판매 올리기.
+- **Confirms**: 구매 → 카드 구매 BUY (the card as listed with its chip, "5,000 코인을 내고 천서준 01경기 ★2 1장을 받아요",
+  "<이름>님의 판매", my stars before → after with the `tradeReceiveInfo` line, the before → after line "코인 8,000 → 3,000 ·
+  천서준 01경기 1장 → 2장 · 강화 ★1 → ★2", "구매하면 바로 바뀌고, 되돌릴 수 없어요.", 취소 / 구매하기); an older offer's 수락
+  → 거래 수락 ACCEPT (both sides, the same lines, "수락하면 바로 바뀌고, 되돌릴 수 없어요.", 수락하기); 거두기 → 판매 거두기
+  CANCEL ("이 판매를 거둘까요? 카드와 별이 바로 돌아와요." ("카드가" for a 일반 사본), the card, "요구 금액 5,000 코인", for a 강화
+  카드 "돌아오면 천서준 01경기의 강화 단계는 ★2가 돼요.", 그대로 두기 / 거두기; an older offer: 제안 거두기).
+- **Feedback**: toasts "판매를 올렸어요 · 천서준 01경기 ★2 → 5,000 코인", "구매 완료 · 받은 것: 천서준 01경기 ★2 · 내 카드
+  ★2" (the last part for a 강화 카드 only), "판매 완료 · 천서준 01경기 ★2 → +5,000 코인" (the seller, once settled), "이미 다른
+  사람이 샀어요", "판매를 거뒀어요 · 김지우 04경기 카드와 ★1이 돌아왔어요" ("… 카드가 돌아왔어요" for a 일반 사본), "기한이
+  지나 판매가 닫혔어요 · 천서준 01경기 카드와 ★2가 돌아왔어요", "그 사이에 동료가 샀어요. 곧 정산돼요" (a 거두기 that lost to a
+  buyer), "이미 다른 사람이 샀어요 · 5,000 코인이 돌아왔어요" / "구매하지 못했어요 · 5,000 코인이 돌아왔어요" (a buy decided
+  later by reconcile), "거래 소식 n개 · 거래소의 최근 거래에서 확인해 보세요" (more than two at once); older offers keep "거래
+  완료 · 받은 것: …", "이미 다른 사람이 거래했어요", "제안을 거뒀어요 · 돌려받은 것: …", "기한이 지나 제안이 닫혔어요 · 돌려받은
+  것: …". A bought card flies to `#trd-album` (an older offer's coins to `#hdr-coins`; instant under reduced motion). News
+  settled off the screen also puts a badge on the lobby tile (a count in localStorage `lab-dreamteam-trade-news-v1`, no
+  names) until the 거래소 opens.
+- **Known limits** (accepted or reported): a player with write access can tamper (card-trading.md); exactly-once
+  rests on writes landing within about 2 × the 6 s call limit; saves are last-writer-wins between tabs of one
+  browser: a tab coming back into view adopts the newer save first (§4.6) and the trading tab adopts it before every
+  step (`tradeCommit` refuses to write over it), but two tabs open side by side, both in view, can still overwrite each
+  other's progress (an escrow journal entry included); two devices of one account share one cloud save that is read
+  once at boot; finished documents are deleted
+  by the seller's settle after 7 days (30 while another device or the buyer may still need them) and count toward the
+  shared-data limits until then.
+
+## 4. Module contracts (exact)
+
+### 4.1 `data.js` (no DOM access at module level)
+```js
+export const POSITIONS          // ['GK','DF','MF','FW']
+export const POS_NAME           // { GK:'골키퍼', DF:'수비수', MF:'미드필더', FW:'공격수' }
+export function fits(playerPos, slotPos)
+export const FORMATIONS         // { '321': { id, name:'3-2-1', slots:[{pos,x,y}×7], edges }, '312', '231', '222' }
+export const FORMATION_IDS      // ['321','312','231','222']
+export const DEFAULT_FORMATION  // '321'
+export const TIERS              // [{ id, name, min, max, bg, ink }] rook → leg (§3.3)
+export function tierOf(ovr)     // TIERS entry
+export const TOURNAMENT         // { name:'연구실 대항 축구대회', eng:'LAB FOOTBALL CUP', teams:4, players:28, matches:9, asOf:'포스터 기준 · 12/15(화) 경기까지' }
+export const LABS               // [{ code, name, short, mark, color, members:[{ name, pos }×7] }] (§3.4 order: KH, SY, KL, PP)
+export const LAB                // { [code]: lab }
+export const MATCHES            // [{ no:'01', date, time, teams:['KH','KL'], goals:{KH:6,KL:0} | null, mom:'KH0' | null, played:boolean }] (01–06)
+export const KNOCKOUT           // [{ name:'3·4위전', date:'미정' }, { name:'2·3위전', ... }, { name:'결승전', ... }]
+export const SCORERS            // [{ person:'KH0', goals:4 }, { person:'KH1', goals:3 }, { person:'KL0', goals:3 }, { person:'KL1', goals:2 }]
+export function standings()     // [{ code, rank, played, w, d, l, gf, ga, gd, pts }] sorted (pts, then gd)
+export function hashStr(str)    // deterministic 32-bit unsigned
+export function mulberry32(seed)// () => [0,1)
+export function buildDB()       // memoized
+export const TIER_WEIGHT        // { rook, reg, ace, star, leg }: draw weight per grade (§3.6), tuned by the user
+export const MOM_BONUS, OVR_ADJUST // the rating knobs of §3.5 (tests read them, never copy them)
+// DB = { persons, personById, squads, squadById, cards, byId, total /* 84 */ }
+// Examples below are illustrative: OVRs / base values come from the formula of §3.5 and change
+// whenever the user retunes data.js (values of 2026-12-18 shown).
+// Person = { id:'KH0', lab:'KH', idx:0, name:'천서준', pos:'FW', goals:4, moms:1, base:88, cardIds:['KHB-0','KH01-0','KH03-0'] }
+// Squad  = { id:'KH01', lab:'KH', edition:'01', label:'01경기', result:'W'|'D'|'L'|null, score:'6:0'|null,
+//            resultText:'6:0 승'|'' , opp:'KL'|null, mom:'KH0'|null, strength, cardIds:[7] }
+// Card   = { id:'KH01-0', squad:'KH01', lab:'KH', person:'KH0', edition:'01', label:'01경기',
+//            pos:'FW', ovr:94, tier:'leg', name:'천서준', mom:true }
+```
+
+### 4.2 `art.js` (pure functions returning SVG markup strings; may import from data.js)
+```js
+export function emblemSVG(labCode, { size = 28 } = {})   // round badge in the lab colour with the 2-char mark (Black Han Sans), black ring; role="img" aria-label=<lab name>
+export function poseSVG(card, { size = 120 } = {})        // halftone silhouette pose by card.pos: GK diving save, DF sliding tackle, MF dribbling, FW volley (like the poster's kicker);
+                                                          // black figure with a lab-colour shirt panel, brush streaks + halftone dot pattern behind; mirror by hashStr(card.person) % 2; NO face details
+export function silhouetteSVG({ size = 120 } = {})        // unknown card ("?")
+export function cardBackSVG()                             // card back: black with green "///" slashes and "LAB CUP" type
+export function icon(name, { size = 24 } = {})            // currentColor; 'coin' is gold #ffd23f with dark rim
+//   names: coin ticket charm mom pack album shop trophy mission calendar code odds settings sound mute
+//          back spin reroll check lock close star plus copy info chev-left chev-right play home flash share
+export function brushSVG({ w = 600, h = 200, color = '#0e100f' } = {}) // decorative diagonal brush-stroke streaks like the poster (for section backgrounds)
+export function pitchSVG()      // top-down 7-a-side pitch, viewBox 0 0 100 120, preserveAspectRatio none, attack end at top:
+                                // near-black #101410 with faint darker mowing stripes, neon green #64f957 chalk lines (touchlines, halfway, centre circle, both boxes, spots)
+export function goalSceneSVG()  // penalty: goal + net + pitch, <g id="pk-keeper"> and <g id="pk-ball"> to move by CSS transform; viewBox 0 0 300 200; poster palette
+```
+Unique `<defs>` ids per call (counter prefix) if you use any.
+
+### 4.3 `components.js` + `components.css` (art agent)
+```js
+export function esc(s)                       // escape & < > " '
+export function fmt(n)                       // ko-KR number formatting
+export function coinHTML(amount)             // coin icon + formatted number
+export function tierBadgeHTML(tierId)
+export function labChipHTML(labCode)         // emblem + short lab name
+export function cardHTML(card, o = {})
+//  o.size 'xs'|'sm'|'md'|'lg' (default 'md'); o.owned (default true); o.back (default false);
+//  o.state ''|'disabled'|'selected'|'new'; o.badge text (e.g. '자리 없음', 'NEW', '평점 86', '오늘 데려옴');
+//  o.button (render <button type="button" data-id>); o.cls extra classes;
+//  o.flip (flip container with front+back faces, starts face-down; add 'is-revealed' to show the front)
+//  Layout: tier background (§3.3), OVR big top-left (Barlow Condensed 900 italic), position top-right,
+//  poseSVG art in the middle, name (Gothic A1 900) + lab emblem + edition label at the bottom,
+//  MOM badge when card.mom. owned:false → silhouette, '?' for OVR, emblem/edition/position only.
+//  aria-label like "98 레전드 FW 천서준, 강승환·현지우 연구실 01경기 MOM".
+//  Cards fill their container width (aspect-ratio 5/7); size changes type scale and detail.
+//  o.enh { level, ovr, base, always? } (선수 강화, §3.12c; owned cards): with stars the card shows the enhanced OVR, its
+//  star row (5 slots, n filled, "+k" where it fits) at the top of the foot, class card--enh, and the aria-label
+//  "<tier> <pos> <name>, <lab> <edition>[ MOM], 강화 n단계, OVR x (기본 y)"; `always` shows the empty slots too (card
+//  detail). A 3-digit OVR gets card--ovr3 (a touch smaller). The tier style stays the base one.
+export function starsHTML(level, o = {})     // 5 star slots (logic.ENH_MAX), `level` filled: <span class="stars" data-level role="img"
+                                             // aria-label="강화 n단계 (최대 5단계)">; o.cls extra classes; o.label text, or false (aria-hidden)
+export function iconHTML(name, o = {})       // art.icon plus the DEC-0014 glyphs art.js does not draw: 'pick' (카드 선택권), 'crown' (칭호),
+                                             // 'formation' (포메이션 바꾸기); same markup (svg.icon.icon-<name>, aria-hidden, currentColor)
+export function titleBadgeHTML(title, o = {}) // an earned 칭호 (DEC-0014): <span class="title-badge [o.cls]"> crown + "칭호" + the title
+                                             // (black slanted tab, gold type); '' for no title. The header chips and meta.js use iconHTML
+export function miniCardHTML(card, enh = null) // compact card for a pitch slot: OVR, pos, name, emblem, and the card's poseSVG art
+                                             // on the right above the name plate (the user asked for it, 2026-12-18); scales with the slot.
+                                             // enh { level, ovr, base }: the enhanced OVR (mini--ovr3 for 3 digits) and the stars on a
+                                             // black tab at the bottom-right of the art, above the name plate
+export function pitchHTML(formationId, slotIds, o = {})
+//  slotIds: (cardId|null)[7]; o.db (required); o.interactive (slots are <button>s); o.highlight [slot indices];
+//  o.links (array from logic.teamStats().links; chem lines: .link-3 same squad, .link-2 same lab, .link-1 same match);
+//  o.compact; o.enh: 7 × ({ level, ovr, base } | null), the 베스트 XI's stars per slot (a starred slot button says
+//  "FW 천서준, 강화 3단계, OVR 106 (기본 91)"). Markup: <div class="pitch" data-formation="231"> pitchSVG background,
+//  <svg class="pitch-links" viewBox="0 0 100 120">,
+//  and 7 × <button|div class="slot [is-filled] [is-hl]" data-slot="i" style="--x:50%;--y:13%">:
+//  empty → dashed green ring + position label; filled → miniCardHTML. Aspect-ratio 100/120, fits its container.
+```
+components.js imports `ENH_MAX` from logic.js (the number of star slots). The star feedback classes live in
+components.css: `.stars > i.is-pop` (a new star pops in) and `.stars.is-shake` (a failed attempt), both off
+under reduced motion.
+`components.css` owns: palette tokens for tiers and labs, `.card*`, `.mini*`, `.pitch*`, `.slot*`,
+`.link-*`, flip (`.flip`, `.is-revealed`), legend shimmer, slot pulse, NEW and MOM badges, lab chip, the 칭호 badge
+(`.title-badge`, static).
+Legibility: md name ≥ 13 px and OVR ≥ 24 px at an 85 px card width.
+
+### 4.4 `logic.js` (no DOM; `rng` defaults to Math.random, `now` to new Date())
+```js
+export const SAVE_VERSION = 1
+export function newSave(now)
+export function migrate(raw)                 // coerce/validate every field, drop unknown ids/keys, fill defaults; null if not an object; never throws
+export function todayKey(now); export function yesterdayKey(now)   // 'YYYY-MM-DD' local
+// 도감 = the permanent collection (§3.12): which cards (owned bitmasks) and how many copies of each
+export const COPIES_MAX                                              // 999
+export function isOwned(save, cardId)                                // the card is in the 도감 (has() is the same function)
+export function has(save, cardId)
+export function copiesOf(save, cardId)                               // integer >= 0 (0 = not in the 도감)
+export function totalCopies(save)                                    // every copy together
+export function addCopy(save, cardId)                                // { isNew, copies }: one more copy; a new card also goes to save.newIds; unknown id → { isNew:false, copies:0 }
+export function addOwned(save, cardId)                               // = addCopy(...).isNew
+export function ownedCount(save); export function ownedIds(save); export function squadOwnedCount(save, squadId)   // distinct cards
+// 선수 강화 (§3.12c): stars per 도감 card; balance knobs (tests read them)
+export const ENH_MAX                                                 // 5
+export const ENH_COPIES, ENH_COINS, ENH_RATE                         // [1,2,3,4,5] · [200,400,600,800,1000] · [1,.8,.6,.4,.2] (index = stars now)
+export const ENH_OVR_BY_TIER                                         // { rook:1, reg:2, ace:3, star:4, leg:5 } OVR a star by the base grade
+export function enhLevel(save, cardId)                               // 0..ENH_MAX (0 for a card not in the 도감 / unknown id / junk)
+export function enhGain(cardId); export function enhBonus(save, cardId); export function enhancedOvr(save, cardId)  // per star · stars × per star · base + bonus (no cap)
+export function enhanceInfo(save, cardId)                            // { level, max, gain, rate|null, next:{copies,coins}|null, have:{copies,coins}, can, reason, base, ovr, nextOvr|null }
+export function enhance(save, cardId, rng, now)                      // { ok:true, success, level, ovr, from, before, spent:{copies,coins}, copies } | { ok:false, success:false, level, ovr, reason }
+// 카드 선택권 (§3.12d, DEC-0014); a refusal changes nothing. DEC-0014's 사본 교환 (EXCHANGE_NEED, EXCHANGE_LEG_DAILY,
+// exchangeInfo, exchange) was removed by the user's decision of 2026-12-19 (거래소에 팔기 instead): nothing may call them
+export function usePick(save, cardId)                                // { ok, isNew, copies, reason }: one save.inv.pick for one copy of any card (레전드 too);
+                                                                     // reasons '알 수 없는 카드예요' · '카드 선택권이 없어요' · '이 카드는 더 모을 수 없어요 (최대 999장)'
+export function clearNewIds(save, cardId?)                           // drop one NEW badge, or all
+export function setSetting(save, key, value)                         // 'sound' | 'fast' booleans, 'formation' id → true if applied
+export function startDraft(save, formationId, now)                   // current.spinSpent 0, startedAt = now ms, sawLegend false, freshIds [] (§3.6, §3.13b)
+export const SPIN_COST                                               // 10: coins one spin of the reel costs (§3.6; a balance knob, tests read it)
+export function spinCost(save)                                       // { cost: SPIN_COST, free }: free = save.coins < SPIN_COST (the next spin costs nothing); never throws
+export function spin(save, { mom = false } = {}, rng)                // Roll | null; a roll has paid SPIN_COST from save.coins unless free (MOM spins too)
+                                                                     // and added it to current.spinSpent; a refused spin (null) changes nothing
+export function canReroll(save); export function reroll(save, rng, now)  // Roll | null; never costs coins
+export function openSlotsFor(save, cardId)                           // open fitting slot indices
+export function pick(save, cardId, slotIndex)                        // { ok:true, complete, isNew, copies } | { ok:false, complete:false, reason }: the picked card is in the 도감 at once
+export function teamStats(formationId, slotIds)                      // { filled, avg, avgRounded, chem, chemBonus, rating, links:[{a,b,score}] }
+export function finishDraft(save, now)                               // Result; sets save.lastResult, clears save.current; adds no copies (the picks did);
+                                                                     // result.spinSpent = current.spinSpent (not part of coins / total)
+export function abandonDraft(save)                                   // the picked cards stay in the 도감; no coins back for the spins
+export function penalty(save, aim, rng, now)                         // { goal, dive, miss, bonus } | null
+export function clearResult(save)
+export function shareText(result)                                    // §3.10
+export const SHOP_ITEMS                                              // [{ id, name, desc, price, icon, pack? }] §3.11: reroll1 reroll5 charm mom pack1..pack5 (pack: grade 1-5);
+                                                                     // mom 1500 since DEC-0014 (was 400)
+export function buy(save, itemId, rng, now)                          // { ok:true } | packs { ok:true, pack:[{ id, isNew, copies }], grade } | { ok:false, reason }
+export function drawPack(grade, rng)                                 // 3 different card ids (§3.11)
+export function packOdds(grade)                                      // { guaranteed:[{ tier, name, p, pct }], others:[…] } rook → leg (§3.17)
+export function featured(now)                                        // [{ id, price }] ×3
+export function featuredStatus(save, now)                            // [{ id, price, bought, copies, affordable }] in featured order
+export function buyFeatured(save, cardId, now)                       // { ok:true, isNew, copies } | { ok:false, reason }: '오늘의 스카우트 카드가 아니에요' | '오늘 이미 데려왔어요' | '코인이 부족해요'
+export const DAILY_REWARDS
+export function dailyStatus(save, now)                               // { canClaim, day, reward, streak }
+export function claimDaily(save, now)                                // { ok, reward, day }
+export function missionsToday(save, now)                             // [{ id, text, target, prog, reward, done, claimed }] (rolls over)
+export function claimMission(save, id, now)                          // { ok, reward }
+export const ACHIEVEMENT_DEFS                                        // [{ id, text, target, reward? (coins) | rewardItems?:{ mom?, pick? }, rewardTitle? }] §3.14 order
+export function achievementList(save)                                // [{ id, text, target, prog, reward, rewardItems:{ mom, pick }, rewardTitle, rewardText, done, claimed }]
+                                                                     // reward = coins (0 for an item reward), rewardTitle '' for none, rewardText "+300 코인" /
+                                                                     // "MOM 티켓 2장" / "카드 선택권 3장 · 칭호 정점의 감독" (DEC-0014)
+export function claimAchievement(save, id)                           // { ok:true, reward, rewardItems, rewardTitle, rewardText } | { ok:false, reward:0, reason }: applies the
+                                                                     // coins (earned), the items (save.inv.mom / pick) and the title (save.titles, once)
+export function titleOf(save)                                        // the best 칭호 earned (the later achievement's) or '' (DEC-0014)
+export function redeemCode(save, code)                               // { ok, msg }
+export function oddsTable(mode)                                      // 'base'|'charm'|'mom' → [{ tier, name, p }]
+export function albumBestTeam(save, formationId = '321')             // { slots, rating, avg, chem, … }
+export function claimableCount(save, now); export function claimableBreakdown(save, now)   // { daily, missions, achievements, total }
+export function exportCode(save)                                     // 'LDT1.' + base64url(utf-8 JSON)
+export function importCode(str)                                      // Save | null
+// 베스트 XI from the 도감 (§3.12b); the vault functions of round 1 (inVault, addVault, vaultIds,
+// PACK_REFUND_BY_TIER) are gone and nothing may call them
+export function bestXIStats(save, formationId, slotIds)              // teamStats' shape with each card's enhancedOvr and no 99 cap (§3.12b)
+export function bestXIView(save)                                     // { formation, slots, at, stats:bestXIStats } | null (= teamStats without stars)
+export function bestXICandidates(save, slotIndex)                    // 도감 cards that fit: [{ id, ovr (enhanced), rating, delta, copies }] best first
+export function replaceBestXI(save, slotIndex, cardId)               // { ok, reason?, before, after }
+export function bestXIFormationPreview(save, formationId)            // { ok, formation, slots, stats, reason }: the rebuilt lineup in that formation (§3.12b,
+                                                                     // DEC-0014), changing nothing; stats = bestXIStats; the formation it has: its lineup as it is;
+                                                                     // refusals (formation null for an unknown id) '아직 베스트 XI가 없어요. 드래프트를 먼저 완성해
+                                                                     // 주세요.' · '없는 포메이션이에요' · '도감에 <포지션> 카드가 없어요'
+export function setBestXIFormation(save, formationId)                // { ok, before, after, reason }: applies the preview (stars, at, claims kept; not a swap);
+                                                                     // the formation it has = ok no-op; a refusal changes nothing (after = before)
+export const BEST_XI_GOAL_IDS                                        // ['bx85','bx90','bx95','bx97','bx100','bx105','bx110','bx115','bx119'] (DEC-0014)
+export function bestXIGoals(save)                                    // { rating, goals:[achievementList rows, with rewardText], next: row | null }
+export function shareBestXIText(save)                                // plain text (§3.12b), '' without a 베스트 XI
+// playtest data (§3.13b)
+export function noteCupRun(save, official)                           // cup.js: once per new 9경기 run it starts (H7)
+export function metricsText(save, now)                               // the 플레이 데이터 copy text
+// 거래소 (§3.20, §4.11): the save side only; the protocol is trade-net.js (logic.js imports its emptyLedger / normalizeLedger).
+// items = { card: cardId|null, coins: int >= 0, enh?: 0..ENH_MAX } (trade-net's items: enh only with a card; absent / null = 0 = a
+// plain copy). A card at ★L is ONE 강화 카드 (one copy carrying the stars: enh = L) plus copies - 1 일반 사본 (enh 0).
+export const tradeBank                                               // frozen { has, take, give, isCard }: trade-net's `bank` (+ `isCard`) option
+//   has(save, items)  -> { ok:true } | { ok:false, reason }: may `items` leave the save now? Checked in this order: the items
+//                        ('거래할 수 없는 항목이에요' for junk items or coins, '알 수 없는 카드예요', '강화 단계는 카드 한 장에 0~5 사이의
+//                        정수여야 해요' for an enh that is not 0..5 or comes without a card), a junk save ('거래할 수 없는 항목이에요'),
+//                        '코인이 부족해요', '도감에 없는 카드예요', '★2를 함께 팔려면 지금 강화 단계가 ★2여야 해요' (enh = L but the card is
+//                        not at exactly ★L: a stale screen), then for the card's LAST copy only: '베스트 XI에 있는 카드의 마지막 한 장은
+//                        거래할 수 없어요' · '드래프트 중인 팀에 있는 카드의 마지막 한 장은 거래할 수 없어요' (stars or not) · '강화한 카드의
+//                        마지막 한 장은 사본만 팔 수 없어요' (enh 0 at ★1+). The screens show them as they are
+//   take(save, items) -> undo   out of the save (escrow / a payment): with enh = L the copy leaves with its stars (the card's level
+//                        becomes 0; its last copy may go so), with enh 0 a plain copy leaves and the stars stay; throws when has() refuses
+//   give(save, items) -> undo   into the save: a received card = addCopy (the NEW badge when new) and, with enh = L, the card's level
+//                        becomes the higher of the save's and L (a card new to the 도감 gets exactly L) - the buyer, and the refund of a
+//                        cancelled or expired listing; coins (a payment, a refund). Throws for junk items, a save without a coin count,
+//                        a full count (COPIES_MAX) or coins past 1e9 BEFORE anything moves (the payout stays pending)
+//   undo()               puts coins and the 도감 (owned, copies, newIds, enh; key order included) back exactly as before that move,
+//                        once; it throws and changes nothing when those parts changed since the move or it already ran (trade-net runs
+//                        it when the step's commit fails)
+//   every move is all-or-nothing (a write that throws halfway puts coins and the 도감 maps back); the last copy leaving the 도감
+//   drops its owned bit / copies entry / NEW badge / stars as migrate would; giving that card back later in the same turn (a
+//   caller without the undo) puts its NEW badge back where it was; trade coins never count in stats.coinsEarned. Of the bank,
+//   screens call has() only (and tradeSellInfo / tradeReceiveInfo below); take / give are trade-net's.
+export function tradeSellInfo(save, cardId)                          // a 도감 card in the 거래소's terms (the sell picker, the 도감's 거래소에 팔기, §3.12d);
+                                                                     // never throws; null for an unknown id, else { card, level, copies, base, gain,
+                                                                     // ovr (= base + level × gain), starred, plain }: starred = the 강화 카드 - null at ★0,
+                                                                     // else { items: { card, coins:0, enh: level }, ok, reason }; plain = the 일반 사본
+                                                                     // { items: { card, coins:0 }, ok, reason, count } (count = copies, less the 강화 카드
+                                                                     // when the card has stars); ok / reason = has() for those items (reason '' when ok)
+export function tradeReceiveInfo(save, items)                        // what receiving a listing's card does to this save (never throws): null without a
+                                                                     // card or for junk, else { card, stars, base, gain, listedOvr, level, after, ovr,
+                                                                     // afterOvr, copies, afterCopies, isNew, full, next: { level, copies, coins, more } |
+                                                                     // null, note }: after = the higher level; full = already COPIES_MAX (nothing would come
+                                                                     // in); next = the 강화 attempt after that (more = copies still missing); note '받으면
+                                                                     // ★3이 돼요' · '내 ★4가 더 높아서 그대로예요' · '내 ★3과 같아서 그대로예요' · '받으면 사본
+                                                                     // +1 · 다음 ★3까지 사본 1장 더' · '받으면 사본 +1 · ★3 강화할 사본이 충분해요' · '받으면
+                                                                     // 사본 +1 · 최대 강화예요' · '처음 받는 카드예요 · 다음 ★1까지 사본 1장 더' · '이 카드는
+                                                                     // 더 모을 수 없어요 (최대 999장)'
+export function tradeLedger(save)                                    // save.trade (trade-net's `ledger` option): a missing one is created,
+                                                                     // a broken one gives null (trade-net then refuses: '거래 기록을 읽을 수 없어요')
+```
+For the cup (§3.19) logic.js only owns the save schema: `stats` also has `cups` and `cupWins`;
+`history[i].cup` is `{ seed, replaced, place } | undefined` (kept by `migrate` when valid, also
+when the entry is `best`); achievement `cupWin` 드림팀으로 우승 300 (done when `stats.cupWins ≥ 1`).
+The save-level cup functions live in sim.js (§4.9), which imports logic.js; logic.js never
+imports sim.js.
+`reason`/`msg` are short Korean messages ready to show ("코인이 부족해요").
+
+Save (JSON; keys are permanent — later versions must still load it; key order as below):
+```js
+{ v:1, rev:0, savedAt:0, coins:300,
+  inv:{ reroll:0, charm:0, mom:0, pick:0 },   // pick = 카드 선택권 (§3.12d, DEC-0014)
+  owned:{},                            // 도감: { [squadId]: bitmask7 } (§3.12)
+  copies:{},                           // 도감: { [cardId]: 1..999 }, an entry for every owned card (§3.12)
+  enh:{},                              // 선수 강화: { [cardId]: 1..5 } stars of 도감 cards, absent = 0 (§3.12c)
+  newIds:[],
+  current:null | { formation, slots:[7], freeRerolls, charm, roll:null|{ squad, cards, mom }, spins,
+                   spinSpent,              // coins paid for this draft's spins so far (§3.6), integer 0..spins × SPIN_COST
+                   startedAt, sawLegend,   // playtest data, absent in older saves (§3.13b)
+                   freshIds },             // picked cards new to the 도감 (§3.6, §3.12)
+  lastResult:null | Result,
+  best:null | { rating, avg, chem, formation, ids, at, cup? },
+  bestXI:null | { formation, slots:[7], at },
+  history:[],                          // ≤ 12, newest first; entries as best
+  stats:{ drafts:0, ratingSum:0, moms:0, coinsEarned:0, penTaken:0, penGoals:0, packs:0, rerolls:0, bestChem:0, cups:0, cupWins:0 },
+  daily:{ last:null, streak:0 },
+  missions:{ date:null, ids:[], prog:{}, claimed:[] },
+  scout:{ date:null, ids:[] },         // 오늘의 스카우트 bought on that local date (once per card per day, §3.11)
+  ach:{ claimed:[] }, codes:[],
+  titles:[],                           // 칭호 earned from achievements, each once, in the order earned (§3.12b, DEC-0014)
+  settings:{ sound:true, fast:false, formation:'321' },
+  metrics:{ picks:0, nonTopPicks:0, drafts:0, timedDrafts:0, draftMs:0, draftsSawLegend:0,
+            bestXISwaps:0, activeDays:0, lastDay:null, packsByGrade:[0,0,0,0,0],
+            cupOfficial:0, cupPractice:0, spinCoins:0, enhTries:0, enhWins:0 },   // §3.13b
+  trade:{ v:1, entries:[] } }          // 거래소 journal (§3.20, §4.11), the last key: trade-net's normalizeLedger form; each entry
+                                       // { id, role:'sell'|'buy', state, give, want, seller, by (the account), token, post, at, upd };
+                                       // give / want = items: { card, coins }, or { card, coins, enh } for a card that goes with its stars
+Result = { formation, ids, rating, avg, chem, chemBonus,
+           coins:{ base, rating, chem, fresh, record }, total, newIds, isBest, prevBest, moms, at,
+           penalty:null | { aim, dive, goal, miss, bonus }, bestXI, bestXIFrom?, spinSpent? }
+           // bestXI: kept by migrate when stored; bestXIFrom (0..99) only with bestXI true;
+           // spinSpent: the coins its spins cost (§3.8), the last key; not part of coins / total
+```
+Older saves load as follows (`migrate`, idempotent and byte-identical on round trips): `owned` and the
+round-1 `vault` key are merged into the 도감 (no `vault` key is written back), every 도감 card has at
+least 1 copy, stored copies keep their key order and are clamped to 1..999 (0 / junk / unknown ids
+dropped); a draft in progress without `freshIds` (saved before picks added copies) gets one copy per
+placed slot at load, once (the cards new to the 도감 become its `freshIds`, which is stored from then
+on); a newer draft only gets a copy for a placed card missing from the 도감; `scout` is kept only with
+a valid date key. `current.spinSpent` is always written (right after `spins`): an integer clamped to
+0..`spins × SPIN_COST`, 0 for a draft saved before spins cost coins or for junk. `lastResult.spinSpent`
+is kept only when stored as a number ≥ 0 (floored, at most 1e7); results saved before keep none.
+`metrics.spinCoins` follows the metrics rules of §3.13b (missing / junk → 0).
+`enh` (§3.12c): stored key order kept; each level a whole number clamped to 1..ENH_MAX; 0 / junk / unknown
+ids / prototype keys dropped, and so is the level of a card that is not in the 도감; saves from before start
+with `{}`. `metrics.enhTries` / `enhWins` as the other counters, `enhWins ≤ enhTries`.
+`trade` (§3.20): `normalizeLedger(raw.trade)` (trade-net.js: strict, idempotent, never throws): saves from before
+and junk get `{ v: 1, entries: [] }`, valid entries are kept in canonical key order (entries that still hold escrow are
+never dropped), so a save with a journal survives `migrate`, reloads and backup codes byte for byte.
+DEC-0014 fields (saves from before get the defaults; idempotent, byte-identical round trips, kept by backup codes):
+`inv.pick` an integer clamped to 0..99,999 like the other tickets (missing / junk → 0); `exch` (DEC-0014's 사본 교환 day
+count; 사본 교환 was removed on 2026-12-19, §3.12d) is no longer a save key: an older save's `exch` - any value - is
+dropped like every unknown key, idempotent and byte-identical from then on (backup codes too); `titles` = known titles
+only (those of `ACHIEVEMENT_DEFS`), each once, stored order kept (junk → []), and a claimed achievement always leaves its
+title (a save whose `ach.claimed` has `bx119` but no "정점의 감독" gets it back; a save written by the game never changes);
+`ach.claimed` keeps every known id, so the new goals start unclaimed and old claims stay.
+
+### 4.5 `store.js` (core agent)
+```js
+export function createStore({ key = 'lab-dreamteam-save-v1', debounceMs = 1200, timeoutMs = 10000, lockTtlMs = 8000, lockBeatMs = 2000 } = {})
+                                                   // (all but key are for tests)
+export const LOCK_REASONS                          // { otherTab: '다른 탭에서 거래소가 열려 있어요', noStorage: '이 브라우저에 저장할 수 없어서 거래할 수 없어요' }
+// store.load()            sync: localStorage → migrate → else newSave()
+// store.save(save)        save.rev += 1; save.savedAt = Date.now(); write localStorage now (try/catch);
+//                         if connected, debounce 1200 ms then write the cloud doc; one write in flight, latest wins
+// store.connect(onRemote) async: const db = await window.claude?.use?.('db'), user = await window.claude?.use?.('user'),
+//                         id = await user.id(); doc = db.doc(`data/users/${id}/save`); get() with a 10 s timeout.
+//                         Remote exists and (remote.rev > local.rev or remote.savedAt > local.savedAt) → onRemote(migrate(remote)).
+//                         Doc missing and !snap.metadata?.fromCache → write local. Any failure → stay local.
+//                         Never write the cloud before this first read has answered.
+// store.status()          'cloud' | 'local' | 'none'
+// store.flush()           write pending cloud data now (visibilitychange → hidden)
+// 거래소 (§3.20, §4.11), beside the save sync and without changing it:
+// store.cloud()           async → { db, user, uid, canWrite } | null: the same claude.use('db') / use('user') handles and time
+//                         limits as connect() (one lookup in flight, kept once found, tried again after a failure); uid =
+//                         user.id() (a non-empty string, cached); canWrite = user.can('data.write') true | false | null (asked
+//                         on every call: the owner may grant access meanwhile). Waits for connect()'s first cloud read, so a
+//                         newer cloud save replaced the app's save before any trade. null = no platform / db / user / id. Never rejects.
+// store.tradeLock         one tab of this browser trades at a time (tabs hold separate in-memory saves of one localStorage key):
+//                         a lease `<key>:trade-lock` = { tab, until } (lockTtlMs, renewed every lockBeatMs while held; other tabs
+//                         notice through the storage event and the heartbeat; given back on pagehide)
+//   .acquire({ force = false }) → { ok:true, newer: Save|null } | { ok:false, reason (LOCK_REASONS) }: takes or renews it; newer =
+//                         otherTabSave(), adopt it (app.setSave) before trading; force takes it from another tab
+//   .held() → boolean (renews) · .release() · .watch(cb({ held, busy })) → unsubscribe · .state() → { held, busy } · .tabId
+// store.tradeCommit(save) trade-net's `commit`: writes now like save() or THROWS (trade-net then undoes the step) unless this
+//                         tab holds the lock, no other tab wrote the save since this tab last read / wrote it, and the write worked
+// store.otherTabSave()    the save another tab wrote since this tab last read / wrote it (migrated), or null
+```
+`snap.exists` is a boolean, fields are in `snap.data()` (frozen — copy it). `set` replaces the
+whole doc. Wrap every db call in try/catch.
+
+### 4.6 `app.js` + `index.html` + `base.css` (shell agent)
+`claude:search` content (use as is):
+"연구실 드림팀은 연구실 대항 축구대회 4개 연구실 선수 28명으로 7인 드림팀을 뽑는 축구 드래프트 게임입니다.
+연구실과 경기를 스핀해 나온 카드 4장 중 하나를 골라 포메이션을 채우고, 같은 연구실끼리 이으면 케미
+보너스가 붙습니다. 형광 초록과 검정의 대회 포스터 스타일로 그렸고 리그 순위와 득점 순위도 보여 줍니다.
+스쿼드 빌더, 카드 수집 게임과 비슷합니다."
+
+The shell builds one `app` object and passes it to every view/modal:
+```js
+app.db                         // buildDB()
+app.save                       // getter: the current Save (mutate only through logic.js, then commit)
+app.setSave(save)              // replace (import / remote / reset) and re-render the current view
+app.commit()                   // store.save, refresh header (coins, inventory chips, claimable badge),
+                               // toast newly completed missions/achievements ("미션 완료: …")
+app.go(viewId, params = {})    // 'lobby'|'draft'|'album'|'shop'|'records'|'missions'|'cup'|'bestxi'|'trade'; old view's leave(app),
+                               // clears #view, scrolls to top, render(root, params, app) inside try/catch
+app.viewId
+app.openModal(name, ...args)   // 'formation'|'daily'|'codes'|'odds'|'packOdds'|'card'|'settings'
+app.dialog({ title, en, body, actions:[{ label, kind:'primary'|'ghost'|'danger', value, id?, disabled? }], wide, onOpen })
+                               // <dialog>; en = the English italic label; body = HTML string or Node; an action's `id` goes on
+                               // its button (e.g. #bxf-go); onOpen(dialogEl, close); resolves the clicked value, or null on Esc/close
+app.confirm({ title, text, ok = '확인', cancel = '취소', danger = false })   // Promise<boolean>
+app.toast(text, { kind = 'info'|'good'|'bad', icon } = {})   // icon: an icon name (components.iconHTML) or ready SVG markup
+app.sfx(name)                  // 'click','tick','spin','stop','reveal','place','fanfare','record','goal','save','miss','coin','buy','error'
+app.reducedMotion              // live boolean
+app.fly(fromEl, toEl)          // Promise: animate a clone of fromEl to toEl's rect (FLIP); instant under reduced motion
+app.copy(text)                 // clipboard write with the §2 fallback dialog; call from a click handler
+app.now()                      // new Date()
+app.store                      // the store (§4.5): trade.js uses cloud(), tradeLock, tradeCommit, otherTabSave
+app.refreshLobby()             // redraws the lobby's CTA and tiles while the lobby is shown: state that changes outside a
+                               // commit (the 거래소 connection chip, its news badge)
+```
+- Header = `<claude-header id="hdr">` (the platform appends Share/Comment/People after our
+  tools when offered; style it yourself: black flex row, 56 px, thin green bottom rule).
+  Contents: brand button `#btn-home` ("///" slashes + "연구실 드림팀"), coin pill `#hdr-coins`,
+  inventory chips `[data-inv="reroll|charm|mom|pick"]` (리롤 / 부적 / MOM / 카드 선택권 counts - the last one DEC-0014's,
+  with the 'pick' glyph -, hidden at 0, aria-label "카드 선택권 n장"; on a header too tight for them all of them hide,
+  `#hdr.is-tight`), sound toggle `#btn-sound` (aria-pressed), settings `#btn-settings`.
+- Lobby (shell), like the poster's top half: a full-width green `#64f957` band with
+  `hero.webp` on the right (object-fit cover, anchored right; on narrow screens it sits behind
+  or above the text, never covering it), and on the left: "/// LAB FOOTBALL CUP" (Barlow
+  Condensed 900 italic), the title "연구실 드림팀" (Black Han Sans, 44–72 px, slight italic skew,
+  black), one line "대회 선수 28명으로 나만의 7인 드림팀을 뽑으세요.", a black slanted stats band
+  "4개 연구실 / 28명 / 카드 84장" in green italic, and the primary CTA `#btn-start`
+  ("드림팀 드래프트", "이어하기 (3/7)" with a draft in progress, "결과 보기" with a pending result),
+  with the line `.lb-cta-sub` beside it (outside the button, so its text stays exact): "스핀 1번에
+  10코인", or "코인 10 미만 · 스핀 무료" while spins are free (`logic.spinCost`, §3.6); hidden with a
+  pending result; refreshed after every commit.
+  Below, on black: tiles (`#tile-bestxi` 베스트 XI first: team rating + "도감 카드 n장" and, once earned, the 칭호 badge
+  (`logic.titleOf`, `components.titleBadgeHTML`, `.lb-title-badge`, its own row; DEC-0014) → `app.go('bestxi')`,
+  `#tile-album` 도감 n/84 + bar, `#tile-trade` 카드 거래 TRADE (wide, right after 도감: the 거래소 phase chip
+  `.trd-chip.is-on|is-off|is-warn|is-wait` "온라인" / "오프라인" / "권한 없음" / "연결 중" / "claude.ai 전용" / …, the line "열린
+  판매 n개 · 내 판매 m개" when online (n = other players' open documents; "· 내 판매 m개" only with listings of mine), "claude.ai에서
+  동료와 거래" without the platform, else "동료와 카드 사고팔기",
+  and the news badge `.trd-news .badge` + sr-only "새 거래 소식 n개"; all from `trade.tradeTile(app)` → `app.go('trade')`; if
+  trade.js failed to load: "거래소를 불러오지 못했어요"), `#tile-shop` 상점 "카드 팩 · 오늘의 스카우트 · 아이템",
+  `#tile-records` 기록실 + best rating, `#tile-missions` 미션 + claimable badge, `#tile-daily` 출석 보상 + dot,
+  `#tile-codes` 쿠폰, `#tile-odds` 확률표, `#tile-cup` 9경기 시뮬레이션 → `app.go('cup')`) and the
+  "대회 현황" panel in poster style (with a "9경기 시뮬레이션" link to the cup view): 리그 순위
+  STANDINGS (rank, team, 경기, 승, 무, 패, 득실, 승점 — on phones keep rank/team/경기/득실/승점),
+  경기 결과 RESULTS (01–04 with score and a black "MOM" box + name), 득점 순위 (top scorers),
+  다음 경기 (05, 06 미정 and the knockout rows), and the small line `TOURNAMENT.asOf`.
+  Section heads like the poster: Korean heavy italic title left, English italic label right in
+  green, a 3 px green rule below.
+- Settings modal (shell), §3.18. ids: `#set-sound #set-fast #set-backup-copy #set-backup-text
+  #set-restore-text #set-restore-btn #set-reset`.
+- Boot: `store.load()`; `window.claude?.hot?.snapshot(() => ({ save }))` and
+  `window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {})`;
+  in `start(d)` use `d.save` (through migrate) when its rev ≥ local rev. First view: pending
+  result or draft in progress → `go('draft')`, else lobby. Then `store.connect(remote => {
+  app.setSave(remote); app.toast('계정에 저장된 진행 상황을 불러왔어요') })`, then `trade.bootTrade(app)` (the background
+  reconcile + settle, §3.20: 1.5 s later and again on every `online` event; `store.cloud()` waits for connect's first
+  read). trade.js loads with draft / meta / cup in one `Promise.allSettled` and registers `views.trade`; a load failure
+  is logged and leaves the rest of the app working. `visibilitychange` hidden → `store.flush()`; visible → adopt
+  `store.otherTabSave()` when another tab of this browser saved meanwhile (`app.setSave` + toast "다른 탭에서 저장한 진행
+  상황을 불러왔어요"), so this tab's next commit never writes an older save over a newer one (an escrowed offer and the
+  거래소 journal included, §3.20).
+- `index.html` links the stylesheets in this order: base, components, draft, meta, cup, trade, fx (fx.css last: its
+  hover / press effects layer over every view, trade buttons included).
+- Sound: tiny WebAudio synth in app.js (oscillator/noise envelopes, low volume), created lazily on
+  the first pointerdown, muted when `save.settings.sound === false`.
+- `base.css` owns tokens and shared classes every view uses: `.btn .btn-primary` (green fill,
+  black text, black 3 px bottom edge that shortens on press) `.btn-dark` (black fill, green text,
+  for use on green bands) `.btn-ghost` (transparent, 1.5 px paper border) `.btn-danger` `.btn-lg`
+  `.btn-sm` `.btn-block`, `.panel` (black #15181a with a 1 px #262b28 border), `.wrap` (max-width
+  1240 px, gutters), `.view` (scroll container that fills #view), `.view-head` (back button
+  `[data-act="home"]` + Korean heavy italic `h1` + English italic label in green on the right +
+  green rule), `.sec-head` (same pattern for sections), `.bar > i` (progress, width %), `.chip`,
+  `.badge`, `.dot`, `.mom-box` (black box, green italic "MOM"), `.switch`
+  (`<label class="switch"><input type="checkbox" id=…><span>…</span></label>`), `.seg`
+  (segmented radio group), `.muted`, `.num` (Barlow Condensed 800 italic), `.table` (poster-style
+  rows with thin separators, `.table-wrap` with overflow-x:auto), dialog styles (`dialog.dlg`,
+  `.dlg-head`, `.dlg-body`, `.dlg-actions`), toasts (`.toasts`, `.toast`).
+
+View modules export objects with `render(root, params, app)` and optional `leave(app)`. Bind
+events by assigning `root.onclick`/`root.oninput`/`root.onchange` (delegation with
+`data-act` attributes) so re-renders never stack listeners; remove any `document`/`window`
+listener in `leave`. Never import app.js from a view (no cycles): use the `app` argument.
+
+### 4.7 `draft.js` + `draft.css` (draft agent; prefix classes `dr-`)
+```js
+export const draftView = { id: 'draft', render(root, params, app), leave(app) }
+export function openFormationPicker(app)   // modal with the 4 formations (FORMATION_IDS order, `#dr-f-321` …): each a
+                                           // compact empty pitch, its name and line-up ("FW 1 · MF 2 · DF 3"); 3-2-1 tagged
+                                           // "추천", the last one used "지난번" and pre-selected; one row of 4 when there is
+                                           // room (≥ 600 px), 2 × 2 on phones; on choose → logic.startDraft,
+                                           // save.settings.formation, commit, app.go('draft'). Under the options the
+                                           // spin price, said once: `.dr-fpick-cost` "스핀 1번에 10코인 · 한 판 70코인
+                                           // (코인이 모자라면 무료)" (SPIN_COST and 7 × SPIN_COST)
+```
+- No `current` and no `lastResult` → open the formation picker (or go to the lobby).
+- Drafting: strip with the formation name, round "3 / 7", live "평균 81 · 케미 42 (+1)"; the
+  pitch (`pitchHTML`, interactive, with links) as the picture; the panel: the reel machine in
+  the poster's "다음 경기" style (a paper band with a slanted black label; two windows: emblem +
+  lab name, and edition + result text) → `#dr-spin` (primary, big) with the price of the next spin
+  (`logic.spinCost`, §3.6): "스핀 · [coin] 10" (`.dr-spin-t` + `.dr-cost`; screen readers "스핀 10코인"),
+  or "무료 스핀" (`.is-free`) when the player has fewer coins than SPIN_COST, with the line `p#dr-free`
+  "코인이 10 미만이라 이번 스핀은 무료예요" under the buttons (the button's `aria-describedby`; shown
+  only while the spin button is idle, so the cards never move during a spin or a fly); "스핀 중" while
+  the reel turns. The header coins drop by the price the moment the spin starts (`app.commit` after
+  `logic.spin`). While cards show: `#dr-reroll` ("리롤 · 무료 1" / "리롤 · 티켓 3", disabled when none;
+  no coin price - rerolls are free of coins); `#dr-mom` "MOM 스핀 (n)" when `inv.mom > 0` and no roll
+  is showing, with the same price on a second line (`.dr-mom-c`: "[coin] 10" or "무료"); `#dr-fast`
+  빠른 공개 switch; `[data-act="odds"]` 확률표; `[data-act="home"]` 로비로 (keeps progress);
+  `#dr-abandon` 드래프트 포기 (confirm). All ids and `data-act` values are as before.
+- Spin: reel strips scroll by transform ~1.1 s (fast 0.25 s, reduced motion 0) with tick
+  sounds, land on the result, then 4 cards appear face-down and flip in sequence (140 ms stagger;
+  fast or reduced = shown at once). A card with no fitting open slot: state 'disabled' + badge
+  '자리 없음', not clickable. A MOM card reveal gets a short extra flourish (not under reduced motion).
+  Rarity flourish (pillar P3): a 스타 / 레전드 card wears "스타!" / "레전드!" (`.dr-tier`, inside its card
+  button, on the top edge) and, as it turns, a ring burst with sparks (`.dr-burst`, ~1.5 s; a 레전드
+  also trembles face down a moment first and plays the fanfare, once per pack); under reduced motion
+  or 빠른 공개 only the static label (and the sound) - nothing bursts.
+- Pick-impact preview (pillar P2): under every card that has an open slot, two chips (`.dr-imp`):
+  "평균" (the rounded team average if placed in its best slot: absolute on the first pick, else the
+  change) and "케미" (the chemistry change), signed "+1" / "−2" / "±0"; the best slot = highest team
+  rating, then highest chemistry, then the first in `openSlotsFor` order; all from
+  `logic.teamStats`. On the last pick the card itself wears "평점 N" (the final team rating, a green
+  band, `.dr-cs.is-final`). A selected card's highlighted slots are labelled with their own
+  chemistry change (`.dr-sgain`).
+- Picking: click a card → one candidate slot → place; several → card 'selected', candidate
+  slots highlighted, hint "놓을 자리를 고르세요"; click a highlighted slot to place; click the
+  card again or Esc to cancel. Place: `app.fly(card, slot)`, sfx 'place', re-render the pitch,
+  links update. Keys: 1–4 select a card, S spin, R reroll, Esc cancel (listener removed in leave).
+  A placed card that was new to the 도감 (`current.freshIds`) wears a small paper "NEW" tab on its
+  slot (`.dr-fresh`, static); clicking a filled slot opens that card's 도감 detail.
+- After the 7th pick → `finishDraft` → commit → result state: big rating (count-up from avg),
+  the 베스트 XI notice when the team became it (`#dr-bx`, §3.12b, with `#dr-bestxi` "베스트 XI 보기" →
+  `app.go('bestxi')`), rows 평균 OVR / 케미 (+bonus) / coin breakdown `.dr-ledger` (기본, 평점 보너스,
+  케미 보너스, 새 카드 n장, 최고 기록 보너스, 페널티킥 보너스 after a goal) / total `.is-total` (its
+  `.coin-n` = reward + a penalty goal). With `result.spinSpent > 0` (§3.8) the list gets `.has-cost`
+  and reads like a receipt: "보상 합계 [coin] 236", "스핀 비용 −70" (`li.is-cost`), "이번 판 [coin] +166"
+  (`li.is-net`: 보상 합계 − spinSpent, "−" when negative); with no spin cost (0 or a result saved before
+  spins cost coins) the total row is the plain "합계" and there are no cost rows. From 600 px, where the
+  panel scrolls under its sticky result buttons, the `.has-cost` receipt is set tighter so the penalty
+  box below it still peeks out above those buttons at 1366×860. The penalty box's
+  "성공하면 +N" stays `total − coins.record`; "새 최고 기록!" banner + light confetti in green/paper
+  (transform only, none under reduced motion); "새로 모은 카드 n장" as xs cards ("이번에는 새 카드가
+  없어요. 고른 카드는 모두 도감에 한 장씩 더 쌓였어요." when none); buttons `#dr-penalty` "보너스
+  페널티킥" (until used), `#dr-share` "결과 복사" (`app.copy(logic.shareText(result))`), `#dr-cup`
+  "이 팀으로 9경기 시뮬레이션" (`app.go('cup', { mode: 'dream', at: result.at })`), `#dr-again`
+  "다시 드래프트" (formation picker), `[data-act="home"]` "로비로". Leaving the result state calls
+  `logic.clearResult`.
+- `#dr-abandon` confirm: "지금까지 고른 카드는 도감에 그대로 남지만, 이 팀은 기록되지 않고 코인 보상도
+  받지 않아요. 스핀에 쓴 코인과 이미 쓴 행운 부적·티켓은 돌아오지 않아요." (포기하기 / 계속하기).
+- Penalty (`app.dialog` with `goalSceneSVG`): "골을 넣으면 이번 드래프트 코인이 2배!"; buttons
+  `#pk-0 #pk-1 #pk-2` 왼쪽 / 가운데 / 오른쪽 → `logic.penalty` → ball and keeper move (~0.9 s) →
+  "골!" / "막혔어요" / "빗나갔어요" + coins; sfx; "확인".
+
+### 4.8 `meta.js` + `meta.css` (meta agent; prefix classes `mt-`)
+```js
+export const albumView    = { id: 'album',    render, leave }   // leave clears save.newIds + commit
+export const shopView     = { id: 'shop',     render }
+export const recordsView  = { id: 'records',  render }
+export const missionsView = { id: 'missions', render }
+export const bestxiView   = { id: 'bestxi',   render }                // §3.12b
+export const modals = { daily(app), codes(app), odds(app, mode = 'base'), packOdds(app, grade = 1), card(app, cardId) }
+```
+- 도감 ids: `#alb-lab #alb-edition #alb-pos #alb-tier #alb-q #alb-owned #alb-sort #alb-prev #alb-next`;
+  the band `#mt-alb-band` (수집 n/84, 카드 총 m장); the grid `#mt-alb-grid` of `.mt-alb-cell`s, each the
+  card plus its caption `p.mt-alb-own` (aria-hidden): "보유 N장" (`.is-multi` for 2+) or "미보유"
+  (`.is-none`); an owned card's aria-label ends ", 도감에 N장" (§3.12). `.mt-copies` "×N" (2+ copies)
+  stays on the card detail (big card, other editions) and the pack / scout reveal; never in the grid.
+- 선수 강화 (§3.12c): cards with stars get `enh` (cardHTML / pitchHTML) in the 도감 grid, the card detail (its
+  big card always, with the empty slots), the edition cards, the 베스트 XI pitch and lineup ("★n" after the
+  OVR), and the swap dialog (thumb + `.mt-swap-st` next to the name; aria-label "OVR x (강화 n단계, 기본 y)").
+  The card detail's panel `section.mt-enh` (`#mt-enh-h` "선수 강화", `#enh-go` `[data-act="enhance"]`,
+  `#enh-why`) calls `logic.enhance(app.save, id, Math.random, app.now())`, then `app.commit()` and redraws the
+  detail; `.mt-cd-copies` stays "N장". The swap dialog's `.mt-swap-enh[data-bx-enh="<cardId>"]` "강화" opens
+  `modals.card` for the card in that slot, then the band redraws.
+- Shop: the 카드 팩 section first (5 pack tiles, `[data-buy="pack1"]` … `[data-buy="pack5"]`, each with
+  `[data-odds-pack="<grade>"]` 확률), then the items grid (reroll1, reroll5, charm, mom: icon, name, desc,
+  price button `[data-buy="<id>"]`, disabled with "코인 부족" when unaffordable) and 오늘의 스카우트 (3
+  cards, `[data-feat="<cardId>"]`, "도감 ×N" / "새 카드", confirm before buying, "영입 완료" + "오늘
+  데려옴" once bought today); the pack / scout result modal reveals the cards (flip) with NEW or ×N
+  (§3.11; no refunds); 스타 / 레전드 cards get the rarity flourish of §3.11 (`.mt-reveal-burst` label,
+  `.mt-reveal-ring` bursts, fanfare once).
+- 베스트 XI band (`.mt-bx`, in 기록실 and on the 베스트 XI screen): players are `[data-slot]` buttons
+  (swap dialog, `[data-bx-pick="<cardId>"]`), `.mt-bx-goal` "다음 목표" / "모든 목표 달성",
+  `[data-act="bx-claim"]` 달성 보상 받기, `.mt-cup-go[data-cup="-1"]` 베스트 XI로 9경기, `#bx-copy` 베스트
+  XI 복사 (§3.12b). The 베스트 XI screen adds the `.mt-bxc` 도감 카드 section.
+  DEC-0014 (§3.12b): the top row `.mt-bx-top` with the 칭호 badge `.title-badge.mt-bx-title`; the 평균/케미 line
+  `.mt-bx-line` with `#bx-form` `[data-act="bx-form"]` 포메이션 바꾸기; the goal ladder `ol.mt-bxl` > `li.mt-bxl-i`
+  `.is-got|is-ready|is-next|is-locked` (`.mt-bxl-t` 평점 N, `.mt-bxl-r` the reward, `.mt-sr` the spoken line, laid out
+  by the goal box's own width: container queries); the claim button's rewards `.mt-bx-claim-r`; reward chips `.mt-rw
+  .is-coin|is-mom|is-pick|is-title`. The formation dialog `.mt-bxf`: options `#bxf-<id>[data-bxf="<id>"]` (aria-pressed;
+  `.is-cur` the current one, `.is-no` one the 도감 cannot fill), the preview `#bxf-prev` (`.mt-bxf-pitch` pitch,
+  `.mt-bxf-h`, `.mt-bxf-rate` with `.mt-bxf-to`, `.mt-bxf-in` the cards coming in; a refusal `.mt-bxf-prev.is-no` with
+  `#bxf-why`), actions `#bxf-cancel` / `#bxf-go`.
+- 카드 선택권 in the card detail (§3.12d): `section.mt-pick` with `#pick-go` `[data-act="use-pick"]` and `.mt-pick-note`;
+  a card that just came in wears NEW and `.mt-cd-new` "새 카드 · 도감에 들어갔어요". It calls `logic.usePick` after an
+  `app.confirm`, then `app.commit()` and redraws the detail. (DEC-0014's 사본 교환 panel `.mt-xch` is gone, 2026-12-19.)
+- 거래소에 팔기 in an owned card's detail (§3.12d, the user's decision of 2026-12-19): `section.mt-sell` (`#mt-sell-h`)
+  from `logic.tradeSellInfo` - `.mt-sell-item.is-enh` (the 강화 카드: `.mt-sell-st` star row with "+k", `.mt-sell-n`,
+  `.mt-sell-note`, `#sell-enh-go`) when the card has stars, `.mt-sell-item.is-plain` (`#sell-plain-go`), each button
+  `[data-act="sell-market"][data-enh]` disabled with `#sell-enh-why` / `#sell-plain-why` when refused, and `.mt-sell-line`;
+  none for an unowned card. A click re-checks the item, closes the detail, then `app.go('trade', { sell: { card, enh } })`
+  (enh = the 강화 카드's level, 0 for a 일반 사본): the contract with trade.js (§3.20).
+- Shop: the MOM 티켓 row's `.mt-item-odds[data-odds-mode="mom"]` "MOM 티켓 확률 보기" (opens `modals.odds(app, 'mom')`,
+  44 px). 미션: rows with item rewards `.mt-mis.has-items` (the rewards stack under the row below 560 px), the 칭호 badge
+  `.title-badge.mt-mis-title` in the 업적 line.
+- 기록실 ends with `.mt-play-sec` 플레이 데이터 PLAYTEST: `.mt-play-row` × 6 (H1, H3-H7, §3.13b) and
+  `#play-copy` 플레이 데이터 복사.
+- Records, missions (`[data-claim-m="<id>"]`, `[data-claim-a="<id>"]`), daily (7-day strip,
+  `#daily-claim`), codes (`#code-input`, `#code-go`), odds (segmented 기본 / 행운 부적 / MOM 티켓).
+- Each view has a `.view-head` with a back button to the lobby and the poster-style English
+  label (도감 COLLECTION, 상점 SHOP, 기록실 RECORDS, 미션 MISSIONS).
+- Records: `.mt-hist-cup[data-cup="<at>"]` "9경기" on each recent draft row (on the best team too when
+  there is no 베스트 XI) and the band's `[data-cup="-1"]` → `app.go('cup', { mode: 'dream', at })`; a row
+  whose history entry has `cup` shows its place ("우승", "2위" …).
+
+### 4.9 `sim.js` (cup agent; no DOM; imports data.js and logic.js — never the other way round)
+```js
+// save-level functions (mutate the save; the UI then calls app.commit())
+export function finishedTeams(save)                     // [{ key, label, at, formation, ids, rating, inHistory, cup, bestXI }]: the latest result
+                                                        // first, then best, then the 베스트 XI, then history (deduped by `at`). The 베스트 XI entry
+                                                        // (only when bestXIView gives 7 known cards): { key:'bestxi', label:'베스트 XI · 평점 N', at:-1,
+                                                        // formation, ids (current lineup incl. swaps), rating (bestXIView now: with its 강화 stars, may
+                                                        // pass 99), inHistory:false, cup:null, bestXI:true }; drafted teams have bestXI:false; at -1 is
+                                                        // never a drafted team
+export function cupOfficial(save, at, replaced, rng)    // { cup, coins, stored } | null: first call for a history entry → new seed, simulate, store entry.cup (and on best if same `at`), pay CUP_PRIZES, stats.cups/cupWins; later calls replay the stored cup (coins 0, stored true); null if `at` is not in history, and for any at < 0 (the 베스트 XI)
+export function cupPractice(save, { mode, at = null, replaced = null }, rng)   // { cup }: new seed, nothing stored, no coins; at -1 = the 베스트 XI (its own chemBonus
+                                                        // and its 강화 stars: boosts = logic.enhBonus per slot)
+export function cupShareText(cup, info = { kind: 'official'|'replay'|'practice', bestXI, record })   // 결과 복사: 5 plain lines (§3.19), '' for anything that is not a CupResult
+// pure engine
+export const CUP_GROUP      // [{ no:'01', teams:['KH','KL'] }, { no:'02', teams:['PP','SY'] }, ... '06'] (§3.19)
+export const CUP_KO         // ['3·4위전', '2·3위전', '결승전']
+export const CUP_PRIZES     // { 1: 250, 2: 150, 3: 100, 4: 60 }
+export const CUP_MODES      // [{ id:'rest', name:'남은 경기 예측' }, { id:'all', name:'9경기 새로' }, { id:'dream', name:'드림팀 출전' }]
+export function labTeam(labCode, db)                       // Team (§3.19), 기본 card OVRs
+export function dreamTeam(cardIds, db, { chemBonus = 0, boosts = null } = {})   // Team with code 'DT': min(99, OVR + chemBonus) + boosts[i]
+                                                           // (the 베스트 XI's star bonus per slot; junk → 0; none = as before)
+export function strength(team)                             // { atk, def }
+export function defaultReplaced(cardIds, db)               // lab code
+export function simulateCup({ mode, dream = null, replaced = null, seed }, db)
+// CupResult = { mode, replaced, seed,
+//   teams: { [code]: Team },                     // the 4 teams taking part
+//   matches: [{ no:'01'..'06'|'34'|'23'|'F', stage:'group'|'ko', label:'01'|…|'3·4위전'|'2·3위전'|'결승전',
+//               teams:[a,b], goals:{[a]:n,[b]:n}, pk:null|{[a]:n,[b]:n}, winner:code|null,
+//               scorers:[{ team, id, name, minute }], mom:{ team, id, name }|null, real:boolean }],   // 9, in play order
+//   table: [{ code, rank, played, w, d, l, gf, ga, gd, pts }],   // after the 6 group matches
+//   places: [c1, c2, c3, c4], champion: c1,
+//   scorers: [{ id, name, team, goals }],        // goals desc, then name; real matches add none
+//   dreamPlace: 1..4 | null }
+```
+`dream` is the 7 card ids (with `chemBonus` from the caller), required in mode `dream`; `replaced`
+is required in mode `dream` and ignored otherwise. Throw on invalid input (logic validates first).
+`simulateCup` also takes `boosts` (top level, or `dream: { ids, chemBonus, boosts }`): the 베스트 XI's star
+bonus per slot (§3.12c, §3.19), passed to dreamTeam; only cupPractice at -1 passes them.
+
+### 4.10 `cup.js` + `cup.css` (cup agent; prefix classes `cup-`)
+```js
+export const cupView = { id: 'cup', render(root, params, app), leave(app) }
+// params: {} → setup; { mode:'rest'|'all' } → run that mode; { mode:'dream', at, replaced? } → setup with that team
+//         preselected (at -1 = the 베스트 XI; official run if logic says so) — the player confirms the lab to replace,
+//         then runs. With no or an unknown `at` the latest drafted team (largest at) is selected; the 베스트 XI
+//         only when it is the only team.
+```
+Uses `sim.finishedTeams / cupOfficial / cupPractice / cupShareText` (on `app.save`, then `app.commit()`),
+`logic.noteCupRun` (once per new run started: official = the paid first run; replays of a stored
+record are not counted), `components` (esc, fmt, labChipHTML, cardHTML/miniCardHTML, pitchHTML), `art`
+(emblemSVG, icon), `app.sfx` ('whistle' is not available: use 'tick' per goal, 'fanfare' for the
+champion), `app.copy` and `app.toast`. ids: `#cup-mode-rest #cup-mode-all #cup-mode-dream` (segmented
+radios), `#cup-team` (select of finished teams; option values are the finishedTeams keys, 'bestxi'
+for the 베스트 XI), `#cup-rep-KH #cup-rep-SY #cup-rep-KL #cup-rep-PP` (radios: lab to replace),
+`#cup-start`, `#cup-skip` 결과 바로 보기, `#cup-copy` 결과 복사 (on the champion banner, once the
+result is out), `#cup-again` 다시 시뮬레이션, `#cup-setup` 설정 바꾸기, `[data-act="home"]` 로비로.
+`.view-head` title "9경기 시뮬레이션", English label "CUP SIMULATION". While the 베스트 XI is selected
+or playing, `DT` is named "베스트 XI" with an "XI" badge (`.cup-status.is-bestxi`, start label "베스트
+XI로 연습 시작", chips "베스트 XI 출전 | … 자리 | 연습 경기"); drafted teams stay "드림팀". 선수 강화
+(§3.12c): with the 베스트 XI selected, the setup pitch shows its stars (pitchHTML `enh`), "평균" / "케미" come
+from `logic.bestXIStats`, and a note "강화한 선수 n명은 별만큼 오른 OVR로 뛰어요 (99를 넘을 수 있어요)." appears
+when any is starred; in the run, the 베스트 XI 명단 shows each starred player's stars under the name
+(`.cup-sq-nm` > `b` name + `.stars.cup-sq-st`; the name stays the row's only `b`) and the note says "OVR에 강화·케미
+보너스 포함". Timers are cleared in `leave`. With no finished team the dream mode shows a designed empty state with a "드림팀
+드래프트" button (`app.openModal('formation')`).
+
+### 4.11 `trade-net.js` (the protocol) + `trade.js` / `trade.css` (the 거래소 screen; prefix classes `trd-`)
+`trade-net.js` has no DOM and no imports; its header comment is the full model. Everything is injected:
+```js
+export function createTradeNet({ db, uid, now, mono, bank, ledger, commit, timeoutMs, tabId, rng, isCard, canWrite, sleep })
+// -> frozen net; every method resolves and never throws: failures are { ok:false, reason (Korean, show as is), status?, pending?, code? }
+//   items (one side; the same form in documents, the journal, events, escrow and results) = { card: cardId|null, coins: 0..COIN_CAP },
+//   or { card, coins, enh: 1..ENH_CAP } when the card goes WITH its 강화 stars (no enh = a plain copy); keys in that order, enh only
+//   when > 0. The protocol never interprets enh: it hands the items to bank.has / take / give exactly as they were escrowed
+//   net.reconcile(save)             -> { ok, events, pending }   finish journal steps left by a crash / lost answer (run first)
+//   net.settle(save)                -> { ok, events, pending }   reconcile + the seller's side: taken -> paid once, open past its
+//                                                                 time -> refunded once, finished elsewhere -> journal closed, pruning
+//   net.postOffer(save, give, want) -> { ok, offer } | { ok:false, reason, pending? }   any valid offer (trade.js posts listings only)
+//   net.acceptOffer(save, offerId)  -> { ok, offer, got, paid } | { ok:false, reason, pending? }
+//   net.cancelOffer(save, offerId)  -> { ok, refunded, offer } | { ok:false, reason, pending? }
+//   net.listOpen() / net.listMine() -> { ok, offers, fromCache }  validated offers (open + unexpired by the store's clock / mine)
+//   net.watch(onChange)             -> unsubscribe; onChange({ open, mine, fromCache, stale?, error? }) (one market subscription)
+//   net.status()                    -> 'online' | 'offline' | 'readonly' | 'unavailable'
+//   net.escrow(save) -> [{ offerId, role, state, items, mine }];  net.pendingCount(save) -> journal steps still undecided
+//   events: { type: 'sold'|'bought'|'refund'|'buyRefund'|'closed', offerId, role, items, give, want, reason }
+//   documents: `v: 2` when an item carries stars, else `v: 1` (readable by builds from before stars, which skip v 2); both are read.
+//   bank.take / bank.give may return undo(): when a step's commit fails it runs to put the save back exactly (else the inverse
+//   move); a move whose undo throws keeps its journal entry
+export function emptyLedger(); export function normalizeLedger(raw)   // the save's journal (logic.js newSave / migrate)
+export function validOffer(id, raw, isCard); export function normItems(raw, isCard)   // untrusted documents -> frozen offer | null; items -> canonical | null
+export function escrowOf(entry)                                       // the items a journal entry holds out of the save now (sell posting / open /
+                                                                      // cancelling: give; buy claiming: want), else null
+export const isCardId, isUid, isOfferId, isActiveEntry, REASONS, STATUSES
+export const MAX_OPEN = 5, OFFER_TTL_MS = 3 days, COIN_CAP = 99999, ENH_CAP = 5, PRUNE_MS = 7 days, LEASE_MS = 20000,
+             TIMEOUT_MS = 6000, LIST_LIMIT = 200, LEDGER_MAX = 200, LEDGER_KEEP_MS = 30 days, MARKET = 'market'
+```
+Wiring rules (trade.js does exactly this): `bank: logic.tradeBank`, `isCard: logic.tradeBank.isCard`, `ledger:
+logic.tradeLedger`, `db` / `uid` / `canWrite` from `store.cloud()` (`canWrite:false` when `user.can('data.write')` is
+false), `tabId: store.tradeLock.tabId`, and a `commit` that THROWS unless `app.save` is still the save the step
+started on and `store.tradeCommit(save)` wrote it. Every operation goes through one queue (`run`): take or renew the
+trade lock (refused → the 다른 탭 state), adopt `newer` with `app.setSave`, run the operation on `app.save`, then
+`app.commit()`. Online, in this order: `reconcile` → `settle` → `watch`. Only journal entries made by this account
+(`by`) are shown as mine. Documents hold ids only: names come from `user.profiles(ids)` at render. trade.js posts
+listings only - give `{ card, coins: 0, enh? }` (enh = the card's level for a 강화 카드, from `logic.tradeSellInfo`) for want
+`{ card: null, coins: 1..COIN_CAP }` - and shows and accepts every valid offer (older card ⇄ card documents included).
+
+`trade.js` exports:
+```js
+export const tradeView = { id: 'trade', render(root, params, app), leave(app) }   // leave defers its teardown by one tick: a
+                                                   // re-render of the same view (app.setSave) keeps the session, the watch and the lock.
+                                                   // params.sell = { card, enh } (the 도감's 거래소에 팔기, §3.12d / §3.20) is honoured once
+                                                   // per params object (a WeakSet): the sell dialog on the price step with that item, or
+                                                   // on the picker saying why; kept while 연결 중, dropped with one line when the market is
+                                                   // closed or the listing limit is reached, and when the player leaves the view
+export function tradeTile(app)                     // { meta, flag } HTML for the lobby tile (§4.6); flag '' (the badge is in meta)
+export function bootTrade(app)                     // once, from app.js boot: background reconcile + settle (BOOT_DELAY_MS 1.5 s, and
+                                                   // on 'online'); without the platform it only marks the tile 'claude.ai 전용'
+```
+Timing: 연결 중 at most `CONNECT_MS` 10 s; settles triggered by market snapshots at most every 3 s, retried after 3 s
+while they leave something pending (a buyer's claim lease is let go within seconds) and every 30 s after 3 such
+retries in a row; time-left labels and expiry re-checked every 30 s. Off the screen the trade lock is held only while
+an operation runs, and the market watch keeps running only while this player has an open listing. The 도감's sale waits
+(retried every 300 ms) while another dialog or a trade operation is in the way.
+Selectors (e2e): lobby `#tile-trade` `.trd-chip.is-on|is-off|is-warn|is-wait`, `.trd-news .badge`; screen `.trd-view`,
+band `.trd-band-st` (the chip), `#trd-album` (the fly target), `.trd-band [data-act="new"]` (카드 팔기, online only),
+`#trd-from` (the 도감's line: `.trd-band-from` under 카드 팔기, `.trd-state-from` in a closed panel); closed states
+`.trd-state` (`.trd-state-t` title) with `[data-act="retry"]` (다시 연결 / 권한 다시 확인) or `[data-act="force"]` (이 탭에서
+거래하기); 내 판매 `.trd-mine #trd-mine-list` rows `[data-mine="<offerId>"]` (a listing `.trd-sale[data-kind="enh|plain"]`, its
+state `.trd-st`), `[data-act="cancel"][data-id]`; 시장 `.trd-market`: tabs `.trd-kinds [data-act="kind"][data-kind="all|enh|
+plain"]` (`aria-pressed`; `.trd-tab-n` the count), `#trd-okonly` (구매 가능만), `#trd-market-list` rows
+`.trd-offer[data-offer="<offerId>"][data-kind="enh|plain"]` - a listing `.trd-sale` (`.is-own` mine; `.trd-kind` the chip,
+the card's `.stars[data-level]` / `.card-ovr` / `.card-plus`, `.trd-sale-me` my card's line, `.trd-who`, `.trd-price`) or an
+older offer `.is-generic` (`.trd-side[data-side]`, `.trd-tag.is-ok` "수락 가능") - with `[data-act="accept"][data-id]` (구매 /
+수락) and `.trd-why` (the reason), `[data-act="more"]`; 최근 거래 `.trd-hist .trd-h[data-hist]` (`.trd-h-sale` a listing).
+Sell dialog `dialog.trd-dlg` (`.is-pick` on step 1) `.trd-post`: step 1 `.trd-pick[data-tab="enh|plain"]` with
+`[data-act="tab"][data-tab]`, `#trd-pick-from` (the 도감's reason), `#trd-q`, `.trd-pos [data-pos]`, `#trd-tier`,
+`#trd-pick-count`, `#trd-pick-list .trd-pick-row[data-id][data-kind]` (`.is-on` the chosen item; a refused row is disabled,
+its reason in `.trd-pick-why`), `[data-act="back"]` (돌아가기); step 2 `.trd-post-form` with `.trd-item` (`.trd-kind`,
+`.trd-item-note`, `.trd-item-warn`), `[data-act="pick-give"]` (다른 카드 고르기), `#trd-price`, `[data-act="add"][data-n]`,
+`[data-act="zero"]`, `#trd-post-sum`, `#trd-post-why`, `[data-act="close"]`, `#trd-post-go`. Confirms `.trd-confirm`
+(`.trd-buy` for a listing); their OK button is `[data-dlg-i="1"]` (`data-ui-sound="late"`).
+`trade.css`: all text ≥ 13 px, controls ≥ 44 px; the only motion is the 연결 중 bar and the waiting chip's dot (opacity /
+transform, none under reduced motion); no entrance animation (the lists redraw on every snapshot).
+
+## 5. Visual design (follow the user's poster)
+
+Palette (fixed, all themes): `--green:#64f957; --black:#0e100f; --paper:#fbf8ee; --ink:#f4f2ea;
+--panel:#15181a; --panel-2:#1d2120; --line:#262b28; --muted:#a3aba5; --gold:#ffd23f;
+--danger:#ff5a3d`. Labs: KH #64f957, SY #ffd23f, KL #ff6b3d, PP #5cc8ff.
+Type: Korean titles Black Han Sans with a slight italic skew (`transform: skewX(-8deg)` on the
+text box, or `font-style: italic`); English labels and all numbers Barlow Condensed 800/900
+italic ("01", "VS", "6 : 0", OVR); names and body Gothic A1 (names 800–900). Titles 32–72 px,
+line-height 1.0–1.05.
+Motifs from the poster: green bands with black heavy type; black sections with green Korean
+titles and a green English italic label on the right; 3 px green rules under section heads; thin
+#2a2f2c row separators; slanted black bands ("4개 팀 / 28명 / 9경기"); black "MOM" boxes; diagonal
+brush-stroke streaks and halftone dot texture (SVG patterns, not filters); "///" slashes.
+Cards: rounded 10 px, tier styles from §3.3, a soft drop shadow, a subtle halftone dot texture in
+the art area; the pose art is black with a lab-colour shirt panel. Legend foil: a diagonal light
+band that sweeps by transform (off under reduced motion).
+Pitch: black tactics-board with faint dark-green stripes and neon green chalk lines; empty slots =
+dashed green ring + position label; highlighted slots pulse with a green ring; chem lines: same
+squad solid green 1.2 units, same lab solid paper 0.8, same match dashed paper 0.6.
+Motion: UI 150–300 ms; spin ~1.1 s; all off under reduced motion.
+
+## 6. Layout
+
+- Shell: header 56 px; `#view` fills the rest; views scroll inside.
+- Lobby: green hero band (≥ 900 px: text left 45 %, art right 55 %, band height ~48 % of the
+  view; narrower: art on top at ~40 % height with the text below it still on green), then the black
+  part: ≥ 900 px two columns (tiles | 대회 현황), narrower stacked (tiles in a 2-column grid, then
+  대회 현황).
+- Draft: ≥ 900 px pitch column (fits the height) + panel column (min 340 px); 600–900 px side by
+  side 55/45; < 600 px stacked: pitch (full width, max-height ~52 % of the view) then the panel;
+  the 4 cards always in one row (`grid-template-columns: repeat(4, minmax(0, 1fr))`).
+- 도감 / shop / records / missions: `.wrap` content, grids with `minmax(0,1fr)` tracks; 도감 cards
+  `repeat(auto-fill, minmax(104px, 1fr))` (132 px on desktop).
+
+## 7. Tests
+
+Run them all before calling a change done (2026-12-18, after DEC-0014: data 17/17, logic 84/84 (80 + the 거래소 강화-star
+tests), sim 23/23, trade 63; 2026-12-19, 사본 교환 removed for 거래소에 팔기: logic 82/82),
+ui_sound_check --game all ok, e2e all passes ok, and after `node tools/build-single.mjs` the one-file smoke at 390×844
+and 1366×860 `--motion`: errors none). Tests never hard-code a player's rating, a grade share or a price that data.js /
+logic.js own: they read TIERS, TIER_WEIGHT, MOM_BONUS, OVR_ADJUST, SHOP_ITEMS, SPIN_COST, packOdds,
+ENH_COPIES / ENH_COINS / ENH_RATE / ENH_OVR_BY_TIER, tradeSellInfo, the achievement rows'
+rewards … and recompute (logic.test.js pins `SPIN_COST === 10`
+once, like the pack price table: retune it there; it pins only the user's own 강화 numbers: ENH_MAX 5,
+ENH_RATE 100 % then 20 points less a step, 레전드 +5 a star; and DEC-0014's decided goal rewards and
+MOM 티켓 1,500 in its DEC-0014 section).
+
+- `node tests/data.test.js` (17 tests): 4 labs × 7 = 28 persons with the exact §3.4 names/positions
+  (assert the full list), 12 squads, 84 cards, unique ids, every squad 1 GK/3 DF/3 FW+MF, OVR 70–99,
+  standings() equals §3.4 exactly, MOM cards flagged (4), scorer goals, the rating formula with
+  MOM_BONUS / OVR_ADJUST, determinism (two builds deep-equal); prints a table of every card's OVR,
+  the tier counts and the draw weights.
+- `node tests/logic.test.js` (82 tests, ~11 s): ≥ 3,000 bot drafts over all formations and modes
+  (normal, charm, MOM ticket): no soft-lock, repeated cards allowed (and actually happen), rewards =
+  formula, every pick adds one copy of the picked card at once, `bestXI` / `bestXIFrom`,
+  byte-identical reloads; the spin price on every spin (careers that start drafts with plenty of
+  coins, with 0 and with 0–69: each spin's charge, `spinCost`, free rerolls, `result.spinSpent` =
+  SPIN_COST × the paid spins, coins = before − spinSpent + total, `metrics.spinCoins`); prints the
+  rating distribution (median target 80–83) and mean coins per draft (120–220) with reward / spin cost /
+  net; the spin price on its own (the pin, `spinCost` boundaries and junk, refused spins change nothing,
+  rerolls free, free below SPIN_COST, MOM-ticket spins paid or free, a whole draft identical with 300 or
+  0 coins on one rng, paid → free → paid after a daily claim, abandon refunds nothing, `migrate` of
+  `current.spinSpent` / `lastResult.spinSpent`); chemistry cases; daily streak across dates; mission rollover (s2 by grade);
+  achievements (20, incl. `cupWin`, `bx85` … `bx119` from the current 베스트 XI rating);
+  codes once; buy with too few coins (the MOM 티켓 at 1,500); the 5 graded packs (floors, copies, no refunds); `packOdds`
+  against an independent per-card enumeration and a Monte Carlo of `drawPack`; 오늘의 스카우트 (stable
+  per date, one copy, once per card per day, `featuredStatus`); MOM ticket guarantee; the 도감 API
+  (`isOwned` / `copiesOf` / `totalCopies` / `addCopy`, fresh cards paid once, abandon keeps the
+  picks); the 베스트 XI (candidates from the whole 도감, swaps, `bestXIGoals`, `shareBestXIText` next to
+  an unchanged `shareText`); 선수 강화 (§3.12c: every step's cost from the exported constants, a forced roll
+  below / at / above ENH_RATE[n] - success adds a star, failure keeps it and still pays -, the refusals with
+  the "n장 더 필요" count and nothing changed, one card of every grade to ★5 incl. 레전드 +5 a star past 99,
+  20,000 attempts per step within 1 point of ENH_RATE, the 베스트 XI rating with stars incl. a card used twice
+  and past 99, candidates / swaps / share text, bx goals reached by 강화 alone, drafts / results / records with
+  base OVRs and the auto-replace rule, `migrate` of `enh` - junk, unknown ids, cards not in the 도감,
+  byte-identical round trips, backup codes); `save.metrics` (§3.13b) and `metricsText`; `migrate()` on garbage /
+  partial saves, old `owned` + `vault` saves, a draft saved before picks added copies, clamped copies,
+  `history[].cup` / `stats.cups` / `stats.cupWins`, old records whose cards no longer fit their slot
+  after the 2026-12-17 position change (best / history / lastResult survive; a draft in progress
+  with a misfit card is dropped); export/import round trip; penalty once; store.js with fake
+  localStorage and a fake `window.claude` db (remote newer, doc missing → write, cache-only miss → no
+  write, errors → local, debounce + single write in flight). 거래소 (§3.20, §4.4, §4.5): `tradeBank` (every refusal,
+  the 베스트 XI / draft / 강화 last-copy rules, the NEW badge, an exact same-turn undo, `give` throwing on an unknown
+  card / a full count / the coin cap before anything moves, a frozen save rolled back), its 강화 stars (강화째 팔기 needs
+  exactly ★L and leaves ★0, 사본만 팔기 keeps the stars, the buyer gets the higher level, a refund restores max(now, L),
+  the 베스트 XI / draft last copies with and without stars, exact undo) and a fuzz of 2,000 seeded has / take / give /
+  undo steps against a plain model of the rules; `tradeSellInfo` / `tradeReceiveInfo` (the 강화 카드 / 일반 사본 split
+  with the bank's verdicts, the notes and their particles, agreeing with `give`); the `trade` ledger in `newSave` /
+  `migrate` (old saves, junk, valid entries, idempotent, backup codes); trade-net end to end with the real bank and
+  ledger and two real stores' `tradeCommit` over `tests/fake-db.js` ("A for B + 5000" - an older card ⇄ card offer -
+  posted, accepted and settled; a ★2 강화 카드 sold for 3,000 coins: the seller at ★0, the buyer at ★2, paid once, a
+  failed commit putting the stars back byte for byte, a cancel restoring card and stars; every card and coin
+  conserved; byte-identical reloads; the 베스트 XI refusal; a lost lock undoing the step exactly; a full copy count left
+  pending, then paid), `store.cloud()`, `tradeLock` / `tradeCommit` / `otherTabSave`.
+  정점 재조정 (DEC-0014, 8 tests; prints the goal rewards together, the strongest 베스트 XI at ★5 and the
+  formation-change tally): the decided goal rows (exact thresholds from real 베스트 XIs with stars built from data.js,
+  items / 칭호 claimed once into `inv` / `titles`, `titleOf`, the next-goal row, everything at the peak), older saves
+  (claims kept, the new goals unclaimed then claimable, the bx119 title given back), `usePick` (all 84, 레전드 too, NEW,
+  refusal order, nothing spent on a refusal), the formation change in all 4 formations
+  (hand-derived lineups, stars and `at` kept, the auto-replace unchanged), its refusals per missing position (the user's
+  "도감에 미드필더 카드가 없어요"), 600 random 도감s × 16 formation pairs against an independent model, `migrate` of
+  `inv.pick` / `titles` (defaults, junk, idempotent, byte-identical reloads and backup codes, throwing getters), and the
+  사본 교환's removal (2026-12-19): no exchange API exported, an older save's `exch` - used, unused, junk, a proxy or a
+  throwing getter - dropped by `migrate`, the played older save = today's save without it, byte for byte through
+  reloads and old / new backup codes.
+- `node tests/sim.test.js` (23 tests): determinism per seed, 9 matches in the right order and
+  pairings for every mode and every replaced lab, real 01–04 kept in `rest`, standings/places
+  consistent with the scores, stepladder logic, PK only on knockout draws, scorer goals sum to
+  team goals; ≥ 5,000 cups: average goals per team per match ≈ 1.8–2.8, how often a typical dream
+  team (rating 82–86) wins the cup (print it; aim 35–65 %), real-lab champion shares (print);
+  `finishedTeams` (order last, best, 베스트 XI, history; the 베스트 XI entry at -1), `cupOfficial`
+  (pays once, replays the stored seed, null for an unknown `at` and for -1), `cupPractice` (incl. the
+  베스트 XI with its swaps and its own chemBonus), `cupShareText` (240 seeds × every mode and lab,
+  exact lines, broken inputs → ''); 선수 강화: dreamTeam boosts (after the 99 cap, junk → 0, none = as
+  before), the 베스트 XI at -1 fielding min(99, OVR + chemBonus) + its star bonus (past 99) while drafted teams
+  (practice and official) and the labs keep their OVRs, and a 베스트 XI with every card at ★5 playing 400 valid
+  cups (goals capped, more titles than without stars; printed).
+- `tests/art-preview.html`: every emblem, every pose (×4 positions × 4 labs, mirrored), every
+  icon, `cardHTML` per tier × size (+ unowned + back + MOM), `pitchHTML` per formation (one with
+  links), brushSVG, goalSceneSVG; screenshot it at 1400 wide (`--full`) and 390 wide.
+- `python -I tests/e2e.py` (integration, ~10 min; `--only 390|720|1366|motion|fuzz|themes|cup|cup390|
+  cup720|cup1366|trade|trade390|trade720|trade1366|peak|peak390|peak720|peak1366`): serves the root, Edge headless; fails on any console error /
+  page error / native dialog / popup / download, on sideways overflow (`scrollWidth > innerWidth`, view or dialog
+  content wider than its box) and duplicate ids; screenshots to `tests/shots/e2e-<step>-<w>.png`.
+  - Reduced-motion full passes at 390×844 (light), 720×900 (dark), 1366×860 (none): lobby (대회 현황
+    numbers, tiles incl. `#tile-bestxi` and `#tile-trade`), the 거래소 without the platform (these passes have no
+    `window.claude`: the "claude.ai 전용" chip and panel, no trade controls, the journal stays empty), daily, codes,
+    odds (recomputed from the DB; the first-spin
+    note; the 카드 팩 확률 dialog = `packOdds`), the formation picker, a full draft (the first spin
+    forced through the real logic with a seeded `Math.random` so its pack holds a 레전드: the static
+    "레전드!" / "스타!" labels; the pick-impact chips of every pack recomputed from `teamStats`; "평점
+    N" on the last pick; the same card placed twice; every pick adds one copy of the picked card only;
+    NEW tabs; a placed card's 도감 detail; the spin price from `logic.SPIN_COST`: the lobby line, the
+    picker's note, "스핀 · 10" and the MOM button's price, every spin lowers the header and saved coins
+    by SPIN_COST at once and adds it to `current.spinSpent`, the free reroll and a ticket reroll (motion
+    pass) cost none), result (rewards, "새 베스트 XI!", copies = the team's card counts, ×N on the
+    detail; `result.spinSpent` = 7 × SPIN_COST, coins = start − spinSpent + total, the ledger's 보상 합계 /
+    스핀 비용 / 이번 판, again after the penalty), 결과 복사 (clipboard fallback), penalty, 다시 드래프트
+    + a paid MOM spin (the abandon confirm says the spin coins are not returned), 도감 (filters, pages,
+    수집 / 카드 총, "보유 N장" / "미보유" under every card of both pages and of 보유만 = the 도감's copies,
+    the aria-labels, no ×N sticker in the grid, captions level in a row, NEW badges), shop (4 items +
+    pack1..pack5, every price, label and disabled state = `SHOP_ITEMS` - the MOM 티켓's 1,500 too -, the MOM 티켓 row's
+    보유 count and odds link, the pack odds
+    dialog, a seeded 루키 팩 holding a card already in the 도감 and a 스타/레전드: price paid, nothing back,
+    NEW / ×N, labels), 기록실 (the 베스트 XI band first: goal line with the goal's `rewardText`, the goal ladder's
+    states, the claim button's summed rewards, 베스트 XI 복사 = `shareBestXIText`;
+    플레이 데이터 = counts kept by the test itself, its copy = `metricsText`), the 베스트 XI screen (swap a
+    slot with a drafted card through the dialog = `bestXICandidates`; 베스트 XI로 9경기 → the cup with
+    the 베스트 XI selected, a seeded practice run = `cupPractice` at -1, 결과 복사 = `cupShareText`,
+    nothing stored), the 대회 현황 cup link, missions (3 + the 20 achievements of `achievementList` in order, each row's
+    reward = its `rewardText`, the 칭호 line), settings
+    (backup incl. copies, bad code, restore), reload, a free spin (one pick, then the save given
+    SPIN_COST − 1 coins: "무료 스핀" + `#dr-free`, the coins and spinSpent stay, the lobby line "코인 10
+    미만 · 스핀 무료"), abandon, reset, 오늘의 스카우트 (a new card and a
+    card already in the 도감 → ×2, once per card per day across a reload), and a prepared draft that
+    beats a weak 베스트 XI ("베스트 XI 갱신! 평점 A → B", the plain "합계" ledger of a result with no spin
+    cost, 베스트 XI 보기, the goal rewards claimed: coins / items / 칭호 = the claimed rows' rewards, the toast).
+  - Cup passes with normal motion at the same 3 sizes: setup, 남은 경기 예측 revealed then skipped (a
+    seeded run: the screen and 결과 복사 = `cupPractice` / `cupShareText`; no 결과 복사 during the
+    reveal), 9경기 새로, a draft → `#dr-cup` official run (paid once, stored, its 결과 복사), 다시
+    시뮬레이션, records replay (its 결과 복사), the 기록실 band's 베스트 XI로 9경기 (practice, never
+    official), leaving mid-reveal.
+  - A normal-motion pass at 1366×860 (its reroll ticket and second MOM 티켓 bought at `SHOP_ITEMS` prices; the save is
+    given the MOM 티켓's price first): reel, flips, MOM flourish, a seeded spin with a 레전드 (the ring
+    burst, then the label stays), skips, keys, rerolls and reloads at every awkward moment, the result
+    count-up / confetti / 베스트 XI notice, the penalty animation, a seeded animated pack reveal (a
+    레전드 and a copy), the same card as the 7th pick; a seeded fuzz pass of random actions with the
+    reel / cards / saved roll agreement checked at rest; a pixel comparison of lobby, picker and draft
+    under data-theme none / light / dark at 390, 720 and 1366.
+  - 거래소 passes (§3.20) at 390×844 (light), 720×900 (dark) and 1366×860 (none), each with reduced and with normal
+    motion: three players A, B, C - separate browser contexts, so separate saves and trade locks - plus single-purpose
+    viewers over ONE fake store held in Python (`TradeCloud`: get / set / update / delete, leases, queries,
+    onSnapshot by polling, per-viewer modes ok / hang / readonly, a movable store clock) behind a `window.claude`
+    shim (an init script + a Playwright binding; `user.can('data.write')`, `user.profiles`). Saves are seeded with
+    logic.js (A: 천서준 01경기 ×2 at ★2, 김건우 03경기 ×3 at ★3, the last 김지우 04경기 at ★1, a 3-2-1 베스트 XI of one-copy
+    cards except one ×2 at ★2; B: 천서준 01경기 ×1 at ★1). Walk (steps lobby … no-platform): both lobby tiles go 연결 중 →
+    온라인 after the background settle; the empty market; 거래소에 팔기 from the 도감 (from-album: 강화 카드 팔기 → the sell
+    dialog on the price step with the ★2 강화 카드, the price field focused, 다른 카드 고르기 / 돌아가기 → posted: the listing
+    under the 강화 카드 tab, A at ★0; a re-render with the same params opens nothing; 일반 사본 팔기 of the ★3 card → the
+    price step with the 일반 사본 (a re-render while it is open opens no second one) → posted: A keeps ★3; the last copy of
+    a 베스트 XI card at ★0 and at ★1: its buttons disabled with logic's reason; both listings taken back; stars changed by
+    another tab since →
+    the picker on 강화 카드, searched for the card, saying what changed; offline → the panel plus "도감에서 고른 … 카드는
+    거래소가 열리면 팔 수 있어요" and no dialog, none back online, none from the lobby tile); A sells its ★2 강화 카드 for
+    5,000 coins through 카드 팔기 (the picker's two sections with their own search: one item per starred card with its
+    stars and enhanced OVR, the plain copies counted per card, the 베스트 XI's last copies refused with the bank's reason;
+    a 베스트 XI card's 강화 카드 warns; the price bounds and quick buttons; the exact summary; the copy and its stars
+    escrowed, A at ★0, a v 2 document with ids only, A's own listing in its market with 구매 off) and one 일반 사본 of the ★3
+    card for 800 (v 1, no stars; A keeps ★3); B's market (the tabs filter; the 강화 카드 drawn with its stars and the OVR B
+    would get, "요구 금액 5,000 코인", A's name, "내 ★1 · 받으면 ★2가 돼요") - B buys it (the confirm's lines) and is at ★2;
+    A, on the screen, is paid through the watch (5,000 once; coins and copies conserved; A's level 0, B's ★2); an older
+    card ⇄ card document still shown two-sided under 전체 and 일반 카드 and accepted by B; a cancel of A's last ★1 card
+    ("카드와 ★1이 돌아왔어요", exactly); a lost race (C buys first, B confirms second: "이미 다른 사람이 샀어요", B
+    unchanged); a second tab of A (다른 탭 state with no trade buttons, 이 탭에서 거래하기 takes over and the first tab
+    switches; a listing escrowed in the second tab survives the first tab's next ordinary commit once that tab is back in
+    view; the first tab gets the 거래소 back when the second closes); a listing C cannot pay (구매 disabled with 코인이
+    부족해요, hidden by 구매 가능만) bought by B while A's game is closed: A is paid at boot in the lobby (toast, badge until
+    the 거래소 opens), a reload pays nothing more, and A keeps its ★3; expiry with the clock moved 3 days + 2 min (the
+    store's clock, then A's page clock via Playwright): B, whose device clock is behind, cannot buy it ("기한이 지난
+    판매예요", nothing paid), A is refunded once at boot (기한 만료 in 최근 거래) and the listing leaves B's market. States:
+    read-only (권한 없음 chip and panel, no trade buttons, nothing written), offline (the tile, the panel, back online by
+    itself), a store that never answers (연결 중 - its bar moving only with motion allowed -, the offline panel within
+    ~10 s, 다시 연결), no platform. Every screenshot (`tests/shots/e2e-trade-<step>-<w>[-rm].png`) is checked for sideways
+    overflow, duplicate ids, text under 13 px and controls under 44 px in the 거래소, its dialogs and its tile, and under
+    reduced motion for running animations there.
+  - 정점 재조정 passes (DEC-0014; §3.11, §3.12b, §3.12d, §3.14) at 390×844 (light), 720×900 (dark) and 1366×860 (none),
+    each with reduced and with normal motion, on saves built with logic.js in the page (`JS_PEAK_SEED`; nothing typed in:
+    the 베스트 XI = per position the card with the highest OVR at ★ENH_MAX in the formation whose all-★ENH_MAX lineup rates
+    highest, stars added one at a time until it reaches bx105's target, its cards one copy each; every other card once in
+    the 도감 except a 루키 and two 레전드; another 루키 at ★2 with 3 copies; no `exch` key). Walk: the lobby (the 베스트 XI
+    tile = logic's rating, no 칭호, the MOM / 카드 선택권 chips hidden at 0); the band's goal ladder and "다음 목표"
+    (`rewardText`), 달성 보상 받기 = the ready rows' rewards (coins earned only from the coin goal; MOM 티켓 / 카드 선택권
+    into `inv` and the chips; the toast); the shop (prices = `SHOP_ITEMS`, "MOM 티켓 확률 보기" opens the odds on MOM 티켓 =
+    `oddsTable('mom')`, a MOM 티켓 bought for exactly its price); a 레전드 not in the 도감 brought in with the 카드 선택권
+    (its unowned detail without any exchange or sell section; the confirm, one ticket, one copy, no coins, NEW, the chip;
+    then its 거래소에 팔기 = `tradeSellInfo`: 사본 1장, 사본 팔기 enabled; still there after a reload); 거래소에 팔기
+    (§3.12d; the step peak-sell, `tests/shots/e2e-peak-sell[-rm]-<w>.png`): the ★2 card with 3 copies shows its 강화 카드
+    (the star row, "+k", "1장 · OVR x", "팔면 ★2도 함께 넘어가요") and "일반 사본 2장", both enabled, = `tradeSellInfo`;
+    강화 카드 팔기 closes the detail and shows the 거래소 view (no error panel, nothing sold, `e2e-peak-sell-trade`); the
+    last copy of a 베스트 XI card: its buttons disabled with logic's reason (`aria-describedby`); a card not in the 도감:
+    no section; logic exports no exchange API and no `.mt-xch` is drawn; the peak (★ENH_MAX
+    written through logic): the last goals claimed, the 칭호 on the band, the lobby tile and 미션; 포메이션 바꾸기 (every
+    option = `bestXIFormationPreview`, the best other one chosen first, the preview pitch, the current formation not
+    appliable, apply = `setBestXIFormation`: exactly the previewed lineup and rating, stars / `at` / claims / 칭호 /
+    settings / swap count unchanged, the toast); 미션 (the 20 rows of `achievementList` with their rewards, every 베스트
+    XI goal received - also bx119 after the change lowered the rating); a save without midfielders in the 도감 (the
+    formations needing more are refused: "도감에 미드필더 카드가 없어요", 바꾸기 disabled, nothing changes). Every screen
+    (`tests/shots/e2e-peak-<step>[-rm]-<w>.png`) is checked for sideways overflow and duplicate ids, and the new parts
+    (band top row / line / goals, the formation dialog, the 카드 선택권 panel and 거래소에 팔기, the MOM odds link, 칭호 badges,
+    the 베스트 XI tile, 미션 item rows) for text under 13 px, controls under 44 px and, under reduced motion, running
+    animations.
+- `node tests/trade.test.js` (63 tests, with `tests/fake-db.js`): the 거래소 protocol alone (`game/trade-net.js`):
+  every operation and refusal, validOffer on hostile documents (ids only; an old `sellerName` is never passed on),
+  races of two buyers, crashes and lost answers at every step finished by reconcile, exactly-once settle and refund
+  across two devices of one seller, expiry by the store's clock, read-only and offline viewers, pruning, a chaos
+  run, and every journal entry already in `normalizeLedger` form.
+- `python -I tests/single_smoke.py dist/lab-dreamteam.html <out dir> [w h] [--motion]` (after `node
+  tools/build-single.mjs`): opens the one-file build from `file://`, plays a full draft, visits every screen through
+  the lobby tiles - the 거래소 must show "claude.ai 전용" and its panel with no trade controls - runs a 9경기 and
+  reloads (the save stays); prints `errors: none`.

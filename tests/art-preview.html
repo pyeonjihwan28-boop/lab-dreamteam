@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>연구실 드림팀 · 아트 프리뷰</title>
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,700;0,800;1,700;1,800;1,900&family=Black+Han+Sans&family=Gothic+A1:wght@400;700;800;900&display=swap">
+<link rel="stylesheet" href="../game/components.css">
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; min-width: 0; }
+  html, body { margin: 0; }
+  body {
+    background: #0e100f; color: #f4f2ea; overflow-x: clip;
+    font-family: 'Gothic A1', system-ui, -apple-system, 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif;
+    font-size: 15px; line-height: 1.45;
+  }
+  .wrap { max-width: 1240px; margin: 0 auto; padding: 0 20px; }
+  .num { font-family: 'Barlow Condensed', 'Arial Narrow', sans-serif; font-weight: 800; font-style: italic; }
+
+  /* hero band like the poster's top half */
+  .hero { position: relative; overflow: hidden; background: #64f957; color: #0e100f; }
+  #hero-brush { position: absolute; inset: 0 0 0 36%; }
+  #hero-brush .brush { position: absolute; inset: 0; width: 100%; height: 100%; opacity: .92; }
+  .hero .wrap { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 24px; align-items: end; padding-top: 28px; padding-bottom: 28px; }
+  .kicker { margin: 0; font-family: 'Barlow Condensed', sans-serif; font-weight: 900; font-style: italic; font-size: 22px; letter-spacing: .06em; }
+  .title { margin: 4px 0 10px; font-family: 'Black Han Sans', 'Gothic A1', sans-serif; font-weight: 400; font-size: clamp(40px, 8vw, 72px); line-height: 1.02; transform: skewX(-8deg); transform-origin: left bottom; }
+  .slant { display: inline-flex; gap: 14px; padding: 7px 26px 7px 16px; background: #0e100f; color: #64f957; font-family: 'Barlow Condensed', 'Black Han Sans', sans-serif; font-weight: 800; font-style: italic; font-size: 18px; clip-path: polygon(0 0, 100% 0, calc(100% - 14px) 100%, 0 100%); }
+  .hero-cards { display: grid; grid-template-columns: repeat(3, 96px); gap: 10px; }
+  .hero-cards > :nth-child(2) { transform: translateY(-14px); }
+
+  /* poster section heads */
+  .sec { padding: 34px 0 8px; }
+  .sec-h { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; padding-bottom: 8px; border-bottom: 3px solid #64f957; margin-bottom: 18px; }
+  .sec-h h2 { margin: 0; font-family: 'Black Han Sans', 'Gothic A1', sans-serif; font-weight: 400; font-size: 32px; line-height: 1.02; color: #64f957; transform: skewX(-8deg); transform-origin: left bottom; }
+  .sec-h span { font-family: 'Barlow Condensed', sans-serif; font-weight: 900; font-style: italic; font-size: 18px; letter-spacing: .06em; color: #64f957; }
+  .note { margin: 0 0 14px; color: #a3aba5; font-size: 13px; }
+  .sub { margin: 22px 0 10px; font-family: 'Barlow Condensed', 'Gothic A1', sans-serif; font-weight: 800; font-style: italic; font-size: 17px; letter-spacing: .04em; color: #f4f2ea; }
+  .lbl { display: block; margin-top: 6px; color: #a3aba5; font-size: 13px; line-height: 1.25; }
+
+  /* emblems + chips */
+  .em-row { display: flex; flex-wrap: wrap; gap: 18px 28px; align-items: center; }
+  .em-set { display: flex; align-items: center; gap: 10px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center; margin-top: 18px; }
+  .on-green { background: #64f957; color: #0e100f; padding: 10px 14px; border-radius: 8px; }
+  .on-paper { background: #fbf8ee; color: #0e100f; padding: 10px 14px; border-radius: 8px; }
+
+  /* poses */
+  .pose-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+  .pose-tile { border-radius: 10px; overflow: hidden; }
+  .pose-tile .bg { display: block; padding: 4px 4px 0; }
+  .pose-tile svg { display: block; width: 100%; height: auto; }
+  .pose-tile figcaption { padding: 6px 2px 0; color: #a3aba5; font-size: 13px; }
+  .pose-small { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+  .pose-small .bg { width: 60px; border-radius: 6px; overflow: hidden; }
+  .pose-small svg { display: block; width: 60px; height: auto; }
+
+  /* cards */
+  .tier-row { display: flex; flex-wrap: wrap; gap: 18px; align-items: flex-end; margin-bottom: 26px; }
+  .tier-row > div { flex: none; }
+  .tier-row .lbl { text-align: left; }
+  .card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 16px; align-items: end; }
+  .four { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; max-width: 390px; }
+  .seven { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; max-width: 358px; }
+  .ctrl { margin: 0 0 14px; }
+  .btn-p { min-height: 44px; padding: 0 18px; border: 0; border-radius: 6px; background: #64f957; color: #0e100f; font-family: 'Gothic A1', sans-serif; font-weight: 900; font-size: 15px; cursor: pointer; box-shadow: inset 0 -3px 0 rgba(0,0,0,.35); }
+  .btn-p:focus-visible { outline: 2px solid #fbf8ee; outline-offset: 2px; }
+
+  /* pitches */
+  .pitch-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 22px; align-items: start; }
+  .pitch-grid .cap, .compact-row .cap { display: block; margin-top: 8px; color: #a3aba5; font-size: 13px; }
+  .compact-row { display: grid; grid-template-columns: repeat(4, minmax(0, 120px)) minmax(0, 300px); gap: 16px; align-items: start; margin-top: 18px; }
+
+  /* icons */
+  .ico-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 10px; }
+  .ico { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px 6px 8px; border: 1px solid #262b28; border-radius: 8px; background: #15181a; color: #f4f2ea; }
+  .ico .two { display: flex; gap: 10px; align-items: center; }
+  .ico .g { color: #64f957; }
+  .ico span { font-family: 'Barlow Condensed', sans-serif; font-weight: 700; font-size: 13px; color: #a3aba5; letter-spacing: .03em; }
+  .ico-band { display: flex; flex-wrap: wrap; gap: 14px; padding: 12px 14px; margin-top: 14px; border-radius: 8px; background: #64f957; color: #0e100f; }
+
+  /* brush + goal */
+  .brush-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+  .brush-box { position: relative; height: 120px; border-radius: 10px; overflow: hidden; }
+  .brush-box .brush { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .brush-box b { position: absolute; left: 14px; bottom: 10px; font-family: 'Black Han Sans', sans-serif; font-weight: 400; font-size: 26px; transform: skewX(-8deg); }
+  .goal { max-width: 640px; border-radius: 12px; overflow: hidden; }
+  .goal svg { display: block; width: 100%; height: auto; }
+  .foot { padding: 36px 0 48px; color: #a3aba5; font-size: 13px; }
+
+  @media (max-width: 760px) {
+    .wrap { padding: 0 16px; }
+    .hero .wrap { grid-template-columns: minmax(0, 1fr); }
+    #hero-brush { inset: 52% 0 0 0; }
+    .hero-cards { grid-template-columns: repeat(3, minmax(0, 92px)); }
+    .tier-row { gap: 14px; }
+    .brush-row { grid-template-columns: minmax(0, 1fr); }
+    /* the 4 formations 2 x 2 (like the formation picker on phones), then the team pitch full width */
+    .compact-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .compact-row > :nth-child(5) { grid-column: 1 / -1; }
+    .pose-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+</style>
+</head>
+<body>
+<header class="hero">
+  <div id="hero-brush"></div>
+  <div class="wrap">
+    <div>
+      <p class="kicker">/// LAB FOOTBALL CUP</p>
+      <h1 class="title">아트 프리뷰</h1>
+      <div class="slant"><span>엠블럼</span><span>/</span><span>포즈</span><span>/</span><span>카드</span><span>/</span><span>피치</span></div>
+    </div>
+    <div class="hero-cards" id="hero-cards"></div>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="sec">
+    <div class="sec-h"><h2>엠블럼</h2><span>EMBLEMS</span></div>
+    <div class="em-row" id="emblems"></div>
+    <div class="chips" id="chips"></div>
+  </section>
+
+  <section class="sec">
+    <div class="sec-h"><h2>포즈</h2><span>POSES</span></div>
+    <p class="note">GK 다이빙 세이브 · DF 슬라이딩 태클 · MF 드리블 · FW 발리. 연구실 색 셔츠, 얼굴 없음. 각 포즈는 hashStr(person) % 2 로 좌우 반전.</p>
+    <div class="pose-grid" id="poses"></div>
+    <p class="sub">60 PX</p>
+    <div class="pose-small" id="poses-small"></div>
+  </section>
+
+  <section class="sec">
+    <div class="sec-h"><h2>카드</h2><span>CARDS</span></div>
+    <p class="note">등급별 xs 70 · sm 108 · md 85 · md 150 · lg 240 px (카드는 컨테이너 너비를 채움, 5:7).</p>
+    <div id="tiers"></div>
+    <p class="sub">MOM · 미보유 · 뒷면</p>
+    <div class="card-grid" id="specials"></div>
+    <p class="sub">상태 STATES</p>
+    <div class="card-grid" id="states"></div>
+    <p class="sub">뒤집기 FLIP · 드래프트 4장 (390 px 폭)</p>
+    <p class="ctrl"><button type="button" class="btn-p" id="flip-btn">카드 뒤집기</button></p>
+    <div class="four" id="flips"></div>
+    <p class="sub">새 카드 xs × 7 (390 px 폭 한 줄)</p>
+    <div class="seven" id="sevens"></div>
+  </section>
+
+  <section class="sec">
+    <div class="sec-h"><h2>피치</h2><span>PITCH</span></div>
+    <div class="pitch-grid" id="pitches"></div>
+    <div class="compact-row" id="compacts"></div>
+  </section>
+
+  <section class="sec">
+    <div class="sec-h"><h2>아이콘</h2><span>ICONS</span></div>
+    <div class="ico-grid" id="icons"></div>
+    <div class="ico-band" id="icons-green"></div>
+  </section>
+
+  <section class="sec">
+    <div class="sec-h"><h2>브러시 · 페널티</h2><span>BRUSH / PENALTY</span></div>
+    <div class="brush-row" id="brushes"></div>
+    <p class="sub">goalSceneSVG</p>
+    <div class="goal" id="goal"></div>
+  </section>
+
+  <p class="foot">포지션과 능력치는 대회 기록(골·MOM·결과)을 바탕으로 재미로 정한 값이에요.</p>
+</main>
+
+<script type="module">
+  import { buildDB, LABS, TIERS, FORMATIONS, FORMATION_IDS, hashStr } from '../game/data.js';
+  import { emblemSVG, poseSVG, silhouetteSVG, cardBackSVG, icon, brushSVG, goalSceneSVG, ICON_NAMES } from '../game/art.js';
+  import { cardHTML, miniCardHTML, pitchHTML, coinHTML, tierBadgeHTML, labChipHTML } from '../game/components.js';
+
+  const db = buildDB();
+  const $ = (id) => document.getElementById(id);
+  const C = (id) => db.byId[id];
+  const BG = { rook: '#2b302c', reg: '#fbf8ee', ace: '#64f957', star: '#0e100f', leg: 'linear-gradient(135deg,#64f957,#a8fb51 52%,#e6ff4a)' };
+
+  // hero
+  $('hero-brush').innerHTML = brushSVG({ w: 900, h: 320 });
+  $('hero-cards').innerHTML = ['SY02-1', 'KH01-0', 'KL04-4'].map((id) => cardHTML(C(id), { size: 'sm' })).join('');
+
+  // emblems, chips, tier badges, coins
+  $('emblems').innerHTML = LABS.map((l) => `<div class="em-set">${[20, 28, 48, 96].map((s) => emblemSVG(l.code, { size: s })).join('')}</div>`).join('');
+  $('chips').innerHTML = LABS.map((l) => labChipHTML(l.code)).join('')
+    + TIERS.map((t) => tierBadgeHTML(t.id)).join('')
+    + `<span style="font-size:20px">${coinHTML(1250)}</span><span style="font-size:15px">${coinHTML(300)}</span>`
+    + `<span class="on-green" style="font-size:18px">${coinHTML(98765)}</span>`
+    + `<span class="on-paper">${labChipHTML('SY')}</span>`;
+
+  // poses: every position x every lab, both orientations (person id nudged to flip parity)
+  const withParity = (card, p) => {
+    if (hashStr(card.person) % 2 === p) return card;
+    for (let k = 0; k < 50; k++) { const person = `${card.person}~${k}`; if (hashStr(person) % 2 === p) return { ...card, person }; }
+    return card;
+  };
+  const posOrder = { FW: 0, MF: 2, DF: 4, GK: 6 };
+  let poses = '';
+  for (const l of LABS) {
+    for (const pos of ['FW', 'MF', 'DF', 'GK']) {
+      const base = C(`${l.code}B-${posOrder[pos]}`);
+      for (const p of [0, 1]) {
+        const card = withParity(base, p);
+        poses += `<figure class="pose-tile" style="margin:0"><span class="bg" style="background:${BG[card.tier]}">${poseSVG(card, { size: 160 })}</span>`
+          + `<figcaption>${l.code} ${pos} · ${card.name}${p ? ' · 반전' : ''}</figcaption></figure>`;
+      }
+    }
+  }
+  $('poses').innerHTML = poses;
+  $('poses-small').innerHTML = db.cards.filter((c) => c.edition === 'B').map((c) => `<span class="bg" style="background:${BG[c.tier]}">${poseSVG(c, { size: 60 })}</span>`).join('')
+    + `<span class="bg" style="background:#15181a">${silhouetteSVG({ size: 60 })}</span>`;
+
+  // cards: tier x size
+  const tierCards = { rook: 'SYB-2', reg: 'KHB-2', ace: 'KH01-4', star: 'KHB-0', leg: 'KL04-1' };
+  $('tiers').innerHTML = TIERS.map((t) => {
+    const c = C(tierCards[t.id]);
+    const cell = (size, w) => `<div style="width:${w}px;max-width:100%">${cardHTML(c, { size })}<span class="lbl">${size} ${w}</span></div>`;
+    return `<div class="tier-row">${cell('xs', 70)}${cell('sm', 108)}${cell('md', 85)}${cell('md', 150)}${cell('lg', 240)}</div>`;
+  }).join('');
+
+  const specials = [
+    [C('KH01-0'), { size: 'md' }, 'MOM 레전드'],
+    [C('KH03-5'), { size: 'md' }, 'MOM 스타'],
+    [C('SY02-1'), { size: 'md' }, 'MOM 스타'],
+    [C('PP02-6'), { size: 'md', owned: false }, '미보유 md'],
+    [C('KL01-3'), { size: 'sm', owned: false }, '미보유 sm'],
+    [C('KH01-0'), { size: 'md', back: true }, '뒷면'],
+    [C('KH03-1'), { size: 'lg' }, 'lg 스타'],
+    [C('SY03-6'), { size: 'lg', owned: false }, 'lg 미보유'],
+  ];
+  $('specials').innerHTML = specials.map(([c, o, l]) => `<div${o.size === 'lg' ? ' style="grid-column:span 2;max-width:240px"' : ''}>${cardHTML(c, o)}<span class="lbl">${l}</span></div>`).join('');
+
+  const states = [
+    [C('KH01-2'), { state: 'selected', button: true }, 'selected'],
+    [C('SYB-0'), { state: 'disabled', badge: '자리 없음', button: true }, 'disabled · 자리 없음'],
+    [C('PP04-0'), { state: 'new', badge: 'NEW' }, 'new · NEW'],
+    [C('KL04-0'), { badge: '보유 중' }, '보유 중'],
+    [C('SY02-6'), { size: 'xs', state: 'selected' }, 'xs selected'],
+    [C('KH03-6'), { size: 'xs', owned: false }, 'xs 미보유'],
+    [C('KL04-1'), { size: 'xs', state: 'new', badge: 'NEW' }, 'xs MOM · NEW'],
+    [C('KH03-5'), { size: 'xs' }, 'xs MOM'],
+    [C('PP02-1'), { size: 'sm', state: 'new' }, 'sm new'],
+  ];
+  $('states').innerHTML = states.map(([c, o, l]) => `<div${o.size === 'xs' ? ' style="max-width:76px"' : ''}>${cardHTML(c, o)}<span class="lbl">${l}</span></div>`).join('');
+
+  $('flips').innerHTML = ['KH01-1', 'SY02-1', 'KLB-5', 'PP04-3'].map((id, i) => cardHTML(C(id), {
+    flip: true, button: true, state: i === 2 ? 'disabled' : '', badge: i === 2 ? '자리 없음' : '',
+  })).join('');
+  $('sevens').innerHTML = ['KH01-0', 'SY02-2', 'KLB-4', 'PP04-6', 'KH03-5', 'SYB-3', 'KL01-1']
+    .map((id, i) => cardHTML(C(id), { size: 'xs', state: i < 3 ? 'new' : '' })).join('');
+  $('flip-btn').onclick = () => {
+    document.querySelectorAll('#flips .flip').forEach((el, i) => setTimeout(() => el.classList.toggle('is-revealed'), i * 140));
+  };
+
+  // pitches: same squad 3, same lab 2, same match edition 1
+  const linksFor = (fid, ids) => FORMATIONS[fid].edges.map(([a, b]) => {
+    const x = C(ids[a]), y = C(ids[b]);
+    if (!x || !y) return null;
+    const score = x.squad === y.squad ? 3 : x.lab === y.lab ? 2 : (x.edition !== 'B' && x.edition === y.edition) ? 1 : 0;
+    return score ? { a, b, score } : null;
+  }).filter(Boolean);
+  // Teams fit the players' real positions (SPEC 3.4): FW 천서준 / MF 이석진 · 김건우 · 전종우 /
+  // DF 박준현 · 남경모 / GK 신모수 - same squad, same lab and same match (03) links all show.
+  const team231 = ['KH01-0', 'KH01-1', 'KH03-4', 'SY03-0', 'KH01-3', 'KH03-5', 'KH01-2'];
+  // 3-1-2 from one squad (MOM 김규승 in the back line): every link is "same squad"
+  const team312 = ['SY02-2', 'SY02-6', 'SY02-0', 'SY02-4', 'SY02-1', 'SY02-5', 'SY02-3'];
+  const team222 = ['KL04-1', 'KL04-0', 'KL04-6', null, 'PP04-0', null, null];
+  $('pitches').innerHTML =
+    `<div>${pitchHTML('231', team231, { db, links: linksFor('231', team231) })}<span class="cap">2-3-1 · 링크: 같은 스쿼드(초록) · 같은 연구실(종이) · 같은 경기(점선)</span></div>`
+    + `<div>${pitchHTML('321', Array(7).fill(null), { db, interactive: true, highlight: [3, 4, 5] })}<span class="cap">3-2-1 · interactive · DF 하이라이트</span></div>`
+    + `<div>${pitchHTML('312', team312, { db, links: linksFor('312', team312) })}<span class="cap">3-1-2 · 한 스쿼드 (MOM 포함)</span></div>`
+    + `<div>${pitchHTML('222', team222, { db, interactive: true, links: linksFor('222', team222), highlight: [3] })}<span class="cap">2-2-2 · 일부 채움</span></div>`;
+  $('compacts').innerHTML = FORMATION_IDS.map((f) => `<div>${pitchHTML(f, Array(7).fill(null), { db, compact: true })}<span class="cap">${FORMATIONS[f].name}</span></div>`).join('')
+    + `<div>${pitchHTML('231', team231, { db, compact: true, links: linksFor('231', team231) })}<span class="cap">compact · 300 px</span></div>`;
+
+  // icons
+  $('icons').innerHTML = ICON_NAMES.map((n) => `<div class="ico"><div class="two">${icon(n)}<span class="g">${icon(n, { size: 16 })}</span></div><span>${n}</span></div>`).join('');
+  $('icons-green').innerHTML = ICON_NAMES.map((n) => icon(n, { size: 22 })).join('');
+
+  // brush + goal scene
+  $('brushes').innerHTML =
+    `<div class="brush-box" style="background:#64f957">${brushSVG({ w: 600, h: 200 })}<b style="color:#0e100f">브러시</b></div>`
+    + `<div class="brush-box" style="background:#0e100f;box-shadow:inset 0 0 0 1px #262b28">${brushSVG({ w: 600, h: 200, color: '#64f957' })}<b style="color:#fbf8ee">브러시</b></div>`
+    + `<div class="brush-box" style="background:#fbf8ee">${brushSVG({ w: 400, h: 200, color: '#0e100f' })}<b style="color:#0e100f">브러시</b></div>`;
+  $('goal').innerHTML = goalSceneSVG();
+
+  document.fonts.ready.then(() => { document.documentElement.dataset.ready = '1'; });
+</script>
+</body>
+</html>

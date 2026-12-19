@@ -1,0 +1,730 @@
+/* components.css - cards, mini cards, pitch, slots, chem links, chips (art agent).
+   Poster palette. Animations touch transform / opacity only; all motion is off under
+   prefers-reduced-motion. Cards and minis are size containers: type scales with the
+   card width (cqw) and never drops under 13 px. */
+
+:root {
+  --tier-rook-bg: #2b302c; --tier-rook-ink: #f4f2ea;
+  --tier-reg-bg: #fbf8ee; --tier-reg-ink: #0e100f;
+  --tier-ace-bg: #64f957; --tier-ace-ink: #0e100f;
+  --tier-star-bg: #0e100f; --tier-star-ink: #fbf8ee; --tier-star-num: #64f957;
+  --tier-leg-bg: linear-gradient(135deg, #64f957 0%, #a8fb51 52%, #e6ff4a 100%); --tier-leg-ink: #0e100f;
+  --lab-KH: #64f957; --lab-SY: #ffd23f; --lab-KL: #ff6b3d; --lab-PP: #5cc8ff;
+  --cmp-num: 'Barlow Condensed', 'Arial Narrow', system-ui, sans-serif;
+  --cmp-ko: 'Black Han Sans', 'Gothic A1', system-ui, sans-serif;
+  --cmp-band: 'Barlow Condensed', 'Gothic A1', system-ui, -apple-system, 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif;
+  --cmp-body: 'Gothic A1', system-ui, -apple-system, 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif;
+}
+
+/* ---------- tier palettes (cards and minis) ---------- */
+.card--rook, .mini--rook { --c-bg: #2b302c; --c-ink: #f4f2ea; --c-num: #f4f2ea; --c-halo: #2b302c; }
+.card--reg, .mini--reg { --c-bg: #fbf8ee; --c-ink: #0e100f; --c-num: #0e100f; --c-halo: #fbf8ee; }
+.card--ace, .mini--ace { --c-bg: #64f957; --c-ink: #0e100f; --c-num: #0e100f; --c-halo: #64f957; }
+.card--star, .mini--star { --c-bg: #0e100f; --c-ink: #fbf8ee; --c-num: #64f957; --c-halo: #0e100f; }
+.card--leg, .mini--leg { --c-bg: var(--tier-leg-bg); --c-ink: #0e100f; --c-num: #0e100f; --c-halo: #7af955; }
+.card--unowned { --c-bg: #15181a; --c-ink: #a3aba5; --c-num: #5d655f; --c-halo: #15181a; }
+
+/* ---------- card ---------- */
+.card {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 5 / 7;
+  container: card / inline-size;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform .18s ease;
+}
+button.card { cursor: pointer; }
+button.card:disabled { cursor: not-allowed; }
+.card:focus-visible { outline: 2px solid #64f957; outline-offset: 3px; }
+.card--xs { border-radius: 7px; }
+
+.card-face {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: inherit;
+  background: var(--c-bg, #2b302c);
+  color: var(--c-ink, #f4f2ea);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, .42);
+}
+
+/* art: the pose fills the space between the top and the name plate */
+.card-art {
+  position: relative;
+  display: block;
+  flex: 1 1 0;
+  min-height: 0;
+  margin-top: 9cqw;
+}
+.card-art > svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+
+/* OVR big top-left, position top-right */
+.card-top {
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  left: 0;
+  right: 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  padding: 5.5cqw 6.5cqw 0;
+  pointer-events: none;
+}
+.card-ovrbox, .card-posbox { display: flex; flex-direction: column; }
+.card-ovrbox { align-items: flex-start; }
+.card-posbox { align-items: flex-end; }
+.card-ovr, .card-pos {
+  --h: var(--c-halo, transparent);
+  color: var(--c-num, var(--c-ink));
+  font-family: var(--cmp-num);
+  font-style: italic;
+  text-shadow: 1.5px 0 var(--h), -1.5px 0 var(--h), 0 1.5px var(--h), 0 -1.5px var(--h),
+    1px 1px var(--h), -1px -1px var(--h), 1px -1px var(--h), -1px 1px var(--h);
+}
+.card-ovr {
+  font-weight: 900;
+  font-size: max(24px, 32cqw);
+  line-height: .8;
+  letter-spacing: -.01em;
+}
+.card-pos {
+  font-weight: 800;
+  font-size: max(13px, 13.5cqw);
+  line-height: 1;
+  letter-spacing: .03em;
+  padding-top: .8cqw;
+}
+.card-posk { display: none; }
+.card--lg .card-posk {
+  display: block;
+  margin-top: 1.4cqw;
+  font-family: var(--cmp-body);
+  font-weight: 800;
+  font-size: max(13px, 5.6cqw);
+  line-height: 1;
+  color: var(--c-ink);
+  opacity: .82;
+}
+
+/* name + emblem, then the slanted black edition band (the poster's "4개 팀 / 28명" band) */
+.card-foot {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 2.4cqw;
+  padding: 1.2cqw 0 6cqw 6.5cqw;
+}
+.card-name-row {
+  display: flex;
+  align-items: center;
+  gap: 2.5cqw;
+  min-width: 0;
+  padding-right: 6.5cqw;
+}
+.card-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-family: var(--cmp-body);
+  font-weight: 900;
+  font-size: max(13px, 15cqw);
+  line-height: 1.12;
+  letter-spacing: -.03em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.card-em { flex: 0 0 auto; display: block; width: max(16px, 16.5cqw); aspect-ratio: 1; }
+.card-em > svg { display: block; width: 100%; height: 100%; }
+.card-band {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 2cqw;
+  max-width: calc(100% + 6.5cqw);
+  margin-left: -6.5cqw;
+  padding: 1.4cqw max(10px, 8.5cqw) 1.1cqw 6.5cqw;
+  background: #0e100f;
+  color: #64f957;
+  font-family: var(--cmp-band);
+  font-weight: 900;
+  font-style: italic;
+  font-size: max(13px, 10.5cqw);
+  line-height: 1.12;
+  letter-spacing: .01em;
+  white-space: nowrap;
+  overflow: hidden;
+  clip-path: polygon(0 0, 100% 0, calc(100% - max(7px, 5.5cqw)) 100%, 0 100%);
+}
+.card-sl { letter-spacing: -.1em; margin-right: .15em; }
+.card-res { color: #fbf8ee; }
+.card-res::before { content: '/'; margin-right: .3em; color: #64f957; opacity: .85; }
+.card-res--l { color: #c9cfca; }
+@container card (max-width: 135px) {
+  .card-res { display: none; }
+}
+@container card (max-width: 70px) {
+  .card-foot { gap: 1.5px; padding-bottom: 5px; }
+  .card-em { width: 14px; }
+}
+/* very narrow cards (e.g. a row of 7 new cards on a phone): the name gets the full width */
+@container card (max-width: 66px) {
+  .card-top { padding: 4px 4px 0; }
+  .card-foot { padding-left: 4px; }
+  .card-name-row { padding-right: 3px; }
+  .card:not(.card--unowned) .card-name-row > .card-em { display: none; }
+  .card-band { margin-left: -4px; padding-left: 4px; padding-right: 9px; }
+}
+/* under 56 px the stickers would cover the name: NEW stays visible as the paper ring
+   (.is-new), MOM stays in the aria-label */
+@container card (max-width: 56px) {
+  .card .card-mom, .card .card-badge--new { display: none; }
+}
+/* xs: smaller number floor so the tiny card keeps room for its art */
+.card--xs .card-ovr { font-size: max(18px, 30cqw); }
+.card--xs .card-pos { font-size: 13px; }
+/* 3-digit OVR (선수 강화 past 99): a touch smaller and tighter, so it never reaches the position box */
+.card--ovr3 .card-ovr { font-size: max(22px, 27cqw); letter-spacing: -.045em; }
+.card--xs.card--ovr3 .card-ovr { font-size: max(16px, 25cqw); }
+
+/* ---------- 선수 강화 stars: 5 slots, n filled (gold on a black tab, readable on every tier) ---------- */
+.stars {
+  --st: 12px;
+  --st-gap: 2px;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--st-gap);
+  line-height: 0;
+  vertical-align: middle;
+  color: #ffd23f;
+}
+.stars > i {
+  display: block;
+  flex: none;
+  width: var(--st);
+  height: var(--st);
+  background: currentColor;
+  clip-path: polygon(50% 4.8%, 63.8% 35.8%, 97.6% 39.3%, 72.4% 62.1%, 79.4% 95.3%, 50% 78.3%, 20.6% 95.3%, 27.6% 62.1%, 2.4% 39.3%, 36.2% 35.8%);
+  opacity: .3;
+}
+.stars > i.is-on { opacity: 1; }
+/* on a card: a black tab at the top of the foot, above the name (in the flow: never over the OVR,
+   position, NEW sticker or name), with "+n" (the OVR the stars add) when there is room */
+.card-stars {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: max(3px, 2.2cqw);
+  max-width: calc(100% - 3cqw);
+  margin-left: -2cqw;
+  padding: max(2px, 1.6cqw) max(5px, 3.2cqw) max(2px, 1.6cqw) max(4px, 2.6cqw);
+  border-radius: 99px;
+  background: #0e100f;
+  box-shadow: 0 0 0 1px rgba(255, 210, 63, .4);
+}
+.card-stars .stars { --st: max(7px, 8.6cqw); --st-gap: max(1px, .8cqw); }
+.card-plus {
+  color: #64f957;
+  font-family: var(--cmp-num);
+  font-weight: 900;
+  font-style: italic;
+  font-size: max(13px, 9.5cqw);
+  line-height: 1;
+  letter-spacing: .01em;
+  white-space: nowrap;
+}
+.card--star .card-stars { box-shadow: 0 0 0 1px #64f957; }
+@container card (max-width: 66px) {
+  .card-stars { margin-left: -2px; padding: 2px 4px; }
+  .card-stars .stars { --st: 6.5px; --st-gap: 1px; }
+  .card-plus { display: none; }
+}
+
+/* ---------- tier dressing ---------- */
+.card--star .card-front::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  border: 2px solid #64f957;
+  border-radius: inherit;
+  pointer-events: none;
+}
+.card--star .card-band { background: #64f957; color: #0e100f; }
+.card--star .card-res, .card--star .card-res::before { color: #0e100f; }
+
+.card--leg .card-front {
+  background-image:
+    repeating-linear-gradient(115deg, rgba(255, 255, 255, 0) 0 6px, rgba(255, 255, 255, .14) 6px 7px),
+    var(--tier-leg-bg);
+}
+/* legend foil: a diagonal light band sweeping by transform */
+.card--leg .card-front::before {
+  content: '';
+  position: absolute;
+  z-index: 3;
+  top: -12%;
+  bottom: -12%;
+  left: 0;
+  width: 42%;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0), rgba(255, 255, 255, .62) 50%, rgba(255, 255, 255, 0));
+  transform: translateX(-130%) skewX(-18deg);
+  animation: card-foil 3.6s cubic-bezier(.45, .05, .3, 1) infinite;
+  pointer-events: none;
+}
+@keyframes card-foil {
+  0% { transform: translateX(-130%) skewX(-18deg); }
+  55%, 100% { transform: translateX(290%) skewX(-18deg); }
+}
+
+.card--unowned .card-front::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  border: 1.5px dashed #3a403b;
+  border-radius: inherit;
+  pointer-events: none;
+}
+.card--unowned .card-band { background: #262b28; color: #a3aba5; }
+.card--unowned .card-name-row { min-height: max(15px, 16.5cqw); }
+
+/* MOM badge: black box, green italic letters, like the poster (stacks under the position) */
+.card-mom {
+  display: block;
+  margin-top: max(3px, 2.6cqw);
+  margin-right: -1cqw;
+  padding: .9cqw 2.4cqw .5cqw;
+  text-shadow: none;
+  background: #0e100f;
+  color: #64f957;
+  font-family: var(--cmp-num);
+  font-weight: 900;
+  font-style: italic;
+  font-size: max(13px, 10cqw);
+  line-height: 1;
+  letter-spacing: .04em;
+  transform: rotate(-5deg);
+}
+.card--star .card-mom { box-shadow: 0 0 0 1.5px #64f957; }
+
+/* badges: NEW sticker (paper label) and a slanted black band for other texts */
+.card-badge {
+  position: absolute;
+  z-index: 5;
+  left: -6%;
+  right: -6%;
+  top: 40%;
+  padding: 2.4cqw 4cqw 2cqw;
+  background: #0e100f;
+  color: #fbf8ee;
+  border-block: 2px solid #64f957;
+  text-align: center;
+  font-family: var(--cmp-body);
+  font-weight: 900;
+  font-size: max(13px, 11cqw);
+  line-height: 1.12;
+  letter-spacing: -.02em;
+  white-space: nowrap;
+  transform: rotate(-8deg);
+}
+.card-badge--new {
+  left: 4.5cqw;
+  right: auto;
+  top: 32cqw;
+  padding: 1cqw 2.6cqw .7cqw;
+  background: #fbf8ee;
+  color: #0e100f;
+  border: 1.5px solid #0e100f;
+  font-family: var(--cmp-num);
+  font-style: italic;
+  font-size: max(13px, 10.5cqw);
+  line-height: 1;
+  letter-spacing: .05em;
+  box-shadow: 2px 2px 0 #0e100f;
+  transform: rotate(-8deg);
+}
+
+/* ---------- states ---------- */
+.card.is-disabled .card-front::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  background: rgba(14, 16, 15, .62);
+  pointer-events: none;
+}
+.card.is-selected { transform: translateY(-5%); }
+.card.is-selected .card-face { box-shadow: 0 0 0 2px #0e100f, 0 0 0 5px #64f957, 0 12px 26px rgba(0, 0, 0, .55); }
+.card.is-new .card-face { box-shadow: 0 0 0 2px #fbf8ee, 0 6px 16px rgba(0, 0, 0, .42); }
+@media (hover: hover) {
+  button.card:not(:disabled):not(.is-selected):hover { transform: translateY(-2.5%); }
+}
+
+/* ---------- back + flip ---------- */
+.card-back { background: #0e100f; }
+.card-back > svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.card.flip { perspective: 900px; }
+.card-flip {
+  position: absolute;
+  inset: 0;
+  display: block;
+  border-radius: inherit;
+  transform-style: preserve-3d;
+  transform: rotateY(180deg);
+  transition: transform .55s cubic-bezier(.2, .75, .25, 1);
+}
+.card.flip.is-revealed .card-flip { transform: rotateY(0deg); }
+.card.flip.is-instant .card-flip { transition: none; }
+.card.flip .card-face { -webkit-backface-visibility: hidden; backface-visibility: hidden; }
+.card.flip .card-back { transform: rotateY(180deg); }
+
+/* ---------- mini card (pitch slot) ---------- */
+.mini {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  container: mini / inline-size;
+  border-radius: 8px;
+  background: var(--c-bg, #2b302c);
+  color: var(--c-ink, #f4f2ea);
+  box-shadow: 0 4px 10px rgba(0, 0, 0, .5), 0 0 0 1px rgba(0, 0, 0, .4);
+  text-align: left;
+  transition: transform .15s ease;
+}
+.mini--star { box-shadow: inset 0 0 0 2px #64f957, 0 4px 10px rgba(0, 0, 0, .5); }
+/* pose art: right side, between the top and the name plate, behind the text */
+.mini-art {
+  position: absolute;
+  z-index: 0;
+  top: 12cqw;
+  right: 0;
+  bottom: calc(max(13px, 18cqw) * 1.15 + 4.8cqw);
+  width: 70%;
+  overflow: hidden;
+  pointer-events: none;
+}
+.mini-art > svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+/* small minis (phones): keep the art clear of the OVR */
+@container mini (max-width: 72px) {
+  .mini-art { top: 28cqw; width: 58%; opacity: .9; }
+}
+.mini-top {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 7cqw 7cqw 0;
+}
+.mini-ovr {
+  color: var(--c-num, var(--c-ink));
+  font-family: var(--cmp-num);
+  font-weight: 900;
+  font-style: italic;
+  font-size: max(17px, 34cqw);
+  line-height: .8;
+  letter-spacing: -.01em;
+}
+.mini-pos {
+  margin-top: 2.5cqw;
+  color: var(--c-num, var(--c-ink));
+  font-family: var(--cmp-num);
+  font-weight: 800;
+  font-style: italic;
+  font-size: max(13px, 15cqw);
+  line-height: 1;
+  letter-spacing: .03em;
+}
+.mini-em { position: absolute; z-index: 1; top: 7cqw; right: 7cqw; display: block; width: max(14px, 26cqw); aspect-ratio: 1; }
+.mini-em > svg { display: block; width: 100%; height: 100%; }
+.mini-name {
+  position: relative;
+  z-index: 1;
+  display: block;
+  margin-top: auto;
+  padding: 2.6cqw 3cqw 2.2cqw;
+  border-radius: 0 0 8px 8px;
+  background: #0e100f;
+  color: #fbf8ee;
+  font-family: var(--cmp-body);
+  font-weight: 900;
+  font-size: max(13px, 18cqw);
+  line-height: 1.15;
+  letter-spacing: -.03em;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mini--star .mini-name { background: #64f957; color: #0e100f; }
+.mini--mom .mini-name { box-shadow: inset 0 2px 0 #64f957; }
+.mini-mom {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  left: 50%;
+  padding: 1px 4px 0;
+  background: #0e100f;
+  color: #64f957;
+  font-family: var(--cmp-num);
+  font-weight: 900;
+  font-style: italic;
+  font-size: 13px;
+  line-height: 1.1;
+  letter-spacing: .04em;
+  white-space: nowrap;
+  box-shadow: 0 0 0 1.5px #64f957;
+  transform: translate(-50%, -62%) rotate(-5deg);
+}
+@container mini (max-width: 46px) {
+  .mini-pos, .mini-name, .mini-em, .mini-mom, .mini-art { display: none; }
+  .mini-top { flex: 1; align-items: center; justify-content: center; padding: 0; }
+}
+/* 선수 강화: a 3-digit OVR a touch smaller (clear of the emblem) with the MOM tab lifted off its digits,
+   and the 5 stars on a small black tab inside the card, bottom-right just above the name plate (over
+   the pose art only: clear of the OVR and position on the left, the emblem on top and the name; inside
+   the card, so a slot right below - the centre DF and the GK of 3-2-1 touch - never hides it) */
+.mini--ovr3 .mini-ovr { font-size: max(15px, 29cqw); letter-spacing: -.045em; }
+.mini--ovr3 .mini-mom { transform: translate(-50%, -86%) rotate(-5deg); }
+.mini-stars {
+  position: absolute;
+  z-index: 1;
+  right: max(2px, 3cqw);
+  bottom: calc(max(13px, 18cqw) * 1.15 + 4.8cqw + max(1px, 1.6cqw));
+  display: block;
+  padding: max(2px, 2cqw) max(2px, 3cqw);
+  border-radius: 99px;
+  background: #0e100f;
+  box-shadow: 0 0 0 1px rgba(255, 210, 63, .5);
+  line-height: 0;
+  pointer-events: none;
+}
+.mini-stars .stars { --st: max(4.5px, 8.6cqw); --st-gap: max(.5px, .9cqw); }
+/* tiny minis show only the OVR (centred): the stars go under it */
+@container mini (max-width: 46px) {
+  .mini-stars { right: 50%; bottom: 2px; transform: translateX(50%); }
+}
+
+/* ---------- pitch ---------- */
+.pitch {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 100 / 120;
+  container: pitch / inline-size;
+  border-radius: 14px;
+  isolation: isolate;
+}
+.pitch-bg { position: absolute; inset: 0; border-radius: inherit; overflow: hidden; background: #101410; }
+.pitch-bg > svg { display: block; width: 100%; height: 100%; }
+.pitch-bg::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px rgba(100, 249, 87, .2), inset 0 0 40px rgba(0, 0, 0, .55);
+  pointer-events: none;
+}
+.pitch-links { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.pitch-edge { stroke: #fbf8ee; stroke-width: .35; stroke-opacity: .17; stroke-dasharray: .7 1.5; stroke-linecap: round; }
+.pitch-link { fill: none; stroke-linecap: round; }
+.link-3 { stroke: #64f957; stroke-width: 1.2; }
+.link-2 { stroke: #fbf8ee; stroke-width: .8; }
+.link-1 { stroke: #fbf8ee; stroke-width: .6; stroke-dasharray: 1.6 1.3; }
+
+/* slots: empty = dashed green ring + position, filled = mini card */
+.slot {
+  position: absolute;
+  z-index: 2;
+  left: var(--x);
+  top: var(--y);
+  width: var(--slot-w, 19%);
+  aspect-ratio: 1 / .94;
+  transform: translate(-50%, -50%);
+  display: block;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  container: slot / inline-size;
+  -webkit-tap-highlight-color: transparent;
+}
+button.slot { cursor: pointer; }
+.slot:focus-visible { outline: 2px solid #64f957; outline-offset: 2px; }
+.slot-ring {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 80%;
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 2px dashed rgba(100, 249, 87, .85);
+  background: rgba(10, 14, 11, .6);
+  transform: translate(-50%, -50%);
+}
+.slot-pos {
+  color: #64f957;
+  font-family: var(--cmp-num);
+  font-weight: 800;
+  font-style: italic;
+  font-size: max(13px, 22cqw);
+  line-height: 1;
+  letter-spacing: .03em;
+}
+@media (hover: hover) {
+  button.slot:hover .slot-ring { background: rgba(100, 249, 87, .16); }
+  button.slot.is-filled:hover .mini { transform: translateY(-3%); }
+}
+.slot.is-hl .slot-ring { border-style: solid; border-color: #64f957; background: rgba(100, 249, 87, .22); }
+/* highlighted slots pulse with a green ring */
+.slot.is-hl::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 80%;
+  aspect-ratio: 1;
+  border: 3px solid #64f957;
+  border-radius: 50%;
+  opacity: 0;
+  transform: translate(-50%, -50%);
+  animation: slot-pulse 1.3s ease-out infinite;
+  pointer-events: none;
+}
+.slot.is-hl.is-filled::before { width: 104%; height: 104%; aspect-ratio: auto; border-radius: 10px; }
+@keyframes slot-pulse {
+  0% { transform: translate(-50%, -50%) scale(.92); opacity: .95; }
+  100% { transform: translate(-50%, -50%) scale(1.4); opacity: 0; }
+}
+
+.pitch--compact { border-radius: 10px; }
+.pitch--compact .slot { --slot-w: 19%; }
+.pitch--compact .slot-ring { width: 86%; border: 0; background: #64f957; }
+.pitch--compact .slot-pos { color: #0e100f; font-size: max(13px, 25cqw); }
+
+/* ---------- small pieces ---------- */
+.coin {
+  display: inline-flex;
+  align-items: center;
+  gap: .28em;
+  white-space: nowrap;
+  font-family: var(--cmp-num);
+  font-weight: 800;
+  font-style: italic;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+.coin > .icon { flex: none; width: 1.2em; height: 1.2em; }
+.coin-n { padding-right: .06em; }
+
+.tier-badge {
+  display: inline-block;
+  padding: 3px 9px 2px;
+  border-radius: 3px;
+  font-family: var(--cmp-ko);
+  font-size: 13px;
+  line-height: 1.15;
+  letter-spacing: .02em;
+  white-space: nowrap;
+  transform: skewX(-10deg);
+}
+.tier-badge--rook { background: #2b302c; color: #f4f2ea; box-shadow: inset 0 0 0 1px #4a514c; }
+.tier-badge--reg { background: #fbf8ee; color: #0e100f; }
+.tier-badge--ace { background: #64f957; color: #0e100f; }
+.tier-badge--star { background: #0e100f; color: #64f957; box-shadow: inset 0 0 0 1.5px #64f957; }
+.tier-badge--leg { background: var(--tier-leg-bg); color: #0e100f; }
+
+.lab-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 100%;
+  font-family: var(--cmp-body);
+  font-weight: 800;
+  font-size: 14px;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.lab-chip > .emblem { flex: none; }
+.lab-chip-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+
+/* ---------- 칭호 (DEC-0014): a black slanted tab with a gold crown and gold type, like the poster's
+   black "MOM" boxes; the same badge on the 베스트 XI band, the lobby tile and 미션 ---------- */
+.title-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: fit-content;
+  max-width: 100%;
+  padding: 5px 16px 5px 9px;
+  background: #0e100f;
+  color: #ffd23f;
+  box-shadow: inset 0 0 0 1.5px rgba(255, 210, 63, .55);
+  font: 900 15px/1.15 var(--cmp-body);
+  white-space: nowrap;
+  clip-path: polygon(0 0, 100% 0, calc(100% - 9px) 100%, 0 100%);
+}
+.title-badge-ic { display: inline-flex; flex: none; line-height: 0; }
+.title-badge-k {
+  flex: none;
+  padding: 2px 6px 1px;
+  background: #ffd23f;
+  color: #0e100f;
+  font: 900 13px/1.1 var(--cmp-body);
+  transform: skewX(-10deg);
+}
+.title-badge-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-family: var(--cmp-ko); font-weight: 400; font-size: 16px; letter-spacing: .01em; }
+/* the lobby's 베스트 XI tile: its own row under the name, left aligned */
+.lb-tile-wide > .title-badge { grid-column: 1 / -1; grid-row: 3; justify-self: start; margin-top: 12px; }
+
+/* ---------- penalty scene (art.goalSceneSVG) ----------
+   #pk-keeper / #pk-ball have no transform attribute: move them with CSS transforms in
+   viewBox units (see art.GOAL_GEOM); rotate / scale pivot on each group's own centre. */
+.goal-scene { display: block; width: 100%; height: auto; }
+.goal-scene #pk-keeper, .goal-scene #pk-ball { transform-box: fill-box; transform-origin: 50% 50%; }
+
+/* ---------- 선수 강화 feedback (meta.js adds the classes): a new star pops in, a failure shakes the row.
+   transform / opacity only; static under reduced motion ---------- */
+@keyframes stars-pop {
+  0% { opacity: 0; transform: scale(.2) rotate(-50deg); }
+  55% { opacity: 1; transform: scale(1.7) rotate(10deg); }
+  100% { opacity: 1; transform: none; }
+}
+@keyframes stars-shake {
+  0%, 100% { transform: none; }
+  18% { transform: translateX(-5px); }
+  36% { transform: translateX(4px); }
+  54% { transform: translateX(-3px); }
+  72% { transform: translateX(2px); }
+}
+.stars > i.is-pop { animation: stars-pop .6s cubic-bezier(.2, .8, .3, 1.2) both; }
+.stars.is-shake { animation: stars-shake .42s ease-in-out both; }
+
+/* ---------- reduced motion: no flip, sweep, pulse or lift; state changes are instant ---------- */
+@media (prefers-reduced-motion: reduce) {
+  .stars > i.is-pop, .stars.is-shake { animation: none; }
+  .card, .card-flip, .mini { transition: none !important; }
+  .card--leg .card-front::before { animation: none; opacity: 0; }
+  .slot.is-hl::before { animation: none; opacity: 1; transform: translate(-50%, -50%) scale(1.1); }
+  .card.is-selected { transform: none; }
+  button.card:not(:disabled):not(.is-selected):hover, button.slot.is-filled:hover .mini { transform: none; }
+}

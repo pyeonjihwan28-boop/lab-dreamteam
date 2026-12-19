@@ -1,0 +1,800 @@
+/* trade.css - the 거래소 screen (view 'trade'), its dialogs and the lobby tile's status chip (trade.js).
+   Every class is prefixed trd-. Poster look like the other views: a green band with black heavy type, black
+   sections with green heads, thin rules, italic Barlow Condensed figures. One fixed palette in every theme.
+   A 판매 (one card for an asking price) shows its card like the 도감 card (components cardHTML with the listed
+   강화 stars); a 강화 카드 wears gold (the stars' colour), a 일반 카드 grey. Older card ⇄ card offers keep the
+   two-sided layout (.trd-offer-mid / .trd-side).
+   Motion: transform / opacity only, and none under prefers-reduced-motion. Text never under 13 px; every
+   control is at least 44 px tall. */
+
+/* ------------------------------------------------------------------ layout */
+.trd-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding-bottom: 56px;
+}
+.trd-wrap > * { min-width: 0; }
+.trd-wrap > .view-head { margin-bottom: 0; }
+/* phones: 내 판매, 시장, 최근 거래 in one column; desktop: 시장 left, 내 판매 + 최근 거래 right */
+.trd-grid { display: grid; gap: 24px; align-items: start; }
+@media (min-width: 960px) {
+  .trd-grid:not(.is-closed) {
+    grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+    grid-template-areas: 'market mine' 'market hist';
+    column-gap: 28px;
+  }
+  .trd-grid:not(.is-closed) > .trd-market { grid-area: market; }
+  .trd-grid:not(.is-closed) > .trd-mine { grid-area: mine; }
+  .trd-grid:not(.is-closed) > .trd-hist { grid-area: hist; }
+}
+.trd-sec { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.trd-none { margin: 0; padding: 12px 14px; border: 1.5px dashed #3a413c; border-radius: 8px; font: 700 14px/1.5 var(--f-body); color: var(--muted); }
+.trd-sec > .sec-head { margin-bottom: 0; }
+
+/* ------------------------------------------------------------------ status chip (also on the lobby tile) */
+.trd-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 28px;
+  padding: 3px 11px 3px 9px;
+  border-radius: 99px;
+  background: var(--black);
+  color: var(--paper);
+  box-shadow: inset 0 0 0 1px #343a36;
+  font: 800 13px/1.2 var(--f-body);
+  white-space: nowrap;
+}
+.trd-dot {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #6f7771;
+}
+.trd-chip.is-on { color: var(--green); }
+.trd-chip.is-on .trd-dot { background: var(--green); box-shadow: 0 0 0 3px rgba(100, 249, 87, .22); }
+.trd-chip.is-wait .trd-dot { background: var(--green); }
+.trd-chip.is-warn { color: var(--gold); }
+.trd-chip.is-warn .trd-dot { background: var(--gold); }
+.trd-chip.is-off { color: #c9cfca; }
+@media (prefers-reduced-motion: no-preference) {
+  .trd-chip.is-wait .trd-dot { animation: trd-blink .9s ease-in-out infinite alternate; }
+}
+@keyframes trd-blink { from { opacity: 1; } to { opacity: .25; } }
+
+/* the lobby tile (app.js tileInner 'trade'): chip + news badge, then a short line */
+.trd-tile-st { display: inline-flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 6px; }
+.trd-news { display: inline-flex; }
+.trd-tile-line { margin-top: 6px; white-space: nowrap; }
+
+/* ------------------------------------------------------------------ green band */
+.trd-band {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: grid;
+  gap: 14px 24px;
+  padding: 18px 16px 24px;
+  background: var(--green);
+  color: var(--black);
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 22px), calc(100% - 22px) 100%, 0 100%);
+}
+.trd-band::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  right: 0;
+  bottom: 0;
+  width: 70%;
+  height: 70%;
+  background-image: radial-gradient(circle, rgba(14, 16, 15, .2) 1.15px, transparent 1.7px);
+  background-size: 7px 7px;
+  -webkit-mask-image: linear-gradient(208deg, #000 8%, transparent 62%);
+  mask-image: linear-gradient(208deg, #000 8%, transparent 62%);
+  pointer-events: none;
+}
+.trd-band :focus-visible { outline-color: var(--black); }
+.trd-band-txt { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.trd-kicker { margin: 0; font: italic 900 16px/1 var(--f-label); letter-spacing: .05em; }
+.trd-band-t {
+  display: inline-block;
+  align-self: flex-start;
+  margin: 0;
+  font: 400 clamp(40px, 11vw, 60px)/1 var(--f-display);
+  transform: skewX(-8deg);
+  transform-origin: 0 100%;
+}
+.trd-band-d { margin: 0; max-width: 34em; font: 800 15px/1.5 var(--f-body); }
+.trd-band-ex {
+  align-self: flex-start;
+  max-width: 100%;
+  margin: 2px 0 0;
+  padding: 7px 24px 7px 10px;
+  background: var(--black);
+  color: var(--green);
+  font: 800 14px/1.35 var(--f-body);
+  text-wrap: balance;
+  clip-path: polygon(0 0, 100% 0, calc(100% - 12px) 100%, 0 100%);
+}
+/* phones: status + 도감 on one line, then the button */
+.trd-band-side { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; min-width: 0; }
+.trd-band-st, .trd-band-me { margin: 0; }
+.trd-band-me { font: 800 14px/1.4 var(--f-body); }
+.trd-band-me .num { font-size: 19px; }
+.trd-new { flex: 1 1 100%; }
+@media (max-width: 719.98px) {
+  .trd-band { gap: 12px; padding: 16px 14px 24px; }
+  .trd-band-t { font-size: clamp(36px, 10vw, 44px); }
+}
+@media (min-width: 720px) {
+  .trd-band { grid-template-columns: minmax(0, 1fr) minmax(240px, auto); align-items: end; padding: 22px 24px 30px; }
+  .trd-band-side { flex-direction: column; flex-wrap: nowrap; align-items: flex-end; text-align: right; }
+  .trd-new { flex: none; min-width: 220px; }
+}
+
+/* ------------------------------------------------------------------ closed / connecting state */
+.trd-state {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 14px;
+  padding: 18px 16px;
+  border: 1px solid var(--line);
+  border-left: 4px solid #6f7771;
+  border-radius: 8px;
+  background: var(--panel);
+}
+.trd-state.is-warn { border-left-color: var(--gold); }
+.trd-state.is-wait { border-left-color: var(--green); }
+.trd-state-ic { display: inline-flex; line-height: 0; color: var(--muted); padding-top: 2px; }
+.trd-state.is-warn .trd-state-ic { color: var(--gold); }
+.trd-state.is-wait .trd-state-ic { color: var(--green); }
+.trd-state-ic svg { width: 30px; height: 30px; }
+.trd-state-txt { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-width: 0; }
+.trd-state-t {
+  display: inline-block;
+  margin: 0;
+  font: 400 clamp(22px, 5.6vw, 28px)/1.15 var(--f-display);
+  color: var(--paper);
+  transform: skewX(-6deg);
+  transform-origin: 0 100%;
+}
+.trd-state-d { margin: 0; font: 700 15px/1.6 var(--f-body); }
+.trd-state-why { margin: 0; font: 700 14px/1.5 var(--f-body); color: var(--gold); }
+.trd-state-note { margin: 0; font: 700 13px/1.5 var(--f-body); color: var(--muted); }
+.trd-state-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.trd-wait {
+  position: relative;
+  display: block;
+  width: min(260px, 100%);
+  height: 4px;
+  margin: 4px 0;
+  overflow: hidden;
+  border-radius: 99px;
+  background: #2b302c;
+}
+.trd-wait > i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 40%;
+  border-radius: inherit;
+  background: var(--green);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .trd-wait > i { animation: trd-slide 1.1s cubic-bezier(.45, 0, .55, 1) infinite; }
+}
+@keyframes trd-slide { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+
+/* the 도감's "거래소에 팔기" (trade.js takeSell) when its card could not go up: one line in the closed panel
+   ("…카드는 거래소가 열리면 팔 수 있어요"), or under the band's 카드 팔기 (the listing limit) */
+.trd-state-from {
+  margin: 0;
+  padding: 8px 12px;
+  border-left: 3px solid var(--green);
+  border-radius: 0 6px 6px 0;
+  background: var(--black);
+  font: 800 14px/1.5 var(--f-body);
+  color: var(--paper);
+}
+.trd-band-from {
+  flex: 1 1 100%;
+  max-width: 100%;
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 4px;
+  background: var(--black);
+  color: var(--gold);
+  font: 800 14px/1.45 var(--f-body);
+}
+@media (min-width: 720px) {
+  .trd-band-from { flex: none; max-width: 26em; }
+}
+
+/* ------------------------------------------------------------------ lists */
+.trd-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 16px;
+}
+.trd-count { margin: 0; font: 700 14px/1.4 var(--f-body); color: var(--muted); }
+.trd-count .num { font-size: 18px; color: var(--paper); }
+.trd-okonly > span { font-size: 14px; }
+.trd-list { container: trdlist / inline-size; display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.trd-note { margin: 0; font: 700 13px/1.5 var(--f-body); color: var(--muted); }
+.trd-more { min-height: 48px; }
+
+/* the market's tabs: 전체 / 강화 카드 / 일반 카드 (each with its count) */
+.trd-kinds { display: flex; width: 100%; flex-wrap: nowrap; }
+.trd-kinds > button { flex: 1 1 0; gap: 6px; min-width: 0; padding: 0 8px; }
+.trd-kinds > button[data-kind='enh'][aria-pressed='false'] { color: var(--gold); }
+.trd-tab-n { font: italic 800 16px/1 var(--f-label); letter-spacing: .02em; }
+.trd-enh-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: var(--black);
+  box-shadow: inset 0 0 0 1px rgba(255, 210, 63, .35);
+  font: 800 14px/1.4 var(--f-body);
+  color: var(--gold);
+}
+.trd-enh-ic { flex: none; font-size: 16px; line-height: 1; }
+
+/* a listing's class: 강화 카드 ★n (gold, like the stars) / 일반 카드 / 교환 제안 (an older offer) */
+.trd-kind {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: #2b302c;
+  color: var(--paper);
+  font: 800 13px/1.2 var(--f-body);
+  white-space: nowrap;
+}
+.trd-kind.is-enh { background: var(--black); color: var(--gold); box-shadow: inset 0 0 0 1.5px var(--gold); }
+.trd-kind.is-swap { margin-left: 8px; background: transparent; color: var(--muted); box-shadow: inset 0 0 0 1px #3a413c; }
+
+/* one offer (an older card ⇄ card one): who + time left, then 내놓는 것 ⇄ 원하는 것, then the reason or 수락 */
+.trd-offer {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+}
+.trd-offer.is-ok { box-shadow: inset 3px 0 0 var(--green); }
+.trd-offer.is-busy { opacity: .72; }
+/* (no entrance animation: the list is redrawn on every market snapshot and must not flicker) */
+.trd-offer-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+.trd-who { display: inline-flex; align-items: baseline; flex-wrap: wrap; min-width: 0; max-width: 100%; margin: 0; font: 700 14px/1.3 var(--f-body); color: var(--muted); }
+.trd-name {
+  min-width: 0;
+  max-width: 14em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--paper);
+  font-weight: 900;
+  font-size: 15px;
+}
+.trd-name.is-me { color: var(--green); }
+.trd-left { font: italic 800 15px/1.2 var(--f-label); letter-spacing: .02em; color: var(--muted); white-space: nowrap; }
+.trd-offer-mid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: stretch;
+  gap: 8px;
+}
+.trd-x {
+  align-self: center;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--black);
+  box-shadow: inset 0 0 0 1.5px var(--green);
+  color: var(--green);
+  font: 900 17px/1 var(--f-body);
+}
+
+/* one side of an older offer */
+.trd-side {
+  container: trdside / inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding: 8px;
+  border-radius: 6px;
+  background: #111412;
+  box-shadow: inset 0 0 0 1px #222724;
+}
+.trd-side-k { font: 800 13px/1.2 var(--f-body); color: var(--green); }
+.trd-side-b { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.trd-side-t { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.trd-thumb { flex: none; display: block; width: 58px; }
+.trd-cn { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.trd-cn b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 900 15px/1.25 var(--f-body);
+  color: var(--paper);
+}
+.trd-cn small { font: 700 13px/1.35 var(--f-body); color: var(--muted); }
+.trd-coins { display: inline-flex; align-items: center; gap: 5px; font: 800 15px/1.2 var(--f-body); color: var(--paper); white-space: nowrap; }
+.trd-coins > i { font-style: normal; color: var(--green); font-weight: 900; }
+.trd-side.is-coins .trd-side-b { flex: 1 1 auto; }
+.trd-side.is-coins .trd-coins { font-size: 21px; }
+@container trdside (max-width: 170px) {
+  .trd-side-b { flex-direction: column; align-items: flex-start; gap: 8px; }
+  .trd-thumb { width: 64px; }
+}
+
+.trd-offer-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px 12px;
+}
+.trd-why { flex: 1 1 12em; margin: 0; font: 700 13px/1.45 var(--f-body); color: #ffb4a3; }
+.trd-tag {
+  display: inline-flex;
+  align-items: center;
+  min-height: 26px;
+  padding: 3px 9px;
+  border-radius: 4px;
+  font: 800 13px/1.2 var(--f-body);
+}
+.trd-tag.is-ok { margin-right: auto; background: var(--green); color: var(--black); }
+.trd-accept { min-width: 104px; }
+.trd-cancel { min-width: 96px; }
+
+/* ------------------------------------------------------------------ a 판매: the card (as in the 도감) + its text +
+   요구 금액 and 구매. Phones: card | text, the price row below; wide lists: card | text | price + 구매. */
+.trd-sale {
+  grid-template-columns: 86px minmax(0, 1fr);
+  grid-template-areas: 'card body' 'foot foot';
+  column-gap: 12px;
+  align-items: start;
+}
+.trd-sale.is-enh { border-color: rgba(255, 210, 63, .42); }
+.trd-sale.is-ok { box-shadow: inset 3px 0 0 var(--green); }
+.trd-sale-card { grid-area: card; display: block; width: 86px; }
+.trd-sale-body { grid-area: body; display: flex; flex-direction: column; align-items: flex-start; gap: 5px; min-width: 0; }
+.trd-sale-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 10px; width: 100%; margin: 0; }
+.trd-sale-name { display: flex; flex-direction: column; gap: 1px; max-width: 100%; margin: 0; }
+.trd-sale-name b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 900 18px/1.25 var(--f-body);
+  color: var(--paper);
+}
+.trd-sale-name span { font: 700 13px/1.4 var(--f-body); color: var(--muted); }
+.trd-sale-me { margin: 0; font: 800 13px/1.45 var(--f-body); color: var(--gold); }
+.trd-sale-st { margin: 2px 0 0; }
+.trd-sale-foot {
+  grid-area: foot;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--sep);
+}
+.trd-sale-foot .trd-why { order: 3; flex: 1 1 100%; }
+.trd-mine-row .trd-sale-foot { justify-content: flex-end; }
+.trd-price {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin: 0;
+  font: 800 14px/1.2 var(--f-body);
+  color: var(--muted);
+}
+.trd-price .coin { font-size: 23px; color: var(--paper); }
+.trd-price-u { color: var(--paper); }
+@container trdlist (min-width: 560px) {
+  .trd-sale {
+    grid-template-columns: 92px minmax(0, 1fr) minmax(150px, auto);
+    grid-template-areas: 'card body foot';
+    align-items: center;
+  }
+  .trd-sale-card { width: 92px; align-self: start; }
+  .trd-sale-foot {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: flex-end;
+    justify-content: center;
+    padding-top: 0;
+    border-top: 0;
+    text-align: right;
+  }
+  .trd-sale-foot .trd-why { order: 0; flex: none; max-width: 15em; }
+  .trd-price { justify-content: flex-end; }
+}
+
+/* my offers: a state chip */
+.trd-st {
+  display: inline-flex;
+  align-items: center;
+  min-height: 26px;
+  padding: 3px 9px;
+  border-radius: 4px;
+  font: 800 13px/1.25 var(--f-body);
+  background: #2b302c;
+  color: var(--paper);
+}
+.trd-st.is-open { background: transparent; color: var(--green); box-shadow: inset 0 0 0 1.5px var(--green); }
+.trd-st.is-good { background: var(--green); color: var(--black); }
+.trd-st.is-wait { background: #3a3215; color: var(--gold); }
+
+/* designed empty states */
+.trd-empty {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 26px 16px;
+  text-align: center;
+  border: 1.5px dashed #3a413c;
+  border-radius: 8px;
+}
+.trd-empty-sm { padding: 18px 14px; }
+.trd-empty-t { margin: 0; font: italic 400 22px/1.15 var(--f-display); color: var(--green); }
+.trd-empty-d { margin: 0; max-width: 30em; font: 700 14px/1.55 var(--f-body); color: var(--muted); }
+.trd-empty .btn { margin-top: 6px; }
+
+/* history (a 판매 also shows its card with the listed stars) */
+.trd-hl { display: grid; margin: 0; padding: 0; list-style: none; }
+.trd-h {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-areas: 'k at' 't t';
+  align-items: baseline;
+  gap: 4px 10px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--sep);
+}
+.trd-h:last-child { border-bottom: 0; }
+.trd-h-k {
+  grid-area: k;
+  justify-self: start;
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: var(--green);
+  color: var(--black);
+  font: 800 13px/1.3 var(--f-body);
+  white-space: nowrap;
+}
+.trd-h.is-back .trd-h-k { background: #2b302c; color: var(--paper); }
+.trd-h-t { grid-area: t; font: 700 14px/1.5 var(--f-body); }
+.trd-h-at { grid-area: at; justify-self: end; font: italic 800 14px/1.2 var(--f-label); color: var(--muted); white-space: nowrap; }
+.trd-h-sale {
+  grid-template-columns: 48px auto minmax(0, 1fr);
+  grid-template-areas: 'c k at' 'c t t';
+  align-items: start;
+  column-gap: 12px;
+}
+.trd-h-card { grid-area: c; display: block; width: 48px; }
+.trd-h-sale .trd-h-k { white-space: normal; }
+.trd-h-sale .trd-h-at { align-self: center; }
+
+.trd-rules {
+  margin: 0;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+  font: 700 13px/1.65 var(--f-body);
+  color: var(--muted);
+}
+
+/* ------------------------------------------------------------------ dialogs */
+/* the sell dialog lays out its own scrolling: the form (or the card list) scrolls, the summary + actions
+   (or the sections and the search bar) stay put, so 판매 올리기 is always on screen, also on a phone */
+dialog.trd-dlg .dlg-body { display: flex; flex-direction: column; padding: 0; overflow: hidden; }
+dialog.trd-dlg.is-pick { height: min(760px, calc(100% - 32px)); }
+.trd-post {
+  container: trdpost / inline-size;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.trd-post-form, .trd-pick { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.trd-post-main, .trd-pick-main {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 14px 18px 16px;
+}
+.trd-post-main { display: flex; flex-direction: column; gap: 12px; }
+.trd-post-foot {
+  flex: none;
+  display: grid;
+  gap: 10px;
+  padding: 10px 18px 14px;
+  border-top: 1px solid var(--line);
+  background: var(--panel);
+}
+.trd-ps {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel-2);
+}
+.trd-ps-h {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0;
+  font: 400 21px/1.1 var(--f-display);
+  color: var(--green);
+}
+.trd-ps-h label { cursor: pointer; }
+.trd-ps-h .en { font: italic 900 14px/1 var(--f-label); letter-spacing: .06em; }
+.trd-ps-k {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 8px;
+  margin: 0;
+  font: 700 13px/1.45 var(--f-body);
+  color: var(--muted);
+}
+.trd-ps-have { font-weight: 800; color: var(--paper); }
+.trd-ps-add {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 76px;
+  padding: 10px 12px;
+  border: 1.5px dashed #4a524c;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+.trd-ps-add:hover { border-color: var(--green); background: rgba(100, 249, 87, .05); }
+.trd-ps-add > span:last-child { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.trd-ps-add b { font: 800 15px/1.3 var(--f-body); }
+.trd-ps-add small { font: 700 13px/1.4 var(--f-body); color: var(--muted); }
+.trd-ps-plus {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--green);
+  color: var(--black);
+}
+
+/* the item to sell: drawn like the 도감 card, what selling it does, 다른 카드 고르기 */
+.trd-item { display: grid; grid-template-columns: 98px minmax(0, 1fr); gap: 14px; align-items: start; }
+.trd-item-card { display: block; width: 98px; }
+.trd-item-txt { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; }
+.trd-item-name { display: flex; flex-direction: column; gap: 1px; max-width: 100%; margin: 0; }
+.trd-item-name b { font: 900 19px/1.25 var(--f-body); color: var(--paper); }
+.trd-item-name span { font: 700 13px/1.4 var(--f-body); color: var(--muted); }
+.trd-item-note { margin: 0; font: 700 13px/1.5 var(--f-body); color: var(--ink); }
+.trd-item.is-enh .trd-item-note { color: var(--gold); }
+.trd-item-warn {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: var(--black);
+  box-shadow: inset 0 0 0 1px rgba(255, 180, 163, .4);
+  font: 800 13px/1.45 var(--f-body);
+  color: #ffb4a3;
+}
+.trd-item-warn svg { flex: none; width: 18px; height: 18px; margin-top: 1px; }
+.trd-item-txt > .btn { margin-top: 2px; }
+
+/* the asking price: the field, then +100 / +1,000 / +10,000 / 지우기 */
+.trd-price-in { display: flex; align-items: center; gap: 10px; }
+.trd-price-in .trd-coin-in { flex: 1 1 auto; width: auto; min-width: 0; }
+.trd-price-in .trd-price-u { flex: none; font: 800 16px/1 var(--f-body); }
+.trd-quick { display: flex; flex-wrap: wrap; gap: 6px; }
+.trd-quick .btn { flex: 1 1 0; min-width: 64px; padding-inline: 8px; }
+
+.trd-input,
+.trd-sel select {
+  width: 100%;
+  min-height: 46px;
+  margin: 0;
+  border: 1.5px solid #3a413c;
+  border-radius: 0;
+  background: var(--panel);
+  color: var(--ink);
+  font: 700 16px/1.2 var(--f-body);
+}
+.trd-input { padding: 0 12px; }
+.trd-coin-in { font: italic 800 22px/1.2 var(--f-label); letter-spacing: .02em; }
+.trd-input::placeholder { color: #7f8781; opacity: 1; }
+.trd-input:hover, .trd-sel select:hover { border-color: #59615b; }
+.trd-input:focus-visible, .trd-sel select:focus-visible { border-color: var(--green); outline: 2px solid var(--green); outline-offset: 2px; }
+.trd-sel { position: relative; display: block; min-width: 0; }
+.trd-sel select { appearance: none; -webkit-appearance: none; padding: 0 34px 0 12px; cursor: pointer; }
+.trd-sel select option { background: var(--panel); color: var(--ink); }
+.trd-sel::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  right: 15px;
+  width: 8px;
+  height: 8px;
+  margin-top: -6px;
+  border-right: 2.5px solid var(--green);
+  border-bottom: 2.5px solid var(--green);
+  transform: rotate(45deg);
+  pointer-events: none;
+}
+
+.trd-post-sum {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 9px 12px;
+  border-left: 4px solid var(--green);
+  border-radius: 0 6px 6px 0;
+  background: var(--black);
+}
+.trd-post-line { margin: 0; font: 900 16px/1.4 var(--f-body); color: var(--paper); }
+.trd-post-why { margin: 0; font: 700 13px/1.45 var(--f-body); color: var(--muted); }
+.trd-post-why.is-err { color: #ffb4a3; }
+.trd-post-note { margin: 0; font: 700 13px/1.55 var(--f-body); color: var(--muted); }
+.trd-post-acts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.trd-post-acts .btn { flex: 1 1 0; }
+@container trdpost (min-width: 520px) {
+  .trd-post-acts .btn { flex: 0 0 auto; min-width: 140px; }
+}
+
+/* the card picker of the sell dialog: the sections and the search bar stay, the list scrolls */
+.trd-pick-top {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 18px 10px;
+  border-bottom: 1px solid var(--line);
+}
+.trd-pick-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.trd-pick-t {
+  display: inline-block;
+  margin: 0;
+  font: 400 21px/1.1 var(--f-display);
+  color: var(--green);
+  transform: skewX(-8deg);
+  transform-origin: 0 100%;
+}
+.trd-tabs { display: flex; width: 100%; flex-wrap: nowrap; }
+.trd-tabs > button { flex: 1 1 0; gap: 6px; min-width: 0; padding: 0 10px; font-size: 15px; }
+.trd-tabs > button[data-tab='enh'][aria-pressed='false'] { color: var(--gold); }
+.trd-tabs > button[data-tab='enh'][aria-pressed='true'] { background: var(--gold); color: var(--black); }
+.trd-tab-st { font-size: 15px; line-height: 1; }
+.trd-pick-hint { margin: 0; font: 700 13px/1.5 var(--f-body); color: var(--muted); }
+.trd-pick[data-tab='enh'] .trd-pick-hint { color: var(--gold); }
+.trd-filters { display: grid; gap: 8px; }
+.trd-q { display: block; }
+.trd-pos { display: flex; }
+.trd-pos > button { flex: 1 1 0; padding: 0 8px; }
+@container trdpost (min-width: 600px) {
+  .trd-filters { grid-template-columns: minmax(0, 1fr) auto minmax(150px, 180px); align-items: center; }
+  .trd-pos > button { padding: 0 12px; }
+}
+.trd-pick-count { margin: 0; font: 700 13px/1.3 var(--f-body); color: var(--muted); }
+.trd-pick-list { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.trd-pick-row {
+  display: grid;
+  grid-template-columns: 50px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 74px;
+  padding: 6px 10px 6px 6px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel-2);
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+.trd-pick-row .trd-thumb { width: 50px; }
+.trd-pick-row.is-enh { border-color: rgba(255, 210, 63, .38); }
+.trd-pick-row:hover:not(:disabled) { border-color: var(--green); }
+.trd-pick-row.is-on { border-color: var(--green); box-shadow: inset 0 0 0 1px var(--green); }
+.trd-pick-row:disabled { cursor: not-allowed; opacity: .62; }
+.trd-pick-txt { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.trd-pick-txt b { font: 900 15px/1.25 var(--f-body); color: var(--paper); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.trd-pick-txt small { font: 700 13px/1.35 var(--f-body); color: var(--muted); }
+.trd-pick-txt .trd-pick-what { color: var(--paper); }
+.trd-pick-row.is-enh .trd-pick-what { color: var(--gold); }
+.trd-pick-txt .trd-pick-why { color: #ffb4a3; }
+.trd-pick-r { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.trd-pick-r .num { font-size: 22px; line-height: 1; color: var(--paper); }
+.trd-pick-r small { font: 700 13px/1.2 var(--f-body); color: var(--muted); white-space: nowrap; }
+.trd-pick-st { --st: 10px; --st-gap: 1px; }
+.trd-pick-none { padding: 22px 12px; border: 1.5px dashed #3a413c; border-radius: 8px; text-align: center; font: 700 14px/1.5 var(--f-body); color: var(--muted); }
+/* the card chosen in the 도감 that is not on the price step: why (the picker is searched for that card) */
+.trd-pick-from {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: var(--black);
+  box-shadow: inset 0 0 0 1px rgba(255, 180, 163, .4);
+  font: 800 13px/1.45 var(--f-body);
+  color: #ffb4a3;
+}
+.trd-pick-from svg { flex: none; width: 18px; height: 18px; margin-top: 1px; }
+
+/* the buy / accept / cancel confirm */
+.trd-confirm { container: trdcf / inline-size; display: grid; gap: 12px; }
+.trd-cf-who { margin: 0; font: 700 15px/1.5 var(--f-body); }
+.trd-cf-who b { color: var(--paper); font-weight: 900; }
+.trd-cf-grid { display: grid; gap: 10px; }
+@container trdcf (min-width: 520px) {
+  .trd-cf-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+}
+.trd-cf { min-width: 0; }
+.trd-cf .trd-side { height: 100%; padding: 10px; }
+.trd-cf.is-get .trd-side { box-shadow: inset 0 0 0 1.5px var(--green); }
+.trd-cf-after { margin: 0; font: 700 13px/1.55 var(--f-body); color: var(--muted); }
+.trd-cf-after:empty { display: none; }
+.trd-cf-warn { display: flex; align-items: center; gap: 8px; margin: 0; font: 800 14px/1.45 var(--f-body); color: var(--gold); }
+.trd-cf-warn svg { flex: none; width: 18px; height: 18px; }
+.trd-buy-top { display: grid; grid-template-columns: 100px minmax(0, 1fr); gap: 14px; align-items: center; }
+.trd-buy-card { display: block; width: 100px; }
+.trd-buy-txt { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; }
+.trd-buy-line { margin: 0; font: 800 16px/1.5 var(--f-body); color: var(--paper); }
+.trd-buy-line b { font-weight: 900; color: var(--green); }
+.trd-buy-who { margin: 0; font: 700 14px/1.4 var(--f-body); color: var(--muted); }
+.trd-buy-who b { color: var(--paper); }
+.trd-buy-lv {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: var(--black);
+  box-shadow: inset 0 0 0 1px rgba(255, 210, 63, .35);
+  font: 800 14px/1.45 var(--f-body);
+  color: var(--gold);
+}
+.trd-lv { display: inline-flex; align-items: center; gap: 8px; }
+.trd-lv > i { font-style: normal; font-weight: 900; color: var(--muted); }

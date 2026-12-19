@@ -1,0 +1,2663 @@
+// logic.js - game rules: save shape, draft, scoring, rewards, shop, daily, missions,
+// achievements, codes, odds and backup codes.
+// No DOM access. `rng` defaults to Math.random and `now` to new Date().
+// Every function that changes the game mutates the Save passed in; the shell commits it.
+// The 9경기 시뮬레이션 (SPEC 3.19): this module only owns its save schema (stats.cups / cupWins,
+// history[i].cup / best.cup) and the cupWin achievement. The cup itself lives in sim.js, which
+// imports this module - never import sim.js here.
+// Playtest data (SPEC 3.13b, the design docs' hypotheses H1-H7): save.metrics is counted here,
+// where the events happen, through guarded helpers that can never break the game.
+// 도감 = the permanent card collection (the user's rule, 2026-12-18): every card the player gets -
+// a draft pick, a card pack card, a 오늘의 스카우트 purchase - is kept, duplicates as extra copies,
+// and any 도감 card can go into the 베스트 XI (there is no separate 영구 소유 vault any more).
+// Spins cost coins (the user's rule, 2026-12-18: "스핀한번 하는데도 코인들게"): SPIN_COST per spin
+// of the reel, MOM-ticket spins included; rerolls stay free; a player with fewer coins spins for
+// free, so a draft can never get stuck. current.spinSpent / result.spinSpent hold what was paid.
+// 선수 강화 (the user's rule, 2026-12-18): up to ENH_MAX stars per 도감 card (save.enh), paid with
+// copies of that card and coins, each attempt a chance; the stars' OVR counts only in the 베스트 XI.
+// 정점 재조정 (DEC-0014, the user's decision of 2026-12-18 "1·2·3·5 적용"): 베스트 XI goals up to 119
+// rewarded with items (MOM 티켓, 카드 선택권 = save.inv.pick) and a title (save.titles, titleOf), the
+// 카드 선택권 (usePick), the MOM 티켓 at 1,500 coins, and the 베스트 XI's formation change
+// (bestXIFormationPreview / setBestXIFormation). The numbers are balance constants of this module.
+// DEC-0014's 사본 교환 was removed by the user's decision of 2026-12-19 ("아니 카드 교환 말고 카드를 코인
+// 가격에 파는걸로" -> "거래소에 팔기"): spare copies are sold for coins in the 거래소 (tradeSellInfo below);
+// an older save's `exch` key is dropped by migrate.
+
+import { FORMATIONS, FORMATION_IDS, TIERS, TIER_WEIGHT, LAB, POS_NAME, fits, buildDB, hashStr, mulberry32 } from './data.js';
+import { emptyLedger, normalizeLedger } from './trade-net.js'; // 거래소: the save's trade ledger (no DOM, no imports)
+
+export const SAVE_VERSION = 1;
+
+// ---------------------------------------------------------------------------
+// Tunable constants (SPEC 3.6 / 3.8). Change only these when balancing.
+// ---------------------------------------------------------------------------
+
+const CHARM_CENTER = 78;   // charm weight = exp((strength - CHARM_CENTER) / CHARM_TEMP)
+const CHARM_TEMP = 2;
+const REWARD = { base: 40, floor: 72, perRating: 6, perChem: 10, perFresh: 6, record: 100 };
+const HISTORY_MAX = 12;
+const PK_DIVE = [0.36, 0.28, 0.36];   // keeper dives left / centre / right
+const PK_WIDE = 0.06;                 // corner shots (0, 2) miss wide
+const DRAFT_MS_MAX = 2 * 60 * 60 * 1000; // a draft longer than this (left open) is not timed (H3)
+/** Most copies of one card the 도감 keeps (save.copies values are integers 1..COPIES_MAX). */
+export const COPIES_MAX = 999;
+/**
+ * Coins one spin of the reel costs (the user's rule of 2026-12-18, "스핀한번 하는데도 코인들게"; the
+ * lead set 10: a draft of 7 spins costs 70 and pays about 174, so drafting stays worth it). Every
+ * spin of the spin button pays it, MOM-ticket spins included; rerolls do not (they already use the
+ * free reroll or a ticket). No dead end: with fewer coins than this the spin is free (spinCost).
+ */
+export const SPIN_COST = 10;
+/** Most coins result.spinSpent keeps through migrate (like the reward parts). */
+const SPIN_SPENT_MAX = 1e7;
+
+// ---------------------------------------------------------------------------
+// Database views (captured once, canonical order: lab, edition, member idx)
+// ---------------------------------------------------------------------------
+
+const DB = buildDB();
+const CARDS = DB.cards.slice();
+const SQUADS = DB.squads.slice();
+const SQUAD_IDS = new Set(SQUADS.map((s) => s.id));
+const MOM_SQUADS = SQUADS.filter((s) => s.mom);
+const MOM_CARD_IDS = CARDS.filter((c) => c.mom).map((c) => c.id);
+const CARD_IDX = {};
+for (const c of CARDS) CARD_IDX[c.id] = Number(c.id.slice(c.id.lastIndexOf('-') + 1));
+const CHARM_WEIGHTS = SQUADS.map((s) => Math.exp((s.strength - CHARM_CENTER) / CHARM_TEMP));
+const TOP_TIER = TIERS[TIERS.length - 1].id; // 레전드
+/** Grade rank 0 (루키) .. 4 (레전드) by tier id, from the tier bands in data.js. */
+const TIER_INDEX = Object.fromEntries(TIERS.map((t, i) => [t.id, i]));
+/** Rank of 스타: the "스타 등급 이상" mission counts cards of this grade or better (SPEC 3.14). */
+const STAR_TIER = (() => {
+  const i = TIERS.findIndex((t) => t.id === 'star');
+  return i >= 0 ? i : Math.max(0, TIERS.length - 2);
+})();
+
+const hasOwn = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+function cardOf(id) {
+  return typeof id === 'string' && hasOwn(DB.byId, id) ? DB.byId[id] : null;
+}
+function squadOf(id) {
+  return typeof id === 'string' && hasOwn(DB.squadById, id) ? DB.squadById[id] : null;
+}
+
+// ---------------------------------------------------------------------------
+// Small helpers
+// ---------------------------------------------------------------------------
+
+const MAX = Number.MAX_SAFE_INTEGER;
+
+function isObj(x) {
+  return x !== null && typeof x === 'object' && !Array.isArray(x);
+}
+/** Property read that never throws (getters, proxies). */
+function get(o, k) {
+  try { return o == null ? undefined : o[k]; } catch { return undefined; }
+}
+function toNum(x) {
+  if (typeof x === 'number') return Number.isFinite(x) ? x : NaN;
+  if (typeof x === 'string' && x.trim() !== '') {
+    const n = Number(x);
+    return Number.isFinite(n) ? n : NaN;
+  }
+  return NaN;
+}
+function int(x, def, lo, hi) {
+  const n = toNum(x);
+  if (Number.isNaN(n)) return def;
+  return Math.min(hi, Math.max(lo, Math.trunc(n)));
+}
+function dec1(x, def, lo, hi) {
+  const n = toNum(x);
+  if (Number.isNaN(n)) return def;
+  return Math.round(Math.min(hi, Math.max(lo, n)) * 10) / 10;
+}
+function bool(x, def) {
+  return typeof x === 'boolean' ? x : def;
+}
+function list(x) {
+  try { return Array.isArray(x) ? x : []; } catch { return []; }
+}
+function attempt(fn) {
+  try { fn(); } catch { /* keep the default for this section */ }
+}
+/** One float in [0, 1) from an rng; tolerates broken rngs. */
+function rand(rng) {
+  let x;
+  try { x = Number((typeof rng === 'function' ? rng : Math.random)()); } catch { x = NaN; }
+  if (!Number.isFinite(x) || x < 0) x = 0;
+  if (x >= 1) x = 1 - 1e-12;
+  return x;
+}
+function randInt(rng, n) {
+  return Math.min(n - 1, Math.floor(rand(rng) * n));
+}
+function shuffle(arr, rng) {
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = randInt(rng, i + 1);
+    const t = arr[i]; arr[i] = arr[j]; arr[j] = t;
+  }
+  return arr;
+}
+function weightedIndex(rng, weights) {
+  const total = weights.reduce((a, b) => a + b, 0);
+  let x = rand(rng) * total;
+  for (let i = 0; i < weights.length; i++) {
+    x -= weights[i];
+    if (x < 0) return i;
+  }
+  return weights.length - 1;
+}
+
+// ---------------------------------------------------------------------------
+// Dates (local time only; never toISOString)
+// ---------------------------------------------------------------------------
+
+function toDate(now) {
+  if (now && typeof now.getTime === 'function') {
+    const t = now.getTime();
+    if (Number.isFinite(t)) return now instanceof Date ? now : new Date(t);
+  }
+  if (typeof now === 'number' && Number.isFinite(now)) return new Date(now);
+  return new Date();
+}
+const pad2 = (n) => String(n).padStart(2, '0');
+function keyOf(d) {
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+}
+const DATE_KEY_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** 'YYYY-MM-DD' of the local date. */
+export function todayKey(now) {
+  return keyOf(toDate(now));
+}
+/** 'YYYY-MM-DD' of the local date before `now`. */
+export function yesterdayKey(now) {
+  const d = toDate(now);
+  return keyOf(new Date(d.getFullYear(), d.getMonth(), d.getDate() - 1, 12));
+}
+
+// ---------------------------------------------------------------------------
+// Save
+// ---------------------------------------------------------------------------
+
+/** A fresh Save (SPEC 4.4). */
+export function newSave(now) { // eslint-disable-line no-unused-vars -- signature per SPEC 4.4
+  return {
+    v: SAVE_VERSION, rev: 0, savedAt: 0, coins: 300,
+    inv: { reroll: 0, charm: 0, mom: 0, pick: 0 }, // pick = 카드 선택권 (usePick: one copy of any card)
+    owned: {},          // 도감: { [squadId]: bitmask7 } - which cards are in it
+    copies: {},         // 도감: { [cardId]: n } - how many copies of each (1..COPIES_MAX), see "도감" below
+    enh: {},            // 강화: { [cardId]: 1..ENH_MAX } stars of 도감 cards (absent = 0), see "선수 강화" below
+    newIds: [],
+    current: null,
+    lastResult: null,
+    best: null,
+    bestXI: null,       // { formation, slots:[7], at } - see "베스트 XI" below
+    history: [],
+    stats: { drafts: 0, ratingSum: 0, moms: 0, coinsEarned: 0, penTaken: 0, penGoals: 0, packs: 0, rerolls: 0, bestChem: 0, cups: 0, cupWins: 0 },
+    daily: { last: null, streak: 0 },
+    missions: { date: null, ids: [], prog: {}, claimed: [] },
+    scout: { date: null, ids: [] }, // 오늘의 스카우트 cards bought on that local date (once per card per day)
+    ach: { claimed: [] }, codes: [],
+    titles: [],         // 칭호 earned from achievement rewards (titleOf: the best one)
+    settings: { sound: true, fast: false, formation: '321' },
+    metrics: newMetrics(),
+    trade: emptyLedger(), // 거래소 journal { v: 1, entries: [] } of trade-net.js, see "거래소" at the end
+  };
+}
+
+function earn(save, n) {
+  save.coins += n;
+  save.stats.coinsEarned += n;
+}
+
+// ---------------------------------------------------------------------------
+// Playtest data (SPEC 3.13b): what the design docs' hypotheses H1-H7 need, counted since this
+// save started tracking (older saves start at 0). Rerolls stay in stats.rerolls (one source).
+// spinCoins (2026-12-18) sums the coins paid for spins: next to metrics.picks (about one spin of
+// the spin button per pick) it shows how often players spin for free because they ran out of coins.
+// enhTries / enhWins (2026-12-18, 선수 강화) count 강화 attempts and the successful ones.
+// ---------------------------------------------------------------------------
+
+const PACK_GRADES = 5;
+/** Integer counters of save.metrics (lastDay and packsByGrade are the other two keys). */
+const METRIC_COUNTS = ['picks', 'nonTopPicks', 'drafts', 'timedDrafts', 'draftMs', 'draftsSawLegend', 'bestXISwaps', 'activeDays', 'cupOfficial', 'cupPractice', 'spinCoins', 'enhTries', 'enhWins'];
+
+function newMetrics() {
+  return {
+    picks: 0, nonTopPicks: 0,                          // H1 picks, and those below the top OVR on offer
+    drafts: 0, timedDrafts: 0, draftMs: 0,             // H3 finished drafts; the timed ones and their total ms
+    draftsSawLegend: 0,                                // H4 drafts in which a shown pack had a 레전드 card
+    bestXISwaps: 0, activeDays: 0, lastDay: null,      // H5 베스트 XI swaps; distinct local dates with a draft / pack
+    packsByGrade: Array(PACK_GRADES).fill(0),          // H6 packs bought, 루키 팩 … 레전드 팩
+    cupOfficial: 0, cupPractice: 0,                    // H7 9경기 runs, reported by cup.js through noteCupRun
+    spinCoins: 0,                                      // coins paid for spins (SPIN_COST each; free spins pay 0)
+    enhTries: 0, enhWins: 0,                           // 강화 attempts, and those that added a star
+  };
+}
+
+/** save.metrics, created in place when a hand-made or older in-memory save lacks it. */
+function metricsOf(save) {
+  if (!isObj(save.metrics)) save.metrics = newMetrics();
+  return save.metrics;
+}
+
+/** Adds n to one counter. Playtest data must never break the game: errors are swallowed. */
+function bump(save, key, n = 1) {
+  try {
+    const m = metricsOf(save);
+    const v = Number(m[key]);
+    m[key] = (Number.isFinite(v) && v > 0 ? Math.floor(v) : 0) + n;
+  } catch { /* ignore */ }
+}
+
+/** Counts a new local date with a draft or a pack (H5). */
+function noteDay(save, now) {
+  try {
+    const m = metricsOf(save);
+    const key = todayKey(now);
+    if (m.lastDay !== key) {
+      bump(save, 'activeDays');
+      m.lastDay = key;
+    }
+  } catch { /* ignore */ }
+}
+
+function notePack(save, grade) {
+  try {
+    const m = metricsOf(save);
+    const prev = Array.isArray(m.packsByGrade) ? m.packsByGrade : [];
+    const counts = Array.from({ length: PACK_GRADES }, (_, i) => {
+      const v = Number(prev[i]);
+      return Number.isFinite(v) && v > 0 ? Math.floor(v) : 0;
+    });
+    const i = Math.round(Number(grade)) - 1;
+    if (i >= 0 && i < PACK_GRADES) counts[i] += 1;
+    m.packsByGrade = counts;
+  } catch { /* ignore */ }
+}
+
+/**
+ * Playtest data (H7): cup.js reports every new 9경기 run it starts, once. official = the paid first
+ * run of a drafted team (sim.cupOfficial with stored false); false = every other new run (real-lab
+ * modes, the 베스트 XI, 다시 시뮬레이션). Replaying a stored official cup is not reported (SPEC 3.13b).
+ */
+export function noteCupRun(save, official) {
+  if (!save || typeof save !== 'object') return;
+  bump(save, official === true ? 'cupOfficial' : 'cupPractice');
+}
+
+const NUM_KO = new Intl.NumberFormat('ko-KR');
+/** "1,234" like components.fmt (the 기록실 shows the same numbers). */
+const fmtKo = (n) => NUM_KO.format(Number.isFinite(n) ? n : 0);
+
+/**
+ * Plain text of the 기록실 "플레이 데이터" section for its copy button (playtesters send it to the
+ * designer): a title line with the local date, one line per hypothesis the game measures (H1,
+ * H3-H7; the same numbers and words as meta.js playtestHTML), then "/// 연구실 드림팀 플레이 데이터".
+ * Never shows undefined / NaN: missing or junk counters read as 0, and "–" stands for no data yet.
+ */
+export function metricsText(save, now) {
+  const m = save && isObj(save.metrics) ? save.metrics : {};
+  const st = save && isObj(save.stats) ? save.stats : {};
+  const n = (o, k) => {
+    const v = toNum(get(o, k));
+    return Number.isFinite(v) && v > 0 ? Math.floor(v) : 0;
+  };
+  const pct = (a, b) => (b > 0 ? Math.round((a / b) * 100) : 0);
+  const minSec = (ms) => {
+    const s = Math.max(0, Math.round(ms / 1000));
+    const mm = Math.floor(s / 60);
+    return mm ? `${mm}분 ${s % 60}초` : `${s}초`;
+  };
+  const picks = n(m, 'picks');
+  const nonTop = Math.min(n(m, 'nonTopPicks'), picks);
+  const drafts = n(m, 'drafts');
+  const timed = n(m, 'timedDrafts');
+  const sawLeg = Math.min(n(m, 'draftsSawLegend'), drafts);
+  const allDrafts = n(st, 'drafts');
+  const rerolls = n(st, 'rerolls');
+  const pg = list(get(m, 'packsByGrade'));
+  const packs = TIERS.map((t, i) => ({ name: t.name, n: n(pg, i) }));
+  const packTotal = packs.reduce((a, p) => a + p.n, 0);
+  const cupOff = Math.max(n(m, 'cupOfficial'), n(st, 'cups')); // sim.js counts paid runs in stats.cups
+  const cupPr = n(m, 'cupPractice');
+  const line = (h, k, v, sub) => `${h} ${k}: ${v}${sub ? ` (${sub})` : ''}`;
+  return [
+    `[연구실 드림팀] 플레이 데이터 · ${todayKey(now)}`,
+    line('H1', '고민한 픽 비율', picks ? `${pct(nonTop, picks)}%` : '–',
+      picks ? `픽 ${fmtKo(picks)}번 중 ${fmtKo(nonTop)}번${allDrafts ? ` · 리롤 판당 ${(rerolls / allDrafts).toFixed(1)}회` : ''}` : '아직 고른 카드가 없어요'),
+    line('H3', '평균 한 판 시간', timed ? minSec(n(m, 'draftMs') / timed) : '–',
+      timed ? `시간을 잰 판 ${fmtKo(timed)}번` : '아직 시간을 잰 판이 없어요'),
+    line('H4', '레전드를 본 판 비율', drafts ? `${pct(sawLeg, drafts)}%` : '–',
+      drafts ? `${fmtKo(drafts)}판 중 ${fmtKo(sawLeg)}판` : '아직 마친 판이 없어요'),
+    line('H5', '베스트 XI 교체 횟수 · 플레이한 날', `${fmtKo(n(m, 'bestXISwaps'))}번 · ${fmtKo(n(m, 'activeDays'))}일`, ''),
+    line('H6', '팩 구매 (등급별)', `${fmtKo(packTotal)}팩`, packs.map((p) => `${p.name} ${fmtKo(p.n)}`).join(' · ')),
+    line('H7', '9경기 실행 (공식/연습)', `공식 ${fmtKo(cupOff)}번 · 연습 ${fmtKo(cupPr)}번`, ''),
+    '/// 연구실 드림팀 플레이 데이터',
+  ].join('\n');
+}
+
+// ---------------------------------------------------------------------------
+// 도감 (collection) = the permanent card collection (the user's rule, 2026-12-18: "팩에서 뽑은거 +
+// roll 해서 뽑은거 다 도감에 ... 영구 소유 카드를 도감으로"). Every card the player gets is kept,
+// duplicates as extra copies: a draft pick adds one copy of the picked card (pick), every card of a
+// card pack one (buy), a 오늘의 스카우트 purchase one (buyFeatured).
+//   save.owned  = { [squadId]: bitmask7 }   which cards are in the 도감 (the key every build reads)
+//   save.copies = { [cardId]: n }           how many copies of each, 1..COPIES_MAX
+// addCopy and migrate keep the two in step; a card in `owned` without a valid count has 1 copy.
+// Distinct cards (ownedCount) drive the album progress and the alb30 / alb60 / albAll achievements.
+// ---------------------------------------------------------------------------
+
+/** True when the card is in the 도감 (from any source). */
+export function isOwned(save, cardId) {
+  const c = cardOf(cardId);
+  if (!c || !save || !isObj(save.owned)) return false;
+  return ((save.owned[c.squad] | 0) & (1 << CARD_IDX[c.id])) !== 0;
+}
+
+/** SPEC 4.4 name of isOwned. */
+export function has(save, cardId) {
+  return isOwned(save, cardId);
+}
+
+/** Copies of a card in the 도감: an integer >= 0 (0 = not in the 도감). */
+export function copiesOf(save, cardId) {
+  if (!isOwned(save, cardId)) return 0;
+  const n = isObj(save.copies) ? toNum(get(save.copies, cardOf(cardId).id)) : NaN;
+  return Number.isFinite(n) && n >= 1 ? Math.min(COPIES_MAX, Math.floor(n)) : 1;
+}
+
+/** Copies of every card in the 도감 together. */
+export function totalCopies(save) {
+  let n = 0;
+  for (const c of CARDS) n += copiesOf(save, c.id);
+  return n;
+}
+
+/**
+ * Adds one copy of a card to the 도감: { isNew, copies } (copies = the count now, capped at
+ * COPIES_MAX). isNew = the card was not in the 도감 before; it then also goes to save.newIds (the
+ * NEW badge). An unknown id changes nothing: { isNew: false, copies: 0 }.
+ */
+export function addCopy(save, cardId) {
+  const c = cardOf(cardId);
+  if (!c || !save || typeof save !== 'object') return { isNew: false, copies: 0 };
+  if (!isObj(save.owned)) save.owned = {};
+  if (!isObj(save.copies)) save.copies = {};
+  const isNew = !isOwned(save, c.id);
+  const copies = isNew ? 1 : Math.min(COPIES_MAX, copiesOf(save, c.id) + 1);
+  save.owned[c.squad] = ((save.owned[c.squad] | 0) | (1 << CARD_IDX[c.id])) & 127;
+  save.copies[c.id] = copies;
+  if (isNew) {
+    if (!Array.isArray(save.newIds)) save.newIds = [];
+    if (!save.newIds.includes(c.id)) save.newIds.push(c.id);
+  }
+  return { isNew, copies };
+}
+
+/** SPEC 4.4 name: adds one copy (addCopy); true if the card was new to the 도감. */
+export function addOwned(save, cardId) {
+  return addCopy(save, cardId).isNew;
+}
+
+function popcount7(m) {
+  let n = 0;
+  for (let i = 0; i < 7; i++) if (m & (1 << i)) n++;
+  return n;
+}
+
+export function squadOwnedCount(save, squadId) {
+  if (!SQUAD_IDS.has(squadId) || !save || !isObj(save.owned)) return 0;
+  return popcount7(save.owned[squadId] | 0);
+}
+
+export function ownedCount(save) {
+  let n = 0;
+  for (const s of SQUADS) n += squadOwnedCount(save, s.id);
+  return n;
+}
+
+/** Distinct cards in the 도감, in canonical order (lab, edition, member). */
+export function ownedIds(save) {
+  return CARDS.filter((c) => isOwned(save, c.id)).map((c) => c.id);
+}
+
+// ---------------------------------------------------------------------------
+// 선수 강화 (enhancement; the user's requests of 2026-12-18: "선수 강화도 넣어 (5강 까지 있고 강화등급은
+// 별로 표시)", then "99넘어도 되고 카드 등급 마다 강화시 OVR 상승 (레전드 : 강화 시 OVR+5) 그리고 각 단계마다
+// 강화 성공률 20% 감소, 처음 100%"). Per card id in the 도감: save.enh = { [cardId]: 1..ENH_MAX } stars
+// (absent = 0). The attempt from n to n+1 stars uses ENH_COPIES[n] copies of that card - one copy always
+// stays, so it needs ENH_COPIES[n] + 1 copies - and ENH_COINS[n] coins, and succeeds with ENH_RATE[n]
+// (the injectable rng). A failure spends the same and keeps the stars: no downgrade, the card is never
+// lost. Each star adds ENH_OVR_BY_TIER[grade] OVR, the grade being the card's base tier (it never
+// changes); the enhanced OVR may pass 99. It counts ONLY in the 베스트 XI - its rating (no 99 cap there),
+// goals, candidates, share text and its 9경기 (sim.js) -: drafts, results, records, odds, packs and tiers
+// keep the base OVR.
+// ---------------------------------------------------------------------------
+
+/** Most stars (강화 단계) a card can have. */
+export const ENH_MAX = 5;
+/** Copies of the card the attempt from n to n+1 stars uses up (index n = 0..4); 1 copy always stays. */
+export const ENH_COPIES = Object.freeze([1, 2, 3, 4, 5]);
+/** Coins the attempt from n to n+1 stars costs (index n). */
+export const ENH_COINS = Object.freeze([200, 400, 600, 800, 1000]);
+/** Success chance of the attempt from n to n+1 stars: 100 % first, 20 points less each step. */
+export const ENH_RATE = Object.freeze([1, 0.8, 0.6, 0.4, 0.2]);
+/** OVR one star adds, by the card's grade (base tier). The user fixed 레전드 +5; the rest is the lead's ladder. */
+export const ENH_OVR_BY_TIER = Object.freeze({ rook: 1, reg: 2, ace: 3, star: 4, leg: 5 });
+
+const ENH_MSG = {
+  notOwned: '도감에 없는 카드예요',
+  max: '최대 강화예요',
+  copies: (n) => `강화할 사본이 부족해요 (${n}장 더 필요)`,
+  coins: '코인이 부족해요',
+};
+
+/** Stars (0..ENH_MAX) of a 도감 card; 0 for a card not in the 도감, an unknown id or junk. */
+export function enhLevel(save, cardId) {
+  const c = cardOf(cardId);
+  if (!c || !save || !isObj(save.enh) || !isOwned(save, c.id)) return 0;
+  const n = toNum(get(save.enh, c.id));
+  return Number.isFinite(n) && n >= 1 ? Math.min(ENH_MAX, Math.floor(n)) : 0;
+}
+
+/** OVR one star adds to this card: ENH_OVR_BY_TIER of its grade (its base tier); 0 for an unknown id. */
+export function enhGain(cardId) {
+  const c = cardOf(cardId);
+  if (!c) return 0;
+  const g = ENH_OVR_BY_TIER[c.tier];
+  return Number.isFinite(g) && g > 0 ? g : 1;
+}
+
+/** OVR the card's stars add (stars × enhGain); 0 without stars. */
+export function enhBonus(save, cardId) {
+  return enhLevel(save, cardId) * enhGain(cardId);
+}
+
+/** The card's OVR in the 베스트 XI: base OVR + its stars' bonus (may pass 99); 0 for an unknown id. */
+export function enhancedOvr(save, cardId) {
+  const c = cardOf(cardId);
+  return c ? c.ovr + enhBonus(save, c.id) : 0;
+}
+
+function coinsOf(save) {
+  const n = isObj(save) ? get(save, 'coins') : NaN;
+  return typeof n === 'number' && Number.isFinite(n) ? n : 0;
+}
+
+/**
+ * Where a card stands for 강화 (never throws):
+ * { level, max, gain, rate, next, have, can, reason, base, ovr, nextOvr }
+ * level = its stars now, gain = OVR per star (by grade), rate = the next attempt's success chance
+ * (null at ENH_MAX), next = that attempt's cost { copies, coins } (null at ENH_MAX), have = { copies,
+ * coins } the player holds, can = the attempt can be made now, reason = why not ('' when it can:
+ * '도감에 없는 카드예요' · '최대 강화예요' · '강화할 사본이 부족해요 (n장 더 필요)' · '코인이 부족해요'),
+ * base = the card's OVR, ovr = its 베스트 XI OVR now, nextOvr = after one more star (null at ENH_MAX).
+ */
+export function enhanceInfo(save, cardId) {
+  const c = cardOf(cardId);
+  const gain = c ? enhGain(c.id) : 0;
+  const level = c ? enhLevel(save, c.id) : 0;
+  const base = c ? c.ovr : 0;
+  const ovr = base + level * gain;
+  const atMax = level >= ENH_MAX;
+  const next = atMax ? null : { copies: ENH_COPIES[level], coins: ENH_COINS[level] };
+  const have = { copies: c ? copiesOf(save, c.id) : 0, coins: coinsOf(save) };
+  let reason = '';
+  if (!c || !isOwned(save, c.id)) reason = ENH_MSG.notOwned;
+  else if (atMax) reason = ENH_MSG.max;
+  else if (have.copies < next.copies + 1) reason = ENH_MSG.copies(next.copies + 1 - have.copies);
+  else if (have.coins < next.coins) reason = ENH_MSG.coins;
+  return {
+    level, max: ENH_MAX, gain, rate: atMax ? null : ENH_RATE[level], next, have,
+    can: !reason, reason, base, ovr, nextOvr: atMax ? null : ovr + gain,
+  };
+}
+
+/**
+ * One 강화 attempt on a 도감 card (from n to n+1 stars): pays ENH_COPIES[n] copies (one always stays)
+ * and ENH_COINS[n] coins, then succeeds when rng() < ENH_RATE[n]. A failure spends the same and keeps
+ * the stars (no downgrade, the card is never lost). Counts metrics.enhTries / enhWins.
+ * { ok: true, success, level, ovr, from, before, spent: { copies, coins }, copies } (level / ovr = now,
+ * from / before = before the attempt, copies = the copies left) | { ok: false, success: false, level,
+ * ovr, reason } when the attempt cannot be made (nothing changes; the reasons of enhanceInfo).
+ * `now` is part of the signature for later (missions); the attempt does not use it.
+ */
+export function enhance(save, cardId, rng = Math.random, now) { // eslint-disable-line no-unused-vars -- now: SPEC 4.4 signature
+  const info = enhanceInfo(save, cardId);
+  if (!info.can) return { ok: false, success: false, level: info.level, ovr: info.ovr, reason: info.reason };
+  const c = cardOf(cardId);
+  const from = info.level;
+  const spent = { copies: info.next.copies, coins: info.next.coins };
+  save.coins -= spent.coins;
+  if (!isObj(save.copies)) save.copies = {};
+  save.copies[c.id] = info.have.copies - spent.copies; // >= 1: the card stays in the 도감
+  const success = rand(rng) < ENH_RATE[from];
+  if (!isObj(save.enh)) save.enh = {};
+  if (success) save.enh[c.id] = from + 1;
+  bump(save, 'enhTries'); // playtest data
+  if (success) bump(save, 'enhWins');
+  const level = success ? from + 1 : from;
+  return {
+    ok: true, success, level, ovr: info.base + level * info.gain, from, before: info.ovr, spent, copies: copiesOf(save, c.id),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// 카드 선택권 (DEC-0014, the user's decision of 2026-12-18): the way to the card the player wants, so a
+// 레전드 no longer comes only through MOM 티켓. save.inv.pick comes from the 베스트 XI goals bx105 / bx115 /
+// bx119; usePick spends one for one copy of ANY card the player chooses - all 84, 레전드 included - added
+// like any other source (addCopy: the NEW badge for a card new to the 도감). It refuses a card already at
+// COPIES_MAX (the copy would be lost); a refusal changes nothing.
+// DEC-0014's other way, 사본 교환 (spare copies of the same grade for a chosen card), was removed by the
+// user's decision of 2026-12-19 ("아니 카드 교환 말고 카드를 코인 가격에 파는걸로" -> "거래소에 팔기"): spare
+// copies go to the 거래소 for coins instead (tradeSellInfo, the 도감 card detail's "거래소에 팔기").
+// ---------------------------------------------------------------------------
+
+const GET_MSG = {
+  card: '알 수 없는 카드예요',
+  full: `이 카드는 더 모을 수 없어요 (최대 ${COPIES_MAX}장)`,
+  pick: '카드 선택권이 없어요',
+};
+
+/** An inventory count (save.inv[key]) as an integer >= 0; 0 for a missing / junk inventory. */
+function invOf(save, key) {
+  const inv = isObj(save) ? get(save, 'inv') : null;
+  return isObj(inv) ? int(get(inv, key), 0, 0, MAX) : 0;
+}
+
+/** Adds n to an inventory count, creating a missing inventory or key (an older in-memory save). */
+function invAdd(save, key, n) {
+  if (!isObj(save.inv)) save.inv = { reroll: 0, charm: 0, mom: 0, pick: 0 };
+  save.inv[key] = invOf(save, key) + n;
+}
+
+/**
+ * 카드 선택권: spends one save.inv.pick for one copy of any card (all 84, 레전드 included):
+ * { ok: true, isNew, copies, reason: '' } (copies = that card's count now) | { ok: false, isNew: false,
+ * copies, reason } - '알 수 없는 카드예요' · '카드 선택권이 없어요' · '이 카드는 더 모을 수 없어요 (최대 999장)',
+ * checked in that order; a refusal changes nothing.
+ */
+export function usePick(save, cardId) {
+  const c = cardOf(cardId);
+  if (!c) return { ok: false, isNew: false, copies: 0, reason: GET_MSG.card };
+  const have = invOf(save, 'pick');
+  const copies = copiesOf(save, c.id);
+  if (have < 1) return { ok: false, isNew: false, copies, reason: GET_MSG.pick };
+  if (copies >= COPIES_MAX) return { ok: false, isNew: false, copies, reason: GET_MSG.full };
+  save.inv.pick = have - 1;
+  const got = addCopy(save, c.id);
+  return { ok: true, isNew: got.isNew, copies: got.copies, reason: '' };
+}
+
+// ---------------------------------------------------------------------------
+// 베스트 XI: the highest-rated team among every draft so far (any formation); it is replaced
+// automatically when a draft rates higher, and any slot can be swapped for any 도감 card that
+// fits its position (the user's rules, 2026-12-18). Copies never limit it: like a draft, the
+// 베스트 XI may use the same card in several slots.
+// 강화 (2026-12-18): every 베스트 XI number uses each card's enhanced OVR (enhancedOvr; a card used
+// twice gets its stars in both slots) and the 베스트 XI rating has no 99 cap (bestXIStats). A draft
+// still rates with base OVRs capped at 99 (teamStats), and it replaces the 베스트 XI only when that
+// draft rating beats the 베스트 XI's rating as shown - with its stars - (offerBestXI).
+// ---------------------------------------------------------------------------
+
+/**
+ * teamStats for the 베스트 XI with this save's stars: the same object ({ filled, avg, avgRounded, chem,
+ * chemBonus, rating, links }), with each card's enhanced OVR in avg and a rating without the 99 cap
+ * (round(avg) + chemBonus). The chemistry is the lineup's own, as in teamStats.
+ */
+export function bestXIStats(save, formationId, slotIds) {
+  return statsOf(formationId, slotIds, (c) => enhancedOvr(save, c.id), Infinity);
+}
+
+/** { formation, slots, at, stats } for the current 베스트 XI (stats = bestXIStats), or null before the first draft. */
+export function bestXIView(save) {
+  const b = save && save.bestXI;
+  if (!isObj(b) || !formationOf(b.formation) || !Array.isArray(b.slots) || b.slots.length !== 7) return null;
+  return { formation: b.formation, slots: b.slots.slice(), at: b.at || 0, stats: bestXIStats(save, b.formation, b.slots) };
+}
+
+/**
+ * 도감 cards that fit `slotIndex` of the 베스트 XI (any source; the card already in that slot
+ * left out), best first: [{ id, ovr, rating, delta, copies }]. ovr = the card's 베스트 XI OVR (with
+ * its stars), rating = the team rating with that card in the slot, delta = rating - the current
+ * rating, copies = its copies in the 도감. A card that stands in another slot is listed too (the
+ * same card may be used several times).
+ */
+export function bestXICandidates(save, slotIndex) {
+  const v = bestXIView(save);
+  const i = Number(slotIndex);
+  if (!v || !Number.isInteger(i) || i < 0 || i > 6) return [];
+  const pos = FORMATIONS[v.formation].slots[i].pos;
+  const base = v.stats.rating;
+  return ownedIds(save)
+    .map(cardOf)
+    .filter((c) => fits(c.pos, pos) && c.id !== v.slots[i])
+    .map((c) => {
+      const slots = v.slots.slice();
+      slots[i] = c.id;
+      const r = bestXIStats(save, v.formation, slots).rating;
+      return { id: c.id, ovr: enhancedOvr(save, c.id), rating: r, delta: r - base, copies: copiesOf(save, c.id) };
+    })
+    .sort((a, b) => (b.rating - a.rating) || (b.ovr - a.ovr));
+}
+
+/**
+ * Puts a 도감 card into a 베스트 XI slot: { ok, reason?, before, after } (team ratings). Copies do
+ * not limit it. The card that is already in the slot is an ok no-op (not counted as a swap).
+ */
+export function replaceBestXI(save, slotIndex, cardId) {
+  const v = bestXIView(save);
+  if (!v) return { ok: false, reason: '아직 베스트 XI가 없어요. 드래프트를 먼저 완성해 주세요.' };
+  const i = Number(slotIndex);
+  if (!Number.isInteger(i) || i < 0 || i > 6) return { ok: false, reason: '없는 자리예요' };
+  const c = cardOf(cardId);
+  if (!c || !isOwned(save, c.id)) return { ok: false, reason: '도감에 있는 카드만 넣을 수 있어요' };
+  if (!fits(c.pos, FORMATIONS[v.formation].slots[i].pos)) return { ok: false, reason: '포지션이 맞지 않아요' };
+  const before = v.stats.rating;
+  if (v.slots[i] === c.id) return { ok: true, before, after: before };
+  save.bestXI.slots[i] = c.id;
+  const after = bestXIStats(save, v.formation, save.bestXI.slots).rating;
+  bump(save, 'bestXISwaps'); // playtest data (H5)
+  return { ok: true, before, after };
+}
+
+// 베스트 XI formation change (DEC-0014: the peaks of the formations differ, and a 베스트 XI used to keep the
+// formation of its draft for good). Any of the 4 formations; the lineup is rebuilt:
+//   1. keep: the current cards (by their own position) go into the new formation's slots of that position -
+//      when there are more of them than slots, the best 베스트 XI OVR (with stars) stay, ties by the earlier
+//      slot -, in their old slot order;
+//   2. fill: every slot still open gets the 도감 card of its position with the best 베스트 XI OVR; between cards
+//      with the same OVR the one that gives the whole team the best rating (then chemistry) wins, then card
+//      order. Copies never limit it (the same card may fill several slots, SPEC 3.6);
+//   3. refuse when a slot cannot be filled: "도감에 미드필더 카드가 없어요".
+// Stars belong to the cards (save.enh), so the 베스트 XI keeps its 강화; `at` stays; the auto-replace by a
+// better draft (offerBestXI) is unchanged. Choosing the formation it has already changes nothing.
+
+const BX_MSG = {
+  none: '아직 베스트 XI가 없어요. 드래프트를 먼저 완성해 주세요.',
+  formation: '없는 포메이션이에요',
+  missing: (pos) => `도감에 ${POS_NAME[pos] || pos} 카드가 없어요`,
+};
+
+/** The rebuilt lineup of the 베스트 XI view `v` in `formation` (see above): { slots } | { reason }. */
+function rebuildBestXI(save, v, formation) {
+  const f = FORMATIONS[formation];
+  const slots = Array(7).fill(null);
+  const ovr = (id) => enhancedOvr(save, id);
+  // 1. keep
+  const mine = {};
+  v.slots.forEach((id, i) => {
+    const c = cardOf(id);
+    if (c) (mine[c.pos] || (mine[c.pos] = [])).push({ id: c.id, i, ovr: ovr(c.id) });
+  });
+  for (const pos of Object.keys(mine)) {
+    const targets = [];
+    f.slots.forEach((sl, i) => { if (fits(pos, sl.pos)) targets.push(i); });
+    mine[pos].sort((a, b) => (b.ovr - a.ovr) || (a.i - b.i));
+    mine[pos].slice(0, targets.length).sort((a, b) => a.i - b.i).forEach((k, n) => { slots[targets[n]] = k.id; });
+  }
+  // 2. fill: the best OVR of the position first (card order), then the ties by the whole team's rating
+  const owned = ownedIds(save).map(cardOf);
+  const open = [];
+  for (let i = 0; i < 7; i++) {
+    if (slots[i]) continue;
+    const pos = f.slots[i].pos;
+    const pool = owned.filter((c) => fits(c.pos, pos));
+    if (!pool.length) return { reason: BX_MSG.missing(pos) };
+    const top = Math.max(...pool.map((c) => ovr(c.id)));
+    const ties = pool.filter((c) => ovr(c.id) === top).map((c) => c.id);
+    slots[i] = ties[0];
+    open.push({ i, ties });
+  }
+  for (const { i, ties } of open) {
+    let best = null;
+    for (const id of ties.length > 1 ? ties : []) {
+      const t = slots.slice();
+      t[i] = id;
+      const st = bestXIStats(save, formation, t);
+      if (!best || st.rating > best.rating || (st.rating === best.rating && st.chem > best.chem)) best = { id, rating: st.rating, chem: st.chem };
+    }
+    if (best) slots[i] = best.id;
+  }
+  return { slots };
+}
+
+/**
+ * What the 베스트 XI would be in another formation, without changing anything (the preview the player
+ * confirms): { ok: true, formation, slots, stats, reason: '' } (stats = bestXIStats: 강화 included, no 99
+ * cap; the formation it has already: its lineup as it is) | { ok: false, formation, slots: null, stats: null,
+ * reason } - '아직 베스트 XI가 없어요. 드래프트를 먼저 완성해 주세요.' · '없는 포메이션이에요' (formation null) ·
+ * '도감에 <포지션> 카드가 없어요'.
+ */
+export function bestXIFormationPreview(save, formationId) {
+  const formation = formationOf(formationId);
+  const v = bestXIView(save);
+  const no = (reason) => ({ ok: false, formation, slots: null, stats: null, reason });
+  if (!v) return no(BX_MSG.none);
+  if (!formation) return no(BX_MSG.formation);
+  if (formation === v.formation) return { ok: true, formation, slots: v.slots, stats: v.stats, reason: '' };
+  const r = rebuildBestXI(save, v, formation);
+  if (!r.slots) return no(r.reason);
+  return { ok: true, formation, slots: r.slots, stats: bestXIStats(save, formation, r.slots), reason: '' };
+}
+
+/**
+ * Switches the 베스트 XI to another formation with the lineup bestXIFormationPreview shows:
+ * { ok, before, after, reason } (the 베스트 XI ratings; reason '' when ok). The formation it has already is
+ * an ok no-op; a refusal (the preview's reasons) changes nothing and has after = before.
+ */
+export function setBestXIFormation(save, formationId) {
+  const v = bestXIView(save);
+  const before = v ? v.stats.rating : 0;
+  const p = bestXIFormationPreview(save, formationId);
+  if (!p.ok) return { ok: false, before, after: before, reason: p.reason };
+  if (p.formation !== v.formation) save.bestXI = { formation: p.formation, slots: p.slots.slice(), at: v.at };
+  return { ok: true, before, after: p.stats.rating, reason: '' };
+}
+
+/**
+ * The 베스트 XI milestones (SPEC 3.12b; DEC-0014 added 97 · 100 · 105 · 110 · 115 · 119): achievements
+ * computed from the current 베스트 XI rating, 강화 included.
+ */
+export const BEST_XI_GOAL_IDS = ['bx85', 'bx90', 'bx95', 'bx97', 'bx100', 'bx105', 'bx110', 'bx115', 'bx119'];
+
+/**
+ * { rating, goals, next }: rating = the current 베스트 XI team rating (0 before the first draft),
+ * goals = the rows of achievementList for BEST_XI_GOAL_IDS (in that order; each with its rewardText),
+ * next = the first one not reached yet or null.
+ */
+export function bestXIGoals(save) {
+  const v = bestXIView(save);
+  const rating = v ? v.stats.rating : 0;
+  const rows = achievementList(save);
+  const goals = BEST_XI_GOAL_IDS.map((id) => rows.find((a) => a.id === id)).filter(Boolean);
+  return { rating, goals, next: goals.find((g) => !g.done) || null };
+}
+
+/**
+ * Plain text for "베스트 XI 복사" (SPEC 3.12b), like shareText for a draft result; '' without a 베스트 XI.
+ * Every number is the 베스트 XI's (enhanced OVRs; a card with stars reads "천서준 108 ★3").
+ */
+export function shareBestXIText(save) {
+  const v = bestXIView(save);
+  if (!v) return '';
+  const ts = v.stats;
+  return [
+    `[연구실 드림팀] 베스트 XI 팀 평점 ${ts.rating} · 평균 ${Math.round(ts.avg)} · 케미 ${ts.chem} (+${ts.chemBonus}) · ${FORMATIONS[v.formation].name}`,
+    ...lineupLines(v.formation, v.slots, (c) => ({ ovr: enhancedOvr(save, c.id), level: enhLevel(save, c.id) })),
+    '/// LAB FOOTBALL CUP',
+  ].join('\n');
+}
+
+/**
+ * After a draft: it becomes the new 베스트 XI when it rates strictly higher than the current one
+ * (with its swaps and its stars: the 베스트 XI rating as shown). The draft's own rating is the plain
+ * one (base OVRs, cap 99) - the rating its result shows -, so "베스트 XI 갱신! 평점 A → B" always rises,
+ * and a 베스트 XI that 강화 lifted above 99 is kept until the player swaps it.
+ * Returns { replaced, from } - from = the 베스트 XI rating it replaced, 0 if none.
+ */
+function offerBestXI(save, formation, ids, rating, at) {
+  const v = bestXIView(save);
+  const from = v ? v.stats.rating : 0;
+  if (v && rating <= from) return { replaced: false, from };
+  save.bestXI = { formation, slots: ids.slice(), at };
+  return { replaced: true, from };
+}
+
+/** Extra: drops one card's NEW badge (detail opened), or all of them (도감 left). */
+export function clearNewIds(save, cardId) {
+  if (!save) return;
+  if (!Array.isArray(save.newIds)) save.newIds = [];
+  save.newIds = cardId === undefined || cardId === null ? [] : save.newIds.filter((id) => id !== cardId);
+}
+
+/** Extra: validated settings change ('sound' | 'fast' booleans, 'formation' id). Returns true if applied. */
+export function setSetting(save, key, value) {
+  if (!save || !isObj(save.settings)) return false;
+  if ((key === 'sound' || key === 'fast') && typeof value === 'boolean') {
+    save.settings[key] = value;
+    return true;
+  }
+  if (key === 'formation' && formationOf(value)) {
+    save.settings.formation = formationOf(value);
+    return true;
+  }
+  return false;
+}
+
+// ---------------------------------------------------------------------------
+// Draft (SPEC 3.6)
+// ---------------------------------------------------------------------------
+
+function isComplete(cur) {
+  return cur.slots.every((id) => id !== null);
+}
+/** A draft object we can work with (formation known, 7 slots). */
+function usable(cur) {
+  return isObj(cur) && !!formationOf(cur.formation) && Array.isArray(cur.slots) && cur.slots.length === 7;
+}
+function openPositions(cur) {
+  const f = FORMATIONS[cur.formation];
+  const s = new Set();
+  cur.slots.forEach((id, i) => { if (id === null) s.add(f.slots[i].pos); });
+  return s;
+}
+
+/** current.spinSpent as an integer >= 0 (0 for a draft object without a valid one). */
+function spentOf(cur) {
+  const n = isObj(cur) ? get(cur, 'spinSpent') : 0;
+  return typeof n === 'number' && Number.isFinite(n) && n > 0 ? Math.min(MAX, Math.floor(n)) : 0;
+}
+
+/**
+ * Starts a new draft (clears any pending result). Uses one charm if the player has one.
+ * spinSpent = the coins paid for this draft's spins so far (spin adds SPIN_COST per paid spin).
+ * startedAt (ms) times the draft and sawLegend marks a 레전드 card shown in any of its packs
+ * (playtest data H3 / H4; a draft saved by an older build has neither key). freshIds lists the
+ * picked cards that were new to the 도감 (pick adds them right away; finishDraft pays them once).
+ */
+export function startDraft(save, formationId, now) {
+  const formation = formationOf(formationId) || '321';
+  let charm = false;
+  if ((save.inv.charm | 0) > 0) {
+    charm = true;
+    save.inv.charm -= 1;
+  }
+  save.current = {
+    formation, slots: Array(7).fill(null), freeRerolls: 1, charm, roll: null, spins: 0, spinSpent: 0,
+    startedAt: toDate(now).getTime(), sawLegend: false, freshIds: [],
+  };
+  save.lastResult = null;
+  save.settings.formation = formation;
+  noteDay(save, now);
+  return save.current;
+}
+
+const isLegendId = (id) => {
+  const c = cardOf(id);
+  return !!c && c.tier === TOP_TIER;
+};
+
+/** Draw weight of a grade: its TIER_WEIGHT (higher grades come up less often), 1 if unusable. */
+function tierWeight(tierId) {
+  const w = TIER_WEIGHT[tierId];
+  return Number.isFinite(w) && w > 0 ? w : 1;
+}
+
+/** Draw weight of a card: its grade's weight (only the grade matters - packOdds relies on it). */
+function drawWeight(id) {
+  return tierWeight(DB.byId[id].tier);
+}
+
+/**
+ * Up to 4 distinct cards of `squad` (no card twice in one pack), `guaranteeId` first, the rest
+ * by a weighted draw without replacement (weights = drawWeight). Cards already on the team are
+ * NOT excluded: the same card may be used several times in one team (SPEC 3.6).
+ * Fit guarantee: when nothing fits an open slot, the last non-guaranteed card is replaced by a
+ * fitting card of the squad (weighted the same way). Returns null when the squad has none.
+ */
+function drawCards(squad, open, rng, guaranteeId) {
+  const eligible = squad.cardIds.slice();
+  const chosen = [];
+  let pool = eligible;
+  if (guaranteeId && eligible.includes(guaranteeId)) {
+    chosen.push(guaranteeId);
+    pool = eligible.filter((id) => id !== guaranteeId);
+  }
+  pool = pool.slice();
+  while (chosen.length < 4 && pool.length) {
+    const k = weightedIndex(rng, pool.map(drawWeight));
+    chosen.push(pool.splice(k, 1)[0]);
+  }
+  const fitsOpen = (id) => open.has(DB.byId[id].pos);
+  if (!chosen.some(fitsOpen)) {
+    const fitting = eligible.filter((id) => fitsOpen(id) && !chosen.includes(id));
+    if (!fitting.length) return null;
+    const repl = fitting[weightedIndex(rng, fitting.map(drawWeight))];
+    let k = chosen.length - 1;
+    while (k >= 0 && chosen[k] === guaranteeId) k--;
+    if (k < 0) chosen.push(repl); else chosen[k] = repl;
+  }
+  return shuffle(chosen, rng);
+}
+
+function momCardOf(squad) {
+  return squad.cardIds.find((id) => DB.byId[id].mom) || null;
+}
+
+function doSpin(save, mode, rng) {
+  const cur = save.current;
+  const open = openPositions(cur);
+  let squad = null;
+  let cards = null;
+
+  if (mode === 'mom') {
+    // Prefer MOM squads whose MOM card can actually be placed, so a ticket is never wasted.
+    const useful = MOM_SQUADS.filter((s) => open.has(DB.personById[s.mom].pos));
+    const first = useful.length ? useful : MOM_SQUADS;
+    const order = [...shuffle(first.slice(), rng), ...shuffle(MOM_SQUADS.filter((s) => !first.includes(s)), rng)];
+    for (const s of order) {
+      cards = drawCards(s, open, rng, momCardOf(s));
+      if (cards) { squad = s; break; }
+    }
+  } else {
+    for (let tries = 0; tries < 50 && !cards; tries++) {
+      squad = mode === 'charm' ? SQUADS[weightedIndex(rng, CHARM_WEIGHTS)] : SQUADS[randInt(rng, SQUADS.length)];
+      cards = drawCards(squad, open, rng, null);
+    }
+  }
+
+  if (!cards) {
+    // Final fallback: any fitting card in the whole DB (always exists for 7-a-side).
+    const fitting = CARDS.filter((c) => open.has(c.pos));
+    if (!fitting.length) return null;
+    const c = fitting[randInt(rng, fitting.length)];
+    squad = DB.squadById[c.squad];
+    cards = drawCards(squad, open, rng, c.id);
+  }
+
+  if (mode === 'mom') save.inv.mom -= 1;
+  cur.roll = { squad: squad.id, cards, mom: mode === 'mom' };
+  cur.spins = (cur.spins | 0) + 1;
+  if (cards.some(isLegendId)) cur.sawLegend = true; // playtest data (H4)
+  return { squad: squad.id, cards: cards.slice(), mom: mode === 'mom' };
+}
+
+/**
+ * What the next spin costs: { cost: SPIN_COST, free }. free = the player has fewer coins than
+ * SPIN_COST, so the spin costs nothing (no dead end: a draft never stops for lack of coins).
+ * Never throws (a missing save or junk coins read as free).
+ */
+export function spinCost(save) {
+  let coins = NaN;
+  try { coins = isObj(save) ? get(save, 'coins') : NaN; } catch { coins = NaN; }
+  return { cost: SPIN_COST, free: !(typeof coins === 'number' && coins >= SPIN_COST) };
+}
+
+/**
+ * Spins the reel: { squad, cards:[ids], mom } or null when not allowed. A spin pays SPIN_COST
+ * (spinCost: free with fewer coins), a MOM-ticket spin too (plus its ticket); what it paid goes
+ * to current.spinSpent and metrics.spinCoins. Only a spin that shows cards pays: a refused spin
+ * (no draft, cards already showing, a complete team, no MOM ticket) changes nothing. The charge
+ * never touches the draw (same rng calls, same odds).
+ */
+export function spin(save, opts = {}, rng = Math.random) {
+  const cur = save && save.current;
+  if (!usable(cur) || cur.roll || isComplete(cur)) return null;
+  const mom = !!(opts && opts.mom);
+  if (mom && !((save.inv.mom | 0) > 0)) return null;
+  const price = spinCost(save); // decided on the coins before this spin
+  const roll = doSpin(save, mom ? 'mom' : cur.charm ? 'charm' : 'normal', rng);
+  if (!roll) return null;
+  const paid = price.free ? 0 : price.cost;
+  if (paid) {
+    save.coins -= paid;
+    bump(save, 'spinCoins', paid); // playtest data
+  }
+  cur.spinSpent = Math.min(MAX, spentOf(cur) + paid);
+  return roll;
+}
+
+export function canReroll(save) {
+  const cur = save && save.current;
+  return !!(usable(cur) && cur.roll && !isComplete(cur) && ((cur.freeRerolls | 0) > 0 || (save.inv.reroll | 0) > 0));
+}
+
+/**
+ * Rerolls the showing cards (free reroll first, then a ticket). Never a MOM spin, and never costs
+ * coins: the free reroll or the ticket is its price (spin is what pays SPIN_COST).
+ */
+export function reroll(save, rng = Math.random, now) {
+  if (!canReroll(save)) return null;
+  const cur = save.current;
+  if ((cur.freeRerolls | 0) > 0) cur.freeRerolls -= 1;
+  else save.inv.reroll -= 1;
+  cur.roll = null;
+  const roll = doSpin(save, cur.charm ? 'charm' : 'normal', rng);
+  save.stats.rerolls += 1;
+  track(save, 'rr', 1, now);
+  return roll;
+}
+
+/** Open slot indices of the current draft that this card fits. */
+export function openSlotsFor(save, cardId) {
+  const cur = save && save.current;
+  const c = cardOf(cardId);
+  if (!usable(cur) || !c) return [];
+  const f = FORMATIONS[cur.formation];
+  const out = [];
+  cur.slots.forEach((id, i) => { if (id === null && fits(c.pos, f.slots[i].pos)) out.push(i); });
+  return out;
+}
+
+/**
+ * Places a card from the showing roll into an empty fitting slot:
+ * { ok: true, complete, isNew, copies } | { ok: false, complete: false, reason }.
+ * The picked card - only it, not the other cards shown - goes into the 도감 at once as one more
+ * copy (isNew: it was not in the 도감; copies: its count now). A card new to the 도감 is listed in
+ * current.freshIds, so finishDraft pays its 'fresh' reward once, whatever reloads happen between.
+ */
+export function pick(save, cardId, slotIndex) {
+  const cur = save && save.current;
+  if (!usable(cur)) return { ok: false, complete: false, reason: '진행 중인 드래프트가 없어요' };
+  if (!isObj(cur.roll) || !Array.isArray(cur.roll.cards)) return { ok: false, complete: false, reason: '먼저 스핀해 주세요' };
+  const c = cardOf(cardId);
+  if (!c || !cur.roll.cards.includes(c.id)) return { ok: false, complete: false, reason: '이번에 나온 카드가 아니에요' };
+  const i = Number(slotIndex);
+  if (!Number.isInteger(i) || i < 0 || i > 6) return { ok: false, complete: false, reason: '없는 자리예요' };
+  if (cur.slots[i] !== null) return { ok: false, complete: false, reason: '이미 채워진 자리예요' };
+  if (!fits(c.pos, FORMATIONS[cur.formation].slots[i].pos)) return { ok: false, complete: false, reason: '포지션이 맞지 않아요' };
+  // Playtest data (H1): the highest OVR on offer among the pack's cards that fit an open slot now.
+  const open = openPositions(cur);
+  let top = 0;
+  for (const id of cur.roll.cards) {
+    const x = cardOf(id);
+    if (x && open.has(x.pos) && x.ovr > top) top = x.ovr;
+  }
+  const legend = cur.roll.cards.some(isLegendId);
+  // The same card may already be on the team: repeats are allowed (SPEC 3.6).
+  cur.slots[i] = c.id;
+  cur.roll = null;
+  if (legend) cur.sawLegend = true; // also for a pack restored from an older save (H4)
+  // 도감: one more copy of the picked card now (a later pick of the same card adds another copy)
+  const got = addCopy(save, c.id);
+  if (!Array.isArray(cur.freshIds)) cur.freshIds = [];
+  if (got.isNew && !cur.freshIds.includes(c.id)) cur.freshIds.push(c.id);
+  bump(save, 'picks');
+  if (c.ovr < top) bump(save, 'nonTopPicks');
+  return { ok: true, complete: isComplete(cur), isNew: got.isNew, copies: got.copies };
+}
+
+// ---------------------------------------------------------------------------
+// Chemistry and team rating (SPEC 3.7)
+// ---------------------------------------------------------------------------
+
+function linkScore(a, b) {
+  if (a.squad === b.squad) return 3;
+  if (a.lab === b.lab) return 2;
+  if (a.edition !== 'B' && a.edition === b.edition) return 1;
+  return 0;
+}
+
+/**
+ * { filled, avg, avgRounded, chem, chemBonus, rating, links:[{a,b,score}] }
+ * avg is exact; rating = min(99, round(avg) + chemBonus) (0 when empty);
+ * links lists only edges with both ends filled and score > 0.
+ * The 베스트 XI's numbers come from bestXIStats (enhanced OVRs, no cap); drafts always use this.
+ */
+export function teamStats(formationId, slotIds) {
+  return statsOf(formationId, slotIds, (c) => c.ovr, 99);
+}
+
+/** teamStats with each card's OVR from ovrOf(card) and the rating capped at `cap`. */
+function statsOf(formationId, slotIds, ovrOf, cap) {
+  const f = FORMATIONS[formationOf(formationId) || '321'];
+  const ids = list(slotIds);
+  const cards = f.slots.map((_, i) => cardOf(ids[i]));
+  const filledCards = cards.filter(Boolean);
+  const filled = filledCards.length;
+  const avg = filled ? filledCards.reduce((s, c) => s + ovrOf(c), 0) / filled : 0;
+  const avgRounded = Math.round(avg);
+  let sum = 0;
+  const links = [];
+  for (const [a, b] of f.edges) {
+    const ca = cards[a], cb = cards[b];
+    if (!ca || !cb) continue;
+    const score = linkScore(ca, cb);
+    sum += score;
+    if (score > 0) links.push({ a, b, score });
+  }
+  const chem = Math.min(100, Math.round((100 * sum) / (2 * f.edges.length)));
+  const chemBonus = chem >= 80 ? 3 : chem >= 50 ? 2 : chem >= 25 ? 1 : 0;
+  const rating = filled ? Math.min(cap, avgRounded + chemBonus) : 0;
+  return { filled, avg, avgRounded, chem, chemBonus, rating, links };
+}
+
+// ---------------------------------------------------------------------------
+// Finishing a draft (SPEC 3.8)
+// ---------------------------------------------------------------------------
+
+/**
+ * Scores the complete team, pays rewards, records it. Result (also save.lastResult) or null.
+ * The picks already put their cards into the 도감 (pick); 'fresh' pays the cards that were new to
+ * the 도감 in this draft (current.freshIds), once each, listed in slot order in result.newIds.
+ * A card on the team that is somehow still missing from the 도감 (a draft object filled without
+ * pick) gets its copy here and counts as fresh. result.bestXI: this team became the 베스트 XI;
+ * then result.bestXIFrom = the 베스트 XI rating it replaced (0 when there was none).
+ * result.spinSpent = the coins this draft's spins cost (current.spinSpent), for the result screen;
+ * coins / total stay the reward alone (the penalty bonus and stats.coinsEarned are computed from it).
+ */
+export function finishDraft(save, now) {
+  const cur = save && save.current;
+  if (!usable(cur) || !cur.slots.every((id) => cardOf(id))) return null;
+  const at = toDate(now).getTime();
+  const formation = cur.formation;
+  const ids = cur.slots.slice();
+  const cards = ids.map(cardOf);
+  const ts = teamStats(formation, ids);
+  const rating = ts.rating;
+  const avg = Math.round(ts.avg * 10) / 10;
+  const chem = ts.chem;
+
+  const fresh = new Set(Array.isArray(cur.freshIds) ? cur.freshIds : []);
+  for (const id of ids) if (!isOwned(save, id) && addCopy(save, id).isNew) fresh.add(id);
+  const newIds = [...new Set(ids)].filter((id) => fresh.has(id));
+  const prevBest = save.best ? save.best.rating : null;
+  const isBest = !save.best || rating > save.best.rating;
+  const coins = {
+    base: REWARD.base,
+    rating: Math.max(0, rating - REWARD.floor) * REWARD.perRating,
+    chem: ts.chemBonus * REWARD.perChem,
+    fresh: newIds.length * REWARD.perFresh,
+    record: isBest ? REWARD.record : 0,
+  };
+  const total = coins.base + coins.rating + coins.chem + coins.fresh + coins.record;
+  const moms = cards.filter((c) => c.mom).length;
+
+  earn(save, total);
+  const entry = { rating, avg, chem, formation, ids: ids.slice(), at };
+  if (isBest) save.best = { ...entry, ids: ids.slice() };
+  const offer = offerBestXI(save, formation, ids, rating, at);
+  save.history.unshift(entry);
+  if (save.history.length > HISTORY_MAX) save.history.length = HISTORY_MAX;
+
+  const st = save.stats;
+  st.drafts += 1;
+  st.ratingSum += rating;
+  st.moms += moms;
+  st.bestChem = Math.max(st.bestChem, chem);
+
+  // Playtest data: H3 time of a draft (only when it is known and sane), H4 a 레전드 seen, H5 the day
+  bump(save, 'drafts');
+  const started = Number(cur.startedAt);
+  const ms = at - started;
+  if (Number.isFinite(started) && started > 0 && ms >= 0 && ms <= DRAFT_MS_MAX) {
+    bump(save, 'timedDrafts');
+    bump(save, 'draftMs', Math.round(ms));
+  }
+  if (cur.sawLegend === true) bump(save, 'draftsSawLegend');
+  noteDay(save, now);
+
+  // Daily missions
+  track(save, 'd1', 1, now);
+  track(save, 'd3', 1, now);
+  if (rating >= 82) track(save, 'r82', 1, now);
+  if (chem >= 50) track(save, 'c50', 1, now);
+  // s2 "스타 등급 이상": the card's grade from the tier bands in data.js (스타 or 레전드), never an OVR number
+  const stars = cards.filter((c) => TIER_INDEX[c.tier] >= STAR_TIER).length;
+  if (stars) track(save, 's2', stars, now);
+  if (moms) track(save, 'm1', moms, now);
+  const perLab = {};
+  for (const c of cards) perLab[c.lab] = (perLab[c.lab] || 0) + 1;
+  if (Object.values(perLab).some((n) => n >= 4)) track(save, 'l4', 1, now);
+
+  const result = {
+    formation, ids, rating, avg, chem, chemBonus: ts.chemBonus,
+    coins, total, newIds, isBest, prevBest, moms, at, penalty: null, bestXI: offer.replaced,
+  };
+  if (offer.replaced) result.bestXIFrom = offer.from; // the update notice: "베스트 XI 86 → 88" (P4)
+  result.spinSpent = spentOf(cur); // coins paid for the spins (the net is total - spinSpent)
+  save.lastResult = result;
+  save.current = null;
+  return result;
+}
+
+/** Drops the draft in progress (no rewards). */
+export function abandonDraft(save) {
+  const had = !!(save && save.current);
+  if (save) save.current = null;
+  return had;
+}
+
+/** Bonus penalty, once per result. aim 0 left / 1 centre / 2 right. */
+export function penalty(save, aim, rng = Math.random, now) {
+  const r = save && save.lastResult;
+  if (!r || r.penalty) return null;
+  const a = Number(aim);
+  if (a !== 0 && a !== 1 && a !== 2) return null;
+  const x = rand(rng);
+  const dive = x < PK_DIVE[0] ? 0 : x < PK_DIVE[0] + PK_DIVE[1] ? 1 : 2;
+  const miss = a !== 1 && rand(rng) < PK_WIDE;
+  const goal = !miss && dive !== a;
+  const bonus = goal ? Math.max(0, r.total - r.coins.record) : 0;
+  save.stats.penTaken += 1;
+  if (goal) {
+    save.stats.penGoals += 1;
+    earn(save, bonus);
+    track(save, 'pk', 1, now);
+  }
+  r.penalty = { aim: a, dive, goal, miss, bonus };
+  return { goal, dive, miss, bonus };
+}
+
+export function clearResult(save) {
+  if (save) save.lastResult = null;
+}
+
+/**
+ * One line per line of the formation (FW, MF, DF, GK), grouped by the slot each card stands in.
+ * enhOf(card) -> { ovr, level } gives the 베스트 XI's numbers (stars as " ★3"); without it, base OVRs.
+ */
+function lineupLines(formationId, ids, enhOf = null) {
+  const f = FORMATIONS[formationOf(formationId) || '321'];
+  const groups = { FW: [], MF: [], DF: [], GK: [] };
+  list(ids).forEach((id, i) => {
+    const c = cardOf(id);
+    if (!c) return;
+    const pos = (f.slots[i] && f.slots[i].pos) || c.pos;
+    groups[pos].push(c);
+  });
+  const text = (c) => {
+    const e = enhOf ? enhOf(c) : null;
+    return `${c.name} ${e ? e.ovr : c.ovr}${e && e.level ? ` ★${e.level}` : ''}${c.mom ? ` (${c.label} MOM)` : ''}`;
+  };
+  const lines = [];
+  for (const pos of ['FW', 'MF', 'DF', 'GK']) {
+    if (!groups[pos].length) continue;
+    lines.push(`${pos} ${groups[pos].map(text).join(' · ')}`);
+  }
+  return lines;
+}
+
+/** Plain text for "결과 복사" (SPEC 3.10). */
+export function shareText(result) {
+  if (!result || !Array.isArray(result.ids)) return '';
+  return [
+    `[연구실 드림팀] 팀 평점 ${result.rating} · 평균 ${Math.round(Number(result.avg) || 0)} · 케미 ${result.chem} (+${result.chemBonus})`,
+    ...lineupLines(result.formation, result.ids),
+    '/// LAB FOOTBALL CUP',
+  ].join('\n');
+}
+
+// ---------------------------------------------------------------------------
+// Shop (SPEC 3.11) - coins only
+// ---------------------------------------------------------------------------
+
+// Card packs, grades 1-5 (the user asked for five graded packs on 2026-12-18). Each pack holds 3
+// different cards drawn from all 84 by TIER_WEIGHT (higher grades rarer). Grade g raises the
+// floor: 1 card is at least tier g-1 (0-based: 주전 for grade 2 ... 레전드 for grade 5) and the
+// other 2 are at least tier g-2. Every card goes into the 도감 as one more copy - a duplicate is
+// kept as a copy, no coins come back (the user's rule, 2026-12-18).
+// Prices: the user asked to raise them per grade on 2026-12-18 ("등급 당 팩 가격 더 올려"):
+// 150 / 400 / 1000 / 2500 / 6000 -> doubled.
+const PACK_PRICES = [300, 800, 2000, 5000, 12000];
+/** POOL[i] = ids (canonical order) and draw weights of the cards of grade i (0-based) or better. */
+const POOL = TIERS.map((_, i) => {
+  const ids = CARDS.filter((c) => TIER_INDEX[c.tier] >= i).map((c) => c.id);
+  return { ids, w: ids.map(drawWeight) };
+});
+/** A pack grade 1..5 from any input (drawPack, packOdds). */
+function packGrade(grade) {
+  return Math.max(1, Math.min(TIERS.length, Math.round(Number(grade)) || 1));
+}
+/** The pools of a pack: the guaranteed card's, the other two cards', and all cards (fallback). */
+function packPools(g) {
+  return { first: POOL[g - 1], rest: POOL[Math.max(0, g - 2)], all: POOL[0] };
+}
+
+function packItem(grade) {
+  const top = TIERS[Math.min(grade - 1, TIERS.length - 1)];
+  const floor = TIERS[Math.max(0, grade - 2)];
+  const desc = grade === 1
+    ? '카드 3장. 등급은 무작위이고, 높은 등급일수록 드물어요.'
+    : `카드 3장 중 1장은 ${top.name}${grade === TIERS.length ? '' : ' 이상'} 확정, 나머지 2장도 ${floor.name} 이상이에요.`;
+  // Named after the grade it guarantees (the user's naming: 루키 팩 … 레전드 팩).
+  return { id: `pack${grade}`, name: `${top.name} 팩`, desc, price: PACK_PRICES[grade - 1], icon: 'pack', pack: grade };
+}
+
+// MOM 티켓 1,500 coins (DEC-0014, 2026-12-18; it was 400): a ticket's 레전드 copy cost 410-547 coins, 18-24
+// times less than a 레전드 팩's - the hidden shortcut to the peak (docs/05-balance/peak-and-fun.md).
+export const SHOP_ITEMS = [
+  { id: 'reroll1', name: '리롤 티켓', desc: '나온 카드 4장을 한 번 더 뽑아요. 리롤 티켓 1장.', price: 150, icon: 'ticket' },
+  { id: 'reroll5', name: '리롤 티켓 5장', desc: '리롤 티켓 5장 묶음. 1장씩 사는 것보다 저렴해요.', price: 600, icon: 'ticket' },
+  { id: 'charm', name: '행운 부적', desc: '부적 3개. 드래프트를 시작할 때 1개씩 쓰고, 강한 스쿼드가 더 자주 나와요.', price: 450, icon: 'charm' },
+  { id: 'mom', name: 'MOM 티켓', desc: 'MOM이 나온 경기 스쿼드에서 한 번 스핀해요. MOM 카드가 꼭 포함돼요.', price: 1500, icon: 'mom' },
+  packItem(1), packItem(2), packItem(3), packItem(4), packItem(5),
+];
+
+/**
+ * 3 different card ids for a pack of `grade` (1-5), see the comment above PACK_PRICES: the first
+ * card drawn is the guaranteed one (grade g-1 or better), then two from grade g-2 or better (any
+ * card if that pool ran out), each by a weighted draw without replacement (one rng call per card,
+ * weights = drawWeight), then shuffled so the guaranteed card is not always first.
+ */
+export function drawPack(grade, rng = Math.random) {
+  const { first, rest, all } = packPools(packGrade(grade));
+  const chosen = [];
+  // the weighted draw of weightedIndex over the pool's cards not chosen yet, in pool order
+  const pickFrom = (pool) => {
+    let total = 0;
+    let free = 0;
+    for (let i = 0; i < pool.ids.length; i++) {
+      if (!chosen.includes(pool.ids[i])) { total += pool.w[i]; free += 1; }
+    }
+    if (!free) return;
+    let x = rand(rng) * total;
+    let last = null;
+    for (let i = 0; i < pool.ids.length; i++) {
+      const id = pool.ids[i];
+      if (chosen.includes(id)) continue;
+      last = id;
+      x -= pool.w[i];
+      if (x < 0) { chosen.push(id); return; }
+    }
+    chosen.push(last);
+  };
+  pickFrom(first);
+  while (chosen.length < 3) {
+    const before = chosen.length;
+    pickFrom(rest);
+    if (chosen.length === before) pickFrom(all); // floor pool used up: any card
+    if (chosen.length === before) break;
+  }
+  return shuffle(chosen, rng);
+}
+
+const PACK_ODDS = {};
+
+/**
+ * Exact grade odds of a card pack (SPEC 3.17, pillar P3: no hidden odds), by enumerating every
+ * draw drawPack can make (same pools, weights and no-repeat rule):
+ * { guaranteed: [{ tier, name, p, pct }], others: [{ tier, name, p, pct }] }, rows rook -> leg.
+ * guaranteed = the grade of the guaranteed card; others = the grade of each of the other two
+ * cards (the mean of the 2nd and 3rd card). Each list sums to 1; a grade below its floor has p 0.
+ * pct = p in % with one decimal, like oddsTable.
+ */
+export function packOdds(grade) {
+  const g = packGrade(grade);
+  if (!PACK_ODDS[g]) PACK_ODDS[g] = computePackOdds(g);
+  const rows = (ps) => TIERS.map((t, i) => ({ tier: t.id, name: t.name, p: ps[i], pct: Math.round(ps[i] * 1000) / 10 }));
+  return { guaranteed: rows(PACK_ODDS[g].guaranteed), others: rows(PACK_ODDS[g].others) };
+}
+
+/**
+ * The exact odds by grade. A card's draw weight depends only on its grade (drawWeight), so the
+ * chance of the next card's grade depends only on how many cards of each grade are left in the
+ * pool drawPack draws from: the three draws are enumerated grade by grade with whole card counts
+ * (a grade whose cards are used up, or below the floor, is exactly 0). tests/logic.test.js checks
+ * it against an enumeration of every ordered card triple and against drawPack itself.
+ */
+function computePackOdds(g) {
+  const { first, rest, all } = packPools(g);
+  const T = TIERS.length;
+  const w = TIERS.map((t) => tierWeight(t.id));
+  const count = (pool) => {
+    const n = Array(T).fill(0);
+    for (const id of pool.ids) n[TIER_INDEX[DB.byId[id].tier]] += 1;
+    return n;
+  };
+  const N1 = count(first), NR = count(rest), NA = count(all);
+  const sub = (n, used) => n.map((x, t) => Math.max(0, x - used[t]));
+  /** Grade odds of the next card after the cards `used` (counts by grade): from rest, else all. */
+  const next = (used) => {
+    let left = sub(NR, used.map((u, t) => (NR[t] ? u : 0)));
+    if (!left.some((x) => x > 0)) left = sub(NA, used);
+    const total = left.reduce((a, x, t) => a + x * w[t], 0);
+    return total > 0 ? left.map((x, t) => (x * w[t]) / total) : null;
+  };
+  const W1 = N1.reduce((a, x, t) => a + x * w[t], 0);
+  const G = N1.map((x, t) => (x * w[t]) / W1);
+  const second = Array(T).fill(0), third = Array(T).fill(0);
+  const used = Array(T).fill(0);
+  for (let t1 = 0; t1 < T; t1++) {
+    if (!G[t1]) continue;
+    used[t1] += 1;
+    const P2 = next(used);
+    for (let t2 = 0; P2 && t2 < T; t2++) {
+      if (!P2[t2]) continue;
+      const p12 = G[t1] * P2[t2];
+      second[t2] += p12;
+      used[t2] += 1;
+      const P3 = next(used); // null only if the whole DB had fewer than 3 cards
+      if (P3) for (let t3 = 0; t3 < T; t3++) third[t3] += p12 * P3[t3];
+      used[t2] -= 1;
+    }
+    used[t1] -= 1;
+  }
+  return { guaranteed: G, others: second.map((x, t) => (x + third[t]) / 2) };
+}
+
+export function buy(save, itemId, rng = Math.random, now) {
+  const item = SHOP_ITEMS.find((it) => it.id === itemId);
+  if (!item) return { ok: false, reason: '없는 상품이에요' };
+  if (save.coins < item.price) return { ok: false, reason: '코인이 부족해요' };
+  save.coins -= item.price;
+  if (item.id === 'reroll1') save.inv.reroll += 1;
+  else if (item.id === 'reroll5') save.inv.reroll += 5;
+  else if (item.id === 'charm') save.inv.charm += 3;
+  else if (item.id === 'mom') save.inv.mom += 1;
+  else if (item.pack) {
+    // every card goes into the 도감 as one more copy (a duplicate is a copy, no coins back)
+    const pack = drawPack(item.pack, rng).map((id) => {
+      const got = addCopy(save, id);
+      return { id, isNew: got.isNew, copies: got.copies };
+    });
+    save.stats.packs += 1;
+    track(save, 'sp', 1, now);
+    notePack(save, item.pack); // playtest data (H6, H5)
+    noteDay(save, now);
+    return { ok: true, pack, grade: item.pack };
+  }
+  return { ok: true };
+}
+
+function featuredPrice(ovr) {
+  return Math.max(50, Math.round((1500 * Math.pow(1.18, ovr - 85)) / 50) * 50);
+}
+
+/** 오늘의 스카우트: 3 cards (OVR >= 85, 3 different persons), stable for the local date. */
+export function featured(now) {
+  const rng = mulberry32(hashStr(todayKey(now) + ':featured'));
+  const pool = shuffle(CARDS.filter((c) => c.ovr >= 85), rng);
+  const picked = [];
+  const persons = new Set();
+  for (const c of pool) {
+    if (picked.length >= 3) break;
+    if (persons.has(c.person)) continue;
+    picked.push(c);
+    persons.add(c.person);
+  }
+  if (picked.length < 3) {
+    const rest = CARDS.slice().sort((a, b) => b.ovr - a.ovr);
+    for (const c of rest) {
+      if (picked.length >= 3) break;
+      if (persons.has(c.person)) continue;
+      picked.push(c);
+      persons.add(c.person);
+    }
+  }
+  return picked.map((c) => ({ id: c.id, price: featuredPrice(c.ovr) }));
+}
+
+/** Card ids of 오늘의 스카우트 bought on the local date of `now` (save.scout of another date: none). */
+function scoutBought(save, now) {
+  const sc = save && isObj(save.scout) ? save.scout : null;
+  return sc && sc.date === todayKey(now) && Array.isArray(sc.ids) ? sc.ids : [];
+}
+
+/**
+ * 오늘의 스카우트 for the shop: [{ id, price, bought, copies, affordable }] in featured order.
+ * bought = already bought today (each featured card once per day); copies = its copies in the
+ * 도감 (a card already in the 도감 can still be bought: one more copy); affordable = coins >= price.
+ */
+export function featuredStatus(save, now) {
+  const bought = scoutBought(save, now);
+  const coins = Number(save && save.coins) || 0;
+  return featured(now).map((f) => ({
+    id: f.id, price: f.price, bought: bought.includes(f.id), copies: copiesOf(save, f.id), affordable: coins >= f.price,
+  }));
+}
+
+/**
+ * Buys a 오늘의 스카우트 card: one more copy in the 도감 (also when it is there already), each
+ * featured card once per local date. { ok: true, isNew, copies } | { ok: false, reason }.
+ */
+export function buyFeatured(save, cardId, now) {
+  const f = featured(now).find((x) => x.id === cardId);
+  if (!f) return { ok: false, reason: '오늘의 스카우트 카드가 아니에요' };
+  if (scoutBought(save, now).includes(f.id)) return { ok: false, reason: '오늘 이미 데려왔어요' };
+  if (save.coins < f.price) return { ok: false, reason: '코인이 부족해요' };
+  save.coins -= f.price;
+  const today = todayKey(now);
+  if (!isObj(save.scout) || save.scout.date !== today || !Array.isArray(save.scout.ids)) save.scout = { date: today, ids: [] };
+  save.scout.ids.push(f.id);
+  const got = addCopy(save, f.id);
+  return { ok: true, isNew: got.isNew, copies: got.copies };
+}
+
+// ---------------------------------------------------------------------------
+// Daily reward (SPEC 3.15)
+// ---------------------------------------------------------------------------
+
+export const DAILY_REWARDS = [100, 150, 200, 250, 300, 400, 600];
+
+/** { canClaim, day, reward, streak } - day/streak are what a claim now would give (or gave today). */
+export function dailyStatus(save, now) {
+  const today = todayKey(now);
+  const d = isObj(save.daily) ? save.daily : { last: null, streak: 0 };
+  const canClaim = d.last !== today;
+  const streak = canClaim ? (d.last === yesterdayKey(now) ? (d.streak | 0) + 1 : 1) : Math.max(1, d.streak | 0);
+  const day = ((streak - 1) % 7) + 1;
+  return { canClaim, day, reward: DAILY_REWARDS[day - 1], streak };
+}
+
+export function claimDaily(save, now) {
+  const st = dailyStatus(save, now);
+  if (!st.canClaim) return { ok: false, reward: 0, day: st.day, reason: '오늘은 이미 받았어요' };
+  save.daily = { last: todayKey(now), streak: st.streak };
+  earn(save, st.reward);
+  return { ok: true, reward: st.reward, day: st.day };
+}
+
+// ---------------------------------------------------------------------------
+// Daily missions (SPEC 3.14)
+// ---------------------------------------------------------------------------
+
+export const MISSION_DEFS = [
+  { id: 'd1', text: '드래프트 1회 완료', target: 1, reward: 80 },
+  { id: 'd3', text: '드래프트 3회 완료', target: 3, reward: 200 },
+  { id: 'r82', text: '팀 평점 82 이상으로 드래프트 완료', target: 1, reward: 150 },
+  { id: 'c50', text: '케미 50 이상으로 드래프트 완료', target: 1, reward: 150 },
+  { id: 's2', text: '스타 등급 이상 카드 2장 영입', target: 2, reward: 120 },
+  { id: 'm1', text: 'MOM 카드 영입', target: 1, reward: 200 },
+  { id: 'rr', text: '리롤 사용', target: 1, reward: 60 },
+  { id: 'pk', text: '페널티킥 성공', target: 1, reward: 100 },
+  { id: 'sp', text: '카드 팩 구매 (아무 등급)', target: 1, reward: 100 },
+  { id: 'l4', text: '한 연구실 선수 4명 이상으로 팀 완성', target: 1, reward: 150 },
+];
+const MISSION_BY_ID = Object.fromEntries(MISSION_DEFS.map((m) => [m.id, m]));
+
+function missionIdsFor(dateKey) {
+  const rng = mulberry32(hashStr(dateKey + ':missions'));
+  const picked = shuffle(MISSION_DEFS.map((m) => m.id), rng).slice(0, 3);
+  return MISSION_DEFS.map((m) => m.id).filter((id) => picked.includes(id));
+}
+
+function ensureMissions(save, now) {
+  const today = todayKey(now);
+  const m = save.missions;
+  if (!isObj(m) || m.date !== today || !Array.isArray(m.ids) || m.ids.length !== 3 || !m.ids.every((id) => hasOwn(MISSION_BY_ID, id))
+    || !isObj(m.prog) || !Array.isArray(m.claimed)) {
+    save.missions = { date: today, ids: missionIdsFor(today), prog: {}, claimed: [] };
+  }
+  return save.missions;
+}
+
+function track(save, id, n, now) {
+  const m = ensureMissions(save, now);
+  if (!m.ids.includes(id)) return;
+  const def = MISSION_BY_ID[id];
+  m.prog[id] = Math.min(def.target, (m.prog[id] | 0) + n);
+}
+
+/** Today's 3 missions (rolls over to a new set when the local date changes). */
+export function missionsToday(save, now) {
+  const m = ensureMissions(save, now);
+  return m.ids.map((id) => {
+    const def = MISSION_BY_ID[id];
+    const prog = Math.min(def.target, m.prog[id] | 0);
+    return { id, text: def.text, target: def.target, prog, reward: def.reward, done: prog >= def.target, claimed: m.claimed.includes(id) };
+  });
+}
+
+export function claimMission(save, id, now) {
+  const m = ensureMissions(save, now);
+  const item = missionsToday(save, now).find((x) => x.id === id);
+  if (!item) return { ok: false, reward: 0, reason: '오늘의 미션이 아니에요' };
+  if (item.claimed) return { ok: false, reward: 0, reason: '이미 받았어요' };
+  if (!item.done) return { ok: false, reward: 0, reason: '아직 완료하지 않았어요' };
+  m.claimed.push(id);
+  earn(save, item.reward);
+  return { ok: true, reward: item.reward };
+}
+
+// ---------------------------------------------------------------------------
+// Achievements (claim once; done-ness computed from best/history/stats/도감)
+// A def pays `reward` coins, or (DEC-0014, the 베스트 XI goals from 97 on) `rewardItems` { mom?, pick? }
+// (MOM 티켓 / 카드 선택권 into save.inv) and a `rewardTitle` (a 칭호 into save.titles). Every row of
+// achievementList (and bestXIGoals) carries the same reward fields - reward (coins, 0 for none),
+// rewardItems { mom, pick }, rewardTitle ('' for none) - and rewardText, the Korean line to show
+// ("+300 코인", "MOM 티켓 2장", "카드 선택권 3장 · 칭호 정점의 감독").
+// ---------------------------------------------------------------------------
+
+export const ACHIEVEMENT_DEFS = [
+  { id: 'first', text: '첫 드래프트 완료', target: 1, reward: 100 },
+  { id: 'r82', text: '팀 평점 82 달성', target: 82, reward: 200 },
+  { id: 'r86', text: '팀 평점 86 달성', target: 86, reward: 500 },
+  { id: 'r90', text: '팀 평점 90 달성', target: 90, reward: 1000 },
+  { id: 'chem100', text: '케미 100 달성', target: 100, reward: 500 },
+  { id: 'alb30', text: '도감 30장', target: 30, reward: 200 },
+  { id: 'alb60', text: '도감 60장', target: 60, reward: 500 },
+  { id: 'albAll', text: '도감 완성', target: DB.total, reward: 1500 },
+  { id: 'mom4', text: `MOM 카드 ${MOM_CARD_IDS.length}장 모두 수집`, target: MOM_CARD_IDS.length, reward: 800 },
+  { id: 'squad7', text: '한 스쿼드 7장 모두 수집', target: 7, reward: 300 },
+  { id: 'cupWin', text: '드림팀으로 우승', target: 1, reward: 300 },
+  // 베스트 XI milestones (SPEC 3.12b): from the CURRENT 베스트 XI team rating (bestXIView)
+  { id: 'bx85', text: '베스트 XI 평점 85 달성', target: 85, reward: 300 },
+  { id: 'bx90', text: '베스트 XI 평점 90 달성', target: 90, reward: 800 },
+  { id: 'bx95', text: '베스트 XI 평점 95 달성', target: 95, reward: 2000 },
+  // ... up to the peak (DEC-0014, 2026-12-18): items, not coins (coins already pile up), and a title at 119
+  { id: 'bx97', text: '베스트 XI 평점 97 달성', target: 97, rewardItems: { mom: 1 } },
+  { id: 'bx100', text: '베스트 XI 평점 100 달성', target: 100, rewardItems: { mom: 2 } },
+  { id: 'bx105', text: '베스트 XI 평점 105 달성', target: 105, rewardItems: { pick: 1 } },
+  { id: 'bx110', text: '베스트 XI 평점 110 달성', target: 110, rewardItems: { mom: 3 } },
+  { id: 'bx115', text: '베스트 XI 평점 115 달성', target: 115, rewardItems: { pick: 2 } },
+  { id: 'bx119', text: '베스트 XI 평점 119 달성', target: 119, rewardItems: { pick: 3 }, rewardTitle: '정점의 감독' },
+];
+
+/** The reward fields of a def: { reward (coins), rewardItems: { mom, pick }, rewardTitle, rewardText }. */
+function rewardOf(def) {
+  const n = (x) => (Number.isInteger(x) && x > 0 ? x : 0);
+  const items = isObj(def.rewardItems) ? def.rewardItems : {};
+  const out = {
+    reward: n(def.reward),
+    rewardItems: { mom: n(items.mom), pick: n(items.pick) },
+    rewardTitle: typeof def.rewardTitle === 'string' ? def.rewardTitle : '',
+  };
+  const parts = [];
+  if (out.reward) parts.push(`+${fmtKo(out.reward)} 코인`);
+  if (out.rewardItems.mom) parts.push(`MOM 티켓 ${out.rewardItems.mom}장`);
+  if (out.rewardItems.pick) parts.push(`카드 선택권 ${out.rewardItems.pick}장`);
+  if (out.rewardTitle) parts.push(`칭호 ${out.rewardTitle}`);
+  out.rewardText = parts.join(' · ');
+  return out;
+}
+
+/** Every 칭호 an achievement can give, from the lowest to the highest (achievement order). */
+const TITLE_NAMES = ACHIEVEMENT_DEFS.map((a) => a.rewardTitle).filter((t) => typeof t === 'string' && t);
+
+/** The best 칭호 the player has earned (save.titles; the later achievement's is the better one), or ''. */
+export function titleOf(save) {
+  const have = list(isObj(save) ? get(save, 'titles') : null);
+  for (let i = TITLE_NAMES.length - 1; i >= 0; i--) if (have.includes(TITLE_NAMES[i])) return TITLE_NAMES[i];
+  return '';
+}
+
+function achievementProgress(save) {
+  const hist = Array.isArray(save.history) ? save.history : [];
+  const bestRating = Math.max(save.best ? save.best.rating : 0, ...hist.map((h) => h.rating | 0), 0);
+  const bestChem = Math.max(save.stats.bestChem | 0, save.best ? save.best.chem | 0 : 0, ...hist.map((h) => h.chem | 0), 0);
+  const drafts = Math.max(save.stats.drafts | 0, hist.length, save.best ? 1 : 0);
+  const owned = ownedCount(save);
+  const moms = MOM_CARD_IDS.filter((id) => isOwned(save, id)).length;
+  const squadMax = Math.max(0, ...SQUADS.map((s) => squadOwnedCount(save, s.id)));
+  // an official cup won by a team still on record counts too (stats.cupWins is the main source)
+  const wonOnRecord = [save.best, ...hist].some((h) => isObj(h) && isObj(h.cup) && h.cup.place === 1) ? 1 : 0;
+  const cupWins = Math.max(save.stats.cupWins | 0, wonOnRecord);
+  let bxRating = 0;
+  try {
+    const bx = bestXIView(save);
+    bxRating = bx ? bx.stats.rating : 0;
+  } catch { bxRating = 0; }
+  const prog = {
+    first: drafts, r82: bestRating, r86: bestRating, r90: bestRating, chem100: bestChem,
+    alb30: owned, alb60: owned, albAll: owned, mom4: moms, squad7: squadMax, cupWin: cupWins,
+  };
+  for (const id of BEST_XI_GOAL_IDS) prog[id] = bxRating; // the 베스트 XI goals, 강화 included
+  return prog;
+}
+
+/**
+ * Every achievement in ACHIEVEMENT_DEFS order: [{ id, text, target, prog, reward, rewardItems: { mom, pick },
+ * rewardTitle, rewardText, done, claimed }] (reward = coins, 0 for an item reward; see the section comment).
+ */
+export function achievementList(save) {
+  const prog = achievementProgress(save);
+  const claimed = isObj(save.ach) && Array.isArray(save.ach.claimed) ? save.ach.claimed : [];
+  return ACHIEVEMENT_DEFS.map((a) => {
+    const p = Math.min(a.target, prog[a.id] | 0);
+    return { id: a.id, text: a.text, target: a.target, prog: p, ...rewardOf(a), done: p >= a.target, claimed: claimed.includes(a.id) };
+  });
+}
+
+/**
+ * Claims a reached achievement once and applies its reward: the coins (earned, stats.coinsEarned too), the
+ * items into save.inv (mom / pick), the title into save.titles.
+ * { ok: true, reward, rewardItems, rewardTitle, rewardText } | { ok: false, reward: 0, reason }:
+ * '없는 업적이에요' · '이미 받았어요' · '아직 달성하지 않았어요' (nothing changes).
+ */
+export function claimAchievement(save, id) {
+  const item = achievementList(save).find((a) => a.id === id);
+  if (!item) return { ok: false, reward: 0, reason: '없는 업적이에요' };
+  if (item.claimed) return { ok: false, reward: 0, reason: '이미 받았어요' };
+  if (!item.done) return { ok: false, reward: 0, reason: '아직 달성하지 않았어요' };
+  if (!isObj(save.ach) || !Array.isArray(save.ach.claimed)) save.ach = { claimed: [] };
+  save.ach.claimed.push(id);
+  if (item.reward) earn(save, item.reward);
+  for (const key of ['mom', 'pick']) if (item.rewardItems[key]) invAdd(save, key, item.rewardItems[key]);
+  if (item.rewardTitle) {
+    if (!Array.isArray(save.titles)) save.titles = [];
+    if (!save.titles.includes(item.rewardTitle)) save.titles.push(item.rewardTitle);
+  }
+  return { ok: true, reward: item.reward, rewardItems: { ...item.rewardItems }, rewardTitle: item.rewardTitle, rewardText: item.rewardText };
+}
+
+/** Things to claim now: { daily (0|1), missions, achievements, total }. */
+export function claimableBreakdown(save, now) {
+  const daily = dailyStatus(save, now).canClaim ? 1 : 0;
+  const missions = missionsToday(save, now).filter((m) => m.done && !m.claimed).length;
+  const achievements = achievementList(save).filter((a) => a.done && !a.claimed).length;
+  return { daily, missions, achievements, total: daily + missions + achievements };
+}
+
+/** Daily reward (if claimable) + finished unclaimed missions + achievements. */
+export function claimableCount(save, now) {
+  return claimableBreakdown(save, now).total;
+}
+
+// ---------------------------------------------------------------------------
+// Codes (SPEC 3.16) - trimmed, case-insensitive, once each
+// ---------------------------------------------------------------------------
+
+const CODES = {
+  LABCUP: { apply: (s) => earn(s, 500), msg: '코인 500개를 받았어요' },
+  HATTRICK: { apply: (s) => { s.inv.reroll += 3; }, msg: '리롤 티켓 3장을 받았어요' },
+  MOM: { apply: (s) => { s.inv.mom += 1; }, msg: 'MOM 티켓 1장을 받았어요' },
+};
+
+export function redeemCode(save, code) {
+  const key = String(code == null ? '' : code).trim().toUpperCase();
+  if (!key) return { ok: false, msg: '코드를 입력해 주세요' };
+  if (!hasOwn(CODES, key)) return { ok: false, msg: '없는 코드예요' };
+  if (save.codes.includes(key)) return { ok: false, msg: '이미 사용한 코드예요' };
+  save.codes.push(key);
+  CODES[key].apply(save);
+  return { ok: true, msg: CODES[key].msg };
+}
+
+// ---------------------------------------------------------------------------
+// Odds (SPEC 3.17) - exact per-card tier probability from the DB
+// ---------------------------------------------------------------------------
+
+/**
+ * Exact inclusion probability of each card when `k` cards are drawn from `ids` by weighted
+ * successive sampling without replacement (the draw drawCards does). Enumerates every ordered
+ * draw: at most 7·6·5·4 = 840 paths per squad.
+ */
+function inclusionProbs(ids, k) {
+  const pi = Object.fromEntries(ids.map((id) => [id, 0]));
+  const rec = (pool, left, p) => {
+    if (left <= 0 || !pool.length) return;
+    const total = pool.reduce((s, id) => s + drawWeight(id), 0);
+    for (let i = 0; i < pool.length; i++) {
+      const q = (p * drawWeight(pool[i])) / total;
+      pi[pool[i]] += q;
+      rec(pool.slice(0, i).concat(pool.slice(i + 1)), left - 1, q);
+    }
+  };
+  rec(ids, k, 1);
+  return pi;
+}
+
+/**
+ * 'base' | 'charm' | 'mom' -> [{ tier, name, p (0..1), pct (one decimal %) }] rook -> leg.
+ * Per-card grade odds of a spin (SPEC 3.17): squad weights × the exact chance each card of the
+ * squad is among the 4 shown (weighted by grade, see drawCards). Ignores the rare fit-guarantee swap.
+ */
+export function oddsTable(mode = 'base') {
+  let squads = SQUADS;
+  let weights = SQUADS.map(() => 1);
+  if (mode === 'charm') weights = CHARM_WEIGHTS.slice();
+  else if (mode === 'mom') { squads = MOM_SQUADS; weights = MOM_SQUADS.map(() => 1); }
+  const W = weights.reduce((a, b) => a + b, 0);
+  const acc = Object.fromEntries(TIERS.map((t) => [t.id, 0]));
+  squads.forEach((s, i) => {
+    const w = weights[i] / W;
+    const shown = Math.min(4, s.cardIds.length);
+    const momId = mode === 'mom' ? s.cardIds.find((id) => DB.byId[id].mom) : null;
+    let pi;
+    if (momId) {
+      // The MOM card is always one of the 4 shown cards; the other 3 come from the remaining 6.
+      pi = inclusionProbs(s.cardIds.filter((id) => id !== momId), shown - 1);
+      pi[momId] = 1;
+    } else {
+      pi = inclusionProbs(s.cardIds, shown);
+    }
+    for (const [id, p] of Object.entries(pi)) acc[DB.byId[id].tier] += (w * p) / shown;
+  });
+  return TIERS.map((t) => ({ tier: t.id, name: t.name, p: acc[t.id], pct: Math.round(acc[t.id] * 1000) / 10 }));
+}
+
+// ---------------------------------------------------------------------------
+// 도감 best 7 (SPEC 3.13)
+// ---------------------------------------------------------------------------
+
+/** Greedy best team from owned cards: scarcest slots first, highest OVR that fits, no person twice. */
+export function albumBestTeam(save, formationId = '321') {
+  const formation = formationOf(formationId) || '321';
+  const f = FORMATIONS[formation];
+  const owned = ownedIds(save).map(cardOf);
+  const personsByPos = {};
+  for (const c of owned) {
+    if (!personsByPos[c.pos]) personsByPos[c.pos] = new Set();
+    personsByPos[c.pos].add(c.person);
+  }
+  const scarcity = (i) => (personsByPos[f.slots[i].pos] ? personsByPos[f.slots[i].pos].size : 0);
+  const order = f.slots.map((_, i) => i).sort((a, b) => scarcity(a) - scarcity(b) || a - b);
+  const byOvr = owned.slice().sort((a, b) => b.ovr - a.ovr);
+  const used = new Set();
+  const slots = Array(7).fill(null);
+  for (const i of order) {
+    const c = byOvr.find((x) => x.pos === f.slots[i].pos && !used.has(x.person));
+    if (c) {
+      slots[i] = c.id;
+      used.add(c.person);
+    }
+  }
+  const ts = teamStats(formation, slots);
+  return {
+    formation, slots, rating: ts.rating, avg: Math.round(ts.avg * 10) / 10, chem: ts.chem,
+    chemBonus: ts.chemBonus, filled: ts.filled, complete: ts.filled === 7, links: ts.links,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Backup codes: 'LDT1.' + base64url(utf-8 JSON)
+// ---------------------------------------------------------------------------
+
+const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+const B64_LOOKUP = Object.fromEntries([...B64].map((ch, i) => [ch, i]));
+
+function bytesToB64url(bytes) {
+  let out = '';
+  for (let i = 0; i < bytes.length; i += 3) {
+    const n = (bytes[i] << 16) | ((i + 1 < bytes.length ? bytes[i + 1] : 0) << 8) | (i + 2 < bytes.length ? bytes[i + 2] : 0);
+    out += B64[(n >> 18) & 63] + B64[(n >> 12) & 63];
+    if (i + 1 < bytes.length) out += B64[(n >> 6) & 63];
+    if (i + 2 < bytes.length) out += B64[n & 63];
+  }
+  return out;
+}
+
+function b64urlToBytes(str) {
+  const clean = str.replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_');
+  if (clean.length % 4 === 1) throw new Error('bad base64');
+  const out = [];
+  let buf = 0;
+  let bits = 0;
+  for (const ch of clean) {
+    const v = B64_LOOKUP[ch];
+    if (v === undefined) throw new Error('bad base64');
+    buf = ((buf << 6) | v) & 0xffffff;
+    bits += 6;
+    if (bits >= 8) {
+      bits -= 8;
+      out.push((buf >> bits) & 255);
+    }
+  }
+  return Uint8Array.from(out);
+}
+
+export function exportCode(save) {
+  return 'LDT1.' + bytesToB64url(new TextEncoder().encode(JSON.stringify(save)));
+}
+
+/** Save from a backup code, or null (never throws). */
+export function importCode(str) {
+  try {
+    if (typeof str !== 'string') return null;
+    const s = str.replace(/\s+/g, '');
+    if (s.slice(0, 5).toUpperCase() !== 'LDT1.') return null;
+    const json = new TextDecoder('utf-8', { fatal: true }).decode(b64urlToBytes(s.slice(5)));
+    return migrate(JSON.parse(json));
+  } catch {
+    return null;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// migrate: coerce / validate every field of a stored save. Never throws.
+// ---------------------------------------------------------------------------
+
+function formationOf(x) {
+  const id = typeof x === 'string' || typeof x === 'number' ? String(x) : '';
+  return hasOwn(FORMATIONS, id) && FORMATION_IDS.includes(id) ? id : null;
+}
+
+/**
+ * 7 valid card ids - else null. Used for finished teams (best, history, lastResult): those are
+ * records, so a card no longer has to fit its slot - positions in data.js can be corrected later
+ * (they were on 2026-12-17) and old records must survive that. Repeated cards are fine (SPEC 3.6).
+ * A draft in progress (migrateCurrent) still requires every placed card to fit.
+ */
+function validTeam(formation, rawIds) {
+  const f = FORMATIONS[formation];
+  const ids = list(rawIds);
+  if (!f || ids.length !== 7) return null;
+  const out = [];
+  for (let i = 0; i < 7; i++) {
+    const c = cardOf(ids[i]);
+    if (!c) return null;
+    out.push(c.id);
+  }
+  return out;
+}
+
+/**
+ * The official 9경기 시뮬레이션 stored on a finished team (SPEC 3.19 / 4.4):
+ * { seed: uint32, replaced: lab code, place: 1-4 }, or null when it is not a valid one.
+ */
+function migrateCup(raw) {
+  if (!isObj(raw)) return null;
+  const seed = toNum(get(raw, 'seed'));
+  const place = toNum(get(raw, 'place'));
+  const replaced = get(raw, 'replaced');
+  if (!Number.isInteger(seed) || seed < 0 || seed > 0xffffffff) return null;
+  if (!Number.isInteger(place) || place < 1 || place > 4) return null;
+  if (typeof replaced !== 'string' || !hasOwn(LAB, replaced)) return null;
+  return { seed, replaced, place };
+}
+
+function migrateTeamEntry(raw) {
+  if (!isObj(raw)) return null;
+  const formation = formationOf(get(raw, 'formation'));
+  const ids = formation && validTeam(formation, get(raw, 'ids'));
+  if (!ids) return null;
+  const ts = teamStats(formation, ids);
+  const entry = {
+    rating: int(get(raw, 'rating'), ts.rating, 0, 99),
+    avg: dec1(get(raw, 'avg'), Math.round(ts.avg * 10) / 10, 0, 99),
+    chem: int(get(raw, 'chem'), ts.chem, 0, 100),
+    formation, ids,
+    at: int(get(raw, 'at'), 0, 0, MAX),
+  };
+  // history[i].cup / best.cup: present only when valid (sim.cupOfficial adds it last, so a stored
+  // save keeps its key order through migrate and backup codes)
+  let cup = null;
+  try { cup = migrateCup(get(raw, 'cup')); } catch { cup = null; }
+  if (cup) entry.cup = cup;
+  return entry;
+}
+
+function uniqueStrings(rawList, allowed) {
+  const out = [];
+  for (const x of list(rawList)) {
+    if (typeof x !== 'string') continue;
+    if (allowed(x) && !out.includes(x)) out.push(x);
+  }
+  return out;
+}
+
+/** Coerces any stored value into a valid Save; null if `raw` is not an object. Never throws. */
+export function migrate(raw) {
+  try {
+    if (!isObj(raw)) return null;
+  } catch {
+    return null;
+  }
+  const s = newSave();
+  try {
+    attempt(() => {
+      s.rev = int(get(raw, 'rev'), 0, 0, MAX);
+      s.savedAt = int(get(raw, 'savedAt'), 0, 0, MAX);
+      s.coins = int(get(raw, 'coins'), 300, 0, 1e9);
+    });
+
+    attempt(() => {
+      const inv = get(raw, 'inv');
+      if (isObj(inv)) {
+        s.inv.reroll = int(get(inv, 'reroll'), 0, 0, 99999);
+        s.inv.charm = int(get(inv, 'charm'), 0, 0, 99999);
+        s.inv.mom = int(get(inv, 'mom'), 0, 0, 99999);
+        s.inv.pick = int(get(inv, 'pick'), 0, 0, 99999); // 카드 선택권 (DEC-0014); older saves: 0
+      }
+    });
+
+    attempt(() => {
+      const owned = get(raw, 'owned');
+      if (isObj(owned)) {
+        for (const k of Object.keys(owned)) {
+          if (!SQUAD_IDS.has(k)) continue;
+          const n = int(get(owned, k), 0, -1, MAX);
+          const mask = n > 0 ? n & 127 : 0;
+          if (mask) s.owned[k] = mask;
+        }
+      }
+    });
+
+    attempt(() => {
+      // vault (영구 소유, a key of the builds of 2026-12-18 before the 도감 became the permanent
+      // collection): same bitmask format, merged into the 도감 - the save keeps no vault key
+      const vault = get(raw, 'vault');
+      if (isObj(vault)) {
+        for (const k of Object.keys(vault)) {
+          if (!SQUAD_IDS.has(k)) continue;
+          const n = int(get(vault, k), 0, -1, MAX);
+          const mask = n > 0 ? n & 127 : 0;
+          if (mask) s.owned[k] = ((s.owned[k] | 0) | mask) & 127;
+        }
+      }
+    });
+
+    attempt(() => {
+      // copies: { [cardId]: n }, stored key order kept (byte-identical round trips); a count of
+      // 1..COPIES_MAX also puts the card in the 도감; 0 / junk counts are dropped (the card then
+      // keeps 1 copy below if owned says it is in the 도감)
+      const copies = get(raw, 'copies');
+      if (!isObj(copies)) return;
+      for (const k of Object.keys(copies)) {
+        const c = cardOf(k);
+        if (!c) continue;
+        const n = int(get(copies, k), 0, 0, COPIES_MAX);
+        if (n < 1) continue;
+        s.copies[c.id] = n;
+        s.owned[c.squad] = ((s.owned[c.squad] | 0) | (1 << CARD_IDX[c.id])) & 127;
+      }
+    });
+
+    attempt(() => {
+      // every card in the 도감 has at least 1 copy: an old save's owned (and vault) cards get 1 each
+      for (const c of CARDS) if (isOwned(s, c.id) && !hasOwn(s.copies, c.id)) s.copies[c.id] = 1;
+    });
+
+    attempt(() => {
+      // 강화 stars: { [cardId]: 1..ENH_MAX }, stored key order kept (byte-identical round trips); a
+      // level is clamped to 1..ENH_MAX (whole stars); 0 / junk / unknown ids are dropped, and so is the
+      // level of a card that is not in the 도감 (stars belong to a card the player holds)
+      const enh = get(raw, 'enh');
+      if (!isObj(enh)) return;
+      for (const k of Object.keys(enh)) {
+        const c = cardOf(k);
+        if (!c || !isOwned(s, c.id)) continue;
+        const n = int(get(enh, k), 0, 0, ENH_MAX);
+        if (n >= 1) s.enh[c.id] = n;
+      }
+    });
+
+    attempt(() => {
+      s.newIds = uniqueStrings(get(raw, 'newIds'), (id) => !!cardOf(id) && isOwned(s, id)).slice(0, DB.total);
+    });
+
+    attempt(() => {
+      const st = get(raw, 'settings');
+      if (isObj(st)) {
+        s.settings.sound = bool(get(st, 'sound'), true);
+        s.settings.fast = bool(get(st, 'fast'), false);
+        s.settings.formation = formationOf(get(st, 'formation')) || '321';
+      }
+    });
+
+    attempt(() => {
+      const st = get(raw, 'stats');
+      if (isObj(st)) {
+        for (const k of Object.keys(s.stats)) s.stats[k] = int(get(st, k), 0, 0, MAX);
+        s.stats.bestChem = Math.min(100, s.stats.bestChem);
+      }
+    });
+
+    attempt(() => {
+      const d = get(raw, 'daily');
+      if (isObj(d)) {
+        const last = get(d, 'last');
+        s.daily.last = typeof last === 'string' && DATE_KEY_RE.test(last) ? last : null;
+        s.daily.streak = s.daily.last ? int(get(d, 'streak'), 0, 0, 1e6) : 0;
+      }
+    });
+
+    attempt(() => {
+      const m = get(raw, 'missions');
+      if (!isObj(m)) return;
+      const date = get(m, 'date');
+      const ids = uniqueStrings(get(m, 'ids'), (id) => hasOwn(MISSION_BY_ID, id));
+      if (typeof date !== 'string' || !DATE_KEY_RE.test(date) || ids.length !== 3) return;
+      const rawProg = get(m, 'prog');
+      const prog = {};
+      const keys = isObj(rawProg) ? Object.keys(rawProg) : [];
+      for (const id of keys) { // keep the stored key order so round trips are byte-identical
+        if (!ids.includes(id)) continue;
+        const n = int(get(rawProg, id), 0, 0, MISSION_BY_ID[id].target);
+        if (n) prog[id] = n;
+      }
+      const claimed = uniqueStrings(get(m, 'claimed'), (id) => ids.includes(id));
+      s.missions = { date, ids, prog, claimed };
+    });
+
+    attempt(() => {
+      // 오늘의 스카우트 bought on a local date: kept for that date (buyFeatured starts a new list
+      // on another date); known card ids only
+      const sc = get(raw, 'scout');
+      if (!isObj(sc)) return;
+      const date = get(sc, 'date');
+      if (typeof date !== 'string' || !DATE_KEY_RE.test(date)) return;
+      s.scout = { date, ids: uniqueStrings(get(sc, 'ids'), (id) => !!cardOf(id)) };
+    });
+
+    // `exch` (DEC-0014's 사본 교환 day count, removed on 2026-12-19) is not read: like every key newSave
+    // does not have, an older save's exch is dropped here
+
+    attempt(() => {
+      s.ach.claimed = uniqueStrings(get(get(raw, 'ach'), 'claimed'), (id) => ACHIEVEMENT_DEFS.some((a) => a.id === id));
+    });
+
+    attempt(() => {
+      // 칭호 (DEC-0014): known titles only, each once, stored order kept (older saves: [])
+      s.titles = uniqueStrings(get(raw, 'titles'), (t) => TITLE_NAMES.includes(t));
+    });
+
+    attempt(() => {
+      // a claimed achievement always leaves its title (claimAchievement adds both): a missing one is added
+      // in achievement order, once - a save written by the game is never changed by this
+      for (const a of ACHIEVEMENT_DEFS) {
+        const t = rewardOf(a).rewardTitle;
+        if (t && s.ach.claimed.includes(a.id) && !s.titles.includes(t)) s.titles.push(t);
+      }
+    });
+
+    attempt(() => {
+      s.codes = uniqueStrings(list(get(raw, 'codes')).map((c) => (typeof c === 'string' ? c.trim().toUpperCase() : c)), (c) => hasOwn(CODES, c));
+    });
+
+    attempt(() => {
+      s.best = migrateTeamEntry(get(raw, 'best'));
+    });
+
+    attempt(() => {
+      // 베스트 XI: 7 known cards in a known formation; saves from before it existed start from best
+      const b = get(raw, 'bestXI');
+      const formation = isObj(b) ? formationOf(get(b, 'formation')) : null;
+      const slots = formation ? validTeam(formation, get(b, 'slots')) : null;
+      if (formation && slots) s.bestXI = { formation, slots, at: int(get(b, 'at'), 0, 0, MAX) };
+      else if (s.best) s.bestXI = { formation: s.best.formation, slots: s.best.ids.slice(), at: s.best.at || 0 };
+    });
+
+    attempt(() => {
+      s.history = list(get(raw, 'history')).map((h) => {
+        try { return migrateTeamEntry(h); } catch { return null; }
+      }).filter(Boolean).slice(0, HISTORY_MAX);
+    });
+
+    attempt(() => {
+      s.current = migrateCurrent(get(raw, 'current'));
+      const cur = s.current;
+      if (!cur) return;
+      // 도감: every card placed in a draft is in the 도감 (pick adds it). A draft saved before picks
+      // added copies (no freshIds key) counts each placed card now, once: freshIds is stored from
+      // here on, so a later migrate / backup import never counts it again. A newer draft only gets
+      // a card that is somehow missing from the 도감.
+      const legacy = !Array.isArray(cur.freshIds);
+      if (legacy) cur.freshIds = [];
+      for (const id of cur.slots) {
+        if (id === null || (!legacy && isOwned(s, id))) continue;
+        if (addCopy(s, id).isNew && !cur.freshIds.includes(id)) cur.freshIds.push(id);
+      }
+    });
+
+    attempt(() => {
+      s.lastResult = migrateResult(get(raw, 'lastResult'));
+    });
+
+    attempt(() => {
+      // playtest data (SPEC 3.13b): counters >= 0 (missing -> 0), 5 pack counts, a date key or null
+      const m = get(raw, 'metrics');
+      if (!isObj(m)) return;
+      const out = s.metrics;
+      for (const k of METRIC_COUNTS) out[k] = int(get(m, k), 0, 0, MAX);
+      const pg = list(get(m, 'packsByGrade'));
+      out.packsByGrade = out.packsByGrade.map((_, i) => int(pg[i], 0, 0, MAX));
+      const last = get(m, 'lastDay');
+      out.lastDay = typeof last === 'string' && DATE_KEY_RE.test(last) ? last : null;
+      // parts never exceed their whole (a hand-edited save could say so)
+      out.nonTopPicks = Math.min(out.nonTopPicks, out.picks);
+      out.timedDrafts = Math.min(out.timedDrafts, out.drafts);
+      out.draftsSawLegend = Math.min(out.draftsSawLegend, out.drafts);
+      out.enhWins = Math.min(out.enhWins, out.enhTries);
+      if (!out.timedDrafts) out.draftMs = 0;
+    });
+
+    attempt(() => {
+      // 거래소 ledger (trade-net.js normalizeLedger: strict, idempotent, never throws): valid entries
+      // kept in its canonical form (an entry holding escrow is never dropped); older saves get an empty one
+      s.trade = normalizeLedger(get(raw, 'trade'));
+    });
+
+    // finishDraft clears current and startDraft clears lastResult: both at once is inconsistent.
+    if (s.current && s.lastResult) s.lastResult = null;
+    return s;
+  } catch {
+    return s;
+  }
+}
+
+function migrateCurrent(rc) {
+  if (!isObj(rc)) return null;
+  const formation = formationOf(get(rc, 'formation'));
+  if (!formation) return null;
+  const f = FORMATIONS[formation];
+  const rawSlots = list(get(rc, 'slots'));
+  if (rawSlots.length !== 7) return null;
+  const slots = [];
+  for (let i = 0; i < 7; i++) {
+    const v = rawSlots[i];
+    if (v === null || v === undefined) { slots.push(null); continue; }
+    const c = cardOf(v);
+    // Repeated cards are allowed (SPEC 3.6); every placed card must still fit its slot.
+    if (!c || !fits(c.pos, f.slots[i].pos)) return null;
+    slots.push(c.id);
+  }
+  const cur = {
+    formation, slots,
+    freeRerolls: int(get(rc, 'freeRerolls'), 1, 0, 1),
+    charm: bool(get(rc, 'charm'), false),
+    roll: null,
+    spins: int(get(rc, 'spins'), 0, 0, MAX),
+  };
+  // Coins paid for this draft's spins (SPIN_COST each, nothing for a free spin or a reroll): an
+  // integer >= 0 that can never exceed every spin at full price. A draft saved before spins cost
+  // coins has no such key and gets 0 (its earlier spins were free).
+  cur.spinSpent = int(get(rc, 'spinSpent'), 0, 0, Math.min(MAX, cur.spins * SPIN_COST));
+  // Playtest data (H3 / H4), kept only when stored and valid: a draft started by an older build
+  // has neither key and simply is not timed (finishDraft checks startedAt).
+  const startedAt = int(get(rc, 'startedAt'), 0, 0, MAX);
+  if (startedAt > 0) cur.startedAt = startedAt;
+  const sawLegend = get(rc, 'sawLegend');
+  if (typeof sawLegend === 'boolean') cur.sawLegend = sawLegend;
+  // freshIds (cards new to the 도감 in this draft, SPEC 3.12): placed cards only, each once. A
+  // draft without the key comes from a build before picks added copies: migrate counts it.
+  let fresh = null;
+  try { fresh = get(rc, 'freshIds'); } catch { fresh = null; }
+  if (Array.isArray(fresh)) cur.freshIds = uniqueStrings(fresh, (id) => !!cardOf(id) && slots.includes(id));
+  const rr = get(rc, 'roll');
+  if (isObj(rr) && !isComplete(cur)) {
+    const sq = squadOf(get(rr, 'squad'));
+    const rawCards = list(get(rr, 'cards'));
+    if (sq && rawCards.length >= 1 && rawCards.length <= 4) {
+      const ids = [];
+      let ok = true;
+      for (const v of rawCards) {
+        const c = cardOf(v);
+        if (!c || c.squad !== sq.id || ids.includes(c.id)) { ok = false; break; }
+        ids.push(c.id);
+      }
+      const open = openPositions(cur);
+      // Keep the roll only if it cannot soft-lock the draft (something fits an open slot).
+      if (ok && ids.some((id) => open.has(DB.byId[id].pos))) {
+        cur.roll = { squad: sq.id, cards: ids, mom: bool(get(rr, 'mom'), false) };
+      }
+    }
+  }
+  return cur;
+}
+
+function migrateResult(lr) {
+  if (!isObj(lr)) return null;
+  const formation = formationOf(get(lr, 'formation'));
+  const ids = formation && validTeam(formation, get(lr, 'ids'));
+  if (!ids) return null;
+  const ts = teamStats(formation, ids);
+  const rc = get(lr, 'coins');
+  const coins = {
+    base: int(get(rc, 'base'), 0, 0, 1e7),
+    rating: int(get(rc, 'rating'), 0, 0, 1e7),
+    chem: int(get(rc, 'chem'), 0, 0, 1e7),
+    fresh: int(get(rc, 'fresh'), 0, 0, 1e7),
+    record: int(get(rc, 'record'), 0, 0, 1e7),
+  };
+  const total = coins.base + coins.rating + coins.chem + coins.fresh + coins.record;
+  const rawPen = get(lr, 'penalty');
+  let pen = null;
+  if (rawPen !== null && rawPen !== undefined && rawPen !== false) {
+    // Any trace of a taken penalty keeps it taken (not retryable).
+    const aim = int(get(rawPen, 'aim'), 1, 0, 2);
+    pen = {
+      aim,
+      dive: int(get(rawPen, 'dive'), 1, 0, 2),
+      goal: bool(get(rawPen, 'goal'), false),
+      miss: bool(get(rawPen, 'miss'), false),
+      bonus: int(get(rawPen, 'bonus'), 0, 0, 1e7),
+    };
+  }
+  const prev = get(lr, 'prevBest');
+  const out = {
+    formation, ids,
+    rating: int(get(lr, 'rating'), ts.rating, 0, 99),
+    avg: dec1(get(lr, 'avg'), Math.round(ts.avg * 10) / 10, 0, 99),
+    chem: int(get(lr, 'chem'), ts.chem, 0, 100),
+    chemBonus: int(get(lr, 'chemBonus'), ts.chemBonus, 0, 3),
+    coins, total,
+    newIds: uniqueStrings(get(lr, 'newIds'), (id) => ids.includes(id)),
+    isBest: bool(get(lr, 'isBest'), false),
+    prevBest: prev === null || prev === undefined ? null : int(prev, null, 0, 99),
+    moms: int(get(lr, 'moms'), ids.filter((id) => DB.byId[id].mom).length, 0, 7),
+    at: int(get(lr, 'at'), 0, 0, MAX),
+    penalty: pen,
+  };
+  // result.bestXI (this team became the 베스트 XI): kept when stored; results saved before the
+  // 베스트 XI existed have no such key and keep none. bestXIFrom (the 베스트 XI rating it replaced,
+  // 0 = none) only goes with bestXI true; results saved before it keep none.
+  const bx = get(lr, 'bestXI');
+  if (typeof bx === 'boolean') out.bestXI = bx;
+  if (bx === true) {
+    const from = int(get(lr, 'bestXIFrom'), -1, -1, 99);
+    if (from >= 0) out.bestXIFrom = from;
+  }
+  // result.spinSpent (the coins its spins cost): kept when stored as a number >= 0 (whole coins,
+  // at most SPIN_SPENT_MAX); results saved before spins cost coins have none and keep none.
+  const spent = toNum(get(lr, 'spinSpent'));
+  if (spent >= 0) out.spinSpent = Math.min(SPIN_SPENT_MAX, Math.floor(spent)) || 0;
+  return out;
+}
+
+// ---------------------------------------------------------------------------
+// 거래소 (online card trading; the user's request of 2026-12-18: "WIFI있을떄 되는 카드 거래도 만들어
+// (코인또는 카드로 교환, 예 : A카드 = B카드 +5000코인)"; docs/02-systems/card-trading.md, DEC-0011).
+// The protocol is trade-net.js (shared market documents, leases, the journal). This module owns the
+// save side only: save.trade (the journal; newSave / migrate above) and tradeBank, the moves of 도감
+// copies, 강화 stars and coins the protocol makes. Each move is all-or-nothing:
+//   has(save, items)   -> { ok: true } | { ok: false, reason }: may `items` leave the save now?
+//   take(save, items)  takes them out (into an offer's escrow, or a payment); throws when has() refuses
+//   give(save, items)  puts them in (a received card, a payment, a refund); throws for an unknown card,
+//                      a full copy count (COPIES_MAX) or coins past TRADE_COINS_MAX - never a silent
+//                      partial payout: the protocol then keeps its journal entry pending and retries
+//   take / give return undo(): it puts the save back exactly as it was before that move (trade-net runs
+//                      it when the step's commit fails); it throws instead of overwriting anything when the
+//                      save changed since the move, and when it already ran
+//   isCard(id)         a card id this game knows (trade-net's `isCard` option)
+// items = { card: cardId | null, coins: integer >= 0, enh?: 0..ENH_MAX } (trade-net's ITEMS: enh only with
+// a card; absent = 0). A received card is one more 도감 copy (addCopy: the NEW badge when it is new to
+// the 도감). Trade coins are moved, not earned (stats.coinsEarned stays).
+// 강화 stars travel with the card (the user's decisions of 2026-12-18: "이것도 거래에 보이게 즉(강화 등급도
+// 보이게)", "별도 함께 넘어감", "강화한 카드는 다르게 분류해서 해결해"): a card at ★L is ONE 강화 카드 (one copy
+// carrying the stars) and copies - 1 일반 사본.
+//   enh = L > 0 (강화째 팔기): the card must be at exactly ★L (a stale screen is refused); one copy leaves
+//     and the level goes to 0 - the stars are escrowed with it. The last copy may go this way.
+//   enh = 0 (사본만 팔기): a plain copy leaves, the stars stay - so the last copy of a 강화-ed card stays.
+//   give with enh = L: one more copy, and the level becomes the higher of the save's and L - the buyer
+//     ("받으면 ★3이 돼요" / "내 ★4가 더 높아서 그대로예요") and the refund of a cancelled or expired listing.
+// The last copy of a card never leaves while it is in the 베스트 XI (the documented rule) or in the draft
+// in progress (a placed card is always in the 도감 - migrate would add it back), stars or not.
+// tradeSellInfo / tradeReceiveInfo (after tradeBank) put the same rules in the screen's terms.
+// ---------------------------------------------------------------------------
+
+/** Most coins a save holds (migrate clamps save.coins to it): a give past it throws instead of losing coins. */
+const TRADE_COINS_MAX = 1e9;
+
+/** The Korean particle after "★n": n read 영 일 이 삼 사 오 육 칠 팔 구 ends in a consonant for 0 1 3 6 7 8. */
+const starJosa = (n, withFinal, without) => ([0, 1, 3, 6, 7, 8].includes(Math.abs(Math.trunc(n)) % 10) ? withFinal : without);
+
+const TRADE_MSG = {
+  item: '거래할 수 없는 항목이에요',
+  card: '알 수 없는 카드예요',
+  stars: `강화 단계는 카드 한 장에 0~${ENH_MAX} 사이의 정수여야 해요`, // trade-net's REASONS.badEnh
+  coins: '코인이 부족해요',
+  none: '도감에 없는 카드예요',
+  level: (n) => `★${n}${starJosa(n, '을', '를')} 함께 팔려면 지금 강화 단계가 ★${n}${starJosa(n, '이어야', '여야')} 해요`,
+  bestXI: '베스트 XI에 있는 카드의 마지막 한 장은 거래할 수 없어요',
+  draft: '드래프트 중인 팀에 있는 카드의 마지막 한 장은 거래할 수 없어요',
+  enh: '강화한 카드의 마지막 한 장은 사본만 팔 수 없어요',
+  full: `이 카드는 더 모을 수 없어요 (최대 ${COPIES_MAX}장)`,
+};
+
+/**
+ * { card: cardId | null, coins, enh } of trade items (enh 0 = a plain copy), or { error } (never throws).
+ * enh: absent / null = 0, else an integer 0..ENH_MAX, above 0 only with a card (trade-net's normItems).
+ */
+function tradeItems(items) {
+  if (!isObj(items)) return { error: TRADE_MSG.item };
+  const rawCard = get(items, 'card');
+  const rawCoins = get(items, 'coins');
+  const rawEnh = get(items, 'enh');
+  const coins = rawCoins === undefined || rawCoins === null ? 0 : rawCoins;
+  if (typeof coins !== 'number' || !Number.isSafeInteger(coins) || coins < 0) return { error: TRADE_MSG.item };
+  const enh = rawEnh === undefined || rawEnh === null ? 0 : rawEnh;
+  const enhOk = typeof enh === 'number' && Number.isInteger(enh) && enh >= 0 && enh <= ENH_MAX;
+  if (rawCard === undefined || rawCard === null || rawCard === '') {
+    return enhOk && enh === 0 ? { card: null, coins, enh: 0 } : { error: TRADE_MSG.stars };
+  }
+  const c = cardOf(rawCard);
+  if (!c) return { error: TRADE_MSG.card };
+  return enhOk ? { card: c.id, coins, enh: enh || 0 } : { error: TRADE_MSG.stars };
+}
+
+/** Why one copy of a card - with its stars when `stars` > 0 - may not leave the save now ('' = it may). */
+function tradeCardBlock(save, cardId, stars) {
+  const n = copiesOf(save, cardId);
+  if (n < 1) return TRADE_MSG.none;
+  const level = enhLevel(save, cardId);
+  if (stars > 0 && level !== stars) return TRADE_MSG.level(stars);
+  if (n > 1) return '';
+  const slots = (x) => (isObj(x) && Array.isArray(x.slots) ? x.slots : []);
+  if (slots(save.bestXI).includes(cardId)) return TRADE_MSG.bestXI;
+  if (slots(save.current).includes(cardId)) return TRADE_MSG.draft;
+  if (level > 0 && stars === 0) return TRADE_MSG.enh;
+  return '';
+}
+
+function tradeHas(save, items) {
+  try {
+    const it = tradeItems(items);
+    if (it.error) return { ok: false, reason: it.error };
+    if (!isObj(save)) return { ok: false, reason: TRADE_MSG.item };
+    const coins = get(save, 'coins');
+    if (it.coins > 0 && !(typeof coins === 'number' && coins >= it.coins)) return { ok: false, reason: TRADE_MSG.coins };
+    const why = it.card ? tradeCardBlock(save, it.card, it.enh) : '';
+    return why ? { ok: false, reason: why } : { ok: true };
+  } catch {
+    return { ok: false, reason: TRADE_MSG.item };
+  }
+}
+
+/** The parts of a save a bank move changes: coins and the 도감 (owned bits, copies, NEW badges, stars). */
+const TRADE_KEYS = ['coins', 'owned', 'copies', 'newIds', 'enh'];
+
+/** Those parts as they are now (the maps as text: key order included), to put back or to compare. */
+function tradeSnap(save) {
+  const had = TRADE_KEYS.filter((k) => hasOwn(save, k));
+  return { had, coins: save.coins, maps: JSON.stringify(had.map((k) => (k === 'coins' ? 0 : save[k]))) };
+}
+
+function tradeRestore(save, snap) {
+  const vals = JSON.parse(snap.maps);
+  for (const k of TRADE_KEYS) {
+    const i = snap.had.indexOf(k);
+    if (i < 0) delete save[k];
+    else save[k] = k === 'coins' ? snap.coins : vals[i];
+  }
+}
+
+const sameSnap = (a, b) => a.maps === b.maps && Object.is(a.coins, b.coins) && a.had.join() === b.had.join();
+
+/**
+ * Runs one bank move after every check passed; if a write still throws halfway (an exotic save),
+ * coins and the 도감 maps are put back as they were before rethrowing: all-or-nothing.
+ * Returns undo(): the save exactly as before the move (key order included), once, and only while those
+ * parts are still exactly as the move left them - otherwise it throws and changes nothing.
+ */
+function tradeMove(save, move) {
+  const before = tradeSnap(save);
+  let after;
+  try {
+    move();
+    after = tradeSnap(save);
+  } catch (e) {
+    try { tradeRestore(save, before); } catch { /* nothing more can be done */ }
+    throw e;
+  }
+  let undone = false;
+  return () => {
+    if (undone) throw new Error('tradeBank: this move was already undone');
+    if (!sameSnap(tradeSnap(save), after)) throw new Error('tradeBank: the save changed after this move, so it cannot be undone exactly');
+    tradeRestore(save, before);
+    undone = true;
+  };
+}
+
+/** Sets a card's stars (0 = no entry in save.enh, as migrate stores it). */
+function setStars(save, cardId, n) {
+  if (n > 0) {
+    if (!isObj(save.enh)) save.enh = {};
+    save.enh[cardId] = n;
+  } else if (isObj(save.enh) && hasOwn(save.enh, cardId)) {
+    delete save.enh[cardId];
+  }
+}
+
+/**
+ * The last copy tradeTake took out in this turn: { save, card, badge } (badge = its index in
+ * save.newIds then, -1 = it had none). trade-net undoes a step whose commit failed with the undo
+ * function take() returned (exact); a caller without it gives the same items back in the same turn,
+ * and that give then puts the NEW badge back exactly where it was (none if it had none) instead of
+ * adding a fresh one. Forgotten after the turn: a later refund is a new arrival.
+ */
+let lastTaken = null;
+const afterTurn = typeof queueMicrotask === 'function' ? queueMicrotask : (fn) => { Promise.resolve().then(fn); };
+
+/** One copy of a 도감 card out: the last one leaves the 도감 (owned bit, copies entry, NEW badge), as
+ *  migrate stores a save without it (a squad with no card left keeps no owned key). Returns the
+ *  lastTaken memo it left (null when copies stay). */
+function removeCopy(save, cardId) {
+  const c = cardOf(cardId);
+  const n = copiesOf(save, c.id);
+  if (n > 1) {
+    save.copies[c.id] = n - 1;
+    return null;
+  }
+  const mask = ((save.owned[c.squad] | 0) & ~(1 << CARD_IDX[c.id])) & 127;
+  if (mask) save.owned[c.squad] = mask;
+  else delete save.owned[c.squad];
+  if (isObj(save.copies)) delete save.copies[c.id];
+  const badge = Array.isArray(save.newIds) ? save.newIds.indexOf(c.id) : -1;
+  if (badge >= 0) save.newIds = save.newIds.filter((id) => id !== c.id);
+  const memo = { save, card: c.id, badge };
+  lastTaken = memo;
+  afterTurn(() => { if (lastTaken === memo) lastTaken = null; });
+  return memo;
+}
+
+/** One more copy (addCopy); the undo of a take in the same turn restores its NEW badge as it was. */
+function returnCopy(save, cardId) {
+  const memo = lastTaken && lastTaken.save === save && lastTaken.card === cardId && !isOwned(save, cardId) ? lastTaken : null;
+  addCopy(save, cardId);
+  if (!memo) return;
+  lastTaken = null;
+  const ids = save.newIds.filter((id) => id !== cardId);
+  if (memo.badge >= 0) ids.splice(Math.min(memo.badge, ids.length), 0, cardId);
+  save.newIds = ids;
+}
+
+function tradeTake(save, items) {
+  const h = tradeHas(save, items);
+  if (!h.ok) throw new Error(`tradeBank.take refused: ${h.reason}`);
+  const it = tradeItems(items);
+  let memo = null;
+  const undo = tradeMove(save, () => {
+    if (it.card) {
+      memo = removeCopy(save, it.card);
+      // 강화째: the stars leave with the copy (level 0). A card that left the 도감 keeps no stars (as
+      // migrate stores it; has() let its last copy go plain only at ★0).
+      if (it.enh > 0 || !isOwned(save, it.card)) setStars(save, it.card, 0);
+    }
+    if (it.coins) save.coins -= it.coins;
+  });
+  return () => {
+    undo();
+    if (memo && lastTaken === memo) lastTaken = null;
+  };
+}
+
+function tradeGive(save, items) {
+  const it = tradeItems(items);
+  if (it.error) throw new Error(`tradeBank.give refused: ${it.error}`);
+  const coins = isObj(save) ? get(save, 'coins') : NaN;
+  if (typeof coins !== 'number' || !Number.isFinite(coins)) throw new Error('tradeBank.give refused: the save has no coin count');
+  if (coins + it.coins > TRADE_COINS_MAX) throw new Error('tradeBank.give refused: the coins would pass the most a save holds');
+  if (it.card && copiesOf(save, it.card) >= COPIES_MAX) throw new Error(`tradeBank.give refused: ${it.card} already has ${COPIES_MAX} copies`);
+  return tradeMove(save, () => {
+    if (it.coins) save.coins = coins + it.coins;
+    if (it.card) {
+      const had = isOwned(save, it.card);
+      const own = enhLevel(save, it.card); // 0 when it is not in the 도감
+      returnCopy(save, it.card);
+      // the higher level wins; a card new to the 도감 has exactly the stars it came with
+      if (!had || it.enh > own) setStars(save, it.card, Math.max(own, it.enh));
+    }
+  });
+}
+
+/** The save-side moves of the 거래소 for trade-net.js (its `bank` option); see the section comment. */
+export const tradeBank = Object.freeze({
+  has: tradeHas,
+  take: tradeTake,
+  give: tradeGive,
+  isCard: (cardId) => !!cardOf(cardId),
+});
+
+/**
+ * A 도감 card in the 거래소's sell picker, classified as the user decided ("강화한 카드는 다르게 분류해서
+ * 해결해"): the 강화 카드 (one copy with its stars) and the 일반 사본 (the other copies). Never throws.
+ * { card, level, copies, base, gain, ovr, starred, plain } | null for an unknown id:
+ *   level / copies = the card's stars and copies now; base = its OVR, gain = OVR a star, ovr = with its stars
+ *   starred = 강화째 팔기 (★level 함께): null at ★0, else { items: { card, coins: 0, enh: level }, ok, reason }
+ *   plain   = 사본만 팔기 (★ 유지): { items: { card, coins: 0 }, ok, reason, count }, count = the 일반 사본
+ *             (the copies, less the 강화 카드 when the card has stars)
+ * ok / reason = tradeBank.has for those items (reason '' when ok): post them as `give` with the price.
+ */
+export function tradeSellInfo(save, cardId) {
+  try {
+    const c = cardOf(cardId);
+    if (!c) return null;
+    const level = enhLevel(save, c.id);
+    const copies = copiesOf(save, c.id);
+    const gain = enhGain(c.id);
+    const may = (items) => {
+      const h = tradeHas(save, items);
+      return { items, ok: h.ok, reason: h.ok ? '' : h.reason };
+    };
+    return {
+      card: c.id, level, copies, base: c.ovr, gain, ovr: c.ovr + level * gain,
+      starred: level > 0 ? may({ card: c.id, coins: 0, enh: level }) : null,
+      plain: { ...may({ card: c.id, coins: 0 }), count: Math.max(0, copies - (level > 0 ? 1 : 0)) },
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * What receiving the card of `items` (an offer's card: with its stars, or a plain copy) does to this
+ * save - a listing's preview (never throws). null when the items hold no card or are not valid, else
+ * { card, stars, base, gain, listedOvr, level, after, ovr, afterOvr, copies, afterCopies, isNew, full, next, note }
+ *   stars = the stars that come with it (0 = a plain copy); listedOvr = base + stars × gain (the card as listed)
+ *   level / ovr = this save's stars and 베스트 XI OVR of the card now; after / afterOvr = once received (the
+ *     higher level wins); copies / afterCopies the same for its copies; isNew = not in the 도감 yet
+ *   full = the 도감 already holds COPIES_MAX copies: nothing would come in (the payout would wait)
+ *   next = the 강화 attempt after that: { level: after + 1, copies, coins, more } (copies / coins = what it
+ *     uses, more = copies still missing for it) | null at ENH_MAX
+ *   note = the line to show: '받으면 ★3이 돼요' · '내 ★4가 더 높아서 그대로예요' · '내 ★3과 같아서 그대로예요' ·
+ *     '받으면 사본 +1 · 다음 ★3까지 사본 1장 더' · '받으면 사본 +1 · ★3 강화할 사본이 충분해요' ·
+ *     '받으면 사본 +1 · 최대 강화예요' · '처음 받는 카드예요 · 다음 ★1까지 사본 1장 더' · '이 카드는 더 모을 수 없어요 (최대 999장)'
+ */
+export function tradeReceiveInfo(save, items) {
+  try {
+    const it = tradeItems(items);
+    if (it.error || !it.card) return null;
+    const c = cardOf(it.card);
+    const gain = enhGain(c.id);
+    const level = enhLevel(save, c.id);
+    const copies = copiesOf(save, c.id);
+    const full = copies >= COPIES_MAX;
+    const after = full ? level : Math.max(level, it.enh);
+    const afterCopies = full ? copies : copies + 1;
+    const next = after < ENH_MAX
+      ? { level: after + 1, copies: ENH_COPIES[after], coins: ENH_COINS[after], more: Math.max(0, ENH_COPIES[after] + 1 - afterCopies) }
+      : null;
+    const star = (n, withFinal, without) => `★${n}${starJosa(n, withFinal, without)}`;
+    let note;
+    if (full) note = TRADE_MSG.full;
+    else if (it.enh > 0) {
+      if (level < it.enh) note = `받으면 ${star(it.enh, '이', '가')} 돼요`;
+      else if (level > it.enh) note = `내 ${star(level, '이', '가')} 더 높아서 그대로예요`;
+      else note = `내 ${star(level, '과', '와')} 같아서 그대로예요`;
+    } else {
+      const head = copies ? '받으면 사본 +1' : '처음 받는 카드예요';
+      if (!next) note = `${head} · 최대 강화예요`;
+      else if (next.more > 0) note = `${head} · 다음 ★${next.level}까지 사본 ${next.more}장 더`;
+      else note = `${head} · ★${next.level} 강화할 사본이 충분해요`;
+    }
+    return {
+      card: c.id, stars: it.enh, base: c.ovr, gain, listedOvr: c.ovr + it.enh * gain,
+      level, after, ovr: c.ovr + level * gain, afterOvr: c.ovr + after * gain,
+      copies, afterCopies, isNew: copies === 0, full, next, note,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The save's 거래소 journal for trade-net.js (its `ledger` option): save.trade. A save without one (a
+ * hand-made or older in-memory save) gets an empty one; a broken one gives null - trade-net then
+ * refuses with '거래 기록을 읽을 수 없어요' instead of dropping entries that hold escrow.
+ */
+export function tradeLedger(save) {
+  if (!isObj(save)) return null;
+  const L = get(save, 'trade');
+  if (L === undefined || L === null) {
+    save.trade = emptyLedger();
+    return save.trade;
+  }
+  return isObj(L) && Array.isArray(L.entries) ? L : null;
+}
+
