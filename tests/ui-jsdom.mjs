@@ -69,6 +69,7 @@ check('a fresh save boots into the new lobby with every button', async () => {
   assert.equal(t.view(), 'lobby');
   for (const id of ['lob-league', 'lob-coins', 'tile-album', 'tile-shop', 'tile-bestxi', 'tile-trade', 'tile-records', 'lob-star', 'tile-special', 'tile-tour', 'tile-stadium', 'tile-rewards', 'tile-missions', 'btn-start', 'tile-daily', 'tile-codes', 'tile-odds', 'tile-status', 'lob-set', 'lob-scout', 'lob-slots', 'lob-track']) assert.ok(t.$('#' + id), id);
   assert.match(t.$('#lob-league').textContent, /루키 리그/);
+  assert.ok(t.$('#hdr').classList.contains('is-lobby'), 'the header hides its coins in the lobby');
   assert.match(t.$('#btn-start').textContent, /플레이/);
   assert.match(t.$('#btn-start').textContent, /드림팀 드래프트/);
   assert.equal(t.d.querySelectorAll('#lob-slots .lob-slot').length, 4, 'four slots');
@@ -80,7 +81,7 @@ check('a fresh save boots into the new lobby with every button', async () => {
   assert.deepEqual([...t.d.querySelectorAll('.lob-stage > button')].map((b) => b.id), ['tile-records', 'tile-shop', 'tile-bestxi', 'tile-album', 'tile-trade', 'tile-special', 'tile-tour', 'tile-stadium']);
   t.click('#lob-set'); await sleep(30); assert.ok(t.d.querySelector('dialog[open]'), 'settings'); await t.dialogOk();
   assert.equal(t.view(), 'lobby');
-  t.click('#lob-track'); await sleep(20); assert.equal(t.view(), 'stadium'); t.click('#btn-home'); await sleep(20);
+  t.click('#lob-track'); await sleep(20); assert.equal(t.view(), 'stadium'); assert.ok(!t.$('#hdr').classList.contains('is-lobby'), 'and shows them again elsewhere'); t.click('#btn-home'); await sleep(20);
   t.click('#lob-scout'); await sleep(20); assert.equal(t.view(), 'shop'); t.click('#btn-home'); await sleep(20);
   assert.match(t.$('#tile-special').textContent, /종료까지/);
   noBad(t.$('#view').textContent, 'lobby');

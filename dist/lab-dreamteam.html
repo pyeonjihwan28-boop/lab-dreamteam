@@ -5231,6 +5231,8 @@ dialog.dlg:has(> .dlg-body > .dr-fpick) { width: min(640px, calc(100% - 32px)); 
    Poster palette; only transform / opacity move. */
 
 .lob-view { container: lobview / size; }
+/* one coin display in the lobby (the user's "코인 표시 왜 2개야??", 2026-12-19): the lobby bar's, not the header's */
+claude-header.is-lobby #hdr-coins { display: none; }
 .lob {
   --col: 76px;    /* the left buttons */
   --col-r: 76px;  /* the right buttons */
@@ -7898,6 +7900,8 @@ const lobbyView = {
   id: 'lobby',
   render(root) {
     root.classList.add('lob-view');
+    // the lobby's own top bar shows the coins (with the shop's +): the header's pill would be a second one
+    $('#hdr')?.classList.add('is-lobby');
     root.innerHTML = LB.lobbyHTML(app, lobbyCtx());
     root.onclick = (e) => LB.onLobbyClick(e, app, lobbyCtx());
     clearInterval(lobbyTick);
@@ -7909,6 +7913,7 @@ const lobbyView = {
   leave() {
     clearInterval(lobbyTick);
     lobbyTick = 0;
+    $('#hdr')?.classList.remove('is-lobby');
   },
 };
 views.lobby = lobbyView;

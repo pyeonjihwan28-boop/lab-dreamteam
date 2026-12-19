@@ -5,6 +5,8 @@
    Poster palette; only transform / opacity move. */
 
 .lob-view { container: lobview / size; }
+/* one coin display in the lobby (the user's "코인 표시 왜 2개야??", 2026-12-19): the lobby bar's, not the header's */
+claude-header.is-lobby #hdr-coins { display: none; }
 .lob {
   --col: 76px;    /* the left buttons */
   --col-r: 76px;  /* the right buttons */

@@ -1013,6 +1013,8 @@ const lobbyView = {
   id: 'lobby',
   render(root) {
     root.classList.add('lob-view');
+    // the lobby's own top bar shows the coins (with the shop's +): the header's pill would be a second one
+    $('#hdr')?.classList.add('is-lobby');
     root.innerHTML = LB.lobbyHTML(app, lobbyCtx());
     root.onclick = (e) => LB.onLobbyClick(e, app, lobbyCtx());
     clearInterval(lobbyTick);
@@ -1024,6 +1026,7 @@ const lobbyView = {
   leave() {
     clearInterval(lobbyTick);
     lobbyTick = 0;
+    $('#hdr')?.classList.remove('is-lobby');
   },
 };
 views.lobby = lobbyView;
