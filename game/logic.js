@@ -2,9 +2,10 @@
 // achievements, codes, odds and backup codes.
 // No DOM access. `rng` defaults to Math.random and `now` to new Date().
 // Every function that changes the game mutates the Save passed in; the shell commits it.
-// The 9경기 시뮬레이션 (SPEC 3.19): this module only owns its save schema (stats.cups / cupWins,
-// history[i].cup / best.cup) and the cupWin achievement. The cup itself lives in sim.js, which
-// imports this module - never import sim.js here.
+// The 경기장 리그 (SPEC 3.19, DEC-0016, 2026-12-19) replaced the 9경기 시뮬레이션: this module owns its save
+// schema (save.league, from league-data.js), its achievements and its two daily missions; the rules live
+// in league.js, which imports this module and sim.js - never import either here. The 9경기's old save
+// fields (stats.cups / cupWins, history[i].cup / best.cup) are kept as they were stored, read-only.
 // Playtest data (SPEC 3.13b, the design docs' hypotheses H1-H7): save.metrics is counted here,
 // where the events happen, through guarded helpers that can never break the game.
 // 도감 = the permanent card collection (the user's rule, 2026-12-18): every card the player gets -
@@ -25,6 +26,7 @@
 
 import { FORMATIONS, FORMATION_IDS, TIERS, TIER_WEIGHT, LAB, POS_NAME, fits, buildDB, hashStr, mulberry32 } from './data.js';
 import { emptyLedger, normalizeLedger } from './trade-net.js'; // 거래소: the save's trade ledger (no DOM, no imports)
+import { newLeague, normalizeLeague } from './league-data.js'; // 경기장 리그: the save's league state (no DOM, no imports)
 
 export const SAVE_VERSION = 1;
 
@@ -204,6 +206,7 @@ export function newSave(now) { // eslint-disable-line no-unused-vars -- signatur
     settings: { sound: true, fast: false, formation: '321' },
     metrics: newMetrics(),
     trade: emptyLedger(), // 거래소 journal { v: 1, entries: [] } of trade-net.js, see "거래소" at the end
+    league: newLeague(),  // 경기장 리그 (league-data.js): league, 트로피, used teams, the tournament in progress
   };
 }
 
@@ -1547,6 +1550,9 @@ export const MISSION_DEFS = [
   { id: 'pk', text: '페널티킥 성공', target: 1, reward: 100 },
   { id: 'sp', text: '카드 팩 구매 (아무 등급)', target: 1, reward: 100 },
   { id: 'l4', text: '한 연구실 선수 4명 이상으로 팀 완성', target: 1, reward: 150 },
+  // 경기장 리그 (DEC-0016, 2026-12-19): counted by noteLeagueMatch
+  { id: 'st1', text: '경기장 경기 출전', target: 1, reward: 100 },
+  { id: 'sw1', text: '경기장 경기 승리', target: 1, reward: 150 },
 ];
 const MISSION_BY_ID = Object.fromEntries(MISSION_DEFS.map((m) => [m.id, m]));
 
@@ -1614,7 +1620,14 @@ export const ACHIEVEMENT_DEFS = [
   { id: 'albAll', text: '도감 완성', target: DB.total, reward: 1500 },
   { id: 'mom4', text: `MOM 카드 ${MOM_CARD_IDS.length}장 모두 수집`, target: MOM_CARD_IDS.length, reward: 800 },
   { id: 'squad7', text: '한 스쿼드 7장 모두 수집', target: 7, reward: 300 },
-  { id: 'cupWin', text: '드림팀으로 우승', target: 1, reward: 300 },
+  // 토너먼트 우승 (the 9경기's 드림팀으로 우승 until 2026-12-19: the same id, so an old claim stays claimed)
+  { id: 'cupWin', text: '토너먼트 우승', target: 1, reward: 300 },
+  // 경기장 리그 (DEC-0016): the first win and the highest league reached (save.league.peak)
+  { id: 'lgWin', text: '경기장 첫 승', target: 1, reward: 100 },
+  { id: 'lgReg', text: '주전 리그 승격', target: 2, reward: 300 },
+  { id: 'lgAce', text: '에이스 리그 승격', target: 3, reward: 1000 },
+  { id: 'lgStar', text: '스타 리그 승격', target: 4, reward: 3000 },
+  { id: 'lgLeg', text: '레전드 리그 승격', target: 5, reward: 10000 },
   // 베스트 XI milestones (SPEC 3.12b): from the CURRENT 베스트 XI team rating (bestXIView)
   { id: 'bx85', text: '베스트 XI 평점 85 달성', target: 85, reward: 300 },
   { id: 'bx90', text: '베스트 XI 평점 90 달성', target: 90, reward: 800 },
@@ -1666,7 +1679,12 @@ function achievementProgress(save) {
   const squadMax = Math.max(0, ...SQUADS.map((s) => squadOwnedCount(save, s.id)));
   // an official cup won by a team still on record counts too (stats.cupWins is the main source)
   const wonOnRecord = [save.best, ...hist].some((h) => isObj(h) && isObj(h.cup) && h.cup.place === 1) ? 1 : 0;
-  const cupWins = Math.max(save.stats.cupWins | 0, wonOnRecord);
+  // 경기장 리그: tournaments won, matches won and the highest league reached (save.league)
+  const lg = isObj(save.league) ? save.league : null;
+  const lgStat = lg && isObj(lg.stat) ? lg.stat : {};
+  const lgPeak = lg ? Math.max(1, Math.min(5, Math.trunc(Number(lg.peak)) || 1)) : 1;
+  const lgWins = Math.max(0, Math.trunc(Number(lgStat.w)) || 0);
+  const cupWins = Math.max(save.stats.cupWins | 0, wonOnRecord, Math.max(0, Math.trunc(Number(lgStat.cw)) || 0));
   let bxRating = 0;
   try {
     const bx = bestXIView(save);
@@ -1675,6 +1693,7 @@ function achievementProgress(save) {
   const prog = {
     first: drafts, r82: bestRating, r86: bestRating, r90: bestRating, chem100: bestChem,
     alb30: owned, alb60: owned, albAll: owned, mom4: moms, squad7: squadMax, cupWin: cupWins,
+    lgWin: lgWins, lgReg: lgPeak, lgAce: lgPeak, lgStar: lgPeak, lgLeg: lgPeak,
   };
   for (const id of BEST_XI_GOAL_IDS) prog[id] = bxRating; // the 베스트 XI goals, 강화 included
   return prog;
@@ -1713,6 +1732,18 @@ export function claimAchievement(save, id) {
     if (!save.titles.includes(item.rewardTitle)) save.titles.push(item.rewardTitle);
   }
   return { ok: true, reward: item.reward, rewardItems: { ...item.rewardItems }, rewardTitle: item.rewardTitle, rewardText: item.rewardText };
+}
+
+/**
+ * 경기장 리그 (league.js calls it once per stadium / special / tournament match): today's missions st1
+ * (a match played) and sw1 (a match won).
+ */
+export function noteLeagueMatch(save, won, now) {
+  if (!save || typeof save !== 'object') return;
+  try {
+    track(save, 'st1', 1, now);
+    if (won === true) track(save, 'sw1', 1, now);
+  } catch { /* missions must never break a match */ }
 }
 
 /** Things to claim now: { daily (0|1), missions, achievements, total }. */
@@ -2191,6 +2222,15 @@ export function migrate(raw) {
       // 거래소 ledger (trade-net.js normalizeLedger: strict, idempotent, never throws): valid entries
       // kept in its canonical form (an entry holding escrow is never dropped); older saves get an empty one
       s.trade = normalizeLedger(get(raw, 'trade'));
+    });
+
+    attempt(() => {
+      // 경기장 리그 (league-data.js normalizeLeague: strict, idempotent, never throws); older saves start in
+      // the 루키 리그 with 0 트로피, and every finished team still in the history may play its 출전
+      s.league = normalizeLeague(get(raw, 'league'), (f, ids) => {
+        const formation = formationOf(f);
+        return formation ? validTeam(formation, ids) : null;
+      });
     });
 
     // finishDraft clears current and startDraft clears lastResult: both at once is inconsistent.

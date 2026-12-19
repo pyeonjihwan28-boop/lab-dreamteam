@@ -1,0 +1,642 @@
+// node tests/league.test.js - game/league.js + league-data.js: the 경기장 리그 (SPEC 3.19, DEC-0016).
+// The user's coin / trophy amounts pinned, league movement, the one-출전-per-draft rule, locks, the free
+// floor, specials by date, tournaments (offers, 갱신, rounds, prizes), migrate, and bot careers (printed).
+process.env.TZ = 'Asia/Seoul';
+
+import assert from 'node:assert/strict';
+import * as D from '../game/data.js';
+import * as L from '../game/logic.js';
+import * as G from '../game/league.js';
+import * as T from '../game/league-data.js';
+import * as S from '../game/sim.js';
+
+const db = D.buildDB();
+const tests = [];
+const test = (name, fn) => tests.push([name, fn]);
+const day = (y, m, d, h = 10, min = 0) => new Date(y, m - 1, d, h, min);
+const clone = (x) => JSON.parse(JSON.stringify(x));
+const NOW = day(2026, 12, 19);
+
+const TEAM_KH01 = ['KH01-0', 'KH01-1', 'KH01-4', 'KH01-3', 'KH01-5', 'KH01-6', 'KH01-2'];   // one squad: chem 100
+const TEAM_KL = ['KLB-0', 'KLB-1', 'KLB-2', 'KLB-3', 'KLB-4', 'KLB-5', 'KLB-6'];
+
+/** A finished draft of `ids` in formation 3-2-1 (cards must fit: positions are checked by finishDraft only for ids). */
+function finish(save, ids, now) {
+  const f = D.FORMATIONS['321'];
+  // put each card on a slot of its position
+  const slots = Array(7).fill(null);
+  const left = ids.slice();
+  f.slots.forEach((s, i) => {
+    const k = left.findIndex((id) => db.byId[id].pos === s.pos);
+    if (k >= 0) slots[i] = left.splice(k, 1)[0];
+  });
+  for (let i = 0; i < 7; i++) if (!slots[i]) slots[i] = left.shift();
+  L.startDraft(save, '321', now);
+  save.current.slots = slots;
+  const res = L.finishDraft(save, now);
+  assert.ok(res, 'finishDraft');
+  L.clearResult(save);
+  return res;
+}
+/** A lab's 기본 squad arranged for 3-2-1, whatever its positions (FW/MF may differ per lab). */
+function squadIds(squadId) {
+  return db.squadById[squadId].cardIds.slice();
+}
+let clock = NOW.getTime();
+const tick = () => new Date(clock += 60000);
+/** rng returning a fixed first value (the match seed), then a stream. */
+const seeded = (n) => D.mulberry32(n);
+
+/** Finds a seed whose stadium match ends in `want` for this save/team/stadium (does not change `save`). */
+function seedFor(save, at, id, want, now = NOW) {
+  for (let s = 1; s < 4000; s++) {
+    const copy = clone(save);
+    const r = G.playStadium(copy, at, id, seeded(s), now);
+    if (r.ok && r.result === want) return s;
+  }
+  throw new Error(`no seed for ${want} at ${id}`);
+}
+
+// ---------------------------------------------------------------------------
+
+test('the user\'s amounts (2026-12-19, "코인 량은 저거랑 똑같게") are pinned', () => {
+  assert.deepEqual(T.STADIUMS.map((s) => [s.lv, s.fee, s.coins, s.trophies]), [
+    [1, 25, 50, 50], [1, 250, 500, 500], [2, 1000, 2000, 2000], [2, 2000, 4000, 4000], [3, 4000, 8000, 8000],
+    [3, 8000, 16000, 16000], [4, 16000, 32000, 32000], [4, 25000, 50000, 50000], [5, 32000, 64000, 64000],
+  ]);
+  assert.deepEqual(T.SPECIALS.map((s) => [s.lv, s.fee, s.coins, s.trophies]), [
+    [4, 10000, 20000, 20000], [4, 10000, 20000, 20000], [5, 26000, 52000, 52000], [5, 30000, 0, 90000],
+  ]);
+  assert.deepEqual(T.CUPS.slice(0, 4).map((c) => [c.fee, ...c.miles]), [
+    [100, 50, 75, 150], [2500, 1250, 1875, 3750], [10000, 5000, 7500, 15000], [100000, 50000, 75000, 150000],
+  ]);
+  assert.deepEqual(T.CUPS.slice(4).map((c) => c.miles), [[75000, 100000, 225000], [100000, 125000, 250000]]);
+  assert.deepEqual(T.LEAGUES.map((l) => l.name), ['루키 리그', '주전 리그', '에이스 리그', '스타 리그', '레전드 리그']);
+  for (const s of [...T.STADIUMS, ...T.SPECIALS]) if (s.coins) assert.equal(s.coins, 2 * s.fee, `${s.id}: the prize is twice the fee`);
+  // every id unique, every stadium of a league that exists
+  const ids = [...T.STADIUMS, ...T.SPECIALS, ...T.CUPS].map((x) => x.id);
+  assert.equal(new Set(ids).size, ids.length);
+});
+
+test('newSave starts in the 루키 리그 with 0 트로피; leagueInfo', () => {
+  const s = L.newSave();
+  assert.deepEqual(s.league, T.newLeague());
+  const info = G.leagueInfo(s);
+  assert.equal(info.lv, 1);
+  assert.equal(info.name, '루키 리그');
+  assert.equal(info.trophies, 0);
+  assert.deepEqual(info.next, { lv: 2, name: '주전 리그', min: 1000 });
+  assert.equal(info.toNext, 1000);
+  assert.equal(info.relegAt, null);
+  assert.equal(info.progress, 0);
+  s.league.lv = 5; s.league.tr = 300000;
+  const top = G.leagueInfo(s);
+  assert.equal(top.next, null);
+  assert.equal(top.toNext, 0);
+  assert.equal(top.progress, 1);
+  assert.equal(top.relegAt, 200000);
+  assert.equal(G.relegationLine(2), 800);
+});
+
+test('one 출전 per finished draft: only teams in the history play, once', () => {
+  const s = L.newSave();
+  assert.equal(G.openTeam(s), null);
+  assert.deepEqual(G.playStadium(s, 123, 's1', seeded(1), NOW), { ok: false, reason: '출전할 팀이 없어요. 드래프트를 먼저 마쳐 주세요' });
+  const res = finish(s, TEAM_KH01, tick());
+  const t = G.openTeam(s);
+  assert.equal(t.at, res.at);
+  assert.equal(t.used, false);
+  assert.equal(G.openTeamCount(s), 1);
+  const coins = s.coins;
+  const r = G.playStadium(s, res.at, 's1', seeded(7), NOW);
+  assert.equal(r.ok, true);
+  assert.equal(s.coins, coins + r.coins);
+  assert.equal(G.openTeam(s), null);
+  assert.deepEqual(G.playStadium(s, res.at, 's1', seeded(8), NOW), { ok: false, reason: '이 팀은 이미 출전했어요' });
+  assert.equal(G.startCup(s, res.at, 't1', seeded(8), NOW).reason, '이 팀은 이미 출전했어요');
+  assert.deepEqual(s.league.used, [res.at]);
+  assert.equal(s.league.stat.p, 1);
+});
+
+test('win = prize coins + trophies, draw = the fee back, loss = the fee and that many trophies', () => {
+  const base = L.newSave();
+  const res = finish(base, TEAM_KH01, tick());
+  base.coins = 1000;
+  base.league.tr = 400;
+  for (const want of ['W', 'D', 'L']) {
+    const s = clone(base);
+    const r = G.playStadium(s, res.at, 's2', seeded(seedFor(s, res.at, 's2', want)), NOW);
+    assert.equal(r.result, want);
+    assert.equal(r.fee, 250);
+    if (want === 'W') {
+      assert.equal(s.coins, 1250); assert.equal(r.coins, 250); assert.equal(s.league.tr, 900); assert.equal(r.trophies, 500);
+      assert.ok(r.match.gf > r.match.ga);
+      assert.equal(s.league.stat.w, 1); assert.equal(s.league.stat.won, 500); assert.equal(s.league.stat.paid, 250);
+    } else if (want === 'D') {
+      assert.equal(s.coins, 1000); assert.equal(r.coins, 0); assert.equal(s.league.tr, 400); assert.equal(r.trophies, 0);
+      assert.equal(r.match.gf, r.match.ga);
+      assert.equal(s.league.stat.d, 1); assert.equal(s.league.stat.paid, 0);
+    } else {
+      assert.equal(s.coins, 750); assert.equal(r.coins, -250); assert.equal(s.league.tr, 150); assert.equal(r.trophies, -250);
+      assert.ok(r.match.gf < r.match.ga);
+      assert.equal(s.league.stat.l, 1); assert.equal(s.league.stat.paid, 250);
+    }
+    assert.equal(s.league.log.length, 1);
+    assert.deepEqual({ k: s.league.log[0].k, id: s.league.log[0].id, r: s.league.log[0].r, dc: s.league.log[0].dc, dt: s.league.log[0].dt },
+      { k: 's', id: 's2', r: want, dc: r.coins, dt: r.trophies });
+    assert.equal(r.after.trophies, s.league.tr);
+  }
+  // trophies never go below 0
+  const s = clone(base);
+  s.league.tr = 100;
+  const r = G.playStadium(s, res.at, 's2', seeded(seedFor(s, res.at, 's2', 'L')), NOW);
+  assert.equal(r.trophies, -100);
+  assert.equal(s.league.tr, 0);
+});
+
+test('the same seed gives the same match; the result is settled before it is returned', () => {
+  const base = L.newSave();
+  const res = finish(base, TEAM_KH01, tick());
+  const a = clone(base), b = clone(base);
+  const ra = G.playStadium(a, res.at, 's1', seeded(42), NOW);
+  const rb = G.playStadium(b, res.at, 's1', seeded(42), NOW);
+  assert.deepEqual(ra, rb);
+  assert.deepEqual(a, b);
+  // a reload (migrate of the stored save) keeps the settled result: the team cannot play again
+  const back = L.migrate(clone(a));
+  assert.deepEqual(back.league, a.league);
+  assert.equal(G.playStadium(back, res.at, 's1', seeded(43), NOW).reason, '이 팀은 이미 출전했어요');
+});
+
+test('locks: league, 베스트 XI rating, coins; the lowest stadium is free for a player who cannot pay', () => {
+  const s = L.newSave();
+  const res = finish(s, TEAM_KL, tick());
+  s.coins = 10;
+  const list = G.stadiumList(s);
+  assert.equal(list[0].open, true); assert.equal(list[0].fee, 0); assert.equal(list[0].free, true); assert.equal(list[0].canPay, true);
+  assert.equal(list[1].open, true); assert.equal(list[1].canPay, false);
+  assert.equal(list[2].open, false); assert.equal(list[2].lockText, '주전 리그부터 열려요');
+  assert.equal(G.playStadium(s, res.at, 's2', seeded(1), NOW).reason, '코인이 부족해요');
+  assert.equal(G.playStadium(s, res.at, 's3', seeded(1), NOW).reason, '주전 리그부터 열려요');
+  assert.equal(G.playStadium(s, res.at, 'zz', seeded(1), NOW).reason, '없는 경기장이에요');
+  // free entry at s1: a win still pays the prize, a loss costs no coins
+  const w = clone(s);
+  const rw = G.playStadium(w, res.at, 's1', seeded(seedFor(w, res.at, 's1', 'W')), NOW);
+  assert.equal(rw.fee, 0); assert.equal(w.coins, 60);
+  const l = clone(s);
+  const rl = G.playStadium(l, res.at, 's1', seeded(seedFor(l, res.at, 's1', 'L')), NOW);
+  assert.equal(rl.fee, 0); assert.equal(l.coins, 10);
+  // the 베스트 XI requirement of s8
+  s.league.lv = 4; s.league.tr = 70000; s.coins = 100000;
+  const bx = L.bestXIView(s).stats.rating;
+  assert.ok(bx < 90);
+  assert.equal(G.stadiumList(s)[7].lockText, `베스트 XI 평점 90부터 열려요 (지금 ${bx})`);
+  assert.equal(G.stadiumList(s)[6].open, true);
+});
+
+test('promotion at the next league\'s line, protection for 3 matches, relegation under 80 % of the line', () => {
+  const s = L.newSave();
+  s.coins = 1e6;
+  const play = (id, want) => {
+    const res = finish(s, TEAM_KH01, tick());
+    return G.playStadium(s, res.at, id, seeded(seedFor(s, res.at, id, want)), NOW);
+  };
+  s.league.tr = 900;
+  let r = play('s2', 'W');                       // 1,400 -> 주전 리그
+  assert.equal(r.promoted, 1); assert.equal(s.league.lv, 2); assert.equal(s.league.shield, 3); assert.equal(s.league.peak, 2);
+  assert.equal(r.before.lv, 1); assert.equal(r.after.lv, 2); assert.equal(s.league.stat.up, 1);
+  s.league.tr = 900;                             // under the line (800 is the line: 900 is safe)
+  r = play('s3', 'L');                           // 900 - 1,000 -> 0, protected
+  assert.equal(r.relegated, false); assert.equal(r.shieldUsed, true); assert.equal(s.league.lv, 2); assert.equal(s.league.shield, 2);
+  r = play('s1', 'D');
+  assert.equal(s.league.shield, 1);
+  r = play('s1', 'L');
+  assert.equal(s.league.shield, 0); assert.equal(s.league.lv, 2);
+  r = play('s1', 'L');                           // no protection left, under 800
+  assert.equal(r.relegated, true); assert.equal(s.league.lv, 1); assert.equal(s.league.stat.down, 1); assert.equal(s.league.peak, 2);
+  // a draw or a win under the line never relegates; a loss above the line neither
+  s.league.lv = 3; s.league.tr = 9000; s.league.shield = 0;
+  r = play('s1', 'L');
+  assert.equal(r.relegated, false); assert.equal(s.league.lv, 3);
+  s.league.tr = 7000;
+  r = play('s1', 'D');
+  assert.equal(r.relegated, false);
+  r = play('s1', 'W');
+  assert.equal(r.relegated, false); assert.equal(s.league.lv, 3);
+  // several leagues at once
+  s.league.lv = 1; s.league.tr = 0; s.league.shield = 0;
+  s.league.tr = 59000; s.league.lv = 3;
+  r = play('s6', 'W');
+  assert.equal(s.league.lv, 4); assert.equal(r.promoted, 1);
+});
+
+test('specials rotate by the local date, two days each, with a countdown', () => {
+  const ids = [];
+  for (let d = 1; d <= 16; d++) ids.push(G.currentSpecial(day(2027, 1, d, 12)).def.id);
+  for (let i = 0; i + 1 < ids.length; i++) {
+    // each id appears on exactly two consecutive days somewhere
+    assert.ok(T.SPECIALS.some((x) => x.id === ids[i]));
+  }
+  const runs = ids.join(',').replace(/(x\d)(,\1)+/g, (m) => `${m.split(',')[0]}*${m.split(',').length}`).split(',');
+  for (const r of runs.slice(1, -1)) assert.match(r, /^x\d\*2$/);
+  const order = runs.map((r) => r.slice(0, 2));
+  for (let i = 0; i + 1 < order.length; i++) {
+    const a = T.SPECIALS.findIndex((x) => x.id === order[i]);
+    assert.equal(order[i + 1], T.SPECIALS[(a + 1) % 4].id);
+  }
+  const cur = G.currentSpecial(day(2027, 1, 5, 23, 30));
+  assert.ok(cur.msLeft > 0 && cur.msLeft <= 2 * 86400000);
+  assert.equal(new Date(cur.endsAt).getHours(), 0);
+  assert.equal(G.countdownText(47 * 3600000 + 5 * 60000), '1일 23시간');
+  assert.equal(G.countdownText(5 * 3600000 + 12 * 60000), '5시간 12분');
+  assert.equal(G.countdownText(12 * 60000), '12분');
+  assert.equal(G.countdownText(20000), '1분 미만');
+  // only the special open now can be played
+  const s = L.newSave();
+  s.coins = 1e6; s.league.lv = 5; s.league.tr = 300000;
+  const res = finish(s, TEAM_KH01, tick());
+  const now = day(2027, 1, 5, 12);
+  const open = G.specialNow(s, now);
+  const other = T.SPECIALS.find((x) => x.id !== open.id && x.bx === 0);
+  assert.equal(G.playStadium(s, res.at, other.id, seeded(3), now).reason, '지금 열린 스페셜 경기장이 아니에요');
+  assert.equal(typeof open.left, 'string');
+});
+
+test('special twists: 5 대 5 fields five a side, 무승부 없음 never draws, 케미 2배, 트로피만', () => {
+  const mk = (id) => {
+    const s = L.newSave();
+    s.coins = 1e6; s.league.lv = 5; s.league.tr = 300000;
+    s.bestXI = { formation: '321', slots: TEAM_KH01.slice(), at: 1 };
+    for (const c of TEAM_KH01) { L.addCopy(s, c); s.enh[c] = 5; }
+    const res = finish(s, TEAM_KH01, tick());
+    // find a date on which this special is open
+    let now = null;
+    for (let d = 1; d <= 9; d++) if (G.currentSpecial(day(2027, 2, d)).def.id === id) { now = day(2027, 2, d); break; }
+    return { s, res, now };
+  };
+  {
+    const { s, res, now } = mk('x1');
+    const r = G.playStadium(s, res.at, 'x1', seeded(5), now);
+    assert.equal(r.ok, true);
+    assert.equal(r.team.players.length, 5); assert.equal(r.opp.players.length, 5);
+    assert.equal(r.team.players.filter((p) => p.pos === 'GK').length, 1);
+    assert.equal(r.kind, 'x');
+  }
+  {
+    const { s, res, now } = mk('x2');
+    for (let k = 1; k <= 60; k++) {
+      const c = clone(s);
+      const r = G.playStadium(c, res.at, 'x2', seeded(k), now);
+      assert.notEqual(r.result, 'D');
+      if (r.match.gf === r.match.ga) assert.ok(Array.isArray(r.match.pk));
+    }
+  }
+  {
+    const { s, res } = mk('x3');
+    const plain = G.teamPower(s, res.formation, res.ids);
+    const twice = G.teamPower(s, res.formation, res.ids, 'chem2');
+    assert.equal(twice.chemBonus, 2 * plain.chemBonus);
+    assert.ok(plain.chemBonus > 0);
+  }
+  {
+    const { s, res, now } = mk('x4');
+    const c = clone(s);
+    const r = G.playStadium(c, res.at, 'x4', seeded(seedFor(c, res.at, 'x4', 'W', now)), now);
+    assert.equal(r.coins, -30000); assert.equal(r.trophies, 90000);
+  }
+});
+
+test('the team plays with its 강화 stars (경기력), an unstarred team with its draft OVRs', () => {
+  const s = L.newSave();
+  const res = finish(s, TEAM_KH01, tick());
+  const plain = G.teamPower(s, res.formation, res.ids);
+  assert.deepEqual(plain.stars, [0, 0, 0, 0, 0, 0, 0]);
+  const ts = L.teamStats(res.formation, res.ids);
+  const expected = Math.round(res.ids.reduce((a, id) => a + Math.min(99, db.byId[id].ovr + ts.chemBonus), 0) / 7);
+  assert.equal(plain.power, expected);
+  for (const id of res.ids) s.enh[id] = 3;
+  const up = G.teamPower(s, res.formation, res.ids);
+  assert.deepEqual(up.stars, [3, 3, 3, 3, 3, 3, 3]);
+  assert.ok(up.power > plain.power);
+  assert.equal(G.finishedTeams(s)[0].power, up.power);
+});
+
+test('tournament offers: three prizes per cup, deterministic, replaced by 갱신 (one free a day, then 10 % of the fee)', () => {
+  for (const c of T.CUPS) {
+    const a = G.cupOffers(c.id, 0), b = G.cupOffers(c.id, 0);
+    assert.deepEqual(a, b);
+    assert.deepEqual(a.map((o) => o.kind), ['card', 'pack', 'item']);
+    assert.deepEqual(a.map((o) => o.mile), c.miles);
+    assert.equal(db.byId[a[0].cardId].tier, c.prizes[0].tier);
+    for (const o of a) assert.ok(o.text.length > 0);
+  }
+  const seen = new Set();
+  for (let n = 0; n < 30; n++) seen.add(G.cupOffers('t2', n)[0].cardId);
+  assert.ok(seen.size > 2, 'the offered card changes');
+  const s = L.newSave();
+  s.coins = 1000;
+  let list = G.cupList(s, NOW);
+  assert.equal(list[0].open, true); assert.equal(list[0].refreshFree, true); assert.equal(list[0].refreshCost, 10);
+  assert.equal(list[1].open, false); assert.equal(list[1].lockText, '주전 리그부터 열려요');
+  let r = G.refreshCup(s, 't1', NOW);
+  assert.deepEqual(r, { ok: true, cost: 0, offers: G.cupOffers('t1', 1) });
+  assert.equal(s.coins, 1000); assert.equal(s.league.cups.t1, 1);
+  r = G.refreshCup(s, 't1', NOW);
+  assert.equal(r.cost, 10); assert.equal(s.coins, 990); assert.equal(s.league.cups.t1, 2);
+  assert.equal(G.cupList(s, NOW)[0].refreshFree, false);
+  assert.equal(G.cupList(s, day(2026, 12, 20))[0].refreshFree, true);
+  assert.equal(G.refreshCup(s, 't2', NOW).reason, '주전 리그부터 열려요');
+  assert.equal(G.refreshCup(s, 'zz', NOW).reason, '없는 토너먼트예요');
+  s.coins = 5;
+  assert.equal(G.refreshCup(s, 't1', NOW).reason, '코인이 부족해요');
+});
+
+test('a tournament run: fee once, up to three knockout rounds, a prize and trophies per win, no trophies lost', () => {
+  const base = L.newSave();
+  base.coins = 5000;
+  const res = finish(base, TEAM_KH01, tick());
+  assert.equal(G.playCupRound(base, seeded(1), NOW).reason, '진행 중인 토너먼트가 없어요');
+  assert.equal(G.startCup(base, res.at, 't2', seeded(1), NOW).reason, '주전 리그부터 열려요');
+  const coins0 = base.coins;
+  const st = G.startCup(base, res.at, 't1', seeded(1), NOW);
+  assert.equal(st.ok, true);
+  assert.equal(base.coins, coins0 - 100);
+  assert.equal(base.league.stat.cp, 1);
+  assert.equal(G.cupRun(base).round, 1); assert.equal(G.cupRun(base).roundName, '8강');
+  assert.equal(G.refreshCup(base, 't1', NOW).reason, '진행 중인 토너먼트는 갱신할 수 없어요');
+  // a second team cannot start another cup while one runs
+  const res2 = finish(base, TEAM_KL, tick());
+  assert.equal(G.startCup(base, res2.at, 't1', seeded(2), NOW).reason, '진행 중인 토너먼트를 먼저 끝내 주세요');
+  const coinsRun = base.coins;   // after the second draft's reward
+
+  // walk every outcome tree with seeds: find a champion run and a first-round loss
+  const winSeed = (save) => { for (let k = 1; k < 3000; k++) { const c = clone(save); if (G.playCupRound(c, seeded(k), NOW).won) return k; } throw new Error('no win'); };
+  const loseSeed = (save) => { for (let k = 1; k < 3000; k++) { const c = clone(save); if (!G.playCupRound(c, seeded(k), NOW).won) return k; } throw new Error('no loss'); };
+
+  const champ = clone(base);
+  const offers = G.cupRun(champ).offers;
+  const copies0 = L.copiesOf(champ, offers[0].cardId);
+  const inv0 = clone(champ.inv);
+  let tr = 0;
+  for (let round = 1; round <= 3; round++) {
+    const r = G.playCupRound(champ, seeded(winSeed(champ)), NOW);
+    assert.equal(r.ok, true); assert.equal(r.won, true); assert.equal(r.round, round);
+    assert.equal(r.roundName, ['8강', '4강', '결승'][round - 1]);
+    assert.ok(r.match.gf > r.match.ga || Array.isArray(r.match.pk), 'a knockout win: more goals or penalties');
+    tr += r.trophies;
+    assert.equal(champ.league.tr, [50, 75, 150][round - 1]);
+    assert.equal(r.prize.kind, offers[round - 1].kind);
+    assert.equal(r.done, round === 3); assert.equal(r.champion, round === 3);
+  }
+  assert.equal(tr, 150);
+  assert.equal(L.copiesOf(champ, offers[0].cardId), copies0 + offers[0].n);
+  assert.equal(champ.inv[offers[2].key], inv0[offers[2].key] + offers[2].n);
+  assert.equal(champ.league.run, null);
+  assert.equal(champ.league.stat.cw, 1);
+  assert.equal(champ.league.cups.t1, 1, 'new prizes after a finished run');
+  assert.equal(champ.coins, coinsRun, 'tournaments pay no coins');
+  assert.equal(L.achievementList(champ).find((a) => a.id === 'cupWin').done, true);
+  assert.deepEqual(champ.league.log.map((e) => [e.k, e.rd, e.r, e.dc]), [['c', 3, 'W', 0], ['c', 2, 'W', 0], ['c', 1, 'W', -100]]);
+
+  const out = clone(base);
+  out.league.tr = 500;
+  const r = G.playCupRound(out, seeded(loseSeed(out)), NOW);
+  assert.equal(r.won, false); assert.equal(r.done, true); assert.equal(r.prize, null); assert.equal(r.trophies, 0);
+  assert.equal(out.league.tr, 500, 'a tournament loss costs no trophies');
+  assert.equal(out.league.run, null);
+  assert.equal(out.league.stat.cw, 0);
+  // the other team can now enter
+  assert.equal(G.startCup(out, res2.at, 't1', seeded(3), NOW).ok, true);
+});
+
+test('pack and card prizes go into the 도감 as copies', () => {
+  const s = L.newSave();
+  s.coins = 1e6; s.league.lv = 3; s.league.tr = 10000;
+  const res = finish(s, TEAM_KH01, tick());
+  for (const id of res.ids) s.enh[id] = 5;       // strong enough to win now and then
+  G.startCup(s, res.at, 't3', seeded(1), NOW);
+  const before = L.totalCopies(s);
+  let got = 0;
+  for (let k = 1; k < 400 && G.cupRun(s); k++) {
+    const r = G.playCupRound(s, seeded(k), NOW);
+    if (r.prize) {
+      got += r.prize.cards.length;
+      if (r.prize.kind === 'card') assert.equal(r.prize.cards.length, r.prize.n);
+      if (r.prize.kind === 'pack') assert.equal(r.prize.cards.length, 3 * r.prize.n);
+    }
+  }
+  assert.equal(L.totalCopies(s), before + got);
+});
+
+test('migrate: a league written by the game round-trips byte for byte; junk becomes a fresh league', () => {
+  const s = L.newSave();
+  s.coins = 1e6;
+  for (let i = 0; i < 30; i++) {
+    const res = finish(s, i % 2 ? TEAM_KH01 : TEAM_KL, tick());
+    if (i === 9) { s.league.lv = 2; s.league.tr = 5000; }
+    if (i % 5 === 4) {
+      if (G.startCup(s, res.at, 't1', seeded(i), NOW).ok) G.playCupRound(s, seeded(i + 100), NOW);
+    } else {
+      G.playStadium(s, res.at, i % 3 ? 's1' : 's2', seeded(i + 1), NOW);
+    }
+  }
+  G.refreshCup(s, 't1', NOW);
+  const stored = JSON.stringify(s);
+  const back = L.migrate(JSON.parse(stored));
+  assert.equal(JSON.stringify(back), stored);
+  assert.equal(JSON.stringify(L.migrate(JSON.parse(JSON.stringify(back)))), stored);
+  assert.ok(s.league.log.length <= T.LOG_MAX);
+  assert.ok(s.league.used.length <= T.USED_MAX);
+  // through a backup code
+  assert.equal(JSON.stringify(L.importCode(L.exportCode(s))), stored);
+
+  // old saves and junk
+  const old = JSON.parse(stored);
+  delete old.league;
+  assert.deepEqual(L.migrate(old).league, T.newLeague());
+  for (const junk of [null, 7, 'x', [], { lv: 99, tr: -5, peak: 'a', used: [1, 1, 'z', -3, 2], log: [{ k: 'q' }, null, { k: 's', id: 's1', r: 'W', gf: 2, ga: 1 }], run: { cup: 'zz' }, cups: { t1: 3, bad: 9 }, freeRefresh: 'yesterday', stat: { w: -4, p: '12' } }]) {
+    const m = L.migrate({ ...JSON.parse(stored), league: junk });
+    const g = m.league;
+    assert.ok(g.lv >= 1 && g.lv <= 5 && g.peak >= g.lv && g.tr >= 0 && g.run === null);
+    assert.deepEqual(Object.keys(g), Object.keys(T.newLeague()));
+    assert.equal(JSON.stringify(L.migrate(JSON.parse(JSON.stringify(m)))), JSON.stringify(m), 'idempotent');
+  }
+  const m = L.migrate({ ...JSON.parse(stored), league: { lv: 99, used: [1, 1, 'z', -3, 2], log: [{ k: 'q' }, { k: 's', id: 's1', r: 'W', gf: 2, ga: 1 }], cups: { t1: 3, bad: 9 }, stat: { w: -4, p: '12' } } });
+  assert.equal(m.league.lv, 5); assert.deepEqual(m.league.used, [1, 2]); assert.equal(m.league.log.length, 1);
+  assert.deepEqual(m.league.cups, { t1: 3 }); assert.equal(m.league.stat.w, 0); assert.equal(m.league.stat.p, 12);
+  // a run in progress survives a reload
+  const s2 = L.newSave();
+  s2.coins = 500;
+  const res = finish(s2, TEAM_KH01, tick());
+  G.startCup(s2, res.at, 't1', seeded(4), NOW);
+  const b2 = L.migrate(JSON.parse(JSON.stringify(s2)));
+  assert.deepEqual(b2.league.run, s2.league.run);
+  assert.equal(G.cupRun(b2).round, 1);
+});
+
+test('achievements and missions of the league', () => {
+  const s = L.newSave();
+  s.coins = 1e6;
+  const ach = (id) => L.achievementList(s).find((a) => a.id === id);
+  assert.equal(ach('lgWin').done, false);
+  const res = finish(s, TEAM_KH01, tick());
+  G.playStadium(s, res.at, 's1', seeded(seedFor(s, res.at, 's1', 'W')), NOW);
+  assert.equal(ach('lgWin').done, true);
+  assert.equal(ach('lgReg').done, false);
+  s.league.peak = 3;
+  assert.equal(ach('lgReg').done, true); assert.equal(ach('lgAce').done, true); assert.equal(ach('lgStar').done, false);
+  assert.equal(L.claimAchievement(s, 'lgAce').reward, 1000);
+  // an old 9경기 title still counts for cupWin
+  const old = L.newSave();
+  old.stats.cupWins = 1;
+  assert.equal(L.achievementList(old).find((a) => a.id === 'cupWin').done, true);
+  // missions: st1 / sw1 on a day that has them
+  let d = null;
+  for (let k = 1; k <= 60 && !d; k++) {
+    const t = L.newSave();
+    const ids = L.missionsToday(t, day(2027, 3, k)).map((m) => m.id);
+    if (ids.includes('st1') && ids.includes('sw1')) d = day(2027, 3, k);
+  }
+  if (d) {
+    const t = L.newSave();
+    t.coins = 1000;
+    const r = finish(t, TEAM_KH01, d);
+    L.missionsToday(t, d);
+    G.playStadium(t, r.at, 's1', seeded(seedFor(t, r.at, 's1', 'W', d)), d);
+    const ms = L.missionsToday(t, d);
+    assert.equal(ms.find((m) => m.id === 'st1').done, true);
+    assert.equal(ms.find((m) => m.id === 'sw1').done, true);
+  }
+});
+
+test('share text and the records summary', () => {
+  const s = L.newSave();
+  s.coins = 1000;
+  const res = finish(s, TEAM_KH01, tick());
+  const r = G.playStadium(s, res.at, 's2', seeded(seedFor(s, res.at, 's2', 'W')), NOW);
+  const text = G.matchShareText(r);
+  const lines = text.split('\n');
+  assert.equal(lines.length, 4);
+  assert.match(lines[0], /^\[연구실 드림팀\] 경기장 리그 · 기숙사 뒤 흙운동장 \d:\d 승$/);
+  assert.match(lines[1], /^상대 .+/);
+  assert.equal(lines[2], `코인 +250 · 트로피 +500 · 루키 리그 500`);
+  assert.equal(lines[3], '/// LAB FOOTBALL CUP');
+  assert.equal(G.matchShareText(null), '');
+  assert.equal(G.matchShareText({ ok: false }), '');
+  const sum = G.leagueSummary(s);
+  assert.equal(sum.stat.w, 1); assert.equal(sum.winRate, 100);
+  assert.equal(sum.log.length, 1);
+  assert.equal(sum.log[0].name, '기숙사 뒤 흙운동장'); assert.equal(sum.log[0].word, '승'); assert.equal(sum.log[0].coins, 250);
+  assert.deepEqual(G.leagueSummary(L.newSave()).log, []);
+  assert.equal(G.leagueSummary(L.newSave()).winRate, null);
+});
+
+test('coins are booked exactly: a long random career never prints or loses a coin', () => {
+  const rng = D.mulberry32(20261219);
+  const s = L.newSave();
+  s.coins = 3000;
+  let now = day(2027, 1, 1).getTime();
+  for (let i = 0; i < 300; i++) {
+    const res = finish(s, squadIds(db.squads[Math.floor(rng() * db.squads.length)].id), new Date(now += 3600000));
+    const before = s.coins;
+    const g0 = clone(s.league);
+    const open = G.stadiumList(s).filter((x) => x.open && x.canPay);
+    const pickCup = rng() < 0.2 && !G.cupRun(s);
+    if (pickCup) {
+      const cups = G.cupList(s, new Date(now)).filter((c) => c.open && c.canPay);
+      if (cups.length) {
+        const c = cups[Math.floor(rng() * cups.length)];
+        assert.equal(G.startCup(s, res.at, c.id, rng, new Date(now)).ok, true);
+        assert.equal(s.coins, before - c.fee);
+        while (G.cupRun(s)) {
+          const coins = s.coins;
+          G.playCupRound(s, rng, new Date(now));
+          assert.equal(s.coins, coins);
+        }
+        continue;
+      }
+    }
+    const st = open[Math.floor(rng() * open.length)];
+    const r = G.playStadium(s, res.at, st.id, rng, new Date(now));
+    assert.equal(r.ok, true);
+    assert.equal(s.coins, before + r.coins);
+    assert.equal(s.league.tr, g0.tr + r.trophies);
+    if (r.result === 'W') assert.equal(r.coins, st.coins - r.fee);
+    if (r.result === 'D') assert.equal(r.coins, 0);
+    if (r.result === 'L') assert.equal(r.coins, -r.fee);
+    assert.ok(s.coins >= 0);
+  }
+  const st = s.league.stat;
+  assert.equal(st.p, st.w + st.d + st.l);
+});
+
+// ---------------------------------------------------------------------------
+// Bot careers (printed): how far players get, and what the league does to coins
+// ---------------------------------------------------------------------------
+
+function draftBot(save, rng, now) {
+  L.startDraft(save, ['321', '312', '231', '222'][Math.floor(rng() * 4)], now);
+  for (let i = 0; i < 7; i++) {
+    L.spin(save, {}, rng);
+    let best = null;
+    for (const id of save.current.roll.cards) {
+      const slots = L.openSlotsFor(save, id);
+      if (slots.length && (!best || db.byId[id].ovr > db.byId[best.id].ovr)) best = { id, slot: slots[0] };
+    }
+    if (!best) { L.reroll(save, rng, now); i -= 1; if (!save.current.roll.cards.some((id) => L.openSlotsFor(save, id).length)) { save.current = null; return null; } continue; }
+    L.pick(save, best.id, best.slot);
+  }
+  const res = L.finishDraft(save, now);
+  L.clearResult(save);
+  return res;
+}
+
+const CAREERS = { cautious: null, bold: null };
+test('bot careers: 3 drafts a day for 30 days, nobody gets stuck', () => {
+  for (const style of ['cautious', 'bold']) {
+    const lv = [], coins = [], ups = [], downs = [];
+    for (let seed = 1; seed <= 40; seed++) {
+      const rng = D.mulberry32(seed * 7919);
+      const s = L.newSave();
+      let now = day(2027, 1, 1).getTime();
+      for (let d = 0; d < 30; d++) {
+        for (let k = 0; k < 3; k++) {
+          now += 3600000;
+          const res = draftBot(s, rng, new Date(now));
+          if (!res) continue;
+          const open = G.stadiumList(s).filter((x) => x.open && x.canPay);
+          assert.ok(open.length > 0, 'the lowest stadium is always open');
+          // cautious: the highest stadium whose fee is at most 10 % of the coins; bold: 50 %
+          const share = style === 'cautious' ? 0.1 : 0.5;
+          const ok = open.filter((x) => x.fee <= s.coins * share);
+          const st = ok.length ? ok[ok.length - 1] : open[0];
+          const r = G.playStadium(s, res.at, st.id, rng, new Date(now));
+          assert.equal(r.ok, true);
+        }
+        now = day(2027, 1, 2 + d).getTime();
+      }
+      lv.push(s.league.lv); coins.push(s.coins); ups.push(s.league.stat.up); downs.push(s.league.stat.down);
+    }
+    const med = (a) => a.slice().sort((x, y) => x - y)[Math.floor(a.length / 2)];
+    CAREERS[style] = { lv: med(lv), lvMax: Math.max(...lv), coins: med(coins), coinsMin: Math.min(...coins), ups: med(ups), downs: med(downs) };
+  }
+});
+
+// ---------------------------------------------------------------------------
+
+let failed = 0;
+for (const [name, fn] of tests) {
+  try {
+    fn();
+    console.log(`ok   ${name}`);
+  } catch (err) {
+    failed += 1;
+    console.log(`FAIL ${name}`);
+    console.log(err && err.stack ? err.stack.split('\n').slice(0, 12).join('\n') : err);
+  }
+}
+for (const [style, c] of Object.entries(CAREERS)) {
+  if (c) console.log(`Career (${style}, no 강화, 90 drafts in 30 days, 40 players): league median ${c.lv} (max ${c.lvMax}), coins median ${c.coins} (min ${c.coinsMin}), promotions ${c.ups}, relegations ${c.downs}`);
+}
+console.log(`\nleague.test.js: ${tests.length - failed}/${tests.length} tests passed`);
+if (failed) process.exitCode = 1;

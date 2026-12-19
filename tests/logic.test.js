@@ -215,10 +215,16 @@ test('newSave is the SPEC starting save', () => {
     titles: [], // 칭호 (DEC-0014)
     settings: { sound: true, fast: false, formation: '321' },
     metrics: NEW_METRICS,
-    trade: { v: 1, entries: [] }, // 거래소 journal (trade-net.js emptyLedger), the last key
+    trade: { v: 1, entries: [] }, // 거래소 journal (trade-net.js emptyLedger)
+    // 경기장 리그 (DEC-0016, 2026-12-19; league-data.js newLeague), the last key
+    league: {
+      v: 1, lv: 1, peak: 1, tr: 0, shield: 0, used: [],
+      stat: { p: 0, w: 0, d: 0, l: 0, up: 0, down: 0, cp: 0, cw: 0, won: 0, paid: 0 },
+      log: [], run: null, cups: {}, freeRefresh: null,
+    },
   });
   assert.deepEqual(Object.keys(s), ['v', 'rev', 'savedAt', 'coins', 'inv', 'owned', 'copies', 'enh', 'newIds', 'current', 'lastResult', 'best', 'bestXI',
-    'history', 'stats', 'daily', 'missions', 'scout', 'ach', 'codes', 'titles', 'settings', 'metrics', 'trade'], 'key order (byte-identical round trips)');
+    'history', 'stats', 'daily', 'missions', 'scout', 'ach', 'codes', 'titles', 'settings', 'metrics', 'trade', 'league'], 'key order (byte-identical round trips)');
   assert.deepEqual(Object.keys(s.inv), ['reroll', 'charm', 'mom', 'pick']);
   assert.equal('vault' in s, false, 'the 영구 소유 vault is gone: the 도감 is the permanent collection');
   assert.equal(L.newSave().settings.formation, D.DEFAULT_FORMATION);
@@ -1570,8 +1576,9 @@ test('daily reward: streak across dates, 7-day cycle, reset after a gap', () => 
 
 test('missions: 3 per local date, deterministic, roll over, track and claim once', () => {
   const ids = L.MISSION_DEFS.map((m) => m.id);
-  assert.deepEqual(ids, ['d1', 'd3', 'r82', 'c50', 's2', 'm1', 'rr', 'pk', 'sp', 'l4']);
-  assert.deepEqual(L.MISSION_DEFS.map((m) => [m.target, m.reward]), [[1, 80], [3, 200], [1, 150], [1, 150], [2, 120], [1, 200], [1, 60], [1, 100], [1, 100], [1, 150]]);
+  // st1 / sw1: the 경기장 리그's two (DEC-0016, 2026-12-19; tests/league.test.js plays them)
+  assert.deepEqual(ids, ['d1', 'd3', 'r82', 'c50', 's2', 'm1', 'rr', 'pk', 'sp', 'l4', 'st1', 'sw1']);
+  assert.deepEqual(L.MISSION_DEFS.map((m) => [m.target, m.reward]), [[1, 80], [3, 200], [1, 150], [1, 150], [2, 120], [1, 200], [1, 60], [1, 100], [1, 100], [1, 150], [1, 100], [1, 150]]);
   const seen = new Set();
   let changes = 0;
   let prev = null;
@@ -1726,9 +1733,9 @@ test('achievements: computed from best / stats / 도감, claim once', () => {
   const s = L.newSave();
   let list = L.achievementList(s);
   // SPEC 3.14 + cupWin + the 베스트 XI goals; DEC-0014 (2026-12-18) added bx97 ... bx119, rewarded with items
-  assert.deepEqual(list.map((a) => a.id), ['first', 'r82', 'r86', 'r90', 'chem100', 'alb30', 'alb60', 'albAll', 'mom4', 'squad7', 'cupWin', 'bx85', 'bx90', 'bx95',
+  assert.deepEqual(list.map((a) => a.id), ['first', 'r82', 'r86', 'r90', 'chem100', 'alb30', 'alb60', 'albAll', 'mom4', 'squad7', 'cupWin', 'lgWin', 'lgReg', 'lgAce', 'lgStar', 'lgLeg', 'bx85', 'bx90', 'bx95',
     ...BX_NEW.map(([id]) => id)]);
-  assert.deepEqual(list.map((a) => a.reward), [100, 200, 500, 1000, 500, 200, 500, 1500, 800, 300, 300, 300, 800, 2000, ...BX_NEW.map(() => 0)]);
+  assert.deepEqual(list.map((a) => a.reward), [100, 200, 500, 1000, 500, 200, 500, 1500, 800, 300, 300, 100, 300, 1000, 3000, 10000, 300, 800, 2000, ...BX_NEW.map(() => 0)]);
   assert.deepEqual(L.BEST_XI_GOAL_IDS, ['bx85', 'bx90', 'bx95', 'bx97', 'bx100', 'bx105', 'bx110', 'bx115', 'bx119']);
   // every row has the same reward fields; coin rewards read "+n 코인"
   for (const a of list) {
@@ -3919,6 +3926,7 @@ test('migrate: garbage and partial saves', () => {
     settings: { sound: true, fast: false, formation: '321' },
     metrics: NEW_METRICS,
     trade: { v: 1, entries: [] },
+    league: L.newSave().league, // 경기장 리그: a save without it starts a fresh league
   });
   byteSame(L.migrate(clone(m)), m, 'a migrated save migrates to itself, byte for byte');
   assert.deepEqual(Object.keys(m), Object.keys(L.newSave()), 'the same key order as newSave');
@@ -4221,11 +4229,11 @@ test('cup schema: stats.cups / cupWins and valid history[].cup / best.cup surviv
   assert.deepEqual([L.migrate(junk).stats.cups, L.migrate(junk).stats.cupWins], [0, 0]);
 });
 
-test('cupWin achievement (드림팀으로 우승 300): done at stats.cupWins >= 1, claim once, counted as claimable', () => {
+test('cupWin achievement (토너먼트 우승 300; the 9경기\'s 드림팀으로 우승 until 2026-12-19): done at stats.cupWins >= 1, claim once, counted as claimable', () => {
   const s = L.newSave();
   const ach = (save) => L.achievementList(save).find((a) => a.id === 'cupWin');
   assert.deepEqual(ach(s), {
-    id: 'cupWin', text: '드림팀으로 우승', target: 1, prog: 0, reward: 300, rewardItems: { mom: 0, pick: 0 }, rewardTitle: '', rewardText: '+300 코인', done: false, claimed: false,
+    id: 'cupWin', text: '토너먼트 우승', target: 1, prog: 0, reward: 300, rewardItems: { mom: 0, pick: 0 }, rewardTitle: '', rewardText: '+300 코인', done: false, claimed: false,
   });
   assert.deepEqual(L.claimAchievement(s, 'cupWin'), { ok: false, reward: 0, reason: '아직 달성하지 않았어요' });
   s.stats.cups = 3;

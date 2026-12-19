@@ -1,0 +1,211 @@
+// league-data.js - the 경기장 리그's tables and save schema (DEC-0016, the user's decisions of 2026-12-19).
+// No DOM and no imports: logic.js (newSave / migrate) and league.js (the rules) both read it.
+//
+// The 경기장 리그 replaces the 9경기 시뮬레이션: after a draft the finished team plays ONE match at a
+// stadium (입장료 in coins; win = 상금 coins + the same number of 트로피, draw = the fee back, loss = the fee
+// and that many 트로피 gone), 트로피 move the player up and down five leagues, 스페셜 경기장 open for two
+// days at a time with a rule twist, and 토너먼트 are three knockout rounds with three prizes.
+// The coin and trophy amounts are the user's ("코인 량은 저거랑 똑같게", 2026-12-19): never retune them
+// here without the user. Names, art and every other number are this game's own.
+
+const freeze = (o) => {
+  for (const v of Object.values(o)) if (v && typeof v === 'object') freeze(v);
+  return Object.freeze(o);
+};
+
+/** Leagues 1-5, named after the card grades. min = 트로피 to be promoted into it. */
+export const LEAGUES = freeze([
+  { lv: 1, id: 'rook', name: '루키 리그', en: 'ROOKIE', min: 0 },
+  { lv: 2, id: 'reg', name: '주전 리그', en: 'REGULAR', min: 1000 },
+  { lv: 3, id: 'ace', name: '에이스 리그', en: 'ACE', min: 10000 },
+  { lv: 4, id: 'star', name: '스타 리그', en: 'STAR', min: 60000 },
+  { lv: 5, id: 'leg', name: '레전드 리그', en: 'LEGEND', min: 250000 },
+]);
+export const LEAGUE_MAX = LEAGUES.length;
+/** A league is lost when the 트로피 fall under this share of its `min` (the buffer against flip-flopping). */
+export const RELEGATION_SHARE = 0.8;
+/** Matches after a promotion during which the player cannot be relegated. */
+export const PROMO_SHIELD = 3;
+
+/**
+ * The nine stadiums. fee -> prize coins + prize trophies are the user's amounts (2026-12-19).
+ * lv = the league that opens it; bx = the 베스트 XI rating it also asks for (0 = none; our stand-in for
+ * the reference's player level); opp = the opponent's mean OVR (league.js scales a lab squad to it).
+ * opp was set with the real match engine (2026-12-19, 4,000 matches each, drafted teams rated 82-86): a team
+ * without 강화 stars wins / draws / loses about 59/17/24 % at s1, 47/18/34 at s2, 40/18/41 at s3, 32/19/50 at s5,
+ * 26/16/58 at s6, 21/16/62 at s8 and 17/14/69 at s9; with +4 OVR of stars about 40/19/41 at s6, with +8 about
+ * 48/18/34 at s8 and 40/18/42 at s9 - the upper stadiums are for teams whose cards have stars.
+ */
+export const STADIUMS = freeze([
+  { id: 's1', lv: 1, name: '연구동 앞 잔디밭', fee: 25, coins: 50, trophies: 50, bx: 0, opp: 79, art: 'lawn' },
+  { id: 's2', lv: 1, name: '기숙사 뒤 흙운동장', fee: 250, coins: 500, trophies: 500, bx: 0, opp: 82, art: 'dirt' },
+  { id: 's3', lv: 2, name: '체육관 옆 풋살장', fee: 1000, coins: 2000, trophies: 2000, bx: 0, opp: 84, art: 'cage' },
+  { id: 's4', lv: 2, name: '학생회관 인조잔디 구장', fee: 2000, coins: 4000, trophies: 4000, bx: 0, opp: 85, art: 'turf' },
+  { id: 's5', lv: 3, name: '본관 앞 중앙 운동장', fee: 4000, coins: 8000, trophies: 8000, bx: 0, opp: 86, art: 'track' },
+  { id: 's6', lv: 3, name: '공학관 옥상 구장', fee: 8000, coins: 16000, trophies: 16000, bx: 0, opp: 88, art: 'roof' },
+  { id: 's7', lv: 4, name: '종합운동장 보조 구장', fee: 16000, coins: 32000, trophies: 32000, bx: 0, opp: 89, art: 'stand' },
+  { id: 's8', lv: 4, name: '종합운동장 주경기장', fee: 25000, coins: 50000, trophies: 50000, bx: 90, opp: 90, art: 'bowl' },
+  { id: 's9', lv: 5, name: '대학 연합 결승 경기장', fee: 32000, coins: 64000, trophies: 64000, bx: 95, opp: 92, art: 'final' },
+]);
+
+/**
+ * 스페셜 경기장: one is open at a time, SPECIAL_DAYS local days each, in this order (league.js currentSpecial).
+ * twist: 'five' (GK + the 4 strongest of each side play) · 'nodraw' (a draw goes to penalties) ·
+ * 'chem2' (the chemistry bonus counts twice) · 'glory' (no prize coins, 트로피 only).
+ */
+export const SPECIALS = freeze([
+  { id: 'x1', lv: 4, name: '옥상 풋살 코트', fee: 10000, coins: 20000, trophies: 20000, bx: 0, opp: 89, twist: 'five', twistName: '5 대 5', twistText: '골키퍼와 가장 강한 4명만 뛰어요', art: 'court' },
+  { id: 'x2', lv: 4, name: '야간 조명 경기', fee: 10000, coins: 20000, trophies: 20000, bx: 0, opp: 89, twist: 'nodraw', twistName: '무승부 없음', twistText: '비기면 승부차기로 끝까지 가요', art: 'night' },
+  { id: 'x3', lv: 5, name: '개교기념 더비', fee: 26000, coins: 52000, trophies: 52000, bx: 90, opp: 91, twist: 'chem2', twistName: '케미 2배', twistText: '케미 보너스가 두 배로 들어가요', art: 'derby' },
+  { id: 'x4', lv: 5, name: '명예의 전당 초청전', fee: 30000, coins: 0, trophies: 90000, bx: 95, opp: 92, twist: 'glory', twistName: '트로피만', twistText: '코인 상금 없이 트로피를 크게 걸어요', art: 'hall' },
+]);
+export const SPECIAL_DAYS = 2;
+
+/**
+ * 토너먼트: three knockout rounds with the same team. fee and the three 트로피 milestones (0.5x / 0.75x /
+ * 1.5x the fee, reached by winning round 1 / 2 / 3) are the user's amounts; t5 and t6 were paid in a
+ * premium currency in the reference, which this game does not have, so they take coins.
+ * prizes[k] is won with round k+1: { kind: 'card', tier, n } (n copies of one card of that grade, which
+ * card is part of the offer) · { kind: 'pack', grade, n } · { kind: 'item', pick: [[key, n], ...] } (one of them).
+ * opp = the three rounds' opponent mean OVR.
+ */
+export const CUPS = freeze([
+  { id: 't1', lv: 1, name: '새내기 컵', fee: 100, miles: [50, 75, 150], bx: 0, opp: [80, 82, 84],
+    prizes: [{ kind: 'card', tier: 'reg', n: 1 }, { kind: 'pack', grade: 1, n: 1 }, { kind: 'item', pick: [['reroll', 2], ['charm', 3]] }] },
+  { id: 't2', lv: 2, name: '연구실 컵', fee: 2500, miles: [1250, 1875, 3750], bx: 0, opp: [83, 84, 86],
+    prizes: [{ kind: 'card', tier: 'ace', n: 1 }, { kind: 'pack', grade: 3, n: 1 }, { kind: 'item', pick: [['mom', 2], ['reroll', 10]] }] },
+  { id: 't3', lv: 3, name: '단과대 컵', fee: 10000, miles: [5000, 7500, 15000], bx: 0, opp: [85, 86, 88],
+    prizes: [{ kind: 'card', tier: 'star', n: 2 }, { kind: 'pack', grade: 4, n: 2 }, { kind: 'item', pick: [['pick', 1], ['mom', 6]] }] },
+  { id: 't4', lv: 4, name: '총장배', fee: 100000, miles: [50000, 75000, 150000], bx: 0, opp: [87, 88, 90],
+    prizes: [{ kind: 'card', tier: 'leg', n: 3 }, { kind: 'pack', grade: 5, n: 5 }, { kind: 'item', pick: [['pick', 5]] }] },
+  { id: 't5', lv: 5, name: '연합 챔피언스 컵', fee: 150000, miles: [75000, 100000, 225000], bx: 95, opp: [88, 90, 92],
+    prizes: [{ kind: 'card', tier: 'leg', n: 4 }, { kind: 'pack', grade: 5, n: 8 }, { kind: 'item', pick: [['pick', 8]] }] },
+  { id: 't6', lv: 5, name: '레전드 초청 컵', fee: 200000, miles: [100000, 125000, 250000], bx: 100, opp: [89, 91, 93],
+    prizes: [{ kind: 'card', tier: 'leg', n: 5 }, { kind: 'pack', grade: 5, n: 10 }, { kind: 'item', pick: [['pick', 10]] }] },
+]);
+export const CUP_ROUNDS = freeze(['8강', '4강', '결승']);
+/** A paid 갱신 of a cup's offered prizes costs this share of its fee (one 갱신 a day is free). */
+export const CUP_REFRESH_SHARE = 0.1;
+
+export const LOG_MAX = 20;
+export const USED_MAX = 40;
+const TROPHY_MAX = 1e12;
+const COUNT_MAX = Number.MAX_SAFE_INTEGER;
+
+const STAT_KEYS = ['p', 'w', 'd', 'l', 'up', 'down', 'cp', 'cw', 'won', 'paid'];
+
+/** A fresh save.league. */
+export function newLeague() {
+  return {
+    v: 1,
+    lv: 1,            // current league 1..5
+    peak: 1,          // the highest league reached
+    tr: 0,            // 트로피
+    shield: 0,        // matches of promotion protection left
+    used: [],         // `at` of the finished teams that already played their 출전 (newest first)
+    // p matches · w / d / l · up promotions · down relegations · cp cup runs · cw cups won · won prize coins · paid fees
+    stat: { p: 0, w: 0, d: 0, l: 0, up: 0, down: 0, cp: 0, cw: 0, won: 0, paid: 0 },
+    log: [],          // the last LOG_MAX matches, newest first (league.js writes them)
+    run: null,        // the tournament in progress
+    cups: {},         // { [cupId]: n } how many times its offers were replaced (갱신 or a finished run)
+    freeRefresh: null, // the local date the free 갱신 was used
+  };
+}
+
+const isObj = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
+function get(o, k) {
+  try { return o == null ? undefined : o[k]; } catch { return undefined; }
+}
+function int(x, def, lo, hi) {
+  const n = typeof x === 'number' ? x : typeof x === 'string' && x.trim() !== '' ? Number(x) : NaN;
+  if (!Number.isFinite(n)) return def;
+  return Math.min(hi, Math.max(lo, Math.trunc(n)));
+}
+const has = (list, id) => list.some((x) => x.id === id);
+const DATE_KEY_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+function normLog(raw) {
+  if (!isObj(raw)) return null;
+  const k = get(raw, 'k');
+  const id = get(raw, 'id');
+  const table = k === 's' ? STADIUMS : k === 'x' ? SPECIALS : k === 'c' ? CUPS : null;
+  if (!table || typeof id !== 'string' || !has(table, id)) return null;
+  const r = get(raw, 'r');
+  if (r !== 'W' && r !== 'D' && r !== 'L') return null;
+  const opp = get(raw, 'opp');
+  const out = {
+    t: int(get(raw, 't'), 0, 0, COUNT_MAX), k, id,
+    opp: typeof opp === 'string' && opp.length <= 12 && /^[A-Z0-9]+$/.test(opp) ? opp : '',
+    r,
+    gf: int(get(raw, 'gf'), 0, 0, 99), ga: int(get(raw, 'ga'), 0, 0, 99),
+    pk: null,
+    dc: int(get(raw, 'dc'), 0, -1e9, 1e9), dt: int(get(raw, 'dt'), 0, -TROPHY_MAX, TROPHY_MAX),
+  };
+  const pk = get(raw, 'pk');
+  if (Array.isArray(pk) && pk.length === 2) out.pk = [int(pk[0], 0, 0, 99), int(pk[1], 0, 0, 99)];
+  if (k === 'c') out.rd = int(get(raw, 'rd'), 1, 1, CUP_ROUNDS.length);
+  return out;
+}
+
+/**
+ * The tournament in progress: { cup, at, n, formation, ids, won, seed } or null. formation / ids are checked
+ * by the caller's `teamOk(formation, ids)` (logic.js knows the cards), which returns the clean ids or null.
+ */
+function normRun(raw, teamOk) {
+  if (!isObj(raw)) return null;
+  const cup = get(raw, 'cup');
+  if (typeof cup !== 'string' || !has(CUPS, cup)) return null;
+  const formation = get(raw, 'formation');
+  const ids = typeof teamOk === 'function' ? teamOk(formation, get(raw, 'ids')) : null;
+  if (!ids) return null;
+  const won = int(get(raw, 'won'), 0, 0, CUP_ROUNDS.length);
+  if (won >= CUP_ROUNDS.length) return null; // a finished run is never stored
+  return {
+    cup, at: int(get(raw, 'at'), 0, 0, COUNT_MAX), n: int(get(raw, 'n'), 0, 0, COUNT_MAX),
+    formation: String(formation), ids, won, seed: int(get(raw, 'seed'), 0, 0, 0xffffffff),
+  };
+}
+
+/**
+ * Coerces any stored value into a valid save.league (never throws; a missing or broken one is a fresh
+ * league). Idempotent, and a league written by the game comes back with the same keys in the same order.
+ */
+export function normalizeLeague(raw, teamOk) {
+  const out = newLeague();
+  try {
+    if (!isObj(raw)) return out;
+    out.tr = int(get(raw, 'tr'), 0, 0, TROPHY_MAX);
+    out.lv = int(get(raw, 'lv'), 1, 1, LEAGUE_MAX);
+    out.peak = Math.max(out.lv, int(get(raw, 'peak'), out.lv, 1, LEAGUE_MAX));
+    out.shield = int(get(raw, 'shield'), 0, 0, PROMO_SHIELD);
+    const used = get(raw, 'used');
+    if (Array.isArray(used)) {
+      for (const x of used) {
+        const n = int(x, -1, -1, COUNT_MAX);
+        if (n >= 0 && !out.used.includes(n) && out.used.length < USED_MAX) out.used.push(n);
+      }
+    }
+    const st = get(raw, 'stat');
+    if (isObj(st)) for (const k of STAT_KEYS) out.stat[k] = int(get(st, k), 0, 0, COUNT_MAX);
+    const log = get(raw, 'log');
+    if (Array.isArray(log)) {
+      for (const e of log) {
+        let row = null;
+        try { row = normLog(e); } catch { row = null; }
+        if (row && out.log.length < LOG_MAX) out.log.push(row);
+      }
+    }
+    try { out.run = normRun(get(raw, 'run'), teamOk); } catch { out.run = null; }
+    const cups = get(raw, 'cups');
+    if (isObj(cups)) {
+      for (const k of Object.keys(cups)) {
+        if (!has(CUPS, k)) continue;
+        const n = int(get(cups, k), 0, 0, COUNT_MAX);
+        if (n > 0) out.cups[k] = n;
+      }
+    }
+    const fr = get(raw, 'freeRefresh');
+    out.freeRefresh = typeof fr === 'string' && DATE_KEY_RE.test(fr) ? fr : null;
+  } catch { /* keep what was read */ }
+  return out;
+}

@@ -470,6 +470,46 @@ export function simulateCup({ mode, dream = null, replaced = null, seed, chemBon
 }
 
 // ---------------------------------------------------------------------------
+// One match (the 경기장 리그, league.js; DEC-0016): the same engine, two teams, one seed.
+// ---------------------------------------------------------------------------
+
+/**
+ * A lab squad as an opponent (any edition: 'KHB', 'KH01', ...): its 7 cards, every OVR moved by `shift`
+ * (a whole number, any sign) and floored at 40. code 'OP'; name = the lab's short name, `label` = the edition.
+ */
+export function squadTeam(squadId, db = buildDB(), { shift = 0 } = {}) {
+  const squad = typeof squadId === 'string' && hasOwn(db.squadById, squadId) ? db.squadById[squadId] : null;
+  if (!squad) throw new Error(`squadTeam: unknown squad "${squadId}"`);
+  const lab = LAB[squad.lab];
+  const d = Number(shift);
+  const k = Number.isFinite(d) ? Math.round(d) : 0;
+  return {
+    code: 'OP', name: lab.name, short: lab.short, mark: lab.mark, color: lab.color, lab: lab.code, squad: squad.id, label: squad.label,
+    players: squad.cardIds.map((id) => {
+      const c = db.byId[id];
+      return { id: c.id, person: c.person, name: c.name, pos: c.pos, ovr: Math.max(40, c.ovr + k), lab: c.lab };
+    }),
+  };
+}
+
+/**
+ * One match between two teams ({ players: [{ id, name, pos, ovr }] }), drawn from mulberry32(seed) in
+ * playMatch's order. ko true = a draw goes to the shootout (pk and a winner). The home team is 'DT', the
+ * away team 'OP': { goals: { DT, OP }, pk: { DT, OP } | null, winner: 'DT' | 'OP' | null, scorers, mom, seed }.
+ */
+export function simulateMatch(home, away, seed, { ko = false } = {}) {
+  const ok = (t) => isObj(t) && Array.isArray(t.players) && t.players.length > 0 && t.players.every((p) => isObj(p) && Number.isFinite(Number(p.ovr)));
+  if (!ok(home) || !ok(away)) throw new Error('simulateMatch: need two teams with players');
+  const s = Number(seed);
+  if (!Number.isFinite(s)) throw new Error('simulateMatch: seed must be a number');
+  const seedU = s >>> 0;
+  const teams = { DT: home, OP: away };
+  const ctx = { teams, str: { DT: strength(home), OP: strength(away) } };
+  const m = playMatch(mulberry32(seedU), ctx, { no: '', stage: ko ? 'ko' : 'group', label: '' }, 'DT', 'OP');
+  return { goals: m.goals, pk: m.pk, winner: m.winner, scorers: m.scorers, mom: m.mom, seed: seedU };
+}
+
+// ---------------------------------------------------------------------------
 // Save-level functions (mutate the save; the UI then calls app.commit())
 // ---------------------------------------------------------------------------
 
