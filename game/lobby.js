@@ -7,8 +7,8 @@
 //   top     - left: the league (badge, name, 트로피 bar), 설정, 출석; right: 오늘의 스카우트, coins "+"
 //   stage   - left: 기록실, 상점, 베스트 XI stacked, then 도감 and 거래소 side by side; centre: the hero art
 //             with the 대표 선수; right: the 스페셜 경기장 banner with its countdown, 토너먼트, 경기장
-//   bottom  - left: the wide 보상 button with 미션 beside it; centre: four slots (the drafted teams that
-//             wait for their 출전); right: the league track above the big 플레이 button
+//   bottom  - left: the wide 보상 button with 미션 beside it; centre: four slots, the 승리 팩 보관함 (packs won
+//             in the stadiums, each opening after its grade's wait); right: the league track above 플레이
 //   links   - 쿠폰, 확률표, 대회 현황 (they have no place in the reference)
 // Every button is a stable element: a refresh only replaces the inside of the ones that changed, so
 // keyboard focus stays where it is.
@@ -52,8 +52,7 @@ function parts(app, x) {
   const info = G.leagueInfo(save);
   const sp = safe(() => G.specialNow(save, now), null);
   const run = safe(() => G.cupRun(save), null);
-  const teams = safe(() => G.finishedTeams(save), []) || [];
-  const waiting = teams.filter((t) => !t.used).length;
+  const waiting = safe(() => G.openTeamCount(save), 0);
   const claim = safe(() => L.claimableBreakdown(save, now), { daily: 0, missions: 0, achievements: 0, total: 0 });
   const ms = safe(() => L.missionsToday(save, now), []) || [];
   const owned = Number(safe(() => L.ownedCount(save), 0)) || 0;
@@ -114,20 +113,20 @@ function parts(app, x) {
   out['tile-rewards'] = `<span class="lob-ic" aria-hidden="true">${ic('gift', 28)}</span><span class="lob-rw-tx"><b>${claim.total ? '보상을 받으세요' : '보상'}</b><small>${claim.total ? esc(rewardBits.join(' · ')) : '출석 · 미션 · 업적'}</small></span>${badge(claim.total, `받을 보상 ${claim.total}개`)}`;
   out['tile-missions'] = `<span class="lob-ic" aria-hidden="true">${ic('mission', 28)}</span><span class="lob-nm">미션</span><span class="lob-ms-n">${ms.length ? `<b class="num">${ms.filter((m) => m.done).length}</b> / ${ms.length}` : ''}</span>`;
   out['btn-start'] = `<span class="lob-play-ic" aria-hidden="true">${ic(cta.glyph || 'play', 30)}</span><span class="lob-play-tx"><b>플레이</b><small>${esc(cta.label)}</small></span>`;
-  // the four slots: the drafted teams that wait for their 출전, newest first
-  const open = teams.filter((t) => !t.used);
+  // the four slots: the 승리 팩 보관함 (a won stadium match puts a pack here; it opens after its grade's wait)
+  const packs = safe(() => G.packSlots(save, now), []) || [];
+  const held = packs.filter(Boolean).length;
   let slots = '';
   for (let k = 0; k < SLOTS; k++) {
-    const t = open[k];
-    if (t && k === SLOTS - 1 && open.length > SLOTS) {
-      slots += `<button type="button" class="lob-slot is-more" id="lob-slot-${k}" data-at="${esc(t.at)}"><span class="lob-ic" aria-hidden="true">${ic('shirt', 22)}</span><b class="num">+${esc(open.length - SLOTS + 1)}</b><small>출전</small><span class="sr-only">출전을 기다리는 팀 ${esc(open.length - SLOTS + 1)}팀 더</span></button>`;
-    } else if (t) {
-      slots += `<button type="button" class="lob-slot" id="lob-slot-${k}" data-at="${esc(t.at)}"><span class="lob-ic" aria-hidden="true">${ic('shirt', 22)}</span><b class="num">${esc(t.rating)}</b><small>출전</small><span class="sr-only">평점 ${esc(t.rating)} 팀으로 경기장 출전</span></button>`;
+    const p = packs[k];
+    if (p) {
+      slots += `<button type="button" class="lob-slot is-g${esc(p.grade)}${p.ready ? ' is-ready' : ''}" id="lob-slot-${k}" data-slot="${k}"><span class="lob-ic" aria-hidden="true">${ic('pack', 24)}</span><b>${esc(p.name)}</b><small>${p.ready ? '열기' : esc(p.left)}</small>${p.ready ? '' : '<span class="sr-only"> 뒤에 열려요</span>'}</button>`;
     } else {
       slots += '<span class="lob-slot is-empty" aria-hidden="true"></span>';
     }
   }
-  out['lob-slots'] = `<span class="lob-slots-k">${open.length ? `출전 대기 ${esc(open.length)}팀` : '출전 대기 팀'}</span><span class="lob-slots-row">${slots}</span>${open.length ? '' : '<span class="sr-only">출전을 기다리는 팀이 없어요</span>'}`;
+  const full = held >= SLOTS;
+  out['lob-slots'] = `<span class="lob-slots-k${full ? ' is-full' : ''}">승리 팩 보관함 <b class="num">${esc(held)}</b> / ${SLOTS}${full ? ' · 꽉 찼어요' : ''}</span><span class="lob-slots-row">${slots}</span>${held ? '' : '<span class="sr-only">경기장에서 이기면 팩이 여기에 쌓여요</span>'}`;
   // the league track above 플레이
   out['lob-track'] = `<span class="lob-track-k">리그</span><span class="lob-track-row">${LEAGUES.map((d) => `<span class="lob-step${d.lv === info.lv ? ' is-on' : d.lv < info.lv ? ' is-done' : ''}"><span aria-hidden="true">${leagueBadgeSVG(d.lv, { size: 30 })}</span><small class="num">${esc(fmt(d.min))}</small></span>`).join('')}</span><span class="sr-only">지금 ${esc(info.name)}</span>`;
   out['lob-sub'] = esc(cta.sub || '');
@@ -202,6 +201,9 @@ export function refreshLobby(root, app, x) {
 
 /** Only the special's countdown (the lobby's timer calls it; a new special redraws its banner). */
 export function tickLobby(root, app, x) {
+  // the 보관함's countdowns (only a slot whose text changed is redrawn)
+  const slots = root.querySelector('#lob-slots');
+  if (slots && slots.querySelector('button.lob-slot:not(.is-ready)')) refreshLobby(root, app, x);
   const el = root.querySelector('#lob-sp-left');
   if (!el) return;
   const sp = safe(() => G.specialNow(app.save, app.now()), null);
@@ -211,12 +213,39 @@ export function tickLobby(root, app, x) {
   else el.textContent = sp.left;
 }
 
+/** A 보관함 slot: a pack still waiting says how long; a ready one opens (three cards into the 도감). */
+function openSlot(app, x, k) {
+  const slot = (safe(() => G.packSlots(app.save, app.now()), []) || [])[k];
+  if (!slot) return;
+  if (!slot.ready) {
+    app.sfx('click');
+    app.toast(`${slot.name}: ${slot.left} 뒤에 열 수 있어요`);
+    return;
+  }
+  const res = safe(() => G.openWinPack(app.save, k, Math.random, app.now()), null);
+  if (!res || !res.ok) { app.toast(res && res.reason ? res.reason : '팩을 열지 못했어요'); return; }
+  app.commit();
+  app.sfx('fanfare');
+  const cards = res.pack.map((p) => {
+    const c = db.byId[p.id];
+    if (!c) return '';
+    return `<li class="lob-pk-card"><span aria-hidden="true">${cardHTML(c, { size: 'sm' })}</span><b>${esc(c.name)}</b><small class="${p.isNew ? 'is-new' : ''}">${p.isNew ? '새 카드' : `한 장 더 · ×${esc(fmt(p.copies))}`}</small></li>`;
+  }).join('');
+  const fresh = res.pack.filter((p) => p.isNew).length;
+  app.dialog({
+    title: res.name,
+    en: 'WIN PACK',
+    body: `<ul class="lob-pk">${cards}</ul><p class="dlg-text">${fresh ? `새 카드 ${esc(fresh)}장을 포함해 ` : ''}카드 ${esc(res.pack.length)}장이 도감에 들어갔어요.</p>`,
+    actions: [{ label: '확인', kind: 'primary', value: 'ok' }],
+  });
+}
+
 /** The lobby's clicks. x.start() = the 플레이 button (a draft: new, continued, or its result). */
 export function onLobbyClick(e, app, x) {
   const b = e.target.closest('button');
   if (!b || !e.currentTarget.contains(b)) return;
   const go = (view, params) => { app.sfx('click'); app.go(view, params); };
-  if (b.classList.contains('lob-slot')) { go('stadium', { tab: 'stadium', at: Number(b.dataset.at) }); return; }
+  if (b.classList.contains('lob-slot')) { openSlot(app, x, Number(b.dataset.slot)); return; }
   switch (b.id) {
     case 'btn-start': app.sfx('click'); x.start(); break;
     case 'lob-league': case 'lob-track': case 'tile-stadium': go('stadium', { tab: 'stadium' }); break;

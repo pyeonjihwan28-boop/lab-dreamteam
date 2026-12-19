@@ -87,6 +87,11 @@ export const CUP_ROUNDS = freeze(['8강', '4강', '결승']);
 /** A paid 갱신 of a cup's offered prizes costs this share of its fee (one 갱신 a day is free). */
 export const CUP_REFRESH_SHARE = 0.1;
 
+// 승리 팩 보관함 (the user's request of 2026-12-19): a won stadium match puts one pack in a free slot; it opens
+// after its grade's wait; with every slot taken a win brings no pack.
+export const PACK_SLOTS = 4;
+/** Minutes to wait, by pack grade 1..5 (루키 … 레전드): a higher grade waits longer. */
+export const PACK_WAIT_MIN = freeze([10, 30, 120, 360, 720]);
 export const LOG_MAX = 20;
 export const USED_MAX = 40;
 const TROPHY_MAX = 1e12;
@@ -109,6 +114,7 @@ export function newLeague() {
     run: null,        // the tournament in progress
     cups: {},         // { [cupId]: n } how many times its offers were replaced (갱신 or a finished run)
     freeRefresh: null, // the local date the free 갱신 was used
+    packs: [],        // 승리 팩 보관함: [{ g: grade 1..5, at: when it was won (ms), open: when it may be opened (ms) }], at most PACK_SLOTS
   };
 }
 
@@ -206,6 +212,18 @@ export function normalizeLeague(raw, teamOk) {
     }
     const fr = get(raw, 'freeRefresh');
     out.freeRefresh = typeof fr === 'string' && DATE_KEY_RE.test(fr) ? fr : null;
+    const packs = get(raw, 'packs');
+    if (Array.isArray(packs)) {
+      for (const p of packs) {
+        if (!isObj(p) || out.packs.length >= PACK_SLOTS) continue;
+        const g = Number(get(p, 'g'));
+        const at = int(get(p, 'at'), -1, -1, COUNT_MAX);
+        if (!Number.isInteger(g) || g < 1 || g > PACK_WAIT_MIN.length || at < 0) continue;
+        // never later than the grade's own wait after it was won (a hand-edited or clock-skewed value)
+        const open = Math.min(int(get(p, 'open'), at, 0, COUNT_MAX), at + PACK_WAIT_MIN[g - 1] * 60000);
+        out.packs.push({ g, at, open });
+      }
+    }
   } catch { /* keep what was read */ }
   return out;
 }

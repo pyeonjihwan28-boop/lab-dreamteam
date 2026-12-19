@@ -485,6 +485,8 @@ class Screen {
       rows.push(`<li><span>코인</span><b class="num ${r.coins > 0 ? 'is-up' : r.coins < 0 ? 'is-down' : ''}">${esc(signed(r.coins))}</b></li>`);
       rows.push(`<li><span>트로피</span><b class="num ${r.trophies > 0 ? 'is-up' : r.trophies < 0 ? 'is-down' : ''}">${esc(signed(r.trophies))}</b></li>`);
       if (r.result === 'D') rows.push('<li class="is-note"><span>입장료를 돌려받았어요</span></li>');
+      if (r.pack && r.pack.got) rows.push(`<li><span>승리 팩</span><b>${esc(r.pack.name)} <small class="st-pack-wait">${esc(r.pack.wait)} 뒤에 열려요</small></b></li>`);
+      else if (r.pack && r.pack.full) rows.push('<li class="is-note"><span>팩 보관함이 꽉 차서 승리 팩을 받지 못했어요. 로비에서 팩을 열어 칸을 비워 주세요</span></li>');
     }
     let lg = '';
     if (r.promoted) lg = `<p class="st-res-lg is-up">${leagueBadgeSVG(r.after.lv, { size: 40 })}<span><b>${esc(r.after.name)}</b>로 승격했어요! ${esc(PROMO_SHIELD)}경기 동안 강등되지 않아요.</span></p>`;

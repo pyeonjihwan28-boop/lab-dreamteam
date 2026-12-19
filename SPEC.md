@@ -764,13 +764,20 @@ The user's words: "이걸 게임 디자인대로 한다음에 기존의 9경기�
   gems): 150,000 → 75,000 / 100,000 / 225,000 and 200,000 → 100,000 / 125,000 / 250,000 **(call)**. The three prizes of a
   cup are card copies ×N, a pack and an item, fixed by `(cupId, n)`; 갱신 draws the next set: free once a local day, then
   `CUP_REFRESH_SHARE` 10 % of the fee **(call)**. The top cups are locked by league and 베스트 XI rating.
+- **승리 팩 보관함** (the user's request of 2026-12-19: "매치 마다 팩 보상 얻는데 그 팩 모아놓는거 (각 등급마다 기다려야
+  열리는데 높은 등급일수록 더 오래 기다려야되고 이게 꽉차면 팩 더 못받음 매치 이겨도)"). `PACK_SLOTS` 4 slots, shown in the
+  lobby's bottom centre. A won stadium or special match puts one pack there (`addWinPack`); with every slot taken the win
+  brings no pack (the result says so). A pack opens after its grade's wait and gives three cards like a shop pack
+  (`openWinPack`, `logic.drawPack`). **(calls)**: the pack's grade is the stadium's league (league 1 → 루키 팩 … league 5 →
+  레전드 팩); waits `PACK_WAIT_MIN` 10 분, 30 분, 2 시간, 6 시간, 12 시간; every pack's wait runs from its win, all at once;
+  tournament rounds bring no 보관함 pack (they have their own prizes); a draw or a loss brings none.
 - **Save.** `save.league = { v, lv, peak, tr, shield, used, stat: { p, w, d, l, up, down, cp, cw, won, paid }, log, run,
-  cups, freeRefresh }` (`newLeague`, `normalizeLeague`; `logic.migrate` adds it to old saves). The 9경기's old fields
+  cups, freeRefresh, packs: [{ g, at, open }] }` (`newLeague`, `normalizeLeague`; `logic.migrate` adds it to old saves). The 9경기's old fields
   (`stats.cups / cupWins`, `history[i].cup`, `best.cup`) stay as stored and are only read (the 토너먼트 우승 achievement
   still counts an old win).
 - **Missions and achievements** (`logic.noteLeagueMatch`): daily `st1` 경기장 경기 출전 100, `sw1` 경기장 경기 승리 150;
   `lgWin` 100, `lgReg` 300, `lgAce` 1,000, `lgStar` 3,000, `lgLeg` 10,000; `cupWin` is now "토너먼트 우승" (same id).
-- **Entry points.** Lobby `#tile-stadium`, `#tile-special`, `#tile-tour`, `#lob-league`, `#lob-track`, the slots `#lob-slot-N`; the draft result
+- **Entry points.** Lobby `#tile-stadium`, `#tile-special`, `#tile-tour`, `#lob-league`, `#lob-track`; the draft result
   `#dr-stadium` "이 팀으로 경기장 출전"; 기록실 and 베스트 XI `[data-stadium="<at>"]` / `[data-act="stadium"]`. All do
   `app.go('stadium', { tab?, at? })`.
 - **Not done yet.** The coin economy as a whole was not retuned for these stakes (leagues 3-5 need far more coins than a
@@ -1451,13 +1458,14 @@ Layout: the buttons sit where the user's reference screenshot has them (their se
   선수 at the bottom right (→ 베스트 XI; on a phone the card alone); right `#tile-special` (the special stadium open now
   with its countdown, two rows tall), `#tile-tour` 토너먼트, `#tile-stadium` 경기장.
 - Bottom: left `#tile-rewards` 보상 (wide; 출석, 미션, 업적 waiting) with `#tile-missions` 미션 beside it; centre
-  `#lob-slots`, four slots: the drafted teams that wait for their 출전 (`button.lob-slot#lob-slot-N[data-at]` → 경기장
-  with that team; the rest `.lob-slot.is-empty`; a fourth "+n" when more wait); right `#lob-track`, the five leagues
+  `#lob-slots`, the 승리 팩 보관함 (§3.19): four slots, a held pack is `button.lob-slot#lob-slot-N[data-slot]` (its name
+  and the time left, or "열기" with `.is-ready`; a ready one opens into a dialog `.lob-pk` with its three cards, a waiting
+  one only says how long), a free one `.lob-slot.is-empty`; right `#lob-track`, the five leagues
   with the current one marked (→ 경기장), above the big `#btn-start` 플레이 (starts or continues a draft) and `#lob-sub`.
   On a phone these three stack in that order; from 900 px they share one row.
 - Small links `#tile-codes`, `#tile-odds`, `#tile-status` (대회 현황, a dialog): they have no place in the reference.
 - Not taken from the reference: gems, mail, friends, chest contents, its names and art. `#lob-enter` (출전하기) is gone:
-  the slots do its job. The old `#tile-cup`, `.lb-hero` and `.lb-tile` are gone.
+  `#tile-stadium` carries the count of waiting teams. The old `#tile-cup`, `.lb-hero` and `.lb-tile` are gone.
 
 ### 4.7 `draft.js` + `draft.css` (draft agent; prefix classes `dr-`)
 ```js
@@ -1653,6 +1661,10 @@ export function refreshCup(save, cupId, now)
 export function startCup(save, at, cupId, rng = Math.random, now)   // pays the fee, stores league.run
 export function playCupRound(save, rng = Math.random, now)          // one knockout round of league.run
 export function cupRun(save)                // the run in progress, or null
+export function addWinPack(save, grade, now) // { got, grade, name, wait } | { got:false, full:true, grade, name } (playStadium calls it on a win; result.pack)
+export function packSlots(save, now)        // PACK_SLOTS entries: { i, grade, name, openAt, ready, msLeft, left } | null
+export function openWinPack(save, i, rng = Math.random, now) // { ok:false, reason } | { ok:true, grade, name, pack:[{ id, isNew, copies }] }
+export function packWaitText(grade)
 export function leagueSummary(save)         // the numbers for 기록실
 export function matchShareText(res)         // the 결과 복사 text
 

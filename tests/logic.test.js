@@ -220,7 +220,7 @@ test('newSave is the SPEC starting save', () => {
     league: {
       v: 1, lv: 1, peak: 1, tr: 0, shield: 0, used: [],
       stat: { p: 0, w: 0, d: 0, l: 0, up: 0, down: 0, cp: 0, cw: 0, won: 0, paid: 0 },
-      log: [], run: null, cups: {}, freeRefresh: null,
+      log: [], run: null, cups: {}, freeRefresh: null, packs: [],
     },
   });
   assert.deepEqual(Object.keys(s), ['v', 'rev', 'savedAt', 'coins', 'inv', 'owned', 'copies', 'enh', 'newIds', 'current', 'lastResult', 'best', 'bestXI',

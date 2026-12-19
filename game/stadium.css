@@ -238,3 +238,5 @@
   to { opacity: 1; transform: none; }
 }
 .is-reduced-motion .st-goals li, .is-reduced-motion .st-res { animation: none; }
+
+.st-pack-wait { display: block; font: 700 13px/1.3 var(--f-body); color: var(--muted); }

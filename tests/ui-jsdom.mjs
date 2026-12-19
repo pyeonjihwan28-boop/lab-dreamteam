@@ -72,7 +72,8 @@ check('a fresh save boots into the new lobby with every button', async () => {
   assert.match(t.$('#btn-start').textContent, /플레이/);
   assert.match(t.$('#btn-start').textContent, /드림팀 드래프트/);
   assert.equal(t.d.querySelectorAll('#lob-slots .lob-slot').length, 4, 'four slots');
-  assert.equal(t.d.querySelectorAll('#lob-slots button.lob-slot').length, 0, 'no team waits on a fresh save');
+  assert.equal(t.d.querySelectorAll('#lob-slots button.lob-slot').length, 0, 'no pack on a fresh save');
+  assert.match(t.$('#lob-slots').textContent, /승리 팩 보관함 0 \/ 4/);
   assert.equal(t.d.querySelectorAll('#lob-track .lob-step').length, 5);
   assert.equal(t.d.querySelectorAll('#lob-track .lob-step.is-on').length, 1);
   // the buttons sit where the reference has them: left stack 기록실, 상점, 베스트 XI, then 도감 + 거래소
@@ -191,13 +192,30 @@ check('lobby with waiting teams, league movement on screen, records, tournament 
   const r3 = finish(save, 'KHB', new Date(now += 60000));
   save.coins = 5000; save.league.tr = 900;
   for (const id of db.squadById.SY02.cardIds) save.enh[id] = 5;
+  save.league.packs = [{ g: 1, at: Date.now() - 3600000, open: Date.now() - 3000000 }, { g: 4, at: Date.now(), open: Date.now() + 6 * 3600000 }];
   const t = await boot(save);
-  assert.equal(t.d.querySelectorAll('#lob-slots button.lob-slot').length, 3);
-  assert.match(t.$('#lob-slots').textContent, /출전 대기 3팀/);
+  // the 승리 팩 보관함: one pack ready, one still waiting
+  assert.equal(t.d.querySelectorAll('#lob-slots button.lob-slot').length, 2);
+  assert.match(t.$('#lob-slots').textContent, /승리 팩 보관함 2 \/ 4/);
+  assert.match(t.$('#lob-slot-0').textContent, /루키 팩/); assert.match(t.$('#lob-slot-0').textContent, /열기/);
+  assert.match(t.$('#lob-slot-1').textContent, /스타 팩/); assert.ok(!/열기/.test(t.$('#lob-slot-1').textContent));
+  const sumCopies = () => Object.values(t.stored().copies).reduce((a, b) => a + b, 0);
+  const c0 = sumCopies();
+  t.click('#lob-slot-1'); await sleep(30);
+  assert.equal(t.d.querySelector('dialog[open]'), null, 'a waiting pack only says how long');
+  assert.equal(sumCopies(), c0);
+  t.click('#lob-slot-0'); await sleep(40);
+  assert.ok(t.d.querySelector('dialog[open] .lob-pk'), 'the opened pack');
+  assert.equal(t.d.querySelectorAll('dialog[open] .lob-pk-card').length, 3);
+  await t.dialogOk();
+  assert.equal(sumCopies(), c0 + 3);
+  assert.equal(t.stored().league.packs.length, 1);
+  assert.equal(t.d.querySelectorAll('#lob-slots button.lob-slot').length, 1);
+  noBad(t.$('#lob-slots').textContent, 'slots');
   assert.match(t.$('#tile-stadium').textContent, /3/);
   assert.match(t.$('#lob-star').textContent, /대표 선수/);
   t.snap('lobby-teams');
-  t.click('#lob-slot-1'); await sleep(20);
+  t.click('#tile-stadium'); await sleep(20);
   assert.equal(t.view(), 'stadium');
   assert.ok(t.$('#st-team-sel'), 'a team picker when several wait');
   assert.equal(t.$('#st-team-sel').options.length, 3);
@@ -268,7 +286,6 @@ check('an old save with 9경기 records loads, keeps its coins and cards, and it
   const t = await boot(raw);
   assert.equal(t.view(), 'lobby');
   assert.equal(t.$('#hdr-coins-n').textContent, '777');
-  assert.ok(t.d.querySelectorAll('#lob-slots button.lob-slot').length >= 1);
   t.click('#tile-records'); await sleep(30);
   noBad(t.$('#view').textContent, 'records (old save)');
   assert.deepEqual(t.errors, []);

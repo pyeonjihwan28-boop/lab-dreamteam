@@ -409,6 +409,67 @@ test('a tournament run: fee once, up to three knockout rounds, a prize and troph
   assert.equal(G.startCup(out, res2.at, 't1', seeded(3), NOW).ok, true);
 });
 
+test('승리 팩 보관함: a win brings a pack of the stadium\'s league, it waits by grade, four slots, a full one takes no more', () => {
+  // the user's rule (2026-12-19): higher grades wait longer; the numbers themselves are ours
+  assert.equal(T.PACK_SLOTS, 4);
+  assert.equal(T.PACK_WAIT_MIN.length, 5);
+  for (let i = 1; i < T.PACK_WAIT_MIN.length; i++) assert.ok(T.PACK_WAIT_MIN[i] > T.PACK_WAIT_MIN[i - 1], 'a higher grade waits longer');
+  const base = L.newSave();
+  const res = finish(base, TEAM_KH01, tick());
+  base.coins = 1000;
+  for (const want of ['W', 'D', 'L']) {
+    const s = clone(base);
+    const r = G.playStadium(s, res.at, 's2', seeded(seedFor(s, res.at, 's2', want)), NOW);
+    if (want === 'W') {
+      assert.deepEqual(r.pack, { got: true, grade: 1, name: '루키 팩', wait: G.packWaitText(1) });
+      assert.deepEqual(s.league.packs, [{ g: 1, at: NOW.getTime(), open: NOW.getTime() + T.PACK_WAIT_MIN[0] * 60000 }]);
+    } else {
+      assert.equal(r.pack, null, 'only a win brings a pack');
+      assert.deepEqual(s.league.packs, []);
+    }
+  }
+  // the grade is the stadium's league
+  const s = L.newSave();
+  const t0 = NOW.getTime();
+  assert.equal(G.addWinPack(s, 3, NOW).name, '에이스 팩');
+  assert.equal(G.addWinPack(s, 5, NOW).name, '레전드 팩');
+  assert.equal(G.addWinPack(s, 1, NOW).got, true);
+  assert.equal(G.addWinPack(s, 2, NOW).got, true);
+  // full: nothing more, and nothing changes
+  const before = clone(s.league.packs);
+  assert.deepEqual(G.addWinPack(s, 4, NOW), { got: false, full: true, grade: 4, name: '스타 팩' });
+  assert.deepEqual(s.league.packs, before);
+  // slots: waiting, with the time left; the 루키 팩 is ready first
+  let slots = G.packSlots(s, NOW);
+  assert.equal(slots.length, 4);
+  assert.ok(slots.every((x) => x && !x.ready));
+  assert.equal(slots[0].left, G.countdownText(T.PACK_WAIT_MIN[2] * 60000));
+  const copies = () => Object.values(s.copies).reduce((a, b) => a + b, 0);
+  const c0 = copies();
+  assert.equal(G.openWinPack(s, 2, seeded(1), NOW).ok, false, 'not before its wait is over');
+  assert.match(G.openWinPack(s, 2, seeded(1), NOW).reason, /뒤에 열 수 있어요/);
+  assert.equal(copies(), c0);
+  const later = new Date(t0 + T.PACK_WAIT_MIN[0] * 60000);
+  slots = G.packSlots(s, later);
+  assert.deepEqual(slots.map((x) => x.ready), [false, false, true, false]);
+  const packsBefore = s.stats.packs;
+  const o = G.openWinPack(s, 2, seeded(1), later);
+  assert.equal(o.ok, true);
+  assert.equal(o.name, '루키 팩');
+  assert.equal(o.pack.length, 3);
+  assert.equal(copies(), c0 + 3, 'three cards into the 도감');
+  assert.equal(s.stats.packs, packsBefore + 1);
+  assert.equal(s.league.packs.length, 3, 'the slot is free again');
+  assert.equal(G.packSlots(s, later)[3], null);
+  assert.equal(G.addWinPack(s, 4, later).got, true, 'and takes a pack again');
+  assert.equal(G.openWinPack(s, 9, seeded(1), later).ok, false);
+  // the save round-trips; junk packs are dropped; a wait longer than the grade's own is cut back
+  assert.deepEqual(L.migrate(clone(s)).league.packs, s.league.packs);
+  const j = clone(s);
+  j.league.packs = [{ g: 9, at: 5, open: 5 }, 'x', { g: 2, at: 1000, open: 1e15 }, { g: 1, at: -3, open: 0 }, null, { g: 1, at: 7, open: 7 }, { g: 1, at: 8, open: 8 }, { g: 1, at: 9, open: 9 }, { g: 1, at: 10, open: 10 }];
+  assert.deepEqual(L.migrate(j).league.packs, [{ g: 2, at: 1000, open: 1000 + T.PACK_WAIT_MIN[1] * 60000 }, { g: 1, at: 7, open: 7 }, { g: 1, at: 8, open: 8 }, { g: 1, at: 9, open: 9 }]);
+});
+
 test('pack and card prizes go into the 도감 as copies', () => {
   const s = L.newSave();
   s.coins = 1e6; s.league.lv = 3; s.league.tr = 10000;

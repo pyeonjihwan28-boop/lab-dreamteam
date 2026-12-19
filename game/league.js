@@ -13,7 +13,7 @@
 import { LAB, buildDB, hashStr, mulberry32 } from './data.js';
 import * as L from './logic.js';
 import { dreamTeam, squadTeam, simulateMatch } from './sim.js';
-import { LEAGUES, LEAGUE_MAX, RELEGATION_SHARE, PROMO_SHIELD, STADIUMS, SPECIALS, SPECIAL_DAYS, CUPS, CUP_ROUNDS, CUP_REFRESH_SHARE, LOG_MAX, USED_MAX, newLeague } from './league-data.js';
+import { LEAGUES, LEAGUE_MAX, RELEGATION_SHARE, PROMO_SHIELD, STADIUMS, SPECIALS, SPECIAL_DAYS, CUPS, CUP_ROUNDS, CUP_REFRESH_SHARE, LOG_MAX, USED_MAX, newLeague, PACK_SLOTS, PACK_WAIT_MIN } from './league-data.js';
 
 const DB = buildDB();
 const isObj = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
@@ -43,6 +43,7 @@ function lg(save) {
   if (!Array.isArray(g.used)) g.used = [];
   if (!Array.isArray(g.log)) g.log = [];
   if (!isObj(g.cups)) g.cups = {};
+  if (!Array.isArray(g.packs)) g.packs = [];
   return g;
 }
 const leagueDef = (lv) => LEAGUES[Math.max(1, Math.min(LEAGUE_MAX, Math.trunc(Number(lv)) || 1)) - 1];
@@ -347,6 +348,9 @@ export function playStadium(save, at, id, rng = Math.random, now) {
     }
   }
 
+  // a win brings a pack of the stadium's league into the 보관함, if a slot is free
+  const pack = result === 'W' ? addWinPack(save, def.lv, now) : null;
+
   markUsed(g, t.at);
   pushLog(g, { t: toDate(now).getTime(), k: kind, id: def.id, opp: opp.squad, r: result, gf: m.goals.DT, ga: m.goals.OP, pk: m.pk ? [m.pk.DT, m.pk.OP] : null, dc: coins, dt: trophies });
   L.noteLeagueMatch(save, result === 'W', now);
@@ -356,8 +360,68 @@ export function playStadium(save, at, id, rng = Math.random, now) {
     team: { at: t.at, formation: t.formation, ids: t.ids.slice(), power: mine.power, stars: mine.stars, players: mine.team.players },
     opp: { squad: opp.squad, lab: opp.lab, short: opp.short, label: opp.label, power: opp.power, players: opp.team.players },
     match: publicMatch(m), result, fee, coins, trophies,
-    before, after: leagueInfo(save), promoted, relegated, shieldUsed,
+    before, after: leagueInfo(save), promoted, relegated, shieldUsed, pack,
   };
+}
+
+// ---------------------------------------------------------------------------
+// 승리 팩 보관함 (the user's request of 2026-12-19): PACK_SLOTS slots; a won stadium match puts a pack of the
+// stadium's league there; each waits PACK_WAIT_MIN[grade - 1] minutes from the win (all at once, not one after
+// another); a full 보관함 takes no more.
+// ---------------------------------------------------------------------------
+
+const packGradeOf = (g) => Math.max(1, Math.min(PACK_WAIT_MIN.length, Math.trunc(Number(g)) || 1));
+/** "10분" · "2시간" · "6시간" for a pack grade. */
+export function packWaitText(grade) {
+  return countdownText(PACK_WAIT_MIN[packGradeOf(grade) - 1] * 60000);
+}
+
+/** { got: true, grade, name, wait } - or { got: false, full: true, grade, name } when every slot is taken. */
+export function addWinPack(save, grade, now) {
+  const g = lg(save);
+  const gr = packGradeOf(grade);
+  const name = PACK_NAME[gr - 1];
+  if (g.packs.length >= PACK_SLOTS) return { got: false, full: true, grade: gr, name };
+  const at = toDate(now).getTime();
+  g.packs.push({ g: gr, at, open: at + PACK_WAIT_MIN[gr - 1] * 60000 });
+  return { got: true, grade: gr, name, wait: packWaitText(gr) };
+}
+
+/** The PACK_SLOTS slots: { i, grade, name, openAt, ready, msLeft, left } or null for a free one. */
+export function packSlots(save, now) {
+  const g = isObj(save) && isObj(save.league) && Array.isArray(save.league.packs) ? save.league.packs : [];
+  const t = toDate(now).getTime();
+  const out = [];
+  for (let i = 0; i < PACK_SLOTS; i++) {
+    const p = g[i];
+    if (!isObj(p)) { out.push(null); continue; }
+    const gr = packGradeOf(p.g);
+    const msLeft = Math.max(0, (Number(p.open) || 0) - t);
+    out.push({ i, grade: gr, name: PACK_NAME[gr - 1], openAt: Number(p.open) || 0, ready: msLeft <= 0, msLeft, left: countdownText(msLeft) });
+  }
+  return out;
+}
+
+/**
+ * Opens the pack in slot i once its wait is over: three cards into the 도감, the slot is free again.
+ * { ok: false, reason } | { ok: true, grade, name, pack: [{ id, isNew, copies }] }
+ */
+export function openWinPack(save, i, rng = Math.random, now) {
+  if (!isObj(save)) return { ok: false, reason: '저장 데이터가 없어요' };
+  const g = lg(save);
+  const k = Math.trunc(Number(i));
+  const p = g.packs[k];
+  if (!isObj(p)) return { ok: false, reason: '빈 칸이에요' };
+  const left = (Number(p.open) || 0) - toDate(now).getTime();
+  if (left > 0) return { ok: false, reason: `${countdownText(left)} 뒤에 열 수 있어요` };
+  const gr = packGradeOf(p.g);
+  g.packs.splice(k, 1);
+  const pack = L.drawPack(gr, rng).map((id) => {
+    const got = L.addCopy(save, id);
+    return { id, isNew: got.isNew, copies: got.copies };
+  });
+  if (isObj(save.stats)) save.stats.packs = (Math.max(0, Math.trunc(Number(save.stats.packs)) || 0)) + 1;
+  return { ok: true, grade: gr, name: PACK_NAME[gr - 1], pack };
 }
 
 // ---------------------------------------------------------------------------

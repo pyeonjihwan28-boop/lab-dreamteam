@@ -5220,6 +5220,8 @@ dialog.dlg:has(> .dlg-body > .dr-fpick) { width: min(640px, calc(100% - 32px)); 
 }
 .is-reduced-motion .st-goals li, .is-reduced-motion .st-res { animation: none; }
 
+.st-pack-wait { display: block; font: 700 13px/1.3 var(--f-body); color: var(--muted); }
+
 
 /* ---- lobby.css ---- */
 /* lobby.css - the main screen as a game lobby (lobby.js; SPEC 4.6b). Classes are prefixed lob-.
@@ -5447,10 +5449,23 @@ dialog.dlg:has(> .dlg-body > .dr-fpick) { width: min(640px, calc(100% - 32px)); 
   border-radius: 8px;
 }
 .lob-slot.is-empty { background: rgba(255, 255, 255, .04); border: 1px dashed var(--line); }
-button.lob-slot { background: var(--panel); border: 1px solid var(--green); color: var(--ink); }
-.lob-slot b { font-size: 18px; line-height: 1; color: var(--paper); }
-.lob-slot small { font: 800 13px/1.1 var(--f-body); color: var(--green); }
-.lob-slot .lob-ic svg { width: 20px; height: 20px; }
+button.lob-slot { background: var(--panel); border: 1px solid var(--line); color: var(--ink); }
+.lob-slot b { font: 800 13px/1.15 var(--f-body); color: var(--paper); white-space: nowrap; }
+.lob-slot small { font: 700 13px/1.15 var(--f-body); color: var(--muted); white-space: nowrap; }
+.lob-slot .lob-ic svg { width: 22px; height: 22px; }
+button.lob-slot { border-color: var(--line); }
+button.lob-slot.is-ready { border-color: var(--green); background: rgba(100, 249, 87, .14); }
+button.lob-slot.is-ready small { color: var(--green); font-weight: 800; font-size: 15px; }
+.lob-slot.is-g4 .lob-ic, .lob-slot.is-g5 .lob-ic { color: var(--gold); }
+.lob-slots-k b { color: var(--paper); }
+.lob-slots-k.is-full { color: var(--gold); }
+/* the opened pack's cards (dialog) */
+.lob-pk { list-style: none; margin: 0 0 12px; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.lob-pk-card { display: grid; justify-items: center; gap: 3px; text-align: center; min-width: 0; }
+.lob-pk-card > span { display: block; width: 100%; max-width: 120px; }
+.lob-pk-card b { font: 800 15px/1.2 var(--f-body); }
+.lob-pk-card small { font-size: 13px; color: var(--muted); }
+.lob-pk-card small.is-new { color: var(--green); font-weight: 800; }
 
 .lob-go { display: grid; gap: 6px; }
 .lob-track {
@@ -12619,6 +12634,11 @@ const CUP_ROUNDS = freeze(['8강', '4강', '결승']);
 /** A paid 갱신 of a cup's offered prizes costs this share of its fee (one 갱신 a day is free). */
 const CUP_REFRESH_SHARE = 0.1;
 
+// 승리 팩 보관함 (the user's request of 2026-12-19): a won stadium match puts one pack in a free slot; it opens
+// after its grade's wait; with every slot taken a win brings no pack.
+const PACK_SLOTS = 4;
+/** Minutes to wait, by pack grade 1..5 (루키 … 레전드): a higher grade waits longer. */
+const PACK_WAIT_MIN = freeze([10, 30, 120, 360, 720]);
 const LOG_MAX = 20;
 const USED_MAX = 40;
 const TROPHY_MAX = 1e12;
@@ -12641,6 +12661,7 @@ function newLeague() {
     run: null,        // the tournament in progress
     cups: {},         // { [cupId]: n } how many times its offers were replaced (갱신 or a finished run)
     freeRefresh: null, // the local date the free 갱신 was used
+    packs: [],        // 승리 팩 보관함: [{ g: grade 1..5, at: when it was won (ms), open: when it may be opened (ms) }], at most PACK_SLOTS
   };
 }
 
@@ -12738,11 +12759,23 @@ function normalizeLeague(raw, teamOk) {
     }
     const fr = get(raw, 'freeRefresh');
     out.freeRefresh = typeof fr === 'string' && DATE_KEY_RE.test(fr) ? fr : null;
+    const packs = get(raw, 'packs');
+    if (Array.isArray(packs)) {
+      for (const p of packs) {
+        if (!isObj(p) || out.packs.length >= PACK_SLOTS) continue;
+        const g = Number(get(p, 'g'));
+        const at = int(get(p, 'at'), -1, -1, COUNT_MAX);
+        if (!Number.isInteger(g) || g < 1 || g > PACK_WAIT_MIN.length || at < 0) continue;
+        // never later than the grade's own wait after it was won (a hand-edited or clock-skewed value)
+        const open = Math.min(int(get(p, 'open'), at, 0, COUNT_MAX), at + PACK_WAIT_MIN[g - 1] * 60000);
+        out.packs.push({ g, at, open });
+      }
+    }
   } catch { /* keep what was read */ }
   return out;
 }
 
-return { LEAGUES, LEAGUE_MAX, RELEGATION_SHARE, PROMO_SHIELD, STADIUMS, SPECIALS, SPECIAL_DAYS, CUPS, CUP_ROUNDS, CUP_REFRESH_SHARE, LOG_MAX, USED_MAX, newLeague, normalizeLeague };
+return { LEAGUES, LEAGUE_MAX, RELEGATION_SHARE, PROMO_SHIELD, STADIUMS, SPECIALS, SPECIAL_DAYS, CUPS, CUP_ROUNDS, CUP_REFRESH_SHARE, PACK_SLOTS, PACK_WAIT_MIN, LOG_MAX, USED_MAX, newLeague, normalizeLeague };
 });
 
 // ---- ./store.js ----
@@ -14326,8 +14359,8 @@ __def("./lobby.js", function () {
 //   top     - left: the league (badge, name, 트로피 bar), 설정, 출석; right: 오늘의 스카우트, coins "+"
 //   stage   - left: 기록실, 상점, 베스트 XI stacked, then 도감 and 거래소 side by side; centre: the hero art
 //             with the 대표 선수; right: the 스페셜 경기장 banner with its countdown, 토너먼트, 경기장
-//   bottom  - left: the wide 보상 button with 미션 beside it; centre: four slots (the drafted teams that
-//             wait for their 출전); right: the league track above the big 플레이 button
+//   bottom  - left: the wide 보상 button with 미션 beside it; centre: four slots, the 승리 팩 보관함 (packs won
+//             in the stadiums, each opening after its grade's wait); right: the league track above 플레이
 //   links   - 쿠폰, 확률표, 대회 현황 (they have no place in the reference)
 // Every button is a stable element: a refresh only replaces the inside of the ones that changed, so
 // keyboard focus stays where it is.
@@ -14371,8 +14404,7 @@ function parts(app, x) {
   const info = G.leagueInfo(save);
   const sp = safe(() => G.specialNow(save, now), null);
   const run = safe(() => G.cupRun(save), null);
-  const teams = safe(() => G.finishedTeams(save), []) || [];
-  const waiting = teams.filter((t) => !t.used).length;
+  const waiting = safe(() => G.openTeamCount(save), 0);
   const claim = safe(() => L.claimableBreakdown(save, now), { daily: 0, missions: 0, achievements: 0, total: 0 });
   const ms = safe(() => L.missionsToday(save, now), []) || [];
   const owned = Number(safe(() => L.ownedCount(save), 0)) || 0;
@@ -14433,20 +14465,20 @@ function parts(app, x) {
   out['tile-rewards'] = `<span class="lob-ic" aria-hidden="true">${ic('gift', 28)}</span><span class="lob-rw-tx"><b>${claim.total ? '보상을 받으세요' : '보상'}</b><small>${claim.total ? esc(rewardBits.join(' · ')) : '출석 · 미션 · 업적'}</small></span>${badge(claim.total, `받을 보상 ${claim.total}개`)}`;
   out['tile-missions'] = `<span class="lob-ic" aria-hidden="true">${ic('mission', 28)}</span><span class="lob-nm">미션</span><span class="lob-ms-n">${ms.length ? `<b class="num">${ms.filter((m) => m.done).length}</b> / ${ms.length}` : ''}</span>`;
   out['btn-start'] = `<span class="lob-play-ic" aria-hidden="true">${ic(cta.glyph || 'play', 30)}</span><span class="lob-play-tx"><b>플레이</b><small>${esc(cta.label)}</small></span>`;
-  // the four slots: the drafted teams that wait for their 출전, newest first
-  const open = teams.filter((t) => !t.used);
+  // the four slots: the 승리 팩 보관함 (a won stadium match puts a pack here; it opens after its grade's wait)
+  const packs = safe(() => G.packSlots(save, now), []) || [];
+  const held = packs.filter(Boolean).length;
   let slots = '';
   for (let k = 0; k < SLOTS; k++) {
-    const t = open[k];
-    if (t && k === SLOTS - 1 && open.length > SLOTS) {
-      slots += `<button type="button" class="lob-slot is-more" id="lob-slot-${k}" data-at="${esc(t.at)}"><span class="lob-ic" aria-hidden="true">${ic('shirt', 22)}</span><b class="num">+${esc(open.length - SLOTS + 1)}</b><small>출전</small><span class="sr-only">출전을 기다리는 팀 ${esc(open.length - SLOTS + 1)}팀 더</span></button>`;
-    } else if (t) {
-      slots += `<button type="button" class="lob-slot" id="lob-slot-${k}" data-at="${esc(t.at)}"><span class="lob-ic" aria-hidden="true">${ic('shirt', 22)}</span><b class="num">${esc(t.rating)}</b><small>출전</small><span class="sr-only">평점 ${esc(t.rating)} 팀으로 경기장 출전</span></button>`;
+    const p = packs[k];
+    if (p) {
+      slots += `<button type="button" class="lob-slot is-g${esc(p.grade)}${p.ready ? ' is-ready' : ''}" id="lob-slot-${k}" data-slot="${k}"><span class="lob-ic" aria-hidden="true">${ic('pack', 24)}</span><b>${esc(p.name)}</b><small>${p.ready ? '열기' : esc(p.left)}</small>${p.ready ? '' : '<span class="sr-only"> 뒤에 열려요</span>'}</button>`;
     } else {
       slots += '<span class="lob-slot is-empty" aria-hidden="true"></span>';
     }
   }
-  out['lob-slots'] = `<span class="lob-slots-k">${open.length ? `출전 대기 ${esc(open.length)}팀` : '출전 대기 팀'}</span><span class="lob-slots-row">${slots}</span>${open.length ? '' : '<span class="sr-only">출전을 기다리는 팀이 없어요</span>'}`;
+  const full = held >= SLOTS;
+  out['lob-slots'] = `<span class="lob-slots-k${full ? ' is-full' : ''}">승리 팩 보관함 <b class="num">${esc(held)}</b> / ${SLOTS}${full ? ' · 꽉 찼어요' : ''}</span><span class="lob-slots-row">${slots}</span>${held ? '' : '<span class="sr-only">경기장에서 이기면 팩이 여기에 쌓여요</span>'}`;
   // the league track above 플레이
   out['lob-track'] = `<span class="lob-track-k">리그</span><span class="lob-track-row">${LEAGUES.map((d) => `<span class="lob-step${d.lv === info.lv ? ' is-on' : d.lv < info.lv ? ' is-done' : ''}"><span aria-hidden="true">${leagueBadgeSVG(d.lv, { size: 30 })}</span><small class="num">${esc(fmt(d.min))}</small></span>`).join('')}</span><span class="sr-only">지금 ${esc(info.name)}</span>`;
   out['lob-sub'] = esc(cta.sub || '');
@@ -14521,6 +14553,9 @@ function refreshLobby(root, app, x) {
 
 /** Only the special's countdown (the lobby's timer calls it; a new special redraws its banner). */
 function tickLobby(root, app, x) {
+  // the 보관함's countdowns (only a slot whose text changed is redrawn)
+  const slots = root.querySelector('#lob-slots');
+  if (slots && slots.querySelector('button.lob-slot:not(.is-ready)')) refreshLobby(root, app, x);
   const el = root.querySelector('#lob-sp-left');
   if (!el) return;
   const sp = safe(() => G.specialNow(app.save, app.now()), null);
@@ -14530,12 +14565,39 @@ function tickLobby(root, app, x) {
   else el.textContent = sp.left;
 }
 
+/** A 보관함 slot: a pack still waiting says how long; a ready one opens (three cards into the 도감). */
+function openSlot(app, x, k) {
+  const slot = (safe(() => G.packSlots(app.save, app.now()), []) || [])[k];
+  if (!slot) return;
+  if (!slot.ready) {
+    app.sfx('click');
+    app.toast(`${slot.name}: ${slot.left} 뒤에 열 수 있어요`);
+    return;
+  }
+  const res = safe(() => G.openWinPack(app.save, k, Math.random, app.now()), null);
+  if (!res || !res.ok) { app.toast(res && res.reason ? res.reason : '팩을 열지 못했어요'); return; }
+  app.commit();
+  app.sfx('fanfare');
+  const cards = res.pack.map((p) => {
+    const c = db.byId[p.id];
+    if (!c) return '';
+    return `<li class="lob-pk-card"><span aria-hidden="true">${cardHTML(c, { size: 'sm' })}</span><b>${esc(c.name)}</b><small class="${p.isNew ? 'is-new' : ''}">${p.isNew ? '새 카드' : `한 장 더 · ×${esc(fmt(p.copies))}`}</small></li>`;
+  }).join('');
+  const fresh = res.pack.filter((p) => p.isNew).length;
+  app.dialog({
+    title: res.name,
+    en: 'WIN PACK',
+    body: `<ul class="lob-pk">${cards}</ul><p class="dlg-text">${fresh ? `새 카드 ${esc(fresh)}장을 포함해 ` : ''}카드 ${esc(res.pack.length)}장이 도감에 들어갔어요.</p>`,
+    actions: [{ label: '확인', kind: 'primary', value: 'ok' }],
+  });
+}
+
 /** The lobby's clicks. x.start() = the 플레이 button (a draft: new, continued, or its result). */
 function onLobbyClick(e, app, x) {
   const b = e.target.closest('button');
   if (!b || !e.currentTarget.contains(b)) return;
   const go = (view, params) => { app.sfx('click'); app.go(view, params); };
-  if (b.classList.contains('lob-slot')) { go('stadium', { tab: 'stadium', at: Number(b.dataset.at) }); return; }
+  if (b.classList.contains('lob-slot')) { openSlot(app, x, Number(b.dataset.slot)); return; }
   switch (b.id) {
     case 'btn-start': app.sfx('click'); x.start(); break;
     case 'lob-league': case 'lob-track': case 'tile-stadium': go('stadium', { tab: 'stadium' }); break;
@@ -14588,7 +14650,7 @@ __def("./league.js", function () {
 const { LAB, buildDB, hashStr, mulberry32 } = __req("./data.js");
 const L = __req("./logic.js");
 const { dreamTeam, squadTeam, simulateMatch } = __req("./sim.js");
-const { LEAGUES, LEAGUE_MAX, RELEGATION_SHARE, PROMO_SHIELD, STADIUMS, SPECIALS, SPECIAL_DAYS, CUPS, CUP_ROUNDS, CUP_REFRESH_SHARE, LOG_MAX, USED_MAX, newLeague } = __req("./league-data.js");
+const { LEAGUES, LEAGUE_MAX, RELEGATION_SHARE, PROMO_SHIELD, STADIUMS, SPECIALS, SPECIAL_DAYS, CUPS, CUP_ROUNDS, CUP_REFRESH_SHARE, LOG_MAX, USED_MAX, newLeague, PACK_SLOTS, PACK_WAIT_MIN } = __req("./league-data.js");
 
 const DB = buildDB();
 const isObj = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
@@ -14618,6 +14680,7 @@ function lg(save) {
   if (!Array.isArray(g.used)) g.used = [];
   if (!Array.isArray(g.log)) g.log = [];
   if (!isObj(g.cups)) g.cups = {};
+  if (!Array.isArray(g.packs)) g.packs = [];
   return g;
 }
 const leagueDef = (lv) => LEAGUES[Math.max(1, Math.min(LEAGUE_MAX, Math.trunc(Number(lv)) || 1)) - 1];
@@ -14922,6 +14985,9 @@ function playStadium(save, at, id, rng = Math.random, now) {
     }
   }
 
+  // a win brings a pack of the stadium's league into the 보관함, if a slot is free
+  const pack = result === 'W' ? addWinPack(save, def.lv, now) : null;
+
   markUsed(g, t.at);
   pushLog(g, { t: toDate(now).getTime(), k: kind, id: def.id, opp: opp.squad, r: result, gf: m.goals.DT, ga: m.goals.OP, pk: m.pk ? [m.pk.DT, m.pk.OP] : null, dc: coins, dt: trophies });
   L.noteLeagueMatch(save, result === 'W', now);
@@ -14931,8 +14997,68 @@ function playStadium(save, at, id, rng = Math.random, now) {
     team: { at: t.at, formation: t.formation, ids: t.ids.slice(), power: mine.power, stars: mine.stars, players: mine.team.players },
     opp: { squad: opp.squad, lab: opp.lab, short: opp.short, label: opp.label, power: opp.power, players: opp.team.players },
     match: publicMatch(m), result, fee, coins, trophies,
-    before, after: leagueInfo(save), promoted, relegated, shieldUsed,
+    before, after: leagueInfo(save), promoted, relegated, shieldUsed, pack,
   };
+}
+
+// ---------------------------------------------------------------------------
+// 승리 팩 보관함 (the user's request of 2026-12-19): PACK_SLOTS slots; a won stadium match puts a pack of the
+// stadium's league there; each waits PACK_WAIT_MIN[grade - 1] minutes from the win (all at once, not one after
+// another); a full 보관함 takes no more.
+// ---------------------------------------------------------------------------
+
+const packGradeOf = (g) => Math.max(1, Math.min(PACK_WAIT_MIN.length, Math.trunc(Number(g)) || 1));
+/** "10분" · "2시간" · "6시간" for a pack grade. */
+function packWaitText(grade) {
+  return countdownText(PACK_WAIT_MIN[packGradeOf(grade) - 1] * 60000);
+}
+
+/** { got: true, grade, name, wait } - or { got: false, full: true, grade, name } when every slot is taken. */
+function addWinPack(save, grade, now) {
+  const g = lg(save);
+  const gr = packGradeOf(grade);
+  const name = PACK_NAME[gr - 1];
+  if (g.packs.length >= PACK_SLOTS) return { got: false, full: true, grade: gr, name };
+  const at = toDate(now).getTime();
+  g.packs.push({ g: gr, at, open: at + PACK_WAIT_MIN[gr - 1] * 60000 });
+  return { got: true, grade: gr, name, wait: packWaitText(gr) };
+}
+
+/** The PACK_SLOTS slots: { i, grade, name, openAt, ready, msLeft, left } or null for a free one. */
+function packSlots(save, now) {
+  const g = isObj(save) && isObj(save.league) && Array.isArray(save.league.packs) ? save.league.packs : [];
+  const t = toDate(now).getTime();
+  const out = [];
+  for (let i = 0; i < PACK_SLOTS; i++) {
+    const p = g[i];
+    if (!isObj(p)) { out.push(null); continue; }
+    const gr = packGradeOf(p.g);
+    const msLeft = Math.max(0, (Number(p.open) || 0) - t);
+    out.push({ i, grade: gr, name: PACK_NAME[gr - 1], openAt: Number(p.open) || 0, ready: msLeft <= 0, msLeft, left: countdownText(msLeft) });
+  }
+  return out;
+}
+
+/**
+ * Opens the pack in slot i once its wait is over: three cards into the 도감, the slot is free again.
+ * { ok: false, reason } | { ok: true, grade, name, pack: [{ id, isNew, copies }] }
+ */
+function openWinPack(save, i, rng = Math.random, now) {
+  if (!isObj(save)) return { ok: false, reason: '저장 데이터가 없어요' };
+  const g = lg(save);
+  const k = Math.trunc(Number(i));
+  const p = g.packs[k];
+  if (!isObj(p)) return { ok: false, reason: '빈 칸이에요' };
+  const left = (Number(p.open) || 0) - toDate(now).getTime();
+  if (left > 0) return { ok: false, reason: `${countdownText(left)} 뒤에 열 수 있어요` };
+  const gr = packGradeOf(p.g);
+  g.packs.splice(k, 1);
+  const pack = L.drawPack(gr, rng).map((id) => {
+    const got = L.addCopy(save, id);
+    return { id, isNew: got.isNew, copies: got.copies };
+  });
+  if (isObj(save.stats)) save.stats.packs = (Math.max(0, Math.trunc(Number(save.stats.packs)) || 0)) + 1;
+  return { ok: true, grade: gr, name: PACK_NAME[gr - 1], pack };
 }
 
 // ---------------------------------------------------------------------------
@@ -15185,7 +15311,7 @@ function matchShareText(res) {
   }
 }
 
-return { relegationLine, leagueInfo, finishedTeams, openTeam, openTeamCount, teamPower, currentSpecial, countdownText, stadiumList, specialNow, playStadium, cupOffers, cupRun, cupList, refreshCup, startCup, playCupRound, leagueSummary, matchShareText };
+return { relegationLine, leagueInfo, finishedTeams, openTeam, openTeamCount, teamPower, currentSpecial, countdownText, stadiumList, specialNow, playStadium, packWaitText, addWinPack, packSlots, openWinPack, cupOffers, cupRun, cupList, refreshCup, startCup, playCupRound, leagueSummary, matchShareText };
 });
 
 // ---- ./sim.js ----
@@ -21478,6 +21604,8 @@ class Screen {
       rows.push(`<li><span>코인</span><b class="num ${r.coins > 0 ? 'is-up' : r.coins < 0 ? 'is-down' : ''}">${esc(signed(r.coins))}</b></li>`);
       rows.push(`<li><span>트로피</span><b class="num ${r.trophies > 0 ? 'is-up' : r.trophies < 0 ? 'is-down' : ''}">${esc(signed(r.trophies))}</b></li>`);
       if (r.result === 'D') rows.push('<li class="is-note"><span>입장료를 돌려받았어요</span></li>');
+      if (r.pack && r.pack.got) rows.push(`<li><span>승리 팩</span><b>${esc(r.pack.name)} <small class="st-pack-wait">${esc(r.pack.wait)} 뒤에 열려요</small></b></li>`);
+      else if (r.pack && r.pack.full) rows.push('<li class="is-note"><span>팩 보관함이 꽉 차서 승리 팩을 받지 못했어요. 로비에서 팩을 열어 칸을 비워 주세요</span></li>');
     }
     let lg = '';
     if (r.promoted) lg = `<p class="st-res-lg is-up">${leagueBadgeSVG(r.after.lv, { size: 40 })}<span><b>${esc(r.after.name)}</b>로 승격했어요! ${esc(PROMO_SHIELD)}경기 동안 강등되지 않아요.</span></p>`;
