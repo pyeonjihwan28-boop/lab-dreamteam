@@ -2,12 +2,14 @@
 // 이런식으로 디자인"). Classes are prefixed lob-. app.js owns the view (render / refresh / leave) and
 // passes `x`, the few things only the shell knows: { tradeTile(), statusHTML(), cta: { label, sub, glyph } }.
 //
-// Layout, top to bottom: the league bar (badge, league, 트로피 and the way to the next league) with the
-// coins "+" (shop); the stage - a column of big buttons on the left (도감, 상점, 베스트 XI, 거래소, 기록실),
-// the hero art with the 대표 선수 (the 베스트 XI's strongest card) in the middle, and on the right the
-// 스페셜 경기장 banner with its countdown, 토너먼트 and 경기장; then 보상 and 미션, the big 플레이 button
-// (a draft; a finished team waiting for its 출전 gets its own button) and the small links (출석, 쿠폰,
-// 확률표, 대회 현황). Our own content and look: the poster's green / black / paper, our icons and art.
+// Layout (the user's second request of 2026-12-19, "버튼 배치 이거랑 똑같게": the buttons sit where their
+// reference screenshot has them, with our own buttons and look):
+//   top     - left: the league (badge, name, 트로피 bar), 설정, 출석; right: 오늘의 스카우트, coins "+"
+//   stage   - left: 기록실, 상점, 베스트 XI stacked, then 도감 and 거래소 side by side; centre: the hero art
+//             with the 대표 선수; right: the 스페셜 경기장 banner with its countdown, 토너먼트, 경기장
+//   bottom  - left: the wide 보상 button with 미션 beside it; centre: four slots (the drafted teams that
+//             wait for their 출전); right: the league track above the big 플레이 button
+//   links   - 쿠폰, 확률표, 대회 현황 (they have no place in the reference)
 // Every button is a stable element: a refresh only replaces the inside of the ones that changed, so
 // keyboard focus stays where it is.
 
@@ -16,6 +18,7 @@ import * as L from './logic.js';
 import * as G from './league.js';
 import { esc, fmt, coinHTML, cardHTML, titleBadgeHTML, iconHTML } from './components.js';
 import { leagueBadgeSVG, stadiumArtSVG } from './art.js';
+import { LEAGUES } from './league-data.js';
 
 const db = buildDB();
 
@@ -49,7 +52,8 @@ function parts(app, x) {
   const info = G.leagueInfo(save);
   const sp = safe(() => G.specialNow(save, now), null);
   const run = safe(() => G.cupRun(save), null);
-  const waiting = safe(() => G.openTeamCount(save), 0);
+  const teams = safe(() => G.finishedTeams(save), []) || [];
+  const waiting = teams.filter((t) => !t.used).length;
   const claim = safe(() => L.claimableBreakdown(save, now), { daily: 0, missions: 0, achievements: 0, total: 0 });
   const ms = safe(() => L.missionsToday(save, now), []) || [];
   const owned = Number(safe(() => L.ownedCount(save), 0)) || 0;
@@ -65,10 +69,13 @@ function parts(app, x) {
   const guard = info.shield > 0 ? `승격 보호 ${esc(info.shield)}경기` : info.relegAt !== null ? `강등선 ${esc(fmt(info.relegAt))}` : '';
 
   const out = {};
+  const trLine = info.next ? `<b class="num">${esc(fmt(info.trophies))}</b> / ${esc(fmt(info.next.min))}` : `<b class="num">${esc(fmt(info.trophies))}</b>`;
   out['lob-league'] = `<span class="lob-lg-badge" aria-hidden="true">${leagueBadgeSVG(info.lv, { size: 44 })}</span>`
-    + `<span class="lob-lg-main"><span class="lob-lg-top"><b class="lob-lg-name">${esc(info.name)}</b><span class="lob-lg-tr">${ic('trophy', 18)}<b class="num">${esc(fmt(info.trophies))}</b><span class="sr-only">트로피</span></span></span>`
+    + `<span class="lob-lg-main"><span class="lob-lg-top"><b class="lob-lg-name">${esc(info.name)}</b>${guard ? `<span class="lob-lg-guard">${guard}</span>` : ''}</span>`
     + `<span class="bar" aria-hidden="true"><i style="width:${(info.progress * 100).toFixed(1)}%"></i></span>`
-    + `<span class="lob-lg-note">${next}${guard ? `<i aria-hidden="true"> · </i>${guard}` : ''}</span></span>`;
+    + `<span class="lob-lg-note"><span class="lob-lg-tr">${ic('trophy', 16)}<span class="sr-only">트로피 </span>${trLine}</span><span class="lob-lg-next">${next}</span></span></span>`;
+  out['lob-set'] = `${ic('settings', 24)}<span class="sr-only">설정</span>`;
+  out['lob-scout'] = `<span class="lob-ic" aria-hidden="true">${ic('pack', 24)}</span><span class="lob-scout-tx"><small>오늘의 스카우트</small><b>${scout ? `${esc(scout)}장 남음` : '모두 영입'}</b></span>`;
   out['lob-coins'] = `${coinHTML(Math.max(0, Number(save.coins) || 0))}<span class="lob-plus" aria-hidden="true">${ic('plus', 18)}</span><span class="sr-only">상점 열기</span>`;
 
   // left column
@@ -105,35 +112,50 @@ function parts(app, x) {
   if (claim.missions) rewardBits.push(`미션 ${claim.missions}`);
   if (claim.achievements) rewardBits.push(`업적 ${claim.achievements}`);
   out['tile-rewards'] = `<span class="lob-ic" aria-hidden="true">${ic('gift', 28)}</span><span class="lob-rw-tx"><b>${claim.total ? '보상을 받으세요' : '보상'}</b><small>${claim.total ? esc(rewardBits.join(' · ')) : '출석 · 미션 · 업적'}</small></span>${badge(claim.total, `받을 보상 ${claim.total}개`)}`;
-  out['tile-missions'] = `<span class="lob-ic" aria-hidden="true">${ic('mission', 28)}</span><span class="lob-rw-tx"><b>미션</b><small>${ms.length ? `오늘 ${ms.filter((m) => m.done).length} / ${ms.length} 완료` : '오늘의 미션'}</small></span>`;
+  out['tile-missions'] = `<span class="lob-ic" aria-hidden="true">${ic('mission', 28)}</span><span class="lob-nm">미션</span><span class="lob-ms-n">${ms.length ? `<b class="num">${ms.filter((m) => m.done).length}</b> / ${ms.length}` : ''}</span>`;
   out['btn-start'] = `<span class="lob-play-ic" aria-hidden="true">${ic(cta.glyph || 'play', 30)}</span><span class="lob-play-tx"><b>플레이</b><small>${esc(cta.label)}</small></span>`;
-  out['lob-enter'] = waiting
-    ? `<span class="lob-ic" aria-hidden="true">${ic('stadium', 26)}</span><span class="lob-rw-tx"><b>출전하기</b><small>기다리는 팀 ${esc(waiting)}팀 · 경기장으로</small></span>`
-    : '';
+  // the four slots: the drafted teams that wait for their 출전, newest first
+  const open = teams.filter((t) => !t.used);
+  let slots = '';
+  for (let k = 0; k < SLOTS; k++) {
+    const t = open[k];
+    if (t && k === SLOTS - 1 && open.length > SLOTS) {
+      slots += `<button type="button" class="lob-slot is-more" id="lob-slot-${k}" data-at="${esc(t.at)}"><span class="lob-ic" aria-hidden="true">${ic('shirt', 22)}</span><b class="num">+${esc(open.length - SLOTS + 1)}</b><small>출전</small><span class="sr-only">출전을 기다리는 팀 ${esc(open.length - SLOTS + 1)}팀 더</span></button>`;
+    } else if (t) {
+      slots += `<button type="button" class="lob-slot" id="lob-slot-${k}" data-at="${esc(t.at)}"><span class="lob-ic" aria-hidden="true">${ic('shirt', 22)}</span><b class="num">${esc(t.rating)}</b><small>출전</small><span class="sr-only">평점 ${esc(t.rating)} 팀으로 경기장 출전</span></button>`;
+    } else {
+      slots += '<span class="lob-slot is-empty" aria-hidden="true"></span>';
+    }
+  }
+  out['lob-slots'] = `<span class="lob-slots-k">${open.length ? `출전 대기 ${esc(open.length)}팀` : '출전 대기 팀'}</span><span class="lob-slots-row">${slots}</span>${open.length ? '' : '<span class="sr-only">출전을 기다리는 팀이 없어요</span>'}`;
+  // the league track above 플레이
+  out['lob-track'] = `<span class="lob-track-k">리그</span><span class="lob-track-row">${LEAGUES.map((d) => `<span class="lob-step${d.lv === info.lv ? ' is-on' : d.lv < info.lv ? ' is-done' : ''}"><span aria-hidden="true">${leagueBadgeSVG(d.lv, { size: 30 })}</span><small class="num">${esc(fmt(d.min))}</small></span>`).join('')}</span><span class="sr-only">지금 ${esc(info.name)}</span>`;
   out['lob-sub'] = esc(cta.sub || '');
 
   // small links
-  out['tile-daily'] = `${ic('calendar', 20)}<span>출석 보상</span>${ds && ds.canClaim ? '<span class="dot" aria-hidden="true"></span><span class="sr-only">받을 수 있어요</span>' : ''}`;
+  out['tile-daily'] = `${ic('calendar', 24)}<span class="sr-only">출석 보상</span>${ds && ds.canClaim ? '<span class="lob-badge"><span class="badge" aria-hidden="true">1</span><span class="sr-only">받을 수 있어요</span></span>' : ''}`;
   out['tile-codes'] = `${ic('code', 20)}<span>쿠폰</span>`;
   out['tile-odds'] = `${ic('odds', 20)}<span>확률표</span>`;
   out['tile-status'] = `${ic('trophy', 20)}<span>대회 현황</span>`;
   return out;
 }
 
-const LEFT = ['tile-album', 'tile-shop', 'tile-bestxi', 'tile-trade', 'tile-records'];
-const RIGHT = ['tile-special', 'tile-tour', 'tile-stadium'];
-const LINKS = ['tile-daily', 'tile-codes', 'tile-odds', 'tile-status'];
+const SLOTS = 4;
+const LINKS = ['tile-codes', 'tile-odds', 'tile-status'];
 
 export function lobbyHTML(app, x) {
   const p = parts(app, x);
-  const b = (id, cls) => `<button type="button" id="${id}" class="${cls}">${p[id]}</button>`;
+  const b = (id, cls, extra = '') => `<button type="button" id="${id}" class="${cls}"${extra}>${p[id]}</button>`;
   return `<div class="lob">
   <div class="lob-top">
     ${b('lob-league', 'lob-league')}
+    ${b('lob-set', 'lob-sq', ' title="설정"')}
+    ${b('tile-daily', 'lob-sq', ' title="출석 보상"')}
+    <span class="lob-top-gap" aria-hidden="true"></span>
+    ${b('lob-scout', 'lob-scout')}
     ${b('lob-coins', 'lob-coins')}
   </div>
   <div class="lob-stage">
-    <nav class="lob-col lob-left" aria-label="메뉴">${LEFT.map((id) => b(id, 'lob-btn')).join('')}</nav>
     <section class="lob-center on-green" aria-labelledby="lb-title">
       <div class="lob-art" aria-hidden="true"><img src="hero.webp" alt="" width="876" height="585" decoding="async" fetchpriority="high"></div>
       <div class="lob-copy">
@@ -142,12 +164,20 @@ export function lobbyHTML(app, x) {
       </div>
       ${b('lob-star', 'lob-star')}
     </section>
-    <nav class="lob-col lob-right" aria-label="경기">${b('tile-special', 'lob-btn lob-sp')}${b('tile-tour', 'lob-btn')}${b('tile-stadium', 'lob-btn')}</nav>
+    ${b('tile-records', 'lob-btn lob-l1')}
+    ${b('tile-shop', 'lob-btn lob-l2')}
+    ${b('tile-bestxi', 'lob-btn lob-l3')}
+    ${b('tile-album', 'lob-btn lob-l4')}
+    ${b('tile-trade', 'lob-btn lob-l5')}
+    ${b('tile-special', 'lob-btn lob-sp lob-r1')}
+    ${b('tile-tour', 'lob-btn lob-r2')}
+    ${b('tile-stadium', 'lob-btn lob-r3')}
   </div>
   <div class="lob-bottom">
-    <div class="lob-rw">${b('tile-rewards', 'lob-wide')}${b('tile-missions', 'lob-wide')}</div>
+    <div class="lob-rw">${b('tile-rewards', 'lob-wide lob-reward')}${b('tile-missions', 'lob-btn lob-ms')}</div>
+    <div class="lob-slots" id="lob-slots">${p['lob-slots']}</div>
     <div class="lob-go">
-      <button type="button" id="lob-enter" class="lob-wide lob-enter"${p['lob-enter'] ? '' : ' hidden'}>${p['lob-enter']}</button>
+      ${b('lob-track', 'lob-track')}
       ${b('btn-start', 'lob-play')}
       <p class="lob-sub lb-cta-sub" id="lob-sub"${p['lob-sub'] ? '' : ' hidden'}>${p['lob-sub']}</p>
     </div>
@@ -166,7 +196,7 @@ export function refreshLobby(root, app, x) {
       el.innerHTML = html;
       el.__lobHTML = html;
     }
-    if (id === 'lob-enter' || id === 'lob-sub') el.hidden = !html;
+    if (id === 'lob-sub') el.hidden = !html;
   }
 }
 
@@ -186,13 +216,14 @@ export function onLobbyClick(e, app, x) {
   const b = e.target.closest('button');
   if (!b || !e.currentTarget.contains(b)) return;
   const go = (view, params) => { app.sfx('click'); app.go(view, params); };
+  if (b.classList.contains('lob-slot')) { go('stadium', { tab: 'stadium', at: Number(b.dataset.at) }); return; }
   switch (b.id) {
     case 'btn-start': app.sfx('click'); x.start(); break;
-    case 'lob-enter': go('stadium'); break;
-    case 'lob-league': case 'tile-stadium': go('stadium', { tab: 'stadium' }); break;
+    case 'lob-league': case 'lob-track': case 'tile-stadium': go('stadium', { tab: 'stadium' }); break;
+    case 'lob-set': app.sfx('click'); app.openModal('settings'); break;
     case 'tile-special': go('stadium', { tab: 'special' }); break;
     case 'tile-tour': go('stadium', { tab: 'cup' }); break;
-    case 'lob-coins': case 'tile-shop': go('shop'); break;
+    case 'lob-coins': case 'lob-scout': case 'tile-shop': go('shop'); break;
     case 'lob-star': case 'tile-bestxi': go('bestxi'); break;
     case 'tile-album': go('album'); break;
     case 'tile-trade': go('trade'); break;

@@ -1,9 +1,13 @@
 /* lobby.css - the main screen as a game lobby (lobby.js; SPEC 4.6b). Classes are prefixed lob-.
-   The 대회 현황 dialog reuses base.css's lb-cup styles. Poster palette; only transform / opacity move. */
+   The buttons sit where the user's reference screenshot has them (2026-12-19, "버튼 배치 이거랑 똑같게"):
+   top bar; left stack + a pair; the hero; right banner + two; bottom left 보상 + 미션, four slots in the
+   middle, the league track over 플레이 on the right. The 대회 현황 dialog reuses base.css's lb-cup styles.
+   Poster palette; only transform / opacity move. */
 
 .lob-view { container: lobview / size; }
 .lob {
-  --col: 76px;
+  --col: 76px;    /* the left buttons */
+  --col-r: 76px;  /* the right buttons */
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -15,14 +19,17 @@
 }
 .lob button { font: inherit; color: inherit; cursor: pointer; }
 
-/* ---------- top: league + coins ---------- */
-.lob-top { display: flex; gap: 8px; flex: none; }
+/* ---------- top: league · 설정 · 출석 ......... 오늘의 스카우트 · coins ---------- */
+.lob-top { display: flex; align-items: stretch; gap: 6px; flex: none; }
 .lob-league,
-.lob-coins {
+.lob-coins,
+.lob-scout,
+.lob-sq {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 10px;
-  min-height: 60px;
+  min-height: 56px;
   padding: 6px 12px;
   border-radius: 10px;
   background: var(--panel);
@@ -30,33 +37,48 @@
   color: var(--ink);
   text-align: left;
 }
-.lob-league { flex: 1 1 auto; }
+.lob-league { flex: 1 1 0; min-width: 0; padding-left: 8px; gap: 8px; }
 .lob-lg-badge { flex: none; display: grid; }
 .lob-lg-badge svg { display: block; }
-.lob-lg-main { flex: 1 1 auto; display: grid; gap: 4px; }
-.lob-lg-top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
-.lob-lg-name { font: 400 20px/1.1 var(--f-display); color: var(--green); white-space: nowrap; }
-.lob-lg-tr { display: inline-flex; align-items: center; gap: 4px; color: var(--gold); white-space: nowrap; }
-.lob-lg-tr b { font-size: 20px; line-height: 1; color: var(--paper); }
-.lob-league .bar { height: 7px; }
-.lob-lg-note { font-size: 13px; font-weight: 700; color: var(--muted); line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.lob-lg-note b { color: var(--paper); font-size: 15px; }
-.lob-lg-note i { font-style: normal; }
+.lob-lg-main { flex: 1 1 auto; min-width: 0; display: grid; gap: 4px; }
+.lob-lg-top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; min-width: 0; }
+.lob-lg-name { font: 400 19px/1.1 var(--f-display); color: var(--green); white-space: nowrap; }
+.lob-lg-guard { display: none; font-size: 13px; font-weight: 700; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lob-league .bar { height: 8px; }
+.lob-lg-note { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; font-size: 13px; font-weight: 700; color: var(--muted); line-height: 1.2; white-space: nowrap; }
+.lob-lg-tr { display: inline-flex; align-items: center; gap: 4px; flex: none; }
+.lob-lg-tr svg { color: var(--gold); flex: none; }
+.lob-lg-tr b, .lob-lg-next b { color: var(--paper); font-size: 15px; }
+.lob-lg-next { display: none; overflow: hidden; text-overflow: ellipsis; }
+.lob-sq { flex: none; justify-content: center; width: 48px; padding: 0; color: var(--paper); }
+#lob-set { display: none; } /* a phone has the header's 설정 right above */
+.lob-top-gap { display: none; flex: 1 1 auto; }
+.lob-scout { display: none; flex: none; border-color: rgba(100, 249, 87, .55); }
+.lob-scout-tx { display: grid; gap: 1px; }
+.lob-scout-tx small { font: 800 13px/1.15 var(--f-body); color: var(--green); white-space: nowrap; }
+.lob-scout-tx b { font: 800 15px/1.15 var(--f-body); color: var(--paper); white-space: nowrap; }
 .lob-coins { flex: none; gap: 8px; font-weight: 800; }
-.lob-plus { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--green); color: var(--black); }
-.lob-league:hover, .lob-coins:hover, .lob-btn:hover, .lob-wide:hover, .lob-link:hover { border-color: rgba(100, 249, 87, .7); background: var(--panel-2); }
+.lob-plus { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 6px; background: var(--green); color: var(--black); flex: none; }
+.lob-league:hover, .lob-coins:hover, .lob-scout:hover, .lob-sq:hover, .lob-btn:hover, .lob-wide:hover, .lob-link:hover, .lob-track:hover, button.lob-slot:hover { border-color: rgba(100, 249, 87, .7); background: var(--panel-2); }
 
-/* ---------- stage: left buttons · hero · right buttons ---------- */
+/* ---------- stage: the hero with the buttons around it ---------- */
 .lob-stage {
   flex: 1 1 auto;
   display: grid;
-  grid-template-columns: var(--col) minmax(0, 1fr) var(--col);
+  grid-template-columns: var(--col) var(--col) minmax(0, 1fr) var(--col-r);
+  grid-template-rows: repeat(4, minmax(66px, 1fr));
   gap: 8px;
   min-height: 356px;
 }
-.lob-col { display: grid; gap: 6px; }
-.lob-left { grid-template-rows: repeat(5, minmax(60px, 1fr)); }
-.lob-right { grid-template-rows: minmax(150px, 2.3fr) repeat(2, minmax(60px, 1fr)); }
+.lob-center { grid-column: 2 / 4; grid-row: 1 / 5; }
+.lob-l1 { grid-column: 1; grid-row: 1; }
+.lob-l2 { grid-column: 1; grid-row: 2; }
+.lob-l3 { grid-column: 1; grid-row: 3; }
+.lob-l4 { grid-column: 1; grid-row: 4; }
+.lob-l5 { grid-column: 2; grid-row: 4; z-index: 1; margin: 0 0 6px 6px; box-shadow: 0 0 0 2px rgba(14, 16, 15, .55); }
+.lob-r1 { grid-column: 4; grid-row: 1 / 3; }
+.lob-r2 { grid-column: 4; grid-row: 3; }
+.lob-r3 { grid-column: 4; grid-row: 4; }
 .lob-btn {
   position: relative;
   display: flex;
@@ -64,6 +86,7 @@
   align-items: center;
   justify-content: center;
   gap: 3px;
+  min-width: 0;
   padding: 4px 3px;
   border-radius: 10px;
   background: var(--panel);
@@ -71,7 +94,7 @@
   color: var(--ink);
   text-align: center;
 }
-.lob-btn:active, .lob-wide:active, .lob-league:active, .lob-coins:active, .lob-link:active, .lob-star:active { transform: translateY(1px); }
+.lob-btn:active, .lob-wide:active, .lob-league:active, .lob-coins:active, .lob-scout:active, .lob-sq:active, .lob-link:active, .lob-star:active, .lob-track:active, button.lob-slot:active { transform: translateY(1px); }
 .lob-ic { display: inline-flex; line-height: 0; color: var(--green); }
 .lob-nm { font: 800 13px/1.2 var(--f-body); color: var(--paper); }
 .lob-meta { display: none; font-size: 13px; line-height: 1.3; color: var(--muted); }
@@ -102,6 +125,7 @@
   flex-direction: column;
   justify-content: space-between;
   gap: 8px;
+  min-width: 0;
   border-radius: 12px;
   background: var(--green);
   color: var(--black);
@@ -127,12 +151,15 @@
   transform-origin: 0 100%;
 }
 .lob-title span { display: block; white-space: nowrap; }
+/* the 대표 선수 stands at the hero's bottom right (the 거래소 button has the bottom left) */
 .lob-star {
+  align-self: flex-end;
   display: flex;
   align-items: flex-end;
   gap: 8px;
+  max-width: calc(100% - var(--col) - 18px);
   margin: 0 6px 6px;
-  padding: 7px;
+  padding: 6px;
   border: 0;
   border-radius: 10px;
   background: rgba(14, 16, 15, .92);
@@ -141,22 +168,23 @@
 }
 .lob-star-card { flex: none; width: 58px; }
 .lob-star-card.is-empty { opacity: .6; }
-.lob-star-tx { display: grid; gap: 1px; }
+/* on a phone the card alone shows; the words stay for screen readers */
+.lob-star-tx { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .lob-star-tx small { font: italic 900 13px/1.1 var(--f-label); letter-spacing: .04em; color: var(--green); }
 .lob-star-tx > b { font: 400 19px/1.15 var(--f-display); overflow: hidden; text-overflow: ellipsis; }
 .lob-star-tx > span { font-size: 13px; color: var(--muted); line-height: 1.3; }
 .lob-star-tx > span b { color: var(--paper); font-size: 16px; }
 .lob-star .title-badge { margin-top: 3px; justify-self: start; max-width: 100%; }
 
-/* ---------- bottom: rewards · missions · play ---------- */
+/* ---------- bottom: 보상 + 미션 · four slots · league track over 플레이 ---------- */
 .lob-bottom { flex: none; display: grid; gap: 8px; }
-.lob-rw { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.lob-rw { display: grid; grid-template-columns: minmax(0, 1fr) var(--col); gap: 8px; }
 .lob-wide {
   position: relative;
   display: flex;
   align-items: center;
   gap: 10px;
-  min-height: 56px;
+  min-height: 60px;
   padding: 6px 12px;
   border-radius: 10px;
   background: var(--panel);
@@ -164,12 +192,55 @@
   color: var(--ink);
   text-align: left;
 }
-.lob-rw-tx { display: grid; gap: 1px; }
-.lob-rw-tx b { font: 800 15px/1.2 var(--f-body); color: var(--paper); }
+.lob-reward { border-color: rgba(255, 210, 63, .6); }
+.lob-reward .lob-ic { color: var(--gold); }
+.lob-rw-tx { display: grid; gap: 1px; min-width: 0; }
+.lob-rw-tx b { font: 800 16px/1.2 var(--f-body); color: var(--paper); }
 .lob-rw-tx small { font-size: 13px; line-height: 1.25; color: var(--muted); }
+.lob-ms { min-height: 60px; }
+.lob-ms-n { font-size: 13px; line-height: 1.1; color: var(--muted); }
+.lob-ms-n b { color: var(--paper); font-size: 15px; }
+
+.lob-slots { display: grid; gap: 4px; }
+.lob-slots-k { font: 800 13px/1.2 var(--f-body); color: var(--muted); text-align: center; }
+.lob-slots-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.lob-slot {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  min-height: 58px;
+  padding: 3px;
+  border-radius: 8px;
+}
+.lob-slot.is-empty { background: rgba(255, 255, 255, .04); border: 1px dashed var(--line); }
+button.lob-slot { background: var(--panel); border: 1px solid var(--green); color: var(--ink); }
+.lob-slot b { font-size: 18px; line-height: 1; color: var(--paper); }
+.lob-slot small { font: 800 13px/1.1 var(--f-body); color: var(--green); }
+.lob-slot .lob-ic svg { width: 20px; height: 20px; }
+
 .lob-go { display: grid; gap: 6px; }
-.lob-enter { border-color: var(--green); }
-.lob-enter .lob-rw-tx b { color: var(--green); }
+.lob-track {
+  position: relative;
+  display: grid;
+  gap: 2px;
+  margin-top: 12px;
+  padding: 12px 6px 5px;
+  border-radius: 10px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  color: var(--ink);
+}
+.lob-track-k { position: absolute; top: -11px; left: 50%; transform: translateX(-50%); padding: 3px 14px; border-radius: 6px; background: var(--black); border: 1px solid var(--line); font: 800 13px/1.1 var(--f-body); color: var(--paper); white-space: nowrap; }
+.lob-track-row { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px; }
+.lob-step { display: grid; justify-items: center; gap: 1px; padding: 3px 0 2px; border-radius: 6px; opacity: .45; }
+.lob-step svg { display: block; }
+.lob-step small { font-size: 13px; line-height: 1.1; color: var(--muted); white-space: nowrap; }
+.lob-step.is-done { opacity: .8; }
+.lob-step.is-on { opacity: 1; background: rgba(100, 249, 87, .14); box-shadow: inset 0 0 0 1px var(--green); }
+.lob-step.is-on small { color: var(--paper); font-weight: 800; }
 .lob-play {
   display: flex;
   align-items: center;
@@ -208,19 +279,25 @@
   font: 700 14px/1 var(--f-body) !important;
 }
 .lob-link svg { color: var(--green); flex: none; }
-.lob-link .dot { margin-left: 2px; }
 .lob-status { padding: 0; }
 .lob-status .lb-cup { gap: 18px; }
 
 /* ---------- wider screens ---------- */
 @container lobview (min-width: 420px) {
-  .lob { --col: 84px; }
+  .lob { --col: 84px; --col-r: 96px; }
   .lob-star-card { width: 66px; }
 }
 @container lobview (min-width: 700px) {
-  .lob { --col: 128px; gap: 10px; }
-  .lob-stage { gap: 10px; min-height: 400px; }
-  .lob-col { gap: 8px; }
+  .lob { --col: 112px; --col-r: 150px; gap: 10px; }
+  .lob-top { gap: 8px; }
+  .lob-league { flex: 0 1 380px; }
+  .lob-lg-guard, .lob-lg-next { display: block; }
+  .lob-lg-name { font-size: 22px; }
+  #lob-set { display: flex; }
+  .lob-sq { width: 56px; }
+  .lob-top-gap { display: block; }
+  .lob-scout { display: flex; }
+  .lob-stage { gap: 10px; min-height: 400px; grid-template-rows: repeat(4, minmax(84px, 1fr)); }
   .lob-btn { gap: 4px; padding: 6px; }
   .lob-nm { font-size: 15px; }
   .lob-meta { display: block; }
@@ -228,26 +305,36 @@
   #tile-trade .trd-tile-st { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: center; }
   #tile-trade .trd-chip { display: inline-flex; }
   #tile-trade .trd-news { position: static; }
+  .lob-l5 { margin: 0 0 10px 10px; }
   .lob-eyebrow { font-size: 20px; }
   .lob-copy { padding: 18px 18px 0; }
-  .lob-star { margin: 0 12px 12px; padding: 10px; gap: 12px; align-self: flex-start; }
+  .lob-star { margin: 0 12px 12px; padding: 10px; gap: 12px; }
   .lob-star-card { width: 92px; }
+  .lob-star-tx { position: static; width: auto; height: auto; overflow: visible; clip-path: none; white-space: normal; display: grid; gap: 1px; }
   .lob-star-tx > b { font-size: 26px; }
   .lob-star-tx > span { font-size: 14px; }
   .lob-sp-k { font-size: 15px; }
   .lob-sp-k2 { display: inline; }
-  .lob-lg-name { font-size: 24px; }
-  .lob-lg-note { font-size: 14px; }
+  .lob-bottom { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: end; gap: 10px; }
+  .lob-rw { grid-column: 1; grid-row: 1; }
+  .lob-go { grid-column: 2; grid-row: 1; }
+  .lob-slots { grid-column: 1 / 3; grid-row: 2; }
+  .lob-wide, .lob-ms { min-height: 78px; }
 }
-@container lobview (min-width: 980px) {
-  .lob { --col: 168px; }
-  #tile-trade .trd-tile-line { display: block; }
-  .lob-bottom { grid-template-columns: minmax(0, 1fr) minmax(340px, 440px); align-items: start; }
-  .lob-rw .lob-wide { min-height: 78px; }
+@container lobview (min-width: 900px) {
+  .lob { --col: 128px; --col-r: 176px; }
+  .lob-bottom { grid-template-columns: minmax(280px, 1.15fr) minmax(220px, 1fr) minmax(300px, 380px); }
+  .lob-rw { grid-column: 1; }
+  .lob-slots { grid-column: 2; grid-row: 1; }
+  .lob-go { grid-column: 3; }
+  .lob-slot { min-height: 78px; }
   .lob-art img { object-position: 60% 14%; }
+}
+@container lobview (min-width: 1160px) {
+  .lob { --col: 144px; --col-r: 200px; }
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .lob-btn, .lob-wide, .lob-league, .lob-coins, .lob-link, .lob-star, .lob-play { transition: transform .12s var(--ease); }
+  .lob-btn, .lob-wide, .lob-league, .lob-coins, .lob-scout, .lob-sq, .lob-link, .lob-star, .lob-play, .lob-track, button.lob-slot { transition: transform .12s var(--ease); }
 }
 .is-reduced-motion .lob-btn, .is-reduced-motion .lob-wide, .is-reduced-motion .lob-play { transition: none; }

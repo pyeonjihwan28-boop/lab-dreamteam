@@ -770,7 +770,7 @@ The user's words: "이걸 게임 디자인대로 한다음에 기존의 9경기�
   still counts an old win).
 - **Missions and achievements** (`logic.noteLeagueMatch`): daily `st1` 경기장 경기 출전 100, `sw1` 경기장 경기 승리 150;
   `lgWin` 100, `lgReg` 300, `lgAce` 1,000, `lgStar` 3,000, `lgLeg` 10,000; `cupWin` is now "토너먼트 우승" (same id).
-- **Entry points.** Lobby `#tile-stadium`, `#tile-special`, `#tile-tour`, `#lob-league`, `#lob-enter`; the draft result
+- **Entry points.** Lobby `#tile-stadium`, `#tile-special`, `#tile-tour`, `#lob-league`, `#lob-track`, the slots `#lob-slot-N`; the draft result
   `#dr-stadium` "이 팀으로 경기장 출전"; 기록실 and 베스트 XI `[data-stadium="<at>"]` / `[data-act="stadium"]`. All do
   `app.go('stadium', { tab?, at? })`.
 - **Not done yet.** The coin economy as a whole was not retuned for these stakes (leagues 3-5 need far more coins than a
@@ -1438,14 +1438,24 @@ export function refreshLobby(root, app, x) // redraws the parts that change (coi
 export function tickLobby(root, app, x)    // the special stadium's countdown (app.js calls it every 20 s; cleared in leave)
 export function onLobbyClick(e, app, x)    // the view's click handler
 ```
-Layout, one screen on a 390×844 phone and on a desktop: top `#lob-league` (league badge, name, 트로피, the bar to the next
-league → 경기장) and `#lob-coins` (coins and + → 상점); the stage in three columns: left `#tile-album`, `#tile-shop`,
-`#tile-bestxi`, `#tile-trade`, `#tile-records`; centre the poster art with the title and `#lob-star` 대표 선수 (the top
-card of the 베스트 XI → 베스트 XI); right `#tile-special` (the special stadium open now with its countdown),
-`#tile-tour` 토너먼트, `#tile-stadium` 경기장; bottom `#tile-rewards` 보상 (출석, 미션, 업적 waiting) and `#tile-missions`,
-`#lob-enter` 출전하기 (only while a drafted team waits), the big `#btn-start` 플레이 (starts or continues a draft) and
-`#lob-sub`; small links `#tile-daily`, `#tile-codes`, `#tile-odds`, `#tile-status` (대회 현황, now a dialog). No gems,
-mail or chest slots. The old `#tile-cup`, `.lb-hero` and `.lb-tile` are gone.
+Layout: the buttons sit where the user's reference screenshot has them (their second request of 2026-12-19, "버튼
+배치 이거랑 똑같게"), with our own buttons and look.
+- Top: left `#lob-league` (league badge, name, the 트로피 bar "n / next" → 경기장), `#lob-set` 설정 (hidden on a phone,
+  where the header's 설정 is right above), `#tile-daily` 출석 (a badge when it can be claimed); right `#lob-scout` 오늘의
+  스카우트 (from 700 px; → 상점) and `#lob-coins` (coins and + → 상점).
+- Stage (`.lob-stage`, a 4-column, 4-row grid; the buttons are its direct children in this order): left
+  `#tile-records` 기록실, `#tile-shop` 상점, `#tile-bestxi` 베스트 XI stacked, then `#tile-album` 도감 and `#tile-trade`
+  거래소 side by side (거래소 lies on the hero's bottom left); centre the poster art with the title and `#lob-star` 대표
+  선수 at the bottom right (→ 베스트 XI; on a phone the card alone); right `#tile-special` (the special stadium open now
+  with its countdown, two rows tall), `#tile-tour` 토너먼트, `#tile-stadium` 경기장.
+- Bottom: left `#tile-rewards` 보상 (wide; 출석, 미션, 업적 waiting) with `#tile-missions` 미션 beside it; centre
+  `#lob-slots`, four slots: the drafted teams that wait for their 출전 (`button.lob-slot#lob-slot-N[data-at]` → 경기장
+  with that team; the rest `.lob-slot.is-empty`; a fourth "+n" when more wait); right `#lob-track`, the five leagues
+  with the current one marked (→ 경기장), above the big `#btn-start` 플레이 (starts or continues a draft) and `#lob-sub`.
+  On a phone these three stack in that order; from 900 px they share one row.
+- Small links `#tile-codes`, `#tile-odds`, `#tile-status` (대회 현황, a dialog): they have no place in the reference.
+- Not taken from the reference: gems, mail, friends, chest contents, its names and art. `#lob-enter` (출전하기) is gone:
+  the slots do its job. The old `#tile-cup`, `.lb-hero` and `.lb-tile` are gone.
 
 ### 4.7 `draft.js` + `draft.css` (draft agent; prefix classes `dr-`)
 ```js
