@@ -1438,6 +1438,7 @@ export function refreshLobby(root, app, x) // redraws the parts that change (coi
 export function tickLobby(root, app, x)    // the special stadium's countdown (app.js calls it every 20 s; cleared in leave)
 export function onLobbyClick(e, app, x)    // the view's click handler
 ```
+The lobby fills the screen from edge to edge, with no max width (the user's "옆에 까지 채우게", 2026-12-19).
 Layout: the buttons sit where the user's reference screenshot has them (their second request of 2026-12-19, "버튼
 배치 이거랑 똑같게"), with our own buttons and look.
 - Top: left `#lob-league` (league badge, name, the 트로피 bar "n / next" → 경기장), `#lob-set` 설정 (hidden on a phone,
