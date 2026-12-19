@@ -1459,15 +1459,26 @@ function safeStats(formation, ids) {
  * The lineup as a list (FW, MF, DF, GK). withStars: the 베스트 XI's numbers (선수 강화: each card's
  * enhanced OVR and "★n"); drafted teams keep their base OVRs.
  */
+/**
+ * The 강화 of each slot of a 베스트 XI lineup (DEC-0018): a card's stars stand on ONE slot (logic.slotStars),
+ * every other slot with that card is a plain copy: [enhOf | null].
+ */
+function slotEnh(app, ids) {
+  let stars = null;
+  try { stars = logic.slotStars(app.save, ids); } catch (err) { stars = null; }
+  return ids.map((id, i) => (id && (!stars || stars[i]) ? enhOf(app, id) : null));
+}
+
 function lineupHTML(app, formation, ids, withStars = false) {
   const f = FORMATIONS[formation];
   if (!f) return '';
   const order = ['FW', 'MF', 'DF', 'GK'];
+  const enh = withStars ? slotEnh(app, ids) : [];
   return `<ul class="mt-xi">${order.map((pos) => {
-    const names = f.slots.map((s, i) => (s.pos === pos ? app.db.byId[ids[i]] : null)).filter(Boolean);
+    const names = f.slots.map((s, i) => (s.pos === pos && app.db.byId[ids[i]] ? { c: app.db.byId[ids[i]], i } : null)).filter(Boolean);
     if (!names.length) return '';
-    return `<li><b class="mt-pos">${pos}</b><span>${names.map((c) => {
-      const e = withStars ? enhOf(app, c.id) : null;
+    return `<li><b class="mt-pos">${pos}</b><span>${names.map(({ c, i }) => {
+      const e = withStars ? enh[i] : null;
       return e
         ? `${esc(c.name)} <em>${e.ovr}</em><small class="mt-xi-st" aria-label="강화 ${e.level}단계">★${e.level}</small>`
         : `${esc(c.name)} <em>${c.ovr}</em>`;
@@ -1518,7 +1529,7 @@ function bestXIHTML(app, view, best) {
   const ids = view.slots.slice(0, 7);
   const ts = view.stats || safeStats(f.id, ids);
   const owned = num(logic.ownedCount(app.save));
-  const enh = ids.map((id) => enhOf(app, id));
+  const enh = slotEnh(app, ids);
   // the best drafted team's rating (its 출전 button is on its row in 최근 드래프트)
   const bestLine = best
     ? `<span class="mt-cup-res">최고 드래프트 기록 <b>${num(best.rating)}</b></span>`
@@ -1536,7 +1547,7 @@ function bestXIHTML(app, view, best) {
       <div class="mt-bx-line"><p class="mt-slant"><span>평균 ${Math.round(num(ts.avg))}</span><i>/</i><span>케미 ${num(ts.chem)} (+${num(ts.chemBonus)})</span><i>/</i><span>${esc(f.name)}</span></p>${formBtn}</div>
       ${bxGoalHTML(app)}
       ${lineupHTML(app, f.id, ids, true)}
-      <p class="mt-bx-note">도감 카드 <b>${fmt(owned)}장</b> 중 가장 강한 카드로 자동으로 정해져요. 같은 카드는 한 자리에만 들어가고, 새 카드를 얻거나 강화하면 바로 바뀌어요. 선수를 누르면 카드 정보와 강화를 볼 수 있어요.</p>
+      <p class="mt-bx-note">도감 카드 <b>${fmt(owned)}장</b> 중 가장 강한 카드로 자동으로 정해져요. 같은 카드는 가진 장수만큼만 들어가고 강화 별은 그중 한 장에만 붙어요. 새 카드를 얻거나 강화하면 바로 바뀌어요. 선수를 누르면 카드 정보와 강화를 볼 수 있어요.</p>
       <div class="mt-best-cup mt-bx-acts">
         <button type="button" class="btn btn-dark mt-cup-go" data-act="stadium">${ico('stadium', 20)}<span>경기장 리그</span></button>
         <button type="button" id="bx-copy" class="btn btn-ghost mt-bx-copy" data-act="bx-copy">${ico('copy', 20)}<span>베스트 XI 복사</span></button>
@@ -1730,7 +1741,7 @@ function bxfPreviewHTML(app, view, fid, p) {
   slots.forEach((id, i) => { if (id && !was.has(id)) fresh.push(i); });
   const kept = slots.filter((id) => id && was.has(id)).length;
   const freshCards = [...new Set(fresh.map((i) => slots[i]))].map((id) => app.db.byId[id]).filter(Boolean);
-  const enh = slots.map((id) => (id ? enhOf(app, id) : null));
+  const enh = slotEnh(app, slots);
   const freshLine = freshCards.length
     ? `<p class="mt-bxf-in"><span class="mt-bxf-k">새로 들어오는 카드</span>${freshCards.map((c) => {
         const e = enhOf(app, c.id);
@@ -1764,7 +1775,7 @@ async function bxFormationDialog(app, redraw) {
   let sel = okAlts.length ? okAlts.reduce((b, fid) => (pvRating(pv[fid]) > pvRating(pv[b]) ? fid : b), okAlts[0]) : (alts[0] || view.formation);
   const node = document.createElement('div');
   node.className = 'mt-dlg mt-bxf';
-  node.innerHTML = `<p class="mt-bxf-lead">포메이션을 바꾸면 그 포메이션에서 가장 강한 도감 카드로 자동으로 채워져요. 같은 카드는 한 자리에만 들어가고, 강화한 카드는 강화한 OVR 그대로예요.</p>
+  node.innerHTML = `<p class="mt-bxf-lead">포메이션을 바꾸면 그 포메이션에서 가장 강한 도감 카드로 자동으로 채워져요. 같은 카드는 가진 장수만큼만 들어가고, 강화 별은 그중 한 장에만 붙어요.</p>
     <div class="mt-bxf-opts" role="group" aria-label="포메이션">${FORMATION_IDS.filter((fid) => pv[fid]).map((fid) => bxfOptionHTML(fid, pv[fid], before, fid === sel)).join('')}</div>
     <div class="mt-bxf-body" id="bxf-prev" aria-live="polite"></div>`;
   let goBtn = null;

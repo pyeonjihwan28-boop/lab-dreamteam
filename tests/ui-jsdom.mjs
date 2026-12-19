@@ -367,17 +367,19 @@ check('자동 베스트 XI: a save with one card in two slots is put right at bo
   const mf = f.slots.map((sl, i) => (sl.pos === 'MF' ? i : -1)).filter((i) => i >= 0);
   const top = D.buildDB().cards.filter((c) => c.pos === 'MF').sort((a, b) => b.ovr - a.ovr)[0];
   save.enh = { [top.id]: 1 };
-  for (const i of mf) save.bestXI.slots[i] = top.id;      // the user's screenshot: the ★1 card twice
-  assert.ok(new Set(save.bestXI.slots).size < 7);
+  save.copies[top.id] = 1;
+  for (const i of mf) save.bestXI.slots[i] = top.id;      // the user's screenshot: the ★1 card twice, with one copy
+  assert.ok(mf.length >= 2 && new Set(save.bestXI.slots).size < 7);
   const t = await boot(JSON.parse(JSON.stringify(save)));
   const st = t.stored();
-  assert.equal(new Set(st.bestXI.slots).size, 7, 'stored without a repeated card');
-  assert.equal(st.bestXI.slots.filter((id) => id === top.id).length, 1);
+  assert.equal(st.bestXI.auto, true, 'stored as an automatic lineup');
+  assert.equal(st.bestXI.slots.filter((id) => id === top.id).length, 1, 'one copy: one slot');
+  for (const id of new Set(st.bestXI.slots)) assert.ok(st.bestXI.slots.filter((x) => x === id).length <= st.copies[id], `${id}: never more slots than copies`);
   assert.deepEqual(st.bestXI.slots, L.autoBestXISlots(st, st.bestXI.formation));
   assert.equal(t.$('#lob-xi').querySelectorAll('.slot.is-filled, .slot.filled, [data-slot]').length >= 0, true);
   t.click('#tile-bestxi'); await sleep(30);
   assert.equal(t.view(), 'bestxi');
-  assert.match(t.$('.mt-bx-note').textContent, /가장 강한 카드로 자동으로 정해져요.*같은 카드는 한 자리에만/);
+  assert.match(t.$('.mt-bx-note').textContent, /가장 강한 카드로 자동으로 정해져요.*같은 카드는 가진 장수만큼만 들어가고 강화 별은 그중 한 장에만/);
   assert.doesNotMatch(t.$('#view').textContent, /여러 자리에 넣어도|도감 카드로 바꿀 수 있어요|바꾸거나/);
   assert.match(t.$('.mt-bx-prac').textContent, /베스트 XI로 나가면 보상은 절반/);
   t.click('.mt-bx [data-slot="0"]'); await sleep(40);
@@ -387,6 +389,76 @@ check('자동 베스트 XI: a save with one card in two slots is put right at bo
   assert.equal(dlg.querySelector('[data-bx-pick]'), null);
   assert.ok(dlg.querySelector('.mt-cd'), 'the card detail');
   noBad(dlg.textContent, 'card detail from the 베스트 XI');
+  assert.deepEqual(t.errors, []);
+  t.close();
+  // "일반 사본도 넣기": with a second copy the plain copy stands beside the 강화한 card, without its stars
+  const save2 = JSON.parse(JSON.stringify(st));
+  save2.copies[top.id] = 2;
+  const t2 = await boot(save2);
+  const st2 = t2.stored();
+  assert.equal(st2.bestXI.slots.filter((id) => id === top.id).length, 2, 'two copies: two slots');
+  t2.click('#tile-bestxi'); await sleep(30);
+  const both = [...t2.d.querySelectorAll('.mt-bx [data-slot]')].filter((b) => st2.bestXI.slots[Number(b.dataset.slot)] === top.id);
+  assert.equal(both.length, 2);
+  const ovrs = both.map((b) => Number((b.textContent.match(/\d{2,3}/) || [])[0])).sort((a, b) => a - b);
+  assert.deepEqual(ovrs, [top.ovr, L.enhancedOvr(st2, top.id)], 'the plain copy at its base OVR, the 강화한 card with its star');
+  assert.deepEqual(t2.errors, []);
+  t2.close();
+});
+
+check('the game\'s own list under a select: opens instead of the browser\'s, keys and clicks choose, change fires; the header shows no visitor count without the cloud', async () => {
+  const save = L.newSave();
+  finish(save, 'KH01', new Date(Date.now() - 86400000));
+  const t = await boot(JSON.parse(JSON.stringify(save)));
+  assert.equal(t.$('#hdr-online').hidden, true, 'no cloud here: the count stays hidden');
+  t.click('#tile-album'); await sleep(60);
+  const sel = t.$('#alb-edition');
+  const before = t.d.querySelectorAll('#mt-alb-grid .mt-alb-cell').length;
+  const down = new t.w.MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 });
+  sel.dispatchEvent(down);
+  assert.equal(down.defaultPrevented, true, 'the browser\'s list does not open');
+  const menu = t.$('#sel-menu');
+  assert.ok(menu, 'the game\'s list is open');
+  assert.equal(menu.getAttribute('role'), 'listbox');
+  assert.equal(menu.getAttribute('aria-label'), '에디션');
+  const opts = [...menu.querySelectorAll('.sel-opt')];
+  assert.deepEqual(opts.map((o) => o.textContent.trim()), [...sel.options].map((o) => o.textContent.trim()));
+  assert.equal(opts.filter((o) => o.classList.contains('is-on')).length, 1);
+  assert.equal(opts[0].getAttribute('aria-selected'), 'true');
+  assert.equal(sel.getAttribute('aria-expanded'), 'true');
+  // keys: down twice, Enter chooses the third row
+  const key = (k) => t.d.dispatchEvent(new t.w.KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
+  key('ArrowDown'); key('ArrowDown');
+  assert.ok(opts[2].classList.contains('is-active'));
+  key('Enter');
+  await sleep(40);
+  assert.equal(t.$('#sel-menu'), null, 'closed');
+  assert.equal(sel.selectedIndex, 2);
+  assert.equal(sel.hasAttribute('aria-expanded'), false);
+  const after = t.d.querySelectorAll('#mt-alb-grid .mt-alb-cell').length;
+  assert.ok(after > 0 && after < before, 'the change event reached the 도감 filter');
+  // a click chooses; Escape and a press outside close without a change
+  const sel2 = t.$('#alb-edition');
+  sel2.dispatchEvent(new t.w.MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 }));
+  t.$('#sel-menu .sel-opt').click();
+  await sleep(40);
+  assert.equal(t.$('#alb-edition').selectedIndex, 0);
+  assert.equal(t.d.querySelectorAll('#mt-alb-grid .mt-alb-cell').length, before);
+  t.$('#alb-pos').dispatchEvent(new t.w.MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 }));
+  assert.ok(t.$('#sel-menu'));
+  key('Escape');
+  assert.equal(t.$('#sel-menu'), null);
+  t.$('#alb-pos').focus();
+  t.$('#alb-pos').dispatchEvent(new t.w.KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
+  assert.ok(t.$('#sel-menu'), 'a key on the focused select opens it too');
+  t.$('#mt-alb-grid').dispatchEvent(new t.w.MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 }));
+  assert.equal(t.$('#sel-menu'), null, 'a press outside closes it');
+  assert.equal(t.$('#alb-pos').selectedIndex, 0);
+  // leaving the screen closes an open list
+  t.$('#alb-pos').dispatchEvent(new t.w.MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 }));
+  assert.ok(t.$('#sel-menu'));
+  t.click('#btn-home'); await sleep(30);
+  assert.equal(t.$('#sel-menu'), null);
   assert.deepEqual(t.errors, []);
   t.close();
 });

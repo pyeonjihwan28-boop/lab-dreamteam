@@ -201,6 +201,23 @@ claude-header > * { flex: none; }
   .hdr-tools { gap: 2px; }
   .hdr-coins { padding: 0 10px 0 6px; font-size: 18px; }
 }
+/* 실시간 접속자 수 (presence.js): only where the page has the shared cloud; hidden elsewhere */
+.hdr-online {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  margin-left: 4px;
+  padding: 0 10px;
+  border: 1px solid rgba(100, 249, 87, .4);
+  border-radius: 999px;
+  color: var(--paper);
+  font: 700 13px/1 var(--f-body);
+}
+.hdr-online[hidden] { display: none; }
+.hdr-online i { width: 8px; height: 8px; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 3px rgba(100, 249, 87, .22); }
+.hdr-online b { font-size: 15px; color: var(--green); }
+claude-header.is-tight .hdr-online-tx { display: none; }
 claude-header.is-tight .hdr-inv { display: none; }
 claude-header.is-tighter .hdr-name { display: none; }
 
@@ -1998,6 +2015,54 @@ button.slot { cursor: pointer; }
   .card.is-selected { transform: none; }
   button.card:not(:disabled):not(.is-selected):hover, button.slot.is-filled:hover .mini { transform: none; }
 }
+
+/* ---------- the game's own list under a <select> (select-menu.js, 2026-12-20) ---------- */
+.sel-menu {
+  position: fixed;
+  z-index: 2000;
+  box-sizing: border-box;
+  display: grid;
+  gap: 2px;
+  padding: 6px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1.5px solid var(--green);
+  border-radius: 14px;
+  background: #121513;
+  box-shadow: 0 18px 44px rgba(0, 0, 0, .62), 0 0 0 4px rgba(100, 249, 87, .1);
+  color: var(--paper);
+  font: 700 15px/1.25 var(--f-body);
+  outline: none;
+  transform-origin: 50% 0;
+  animation: sel-menu-in .14s var(--ease, ease-out) both;
+  scrollbar-width: thin;
+  scrollbar-color: #3a423d transparent;
+}
+.sel-menu.is-up { transform-origin: 50% 100%; }
+@keyframes sel-menu-in {
+  from { opacity: 0; transform: translateY(-6px) scale(.98); }
+  to { opacity: 1; transform: none; }
+}
+.sel-opt {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  min-height: 44px;
+  padding: 0 12px 0 14px;
+  border-radius: 9px;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+}
+.sel-opt-tx { overflow: hidden; text-overflow: ellipsis; }
+.sel-opt-mark { flex: none; width: 9px; height: 15px; margin: -3px 5px 0 0; opacity: 0; border: solid var(--black); border-width: 0 3px 3px 0; transform: rotate(45deg); }
+.sel-opt.is-active { background: #232925; box-shadow: inset 3px 0 0 var(--green); }
+.sel-opt.is-on { background: var(--green); color: var(--black); font-weight: 800; }
+.sel-opt.is-on .sel-opt-mark { opacity: 1; }
+.sel-opt.is-on.is-active { background: var(--green-hi, #7dff71); box-shadow: none; }
+.sel-opt[aria-disabled="true"] { color: #6f7772; cursor: default; }
+@media (prefers-reduced-motion: reduce) { .sel-menu { animation: none; } }
 
 
 /* ---- draft.css ---- */
@@ -6921,6 +6986,7 @@ button.card,
     <span class="hdr-name">연구실 드림팀</span>
     <span class="hdr-badge" id="hdr-claim" hidden></span>
   </button>
+  <span class="hdr-online" id="hdr-online" role="status" hidden><i aria-hidden="true"></i><b class="num" id="hdr-online-n">1</b><span class="hdr-online-tx">명 접속 중</span></span>
   <div class="hdr-tools" id="hdr-tools">
     <span class="hdr-coins" id="hdr-coins" role="img" aria-label="코인"><span class="hdr-ic" data-icon="coin"></span><b class="num" id="hdr-coins-n"></b></span>
     <span class="hdr-inv" id="hdr-inv">
@@ -6973,6 +7039,8 @@ const S = __req("./store.js");
 const A = __req("./art.js");
 const C = __req("./components.js");
 const LB = __req("./lobby.js");
+const { startPresence } = __req("./presence.js");
+const { installSelectMenus, closeSelectMenu } = __req("./select-menu.js");
 const { voices: uiVoices, installUiSounds, markPlayed } = __req("./ui-sound.js");
 
 /* ------------------------------------------------------------------ helpers */
@@ -7524,6 +7592,22 @@ function refreshHeader() {
 
 // Drop the inventory chips, then the brand text, when the row (plus anything the platform
 // appends to <claude-header>) does not fit.
+// 실시간 접속자 수 in the header (presence.js): shown only while the shared cloud answers.
+function showOnline(n) {
+  const el = $('#hdr-online');
+  const num = $('#hdr-online-n');
+  if (!el || !num) return;
+  const ok = Number.isInteger(n) && n >= 1;
+  if (ok) {
+    num.textContent = fmt(n);
+    el.setAttribute('aria-label', `지금 ${fmt(n)}명 접속 중`);
+  }
+  if (el.hidden === ok) {
+    el.hidden = !ok;
+    fitHeader();
+  }
+}
+
 function fitHeader() {
   const hdr = $('#hdr');
   if (!hdr) return;
@@ -7544,6 +7628,7 @@ function go(viewId, params = {}) {
   }
   const id = VIEW_IDS.includes(viewId) ? viewId : 'lobby';
   const view = views[id] || null;
+  try { closeSelectMenu(false); } catch (err) { /* ignore */ }
   if (syncBestXI()) {
     try { store.save(save); } catch (err) { console.error('[shell] store.save', err); }
   }
@@ -8070,6 +8155,12 @@ async function boot(d) {
     if (p && typeof p.catch === 'function') p.catch((err) => console.warn('[shell] store.connect', err));
   } catch (err) {
     console.warn('[shell] store.connect', err);
+  }
+  try { installSelectMenus(document); } catch (err) { console.warn('[shell] select menus', err); }
+  try {
+    startPresence({ cloud: () => store.cloud(), onCount: showOnline, storage: safe(() => window.localStorage, null), doc: document, win: window });
+  } catch (err) {
+    console.warn('[shell] presence', err);
   }
   // 거래소: reconcile + settle in the background once the game is up (a seller is paid without opening the
   // 거래소). bootTrade waits a moment and store.cloud() waits for the first cloud read: the first paint is done.
@@ -9134,10 +9225,38 @@ function bestXIStats(save, formationId, slotIds) {
   return statsOf(formationId, slotIds, (c) => enhancedOvr(save, c.id), Infinity);
 }
 
-/** { formation, slots, at, stats } for the current 베스트 XI (stats = bestXIStats), or null before the first draft. */
+/**
+ * bestXIStats under the copies rule of the automatic 베스트 XI (DEC-0018): a card's stars count in ONE slot
+ * (slotStars), every other slot with that card is a plain copy with its base OVR. bestXIView uses it for a
+ * lineup marked `auto` - every lineup the game keeps; bestXIStats is the older rule (stars in every slot).
+ */
+function autoXIStats(save, formationId, slotIds) {
+  const stars = slotStars(save, slotIds);
+  return statsOf(formationId, slotIds, (c, i) => c.ovr + stars[i] * enhGain(c.id), Infinity);
+}
+
+/**
+ * The 강화 stars each slot of a lineup plays with (the user's decision of 2026-12-20, DEC-0018): of a card's
+ * copies ONE is the 강화한 card, the others are plain. So the first slot that holds a card id carries its
+ * stars and every later slot with the same id is a plain copy: [levels], 0 for an empty slot.
+ */
+function slotStars(save, slotIds) {
+  const seen = new Set();
+  return list(slotIds).map((id) => {
+    const c = cardOf(id);
+    if (!c) return 0;
+    const first = !seen.has(c.id);
+    seen.add(c.id);
+    return first ? enhLevel(save, c.id) : 0;
+  });
+}
+
+/** { formation, slots, at, stats } for the current 베스트 XI, or null before the first draft. stats = bestXIStats, or for an
+ * automatic lineup (save.bestXI.auto, set by syncBestXI: then `auto: true` here too) autoXIStats. */
 function bestXIView(save) {
   const b = save && save.bestXI;
   if (!isObj(b) || !formationOf(b.formation) || !Array.isArray(b.slots) || b.slots.length !== 7) return null;
+  if (b.auto === true) return { formation: b.formation, slots: b.slots.slice(), at: b.at || 0, stats: autoXIStats(save, b.formation, b.slots), auto: true };
   return { formation: b.formation, slots: b.slots.slice(), at: b.at || 0, stats: bestXIStats(save, b.formation, b.slots) };
 }
 
@@ -9283,8 +9402,10 @@ function setBestXIFormation(save, formationId) {
 // ---------------------------------------------------------------------------
 // 자동 베스트 XI (the user's requests of 2026-12-20: "베스트 11은 자동으로 정해지게", and one 강화한 card standing in
 // two slots was "문제"; DEC-0018). The lineup is no longer the player's to arrange: for the formation the
-// 베스트 XI has, it is the strongest lineup the 도감 gives, each card in ONE slot. A card stands twice only
-// when the 도감 has too few cards of that position (a first draft of repeated cards). The game keeps
+// 베스트 XI has, it is the strongest lineup the 도감 gives, each COPY in one slot ("일반 사본도 넣기", the user's
+// answer of 2026-12-20): a card id stands in as many slots as the 도감 has copies of it, the 강화한 one with its
+// stars and the others plain (slotStars). A card stands more often than that only when the 도감 has too few
+// cards of a position. The game keeps
 // save.bestXI.slots at that lineup (syncBestXI: the shell calls it whenever the save may have changed -
 // a new card, a 강화, a card sold); the formation stays the player's choice (setAutoBestXIFormation).
 // replaceBestXI / bestXIFormationPreview / setBestXIFormation above are the older, manual rules: the game
@@ -9300,15 +9421,22 @@ const lineupBetter = (a, b) => a.rating > b.rating
   || (a.rating === b.rating && (lineupPower(a) > lineupPower(b) + 1e-9
     || (Math.abs(lineupPower(a) - lineupPower(b)) <= 1e-9 && a.chem > b.chem)));
 
-/** Cards of the 도감 per position of `f`, best 베스트 XI OVR first (ties: card order): { [pos]: [ids] }. */
+/**
+ * The copies of the 도감 per position of `f`, best OVR first (ties: card order): { [pos]: [ids] }, a card id
+ * once per copy - its first entry is the 강화한 card (enhanced OVR), the others its plain copies (base OVR).
+ * At most 7 entries per card: a lineup has 7 slots.
+ */
 function autoPools(save, f) {
   const owned = ownedIds(save).map(cardOf).filter(Boolean);
   const pools = {};
   for (const sl of f.slots) {
     if (pools[sl.pos]) continue;
-    pools[sl.pos] = owned.filter((c) => fits(c.pos, sl.pos))
-      .map((c, i) => ({ id: c.id, ovr: enhancedOvr(save, c.id), i }))
-      .sort((a, b) => (b.ovr - a.ovr) || (a.i - b.i)).map((x) => x.id);
+    const rows = [];
+    owned.filter((c) => fits(c.pos, sl.pos)).forEach((c, i) => {
+      const n = Math.min(7, Math.max(1, copiesOf(save, c.id)));
+      for (let k = 0; k < n; k++) rows.push({ id: c.id, ovr: k === 0 ? enhancedOvr(save, c.id) : c.ovr, i, k });
+    });
+    pools[sl.pos] = rows.sort((a, b) => (b.ovr - a.ovr) || (a.i - b.i) || (a.k - b.k)).map((x) => x.id);
   }
   return pools;
 }
@@ -9323,23 +9451,25 @@ function autoBestXISlots(save, formationId) {
   const f = FORMATIONS[formation];
   const pools = autoPools(save, f);
   const slots = Array(7).fill(null);
-  const used = new Set();
+  // a pool lists a card id once per copy: the n-th slot of an id takes its n-th entry
+  const left = {};
+  for (const pos of Object.keys(pools)) left[pos] = pools[pos].slice();
+  const copies = (id) => pools[cardOf(id).pos].filter((x) => x === id).length;
+  const count = (id, arr) => arr.filter((x) => x === id).length;
   for (let i = 0; i < 7; i++) {
-    const pool = pools[f.slots[i].pos];
-    if (!pool.length) return null;
-    const id = pool.find((x) => !used.has(x)) || pool[0];
-    slots[i] = id;
-    used.add(id);
+    const pos = f.slots[i].pos;
+    if (!pools[pos].length) return null;
+    slots[i] = left[pos].length ? left[pos].shift() : pools[pos][0];
   }
-  let cur = bestXIStats(save, formation, slots);
+  let cur = autoXIStats(save, formation, slots);
   for (let pass = 0; pass < 12; pass++) {
     let moved = false;
     for (let i = 0; i < 7; i++) {
-      for (const id of pools[f.slots[i].pos]) {
-        if (slots.includes(id)) continue;
+      for (const id of new Set(pools[f.slots[i].pos])) {
+        if (id === slots[i] || count(id, slots) >= copies(id)) continue;
         const t = slots.slice();
         t[i] = id;
-        const st = bestXIStats(save, formation, t);
+        const st = autoXIStats(save, formation, t);
         if (lineupBetter(st, cur)) { slots[i] = id; cur = st; moved = true; }
       }
       for (let j = i + 1; j < 7; j++) {
@@ -9347,7 +9477,7 @@ function autoBestXISlots(save, formationId) {
         const t = slots.slice();
         t[i] = slots[j];
         t[j] = slots[i];
-        const st = bestXIStats(save, formation, t);
+        const st = autoXIStats(save, formation, t);
         if (lineupBetter(st, cur)) { slots[i] = t[i]; slots[j] = t[j]; cur = st; moved = true; }
       }
     }
@@ -9365,9 +9495,9 @@ function syncBestXI(save) {
   if (!v) return { changed: false, before: 0, after: 0 };
   const before = v.stats.rating;
   const slots = autoBestXISlots(save, v.formation);
-  if (!slots || slots.every((id, i) => id === v.slots[i])) return { changed: false, before, after: before };
-  save.bestXI.slots = slots;
-  return { changed: true, before, after: bestXIStats(save, v.formation, slots).rating };
+  if (!slots || (v.auto && slots.every((id, i) => id === v.slots[i]))) return { changed: false, before, after: before };
+  save.bestXI = { formation: v.formation, slots, at: v.at, auto: true };
+  return { changed: true, before, after: autoXIStats(save, v.formation, slots).rating };
 }
 
 /**
@@ -9387,7 +9517,7 @@ function autoBestXIPreview(save, formationId) {
     const sl = FORMATIONS[formation].slots.find((x) => !pools[x.pos].length);
     return no(BX_MSG.missing(sl ? sl.pos : ''));
   }
-  return { ok: true, formation, slots, stats: bestXIStats(save, formation, slots), reason: '' };
+  return { ok: true, formation, slots, stats: autoXIStats(save, formation, slots), reason: '' };
 }
 
 /** Switches the 베스트 XI to another formation with the lineup autoBestXIPreview shows: setBestXIFormation's result. */
@@ -9396,7 +9526,7 @@ function setAutoBestXIFormation(save, formationId) {
   const before = v ? v.stats.rating : 0;
   const p = autoBestXIPreview(save, formationId);
   if (!p.ok) return { ok: false, before, after: before, reason: p.reason };
-  if (p.formation !== v.formation) save.bestXI = { formation: p.formation, slots: p.slots.slice(), at: v.at };
+  if (p.formation !== v.formation) save.bestXI = { formation: p.formation, slots: p.slots.slice(), at: v.at, auto: true };
   return { ok: true, before, after: p.stats.rating, reason: '' };
 }
 
@@ -9429,7 +9559,10 @@ function shareBestXIText(save) {
   const ts = v.stats;
   return [
     `[연구실 드림팀] 베스트 XI 팀 평점 ${ts.rating} · 평균 ${Math.round(ts.avg)} · 케미 ${ts.chem} (+${ts.chemBonus}) · ${FORMATIONS[v.formation].name}`,
-    ...lineupLines(v.formation, v.slots, (c) => ({ ovr: enhancedOvr(save, c.id), level: enhLevel(save, c.id) })),
+    // an automatic lineup: the stars stand on one slot per card, a repeat is a plain copy (slotStars)
+    ...lineupLines(v.formation, v.slots, v.auto
+      ? ((stars) => (c, i) => ({ ovr: c.ovr + stars[i] * enhGain(c.id), level: stars[i] }))(slotStars(save, v.slots))
+      : (c) => ({ ovr: enhancedOvr(save, c.id), level: enhLevel(save, c.id) })),
     '/// LAB FOOTBALL CUP',
   ].join('\n');
 }
@@ -9741,7 +9874,7 @@ function statsOf(formationId, slotIds, ovrOf, cap) {
   const cards = f.slots.map((_, i) => cardOf(ids[i]));
   const filledCards = cards.filter(Boolean);
   const filled = filledCards.length;
-  const avg = filled ? filledCards.reduce((s, c) => s + ovrOf(c), 0) / filled : 0;
+  const avg = filled ? cards.reduce((s, c, i) => (c ? s + ovrOf(c, i) : s), 0) / filled : 0;
   const avgRounded = Math.round(avg);
   let sum = 0;
   const links = [];
@@ -9890,10 +10023,10 @@ function lineupLines(formationId, ids, enhOf = null) {
     const c = cardOf(id);
     if (!c) return;
     const pos = (f.slots[i] && f.slots[i].pos) || c.pos;
-    groups[pos].push(c);
+    groups[pos].push({ c, i });
   });
-  const text = (c) => {
-    const e = enhOf ? enhOf(c) : null;
+  const text = ({ c, i }) => {
+    const e = enhOf ? enhOf(c, i) : null;
     return `${c.name} ${e ? e.ovr : c.ovr}${e && e.level ? ` ★${e.level}` : ''}${c.mom ? ` (${c.label} MOM)` : ''}`;
   };
   const lines = [];
@@ -10809,8 +10942,10 @@ function migrate(raw) {
       const b = get(raw, 'bestXI');
       const formation = isObj(b) ? formationOf(get(b, 'formation')) : null;
       const slots = formation ? validTeam(formation, get(b, 'slots')) : null;
-      if (formation && slots) s.bestXI = { formation, slots, at: int(get(b, 'at'), 0, 0, MAX) };
-      else if (s.best) s.bestXI = { formation: s.best.formation, slots: s.best.ids.slice(), at: s.best.at || 0 };
+      if (formation && slots) {
+        s.bestXI = { formation, slots, at: int(get(b, 'at'), 0, 0, MAX) };
+        if (get(b, 'auto') === true) s.bestXI.auto = true;   // an automatic lineup (syncBestXI, DEC-0018)
+      } else if (s.best) s.bestXI = { formation: s.best.formation, slots: s.best.ids.slice(), at: s.best.at || 0 };
     });
 
     attempt(() => {
@@ -11341,7 +11476,7 @@ function tradeLedger(save) {
 }
 
 
-return { SAVE_VERSION, COPIES_MAX, SPIN_COST, todayKey, yesterdayKey, newSave, noteCupRun, metricsText, isOwned, has, copiesOf, totalCopies, addCopy, addOwned, squadOwnedCount, ownedCount, ownedIds, ENH_MAX, ENH_COPIES, ENH_COINS, ENH_RATE, ENH_OVR_BY_TIER, enhLevel, enhGain, enhBonus, enhancedOvr, enhanceInfo, enhance, usePick, bestXIStats, bestXIView, bestXICandidates, replaceBestXI, bestXIFormationPreview, setBestXIFormation, autoBestXISlots, syncBestXI, autoBestXIPreview, setAutoBestXIFormation, BEST_XI_GOAL_IDS, bestXIGoals, shareBestXIText, clearNewIds, setSetting, startDraft, spinCost, spin, canReroll, reroll, openSlotsFor, pick, teamStats, finishDraft, abandonDraft, penalty, clearResult, shareText, SHOP_ITEMS, drawPack, packOdds, buy, featured, featuredStatus, buyFeatured, DAILY_REWARDS, dailyStatus, claimDaily, MISSION_DEFS, missionsToday, claimMission, ACHIEVEMENT_DEFS, titleOf, achievementList, claimAchievement, noteLeagueMatch, claimableBreakdown, claimableCount, redeemCode, oddsTable, albumBestTeam, exportCode, importCode, migrate, tradeBank, tradeSellInfo, tradeReceiveInfo, tradeLedger };
+return { SAVE_VERSION, COPIES_MAX, SPIN_COST, todayKey, yesterdayKey, newSave, noteCupRun, metricsText, isOwned, has, copiesOf, totalCopies, addCopy, addOwned, squadOwnedCount, ownedCount, ownedIds, ENH_MAX, ENH_COPIES, ENH_COINS, ENH_RATE, ENH_OVR_BY_TIER, enhLevel, enhGain, enhBonus, enhancedOvr, enhanceInfo, enhance, usePick, bestXIStats, autoXIStats, slotStars, bestXIView, bestXICandidates, replaceBestXI, bestXIFormationPreview, setBestXIFormation, autoBestXISlots, syncBestXI, autoBestXIPreview, setAutoBestXIFormation, BEST_XI_GOAL_IDS, bestXIGoals, shareBestXIText, clearNewIds, setSetting, startDraft, spinCost, spin, canReroll, reroll, openSlotsFor, pick, teamStats, finishDraft, abandonDraft, penalty, clearResult, shareText, SHOP_ITEMS, drawPack, packOdds, buy, featured, featuredStatus, buyFeatured, DAILY_REWARDS, dailyStatus, claimDaily, MISSION_DEFS, missionsToday, claimMission, ACHIEVEMENT_DEFS, titleOf, achievementList, claimAchievement, noteLeagueMatch, claimableBreakdown, claimableCount, redeemCode, oddsTable, albumBestTeam, exportCode, importCode, migrate, tradeBank, tradeSellInfo, tradeReceiveInfo, tradeLedger };
 });
 
 // ---- ./trade-net.js ----
@@ -14540,8 +14675,10 @@ function bestXIPitch(save) {
   if (!v || !Array.isArray(v.slots)) return '';
   const ids = v.slots.slice(0, 7);
   if (ids.filter((id) => db.byId[id]).length < 7) return '';
-  const enh = ids.map((id) => {
-    const level = L.enhLevel(save, id);
+  // the stars stand on one slot per card; a repeat is a plain copy (logic.slotStars, DEC-0018)
+  const stars = safe(() => L.slotStars(save, ids), []);
+  const enh = ids.map((id, i) => {
+    const level = Number(stars[i]) || 0;
     return level ? { level, ovr: L.enhancedOvr(save, id), base: db.byId[id].ovr } : null;
   });
   return `${pitchHTML(v.formation, ids, { db, links: v.stats && v.stats.links, enh })}<span class="sr-only">베스트 XI 평점 ${esc(v.stats ? v.stats.rating : '')}</span>`;
@@ -14987,8 +15124,9 @@ const meanOvr = (players) => (players.length ? players.reduce((s, p) => s + p.ov
 function teamPower(save, formation, ids, twist = '') {
   const ts = L.teamStats(formation, ids);
   const chemBonus = ts.chemBonus * (twist === 'chem2' ? 2 : 1);
-  const boosts = ids.map((id) => L.enhBonus(save, id));
-  const stars = ids.map((id) => L.enhLevel(save, id));
+  // stars once per card id: the first slot holds the 강화한 card, a repeat is a plain copy (logic.slotStars)
+  const stars = L.slotStars(save, ids);
+  const boosts = ids.map((id, i) => stars[i] * L.enhGain(id));
   const team = dreamTeam(ids, DB, { chemBonus, boosts });
   if (twist === 'five') team.players = fiveOf(team.players);
   return { team, power: Math.round(meanOvr(team.players)), chemBonus, stars, boosts };
@@ -16247,6 +16385,404 @@ function cupShareText(cup, info = {}) {
 }
 
 return { CUP_GROUP, CUP_KO, CUP_PRIZES, CUP_MODES, labTeam, dreamTeam, strength, defaultReplaced, simulateCup, squadTeam, simulateMatch, finishedTeams, cupOfficial, cupPractice, cupShareText };
+});
+
+// ---- ./presence.js ----
+__def("./presence.js", function () {
+'use strict';
+// presence.js - 실시간 접속자 수 (the user's request of 2026-12-20: "여기에 실시간 접속자 수도", the header).
+// Only where the page has the shared cloud (claude.ai): every open game writes a small heartbeat document
+// `presence/<device id>` = { t: client time in ms } once a minute and counts the documents written in the last
+// PRESENCE_FRESH_MS. Elsewhere (the one-file build, github.io) there is no cloud and the count stays hidden.
+// - The document id is a random id kept in this browser's localStorage, not the viewer's account id: the
+//   count says how many browsers are open, and a heartbeat does not say whose it is.
+// - A viewer who may not write (canWrite false) is still counted by itself: others + 1.
+// - A hidden tab stops writing (after PRESENCE_FRESH_MS it is no longer counted) and writes again when shown;
+//   leaving the page removes the heartbeat (best effort).
+// - Old heartbeats (an hour and more) are removed a few at a time by whoever may write.
+// Clocks: freshness compares client clocks, so a browser whose clock is minutes off is miscounted.
+// Never throws; every db call is wrapped (the cloud may be missing, slow or refuse).
+
+const PRESENCE_COLLECTION = 'presence';
+const PRESENCE_BEAT_MS = 60000;
+const PRESENCE_FRESH_MS = 150000;
+const PRESENCE_STALE_MS = 3600000;
+const ID_KEY = 'lab-dreamteam.presence';
+const ID_RE = /^p[a-z0-9]{12,40}$/;
+
+function randomId() {
+  let s = '';
+  try {
+    const a = new Uint32Array(4);
+    crypto.getRandomValues(a);
+    s = Array.from(a, (n) => n.toString(36)).join('');
+  } catch {
+    s = `${Math.random().toString(36).slice(2)}${Math.random().toString(36).slice(2)}`;
+  }
+  return `p${s}`.slice(0, 30).padEnd(13, '0');
+}
+
+/** This browser's heartbeat id: kept in `storage` (localStorage), made new when missing or malformed. */
+function presenceId(storage) {
+  try {
+    const cur = storage ? storage.getItem(ID_KEY) : null;
+    if (typeof cur === 'string' && ID_RE.test(cur)) return cur;
+  } catch { /* no storage: an id for this page only */ }
+  const id = randomId();
+  try { if (storage) storage.setItem(ID_KEY, id); } catch { /* ignore */ }
+  return id;
+}
+
+/** How many heartbeats in `docs` ([{ id, t }]) are fresh at `now`, this browser (`selfId`) always counted once. */
+function countOnline(docs, now, selfId) {
+  let n = 1;
+  const seen = new Set([selfId]);
+  for (const d of Array.isArray(docs) ? docs : []) {
+    if (!d || typeof d.id !== 'string' || seen.has(d.id)) continue;
+    const t = Number(d.t);
+    if (!Number.isFinite(t) || t <= now - PRESENCE_FRESH_MS || t > now + PRESENCE_FRESH_MS) continue;
+    seen.add(d.id);
+    n += 1;
+  }
+  return n;
+}
+
+/**
+ * Starts the heartbeat and the count. o = { cloud: () => Promise<{ db, canWrite } | null>, onCount(n | null),
+ * storage?, now?: () => ms, doc?: document, win?: window, beatMs? }. onCount(null) = no cloud (hide the count).
+ * Returns { beat(): Promise (one round now), stop() }.
+ */
+function startPresence(o = {}) {
+  const now = typeof o.now === 'function' ? o.now : () => Date.now();
+  const doc = o.doc || null;
+  const win = o.win || null;
+  const beatMs = Math.max(5000, Number(o.beatMs) || PRESENCE_BEAT_MS);
+  const id = presenceId(o.storage || null);
+  let stopped = false;
+  let busy = false;
+  let rounds = 0;
+  let timer = null;
+  let lastDb = null;
+  const tell = (n) => { try { if (typeof o.onCount === 'function') o.onCount(n); } catch { /* ignore */ } };
+  const hidden = () => !!doc && doc.visibilityState === 'hidden';
+
+  async function readDocs(db, t) {
+    const rows = (snap) => (snap && Array.isArray(snap.docs) ? snap.docs : []).map((d) => {
+      try { return { id: String(d.id), t: Number((d.data() || {}).t) }; } catch { return null; }
+    }).filter(Boolean);
+    try {
+      return rows(await db.collection(PRESENCE_COLLECTION).where('t', '>', t - PRESENCE_FRESH_MS).limit(500).get());
+    } catch {
+      // a store without that query: read the collection and let countOnline pick the fresh ones
+      return rows(await db.collection(PRESENCE_COLLECTION).limit(500).get());
+    }
+  }
+
+  async function sweep(db, t) {
+    try {
+      const snap = await db.collection(PRESENCE_COLLECTION).where('t', '<', t - PRESENCE_STALE_MS).limit(5).get();
+      for (const d of snap && Array.isArray(snap.docs) ? snap.docs : []) {
+        if (String(d.id) === id) continue;
+        try { await db.doc(`${PRESENCE_COLLECTION}/${d.id}`).delete(); } catch { /* ignore */ }
+      }
+    } catch { /* ignore */ }
+  }
+
+  async function beat() {
+    if (stopped || busy) return;
+    busy = true;
+    try {
+      let h = null;
+      try { h = await o.cloud(); } catch { h = null; }
+      if (stopped) return;
+      if (!h || !h.db || typeof h.db.doc !== 'function' || typeof h.db.collection !== 'function') { lastDb = null; tell(null); return; }
+      lastDb = h.canWrite === false ? null : h.db;
+      const t = now();
+      if (h.canWrite !== false && !hidden()) {
+        try { await h.db.doc(`${PRESENCE_COLLECTION}/${id}`).set({ t }); } catch { /* counted by itself below */ }
+      }
+      let docs = null;
+      try { docs = await readDocs(h.db, t); } catch { docs = null; }
+      if (stopped) return;
+      tell(docs ? countOnline(docs, t, id) : null);
+      rounds += 1;
+      if (h.canWrite !== false && rounds % 10 === 1) await sweep(h.db, t);
+    } finally {
+      busy = false;
+    }
+  }
+
+  function leave() {
+    const db = lastDb;
+    if (!db) return;
+    try {
+      const p = db.doc(`${PRESENCE_COLLECTION}/${id}`).delete();
+      if (p && typeof p.catch === 'function') p.catch(() => {});
+    } catch { /* ignore */ }
+  }
+  const onVisible = () => { if (!hidden()) beat(); };
+
+  try { timer = setInterval(beat, beatMs); } catch { timer = null; }
+  try { if (doc) doc.addEventListener('visibilitychange', onVisible); } catch { /* ignore */ }
+  try { if (win) win.addEventListener('pagehide', leave); } catch { /* ignore */ }
+  beat();
+
+  return {
+    id,
+    beat,
+    stop() {
+      stopped = true;
+      try { if (timer !== null) clearInterval(timer); } catch { /* ignore */ }
+      try { if (doc) doc.removeEventListener('visibilitychange', onVisible); } catch { /* ignore */ }
+      try { if (win) win.removeEventListener('pagehide', leave); } catch { /* ignore */ }
+      leave();
+    },
+  };
+}
+
+return { PRESENCE_COLLECTION, PRESENCE_BEAT_MS, PRESENCE_FRESH_MS, PRESENCE_STALE_MS, presenceId, countOnline, startPresence };
+});
+
+// ---- ./select-menu.js ----
+__def("./select-menu.js", function () {
+'use strict';
+// select-menu.js - the game's own list for every <select> (the user's request of 2026-12-20: "요거 밑에 선택하는
+// 항목 박스 재디자인", with a screenshot of the browser's plain white-and-blue list under the 도감's 에디션 filter).
+// The <select> elements stay as they are - the value, the label, the change event the screens listen to - and
+// only the list that opens under them is ours: a dark panel with a green edge, 44 px rows, the chosen row green
+// with a check. One listener set on the document: no screen has to know about it.
+// - Opens on a mouse press or on Enter / Space / ArrowDown / ArrowUp / F4 on a focused select, instead of the
+//   browser's list (the default of those events is prevented).
+// - Not on finger-only devices (phones, tablets): they keep their own picker, which is made for
+//   a finger. A select with `multiple` or `size` is left alone.
+// - Keys in the list: ArrowUp / ArrowDown / Home / End move, a letter jumps to the next row that starts with it,
+//   Enter / Space choose, Escape and Tab close. A click outside, a scroll of the page or a resize close it.
+// - Choosing sets select.value and fires `input` and `change` (bubbling) on the select, exactly like the
+//   browser's list; the focus goes back to the select.
+// - Inside an open <dialog> the list is put into that dialog, so it is not hidden under the modal layer.
+
+const MENU_ID = 'sel-menu';
+let open = null; // { sel, menu, items, active, off() }
+
+function finePointer(win) {
+  try {
+    if (!win || typeof win.matchMedia !== 'function') return true;
+    // a finger-only device (a phone, a tablet) keeps its own picker; everything else gets the game's list
+    return !(win.matchMedia('(pointer: coarse)').matches && !win.matchMedia('(any-pointer: fine)').matches);
+  } catch {
+    return true;
+  }
+}
+
+function usable(sel) {
+  return !!sel && sel.tagName === 'SELECT' && !sel.disabled && !sel.multiple && !(Number(sel.size) > 1) && sel.options.length > 0;
+}
+
+/** Closes the list if one is open. focus = give the keyboard focus back to its select. */
+function closeSelectMenu(focus = false) {
+  if (!open) return;
+  const cur = open;
+  open = null;
+  try { cur.off(); } catch { /* ignore */ }
+  try { cur.menu.remove(); } catch { /* ignore */ }
+  try { cur.sel.removeAttribute('aria-expanded'); } catch { /* ignore */ }
+  if (focus) { try { cur.sel.focus({ preventScroll: true }); } catch { /* ignore */ } }
+}
+
+function setActive(i, scroll = true) {
+  if (!open || !open.items.length) return;
+  const n = open.items.length;
+  const k = Math.max(0, Math.min(n - 1, i));
+  open.active = k;
+  open.items.forEach((el, j) => el.classList.toggle('is-active', j === k));
+  try { open.menu.setAttribute('aria-activedescendant', open.items[k].id); } catch { /* ignore */ }
+  if (scroll) { try { open.items[k].scrollIntoView({ block: 'nearest' }); } catch { /* ignore */ } }
+}
+
+function choose(i) {
+  if (!open) return;
+  const { sel, items } = open;
+  const el = items[i];
+  if (!el || el.getAttribute('aria-disabled') === 'true') return;
+  const index = Number(el.dataset.index);
+  const changed = sel.selectedIndex !== index;
+  closeSelectMenu(true);
+  if (!changed) return;
+  sel.selectedIndex = index;
+  const Ev = sel.ownerDocument.defaultView.Event;
+  sel.dispatchEvent(new Ev('input', { bubbles: true }));
+  sel.dispatchEvent(new Ev('change', { bubbles: true }));
+}
+
+function place(menu, sel, win) {
+  const r = sel.getBoundingClientRect();
+  const vw = win.innerWidth || 0;
+  const vh = win.innerHeight || 0;
+  const gap = 6;
+  const below = vh - r.bottom - gap - 8;
+  const above = r.top - gap - 8;
+  const want = Math.min(menu.scrollHeight || 0, 360);
+  const up = below < Math.min(want, 180) && above > below;
+  const maxH = Math.max(120, Math.min(360, up ? above : below));
+  const width = Math.max(r.width, 168);
+  let left = r.left;
+  if (vw && left + width > vw - 8) left = Math.max(8, vw - 8 - width);
+  menu.style.minWidth = `${Math.round(width)}px`;
+  menu.style.maxHeight = `${Math.round(maxH)}px`;
+  menu.style.left = `${Math.round(left)}px`;
+  if (up) {
+    menu.style.top = 'auto';
+    menu.style.bottom = `${Math.round(vh - r.top + gap)}px`;
+    menu.classList.add('is-up');
+  } else {
+    menu.style.bottom = 'auto';
+    menu.style.top = `${Math.round(r.bottom + gap)}px`;
+  }
+}
+
+/** Opens the game's list for `sel` (closing another one). Returns the list element, or null when it cannot. */
+function openSelectMenu(sel) {
+  if (!usable(sel)) return null;
+  closeSelectMenu(false);
+  const doc = sel.ownerDocument;
+  const win = doc.defaultView;
+  const menu = doc.createElement('div');
+  menu.id = MENU_ID;
+  menu.className = 'sel-menu';
+  menu.setAttribute('role', 'listbox');
+  menu.tabIndex = -1;
+  const label = sel.getAttribute('aria-label') || (sel.labels && sel.labels[0] ? sel.labels[0].textContent.trim() : '');
+  if (label) menu.setAttribute('aria-label', label);
+  const items = [];
+  Array.from(sel.options).forEach((opt, index) => {
+    if (opt.hidden) return;
+    const el = doc.createElement('div');
+    el.className = 'sel-opt';
+    el.id = `${MENU_ID}-${index}`;
+    el.setAttribute('role', 'option');
+    el.dataset.index = String(index);
+    const on = index === sel.selectedIndex;
+    el.setAttribute('aria-selected', on ? 'true' : 'false');
+    if (on) el.classList.add('is-on');
+    if (opt.disabled) el.setAttribute('aria-disabled', 'true');
+    const tx = doc.createElement('span');
+    tx.className = 'sel-opt-tx';
+    tx.textContent = opt.label || opt.textContent || '';
+    const mark = doc.createElement('i');
+    mark.className = 'sel-opt-mark';
+    mark.setAttribute('aria-hidden', 'true');
+    el.append(tx, mark);
+    menu.appendChild(el);
+    items.push(el);
+  });
+  if (!items.length) return null;
+  const host = sel.closest('dialog[open]') || doc.body;
+  host.appendChild(menu);
+  place(menu, sel, win);
+  sel.setAttribute('aria-expanded', 'true');
+
+  let typed = '';
+  let typedAt = 0;
+  const onKey = (e) => {
+    if (!open) return;
+    const k = e.key;
+    if (k === 'Escape') { e.preventDefault(); e.stopPropagation(); closeSelectMenu(true); return; }
+    if (k === 'Tab') { closeSelectMenu(true); return; }
+    if (k === 'ArrowDown') { e.preventDefault(); setActive(open.active + 1); return; }
+    if (k === 'ArrowUp') { e.preventDefault(); setActive(open.active - 1); return; }
+    if (k === 'Home' || k === 'PageUp') { e.preventDefault(); setActive(0); return; }
+    if (k === 'End' || k === 'PageDown') { e.preventDefault(); setActive(open.items.length - 1); return; }
+    if (k === 'Enter' || k === ' ') { e.preventDefault(); e.stopPropagation(); choose(open.active); return; }
+    if (k && k.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      const now = Date.now();
+      typed = now - typedAt > 700 ? k : typed + k;
+      typedAt = now;
+      const q = typed.toLowerCase();
+      const n = open.items.length;
+      for (let step = 1; step <= n; step++) {
+        const j = (open.active + (typed.length > 1 ? step - 1 : step)) % n;
+        if (open.items[j].textContent.trim().toLowerCase().startsWith(q)) { setActive(j); break; }
+      }
+      e.preventDefault();
+    }
+  };
+  const onDown = (e) => {
+    if (!open) return;
+    const t = e.target;
+    if (t instanceof win.Element && (t.closest(`#${MENU_ID}`) || t === sel)) return;
+    closeSelectMenu(false);
+  };
+  const onClick = (e) => {
+    const el = e.target instanceof win.Element ? e.target.closest('.sel-opt') : null;
+    if (!el || !open) return;
+    e.preventDefault();
+    choose(open.items.indexOf(el));
+  };
+  const onMove = (e) => {
+    const el = e.target instanceof win.Element ? e.target.closest('.sel-opt') : null;
+    if (el && open) setActive(open.items.indexOf(el), false);
+  };
+  const onScroll = (e) => {
+    if (!open) return;
+    if (e.target instanceof win.Node && menu.contains(e.target)) return;
+    closeSelectMenu(false);
+  };
+  const onResize = () => closeSelectMenu(false);
+  doc.addEventListener('keydown', onKey, true);
+  doc.addEventListener('mousedown', onDown, true);
+  doc.addEventListener('scroll', onScroll, true);
+  win.addEventListener('resize', onResize);
+  win.addEventListener('blur', onResize);
+  menu.addEventListener('click', onClick);
+  menu.addEventListener('mousemove', onMove);
+  open = {
+    sel, menu, items, active: 0,
+    off() {
+      doc.removeEventListener('keydown', onKey, true);
+      doc.removeEventListener('mousedown', onDown, true);
+      doc.removeEventListener('scroll', onScroll, true);
+      win.removeEventListener('resize', onResize);
+      win.removeEventListener('blur', onResize);
+    },
+  };
+  const start = items.findIndex((el) => el.classList.contains('is-on'));
+  setActive(start >= 0 ? start : 0);
+  return menu;
+}
+
+/** One-time wiring for a document: every select opens the game's list. Returns a function that removes it. */
+function installSelectMenus(doc) {
+  if (!doc || !doc.defaultView) return () => {};
+  const win = doc.defaultView;
+  const onMouseDown = (e) => {
+    if (e.button !== 0 || !finePointer(win)) return;
+    const sel = e.target instanceof win.Element ? e.target.closest('select') : null;
+    if (!usable(sel)) return;
+    e.preventDefault();
+    try { sel.focus({ preventScroll: true }); } catch { /* ignore */ }
+    if (open && open.sel === sel) closeSelectMenu(true);
+    else openSelectMenu(sel);
+  };
+  const onKeyDown = (e) => {
+    if (open || !finePointer(win)) return;
+    const sel = e.target;
+    if (!(sel instanceof win.Element) || !usable(sel)) return;
+    const k = e.key;
+    if (k === 'Enter' || k === ' ' || k === 'ArrowDown' || k === 'ArrowUp' || k === 'F4') {
+      e.preventDefault();
+      openSelectMenu(sel);
+    }
+  };
+  doc.addEventListener('mousedown', onMouseDown);
+  doc.addEventListener('keydown', onKeyDown);
+  return () => {
+    doc.removeEventListener('mousedown', onMouseDown);
+    doc.removeEventListener('keydown', onKeyDown);
+    closeSelectMenu(false);
+  };
+}
+
+return { closeSelectMenu, openSelectMenu, installSelectMenus };
 });
 
 // ---- ./ui-sound.js ----
@@ -20026,15 +20562,26 @@ function safeStats(formation, ids) {
  * The lineup as a list (FW, MF, DF, GK). withStars: the 베스트 XI's numbers (선수 강화: each card's
  * enhanced OVR and "★n"); drafted teams keep their base OVRs.
  */
+/**
+ * The 강화 of each slot of a 베스트 XI lineup (DEC-0018): a card's stars stand on ONE slot (logic.slotStars),
+ * every other slot with that card is a plain copy: [enhOf | null].
+ */
+function slotEnh(app, ids) {
+  let stars = null;
+  try { stars = logic.slotStars(app.save, ids); } catch (err) { stars = null; }
+  return ids.map((id, i) => (id && (!stars || stars[i]) ? enhOf(app, id) : null));
+}
+
 function lineupHTML(app, formation, ids, withStars = false) {
   const f = FORMATIONS[formation];
   if (!f) return '';
   const order = ['FW', 'MF', 'DF', 'GK'];
+  const enh = withStars ? slotEnh(app, ids) : [];
   return `<ul class="mt-xi">${order.map((pos) => {
-    const names = f.slots.map((s, i) => (s.pos === pos ? app.db.byId[ids[i]] : null)).filter(Boolean);
+    const names = f.slots.map((s, i) => (s.pos === pos && app.db.byId[ids[i]] ? { c: app.db.byId[ids[i]], i } : null)).filter(Boolean);
     if (!names.length) return '';
-    return `<li><b class="mt-pos">${pos}</b><span>${names.map((c) => {
-      const e = withStars ? enhOf(app, c.id) : null;
+    return `<li><b class="mt-pos">${pos}</b><span>${names.map(({ c, i }) => {
+      const e = withStars ? enh[i] : null;
       return e
         ? `${esc(c.name)} <em>${e.ovr}</em><small class="mt-xi-st" aria-label="강화 ${e.level}단계">★${e.level}</small>`
         : `${esc(c.name)} <em>${c.ovr}</em>`;
@@ -20085,7 +20632,7 @@ function bestXIHTML(app, view, best) {
   const ids = view.slots.slice(0, 7);
   const ts = view.stats || safeStats(f.id, ids);
   const owned = num(logic.ownedCount(app.save));
-  const enh = ids.map((id) => enhOf(app, id));
+  const enh = slotEnh(app, ids);
   // the best drafted team's rating (its 출전 button is on its row in 최근 드래프트)
   const bestLine = best
     ? `<span class="mt-cup-res">최고 드래프트 기록 <b>${num(best.rating)}</b></span>`
@@ -20103,7 +20650,7 @@ function bestXIHTML(app, view, best) {
       <div class="mt-bx-line"><p class="mt-slant"><span>평균 ${Math.round(num(ts.avg))}</span><i>/</i><span>케미 ${num(ts.chem)} (+${num(ts.chemBonus)})</span><i>/</i><span>${esc(f.name)}</span></p>${formBtn}</div>
       ${bxGoalHTML(app)}
       ${lineupHTML(app, f.id, ids, true)}
-      <p class="mt-bx-note">도감 카드 <b>${fmt(owned)}장</b> 중 가장 강한 카드로 자동으로 정해져요. 같은 카드는 한 자리에만 들어가고, 새 카드를 얻거나 강화하면 바로 바뀌어요. 선수를 누르면 카드 정보와 강화를 볼 수 있어요.</p>
+      <p class="mt-bx-note">도감 카드 <b>${fmt(owned)}장</b> 중 가장 강한 카드로 자동으로 정해져요. 같은 카드는 가진 장수만큼만 들어가고 강화 별은 그중 한 장에만 붙어요. 새 카드를 얻거나 강화하면 바로 바뀌어요. 선수를 누르면 카드 정보와 강화를 볼 수 있어요.</p>
       <div class="mt-best-cup mt-bx-acts">
         <button type="button" class="btn btn-dark mt-cup-go" data-act="stadium">${ico('stadium', 20)}<span>경기장 리그</span></button>
         <button type="button" id="bx-copy" class="btn btn-ghost mt-bx-copy" data-act="bx-copy">${ico('copy', 20)}<span>베스트 XI 복사</span></button>
@@ -20297,7 +20844,7 @@ function bxfPreviewHTML(app, view, fid, p) {
   slots.forEach((id, i) => { if (id && !was.has(id)) fresh.push(i); });
   const kept = slots.filter((id) => id && was.has(id)).length;
   const freshCards = [...new Set(fresh.map((i) => slots[i]))].map((id) => app.db.byId[id]).filter(Boolean);
-  const enh = slots.map((id) => (id ? enhOf(app, id) : null));
+  const enh = slotEnh(app, slots);
   const freshLine = freshCards.length
     ? `<p class="mt-bxf-in"><span class="mt-bxf-k">새로 들어오는 카드</span>${freshCards.map((c) => {
         const e = enhOf(app, c.id);
@@ -20331,7 +20878,7 @@ async function bxFormationDialog(app, redraw) {
   let sel = okAlts.length ? okAlts.reduce((b, fid) => (pvRating(pv[fid]) > pvRating(pv[b]) ? fid : b), okAlts[0]) : (alts[0] || view.formation);
   const node = document.createElement('div');
   node.className = 'mt-dlg mt-bxf';
-  node.innerHTML = `<p class="mt-bxf-lead">포메이션을 바꾸면 그 포메이션에서 가장 강한 도감 카드로 자동으로 채워져요. 같은 카드는 한 자리에만 들어가고, 강화한 카드는 강화한 OVR 그대로예요.</p>
+  node.innerHTML = `<p class="mt-bxf-lead">포메이션을 바꾸면 그 포메이션에서 가장 강한 도감 카드로 자동으로 채워져요. 같은 카드는 가진 장수만큼만 들어가고, 강화 별은 그중 한 장에만 붙어요.</p>
     <div class="mt-bxf-opts" role="group" aria-label="포메이션">${FORMATION_IDS.filter((fid) => pv[fid]).map((fid) => bxfOptionHTML(fid, pv[fid], before, fid === sel)).join('')}</div>
     <div class="mt-bxf-body" id="bxf-prev" aria-live="polite"></div>`;
   let goBtn = null;

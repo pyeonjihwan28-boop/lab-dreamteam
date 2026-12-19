@@ -1,0 +1,149 @@
+// presence.js - 실시간 접속자 수 (the user's request of 2026-12-20: "여기에 실시간 접속자 수도", the header).
+// Only where the page has the shared cloud (claude.ai): every open game writes a small heartbeat document
+// `presence/<device id>` = { t: client time in ms } once a minute and counts the documents written in the last
+// PRESENCE_FRESH_MS. Elsewhere (the one-file build, github.io) there is no cloud and the count stays hidden.
+// - The document id is a random id kept in this browser's localStorage, not the viewer's account id: the
+//   count says how many browsers are open, and a heartbeat does not say whose it is.
+// - A viewer who may not write (canWrite false) is still counted by itself: others + 1.
+// - A hidden tab stops writing (after PRESENCE_FRESH_MS it is no longer counted) and writes again when shown;
+//   leaving the page removes the heartbeat (best effort).
+// - Old heartbeats (an hour and more) are removed a few at a time by whoever may write.
+// Clocks: freshness compares client clocks, so a browser whose clock is minutes off is miscounted.
+// Never throws; every db call is wrapped (the cloud may be missing, slow or refuse).
+
+export const PRESENCE_COLLECTION = 'presence';
+export const PRESENCE_BEAT_MS = 60000;
+export const PRESENCE_FRESH_MS = 150000;
+export const PRESENCE_STALE_MS = 3600000;
+const ID_KEY = 'lab-dreamteam.presence';
+const ID_RE = /^p[a-z0-9]{12,40}$/;
+
+function randomId() {
+  let s = '';
+  try {
+    const a = new Uint32Array(4);
+    crypto.getRandomValues(a);
+    s = Array.from(a, (n) => n.toString(36)).join('');
+  } catch {
+    s = `${Math.random().toString(36).slice(2)}${Math.random().toString(36).slice(2)}`;
+  }
+  return `p${s}`.slice(0, 30).padEnd(13, '0');
+}
+
+/** This browser's heartbeat id: kept in `storage` (localStorage), made new when missing or malformed. */
+export function presenceId(storage) {
+  try {
+    const cur = storage ? storage.getItem(ID_KEY) : null;
+    if (typeof cur === 'string' && ID_RE.test(cur)) return cur;
+  } catch { /* no storage: an id for this page only */ }
+  const id = randomId();
+  try { if (storage) storage.setItem(ID_KEY, id); } catch { /* ignore */ }
+  return id;
+}
+
+/** How many heartbeats in `docs` ([{ id, t }]) are fresh at `now`, this browser (`selfId`) always counted once. */
+export function countOnline(docs, now, selfId) {
+  let n = 1;
+  const seen = new Set([selfId]);
+  for (const d of Array.isArray(docs) ? docs : []) {
+    if (!d || typeof d.id !== 'string' || seen.has(d.id)) continue;
+    const t = Number(d.t);
+    if (!Number.isFinite(t) || t <= now - PRESENCE_FRESH_MS || t > now + PRESENCE_FRESH_MS) continue;
+    seen.add(d.id);
+    n += 1;
+  }
+  return n;
+}
+
+/**
+ * Starts the heartbeat and the count. o = { cloud: () => Promise<{ db, canWrite } | null>, onCount(n | null),
+ * storage?, now?: () => ms, doc?: document, win?: window, beatMs? }. onCount(null) = no cloud (hide the count).
+ * Returns { beat(): Promise (one round now), stop() }.
+ */
+export function startPresence(o = {}) {
+  const now = typeof o.now === 'function' ? o.now : () => Date.now();
+  const doc = o.doc || null;
+  const win = o.win || null;
+  const beatMs = Math.max(5000, Number(o.beatMs) || PRESENCE_BEAT_MS);
+  const id = presenceId(o.storage || null);
+  let stopped = false;
+  let busy = false;
+  let rounds = 0;
+  let timer = null;
+  let lastDb = null;
+  const tell = (n) => { try { if (typeof o.onCount === 'function') o.onCount(n); } catch { /* ignore */ } };
+  const hidden = () => !!doc && doc.visibilityState === 'hidden';
+
+  async function readDocs(db, t) {
+    const rows = (snap) => (snap && Array.isArray(snap.docs) ? snap.docs : []).map((d) => {
+      try { return { id: String(d.id), t: Number((d.data() || {}).t) }; } catch { return null; }
+    }).filter(Boolean);
+    try {
+      return rows(await db.collection(PRESENCE_COLLECTION).where('t', '>', t - PRESENCE_FRESH_MS).limit(500).get());
+    } catch {
+      // a store without that query: read the collection and let countOnline pick the fresh ones
+      return rows(await db.collection(PRESENCE_COLLECTION).limit(500).get());
+    }
+  }
+
+  async function sweep(db, t) {
+    try {
+      const snap = await db.collection(PRESENCE_COLLECTION).where('t', '<', t - PRESENCE_STALE_MS).limit(5).get();
+      for (const d of snap && Array.isArray(snap.docs) ? snap.docs : []) {
+        if (String(d.id) === id) continue;
+        try { await db.doc(`${PRESENCE_COLLECTION}/${d.id}`).delete(); } catch { /* ignore */ }
+      }
+    } catch { /* ignore */ }
+  }
+
+  async function beat() {
+    if (stopped || busy) return;
+    busy = true;
+    try {
+      let h = null;
+      try { h = await o.cloud(); } catch { h = null; }
+      if (stopped) return;
+      if (!h || !h.db || typeof h.db.doc !== 'function' || typeof h.db.collection !== 'function') { lastDb = null; tell(null); return; }
+      lastDb = h.canWrite === false ? null : h.db;
+      const t = now();
+      if (h.canWrite !== false && !hidden()) {
+        try { await h.db.doc(`${PRESENCE_COLLECTION}/${id}`).set({ t }); } catch { /* counted by itself below */ }
+      }
+      let docs = null;
+      try { docs = await readDocs(h.db, t); } catch { docs = null; }
+      if (stopped) return;
+      tell(docs ? countOnline(docs, t, id) : null);
+      rounds += 1;
+      if (h.canWrite !== false && rounds % 10 === 1) await sweep(h.db, t);
+    } finally {
+      busy = false;
+    }
+  }
+
+  function leave() {
+    const db = lastDb;
+    if (!db) return;
+    try {
+      const p = db.doc(`${PRESENCE_COLLECTION}/${id}`).delete();
+      if (p && typeof p.catch === 'function') p.catch(() => {});
+    } catch { /* ignore */ }
+  }
+  const onVisible = () => { if (!hidden()) beat(); };
+
+  try { timer = setInterval(beat, beatMs); } catch { timer = null; }
+  try { if (doc) doc.addEventListener('visibilitychange', onVisible); } catch { /* ignore */ }
+  try { if (win) win.addEventListener('pagehide', leave); } catch { /* ignore */ }
+  beat();
+
+  return {
+    id,
+    beat,
+    stop() {
+      stopped = true;
+      try { if (timer !== null) clearInterval(timer); } catch { /* ignore */ }
+      try { if (doc) doc.removeEventListener('visibilitychange', onVisible); } catch { /* ignore */ }
+      try { if (win) win.removeEventListener('pagehide', leave); } catch { /* ignore */ }
+      leave();
+    },
+  };
+}

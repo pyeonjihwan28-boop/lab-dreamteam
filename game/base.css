@@ -190,6 +190,23 @@ claude-header > * { flex: none; }
   .hdr-tools { gap: 2px; }
   .hdr-coins { padding: 0 10px 0 6px; font-size: 18px; }
 }
+/* 실시간 접속자 수 (presence.js): only where the page has the shared cloud; hidden elsewhere */
+.hdr-online {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  margin-left: 4px;
+  padding: 0 10px;
+  border: 1px solid rgba(100, 249, 87, .4);
+  border-radius: 999px;
+  color: var(--paper);
+  font: 700 13px/1 var(--f-body);
+}
+.hdr-online[hidden] { display: none; }
+.hdr-online i { width: 8px; height: 8px; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 3px rgba(100, 249, 87, .22); }
+.hdr-online b { font-size: 15px; color: var(--green); }
+claude-header.is-tight .hdr-online-tx { display: none; }
 claude-header.is-tight .hdr-inv { display: none; }
 claude-header.is-tighter .hdr-name { display: none; }
 

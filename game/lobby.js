@@ -51,8 +51,10 @@ function bestXIPitch(save) {
   if (!v || !Array.isArray(v.slots)) return '';
   const ids = v.slots.slice(0, 7);
   if (ids.filter((id) => db.byId[id]).length < 7) return '';
-  const enh = ids.map((id) => {
-    const level = L.enhLevel(save, id);
+  // the stars stand on one slot per card; a repeat is a plain copy (logic.slotStars, DEC-0018)
+  const stars = safe(() => L.slotStars(save, ids), []);
+  const enh = ids.map((id, i) => {
+    const level = Number(stars[i]) || 0;
     return level ? { level, ovr: L.enhancedOvr(save, id), base: db.byId[id].ovr } : null;
   });
   return `${pitchHTML(v.formation, ids, { db, links: v.stats && v.stats.links, enh })}<span class="sr-only">베스트 XI 평점 ${esc(v.stats ? v.stats.rating : '')}</span>`;

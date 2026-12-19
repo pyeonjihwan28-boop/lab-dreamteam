@@ -617,10 +617,38 @@ export function bestXIStats(save, formationId, slotIds) {
   return statsOf(formationId, slotIds, (c) => enhancedOvr(save, c.id), Infinity);
 }
 
-/** { formation, slots, at, stats } for the current 베스트 XI (stats = bestXIStats), or null before the first draft. */
+/**
+ * bestXIStats under the copies rule of the automatic 베스트 XI (DEC-0018): a card's stars count in ONE slot
+ * (slotStars), every other slot with that card is a plain copy with its base OVR. bestXIView uses it for a
+ * lineup marked `auto` - every lineup the game keeps; bestXIStats is the older rule (stars in every slot).
+ */
+export function autoXIStats(save, formationId, slotIds) {
+  const stars = slotStars(save, slotIds);
+  return statsOf(formationId, slotIds, (c, i) => c.ovr + stars[i] * enhGain(c.id), Infinity);
+}
+
+/**
+ * The 강화 stars each slot of a lineup plays with (the user's decision of 2026-12-20, DEC-0018): of a card's
+ * copies ONE is the 강화한 card, the others are plain. So the first slot that holds a card id carries its
+ * stars and every later slot with the same id is a plain copy: [levels], 0 for an empty slot.
+ */
+export function slotStars(save, slotIds) {
+  const seen = new Set();
+  return list(slotIds).map((id) => {
+    const c = cardOf(id);
+    if (!c) return 0;
+    const first = !seen.has(c.id);
+    seen.add(c.id);
+    return first ? enhLevel(save, c.id) : 0;
+  });
+}
+
+/** { formation, slots, at, stats } for the current 베스트 XI, or null before the first draft. stats = bestXIStats, or for an
+ * automatic lineup (save.bestXI.auto, set by syncBestXI: then `auto: true` here too) autoXIStats. */
 export function bestXIView(save) {
   const b = save && save.bestXI;
   if (!isObj(b) || !formationOf(b.formation) || !Array.isArray(b.slots) || b.slots.length !== 7) return null;
+  if (b.auto === true) return { formation: b.formation, slots: b.slots.slice(), at: b.at || 0, stats: autoXIStats(save, b.formation, b.slots), auto: true };
   return { formation: b.formation, slots: b.slots.slice(), at: b.at || 0, stats: bestXIStats(save, b.formation, b.slots) };
 }
 
@@ -766,8 +794,10 @@ export function setBestXIFormation(save, formationId) {
 // ---------------------------------------------------------------------------
 // 자동 베스트 XI (the user's requests of 2026-12-20: "베스트 11은 자동으로 정해지게", and one 강화한 card standing in
 // two slots was "문제"; DEC-0018). The lineup is no longer the player's to arrange: for the formation the
-// 베스트 XI has, it is the strongest lineup the 도감 gives, each card in ONE slot. A card stands twice only
-// when the 도감 has too few cards of that position (a first draft of repeated cards). The game keeps
+// 베스트 XI has, it is the strongest lineup the 도감 gives, each COPY in one slot ("일반 사본도 넣기", the user's
+// answer of 2026-12-20): a card id stands in as many slots as the 도감 has copies of it, the 강화한 one with its
+// stars and the others plain (slotStars). A card stands more often than that only when the 도감 has too few
+// cards of a position. The game keeps
 // save.bestXI.slots at that lineup (syncBestXI: the shell calls it whenever the save may have changed -
 // a new card, a 강화, a card sold); the formation stays the player's choice (setAutoBestXIFormation).
 // replaceBestXI / bestXIFormationPreview / setBestXIFormation above are the older, manual rules: the game
@@ -783,15 +813,22 @@ const lineupBetter = (a, b) => a.rating > b.rating
   || (a.rating === b.rating && (lineupPower(a) > lineupPower(b) + 1e-9
     || (Math.abs(lineupPower(a) - lineupPower(b)) <= 1e-9 && a.chem > b.chem)));
 
-/** Cards of the 도감 per position of `f`, best 베스트 XI OVR first (ties: card order): { [pos]: [ids] }. */
+/**
+ * The copies of the 도감 per position of `f`, best OVR first (ties: card order): { [pos]: [ids] }, a card id
+ * once per copy - its first entry is the 강화한 card (enhanced OVR), the others its plain copies (base OVR).
+ * At most 7 entries per card: a lineup has 7 slots.
+ */
 function autoPools(save, f) {
   const owned = ownedIds(save).map(cardOf).filter(Boolean);
   const pools = {};
   for (const sl of f.slots) {
     if (pools[sl.pos]) continue;
-    pools[sl.pos] = owned.filter((c) => fits(c.pos, sl.pos))
-      .map((c, i) => ({ id: c.id, ovr: enhancedOvr(save, c.id), i }))
-      .sort((a, b) => (b.ovr - a.ovr) || (a.i - b.i)).map((x) => x.id);
+    const rows = [];
+    owned.filter((c) => fits(c.pos, sl.pos)).forEach((c, i) => {
+      const n = Math.min(7, Math.max(1, copiesOf(save, c.id)));
+      for (let k = 0; k < n; k++) rows.push({ id: c.id, ovr: k === 0 ? enhancedOvr(save, c.id) : c.ovr, i, k });
+    });
+    pools[sl.pos] = rows.sort((a, b) => (b.ovr - a.ovr) || (a.i - b.i) || (a.k - b.k)).map((x) => x.id);
   }
   return pools;
 }
@@ -806,23 +843,25 @@ export function autoBestXISlots(save, formationId) {
   const f = FORMATIONS[formation];
   const pools = autoPools(save, f);
   const slots = Array(7).fill(null);
-  const used = new Set();
+  // a pool lists a card id once per copy: the n-th slot of an id takes its n-th entry
+  const left = {};
+  for (const pos of Object.keys(pools)) left[pos] = pools[pos].slice();
+  const copies = (id) => pools[cardOf(id).pos].filter((x) => x === id).length;
+  const count = (id, arr) => arr.filter((x) => x === id).length;
   for (let i = 0; i < 7; i++) {
-    const pool = pools[f.slots[i].pos];
-    if (!pool.length) return null;
-    const id = pool.find((x) => !used.has(x)) || pool[0];
-    slots[i] = id;
-    used.add(id);
+    const pos = f.slots[i].pos;
+    if (!pools[pos].length) return null;
+    slots[i] = left[pos].length ? left[pos].shift() : pools[pos][0];
   }
-  let cur = bestXIStats(save, formation, slots);
+  let cur = autoXIStats(save, formation, slots);
   for (let pass = 0; pass < 12; pass++) {
     let moved = false;
     for (let i = 0; i < 7; i++) {
-      for (const id of pools[f.slots[i].pos]) {
-        if (slots.includes(id)) continue;
+      for (const id of new Set(pools[f.slots[i].pos])) {
+        if (id === slots[i] || count(id, slots) >= copies(id)) continue;
         const t = slots.slice();
         t[i] = id;
-        const st = bestXIStats(save, formation, t);
+        const st = autoXIStats(save, formation, t);
         if (lineupBetter(st, cur)) { slots[i] = id; cur = st; moved = true; }
       }
       for (let j = i + 1; j < 7; j++) {
@@ -830,7 +869,7 @@ export function autoBestXISlots(save, formationId) {
         const t = slots.slice();
         t[i] = slots[j];
         t[j] = slots[i];
-        const st = bestXIStats(save, formation, t);
+        const st = autoXIStats(save, formation, t);
         if (lineupBetter(st, cur)) { slots[i] = t[i]; slots[j] = t[j]; cur = st; moved = true; }
       }
     }
@@ -848,9 +887,9 @@ export function syncBestXI(save) {
   if (!v) return { changed: false, before: 0, after: 0 };
   const before = v.stats.rating;
   const slots = autoBestXISlots(save, v.formation);
-  if (!slots || slots.every((id, i) => id === v.slots[i])) return { changed: false, before, after: before };
-  save.bestXI.slots = slots;
-  return { changed: true, before, after: bestXIStats(save, v.formation, slots).rating };
+  if (!slots || (v.auto && slots.every((id, i) => id === v.slots[i]))) return { changed: false, before, after: before };
+  save.bestXI = { formation: v.formation, slots, at: v.at, auto: true };
+  return { changed: true, before, after: autoXIStats(save, v.formation, slots).rating };
 }
 
 /**
@@ -870,7 +909,7 @@ export function autoBestXIPreview(save, formationId) {
     const sl = FORMATIONS[formation].slots.find((x) => !pools[x.pos].length);
     return no(BX_MSG.missing(sl ? sl.pos : ''));
   }
-  return { ok: true, formation, slots, stats: bestXIStats(save, formation, slots), reason: '' };
+  return { ok: true, formation, slots, stats: autoXIStats(save, formation, slots), reason: '' };
 }
 
 /** Switches the 베스트 XI to another formation with the lineup autoBestXIPreview shows: setBestXIFormation's result. */
@@ -879,7 +918,7 @@ export function setAutoBestXIFormation(save, formationId) {
   const before = v ? v.stats.rating : 0;
   const p = autoBestXIPreview(save, formationId);
   if (!p.ok) return { ok: false, before, after: before, reason: p.reason };
-  if (p.formation !== v.formation) save.bestXI = { formation: p.formation, slots: p.slots.slice(), at: v.at };
+  if (p.formation !== v.formation) save.bestXI = { formation: p.formation, slots: p.slots.slice(), at: v.at, auto: true };
   return { ok: true, before, after: p.stats.rating, reason: '' };
 }
 
@@ -912,7 +951,10 @@ export function shareBestXIText(save) {
   const ts = v.stats;
   return [
     `[연구실 드림팀] 베스트 XI 팀 평점 ${ts.rating} · 평균 ${Math.round(ts.avg)} · 케미 ${ts.chem} (+${ts.chemBonus}) · ${FORMATIONS[v.formation].name}`,
-    ...lineupLines(v.formation, v.slots, (c) => ({ ovr: enhancedOvr(save, c.id), level: enhLevel(save, c.id) })),
+    // an automatic lineup: the stars stand on one slot per card, a repeat is a plain copy (slotStars)
+    ...lineupLines(v.formation, v.slots, v.auto
+      ? ((stars) => (c, i) => ({ ovr: c.ovr + stars[i] * enhGain(c.id), level: stars[i] }))(slotStars(save, v.slots))
+      : (c) => ({ ovr: enhancedOvr(save, c.id), level: enhLevel(save, c.id) })),
     '/// LAB FOOTBALL CUP',
   ].join('\n');
 }
@@ -1224,7 +1266,7 @@ function statsOf(formationId, slotIds, ovrOf, cap) {
   const cards = f.slots.map((_, i) => cardOf(ids[i]));
   const filledCards = cards.filter(Boolean);
   const filled = filledCards.length;
-  const avg = filled ? filledCards.reduce((s, c) => s + ovrOf(c), 0) / filled : 0;
+  const avg = filled ? cards.reduce((s, c, i) => (c ? s + ovrOf(c, i) : s), 0) / filled : 0;
   const avgRounded = Math.round(avg);
   let sum = 0;
   const links = [];
@@ -1373,10 +1415,10 @@ function lineupLines(formationId, ids, enhOf = null) {
     const c = cardOf(id);
     if (!c) return;
     const pos = (f.slots[i] && f.slots[i].pos) || c.pos;
-    groups[pos].push(c);
+    groups[pos].push({ c, i });
   });
-  const text = (c) => {
-    const e = enhOf ? enhOf(c) : null;
+  const text = ({ c, i }) => {
+    const e = enhOf ? enhOf(c, i) : null;
     return `${c.name} ${e ? e.ovr : c.ovr}${e && e.level ? ` ★${e.level}` : ''}${c.mom ? ` (${c.label} MOM)` : ''}`;
   };
   const lines = [];
@@ -2292,8 +2334,10 @@ export function migrate(raw) {
       const b = get(raw, 'bestXI');
       const formation = isObj(b) ? formationOf(get(b, 'formation')) : null;
       const slots = formation ? validTeam(formation, get(b, 'slots')) : null;
-      if (formation && slots) s.bestXI = { formation, slots, at: int(get(b, 'at'), 0, 0, MAX) };
-      else if (s.best) s.bestXI = { formation: s.best.formation, slots: s.best.ids.slice(), at: s.best.at || 0 };
+      if (formation && slots) {
+        s.bestXI = { formation, slots, at: int(get(b, 'at'), 0, 0, MAX) };
+        if (get(b, 'auto') === true) s.bestXI.auto = true;   // an automatic lineup (syncBestXI, DEC-0018)
+      } else if (s.best) s.bestXI = { formation: s.best.formation, slots: s.best.ids.slice(), at: s.best.at || 0 };
     });
 
     attempt(() => {

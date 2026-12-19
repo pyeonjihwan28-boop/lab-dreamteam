@@ -194,8 +194,9 @@ const meanOvr = (players) => (players.length ? players.reduce((s, p) => s + p.ov
 export function teamPower(save, formation, ids, twist = '') {
   const ts = L.teamStats(formation, ids);
   const chemBonus = ts.chemBonus * (twist === 'chem2' ? 2 : 1);
-  const boosts = ids.map((id) => L.enhBonus(save, id));
-  const stars = ids.map((id) => L.enhLevel(save, id));
+  // stars once per card id: the first slot holds the 강화한 card, a repeat is a plain copy (logic.slotStars)
+  const stars = L.slotStars(save, ids);
+  const boosts = ids.map((id, i) => stars[i] * L.enhGain(id));
   const team = dreamTeam(ids, DB, { chemBonus, boosts });
   if (twist === 'five') team.players = fiveOf(team.players);
   return { team, power: Math.round(meanOvr(team.players)), chemBonus, stars, boosts };

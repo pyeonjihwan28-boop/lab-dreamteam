@@ -532,19 +532,23 @@ no exchange panel, confirm or toast is left.
     없음, …) apply as usual.
 
 ### 3.12b 베스트 XI from the 도감 (the user's rules, 2026-12-18)
-**Changed 2026-12-20 (DEC-0018; the user's "베스트 11은 자동으로 정해지게", one 강화한 card in two slots was "문제", and
-"같은 카드라는건 말그대로 카드의 고유 ID가 같다는 말이야"):** the lineup is AUTOMATIC. For the formation the 베스트 XI has
-it is the strongest lineup of the 도감 (`logic.autoBestXISlots`: best 베스트 XI OVR per position with stars, then single
-changes while one gives a higher rating, then a higher average + chemistry bonus, then more chemistry), and each card
-ID stands in ONE slot, however many copies there are; another edition of the same player is another ID and may stand
-beside it. A card stands twice only when the 도감 has too few cards of that position. The shell keeps
-`save.bestXI.slots` there (`logic.syncBestXI` before every commit and before every screen), so a new card, a 강화 or a
-sold card changes it at once and an older save with a repeated card is put right when it loads. The player still
-chooses the formation (`autoBestXIPreview` / `setAutoBestXIFormation`); a player on the pitch opens its card detail
-(강화), there is no swap dialog. Everything below about swapping by hand, repeated cards in the 베스트 XI and
-`replaceBestXI` / `bestXIFormationPreview` / `setBestXIFormation` describes the older rules; those functions stay in
-logic.js for their tests and are no longer called by the game. The strongest 베스트 XI with every card at ★5 is now 117
-(3-1-2); the goal at 119 was set with repeated cards and cannot be reached until the user retunes it (open).
+**Changed 2026-12-20 (DEC-0018; the user's "베스트 11은 자동으로 정해지게", one 강화한 card in two slots was "문제",
+"같은 카드라는건 말그대로 카드의 고유 ID가 같다는 말이야", and the answer "일반 사본도 넣기"):** the lineup is AUTOMATIC and
+counts COPIES. Of a card's copies one is the 강화한 card (its stars) and the others are plain. For the formation the
+베스트 XI has, the lineup is the strongest the 도감 gives (`logic.autoBestXISlots`: the best copies of each position,
+then single changes while one gives a higher rating, then a higher average + chemistry bonus, then more chemistry). A
+card id stands in as many slots as there are copies of it; the first slot that holds it carries the stars and plays
+with the enhanced OVR, every other one is a plain copy with the base OVR and no stars (`logic.slotStars`,
+`logic.autoXIStats`; the stadium uses the same rule for every team, `league.teamPower`). A card stands more often than
+its copies only when the 도감 has too few cards of that position. The shell keeps `save.bestXI` there, marked
+`auto: true` (`logic.syncBestXI` before every commit and before every screen), so a new card, a 강화 or a sold card
+changes it at once and an older save is put right when it loads; `bestXIView` rates a marked lineup with
+`autoXIStats` and an unmarked one with the older `bestXIStats` (stars in every slot). The player still chooses the
+formation (`autoBestXIPreview` / `setAutoBestXIFormation`); a player on the pitch opens its card detail (강화), there
+is no swap dialog. Everything below about swapping by hand and `replaceBestXI` / `bestXIFormationPreview` /
+`setBestXIFormation` describes the older rules; those functions stay in logic.js for their tests and are no longer
+called by the game. With every card at ★5 and copies to spare the strongest 베스트 XI is now 117 (3-1-2; was 121): the goal
+at 119 was set under the older rule and cannot be reached until the user retunes it (open).
 
 - `save.bestXI = { formation, slots[7], at }`: the highest-rated team among every draft so far (any
   formation). `finishDraft` replaces it when the new team's rating is strictly higher than the
@@ -1518,6 +1522,17 @@ Layout: the buttons sit where the user's reference screenshot has them (their se
   sized from the hero's own width and height; the title uses `vw` for that reason.
 - Not taken from the reference: gems, mail, friends, chest contents, its names and art. `#lob-enter` (출전하기) is gone:
   `#tile-stadium` carries the count of waiting teams. The old `#tile-cup`, `.lb-hero` and `.lb-tile` are gone.
+
+**Shell additions 2026-12-20 (the user's requests):**
+- **실시간 접속자 수** ("여기에 실시간 접속자 수도", the header): `#hdr-online` beside the brand, "● N명 접속 중"
+  (`game/presence.js`). Only with the shared cloud (claude.ai): every open game writes `presence/<random browser id>`
+  = `{ t }` once a minute while its tab is visible and counts the heartbeats of the last 150 s, itself always once;
+  a viewer who may not write counts as others + 1; leaving removes the heartbeat, hour-old ones are swept. The id is
+  random per browser, not the account id. Without the cloud (one-file build, github.io) the chip stays hidden.
+- **Select lists** ("요거 밑에 선택하는 항목 박스 재디자인"): every `<select>` opens the game's own list
+  (`game/select-menu.js`, `#sel-menu.sel-menu[role=listbox]` with `.sel-opt[role=option]` rows of 44 px, the chosen
+  one green with a check) instead of the browser's, on a mouse press or Enter / Space / arrows; choosing fires the
+  select's `input` and `change`. Finger-only devices keep their own picker.
 
 ### 4.7 `draft.js` + `draft.css` (draft agent; prefix classes `dr-`)
 **Changed 2026-12-20 (the user's requests; where the text below differs, this paragraph holds).**

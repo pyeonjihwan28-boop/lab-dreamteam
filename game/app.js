@@ -16,6 +16,8 @@ import * as S from './store.js';
 import * as A from './art.js';
 import * as C from './components.js';
 import * as LB from './lobby.js';
+import { startPresence } from './presence.js';
+import { installSelectMenus, closeSelectMenu } from './select-menu.js';
 import { voices as uiVoices, installUiSounds, markPlayed } from './ui-sound.js';
 
 /* ------------------------------------------------------------------ helpers */
@@ -567,6 +569,22 @@ function refreshHeader() {
 
 // Drop the inventory chips, then the brand text, when the row (plus anything the platform
 // appends to <claude-header>) does not fit.
+// 실시간 접속자 수 in the header (presence.js): shown only while the shared cloud answers.
+function showOnline(n) {
+  const el = $('#hdr-online');
+  const num = $('#hdr-online-n');
+  if (!el || !num) return;
+  const ok = Number.isInteger(n) && n >= 1;
+  if (ok) {
+    num.textContent = fmt(n);
+    el.setAttribute('aria-label', `지금 ${fmt(n)}명 접속 중`);
+  }
+  if (el.hidden === ok) {
+    el.hidden = !ok;
+    fitHeader();
+  }
+}
+
 function fitHeader() {
   const hdr = $('#hdr');
   if (!hdr) return;
@@ -587,6 +605,7 @@ function go(viewId, params = {}) {
   }
   const id = VIEW_IDS.includes(viewId) ? viewId : 'lobby';
   const view = views[id] || null;
+  try { closeSelectMenu(false); } catch (err) { /* ignore */ }
   if (syncBestXI()) {
     try { store.save(save); } catch (err) { console.error('[shell] store.save', err); }
   }
@@ -1113,6 +1132,12 @@ async function boot(d) {
     if (p && typeof p.catch === 'function') p.catch((err) => console.warn('[shell] store.connect', err));
   } catch (err) {
     console.warn('[shell] store.connect', err);
+  }
+  try { installSelectMenus(document); } catch (err) { console.warn('[shell] select menus', err); }
+  try {
+    startPresence({ cloud: () => store.cloud(), onCount: showOnline, storage: safe(() => window.localStorage, null), doc: document, win: window });
+  } catch (err) {
+    console.warn('[shell] presence', err);
   }
   // 거래소: reconcile + settle in the background once the game is up (a seller is paid without opening the
   // 거래소). bootTrade waits a moment and store.cloud() waits for the first cloud read: the first paint is done.
