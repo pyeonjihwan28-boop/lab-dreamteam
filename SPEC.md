@@ -39,7 +39,10 @@ Root = the folder that contains this SPEC.md. `package.json` there says `"type":
 | `game/index.html`, `game/base.css`, `game/app.js` | shell agent |
 | `game/draft.js`, `game/draft.css` | draft agent |
 | `game/meta.js`, `game/meta.css` | meta agent |
-| `game/sim.js`, `game/cup.js`, `game/cup.css`, `tests/sim.test.js` | cup agent (§3.19, §4.9, §4.10) |
+| `game/sim.js`, `tests/sim.test.js` | the match engine (§4.9). The 9경기 cup functions are still in it and still tested, but no screen calls them since 2026-12-19 |
+| `game/league-data.js`, `game/league.js`, `tests/league.test.js` | the 경기장 리그 rules: tables + save schema, then the rules (§3.19, §4.10; DEC-0016). No DOM |
+| `game/stadium.js`, `game/stadium.css` | the 경기장 리그 screen (§4.10; classes `st-`). Took the place of `cup.js` / `cup.css`, which are gone |
+| `game/lobby.js`, `game/lobby.css` | the game-style lobby (§4.6b; classes `lob-`; DEC-0017). app.js keeps the view and the dialogs |
 | `tests/e2e.py`, any cross-module fix | integration agent |
 | `game/hero.webp` (876×585, the poster's kicking-player art on green), `tests/shoot.py` | already there; do not modify |
 | `game/trade-net.js`, `tests/trade.test.js`, `tests/fake-db.js` | the 거래소 protocol (card trading, §3.20, §4.11; DEC-0011): no DOM, everything injected, tested alone. The approved rules live in `docs/02-systems/card-trading.md` |
@@ -729,7 +732,51 @@ left out.
 Starting save: coins 300, inv all 0 (리롤 티켓, 행운 부적, MOM 티켓, 카드 선택권), no 칭호, settings `{ sound: true, fast: false,
 formation: '321' }`.
 
-### 3.19 9경기 시뮬레이션 (cup simulation)
+### 3.19 경기장 리그 (the user's decisions of 2026-12-19; DEC-0016). It replaced the whole 9경기 시뮬레이션
+The user's words: "이걸 게임 디자인대로 한다음에 기존의 9경기를 이걸로 대체, 승격하는 식으로", "스폐셜 경기장 이것도",
+"토너먼트 이것도", "코인 량은 저거랑 똑같게". Tables live in `league-data.js`, rules in `league.js`, the screen in
+`stadium.js`. Everything below marked **(call)** was decided while building and is open to retuning.
+
+- **One 출전 per draft.** A finished drafted team (the latest result, then `save.history`) may enter ONE stadium match or
+  ONE tournament; `league.used` remembers the teams that went (by `at`, the newest `USED_MAX` 40). The 베스트 XI does not
+  play here. The team plays with its cards' 강화 stars **(call)**.
+- **A stadium match** (`playStadium`): pay the fee, one match against a random real-lab squad shifted to the stadium's
+  strength (`opp`, mean OVR). Win: the prize coins and the same number of 트로피 (so coins net = prize − fee). Draw: the
+  fee comes back, nothing else. Loss: the fee is gone and min(트로피, fee) 트로피 too **(call)**. The first stadium is free
+  when the player has fewer than 25 coins, so nobody is locked out **(call)**.
+- **Stadiums: fee → prize coins + 트로피, exactly the user's numbers.** League 1: 25 → 50, 250 → 500. League 2: 1,000 →
+  2,000, 2,000 → 4,000. League 3: 4,000 → 8,000, 8,000 → 16,000. League 4: 16,000 → 32,000, 25,000 → 50,000. League 5:
+  32,000 → 64,000. A stadium opens at its league. The last two also want a 베스트 XI rating (90, 95) **(call)**.
+  Opponent strengths 79, 82, 84, 85, 86, 88, 89, 90, 92 **(call, measured: an unstarred drafted team wins about 59 % of
+  the first and 17 % of the last; +8 OVR from 강화 wins about 40 % of the last)**.
+- **Leagues, promotion and relegation.** 루키 0, 주전 1,000, 에이스 10,000, 스타 60,000, 레전드 250,000 트로피 **(call)**.
+  Reaching the next league's line promotes at once and protects from relegation for `PROMO_SHIELD` 3 matches. A loss that
+  leaves the 트로피 under `RELEGATION_SHARE` 80 % of the current league's line relegates one league (never while
+  protected) **(call)**. `league.peak` keeps the highest league reached.
+- **스페셜 경기장.** One at a time, each open `SPECIAL_DAYS` 2 days in a fixed rotation by date, with a countdown **(call)**.
+  The user's four: two at league 4 with 10,000 → 20,000; league 5 with 26,000 → 52,000; league 5 with 30,000 → 90,000
+  트로피 only. Each has one rule twist **(call)**: `five` (the top five of the seven play), `nodraw` (a draw goes to
+  penalties), `chem2` (chemistry counts double), `glory` (트로피 only).
+- **토너먼트.** Six cups; the fee is paid once, then three knockout rounds (8강, 4강, 결승; a draw goes to penalties)
+  **(call)**. Each round won gives that round's prize and its 트로피 milestone; a loss ends the run and costs no 트로피.
+  Fees and milestones, the user's numbers: 100 → 50 / 75 / 150; 2,500 → 1,250 / 1,875 / 3,750; 10,000 → 5,000 / 7,500 /
+  15,000; 100,000 → 50,000 / 75,000 / 150,000. The two gem cups of the reference became coin cups (the game has no
+  gems): 150,000 → 75,000 / 100,000 / 225,000 and 200,000 → 100,000 / 125,000 / 250,000 **(call)**. The three prizes of a
+  cup are card copies ×N, a pack and an item, fixed by `(cupId, n)`; 갱신 draws the next set: free once a local day, then
+  `CUP_REFRESH_SHARE` 10 % of the fee **(call)**. The top cups are locked by league and 베스트 XI rating.
+- **Save.** `save.league = { v, lv, peak, tr, shield, used, stat: { p, w, d, l, up, down, cp, cw, won, paid }, log, run,
+  cups, freeRefresh }` (`newLeague`, `normalizeLeague`; `logic.migrate` adds it to old saves). The 9경기's old fields
+  (`stats.cups / cupWins`, `history[i].cup`, `best.cup`) stay as stored and are only read (the 토너먼트 우승 achievement
+  still counts an old win).
+- **Missions and achievements** (`logic.noteLeagueMatch`): daily `st1` 경기장 경기 출전 100, `sw1` 경기장 경기 승리 150;
+  `lgWin` 100, `lgReg` 300, `lgAce` 1,000, `lgStar` 3,000, `lgLeg` 10,000; `cupWin` is now "토너먼트 우승" (same id).
+- **Entry points.** Lobby `#tile-stadium`, `#tile-special`, `#tile-tour`, `#lob-league`, `#lob-enter`; the draft result
+  `#dr-stadium` "이 팀으로 경기장 출전"; 기록실 and 베스트 XI `[data-stadium="<at>"]` / `[data-act="stadium"]`. All do
+  `app.go('stadium', { tab?, at? })`.
+- **Not done yet.** The coin economy as a whole was not retuned for these stakes (leagues 3-5 need far more coins than a
+  draft pays: about 150 a draft against fees of 4,000 and up).
+
+### 3.19x 9경기 시뮬레이션 (retired 2026-12-19: no screen runs it; the text below is history and the engine's contract)
 The user asked to simulate the tournament's 9 matches "with that team". The poster's format:
 4 teams, 9 matches = 6 group matches (round robin) + a 3-match stepladder knockout:
 3·4위전 (group 3rd vs 4th) → 2·3위전 (group 2nd vs the 3·4위전 winner) → 결승전 (group 1st vs
@@ -1296,7 +1343,7 @@ app.save                       // getter: the current Save (mutate only through 
 app.setSave(save)              // replace (import / remote / reset) and re-render the current view
 app.commit()                   // store.save, refresh header (coins, inventory chips, claimable badge),
                                // toast newly completed missions/achievements ("미션 완료: …")
-app.go(viewId, params = {})    // 'lobby'|'draft'|'album'|'shop'|'records'|'missions'|'cup'|'bestxi'|'trade'; old view's leave(app),
+app.go(viewId, params = {})    // 'lobby'|'draft'|'album'|'shop'|'records'|'missions'|'stadium'|'bestxi'|'trade'; old view's leave(app),
                                // clears #view, scrolls to top, render(root, params, app) inside try/catch
 app.viewId
 app.openModal(name, ...args)   // 'formation'|'daily'|'codes'|'odds'|'packOdds'|'card'|'settings'
@@ -1380,6 +1427,25 @@ View modules export objects with `render(root, params, app)` and optional `leave
 events by assigning `root.onclick`/`root.oninput`/`root.onchange` (delegation with
 `data-act` attributes) so re-renders never stack listeners; remove any `document`/`window`
 listener in `leave`. Never import app.js from a view (no cycles): use the `app` argument.
+
+### 4.6b `lobby.js` + `lobby.css` (the game-style lobby; classes `lob-`; the user's "메인화면을 이런식으로 디자인", 2026-12-19, DEC-0017)
+This replaced the lobby layout described in §4.6 and §6 (the green band with tiles under it). app.js still owns the
+`lobby` view, the dialogs and `app.refreshLobby()`; it hands lobby.js a context `x` (CTA state, trade tile, mission
+numbers, openers).
+```js
+export function lobbyHTML(app, x)          // the whole screen
+export function refreshLobby(root, app, x) // redraws the parts that change (coins, league, badges, CTA)
+export function tickLobby(root, app, x)    // the special stadium's countdown (app.js calls it every 20 s; cleared in leave)
+export function onLobbyClick(e, app, x)    // the view's click handler
+```
+Layout, one screen on a 390×844 phone and on a desktop: top `#lob-league` (league badge, name, 트로피, the bar to the next
+league → 경기장) and `#lob-coins` (coins and + → 상점); the stage in three columns: left `#tile-album`, `#tile-shop`,
+`#tile-bestxi`, `#tile-trade`, `#tile-records`; centre the poster art with the title and `#lob-star` 대표 선수 (the top
+card of the 베스트 XI → 베스트 XI); right `#tile-special` (the special stadium open now with its countdown),
+`#tile-tour` 토너먼트, `#tile-stadium` 경기장; bottom `#tile-rewards` 보상 (출석, 미션, 업적 waiting) and `#tile-missions`,
+`#lob-enter` 출전하기 (only while a drafted team waits), the big `#btn-start` 플레이 (starts or continues a draft) and
+`#lob-sub`; small links `#tile-daily`, `#tile-codes`, `#tile-odds`, `#tile-status` (대회 현황, now a dialog). No gems,
+mail or chest slots. The old `#tile-cup`, `.lb-hero` and `.lb-tile` are gone.
 
 ### 4.7 `draft.js` + `draft.css` (draft agent; prefix classes `dr-`)
 ```js
@@ -1552,32 +1618,43 @@ is required in mode `dream` and ignored otherwise. Throw on invalid input (logic
 `simulateCup` also takes `boosts` (top level, or `dream: { ids, chemBonus, boosts }`): the 베스트 XI's star
 bonus per slot (§3.12c, §3.19), passed to dreamTeam; only cupPractice at -1 passes them.
 
-### 4.10 `cup.js` + `cup.css` (cup agent; prefix classes `cup-`)
+### 4.10 `league-data.js` + `league.js` (rules, no DOM) and `stadium.js` + `stadium.css` (the screen; classes `st-`)
+`league-data.js` imports nothing (logic.js imports it for the save schema). `league.js` imports data.js, logic.js,
+sim.js and league-data.js. sim.js gained two helpers for it: `squadTeam(squadId, db, { shift })` and
+`simulateMatch(home, away, seed, { ko })`.
 ```js
-export const cupView = { id: 'cup', render(root, params, app), leave(app) }
-// params: {} → setup; { mode:'rest'|'all' } → run that mode; { mode:'dream', at, replaced? } → setup with that team
-//         preselected (at -1 = the 베스트 XI; official run if logic says so) — the player confirms the lab to replace,
-//         then runs. With no or an unknown `at` the latest drafted team (largest at) is selected; the 베스트 XI
-//         only when it is the only team.
+// league.js (every function takes app.save; the ones that play mutate it - the screen then stores and commits)
+export function leagueInfo(save)            // { lv, name, trophies, next, toNext, share, line, shield, peak, ... } for the header and the lobby
+export function relegationLine(lv)          // 트로피 under which a loss relegates from league lv (0 at league 1)
+export function finishedTeams(save)         // drafted teams, newest first: { at, formation, ids, rating, used }
+export function openTeam(save)              // the newest team that has not played yet, or null
+export function openTeamCount(save)
+export function teamPower(save, formation, ids, twist = '')   // the strength the engine uses (with 강화 stars and the twist)
+export function stadiumList(save)           // the nine stadiums with { open, why } for this save
+export function specialNow(save, now)       // the special stadium open now: { def, open, why, endsAt, left }
+export function currentSpecial(now)         // its definition only
+export function countdownText(ms)           // "1일 3시간", "42분"
+export function playStadium(save, at, id, rng = Math.random, now)   // { ok:false, why } or { ok:true, ...the whole result }
+export function cupList(save, now)          // the six cups with offers, lock, refresh price
+export function cupOffers(cupId, n = 0)     // the three prizes of set n
+export function refreshCup(save, cupId, now)
+export function startCup(save, at, cupId, rng = Math.random, now)   // pays the fee, stores league.run
+export function playCupRound(save, rng = Math.random, now)          // one knockout round of league.run
+export function cupRun(save)                // the run in progress, or null
+export function leagueSummary(save)         // the numbers for 기록실
+export function matchShareText(res)         // the 결과 복사 text
+
+// stadium.js
+export const stadiumView = { id: 'stadium', render(root, params, app), leave(app) }
+// params: { tab?: 'stadium'|'special'|'cup', at?: <team's at> }
 ```
-Uses `sim.finishedTeams / cupOfficial / cupPractice / cupShareText` (on `app.save`, then `app.commit()`),
-`logic.noteCupRun` (once per new run started: official = the paid first run; replays of a stored
-record are not counted), `components` (esc, fmt, labChipHTML, cardHTML/miniCardHTML, pitchHTML), `art`
-(emblemSVG, icon), `app.sfx` ('whistle' is not available: use 'tick' per goal, 'fanfare' for the
-champion), `app.copy` and `app.toast`. ids: `#cup-mode-rest #cup-mode-all #cup-mode-dream` (segmented
-radios), `#cup-team` (select of finished teams; option values are the finishedTeams keys, 'bestxi'
-for the 베스트 XI), `#cup-rep-KH #cup-rep-SY #cup-rep-KL #cup-rep-PP` (radios: lab to replace),
-`#cup-start`, `#cup-skip` 결과 바로 보기, `#cup-copy` 결과 복사 (on the champion banner, once the
-result is out), `#cup-again` 다시 시뮬레이션, `#cup-setup` 설정 바꾸기, `[data-act="home"]` 로비로.
-`.view-head` title "9경기 시뮬레이션", English label "CUP SIMULATION". While the 베스트 XI is selected
-or playing, `DT` is named "베스트 XI" with an "XI" badge (`.cup-status.is-bestxi`, start label "베스트
-XI로 연습 시작", chips "베스트 XI 출전 | … 자리 | 연습 경기"); drafted teams stay "드림팀". 선수 강화
-(§3.12c): with the 베스트 XI selected, the setup pitch shows its stars (pitchHTML `enh`), "평균" / "케미" come
-from `logic.bestXIStats`, and a note "강화한 선수 n명은 별만큼 오른 OVR로 뛰어요 (99를 넘을 수 있어요)." appears
-when any is starred; in the run, the 베스트 XI 명단 shows each starred player's stars under the name
-(`.cup-sq-nm` > `b` name + `.stars.cup-sq-st`; the name stays the row's only `b`) and the note says "OVR에 강화·케미
-보너스 포함". Timers are cleared in `leave`. With no finished team the dream mode shows a designed empty state with a "드림팀
-드래프트" button (`app.openModal('formation')`).
+The screen: `.view-head` "경기장 리그" / "LEAGUE"; the league header; the team bar (`#st-team-sel`, `#st-draft` when no
+team waits); tabs 경기장 / 스페셜 / 토너먼트; cards with `[data-act="play"][data-id]`; cups with `[data-act="refresh"]`
+and `[data-act="cup"]`; a running cup's `#st-cup-next` (`data-act="round"`). Paying always goes through `app.confirm`.
+A match is settled in the save and stored with `app.store.save(app.save)` BEFORE it is shown, so closing or reloading
+cannot undo a loss; the header coins and the toasts wait for the reveal's end (`app.commit()` there, on `#st-skip`, and
+in `leave`). After the result: `#st-copy` 결과 복사, `#st-again` 새 드래프트, `#st-list` 경기장 목록. Every timer ends in
+`leave`. Reduced motion or 빠른 진행 shows the result at once.
 
 ### 4.11 `trade-net.js` (the protocol) + `trade.js` / `trade.css` (the 거래소 screen; prefix classes `trd-`)
 `trade-net.js` has no DOM and no imports; its header comment is the full model. Everything is injected:
@@ -1692,6 +1769,13 @@ Motion: UI 150–300 ms; spin ~1.1 s; all off under reduced motion.
   `repeat(auto-fill, minmax(104px, 1fr))` (132 px on desktop).
 
 ## 7. Tests
+
+**2026-12-19, 경기장 리그 + new lobby (DEC-0016, DEC-0017):** data 17, logic 82/82, sim 23/23, trade 63 and the new
+`node tests/league.test.js` 18/18 pass, and the one-file build was played through in jsdom (lobby buttons, a stadium
+match, a special, a whole tournament, an old save). **Not run: `tests/e2e.py`, `tests/single_smoke.py` and
+`tests/ui_sound_check.py`** - they need a real browser, and e2e.py still walks the 9경기 screen and the old lobby ids
+(`#tile-cup`, `#dr-cup`, `.lb-tile`). Rewrite those steps for `#tile-stadium` / `#dr-stadium` / `.st-` / `.lob-` before
+trusting e2e again. The test list below is as it stood before this change.
 
 Run them all before calling a change done (2026-12-18, after DEC-0014: data 17/17, logic 84/84 (80 + the 거래소 강화-star
 tests), sim 23/23, trade 63; 2026-12-19, 사본 교환 removed for 거래소에 팔기: logic 82/82),

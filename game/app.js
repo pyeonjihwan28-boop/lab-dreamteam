@@ -1,10 +1,11 @@
 // app.js — shell agent (SPEC 4.6).
 // Builds the one `app` object every view and modal receives: router with an error boundary,
 // <dialog>-based dialog/confirm, toasts, clipboard copy with a fallback, a tiny WebAudio synth,
-// fly() FLIP helper, header, settings modal, the lobby (title screen + tournament status) and boot
+// fly() FLIP helper, header, settings modal, the lobby (lobby.js: the game-style main screen; the tournament
+// status is one of its dialogs) and boot
 // (hot-reload snapshot, store wiring, visibilitychange: flush when hidden, adopt another tab's newer save when shown).
 //
-// draft.js, meta.js, cup.js (the 9경기 시뮬레이션, SPEC 3.19 / 4.10) and trade.js (the 거래소, card trading:
+// draft.js, meta.js, stadium.js (the 경기장 리그, SPEC 3.19 / 4.10; it replaced cup.js on 2026-12-19) and trade.js (the 거래소, card trading:
 // docs/02-systems/card-trading.md) are loaded with dynamic import() so a failure in one of them shows an
 // error panel for that view instead of blanking the whole app. trade.js also gets app.store (cloud handles,
 // the one-tab trade lock, tradeCommit) and runs a background reconcile + settle after boot (bootTrade).
@@ -14,6 +15,7 @@ import * as L from './logic.js';
 import * as S from './store.js';
 import * as A from './art.js';
 import * as C from './components.js';
+import * as LB from './lobby.js';
 import { voices as uiVoices, installUiSounds, markPlayed } from './ui-sound.js';
 
 /* ------------------------------------------------------------------ helpers */
@@ -42,7 +44,7 @@ function safe(fn, fallback) {
   try { const v = fn(); return v === undefined ? fallback : v; } catch (err) { console.error('[shell]', err); return fallback; }
 }
 
-const VIEW_IDS = ['lobby', 'draft', 'album', 'shop', 'records', 'missions', 'cup', 'bestxi', 'trade'];
+const VIEW_IDS = ['lobby', 'draft', 'album', 'shop', 'records', 'missions', 'stadium', 'bestxi', 'trade'];
 const SAVE_STATUS = { cloud: '계정에 저장됨', local: '이 기기에 저장됨', none: '저장되지 않음' };
 const INV = [
   { key: 'reroll', name: '리롤 티켓', shopId: 'reroll1', icon: 'ticket' },
@@ -857,20 +859,8 @@ async function openSettings() {
 
 /* ------------------------------------------------------------------ lobby */
 
-const TILES = [
-  { id: 'bestxi', name: '베스트 XI', en: 'BEST XI', icon: 'star', wide: true },
-  { id: 'album', name: '도감', en: 'COLLECTION', icon: 'album', wide: true },
-  { id: 'trade', name: '카드 거래', en: 'TRADE', icon: 'reroll', wide: true },
-  { id: 'cup', name: '9경기 시뮬레이션', en: 'CUP SIMULATION', icon: 'cup', wide: true },
-  { id: 'shop', name: '상점', en: 'SHOP', icon: 'shop' },
-  { id: 'records', name: '기록실', en: 'RECORDS', icon: 'trophy' },
-  { id: 'missions', name: '미션', en: 'MISSIONS', icon: 'mission' },
-  { id: 'daily', name: '출석 보상', en: 'DAILY', icon: 'calendar' },
-  { id: 'codes', name: '쿠폰', en: 'CODES', icon: 'code' },
-  { id: 'odds', name: '확률표', en: 'ODDS', icon: 'odds' },
-];
-
-function ctaInner() {
+// The 플레이 button: what a press does next (a new draft, the draft in progress, or its result).
+function ctaState() {
   let label = '드림팀 드래프트';
   let glyph = 'play';
   if (save.lastResult) {
@@ -880,10 +870,10 @@ function ctaInner() {
     const slots = save.current.slots;
     label = `이어하기 (${slots.filter(Boolean).length}/${slots.length || 7})`;
   }
-  return `<span class="lb-cta-tx">${esc(label)}</span><span class="lb-cta-ic" aria-hidden="true">${ic(glyph, 22)}</span>`;
+  return { label, glyph, sub: ctaSubText() };
 }
 
-// One short line beside the draft button: what a spin costs (logic.spinCost, the user's rule of
+// One short line under the 플레이 button: what a spin costs (logic.spinCost, the user's rule of
 // 2026-12-18, "스핀한번 하는데도 코인들게"), or that spins are free while the player has fewer coins.
 // '' with a pending result (no spins left) or a logic.js without a spin price.
 function ctaSubText() {
@@ -894,91 +884,13 @@ function ctaSubText() {
   return p.free ? `코인 ${fmt(cost)} 미만 · 스핀 무료` : `스핀 1번에 ${fmt(cost)}코인`;
 }
 
-function missionInfo() {
-  const now = app.now();
-  const ms = safe(() => L.missionsToday(save, now), []) || [];
-  const as = safe(() => L.achievementList(save), []) || [];
-  const claim = ms.filter((m) => m.done && !m.claimed).length + as.filter((a) => a.done && !a.claimed).length;
-  return { done: ms.filter((m) => m.done).length, total: ms.length, claim };
-}
-
-function tileInner(id) {
-  const t = TILES.find((x) => x.id === id);
-  let meta = '';
-  let flag = '';
-  let extra = '';
-  if (id === 'bestxi') {
-    // the 도감 is the permanent collection: every 도감 card can go into the 베스트 XI
-    const v = safe(() => (typeof L.bestXIView === 'function' ? L.bestXIView(save) : null), null);
-    const nv = Math.max(0, Number(safe(() => L.ownedCount(save), 0)) || 0);
-    meta = v
-      ? `<b class="lb-big">${esc(v.stats.rating)}</b><span class="lb-of">팀 평점</span><span class="lb-pct">도감 카드 ${esc(fmt(nv))}장</span>`
-      : '<span class="lb-pct">첫 드래프트를 마치면 생겨요</span>';
-    // the 칭호 earned with the last 베스트 XI goal (DEC-0014, logic.titleOf), as a badge in its own row
-    const title = safe(() => (typeof L.titleOf === 'function' ? L.titleOf(save) : ''), '');
-    if (title && typeof C.titleBadgeHTML === 'function') extra = C.titleBadgeHTML(title, { cls: 'lb-title-badge' });
-  } else if (id === 'album') {
-    const n = Number(safe(() => L.ownedCount(save), 0)) || 0;
-    const tot = db.total || 84;
-    const pct = tot ? Math.round((n / tot) * 100) : 0; // the same rounding as the 도감 and 기록실
-    meta = `<b class="lb-big">${n}</b><span class="lb-of"> / ${tot}</span><span class="lb-pct">${pct}% 수집</span>`;
-    extra = `<span class="bar" aria-hidden="true"><i style="width:${Math.min(100, (n / tot) * 100).toFixed(1)}%"></i></span>`;
-  } else if (id === 'cup') {
-    // one key figure: official dream team titles, else official runs, else the 9 matches themselves
-    const st = save.stats || {};
-    const cups = Math.max(0, Number(st.cups) || 0);
-    const wins = Math.max(0, Number(st.cupWins) || 0);
-    if (wins) meta = `<b class="lb-big">${esc(fmt(wins))}</b><span class="lb-of">회</span><span class="lb-pct">드림팀 우승</span>`;
-    else if (cups) meta = `<b class="lb-big">${esc(fmt(cups))}</b><span class="lb-of">회</span><span class="lb-pct">공식 출전</span>`;
-    else meta = '<b class="lb-big">9</b><span class="lb-of">경기</span><span class="lb-pct">리그 6 · 토너먼트 3</span>';
-    // finished teams still on record that have not played their official cup (it pays coins once)
-    const open = (Array.isArray(save.history) ? save.history : []).filter((h) => h && !h.cup).length;
-    if (open) extra = `<span class="lb-tile-note">공식 경기를 기다리는 팀 <b class="num">${esc(open)}</b> · 코인 보상</span>`;
-  } else if (id === 'shop') {
-    meta = '카드 팩 · 오늘의 스카우트 · 아이템';
-  } else if (id === 'trade') {
-    // the 거래소 (trade.js): its connection status chip, a short line and the trade news not seen yet
-    const tt = safe(() => (tradeMod && typeof tradeMod.tradeTile === 'function' ? tradeMod.tradeTile(app) : null), null);
-    if (tt && typeof tt.meta === 'string') {
-      meta = tt.meta;
-      flag = typeof tt.flag === 'string' ? tt.flag : '';
-    } else {
-      meta = '<span class="lb-pct">거래소를 불러오지 못했어요</span>';
-    }
-  } else if (id === 'records') {
-    meta = save.best ? `최고 평점 <b class="num">${esc(save.best.rating)}</b>` : '첫 기록을 세워 보세요';
-  } else if (id === 'missions') {
-    const mi = missionInfo();
-    meta = mi.total ? `오늘 <b class="num">${mi.done}</b> / ${mi.total} 완료` : '오늘의 미션과 업적';
-    if (mi.claim) flag = `<span class="badge" aria-hidden="true">${mi.claim}</span><span class="sr-only">받을 보상 ${mi.claim}개</span>`;
-  } else if (id === 'daily') {
-    const ds = safe(() => L.dailyStatus(save, app.now()), null);
-    if (ds && ds.canClaim) {
-      meta = `<span class="is-go">${esc(ds.day)}일차 보상 +${esc(fmt(ds.reward))}</span>`;
-      flag = '<span class="dot" aria-hidden="true"></span><span class="sr-only">받을 수 있어요</span>';
-    } else {
-      meta = ds && ds.streak ? `연속 <b class="num">${esc(ds.streak)}</b>일 출석 완료` : '매일 코인 보상';
-    }
-  } else if (id === 'codes') {
-    meta = '코드 입력하고 보상 받기';
-  } else if (id === 'odds') {
-    meta = '등급별 등장 확률';
-  }
-  return (
-    `<span class="lb-tile-ic" aria-hidden="true">${ic(t.icon, 28)}</span>` +
-    (flag ? `<span class="lb-tile-flag">${flag}</span>` : '') +
-    `<span class="lb-tile-name">${esc(t.name)}</span>` +
-    `<span class="lb-tile-en" aria-hidden="true">${esc(t.en)}</span>` +
-    `<span class="lb-tile-meta">${meta}</span>${extra}`
-  );
-}
-
 function signed(n) {
   const v = Number(n) || 0;
   return v > 0 ? `+${v}` : v < 0 ? `−${Math.abs(v)}` : '0';
 }
 
-function cupHTML() {
+// 대회 현황: the real tournament's table, results, scorers and next matches (the lobby's dialog).
+function statusHTML() {
   const T = D.TOURNAMENT || {};
   const labShort = (code) => D.LAB?.[code]?.short || code;
   const person = (pid) => db.personById?.[pid] || null;
@@ -1073,88 +985,45 @@ function cupHTML() {
     <ul class="lb-next">${next}</ul>
     <div class="sec-head lb-ko-head"><h4>토너먼트</h4><span class="en" aria-hidden="true">KNOCKOUT</span></div>
     <ul class="lb-ko">${ko}</ul>
-    <button type="button" id="lb-cup-sim" class="lb-sim">
-      <span class="lb-sim-ic" aria-hidden="true">${ic('cup', 26)}</span>
-      <span class="lb-sim-tx"><b>9경기 시뮬레이션</b><small>남은 경기와 토너먼트를 미리 치러 봐요</small></span>
-      <span class="lb-sim-go" aria-hidden="true">${ic('chev-right', 20)}</span>
-    </button>
   </div>
 </section>`;
 }
 
-function lobbyHTML() {
-  const labs = Array.isArray(D.LABS) ? D.LABS.length : 4;
-  const players = Array.isArray(db.persons) ? db.persons.length : 28;
-  const cards = db.total || 84;
-  const sub = ctaSubText();
-  return `<div class="lb">
-  <section class="lb-hero on-green" aria-labelledby="lb-title">
-    <div class="lb-art" aria-hidden="true"><img src="hero.webp" alt="" width="876" height="585" decoding="async" fetchpriority="high"></div>
-    <div class="lb-copy">
-      <p class="lb-eyebrow"><span class="lb-slash" aria-hidden="true">///</span>${esc(D.TOURNAMENT?.eng || 'LAB FOOTBALL CUP')}</p>
-      <h1 class="lb-title" id="lb-title"><span>연구실</span> <span>드림팀</span></h1>
-      <p class="lb-lead">대회 선수 ${players}명으로 나만의 7인 드림팀을 뽑으세요.</p>
-      <div class="lb-cta-row"><button type="button" id="btn-start" class="btn btn-dark btn-lg lb-cta">${ctaInner()}</button><span class="lb-cta-sub"${sub ? '' : ' hidden'}>${esc(sub)}</span></div>
-    </div>
-    <p class="lb-band"><span>${labs}개 연구실</span><i aria-hidden="true">/</i><span>${players}명</span><i aria-hidden="true">/</i><span>카드 ${cards}장</span></p>
-  </section>
-  <div class="lb-main wrap">
-    <nav class="lb-tiles" aria-label="메뉴">${TILES.map(
-      (t) => `<button type="button" id="tile-${t.id}" class="lb-tile${t.wide ? ' lb-tile-wide' : ''}">${tileInner(t.id)}</button>`,
-    ).join('')}</nav>
-    ${cupHTML()}
-  </div>
-</div>`;
+// What lobby.js needs from the shell: the 거래소 tile (trade.js), the 대회 현황 panel, the 플레이 button's state.
+function lobbyCtx() {
+  return {
+    tradeTile: () => (tradeMod && typeof tradeMod.tradeTile === 'function' ? tradeMod.tradeTile(app) : null),
+    statusHTML,
+    cta: ctaState(),
+    start() {
+      if (save.lastResult || save.current) go('draft');
+      else openModal('formation');
+    },
+  };
 }
 
 function refreshLobby() {
   const root = $('#view > .view[data-view="lobby"]');
   if (!root) return;
-  const cta = root.querySelector('#btn-start');
-  if (cta) cta.innerHTML = ctaInner();
-  const sub = root.querySelector('.lb-cta-sub');
-  if (sub) {
-    const text = ctaSubText();
-    sub.textContent = text;
-    sub.hidden = !text;
-  }
-  for (const t of TILES) {
-    const el = root.querySelector(`#tile-${t.id}`);
-    if (el) el.innerHTML = tileInner(t.id);
-  }
+  LB.refreshLobby(root, app, lobbyCtx());
 }
 
-function onLobbyClick(e) {
-  const b = e.target.closest('button');
-  if (!b || !e.currentTarget.contains(b)) return;
-  switch (b.id) {
-    case 'btn-start':
-      sfx('click');
-      if (save.lastResult || save.current) go('draft');
-      else openModal('formation');
-      break;
-    case 'tile-bestxi': sfx('click'); go('bestxi'); break;
-    case 'tile-album': sfx('click'); go('album'); break;
-    case 'tile-trade': sfx('click'); go('trade'); break;
-    case 'tile-cup': sfx('click'); go('cup'); break;
-    // the 대회 현황 link: predict the real tournament's remaining matches straight away
-    case 'lb-cup-sim': sfx('click'); go('cup', { mode: 'rest' }); break;
-    case 'tile-shop': sfx('click'); go('shop'); break;
-    case 'tile-records': sfx('click'); go('records'); break;
-    case 'tile-missions': sfx('click'); go('missions'); break;
-    case 'tile-daily': sfx('click'); openModal('daily'); break;
-    case 'tile-codes': sfx('click'); openModal('codes'); break;
-    case 'tile-odds': sfx('click'); openModal('odds'); break;
-    default: break;
-  }
-}
-
+let lobbyTick = 0;
 const lobbyView = {
   id: 'lobby',
   render(root) {
-    root.classList.add('lb-view');
-    root.innerHTML = lobbyHTML();
-    root.onclick = onLobbyClick;
+    root.classList.add('lob-view');
+    root.innerHTML = LB.lobbyHTML(app, lobbyCtx());
+    root.onclick = (e) => LB.onLobbyClick(e, app, lobbyCtx());
+    clearInterval(lobbyTick);
+    // the special stadium's countdown
+    lobbyTick = setInterval(() => {
+      try { if (root.isConnected) LB.tickLobby(root, app, lobbyCtx()); } catch (err) { /* ignore */ }
+    }, 20000);
+  },
+  leave() {
+    clearInterval(lobbyTick);
+    lobbyTick = 0;
   },
 };
 views.lobby = lobbyView;
@@ -1188,7 +1057,7 @@ const app = {
 
 /* ------------------------------------------------------------------ boot */
 
-const modulesReady = Promise.allSettled([import('./draft.js'), import('./meta.js'), import('./cup.js'), import('./trade.js')]).then(([dr, mt, cp, tr]) => {
+const modulesReady = Promise.allSettled([import('./draft.js'), import('./meta.js'), import('./stadium.js'), import('./trade.js')]).then(([dr, mt, sd, tr]) => {
   if (tr.status === 'fulfilled') {
     tradeMod = tr.value;
     if (tradeMod.tradeView && typeof tradeMod.tradeView.render === 'function') views.trade = tradeMod.tradeView;
@@ -1196,12 +1065,12 @@ const modulesReady = Promise.allSettled([import('./draft.js'), import('./meta.js
   } else {
     console.error('[shell] trade.js failed to load', tr.reason);
   }
-  if (cp.status === 'fulfilled') {
-    const { cupView } = cp.value;
-    if (cupView && typeof cupView.render === 'function') views.cup = cupView;
-    else console.error('[shell] cup.js does not export cupView');
+  if (sd.status === 'fulfilled') {
+    const { stadiumView } = sd.value;
+    if (stadiumView && typeof stadiumView.render === 'function') views.stadium = stadiumView;
+    else console.error('[shell] stadium.js does not export stadiumView');
   } else {
-    console.error('[shell] cup.js failed to load', cp.reason);
+    console.error('[shell] stadium.js failed to load', sd.reason);
   }
   if (dr.status === 'fulfilled') {
     draftMod = dr.value;

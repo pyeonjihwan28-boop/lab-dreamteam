@@ -1181,7 +1181,7 @@ class DraftScreen {
         case 'penalty': this.openPenalty(); return;
         case 'share': this.doShare(); return;
         case 'again': this.doAgain(); return;
-        case 'cup': this.doCup(); return;
+        case 'stadium': this.doStadium(); return;
         case 'bestxi': this.sfx('click'); this.app.go('bestxi'); return;
         default: return;
       }
@@ -1399,8 +1399,8 @@ class DraftScreen {
         ${newCards}
       </section>
       <div class="dr-res-acts">
-        <button type="button" id="dr-cup" class="btn btn-ghost" data-act="cup">${ic('cup', 20)}<span>이 팀으로 9경기 시뮬레이션</span></button>
-        <button type="button" id="dr-again" class="btn btn-primary btn-lg" data-act="again">${ic('spin', 22)}<span>다시 드래프트</span></button>
+        <button type="button" id="dr-stadium" class="btn btn-primary btn-lg" data-act="stadium">${ic('stadium', 22)}<span>이 팀으로 경기장 출전</span></button>
+        <button type="button" id="dr-again" class="btn btn-ghost" data-act="again">${ic('spin', 20)}<span>다시 드래프트</span></button>
         <button type="button" id="dr-share" class="btn btn-ghost" data-act="share">${ic('copy', 20)}<span>결과 복사</span></button>
         <button type="button" class="btn btn-ghost" data-act="home">${ic('home', 20)}<span>로비로</span></button>
       </div>`;
@@ -1486,13 +1486,14 @@ class DraftScreen {
     openFormationPicker(this.app);
   }
 
-  // 이 팀으로 9경기 시뮬레이션: leaving this way is like 로비로 - leave() clears the result we showed;
-  // finishDraft already put the team in save.history, so the cup view finds it there by its `at`.
-  doCup() {
+  // 이 팀으로 경기장 출전 (the 경기장 리그, DEC-0016; it replaced the 9경기 시뮬레이션 on 2026-12-19): leaving
+  // this way is like 로비로 - leave() clears the result we showed; finishDraft already put the team in
+  // save.history, so the stadium view finds it there by its `at` (one 출전 per finished draft).
+  doStadium() {
     const res = this.res;
     if (!res) return;
     this.sfx('click');
-    this.app.go('cup', { mode: 'dream', at: res.at });
+    this.app.go('stadium', { at: res.at });
   }
 
   /* ----- penalty (app.dialog with goalSceneSVG) ----- */

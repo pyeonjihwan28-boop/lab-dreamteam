@@ -425,6 +425,13 @@ const ICONS = {
   home: '<path d="M3.4 11.2L12 4l8.6 7.2"/><path d="M5.6 9.6V20h4.6v-5.6h3.6V20h4.6V9.6"/>',
   flash: '<path d="M13.4 2.6L4.6 13.8h6.6L10 21.4l9.2-11.6h-6.8z" fill="currentColor" stroke-width="1.4"/>',
   share: '<path d="M12 15V3.6M7.4 8.2L12 3.6l4.6 4.6"/><path d="M5 12.6v6.2a1.8 1.8 0 0 0 1.8 1.8h10.4a1.8 1.8 0 0 0 1.8-1.8v-6.2"/>',
+  // 경기장 리그 and the lobby (DEC-0016, 2026-12-19): a stadium bowl, a gift (보상), a record sheet (기록실),
+  // a knockout bracket (토너먼트) and a shield (리그)
+  stadium: '<path d="M3 13.2c0 2.6 4 4.6 9 4.6s9-2 9-4.6V9.6c0-2.6-4-4.6-9-4.6S3 7 3 9.6z"/><ellipse cx="12" cy="9.8" rx="5.6" ry="2.5"/><path d="M3 9.6v3.6M21 9.6v3.6M12 17.8V20M6.4 16.6l-1 2.2M17.6 16.6l1 2.2"/>',
+  gift: '<rect x="3.6" y="8.4" width="16.8" height="4.2" rx="1"/><path d="M5.2 12.6v7.6h13.6v-7.6M12 8.4v11.8"/><path d="M12 8.4C10.6 4.2 6 4.4 6.6 6.8 7 8.2 9.6 8.4 12 8.4zM12 8.4c1.4-4.2 6-4 5.4-1.6-.4 1.4-3 1.6-5.4 1.6z"/>',
+  records: '<rect x="4.6" y="3.6" width="14.8" height="17" rx="2"/><path d="M8.4 8.2h7.2M8.4 12h7.2M8.4 15.8h4.2"/>',
+  bracket: '<path d="M3 5.4h5v5h4.6M3 10.4h5M3 13.6h5v5H3M8 16.1h4.6v-5.7M12.6 13.2H17"/><path d="M17.4 9.4h3.4v2.6a1.9 1.9 0 0 1-3.8 0zM19.1 13.9v2.3M17.6 17h3" stroke-width="1.7"/>',
+  shield: '<path d="M12 3.2l7.4 2.6v5.6c0 4.4-2.9 7.6-7.4 9.4-4.5-1.8-7.4-5-7.4-9.4V5.8z"/><path d="M8.6 11.8l2.4 2.4 4.4-4.6" stroke-width="2"/>',
   // extras (not in the SPEC list): shirt like the poster's squad marks, ball, and cup - the
   // 9경기 시뮬레이션's stepladder (3·4위전 -> 2·3위전 -> 결승전) climbing to a star
   cup: `<path d="M2.8 20.6h4.8v-4.6h4.6v-4.6h4.6"/><path d="${starD(18.9, 5.8, 3.9, 1.7)}" ${FILL}/>`,
@@ -439,7 +446,7 @@ const COIN = `<circle cx="12" cy="12" r="10.2" fill="#c99a12" stroke="${INK}" st
 
 export const ICON_NAMES = ['coin', 'ticket', 'charm', 'mom', 'pack', 'album', 'shop', 'trophy', 'mission', 'calendar', 'code', 'odds',
   'settings', 'sound', 'mute', 'back', 'spin', 'reroll', 'check', 'lock', 'close', 'star', 'plus', 'copy', 'info', 'chev-left',
-  'chev-right', 'play', 'home', 'flash', 'share', 'cup'];
+  'chev-right', 'play', 'home', 'flash', 'share', 'cup', 'shirt', 'ball', 'stadium', 'gift', 'records', 'bracket', 'shield'];
 
 /** SVG icon in currentColor ('coin' is gold #ffd23f with a dark rim). */
 export function icon(name, { size = 24 } = {}) {
@@ -449,6 +456,151 @@ export function icon(name, { size = 24 } = {}) {
   const known = Object.prototype.hasOwnProperty.call(ICONS, name);
   const body = known ? ICONS[name] : '<circle cx="12" cy="12" r="3" fill="currentColor"/>';
   return `${head(known ? name : 'unknown')} fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`;
+}
+
+// ---------------------------------------------------------------------------
+// 경기장 리그 art (DEC-0016, 2026-12-19): league badges and stadium illustrations, drawn here in the
+// poster's own language (flat ink / green / paper shapes, halftone dots) - nothing copied from elsewhere.
+// ---------------------------------------------------------------------------
+
+const GOLD = '#ffd23f';
+// league 1-5 = the card grades' colours (루키 charcoal, 주전 paper, 에이스 green, 스타 black with a green frame, 레전드 foil)
+const LEAGUE_STYLE = [
+  { bg: CHAR, ink: PAPER, rim: '#4a524c' },
+  { bg: PAPER, ink: INK, rim: INK },
+  { bg: GREEN, ink: INK, rim: INK },
+  { bg: INK, ink: GREEN, rim: GREEN },
+  { bg: GREEN, ink: INK, rim: INK, foil: true },
+];
+
+/** League badge 1-5: a shield in the grade's colours with the league number and one chevron per league. 48 x 54. */
+export function leagueBadgeSVG(lv, { size = 48 } = {}) {
+  const n = Math.max(1, Math.min(5, Math.round(Number(lv)) || 1));
+  const st = LEAGUE_STYLE[n - 1];
+  const w = num(size, 48);
+  const h = Math.round(w * 1.125);
+  const id = uid();
+  const fill = st.foil ? `url(#${id})` : st.bg;
+  const defs = st.foil ? `<defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${GREEN}"/><stop offset="1" stop-color="#e6ff4a"/></linearGradient></defs>` : '';
+  let chev = '';
+  for (let i = 0; i < n; i++) {
+    const y = 43.5 - i * 0 + 0;
+    const x = 24 - (n - 1) * 3.4 + i * 6.8;
+    chev += `<path d="M${f1(x - 2.4)} ${f1(y - 1.6)}L${f1(x)} ${f1(y + 1.4)}L${f1(x + 2.4)} ${f1(y - 1.6)}" fill="none" stroke="${st.ink}" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>`;
+  }
+  const star = n === 5 ? `<path d="${starD(24, 9.4, 3.6, 1.6)}" fill="${INK}"/>` : '';
+  return `<svg class="lg-badge lg-badge-${n}" xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 48 54" aria-hidden="true" focusable="false">${defs}`
+    + `<path d="M24 2.5l19 6v17.6c0 11.4-7.4 19.8-19 25.4C12.400 45.900 5 37.500 5 26.100V8.500z" fill="${fill}" stroke="${st.rim}" stroke-width="2.6" stroke-linejoin="round"/>`
+    + `<path d="M9.600 12l14.400-4.500 14.400 4.500" fill="none" stroke="${st.ink}" stroke-opacity=".35" stroke-width="1.4"/>`
+    + star
+    + `<text x="23.2" y="${n === 5 ? 35.5 : 34}" text-anchor="middle" font-family="${FONT_NUM}" font-weight="900" font-style="italic" font-size="${n === 5 ? 22 : 25}" fill="${st.ink}">${n}</text>`
+    + chev
+    + '</svg>';
+}
+
+const STADIUM_ARTS = ['lawn', 'dirt', 'cage', 'turf', 'track', 'roof', 'stand', 'bowl', 'final', 'court', 'night', 'derby', 'hall'];
+
+/** One of our stadium illustrations (160 x 90, fills its box): lawn, dirt, cage, turf, track, roof, stand, bowl, final, court, night, derby, hall. */
+export function stadiumArtSVG(art) {
+  const a = STADIUM_ARTS.includes(art) ? art : 'lawn';
+  const id = uid();
+  const rect = (x, y, w, h, fill, extra = '') => `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${fill}"${extra}/>`;
+  const windows = (x, y, cols, rows, fill = PAPER, op = 0.55) => {
+    let o = '';
+    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) o += rect(x + c * 5, y + r * 5, 2.6, 2.6, fill, ` opacity="${op}"`);
+    return o;
+  };
+  const mast = (x, top = 10) => `<path d="M${x} 46V${top + 6}" stroke="${PAPER}" stroke-width="1.4"/>${rect(x - 5, top, 10, 6, PAPER)}<path d="M${x - 5} ${top + 3}h10M${x - 1.7} ${top}v6M${x + 1.700} ${top}v6" stroke="${INK}" stroke-width=".7"/>`;
+  const crowd = (x0, x1, y0, rows) => {
+    let o = '';
+    for (let r = 0; r < rows; r++) for (let x = x0 + (r % 2) * 2; x < x1; x += 4) o += `<circle cx="${x}" cy="${y0 + r * 3.6}" r="1.1" fill="${(x + r) % 3 ? PAPER : GREEN}" opacity=".7"/>`;
+    return o;
+  };
+
+  // sky + halftone
+  let sky = INK, ground = GREEN, stripe = '#52d946', lines = PAPER;
+  if (a === 'dirt') { ground = '#bfa873'; stripe = '#b09a66'; lines = PAPER; }
+  if (a === 'court') { ground = '#232826'; stripe = '#2b302c'; lines = GREEN; }
+  if (a === 'night') { sky = '#07090a'; ground = '#3fbf36'; stripe = '#36ad2e'; }
+  if (a === 'hall') { ground = '#3a403c'; stripe = '#343a36'; lines = GOLD; }
+  let out = `<svg class="st-art st-art-${a}" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 90" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">`
+    + `<defs><pattern id="${id}" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(28)"><circle cx="2.5" cy="2.5" r="1" fill="${GREEN}"/></pattern></defs>`
+    + rect(0, 0, 160, 90, sky)
+    + `<rect x="0" y="0" width="160" height="48" fill="url(#${id})" opacity=".16"/>`;
+
+  // what stands behind the pitch
+  let back = '';
+  if (a === 'lawn') {
+    back += rect(18, 20, 58, 27, CHAR) + rect(18, 17, 58, 3, PAPER) + windows(23, 25, 10, 3) + rect(86, 28, 34, 19, '#232826') + windows(90, 32, 6, 2, GREEN, 0.5)
+      + `<circle cx="136" cy="30" r="10" fill="${GREEN}"/><circle cx="128" cy="35" r="6" fill="#52d946"/>` + rect(134.800, 36, 2.400, 11, CHAR);
+  } else if (a === 'dirt') {
+    back += rect(30, 8, 40, 39, CHAR) + windows(34, 12, 7, 6) + rect(70, 18, 44, 29, '#232826') + windows(74, 22, 8, 4, PAPER, 0.4) + rect(118, 30, 26, 17, CHAR);
+  } else if (a === 'cage') {
+    back += rect(10, 24, 60, 23, CHAR) + rect(10, 21, 60, 3, GREEN) + rect(76, 30, 70, 17, '#232826');
+  } else if (a === 'turf') {
+    back += rect(0, 30, 160, 17, '#232826') + rect(96, 16, 50, 31, CHAR) + windows(100, 20, 9, 4);
+    for (let i = 0; i < 4; i++) back += rect(8 + i * 3, 34 + i * 3.2, 46 - i * 3, 3.2, i % 2 ? PAPER : '#cfcbbd');
+  } else if (a === 'track') {
+    back += rect(40, 14, 80, 33, CHAR) + rect(40, 11, 80, 3, PAPER) + windows(45, 19, 14, 4) + rect(74, 4, 12, 10, CHAR) + `<circle cx="80" cy="9" r="2.6" fill="${PAPER}"/>`;
+  } else if (a === 'roof' || a === 'court') {
+    for (const [x, w, h] of [[2, 16, 14], [20, 12, 22], [34, 18, 10], [54, 10, 26], [66, 20, 16], [88, 14, 30], [104, 16, 12], [122, 12, 20], [136, 22, 14]]) back += rect(x, 44 - h, w, h, '#232826') + windows(x + 2, 46 - h, Math.floor((w - 2) / 5), Math.floor((h - 2) / 5), GREEN, 0.35);
+    back += rect(0, 43.500, 160, 3, PAPER) + rect(126, 24, 14, 12, CHAR) + rect(128, 36, 2, 8, CHAR) + rect(136, 36, 2, 8, CHAR);
+  } else if (a === 'stand' || a === 'derby') {
+    back += `<path d="M14 47V22l132-6v31z" fill="${CHAR}"/>` + rect(10, 14, 140, 4, PAPER, ' transform="rotate(-2.600 80 16)"') + crowd(20, 142, 26, 5);
+  } else if (a === 'bowl' || a === 'final' || a === 'night') {
+    back += `<path d="M0 47V26c26-10 54-14 80-14s54 4 80 14v21z" fill="${CHAR}"/>` + `<path d="M0 30c26-10 54-14 80-14s54 4 80 14" fill="none" stroke="${PAPER}" stroke-width="1.6"/>` + crowd(8, 154, 30, 4)
+      + mast(22, 4) + mast(138, 4);
+    if (a !== 'bowl') back += mast(56, 1) + mast(104, 1);
+  } else if (a === 'hall') {
+    back += rect(24, 10, 112, 5, PAPER) + `<path d="M20 10L80 0l60 10z" fill="${PAPER}"/>`;
+    for (let x = 30; x <= 124; x += 13.400) back += rect(x, 15, 5, 32, PAPER) + rect(x - 1.500, 44, 8, 3, '#cfcbbd');
+    back += `<path d="${starD(80, 6.6, 3.2, 1.4)}" fill="${INK}"/>`;
+  }
+  out += back;
+
+  // light cones of the night match
+  if (a === 'night') out += `<path d="M22 8L44 88H-6zM138 8l28 80h-50zM56 5l26 83H40zM104 5l16 83H78z" fill="${PAPER}" opacity=".1"/><circle cx="130" cy="-2" r="0" fill="none"/>`;
+
+  // running track
+  if (a === 'track') out += `<path d="M2 90L40 44h80l38 46z" fill="${CHAR}"/><path d="M12 90l34-42h68l34 42M22 90l29-38h58l29 38" fill="none" stroke="${PAPER}" stroke-width="1" opacity=".7"/>`;
+
+  // the pitch in perspective, mowing stripes, lines
+  const px = a === 'track' ? [34, 126, 106, 54] : [14, 146, 114, 46];
+  out += `<path d="M${px[0]} 90L${px[3]} 47h${px[2] - px[3]}L${px[1]} 90z" fill="${ground}"/>`;
+  for (let i = 0; i < 4; i++) {
+    const y0 = 47 + i * 10.75, y1 = y0 + 5.4;
+    const xa = (y) => px[3] - (px[3] - px[0]) * ((y - 47) / 43);
+    const xb = (y) => px[2] + (px[1] - px[2]) * ((y - 47) / 43);
+    out += `<path d="M${f1(xa(y0))} ${f1(y0)}H${f1(xb(y0))}L${f1(xb(y1))} ${f1(y1)}H${f1(xa(y1))}z" fill="${stripe}"/>`;
+  }
+  const mid = 80;
+  out += `<g fill="none" stroke="${lines}" stroke-width="1.3" stroke-linejoin="round" opacity=".92">`
+    + `<path d="M${px[0] + 3} 89L${px[3] + 1.5} 48.500h${px[2] - px[3] - 3}L${px[1] - 3} 89"/>`
+    + `<path d="M${f1(px[3] - (px[3] - px[0]) * 0.44)} 66H${f1(px[2] + (px[1] - px[2]) * 0.44)}"/>`
+    + `<ellipse cx="${mid}" cy="66" rx="13" ry="4.6"/>`
+    + `<path d="M${mid - 12} 48.500l-1.500 5h27l-1.500-5"/>`
+    + '</g>'
+    + `<path d="M${mid - 6} 48.500v-5h12v5" fill="none" stroke="${PAPER}" stroke-width="1.4"/>`;
+
+  // in front of the pitch
+  if (a === 'cage') {
+    let net = '';
+    for (let x = 6; x <= 154; x += 9.250) net += `<path d="M${f1(x)} 12V90"/>`;
+    for (let y = 12; y <= 44; y += 8) net += `<path d="M6 ${y}H154"/>`;
+    out += `<g stroke="${PAPER}" stroke-width=".7" opacity=".38">${net}</g>` + rect(4, 10, 152, 2.400, PAPER);
+  }
+  if (a === 'court') out += rect(0, 80, 160, 2, PAPER, ' opacity=".5"') + `<path d="M0 62h10M150 62h10" stroke="${PAPER}" stroke-width="2"/>`;
+  if (a === 'derby') {
+    let flags = '';
+    for (let i = 0; i < 13; i++) flags += `<path d="M${6 + i * 12} ${f1(6 + Math.sin(i / 2) * 2)}l10 1l-5 9z" fill="${i % 2 ? GREEN : PAPER}"/>`;
+    out += flags;
+  }
+  if (a === 'final') {
+    const r = mulberry32(hashStr('final-confetti'));
+    for (let i = 0; i < 26; i++) out += rect(f1(r() * 156), f1(r() * 44), 2.600, 2.600, [GREEN, PAPER, GOLD][i % 3], ` transform="rotate(${Math.round(r() * 80)} 80 30)" opacity=".9"`);
+    out += `<path d="${starD(80, 8.4, 6.4, 2.8)}" fill="${GOLD}" stroke="${INK}" stroke-width="1"/>`;
+  }
+  return `${out}</svg>`;
 }
 
 // ---------------------------------------------------------------------------

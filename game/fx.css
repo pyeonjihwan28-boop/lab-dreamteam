@@ -175,7 +175,7 @@ button.card,
     background: #1b201d;
     box-shadow: inset 0 -4px 0 rgba(100, 249, 87, .62), 0 18px 32px -10px rgba(14, 16, 15, .5);
   }
-  .dr-res-acts #dr-cup:not(:disabled):is(:hover, :focus-visible) {
+  .dr-res-acts #dr-again:not(:disabled):is(:hover, :focus-visible) {
     background: rgba(100, 249, 87, .08);
     box-shadow: inset 0 0 0 1.5px var(--green), var(--fx-halo);
   }

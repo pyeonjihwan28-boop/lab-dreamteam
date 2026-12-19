@@ -3782,7 +3782,7 @@ test('metricsText: the 기록실 플레이 데이터 as plain text (same numbers
     'H4 레전드를 본 판 비율: – (아직 마친 판이 없어요)',
     'H5 베스트 XI 교체 횟수 · 플레이한 날: 0번 · 0일',
     'H6 팩 구매 (등급별): 0팩 (루키 0 · 주전 0 · 에이스 0 · 스타 0 · 레전드 0)',
-    'H7 9경기 실행 (공식/연습): 공식 0번 · 연습 0번',
+    'H7 경기장 경기 (출전/승리): 출전 0번 · 승리 0번',
     '/// 연구실 드림팀 플레이 데이터',
   ].join('\n'));
   // hand-set numbers: the same rounding and words as the 기록실 section (meta.js playtestHTML)
@@ -3793,6 +3793,8 @@ test('metricsText: the 기록실 플레이 데이터 as plain text (same numbers
   };
   s.stats.drafts = 7;
   s.stats.rerolls = 3;
+  s.league.stat.p = 4;
+  s.league.stat.w = 3;
   assert.equal(L.metricsText(s, TODAY), [
     '[연구실 드림팀] 플레이 데이터 · 2026-12-17',
     'H1 고민한 픽 비율: 12% (픽 49번 중 6번 · 리롤 판당 0.4회)',
@@ -3800,19 +3802,19 @@ test('metricsText: the 기록실 플레이 데이터 as plain text (same numbers
     'H4 레전드를 본 판 비율: 29% (7판 중 2판)',
     'H5 베스트 XI 교체 횟수 · 플레이한 날: 2번 · 3일',
     'H6 팩 구매 (등급별): 4팩 (루키 2 · 주전 1 · 에이스 1 · 스타 0 · 레전드 0)',
-    'H7 9경기 실행 (공식/연습): 공식 1번 · 연습 3번',
+    'H7 경기장 경기 (출전/승리): 출전 4번 · 승리 3번',
     '/// 연구실 드림팀 플레이 데이터',
   ].join('\n'));
-  // big numbers get thousands separators; official runs: stats.cups counts them too (sim.js)
+  // big numbers get thousands separators; H7 reads the 경기장 리그's own counters (save.league.stat)
   s.metrics.picks = 12345;
   s.metrics.timedDrafts = 1;
   s.metrics.draftMs = 45000;
-  s.stats.cups = 5;
+  s.league.stat.p = 1234;
   s.stats.drafts = 0;
   const lines = L.metricsText(s, TODAY).split('\n');
   assert.equal(lines[1], 'H1 고민한 픽 비율: 0% (픽 12,345번 중 6번)', 'no 리롤 line without drafts in stats');
   assert.equal(lines[2], 'H3 평균 한 판 시간: 45초 (시간을 잰 판 1번)');
-  assert.equal(lines[6], 'H7 9경기 실행 (공식/연습): 공식 5번 · 연습 3번');
+  assert.equal(lines[6], 'H7 경기장 경기 (출전/승리): 출전 1,234번 · 승리 3번');
   // junk and missing values: never undefined / NaN
   for (const junk of [{ metrics: null, stats: null }, { metrics: { picks: 'x', nonTopPicks: 99, packsByGrade: 'y', draftMs: NaN, timedDrafts: 2 } }, { metrics: [1, 2] }]) {
     const t = { ...L.newSave(), ...junk };

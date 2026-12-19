@@ -1,0 +1,274 @@
+// jsdom play-through of the one-file build: lobby -> stadium -> match -> cup -> records.
+// Usage: node tests/ui-jsdom.mjs <repo root> [snapshot dir]   (after node tools/build-single.mjs)
+// Needs the jsdom package somewhere node can find it; it is not a dependency of the game and is not
+// installed by this repo. It checks behaviour only - jsdom draws nothing, so looks need a real browser.
+import { createRequire } from 'node:module';
+import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+import assert from 'node:assert/strict';
+const require = createRequire(import.meta.url);
+const { JSDOM, VirtualConsole } = require('jsdom');
+const ROOT = process.argv[2];
+const SNAP = process.argv[3] || null;
+const L = await import(join(ROOT, 'game/logic.js'));
+const G = await import(join(ROOT, 'game/league.js'));
+const D = await import(join(ROOT, 'game/data.js'));
+const html = readFileSync(join(ROOT, 'dist/lab-dreamteam.html'), 'utf8');
+const db = D.buildDB();
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+function finish(save, squadId, now) {
+  const ids = db.squadById[squadId].cardIds.slice();
+  const f = D.FORMATIONS['321'];
+  const slots = Array(7).fill(null); const left = ids.slice();
+  f.slots.forEach((s, i) => { const k = left.findIndex((id) => db.byId[id].pos === s.pos); if (k >= 0) slots[i] = left.splice(k, 1)[0]; });
+  for (let i = 0; i < 7; i++) if (!slots[i]) slots[i] = left.shift();
+  L.startDraft(save, '321', now); save.current.slots = slots;
+  const r = L.finishDraft(save, now); L.clearResult(save); return r;
+}
+
+async function boot(save, { width = 390, fast = true } = {}) {
+  const errors = [];
+  const vc = new VirtualConsole();
+  vc.on('jsdomError', (e) => { if (!/Could not parse CSS|Not implemented: (HTMLCanvas|navigation|window.scrollTo)/.test(String(e.message))) errors.push('jsdomError: ' + (e.detail && e.detail.stack || e.message)); });
+  vc.on('error', (...a) => errors.push('console.error: ' + a.map((x) => (x && x.stack) || String(x)).join(' ')));
+  vc.on('warn', () => {});
+  const dom = new JSDOM(html, {
+    runScripts: 'dangerously', pretendToBeVisual: true, url: 'https://example.test/game/', virtualConsole: vc,
+    beforeParse(w) {
+      if (save) { if (fast) save.settings.fast = true; w.localStorage.setItem('lab-dreamteam-save-v1', JSON.stringify(save)); }
+      w.matchMedia = (q) => ({ matches: false, media: q, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} });
+      const P = w.HTMLDialogElement && w.HTMLDialogElement.prototype;
+      if (P) {
+        P.showModal = function () { this.setAttribute('open', ''); };
+        P.show = P.showModal;
+        P.close = function (v) { if (!this.hasAttribute('open')) return; this.removeAttribute('open'); if (v !== undefined) this.returnValue = v; this.dispatchEvent(new w.Event('close')); };
+      }
+      w.innerWidth = width;
+      w.Element.prototype.scrollIntoView = function () {};
+      w.Element.prototype.animate = function () { return { finished: Promise.resolve(), cancel() {}, addEventListener() {} }; };
+    },
+  });
+  const w = dom.window; const d = w.document;
+  await sleep(120);
+  const $ = (s) => d.querySelector(s);
+  const click = (sel) => { const el = typeof sel === 'string' ? $(sel) : sel; assert.ok(el, `element ${sel}`); assert.ok(!el.disabled, `enabled ${sel}`); el.dispatchEvent(new w.MouseEvent('click', { bubbles: true, cancelable: true })); };
+  const view = () => d.body.dataset.view;
+  const stored = () => JSON.parse(w.localStorage.getItem('lab-dreamteam-save-v1'));
+  const dialogOk = async () => { await sleep(30); const dl = [...d.querySelectorAll('dialog[open]')].pop(); assert.ok(dl, 'a dialog is open'); const b = dl.querySelector('.dlg-actions .btn-primary') || dl.querySelector('.dlg-actions button'); if (process.env.DBG) console.log('dialog:', dl.querySelector('h2').textContent, '| button:', b.textContent, '| open dialogs', d.querySelectorAll('dialog[open]').length); click(b); await sleep(60); };
+  const snap = (name) => { if (!SNAP) return; mkdirSync(SNAP, { recursive: true }); writeFileSync(join(SNAP, name + '.html'), d.documentElement.outerHTML); };
+  return { dom, w, d, $, click, view, stored, dialogOk, errors, snap, close: () => w.close() };
+}
+
+const checks = [];
+const check = (name, fn) => checks.push([name, fn]);
+const noBad = (text, where) => { assert.ok(!/undefined|NaN|\[object/.test(text), `${where}: ${(/.{0,40}(undefined|NaN|\[object).{0,40}/.exec(text) || [''])[0]}`); };
+
+check('a fresh save boots into the new lobby with every button', async () => {
+  const t = await boot(null);
+  assert.equal(t.view(), 'lobby');
+  for (const id of ['lob-league', 'lob-coins', 'tile-album', 'tile-shop', 'tile-bestxi', 'tile-trade', 'tile-records', 'lob-star', 'tile-special', 'tile-tour', 'tile-stadium', 'tile-rewards', 'tile-missions', 'btn-start', 'tile-daily', 'tile-codes', 'tile-odds', 'tile-status']) assert.ok(t.$('#' + id), id);
+  assert.match(t.$('#lob-league').textContent, /루키 리그/);
+  assert.match(t.$('#btn-start').textContent, /플레이/);
+  assert.match(t.$('#btn-start').textContent, /드림팀 드래프트/);
+  assert.equal(t.$('#lob-enter').hidden, true);
+  assert.match(t.$('#tile-special').textContent, /종료까지/);
+  noBad(t.$('#view').textContent, 'lobby');
+  t.snap('lobby-fresh');
+  // every destination
+  for (const [id, v] of [['tile-album', 'album'], ['tile-shop', 'shop'], ['tile-bestxi', 'bestxi'], ['tile-trade', 'trade'], ['tile-records', 'records'], ['tile-missions', 'missions'], ['tile-stadium', 'stadium'], ['tile-special', 'stadium'], ['tile-tour', 'stadium'], ['lob-league', 'stadium'], ['lob-coins', 'shop'], ['lob-star', 'bestxi']]) {
+    t.click('#' + id); await sleep(20);
+    assert.equal(t.view(), v, `${id} -> ${v}`);
+    assert.ok(!t.$('.view-error'), `${v} renders (${id})`);
+    noBad(t.$('#view').textContent, v);
+    t.click('#btn-home'); await sleep(20);
+    assert.equal(t.view(), 'lobby');
+  }
+  // dialogs
+  t.click('#tile-status'); await sleep(30);
+  assert.match(t.d.querySelector('dialog[open]').textContent, /리그 순위/);
+  assert.ok(!t.d.querySelector('dialog[open] #lb-cup-sim'));
+  await t.dialogOk();
+  t.click('#tile-odds'); await sleep(30); assert.ok(t.d.querySelector('dialog[open]')); await t.dialogOk();
+  t.click('#tile-rewards'); await sleep(30); assert.ok(t.d.querySelector('dialog[open]'), 'the daily reward dialog (claimable on a fresh save)');
+  // play opens the formation picker
+  for (const dl of t.d.querySelectorAll('dialog[open]')) dl.close();
+  t.click('#btn-start'); await sleep(40);
+  assert.ok(t.d.querySelector('dialog[open]'), 'formation picker');
+  assert.deepEqual(t.errors, []);
+  t.close();
+});
+
+check('stadium screen with no team: league header, 9 stadiums, locks, the draft button', async () => {
+  const t = await boot(null);
+  t.click('#tile-stadium'); await sleep(20);
+  assert.equal(t.d.querySelectorAll('.st-card').length, 9);
+  assert.equal(t.d.querySelectorAll('.st-card.is-locked').length, 7);
+  assert.ok(t.$('#st-draft'));
+  assert.ok(t.d.querySelectorAll('.st-card .st-go[disabled]').length >= 2);
+  assert.match(t.$('.st-lg').textContent, /루키 리그/);
+  assert.match(t.$('.st-lg').textContent, /주전 리그까지 트로피 1,000/);
+  t.snap('stadium-empty');
+  t.click('#st-tab-special'); await sleep(20);
+  assert.ok(t.$('.st-sp')); assert.match(t.$('.st-sp').textContent, /종료까지/);
+  assert.match(t.$('.st-sp .st-lock').textContent, /리그부터 열려요/);
+  t.snap('special');
+  t.click('#st-tab-cup'); await sleep(20);
+  assert.equal(t.d.querySelectorAll('.st-cup').length, 6);
+  assert.equal(t.d.querySelectorAll('.st-cup .st-offers li').length, 18);
+  noBad(t.$('#view').textContent, 'cups');
+  t.snap('cups');
+  t.click('#st-draft'); await sleep(40);
+  assert.ok(t.d.querySelector('dialog[open]'), 'formation picker from the stadium');
+  assert.deepEqual(t.errors, []);
+  t.close();
+});
+
+check('draft result -> 이 팀으로 경기장 출전 -> a match is settled, stored before the reveal, and shown', async () => {
+  const save = L.newSave();
+  const now = new Date();
+  const ids = db.squadById.KH01.cardIds;
+  L.startDraft(save, '321', now);
+  const f = D.FORMATIONS['321']; const left = ids.slice(); const slots = Array(7).fill(null);
+  f.slots.forEach((s, i) => { const k = left.findIndex((id) => db.byId[id].pos === s.pos); if (k >= 0) slots[i] = left.splice(k, 1)[0]; });
+  for (let i = 0; i < 7; i++) if (!slots[i]) slots[i] = left.shift();
+  save.current.slots = slots;
+  const res = L.finishDraft(save, now);           // lastResult stays: the app boots into the result
+  const t = await boot(save, { fast: false });
+  assert.equal(t.view(), 'draft');
+  await sleep(200);
+  const btn = t.$('#dr-stadium');
+  assert.ok(btn, 'the result screen has the 출전 button');
+  assert.ok(!t.$('#dr-cup'));
+  t.click(btn); await sleep(30);
+  assert.equal(t.view(), 'stadium');
+  assert.match(t.$('.st-team').textContent, /방금 뽑은 팀/);
+  const coins0 = t.stored().coins;
+  t.click('.st-card[data-id="s1"] .st-go'); await t.dialogOk();
+  assert.ok(t.$('.st-match'), 'the match is on screen');
+  const afterStore = t.stored();
+  assert.equal(afterStore.league.stat.p, 1, 'stored at once');
+  assert.deepEqual(afterStore.league.used, [res.at]);
+  assert.ok(t.$('#st-skip') && !t.$('#st-skip').hidden, 'the reveal is running');
+  assert.equal(t.$('#st-result').hidden, true);
+  // the header coins still show the old amount until the reveal ends
+  assert.equal(t.$('#hdr-coins-n').textContent.replace(/,/g, ''), String(coins0));
+  t.click('#st-skip'); await sleep(30);
+  assert.equal(t.$('#st-result').hidden, false);
+  const word = t.$('.st-res-word').textContent;
+  assert.match(word, /승리|무승부|패배/);
+  const e = afterStore.league.log[0];
+  assert.equal(t.$('#st-gf').textContent, String(e.gf)); assert.equal(t.$('#st-ga').textContent, String(e.ga));
+  assert.equal(t.$('#hdr-coins-n').textContent.replace(/,/g, ''), String(afterStore.coins));
+  assert.equal(afterStore.coins, coins0 + e.dc);
+  noBad(t.$('#view').textContent, 'match');
+  t.snap('match-result');
+  // the list again: this team is used
+  t.click('#st-list'); await sleep(20);
+  assert.ok(t.$('#st-draft'), 'no team left');
+  // a reload cannot undo it
+  const t2 = await boot(t.stored());
+  t2.click('#tile-stadium'); await sleep(20);
+  assert.ok(t2.$('#st-draft'));
+  assert.deepEqual(t.errors, []); assert.deepEqual(t2.errors, []);
+  t.close(); t2.close();
+});
+
+check('lobby with waiting teams, league movement on screen, records, tournament run', async () => {
+  const save = L.newSave();
+  let now = Date.now() - 3600000 * 5;
+  const r1 = finish(save, 'KH01', new Date(now += 60000));
+  const r2 = finish(save, 'SY02', new Date(now += 60000));
+  const r3 = finish(save, 'KHB', new Date(now += 60000));
+  save.coins = 5000; save.league.tr = 900;
+  for (const id of db.squadById.SY02.cardIds) save.enh[id] = 5;
+  const t = await boot(save);
+  assert.equal(t.$('#lob-enter').hidden, false);
+  assert.match(t.$('#lob-enter').textContent, /3팀/);
+  assert.match(t.$('#tile-stadium').textContent, /3/);
+  assert.match(t.$('#lob-star').textContent, /대표 선수/);
+  t.snap('lobby-teams');
+  t.click('#lob-enter'); await sleep(20);
+  assert.equal(t.view(), 'stadium');
+  assert.ok(t.$('#st-team-sel'), 'a team picker when several wait');
+  assert.equal(t.$('#st-team-sel').options.length, 3);
+  // pick the starred team and play s2 until a win promotes (new boot each time to try seeds is not possible: just play)
+  t.$('#st-team-sel').value = String(r2.at);
+  t.$('#st-team-sel').dispatchEvent(new t.w.Event('change', { bubbles: true }));
+  await sleep(20);
+  assert.match(t.$('.st-team').textContent, /강화 별 포함/);
+  t.click('.st-card[data-id="s2"] .st-go'); await t.dialogOk();
+  await sleep(40);
+  assert.equal(t.$('#st-result').hidden, false, 'fast setting: the result at once');
+  const s1 = t.stored();
+  const e = s1.league.log[0];
+  if (e.r === 'W') { assert.equal(s1.league.lv, 2); assert.match(t.$('.st-res-lg').textContent, /주전 리그.*승격/); }
+  t.snap('match-2');
+  // copy button
+  t.click('#st-copy'); await sleep(30);
+  for (const dl of t.d.querySelectorAll('dialog[open]')) dl.close();
+  // tournament
+  t.click('#st-list'); await sleep(20);
+  t.click('#st-tab-cup'); await sleep(20);
+  const coins = t.stored().coins;
+  t.click('.st-cup[data-id="t1"] [data-act="refresh"]'); await sleep(20);
+  assert.equal(t.stored().league.cups.t1, 1);
+  assert.equal(t.stored().coins, coins, 'the first refresh of the day is free');
+  t.click('.st-cup[data-id="t1"] [data-act="cup"]'); await t.dialogOk();
+  assert.ok(t.$('.st-run'), 'the run panel');
+  assert.equal(t.stored().coins, coins - 100);
+  assert.ok(t.stored().league.run);
+  t.snap('cup-run');
+  let rounds = 0;
+  while (t.$('#st-cup-next') && rounds < 4) {
+    t.click('#st-cup-next'); await sleep(40);
+    rounds += 1;
+    assert.equal(t.$('#st-result').hidden, false);
+    noBad(t.$('#view').textContent, 'cup round');
+    if (rounds === 1) t.snap('cup-round');
+  }
+  assert.ok(rounds >= 1 && rounds <= 3);
+  assert.equal(t.stored().league.run, null, 'the run ended');
+  // records
+  t.click('#btn-home'); await sleep(20);
+  t.click('#tile-records'); await sleep(30);
+  assert.ok(t.$('.mt-lg'), 'the league section in the records');
+  assert.ok(t.d.querySelectorAll('.mt-lg-log li').length >= 2);
+  assert.ok(t.d.querySelectorAll('.mt-hist-cup').length === 3);
+  assert.equal(t.d.querySelectorAll('.mt-hist-cup[data-stadium]').length, 1, 'one team still waits');
+  noBad(t.$('#view').textContent, 'records');
+  t.snap('records');
+  t.click('.mt-hist-cup[data-stadium]'); await sleep(20);
+  assert.equal(t.view(), 'stadium');
+  // best xi screen has no cup button
+  t.click('#btn-home'); await sleep(20); t.click('#tile-bestxi'); await sleep(30);
+  assert.ok(!t.$('[data-cup]'));
+  t.click('.mt-cup-go[data-act="stadium"]'); await sleep(20);
+  assert.equal(t.view(), 'stadium');
+  assert.deepEqual(t.errors, []);
+  t.close();
+});
+
+check('an old save with 9경기 records loads, keeps its coins and cards, and its teams may play', async () => {
+  const save = L.newSave();
+  finish(save, 'KH01', new Date(Date.now() - 86400000));
+  const raw = JSON.parse(JSON.stringify(save));
+  delete raw.league;
+  raw.history[0].cup = { seed: 5, replaced: 'KH', place: 1 };
+  raw.stats.cups = 1; raw.stats.cupWins = 1; raw.coins = 777;
+  const t = await boot(raw);
+  assert.equal(t.view(), 'lobby');
+  assert.equal(t.$('#hdr-coins-n').textContent, '777');
+  assert.equal(t.$('#lob-enter').hidden, false);
+  t.click('#tile-records'); await sleep(30);
+  noBad(t.$('#view').textContent, 'records (old save)');
+  assert.deepEqual(t.errors, []);
+  t.close();
+});
+
+let failed = 0;
+for (const [name, fn] of checks) {
+  try { await fn(); console.log('ok   ' + name); } catch (e) { failed += 1; console.log('FAIL ' + name + '\n' + (e && e.stack ? e.stack.split('\n').slice(0, 8).join('\n') : e)); }
+}
+console.log(`\nui.test: ${checks.length - failed}/${checks.length} passed`);
+process.exit(failed ? 1 : 0);

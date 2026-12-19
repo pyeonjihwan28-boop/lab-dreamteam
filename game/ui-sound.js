@@ -39,7 +39,6 @@ export const UI_SOUND_SELECTOR = [
   'label.switch',
   '.seg > label',
   '.mt-seg-opt',
-  '.cup-rep',
   '[role="button"]',
   '[role="tab"]',
   '[role="switch"]',

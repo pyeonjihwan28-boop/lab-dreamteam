@@ -1,7 +1,7 @@
 ---
 title: Meta Loop
 status: draft
-updated: 2026-12-18
+updated: 2026-12-19
 dependencies:
   - game-overview
   - design-pillars
@@ -11,6 +11,8 @@ dependencies:
 # Meta Loop — 여러 판에 걸친 성장
 
 시간 단위: 플레이 시간 수십 분~수 시간, 달력으로 며칠~몇 주 **[가설]**
+
+> **2026-12-19 변경:** 9경기 시뮬레이션은 경기장 리그로 바뀌었다 → [DEC-0016](../99-decisions/DEC-0016-stadium-league.md). 메인 로비도 바뀌었다 → [DEC-0017](../99-decisions/DEC-0017-game-style-lobby.md). 아래 글에서 9경기를 말하는 부분은 아직 고치지 않았다.
 
 ```text
 드래프트 (코인 · 기록 · 그 팀의 9경기 공식 기록 1회 · 고른 카드는 도감에 한 장씩)

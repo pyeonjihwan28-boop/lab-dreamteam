@@ -954,22 +954,17 @@
 .dr-nc { min-width: 0; }
 .dr-none { margin: 6px 0 0; color: var(--dr-muted); font: 700 14px/1.5 var(--dr-fb); }
 .dr-res-acts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+/* 이 팀으로 경기장 출전 (the 경기장 리그; it replaced the 9경기 button on 2026-12-19): the main step, a full-width
+   row on top; 다시 드래프트 / 결과 복사 / 로비로 share the row under it */
+.dr-res-acts #dr-stadium { grid-column: 1 / -1; gap: 10px; }
+.dr-res-acts #dr-stadium span { font: italic 400 22px/1 var(--dr-fd); }
+.dr-res-acts #dr-stadium svg { flex: none; }
 .dr-res-acts #dr-again { grid-column: 1 / -1; }
-.dr-res-acts #dr-again span { font: italic 400 22px/1 var(--dr-fd); }
-/* 이 팀으로 9경기 시뮬레이션 (the cup view): a full-width row on top, green outline */
-.dr-res-acts #dr-cup {
-  grid-column: 1 / -1;
-  gap: 8px;
-  color: var(--dr-green);
-  box-shadow: inset 0 0 0 1.5px var(--dr-green);
-}
-.dr-res-acts #dr-cup svg { flex: none; }
-.dr-res-acts #dr-cup:hover { background: rgba(100, 249, 87, .08); }
 @container drp (min-width: 420px) {
-  .dr-res-acts { grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr) minmax(0, 1fr); }
+  .dr-res-acts { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .dr-res-acts #dr-again { grid-column: auto; }
-  .dr-res-acts .btn { min-height: 58px; padding-inline: 10px; }
-  .dr-res-acts #dr-cup { min-height: 48px; }
+  .dr-res-acts .btn { min-height: 52px; padding-inline: 10px; }
+  .dr-res-acts #dr-stadium { min-height: 58px; }
 }
 /* the panel scrolls by itself from 600 px: keep the next step in reach */
 @media (min-width: 600px) {

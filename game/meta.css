@@ -1060,6 +1060,38 @@
 .mt-hist-cup.is-p2, .mt-hist-cup.is-p3, .mt-hist-cup.is-p4 { border-color: rgba(100, 249, 87, .45); color: var(--mt-green); }
 .mt-hist-cup.is-p1 { border-color: var(--mt-green); background: var(--mt-green); color: var(--mt-black); }
 .mt-hist-cup.is-p1 svg { color: var(--mt-black); }
+/* 출전 완료: not a button any more */
+.mt-hist-cup.is-done { cursor: default; color: var(--mt-muted); border-style: dashed; }
+.mt-hist-cup.is-done svg { color: var(--mt-muted); }
+.mt-hist-cup.is-done:hover { border-color: var(--mt-line); }
+.mt-hist-cup.is-done:active { transform: none; }
+
+/* 기록실 > 경기장 리그 (DEC-0016, 2026-12-19) */
+.mt-lg { display: grid; gap: 14px; }
+.mt-lg-top { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 12px; }
+.mt-lg-top > span svg { display: block; }
+.mt-lg-stats .mt-stat-v b { font-size: 28px; line-height: 1; }
+.mt-lg-stats .mt-stat-v small { font-size: 15px; }
+@media (min-width: 560px) { .mt-lg-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.mt-lg-log { list-style: none; margin: 0; padding: 0; display: grid; }
+.mt-lg-log li {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 2px 10px;
+  min-height: 52px;
+  padding: 7px 4px;
+  border-bottom: 1px solid var(--mt-sep);
+}
+.mt-lg-r { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 6px; background: var(--mt-panel); color: var(--mt-ink); font: 800 14px/1 var(--mt-fb); }
+.mt-lg-log li.is-w .mt-lg-r { background: var(--mt-green); color: var(--mt-black); }
+.mt-lg-log li.is-l .mt-lg-r { background: transparent; box-shadow: inset 0 0 0 1.5px #ff5a3d; color: #ff5a3d; }
+.mt-lg-n { display: grid; gap: 2px; }
+.mt-lg-n b { font: 800 15px/1.25 var(--mt-fb); color: var(--mt-paper, #fbf8ee); }
+.mt-lg-n small { font-size: 13px; color: var(--mt-muted); line-height: 1.3; }
+.mt-lg-sc { font: italic 900 22px/1 var(--mt-fn); color: var(--mt-green); white-space: nowrap; }
+.mt-lg-d { grid-column: 2 / -1; font-size: 13px; color: var(--mt-muted); }
+.mt-lg > .btn { justify-self: start; }
 
 .mt-stats {
   display: grid;

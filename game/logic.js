@@ -324,8 +324,10 @@ export function metricsText(save, now) {
   const pg = list(get(m, 'packsByGrade'));
   const packs = TIERS.map((t, i) => ({ name: t.name, n: n(pg, i) }));
   const packTotal = packs.reduce((a, p) => a + p.n, 0);
-  const cupOff = Math.max(n(m, 'cupOfficial'), n(st, 'cups')); // sim.js counts paid runs in stats.cups
-  const cupPr = n(m, 'cupPractice');
+  // H7 (2026-12-19): the 경기장 리그's matches took the 9경기's place (save.league.stat, league-data.js)
+  const lg = get(get(save, 'league'), 'stat');
+  const lgP = n(lg, 'p');
+  const lgW = n(lg, 'w');
   const line = (h, k, v, sub) => `${h} ${k}: ${v}${sub ? ` (${sub})` : ''}`;
   return [
     `[연구실 드림팀] 플레이 데이터 · ${todayKey(now)}`,
@@ -337,7 +339,7 @@ export function metricsText(save, now) {
       drafts ? `${fmtKo(drafts)}판 중 ${fmtKo(sawLeg)}판` : '아직 마친 판이 없어요'),
     line('H5', '베스트 XI 교체 횟수 · 플레이한 날', `${fmtKo(n(m, 'bestXISwaps'))}번 · ${fmtKo(n(m, 'activeDays'))}일`, ''),
     line('H6', '팩 구매 (등급별)', `${fmtKo(packTotal)}팩`, packs.map((p) => `${p.name} ${fmtKo(p.n)}`).join(' · ')),
-    line('H7', '9경기 실행 (공식/연습)', `공식 ${fmtKo(cupOff)}번 · 연습 ${fmtKo(cupPr)}번`, ''),
+    line('H7', '경기장 경기 (출전/승리)', `출전 ${fmtKo(lgP)}번 · 승리 ${fmtKo(lgW)}번`, ''),
     '/// 연구실 드림팀 플레이 데이터',
   ].join('\n');
 }
