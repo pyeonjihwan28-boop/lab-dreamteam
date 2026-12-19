@@ -450,6 +450,11 @@
 }
 .mt-alb-own.is-multi b { font-size: 20px; }
 .mt-alb-own.is-none { color: #8a918c; font-weight: 700; }
+/* the 강화 단계 under it: ★0 quiet, ★1 and up in gold */
+.mt-alb-enh { flex: none; height: 20px; margin: 0; text-align: center; font: 700 13px/20px var(--mt-fb); color: #8a918c; white-space: nowrap; }
+.mt-alb-enh b { font: italic 900 15px/1 var(--mt-fn); letter-spacing: .02em; }
+.mt-alb-enh.is-on { color: var(--mt-paper, #fbf8ee); font-weight: 800; }
+.mt-alb-enh.is-on b { color: var(--mt-gold, #ffd23f); font-size: 17px; }
 /* the same two looks, inline in the line under the band */
 .mt-own-inline {
   display: inline-block;

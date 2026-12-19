@@ -390,6 +390,10 @@ shows "도감 ×N" or "새 카드"; a card bought today wears the badge "오늘 
 "도감에 한 장 더 쌓여요 (지금 n장)."; the reveal note is "새 카드 · 도감에 들어갔어요" or "도감 ×N · 한 장 더".
 
 ### 3.12 도감 (collection) = the permanent card collection
+**Added 2026-12-20 (the user's "도감에서 카드별 강화 등급도 뜨게"):** under every card of the grid, below "보유 N장", a
+second line says its 강화 단계: `p.mt-alb-enh` "강화 ★0" … "강화 ★5" (`.is-on` from ★1, in gold); a card not owned keeps
+an empty line of the same height (`.is-none`).
+
 The user's rule of 2026-12-18 ("팩에서 뽑은거 + roll 해서 뽑은거 다 도감에 한장다 여러개 저장되게 즉
 영구 소유 카드를 도감으로", DEC-0010): the 도감 IS the collection the player owns for good; there is no
 separate "영구 소유" (vault) any more. Every card the player gets is kept, duplicates as extra copies:
@@ -734,6 +738,13 @@ a tiny non-zero chance, "–" (screen readers: 0%) for zero; grades that never c
 left out.
 
 ### 3.18 Settings
+**Changed 2026-12-20 (the user's "이거 3개는 없애", with a screenshot of the dialog): the settings dialog no longer has
+백업 코드 (`#set-backup-text`, `#set-backup-copy`), 백업 불러오기 (`#set-restore-text`, `#set-restore-btn`) or 처음부터 다시
+(`#set-reset`).** It keeps 소리, 빠른 공개 and 저장 상태. `logic.exportCode` / `importCode` / `newSave` stay in logic.js
+(tested, unused by the screen). So a save in a browser cannot be moved to another browser any more, and there is no
+restart; the claude.ai page still saves to the signed-in account. Wherever the text below or §4.6 / §7 still lists
+those controls, this paragraph replaces it.
+
 소리 on/off · 빠른 공개 (skip the reveal animation) · save status (계정에 저장됨 / 이 기기에 저장됨 /
 저장되지 않음) · 백업 코드 복사 · 백업 불러오기 (textarea → confirm → replace) · 처음부터 다시
 (danger, two confirmations).
@@ -1472,6 +1483,10 @@ Layout: the buttons sit where the user's reference screenshot has them (their se
   with the current one marked (→ 경기장), above the big `#btn-start` 플레이 (starts or continues a draft) and `#lob-sub`.
   On a phone these three stack in that order; from 900 px they share one row.
 - Small links `#tile-codes`, `#tile-odds`, `#tile-status` (대회 현황, a dialog): they have no place in the reference.
+- **Added 2026-12-20 (the user's "여기 가운데에 베스트 11뜨게 해"):** the 베스트 XI stands on its pitch in the middle of the
+  hero: `#lob-xi.lob-xi` (a `components.pitchHTML` of `logic.bestXIView`, with links and 강화 stars; hidden before the
+  first draft). Pressing it opens the 베스트 XI screen. `.lob-center` is a size container (`lobhero`) so the pitch is
+  sized from the hero's own width and height; the title uses `vw` for that reason.
 - Not taken from the reference: gems, mail, friends, chest contents, its names and art. `#lob-enter` (출전하기) is gone:
   `#tile-stadium` carries the count of waiting teams. The old `#tile-cup`, `.lb-hero` and `.lb-tile` are gone.
 

@@ -72,6 +72,7 @@ check('a fresh save boots into the new lobby with every button', async () => {
   assert.ok(t.$('#hdr').classList.contains('is-lobby'), 'the header hides its coins in the lobby');
   assert.match(t.$('#btn-start').textContent, /플레이/);
   assert.match(t.$('#btn-start').textContent, /드림팀 드래프트/);
+  assert.equal(t.$('#lob-xi').hidden, true, 'no 베스트 XI pitch before the first draft');
   assert.equal(t.d.querySelectorAll('#lob-slots .lob-slot').length, 4, 'four slots');
   assert.equal(t.d.querySelectorAll('#lob-slots button.lob-slot').length, 0, 'no pack on a fresh save');
   assert.match(t.$('#lob-slots').textContent, /승리 팩 보관함 0 \/ 4/);
@@ -79,7 +80,14 @@ check('a fresh save boots into the new lobby with every button', async () => {
   assert.equal(t.d.querySelectorAll('#lob-track .lob-step.is-on').length, 1);
   // the buttons sit where the reference has them: left stack 기록실, 상점, 베스트 XI, then 도감 + 거래소
   assert.deepEqual([...t.d.querySelectorAll('.lob-stage > button')].map((b) => b.id), ['tile-records', 'tile-shop', 'tile-bestxi', 'tile-album', 'tile-trade', 'tile-special', 'tile-tour', 'tile-stadium']);
-  t.click('#lob-set'); await sleep(30); assert.ok(t.d.querySelector('dialog[open]'), 'settings'); await t.dialogOk();
+  t.click('#lob-set'); await sleep(30); assert.ok(t.d.querySelector('dialog[open]'), 'settings');
+  {
+    const dl = t.d.querySelector('dialog[open]');
+    assert.ok(dl.querySelector('#set-sound') && dl.querySelector('#set-fast') && dl.querySelector('#set-status'), 'sound, fast, save status stay');
+    for (const id of ['set-backup-text', 'set-backup-copy', 'set-restore-text', 'set-restore-btn', 'set-reset']) assert.equal(dl.querySelector('#' + id), null, id + ' is gone');
+    assert.ok(!/백업|처음부터 다시/.test(dl.textContent), 'no backup or restart in settings');
+  }
+  await t.dialogOk();
   assert.equal(t.view(), 'lobby');
   t.click('#lob-track'); await sleep(20); assert.equal(t.view(), 'stadium'); assert.ok(!t.$('#hdr').classList.contains('is-lobby'), 'and shows them again elsewhere'); t.click('#btn-home'); await sleep(20);
   t.click('#lob-scout'); await sleep(20); assert.equal(t.view(), 'shop'); t.click('#btn-home'); await sleep(20);
@@ -215,6 +223,27 @@ check('lobby with waiting teams, league movement on screen, records, tournament 
   noBad(t.$('#lob-slots').textContent, 'slots');
   assert.match(t.$('#tile-stadium').textContent, /3/);
   assert.match(t.$('#lob-star').textContent, /대표 선수/);
+  // the 베스트 XI on its pitch in the middle of the hero; pressing it opens the 베스트 XI screen
+  assert.equal(t.$('#lob-xi').hidden, false);
+  assert.equal(t.d.querySelectorAll('#lob-xi .pitch .slot.is-filled').length, 7);
+  t.click('#lob-xi .pitch'); await sleep(40);
+  assert.equal(t.view(), 'bestxi');
+  t.click('#btn-home'); await sleep(30);
+  assert.equal(t.view(), 'lobby');
+  // the 도감 grid says every owned card's 강화 단계 under it
+  t.click('#tile-album'); await sleep(60);
+  assert.equal(t.view(), 'album');
+  {
+    const cells = t.d.querySelectorAll('#mt-alb-grid .mt-alb-cell');
+    assert.ok(cells.length > 0);
+    assert.equal(t.d.querySelectorAll('#mt-alb-grid .mt-alb-enh').length, cells.length, 'one line per cell');
+    const on = [...t.d.querySelectorAll('#mt-alb-grid .mt-alb-enh.is-on')];
+    const all = [...t.d.querySelectorAll('#mt-alb-grid .mt-alb-enh:not(.is-none)')];
+    assert.ok(all.length > 0 && all.every((el) => /강화 ★[0-5]/.test(el.textContent)), 'owned cards show ★0-★5');
+    assert.ok(on.every((el) => /★[1-5]/.test(el.textContent)));
+  }
+  t.click('#btn-home'); await sleep(30);
+  assert.equal(t.view(), 'lobby');
   t.snap('lobby-teams');
   t.click('#tile-stadium'); await sleep(20);
   assert.equal(t.view(), 'stadium');

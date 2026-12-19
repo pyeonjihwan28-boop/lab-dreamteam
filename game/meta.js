@@ -286,9 +286,13 @@ function rewardToasts(app, lead, sum) {
  * 각 카드별"): "보유 N장" for a card in the 도감 (2+ stand out), "미보유" for the rest. The card's own
  * aria-label says the same ("도감에 N장" / "미보유 카드"), so the line is hidden from screen readers.
  */
-function ownLineHTML(n) {
-  if (!(n >= 1)) return '<p class="mt-alb-own is-none" aria-hidden="true">미보유</p>';
-  return `<p class="mt-alb-own${n >= 2 ? ' is-multi' : ''}" aria-hidden="true">보유 <b>${fmt(n)}</b>장</p>`;
+function ownLineHTML(n, level = 0) {
+  // the second line is the card's 강화 단계 (the user's request of 2026-12-20: "도감에서 카드별 강화 등급도 뜨게"),
+  // ★0 to ★5 on every owned card; a card not owned keeps an empty line of the same height, so rows stay aligned
+  if (!(n >= 1)) return '<p class="mt-alb-own is-none" aria-hidden="true">미보유</p><p class="mt-alb-enh is-none" aria-hidden="true">&nbsp;</p>';
+  const lv = Math.max(0, Math.floor(num(level)));
+  return `<p class="mt-alb-own${n >= 2 ? ' is-multi' : ''}" aria-hidden="true">보유 <b>${fmt(n)}</b>장</p>`
+    + `<p class="mt-alb-enh${lv > 0 ? ' is-on' : ''}">강화 <b>★${fmt(lv)}</b><span class="sr-only">단계</span></p>`;
 }
 
 // ---------------------------------------------------------------------------
@@ -527,7 +531,8 @@ function albumDraw(el, app) {
         const card = ui.cardHTML(c, {
           size: 'sm', owned, button: true, state: isNew ? 'new' : '', badge: isNew ? 'NEW' : '', enh: owned ? enhOf(app, c.id) : null,
         });
-        return `<div class="mt-alb-cell">${owned ? labelCopies(card, n) : card}${ownLineHTML(n)}</div>`;
+        const lv = owned ? Math.max(0, Math.floor(num(logic.enhLevel(save, c.id)))) : 0;
+        return `<div class="mt-alb-cell">${owned ? labelCopies(card, n) : card}${ownLineHTML(n, lv)}</div>`;
       }).join('');
     }
   }

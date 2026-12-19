@@ -732,13 +732,14 @@ function settingsHTML() {
   const fast = !!save.settings?.fast;
   const st = safe(() => store.status(), 'none');
   const key = SAVE_STATUS[st] ? st : 'none';
-  const code = safe(() => L.exportCode(save), '');
+  // 백업 코드, 백업 불러오기 and 처음부터 다시 were taken out of this dialog on the user's word (2026-12-20,
+  // "이거 3개는 없애"). logic.exportCode / importCode and newSave stay: only the controls are gone.
   const note =
     key === 'cloud'
       ? '로그인한 계정에 저장돼요. 다른 기기에서도 이어서 할 수 있어요.'
       : key === 'local'
-        ? '이 브라우저에만 저장돼요. 다른 기기로 옮길 때는 백업 코드를 쓰세요.'
-        : '지금은 저장할 수 없어요. 백업 코드를 복사해 두면 안전해요.';
+        ? '이 브라우저에만 저장돼요.'
+        : '지금은 저장할 수 없어요. 창을 닫으면 진행 상황이 사라질 수 있어요.';
   return `<div class="set">
   <div class="set-group">
     <label class="switch"><input type="checkbox" id="set-sound"${sound ? ' checked' : ''}><span>소리<small>버튼, 스핀, 골 효과음</small></span></label>
@@ -748,34 +749,12 @@ function settingsHTML() {
     <div class="set-row"><span class="set-k">저장 상태</span><span class="set-status is-${key}" id="set-status"><span class="dot" aria-hidden="true"></span>${esc(SAVE_STATUS[key])}</span></div>
     <p class="set-note">${esc(note)}</p>
   </div>
-  <section class="set-group" aria-labelledby="set-h-backup">
-    <h3 class="set-h" id="set-h-backup">백업 코드</h3>
-    <p class="set-note">진행 상황 전체가 담긴 코드예요. 복사해서 보관하거나 다른 기기에서 불러오세요.</p>
-    <textarea id="set-backup-text" class="set-ta" readonly rows="3" spellcheck="false" aria-labelledby="set-h-backup">${esc(code)}</textarea>
-    <button type="button" id="set-backup-copy" class="btn btn-ghost btn-block">${ic('copy', 20)}<span>백업 코드 복사</span></button>
-  </section>
-  <section class="set-group">
-    <h3 class="set-h"><label for="set-restore-text">백업 불러오기</label></h3>
-    <p class="set-note">백업 코드를 붙여 넣으면 지금 진행 상황이 그 내용으로 바뀌어요.</p>
-    <textarea id="set-restore-text" class="set-ta" rows="3" spellcheck="false" autocomplete="off" placeholder="LDT1. 로 시작하는 코드"></textarea>
-    <p id="set-restore-msg" class="set-msg" role="status"></p>
-    <button type="button" id="set-restore-btn" class="btn btn-ghost btn-block">백업 불러오기</button>
-  </section>
-  <section class="set-group set-danger">
-    <h3 class="set-h">처음부터 다시</h3>
-    <p class="set-note">코인, 도감, 기록, 미션이 모두 지워지고 처음 상태로 돌아가요.</p>
-    <button type="button" id="set-reset" class="btn btn-danger btn-block">처음부터 다시</button>
-  </section>
   <p class="set-foot">/// LAB FOOTBALL CUP · 연구실 드림팀</p>
 </div>`;
 }
 
 function bindSettings(d, close) {
   const q = (sel) => d.querySelector(sel);
-  const msg = (text) => {
-    const el = q('#set-restore-msg');
-    if (el) el.textContent = text;
-  };
   const sound = q('#set-sound');
   const fast = q('#set-fast');
   if (sound) sound.onchange = () => {
@@ -789,55 +768,6 @@ function bindSettings(d, close) {
     save.settings.fast = !!fast.checked;
     commit();
     sfx('click');
-  };
-  const copyBtn = q('#set-backup-copy');
-  if (copyBtn) copyBtn.onclick = () => {
-    const code = safe(() => L.exportCode(save), '');
-    const ta = q('#set-backup-text');
-    if (ta) ta.value = code;
-    sfx('click');
-    copy(code);
-  };
-  const restoreText = q('#set-restore-text');
-  if (restoreText) restoreText.oninput = () => msg('');
-  const restoreBtn = q('#set-restore-btn');
-  if (restoreBtn) restoreBtn.onclick = async () => {
-    const raw = (restoreText?.value || '').trim();
-    if (!raw) { msg('백업 코드를 붙여 넣어 주세요'); sfx('error'); return; }
-    let next = null;
-    try { next = L.importCode(raw); } catch (err) { next = null; }
-    if (!next) { msg('백업 코드를 읽을 수 없어요. 코드 전체를 그대로 붙여 넣어 주세요'); sfx('error'); return; }
-    const ok = await confirmDialog({
-      title: '백업 불러오기',
-      text: '지금 진행 상황이 백업 코드의 내용으로 바뀌어요. 계속할까요?',
-      ok: '불러오기',
-      danger: true,
-    });
-    if (!ok) return;
-    close('restore');
-    if (setSave(next)) toast('백업을 불러왔어요', { kind: 'good', icon: 'check' });
-    else toast('백업을 불러오지 못했어요', { kind: 'bad' });
-  };
-  const resetBtn = q('#set-reset');
-  if (resetBtn) resetBtn.onclick = async () => {
-    const first = await confirmDialog({
-      title: '처음부터 다시',
-      text: '코인, 도감, 기록, 미션이 모두 지워져요. 처음부터 다시 할까요?',
-      ok: '다음',
-      danger: true,
-    });
-    if (!first) return;
-    const second = await confirmDialog({
-      title: '마지막 확인',
-      text: '지운 진행 상황은 되돌릴 수 없어요. 정말 모두 지우고 새로 시작할까요?',
-      ok: '모두 지우기',
-      danger: true,
-    });
-    if (!second) return;
-    close('reset');
-    if (replaceSave(L.newSave(app.now()), 'lobby')) {
-      toast(`처음부터 다시 시작해요 · 코인 ${fmt(save.coins)}`, { kind: 'info', icon: 'coin' });
-    }
   };
 }
 

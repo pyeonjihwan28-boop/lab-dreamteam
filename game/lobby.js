@@ -6,7 +6,7 @@
 // reference screenshot has them, with our own buttons and look):
 //   top     - left: the league (badge, name, 트로피 bar), 설정, 출석; right: 오늘의 스카우트, coins "+"
 //   stage   - left: 기록실, 상점, 베스트 XI stacked, then 도감 and 거래소 side by side; centre: the hero art
-//             with the 대표 선수; right: the 스페셜 경기장 banner with its countdown, 토너먼트, 경기장
+//             with the 베스트 XI on its pitch in the middle and the 대표 선수; right: the 스페셜 경기장 banner with its countdown, 토너먼트, 경기장
 //   bottom  - left: the wide 보상 button with 미션 beside it; centre: four slots, the 승리 팩 보관함 (packs won
 //             in the stadiums, each opening after its grade's wait); right: the league track above 플레이
 //   links   - 쿠폰, 확률표, 대회 현황 (they have no place in the reference)
@@ -16,7 +16,7 @@
 import { buildDB } from './data.js';
 import * as L from './logic.js';
 import * as G from './league.js';
-import { esc, fmt, coinHTML, cardHTML, titleBadgeHTML, iconHTML } from './components.js';
+import { esc, fmt, coinHTML, cardHTML, titleBadgeHTML, iconHTML, pitchHTML } from './components.js';
 import { leagueBadgeSVG, stadiumArtSVG } from './art.js';
 import { LEAGUES } from './league-data.js';
 
@@ -43,6 +43,19 @@ function starPlayer(save) {
     if (!best || ovr > best.ovr) best = { card: c, ovr, level: L.enhLevel(save, id) };
   }
   return best ? { ...best, rating: v.stats.rating } : null;
+}
+
+/** The 베스트 XI as a pitch for the middle of the hero (the user's request of 2026-12-20), '' before the first draft. */
+function bestXIPitch(save) {
+  const v = safe(() => L.bestXIView(save), null);
+  if (!v || !Array.isArray(v.slots)) return '';
+  const ids = v.slots.slice(0, 7);
+  if (ids.filter((id) => db.byId[id]).length < 7) return '';
+  const enh = ids.map((id) => {
+    const level = L.enhLevel(save, id);
+    return level ? { level, ovr: L.enhancedOvr(save, id), base: db.byId[id].ovr } : null;
+  });
+  return `${pitchHTML(v.formation, ids, { db, links: v.stats && v.stats.links, enh })}<span class="sr-only">베스트 XI 평점 ${esc(v.stats ? v.stats.rating : '')}</span>`;
 }
 
 /** The inside of every part of the lobby, by element id. */
@@ -92,6 +105,8 @@ function parts(app, x) {
     out['lob-star'] = `<span class="lob-star-card is-empty" aria-hidden="true">${cardHTML(null, { size: 'sm', back: true })}</span>`
       + '<span class="lob-star-tx"><small>대표 선수</small><b>아직 없어요</b><span>첫 드래프트를 마치면 생겨요</span></span>';
   }
+
+  out['lob-xi'] = safe(() => bestXIPitch(save), '');
 
   // right column
   if (sp) {
@@ -161,6 +176,7 @@ export function lobbyHTML(app, x) {
         <p class="lob-eyebrow"><span aria-hidden="true">/// </span>LAB FOOTBALL CUP</p>
         <h1 class="lob-title" id="lb-title"><span>연구실</span> <span>드림팀</span></h1>
       </div>
+      <div class="lob-xi" id="lob-xi" title="베스트 XI"${p['lob-xi'] ? '' : ' hidden'}>${p['lob-xi']}</div>
       ${b('lob-star', 'lob-star')}
     </section>
     ${b('tile-records', 'lob-btn lob-l1')}
@@ -195,7 +211,7 @@ export function refreshLobby(root, app, x) {
       el.innerHTML = html;
       el.__lobHTML = html;
     }
-    if (id === 'lob-sub') el.hidden = !html;
+    if (id === 'lob-sub' || id === 'lob-xi') el.hidden = !html;
   }
 }
 
@@ -242,9 +258,12 @@ function openSlot(app, x, k) {
 
 /** The lobby's clicks. x.start() = the 플레이 button (a draft: new, continued, or its result). */
 export function onLobbyClick(e, app, x) {
+  const go = (view, params) => { app.sfx('click'); app.go(view, params); };
+  // the 베스트 XI pitch in the middle of the hero opens the 베스트 XI screen
+  const xi = e.target.closest('#lob-xi');
+  if (xi && e.currentTarget.contains(xi)) { go('bestxi'); return; }
   const b = e.target.closest('button');
   if (!b || !e.currentTarget.contains(b)) return;
-  const go = (view, params) => { app.sfx('click'); app.go(view, params); };
   if (b.classList.contains('lob-slot')) { openSlot(app, x, Number(b.dataset.slot)); return; }
   switch (b.id) {
     case 'btn-start': app.sfx('click'); x.start(); break;
