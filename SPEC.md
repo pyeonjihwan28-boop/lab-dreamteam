@@ -393,6 +393,10 @@ shows "도감 ×N" or "새 카드"; a card bought today wears the badge "오늘 
 **Added 2026-12-20 (the user's "도감에서 카드별 강화 등급도 뜨게"):** under every card of the grid, below "보유 N장", a
 second line says its 강화 단계: `p.mt-alb-enh` "강화 ★0" … "강화 ★5" (`.is-on` from ★1, in gold); a card not owned keeps
 an empty line of the same height (`.is-none`).
+**Changed 2026-12-20 (the user's "도감에서도 다르게 분류하게 해"):** the two lines tell the 강화한 card and the plain
+copies apart, as the 거래소 does: first `p.mt-alb-enh` "강화 ★k 1장" (★0: "강화 ★0", no count), then `p.mt-alb-own`
+"일반 M장" (M = the copies without the 강화한 one; `.is-zero` at 0). A switch "강화만" (`#alb-enh`) beside "보유만"
+keeps only the cards with stars.
 
 The user's rule of 2026-12-18 ("팩에서 뽑은거 + roll 해서 뽑은거 다 도감에 한장다 여러개 저장되게 즉
 영구 소유 카드를 도감으로", DEC-0010): the 도감 IS the collection the player owns for good; there is no
@@ -401,7 +405,8 @@ separate "영구 소유" (vault) any more. Every card the player gets is kept, d
   other cards shown; `pick`, §3.6);
 - every card of a card pack adds one copy (no coins back for duplicates, §3.11);
 - a 오늘의 스카우트 purchase adds one copy (once per card per day, §3.11).
-Copies never limit anything: the same card may stand in several slots of a draft or of the 베스트 XI.
+Copies never limit anything: the same card may stand in several slots of a draft. (Until 2026-12-20 also of the
+베스트 XI; since then the 베스트 XI is automatic and holds each card id once, §3.12b.)
 Save: `save.owned = { [squadId]: bitmask7 }` (0–127: which cards are in the 도감, the key every build
 reads) and `save.copies = { [cardId]: n }` (1..`COPIES_MAX` 999: how many of each); `addCopy` and
 `migrate` keep them in step (every owned card has an entry). Distinct cards (`ownedCount`) drive the
@@ -527,6 +532,20 @@ no exchange panel, confirm or toast is left.
     없음, …) apply as usual.
 
 ### 3.12b 베스트 XI from the 도감 (the user's rules, 2026-12-18)
+**Changed 2026-12-20 (DEC-0018; the user's "베스트 11은 자동으로 정해지게", one 강화한 card in two slots was "문제", and
+"같은 카드라는건 말그대로 카드의 고유 ID가 같다는 말이야"):** the lineup is AUTOMATIC. For the formation the 베스트 XI has
+it is the strongest lineup of the 도감 (`logic.autoBestXISlots`: best 베스트 XI OVR per position with stars, then single
+changes while one gives a higher rating, then a higher average + chemistry bonus, then more chemistry), and each card
+ID stands in ONE slot, however many copies there are; another edition of the same player is another ID and may stand
+beside it. A card stands twice only when the 도감 has too few cards of that position. The shell keeps
+`save.bestXI.slots` there (`logic.syncBestXI` before every commit and before every screen), so a new card, a 강화 or a
+sold card changes it at once and an older save with a repeated card is put right when it loads. The player still
+chooses the formation (`autoBestXIPreview` / `setAutoBestXIFormation`); a player on the pitch opens its card detail
+(강화), there is no swap dialog. Everything below about swapping by hand, repeated cards in the 베스트 XI and
+`replaceBestXI` / `bestXIFormationPreview` / `setBestXIFormation` describes the older rules; those functions stay in
+logic.js for their tests and are no longer called by the game. The strongest 베스트 XI with every card at ★5 is now 117
+(3-1-2); the goal at 119 was set with repeated cards and cannot be reached until the user retunes it (open).
+
 - `save.bestXI = { formation, slots[7], at }`: the highest-rated team among every draft so far (any
   formation). `finishDraft` replaces it when the new team's rating is strictly higher than the
   current 베스트 XI's (with its swaps): `result.bestXI = true`, `result.bestXIFrom` = the rating it
@@ -755,6 +774,16 @@ formation: '321' }`.
 The user's words: "이걸 게임 디자인대로 한다음에 기존의 9경기를 이걸로 대체, 승격하는 식으로", "스폐셜 경기장 이것도",
 "토너먼트 이것도", "코인 량은 저거랑 똑같게". Tables live in `league-data.js`, rules in `league.js`, the screen in
 `stadium.js`. Everything below marked **(call)** was decided while building and is open to retuning.
+
+**Added 2026-12-20 (DEC-0018; the user's "요거 베스트 XI도 되게", "단 보상은 반으로 줄어듬"):** the 베스트 XI plays too.
+`league.entryTeams` = the drafted teams that have not played (newest first), then the 베스트 XI (`at` −1,
+`league.BESTXI_AT`); the team picker lists it last as "베스트 XI · 평점 N · 경기력 P · 보상 절반". It is never used up.
+A win with it gives half the prize coins and half the 트로피 (`halfPrize`, rounded up; with the user's table the prize
+is twice the fee, so a win gives the fee back and no more coins); a draw gives the fee back, a loss costs the fee and
+that many 트로피 as always; a won stadium match still brings its one 승리 팩. In a tournament its prizes have half the
+count (at least one) and half of each 트로피 milestone (`cupOffers(id, n, true)`; the run is stored with `bx: true`).
+The stadium cards, the confirm dialogs and the result say "절반". With no drafted team waiting the team section shows
+the 베스트 XI and keeps a "드래프트하러 가기" button.
 
 - **One 출전 per draft.** A finished drafted team (the latest result, then `save.history`) may enter ONE stadium match or
   ONE tournament; `league.used` remembers the teams that went (by `at`, the newest `USED_MAX` 40). The 베스트 XI does not

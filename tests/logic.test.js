@@ -5598,6 +5598,115 @@ test('store: one tab trades at a time (tradeLock) - another tab is told, renewal
 // Runner + report
 // ---------------------------------------------------------------------------
 
+// ---------------------------------------------------------------------------
+// 자동 베스트 XI (the user's requests of 2026-12-20, DEC-0018)
+// ---------------------------------------------------------------------------
+
+test('자동 베스트 XI: the strongest lineup of the 도감, each card id in one slot, kept there by syncBestXI', () => {
+  const s0 = L.newSave();
+  assert.deepEqual(L.syncBestXI(s0), { changed: false, before: 0, after: 0 });
+  assert.equal(L.autoBestXISlots(s0, '321'), null, 'an empty 도감 fills nothing');
+  assert.equal(L.autoBestXISlots(s0, 'nope'), null);
+
+  // a 도감 of every card: 7 different ids, each of its slot's position, never worse than the top cards by OVR
+  const all = L.newSave();
+  for (const c of db.cards) L.addCopy(all, c.id);
+  for (const fid of D.FORMATION_IDS) {
+    const f = D.FORMATIONS[fid];
+    const slots = L.autoBestXISlots(all, fid);
+    assert.equal(slots.length, 7);
+    assert.equal(new Set(slots).size, 7, `${fid}: no card id twice`);
+    slots.forEach((id, i) => assert.equal(db.byId[id].pos, f.slots[i].pos));
+    assert.deepEqual(L.autoBestXISlots(all, fid), slots, 'the same 도감 gives the same lineup');
+    // the plain "best OVR per position" lineup is never better
+    const used = new Set();
+    const plain = f.slots.map((sl) => {
+      const c = db.cards.filter((x) => x.pos === sl.pos && !used.has(x.id)).sort((a, b) => b.ovr - a.ovr)[0];
+      used.add(c.id);
+      return c.id;
+    });
+    assert.ok(L.bestXIStats(all, fid, slots).rating >= L.bestXIStats(all, fid, plain).rating);
+    // no single other card of the 도감 makes it better
+    const base = L.bestXIStats(all, fid, slots).rating;
+    for (let i = 0; i < 7; i++) {
+      for (const c of db.cards) {
+        if (c.pos !== f.slots[i].pos || slots.includes(c.id)) continue;
+        const t = slots.slice();
+        t[i] = c.id;
+        assert.ok(L.bestXIStats(all, fid, t).rating <= base);
+      }
+    }
+  }
+
+  // the user's case: one 강화한 card stood in two slots; sync leaves it in one, and a second sync changes nothing
+  const mfs = db.cards.filter((c) => c.pos === 'MF').sort((a, b) => b.ovr - a.ovr);
+  all.enh = { [mfs[0].id]: 1 };
+  all.copies[mfs[0].id] = 3;   // copies do not let the same id stand twice
+  const f321 = D.FORMATIONS['321'];
+  const auto = L.autoBestXISlots(all, '321');
+  const dup = auto.slice();
+  f321.slots.forEach((sl, i) => { if (sl.pos === 'MF') dup[i] = mfs[0].id; });
+  assert.ok(new Set(dup).size < 7);
+  all.bestXI = { formation: '321', slots: dup.slice(), at: 5 };
+  const r = L.syncBestXI(all);
+  assert.equal(r.changed, true);
+  assert.equal(r.before, L.bestXIStats(all, '321', dup).rating);
+  assert.deepEqual(all.bestXI, { formation: '321', slots: auto, at: 5 }, 'formation and at stay');
+  assert.equal(all.bestXI.slots.filter((id) => id === mfs[0].id).length, 1);
+  assert.equal(r.after, L.bestXIView(all).stats.rating);
+  assert.deepEqual(L.syncBestXI(all), { changed: false, before: r.after, after: r.after });
+  // the same player in another edition is another card (another id): both may stand
+  const twoEditions = db.cards.filter((c) => c.pos === 'MF' && db.cards.some((x) => x.id !== c.id && x.pos === 'MF' && x.name === c.name));
+  if (twoEditions.length) {
+    const name = twoEditions.sort((a, b) => b.ovr - a.ovr)[0].name;
+    const s = L.newSave();
+    for (const c of db.cards) if (c.pos !== 'MF' || c.name === name) L.addCopy(s, c.id);
+    const sl = L.autoBestXISlots(s, '321');
+    const mine = sl.filter((id) => db.byId[id].name === name);
+    assert.equal(mine.length, 2, 'two cards of one player');
+    assert.equal(new Set(mine).size, 2, 'with different ids');
+  }
+
+  // 강화 changes the lineup at once: stars on a weaker card lift it in
+  const weak = mfs[mfs.length - 1];
+  const before = L.autoBestXISlots(all, '321');
+  assert.ok(!before.includes(weak.id));
+  all.enh[weak.id] = L.ENH_MAX;
+  if (L.enhancedOvr(all, weak.id) > L.enhancedOvr(all, mfs[2].id)) {
+    assert.equal(L.syncBestXI(all).changed, true);
+    assert.ok(all.bestXI.slots.includes(weak.id));
+  }
+
+  // too few cards of a position (a first draft of repeated cards): the card stands twice rather than not at all
+  const few = L.newSave();
+  L.startDraft(few, '321', TODAY);
+  const gk = db.cards.find((c) => c.pos === 'GK'), df = db.cards.find((c) => c.pos === 'DF'), mf = db.cards.find((c) => c.pos === 'MF'), fw = db.cards.find((c) => c.pos === 'FW');
+  few.current.slots = f321.slots.map((sl) => ({ GK: gk, DF: df, MF: mf, FW: fw })[sl.pos].id);
+  assert.ok(L.finishDraft(few, TODAY));
+  assert.equal(L.syncBestXI(few).changed, false);
+  assert.deepEqual(L.bestXIView(few).slots, few.current ? [] : f321.slots.map((sl) => ({ GK: gk, DF: df, MF: mf, FW: fw })[sl.pos].id));
+  // a second DF card comes in: it takes one of the repeated slots
+  const df2 = db.cards.find((c) => c.pos === 'DF' && c.id !== df.id);
+  L.addCopy(few, df2.id);
+  assert.equal(L.syncBestXI(few).changed, true);
+  assert.equal(L.bestXIView(few).slots.filter((id) => id === df2.id).length, 1);
+
+  // formation: the automatic lineup of the other formation, previewed and applied; a formation the 도감 cannot fill refuses
+  const pv = L.autoBestXIPreview(all, '231');
+  assert.equal(pv.ok, true);
+  assert.deepEqual(pv.slots, L.autoBestXISlots(all, '231'));
+  assert.equal(L.autoBestXIPreview(all, '321').slots.join(), all.bestXI.slots.join(), 'the formation it has: as it is');
+  const set = L.setAutoBestXIFormation(all, '231');
+  assert.deepEqual(set, { ok: true, before: L.bestXIStats(all, '321', L.autoBestXISlots(all, '321')).rating, after: pv.stats.rating, reason: '' });
+  assert.deepEqual(all.bestXI, { formation: '231', slots: pv.slots, at: 5 });
+  assert.equal(L.syncBestXI(all).changed, false);
+  assert.deepEqual(L.autoBestXIPreview(all, 'zz'), { ok: false, formation: null, slots: null, stats: null, reason: '없는 포메이션이에요' });
+  assert.equal(L.autoBestXIPreview(s0, '231').reason, '아직 베스트 XI가 없어요. 드래프트를 먼저 완성해 주세요.');
+  // a synced save still round-trips byte for byte
+  const stored = JSON.stringify(all);
+  assert.equal(JSON.stringify(L.migrate(JSON.parse(stored))), stored);
+});
+
 let failed = 0;
 for (const [name, fn] of tests) {
   try {

@@ -763,6 +763,126 @@ export function setBestXIFormation(save, formationId) {
   return { ok: true, before, after: p.stats.rating, reason: '' };
 }
 
+// ---------------------------------------------------------------------------
+// 자동 베스트 XI (the user's requests of 2026-12-20: "베스트 11은 자동으로 정해지게", and one 강화한 card standing in
+// two slots was "문제"; DEC-0018). The lineup is no longer the player's to arrange: for the formation the
+// 베스트 XI has, it is the strongest lineup the 도감 gives, each card in ONE slot. A card stands twice only
+// when the 도감 has too few cards of that position (a first draft of repeated cards). The game keeps
+// save.bestXI.slots at that lineup (syncBestXI: the shell calls it whenever the save may have changed -
+// a new card, a 강화, a card sold); the formation stays the player's choice (setAutoBestXIFormation).
+// replaceBestXI / bestXIFormationPreview / setBestXIFormation above are the older, manual rules: the game
+// no longer calls them.
+// "Strongest": the best cards of each position by 베스트 XI OVR (stars included), then single changes -
+// another 도감 card into a slot, or two players of one position changing places - as long as one makes the
+// team better: a higher rating, then a higher average OVR + chemistry bonus (what it plays with), then more chemistry. The same 도감, stars and
+// formation always give the same lineup.
+// ---------------------------------------------------------------------------
+
+const lineupPower = (st) => st.avg + st.chemBonus;   // what the team plays with (league.teamPower), unrounded
+const lineupBetter = (a, b) => a.rating > b.rating
+  || (a.rating === b.rating && (lineupPower(a) > lineupPower(b) + 1e-9
+    || (Math.abs(lineupPower(a) - lineupPower(b)) <= 1e-9 && a.chem > b.chem)));
+
+/** Cards of the 도감 per position of `f`, best 베스트 XI OVR first (ties: card order): { [pos]: [ids] }. */
+function autoPools(save, f) {
+  const owned = ownedIds(save).map(cardOf).filter(Boolean);
+  const pools = {};
+  for (const sl of f.slots) {
+    if (pools[sl.pos]) continue;
+    pools[sl.pos] = owned.filter((c) => fits(c.pos, sl.pos))
+      .map((c, i) => ({ id: c.id, ovr: enhancedOvr(save, c.id), i }))
+      .sort((a, b) => (b.ovr - a.ovr) || (a.i - b.i)).map((x) => x.id);
+  }
+  return pools;
+}
+
+/**
+ * The automatic 베스트 XI lineup of this 도감 in `formationId` (see above): [7 card ids], or null when the
+ * formation is unknown or the 도감 has no card at all for one of its positions.
+ */
+export function autoBestXISlots(save, formationId) {
+  const formation = formationOf(formationId);
+  if (!formation || !isObj(save)) return null;
+  const f = FORMATIONS[formation];
+  const pools = autoPools(save, f);
+  const slots = Array(7).fill(null);
+  const used = new Set();
+  for (let i = 0; i < 7; i++) {
+    const pool = pools[f.slots[i].pos];
+    if (!pool.length) return null;
+    const id = pool.find((x) => !used.has(x)) || pool[0];
+    slots[i] = id;
+    used.add(id);
+  }
+  let cur = bestXIStats(save, formation, slots);
+  for (let pass = 0; pass < 12; pass++) {
+    let moved = false;
+    for (let i = 0; i < 7; i++) {
+      for (const id of pools[f.slots[i].pos]) {
+        if (slots.includes(id)) continue;
+        const t = slots.slice();
+        t[i] = id;
+        const st = bestXIStats(save, formation, t);
+        if (lineupBetter(st, cur)) { slots[i] = id; cur = st; moved = true; }
+      }
+      for (let j = i + 1; j < 7; j++) {
+        if (f.slots[j].pos !== f.slots[i].pos || slots[i] === slots[j]) continue;
+        const t = slots.slice();
+        t[i] = slots[j];
+        t[j] = slots[i];
+        const st = bestXIStats(save, formation, t);
+        if (lineupBetter(st, cur)) { slots[i] = t[i]; slots[j] = t[j]; cur = st; moved = true; }
+      }
+    }
+    if (!moved) break;
+  }
+  return slots;
+}
+
+/**
+ * Puts the 베스트 XI at its automatic lineup: { changed, before, after } (the 베스트 XI ratings; all 0 before
+ * the first draft). Nothing changes when it already stands there, or when the 도감 cannot fill the formation.
+ */
+export function syncBestXI(save) {
+  const v = bestXIView(save);
+  if (!v) return { changed: false, before: 0, after: 0 };
+  const before = v.stats.rating;
+  const slots = autoBestXISlots(save, v.formation);
+  if (!slots || slots.every((id, i) => id === v.slots[i])) return { changed: false, before, after: before };
+  save.bestXI.slots = slots;
+  return { changed: true, before, after: bestXIStats(save, v.formation, slots).rating };
+}
+
+/**
+ * The automatic 베스트 XI in another formation, without changing anything: the shape and the reasons of
+ * bestXIFormationPreview, with autoBestXISlots as the lineup (the current formation: its lineup as it is).
+ */
+export function autoBestXIPreview(save, formationId) {
+  const formation = formationOf(formationId);
+  const v = bestXIView(save);
+  const no = (reason) => ({ ok: false, formation, slots: null, stats: null, reason });
+  if (!v) return no(BX_MSG.none);
+  if (!formation) return no(BX_MSG.formation);
+  if (formation === v.formation) return { ok: true, formation, slots: v.slots, stats: v.stats, reason: '' };
+  const slots = autoBestXISlots(save, formation);
+  if (!slots) {
+    const pools = autoPools(save, FORMATIONS[formation]);
+    const sl = FORMATIONS[formation].slots.find((x) => !pools[x.pos].length);
+    return no(BX_MSG.missing(sl ? sl.pos : ''));
+  }
+  return { ok: true, formation, slots, stats: bestXIStats(save, formation, slots), reason: '' };
+}
+
+/** Switches the 베스트 XI to another formation with the lineup autoBestXIPreview shows: setBestXIFormation's result. */
+export function setAutoBestXIFormation(save, formationId) {
+  const v = bestXIView(save);
+  const before = v ? v.stats.rating : 0;
+  const p = autoBestXIPreview(save, formationId);
+  if (!p.ok) return { ok: false, before, after: before, reason: p.reason };
+  if (p.formation !== v.formation) save.bestXI = { formation: p.formation, slots: p.slots.slice(), at: v.at };
+  return { ok: true, before, after: p.stats.rating, reason: '' };
+}
+
 /**
  * The 베스트 XI milestones (SPEC 3.12b; DEC-0014 added 97 · 100 · 105 · 110 · 115 · 119): achievements
  * computed from the current 베스트 XI rating, 강화 included.

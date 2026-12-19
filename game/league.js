@@ -135,6 +135,38 @@ export function finishedTeams(save) {
   return out;
 }
 
+// The 베스트 XI plays too (the user's request of 2026-12-20: "요거 베스트 XI도 되게", "단 보상은 반으로 줄어듬"):
+// any number of times, for half of what a win gives (prize coins, 트로피, a cup's milestones and prize counts).
+// A loss costs what it always costs, and a won stadium match still brings its one 승리 팩.
+/** The 베스트 XI's `at` among the teams that can play: never a drafted team's (those are times). */
+export const BESTXI_AT = -1;
+/** Half of a prize, rounded up (a prize of 0 stays 0). */
+export function halfPrize(n) {
+  return Math.ceil(Math.max(0, Number(n) || 0) / 2);
+}
+/** Half of a prize count, at least one. */
+const halfCount = (n) => Math.max(1, Math.floor((Number(n) || 0) / 2));
+
+/** The 베스트 XI as a team that can play: { at: BESTXI_AT, formation, ids, rating, power, used: false, bestxi: true, label } or null. */
+export function bestXITeam(save) {
+  let v = null;
+  try { v = isObj(save) ? L.bestXIView(save) : null; } catch { v = null; }
+  if (!v || !validIds(v.slots)) return null;
+  const rating = Number(v.stats && v.stats.rating) || 0;
+  return {
+    at: BESTXI_AT, formation: v.formation, ids: v.slots.slice(), rating,
+    power: teamPower(save, v.formation, v.slots).power, used: false, bestxi: true, label: `베스트 XI · 평점 ${rating}`,
+  };
+}
+
+/** Every team that can play now: the drafted teams that have not played yet (newest first), then the 베스트 XI. */
+export function entryTeams(save) {
+  const out = finishedTeams(save).filter((t) => !t.used);
+  const bx = bestXITeam(save);
+  if (bx) out.push(bx);
+  return out;
+}
+
 /** The newest finished team that has not played yet, or null. */
 export function openTeam(save) {
   return finishedTeams(save).find((t) => !t.used) || null;
@@ -256,6 +288,7 @@ export function specialNow(save, now) {
 
 function findTeam(save, at) {
   const n = Number(at);
+  if (n === BESTXI_AT) return bestXITeam(save);
   return Number.isFinite(n) ? finishedTeams(save).find((t) => t.at === n) || null : null;
 }
 function markUsed(g, at) {
@@ -276,7 +309,8 @@ function earned(save, n) {
 const publicMatch = (m) => ({ gf: m.goals.DT, ga: m.goals.OP, pk: m.pk ? [m.pk.DT, m.pk.OP] : null, winner: m.winner, scorers: m.scorers, mom: m.mom });
 
 /**
- * One match at a stadium ('s1'..'s9') or at the special open now ('x1'..'x4') with the finished team `at`.
+ * One match at a stadium ('s1'..'s9') or at the special open now ('x1'..'x4') with the finished team `at`
+ * (BESTXI_AT = the 베스트 XI: it is not used up, and a win gives half the prize coins and half the 트로피; `half` says so).
  * Refusals { ok: false, reason }: '없는 경기장이에요' · '지금 열린 스페셜 경기장이 아니에요' · '출전할 팀이 없어요. 드래프트를
  * 먼저 마쳐 주세요' · '이 팀은 이미 출전했어요' · the lock text · '코인이 부족해요'. Nothing changes on a refusal.
  * Else the whole result is settled in the save and returned:
@@ -315,9 +349,11 @@ export function playStadium(save, at, id, rng = Math.random, now) {
   const fee = st.fee;
   let coins = 0;
   let trophies = 0;
+  const half = !!t.bestxi;
+  const prize = half ? halfPrize(def.coins) : def.coins;
   if (result === 'W') {
-    coins = def.coins - fee;
-    trophies = def.trophies;
+    coins = prize - fee;
+    trophies = half ? halfPrize(def.trophies) : def.trophies;
   } else if (result === 'L') {
     coins = -fee;
     trophies = -Math.min(g.tr, def.fee);
@@ -326,7 +362,7 @@ export function playStadium(save, at, id, rng = Math.random, now) {
   if (coins > 0) earned(save, coins);
   g.tr = Math.max(0, g.tr + trophies);
   g.stat.p += 1;
-  if (result === 'W') { g.stat.w += 1; g.stat.won += def.coins; g.stat.paid += fee; }
+  if (result === 'W') { g.stat.w += 1; g.stat.won += prize; g.stat.paid += fee; }
   else if (result === 'L') { g.stat.l += 1; g.stat.paid += fee; }
   else g.stat.d += 1;
 
@@ -351,7 +387,7 @@ export function playStadium(save, at, id, rng = Math.random, now) {
   // a win brings a pack of the stadium's league into the 보관함, if a slot is free
   const pack = result === 'W' ? addWinPack(save, def.lv, now) : null;
 
-  markUsed(g, t.at);
+  if (!half) markUsed(g, t.at);
   pushLog(g, { t: toDate(now).getTime(), k: kind, id: def.id, opp: opp.squad, r: result, gf: m.goals.DT, ga: m.goals.OP, pk: m.pk ? [m.pk.DT, m.pk.OP] : null, dc: coins, dt: trophies });
   L.noteLeagueMatch(save, result === 'W', now);
 
@@ -359,7 +395,7 @@ export function playStadium(save, at, id, rng = Math.random, now) {
     ok: true, kind, def, twist,
     team: { at: t.at, formation: t.formation, ids: t.ids.slice(), power: mine.power, stars: mine.stars, players: mine.team.players },
     opp: { squad: opp.squad, lab: opp.lab, short: opp.short, label: opp.label, power: opp.power, players: opp.team.players },
-    match: publicMatch(m), result, fee, coins, trophies,
+    match: publicMatch(m), result, fee, coins, trophies, half, prize,
     before, after: leagueInfo(save), promoted, relegated, shieldUsed, pack,
   };
 }
@@ -437,37 +473,40 @@ const cupDef = (id) => CUPS.find((c) => c.id === id) || null;
 /**
  * The three prizes a cup offers at offer number `n` (0, 1, 2, ...: a 갱신 or a finished run moves to the next):
  * [{ kind: 'card', cardId, name, tier, n, text } · { kind: 'pack', grade, n, text } · { kind: 'item', key, n, text }]
- * in round order, with its 트로피 milestone in `mile`. Deterministic in (cup id, n).
+ * in round order, with its 트로피 milestone in `mile`. Deterministic in (cup id, n). half = as the 베스트 XI gets them:
+ * the same prizes with half the count (at least one) and half the milestone.
  */
-export function cupOffers(cupId, n = 0) {
+export function cupOffers(cupId, n = 0, half = false) {
   const def = cupDef(cupId);
   if (!def) return [];
   const rng = mulberry32(hashStr(`${def.id}:offer:${Math.max(0, Math.trunc(Number(n)) || 0)}`));
   return def.prizes.map((p, i) => {
-    const mile = def.miles[i];
+    const mile = half ? halfPrize(def.miles[i]) : def.miles[i];
+    const cntOf = (x) => (half ? halfCount(x) : x);
     if (p.kind === 'card') {
       const pool = DB.cards.filter((c) => c.tier === p.tier);
       const c = pool[Math.min(pool.length - 1, Math.floor(rng() * pool.length))];
-      return { kind: 'card', cardId: c.id, name: c.name, label: c.label, tier: p.tier, n: p.n, mile, text: `${c.name} ${c.label} (${TIER_NAME[p.tier]}) ${p.n}장` };
+      return { kind: 'card', cardId: c.id, name: c.name, label: c.label, tier: p.tier, n: cntOf(p.n), mile, text: `${c.name} ${c.label} (${TIER_NAME[p.tier]}) ${cntOf(p.n)}장` };
     }
-    if (p.kind === 'pack') return { kind: 'pack', grade: p.grade, n: p.n, mile, text: `${PACK_NAME[p.grade - 1]} ${p.n}개` };
+    if (p.kind === 'pack') return { kind: 'pack', grade: p.grade, n: cntOf(p.n), mile, text: `${PACK_NAME[p.grade - 1]} ${cntOf(p.n)}개` };
     const [key, cnt] = p.pick[Math.min(p.pick.length - 1, Math.floor(rng() * p.pick.length))];
-    return { kind: 'item', key, n: cnt, mile, text: `${ITEM_NAME[key]} ${cnt}${ITEM_UNIT[key]}` };
+    return { kind: 'item', key, n: cntOf(cnt), mile, text: `${ITEM_NAME[key]} ${cntOf(cnt)}${ITEM_UNIT[key]}` };
   });
 }
 
 const offerNo = (g, cupId) => Math.max(0, Math.trunc(Number(g.cups[cupId])) || 0);
 
-/** The tournament in progress: { def, at, formation, ids, won, round (1..3, the next one), roundName, offers, power } or null. */
+/** The tournament in progress: { def, at, bx (the 베스트 XI's run: half prizes), formation, ids, won, round (1..3, the next one), roundName, offers, power } or null. */
 export function cupRun(save) {
   const g = isObj(save) && isObj(save.league) ? save.league : null;
   const run = g && isObj(g.run) ? g.run : null;
   const def = run ? cupDef(run.cup) : null;
   if (!def || !validIds(run.ids)) return null;
   const won = Math.max(0, Math.min(CUP_ROUNDS.length - 1, Math.trunc(Number(run.won)) || 0));
+  const bx = run.bx === true;
   return {
-    def, at: run.at, formation: run.formation, ids: run.ids.slice(), won, round: won + 1, roundName: CUP_ROUNDS[won],
-    offers: cupOffers(def.id, run.n), power: teamPower(save, run.formation, run.ids).power,
+    def, at: run.at, bx, formation: run.formation, ids: run.ids.slice(), won, round: won + 1, roundName: CUP_ROUNDS[won],
+    offers: cupOffers(def.id, run.n, bx), power: teamPower(save, run.formation, run.ids).power,
   };
 }
 
@@ -475,7 +514,7 @@ export function cupRun(save) {
  * Every cup with its state: [{ ...def, open, lockText, canPay, running, offers, refreshCost, refreshFree }].
  * refreshFree = today's free 갱신 is still there; refreshCost = what a paid one costs.
  */
-export function cupList(save, now) {
+export function cupList(save, now, half = false) {
   const g = lg(save);
   const run = cupRun(save);
   const today = L.todayKey(now);
@@ -485,7 +524,7 @@ export function cupList(save, now) {
     const running = !!run && run.def.id === def.id;
     return {
       ...def, open: !lock, lockText: lock, canPay: coins >= def.fee, running,
-      offers: running ? run.offers : cupOffers(def.id, offerNo(g, def.id)),
+      offers: running ? run.offers : cupOffers(def.id, offerNo(g, def.id), half),
       refreshCost: Math.round(def.fee * CUP_REFRESH_SHARE), refreshFree: g.freeRefresh !== today,
     };
   });
@@ -534,8 +573,12 @@ export function startCup(save, at, cupId, rng = Math.random, now) { // eslint-di
   addCoins(save, -def.fee);
   g.stat.paid += def.fee;
   g.stat.cp += 1;
-  markUsed(g, t.at);
-  g.run = { cup: def.id, at: t.at, n: offerNo(g, def.id), formation: t.formation, ids: t.ids.slice(), won: 0, seed: newSeed(rng) };
+  if (t.bestxi) {
+    g.run = { cup: def.id, at: 0, n: offerNo(g, def.id), formation: t.formation, ids: t.ids.slice(), won: 0, seed: newSeed(rng), bx: true };
+  } else {
+    markUsed(g, t.at);
+    g.run = { cup: def.id, at: t.at, n: offerNo(g, def.id), formation: t.formation, ids: t.ids.slice(), won: 0, seed: newSeed(rng) };
+  }
   return { ok: true, run: cupRun(save) };
 }
 
@@ -583,7 +626,8 @@ export function playCupRound(save, rng = Math.random, now) {
   g.stat.p += 1;
   if (won) {
     g.stat.w += 1;
-    trophies = def.miles[k] - (k > 0 ? def.miles[k - 1] : 0);
+    const mile = (i) => (run.bx ? halfPrize(def.miles[i]) : def.miles[i]);
+    trophies = mile(k) - (k > 0 ? mile(k - 1) : 0);
     g.tr += trophies;
     prize = grant(save, run.offers[k], r);
     promoted = promote(g);
@@ -606,7 +650,7 @@ export function playCupRound(save, rng = Math.random, now) {
     ok: true, def, round: k + 1, roundName: CUP_ROUNDS[k],
     team: { at: run.at, formation: run.formation, ids: run.ids.slice(), power: mine.power, stars: mine.stars, players: mine.team.players },
     opp: { squad: opp.squad, lab: opp.lab, short: opp.short, label: opp.label, power: opp.power, players: opp.team.players },
-    match: publicMatch(m), won, prize, trophies, done, champion,
+    match: publicMatch(m), won, prize, trophies, half: run.bx, done, champion,
     before, after: leagueInfo(save), promoted,
   };
 }

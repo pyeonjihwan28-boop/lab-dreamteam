@@ -154,7 +154,7 @@ function normLog(raw) {
 }
 
 /**
- * The tournament in progress: { cup, at, n, formation, ids, won, seed } or null. formation / ids are checked
+ * The tournament in progress: { cup, at, n, formation, ids, won, seed } (+ bx: true when the 베스트 XI plays it) or null. formation / ids are checked
  * by the caller's `teamOk(formation, ids)` (logic.js knows the cards), which returns the clean ids or null.
  */
 function normRun(raw, teamOk) {
@@ -166,10 +166,12 @@ function normRun(raw, teamOk) {
   if (!ids) return null;
   const won = int(get(raw, 'won'), 0, 0, CUP_ROUNDS.length);
   if (won >= CUP_ROUNDS.length) return null; // a finished run is never stored
-  return {
+  const out = {
     cup, at: int(get(raw, 'at'), 0, 0, COUNT_MAX), n: int(get(raw, 'n'), 0, 0, COUNT_MAX),
     formation: String(formation), ids, won, seed: int(get(raw, 'seed'), 0, 0, 0xffffffff),
   };
+  if (get(raw, 'bx') === true) out.bx = true;
+  return out;
 }
 
 /**

@@ -683,6 +683,96 @@ test('bot careers: 3 drafts a day for 30 days, nobody gets stuck', () => {
   }
 });
 
+test('the 베스트 XI plays any number of times for half the rewards (the user\'s request of 2026-12-20)', () => {
+  const s0 = L.newSave();
+  assert.equal(G.bestXITeam(s0), null, 'no 베스트 XI before the first draft');
+  assert.deepEqual(G.entryTeams(s0), []);
+  assert.equal(G.playStadium(s0, G.BESTXI_AT, 's1', seeded(1), NOW).reason, '출전할 팀이 없어요. 드래프트를 먼저 마쳐 주세요');
+  assert.equal(G.halfPrize(50), 25); assert.equal(G.halfPrize(75), 38); assert.equal(G.halfPrize(0), 0);
+
+  const base = L.newSave();
+  const res = finish(base, TEAM_KH01, tick());
+  const bx = G.bestXITeam(base);
+  assert.equal(bx.at, G.BESTXI_AT); assert.equal(bx.bestxi, true); assert.equal(bx.used, false);
+  assert.deepEqual(bx.ids, L.bestXIView(base).slots);
+  assert.equal(bx.label, `베스트 XI · 평점 ${L.bestXIView(base).stats.rating}`);
+  assert.deepEqual(G.entryTeams(base).map((t) => t.at), [res.at, G.BESTXI_AT], 'drafted teams first, then the 베스트 XI');
+  base.coins = 1000;
+  base.league.tr = 400;
+  for (const want of ['W', 'D', 'L']) {
+    const s = clone(base);
+    const r = G.playStadium(s, G.BESTXI_AT, 's2', seeded(seedFor(s, G.BESTXI_AT, 's2', want)), NOW);
+    assert.equal(r.result, want); assert.equal(r.half, true); assert.equal(r.fee, 250); assert.equal(r.prize, 250);
+    if (want === 'W') {
+      assert.equal(r.coins, 0); assert.equal(s.coins, 1000); assert.equal(r.trophies, 250); assert.equal(s.league.tr, 650);
+      assert.equal(s.league.stat.won, 250); assert.equal(s.league.stat.paid, 250);
+      assert.equal(r.pack && r.pack.got, true, 'a win still brings its 승리 팩');
+    } else if (want === 'D') {
+      assert.equal(r.coins, 0); assert.equal(r.trophies, 0);
+    } else {
+      assert.equal(r.coins, -250); assert.equal(r.trophies, -250, 'a loss costs what it always costs');
+    }
+    // the 베스트 XI is not used up, and the drafted team is still waiting
+    assert.deepEqual(s.league.used, []);
+    assert.deepEqual(G.entryTeams(s).map((t) => t.at), [res.at, G.BESTXI_AT]);
+    assert.equal(G.playStadium(s, G.BESTXI_AT, 's1', seeded(3), NOW).ok, true, 'again');
+  }
+  // a drafted team still gets the whole prize and is used up
+  const s = clone(base);
+  const full = G.playStadium(s, res.at, 's2', seeded(seedFor(s, res.at, 's2', 'W')), NOW);
+  assert.equal(full.half, false); assert.equal(full.coins, 250); assert.equal(full.trophies, 500);
+  assert.deepEqual(G.entryTeams(s).map((t) => t.at), [G.BESTXI_AT]);
+  // 트로피만 (x4): half the trophies
+  assert.equal(G.halfPrize(T.SPECIALS.find((x) => x.id === 'x4').trophies), 45000);
+
+  // tournaments: half the count of each prize (at least one) and half of each milestone
+  for (const def of T.CUPS) {
+    const whole = G.cupOffers(def.id, 3);
+    const half = G.cupOffers(def.id, 3, true);
+    whole.forEach((o, i) => {
+      assert.equal(half[i].kind, o.kind);
+      if (o.kind === 'card') assert.equal(half[i].cardId, o.cardId, 'the same card');
+      if (o.kind === 'item') assert.equal(half[i].key, o.key);
+      assert.equal(half[i].n, Math.max(1, Math.floor(o.n / 2)));
+      assert.equal(half[i].mile, Math.ceil(o.mile / 2));
+      assert.ok(half[i].text.includes(String(half[i].n)));
+    });
+  }
+  const c = clone(base);
+  c.coins = 5000;
+  const st = G.startCup(c, G.BESTXI_AT, 't1', seeded(1), NOW);
+  assert.equal(st.ok, true); assert.equal(st.run.bx, true);
+  assert.equal(c.coins, 4900);
+  assert.deepEqual(c.league.used, [], 'the 베스트 XI is not used up by a tournament either');
+  assert.deepEqual(Object.keys(c.league.run), ['cup', 'at', 'n', 'formation', 'ids', 'won', 'seed', 'bx']);
+  assert.deepEqual(G.cupRun(c).offers, G.cupOffers('t1', 0, true));
+  assert.deepEqual(G.cupList(c, NOW, false).find((x) => x.id === 't1').offers, G.cupOffers('t1', 0, true), 'the running cup shows its own offers');
+  assert.deepEqual(G.cupList(base, NOW, true).find((x) => x.id === 't1').offers, G.cupOffers('t1', 0, true));
+  // the run survives a reload byte for byte, with its mark
+  const stored = JSON.stringify(c);
+  assert.equal(JSON.stringify(L.migrate(JSON.parse(stored))), stored);
+  assert.equal(L.migrate(JSON.parse(stored)).league.run.bx, true);
+  // win all three rounds: 25, +13, +37 = 75 = half of 150
+  let champion = null;
+  for (let seed = 1; seed < 3000 && !champion; seed++) {
+    const t = clone(c);
+    const tr0 = t.league.tr;
+    const got = [];
+    let r = null;
+    for (let k = 0; k < 3; k++) {
+      r = G.playCupRound(t, seeded(seed * 7 + k), NOW);
+      if (!r.won) break;
+      assert.equal(r.half, true);
+      got.push(r.trophies);
+      assert.equal(r.prize.n, G.cupOffers('t1', 0, true)[k].n);
+    }
+    if (r.champion) champion = { got, gained: t.league.tr - tr0 };
+  }
+  assert.ok(champion, 'a champion run');
+  assert.deepEqual(champion.got, [25, 13, 37]);
+  assert.equal(champion.gained, 75);
+});
+
 // ---------------------------------------------------------------------------
 
 let failed = 0;

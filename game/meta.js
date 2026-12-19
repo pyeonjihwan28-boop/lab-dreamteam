@@ -34,7 +34,7 @@ import * as league from './league.js'; // 경기장 리그: which finished teams
 const FUN_LINE = '포지션과 능력치는 대회 기록(골·MOM·결과)을 바탕으로 재미로 정한 값이에요.';
 const ODDS_NOTE = '카드 4장은 뽑힌 스쿼드 7명 중에서 나오고, 등급이 높을수록 덜 나와요. 한 번에 같은 카드가 두 장 나오지는 않아요.';
 const ODDS_FIRST = '첫 스핀 기준이에요. 진행 보장 때문에 마지막 한두 픽은 높은 등급이 조금 더 나올 수 있어요.';
-const ALBUM_HOW = '드래프트에서 뽑은 카드, 카드 팩, 오늘의 스카우트 카드가 모두 도감에 쌓이고, 베스트 XI에 넣을 수 있어요.';
+const ALBUM_HOW = '드래프트에서 뽑은 카드, 카드 팩, 오늘의 스카우트 카드가 모두 도감에 쌓이고, 강한 카드는 베스트 XI에 자동으로 들어가요.';
 const PER_PAGE = 48;
 
 // ---------------------------------------------------------------------------
@@ -289,10 +289,13 @@ function rewardToasts(app, lead, sum) {
 function ownLineHTML(n, level = 0) {
   // the second line is the card's 강화 단계 (the user's request of 2026-12-20: "도감에서 카드별 강화 등급도 뜨게"),
   // ★0 to ★5 on every owned card; a card not owned keeps an empty line of the same height, so rows stay aligned
-  if (!(n >= 1)) return '<p class="mt-alb-own is-none" aria-hidden="true">미보유</p><p class="mt-alb-enh is-none" aria-hidden="true">&nbsp;</p>';
+  if (!(n >= 1)) return '<p class="mt-alb-enh is-none" aria-hidden="true">&nbsp;</p><p class="mt-alb-own is-none" aria-hidden="true">미보유</p>';
   const lv = Math.max(0, Math.floor(num(level)));
-  return `<p class="mt-alb-own${n >= 2 ? ' is-multi' : ''}" aria-hidden="true">보유 <b>${fmt(n)}</b>장</p>`
-    + `<p class="mt-alb-enh${lv > 0 ? ' is-on' : ''}">강화 <b>★${fmt(lv)}</b><span class="sr-only">단계</span></p>`;
+  // the 강화한 card and the plain copies are told apart (the user's request of 2026-12-20: "도감에서도 다르게 분류하게
+  // 해"): of n copies one carries the stars, the others are 일반 사본 - the split the 거래소 already sells by
+  const plain = lv > 0 ? n - 1 : n;
+  return `<p class="mt-alb-enh${lv > 0 ? ' is-on' : ''}">강화 <b>★${fmt(lv)}</b><span class="sr-only">단계</span>${lv > 0 ? ' <span class="mt-alb-n">1장</span>' : ''}</p>`
+    + `<p class="mt-alb-own${plain >= 2 ? ' is-multi' : ''}${plain ? '' : ' is-zero'}">일반 <b>${fmt(plain)}</b>장</p>`;
 }
 
 // ---------------------------------------------------------------------------
@@ -386,7 +389,7 @@ function brush(cls = '') {
 // 도감 (album)
 // ---------------------------------------------------------------------------
 
-const alb = { lab: '', edition: '', pos: '', tier: '', q: '', owned: false, sort: 'ovr', page: 0 };
+const alb = { lab: '', edition: '', pos: '', tier: '', q: '', owned: false, enh: false, sort: 'ovr', page: 0 };
 const SORTS = [
   { id: 'ovr', name: 'OVR 높은 순' },
   { id: 'lab', name: '연구실 순' },
@@ -402,6 +405,7 @@ function albumList(app) {
     && (!alb.pos || c.pos === alb.pos)
     && (!alb.tier || c.tier === alb.tier)
     && (!alb.owned || logic.has(save, c.id))
+    && (!alb.enh || !!enhOf(app, c.id))
     && (!q || c.name.includes(q)));
   const byLab = (a, b) => LAB_ORDER[a.lab] - LAB_ORDER[b.lab];
   const byEd = (a, b) => edRank(a.edition) - edRank(b.edition);
@@ -421,7 +425,7 @@ function albumList(app) {
 }
 
 function filtersActive() {
-  return !!(alb.lab || alb.edition || alb.pos || alb.tier || alb.q.trim() || alb.owned);
+  return !!(alb.lab || alb.edition || alb.pos || alb.tier || alb.q.trim() || alb.owned || alb.enh);
 }
 
 function albumBandHTML(app) {
@@ -483,6 +487,7 @@ function albumFiltersHTML(app) {
       <select id="alb-sort" aria-label="정렬">${sortOpts}</select></label>
     <div class="mt-fctl">
       <label class="switch mt-owned"><input type="checkbox" id="alb-owned"${alb.owned ? ' checked' : ''}><span>보유만</span></label>
+      <label class="switch mt-owned mt-enh-only"><input type="checkbox" id="alb-enh"${alb.enh ? ' checked' : ''}><span>강화만</span></label>
       <button type="button" class="btn btn-ghost btn-sm mt-reset" data-act="alb-reset"${filtersActive() ? '' : ' disabled'}>초기화</button>
     </div>
   </div>`;
@@ -550,7 +555,7 @@ function albumRender(root, params, app) {
   const el = mount(root, 'mt-album', `
     ${headHTML('도감', 'COLLECTION')}
     <section class="mt-band on-green mt-alb-band" id="mt-alb-band" aria-label="도감 수집 현황">${albumBandHTML(app)}</section>
-    <p class="mt-alb-how">${esc(ALBUM_HOW)} <span class="mt-alb-how-x">같은 카드는 사본으로 쌓이고, 카드마다 아래에 <b class="mt-own-inline">보유 2장</b>처럼 가진 장수가 보여요. 아직 없는 카드는 <b class="mt-own-inline is-none">미보유</b>예요.</span></p>
+    <p class="mt-alb-how">${esc(ALBUM_HOW)} <span class="mt-alb-how-x">같은 카드는 사본으로 쌓이고, 카드마다 아래에 강화한 카드(<b class="mt-own-inline">강화 ★1 1장</b>)와 일반 사본(<b class="mt-own-inline">일반 2장</b>)이 따로 보여요. 아직 없는 카드는 <b class="mt-own-inline is-none">미보유</b>예요.</span></p>
     <p class="mt-fun">${esc(FUN_LINE)}</p>
     ${albumFiltersHTML(app)}
     <div class="mt-alb-tools">
@@ -577,7 +582,7 @@ function albumRender(root, params, app) {
     if (tools && tools.scrollIntoView) tools.scrollIntoView({ block: 'start', behavior: isFast(app) ? 'auto' : 'smooth' });
   };
   const resetFilters = () => {
-    Object.assign(alb, { lab: '', edition: '', pos: '', tier: '', q: '', owned: false, page: 0 });
+    Object.assign(alb, { lab: '', edition: '', pos: '', tier: '', q: '', owned: false, enh: false, page: 0 });
     for (const id of ['alb-lab', 'alb-edition', 'alb-pos', 'alb-tier']) {
       const s = el.querySelector(`#${id}`);
       if (s) s.value = '';
@@ -586,6 +591,8 @@ function albumRender(root, params, app) {
     if (q) q.value = '';
     const o = el.querySelector('#alb-owned');
     if (o) o.checked = false;
+    const eo = el.querySelector('#alb-enh');
+    if (eo) eo.checked = false;
     draw();
   };
 
@@ -633,6 +640,10 @@ function albumRender(root, params, app) {
         draw();
       } else if (t.id === 'alb-owned') {
         alb.owned = !!t.checked;
+        alb.page = 0;
+        draw();
+      } else if (t.id === 'alb-enh') {
+        alb.enh = !!t.checked;
         alb.page = 0;
         draw();
       }
@@ -721,7 +732,7 @@ function cardDetailHTML(app, id, o = {}) {
     });
     return `<div class="mt-cd-ed${cur ? ' is-cur' : ''}">${has ? withCopies(inner, copiesOf(app, x.id)) : inner}</div>`;
   }).join('');
-  const copyNote = copies >= 2 ? '같은 카드 사본 포함 · 베스트 XI에 넣을 수 있어요' : '베스트 XI에 넣을 수 있어요';
+  const copyNote = copies >= 2 ? '같은 카드 사본 포함 · 강하면 베스트 XI에 자동으로 들어가요' : '강하면 베스트 XI에 자동으로 들어가요';
   // a card that just came in through 카드 선택권 wears NEW in its detail (o.fresh)
   const fresh = !!o.fresh;
 
@@ -1318,7 +1329,7 @@ async function buyFeat(app, cardId, redraw) {
     en: "TODAY'S SCOUT",
     items: [{ id: cardId, isNew, copies, note: isNew ? '새 카드 · 도감에 들어갔어요' : `도감 ×${fmt(copies)} · 한 장 더` }],
     summary: isNew
-      ? `${c.name} 카드를 영입했어요. 베스트 XI에 넣을 수 있어요.`
+      ? `${c.name} 카드를 영입했어요. 강하면 베스트 XI에 자동으로 들어가요.`
       : `${c.name} 카드를 영입했어요. 도감에 한 장 더 쌓였어요 (${fmt(copies)}장).`,
     actions: [{ label: '확인', kind: 'primary', value: 'ok' }],
   });
@@ -1497,10 +1508,9 @@ function bestHTML(app, best) {
 }
 
 /**
- * 베스트 XI band (the user's rule, 2026-12-18): the highest-rated team of every draft so far, any
- * formation; tap a player to swap in any 도감 card of that position (the same card may stand in
- * several slots) or to open its 강화. (The 베스트 XI does not play in the 경기장 리그: drafted teams do, with
- * the same stars.) Every number is the 베스트 XI's (logic.bestXIView: enhanced OVRs, no 99 cap); the
+ * 베스트 XI band: since 2026-12-20 the lineup is automatic (logic.syncBestXI: the strongest cards of the
+ * 도감, each in one slot); tap a player to open its card detail with the 강화 panel. The 베스트 XI plays in the
+ * 경기장 리그 too, for half the rewards. Every number is the 베스트 XI's (logic.bestXIView: enhanced OVRs, no 99 cap); the
  * players show their stars.
  */
 function bestXIHTML(app, view, best) {
@@ -1526,12 +1536,12 @@ function bestXIHTML(app, view, best) {
       <div class="mt-bx-line"><p class="mt-slant"><span>평균 ${Math.round(num(ts.avg))}</span><i>/</i><span>케미 ${num(ts.chem)} (+${num(ts.chemBonus)})</span><i>/</i><span>${esc(f.name)}</span></p>${formBtn}</div>
       ${bxGoalHTML(app)}
       ${lineupHTML(app, f.id, ids, true)}
-      <p class="mt-bx-note">지금까지 드래프트한 팀 중 평점이 가장 높은 팀이에요. 더 높은 팀을 뽑으면 자동으로 바뀌고, 선수를 누르면 <b>도감 카드 ${fmt(owned)}장</b> 중 같은 포지션 카드로 바꾸거나 강화할 수 있어요. 같은 카드를 여러 자리에 넣어도 돼요.</p>
+      <p class="mt-bx-note">도감 카드 <b>${fmt(owned)}장</b> 중 가장 강한 카드로 자동으로 정해져요. 같은 카드는 한 자리에만 들어가고, 새 카드를 얻거나 강화하면 바로 바뀌어요. 선수를 누르면 카드 정보와 강화를 볼 수 있어요.</p>
       <div class="mt-best-cup mt-bx-acts">
         <button type="button" class="btn btn-dark mt-cup-go" data-act="stadium">${ico('stadium', 20)}<span>경기장 리그</span></button>
         <button type="button" id="bx-copy" class="btn btn-ghost mt-bx-copy" data-act="bx-copy">${ico('copy', 20)}<span>베스트 XI 복사</span></button>
       </div>
-      <p class="mt-bx-sub"><span class="mt-bx-prac">경기장에는 드래프트한 팀이 나가요. 강화한 카드는 그 별로 뛰어요</span>${bestLine}</p>
+      <p class="mt-bx-sub"><span class="mt-bx-prac">경기장에는 드래프트한 팀과 베스트 XI가 나가요. 베스트 XI로 나가면 보상은 절반이에요</span>${bestLine}</p>
     </div>
     <div class="mt-best-pitch">${ui.pitchHTML(f.id, ids, { db: app.db, links: ts.links, interactive: true, enh })}</div>
   </section>`;
@@ -1647,7 +1657,7 @@ function bxBandClick(app, e, redraw) {
 // only on confirm. A formation the 도감 cannot fill shows logic's reason ("도감에 미드필더 카드가 없어요").
 // ---------------------------------------------------------------------------
 
-const canChangeFormation = () => typeof logic.bestXIFormationPreview === 'function' && typeof logic.setBestXIFormation === 'function';
+const canChangeFormation = () => typeof logic.autoBestXIPreview === 'function' && typeof logic.setAutoBestXIFormation === 'function';
 
 /** "FW 2 · MF 1 · DF 3" (GK left out: every formation has one). */
 function formationLine(fid) {
@@ -1668,7 +1678,7 @@ function bxFormationPreviews(app, view) {
       continue;
     }
     let p = null;
-    try { p = logic.bestXIFormationPreview(app.save, fid); } catch (err) { console.error(err); }
+    try { p = logic.autoBestXIPreview(app.save, fid); } catch (err) { console.error(err); }
     if (!isObj(p)) p = { ok: false, reason: '이 포메이션은 지금 미리 볼 수 없어요' };
     else if (p.ok && (!Array.isArray(p.slots) || p.slots.length < 7)) p = { ok: false, reason: p.reason || '이 포메이션은 지금 미리 볼 수 없어요' };
     out[fid] = p;
@@ -1754,7 +1764,7 @@ async function bxFormationDialog(app, redraw) {
   let sel = okAlts.length ? okAlts.reduce((b, fid) => (pvRating(pv[fid]) > pvRating(pv[b]) ? fid : b), okAlts[0]) : (alts[0] || view.formation);
   const node = document.createElement('div');
   node.className = 'mt-dlg mt-bxf';
-  node.innerHTML = `<p class="mt-bxf-lead">포메이션을 바꾸면 포지션이 맞는 지금 선수는 그대로 두고, 빈 자리는 도감에서 가장 좋은 카드로 채워요. 강화한 카드는 강화한 OVR 그대로예요.</p>
+  node.innerHTML = `<p class="mt-bxf-lead">포메이션을 바꾸면 그 포메이션에서 가장 강한 도감 카드로 자동으로 채워져요. 같은 카드는 한 자리에만 들어가고, 강화한 카드는 강화한 OVR 그대로예요.</p>
     <div class="mt-bxf-opts" role="group" aria-label="포메이션">${FORMATION_IDS.filter((fid) => pv[fid]).map((fid) => bxfOptionHTML(fid, pv[fid], before, fid === sel)).join('')}</div>
     <div class="mt-bxf-body" id="bxf-prev" aria-live="polite"></div>`;
   let goBtn = null;
@@ -1797,7 +1807,7 @@ async function bxFormationDialog(app, redraw) {
   if (v !== 'go' || !canGo()) return;
   const fid = sel;
   let res = null;
-  try { res = logic.setBestXIFormation(app.save, fid); } catch (err) { console.error(err); }
+  try { res = logic.setAutoBestXIFormation(app.save, fid); } catch (err) { console.error(err); }
   if (!res || !res.ok) {
     sfx(app, 'error');
     app.toast((res && res.reason) || '포메이션을 바꾸지 못했어요', { kind: 'bad' });
@@ -1818,89 +1828,21 @@ async function bxFormationDialog(app, redraw) {
 }
 
 /**
- * Swap dialog for one 베스트 XI slot: every 도감 card of that position (any source, with its copies),
- * with the team rating each would give. A card already standing in another slot can go here too.
- * Cards with 강화 stars show them and their enhanced OVR; the card in the slot has a "강화" button
- * that opens its card detail (the 강화 panel), then the band redraws with the new numbers.
+ * A player of the 베스트 XI: its card detail (with the 강화 panel). The lineup itself is automatic
+ * (logic.syncBestXI, 2026-12-20), so there is nothing to swap; a 강화 may change it, and the band redraws.
  */
 async function bestXISwap(app, slotIdx, redraw) {
   const view = logic.bestXIView(app.save);
   if (!view) return;
-  const f = FORMATIONS[view.formation];
-  const pos = f.slots[slotIdx] ? f.slots[slotIdx].pos : '';
-  const posName = POS_NAME[pos] || pos;
-  const cur = app.db.byId[view.slots[slotIdx]];
-  const cands = (logic.bestXICandidates(app.save, slotIdx) || []).filter((c) => c && app.db.byId[c.id]);
-  const elsewhere = new Set(view.slots.filter((id, i) => id && i !== slotIdx));
-  const node = document.createElement('div');
-  node.className = 'mt-dlg mt-swap';
-  const curEnh = cur ? enhOf(app, cur.id) : null;
-  const canEnh = !!cur && logic.has(app.save, cur.id);
-  const curHTML = cur
-    ? `<div class="mt-swap-cur"><span class="mt-swap-thumb">${ui.cardHTML(cur, { size: 'xs', enh: curEnh })}</span>`
-      + `<span class="mt-swap-cur-t">지금 <b>${esc(cur.name)}</b>${curEnh ? ` ${ui.starsHTML(curEnh.level, { cls: 'mt-swap-st' })}` : ''} · OVR ${num(curEnh ? curEnh.ovr : cur.ovr)} · ${esc(posName)} 자리 · 팀 평점 <b>${num(view.stats.rating)}</b></span>`
-      + (canEnh ? `<button type="button" class="btn btn-ghost btn-sm mt-swap-enh" data-bx-enh="${esc(cur.id)}" aria-label="${esc(cur.name)} 강화 (카드 정보 열기)">${ico('star', 18)}<span>강화</span></button>` : '')
-      + '</div>'
-    : '';
-  const how = cands.length
-    ? `<p class="mt-swap-how">도감에 있는 ${esc(posName)} 카드 <b>${fmt(cands.length)}장</b> · 팀 평점이 높은 순이에요</p>`
-    : '';
-  const list = cands.length
-    ? `<ul class="mt-swap-list">${cands.map((c) => {
-        const card = app.db.byId[c.id];
-        const lab = LAB[card.lab];
-        const d = num(c.delta);
-        const n = Math.max(1, Math.floor(num(c.copies, copiesOf(app, c.id))));
-        const also = elsewhere.has(c.id);
-        const meta = [lab ? lab.short : '', card.label].filter(Boolean).join(' · ');
-        const e = enhOf(app, c.id);
-        const ovrSay = e ? `OVR ${num(c.ovr, e.ovr)} (강화 ${e.level}단계, 기본 ${card.ovr})` : `OVR ${num(card.ovr)}`;
-        return `<li><button type="button" class="mt-swap-item" data-bx-pick="${esc(c.id)}" aria-label="${esc(card.name)} ${esc(ovrSay)}, 도감에 ${n}장${also ? ', 다른 자리에도 있어요' : ''}, 넣으면 팀 평점 ${num(c.rating)}">
-          <span class="mt-swap-thumb">${ui.cardHTML(card, { size: 'xs', enh: e })}</span>
-          <span class="mt-swap-txt"><span class="mt-swap-name"><b>${esc(card.name)}</b>${e ? ui.starsHTML(e.level, { cls: 'mt-swap-st', label: false }) : ''}${n >= 2 ? `<span class="mt-copies-inline" aria-hidden="true">×${fmt(n)}</span>` : ''}</span><small>${esc(meta)}</small>${also ? '<small class="mt-swap-also">다른 자리에도 있어요</small>' : ''}</span>
-          <span class="mt-swap-r">팀 평점 <b>${num(c.rating)}</b> <em class="${d > 0 ? 'is-up' : d < 0 ? 'is-down' : ''}">${d > 0 ? '+' : ''}${d}</em></span>
-        </button></li>`;
-      }).join('')}</ul>`
-    : `<div class="mt-empty mt-empty-sm"><p class="mt-empty-t">이 자리에 넣을 다른 도감 카드가 없어요</p>
-        <p class="mt-empty-d">${esc(posName)} 카드를 드래프트, 카드 팩, 오늘의 스카우트로 모으면 도감에 쌓이고, 이 자리에 넣을 수 있어요.</p></div>`;
-  node.innerHTML = curHTML + how + list;
-  const actions = cands.length
-    ? [{ label: '닫기', kind: 'ghost', value: null }]
-    : [{ label: '상점 가기', kind: 'primary', value: 'shop' }, { label: '닫기', kind: 'ghost', value: null }];
-  const v = await app.dialog({
-    title: '베스트 XI 교체', en: 'BEST XI', body: node, wide: true, actions,
-    onOpen: (d, close) => d.addEventListener('click', (e) => {
-      const b = e.target.closest('[data-bx-pick]');
-      if (b) { close(`pick:${b.dataset.bxPick}`); return; }
-      const x = e.target.closest('[data-bx-enh]');
-      if (x) close(`enh:${x.dataset.bxEnh}`);
-    }),
-  });
-  if (v === 'shop') { app.go('shop'); return; }
-  if (typeof v === 'string' && v.startsWith('enh:')) {
-    // 강화 of the card in this slot: its card detail (the 강화 panel), then the band shows the new numbers
-    // and the keyboard focus goes back to that slot
-    sfx(app, 'click');
-    await modals.card(app, v.slice(4));
-    redraw();
-    const ae = document.activeElement;
-    const slotBtn = document.querySelector(`.mt-bx [data-slot="${slotIdx}"]`);
-    if (slotBtn && (!ae || ae === document.body || !ae.isConnected || !ae.closest('.mt-bx'))) {
-      try { slotBtn.focus({ preventScroll: true }); } catch (err) { /* ignore */ }
-    }
-    return;
-  }
-  if (typeof v !== 'string' || !v.startsWith('pick:')) return;
-  const res = logic.replaceBestXI(app.save, slotIdx, v.slice(5));
-  if (!res || !res.ok) {
-    sfx(app, 'error');
-    app.toast(res?.reason || '바꿀 수 없어요', { kind: 'bad' });
-    return;
-  }
-  sfx(app, 'place');
-  app.commit();
+  const id = view.slots[slotIdx];
+  if (!app.db.byId[id]) return;
+  await modals.card(app, id);
   redraw();
-  app.toast(`베스트 XI 팀 평점 ${res.before} → ${res.after}`, { kind: res.after >= res.before ? 'good' : 'info' });
+  const ae = document.activeElement;
+  const slotBtn = document.querySelector(`.mt-bx [data-slot="${slotIdx}"]`);
+  if (slotBtn && (!ae || ae === document.body || !ae.isConnected || !ae.closest('.mt-bx'))) {
+    try { slotBtn.focus({ preventScroll: true }); } catch (err) { /* ignore */ }
+  }
 }
 
 function emptyRecordsHTML(app) {
@@ -2636,22 +2578,6 @@ function packOddsModal(app, grade = 1) {
 // could raise right now, and the way to the 도감 and the shop).
 // ---------------------------------------------------------------------------
 
-/** Slots of the 베스트 XI whose best 도감 candidate would raise the team rating. */
-function bxUpgrades(app, view) {
-  if (!view) return 0;
-  let n = 0;
-  for (let i = 0; i < 7; i++) {
-    try {
-      const c = logic.bestXICandidates(app.save, i);
-      if (Array.isArray(c) && c.length && num(c[0].delta) > 0) n += 1;
-    } catch (err) {
-      console.error(err);
-      return 0;
-    }
-  }
-  return n;
-}
-
 function bxCollectionHTML(app, view) {
   const save = app.save;
   const db = app.db;
@@ -2665,17 +2591,14 @@ function bxCollectionHTML(app, view) {
     const c = db.byId[id];
     if (c && c.pos in byPos) byPos[c.pos] += 1;
   }
-  const up = bxUpgrades(app, view);
-  const tip = !view
-    ? ''
-    : up
-      ? `<p class="mt-bxc-tip is-up">${ico('star', 18)}<span>지금 도감 카드로 평점을 올릴 수 있는 자리가 <b>${up}곳</b> 있어요. 위의 선수를 눌러 보세요.</span></p>`
-      : `<p class="mt-bxc-tip">${ico('check', 18)}<span>지금 도감 카드로는 이 팀이 가장 좋아요. 드래프트와 카드 팩으로 더 좋은 카드를 모아 보세요.</span></p>`;
+  const tip = view
+    ? `<p class="mt-bxc-tip">${ico('check', 18)}<span>베스트 XI는 지금 도감에서 가장 강한 카드로 자동으로 정해져 있어요. 드래프트와 카드 팩으로 더 좋은 카드를 모으면 바로 들어가요.</span></p>`
+    : '';
   return `<div class="mt-bxc">
     <p class="mt-bxc-fig"><span>수집 <b>${fmt(owned)}</b>/${db.total}</span><i aria-hidden="true">/</i><span>카드 총 <b>${fmt(all)}</b>장</span></p>
     <ul class="mt-bxc-pos" aria-label="포지션별 도감 카드">${['FW', 'MF', 'DF', 'GK'].map((p) => `<li><b class="mt-pos">${p}</b><span>${esc(POS_NAME[p] || '')}</span><em>${fmt(byPos[p])}<small>장</small></em></li>`).join('')}</ul>
     ${tip}
-    <p class="mt-sub">${esc(ALBUM_HOW)} 베스트 XI의 선수를 누르면 같은 포지션의 도감 카드로 바꿀 수 있어요.</p>
+    <p class="mt-sub">${esc(ALBUM_HOW)}</p>
     <p class="mt-bxc-enh">${ico('star', 18)}<span>같은 카드 사본이 모이면 <b>강화</b>할 수 있어요. 별 하나마다 등급만큼 OVR이 올라 베스트 XI 평점이 99를 넘을 수도 있어요. 선수를 누른 뒤 <b>강화</b>, 또는 도감에서 카드를 눌러 보세요.</span></p>
     <div class="mt-bxc-acts">
       <button type="button" class="btn btn-primary" data-act="album">${ico('album', 20)}<span>도감 보기</span></button>

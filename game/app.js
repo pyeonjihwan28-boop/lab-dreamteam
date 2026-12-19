@@ -587,6 +587,9 @@ function go(viewId, params = {}) {
   }
   const id = VIEW_IDS.includes(viewId) ? viewId : 'lobby';
   const view = views[id] || null;
+  if (syncBestXI()) {
+    try { store.save(save); } catch (err) { console.error('[shell] store.save', err); }
+  }
   current = view;
   currentParams = params && typeof params === 'object' ? params : {};
   app.viewId = id;
@@ -693,7 +696,14 @@ function announce(fresh) {
   }
 }
 
+// The 베스트 XI is always the strongest lineup of the 도감 (logic.syncBestXI, 2026-12-20): put it there whenever
+// the save may have changed - before every commit and before every screen. true = the lineup changed.
+function syncBestXI() {
+  try { return !!L.syncBestXI(save).changed; } catch (err) { console.error('[shell] syncBestXI', err); return false; }
+}
+
 function commit() {
+  syncBestXI();
   let fresh = [];
   try { fresh = takeNewCompletions(); } catch (err) { console.error('[shell] missions', err); }
   try { store.save(save); } catch (err) { console.error('[shell] store.save', err); }

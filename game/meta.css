@@ -1812,3 +1812,7 @@
   .mt-mis.has-items .mt-mis-rw { justify-content: flex-start; }
   .mt-mis-title { margin-left: 0; }
 }
+
+/* 도감 grid: the 강화한 card and the plain copies on two lines (2026-12-20) */
+.mt-alb-n { font-weight: 700; font-size: 13px; color: var(--mt-paper, #fbf8ee); }
+.mt-alb-own.is-zero { color: #8a918c; font-weight: 700; background: none; box-shadow: none; }

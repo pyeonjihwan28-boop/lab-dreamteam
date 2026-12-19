@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>연구실 드림팀 기획 문서</title>
-<meta name="claude:search" content="축구 스쿼드 드래프트 카드 게임 「연구실 드림팀」의 게임 기획 문서(GDD)다. 비전, 디자인 필러, 코어 루프와 메타 루프, 카드 거래 시스템, 결정 기록 17건을 읽고, 첫 화면의 미정 사항 목록과 루프 도식에서 각 절로 건너갈 수 있다. 대회 포스터처럼 초록 띠에 굵은 검은 글씨를 쓰고, 확정·현재·가설·미정 상태 태그가 붙어 있다. 기획서, 디자인 문서, game design document라고도 한다.">
+<meta name="claude:search" content="축구 스쿼드 드래프트 카드 게임 「연구실 드림팀」의 게임 기획 문서(GDD)다. 비전, 디자인 필러, 코어 루프와 메타 루프, 카드 거래 시스템, 결정 기록 18건을 읽고, 첫 화면의 미정 사항 목록과 루프 도식에서 각 절로 건너갈 수 있다. 대회 포스터처럼 초록 띠에 굵은 검은 글씨를 쓰고, 확정·현재·가설·미정 상태 태그가 붙어 있다. 기획서, 디자인 문서, game design document라고도 한다.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="data:,">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -1120,7 +1120,7 @@ table.stack{font-size:15px}
 <section class="doc doc-decisions" id="decisions" aria-labelledby="decisions-title">
 <header class="band"><div class="wrap">
 <h2 id="decisions-title">Decision Log — 결정 기록</h2>
-<p class="meta"><span><b>기록</b> 17건 · Accepted 16 · Proposed 1</span>
+<p class="meta"><span><b>기록</b> 18건 · Accepted 17 · Proposed 1</span>
 <span><b>폴더</b> <code>docs/99-decisions/</code></span></p>
 </div></header>
 <div class="wrap docbody">
@@ -1283,8 +1283,11 @@ table.stack{font-size:15px}
 </div>
 </details>
 <details class="dec" id="dec-0004">
-<summary><h3 class="dh"><span class="dn">DEC-0004</span> <span class="dt">한 팀에 같은 카드를 여러 번 쓸 수 있다</span></h3><span class="dm"><span class="tag st-acc"><span class="vh">Status:&nbsp;</span>Accepted</span><span class="dd"><span class="vh">Date:&nbsp;</span>2026-12-17</span></span></summary>
+<summary><h3 class="dh"><span class="dn">DEC-0004</span> <span class="dt">한 팀에 같은 카드를 여러 번 쓸 수 있다</span></h3><span class="dm"><span class="tag st-acc"><span class="vh">Status:&nbsp;</span>Accepted</span><span class="tag st-note">일부 대체 (2026-12-20)</span><span class="dd"><span class="vh">Date:&nbsp;</span>2026-12-17</span></span></summary>
 <div class="decbody">
+<div class="part intro"><div class="body">
+<blockquote><p><strong>일부 대체 (2026-12-20):</strong> 베스트 XI에서는 같은 카드 ID가 한 자리에만 선다 → <a href="#dec-0018" class="nw">DEC-0018</a>. 드래프트 팀에는 이 결정이 그대로다.</p></blockquote>
+</div></div>
 <section class="part" aria-labelledby="dec-0004-context">
 <h4 id="dec-0004-context">Context</h4>
 <div class="body">
@@ -2195,6 +2198,68 @@ table.stack{font-size:15px}
 
 </div>
 </details>
+<details class="dec" id="dec-0018">
+<summary><h3 class="dh"><span class="dn">DEC-0018</span> <span class="dt">베스트 XI는 자동으로 정해지고, 경기장에도 나간다</span></h3><span class="dm"><span class="tag st-acc"><span class="vh">Status:&nbsp;</span>Accepted</span><span class="dd"><span class="vh">Date:&nbsp;</span>2026-12-20</span></span></summary>
+<div class="decbody">
+<section class="part" aria-labelledby="dec-0018-context">
+<h4 id="dec-0018-context">Context</h4>
+<div class="body">
+<ul>
+<li>베스트 XI는 드래프트한 팀 중 가장 높은 팀이었고, 선수를 눌러 도감 카드로 직접 바꿨다. 같은 카드를 여러 자리에 넣을 수 있었다(<a href="#dec-0004" class="nw">DEC-0004</a>).</li>
+<li>경기장에는 드래프트한 팀만, 한 번씩 나갔다(<a href="#dec-0016" class="nw">DEC-0016</a>).</li>
+<li>사용자 요청(2026-12-20):
+<ul>
+<li>출전할 팀이 없는 화면을 보여 주며 &quot;요거 베스트 XI도 되게&quot;, &quot;단 보상은 반으로 줄어듬&quot;</li>
+<li>같은 강화 카드가 두 자리에 선 화면을 보여 주며 &quot;실제로 전종우 1강화는 하난데 2개다 채워지는 문제&quot;</li>
+<li>&quot;베스트 11은 자동으로 정해지게&quot;</li>
+<li>&quot;같은 카드라는건 말그대로 카드의 고유 ID가 같다는 말이야&quot;</li>
+</ul></li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="dec-0018-decision">
+<h4 id="dec-0018-decision">Decision</h4>
+<div class="body">
+<ul>
+<li>베스트 XI는 자동이다. 지금 포메이션에서 도감 카드로 만들 수 있는 가장 강한 라인업이 된다.
+<ul>
+<li>카드 ID 하나는 한 자리에만 선다. 사본이 여러 장이어도 같다. 같은 선수의 다른 에디션은 ID가 달라서 함께 설 수 있다.</li>
+<li>새 카드를 얻거나, 강화하거나, 카드를 팔면 바로 다시 정해진다. 예전 저장의 겹친 카드는 불러올 때 풀린다.</li>
+<li>포메이션은 여전히 사용자가 고른다. 선수를 누르면 카드 정보(강화)가 열린다. 직접 교체는 없앴다.</li>
+</ul></li>
+<li>베스트 XI도 경기장, 스페셜 경기장, 토너먼트에 나간다. 횟수 제한이 없다.
+<ul>
+<li>이기면 상금 코인과 트로피를 절반만 받는다(올림). 비기면 입장료를 돌려받고, 지면 입장료와 그만큼의 트로피를 잃는 것은 같다.</li>
+<li>토너먼트는 보상 개수(최소 1)와 트로피 단계가 절반이다.</li>
+<li>경기장 승리 팩은 그대로 한 개다.</li>
+</ul></li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="dec-0018-calls-made-while-building">
+<h4 id="dec-0018-calls-made-while-building">Calls made while building</h4>
+<div class="body">
+<ul>
+<li>&quot;보상 절반&quot;은 화면에 보이는 상금(코인, 트로피)의 절반으로 읽었다. 상금이 입장료의 두 배라서, 베스트 XI로 이기면 코인은 본전이다. 코인은 드래프트한 팀으로만 번다. 횟수 제한이 없는 팀이 코인을 끝없이 벌지 못하게 하는 쪽이기도 하다 <span class="nw"><span class="tag t-hyp"><span class="vh">[</span>가설: 사용자 확인 필요<span class="vh">]</span></span>.</span></li>
+<li>&quot;가장 강한&quot;은 팀 평점, 그다음 평균 OVR + 케미 보너스(경기에서 쓰는 힘), 그다음 케미 순서다.</li>
+<li>드래프트 팀에는 같은 카드를 여러 번 쓸 수 있다(DEC-0004 그대로). 베스트 XI만 바뀌었다.</li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="dec-0018-consequences">
+<h4 id="dec-0018-consequences">Consequences</h4>
+<div class="body">
+<ul>
+<li>같은 카드 반복이 없어져서 베스트 XI 최고 평점이 내려갔다. 모든 카드 ★5 기준 121에서 117(3-1-2)이 됐다.</li>
+<li>평점 119 목표(칭호 &quot;정점의 감독&quot;, 카드 선택권 3장)는 지금 닿을 수 없다. 낮출지는 사용자가 정한다 <span class="nw"><span class="tag t-open"><span class="vh">[</span>미정<span class="vh">]</span></span>.</span></li>
+<li><a href="#doc-peak-and-fun">정점과 재미</a>의 숫자는 반복 허용 기준이라 다시 재야 한다 <span class="nw"><span class="tag t-open"><span class="vh">[</span>미정<span class="vh">]</span></span>.</span></li>
+<li>수동 교체 횟수를 세던 플레이 데이터 H5는 더 늘지 않는다.</li>
+</ul>
+</div>
+</section>
+
+</div>
+</details>
 </div>
 </div>
 </section>
@@ -2305,7 +2370,7 @@ L6 Tasks             → 문서 밖 Issue / Backlog</code></pre>
 </div>
 </section>
 </main>
-<footer class="foot"><div class="wrap"><p>docs/ 폴더의 Markdown 문서 24개를 그대로 옮긴 페이지다. 가장 최근 업데이트 2026-12-19. <a href="#top">맨 위로</a></p></div></footer>
+<footer class="foot"><div class="wrap"><p>docs/ 폴더의 Markdown 문서 25개를 그대로 옮긴 페이지다. 가장 최근 업데이트 2026-12-20. <a href="#top">맨 위로</a></p></div></footer>
 <script>{
 const reveal = (id) => {
   const el = id && document.getElementById(id);

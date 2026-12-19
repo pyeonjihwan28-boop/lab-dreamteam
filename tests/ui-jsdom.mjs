@@ -184,7 +184,33 @@ check('draft result -> 이 팀으로 경기장 출전 -> a match is settled, sto
   t.snap('match-result');
   // the list again: this team is used
   t.click('#st-list'); await sleep(20);
-  assert.ok(t.$('#st-draft'), 'no team left');
+  assert.ok(t.$('#st-draft'), 'no drafted team left: the way to the draft stays');
+  // the 베스트 XI plays instead, any number of times, for half the rewards (2026-12-20)
+  assert.ok(t.$('.st-team.is-bx'), 'the 베스트 XI is the team that plays');
+  assert.match(t.$('.st-team').textContent, /베스트 XI · 평점 \d+/);
+  assert.match(t.$('#st-team-note').textContent, /몇 번이든 출전할 수 있어요.*보상은 절반/);
+  assert.equal(t.$('#st-team-sel'), null, 'one team: no picker');
+  assert.match(t.$('.st-card[data-id="s1"] .st-kv').textContent, /25.*25.*절반/, 's1 shows half of 50 + 50');
+  assert.match(t.$('.st-card[data-id="s2"] .st-kv').textContent, /250.*250.*절반/);
+  for (let k = 0; k < 2; k++) {
+    const before = t.stored();
+    t.click('.st-card[data-id="s1"] .st-go');
+    await sleep(20);
+    assert.match(t.d.querySelector('dialog[open]').textContent, /베스트 XI라서 보상은 절반이에요/);
+    await t.dialogOk();
+    if (t.$('#st-skip') && !t.$('#st-skip').hidden) { t.click('#st-skip'); await sleep(30); }
+    const now = t.stored();
+    assert.equal(now.league.stat.p, before.league.stat.p + 1);
+    assert.deepEqual(now.league.used, [res.at], 'the 베스트 XI is not used up');
+    const row = now.league.log[0];
+    if (row.r === 'W') {
+      assert.equal(row.dt, 25); assert.equal(now.coins - before.coins, 25 - Math.min(25, 25 * (before.coins >= 25)));
+      assert.match(t.$('.st-res-rows').textContent, /절반만 받았어요/);
+    }
+    assert.equal(t.$('#st-again'), null, 'no "다시 드래프트" as the main button after a 베스트 XI match');
+    t.click('#st-list'); await sleep(20);
+    assert.ok(t.$('.st-team.is-bx'), 'and it can go again');
+  }
   // a reload cannot undo it
   const t2 = await boot(t.stored());
   t2.click('#tile-stadium'); await sleep(20);
@@ -241,6 +267,29 @@ check('lobby with waiting teams, league movement on screen, records, tournament 
     const all = [...t.d.querySelectorAll('#mt-alb-grid .mt-alb-enh:not(.is-none)')];
     assert.ok(all.length > 0 && all.every((el) => /강화 ★[0-5]/.test(el.textContent)), 'owned cards show ★0-★5');
     assert.ok(on.every((el) => /★[1-5]/.test(el.textContent)));
+    // the 강화한 card and the plain copies are told apart: "강화 ★k 1장" over "일반 (copies - 1)장"
+    assert.ok(on.length > 0, 'this save has a starred card on the first page');
+    const st = t.stored();
+    for (const cell of cells) {
+      const id = cell.querySelector('[data-card]')?.dataset.card || cell.querySelector('[data-id]')?.dataset.id;
+      const own = cell.querySelector('.mt-alb-own');
+      if (own.classList.contains('is-none')) continue;
+      const starred = cell.querySelector('.mt-alb-enh').classList.contains('is-on');
+      assert.match(cell.querySelector('.mt-alb-enh').textContent, starred ? /강화 ★[1-5]\s*단계\s*1장/ : /강화 ★0/);
+      assert.match(own.textContent, /일반 \d+장/);
+      if (id && st.copies[id]) assert.equal(Number(own.textContent.replace(/\D/g, '')), st.copies[id] - (starred ? 1 : 0));
+    }
+    // 강화만: only the starred cards stay
+    const box = t.$('#alb-enh');
+    box.checked = true;
+    box.dispatchEvent(new t.w.Event('change', { bubbles: true }));
+    await sleep(30);
+    const left = t.d.querySelectorAll('#mt-alb-grid .mt-alb-cell');
+    assert.ok(left.length > 0 && left.length < cells.length);
+    assert.equal(t.d.querySelectorAll('#mt-alb-grid .mt-alb-enh.is-on').length, left.length);
+    t.click('[data-act="alb-reset"]'); await sleep(30);
+    assert.equal(t.$('#alb-enh').checked, false);
+    assert.equal(t.d.querySelectorAll('#mt-alb-grid .mt-alb-cell').length, cells.length);
   }
   t.click('#btn-home'); await sleep(30);
   assert.equal(t.view(), 'lobby');
@@ -248,7 +297,11 @@ check('lobby with waiting teams, league movement on screen, records, tournament 
   t.click('#tile-stadium'); await sleep(20);
   assert.equal(t.view(), 'stadium');
   assert.ok(t.$('#st-team-sel'), 'a team picker when several wait');
-  assert.equal(t.$('#st-team-sel').options.length, 3);
+  assert.equal(t.$('#st-team-sel').options.length, 4, 'three drafted teams and the 베스트 XI');
+  assert.match(t.$('#st-team-sel').options[3].textContent, /베스트 XI.*보상 절반/);
+  assert.equal(t.$('#st-team-sel').options[3].value, '-1');
+  assert.ok(!t.$('.st-team.is-bx'), 'a drafted team goes first');
+  assert.doesNotMatch(t.$('.st-card[data-id="s1"] .st-kv').textContent, /절반/);
   // pick the starred team and play s2 until a win promotes (new boot each time to try seeds is not possible: just play)
   t.$('#st-team-sel').value = String(r2.at);
   t.$('#st-team-sel').dispatchEvent(new t.w.Event('change', { bubbles: true }));
@@ -302,6 +355,38 @@ check('lobby with waiting teams, league movement on screen, records, tournament 
   assert.ok(!t.$('[data-cup]'));
   t.click('.mt-cup-go[data-act="stadium"]'); await sleep(20);
   assert.equal(t.view(), 'stadium');
+  assert.deepEqual(t.errors, []);
+  t.close();
+});
+
+check('자동 베스트 XI: a save with one card in two slots is put right at boot; a player opens its card, not a swap list', async () => {
+  const save = L.newSave();
+  finish(save, 'KH01', new Date(Date.now() - 86400000));
+  for (const c of D.buildDB().cards) L.addCopy(save, c.id);
+  const f = D.FORMATIONS[save.bestXI.formation];
+  const mf = f.slots.map((sl, i) => (sl.pos === 'MF' ? i : -1)).filter((i) => i >= 0);
+  const top = D.buildDB().cards.filter((c) => c.pos === 'MF').sort((a, b) => b.ovr - a.ovr)[0];
+  save.enh = { [top.id]: 1 };
+  for (const i of mf) save.bestXI.slots[i] = top.id;      // the user's screenshot: the ★1 card twice
+  assert.ok(new Set(save.bestXI.slots).size < 7);
+  const t = await boot(JSON.parse(JSON.stringify(save)));
+  const st = t.stored();
+  assert.equal(new Set(st.bestXI.slots).size, 7, 'stored without a repeated card');
+  assert.equal(st.bestXI.slots.filter((id) => id === top.id).length, 1);
+  assert.deepEqual(st.bestXI.slots, L.autoBestXISlots(st, st.bestXI.formation));
+  assert.equal(t.$('#lob-xi').querySelectorAll('.slot.is-filled, .slot.filled, [data-slot]').length >= 0, true);
+  t.click('#tile-bestxi'); await sleep(30);
+  assert.equal(t.view(), 'bestxi');
+  assert.match(t.$('.mt-bx-note').textContent, /가장 강한 카드로 자동으로 정해져요.*같은 카드는 한 자리에만/);
+  assert.doesNotMatch(t.$('#view').textContent, /여러 자리에 넣어도|도감 카드로 바꿀 수 있어요|바꾸거나/);
+  assert.match(t.$('.mt-bx-prac').textContent, /베스트 XI로 나가면 보상은 절반/);
+  t.click('.mt-bx [data-slot="0"]'); await sleep(40);
+  const dlg = t.d.querySelector('dialog[open]');
+  assert.ok(dlg, 'a dialog opens');
+  assert.equal(dlg.querySelector('.mt-swap-list'), null, 'no swap list');
+  assert.equal(dlg.querySelector('[data-bx-pick]'), null);
+  assert.ok(dlg.querySelector('.mt-cd'), 'the card detail');
+  noBad(dlg.textContent, 'card detail from the 베스트 XI');
   assert.deepEqual(t.errors, []);
   t.close();
 });

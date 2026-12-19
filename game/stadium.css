@@ -240,3 +240,8 @@
 .is-reduced-motion .st-goals li, .is-reduced-motion .st-res { animation: none; }
 
 .st-pack-wait { display: block; font: 700 13px/1.3 var(--f-body); color: var(--muted); }
+
+/* the 베스트 XI as the team that plays: half rewards (2026-12-20) */
+.st-half { font-style: normal; font-weight: 800; color: var(--gold, #ffd24a); }
+small.st-half { margin-left: 6px; padding: 1px 7px; border: 1px solid currentColor; border-radius: 999px; font-size: 13px; line-height: 1.4; }
+.st-team.is-bx > .btn { flex: none; }
