@@ -65,15 +65,15 @@ function penaltyPrize(res) {
 
 /* ---------- spin price (the user's rule of 2026-12-18: "스핀한번 하는데도 코인들게") ---------- */
 
-// logic.spinCost(save) -> { cost, free }: what the next spin of the reel (spin button or MOM ticket)
-// takes from save.coins; free when the player has fewer coins than that, so a draft is never blocked.
-// Rerolls never cost coins. null when this logic.js has no spin price (an older build): no price shown.
+// logic.spinCost(save) -> { cost, short }: what the next spin of the reel (spin button or MOM ticket)
+// takes from save.coins; short when the player has fewer coins than that: then there is no spin (it
+// was free until the user's "이거 무료 하지마" of 2026-12-19). Rerolls never cost coins. null when this logic.js has no spin price (an older build): no price shown.
 function spinPrice(save) {
   if (typeof L.spinCost !== 'function') return null;
   try {
     const r = L.spinCost(save);
     const cost = Math.round(Number(r && r.cost));
-    return cost > 0 ? { cost, free: !!(r && r.free) } : null;
+    return cost > 0 ? { cost, short: !!(r && r.short) } : null;
   } catch (err) {
     console.error('[draft] spinCost', err);
     return null;
@@ -895,27 +895,26 @@ class DraftScreen {
     const showSpin = (!cur.roll && !spinning) || this.busy === 'place' || (spinning && this.spinKind !== 'reroll');
     if (showSpin) {
       const mom = (save.inv && save.inv.mom) | 0;
-      // Every spin costs coins (spinCost), MOM-ticket spins too: "스핀 · [coin] 10", or "무료 스핀" and a
-      // line saying why when the player has fewer coins than the price. Rerolls show no coin price.
+      // Every spin costs coins (spinCost), MOM-ticket spins too: "스핀 · [coin] 10". With fewer coins than
+      // the price there is no spin: the button stays (pressing it says why) with a line under it.
+      // Rerolls show no coin price.
       const price = spinPrice(save);
-      const freeSpin = !!(price && price.free);
+      const shortSpin = !!(price && price.short) && !spinning;
       let label = '<span class="dr-spin-t">스핀</span>';
       if (spinning) label = '<span class="dr-spin-t">스핀 중</span>';
-      else if (freeSpin) label = '<span class="dr-spin-t">무료 스핀</span>';
       else if (price) label += costTagHTML(price.cost);
       // The note goes with the idle spin button only: it never moves the cards while they spin or fly.
-      const note = freeSpin && !busy;
+      const note = shortSpin && !busy;
       const momCost = !price ? ''
-        : freeSpin ? '<span class="dr-mom-c is-free">무료</span>'
-          : `<span class="dr-mom-c">${C.coinHTML(price.cost)}<span class="dr-sr">코인</span></span>`;
-      el.innerHTML = `<button type="button" id="dr-spin" class="btn btn-primary btn-lg dr-spinbtn${spinning ? ' is-spinning' : ''}${freeSpin ? ' is-free' : ''}" data-act="spin"${note ? ' aria-describedby="dr-free"' : ''}${busy ? ' disabled' : ''}>${ic('spin', 24)}${label}</button>`
+        : `<span class="dr-mom-c">${C.coinHTML(price.cost)}<span class="dr-sr">코인</span></span>`;
+      el.innerHTML = `<button type="button" id="dr-spin" class="btn btn-primary btn-lg dr-spinbtn${spinning ? ' is-spinning' : ''}${shortSpin ? ' is-short' : ''}" data-act="spin"${note ? ' aria-describedby="dr-free"' : ''}${shortSpin ? ' aria-disabled="true"' : ''}${busy ? ' disabled' : ''}>${ic('spin', 24)}${label}</button>`
         + (spinning
           ? '<button type="button" class="btn btn-ghost dr-skip" data-act="skip">바로 공개</button>'
           : mom > 0
             ? `<button type="button" id="dr-mom" class="btn btn-dark dr-mombtn${momCost ? ' has-cost' : ''}" data-act="mom"${busy ? ' disabled' : ''}><span class="dr-mom-t"><span class="mom-box">MOM</span> 스핀 (${mom})</span>${momCost}</button>`
             : '')
         + (note
-          ? `<p class="dr-free" id="dr-free">${ic('coin', 18)}<span>${esc(`코인이 ${fmt(price.cost)} 미만이라 이번 스핀은 무료예요`)}</span></p>`
+          ? `<p class="dr-free dr-short" id="dr-free">${ic('coin', 18)}<span>${esc(`코인이 ${fmt(price.cost)}개 있어야 스핀할 수 있어요. 출석, 미션, 쿠폰이나 경기장 승리로 모아 주세요`)}</span></p>`
           : '');
       return;
     }
@@ -980,6 +979,8 @@ class DraftScreen {
     if (!cur || cur.roll) return;
     if (mom && !(((save.inv && save.inv.mom) | 0) > 0)) return;
     const coinsBefore = Number(save.coins) || 0;
+    const price = spinPrice(save);
+    if (price && price.short) { this.sfx('error'); this.app.toast(`코인이 모자라요. 스핀 1번에 ${fmt(price.cost)}코인이에요`, { kind: 'bad' }); return; }
     const roll = L.spin(save, { mom });
     if (!roll) { this.sfx('error'); this.app.toast('지금은 스핀할 수 없어요', { kind: 'bad' }); return; }
     if ((Number(save.coins) || 0) < coinsBefore) this.sfx('pay'); // the spin's coins leave (ui-sound 'pay')
@@ -1688,6 +1689,7 @@ export function openFormationPicker(app) {
   const charm = (save.inv && save.inv.charm) | 0;
   // The spin price, said once before a draft starts (the spin button shows it on every spin).
   const each = spinCostEach(save);
+  const coinsNow = Math.max(0, Math.floor(Number(save.coins) || 0));
   const body = document.createElement('div');
   body.className = 'dr-fpick';
   body.innerHTML = `
@@ -1695,7 +1697,7 @@ export function openFormationPicker(app) {
     <div class="dr-fopts" role="group" aria-label="포메이션">
       ${D.FORMATION_IDS.map((fid) => formationOptionHTML(app, fid, fid === remembered, tag)).join('')}
     </div>
-    ${each > 0 ? `<p class="dr-fpick-cost">${ic('coin', 18)}<span>${esc(`스핀 1번에 ${fmt(each)}코인 · 한 판 ${fmt(each * SLOT_COUNT)}코인`)} <span class="dr-nowrap">(코인이 모자라면 무료)</span></span></p>` : ''}
+    ${each > 0 ? `<p class="dr-fpick-cost">${ic('coin', 18)}<span>${esc(`스핀 1번에 ${fmt(each)}코인 · 한 판 ${fmt(each * SLOT_COUNT)}코인`)}${coinsNow < each * SLOT_COUNT ? ` <span class="dr-nowrap dr-fpick-short">(지금 코인으로는 스핀 ${fmt(Math.floor(coinsNow / each))}번)</span>` : ''}</span></p>` : ''}
     ${charm > 0 ? `<p class="dr-fpick-note">${ic('charm', 18)}<span>행운 부적 1장이 자동으로 쓰여요 (보유 ${charm}장). 강한 스쿼드가 더 자주 나와요.</span></p>` : ''}`;
   let chosen = null;
   const p = app.dialog({

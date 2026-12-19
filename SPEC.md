@@ -267,7 +267,15 @@ match edition: `6:0 승`, `1:1 무`, `2:5 패` (this lab's goals first).
 - Spin price (the user's rule of 2026-12-18, "스핀한번 하는데도 코인들게", DEC-0012): `SPIN_COST = 10`
   coins (logic.js, a balance knob: tests read it, never copy it) per spin of the reel. Every `spin()`
   pays it, a MOM-ticket spin too (the ticket and the coins); `reroll()` never costs coins (the free
-  reroll or a 리롤 티켓 is its price). No dead end: `spinCost(save)` → `{ cost: SPIN_COST, free }`,
+  reroll or a 리롤 티켓 is its price).
+  **Changed 2026-12-19 (the user's "이거 무료 하지마"): a spin is never free.** `spinCost(save)` → `{ cost: SPIN_COST,
+  short }`, `short` = `save.coins < SPIN_COST` (junk coins read as short; never throws); `spin` then returns null and
+  changes nothing (a MOM ticket is kept). The draft waits until coins come from 출석, 미션, 쿠폰 or a stadium win. The spin
+  button stays, dimmed (`#dr-spin.is-short`, `aria-disabled`), with the line `p#dr-free.dr-short` "코인이 10개 있어야 스핀할 수
+  있어요…"; pressing it only says so. The formation picker says "스핀 1번에 10코인 · 한 판 70코인" and, with fewer than 70
+  coins, "(지금 코인으로는 스핀 n번)". The lobby line reads "스핀 1번에 10코인 · 지금은 코인이 모자라요". Wherever the text
+  below or later sections still describe a free spin ("무료 스핀", `free`, `.is-free`), this paragraph replaces it.
+  Before that date: No dead end: `spinCost(save)` → `{ cost: SPIN_COST, free }`,
   `free` = `save.coins < SPIN_COST` (junk coins read as free; never throws); a free spin deducts
   nothing, so a draft can never stop for lack of coins, and the UI says so (§4.7). The price is set on
   the coins before the spin and paid only when the spin returns a roll (a refused spin changes nothing);
@@ -1137,7 +1145,7 @@ export function clearNewIds(save, cardId?)                           // drop one
 export function setSetting(save, key, value)                         // 'sound' | 'fast' booleans, 'formation' id → true if applied
 export function startDraft(save, formationId, now)                   // current.spinSpent 0, startedAt = now ms, sawLegend false, freshIds [] (§3.6, §3.13b)
 export const SPIN_COST                                               // 10: coins one spin of the reel costs (§3.6; a balance knob, tests read it)
-export function spinCost(save)                                       // { cost: SPIN_COST, free }: free = save.coins < SPIN_COST (the next spin costs nothing); never throws
+export function spinCost(save)                                       // { cost: SPIN_COST, short }: short = save.coins < SPIN_COST (then spin() returns null; never free since 2026-12-19); never throws
 export function spin(save, { mom = false } = {}, rng)                // Roll | null; a roll has paid SPIN_COST from save.coins unless free (MOM spins too)
                                                                      // and added it to current.spinSpent; a refused spin (null) changes nothing
 export function canReroll(save); export function reroll(save, rng, now)  // Roll | null; never costs coins

@@ -293,6 +293,39 @@ check('an old save with 9경기 records loads, keeps its coins and cards, and it
   t.close();
 });
 
+check('no coins, no spin (never free): the draft waits, the button says why, coins bring it back', async () => {
+  const save = L.newSave();
+  save.coins = 5;
+  L.startDraft(save, '321', new Date());
+  const t = await boot(save);
+  assert.equal(t.view(), 'draft');
+  const btn = t.$('#dr-spin');
+  assert.ok(btn, 'the spin button');
+  assert.ok(btn.classList.contains('is-short'), 'marked short');
+  assert.ok(!/무료/.test(t.$('#view').textContent), 'nothing is called free');
+  assert.match(t.$('#dr-free').textContent, /코인이 10개 있어야/);
+  t.click('#dr-spin'); await sleep(60);
+  assert.equal(t.stored().coins, 5);
+  assert.equal(t.stored().current.roll, null, 'no cards came');
+  assert.equal(t.stored().current.spins, 0);
+  assert.deepEqual(t.errors, []);
+  t.close();
+  // the lobby line says the coins are short; the formation picker says how many spins the coins buy
+  const s2 = L.newSave();
+  s2.coins = 35;
+  const t2 = await boot(s2);
+  assert.equal(t2.view(), 'lobby');
+  assert.ok(!/무료/.test(t2.$('#lob-sub').textContent));
+  t2.click('#btn-start'); await sleep(60);
+  const dl = t2.d.querySelector('dialog[open]');
+  assert.ok(dl, 'the formation picker');
+  assert.match(dl.textContent, /한 판 70코인/);
+  assert.match(dl.textContent, /스핀 3번/);
+  assert.ok(!/무료/.test(dl.querySelector('.dr-fpick-cost').textContent));
+  assert.deepEqual(t2.errors, []);
+  t2.close();
+});
+
 let failed = 0;
 for (const [name, fn] of checks) {
   try { await fn(); console.log('ok   ' + name); } catch (e) { failed += 1; console.log('FAIL ' + name + '\n' + (e && e.stack ? e.stack.split('\n').slice(0, 8).join('\n') : e)); }

@@ -1173,3 +1173,8 @@ dialog.dlg:has(> .dlg-body > .dr-fpick) { width: min(640px, calc(100% - 32px)); 
   /* rare reveals keep only their static label */
   .dr-cs.is-charge > .dr-cs-c::after { display: none; }
 }
+
+/* no coins for a spin (never free since 2026-12-19): the button dims, the line says what to do */
+.dr-spinbtn.is-short { opacity: .55; }
+.dr-short { color: var(--gold, #ffd23f); }
+.dr-fpick-short { color: var(--gold, #ffd23f); font-weight: 800; }

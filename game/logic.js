@@ -47,7 +47,7 @@ export const COPIES_MAX = 999;
  * Coins one spin of the reel costs (the user's rule of 2026-12-18, "스핀한번 하는데도 코인들게"; the
  * lead set 10: a draft of 7 spins costs 70 and pays about 174, so drafting stays worth it). Every
  * spin of the spin button pays it, MOM-ticket spins included; rerolls do not (they already use the
- * free reroll or a ticket). No dead end: with fewer coins than this the spin is free (spinCost).
+ * free reroll or a ticket). With fewer coins than this there is no spin (spinCost; never free since 2026-12-19).
  */
 export const SPIN_COST = 10;
 /** Most coins result.spinSpent keeps through migrate (like the reward parts). */
@@ -235,7 +235,7 @@ function newMetrics() {
     bestXISwaps: 0, activeDays: 0, lastDay: null,      // H5 베스트 XI swaps; distinct local dates with a draft / pack
     packsByGrade: Array(PACK_GRADES).fill(0),          // H6 packs bought, 루키 팩 … 레전드 팩
     cupOfficial: 0, cupPractice: 0,                    // H7 9경기 runs, reported by cup.js through noteCupRun
-    spinCoins: 0,                                      // coins paid for spins (SPIN_COST each; free spins pay 0)
+    spinCoins: 0,                                      // coins paid for spins (SPIN_COST each)
     enhTries: 0, enhWins: 0,                           // 강화 attempts, and those that added a star
   };
 }
@@ -972,22 +972,23 @@ function doSpin(save, mode, rng) {
 }
 
 /**
- * What the next spin costs: { cost: SPIN_COST, free }. free = the player has fewer coins than
- * SPIN_COST, so the spin costs nothing (no dead end: a draft never stops for lack of coins).
- * Never throws (a missing save or junk coins read as free).
+ * What the next spin costs: { cost: SPIN_COST, short }. short = the player has fewer coins than
+ * SPIN_COST, so the spin is refused. Until 2026-12-19 such a spin was free; the user took that away
+ * ("이거 무료 하지마"): a draft now waits until coins come from somewhere else (출석, 미션, 쿠폰, a stadium
+ * win). Never throws (a missing save or junk coins read as short).
  */
 export function spinCost(save) {
   let coins = NaN;
   try { coins = isObj(save) ? get(save, 'coins') : NaN; } catch { coins = NaN; }
-  return { cost: SPIN_COST, free: !(typeof coins === 'number' && coins >= SPIN_COST) };
+  return { cost: SPIN_COST, short: !(typeof coins === 'number' && coins >= SPIN_COST) };
 }
 
 /**
- * Spins the reel: { squad, cards:[ids], mom } or null when not allowed. A spin pays SPIN_COST
- * (spinCost: free with fewer coins), a MOM-ticket spin too (plus its ticket); what it paid goes
- * to current.spinSpent and metrics.spinCoins. Only a spin that shows cards pays: a refused spin
- * (no draft, cards already showing, a complete team, no MOM ticket) changes nothing. The charge
- * never touches the draw (same rng calls, same odds).
+ * Spins the reel: { squad, cards:[ids], mom } or null when not allowed. A spin pays SPIN_COST,
+ * a MOM-ticket spin too (plus its ticket); what it paid goes to current.spinSpent and
+ * metrics.spinCoins. Only a spin that shows cards pays: a refused spin (no draft, cards already
+ * showing, a complete team, no MOM ticket, fewer coins than SPIN_COST - never free, the user's rule
+ * of 2026-12-19) changes nothing. The charge never touches the draw (same rng calls, same odds).
  */
 export function spin(save, opts = {}, rng = Math.random) {
   const cur = save && save.current;
@@ -995,13 +996,12 @@ export function spin(save, opts = {}, rng = Math.random) {
   const mom = !!(opts && opts.mom);
   if (mom && !((save.inv.mom | 0) > 0)) return null;
   const price = spinCost(save); // decided on the coins before this spin
+  if (price.short) return null;  // not enough coins: no spin (never a free one)
   const roll = doSpin(save, mom ? 'mom' : cur.charm ? 'charm' : 'normal', rng);
   if (!roll) return null;
-  const paid = price.free ? 0 : price.cost;
-  if (paid) {
-    save.coins -= paid;
-    bump(save, 'spinCoins', paid); // playtest data
-  }
+  const paid = price.cost;
+  save.coins -= paid;
+  bump(save, 'spinCoins', paid); // playtest data
   cur.spinSpent = Math.min(MAX, spentOf(cur) + paid);
   return roll;
 }

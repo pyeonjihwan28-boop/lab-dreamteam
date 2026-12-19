@@ -874,14 +874,14 @@ function ctaState() {
 }
 
 // One short line under the 플레이 button: what a spin costs (logic.spinCost, the user's rule of
-// 2026-12-18, "스핀한번 하는데도 코인들게"), or that spins are free while the player has fewer coins.
+// 2026-12-18, "스핀한번 하는데도 코인들게"), and that the coins are short when they are (no free spin since 2026-12-19).
 // '' with a pending result (no spins left) or a logic.js without a spin price.
 function ctaSubText() {
   if (save.lastResult || typeof L.spinCost !== 'function') return '';
   const p = safe(() => L.spinCost(save), null);
   const cost = Math.round(Number(p && p.cost));
   if (!(cost > 0)) return '';
-  return p.free ? `코인 ${fmt(cost)} 미만 · 스핀 무료` : `스핀 1번에 ${fmt(cost)}코인`;
+  return p.short ? `스핀 1번에 ${fmt(cost)}코인 · 지금은 코인이 모자라요` : `스핀 1번에 ${fmt(cost)}코인`;
 }
 
 function signed(n) {
