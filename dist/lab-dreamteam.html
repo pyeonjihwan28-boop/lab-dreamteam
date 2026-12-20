@@ -2170,19 +2170,8 @@ button.slot { cursor: pointer; }
     /* the parts stand together at the top again: the stretch over the column's height was taken back (the user's
        "이거 방금전 수정 전으로 되돌려" on the panel, 2026-12-20) */
   }
-  /* the free height under the panel's parts goes to the cards (the user's "요 공간 활용해" on the draft's main area,
-     2026-12-20): on a tall panel the four cards stand two by two, as large as the height allows. 470px = the reel,
-     the buttons, the hint, the foot row, the chips under the cards and the gaps. */
-  .dr--draft .dr-panel { container: drp / size; }
-  @container drp (min-height: 800px) {
-    .dr--draft .dr-cards {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 10px 8px;
-      align-self: center;
-      width: min(100%, calc((100cqh - 470px) * 5 / 7 + 36px));
-      margin-inline: 0;
-    }
-  }
+  /* the four cards stay in one row on every size: a two-by-two layout on tall panels ("요 공간 활용해") was tried and
+     taken back the same day (the user's "이거 가로로 4개 나열되게" on the cards, 2026-12-20) */
 }
 @media (min-width: 900px) {
   .dr-main { grid-template-columns: minmax(0, 1fr) minmax(340px, 460px); gap: 28px; }

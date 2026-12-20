@@ -1565,10 +1565,9 @@ Layout: the buttons sit where the user's reference screenshot has them (their se
   with black sides ("이정도 비율로", "나머지 가로는 검은 색으로", 2026-12-20) was built and taken back the same day
   ("그 전체화면 가로 비율 다시 수정 전으로"). `lobbyHTML` still wraps `.lob` in `.lob-fit`; the layout steps are
   container queries on it (`lobbox`), and it is as wide as the view.
-- Draft, from 600 px: the free height under the panel's parts goes to the cards (the user's "요 공간 활용해" on the
-  draft's main area, 2026-12-20, after the stretched panel was taken back): the panel is a size container (`drp`) and
-  from 800 px of height the four cards stand two by two, as large as the height allows. 상점: the 오늘의 스카우트 row
-  is at most 660 px wide ("이거 좀 작게").
+- Draft: the four cards always stand in one row (the user's "이거 가로로 4개 나열되게", 2026-12-20; a two-by-two
+  layout for tall panels, tried for "요 공간 활용해" on the draft's main area, was taken back the same day; which
+  space that comment means is still open). 상점: the 오늘의 스카우트 row is at most 660 px wide ("이거 좀 작게").
 - The lobby bar's free space carries the tickets (`#lob-inv`: 리롤 티켓, 행운 부적, MOM 티켓, 카드 선택권 with their
   counts; one button to the shop; from 900 px); 보상 and 미션 carry pictures too (`menuArtSVG('gift' | 'mission')`);
   the special stadium's picture takes the free height of its banner; the hero's big title is for screen readers only.
