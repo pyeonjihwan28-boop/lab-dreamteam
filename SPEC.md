@@ -946,9 +946,10 @@ restate them differently here), DEC-0011 and DEC-0015; this section says how the
 - **요구 금액의 하한선과 상한선** (the user's "거래소에서 요구 금액 카드별로 하한선과 상한선 설정되게", 2026-12-20;
   the numbers are our call). `logic.tradePriceRange(cardId, enh)` -> `{ min, max, base }`: the card's 기준가 is its
   오늘의 스카우트 price (`featuredPrice(ovr)`: OVR 85 = 1,500, x1.18 a point) times the copies its stars stand for when
-  sold as a 강화 카드 (★0..★5 = 1, 2, 4, 7, 11, 16); 하한선 = half, 상한선 = three times, in steps of 50, the 상한선 at
-  most 99,999 and the 하한선 at most 50,000 (`TRADE_PRICE`). Examples for a 일반 사본: OVR 71 100~450, OVR 80
-  350~1,950, OVR 86 900~5,250, OVR 92 2,400~14,400, OVR 95 3,950~23,550. The sell dialog shows the range
+  sold as a 강화 카드 (★0..★5 = 1, 2, 4, 7, 11, 16); 하한선 = three quarters, 상한선 = one and a half times (first
+  half and three times; the user's "범위를 더 좁게" the same day), in steps of 50, the 상한선 at most 99,999 and the
+  하한선 at most 50,000 (`TRADE_PRICE`). Examples for a 일반 사본: OVR 71 100~250, OVR 80 500~1,000, OVR 86
+  1,300~2,650, OVR 92 3,600~7,200, OVR 95 5,900~11,800. The sell dialog shows the range
   ("하한선 n · 상한선 m 코인"), has 하한선 / 상한선 buttons beside +100 / +1,000 / +10,000, never adds past the
   상한선 and names the reason ("하한선보다 낮아요 · 이 카드는 n 코인부터 올릴 수 있어요" / "상한선보다 높아요 · …까지
   올릴 수 있어요"); trade-net's `postOffer` refuses a sale outside it (`opts.priceRange`, `REASONS.priceRange`).
