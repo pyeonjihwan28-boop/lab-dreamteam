@@ -7564,6 +7564,9 @@ function ensureSettings() {
 
 /* ------------------------------------------------------------------ sound (WebAudio synth) */
 
+/** Master level of the synth voices (every sfx goes through it). */
+const SFX_MASTER = 0.9;
+
 let actx = null;
 let master = null;
 let noiseBuf = null;
@@ -7577,9 +7580,10 @@ function audioUnlock() {
       if (!AC) return;
       actx = new AC();
       master = actx.createGain();
-      // Louder at the user's request (2026-12-18 "소리 더 크게": 0.2 -> 0.45). A compressor after the
-      // master keeps overlapping voices (fanfare, goal) from clipping at the higher level.
-      master.gain.value = 0.45;
+      // Louder at the user's request (2026-12-18 "소리 더 크게": 0.2 -> 0.45; 2026-12-20 "전체 소리 더 크게
+      // 들리게": 0.45 -> 0.9). A compressor after the master keeps overlapping voices (fanfare, goal) from
+      // clipping at the higher level.
+      master.gain.value = SFX_MASTER;
       let out = actx.destination;
       try {
         const comp = actx.createDynamicsCompressor();
@@ -19903,7 +19907,7 @@ __def("./version.js", function () {
 'use strict';
 // version.js - written by tools/stamp-version.mjs; do not edit by hand. The version of the files in game/
 // (update.js compares it with version.json on the server).
-const VERSION = '97e9503c2981';
+const VERSION = 'b94bedfa3aa3';
 
 return { VERSION };
 });
@@ -20080,7 +20084,8 @@ const BGM_FILE = 'bgm.mp3';
  * 2026-12-20: the repo held a 2-byte bgm.mp3). The second name makes such an upload play as it is.
  */
 const BGM_FILES = Object.freeze([BGM_FILE, 'bgm.mp3.mp3']);
-const BGM_VOLUME = 0.3;
+/** Louder at the user's request (2026-12-20 "전체 소리 더 크게 들리게": 0.3 -> 0.6). */
+const BGM_VOLUME = 0.6;
 
 /**
  * o = { win, wanted: () => boolean, src?, volume? }.

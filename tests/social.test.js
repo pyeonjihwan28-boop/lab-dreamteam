@@ -5,7 +5,7 @@ import * as L from '../game/logic.js';
 import * as I from '../game/inbox.js';
 import * as H from '../game/hub.js';
 import { NOTICES } from '../game/notices.js';
-import { startBgm } from '../game/bgm.js';
+import { startBgm, BGM_VOLUME } from '../game/bgm.js';
 import { ALLOWED } from '../game/cloud-firebase.js';
 import { createFakeDb } from './fake-db.js';
 
@@ -331,7 +331,8 @@ test('배경음: starts after the first touch, follows the setting and the tab, 
   assert.equal(x.made.length, 0, 'nothing before the player touched the page');
   x.listeners.pointerdown();
   assert.equal(b.state(), 'playing');
-  assert.deepEqual([x.made[0].loop, x.made[0].src, x.made[0].volume], [true, 'bgm.mp3', 0.3]);
+  assert.deepEqual([x.made[0].loop, x.made[0].src, x.made[0].volume], [true, 'bgm.mp3', BGM_VOLUME]);
+  assert.equal(BGM_VOLUME, 0.6);
   on = false; b.sync();
   assert.equal(b.state(), 'paused');
   on = true; b.sync();
