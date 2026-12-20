@@ -41,7 +41,7 @@
   width: 100%;
   max-width: var(--wrap-max, 1240px);
   margin-inline: auto;
-  padding: 14px var(--gutter, 16px) 28px;
+  padding: 30px var(--gutter, 16px) 28px; /* a little lower under the top bar (the user's "좀 내려", 2026-12-20; was 14px) */
 }
 
 .dr-pcol {
