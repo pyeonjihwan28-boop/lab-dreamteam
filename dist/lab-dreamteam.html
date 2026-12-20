@@ -5287,21 +5287,8 @@ dialog.dlg:has(> .dlg-body > .dr-fpick) { width: min(640px, calc(100% - 32px)); 
   background: var(--paper); color: var(--black); font-size: 14px; line-height: 1.1; text-align: center;
   box-shadow: 0 2px 6px rgba(0, 0, 0, .5);
 }
-.st-of-pack {
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
-  width: 100%; height: 100%; padding: 0 4px; border-radius: 6px; overflow: hidden;
-  background: var(--c-bg, #2a2a2a); color: var(--c-ink, #ffffff);
-  box-shadow: 0 4px 10px rgba(0, 0, 0, .5), inset 0 0 0 1px rgba(124, 124, 124, .45);
-}
-.st-of-pack.card--star { box-shadow: inset 0 0 0 2px var(--green), 0 4px 10px rgba(0, 0, 0, .5); }
-.st-of-pack b { font: 900 17px/1 var(--f-display); white-space: nowrap; }
-.st-of-pack small { font: 800 13px/1 var(--f-label); letter-spacing: .12em; white-space: nowrap; opacity: .8; }
-.st-of-pk-crimp { flex: none; align-self: stretch; height: 7px; margin: 0 -4px; background: repeating-linear-gradient(90deg, currentColor 0 2px, transparent 2px 5px); opacity: .35; }
-.st-of-pk-crimp:first-child { margin-bottom: auto; }
-.st-of-pk-crimp:last-child { margin-top: auto; }
-.st-of-pk-bars { display: flex; gap: 3px; }
-.st-of-pk-bars i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
-.st-of-pk-bars i.is-off { opacity: .25; }
+.st-of-pack { display: block; width: 100%; height: 100%; filter: drop-shadow(0 4px 6px rgba(0, 0, 0, .5)); }
+.st-of-pack svg { display: block; width: 100%; height: 100%; }
 .st-of-item {
   display: flex; align-items: center; justify-content: center;
   width: 100%; height: 100%; border-radius: 6px;
@@ -5725,6 +5712,9 @@ button.lob-slot { background: var(--panel); border: 1px solid transparent; color
 .lob-slot b { font: 800 13px/1.15 var(--f-body); color: var(--paper); white-space: nowrap; }
 .lob-slot small { font: 700 13px/1.15 var(--f-body); color: var(--muted); white-space: nowrap; }
 .lob-slot .lob-ic svg { width: 22px; height: 22px; }
+/* a held pack's picture takes the height the name and the time leave (the user's "이것도 이미지에 보이게", 2026-12-20) */
+.lob-slot .lob-pk { position: relative; flex: 1 1 0; align-self: stretch; min-height: 30px; margin: 2px 0 1px; }
+.lob-slot .lob-pk svg { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
 button.lob-slot.is-ready { border-color: var(--green); background: rgba(30, 215, 96, .14); }
 button.lob-slot.is-ready small { color: var(--green); font-weight: 800; font-size: 15px; }
 .lob-slot.is-g4 .lob-ic, .lob-slot.is-g5 .lob-ic { color: var(--gold); }
@@ -14261,6 +14251,33 @@ function leagueBadgeSVG(lv, { size = 48 } = {}) {
     + '</svg>';
 }
 
+/**
+ * A sealed card pack in its grade's colours (1 루키 charcoal … 5 레전드 foil), 40 x 54: crimped top and bottom edges,
+ * the "///" mark and one dot per grade. No text. Fills its box (the lobby's 승리 팩 slots, the tournament rewards).
+ */
+function packArtSVG(grade) {
+  const n = Math.max(1, Math.min(5, Math.round(Number(grade)) || 1));
+  const st = LEAGUE_STYLE[n - 1];
+  const id = uid();
+  const fill = st.foil ? `url(#${id})` : st.bg;
+  const defs = st.foil ? `<defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${GREEN}"/><stop offset="1" stop-color="#e6ff4a"/></linearGradient></defs>` : '';
+  let d = 'M4 5.5';
+  for (let x = 6; x <= 36; x += 2) d += `L${x} ${x % 4 === 2 ? 3 : 5.5}`;
+  d += 'L36 48.5';
+  for (let x = 34; x >= 4; x -= 2) d += `L${x} ${x % 4 === 2 ? 51 : 48.5}`;
+  d += 'Z';
+  let slashes = '';
+  for (let i = 0; i < 3; i++) slashes += `<path d="M${f1(11.5 + i * 6)} 33l4.200-14h3.400l-4.200 14z" fill="${st.ink}"/>`;
+  let dots = '';
+  for (let i = 0; i < 5; i++) dots += `<circle cx="${f1(20 + (i - 2) * 4.6)}" cy="40.500" r="1.350" fill="${st.ink}"${i < n ? '' : ' fill-opacity=".25"'}/>`;
+  return `<svg class="pack-art pack-art-${n}" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 54" aria-hidden="true" focusable="false">${defs}`
+    + `<path d="${d}" fill="${fill}" stroke="${st.rim}" stroke-width="1.6" stroke-linejoin="round"/>`
+    + `<path d="M5 9.500h30M5 44.500h30" fill="none" stroke="${st.ink}" stroke-opacity=".3" stroke-width="1.2"/>`
+    + `<path d="M5.500 30L22 10h7L5.500 38.500z" fill="${PAPER}" fill-opacity="${n === 2 ? '0' : '.1'}"/>`
+    + slashes + dots
+    + '</svg>';
+}
+
 const STADIUM_ARTS = ['lawn', 'dirt', 'cage', 'turf', 'track', 'roof', 'stand', 'bowl', 'final', 'court', 'night', 'derby', 'hall'];
 
 /** One of our stadium illustrations (160 x 90, fills its box): lawn, dirt, cage, turf, track, roof, stand, bowl, final, court, night, derby, hall. */
@@ -14581,7 +14598,7 @@ function menuArtSVG(kind) {
   return `${out}</svg>`;
 }
 
-return { emblemSVG, poseSVG, silhouetteSVG, cardBackSVG, ICON_NAMES, icon, leagueBadgeSVG, stadiumArtSVG, brushSVG, pitchSVG, GOAL_GEOM, goalSceneSVG, menuArtSVG };
+return { emblemSVG, poseSVG, silhouetteSVG, cardBackSVG, ICON_NAMES, icon, leagueBadgeSVG, packArtSVG, stadiumArtSVG, brushSVG, pitchSVG, GOAL_GEOM, goalSceneSVG, menuArtSVG };
 });
 
 // ---- ./components.js ----
@@ -14936,7 +14953,7 @@ const { buildDB } = __req("./data.js");
 const L = __req("./logic.js");
 const G = __req("./league.js");
 const { esc, fmt, coinHTML, cardHTML, titleBadgeHTML, iconHTML, pitchHTML } = __req("./components.js");
-const { leagueBadgeSVG, stadiumArtSVG, menuArtSVG } = __req("./art.js");
+const { leagueBadgeSVG, stadiumArtSVG, menuArtSVG, packArtSVG } = __req("./art.js");
 const { LEAGUES } = __req("./league-data.js");
 
 const db = buildDB();
@@ -15060,14 +15077,15 @@ function parts(app, x) {
   out['tile-rewards'] = `<span class="lob-pic" aria-hidden="true">${pic('gift')}</span><span class="lob-rw-tx"><b>${claim.total ? '보상을 받으세요' : '보상'}</b><small>${claim.total ? esc(rewardBits.join(' · ')) : '출석 · 미션 · 업적'}</small></span>${badge(claim.total, `받을 보상 ${claim.total}개`)}`;
   out['tile-missions'] = `<span class="lob-pic" aria-hidden="true">${pic('mission')}</span><span class="lob-nm">미션</span><span class="lob-ms-n">${ms.length ? `<b class="num">${ms.filter((m) => m.done).length}</b> / ${ms.length}` : ''}</span>`;
   out['btn-start'] = `<span class="lob-play-ic" aria-hidden="true">${ic(cta.glyph || 'play', 30)}</span><span class="lob-play-tx"><b>플레이</b><small>${esc(cta.label)}</small></span>`;
-  // the four slots: the 승리 팩 보관함 (a won stadium match puts a pack here; it opens after its grade's wait)
+  // the four slots: the 승리 팩 보관함 (a won stadium match puts a pack here; it opens after its grade's wait). A held
+  // pack shows as a pack picture in its grade's colours (the user's "이것도 이미지에 보이게" on a slot, 2026-12-20)
   const packs = safe(() => G.packSlots(save, now), []) || [];
   const held = packs.filter(Boolean).length;
   let slots = '';
   for (let k = 0; k < SLOTS; k++) {
     const p = packs[k];
     if (p) {
-      slots += `<button type="button" class="lob-slot is-g${esc(p.grade)}${p.ready ? ' is-ready' : ''}" id="lob-slot-${k}" data-slot="${k}"><span class="lob-ic" aria-hidden="true">${ic('pack', 24)}</span><b>${esc(p.name)}</b><small>${p.ready ? '열기' : esc(p.left)}</small>${p.ready ? '' : '<span class="sr-only"> 뒤에 열려요</span>'}</button>`;
+      slots += `<button type="button" class="lob-slot is-g${esc(p.grade)}${p.ready ? ' is-ready' : ''}" id="lob-slot-${k}" data-slot="${k}"><span class="lob-pk" aria-hidden="true">${packArtSVG(p.grade)}</span><b>${esc(p.name)}</b><small>${p.ready ? '열기' : esc(p.left)}</small>${p.ready ? '' : '<span class="sr-only"> 뒤에 열려요</span>'}</button>`;
     } else {
       slots += '<span class="lob-slot is-empty" aria-hidden="true"></span>';
     }
@@ -22690,11 +22708,11 @@ __def("./stadium.js", function () {
 // (league.shootoutKick; the opponent's kick of the pair plays by itself), every kick is stored at once, and
 // the last one brings the settled result. A shootout that waits is shown first whenever the screen opens.
 
-const { LAB, FORMATIONS, TIERS } = __req("./data.js");
+const { LAB, FORMATIONS } = __req("./data.js");
 const G = __req("./league.js");
 const { LEAGUES, CUP_ROUNDS, PROMO_SHIELD } = __req("./league-data.js");
 const { esc, fmt, coinHTML, miniCardHTML } = __req("./components.js");
-const { emblemSVG, icon, leagueBadgeSVG, stadiumArtSVG, goalSceneSVG, GOAL_GEOM } = __req("./art.js");
+const { emblemSVG, icon, leagueBadgeSVG, stadiumArtSVG, goalSceneSVG, GOAL_GEOM, packArtSVG } = __req("./art.js");
 
 const TABS = [
   { id: 'stadium', name: '경기장' },
@@ -22835,9 +22853,7 @@ function offerPicHTML(o, byId) {
     const card = byId && byId[o.cardId];
     pic = card ? miniCardHTML(card) : `<span class="st-of-item">${ic('album', 34)}</span>`;
   } else if (o.kind === 'pack') {
-    const g = Math.max(1, Math.min(5, Math.trunc(Number(o.grade)) || 1));
-    const tier = TIERS[g - 1] || TIERS[0];
-    pic = `<span class="st-of-pack card--${esc(tier.id)}"><i class="st-of-pk-crimp"></i><b>${esc(tier.name)}</b><small>PACK</small><span class="st-of-pk-bars">${'<i></i>'.repeat(g)}${'<i class="is-off"></i>'.repeat(5 - g)}</span><i class="st-of-pk-crimp"></i></span>`;
+    pic = `<span class="st-of-pack">${packArtSVG(o.grade)}</span>`;
   } else {
     pic = `<span class="st-of-item is-${esc(o.key)}">${ic(ITEM_ICON[o.key] || 'gift', 38)}</span>`;
   }

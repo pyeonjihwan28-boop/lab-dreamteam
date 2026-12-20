@@ -17,7 +17,7 @@ import { buildDB } from './data.js';
 import * as L from './logic.js';
 import * as G from './league.js';
 import { esc, fmt, coinHTML, cardHTML, titleBadgeHTML, iconHTML, pitchHTML } from './components.js';
-import { leagueBadgeSVG, stadiumArtSVG, menuArtSVG } from './art.js';
+import { leagueBadgeSVG, stadiumArtSVG, menuArtSVG, packArtSVG } from './art.js';
 import { LEAGUES } from './league-data.js';
 
 const db = buildDB();
@@ -141,14 +141,15 @@ function parts(app, x) {
   out['tile-rewards'] = `<span class="lob-pic" aria-hidden="true">${pic('gift')}</span><span class="lob-rw-tx"><b>${claim.total ? '보상을 받으세요' : '보상'}</b><small>${claim.total ? esc(rewardBits.join(' · ')) : '출석 · 미션 · 업적'}</small></span>${badge(claim.total, `받을 보상 ${claim.total}개`)}`;
   out['tile-missions'] = `<span class="lob-pic" aria-hidden="true">${pic('mission')}</span><span class="lob-nm">미션</span><span class="lob-ms-n">${ms.length ? `<b class="num">${ms.filter((m) => m.done).length}</b> / ${ms.length}` : ''}</span>`;
   out['btn-start'] = `<span class="lob-play-ic" aria-hidden="true">${ic(cta.glyph || 'play', 30)}</span><span class="lob-play-tx"><b>플레이</b><small>${esc(cta.label)}</small></span>`;
-  // the four slots: the 승리 팩 보관함 (a won stadium match puts a pack here; it opens after its grade's wait)
+  // the four slots: the 승리 팩 보관함 (a won stadium match puts a pack here; it opens after its grade's wait). A held
+  // pack shows as a pack picture in its grade's colours (the user's "이것도 이미지에 보이게" on a slot, 2026-12-20)
   const packs = safe(() => G.packSlots(save, now), []) || [];
   const held = packs.filter(Boolean).length;
   let slots = '';
   for (let k = 0; k < SLOTS; k++) {
     const p = packs[k];
     if (p) {
-      slots += `<button type="button" class="lob-slot is-g${esc(p.grade)}${p.ready ? ' is-ready' : ''}" id="lob-slot-${k}" data-slot="${k}"><span class="lob-ic" aria-hidden="true">${ic('pack', 24)}</span><b>${esc(p.name)}</b><small>${p.ready ? '열기' : esc(p.left)}</small>${p.ready ? '' : '<span class="sr-only"> 뒤에 열려요</span>'}</button>`;
+      slots += `<button type="button" class="lob-slot is-g${esc(p.grade)}${p.ready ? ' is-ready' : ''}" id="lob-slot-${k}" data-slot="${k}"><span class="lob-pk" aria-hidden="true">${packArtSVG(p.grade)}</span><b>${esc(p.name)}</b><small>${p.ready ? '열기' : esc(p.left)}</small>${p.ready ? '' : '<span class="sr-only"> 뒤에 열려요</span>'}</button>`;
     } else {
       slots += '<span class="lob-slot is-empty" aria-hidden="true"></span>';
     }

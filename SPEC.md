@@ -1803,8 +1803,11 @@ The screen: `.view-head` "경기장 리그" / "LEAGUE"; the league header; the t
 team waits); tabs 경기장 / 스페셜 / 토너먼트; cards with `[data-act="play"][data-id]`; cups with `[data-act="refresh"]`
 and `[data-act="cup"]`; a running cup's `#st-cup-next` (`data-act="round"`). A cup's three rewards
 (`ol.st-offers`) stand side by side, each a picture with its count on the corner and its words under it (the user's
-"요거 각 보상 이미지로", 2026-12-20): the card itself (`miniCardHTML`), a pack in its grade's card colours, or the
-item's icon (`offerPicHTML`). Paying always goes through `app.confirm`.
+"요거 각 보상 이미지로", 2026-12-20): the card itself (`miniCardHTML`), a pack picture in its grade's colours
+(`art.packArtSVG(grade)`: 40 x 54, crimped edges, the "///" mark, one dot per grade, no text), or the item's icon
+(`offerPicHTML`). The lobby's 승리 팩 slots show a held pack with the same picture over its name and time (the user's
+"이것도 이미지에 보이게" on a slot, 2026-12-20, read as "show the pack as a picture"); the slots are a little taller
+("이거 세로로 조금만 늘려": 66 px, 92 px from 900 px). Paying always goes through `app.confirm`.
 A match is settled in the save and stored with `app.store.save(app.save)` BEFORE it is shown, so closing or reloading
 cannot undo a loss; the header coins and the toasts wait for the reveal's end (`app.commit()` there, on `#st-skip`, and
 in `leave`). After the result: `#st-copy` 결과 복사, `#st-again` 새 드래프트, `#st-list` 경기장 목록. Every timer ends in

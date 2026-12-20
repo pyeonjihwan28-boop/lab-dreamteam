@@ -283,6 +283,9 @@ button.lob-slot { background: var(--panel); border: 1px solid transparent; color
 .lob-slot b { font: 800 13px/1.15 var(--f-body); color: var(--paper); white-space: nowrap; }
 .lob-slot small { font: 700 13px/1.15 var(--f-body); color: var(--muted); white-space: nowrap; }
 .lob-slot .lob-ic svg { width: 22px; height: 22px; }
+/* a held pack's picture takes the height the name and the time leave (the user's "이것도 이미지에 보이게", 2026-12-20) */
+.lob-slot .lob-pk { position: relative; flex: 1 1 0; align-self: stretch; min-height: 30px; margin: 2px 0 1px; }
+.lob-slot .lob-pk svg { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
 button.lob-slot.is-ready { border-color: var(--green); background: rgba(30, 215, 96, .14); }
 button.lob-slot.is-ready small { color: var(--green); font-weight: 800; font-size: 15px; }
 .lob-slot.is-g4 .lob-ic, .lob-slot.is-g5 .lob-ic { color: var(--gold); }

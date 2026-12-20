@@ -499,6 +499,33 @@ export function leagueBadgeSVG(lv, { size = 48 } = {}) {
     + '</svg>';
 }
 
+/**
+ * A sealed card pack in its grade's colours (1 루키 charcoal … 5 레전드 foil), 40 x 54: crimped top and bottom edges,
+ * the "///" mark and one dot per grade. No text. Fills its box (the lobby's 승리 팩 slots, the tournament rewards).
+ */
+export function packArtSVG(grade) {
+  const n = Math.max(1, Math.min(5, Math.round(Number(grade)) || 1));
+  const st = LEAGUE_STYLE[n - 1];
+  const id = uid();
+  const fill = st.foil ? `url(#${id})` : st.bg;
+  const defs = st.foil ? `<defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${GREEN}"/><stop offset="1" stop-color="#e6ff4a"/></linearGradient></defs>` : '';
+  let d = 'M4 5.5';
+  for (let x = 6; x <= 36; x += 2) d += `L${x} ${x % 4 === 2 ? 3 : 5.5}`;
+  d += 'L36 48.5';
+  for (let x = 34; x >= 4; x -= 2) d += `L${x} ${x % 4 === 2 ? 51 : 48.5}`;
+  d += 'Z';
+  let slashes = '';
+  for (let i = 0; i < 3; i++) slashes += `<path d="M${f1(11.5 + i * 6)} 33l4.200-14h3.400l-4.200 14z" fill="${st.ink}"/>`;
+  let dots = '';
+  for (let i = 0; i < 5; i++) dots += `<circle cx="${f1(20 + (i - 2) * 4.6)}" cy="40.500" r="1.350" fill="${st.ink}"${i < n ? '' : ' fill-opacity=".25"'}/>`;
+  return `<svg class="pack-art pack-art-${n}" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 54" aria-hidden="true" focusable="false">${defs}`
+    + `<path d="${d}" fill="${fill}" stroke="${st.rim}" stroke-width="1.6" stroke-linejoin="round"/>`
+    + `<path d="M5 9.500h30M5 44.500h30" fill="none" stroke="${st.ink}" stroke-opacity=".3" stroke-width="1.2"/>`
+    + `<path d="M5.500 30L22 10h7L5.500 38.500z" fill="${PAPER}" fill-opacity="${n === 2 ? '0' : '.1'}"/>`
+    + slashes + dots
+    + '</svg>';
+}
+
 const STADIUM_ARTS = ['lawn', 'dirt', 'cage', 'turf', 'track', 'roof', 'stand', 'bowl', 'final', 'court', 'night', 'derby', 'hall'];
 
 /** One of our stadium illustrations (160 x 90, fills its box): lawn, dirt, cage, turf, track, roof, stand, bowl, final, court, night, derby, hall. */

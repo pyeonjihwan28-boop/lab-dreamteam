@@ -13,11 +13,11 @@
 // (league.shootoutKick; the opponent's kick of the pair plays by itself), every kick is stored at once, and
 // the last one brings the settled result. A shootout that waits is shown first whenever the screen opens.
 
-import { LAB, FORMATIONS, TIERS } from './data.js';
+import { LAB, FORMATIONS } from './data.js';
 import * as G from './league.js';
 import { LEAGUES, CUP_ROUNDS, PROMO_SHIELD } from './league-data.js';
 import { esc, fmt, coinHTML, miniCardHTML } from './components.js';
-import { emblemSVG, icon, leagueBadgeSVG, stadiumArtSVG, goalSceneSVG, GOAL_GEOM } from './art.js';
+import { emblemSVG, icon, leagueBadgeSVG, stadiumArtSVG, goalSceneSVG, GOAL_GEOM, packArtSVG } from './art.js';
 
 const TABS = [
   { id: 'stadium', name: '경기장' },
@@ -158,9 +158,7 @@ function offerPicHTML(o, byId) {
     const card = byId && byId[o.cardId];
     pic = card ? miniCardHTML(card) : `<span class="st-of-item">${ic('album', 34)}</span>`;
   } else if (o.kind === 'pack') {
-    const g = Math.max(1, Math.min(5, Math.trunc(Number(o.grade)) || 1));
-    const tier = TIERS[g - 1] || TIERS[0];
-    pic = `<span class="st-of-pack card--${esc(tier.id)}"><i class="st-of-pk-crimp"></i><b>${esc(tier.name)}</b><small>PACK</small><span class="st-of-pk-bars">${'<i></i>'.repeat(g)}${'<i class="is-off"></i>'.repeat(5 - g)}</span><i class="st-of-pk-crimp"></i></span>`;
+    pic = `<span class="st-of-pack">${packArtSVG(o.grade)}</span>`;
   } else {
     pic = `<span class="st-of-item is-${esc(o.key)}">${ic(ITEM_ICON[o.key] || 'gift', 38)}</span>`;
   }
