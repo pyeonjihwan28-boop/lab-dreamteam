@@ -775,12 +775,12 @@ left out.
 ### 3.18 Settings
 **Changed 2026-12-20 (the user's "이거 3개는 없애", with a screenshot of the dialog): the settings dialog no longer has
 백업 코드 (`#set-backup-text`, `#set-backup-copy`), 백업 불러오기 (`#set-restore-text`, `#set-restore-btn`) or 처음부터 다시
-(`#set-reset`).** It keeps 소리, 빠른 공개 and 저장 상태. `logic.exportCode` / `importCode` / `newSave` stay in logic.js
+(`#set-reset`).** It keeps 소리 and 저장 상태 (빠른 공개 left it on 2026-12-20: the user's "빠른 공개 없애"). `logic.exportCode` / `importCode` / `newSave` stay in logic.js
 (tested, unused by the screen). So a save in a browser cannot be moved to another browser any more, and there is no
 restart; the claude.ai page still saves to the signed-in account. Wherever the text below or §4.6 / §7 still lists
 those controls, this paragraph replaces it.
 
-소리 on/off · 빠른 공개 (skip the reveal animation) · save status (계정에 저장됨 / 이 기기에 저장됨 /
+소리 on/off · save status (계정에 저장됨 / 이 기기에 저장됨 /
 저장되지 않음) · 백업 코드 복사 · 백업 불러오기 (textarea → confirm → replace) · 처음부터 다시
 (danger, two confirmations).
 Starting save: coins 300, inv all 0 (리롤 티켓, 행운 부적, MOM 티켓, 카드 선택권), no 칭호, settings `{ sound: true, fast: false,
@@ -813,6 +813,108 @@ sides score about 64 % and the shootout is a guessing game. The last kick settle
 트로피, run, log with `pk: [mine, theirs]`). While one waits, no other match or tournament starts ("승부차기를 먼저
 끝내 주세요") and the stadium screen opens straight at it (`#st-pk-box`: the kicks of both sides as dots, the goal of
 the bonus penalty, `#st-pk-0/1/2` 왼쪽 / 가운데 / 오른쪽); every kick is stored before it is shown, so a reload keeps it.
+
+**Changed later on 2026-12-20 (this paragraph stands where it differs from the one under it).** The user's words, in
+order: "여기 밑에 온라인 대전 버튼 만들고 거기 안에 온라인 토너먼트하고 친선경기 넣어" (on a screenshot of the lobby's 스페셜 경기장 /
+토너먼트 / 경기장 tiles), then "아 친선경기 뺴고 온라인 대전, 온라인 토너먼트 만들고 친선경기는 친구 창에서 요청"; "그리고 경기별 추천
+오버롤도 넣어"; "주요 장면 2D로 보여주는건 토너먼트 모든 경기, 대전 경기, 친선경기로 하고 주요장면 사이는 경기 데이터 보여줘"; "그리고 빠른
+공개 없애".
+- **Tabs** of the stadium screen: 경기장, 스페셜, 토너먼트, **온라인 대전** (`#st-tab-online`; two rows of two under 480 px).
+  The lobby's right column (`.lob-right`: 스페셜 경기장 with two shares of the height, 토너먼트, 경기장) has a fourth tile under
+  경기장, **온라인 대전** (`#tile-online`, art `menuArtSVG('online')`), which opens that tab. The tab holds two cards side by
+  side: 온라인 대전 and 온라인 토너먼트 (its run, when one is in progress, stands under them).
+- **온라인 대전** (`league-data.DUEL`: no fee; a win gives 100 코인 and 15 트로피, a draw nothing, a loss costs 10 트로피, never
+  under 0 and never a relegation; the 베스트 XI wins and loses half; these amounts are the game's own, the user named none):
+  `#st-duel-go` 상대 찾기 reads the other accounts' profiles (the two rankings, as for the 온라인 토너먼트),
+  `league.duelRival(pool, myPower, rng)` draws one of the five accounts whose 베스트 XI is nearest to the chosen team's 경기력,
+  a confirm names the rival and both 경기력, and `league.playDuel(save, at, rival, rng, now)` plays one match (a draw
+  stays a draw) and settles it in the save: a drafted team is used up, the log row has `k: 'd'`. Without the shared
+  store nothing starts ("지금은 다른 플레이어를 불러올 수 없어요…"); without any other 베스트 XI "대전할 다른 플레이어의 베스트 XI가 아직
+  없어요". The opponent is the other account's team as its profile shows it, not a person who is online.
+- **친선 경기** is no tab any more: the friends window has a "친선 경기" button on every friend row and on a friend's profile
+  (`data-act="friendly"`), which opens `go('stadium', { friendly: <friend id> })`: the stadium screen with the team
+  picker and that one friend's row (the list of the paragraph below); the match itself is unchanged. After it,
+  `#st-list` reads "친구 목록" and goes back to the friends window.
+- **추천 오버롤** (`league.recOvr(opp)` = the opponent's strength + `REC_MARGIN` 5): on every stadium and special card
+  (`.st-rec` in the card's list: "추천 오버롤 84 이상") and on every tournament card for its final (`.st-rec-in`), green when
+  the chosen team's 경기력 reaches it, amber when not. Measured with the low-spread goals: a team 5 above its opponent
+  wins about 88 % of its matches, draws the rest and practically never loses.
+- **주요 장면 in 2D** (`highlight.js`, styles `highlight.css`, 3.19.2 below) play in every tournament round (토너먼트 and
+  온라인 토너먼트), every 온라인 대전 and every 친선 경기; a stadium or special match keeps the short reveal. Between the scenes
+  the **경기 데이터** (`match-stats.js`) follow the clock.
+- **빠른 공개 is gone**: the switch left 설정 (`#set-fast`) and the draft screen (`#dr-fast`). `save.settings.fast` stays in
+  the save's shape but is not read; `app.fast` is true only with the play-through tests' key
+  (`localStorage['lab-dreamteam.dev-fast'] = '1'`), so every player sees the reveals (reduced motion still skips them).
+
+**3.19.2 주요 장면 and 경기 데이터 (2026-12-20; the user: "모든 경기의 주요장면을 2D 그래픽으로 보여주는걸 할거야 ... 퀄리티 높아야되").**
+`highlight.buildScenes({ scorers, home, away, seed, extras })` turns a match's scorers into scripted scenes, pure and
+deterministic: one `goal` scene per goal (eight patterns: 스루패스, 크로스, 컷백, 중거리 슛, 단독 돌파, 리바운드, 역습, 원투 패스, each
+mirrored at random) and up to two chances (`save` 선방, `post` 골대, `wide` 빗나감) at minutes without a goal; the chances
+never change the score. `highlight.mountHighlight(box, { home, away, reducedMotion, onCue })` draws a top-down pitch
+(the attacked goal at the top; the attacking side always plays upwards) and `play(scene, { speed })` runs one scene on
+its own requestAnimationFrame timeline: players who run, turn and shoot, a ball with a shadow that leaves the ground
+on lofted passes, the keeper's dive, the net, slow motion at the shot, name tags for the passer, the shooter and the
+keeper, and a caption (minute, 골! / 선방 / 골대 / 빗나감, scorer and 도움). The stadium screen (`Screen.playHighlights`)
+mounts it in `#st-hl` above the goal list and plays the scenes in order: the clock runs to the scene's minute
+(`#st-data`: 경기 데이터 with a clock bar and five rows, 점유율 / 슈팅 / 유효 슈팅 / 코너킥 / 파울, home left, away right), the
+scene plays, a goal is then added to the list and the score; after the last scene the data stand at 경기 종료 and the
+result follows. "결과 바로 보기", leaving the screen or reduced motion end the scenes at once (the pitch is removed, the
+data show full time). `match-stats.buildStats({ scorers, scenes, home, away, seed })` draws the data from the match's
+own seed so that they agree with it: every goal and every 선방 is a shot on target, every 골대 / 빗나감 a shot, counts
+only grow with the minute, possession follows the two teams' mean OVR. Tests: `tests/highlight.test.js` (the scripts:
+everyone stays on the pitch, passes arrive, the ball ends where the scene's kind says), `tests/match-stats.test.js`.
+Still to come, asked for on the same day and not built yet: choices in some scenes (10 seconds, a random pick after
+that, an outcome that follows the positions on the pitch), emoticons and chat while a match plays, reactions and
+replies on chat messages.
+
+**Added 2026-12-20 (the user's "여기에 온라인 토너먼트 하고 친선 경기도 추가해", on a screenshot of the 경기장 / 스페셜 / 토너먼트
+tabs):** two more tabs, in this order: 경기장, 스페셜, 토너먼트, **온라인 토너먼트**, **친선 경기**. Both play against other
+accounts' 베스트 XI as their profiles show it (`profiles/<account id>`.xi: formation, the seven card ids, each slot's
+stars). The opposing team is built on this device from those cards (`league.xiTeam`: OVR + the team's chemistry bonus,
+cap 99, + the stars' bonus), never from a number the other account wrote, and the match is simulated here like every
+other match: the other player need not be online and there is no live two-player match **(call: the game has no
+server for one)**.
+- **친선 경기** (`league.playFriendly(save, at, friend, rng)`): the tab lists the save's friends with what their profile
+  shows (league, 트로피, 베스트 XI 평점, 경기력; `app.profiles.getMany`, "불러오는 중" while it loads, "지금은 프로필을 불러올 수
+  없어요" without the shared store, `#st-fr-reload` 새로 고침). A friend with a 베스트 XI has a "친선 경기" button
+  (`[data-act="friendly"][data-id]`); it plays the chosen team (any team that can play) against that 베스트 XI at once.
+  **Nothing is at stake and nothing is written**: no fee, no coins, no 트로피, no log row, and the team is not used up
+  (the save is byte-for-byte the same). A draw stays a draw (no 승부차기). The result says "친선 경기라서 코인과 트로피는
+  그대로예요" and offers "친선 경기 목록" instead of "다시 드래프트". No friends: "아직 친구가 없어요" and `#st-fr-add` to the
+  친구 screen.
+- **온라인 토너먼트** (`league-data.ONLINE`: fee 100 코인; winning the 8강 / 4강 / 결승 gives 100 / 200 / 400 코인 and 10 / 20 /
+  40 트로피 **(call: the user gave no amounts)**; the 베스트 XI pays and wins half, as everywhere). Entering
+  (`#st-on-go`, `data-act="online"`, after `app.confirm`) reads the two rankings once (`app.profiles.top('tr')` and
+  `top('r')`, without the player's own account) and `league.startOnline(save, at, pool, rng, now)` seats seven other
+  teams (`onlineSeats`): accounts with a 베스트 XI that plays, drawn from the 14 nearest in 경기력 to the entering team;
+  a seat no account fills goes to a lab squad shifted to within 3 OVR of the player's 경기력 (the screen says
+  "연구실 팀", and a toast says how many seats they took). When the shared store cannot be read at all the game refuses
+  ("지금은 다른 플레이어를 불러올 수 없어요. 잠시 뒤에 다시 해 주세요") rather than fill every seat with lab squads. The fee is
+  paid once and a drafted team is used up by entering. The run lives in `save.league.on`
+  (`{ at, formation, ids, won, seed, fee, opps: [7 seats], bx? }`; a seat is `{ u, n, f, ids, st }` - the account's
+  team as it was then - or `{ b: squad id, sh: OVR shift }`), so the bracket never changes under the player and later
+  rounds need no network. Bracket: 8강 나–seat 0, 1–2, 3–4, 5–6; the ties the player is not in are decided by knockout
+  simulations from the run's seed (always the same), and a round's winners are shown once the player has won that
+  round. `league.playOnlineRound` plays the next round (`#st-on-next`, `data-act="oround"`): a win gives that round's
+  coins and 트로피 (promotion as usual), a loss ends the run and costs no 트로피; level after normal time is the player's
+  own 승부차기 (`save.league.pk` with `k: 'o'`), like every knockout match. The log row has `k: 'o'` and the round; the
+  기록실 calls the opponent "다른 플레이어" (or the lab squad). A tournament (`league.run`) may run beside it.
+  `normalizeLeague` keeps a stored run strictly (exactly seven valid seats, else the whole run is dropped) and
+  `league.onlineRun` returns null for a run it cannot rebuild (an unknown squad), after which a new one may start.
+
+**Changed 2026-12-20 (the user's "그리고 경기 별 기복이 거의 없게"):** a side's goals are no longer a Poisson draw around
+its expected goals λ. They are λ rounded down, plus one more goal with the chance of λ's fraction (`sim.goalsFor`: one
+rng draw, the same mean, capped at 9). So luck moves a score by at most one goal a side: the same two teams end within
+a goal of the same score every time, a clearly stronger team (about 4 OVR and more) no longer loses, and teams of
+equal strength draw often (a draw gives the fee back at a stadium; a knockout goes to the 승부차기). This holds for
+every match of the game (stadiums, specials, tournaments, the online tournament, friendlies, the retired lab cup).
+`GOAL_SCALE` went from 24 to 26 to keep the lab cup's measured title share in its band (63.7 % for typical teams;
+at 24 it measured 65.6 %). The stadiums' opponent strengths and every prize are unchanged, but what they mean
+changed: measured with each of the twelve lab squads as the drafted team (경기력 82-89, no stars, 300 matches each),
+win / draw / loss is 90 / 10 / 0 % at the first stadium (opponent 79), 63 / 31 / 6 % at the second (82), 40 / 43 / 17 %
+at the third (84), 21 / 43 / 36 % at the fifth (86), 4 / 28 / 68 % at the seventh (89) and 1 / 6 / 93 % at the last (92).
+So the "17 % of the last" measured under the old draw (in the list below) no longer holds: a team clearly under a
+stadium's strength now loses there nearly every time, and a team clearly over it wins nearly every time.
 
 - **One 출전 per draft.** A finished drafted team (the latest result, then `save.history`) may enter ONE stadium match or
   ONE tournament; `league.used` remembers the teams that went (by `at`, the newest `USED_MAX` 40). The 베스트 XI does not
@@ -891,10 +993,14 @@ official) and the labs never have stars. Every strength formula takes OVRs past 
 the PK chance and the scorer weights are clamped or floored as below).
 Strength: `atk` = weighted mean OVR with weights FW 3, MF 2, DF 1, GK 0; `def` = weighted mean
 with GK 3, DF 2, MF 1, FW 0.
-Goals of A vs B: `λ = clamp(2.2 × exp((atk_A − def_B) / GOAL_SCALE), 0.25, 6.5)` with `GOAL_SCALE = 24`
+Goals of A vs B: `λ = clamp(2.2 × exp((atk_A − def_B) / GOAL_SCALE), 0.25, 6.5)` with `GOAL_SCALE = 26`
 in sim.js (it was 12; with the 2026-12-17 ratings 12 gave 65–75 % dream titles and 3.0–3.1 goals per
-team per match, outside the targets of §7, so the cup agent doubled it; sim.test.js prints the
-shares); goals = Poisson(λ) by inverse transform with the rng, capped at 9.
+team per match, outside the targets of §7, so the cup agent doubled it to 24; 26 since 2026-12-20, see below;
+sim.test.js prints the shares); goals = ⌊λ⌋ + 1 with probability λ − ⌊λ⌋ (one rng draw), capped at 9. Until
+2026-12-20 this was Poisson(λ); the user's "경기 별 기복이 거의 없게" replaced it with the draw of the smallest spread
+that keeps the mean (§3.19). Measured after the change: typical dream teams (rating 82–86) win 63.7 % of their cups
+(82: 30 %, 84: 63 %, 86: 87 %), 2.54 goals per team per match, 40 % of matches drawn, 45 % of knockout matches to
+penalties; the weakest lab wins about 1 % of the real-lab cups.
 Scorers: each goal goes to a player of the scoring team with weight `posW × max(1, ovr − 65)`,
 posW FW 6 · MF 3 · DF 1 · GK 0.05; minute uniform 1–30, listed in minute order.
 MOM: from the winning team (both teams on a draw): highest `3 × goals + (ovr − 70) / 4 + rng()`,
@@ -1789,7 +1895,7 @@ export function openFormationPicker(app)   // modal with the 4 formations (FORMA
   `logic.spin`). While cards show: `#dr-reroll` ("리롤 · 무료 1" / "리롤 · 티켓 3", disabled when none;
   no coin price - rerolls are free of coins); `#dr-mom` "MOM 스핀 (n)" when `inv.mom > 0` and no roll
   is showing, with the same price on a second line (`.dr-mom-c`: "[coin] 10" or "무료"); `#dr-fast`
-  빠른 공개 switch; `[data-act="odds"]` 확률표; `[data-act="home"]` 로비로 (keeps progress);
+  (no 빠른 공개 switch since 2026-12-20); `[data-act="odds"]` 확률표; `[data-act="home"]` 로비로 (keeps progress);
   `#dr-abandon` 드래프트 포기 (confirm). All ids and `data-act` values are as before.
 - Spin: reel strips scroll by transform ~1.1 s (fast 0.25 s, reduced motion 0) with tick
   sounds, land on the result, then 4 cards appear face-down and flip in sequence (140 ms stagger;
@@ -1959,6 +2065,13 @@ export function refreshCup(save, cupId, now)
 export function startCup(save, at, cupId, rng = Math.random, now)   // pays the fee, stores league.run
 export function playCupRound(save, rng = Math.random, now)          // one knockout round of league.run
 export function cupRun(save)                // the run in progress, or null
+export function xiTeam(xi)                  // a profile's 베스트 XI { formation, ids, stars } as { team, power }, or null
+export function playFriendly(save, at, friend, rng = Math.random)   // 친선 경기: friend = { uid, name, xi }; changes nothing in the save; result kind 'f', friendly: true
+export function onlineSeats(pool, myPower, rng = Math.random)       // the seven seats of a new 온라인 토너먼트 from other accounts' profiles (+ lab squads)
+export function onlineOffer(save, half = false)                     // { fee, canPay, prizes: [{ coins, trophies }] }
+export function startOnline(save, at, pool, rng = Math.random, now) // pays the fee, stores league.on: { ok, run, players }
+export function onlineRun(save)             // the 온라인 토너먼트 in progress (seats, bracket, path, next, prizes), or null; ONLINE_ME = -1 marks the player in the bracket
+export function playOnlineRound(save, rng = Math.random, now)       // one knockout round of league.on: result with online: true, round, won, coins, trophies, done, champion
 export function addWinPack(save, grade, now) // { got, grade, name, wait } | { got:false, full:true, grade, name } (playStadium calls it on a win; result.pack)
 export function packSlots(save, now)        // PACK_SLOTS entries: { i, grade, name, openAt, ready, msLeft, left } | null
 export function openWinPack(save, i, rng = Math.random, now) // { ok:false, reason } | { ok:true, grade, name, pack:[{ id, isNew, copies }] }
@@ -1968,10 +2081,13 @@ export function matchShareText(res)         // the 결과 복사 text
 
 // stadium.js
 export const stadiumView = { id: 'stadium', render(root, params, app), leave(app) }
-// params: { tab?: 'stadium'|'special'|'cup', at?: <team's at> }
+// params: { tab?: 'stadium'|'special'|'cup'|'online'|'friendly', at?: <team's at> }
 ```
 The screen: `.view-head` "경기장 리그" / "LEAGUE"; the league header; the team bar (`#st-team-sel`, `#st-draft` when no
-team waits); tabs 경기장 / 스페셜 / 토너먼트; cards with `[data-act="play"][data-id]`; cups with `[data-act="refresh"]`
+team waits); tabs 경기장 / 스페셜 / 토너먼트 / 온라인 토너먼트 / 친선 경기 (`#st-tab-<id>`; five tabs wrap into two rows under
+641 px); cards with `[data-act="play"][data-id]`; the online tab's `#st-on-go` (`data-act="online"`), its bracket
+(`.st-br`, `.st-br-tie`) and `#st-on-next` (`data-act="oround"`); the friendly tab's `#st-fr-list` rows
+(`.st-fr-row[data-id]`, `[data-act="friendly"]`), `#st-fr-reload`, `#st-fr-add` (`data-act="friends"`); cups with `[data-act="refresh"]`
 and `[data-act="cup"]`; a running cup's `#st-cup-next` (`data-act="round"`). A cup's three rewards
 (`ol.st-offers`) stand side by side, each a picture with its count on the corner and its words under it (the user's
 "요거 각 보상 이미지로", 2026-12-20): the card itself (`miniCardHTML`), a pack picture in its grade's colours

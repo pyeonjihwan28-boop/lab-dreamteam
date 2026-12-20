@@ -752,7 +752,7 @@ export function goalSceneSVG() {
     + '</svg>';
 }
 
-const MENU_ARTS = ['records', 'shop', 'bestxi', 'album', 'trade', 'friends', 'tour', 'gift', 'mission'];
+const MENU_ARTS = ['records', 'shop', 'bestxi', 'album', 'trade', 'friends', 'tour', 'gift', 'mission', 'online'];
 
 /**
  * One of the lobby's menu illustrations (160 x 90, fills its box like stadiumArtSVG): records (a podium
@@ -828,6 +828,12 @@ export function menuArtSVG(kind) {
       + `<path d="M${f1(cx - 19 * s)} ${f1(cy + 36 * s)}a${f1(19 * s)} ${f1(19 * s)} 0 0 1 ${f1(38 * s)} 0z" fill="${fill}"/>`;
     out += person(96, 30, 0.9, GREEN) + person(62, 32, 1.05, PAPER)
       + `<g stroke="${GOLD}" stroke-width="3.4" stroke-linecap="round"><path d="M126 20v16"/><path d="M118 28h16"/></g>`;
+  } else if (k === 'online') {
+    // two crests facing each other and a signal between them (온라인 대전, the user's "여기 밑에 온라인 대전 버튼 만들고", 2026-12-20)
+    const crest = (cx, fill) => `<path d="M${cx - 17} 20h34v24c0 13-9 20-17 25c-8-5-17-12-17-25z" fill="${fill}"/><path d="${starD(cx, 42, 8, 3.4)}" fill="${INK}"/>`;
+    out += crest(42, PAPER) + crest(118, GREEN)
+      + `<g fill="none" stroke="${GOLD}" stroke-width="3" stroke-linecap="round"><path d="M68 34a17 17 0 0 1 24 0"/><path d="M73 41.500a10 10 0 0 1 14 0"/></g><circle cx="80" cy="49" r="2.800" fill="${GOLD}"/>`
+      + `<path d="${starD(80, 72, 4.4, 1.9)}" fill="${PAPER}" opacity=".8"/>`;
   } else if (k === 'gift') {
     out += rect(0, 76, 160, 14, '#1f1f1f')
       + rect(54, 42, 52, 36, GREEN, ' rx="2"') + rect(50, 30, 60, 14, '#3be477', ' rx="2"')

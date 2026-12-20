@@ -1,5 +1,5 @@
 {
- "v": "b94bedfa3aa3",
+ "v": "53f276658c8c",
  "files": [
   "app.js",
   "art.js",
@@ -14,6 +14,8 @@
   "firebase-config.js",
   "fx.css",
   "hero.webp",
+  "highlight.css",
+  "highlight.js",
   "hub.js",
   "inbox.js",
   "index.html",
@@ -22,6 +24,7 @@
   "lobby.css",
   "lobby.js",
   "logic.js",
+  "match-stats.js",
   "meta.css",
   "meta.js",
   "notices.js",

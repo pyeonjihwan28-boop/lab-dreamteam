@@ -826,7 +826,7 @@ let settingsOpen = false;
 
 function settingsHTML() {
   const sound = save.settings?.sound !== false;
-  const fast = !!save.settings?.fast;
+  // 빠른 공개 is gone from here and from the draft screen (the user's "빠른 공개 없애", 2026-12-20)
   const st = safe(() => store.status(), 'none');
   const key = SAVE_STATUS[st] ? st : 'none';
   // 백업 코드, 백업 불러오기 and 처음부터 다시 were taken out of this dialog on the user's word (2026-12-20,
@@ -840,7 +840,6 @@ function settingsHTML() {
   return `<div class="set">
   <div class="set-group">
     <label class="switch"><input type="checkbox" id="set-sound"${sound ? ' checked' : ''}><span>소리<small>버튼, 스핀, 골 효과음</small></span></label>
-    <label class="switch"><input type="checkbox" id="set-fast"${fast ? ' checked' : ''}><span>빠른 공개<small>스핀과 카드 공개 연출을 건너뛰어요</small></span></label>
     <label class="switch"><input type="checkbox" id="set-music"${save.settings.music !== false ? ' checked' : ''}><span>배경음<small>${bgm && bgm.state() === 'none' ? '노래 파일(bgm.mp3)이 아직 없어요' : '게임 폴더의 노래 파일(bgm.mp3)이 있으면 나와요'}</small></span></label>
   </div>
   <div class="set-group">
@@ -857,18 +856,11 @@ function settingsHTML() {
 function bindSettings(d, close) {
   const q = (sel) => d.querySelector(sel);
   const sound = q('#set-sound');
-  const fast = q('#set-fast');
   if (sound) sound.onchange = () => {
     ensureSettings();
     save.settings.sound = !!sound.checked;
     commit();
     if (sound.checked) { audioUnlock(); sfx('click'); }
-  };
-  if (fast) fast.onchange = () => {
-    ensureSettings();
-    save.settings.fast = !!fast.checked;
-    commit();
-    sfx('click');
   };
   const tut = q('#set-tutorial');
   if (tut) tut.onclick = () => {
@@ -1135,6 +1127,9 @@ const app = {
   toast,
   sfx,
   get reducedMotion() { return !!(rmq && rmq.matches); },
+  // 빠른 공개 was a setting until 2026-12-20 (the user's "빠른 공개 없애"): no player can switch reveals off any more, and
+  // save.settings.fast is not read. The play-through tests still skip the waits, with this key in localStorage.
+  fast: (() => { try { return window.localStorage.getItem('lab-dreamteam.dev-fast') === '1'; } catch (err) { return false; } })(),
   fly,
   copy,
   now: () => new Date(),

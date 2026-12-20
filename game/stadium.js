@@ -12,18 +12,30 @@
 // result box holds the shootout instead: the player picks left / centre / right for each of their kicks
 // (league.shootoutKick; the opponent's kick of the pair plays by itself), every kick is stored at once, and
 // the last one brings the settled result. A shootout that waits is shown first whenever the screen opens.
+// 온라인 토너먼트 · 친선 경기 (the user's "여기에 온라인 토너먼트 하고 친선 경기도 추가해" on the tabs, 2026-12-20): two more
+// tabs. 온라인 토너먼트 reads other accounts' profiles once, when the player enters (app.profiles.top), and keeps the
+// seven teams in the save; 친선 경기 lists the friends with their profiles (app.profiles.getMany) and plays one match
+// that changes nothing. Both show their matches with the same reveal as every other match.
 
-import { LAB, FORMATIONS } from './data.js';
+import { LAB, FORMATIONS, hashStr } from './data.js';
+import * as L from './logic.js';
 import * as G from './league.js';
 import { LEAGUES, CUP_ROUNDS, PROMO_SHIELD } from './league-data.js';
+import { friendLabel } from './hub.js';
 import { esc, fmt, coinHTML, miniCardHTML } from './components.js';
 import { emblemSVG, icon, leagueBadgeSVG, stadiumArtSVG, goalSceneSVG, GOAL_GEOM, packArtSVG } from './art.js';
+import { buildScenes, mountHighlight } from './highlight.js';
+import { buildStats, STAT_ROWS, MATCH_MINUTES } from './match-stats.js';
 
 const TABS = [
   { id: 'stadium', name: '경기장' },
   { id: 'special', name: '스페셜' },
   { id: 'cup', name: '토너먼트' },
+  { id: 'online', name: '온라인 대전' },   // inside: 온라인 대전 (one match) and 온라인 토너먼트 (the user, 2026-12-20)
 ];
+// 친선 경기 is no tab: the friends window opens it (go('stadium', { friendly: <friend id> })), the user's
+// "친선경기는 친구 창에서 요청" (2026-12-20).
+const HL_T = { clock: 900, gap: 350, end: 700 };   // 주요 장면: the clock's run to a scene, the pause after one, the pause at full time (ms)
 const T = { lead: 500, goal: 620, end: 520 };   // reveal timing (ms)
 const PK_T = { shot: 950, gap: 700, end: 900 }; // 승부차기: one kick, the pause before the opponent's, the pause after a pair (ms)
 const POS_ORDER = { FW: 0, MF: 1, DF: 2, GK: 3 };
@@ -41,6 +53,15 @@ function dtEmblem(size) {
     + '<text x="20" y="25.4" text-anchor="middle" font-family="Gothic A1,system-ui,sans-serif" font-weight="900"'
     + ' font-size="15" fill="#121212" textLength="25" lengthAdjust="spacingAndGlyphs">드림</text></svg>';
 }
+
+/** Dark badge with "상대": another account's 베스트 XI has no lab emblem either. */
+function rivalEmblem(size) {
+  return `<svg class="st-dt st-rival" xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 40 40" aria-hidden="true" focusable="false">`
+    + '<circle cx="20" cy="20" r="18" fill="#121212" stroke="#ffffff" stroke-width="2.5"/>'
+    + '<text x="20" y="25.4" text-anchor="middle" font-family="Gothic A1,system-ui,sans-serif" font-weight="900"'
+    + ' font-size="15" fill="#ffffff" textLength="25" lengthAdjust="spacingAndGlyphs">상대</text></svg>';
+}
+const oppEmblem = (opp, size) => (opp.player ? rivalEmblem(size) : emblemSVG(opp.lab, { size }));
 
 /* ---------- pieces ---------- */
 
@@ -99,6 +120,15 @@ function prizeLine(def, half = false) {
   parts.push(trophyHTML(trophies));
   return parts.join('<i class="st-plus" aria-hidden="true">+</i>') + (half ? '<small class="st-half">절반</small>' : '');
 }
+/**
+ * 추천 오버롤 (the user's "경기별 추천 오버롤도 넣어", 2026-12-20): league.recOvr of the opponent's strength, green when the
+ * chosen team (경기력 `power`, null without a team) reaches it.
+ */
+function recHTML(opp, power) {
+  const rec = G.recOvr(opp);
+  const cls = power === null || power === undefined ? '' : power >= rec ? ' is-ok' : ' is-low';
+  return `<div class="st-rec${cls}"><dt>추천 오버롤</dt><dd><b class="num">${esc(rec)}</b> 이상</dd></div>`;
+}
 /** The 출전 button of a stadium / special, or why it cannot be pressed. */
 function goHTML(s, hasTeam) {
   if (!s.open) return `<p class="st-lock">${ic('lock', 18)}<span>${esc(s.lockText)}</span></p>`;
@@ -108,7 +138,7 @@ function goHTML(s, hasTeam) {
   return `<button type="button" class="btn btn-primary st-go" data-act="play" data-id="${esc(s.id)}"><span>출전</span><i aria-hidden="true">·</i>${fee}</button>`;
 }
 
-function stadiumCardHTML(s, hasTeam, half = false) {
+function stadiumCardHTML(s, hasTeam, half = false, power = null) {
   const lg = LEAGUES[s.lv - 1];
   return `<article class="st-card${s.open ? '' : ' is-locked'}" data-id="${esc(s.id)}" aria-label="${esc(`${s.name}, ${lg.name}`)}">
     <div class="st-card-art" aria-hidden="true">${stadiumArtSVG(s.art)}<span class="st-card-lv">${leagueBadgeSVG(s.lv, { size: 34 })}</span></div>
@@ -119,13 +149,14 @@ function stadiumCardHTML(s, hasTeam, half = false) {
         <div><dt>상금</dt><dd>${prizeLine(s, half)}</dd></div>
         <div><dt>입장료</dt><dd>${coinHTML(s.baseFee)}</dd></div>
         <div><dt>상대 전력</dt><dd><b class="num">${esc(s.opp)}</b></dd></div>
+        ${recHTML(s.opp, power)}
       </dl>
       ${goHTML(s, hasTeam)}
     </div>
   </article>`;
 }
 
-function specialHTML(sp, hasTeam, half = false) {
+function specialHTML(sp, hasTeam, half = false, power = null) {
   const lg = LEAGUES[sp.lv - 1];
   return `<article class="st-card st-sp${sp.open ? '' : ' is-locked'}" data-id="${esc(sp.id)}" aria-label="${esc(`스페셜 경기장 ${sp.name}`)}">
     <div class="st-card-art" aria-hidden="true">${stadiumArtSVG(sp.art)}<span class="st-card-lv">${leagueBadgeSVG(sp.lv, { size: 34 })}</span></div>
@@ -138,6 +169,7 @@ function specialHTML(sp, hasTeam, half = false) {
         <div><dt>상금</dt><dd>${prizeLine(sp, half)}</dd></div>
         <div><dt>입장료</dt><dd>${coinHTML(sp.baseFee)}</dd></div>
         <div><dt>상대 전력</dt><dd><b class="num">${esc(sp.opp)}</b></dd></div>
+        ${recHTML(sp.opp, power)}
       </dl>
       ${goHTML(sp, hasTeam)}
     </div>
@@ -174,7 +206,8 @@ function offersHTML(offers, won = -1, byId = null) {
     </li>`).join('')}</ol>`;
 }
 
-function cupCardHTML(c, hasTeam, anyRun, byId) {
+function cupCardHTML(c, hasTeam, anyRun, byId, power = null) {
+  const rec = G.recOvr(Math.max(...c.opp));
   const lg = LEAGUES[c.lv - 1];
   let go;
   if (!c.open) go = `<p class="st-lock">${ic('lock', 18)}<span>${esc(c.lockText)}</span></p>`;
@@ -187,7 +220,7 @@ function cupCardHTML(c, hasTeam, anyRun, byId) {
   }
   return `<article class="st-cup${c.open ? '' : ' is-locked'}" data-id="${esc(c.id)}" aria-label="${esc(`토너먼트 ${c.name}`)}">
     <header class="st-cup-head"><span aria-hidden="true">${leagueBadgeSVG(c.lv, { size: 34 })}</span><h3>${esc(c.name)}</h3><span class="st-cup-fee">입장료 ${coinHTML(c.fee)}</span></header>
-    <p class="st-card-lg">${esc(lg.name)}부터 · 8강 → 4강 → 결승</p>
+    <p class="st-card-lg">${esc(lg.name)}부터 · 8강 → 4강 → 결승 · <span class="st-rec-in${power === null ? '' : power >= rec ? ' is-ok' : ' is-low'}">추천 오버롤 <b class="num">${esc(rec)}</b> 이상</span></p>
     ${offersHTML(c.offers, -1, byId)}
     ${go}
   </article>`;
@@ -202,6 +235,115 @@ function runHTML(run, byId) {
     <p class="st-hint">${run.bx ? '베스트 XI로 참가해서 입장료와 보상, 트로피가 절반이에요. ' : ''}같은 팀(경기력 <b class="num">${esc(run.power)}</b>)으로 끝까지 가요. 지면 여기서 끝나지만 받은 보상과 트로피는 그대로예요.</p>
     <button type="button" id="st-cup-next" class="btn btn-primary btn-lg btn-block" data-act="round">${ic('play', 20)}<span>${esc(run.roundName)} 경기 시작</span></button>
   </section>`;
+}
+
+/* ---------- 온라인 토너먼트 ---------- */
+
+function onPrizesHTML(prizes, won = -1) {
+  return `<ol class="st-on-prizes">${prizes.map((p, i) => `<li class="${i < won ? 'is-won' : ''}">
+      <span class="st-of-rd">${esc(CUP_ROUNDS[i])} 승리</span>
+      <span class="st-on-gain">${coinHTML(p.coins)}<i class="st-plus" aria-hidden="true">+</i>${trophyHTML(p.trophies)}</span>
+    </li>`).join('')}</ol>`;
+}
+
+/** 온라인 대전: one match against another account's 베스트 XI. offer = G.duelOffer(half); `loading` = a rival is being looked for. */
+function duelHTML(offer, hasTeam, half, loading) {
+  let go;
+  if (loading) go = '<button type="button" id="st-duel-go" class="btn btn-primary st-go" disabled><span>상대를 찾는 중</span></button>';
+  else if (!hasTeam) go = '<button type="button" id="st-duel-go" class="btn btn-primary st-go" disabled aria-describedby="st-team-note"><span>상대 찾기</span></button>';
+  else go = `<button type="button" id="st-duel-go" class="btn btn-primary st-go" data-act="duel">${ic('play', 18)}<span>상대 찾기</span></button>`;
+  return `<article class="st-cup st-on st-duel" aria-label="온라인 대전">
+    <header class="st-cup-head"><span aria-hidden="true">${ic('ball', 30)}</span><h3>온라인 대전</h3><span class="st-cup-fee">입장료 없음</span></header>
+    <p class="st-card-lg">내 경기력과 비슷한 다른 플레이어의 베스트 XI와 한 경기${half ? ' · 베스트 XI라서 보상과 트로피가 절반' : ''}</p>
+    <dl class="st-kv">
+      <div><dt>승리</dt><dd>${coinHTML(offer.coins)}<i class="st-plus" aria-hidden="true">+</i>${trophyHTML(offer.trophies)}</dd></div>
+      <div><dt>무승부</dt><dd>그대로</dd></div>
+      <div><dt>패배</dt><dd>트로피 <b class="num">−${esc(fmt(offer.lose))}</b></dd></div>
+    </dl>
+    ${go}
+  </article>`;
+}
+
+/** The card of the tab while no run is in progress. `loading` = the other players are being read. */
+function onlineIntroHTML(offer, hasTeam, half, loading) {
+  let go;
+  if (loading) go = '<button type="button" id="st-on-go" class="btn btn-primary st-go" disabled><span>다른 플레이어를 불러오는 중</span></button>';
+  else if (!hasTeam) go = `<button type="button" id="st-on-go" class="btn btn-primary st-go" disabled aria-describedby="st-team-note"><span>참가</span><i aria-hidden="true">·</i>${coinHTML(offer.fee)}</button>`;
+  else if (!offer.canPay) go = `<button type="button" id="st-on-go" class="btn st-go" disabled><span>코인 부족</span><i aria-hidden="true">·</i>${coinHTML(offer.fee)}</button>`;
+  else go = `<button type="button" id="st-on-go" class="btn btn-primary st-go" data-act="online"><span>참가</span><i aria-hidden="true">·</i>${coinHTML(offer.fee)}</button>`;
+  return `<article class="st-cup st-on" aria-label="온라인 토너먼트">
+    <header class="st-cup-head"><span aria-hidden="true">${ic('bracket', 30)}</span><h3>온라인 토너먼트</h3><span class="st-cup-fee">입장료 ${coinHTML(offer.fee)}</span></header>
+    <p class="st-card-lg">다른 플레이어 7명의 베스트 XI와 8강 → 4강 → 결승</p>
+    ${onPrizesHTML(offer.prizes)}
+    ${go}
+  </article>`;
+}
+
+/** One side of a tie in the bracket. i = G.ONLINE_ME or a seat index; state '' | 'win' | 'out'. */
+function onSideHTML(run, i, state) {
+  const me = i === G.ONLINE_ME;
+  const seat = me ? null : run.seats[i];
+  const name = me ? '드림팀 (나)' : seat.name;
+  const sub = me ? `경기력 ${run.power}` : `${seat.player ? '플레이어' : '연구실 팀'} · 경기력 ${seat.power}`;
+  return `<span class="st-br-side${me ? ' is-me' : ''}${state ? ` is-${state}` : ''}"><b>${esc(name)}</b><small>${esc(sub)}</small></span>`;
+}
+function onTieHTML(run, pair, winner, known, now) {
+  const st = (i) => (known ? (i === winner ? 'win' : 'out') : '');
+  return `<li class="st-br-tie${now ? ' is-now' : ''}">${onSideHTML(run, pair[0], st(pair[0]))}<i aria-hidden="true">vs</i><span class="sr-only">대</span>${onSideHTML(run, pair[1], st(pair[1]))}</li>`;
+}
+/** The bracket as far as it is known: a round's winners show once the player has won that round. */
+function bracketHTML(run) {
+  const b = run.bracket;
+  const rounds = [`<div class="st-br-rd"><h3>8강</h3><ol>${b.quarters.map((pair, i) => onTieHTML(run, pair, b.quarterWinners[i], run.won >= 1, run.won === 0 && i === 0)).join('')}</ol></div>`];
+  if (run.won >= 1) rounds.push(`<div class="st-br-rd"><h3>4강</h3><ol>${b.semis.map((pair, i) => onTieHTML(run, pair, b.semiWinners[i], run.won >= 2, run.won === 1 && i === 0)).join('')}</ol></div>`);
+  if (run.won >= 2) rounds.push(`<div class="st-br-rd"><h3>결승</h3><ol>${onTieHTML(run, b.final, null, false, true)}</ol></div>`);
+  return `<div class="st-br" aria-label="대진표">${rounds.join('')}</div>`;
+}
+
+function onlineRunHTML(run) {
+  const steps = CUP_ROUNDS.map((r, i) => `<li class="${i < run.won ? 'is-done' : i === run.won ? 'is-now' : ''}"><span>${esc(r)}</span></li>`).join('');
+  const players = run.seats.filter((x) => x.player).length;
+  return `<section class="st-run st-on-run" aria-label="진행 중인 온라인 토너먼트">
+    <div class="sec-head"><h2>온라인 토너먼트</h2><span class="en" aria-hidden="true">IN PROGRESS</span></div>
+    <ol class="st-run-steps">${steps}</ol>
+    ${bracketHTML(run)}
+    ${onPrizesHTML(run.prizes, run.won)}
+    <p class="st-hint">${run.bx ? '베스트 XI로 참가해서 입장료와 보상이 절반이에요. ' : ''}플레이어 <b class="num">${esc(players)}</b>명${players < run.seats.length ? `, 연구실 팀 <b class="num">${esc(run.seats.length - players)}</b>팀` : ''}과 겨뤄요. 같은 팀(경기력 <b class="num">${esc(run.power)}</b>)으로 끝까지 가요. 다음 상대는 <b>${esc(run.next.name)}</b>(경기력 <b class="num">${esc(run.next.power)}</b>)이에요.</p>
+    <button type="button" id="st-on-next" class="btn btn-primary btn-lg btn-block" data-act="oround">${ic('play', 20)}<span>${esc(run.roundName)} 경기 시작</span></button>
+  </section>`;
+}
+
+/* ---------- 친선 경기 ---------- */
+
+/** fr = { state: 'loading' | 'ready' | 'none', map: Map(uid -> profile | null) }. */
+function friendlyHTML(save, fr, hasTeam, only = '') {
+  const all = L.friendList(save);
+  const friends = only && all.some((f) => f.id === only) ? all.filter((f) => f.id === only) : all;
+  if (!friends.length) {
+    return `<div class="st-fr-empty"><p><b>아직 친구가 없어요</b><span>친구를 추가하면 친구의 베스트 XI와 친선 경기를 할 수 있어요.</span></p>
+      <button type="button" id="st-fr-add" class="btn btn-primary" data-act="friends">${ic('plus', 18)}<span>친구 추가하러 가기</span></button></div>`;
+  }
+  const rows = friends.map((f) => {
+    const p = fr.map.get(f.id);
+    const name = friendLabel(save, f.id);
+    let line;
+    let go;
+    if (p) {
+      const lg = LEAGUES[Math.max(1, Math.min(LEAGUES.length, p.lv)) - 1];
+      const x = p.xi ? G.xiTeam(p.xi) : null;
+      line = `<span>${esc(lg.name)}</span><span>트로피 <b class="num">${esc(fmt(p.trophies))}</b></span>${x ? `<span>베스트 XI 평점 <b class="num">${esc(p.xi.rating)}</b></span><span>경기력 <b class="num">${esc(x.power)}</b></span>` : ''}`;
+      if (!x) go = '<span class="st-fr-why">베스트 XI가 아직 없어요</span>';
+      else if (!hasTeam) go = `<button type="button" class="btn btn-primary btn-sm" disabled aria-describedby="st-team-note"><span>친선 경기</span></button>`;
+      else go = `<button type="button" class="btn btn-primary btn-sm" data-act="friendly" data-id="${esc(f.id)}">${ic('play', 16)}<span>친선 경기</span></button>`;
+    } else {
+      line = `<span>${fr.state === 'loading' ? '불러오는 중' : fr.state === 'none' ? '지금은 프로필을 불러올 수 없어요' : '프로필이 아직 없어요'}</span>`;
+      go = '';
+    }
+    return `<li class="st-fr-row" data-id="${esc(f.id)}"><div class="st-fr-tx"><b>${esc(name)}</b><p class="st-fr-line">${line}</p></div>${go}</li>`;
+  }).join('');
+  return `<ul class="st-fr-list" id="st-fr-list" aria-label="친구">${rows}</ul>
+    <div class="st-fr-foot"><p class="st-hint">친선 경기는 코인도 트로피도 걸지 않고, 고른 팀의 출전으로도 치지 않아요. 친구가 접속해 있지 않아도 친구의 베스트 XI와 겨뤄요.</p>
+    <button type="button" id="st-fr-reload" class="btn btn-ghost btn-sm" data-act="fr-reload"${fr.state === 'loading' ? ' disabled' : ''}>${ic('reroll', 16)}<span>새로 고침</span></button></div>`;
 }
 
 function sideHTML(cls, em, name, sub) {
@@ -280,13 +422,20 @@ class Screen {
   constructor(root, params, app) {
     this.root = root;
     this.app = app;
-    this.tab = TABS.some((t) => t.id === params.tab) ? params.tab : (G.cupRun(app.save) ? 'cup' : 'stadium');
+    this.only = typeof params.friendly === 'string' ? params.friendly : '';   // 친선 경기 with this friend (from the friends window)
+    this.tab = params.friendly ? 'friendly' : TABS.some((t) => t.id === params.tab) ? params.tab : (G.cupRun(app.save) ? 'cup' : G.onlineRun(app.save) ? 'online' : 'stadium');
     this.at = Number.isFinite(Number(params.at)) ? Number(params.at) : null;
     this.res = null;          // the match on screen (playStadium / playCupRound result)
     this.timers = [];
     this.tickId = 0;
     this.dirty = false;       // a settled result whose commit (header, toasts) still waits for the reveal
     this.busy = false;
+    this.dead = false;        // set in destroy(): an answer of the shared store that comes later is dropped
+    this.fr = { state: 'idle', map: new Map() };   // 친선 경기: the friends' profiles
+    this.onLoading = false;   // 온라인 토너먼트: the other players are being read
+    this.duelLoading = false; // 온라인 대전: a rival is being looked for
+    this.hl = null;           // the 주요 장면 player of the match on screen (highlight.js)
+    this.hlRun = 0;           // counts reveals: an older reveal's awaits end when it changed
     root.classList.add('st-view');
     root.onclick = (e) => this.onClick(e);
     root.onchange = (e) => this.onChange(e);
@@ -300,6 +449,8 @@ class Screen {
   clearTimers() { for (const t of this.timers) clearTimeout(t); this.timers = []; }
 
   destroy() {
+    this.dead = true;
+    this.endHighlight();
     this.clearTimers();
     clearInterval(this.tickId);
     this.flush();
@@ -347,16 +498,24 @@ class Screen {
     const byId = app.db ? app.db.byId : null;
     const half = !!cur && !!cur.bestxi;
     const halfHint = half ? ' 베스트 XI로 나가면 입장료도 상금도 트로피도 절반이에요.' : '';
+    const onRun = G.onlineRun(save);
     let body;
-    if (this.tab === 'special') {
-      body = `<div class="st-list st-list-sp">${specialHTML(G.specialNow(save, app.now(), half), hasTeam, half)}</div>`;
+    if (this.tab === 'online') {
+      body = `<div class="st-cups st-online">${duelHTML(G.duelOffer(half), hasTeam, half, this.duelLoading)}${onRun ? '' : onlineIntroHTML(G.onlineOffer(save, half), hasTeam, half, this.onLoading)}</div>
+        ${onRun ? onlineRunHTML(onRun) : ''}
+        <p class="st-hint">온라인 대전과 온라인 토너먼트의 상대는 다른 플레이어가 만든 베스트 XI예요. 상대가 접속해 있지 않아도 되고, 경기는 내 화면에서 진행돼요. 온라인 토너먼트는 참가할 때 대진표를 만들고, 플레이어가 모자란 자리는 연구실 팀이 채워요. 이길 때마다 코인과 트로피를 받고, 지면 거기서 끝나요. 비기면 승부차기로 가요.</p>`;
+    } else if (this.tab === 'friendly') {
+      if (this.fr.state === 'idle') this.loadFriends(false);
+      body = `<div class="sec-head"><h2>친선 경기</h2><span class="en" aria-hidden="true">FRIENDLY</span></div>${friendlyHTML(save, this.fr, hasTeam, this.only)}`;
+    } else if (this.tab === 'special') {
+      body = `<div class="st-list st-list-sp">${specialHTML(G.specialNow(save, app.now(), half), hasTeam, half, cur ? cur.power : null)}</div>`;
     } else if (this.tab === 'cup') {
       const cups = G.cupList(save, app.now(), half);
-      body = `${run ? runHTML(run, byId) : ''}<div class="st-cups">${cups.map((c) => cupCardHTML(c, hasTeam, !!run, byId)).join('')}</div>
+      body = `${run ? runHTML(run, byId) : ''}<div class="st-cups">${cups.map((c) => cupCardHTML(c, hasTeam, !!run, byId, cur ? cur.power : null)).join('')}</div>
         <p class="st-hint">토너먼트는 코인 상금 대신 보상과 트로피를 줘요. 라운드를 이길 때마다 그 줄의 보상을 받고, 트로피가 그 수만큼 올라가요. 비기면 승부차기로 가요.${half ? ' 베스트 XI로 참가하면 보상 개수와 트로피가 절반이에요.' : ''}</p>`;
     } else {
       const list = G.stadiumList(save, half);
-      body = `<div class="st-list">${list.map((s) => stadiumCardHTML(s, hasTeam, half)).join('')}</div>
+      body = `<div class="st-list">${list.map((s) => stadiumCardHTML(s, hasTeam, half, cur ? cur.power : null)).join('')}</div>
         <p class="st-hint">이기면 상금 코인과 같은 수의 트로피를 받고, 비기면 입장료를 돌려받아요. 지면 입장료와 그만큼의 트로피를 잃어요. 드래프트 카드에 강화 별이 있으면 그 OVR로 뛰어요.${halfHint}</p>`;
     }
     const sp = G.specialNow(save, app.now());
@@ -364,7 +523,7 @@ class Screen {
       <header class="view-head"><button type="button" data-act="home" aria-label="로비로">${ic('back', 22)}</button><h1>경기장 리그</h1><span class="en" aria-hidden="true">LEAGUE</span></header>
       ${leagueHTML(info)}
       ${teamHTML(teams, this.at, run)}
-      <div class="seg st-tabs" role="tablist" aria-label="경기 종류">${TABS.map((t) => `<button type="button" role="tab" id="st-tab-${t.id}" data-act="tab" data-tab="${t.id}" aria-selected="${t.id === this.tab}">${esc(t.name)}${t.id === 'special' ? `<small>${esc(sp.left)}</small>` : ''}${t.id === 'cup' && run ? '<small>진행 중</small>' : ''}</button>`).join('')}</div>
+      <div class="seg st-tabs" role="tablist" aria-label="경기 종류">${TABS.map((t) => `<button type="button" role="tab" id="st-tab-${t.id}" data-act="tab" data-tab="${t.id}" aria-selected="${t.id === this.tab}">${esc(t.name)}${t.id === 'special' ? `<small>${esc(sp.left)}</small>` : ''}${t.id === 'cup' && run ? '<small>진행 중</small>' : ''}${t.id === 'online' && onRun ? '<small>진행 중</small>' : ''}</button>`).join('')}</div>
       <div class="st-body" role="tabpanel" aria-labelledby="st-tab-${this.tab}">${body}</div>
     </div>`;
   }
@@ -390,9 +549,25 @@ class Screen {
       case 'cup': this.enterCup(b.dataset.id); return;
       case 'refresh': this.refresh(b.dataset.id); return;
       case 'round': this.round(); return;
+      case 'online': this.enterOnline(); return;
+      case 'duel': this.duel(); return;
+      case 'oround': this.onlineRound(); return;
+      case 'friendly': this.friendly(b.dataset.id); return;
+      case 'friends': this.sfx('click'); this.flush(); this.app.go('friends'); return;
+      case 'fr-reload': this.sfx('click'); this.loadFriends(true); this.draw(); return;
       case 'pk': this.kick(Number(b.dataset.aim)); return;
       case 'st-skip': this.sfx('click'); this.finishReveal(); return;
-      case 'st-list': this.sfx('click'); this.flush(); this.res = null; this.draw(); this.root.scrollTop = 0; return;
+      case 'st-list': {
+        this.sfx('click');
+        this.flush();
+        const wasFriendly = !!(this.res && this.res.friendly);
+        this.endHighlight();
+        this.res = null;
+        if (wasFriendly) { this.app.go('friends'); return; }   // a friendly came from the friends window
+        this.draw();
+        this.root.scrollTop = 0;
+        return;
+      }
       default: break;
     }
   }
@@ -479,6 +654,157 @@ class Screen {
     this.show(res);
   }
 
+  /* ----- 온라인 토너먼트 · 친선 경기 ----- */
+
+  /** Other accounts' profiles for a new 온라인 토너먼트 (the two rankings, without me), or null when the store cannot be read. */
+  async loadPool() {
+    const ps = this.app.profiles;
+    if (!ps || typeof ps.top !== 'function') return null;
+    let me = null;
+    let lists = [];
+    try {
+      [me, ...lists] = await Promise.all([
+        typeof ps.myId === 'function' ? ps.myId().catch(() => null) : null,
+        ps.top('tr', { limit: 100 }).catch(() => null),
+        ps.top('r', { limit: 100 }).catch(() => null),
+      ]);
+    } catch (err) {
+      return null;
+    }
+    if (!lists.some((r) => r && r.ok)) return null;
+    const seen = new Set();
+    const out = [];
+    for (const r of lists) {
+      for (const p of r && r.ok && Array.isArray(r.profiles) ? r.profiles : []) {
+        if (!p || typeof p.uid !== 'string' || p.uid === me || seen.has(p.uid)) continue;
+        seen.add(p.uid);
+        out.push(p);
+      }
+    }
+    return out;
+  }
+
+  async enterOnline() {
+    if (this.busy) return;
+    const app = this.app;
+    const { cur } = this.team();
+    if (!cur) return;
+    this.busy = true;
+    try {
+      this.sfx('click');
+      const offer = G.onlineOffer(app.save, !!cur.bestxi);
+      const ok = await app.confirm({
+        title: '온라인 토너먼트에 참가할까요?',
+        text: `입장료 ${fmt(offer.fee)}코인. 다른 플레이어들의 베스트 XI와 8강, 4강, 결승을 치러요. 이길 때마다 코인과 트로피를 받고, 지면 거기서 끝나요. 입장료는 돌아오지 않아요.${cur.bestxi ? ' 베스트 XI라서 입장료와 보상이 절반이에요.' : ' 이 팀의 출전은 이번 한 번이에요.'}`,
+        ok: '참가', cancel: '취소',
+      });
+      if (!ok || !this.root.isConnected || this.dead) return;
+      this.onLoading = true;
+      if (!this.res && this.tab === 'online') this.draw();
+      let pool = null;
+      try { pool = await this.loadPool(); } finally { this.onLoading = false; }
+      if (!this.root.isConnected || this.dead) return;
+      if (!pool) {
+        this.sfx('error');
+        app.toast('지금은 다른 플레이어를 불러올 수 없어요. 잠시 뒤에 다시 해 주세요', { kind: 'bad' });
+        if (!this.res) this.draw();
+        return;
+      }
+      const r = G.startOnline(app.save, cur.at, pool, Math.random, app.now());
+      if (!r.ok) { this.sfx('error'); app.toast(r.reason, { kind: 'bad' }); if (!this.res) this.draw(); return; }
+      this.sfx('buy');
+      app.commit();
+      const seats = r.run.seats.length;
+      if (r.players < seats) {
+        app.toast(r.players ? `플레이어 ${fmt(r.players)}명이 참가했어요. 남은 ${fmt(seats - r.players)}자리는 연구실 팀이 채웠어요` : '참가할 플레이어가 아직 없어서 연구실 팀이 자리를 채웠어요', { icon: 'bracket' });
+      }
+      this.tab = 'online';
+      this.draw();
+      this.root.scrollTop = 0;
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  /** 온라인 대전: finds a rival near the chosen team's 경기력, asks, plays. */
+  async duel() {
+    if (this.busy) return;
+    const app = this.app;
+    const { cur } = this.team();
+    if (!cur) return;
+    this.busy = true;
+    try {
+      this.sfx('click');
+      this.duelLoading = true;
+      if (!this.res && this.tab === 'online') this.draw();
+      let pool = null;
+      try { pool = await this.loadPool(); } finally { this.duelLoading = false; }
+      if (!this.root.isConnected || this.dead) return;
+      if (!pool) {
+        this.sfx('error');
+        app.toast('지금은 다른 플레이어를 불러올 수 없어요. 잠시 뒤에 다시 해 주세요', { kind: 'bad' });
+        if (!this.res) this.draw();
+        return;
+      }
+      const rival = G.duelRival(pool, cur.power, Math.random);
+      if (!this.res) this.draw();
+      if (!rival) { this.sfx('error'); app.toast('대전할 다른 플레이어의 베스트 XI가 아직 없어요', { kind: 'bad' }); return; }
+      const offer = G.duelOffer(!!cur.bestxi);
+      const ok = await app.confirm({
+        title: `${rival.name} 님과 대전할까요?`,
+        text: `상대 베스트 XI 경기력 ${fmt(rival.power)}, 내 팀 경기력 ${fmt(cur.power)}. 이기면 코인 ${fmt(offer.coins)}과 트로피 ${fmt(offer.trophies)}, 지면 트로피 ${fmt(offer.lose)}을 잃어요. ${cur.bestxi ? '베스트 XI라서 보상과 트로피가 절반이에요.' : '이 팀의 출전은 한 번이에요.'}`,
+        ok: '대전', cancel: '취소',
+      });
+      if (!ok || !this.root.isConnected || this.dead) return;
+      const res = G.playDuel(app.save, cur.at, rival, Math.random, app.now());
+      if (!res.ok) { this.sfx('error'); app.toast(res.reason, { kind: 'bad' }); if (!this.res) this.draw(); return; }
+      this.show(res);
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  onlineRound() {
+    if (this.busy) return;
+    const app = this.app;
+    const res = G.playOnlineRound(app.save, Math.random, app.now());
+    if (!res.ok) { this.sfx('error'); app.toast(res.reason, { kind: 'bad' }); this.draw(); return; }
+    this.show(res);
+  }
+
+  /** Reads the friends' profiles (fresh = past the cache) and draws the tab again when they are there. */
+  async loadFriends(fresh) {
+    const app = this.app;
+    const ids = L.friendList(app.save).map((f) => f.id);
+    this.fr = { state: 'loading', map: this.fr.map };
+    let map = null;
+    try {
+      const ps = app.profiles;
+      if (ps && ids.length) {
+        if (fresh && typeof ps.get === 'function') await Promise.all(ids.slice(0, 60).map((id) => ps.get(id, { fresh: true }).catch(() => null)));
+        map = await ps.getMany(ids);
+      }
+    } catch (err) {
+      map = null;
+    }
+    if (this.dead) return;
+    // getMany holds what could be read: nothing at all for friends means the shared store did not answer
+    this.fr = { state: map && (map.size > 0 || !ids.length) ? 'ready' : 'none', map: map || new Map() };
+    if (this.tab === 'friendly' && !this.res) this.draw();
+  }
+
+  friendly(uid) {
+    if (this.busy) return;
+    const app = this.app;
+    const { cur } = this.team();
+    const p = this.fr.map.get(uid);
+    if (!cur || !p) return;
+    this.sfx('click');
+    const res = G.playFriendly(app.save, cur.at, { uid, name: friendLabel(app.save, uid), xi: p.xi }, Math.random);
+    if (!res.ok) { this.sfx('error'); app.toast(res.reason, { kind: 'bad' }); return; }
+    this.show(res);
+  }
+
   /* ----- the match ----- */
 
   /** A settled result: store it now, show it, commit (header, toasts) when the reveal ends. */
@@ -491,12 +817,108 @@ class Screen {
     this.revealed = false;
     this.drawMatch();
     this.root.scrollTop = 0;
-    const fast = !!app.reducedMotion || !!(app.save.settings && app.save.settings.fast);
+    const fast = !!app.reducedMotion || app.fast === true;
     if (fast) { this.finishReveal(); return; }
     this.sfx('spin');
+    if (this.wantsHighlight()) { this.playHighlights(); return; }
     const goals = res.match.scorers;
     goals.forEach((g, i) => this.later(() => this.addGoal(i), T.lead + i * T.goal));
     this.later(() => this.finishReveal(), T.lead + goals.length * T.goal + T.end);
+  }
+
+  /* ----- 주요 장면 (highlight.js) and 경기 데이터 (match-stats.js) ----- */
+
+  /**
+   * The matches that show their 주요 장면 in 2D (the user, 2026-12-20: "토너먼트 모든 경기, 대전 경기, 친선경기"):
+   * every tournament round (토너먼트 and 온라인 토너먼트), an 온라인 대전 and a 친선 경기. A stadium or special match
+   * keeps the short reveal.
+   */
+  wantsHighlight() {
+    const r = this.res;
+    return !!r && (typeof r.round === 'number' || r.duel === true || r.friendly === true);
+  }
+
+  /** The scenes and the data of the match on screen, built once per match (the same for the same match). */
+  matchShow() {
+    const r = this.res;
+    if (this.showOf === r && this.showData) return this.showData;
+    const home = { name: '드림팀', short: '드림팀', players: r.team.players };
+    const away = { name: r.opp.short, short: r.opp.short, players: r.opp.players, color: !r.opp.player && LAB[r.opp.lab] ? LAB[r.opp.lab].color : undefined };
+    const seed = hashStr(JSON.stringify([r.match.scorers, r.team.ids, r.opp.short, r.opp.power]));
+    let scenes = [];
+    try { scenes = buildScenes({ scorers: r.match.scorers, home, away, seed }); } catch (err) { console.error('[stadium] buildScenes', err); scenes = []; }
+    const stats = buildStats({ scorers: r.match.scorers, scenes, home, away, seed });
+    this.showOf = r;
+    this.showData = { home, away, scenes, stats };
+    return this.showData;
+  }
+
+  statsHTML(st) {
+    return STAT_ROWS.map(([key, label]) => {
+      const [a, b] = st[key];
+      const sum = a + b;
+      const share = key === 'poss' ? a : sum ? Math.round((100 * a) / sum) : 50;
+      const unit = key === 'poss' ? '%' : '';
+      return `<li><b class="num">${esc(a)}${unit}</b><span class="st-data-k">${esc(label)}</span><b class="num">${esc(b)}${unit}</b><span class="st-data-bar" aria-hidden="true"><i style="width:${share}%"></i></span></li>`;
+    }).join('');
+  }
+
+  /** The 경기 데이터 panel at `minute` (MATCH_MINUTES = full time). */
+  drawStats(minute) {
+    const box = this.$('#st-data');
+    if (!box || !this.wantsHighlight()) return;
+    const st = this.matchShow().stats.at(minute);
+    const done = minute >= MATCH_MINUTES;
+    box.hidden = false;
+    box.innerHTML = `<p class="st-data-h"><b>경기 데이터</b><span class="num" id="st-data-min">${done ? '경기 종료' : `${esc(minute)}'`}</span></p>
+      <span class="bar st-data-clock" role="img" aria-label="${esc(done ? '경기 종료' : `경기 시간 ${minute}분`)}"><i style="width:${Math.round((100 * minute) / MATCH_MINUTES)}%"></i></span>
+      <ul class="st-data-rows">${this.statsHTML(st)}</ul>`;
+  }
+
+  endHighlight() {
+    this.hlRun += 1;
+    if (this.hl) { try { this.hl.destroy(); } catch (err) { /* ignore */ } }
+    this.hl = null;
+    const box = this.root && this.root.querySelector('#st-hl');
+    if (box) { box.hidden = true; box.innerHTML = ''; }
+  }
+
+  /** Plays the match's scenes one after another; between them the clock runs and the 경기 데이터 follow it. */
+  async playHighlights() {
+    const run = (this.hlRun += 1);
+    const alive = () => !this.dead && run === this.hlRun && !this.revealed && this.root.isConnected;
+    const wait = (ms) => new Promise((resolve) => { this.later(resolve, ms); });
+    const { home, away, scenes } = this.matchShow();
+    const box = this.$('#st-hl');
+    if (!box || !scenes.length) {
+      // nothing to show (0:0 without a chance): the data alone, then the result
+      this.drawStats(MATCH_MINUTES);
+      this.later(() => { if (alive()) this.finishReveal(); }, HL_T.end);
+      return;
+    }
+    box.hidden = false;
+    const CUE = { shot: 'stop', header: 'stop', save: 'save', post: 'stop', wide: 'miss' };
+    try {
+      this.hl = mountHighlight(box, { home, away, reducedMotion: false, onCue: (type) => { if (CUE[type] && alive()) this.sfx(CUE[type]); } });
+    } catch (err) {
+      console.error('[stadium] mountHighlight', err);
+      this.hl = null;
+    }
+    const speed = scenes.length > 5 ? 1.3 : 1;
+    this.drawStats(0);
+    for (const sc of scenes) {
+      await wait(HL_T.clock);
+      if (!alive()) return;
+      this.drawStats(sc.minute);
+      if (this.hl) { try { await this.hl.play(sc, { speed }); } catch (err) { /* the scene is skipped */ } }
+      if (!alive()) return;
+      if (sc.goal !== null && sc.goal !== undefined) this.addGoal(sc.goal);
+      await wait(HL_T.gap);
+      if (!alive()) return;
+    }
+    this.drawStats(MATCH_MINUTES);
+    await wait(HL_T.end);
+    if (alive()) this.finishReveal();
   }
 
   isCup() { return typeof this.res.round === 'number'; }
@@ -504,23 +926,25 @@ class Screen {
   drawMatch() {
     const r = this.res;
     const cup = this.isCup();
-    const where = cup ? `${r.def.name} · ${r.roundName}` : r.def.name;
+    const where = cup ? `${r.def.name} · ${r.roundName}` : r.friendly || r.duel ? `${r.def.name} · ${r.opp.short}` : r.def.name;
     const twist = !cup && r.def.twistName ? `<span class="chip">${esc(r.def.twistName)}</span>` : '';
     this.root.innerHTML = `<div class="wrap st">
-      <header class="view-head"><button type="button" data-act="home" aria-label="로비로">${ic('back', 22)}</button><h1>${cup ? '토너먼트' : r.kind === 'x' ? '스페셜 경기장' : '경기장 리그'}</h1><span class="en" aria-hidden="true">MATCH</span></header>
+      <header class="view-head"><button type="button" data-act="home" aria-label="로비로">${ic('back', 22)}</button><h1>${r.online ? '온라인 토너먼트' : cup ? '토너먼트' : r.friendly ? '친선 경기' : r.duel ? '온라인 대전' : r.kind === 'x' ? '스페셜 경기장' : '경기장 리그'}</h1><span class="en" aria-hidden="true">MATCH</span></header>
       <section class="st-match" aria-label="경기">
         <p class="st-m-where"><b>${esc(where)}</b>${twist}</p>
         <div class="st-score">
           ${sideHTML('is-me', dtEmblem(52), '드림팀', `경기력 <b class="num">${esc(r.team.power)}</b>`)}
           <div class="st-nums" id="st-nums" role="status" aria-live="polite"><b class="num" id="st-gf">0</b><i aria-hidden="true">:</i><b class="num" id="st-ga">0</b><small id="st-pk" hidden></small></div>
-          ${sideHTML('is-opp', emblemSVG(r.opp.lab, { size: 52 }), r.opp.short, `${esc(r.opp.label)} · 전력 <b class="num">${esc(r.opp.power)}</b>`)}
+          ${sideHTML('is-opp', oppEmblem(r.opp, 52), r.opp.short, `${esc(r.opp.label)} · ${r.opp.player ? '경기력' : '전력'} <b class="num">${esc(r.opp.power)}</b>`)}
         </div>
+        <div class="st-hl" id="st-hl" hidden></div>
+        <div class="st-data" id="st-data" aria-label="경기 데이터" hidden></div>
         <ol class="st-goals" id="st-goals" aria-label="득점"></ol>
         <button type="button" id="st-skip" class="btn btn-ghost btn-sm">결과 바로 보기</button>
         <div id="st-result" hidden></div>
         <details class="st-squads"><summary>두 팀 선수 보기</summary>
           <div class="st-squads-in"><div><p>드림팀 (${esc(FORMATIONS[r.team.formation] ? FORMATIONS[r.team.formation].name : '')})</p>${lineupHTML(r.team.players)}</div>
-          <div><p>${esc(LAB[r.opp.lab] ? LAB[r.opp.lab].short : '')} ${esc(r.opp.label)}</p>${lineupHTML(r.opp.players)}</div></div>
+          <div><p>${esc(r.opp.player ? r.opp.short : LAB[r.opp.lab] ? LAB[r.opp.lab].short : '')} ${esc(r.opp.label)}</p>${lineupHTML(r.opp.players)}</div></div>
         </details>
       </section>
     </div>`;
@@ -550,8 +974,10 @@ class Screen {
     if (!this.res) return;
     this.clearTimers();
     this.revealed = true;
+    this.endHighlight();
     const r = this.res;
     const m = r.match;
+    if (this.wantsHighlight()) { try { this.drawStats(MATCH_MINUTES); } catch (err) { console.error('[stadium] drawStats', err); } }
     const list = this.$('#st-goals');
     if (list) list.innerHTML = m.scorers.length ? m.scorers.map((g) => this.goalHTML(g)).join('') : '<li class="is-none">골 없이 끝났어요</li>';
     const elF = this.$('#st-gf'), elA = this.$('#st-ga'), pk = this.$('#st-pk');
@@ -618,7 +1044,7 @@ class Screen {
       if (!out.ok) { this.sfx('error'); app.toast(out.reason, { kind: 'bad' }); this.res = null; this.draw(); return; }
       try { app.store.save(app.save); } catch (err) { console.error('[stadium] store.save', err); }
       this.dirty = true;
-      const still = !!app.reducedMotion || !!(app.save.settings && app.save.settings.fast);
+      const still = !!app.reducedMotion || app.fast === true;
       const wait = (ms) => new Promise((done) => { if (still) done(); else this.later(done, ms); });
       const say = (text, cls) => { const el = this.$('#st-pk-say'); if (el) { el.textContent = text; el.className = `st-pk-say${cls ? ` ${cls}` : ''}`; } };
       const mark = (rowId, numId, kicks, n) => {
@@ -678,7 +1104,15 @@ class Screen {
     const key = cup ? (r.won ? 'w' : 'l') : r.result.toLowerCase();
     const word = cup ? (r.champion ? '우승!' : r.won ? `${r.roundName} 승리` : `${r.roundName} 탈락`) : { W: '승리', D: '무승부', L: '패배' }[r.result];
     const rows = [];
-    if (cup) {
+    if (r.online) {
+      // 온라인 토너먼트: coins and 트로피 for the round that was won
+      rows.push(`<li><span>코인</span><b class="num ${r.coins > 0 ? 'is-up' : ''}">${esc(signed(r.coins))}</b></li>`);
+      rows.push(`<li><span>트로피</span><b class="num ${r.trophies > 0 ? 'is-up' : ''}">${esc(signed(r.trophies))}</b></li>`);
+      if (r.half && r.won) rows.push('<li class="is-note"><span>베스트 XI로 참가해서 보상이 절반이에요</span></li>');
+      if (!r.won) rows.push('<li class="is-note"><span>여기서 끝났어요. 받은 보상과 트로피는 그대로예요</span></li>');
+    } else if (r.friendly) {
+      rows.push('<li class="is-note"><span>친선 경기라서 코인과 트로피는 그대로예요</span></li>');
+    } else if (cup) {
       if (r.prize) {
         rows.push(`<li><span>보상</span><b>${esc(r.prize.text)}</b></li>`);
         if (r.prize.cards.length) {
@@ -695,7 +1129,8 @@ class Screen {
     } else {
       rows.push(`<li><span>코인</span><b class="num ${r.coins > 0 ? 'is-up' : r.coins < 0 ? 'is-down' : ''}">${esc(signed(r.coins))}</b></li>`);
       rows.push(`<li><span>트로피</span><b class="num ${r.trophies > 0 ? 'is-up' : r.trophies < 0 ? 'is-down' : ''}">${esc(signed(r.trophies))}</b></li>`);
-      if (r.result === 'D') rows.push('<li class="is-note"><span>입장료를 돌려받았어요</span></li>');
+      if (r.result === 'D' && !r.duel) rows.push('<li class="is-note"><span>입장료를 돌려받았어요</span></li>');
+      if (r.result === 'D' && r.duel) rows.push('<li class="is-note"><span>비겨서 코인과 트로피는 그대로예요</span></li>');
       if (r.half && r.result === 'W') rows.push('<li class="is-note"><span>베스트 XI로 출전해서 상금과 트로피를 절반만 받았어요</span></li>');
       if (r.pack && r.pack.got) rows.push(`<li><span>승리 팩</span><b>${esc(r.pack.name)} <small class="st-pack-wait">${esc(r.pack.wait)} 뒤에 열려요</small></b></li>`);
       else if (r.pack && r.pack.full) rows.push('<li class="is-note"><span>팩 보관함이 꽉 차서 승리 팩을 받지 못했어요. 로비에서 팩을 열어 칸을 비워 주세요</span></li>');
@@ -707,8 +1142,11 @@ class Screen {
     const now = `<p class="st-res-now">${esc(r.after.name)} · ${ic('trophy', 16)}<b class="num">${esc(fmt(r.after.trophies))}</b>${r.after.next ? ` · ${esc(r.after.next.name)}까지 <b class="num">${esc(fmt(r.after.toNext))}</b>` : ''}</p>`;
     const mom = m.mom && m.mom.name ? `<p class="st-mom"><span class="mom-box">MOM</span><b>${esc(m.mom.name)}</b></p>` : '';
     const next = cup && !r.done
-      ? `<button type="button" id="st-cup-next" class="btn btn-primary btn-lg" data-act="round">${ic('play', 20)}<span>${esc(CUP_ROUNDS[r.round])} 경기 시작</span></button>`
-      : r.half ? '' : `<button type="button" id="st-again" class="btn btn-primary btn-lg">${ic('spin', 22)}<span>다시 드래프트</span></button>`;
+      ? (r.online
+        ? `<button type="button" id="st-on-next" class="btn btn-primary btn-lg" data-act="oround">${ic('play', 20)}<span>${esc(CUP_ROUNDS[r.round])} 경기 시작</span></button>`
+        : `<button type="button" id="st-cup-next" class="btn btn-primary btn-lg" data-act="round">${ic('play', 20)}<span>${esc(CUP_ROUNDS[r.round])} 경기 시작</span></button>`)
+      : r.half || r.friendly ? '' : `<button type="button" id="st-again" class="btn btn-primary btn-lg">${ic('spin', 22)}<span>다시 드래프트</span></button>`;
+    const listBig = !(cup && !r.done) && (r.half || r.friendly);
     return `<div class="st-res is-${key}">
       <p class="st-res-word">${esc(word)}</p>
       ${mom}
@@ -716,7 +1154,7 @@ class Screen {
       ${lg}${now}
       <div class="st-res-acts">
         ${next}
-        <button type="button" id="st-list" class="btn ${!(cup && !r.done) && r.half ? 'btn-primary btn-lg' : 'btn-ghost'}">${ic('stadium', 20)}<span>경기장 목록</span></button>
+        <button type="button" id="st-list" class="btn ${listBig ? 'btn-primary btn-lg' : 'btn-ghost'}">${ic('stadium', 20)}<span>${r.friendly ? '친구 목록' : r.duel || r.online ? '온라인 대전 목록' : '경기장 목록'}</span></button>
         <button type="button" class="btn btn-ghost" data-act="home">${ic('home', 20)}<span>로비로</span></button>
       </div>
     </div>`;

@@ -36,10 +36,15 @@ import { teamStats, bestXIView, enhBonus } from './logic.js';
 // on the 22:51 ones (rating 82 ~35 % -> 86 ~53 %; every lab can still win). Lower scale = ratings
 // matter more and more goals. Buffing the labs lowers the dream share at any scale. Nothing else
 // was changed.
+// 2026-12-20 (the user's "경기 별 기복이 거의 없게"): the goals of a side are no longer a Poisson draw around lambda
+// but lambda rounded up or down by chance (goalsFor), so luck moves a score by at most one goal a side. Ratings
+// decide more that way: at GOAL_SCALE 24 the typical dream team won 65.6 % of its cups (82: 31.5 % -> 86: 90.3 %),
+// just over the band, so the scale went to 26: 63.7 % (82: 30.3 % -> 86: 87.4 %), 2.54 goals per team, 39.6 %
+// draws. A lab cup's weakest lab now wins about 1 % of the real-lab cups.
 // ---------------------------------------------------------------------------
 
 const GOAL_BASE = 2.2;
-const GOAL_SCALE = 24;                                 // SPEC: 12 (see the balance note above)
+const GOAL_SCALE = 26;                                 // SPEC: 12; 24 until 2026-12-20 (see the balance note above)
 const LAMBDA_MIN = 0.25;
 const LAMBDA_MAX = 6.5;
 const GOAL_CAP = 9;
@@ -224,18 +229,16 @@ function lambda(atk, def) {
   return clamp(GOAL_BASE * Math.exp((atk - def) / GOAL_SCALE), LAMBDA_MIN, LAMBDA_MAX);
 }
 
-/** Poisson(lam) by inverse transform (one draw), capped at GOAL_CAP. */
-function poisson(rng, lam) {
+/**
+ * The goals of one side for its expected goals `lam`: the whole part, plus one more with the chance of the rest
+ * (one draw, capped at GOAL_CAP). The mean is lam, like the Poisson draw this replaced, but the spread is as small
+ * as a whole number of goals allows (the user's "경기 별 기복이 거의 없게", 2026-12-20): the same two teams end
+ * within a goal of the same score every time, a clearly stronger team no longer loses, equal teams draw often.
+ */
+function goalsFor(rng, lam) {
   const u = rng();
-  let k = 0;
-  let p = Math.exp(-lam);
-  let F = p;
-  while (u >= F && k < GOAL_CAP) {
-    k += 1;
-    p *= lam / k;
-    F += p;
-  }
-  return k;
+  const base = Math.floor(lam);
+  return Math.min(GOAL_CAP, base + (u < lam - base ? 1 : 0));
 }
 
 function pickScorer(rng, team) {
@@ -286,8 +289,8 @@ function shootout(rng, A, B) {
 
 function playMatch(rng, ctx, { no, stage, label }, a, b) {
   const A = ctx.teams[a], B = ctx.teams[b];
-  const ga = poisson(rng, lambda(ctx.str[a].atk, ctx.str[b].def));
-  const gb = poisson(rng, lambda(ctx.str[b].atk, ctx.str[a].def));
+  const ga = goalsFor(rng, lambda(ctx.str[a].atk, ctx.str[b].def));
+  const gb = goalsFor(rng, lambda(ctx.str[b].atk, ctx.str[a].def));
 
   const scorers = [];
   const goalsBy = new Map();

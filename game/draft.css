@@ -681,8 +681,7 @@
   background: var(--dr-panel);
   box-shadow: rgba(0, 0, 0, .3) 0 8px 8px; /* the row stands out more (the user's "더 강조", 2026-12-20) */
 }
-.dr-foot .dr-fast { margin-right: auto; font-size: 16px; color: var(--dr-paper); }
-.dr-foot .dr-fast > span { font-weight: 800; }
+.dr-foot .dr-foot-gap { margin-right: auto; }   /* where the 빠른 공개 switch stood until 2026-12-20: keeps the two buttons right */
 .dr-foot .btn-sm { min-height: 48px; padding-inline: 18px; font-size: 15px; font-weight: 800; }
 .dr-foot .btn-sm svg { width: 20px; height: 20px; }
 .dr-foot .btn-ghost { background: #2a2a2a; color: var(--dr-paper); box-shadow: none; }

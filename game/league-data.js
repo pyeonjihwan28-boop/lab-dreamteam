@@ -84,6 +84,23 @@ export const CUPS = freeze([
     prizes: [{ kind: 'card', tier: 'leg', n: 5 }, { kind: 'pack', grade: 5, n: 10 }, { kind: 'item', pick: [['pick', 10]] }] },
 ]);
 export const CUP_ROUNDS = freeze(['8강', '4강', '결승']);
+
+/**
+ * 온라인 토너먼트 (the user's "여기에 온라인 토너먼트 하고 친선 경기도 추가해" on the 경기장 tabs, 2026-12-20): eight teams,
+ * the three CUP_ROUNDS with the same team. The seven others are other accounts' 베스트 XI as their profiles show
+ * them when the run starts (a lab squad takes a seat no account fills). fee is paid once; winning round k+1
+ * gives coins[k] and trophies[k]; a loss ends the run and costs no 트로피. The 베스트 XI pays and wins half, as
+ * everywhere. The amounts are ours (the user gave none).
+ */
+export const ONLINE = freeze({ id: 'online', name: '온라인 토너먼트', fee: 100, coins: [100, 200, 400], trophies: [10, 20, 40] });
+/**
+ * 온라인 대전 (the user's "온라인 대전, 온라인 토너먼트 만들고", 2026-12-20): one match against another account's 베스트 XI,
+ * found near the player's own 경기력. No fee. A win gives `coins` and `trophies`, a draw nothing, a loss costs `lose`
+ * 트로피 (never under 0, and it never relegates). The 베스트 XI wins and loses half.
+ */
+export const DUEL = freeze({ id: 'duel', name: '온라인 대전', coins: 100, trophies: 15, lose: 10 });
+/** The other teams of an 온라인 토너먼트. */
+export const ONLINE_SEATS = 7;
 /** A paid 갱신 of a cup's offered prizes costs this share of its fee (one 갱신 a day is free). */
 export const CUP_REFRESH_SHARE = 0.1;
 
@@ -116,6 +133,7 @@ export function newLeague() {
     freeRefresh: null, // the local date the free 갱신 was used
     packs: [],        // 승리 팩 보관함: [{ g: grade 1..5, at: when it was won (ms), open: when it may be opened (ms) }], at most PACK_SLOTS
     pk: null,         // the 승부차기 that waits for the player (league.js), or null
+    on: null,         // the 온라인 토너먼트 in progress (league.js), or null
   };
 }
 
@@ -135,7 +153,7 @@ function normLog(raw) {
   if (!isObj(raw)) return null;
   const k = get(raw, 'k');
   const id = get(raw, 'id');
-  const table = k === 's' ? STADIUMS : k === 'x' ? SPECIALS : k === 'c' ? CUPS : null;
+  const table = k === 's' ? STADIUMS : k === 'x' ? SPECIALS : k === 'c' ? CUPS : k === 'o' ? [ONLINE] : k === 'd' ? [DUEL] : null;
   if (!table || typeof id !== 'string' || !has(table, id)) return null;
   const r = get(raw, 'r');
   if (r !== 'W' && r !== 'D' && r !== 'L') return null;
@@ -150,7 +168,7 @@ function normLog(raw) {
   };
   const pk = get(raw, 'pk');
   if (Array.isArray(pk) && pk.length === 2) out.pk = [int(pk[0], 0, 0, 99), int(pk[1], 0, 0, 99)];
-  if (k === 'c') out.rd = int(get(raw, 'rd'), 1, 1, CUP_ROUNDS.length);
+  if (k === 'c' || k === 'o') out.rd = int(get(raw, 'rd'), 1, 1, CUP_ROUNDS.length);
   return out;
 }
 
@@ -175,18 +193,74 @@ function normRun(raw, teamOk) {
   return out;
 }
 
+const UID_RE = /^[A-Za-z0-9_\-.~:@+]{1,128}$/;
+const SEAT_NAME_MAX = 24;
+const SEAT_STARS_MAX = 10;   // league.js caps a seat's stars at logic.ENH_MAX when it builds the team
+const SEAT_SHIFT_MAX = 60;
+
 /**
- * The shootout that waits: { k: 's' | 'x' | 'c', id, at, formation, ids, seed, opp, gf, ga, fee, my: [0 | 1], op: [0 | 1] }
+ * One of the seven other teams of an 온라인 토너먼트: an account's 베스트 XI as it was when the run started
+ * { u: account id, n: name, f: formation, ids: [7], st: [7 stars] }, or a lab squad { b: squad id, sh: OVR shift }.
+ */
+function normSeat(raw, teamOk) {
+  if (!isObj(raw)) return null;
+  const b = get(raw, 'b');
+  if (typeof b === 'string') {
+    if (!/^[A-Z0-9]{1,12}$/.test(b)) return null;
+    return { b, sh: int(get(raw, 'sh'), 0, -SEAT_SHIFT_MAX, SEAT_SHIFT_MAX) };
+  }
+  const u = get(raw, 'u');
+  if (typeof u !== 'string' || !UID_RE.test(u)) return null;
+  const f = get(raw, 'f');
+  const ids = typeof teamOk === 'function' ? teamOk(f, get(raw, 'ids')) : null;
+  if (!ids) return null;
+  const st = get(raw, 'st');
+  const n = get(raw, 'n');
+  // eslint-disable-next-line no-control-regex -- a stored name never carries control characters
+  const name = typeof n === 'string' ? n.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, SEAT_NAME_MAX) : '';
+  return { u, n: name, f: String(f), ids, st: ids.map((_, i) => int(Array.isArray(st) ? st[i] : 0, 0, 0, SEAT_STARS_MAX)) };
+}
+
+/**
+ * The 온라인 토너먼트 in progress: { at, formation, ids, won, seed, fee, opps: [ONLINE_SEATS seats] } (+ bx: true when the
+ * 베스트 XI plays it) or null. A run with a broken seat is dropped whole: its bracket would not be the one that was shown.
+ */
+function normOnline(raw, teamOk) {
+  if (!isObj(raw)) return null;
+  const formation = get(raw, 'formation');
+  const ids = typeof teamOk === 'function' ? teamOk(formation, get(raw, 'ids')) : null;
+  if (!ids) return null;
+  const won = int(get(raw, 'won'), 0, 0, CUP_ROUNDS.length);
+  if (won >= CUP_ROUNDS.length) return null; // a finished run is never stored
+  const seats = get(raw, 'opps');
+  if (!Array.isArray(seats) || seats.length !== ONLINE_SEATS) return null;
+  const opps = [];
+  for (const x of seats) {
+    const seat = normSeat(x, teamOk);
+    if (!seat) return null;
+    opps.push(seat);
+  }
+  const out = {
+    at: int(get(raw, 'at'), 0, 0, COUNT_MAX), formation: String(formation), ids, won,
+    seed: int(get(raw, 'seed'), 0, 0, 0xffffffff), fee: int(get(raw, 'fee'), 0, 0, COUNT_MAX), opps,
+  };
+  if (get(raw, 'bx') === true) out.bx = true;
+  return out;
+}
+
+/**
+ * The shootout that waits: { k: 's' | 'x' | 'c' | 'o', id, at, formation, ids, seed, opp, gf, ga, fee, my: [0 | 1], op: [0 | 1] }
  * (+ bx: true for the 베스트 XI) or null. gf = ga (it was level); `my` and `op` are equally long (kicks are stored
- * in pairs). A tournament's shootout needs its run (`run`: the normalized run).
+ * in pairs). A tournament's shootout needs its run (`run`: the normalized run), an 온라인 토너먼트's its run (`on`).
  */
 const PK_KICKS_MAX = 30;
-function normPk(raw, teamOk, run) {
+function normPk(raw, teamOk, run, on) {
   if (!isObj(raw)) return null;
   const k = get(raw, 'k');
   const id = get(raw, 'id');
   if (typeof id !== 'string') return null;
   if (k === 'c') { if (!run || run.cup !== id) return null; }
+  else if (k === 'o') { if (!on || id !== ONLINE.id) return null; }
   else if (k === 'x') { if (!has(SPECIALS, id)) return null; }
   else if (k === 's') { if (!has(STADIUMS, id)) return null; }
   else return null;
@@ -264,7 +338,8 @@ export function normalizeLeague(raw, teamOk) {
         out.packs.push({ g, at, open });
       }
     }
-    try { out.pk = normPk(get(raw, 'pk'), teamOk, out.run); } catch { out.pk = null; }
+    try { out.on = normOnline(get(raw, 'on'), teamOk); } catch { out.on = null; }
+    try { out.pk = normPk(get(raw, 'pk'), teamOk, out.run, out.on); } catch { out.pk = null; }
   } catch { /* keep what was read */ }
   return out;
 }

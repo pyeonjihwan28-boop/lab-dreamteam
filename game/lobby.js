@@ -143,6 +143,9 @@ function parts(app, x) {
     out['tile-special'] = btnInner('flash', '스페셜 경기장');
   }
   out['tile-tour'] = picInner(pic('tour'), '토너먼트', run ? `${esc(run.def.name)} ${esc(run.roundName)}` : '보상 3개 · 8강부터', run ? '<span class="lob-badge"><span class="badge">진행 중</span></span>' : '');
+  // 온라인 대전 (2026-12-20): one match or the 온라인 토너먼트, against other accounts' 베스트 XI
+  const onRun = safe(() => G.onlineRun(save), null);
+  out['tile-online'] = picInner(pic('online'), '온라인 대전', onRun ? `온라인 토너먼트 ${esc(onRun.roundName)}` : '대전 · 온라인 토너먼트', onRun ? '<span class="lob-badge"><span class="badge">진행 중</span></span>' : '');
   out['tile-stadium'] = picInner(safe(() => stadiumArtSVG('bowl'), ''), '경기장', waiting ? `출전 대기 ${esc(waiting)}팀` : '입장료 · 상금 · 트로피', badge(waiting, `출전을 기다리는 팀 ${waiting}팀`));
 
   // bottom
@@ -218,9 +221,12 @@ export function lobbyHTML(app, x) {
     ${b('tile-album', 'lob-btn has-pic lob-l4')}
     ${b('tile-trade', 'lob-btn has-pic lob-l5')}
     ${b('tile-friends', 'lob-btn has-pic lob-l6')}
-    ${b('tile-special', 'lob-btn lob-sp lob-r1')}
-    ${b('tile-tour', 'lob-btn has-pic lob-r2')}
-    ${b('tile-stadium', 'lob-btn has-pic lob-r3')}
+    <div class="lob-right">
+      ${b('tile-special', 'lob-btn lob-sp lob-r1')}
+      ${b('tile-tour', 'lob-btn has-pic lob-r2')}
+      ${b('tile-stadium', 'lob-btn has-pic lob-r3')}
+      ${b('tile-online', 'lob-btn has-pic lob-r4')}
+    </div>
   </div>
   <div class="lob-bottom">
     <div class="lob-rw">${b('tile-rewards', 'lob-wide lob-reward has-pic')}${b('tile-missions', 'lob-btn has-pic lob-ms')}</div>
@@ -318,6 +324,7 @@ export function onLobbyClick(e, app, x) {
     case 'lob-set': app.sfx('click'); app.openModal('settings'); break;
     case 'tile-special': go('stadium', { tab: 'special' }); break;
     case 'tile-tour': go('stadium', { tab: 'cup' }); break;
+    case 'tile-online': go('stadium', { tab: 'online' }); break;
     case 'lob-coins': case 'lob-scout': case 'lob-inv': case 'tile-shop': go('shop'); break;
     case 'lob-star': case 'tile-bestxi': go('bestxi'); break;
     case 'tile-album': go('album'); break;

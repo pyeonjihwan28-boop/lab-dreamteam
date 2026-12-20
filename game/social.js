@@ -181,7 +181,7 @@ function profileHTML(app) {
   const act = me
     ? `<button type="button" class="btn btn-ghost btn-sm" data-act="rename">${p.name ? '이름 바꾸기' : '이름 정하기'}</button>`
     : friend
-      ? `<button type="button" class="btn btn-primary btn-sm" data-act="chat">${ico('chat', 18)}<span>채팅</span></button> <button type="button" class="btn btn-ghost btn-sm" data-act="alias">${L.friendAlias(app.save, p.uid) ? '별명 바꾸기' : '별명 정하기'}</button> <button type="button" class="btn btn-ghost btn-sm" data-act="unfriend">친구 삭제</button>`
+      ? `<button type="button" class="btn btn-primary btn-sm" data-act="chat">${ico('chat', 18)}<span>채팅</span></button> <button type="button" class="btn btn-ghost btn-sm" data-act="friendly">${ico('ball', 18)}<span>친선 경기</span></button> <button type="button" class="btn btn-ghost btn-sm" data-act="alias">${L.friendAlias(app.save, p.uid) ? '별명 바꾸기' : '별명 정하기'}</button> <button type="button" class="btn btn-ghost btn-sm" data-act="unfriend">친구 삭제</button>`
       : friendBtnHTML(app, p.uid);
   const code = me && !P.myId
     ? '<p class="so-code-line">연결되면 친구 코드가 생겨요.</p>'
@@ -311,6 +311,7 @@ async function onProfileClick(e, app) {
     return;
   }
   if (act === 'chat' && !P.me && P.p) { app.sfx('click'); app.go('chat', { uid: P.p.uid, from: 'profile' }); return; }
+  if (act === 'friendly' && !P.me && P.p) { app.sfx('click'); app.go('stadium', { friendly: P.p.uid }); return; }
   if (act === 'alias' && !P.me && P.p) {
     app.sfx('click');
     if (await renameFriend(app, P.p.uid, displayName(P.p))) drawProfile();
@@ -369,7 +370,7 @@ function friendRowHTML(app, f) {
   return `<li class="so-li"><button type="button" class="so-row" data-act="open" data-uid="${esc(f.id)}" aria-label="${esc(`${name} 프로필 보기`)}">
     ${avatarHTML(name, { friend: true })}
     <span class="so-row-tx"><b>${esc(name)}</b><small class="so-row-line">${line}</small></span>
-  </button><button type="button" class="btn btn-ghost btn-sm so-li-btn" data-act="chat" data-uid="${esc(f.id)}" aria-label="${esc(`${name}님과 채팅${unread ? `, 새 메시지 ${unread}개` : ''}`)}">${ico('chat', 18)}<span>채팅</span>${unread ? `<span class="badge" aria-hidden="true">${esc(unread)}</span>` : ''}</button></li>`;
+  </button><button type="button" class="btn btn-ghost btn-sm so-li-btn so-li-match" data-act="friendly" data-uid="${esc(f.id)}" aria-label="${esc(`${name}님과 친선 경기`)}">${ico('ball', 18)}<span>친선 경기</span></button><button type="button" class="btn btn-ghost btn-sm so-li-btn" data-act="chat" data-uid="${esc(f.id)}" aria-label="${esc(`${name}님과 채팅${unread ? `, 새 메시지 ${unread}개` : ''}`)}">${ico('chat', 18)}<span>채팅</span>${unread ? `<span class="badge" aria-hidden="true">${esc(unread)}</span>` : ''}</button></li>`;
 }
 
 function friendsHTML(app) {
@@ -496,6 +497,8 @@ async function onFriendsClick(e, app) {
   if (act === 'copy') { app.sfx('click'); const el = F.root.querySelector('#so-mycode'); if (el) app.copy(el.textContent.trim()); return; }
   if (act === 'open') { app.sfx('click'); app.go('profile', { uid: b.getAttribute('data-uid'), from: 'friends' }); return; }
   if (act === 'chat') { app.sfx('click'); app.go('chat', { uid: b.getAttribute('data-uid'), from: 'friends' }); return; }
+  // 친선 경기 (the user's "친선경기는 친구 창에서 요청", 2026-12-20): the stadium screen plays it against this friend's 베스트 XI
+  if (act === 'friendly') { app.sfx('click'); app.go('stadium', { friendly: b.getAttribute('data-uid') }); return; }
   if (act === 'mail') { app.sfx('click'); app.go('mail'); return; }
   if (act === 'unreq') {
     b.disabled = true;

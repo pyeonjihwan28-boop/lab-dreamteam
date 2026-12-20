@@ -348,7 +348,7 @@ class DraftScreen {
   }
 
   motion() {
-    return { reduced: !!this.app.reducedMotion, fast: !!(this.app.save.settings && this.app.save.settings.fast) };
+    return { reduced: !!this.app.reducedMotion, fast: this.app.fast === true };
   }
 
   sfx(name) { try { this.app.sfx(name); } catch (err) { /* sound is optional */ } }
@@ -391,7 +391,6 @@ class DraftScreen {
     this.setMode('draft');
     const save = this.app.save;
     const cur = save.current;
-    const fast = !!(save.settings && save.settings.fast);
     this.root.innerHTML = `
       <div class="dr-top" id="dr-top"></div>
       <div class="dr-main">
@@ -409,7 +408,7 @@ class DraftScreen {
           <div class="dr-cards" id="dr-cards" role="group" aria-label="이번 라운드 카드"></div>
           <div class="dr-hint" id="dr-hint" aria-live="polite"></div>
           <div class="dr-foot">
-            <label class="switch dr-fast"><input type="checkbox" id="dr-fast"${fast ? ' checked' : ''}><span>빠른 공개</span></label>
+            <span class="dr-foot-gap" aria-hidden="true"></span>
             <button type="button" class="btn btn-ghost btn-sm" data-act="odds">${ic('odds', 18)}<span>확률표</span></button>
             <button type="button" class="btn btn-ghost btn-sm" data-act="home">${ic('home', 18)}<span>로비로</span></button>
             <button type="button" class="btn btn-ghost btn-sm dr-abandon" id="dr-abandon" data-act="abandon">드래프트 포기</button>
@@ -1207,17 +1206,8 @@ class DraftScreen {
     if (this.busy === 'spin' && t.closest('#dr-reel')) this.finishNow();
   }
 
-  onChange(ev) {
-    const t = ev.target;
-    if (!this.alive || !t || t.id !== 'dr-fast') return;
-    const save = this.app.save;
-    const v = !!t.checked;
-    if (typeof L.setSetting !== 'function' || !L.setSetting(save, 'fast', v)) {
-      if (save.settings) save.settings.fast = v;
-    }
-    this.app.commit();
-    this.sfx('click');
-  }
+  /** Nothing on this screen is a switch any more (빠른 공개 stood here until 2026-12-20). */
+  onChange() {}
 
   onKey(ev) {
     if (!this.alive || this.mode !== 'draft') return;

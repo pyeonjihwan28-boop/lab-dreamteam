@@ -85,7 +85,7 @@ function untilMidnight(now) {
 }
 
 function isFast(app) {
-  return !!(app.reducedMotion || app.save?.settings?.fast);
+  return !!(app.reducedMotion || app.fast === true);
 }
 
 function sfx(app, name) {

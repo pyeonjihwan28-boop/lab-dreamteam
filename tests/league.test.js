@@ -9,6 +9,7 @@ import * as L from '../game/logic.js';
 import * as G from '../game/league.js';
 import * as T from '../game/league-data.js';
 import * as S from '../game/sim.js';
+import * as P from '../game/profile.js';
 
 const db = D.buildDB();
 const tests = [];
@@ -125,7 +126,9 @@ test('one 출전 per finished draft: only teams in the history play, once', () =
 
 test('win = prize coins + trophies, draw = the fee back, loss = the fee and that many trophies', () => {
   const base = L.newSave();
-  const res = finish(base, TEAM_KH01, tick());
+  // TEAM_KL (경기력 82) meets 운동장 B (전력 82) level: since 2026-12-20 ("경기 별 기복이 거의 없게") a stronger team
+  // such as TEAM_KH01 no longer draws or loses there, so the three results need an even pairing.
+  const res = finish(base, TEAM_KL, tick());
   base.coins = 1000;
   base.league.tr = 400;
   for (const want of ['W', 'D', 'L']) {
@@ -203,7 +206,8 @@ test('promotion at the next league\'s line, protection for 3 matches, relegation
   const s = L.newSave();
   s.coins = 1e6;
   const play = (id, want) => {
-    const res = finish(s, TEAM_KH01, tick());
+    // a win with the strong fixture team, a draw or a loss with the even one (a strong team no longer loses)
+    const res = finish(s, want === 'W' ? TEAM_KH01 : TEAM_KL, tick());
     return playSt(s, res.at, id, seeded(seedFor(s, res.at, id, want)), NOW);
   };
   s.league.tr = 900;
@@ -412,15 +416,18 @@ test('a tournament run: fee once, up to three knockout rounds, a prize and troph
   assert.equal(L.achievementList(champ).find((a) => a.id === 'cupWin').done, true);
   assert.deepEqual(champ.league.log.map((e) => [e.k, e.rd, e.r, e.dc]), [['c', 3, 'W', 0], ['c', 2, 'W', 0], ['c', 1, 'W', -100]]);
 
-  const out = clone(base);
+  // a first-round loss: the strong team no longer loses to the 새내기 컵 (2026-12-20, "경기 별 기복이 거의 없게"), so
+  // the even second team enters once the first run is over
+  const out = clone(champ);
+  assert.equal(G.startCup(out, res2.at, 't1', seeded(3), NOW).ok, true, 'the other team can enter after the run');
   out.league.tr = 500;
   const r = playCup(out, seeded(loseSeed(out)), NOW);
   assert.equal(r.won, false); assert.equal(r.done, true); assert.equal(r.prize, null); assert.equal(r.trophies, 0);
   assert.equal(out.league.tr, 500, 'a tournament loss costs no trophies');
   assert.equal(out.league.run, null);
-  assert.equal(out.league.stat.cw, 0);
-  // the other team can now enter
-  assert.equal(G.startCup(out, res2.at, 't1', seeded(3), NOW).ok, true);
+  assert.equal(out.league.stat.cw, 1, 'only the first run was won');
+  assert.equal(G.startCup(out, res2.at, 't1', seeded(3), NOW).reason, '이 팀은 이미 출전했어요');
+  assert.equal(G.startCup(out, G.BESTXI_AT, 't1', seeded(3), NOW).ok, true, 'and the 베스트 XI after that');
 });
 
 test('승리 팩 보관함: a win brings a pack of the stadium\'s league, it waits by grade, four slots, a full one takes no more', () => {
@@ -429,7 +436,7 @@ test('승리 팩 보관함: a win brings a pack of the stadium\'s league, it wai
   assert.equal(T.PACK_WAIT_MIN.length, 5);
   for (let i = 1; i < T.PACK_WAIT_MIN.length; i++) assert.ok(T.PACK_WAIT_MIN[i] > T.PACK_WAIT_MIN[i - 1], 'a higher grade waits longer');
   const base = L.newSave();
-  const res = finish(base, TEAM_KH01, tick());
+  const res = finish(base, TEAM_KL, tick());   // an even pairing at s2: all three results happen
   base.coins = 1000;
   for (const want of ['W', 'D', 'L']) {
     const s = clone(base);
@@ -706,7 +713,7 @@ test('the 베스트 XI plays any number of times for half the fee and half the r
   assert.equal(G.halfPrize(50), 25); assert.equal(G.halfPrize(75), 38); assert.equal(G.halfPrize(0), 0);
 
   const base = L.newSave();
-  const res = finish(base, TEAM_KH01, tick());
+  const res = finish(base, TEAM_KL, tick());   // an even pairing at s2: all three results happen
   const bx = G.bestXITeam(base);
   assert.equal(bx.at, G.BESTXI_AT); assert.equal(bx.bestxi, true); assert.equal(bx.used, false);
   assert.deepEqual(bx.ids, L.bestXIView(base).slots);
@@ -803,7 +810,7 @@ test('the 베스트 XI plays any number of times for half the fee and half the r
 test('승부차기: a level knockout waits for the player\'s kicks; five each then sudden death; every kick is stored; nothing else starts meanwhile', () => {
   const base = L.newSave();
   base.coins = 100000;
-  const res = finish(base, TEAM_KH01, tick());
+  const res = finish(base, TEAM_KL, tick());   // level with the first round's opponents: a strong team never ends level
   assert.equal(G.shootout(base), null);
   assert.equal(G.pendingMatch(base), null);
   assert.equal(G.shootoutKick(base, 1, seeded(1), NOW).reason, '진행 중인 승부차기가 없어요');
@@ -933,6 +940,406 @@ test('승부차기: a level knockout waits for the player\'s kicks; five each th
   assert.equal(L.migrate({ ...j, league: { ...j.league, run: null } }).league.pk, null, 'a tournament shootout without its run');
   const half = L.migrate({ ...j, league: { ...j.league, pk: { ...j.league.pk, my: [1, 0, 1], op: [1, 'x'] } } }).league.pk;
   assert.deepEqual([half.my, half.op], [[1, 0], [1, 0]], 'kicks are kept in pairs');
+});
+
+// ---------------------------------------------------------------------------
+// 친선 경기 · 온라인 토너먼트 (the user's "여기에 온라인 토너먼트 하고 친선 경기도 추가해", 2026-12-20)
+// ---------------------------------------------------------------------------
+
+/** The profile another account would publish after drafting `ids` (as profile.js reads it back). */
+function profileOf(ids, uid, name = '') {
+  const s = L.newSave();
+  finish(s, ids, tick());
+  const p = P.readProfile(P.buildProfile(s, uid, NOW.getTime()), uid, db);
+  assert.ok(p && p.xi, `a profile with a 베스트 XI for ${uid}`);
+  return { ...p, name };
+}
+const squadCards = (id) => db.squadById[id].cardIds.slice();
+const playOn = (save, rng, now) => { const r = G.playOnlineRound(save, rng, now); return r.ok && r.shootout ? G.autoShootout(save, rng, now) : r; };
+
+test('친선 경기: a team against a friend\'s 베스트 XI as their profile shows it; nothing in the save changes', () => {
+  const me = L.newSave();
+  const res = finish(me, TEAM_KL, tick());
+  const strong = profileOf(TEAM_KH01, 'friend-1', '강한 친구');
+  const twin = profileOf(TEAM_KL, 'friend-2');
+
+  // the profile's team is the owner's team
+  const fr = L.newSave();
+  finish(fr, TEAM_KH01, tick());
+  const x = G.xiTeam(strong.xi);
+  assert.equal(x.team.players.length, 7);
+  assert.equal(x.power, G.bestXITeam(fr).power);
+  assert.deepEqual(x.team.players.map((p) => p.ovr), G.teamPower(fr, strong.xi.formation, strong.xi.ids).team.players.map((p) => p.ovr));
+  // stars count per slot, capped at the game's maximum
+  const id0 = strong.xi.ids[0];
+  const up = G.xiTeam({ ...strong.xi, stars: [3, 0, 0, 0, 0, 0, 0] }).team.players[0].ovr - x.team.players[0].ovr;
+  assert.equal(up, 3 * L.enhGain(id0));
+  assert.equal(G.xiTeam({ ...strong.xi, stars: [99, 0, 0, 0, 0, 0, 0] }).team.players[0].ovr - x.team.players[0].ovr, L.ENH_MAX * L.enhGain(id0));
+  for (const bad of [null, 7, {}, { ...strong.xi, formation: 'zz' }, { ...strong.xi, ids: strong.xi.ids.slice(0, 6) }, { ...strong.xi, ids: [...strong.xi.ids.slice(0, 6), '<x>'] }]) {
+    assert.equal(G.xiTeam(bad), null);
+  }
+
+  const before = JSON.stringify(me);
+  const r = G.playFriendly(me, res.at, { uid: 'friend-1', name: strong.name, xi: strong.xi }, seeded(5));
+  assert.equal(r.ok, true); assert.equal(r.kind, 'f'); assert.equal(r.friendly, true);
+  assert.deepEqual(r.def, { id: 'friendly', name: '친선 경기' });
+  assert.deepEqual([r.fee, r.coins, r.trophies, r.prize, r.pack, r.promoted, r.relegated], [0, 0, 0, 0, null, 0, false]);
+  assert.deepEqual(r.before, r.after);
+  assert.deepEqual({ player: r.opp.player, uid: r.opp.uid, squad: r.opp.squad, lab: r.opp.lab, short: r.opp.short, label: r.opp.label, power: r.opp.power },
+    { player: true, uid: 'friend-1', squad: '', lab: '', short: '강한 친구', label: '베스트 XI', power: x.power });
+  assert.equal(r.opp.players.length, 7); assert.equal(r.team.players.length, 7); assert.equal(r.team.at, res.at);
+  assert.equal(r.result, r.match.gf > r.match.ga ? 'W' : r.match.gf < r.match.ga ? 'L' : 'D');
+  assert.equal(r.match.pk, null, 'a friendly has no shootout');
+  assert.equal(JSON.stringify(me), before, 'nothing changed: no fee, no coins, no 트로피, no log, the team is not used');
+  assert.deepEqual(G.playFriendly(me, res.at, { uid: 'friend-1', name: strong.name, xi: strong.xi }, seeded(5)), r, 'the same seed, the same match');
+  assert.deepEqual(G.entryTeams(me).map((t) => t.at), [res.at, G.BESTXI_AT], 'both teams can still play');
+
+  // a clearly stronger friend wins every time; twins draw often and both win sometimes
+  const tally = (friend, at) => {
+    const c = { W: 0, D: 0, L: 0 };
+    for (let k = 1; k <= 200; k++) c[G.playFriendly(me, at, friend, seeded(k)).result] += 1;
+    return c;
+  };
+  const vsStrong = tally(strong, res.at);
+  assert.deepEqual([vsStrong.W, vsStrong.D], [0, 0], `경기력 ${r.team.power} against ${x.power}: ${JSON.stringify(vsStrong)}`);
+  const vsTwin = tally(twin, G.BESTXI_AT);
+  assert.ok(vsTwin.D > 60 && vsTwin.W > 10 && vsTwin.L > 10, `twins: ${JSON.stringify(vsTwin)}`);
+  assert.equal(JSON.stringify(me), before);
+
+  // a name that is not one, and no name at all
+  assert.equal(G.playFriendly(me, res.at, { uid: 'friend-2', name: '', xi: twin.xi }, seeded(1)).opp.short, '플레이어');
+  // refusals
+  assert.equal(G.playFriendly(me, 12345, strong, seeded(1)).reason, '출전할 팀이 없어요. 드래프트를 먼저 마쳐 주세요');
+  assert.equal(G.playFriendly(L.newSave(), G.BESTXI_AT, strong, seeded(1)).reason, '출전할 팀이 없어요. 드래프트를 먼저 마쳐 주세요');
+  assert.equal(G.playFriendly(me, res.at, { uid: 'friend-3', name: 'x', xi: null }, seeded(1)).reason, '상대의 베스트 XI가 아직 없어요');
+  assert.equal(G.playFriendly(me, res.at, null, seeded(1)).reason, '상대의 베스트 XI가 아직 없어요');
+  const used = clone(me);
+  assert.equal(playSt(used, res.at, 's1', seeded(2), NOW).ok, true);
+  assert.equal(G.playFriendly(used, res.at, strong, seeded(1)).reason, '이 팀은 이미 출전했어요');
+  assert.equal(G.playFriendly(used, G.BESTXI_AT, strong, seeded(1)).ok, true);
+
+  // the share text names the friendly and no coins
+  const text = G.matchShareText(r).split('\n');
+  assert.match(text[0], /^\[연구실 드림팀\] 친선 경기 \d+:\d+ (승|무|패)$/);
+  assert.match(text[1], /^상대 강한 친구 베스트 XI/);
+  assert.ok(!text[2].includes('코인') && !text[2].includes('트로피 +') && text[2].includes(r.after.name));
+});
+
+test('온라인 대전: a rival near my 경기력, coins and 트로피 for a win, 트로피 for a loss, half for the 베스트 XI; 추천 오버롤', () => {
+  // 추천 오버롤 = the opponent's strength + REC_MARGIN, on every stadium and special
+  assert.equal(G.REC_MARGIN, 5);
+  assert.equal(G.recOvr(79), 84); assert.equal(G.recOvr('82'), 87); assert.equal(G.recOvr(null), 5);
+  // a team at the 추천 오버롤 practically never loses (the low-spread goals of sim.js)
+  {
+    let lost = 0, won = 0, n = 0;
+    for (const a of db.squads) {
+      const A = S.squadTeam(a.id, db);
+      const mean = A.players.reduce((x, p) => x + p.ovr, 0) / A.players.length;
+      for (const b of db.squads) {
+        const B = S.squadTeam(b.id, db, { shift: Math.round(mean - G.REC_MARGIN - b.strength) });
+        for (let k = 0; k < 5; k++) { const m = S.simulateMatch(A, B, (n * 2654435761) >>> 0); n += 1; if (m.winner === 'OP') lost += 1; else if (m.winner === 'DT') won += 1; }
+      }
+    }
+    assert.ok(lost / n < 0.02, `losses at the 추천 오버롤: ${lost}/${n}`);
+    assert.ok(won / n > 0.75, `wins at the 추천 오버롤: ${won}/${n}`);
+  }
+
+  assert.deepEqual(T.DUEL, { id: 'duel', name: '온라인 대전', coins: 100, trophies: 15, lose: 10 });
+  assert.deepEqual(G.duelOffer(false), { coins: 100, trophies: 15, lose: 10 });
+  assert.deepEqual(G.duelOffer(true), { coins: 50, trophies: 8, lose: 5 });
+
+  const strong = profileOf(TEAM_KH01, 'rival-1', '강한 상대');
+  const twin = profileOf(TEAM_KL, 'rival-2', '비슷한 상대');
+  const noXi = { ...profileOf(TEAM_KL, 'rival-3'), xi: null };
+  // the rival: an account with a 베스트 XI, the nearest ones first; none without one
+  assert.equal(G.duelRival([], 85, seeded(1)), null);
+  assert.equal(G.duelRival([noXi, null, 7], 85, seeded(1)), null);
+  const pw = G.xiTeam(twin.xi).power;
+  for (let i = 0; i < 20; i++) {
+    const r = G.duelRival([strong, twin, noXi, twin], pw, seeded(i));
+    assert.ok(r.uid === 'rival-1' || r.uid === 'rival-2');
+    assert.equal(r.power, G.xiTeam(r.xi).power);
+  }
+  assert.deepEqual(G.duelRival([twin], pw, seeded(3)).name, '비슷한 상대');
+
+  // a loss: the weaker drafted team against the strong 베스트 XI
+  const me = L.newSave();
+  const res = finish(me, TEAM_KL, tick());
+  me.league.tr = 4;
+  const lose = G.playDuel(me, res.at, strong, seeded(5), NOW);
+  assert.equal(lose.ok, true); assert.equal(lose.kind, 'd'); assert.equal(lose.duel, true); assert.equal(lose.def.id, 'duel');
+  assert.equal(lose.result, 'L', 'the clearly weaker team loses');
+  assert.deepEqual([lose.coins, lose.trophies, lose.relegated, lose.fee], [0, -4, false, 0], 'a loss takes at most the 트로피 there are');
+  assert.equal(me.league.tr, 0);
+  assert.deepEqual(me.league.used, [res.at], 'a drafted team is used up');
+  assert.equal(me.league.log[0].k, 'd'); assert.equal(me.league.log[0].r, 'L'); assert.equal(me.league.log[0].dt, -4);
+  assert.deepEqual({ player: lose.opp.player, uid: lose.opp.uid, short: lose.opp.short, label: lose.opp.label }, { player: true, uid: 'rival-1', short: '강한 상대', label: '베스트 XI' });
+  assert.deepEqual(G.playDuel(me, res.at, strong, seeded(5), NOW), { ok: false, reason: '이 팀은 이미 출전했어요' });
+  assert.equal(G.playDuel(me, res.at + 1, strong, seeded(5), NOW).ok, false);
+
+  // a win with a drafted team: full coins and 트로피
+  const top = L.newSave();
+  const r2 = finish(top, TEAM_KH01, tick());
+  const c0 = top.coins;
+  const weak = { ...twin, xi: { ...twin.xi } };
+  const win = G.playDuel(top, r2.at, weak, seeded(7), NOW);
+  assert.equal(win.result, 'W');
+  assert.deepEqual([win.coins, win.trophies, win.half], [100, 15, false]);
+  assert.equal(top.coins, c0 + 100); assert.equal(top.league.tr, 15);
+  assert.equal(top.league.stat.w, 1); assert.equal(top.league.stat.won, 100);
+  // the 베스트 XI: any number of times, half
+  const bx = G.bestXITeam(top);
+  assert.ok(bx);
+  const w2 = G.playDuel(top, G.BESTXI_AT, weak, seeded(8), NOW);
+  assert.equal(w2.result, 'W'); assert.deepEqual([w2.coins, w2.trophies, w2.half], [50, 8, true]);
+  assert.equal(G.playDuel(top, G.BESTXI_AT, weak, seeded(9), NOW).ok, true, 'and again');
+  assert.equal(G.playDuel(top, G.BESTXI_AT, { uid: 'x', name: 'x', xi: null }, seeded(9), NOW).reason, '상대의 베스트 XI가 아직 없어요');
+  // the log row survives migrate, and the records read it
+  const back = L.migrate(clone(top));
+  assert.deepEqual(back.league.log, top.league.log);
+  const sum = G.leagueSummary(top);
+  assert.equal(sum.log[0].name, '온라인 대전'); assert.equal(sum.log[0].opp, '다른 플레이어');
+  assert.match(G.matchShareText(w2), /온라인 대전 \d+:\d+ 승/);
+  // a waiting shootout comes first
+  const pkSave = L.newSave();
+  const r3 = finish(pkSave, TEAM_KL, tick());
+  const ft = G.finishedTeams(pkSave)[0];
+  pkSave.league.pk = { k: 's', id: 's1', at: r3.at, formation: ft.formation, ids: ft.ids.slice(), seed: 1, opp: 'KHB', gf: 1, ga: 1, fee: 0, my: [], op: [] };
+  assert.ok(G.shootout(pkSave), 'the fixture is a waiting shootout');
+  assert.equal(G.playDuel(pkSave, r3.at, strong, seeded(1), NOW).reason, '승부차기를 먼저 끝내 주세요');
+});
+
+test('온라인 토너먼트: seven seats from other accounts\' profiles, lab squads fill the rest; fee, half for the 베스트 XI, refusals', () => {
+  assert.deepEqual([T.ONLINE.id, T.ONLINE.name, T.ONLINE.fee, T.ONLINE.coins, T.ONLINE.trophies, T.ONLINE_SEATS], ['online', '온라인 토너먼트', 100, [100, 200, 400], [10, 20, 40], 7]);
+  assert.equal(L.newSave().league.on, null);
+
+  // no accounts: seven lab squads around my 경기력
+  const bots = G.onlineSeats([], 85, seeded(1));
+  assert.equal(bots.length, 7);
+  for (const b of bots) {
+    assert.deepEqual(Object.keys(b), ['b', 'sh']);
+    assert.ok(db.squadById[b.b] && Math.abs(b.sh) <= 60);
+    const mean = db.squadById[b.b].cardIds.reduce((n, id) => n + Math.max(40, db.byId[id].ovr + b.sh), 0) / 7;
+    assert.ok(Math.abs(mean - 85) <= 4.5, `a lab squad near 85: ${mean}`);
+  }
+  // three accounts (and junk): they sit, four lab squads fill the rest
+  const pool12 = db.squads.map((sq, i) => profileOf(sq.cardIds, `acc-${i}`, i % 3 === 0 ? '' : `선수${i}`));
+  const some = G.onlineSeats([null, 7, { uid: 'no-xi' }, { uid: '<bad id>', xi: pool12[0].xi }, pool12[0], pool12[0], pool12[1], pool12[2]], 85, seeded(2));
+  assert.equal(some.length, 7);
+  assert.deepEqual(some.filter((x) => x.u).map((x) => x.u).sort(), ['acc-0', 'acc-1', 'acc-2']);
+  assert.equal(some.filter((x) => x.b).length, 4);
+  const seat0 = some.find((x) => x.u === 'acc-0');
+  assert.deepEqual(Object.keys(seat0), ['u', 'n', 'f', 'ids', 'st']);
+  assert.equal(seat0.n, `플레이어 ${pool12[0].code}`, 'an account without a name sits under its code');
+  assert.equal(some.find((x) => x.u === 'acc-1').n, '선수1');
+  assert.deepEqual([seat0.f, seat0.ids, seat0.st], [pool12[0].xi.formation, pool12[0].xi.ids, [0, 0, 0, 0, 0, 0, 0]]);
+  // many accounts: seven different ones, all among the fourteen nearest in 경기력
+  const pool24 = [...pool12, ...db.squads.map((sq, i) => profileOf(sq.cardIds, `twin-${i}`, `쌍둥이${i}`))];
+  const power = (p) => G.xiTeam(p.xi).power;
+  for (const mine of [80, 85, 92]) {
+    for (let k = 1; k <= 20; k++) {
+      const seats = G.onlineSeats(pool24, mine, seeded(k));
+      assert.equal(seats.length, 7);
+      assert.ok(seats.every((x) => x.u), 'accounts only');
+      assert.equal(new Set(seats.map((x) => x.u)).size, 7);
+      const dist = pool24.map((p) => Math.abs(power(p) - mine)).sort((a, b) => a - b);
+      for (const x of seats) assert.ok(Math.abs(power(pool24.find((p) => p.uid === x.u)) - mine) <= dist[13], 'one of the fourteen nearest');
+    }
+  }
+  assert.notDeepEqual(G.onlineSeats(pool24, 85, seeded(1)), G.onlineSeats(pool24, 85, seeded(2)), 'another draw, another bracket');
+  assert.deepEqual(G.onlineSeats(pool24, 85, seeded(1)), G.onlineSeats(pool24, 85, seeded(1)));
+
+  // entering
+  const base = L.newSave();
+  assert.equal(G.onlineRun(base), null);
+  assert.equal(G.playOnlineRound(base, seeded(1), NOW).reason, '진행 중인 온라인 토너먼트가 없어요');
+  assert.equal(G.startOnline(base, G.BESTXI_AT, pool12, seeded(1), NOW).reason, '출전할 팀이 없어요. 드래프트를 먼저 마쳐 주세요');
+  const res = finish(base, TEAM_KL, tick());
+  base.coins = 60;
+  assert.deepEqual([G.onlineOffer(base).fee, G.onlineOffer(base).canPay, G.onlineOffer(base, true).fee, G.onlineOffer(base, true).canPay], [100, false, 50, true]);
+  assert.deepEqual(G.onlineOffer(base).prizes, [{ coins: 100, trophies: 10 }, { coins: 200, trophies: 20 }, { coins: 400, trophies: 40 }]);
+  assert.deepEqual(G.onlineOffer(base, true).prizes, [{ coins: 50, trophies: 5 }, { coins: 100, trophies: 10 }, { coins: 200, trophies: 20 }]);
+  const poor = JSON.stringify(base);
+  assert.equal(G.startOnline(base, res.at, pool12, seeded(1), NOW).reason, '코인이 부족해요');
+  assert.equal(JSON.stringify(base), poor, 'a refusal changes nothing');
+  base.coins = 1000;
+
+  const s = clone(base);
+  const st = G.startOnline(s, res.at, pool12, seeded(3), NOW);
+  assert.equal(st.ok, true); assert.equal(st.players, 7);
+  assert.equal(s.coins, 900); assert.equal(s.league.stat.paid, 100);
+  assert.deepEqual(s.league.used, [res.at], 'a drafted team is used by entering');
+  assert.deepEqual(Object.keys(s.league.on), ['at', 'formation', 'ids', 'won', 'seed', 'fee', 'opps']);
+  assert.deepEqual([s.league.on.at, s.league.on.won, s.league.on.fee, s.league.on.opps.length], [res.at, 0, 100, 7]);
+  const run = G.onlineRun(s);
+  assert.deepEqual(run, st.run);
+  assert.deepEqual([run.def.id, run.round, run.roundName, run.won, run.bx, run.fee, run.seats.length], ['online', 1, '8강', 0, false, 100, 7]);
+  assert.deepEqual(run.prizes, G.onlineOffer(base).prizes);
+  assert.ok(run.seats.every((x) => x.player && x.uid && x.name && x.power > 60));
+  assert.equal(G.ONLINE_ME, -1);
+  const b = run.bracket;
+  assert.deepEqual(b.quarters, [[-1, 0], [1, 2], [3, 4], [5, 6]]);
+  assert.equal(b.quarterWinners[0], -1);
+  b.quarters.slice(1).forEach((pair, i) => assert.ok(pair.includes(b.quarterWinners[i + 1])));
+  assert.deepEqual(b.semis, [[-1, b.quarterWinners[1]], [b.quarterWinners[2], b.quarterWinners[3]]]);
+  assert.ok(b.semis[1].includes(b.semiWinners[1]));
+  assert.deepEqual(b.final, [-1, b.semiWinners[1]]);
+  assert.deepEqual(run.path, [0, b.quarterWinners[1], b.semiWinners[1]]);
+  assert.deepEqual(run.next, run.seats[0]);
+  // the stronger side of each other tie goes through (a level tie goes to its own shootout)
+  b.quarters.slice(1).forEach((pair, i) => {
+    const [p0, p1] = pair.map((x) => run.seats[x].power);
+    if (Math.abs(p0 - p1) >= 4) assert.equal(run.seats[b.quarterWinners[i + 1]].power, Math.max(p0, p1));
+  });
+  // the bracket is the run's: the same after a reload, whatever the pool is now
+  assert.deepEqual(G.onlineRun(L.migrate(clone(s))), run);
+  assert.equal(JSON.stringify(L.migrate(clone(s)).league), JSON.stringify(s.league), 'migrate keeps the run as it is');
+  assert.equal(G.startOnline(s, G.BESTXI_AT, pool12, seeded(4), NOW).reason, '진행 중인 온라인 토너먼트를 먼저 끝내 주세요');
+  // a tournament may run beside it, and the used team cannot enter anything else
+  assert.equal(G.startCup(s, res.at, 't1', seeded(4), NOW).reason, '이 팀은 이미 출전했어요');
+  assert.equal(G.startCup(s, G.BESTXI_AT, 't1', seeded(4), NOW).ok, true);
+
+  // the 베스트 XI: half the fee, half of every prize, not used up
+  const h = clone(base);
+  const hs = G.startOnline(h, G.BESTXI_AT, pool12.slice(0, 2), seeded(5), NOW);
+  assert.equal(hs.ok, true); assert.equal(hs.players, 2);
+  assert.equal(h.coins, 950); assert.deepEqual(h.league.used, []); assert.equal(h.league.on.bx, true); assert.equal(h.league.on.at, 0);
+  assert.deepEqual([hs.run.bx, hs.run.fee], [true, 50]);
+  assert.deepEqual(hs.run.prizes, G.onlineOffer(base, true).prizes);
+  assert.equal(hs.run.seats.filter((x) => x.player).length, 2);
+  assert.ok(hs.run.seats.filter((x) => !x.player).every((x) => x.uid === '' && x.lab && /\S \S/.test(x.name)), 'lab squads say which lab and edition');
+  assert.deepEqual(G.onlineRun(L.migrate(clone(h))), hs.run);
+
+  // stored junk: a broken run is dropped whole, a run this game cannot rebuild is no run
+  const j = clone(s);
+  j.league.run = null;
+  const on = j.league.on;
+  for (const bad of [7, [], { ...on, opps: on.opps.slice(0, 6) }, { ...on, opps: [...on.opps.slice(0, 6), { u: 'x', n: 'x', f: 'zz', ids: on.opps[0].ids, st: [] }] },
+    { ...on, opps: [...on.opps.slice(0, 6), { b: '<x>', sh: 0 }] }, { ...on, opps: [...on.opps.slice(0, 6), { u: 'bad id!', n: '', f: on.opps[0].f, ids: on.opps[0].ids, st: [] }] },
+    { ...on, won: 3 }, { ...on, ids: ['x'] }, { ...on, formation: 'zz' }]) {
+    assert.equal(L.migrate({ ...j, league: { ...j.league, on: bad } }).league.on, null, JSON.stringify(bad).slice(0, 60));
+  }
+  const fixed = L.migrate({ ...j, league: { ...j.league, on: { ...on, won: '1', fee: -5, junk: 1, opps: [{ b: 'KHB', sh: 999 }, ...on.opps.slice(1).map((x) => ({ ...x, st: [9, 'x', -1, 20, 0, 0, 0], n: ' 이\u0000름 ' }))] } } }).league.on;
+  assert.deepEqual([fixed.won, fixed.fee, fixed.junk, fixed.opps[0], fixed.opps[1].st, fixed.opps[1].n], [1, 0, undefined, { b: 'KHB', sh: 60 }, [9, 0, 0, 10, 0, 0, 0], '이름']);
+  assert.ok(G.onlineRun({ ...j, league: { ...j.league, on: fixed } }), 'stars past the game\'s maximum are capped when the team is built');
+  const ghost = clone(j);
+  ghost.league.on.opps[3] = { b: 'ZZ99', sh: 0 };
+  const g2 = L.migrate(ghost);
+  assert.deepEqual(g2.league.on.opps[3], { b: 'ZZ99', sh: 0 });
+  assert.equal(G.onlineRun(g2), null, 'an unknown squad: no run');
+  g2.coins = 500;
+  assert.equal(G.startOnline(g2, G.BESTXI_AT, pool12, seeded(6), NOW).ok, true, 'and a new one may start');
+});
+
+test('온라인 토너먼트 rounds: coins and 트로피 per win, champion, a loss costs no 트로피, a level round is the player\'s 승부차기', () => {
+  const weak = ['KLB', 'KL01'].flatMap((id, i) => [0, 1, 2, 3].map((k) => profileOf(squadCards(id), `weak-${i}-${k}`, `약한팀${i}${k}`)));
+  const strongPool = ['KH01', 'SY02'].flatMap((id, i) => [0, 1, 2, 3].map((k) => profileOf(squadCards(id), `strong-${i}-${k}`, `강한팀${i}${k}`)));
+
+  // the strong team wins it all
+  const champ = L.newSave();
+  champ.coins = 1000;
+  const res = finish(champ, TEAM_KH01, tick());
+  const coins0 = champ.coins;
+  assert.equal(G.startOnline(champ, res.at, weak, seeded(11), NOW).ok, true);
+  const path = G.onlineRun(champ).path;
+  const seats = G.onlineRun(champ).seats;
+  let tr = 0;
+  for (let round = 1; round <= 3; round++) {
+    const before = G.onlineRun(champ);
+    assert.deepEqual([before.round, before.next], [round, seats[path[round - 1]]]);
+    const r = playOn(champ, seeded(20 + round), NOW);
+    assert.equal(r.ok, true); assert.equal(r.online, true); assert.equal(r.won, true);
+    assert.deepEqual([r.def.id, r.round, r.roundName, r.prize, r.half], ['online', round, ['8강', '4강', '결승'][round - 1], null, false]);
+    assert.deepEqual([r.coins, r.trophies], [[100, 200, 400][round - 1], [10, 20, 40][round - 1]]);
+    assert.deepEqual([r.opp.player, r.opp.uid, r.opp.short, r.opp.label, r.opp.power], [true, seats[path[round - 1]].uid, seats[path[round - 1]].name, '베스트 XI', seats[path[round - 1]].power]);
+    assert.ok(r.match.gf > r.match.ga || Array.isArray(r.match.pk));
+    assert.equal(r.done, round === 3); assert.equal(r.champion, round === 3);
+    tr += r.trophies;
+    assert.equal(champ.league.tr, tr); assert.equal(r.after.trophies, tr);
+    if (round < 3) assert.equal(G.onlineRun(champ).round, round + 1);
+  }
+  assert.equal(champ.league.on, null); assert.equal(G.onlineRun(champ), null);
+  assert.equal(champ.coins, coins0 - 100 + 700); assert.equal(tr, 70);
+  assert.deepEqual([champ.league.stat.p, champ.league.stat.w, champ.league.stat.l, champ.league.stat.won, champ.league.stat.paid, champ.league.stat.cw], [3, 3, 0, 700, 100, 0]);
+  assert.deepEqual(champ.league.log.map((e) => [e.k, e.id, e.rd, e.r, e.dc, e.dt, e.opp]), [['o', 'online', 3, 'W', 400, 40, ''], ['o', 'online', 2, 'W', 200, 20, ''], ['o', 'online', 1, 'W', 0, 10, '']]);
+  assert.equal(JSON.stringify(L.migrate(clone(champ)).league.log), JSON.stringify(champ.league.log), 'migrate keeps the log rows');
+  const sum = G.leagueSummary(champ);
+  assert.deepEqual(sum.log.map((e) => [e.kind, e.name, e.round, e.opp, e.word, e.coins, e.trophies]), [
+    ['o', '온라인 토너먼트', '결승', '다른 플레이어', '승', 400, 40], ['o', '온라인 토너먼트', '4강', '다른 플레이어', '승', 200, 20], ['o', '온라인 토너먼트', '8강', '다른 플레이어', '승', 0, 10]]);
+  assert.equal(G.startOnline(champ, res.at, weak, seeded(12), NOW).reason, '이 팀은 이미 출전했어요');
+  assert.equal(G.startOnline(champ, G.BESTXI_AT, weak, seeded(12), NOW).ok, true, 'the 베스트 XI may enter again and again');
+
+  // the 베스트 XI's win: half
+  const hr = playOn(champ, seeded(31), NOW);
+  assert.deepEqual([hr.won, hr.half, hr.coins, hr.trophies], [true, true, 50, 5]);
+  const text = G.matchShareText(hr).split('\n');
+  assert.match(text[0], /^\[연구실 드림팀\] 온라인 토너먼트 · 8강 \d+:\d+( \(PK \d+:\d+\))? 승$/);
+  assert.ok(text[1].startsWith(`상대 ${hr.opp.short} 베스트 XI`));
+  assert.ok(text[2].startsWith('코인 +50 · 트로피 +5 · '));
+
+  // the weak team goes out at once: nothing but the fee is lost
+  const out = L.newSave();
+  out.coins = 1000; out.league.tr = 500;
+  const r2 = finish(out, TEAM_KL, tick());
+  assert.equal(G.startOnline(out, r2.at, strongPool, seeded(13), NOW).ok, true);
+  const coins1 = out.coins;
+  const lost = playOn(out, seeded(14), NOW);
+  assert.deepEqual([lost.won, lost.done, lost.champion, lost.coins, lost.trophies, lost.round], [false, true, false, 0, 0, 1]);
+  assert.equal(out.coins, coins1); assert.equal(out.league.tr, 500, 'no 트로피 lost'); assert.equal(out.league.on, null);
+  assert.deepEqual([out.league.log[0].k, out.league.log[0].r, out.league.log[0].dc, out.league.log[0].dt], ['o', 'L', -100, 0]);
+  assert.deepEqual([out.league.stat.l, out.league.stat.w], [1, 0]);
+
+  // lab squads in the seats: the log names the squad
+  const lab = L.newSave();
+  lab.coins = 1000;
+  const r3 = finish(lab, TEAM_KH01, tick());
+  assert.equal(G.startOnline(lab, r3.at, [], seeded(15), NOW).players, 0);
+  const lr = playOn(lab, seeded(16), NOW);
+  assert.equal(lr.opp.player, undefined); assert.ok(db.squadById[lr.opp.squad]); assert.equal(lab.league.log[0].opp, lr.opp.squad);
+  assert.equal(G.leagueSummary(lab).log[0].opp, `${D.LAB[lr.opp.lab].short} ${lr.opp.label}`);
+
+  // twins: a level round waits for the player's kicks, and nothing else starts meanwhile
+  const twins = [0, 1, 2, 3, 4, 5, 6, 7].map((k) => profileOf(TEAM_KL, `twin-${k}`, `쌍둥이${k}`));
+  const base = L.newSave();
+  base.coins = 1000;
+  const r4 = finish(base, TEAM_KL, tick());
+  assert.equal(G.startOnline(base, r4.at, twins, seeded(17), NOW).ok, true);
+  let seed = 0;
+  for (let k = 1; k < 400 && !seed; k++) { const c = clone(base); if (G.playOnlineRound(c, seeded(k), NOW).shootout) seed = k; }
+  assert.ok(seed, 'a level first round');
+  let wins = 0, losses = 0;
+  for (let n = 1; n <= 60; n++) {
+    const s = clone(base);
+    const snap = JSON.stringify({ coins: s.coins, tr: s.league.tr, stat: s.league.stat, log: s.league.log, on: s.league.on });
+    const pend = G.playOnlineRound(s, seeded(seed), NOW);
+    assert.deepEqual([pend.ok, pend.shootout, pend.online, pend.round, pend.roundName, pend.def.id], [true, true, true, 1, '8강', 'online']);
+    assert.equal(pend.match.gf, pend.match.ga); assert.equal(pend.opp.player, true);
+    assert.deepEqual([s.league.pk.k, s.league.pk.id, s.league.pk.opp, s.league.pk.fee], ['o', 'online', 'ON', 0]);
+    assert.equal(JSON.stringify({ coins: s.coins, tr: s.league.tr, stat: s.league.stat, log: s.league.log, on: s.league.on }), snap, 'nothing is booked before the last kick');
+    const so = G.shootout(s);
+    assert.deepEqual([so.kind, so.roundName, so.no, so.def.id], ['o', '8강', 1, 'online']);
+    assert.deepEqual(G.pendingMatch(s), pend);
+    assert.equal(G.playOnlineRound(s, seeded(1), NOW).reason, '승부차기를 먼저 끝내 주세요');
+    assert.equal(G.startCup(s, G.BESTXI_AT, 't1', seeded(1), NOW).reason, '승부차기를 먼저 끝내 주세요');
+    assert.equal(playSt(s, G.BESTXI_AT, 's1', seeded(1), NOW).reason, '승부차기를 먼저 끝내 주세요');
+    if (n === 1) {
+      // a reload in the middle keeps the run and its shootout
+      assert.equal(G.shootoutKick(s, 1, seeded(3), NOW).ok, true);
+      const back = L.migrate(clone(s));
+      assert.equal(JSON.stringify(back.league), JSON.stringify(s.league));
+      assert.deepEqual(G.pendingMatch(back).match.scorers, pend.match.scorers);
+      // without its run the shootout is dropped
+      assert.equal(L.migrate({ ...clone(s), league: { ...clone(s.league), on: null } }).league.pk, null);
+      assert.equal(L.migrate({ ...clone(s), league: { ...clone(s.league), pk: { ...s.league.pk, id: 't1' } } }).league.pk, null);
+    }
+    const f = G.autoShootout(s, seeded(100 + n), NOW);
+    assert.equal(f.ok, true); assert.equal(f.online, true); assert.equal(f.round, 1);
+    assert.ok(f.match.pk && f.match.pk[0] !== f.match.pk[1]);
+    assert.equal(s.league.pk, null); assert.deepEqual(s.league.log[0].pk, f.match.pk);
+    if (f.won) { wins += 1; assert.deepEqual([f.coins, f.trophies, G.onlineRun(s).round], [100, 10, 2]); }
+    else { losses += 1; assert.deepEqual([f.coins, f.trophies, f.done], [0, 0, true]); assert.equal(s.league.on, null); }
+  }
+  assert.ok(wins > 10 && losses > 10, `the shootout goes both ways: ${wins} won, ${losses} lost`);
 });
 
 // ---------------------------------------------------------------------------

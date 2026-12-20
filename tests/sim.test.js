@@ -732,12 +732,18 @@ test('선수 강화 balance: a 베스트 XI with every card at ★5 (OVRs past 9
   assert.ok(ovrs.every((x) => x > 99), `every 베스트 XI card past 99 at ★5: ${ovrs}`);
   const SEEDS = 400;
   const wins = { stars: 0, plain: 0 };
+  const margin = { stars: 0, plain: 0 };   // the dream team's goals for minus against, over all its matches
   let goals = 0, sides = 0;
   for (let seed = 0; seed < SEEDS; seed++) {
     for (const [key, sv] of [['stars', save], ['plain', plainSave]]) {
       const cup = S.cupPractice(sv, { mode: 'dream', at: -1, replaced: 'KH' }, seedRng(seed)).cup;
       if (seed < 40) checkCup(cup, { mode: 'dream', replaced: 'KH' });
       if (cup.dreamPlace === 1) wins[key] += 1;
+      for (const m of cup.matches) {
+        if (!m.teams.includes('DT')) continue;
+        const other = m.teams.find((code) => code !== 'DT');
+        margin[key] += m.goals.DT - m.goals[other];
+      }
       if (key === 'stars') {
         for (const m of cup.matches) {
           for (const code of m.teams) assert.ok(Number.isInteger(m.goals[code]) && m.goals[code] >= 0 && m.goals[code] <= 9, `goals ${m.goals[code]}`);
@@ -747,7 +753,11 @@ test('선수 강화 balance: a 베스트 XI with every card at ★5 (OVRs past 9
       }
     }
   }
-  assert.ok(wins.stars > wins.plain, `stars matter: ${wins.stars} vs ${wins.plain} titles in ${SEEDS} cups`);
+  // Since 2026-12-20 a score follows the teams' strength with at most a goal of luck a side ("경기 별 기복이 거의
+  // 없게"), so the best cards of every position win every cup even without stars. Stars still show: never fewer
+  // titles, and clearly bigger wins.
+  assert.ok(wins.stars >= wins.plain, `stars never cost titles: ${wins.stars} vs ${wins.plain} titles in ${SEEDS} cups`);
+  assert.ok(margin.stars > margin.plain * 1.2, `stars matter: goal margin ${margin.stars} vs ${margin.plain} in ${SEEDS} cups`);
   BAL.enh = { SEEDS, wins, gpm: goals / sides, rating: L.bestXIView(save).stats.rating, plain: L.bestXIView(plainSave).stats.rating };
 });
 
@@ -755,14 +765,17 @@ test('cupOfficial: the first run pays once and is stored; reopening replays the 
   const { save, b, c } = threeDrafts();
   const chemBonus = L.teamStats('321', b.ids).chemBonus;
   assert.equal(chemBonus, b.chemBonus);
-  // find one winning and one losing seed for the best team (b) replacing SY
+  // a winning seed for the best team (b) replacing SY, and a second seed for the later runs: one where b does not
+  // win when there is one. Since 2026-12-20 ("경기 별 기복이 거의 없게") a team this strong may win every cup, and
+  // then any other seed serves: the later runs only need a seed that differs from the stored one.
   let win = null, lose = null;
-  for (let seed = 1; (win === null || lose === null) && seed < 5000; seed++) {
+  for (let seed = 1; (win === null || lose === null) && seed < 300; seed++) {
     const cup = S.simulateCup({ mode: 'dream', dream: b.ids, replaced: 'SY', seed, chemBonus }, db);
     if (cup.dreamPlace === 1 && win === null) win = seed;
     if (cup.dreamPlace > 1 && lose === null) lose = seed;
   }
-  assert.ok(win !== null && lose !== null);
+  assert.ok(win !== null, 'the best fixture team wins a cup');
+  if (lose === null) lose = win + 1;
 
   // unknown at -> null, nothing changes
   const before = clone(save);

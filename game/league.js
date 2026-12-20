@@ -10,10 +10,10 @@
 // prize, 트로피, league, log): the screen commits first and only then shows the match, so closing or
 // reloading the page can never undo a loss.
 
-import { LAB, buildDB, hashStr, mulberry32 } from './data.js';
+import { LAB, FORMATIONS, buildDB, hashStr, mulberry32 } from './data.js';
 import * as L from './logic.js';
 import { dreamTeam, squadTeam, simulateMatch } from './sim.js';
-import { LEAGUES, LEAGUE_MAX, RELEGATION_SHARE, PROMO_SHIELD, STADIUMS, SPECIALS, SPECIAL_DAYS, CUPS, CUP_ROUNDS, CUP_REFRESH_SHARE, LOG_MAX, USED_MAX, newLeague, PACK_SLOTS, PACK_WAIT_MIN } from './league-data.js';
+import { LEAGUES, LEAGUE_MAX, RELEGATION_SHARE, PROMO_SHIELD, STADIUMS, SPECIALS, SPECIAL_DAYS, CUPS, CUP_ROUNDS, CUP_REFRESH_SHARE, LOG_MAX, USED_MAX, newLeague, PACK_SLOTS, PACK_WAIT_MIN, ONLINE, DUEL, ONLINE_SEATS } from './league-data.js';
 
 const DB = buildDB();
 const isObj = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
@@ -45,6 +45,7 @@ function lg(save) {
   if (!isObj(g.cups)) g.cups = {};
   if (!Array.isArray(g.packs)) g.packs = [];
   if (!isObj(g.pk)) g.pk = null;
+  if (!isObj(g.on)) g.on = null;
   return g;
 }
 const leagueDef = (lv) => LEAGUES[Math.max(1, Math.min(LEAGUE_MAX, Math.trunc(Number(lv)) || 1)) - 1];
@@ -480,10 +481,12 @@ function pkOf(save) {
   if (pk.k === 'c') {
     const run = cupRun(save);
     def = run && run.def.id === pk.id ? run.def : null;
+  } else if (pk.k === 'o') {
+    def = pk.id === ONLINE.id && onlineState(save) ? ONLINE : null;   // an 온라인 토너먼트's opponent is a seat, not a squad
   } else {
     def = (pk.k === 'x' ? SPECIALS : STADIUMS).find((d) => d.id === pk.id) || null;
   }
-  if (!def || !validIds(pk.ids) || !Array.isArray(pk.my) || !Array.isArray(pk.op) || !hasOwn(DB.squadById, pk.opp)) {
+  if (!def || !validIds(pk.ids) || !Array.isArray(pk.my) || !Array.isArray(pk.op) || (pk.k !== 'o' && !hasOwn(DB.squadById, pk.opp))) {
     g.pk = null;
     return null;
   }
@@ -497,6 +500,10 @@ function pkCtx(save, p) {
     const run = cupRun(save);
     return { ...cupCtx(save, run, pk.seed), run, k: run.won };
   }
+  if (pk.k === 'o') {
+    const st = onlineState(save);
+    return { ...onlineCtx(save, st, pk.seed), run: st, k: st.won };
+  }
   return stadiumCtx(save, def, pk.formation, pk.ids, pk.seed);
 }
 /** The normal-time match of the waiting shootout for the screen: its goals as stored, scorers when the rebuilt match agrees. */
@@ -508,14 +515,14 @@ function pkMatch(pk, c, done) {
 
 /**
  * The shootout that waits, for the screen, or null:
- * { kind: 's' | 'x' | 'c', def, roundName ('' outside a tournament), gf, ga, my: [0 | 1], op: [0 | 1], score: [mine, theirs],
+ * { kind: 's' | 'x' | 'c' | 'o', def, roundName ('' outside a tournament), gf, ga, my: [0 | 1], op: [0 | 1], score: [mine, theirs],
  *   no (the number of the player's next kick, from 1), sudden (after five each) }
  */
 export function shootout(save) {
   const p = pkOf(save);
   if (!p) return null;
   const { pk, def } = p;
-  const run = pk.k === 'c' ? cupRun(save) : null;
+  const run = pk.k === 'c' ? cupRun(save) : pk.k === 'o' ? onlineRun(save) : null;
   return {
     kind: pk.k, def, roundName: run ? run.roundName : '', gf: pk.gf, ga: pk.ga,
     my: pk.my.slice(), op: pk.op.slice(), score: [sum01(pk.my), sum01(pk.op)],
@@ -525,7 +532,7 @@ export function shootout(save) {
 
 /**
  * The match that waits for its shootout, in the shape of playStadium's / playCupRound's result but unsettled:
- * { ok: true, shootout: true, kind | (round, roundName), def, twist, team, opp, match: { gf, ga, pk: null, winner: null, scorers, mom } },
+ * { ok: true, shootout: true, kind | (round, roundName) | (online: true, round, roundName), def, twist, team, opp, match: { gf, ga, pk: null, winner: null, scorers, mom } },
  * or null when none waits.
  */
 export function pendingMatch(save) {
@@ -536,10 +543,11 @@ export function pendingMatch(save) {
   const base = {
     ok: true, shootout: true, def, half: pk.bx === true,
     team: { at: pk.at, formation: pk.formation, ids: pk.ids.slice(), power: c.mine.power, stars: c.mine.stars, players: c.mine.team.players },
-    opp: { squad: c.opp.squad, lab: c.opp.lab, short: c.opp.short, label: c.opp.label, power: c.opp.power, players: c.opp.team.players },
+    opp: oppOut(c.opp),
     match: pkMatch(pk, c, null),
   };
   if (pk.k === 'c') return { ...base, round: c.k + 1, roundName: CUP_ROUNDS[c.k] };
+  if (pk.k === 'o') return { ...base, online: true, round: c.k + 1, roundName: CUP_ROUNDS[c.k] };
   return { ...base, kind: pk.k, twist: def.twist || '' };
 }
 
@@ -551,6 +559,7 @@ function settlePk(save, p, res, now) {
   const match = pkMatch(pk, c, res);
   g.pk = null;
   if (pk.k === 'c') return settleCup(save, { run: c.run, def, k: c.k, r: c.r, opp: c.opp, mine: c.mine, match, won: res === 'W' }, now);
+  if (pk.k === 'o') return settleOnline(save, { run: c.run, k: c.k, opp: c.opp, mine: c.mine, match, won: res === 'W' }, now);
   return settleStadium(save, { def, kind: pk.k, at: pk.bx === true ? BESTXI_AT : pk.at, formation: pk.formation, ids: pk.ids, half: pk.bx === true, fee: pk.fee, feePaid: true, result: res, match, mine: c.mine, opp: c.opp }, now);
 }
 
@@ -876,10 +885,375 @@ function settleCup(save, c, now) {
 }
 
 // ---------------------------------------------------------------------------
+// 친선 경기 · 온라인 토너먼트 (the user's "여기에 온라인 토너먼트 하고 친선 경기도 추가해" on the 경기장 tabs, 2026-12-20).
+// Both play against other accounts' 베스트 XI as their profiles show it (profile.js readProfile: { formation, ids,
+// stars }): the opponent's team is built here from those cards, never from numbers the other account wrote, and the
+// match is simulated on this device like every other match. There is no live two-player match.
+// - 친선 경기: one match of a team that can play against a friend's 베스트 XI. Nothing is paid, won, lost, used up or
+//   written: the save stays as it is.
+// - 온라인 토너먼트: eight teams, the three knockout rounds. The seven others are taken when the run starts and kept in
+//   save.league.on (ONLINE_SEATS seats: an account's 베스트 XI as it was then, or a lab squad where no account fills
+//   the seat), so the bracket never changes under the player and later rounds need no network. The other ties are
+//   decided by the run's seed. A level match is the player's own 승부차기, like every knockout match.
+// ---------------------------------------------------------------------------
+
+const SEAT_UID_RE = /^[A-Za-z0-9_\-.~:@+]{1,128}$/;
+/** How many of the nearest accounts the seven seats are drawn from. */
+const ONLINE_NEAR = 14;
+/** A lab squad that fills a seat is this many OVR around the player's 경기력. */
+const ONLINE_BOT_SPREAD = 3;
+
+/** What the screens get of an opponent: a lab squad, or (player: true, uid) another account's 베스트 XI. */
+function oppOut(o) {
+  const out = { squad: o.squad, lab: o.lab, short: o.short, label: o.label, power: o.power, players: o.team.players };
+  if (o.player) { out.player = true; out.uid = o.uid; }
+  return out;
+}
+
+/**
+ * A profile's 베스트 XI ({ formation, ids: [7], stars: [7] }) as a team that plays: { team, power } or null when it is
+ * not one. Each card plays with OVR + the team's chemistry bonus (cap 99) + its stars' bonus, as the owner's does.
+ */
+export function xiTeam(xi) {
+  try {
+    if (!isObj(xi) || typeof xi.formation !== 'string' || !hasOwn(FORMATIONS, xi.formation) || !validIds(xi.ids)) return null;
+    const ts = L.teamStats(xi.formation, xi.ids);
+    const st = Array.isArray(xi.stars) ? xi.stars : [];
+    const boosts = xi.ids.map((id, i) => Math.max(0, Math.min(L.ENH_MAX, Math.trunc(Number(st[i])) || 0)) * L.enhGain(id));
+    const team = dreamTeam(xi.ids, DB, { chemBonus: ts.chemBonus, boosts });
+    return { team, power: Math.round(meanOvr(team.players)) };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 친선 경기: the team `at` (any team that can play; it is not used up) against a friend's 베스트 XI.
+ * friend = { uid, name, xi } (a profile). A draw stays a draw. Nothing in the save changes.
+ * { ok: false, reason }: '출전할 팀이 없어요. 드래프트를 먼저 마쳐 주세요' · '이 팀은 이미 출전했어요' · '상대의 베스트 XI가 아직 없어요'.
+ * Else playStadium's shape: { ok: true, kind: 'f', friendly: true, def: { id: 'friendly', name: '친선 경기' }, twist: '',
+ *   team, opp: { player: true, uid, squad: '', lab: '', short (their name), label: '베스트 XI', power, players },
+ *   match, result, fee: 0, coins: 0, trophies: 0, half: false, prize: 0, before, after (the same leagueInfo), ... }
+ */
+export function playFriendly(save, at, friend, rng = Math.random) {
+  if (!isObj(save)) return { ok: false, reason: '저장 데이터가 없어요' };
+  const t = findTeam(save, at);
+  if (!t) return { ok: false, reason: '출전할 팀이 없어요. 드래프트를 먼저 마쳐 주세요' };
+  if (t.used) return { ok: false, reason: '이 팀은 이미 출전했어요' };
+  const x = isObj(friend) ? xiTeam(friend.xi) : null;
+  if (!x) return { ok: false, reason: '상대의 베스트 XI가 아직 없어요' };
+  const mine = teamPower(save, t.formation, t.ids);
+  const m = simulateMatch(mine.team, x.team, newSeed(rng), { ko: false });
+  const info = leagueInfo(save);
+  const name = L.cleanName(friend.name) || '플레이어';
+  return {
+    ok: true, kind: 'f', friendly: true, def: { id: 'friendly', name: '친선 경기' }, twist: '',
+    team: { at: t.at, formation: t.formation, ids: t.ids.slice(), power: mine.power, stars: mine.stars, players: mine.team.players },
+    opp: oppOut({ team: x.team, player: true, uid: typeof friend.uid === 'string' ? friend.uid : '', squad: '', lab: '', short: name, label: '베스트 XI', power: x.power }),
+    match: publicMatch(m), result: m.winner === 'DT' ? 'W' : m.winner === 'OP' ? 'L' : 'D',
+    fee: 0, coins: 0, trophies: 0, half: false, prize: 0,
+    before: info, after: info, promoted: 0, relegated: false, shieldUsed: false, pack: null,
+  };
+}
+
+/**
+ * 추천 오버롤 (the user's "경기별 추천 오버롤도 넣어", 2026-12-20): the 경기력 from which a team wins an opponent of
+ * strength `opp` most of the time and practically never loses. With the low-spread goals of sim.js that is
+ * REC_MARGIN above the opponent: at +5 the stronger side wins about nine matches in ten and draws the rest (measured).
+ */
+export const REC_MARGIN = 5;
+export function recOvr(opp) {
+  return Math.round(Number(opp) || 0) + REC_MARGIN;
+}
+
+/** How many of the nearest accounts (by 경기력) an 온라인 대전 picks its rival from. */
+const DUEL_NEAR = 5;
+/**
+ * The rival of an 온라인 대전: one of the DUEL_NEAR accounts of `pool` (other accounts' profiles) whose 베스트 XI is
+ * nearest to `myPower`, drawn by rng. { uid, name, xi, power } or null when no account has a 베스트 XI that plays.
+ */
+export function duelRival(pool, myPower, rng = Math.random) {
+  const mine = Number(myPower) || 0;
+  const seen = new Set();
+  const cands = [];
+  for (const p of Array.isArray(pool) ? pool : []) {
+    if (!isObj(p) || typeof p.uid !== 'string' || !SEAT_UID_RE.test(p.uid) || seen.has(p.uid)) continue;
+    const x = xiTeam(p.xi);
+    if (!x) continue;
+    seen.add(p.uid);
+    cands.push({ p, power: x.power });
+  }
+  if (!cands.length) return null;
+  cands.sort((a, b) => (Math.abs(a.power - mine) - Math.abs(b.power - mine)) || (a.p.uid < b.p.uid ? -1 : a.p.uid > b.p.uid ? 1 : 0));
+  const near = cands.slice(0, DUEL_NEAR);
+  const pick = near[Math.min(near.length - 1, Math.floor(rand(rng) * near.length))];
+  const name = L.cleanName(pick.p.name) || (typeof pick.p.code === 'string' && /^[A-Z2-9]{1,12}$/.test(pick.p.code) ? `플레이어 ${pick.p.code}` : '플레이어');
+  return { uid: pick.p.uid, name, xi: pick.p.xi, power: pick.power };
+}
+
+/** What an 온라인 대전 gives the team that plays it: { coins, trophies, lose } (half for the 베스트 XI). */
+export function duelOffer(half = false) {
+  return { coins: half ? halfPrize(DUEL.coins) : DUEL.coins, trophies: half ? halfPrize(DUEL.trophies) : DUEL.trophies, lose: half ? halfPrize(DUEL.lose) : DUEL.lose };
+}
+
+/**
+ * 온라인 대전: the team `at` against `rival` ({ uid, name, xi }: duelRival's pick). A drafted team is used up (one 출전),
+ * the 베스트 XI plays any number of times for half. Settled in the save before it returns, like playStadium.
+ * { ok: false, reason }: the waiting shootout · '출전할 팀이 없어요. 드래프트를 먼저 마쳐 주세요' · '이 팀은 이미 출전했어요' ·
+ * '상대의 베스트 XI가 아직 없어요'. Else playStadium's shape with kind 'd', duel: true, def DUEL, a player opponent.
+ */
+export function playDuel(save, at, rival, rng = Math.random, now) {
+  if (!isObj(save)) return { ok: false, reason: '저장 데이터가 없어요' };
+  const g = lg(save);
+  if (pkOf(save)) return { ok: false, reason: PK_PENDING };
+  const t = findTeam(save, at);
+  if (!t) return { ok: false, reason: '출전할 팀이 없어요. 드래프트를 먼저 마쳐 주세요' };
+  if (t.used) return { ok: false, reason: '이 팀은 이미 출전했어요' };
+  const x = isObj(rival) ? xiTeam(rival.xi) : null;
+  if (!x) return { ok: false, reason: '상대의 베스트 XI가 아직 없어요' };
+  const half = !!t.bestxi;
+  const offer = duelOffer(half);
+  const mine = teamPower(save, t.formation, t.ids);
+  const m = simulateMatch(mine.team, x.team, newSeed(rng), { ko: false });
+  const result = m.winner === 'DT' ? 'W' : m.winner === 'OP' ? 'L' : 'D';
+  const before = leagueInfo(save);
+  let coins = 0, trophies = 0, promoted = 0;
+  g.stat.p += 1;
+  if (result === 'W') {
+    coins = offer.coins;
+    trophies = offer.trophies;
+    addCoins(save, coins);
+    earned(save, coins);
+    g.stat.w += 1;
+    g.stat.won += coins;
+    g.tr += trophies;
+    promoted = promote(g);
+  } else if (result === 'L') {
+    trophies = -Math.min(g.tr, offer.lose);
+    g.tr += trophies;
+    g.stat.l += 1;
+  } else {
+    g.stat.d += 1;
+  }
+  if (!half) markUsed(g, t.at);
+  const pm = publicMatch(m);
+  pushLog(g, { t: toDate(now).getTime(), k: 'd', id: DUEL.id, opp: '', r: result, gf: pm.gf, ga: pm.ga, pk: null, dc: coins, dt: trophies });
+  L.noteLeagueMatch(save, result === 'W', now);
+  const name = L.cleanName(rival.name) || '플레이어';
+  return {
+    ok: true, kind: 'd', duel: true, def: DUEL, twist: '',
+    team: { at: t.at, formation: t.formation, ids: t.ids.slice(), power: mine.power, stars: mine.stars, players: mine.team.players },
+    opp: oppOut({ team: x.team, player: true, uid: typeof rival.uid === 'string' ? rival.uid : '', squad: '', lab: '', short: name, label: '베스트 XI', power: x.power }),
+    match: pm, result, fee: 0, coins, trophies, half, prize: offer.coins,
+    before, after: leagueInfo(save), promoted, relegated: false, shieldUsed: false, pack: null,
+  };
+}
+
+/** A stored seat as a team: { team, player, uid, squad, lab, short, label, name, power } or null. */
+function seatTeam(seat) {
+  if (!isObj(seat)) return null;
+  if (typeof seat.b === 'string') {
+    if (!hasOwn(DB.squadById, seat.b)) return null;
+    const sq = DB.squadById[seat.b];
+    const team = squadTeam(sq.id, DB, { shift: Math.trunc(Number(seat.sh)) || 0 });
+    const short = LAB[sq.lab].short;
+    return { team, player: false, uid: '', squad: sq.id, lab: sq.lab, short, label: sq.label, name: `${short} ${sq.label}`, power: Math.round(meanOvr(team.players)) };
+  }
+  if (typeof seat.u !== 'string' || !SEAT_UID_RE.test(seat.u)) return null;
+  const x = xiTeam({ formation: seat.f, ids: seat.ids, stars: seat.st });
+  if (!x) return null;
+  const name = L.cleanName(seat.n) || '플레이어';
+  return { team: x.team, player: true, uid: seat.u, squad: '', lab: '', short: name, label: '베스트 XI', name, power: x.power };
+}
+
+/**
+ * The seven seats of a new 온라인 토너먼트. pool = other accounts' profiles (profile.js readProfile); those with a
+ * 베스트 XI that plays are sorted by how near their 경기력 is to `myPower`, the seats are drawn from the ONLINE_NEAR
+ * nearest, and lab squads shifted to about `myPower` take what is left. The order (the bracket) is shuffled.
+ */
+export function onlineSeats(pool, myPower, rng = Math.random) {
+  const mine = Number(myPower) || 0;
+  const seen = new Set();
+  const cands = [];
+  for (const p of Array.isArray(pool) ? pool : []) {
+    if (!isObj(p) || typeof p.uid !== 'string' || !SEAT_UID_RE.test(p.uid) || seen.has(p.uid)) continue;
+    const x = xiTeam(p.xi);
+    if (!x) continue;
+    seen.add(p.uid);
+    cands.push({ p, power: x.power });
+  }
+  cands.sort((a, b) => (Math.abs(a.power - mine) - Math.abs(b.power - mine)) || (a.p.uid < b.p.uid ? -1 : a.p.uid > b.p.uid ? 1 : 0));
+  const shuffle = (list) => {
+    for (let i = list.length - 1; i > 0; i--) {
+      const j = Math.min(i, Math.floor(rand(rng) * (i + 1)));
+      [list[i], list[j]] = [list[j], list[i]];
+    }
+    return list;
+  };
+  const seats = shuffle(cands.slice(0, ONLINE_NEAR)).slice(0, ONLINE_SEATS).map(({ p }) => ({
+    u: p.uid,
+    n: L.cleanName(p.name) || (typeof p.code === 'string' && /^[A-Z2-9]{1,12}$/.test(p.code) ? `플레이어 ${p.code}` : '플레이어'),
+    f: p.xi.formation,
+    ids: p.xi.ids.slice(),
+    st: p.xi.ids.map((_, i) => Math.max(0, Math.min(L.ENH_MAX, Math.trunc(Number(Array.isArray(p.xi.stars) ? p.xi.stars[i] : 0)) || 0))),
+  }));
+  while (seats.length < ONLINE_SEATS) {
+    const squad = DB.squads[Math.min(DB.squads.length - 1, Math.floor(rand(rng) * DB.squads.length))];
+    const target = mine + Math.round((rand(rng) * 2 - 1) * ONLINE_BOT_SPREAD);
+    seats.push({ b: squad.id, sh: Math.max(-60, Math.min(60, Math.round(target - squad.strength))) });
+  }
+  return shuffle(seats);
+}
+
+/** The run in save.league.on with its teams, or null (a run this game cannot rebuild is not a run). */
+function onlineState(save) {
+  const g = isObj(save) && isObj(save.league) ? save.league : null;
+  const on = g && isObj(g.on) ? g.on : null;
+  if (!on || !validIds(on.ids) || !Array.isArray(on.opps) || on.opps.length !== ONLINE_SEATS) return null;
+  const teams = on.opps.map(seatTeam);
+  if (teams.some((t) => !t)) return null;
+  const won = Math.max(0, Math.min(CUP_ROUNDS.length - 1, Math.trunc(Number(on.won)) || 0));
+  const bx = on.bx === true;
+  // the ties the player is not in: always the same for the run's seed
+  const r = mulberry32(((Number(on.seed) >>> 0) ^ 0x6f6e6c69) >>> 0);
+  const tie = (a, b) => (simulateMatch(teams[a].team, teams[b].team, Math.floor(r() * 4294967296) >>> 0, { ko: true }).winner === 'DT' ? a : b);
+  const quarters = [tie(1, 2), tie(3, 4), tie(5, 6)];
+  const semi = tie(quarters[1], quarters[2]);
+  const prizes = ONLINE.coins.map((c, i) => ({ coins: bx ? halfPrize(c) : c, trophies: bx ? halfPrize(ONLINE.trophies[i]) : ONLINE.trophies[i] }));
+  return { on, teams, won, bx, quarters, semi, path: [0, quarters[0], semi], prizes, fee: Math.max(0, Number(on.fee) || 0) };
+}
+
+/**
+ * The 온라인 토너먼트 in progress, or null: { def, at, bx, formation, ids, won, round (1..3, the next one), roundName,
+ *   power, fee, seats: [{ name, power, player, uid, lab }] (the seven others), path: [seat, seat, seat] (the player's
+ *   opponents by round), next (the seat of the next match), prizes: [{ coins, trophies }] (as this run gets them),
+ *   bracket: { quarters: [[ME, 0], [1, 2], [3, 4], [5, 6]], quarterWinners: [ME, s, s, s], semis: [[ME, s], [s, s]],
+ *   semiWinners: [ME, s], final: [ME, s] } } - ME = ONLINE_ME (-1), s = a seat index. The other ties' winners are part
+ * of the run from its start; the screen shows a round's winners once the player has won that round.
+ */
+export const ONLINE_ME = -1;
+export function onlineRun(save) {
+  const st = onlineState(save);
+  if (!st) return null;
+  const { on, teams, won, quarters, semi } = st;
+  const seats = teams.map((t) => ({ name: t.name, power: t.power, player: t.player, uid: t.uid, lab: t.lab }));
+  return {
+    def: ONLINE, at: on.at, bx: st.bx, formation: on.formation, ids: on.ids.slice(), won, round: won + 1, roundName: CUP_ROUNDS[won],
+    power: teamPower(save, on.formation, on.ids).power, fee: st.fee, seats, path: st.path.slice(), next: seats[st.path[won]], prizes: st.prizes,
+    bracket: {
+      quarters: [[ONLINE_ME, 0], [1, 2], [3, 4], [5, 6]], quarterWinners: [ONLINE_ME, quarters[0], quarters[1], quarters[2]],
+      semis: [[ONLINE_ME, quarters[0]], [quarters[1], quarters[2]]], semiWinners: [ONLINE_ME, semi], final: [ONLINE_ME, semi],
+    },
+  };
+}
+
+/** What entering costs and gives: { fee, prizes: [{ coins, trophies }], canPay } for the chosen team (half = the 베스트 XI). */
+export function onlineOffer(save, half = false) {
+  const fee = feeOf(ONLINE, half);
+  return {
+    fee, canPay: Math.max(0, Number(isObj(save) ? save.coins : 0) || 0) >= fee,
+    prizes: ONLINE.coins.map((c, i) => ({ coins: half ? halfPrize(c) : c, trophies: half ? halfPrize(ONLINE.trophies[i]) : ONLINE.trophies[i] })),
+  };
+}
+
+/**
+ * Enters the 온라인 토너먼트 with the team `at` against seven teams drawn from `pool` (onlineSeats): pays the fee, marks
+ * a drafted team used and stores the run. { ok: true, run (onlineRun), players (seats other accounts fill) } |
+ * { ok: false, reason }: the waiting 승부차기 · '진행 중인 온라인 토너먼트를 먼저 끝내 주세요' · '출전할 팀이 없어요. 드래프트를 먼저
+ * 마쳐 주세요' · '이 팀은 이미 출전했어요' · '코인이 부족해요'. Nothing changes on a refusal.
+ */
+export function startOnline(save, at, pool, rng = Math.random, now) { // eslint-disable-line no-unused-vars -- now: like startCup
+  if (!isObj(save)) return { ok: false, reason: '저장 데이터가 없어요' };
+  const g = lg(save);
+  if (pkOf(save)) return { ok: false, reason: PK_PENDING };
+  if (onlineState(save)) return { ok: false, reason: '진행 중인 온라인 토너먼트를 먼저 끝내 주세요' };
+  const t = findTeam(save, at);
+  if (!t) return { ok: false, reason: '출전할 팀이 없어요. 드래프트를 먼저 마쳐 주세요' };
+  if (t.used) return { ok: false, reason: '이 팀은 이미 출전했어요' };
+  const bx = !!t.bestxi;
+  const fee = feeOf(ONLINE, bx); // the 베스트 XI pays half, as it wins half
+  if ((Number(save.coins) || 0) < fee) return { ok: false, reason: '코인이 부족해요' };
+  const opps = onlineSeats(pool, teamPower(save, t.formation, t.ids).power, rng);
+  addCoins(save, -fee);
+  g.stat.paid += fee;
+  if (!bx) markUsed(g, t.at);
+  g.on = { at: bx ? 0 : t.at, formation: t.formation, ids: t.ids.slice(), won: 0, seed: newSeed(rng), fee, opps };
+  if (bx) g.on.bx = true;
+  return { ok: true, run: onlineRun(save), players: opps.filter((o) => typeof o.u === 'string').length };
+}
+
+/** The two teams and the match of the run's next round for a seed. */
+function onlineCtx(save, st, seed) {
+  const r = mulberry32(seed);
+  const opp = st.teams[st.path[st.won]];
+  const mine = teamPower(save, st.on.formation, st.on.ids);
+  const m = simulateMatch(mine.team, opp.team, Math.floor(r() * 4294967296) >>> 0, { ko: true });
+  return { r, opp, mine, m };
+}
+
+/**
+ * Plays the next round of the 온라인 토너먼트 in progress (level after normal time: the player's 승부차기). A win gives
+ * that round's coins and 트로피; a loss ends the run (what was won stays; no 트로피 lost).
+ * { ok: false, reason: '진행 중인 온라인 토너먼트가 없어요' } |
+ * { ok: true, online: true, def (ONLINE), round (1..3), roundName, team, opp, match, won, prize: null, coins (won now),
+ *   trophies (gained now), half, done, champion, before, after, promoted }
+ */
+export function playOnlineRound(save, rng = Math.random, now) {
+  if (!isObj(save)) return { ok: false, reason: '저장 데이터가 없어요' };
+  const g = lg(save);
+  if (pkOf(save)) return { ok: false, reason: PK_PENDING };
+  const st = onlineState(save);
+  if (!st) return { ok: false, reason: '진행 중인 온라인 토너먼트가 없어요' };
+  const seed = newSeed(rng);
+  const c = onlineCtx(save, st, seed);
+  if (c.m.pk) {
+    // level after normal time: the player takes the shootout (see 승부차기 above); nothing is booked yet
+    g.pk = { k: 'o', id: ONLINE.id, at: st.on.at, formation: st.on.formation, ids: st.on.ids.slice(), seed, opp: 'ON', gf: c.m.goals.DT, ga: c.m.goals.OP, fee: 0, my: [], op: [] };
+    if (st.bx) g.pk.bx = true;
+    return pendingMatch(save);
+  }
+  return settleOnline(save, { run: st, k: st.won, opp: c.opp, mine: c.mine, match: publicMatch(c.m), won: c.m.winner === 'DT' }, now);
+}
+
+/** Books a finished 온라인 토너먼트 round (c.won) and returns playOnlineRound's result. */
+function settleOnline(save, c, now) {
+  const g = lg(save);
+  const { run, k, opp, mine, won } = c;
+  const m = c.match;
+  const before = leagueInfo(save);
+  let coins = 0, trophies = 0, promoted = 0;
+  g.stat.p += 1;
+  if (won) {
+    g.stat.w += 1;
+    coins = run.prizes[k].coins;
+    trophies = run.prizes[k].trophies;
+    addCoins(save, coins);
+    earned(save, coins);
+    g.stat.won += coins;
+    g.tr += trophies;
+    promoted = promote(g);
+  } else {
+    g.stat.l += 1;
+  }
+  const champion = won && k === CUP_ROUNDS.length - 1;
+  const done = !won || champion;
+  if (done) g.on = null;
+  else g.on.won = k + 1;
+  pushLog(g, { t: toDate(now).getTime(), k: 'o', id: ONLINE.id, opp: opp.squad || '', r: won ? 'W' : 'L', gf: m.gf, ga: m.ga, pk: m.pk, dc: coins - (k === 0 ? run.fee : 0), dt: trophies, rd: k + 1 });
+  L.noteLeagueMatch(save, won, now);
+  return {
+    ok: true, online: true, def: ONLINE, round: k + 1, roundName: CUP_ROUNDS[k],
+    team: { at: run.on.at, formation: run.on.formation, ids: run.on.ids.slice(), power: mine.power, stars: mine.stars, players: mine.team.players },
+    opp: oppOut(opp), match: m, won, prize: null, coins, trophies, half: run.bx, done, champion,
+    before, after: leagueInfo(save), promoted,
+  };
+}
+
+// ---------------------------------------------------------------------------
 // Records and share text
 // ---------------------------------------------------------------------------
 
-const defOf = (k, id) => (k === 's' ? STADIUMS : k === 'x' ? SPECIALS : CUPS).find((d) => d.id === id) || null;
+const defOf = (k, id) => (k === 's' ? STADIUMS : k === 'x' ? SPECIALS : k === 'o' ? [ONLINE] : k === 'd' ? [DUEL] : CUPS).find((d) => d.id === id) || null;
 const RESULT_WORD = { W: '승', D: '무', L: '패' };
 
 /**
@@ -895,8 +1269,8 @@ export function leagueSummary(save) {
     const sq = hasOwn(DB.squadById, e.opp) ? DB.squadById[e.opp] : null;
     const pk = Array.isArray(e.pk) ? ` (PK ${e.pk[0]}:${e.pk[1]})` : '';
     return {
-      t: e.t, when: whenText(e.t), kind: e.k, name: def.name, round: e.k === 'c' ? CUP_ROUNDS[(e.rd | 0) - 1] || '' : '',
-      opp: sq ? `${LAB[sq.lab].short} ${sq.label}` : '', result: e.r, word: RESULT_WORD[e.r] || '',
+      t: e.t, when: whenText(e.t), kind: e.k, name: def.name, round: e.k === 'c' || e.k === 'o' ? CUP_ROUNDS[(e.rd | 0) - 1] || '' : '',
+      opp: sq ? `${LAB[sq.lab].short} ${sq.label}` : e.k === 'o' || e.k === 'd' ? '다른 플레이어' : '', result: e.r, word: RESULT_WORD[e.r] || '',
       score: `${e.gf | 0}:${e.ga | 0}${pk}`, coins: Number(e.dc) || 0, trophies: Number(e.dt) || 0,
     };
   }).filter(Boolean);
@@ -907,7 +1281,8 @@ export function leagueSummary(save) {
 const signed = (n) => (n > 0 ? `+${fmt(n)}` : n < 0 ? `-${fmt(-n)}` : '0');
 
 /**
- * Plain text for the result screen's "결과 복사" (pillar P5); '' when `res` is not a playStadium / playCupRound result.
+ * Plain text for the result screen's "결과 복사" (pillar P5); '' when `res` is not a playStadium / playCupRound /
+ * playOnlineRound / playFriendly result (a friendly's third line only names the league: it changes nothing).
  *   [연구실 드림팀] 경기장 리그 · 체육관 옆 풋살장 3:1 승
  *   상대 강승환·현지우 01경기 · MOM 천서준
  *   코인 +1,000 · 트로피 +2,000 · 주전 리그 3,250
@@ -920,11 +1295,14 @@ export function matchShareText(res) {
     const pk = Array.isArray(m.pk) ? ` (PK ${m.pk[0]}:${m.pk[1]})` : '';
     const isCup = typeof res.round === 'number';
     const word = isCup ? (res.won ? (res.champion ? '우승' : '승') : '패') : RESULT_WORD[res.result];
-    const head = isCup ? `토너먼트 · ${res.def.name} ${res.roundName}` : `${res.kind === 'x' ? '스페셜 경기장' : '경기장 리그'} · ${res.def.name}`;
+    const head = res.online === true ? `${res.def.name} · ${res.roundName}`
+      : isCup ? `토너먼트 · ${res.def.name} ${res.roundName}`
+        : res.friendly === true || res.duel === true ? res.def.name
+          : `${res.kind === 'x' ? '스페셜 경기장' : '경기장 리그'} · ${res.def.name}`;
     const mom = isObj(m.mom) && typeof m.mom.name === 'string' && m.mom.name ? ` · MOM ${m.mom.name}` : '';
     const gains = [];
-    if (!isCup) gains.push(`코인 ${signed(res.coins)}`);
-    gains.push(`트로피 ${signed(res.trophies)}`);
+    if (res.friendly !== true && (!isCup || res.online === true)) gains.push(`코인 ${signed(res.coins)}`);
+    if (res.friendly !== true) gains.push(`트로피 ${signed(res.trophies)}`);
     if (isCup && isObj(res.prize)) gains.push(`보상 ${res.prize.text}`);
     gains.push(`${res.after.name} ${fmt(res.after.trophies)}`);
     return [

@@ -1,0 +1,130 @@
+/* highlight.css — 경기 주요 장면 (highlight.js): the 2D pitch, the name tags over it, the banner and the caption.
+   Classes are prefixed hl-. Every text is HTML (13 px or more at any width); the pitch itself is one SVG that scales.
+   --hl-away (set by highlight.js) is the away kit's colour. */
+
+.hl { width: 100%; max-width: 620px; margin-inline: auto; display: grid; gap: 8px; --hl-away: #ff5a36; }
+.hl-stage {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 108 / 84;
+  overflow: hidden;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: #1b6a31;
+  box-shadow: var(--shadow-2);
+  container-type: inline-size;   /* 100cqw / 108 = one pitch unit */
+  isolation: isolate;
+}
+.hl-pitch { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+.hl-p-ring { opacity: .95; }
+
+/* ---------- name tags: under their player, or over him with data-at="above" ---------- */
+.hl-tags { position: absolute; inset: 0; pointer-events: none; }
+.hl-tag {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  margin-top: 22px;
+  margin-top: calc(3.2 * var(--hl-zoom, 1) * 100cqw / 108 + 12px);   /* just clear of the player, at any size and zoom */
+  max-width: 46%;
+  overflow: hidden;
+  padding: 1px 8px;
+  border-radius: 9999px;
+  background: rgba(18, 18, 18, .84);
+  color: #fff;
+  font: 800 13px/1.4 var(--f-body);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  box-shadow: rgba(0, 0, 0, .45) 0 1px 4px;
+}
+.hl-tag[data-at="above"] { margin-top: -22px; margin-top: calc(-3.2 * var(--hl-zoom, 1) * 100cqw / 108 - 12px); }
+.hl-tag[hidden] { display: none; }
+.hl-tag.is-shooter { background: var(--gold); color: #121212; }
+.hl-tag.is-keeper { border: 1px solid rgba(255, 255, 255, .55); }
+
+/* ---------- the banner: 골! / 선방 / 골대 / 빗나감 ---------- */
+.hl-banner {
+  position: absolute;
+  left: 50%;
+  top: 47%;
+  margin: 0;
+  transform: translate(-50%, -50%);
+  color: #fff;
+  font: 900 46px/1 var(--f-display);
+  font-size: clamp(36px, 13cqw, 80px);
+  letter-spacing: -.01em;
+  white-space: nowrap;
+  text-shadow: #121212 0 3px 0, rgba(0, 0, 0, .6) 0 0 26px;
+  pointer-events: none;
+}
+.hl-banner[hidden] { display: none; }
+.hl.is-goal .hl-banner { color: var(--gold); }
+.hl.is-save .hl-banner,
+.hl.is-post .hl-banner,
+.hl.is-wide .hl-banner { top: 54%; font-size: 30px; font-size: clamp(26px, 8cqw, 50px); }
+.hl.is-save .hl-banner { color: #8fdcff; }
+.hl.is-wide .hl-banner { color: #e6e6e6; }
+
+@keyframes hl-pop {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(.4) rotate(-6deg); }
+  55% { opacity: 1; transform: translate(-50%, -50%) scale(1.18) rotate(2deg); }
+  100% { opacity: 1; transform: translate(-50%, -50%) scale(1) rotate(0); }
+}
+@keyframes hl-rise {
+  from { opacity: 0; transform: translate(-50%, -15%); }
+  to { opacity: 1; transform: translate(-50%, -50%); }
+}
+@keyframes hl-shake {
+  0%, 100% { transform: translate(0, 0); }
+  20% { transform: translate(0, -3px); }
+  40% { transform: translate(2px, 2px); }
+  60% { transform: translate(-2px, 1px); }
+  80% { transform: translate(1px, -1px); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .hl.is-goal .hl-banner { animation: hl-pop .9s var(--ease) both; }
+  .hl.is-save .hl-banner,
+  .hl.is-post .hl-banner,
+  .hl.is-wide .hl-banner { animation: hl-rise .6s var(--ease) both; }
+  .hl.is-goal .hl-pitch { animation: hl-shake .45s linear both; }
+}
+.is-reduced-motion .hl-banner,
+.is-reduced-motion .hl-pitch { animation: none; }
+
+/* ---------- the caption under the pitch ---------- */
+.hl-cap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px 8px;
+  min-height: 36px;
+  margin: 0;
+  padding: 5px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--ink);
+  font: 700 14px/1.35 var(--f-body);
+  text-align: center;
+}
+.hl-cap-min { min-width: 2.2em; color: var(--muted); font: 800 16px/1 var(--f-label); letter-spacing: .02em; }
+.hl-cap-what { display: inline-flex; align-items: center; gap: 6px; font-size: 15px; font-weight: 900; }
+.hl-cap-what::before {
+  content: '';
+  flex: none;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  border: 2px solid #121212;
+  background: #fff;
+  box-shadow: rgba(255, 255, 255, .5) 0 0 0 1px;
+}
+.hl[data-side="away"] .hl-cap-what::before { background: var(--hl-away); }
+.hl-cap-who { color: var(--muted); font-size: 14px; }
+.hl[data-state="goal"] .hl-cap { border-color: var(--gold); }
+.hl[data-state="goal"] .hl-cap-what { color: var(--gold); }
+.hl[data-state="goal"] .hl-cap-who { color: var(--ink); }
+.hl[data-state="save"] .hl-cap-what { color: #8fdcff; }
+.hl[data-state="post"] .hl-cap-what { color: var(--danger); }
