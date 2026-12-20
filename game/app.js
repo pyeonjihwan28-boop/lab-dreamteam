@@ -92,7 +92,7 @@ function ensureSettings() {
 /* ------------------------------------------------------------------ sound (WebAudio synth) */
 
 /** Master level of the synth voices (every sfx goes through it). */
-const SFX_MASTER = 0.9;
+const SFX_MASTER = 0.65;
 
 let actx = null;
 let master = null;
@@ -108,8 +108,8 @@ function audioUnlock() {
       actx = new AC();
       master = actx.createGain();
       // Louder at the user's request (2026-12-18 "소리 더 크게": 0.2 -> 0.45; 2026-12-20 "전체 소리 더 크게
-      // 들리게": 0.45 -> 0.9). A compressor after the master keeps overlapping voices (fanfare, goal) from
-      // clipping at the higher level.
+      // 들리게": 0.45 -> 0.9; "소리 좀 줄여" the same day: 0.9 -> 0.65). A compressor after the master keeps
+      // overlapping voices (fanfare, goal) from clipping.
       master.gain.value = SFX_MASTER;
       let out = actx.destination;
       try {
