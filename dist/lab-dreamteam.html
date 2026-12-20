@@ -2171,9 +2171,8 @@ button.slot { cursor: pointer; }
     scrollbar-width: thin;
     scrollbar-color: #343434 transparent;
     padding: 2px 4px 8px 2px;
-    /* as tall as the pitch beside it: the parts spread over the column's height (the user's "좀더 세로로 길게
-       (옆에잇는 포메이션과 높이 비슷하게)", 2026-12-20) */
-    justify-content: space-between;
+    /* the parts stand together at the top again: the stretch over the column's height was taken back (the user's
+       "이거 방금전 수정 전으로 되돌려" on the panel, 2026-12-20) */
   }
 }
 @media (min-width: 900px) {
@@ -5265,22 +5264,55 @@ dialog.dlg:has(> .dlg-body > .dr-fpick) { width: min(640px, calc(100% - 32px)); 
 .st-cup-fee { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 800; color: var(--muted); }
 .st-cup.is-locked h3 { color: var(--muted); }
 .st-cup.is-locked .st-offers { opacity: .55; }
-.st-offers { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+/* each round's reward is a picture with its words under it (the user's "요거 각 보상 이미지로", 2026-12-20) */
+.st-offers { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
 .st-offers li {
-  display: grid;
-  grid-template-columns: auto 1fr auto;
+  display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 8px 10px;
-  min-height: 40px;
-  padding: 6px 10px;
+  gap: 6px;
+  min-width: 0;
+  padding: 8px 6px;
   border-radius: 8px;
   background: var(--black);
   border: 1px solid var(--sep);
+  text-align: center;
 }
 .st-of-rd { font: 800 14px/1.1 var(--f-label); color: var(--green); white-space: nowrap; }
-.st-of-tx { font-size: 14px; font-weight: 800; color: var(--paper); line-height: 1.3; }
+.st-of-pic { position: relative; flex: none; display: block; width: 72px; height: 94px; }
+.st-of-n {
+  position: absolute; z-index: 2; right: -6px; bottom: -4px;
+  min-width: 30px; padding: 3px 7px; border-radius: 999px;
+  background: var(--paper); color: var(--black); font-size: 14px; line-height: 1.1; text-align: center;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, .5);
+}
+.st-of-pack {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+  width: 100%; height: 100%; padding: 0 4px; border-radius: 6px; overflow: hidden;
+  background: var(--c-bg, #2a2a2a); color: var(--c-ink, #ffffff);
+  box-shadow: 0 4px 10px rgba(0, 0, 0, .5), inset 0 0 0 1px rgba(124, 124, 124, .45);
+}
+.st-of-pack.card--star { box-shadow: inset 0 0 0 2px var(--green), 0 4px 10px rgba(0, 0, 0, .5); }
+.st-of-pack b { font: 900 17px/1 var(--f-display); white-space: nowrap; }
+.st-of-pack small { font: 800 13px/1 var(--f-label); letter-spacing: .12em; white-space: nowrap; opacity: .8; }
+.st-of-pk-crimp { flex: none; align-self: stretch; height: 7px; margin: 0 -4px; background: repeating-linear-gradient(90deg, currentColor 0 2px, transparent 2px 5px); opacity: .35; }
+.st-of-pk-crimp:first-child { margin-bottom: auto; }
+.st-of-pk-crimp:last-child { margin-top: auto; }
+.st-of-pk-bars { display: flex; gap: 3px; }
+.st-of-pk-bars i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.st-of-pk-bars i.is-off { opacity: .25; }
+.st-of-item {
+  display: flex; align-items: center; justify-content: center;
+  width: 100%; height: 100%; border-radius: 6px;
+  background: var(--panel-2, #1f1f1f); color: var(--green);
+  box-shadow: inset 0 0 0 1px rgba(124, 124, 124, .45);
+}
+.st-of-item.is-pick, .st-of-item.is-mom { color: var(--gold); }
+.st-of-tx { font-size: 13px; font-weight: 800; color: var(--paper); line-height: 1.3; overflow-wrap: anywhere; }
+.st-of-mile { margin-top: auto; }
 .st-of-mile .st-tr b { font-size: 16px; }
 .st-offers li.is-won { border-color: var(--green); }
+.st-offers li.is-won .st-of-pic { opacity: .45; }
 .st-offers li.is-won .st-of-tx { text-decoration: line-through; text-decoration-color: var(--green); color: var(--muted); }
 .st-cup-acts { margin-top: auto; display: grid; gap: 8px; grid-template-columns: 1fr 1fr; }
 .st-cup-acts .st-go { margin-top: 0; }
@@ -5413,19 +5445,16 @@ small.st-half { margin-left: 6px; padding: 1px 7px; border: 1px solid currentCol
    middle, the league track over 플레이 on the right. The 대회 현황 dialog reuses base.css's lb-cup styles.
    Poster palette; only transform / opacity move. */
 
-.lob-view { container: lobview / size; background: #000; }
-/* The lobby keeps about the shape of the user's screenshot (1.41 wide to 1 tall; "이정도 비율로", 2026-12-20). On a
-   wider screen it stands in the middle and the rest of the width is black ("나머지 가로는 검은 색으로"). The layout
-   steps below follow this box's width (lobbox), not the screen's. */
+.lob-view { container: lobview / size; }
+/* The lobby fills the screen's whole width again: the 1.41-to-1 box with black sides ("이정도 비율로", "나머지 가로는
+   검은 색으로") was taken back the same day (the user's "그 전체화면 가로 비율 다시 수정 전으로", 2026-12-20). The
+   wrapper stays as the box whose width the layout steps below follow (lobbox). */
 .lob-fit {
   container: lobbox / inline-size;
   display: flex;
   flex-direction: column;
   width: 100%;
-  max-width: max(720px, calc(100cqh * 1.41));
   min-height: 100%;
-  margin-inline: auto;
-  background: var(--black);
 }
 .lob-fit > .lob { flex: 1 0 auto; }
 /* the lobby has no header bar (the user's "이거 삭제" on it, 2026-12-20): its own top bar carries the coins, 설정 and
@@ -22661,10 +22690,10 @@ __def("./stadium.js", function () {
 // (league.shootoutKick; the opponent's kick of the pair plays by itself), every kick is stored at once, and
 // the last one brings the settled result. A shootout that waits is shown first whenever the screen opens.
 
-const { LAB, FORMATIONS } = __req("./data.js");
+const { LAB, FORMATIONS, TIERS } = __req("./data.js");
 const G = __req("./league.js");
 const { LEAGUES, CUP_ROUNDS, PROMO_SHIELD } = __req("./league-data.js");
-const { esc, fmt, coinHTML } = __req("./components.js");
+const { esc, fmt, coinHTML, miniCardHTML } = __req("./components.js");
 const { emblemSVG, icon, leagueBadgeSVG, stadiumArtSVG, goalSceneSVG, GOAL_GEOM } = __req("./art.js");
 
 const TABS = [
@@ -22794,15 +22823,37 @@ function specialHTML(sp, hasTeam, half = false) {
   <p class="st-hint">스페셜 경기장은 이틀마다 바뀌어요. 지면 입장료와 그만큼의 트로피를 잃는 것은 다른 경기장과 같아요.</p>`;
 }
 
-function offersHTML(offers, won = -1) {
+const ITEM_ICON = { reroll: 'ticket', charm: 'charm', mom: 'mom', pick: 'star' };
+
+/**
+ * One tournament reward as a picture (the user's "요거 각 보상 이미지로" on the list, 2026-12-20): the card itself, a
+ * sealed pack in its grade's card colours, or the item's icon. The count stands on its corner; the words follow below.
+ */
+function offerPicHTML(o, byId) {
+  let pic = '';
+  if (o.kind === 'card') {
+    const card = byId && byId[o.cardId];
+    pic = card ? miniCardHTML(card) : `<span class="st-of-item">${ic('album', 34)}</span>`;
+  } else if (o.kind === 'pack') {
+    const g = Math.max(1, Math.min(5, Math.trunc(Number(o.grade)) || 1));
+    const tier = TIERS[g - 1] || TIERS[0];
+    pic = `<span class="st-of-pack card--${esc(tier.id)}"><i class="st-of-pk-crimp"></i><b>${esc(tier.name)}</b><small>PACK</small><span class="st-of-pk-bars">${'<i></i>'.repeat(g)}${'<i class="is-off"></i>'.repeat(5 - g)}</span><i class="st-of-pk-crimp"></i></span>`;
+  } else {
+    pic = `<span class="st-of-item is-${esc(o.key)}">${ic(ITEM_ICON[o.key] || 'gift', 38)}</span>`;
+  }
+  return `<span class="st-of-pic is-${esc(o.kind)}" aria-hidden="true">${pic}<b class="st-of-n num">×${esc(fmt(o.n))}</b></span>`;
+}
+
+function offersHTML(offers, won = -1, byId = null) {
   return `<ol class="st-offers">${offers.map((o, i) => `<li class="${i < won ? 'is-won' : ''}">
       <span class="st-of-rd">${esc(CUP_ROUNDS[i])} 승리</span>
+      ${offerPicHTML(o, byId)}
       <span class="st-of-tx">${esc(o.text)}</span>
       <span class="st-of-mile">${trophyHTML(o.mile)}</span>
     </li>`).join('')}</ol>`;
 }
 
-function cupCardHTML(c, hasTeam, anyRun) {
+function cupCardHTML(c, hasTeam, anyRun, byId) {
   const lg = LEAGUES[c.lv - 1];
   let go;
   if (!c.open) go = `<p class="st-lock">${ic('lock', 18)}<span>${esc(c.lockText)}</span></p>`;
@@ -22816,17 +22867,17 @@ function cupCardHTML(c, hasTeam, anyRun) {
   return `<article class="st-cup${c.open ? '' : ' is-locked'}" data-id="${esc(c.id)}" aria-label="${esc(`토너먼트 ${c.name}`)}">
     <header class="st-cup-head"><span aria-hidden="true">${leagueBadgeSVG(c.lv, { size: 34 })}</span><h3>${esc(c.name)}</h3><span class="st-cup-fee">입장료 ${coinHTML(c.fee)}</span></header>
     <p class="st-card-lg">${esc(lg.name)}부터 · 8강 → 4강 → 결승</p>
-    ${offersHTML(c.offers)}
+    ${offersHTML(c.offers, -1, byId)}
     ${go}
   </article>`;
 }
 
-function runHTML(run) {
+function runHTML(run, byId) {
   const steps = CUP_ROUNDS.map((r, i) => `<li class="${i < run.won ? 'is-done' : i === run.won ? 'is-now' : ''}"><span>${esc(r)}</span></li>`).join('');
   return `<section class="st-run" aria-label="진행 중인 토너먼트">
     <div class="sec-head"><h2>${esc(run.def.name)}</h2><span class="en" aria-hidden="true">IN PROGRESS</span></div>
     <ol class="st-run-steps">${steps}</ol>
-    ${offersHTML(run.offers, run.won)}
+    ${offersHTML(run.offers, run.won, byId)}
     <p class="st-hint">${run.bx ? '베스트 XI로 참가해서 보상과 트로피가 절반이에요. ' : ''}같은 팀(경기력 <b class="num">${esc(run.power)}</b>)으로 끝까지 가요. 지면 여기서 끝나지만 받은 보상과 트로피는 그대로예요.</p>
     <button type="button" id="st-cup-next" class="btn btn-primary btn-lg btn-block" data-act="round">${ic('play', 20)}<span>${esc(run.roundName)} 경기 시작</span></button>
   </section>`;
@@ -22972,6 +23023,7 @@ class Screen {
     const { teams, cur } = this.team();
     const run = G.cupRun(save);
     const hasTeam = !!cur;
+    const byId = app.db ? app.db.byId : null;
     const half = !!cur && !!cur.bestxi;
     const halfHint = half ? ' 베스트 XI로 나가면 상금과 트로피를 절반만 받아요.' : '';
     let body;
@@ -22979,7 +23031,7 @@ class Screen {
       body = `<div class="st-list st-list-sp">${specialHTML(G.specialNow(save, app.now()), hasTeam, half)}</div>`;
     } else if (this.tab === 'cup') {
       const cups = G.cupList(save, app.now(), half);
-      body = `${run ? runHTML(run) : ''}<div class="st-cups">${cups.map((c) => cupCardHTML(c, hasTeam, !!run)).join('')}</div>
+      body = `${run ? runHTML(run, byId) : ''}<div class="st-cups">${cups.map((c) => cupCardHTML(c, hasTeam, !!run, byId)).join('')}</div>
         <p class="st-hint">토너먼트는 코인 상금 대신 보상과 트로피를 줘요. 라운드를 이길 때마다 그 줄의 보상을 받고, 트로피가 그 수만큼 올라가요. 비기면 승부차기로 가요.${half ? ' 베스트 XI로 참가하면 보상 개수와 트로피가 절반이에요.' : ''}</p>`;
     } else {
       const list = G.stadiumList(save);

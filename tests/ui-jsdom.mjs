@@ -135,6 +135,10 @@ check('stadium screen with no team: league header, 9 stadiums, locks, the draft 
   t.click('#st-tab-cup'); await sleep(20);
   assert.equal(t.d.querySelectorAll('.st-cup').length, 6);
   assert.equal(t.d.querySelectorAll('.st-cup .st-offers li').length, 18);
+  assert.equal(t.d.querySelectorAll('.st-cup .st-of-pic').length, 18, 'each reward has its picture');
+  assert.equal(t.d.querySelectorAll('.st-cup .st-of-pic .mini').length, 6, 'a card reward shows the card');
+  assert.equal(t.d.querySelectorAll('.st-cup .st-of-pack').length, 6);
+  assert.equal(t.d.querySelectorAll('.st-cup .st-of-item svg').length, 6);
   noBad(t.$('#view').textContent, 'cups');
   t.snap('cups');
   t.click('#st-draft'); await sleep(40);

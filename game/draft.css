@@ -96,9 +96,8 @@
     scrollbar-width: thin;
     scrollbar-color: #343434 transparent;
     padding: 2px 4px 8px 2px;
-    /* as tall as the pitch beside it: the parts spread over the column's height (the user's "좀더 세로로 길게
-       (옆에잇는 포메이션과 높이 비슷하게)", 2026-12-20) */
-    justify-content: space-between;
+    /* the parts stand together at the top again: the stretch over the column's height was taken back (the user's
+       "이거 방금전 수정 전으로 되돌려" on the panel, 2026-12-20) */
   }
 }
 @media (min-width: 900px) {

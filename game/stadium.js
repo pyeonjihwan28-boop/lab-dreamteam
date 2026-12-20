@@ -13,10 +13,10 @@
 // (league.shootoutKick; the opponent's kick of the pair plays by itself), every kick is stored at once, and
 // the last one brings the settled result. A shootout that waits is shown first whenever the screen opens.
 
-import { LAB, FORMATIONS } from './data.js';
+import { LAB, FORMATIONS, TIERS } from './data.js';
 import * as G from './league.js';
 import { LEAGUES, CUP_ROUNDS, PROMO_SHIELD } from './league-data.js';
-import { esc, fmt, coinHTML } from './components.js';
+import { esc, fmt, coinHTML, miniCardHTML } from './components.js';
 import { emblemSVG, icon, leagueBadgeSVG, stadiumArtSVG, goalSceneSVG, GOAL_GEOM } from './art.js';
 
 const TABS = [
@@ -146,15 +146,37 @@ function specialHTML(sp, hasTeam, half = false) {
   <p class="st-hint">스페셜 경기장은 이틀마다 바뀌어요. 지면 입장료와 그만큼의 트로피를 잃는 것은 다른 경기장과 같아요.</p>`;
 }
 
-function offersHTML(offers, won = -1) {
+const ITEM_ICON = { reroll: 'ticket', charm: 'charm', mom: 'mom', pick: 'star' };
+
+/**
+ * One tournament reward as a picture (the user's "요거 각 보상 이미지로" on the list, 2026-12-20): the card itself, a
+ * sealed pack in its grade's card colours, or the item's icon. The count stands on its corner; the words follow below.
+ */
+function offerPicHTML(o, byId) {
+  let pic = '';
+  if (o.kind === 'card') {
+    const card = byId && byId[o.cardId];
+    pic = card ? miniCardHTML(card) : `<span class="st-of-item">${ic('album', 34)}</span>`;
+  } else if (o.kind === 'pack') {
+    const g = Math.max(1, Math.min(5, Math.trunc(Number(o.grade)) || 1));
+    const tier = TIERS[g - 1] || TIERS[0];
+    pic = `<span class="st-of-pack card--${esc(tier.id)}"><i class="st-of-pk-crimp"></i><b>${esc(tier.name)}</b><small>PACK</small><span class="st-of-pk-bars">${'<i></i>'.repeat(g)}${'<i class="is-off"></i>'.repeat(5 - g)}</span><i class="st-of-pk-crimp"></i></span>`;
+  } else {
+    pic = `<span class="st-of-item is-${esc(o.key)}">${ic(ITEM_ICON[o.key] || 'gift', 38)}</span>`;
+  }
+  return `<span class="st-of-pic is-${esc(o.kind)}" aria-hidden="true">${pic}<b class="st-of-n num">×${esc(fmt(o.n))}</b></span>`;
+}
+
+function offersHTML(offers, won = -1, byId = null) {
   return `<ol class="st-offers">${offers.map((o, i) => `<li class="${i < won ? 'is-won' : ''}">
       <span class="st-of-rd">${esc(CUP_ROUNDS[i])} 승리</span>
+      ${offerPicHTML(o, byId)}
       <span class="st-of-tx">${esc(o.text)}</span>
       <span class="st-of-mile">${trophyHTML(o.mile)}</span>
     </li>`).join('')}</ol>`;
 }
 
-function cupCardHTML(c, hasTeam, anyRun) {
+function cupCardHTML(c, hasTeam, anyRun, byId) {
   const lg = LEAGUES[c.lv - 1];
   let go;
   if (!c.open) go = `<p class="st-lock">${ic('lock', 18)}<span>${esc(c.lockText)}</span></p>`;
@@ -168,17 +190,17 @@ function cupCardHTML(c, hasTeam, anyRun) {
   return `<article class="st-cup${c.open ? '' : ' is-locked'}" data-id="${esc(c.id)}" aria-label="${esc(`토너먼트 ${c.name}`)}">
     <header class="st-cup-head"><span aria-hidden="true">${leagueBadgeSVG(c.lv, { size: 34 })}</span><h3>${esc(c.name)}</h3><span class="st-cup-fee">입장료 ${coinHTML(c.fee)}</span></header>
     <p class="st-card-lg">${esc(lg.name)}부터 · 8강 → 4강 → 결승</p>
-    ${offersHTML(c.offers)}
+    ${offersHTML(c.offers, -1, byId)}
     ${go}
   </article>`;
 }
 
-function runHTML(run) {
+function runHTML(run, byId) {
   const steps = CUP_ROUNDS.map((r, i) => `<li class="${i < run.won ? 'is-done' : i === run.won ? 'is-now' : ''}"><span>${esc(r)}</span></li>`).join('');
   return `<section class="st-run" aria-label="진행 중인 토너먼트">
     <div class="sec-head"><h2>${esc(run.def.name)}</h2><span class="en" aria-hidden="true">IN PROGRESS</span></div>
     <ol class="st-run-steps">${steps}</ol>
-    ${offersHTML(run.offers, run.won)}
+    ${offersHTML(run.offers, run.won, byId)}
     <p class="st-hint">${run.bx ? '베스트 XI로 참가해서 보상과 트로피가 절반이에요. ' : ''}같은 팀(경기력 <b class="num">${esc(run.power)}</b>)으로 끝까지 가요. 지면 여기서 끝나지만 받은 보상과 트로피는 그대로예요.</p>
     <button type="button" id="st-cup-next" class="btn btn-primary btn-lg btn-block" data-act="round">${ic('play', 20)}<span>${esc(run.roundName)} 경기 시작</span></button>
   </section>`;
@@ -324,6 +346,7 @@ class Screen {
     const { teams, cur } = this.team();
     const run = G.cupRun(save);
     const hasTeam = !!cur;
+    const byId = app.db ? app.db.byId : null;
     const half = !!cur && !!cur.bestxi;
     const halfHint = half ? ' 베스트 XI로 나가면 상금과 트로피를 절반만 받아요.' : '';
     let body;
@@ -331,7 +354,7 @@ class Screen {
       body = `<div class="st-list st-list-sp">${specialHTML(G.specialNow(save, app.now()), hasTeam, half)}</div>`;
     } else if (this.tab === 'cup') {
       const cups = G.cupList(save, app.now(), half);
-      body = `${run ? runHTML(run) : ''}<div class="st-cups">${cups.map((c) => cupCardHTML(c, hasTeam, !!run)).join('')}</div>
+      body = `${run ? runHTML(run, byId) : ''}<div class="st-cups">${cups.map((c) => cupCardHTML(c, hasTeam, !!run, byId)).join('')}</div>
         <p class="st-hint">토너먼트는 코인 상금 대신 보상과 트로피를 줘요. 라운드를 이길 때마다 그 줄의 보상을 받고, 트로피가 그 수만큼 올라가요. 비기면 승부차기로 가요.${half ? ' 베스트 XI로 참가하면 보상 개수와 트로피가 절반이에요.' : ''}</p>`;
     } else {
       const list = G.stadiumList(save);

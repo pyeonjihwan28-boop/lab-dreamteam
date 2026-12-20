@@ -1560,10 +1560,10 @@ Layout: the buttons sit where the user's reference screenshot has them (their se
   phone (`--hdr-h: 44px`), and from 600 px an absolutely placed group in the screen's title row (`--hdr-h: 0px`;
   `.view-head` and `.dr-top` keep `--wallet-w`, set by `fitHeader`, free on their right). The brand / home button,
   the header's visitor count, 소리 and 설정 are not shown (every screen has its own way back; 소리 is in 설정).
-- **The lobby's shape** ("이정도 비율로" with a screenshot, then "나머지 가로는 검은 색으로", 2026-12-20; this replaces
-  "옆에 까지 채우게" of 2026-12-19): `lobbyHTML` wraps `.lob` in `.lob-fit`, at most 1.41 times as wide as the view is
-  tall (never under 720 px), centred, with black (`#000`) on the rest of the width. The layout steps are container
-  queries on `.lob-fit` (`lobbox`), not on the view.
+- **The lobby's shape**: the lobby fills the view's whole width ("옆에 까지 채우게", 2026-12-19). A box of 1.41 to 1
+  with black sides ("이정도 비율로", "나머지 가로는 검은 색으로", 2026-12-20) was built and taken back the same day
+  ("그 전체화면 가로 비율 다시 수정 전으로"). `lobbyHTML` still wraps `.lob` in `.lob-fit`; the layout steps are
+  container queries on it (`lobbox`), and it is as wide as the view.
 - The lobby bar's free space carries the tickets (`#lob-inv`: 리롤 티켓, 행운 부적, MOM 티켓, 카드 선택권 with their
   counts; one button to the shop; from 900 px); 보상 and 미션 carry pictures too (`menuArtSVG('gift' | 'mission')`);
   the special stadium's picture takes the free height of its banner; the hero's big title is for screen readers only.
@@ -1796,7 +1796,10 @@ export const stadiumView = { id: 'stadium', render(root, params, app), leave(app
 ```
 The screen: `.view-head` "경기장 리그" / "LEAGUE"; the league header; the team bar (`#st-team-sel`, `#st-draft` when no
 team waits); tabs 경기장 / 스페셜 / 토너먼트; cards with `[data-act="play"][data-id]`; cups with `[data-act="refresh"]`
-and `[data-act="cup"]`; a running cup's `#st-cup-next` (`data-act="round"`). Paying always goes through `app.confirm`.
+and `[data-act="cup"]`; a running cup's `#st-cup-next` (`data-act="round"`). A cup's three rewards
+(`ol.st-offers`) stand side by side, each a picture with its count on the corner and its words under it (the user's
+"요거 각 보상 이미지로", 2026-12-20): the card itself (`miniCardHTML`), a pack in its grade's card colours, or the
+item's icon (`offerPicHTML`). Paying always goes through `app.confirm`.
 A match is settled in the save and stored with `app.store.save(app.save)` BEFORE it is shown, so closing or reloading
 cannot undo a loss; the header coins and the toasts wait for the reveal's end (`app.commit()` there, on `#st-skip`, and
 in `leave`). After the result: `#st-copy` 결과 복사, `#st-again` 새 드래프트, `#st-list` 경기장 목록. Every timer ends in

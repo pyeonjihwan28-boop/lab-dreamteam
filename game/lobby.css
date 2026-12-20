@@ -4,19 +4,16 @@
    middle, the league track over 플레이 on the right. The 대회 현황 dialog reuses base.css's lb-cup styles.
    Poster palette; only transform / opacity move. */
 
-.lob-view { container: lobview / size; background: #000; }
-/* The lobby keeps about the shape of the user's screenshot (1.41 wide to 1 tall; "이정도 비율로", 2026-12-20). On a
-   wider screen it stands in the middle and the rest of the width is black ("나머지 가로는 검은 색으로"). The layout
-   steps below follow this box's width (lobbox), not the screen's. */
+.lob-view { container: lobview / size; }
+/* The lobby fills the screen's whole width again: the 1.41-to-1 box with black sides ("이정도 비율로", "나머지 가로는
+   검은 색으로") was taken back the same day (the user's "그 전체화면 가로 비율 다시 수정 전으로", 2026-12-20). The
+   wrapper stays as the box whose width the layout steps below follow (lobbox). */
 .lob-fit {
   container: lobbox / inline-size;
   display: flex;
   flex-direction: column;
   width: 100%;
-  max-width: max(720px, calc(100cqh * 1.41));
   min-height: 100%;
-  margin-inline: auto;
-  background: var(--black);
 }
 .lob-fit > .lob { flex: 1 0 auto; }
 /* the lobby has no header bar (the user's "이거 삭제" on it, 2026-12-20): its own top bar carries the coins, 설정 and

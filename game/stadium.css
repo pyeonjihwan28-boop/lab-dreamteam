@@ -132,22 +132,55 @@
 .st-cup-fee { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 800; color: var(--muted); }
 .st-cup.is-locked h3 { color: var(--muted); }
 .st-cup.is-locked .st-offers { opacity: .55; }
-.st-offers { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+/* each round's reward is a picture with its words under it (the user's "요거 각 보상 이미지로", 2026-12-20) */
+.st-offers { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
 .st-offers li {
-  display: grid;
-  grid-template-columns: auto 1fr auto;
+  display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 8px 10px;
-  min-height: 40px;
-  padding: 6px 10px;
+  gap: 6px;
+  min-width: 0;
+  padding: 8px 6px;
   border-radius: 8px;
   background: var(--black);
   border: 1px solid var(--sep);
+  text-align: center;
 }
 .st-of-rd { font: 800 14px/1.1 var(--f-label); color: var(--green); white-space: nowrap; }
-.st-of-tx { font-size: 14px; font-weight: 800; color: var(--paper); line-height: 1.3; }
+.st-of-pic { position: relative; flex: none; display: block; width: 72px; height: 94px; }
+.st-of-n {
+  position: absolute; z-index: 2; right: -6px; bottom: -4px;
+  min-width: 30px; padding: 3px 7px; border-radius: 999px;
+  background: var(--paper); color: var(--black); font-size: 14px; line-height: 1.1; text-align: center;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, .5);
+}
+.st-of-pack {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+  width: 100%; height: 100%; padding: 0 4px; border-radius: 6px; overflow: hidden;
+  background: var(--c-bg, #2a2a2a); color: var(--c-ink, #ffffff);
+  box-shadow: 0 4px 10px rgba(0, 0, 0, .5), inset 0 0 0 1px rgba(124, 124, 124, .45);
+}
+.st-of-pack.card--star { box-shadow: inset 0 0 0 2px var(--green), 0 4px 10px rgba(0, 0, 0, .5); }
+.st-of-pack b { font: 900 17px/1 var(--f-display); white-space: nowrap; }
+.st-of-pack small { font: 800 13px/1 var(--f-label); letter-spacing: .12em; white-space: nowrap; opacity: .8; }
+.st-of-pk-crimp { flex: none; align-self: stretch; height: 7px; margin: 0 -4px; background: repeating-linear-gradient(90deg, currentColor 0 2px, transparent 2px 5px); opacity: .35; }
+.st-of-pk-crimp:first-child { margin-bottom: auto; }
+.st-of-pk-crimp:last-child { margin-top: auto; }
+.st-of-pk-bars { display: flex; gap: 3px; }
+.st-of-pk-bars i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.st-of-pk-bars i.is-off { opacity: .25; }
+.st-of-item {
+  display: flex; align-items: center; justify-content: center;
+  width: 100%; height: 100%; border-radius: 6px;
+  background: var(--panel-2, #1f1f1f); color: var(--green);
+  box-shadow: inset 0 0 0 1px rgba(124, 124, 124, .45);
+}
+.st-of-item.is-pick, .st-of-item.is-mom { color: var(--gold); }
+.st-of-tx { font-size: 13px; font-weight: 800; color: var(--paper); line-height: 1.3; overflow-wrap: anywhere; }
+.st-of-mile { margin-top: auto; }
 .st-of-mile .st-tr b { font-size: 16px; }
 .st-offers li.is-won { border-color: var(--green); }
+.st-offers li.is-won .st-of-pic { opacity: .45; }
 .st-offers li.is-won .st-of-tx { text-decoration: line-through; text-decoration-color: var(--green); color: var(--muted); }
 .st-cup-acts { margin-top: auto; display: grid; gap: 8px; grid-template-columns: 1fr 1fr; }
 .st-cup-acts .st-go { margin-top: 0; }
