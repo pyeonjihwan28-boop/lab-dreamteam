@@ -943,6 +943,15 @@ restate them differently here), DEC-0011 and DEC-0015; this section says how the
   the platform does not say). Other players get write access from the owner (Share: editor, or participant on a
   team plan). Otherwise the 거래소 shows why and stays closed; the rest of the game works offline and without the
   platform. The lead declares capabilities `{ db: {}, user: { scopes: ['profile'] } }` before publishing.
+- **GitHub Pages (Firebase)** (the user's "깃허브에서도 실시간 인원 이거 보이게 하고 거래소도 되게", "Firebase 만들기",
+  2026-12-20; docs/02-systems/firebase.md). Without the platform, `app.js` awaits
+  `installFirebaseCloud()` (`game/cloud-firebase.js`) before `store.connect`: when the owner has pasted a Firebase
+  project into `game/firebase-config.js` (`FIREBASE_CONFIG`, else null: nothing is loaded), the browser signs in
+  anonymously and a stand-in `window.claude` (`firebase: true`) answers `use('db')` with an adapter over Cloud
+  Firestore that keeps the platform db's contract (documents, `acquire` leases as `market_leases/<id>` documents in
+  a transaction on the store's clock, queries, `onSnapshot`, plus `count()`), and `use('user')` with the anonymous
+  uid. Only `market` and `presence` exist there; the save stays in localStorage. The 거래소 and the visitor count
+  then work as on claude.ai, without names ("동료"). Claude never types the config: the owner pastes it.
 - **요구 금액의 하한선과 상한선** (the user's "거래소에서 요구 금액 카드별로 하한선과 상한선 설정되게", 2026-12-20;
   the numbers are our call). `logic.tradePriceRange(cardId, enh)` -> `{ min, max, base }`: the card's 기준가 is its
   오늘의 스카우트 price (`featuredPrice(ovr)`: OVR 85 = 1,500, x1.18 a point) times the copies its stars stand for when

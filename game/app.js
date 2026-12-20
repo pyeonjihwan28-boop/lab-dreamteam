@@ -17,6 +17,7 @@ import * as A from './art.js';
 import * as C from './components.js';
 import * as LB from './lobby.js';
 import { startPresence } from './presence.js';
+import { installFirebaseCloud } from './cloud-firebase.js';
 import { installSelectMenus, closeSelectMenu } from './select-menu.js';
 import { voices as uiVoices, installUiSounds, markPlayed } from './ui-sound.js';
 
@@ -1140,6 +1141,9 @@ async function boot(d) {
   try { announced = new Set(doneMap().keys()); } catch (err) { announced = new Set(); }
   refreshHeader();
   go(save.lastResult || save.current ? 'draft' : 'lobby');
+  // Outside claude.ai (github.io): the owner's Firebase project stands in for the platform's shared store, for the
+  // visitor count and the 거래소 (cloud-firebase.js). false at once on claude.ai and while no project is set.
+  try { await installFirebaseCloud(); } catch (err) { console.warn('[shell] firebase', err); }
   try {
     const p = store.connect((remote) => {
       if (setSave(remote)) toast('계정에 저장된 진행 상황을 불러왔어요', { kind: 'good', icon: 'check' });

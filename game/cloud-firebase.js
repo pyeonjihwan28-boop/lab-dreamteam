@@ -336,7 +336,7 @@ let installing = null;
 /**
  * Puts the Firebase stand-in at `win.claude` when the page has no platform and firebase-config.js holds a
  * project. Resolves true when it is in place (within timeoutMs), false otherwise; never rejects. One attempt
- * per page.
+ * per page (`again` is for the tests).
  */
 async function readConfig() {
   try {
@@ -348,8 +348,8 @@ async function readConfig() {
   }
 }
 
-export function installFirebaseCloud({ win = typeof window !== 'undefined' ? window : null, config, sdk = null, timeoutMs = 8000 } = {}) {
-  if (installing) return installing;
+export function installFirebaseCloud({ win = typeof window !== 'undefined' ? window : null, config, sdk = null, timeoutMs = 8000, again = false } = {}) {
+  if (installing && !again) return installing;
   installing = (async () => {
     try {
       if (!win || (win.claude && typeof win.claude.use === 'function')) return false;

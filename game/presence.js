@@ -71,6 +71,7 @@ export function startPresence(o = {}) {
   let rounds = 0;
   let timer = null;
   let lastDb = null;
+  let lastBeatAt = -Infinity; // when this browser's heartbeat was last written (ms, this device's clock)
   const tell = (n) => { try { if (typeof o.onCount === 'function') o.onCount(n); } catch { /* ignore */ } };
   const hidden = () => !!doc && doc.visibilityState === 'hidden';
 
@@ -84,6 +85,18 @@ export function startPresence(o = {}) {
       // a store without that query: read the collection and let countOnline pick the fresh ones
       return rows(await db.collection(PRESENCE_COLLECTION).limit(500).get());
     }
+  }
+
+  /**
+   * How many fresh heartbeats the store counts itself, where it can (a query with count(): the Firebase store of
+   * the GitHub Pages copy, one aggregate read where reading every heartbeat each minute from every open game
+   * would cost a read per player per player). null = this store has no count: read the documents.
+   */
+  async function countFresh(db, t) {
+    const q = db.collection(PRESENCE_COLLECTION).where('t', '>', t - PRESENCE_FRESH_MS);
+    if (!q || typeof q.count !== 'function') return null;
+    const n = Number(await q.count());
+    return Number.isFinite(n) && n >= 0 ? Math.floor(n) : null;
   }
 
   async function sweep(db, t) {
@@ -107,12 +120,20 @@ export function startPresence(o = {}) {
       lastDb = h.canWrite === false ? null : h.db;
       const t = now();
       if (h.canWrite !== false && !hidden()) {
-        try { await h.db.doc(`${PRESENCE_COLLECTION}/${id}`).set({ t }); } catch { /* counted by itself below */ }
+        try { await h.db.doc(`${PRESENCE_COLLECTION}/${id}`).set({ t }); lastBeatAt = t; } catch { /* counted by itself below */ }
       }
-      let docs = null;
-      try { docs = await readDocs(h.db, t); } catch { docs = null; }
+      let n = null;
+      try { n = await countFresh(h.db, t); } catch { n = null; }
+      if (n !== null) {
+        // the store's own count: this browser is in it while its last heartbeat is fresh, else it counts itself
+        n += lastBeatAt > t - PRESENCE_FRESH_MS ? 0 : 1;
+      } else {
+        let docs = null;
+        try { docs = await readDocs(h.db, t); } catch { docs = null; }
+        n = docs ? countOnline(docs, t, id) : null;
+      }
       if (stopped) return;
-      tell(docs ? countOnline(docs, t, id) : null);
+      tell(n);
       rounds += 1;
       if (h.canWrite !== false && rounds % 10 === 1) await sweep(h.db, t);
     } finally {

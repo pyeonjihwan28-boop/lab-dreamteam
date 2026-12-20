@@ -271,7 +271,8 @@ let dlReady = null;   // the platform's downloads namespace once it has answered
 let dlAsked = null;   // the one promise asking for it
 
 function platform(win) {
-  try { const c = win && win.claude; return c && typeof c.use === 'function' ? c : null; } catch (err) { return null; }
+  // the Firebase stand-in of the GitHub Pages copy (cloud-firebase.js) is no platform frame: the browser may download there
+  try { const c = win && win.claude; return c && typeof c.use === 'function' && c.firebase !== true ? c : null; } catch (err) { return null; }
 }
 /** Asks the platform for its downloads once, ahead of the press, so the press itself can save. */
 export function warmDownloads(win = typeof window !== 'undefined' ? window : null) {
