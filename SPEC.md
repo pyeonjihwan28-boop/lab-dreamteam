@@ -854,6 +854,14 @@ the bonus penalty, `#st-pk-0/1/2` 왼쪽 / 가운데 / 오른쪽); every kick is
   into instead of guessing it from the movement; the screen runs 60 ms (host) / 95 ms (guest) behind and carries a
   late picture on by at most a fifth. `LIVE_VERSION` 2: two browsers on different versions do not start a match and
   are told to reload.
+- **Defence and the ball** (the user's "수비 자동으로 압박하게(뒷공간이 텅빔)" and "선수의 공 잡히는 범위 더 넓히고 공 잡았을떄도
+  속도 똑같게", 2026-12-20): of the defending side's players the game moves, the nearest goes right at the player with
+  the ball and tackles by himself (0.7 of a pressed tackle's chance, at most every 1.2 s), a second stands 7 m
+  behind him on the way to the goal; the defenders never stand in front of the ball or of the other side's deepest
+  forward, stay beside the forward on their wing and sprint back when out of place; midfielders drop behind the
+  ball. An outfield player takes a ball meant for him or rolling slowly from 1.7 m (1.05 before; a hard ball meant
+  for somebody else from 1.1 m), and runs as fast with the ball as without it. Shots are harder ("슛 더 쎄게": 30 to
+  37.5 m/s by OVR, 24 to 29.5 before); the keeper's catch is judged from the new speeds.
 - **컴퓨터와 연습** (the user's "다른 플레이어가 없으면 컴퓨터랑 연습하기도 지원하게", 2026-12-20): the 온라인 대전 card has a
   second button (`#st-practice`), and 상대 찾기 offers it when nobody is there to play. `go('live', { practice: true,
   at })` runs the same match in this browser alone (`live-net.js createPractice`), the away side played by the

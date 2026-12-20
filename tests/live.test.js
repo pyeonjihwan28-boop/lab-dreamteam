@@ -120,6 +120,7 @@ await test('the stick moves only my player; a pass goes to a team-mate; a shot l
   run(st, 1, [{ mx: 1, my: 0, a: 1, b: 1 }, {}]);
   assert.equal(st.ev.k, 'shot');
   assert.ok(st.ball.vx > 20, 'towards the goal on the right');
+  assert.ok(Math.hypot(st.ball.vx, st.ball.vy) >= 30, 'a hard shot');
   assert.ok(others.length === N - 1);
 });
 
@@ -158,9 +159,10 @@ await test('a tackle can win the ball; the same seed and inputs give the same ma
     run(st, TICK_HZ * 2);
     const c = st.ctl[1];
     st.players[c].x = st.ball.x + 1.2; st.players[c].y = st.ball.y;
-    step(st, [{}, { mx: 0, my: 0, a: 0, b: 0 }]);
+    // the stick is held (a steered player whose stick is at rest would press and tackle by himself)
+    step(st, [{ mx: 0, my: 1, a: 0, b: 0 }, { mx: -1, my: 0, a: 0, b: 0 }]);
     st.players[c].x = st.ball.x + 1.2; st.players[c].y = st.ball.y;
-    step(st, [{}, { mx: 0, my: 0, a: 1, b: 0 }]);
+    step(st, [{ mx: 0, my: 1, a: 0, b: 0 }, { mx: -1, my: 0, a: 1, b: 0 }]);
     if (st.ball.owner === c) won += 1;
   }
   assert.ok(won >= 10 && won <= 27, `some tackles win, some do not (${won}/30)`);
@@ -179,6 +181,47 @@ await test('players do not flick round: nobody turns more than a little in one t
     prev = st.players.map((p) => [p.dx, p.dy]);
   }
   assert.ok(flips <= kicks, `sharp turns ${flips}, kicks ${kicks}`);
+});
+
+await test('defence: the line stays behind the ball, a team-mate presses and tackles by himself, the ball does not slow its carrier', () => {
+  // computer against computer: how often is every defender of the defending side in front of the ball in his own half?
+  let open = 0, seen = 0;
+  for (const seed of [3, 17, 91]) {
+    const st = createMatch({ home: team(85), away: team(85), seed, ai: [true, true] });
+    for (let t = 0; t < 3000; t++) {
+      step(st);
+      if (st.phase !== 'play' || st.ball.owner < 0) continue;
+      const side = 1 - st.players[st.ball.owner].side;
+      const fwd = (x) => (side === 0 ? x : FIELD.w - x);
+      if (fwd(st.ball.x) > FIELD.w / 2 || fwd(st.ball.x) < 14) continue;
+      seen += 1;
+      const dfs = st.players.filter((p) => p.side === side && p.pos === 'DF');
+      if (dfs.every((p) => fwd(p.x) > fwd(st.ball.x) + 1)) open += 1;
+    }
+  }
+  assert.ok(seen > 500, `enough moments (${seen})`);
+  assert.ok(open / seen < 0.12, `the space behind is rarely open (${open} of ${seen})`);
+  // I do nothing at all: my team-mates still win the ball back sometimes
+  let won = 0;
+  for (const seed of [8, 21, 55, 89]) {
+    const st = createMatch({ home: team(85), away: team(85), seed, ai: [false, true], kick: 1 });
+    let prevOwner = -1, lastEv = 0;
+    for (let t = 0; t < 3000; t++) {
+      step(st, [{ mx: 0, my: 0, a: 0, b: 0 }, null]);
+      const o = st.ball.owner;
+      if (st.ev.n !== lastEv) { lastEv = st.ev.n; if (st.ev.k === 'tackle' && o >= 0 && o < N && prevOwner >= N) won += 1; }
+      if (o >= 0) prevOwner = o;
+    }
+  }
+  assert.ok(won >= 2, `team-mates won the ball by themselves (${won} times in four matches)`);
+  // with the ball he runs at his full speed (7.1 m/s at OVR 85; nine tenths of it before)
+  const m = createMatch({ home: team(85), away: team(85), seed: 2 });
+  run(m, TICK_HZ * 2);
+  for (const p of m.players) if (p.side === 1) { p.x = FIELD.w - 2; p.y = 2 + p.slot; }
+  const x0 = m.players[0].x;
+  run(m, TICK_HZ, [{ mx: 1, my: 0, a: 0, b: 0 }, {}]);
+  assert.equal(m.ball.owner, 0);
+  assert.ok(m.players[0].x - x0 > 6.3, `one second with the ball: ${(m.players[0].x - x0).toFixed(2)} m`);
 });
 
 await test('computer against computer: matches end, goals happen, the better team wins more', () => {

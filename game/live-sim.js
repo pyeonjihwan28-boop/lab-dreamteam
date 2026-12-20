@@ -239,21 +239,22 @@ function shoot(st, idx, mx, my) {
   const d = hyp(gx - me.x, ty - me.y);
   const err = (0.03 + (100 - Math.min(100, me.ovr)) * 0.0011 + d * 0.0011) * gauss(st);
   const ang = Math.atan2(ty - me.y, gx - me.x) + err;
-  const speed = clamp(26 + (me.ovr - 80) * 0.06, 24, 29.5);
+  // harder since 2026-12-20 (the user's "슛 더 쎄게": 24..29.5 m/s before)
+  const speed = clamp(33 + (me.ovr - 80) * 0.07, 30, 37.5);
   release(st, idx, Math.cos(ang) * speed, Math.sin(ang) * speed, -1);
   event(st, 'shot');
 }
 
-function tackle(st, idx) {
+function tackle(st, idx, auto = false) {
   const p = st.players[idx];
   if (p.cd > 0 || p.stun > 0) return;
-  p.cd = T(0.7);
+  p.cd = T(auto ? 1.2 : 0.7);
   const b = st.ball;
   const d = hyp(b.x - p.x, b.y - p.y);
   const o = b.owner;
   if (o >= 0 && st.players[o].side !== p.side && d < 2.3 && b.safe <= 0) {
     const q = st.players[o];
-    const chance = clamp(0.62 + (p.ovr - q.ovr) * 0.006 - Math.max(0, d - 1) * 0.16, 0.15, 0.9);
+    const chance = clamp(0.62 + (p.ovr - q.ovr) * 0.006 - Math.max(0, d - 1) * 0.16, 0.15, 0.9) * (auto ? 0.7 : 1);
     if (rnd(st) < chance) {
       q.stun = T(0.55);
       b.owner = idx; b.to = -1; b.last = idx; b.no = o; b.noT = T(0.6);
@@ -265,7 +266,7 @@ function tackle(st, idx) {
     return;
   }
   // nothing to win yet: a short burst at the ball
-  if (d > 0.01 && d < 6) { p.vx += ((b.x - p.x) / d) * 4; p.vy += ((b.y - p.y) / d) * 4; }
+  if (!auto && d > 0.01 && d < 6) { p.vx += ((b.x - p.x) / d) * 4; p.vy += ((b.y - p.y) / d) * 4; }
 }
 
 /* ------------------------------------------------------------------ the computer's player (tests, and a side nobody steers) */
@@ -319,8 +320,47 @@ function control(st, side) {
   if (pc.pos === 'GK' || (st.swT[side] <= 0 && gain > 2.5) || pc.stun > 0) { st.ctl[side] = best; st.swT[side] = T(0.45); }
 }
 
-/** Where a player the game moves by itself wants to be. */
-function targetOf(st, i, presser) {
+/** Which side defends right now: the one that does not have the ball, or that did not play it last. -1 = nobody yet. */
+function defendingSide(st) {
+  const b = st.ball;
+  const k = b.owner >= 0 ? b.owner : b.last;
+  return k >= 0 ? 1 - st.players[k].side : -1;
+}
+
+/**
+ * The defending side's two helpers among the players the game moves (the user's "수비 자동으로 압박하게(뒷공간이 텅빔)",
+ * 2026-12-20): [presser, cover] per side, -1 where there is none. The presser goes at the player with the ball and
+ * tackles by himself; the cover stands some metres behind him on the way to the goal. The player a side steers is
+ * the presser himself while its stick is at rest (inputs = this tick's [home, away]).
+ */
+function helpers(st, inputs) {
+  const b = st.ball;
+  const out = [[-1, -1], [-1, -1]];
+  if (b.owner < 0) return out;
+  const side = 1 - st.players[b.owner].side;
+  if (fwdOf(side, b.x) > 78) return out;          // far up the pitch: the shape is enough
+  // a steered player whose stick is at rest presses by himself; else the nearest of the others does
+  const inp = inputs && inputs[side];
+  const idle = !inp || hyp(inp.mx, inp.my) <= 0.15;
+  const c = st.ctl[side];
+  const pr = idle && st.players[c].pos !== 'GK' ? c : nearestOutfield(st, side, b.x, b.y, c);
+  out[side][0] = pr;
+  const gx = ownGoalX(side);
+  const l = hyp(gx - b.x, MID_Y - b.y) || 1;
+  const cx = b.x + ((gx - b.x) / l) * 7, cy = b.y + ((MID_Y - b.y) / l) * 7;
+  let best = -1, bd = Infinity;
+  for (let i = side * N; i < side * N + N; i++) {
+    const p = st.players[i];
+    if (i === pr || i === st.ctl[side] || p.pos === 'GK' || p.pos === 'FW') continue;
+    const d = hyp(p.x - cx, p.y - cy);
+    if (d < bd) { bd = d; best = i; }
+  }
+  out[side][1] = best;
+  return out;
+}
+
+/** Where a player the game moves by itself wants to be. help = helpers()[his side]. */
+function targetOf(st, i, help) {
   const p = st.players[i];
   const b = st.ball;
   const side = p.side;
@@ -348,36 +388,62 @@ function targetOf(st, i, presser) {
     return { x: lineX + sgnOf(side) * clamp((dBall - 12) * 0.05, 0, 2.2), y: clamp(y, FIELD.gy0 - 0.6, FIELD.gy1 + 0.6), run: owner < 0 && toward ? 1 : 0.8 };
   }
   if (owner < 0 && b.to === i) return { x: b.x + b.vx * 0.35, y: b.y + b.vy * 0.35, run: 1 };
-  if (presser === i && theirs) {
-    // between the player with the ball and my goal
+  if (theirs && (help[0] === i || help[1] === i)) {
+    // on the line from the player with the ball to my goal: the presser right on him, the cover 7 m behind
     const q = st.players[owner];
     const gx = ownGoalX(side);
     const l = hyp(gx - q.x, MID_Y - q.y) || 1;
-    return { x: q.x + ((gx - q.x) / l) * 2.2, y: q.y + ((MID_Y - q.y) / l) * 2.2, run: 0.95 };
+    const back = help[0] === i ? 0.9 : 7;
+    return { x: q.x + ((gx - q.x) / l) * back, y: q.y + ((MID_Y - q.y) / l) * back, run: 1 };
   }
-  const adv = fwdOf(side, b.x) - MID_X;
+  const defending = defendingSide(st) === side;
+  const ballFwd = fwdOf(side, b.x);
+  const adv = ballFwd - MID_X;
   const k = p.pos === 'DF' ? 0.55 : p.pos === 'MF' ? 0.75 : 0.8;
-  let fx = p.bfx + adv * k + (mine ? 7 : theirs ? -3 : 0);
-  if (mine && p.pos === 'FW') fx = Math.max(fx, fwdOf(side, b.x) + 9);
-  if (p.pos === 'DF') fx = clamp(fx, 8, 68);
-  else if (p.pos === 'MF') fx = clamp(fx, 14, 86);
-  else fx = clamp(fx, 24, 96);
+  let fx = p.bfx + adv * k + (mine ? (p.pos === 'DF' ? 3 : 7) : defending ? (p.pos === 'MF' ? -6 : -3) : 0);
+  if (mine && p.pos === 'FW') fx = Math.max(fx, ballFwd + 9);
   const by = worldY(side, p.bfy);
-  return { x: worldX(side, fx), y: clamp(by + (b.y - by) * 0.22, 2, FIELD.h - 2), run: 0.85 };
+  let y = by + (b.y - by) * 0.22;
+  let run = 0.85;
+  if (p.pos === 'DF') {
+    fx = clamp(fx, 8, 58);
+    if (defending) {
+      // never in front of the ball, never in front of their deepest forward: the space behind is not left open
+      let deep = ballFwd - 6;
+      let mark = null, md = 15;
+      for (let o = (1 - side) * N; o < (1 - side) * N + N; o++) {
+        const q = st.players[o];
+        if (q.pos !== 'FW') continue;
+        deep = Math.min(deep, fwdOf(side, q.x) - 2);
+        const dy = Math.abs(q.y - by);
+        if (dy < md) { md = dy; mark = q; }
+      }
+      fx = Math.max(6, Math.min(fx, deep));
+      if (mark) y += (mark.y - y) * 0.55;                    // and beside the forward on his wing
+      run = fwdOf(side, p.x) > fx + 2 ? 1 : 0.92;           // out of place: he sprints back
+    }
+  } else if (p.pos === 'MF') {
+    fx = clamp(fx, 14, 86);
+    if (defending) { fx = Math.max(12, Math.min(fx, ballFwd + 3)); run = fwdOf(side, p.x) > fx + 3 ? 1 : 0.9; }
+  } else {
+    fx = clamp(fx, 24, 96);
+  }
+  return { x: worldX(side, fx), y: clamp(y, 2, FIELD.h - 2), run };
 }
 
 function movePlayers(st, inputs) {
   const b = st.ball;
-  // of the side without the ball, the nearest player the game moves closes the ball down
-  const presser = [-1, -1];
+  const help = helpers(st, inputs);
+  // the presser tackles by himself when he is on the ball
   for (let side = 0; side < 2; side++) {
-    if (b.owner < 0 || st.players[b.owner].side === side) continue;
-    if (fwdOf(side, b.x) > 70) continue;
-    presser[side] = nearestOutfield(st, side, b.x, b.y, st.ctl[side]);
+    const pr = help[side][0];
+    if (pr < 0) continue;
+    const q = st.players[pr];
+    if (q.cd <= 0 && q.stun <= 0 && hyp(b.x - q.x, b.y - q.y) < 1.9) tackle(st, pr, true);
   }
   for (let i = 0; i < st.players.length; i++) {
     const p = st.players[i];
-    const sp = maxSpeed(p) * (b.owner === i ? 0.9 : 1);
+    const sp = maxSpeed(p);   // the same with the ball (the user's "공 잡았을떄도 속도 똑같게", 2026-12-20: nine tenths before)
     if (p.cd > 0) p.cd -= 1;
     let tvx = 0, tvy = 0;
     if (p.stun > 0) {
@@ -389,9 +455,10 @@ function movePlayers(st, inputs) {
       if (steered && len > 0.15) {
         const s = Math.min(1, len);
         tvx = (inp.mx / len) * s * sp; tvy = (inp.my / len) * s * sp;
-      } else if (!steered || (b.owner < 0 && b.to === i) || p.pos === 'GK') {
-        // moved by the game (a steered player who waits for a pass runs to it by himself)
-        const t = targetOf(st, i, presser[p.side]);
+      } else if (!steered || (b.owner < 0 && b.to === i) || p.pos === 'GK' || help[p.side][0] === i) {
+        // moved by the game (a steered player who waits for a pass runs to it by himself, and one whose stick is at
+        // rest while the other side has the ball goes to press)
+        const t = targetOf(st, i, help[p.side]);
         const dx = t.x - p.x, dy = t.y - p.y;
         const d = hyp(dx, dy);
         // close enough is there: he does not shuffle about his spot
@@ -492,7 +559,9 @@ function moveBall(st) {
     if (i === b.no) continue;
     const p = st.players[i];
     if (p.stun > 0) continue;
-    const reach = p.pos === 'GK' ? (speed > 10 ? 1.9 : 1.5) : 1.05;
+    // an outfield player gets a ball that is meant for him or rolls slowly from further away (the user's "공 잡히는
+    // 범위 더 넓히고", 2026-12-20: 1.05 m for everything before); a hard ball meant for somebody else he must be on
+    const reach = p.pos === 'GK' ? (speed > 10 ? 1.9 : 1.7) : (b.to === i || speed <= 15 ? 1.7 : 1.1);
     const sd = segDist(p.x, p.y, px, py, b.x, b.y);
     if (sd.d < reach && sd.u < hitU) { hitU = sd.u; hit = i; }
   }
@@ -504,7 +573,7 @@ function moveBall(st) {
       st.ctl[p.side] = hit;
     };
     if (p.pos === 'GK' && speed > 10) {
-      const chance = clamp(0.5 + (p.ovr - 80) * 0.005 - (speed - 18) * 0.025, 0.12, 0.92);
+      const chance = clamp(0.5 + (p.ovr - 80) * 0.005 - (speed - 25) * 0.025, 0.12, 0.92);
       if (rnd(st) < chance) { take(); b.safe = T(1.2); event(st, 'save'); return; }
       // pushed away, back into play
       b.x = px + (b.x - px) * hitU; b.y = py + (b.y - py) * hitU;
