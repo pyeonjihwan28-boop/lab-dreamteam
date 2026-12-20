@@ -8,12 +8,16 @@
 // up goal by goal, then the result with coins, 트로피 and any promotion or relegation. The header coins
 // and the achievement toasts wait for the reveal's end (app.commit there, on skip, and in leave()).
 // Every timer ends in leave(). Reduced motion or the 빠른 진행 setting shows the result at once.
+// 승부차기 (2026-12-20): a knockout match that is level comes back unsettled (res.shootout). After the goals the
+// result box holds the shootout instead: the player picks left / centre / right for each of their kicks
+// (league.shootoutKick; the opponent's kick of the pair plays by itself), every kick is stored at once, and
+// the last one brings the settled result. A shootout that waits is shown first whenever the screen opens.
 
 import { LAB, FORMATIONS } from './data.js';
 import * as G from './league.js';
 import { LEAGUES, CUP_ROUNDS, PROMO_SHIELD } from './league-data.js';
 import { esc, fmt, coinHTML } from './components.js';
-import { emblemSVG, icon, leagueBadgeSVG, stadiumArtSVG } from './art.js';
+import { emblemSVG, icon, leagueBadgeSVG, stadiumArtSVG, goalSceneSVG, GOAL_GEOM } from './art.js';
 
 const TABS = [
   { id: 'stadium', name: '경기장' },
@@ -21,6 +25,7 @@ const TABS = [
   { id: 'cup', name: '토너먼트' },
 ];
 const T = { lead: 500, goal: 620, end: 520 };   // reveal timing (ms)
+const PK_T = { shot: 950, gap: 700, end: 900 }; // 승부차기: one kick, the pause before the opponent's, the pause after a pair (ms)
 const POS_ORDER = { FW: 0, MF: 1, DF: 2, GK: 3 };
 
 function ic(name, size = 20) {
@@ -188,6 +193,67 @@ function lineupHTML(players) {
   return `<ul class="st-lineup">${rows.map((p) => `<li><span class="st-pos">${esc(p.pos)}</span><span class="st-pn">${esc(p.name)}</span><b class="num">${esc(p.ovr)}</b></li>`).join('')}</ul>`;
 }
 
+/* ---------- 승부차기 scene (the goal of the bonus penalty: art.goalSceneSVG) ---------- */
+
+const SVG_NS = 'http://www.w3.org/2000/svg';
+/** Wraps #pk-keeper / #pk-ball in our own groups, so our transforms never fight theirs. */
+function prepGoalScene(box) {
+  for (const id of ['pk-keeper', 'pk-ball']) {
+    const g = box.querySelector(`#${id}`);
+    if (!g || !g.parentNode) continue;
+    const w = document.createElementNS(SVG_NS, 'g');
+    w.setAttribute('class', `st-pk-mv st-pk-mv-${id === 'pk-ball' ? 'ball' : 'keeper'}`);
+    g.parentNode.insertBefore(w, g);
+    w.appendChild(g);
+  }
+}
+/** Moves the ball to `k.aim` and the keeper to `k.dive`: in, saved (bounces back) or wide. still = no animation. */
+function animateShot(box, k, still) {
+  const ball = box.querySelector('.st-pk-mv-ball');
+  const keeper = box.querySelector('.st-pk-mv-keeper');
+  const { goal, ball: b0, aims } = GOAL_GEOM;
+  const gw = goal.x1 - goal.x0;
+  const gh = goal.y1 - goal.y0;
+  const aim = k.aim;
+  let tx = (aims[aim] || aims[1]).x;
+  let ty = (aims[aim] || aims[1]).y;
+  if (k.goal && aim !== 1) { tx = aim === 0 ? goal.x0 + gw * 0.11 : goal.x1 - gw * 0.11; ty = goal.y0 + gh * 0.3; }
+  if (k.miss) { tx = aim === 0 ? goal.x0 - 20 : goal.x1 + 20; ty = goal.y0 - 6; }
+  const dx = tx - b0.x;
+  const dy = ty - b0.y;
+  const saved = !k.goal && !k.miss;
+  const kdx = [-gw * 0.3, 0, gw * 0.3][k.dive] || 0;
+  const krot = [-68, 0, 68][k.dive] || 0;
+  const kEnd = `translate(${kdx}px, ${k.dive === 1 ? -7 : 10}px) rotate(${krot}deg)`;
+  let frames;
+  if (saved) {
+    const sx = dx * 0.84;
+    const sy = dy * 0.84;
+    const bounce = aim === 0 ? 26 : aim === 2 ? -26 : 0;
+    frames = [{ transform: 'translate(0px, 0px) scale(1)' }, { transform: `translate(${sx}px, ${sy}px) scale(.62)`, offset: 0.62 }, { transform: `translate(${sx + bounce}px, ${sy + 46}px) scale(.7)` }];
+  } else {
+    frames = [{ transform: 'translate(0px, 0px) scale(1)' }, { transform: `translate(${dx}px, ${dy}px) scale(.56)` }];
+  }
+  const rest = () => {
+    if (ball) ball.style.transform = frames[frames.length - 1].transform;
+    if (keeper) keeper.style.transform = kEnd;
+  };
+  if (still) { rest(); return; }
+  try {
+    if (ball) ball.animate(frames, { duration: 820, easing: 'cubic-bezier(.2,.7,.35,1)', fill: 'forwards' });
+    if (keeper) keeper.animate([{ transform: 'translate(0px, 0px) rotate(0deg)' }, { transform: kEnd }], { duration: 560, delay: 140, easing: 'cubic-bezier(.2,.8,.3,1)', fill: 'forwards' });
+  } catch (err) {
+    rest();
+  }
+}
+/** The kicks of one side as dots: scored, missed, still to come (at least five). */
+function pkDotsHTML(kicks) {
+  const n = Math.max(5, kicks.length + (kicks.length >= 5 ? 1 : 0));
+  let out = '';
+  for (let i = 0; i < n; i++) out += `<i class="${i < kicks.length ? (kicks[i] ? 'is-goal' : 'is-miss') : ''}"></i>`;
+  return out;
+}
+
 /* ---------- the screen ---------- */
 
 class Screen {
@@ -245,6 +311,12 @@ class Screen {
   }
 
   draw() {
+    if (!this.res) {
+      // a 승부차기 that waits comes first: its match is on screen again, straight at the shootout
+      let pend = null;
+      try { pend = G.pendingMatch(this.app.save); } catch (err) { console.error('[stadium] pendingMatch', err); }
+      if (pend) { this.res = pend; this.revealed = true; }
+    }
     if (this.res) return this.drawMatch();
     const app = this.app;
     const save = app.save;
@@ -297,6 +369,7 @@ class Screen {
       case 'cup': this.enterCup(b.dataset.id); return;
       case 'refresh': this.refresh(b.dataset.id); return;
       case 'round': this.round(); return;
+      case 'pk': this.kick(Number(b.dataset.aim)); return;
       case 'st-skip': this.sfx('click'); this.finishReveal(); return;
       case 'st-copy': this.sfx('click'); this.app.copy(G.matchShareText(this.res)); return;
       case 'st-list': this.sfx('click'); this.flush(); this.res = null; this.draw(); this.root.scrollTop = 0; return;
@@ -467,6 +540,13 @@ class Screen {
     const skip = this.$('#st-skip');
     if (skip) skip.hidden = true;
     const box = this.$('#st-result');
+    if (r.shootout) {
+      // level after normal time: the result box holds the shootout until its last kick
+      if (pk) { pk.hidden = false; pk.textContent = '승부차기'; }
+      this.drawShootout();
+      this.sfx('stop');
+      return;
+    }
     if (box) { box.hidden = false; box.innerHTML = this.resultHTML(); }
     const cup = this.isCup();
     const won = cup ? r.won : r.result === 'W';
@@ -474,6 +554,100 @@ class Screen {
     this.flush();
     const first = this.$('#st-result .btn');
     if (first) { try { first.focus({ preventScroll: true }); } catch (err) { /* ignore */ } }
+  }
+
+  /* ----- 승부차기 ----- */
+
+  /** The shootout in the result box: the kicks so far, the goal, three aims. `say` = the line under the goal. */
+  drawShootout(say) {
+    const box = this.$('#st-result');
+    const st = G.shootout(this.app.save);
+    if (!box || !st) return;
+    const r = this.res;
+    const oppName = r && r.opp ? r.opp.short : '상대';
+    const line = say || `${st.sudden ? '서든데스 · ' : ''}${st.no}번째 킥 · 찰 방향을 골라 주세요`;
+    box.hidden = false;
+    box.innerHTML = `<div class="st-pk" id="st-pk-box">
+      <p class="st-pk-h">승부차기</p>
+      <div class="st-pk-board" id="st-pk-board" role="img" aria-label="${esc(`승부차기 드림팀 ${st.score[0]}, ${oppName} ${st.score[1]}`)}">
+        <div class="st-pk-row is-me"><b>드림팀</b><span class="st-pk-dots" id="st-pk-my">${pkDotsHTML(st.my)}</span><b class="num" id="st-pk-m">${esc(st.score[0])}</b></div>
+        <div class="st-pk-row is-opp"><b>${esc(oppName)}</b><span class="st-pk-dots" id="st-pk-op">${pkDotsHTML(st.op)}</span><b class="num" id="st-pk-o">${esc(st.score[1])}</b></div>
+      </div>
+      <div class="st-pk-scene" id="st-pk-scene">${goalSceneSVG()}</div>
+      <p class="st-pk-say" id="st-pk-say" role="status" aria-live="polite">${esc(line)}</p>
+      <div class="st-pk-aim" role="group" aria-label="슛 방향">
+        <button type="button" id="st-pk-0" class="btn btn-primary" data-act="pk" data-aim="0">${ic('chev-left', 18)}<span>왼쪽</span></button>
+        <button type="button" id="st-pk-1" class="btn btn-primary" data-act="pk" data-aim="1"><span>가운데</span></button>
+        <button type="button" id="st-pk-2" class="btn btn-primary" data-act="pk" data-aim="2"><span>오른쪽</span>${ic('chev-right', 18)}</button>
+      </div>
+      <p class="st-hint">차는 방향만 고르면 돼요. 상대 킥은 자동으로 진행돼요. 다섯 번씩 차고, 그래도 같으면 한 번씩 더 차요.</p>
+    </div>`;
+    prepGoalScene(box);
+  }
+
+  /** One pair of kicks: the player's (aim), then the opponent's; stored before anything moves. */
+  async kick(aim) {
+    if (this.busy) return;
+    const app = this.app;
+    const box = this.$('#st-pk-box');
+    if (!box) return;
+    this.busy = true;
+    try {
+      const out = G.shootoutKick(app.save, aim, Math.random, app.now());
+      if (!out.ok) { this.sfx('error'); app.toast(out.reason, { kind: 'bad' }); this.res = null; this.draw(); return; }
+      try { app.store.save(app.save); } catch (err) { console.error('[stadium] store.save', err); }
+      this.dirty = true;
+      const still = !!app.reducedMotion || !!(app.save.settings && app.save.settings.fast);
+      const wait = (ms) => new Promise((done) => { if (still) done(); else this.later(done, ms); });
+      const say = (text, cls) => { const el = this.$('#st-pk-say'); if (el) { el.textContent = text; el.className = `st-pk-say${cls ? ` ${cls}` : ''}`; } };
+      const mark = (rowId, numId, kicks, n) => {
+        const row = this.$(rowId), num = this.$(numId);
+        if (row) row.innerHTML = pkDotsHTML(kicks);
+        if (num) num.textContent = String(n);
+      };
+      const st0 = out.state || null;
+      box.querySelectorAll('[data-aim]').forEach((b) => { b.disabled = true; if (Number(b.dataset.aim) === aim) b.classList.add('is-aim'); });
+      // my kick
+      this.sfx('click');
+      say('슛!');
+      animateShot(box, out, still);
+      await wait(PK_T.shot);
+      if (!this.root.isConnected) return;
+      this.sfx(out.goal ? 'goal' : out.miss ? 'miss' : 'save');
+      say(out.goal ? '골!' : out.miss ? '빗나갔어요' : '막혔어요', out.goal ? 'is-goal' : 'is-miss');
+      const myKicks = st0 ? st0.my : null;
+      if (myKicks) mark('#st-pk-my', '#st-pk-m', out.opp ? myKicks : myKicks, out.score[0]);
+      else { const num = this.$('#st-pk-m'); if (num) num.textContent = String(out.score[0]); }
+      // the opponent's kick of the pair
+      if (out.opp) {
+        await wait(PK_T.gap);
+        if (!this.root.isConnected) return;
+        const scene = this.$('#st-pk-scene');
+        if (scene) { scene.innerHTML = goalSceneSVG(); prepGoalScene(scene); }
+        say('상대가 차요');
+        animateShot(box, out.opp, still);
+        await wait(PK_T.shot);
+        if (!this.root.isConnected) return;
+        this.sfx(out.opp.goal ? 'tick' : 'save');
+        say(out.opp.goal ? '상대 골' : out.opp.miss ? '상대 킥이 빗나갔어요' : '우리 키퍼가 막았어요!', out.opp.goal ? 'is-miss' : 'is-goal');
+        if (st0) mark('#st-pk-op', '#st-pk-o', st0.op, out.score[1]);
+        else { const num = this.$('#st-pk-o'); if (num) num.textContent = String(out.score[1]); }
+      }
+      await wait(PK_T.end);
+      if (!this.root.isConnected) return;
+      if (out.done) {
+        // settled: the usual result, with the shootout's score under the match score
+        this.res = out.final;
+        this.revealed = true;
+        this.drawMatch();
+        return;
+      }
+      this.drawShootout();
+      const first = this.$('#st-pk-1');
+      if (first) { try { first.focus({ preventScroll: true }); } catch (err) { /* ignore */ } }
+    } finally {
+      this.busy = false;
+    }
   }
 
   resultHTML() {

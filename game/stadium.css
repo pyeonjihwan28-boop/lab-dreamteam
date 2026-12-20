@@ -245,3 +245,26 @@
 .st-half { font-style: normal; font-weight: 800; color: var(--gold, #ffd24a); }
 small.st-half { margin-left: 6px; padding: 1px 7px; border: 1px solid currentColor; border-radius: 999px; font-size: 13px; line-height: 1.4; }
 .st-team.is-bx > .btn { flex: none; }
+
+/* ---------- 승부차기 (2026-12-20): the player takes the kicks ---------- */
+.st-pk { display: grid; gap: 12px; padding: 16px; border-radius: 12px; background: var(--panel); border: 2px solid var(--green); text-align: center; }
+.st-pk-h { margin: 0; font: 400 clamp(30px, 8vw, 44px)/1 var(--f-display); transform: skewX(-8deg); color: var(--green); }
+.st-pk-board { display: grid; gap: 6px; }
+.st-pk-row { display: grid; grid-template-columns: minmax(64px, 1fr) auto minmax(36px, 1fr); align-items: center; gap: 10px; min-height: 40px; padding: 4px 12px; border-radius: 8px; background: var(--black); }
+.st-pk-row > b:first-child { text-align: left; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.st-pk-row > b.num { text-align: right; font-size: 24px; }
+.st-pk-row.is-me > b.num { color: var(--green); }
+.st-pk-dots { display: flex; flex-wrap: wrap; justify-content: center; gap: 7px; max-width: 220px; }
+.st-pk-dots i { width: 16px; height: 16px; border-radius: 50%; box-shadow: inset 0 0 0 2px #4a524d; }
+.st-pk-dots i.is-goal { background: var(--green); box-shadow: none; }
+.st-pk-dots i.is-miss { background: var(--danger); box-shadow: none; }
+.st-pk-scene { position: relative; width: min(100%, calc(42vh * 1.5)); margin-inline: auto; aspect-ratio: 3 / 2; overflow: hidden; border-radius: 10px; background: #101410; box-shadow: inset 0 0 0 1px var(--line); }
+.st-pk-scene > svg { display: block; width: 100%; height: 100%; }
+.st-pk-mv { transform-box: fill-box; transform-origin: 50% 50%; }
+.st-pk-mv-keeper { transform-origin: 50% 90%; }
+.st-pk-say { margin: 0; min-height: 28px; font: 800 18px/1.5 var(--f-body); color: var(--paper); }
+.st-pk-say.is-goal { color: var(--green); }
+.st-pk-say.is-miss { color: var(--danger); }
+.st-pk-aim { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.st-pk-aim .btn { min-height: 52px; padding-inline: 8px; font-size: 17px; }
+.st-pk-aim .btn.is-aim:disabled { opacity: 1; }

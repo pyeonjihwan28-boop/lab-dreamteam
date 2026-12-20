@@ -789,6 +789,19 @@ count (at least one) and half of each 트로피 milestone (`cupOffers(id, n, tru
 The stadium cards, the confirm dialogs and the result say "절반". With no drafted team waiting the team section shows
 the 베스트 XI and keeps a "드래프트하러 가기" button.
 
+**Added 2026-12-20 (the user's "이거 승부차기 자동으로 되는데 직접 하게", then "차는것만 만들어 막는건 괜찮음"):** a knockout
+match that is level after normal time - every tournament round and the 무승부 없음 special - is no longer decided by
+the simulation: the player takes the 승부차기. `playStadium` / `playCupRound` then return the match unsettled
+(`shootout: true`, `league.pendingMatch`) and store it in `save.league.pk` (`{ k, id, at, formation, ids, seed, opp,
+gf, ga, fee, my, op }`, + `bx`); at a special the fee is paid and the team used at kick-off. `league.shootoutKick(save,
+aim 0 | 1 | 2)` plays the player's kick and, unless it decided the shootout, the opponent's kick of the pair by
+itself; five each, then one each until a pair separates them (at 30 each the match seed decides). The odds are the
+bonus penalty's (keeper and opposing kicker left / centre / right 36 / 28 / 36 %, a side kick 6 % wide), so both
+sides score about 64 % and the shootout is a guessing game. The last kick settles the match as usual (prize,
+트로피, run, log with `pk: [mine, theirs]`). While one waits, no other match or tournament starts ("승부차기를 먼저
+끝내 주세요") and the stadium screen opens straight at it (`#st-pk-box`: the kicks of both sides as dots, the goal of
+the bonus penalty, `#st-pk-0/1/2` 왼쪽 / 가운데 / 오른쪽); every kick is stored before it is shown, so a reload keeps it.
+
 - **One 출전 per draft.** A finished drafted team (the latest result, then `save.history`) may enter ONE stadium match or
   ONE tournament; `league.used` remembers the teams that went (by `at`, the newest `USED_MAX` 40). The 베스트 XI does not
   play here. The team plays with its cards' 강화 stars **(call)**.

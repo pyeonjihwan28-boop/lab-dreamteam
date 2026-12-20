@@ -334,6 +334,9 @@ check('lobby with waiting teams, league movement on screen, records, tournament 
     t.click('#st-cup-next'); await sleep(40);
     rounds += 1;
     assert.equal(t.$('#st-result').hidden, false);
+    // a level round: take the shootout (fast setting: no waits)
+    for (let k = 0; k < 40 && t.$('#st-pk-box'); k++) { t.click(`#st-pk-${k % 3}`); await sleep(30); }
+    assert.equal(t.$('#st-pk-box'), null, 'the shootout is over');
     noBad(t.$('#view').textContent, 'cup round');
     if (rounds === 1) t.snap('cup-round');
   }
@@ -461,6 +464,66 @@ check('the game\'s own list under a select: opens instead of the browser\'s, key
   assert.equal(t.$('#sel-menu'), null);
   assert.deepEqual(t.errors, []);
   t.close();
+});
+
+check('승부차기: a level tournament round waits for the player\'s kicks, survives a reload, blocks other matches and ends in the usual result', async () => {
+  const save = L.newSave();
+  save.coins = 5000;
+  const res = finish(save, 'KH01', new Date(Date.now() - 86400000));
+  assert.equal(G.startCup(save, res.at, 't1', D.mulberry32(1), new Date()).ok, true);
+  let seed = 0;
+  for (let k = 1; k < 5000 && !seed; k++) { const c = JSON.parse(JSON.stringify(save)); if (G.playCupRound(c, D.mulberry32(k), new Date()).shootout) seed = k; }
+  assert.ok(seed, 'a level first round');
+  const pend = G.playCupRound(save, D.mulberry32(seed), new Date());
+  assert.equal(pend.shootout, true);
+  // the game opens with the shootout waiting: the stadium screen goes straight to it
+  const t = await boot(JSON.parse(JSON.stringify(save)), { fast: false });
+  t.click('#tile-stadium'); await sleep(40);
+  assert.equal(t.view(), 'stadium');
+  assert.ok(t.$('#st-pk-box'), 'the shootout is on screen');
+  assert.equal(t.$('.st-team'), null, 'not the stadium list');
+  assert.equal(t.$('#st-gf').textContent, String(pend.match.gf)); assert.equal(t.$('#st-ga').textContent, String(pend.match.ga));
+  assert.equal(t.$('#st-pk').textContent, '승부차기');
+  assert.equal(t.d.querySelectorAll('#st-goals li').length, Math.max(1, pend.match.scorers.length));
+  assert.match(t.$('#st-pk-say').textContent, /1번째 킥 · 찰 방향을 골라 주세요/);
+  assert.equal(t.d.querySelectorAll('#st-pk-my i').length, 5); assert.equal(t.d.querySelectorAll('#st-pk-op i').length, 5);
+  assert.equal(t.d.querySelectorAll('.st-pk-aim [data-aim]').length, 3);
+  assert.ok(t.$('#st-pk-scene svg #pk-ball') && t.$('#st-pk-scene .st-pk-mv-keeper'));
+  noBad(t.$('#view').textContent, 'shootout');
+  t.snap('shootout');
+  // one kick: stored at once (before the animation ends), the buttons wait
+  t.click('#st-pk-0');
+  await sleep(10);
+  const st1 = t.stored();
+  assert.equal(st1.league.pk.my.length, 1, 'my kick is stored');
+  assert.equal(st1.league.pk.op.length, 1, 'and the opponent\'s kick of the pair');
+  assert.ok([...t.d.querySelectorAll('.st-pk-aim [data-aim]')].every((b) => b.disabled));
+  assert.equal(st1.league.stat.p, 0, 'the match is not booked yet');
+  // leave and come back mid-shootout: it is still there, with the kicks taken
+  t.click('#btn-home'); await sleep(30);
+  t.click('#tile-stadium'); await sleep(40);
+  assert.ok(t.$('#st-pk-box'));
+  assert.equal(t.d.querySelectorAll('#st-pk-my i.is-goal, #st-pk-my i.is-miss').length, 1);
+  assert.match(t.$('#st-pk-say').textContent, /2번째 킥/);
+  t.close();
+  // a reload with the fast setting: kick to the end
+  const t2 = await boot(st1);
+  t2.click('#tile-stadium'); await sleep(40);
+  assert.ok(t2.$('#st-pk-box'));
+  let kicks = 0;
+  for (; kicks < 40 && t2.$('#st-pk-box'); kicks++) { t2.click(`#st-pk-${kicks % 3}`); await sleep(30); }
+  assert.equal(t2.$('#st-pk-box'), null);
+  const end = t2.stored();
+  assert.equal(end.league.pk, null);
+  assert.equal(end.league.stat.p, 1);
+  const row = end.league.log[0];
+  assert.ok(Array.isArray(row.pk) && row.pk[0] !== row.pk[1]);
+  assert.equal(t2.$('#st-pk').textContent, `승부차기 ${row.pk[0]}:${row.pk[1]}`);
+  assert.match(t2.$('.st-res-word').textContent, row.r === 'W' ? /8강 승리/ : /8강 탈락/);
+  assert.equal(end.league.run === null, row.r !== 'W');
+  noBad(t2.$('#view').textContent, 'after the shootout');
+  assert.deepEqual(t2.errors, []);
+  t2.close();
 });
 
 check('an old save with 9경기 records loads, keeps its coins and cards, and its teams may play', async () => {

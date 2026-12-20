@@ -44,6 +44,7 @@ function lg(save) {
   if (!Array.isArray(g.log)) g.log = [];
   if (!isObj(g.cups)) g.cups = {};
   if (!Array.isArray(g.packs)) g.packs = [];
+  if (!isObj(g.pk)) g.pk = null;
   return g;
 }
 const leagueDef = (lv) => LEAGUES[Math.max(1, Math.min(LEAGUE_MAX, Math.trunc(Number(lv)) || 1)) - 1];
@@ -322,6 +323,7 @@ const publicMatch = (m) => ({ gf: m.goals.DT, ga: m.goals.OP, pk: m.pk ? [m.pk.D
 export function playStadium(save, at, id, rng = Math.random, now) {
   if (!isObj(save)) return { ok: false, reason: '저장 데이터가 없어요' };
   const g = lg(save);
+  if (pkOf(save)) return { ok: false, reason: PK_PENDING };
   let kind = 's';
   let def = STADIUMS.find((s) => s.id === id) || null;
   if (!def) {
@@ -338,20 +340,41 @@ export function playStadium(save, at, id, rng = Math.random, now) {
   if (!st.open) return { ok: false, reason: st.lockText };
   if (!st.canPay) return { ok: false, reason: '코인이 부족해요' };
 
-  const twist = def.twist || '';
+  const half = !!t.bestxi;
   const seed = newSeed(rng);
+  const c = stadiumCtx(save, def, t.formation, t.ids, seed);
+  const fee = st.fee;
+  if ((def.twist || '') === 'nodraw' && c.m.pk) {
+    // level after normal time where a winner is needed: the player takes the shootout (the user's request of
+    // 2026-12-20). The fee is paid and the team used NOW, so leaving the page cannot take the match back.
+    addCoins(save, -fee);
+    if (!half) markUsed(g, t.at);
+    g.pk = { k: kind, id: def.id, at: half ? 0 : t.at, formation: t.formation, ids: t.ids.slice(), seed, opp: c.opp.squad, gf: c.m.goals.DT, ga: c.m.goals.OP, fee, my: [], op: [] };
+    if (half) g.pk.bx = true;
+    return pendingMatch(save);
+  }
+  const result = c.m.winner === 'DT' ? 'W' : c.m.winner === 'OP' ? 'L' : 'D';
+  return settleStadium(save, { def, kind, at: t.at, formation: t.formation, ids: t.ids, half, fee, feePaid: false, result, match: publicMatch(c.m), mine: c.mine, opp: c.opp }, now);
+}
+
+/** The two teams and the match of a stadium / special for a seed: always the same for the same save, team and seed. */
+function stadiumCtx(save, def, formation, ids, seed) {
+  const twist = def.twist || '';
   const r = mulberry32(seed);
   const opp = opponent(r, def.opp, twist);
-  const mine = teamPower(save, t.formation, t.ids, twist);
+  const mine = teamPower(save, formation, ids, twist);
   const m = simulateMatch(mine.team, opp.team, Math.floor(r() * 4294967296) >>> 0, { ko: twist === 'nodraw' });
-  const result = m.winner === 'DT' ? 'W' : m.winner === 'OP' ? 'L' : 'D';
+  return { r, opp, mine, m };
+}
 
+/** Books a finished stadium / special match (c.result 'W' | 'D' | 'L') and returns playStadium's result. */
+function settleStadium(save, c, now) {
+  const g = lg(save);
+  const { def, kind, half, fee, result } = c;
   const before = leagueInfo(save);
-  const fee = st.fee;
+  const prize = half ? halfPrize(def.coins) : def.coins;
   let coins = 0;
   let trophies = 0;
-  const half = !!t.bestxi;
-  const prize = half ? halfPrize(def.coins) : def.coins;
   if (result === 'W') {
     coins = prize - fee;
     trophies = half ? halfPrize(def.trophies) : def.trophies;
@@ -359,7 +382,7 @@ export function playStadium(save, at, id, rng = Math.random, now) {
     coins = -fee;
     trophies = -Math.min(g.tr, def.fee);
   }
-  addCoins(save, coins);
+  addCoins(save, c.feePaid ? coins + fee : coins);   // a shootout's fee was paid at kick-off
   if (coins > 0) earned(save, coins);
   g.tr = Math.max(0, g.tr + trophies);
   g.stat.p += 1;
@@ -388,17 +411,179 @@ export function playStadium(save, at, id, rng = Math.random, now) {
   // a win brings a pack of the stadium's league into the 보관함, if a slot is free
   const pack = result === 'W' ? addWinPack(save, def.lv, now) : null;
 
-  if (!half) markUsed(g, t.at);
-  pushLog(g, { t: toDate(now).getTime(), k: kind, id: def.id, opp: opp.squad, r: result, gf: m.goals.DT, ga: m.goals.OP, pk: m.pk ? [m.pk.DT, m.pk.OP] : null, dc: coins, dt: trophies });
+  if (!half) markUsed(g, c.at);
+  const m = c.match;
+  pushLog(g, { t: toDate(now).getTime(), k: kind, id: def.id, opp: c.opp.squad, r: result, gf: m.gf, ga: m.ga, pk: m.pk, dc: coins, dt: trophies });
   L.noteLeagueMatch(save, result === 'W', now);
 
   return {
-    ok: true, kind, def, twist,
-    team: { at: t.at, formation: t.formation, ids: t.ids.slice(), power: mine.power, stars: mine.stars, players: mine.team.players },
-    opp: { squad: opp.squad, lab: opp.lab, short: opp.short, label: opp.label, power: opp.power, players: opp.team.players },
-    match: publicMatch(m), result, fee, coins, trophies, half, prize,
+    ok: true, kind, def, twist: def.twist || '',
+    team: { at: c.at, formation: c.formation, ids: c.ids.slice(), power: c.mine.power, stars: c.mine.stars, players: c.mine.team.players },
+    opp: { squad: c.opp.squad, lab: c.opp.lab, short: c.opp.short, label: c.opp.label, power: c.opp.power, players: c.opp.team.players },
+    match: m, result, fee, coins, trophies, half, prize,
     before, after: leagueInfo(save), promoted, relegated, shieldUsed, pack,
   };
+}
+
+// ---------------------------------------------------------------------------
+// 승부차기 (the user's request of 2026-12-20: "이거 승부차기 자동으로 되는데 직접 하게"). A knockout match that is level
+// after normal time - every tournament round, and the 무승부 없음 special - is not decided by the simulation any
+// more: it waits in save.league.pk and the player takes it. Five kicks each, the player first; then one each
+// until one side leads after a pair (at PK_MAX kicks each the match seed decides). The player picks left /
+// centre / right for every kick of their own; the opponent's kicks are played by themselves (the user: "차는것만
+// 만들어 막는건 괜찮음"). The chances are the bonus penalty's (logic.js): a keeper - and the opponent's kicker - goes
+// left / centre / right with PK_DIVE, a kick to a side misses the goal with PK_WIDE, and a kick is saved when
+// the keeper went its way. So both sides score alike: the shootout is a guessing game, not a rating check.
+// Every kick is written to the save at once, and while one waits no other match starts.
+// ---------------------------------------------------------------------------
+
+export const PK_ROUNDS = 5;
+export const PK_MAX = 30;
+const PK_DIVE = [0.36, 0.28, 0.36];   // as in logic.js (the bonus penalty)
+const PK_WIDE = 0.06;
+const PK_PENDING = '승부차기를 먼저 끝내 주세요';
+const sum01 = (a) => a.reduce((n, x) => n + (x ? 1 : 0), 0);
+const side3 = (x) => (x < PK_DIVE[0] ? 0 : x < PK_DIVE[0] + PK_DIVE[1] ? 1 : 2);
+
+/** 'W' | 'L' once the kicks decide it, else null. */
+function pkDecided(pk) {
+  const m = sum01(pk.my), o = sum01(pk.op);
+  const a = pk.my.length, b = pk.op.length;
+  if (a <= PK_ROUNDS && b <= PK_ROUNDS) {
+    if (m > o + (PK_ROUNDS - b)) return 'W';
+    if (o > m + (PK_ROUNDS - a)) return 'L';
+    return null;
+  }
+  if (a !== b) return null;
+  if (m !== o) return m > o ? 'W' : 'L';
+  return a >= PK_MAX ? ((pk.seed & 1) ? 'W' : 'L') : null;
+}
+
+/** The waiting shootout of this save with its definition, or null (a broken one is dropped). */
+function pkOf(save) {
+  const g = isObj(save) && isObj(save.league) ? save.league : null;
+  const pk = g && isObj(g.pk) ? g.pk : null;
+  if (!pk) return null;
+  let def = null;
+  if (pk.k === 'c') {
+    const run = cupRun(save);
+    def = run && run.def.id === pk.id ? run.def : null;
+  } else {
+    def = (pk.k === 'x' ? SPECIALS : STADIUMS).find((d) => d.id === pk.id) || null;
+  }
+  if (!def || !validIds(pk.ids) || !Array.isArray(pk.my) || !Array.isArray(pk.op) || !hasOwn(DB.squadById, pk.opp)) {
+    g.pk = null;
+    return null;
+  }
+  return { pk, def };
+}
+
+/** The teams and the normal-time match of the waiting shootout, rebuilt from its seed. */
+function pkCtx(save, p) {
+  const { pk, def } = p;
+  if (pk.k === 'c') {
+    const run = cupRun(save);
+    return { ...cupCtx(save, run, pk.seed), run, k: run.won };
+  }
+  return stadiumCtx(save, def, pk.formation, pk.ids, pk.seed);
+}
+/** The normal-time match of the waiting shootout for the screen: its goals as stored, scorers when the rebuilt match agrees. */
+function pkMatch(pk, c, done) {
+  const same = c.m.goals.DT === pk.gf && c.m.goals.OP === pk.ga;
+  const m = sum01(pk.my), o = sum01(pk.op);
+  return { gf: pk.gf, ga: pk.ga, pk: done ? [m, o] : null, winner: done ? (done === 'W' ? 'DT' : 'OP') : null, scorers: same ? c.m.scorers : [], mom: same ? c.m.mom : null };
+}
+
+/**
+ * The shootout that waits, for the screen, or null:
+ * { kind: 's' | 'x' | 'c', def, roundName ('' outside a tournament), gf, ga, my: [0 | 1], op: [0 | 1], score: [mine, theirs],
+ *   no (the number of the player's next kick, from 1), sudden (after five each) }
+ */
+export function shootout(save) {
+  const p = pkOf(save);
+  if (!p) return null;
+  const { pk, def } = p;
+  const run = pk.k === 'c' ? cupRun(save) : null;
+  return {
+    kind: pk.k, def, roundName: run ? run.roundName : '', gf: pk.gf, ga: pk.ga,
+    my: pk.my.slice(), op: pk.op.slice(), score: [sum01(pk.my), sum01(pk.op)],
+    no: pk.my.length + 1, sudden: pk.my.length >= PK_ROUNDS,
+  };
+}
+
+/**
+ * The match that waits for its shootout, in the shape of playStadium's / playCupRound's result but unsettled:
+ * { ok: true, shootout: true, kind | (round, roundName), def, twist, team, opp, match: { gf, ga, pk: null, winner: null, scorers, mom } },
+ * or null when none waits.
+ */
+export function pendingMatch(save) {
+  const p = pkOf(save);
+  if (!p) return null;
+  const { pk, def } = p;
+  const c = pkCtx(save, p);
+  const base = {
+    ok: true, shootout: true, def, half: pk.bx === true,
+    team: { at: pk.at, formation: pk.formation, ids: pk.ids.slice(), power: c.mine.power, stars: c.mine.stars, players: c.mine.team.players },
+    opp: { squad: c.opp.squad, lab: c.opp.lab, short: c.opp.short, label: c.opp.label, power: c.opp.power, players: c.opp.team.players },
+    match: pkMatch(pk, c, null),
+  };
+  if (pk.k === 'c') return { ...base, round: c.k + 1, roundName: CUP_ROUNDS[c.k] };
+  return { ...base, kind: pk.k, twist: def.twist || '' };
+}
+
+/** Ends the waiting shootout with `res` ('W' | 'L'): books the match and returns its settled result. */
+function settlePk(save, p, res, now) {
+  const g = lg(save);
+  const { pk, def } = p;
+  const c = pkCtx(save, p);
+  const match = pkMatch(pk, c, res);
+  g.pk = null;
+  if (pk.k === 'c') return settleCup(save, { run: c.run, def, k: c.k, r: c.r, opp: c.opp, mine: c.mine, match, won: res === 'W' }, now);
+  return settleStadium(save, { def, kind: pk.k, at: pk.bx === true ? BESTXI_AT : pk.at, formation: pk.formation, ids: pk.ids, half: pk.bx === true, fee: pk.fee, feePaid: true, result: res, match, mine: c.mine, opp: c.opp }, now);
+}
+
+/** One kick: the keeper goes `dive`, the ball `aim`; a side kick may miss wide. */
+function kickOf(aim, dive, rng) {
+  const miss = aim !== 1 && rand(rng) < PK_WIDE;
+  return { aim, dive, miss, goal: !miss && dive !== aim };
+}
+
+/**
+ * The player's kick: aim 0 left / 1 centre / 2 right. Then, unless that kick decided it, the opponent's kick of the
+ * same pair is played at once (the player only kicks: "차는것만 만들어 막는건 괜찮음"; the player's keeper picks a side by
+ * the same odds). { ok: false, reason } without a waiting shootout or with a bad aim; else
+ * { ok: true, aim, dive (their keeper), miss (wide), goal, opp: { aim, dive (my keeper), miss, goal } | null, score: [mine, theirs],
+ *   done, state (shootout) | null, final (the settled match, as playStadium / playCupRound return it) | null }.
+ */
+export function shootoutKick(save, aim, rng = Math.random, now) {
+  const p = pkOf(save);
+  if (!p) return { ok: false, reason: '진행 중인 승부차기가 없어요' };
+  const { pk } = p;
+  const pick = typeof aim === 'number' ? aim : typeof aim === 'string' && aim.trim() !== '' ? Number(aim) : NaN;
+  if (pick !== 0 && pick !== 1 && pick !== 2) return { ok: false, reason: '방향을 골라 주세요' };
+  const mine = kickOf(pick, side3(rand(rng)), rng);
+  pk.my.push(mine.goal ? 1 : 0);
+  let res = pkDecided(pk);
+  let opp = null;
+  if (!res) {
+    opp = kickOf(side3(rand(rng)), side3(rand(rng)), rng);
+    pk.op.push(opp.goal ? 1 : 0);
+    res = pkDecided(pk);
+  }
+  const out = { ok: true, aim: mine.aim, dive: mine.dive, miss: mine.miss, goal: mine.goal, opp, score: [sum01(pk.my), sum01(pk.op)], done: !!res, state: null, final: null };
+  if (res) out.final = settlePk(save, p, res, now);
+  else out.state = shootout(save);
+  return out;
+}
+/** Plays the waiting shootout to its end with random aims (tests, and a way out for a screen that cannot show it): the settled match or null. */
+export function autoShootout(save, rng = Math.random, now) {
+  for (let i = 0; i < PK_MAX + 2; i++) {
+    if (!shootout(save)) return null;
+    const r = shootoutKick(save, Math.min(2, Math.floor(rand(rng) * 3)), rng, now);
+    if (!r.ok) return null;
+    if (r.done) return r.final;
+  }
+  return null;
 }
 
 // ---------------------------------------------------------------------------
@@ -564,6 +749,7 @@ export function startCup(save, at, cupId, rng = Math.random, now) { // eslint-di
   const g = lg(save);
   const def = cupDef(cupId);
   if (!def) return { ok: false, reason: '없는 토너먼트예요' };
+  if (pkOf(save)) return { ok: false, reason: PK_PENDING };
   if (cupRun(save)) return { ok: false, reason: '진행 중인 토너먼트를 먼저 끝내 주세요' };
   const t = findTeam(save, at);
   if (!t) return { ok: false, reason: '출전할 팀이 없어요. 드래프트를 먼저 마쳐 주세요' };
@@ -611,16 +797,36 @@ function grant(save, offer, rng) {
 export function playCupRound(save, rng = Math.random, now) {
   if (!isObj(save)) return { ok: false, reason: '저장 데이터가 없어요' };
   const g = lg(save);
+  if (pkOf(save)) return { ok: false, reason: PK_PENDING };
   const run = cupRun(save);
   if (!run) return { ok: false, reason: '진행 중인 토너먼트가 없어요' };
   const def = run.def;
   const k = run.won;                       // 0-based round index
   const seed = newSeed(rng);
+  const c = cupCtx(save, run, seed);
+  if (c.m.pk) {
+    // level after normal time: the player takes the shootout (see 승부차기 above); nothing is booked yet
+    g.pk = { k: 'c', id: def.id, at: run.at, formation: run.formation, ids: run.ids.slice(), seed, opp: c.opp.squad, gf: c.m.goals.DT, ga: c.m.goals.OP, fee: 0, my: [], op: [] };
+    if (run.bx) g.pk.bx = true;
+    return pendingMatch(save);
+  }
+  return settleCup(save, { run, def, k, r: c.r, opp: c.opp, mine: c.mine, match: publicMatch(c.m), won: c.m.winner === 'DT' }, now);
+}
+
+/** The two teams and the match of the run's next round for a seed (c.r = the stream the prize is drawn from). */
+function cupCtx(save, run, seed) {
   const r = mulberry32(seed);
-  const opp = opponent(r, def.opp[k], '');
+  const opp = opponent(r, run.def.opp[run.won], '');
   const mine = teamPower(save, run.formation, run.ids);
   const m = simulateMatch(mine.team, opp.team, Math.floor(r() * 4294967296) >>> 0, { ko: true });
-  const won = m.winner === 'DT';
+  return { r, opp, mine, m };
+}
+
+/** Books a finished tournament round (c.won) and returns playCupRound's result. */
+function settleCup(save, c, now) {
+  const g = lg(save);
+  const { run, def, k, r, opp, mine, won } = c;
+  const m = c.match;
   const before = leagueInfo(save);
 
   let prize = null, trophies = 0, promoted = 0;
@@ -644,14 +850,14 @@ export function playCupRound(save, rng = Math.random, now) {
   } else {
     g.run.won = k + 1;
   }
-  pushLog(g, { t: toDate(now).getTime(), k: 'c', id: def.id, opp: opp.squad, r: won ? 'W' : 'L', gf: m.goals.DT, ga: m.goals.OP, pk: m.pk ? [m.pk.DT, m.pk.OP] : null, dc: k === 0 ? -def.fee : 0, dt: trophies, rd: k + 1 });
+  pushLog(g, { t: toDate(now).getTime(), k: 'c', id: def.id, opp: opp.squad, r: won ? 'W' : 'L', gf: m.gf, ga: m.ga, pk: m.pk, dc: k === 0 ? -def.fee : 0, dt: trophies, rd: k + 1 });
   L.noteLeagueMatch(save, won, now);
 
   return {
     ok: true, def, round: k + 1, roundName: CUP_ROUNDS[k],
     team: { at: run.at, formation: run.formation, ids: run.ids.slice(), power: mine.power, stars: mine.stars, players: mine.team.players },
     opp: { squad: opp.squad, lab: opp.lab, short: opp.short, label: opp.label, power: opp.power, players: opp.team.players },
-    match: publicMatch(m), won, prize, trophies, half: run.bx, done, champion,
+    match: m, won, prize, trophies, half: run.bx, done, champion,
     before, after: leagueInfo(save), promoted,
   };
 }

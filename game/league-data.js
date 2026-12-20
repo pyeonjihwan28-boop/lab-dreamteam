@@ -115,6 +115,7 @@ export function newLeague() {
     cups: {},         // { [cupId]: n } how many times its offers were replaced (갱신 or a finished run)
     freeRefresh: null, // the local date the free 갱신 was used
     packs: [],        // 승리 팩 보관함: [{ g: grade 1..5, at: when it was won (ms), open: when it may be opened (ms) }], at most PACK_SLOTS
+    pk: null,         // the 승부차기 that waits for the player (league.js), or null
   };
 }
 
@@ -175,6 +176,43 @@ function normRun(raw, teamOk) {
 }
 
 /**
+ * The shootout that waits: { k: 's' | 'x' | 'c', id, at, formation, ids, seed, opp, gf, ga, fee, my: [0 | 1], op: [0 | 1] }
+ * (+ bx: true for the 베스트 XI) or null. gf = ga (it was level); `my` and `op` are equally long (kicks are stored
+ * in pairs). A tournament's shootout needs its run (`run`: the normalized run).
+ */
+const PK_KICKS_MAX = 30;
+function normPk(raw, teamOk, run) {
+  if (!isObj(raw)) return null;
+  const k = get(raw, 'k');
+  const id = get(raw, 'id');
+  if (typeof id !== 'string') return null;
+  if (k === 'c') { if (!run || run.cup !== id) return null; }
+  else if (k === 'x') { if (!has(SPECIALS, id)) return null; }
+  else if (k === 's') { if (!has(STADIUMS, id)) return null; }
+  else return null;
+  const formation = get(raw, 'formation');
+  const ids = typeof teamOk === 'function' ? teamOk(formation, get(raw, 'ids')) : null;
+  if (!ids) return null;
+  const opp = get(raw, 'opp');
+  if (typeof opp !== 'string' || !/^[A-Za-z0-9_-]{1,24}$/.test(opp)) return null;
+  const gf = int(get(raw, 'gf'), -1, -1, 99);
+  if (gf < 0 || int(get(raw, 'ga'), -1, -1, 99) !== gf) return null;
+  const kicks = (x) => (Array.isArray(x) ? x.slice(0, PK_KICKS_MAX).map((v) => (v === 1 || v === true ? 1 : 0)) : []);
+  // kicks come in pairs (the player's, then the opponent's): a stored half pair is dropped
+  let my = kicks(get(raw, 'my'));
+  let op = kicks(get(raw, 'op'));
+  const n = Math.min(my.length, op.length);
+  my = my.slice(0, n);
+  op = op.slice(0, n);
+  const out = {
+    k, id, at: int(get(raw, 'at'), 0, 0, COUNT_MAX), formation: String(formation), ids,
+    seed: int(get(raw, 'seed'), 0, 0, 0xffffffff), opp, gf, ga: gf, fee: int(get(raw, 'fee'), 0, 0, COUNT_MAX), my, op,
+  };
+  if (get(raw, 'bx') === true) out.bx = true;
+  return out;
+}
+
+/**
  * Coerces any stored value into a valid save.league (never throws; a missing or broken one is a fresh
  * league). Idempotent, and a league written by the game comes back with the same keys in the same order.
  */
@@ -226,6 +264,7 @@ export function normalizeLeague(raw, teamOk) {
         out.packs.push({ g, at, open });
       }
     }
+    try { out.pk = normPk(get(raw, 'pk'), teamOk, out.run); } catch { out.pk = null; }
   } catch { /* keep what was read */ }
   return out;
 }
