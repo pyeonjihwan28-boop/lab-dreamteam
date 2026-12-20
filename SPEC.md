@@ -848,6 +848,11 @@ the bonus penalty, `#st-pk-0/1/2` 왼쪽 / 가운데 / 오른쪽); every kick is
   The screen (`live.js`) is two SVG layers (the pitch, painted once; the players and the ball, painted every frame),
   shows each picture at the time its tick says (not when it arrived), runs 40 ms (host) / 70 ms (guest) behind the
   newest one and carries the movement on a little (`AHEAD`) when the next picture is late.
+- **컴퓨터와 연습** (the user's "다른 플레이어가 없으면 컴퓨터랑 연습하기도 지원하게", 2026-12-20): the 온라인 대전 card has a
+  second button (`#st-practice`), and 상대 찾기 offers it when nobody is there to play. `go('live', { practice: true,
+  at })` runs the same match in this browser alone (`live-net.js createPractice`), the away side played by the
+  game with my own formation and OVRs. Nothing is counted, used up or stored (`league.practiceTeam` takes any team,
+  also one that already played, else the 베스트 XI); the end shows the score with 다시 연습 and 온라인 대전으로.
 - New view id `live` (`app.js VIEW_IDS`), new files `live-sim.js`, `live-net.js`, `live.js`, `live.css`,
   `tests/live.test.js`. Nobody has seen the match in a real browser or over a real network yet: the simulation, the
   protocol and the screen were run in node and jsdom with a stand-in for WebRTC.

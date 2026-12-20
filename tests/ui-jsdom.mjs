@@ -1287,9 +1287,44 @@ check('온라인 대전은 접속 중인 상대와만: a rival whose profile is 
   t.click('#tile-online'); await sleep(150);
   assert.match(t.$('.st-duel').textContent, /지금 접속 중인 플레이어/);
   t.click('#st-duel-go'); await sleep(500);
-  assert.equal(t.d.querySelector('dialog[open]'), null, 'no rival is offered');
-  assert.match(t.d.body.textContent, /지금 접속 중인 상대가 없어요/);
+  {
+    const dlg = t.d.querySelector('dialog[open]');
+    assert.ok(dlg, 'no rival: the game offers a 연습 instead');
+    assert.match(dlg.textContent, /지금 접속 중인 상대가 없어요/);
+    assert.match(dlg.textContent, /컴퓨터와 연습/);
+    assert.doesNotMatch(dlg.textContent, /선수0/, 'the rival who is away is not offered');
+  }
   assert.equal(t.stored().league.log.length, 0);
+  // 컴퓨터와 연습: the hand-played match against the computer; nothing is counted or used up
+  const before = JSON.stringify(t.stored().league);
+  await t.dialogOk(); await sleep(200);
+  assert.equal(t.view(), 'live');
+  assert.match(t.$('.view-head h1').textContent, /컴퓨터와 연습/);
+  assert.match(t.$('#lv-help').textContent, /연습이라 보상과 기록은 없어요/);
+  assert.match(t.$('#lv-n1').textContent, /^컴퓨터$/);
+  assert.equal(t.d.querySelectorAll('.lv-actors .lv-p').length, 14);
+  t.d.dispatchEvent(new t.w.KeyboardEvent('keydown', { code: 'ArrowRight', bubbles: true, cancelable: true }));
+  {
+    const end = Date.now() + 25000;
+    while (Date.now() < end && t.$('#lv-end').hidden) await sleep(100);
+  }
+  assert.equal(t.$('#lv-end').hidden, false, 'the 연습 ended on the screen');
+  assert.match(t.$('#lv-end-text').textContent, /연습 종료 · \d+ : \d+ (승리|무승부|패배)/);
+  assert.equal(JSON.stringify(t.stored().league), before, 'nothing in the save changed');
+  noBad(t.$('#view').textContent, 'practice');
+  t.click('#lv-end [data-act="again"]'); await sleep(200);
+  assert.equal(t.view(), 'live');
+  assert.equal(t.$('#lv-end').hidden, true, 'a new 연습');
+  t.click('[data-act="quit"]'); await sleep(200);
+  assert.equal(t.view(), 'stadium', 'leaving a 연습 asks nothing and costs nothing');
+  assert.equal(t.d.querySelector('dialog[open]'), null);
+  assert.equal(JSON.stringify(t.stored().league), before);
+  // the card's own button
+  assert.match(t.$('.st-duel').textContent, /연습은 같은 경기를 컴퓨터와/);
+  t.click('#st-practice'); await sleep(200);
+  assert.equal(t.view(), 'live');
+  t.click('#btn-home'); await sleep(100);
+  assert.equal(JSON.stringify(t.stored().league), before);
   assert.deepEqual(t.errors, []);
   t.close();
 });
@@ -1353,9 +1388,10 @@ check('직접 조작 온라인 대전: an invitation is declined, then accepted;
   assert.ok(a.stored().league.dl && b.stored().league.dl, 'the match counts from the kick-off');
   // I run to the right: my steered player moves
   await until(() => a.$('.lv-actors .lv-p[data-i="0"]').getAttribute('transform'), 3000, 'the first picture is drawn');
+  await until(() => a.$('#lv-banner').hidden, 5000, 'the kick-off whistle (nobody moves before it)');
   const x0 = Number(/translate\(([-\d.]+)/.exec(a.$('.lv-actors .lv-p[data-i="0"]').getAttribute('transform'))[1]);
   a.d.dispatchEvent(new a.w.KeyboardEvent('keydown', { code: 'ArrowRight', bubbles: true, cancelable: true }));
-  await sleep(1900);
+  await sleep(900);
   const x1 = Number(/translate\(([-\d.]+)/.exec(a.$('.lv-actors .lv-p[data-i="0"]').getAttribute('transform'))[1]);
   assert.ok(x1 > x0 + 1.5, `my forward ran to the right on my screen (${x0} -> ${x1})`);
   const bx = Number(/translate\(([-\d.]+)/.exec(b.$('.lv-actors .lv-p[data-i="0"]').getAttribute('transform'))[1]);

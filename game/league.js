@@ -1074,6 +1074,19 @@ export function liveDuelTeam(save, at) {
 }
 
 /**
+ * The team for a 연습 against the computer (the user's "다른 플레이어가 없으면 컴퓨터랑 연습하기도 지원하게", 2026-12-20): the
+ * team `at` whether it already played or not, else the 베스트 XI. Nothing changes, nothing is used up.
+ * { ok: true, team: { at, formation, ids, power, players } } or { ok: false, reason }.
+ */
+export function practiceTeam(save, at) {
+  if (!isObj(save)) return { ok: false, reason: '저장 데이터가 없어요' };
+  const t = findTeam(save, at) || bestXITeam(save);
+  if (!t) return { ok: false, reason: '연습할 팀이 없어요. 드래프트를 먼저 마쳐 주세요' };
+  const mine = teamPower(save, t.formation, t.ids);
+  return { ok: true, team: { at: t.at, formation: t.formation, ids: t.ids.slice(), power: mine.power, players: mine.team.players } };
+}
+
+/**
  * Kick-off of a hand-played 온라인 대전: from now on the match counts. It is noted in the save (league.dl), so a
  * player who closes the game in the middle finds it settled as a defeat the next time (forfeitLiveDuel).
  */

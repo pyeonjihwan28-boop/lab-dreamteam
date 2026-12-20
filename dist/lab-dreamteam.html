@@ -5278,6 +5278,7 @@ dialog.dlg:has(> .dlg-body > .dr-fpick) { width: min(640px, calc(100% - 32px)); 
 .st-card-body { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px 14px; flex: 1 1 auto; }
 .st-card-body h3 { font: 900 22px/1.15 var(--f-display); color: var(--paper); }
 .st-card-lg { margin: 0; color: var(--muted); font-size: 13px; font-weight: 700; }
+.st-card-note { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.5; }
 .st-kv { margin: 0; display: grid; gap: 4px; }
 .st-kv > div { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 26px; }
 .st-kv dt { color: var(--muted); font-size: 14px; font-weight: 700; }
@@ -7335,6 +7336,10 @@ dialog.trd-dlg.is-pick { height: min(760px, calc(100% - 32px)); }
 .lv-btn.is-a { background: #fff; }
 .lv-btn.is-b { background: var(--green); margin-bottom: 26px; }
 .lv-btn:active { transform: scale(.94); }
+.lv-pad[hidden], .lv-help[hidden], .lv-end[hidden] { display: none; }
+.lv-end { display: grid; gap: 12px; justify-items: center; width: 100%; max-width: 560px; padding: 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel); }
+.lv-end-text { margin: 0; text-align: center; font: 800 16px/1.5 var(--f-body); }
+.lv-end-btns { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
 .lv-help { max-width: 760px; margin: 0; text-align: center; font-size: 14px; line-height: 1.6; color: var(--muted, #b3b3b3); }
 .lv-help b { color: var(--text, #fff); }
 @media (pointer: coarse), (hover: none) {
@@ -17647,6 +17652,19 @@ function liveDuelTeam(save, at) {
 }
 
 /**
+ * The team for a 연습 against the computer (the user's "다른 플레이어가 없으면 컴퓨터랑 연습하기도 지원하게", 2026-12-20): the
+ * team `at` whether it already played or not, else the 베스트 XI. Nothing changes, nothing is used up.
+ * { ok: true, team: { at, formation, ids, power, players } } or { ok: false, reason }.
+ */
+function practiceTeam(save, at) {
+  if (!isObj(save)) return { ok: false, reason: '저장 데이터가 없어요' };
+  const t = findTeam(save, at) || bestXITeam(save);
+  if (!t) return { ok: false, reason: '연습할 팀이 없어요. 드래프트를 먼저 마쳐 주세요' };
+  const mine = teamPower(save, t.formation, t.ids);
+  return { ok: true, team: { at: t.at, formation: t.formation, ids: t.ids.slice(), power: mine.power, players: mine.team.players } };
+}
+
+/**
  * Kick-off of a hand-played 온라인 대전: from now on the match counts. It is noted in the save (league.dl), so a
  * player who closes the game in the middle finds it settled as a defeat the next time (forfeitLiveDuel).
  */
@@ -17978,7 +17996,7 @@ function matchShareText(res) {
   }
 }
 
-return { relegationLine, leagueInfo, finishedTeams, BESTXI_AT, halfPrize, bestXITeam, entryTeams, openTeam, openTeamCount, teamPower, currentSpecial, countdownText, feeOf, stadiumList, specialNow, playStadium, PK_ROUNDS, PK_MAX, shootout, pendingMatch, shootoutKick, autoShootout, packWaitText, addWinPack, packSlots, openWinPack, cupOffers, cupRun, cupList, refreshCup, startCup, playCupRound, xiTeam, playFriendly, REC_MARGIN, recOvr, duelRival, duelOffer, playDuel, liveDuelTeam, startLiveDuel, liveDuelPending, finishLiveDuel, forfeitLiveDuel, onlineSeats, ONLINE_ME, onlineRun, onlineOffer, startOnline, playOnlineRound, leagueSummary, matchShareText };
+return { relegationLine, leagueInfo, finishedTeams, BESTXI_AT, halfPrize, bestXITeam, entryTeams, openTeam, openTeamCount, teamPower, currentSpecial, countdownText, feeOf, stadiumList, specialNow, playStadium, PK_ROUNDS, PK_MAX, shootout, pendingMatch, shootoutKick, autoShootout, packWaitText, addWinPack, packSlots, openWinPack, cupOffers, cupRun, cupList, refreshCup, startCup, playCupRound, xiTeam, playFriendly, REC_MARGIN, recOvr, duelRival, duelOffer, playDuel, liveDuelTeam, practiceTeam, startLiveDuel, liveDuelPending, finishLiveDuel, forfeitLiveDuel, onlineSeats, ONLINE_ME, onlineRun, onlineOffer, startOnline, playOnlineRound, leagueSummary, matchShareText };
 });
 
 // ---- ./sim.js ----
@@ -20801,7 +20819,63 @@ function createSession(o = {}) {
   };
 }
 
-return { LIVE_VERSION, ICE_SERVERS, SDP_MAX, CALL_WAIT_MS, LINK_WAIT_MS, LOST_MS, createPeer, cleanCall, createCalls, createSession };
+/* ------------------------------------------------------------------ a match against the computer */
+
+/**
+ * 연습: the same match in one browser, the away side played by the computer (live-sim's own player). Nothing
+ * travels anywhere. o = { team, name, rival (the computer's team), rivalName, seed?, seconds?, timers?,
+ * onStart, onSnap, onEnd }: the same calls as createSession's host (onEnd reason 'full' | 'quit').
+ */
+function createPractice(o = {}) {
+  const timers = o.timers || realTimers();
+  const teams = [liveTeam(o.team), liveTeam(o.rival)];
+  const names = [cleanLabel(o.name, 16) || '플레이어', cleanLabel(o.rivalName, 16) || '컴퓨터'];
+  const call = (fn, ...args) => { if (typeof fn === 'function') { try { fn(...args); } catch (err) { console.error('[live-net] practice', err); } } };
+  const seed = Number.isFinite(Number(o.seed)) ? Number(o.seed) : Math.floor(Math.random() * 2 ** 31);
+  const st = createMatch({ home: teams[0], away: teams[1], seed, ai: [false, true], seconds: o.seconds });
+  let input = { mx: 0, my: 0, a: 0, b: 0 };
+  let over = false, loop = 0, startT = 0, acc = 0, lastTime = 0, last = null;
+
+  function finish(reason) {
+    if (over) return;
+    over = true;
+    if (loop) timers.clearInterval(loop);
+    if (startT) timers.clearTimeout(startT);
+    const sc = last ? last.sc : [0, 0];
+    call(o.onEnd, { started: true, reason, me: 0, teams, names, score: [sc[0] | 0, sc[1] | 0], goals: last ? last.g : [] });
+  }
+  function tick() {
+    const now = timers.now();
+    acc += Math.min(250, now - lastTime);
+    lastTime = now;
+    const dt = 1000 / TICK_HZ;
+    let n = 0;
+    while (acc >= dt && n < 5 && st.phase !== 'over') { acc -= dt; n += 1; step(st, [input, null]); }
+    if (acc > dt * 5) acc = 0;
+    if (!n) return;
+    last = snapOf(st);
+    call(o.onSnap, last);
+    if (st.phase === 'over') finish('full');
+  }
+  // the caller gets its handle first, then the match begins
+  startT = timers.setTimeout(() => {
+    startT = 0;
+    if (over) return;
+    call(o.onStart, { teams, names, me: 0, len: st.len });
+    lastTime = timers.now();
+    loop = timers.setInterval(tick, Math.round(500 / TICK_HZ));
+  }, 0);
+
+  return {
+    role: 'host', me: 0,
+    setInput(i) { input = readInputMsg(i); },
+    leave() { finish('quit'); },
+    destroy() { o.onEnd = null; finish('quit'); },
+    get over() { return over; },
+  };
+}
+
+return { LIVE_VERSION, ICE_SERVERS, SDP_MAX, CALL_WAIT_MS, LINK_WAIT_MS, LOST_MS, createPeer, cleanCall, createCalls, createSession, createPractice };
 });
 
 // ---- ./live-sim.js ----
@@ -22336,7 +22410,7 @@ __def("./version.js", function () {
 'use strict';
 // version.js - written by tools/stamp-version.mjs; do not edit by hand. The version of the files in game/
 // (update.js compares it with version.json on the server).
-const VERSION = '7b2b4630340f';
+const VERSION = 'd00872926e4d';
 
 return { VERSION };
 });
@@ -22501,7 +22575,9 @@ __def("./live.js", function () {
 //   inviteDuel(app, { rival, at }) asks `rival` ({ uid, name, power }) for a match with my team `at`; shows the wait,
 //                                  goes to the match when the two browsers are connected. Resolves { ok } or
 //                                  { ok: false, reason } ('nolink' = no direct line between the two browsers)
-//   liveView                       the match: the whole pitch from above, the score, the clock, the controls
+//   liveView                       the match: the whole pitch from above, the score, the clock, the controls.
+//                                  go('live', { practice: true, at }) is a 연습 against the computer: the same
+//                                  screen, the away side played by the game, nothing counted (live-net createPractice)
 //
 // The match itself is live-sim.js; who runs it and how it travels is live-net.js. This file draws the newest
 // pictures (a little behind, sliding from one to the next, so the screen is smooth although pictures come 15 or
@@ -22521,7 +22597,7 @@ const { esc, fmt } = __req("./components.js");
 const { icon } = __req("./art.js");
 const { playerSVG, trimOf } = __req("./highlight.js");
 const { onDuelLine, sendDuelLine } = __req("./hub.js");
-const { createCalls, createSession } = __req("./live-net.js");
+const { createCalls, createSession, createPractice } = __req("./live-net.js");
 const { FIELD, N, TICK_HZ, mixSnap, minuteOf, liveResult, cleanLabel } = __req("./live-sim.js");
 
 const ic = (name, size = 20) => icon(name, { size });
@@ -22658,10 +22734,12 @@ class LiveScreen {
   constructor(root, params, app) {
     this.root = root;
     this.app = app;
-    this.role = params.role === 'host' ? 'host' : 'guest';
+    // 연습 against the computer: the same screen, nothing counts and nobody else is in it
+    this.practice = !!params.practice;
+    this.role = this.practice || params.role === 'host' ? 'host' : 'guest';
     this.me = this.role === 'host' ? 0 : 1;
     this.at = params.at;
-    this.rival = { uid: String(params.rival.uid || ''), name: cleanLabel(params.rival.name, 16) || '플레이어', power: Number(params.rival.power) || 0 };
+    this.rival = this.practice ? { uid: '', name: '컴퓨터', power: 0 } : { uid: String(params.rival.uid || ''), name: cleanLabel(params.rival.name, 16) || '플레이어', power: Number(params.rival.power) || 0 };
     this.keys = new Set();
     this.stick = { mx: 0, my: 0, id: null };
     this.press = { a: 0, b: 0 };
@@ -22682,16 +22760,23 @@ class LiveScreen {
     this.lastEv = 0;
     this.win = root.ownerDocument.defaultView || globalThis;
     root.classList.add('lv-view');
-    const mine = G.liveDuelTeam(app.save, this.at);
+    const mine = this.practice ? G.practiceTeam(app.save, this.at) : G.liveDuelTeam(app.save, this.at);
     this.mine = mine;
     this.draw();
     this.bind();
-    this.session = createSession({
-      role: this.role, link: params.link, name: L.profileName(app.save),
-      team: { name: L.profileName(app.save), formation: mine.team.formation, players: mine.team.players.map((p) => ({ id: p.id, name: p.name, pos: p.pos, ovr: p.ovr })) },
+    const team = { name: L.profileName(app.save), formation: mine.team.formation, players: mine.team.players.map((p) => ({ id: p.id, name: p.name, pos: p.pos, ovr: p.ovr })) };
+    const common = {
+      name: L.profileName(app.save), team,
       seconds: app.fast === true ? 4 : undefined,   // the play-through tests play a few seconds
       onStart: (x) => this.onStart(x), onSnap: (s) => this.onSnap(s), onEnd: (r) => this.onEnd(r),
-    });
+    };
+    if (this.practice) {
+      // the computer's team: my own formation and strength, so the match is level
+      const rival = { name: '컴퓨터', formation: team.formation, players: team.players.map((p, i) => ({ id: `cpu${i}`, name: `컴퓨터 ${i + 1}`, pos: p.pos, ovr: p.ovr })) };
+      this.session = createPractice({ ...common, rival, rivalName: '컴퓨터' });
+    } else {
+      this.session = createSession({ ...common, role: this.role, link: params.link });
+    }
   }
 
   $(sel) { return this.root.querySelector(sel); }
@@ -22701,7 +22786,7 @@ class LiveScreen {
   draw() {
     const half = this.mine.half;
     this.root.innerHTML = `<div class="wrap lv">
-      <header class="view-head"><button type="button" data-act="quit" aria-label="경기 나가기">${ic('back', 22)}</button><h1>온라인 대전</h1><span class="en" aria-hidden="true">LIVE</span></header>
+      <header class="view-head"><button type="button" data-act="quit" aria-label="경기 나가기">${ic('back', 22)}</button><h1>${this.practice ? '컴퓨터와 연습' : '온라인 대전'}</h1><span class="en" aria-hidden="true">${this.practice ? 'PRACTICE' : 'LIVE'}</span></header>
       <div class="lv-board" role="status" aria-live="polite">
         <span class="lv-team is-home"><i class="lv-kit" style="background:${KITS[0]}" aria-hidden="true"></i><b id="lv-n0"></b></span>
         <span class="lv-score"><b class="num" id="lv-s0">0</b><i aria-hidden="true">:</i><b class="num" id="lv-s1">0</b></span>
@@ -22710,7 +22795,7 @@ class LiveScreen {
       </div>
       <div class="lv-stage" id="lv-stage">${pitchSVG()}
         <span class="lv-tag" id="lv-tag" hidden></span>
-        <p class="lv-banner" id="lv-banner">상대와 연결하는 중이에요</p>
+        <p class="lv-banner" id="lv-banner">${this.practice ? '준비' : '상대와 연결하는 중이에요'}</p>
       </div>
       <div class="lv-pad" id="lv-pad">
         <div class="lv-stick" id="lv-stick" role="application" aria-label="이동 스틱"><i class="lv-knob" id="lv-knob" aria-hidden="true"></i></div>
@@ -22719,7 +22804,8 @@ class LiveScreen {
           <button type="button" class="lv-btn is-b" id="lv-b">슛<small>태클</small></button>
         </div>
       </div>
-      <p class="lv-help" id="lv-help">이동 <b>방향키</b> 또는 <b>W A S D</b> · <b>스페이스</b> 짧게 누르면 패스, 길게 누르면 슛, 공이 없을 때는 태클. 공을 가진 선수, 공에 가장 가까운 선수를 내가 움직여요${half ? '. 베스트 XI라서 보상과 트로피가 절반이에요' : ''}.</p>
+      <p class="lv-help" id="lv-help">이동 <b>방향키</b> 또는 <b>W A S D</b> · <b>스페이스</b> 짧게 누르면 패스, 길게 누르면 슛, 공이 없을 때는 태클. 공을 가진 선수, 공에 가장 가까운 선수를 내가 움직여요${this.practice ? '. 연습이라 보상과 기록은 없어요' : half ? '. 베스트 XI라서 보상과 트로피가 절반이에요' : ''}.</p>
+      <div class="lv-end" id="lv-end" hidden><p class="lv-end-text" id="lv-end-text" role="status"></p><div class="lv-end-btns"><button type="button" class="btn btn-primary" data-act="again">다시 연습</button><button type="button" class="btn btn-ghost" data-act="back">온라인 대전으로</button></div></div>
     </div>`;
     const svg = this.$('.lv-actors');
     this.nodes = Array.from(svg.querySelectorAll('.lv-p'));
@@ -22774,7 +22860,13 @@ class LiveScreen {
     stick.onpointercancel = up;
     this.$('#lv-a').onpointerdown = (e) => { this.press.a += 1; e.preventDefault(); this.push(); };
     this.$('#lv-b').onpointerdown = (e) => { this.press.b += 1; e.preventDefault(); this.push(); };
-    this.root.onclick = (e) => { if (e.target.closest('[data-act="quit"]')) this.quit(); };
+    this.root.onclick = (e) => {
+      const b = e.target.closest('[data-act]');
+      if (!b) return;
+      if (b.dataset.act === 'quit') this.quit();
+      else if (b.dataset.act === 'again') this.app.go('live', { practice: true, at: this.at });
+      else if (b.dataset.act === 'back') this.app.go('stadium', { tab: 'online' });
+    };
   }
 
   /**
@@ -22810,9 +22902,11 @@ class LiveScreen {
   onStart({ teams, names, len }) {
     this.len = len;
     const app = this.app;
-    const r = G.startLiveDuel(app.save, this.at, app.now());   // the match counts from here
-    if (!r.ok) { this.session.leave(); return; }
-    try { app.store.save(app.save); } catch (err) { console.error('[live] store.save', err); }
+    if (!this.practice) {
+      const r = G.startLiveDuel(app.save, this.at, app.now());   // the match counts from here
+      if (!r.ok) { this.session.leave(); return; }
+      try { app.store.save(app.save); } catch (err) { console.error('[live] store.save', err); }
+    }
     this.started = true;
     this.teams = teams;
     this.names = names;
@@ -22937,7 +23031,7 @@ class LiveScreen {
 
   async quit() {
     if (this.ended) return;
-    const ok = !this.started || await this.app.confirm({ title: '경기를 나갈까요?', text: '지금 나가면 이 경기는 패배로 기록돼요.', ok: '나가기', cancel: '계속하기', danger: true });
+    const ok = this.practice || !this.started || await this.app.confirm({ title: '경기를 나갈까요?', text: '지금 나가면 이 경기는 패배로 기록돼요.', ok: '나가기', cancel: '계속하기', danger: true });
     if (!ok || this.ended) return;
     this.session.leave();
   }
@@ -22947,6 +23041,22 @@ class LiveScreen {
     if (this.ended) return;
     this.ended = true;
     const app = this.app;
+    if (this.practice) {
+      // a 연습 changes nothing: its score stays on the screen with two ways on
+      if (r.reason === 'quit') { this.later(() => { if (this.root.isConnected) app.go('stadium', { tab: 'online' }); }, 0); return; }
+      const mine = r.score[0], theirs = r.score[1];
+      const word = mine > theirs ? '승리' : mine < theirs ? '패배' : '무승부';
+      const box = this.$('#lv-end'), text = this.$('#lv-end-text');
+      if (text) text.textContent = `연습 종료 · ${mine} : ${theirs} ${word}. 연습이라 보상과 기록은 없어요.`;
+      if (box) box.hidden = false;
+      const pad = this.$('#lv-pad'), help = this.$('#lv-help');
+      if (pad) pad.hidden = true;
+      if (help) help.hidden = true;
+      this.sfx(mine > theirs ? 'record' : 'stop');
+      const first = this.$('#lv-end .btn');
+      if (first) { try { first.focus({ preventScroll: true }); } catch (err) { /* ignore */ } }
+      return;
+    }
     if (!r.started || !this.started) {
       if (r.reason !== 'quit') app.toast('경기를 시작하지 못했어요. 상대와 연결이 끊겼어요', { kind: 'bad' });
       this.later(() => { if (this.root.isConnected) app.go('stadium', { tab: 'online' }); }, 50);
@@ -22990,7 +23100,7 @@ class LiveScreen {
       this.ended = true;
       const wasStarted = this.started;
       try { this.session.destroy(); } catch (err) { /* gone */ }
-      if (wasStarted) {
+      if (wasStarted && !this.practice) {
         const head = this.snaps.length ? this.snaps[this.snaps.length - 1].s : null;
         this.settle({ teams: this.teams, score: head ? head.sc : [0, 0], goals: head ? head.g : [] }, 'loss');
         try { this.app.commit(); } catch (err) { console.error('[live] commit', err); }
@@ -23006,7 +23116,9 @@ const liveView = {
   id: 'live',
   render(root, params, app) {
     if (screen) { screen.destroy(); screen = null; }
-    const ok = params && params.link && params.link.open && params.rival && G.liveDuelTeam(app.save, params.at).ok;
+    const ok = params && (params.practice
+      ? G.practiceTeam(app.save, params.at).ok
+      : params.link && params.link.open && params.rival && G.liveDuelTeam(app.save, params.at).ok);
     if (!ok) {
       // nothing to play (a reload, a link that closed on the way): back to the 온라인 대전 tab
       try { if (params && params.link) params.link.close(); } catch (err) { /* gone */ }
@@ -30800,7 +30912,7 @@ function onPrizesHTML(prizes, won = -1) {
 }
 
 /** 온라인 대전: one match against another account's 베스트 XI. offer = G.duelOffer(half); `loading` = a rival is being looked for. */
-function duelHTML(offer, hasTeam, half, loading) {
+function duelHTML(offer, hasTeam, half, loading, canPractice) {
   let go;
   if (loading) go = '<button type="button" id="st-duel-go" class="btn btn-primary st-go" disabled><span>상대를 찾는 중</span></button>';
   else if (!hasTeam) go = '<button type="button" id="st-duel-go" class="btn btn-primary st-go" disabled aria-describedby="st-team-note"><span>상대 찾기</span></button>';
@@ -30814,6 +30926,8 @@ function duelHTML(offer, hasTeam, half, loading) {
       <div><dt>패배</dt><dd>트로피 <b class="num">−${esc(fmt(offer.lose))}</b></dd></div>
     </dl>
     ${go}
+    <button type="button" id="st-practice" class="btn btn-ghost st-go"${canPractice ? ' data-act="practice"' : ' disabled'}><span>컴퓨터와 연습</span></button>
+    <p class="st-card-note">연습은 같은 경기를 컴퓨터와 해 보는 것이라 보상과 기록이 없어요.</p>
   </article>`;
 }
 
@@ -31056,7 +31170,7 @@ class Screen {
     const onRun = G.onlineRun(save);
     let body;
     if (this.tab === 'online') {
-      body = `<div class="st-cups st-online">${duelHTML(G.duelOffer(half), hasTeam, half, this.duelLoading)}${onRun ? '' : onlineIntroHTML(G.onlineOffer(save, half), hasTeam, half, this.onLoading)}</div>
+      body = `<div class="st-cups st-online">${duelHTML(G.duelOffer(half), hasTeam, half, this.duelLoading, G.practiceTeam(save, this.team().cur ? this.team().cur.at : G.BESTXI_AT).ok)}${onRun ? '' : onlineIntroHTML(G.onlineOffer(save, half), hasTeam, half, this.onLoading)}</div>
         ${onRun ? onlineRunHTML(onRun) : ''}
         <p class="st-hint">온라인 대전과 온라인 토너먼트의 상대는 다른 플레이어가 만든 베스트 XI예요. 상대가 접속해 있지 않아도 되고, 경기는 내 화면에서 진행돼요. 온라인 토너먼트는 참가할 때 대진표를 만들고, 플레이어가 모자란 자리는 연구실 팀이 채워요. 이길 때마다 코인과 트로피를 받고, 지면 거기서 끝나요. 비기면 승부차기로 가요.</p>`;
     } else if (this.tab === 'friendly') {
@@ -31106,6 +31220,7 @@ class Screen {
       case 'round': this.round(); return;
       case 'online': this.enterOnline(); return;
       case 'duel': this.duel(); return;
+      case 'practice': this.practice(); return;
       case 'oround': this.onlineRound(); return;
       case 'friendly': this.friendly(b.dataset.id); return;
       case 'friends': this.sfx('click'); this.flush(); this.app.go('friends'); return;
@@ -31307,8 +31422,13 @@ class Screen {
       const rival = G.duelRival(online, cur.power, Math.random);
       if (!this.res) this.draw();
       if (!rival) {
-        this.sfx('error');
-        app.toast(G.duelRival(pool, cur.power, Math.random) ? '지금 접속 중인 상대가 없어요. 잠시 뒤에 다시 찾아 주세요' : '대전할 다른 플레이어의 베스트 XI가 아직 없어요', { kind: 'bad' });
+        // nobody to play: a 연습 against the computer instead (the user's "다른 플레이어가 없으면 컴퓨터랑 연습하기도 지원하게")
+        const go = await app.confirm({
+          title: G.duelRival(pool, cur.power, Math.random) ? '지금 접속 중인 상대가 없어요' : '대전할 다른 플레이어가 아직 없어요',
+          text: '대신 컴퓨터와 연습할까요? 같은 경기를 컴퓨터와 해 보는 것이라 보상과 기록은 없어요.',
+          ok: '컴퓨터와 연습', cancel: '닫기',
+        });
+        if (go && this.root.isConnected && !this.dead) this.practice();
         return;
       }
       const offer = G.duelOffer(!!cur.bestxi);
@@ -31337,6 +31457,17 @@ class Screen {
     } finally {
       this.busy = false;
     }
+  }
+
+  /** 연습: the hand-played match against the computer (live.js). Nothing is counted or used up. */
+  practice() {
+    const app = this.app;
+    const { cur } = this.team();
+    const at = cur ? cur.at : G.BESTXI_AT;
+    const t = G.practiceTeam(app.save, at);
+    if (!t.ok) { this.sfx('error'); app.toast(t.reason, { kind: 'bad' }); return; }
+    this.sfx('click');
+    app.go('live', { practice: true, at: t.team.at });
   }
 
   onlineRound() {

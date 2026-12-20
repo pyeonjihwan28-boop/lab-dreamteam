@@ -5,7 +5,9 @@
 //   inviteDuel(app, { rival, at }) asks `rival` ({ uid, name, power }) for a match with my team `at`; shows the wait,
 //                                  goes to the match when the two browsers are connected. Resolves { ok } or
 //                                  { ok: false, reason } ('nolink' = no direct line between the two browsers)
-//   liveView                       the match: the whole pitch from above, the score, the clock, the controls
+//   liveView                       the match: the whole pitch from above, the score, the clock, the controls.
+//                                  go('live', { practice: true, at }) is a 연습 against the computer: the same
+//                                  screen, the away side played by the game, nothing counted (live-net createPractice)
 //
 // The match itself is live-sim.js; who runs it and how it travels is live-net.js. This file draws the newest
 // pictures (a little behind, sliding from one to the next, so the screen is smooth although pictures come 15 or
@@ -25,7 +27,7 @@ import { esc, fmt } from './components.js';
 import { icon } from './art.js';
 import { playerSVG, trimOf } from './highlight.js';
 import { onDuelLine, sendDuelLine } from './hub.js';
-import { createCalls, createSession } from './live-net.js';
+import { createCalls, createSession, createPractice } from './live-net.js';
 import { FIELD, N, TICK_HZ, mixSnap, minuteOf, liveResult, cleanLabel } from './live-sim.js';
 
 const ic = (name, size = 20) => icon(name, { size });
@@ -162,10 +164,12 @@ class LiveScreen {
   constructor(root, params, app) {
     this.root = root;
     this.app = app;
-    this.role = params.role === 'host' ? 'host' : 'guest';
+    // 연습 against the computer: the same screen, nothing counts and nobody else is in it
+    this.practice = !!params.practice;
+    this.role = this.practice || params.role === 'host' ? 'host' : 'guest';
     this.me = this.role === 'host' ? 0 : 1;
     this.at = params.at;
-    this.rival = { uid: String(params.rival.uid || ''), name: cleanLabel(params.rival.name, 16) || '플레이어', power: Number(params.rival.power) || 0 };
+    this.rival = this.practice ? { uid: '', name: '컴퓨터', power: 0 } : { uid: String(params.rival.uid || ''), name: cleanLabel(params.rival.name, 16) || '플레이어', power: Number(params.rival.power) || 0 };
     this.keys = new Set();
     this.stick = { mx: 0, my: 0, id: null };
     this.press = { a: 0, b: 0 };
@@ -186,16 +190,23 @@ class LiveScreen {
     this.lastEv = 0;
     this.win = root.ownerDocument.defaultView || globalThis;
     root.classList.add('lv-view');
-    const mine = G.liveDuelTeam(app.save, this.at);
+    const mine = this.practice ? G.practiceTeam(app.save, this.at) : G.liveDuelTeam(app.save, this.at);
     this.mine = mine;
     this.draw();
     this.bind();
-    this.session = createSession({
-      role: this.role, link: params.link, name: L.profileName(app.save),
-      team: { name: L.profileName(app.save), formation: mine.team.formation, players: mine.team.players.map((p) => ({ id: p.id, name: p.name, pos: p.pos, ovr: p.ovr })) },
+    const team = { name: L.profileName(app.save), formation: mine.team.formation, players: mine.team.players.map((p) => ({ id: p.id, name: p.name, pos: p.pos, ovr: p.ovr })) };
+    const common = {
+      name: L.profileName(app.save), team,
       seconds: app.fast === true ? 4 : undefined,   // the play-through tests play a few seconds
       onStart: (x) => this.onStart(x), onSnap: (s) => this.onSnap(s), onEnd: (r) => this.onEnd(r),
-    });
+    };
+    if (this.practice) {
+      // the computer's team: my own formation and strength, so the match is level
+      const rival = { name: '컴퓨터', formation: team.formation, players: team.players.map((p, i) => ({ id: `cpu${i}`, name: `컴퓨터 ${i + 1}`, pos: p.pos, ovr: p.ovr })) };
+      this.session = createPractice({ ...common, rival, rivalName: '컴퓨터' });
+    } else {
+      this.session = createSession({ ...common, role: this.role, link: params.link });
+    }
   }
 
   $(sel) { return this.root.querySelector(sel); }
@@ -205,7 +216,7 @@ class LiveScreen {
   draw() {
     const half = this.mine.half;
     this.root.innerHTML = `<div class="wrap lv">
-      <header class="view-head"><button type="button" data-act="quit" aria-label="경기 나가기">${ic('back', 22)}</button><h1>온라인 대전</h1><span class="en" aria-hidden="true">LIVE</span></header>
+      <header class="view-head"><button type="button" data-act="quit" aria-label="경기 나가기">${ic('back', 22)}</button><h1>${this.practice ? '컴퓨터와 연습' : '온라인 대전'}</h1><span class="en" aria-hidden="true">${this.practice ? 'PRACTICE' : 'LIVE'}</span></header>
       <div class="lv-board" role="status" aria-live="polite">
         <span class="lv-team is-home"><i class="lv-kit" style="background:${KITS[0]}" aria-hidden="true"></i><b id="lv-n0"></b></span>
         <span class="lv-score"><b class="num" id="lv-s0">0</b><i aria-hidden="true">:</i><b class="num" id="lv-s1">0</b></span>
@@ -214,7 +225,7 @@ class LiveScreen {
       </div>
       <div class="lv-stage" id="lv-stage">${pitchSVG()}
         <span class="lv-tag" id="lv-tag" hidden></span>
-        <p class="lv-banner" id="lv-banner">상대와 연결하는 중이에요</p>
+        <p class="lv-banner" id="lv-banner">${this.practice ? '준비' : '상대와 연결하는 중이에요'}</p>
       </div>
       <div class="lv-pad" id="lv-pad">
         <div class="lv-stick" id="lv-stick" role="application" aria-label="이동 스틱"><i class="lv-knob" id="lv-knob" aria-hidden="true"></i></div>
@@ -223,7 +234,8 @@ class LiveScreen {
           <button type="button" class="lv-btn is-b" id="lv-b">슛<small>태클</small></button>
         </div>
       </div>
-      <p class="lv-help" id="lv-help">이동 <b>방향키</b> 또는 <b>W A S D</b> · <b>스페이스</b> 짧게 누르면 패스, 길게 누르면 슛, 공이 없을 때는 태클. 공을 가진 선수, 공에 가장 가까운 선수를 내가 움직여요${half ? '. 베스트 XI라서 보상과 트로피가 절반이에요' : ''}.</p>
+      <p class="lv-help" id="lv-help">이동 <b>방향키</b> 또는 <b>W A S D</b> · <b>스페이스</b> 짧게 누르면 패스, 길게 누르면 슛, 공이 없을 때는 태클. 공을 가진 선수, 공에 가장 가까운 선수를 내가 움직여요${this.practice ? '. 연습이라 보상과 기록은 없어요' : half ? '. 베스트 XI라서 보상과 트로피가 절반이에요' : ''}.</p>
+      <div class="lv-end" id="lv-end" hidden><p class="lv-end-text" id="lv-end-text" role="status"></p><div class="lv-end-btns"><button type="button" class="btn btn-primary" data-act="again">다시 연습</button><button type="button" class="btn btn-ghost" data-act="back">온라인 대전으로</button></div></div>
     </div>`;
     const svg = this.$('.lv-actors');
     this.nodes = Array.from(svg.querySelectorAll('.lv-p'));
@@ -278,7 +290,13 @@ class LiveScreen {
     stick.onpointercancel = up;
     this.$('#lv-a').onpointerdown = (e) => { this.press.a += 1; e.preventDefault(); this.push(); };
     this.$('#lv-b').onpointerdown = (e) => { this.press.b += 1; e.preventDefault(); this.push(); };
-    this.root.onclick = (e) => { if (e.target.closest('[data-act="quit"]')) this.quit(); };
+    this.root.onclick = (e) => {
+      const b = e.target.closest('[data-act]');
+      if (!b) return;
+      if (b.dataset.act === 'quit') this.quit();
+      else if (b.dataset.act === 'again') this.app.go('live', { practice: true, at: this.at });
+      else if (b.dataset.act === 'back') this.app.go('stadium', { tab: 'online' });
+    };
   }
 
   /**
@@ -314,9 +332,11 @@ class LiveScreen {
   onStart({ teams, names, len }) {
     this.len = len;
     const app = this.app;
-    const r = G.startLiveDuel(app.save, this.at, app.now());   // the match counts from here
-    if (!r.ok) { this.session.leave(); return; }
-    try { app.store.save(app.save); } catch (err) { console.error('[live] store.save', err); }
+    if (!this.practice) {
+      const r = G.startLiveDuel(app.save, this.at, app.now());   // the match counts from here
+      if (!r.ok) { this.session.leave(); return; }
+      try { app.store.save(app.save); } catch (err) { console.error('[live] store.save', err); }
+    }
     this.started = true;
     this.teams = teams;
     this.names = names;
@@ -441,7 +461,7 @@ class LiveScreen {
 
   async quit() {
     if (this.ended) return;
-    const ok = !this.started || await this.app.confirm({ title: '경기를 나갈까요?', text: '지금 나가면 이 경기는 패배로 기록돼요.', ok: '나가기', cancel: '계속하기', danger: true });
+    const ok = this.practice || !this.started || await this.app.confirm({ title: '경기를 나갈까요?', text: '지금 나가면 이 경기는 패배로 기록돼요.', ok: '나가기', cancel: '계속하기', danger: true });
     if (!ok || this.ended) return;
     this.session.leave();
   }
@@ -451,6 +471,22 @@ class LiveScreen {
     if (this.ended) return;
     this.ended = true;
     const app = this.app;
+    if (this.practice) {
+      // a 연습 changes nothing: its score stays on the screen with two ways on
+      if (r.reason === 'quit') { this.later(() => { if (this.root.isConnected) app.go('stadium', { tab: 'online' }); }, 0); return; }
+      const mine = r.score[0], theirs = r.score[1];
+      const word = mine > theirs ? '승리' : mine < theirs ? '패배' : '무승부';
+      const box = this.$('#lv-end'), text = this.$('#lv-end-text');
+      if (text) text.textContent = `연습 종료 · ${mine} : ${theirs} ${word}. 연습이라 보상과 기록은 없어요.`;
+      if (box) box.hidden = false;
+      const pad = this.$('#lv-pad'), help = this.$('#lv-help');
+      if (pad) pad.hidden = true;
+      if (help) help.hidden = true;
+      this.sfx(mine > theirs ? 'record' : 'stop');
+      const first = this.$('#lv-end .btn');
+      if (first) { try { first.focus({ preventScroll: true }); } catch (err) { /* ignore */ } }
+      return;
+    }
     if (!r.started || !this.started) {
       if (r.reason !== 'quit') app.toast('경기를 시작하지 못했어요. 상대와 연결이 끊겼어요', { kind: 'bad' });
       this.later(() => { if (this.root.isConnected) app.go('stadium', { tab: 'online' }); }, 50);
@@ -494,7 +530,7 @@ class LiveScreen {
       this.ended = true;
       const wasStarted = this.started;
       try { this.session.destroy(); } catch (err) { /* gone */ }
-      if (wasStarted) {
+      if (wasStarted && !this.practice) {
         const head = this.snaps.length ? this.snaps[this.snaps.length - 1].s : null;
         this.settle({ teams: this.teams, score: head ? head.sc : [0, 0], goals: head ? head.g : [] }, 'loss');
         try { this.app.commit(); } catch (err) { console.error('[live] commit', err); }
@@ -510,7 +546,9 @@ export const liveView = {
   id: 'live',
   render(root, params, app) {
     if (screen) { screen.destroy(); screen = null; }
-    const ok = params && params.link && params.link.open && params.rival && G.liveDuelTeam(app.save, params.at).ok;
+    const ok = params && (params.practice
+      ? G.practiceTeam(app.save, params.at).ok
+      : params.link && params.link.open && params.rival && G.liveDuelTeam(app.save, params.at).ok);
     if (!ok) {
       // nothing to play (a reload, a link that closed on the way): back to the 온라인 대전 tab
       try { if (params && params.link) params.link.close(); } catch (err) { /* gone */ }

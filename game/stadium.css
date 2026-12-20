@@ -128,6 +128,7 @@
 .st-card-body { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px 14px; flex: 1 1 auto; }
 .st-card-body h3 { font: 900 22px/1.15 var(--f-display); color: var(--paper); }
 .st-card-lg { margin: 0; color: var(--muted); font-size: 13px; font-weight: 700; }
+.st-card-note { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.5; }
 .st-kv { margin: 0; display: grid; gap: 4px; }
 .st-kv > div { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 26px; }
 .st-kv dt { color: var(--muted); font-size: 14px; font-weight: 700; }

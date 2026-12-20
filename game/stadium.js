@@ -248,7 +248,7 @@ function onPrizesHTML(prizes, won = -1) {
 }
 
 /** 온라인 대전: one match against another account's 베스트 XI. offer = G.duelOffer(half); `loading` = a rival is being looked for. */
-function duelHTML(offer, hasTeam, half, loading) {
+function duelHTML(offer, hasTeam, half, loading, canPractice) {
   let go;
   if (loading) go = '<button type="button" id="st-duel-go" class="btn btn-primary st-go" disabled><span>상대를 찾는 중</span></button>';
   else if (!hasTeam) go = '<button type="button" id="st-duel-go" class="btn btn-primary st-go" disabled aria-describedby="st-team-note"><span>상대 찾기</span></button>';
@@ -262,6 +262,8 @@ function duelHTML(offer, hasTeam, half, loading) {
       <div><dt>패배</dt><dd>트로피 <b class="num">−${esc(fmt(offer.lose))}</b></dd></div>
     </dl>
     ${go}
+    <button type="button" id="st-practice" class="btn btn-ghost st-go"${canPractice ? ' data-act="practice"' : ' disabled'}><span>컴퓨터와 연습</span></button>
+    <p class="st-card-note">연습은 같은 경기를 컴퓨터와 해 보는 것이라 보상과 기록이 없어요.</p>
   </article>`;
 }
 
@@ -504,7 +506,7 @@ class Screen {
     const onRun = G.onlineRun(save);
     let body;
     if (this.tab === 'online') {
-      body = `<div class="st-cups st-online">${duelHTML(G.duelOffer(half), hasTeam, half, this.duelLoading)}${onRun ? '' : onlineIntroHTML(G.onlineOffer(save, half), hasTeam, half, this.onLoading)}</div>
+      body = `<div class="st-cups st-online">${duelHTML(G.duelOffer(half), hasTeam, half, this.duelLoading, G.practiceTeam(save, this.team().cur ? this.team().cur.at : G.BESTXI_AT).ok)}${onRun ? '' : onlineIntroHTML(G.onlineOffer(save, half), hasTeam, half, this.onLoading)}</div>
         ${onRun ? onlineRunHTML(onRun) : ''}
         <p class="st-hint">온라인 대전과 온라인 토너먼트의 상대는 다른 플레이어가 만든 베스트 XI예요. 상대가 접속해 있지 않아도 되고, 경기는 내 화면에서 진행돼요. 온라인 토너먼트는 참가할 때 대진표를 만들고, 플레이어가 모자란 자리는 연구실 팀이 채워요. 이길 때마다 코인과 트로피를 받고, 지면 거기서 끝나요. 비기면 승부차기로 가요.</p>`;
     } else if (this.tab === 'friendly') {
@@ -554,6 +556,7 @@ class Screen {
       case 'round': this.round(); return;
       case 'online': this.enterOnline(); return;
       case 'duel': this.duel(); return;
+      case 'practice': this.practice(); return;
       case 'oround': this.onlineRound(); return;
       case 'friendly': this.friendly(b.dataset.id); return;
       case 'friends': this.sfx('click'); this.flush(); this.app.go('friends'); return;
@@ -755,8 +758,13 @@ class Screen {
       const rival = G.duelRival(online, cur.power, Math.random);
       if (!this.res) this.draw();
       if (!rival) {
-        this.sfx('error');
-        app.toast(G.duelRival(pool, cur.power, Math.random) ? '지금 접속 중인 상대가 없어요. 잠시 뒤에 다시 찾아 주세요' : '대전할 다른 플레이어의 베스트 XI가 아직 없어요', { kind: 'bad' });
+        // nobody to play: a 연습 against the computer instead (the user's "다른 플레이어가 없으면 컴퓨터랑 연습하기도 지원하게")
+        const go = await app.confirm({
+          title: G.duelRival(pool, cur.power, Math.random) ? '지금 접속 중인 상대가 없어요' : '대전할 다른 플레이어가 아직 없어요',
+          text: '대신 컴퓨터와 연습할까요? 같은 경기를 컴퓨터와 해 보는 것이라 보상과 기록은 없어요.',
+          ok: '컴퓨터와 연습', cancel: '닫기',
+        });
+        if (go && this.root.isConnected && !this.dead) this.practice();
         return;
       }
       const offer = G.duelOffer(!!cur.bestxi);
@@ -785,6 +793,17 @@ class Screen {
     } finally {
       this.busy = false;
     }
+  }
+
+  /** 연습: the hand-played match against the computer (live.js). Nothing is counted or used up. */
+  practice() {
+    const app = this.app;
+    const { cur } = this.team();
+    const at = cur ? cur.at : G.BESTXI_AT;
+    const t = G.practiceTeam(app.save, at);
+    if (!t.ok) { this.sfx('error'); app.toast(t.reason, { kind: 'bad' }); return; }
+    this.sfx('click');
+    app.go('live', { practice: true, at: t.team.at });
   }
 
   onlineRound() {

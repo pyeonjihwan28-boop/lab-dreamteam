@@ -108,6 +108,10 @@
 .lv-btn.is-a { background: #fff; }
 .lv-btn.is-b { background: var(--green); margin-bottom: 26px; }
 .lv-btn:active { transform: scale(.94); }
+.lv-pad[hidden], .lv-help[hidden], .lv-end[hidden] { display: none; }
+.lv-end { display: grid; gap: 12px; justify-items: center; width: 100%; max-width: 560px; padding: 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel); }
+.lv-end-text { margin: 0; text-align: center; font: 800 16px/1.5 var(--f-body); }
+.lv-end-btns { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
 .lv-help { max-width: 760px; margin: 0; text-align: center; font-size: 14px; line-height: 1.6; color: var(--muted, #b3b3b3); }
 .lv-help b { color: var(--text, #fff); }
 @media (pointer: coarse), (hover: none) {

@@ -430,3 +430,59 @@ export function createSession(o = {}) {
     get over() { return over; },
   };
 }
+
+/* ------------------------------------------------------------------ a match against the computer */
+
+/**
+ * 연습: the same match in one browser, the away side played by the computer (live-sim's own player). Nothing
+ * travels anywhere. o = { team, name, rival (the computer's team), rivalName, seed?, seconds?, timers?,
+ * onStart, onSnap, onEnd }: the same calls as createSession's host (onEnd reason 'full' | 'quit').
+ */
+export function createPractice(o = {}) {
+  const timers = o.timers || realTimers();
+  const teams = [liveTeam(o.team), liveTeam(o.rival)];
+  const names = [cleanLabel(o.name, 16) || '플레이어', cleanLabel(o.rivalName, 16) || '컴퓨터'];
+  const call = (fn, ...args) => { if (typeof fn === 'function') { try { fn(...args); } catch (err) { console.error('[live-net] practice', err); } } };
+  const seed = Number.isFinite(Number(o.seed)) ? Number(o.seed) : Math.floor(Math.random() * 2 ** 31);
+  const st = createMatch({ home: teams[0], away: teams[1], seed, ai: [false, true], seconds: o.seconds });
+  let input = { mx: 0, my: 0, a: 0, b: 0 };
+  let over = false, loop = 0, startT = 0, acc = 0, lastTime = 0, last = null;
+
+  function finish(reason) {
+    if (over) return;
+    over = true;
+    if (loop) timers.clearInterval(loop);
+    if (startT) timers.clearTimeout(startT);
+    const sc = last ? last.sc : [0, 0];
+    call(o.onEnd, { started: true, reason, me: 0, teams, names, score: [sc[0] | 0, sc[1] | 0], goals: last ? last.g : [] });
+  }
+  function tick() {
+    const now = timers.now();
+    acc += Math.min(250, now - lastTime);
+    lastTime = now;
+    const dt = 1000 / TICK_HZ;
+    let n = 0;
+    while (acc >= dt && n < 5 && st.phase !== 'over') { acc -= dt; n += 1; step(st, [input, null]); }
+    if (acc > dt * 5) acc = 0;
+    if (!n) return;
+    last = snapOf(st);
+    call(o.onSnap, last);
+    if (st.phase === 'over') finish('full');
+  }
+  // the caller gets its handle first, then the match begins
+  startT = timers.setTimeout(() => {
+    startT = 0;
+    if (over) return;
+    call(o.onStart, { teams, names, me: 0, len: st.len });
+    lastTime = timers.now();
+    loop = timers.setInterval(tick, Math.round(500 / TICK_HZ));
+  }, 0);
+
+  return {
+    role: 'host', me: 0,
+    setInput(i) { input = readInputMsg(i); },
+    leave() { finish('quit'); },
+    destroy() { o.onEnd = null; finish('quit'); },
+    get over() { return over; },
+  };
+}
