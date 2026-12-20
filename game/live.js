@@ -10,7 +10,10 @@
 // The match itself is live-sim.js; who runs it and how it travels is live-net.js. This file draws the newest
 // pictures (a little behind, sliding from one to the next, so the screen is smooth although pictures come 15 or
 // 30 times a second) and reads the keyboard and the touch controls:
-//   move  방향키 or W A S D / the stick          패스·태클  J or Z / the 패스 button          슛·태클  K, X or space / the 슛 button
+//   move  방향키 or W A S D / the stick
+//   space  everything else (the user's "패스 슈팅 다 스페이스로", "그리고 수비도 스페이스", 2026-12-20): with the ball a short
+//          press passes and a press held for HOLD_MS shoots; without the ball a press tackles
+//   (J or Z still pass / tackle and K or X still shoot / tackle; a touch screen has the 패스 and 슛 buttons)
 // The match counts from the kick-off (league.startLiveDuel). Full time settles it (league.finishLiveDuel) and the
 // result shows on the 경기장 screen. Leaving in the middle is a defeat; the other player leaving is a win; a line
 // that breaks ends it at the score so far.
@@ -144,7 +147,9 @@ export function pitchSVG() {
 
 const KEY_DIR = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1], KeyA: [-1, 0], KeyD: [1, 0], KeyW: [0, -1], KeyS: [0, 1] };
 const KEY_A = ['KeyJ', 'KeyZ'];
-const KEY_B = ['KeyK', 'KeyX', 'Space'];
+const KEY_B = ['KeyK', 'KeyX'];
+/** Space held this long with the ball is a shot; let go sooner it is a pass (ms). */
+export const HOLD_MS = 220;
 
 class LiveScreen {
   constructor(root, params, app) {
@@ -163,6 +168,8 @@ class LiveScreen {
     this.prev = null;
     this.raf = 0;
     this.timers = [];
+    this.spaceDown = false;
+    this.spaceT = 0;
     this.started = false;
     this.ended = false;
     this.settled = false;
@@ -208,7 +215,7 @@ class LiveScreen {
           <button type="button" class="lv-btn is-b" id="lv-b">슛<small>태클</small></button>
         </div>
       </div>
-      <p class="lv-help" id="lv-help">이동 <b>방향키</b> 또는 <b>W A S D</b> · 패스와 태클 <b>J</b> · 슛과 태클 <b>K</b> 또는 <b>스페이스</b>. 공을 가진 선수, 공에 가장 가까운 선수를 내가 움직여요${half ? '. 베스트 XI라서 보상과 트로피가 절반이에요' : ''}.</p>
+      <p class="lv-help" id="lv-help">이동 <b>방향키</b> 또는 <b>W A S D</b> · <b>스페이스</b> 짧게 누르면 패스, 길게 누르면 슛, 공이 없을 때는 태클. 공을 가진 선수, 공에 가장 가까운 선수를 내가 움직여요${half ? '. 베스트 XI라서 보상과 트로피가 절반이에요' : ''}.</p>
     </div>`;
     const svg = this.$('.lv-pitch');
     this.nodes = Array.from(svg.querySelectorAll('.lv-p'));
@@ -229,11 +236,12 @@ class LiveScreen {
       if (t && t.closest && t.closest('input, textarea, select, dialog')) return;
       const down = e.type === 'keydown';
       if (KEY_DIR[e.code]) { if (down) this.keys.add(e.code); else this.keys.delete(e.code); e.preventDefault(); this.push(); return; }
+      if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) this.space(down); return; }
       if (!down || e.repeat) { if (KEY_A.includes(e.code) || KEY_B.includes(e.code)) e.preventDefault(); return; }
       if (KEY_A.includes(e.code)) { this.press.a += 1; e.preventDefault(); this.push(); }
       else if (KEY_B.includes(e.code)) { this.press.b += 1; e.preventDefault(); this.push(); }
     };
-    this.onBlur = () => { this.keys.clear(); this.stick.mx = 0; this.stick.my = 0; this.stick.id = null; this.push(); };
+    this.onBlur = () => { this.keys.clear(); this.stick.mx = 0; this.stick.my = 0; this.stick.id = null; if (this.spaceT) { clearTimeout(this.spaceT); this.spaceT = 0; } this.spaceDown = false; this.push(); };
     doc.addEventListener('keydown', this.onKey);
     doc.addEventListener('keyup', this.onKey);
     this.win.addEventListener('blur', this.onBlur);
@@ -263,6 +271,25 @@ class LiveScreen {
     this.$('#lv-a').onpointerdown = (e) => { this.press.a += 1; e.preventDefault(); this.push(); };
     this.$('#lv-b').onpointerdown = (e) => { this.press.b += 1; e.preventDefault(); this.push(); };
     this.root.onclick = (e) => { if (e.target.closest('[data-act="quit"]')) this.quit(); };
+  }
+
+  /**
+   * The space key does everything but running. Without the ball: a tackle at once. With the ball: let go within
+   * HOLD_MS it is a pass (sent when the key comes up), still down after HOLD_MS it is a shot (sent then).
+   */
+  space(down) {
+    if (down) {
+      if (this.spaceDown) return;
+      this.spaceDown = true;
+      const head = this.snaps.length ? this.snaps[this.snaps.length - 1].s : null;
+      const mine = !!head && head.b[2] === head.ctl[this.me];
+      if (!mine) { this.press.a += 1; this.push(); return; }
+      this.spaceT = setTimeout(() => { this.spaceT = 0; if (this.spaceDown) { this.press.b += 1; this.push(); } }, HOLD_MS);
+      return;
+    }
+    if (!this.spaceDown) return;
+    this.spaceDown = false;
+    if (this.spaceT) { clearTimeout(this.spaceT); this.spaceT = 0; this.press.a += 1; this.push(); }
   }
 
   /** What I press right now, to the match. */
@@ -436,6 +463,7 @@ class LiveScreen {
     this.raf = 0;
     for (const t of this.timers) clearTimeout(t);
     this.timers = [];
+    if (this.spaceT) { clearTimeout(this.spaceT); this.spaceT = 0; }
     doc.removeEventListener('keydown', this.onKey);
     doc.removeEventListener('keyup', this.onKey);
     this.win.removeEventListener('blur', this.onBlur);

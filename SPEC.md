@@ -833,8 +833,10 @@ the bonus penalty, `#st-pk-0/1/2` 왼쪽 / 가운데 / 오른쪽); every kick is
   hold the formation and one closes the ball down, the keepers play by themselves. With the ball: 패스 (to the
   team-mate the stick points at) and 슛 (the stick picks the corner); without it both buttons tackle. No throw-ins
   or corners: the ball comes back off the boards. OVR makes a player a little faster, his shot harder and truer,
-  his tackle and his keeping surer. Keys: 방향키 / W A S D, J or Z (패스·태클), K, X or space (슛·태클); touch: a stick and two
-  buttons (shown for coarse pointers).
+  his tackle and his keeping surer. Keys: 방향키 / W A S D to run and **space for everything else** (the user's "패스
+  슈팅 다 스페이스로", "그리고 수비도 스페이스", 2026-12-20): with the ball a short press passes and a press held for
+  `HOLD_MS` (220 ms) shoots; without the ball a press tackles. J / Z and K / X still work as 패스·태클 and 슛·태클.
+  Touch: a stick and two buttons (shown for coarse pointers).
 - **What counts.** From the kick-off the match is noted in the save (`league.dl`, `league.startLiveDuel`). Full time
   settles it like the former 대전 (`league.finishLiveDuel`: 승 coins 100 and 트로피 15, 패 트로피 −10, half for the
   베스트 XI, a drafted team used up; a draw changes nothing) and the result shows on the 경기장 screen
