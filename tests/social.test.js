@@ -497,7 +497,7 @@ test('배경음: starts when the page opens (a refusing browser at the first pre
   x.listeners.pointerdown();
   assert.equal(b.state(), 'playing');
   assert.deepEqual([x.made[0].loop, x.made[0].src, x.made[0].volume], [true, 'bgm.mp3', BGM_VOLUME]);
-  assert.equal(BGM_VOLUME, 0.35);
+  assert.equal(BGM_VOLUME, 0.26);
   on = false; b.sync();
   assert.equal(b.state(), 'paused');
   on = true; b.sync();

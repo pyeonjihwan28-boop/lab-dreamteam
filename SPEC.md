@@ -1362,8 +1362,8 @@ restate them differently here), DEC-0011 and DEC-0015; this section says how the
   and of the fresh fetch (`tools/stamp-version.mjs` `MEDIA_RE`). The player tries `bgm.mp3`, then `bgm.mp3.mp3`
   (`BGM_FILES`; the user's "노래 안나오는 문제", 2026-12-20: a Windows upload carried the double ending, and
   renaming it on GitHub's website left a 2-byte `bgm.mp3`), so the song plays under either name. Levels (the user's "전체 소리 더 크게
-  들리게", 2026-12-20): the music plays at `BGM_VOLUME` 0.35 and the synth master is `SFX_MASTER` 0.5
-  (0.3 and 0.45 at first, 0.6 and 0.9 after "더 크게", 0.45 and 0.65 at the user's "소리 좀 줄여", then this at "좀만 더줄여 소리" the same day; the compressor after the master keeps overlapping voices from clipping). The one-file build and the claude.ai page have
+  들리게", 2026-12-20): the music plays at `BGM_VOLUME` 0.26 and the synth master is `SFX_MASTER` 0.38
+  (0.3 and 0.45 at first, 0.6 and 0.9 after "더 크게", 0.45 and 0.65 at the user's "소리 좀 줄여", 0.35 and 0.5 at "좀만 더줄여 소리", then this at "더 줄이기" the same day; the compressor after the master keeps overlapping voices from clipping). The one-file build and the claude.ai page have
   no music file.
 - **카드 가치 4분의 1** (the user's "카드의 가치 측정을 너무 높게 하는 경향이 잇어", 2026-12-20: first half, our call;
   then their "더 낮추기" to our question: a quarter, our call again): `TRADE_PRICE.value = 0.25`, the 기준가 of
