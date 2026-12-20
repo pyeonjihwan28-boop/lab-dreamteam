@@ -608,7 +608,7 @@ test('draft flow: startDraft / spin / pick / reroll / abandon preconditions', ()
   // the first spin and these 200 were all paid: the 300 coins ran out on the way, and each time the spin
   // was refused until more coins came
   assert.deepEqual([s.coins, s.current.spinSpent], [300 + given - 201 * L.SPIN_COST, 201 * L.SPIN_COST]);
-  assert.ok(refused > 0, `out of coins ${refused} times`);
+  assert.equal(refused > 0, L.SPIN_COST > 0, `out of coins ${refused} times (never, now that spins are free)`);
   assert.equal(s.metrics.spinCoins, s.current.spinSpent, 'metrics.spinCoins = the coins paid for spins');
   assert.equal(s.stats.coinsEarned, 0, 'spending is not earning');
   const filledSlot = open[0];
@@ -732,7 +732,7 @@ test('3,000 bot drafts over all formations and modes: valid rolls, no soft-lock,
       if (mode === 'mom') save.inv.mom += 1;
       // (the coins never change the draw: the same rng calls whatever the purse)
       if (purse === 'broke') save.coins = 0;
-      if (purse === 'low') save.coins = (k + 3 * d) % (7 * L.SPIN_COST);
+      if (purse === 'low') save.coins = (k + 3 * d) % 70;
       const now = day(2026, 12, 17 + Math.floor(d / 3), 12);
       const bx = L.bestXIView(save);
       const before = {
@@ -920,7 +920,7 @@ test('3,000 bot drafts over all formations and modes: valid rolls, no soft-lock,
   // still gains coins from a draft; a player without coins gets no spin (refused, never free)
   const S2 = SIM.spin;
   assert.equal(S2.paid, 7 * SIM.drafts, 'one paid spin of the spin button per pick');
-  assert.ok(S2.refused > 0 && S2.rerolls > 0, `refused spins ${S2.refused}, rerolls ${S2.rerolls}`);
+  assert.ok((S2.refused > 0) === (L.SPIN_COST > 0) && S2.rerolls > 0, `refused spins ${S2.refused}, rerolls ${S2.rerolls}`);
   assert.ok(S2.spent.broke.length > 0 && S2.spent.low.length > 0, 'broke and short drafts happened');
   const netMean = mean(S2.net.normal);
   assert.ok(netMean > 0, `net coins per draft after spin costs ${netMean.toFixed(1)} (a draft must stay worth it)`);
@@ -1135,33 +1135,25 @@ function pickBot(save) {
   return res;
 }
 
-test('spin costs: SPIN_COST a spin (MOM-ticket spins too), no spin below it (never free); refused spins and rerolls cost nothing; the draw stays the same', () => {
-  // the lead's decision of 2026-12-18: a draft of 7 spins costs 70 and pays about 174 on average
-  assert.equal(L.SPIN_COST, 10);
-  const C = L.SPIN_COST;
-  // spinCost: the next spin's price; short when the player has fewer coins than SPIN_COST (then there is
-  // no spin: the user's "이거 무료 하지마" of 2026-12-19 took the free spin away); never throws
+test('spins are free (the user\'s "스핀할떄 돈 안들게", 2026-12-20): no price, no refusal for coins, the draw stays the same', () => {
+  assert.equal(L.SPIN_COST, 0);
   const withCoins = (coins) => ({ ...L.newSave(), coins });
-  assert.deepEqual(L.spinCost(withCoins(300)), { cost: C, short: false });
-  assert.deepEqual(L.spinCost(withCoins(C)), { cost: C, short: false }, 'exactly SPIN_COST coins: enough');
-  assert.deepEqual(L.spinCost(withCoins(C - 1)), { cost: C, short: true }, 'one coin short');
-  assert.deepEqual(L.spinCost(withCoins(0)), { cost: C, short: true });
   const boom = Object.defineProperty({}, 'coins', { get() { throw new Error('boom'); }, enumerable: true });
   const revoked = Proxy.revocable({}, {});
   revoked.revoke();
-  for (const junk of [null, undefined, 7, 'x', [], {}, { coins: '300' }, { coins: NaN }, boom, revoked.proxy]) {
-    assert.deepEqual(L.spinCost(junk), { cost: C, short: true }, typeof junk);
+  // spinCost: nothing to pay and never short, whatever the purse or the junk it is asked about
+  for (const x of [withCoins(300), withCoins(0), null, undefined, 7, 'x', [], {}, { coins: '300' }, { coins: NaN }, boom, revoked.proxy]) {
+    assert.deepEqual(L.spinCost(x), { cost: 0, short: false }, typeof x);
   }
 
-  // a spin with enough coins costs exactly SPIN_COST: current.spinSpent and metrics.spinCoins count it,
-  // stats.coinsEarned does not (spending is not earning)
+  // a spin takes no coins, with 300 or with none; nothing is booked as spent
   const s = L.newSave();
   L.startDraft(s, '321', TODAY);
   const roll = L.spin(s, {}, seeded(5));
   assert.ok(roll && roll.cards.length === 4);
-  assert.deepEqual([s.coins, s.current.spinSpent, s.metrics.spinCoins, s.stats.coinsEarned], [300 - C, C, C, 0]);
+  assert.deepEqual([s.coins, s.current.spinSpent, s.metrics.spinCoins, s.stats.coinsEarned], [300, 0, 0, 0]);
 
-  // a refused spin changes nothing at all: no coins, no spinSpent, no metrics, no ticket
+  // a spin refused for another reason still changes nothing at all
   const noTicket = L.newSave();
   L.startDraft(noTicket, '321', TODAY);
   const complete = L.newSave();
@@ -1184,42 +1176,25 @@ test('spin costs: SPIN_COST a spin (MOM-ticket spins too), no spin below it (nev
     assert.deepEqual(save, before, `${name}: nothing changes`);
   }
 
-  // rerolls never cost coins (the free reroll, then a ticket), with or without coins for a spin
+  // rerolls cost no coins either (the free reroll, then a ticket)
   s.inv.reroll = 1;
   assert.ok(L.reroll(s, seeded(7), TODAY));
   s.coins = 0;
   assert.ok(L.reroll(s, seeded(8), TODAY));
-  assert.deepEqual([s.coins, s.current.spinSpent, s.metrics.spinCoins, s.current.freeRerolls, s.inv.reroll, s.current.spins], [0, C, C, 0, 0, 3]);
+  assert.deepEqual([s.coins, s.current.spinSpent, s.current.freeRerolls, s.inv.reroll, s.current.spins], [0, 0, 0, 0, 3]);
 
-  // with fewer coins than SPIN_COST there is no spin, and nothing changes; with the coins it goes on
+  // with no coins at all the draft goes on; a MOM-ticket spin takes its ticket and nothing else
   pickBot(s);
-  s.coins = C - 1;
-  assert.deepEqual(L.spinCost(s), { cost: C, short: true });
-  const shortBefore = clone(s);
-  assert.equal(L.spin(s, {}, seeded(9)), null, 'one coin short: refused, not free');
-  assert.deepEqual(s, shortBefore, 'nothing changes');
-  s.coins = C;
-  assert.ok(L.spin(s, {}, seeded(9)));
-  assert.deepEqual([s.coins, s.current.spinSpent, s.metrics.spinCoins], [0, 2 * C, 2 * C]);
-
-  // a MOM-ticket spin pays SPIN_COST and its ticket; with too few coins it is refused and keeps the ticket
+  assert.ok(L.spin(s, {}, seeded(9)), 'a spin with 0 coins');
   pickBot(s);
-  s.coins = C;
   const m1 = L.spin(s, { mom: true }, seeded(10));
   assert.ok(m1 && m1.mom);
-  assert.deepEqual([s.coins, s.inv.mom, s.current.spinSpent], [0, 0, 3 * C]);
-  pickBot(s);
-  s.inv.mom = 1;
-  const momBefore = clone(s);
-  assert.equal(L.spin(s, { mom: true }, seeded(11)), null, 'no coins: no MOM spin either');
-  assert.deepEqual(s, momBefore, 'the ticket stays');
-  assert.deepEqual([s.metrics.spinCoins, s.stats.coinsEarned], [3 * C, 0]);
+  assert.deepEqual([s.coins, s.inv.mom, s.current.spinSpent, s.metrics.spinCoins], [0, 0, 0, 0]);
 
-  // the price never touches the draw (same rng calls, same odds): a whole draft on one rng shows the
-  // same cards spin after spin with many coins or with exactly enough - plain, charm and MOM-ticket spins
+  // the purse never touches the draw (same rng calls, same odds): plain, charm and MOM-ticket spins
   for (const mode of ['normal', 'charm', 'mom']) {
     for (let seed = 1; seed <= 20; seed++) {
-      const drafts = [300, 7 * C].map((coins) => {
+      const drafts = [300, 0].map((coins) => {
         const x = L.newSave();
         x.coins = coins;
         if (mode === 'charm') x.inv.charm = 1;
@@ -1231,7 +1206,7 @@ test('spin costs: SPIN_COST a spin (MOM-ticket spins too), no spin below it (nev
           rolls.push(L.spin(x, { mom: mode === 'mom' }, rng));
           pickBot(x);
         }
-        assert.deepEqual([x.coins, x.current.spinSpent], [coins - 7 * C, 7 * C], `${mode} ${seed} from ${coins} coins`);
+        assert.deepEqual([x.coins, x.current.spinSpent], [coins, 0], `${mode} ${seed} from ${coins} coins`);
         return rolls;
       });
       assert.deepEqual(drafts[0], drafts[1], `${mode} ${seed}: the same 7 packs`);
@@ -1239,79 +1214,42 @@ test('spin costs: SPIN_COST a spin (MOM-ticket spins too), no spin below it (nev
   }
 });
 
-test('spin costs over a whole draft: current.spinSpent and result.spinSpent add up, a draft waits when the coins run out, the reward is paid in full', () => {
-  const C = L.SPIN_COST;
+test('free spins over a whole draft: a draft from 0 coins finishes, nothing is spent, the reward is paid in full', () => {
   const rng = seeded(21);
-  const s = L.newSave();
-  s.coins = 2 * C + 5; // two spins' worth and a bit
-  L.startDraft(s, '321', TODAY);
-  const paid = [];
-  for (let r = 0; r < 7; r++) {
-    if (r === 4) {
-      // coins arrive mid-draft (the daily reward claimed between two picks): the spins pay again
-      const daily = L.claimDaily(s, TODAY);
-      assert.ok(daily.ok && daily.reward >= 3 * C, `daily reward ${daily.reward}`);
-    }
-    if (r === 2 || r === 3) {
-      // out of coins: the draft waits (no free spin) until one spin's worth comes from outside
-      assert.equal(L.spin(s, {}, rng), null, `spin ${r} with ${s.coins} coins: refused`);
-      s.coins += C;
-    }
-    const coins = s.coins;
-    assert.ok(L.spin(s, {}, rng), `spin ${r} with ${coins} coins`);
-    paid.push(coins - s.coins);
-    if (r === 2) {
-      const c = s.coins;
-      assert.ok(L.reroll(s, rng, TODAY), 'the free reroll');
-      assert.equal(s.coins, c, 'a reroll costs nothing');
-    }
-    assert.equal(s.current.spinSpent, sum(paid), `spinSpent after spin ${r}`);
-    pickBot(s);
-  }
-  assert.deepEqual(paid, [C, C, C, C, C, C, C], 'every spin is paid');
-  assert.equal(s.current.spins, 8, '7 spins and a reroll');
-  const coins = s.coins, earned = s.stats.coinsEarned;
-  const r = L.finishDraft(s, TODAY);
-  assert.equal(r.spinSpent, 7 * C);
-  assert.equal(r.total, sum(Object.values(r.coins)), 'the reward itself does not change');
-  assert.equal(s.coins, coins + r.total, 'the reward is paid in full; the spins were paid as they happened');
-  assert.equal(s.stats.coinsEarned, earned + r.total);
-  assert.equal(s.metrics.spinCoins, 7 * C);
-  assert.equal(Object.keys(r).at(-1), 'spinSpent', 'the new key comes last');
-  byteSame(L.migrate(clone(s)), s, 'a reload with the result');
-  byteSame(L.importCode(L.exportCode(s)), s, 'a backup code with the result');
-  // the penalty bonus is still the reward without the record bonus (spin costs do not shrink it)
-  const pk = L.penalty(s, 1, seq(0), TODAY); // the keeper dives left, the shot goes down the middle
-  assert.deepEqual([pk.goal, pk.bonus], [true, r.total - r.coins.record]);
-
-  // a draft from 0 coins: it starts, but no spin comes until there are coins (never free); with a
-  // draft's worth of coins it finishes and the reward is paid in full
   const z = L.newSave();
   z.coins = 0;
   L.startDraft(z, '312', TODAY);
-  assert.deepEqual(L.spinCost(z), { cost: C, short: true });
-  assert.equal(L.spin(z, {}, rng), null);
-  assert.deepEqual([z.coins, z.current.spins, z.current.spinSpent], [0, 0, 0]);
-  z.coins = 7 * C;
   for (let k = 0; k < 7; k++) {
-    assert.deepEqual(L.spinCost(z), { cost: C, short: false });
-    assert.ok(L.spin(z, {}, rng));
+    assert.ok(L.spin(z, {}, rng), `spin ${k} with 0 coins`);
+    if (k === 2) assert.ok(L.reroll(z, rng, TODAY), 'the free reroll');
+    assert.deepEqual([z.coins, z.current.spinSpent], [0, 0]);
     pickBot(z);
   }
-  const zr = L.finishDraft(z, TODAY);
-  assert.deepEqual([zr.spinSpent, z.coins, z.metrics.spinCoins], [7 * C, zr.total, 7 * C]);
+  assert.equal(z.current.spins, 8, '7 spins and a reroll');
+  const earned = z.stats.coinsEarned;
+  const r = L.finishDraft(z, TODAY);
+  assert.equal(r.spinSpent, 0);
+  assert.equal(r.total, sum(Object.values(r.coins)), 'the reward itself does not change');
+  assert.equal(z.coins, r.total, 'the reward is paid in full');
+  assert.equal(z.stats.coinsEarned, earned + r.total);
+  assert.equal(z.metrics.spinCoins, 0);
+  assert.equal(Object.keys(r).at(-1), 'spinSpent', 'the key stays last');
+  byteSame(L.migrate(clone(z)), z, 'a reload with the result');
+  byteSame(L.importCode(L.exportCode(z)), z, 'a backup code with the result');
+  const pk = L.penalty(z, 1, seq(0), TODAY); // the keeper dives left, the shot goes down the middle
+  assert.deepEqual([pk.goal, pk.bonus], [true, r.total - r.coins.record]);
 
-  // a new draft starts from 0; abandoning a draft gives no coins back (its spins were used)
-  L.startDraft(s, '222', TODAY);
-  assert.equal(s.current.spinSpent, 0);
-  assert.ok(L.spin(s, {}, rng));
-  const left = s.coins;
-  assert.equal(L.abandonDraft(s), true);
-  assert.equal(s.coins, left);
+  // a new draft starts from 0 spent; abandoning takes and gives no coins
+  L.startDraft(z, '222', TODAY);
+  assert.equal(z.current.spinSpent, 0);
+  assert.ok(L.spin(z, {}, rng));
+  const left = z.coins;
+  assert.equal(L.abandonDraft(z), true);
+  assert.equal(z.coins, left);
 });
 
-test('spin costs through migrate (reload / backup): current.spinSpent and result.spinSpent kept and validated, older saves get 0 / none', () => {
-  const C = L.SPIN_COST;
+test('spin costs from before 2026-12-20 through migrate: a draft keeps what it paid (at most 10 a spin), a result keeps its spinSpent', () => {
+  const OLD = 10; // what a spin cost until the user made spins free
   const rng = seeded(31);
   const s = L.newSave();
   L.startDraft(s, '231', TODAY);
@@ -1321,12 +1259,12 @@ test('spin costs through migrate (reload / backup): current.spinSpent and result
   pickBot(s);
   L.spin(s, {}, rng);
   assert.ok(L.reroll(s, rng, TODAY));
-  assert.deepEqual([s.current.spins, s.current.spinSpent], [4, 3 * C]);
-  for (const t of [L.migrate(clone(s)), L.importCode(L.exportCode(s))]) byteSame(t, s, 'a mid-draft reload / backup keeps spinSpent');
-  // a draft keeps an integer 0 .. spins x SPIN_COST (a reroll counts in spins but pays nothing)
+  assert.deepEqual([s.current.spins, s.current.spinSpent], [4, 0]);
+  for (const t of [L.migrate(clone(s)), L.importCode(L.exportCode(s))]) byteSame(t, s, 'a mid-draft reload / backup');
+  // a draft keeps an integer 0 .. spins x 10 (a draft begun while spins cost coins)
   for (const [v, want, why] of [
-    [undefined, 0, 'a draft from before spins cost coins'], [null, 0], ['x', 0], [true, 0], [-5, 0], [[30], 0], [12.7, 12],
-    [String(2 * C), 2 * C], [1e9, 4 * C, 'never more than every spin at full price'],
+    [undefined, 0, 'no key'], [null, 0], ['x', 0], [true, 0], [-5, 0], [[30], 0], [12.7, 12],
+    [String(2 * OLD), 2 * OLD], [3 * OLD, 3 * OLD, 'three paid spins stay booked'], [1e9, 4 * OLD, 'never more than every spin at the old price'],
   ]) {
     const t = clone(s);
     if (v === undefined) delete t.current.spinSpent; else t.current.spinSpent = v;
@@ -1337,16 +1275,21 @@ test('spin costs through migrate (reload / backup): current.spinSpent and result
   }
   const few = clone(s);
   few.current.spins = 1;
-  assert.equal(L.migrate(few).current.spinSpent, C, 'one spin: at most SPIN_COST');
-  // a reloaded draft goes on paying from there, and its result says what all its spins cost
-  const m = L.migrate(clone(s));
+  few.current.spinSpent = 99;
+  assert.equal(L.migrate(few).current.spinSpent, OLD, 'one spin: at most 10');
+  // a reloaded draft that paid 30 goes on for free, and its result says what it paid
+  const paid = clone(s);
+  paid.current.spinSpent = 3 * OLD;
+  const m = L.migrate(paid);
+  const coins = m.coins;
   pickBot(m);
   for (let k = 0; k < 4; k++) {
     assert.ok(L.spin(m, {}, rng));
     pickBot(m);
   }
+  assert.equal(m.coins, coins, 'the later spins are free');
   const r = L.finishDraft(m, TODAY);
-  assert.equal(r.spinSpent, 7 * C);
+  assert.equal(r.spinSpent, 3 * OLD);
   byteSame(L.migrate(clone(m)), m, 'a pending result with spinSpent');
   byteSame(L.importCode(L.exportCode(m)), m);
   // result.spinSpent: kept when stored as a number >= 0 (whole coins); junk and older results have none

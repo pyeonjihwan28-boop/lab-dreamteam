@@ -264,6 +264,11 @@ match edition: `6:0 승`, `1:1 무`, `2:5 패` (this lab's goals first).
   that fits; if the squad has none, choose another squad (≤ 50 tries), finally any fitting card
   from the whole DB. A spin can never soft-lock the draft.
   `roll = { squad, cards: [ids], mom: boolean }`, `spins += 1`. Saved: a reload shows the same cards.
+- **Spins are free since 2026-12-20 (the user's "스핀할떄 돈 안들게"): `SPIN_COST = 0`.** `spinCost` answers
+  `{ cost: 0, short: false }` for everything, `spin` takes no coins, and no screen names a price (the draft's
+  button, the lobby line and the formation picker all hide it for a price of 0). A draft begun while spins cost
+  coins keeps what it paid in `spinSpent` (migrate allows up to 10 a spin) and its result still shows it. What
+  follows is the rule as it stood before, kept for the history and for the day the price comes back.
 - Spin price (the user's rule of 2026-12-18, "스핀한번 하는데도 코인들게", DEC-0012): `SPIN_COST = 10`
   coins (logic.js, a balance knob: tests read it, never copy it) per spin of the reel. Every `spin()`
   pays it, a MOM-ticket spin too (the ticket and the coins); `reroll()` never costs coins (the free
@@ -1023,6 +1028,10 @@ restate them differently here), DEC-0011 and DEC-0015; this section says how the
     `inbox` is read interact / write interact: contributors to the page could read a box with their own code, and
     `from` cannot be proved there. The game says so in the chat screen and holds nothing but friend requests and
     chat lines there.
+  - 요청 취소 (the user's "친구 요청 취소도 되게", 2026-12-20): a request I sent shows a 요청 취소 button (profile,
+    순위표 row, and the 보낸 요청 list on the 친구 screen). `hub.cancelRequest` sends a `'can'` item to the other
+    box (only its owner may delete from it) and forgets the request in my save; the other game hides that
+    sender's requests up to the note's time and drops both. An answer already on its way is dropped on my side.
   - 공지 are part of the game's files (`notices.js`): a new one ships with an update; there is no admin screen.
 - **배경음** (the user's "이거 노래 배경음으로 나오게", 2026-12-20). `bgm.js` `startBgm`: on a web page it plays
   `game/bgm.mp3` on a loop at a low volume after the first press, follows 설정 > 배경음 (`settings.music`, on by
@@ -1030,6 +1039,10 @@ restate them differently here), DEC-0011 and DEC-0015; this section says how the
   the owner uploads their own (music they may use) into `game/`. Media files are left out of the version stamp
   and of the fresh fetch (`tools/stamp-version.mjs` `MEDIA_RE`). The one-file build and the claude.ai page have
   no music file.
+- **카드 가치 절반** (the user's "카드의 가치 측정을 너무 높게 하는 경향이 잇어", 2026-12-20; half is our call):
+  `TRADE_PRICE.value = 0.5`, the 기준가 of the 거래소 is half the scout price (times the star copies), so every 하한선
+  and 상한선 is half of what the next paragraph says. The 오늘의 스카우트 shop price is unchanged. Offers already on
+  the market keep their price.
 - **요구 금액의 하한선과 상한선** (the user's "거래소에서 요구 금액 카드별로 하한선과 상한선 설정되게", 2026-12-20;
   the numbers are our call). `logic.tradePriceRange(cardId, enh)` -> `{ min, max, base }`: the card's 기준가 is its
   오늘의 스카우트 price (`featuredPrice(ovr)`: OVR 85 = 1,500, x1.18 a point) times the copies its stars stand for when
@@ -1309,7 +1322,7 @@ export function usePick(save, cardId)                                // { ok, is
 export function clearNewIds(save, cardId?)                           // drop one NEW badge, or all
 export function setSetting(save, key, value)                         // 'sound' | 'fast' booleans, 'formation' id → true if applied
 export function startDraft(save, formationId, now)                   // current.spinSpent 0, startedAt = now ms, sawLegend false, freshIds [] (§3.6, §3.13b)
-export const SPIN_COST                                               // 10: coins one spin of the reel costs (§3.6; a balance knob, tests read it)
+export const SPIN_COST                                               // 0 since 2026-12-20 (was 10): coins one spin of the reel costs (§3.6; a balance knob, tests read it)
 export function spinCost(save)                                       // { cost: SPIN_COST, short }: short = save.coins < SPIN_COST (then spin() returns null; never free since 2026-12-19); never throws
 export function spin(save, { mom = false } = {}, rng)                // Roll | null; a roll has paid SPIN_COST from save.coins unless free (MOM spins too)
                                                                      // and added it to current.spinSpent; a refused spin (null) changes nothing
@@ -1881,7 +1894,7 @@ export function teamPower(save, formation, ids, twist = '')   // the strength th
 export function stadiumList(save)           // the nine stadiums with { open, why } for this save
 export function specialNow(save, now)       // the special stadium open now: { def, open, why, endsAt, left }
 export function currentSpecial(now)         // its definition only
-export function countdownText(ms)           // "1일 3시간", "42분"
+export function countdownText(ms)           // the two largest units of 일/시간/분/초: "1일 6시간", "6시간 10분", "9분 30초", "45초"; a zero second unit is left out (the user's rule of 2026-12-20). The lobby and the stadium tick once a second
 export function playStadium(save, at, id, rng = Math.random, now)   // { ok:false, why } or { ok:true, ...the whole result }
 export function cupList(save, now)          // the six cups with offers, lock, refresh price
 export function cupOffers(cupId, n = 0)     // the three prizes of set n

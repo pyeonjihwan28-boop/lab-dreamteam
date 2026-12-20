@@ -9,6 +9,9 @@
 //     A sends 'req' to B (and notes it: logic.noteRequestSent) -> B accepts: B adds A and sends 'acc' to A ->
 //     A's game sees the 'acc' for a request it sent and adds B. An 'acc' nobody asked for is dropped.
 //     Two requests that cross (each asked the other) make both friends at once.
+//     A takes the request back (the user's "친구 요청 취소도 되게", 2026-12-20): A forgets it and sends 'can';
+//     B's game hides and drops A's requests up to that moment. An answer that was already on its way to A is
+//     dropped there (nobody asked any more).
 //   Removing a friend is local: the other keeps me until they remove me; their messages are no longer shown.
 // - Chat is between friends only, one line of at most inbox.TEXT_MAX letters.
 // No DOM of its own: it tells the app (toast, lobby refresh) and its subscribers.
@@ -60,11 +63,12 @@ export function hubState(save = H.app ? H.app.save : null) {
   const byFrom = new Map();
   const byPeer = new Map();
   const seenIds = new Set();
+  const taken = takenBack(H.items);
   for (const it of [...H.items, ...H.local]) {
     if (seenIds.has(it.id)) continue;
     seenIds.add(it.id);
     if (it.k === 'req') {
-      if (L.isFriend(save, it.from)) continue;
+      if (L.isFriend(save, it.from) || it.t <= (taken.get(it.from) || 0)) continue;
       const cur = byFrom.get(it.from);
       if (cur) { cur.ids.push(it.id); if (it.t > cur.t) { cur.t = it.t; cur.name = it.name || cur.name; } } else byFrom.set(it.from, { from: it.from, name: it.name, t: it.t, ids: [it.id] });
     } else if (it.k === 'msg') {
@@ -89,6 +93,13 @@ export function hubState(save = H.app ? H.app.save : null) {
   return out;
 }
 
+/** sender -> the time of their newest 'can': their requests up to then were taken back. */
+function takenBack(items) {
+  const m = new Map();
+  for (const it of items) if (it.k === 'can' && it.t > (m.get(it.from) || 0)) m.set(it.from, it.t);
+  return m;
+}
+
 /** The messages with one friend, oldest first (empty when not a friend). */
 export function threadWith(peer, save = H.app ? H.app.save : null) {
   const t = hubState(save).threads.find((x) => x.peer === peer);
@@ -104,8 +115,15 @@ async function process(app, snap) {
   const save = app.save;
   const drop = [];
   let changed = false;
+  const taken = takenBack(snap.items);
   for (const it of snap.items) {
     if (H.handled.has(it.id)) continue;
+    if (it.k === 'can' || (it.k === 'req' && it.t <= (taken.get(it.from) || 0))) {
+      // a request taken back, and the note that says so: both go
+      H.handled.add(it.id);
+      drop.push(it.id);
+      continue;
+    }
     if (it.k === 'acc') {
       H.handled.add(it.id);
       drop.push(it.id);
@@ -139,7 +157,7 @@ async function process(app, snap) {
       if (it.k === 'msg' && !it.mine && L.isFriend(save, it.peer) && H.viewing !== it.peer && it.t > L.chatSeenAt(save, it.peer)) {
         app.toast(`${friendName(save, it.peer)}: ${Array.from(it.text).slice(0, 40).join('')}`, { kind: 'info', icon: 'info' });
         try { app.sfx('tick'); } catch (err) { /* ignore */ }
-      } else if (it.k === 'req' && !L.isFriend(save, it.from) && !L.isRequested(save, it.from)) {
+      } else if (it.k === 'req' && it.t > (taken.get(it.from) || 0) && !L.isFriend(save, it.from) && !L.isRequested(save, it.from)) {
         app.toast(`${it.name || '누군가'}님이 친구 요청을 보냈어요`, { kind: 'info', icon: 'info' });
       }
     }
@@ -198,6 +216,19 @@ export async function sendFriendRequest(app, target) {
   app.commit();
   tell();
   return { ok: true, text: `${name}님에게 친구 요청을 보냈어요` };
+}
+
+/** Takes back a request I sent: { ok, text }. The other game drops it when it next runs. */
+export async function cancelRequest(app, uid) {
+  const save = app.save;
+  if (!L.isRequested(save, uid)) return { ok: false, text: '보낸 요청을 찾지 못했어요' };
+  if (!H.inbox) return { ok: false, text: REASONS.none };
+  const r = await H.inbox.send(uid, 'can', { name: L.profileName(save) });
+  if (!r.ok) return { ok: false, text: why(r.reason) };
+  L.clearRequest(save, uid);
+  app.commit();
+  tell();
+  return { ok: true, text: '친구 요청을 취소했어요' };
 }
 
 /** Accepts the request of `from`: both become friends. */

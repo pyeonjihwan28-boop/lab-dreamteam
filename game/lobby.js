@@ -161,7 +161,7 @@ function parts(app, x) {
   for (let k = 0; k < SLOTS; k++) {
     const p = packs[k];
     if (p) {
-      slots += `<button type="button" class="lob-slot is-g${esc(p.grade)}${p.ready ? ' is-ready' : ''}" id="lob-slot-${k}" data-slot="${k}"><span class="lob-pk" aria-hidden="true">${packArtSVG(p.grade)}</span><b>${esc(p.name)}</b><small>${p.ready ? '열기' : esc(p.left)}</small>${p.ready ? '' : '<span class="sr-only"> 뒤에 열려요</span>'}</button>`;
+      slots += `<button type="button" class="lob-slot is-g${esc(p.grade)}${p.ready ? ' is-ready' : ''}" id="lob-slot-${k}" data-slot="${k}"${p.ready ? '' : ` data-open="${esc(p.openAt)}"`}><span class="lob-pk" aria-hidden="true">${packArtSVG(p.grade)}</span><b>${esc(p.name)}</b><small>${p.ready ? '열기' : esc(p.left)}</small>${p.ready ? '' : '<span class="sr-only"> 뒤에 열려요</span>'}</button>`;
     } else {
       slots += '<span class="lob-slot is-empty" aria-hidden="true"></span>';
     }
@@ -249,11 +249,24 @@ export function refreshLobby(root, app, x) {
   }
 }
 
-/** Only the special's countdown (the lobby's timer calls it; a new special redraws its banner). */
+/**
+ * The countdowns, once a second (the lobby's timer calls it): the 보관함's waiting packs (seconds show under
+ * an hour) and the special's; a pack that became ready or a new special redraws the lobby.
+ */
 export function tickLobby(root, app, x) {
-  // the 보관함's countdowns (only a slot whose text changed is redrawn)
-  const slots = root.querySelector('#lob-slots');
-  if (slots && slots.querySelector('button.lob-slot:not(.is-ready)')) refreshLobby(root, app, x);
+  const waiting = root.querySelectorAll('#lob-slots button.lob-slot[data-open]');
+  if (waiting.length) {
+    const now = safe(() => new Date(app.now()).getTime(), Date.now());
+    let due = false;
+    for (const b of waiting) {
+      const left = (Number(b.dataset.open) || 0) - now;
+      if (left <= 0) { due = true; break; }
+      const small = b.querySelector('small');
+      const text = G.countdownText(left);
+      if (small && small.textContent !== text) small.textContent = text;
+    }
+    if (due) refreshLobby(root, app, x);
+  }
   const el = root.querySelector('#lob-sp-left');
   if (!el) return;
   const sp = safe(() => G.specialNow(app.save, app.now()), null);

@@ -255,7 +255,16 @@ test('specials rotate by the local date, two days each, with a countdown', () =>
   assert.equal(G.countdownText(47 * 3600000 + 5 * 60000), '1일 23시간');
   assert.equal(G.countdownText(5 * 3600000 + 12 * 60000), '5시간 12분');
   assert.equal(G.countdownText(12 * 60000), '12분');
-  assert.equal(G.countdownText(20000), '1분 미만');
+  // two units, largest first (the user's rule of 2026-12-20); a second unit of 0 is left out
+  assert.equal(G.countdownText(30 * 3600000), '1일 6시간');
+  assert.equal(G.countdownText(6 * 3600000 + 10 * 60000 + 59000), '6시간 10분');
+  assert.equal(G.countdownText(9 * 60000 + 30000), '9분 30초');
+  assert.equal(G.countdownText(9 * 60000 + 29001), '9분 30초', 'a started second counts');
+  assert.equal(G.countdownText(20000), '20초');
+  assert.equal(G.countdownText(2 * 86400000), '2일');
+  assert.equal(G.countdownText(2 * 3600000), '2시간');
+  assert.equal(G.countdownText(0), '0초');
+  assert.equal(G.countdownText('x'), '0초');
   // only the special open now can be played
   const s = L.newSave();
   s.coins = 1e6; s.league.lv = 5; s.league.tr = 300000;

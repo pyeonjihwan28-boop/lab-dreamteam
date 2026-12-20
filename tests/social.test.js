@@ -21,6 +21,7 @@ test('items: built clean, read with suspicion', () => {
   assert.deepEqual(I.buildItem('msg', { from: 'a-1', peer: 'b-1', text: ' hi ', t: 6 }), { k: 'msg', from: 'a-1', peer: 'b-1', text: 'hi', t: 6 });
   assert.equal(I.buildItem('msg', { from: 'a-1', peer: 'b-1', text: '   ' }), null, 'nothing to say');
   assert.equal(I.buildItem('spam', { from: 'a-1' }), null);
+  assert.deepEqual(I.buildItem('can', { from: 'a-1', name: '가람', t: 7 }), { k: 'can', from: 'a-1', name: '가람', t: 7 });
   assert.equal(I.buildItem('req', { from: 'bad id!' }), null);
   // in the receiver's box a message is FROM its sender, whatever its peer field claims
   assert.deepEqual(I.readItem({ k: 'msg', from: 'a-1', peer: 'someone-else', text: 'x', t: 9 }, 'abcdefgh12', 'b-1'),
@@ -153,6 +154,49 @@ test('requests that cross make both friends at once', async () => {
   await tick();
   H.resetHub(); H.startHub(a); await tick(60);
   assert.equal(L.isFriend(a.save, 'acct-b'), true);
+  H.resetHub();
+});
+
+test('a request taken back (요청 취소): gone from my save, hidden and dropped on the other side; asking again works', async () => {
+  const fake = createFakeDb({ start: Date.now() });
+  const a = game(fake, 'acct-a', '가람');
+  const b = game(fake, 'acct-b', '나래');
+  H.resetHub(); H.startHub(a); await tick();
+  assert.deepEqual(await H.cancelRequest(a, 'acct-b'), { ok: false, text: '보낸 요청을 찾지 못했어요' });
+  await H.sendFriendRequest(a, { uid: 'acct-b', name: '나래' });
+  await tick(5);
+  assert.deepEqual(await H.cancelRequest(a, 'acct-b'), { ok: true, text: '친구 요청을 취소했어요' });
+  assert.equal(L.isRequested(a.save, 'acct-b'), false);
+  assert.deepEqual(boxOf(fake, 'acct-b').map((x) => x.k).sort(), ['can', 'req'], 'only B may delete from B\'s box: a note goes there');
+  // B's game: the request never shows, no toast, and both items leave the box
+  H.resetHub(); H.startHub(b); await tick(60);
+  assert.deepEqual(H.hubState(b.save).requests, []);
+  assert.equal(H.hasRequestFrom('acct-a'), false);
+  assert.deepEqual(b.toasts, []);
+  assert.deepEqual(boxOf(fake, 'acct-b'), []);
+  assert.equal((await H.acceptRequest(b, 'acct-a')).ok, false, 'nothing to accept');
+  // a request that arrives while B's game is open, then is taken back: it disappears there too
+  H.resetHub(); H.startHub(a); await tick();
+  await H.sendFriendRequest(a, { uid: 'acct-b', name: '나래' });
+  H.resetHub(); H.startHub(b); await tick(60);
+  assert.equal(H.hubState(b.save).requests.length, 1);
+  await tick(5);
+  await fake.forViewer('acct-a', { level: 'interact' }).doc('inbox/acct-b/items/zzzzzzzzzz03').set(I.buildItem('can', { from: 'acct-a', name: '가람', t: Date.now() }));
+  await tick(60);
+  assert.deepEqual(H.hubState(b.save).requests, []);
+  assert.deepEqual(boxOf(fake, 'acct-b'), []);
+  // A asks again later: a new request, newer than the note, shows as usual
+  L.clearRequest(a.save, 'acct-b');
+  H.resetHub(); H.startHub(a); await tick(5);
+  assert.equal((await H.sendFriendRequest(a, { uid: 'acct-b', name: '나래' })).ok, true);
+  H.resetHub(); H.startHub(b); await tick(60);
+  assert.deepEqual(H.hubState(b.save).requests.map((q) => q.from), ['acct-a']);
+  // an answer that crosses a take-back: A no longer asks, so the 'acc' is dropped and A adds nobody
+  assert.equal((await H.acceptRequest(b, 'acct-a')).ok, true);
+  L.clearRequest(a.save, 'acct-b');
+  H.resetHub(); H.startHub(a); await tick(60);
+  assert.equal(L.isFriend(a.save, 'acct-b'), false);
+  assert.deepEqual(boxOf(fake, 'acct-a'), []);
   H.resetHub();
 });
 

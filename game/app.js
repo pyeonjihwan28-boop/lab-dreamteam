@@ -1053,10 +1053,10 @@ const lobbyView = {
       LB.onLobbyClick(e, app, lobbyCtx());
     };
     clearInterval(lobbyTick);
-    // the special stadium's countdown
+    // the countdowns: the 보관함's packs (seconds under an hour) and the special stadium's
     lobbyTick = setInterval(() => {
       try { if (root.isConnected) LB.tickLobby(root, app, lobbyCtx()); } catch (err) { /* ignore */ }
-    }, 20000);
+    }, 1000);
   },
   leave() {
     clearInterval(lobbyTick);

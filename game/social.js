@@ -20,9 +20,9 @@ import * as L from './logic.js';
 import { LEAGUES } from './league-data.js';
 import { esc, fmt, iconHTML, miniCardHTML, pitchHTML, titleBadgeHTML, coinHTML } from './components.js';
 import { leagueBadgeSVG } from './art.js';
-import { buildProfile, readProfile, xiEnh, cleanCode, CODE_LEN } from './profile.js';
+import { buildProfile, readProfile, xiEnh, cleanCode, friendCode, CODE_LEN } from './profile.js';
 import { TEXT_MAX } from './inbox.js';
-import { hubState, onHub, setViewing, threadWith, hasRequestFrom, sendFriendRequest, acceptRequest, declineRequest, sendChat, markThreadSeen, markNoticesSeen } from './hub.js';
+import { hubState, onHub, setViewing, threadWith, hasRequestFrom, sendFriendRequest, cancelRequest, acceptRequest, declineRequest, sendChat, markThreadSeen, markNoticesSeen } from './hub.js';
 
 const ico = (name, size = 20) => iconHTML(name, { size });
 const safe = (fn, d) => { try { const v = fn(); return v === undefined ? d : v; } catch (err) { return d; } };
@@ -181,10 +181,18 @@ function profileHTML(app) {
 }
 
 /** The 친구 요청 button of an account that is not a friend, in the state the request is in. */
+/** Takes back a request I sent and says what happened. */
+async function takeBack(app, uid) {
+  const r = await cancelRequest(app, uid);
+  if (r.ok) app.sfx('click');
+  app.toast(r.text, r.ok ? { kind: 'info', icon: 'check' } : { kind: 'bad', icon: 'info' });
+  return r.ok;
+}
+
 function friendBtnHTML(app, uid, { small = true } = {}) {
   const cls = small ? ' btn-sm' : '';
   if (hasRequestFrom(uid)) return `<button type="button" class="btn btn-primary${cls}" data-act="accept" data-uid="${esc(uid)}">${ico('check', 18)}<span>요청 수락</span></button>`;
-  if (L.isRequested(app.save, uid)) return `<button type="button" class="btn btn-ghost${cls}" disabled>요청 보냄</button>`;
+  if (L.isRequested(app.save, uid)) return `<button type="button" class="btn btn-ghost${cls}" data-act="unreq" data-uid="${esc(uid)}" title="보낸 친구 요청을 취소해요">요청 취소</button>`;
   return `<button type="button" class="btn btn-primary${cls}" data-act="friend" data-uid="${esc(uid)}">${ico('plus', 18)}<span>친구 요청</span></button>`;
 }
 
@@ -262,6 +270,12 @@ async function onProfileClick(e, app) {
     drawProfile();
     return;
   }
+  if (act === 'unreq' && !P.me && P.p) {
+    b.disabled = true;
+    await takeBack(app, P.p.uid);
+    drawProfile();
+    return;
+  }
   if (act === 'chat' && !P.me && P.p) { app.sfx('click'); app.go('chat', { uid: P.p.uid, from: 'profile' }); return; }
   if (act === 'unfriend' && !P.me && P.p) {
     const ok = await app.confirm({ title: '친구 삭제', text: `${displayName(P.p)}님을 친구 목록에서 지울까요?`, ok: '삭제', danger: true });
@@ -328,7 +342,16 @@ function friendsHTML(app) {
   const rows = list.length
     ? `<ul class="so-list">${list.map((f) => friendRowHTML(app, f)).join('')}</ul>`
     : '<p class="so-none">아직 친구가 없어요. 친구 코드를 넣거나, 순위표나 거래소에서 계정을 눌러 친구 요청을 보내 보세요.</p>';
-  const sentN = safe(() => app.save.social.sent.length, 0);
+  const sent = safe(() => app.save.social.sent.filter((x) => x && typeof x.id === 'string'), []);
+  const sentN = sent.length;
+  const sentRows = sent.map((x) => {
+    const p = F.profs.get(x.id);
+    const name = (p && p.name) || '이름 없는 계정';
+    return `<li class="so-li"><button type="button" class="so-row" data-act="open" data-uid="${esc(x.id)}" aria-label="${esc(`${name} 프로필 보기`)}">
+      ${avatarHTML(name)}
+      <span class="so-row-tx"><b>${esc(name)}</b><small class="so-row-line"><span>친구 코드 <b class="num">${esc(friendCode(x.id))}</b></span><span>수락을 기다리는 중</span></small></span>
+    </button><button type="button" class="btn btn-ghost btn-sm so-li-btn" data-act="unreq" data-uid="${esc(x.id)}" aria-label="${esc(`${name}님에게 보낸 친구 요청 취소`)}">요청 취소</button></li>`;
+  }).join('');
   const hub = hubState(app.save);
   return `${headHTML('친구', 'FRIENDS')}
     <div class="so-cols">
@@ -349,6 +372,10 @@ function friendsHTML(app) {
         <p class="so-note${F.noteKind ? ` is-${F.noteKind}` : ''}" id="so-note" role="status">${esc(F.note || `친구가 우편함에서 수락하면 친구가 돼요.${sentN ? ` 수락을 기다리는 요청 ${sentN}개` : ''}`)}</p>
       </section>
     </div>
+    ${sentN ? `<section class="mt-sec" aria-labelledby="so-sent-h">
+      ${secHead('보낸 요청', 'SENT', 'so-sent-h', `<span class="so-count num">${esc(sentN)}</span>`)}
+      <ul class="so-list" id="so-sent">${sentRows}</ul>
+    </section>` : ''}
     <section class="mt-sec" aria-labelledby="so-list-h">
       ${secHead('친구 목록', 'LIST', 'so-list-h', `<span class="so-count num">${esc(list.length)} / ${L.FRIENDS_MAX}</span>`)}
       ${rows}
@@ -372,7 +399,8 @@ async function loadFriends(app) {
   drawFriends();
   if (!profiles || !id) return;
   profiles.publish(app.save).catch(() => {});
-  const got = await profiles.getMany(L.friendList(app.save).map((f) => f.id));
+  const sentIds = safe(() => app.save.social.sent.map((x) => x.id), []);
+  const got = await profiles.getMany([...L.friendList(app.save).map((f) => f.id), ...sentIds]);
   if (!alive()) return;
   let renamed = false;
   for (const [uid, p] of got) {
@@ -428,6 +456,12 @@ async function onFriendsClick(e, app) {
   if (act === 'open') { app.sfx('click'); app.go('profile', { uid: b.getAttribute('data-uid'), from: 'friends' }); return; }
   if (act === 'chat') { app.sfx('click'); app.go('chat', { uid: b.getAttribute('data-uid'), from: 'friends' }); return; }
   if (act === 'mail') { app.sfx('click'); app.go('mail'); return; }
+  if (act === 'unreq') {
+    b.disabled = true;
+    await takeBack(app, b.getAttribute('data-uid'));
+    drawFriends();
+    return;
+  }
   if (act === 'rank') { app.sfx('click'); app.go('rank'); }
 }
 
@@ -552,6 +586,12 @@ async function onRankClick(e, app) {
     const r = act === 'accept' ? await acceptRequest(app, uid) : await sendFriendRequest(app, { uid, name: displayName(p) });
     if (r.ok) app.sfx('place');
     app.toast(r.text, r.ok ? { kind: 'good', icon: 'check' } : { kind: 'bad', icon: 'info' });
+    drawRank();
+    return;
+  }
+  if (act === 'unreq') {
+    b.disabled = true;
+    await takeBack(app, b.getAttribute('data-uid'));
     drawRank();
   }
 }

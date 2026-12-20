@@ -12,8 +12,9 @@
 // a draft pick, a card pack card, a 오늘의 스카우트 purchase - is kept, duplicates as extra copies,
 // and any 도감 card can go into the 베스트 XI (there is no separate 영구 소유 vault any more).
 // Spins cost coins (the user's rule, 2026-12-18: "스핀한번 하는데도 코인들게"): SPIN_COST per spin
-// of the reel, MOM-ticket spins included; rerolls stay free; a player with fewer coins spins for
-// free, so a draft can never get stuck. current.spinSpent / result.spinSpent hold what was paid.
+// of the reel, MOM-ticket spins included; rerolls stay free. Since the user's "스핀할떄 돈 안들게"
+// (2026-12-20) SPIN_COST is 0: a spin costs nothing. current.spinSpent / result.spinSpent hold what
+// was paid (drafts from before that day).
 // 선수 강화 (the user's rule, 2026-12-18): up to ENH_MAX stars per 도감 card (save.enh), paid with
 // copies of that card and coins, each attempt a chance; the stars' OVR counts only in the 베스트 XI.
 // 정점 재조정 (DEC-0014, the user's decision of 2026-12-18 "1·2·3·5 적용"): 베스트 XI goals up to 119
@@ -48,8 +49,11 @@ export const COPIES_MAX = 999;
  * lead set 10: a draft of 7 spins costs 70 and pays about 174, so drafting stays worth it). Every
  * spin of the spin button pays it, MOM-ticket spins included; rerolls do not (they already use the
  * free reroll or a ticket). With fewer coins than this there is no spin (spinCost; never free since 2026-12-19).
+ * 2026-12-20, the user's "스핀할떄 돈 안들게": 0, spins cost nothing (the screens show no price for 0).
  */
-export const SPIN_COST = 10;
+export const SPIN_COST = 0;
+/** What a spin cost until 2026-12-20: the most a draft from then may have paid per spin (migrate). */
+const SPIN_COST_OLD = 10;
 /** Most coins result.spinSpent keeps through migrate (like the reward parts). */
 const SPIN_SPENT_MAX = 1e7;
 
@@ -1342,7 +1346,7 @@ function doSpin(save, mode, rng) {
 export function spinCost(save) {
   let coins = NaN;
   try { coins = isObj(save) ? get(save, 'coins') : NaN; } catch { coins = NaN; }
-  return { cost: SPIN_COST, short: !(typeof coins === 'number' && coins >= SPIN_COST) };
+  return { cost: SPIN_COST, short: SPIN_COST > 0 && !(typeof coins === 'number' && coins >= SPIN_COST) };
 }
 
 /**
@@ -2641,7 +2645,7 @@ function migrateCurrent(rc) {
   // Coins paid for this draft's spins (SPIN_COST each, nothing for a free spin or a reroll): an
   // integer >= 0 that can never exceed every spin at full price. A draft saved before spins cost
   // coins has no such key and gets 0 (its earlier spins were free).
-  cur.spinSpent = int(get(rc, 'spinSpent'), 0, 0, Math.min(MAX, cur.spins * SPIN_COST));
+  cur.spinSpent = int(get(rc, 'spinSpent'), 0, 0, Math.min(MAX, cur.spins * Math.max(SPIN_COST, SPIN_COST_OLD)));
   // Playtest data (H3 / H4), kept only when stored and valid: a draft started by an older build
   // has neither key and simply is not timed (finishDraft checks startedAt).
   const startedAt = int(get(rc, 'startedAt'), 0, 0, MAX);
@@ -2986,8 +2990,11 @@ export const tradeBank = Object.freeze({
  * (first half and three times; the user's "범위를 더 좁게" the same day), in steps of 50;
  * the 상한선 never passes the most one side of an offer holds (99,999, trade-net's COIN_CAP) and the 하한선 never
  * passes 50,000, so every card can be listed.
+ * value (2026-12-20, the user's "카드의 가치 측정을 너무 높게 하는 경향이 잇어"; half is our call): the 기준가 is that
+ * much of the scout price, so the 하한선 and 상한선 of every card are half of what they were. Offers already on the
+ * market keep their price (only posting checks the range).
  */
-export const TRADE_PRICE = Object.freeze({ low: 0.75, high: 1.5, step: 50, starCopies: Object.freeze([1, 2, 4, 7, 11, 16]), lowCap: 50000, cap: 99999 });
+export const TRADE_PRICE = Object.freeze({ value: 0.5, low: 0.75, high: 1.5, step: 50, starCopies: Object.freeze([1, 2, 4, 7, 11, 16]), lowCap: 50000, cap: 99999 });
 
 /** { min, max, base } for one copy of a card listed with `enh` stars (0 = a 일반 사본); null for an unknown card. Never throws. */
 export function tradePriceRange(cardId, enh = 0) {
@@ -2996,7 +3003,7 @@ export function tradePriceRange(cardId, enh = 0) {
     if (!c) return null;
     const P = TRADE_PRICE;
     const lv = Math.max(0, Math.min(P.starCopies.length - 1, Math.trunc(Number(enh)) || 0));
-    const base = featuredPrice(c.ovr) * P.starCopies[lv];
+    const base = Math.round(featuredPrice(c.ovr) * P.starCopies[lv] * P.value);
     const toStep = (n) => Math.round(n / P.step) * P.step;
     const max = Math.max(P.step, Math.min(P.cap, toStep(base * P.high)));
     const min = Math.max(P.step, Math.min(toStep(base * P.low), P.lowCap, max));

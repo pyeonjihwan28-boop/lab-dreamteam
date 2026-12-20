@@ -52,7 +52,7 @@ owner can still read every box in the Firebase console.
 | `presence` | one per open browser | `{ t }`: the heartbeat, a random id from localStorage (not the viewer) |
 | `clocks` | one per viewer | `{ t: server time }`: written once a page load to learn the store's clock |
 | `profiles` | one per viewer | the account's profile (`profile.js`): name, 칭호, league, 베스트 XI, 도감, friend code |
-| `inbox/<uid>/items` | one per request, answer or chat line | `inbox.js`: `{ k, from, name, t }` or `{ k: 'msg', from, peer, text, t }`, at most 150 kept a box |
+| `inbox/<uid>/items` | one per request, answer or chat line | `inbox.js`: `{ k: 'req' | 'acc' | 'can', from, name, t }` or `{ k: 'msg', from, peer, text, t }`, at most 150 kept a box |
 
 The save itself is NOT stored: `data/...` and every other path is refused by the adapter, so the game keeps
 saving to the browser's localStorage there (`store.js`: any failure, stay local).

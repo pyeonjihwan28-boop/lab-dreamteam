@@ -8496,10 +8496,10 @@ const lobbyView = {
       LB.onLobbyClick(e, app, lobbyCtx());
     };
     clearInterval(lobbyTick);
-    // the special stadium's countdown
+    // the countdowns: the 보관함's packs (seconds under an hour) and the special stadium's
     lobbyTick = setInterval(() => {
       try { if (root.isConnected) LB.tickLobby(root, app, lobbyCtx()); } catch (err) { /* ignore */ }
-    }, 20000);
+    }, 1000);
   },
   leave() {
     clearInterval(lobbyTick);
@@ -9148,8 +9148,9 @@ __def("./logic.js", function () {
 // a draft pick, a card pack card, a 오늘의 스카우트 purchase - is kept, duplicates as extra copies,
 // and any 도감 card can go into the 베스트 XI (there is no separate 영구 소유 vault any more).
 // Spins cost coins (the user's rule, 2026-12-18: "스핀한번 하는데도 코인들게"): SPIN_COST per spin
-// of the reel, MOM-ticket spins included; rerolls stay free; a player with fewer coins spins for
-// free, so a draft can never get stuck. current.spinSpent / result.spinSpent hold what was paid.
+// of the reel, MOM-ticket spins included; rerolls stay free. Since the user's "스핀할떄 돈 안들게"
+// (2026-12-20) SPIN_COST is 0: a spin costs nothing. current.spinSpent / result.spinSpent hold what
+// was paid (drafts from before that day).
 // 선수 강화 (the user's rule, 2026-12-18): up to ENH_MAX stars per 도감 card (save.enh), paid with
 // copies of that card and coins, each attempt a chance; the stars' OVR counts only in the 베스트 XI.
 // 정점 재조정 (DEC-0014, the user's decision of 2026-12-18 "1·2·3·5 적용"): 베스트 XI goals up to 119
@@ -9184,8 +9185,11 @@ const COPIES_MAX = 999;
  * lead set 10: a draft of 7 spins costs 70 and pays about 174, so drafting stays worth it). Every
  * spin of the spin button pays it, MOM-ticket spins included; rerolls do not (they already use the
  * free reroll or a ticket). With fewer coins than this there is no spin (spinCost; never free since 2026-12-19).
+ * 2026-12-20, the user's "스핀할떄 돈 안들게": 0, spins cost nothing (the screens show no price for 0).
  */
-const SPIN_COST = 10;
+const SPIN_COST = 0;
+/** What a spin cost until 2026-12-20: the most a draft from then may have paid per spin (migrate). */
+const SPIN_COST_OLD = 10;
 /** Most coins result.spinSpent keeps through migrate (like the reward parts). */
 const SPIN_SPENT_MAX = 1e7;
 
@@ -10478,7 +10482,7 @@ function doSpin(save, mode, rng) {
 function spinCost(save) {
   let coins = NaN;
   try { coins = isObj(save) ? get(save, 'coins') : NaN; } catch { coins = NaN; }
-  return { cost: SPIN_COST, short: !(typeof coins === 'number' && coins >= SPIN_COST) };
+  return { cost: SPIN_COST, short: SPIN_COST > 0 && !(typeof coins === 'number' && coins >= SPIN_COST) };
 }
 
 /**
@@ -11777,7 +11781,7 @@ function migrateCurrent(rc) {
   // Coins paid for this draft's spins (SPIN_COST each, nothing for a free spin or a reroll): an
   // integer >= 0 that can never exceed every spin at full price. A draft saved before spins cost
   // coins has no such key and gets 0 (its earlier spins were free).
-  cur.spinSpent = int(get(rc, 'spinSpent'), 0, 0, Math.min(MAX, cur.spins * SPIN_COST));
+  cur.spinSpent = int(get(rc, 'spinSpent'), 0, 0, Math.min(MAX, cur.spins * Math.max(SPIN_COST, SPIN_COST_OLD)));
   // Playtest data (H3 / H4), kept only when stored and valid: a draft started by an older build
   // has neither key and simply is not timed (finishDraft checks startedAt).
   const startedAt = int(get(rc, 'startedAt'), 0, 0, MAX);
@@ -12122,8 +12126,11 @@ const tradeBank = Object.freeze({
  * (first half and three times; the user's "범위를 더 좁게" the same day), in steps of 50;
  * the 상한선 never passes the most one side of an offer holds (99,999, trade-net's COIN_CAP) and the 하한선 never
  * passes 50,000, so every card can be listed.
+ * value (2026-12-20, the user's "카드의 가치 측정을 너무 높게 하는 경향이 잇어"; half is our call): the 기준가 is that
+ * much of the scout price, so the 하한선 and 상한선 of every card are half of what they were. Offers already on the
+ * market keep their price (only posting checks the range).
  */
-const TRADE_PRICE = Object.freeze({ low: 0.75, high: 1.5, step: 50, starCopies: Object.freeze([1, 2, 4, 7, 11, 16]), lowCap: 50000, cap: 99999 });
+const TRADE_PRICE = Object.freeze({ value: 0.5, low: 0.75, high: 1.5, step: 50, starCopies: Object.freeze([1, 2, 4, 7, 11, 16]), lowCap: 50000, cap: 99999 });
 
 /** { min, max, base } for one copy of a card listed with `enh` stars (0 = a 일반 사본); null for an unknown card. Never throws. */
 function tradePriceRange(cardId, enh = 0) {
@@ -12132,7 +12139,7 @@ function tradePriceRange(cardId, enh = 0) {
     if (!c) return null;
     const P = TRADE_PRICE;
     const lv = Math.max(0, Math.min(P.starCopies.length - 1, Math.trunc(Number(enh)) || 0));
-    const base = featuredPrice(c.ovr) * P.starCopies[lv];
+    const base = Math.round(featuredPrice(c.ovr) * P.starCopies[lv] * P.value);
     const toStep = (n) => Math.round(n / P.step) * P.step;
     const max = Math.max(P.step, Math.min(P.cap, toStep(base * P.high)));
     const min = Math.max(P.step, Math.min(toStep(base * P.low), P.lowCap, max));
@@ -15729,7 +15736,7 @@ function parts(app, x) {
   for (let k = 0; k < SLOTS; k++) {
     const p = packs[k];
     if (p) {
-      slots += `<button type="button" class="lob-slot is-g${esc(p.grade)}${p.ready ? ' is-ready' : ''}" id="lob-slot-${k}" data-slot="${k}"><span class="lob-pk" aria-hidden="true">${packArtSVG(p.grade)}</span><b>${esc(p.name)}</b><small>${p.ready ? '열기' : esc(p.left)}</small>${p.ready ? '' : '<span class="sr-only"> 뒤에 열려요</span>'}</button>`;
+      slots += `<button type="button" class="lob-slot is-g${esc(p.grade)}${p.ready ? ' is-ready' : ''}" id="lob-slot-${k}" data-slot="${k}"${p.ready ? '' : ` data-open="${esc(p.openAt)}"`}><span class="lob-pk" aria-hidden="true">${packArtSVG(p.grade)}</span><b>${esc(p.name)}</b><small>${p.ready ? '열기' : esc(p.left)}</small>${p.ready ? '' : '<span class="sr-only"> 뒤에 열려요</span>'}</button>`;
     } else {
       slots += '<span class="lob-slot is-empty" aria-hidden="true"></span>';
     }
@@ -15817,11 +15824,24 @@ function refreshLobby(root, app, x) {
   }
 }
 
-/** Only the special's countdown (the lobby's timer calls it; a new special redraws its banner). */
+/**
+ * The countdowns, once a second (the lobby's timer calls it): the 보관함's waiting packs (seconds show under
+ * an hour) and the special's; a pack that became ready or a new special redraws the lobby.
+ */
 function tickLobby(root, app, x) {
-  // the 보관함's countdowns (only a slot whose text changed is redrawn)
-  const slots = root.querySelector('#lob-slots');
-  if (slots && slots.querySelector('button.lob-slot:not(.is-ready)')) refreshLobby(root, app, x);
+  const waiting = root.querySelectorAll('#lob-slots button.lob-slot[data-open]');
+  if (waiting.length) {
+    const now = safe(() => new Date(app.now()).getTime(), Date.now());
+    let due = false;
+    for (const b of waiting) {
+      const left = (Number(b.dataset.open) || 0) - now;
+      if (left <= 0) { due = true; break; }
+      const small = b.querySelector('small');
+      const text = G.countdownText(left);
+      if (small && small.textContent !== text) small.textContent = text;
+    }
+    if (due) refreshLobby(root, app, x);
+  }
   const el = root.querySelector('#lob-sp-left');
   if (!el) return;
   const sp = safe(() => G.specialNow(app.save, app.now()), null);
@@ -16163,14 +16183,18 @@ function currentSpecial(now) {
   return { def: SPECIALS[idx], endsAt, msLeft: Math.max(0, endsAt - t.getTime()), next: SPECIALS[(idx + 1) % SPECIALS.length] };
 }
 
-/** "1일 23시간" · "5시간 12분" · "12분" · "1분 미만". */
+/**
+ * The two largest units of 일 / 시간 / 분 / 초 (the user's "일, 시간, 분, 초 순으로 ... 2개 단위로", 2026-12-20):
+ * "1일 6시간" · "6시간 10분" · "9분 30초" · "45초". A second unit of 0 is left out ("2시간", "10분").
+ */
 function countdownText(ms) {
-  const m = Math.max(0, Math.floor((Number(ms) || 0) / 60000));
-  const d = Math.floor(m / 1440), h = Math.floor((m % 1440) / 60), mm = m % 60;
-  if (d > 0) return `${d}일 ${h}시간`;
-  if (h > 0) return `${h}시간 ${mm}분`;
-  if (mm > 0) return `${mm}분`;
-  return '1분 미만';
+  const s = Math.max(0, Math.ceil((Number(ms) || 0) / 1000));
+  const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60), ss = s % 60;
+  const two = (a, au, b, bu) => (b > 0 ? `${a}${au} ${b}${bu}` : `${a}${au}`);
+  if (d > 0) return two(d, '일', h, '시간');
+  if (h > 0) return two(h, '시간', m, '분');
+  if (m > 0) return two(m, '분', ss, '초');
+  return `${ss}초`;
 }
 
 /** What entering costs right now: the lowest stadium is free for a player who cannot pay it (no dead end). */
@@ -17598,9 +17622,9 @@ const L = __req("./logic.js");
 const { LEAGUES } = __req("./league-data.js");
 const { esc, fmt, iconHTML, miniCardHTML, pitchHTML, titleBadgeHTML, coinHTML } = __req("./components.js");
 const { leagueBadgeSVG } = __req("./art.js");
-const { buildProfile, readProfile, xiEnh, cleanCode, CODE_LEN } = __req("./profile.js");
+const { buildProfile, readProfile, xiEnh, cleanCode, friendCode, CODE_LEN } = __req("./profile.js");
 const { TEXT_MAX } = __req("./inbox.js");
-const { hubState, onHub, setViewing, threadWith, hasRequestFrom, sendFriendRequest, acceptRequest, declineRequest, sendChat, markThreadSeen, markNoticesSeen } = __req("./hub.js");
+const { hubState, onHub, setViewing, threadWith, hasRequestFrom, sendFriendRequest, cancelRequest, acceptRequest, declineRequest, sendChat, markThreadSeen, markNoticesSeen } = __req("./hub.js");
 
 const ico = (name, size = 20) => iconHTML(name, { size });
 const safe = (fn, d) => { try { const v = fn(); return v === undefined ? d : v; } catch (err) { return d; } };
@@ -17759,10 +17783,18 @@ function profileHTML(app) {
 }
 
 /** The 친구 요청 button of an account that is not a friend, in the state the request is in. */
+/** Takes back a request I sent and says what happened. */
+async function takeBack(app, uid) {
+  const r = await cancelRequest(app, uid);
+  if (r.ok) app.sfx('click');
+  app.toast(r.text, r.ok ? { kind: 'info', icon: 'check' } : { kind: 'bad', icon: 'info' });
+  return r.ok;
+}
+
 function friendBtnHTML(app, uid, { small = true } = {}) {
   const cls = small ? ' btn-sm' : '';
   if (hasRequestFrom(uid)) return `<button type="button" class="btn btn-primary${cls}" data-act="accept" data-uid="${esc(uid)}">${ico('check', 18)}<span>요청 수락</span></button>`;
-  if (L.isRequested(app.save, uid)) return `<button type="button" class="btn btn-ghost${cls}" disabled>요청 보냄</button>`;
+  if (L.isRequested(app.save, uid)) return `<button type="button" class="btn btn-ghost${cls}" data-act="unreq" data-uid="${esc(uid)}" title="보낸 친구 요청을 취소해요">요청 취소</button>`;
   return `<button type="button" class="btn btn-primary${cls}" data-act="friend" data-uid="${esc(uid)}">${ico('plus', 18)}<span>친구 요청</span></button>`;
 }
 
@@ -17840,6 +17872,12 @@ async function onProfileClick(e, app) {
     drawProfile();
     return;
   }
+  if (act === 'unreq' && !P.me && P.p) {
+    b.disabled = true;
+    await takeBack(app, P.p.uid);
+    drawProfile();
+    return;
+  }
   if (act === 'chat' && !P.me && P.p) { app.sfx('click'); app.go('chat', { uid: P.p.uid, from: 'profile' }); return; }
   if (act === 'unfriend' && !P.me && P.p) {
     const ok = await app.confirm({ title: '친구 삭제', text: `${displayName(P.p)}님을 친구 목록에서 지울까요?`, ok: '삭제', danger: true });
@@ -17906,7 +17944,16 @@ function friendsHTML(app) {
   const rows = list.length
     ? `<ul class="so-list">${list.map((f) => friendRowHTML(app, f)).join('')}</ul>`
     : '<p class="so-none">아직 친구가 없어요. 친구 코드를 넣거나, 순위표나 거래소에서 계정을 눌러 친구 요청을 보내 보세요.</p>';
-  const sentN = safe(() => app.save.social.sent.length, 0);
+  const sent = safe(() => app.save.social.sent.filter((x) => x && typeof x.id === 'string'), []);
+  const sentN = sent.length;
+  const sentRows = sent.map((x) => {
+    const p = F.profs.get(x.id);
+    const name = (p && p.name) || '이름 없는 계정';
+    return `<li class="so-li"><button type="button" class="so-row" data-act="open" data-uid="${esc(x.id)}" aria-label="${esc(`${name} 프로필 보기`)}">
+      ${avatarHTML(name)}
+      <span class="so-row-tx"><b>${esc(name)}</b><small class="so-row-line"><span>친구 코드 <b class="num">${esc(friendCode(x.id))}</b></span><span>수락을 기다리는 중</span></small></span>
+    </button><button type="button" class="btn btn-ghost btn-sm so-li-btn" data-act="unreq" data-uid="${esc(x.id)}" aria-label="${esc(`${name}님에게 보낸 친구 요청 취소`)}">요청 취소</button></li>`;
+  }).join('');
   const hub = hubState(app.save);
   return `${headHTML('친구', 'FRIENDS')}
     <div class="so-cols">
@@ -17927,6 +17974,10 @@ function friendsHTML(app) {
         <p class="so-note${F.noteKind ? ` is-${F.noteKind}` : ''}" id="so-note" role="status">${esc(F.note || `친구가 우편함에서 수락하면 친구가 돼요.${sentN ? ` 수락을 기다리는 요청 ${sentN}개` : ''}`)}</p>
       </section>
     </div>
+    ${sentN ? `<section class="mt-sec" aria-labelledby="so-sent-h">
+      ${secHead('보낸 요청', 'SENT', 'so-sent-h', `<span class="so-count num">${esc(sentN)}</span>`)}
+      <ul class="so-list" id="so-sent">${sentRows}</ul>
+    </section>` : ''}
     <section class="mt-sec" aria-labelledby="so-list-h">
       ${secHead('친구 목록', 'LIST', 'so-list-h', `<span class="so-count num">${esc(list.length)} / ${L.FRIENDS_MAX}</span>`)}
       ${rows}
@@ -17950,7 +18001,8 @@ async function loadFriends(app) {
   drawFriends();
   if (!profiles || !id) return;
   profiles.publish(app.save).catch(() => {});
-  const got = await profiles.getMany(L.friendList(app.save).map((f) => f.id));
+  const sentIds = safe(() => app.save.social.sent.map((x) => x.id), []);
+  const got = await profiles.getMany([...L.friendList(app.save).map((f) => f.id), ...sentIds]);
   if (!alive()) return;
   let renamed = false;
   for (const [uid, p] of got) {
@@ -18006,6 +18058,12 @@ async function onFriendsClick(e, app) {
   if (act === 'open') { app.sfx('click'); app.go('profile', { uid: b.getAttribute('data-uid'), from: 'friends' }); return; }
   if (act === 'chat') { app.sfx('click'); app.go('chat', { uid: b.getAttribute('data-uid'), from: 'friends' }); return; }
   if (act === 'mail') { app.sfx('click'); app.go('mail'); return; }
+  if (act === 'unreq') {
+    b.disabled = true;
+    await takeBack(app, b.getAttribute('data-uid'));
+    drawFriends();
+    return;
+  }
   if (act === 'rank') { app.sfx('click'); app.go('rank'); }
 }
 
@@ -18130,6 +18188,12 @@ async function onRankClick(e, app) {
     const r = act === 'accept' ? await acceptRequest(app, uid) : await sendFriendRequest(app, { uid, name: displayName(p) });
     if (r.ok) app.sfx('place');
     app.toast(r.text, r.ok ? { kind: 'good', icon: 'check' } : { kind: 'bad', icon: 'info' });
+    drawRank();
+    return;
+  }
+  if (act === 'unreq') {
+    b.disabled = true;
+    await takeBack(app, b.getAttribute('data-uid'));
     drawRank();
   }
 }
@@ -18666,6 +18730,8 @@ __def("./inbox.js", function () {
 // into a box; only its owner reads it (and deletes it). Items:
 //   { k: 'req', from, name, t }                friend request (name = the sender's name when it was sent)
 //   { k: 'acc', from, name, t }                "your request was accepted" (the sender then adds `from` too)
+//   { k: 'can', from, name, t }                "I take my request back": the receiver's game drops that sender's
+//                                              requests up to then (only the box's owner may delete from it)
 //   { k: 'msg', from, peer, text, t }          a chat message; in the receiver's box peer = from, and the sender
 //                                              keeps a copy in their OWN box with peer = the receiver
 // A chat is therefore read from one's own box alone: the messages whose peer is that friend.
@@ -18689,7 +18755,7 @@ const INBOX_COLLECTION = 'inbox';
 const ITEMS = 'items';
 const TEXT_MAX = 200;
 const ITEMS_MAX = 150;
-const KINDS = Object.freeze(['req', 'acc', 'msg']);
+const KINDS = Object.freeze(['req', 'acc', 'can', 'msg']);
 const ID_RE = /^[A-Za-z0-9_\-.~:@+]{1,128}$/;
 const ITEM_ID_RE = /^[a-z0-9]{8,40}$/;
 const isObj = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
@@ -18867,6 +18933,9 @@ __def("./hub.js", function () {
 //     A sends 'req' to B (and notes it: logic.noteRequestSent) -> B accepts: B adds A and sends 'acc' to A ->
 //     A's game sees the 'acc' for a request it sent and adds B. An 'acc' nobody asked for is dropped.
 //     Two requests that cross (each asked the other) make both friends at once.
+//     A takes the request back (the user's "친구 요청 취소도 되게", 2026-12-20): A forgets it and sends 'can';
+//     B's game hides and drops A's requests up to that moment. An answer that was already on its way to A is
+//     dropped there (nobody asked any more).
 //   Removing a friend is local: the other keeps me until they remove me; their messages are no longer shown.
 // - Chat is between friends only, one line of at most inbox.TEXT_MAX letters.
 // No DOM of its own: it tells the app (toast, lobby refresh) and its subscribers.
@@ -18918,11 +18987,12 @@ function hubState(save = H.app ? H.app.save : null) {
   const byFrom = new Map();
   const byPeer = new Map();
   const seenIds = new Set();
+  const taken = takenBack(H.items);
   for (const it of [...H.items, ...H.local]) {
     if (seenIds.has(it.id)) continue;
     seenIds.add(it.id);
     if (it.k === 'req') {
-      if (L.isFriend(save, it.from)) continue;
+      if (L.isFriend(save, it.from) || it.t <= (taken.get(it.from) || 0)) continue;
       const cur = byFrom.get(it.from);
       if (cur) { cur.ids.push(it.id); if (it.t > cur.t) { cur.t = it.t; cur.name = it.name || cur.name; } } else byFrom.set(it.from, { from: it.from, name: it.name, t: it.t, ids: [it.id] });
     } else if (it.k === 'msg') {
@@ -18947,6 +19017,13 @@ function hubState(save = H.app ? H.app.save : null) {
   return out;
 }
 
+/** sender -> the time of their newest 'can': their requests up to then were taken back. */
+function takenBack(items) {
+  const m = new Map();
+  for (const it of items) if (it.k === 'can' && it.t > (m.get(it.from) || 0)) m.set(it.from, it.t);
+  return m;
+}
+
 /** The messages with one friend, oldest first (empty when not a friend). */
 function threadWith(peer, save = H.app ? H.app.save : null) {
   const t = hubState(save).threads.find((x) => x.peer === peer);
@@ -18962,8 +19039,15 @@ async function process(app, snap) {
   const save = app.save;
   const drop = [];
   let changed = false;
+  const taken = takenBack(snap.items);
   for (const it of snap.items) {
     if (H.handled.has(it.id)) continue;
+    if (it.k === 'can' || (it.k === 'req' && it.t <= (taken.get(it.from) || 0))) {
+      // a request taken back, and the note that says so: both go
+      H.handled.add(it.id);
+      drop.push(it.id);
+      continue;
+    }
     if (it.k === 'acc') {
       H.handled.add(it.id);
       drop.push(it.id);
@@ -18997,7 +19081,7 @@ async function process(app, snap) {
       if (it.k === 'msg' && !it.mine && L.isFriend(save, it.peer) && H.viewing !== it.peer && it.t > L.chatSeenAt(save, it.peer)) {
         app.toast(`${friendName(save, it.peer)}: ${Array.from(it.text).slice(0, 40).join('')}`, { kind: 'info', icon: 'info' });
         try { app.sfx('tick'); } catch (err) { /* ignore */ }
-      } else if (it.k === 'req' && !L.isFriend(save, it.from) && !L.isRequested(save, it.from)) {
+      } else if (it.k === 'req' && it.t > (taken.get(it.from) || 0) && !L.isFriend(save, it.from) && !L.isRequested(save, it.from)) {
         app.toast(`${it.name || '누군가'}님이 친구 요청을 보냈어요`, { kind: 'info', icon: 'info' });
       }
     }
@@ -19056,6 +19140,19 @@ async function sendFriendRequest(app, target) {
   app.commit();
   tell();
   return { ok: true, text: `${name}님에게 친구 요청을 보냈어요` };
+}
+
+/** Takes back a request I sent: { ok, text }. The other game drops it when it next runs. */
+async function cancelRequest(app, uid) {
+  const save = app.save;
+  if (!L.isRequested(save, uid)) return { ok: false, text: '보낸 요청을 찾지 못했어요' };
+  if (!H.inbox) return { ok: false, text: REASONS.none };
+  const r = await H.inbox.send(uid, 'can', { name: L.profileName(save) });
+  if (!r.ok) return { ok: false, text: why(r.reason) };
+  L.clearRequest(save, uid);
+  app.commit();
+  tell();
+  return { ok: true, text: '친구 요청을 취소했어요' };
 }
 
 /** Accepts the request of `from`: both become friends. */
@@ -19125,7 +19222,7 @@ function resetHub() {
   H.subs.clear();
 }
 
-return { onHub, setViewing, hubState, threadWith, hasRequestFrom, startHub, sendFriendRequest, acceptRequest, declineRequest, sendChat, markThreadSeen, markNoticesSeen, resetHub };
+return { onHub, setViewing, hubState, threadWith, hasRequestFrom, startHub, sendFriendRequest, cancelRequest, acceptRequest, declineRequest, sendChat, markThreadSeen, markNoticesSeen, resetHub };
 });
 
 // ---- ./notices.js ----
@@ -19460,7 +19557,7 @@ __def("./version.js", function () {
 'use strict';
 // version.js - written by tools/stamp-version.mjs; do not edit by hand. The version of the files in game/
 // (update.js compares it with version.json on the server).
-const VERSION = '844a5a5712ea';
+const VERSION = '8ef2ee3f19c2';
 
 return { VERSION };
 });
@@ -26009,7 +26106,7 @@ class Screen {
     root.onclick = (e) => this.onClick(e);
     root.onchange = (e) => this.onChange(e);
     this.draw();
-    this.tickId = setInterval(() => this.tick(), 20000);
+    this.tickId = setInterval(() => this.tick(), 1000);
   }
 
   $(sel) { return this.root.querySelector(sel); }
@@ -26038,7 +26135,7 @@ class Screen {
     const sp = G.specialNow(this.app.save, this.app.now());
     const card = this.$('.st-sp');
     if (card && card.dataset.id !== sp.id) this.draw();   // the special changed while the screen was open
-    else el.textContent = sp.left;
+    else if (el.textContent !== sp.left) el.textContent = sp.left;
   }
 
   team() {

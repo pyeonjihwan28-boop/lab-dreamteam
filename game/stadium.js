@@ -291,7 +291,7 @@ class Screen {
     root.onclick = (e) => this.onClick(e);
     root.onchange = (e) => this.onChange(e);
     this.draw();
-    this.tickId = setInterval(() => this.tick(), 20000);
+    this.tickId = setInterval(() => this.tick(), 1000);
   }
 
   $(sel) { return this.root.querySelector(sel); }
@@ -320,7 +320,7 @@ class Screen {
     const sp = G.specialNow(this.app.save, this.app.now());
     const card = this.$('.st-sp');
     if (card && card.dataset.id !== sp.id) this.draw();   // the special changed while the screen was open
-    else el.textContent = sp.left;
+    else if (el.textContent !== sp.left) el.textContent = sp.left;
   }
 
   team() {

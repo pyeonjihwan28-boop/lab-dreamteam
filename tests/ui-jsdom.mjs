@@ -546,35 +546,35 @@ check('an old save with 9경기 records loads, keeps its coins and cards, and it
   t.close();
 });
 
-check('no coins, no spin (never free): the draft waits, the button says why, coins bring it back', async () => {
+check('spins are free: with no coins the spin gives cards, and no screen names a price', async () => {
   const save = L.newSave();
-  save.coins = 5;
+  save.coins = 0;
   L.startDraft(save, '321', new Date());
   const t = await boot(save);
   assert.equal(t.view(), 'draft');
   const btn = t.$('#dr-spin');
   assert.ok(btn, 'the spin button');
-  assert.ok(btn.classList.contains('is-short'), 'marked short');
-  assert.ok(!/무료/.test(t.$('#view').textContent), 'nothing is called free');
-  assert.match(t.$('#dr-free').textContent, /코인이 10개 있어야/);
-  t.click('#dr-spin'); await sleep(60);
-  assert.equal(t.stored().coins, 5);
-  assert.equal(t.stored().current.roll, null, 'no cards came');
-  assert.equal(t.stored().current.spins, 0);
+  assert.ok(!btn.classList.contains('is-short'), 'not marked short');
+  assert.equal(t.$('#dr-free'), null, 'no line about missing coins');
+  assert.equal(btn.querySelector('.dr-cost'), null, 'no price on the button');
+  t.click('#dr-spin'); await sleep(2600);
+  assert.equal(t.stored().coins, 0, 'the spin took nothing');
+  assert.equal(t.stored().current.spins, 1);
+  assert.ok(t.stored().current.roll && t.stored().current.roll.cards.length === 4, 'cards came');
+  assert.equal(t.stored().current.spinSpent, 0);
   assert.deepEqual(t.errors, []);
   t.close();
-  // the lobby line says the coins are short; the formation picker says how many spins the coins buy
+  // the lobby and the formation picker say nothing about a spin's price
   const s2 = L.newSave();
-  s2.coins = 35;
+  s2.coins = 0;
   const t2 = await boot(s2);
   assert.equal(t2.view(), 'lobby');
-  assert.ok(!/무료/.test(t2.$('#lob-sub').textContent));
+  assert.ok(!/스핀 1번에/.test(t2.$('#view').textContent));
   t2.click('#btn-start'); await sleep(60);
   const dl = t2.d.querySelector('dialog[open]');
   assert.ok(dl, 'the formation picker');
-  assert.match(dl.textContent, /한 판 70코인/);
-  assert.match(dl.textContent, /스핀 3번/);
-  assert.ok(!/무료/.test(dl.querySelector('.dr-fpick-cost').textContent));
+  assert.equal(dl.querySelector('.dr-fpick-cost'), null);
+  assert.ok(!/코인/.test(dl.textContent), 'no coins named in the picker');
   assert.deepEqual(t2.errors, []);
   t2.close();
 });
@@ -764,7 +764,11 @@ check('계정: my name and profile, a friend request by code and its answer, cha
   assert.ok(t.$('[data-act="friend"]'), 'no longer a friend: 친구 요청');
   t.click('[data-act="friend"]'); await sleep(250);
   assert.deepEqual(t.stored().social.sent.map((f) => f.id), ['acct-friend']);
-  assert.match(t.$('.so-card-act').textContent, /요청 보냄/);
+  assert.match(t.$('.so-card-act').textContent, /요청 취소/);
+  // taking the request back: forgotten here, and a note for the other game in their box
+  t.click('.so-card-act [data-act="unreq"]'); await sleep(250);
+  assert.deepEqual(t.stored().social.sent, []);
+  assert.ok(t.$('.so-card-act [data-act="friend"]'), '친구 요청 again');
   assert.deepEqual(t.errors, []);
   t.close();
 });

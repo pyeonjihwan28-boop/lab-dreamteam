@@ -253,14 +253,18 @@ export function currentSpecial(now) {
   return { def: SPECIALS[idx], endsAt, msLeft: Math.max(0, endsAt - t.getTime()), next: SPECIALS[(idx + 1) % SPECIALS.length] };
 }
 
-/** "1일 23시간" · "5시간 12분" · "12분" · "1분 미만". */
+/**
+ * The two largest units of 일 / 시간 / 분 / 초 (the user's "일, 시간, 분, 초 순으로 ... 2개 단위로", 2026-12-20):
+ * "1일 6시간" · "6시간 10분" · "9분 30초" · "45초". A second unit of 0 is left out ("2시간", "10분").
+ */
 export function countdownText(ms) {
-  const m = Math.max(0, Math.floor((Number(ms) || 0) / 60000));
-  const d = Math.floor(m / 1440), h = Math.floor((m % 1440) / 60), mm = m % 60;
-  if (d > 0) return `${d}일 ${h}시간`;
-  if (h > 0) return `${h}시간 ${mm}분`;
-  if (mm > 0) return `${mm}분`;
-  return '1분 미만';
+  const s = Math.max(0, Math.ceil((Number(ms) || 0) / 1000));
+  const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60), ss = s % 60;
+  const two = (a, au, b, bu) => (b > 0 ? `${a}${au} ${b}${bu}` : `${a}${au}`);
+  if (d > 0) return two(d, '일', h, '시간');
+  if (h > 0) return two(h, '시간', m, '분');
+  if (m > 0) return two(m, '분', ss, '초');
+  return `${ss}초`;
 }
 
 /** What entering costs right now: the lowest stadium is free for a player who cannot pay it (no dead end). */

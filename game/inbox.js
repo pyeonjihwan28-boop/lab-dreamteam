@@ -5,6 +5,8 @@
 // into a box; only its owner reads it (and deletes it). Items:
 //   { k: 'req', from, name, t }                friend request (name = the sender's name when it was sent)
 //   { k: 'acc', from, name, t }                "your request was accepted" (the sender then adds `from` too)
+//   { k: 'can', from, name, t }                "I take my request back": the receiver's game drops that sender's
+//                                              requests up to then (only the box's owner may delete from it)
 //   { k: 'msg', from, peer, text, t }          a chat message; in the receiver's box peer = from, and the sender
 //                                              keeps a copy in their OWN box with peer = the receiver
 // A chat is therefore read from one's own box alone: the messages whose peer is that friend.
@@ -28,7 +30,7 @@ export const INBOX_COLLECTION = 'inbox';
 export const ITEMS = 'items';
 export const TEXT_MAX = 200;
 export const ITEMS_MAX = 150;
-export const KINDS = Object.freeze(['req', 'acc', 'msg']);
+export const KINDS = Object.freeze(['req', 'acc', 'can', 'msg']);
 const ID_RE = /^[A-Za-z0-9_\-.~:@+]{1,128}$/;
 const ITEM_ID_RE = /^[a-z0-9]{8,40}$/;
 const isObj = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
