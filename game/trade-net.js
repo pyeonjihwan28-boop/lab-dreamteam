@@ -116,6 +116,7 @@ export const REASONS = {
   sameCard: '같은 카드끼리는 거래할 수 없어요',
   badCoins: `코인은 0~${COIN_CAP.toLocaleString('en-US')} 사이의 정수여야 해요`,
   badCard: '알 수 없는 카드예요',
+  priceRange: '요구 금액이 이 카드의 하한선과 상한선 사이가 아니에요',
   badEnh: `강화 단계는 카드 한 장에 0~${ENH_CAP} 사이의 정수여야 해요`,
   saveFailed: '저장하지 못했어요. 다시 해 보세요',
   ledger: '거래 기록을 읽을 수 없어요',
@@ -441,6 +442,9 @@ export function createTradeNet(opts = {}) {
   /** The store's time now (best estimate): every shared time and every expiry decision uses it. */
   const srvNow = () => now() + skew;
   const bank = opts.bank || null;
+  // optional: (cardId, enh) -> { min, max } | null, the asking price's range of a card sold for coins
+  // (logic.tradePriceRange). Checked when an offer is posted; offers already on the market are not touched.
+  const priceRangeFn = typeof opts.priceRange === 'function' ? opts.priceRange : null;
   const commitFn = typeof opts.commit === 'function' ? opts.commit : () => {};
   const timeoutMs = isInt(opts.timeoutMs, 1, 600000) ? opts.timeoutMs : TIMEOUT_MS;
   const leaseMs = Math.min(600000, Math.max(LEASE_MS, 3 * timeoutMs + 2 * MARGIN_MS));
@@ -836,6 +840,11 @@ export function createTradeNet(opts = {}) {
       if (emptySide(gi) || emptySide(wi)) return failWith(REASONS.emptySide);
       if (gi.card === null && wi.card === null) return failWith(REASONS.needCard);
       if (gi.card !== null && gi.card === wi.card) return failWith(REASONS.sameCard);
+      if (priceRangeFn && gi.card !== null && wi.card === null) {
+        let pr = null;
+        try { pr = priceRangeFn(gi.card, gi.enh || 0); } catch { pr = null; }
+        if (pr && Number.isFinite(pr.min) && Number.isFinite(pr.max) && !(wi.coins >= pr.min && wi.coins <= pr.max)) return failWith(REASONS.priceRange);
+      }
       const has = bankHas(save, gi);
       if (!has.ok) return failWith(has.reason);
       const mine = await queryMine();

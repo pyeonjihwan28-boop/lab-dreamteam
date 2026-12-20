@@ -2773,6 +2773,33 @@ export const tradeBank = Object.freeze({
 });
 
 /**
+ * 거래소 요구 금액의 하한선과 상한선, 카드별 (the user's "거래소에서 요구 금액 카드별로 하한선과 상한선 설정되게",
+ * 2026-12-20). The numbers are our call: the card's 기준가 is its 오늘의 스카우트 price (featuredPrice(ovr): OVR 85 =
+ * 1,500, x1.18 a point), times the copies its stars stand for when it is sold as a 강화 카드 (★0..★5 = 1, 2, 4, 7,
+ * 11, 16: one copy plus ENH_COPIES up to that star). 하한선 = half of it, 상한선 = three times it, in steps of 50;
+ * the 상한선 never passes the most one side of an offer holds (99,999, trade-net's COIN_CAP) and the 하한선 never
+ * passes 50,000, so every card can be listed.
+ */
+export const TRADE_PRICE = Object.freeze({ low: 0.5, high: 3, step: 50, starCopies: Object.freeze([1, 2, 4, 7, 11, 16]), lowCap: 50000, cap: 99999 });
+
+/** { min, max, base } for one copy of a card listed with `enh` stars (0 = a 일반 사본); null for an unknown card. Never throws. */
+export function tradePriceRange(cardId, enh = 0) {
+  try {
+    const c = cardOf(cardId);
+    if (!c) return null;
+    const P = TRADE_PRICE;
+    const lv = Math.max(0, Math.min(P.starCopies.length - 1, Math.trunc(Number(enh)) || 0));
+    const base = featuredPrice(c.ovr) * P.starCopies[lv];
+    const toStep = (n) => Math.round(n / P.step) * P.step;
+    const max = Math.max(P.step, Math.min(P.cap, toStep(base * P.high)));
+    const min = Math.max(P.step, Math.min(toStep(base * P.low), P.lowCap, max));
+    return { min, max, base };
+  } catch (err) {
+    return null;
+  }
+}
+
+/**
  * A 도감 card in the 거래소's sell picker, classified as the user decided ("강화한 카드는 다르게 분류해서
  * 해결해"): the 강화 카드 (one copy with its stars) and the 일반 사본 (the other copies). Never throws.
  * { card, level, copies, base, gain, ovr, starred, plain } | null for an unknown id:

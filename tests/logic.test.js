@@ -5602,6 +5602,30 @@ test('store: one tab trades at a time (tradeLock) - another tab is told, renewal
 // 자동 베스트 XI (the user's requests of 2026-12-20, DEC-0018)
 // ---------------------------------------------------------------------------
 
+test('거래소 요구 금액: every card has a 하한선 and a 상한선, higher for a stronger card and for more stars', () => {
+  const P = L.TRADE_PRICE;
+  let prev = null;
+  const byOvr = [...db.cards].sort((a, b) => a.ovr - b.ovr);
+  for (const c of byOvr) {
+    const r = L.tradePriceRange(c.id, 0);
+    assert.ok(r && Number.isInteger(r.min) && Number.isInteger(r.max), c.id);
+    assert.ok(r.min >= P.step && r.min <= r.max && r.max <= P.cap, `${c.id}: ${r.min}..${r.max}`);
+    assert.equal(r.min % P.step, 0);
+    if (prev) assert.ok(r.min >= prev.min && r.max >= prev.max, 'a stronger card is never cheaper');
+    prev = r;
+    let last = r;
+    for (let lv = 1; lv <= L.ENH_MAX; lv++) {
+      const e = L.tradePriceRange(c.id, lv);
+      assert.ok(e.min >= last.min && e.max >= last.max && e.min <= e.max && e.max <= P.cap && e.min <= P.lowCap, `${c.id} ★${lv}`);
+      last = e;
+    }
+  }
+  const top = byOvr[byOvr.length - 1];
+  assert.ok(L.tradePriceRange(top.id, 0).max > L.tradePriceRange(byOvr[0].id, 0).max);
+  assert.equal(L.tradePriceRange('no-such-card', 0), null);
+  assert.deepEqual(L.tradePriceRange(top.id, 99), L.tradePriceRange(top.id, L.ENH_MAX), 'stars past the most count as the most');
+});
+
 test('자동 베스트 XI: the strongest lineup of the 도감, a card id once per copy with its stars on one slot, kept there by syncBestXI', () => {
   const s0 = L.newSave();
   assert.deepEqual(L.syncBestXI(s0), { changed: false, before: 0, after: 0 });

@@ -943,6 +943,16 @@ restate them differently here), DEC-0011 and DEC-0015; this section says how the
   the platform does not say). Other players get write access from the owner (Share: editor, or participant on a
   team plan). Otherwise the 거래소 shows why and stays closed; the rest of the game works offline and without the
   platform. The lead declares capabilities `{ db: {}, user: { scopes: ['profile'] } }` before publishing.
+- **요구 금액의 하한선과 상한선** (the user's "거래소에서 요구 금액 카드별로 하한선과 상한선 설정되게", 2026-12-20;
+  the numbers are our call). `logic.tradePriceRange(cardId, enh)` -> `{ min, max, base }`: the card's 기준가 is its
+  오늘의 스카우트 price (`featuredPrice(ovr)`: OVR 85 = 1,500, x1.18 a point) times the copies its stars stand for when
+  sold as a 강화 카드 (★0..★5 = 1, 2, 4, 7, 11, 16); 하한선 = half, 상한선 = three times, in steps of 50, the 상한선 at
+  most 99,999 and the 하한선 at most 50,000 (`TRADE_PRICE`). Examples for a 일반 사본: OVR 71 100~450, OVR 80
+  350~1,950, OVR 86 900~5,250, OVR 92 2,400~14,400, OVR 95 3,950~23,550. The sell dialog shows the range
+  ("하한선 n · 상한선 m 코인"), has 하한선 / 상한선 buttons beside +100 / +1,000 / +10,000, never adds past the
+  상한선 and names the reason ("하한선보다 낮아요 · 이 카드는 n 코인부터 올릴 수 있어요" / "상한선보다 높아요 · …까지
+  올릴 수 있어요"); trade-net's `postOffer` refuses a sale outside it (`opts.priceRange`, `REASONS.priceRange`).
+  Listings already on the market keep their price and can still be bought.
 - **A listing (판매)** = ONE card for an asking price (요구 금액): trade-net give `{ card, coins: 0, enh? }` for want
   `{ card: null, coins: 1..COIN_CAP }` (99,999), the only shape the screen posts; e.g. "김건우 03경기 ★1 → 5,000 코인".
   The buyer pays exactly that price. At most `MAX_OPEN` (5) open listings per player ("열린 판매는 최대 5개까지예요"); a
@@ -1807,7 +1817,7 @@ and `[data-act="cup"]`; a running cup's `#st-cup-next` (`data-act="round"`). A c
 (`art.packArtSVG(grade)`: 40 x 54, crimped edges, the "///" mark, one dot per grade, no text), or the item's icon
 (`offerPicHTML`). The lobby's 승리 팩 slots show a held pack with the same picture over its name and time (the user's
 "이것도 이미지에 보이게" on a slot, 2026-12-20, read as "show the pack as a picture"); the slots are a little taller
-("이거 세로로 조금만 늘려": 66 px, 92 px from 900 px). Paying always goes through `app.confirm`.
+("이거 세로로 조금만 늘려", then "이거 세로로 더 늘려": 84 px, 120 px from 900 px). Paying always goes through `app.confirm`.
 A match is settled in the save and stored with `app.store.save(app.save)` BEFORE it is shown, so closing or reloading
 cannot undo a loss; the header coins and the toasts wait for the reveal's end (`app.commit()` there, on `#st-skip`, and
 in `leave`). After the result: `#st-copy` 결과 복사, `#st-again` 새 드래프트, `#st-list` 경기장 목록. Every timer ends in

@@ -432,6 +432,7 @@ function netFor(app, c) {
     tabId: lock ? lock.tabId : 't',
     bank: L.tradeBank,
     isCard: L.tradeBank.isCard,
+    priceRange: typeof L.tradePriceRange === 'function' ? L.tradePriceRange : null,
     ledger: L.tradeLedger,
     commit: () => {
       // trade-net journals every step before the network step that depends on it: the step must be on
@@ -1205,7 +1206,7 @@ function historyHTML(app) {
 
 function rulesHTML() {
   const days = Math.round(OFFER_TTL_MS / 86400000);
-  return `<p class="trd-rules">판매는 카드 한 장에 요구 금액(1~${fmt(COIN_CAP)} 코인)을 정해 올려요. 한 사람당 ${MAX_OPEN}개까지, ${days}일 동안 열려 있어요.
+  return `<p class="trd-rules">판매는 카드 한 장에 요구 금액을 정해 올려요. 요구 금액은 카드마다 하한선과 상한선이 있어서 그 사이에서만 정할 수 있어요(카드 등급과 별이 높을수록 높아요). 한 사람당 ${MAX_OPEN}개까지, ${days}일 동안 열려 있어요.
     강화 카드를 팔면 별도 함께 넘어가고, 일반 사본을 팔면 내 별은 그대로예요. 산 사람의 별은 자기 별과 받은 별 중 높은 쪽이 돼요.
     베스트 XI나 드래프트 중인 팀에 있는 카드의 마지막 한 장은 팔 수 없어요. 올린 카드와 별은 판매에 보관되고, 거두거나 기한이 지나면 돌아와요. 거래 수수료는 없어요.</p>`;
 }
@@ -1611,7 +1612,23 @@ function itemNote(app, it) {
     : `사본 ${fmt(it.count)}장 중 한 장을 팔아요.`;
 }
 
-const priceOk = (n) => Number.isInteger(n) && n >= 1 && n <= COIN_CAP;
+/**
+ * The asking price's range for the picked item: logic.tradePriceRange (하한선 / 상한선 per card and stars; the user's
+ * "거래소에서 요구 금액 카드별로 하한선과 상한선 설정되게", 2026-12-20). { min, max, card }: card is false while no
+ * card is picked (then the whole coin range).
+ */
+function rangeOf(app, st) {
+  const it = pickedItem(app, st);
+  let r = null;
+  if (it && typeof L.tradePriceRange === 'function') {
+    try { r = L.tradePriceRange(it.c.id, it.kind === 'enh' ? it.stars : 0); } catch (err) { r = null; }
+  }
+  const min = r && Number.isInteger(r.min) ? Math.max(1, r.min) : 1;
+  const max = r && Number.isInteger(r.max) ? Math.min(COIN_CAP, r.max) : COIN_CAP;
+  return { min, max: Math.max(min, max), card: !!r };
+}
+const priceOk = (n, r) => Number.isInteger(n) && n >= (r ? r.min : 1) && n <= (r ? r.max : COIN_CAP);
+const rangeText = (r) => `${fmt(r.min)}~${fmt(r.max)} 코인`;
 
 /** Why the listing cannot go up yet ('' = it can). */
 function postProblem(app, st) {
@@ -1619,8 +1636,11 @@ function postProblem(app, st) {
   const it = pickedItem(app, st);
   if (!it || it.stars !== st.pick.stars) return '고른 카드가 바뀌었어요. 다시 골라 주세요';
   if (!it.ok) return it.why;
-  if (String(st.raw).trim() === '') return `요구 금액을 정해 주세요 (1~${fmt(COIN_CAP)} 코인)`;
-  if (!priceOk(st.price)) return `요구 금액은 1~${fmt(COIN_CAP)} 코인 사이의 정수여야 해요`;
+  const r = rangeOf(app, st);
+  if (String(st.raw).trim() === '') return `요구 금액을 정해 주세요 (${rangeText(r)})`;
+  if (!Number.isInteger(st.price)) return `요구 금액은 ${rangeText(r)} 사이의 정수여야 해요`;
+  if (st.price < r.min) return `하한선보다 낮아요 · 이 카드는 ${fmt(r.min)} 코인부터 올릴 수 있어요`;
+  if (st.price > r.max) return `상한선보다 높아요 · 이 카드는 ${fmt(r.max)} 코인까지 올릴 수 있어요`;
   if (openCount(app) >= MAX_OPEN) return SALE_SAY[REASONS.maxOpen];
   return '';
 }
@@ -1629,7 +1649,7 @@ function postProblem(app, st) {
 function summaryText(app, st) {
   const it = pickedItem(app, st);
   const left = it ? `${cardText(app, it.c.id, it.stars)} (${it.kind === 'enh' ? '강화 카드' : '일반 사본'})` : '팔 카드 …';
-  return `${left} → ${priceOk(st.price) ? fmt(st.price) : '…'} 코인에 팔기`;
+  return `${left} → ${priceOk(st.price, rangeOf(app, st)) ? fmt(st.price) : '…'} 코인에 팔기`;
 }
 
 const READY = '사는 동료가 요구 금액을 내면 카드가 넘어가고, 코인이 들어와요.';
@@ -1645,6 +1665,7 @@ function formHTML(app, st) {
   const ready = !why;
   const days = Math.round(OFFER_TTL_MS / 86400000);
   const have = Math.max(0, Number(app.save.coins) || 0);
+  const range = rangeOf(app, st);
   const warn = enh && card && inBestXI(app, card.id) ? '베스트 XI에 있는 카드예요. 별이 함께 넘어가서 베스트 XI에서는 ★0이 돼요.' : '';
   const item = card
     ? `<div class="trd-item${enh ? ' is-enh' : ''}">
@@ -1674,10 +1695,12 @@ function formHTML(app, st) {
           <span class="trd-price-u" aria-hidden="true">코인</span>
         </div>
         <div class="trd-quick" role="group" aria-label="요구 금액 더하기">
+          ${range.card ? `<button type="button" class="btn btn-ghost btn-sm" data-act="lo" aria-label="${esc(`하한선 ${fmt(range.min)} 코인으로`)}">하한선</button>` : ''}
           ${PRICE_STEPS.map((n) => `<button type="button" class="btn btn-ghost btn-sm" data-act="add" data-n="${n}">+${fmt(n)}</button>`).join('')}
+          ${range.card ? `<button type="button" class="btn btn-ghost btn-sm" data-act="hi" aria-label="${esc(`상한선 ${fmt(range.max)} 코인으로`)}">상한선</button>` : ''}
           <button type="button" class="btn btn-ghost btn-sm" data-act="zero">지우기</button>
         </div>
-        <p class="trd-ps-k" id="trd-price-k">1~${fmt(COIN_CAP)} 코인 · 사는 사람이 이 금액을 그대로 내요 <span class="trd-ps-have">보유 ${fmt(have)}</span></p>
+        <p class="trd-ps-k" id="trd-price-k">${range.card ? `<b class="trd-ps-range">하한선 ${fmt(range.min)} · 상한선 ${fmt(range.max)} 코인</b> · ` : '카드를 고르면 하한선과 상한선이 나와요 · '}사는 사람이 이 금액을 그대로 내요 <span class="trd-ps-have">보유 ${fmt(have)}</span></p>
       </section>
       <p class="trd-post-note">올리면 카드 한 장${enh ? '과 별' : ''}이 바로 빠져 판매에 보관돼요. 거두거나 ${days}일이 지나면 돌아와요.</p>
     </div>
@@ -1826,9 +1849,10 @@ async function openPost(app, preset = null) {
       render(`[data-k="tab:${t}"]`);
       return;
     }
-    if (act === 'add' || act === 'zero') {
-      const cur = priceOk(st.price) ? st.price : 0;
-      const next = act === 'zero' ? 0 : Math.min(COIN_CAP, cur + (Number(b.getAttribute('data-n')) || 0));
+    if (act === 'add' || act === 'zero' || act === 'lo' || act === 'hi') {
+      const r = rangeOf(app, st);
+      const cur = Number.isInteger(st.price) && st.price > 0 ? Math.min(st.price, r.max) : 0;
+      const next = act === 'zero' ? 0 : act === 'lo' ? r.min : act === 'hi' ? r.max : Math.min(r.max, cur + (Number(b.getAttribute('data-n')) || 0));
       st.price = next;
       st.raw = next ? String(next) : '';
       st.err = '';
@@ -1859,7 +1883,7 @@ async function openPost(app, preset = null) {
       st.err = '';
       st.note = null;
       st.mode = 'form';
-      render(priceOk(st.price) ? '#trd-post-go' : '#trd-price');
+      render(priceOk(st.price, rangeOf(app, st)) ? '#trd-post-go' : '#trd-price');
     }
   };
   const onInput = (e) => {

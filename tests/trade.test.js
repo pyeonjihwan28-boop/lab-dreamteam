@@ -375,6 +375,28 @@ await test('post: the card and coins leave at once into escrow; cancel gives exa
   assert.deepEqual((await alice.net.listOpen()).offers, []);
 });
 
+await test('post: a sale outside the card\'s price range is refused before anything leaves (opts.priceRange)', async () => {
+  const w = world();
+  const alice = w.add('alice', { coins: 0, cards: { [A]: 2 }, enh: { [A]: 2 } });
+  const seen = [];
+  const net = T.createTradeNet({
+    db: w.fake.forViewer('alice', { level: 'interact', latency: false, acquire: 'refuse' }), uid: 'alice',
+    now: w.fake.clock.now, mono: w.fake.clock.now, bank, ledger: (s) => s.trade, commit: () => alice.commit(), timeoutMs: 40,
+    priceRange: (card, enh) => { seen.push([card, enh]); return { min: 500, max: 2000 }; },
+  });
+  const before = clone(alice.save);
+  for (const coins of [499, 2001]) {
+    const r = await net.postOffer(alice.save, { card: A, coins: 0 }, { card: null, coins });
+    assert.deepEqual([r.ok, r.reason], [false, T.REASONS.priceRange]);
+  }
+  assert.deepEqual(alice.save, before, 'nothing left the save');
+  assert.deepEqual(seen, [[A, 0], [A, 0]]);
+  const ok = await net.postOffer(alice.save, { card: A, coins: 0, enh: 2 }, { card: null, coins: 2000 });
+  assert.equal(ok.ok, true, ok.reason);
+  assert.deepEqual(seen[seen.length - 1], [A, 2], 'the range is asked for the stars the card goes with');
+  assert.equal(docOf(w, ok.offer.id).want.coins, 2000);
+});
+
 await test('post: validation (cards, coins, sides, 5 open offers, funds) and the 베스트 XI last copy', async () => {
   const w = world();
   const alice = w.add('alice', { coins: 3000, cards: { [A]: 9, [X]: 1 }, bestXI: [X] });

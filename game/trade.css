@@ -567,6 +567,8 @@ dialog.trd-dlg.is-pick { height: min(760px, calc(100% - 32px)); }
   color: var(--muted);
 }
 .trd-ps-have { font-weight: 800; color: var(--paper); }
+/* the card's 하한선 / 상한선 (logic.tradePriceRange) */
+.trd-ps-range { font-weight: 800; color: var(--green); white-space: nowrap; }
 .trd-ps-add {
   display: flex;
   align-items: center;
