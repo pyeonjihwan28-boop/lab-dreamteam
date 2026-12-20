@@ -1555,13 +1555,13 @@ Layout: the buttons sit where the user's reference screenshot has them (their se
   album / trade / tour, `stadiumArtSVG('bowl')` for 경기장). The picture takes the height the words leave.
 - **The top row** (2026-12-20). The user had the header bar removed ("이거 삭제" on `#hdr` and its 설정 button, "다른
   화면도 지우기"), then, the same day, reported the floating coins lying over a screen ("이렇게 겹침") and asked for the
-  logo back ("전 처럼 이 전체화면 맨위에 로고 누르면 언제든지 어떤 메뉴에 잇든 메인화면으로 돌아가게 다시해줘"), on the
-  lobby too ("메인 화면에서도 이거 위에 있게"). So `<claude-header>` is a slim row of its own on every screen
-  (`--hdr-h: 44px` on every width, black, never over the screen under it): the logo `#btn-home` on the left goes to
-  the lobby from anywhere, the wallet (`#hdr-coins`, the ticket chips) and what the platform adds on the right. In
-  the lobby (`claude-header.is-lobby`) the row's wallet is hidden: the lobby's own bar carries the coins, the tickets
-  (`#lob-inv`), 설정 (`#lob-set`) and the visitor count (`#lob-online`, painted by app.js's `showOnline`). The header's
-  visitor count, 소리 and 설정 are not shown anywhere (소리 is in 설정).
+  logo back ("전 처럼 이 전체화면 맨위에 로고 누르면 언제든지 어떤 메뉴에 잇든 메인화면으로 돌아가게 다시해줘"). So: in the
+  lobby `claude-header.is-lobby { display: none }` (its own bar carries the coins, 설정 `#lob-set` and the visitor
+  count `#lob-online`, painted by app.js's `showOnline`; the row was shown in the lobby too for a moment, "메인 화면에서도
+  이거 위에 있게", and taken back at once, "아 그냥 메인화면에 그거는 하지마"); on every other screen `<claude-header>` is
+  a slim row of its own (`--hdr-h: 44px` on every width, black, never over the screen under it): the logo `#btn-home`
+  on the left goes to the lobby from anywhere, the wallet (`#hdr-coins`, the ticket chips) and what the platform adds
+  on the right. The header's visitor count, 소리 and 설정 are not shown (소리 is in 설정).
 - **The lobby's shape**: the lobby fills the view's whole width ("옆에 까지 채우게", 2026-12-19). A box of 1.41 to 1
   with black sides ("이정도 비율로", "나머지 가로는 검은 색으로", 2026-12-20) was built and taken back the same day
   ("그 전체화면 가로 비율 다시 수정 전으로"). `lobbyHTML` still wraps `.lob` in `.lob-fit`; the layout steps are
