@@ -39,7 +39,7 @@ const SPRITE = 0.85;                // the highlight's player drawing, at this s
 // a screen that has to guess ahead and is then put right makes the players tremble (40 / 70 did, 2026-12-20).
 const DELAY = { host: 60, guest: 95 };
 /** The words that show for a moment when something happens (English, like the user's example "Miss"). */
-const POP = { chip: 'Chip shot!', power: 'Power shot!', long: 'Long pass', lthrow: 'Long throw', throw: 'Throw-in', dribble: 'Dribble!', through: 'Through pass', shot: 'Shoot!', save: 'Save!', miss: 'Miss', tackle: 'Tackle!', goal: 'Goal!', own: 'Own goal' };
+const POP = { finesse: 'Finesse shot!', chip: 'Chip shot!', power: 'Power shot!', long: 'Long pass', lthrow: 'Long throw', throw: 'Throw-in', dribble: 'Dribble!', through: 'Through pass', shot: 'Shoot!', save: 'Save!', miss: 'Miss', tackle: 'Tackle!', goal: 'Goal!', own: 'Own goal' };
 const POP_MS = 1100;
 const AHEAD = 1.2;                      // a late picture: the movement is carried on this far past the newest one
 

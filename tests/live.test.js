@@ -616,17 +616,22 @@ await test('the gauges: a shot is as hard as its power says; the picture tells w
   assert.deepEqual(readSnap({ ...snapOf(st), d: undefined }).d, [0, 0], 'a picture without it is read as ready');
 });
 
-await test('플레이스타일: twelve in six groups; who has which is the user\'s list (several for some, none for most)', () => {
-  assert.equal(PLAYSTYLES.length, 12);
-  assert.deepEqual(PLAYSTYLES.map((x) => x.name), ['칩 슛', '파워 슛', '긴 패스', '예리한 패스', '래피드', '테크니컬', '가로채기', '견제', '끈기와 인내', '롱 스로', '브루저', '긴 스로우']);
+await test('플레이스타일: fifteen in six groups; who has which is the user\'s list (several for some, none for most)', () => {
+  assert.equal(PLAYSTYLES.length, 15);
+  // the user's list of 2026-12-20, in its order, without 게임 체인저 ("게임 체인저 뺴")
+  assert.ok(!STYLE_IDS.includes('gamechanger'));
+  assert.deepEqual(PLAYSTYLES.map((x) => x.name), ['감아차기', '데드 볼', '칩 슛', '파워 슛', '긴 패스', '예리한 패스', '래피드', '테크니컬', '가로채기', '견제', '끈기와 인내', '롱 스로', '브루저', '퀵 스텝', '긴 스로우']);
+  for (const x of PLAYSTYLES) assert.ok(x.desc.length >= 10 && x.desc.length <= 60 && styleInfo(x.id).groupName, x.name);
+  assert.equal(styleInfo('quickstep').groupName, '피지컬');
+  assert.equal(styleInfo('deadball').groupName, '득점');
   const db = buildDB();
   const named = (name) => stylesOf(db.persons.find((p) => p.name === name).id).map((id) => styleInfo(id).name);
   // the user's message, name by name
   const LIST = {
     김지우: ['테크니컬'], 민길현: ['파워 슛', '래피드'],
-    전종우: ['예리한 패스'], 김규승: ['긴 패스', '끈기와 인내', '롱 스로', '브루저'], 김주영: ['테크니컬'],
-    편지환: ['칩 슛', '테크니컬'],
-    천서준: ['래피드'], 이석진: ['예리한 패스'], 신모수: ['긴 스로우'], 박준현: ['끈기와 인내', '브루저'], 남경모: ['브루저'],
+    전종우: ['예리한 패스'], 김규승: ['긴 패스', '끈기와 인내', '롱 스로', '브루저', '퀵 스텝'], 김주영: ['테크니컬'],
+    김현빈: ['감아차기'], 편지환: ['감아차기', '칩 슛', '테크니컬'], 김성국: ['데드 볼'],
+    천서준: ['래피드', '퀵 스텝'], 이석진: ['예리한 패스'], 신모수: ['긴 스로우'], 박준현: ['끈기와 인내', '브루저'], 남경모: ['브루저'],
   };
   for (const [name, styles] of Object.entries(LIST)) assert.deepEqual(named(name), styles, name);
   for (const p of db.persons) {
@@ -634,29 +639,29 @@ await test('플레이스타일: twelve in six groups; who has which is the user\
     for (const id of stylesOf(p.id)) assert.ok(STYLE_IDS.includes(id));
     if (stylesOf(p.id).includes('gkthrow')) assert.equal(p.pos, 'GK');
   }
-  assert.equal(Object.keys(BY_PERSON).length, 11);
+  assert.equal(Object.keys(BY_PERSON).length, 13);
   for (const id of Object.keys(BY_PERSON)) assert.ok(db.personById[id], id);
   assert.deepEqual(stylesOf('nobody'), []);
   assert.deepEqual(stylesOf('__proto__'), []);
   stylesOf('SY1').push('x');
-  assert.equal(stylesOf('SY1').length, 4, 'a copy is handed out');
+  assert.equal(stylesOf('SY1').length, 5, 'a copy is handed out');
   assert.equal(styleInfo('chip').groupName, '득점');
   assert.equal(styleInfo('gkthrow').groupName, '골키퍼');
   assert.equal(styleInfo('__proto__'), null);
   const card = db.cards.find((c) => c.person === 'KL1');
-  assert.deepEqual(stylesOfCard(card).map((x) => x.name), ['칩 슛', '테크니컬']);
-  assert.deepEqual(stylesOfCard(db.cards.find((c) => c.person === 'KL0')), []);
+  assert.deepEqual(stylesOfCard(card).map((x) => x.name), ['감아차기', '칩 슛', '테크니컬']);
+  assert.deepEqual(stylesOfCard(db.cards.find((c) => c.person === 'KL2')), []);
   assert.deepEqual(cleanStyles(['power', 'fly', 'power', 7, 'rapid']), ['power', 'rapid']);
-  assert.equal(cleanStyles(['chip', 'power', 'long', 'sharp', 'rapid', 'tech']).length, STYLES_MAX);
+  assert.equal(cleanStyles(['chip', 'power', 'long', 'sharp', 'rapid', 'tech', 'cut', 'grit']).length, STYLES_MAX);
   assert.deepEqual(cleanStyles('power'), []);
   // a live team carries them: as sent, or from the person; made-up ones are dropped
   const t = liveTeam({ formation: '231', players: [{ name: 'a', ovr: 80, ps: ['power', 'fly'] }, { name: 'b', ovr: 80, ps: 'power' }, { name: 'c', ovr: 80, person: 'SY1' }, { name: 'd', ovr: 80 }] });
   assert.deepEqual(t.players[0].ps, ['power']);
   assert.deepEqual(t.players[1].ps, []);
-  assert.deepEqual(t.players[2].ps, ['long', 'grit', 'lthrow', 'bruiser']);
+  assert.deepEqual(t.players[2].ps, ['long', 'grit', 'lthrow', 'bruiser', 'quickstep']);
   assert.deepEqual(t.players[3].ps, []);
   const st = createMatch({ home: t, away: team(), seed: 1 });
-  assert.deepEqual(st.players[2].ps, ['long', 'grit', 'lthrow', 'bruiser']);
+  assert.deepEqual(st.players[2].ps, ['long', 'grit', 'lthrow', 'bruiser', 'quickstep']);
   assert.deepEqual(st.players[N].ps, []);
   assert.ok(JSON.parse(JSON.stringify(st)), 'plain data');
 });
@@ -673,7 +678,26 @@ await test('플레이스타일 in the match: shots and passes', () => {
   // 파워 슛
   const power = shot('power');
   assert.equal(power.ev.k, 'power');
-  assert.ok(Math.abs(v(power) / v(plain) - PS.powerSpeed) < 0.001);
+  assert.ok(Math.abs(v(power) / v(plain) - PS.powerSpeed) < 0.001, 'from outside the box');
+  assert.ok(Math.abs(v(shot('power', 95)) / v(shot('', 95)) - PS.powerIn) < 0.001, 'inside it only a little');
+  // 감아차기: nearer the post, and the keeper reaches less far
+  const fin = shot('finesse');
+  assert.equal(fin.ev.k, 'finesse');
+  assert.equal(fin.ball.kr, PS.finesseReach);
+  const cross = (st) => st.players[0].y + (st.ball.vy / st.ball.vx) * (FIELD.w - st.players[0].x);
+  assert.ok(Math.abs(cross(fin) - 34) > Math.abs(cross(plain) - 34) + 0.3, `further into the corner (${cross(fin).toFixed(2)} against ${cross(plain).toFixed(2)})`);
+  let gFin = 0, gPl = 0;
+  for (let seed = 1; seed <= 80; seed++) {
+    for (const ps of ['finesse', '']) {
+      const { st } = shotSetup(seed, 86, 26 + (seed % 5) * 4);
+      st.players[0].ps = ps ? [ps] : [];
+      st.ai = [false, false];
+      run(st, 1, [{ mx: 0, my: 0, a: 0, b: 1 }, {}]);
+      run(st, 30, [{}, {}]);
+      if (st.score[0] > 0) { if (ps) gFin += 1; else gPl += 1; }
+    }
+  }
+  assert.ok(gFin > gPl + 5, `the curled shot beats the keeper more often (${gFin} to ${gPl} of 80)`);
   // 칩 슛: close to the keeper the ball is lifted; from far it is a shot like any other
   const chip = shot('chip', 94);
   assert.equal(chip.ev.k, 'chip');
@@ -758,7 +782,44 @@ await test('플레이스타일 in the match: the ball at the feet, defending, th
     run(st, 1, [{ mx: 1, my: 0, a: 0, b: 0, c: 1 }, {}]);
     assert.ok(me.drb > DRIBBLE_S * TICK_HZ && me.drbCd < DRIBBLE_CD * TICK_HZ, `${me.drb} ticks, ${me.drbCd} to wait`);
   }
-  // two styles on one player both count (민길현: 파워 슛, 래피드; 편지환: 칩 슛, 테크니컬)
+  // 퀵 스텝 is at speed at once; 끈기와 인내 runs faster without the ball
+  {
+    const go = (ps, ball) => {
+      const { st, me } = shotSetup(2, 30, 34);
+      me.ps = ps ? [ps] : [];
+      st.ai = [false, false];
+      if (!ball) Object.assign(st.ball, { owner: -1, x: 90, y: 60, vx: 0, vy: 0 });
+      st.ctl[0] = 0;
+      run(st, 4, [{ mx: 1, my: 0, a: 0, b: 0 }, {}]);
+      const early = me.x;
+      run(st, 26, [{ mx: 1, my: 0, a: 0, b: 0 }, {}]);
+      return { early, late: me.x };
+    };
+    assert.ok(go('quickstep', true).early > go('', true).early + 0.25, 'off the mark with the ball');
+    assert.ok(go('quickstep', false).early > go('', false).early + 0.25, 'and without it');
+    assert.ok(go('grit', false).late > go('', false).late + 0.4, '끈기와 인내 covers more ground without the ball');
+    assert.ok(Math.abs(go('grit', true).late - go('', true).late) < 0.05, 'but is no faster with it');
+  }
+  // 데드 볼: the kicker's first pass after the kick-off flies; a moment later it is a pass like any other
+  {
+    const kick = (ps, wait) => {
+      const st = createMatch({ home: team(), away: team(), seed: 5 });
+      st.players[0].ps = ps ? [ps] : [];
+      st.ai = [false, false];
+      while (st.phase !== 'play') step(st, [{}, {}]);
+      step(st, [{}, {}]);   // the first tick only notes what is pressed
+      for (let i = 0; i < wait; i++) { st.ball.safe = 9; step(st, [{}, {}]); }
+      assert.equal(st.ball.owner, 0);
+      run(st, 1, [{ mx: -1, my: 0, a: 1, b: 0 }, {}]);
+      return st;
+    };
+    const d = kick('deadball', 0);
+    assert.equal(d.ev.k, 'long');
+    assert.ok(d.ball.air > 0);
+    assert.equal(kick('', 0).ev.k, 'pass');
+    assert.equal(kick('deadball', Math.round(PS.deadS * TICK_HZ) + 2).ev.k, 'pass', 'the dead ball is over after a while');
+  }
+  // two styles on one player both count (민길현: 파워 슛, 래피드; 편지환: 감아차기, 칩 슛, 테크니컬)
   {
     const { st, me } = shotSetup(2, 30, 34);
     me.ps = ['rapid', 'tech'];

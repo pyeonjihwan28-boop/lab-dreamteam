@@ -61,7 +61,11 @@ export const SHOT_POWER = 70;
  */
 export const PS = Object.freeze({
   chipR: 14, chipSpeed: 0.85, chipOver: 0.5,          // 칩 슛: within chipR of the keeper the ball is lifted, and chipOver of the times it clears him
-  powerSpeed: 1.1,                                    // 파워 슛
+  powerSpeed: 1.15, powerIn: 1.04,                    // 파워 슛: from outside the box (inside it only a little)
+  finesseErr: 0.3, finessePost: 0.9, finesseSpeed: 0.96, finesseReach: 0.45,   // 감아차기: into the corner; the keeper's reach is cut
+  deadS: 6, deadSpeed: 1.1,                           // 데드 볼: for deadS after a kick-off or a throw-in his pass flies, his shot is harder
+  quickAccel: 0.55, quickTop: 1.03,                   // 퀵 스텝: he is at speed at once (others close 0.3 of the gap a tick)
+  gritRun: 1.07,                                      // 끈기와 인내: quicker without the ball
   longMin: 18, longMax: 58,                           // 긴 패스: from longMin on the pass flies (nobody but the receiver touches it)
   sharpSpeed: 1.15, sharpErr: 0.4, sharpGap: 2.4,     // 예리한 패스 (a through ball needs 3.5 m of free space otherwise)
   rapidBall: 1.06, rapidDribble: 1.42,                // 래피드
@@ -169,7 +173,7 @@ export function createMatch({ home, away, seed = 1, ai = [false, false], kick = 
   }
   const st = {
     v: 1, tick: 0, clock: 0, len: T(clamp(Number(seconds) || MATCH_SECONDS, 2, 600)), phase: 'ready', phaseT: T(1.6), score: [0, 0], goals: [],
-    teams, players, ball: { x: MID_X, y: MID_Y, vx: 0, vy: 0, owner: -1, to: -1, last: -1, kick: -1, shot: -1, shotT: 0, thru: 0, thruT: 0, air: 0, airN: 0, chip: 0, thr: 0, thrBy: -1, no: -1, noT: 0, safe: 0 },
+    teams, players, ball: { x: MID_X, y: MID_Y, vx: 0, vy: 0, owner: -1, to: -1, last: -1, kick: -1, shot: -1, shotT: 0, thru: 0, thruT: 0, air: 0, airN: 0, chip: 0, kr: 0, thr: 0, thrBy: -1, dead: 0, deadBy: -1, no: -1, noT: 0, safe: 0 },
     ctl: [0, N], swT: [0, 0], seen: [null, null], ai: [!!ai[0], !!ai[1]], bot: [{ mx: 0, my: 0, a: 0, b: 0, c: 0, t: 0 }, { mx: 0, my: 0, a: 0, b: 0, c: 0, t: 0 }],
     ev: { n: 0, k: '' }, rs: (Math.floor(Number(seed)) || 1) >>> 0, kick: kick === 1 ? 1 : 0,
   };
@@ -194,7 +198,9 @@ function kickoff(st, side) {
   const kp = st.players[k];
   kp.x = MID_X - sgnOf(side) * 0.9;
   kp.y = MID_Y;
-  Object.assign(b, { x: MID_X, y: MID_Y, vx: 0, vy: 0, owner: k, to: -1, last: k, kick: k, shot: -1, shotT: 0, no: -1, noT: 0, safe: 0 });
+  Object.assign(b, { x: MID_X, y: MID_Y, vx: 0, vy: 0, owner: k, to: -1, last: k, kick: k, shot: -1, shotT: 0, thru: 0, thruT: 0, air: 0, airN: 0, chip: 0, kr: 0, thr: 0, thrBy: -1, no: -1, noT: 0, safe: 0 });
+  // a dead ball: a 데드 볼 player's first kick from here is special
+  b.dead = T(PS.deadS); b.deadBy = k;
   st.ctl[side] = k;
   st.ctl[1 - side] = nearestOutfield(st, 1 - side, MID_X, MID_Y, -1);
   st.swT = [0, 0];
@@ -228,7 +234,7 @@ function segDist(px, py, ax, ay, bx, by) {
 function release(st, idx, vx, vy, to) {
   const b = st.ball;
   const p = st.players[idx];
-  b.owner = -1; b.vx = vx; b.vy = vy; b.to = to; b.last = idx; b.kick = idx; b.shot = -1; b.shotT = 0; b.thru = 0; b.thruT = 0; b.air = 0; b.airN = 0; b.chip = 0; b.thr = 0; b.thrBy = -1; b.no = idx; b.noT = T(0.4); b.safe = 0;
+  b.owner = -1; b.vx = vx; b.vy = vy; b.to = to; b.last = idx; b.kick = idx; b.shot = -1; b.shotT = 0; b.thru = 0; b.thruT = 0; b.air = 0; b.airN = 0; b.chip = 0; b.kr = 0; b.thr = 0; b.thrBy = -1; b.dead = 0; b.deadBy = -1; b.no = idx; b.noT = T(0.4); b.safe = 0;
   const l = hyp(vx, vy) || 1;
   p.dx = vx / l; p.dy = vy / l;
   b.x = clamp(p.x + p.dx * 1.0, 0.4, FIELD.w - 0.4);
@@ -241,7 +247,9 @@ function pass(st, idx, mx, my) {
   const len = hyp(mx, my);
   const aimed = len > 0.3;
   // a throw: the keeper's 긴 스로우, or a throw-in by a 롱 스로 player
-  const thrown = (me.pos === 'GK' && has(me, 'gkthrow')) || (st.ball.thr > 0 && st.ball.thrBy === idx && has(me, 'lthrow'));
+  // ... or the first pass of a 데드 볼 player after a kick-off or a throw-in
+  const thrown = (me.pos === 'GK' && has(me, 'gkthrow')) || (st.ball.thr > 0 && st.ball.thrBy === idx && has(me, 'lthrow'))
+    || (st.ball.dead > 0 && st.ball.deadBy === idx && has(me, 'deadball'));
   const sharp = has(me, 'sharp');
   const far = thrown ? PS.throwMax : has(me, 'long') ? PS.longMax : 46;
   let best = -1, bestS = -Infinity;
@@ -312,32 +320,36 @@ function pass(st, idx, mx, my) {
   release(st, idx, Math.cos(ang) * speed, Math.sin(ang) * speed, best);
   if (lofted) fly(st, d0, speed, 0.8, best);
   st.ctl[me.side] = best;
-  event(st, lofted ? (thrown ? 'lthrow' : 'long') : 'pass');
+  event(st, lofted ? (thrown && (me.pos === 'GK' || has(me, 'lthrow')) ? 'lthrow' : 'long') : 'pass');
 }
 
 function shoot(st, idx, mx, my, pw = SHOT_POWER) {
   const me = st.players[idx];
   const gx = goalXOf(me.side);
   let ty;
-  if (Math.abs(my) > 0.3) ty = MID_Y + Math.sign(my) * (GOAL_HALF - 1.3);
+  const finesse = has(me, 'finesse');
+  const dead = st.ball.dead > 0 && st.ball.deadBy === idx && has(me, 'deadball');
+  if (Math.abs(my) > 0.3) ty = MID_Y + Math.sign(my) * (GOAL_HALF - (finesse ? PS.finessePost : 1.3));
   else {
     const gk = st.players[keeperOf(st, 1 - me.side)];
-    ty = MID_Y + (gk.y > MID_Y ? -1 : 1) * (GOAL_HALF - 1.7);
+    ty = MID_Y + (gk.y > MID_Y ? -1 : 1) * (GOAL_HALF - (finesse ? PS.finessePost : 1.7));
   }
   const d = hyp(gx - me.x, ty - me.y);
   // the aim is corrected (the user's "슛 정확도 보정이 있게", 2026-12-20): half the old spread, and from inside
   // AIM_RANGE the ball is always on target (between the posts); beyond it a shot can still pass the goal
-  const err = (0.015 + (100 - Math.min(100, me.ovr)) * 0.00055 + d * 0.00055) * gauss(st);
+  const err = (0.015 + (100 - Math.min(100, me.ovr)) * 0.00055 + d * 0.00055) * gauss(st) * (finesse ? PS.finesseErr : 1);
   // worked out as if the goal were on the right (dx > 0), so the angles never wrap and both sides get the same help
   const dx = Math.max(0.01, Math.abs(gx - me.x)), sx = gx >= me.x ? 1 : -1;
   let ang = Math.atan2(ty - me.y, dx) + err;
-  if (d <= AIM_RANGE) ang = clamp(ang, Math.atan2(FIELD.gy0 + 0.5 - me.y, dx), Math.atan2(FIELD.gy1 - 0.5 - me.y, dx));
+  if (d <= AIM_RANGE || dead) ang = clamp(ang, Math.atan2(FIELD.gy0 + 0.5 - me.y, dx), Math.atan2(FIELD.gy1 - 0.5 - me.y, dx));
   // harder since 2026-12-20 (the user's "슛 더 쎄게": 24..29.5 m/s before)
   // 파워 슛 is harder; 칩 슛 lifts the ball over a keeper who is close (softer, but he rarely gets a hand to it)
   const gkc = st.players[keeperOf(st, 1 - me.side)];
   const dk = hyp(gkc.x - me.x, gkc.y - me.y);
   const chip = has(me, 'chip') && dk < PS.chipR && dk > 2;
-  const speed = clamp(33 + (me.ovr - 80) * 0.07, 30, 37.5) * powerK(pw) * (has(me, 'power') ? PS.powerSpeed : 1) * (chip ? PS.chipSpeed : 1);
+  const outside = dx > FIELD.boxX;
+  const speed = clamp(33 + (me.ovr - 80) * 0.07, 30, 37.5) * powerK(pw) * (has(me, 'power') ? (outside ? PS.powerSpeed : PS.powerIn) : 1) * (chip ? PS.chipSpeed : 1)
+    * (finesse ? PS.finesseSpeed : 1) * (dead ? PS.deadSpeed : 1);
   release(st, idx, sx * Math.cos(ang) * speed, Math.sin(ang) * speed, -1);
   // a shot from right in front of a defender goes through him (the user's "상대 수비랑 매우 가까울때 슛하면 상대수비
   // 관통하게"): the outfield opponents within PIERCE_R of the shooter cannot stop this ball for PIERCE_S seconds
@@ -354,7 +366,9 @@ function shoot(st, idx, mx, my, pw = SHOT_POWER) {
     // over the keeper: once it has cleared him he does not get it back before the line
     if (rnd(st) < PS.chipOver) { b.thru |= 1 << keeperOf(st, 1 - me.side); b.thruT = Math.max(b.thruT, T(d / (speed * 0.85)) + 2); }
   }
-  event(st, chip ? 'chip' : has(me, 'power') ? 'power' : 'shot');
+  // the keeper gets less far to a curled ball
+  st.ball.kr = finesse ? PS.finesseReach : 0;
+  event(st, chip ? 'chip' : finesse ? 'finesse' : has(me, 'power') && outside ? 'power' : 'shot');
 }
 
 /** The dribble: only with the ball, never the keeper, and not again before DRIBBLE_CD is over. */
@@ -579,7 +593,8 @@ function movePlayers(st, inputs) {
     if (p.drbCd > 0) p.drbCd -= 1;
     if (p.drb > 0) { p.drb -= 1; if (b.owner !== i) p.drb = 0; }
     const rapid = has(p, 'rapid');
-    const sp = maxSpeed(p) * (rapid && b.owner === i ? PS.rapidBall : 1) * (p.drb > 0 ? (rapid ? PS.rapidDribble : DRIBBLE_K) : 1);   // the same with the ball (the user's "공 잡았을떄도 속도 똑같게", 2026-12-20: nine tenths before)
+    const sp = maxSpeed(p) * (rapid && b.owner === i ? PS.rapidBall : 1) * (p.drb > 0 ? (rapid ? PS.rapidDribble : DRIBBLE_K) : 1)
+      * (has(p, 'quickstep') ? PS.quickTop : 1) * (has(p, 'grit') && b.owner !== i ? PS.gritRun : 1);   // the same with the ball (the user's "공 잡았을떄도 속도 똑같게", 2026-12-20: nine tenths before)
     if (p.cd > 0) p.cd -= 1;
     let tvx = 0, tvy = 0;
     if (p.stun > 0) {
@@ -606,8 +621,9 @@ function movePlayers(st, inputs) {
         }
       }
     }
-    p.vx += (tvx - p.vx) * 0.3;
-    p.vy += (tvy - p.vy) * 0.3;
+    const acc = has(p, 'quickstep') ? PS.quickAccel : 0.3;
+    p.vx += (tvx - p.vx) * acc;
+    p.vy += (tvy - p.vy) * acc;
     p.x = clamp(p.x + p.vx * DT, 0.6, FIELD.w - 0.6);
     p.y = clamp(p.y + p.vy * DT, 0.6, FIELD.h - 0.6);
     // Where he looks: the way he runs; standing or strolling, at the ball. He turns at a limited rate, so a small
@@ -688,7 +704,7 @@ function throwIn(st, top) {
   const p = st.players[taker];
   Object.assign(p, { x, y, vx: 0, vy: 0, stun: 0, drb: 0, dx: 0, dy: top ? 1 : -1 });
   Object.assign(b, { x, y: top ? y + 0.95 : y - 0.95, vx: 0, vy: 0, owner: taker, to: -1, last: taker, kick: taker, shot: -1, shotT: 0, thru: 0, thruT: 0, air: 0, airN: 0, chip: 0, no: -1, noT: 0 });
-  b.safe = T(1.6); b.thr = T(THROW_S); b.thrBy = taker;
+  b.safe = T(1.6); b.thr = T(THROW_S); b.thrBy = taker; b.dead = T(PS.deadS); b.deadBy = taker; b.kr = 0;
   st.ctl[side] = taker;
   event(st, 'throw');
 }
@@ -701,6 +717,7 @@ function moveBall(st) {
   if (b.thruT > 0) { b.thruT -= 1; if (b.thruT <= 0) b.thru = 0; }
   if (b.air > 0) b.air -= 1;
   if (b.thr > 0) { b.thr -= 1; if (b.owner !== b.thrBy) { b.thr = 0; b.thrBy = -1; } }
+  if (b.dead > 0) { b.dead -= 1; if (b.owner !== b.deadBy) { b.dead = 0; b.deadBy = -1; } }
   if (b.owner >= 0) {
     const p = st.players[b.owner];
     if (p.stun > 0) {
@@ -742,14 +759,14 @@ function moveBall(st) {
     // 범위 더 넓히고", 2026-12-20: 1.05 m for everything before); a hard ball meant for somebody else he must be on
     // 가로채기: a pass of the other side (not a shot) he reaches from further away
     const cutting = has(p, 'cut') && b.shot < 0 && b.last >= 0 && st.players[b.last].side !== p.side;
-    const reach = p.pos === 'GK' ? (speed > 10 ? 1.9 : 1.7) : cutting ? PS.cutReach : (b.to === i || speed <= 15 ? 1.7 : 1.1);
+    const reach = p.pos === 'GK' ? (speed > 10 ? 1.9 : 1.7) - (b.shot >= 0 ? b.kr || 0 : 0) : cutting ? PS.cutReach : (b.to === i || speed <= 15 ? 1.7 : 1.1);
     const sd = segDist(p.x, p.y, px, py, b.x, b.y);
     if (sd.d < reach && sd.u < hitU) { hitU = sd.u; hit = i; }
   }
   if (hit >= 0) {
     const p = st.players[hit];
     const take = () => {
-      b.owner = hit; b.to = -1; b.last = hit; b.kick = hit; b.shot = -1; b.thru = 0; b.thruT = 0; b.air = 0; b.chip = 0; b.vx = 0; b.vy = 0;
+      b.owner = hit; b.to = -1; b.last = hit; b.kick = hit; b.shot = -1; b.thru = 0; b.thruT = 0; b.air = 0; b.chip = 0; b.kr = 0; b.vx = 0; b.vy = 0;
       b.x = px + (b.x - px) * hitU; b.y = py + (b.y - py) * hitU;
       st.ctl[p.side] = hit;
     };
@@ -899,7 +916,7 @@ export function snapOf(st) {
 }
 
 const PHASES = ['ready', 'play', 'goal', 'over'];
-const EVENTS = ['', 'pass', 'through', 'shot', 'tackle', 'save', 'miss', 'goal', 'own', 'whistle', 'end', 'dribble', 'chip', 'power', 'long', 'lthrow', 'throw'];
+const EVENTS = ['', 'pass', 'through', 'shot', 'tackle', 'save', 'miss', 'goal', 'own', 'whistle', 'end', 'dribble', 'chip', 'power', 'long', 'lthrow', 'throw', 'finesse'];
 
 /** A picture that came over the network, checked: the same shape or null. */
 export function readSnap(raw) {
