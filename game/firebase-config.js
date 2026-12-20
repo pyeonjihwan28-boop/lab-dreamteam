@@ -20,7 +20,15 @@
 // as before.
 
 // ↓↓↓ 이 줄 아래에 Firebase 콘솔의 "const firebaseConfig = { ... };" 를 그대로 붙여 넣으세요 ↓↓↓
-
+const firebaseConfig = {
+  apiKey: "AIzaSyA6YHiiXkZOW-4DcMkwbu1KV4OWExtO0YQ",
+  authDomain: "lab-dreamteam.firebaseapp.com",
+  projectId: "lab-dreamteam",
+  storageBucket: "lab-dreamteam.firebasestorage.app",
+  messagingSenderId: "103311252573",
+  appId: "1:103311252573:web:9a46e9537a42e03bfc81b4",
+  measurementId: "G-EQB0YWG01S"
+};
 // ↑↑↑ 이 줄 위에 붙여 넣으세요 ↑↑↑
 
 export const FIREBASE_CONFIG = typeof firebaseConfig === 'undefined' ? null : firebaseConfig;
