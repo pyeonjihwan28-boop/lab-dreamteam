@@ -26,7 +26,7 @@
 // without them simply hides those controls.
 
 import { POS_NAME, FORMATIONS, FORMATION_IDS, TIERS, LABS, LAB, MATCHES, SCORERS, standings } from './data.js';
-import { stylesOfCard } from './playstyle.js';
+import { stylesOfCard, styleLogoSVG } from './playstyle.js';
 import * as logic from './logic.js';
 import * as art from './art.js';
 import * as ui from './components.js';
@@ -668,7 +668,7 @@ export const albumView = {
 function styleRow(c) {
   const list = stylesOfCard(c);
   if (!list.length) return '';
-  return factRow('플레이스타일', `<ul class="mt-styles">${list.map((st) => `<li><b class="mt-style">${esc(st.name)}</b> <span class="mt-dim">${esc(st.groupName)} · ${esc(st.desc)}</span></li>`).join('')}</ul>`);
+  return factRow('플레이스타일', `<ul class="mt-styles">${list.map((st) => `<li>${styleLogoSVG(st.id, { title: false })}<span><b>${esc(st.name)}</b> <span class="mt-dim">${esc(st.groupName)} · ${esc(st.desc)}</span></span></li>`).join('')}</ul>`);
 }
 
 function factRow(k, v) {

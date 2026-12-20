@@ -28,7 +28,7 @@ import { icon } from './art.js';
 import { playerSVG, trimOf } from './highlight.js';
 import { onDuelLine, sendDuelLine } from './hub.js';
 import { createCalls, createSession, createPractice } from './live-net.js';
-import { styleInfo } from './playstyle.js';
+import { STYLE_IDS, styleLogoSVG } from './playstyle.js';
 import { FIELD, N, TICK_HZ, SNAP_K, DRIBBLE_CD, mixSnap, minuteOf, liveResult, cleanLabel } from './live-sim.js';
 
 const ic = (name, size = 20) => icon(name, { size });
@@ -39,7 +39,7 @@ const SPRITE = 0.85;                // the highlight's player drawing, at this s
 // a screen that has to guess ahead and is then put right makes the players tremble (40 / 70 did, 2026-12-20).
 const DELAY = { host: 60, guest: 95 };
 /** The words that show for a moment when something happens (English, like the user's example "Miss"). */
-const POP = { finesse: 'Finesse shot!', chip: 'Chip shot!', power: 'Power shot!', long: 'Long pass', lthrow: 'Long throw', throw: 'Throw-in', dribble: 'Dribble!', through: 'Through pass', shot: 'Shoot!', save: 'Save!', miss: 'Miss', tackle: 'Tackle!', goal: 'Goal!', own: 'Own goal' };
+const POP = { finesse: 'Finesse shot!', chip: 'Chip shot!', power: 'Power shot!', long: 'Long pass', lthrow: 'Long throw', dribble: 'Dribble!', through: 'Through pass', shot: 'Shoot!', save: 'Save!', miss: 'Miss', tackle: 'Tackle!', goal: 'Goal!', own: 'Own goal' };
 const POP_MS = 1100;
 const AHEAD = 1.2;                      // a late picture: the movement is carried on this far past the newest one
 
@@ -207,6 +207,8 @@ const KEY_C = ['ShiftLeft', 'ShiftRight', 'KeyL', 'KeyC'];
 export const HOLD_MS = 220;
 /** The shot gauge is full after this long (ms); the shot then goes by itself. Its power grows from HOLD_MS on. */
 export const CHARGE_MS = 900;
+/** How long the logo of a style at work stays beside its player (ms). */
+const FX_MS = 1500;
 
 class LiveScreen {
   constructor(root, params, app) {
@@ -290,7 +292,7 @@ class LiveScreen {
           <button type="button" class="lv-btn is-b" id="lv-b">슛<small>태클</small></button>
         </div>
       </div>
-      <p class="lv-help" id="lv-help">이동 <b>방향키</b> 또는 <b>W A S D</b> · <b>스페이스</b> 짧게 누르면 패스, 길게 누르면 슛, 공이 없을 때는 태클. 오래 누를수록 선수 아래의 슛 게이지가 차서 더 세게 차요. 앞에 있는 동료 쪽으로 방향을 누른 채 패스하면 스루 패스. 공을 가지고 <b>Shift</b>(또는 <b>C</b>)를 누르면 드리블로 수비수를 뚫고 나가요. 플레이스타일이 있는 선수는 이름 옆에 보여요. 공을 가진 선수, 공에 가장 가까운 선수를 내가 움직여요${this.practice ? '. 연습이라 보상과 기록은 없어요' : half ? '. 베스트 XI라서 보상과 트로피가 절반이에요' : ''}.</p>
+      <p class="lv-help" id="lv-help">이동 <b>방향키</b> 또는 <b>W A S D</b> · <b>스페이스</b> 짧게 누르면 패스, 길게 누르면 슛, 공이 없을 때는 태클. 오래 누를수록 선수 아래의 슛 게이지가 차서 더 세게 차요. 앞에 있는 동료 쪽으로 방향을 누른 채 패스하면 스루 패스. 공을 가지고 <b>Shift</b>(또는 <b>C</b>)를 누르면 드리블로 수비수를 뚫고 나가요. 플레이스타일이 있는 선수는 이름 옆에 로고가 보이고, 발동되면 그 선수 옆에 로고가 떠요. 공을 가진 선수, 공에 가장 가까운 선수를 내가 움직여요${this.practice ? '. 연습이라 보상과 기록은 없어요' : half ? '. 베스트 XI라서 보상과 트로피가 절반이에요' : ''}.</p>
       <div class="lv-end" id="lv-end" hidden><p class="lv-end-text" id="lv-end-text" role="status"></p><div class="lv-end-btns"><button type="button" class="btn btn-primary" data-act="again">다시 연습</button><button type="button" class="btn btn-ghost" data-act="back">온라인 대전으로</button></div></div>
     </div>`;
     const svg = this.$('.lv-actors');
@@ -552,6 +554,35 @@ class LiveScreen {
     this.paint(s);
   }
 
+  /**
+   * A 플레이스타일 at work: its logo pops up beside that player (mine or the other side's) and goes with him for
+   * FX_MS. The picture carries the last few; each is shown once (by its counter).
+   */
+  styleFx(s, tNow) {
+    const stage = this.$('#lv-stage');
+    if (!stage) return;
+    if (!this.fx) { this.fx = []; this.fxSeen = 0; }
+    for (const v of Array.isArray(s.x) ? s.x : []) {
+      if (v[0] <= this.fxSeen) continue;
+      this.fxSeen = v[0];
+      const logos = v[2].map((k) => styleLogoSVG(STYLE_IDS[k])).join('');
+      if (!logos) continue;
+      const el = this.win.document.createElement('span');
+      el.className = 'lv-fx';
+      el.innerHTML = logos;
+      stage.appendChild(el);
+      this.fx.push({ i: v[1], t0: tNow, el });
+      while (this.fx.length > 6) this.fx.shift().el.remove();
+    }
+    for (let k = this.fx.length - 1; k >= 0; k--) {
+      const f = this.fx[k];
+      if (tNow - f.t0 > FX_MS) { f.el.remove(); this.fx.splice(k, 1); continue; }
+      const x = s.p[f.i * 2] / SNAP_K, y = s.p[f.i * 2 + 1] / SNAP_K;
+      f.el.style.left = `${(((x + 2.7 - VIEW.x) / VIEW.w) * 100).toFixed(2)}%`;
+      f.el.style.top = `${(((y - 1.4 - VIEW.y) / VIEW.h) * 100).toFixed(2)}%`;
+    }
+  }
+
   limbsOf(g, gk = false) {
     const q = (sel) => (g ? g.querySelector(sel) : null);
     return { f1: q('.hl-p-f1'), f2: q('.hl-p-f2'), h1: q('.hl-p-h1'), h2: q('.hl-p-h2'), gk, ph: 0, k: '', px: 0, py: 0 };
@@ -635,13 +666,18 @@ class LiveScreen {
     if (tag && this.teams) {
       const pl = this.teams[this.me].players[c - this.me * N];
       // his name and his 플레이스타일
-      const styles = pl && Array.isArray(pl.ps) ? pl.ps.map(styleInfo).filter(Boolean).map((x) => x.name) : [];
-      const name = pl ? [pl.name, ...styles].join(' · ') : '';
-      if (tag.textContent !== name) tag.textContent = name;
+      // his name and the logos of his 플레이스타일 (logos, not names: the user's "이름 말고 로고")
+      const name = pl ? pl.name : '';
+      const key = pl ? `${c}|${name}` : '';
+      if (tag._key !== key) {
+        tag._key = key;
+        tag.innerHTML = `<b>${esc(name)}</b>${pl && Array.isArray(pl.ps) ? pl.ps.map((id) => styleLogoSVG(id)).join('') : ''}`;
+      }
       tag.hidden = !name || s.ph === 'over';
       tag.style.left = `${(((cx - VIEW.x) / VIEW.w) * 100).toFixed(2)}%`;
       tag.style.top = `${(((cy - VIEW.y) / VIEW.h) * 100).toFixed(2)}%`;
     }
+    this.styleFx(s, tNow);
     this.gauges(s);
     this.prev = s;
     const head = this.snaps[this.snaps.length - 1].s;

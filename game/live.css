@@ -57,6 +57,14 @@
   pointer-events: none;
 }
 .lv-tag[hidden] { display: none; }
+.lv-tag { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.lv-tag .ps-logo { width: 18px; height: 18px; flex: 0 0 auto; }
+/* a 플레이스타일 at work: its logo beside the player for a moment */
+.lv-fx { position: absolute; display: inline-flex; gap: 2px; transform: translate(0, -50%); pointer-events: none; animation: lv-fx 1.5s ease-out both; }
+.lv-fx .ps-logo { width: 30px; height: 30px; filter: drop-shadow(0 2px 4px rgba(0, 0, 0, .55)); }
+@keyframes lv-fx { 0% { opacity: 0; transform: translate(0, -20%) scale(.5); } 14% { opacity: 1; transform: translate(0, -55%) scale(1.15); } 24% { transform: translate(0, -50%) scale(1); } 78% { opacity: 1; } 100% { opacity: 0; transform: translate(0, -85%) scale(1); } }
+.is-reduced-motion .lv-fx { animation: none; }
+@media (max-width: 560px) { .lv-fx .ps-logo { width: 22px; height: 22px; } .lv-tag .ps-logo { width: 15px; height: 15px; } }
 .lv-banner {
   position: absolute;
   left: 50%;

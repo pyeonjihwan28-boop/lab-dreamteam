@@ -5,6 +5,7 @@
 // and cup.js ask logic.js) and then show the enhanced OVR (3 digits fit at every size) with the stars.
 
 import { buildDB, LAB, TIERS, FORMATIONS, POS_NAME } from './data.js';
+import { styleLogosHTML } from './playstyle.js';
 import { poseSVG, silhouetteSVG, cardBackSVG, emblemSVG, icon, pitchSVG } from './art.js';
 import { ENH_MAX } from './logic.js';
 
@@ -174,7 +175,7 @@ function frontFace(card, size, badge, enh) {
     + `<span class="card-art">${poseSVG(card)}</span>`
     + '<span class="card-top">'
     + `<span class="card-ovrbox"><span class="card-ovr">${esc(ovr)}</span></span>`
-    + `<span class="card-posbox"><span class="card-pos">${esc(card.pos)}</span>${posk}${mom}</span>`
+    + `<span class="card-posbox"><span class="card-pos">${esc(card.pos)}</span>${posk}${mom}${styleLogosHTML(card, 'card-styles')}</span>`
     + '</span>'
     + '<span class="card-foot">'
     + cardStarsHTML(enh)

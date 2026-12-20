@@ -19,7 +19,7 @@
 // No DOM. step() never throws on a state it made itself.
 
 import { FORMATIONS, OVR_MAX } from './data.js';
-import { cleanStyles, stylesOf } from './playstyle.js';
+import { cleanStyles, stylesOf, STYLE_IDS } from './playstyle.js';
 
 export const FIELD = Object.freeze({ w: 105, h: 68, gy0: 28, gy1: 40, boxX: 16.5, boxY0: 13.85, boxY1: 54.15 });
 export const TICK_HZ = 30;
@@ -63,7 +63,7 @@ export const PS = Object.freeze({
   chipR: 14, chipSpeed: 0.85, chipOver: 0.5,          // 칩 슛: within chipR of the keeper the ball is lifted, and chipOver of the times it clears him
   powerSpeed: 1.15, powerIn: 1.04,                    // 파워 슛: from outside the box (inside it only a little)
   finesseErr: 0.3, finessePost: 0.9, finesseSpeed: 0.96, finesseReach: 0.45,   // 감아차기: into the corner; the keeper's reach is cut
-  deadS: 6, deadSpeed: 1.1,                           // 데드 볼: for deadS after a kick-off or a throw-in his pass flies, his shot is harder
+  deadS: 6, deadSpeed: 1.1,                           // 데드 볼: for deadS after a kick-off his pass flies, his shot is harder
   quickAccel: 0.55, quickTop: 1.03,                   // 퀵 스텝: he is at speed at once (others close 0.3 of the gap a tick)
   gritRun: 1.07,                                      // 끈기와 인내: quicker without the ball
   longMin: 18, longMax: 58,                           // 긴 패스: from longMin on the pass flies (nobody but the receiver touches it)
@@ -73,11 +73,24 @@ export const PS = Object.freeze({
   cutReach: 2.1, cutTake: 0.3,                        // 가로채기
   jockeyTackle: 0.12, jockeySteal: 2.5, jockeyMiss: 0.55,        // 견제
   gritStun: 0.5, gritCd: 0.6,                         // 끈기와 인내
-  throwMin: 8, throwMax: 62,                          // 롱 스로 (a throw-in) and 긴 스로우 (the keeper)
+  throwMin: 8, throwMax: 62,                          // 긴 스로우 (the keeper), and a 데드 볼 player's first pass
   bruiserTackle: 0.06, bruiserHold: -0.1, bruiserSteal: 0.6, bruiserStun: 0.9,   // 브루저
 });
 /** Has this player that style? (ps is a list: a player can have several, most have none) */
 const has = (p, id) => p.ps.includes(id);
+/**
+ * A style of player i is at work right now: the screen shows its logo beside him (the user's "경기 내에서 플레이스타일
+ * 발동시 그 선수 옆에 뜨게"). Only the styles he really has are noted; the last PX_KEEP notes travel in the picture.
+ */
+const PX_KEEP = 3;
+function psFx(st, i, ...ids) {
+  const p = st.players[i];
+  const got = ids.filter((id) => id && has(p, id));
+  if (!got.length) return;
+  st.px.n += 1;
+  st.px.list.push([st.px.n, i, got.map((id) => STYLE_IDS.indexOf(id))]);
+  if (st.px.list.length > PX_KEEP) st.px.list.shift();
+}
 const stunT = (p, seconds) => T(seconds * (has(p, 'grit') ? PS.gritStun : 1));
 /**
  * The ball flies: until it has covered `part` of `dist` nobody touches it but `only` (-1: nobody at all but the
@@ -168,14 +181,14 @@ export function createMatch({ home, away, seed = 1, ai = [false, false], kick = 
     for (let i = 0; i < N; i++) {
       const b = baseOf(slots[i]);
       const tp = teams[side].players[i];
-      players.push({ side, slot: i, pos: slots[i].pos, ovr: tp.ovr, bfx: b.fx, bfy: b.fy, x: 0, y: 0, vx: 0, vy: 0, dx: sgnOf(side), dy: 0, stun: 0, cd: 0, drb: 0, drbCd: 0, ps: Array.isArray(tp.ps) ? tp.ps.slice() : [] });
+      players.push({ side, slot: i, pos: slots[i].pos, ovr: tp.ovr, bfx: b.fx, bfy: b.fy, x: 0, y: 0, vx: 0, vy: 0, dx: sgnOf(side), dy: 0, stun: 0, cd: 0, drb: 0, drbCd: 0, qs: 0, ps: Array.isArray(tp.ps) ? tp.ps.slice() : [] });
     }
   }
   const st = {
     v: 1, tick: 0, clock: 0, len: T(clamp(Number(seconds) || MATCH_SECONDS, 2, 600)), phase: 'ready', phaseT: T(1.6), score: [0, 0], goals: [],
-    teams, players, ball: { x: MID_X, y: MID_Y, vx: 0, vy: 0, owner: -1, to: -1, last: -1, kick: -1, shot: -1, shotT: 0, thru: 0, thruT: 0, air: 0, airN: 0, chip: 0, kr: 0, thr: 0, thrBy: -1, dead: 0, deadBy: -1, no: -1, noT: 0, safe: 0 },
+    teams, players, ball: { x: MID_X, y: MID_Y, vx: 0, vy: 0, owner: -1, to: -1, last: -1, kick: -1, shot: -1, shotT: 0, thru: 0, thruT: 0, air: 0, airN: 0, chip: 0, kr: 0, dead: 0, deadBy: -1, no: -1, noT: 0, safe: 0 },
     ctl: [0, N], swT: [0, 0], seen: [null, null], ai: [!!ai[0], !!ai[1]], bot: [{ mx: 0, my: 0, a: 0, b: 0, c: 0, t: 0 }, { mx: 0, my: 0, a: 0, b: 0, c: 0, t: 0 }],
-    ev: { n: 0, k: '' }, rs: (Math.floor(Number(seed)) || 1) >>> 0, kick: kick === 1 ? 1 : 0,
+    ev: { n: 0, k: '' }, px: { n: 0, list: [] }, rs: (Math.floor(Number(seed)) || 1) >>> 0, kick: kick === 1 ? 1 : 0,
   };
   kickoff(st, st.kick);
   return st;
@@ -198,7 +211,7 @@ function kickoff(st, side) {
   const kp = st.players[k];
   kp.x = MID_X - sgnOf(side) * 0.9;
   kp.y = MID_Y;
-  Object.assign(b, { x: MID_X, y: MID_Y, vx: 0, vy: 0, owner: k, to: -1, last: k, kick: k, shot: -1, shotT: 0, thru: 0, thruT: 0, air: 0, airN: 0, chip: 0, kr: 0, thr: 0, thrBy: -1, no: -1, noT: 0, safe: 0 });
+  Object.assign(b, { x: MID_X, y: MID_Y, vx: 0, vy: 0, owner: k, to: -1, last: k, kick: k, shot: -1, shotT: 0, thru: 0, thruT: 0, air: 0, airN: 0, chip: 0, kr: 0, no: -1, noT: 0, safe: 0 });
   // a dead ball: a 데드 볼 player's first kick from here is special
   b.dead = T(PS.deadS); b.deadBy = k;
   st.ctl[side] = k;
@@ -234,7 +247,7 @@ function segDist(px, py, ax, ay, bx, by) {
 function release(st, idx, vx, vy, to) {
   const b = st.ball;
   const p = st.players[idx];
-  b.owner = -1; b.vx = vx; b.vy = vy; b.to = to; b.last = idx; b.kick = idx; b.shot = -1; b.shotT = 0; b.thru = 0; b.thruT = 0; b.air = 0; b.airN = 0; b.chip = 0; b.kr = 0; b.thr = 0; b.thrBy = -1; b.dead = 0; b.deadBy = -1; b.no = idx; b.noT = T(0.4); b.safe = 0;
+  b.owner = -1; b.vx = vx; b.vy = vy; b.to = to; b.last = idx; b.kick = idx; b.shot = -1; b.shotT = 0; b.thru = 0; b.thruT = 0; b.air = 0; b.airN = 0; b.chip = 0; b.kr = 0; b.dead = 0; b.deadBy = -1; b.no = idx; b.noT = T(0.4); b.safe = 0;
   const l = hyp(vx, vy) || 1;
   p.dx = vx / l; p.dy = vy / l;
   b.x = clamp(p.x + p.dx * 1.0, 0.4, FIELD.w - 0.4);
@@ -246,10 +259,9 @@ function pass(st, idx, mx, my) {
   const sgn = sgnOf(me.side);
   const len = hyp(mx, my);
   const aimed = len > 0.3;
-  // a throw: the keeper's 긴 스로우, or a throw-in by a 롱 스로 player
+  // a throw: the keeper's 긴 스로우
   // ... or the first pass of a 데드 볼 player after a kick-off or a throw-in
-  const thrown = (me.pos === 'GK' && has(me, 'gkthrow')) || (st.ball.thr > 0 && st.ball.thrBy === idx && has(me, 'lthrow'))
-    || (st.ball.dead > 0 && st.ball.deadBy === idx && has(me, 'deadball'));
+  const thrown = (me.pos === 'GK' && has(me, 'gkthrow')) || (st.ball.dead > 0 && st.ball.deadBy === idx && has(me, 'deadball'));
   const sharp = has(me, 'sharp');
   const far = thrown ? PS.throwMax : has(me, 'long') ? PS.longMax : 46;
   let best = -1, bestS = -Infinity;
@@ -306,6 +318,7 @@ function pass(st, idx, mx, my) {
       release(st, idx, Math.cos(ang) * v, Math.sin(ang) * v, best);
       st.ctl[me.side] = best;
       event(st, 'through');
+      psFx(st, idx, 'sharp');
       return;
     }
   }
@@ -320,7 +333,9 @@ function pass(st, idx, mx, my) {
   release(st, idx, Math.cos(ang) * speed, Math.sin(ang) * speed, best);
   if (lofted) fly(st, d0, speed, 0.8, best);
   st.ctl[me.side] = best;
-  event(st, lofted ? (thrown && (me.pos === 'GK' || has(me, 'lthrow')) ? 'lthrow' : 'long') : 'pass');
+  event(st, lofted ? (thrown && me.pos === 'GK' ? 'lthrow' : 'long') : 'pass');
+  if (lofted) psFx(st, idx, thrown ? (me.pos === 'GK' && has(me, 'gkthrow') ? 'gkthrow' : 'deadball') : 'long');
+  else psFx(st, idx, 'sharp');
 }
 
 function shoot(st, idx, mx, my, pw = SHOT_POWER) {
@@ -369,6 +384,7 @@ function shoot(st, idx, mx, my, pw = SHOT_POWER) {
   // the keeper gets less far to a curled ball
   st.ball.kr = finesse ? PS.finesseReach : 0;
   event(st, chip ? 'chip' : finesse ? 'finesse' : has(me, 'power') && outside ? 'power' : 'shot');
+  psFx(st, idx, chip && 'chip', finesse && 'finesse', outside && 'power', dead && 'deadball');
 }
 
 /** The dribble: only with the ball, never the keeper, and not again before DRIBBLE_CD is over. */
@@ -378,6 +394,7 @@ function dribble(st, idx) {
   p.drb = T(has(p, 'tech') ? PS.techS : DRIBBLE_S);
   p.drbCd = T(has(p, 'tech') ? PS.techCd : DRIBBLE_CD);
   event(st, 'dribble');
+  psFx(st, idx, 'rapid', 'tech');
 }
 
 function tackle(st, idx, auto = false) {
@@ -391,16 +408,21 @@ function tackle(st, idx, auto = false) {
     const q = st.players[o];
     // he is dribbling: an outfield player's tackle goes into nothing
     const miss = 0.45 * (has(p, 'jockey') ? PS.jockeyMiss : 1);
-    if (q.drb > 0 && p.pos !== 'GK') { p.stun = stunT(p, miss); return; }
+    if (q.drb > 0 && p.pos !== 'GK') { p.stun = stunT(p, miss); psFx(st, idx, 'grit'); return; }
     const style = (has(p, 'jockey') ? PS.jockeyTackle : 0) + (has(p, 'bruiser') ? PS.bruiserTackle : 0) + (has(q, 'tech') ? PS.techTackle : 0) + (has(q, 'bruiser') ? PS.bruiserHold : 0);
     const chance = clamp(0.62 + (p.ovr - q.ovr) * 0.006 - Math.max(0, d - 1) * 0.16 + style, 0.15, 0.9) * (auto ? 0.7 : 1);
     if (rnd(st) < chance) {
       q.stun = stunT(q, has(p, 'bruiser') ? PS.bruiserStun : 0.55);
+      psFx(st, idx, 'jockey', 'bruiser');
+      psFx(st, o, 'grit');
       b.owner = idx; b.to = -1; b.last = idx; b.kick = idx; b.shot = -1; b.no = o; b.noT = T(0.6);
       st.ctl[p.side] = idx;
       event(st, 'tackle');
     } else {
       p.stun = stunT(p, miss);
+      // he kept it: by his feet or by his body
+      psFx(st, o, 'tech', 'bruiser');
+      psFx(st, idx, 'grit');
     }
     return;
   }
@@ -622,6 +644,8 @@ function movePlayers(st, inputs) {
       }
     }
     const acc = has(p, 'quickstep') ? PS.quickAccel : 0.3;
+    if (p.qs > 0) p.qs -= 1;
+    else if (acc !== 0.3 && st.ctl[p.side] === i && hyp(p.vx, p.vy) < 2.5 && hyp(tvx, tvy) > 6) { p.qs = T(4); psFx(st, i, 'quickstep'); }
     p.vx += (tvx - p.vx) * acc;
     p.vy += (tvy - p.vy) * acc;
     p.x = clamp(p.x + p.vx * DT, 0.6, FIELD.w - 0.6);
@@ -682,33 +706,6 @@ function goal(st, side) {
   event(st, own ? 'own' : 'goal');
 }
 
-/**
- * A throw-in for the side that did not play the ball last, where it went out. It is taken at once: the nearest
- * outfield player of that side (a 롱 스로 player within 30 m comes first) stands on the line with the ball, nobody
- * can take it off him for a moment, and for THROW_S seconds his pass is a throw (a long one if that is his style).
- */
-const THROW_S = 5;
-function throwIn(st, top) {
-  const b = st.ball;
-  const side = 1 - st.players[b.last].side;
-  const x = clamp(b.x, 2, FIELD.w - 2), y = top ? 0.9 : FIELD.h - 0.9;
-  let taker = -1, best = Infinity;
-  for (let i = side * N; i < side * N + N; i++) {
-    const p = st.players[i];
-    if (p.pos === 'GK') continue;
-    const d = hyp(p.x - x, p.y - y);
-    const score = d - (has(p, 'lthrow') && d < 30 ? 100 : 0);
-    if (score < best) { best = score; taker = i; }
-  }
-  if (taker < 0) { b.y = top ? 0.3 : FIELD.h - 0.3; b.vy = -b.vy * 0.6; return; }
-  const p = st.players[taker];
-  Object.assign(p, { x, y, vx: 0, vy: 0, stun: 0, drb: 0, dx: 0, dy: top ? 1 : -1 });
-  Object.assign(b, { x, y: top ? y + 0.95 : y - 0.95, vx: 0, vy: 0, owner: taker, to: -1, last: taker, kick: taker, shot: -1, shotT: 0, thru: 0, thruT: 0, air: 0, airN: 0, chip: 0, no: -1, noT: 0 });
-  b.safe = T(1.6); b.thr = T(THROW_S); b.thrBy = taker; b.dead = T(PS.deadS); b.deadBy = taker; b.kr = 0;
-  st.ctl[side] = taker;
-  event(st, 'throw');
-}
-
 function moveBall(st) {
   const b = st.ball;
   if (b.noT > 0) { b.noT -= 1; if (b.noT <= 0) b.no = -1; }
@@ -716,7 +713,6 @@ function moveBall(st) {
   if (b.shotT > 0) { b.shotT -= 1; if (b.shotT <= 0) b.shot = -1; }
   if (b.thruT > 0) { b.thruT -= 1; if (b.thruT <= 0) b.thru = 0; }
   if (b.air > 0) b.air -= 1;
-  if (b.thr > 0) { b.thr -= 1; if (b.owner !== b.thrBy) { b.thr = 0; b.thrBy = -1; } }
   if (b.dead > 0) { b.dead -= 1; if (b.owner !== b.deadBy) { b.dead = 0; b.deadBy = -1; } }
   if (b.owner >= 0) {
     const p = st.players[b.owner];
@@ -735,6 +731,7 @@ function moveBall(st) {
             b.no = b.owner; b.noT = T(0.5);
             b.owner = o; b.last = o; b.kick = o; b.to = -1;
             event(st, 'tackle');
+            psFx(st, o, 'jockey');
             break;
           }
         }
@@ -783,7 +780,7 @@ function moveBall(st) {
     const meant = b.to === hit;
     const cut = has(p, 'cut') && b.shot < 0 && b.last >= 0 && st.players[b.last].side !== p.side;
     const chance = speed <= 15 ? 1 : clamp(0.5 + (p.ovr - 80) * 0.006 + (meant ? 0.42 : 0) + (cut ? PS.cutTake : 0), 0.2, 0.98);
-    if (rnd(st) < chance) { take(); if (p.pos === 'GK') b.safe = T(1.0); return; }
+    if (rnd(st) < chance) { take(); if (p.pos === 'GK') b.safe = T(1.0); if (cut) psFx(st, hit, 'cut'); return; }
     // it comes off him
     const ang = Math.atan2(b.vy, b.vx) + Math.PI + (rnd(st) - 0.5) * 1.6;
     b.x = px + (b.x - px) * hitU; b.y = py + (b.y - py) * hitU;
@@ -803,13 +800,10 @@ function moveBall(st) {
     b.vx = -b.vx * 0.55;
     b.to = -1;
   }
-  // over a touchline: a throw-in for the other side (since the 플레이스타일 롱 스로, 2026-12-20; the ball came back off
-  // the boards before, and still does when nobody has played it)
-  if (b.y <= 0.3 || b.y >= FIELD.h - 0.3) {
-    const top = b.y <= 0.3;
-    if (b.last >= 0 && st.phase === 'play') { throwIn(st, top); return; }
-    b.y = top ? 0.3 : FIELD.h - 0.3; b.vy = -b.vy * 0.6;
-  }
+  // the side boards (for a while on 2026-12-20 a ball over a touchline was a throw-in, for the 플레이스타일 롱 스로; both
+  // went again with the user's "롱 스로 없애")
+  if (b.y <= 0.3) { b.y = 0.3; b.vy = -b.vy * 0.6; }
+  if (b.y >= FIELD.h - 0.3) { b.y = FIELD.h - 0.3; b.vy = -b.vy * 0.6; }
 }
 
 const NO_INPUT = Object.freeze({ mx: 0, my: 0, a: 0, b: 0, c: 0, p: SHOT_POWER });
@@ -898,7 +892,7 @@ const r1 = (v) => Math.round(v * SNAP_K);
  * What the other browser needs to draw this moment, small enough to send many times a second:
  * { n (tick), c (clock), ph ('ready' | 'play' | 'goal' | 'over'), sc [home, away], b [x, y, owner] and
  *   p [x0, y0, x1, y1, ...] in 1 / SNAP_K metres, h [where each player looks, in steps of 2 degrees], ctl [home's
- *   player, away's player], d [ticks until home's / away's steered player may dribble again], a (how high the ball is, 0..100), s (who is stunned, a bit per player), e [event counter, event name], g (goals so far: [side, slot, minute] each) }.
+ *   player, away's player], d [ticks until home's / away's steered player may dribble again], a (how high the ball is, 0..100), x (the last styles at work: [counter, player, [style numbers]] each), s (who is stunned, a bit per player), e [event counter, event name], g (goals so far: [side, slot, minute] each) }.
  */
 export function snapOf(st) {
   const p = [], h = [];
@@ -911,12 +905,13 @@ export function snapOf(st) {
   return {
     n: st.tick, c: st.clock, ph: st.phase, sc: [st.score[0], st.score[1]], b: [r1(st.ball.x), r1(st.ball.y), st.ball.owner],
     p, h, ctl: [st.ctl[0], st.ctl[1]], d: [st.players[st.ctl[0]].drbCd | 0, st.players[st.ctl[1]].drbCd | 0],
-    a: st.ball.air > 0 && st.ball.airN > 0 ? Math.round(100 * Math.sin(Math.PI * (1 - st.ball.air / st.ball.airN))) : 0, s, e: [st.ev.n, st.ev.k], g: st.goals.map((g) => [g.side, g.slot, g.minute]),
+    a: st.ball.air > 0 && st.ball.airN > 0 ? Math.round(100 * Math.sin(Math.PI * (1 - st.ball.air / st.ball.airN))) : 0,
+    x: st.px.list.map((v) => [v[0], v[1], v[2].slice()]), s, e: [st.ev.n, st.ev.k], g: st.goals.map((g) => [g.side, g.slot, g.minute]),
   };
 }
 
 const PHASES = ['ready', 'play', 'goal', 'over'];
-const EVENTS = ['', 'pass', 'through', 'shot', 'tackle', 'save', 'miss', 'goal', 'own', 'whistle', 'end', 'dribble', 'chip', 'power', 'long', 'lthrow', 'throw', 'finesse'];
+const EVENTS = ['', 'pass', 'through', 'shot', 'tackle', 'save', 'miss', 'goal', 'own', 'whistle', 'end', 'dribble', 'chip', 'power', 'long', 'lthrow', 'finesse'];
 
 /** A picture that came over the network, checked: the same shape or null. */
 export function readSnap(raw) {
@@ -937,6 +932,7 @@ export function readSnap(raw) {
     return {
       n: int(raw.n, 0, 1e9) ?? 0, c: int(raw.c, 0, TICK_HZ * 600) ?? 0, ph: PHASES.includes(raw.ph) ? raw.ph : 'play',
       sc, b, p, h, ctl, d: Array.isArray(raw.d) ? [int(raw.d[0], 0, 9999) ?? 0, int(raw.d[1], 0, 9999) ?? 0] : [0, 0], a: int(raw.a, 0, 100) ?? 0,
+      x: (Array.isArray(raw.x) ? raw.x : []).slice(-PX_KEEP).map((v) => (Array.isArray(v) && Array.isArray(v[2]) ? [int(v[0], 0, 1e9), int(v[1], 0, N * 2 - 1), v[2].slice(0, 6).map((k) => int(k, 0, STYLE_IDS.length - 1)).filter((k) => k !== null)] : null)).filter((v) => v && v[0] !== null && v[1] !== null && v[2].length),
       s: int(raw.s, 0, (1 << (N * 2)) - 1) ?? 0, e, g,
     };
   } catch {

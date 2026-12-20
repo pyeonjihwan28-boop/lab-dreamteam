@@ -2,7 +2,8 @@
 // Run: node tests/live.test.js
 import assert from 'node:assert/strict';
 import { createMatch, step, snapOf, readSnap, mixSnap, liveTeam, liveResult, minuteOf, cleanLabel, FIELD, MATCH_TICKS, TICK_HZ, N, AIM_RANGE, PIERCE_R, DRIBBLE_S, DRIBBLE_CD, SHOT_POWER, PS } from '../game/live-sim.js';
-import { PLAYSTYLES, STYLE_IDS, BY_PERSON, STYLES_MAX, stylesOf, cleanStyles, styleInfo, stylesOfCard } from '../game/playstyle.js';
+import { PLAYSTYLES, STYLE_IDS, BY_PERSON, STYLES_MAX, stylesOf, cleanStyles, styleInfo, stylesOfCard, styleLogoSVG, styleLogosHTML } from '../game/playstyle.js';
+import { cardHTML } from '../game/components.js';
 import { buildDB } from '../game/data.js';
 import { createPeer, createCalls, createSession, cleanCall, SDP_MAX, CALL_WAIT_MS, LOST_MS } from '../game/live-net.js';
 
@@ -616,11 +617,11 @@ await test('the gauges: a shot is as hard as its power says; the picture tells w
   assert.deepEqual(readSnap({ ...snapOf(st), d: undefined }).d, [0, 0], 'a picture without it is read as ready');
 });
 
-await test('플레이스타일: fifteen in six groups; who has which is the user\'s list (several for some, none for most)', () => {
-  assert.equal(PLAYSTYLES.length, 15);
-  // the user's list of 2026-12-20, in its order, without 게임 체인저 ("게임 체인저 뺴")
-  assert.ok(!STYLE_IDS.includes('gamechanger'));
-  assert.deepEqual(PLAYSTYLES.map((x) => x.name), ['감아차기', '데드 볼', '칩 슛', '파워 슛', '긴 패스', '예리한 패스', '래피드', '테크니컬', '가로채기', '견제', '끈기와 인내', '롱 스로', '브루저', '퀵 스텝', '긴 스로우']);
+await test('플레이스타일: fourteen in six groups; who has which is the user\'s list (several for some, none for most)', () => {
+  assert.equal(PLAYSTYLES.length, 14);
+  // the user's list of 2026-12-20, in its order, without 게임 체인저 ("게임 체인저 뺴") and 롱 스로 ("롱 스로 없애")
+  assert.ok(!STYLE_IDS.includes('gamechanger') && !STYLE_IDS.includes('lthrow'));
+  assert.deepEqual(PLAYSTYLES.map((x) => x.name), ['감아차기', '데드 볼', '칩 슛', '파워 슛', '긴 패스', '예리한 패스', '래피드', '테크니컬', '가로채기', '견제', '끈기와 인내', '브루저', '퀵 스텝', '긴 스로우']);
   for (const x of PLAYSTYLES) assert.ok(x.desc.length >= 10 && x.desc.length <= 60 && styleInfo(x.id).groupName, x.name);
   assert.equal(styleInfo('quickstep').groupName, '피지컬');
   assert.equal(styleInfo('deadball').groupName, '득점');
@@ -629,7 +630,7 @@ await test('플레이스타일: fifteen in six groups; who has which is the user
   // the user's message, name by name
   const LIST = {
     김지우: ['테크니컬'], 민길현: ['파워 슛', '래피드'],
-    전종우: ['예리한 패스'], 김규승: ['긴 패스', '끈기와 인내', '롱 스로', '브루저', '퀵 스텝'], 김주영: ['테크니컬'],
+    전종우: ['예리한 패스'], 김규승: ['긴 패스', '끈기와 인내', '브루저', '퀵 스텝'], 김주영: ['테크니컬'],
     김현빈: ['감아차기'], 편지환: ['감아차기', '칩 슛', '테크니컬'], 김성국: ['데드 볼'],
     천서준: ['래피드', '퀵 스텝'], 이석진: ['예리한 패스'], 신모수: ['긴 스로우'], 박준현: ['끈기와 인내', '브루저'], 남경모: ['브루저'],
   };
@@ -644,7 +645,7 @@ await test('플레이스타일: fifteen in six groups; who has which is the user
   assert.deepEqual(stylesOf('nobody'), []);
   assert.deepEqual(stylesOf('__proto__'), []);
   stylesOf('SY1').push('x');
-  assert.equal(stylesOf('SY1').length, 5, 'a copy is handed out');
+  assert.equal(stylesOf('SY1').length, 4, 'a copy is handed out');
   assert.equal(styleInfo('chip').groupName, '득점');
   assert.equal(styleInfo('gkthrow').groupName, '골키퍼');
   assert.equal(styleInfo('__proto__'), null);
@@ -658,10 +659,10 @@ await test('플레이스타일: fifteen in six groups; who has which is the user
   const t = liveTeam({ formation: '231', players: [{ name: 'a', ovr: 80, ps: ['power', 'fly'] }, { name: 'b', ovr: 80, ps: 'power' }, { name: 'c', ovr: 80, person: 'SY1' }, { name: 'd', ovr: 80 }] });
   assert.deepEqual(t.players[0].ps, ['power']);
   assert.deepEqual(t.players[1].ps, []);
-  assert.deepEqual(t.players[2].ps, ['long', 'grit', 'lthrow', 'bruiser', 'quickstep']);
+  assert.deepEqual(t.players[2].ps, ['long', 'grit', 'bruiser', 'quickstep']);
   assert.deepEqual(t.players[3].ps, []);
   const st = createMatch({ home: t, away: team(), seed: 1 });
-  assert.deepEqual(st.players[2].ps, ['long', 'grit', 'lthrow', 'bruiser', 'quickstep']);
+  assert.deepEqual(st.players[2].ps, ['long', 'grit', 'bruiser', 'quickstep']);
   assert.deepEqual(st.players[N].ps, []);
   assert.ok(JSON.parse(JSON.stringify(st)), 'plain data');
 });
@@ -869,46 +870,60 @@ await test('플레이스타일 in the match: the ball at the feet, defending, th
   assert.ok(cut('cut') > cut('') + 10, `가로채기 cuts it off (${cut('cut')} to ${cut('')} of 40)`);
 });
 
-await test('a ball over the touchline is a throw-in for the other side; a 롱 스로 player throws it far', () => {
-  const out = (lthrow) => {
-    const { st, def } = shotSetup(3, 50, 6);
-    st.ai = [false, false];
-    const q = st.players[def];
-    Object.assign(q, { x: 60, y: 14, vx: 0, vy: 0 });
-    const far = st.players.findIndex((p, i) => i > def && p.pos !== 'GK');
-    Object.assign(st.players[far], { x: 70, y: 20, vx: 0, vy: 0 });
-    if (lthrow) st.players[far].ps = ['lthrow'];
-    // my player kicks it out over the top line
-    Object.assign(st.ball, { owner: -1, x: 50, y: 4, vx: 0, vy: -20, last: 0, kick: 0, no: -1 });
-    run(st, 12, [{}, {}]);
-    return { st, def, far };
-  };
-  const a = out(false);
-  assert.equal(a.st.ev.k, 'throw');
-  assert.equal(a.st.ball.owner, a.def, 'the nearest player of the other side has it');
-  assert.ok(a.st.players[a.def].y < 1.5, 'on the line');
-  assert.equal(a.st.ctl[1], a.def);
-  assert.ok(a.st.ball.safe > 0 || a.st.ball.thr > 0);
-  const b = out(true);
-  assert.equal(b.st.ball.owner, b.far, 'a 롱 스로 player nearby takes it');
-  // and throws it 40 m over everybody
-  const st = b.st;
-  const mate = st.players.findIndex((p, i) => i >= N && i !== b.far && i !== b.def && p.pos !== 'GK');
-  const tk = st.players[b.far];
-  Object.assign(st.players[mate], { x: tk.x - 5, y: 40, vx: 0, vy: 0 });
-  Object.assign(st.players[0], { x: tk.x - 2, y: 20, vx: 0, vy: 0 });
-  st.seen[1] = { a: 0, b: 0, c: 0 };
-  const dx = st.players[mate].x - tk.x, dy = st.players[mate].y - tk.y, l = Math.hypot(dx, dy);
-  run(st, 1, [{}, { mx: dx / l, my: dy / l, a: 1, b: 0 }]);
-  assert.equal(st.ev.k, 'lthrow');
-  assert.equal(st.ball.to, mate);
-  assert.ok(st.ball.air > 0);
-  // a ball nobody played comes back off the boards as before
-  const { st: s2 } = shotSetup(3, 50, 30);
-  Object.assign(s2.ball, { owner: -1, x: 50, y: 2, vx: 0, vy: -20, last: -1, kick: -1, no: -1 });
-  run(s2, 8, [{}, {}]);
-  assert.notEqual(s2.ev.k, 'throw');
-  assert.ok(s2.ball.vy > 0 || s2.ball.owner >= 0);
+await test('a ball over the touchline comes back off the boards (no throw-ins)', () => {
+  const { st } = shotSetup(3, 50, 30);
+  Object.assign(st.ball, { owner: -1, x: 50, y: 2, vx: 0, vy: -20, last: 0, kick: 0, no: -1 });
+  run(st, 8, [{}, {}]);
+  assert.ok(st.ball.vy > 0 || st.ball.owner >= 0, 'it is coming back');
+  assert.ok(st.ball.y > 0 && st.ball.y < FIELD.h);
+});
+
+await test('플레이스타일 logos: one for every style, on the card, and beside the player when a style is at work', () => {
+  const seen = new Set();
+  for (const x of PLAYSTYLES) {
+    const svg = styleLogoSVG(x.id);
+    assert.match(svg, /^<svg class="ps-logo"/, x.name);
+    assert.ok(svg.includes(`aria-label="${x.name}"`) && svg.includes(`data-style="${x.id}"`));
+    assert.ok(!/<text|undefined|NaN/.test(svg), 'a drawing, no words');
+    const sign = svg.slice(svg.indexOf('<g '));
+    assert.ok(!seen.has(sign), `${x.name} has a sign of its own`);
+    seen.add(sign);
+  }
+  assert.equal(styleLogoSVG('fly'), '');
+  assert.equal(styleLogoSVG('__proto__'), '');
+  const db = buildDB();
+  const mine = db.cards.find((c) => c.person === 'KL1'), none = db.cards.find((c) => c.person === 'KL2');
+  assert.equal((styleLogosHTML(mine).match(/class="ps-logo"/g) || []).length, 3);
+  assert.equal(styleLogosHTML(none), '');
+  // on the card's face
+  const face = cardHTML(mine, { size: 'md' });
+  assert.equal((face.match(/class="ps-logo"/g) || []).length, 3, '편지환: 감아차기, 칩 슛, 테크니컬');
+  assert.match(face, /card-styles/);
+  assert.ok(!cardHTML(none, { size: 'md' }).includes('ps-logo'), 'a card without a style has no logo');
+  assert.ok(!cardHTML(mine, { size: 'md', owned: false }).includes('ps-logo'), 'nor a card that is not collected yet');
+  // in the match: the note of a style at work, and its way through the picture
+  const { st, me } = shotSetup(2, 30, 34);
+  me.ps = ['rapid', 'tech', 'power'];
+  st.ai = [false, false];
+  assert.deepEqual(readSnap(JSON.parse(JSON.stringify(snapOf(st)))).x, []);
+  run(st, 1, [{ mx: 1, my: 0, a: 0, b: 0, c: 1 }, {}]);
+  const x = readSnap(JSON.parse(JSON.stringify(snapOf(st)))).x;
+  assert.equal(x.length, 1);
+  assert.equal(x[0][1], 0, 'the dribbler');
+  assert.deepEqual(x[0][2].map((k) => STYLE_IDS[k]), ['rapid', 'tech']);
+  // a shot from outside the box by a 파워 슛 player; a player without styles leaves no note
+  run(st, 1, [{ mx: 1, my: 0, a: 0, b: 1, c: 1 }, {}]);
+  const x2 = readSnap(JSON.parse(JSON.stringify(snapOf(st)))).x;
+  assert.equal(x2.length, 2);
+  assert.ok(x2[1][0] > x2[0][0]);
+  assert.deepEqual(x2[1][2].map((k) => STYLE_IDS[k]), ['power']);
+  const plain = shotSetup(2, 30, 34).st;
+  run(plain, 1, [{ mx: 1, my: 0, a: 0, b: 1, c: 1 }, {}]);
+  assert.deepEqual(snapOf(plain).x, []);
+  // rubbish in the picture is dropped
+  const dirty = readSnap({ ...snapOf(st), x: [[1, 99, [0]], 'x', [2, 0, [999]], [3, 1, [1, 2]]] }).x;
+  assert.ok(dirty.length <= 3);
+  for (const v of dirty) { assert.ok(v[1] >= 0 && v[1] < N * 2); assert.ok(v[2].length > 0); for (const k of v[2]) assert.ok(k >= 0 && k < STYLE_IDS.length); }
 });
 
 console.log(`\n${passed} passed, ${failed} failed`);

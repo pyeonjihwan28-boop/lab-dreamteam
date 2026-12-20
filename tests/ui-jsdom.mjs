@@ -1401,10 +1401,14 @@ check('직접 조작 온라인 대전: an invitation is declined, then accepted;
   assert.match(a.$('#lv-help').textContent, /스페이스 짧게 누르면 패스, 길게 누르면 슛, 공이 없을 때는 태클/);
   assert.match(a.$('#lv-help').textContent, /스루 패스/);
   assert.ok(a.$('#lv-pop'), 'the place for the words of the moment');
-  // a player with a 플레이스타일 wears it beside his name (천서준: 래피드, 퀵 스텝); one without shows his name alone
+  // a player with a 플레이스타일 wears its logos beside his name (천서준: 래피드, 퀵 스텝); one without shows his name alone
   assert.match(a.$('#lv-help').textContent, /플레이스타일/);
   await until(() => a.$('#lv-tag').textContent.length > 0, 3000, 'the name tag of my player');
-  { const tag = a.$('#lv-tag').textContent; assert.ok(!tag.includes('천서준') || tag === '천서준 · 래피드 · 퀵 스텝', `the tag (${tag})`); assert.ok(!/undefined|null/.test(tag)); }
+  {
+    const tag = a.$('#lv-tag');
+    assert.ok(!/undefined|null|·/.test(tag.textContent), `the tag has the name only (${tag.textContent})`);
+    if (tag.textContent === '천서준') assert.deepEqual([...tag.querySelectorAll('.ps-logo')].map((x) => x.getAttribute('aria-label')), ['래피드', '퀵 스텝']);
+  }
   // the dribble (Shift) and the two gauges
   assert.match(a.$('#lv-help').textContent, /Shift/);
   assert.ok(a.$('#lv-c'), 'the 드리블 button');

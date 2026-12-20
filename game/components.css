@@ -106,6 +106,14 @@ button.card:disabled { cursor: not-allowed; }
   letter-spacing: .03em;
   padding-top: .8cqw;
 }
+/* the logos of his 플레이스타일, down the right edge under the position (playstyle.js draws them) */
+.ps-logo { display: block; width: 22px; height: 22px; flex: 0 0 auto; }
+.ps-logos { display: inline-flex; align-items: center; gap: 4px; }
+.card-styles { display: grid; grid-template-columns: auto; justify-items: end; gap: max(1px, 1.2cqw); margin-top: max(2px, 2.4cqw); }
+.card-styles .ps-logo { width: max(11px, 13.5cqw); height: max(11px, 13.5cqw); }
+@container card (max-width: 70px) {
+  .card-styles { grid-template-columns: auto auto; gap: 1px; }
+}
 .card-posk { display: none; }
 .card--lg .card-posk {
   display: block;
