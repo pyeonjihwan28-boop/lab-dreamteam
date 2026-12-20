@@ -17,8 +17,8 @@ export const BGM_FILE = 'bgm.mp3';
  * 2026-12-20: the repo held a 2-byte bgm.mp3). The second name makes such an upload play as it is.
  */
 export const BGM_FILES = Object.freeze([BGM_FILE, 'bgm.mp3.mp3']);
-/** 0.3 at first, 0.6 at the user's "전체 소리 더 크게 들리게", then a little down at "소리 좀 줄여" (both 2026-12-20). */
-export const BGM_VOLUME = 0.45;
+/** 0.3 at first, 0.6 at the user's "전체 소리 더 크게 들리게", 0.45 at "소리 좀 줄여", 0.35 at "좀만 더줄여 소리" (all 2026-12-20). */
+export const BGM_VOLUME = 0.35;
 
 /**
  * o = { win, wanted: () => boolean, src?, volume? }.
