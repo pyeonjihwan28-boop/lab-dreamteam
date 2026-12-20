@@ -78,7 +78,7 @@ function teamHTML(teams, at, run) {
     return `<section class="st-team is-bx" aria-label="출전할 팀">
       <span class="st-team-em" aria-hidden="true">${dtEmblem(44)}</span>
       <div class="st-team-tx"><b>${esc(cur.label)}</b>
-        <span id="st-team-note">경기력 <b class="num">${esc(cur.power)}</b> · 몇 번이든 출전할 수 있어요 · <em class="st-half">보상은 절반</em>이에요${drafted ? '' : ' · 드래프트한 팀으로 나가면 보상을 다 받아요'}</span>
+        <span id="st-team-note">경기력 <b class="num">${esc(cur.power)}</b> · 몇 번이든 출전할 수 있어요 · <em class="st-half">입장료와 보상은 절반</em>이에요${drafted ? '' : ' · 드래프트한 팀으로 나가면 보상을 다 받아요'}</span>
       </div>${pick}${drafted ? '' : `<button type="button" id="st-draft" class="btn btn-ghost btn-sm" data-act="draft">${ic('play', 16)}<span>드래프트하러 가기</span></button>`}
     </section>`;
   }
@@ -199,7 +199,7 @@ function runHTML(run, byId) {
     <div class="sec-head"><h2>${esc(run.def.name)}</h2><span class="en" aria-hidden="true">IN PROGRESS</span></div>
     <ol class="st-run-steps">${steps}</ol>
     ${offersHTML(run.offers, run.won, byId)}
-    <p class="st-hint">${run.bx ? '베스트 XI로 참가해서 보상과 트로피가 절반이에요. ' : ''}같은 팀(경기력 <b class="num">${esc(run.power)}</b>)으로 끝까지 가요. 지면 여기서 끝나지만 받은 보상과 트로피는 그대로예요.</p>
+    <p class="st-hint">${run.bx ? '베스트 XI로 참가해서 입장료와 보상, 트로피가 절반이에요. ' : ''}같은 팀(경기력 <b class="num">${esc(run.power)}</b>)으로 끝까지 가요. 지면 여기서 끝나지만 받은 보상과 트로피는 그대로예요.</p>
     <button type="button" id="st-cup-next" class="btn btn-primary btn-lg btn-block" data-act="round">${ic('play', 20)}<span>${esc(run.roundName)} 경기 시작</span></button>
   </section>`;
 }
@@ -346,16 +346,16 @@ class Screen {
     const hasTeam = !!cur;
     const byId = app.db ? app.db.byId : null;
     const half = !!cur && !!cur.bestxi;
-    const halfHint = half ? ' 베스트 XI로 나가면 상금과 트로피를 절반만 받아요.' : '';
+    const halfHint = half ? ' 베스트 XI로 나가면 입장료도 상금도 트로피도 절반이에요.' : '';
     let body;
     if (this.tab === 'special') {
-      body = `<div class="st-list st-list-sp">${specialHTML(G.specialNow(save, app.now()), hasTeam, half)}</div>`;
+      body = `<div class="st-list st-list-sp">${specialHTML(G.specialNow(save, app.now(), half), hasTeam, half)}</div>`;
     } else if (this.tab === 'cup') {
       const cups = G.cupList(save, app.now(), half);
       body = `${run ? runHTML(run, byId) : ''}<div class="st-cups">${cups.map((c) => cupCardHTML(c, hasTeam, !!run, byId)).join('')}</div>
         <p class="st-hint">토너먼트는 코인 상금 대신 보상과 트로피를 줘요. 라운드를 이길 때마다 그 줄의 보상을 받고, 트로피가 그 수만큼 올라가요. 비기면 승부차기로 가요.${half ? ' 베스트 XI로 참가하면 보상 개수와 트로피가 절반이에요.' : ''}</p>`;
     } else {
-      const list = G.stadiumList(save);
+      const list = G.stadiumList(save, half);
       body = `<div class="st-list">${list.map((s) => stadiumCardHTML(s, hasTeam, half)).join('')}</div>
         <p class="st-hint">이기면 상금 코인과 같은 수의 트로피를 받고, 비기면 입장료를 돌려받아요. 지면 입장료와 그만큼의 트로피를 잃어요. 드래프트 카드에 강화 별이 있으면 그 OVR로 뛰어요.${halfHint}</p>`;
     }
@@ -408,7 +408,8 @@ class Screen {
     if (this.busy) return;
     const app = this.app;
     const { cur } = this.team();
-    const s = [...G.stadiumList(app.save), G.specialNow(app.save, app.now())].find((x) => x.id === id);
+    const bx = !!(cur && cur.bestxi); // the 베스트 XI pays half the fee and wins half the prize
+    const s = [...G.stadiumList(app.save, bx), G.specialNow(app.save, app.now(), bx)].find((x) => x.id === id);
     if (!s || !cur) return;
     this.busy = true;
     try {
@@ -421,7 +422,7 @@ class Screen {
       const draw = s.twist === 'nodraw' ? '비기면 승부차기로 가요' : '비기면 입장료를 돌려받아요';
       const ok = await app.confirm({
         title: `${s.name}에 출전할까요?`,
-        text: `입장료 ${s.free ? '무료' : `${fmt(s.fee)}코인`}. ${win}, ${draw}. ${lose}. ${half ? '베스트 XI라서 보상은 절반이에요.' : '이 팀의 출전은 한 번이에요.'}`,
+        text: `입장료 ${s.free ? '무료' : `${fmt(s.fee)}코인`}. ${win}, ${draw}. ${lose}. ${half ? '베스트 XI라서 입장료와 보상이 절반이에요.' : '이 팀의 출전은 한 번이에요.'}`,
         ok: '출전', cancel: '취소',
       });
       if (!ok || !this.root.isConnected) return;
@@ -437,14 +438,14 @@ class Screen {
     if (this.busy) return;
     const app = this.app;
     const { cur } = this.team();
-    const c = G.cupList(app.save, app.now()).find((x) => x.id === id);
+    const c = G.cupList(app.save, app.now(), !!(cur && cur.bestxi)).find((x) => x.id === id);
     if (!c || !cur) return;
     this.busy = true;
     try {
       this.sfx('click');
       const ok = await app.confirm({
         title: `${c.name}에 참가할까요?`,
-        text: `입장료 ${fmt(c.fee)}코인. 같은 팀으로 8강, 4강, 결승을 치러요. 이길 때마다 보상과 트로피를 받고, 지면 거기서 끝나요. 입장료는 돌아오지 않아요.${cur.bestxi ? ' 베스트 XI라서 보상 개수와 트로피는 절반이에요.' : ''}`,
+        text: `입장료 ${fmt(c.fee)}코인. 같은 팀으로 8강, 4강, 결승을 치러요. 이길 때마다 보상과 트로피를 받고, 지면 거기서 끝나요. 입장료는 돌아오지 않아요.${cur.bestxi ? ' 베스트 XI라서 입장료와 보상 개수, 트로피가 절반이에요.' : ''}`,
         ok: '참가', cancel: '취소',
       });
       if (!ok || !this.root.isConnected) return;

@@ -201,7 +201,7 @@ check('draft result -> 이 팀으로 경기장 출전 -> a match is settled, sto
     const before = t.stored();
     t.click('.st-card[data-id="s1"] .st-go');
     await sleep(20);
-    assert.match(t.d.querySelector('dialog[open]').textContent, /베스트 XI라서 보상은 절반이에요/);
+    assert.match(t.d.querySelector('dialog[open]').textContent, /베스트 XI라서 입장료와 보상이 절반이에요/);
     await t.dialogOk();
     if (t.$('#st-skip') && !t.$('#st-skip').hidden) { t.click('#st-skip'); await sleep(30); }
     const now = t.stored();
@@ -209,7 +209,7 @@ check('draft result -> 이 팀으로 경기장 출전 -> a match is settled, sto
     assert.deepEqual(now.league.used, [res.at], 'the 베스트 XI is not used up');
     const row = now.league.log[0];
     if (row.r === 'W') {
-      assert.equal(row.dt, 25); assert.equal(now.coins - before.coins, 25 - Math.min(25, 25 * (before.coins >= 25)));
+      assert.equal(row.dt, 25); assert.equal(now.coins - before.coins, 25 - (before.coins >= 13 ? 13 : 0), 'half the prize less half the fee (s1: 25 - 13)');
       assert.match(t.$('.st-res-rows').textContent, /절반만 받았어요/);
     }
     assert.equal(t.$('#st-again'), null, 'no "다시 드래프트" as the main button after a 베스트 XI match');
@@ -388,7 +388,7 @@ check('자동 베스트 XI: a save with one card in two slots is put right at bo
   assert.equal(t.view(), 'bestxi');
   assert.match(t.$('.mt-bx-note').textContent, /가장 강한 카드로 자동으로 정해져요.*같은 카드는 가진 장수만큼만 들어가고 강화 별은 그중 한 장에만/);
   assert.doesNotMatch(t.$('#view').textContent, /여러 자리에 넣어도|도감 카드로 바꿀 수 있어요|바꾸거나/);
-  assert.match(t.$('.mt-bx-prac').textContent, /베스트 XI로 나가면 보상은 절반/);
+  assert.match(t.$('.mt-bx-prac').textContent, /베스트 XI로 나가면 입장료와 보상은 절반/);
   t.click('.mt-bx [data-slot="0"]'); await sleep(40);
   const dlg = t.d.querySelector('dialog[open]');
   assert.ok(dlg, 'a dialog opens');

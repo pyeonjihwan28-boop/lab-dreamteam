@@ -698,7 +698,7 @@ test('bot careers: 3 drafts a day for 30 days, nobody gets stuck', () => {
   }
 });
 
-test('the 베스트 XI plays any number of times for half the rewards (the user\'s request of 2026-12-20)', () => {
+test('the 베스트 XI plays any number of times for half the fee and half the rewards (the user\'s requests of 2026-12-20)', () => {
   const s0 = L.newSave();
   assert.equal(G.bestXITeam(s0), null, 'no 베스트 XI before the first draft');
   assert.deepEqual(G.entryTeams(s0), []);
@@ -717,21 +717,32 @@ test('the 베스트 XI plays any number of times for half the rewards (the user\
   for (const want of ['W', 'D', 'L']) {
     const s = clone(base);
     const r = playSt(s, G.BESTXI_AT, 's2', seeded(seedFor(s, G.BESTXI_AT, 's2', want)), NOW);
-    assert.equal(r.result, want); assert.equal(r.half, true); assert.equal(r.fee, 250); assert.equal(r.prize, 250);
+    assert.equal(r.result, want); assert.equal(r.half, true); assert.equal(r.fee, 125, 'half the fee'); assert.equal(r.prize, 250);
     if (want === 'W') {
-      assert.equal(r.coins, 0); assert.equal(s.coins, 1000); assert.equal(r.trophies, 250); assert.equal(s.league.tr, 650);
-      assert.equal(s.league.stat.won, 250); assert.equal(s.league.stat.paid, 250);
+      // half a prize for a whole fee left nothing (the user's "남는게 없는 문제"): now the fee is half too
+      assert.equal(r.coins, 125); assert.equal(s.coins, 1125); assert.equal(r.trophies, 250); assert.equal(s.league.tr, 650);
+      assert.equal(s.league.stat.won, 250); assert.equal(s.league.stat.paid, 125);
       assert.equal(r.pack && r.pack.got, true, 'a win still brings its 승리 팩');
     } else if (want === 'D') {
       assert.equal(r.coins, 0); assert.equal(r.trophies, 0);
     } else {
-      assert.equal(r.coins, -250); assert.equal(r.trophies, -250, 'a loss costs what it always costs');
+      assert.equal(r.coins, -125); assert.equal(s.coins, 875); assert.equal(r.trophies, -125, 'a loss costs half too: the fee it paid, in coins and in 트로피');
     }
     // the 베스트 XI is not used up, and the drafted team is still waiting
     assert.deepEqual(s.league.used, []);
     assert.deepEqual(G.entryTeams(s).map((t) => t.at), [res.at, G.BESTXI_AT]);
     assert.equal(playSt(s, G.BESTXI_AT, 's1', seeded(3), NOW).ok, true, 'again');
   }
+  // the lists show the 베스트 XI its own fee; with coins between the two fees only the 베스트 XI can enter
+  const s2 = (sv, half) => G.stadiumList(sv, half).find((x) => x.id === 's2');
+  assert.deepEqual([s2(base, false).fee, s2(base, false).baseFee, s2(base, true).fee, s2(base, true).baseFee], [250, 250, 125, 125]);
+  const poor = clone(base);
+  poor.coins = 200;
+  assert.deepEqual([s2(poor, false).canPay, s2(poor, true).canPay], [false, true]);
+  assert.equal(playSt(clone(poor), res.at, 's2', seeded(1), NOW).reason, '코인이 부족해요');
+  assert.equal(playSt(clone(poor), G.BESTXI_AT, 's2', seeded(1), NOW).ok, true);
+  assert.equal(G.specialNow(base, NOW, true).baseFee, G.halfPrize(G.specialNow(base, NOW).baseFee));
+  assert.equal(G.feeOf({ fee: 25 }, true), 13);
   // a drafted team still gets the whole prize and is used up
   const s = clone(base);
   const full = playSt(s, res.at, 's2', seeded(seedFor(s, res.at, 's2', 'W')), NOW);
@@ -757,7 +768,8 @@ test('the 베스트 XI plays any number of times for half the rewards (the user\
   c.coins = 5000;
   const st = G.startCup(c, G.BESTXI_AT, 't1', seeded(1), NOW);
   assert.equal(st.ok, true); assert.equal(st.run.bx, true);
-  assert.equal(c.coins, 4900);
+  assert.equal(c.coins, 4950, 'half the tournament fee');
+  assert.deepEqual([G.cupList(base, NOW, false).find((x) => x.id === 't1').fee, G.cupList(base, NOW, true).find((x) => x.id === 't1').fee], [100, 50]);
   assert.deepEqual(c.league.used, [], 'the 베스트 XI is not used up by a tournament either');
   assert.deepEqual(Object.keys(c.league.run), ['cup', 'at', 'n', 'formation', 'ids', 'won', 'seed', 'bx']);
   assert.deepEqual(G.cupRun(c).offers, G.cupOffers('t1', 0, true));

@@ -1044,6 +1044,13 @@ restate them differently here), DEC-0011 and DEC-0015; this section says how the
   the 거래소 is a quarter of the scout price (times the star copies), so every 하한선 and 상한선 is a quarter of what
   the next paragraph says. The 오늘의 스카우트 shop price is unchanged. Offers already on
   the market keep their price.
+- **베스트 XI 출전: 입장료도 절반** (the user's "베스트 XI 출전시 보상을 절반으로 하면 남는게 없는 문제", 2026-12-20;
+  the fix is our call). A prize is twice its fee, so half a prize for a whole fee left 0 coins after a win.
+  `league.feeOf(def, half)`: the 베스트 XI pays half the fee (rounded up) at a stadium, a special and a
+  tournament; a win then nets half of what a drafted team nets, and a loss takes half the fee in coins and the
+  same number of 트로피 (was the whole fee). `stadiumList(save, half)`, `specialNow(save, now, half)` and
+  `cupList(save, now, half)` give the fee the chosen team pays; the screen's texts say "입장료와 보상은 절반".
+  The lowest stadium is still free for a player who cannot pay its (half) fee. 보상 갱신 costs what it did.
 - **자동 판매** (the user's "카드 자동 판매 되는데 가격은 8분의 1이야", then "정확히는 하한가의 2분의 1에 바로 팔게",
   then "아 아니다 하한가와 상한가의 중간의 2분의 1로", 2026-12-20; the last one stands). The game itself buys one
   copy at once: `logic.autoSellPrice(cardId, enh)` = half (`TRADE_PRICE.auto`) of the middle between the card's

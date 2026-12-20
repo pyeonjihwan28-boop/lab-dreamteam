@@ -16242,29 +16242,37 @@ function countdownText(ms) {
   return `${ss}초`;
 }
 
+/**
+ * The 베스트 XI's entry fee: half, like its prize (the user's "베스트 XI 출전시 보상을 절반으로 하면 남는게 없는 문제",
+ * 2026-12-20: a prize is twice the fee, so half a prize for a whole fee left nothing after a win). What a loss
+ * takes follows it: half the fee in coins and in 트로피.
+ */
+const feeOf = (def, half = false) => (half ? halfPrize(def.fee) : def.fee);
+
 /** What entering costs right now: the lowest stadium is free for a player who cannot pay it (no dead end). */
-function feeNow(save, def) {
+function feeNow(save, def, half = false) {
   const coins = Math.max(0, Number(save.coins) || 0);
-  if (def.id === STADIUMS[0].id && coins < def.fee) return 0;
-  return def.fee;
+  const fee = feeOf(def, half);
+  if (def.id === STADIUMS[0].id && coins < fee) return 0;
+  return fee;
 }
 
-function statusOf(save, def) {
+function statusOf(save, def, half = false) {
   const lock = lockText(save, def);
-  const fee = feeNow(save, def);
+  const fee = feeNow(save, def, half);
   const coins = Math.max(0, Number(save.coins) || 0);
   return { open: !lock, lockText: lock, fee, free: fee === 0, canPay: coins >= fee };
 }
 
 /** Every stadium with its state: [{ ...def, open, lockText, fee (now), free, canPay }]. */
-function stadiumList(save) {
-  return STADIUMS.map((def) => ({ ...def, ...statusOf(save, def), fee: feeNow(save, def), baseFee: def.fee }));
+function stadiumList(save, half = false) {
+  return STADIUMS.map((def) => ({ ...def, ...statusOf(save, def, half), fee: feeNow(save, def, half), baseFee: feeOf(def, half) }));
 }
 
 /** The special open now with its state and countdown: { ...def, open, lockText, fee, canPay, endsAt, msLeft, left, next }. */
-function specialNow(save, now) {
+function specialNow(save, now, half = false) {
   const cur = currentSpecial(now);
-  return { ...cur.def, ...statusOf(save, cur.def), baseFee: cur.def.fee, endsAt: cur.endsAt, msLeft: cur.msLeft, left: countdownText(cur.msLeft), next: cur.next };
+  return { ...cur.def, ...statusOf(save, cur.def, half), baseFee: feeOf(cur.def, half), endsAt: cur.endsAt, msLeft: cur.msLeft, left: countdownText(cur.msLeft), next: cur.next };
 }
 
 function findTeam(save, at) {
@@ -16315,11 +16323,11 @@ function playStadium(save, at, id, rng = Math.random, now) {
   const t = findTeam(save, at);
   if (!t) return { ok: false, reason: '출전할 팀이 없어요. 드래프트를 먼저 마쳐 주세요' };
   if (t.used) return { ok: false, reason: '이 팀은 이미 출전했어요' };
-  const st = statusOf(save, def);
+  const half = !!t.bestxi;
+  const st = statusOf(save, def, half);
   if (!st.open) return { ok: false, reason: st.lockText };
   if (!st.canPay) return { ok: false, reason: '코인이 부족해요' };
 
-  const half = !!t.bestxi;
   const seed = newSeed(rng);
   const c = stadiumCtx(save, def, t.formation, t.ids, seed);
   const fee = st.fee;
@@ -16359,7 +16367,7 @@ function settleStadium(save, c, now) {
     trophies = half ? halfPrize(def.trophies) : def.trophies;
   } else if (result === 'L') {
     coins = -fee;
-    trophies = -Math.min(g.tr, def.fee);
+    trophies = -Math.min(g.tr, feeOf(def, half));
   }
   addCoins(save, c.feePaid ? coins + fee : coins);   // a shootout's fee was paid at kick-off
   if (coins > 0) earned(save, coins);
@@ -16688,7 +16696,7 @@ function cupList(save, now, half = false) {
     const lock = lockText(save, def);
     const running = !!run && run.def.id === def.id;
     return {
-      ...def, open: !lock, lockText: lock, canPay: coins >= def.fee, running,
+      ...def, fee: feeOf(def, half), open: !lock, lockText: lock, canPay: coins >= feeOf(def, half), running,
       offers: running ? run.offers : cupOffers(def.id, offerNo(g, def.id), half),
       refreshCost: Math.round(def.fee * CUP_REFRESH_SHARE), refreshFree: g.freeRefresh !== today,
     };
@@ -16735,9 +16743,10 @@ function startCup(save, at, cupId, rng = Math.random, now) { // eslint-disable-l
   if (t.used) return { ok: false, reason: '이 팀은 이미 출전했어요' };
   const lock = lockText(save, def);
   if (lock) return { ok: false, reason: lock };
-  if ((Number(save.coins) || 0) < def.fee) return { ok: false, reason: '코인이 부족해요' };
-  addCoins(save, -def.fee);
-  g.stat.paid += def.fee;
+  const fee = feeOf(def, !!t.bestxi); // the 베스트 XI pays half, as it wins half
+  if ((Number(save.coins) || 0) < fee) return { ok: false, reason: '코인이 부족해요' };
+  addCoins(save, -fee);
+  g.stat.paid += fee;
   g.stat.cp += 1;
   if (t.bestxi) {
     g.run = { cup: def.id, at: 0, n: offerNo(g, def.id), formation: t.formation, ids: t.ids.slice(), won: 0, seed: newSeed(rng), bx: true };
@@ -16829,7 +16838,7 @@ function settleCup(save, c, now) {
   } else {
     g.run.won = k + 1;
   }
-  pushLog(g, { t: toDate(now).getTime(), k: 'c', id: def.id, opp: opp.squad, r: won ? 'W' : 'L', gf: m.gf, ga: m.ga, pk: m.pk, dc: k === 0 ? -def.fee : 0, dt: trophies, rd: k + 1 });
+  pushLog(g, { t: toDate(now).getTime(), k: 'c', id: def.id, opp: opp.squad, r: won ? 'W' : 'L', gf: m.gf, ga: m.ga, pk: m.pk, dc: k === 0 ? -feeOf(def, !!run.bx) : 0, dt: trophies, rd: k + 1 });
   L.noteLeagueMatch(save, won, now);
 
   return {
@@ -16904,7 +16913,7 @@ function matchShareText(res) {
   }
 }
 
-return { relegationLine, leagueInfo, finishedTeams, BESTXI_AT, halfPrize, bestXITeam, entryTeams, openTeam, openTeamCount, teamPower, currentSpecial, countdownText, stadiumList, specialNow, playStadium, PK_ROUNDS, PK_MAX, shootout, pendingMatch, shootoutKick, autoShootout, packWaitText, addWinPack, packSlots, openWinPack, cupOffers, cupRun, cupList, refreshCup, startCup, playCupRound, leagueSummary, matchShareText };
+return { relegationLine, leagueInfo, finishedTeams, BESTXI_AT, halfPrize, bestXITeam, entryTeams, openTeam, openTeamCount, teamPower, currentSpecial, countdownText, feeOf, stadiumList, specialNow, playStadium, PK_ROUNDS, PK_MAX, shootout, pendingMatch, shootoutKick, autoShootout, packWaitText, addWinPack, packSlots, openWinPack, cupOffers, cupRun, cupList, refreshCup, startCup, playCupRound, leagueSummary, matchShareText };
 });
 
 // ---- ./sim.js ----
@@ -19602,7 +19611,7 @@ __def("./version.js", function () {
 'use strict';
 // version.js - written by tools/stamp-version.mjs; do not edit by hand. The version of the files in game/
 // (update.js compares it with version.json on the server).
-const VERSION = '3b0b04642828';
+const VERSION = '2a039a9d0db8';
 
 return { VERSION };
 });
@@ -24346,7 +24355,7 @@ function bestXIHTML(app, view, best) {
         <button type="button" class="btn btn-dark mt-cup-go" data-act="stadium">${ico('stadium', 20)}<span>경기장 리그</span></button>
         <button type="button" id="bx-save" class="btn btn-ghost mt-bx-copy" data-act="bx-save">${ico('image', 20)}<span>이미지로 저장</span></button>
       </div>
-      <p class="mt-bx-sub"><span class="mt-bx-prac">경기장에는 드래프트한 팀과 베스트 XI가 나가요. 베스트 XI로 나가면 보상은 절반이에요</span>${bestLine}</p>
+      <p class="mt-bx-sub"><span class="mt-bx-prac">경기장에는 드래프트한 팀과 베스트 XI가 나가요. 베스트 XI로 나가면 입장료와 보상은 절반이에요</span>${bestLine}</p>
     </div>
     <div class="mt-best-pitch">${ui.pitchHTML(f.id, ids, { db: app.db, links: ts.links, interactive: true, enh })}</div>
   </section>`;
@@ -25938,7 +25947,7 @@ function teamHTML(teams, at, run) {
     return `<section class="st-team is-bx" aria-label="출전할 팀">
       <span class="st-team-em" aria-hidden="true">${dtEmblem(44)}</span>
       <div class="st-team-tx"><b>${esc(cur.label)}</b>
-        <span id="st-team-note">경기력 <b class="num">${esc(cur.power)}</b> · 몇 번이든 출전할 수 있어요 · <em class="st-half">보상은 절반</em>이에요${drafted ? '' : ' · 드래프트한 팀으로 나가면 보상을 다 받아요'}</span>
+        <span id="st-team-note">경기력 <b class="num">${esc(cur.power)}</b> · 몇 번이든 출전할 수 있어요 · <em class="st-half">입장료와 보상은 절반</em>이에요${drafted ? '' : ' · 드래프트한 팀으로 나가면 보상을 다 받아요'}</span>
       </div>${pick}${drafted ? '' : `<button type="button" id="st-draft" class="btn btn-ghost btn-sm" data-act="draft">${ic('play', 16)}<span>드래프트하러 가기</span></button>`}
     </section>`;
   }
@@ -26059,7 +26068,7 @@ function runHTML(run, byId) {
     <div class="sec-head"><h2>${esc(run.def.name)}</h2><span class="en" aria-hidden="true">IN PROGRESS</span></div>
     <ol class="st-run-steps">${steps}</ol>
     ${offersHTML(run.offers, run.won, byId)}
-    <p class="st-hint">${run.bx ? '베스트 XI로 참가해서 보상과 트로피가 절반이에요. ' : ''}같은 팀(경기력 <b class="num">${esc(run.power)}</b>)으로 끝까지 가요. 지면 여기서 끝나지만 받은 보상과 트로피는 그대로예요.</p>
+    <p class="st-hint">${run.bx ? '베스트 XI로 참가해서 입장료와 보상, 트로피가 절반이에요. ' : ''}같은 팀(경기력 <b class="num">${esc(run.power)}</b>)으로 끝까지 가요. 지면 여기서 끝나지만 받은 보상과 트로피는 그대로예요.</p>
     <button type="button" id="st-cup-next" class="btn btn-primary btn-lg btn-block" data-act="round">${ic('play', 20)}<span>${esc(run.roundName)} 경기 시작</span></button>
   </section>`;
 }
@@ -26206,16 +26215,16 @@ class Screen {
     const hasTeam = !!cur;
     const byId = app.db ? app.db.byId : null;
     const half = !!cur && !!cur.bestxi;
-    const halfHint = half ? ' 베스트 XI로 나가면 상금과 트로피를 절반만 받아요.' : '';
+    const halfHint = half ? ' 베스트 XI로 나가면 입장료도 상금도 트로피도 절반이에요.' : '';
     let body;
     if (this.tab === 'special') {
-      body = `<div class="st-list st-list-sp">${specialHTML(G.specialNow(save, app.now()), hasTeam, half)}</div>`;
+      body = `<div class="st-list st-list-sp">${specialHTML(G.specialNow(save, app.now(), half), hasTeam, half)}</div>`;
     } else if (this.tab === 'cup') {
       const cups = G.cupList(save, app.now(), half);
       body = `${run ? runHTML(run, byId) : ''}<div class="st-cups">${cups.map((c) => cupCardHTML(c, hasTeam, !!run, byId)).join('')}</div>
         <p class="st-hint">토너먼트는 코인 상금 대신 보상과 트로피를 줘요. 라운드를 이길 때마다 그 줄의 보상을 받고, 트로피가 그 수만큼 올라가요. 비기면 승부차기로 가요.${half ? ' 베스트 XI로 참가하면 보상 개수와 트로피가 절반이에요.' : ''}</p>`;
     } else {
-      const list = G.stadiumList(save);
+      const list = G.stadiumList(save, half);
       body = `<div class="st-list">${list.map((s) => stadiumCardHTML(s, hasTeam, half)).join('')}</div>
         <p class="st-hint">이기면 상금 코인과 같은 수의 트로피를 받고, 비기면 입장료를 돌려받아요. 지면 입장료와 그만큼의 트로피를 잃어요. 드래프트 카드에 강화 별이 있으면 그 OVR로 뛰어요.${halfHint}</p>`;
     }
@@ -26268,7 +26277,8 @@ class Screen {
     if (this.busy) return;
     const app = this.app;
     const { cur } = this.team();
-    const s = [...G.stadiumList(app.save), G.specialNow(app.save, app.now())].find((x) => x.id === id);
+    const bx = !!(cur && cur.bestxi); // the 베스트 XI pays half the fee and wins half the prize
+    const s = [...G.stadiumList(app.save, bx), G.specialNow(app.save, app.now(), bx)].find((x) => x.id === id);
     if (!s || !cur) return;
     this.busy = true;
     try {
@@ -26281,7 +26291,7 @@ class Screen {
       const draw = s.twist === 'nodraw' ? '비기면 승부차기로 가요' : '비기면 입장료를 돌려받아요';
       const ok = await app.confirm({
         title: `${s.name}에 출전할까요?`,
-        text: `입장료 ${s.free ? '무료' : `${fmt(s.fee)}코인`}. ${win}, ${draw}. ${lose}. ${half ? '베스트 XI라서 보상은 절반이에요.' : '이 팀의 출전은 한 번이에요.'}`,
+        text: `입장료 ${s.free ? '무료' : `${fmt(s.fee)}코인`}. ${win}, ${draw}. ${lose}. ${half ? '베스트 XI라서 입장료와 보상이 절반이에요.' : '이 팀의 출전은 한 번이에요.'}`,
         ok: '출전', cancel: '취소',
       });
       if (!ok || !this.root.isConnected) return;
@@ -26297,14 +26307,14 @@ class Screen {
     if (this.busy) return;
     const app = this.app;
     const { cur } = this.team();
-    const c = G.cupList(app.save, app.now()).find((x) => x.id === id);
+    const c = G.cupList(app.save, app.now(), !!(cur && cur.bestxi)).find((x) => x.id === id);
     if (!c || !cur) return;
     this.busy = true;
     try {
       this.sfx('click');
       const ok = await app.confirm({
         title: `${c.name}에 참가할까요?`,
-        text: `입장료 ${fmt(c.fee)}코인. 같은 팀으로 8강, 4강, 결승을 치러요. 이길 때마다 보상과 트로피를 받고, 지면 거기서 끝나요. 입장료는 돌아오지 않아요.${cur.bestxi ? ' 베스트 XI라서 보상 개수와 트로피는 절반이에요.' : ''}`,
+        text: `입장료 ${fmt(c.fee)}코인. 같은 팀으로 8강, 4강, 결승을 치러요. 이길 때마다 보상과 트로피를 받고, 지면 거기서 끝나요. 입장료는 돌아오지 않아요.${cur.bestxi ? ' 베스트 XI라서 입장료와 보상 개수, 트로피가 절반이에요.' : ''}`,
         ok: '참가', cancel: '취소',
       });
       if (!ok || !this.root.isConnected) return;
