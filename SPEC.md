@@ -1039,9 +1039,10 @@ restate them differently here), DEC-0011 and DEC-0015; this section says how the
   the owner uploads their own (music they may use) into `game/`. Media files are left out of the version stamp
   and of the fresh fetch (`tools/stamp-version.mjs` `MEDIA_RE`). The one-file build and the claude.ai page have
   no music file.
-- **카드 가치 절반** (the user's "카드의 가치 측정을 너무 높게 하는 경향이 잇어", 2026-12-20; half is our call):
-  `TRADE_PRICE.value = 0.5`, the 기준가 of the 거래소 is half the scout price (times the star copies), so every 하한선
-  and 상한선 is half of what the next paragraph says. The 오늘의 스카우트 shop price is unchanged. Offers already on
+- **카드 가치 4분의 1** (the user's "카드의 가치 측정을 너무 높게 하는 경향이 잇어", 2026-12-20: first half, our call;
+  then their "더 낮추기" to our question: a quarter, our call again): `TRADE_PRICE.value = 0.25`, the 기준가 of
+  the 거래소 is a quarter of the scout price (times the star copies), so every 하한선 and 상한선 is a quarter of what
+  the next paragraph says. The 오늘의 스카우트 shop price is unchanged. Offers already on
   the market keep their price.
 - **요구 금액의 하한선과 상한선** (the user's "거래소에서 요구 금액 카드별로 하한선과 상한선 설정되게", 2026-12-20;
   the numbers are our call). `logic.tradePriceRange(cardId, enh)` -> `{ min, max, base }`: the card's 기준가 is its

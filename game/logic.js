@@ -2990,11 +2990,12 @@ export const tradeBank = Object.freeze({
  * (first half and three times; the user's "범위를 더 좁게" the same day), in steps of 50;
  * the 상한선 never passes the most one side of an offer holds (99,999, trade-net's COIN_CAP) and the 하한선 never
  * passes 50,000, so every card can be listed.
- * value (2026-12-20, the user's "카드의 가치 측정을 너무 높게 하는 경향이 잇어"; half is our call): the 기준가 is that
- * much of the scout price, so the 하한선 and 상한선 of every card are half of what they were. Offers already on the
+ * value (2026-12-20, the user's "카드의 가치 측정을 너무 높게 하는 경향이 잇어"): the 기준가 is that much of the scout
+ * price. First half (our call), then a quarter after the user's "더 낮추기" the same day (a quarter is our call
+ * too), so the 하한선 and 상한선 of every card are a quarter of what they were at first. Offers already on the
  * market keep their price (only posting checks the range).
  */
-export const TRADE_PRICE = Object.freeze({ value: 0.5, low: 0.75, high: 1.5, step: 50, starCopies: Object.freeze([1, 2, 4, 7, 11, 16]), lowCap: 50000, cap: 99999 });
+export const TRADE_PRICE = Object.freeze({ value: 0.25, low: 0.75, high: 1.5, step: 50, starCopies: Object.freeze([1, 2, 4, 7, 11, 16]), lowCap: 50000, cap: 99999 });
 
 /** { min, max, base } for one copy of a card listed with `enh` stars (0 = a 일반 사본); null for an unknown card. Never throws. */
 export function tradePriceRange(cardId, enh = 0) {
