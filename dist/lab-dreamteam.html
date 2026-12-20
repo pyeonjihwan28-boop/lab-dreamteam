@@ -19,7 +19,7 @@
 :root[data-theme="light"],
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --green: #1fb257;   /* calmer since 2026-12-20 (the user's "버튼 형광색을 좀 빼줘": #1ed760 before); the cards keep their own green */
+  --green: #1ed760;
   --black: #121212;
   --paper: #ffffff;
   --ink: #ffffff;
@@ -30,7 +30,7 @@
   --muted: #b3b3b3;
   --gold: #ffd23f;
   --danger: #f3727f;
-  --green-hi: #30c668;   /* hover of the green above (#3be477 before) */
+  --green-hi: #3be477;
   --line-2: #4d4d4d;
   --edge-in: #7c7c7c;
   --pill: 9999px;
@@ -5715,10 +5715,9 @@ claude-header.is-lobby { display: none; }
   gap: 8px;
   min-width: 0;
   border-radius: 8px;
-  /* a darker green than the page's (the user's "이 네모난 녹색이 너무 밝아 좀 어둡게 해줘 … 배경화면", then "좀더 어둡게",
-     then "좀 더 어둡게" again, 2026-12-20: #1ed760 at first, then #13883f, then #0d5e2c) */
-  --hero: #09441f;
-  --hero-0: rgba(9, 68, 31, 0);
+  /* the page's bright green again (the user's "다시되돌려 전체 색깔 다시 밝게", 2026-12-20, after three darker tries) */
+  --hero: var(--green);
+  --hero-0: rgba(30, 215, 96, 0);
   background: var(--hero);
   color: var(--black);
 }
@@ -5728,7 +5727,7 @@ claude-header.is-lobby { display: none; }
 .lob-art { position: absolute; right: 0; bottom: 24%; height: 50%; aspect-ratio: 876 / 585; z-index: -2; }
 .lob-art img {
   display: block; width: 100%; height: 100%; max-width: none; object-fit: cover; object-position: 100% 100%;
-  filter: hue-rotate(20deg) saturate(1.2) brightness(.27); /* the poster art's own green, turned to the hero's green (.84 when the hero was #1ed760) */
+  filter: hue-rotate(20deg) saturate(1.2) brightness(.84); /* the poster art's own green, turned to the page's green */
   -webkit-mask-image: linear-gradient(to top, transparent 1%, #000 20%);
   mask-image: linear-gradient(to top, transparent 1%, #000 20%);
 }
@@ -5759,7 +5758,7 @@ claude-header.is-lobby { display: none; }
   .lob-xi { top: 36%; width: min(84cqw, 48cqh); }
 }
 .lob-xi .pitch { box-shadow: rgba(0, 0, 0, .5) 0 8px 24px; }
-.lob-eyebrow { margin: 0 0 4px; font: 900 14px/1 var(--f-label); letter-spacing: .03em; color: #fff; /* white since the hero went dark (black on the bright green before) */ }
+.lob-eyebrow { margin: 0 0 4px; font: 900 14px/1 var(--f-label); letter-spacing: .03em; }
 .lob-title {
   display: inline-block;
   margin: 0;
@@ -15772,9 +15771,6 @@ const MENU_ARTS = ['records', 'shop', 'bestxi', 'album', 'trade', 'friends', 'to
  * cards changing hands), tour (a bracket around the cup), gift (a present and coins), mission (a checklist). The user's "다른 메인 메뉴 버튼도 텍스트랑이미지 공존하게".
  */
 function menuArtSVG(kind) {
-  // the tiles' own green, darker than the poster's neon (the user's "이것도 녹색 어둡게 해줘" on the 보상 tile, 2026-12-20:
-  // #1ed760 and, for the lighter parts, #1fb257 before). The cards and emblems keep the module's GREEN.
-  const GREEN = '#15934a';
   const k = MENU_ARTS.includes(kind) ? kind : 'records';
   const id = uid();
   const rect = (x, y, w, h, fill, extra = '') => `<rect x="${f1(x)}" y="${f1(y)}" width="${f1(w)}" height="${f1(h)}" fill="${fill}"${extra}/>`;
@@ -15851,7 +15847,7 @@ function menuArtSVG(kind) {
       + `<path d="${starD(80, 72, 4.4, 1.9)}" fill="${PAPER}" opacity=".8"/>`;
   } else if (k === 'gift') {
     out += rect(0, 76, 160, 14, '#1f1f1f')
-      + rect(54, 42, 52, 36, GREEN, ' rx="2"') + rect(50, 30, 60, 14, '#1fb257', ' rx="2"')
+      + rect(54, 42, 52, 36, GREEN, ' rx="2"') + rect(50, 30, 60, 14, '#3be477', ' rx="2"')
       + rect(75.5, 30, 9, 48, GOLD) + rect(54, 42, 52, 3, INK, ' opacity=".25"')
       + `<path d="M80 30c-4-13-20-13-17-3 2 5 11 4 17 3zM80 30c4-13 20-13 17-3-2 5-11 4-17 3z" fill="${GOLD}"/>`
       + coin(30, 68, 8) + coin(128, 70, 7) + coin(138, 54, 4.5)
@@ -22332,7 +22328,7 @@ __def("./version.js", function () {
 'use strict';
 // version.js - written by tools/stamp-version.mjs; do not edit by hand. The version of the files in game/
 // (update.js compares it with version.json on the server).
-const VERSION = 'fa4af8097802';
+const VERSION = 'fe0b9107c074';
 
 return { VERSION };
 });

@@ -8,7 +8,7 @@
 :root[data-theme="light"],
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --green: #1fb257;   /* calmer since 2026-12-20 (the user's "버튼 형광색을 좀 빼줘": #1ed760 before); the cards keep their own green */
+  --green: #1ed760;
   --black: #121212;
   --paper: #ffffff;
   --ink: #ffffff;
@@ -19,7 +19,7 @@
   --muted: #b3b3b3;
   --gold: #ffd23f;
   --danger: #f3727f;
-  --green-hi: #30c668;   /* hover of the green above (#3be477 before) */
+  --green-hi: #3be477;
   --line-2: #4d4d4d;
   --edge-in: #7c7c7c;
   --pill: 9999px;

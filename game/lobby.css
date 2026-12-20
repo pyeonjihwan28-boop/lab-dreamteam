@@ -208,10 +208,9 @@ claude-header.is-lobby { display: none; }
   gap: 8px;
   min-width: 0;
   border-radius: 8px;
-  /* a darker green than the page's (the user's "이 네모난 녹색이 너무 밝아 좀 어둡게 해줘 … 배경화면", then "좀더 어둡게",
-     then "좀 더 어둡게" again, 2026-12-20: #1ed760 at first, then #13883f, then #0d5e2c) */
-  --hero: #09441f;
-  --hero-0: rgba(9, 68, 31, 0);
+  /* the page's bright green again (the user's "다시되돌려 전체 색깔 다시 밝게", 2026-12-20, after three darker tries) */
+  --hero: var(--green);
+  --hero-0: rgba(30, 215, 96, 0);
   background: var(--hero);
   color: var(--black);
 }
@@ -221,7 +220,7 @@ claude-header.is-lobby { display: none; }
 .lob-art { position: absolute; right: 0; bottom: 24%; height: 50%; aspect-ratio: 876 / 585; z-index: -2; }
 .lob-art img {
   display: block; width: 100%; height: 100%; max-width: none; object-fit: cover; object-position: 100% 100%;
-  filter: hue-rotate(20deg) saturate(1.2) brightness(.27); /* the poster art's own green, turned to the hero's green (.84 when the hero was #1ed760) */
+  filter: hue-rotate(20deg) saturate(1.2) brightness(.84); /* the poster art's own green, turned to the page's green */
   -webkit-mask-image: linear-gradient(to top, transparent 1%, #000 20%);
   mask-image: linear-gradient(to top, transparent 1%, #000 20%);
 }
@@ -252,7 +251,7 @@ claude-header.is-lobby { display: none; }
   .lob-xi { top: 36%; width: min(84cqw, 48cqh); }
 }
 .lob-xi .pitch { box-shadow: rgba(0, 0, 0, .5) 0 8px 24px; }
-.lob-eyebrow { margin: 0 0 4px; font: 900 14px/1 var(--f-label); letter-spacing: .03em; color: #fff; /* white since the hero went dark (black on the bright green before) */ }
+.lob-eyebrow { margin: 0 0 4px; font: 900 14px/1 var(--f-label); letter-spacing: .03em; }
 .lob-title {
   display: inline-block;
   margin: 0;
