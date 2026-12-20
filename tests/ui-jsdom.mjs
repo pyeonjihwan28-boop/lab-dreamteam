@@ -713,6 +713,28 @@ check('계정: my name and profile, a friend request by code and its answer, cha
   assert.match(t.$('.so-msg:not(.is-mine)').textContent, /반가워!/);
   assert.ok(t.stored().social.chatSeen['acct-friend'] > 0, 'read while the chat is open');
   noBad(t.$('#view').textContent, 'chat');
+  // 이모티콘: the tray opens under the log, a press puts one into the field at the caret, and a message of
+  // emoticons alone is drawn large
+  assert.equal(t.$('#so-emo').hidden, true, 'closed at first');
+  t.click('#so-emo-btn'); await sleep(20);
+  assert.equal(t.$('#so-emo').hidden, false);
+  assert.equal(t.$('#so-emo-btn').getAttribute('aria-expanded'), 'true');
+  assert.ok(t.d.querySelectorAll('#so-emo .so-emo-b').length >= 20);
+  t.$('#so-chat-in').value = '골';
+  const emo = t.d.querySelector('#so-emo .so-emo-b[data-e="\u26bd"]');
+  assert.ok(emo, 'the football');
+  t.click(emo); await sleep(20);
+  assert.equal(t.$('#so-chat-in').value, '골\u26bd');
+  t.$('#so-chat-in').value = '';
+  t.click(emo); t.click(emo); await sleep(20);
+  assert.equal(t.$('#so-chat-in').value, '\u26bd\u26bd');
+  t.$('#so-chat-form').dispatchEvent(new t.w.Event('submit', { bubbles: true, cancelable: true })); await sleep(250);
+  assert.equal(boxOf('acct-friend').filter((x) => x.k === 'msg').pop().text, '\u26bd\u26bd');
+  assert.ok(t.$('.so-msg.is-mine.is-emo'), 'emoticons alone are drawn large');
+  assert.equal(t.d.querySelectorAll('.so-msg.is-emo').length, 1, 'a message with words keeps its bubble');
+  assert.equal(t.$('#so-emo').hidden, false, 'the tray stays open while chatting');
+  t.click('#so-emo-btn'); await sleep(20);
+  assert.equal(t.$('#so-emo').hidden, true);
   // back in the lobby: a new message and the 공지 wear a badge on the mail button
   t.click('#btn-home'); await sleep(40);
   await theirs.doc('inbox/acct-me/items/msg0000000002').set({ k: 'msg', from: 'acct-friend', peer: 'acct-me', text: '거래소 봤어?', t: Date.now() + 50 });

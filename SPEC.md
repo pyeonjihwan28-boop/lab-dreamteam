@@ -1028,6 +1028,11 @@ restate them differently here), DEC-0011 and DEC-0015; this section says how the
     `inbox` is read interact / write interact: contributors to the page could read a box with their own code, and
     `from` cannot be proved there. The game says so in the chat screen and holds nothing but friend requests and
     chat lines there.
+  - 이모티콘 in the chat (the user's "채팅에 이모티콘도 되게", 2026-12-20; the one place where the game shows emoji,
+    which §2 keeps out of its own texts): `#so-emo-btn` beside the field opens the tray `#so-emo` (28 of them,
+    44 px buttons); a press puts one into the message at the caret, typed ones work the same. They are plain
+    characters of the message (`cleanText` keeps U+200D so a joined one stays whole; each counts toward the 200).
+    A message of one to three emoticons and nothing else is drawn large without a bubble (`.so-msg.is-emo`).
   - Old profiles on the 순위표 (the user's "이거 버그계정인거 같애 베스트 11엔 없음 순위표", 2026-12-20): a profile
     written before `r` / `n` existed has no field to order by, and Firestore leaves such a document out of an
     ordered query (claude.ai sorts it last), so that account stood on the 트로피 tab only. `top('r' | 'n')` now

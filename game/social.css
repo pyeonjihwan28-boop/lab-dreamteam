@@ -170,6 +170,14 @@
 .so-msg-b { padding: 9px 13px; border-radius: 16px 16px 16px 4px; background: #2a2a2a; color: var(--paper); font: 400 15px/1.5 var(--f-body); overflow-wrap: anywhere; }
 .so-msg.is-mine .so-msg-b { border-radius: 16px 16px 4px 16px; background: var(--green); color: var(--black); font-weight: 700; }
 .so-msg small { flex: none; color: var(--muted); font: 700 13px/1.2 var(--f-body); }
+.so-msg.is-emo .so-msg-b, .so-msg.is-emo.is-mine .so-msg-b { padding: 0 2px; background: none; font: 400 40px/1.2 var(--f-body); }
+.so-emo { display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); gap: 4px; padding: 8px; border-radius: 8px; background: var(--panel); }
+.so-emo[hidden] { display: none; }
+.so-emo-b { display: grid; place-items: center; min-width: 44px; height: 44px; padding: 0; border: 0; border-radius: 8px; background: none; font: 400 24px/1 var(--f-body); cursor: pointer; transition: transform .12s ease; }
+.so-emo-b:hover, .so-emo-b:focus-visible { background: #2a2a2a; }
+.so-emo-b:active { transform: scale(.9); }
+.so-emo-btn { flex: none; min-width: 48px; padding-inline: 0; font-size: 22px; line-height: 1; }
+.so-emo-btn[aria-expanded="true"] { background: #2a2a2a; }
 .so-chat-form { display: flex; gap: 8px; }
 .so-chat-form .trd-input { flex: 1 1 auto; min-width: 0; }
 .so-chat-form .btn { flex: none; }

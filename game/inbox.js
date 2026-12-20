@@ -40,7 +40,8 @@ export function cleanText(x) {
   if (typeof x !== 'string') return '';
   let t = x;
   try { t = t.normalize('NFC'); } catch { /* as typed */ }
-  t = t.replace(/[\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]/g, '').replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, ' ').replace(/\s+/g, ' ').trim();
+  // U+200D stays: it joins the parts of one emoticon (the user's "채팅에 이모티콘도 되게", 2026-12-20)
+  t = t.replace(/[\u200b\u200c\u200e\u200f\u202a-\u202e\u2060-\u206f\ufeff]/g, '').replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, ' ').replace(/\s+/g, ' ').trim();
   return Array.from(t).slice(0, TEXT_MAX).join('').trim();
 }
 

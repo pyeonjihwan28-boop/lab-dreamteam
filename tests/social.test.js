@@ -16,6 +16,11 @@ const tick = (ms = 30) => new Promise((r) => setTimeout(r, ms));
 test('items: built clean, read with suspicion', () => {
   assert.equal(I.cleanText('  안녕\n\t하세요  '), '안녕 하세요');
   assert.equal(Array.from(I.cleanText('가'.repeat(500))).length, I.TEXT_MAX);
+  // 이모티콘 pass as they are: a joined one keeps its joiner (U+200D), and each counts as letters of the limit
+  assert.equal(I.cleanText(' \u26bd\ufe0f 골! \u{1F602} '), '\u26bd\ufe0f 골! \u{1F602}');
+  assert.equal(I.cleanText('\u{1F468}\u200d\u{1F469}\u200d\u{1F467}'), '\u{1F468}\u200d\u{1F469}\u200d\u{1F467}');
+  assert.equal(I.cleanText('a\u200bb\u202ec'), 'abc', 'hidden direction and zero-width marks still go');
+  assert.equal(Array.from(I.cleanText('\u{1F525}'.repeat(500))).length, I.TEXT_MAX);
   assert.match(I.newItemId(), /^[a-z0-9]{20}$/);
   assert.deepEqual(I.buildItem('req', { from: 'a-1', name: ' 가람 ', t: 5 }), { k: 'req', from: 'a-1', name: '가람', t: 5 });
   assert.deepEqual(I.buildItem('msg', { from: 'a-1', peer: 'b-1', text: ' hi ', t: 6 }), { k: 'msg', from: 'a-1', peer: 'b-1', text: 'hi', t: 6 });

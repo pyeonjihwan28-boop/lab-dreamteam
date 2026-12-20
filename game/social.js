@@ -718,6 +718,31 @@ function chatNote() {
     : `한 번에 ${TEXT_MAX}자까지 보낼 수 있어요. 이 채팅은 게임에 참여한 다른 사람도 볼 수 있어요. 비밀은 적지 마세요.`;
 }
 
+/**
+ * 이모티콘 (the user's "채팅에 이모티콘도 되게", 2026-12-20): the tray under the log puts one into the message at the
+ * caret; typed ones work the same. A message of one to three emoticons and nothing else is drawn large, without
+ * a bubble. They are plain characters of the message: nothing new is stored.
+ */
+const EMOTES = ['😀', '😂', '🤣', '😊', '😍', '😎', '🥳', '🤔', '😴', '😭', '😡', '😱', '👍', '👎', '👏', '🙌', '🙏', '💪', '🔥', '💯', '❤️', '🎉', '⚽', '🥅', '🏆', '🥇', '⭐', '👀'];
+const EMO_ONLY = /^(?:\p{Extended_Pictographic}(?:\uFE0F|\u200D\p{Extended_Pictographic}|[\u{1F3FB}-\u{1F3FF}])*\s?){1,3}$/u;
+const emoOnly = (text) => { try { return EMO_ONLY.test(String(text).trim()); } catch (err) { return false; } };
+
+function emoTrayHTML() {
+  return EMOTES.map((e) => `<button type="button" class="so-emo-b" data-act="emo-pick" data-e="${esc(e)}" aria-label="${esc(`이모티콘 ${e} 넣기`)}">${esc(e)}</button>`).join('');
+}
+
+/** Puts `text` into the message field at the caret (at most TEXT_MAX letters in all); true when it went in. */
+function insertAtCaret(inp, text) {
+  const v = String(inp.value || '');
+  let a = v.length, b = v.length;
+  try { if (typeof inp.selectionStart === 'number') { a = inp.selectionStart; b = typeof inp.selectionEnd === 'number' ? inp.selectionEnd : a; } } catch (err) { /* at the end */ }
+  const next = v.slice(0, a) + text + v.slice(b);
+  if (Array.from(next).length > TEXT_MAX) return false;
+  inp.value = next;
+  try { inp.focus({ preventScroll: true }); inp.setSelectionRange(a + text.length, a + text.length); } catch (err) { /* ignore */ }
+  return true;
+}
+
 function chatLogHTML(app) {
   const msgs = threadWith(C.peer, app.save);
   if (!msgs.length) return '<p class="so-none so-chat-empty">아직 메시지가 없어요. 먼저 인사를 건네 보세요.</p>';
@@ -726,7 +751,7 @@ function chatLogHTML(app) {
     const d = dayText(m.t);
     const head = d !== day ? `<p class="so-chat-day">${esc(d)}</p>` : '';
     day = d;
-    return `${head}<p class="so-msg${m.mine ? ' is-mine' : ''}"><span class="so-msg-b">${esc(m.text)}</span><small>${esc(timeText(m.t))}</small><span class="sr-only">${m.mine ? ' 내가 보냄' : ' 받음'}</span></p>`;
+    return `${head}<p class="so-msg${m.mine ? ' is-mine' : ''}${emoOnly(m.text) ? ' is-emo' : ''}"><span class="so-msg-b">${esc(m.text)}</span><small>${esc(timeText(m.t))}</small><span class="sr-only">${m.mine ? ' 내가 보냄' : ' 받음'}</span></p>`;
   }).join('');
 }
 
@@ -740,7 +765,9 @@ function chatHTML(app) {
   return `${headHTML(name, 'CHAT')}
     <section class="so-chat" aria-label="${esc(`${name}님과 채팅`)}">
       <div class="so-chat-log" id="so-chat-log" role="log" aria-live="polite">${chatLogHTML(app)}</div>
+      <div class="so-emo" id="so-emo" role="group" aria-label="이모티콘"${C.emo ? '' : ' hidden'}>${emoTrayHTML()}</div>
       <form class="so-chat-form" id="so-chat-form" novalidate>
+        <button type="button" class="btn btn-ghost so-emo-btn" id="so-emo-btn" data-act="emo" aria-label="이모티콘" aria-controls="so-emo" aria-expanded="${C.emo ? 'true' : 'false'}"${online ? '' : ' disabled'}><span aria-hidden="true">😀</span></button>
         <label class="sr-only" for="so-chat-in">메시지</label>
         <input id="so-chat-in" class="trd-input" type="text" maxlength="${TEXT_MAX}" autocomplete="off" enterkeyhint="send" placeholder="${online ? '메시지를 적어 주세요' : '연결되면 보낼 수 있어요'}"${online ? '' : ' disabled'}>
         <button type="submit" class="btn btn-primary" id="so-chat-go"${online ? '' : ' disabled'}>보내기</button>
@@ -799,8 +826,27 @@ export const chatView = {
     C.from = params && typeof params.from === 'string' ? params.from : 'friends';
     C.note = '';
     C.busy = false;
+    C.emo = false;
     setViewing(C.peer);
     root.onclick = (e) => {
+      const any = e.target && e.target.closest ? e.target.closest('[data-act]') : null;
+      if (any && !any.disabled && any.getAttribute('data-act') === 'emo') {
+        // the tray opens and closes in place: the field keeps what is being typed
+        C.emo = !C.emo;
+        app.sfx('tick');
+        const tray = root.querySelector('#so-emo');
+        if (tray) tray.hidden = !C.emo;
+        any.setAttribute('aria-expanded', C.emo ? 'true' : 'false');
+        scrollChat();
+        return;
+      }
+      if (any && any.getAttribute('data-act') === 'emo-pick') {
+        const inp = root.querySelector('#so-chat-in');
+        if (!inp || inp.disabled) return;
+        if (insertAtCaret(inp, any.getAttribute('data-e') || '')) app.sfx('tick');
+        else { C.note = `한 번에 ${TEXT_MAX}자까지 보낼 수 있어요.`; drawChat(); }
+        return;
+      }
       const b = e.target && e.target.closest ? e.target.closest('[data-act="home"]') : null;
       if (!b) return;
       app.sfx('click');
