@@ -894,6 +894,13 @@ the bonus penalty, `#st-pk-0/1/2` 왼쪽 / 가운데 / 오른쪽); every kick is
   speed of a shot is 0.88 (power 0) to 1.05 (power 100) times the player's own; a shot without a power (the
   computer's) has `SHOT_POWER` 70, the speed of before. 드리블 (`#lv-g-drb`): the wait for the next dribble, full and
   green when ready; the picture carries it as `d` [home, away] in ticks. `LIVE_VERSION` 5.
+- **The look (the user's "그리고 매치도 일반 경기에서 보여주는 시뮬레이션 처럼 고퀄로").** The hand-played pitch is drawn like
+  the 2D scenes of the other matches (highlight.js): sunlight and a dark edge over the grass, penalty and corner arcs,
+  boards along both touchlines, goals with a mesh, posts and a frame (`.lv-net`) that bulges where the ball went in
+  and swings back, with one flash of the pitch (none with reduced motion). Players swing boots and hands with the
+  ground they cover and rest when they stand; the keepers wear black and gloves (drawn at the start, when the teams
+  are known); the ball rolls (`.lv-ball-in`) and a hard one leaves a streak (`.lv-trail`). Still two layers: the
+  pitch is painted once, only the actors' layer every frame; a limb is only touched when its swing changed.
 - **컴퓨터와 연습** (the user's "다른 플레이어가 없으면 컴퓨터랑 연습하기도 지원하게", 2026-12-20): the 온라인 대전 card has a
   second button (`#st-practice`), and 상대 찾기 offers it when nobody is there to play. `go('live', { practice: true,
   at })` runs the same match in this browser alone (`live-net.js createPractice`), the away side played by the

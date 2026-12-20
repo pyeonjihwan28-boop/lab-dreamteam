@@ -22637,7 +22637,7 @@ __def("./version.js", function () {
 'use strict';
 // version.js - written by tools/stamp-version.mjs; do not edit by hand. The version of the files in game/
 // (update.js compares it with version.json on the server).
-const VERSION = 'e56163a58b3f';
+const VERSION = '213e3940cefe';
 
 return { VERSION };
 });
@@ -22923,11 +22923,37 @@ async function inviteDuel(app, { rival, at }) {
  * players, the ball and my ring, which move every frame. One drawing for both made the whole pitch be painted
  * again 60 times a second (the user's "렉이 좀 걸림", 2026-12-20).
  */
+/** How deep a goal's net is drawn (m), and its frame: straight, or bulging by `env` where the ball went in. */
+const NET_D = 2.8;
+function netPath(x, dir, env, y) {
+  const far = x + dir * NET_D;
+  return `M${x} ${FIELD.gy0}H${far}Q${(far + dir * 3.4 * env).toFixed(2)} ${y.toFixed(1)} ${far} ${FIELD.gy1}H${x}`;
+}
+
 function pitchSVG() {
+  const W = FIELD.w, H = FIELD.h, V = VIEW, MY = H / 2;
   const stripes = [];
-  for (let i = 0; i < 10; i++) stripes.push(`<rect x="${i * 10.5}" y="0" width="10.5" height="${FIELD.h}" fill="${i % 2 ? '#2b8e45' : '#25803d'}"/>`);
-  const goal = (x, dir) => `<g class="lv-goal"><path d="M${x} ${FIELD.gy0}H${x + dir * 2.6}V${FIELD.gy1}H${x}" fill="#0b1f12" fill-opacity=".55" stroke="#fff" stroke-opacity=".9" stroke-width=".4" stroke-linejoin="round"/><path d="M${x} ${FIELD.gy0}V${FIELD.gy1}" stroke="#fff" stroke-width=".9" stroke-linecap="round"/></g>`;
+  for (let i = 0; i < 10; i++) stripes.push(`<rect x="${i * 10.5}" y="0" width="10.5" height="${H}" fill="${i % 2 ? '#2b8e45' : '#25803d'}"/>`);
+  // the goals as in the scenes of the other matches: a dark mouth, a mesh, the frame (which bulges on a goal) and two posts
+  const goal = (x, dir, side) => {
+    const far = x + dir * NET_D;
+    const mesh = [];
+    for (let y = FIELD.gy0 + 1.5; y < FIELD.gy1 - 0.5; y += 1.5) mesh.push(`<line x1="${x}" y1="${y}" x2="${far}" y2="${y}"/>`);
+    for (let d = 0.9; d < NET_D; d += 0.9) mesh.push(`<line x1="${(x + dir * d).toFixed(2)}" y1="${FIELD.gy0}" x2="${(x + dir * d).toFixed(2)}" y2="${FIELD.gy1}"/>`);
+    return `<g class="lv-goal">
+      <path d="M${x} ${FIELD.gy0}H${far}V${FIELD.gy1}H${x}Z" fill="#0b1f12" fill-opacity=".55"/>
+      <g stroke="#fff" stroke-opacity=".34" stroke-width=".16">${mesh.join('')}</g>
+      <path class="lv-net" data-side="${side}" d="${netPath(x, dir, 0, MY)}" fill="none" stroke="#fff" stroke-opacity=".9" stroke-width=".42" stroke-linejoin="round"/>
+      <path d="M${x} ${FIELD.gy0}V${FIELD.gy1}" stroke="#fff" stroke-width=".9" stroke-linecap="round"/>
+      <circle cx="${x}" cy="${FIELD.gy0}" r=".8" fill="#fff"/><circle cx="${x}" cy="${FIELD.gy1}" r=".8" fill="#fff"/>
+    </g>`;
+  };
   const box = (x, dir) => `<path d="M${x} ${FIELD.boxY0}H${x + dir * FIELD.boxX}V${FIELD.boxY1}H${x}"/><path d="M${x} 24.84H${x + dir * 5.5}V43.16H${x}"/>`;
+  // the boards along both touchlines
+  const boards = [];
+  for (let i = 0; i < 10; i++) {
+    for (const y of [-2.5, H + 0.8]) boards.push(`<rect x="${(i * 10.5 + 0.25).toFixed(2)}" y="${y}" width="10" height="1.7" rx=".3" fill="${i % 2 ? '#181818' : '#232323'}"/><rect x="${(i * 10.5 + 1.6).toFixed(2)}" y="${(y + 0.62).toFixed(2)}" width="${i % 3 ? 4.4 : 6.8}" height=".46" rx=".23" fill="${i % 2 ? '#1ed760' : '#ffffff'}" fill-opacity="${i % 2 ? '.75' : '.5'}"/>`);
+  }
   const players = [];
   for (let i = 0; i < N * 2; i++) {
     const side = i < N ? 0 : 1;
@@ -22935,22 +22961,34 @@ function pitchSVG() {
     // the outer group is moved, the inner one turned: the shadow stays where the light puts it
     players.push(`<g class="lv-p" data-i="${i}"><ellipse class="lv-p-sh" cx=".4" cy=".7" rx="${(2.6 * SPRITE).toFixed(2)}" ry="${(1.9 * SPRITE).toFixed(2)}" fill="#000" opacity=".3"/><g class="lv-p-in" transform="scale(${SPRITE})">${playerSVG({ key: `p${i}`, team: side ? 'def' : 'att', role: '' }, kit, trimOf(kit))}</g></g>`);
   }
-  return `<svg class="lv-pitch" xmlns="http://www.w3.org/2000/svg" viewBox="${VIEW.x} ${VIEW.y} ${VIEW.w} ${VIEW.h}" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false">
-    <rect x="${VIEW.x}" y="${VIEW.y}" width="${VIEW.w}" height="${VIEW.h}" fill="#1b6a31"/>
-    <g>${stripes.join('')}</g>
-    <g fill="none" stroke="#f4fff6" stroke-opacity=".88" stroke-width=".45" stroke-linejoin="round">
-      <rect x="0" y="0" width="${FIELD.w}" height="${FIELD.h}"/>
-      <path d="M${FIELD.w / 2} 0V${FIELD.h}"/>
-      <circle cx="${FIELD.w / 2}" cy="${FIELD.h / 2}" r="9.15"/>
-      ${box(0, 1)}${box(FIELD.w, -1)}
+  return `<svg class="lv-pitch" xmlns="http://www.w3.org/2000/svg" viewBox="${V.x} ${V.y} ${V.w} ${V.h}" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false">
+    <defs>
+      <radialGradient id="lv-vig" cx="50%" cy="46%" r="78%"><stop offset="55%" stop-color="#000" stop-opacity="0"/><stop offset="100%" stop-color="#000" stop-opacity=".42"/></radialGradient>
+      <linearGradient id="lv-sun" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".08"/><stop offset=".6" stop-color="#fff" stop-opacity="0"/></linearGradient>
+    </defs>
+    <rect x="${V.x}" y="${V.y}" width="${V.w}" height="${V.h}" fill="#1b6a31"/>
+    <g>${boards.join('')}</g>
+    <g class="lv-grass">${stripes.join('')}</g>
+    <rect x="0" y="0" width="${W}" height="${H}" fill="url(#lv-sun)"/>
+    <g fill="none" stroke="#f4fff6" stroke-opacity=".88" stroke-width=".45" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="0" y="0" width="${W}" height="${H}"/>
+      <path d="M${W / 2} 0V${H}"/>
+      <circle cx="${W / 2}" cy="${MY}" r="9.15"/>
+      ${box(0, 1)}${box(W, -1)}
+      <path d="M16.5 ${(MY - 7.31).toFixed(2)}A9.15 9.15 0 0 1 16.5 ${(MY + 7.31).toFixed(2)}"/>
+      <path d="M${W - 16.5} ${(MY - 7.31).toFixed(2)}A9.15 9.15 0 0 0 ${W - 16.5} ${(MY + 7.31).toFixed(2)}"/>
+      <path d="M0 1.6A1.6 1.6 0 0 0 1.6 0M${W - 1.6} 0A1.6 1.6 0 0 0 ${W} 1.6M${W} ${H - 1.6}A1.6 1.6 0 0 0 ${W - 1.6} ${H}M1.6 ${H}A1.6 1.6 0 0 0 0 ${H - 1.6}"/>
     </g>
-    <circle cx="${FIELD.w / 2}" cy="${FIELD.h / 2}" r=".7" fill="#f4fff6"/><circle cx="11" cy="${FIELD.h / 2}" r=".6" fill="#f4fff6"/><circle cx="${FIELD.w - 11}" cy="${FIELD.h / 2}" r=".6" fill="#f4fff6"/>
-    ${goal(0, -1)}${goal(FIELD.w, 1)}
-  </svg><svg class="lv-actors" xmlns="http://www.w3.org/2000/svg" viewBox="${VIEW.x} ${VIEW.y} ${VIEW.w} ${VIEW.h}" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false">
+    <circle cx="${W / 2}" cy="${MY}" r=".7" fill="#f4fff6"/><circle cx="11" cy="${MY}" r=".6" fill="#f4fff6"/><circle cx="${W - 11}" cy="${MY}" r=".6" fill="#f4fff6"/>
+    ${goal(0, -1, 0)}${goal(W, 1, 1)}
+    <rect x="${V.x}" y="${V.y}" width="${V.w}" height="${V.h}" fill="url(#lv-vig)" pointer-events="none"/>
+  </svg><svg class="lv-actors" xmlns="http://www.w3.org/2000/svg" viewBox="${V.x} ${V.y} ${V.w} ${V.h}" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false">
     <circle class="lv-ring" r="3" fill="none" stroke="#ffd23f" stroke-width=".5" stroke-dasharray="1.6 1" opacity="0"/>
     <g class="lv-players">${players.join('')}</g>
+    <line class="lv-trail" x1="0" y1="0" x2="0" y2="0" stroke="#fff" stroke-width=".85" stroke-linecap="round" opacity="0"/>
     <ellipse class="lv-ball-sh" rx="1" ry=".65" fill="#000" opacity=".4"/>
-    <g class="lv-ball"><circle r="1" fill="#fff" stroke="#121212" stroke-width=".25"/><path d="M0 -.53L.5 -.16L.31 .43H-.31L-.5 -.16Z" fill="#121212"/></g>
+    <g class="lv-ball"><g class="lv-ball-in"><circle r="1" fill="#fff" stroke="#121212" stroke-width=".22"/><path d="M0 -.53L.5 -.16L.31 .43H-.31L-.5 -.16Z" fill="#121212"/><path d="M0 -.53V-1M.5 -.16L.95 -.31M.31 .43L.59 .81M-.31 .43L-.59 .81M-.5 -.16L-.95 -.31" stroke="#121212" stroke-width=".15"/></g></g>
+    <rect class="lv-flash" x="${V.x}" y="${V.y}" width="${V.w}" height="${V.h}" fill="#fff" opacity="0" pointer-events="none"/>
   </svg>`;
 }
 
@@ -23057,6 +23095,14 @@ class LiveScreen {
     this.ballEl = svg.querySelector('.lv-ball');
     this.ballSh = svg.querySelector('.lv-ball-sh');
     this.ring = svg.querySelector('.lv-ring');
+    this.ballIn = svg.querySelector('.lv-ball-in');
+    this.trail = svg.querySelector('.lv-trail');
+    this.flash = svg.querySelector('.lv-flash');
+    this.nets = [0, 1].map((side) => this.root.querySelector(`.lv-net[data-side="${side}"]`));
+    this.limb = this.inner.map((g) => this.limbsOf(g));
+    this.spin = 0;
+    this.hist = [];
+    this.goalFx = null;
     // my own players stand out a little: the others' are drawn first
     const box = svg.querySelector('.lv-players');
     for (const g of this.nodes) if ((Number(g.dataset.i) < N ? 0 : 1) === this.me) box.appendChild(g);
@@ -23204,6 +23250,17 @@ class LiveScreen {
     this.started = true;
     this.teams = teams;
     this.names = names;
+    // the keepers wear black and gloves, as in the scenes of the other matches
+    for (const side of [0, 1]) {
+      teams[side].players.forEach((pl, k) => {
+        const i = side * N + k, g = this.inner[i];
+        if (!pl || pl.pos !== 'GK' || !g) return;
+        try {
+          g.innerHTML = playerSVG({ key: 'gk', team: side ? 'def' : 'att', role: '' }, KITS[side], trimOf(KITS[side]));
+          this.limb[i] = this.limbsOf(g, true);
+        } catch (err) { /* he keeps the outfield drawing */ }
+      });
+    }
     for (const side of [0, 1]) {
       const el = this.$(`#lv-n${side}`);
       if (el) el.textContent = side === this.me ? `${names[side]} (나)` : names[side];
@@ -23235,6 +23292,8 @@ class LiveScreen {
       else if (k === 'goal' || k === 'own') {
         const g = s.g[s.g.length - 1];
         this.sfx(g && g[0] === this.me ? 'goal' : 'miss');
+        // which net: the one the ball is at (side 1 = the right one)
+        this.goalFx = { t0: this.clock(), side: s.b[0] / SNAP_K > FIELD.w / 2 ? 1 : 0, y: Math.max(FIELD.gy0 + 1, Math.min(FIELD.gy1 - 1, s.b[1] / SNAP_K)) };
       }
       if (POP[k]) this.pop(POP[k], k);
     }
@@ -23275,7 +23334,13 @@ class LiveScreen {
     this.paint(s);
   }
 
+  limbsOf(g, gk = false) {
+    const q = (sel) => (g ? g.querySelector(sel) : null);
+    return { f1: q('.hl-p-f1'), f2: q('.hl-p-f2'), h1: q('.hl-p-h1'), h2: q('.hl-p-h2'), gk, ph: 0, k: '', px: 0, py: 0 };
+  }
+
   paint(s) {
+    const tNow = this.clock();
     const prev = this.prev;
     for (let i = 0; i < N * 2; i++) {
       const x = s.p[i * 2] / SNAP_K, y = s.p[i * 2 + 1] / SNAP_K;
@@ -23294,9 +23359,51 @@ class LiveScreen {
         const stun = (s.s >> i) & 1;
         if (g._stun !== stun) { g._stun = stun; g.classList.toggle('is-stun', !!stun); }
       }
+      // boots and hands swing with the ground he covers (about a stride every 2.4 m), and rest when he stands
+      const lb = this.limb[i];
+      if (lb && lb.f1) {
+        const mv = prev ? Math.hypot(x - lb.px, y - lb.py) : 0;
+        lb.px = x; lb.py = y;
+        let sw = 0;
+        if (mv > 0.012 && mv < 3) { lb.ph += mv * 2.6; sw = Math.sin(lb.ph) * Math.min(1.75, 0.5 + mv * 10); }
+        const k = sw.toFixed(1);
+        if (lb.k !== k) {
+          lb.k = k;
+          lb.f1.setAttribute('cy', (-sw).toFixed(2));
+          lb.f2.setAttribute('cy', sw.toFixed(2));
+          if (!lb.gk && lb.h1 && lb.h2) { lb.h1.setAttribute('cy', (sw * 0.55).toFixed(2)); lb.h2.setAttribute('cy', (-sw * 0.55).toFixed(2)); }
+        }
+      }
     }
     const bx = s.b[0] / SNAP_K, by = s.b[1] / SNAP_K;
     this.ballEl.setAttribute('transform', `translate(${bx.toFixed(2)} ${by.toFixed(2)})`);
+    // the ball rolls, and a hard one leaves a streak
+    const last = this.hist.length ? this.hist[this.hist.length - 1] : null;
+    const moved = last ? Math.hypot(bx - last.x, by - last.y) : 0;
+    if (moved > 0.005 && this.ballIn) { this.spin = (this.spin + moved * 28) % 360; this.ballIn.setAttribute('transform', `rotate(${this.spin.toFixed(0)})`); }
+    const speed = last && tNow > last.t ? (moved / (tNow - last.t)) * 1000 : 0;
+    this.hist.push({ x: bx, y: by, t: tNow });
+    while (this.hist.length > 2 && tNow - this.hist[0].t > 90) this.hist.shift();
+    if (this.trail) {
+      const from = this.hist[0];
+      const on = s.b[2] < 0 && s.ph === 'play' && speed > 15 && moved < 6 && Math.hypot(bx - from.x, by - from.y) < 8;
+      if (on) {
+        this.trail.setAttribute('x1', from.x.toFixed(2)); this.trail.setAttribute('y1', from.y.toFixed(2));
+        this.trail.setAttribute('x2', bx.toFixed(2)); this.trail.setAttribute('y2', by.toFixed(2));
+      }
+      const op = on ? (speed > 26 ? '.55' : '.28') : '0';
+      if (this.trail._op !== op) { this.trail._op = op; this.trail.setAttribute('opacity', op); }
+    }
+    // a goal: the net bulges where the ball went in and swings back, and the pitch flashes once
+    const fx = this.goalFx;
+    if (fx) {
+      const tau = tNow - fx.t0, net = this.nets[fx.side];
+      const done = tau > 1500;
+      const env = done ? 0 : Math.exp(-tau / 380) * (0.62 + 0.38 * Math.cos(tau / 75));
+      if (net) net.setAttribute('d', netPath(fx.side ? FIELD.w : 0, fx.side ? 1 : -1, env, fx.y));
+      if (this.flash) this.flash.setAttribute('opacity', done || this.app.reducedMotion ? '0' : (0.3 * Math.exp(-tau / 150)).toFixed(3));
+      if (done) this.goalFx = null;
+    }
     this.ballSh.setAttribute('cx', (bx + 0.3).toFixed(2));
     this.ballSh.setAttribute('cy', (by + 0.45).toFixed(2));
     const c = s.ctl[this.me];
