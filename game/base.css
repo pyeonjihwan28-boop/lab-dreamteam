@@ -28,7 +28,7 @@
   --f-display: 'Gothic A1', system-ui, sans-serif;
   --f-label: 'Barlow Condensed', 'Arial Narrow', system-ui, sans-serif;
   --f-body: 'Gothic A1', system-ui, -apple-system, 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif;
-  --hdr-h: 56px;
+  --hdr-h: 44px;
   --gutter: 16px;
   --wrap-max: 1240px;
   --radius: 8px;
@@ -78,18 +78,28 @@ a { color: var(--green); }
 .on-green:focus-visible { outline-color: var(--black); }
 
 /* ---------- shell: header + view host ---------- */
+/* No header bar (the user's "이거 삭제" on it and "다른 화면도 지우기", 2026-12-20). What is left of it is the
+   wallet - the coins and the tickets - at the top right of every screen but the lobby: a slim row of its own on a
+   phone, in the screen's title row from 600 px (the title rows leave --wallet-w free on their right). The brand,
+   the visitor count, the sound and the 설정 buttons are not shown: the lobby has them (소리 is in 설정). */
 claude-header {
   position: relative;
   z-index: 20;
   flex: none;
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   gap: 6px;
   height: var(--hdr-h);
-  padding: 0 calc(var(--gutter) - 10px) 0 calc(var(--gutter) - 6px);
-  background: var(--black);
-  overflow: hidden;
+  padding: 6px var(--gutter) 0;
+  background: transparent;
   white-space: nowrap;
+}
+claude-header > .hdr-brand, claude-header > .hdr-online, claude-header #btn-sound, claude-header #btn-settings { display: none !important; }
+@media (min-width: 600px) {
+  :root, :root[data-theme="light"], :root[data-theme="dark"] { --hdr-h: 0px; }
+  claude-header { position: absolute; top: 22px; right: var(--gutter); height: 36px; padding: 0; }
+  .view-head { padding-right: calc(var(--wallet-w, 0px) + 14px); }
 }
 claude-header > * { flex: none; }
 .hdr-brand {
@@ -133,7 +143,7 @@ claude-header > * { flex: none; }
   text-align: center;
 }
 .hdr-tools {
-  margin-left: auto;
+  margin-left: 0;
   display: flex;
   align-items: center;
   gap: 6px;

@@ -53,13 +53,13 @@
 /* phones: full width, at most ~52 % of the view's height, and short enough that the
    reel, the 4 cards and the main button still fit below it */
 .dr-pbox {
-  --dr-vh: calc(100vh - var(--hdr-h, 56px));
+  --dr-vh: calc(100vh - var(--hdr-h, 44px));
   position: relative;
   width: min(100%, max(190px, min(var(--dr-vh) * .52, var(--dr-vh) - 350px) / 1.2));
   aspect-ratio: 100 / 120;
 }
 @supports (height: 100svh) {
-  .dr-pbox { --dr-vh: calc(100svh - var(--hdr-h, 56px)); }
+  .dr-pbox { --dr-vh: calc(100svh - var(--hdr-h, 44px)); }
 }
 .dr-pbox > .pitch {
   width: 100%;
@@ -85,6 +85,7 @@
     gap: 20px;
     padding-bottom: 18px;
   }
+  .dr-top { padding-right: calc(var(--gutter, 16px) + var(--wallet-w, 0px) + 14px); } /* room for the coins at the top right */
   /* the pitch fits the column's height; its top edge stands level with the panel's (the user's "옆에 잇는
      포메이션이랑 위에쪽 높에 맞춰", 2026-12-20: it used to sit in the middle of the column) */
   .dr-pcol { container-type: size; align-items: flex-start; padding-top: 2px; }
@@ -95,6 +96,9 @@
     scrollbar-width: thin;
     scrollbar-color: #343434 transparent;
     padding: 2px 4px 8px 2px;
+    /* as tall as the pitch beside it: the parts spread over the column's height (the user's "좀더 세로로 길게
+       (옆에잇는 포메이션과 높이 비슷하게)", 2026-12-20) */
+    justify-content: space-between;
   }
 }
 @media (min-width: 900px) {

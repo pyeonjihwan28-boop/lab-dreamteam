@@ -642,7 +642,8 @@
 
 .mt-shop-cols { display: grid; gap: 28px; }
 @media (min-width: 1000px) {
-  .mt-shop-cols { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; gap: 36px; }
+  /* 아이템 above 오늘의 스카우트 on every width (the user's "가로가 아닌 세로로 두개 배치", 2026-12-20; they stood side by side) */
+  .mt-shop-cols { grid-template-columns: minmax(0, 1fr); gap: 36px; }
 }
 
 /* graded card packs (루키 … 레전드 팩): each drawn as a sealed foil packet in its grade's card style */

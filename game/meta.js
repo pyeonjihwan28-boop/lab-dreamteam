@@ -556,8 +556,6 @@ function albumRender(root, params, app) {
   const el = mount(root, 'mt-album', `
     ${headHTML('도감', 'COLLECTION')}
     <section class="mt-band on-green mt-alb-band" id="mt-alb-band" aria-label="도감 수집 현황">${albumBandHTML(app)}</section>
-    <p class="mt-alb-how">${esc(ALBUM_HOW)} <span class="mt-alb-how-x">같은 카드는 사본으로 쌓이고, 카드마다 아래에 강화한 카드(<b class="mt-own-inline">강화 ★1 1장</b>)와 일반 사본(<b class="mt-own-inline">일반 2장</b>)이 따로 보여요. 아직 없는 카드는 <b class="mt-own-inline is-none">미보유</b>예요.</span></p>
-    <p class="mt-fun">${esc(FUN_LINE)}</p>
     ${albumFiltersHTML(app)}
     <div class="mt-alb-tools">
       <p class="mt-alb-count" id="mt-alb-count" aria-live="polite"></p>

@@ -4,7 +4,21 @@
    middle, the league track over 플레이 on the right. The 대회 현황 dialog reuses base.css's lb-cup styles.
    Poster palette; only transform / opacity move. */
 
-.lob-view { container: lobview / size; }
+.lob-view { container: lobview / size; background: #000; }
+/* The lobby keeps about the shape of the user's screenshot (1.41 wide to 1 tall; "이정도 비율로", 2026-12-20). On a
+   wider screen it stands in the middle and the rest of the width is black ("나머지 가로는 검은 색으로"). The layout
+   steps below follow this box's width (lobbox), not the screen's. */
+.lob-fit {
+  container: lobbox / inline-size;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: max(720px, calc(100cqh * 1.41));
+  min-height: 100%;
+  margin-inline: auto;
+  background: var(--black);
+}
+.lob-fit > .lob { flex: 1 0 auto; }
 /* the lobby has no header bar (the user's "이거 삭제" on it, 2026-12-20): its own top bar carries the coins, 설정 and
    the visitor count. Other screens keep the bar for the coins and the tickets. */
 claude-header.is-lobby { display: none; }
@@ -53,6 +67,15 @@ claude-header.is-lobby { display: none; }
 .lob-lg-next { display: none; overflow: hidden; text-overflow: ellipsis; }
 .lob-sq { flex: none; justify-content: center; width: 48px; padding: 0; color: var(--paper); }
 .lob-top-gap { display: none; flex: 1 1 auto; }
+/* the tickets, in the top bar's free space (the user's "이공간 활용", 2026-12-20): one button to the shop */
+.lob-inv { display: none; flex: none; align-items: stretch; gap: 6px; padding: 0; border: 0; background: transparent; }
+.lob-chip { display: flex; align-items: center; gap: 8px; padding: 6px 14px 6px 10px; border-radius: 8px; background: var(--panel); text-align: left; }
+.lob-chip-tx { display: grid; gap: 2px; }
+.lob-chip small { font: 700 13px/1.15 var(--f-body); color: var(--muted); white-space: nowrap; }
+.lob-chip b { font-size: 18px; line-height: 1; color: var(--paper); }
+.lob-chip.is-zero b { color: #7c7c7c; }
+.lob-chip.is-zero .lob-ic { color: #7c7c7c; }
+.lob-inv:hover .lob-chip { background: #2a2a2a; }
 /* 실시간 접속자 수 (moved here from the header) */
 .lob-online { flex: none; display: inline-flex; align-items: center; gap: 6px; padding: 0 10px; border-radius: 8px; background: var(--panel); color: var(--muted); font: 700 13px/1 var(--f-body); white-space: nowrap; }
 .lob-online[hidden] { display: none; }
@@ -119,14 +142,20 @@ claude-header.is-lobby { display: none; }
 .lob-pic { display: block; flex: 1 1 0; min-height: 26px; width: 100%; border-radius: 6px; overflow: hidden; background: var(--black); }
 .lob-pic svg { display: block; width: 100%; height: 100%; }
 .lob-btn.has-pic .lob-nm, .lob-btn.has-pic .lob-meta { flex: none; }
+/* the wide 보상 button: its picture stands on the left, as tall as the button (the user's "이것도 다른 메인 메뉴 버튼처럼
+   이미지랑 텍스트로 구성", 2026-12-20) */
+.lob-wide.has-pic { padding: 5px 12px 5px 5px; }
+.lob-wide.has-pic .lob-pic { flex: none; align-self: stretch; width: auto; min-height: 48px; aspect-ratio: 16 / 10; }
+.lob-ms.has-pic .lob-ms-n { flex: none; }
 
 /* the special stadium banner */
 .lob-sp { justify-content: flex-start; gap: 4px; padding: 5px; overflow: hidden; }
-.lob-sp-art { display: block; width: 100%; aspect-ratio: 16 / 10; border-radius: 6px; overflow: hidden; background: var(--black); flex: none; }
+/* the picture takes the height the words leave (the user's "이 빈 공간 없게" on the banner, 2026-12-20) */
+.lob-sp-art { display: block; width: 100%; flex: 1 1 0; min-height: 40px; border-radius: 6px; overflow: hidden; background: var(--black); }
 .lob-sp-art svg { display: block; width: 100%; height: 100%; }
 .lob-sp-k { font: 800 13px/1.1 var(--f-body); color: var(--green); white-space: nowrap; }
 .lob-sp-k2 { display: none; }
-.lob-sp-left { display: inline-flex; align-items: center; justify-content: center; gap: 3px; flex-wrap: wrap; margin-top: auto; padding: 3px 4px; border-radius: 5px; background: var(--green); color: var(--black); font: 800 13px/1.2 var(--f-body); width: 100%; }
+.lob-sp-left { display: inline-flex; align-items: center; justify-content: center; gap: 3px; flex-wrap: wrap; flex: none; padding: 3px 4px; border-radius: 5px; background: var(--green); color: var(--black); font: 800 13px/1.2 var(--f-body); width: 100%; }
 .lob-sp-left b { white-space: nowrap; }
 
 /* the hero */
@@ -331,11 +360,11 @@ button.lob-slot.is-ready small { color: var(--green); font-weight: 800; font-siz
 .lob-status .lb-cup { gap: 18px; }
 
 /* ---------- wider screens ---------- */
-@container lobview (min-width: 420px) {
+@container lobbox (min-width: 420px) {
   .lob { --col: 84px; --col-r: 96px; }
   .lob-star-card { width: 66px; }
 }
-@container lobview (min-width: 700px) {
+@container lobbox (min-width: 700px) {
   .lob { --col: 112px; --col-r: 150px; gap: 10px; }
   .lob-top { gap: 8px; }
   .lob-league { flex: 0 1 380px; }
@@ -375,21 +404,22 @@ button.lob-slot.is-ready small { color: var(--green); font-weight: 800; font-siz
   .lob-wide, .lob-ms { min-height: 78px; }
 }
 /* with the 베스트 XI pitch in the middle, a mid-width hero has room for the 대표 선수's card only */
-@container lobview (min-width: 700px) and (max-width: 1159px) {
+@container lobbox (min-width: 700px) and (max-width: 1159px) {
   .lob-center:has(.lob-xi:not([hidden])) .lob-star-tx { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
-@container lobview (min-width: 900px) {
+@container lobbox (min-width: 900px) {
   .lob { --col: 128px; --col-r: 176px; }
+  .lob-inv { display: flex; }
   .lob-bottom { grid-template-columns: minmax(280px, 1.15fr) minmax(220px, 1fr) minmax(300px, 380px); }
   .lob-rw { grid-column: 1; }
   .lob-slots { grid-column: 2; grid-row: 1; }
   .lob-go { grid-column: 3; }
   .lob-slot { min-height: 78px; }
 }
-@container lobview (min-width: 1160px) {
+@container lobbox (min-width: 1160px) {
   .lob { --col: 144px; --col-r: 200px; }
 }
-@container lobview (min-width: 1500px) {
+@container lobbox (min-width: 1500px) {
   .lob { --col: 172px; --col-r: 240px; gap: 12px; }
   .lob-stage { gap: 12px; }
   .lob-league { flex-basis: 460px; }

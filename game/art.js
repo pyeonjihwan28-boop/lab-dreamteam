@@ -725,12 +725,12 @@ export function goalSceneSVG() {
     + '</svg>';
 }
 
-const MENU_ARTS = ['records', 'shop', 'bestxi', 'album', 'trade', 'tour'];
+const MENU_ARTS = ['records', 'shop', 'bestxi', 'album', 'trade', 'tour', 'gift', 'mission'];
 
 /**
  * One of the lobby's menu illustrations (160 x 90, fills its box like stadiumArtSVG): records (a podium
  * and a cup), shop (card packs and coins), bestxi (a tactics board), album (a wall of cards), trade (two
- * cards changing hands), tour (a bracket around the cup). The user's "다른 메인 메뉴 버튼도 텍스트랑이미지 공존하게".
+ * cards changing hands), tour (a bracket around the cup), gift (a present and coins), mission (a checklist). The user's "다른 메인 메뉴 버튼도 텍스트랑이미지 공존하게".
  */
 export function menuArtSVG(kind) {
   const k = MENU_ARTS.includes(kind) ? kind : 'records';
@@ -795,6 +795,22 @@ export function menuArtSVG(kind) {
     out += card(38, 22, 32, 46, PAPER, INK, -8) + card(90, 22, 32, 46, GREEN, INK, 8)
       + `<g fill="none" stroke="${GOLD}" stroke-width="2.6" stroke-linecap="round"><path d="M64 15q16-9 31 0"/><path d="M96 76q-16 9-31 0"/></g>`
       + `<path d="M99 17.500l-8.200.600 4.400-7z" fill="${GOLD}"/><path d="M61 73.500l8.200-.600-4.400 7z" fill="${GOLD}"/>`;
+  } else if (k === 'gift') {
+    out += rect(0, 76, 160, 14, '#1f1f1f')
+      + rect(54, 42, 52, 36, GREEN, ' rx="2"') + rect(50, 30, 60, 14, '#3be477', ' rx="2"')
+      + rect(75.5, 30, 9, 48, GOLD) + rect(54, 42, 52, 3, INK, ' opacity=".25"')
+      + `<path d="M80 30c-4-13-20-13-17-3 2 5 11 4 17 3zM80 30c4-13 20-13 17-3-2 5-11 4-17 3z" fill="${GOLD}"/>`
+      + coin(30, 68, 8) + coin(128, 70, 7) + coin(138, 54, 4.5)
+      + `<path d="${starD(28, 26, 5, 2.1)}" fill="${PAPER}" opacity=".8"/><path d="${starD(130, 22, 6, 2.5)}" fill="${GOLD}"/><path d="${starD(44, 14, 3, 1.3)}" fill="${GREEN}"/>`;
+  } else if (k === 'mission') {
+    out += rect(52, 14, 56, 68, PAPER, ' rx="3.5"') + rect(67, 9, 26, 10, CHAR, ' rx="2.5"');
+    for (const [y, done] of [[34, true], [50, true], [66, false]]) {
+      out += done
+        ? `<circle cx="64" cy="${y}" r="5" fill="${GREEN}"/><path d="M61.300 ${y}l2 2.200 3.600-4" fill="none" stroke="${INK}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>`
+        : `<circle cx="64" cy="${y}" r="4.3" fill="none" stroke="${INK}" stroke-opacity=".55" stroke-width="1.5"/>`;
+      out += rect(74, y - 2.2, done ? 26 : 20, 4.4, INK, ` rx="2" opacity="${done ? '.75' : '.4'}"`);
+    }
+    out += `<path d="${starD(126, 26, 6, 2.5)}" fill="${GOLD}"/><path d="${starD(32, 60, 4.4, 1.9)}" fill="${GREEN}" opacity=".85"/>`;
   } else {
     out += `<g fill="none" stroke="${PAPER}" stroke-width="1.6" opacity=".8"><path d="M24 18h11v16H24M35 26h10M24 56h11v16H24M35 64h10M45 26v38M45 45h14M136 18h-11v16h11M125 26h-10M136 56h-11v16h11M125 64h-10M115 26v38M115 45h-14"/></g>`;
     for (const [x, y, fill] of [[8, 14, GREEN], [8, 30, CHAR], [8, 52, CHAR], [8, 68, PAPER], [138, 14, PAPER], [138, 30, CHAR], [138, 52, GREEN], [138, 68, CHAR]]) out += rect(x, y, 14, 8, fill, ' rx="1.6"');

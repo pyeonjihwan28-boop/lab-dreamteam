@@ -94,6 +94,12 @@ function parts(app, x) {
     + `<span class="lob-lg-note"><span class="lob-lg-tr">${ic('trophy', 16)}<span class="sr-only">트로피 </span>${trLine}</span><span class="lob-lg-next">${next}</span></span></span>`;
   out['lob-set'] = `${ic('settings', 24)}<span class="sr-only">설정</span>`;
   out['lob-scout'] = `<span class="lob-ic" aria-hidden="true">${ic('pack', 24)}</span><span class="lob-scout-tx"><small>오늘의 스카우트</small><b>${scout ? `${esc(scout)}장 남음` : '모두 영입'}</b></span>`;
+  // the tickets, in the top bar's free space (the user's "이공간 활용" on it, 2026-12-20; the header bar that showed them is gone)
+  const inv = save.inv || {};
+  out['lob-inv'] = [['reroll', '리롤 티켓', 'ticket'], ['charm', '행운 부적', 'charm'], ['mom', 'MOM 티켓', 'mom'], ['pick', '카드 선택권', 'star']].map(([key, name, icon]) => {
+    const n = Math.max(0, Math.floor(Number(inv[key]) || 0));
+    return `<span class="lob-chip${n ? '' : ' is-zero'}"><span class="lob-ic" aria-hidden="true">${ic(icon, 22)}</span><span class="lob-chip-tx"><small>${esc(name)}</small><b class="num">${esc(fmt(n))}<span class="sr-only">장</span></b></span></span>`;
+  }).join('') + '<span class="sr-only">상점 열기</span>';
   out['lob-coins'] = `${coinHTML(Math.max(0, Number(save.coins) || 0))}<span class="lob-plus" aria-hidden="true">${ic('plus', 18)}</span><span class="sr-only">상점 열기</span>`;
 
   // left column
@@ -132,8 +138,8 @@ function parts(app, x) {
   if (claim.daily) rewardBits.push('출석');
   if (claim.missions) rewardBits.push(`미션 ${claim.missions}`);
   if (claim.achievements) rewardBits.push(`업적 ${claim.achievements}`);
-  out['tile-rewards'] = `<span class="lob-ic" aria-hidden="true">${ic('gift', 28)}</span><span class="lob-rw-tx"><b>${claim.total ? '보상을 받으세요' : '보상'}</b><small>${claim.total ? esc(rewardBits.join(' · ')) : '출석 · 미션 · 업적'}</small></span>${badge(claim.total, `받을 보상 ${claim.total}개`)}`;
-  out['tile-missions'] = `<span class="lob-ic" aria-hidden="true">${ic('mission', 28)}</span><span class="lob-nm">미션</span><span class="lob-ms-n">${ms.length ? `<b class="num">${ms.filter((m) => m.done).length}</b> / ${ms.length}` : ''}</span>`;
+  out['tile-rewards'] = `<span class="lob-pic" aria-hidden="true">${pic('gift')}</span><span class="lob-rw-tx"><b>${claim.total ? '보상을 받으세요' : '보상'}</b><small>${claim.total ? esc(rewardBits.join(' · ')) : '출석 · 미션 · 업적'}</small></span>${badge(claim.total, `받을 보상 ${claim.total}개`)}`;
+  out['tile-missions'] = `<span class="lob-pic" aria-hidden="true">${pic('mission')}</span><span class="lob-nm">미션</span><span class="lob-ms-n">${ms.length ? `<b class="num">${ms.filter((m) => m.done).length}</b> / ${ms.length}` : ''}</span>`;
   out['btn-start'] = `<span class="lob-play-ic" aria-hidden="true">${ic(cta.glyph || 'play', 30)}</span><span class="lob-play-tx"><b>플레이</b><small>${esc(cta.label)}</small></span>`;
   // the four slots: the 승리 팩 보관함 (a won stadium match puts a pack here; it opens after its grade's wait)
   const packs = safe(() => G.packSlots(save, now), []) || [];
@@ -167,11 +173,12 @@ const LINKS = ['tile-codes', 'tile-odds', 'tile-status'];
 export function lobbyHTML(app, x) {
   const p = parts(app, x);
   const b = (id, cls, extra = '') => `<button type="button" id="${id}" class="${cls}"${extra}>${p[id]}</button>`;
-  return `<div class="lob">
+  return `<div class="lob-fit"><div class="lob">
   <div class="lob-top">
     ${b('lob-league', 'lob-league')}
     ${b('lob-set', 'lob-sq', ' title="설정"')}
     ${b('tile-daily', 'lob-sq', ' title="출석 보상"')}
+    ${b('lob-inv', 'lob-inv', ' title="가진 아이템"')}
     <span class="lob-top-gap" aria-hidden="true"></span>
     <span class="lob-online" id="lob-online" role="status" hidden><i aria-hidden="true"></i><b class="num" id="lob-online-n">1</b><span class="lob-online-tx">명 접속 중</span></span>
     ${b('lob-scout', 'lob-scout')}
@@ -182,7 +189,7 @@ export function lobbyHTML(app, x) {
       <div class="lob-art" aria-hidden="true"><img src="hero.webp" alt="" width="876" height="585" decoding="async" fetchpriority="high"></div>
       <div class="lob-copy">
         <p class="lob-eyebrow"><span aria-hidden="true">/// </span>LAB FOOTBALL CUP</p>
-        <h1 class="lob-title" id="lb-title"><span>연구실</span> <span>드림팀</span></h1>
+        <h1 class="lob-title sr-only" id="lb-title"><span>연구실</span> <span>드림팀</span></h1>
       </div>
       <div class="lob-xi" id="lob-xi" title="베스트 XI"${p['lob-xi'] ? '' : ' hidden'}>${p['lob-xi']}</div>
       ${b('lob-star', 'lob-star')}
@@ -197,7 +204,7 @@ export function lobbyHTML(app, x) {
     ${b('tile-stadium', 'lob-btn has-pic lob-r3')}
   </div>
   <div class="lob-bottom">
-    <div class="lob-rw">${b('tile-rewards', 'lob-wide lob-reward')}${b('tile-missions', 'lob-btn lob-ms')}</div>
+    <div class="lob-rw">${b('tile-rewards', 'lob-wide lob-reward has-pic')}${b('tile-missions', 'lob-btn has-pic lob-ms')}</div>
     <div class="lob-slots" id="lob-slots">${p['lob-slots']}</div>
     <div class="lob-go">
       ${b('lob-track', 'lob-track')}
@@ -206,7 +213,7 @@ export function lobbyHTML(app, x) {
     </div>
   </div>
   <nav class="lob-links" aria-label="더 보기">${LINKS.map((id) => b(id, 'lob-link')).join('')}</nav>
-</div>`;
+</div></div>`;
 }
 
 /** Replaces the inside of the parts that changed (focus and scroll stay). */
@@ -279,7 +286,7 @@ export function onLobbyClick(e, app, x) {
     case 'lob-set': app.sfx('click'); app.openModal('settings'); break;
     case 'tile-special': go('stadium', { tab: 'special' }); break;
     case 'tile-tour': go('stadium', { tab: 'cup' }); break;
-    case 'lob-coins': case 'lob-scout': case 'tile-shop': go('shop'); break;
+    case 'lob-coins': case 'lob-scout': case 'lob-inv': case 'tile-shop': go('shop'); break;
     case 'lob-star': case 'tile-bestxi': go('bestxi'); break;
     case 'tile-album': go('album'); break;
     case 'tile-trade': go('trade'); break;

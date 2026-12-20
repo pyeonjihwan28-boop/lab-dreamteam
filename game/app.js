@@ -601,6 +601,8 @@ function paintLobbyOnline() {
 function fitHeader() {
   const hdr = $('#hdr');
   if (!hdr) return;
+  // the title rows keep this much free on their right for the wallet (base.css)
+  try { document.documentElement.style.setProperty('--wallet-w', `${Math.ceil(hdr.offsetWidth || 0)}px`); } catch (err) { /* ignore */ }
   hdr.classList.remove('is-tight', 'is-tighter');
   if (hdr.scrollWidth > hdr.clientWidth + 1) hdr.classList.add('is-tight');
   if (hdr.scrollWidth > hdr.clientWidth + 1) hdr.classList.add('is-tighter');

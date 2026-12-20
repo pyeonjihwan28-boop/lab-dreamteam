@@ -1553,10 +1553,22 @@ Layout: the buttons sit where the user's reference screenshot has them (their se
   베스트 XI, 도감, 거래소, 토너먼트 and 경기장 carry a picture over their words like the special stadium's banner
   (`.lob-btn.has-pic` > `.lob-pic` + `.lob-nm` + `.lob-meta`; `art.menuArtSVG(kind)` for records / shop / bestxi /
   album / trade / tour, `stadiumArtSVG('bowl')` for 경기장). The picture takes the height the words leave.
-- **No header bar in the lobby** (the user's "이거 삭제" on `#hdr` and on its 설정 button, 2026-12-20):
-  `claude-header.is-lobby { display: none }`. The lobby's own bar carries the coins, 설정 (`#lob-set`, now on every
-  width) and the visitor count (`#lob-online`, painted by app.js's `showOnline`). The header's `#btn-settings` is
-  hidden everywhere; other screens keep the bar for the brand / home button, the coins, the tickets and the sound.
+- **No header bar** (the user's "이거 삭제" on `#hdr` and on its 설정 button, then "다른 화면도 지우기", 2026-12-20).
+  In the lobby `claude-header.is-lobby { display: none }`: the lobby's own bar carries the coins, 설정 (`#lob-set`,
+  on every width) and the visitor count (`#lob-online`, painted by app.js's `showOnline`). On every other screen
+  `<claude-header>` is only the wallet (`#hdr-coins` and the ticket chips, same ids): a slim right-aligned row on a
+  phone (`--hdr-h: 44px`), and from 600 px an absolutely placed group in the screen's title row (`--hdr-h: 0px`;
+  `.view-head` and `.dr-top` keep `--wallet-w`, set by `fitHeader`, free on their right). The brand / home button,
+  the header's visitor count, 소리 and 설정 are not shown (every screen has its own way back; 소리 is in 설정).
+- **The lobby's shape** ("이정도 비율로" with a screenshot, then "나머지 가로는 검은 색으로", 2026-12-20; this replaces
+  "옆에 까지 채우게" of 2026-12-19): `lobbyHTML` wraps `.lob` in `.lob-fit`, at most 1.41 times as wide as the view is
+  tall (never under 720 px), centred, with black (`#000`) on the rest of the width. The layout steps are container
+  queries on `.lob-fit` (`lobbox`), not on the view.
+- The lobby bar's free space carries the tickets (`#lob-inv`: 리롤 티켓, 행운 부적, MOM 티켓, 카드 선택권 with their
+  counts; one button to the shop; from 900 px); 보상 and 미션 carry pictures too (`menuArtSVG('gift' | 'mission')`);
+  the special stadium's picture takes the free height of its banner; the hero's big title is for screen readers only.
+- 도감: the two explanation lines under the band are gone; 상점: 아이템 stands above 오늘의 스카우트 on every width;
+  draft: the panel's parts spread over the column's height (the user's page comments of 2026-12-20).
 - The 상점 button has no line under its name, and the special stadium's banner no longer names its twist
   (only "… 리그부터 열려요" while it is locked); the user's page comments of 2026-12-20.
 - **The line under 플레이** (`#lob-sub`) no longer says the spin price; it shows only when the coins are short.
