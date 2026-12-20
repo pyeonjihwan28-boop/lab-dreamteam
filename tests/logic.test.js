@@ -5735,9 +5735,9 @@ test('자동 베스트 XI: the strongest lineup of the 도감, a card id once pe
   assert.deepEqual(L.autoBestXIPreview(all, 'zz'), { ok: false, formation: null, slots: null, stats: null, reason: '없는 포메이션이에요' });
   assert.equal(L.autoBestXIPreview(s0, '231').reason, '아직 베스트 XI가 없어요. 드래프트를 먼저 완성해 주세요.');
   // the last goal (117 since 2026-12-20) can be reached under this rule: every card at ★5, copies to spare
-  const top = L.newSave();
-  for (const c of db.cards) { L.addCopy(top, c.id); top.copies[c.id] = 7; top.enh[c.id] = L.ENH_MAX; }
-  const peak = Math.max(...D.FORMATION_IDS.map((fid) => L.autoXIStats(top, fid, L.autoBestXISlots(top, fid)).rating));
+  const full = L.newSave();
+  for (const c of db.cards) { L.addCopy(full, c.id); full.copies[c.id] = 7; full.enh[c.id] = L.ENH_MAX; }
+  const peak = Math.max(...D.FORMATION_IDS.map((fid) => L.autoXIStats(full, fid, L.autoBestXISlots(full, fid)).rating));
   const lastGoal = L.ACHIEVEMENT_DEFS.find((x) => x.id === 'bx119');
   assert.equal(lastGoal.target, 117); assert.equal(lastGoal.text, '베스트 XI 평점 117 달성');
   assert.ok(peak >= lastGoal.target, `the strongest automatic 베스트 XI rates ${peak}`);
