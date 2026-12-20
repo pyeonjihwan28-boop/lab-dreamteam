@@ -1028,6 +1028,11 @@ restate them differently here), DEC-0011 and DEC-0015; this section says how the
     `inbox` is read interact / write interact: contributors to the page could read a box with their own code, and
     `from` cannot be proved there. The game says so in the chat screen and holds nothing but friend requests and
     chat lines there.
+  - Old profiles on the 순위표 (the user's "이거 버그계정인거 같애 베스트 11엔 없음 순위표", 2026-12-20): a profile
+    written before `r` / `n` existed has no field to order by, and Firestore leaves such a document out of an
+    ordered query (claude.ai sorts it last), so that account stood on the 트로피 tab only. `top('r' | 'n')` now
+    also reads the 트로피 order, merges both answers and ranks them by what the profile itself shows (its 베스트
+    XI's rating, its 도감), then cuts to the limit. The profile gets its `r` and `n` the next time its game runs.
   - 요청 취소 (the user's "친구 요청 취소도 되게", 2026-12-20): a request I sent shows a 요청 취소 button (profile,
     순위표 row, and the 보낸 요청 list on the 친구 screen). `hub.cancelRequest` sends a `'can'` item to the other
     box (only its owner may delete from it) and forgets the request in my save; the other game hides that

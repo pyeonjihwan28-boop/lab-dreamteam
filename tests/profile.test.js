@@ -194,6 +194,47 @@ test('profiles of the shared store: published when changed, read by others, foun
   assert.deepEqual(await bad.findByCode(code), { ok: false, reason: 'error' });
 });
 
+test('순위표: a profile saved before it had `r` and `n` still ranks on the 평점 and 도감 tabs', async () => {
+  // a store that leaves a document without the ordered field out of the answer, as Firestore does
+  const docs = new Map();
+  const strict = {
+    doc: () => ({ get: async () => ({ exists: false, data: () => undefined }) }),
+    collection: () => ({
+      orderBy: (field, dir) => ({
+        limit: (n) => ({
+          get: async () => ({
+            docs: [...docs].filter(([, d]) => d[field] !== undefined)
+              .sort((a, b) => (dir === 'desc' ? b[1][field] - a[1][field] : a[1][field] - b[1][field]))
+              .slice(0, n).map(([id, d]) => ({ id, data: () => d })),
+          }),
+        }),
+      }),
+    }),
+  };
+  const now = 1_800_000_000_000;
+  const fresh = playedSave();
+  L.setProfileName(fresh, '새 계정');
+  const fp = { ...P.buildProfile(fresh, 'acct-new', now), tr: 200 };
+  const old = { ...P.buildProfile(playedSave(), 'acct-old', now), tr: 475 };
+  delete old.r; delete old.n; // as the game wrote it before the 순위표
+  const weak = { ...fp, tr: 10, r: 1, n: 1, xi: { ...fp.xi, r: 1 }, dex: Object.fromEntries(Object.entries(fp.dex).slice(0, 1)) };
+  docs.set('acct-new', fp); docs.set('acct-old', old); docs.set('acct-weak', weak);
+  const R = P.createProfiles({ cloud: async () => ({ db: strict, uid: 'acct-me', canWrite: true }), now: () => now, db });
+  const ids = async (f, o) => (await R.top(f, o)).profiles.map((x) => x.uid);
+  assert.deepEqual(await ids('tr'), ['acct-old', 'acct-new', 'acct-weak']);
+  const byR = await R.top('r');
+  assert.equal(byR.ok, true);
+  assert.ok(byR.profiles.some((x) => x.uid === 'acct-old'), 'the old profile is on the 평점 tab');
+  const rating = (x) => (x.xi ? x.xi.rating : 0);
+  assert.deepEqual(byR.profiles.map(rating), byR.profiles.map(rating).slice().sort((a, b) => b - a), 'ranked by the rating the profile shows');
+  assert.equal(byR.profiles[byR.profiles.length - 1].uid, 'acct-weak');
+  const byN = await R.top('n');
+  assert.deepEqual(byN.profiles.map((x) => x.uid).sort(), ['acct-new', 'acct-old', 'acct-weak']);
+  assert.equal(byN.profiles[2].uid, 'acct-weak');
+  assert.deepEqual(await ids('r', { limit: 2, fresh: true }), byR.profiles.slice(0, 2).map((x) => x.uid), 'the limit holds after the merge');
+  assert.equal((await R.top('zzz')).ok, false);
+});
+
 test('the GitHub Pages store keeps profiles too', () => {
   assert.ok(ALLOWED.includes(P.PROFILE_COLLECTION));
 });

@@ -252,14 +252,26 @@ export function createProfiles(o = {}) {
     if (!c) return { ok: false, reason: 'none' };
     try {
       const n = Math.max(1, Math.min(100, Math.floor(Number(limit)) || 50));
-      const snap = await withTimeout(() => c.db.collection(PROFILE_COLLECTION).orderBy(field, 'desc').limit(n).get(), timeoutMs);
-      const list = [];
-      for (const d of snap && Array.isArray(snap.docs) ? snap.docs : []) {
-        const p = readProfile(d.data(), String(d.id), cards);
-        if (p) { list.push(p); cache.set(p.uid, { p, at: now() }); }
+      // A profile written before the 순위표 came has no `r` / `n` to order by, and a store's ordered query leaves
+      // such a document out (the user's "베스트 11엔 없음", 2026-12-20: an account on the 트로피 tab only). So the
+      // 평점 and 도감 tabs also read the 트로피 order, which every profile has, and rank what both returned by the
+      // value the profile itself shows (its 베스트 XI's rating, its 도감).
+      const ask = (f) => withTimeout(() => c.db.collection(PROFILE_COLLECTION).orderBy(f, 'desc').limit(n).get(), timeoutMs);
+      const snaps = await Promise.all(field === 'tr' ? [ask('tr')] : [ask(field), ask('tr').catch(() => null)]);
+      const seen = new Set();
+      let list = [];
+      for (const snap of snaps) {
+        for (const d of snap && Array.isArray(snap.docs) ? snap.docs : []) {
+          const id = String(d.id);
+          if (seen.has(id)) continue;
+          seen.add(id);
+          const p = readProfile(d.data(), id, cards);
+          if (p) { list.push(p); cache.set(p.uid, { p, at: now() }); }
+        }
       }
       const val = RANK[field];
       list.sort((a, b) => val(b) - val(a) || b.trophies - a.trophies || (a.uid < b.uid ? -1 : 1));
+      list = list.slice(0, n);
       tops.set(field, { list, at: now() });
       return { ok: true, profiles: list };
     } catch {
