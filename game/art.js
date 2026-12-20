@@ -760,6 +760,9 @@ const MENU_ARTS = ['records', 'shop', 'bestxi', 'album', 'trade', 'friends', 'to
  * cards changing hands), tour (a bracket around the cup), gift (a present and coins), mission (a checklist). The user's "다른 메인 메뉴 버튼도 텍스트랑이미지 공존하게".
  */
 export function menuArtSVG(kind) {
+  // the tiles' own green, darker than the poster's neon (the user's "이것도 녹색 어둡게 해줘" on the 보상 tile, 2026-12-20:
+  // #1ed760 and, for the lighter parts, #1fb257 before). The cards and emblems keep the module's GREEN.
+  const GREEN = '#15934a';
   const k = MENU_ARTS.includes(kind) ? kind : 'records';
   const id = uid();
   const rect = (x, y, w, h, fill, extra = '') => `<rect x="${f1(x)}" y="${f1(y)}" width="${f1(w)}" height="${f1(h)}" fill="${fill}"${extra}/>`;
@@ -836,7 +839,7 @@ export function menuArtSVG(kind) {
       + `<path d="${starD(80, 72, 4.4, 1.9)}" fill="${PAPER}" opacity=".8"/>`;
   } else if (k === 'gift') {
     out += rect(0, 76, 160, 14, '#1f1f1f')
-      + rect(54, 42, 52, 36, GREEN, ' rx="2"') + rect(50, 30, 60, 14, '#3be477', ' rx="2"')
+      + rect(54, 42, 52, 36, GREEN, ' rx="2"') + rect(50, 30, 60, 14, '#1fb257', ' rx="2"')
       + rect(75.5, 30, 9, 48, GOLD) + rect(54, 42, 52, 3, INK, ' opacity=".25"')
       + `<path d="M80 30c-4-13-20-13-17-3 2 5 11 4 17 3zM80 30c4-13 20-13 17-3-2 5-11 4-17 3z" fill="${GOLD}"/>`
       + coin(30, 68, 8) + coin(128, 70, 7) + coin(138, 54, 4.5)
