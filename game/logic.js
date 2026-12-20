@@ -1306,10 +1306,18 @@ function offerBestXI(save, formation, ids, rating, at) {
 // of the account id, which the sign-in gives and nobody chooses). A save lives in its player's own browser,
 // so nobody can put the card there from outside: the account's own game takes the gift the first time it
 // runs signed in (hub.js), once (save.gifts keeps the ids). The card joins the 도감 when it is not there, and
-// its stars go up to the gift's (never down).
+// its stars go up to the gift's (never down), unless the gift says `set: true`: then the card has exactly that
+// many stars afterwards (how the owner takes stars back). A gift with `reset: true` names no card: the account
+// starts again from a new save - cards, stars, coins, items, drafts, 베스트 XI, records, missions, the league and
+// its 트로피 all go -, keeping only who the player is and what belongs to others too: the name and the friends
+// (social), the settings, the 거래소 journal (cards on sale stay on sale) and the gifts already taken, so that
+// nothing before the reset is given again. Gifts are taken in the order of the list.
 // ---------------------------------------------------------------------------
 export const GIFTS = Object.freeze([
   Object.freeze({ id: 'gift-20261220-1', code: 'TSPS2Y', card: 'KL04-1', stars: 5 }),   // 편지환 04경기 (his best card) ★5
+  // the owner's "TSPS2Y 이 계정 전체를 강화 5 지급 전으로 되돌려", then "그냥 초기화 ... 확실하니까 진행" the same evening:
+  // the whole account starts again (reset: see takeGifts). It cannot be undone.
+  Object.freeze({ id: 'gift-20261220-3', code: 'TSPS2Y', reset: true }),
 ]);
 
 /** Takes every gift meant for the account with friend code `code` that this save has not had: [{ id, card, stars, added }]. */
@@ -1320,14 +1328,26 @@ export function takeGifts(save, code, gifts = GIFTS) {
   if (!isObj(save.enh)) save.enh = {};
   for (const g of list(gifts)) {
     if (!isObj(g) || g.code !== code || typeof g.id !== 'string' || save.gifts.includes(g.id)) continue;
+    if (g.reset === true) {
+      const keep = { rev: save.rev, savedAt: save.savedAt, settings: save.settings, social: save.social, trade: save.trade, gifts: save.gifts.concat(g.id) };
+      const fresh = newSave();
+      for (const k of Object.keys(save)) delete save[k];
+      Object.assign(save, fresh);
+      for (const k of Object.keys(keep)) if (keep[k] !== undefined && keep[k] !== null) save[k] = keep[k];
+      out.push({ id: g.id, reset: true });
+      continue;
+    }
     const c = cardOf(g.card);
     if (!c) continue;
     const added = !isOwned(save, c.id);
     if (added) addCopy(save, c.id);
     const stars = Math.max(0, Math.min(ENH_MAX, Math.floor(Number(g.stars) || 0)));
-    if (stars > enhLevel(save, c.id)) save.enh[c.id] = stars;
+    if (g.set === true) {
+      // exactly this many: the owner takes stars back as well
+      if (stars > 0) save.enh[c.id] = stars; else delete save.enh[c.id];
+    } else if (stars > enhLevel(save, c.id)) save.enh[c.id] = stars;
     save.gifts.push(g.id);
-    out.push({ id: g.id, card: c.id, stars: enhLevel(save, c.id), added });
+    out.push(g.set === true ? { id: g.id, card: c.id, stars: enhLevel(save, c.id), added, set: true } : { id: g.id, card: c.id, stars: enhLevel(save, c.id), added });
   }
   return out;
 }

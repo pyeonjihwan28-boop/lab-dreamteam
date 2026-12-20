@@ -287,9 +287,16 @@ function giveGifts(app) {
   try { got = L.takeGifts(app.save, friendCode(H.uid)); } catch (err) { console.error('[hub] gifts', err); return; }
   if (!got.length) return;
   try { app.commit(); } catch (err) { console.error('[hub] commit', err); }
+  if (got.some((g) => g.reset)) {
+    // the owner started this account again: whatever screen was open shows things that are gone
+    try { app.toast('게임 관리자가 이 계정을 초기화했어요. 처음부터 다시 시작해요', { kind: 'info', icon: 'info' }); } catch (err) { /* no toast */ }
+    try { app.go('lobby'); } catch (err) { console.error('[hub] go', err); }
+    return;
+  }
   for (const g of got) {
     const c = app.db && app.db.byId ? app.db.byId[g.card] : null;
-    try { app.toast(`선물이 도착했어요: ${c ? `${c.name} (${c.label})` : '카드'} ★${g.stars}`, { kind: 'good' }); } catch (err) { /* no toast */ }
+    const what = c ? `${c.name} (${c.label})` : '카드';
+    try { app.toast(g.set ? `${what} 카드의 강화가 ★${g.stars}로 바뀌었어요` : `선물이 도착했어요: ${what} ★${g.stars}`, { kind: g.set ? 'info' : 'good' }); } catch (err) { /* no toast */ }
   }
 }
 

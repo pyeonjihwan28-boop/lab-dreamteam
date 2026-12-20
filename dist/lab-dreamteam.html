@@ -10986,10 +10986,18 @@ function offerBestXI(save, formation, ids, rating, at) {
 // of the account id, which the sign-in gives and nobody chooses). A save lives in its player's own browser,
 // so nobody can put the card there from outside: the account's own game takes the gift the first time it
 // runs signed in (hub.js), once (save.gifts keeps the ids). The card joins the 도감 when it is not there, and
-// its stars go up to the gift's (never down).
+// its stars go up to the gift's (never down), unless the gift says `set: true`: then the card has exactly that
+// many stars afterwards (how the owner takes stars back). A gift with `reset: true` names no card: the account
+// starts again from a new save - cards, stars, coins, items, drafts, 베스트 XI, records, missions, the league and
+// its 트로피 all go -, keeping only who the player is and what belongs to others too: the name and the friends
+// (social), the settings, the 거래소 journal (cards on sale stay on sale) and the gifts already taken, so that
+// nothing before the reset is given again. Gifts are taken in the order of the list.
 // ---------------------------------------------------------------------------
 const GIFTS = Object.freeze([
   Object.freeze({ id: 'gift-20261220-1', code: 'TSPS2Y', card: 'KL04-1', stars: 5 }),   // 편지환 04경기 (his best card) ★5
+  // the owner's "TSPS2Y 이 계정 전체를 강화 5 지급 전으로 되돌려", then "그냥 초기화 ... 확실하니까 진행" the same evening:
+  // the whole account starts again (reset: see takeGifts). It cannot be undone.
+  Object.freeze({ id: 'gift-20261220-3', code: 'TSPS2Y', reset: true }),
 ]);
 
 /** Takes every gift meant for the account with friend code `code` that this save has not had: [{ id, card, stars, added }]. */
@@ -11000,14 +11008,26 @@ function takeGifts(save, code, gifts = GIFTS) {
   if (!isObj(save.enh)) save.enh = {};
   for (const g of list(gifts)) {
     if (!isObj(g) || g.code !== code || typeof g.id !== 'string' || save.gifts.includes(g.id)) continue;
+    if (g.reset === true) {
+      const keep = { rev: save.rev, savedAt: save.savedAt, settings: save.settings, social: save.social, trade: save.trade, gifts: save.gifts.concat(g.id) };
+      const fresh = newSave();
+      for (const k of Object.keys(save)) delete save[k];
+      Object.assign(save, fresh);
+      for (const k of Object.keys(keep)) if (keep[k] !== undefined && keep[k] !== null) save[k] = keep[k];
+      out.push({ id: g.id, reset: true });
+      continue;
+    }
     const c = cardOf(g.card);
     if (!c) continue;
     const added = !isOwned(save, c.id);
     if (added) addCopy(save, c.id);
     const stars = Math.max(0, Math.min(ENH_MAX, Math.floor(Number(g.stars) || 0)));
-    if (stars > enhLevel(save, c.id)) save.enh[c.id] = stars;
+    if (g.set === true) {
+      // exactly this many: the owner takes stars back as well
+      if (stars > 0) save.enh[c.id] = stars; else delete save.enh[c.id];
+    } else if (stars > enhLevel(save, c.id)) save.enh[c.id] = stars;
     save.gifts.push(g.id);
-    out.push({ id: g.id, card: c.id, stars: enhLevel(save, c.id), added });
+    out.push(g.set === true ? { id: g.id, card: c.id, stars: enhLevel(save, c.id), added, set: true } : { id: g.id, card: c.id, stars: enhLevel(save, c.id), added });
   }
   return out;
 }
@@ -21072,6 +21092,19 @@ function createCalls(o = {}) {
 
 /* ------------------------------------------------------------------ the match over the channel */
 
+/**
+ * Which side kicks off at the start (the user's "시작 킥오프를 진짜 랜덤으로 정하게", 2026-12-20: the caller's side
+ * always did): the given one (0 | 1, tests), else a coin toss by the browser's own random source where it has one.
+ */
+function kickSide(given) {
+  if (given === 0 || given === 1) return given;
+  try {
+    const c = globalThis.crypto;
+    if (c && typeof c.getRandomValues === 'function') return c.getRandomValues(new Uint8Array(1))[0] & 1;
+  } catch { /* fall through */ }
+  return Math.random() < 0.5 ? 0 : 1;
+}
+
 function readInputMsg(i) {
   const r = isObj(i) ? i : {};
   const n = (v, lo, hi) => { const x = Number(v); return Number.isFinite(x) ? Math.max(lo, Math.min(hi, x)) : 0; };
@@ -21169,7 +21202,7 @@ function createSession(o = {}) {
       teams = [myTeam, liveTeam(m.team)];
       names = [myName, cleanLabel(m.name, 16) || '플레이어'];
       const seed = Number.isFinite(Number(o.seed)) ? Number(o.seed) : Math.floor(Math.random() * 2 ** 31);
-      st = createMatch({ home: teams[0], away: teams[1], seed, seconds: o.seconds });
+      st = createMatch({ home: teams[0], away: teams[1], seed, kick: kickSide(o.kick), seconds: o.seconds });
       len = st.len;
       tx({ y: 'go', v: LIVE_VERSION, teams, names, len });
       begin();
@@ -21236,7 +21269,7 @@ function createPractice(o = {}) {
   const names = [cleanLabel(o.name, 16) || '플레이어', cleanLabel(o.rivalName, 16) || '컴퓨터'];
   const call = (fn, ...args) => { if (typeof fn === 'function') { try { fn(...args); } catch (err) { console.error('[live-net] practice', err); } } };
   const seed = Number.isFinite(Number(o.seed)) ? Number(o.seed) : Math.floor(Math.random() * 2 ** 31);
-  const st = createMatch({ home: teams[0], away: teams[1], seed, ai: [false, true], seconds: o.seconds });
+  const st = createMatch({ home: teams[0], away: teams[1], seed, ai: [false, true], kick: kickSide(o.kick), seconds: o.seconds });
   let input = { mx: 0, my: 0, a: 0, b: 0, c: 0 };
   let over = false, loop = 0, startT = 0, acc = 0, lastTime = 0, last = null;
 
@@ -21279,7 +21312,7 @@ function createPractice(o = {}) {
   };
 }
 
-return { LIVE_VERSION, ICE_SERVERS, SDP_MAX, CALL_WAIT_MS, LINK_WAIT_MS, LOST_MS, candidatesOf, linkWhy, createPeer, cleanCall, createCalls, createSession, createPractice };
+return { LIVE_VERSION, ICE_SERVERS, SDP_MAX, CALL_WAIT_MS, LINK_WAIT_MS, LOST_MS, candidatesOf, linkWhy, createPeer, cleanCall, createCalls, kickSide, createSession, createPractice };
 });
 
 // ---- ./live-sim.js ----
@@ -21516,6 +21549,7 @@ function kickoff(st, side) {
   Object.assign(b, { x: MID_X, y: MID_Y, vx: 0, vy: 0, owner: k, to: -1, last: k, kick: k, shot: -1, shotT: 0, thru: 0, thruT: 0, air: 0, airN: 0, chip: 0, kr: 0, no: -1, noT: 0, safe: 0 });
   // a dead ball: a 데드 볼 player's first kick from here is special
   b.dead = T(PS.deadS); b.deadBy = k;
+  st.ko = KO_BACK_T; st.koTo = -1;   // the kick-off itself: the ball goes back to a team-mate by itself (kickBack)
   st.ctl[side] = k;
   st.ctl[1 - side] = nearestOutfield(st, 1 - side, MID_X, MID_Y, -1);
   st.swT = [0, 0];
@@ -21545,6 +21579,38 @@ function segDist(px, py, ax, ay, bx, by) {
 }
 
 /* ------------------------------------------------------------------ what a press does */
+
+/** Ticks between the kick-off whistle and the kick-off pass. */
+const KO_BACK_T = T(0.2);
+
+/**
+ * The kick-off (the user's "킥오프시 무조건 뒤로 보내게", 2026-12-20): the kicker does not choose, the ball always goes
+ * back to a team-mate behind him - a midfielder about ten metres away when there is one -, who is the player his
+ * side steers from then on. A 데드 볼 player who receives it has his special first kick, as the kicker had before.
+ */
+function kickBack(st) {
+  const b = st.ball;
+  const k = b.owner;
+  if (k < 0) return;
+  const me = st.players[k];
+  const sgn = sgnOf(me.side);
+  let best = -1, bestS = Infinity;
+  for (let j = me.side * N; j < me.side * N + N; j++) {
+    const m = st.players[j];
+    if (j === k || m.pos === 'GK') continue;
+    if (-sgn * (m.x - me.x) < 2) continue;   // not behind the kicker
+    const sc = Math.abs(hyp(m.x - me.x, m.y - me.y) - 11) + (m.pos === 'MF' ? 0 : 3);
+    if (sc < bestS) { bestS = sc; best = j; }
+  }
+  if (best < 0) { release(st, k, -sgn * 14, 0, -1); event(st, 'pass'); return; }   // nobody there: straight back
+  const m = st.players[best];
+  const d = hyp(m.x - me.x, m.y - me.y);
+  const v = clamp(9 + d * 0.72, 12, 25);
+  release(st, k, ((m.x - me.x) / d) * v, ((m.y - me.y) / d) * v, best);
+  st.ctl[me.side] = best;
+  st.koTo = best;
+  event(st, 'pass');
+}
 
 function release(st, idx, vx, vy, to) {
   const b = st.ball;
@@ -22139,6 +22205,21 @@ function step(st, inputs = []) {
     return st;
   }
   const ins = [0, 1].map((side) => (st.ai[side] ? botInput(st, side) : readInput(inputs[side])));
+  if (st.ko > 0) {
+    // the kick-off: nobody plays the ball before it has gone back; what is pressed meanwhile is only noted
+    st.ko -= 1;
+    for (let side = 0; side < 2; side++) st.seen[side] = { a: ins[side].a, b: ins[side].b, c: ins[side].c || 0 };
+    if (st.ko <= 0) kickBack(st);
+    moveBall(st);
+    st.clock += 1;
+    if (st.clock >= st.len) { st.phase = 'over'; event(st, 'end'); }
+    return st;
+  }
+  // the one the kick-off went to: a 데드 볼 player's first kick from there is special
+  if (st.koTo >= 0 && st.ball.owner >= 0) {
+    if (st.ball.owner === st.koTo) { st.ball.dead = T(PS.deadS); st.ball.deadBy = st.koTo; }
+    st.koTo = -1;
+  }
   control(st, 0);
   control(st, 1);
   // the two sides take turns at going first, so neither is a tick ahead with its pass or its tackle
@@ -22575,9 +22656,16 @@ function giveGifts(app) {
   try { got = L.takeGifts(app.save, friendCode(H.uid)); } catch (err) { console.error('[hub] gifts', err); return; }
   if (!got.length) return;
   try { app.commit(); } catch (err) { console.error('[hub] commit', err); }
+  if (got.some((g) => g.reset)) {
+    // the owner started this account again: whatever screen was open shows things that are gone
+    try { app.toast('게임 관리자가 이 계정을 초기화했어요. 처음부터 다시 시작해요', { kind: 'info', icon: 'info' }); } catch (err) { /* no toast */ }
+    try { app.go('lobby'); } catch (err) { console.error('[hub] go', err); }
+    return;
+  }
   for (const g of got) {
     const c = app.db && app.db.byId ? app.db.byId[g.card] : null;
-    try { app.toast(`선물이 도착했어요: ${c ? `${c.name} (${c.label})` : '카드'} ★${g.stars}`, { kind: 'good' }); } catch (err) { /* no toast */ }
+    const what = c ? `${c.name} (${c.label})` : '카드';
+    try { app.toast(g.set ? `${what} 카드의 강화가 ★${g.stars}로 바뀌었어요` : `선물이 도착했어요: ${what} ★${g.stars}`, { kind: g.set ? 'info' : 'good' }); } catch (err) { /* no toast */ }
   }
 }
 
@@ -23149,7 +23237,7 @@ __def("./version.js", function () {
 'use strict';
 // version.js - written by tools/stamp-version.mjs; do not edit by hand. The version of the files in game/
 // (update.js compares it with version.json on the server).
-const VERSION = 'e7fe06188fb3';
+const VERSION = '500d632edca9';
 
 return { VERSION };
 });

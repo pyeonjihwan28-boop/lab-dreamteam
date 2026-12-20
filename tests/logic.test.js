@@ -5634,43 +5634,63 @@ test('거래소 요구 금액: every card has a 하한선 and a 상한선, highe
   assert.deepEqual(L.tradePriceRange(top.id, 99), L.tradePriceRange(top.id, L.ENH_MAX), 'stars past the most count as the most');
 });
 
-test('선물 (2026-12-20): the owner\'s gift reaches only the account with that friend code, once; the card joins the 도감 and its stars go up, never down', () => {
-  const g = L.GIFTS.find((x) => x.code === 'TSPS2Y');
-  assert.ok(g, 'the gift for TSPS2Y');
+test('선물 (2026-12-20): the owner\'s gifts reach only the account with that friend code, once, in order: 편지환\'s best card with 5 stars, then the reset of the whole account', () => {
+  const [g1, g3] = L.GIFTS.filter((x) => x.code === 'TSPS2Y');
+  assert.ok(g1 && g3 && L.GIFTS.length === 2, 'the two gifts for TSPS2Y');
   const best = db.cards.filter((c) => c.name === '편지환').sort((a, b) => b.ovr - a.ovr)[0];
-  assert.equal(g.card, best.id, '편지환\'s card with the highest OVR');
-  assert.equal(g.stars, L.ENH_MAX);
-  // another account: nothing
+  assert.deepEqual([g1.card, g1.stars, g1.set, g1.reset], [best.id, L.ENH_MAX, undefined, undefined], '편지환\'s card with the highest OVR, 5 stars');
+  assert.deepEqual([g3.reset, g3.card], [true, undefined], 'then the account starts again');
+  // another account: nothing at all, however much it has
   const other = L.newSave();
+  for (const c of db.cards.slice(0, 20)) L.addCopy(other, c.id);
+  other.coins = 4321;
+  const before = JSON.stringify(other);
   assert.deepEqual(L.takeGifts(other, 'ABCDEF'), []);
   assert.deepEqual(L.takeGifts(other, ''), []);
-  assert.equal(L.isOwned(other, best.id), false);
-  // the account without the card: it joins the 도감 with 5 stars
+  assert.deepEqual(L.takeGifts(other, 'TSPS2Z'), []);
+  assert.equal(JSON.stringify(other), before.replace('"gifts":[]', '"gifts":[]'), 'not a byte of another account changes');
+  // the account as it is now: cards, coins, a league, a name and a friend; it took the first gift and played on
   const s = L.newSave();
-  assert.deepEqual(L.takeGifts(s, 'TSPS2Y'), [{ id: g.id, card: best.id, stars: 5, added: true }]);
-  assert.equal(L.isOwned(s, best.id), true);
-  assert.equal(L.copiesOf(s, best.id), 1);
+  for (const c of db.cards) L.addCopy(s, c.id);
+  assert.deepEqual(L.takeGifts(s, 'TSPS2Y', [g1]), [{ id: g1.id, card: best.id, stars: 5, added: false }]);
   assert.equal(L.enhLevel(s, best.id), 5);
-  assert.equal(L.enhancedOvr(s, best.id), best.ovr + 5 * starGain(best.id));
+  s.coins = 9999; s.inv.mom = 3; s.league.tr = 480; s.league.lv = 4; s.stats.drafts = 12; s.rev = 77; s.savedAt = 123456;
+  s.bestXI = { formation: '321', slots: L.autoBestXISlots(s, '321'), at: 5, auto: true };
+  s.settings.music = false; s.settings.tutorial = true;
+  assert.equal(L.setProfileName(s, '지환').ok, true);
+  assert.equal(L.addFriend(s, 'acct-f', '친구', 1000, 'acct-me').ok, true);
+  const social = JSON.stringify(s.social), trade = JSON.stringify(s.trade);
+  // ... and now the reset
+  assert.deepEqual(L.takeGifts(s, 'TSPS2Y'), [{ id: g3.id, reset: true }]);
+  const fresh = L.newSave();
+  for (const k of ['coins', 'inv', 'owned', 'copies', 'enh', 'newIds', 'current', 'lastResult', 'best', 'bestXI', 'history', 'stats', 'daily', 'missions', 'scout', 'ach', 'codes', 'titles', 'metrics', 'league']) {
+    assert.deepEqual(s[k], fresh[k], `${k} starts again`);
+  }
+  assert.equal(L.ownedIds(s).length, 0);
+  assert.equal(L.isOwned(s, best.id), false);
+  assert.equal(L.bestXIView(s), null);
+  assert.equal(JSON.stringify(s.social), social, 'the name and the friends stay');
+  assert.equal(JSON.stringify(s.trade), trade, 'the 거래소 journal stays');
+  assert.deepEqual([s.settings.music, s.settings.tutorial], [false, true], 'the settings stay');
+  assert.deepEqual([s.rev, s.savedAt], [77, 123456], 'the save counters go on');
+  assert.deepEqual(s.gifts, [g1.id, g3.id], 'nothing before the reset is given again');
+  assert.deepEqual(Object.keys(s), Object.keys(fresh), 'a save of the usual shape');
   assert.deepEqual(L.takeGifts(s, 'TSPS2Y'), [], 'once');
-  assert.equal(L.copiesOf(s, best.id), 1);
-  // it survives the save round trip, and unknown ids are dropped
-  const back = L.migrate(JSON.parse(JSON.stringify({ ...s, gifts: [g.id, 'nope', g.id] })));
-  assert.deepEqual(back.gifts, [g.id]);
-  assert.equal(L.enhLevel(back, best.id), 5);
-  assert.deepEqual(L.takeGifts(back, 'TSPS2Y'), []);
-  // the account that has the card already: no second copy, the stars go up to 5
+  assert.deepEqual(L.migrate(JSON.parse(JSON.stringify(s))).gifts, [g1.id, g3.id]);
+  // a fresh start of that account on another device: both in order, and it ends as a new save too
+  const dev = L.newSave();
+  assert.deepEqual(L.takeGifts(dev, 'TSPS2Y').map((x) => x.id), [g1.id, g3.id]);
+  assert.deepEqual([L.isOwned(dev, best.id), dev.coins, dev.gifts], [false, fresh.coins, [g1.id, g3.id]]);
+  // an ordinary gift: the card joins the 도감 once, no second copy, stars never down; set leaves exactly its stars
   const has = L.newSave();
-  L.addCopy(has, best.id); L.addCopy(has, best.id);
-  has.enh = { [best.id]: 2 };
-  assert.deepEqual(L.takeGifts(has, 'TSPS2Y'), [{ id: g.id, card: best.id, stars: 5, added: false }]);
-  assert.equal(L.copiesOf(has, best.id), 2);
-  // stars never go down
-  const low = L.newSave();
-  L.addCopy(low, best.id);
-  low.enh = { [best.id]: 5 };
-  assert.equal(L.takeGifts(low, 'TSPS2Y', [{ id: 'x1', code: 'TSPS2Y', card: best.id, stars: 2 }])[0].stars, 5);
-  assert.deepEqual(L.takeGifts(low, 'TSPS2Y', [{ id: 'x2', code: 'TSPS2Y', card: 'nope', stars: 2 }]), [], 'an unknown card is skipped');
+  assert.deepEqual(L.takeGifts(has, 'TSPS2Y', [g1]), [{ id: g1.id, card: best.id, stars: 5, added: true }]);
+  assert.deepEqual([L.copiesOf(has, best.id), L.enhancedOvr(has, best.id)], [1, best.ovr + 5 * starGain(best.id)]);
+  assert.deepEqual(L.takeGifts(has, 'TSPS2Y', [g1]), [], 'once');
+  assert.equal(L.takeGifts(has, 'TSPS2Y', [{ id: 'x1', code: 'TSPS2Y', card: best.id, stars: 2 }])[0].stars, 5);
+  assert.equal(L.takeGifts(has, 'TSPS2Y', [{ id: 'x3', code: 'TSPS2Y', card: best.id, stars: 3, set: true }])[0].stars, 3, 'set: exactly that many');
+  assert.equal(L.takeGifts(has, 'TSPS2Y', [{ id: 'x4', code: 'TSPS2Y', card: best.id, stars: 0, set: true }])[0].stars, 0);
+  assert.equal(L.copiesOf(has, best.id), 1, 'the card stays');
+  assert.deepEqual(L.takeGifts(has, 'TSPS2Y', [{ id: 'x2', code: 'TSPS2Y', card: 'nope', stars: 2 }]), [], 'an unknown card is skipped');
   assert.deepEqual(L.newSave().gifts, []);
 });
 

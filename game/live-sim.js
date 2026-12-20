@@ -229,6 +229,7 @@ function kickoff(st, side) {
   Object.assign(b, { x: MID_X, y: MID_Y, vx: 0, vy: 0, owner: k, to: -1, last: k, kick: k, shot: -1, shotT: 0, thru: 0, thruT: 0, air: 0, airN: 0, chip: 0, kr: 0, no: -1, noT: 0, safe: 0 });
   // a dead ball: a 데드 볼 player's first kick from here is special
   b.dead = T(PS.deadS); b.deadBy = k;
+  st.ko = KO_BACK_T; st.koTo = -1;   // the kick-off itself: the ball goes back to a team-mate by itself (kickBack)
   st.ctl[side] = k;
   st.ctl[1 - side] = nearestOutfield(st, 1 - side, MID_X, MID_Y, -1);
   st.swT = [0, 0];
@@ -258,6 +259,38 @@ function segDist(px, py, ax, ay, bx, by) {
 }
 
 /* ------------------------------------------------------------------ what a press does */
+
+/** Ticks between the kick-off whistle and the kick-off pass. */
+const KO_BACK_T = T(0.2);
+
+/**
+ * The kick-off (the user's "킥오프시 무조건 뒤로 보내게", 2026-12-20): the kicker does not choose, the ball always goes
+ * back to a team-mate behind him - a midfielder about ten metres away when there is one -, who is the player his
+ * side steers from then on. A 데드 볼 player who receives it has his special first kick, as the kicker had before.
+ */
+function kickBack(st) {
+  const b = st.ball;
+  const k = b.owner;
+  if (k < 0) return;
+  const me = st.players[k];
+  const sgn = sgnOf(me.side);
+  let best = -1, bestS = Infinity;
+  for (let j = me.side * N; j < me.side * N + N; j++) {
+    const m = st.players[j];
+    if (j === k || m.pos === 'GK') continue;
+    if (-sgn * (m.x - me.x) < 2) continue;   // not behind the kicker
+    const sc = Math.abs(hyp(m.x - me.x, m.y - me.y) - 11) + (m.pos === 'MF' ? 0 : 3);
+    if (sc < bestS) { bestS = sc; best = j; }
+  }
+  if (best < 0) { release(st, k, -sgn * 14, 0, -1); event(st, 'pass'); return; }   // nobody there: straight back
+  const m = st.players[best];
+  const d = hyp(m.x - me.x, m.y - me.y);
+  const v = clamp(9 + d * 0.72, 12, 25);
+  release(st, k, ((m.x - me.x) / d) * v, ((m.y - me.y) / d) * v, best);
+  st.ctl[me.side] = best;
+  st.koTo = best;
+  event(st, 'pass');
+}
 
 function release(st, idx, vx, vy, to) {
   const b = st.ball;
@@ -852,6 +885,21 @@ export function step(st, inputs = []) {
     return st;
   }
   const ins = [0, 1].map((side) => (st.ai[side] ? botInput(st, side) : readInput(inputs[side])));
+  if (st.ko > 0) {
+    // the kick-off: nobody plays the ball before it has gone back; what is pressed meanwhile is only noted
+    st.ko -= 1;
+    for (let side = 0; side < 2; side++) st.seen[side] = { a: ins[side].a, b: ins[side].b, c: ins[side].c || 0 };
+    if (st.ko <= 0) kickBack(st);
+    moveBall(st);
+    st.clock += 1;
+    if (st.clock >= st.len) { st.phase = 'over'; event(st, 'end'); }
+    return st;
+  }
+  // the one the kick-off went to: a 데드 볼 player's first kick from there is special
+  if (st.koTo >= 0 && st.ball.owner >= 0) {
+    if (st.ball.owner === st.koTo) { st.ball.dead = T(PS.deadS); st.ball.deadBy = st.koTo; }
+    st.koTo = -1;
+  }
   control(st, 0);
   control(st, 1);
   // the two sides take turns at going first, so neither is a tick ahead with its pass or its tackle

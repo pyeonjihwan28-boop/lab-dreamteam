@@ -336,6 +336,19 @@ export function createCalls(o = {}) {
 
 /* ------------------------------------------------------------------ the match over the channel */
 
+/**
+ * Which side kicks off at the start (the user's "시작 킥오프를 진짜 랜덤으로 정하게", 2026-12-20: the caller's side
+ * always did): the given one (0 | 1, tests), else a coin toss by the browser's own random source where it has one.
+ */
+export function kickSide(given) {
+  if (given === 0 || given === 1) return given;
+  try {
+    const c = globalThis.crypto;
+    if (c && typeof c.getRandomValues === 'function') return c.getRandomValues(new Uint8Array(1))[0] & 1;
+  } catch { /* fall through */ }
+  return Math.random() < 0.5 ? 0 : 1;
+}
+
 function readInputMsg(i) {
   const r = isObj(i) ? i : {};
   const n = (v, lo, hi) => { const x = Number(v); return Number.isFinite(x) ? Math.max(lo, Math.min(hi, x)) : 0; };
@@ -433,7 +446,7 @@ export function createSession(o = {}) {
       teams = [myTeam, liveTeam(m.team)];
       names = [myName, cleanLabel(m.name, 16) || '플레이어'];
       const seed = Number.isFinite(Number(o.seed)) ? Number(o.seed) : Math.floor(Math.random() * 2 ** 31);
-      st = createMatch({ home: teams[0], away: teams[1], seed, seconds: o.seconds });
+      st = createMatch({ home: teams[0], away: teams[1], seed, kick: kickSide(o.kick), seconds: o.seconds });
       len = st.len;
       tx({ y: 'go', v: LIVE_VERSION, teams, names, len });
       begin();
@@ -500,7 +513,7 @@ export function createPractice(o = {}) {
   const names = [cleanLabel(o.name, 16) || '플레이어', cleanLabel(o.rivalName, 16) || '컴퓨터'];
   const call = (fn, ...args) => { if (typeof fn === 'function') { try { fn(...args); } catch (err) { console.error('[live-net] practice', err); } } };
   const seed = Number.isFinite(Number(o.seed)) ? Number(o.seed) : Math.floor(Math.random() * 2 ** 31);
-  const st = createMatch({ home: teams[0], away: teams[1], seed, ai: [false, true], seconds: o.seconds });
+  const st = createMatch({ home: teams[0], away: teams[1], seed, ai: [false, true], kick: kickSide(o.kick), seconds: o.seconds });
   let input = { mx: 0, my: 0, a: 0, b: 0, c: 0 };
   let over = false, loop = 0, startT = 0, acc = 0, lastTime = 0, last = null;
 

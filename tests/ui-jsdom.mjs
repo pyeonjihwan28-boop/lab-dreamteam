@@ -1425,12 +1425,20 @@ check('직접 조작 온라인 대전: an invitation is declined, then accepted;
   // I run to the right: my steered player moves
   await until(() => a.$('.lv-actors .lv-p[data-i="0"]').getAttribute('transform'), 3000, 'the first picture is drawn');
   await until(() => a.$('#lv-banner').hidden, 5000, 'the kick-off whistle (nobody moves before it)');
-  const x0 = Number(/translate\(([-\d.]+)/.exec(a.$('.lv-actors .lv-p[data-i="0"]').getAttribute('transform'))[1]);
+  // the kick-off goes back by itself (2026-12-20) and either side may have it (a coin toss), so "my player" is
+  // the one under the ring a moment after the whistle: the receiver of my kick-off, or my nearest player
+  await sleep(350);
+  const posOf = (t, i) => /translate\(([-\d.]+)[ ,]+([-\d.]+)/.exec(t.$(`.lv-actors .lv-p[data-i="${i}"]`).getAttribute('transform')).slice(1, 3).map(Number);
+  const ring = [Number(a.$('.lv-ring').getAttribute('cx')), Number(a.$('.lv-ring').getAttribute('cy'))];
+  let mine = -1, near = Infinity;
+  for (let i = 0; i < 7; i++) { const [x, y] = posOf(a, i); const dd = Math.hypot(x - ring[0], y - ring[1]); if (dd < near) { near = dd; mine = i; } }
+  assert.ok(near < 2, `the ring is on one of my players (${near.toFixed(1)} m off)`);
+  const x0 = posOf(a, mine)[0];
   a.d.dispatchEvent(new a.w.KeyboardEvent('keydown', { code: 'ArrowRight', bubbles: true, cancelable: true }));
-  await sleep(900);
-  const x1 = Number(/translate\(([-\d.]+)/.exec(a.$('.lv-actors .lv-p[data-i="0"]').getAttribute('transform'))[1]);
-  assert.ok(x1 > x0 + 1.5, `my forward ran to the right on my screen (${x0} -> ${x1})`);
-  const bx = Number(/translate\(([-\d.]+)/.exec(b.$('.lv-actors .lv-p[data-i="0"]').getAttribute('transform'))[1]);
+  await sleep(800);
+  const x1 = posOf(a, mine)[0];
+  assert.ok(x1 > x0 + 1.5, `my steered player ran to the right on my screen (${x0} -> ${x1})`);
+  const bx = posOf(b, mine)[0];
   assert.ok(bx > x0 + 1, `and on the other browser's screen (${bx})`);
   a.d.dispatchEvent(new a.w.KeyboardEvent('keyup', { code: 'ArrowRight', bubbles: true, cancelable: true }));
   // space does the rest: a short press (pass or tackle) and a held one (shot) are taken without a problem
@@ -1586,40 +1594,69 @@ check('직접 조작 온라인 대전: an invitation is declined, then accepted;
   a.close(); b.close();
 });
 
-check('선물: the account with the gift\'s friend code gets the card with its stars at the first signed-in start, once; another account gets nothing', async () => {
+check('선물과 초기화: the account with the gifts\' friend code is started again at a signed-in start, once (name and friends kept); another account keeps everything', async () => {
   const { createFakeDb } = await import(join(ROOT, 'tests/fake-db.js'));
   const P = await import(join(ROOT, 'game/profile.js'));
   const g = L.GIFTS[0];
-  // an account id whose friend code is the gift's (the code is a hash of the id; this one was searched for once)
+  assert.deepEqual(L.GIFTS.map((x) => !!x.reset), [false, true]);
+  // an account id whose friend code is the gifts' (the code is a hash of the id; this one was searched for once)
   const uid = 'acct-dh1696';
   assert.equal(P.friendCode(uid), g.code);
   const claudeFor = (fake, id) => { const db = fake.forViewer(id, { level: 'interact' }); const user = { id: async () => id, can: async () => true, profiles: async () => ({}) }; return { use: async (n) => (n === 'db' ? db : n === 'user' ? user : null) }; };
-  const mk = () => { const s = L.newSave(0); finish(s, 'KH01', 2000); L.setProfileName(s, '선물'); return s; };
-  // another account: nothing happens
+  const mk = () => {
+    const s = L.newSave(0);
+    finish(s, 'KH01', 2000);
+    L.setProfileName(s, '선물');
+    assert.equal(L.addFriend(s, 'acct-f', '친구', Date.now(), uid).ok, true);
+    s.coins = 7777; s.league.tr = 300; s.settings.tutorial = true;
+    return s;
+  };
+  // another account: everything stays
   {
     const fake = createFakeDb({ start: Date.now() });
     const t = await boot(mk(), { claude: claudeFor(fake, 'acct-other') });
     await sleep(500);
-    assert.equal(L.isOwned(t.stored(), g.card), false);
-    assert.deepEqual(t.stored().gifts || [], []);
+    const st = t.stored();
+    assert.equal(st.coins, 7777);
+    assert.equal(st.league.tr, 300);
+    assert.ok(L.ownedIds(st).length >= 7 && st.bestXI, 'its cards and its 베스트 XI are there');
+    assert.deepEqual(st.gifts || [], []);
+    assert.doesNotMatch(t.$('#toasts').textContent, /초기화|선물/);
     assert.deepEqual(t.errors, []);
     t.close();
   }
+  // the account as it is now (it took the first gift earlier): started again, once
+  const had = mk();
+  L.takeGifts(had, g.code, [g]);
+  assert.equal(L.enhLevel(had, g.card), 5);
   const fake = createFakeDb({ start: Date.now() });
-  const t = await boot(mk(), { claude: claudeFor(fake, uid) });
-  await sleep(600);
+  const t = await boot(had, { claude: claudeFor(fake, uid) });
+  await sleep(700);
   const s1 = t.stored();
-  assert.equal(L.isOwned(s1, g.card), true, 'the card is in the 도감');
-  assert.equal(L.enhLevel(s1, g.card), g.stars);
-  assert.deepEqual(s1.gifts, [g.id]);
-  assert.match(t.$('#toasts').textContent, /선물이 도착했어요: 편지환 \(04경기\) ★5/);
+  const fresh = L.newSave(0);
+  assert.equal(L.ownedIds(s1).length, 0, 'no card is left');
+  assert.deepEqual(s1.enh, {});
+  assert.equal(s1.coins, fresh.coins);
+  assert.equal(s1.league.tr, 0);
+  assert.equal(s1.bestXI, null);
+  assert.equal(L.profileName(s1), '선물', 'the name stays');
+  assert.deepEqual(L.friendList(s1).map((f) => f.id), ['acct-f'], 'the friends stay');
+  assert.deepEqual(s1.gifts, L.GIFTS.map((x) => x.id));
+  assert.equal(t.view(), 'lobby');
+  assert.match(t.$('#toasts').textContent, /게임 관리자가 이 계정을 초기화했어요/);
+  assert.doesNotMatch(t.$('#toasts').textContent, /선물이 도착했어요/);
+  noBad(t.$('#view').textContent, 'lobby after the reset');
+  // the game goes on from there: the lobby's main button leads into a draft
   assert.deepEqual(t.errors, []);
   t.close();
-  // the next start: nothing more
-  const t2 = await boot(JSON.parse(JSON.stringify(s1)), { claude: claudeFor(fake, uid) });
+  // the next start: nothing more, and what was won since stays
+  const again = JSON.parse(JSON.stringify(s1));
+  again.coins = 555;
+  const t2 = await boot(again, { claude: claudeFor(fake, uid) });
   await sleep(500);
-  assert.equal(L.copiesOf(t2.stored(), g.card), 1);
-  assert.doesNotMatch(t2.$('#toasts').textContent, /선물이 도착했어요/);
+  assert.equal(t2.stored().coins, 555);
+  assert.doesNotMatch(t2.$('#toasts').textContent, /초기화|선물이 도착했어요/);
+  assert.deepEqual(t2.errors, []);
   t2.close();
 });
 

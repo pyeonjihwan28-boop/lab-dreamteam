@@ -1,11 +1,16 @@
 // live.test.js - the hand-played 온라인 대전: the simulation (live-sim.js) and the two browsers' talk (live-net.js).
 // Run: node tests/live.test.js
 import assert from 'node:assert/strict';
-import { createMatch, step, snapOf, readSnap, mixSnap, liveTeam, liveResult, minuteOf, cleanLabel, FIELD, MATCH_TICKS, TICK_HZ, N, AIM_RANGE, PIERCE_R, DRIBBLE_S, DRIBBLE_CD, SHOT_POWER, PS, OVR_FX } from '../game/live-sim.js';
+import { createMatch as createMatchKo, step, snapOf, readSnap, mixSnap, liveTeam, liveResult, minuteOf, cleanLabel, FIELD, MATCH_TICKS, TICK_HZ, N, AIM_RANGE, PIERCE_R, DRIBBLE_S, DRIBBLE_CD, SHOT_POWER, PS, OVR_FX } from '../game/live-sim.js';
 import { PLAYSTYLES, STYLE_IDS, BY_PERSON, STYLES_MAX, stylesOf, cleanStyles, styleInfo, stylesOfCard, styleLogoSVG, styleLogosHTML } from '../game/playstyle.js';
 import { cardHTML } from '../game/components.js';
 import { buildDB } from '../game/data.js';
-import { createPeer, createCalls, createSession, cleanCall, candidatesOf, linkWhy, ICE_SERVERS, SDP_MAX, CALL_WAIT_MS, LINK_WAIT_MS, LOST_MS } from '../game/live-net.js';
+import { createPeer, createCalls, createSession, cleanCall, candidatesOf, linkWhy, kickSide, ICE_SERVERS, SDP_MAX, CALL_WAIT_MS, LINK_WAIT_MS, LOST_MS } from '../game/live-net.js';
+
+// The opening kick-off goes back to a team-mate by itself (2026-12-20). The tests below were written with the
+// kicker keeping the ball at the start, so they start from a match whose opening kick-off is left to him; the
+// kick-offs after goals, and the tests of the kick-off itself (createMatchKo), play it as the game does.
+const createMatch = (o) => { const st = createMatchKo(o); st.ko = 0; return st; };
 
 let passed = 0, failed = 0;
 async function test(name, fn) {
@@ -250,6 +255,9 @@ await test('defence: the line stays behind the ball, a team-mate presses and tac
     const st = createMatch({ home: team(85), away: team(85), seed, ai: [false, true], kick: 1 });
     let prevOwner = -1, lastEv = 0;
     for (let t = 0; t < 3000; t++) {
+      // I do nothing, so a kick-off of mine that went back would leave the ball with an idle midfielder in front of
+      // my own goal: here the kicker keeps it at the centre spot, as this test was written
+      if (st.phase === 'ready') st.ko = 0;
       step(st, [{ mx: 0, my: 0, a: 0, b: 0 }, null]);
       const o = st.ball.owner;
       if (st.ev.n !== lastEv) { lastEv = st.ev.n; if (st.ev.k === 'tackle' && o >= 0 && o < N && prevOwner >= N) won += 1; }
@@ -423,6 +431,72 @@ await test('a call: declined, unanswered, taken back, busy, and a browser withou
   await timers.advance(50);
   assert.deepEqual(await acc, { ok: false, reason: 'nolink', why: 'nortc' }, 'this browser has no WebRTC');
   assert.deepEqual(await r.done, { ok: false, reason: 'nolink', why: 'peer' }, 'the caller hears that the other end could not');
+});
+
+await test('the kick-off always goes back (2026-12-20, "킥오프시 무조건 뒤로 보내게"): whatever is pressed, the ball goes to a team-mate behind the kicker, who is steered from then on', () => {
+  for (const kick of [0, 1]) {
+    for (const press of [{ mx: 1, my: 0, a: 1, b: 0 }, { mx: 1, my: 0, a: 0, b: 1, p: 100 }, { mx: 1, my: 0, a: 0, b: 0, c: 1 }, {}]) {
+      const st = createMatchKo({ home: team(85), away: team(85), seed: 31, kick });
+      const k = kick * N;
+      const sgn = kick === 0 ? 1 : -1;
+      assert.equal(st.ball.owner, k, 'the kicker stands on the ball');
+      let n = 0;
+      // the same keys held from before the whistle to after it
+      const ins = kick === 0 ? [press, {}] : [{}, press];
+      while (st.ball.owner === k && n++ < 200) step(st, ins);
+      assert.equal(st.ball.owner, -1, 'the ball is on its way');
+      assert.ok(sgn * st.ball.vx < -5, `it goes back (${st.ball.vx.toFixed(1)})`);
+      assert.equal(st.ball.shot, -1, 'never a shot');
+      const to = st.ball.to;
+      assert.ok(to >= k && to < k + N && to !== k, 'to a team-mate');
+      assert.notEqual(st.players[to].pos, 'GK');
+      assert.ok(sgn * (st.players[to].x - st.players[k].x) < -2, 'who stands behind the kicker');
+      assert.equal(st.ctl[kick], to, 'he is the one I steer now');
+      assert.equal(st.ev.k, 'pass');
+      let m = 0;
+      while (st.ball.owner < 0 && m++ < 90) step(st, [{}, {}]);
+      assert.equal(st.ball.owner, to, 'and it reaches him');
+      assert.equal(st.score[0] + st.score[1], 0);
+    }
+  }
+  // after a goal too
+  const st = createMatchKo({ home: team(85), away: team(85), seed: 4, ai: [true, true] });
+  let backs = 0, kos = 0;
+  for (let t = 0; t < 6000 && st.phase !== 'over'; t++) {
+    const was = st.phase;
+    step(st);
+    if (was === 'ready' && st.phase === 'play') {
+      kos += 1;
+      const k = st.ball.owner;
+      const sgn = k < N ? 1 : -1;
+      for (let i = 0; i < 12 && st.ball.owner === k; i++) step(st);
+      if (st.ball.owner === -1 && sgn * st.ball.vx < 0) backs += 1;
+    }
+  }
+  assert.ok(kos >= 2, `more than one kick-off in a match (${kos})`);
+  assert.equal(backs, kos, 'every kick-off went back');
+});
+
+await test('the side that kicks off at the start is a coin toss (2026-12-20, "시작 킥오프를 진짜 랜덤으로 정하게")', async () => {
+  assert.equal(kickSide(0), 0);
+  assert.equal(kickSide(1), 1);
+  let ones = 0;
+  for (let i = 0; i < 400; i++) { const k = kickSide(); assert.ok(k === 0 || k === 1); ones += k; }
+  assert.ok(ones > 140 && ones < 260, `about half each (${ones} of 400)`);
+  // a match over the line starts with either side, and both browsers see the same kicker
+  const seen = new Set();
+  for (let i = 0; i < 24 && seen.size < 2; i++) {
+    const timers = fakeTimers();
+    const s = twoSessions(timers, { seed: 50 + i });
+    await timers.advance(400);
+    assert.ok(s.guest.last, 'the guest has a picture');
+    const o = s.guest.last.b[2];
+    assert.ok(o === 0 || o === N, `a forward stands on the ball (${o})`);
+    seen.add(o);
+    s.h.leave();
+    await timers.advance(100);
+  }
+  assert.equal(seen.size, 2, 'both sides get the kick-off over a few matches');
 });
 
 await test('OVR counts for more (2026-12-20, "능력치에 따라 차이 더 크게"): the wider slopes, and the stronger side of two computer teams wins nearly always', () => {
