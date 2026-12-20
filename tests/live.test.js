@@ -200,6 +200,8 @@ await test('the picture of a state: small, checked on arrival, mixed for the scr
   const m = mixSnap(s, s2, 0.5);
   assert.equal(m.p[0], s.p[0] + 5);
   assert.equal(mixSnap(s, { ...s2, b: [s.b[0] + 500, s.b[1], -1] }, 0.5).b[0], s.b[0] + 500, 'a jump is not slid through');
+  assert.equal(mixSnap(s, s2, 1.3).p[0], s.p[0] + 10, 'never past the later picture unless asked');
+  assert.equal(mixSnap(s, s2, 1.3, 1.35).p[0], s.p[0] + 13, 'a late picture: the movement is carried on a little');
   const r = liveResult([team(85, '231', '가'), team(85, '231', '나')], [2, 1], [[0, 0, 12], [1, 3, 40], [0, -1, 88]], 1);
   assert.deepEqual([r.gf, r.ga], [1, 2]);
   assert.deepEqual(r.scorers.map((g) => [g.team, g.name, g.minute]), [['OP', '선수0', 12], ['DT', '선수3', 40], ['OP', '자책골', 88]]);
@@ -326,7 +328,7 @@ await test('a match over the line: both start, the guest sees pictures, its pres
   assert.equal(s.guest.start.teams[1].formation, '312');
   await timers.advance(3000, 11);
   assert.ok(s.host.snaps > 60, `the host draws every tick (${s.host.snaps})`);
-  assert.ok(s.guest.snaps > 25 && s.guest.snaps < s.host.snaps, `the guest gets about half of them (${s.guest.snaps})`);
+  assert.ok(s.guest.snaps > s.host.snaps * 0.8 && s.guest.snaps <= s.host.snaps, `the guest gets nearly every one (${s.guest.snaps} of ${s.host.snaps})`);
   assert.equal(s.guest.last.ph, 'play');
   // the guest runs to the left: its steered player moves left on the host's pitch
   const c = s.guest.last.ctl[1];

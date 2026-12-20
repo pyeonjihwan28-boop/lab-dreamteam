@@ -37,12 +37,12 @@
   box-shadow: var(--shadow-2);
   touch-action: none;
 }
-.lv-pitch { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+/* two layers: the pitch is painted once and kept, only the players' layer is painted again every frame */
+.lv-pitch, .lv-actors { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+.lv-pitch { transform: translateZ(0); }
+.lv-actors { will-change: transform; transform: translateZ(0); pointer-events: none; }
 .lv-p .hl-p-sh { display: none; }           /* the sprite's own shadow would turn with the player */
 .lv-p.is-stun .lv-p-in { opacity: .55; }
-.lv-ring { animation: lv-turn 2.4s linear infinite; transform-box: fill-box; transform-origin: center; }
-@keyframes lv-turn { to { transform: rotate(360deg); } }
-.is-reduced-motion .lv-ring { animation: none; }
 
 .lv-tag {
   position: absolute;

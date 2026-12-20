@@ -7264,12 +7264,12 @@ dialog.trd-dlg.is-pick { height: min(760px, calc(100% - 32px)); }
   box-shadow: var(--shadow-2);
   touch-action: none;
 }
-.lv-pitch { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+/* two layers: the pitch is painted once and kept, only the players' layer is painted again every frame */
+.lv-pitch, .lv-actors { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+.lv-pitch { transform: translateZ(0); }
+.lv-actors { will-change: transform; transform: translateZ(0); pointer-events: none; }
 .lv-p .hl-p-sh { display: none; }           /* the sprite's own shadow would turn with the player */
 .lv-p.is-stun .lv-p-in { opacity: .55; }
-.lv-ring { animation: lv-turn 2.4s linear infinite; transform-box: fill-box; transform-origin: center; }
-@keyframes lv-turn { to { transform: rotate(360deg); } }
-.is-reduced-motion .lv-ring { animation: none; }
 
 .lv-tag {
   position: absolute;
@@ -20380,8 +20380,8 @@ __def("./live-net.js", function () {
 //   A answers:   { y: 'ans', m, sdp }                 A's WebRTC answer; the channel opens
 //   either:      { y: 'bye', m }                      "I took it back" before the channel opened
 //
-// A (who asked) is the HOST: its browser runs the simulation and sends a picture of it (live-sim snapOf) about
-// 15 times a second; B (the guest) sends what its player presses. Over the channel, as JSON lines:
+// A (who asked) is the HOST: its browser runs the simulation and sends a picture of it (live-sim snapOf) 30
+// times a second; B (the guest) sends what its player presses. Over the channel, as JSON lines:
 //   { y: 'hi', v, name, team }        guest: who it is (again and again until the match starts)
 //   { y: 'go', teams, names, len }    host: the match starts (teams = [home, away], len = its length in ticks)
 //   { y: 's', s }                     host: a picture            { y: 'in', i }   guest: its input
@@ -20686,7 +20686,7 @@ function createSession(o = {}) {
   let started = false, over = false;
   let loop = 0, dog = 0, startT = 0, hiT = 0;
   let heard = timers.now();
-  let acc = 0, lastTime = 0, sentAt = 0;
+  let acc = 0, lastTime = 0, sentAt = 0, sentIn = 0;
 
   const tx = (obj) => { try { return link.send(JSON.stringify(obj)); } catch { return false; } };
 
@@ -20718,7 +20718,8 @@ function createSession(o = {}) {
     if (!n) return;
     last = snapOf(st);
     call(o.onSnap, last);
-    if (st.tick - sentAt >= 2 || st.phase === 'over') { sentAt = st.tick; tx({ y: 's', s: last }); }
+    // every tick since 2026-12-20 (every second one at first: the guest's screen ran too far behind)
+    if (st.tick - sentAt >= 1 || st.phase === 'over') { sentAt = st.tick; tx({ y: 's', s: last }); }
     if (st.phase === 'over') {
       tx({ y: 'end', sc: last.sc, g: last.g });
       finish('full', last.sc, last.g);
@@ -20732,9 +20733,10 @@ function createSession(o = {}) {
     call(o.onStart, { teams, names, me, len });
     if (role === 'host') {
       lastTime = timers.now();
-      loop = timers.setInterval(hostTick, Math.round(1000 / TICK_HZ));
+      // asked twice as often as it steps: a tick then happens close to its time, whatever the timer's jitter
+      loop = timers.setInterval(hostTick, Math.round(500 / TICK_HZ));
     } else {
-      loop = timers.setInterval(() => { tx({ y: 'in', i: input }); }, 66);
+      loop = timers.setInterval(() => { sentIn = timers.now(); tx({ y: 'in', i: input }); }, 50);
     }
   }
 
@@ -20787,8 +20789,11 @@ function createSession(o = {}) {
     setInput(i) {
       const next = readInputMsg(i);
       const press = next.a !== input.a || next.b !== input.b;
+      const turned = Math.abs(next.mx - input.mx) + Math.abs(next.my - input.my) > 0.05;
       input = next;
-      if (press && role === 'guest' && started && !over) tx({ y: 'in', i: input });   // a press goes at once
+      if (role !== 'guest' || !started || over) return;
+      // a press goes at once; so does a new direction, but not more often than every 25 ms (a stick moves all the time)
+      if (press || (turned && timers.now() - sentIn >= 25)) { sentIn = timers.now(); tx({ y: 'in', i: input }); }
     },
     leave() { if (over) return; tx({ y: 'bye' }); finish('quit'); },
     destroy() { if (over) return; tx({ y: 'bye' }); o.onEnd = null; finish('quit'); },
@@ -21444,11 +21449,14 @@ function readSnap(raw) {
   }
 }
 
-/** The picture between two pictures (u = 0..1), for a smooth screen; the later one's words. */
-function mixSnap(a, b, u) {
+/**
+ * The picture between two pictures (u = 0..1), for a smooth screen; the later one's words. With max > 1 the
+ * movement from a to b may be carried on past b (u up to max), for a moment when the next picture is late.
+ */
+function mixSnap(a, b, u, max = 1) {
   if (!a) return b;
   if (!b) return a;
-  const t = clamp(u, 0, 1);
+  const t = clamp(u, 0, Math.max(1, Number(max) || 1));
   const mix = (x, y) => x + (y - x) * t;
   // a jump (a kick-off puts everybody back) is not slid through
   const jump = Math.abs(b.b[0] - a.b[0]) > 150 || Math.abs(b.b[1] - a.b[1]) > 150;
@@ -22328,7 +22336,7 @@ __def("./version.js", function () {
 'use strict';
 // version.js - written by tools/stamp-version.mjs; do not edit by hand. The version of the files in game/
 // (update.js compares it with version.json on the server).
-const VERSION = 'd343967a23ae';
+const VERSION = '7b2b4630340f';
 
 return { VERSION };
 });
@@ -22514,13 +22522,14 @@ const { icon } = __req("./art.js");
 const { playerSVG, trimOf } = __req("./highlight.js");
 const { onDuelLine, sendDuelLine } = __req("./hub.js");
 const { createCalls, createSession } = __req("./live-net.js");
-const { FIELD, N, mixSnap, minuteOf, liveResult, cleanLabel } = __req("./live-sim.js");
+const { FIELD, N, TICK_HZ, mixSnap, minuteOf, liveResult, cleanLabel } = __req("./live-sim.js");
 
 const ic = (name, size = 20) => icon(name, { size });
 const KITS = ['#ffffff', '#ff5a36'];
 const VIEW = { x: -5, y: -3, w: 115, h: 74 };
 const SPRITE = 0.85;                // the highlight's player drawing, at this size on the whole pitch
-const DELAY = { host: 45, guest: 120 };   // how far behind the newest picture the screen runs (ms)
+const DELAY = { host: 40, guest: 70 };    // how far behind the newest picture the screen runs (ms; 45 and 120 at first)
+const AHEAD = 1.35;                     // a late picture: the movement is carried on this far past the newest one
 
 let calls = null;
 
@@ -22601,6 +22610,11 @@ async function inviteDuel(app, { rival, at }) {
 
 /* ------------------------------------------------------------------ the pitch */
 
+/**
+ * Two drawings over each other: the pitch, which never changes (the browser keeps it as a picture), and the
+ * players, the ball and my ring, which move every frame. One drawing for both made the whole pitch be painted
+ * again 60 times a second (the user's "렉이 좀 걸림", 2026-12-20).
+ */
 function pitchSVG() {
   const stripes = [];
   for (let i = 0; i < 10; i++) stripes.push(`<rect x="${i * 10.5}" y="0" width="10.5" height="${FIELD.h}" fill="${i % 2 ? '#2b8e45' : '#25803d'}"/>`);
@@ -22624,6 +22638,7 @@ function pitchSVG() {
     </g>
     <circle cx="${FIELD.w / 2}" cy="${FIELD.h / 2}" r=".7" fill="#f4fff6"/><circle cx="11" cy="${FIELD.h / 2}" r=".6" fill="#f4fff6"/><circle cx="${FIELD.w - 11}" cy="${FIELD.h / 2}" r=".6" fill="#f4fff6"/>
     ${goal(0, -1)}${goal(FIELD.w, 1)}
+  </svg><svg class="lv-actors" xmlns="http://www.w3.org/2000/svg" viewBox="${VIEW.x} ${VIEW.y} ${VIEW.w} ${VIEW.h}" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false">
     <circle class="lv-ring" r="3" fill="none" stroke="#ffd23f" stroke-width=".5" stroke-dasharray="1.6 1" opacity="0"/>
     <g class="lv-players">${players.join('')}</g>
     <ellipse class="lv-ball-sh" rx="1" ry=".65" fill="#000" opacity=".4"/>
@@ -22651,6 +22666,7 @@ class LiveScreen {
     this.stick = { mx: 0, my: 0, id: null };
     this.press = { a: 0, b: 0 };
     this.snaps = [];          // [{ s, at }] the newest pictures
+    this.off = null;          // my clock minus the match's clock (ms), from the quickest arrivals
     this.shown = null;
     this.ang = new Array(N * 2).fill(0);
     this.prev = null;
@@ -22705,7 +22721,7 @@ class LiveScreen {
       </div>
       <p class="lv-help" id="lv-help">이동 <b>방향키</b> 또는 <b>W A S D</b> · <b>스페이스</b> 짧게 누르면 패스, 길게 누르면 슛, 공이 없을 때는 태클. 공을 가진 선수, 공에 가장 가까운 선수를 내가 움직여요${half ? '. 베스트 XI라서 보상과 트로피가 절반이에요' : ''}.</p>
     </div>`;
-    const svg = this.$('.lv-pitch');
+    const svg = this.$('.lv-actors');
     this.nodes = Array.from(svg.querySelectorAll('.lv-p'));
     this.inner = this.nodes.map((g) => g.querySelector('.lv-p-in'));
     this.ballEl = svg.querySelector('.lv-ball');
@@ -22810,7 +22826,15 @@ class LiveScreen {
   }
 
   onSnap(s) {
-    const at = this.win.performance && typeof this.win.performance.now === 'function' ? this.win.performance.now() : Date.now();
+    // When a picture is shown is decided by its tick, not by the moment it arrived: ticks are exactly 1 / TICK_HZ
+    // apart, arrivals are not (a timer that fires late, two ticks in one turn, the network). `off` follows the
+    // quickest arrivals, so the players move evenly (the user's "움직임 더 부드럽게", 2026-12-20).
+    const arrive = this.win.performance && typeof this.win.performance.now === 'function' ? this.win.performance.now() : Date.now();
+    const ideal = (s.n * 1000) / TICK_HZ;
+    const cand = arrive - ideal;
+    this.off = this.off === null || Math.abs(cand - this.off) > 400 ? cand : Math.min(cand, this.off + 0.4);
+    const at = ideal + this.off;
+    if (this.snaps.length && at <= this.snaps[this.snaps.length - 1].at) return;   // an old picture
     this.snaps.push({ s, at });
     if (this.snaps.length > 6) this.snaps.shift();
     if (s.e[0] !== this.lastEv) {
@@ -22831,13 +22855,18 @@ class LiveScreen {
   frame() {
     if (!this.snaps.length || !this.root.isConnected) return;
     const now = (this.win.performance && typeof this.win.performance.now === 'function' ? this.win.performance.now() : Date.now()) - DELAY[this.role];
-    let a = this.snaps[0], b = this.snaps[this.snaps.length - 1];
-    for (let i = 0; i < this.snaps.length - 1; i++) {
+    const n = this.snaps.length;
+    let a = this.snaps[0], b = this.snaps[n - 1];
+    for (let i = 0; i < n - 1; i++) {
       if (this.snaps[i].at <= now && this.snaps[i + 1].at >= now) { a = this.snaps[i]; b = this.snaps[i + 1]; break; }
     }
     let s;
-    if (now >= b.at || !this.raf) s = b.s;
-    else if (now <= a.at) s = a.s;
+    if (!this.raf || n < 2) s = b.s;
+    else if (now >= b.at) {
+      // the next picture is late: go on a little along the last movement instead of standing still
+      a = this.snaps[n - 2];
+      s = b.s.ph === 'play' ? mixSnap(a.s, b.s, Math.min(AHEAD, (now - a.at) / Math.max(1, b.at - a.at)), AHEAD) : b.s;
+    } else if (now <= a.at) s = a.s;
     else s = mixSnap(a.s, b.s, (now - a.at) / Math.max(1, b.at - a.at));
     this.paint(s);
   }
@@ -22851,7 +22880,7 @@ class LiveScreen {
         if (Math.hypot(dx, dy) > 0.03) {
           const want = (Math.atan2(dy, dx) * 180) / Math.PI + 90;
           const d = ((((want - this.ang[i]) % 360) + 540) % 360) - 180;
-          this.ang[i] += d * 0.35;
+          this.ang[i] += d * 0.25;
         }
       } else {
         this.ang[i] = i < N ? 90 : -90;

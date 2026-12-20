@@ -10,8 +10,8 @@
 //   A answers:   { y: 'ans', m, sdp }                 A's WebRTC answer; the channel opens
 //   either:      { y: 'bye', m }                      "I took it back" before the channel opened
 //
-// A (who asked) is the HOST: its browser runs the simulation and sends a picture of it (live-sim snapOf) about
-// 15 times a second; B (the guest) sends what its player presses. Over the channel, as JSON lines:
+// A (who asked) is the HOST: its browser runs the simulation and sends a picture of it (live-sim snapOf) 30
+// times a second; B (the guest) sends what its player presses. Over the channel, as JSON lines:
 //   { y: 'hi', v, name, team }        guest: who it is (again and again until the match starts)
 //   { y: 'go', teams, names, len }    host: the match starts (teams = [home, away], len = its length in ticks)
 //   { y: 's', s }                     host: a picture            { y: 'in', i }   guest: its input
@@ -316,7 +316,7 @@ export function createSession(o = {}) {
   let started = false, over = false;
   let loop = 0, dog = 0, startT = 0, hiT = 0;
   let heard = timers.now();
-  let acc = 0, lastTime = 0, sentAt = 0;
+  let acc = 0, lastTime = 0, sentAt = 0, sentIn = 0;
 
   const tx = (obj) => { try { return link.send(JSON.stringify(obj)); } catch { return false; } };
 
@@ -348,7 +348,8 @@ export function createSession(o = {}) {
     if (!n) return;
     last = snapOf(st);
     call(o.onSnap, last);
-    if (st.tick - sentAt >= 2 || st.phase === 'over') { sentAt = st.tick; tx({ y: 's', s: last }); }
+    // every tick since 2026-12-20 (every second one at first: the guest's screen ran too far behind)
+    if (st.tick - sentAt >= 1 || st.phase === 'over') { sentAt = st.tick; tx({ y: 's', s: last }); }
     if (st.phase === 'over') {
       tx({ y: 'end', sc: last.sc, g: last.g });
       finish('full', last.sc, last.g);
@@ -362,9 +363,10 @@ export function createSession(o = {}) {
     call(o.onStart, { teams, names, me, len });
     if (role === 'host') {
       lastTime = timers.now();
-      loop = timers.setInterval(hostTick, Math.round(1000 / TICK_HZ));
+      // asked twice as often as it steps: a tick then happens close to its time, whatever the timer's jitter
+      loop = timers.setInterval(hostTick, Math.round(500 / TICK_HZ));
     } else {
-      loop = timers.setInterval(() => { tx({ y: 'in', i: input }); }, 66);
+      loop = timers.setInterval(() => { sentIn = timers.now(); tx({ y: 'in', i: input }); }, 50);
     }
   }
 
@@ -417,8 +419,11 @@ export function createSession(o = {}) {
     setInput(i) {
       const next = readInputMsg(i);
       const press = next.a !== input.a || next.b !== input.b;
+      const turned = Math.abs(next.mx - input.mx) + Math.abs(next.my - input.my) > 0.05;
       input = next;
-      if (press && role === 'guest' && started && !over) tx({ y: 'in', i: input });   // a press goes at once
+      if (role !== 'guest' || !started || over) return;
+      // a press goes at once; so does a new direction, but not more often than every 25 ms (a stick moves all the time)
+      if (press || (turned && timers.now() - sentIn >= 25)) { sentIn = timers.now(); tx({ y: 'in', i: input }); }
     },
     leave() { if (over) return; tx({ y: 'bye' }); finish('quit'); },
     destroy() { if (over) return; tx({ y: 'bye' }); o.onEnd = null; finish('quit'); },

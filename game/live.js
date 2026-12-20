@@ -26,13 +26,14 @@ import { icon } from './art.js';
 import { playerSVG, trimOf } from './highlight.js';
 import { onDuelLine, sendDuelLine } from './hub.js';
 import { createCalls, createSession } from './live-net.js';
-import { FIELD, N, mixSnap, minuteOf, liveResult, cleanLabel } from './live-sim.js';
+import { FIELD, N, TICK_HZ, mixSnap, minuteOf, liveResult, cleanLabel } from './live-sim.js';
 
 const ic = (name, size = 20) => icon(name, { size });
 const KITS = ['#ffffff', '#ff5a36'];
 const VIEW = { x: -5, y: -3, w: 115, h: 74 };
 const SPRITE = 0.85;                // the highlight's player drawing, at this size on the whole pitch
-const DELAY = { host: 45, guest: 120 };   // how far behind the newest picture the screen runs (ms)
+const DELAY = { host: 40, guest: 70 };    // how far behind the newest picture the screen runs (ms; 45 and 120 at first)
+const AHEAD = 1.35;                     // a late picture: the movement is carried on this far past the newest one
 
 let calls = null;
 
@@ -113,6 +114,11 @@ export async function inviteDuel(app, { rival, at }) {
 
 /* ------------------------------------------------------------------ the pitch */
 
+/**
+ * Two drawings over each other: the pitch, which never changes (the browser keeps it as a picture), and the
+ * players, the ball and my ring, which move every frame. One drawing for both made the whole pitch be painted
+ * again 60 times a second (the user's "렉이 좀 걸림", 2026-12-20).
+ */
 export function pitchSVG() {
   const stripes = [];
   for (let i = 0; i < 10; i++) stripes.push(`<rect x="${i * 10.5}" y="0" width="10.5" height="${FIELD.h}" fill="${i % 2 ? '#2b8e45' : '#25803d'}"/>`);
@@ -136,6 +142,7 @@ export function pitchSVG() {
     </g>
     <circle cx="${FIELD.w / 2}" cy="${FIELD.h / 2}" r=".7" fill="#f4fff6"/><circle cx="11" cy="${FIELD.h / 2}" r=".6" fill="#f4fff6"/><circle cx="${FIELD.w - 11}" cy="${FIELD.h / 2}" r=".6" fill="#f4fff6"/>
     ${goal(0, -1)}${goal(FIELD.w, 1)}
+  </svg><svg class="lv-actors" xmlns="http://www.w3.org/2000/svg" viewBox="${VIEW.x} ${VIEW.y} ${VIEW.w} ${VIEW.h}" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false">
     <circle class="lv-ring" r="3" fill="none" stroke="#ffd23f" stroke-width=".5" stroke-dasharray="1.6 1" opacity="0"/>
     <g class="lv-players">${players.join('')}</g>
     <ellipse class="lv-ball-sh" rx="1" ry=".65" fill="#000" opacity=".4"/>
@@ -163,6 +170,7 @@ class LiveScreen {
     this.stick = { mx: 0, my: 0, id: null };
     this.press = { a: 0, b: 0 };
     this.snaps = [];          // [{ s, at }] the newest pictures
+    this.off = null;          // my clock minus the match's clock (ms), from the quickest arrivals
     this.shown = null;
     this.ang = new Array(N * 2).fill(0);
     this.prev = null;
@@ -217,7 +225,7 @@ class LiveScreen {
       </div>
       <p class="lv-help" id="lv-help">이동 <b>방향키</b> 또는 <b>W A S D</b> · <b>스페이스</b> 짧게 누르면 패스, 길게 누르면 슛, 공이 없을 때는 태클. 공을 가진 선수, 공에 가장 가까운 선수를 내가 움직여요${half ? '. 베스트 XI라서 보상과 트로피가 절반이에요' : ''}.</p>
     </div>`;
-    const svg = this.$('.lv-pitch');
+    const svg = this.$('.lv-actors');
     this.nodes = Array.from(svg.querySelectorAll('.lv-p'));
     this.inner = this.nodes.map((g) => g.querySelector('.lv-p-in'));
     this.ballEl = svg.querySelector('.lv-ball');
@@ -322,7 +330,15 @@ class LiveScreen {
   }
 
   onSnap(s) {
-    const at = this.win.performance && typeof this.win.performance.now === 'function' ? this.win.performance.now() : Date.now();
+    // When a picture is shown is decided by its tick, not by the moment it arrived: ticks are exactly 1 / TICK_HZ
+    // apart, arrivals are not (a timer that fires late, two ticks in one turn, the network). `off` follows the
+    // quickest arrivals, so the players move evenly (the user's "움직임 더 부드럽게", 2026-12-20).
+    const arrive = this.win.performance && typeof this.win.performance.now === 'function' ? this.win.performance.now() : Date.now();
+    const ideal = (s.n * 1000) / TICK_HZ;
+    const cand = arrive - ideal;
+    this.off = this.off === null || Math.abs(cand - this.off) > 400 ? cand : Math.min(cand, this.off + 0.4);
+    const at = ideal + this.off;
+    if (this.snaps.length && at <= this.snaps[this.snaps.length - 1].at) return;   // an old picture
     this.snaps.push({ s, at });
     if (this.snaps.length > 6) this.snaps.shift();
     if (s.e[0] !== this.lastEv) {
@@ -343,13 +359,18 @@ class LiveScreen {
   frame() {
     if (!this.snaps.length || !this.root.isConnected) return;
     const now = (this.win.performance && typeof this.win.performance.now === 'function' ? this.win.performance.now() : Date.now()) - DELAY[this.role];
-    let a = this.snaps[0], b = this.snaps[this.snaps.length - 1];
-    for (let i = 0; i < this.snaps.length - 1; i++) {
+    const n = this.snaps.length;
+    let a = this.snaps[0], b = this.snaps[n - 1];
+    for (let i = 0; i < n - 1; i++) {
       if (this.snaps[i].at <= now && this.snaps[i + 1].at >= now) { a = this.snaps[i]; b = this.snaps[i + 1]; break; }
     }
     let s;
-    if (now >= b.at || !this.raf) s = b.s;
-    else if (now <= a.at) s = a.s;
+    if (!this.raf || n < 2) s = b.s;
+    else if (now >= b.at) {
+      // the next picture is late: go on a little along the last movement instead of standing still
+      a = this.snaps[n - 2];
+      s = b.s.ph === 'play' ? mixSnap(a.s, b.s, Math.min(AHEAD, (now - a.at) / Math.max(1, b.at - a.at)), AHEAD) : b.s;
+    } else if (now <= a.at) s = a.s;
     else s = mixSnap(a.s, b.s, (now - a.at) / Math.max(1, b.at - a.at));
     this.paint(s);
   }
@@ -363,7 +384,7 @@ class LiveScreen {
         if (Math.hypot(dx, dy) > 0.03) {
           const want = (Math.atan2(dy, dx) * 180) / Math.PI + 90;
           const d = ((((want - this.ang[i]) % 360) + 540) % 360) - 180;
-          this.ang[i] += d * 0.35;
+          this.ang[i] += d * 0.25;
         }
       } else {
         this.ang[i] = i < N ? 90 : -90;

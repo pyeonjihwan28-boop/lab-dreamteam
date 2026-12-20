@@ -843,6 +843,11 @@ the bonus penalty, `#st-pk-0/1/2` 왼쪽 / 가운데 / 오른쪽); every kick is
   (`go('stadium', { tab: 'online', shown })`). Leaving in the middle (the back button, another screen) is a defeat
   by at least 0:3 and a win for the other; a line that breaks ends the match at the score so far; a game closed in
   the middle finds the match settled as a 0:3 defeat the next time it opens (`league.forfeitLiveDuel`).
+- **Smoothness** (the user's "렉이 좀 걸림", "움직임 더 부드럽게", 2026-12-20): the host sends a picture every tick (30 a
+  second; every second tick at first), asks its timer twice per tick, and the guest sends a new direction at once.
+  The screen (`live.js`) is two SVG layers (the pitch, painted once; the players and the ball, painted every frame),
+  shows each picture at the time its tick says (not when it arrived), runs 40 ms (host) / 70 ms (guest) behind the
+  newest one and carries the movement on a little (`AHEAD`) when the next picture is late.
 - New view id `live` (`app.js VIEW_IDS`), new files `live-sim.js`, `live-net.js`, `live.js`, `live.css`,
   `tests/live.test.js`. Nobody has seen the match in a real browser or over a real network yet: the simulation, the
   protocol and the screen were run in node and jsdom with a stand-in for WebRTC.

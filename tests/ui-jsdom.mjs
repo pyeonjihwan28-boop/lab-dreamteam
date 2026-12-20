@@ -1348,17 +1348,17 @@ check('직접 조작 온라인 대전: an invitation is declined, then accepted;
   await b.dialogOk();
   await until(() => a.view() === 'live' && b.view() === 'live', 4000, 'both are in the match');
   await until(() => /지환 \(나\)/.test(a.$('#lv-n0').textContent) && /상대 \(나\)/.test(b.$('#lv-n1').textContent), 3000, 'the match started on both');
-  assert.equal(a.d.querySelectorAll('.lv-pitch .lv-p').length, 14);
+  assert.equal(a.d.querySelectorAll('.lv-actors .lv-p').length, 14);
   assert.match(b.$('#lv-n0').textContent, /^지환$/);
   assert.ok(a.stored().league.dl && b.stored().league.dl, 'the match counts from the kick-off');
   // I run to the right: my steered player moves
-  await until(() => a.$('.lv-pitch .lv-p[data-i="0"]').getAttribute('transform'), 3000, 'the first picture is drawn');
-  const x0 = Number(/translate\(([-\d.]+)/.exec(a.$('.lv-pitch .lv-p[data-i="0"]').getAttribute('transform'))[1]);
+  await until(() => a.$('.lv-actors .lv-p[data-i="0"]').getAttribute('transform'), 3000, 'the first picture is drawn');
+  const x0 = Number(/translate\(([-\d.]+)/.exec(a.$('.lv-actors .lv-p[data-i="0"]').getAttribute('transform'))[1]);
   a.d.dispatchEvent(new a.w.KeyboardEvent('keydown', { code: 'ArrowRight', bubbles: true, cancelable: true }));
   await sleep(1900);
-  const x1 = Number(/translate\(([-\d.]+)/.exec(a.$('.lv-pitch .lv-p[data-i="0"]').getAttribute('transform'))[1]);
+  const x1 = Number(/translate\(([-\d.]+)/.exec(a.$('.lv-actors .lv-p[data-i="0"]').getAttribute('transform'))[1]);
   assert.ok(x1 > x0 + 1.5, `my forward ran to the right on my screen (${x0} -> ${x1})`);
-  const bx = Number(/translate\(([-\d.]+)/.exec(b.$('.lv-pitch .lv-p[data-i="0"]').getAttribute('transform'))[1]);
+  const bx = Number(/translate\(([-\d.]+)/.exec(b.$('.lv-actors .lv-p[data-i="0"]').getAttribute('transform'))[1]);
   assert.ok(bx > x0 + 1, `and on the other browser's screen (${bx})`);
   a.d.dispatchEvent(new a.w.KeyboardEvent('keyup', { code: 'ArrowRight', bubbles: true, cancelable: true }));
   // space does the rest: a short press (pass or tackle) and a held one (shot) are taken without a problem

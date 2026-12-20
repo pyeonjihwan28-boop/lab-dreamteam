@@ -640,11 +640,14 @@ export function readSnap(raw) {
   }
 }
 
-/** The picture between two pictures (u = 0..1), for a smooth screen; the later one's words. */
-export function mixSnap(a, b, u) {
+/**
+ * The picture between two pictures (u = 0..1), for a smooth screen; the later one's words. With max > 1 the
+ * movement from a to b may be carried on past b (u up to max), for a moment when the next picture is late.
+ */
+export function mixSnap(a, b, u, max = 1) {
   if (!a) return b;
   if (!b) return a;
-  const t = clamp(u, 0, 1);
+  const t = clamp(u, 0, Math.max(1, Number(max) || 1));
   const mix = (x, y) => x + (y - x) * t;
   // a jump (a kick-off puts everybody back) is not slid through
   const jump = Math.abs(b.b[0] - a.b[0]) > 150 || Math.abs(b.b[1] - a.b[1]) > 150;
