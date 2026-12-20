@@ -211,7 +211,8 @@ export const DRAFT_TIPS = Object.freeze([
   '로비로 나가도 진행 중인 드래프트는 그대로 남아 있어요.',
   '남는 카드는 거래소에서 코인으로 팔 수 있어요.',
 ]);
-export const DRAFT_TIP_MS = 7000;
+/** 7 s at first; 3 s at the user's "7초보다 훨씬 짧게" (2026-12-21). */
+export const DRAFT_TIP_MS = 3000;
 
 const Q_LAB = '<div class="dr-ri dr-ri-q"><span class="dr-qmark" aria-hidden="true">?</span><b>연구실</b></div>';
 const Q_ED = '<div class="dr-ri dr-ri-q"><b>경기</b><span class="dr-rt dr-rt-q">?</span></div>';

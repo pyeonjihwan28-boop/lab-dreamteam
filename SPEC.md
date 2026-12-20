@@ -2151,7 +2151,9 @@ export function openFormationPicker(app)   // modal with the 4 formations (FORMA
   shows "페널티킥 실패 −56" and the total after it.
 - 팁 in the draft (the user's "여기 밑에 빈공간에 여러 TIP도 바뀌면서 나오게", 2026-12-21): under the in-draft
   panel's button row a box `#dr-tip` (a button: TIP, the hint `#dr-tip-t`, "3 / 16") shows one of
-  `draft.js DRAFT_TIPS` at a time, starting at a random one, the next every `DRAFT_TIP_MS` (7 s) and at a press.
+  `draft.js DRAFT_TIPS` at a time, starting at a random one, the next every `DRAFT_TIP_MS` (3 s since the user's
+  "7초보다 훨씬 짧게"; 7 s at first) and at a press. It stands out (the user's "더 잘보이게"): a green frame and
+  tint, 17 px bold words, a bar under them that runs out as the next tip comes.
   Every tip states something the game really does; change a tip when its rule changes.
 - Penalty (`app.dialog` with `goalSceneSVG`): "골을 넣으면 이번 드래프트 코인이 2배, 실패하면 절반!"; buttons
   `#pk-0 #pk-1 #pk-2` 왼쪽 / 가운데 / 오른쪽 → `logic.penalty` → ball and keeper move (~0.9 s) →

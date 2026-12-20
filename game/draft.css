@@ -688,23 +688,33 @@
 .dr-foot .btn-ghost:hover { background: #3e3e3e; color: var(--dr-paper); box-shadow: none; }
 .dr-foot .dr-abandon.btn-ghost { background: var(--danger, #f3727f); color: #000; box-shadow: none; }
 .dr-foot .dr-abandon.btn-ghost:hover { background: #f58b96; color: #000; box-shadow: none; }
-/* 팁 (draft.js DRAFT_TIPS): one hint at a time under the panel's buttons; a press shows the next */
+/* 팁 (draft.js DRAFT_TIPS): one hint at a time under the panel's buttons; a press shows the next. Made to stand
+   out at the user's "더 잘보이게" (2026-12-21): a green frame and tint, larger words, a time bar under them. */
 .dr-tip {
-  display: flex; align-items: center; gap: 12px;
-  width: 100%; min-height: 64px; margin: 0; padding: 12px 14px;
-  border: 0; border-radius: 12px; background: var(--dr-panel); color: var(--dr-paper);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .08);
+  position: relative; overflow: hidden;
+  display: flex; align-items: center; gap: 14px;
+  width: 100%; min-height: 84px; margin: 0; padding: 16px 18px 20px;
+  border: 0; border-radius: 14px; color: var(--dr-paper);
+  background: linear-gradient(135deg, rgba(30, 215, 96, .2), rgba(30, 215, 96, .07) 60%), var(--dr-panel);
+  box-shadow: inset 0 0 0 2px var(--dr-green), 0 8px 20px rgba(0, 0, 0, .35);
   font: inherit; text-align: left; cursor: pointer;
 }
-.dr-tip:hover { background: #1f1f1f; }
-.dr-tip:focus-visible { outline: 2px solid var(--dr-green); outline-offset: 2px; }
-.dr-tip-k { flex: none; padding: 4px 10px; border-radius: 99px; background: var(--dr-green); color: #121212; font: 900 13px/1.2 var(--dr-fd, var(--dr-fb)); letter-spacing: .08em; }
-.dr-tip-t { flex: 1 1 auto; min-width: 0; color: var(--dr-paper); font: 700 14px/1.5 var(--dr-fb); }
-.dr-tip-n { flex: none; color: var(--dr-muted); font: 700 13px/1 var(--dr-fb); white-space: nowrap; }
+.dr-tip:hover { background: linear-gradient(135deg, rgba(30, 215, 96, .28), rgba(30, 215, 96, .1) 60%), var(--dr-panel); }
+.dr-tip:focus-visible { outline: 2px solid var(--dr-paper); outline-offset: 2px; }
+.dr-tip-k { flex: none; padding: 7px 14px; border-radius: 99px; background: var(--dr-green); color: #121212; font: 900 16px/1.1 var(--dr-fd); letter-spacing: .1em; }
+.dr-tip-t { flex: 1 1 auto; min-width: 0; color: var(--dr-paper); font: 800 17px/1.45 var(--dr-fb); }
+.dr-tip-n { flex: none; color: var(--dr-paper); opacity: .75; font: 700 13px/1 var(--dr-fb); white-space: nowrap; }
+.dr-tip::after { content: ''; position: absolute; left: 0; bottom: 0; width: 100%; height: 4px; background: var(--dr-green); transform-origin: 0 50%; }
+@container drp (max-width: 420px) { .dr-tip-t { font-size: 15px; } .dr-tip-n { display: none; } }
 @media (prefers-reduced-motion: no-preference) {
-  .dr-tip.is-new .dr-tip-t { animation: dr-tip-in .4s ease both; }
+  .dr-tip.is-new .dr-tip-t { animation: dr-tip-in .32s ease both; }
+  .dr-tip::after { animation: dr-tip-bar 3s linear infinite; }
+  .dr-tip.is-new::after { animation-name: dr-tip-bar2; }
 }
-@keyframes dr-tip-in { from { opacity: 0; translate: 0 6px; } to { opacity: 1; translate: 0 0; } }
+@keyframes dr-tip-in { from { opacity: 0; translate: 0 8px; } to { opacity: 1; translate: 0 0; } }
+/* the bar runs out as the next tip comes (two names so that a new tip starts it again) */
+@keyframes dr-tip-bar { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+@keyframes dr-tip-bar2 { from { transform: scaleX(1); } to { transform: scaleX(0); } }
 .dr-legend {
   display: flex;
   flex-wrap: wrap;
