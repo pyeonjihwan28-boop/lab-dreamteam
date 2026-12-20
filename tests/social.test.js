@@ -350,6 +350,18 @@ test('배경음: starts after the first touch, follows the setting and the tab, 
   assert.equal(by.state(), 'none');
   y.listeners.keydown();
   assert.equal(y.made.length, 1, 'asked for once');
+  assert.deepEqual(y.made[0].src, 'bgm.mp3.mp3', 'both names were tried, the second one last');
+  // an emptied bgm.mp3 beside the real song under its double ending (a Windows upload): the second name plays
+  const w = mkWin();
+  const realPlay = w.win.Audio.prototype.play;
+  w.win.Audio.prototype.play = function () {
+    if (this.src === 'bgm.mp3') { const e = new Error('NotSupportedError'); e.name = 'NotSupportedError'; if (this.ev.error) this.ev.error(); return Promise.reject(e); }
+    return realPlay.call(this);
+  };
+  const bw = startBgm({ win: w.win });
+  w.listeners.pointerdown();
+  await tick(5);
+  assert.deepEqual([bw.state(), w.made.length, w.made[0].src], ['playing', 1, 'bgm.mp3.mp3']);
   // the browser wants another gesture: asked again at the next one
   const z = mkWin({ fail: 'NotAllowedError' });
   const bz = startBgm({ win: z.win });

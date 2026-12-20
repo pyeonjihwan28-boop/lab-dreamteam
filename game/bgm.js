@@ -6,10 +6,17 @@
 // the file there is no music and nothing else changes.
 // - Browsers start sound only after the player has touched the page: the first press or key starts it.
 // - 설정 > 배경음 turns it off and on (save.settings.music); a hidden tab pauses it.
-// - A file that is not there (or cannot be played) is asked for once per page and then left alone.
+// - A file that is not there (or cannot be played) is asked for once per page and then left alone; "bgm.mp3.mp3"
+//   is tried after "bgm.mp3" (BGM_FILES).
 // No DOM of its own beyond the Audio element.
 
 export const BGM_FILE = 'bgm.mp3';
+/**
+ * The names tried in turn. Windows hides a file's ending, so a song renamed to "bgm.mp3" there is often really
+ * "bgm.mp3.mp3" once uploaded, and renaming it on GitHub's website empties it (the user's "노래 안나오는 문제",
+ * 2026-12-20: the repo held a 2-byte bgm.mp3). The second name makes such an upload play as it is.
+ */
+export const BGM_FILES = Object.freeze([BGM_FILE, 'bgm.mp3.mp3']);
 export const BGM_VOLUME = 0.3;
 
 /**
@@ -20,7 +27,8 @@ export const BGM_VOLUME = 0.3;
 export function startBgm(o = {}) {
   const win = o.win || null;
   const wanted = typeof o.wanted === 'function' ? o.wanted : () => true;
-  const src = typeof o.src === 'string' ? o.src : BGM_FILE;
+  const sources = typeof o.src === 'string' ? [o.src] : BGM_FILES.slice();
+  let idx = 0;
   let audio = null;
   let state = 'idle';
   let touched = false;
@@ -35,15 +43,25 @@ export function startBgm(o = {}) {
       audio.loop = true;
       audio.preload = 'none';
       audio.volume = Math.min(1, Math.max(0, Number(o.volume) >= 0 ? Number(o.volume) : BGM_VOLUME));
-      audio.addEventListener('error', () => { state = 'none'; });
+      audio.addEventListener('error', () => { failed(idx); });
       audio.addEventListener('playing', () => { if (state !== 'none') state = 'playing'; });
       audio.addEventListener('pause', () => { if (state === 'playing') state = 'paused'; });
-      audio.src = src;
+      audio.src = sources[idx];
     } catch {
       audio = null;
       state = 'none';
     }
     return audio;
+  }
+
+  // The file asked for as number `at` cannot be played: the next name is tried, and after the last one the music
+  // is left alone for this page. (An error event and a refused play() may both report the same file: once.)
+  function failed(at) {
+    if (at !== idx || state === 'none') return;
+    idx += 1;
+    if (idx >= sources.length || !audio) { state = 'none'; return; }
+    try { audio.src = sources[idx]; } catch { state = 'none'; return; }
+    sync();
   }
 
   function sync() {
@@ -56,13 +74,14 @@ export function startBgm(o = {}) {
     }
     const a = make();
     if (!a || !a.paused) return;
+    const at = idx;
     try {
       const p = a.play();
       if (p && typeof p.catch === 'function') {
         p.catch((e) => {
           // NotAllowedError: the browser wants another gesture (asked again at the next one); anything else: no file
           const name = e && e.name ? String(e.name) : '';
-          if (name !== 'NotAllowedError' && name !== 'AbortError') state = 'none';
+          if (name !== 'NotAllowedError' && name !== 'AbortError') failed(at);
         });
       }
     } catch {
