@@ -826,6 +826,8 @@
 .mt-bx-claim-c { display: inline-flex; align-items: center; font: 900 17px/1 var(--mt-fn); color: var(--mt-gold); }
 .mt-bx-acts .btn { gap: 8px; }
 .mt-bx-copy { min-height: 48px; }
+/* the saved picture, shown in a dialog when the page cannot save a file itself */
+.bx-shot { display: block; width: 100%; height: auto; margin: 0 0 12px; border-radius: 8px; box-shadow: rgba(0, 0, 0, .5) 0 8px 24px; }
 .mt-swap-cur { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 0 14px; color: var(--mt-muted); font: 700 13px/1.5 var(--mt-fb); }
 .mt-swap-cur b { color: var(--mt-ink); }
 .mt-swap-cur-t { flex: 1 1 170px; min-width: 0; }

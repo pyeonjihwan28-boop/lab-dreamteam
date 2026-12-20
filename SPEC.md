@@ -658,6 +658,12 @@ and its 카드 선택권 3장). Where the text below says 119, read 117.
   enhanced OVR, and the header has the 베스트 XI's numbers, which may pass 99). The band's
   `#bx-copy` "베스트 XI 복사" (`[data-act="bx-copy"]`) calls `app.copy(text)` inside the click
   handler (clipboard fallback per §2).
+  **2026-12-20 ("이거 대신에 이미지로 저장으로"):** the button is now `#bx-save` "이미지로 저장" (`[data-act="bx-save"]`).
+  `share-image.js` paints the 베스트 XI on a 1080 x 1350 canvas with the 2D API only (`bestXIPicture(save, now)` is
+  the plain data, `drawBestXI(ctx, model)` the painter) and `saveBestXIImage(app)` saves the PNG: on a claude.ai
+  page through the platform's `downloads` capability (declared on the artifact; the frame refuses `<a download>`),
+  elsewhere with `<a download>`, and when neither works the picture opens in a dialog to save by hand.
+  `logic.shareBestXIText` stays (tests) but no button calls it.
 
 ### 3.13 Records
 Top: the 베스트 XI band (§3.12b: team on a pitch with chem links + rating/avg/chem, 포메이션 바꾸기, 다음 목표 and the
@@ -1543,6 +1549,19 @@ Layout: the buttons sit where the user's reference screenshot has them (their se
   = `{ t }` once a minute while its tab is visible and counts the heartbeats of the last 150 s, itself always once;
   a viewer who may not write counts as others + 1; leaving removes the heartbeat, hour-old ones are swept. The id is
   random per browser, not the account id. Without the cloud (one-file build, github.io) the chip stays hidden.
+- **Pictures on the menu buttons** ("이런식으로 다른 메인 메뉴 버튼도 텍스트랑이미지 공존하게", 2026-12-20): 기록실, 상점,
+  베스트 XI, 도감, 거래소, 토너먼트 and 경기장 carry a picture over their words like the special stadium's banner
+  (`.lob-btn.has-pic` > `.lob-pic` + `.lob-nm` + `.lob-meta`; `art.menuArtSVG(kind)` for records / shop / bestxi /
+  album / trade / tour, `stadiumArtSVG('bowl')` for 경기장). The picture takes the height the words leave.
+- **No header bar in the lobby** (the user's "이거 삭제" on `#hdr` and on its 설정 button, 2026-12-20):
+  `claude-header.is-lobby { display: none }`. The lobby's own bar carries the coins, 설정 (`#lob-set`, now on every
+  width) and the visitor count (`#lob-online`, painted by app.js's `showOnline`). The header's `#btn-settings` is
+  hidden everywhere; other screens keep the bar for the brand / home button, the coins, the tickets and the sound.
+- The 상점 button has no line under its name, and the special stadium's banner no longer names its twist
+  (only "… 리그부터 열려요" while it is locked); the user's page comments of 2026-12-20.
+- **The line under 플레이** (`#lob-sub`) no longer says the spin price; it shows only when the coins are short.
+- **승리 팩 보관함's label** is for screen readers only (`.lob-slots-k.sr-only`; the user's "이거 삭제" on that line,
+  2026-12-20). The four slots stay.
 - **Select lists** ("요거 밑에 선택하는 항목 박스 재디자인"): every `<select>` opens the game's own list
   (`game/select-menu.js`, `#sel-menu.sel-menu[role=listbox]` with `.sel-opt[role=option]` rows of 44 px, the chosen
   one green with a check) instead of the browser's, on a mouse press or Enter / Space / arrows; choosing fires the
@@ -1848,6 +1867,14 @@ its reason in `.trd-pick-why`), `[data-act="back"]` (돌아가기); step 2 `.trd
 (`.trd-buy` for a listing); their OK button is `[data-dlg-i="1"]` (`data-ui-sound="late"`).
 `trade.css`: all text ≥ 13 px, controls ≥ 44 px; the only motion is the 연결 중 bar and the waiting chip's dot (opacity /
 transform, none under reduced motion); no entrance animation (the lists redraw on every snapshot).
+
+> **Draft screen, the user's page comments of 2026-12-20:** removed the hint before a spin ("스핀해서 ... 뽑으세요"),
+> the keyboard line ("단축키 ...", the keys still work) and the 케미 연결 legend under the footer of the drafting
+> panel (the start screen keeps its legend). Made to stand out more: `#dr-top` (taller, larger figures, a shadow),
+> `#dr-live` (larger pill and numbers), `#dr-reel` (taller, a green ring, larger type), `#dr-cards` (a lit panel
+> behind the row, brighter closed packs), `.dr-foot` (a panel bar with filled buttons) and `#dr-abandon` (a filled
+> red pill). On two columns the pitch stands at the top of its column, level with the panel (it used
+> to sit in the middle). On the stadium screen "보상은 절반" in the team note is a gold pill.
 
 ## 5. Visual design (follow the user's poster)
 

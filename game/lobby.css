@@ -5,8 +5,9 @@
    Poster palette; only transform / opacity move. */
 
 .lob-view { container: lobview / size; }
-/* one coin display in the lobby (the user's "코인 표시 왜 2개야??", 2026-12-19): the lobby bar's, not the header's */
-claude-header.is-lobby #hdr-coins { display: none; }
+/* the lobby has no header bar (the user's "이거 삭제" on it, 2026-12-20): its own top bar carries the coins, 설정 and
+   the visitor count. Other screens keep the bar for the coins and the tickets. */
+claude-header.is-lobby { display: none; }
 .lob {
   --col: 76px;    /* the left buttons */
   --col-r: 76px;  /* the right buttons */
@@ -51,8 +52,13 @@ claude-header.is-lobby #hdr-coins { display: none; }
 .lob-lg-tr b, .lob-lg-next b { color: var(--paper); font-size: 15px; }
 .lob-lg-next { display: none; overflow: hidden; text-overflow: ellipsis; }
 .lob-sq { flex: none; justify-content: center; width: 48px; padding: 0; color: var(--paper); }
-#lob-set { display: none; } /* a phone has the header's 설정 right above */
 .lob-top-gap { display: none; flex: 1 1 auto; }
+/* 실시간 접속자 수 (moved here from the header) */
+.lob-online { flex: none; display: inline-flex; align-items: center; gap: 6px; padding: 0 10px; border-radius: 8px; background: var(--panel); color: var(--muted); font: 700 13px/1 var(--f-body); white-space: nowrap; }
+.lob-online[hidden] { display: none; }
+.lob-online i { width: 8px; height: 8px; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 3px rgba(30, 215, 96, .22); }
+.lob-online b { font-size: 16px; color: var(--paper); }
+.lob-online-tx { display: none; }
 .lob-scout { display: none; flex: none; }
 .lob-scout-tx { display: grid; gap: 1px; }
 .lob-scout-tx small { font: 800 13px/1.15 var(--f-body); color: var(--green); white-space: nowrap; }
@@ -106,6 +112,13 @@ claude-header.is-lobby #hdr-coins { display: none; }
 #tile-trade .trd-chip, #tile-trade .trd-tile-line { display: none; }
 #tile-trade .trd-tile-st { display: contents; }
 #tile-trade .trd-news { position: absolute; top: -5px; right: -4px; }
+
+/* a picture over the words on every menu button (the user's "다른 메인 메뉴 버튼도 텍스트랑이미지 공존하게", 2026-12-20):
+   the picture takes the height the words leave */
+.lob-btn.has-pic { justify-content: flex-start; gap: 3px; padding: 4px 4px 5px; }
+.lob-pic { display: block; flex: 1 1 0; min-height: 26px; width: 100%; border-radius: 6px; overflow: hidden; background: var(--black); }
+.lob-pic svg { display: block; width: 100%; height: 100%; }
+.lob-btn.has-pic .lob-nm, .lob-btn.has-pic .lob-meta { flex: none; }
 
 /* the special stadium banner */
 .lob-sp { justify-content: flex-start; gap: 4px; padding: 5px; overflow: hidden; }
@@ -328,12 +341,15 @@ button.lob-slot.is-ready small { color: var(--green); font-weight: 800; font-siz
   .lob-league { flex: 0 1 380px; }
   .lob-lg-guard, .lob-lg-next { display: block; }
   .lob-lg-name { font-size: 22px; }
-  #lob-set { display: flex; }
   .lob-sq { width: 56px; }
   .lob-top-gap { display: block; }
+  .lob-online { padding: 0 14px; }
+  .lob-online-tx { display: inline; }
   .lob-scout { display: flex; }
   .lob-stage { gap: 10px; min-height: 400px; grid-template-rows: repeat(4, minmax(84px, 1fr)); }
   .lob-btn { gap: 4px; padding: 6px; }
+  .lob-btn.has-pic { padding: 6px 6px 8px; }
+  .lob-pic { border-radius: 8px; }
   .lob-nm { font-size: 15px; }
   .lob-meta { display: block; }
   #tile-trade .lob-meta { display: block; }

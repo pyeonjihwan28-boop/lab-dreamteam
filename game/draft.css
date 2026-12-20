@@ -85,8 +85,9 @@
     gap: 20px;
     padding-bottom: 18px;
   }
-  /* the pitch fits the column's height */
-  .dr-pcol { container-type: size; }
+  /* the pitch fits the column's height; its top edge stands level with the panel's (the user's "옆에 잇는
+     포메이션이랑 위에쪽 높에 맞춰", 2026-12-20: it used to sit in the middle of the column) */
+  .dr-pcol { container-type: size; align-items: flex-start; padding-top: 2px; }
   .dr-pbox { width: min(100cqw, 100cqh / 1.2); }
   .dr-panel {
     overflow-y: auto;
@@ -107,15 +108,17 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 6px 14px;
-  min-height: 52px;
-  padding: 7px var(--gutter, 16px);
+  gap: 8px 16px;
+  min-height: 68px;
+  padding: 10px var(--gutter, 16px);
   background: var(--dr-green);
   color: var(--dr-black);
+  box-shadow: rgba(0, 0, 0, .5) 0 8px 24px; /* the bar stands out more (the user's "더 강조", 2026-12-20) */
+  z-index: 2;
 }
 .dr-top-l { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.dr-slash { font: 900 22px/1 var(--dr-fn); letter-spacing: -.04em; }
-.dr-fname { font: 900 30px/1 var(--dr-fn); letter-spacing: .01em; }
+.dr-slash { font: 900 26px/1 var(--dr-fn); letter-spacing: -.04em; }
+.dr-fname { font: 900 40px/1 var(--dr-fn); letter-spacing: .01em; }
 .dr-top-h {
   margin: 0;
   font: 900 24px/1.05 var(--dr-fd);
@@ -147,26 +150,27 @@
 .dr-pips { display: flex; gap: 4px; margin-right: 4px; }
 .dr-pips i {
   display: block;
-  width: 6px;
-  height: 20px;
-  border-radius: 1px;
+  width: 8px;
+  height: 26px;
+  border-radius: 2px;
   background: rgba(18, 18, 18, .2);
   transform: skewX(-18deg);
 }
 .dr-pips i.on { background: var(--dr-black); }
-.dr-round-n { font: 900 28px/1 var(--dr-fn); }
-.dr-round-of { font: 800 18px/1 var(--dr-fn); opacity: .72; }
+.dr-round-n { font: 900 38px/1 var(--dr-fn); }
+.dr-round-of { font: 800 22px/1 var(--dr-fn); opacity: .8; }
 .dr-live {
   margin-left: auto;
-  padding: 8px 18px 7px 14px;
+  padding: 11px 24px 10px 22px;
   background: var(--dr-black);
   color: var(--dr-green);
-  font: 800 15px/1 var(--dr-fb);
+  font: 800 17px/1 var(--dr-fb);
   white-space: nowrap;
   clip-path: none; border-radius: 9999px;
+  box-shadow: rgba(0, 0, 0, .3) 0 8px 8px;
 }
-.dr-live b { display: inline-block; font: 900 20px/1 var(--dr-fn); color: var(--dr-paper); }
-.dr-live em { font: 800 16px/1 var(--dr-fn); color: var(--dr-green); }
+.dr-live b { display: inline-block; font: 900 30px/1 var(--dr-fn); color: var(--dr-paper); vertical-align: -3px; }
+.dr-live em { font: 800 20px/1 var(--dr-fn); color: var(--dr-green); }
 .dr-live.is-bump b { animation: dr-bump .5s cubic-bezier(.2, .8, .3, 1.4); }
 @keyframes dr-bump {
   0% { transform: scale(1); }
@@ -176,12 +180,14 @@
 
 /* ---------- reel: black label + slanted paper band with two windows ---------- */
 .dr-reel {
-  --rh: 52px;
+  --rh: 66px;
   flex: none;
   position: relative;
   display: flex;
   align-items: stretch;
   height: var(--rh);
+  border-radius: 10px;
+  box-shadow: 0 0 0 2px var(--dr-green), rgba(0, 0, 0, .5) 0 8px 24px; /* the reel stands out more (the user's "더 강조", 2026-12-20) */
 }
 .dr-reel-lab {
   flex: none;
@@ -189,13 +195,12 @@
   flex-direction: column;
   justify-content: center;
   gap: 4px;
-  padding: 0 26px 0 12px;
-  border-radius: 4px 0 0 4px;
+  padding: 0 30px 0 16px;
+  border-radius: 10px 0 0 10px;
   background: var(--dr-black);
-  box-shadow: inset 0 0 0 1px #333333;
 }
-.dr-reel-k { font: 900 19px/1 var(--dr-fd); color: var(--dr-paper); white-space: nowrap; }
-.dr-reel-e { font: 900 14px/1 var(--dr-fn); color: var(--dr-paper); letter-spacing: .1em; }
+.dr-reel-k { font: 900 23px/1 var(--dr-fd); color: var(--dr-paper); white-space: nowrap; }
+.dr-reel-e { font: 900 15px/1 var(--dr-fn); color: var(--dr-green); letter-spacing: .1em; }
 .dr-reel.is-mom .dr-reel-lab { background: var(--dr-green); box-shadow: none; }
 .dr-reel.is-mom .dr-reel-k,
 .dr-reel.is-mom .dr-reel-e { color: var(--dr-black); }
@@ -210,7 +215,7 @@
   padding-left: 16px;
   background: var(--dr-paper);
   color: var(--dr-black);
-  clip-path: none; border-radius: 8px;
+  clip-path: none; border-radius: 10px;
 }
 /* landing: a green rule sweeps under the band */
 .dr-reel-band::after {
@@ -256,7 +261,7 @@
   background: var(--dr-black);
 }
 .dr-rs { display: block; }
-.dr-reel.is-idle .dr-rs { opacity: .5; }
+.dr-reel.is-idle .dr-rs { opacity: .7; }
 .dr-ri {
   display: flex;
   align-items: center;
@@ -271,7 +276,7 @@
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-  font: 900 17px/1.2 var(--dr-fb);
+  font: 900 20px/1.2 var(--dr-fb);
   letter-spacing: -.03em;
 }
 .dr-ri-ed b { flex: none; }
@@ -302,7 +307,7 @@
 }
 /* narrow panels: the two windows stack like the poster's two rows (05 / 06) */
 @container drp (max-width: 419.98px) {
-  .dr-reel { --rh: 37px; height: calc(var(--rh) * 2 + 1px); }
+  .dr-reel { --rh: 44px; height: calc(var(--rh) * 2 + 1px); }
   .dr-reel-band { flex-direction: column; }
   .dr-win,
   .dr-win[data-win="ed"] { flex: none; }
@@ -380,6 +385,20 @@
   margin-inline: -14px;
   padding-inline: 14px;
   overflow-x: clip;
+  /* the row stands on a lit panel (the user's "더 강조" on this row, 2026-12-20) */
+  position: relative;
+  isolation: isolate;
+  padding-top: 18px;
+  padding-bottom: 14px;
+}
+.dr-cards::before {
+  content: '';
+  position: absolute;
+  inset: 0 5px;
+  z-index: -1;
+  border-radius: 14px;
+  background: var(--dr-panel);
+  box-shadow: inset 0 0 0 2px rgba(30, 215, 96, .6), rgba(0, 0, 0, .5) 0 8px 24px;
 }
 @media (min-width: 600px) {
   /* the panel scrolls by itself here: while drafting it reaches 12 px further out on both sides
@@ -397,10 +416,10 @@
   overflow: hidden;
   border-radius: 10px;
   background: var(--dr-black);
-  box-shadow: 0 6px 16px rgba(0, 0, 0, .42), inset 0 0 0 1px var(--dr-line);
+  box-shadow: rgba(0, 0, 0, .5) 0 8px 24px, inset 0 0 0 1px #3e3e3e;
 }
 .dr-back > svg { display: block; width: 100%; height: 100%; }
-.dr-cards.is-idle .dr-cs-back { opacity: .5; }
+.dr-cards.is-idle .dr-cs-back { opacity: .85; }
 /* anticipation: the closed pack bobs while the reel spins */
 .dr-cards.is-spinning .dr-back { animation: dr-bob .46s ease-in-out infinite alternate; animation-delay: calc(var(--i, 0) * -120ms); }
 @keyframes dr-bob {
@@ -652,14 +671,20 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px 8px;
-  padding-top: 10px;
-  border-top: 1px solid var(--dr-sep);
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--dr-panel);
+  box-shadow: rgba(0, 0, 0, .3) 0 8px 8px; /* the row stands out more (the user's "더 강조", 2026-12-20) */
 }
-.dr-foot .dr-fast { margin-right: auto; font-size: 14px; }
-.dr-foot .btn-sm svg { width: 18px; height: 18px; }
-.dr-abandon.btn-ghost { color: #f58b96; box-shadow: inset 0 0 0 1.5px rgba(243, 114, 127, .55); }
-.dr-abandon.btn-ghost:hover { color: var(--danger, #f3727f); background: rgba(243, 114, 127, .08); box-shadow: inset 0 0 0 1.5px var(--danger, #f3727f); }
+.dr-foot .dr-fast { margin-right: auto; font-size: 16px; color: var(--dr-paper); }
+.dr-foot .dr-fast > span { font-weight: 800; }
+.dr-foot .btn-sm { min-height: 48px; padding-inline: 18px; font-size: 15px; font-weight: 800; }
+.dr-foot .btn-sm svg { width: 20px; height: 20px; }
+.dr-foot .btn-ghost { background: #2a2a2a; color: var(--dr-paper); box-shadow: none; }
+.dr-foot .btn-ghost:hover { background: #3e3e3e; color: var(--dr-paper); box-shadow: none; }
+.dr-foot .dr-abandon.btn-ghost { background: var(--danger, #f3727f); color: #000; box-shadow: none; }
+.dr-foot .dr-abandon.btn-ghost:hover { background: #f58b96; color: #000; box-shadow: none; }
 .dr-legend {
   display: flex;
   flex-wrap: wrap;

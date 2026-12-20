@@ -2150,8 +2150,9 @@ button.slot { cursor: pointer; }
     gap: 20px;
     padding-bottom: 18px;
   }
-  /* the pitch fits the column's height */
-  .dr-pcol { container-type: size; }
+  /* the pitch fits the column's height; its top edge stands level with the panel's (the user's "옆에 잇는
+     포메이션이랑 위에쪽 높에 맞춰", 2026-12-20: it used to sit in the middle of the column) */
+  .dr-pcol { container-type: size; align-items: flex-start; padding-top: 2px; }
   .dr-pbox { width: min(100cqw, 100cqh / 1.2); }
   .dr-panel {
     overflow-y: auto;
@@ -2172,15 +2173,17 @@ button.slot { cursor: pointer; }
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 6px 14px;
-  min-height: 52px;
-  padding: 7px var(--gutter, 16px);
+  gap: 8px 16px;
+  min-height: 68px;
+  padding: 10px var(--gutter, 16px);
   background: var(--dr-green);
   color: var(--dr-black);
+  box-shadow: rgba(0, 0, 0, .5) 0 8px 24px; /* the bar stands out more (the user's "더 강조", 2026-12-20) */
+  z-index: 2;
 }
 .dr-top-l { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.dr-slash { font: 900 22px/1 var(--dr-fn); letter-spacing: -.04em; }
-.dr-fname { font: 900 30px/1 var(--dr-fn); letter-spacing: .01em; }
+.dr-slash { font: 900 26px/1 var(--dr-fn); letter-spacing: -.04em; }
+.dr-fname { font: 900 40px/1 var(--dr-fn); letter-spacing: .01em; }
 .dr-top-h {
   margin: 0;
   font: 900 24px/1.05 var(--dr-fd);
@@ -2212,26 +2215,27 @@ button.slot { cursor: pointer; }
 .dr-pips { display: flex; gap: 4px; margin-right: 4px; }
 .dr-pips i {
   display: block;
-  width: 6px;
-  height: 20px;
-  border-radius: 1px;
+  width: 8px;
+  height: 26px;
+  border-radius: 2px;
   background: rgba(18, 18, 18, .2);
   transform: skewX(-18deg);
 }
 .dr-pips i.on { background: var(--dr-black); }
-.dr-round-n { font: 900 28px/1 var(--dr-fn); }
-.dr-round-of { font: 800 18px/1 var(--dr-fn); opacity: .72; }
+.dr-round-n { font: 900 38px/1 var(--dr-fn); }
+.dr-round-of { font: 800 22px/1 var(--dr-fn); opacity: .8; }
 .dr-live {
   margin-left: auto;
-  padding: 8px 18px 7px 14px;
+  padding: 11px 24px 10px 22px;
   background: var(--dr-black);
   color: var(--dr-green);
-  font: 800 15px/1 var(--dr-fb);
+  font: 800 17px/1 var(--dr-fb);
   white-space: nowrap;
   clip-path: none; border-radius: 9999px;
+  box-shadow: rgba(0, 0, 0, .3) 0 8px 8px;
 }
-.dr-live b { display: inline-block; font: 900 20px/1 var(--dr-fn); color: var(--dr-paper); }
-.dr-live em { font: 800 16px/1 var(--dr-fn); color: var(--dr-green); }
+.dr-live b { display: inline-block; font: 900 30px/1 var(--dr-fn); color: var(--dr-paper); vertical-align: -3px; }
+.dr-live em { font: 800 20px/1 var(--dr-fn); color: var(--dr-green); }
 .dr-live.is-bump b { animation: dr-bump .5s cubic-bezier(.2, .8, .3, 1.4); }
 @keyframes dr-bump {
   0% { transform: scale(1); }
@@ -2241,12 +2245,14 @@ button.slot { cursor: pointer; }
 
 /* ---------- reel: black label + slanted paper band with two windows ---------- */
 .dr-reel {
-  --rh: 52px;
+  --rh: 66px;
   flex: none;
   position: relative;
   display: flex;
   align-items: stretch;
   height: var(--rh);
+  border-radius: 10px;
+  box-shadow: 0 0 0 2px var(--dr-green), rgba(0, 0, 0, .5) 0 8px 24px; /* the reel stands out more (the user's "더 강조", 2026-12-20) */
 }
 .dr-reel-lab {
   flex: none;
@@ -2254,13 +2260,12 @@ button.slot { cursor: pointer; }
   flex-direction: column;
   justify-content: center;
   gap: 4px;
-  padding: 0 26px 0 12px;
-  border-radius: 4px 0 0 4px;
+  padding: 0 30px 0 16px;
+  border-radius: 10px 0 0 10px;
   background: var(--dr-black);
-  box-shadow: inset 0 0 0 1px #333333;
 }
-.dr-reel-k { font: 900 19px/1 var(--dr-fd); color: var(--dr-paper); white-space: nowrap; }
-.dr-reel-e { font: 900 14px/1 var(--dr-fn); color: var(--dr-paper); letter-spacing: .1em; }
+.dr-reel-k { font: 900 23px/1 var(--dr-fd); color: var(--dr-paper); white-space: nowrap; }
+.dr-reel-e { font: 900 15px/1 var(--dr-fn); color: var(--dr-green); letter-spacing: .1em; }
 .dr-reel.is-mom .dr-reel-lab { background: var(--dr-green); box-shadow: none; }
 .dr-reel.is-mom .dr-reel-k,
 .dr-reel.is-mom .dr-reel-e { color: var(--dr-black); }
@@ -2275,7 +2280,7 @@ button.slot { cursor: pointer; }
   padding-left: 16px;
   background: var(--dr-paper);
   color: var(--dr-black);
-  clip-path: none; border-radius: 8px;
+  clip-path: none; border-radius: 10px;
 }
 /* landing: a green rule sweeps under the band */
 .dr-reel-band::after {
@@ -2321,7 +2326,7 @@ button.slot { cursor: pointer; }
   background: var(--dr-black);
 }
 .dr-rs { display: block; }
-.dr-reel.is-idle .dr-rs { opacity: .5; }
+.dr-reel.is-idle .dr-rs { opacity: .7; }
 .dr-ri {
   display: flex;
   align-items: center;
@@ -2336,7 +2341,7 @@ button.slot { cursor: pointer; }
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-  font: 900 17px/1.2 var(--dr-fb);
+  font: 900 20px/1.2 var(--dr-fb);
   letter-spacing: -.03em;
 }
 .dr-ri-ed b { flex: none; }
@@ -2367,7 +2372,7 @@ button.slot { cursor: pointer; }
 }
 /* narrow panels: the two windows stack like the poster's two rows (05 / 06) */
 @container drp (max-width: 419.98px) {
-  .dr-reel { --rh: 37px; height: calc(var(--rh) * 2 + 1px); }
+  .dr-reel { --rh: 44px; height: calc(var(--rh) * 2 + 1px); }
   .dr-reel-band { flex-direction: column; }
   .dr-win,
   .dr-win[data-win="ed"] { flex: none; }
@@ -2445,6 +2450,20 @@ button.slot { cursor: pointer; }
   margin-inline: -14px;
   padding-inline: 14px;
   overflow-x: clip;
+  /* the row stands on a lit panel (the user's "더 강조" on this row, 2026-12-20) */
+  position: relative;
+  isolation: isolate;
+  padding-top: 18px;
+  padding-bottom: 14px;
+}
+.dr-cards::before {
+  content: '';
+  position: absolute;
+  inset: 0 5px;
+  z-index: -1;
+  border-radius: 14px;
+  background: var(--dr-panel);
+  box-shadow: inset 0 0 0 2px rgba(30, 215, 96, .6), rgba(0, 0, 0, .5) 0 8px 24px;
 }
 @media (min-width: 600px) {
   /* the panel scrolls by itself here: while drafting it reaches 12 px further out on both sides
@@ -2462,10 +2481,10 @@ button.slot { cursor: pointer; }
   overflow: hidden;
   border-radius: 10px;
   background: var(--dr-black);
-  box-shadow: 0 6px 16px rgba(0, 0, 0, .42), inset 0 0 0 1px var(--dr-line);
+  box-shadow: rgba(0, 0, 0, .5) 0 8px 24px, inset 0 0 0 1px #3e3e3e;
 }
 .dr-back > svg { display: block; width: 100%; height: 100%; }
-.dr-cards.is-idle .dr-cs-back { opacity: .5; }
+.dr-cards.is-idle .dr-cs-back { opacity: .85; }
 /* anticipation: the closed pack bobs while the reel spins */
 .dr-cards.is-spinning .dr-back { animation: dr-bob .46s ease-in-out infinite alternate; animation-delay: calc(var(--i, 0) * -120ms); }
 @keyframes dr-bob {
@@ -2717,14 +2736,20 @@ button.slot { cursor: pointer; }
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px 8px;
-  padding-top: 10px;
-  border-top: 1px solid var(--dr-sep);
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--dr-panel);
+  box-shadow: rgba(0, 0, 0, .3) 0 8px 8px; /* the row stands out more (the user's "더 강조", 2026-12-20) */
 }
-.dr-foot .dr-fast { margin-right: auto; font-size: 14px; }
-.dr-foot .btn-sm svg { width: 18px; height: 18px; }
-.dr-abandon.btn-ghost { color: #f58b96; box-shadow: inset 0 0 0 1.5px rgba(243, 114, 127, .55); }
-.dr-abandon.btn-ghost:hover { color: var(--danger, #f3727f); background: rgba(243, 114, 127, .08); box-shadow: inset 0 0 0 1.5px var(--danger, #f3727f); }
+.dr-foot .dr-fast { margin-right: auto; font-size: 16px; color: var(--dr-paper); }
+.dr-foot .dr-fast > span { font-weight: 800; }
+.dr-foot .btn-sm { min-height: 48px; padding-inline: 18px; font-size: 15px; font-weight: 800; }
+.dr-foot .btn-sm svg { width: 20px; height: 20px; }
+.dr-foot .btn-ghost { background: #2a2a2a; color: var(--dr-paper); box-shadow: none; }
+.dr-foot .btn-ghost:hover { background: #3e3e3e; color: var(--dr-paper); box-shadow: none; }
+.dr-foot .dr-abandon.btn-ghost { background: var(--danger, #f3727f); color: #000; box-shadow: none; }
+.dr-foot .dr-abandon.btn-ghost:hover { background: #f58b96; color: #000; box-shadow: none; }
 .dr-legend {
   display: flex;
   flex-wrap: wrap;
@@ -4095,6 +4120,8 @@ dialog.dlg:has(> .dlg-body > .dr-fpick) { width: min(640px, calc(100% - 32px)); 
 .mt-bx-claim-c { display: inline-flex; align-items: center; font: 900 17px/1 var(--mt-fn); color: var(--mt-gold); }
 .mt-bx-acts .btn { gap: 8px; }
 .mt-bx-copy { min-height: 48px; }
+/* the saved picture, shown in a dialog when the page cannot save a file itself */
+.bx-shot { display: block; width: 100%; height: auto; margin: 0 0 12px; border-radius: 8px; box-shadow: rgba(0, 0, 0, .5) 0 8px 24px; }
 .mt-swap-cur { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 0 14px; color: var(--mt-muted); font: 700 13px/1.5 var(--mt-fb); }
 .mt-swap-cur b { color: var(--mt-ink); }
 .mt-swap-cur-t { flex: 1 1 170px; min-width: 0; }
@@ -5335,6 +5362,8 @@ dialog.dlg:has(> .dlg-body > .dr-fpick) { width: min(640px, calc(100% - 32px)); 
 
 /* the 베스트 XI as the team that plays: half rewards (2026-12-20) */
 .st-half { font-style: normal; font-weight: 800; color: var(--gold, #ffd24a); }
+/* "보상은 절반" in the team note stands out (the user's "더 강조", 2026-12-20) */
+em.st-half { display: inline-block; margin: 0 2px; padding: 2px 11px; border-radius: 9999px; background: var(--gold, #ffd23f); color: #000; font-weight: 900; font-size: 15px; line-height: 1.4; white-space: nowrap; }
 small.st-half { margin-left: 6px; padding: 1px 7px; border: 1px solid currentColor; border-radius: 999px; font-size: 13px; line-height: 1.4; }
 .st-team.is-bx > .btn { flex: none; }
 
@@ -5370,8 +5399,9 @@ small.st-half { margin-left: 6px; padding: 1px 7px; border: 1px solid currentCol
    Poster palette; only transform / opacity move. */
 
 .lob-view { container: lobview / size; }
-/* one coin display in the lobby (the user's "코인 표시 왜 2개야??", 2026-12-19): the lobby bar's, not the header's */
-claude-header.is-lobby #hdr-coins { display: none; }
+/* the lobby has no header bar (the user's "이거 삭제" on it, 2026-12-20): its own top bar carries the coins, 설정 and
+   the visitor count. Other screens keep the bar for the coins and the tickets. */
+claude-header.is-lobby { display: none; }
 .lob {
   --col: 76px;    /* the left buttons */
   --col-r: 76px;  /* the right buttons */
@@ -5416,8 +5446,13 @@ claude-header.is-lobby #hdr-coins { display: none; }
 .lob-lg-tr b, .lob-lg-next b { color: var(--paper); font-size: 15px; }
 .lob-lg-next { display: none; overflow: hidden; text-overflow: ellipsis; }
 .lob-sq { flex: none; justify-content: center; width: 48px; padding: 0; color: var(--paper); }
-#lob-set { display: none; } /* a phone has the header's 설정 right above */
 .lob-top-gap { display: none; flex: 1 1 auto; }
+/* 실시간 접속자 수 (moved here from the header) */
+.lob-online { flex: none; display: inline-flex; align-items: center; gap: 6px; padding: 0 10px; border-radius: 8px; background: var(--panel); color: var(--muted); font: 700 13px/1 var(--f-body); white-space: nowrap; }
+.lob-online[hidden] { display: none; }
+.lob-online i { width: 8px; height: 8px; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 3px rgba(30, 215, 96, .22); }
+.lob-online b { font-size: 16px; color: var(--paper); }
+.lob-online-tx { display: none; }
 .lob-scout { display: none; flex: none; }
 .lob-scout-tx { display: grid; gap: 1px; }
 .lob-scout-tx small { font: 800 13px/1.15 var(--f-body); color: var(--green); white-space: nowrap; }
@@ -5471,6 +5506,13 @@ claude-header.is-lobby #hdr-coins { display: none; }
 #tile-trade .trd-chip, #tile-trade .trd-tile-line { display: none; }
 #tile-trade .trd-tile-st { display: contents; }
 #tile-trade .trd-news { position: absolute; top: -5px; right: -4px; }
+
+/* a picture over the words on every menu button (the user's "다른 메인 메뉴 버튼도 텍스트랑이미지 공존하게", 2026-12-20):
+   the picture takes the height the words leave */
+.lob-btn.has-pic { justify-content: flex-start; gap: 3px; padding: 4px 4px 5px; }
+.lob-pic { display: block; flex: 1 1 0; min-height: 26px; width: 100%; border-radius: 6px; overflow: hidden; background: var(--black); }
+.lob-pic svg { display: block; width: 100%; height: 100%; }
+.lob-btn.has-pic .lob-nm, .lob-btn.has-pic .lob-meta { flex: none; }
 
 /* the special stadium banner */
 .lob-sp { justify-content: flex-start; gap: 4px; padding: 5px; overflow: hidden; }
@@ -5693,12 +5735,15 @@ button.lob-slot.is-ready small { color: var(--green); font-weight: 800; font-siz
   .lob-league { flex: 0 1 380px; }
   .lob-lg-guard, .lob-lg-next { display: block; }
   .lob-lg-name { font-size: 22px; }
-  #lob-set { display: flex; }
   .lob-sq { width: 56px; }
   .lob-top-gap { display: block; }
+  .lob-online { padding: 0 14px; }
+  .lob-online-tx { display: inline; }
   .lob-scout { display: flex; }
   .lob-stage { gap: 10px; min-height: 400px; grid-template-rows: repeat(4, minmax(84px, 1fr)); }
   .lob-btn { gap: 4px; padding: 6px; }
+  .lob-btn.has-pic { padding: 6px 6px 8px; }
+  .lob-pic { border-radius: 8px; }
   .lob-nm { font-size: 15px; }
   .lob-meta { display: block; }
   #tile-trade .lob-meta { display: block; }
@@ -7019,7 +7064,7 @@ button.card,
       <span class="hdr-chip" data-inv="pick" role="img" aria-label="카드 선택권" hidden><span class="hdr-ic" data-icon="pick"></span><b class="num">0</b></span>
     </span>
     <button type="button" id="btn-sound" class="hdr-btn" aria-pressed="true" aria-label="소리"><span class="hdr-ic" data-icon="sound"></span></button>
-    <button type="button" id="btn-settings" class="hdr-btn" aria-label="설정"><span class="hdr-ic" data-icon="settings"></span></button>
+    <button type="button" id="btn-settings" class="hdr-btn" aria-label="설정" hidden><span class="hdr-ic" data-icon="settings"></span></button>
   </div>
 </claude-header>
 <main id="view"></main>
@@ -7616,11 +7661,14 @@ function refreshHeader() {
 // Drop the inventory chips, then the brand text, when the row (plus anything the platform
 // appends to <claude-header>) does not fit.
 // 실시간 접속자 수 in the header (presence.js): shown only while the shared cloud answers.
+let onlineNow = 0; // the last count, for the lobby's own pill (the lobby has no header bar)
 function showOnline(n) {
+  const ok = Number.isInteger(n) && n >= 1;
+  onlineNow = ok ? n : 0;
+  paintLobbyOnline();
   const el = $('#hdr-online');
   const num = $('#hdr-online-n');
   if (!el || !num) return;
-  const ok = Number.isInteger(n) && n >= 1;
   if (ok) {
     num.textContent = fmt(n);
     el.setAttribute('aria-label', `지금 ${fmt(n)}명 접속 중`);
@@ -7629,6 +7677,16 @@ function showOnline(n) {
     el.hidden = !ok;
     fitHeader();
   }
+}
+function paintLobbyOnline() {
+  const el = $('#lob-online');
+  const num = $('#lob-online-n');
+  if (!el || !num) return;
+  if (onlineNow >= 1) {
+    num.textContent = fmt(onlineNow);
+    el.setAttribute('aria-label', `지금 ${fmt(onlineNow)}명 접속 중`);
+  }
+  el.hidden = !(onlineNow >= 1);
 }
 
 function fitHeader() {
@@ -7886,7 +7944,8 @@ function ctaSubText() {
   const p = safe(() => L.spinCost(save), null);
   const cost = Math.round(Number(p && p.cost));
   if (!(cost > 0)) return '';
-  return p.short ? `스핀 1번에 ${fmt(cost)}코인 · 지금은 코인이 모자라요` : `스핀 1번에 ${fmt(cost)}코인`;
+  // the plain price line is gone (the user's "이거 삭제" on it, 2026-12-20); only the warning stays
+  return p.short ? `스핀 1번에 ${fmt(cost)}코인 · 지금은 코인이 모자라요` : '';
 }
 
 function signed(n) {
@@ -8021,6 +8080,7 @@ const lobbyView = {
     // the lobby's own top bar shows the coins (with the shop's +): the header's pill would be a second one
     $('#hdr')?.classList.add('is-lobby');
     root.innerHTML = LB.lobbyHTML(app, lobbyCtx());
+    paintLobbyOnline();
     root.onclick = (e) => LB.onLobbyClick(e, app, lobbyCtx());
     clearInterval(lobbyTick);
     // the special stadium's countdown
@@ -14043,6 +14103,7 @@ const ICONS = {
   close: '<path d="M6 6l12 12M18 6L6 18"/>',
   star: `<path d="${starD(12, 12.6, 9.6, 4.2)}" fill="currentColor" stroke-width="1.6"/>`,
   plus: '<path d="M12 4.8v14.4M4.8 12h14.4"/>',
+  image: '<rect x="3.6" y="5" width="16.8" height="14" rx="2"/><circle cx="8.6" cy="9.9" r="1.6"/><path d="M4.2 16.8l4.9-4.4 3.5 3 2.9-2.5 4.3 3.8"/>',
   copy: '<rect x="8.4" y="8.4" width="11.6" height="11.6" rx="2"/><path d="M15.6 8.4V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7.6a2 2 0 0 0 2 2h2.4"/>',
   info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.4v.1"/>',
   'chev-left': '<path d="M15 5l-7 7 7 7"/>',
@@ -14144,10 +14205,10 @@ function stadiumArtSVG(art) {
   };
 
   // sky + halftone
-  let sky = INK, ground = GREEN, stripe = '#52d946', lines = PAPER;
+  let sky = INK, ground = GREEN, stripe = '#1bc257', lines = PAPER;
   if (a === 'dirt') { ground = '#bfa873'; stripe = '#b09a66'; lines = PAPER; }
   if (a === 'court') { ground = '#232826'; stripe = '#2a2a2a'; lines = GREEN; }
-  if (a === 'night') { sky = '#07090a'; ground = '#3fbf36'; stripe = '#36ad2e'; }
+  if (a === 'night') { sky = '#07090a'; ground = '#19b852'; stripe = '#16a549'; }
   if (a === 'hall') { ground = '#3e3e3e'; stripe = '#343434'; lines = GOLD; }
   let out = `<svg class="st-art st-art-${a}" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 90" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">`
     + `<defs><pattern id="${id}" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(28)"><circle cx="2.5" cy="2.5" r="1" fill="${GREEN}"/></pattern></defs>`
@@ -14158,7 +14219,7 @@ function stadiumArtSVG(art) {
   let back = '';
   if (a === 'lawn') {
     back += rect(18, 20, 58, 27, CHAR) + rect(18, 17, 58, 3, PAPER) + windows(23, 25, 10, 3) + rect(86, 28, 34, 19, '#232826') + windows(90, 32, 6, 2, GREEN, 0.5)
-      + `<circle cx="136" cy="30" r="10" fill="${GREEN}"/><circle cx="128" cy="35" r="6" fill="#52d946"/>` + rect(134.800, 36, 2.400, 11, CHAR);
+      + `<circle cx="136" cy="30" r="10" fill="${GREEN}"/><circle cx="128" cy="35" r="6" fill="#1bc257"/>` + rect(134.800, 36, 2.400, 11, CHAR);
   } else if (a === 'dirt') {
     back += rect(30, 8, 40, 39, CHAR) + windows(34, 12, 7, 6) + rect(70, 18, 44, 29, '#232826') + windows(74, 22, 8, 4, PAPER, 0.4) + rect(118, 30, 26, 17, CHAR);
   } else if (a === 'cage') {
@@ -14350,7 +14411,85 @@ function goalSceneSVG() {
     + '</svg>';
 }
 
-return { emblemSVG, poseSVG, silhouetteSVG, cardBackSVG, ICON_NAMES, icon, leagueBadgeSVG, stadiumArtSVG, brushSVG, pitchSVG, GOAL_GEOM, goalSceneSVG };
+const MENU_ARTS = ['records', 'shop', 'bestxi', 'album', 'trade', 'tour'];
+
+/**
+ * One of the lobby's menu illustrations (160 x 90, fills its box like stadiumArtSVG): records (a podium
+ * and a cup), shop (card packs and coins), bestxi (a tactics board), album (a wall of cards), trade (two
+ * cards changing hands), tour (a bracket around the cup). The user's "다른 메인 메뉴 버튼도 텍스트랑이미지 공존하게".
+ */
+function menuArtSVG(kind) {
+  const k = MENU_ARTS.includes(kind) ? kind : 'records';
+  const id = uid();
+  const rect = (x, y, w, h, fill, extra = '') => `<rect x="${f1(x)}" y="${f1(y)}" width="${f1(w)}" height="${f1(h)}" fill="${fill}"${extra}/>`;
+  const cup = (cx, top, s, fill) => `<g fill="${fill}">`
+    + `<path d="M${f1(cx - 9 * s)} ${f1(top)}h${f1(18 * s)}v${f1(6 * s)}a${f1(9 * s)} ${f1(9 * s)} 0 0 1 ${f1(-18 * s)} 0z"/>`
+    + rect(cx - 1.6 * s, top + 14 * s, 3.2 * s, 7 * s, fill) + rect(cx - 7 * s, top + 21 * s, 14 * s, 3.4 * s, fill)
+    + `<path d="M${f1(cx - 9 * s)} ${f1(top + 2 * s)}h${f1(-4 * s)}v${f1(3 * s)}a${f1(5 * s)} ${f1(5 * s)} 0 0 0 ${f1(5 * s)} ${f1(5 * s)}M${f1(cx + 9 * s)} ${f1(top + 2 * s)}h${f1(4 * s)}v${f1(3 * s)}a${f1(5 * s)} ${f1(5 * s)} 0 0 1 ${f1(-5 * s)} ${f1(5 * s)}" fill="none" stroke="${fill}" stroke-width="${f1(1.9 * s)}"/>`
+    + '</g>';
+  // a small player card: a head and shoulders over a name bar
+  const card = (x, y, w, h, bg, ink, rot = 0, frame = '') => `<g${rot ? ` transform="rotate(${rot} ${f1(x + w / 2)} ${f1(y + h / 2)})"` : ''}>`
+    + rect(x, y, w, h, bg, ` rx="2.6"${frame ? ` stroke="${frame}" stroke-width="1.3"` : ''}`)
+    + `<circle cx="${f1(x + w / 2)}" cy="${f1(y + h * 0.36)}" r="${f1(w * 0.19)}" fill="${ink}" opacity=".85"/>`
+    + `<path d="M${f1(x + w * 0.2)} ${f1(y + h * 0.76)}a${f1(w * 0.3)} ${f1(w * 0.3)} 0 0 1 ${f1(w * 0.6)} 0z" fill="${ink}" opacity=".85"/>`
+    + rect(x + w * 0.18, y + h * 0.84, w * 0.64, h * 0.06, ink, ' opacity=".55"')
+    + '</g>';
+  const coin = (cx, cy, r) => `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${GOLD}"/><circle cx="${cx}" cy="${cy}" r="${f1(r * 0.62)}" fill="none" stroke="${INK}" stroke-opacity=".45" stroke-width="${f1(r * 0.16)}"/>`;
+  const pack = (x, y, w, h, fill, rot) => `<g transform="rotate(${rot} ${f1(x + w / 2)} ${f1(y + h / 2)})">`
+    + rect(x, y, w, h, fill, ' rx="2"') + rect(x, y, w, 4.5, INK, ' opacity=".28"') + rect(x, y + h - 4.5, w, 4.5, INK, ' opacity=".28"')
+    + `<path d="${starD(x + w / 2, y + h * 0.44, w * 0.26, w * 0.11)}" fill="${INK}"/>`
+    + rect(x + w * 0.2, y + h * 0.7, w * 0.6, 2.6, INK, ' opacity=".7"')
+    + '</g>';
+
+  let out = `<svg class="mn-art mn-art-${k}" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 90" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">`
+    + `<defs><pattern id="${id}" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(28)"><circle cx="2.5" cy="2.5" r="1" fill="${GREEN}"/></pattern></defs>`
+    + rect(0, 0, 160, 90, INK)
+    + `<rect x="0" y="0" width="160" height="90" fill="url(#${id})" opacity=".14"/>`;
+
+  if (k === 'records') {
+    out += rect(0, 78, 160, 12, '#1f1f1f')
+      + rect(42, 56, 25, 34, CHAR) + rect(42, 56, 25, 2.6, PAPER)
+      + rect(67.5, 44, 25, 46, '#3e3e3e') + rect(67.5, 44, 25, 2.6, GOLD)
+      + rect(93, 63, 25, 27, CHAR) + rect(93, 63, 25, 2.6, PAPER)
+      + cup(80, 14, 1.12, GOLD)
+      + `<g font-family="${FONT_NUM}" font-weight="900" font-size="17" text-anchor="middle" fill="${PAPER}"><text x="54.5" y="78">2</text><text x="80" y="70" fill="${GOLD}">1</text><text x="105.5" y="82">3</text></g>`
+      + `<path d="${starD(24, 26, 5.4, 2.3)}" fill="${GREEN}" opacity=".85"/><path d="${starD(136, 22, 4.4, 1.9)}" fill="${GREEN}" opacity=".85"/><path d="${starD(128, 44, 2.8, 1.2)}" fill="${PAPER}" opacity=".7"/><path d="${starD(32, 48, 2.8, 1.2)}" fill="${PAPER}" opacity=".7"/>`;
+  } else if (k === 'shop') {
+    out += rect(0, 76, 160, 14, '#1f1f1f')
+      + pack(44, 18, 30, 54, GREEN, -8) + pack(84, 16, 30, 56, PAPER, 7)
+      + coin(128, 66, 10) + coin(30, 70, 7.5) + coin(140, 46, 5);
+  } else if (k === 'bestxi') {
+    out += rect(26, 8, 108, 74, '#141414', ` rx="3" stroke="${GREEN}" stroke-width="1.4"`)
+      + `<g fill="none" stroke="${GREEN}" stroke-width="1.2" opacity=".8"><path d="M80 8v74M26 27h15v36h-15M134 27h-15v36h15"/><circle cx="80" cy="45" r="10"/></g>`;
+    for (const [x, y] of [[35, 45], [56, 22], [56, 45], [56, 68], [84, 30], [84, 60]]) out += `<circle cx="${x}" cy="${y}" r="4" fill="${PAPER}"/>`;
+    out += `<circle cx="110" cy="45" r="7.5" fill="${INK}" stroke="${GOLD}" stroke-width="1.4"/><path d="${starD(110, 45.3, 5.2, 2.2)}" fill="${GOLD}"/>`;
+  } else if (k === 'album') {
+    const row = [[PAPER, INK, ''], [GREEN, INK, ''], [CHAR, PAPER, ''], [INK, PAPER, GREEN]];
+    for (let r = 0; r < 2; r++) {
+      for (let c = 0; c < 4; c++) {
+        const x = 21 + c * 31, y = 8 + r * 40;
+        if (r === 1 && c === 3) {
+          out += rect(x, y, 25, 34, 'none', ` rx="2.6" stroke="${PAPER}" stroke-opacity=".55" stroke-width="1.2" stroke-dasharray="3 2.4"`)
+            + `<text x="${x + 12.5}" y="${y + 23}" text-anchor="middle" font-family="${FONT_NUM}" font-weight="900" font-size="18" fill="${PAPER}" opacity=".7">?</text>`;
+        } else {
+          const [bg, ink, frame] = row[(c + r * 3) % 4];
+          out += card(x, y, 25, 34, bg, ink, 0, frame);
+        }
+      }
+    }
+  } else if (k === 'trade') {
+    out += card(38, 22, 32, 46, PAPER, INK, -8) + card(90, 22, 32, 46, GREEN, INK, 8)
+      + `<g fill="none" stroke="${GOLD}" stroke-width="2.6" stroke-linecap="round"><path d="M64 15q16-9 31 0"/><path d="M96 76q-16 9-31 0"/></g>`
+      + `<path d="M99 17.500l-8.200.600 4.400-7z" fill="${GOLD}"/><path d="M61 73.500l8.200-.600-4.400 7z" fill="${GOLD}"/>`;
+  } else {
+    out += `<g fill="none" stroke="${PAPER}" stroke-width="1.6" opacity=".8"><path d="M24 18h11v16H24M35 26h10M24 56h11v16H24M35 64h10M45 26v38M45 45h14M136 18h-11v16h11M125 26h-10M136 56h-11v16h11M125 64h-10M115 26v38M115 45h-14"/></g>`;
+    for (const [x, y, fill] of [[8, 14, GREEN], [8, 30, CHAR], [8, 52, CHAR], [8, 68, PAPER], [138, 14, PAPER], [138, 30, CHAR], [138, 52, GREEN], [138, 68, CHAR]]) out += rect(x, y, 14, 8, fill, ' rx="1.6"');
+    out += cup(80, 28, 1.2, GOLD) + `<path d="${starD(80, 14, 5, 2.1)}" fill="${GREEN}"/>`;
+  }
+  return `${out}</svg>`;
+}
+
+return { emblemSVG, poseSVG, silhouetteSVG, cardBackSVG, ICON_NAMES, icon, leagueBadgeSVG, stadiumArtSVG, brushSVG, pitchSVG, GOAL_GEOM, goalSceneSVG, menuArtSVG };
 });
 
 // ---- ./components.js ----
@@ -14705,7 +14844,7 @@ const { buildDB } = __req("./data.js");
 const L = __req("./logic.js");
 const G = __req("./league.js");
 const { esc, fmt, coinHTML, cardHTML, titleBadgeHTML, iconHTML, pitchHTML } = __req("./components.js");
-const { leagueBadgeSVG, stadiumArtSVG } = __req("./art.js");
+const { leagueBadgeSVG, stadiumArtSVG, menuArtSVG } = __req("./art.js");
 const { LEAGUES } = __req("./league-data.js");
 
 const db = buildDB();
@@ -14718,6 +14857,10 @@ function safe(fn, fallback) {
 }
 const badge = (n, word) => (n ? `<span class="lob-badge"><span class="badge" aria-hidden="true">${esc(n)}</span><span class="sr-only">${esc(word)}</span></span>` : '');
 const btnInner = (icon, name, meta = '', extra = '') => `<span class="lob-ic" aria-hidden="true">${ic(icon, 30)}</span><span class="lob-nm">${esc(name)}</span>${meta ? `<span class="lob-meta">${meta}</span>` : ''}${extra}`;
+
+/** A menu button with a picture over its words, like the special stadium's banner (the user's request of 2026-12-20). */
+const picInner = (pic, name, meta = '', extra = '') => `<span class="lob-pic" aria-hidden="true">${pic}</span><span class="lob-nm">${esc(name)}</span>${meta ? `<span class="lob-meta">${meta}</span>` : ''}${extra}`;
+const pic = (kind) => safe(() => menuArtSVG(kind), '');
 
 /** The 대표 선수: the strongest card of the 베스트 XI (with its stars), or null before the first draft. */
 function starPlayer(save) {
@@ -14781,16 +14924,16 @@ function parts(app, x) {
   out['lob-coins'] = `${coinHTML(Math.max(0, Number(save.coins) || 0))}<span class="lob-plus" aria-hidden="true">${ic('plus', 18)}</span><span class="sr-only">상점 열기</span>`;
 
   // left column
-  out['tile-album'] = btnInner('album', '도감', `<b class="num">${esc(owned)}</b> / ${esc(db.total)}`, badge(fresh, `새 카드 ${fresh}장`));
-  out['tile-shop'] = btnInner('shop', '상점', scout ? `오늘의 스카우트 ${esc(scout)}장` : '카드 팩 · 아이템');
-  out['tile-bestxi'] = btnInner('star', '베스트 XI', star ? `평점 <b class="num">${esc(star.rating)}</b>` : '첫 드래프트 뒤에');
-  out['tile-trade'] = btnInner('reroll', '거래소', tt && typeof tt.meta === 'string' ? tt.meta : '<span class="lb-pct">거래소를 불러오지 못했어요</span>');
-  out['tile-records'] = btnInner('records', '기록실', save.best ? `최고 평점 <b class="num">${esc(save.best.rating)}</b>` : '첫 기록을 세워 보세요');
+  out['tile-album'] = picInner(pic('album'), '도감', `<b class="num">${esc(owned)}</b> / ${esc(db.total)}`, badge(fresh, `새 카드 ${fresh}장`));
+  out['tile-shop'] = picInner(pic('shop'), '상점'); // no line under the name (the user's "이거 삭제" on it, 2026-12-20)
+  out['tile-bestxi'] = picInner(pic('bestxi'), '베스트 XI', star ? `평점 <b class="num">${esc(star.rating)}</b>` : '첫 드래프트 뒤에');
+  out['tile-trade'] = picInner(pic('trade'), '거래소', tt && typeof tt.meta === 'string' ? tt.meta : '<span class="lb-pct">거래소를 불러오지 못했어요</span>');
+  out['tile-records'] = picInner(pic('records'), '기록실', save.best ? `최고 평점 <b class="num">${esc(save.best.rating)}</b>` : '첫 기록을 세워 보세요');
 
   // centre: the 대표 선수
   if (star) {
     out['lob-star'] = `<span class="lob-star-card" aria-hidden="true">${cardHTML(star.card, { size: 'sm', enh: star.level ? { level: star.level, ovr: star.ovr, base: star.card.ovr } : null })}</span>`
-      + `<span class="lob-star-tx"><small>대표 선수</small><b>${esc(star.card.name)}</b><span>베스트 XI 평점 <b class="num">${esc(star.rating)}</b></span>${title ? titleBadgeHTML(title, { cls: 'lb-title-badge' }) : ''}</span>`;
+      + `<span class="lob-star-tx"><small>대표 선수</small><b>${esc(star.card.name)}</b><span class="sr-only">베스트 XI 평점 ${esc(star.rating)}</span>${title ? titleBadgeHTML(title, { cls: 'lb-title-badge' }) : ''}</span>`;
   } else {
     out['lob-star'] = `<span class="lob-star-card is-empty" aria-hidden="true">${cardHTML(null, { size: 'sm', back: true })}</span>`
       + '<span class="lob-star-tx"><small>대표 선수</small><b>아직 없어요</b><span>첫 드래프트를 마치면 생겨요</span></span>';
@@ -14803,12 +14946,13 @@ function parts(app, x) {
     out['tile-special'] = `<span class="lob-sp-art" aria-hidden="true">${stadiumArtSVG(sp.art)}</span>`
       + `<span class="lob-sp-k">스페셜<span class="lob-sp-k2"> 경기장</span></span><span class="lob-nm">${esc(sp.name)}</span>`
       + `<span class="lob-sp-left">${sp.open ? '' : `${ic('lock', 14)}`}<span>종료까지 <b id="lob-sp-left">${esc(sp.left)}</b></span></span>`
-      + `<span class="lob-meta">${esc(sp.twistName)}${sp.open ? '' : ` · ${esc(sp.lockText)}`}</span>`;
+      // the twist's name is not written here (the user's "트로피만 글자 삭제", 2026-12-20): the stadium screen explains it
+      + (sp.open ? '' : `<span class="lob-meta">${esc(sp.lockText)}</span>`);
   } else {
     out['tile-special'] = btnInner('flash', '스페셜 경기장');
   }
-  out['tile-tour'] = btnInner('bracket', '토너먼트', run ? `${esc(run.def.name)} ${esc(run.roundName)}` : '보상 3개 · 8강부터', run ? '<span class="lob-badge"><span class="badge">진행 중</span></span>' : '');
-  out['tile-stadium'] = btnInner('stadium', '경기장', waiting ? `출전 대기 ${esc(waiting)}팀` : '입장료 · 상금 · 트로피', badge(waiting, `출전을 기다리는 팀 ${waiting}팀`));
+  out['tile-tour'] = picInner(pic('tour'), '토너먼트', run ? `${esc(run.def.name)} ${esc(run.roundName)}` : '보상 3개 · 8강부터', run ? '<span class="lob-badge"><span class="badge">진행 중</span></span>' : '');
+  out['tile-stadium'] = picInner(safe(() => stadiumArtSVG('bowl'), ''), '경기장', waiting ? `출전 대기 ${esc(waiting)}팀` : '입장료 · 상금 · 트로피', badge(waiting, `출전을 기다리는 팀 ${waiting}팀`));
 
   // bottom
   const rewardBits = [];
@@ -14831,7 +14975,7 @@ function parts(app, x) {
     }
   }
   const full = held >= SLOTS;
-  out['lob-slots'] = `<span class="lob-slots-k${full ? ' is-full' : ''}">승리 팩 보관함 <b class="num">${esc(held)}</b> / ${SLOTS}${full ? ' · 꽉 찼어요' : ''}</span><span class="lob-slots-row">${slots}</span>${held ? '' : '<span class="sr-only">경기장에서 이기면 팩이 여기에 쌓여요</span>'}`;
+  out['lob-slots'] = `<span class="lob-slots-k sr-only${full ? ' is-full' : ''}">승리 팩 보관함 <b class="num">${esc(held)}</b> / ${SLOTS}${full ? ' · 꽉 찼어요' : ''}</span><span class="lob-slots-row">${slots}</span>${held ? '' : '<span class="sr-only">경기장에서 이기면 팩이 여기에 쌓여요</span>'}`;
   // the league track above 플레이
   out['lob-track'] = `<span class="lob-track-k">리그</span><span class="lob-track-row">${LEAGUES.map((d) => `<span class="lob-step${d.lv === info.lv ? ' is-on' : d.lv < info.lv ? ' is-done' : ''}"><span aria-hidden="true">${leagueBadgeSVG(d.lv, { size: 30 })}</span><small class="num">${esc(fmt(d.min))}</small></span>`).join('')}</span><span class="sr-only">지금 ${esc(info.name)}</span>`;
   out['lob-sub'] = esc(cta.sub || '');
@@ -14856,6 +15000,7 @@ function lobbyHTML(app, x) {
     ${b('lob-set', 'lob-sq', ' title="설정"')}
     ${b('tile-daily', 'lob-sq', ' title="출석 보상"')}
     <span class="lob-top-gap" aria-hidden="true"></span>
+    <span class="lob-online" id="lob-online" role="status" hidden><i aria-hidden="true"></i><b class="num" id="lob-online-n">1</b><span class="lob-online-tx">명 접속 중</span></span>
     ${b('lob-scout', 'lob-scout')}
     ${b('lob-coins', 'lob-coins')}
   </div>
@@ -14869,14 +15014,14 @@ function lobbyHTML(app, x) {
       <div class="lob-xi" id="lob-xi" title="베스트 XI"${p['lob-xi'] ? '' : ' hidden'}>${p['lob-xi']}</div>
       ${b('lob-star', 'lob-star')}
     </section>
-    ${b('tile-records', 'lob-btn lob-l1')}
-    ${b('tile-shop', 'lob-btn lob-l2')}
-    ${b('tile-bestxi', 'lob-btn lob-l3')}
-    ${b('tile-album', 'lob-btn lob-l4')}
-    ${b('tile-trade', 'lob-btn lob-l5')}
+    ${b('tile-records', 'lob-btn has-pic lob-l1')}
+    ${b('tile-shop', 'lob-btn has-pic lob-l2')}
+    ${b('tile-bestxi', 'lob-btn has-pic lob-l3')}
+    ${b('tile-album', 'lob-btn has-pic lob-l4')}
+    ${b('tile-trade', 'lob-btn has-pic lob-l5')}
     ${b('tile-special', 'lob-btn lob-sp lob-r1')}
-    ${b('tile-tour', 'lob-btn lob-r2')}
-    ${b('tile-stadium', 'lob-btn lob-r3')}
+    ${b('tile-tour', 'lob-btn has-pic lob-r2')}
+    ${b('tile-stadium', 'lob-btn has-pic lob-r3')}
   </div>
   <div class="lob-bottom">
     <div class="lob-rw">${b('tile-rewards', 'lob-wide lob-reward')}${b('tile-missions', 'lob-btn lob-ms')}</div>
@@ -17844,7 +17989,6 @@ const LEGEND_HTML = `<div class="dr-legend" aria-label="케미 연결">
   <span><i class="dr-lg dr-lg-1" aria-hidden="true"></i>같은 경기 +1</span>
 </div>`;
 
-const KEYS_HTML = '<p class="dr-keys">단축키 <kbd>1</kbd>–<kbd>4</kbd> 카드 · <kbd>S</kbd> 스핀 · <kbd>R</kbd> 리롤 · <kbd>Esc</kbd> 취소</p>';
 
 /* ---------- view object ---------- */
 
@@ -18048,8 +18192,6 @@ class DraftScreen {
             <button type="button" class="btn btn-ghost btn-sm" data-act="home">${ic('home', 18)}<span>로비로</span></button>
             <button type="button" class="btn btn-ghost btn-sm dr-abandon" id="dr-abandon" data-act="abandon">드래프트 포기</button>
           </div>
-          ${LEGEND_HTML}
-          ${KEYS_HTML}
         </section>
       </div>`;
     this.measureCards();
@@ -18586,10 +18728,8 @@ class DraftScreen {
       el.innerHTML = `<span>${esc(where)}카드를 누르면 가장 좋은 자리에 바로 들어가요.${how}${anyDis ? ' 자리 없는 카드는 고를 수 없어요.' : ''}</span>`;
       return;
     }
-    const n = filledCount(cur.slots);
-    el.innerHTML = `<span>${n === 0
-      ? '스핀해서 첫 스쿼드를 뽑으세요. 나온 카드 4장 중 1장을 골라 자리를 채워요.'
-      : `스핀해서 ${n + 1}라운드 스쿼드를 뽑으세요.`}</span>`;
+    // before a spin the hint line stays empty (the user's "이거 삭제" on that line, 2026-12-20): the 스핀 button says it
+    el.innerHTML = '';
   }
 
   flashHint(text) {
@@ -19402,6 +19542,7 @@ const { POS_NAME, FORMATIONS, FORMATION_IDS, TIERS, LABS, LAB, MATCHES, SCORERS,
 const logic = __req("./logic.js");
 const art = __req("./art.js");
 const ui = __req("./components.js");
+const { saveBestXIImage, warmDownloads } = __req("./share-image.js");
 const league = __req("./league.js");
 
 const FUN_LINE = '포지션과 능력치는 대회 기록(골·MOM·결과)을 바탕으로 재미로 정한 값이에요.';
@@ -20912,6 +21053,7 @@ function bestXIHTML(app, view, best) {
   const formBtn = canChangeFormation()
     ? `<button type="button" class="btn btn-dark btn-sm mt-bx-form" id="bx-form" data-act="bx-form" aria-haspopup="dialog" aria-label="베스트 XI 포메이션 바꾸기, 지금 ${esc(f.name)}">${ico('formation', 18)}<span>포메이션 바꾸기</span></button>`
     : '';
+  try { warmDownloads(); } catch (err) { /* the save button then asks when pressed */ }
   return `<section class="mt-band on-green mt-best mt-bx" aria-label="베스트 XI">
     ${brush()}
     <div class="mt-best-txt">
@@ -20923,7 +21065,7 @@ function bestXIHTML(app, view, best) {
       <p class="mt-bx-note">도감 카드 <b>${fmt(owned)}장</b> 중 가장 강한 카드로 자동으로 정해져요. 같은 카드는 가진 장수만큼만 들어가고 강화 별은 그중 한 장에만 붙어요. 새 카드를 얻거나 강화하면 바로 바뀌어요. 선수를 누르면 카드 정보와 강화를 볼 수 있어요.</p>
       <div class="mt-best-cup mt-bx-acts">
         <button type="button" class="btn btn-dark mt-cup-go" data-act="stadium">${ico('stadium', 20)}<span>경기장 리그</span></button>
-        <button type="button" id="bx-copy" class="btn btn-ghost mt-bx-copy" data-act="bx-copy">${ico('copy', 20)}<span>베스트 XI 복사</span></button>
+        <button type="button" id="bx-save" class="btn btn-ghost mt-bx-copy" data-act="bx-save">${ico('image', 20)}<span>이미지로 저장</span></button>
       </div>
       <p class="mt-bx-sub"><span class="mt-bx-prac">경기장에는 드래프트한 팀과 베스트 XI가 나가요. 베스트 XI로 나가면 보상은 절반이에요</span>${bestLine}</p>
     </div>
@@ -21013,12 +21155,10 @@ function claimBxGoals(app) {
 function bxBandClick(app, e, redraw) {
   const act = e.target.closest('[data-act]');
   if (!act) return false;
-  if (act.dataset.act === 'bx-copy') {
+  if (act.dataset.act === 'bx-save') {
+    // the 베스트 XI as a picture (the user's "이거 대신에 이미지로 저장으로", 2026-12-20); inside the click handler
     sfx(app, 'click');
-    let text = '';
-    try { text = logic.shareBestXIText(app.save); } catch (err) { console.error(err); }
-    if (text) app.copy(text); // inside the click handler (clipboard rule, SPEC 2)
-    else app.toast('아직 베스트 XI가 없어요', { kind: 'bad' });
+    try { saveBestXIImage(app); } catch (err) { console.error(err); app.toast('이미지를 만들지 못했어요', { kind: 'bad' }); }
     return true;
   }
   if (act.dataset.act === 'bx-claim') {
@@ -22065,6 +22205,374 @@ const modals = {
 };
 
 return { albumView, shopView, recordsView, missionsView, bestxiView, modals };
+});
+
+// ---- ./share-image.js ----
+__def("./share-image.js", function () {
+'use strict';
+// share-image.js - the 베스트 XI as a picture to save (the user's "이거 대신에 이미지로 저장으로", 2026-12-20).
+// bestXIPicture() is plain data (no DOM), drawBestXI() paints it with the Canvas 2D API only (no HTML or SVG
+// goes through the canvas, so it never taints), saveBestXIImage() hands the PNG to the platform's `downloads`
+// capability on a claude.ai page, to an <a download> elsewhere, and shows the picture in a dialog when neither works.
+const { FORMATIONS, TIERS, LAB, buildDB } = __req("./data.js");
+const L = __req("./logic.js");
+
+const SHOT_W = 1080;
+const SHOT_H = 1350;
+
+const GREEN = '#1ed760';
+const INK = '#121212';
+const WHITE = '#ffffff';
+const SILVER = '#b3b3b3';
+const GOLD = '#ffd23f';
+const F_KO = "'Gothic A1', 'Malgun Gothic', 'Apple SD Gothic Neo', system-ui, sans-serif";
+const F_NUM = "'Barlow Condensed', 'Arial Narrow', 'Gothic A1', system-ui, sans-serif";
+
+const TIER_BY_ID = Object.fromEntries(TIERS.map((t) => [t.id, t]));
+let cardDB = null;
+const db = () => cardDB || (cardDB = buildDB());
+const two = (n) => String(n).padStart(2, '0');
+
+/**
+ * What the picture shows, or null without a 베스트 XI:
+ * { rating, avg, chem, chemBonus, formation, title, date, stamp, edges: [[a, b]],
+ *   slots: [{ x, y, name, pos, ovr, level, tier, lab, mark, labColor, mom }] } (x, y in % of the pitch).
+ */
+function bestXIPicture(save, now = Date.now()) {
+  const v = L.bestXIView(save);
+  if (!v || !FORMATIONS[v.formation]) return null;
+  const F = FORMATIONS[v.formation];
+  const ids = v.slots.slice(0, F.slots.length);
+  let stars = [];
+  try { stars = L.slotStars(save, ids) || []; } catch (err) { stars = []; }
+  const slots = [];
+  for (let i = 0; i < F.slots.length; i++) {
+    const c = db().byId[ids[i]];
+    if (!c) return null;
+    const level = Math.max(0, Number(stars[i]) || 0);
+    const lab = LAB[c.lab] || null;
+    slots.push({
+      x: F.slots[i].x, y: F.slots[i].y, name: c.name, pos: c.pos,
+      ovr: level ? L.enhancedOvr(save, c.id) : c.ovr, level,
+      tier: TIER_BY_ID[c.tier] ? c.tier : 'rook', lab: c.lab, mark: lab ? lab.mark : '', labColor: lab ? lab.color : SILVER, mom: !!c.mom,
+    });
+  }
+  const d = new Date(now);
+  let title = '';
+  try { title = L.titleOf(save) || ''; } catch (err) { title = ''; }
+  return {
+    rating: v.stats.rating, avg: Math.round(v.stats.avg), chem: v.stats.chem, chemBonus: v.stats.chemBonus,
+    formation: F.name, title, edges: F.edges.map((e) => [e[0], e[1]]), slots,
+    date: `${d.getFullYear()}.${two(d.getMonth() + 1)}.${two(d.getDate())}`,
+    stamp: `${d.getFullYear()}${two(d.getMonth() + 1)}${two(d.getDate())}`,
+  };
+}
+
+function rr(ctx, x, y, w, h, r) {
+  const q = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + q, y);
+  ctx.arcTo(x + w, y, x + w, y + h, q);
+  ctx.arcTo(x + w, y + h, x, y + h, q);
+  ctx.arcTo(x, y + h, x, y, q);
+  ctx.arcTo(x, y, x + w, y, q);
+  ctx.closePath();
+}
+
+/** Text that never runs wider than maxW: the size steps down until it fits (never under 60 % of `size`). */
+function fitText(ctx, text, x, y, maxW, weight, size, family) {
+  let s = size;
+  ctx.font = `${weight} ${s}px ${family}`;
+  while (s > size * 0.6 && ctx.measureText(text).width > maxW) {
+    s -= 1;
+    ctx.font = `${weight} ${s}px ${family}`;
+  }
+  ctx.fillText(text, x, y);
+}
+
+function star(ctx, cx, cy, ro, ri) {
+  ctx.beginPath();
+  for (let k = 0; k < 10; k++) {
+    const a = -Math.PI / 2 + (k * Math.PI) / 5;
+    const r = k % 2 ? ri : ro;
+    const px = cx + Math.cos(a) * r, py = cy + Math.sin(a) * r;
+    if (k) ctx.lineTo(px, py); else ctx.moveTo(px, py);
+  }
+  ctx.closePath();
+  ctx.fill();
+}
+
+const PITCH = { x: 140, y: 286, w: 800, h: 960 };
+const CARD = { w: 156, h: 190 };
+
+function drawCard(ctx, s) {
+  const t = TIER_BY_ID[s.tier] || TIER_BY_ID.rook;
+  const cx = PITCH.x + (s.x / 100) * PITCH.w;
+  const cy = PITCH.y + (s.y / 100) * PITCH.h;
+  const x = Math.round(cx - CARD.w / 2), y = Math.round(cy - CARD.h / 2);
+
+  // shadow, body, frame
+  ctx.save();
+  ctx.shadowColor = 'rgba(0, 0, 0, .5)';
+  ctx.shadowBlur = 24;
+  ctx.shadowOffsetY = 8;
+  let fill = t.bg;
+  if (t.bg2) {
+    const g = ctx.createLinearGradient(x, y, x + CARD.w, y + CARD.h);
+    g.addColorStop(0, t.bg);
+    g.addColorStop(1, t.bg2);
+    fill = g;
+  }
+  ctx.fillStyle = fill;
+  rr(ctx, x, y, CARD.w, CARD.h, 14);
+  ctx.fill();
+  ctx.restore();
+  if (t.frame) {
+    ctx.strokeStyle = t.frame;
+    ctx.lineWidth = 3;
+    rr(ctx, x + 1.5, y + 1.5, CARD.w - 3, CARD.h - 3, 13);
+    ctx.stroke();
+  }
+
+  // OVR and position
+  ctx.textBaseline = 'alphabetic';
+  ctx.textAlign = 'left';
+  ctx.fillStyle = t.num;
+  ctx.font = `900 ${String(s.ovr).length >= 3 ? 50 : 58}px ${F_NUM}`;
+  ctx.fillText(String(s.ovr), x + 13, y + 55);
+  ctx.textAlign = 'right';
+  ctx.fillStyle = t.ink;
+  ctx.font = `800 28px ${F_NUM}`;
+  ctx.fillText(s.pos, x + CARD.w - 13, y + 38);
+
+  // the lab's emblem
+  const ey = y + 96;
+  ctx.fillStyle = s.labColor;
+  ctx.beginPath();
+  ctx.arc(cx, ey, 25, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 4;
+  ctx.stroke();
+  ctx.fillStyle = INK;
+  ctx.textAlign = 'center';
+  fitText(ctx, s.mark, cx, ey + 8, 40, 900, 22, F_KO);
+
+  // name band
+  const bh = 46;
+  ctx.save();
+  rr(ctx, x, y, CARD.w, CARD.h, 14);
+  ctx.clip();
+  ctx.fillStyle = INK;
+  ctx.fillRect(x, y + CARD.h - bh, CARD.w, bh);
+  ctx.restore();
+  if (t.frame) {
+    ctx.strokeStyle = t.frame;
+    ctx.lineWidth = 3;
+    rr(ctx, x + 1.5, y + 1.5, CARD.w - 3, CARD.h - 3, 13);
+    ctx.stroke();
+  }
+  ctx.fillStyle = WHITE;
+  ctx.textAlign = 'center';
+  fitText(ctx, s.name, cx, y + CARD.h - 14, CARD.w - 16, 800, 28, F_KO);
+
+  // MOM tab and the stars of a 강화 card
+  if (s.mom) {
+    ctx.fillStyle = INK;
+    rr(ctx, cx - 30, y - 13, 60, 26, 13);
+    ctx.fill();
+    ctx.fillStyle = GREEN;
+    ctx.font = `900 19px ${F_NUM}`;
+    ctx.fillText('MOM', cx, y + 6);
+  }
+  if (s.level > 0) {
+    const n = Math.min(5, s.level);
+    ctx.fillStyle = GOLD;
+    for (let k = 0; k < n; k++) star(ctx, cx - (n - 1) * 12 + k * 24, y + CARD.h + 18, 11, 4.8);
+  }
+}
+
+/** Paints the picture on a 1080 x 1350 2D context. */
+function drawBestXI(ctx, m) {
+  const W = SHOT_W, H = SHOT_H;
+  ctx.fillStyle = INK;
+  ctx.fillRect(0, 0, W, H);
+
+  // head: whose team, the rating
+  ctx.textBaseline = 'alphabetic';
+  ctx.textAlign = 'left';
+  ctx.fillStyle = GREEN;
+  ctx.font = `900 30px ${F_NUM}`;
+  ctx.fillText('LAB FOOTBALL CUP', 60, 78);
+  ctx.fillStyle = SILVER;
+  ctx.font = `700 32px ${F_KO}`;
+  ctx.fillText('연구실 드림팀', 60, 124);
+  ctx.fillStyle = WHITE;
+  ctx.font = `900 88px ${F_KO}`;
+  ctx.fillText('베스트 XI', 56, 214);
+  ctx.textAlign = 'right';
+  ctx.fillStyle = WHITE;
+  ctx.font = `900 170px ${F_NUM}`;
+  ctx.fillText(String(m.rating), W - 60, 196);
+  ctx.fillStyle = SILVER;
+  ctx.font = `700 30px ${F_KO}`;
+  ctx.fillText('팀 평점', W - 62, 242);
+  ctx.textAlign = 'left';
+  ctx.fillStyle = SILVER;
+  ctx.font = `700 30px ${F_KO}`;
+  ctx.fillText(`${m.formation} · 평균 ${m.avg} · 케미 ${m.chem} (+${m.chemBonus})`, 60, 262);
+
+  // pitch
+  const P = PITCH;
+  ctx.fillStyle = '#181818';
+  rr(ctx, P.x, P.y, P.w, P.h, 26);
+  ctx.fill();
+  ctx.save();
+  rr(ctx, P.x, P.y, P.w, P.h, 26);
+  ctx.clip();
+  ctx.fillStyle = '#1c1c1c';
+  for (let k = 0; k < 8; k += 2) ctx.fillRect(P.x, P.y + (k * P.h) / 8, P.w, P.h / 8);
+  ctx.restore();
+  ctx.strokeStyle = 'rgba(30, 215, 96, .7)';
+  ctx.lineWidth = 3;
+  rr(ctx, P.x + 18, P.y + 18, P.w - 36, P.h - 36, 12);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(P.x + 18, P.y + P.h / 2);
+  ctx.lineTo(P.x + P.w - 18, P.y + P.h / 2);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(P.x + P.w / 2, P.y + P.h / 2, 92, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.strokeRect(P.x + P.w / 2 - 190, P.y + 18, 380, 130);
+  ctx.strokeRect(P.x + P.w / 2 - 190, P.y + P.h - 148, 380, 130);
+
+  // who plays next to whom
+  ctx.strokeStyle = 'rgba(255, 255, 255, .14)';
+  ctx.lineWidth = 3;
+  for (const [a, b] of m.edges) {
+    const A = m.slots[a], B = m.slots[b];
+    if (!A || !B) continue;
+    ctx.beginPath();
+    ctx.moveTo(P.x + (A.x / 100) * P.w, P.y + (A.y / 100) * P.h);
+    ctx.lineTo(P.x + (B.x / 100) * P.w, P.y + (B.y / 100) * P.h);
+    ctx.stroke();
+  }
+  for (const s of m.slots) drawCard(ctx, s);
+
+  // foot
+  ctx.textAlign = 'left';
+  ctx.fillStyle = SILVER;
+  ctx.font = `700 26px ${F_KO}`;
+  ctx.fillText(m.title ? `칭호 ${m.title}` : '연구실 드림팀', 60, H - 44);
+  ctx.textAlign = 'right';
+  ctx.font = `800 28px ${F_NUM}`;
+  ctx.fillText(m.date, W - 60, H - 44);
+}
+
+/** "data:image/png;base64,..." as bytes. */
+function dataUrlBytes(url) {
+  const b64 = String(url).slice(String(url).indexOf(',') + 1);
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+let dlReady = null;   // the platform's downloads namespace once it has answered
+let dlAsked = null;   // the one promise asking for it
+
+function platform(win) {
+  try { const c = win && win.claude; return c && typeof c.use === 'function' ? c : null; } catch (err) { return null; }
+}
+/** Asks the platform for its downloads once, ahead of the press, so the press itself can save. */
+function warmDownloads(win = typeof window !== 'undefined' ? window : null) {
+  if (dlAsked) return dlAsked;
+  const c = platform(win);
+  if (!c) return Promise.resolve(null);
+  dlAsked = Promise.resolve().then(() => c.use('downloads')).then((ns) => { dlReady = ns && typeof ns.save === 'function' ? ns : null; return dlReady; }, () => null);
+  return dlAsked;
+}
+
+/**
+ * Makes the picture and saves it. Call it inside the click handler. On a claude.ai page the platform asks the
+ * viewer where to save; elsewhere the browser downloads the file; when neither can, the picture opens in a
+ * dialog to save by hand. Returns what it did: 'none' | 'error' | 'asked' | 'download' | 'shown'.
+ */
+function saveBestXIImage(app, o = {}) {
+  const win = o.win || (typeof window !== 'undefined' ? window : null);
+  const doc = o.doc || (typeof document !== 'undefined' ? document : null);
+  const model = bestXIPicture(app.save, typeof app.now === 'function' ? app.now() : Date.now());
+  if (!model) { app.toast('아직 베스트 XI가 없어요', { kind: 'bad' }); return 'none'; }
+  let url = '';
+  try {
+    const canvas = doc.createElement('canvas');
+    canvas.width = SHOT_W;
+    canvas.height = SHOT_H;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('no 2d context');
+    drawBestXI(ctx, model);
+    url = canvas.toDataURL('image/png');
+    if (!/^data:image\/png/.test(url)) throw new Error('no png');
+  } catch (err) {
+    console.error(err);
+    app.toast('이미지를 만들지 못했어요', { kind: 'bad' });
+    return 'error';
+  }
+  const filename = `lab-dreamteam-best-xi-${model.stamp}.png`;
+  const show = () => {
+    app.dialog({
+      title: '베스트 XI 이미지',
+      en: 'BEST XI',
+      body: `<img class="bx-shot" src="${url}" alt="베스트 XI 평점 ${model.rating}" width="${SHOT_W}" height="${SHOT_H}"><p class="dlg-text">그림을 길게 누르거나 마우스 오른쪽 버튼으로 눌러 저장해 주세요.</p>`,
+      actions: [{ label: '닫기', kind: 'primary', value: 'ok' }],
+    });
+  };
+  const viaPlatform = (ns) => {
+    let bytes;
+    try { bytes = dataUrlBytes(url); } catch (err) { show(); return; }
+    Promise.resolve().then(() => ns.save({ filename, data: bytes })).then(
+      () => app.toast('이미지를 저장했어요', { kind: 'good' }),
+      (err) => {
+        const code = err && err.code;
+        if (code === 'declined') app.toast('저장을 취소했어요');
+        else if (code === 'rate_limited') app.toast('잠시 뒤에 다시 눌러 주세요');
+        else show();
+      },
+    );
+  };
+  if (platform(win)) {
+    // the frame refuses downloads a page starts itself: only the platform's own save works here
+    if (dlReady) { viaPlatform(dlReady); return 'asked'; }
+    let done = false;
+    const late = setTimeout(() => { if (!done) { done = true; show(); } }, 4000);
+    warmDownloads(win).then((ns) => {
+      if (done) return;
+      done = true;
+      clearTimeout(late);
+      if (ns) viaPlatform(ns); else show();
+    });
+    return 'asked';
+  }
+  try {
+    const a = doc.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.rel = 'noopener';
+    a.style.display = 'none';
+    doc.body.appendChild(a);
+    a.click();
+    a.remove();
+    app.toast('이미지를 저장했어요', { kind: 'good' });
+    return 'download';
+  } catch (err) {
+    console.error(err);
+    show();
+    return 'shown';
+  }
+}
+
+return { SHOT_W, SHOT_H, bestXIPicture, drawBestXI, dataUrlBytes, warmDownloads, saveBestXIImage };
 });
 
 // ---- ./stadium.js ----

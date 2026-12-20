@@ -17,7 +17,7 @@ import { buildDB } from './data.js';
 import * as L from './logic.js';
 import * as G from './league.js';
 import { esc, fmt, coinHTML, cardHTML, titleBadgeHTML, iconHTML, pitchHTML } from './components.js';
-import { leagueBadgeSVG, stadiumArtSVG } from './art.js';
+import { leagueBadgeSVG, stadiumArtSVG, menuArtSVG } from './art.js';
 import { LEAGUES } from './league-data.js';
 
 const db = buildDB();
@@ -30,6 +30,10 @@ function safe(fn, fallback) {
 }
 const badge = (n, word) => (n ? `<span class="lob-badge"><span class="badge" aria-hidden="true">${esc(n)}</span><span class="sr-only">${esc(word)}</span></span>` : '');
 const btnInner = (icon, name, meta = '', extra = '') => `<span class="lob-ic" aria-hidden="true">${ic(icon, 30)}</span><span class="lob-nm">${esc(name)}</span>${meta ? `<span class="lob-meta">${meta}</span>` : ''}${extra}`;
+
+/** A menu button with a picture over its words, like the special stadium's banner (the user's request of 2026-12-20). */
+const picInner = (pic, name, meta = '', extra = '') => `<span class="lob-pic" aria-hidden="true">${pic}</span><span class="lob-nm">${esc(name)}</span>${meta ? `<span class="lob-meta">${meta}</span>` : ''}${extra}`;
+const pic = (kind) => safe(() => menuArtSVG(kind), '');
 
 /** The 대표 선수: the strongest card of the 베스트 XI (with its stars), or null before the first draft. */
 function starPlayer(save) {
@@ -93,16 +97,16 @@ function parts(app, x) {
   out['lob-coins'] = `${coinHTML(Math.max(0, Number(save.coins) || 0))}<span class="lob-plus" aria-hidden="true">${ic('plus', 18)}</span><span class="sr-only">상점 열기</span>`;
 
   // left column
-  out['tile-album'] = btnInner('album', '도감', `<b class="num">${esc(owned)}</b> / ${esc(db.total)}`, badge(fresh, `새 카드 ${fresh}장`));
-  out['tile-shop'] = btnInner('shop', '상점', scout ? `오늘의 스카우트 ${esc(scout)}장` : '카드 팩 · 아이템');
-  out['tile-bestxi'] = btnInner('star', '베스트 XI', star ? `평점 <b class="num">${esc(star.rating)}</b>` : '첫 드래프트 뒤에');
-  out['tile-trade'] = btnInner('reroll', '거래소', tt && typeof tt.meta === 'string' ? tt.meta : '<span class="lb-pct">거래소를 불러오지 못했어요</span>');
-  out['tile-records'] = btnInner('records', '기록실', save.best ? `최고 평점 <b class="num">${esc(save.best.rating)}</b>` : '첫 기록을 세워 보세요');
+  out['tile-album'] = picInner(pic('album'), '도감', `<b class="num">${esc(owned)}</b> / ${esc(db.total)}`, badge(fresh, `새 카드 ${fresh}장`));
+  out['tile-shop'] = picInner(pic('shop'), '상점'); // no line under the name (the user's "이거 삭제" on it, 2026-12-20)
+  out['tile-bestxi'] = picInner(pic('bestxi'), '베스트 XI', star ? `평점 <b class="num">${esc(star.rating)}</b>` : '첫 드래프트 뒤에');
+  out['tile-trade'] = picInner(pic('trade'), '거래소', tt && typeof tt.meta === 'string' ? tt.meta : '<span class="lb-pct">거래소를 불러오지 못했어요</span>');
+  out['tile-records'] = picInner(pic('records'), '기록실', save.best ? `최고 평점 <b class="num">${esc(save.best.rating)}</b>` : '첫 기록을 세워 보세요');
 
   // centre: the 대표 선수
   if (star) {
     out['lob-star'] = `<span class="lob-star-card" aria-hidden="true">${cardHTML(star.card, { size: 'sm', enh: star.level ? { level: star.level, ovr: star.ovr, base: star.card.ovr } : null })}</span>`
-      + `<span class="lob-star-tx"><small>대표 선수</small><b>${esc(star.card.name)}</b><span>베스트 XI 평점 <b class="num">${esc(star.rating)}</b></span>${title ? titleBadgeHTML(title, { cls: 'lb-title-badge' }) : ''}</span>`;
+      + `<span class="lob-star-tx"><small>대표 선수</small><b>${esc(star.card.name)}</b><span class="sr-only">베스트 XI 평점 ${esc(star.rating)}</span>${title ? titleBadgeHTML(title, { cls: 'lb-title-badge' }) : ''}</span>`;
   } else {
     out['lob-star'] = `<span class="lob-star-card is-empty" aria-hidden="true">${cardHTML(null, { size: 'sm', back: true })}</span>`
       + '<span class="lob-star-tx"><small>대표 선수</small><b>아직 없어요</b><span>첫 드래프트를 마치면 생겨요</span></span>';
@@ -115,12 +119,13 @@ function parts(app, x) {
     out['tile-special'] = `<span class="lob-sp-art" aria-hidden="true">${stadiumArtSVG(sp.art)}</span>`
       + `<span class="lob-sp-k">스페셜<span class="lob-sp-k2"> 경기장</span></span><span class="lob-nm">${esc(sp.name)}</span>`
       + `<span class="lob-sp-left">${sp.open ? '' : `${ic('lock', 14)}`}<span>종료까지 <b id="lob-sp-left">${esc(sp.left)}</b></span></span>`
-      + `<span class="lob-meta">${esc(sp.twistName)}${sp.open ? '' : ` · ${esc(sp.lockText)}`}</span>`;
+      // the twist's name is not written here (the user's "트로피만 글자 삭제", 2026-12-20): the stadium screen explains it
+      + (sp.open ? '' : `<span class="lob-meta">${esc(sp.lockText)}</span>`);
   } else {
     out['tile-special'] = btnInner('flash', '스페셜 경기장');
   }
-  out['tile-tour'] = btnInner('bracket', '토너먼트', run ? `${esc(run.def.name)} ${esc(run.roundName)}` : '보상 3개 · 8강부터', run ? '<span class="lob-badge"><span class="badge">진행 중</span></span>' : '');
-  out['tile-stadium'] = btnInner('stadium', '경기장', waiting ? `출전 대기 ${esc(waiting)}팀` : '입장료 · 상금 · 트로피', badge(waiting, `출전을 기다리는 팀 ${waiting}팀`));
+  out['tile-tour'] = picInner(pic('tour'), '토너먼트', run ? `${esc(run.def.name)} ${esc(run.roundName)}` : '보상 3개 · 8강부터', run ? '<span class="lob-badge"><span class="badge">진행 중</span></span>' : '');
+  out['tile-stadium'] = picInner(safe(() => stadiumArtSVG('bowl'), ''), '경기장', waiting ? `출전 대기 ${esc(waiting)}팀` : '입장료 · 상금 · 트로피', badge(waiting, `출전을 기다리는 팀 ${waiting}팀`));
 
   // bottom
   const rewardBits = [];
@@ -143,7 +148,7 @@ function parts(app, x) {
     }
   }
   const full = held >= SLOTS;
-  out['lob-slots'] = `<span class="lob-slots-k${full ? ' is-full' : ''}">승리 팩 보관함 <b class="num">${esc(held)}</b> / ${SLOTS}${full ? ' · 꽉 찼어요' : ''}</span><span class="lob-slots-row">${slots}</span>${held ? '' : '<span class="sr-only">경기장에서 이기면 팩이 여기에 쌓여요</span>'}`;
+  out['lob-slots'] = `<span class="lob-slots-k sr-only${full ? ' is-full' : ''}">승리 팩 보관함 <b class="num">${esc(held)}</b> / ${SLOTS}${full ? ' · 꽉 찼어요' : ''}</span><span class="lob-slots-row">${slots}</span>${held ? '' : '<span class="sr-only">경기장에서 이기면 팩이 여기에 쌓여요</span>'}`;
   // the league track above 플레이
   out['lob-track'] = `<span class="lob-track-k">리그</span><span class="lob-track-row">${LEAGUES.map((d) => `<span class="lob-step${d.lv === info.lv ? ' is-on' : d.lv < info.lv ? ' is-done' : ''}"><span aria-hidden="true">${leagueBadgeSVG(d.lv, { size: 30 })}</span><small class="num">${esc(fmt(d.min))}</small></span>`).join('')}</span><span class="sr-only">지금 ${esc(info.name)}</span>`;
   out['lob-sub'] = esc(cta.sub || '');
@@ -168,6 +173,7 @@ export function lobbyHTML(app, x) {
     ${b('lob-set', 'lob-sq', ' title="설정"')}
     ${b('tile-daily', 'lob-sq', ' title="출석 보상"')}
     <span class="lob-top-gap" aria-hidden="true"></span>
+    <span class="lob-online" id="lob-online" role="status" hidden><i aria-hidden="true"></i><b class="num" id="lob-online-n">1</b><span class="lob-online-tx">명 접속 중</span></span>
     ${b('lob-scout', 'lob-scout')}
     ${b('lob-coins', 'lob-coins')}
   </div>
@@ -181,14 +187,14 @@ export function lobbyHTML(app, x) {
       <div class="lob-xi" id="lob-xi" title="베스트 XI"${p['lob-xi'] ? '' : ' hidden'}>${p['lob-xi']}</div>
       ${b('lob-star', 'lob-star')}
     </section>
-    ${b('tile-records', 'lob-btn lob-l1')}
-    ${b('tile-shop', 'lob-btn lob-l2')}
-    ${b('tile-bestxi', 'lob-btn lob-l3')}
-    ${b('tile-album', 'lob-btn lob-l4')}
-    ${b('tile-trade', 'lob-btn lob-l5')}
+    ${b('tile-records', 'lob-btn has-pic lob-l1')}
+    ${b('tile-shop', 'lob-btn has-pic lob-l2')}
+    ${b('tile-bestxi', 'lob-btn has-pic lob-l3')}
+    ${b('tile-album', 'lob-btn has-pic lob-l4')}
+    ${b('tile-trade', 'lob-btn has-pic lob-l5')}
     ${b('tile-special', 'lob-btn lob-sp lob-r1')}
-    ${b('tile-tour', 'lob-btn lob-r2')}
-    ${b('tile-stadium', 'lob-btn lob-r3')}
+    ${b('tile-tour', 'lob-btn has-pic lob-r2')}
+    ${b('tile-stadium', 'lob-btn has-pic lob-r3')}
   </div>
   <div class="lob-bottom">
     <div class="lob-rw">${b('tile-rewards', 'lob-wide lob-reward')}${b('tile-missions', 'lob-btn lob-ms')}</div>

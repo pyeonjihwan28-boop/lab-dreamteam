@@ -29,6 +29,7 @@ import { POS_NAME, FORMATIONS, FORMATION_IDS, TIERS, LABS, LAB, MATCHES, SCORERS
 import * as logic from './logic.js';
 import * as art from './art.js';
 import * as ui from './components.js';
+import { saveBestXIImage, warmDownloads } from './share-image.js';
 import * as league from './league.js'; // 경기장 리그: which finished teams may still play, the records
 
 const FUN_LINE = '포지션과 능력치는 대회 기록(골·MOM·결과)을 바탕으로 재미로 정한 값이에요.';
@@ -1539,6 +1540,7 @@ function bestXIHTML(app, view, best) {
   const formBtn = canChangeFormation()
     ? `<button type="button" class="btn btn-dark btn-sm mt-bx-form" id="bx-form" data-act="bx-form" aria-haspopup="dialog" aria-label="베스트 XI 포메이션 바꾸기, 지금 ${esc(f.name)}">${ico('formation', 18)}<span>포메이션 바꾸기</span></button>`
     : '';
+  try { warmDownloads(); } catch (err) { /* the save button then asks when pressed */ }
   return `<section class="mt-band on-green mt-best mt-bx" aria-label="베스트 XI">
     ${brush()}
     <div class="mt-best-txt">
@@ -1550,7 +1552,7 @@ function bestXIHTML(app, view, best) {
       <p class="mt-bx-note">도감 카드 <b>${fmt(owned)}장</b> 중 가장 강한 카드로 자동으로 정해져요. 같은 카드는 가진 장수만큼만 들어가고 강화 별은 그중 한 장에만 붙어요. 새 카드를 얻거나 강화하면 바로 바뀌어요. 선수를 누르면 카드 정보와 강화를 볼 수 있어요.</p>
       <div class="mt-best-cup mt-bx-acts">
         <button type="button" class="btn btn-dark mt-cup-go" data-act="stadium">${ico('stadium', 20)}<span>경기장 리그</span></button>
-        <button type="button" id="bx-copy" class="btn btn-ghost mt-bx-copy" data-act="bx-copy">${ico('copy', 20)}<span>베스트 XI 복사</span></button>
+        <button type="button" id="bx-save" class="btn btn-ghost mt-bx-copy" data-act="bx-save">${ico('image', 20)}<span>이미지로 저장</span></button>
       </div>
       <p class="mt-bx-sub"><span class="mt-bx-prac">경기장에는 드래프트한 팀과 베스트 XI가 나가요. 베스트 XI로 나가면 보상은 절반이에요</span>${bestLine}</p>
     </div>
@@ -1640,12 +1642,10 @@ function claimBxGoals(app) {
 function bxBandClick(app, e, redraw) {
   const act = e.target.closest('[data-act]');
   if (!act) return false;
-  if (act.dataset.act === 'bx-copy') {
+  if (act.dataset.act === 'bx-save') {
+    // the 베스트 XI as a picture (the user's "이거 대신에 이미지로 저장으로", 2026-12-20); inside the click handler
     sfx(app, 'click');
-    let text = '';
-    try { text = logic.shareBestXIText(app.save); } catch (err) { console.error(err); }
-    if (text) app.copy(text); // inside the click handler (clipboard rule, SPEC 2)
-    else app.toast('아직 베스트 XI가 없어요', { kind: 'bad' });
+    try { saveBestXIImage(app); } catch (err) { console.error(err); app.toast('이미지를 만들지 못했어요', { kind: 'bad' }); }
     return true;
   }
   if (act.dataset.act === 'bx-claim') {

@@ -211,7 +211,6 @@ const LEGEND_HTML = `<div class="dr-legend" aria-label="케미 연결">
   <span><i class="dr-lg dr-lg-1" aria-hidden="true"></i>같은 경기 +1</span>
 </div>`;
 
-const KEYS_HTML = '<p class="dr-keys">단축키 <kbd>1</kbd>–<kbd>4</kbd> 카드 · <kbd>S</kbd> 스핀 · <kbd>R</kbd> 리롤 · <kbd>Esc</kbd> 취소</p>';
 
 /* ---------- view object ---------- */
 
@@ -415,8 +414,6 @@ class DraftScreen {
             <button type="button" class="btn btn-ghost btn-sm" data-act="home">${ic('home', 18)}<span>로비로</span></button>
             <button type="button" class="btn btn-ghost btn-sm dr-abandon" id="dr-abandon" data-act="abandon">드래프트 포기</button>
           </div>
-          ${LEGEND_HTML}
-          ${KEYS_HTML}
         </section>
       </div>`;
     this.measureCards();
@@ -953,10 +950,8 @@ class DraftScreen {
       el.innerHTML = `<span>${esc(where)}카드를 누르면 가장 좋은 자리에 바로 들어가요.${how}${anyDis ? ' 자리 없는 카드는 고를 수 없어요.' : ''}</span>`;
       return;
     }
-    const n = filledCount(cur.slots);
-    el.innerHTML = `<span>${n === 0
-      ? '스핀해서 첫 스쿼드를 뽑으세요. 나온 카드 4장 중 1장을 골라 자리를 채워요.'
-      : `스핀해서 ${n + 1}라운드 스쿼드를 뽑으세요.`}</span>`;
+    // before a spin the hint line stays empty (the user's "이거 삭제" on that line, 2026-12-20): the 스핀 button says it
+    el.innerHTML = '';
   }
 
   flashHint(text) {

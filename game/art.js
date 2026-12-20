@@ -417,6 +417,7 @@ const ICONS = {
   close: '<path d="M6 6l12 12M18 6L6 18"/>',
   star: `<path d="${starD(12, 12.6, 9.6, 4.2)}" fill="currentColor" stroke-width="1.6"/>`,
   plus: '<path d="M12 4.8v14.4M4.8 12h14.4"/>',
+  image: '<rect x="3.6" y="5" width="16.8" height="14" rx="2"/><circle cx="8.6" cy="9.9" r="1.6"/><path d="M4.2 16.8l4.9-4.4 3.5 3 2.9-2.5 4.3 3.8"/>',
   copy: '<rect x="8.4" y="8.4" width="11.6" height="11.6" rx="2"/><path d="M15.6 8.4V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7.6a2 2 0 0 0 2 2h2.4"/>',
   info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.4v.1"/>',
   'chev-left': '<path d="M15 5l-7 7 7 7"/>',
@@ -518,10 +519,10 @@ export function stadiumArtSVG(art) {
   };
 
   // sky + halftone
-  let sky = INK, ground = GREEN, stripe = '#52d946', lines = PAPER;
+  let sky = INK, ground = GREEN, stripe = '#1bc257', lines = PAPER;
   if (a === 'dirt') { ground = '#bfa873'; stripe = '#b09a66'; lines = PAPER; }
   if (a === 'court') { ground = '#232826'; stripe = '#2a2a2a'; lines = GREEN; }
-  if (a === 'night') { sky = '#07090a'; ground = '#3fbf36'; stripe = '#36ad2e'; }
+  if (a === 'night') { sky = '#07090a'; ground = '#19b852'; stripe = '#16a549'; }
   if (a === 'hall') { ground = '#3e3e3e'; stripe = '#343434'; lines = GOLD; }
   let out = `<svg class="st-art st-art-${a}" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 90" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">`
     + `<defs><pattern id="${id}" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(28)"><circle cx="2.5" cy="2.5" r="1" fill="${GREEN}"/></pattern></defs>`
@@ -532,7 +533,7 @@ export function stadiumArtSVG(art) {
   let back = '';
   if (a === 'lawn') {
     back += rect(18, 20, 58, 27, CHAR) + rect(18, 17, 58, 3, PAPER) + windows(23, 25, 10, 3) + rect(86, 28, 34, 19, '#232826') + windows(90, 32, 6, 2, GREEN, 0.5)
-      + `<circle cx="136" cy="30" r="10" fill="${GREEN}"/><circle cx="128" cy="35" r="6" fill="#52d946"/>` + rect(134.800, 36, 2.400, 11, CHAR);
+      + `<circle cx="136" cy="30" r="10" fill="${GREEN}"/><circle cx="128" cy="35" r="6" fill="#1bc257"/>` + rect(134.800, 36, 2.400, 11, CHAR);
   } else if (a === 'dirt') {
     back += rect(30, 8, 40, 39, CHAR) + windows(34, 12, 7, 6) + rect(70, 18, 44, 29, '#232826') + windows(74, 22, 8, 4, PAPER, 0.4) + rect(118, 30, 26, 17, CHAR);
   } else if (a === 'cage') {
@@ -722,4 +723,82 @@ export function goalSceneSVG() {
     // ball on the spot
     + `<g id="pk-ball"><ellipse cx="150" cy="185.2" rx="9" ry="2.4" fill="#000" opacity="0.45"/>${ball}</g>`
     + '</svg>';
+}
+
+const MENU_ARTS = ['records', 'shop', 'bestxi', 'album', 'trade', 'tour'];
+
+/**
+ * One of the lobby's menu illustrations (160 x 90, fills its box like stadiumArtSVG): records (a podium
+ * and a cup), shop (card packs and coins), bestxi (a tactics board), album (a wall of cards), trade (two
+ * cards changing hands), tour (a bracket around the cup). The user's "다른 메인 메뉴 버튼도 텍스트랑이미지 공존하게".
+ */
+export function menuArtSVG(kind) {
+  const k = MENU_ARTS.includes(kind) ? kind : 'records';
+  const id = uid();
+  const rect = (x, y, w, h, fill, extra = '') => `<rect x="${f1(x)}" y="${f1(y)}" width="${f1(w)}" height="${f1(h)}" fill="${fill}"${extra}/>`;
+  const cup = (cx, top, s, fill) => `<g fill="${fill}">`
+    + `<path d="M${f1(cx - 9 * s)} ${f1(top)}h${f1(18 * s)}v${f1(6 * s)}a${f1(9 * s)} ${f1(9 * s)} 0 0 1 ${f1(-18 * s)} 0z"/>`
+    + rect(cx - 1.6 * s, top + 14 * s, 3.2 * s, 7 * s, fill) + rect(cx - 7 * s, top + 21 * s, 14 * s, 3.4 * s, fill)
+    + `<path d="M${f1(cx - 9 * s)} ${f1(top + 2 * s)}h${f1(-4 * s)}v${f1(3 * s)}a${f1(5 * s)} ${f1(5 * s)} 0 0 0 ${f1(5 * s)} ${f1(5 * s)}M${f1(cx + 9 * s)} ${f1(top + 2 * s)}h${f1(4 * s)}v${f1(3 * s)}a${f1(5 * s)} ${f1(5 * s)} 0 0 1 ${f1(-5 * s)} ${f1(5 * s)}" fill="none" stroke="${fill}" stroke-width="${f1(1.9 * s)}"/>`
+    + '</g>';
+  // a small player card: a head and shoulders over a name bar
+  const card = (x, y, w, h, bg, ink, rot = 0, frame = '') => `<g${rot ? ` transform="rotate(${rot} ${f1(x + w / 2)} ${f1(y + h / 2)})"` : ''}>`
+    + rect(x, y, w, h, bg, ` rx="2.6"${frame ? ` stroke="${frame}" stroke-width="1.3"` : ''}`)
+    + `<circle cx="${f1(x + w / 2)}" cy="${f1(y + h * 0.36)}" r="${f1(w * 0.19)}" fill="${ink}" opacity=".85"/>`
+    + `<path d="M${f1(x + w * 0.2)} ${f1(y + h * 0.76)}a${f1(w * 0.3)} ${f1(w * 0.3)} 0 0 1 ${f1(w * 0.6)} 0z" fill="${ink}" opacity=".85"/>`
+    + rect(x + w * 0.18, y + h * 0.84, w * 0.64, h * 0.06, ink, ' opacity=".55"')
+    + '</g>';
+  const coin = (cx, cy, r) => `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${GOLD}"/><circle cx="${cx}" cy="${cy}" r="${f1(r * 0.62)}" fill="none" stroke="${INK}" stroke-opacity=".45" stroke-width="${f1(r * 0.16)}"/>`;
+  const pack = (x, y, w, h, fill, rot) => `<g transform="rotate(${rot} ${f1(x + w / 2)} ${f1(y + h / 2)})">`
+    + rect(x, y, w, h, fill, ' rx="2"') + rect(x, y, w, 4.5, INK, ' opacity=".28"') + rect(x, y + h - 4.5, w, 4.5, INK, ' opacity=".28"')
+    + `<path d="${starD(x + w / 2, y + h * 0.44, w * 0.26, w * 0.11)}" fill="${INK}"/>`
+    + rect(x + w * 0.2, y + h * 0.7, w * 0.6, 2.6, INK, ' opacity=".7"')
+    + '</g>';
+
+  let out = `<svg class="mn-art mn-art-${k}" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 90" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">`
+    + `<defs><pattern id="${id}" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(28)"><circle cx="2.5" cy="2.5" r="1" fill="${GREEN}"/></pattern></defs>`
+    + rect(0, 0, 160, 90, INK)
+    + `<rect x="0" y="0" width="160" height="90" fill="url(#${id})" opacity=".14"/>`;
+
+  if (k === 'records') {
+    out += rect(0, 78, 160, 12, '#1f1f1f')
+      + rect(42, 56, 25, 34, CHAR) + rect(42, 56, 25, 2.6, PAPER)
+      + rect(67.5, 44, 25, 46, '#3e3e3e') + rect(67.5, 44, 25, 2.6, GOLD)
+      + rect(93, 63, 25, 27, CHAR) + rect(93, 63, 25, 2.6, PAPER)
+      + cup(80, 14, 1.12, GOLD)
+      + `<g font-family="${FONT_NUM}" font-weight="900" font-size="17" text-anchor="middle" fill="${PAPER}"><text x="54.5" y="78">2</text><text x="80" y="70" fill="${GOLD}">1</text><text x="105.5" y="82">3</text></g>`
+      + `<path d="${starD(24, 26, 5.4, 2.3)}" fill="${GREEN}" opacity=".85"/><path d="${starD(136, 22, 4.4, 1.9)}" fill="${GREEN}" opacity=".85"/><path d="${starD(128, 44, 2.8, 1.2)}" fill="${PAPER}" opacity=".7"/><path d="${starD(32, 48, 2.8, 1.2)}" fill="${PAPER}" opacity=".7"/>`;
+  } else if (k === 'shop') {
+    out += rect(0, 76, 160, 14, '#1f1f1f')
+      + pack(44, 18, 30, 54, GREEN, -8) + pack(84, 16, 30, 56, PAPER, 7)
+      + coin(128, 66, 10) + coin(30, 70, 7.5) + coin(140, 46, 5);
+  } else if (k === 'bestxi') {
+    out += rect(26, 8, 108, 74, '#141414', ` rx="3" stroke="${GREEN}" stroke-width="1.4"`)
+      + `<g fill="none" stroke="${GREEN}" stroke-width="1.2" opacity=".8"><path d="M80 8v74M26 27h15v36h-15M134 27h-15v36h15"/><circle cx="80" cy="45" r="10"/></g>`;
+    for (const [x, y] of [[35, 45], [56, 22], [56, 45], [56, 68], [84, 30], [84, 60]]) out += `<circle cx="${x}" cy="${y}" r="4" fill="${PAPER}"/>`;
+    out += `<circle cx="110" cy="45" r="7.5" fill="${INK}" stroke="${GOLD}" stroke-width="1.4"/><path d="${starD(110, 45.3, 5.2, 2.2)}" fill="${GOLD}"/>`;
+  } else if (k === 'album') {
+    const row = [[PAPER, INK, ''], [GREEN, INK, ''], [CHAR, PAPER, ''], [INK, PAPER, GREEN]];
+    for (let r = 0; r < 2; r++) {
+      for (let c = 0; c < 4; c++) {
+        const x = 21 + c * 31, y = 8 + r * 40;
+        if (r === 1 && c === 3) {
+          out += rect(x, y, 25, 34, 'none', ` rx="2.6" stroke="${PAPER}" stroke-opacity=".55" stroke-width="1.2" stroke-dasharray="3 2.4"`)
+            + `<text x="${x + 12.5}" y="${y + 23}" text-anchor="middle" font-family="${FONT_NUM}" font-weight="900" font-size="18" fill="${PAPER}" opacity=".7">?</text>`;
+        } else {
+          const [bg, ink, frame] = row[(c + r * 3) % 4];
+          out += card(x, y, 25, 34, bg, ink, 0, frame);
+        }
+      }
+    }
+  } else if (k === 'trade') {
+    out += card(38, 22, 32, 46, PAPER, INK, -8) + card(90, 22, 32, 46, GREEN, INK, 8)
+      + `<g fill="none" stroke="${GOLD}" stroke-width="2.6" stroke-linecap="round"><path d="M64 15q16-9 31 0"/><path d="M96 76q-16 9-31 0"/></g>`
+      + `<path d="M99 17.500l-8.200.600 4.400-7z" fill="${GOLD}"/><path d="M61 73.500l8.200-.600-4.400 7z" fill="${GOLD}"/>`;
+  } else {
+    out += `<g fill="none" stroke="${PAPER}" stroke-width="1.6" opacity=".8"><path d="M24 18h11v16H24M35 26h10M24 56h11v16H24M35 64h10M45 26v38M45 45h14M136 18h-11v16h11M125 26h-10M136 56h-11v16h11M125 64h-10M115 26v38M115 45h-14"/></g>`;
+    for (const [x, y, fill] of [[8, 14, GREEN], [8, 30, CHAR], [8, 52, CHAR], [8, 68, PAPER], [138, 14, PAPER], [138, 30, CHAR], [138, 52, GREEN], [138, 68, CHAR]]) out += rect(x, y, 14, 8, fill, ' rx="1.6"');
+    out += cup(80, 28, 1.2, GOLD) + `<path d="${starD(80, 14, 5, 2.1)}" fill="${GREEN}"/>`;
+  }
+  return `${out}</svg>`;
 }

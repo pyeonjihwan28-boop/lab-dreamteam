@@ -244,6 +244,8 @@
 
 /* the 베스트 XI as the team that plays: half rewards (2026-12-20) */
 .st-half { font-style: normal; font-weight: 800; color: var(--gold, #ffd24a); }
+/* "보상은 절반" in the team note stands out (the user's "더 강조", 2026-12-20) */
+em.st-half { display: inline-block; margin: 0 2px; padding: 2px 11px; border-radius: 9999px; background: var(--gold, #ffd23f); color: #000; font-weight: 900; font-size: 15px; line-height: 1.4; white-space: nowrap; }
 small.st-half { margin-left: 6px; padding: 1px 7px; border: 1px solid currentColor; border-radius: 999px; font-size: 13px; line-height: 1.4; }
 .st-team.is-bx > .btn { flex: none; }
 

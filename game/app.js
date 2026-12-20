@@ -570,11 +570,14 @@ function refreshHeader() {
 // Drop the inventory chips, then the brand text, when the row (plus anything the platform
 // appends to <claude-header>) does not fit.
 // 실시간 접속자 수 in the header (presence.js): shown only while the shared cloud answers.
+let onlineNow = 0; // the last count, for the lobby's own pill (the lobby has no header bar)
 function showOnline(n) {
+  const ok = Number.isInteger(n) && n >= 1;
+  onlineNow = ok ? n : 0;
+  paintLobbyOnline();
   const el = $('#hdr-online');
   const num = $('#hdr-online-n');
   if (!el || !num) return;
-  const ok = Number.isInteger(n) && n >= 1;
   if (ok) {
     num.textContent = fmt(n);
     el.setAttribute('aria-label', `지금 ${fmt(n)}명 접속 중`);
@@ -583,6 +586,16 @@ function showOnline(n) {
     el.hidden = !ok;
     fitHeader();
   }
+}
+function paintLobbyOnline() {
+  const el = $('#lob-online');
+  const num = $('#lob-online-n');
+  if (!el || !num) return;
+  if (onlineNow >= 1) {
+    num.textContent = fmt(onlineNow);
+    el.setAttribute('aria-label', `지금 ${fmt(onlineNow)}명 접속 중`);
+  }
+  el.hidden = !(onlineNow >= 1);
 }
 
 function fitHeader() {
@@ -840,7 +853,8 @@ function ctaSubText() {
   const p = safe(() => L.spinCost(save), null);
   const cost = Math.round(Number(p && p.cost));
   if (!(cost > 0)) return '';
-  return p.short ? `스핀 1번에 ${fmt(cost)}코인 · 지금은 코인이 모자라요` : `스핀 1번에 ${fmt(cost)}코인`;
+  // the plain price line is gone (the user's "이거 삭제" on it, 2026-12-20); only the warning stays
+  return p.short ? `스핀 1번에 ${fmt(cost)}코인 · 지금은 코인이 모자라요` : '';
 }
 
 function signed(n) {
@@ -975,6 +989,7 @@ const lobbyView = {
     // the lobby's own top bar shows the coins (with the shop's +): the header's pill would be a second one
     $('#hdr')?.classList.add('is-lobby');
     root.innerHTML = LB.lobbyHTML(app, lobbyCtx());
+    paintLobbyOnline();
     root.onclick = (e) => LB.onLobbyClick(e, app, lobbyCtx());
     clearInterval(lobbyTick);
     // the special stadium's countdown
