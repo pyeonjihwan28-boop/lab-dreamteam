@@ -5496,23 +5496,12 @@ small.st-half { margin-left: 6px; padding: 1px 7px; border: 1px solid currentCol
 .st-online { grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); align-items: start; margin-bottom: 12px; }
 .st-online > .st-on { max-width: none; }
 
-/* ---------- 주요 장면 and 경기 데이터 on the match view (2026-12-20) ---------- */
-.st-hl { margin: 12px 0 0; }
-.st-hl[hidden], .st-data[hidden] { display: none; }
-.st-data { max-width: 620px; margin: 12px auto 0; padding: 10px 12px; border-radius: 10px; background: var(--black); border: 1px solid var(--line); }
-.st-data-h { margin: 0 0 6px; display: flex; align-items: baseline; justify-content: space-between; gap: 10px; color: var(--muted); font: 800 13px/1.2 var(--f-label); }
-.st-data-h > b { color: var(--paper); font: 800 15px/1.2 var(--f-body); }
-.st-data-h > span { color: var(--green); font-size: 15px; }
-.st-data-clock { display: block; margin-bottom: 8px; }
-.st-data-rows { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
-.st-data-rows li { display: grid; grid-template-columns: 56px minmax(0, 1fr) 56px; align-items: center; gap: 2px 8px; }
-.st-data-rows li > b { color: var(--paper); font: 800 15px/1.2 var(--f-body); }
-.st-data-rows li > b:first-child { text-align: left; }
-.st-data-rows li > b:nth-child(3) { text-align: right; }
-.st-data-k { text-align: center; color: var(--muted); font: 700 13px/1.2 var(--f-body); }
-.st-data-bar { grid-column: 1 / -1; height: 4px; border-radius: 2px; background: #ff5a36; overflow: hidden; }
-.st-data-bar > i { display: block; height: 100%; background: var(--paper); transition: width .5s ease; }
-@media (prefers-reduced-motion: reduce) { .st-data-bar > i { transition: none; } }
+/* ---------- 주요 장면 on the match view (2026-12-20) ---------- */
+/* The pitch takes the whole width of the match view (the user's "여기서 경기화면 훨씬 더 키워", 2026-12-20: as a grid item
+   centred by .st-match it had shrunk to its smallest width), as large as the window's height lets it be seen whole. */
+.st-hl { width: 100%; justify-self: stretch; margin: 0; }
+.st-hl[hidden] { display: none; }
+.st-hl .hl { max-width: min(1040px, max(320px, calc((100vh - 190px) * 108 / 84))); }
 
 
 /* ---- lobby.css ---- */
@@ -7092,6 +7081,12 @@ dialog.trd-dlg.is-pick { height: min(760px, calc(100% - 32px)); }
   .mc-body { display: grid; }
 }
 
+/* ---------- 친구 접속 표시 (2026-12-20): a dot and 접속 중, or how long ago ---------- */
+.so-on { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); font: 800 13px/1.3 var(--f-body); white-space: nowrap; }
+.so-on > i { width: 9px; height: 9px; border-radius: 50%; background: #6a6a6a; flex: none; }
+.so-on.is-on { color: var(--green); }
+.so-on.is-on > i { background: var(--green); box-shadow: 0 0 0 3px rgba(30, 215, 96, .22); }
+
 
 /* ---- highlight.css ---- */
 /* highlight.css — 경기 주요 장면 (highlight.js): the 2D pitch, the name tags over it, the banner and the caption.
@@ -7759,7 +7754,7 @@ const A = __req("./art.js");
 const C = __req("./components.js");
 const LB = __req("./lobby.js");
 const { startPresence } = __req("./presence.js");
-const { createProfiles } = __req("./profile.js");
+const { createProfiles, SEEN_BEAT_MS } = __req("./profile.js");
 const { startUpdates } = __req("./update.js");
 const { profileView, friendsView, rankView, mailView, chatView, renameMe } = __req("./social.js");
 const { openTutorial, tutorialDue } = __req("./tutorial.js");
@@ -9027,6 +9022,15 @@ async function boot(d) {
       onCount: showOnline, storage: safe(() => window.localStorage, null), doc: document, win: window,
     });
     shareProfileSoon(6000); // 계정: this account's profile, once the shared store answers
+    // 친구 접속 표시 (2026-12-20): while this tab is shown the profile is written again every SEEN_BEAT_MS, so
+    // friends see 접속 중 (profile.onlineState reads the profile's time)
+    setInterval(() => {
+      try {
+        if (document.visibilityState !== 'visible') return;
+        const p = app.profiles.publish(save, { force: true });
+        if (p && typeof p.catch === 'function') p.catch(() => {});
+      } catch (err) { /* the next round */ }
+    }, SEEN_BEAT_MS);
     startHub(app);          // 우편함: friend requests, chats and 공지 (hub.js)
   } catch (err) {
     console.warn('[shell] presence', err);
@@ -18511,7 +18515,7 @@ const L = __req("./logic.js");
 const { LEAGUES } = __req("./league-data.js");
 const { esc, fmt, iconHTML, miniCardHTML, pitchHTML, titleBadgeHTML, coinHTML } = __req("./components.js");
 const { leagueBadgeSVG } = __req("./art.js");
-const { buildProfile, readProfile, xiEnh, cleanCode, friendCode, CODE_LEN } = __req("./profile.js");
+const { buildProfile, readProfile, xiEnh, cleanCode, friendCode, CODE_LEN, onlineState } = __req("./profile.js");
 const { TEXT_MAX, REACTIONS, REPLY_MAX, messageKey } = __req("./inbox.js");
 const { friendLabel, refreshFriendNames, hubState, onHub, setViewing, threadWith, hasRequestFrom, sendFriendRequest, cancelRequest, deleteThread, acceptRequest, declineRequest, sendChat, toggleReaction, markThreadSeen, markNoticesSeen } = __req("./hub.js");
 
@@ -18850,7 +18854,10 @@ function friendRowHTML(app, f) {
   const alias = L.friendAlias(app.save, f.id);
   const real = (p && p.name) || f.name || '';
   const name = alias || real || friendLabel(app.save, f.id);
-  const line = (alias && real && real !== alias ? `<span class="so-real">${esc(real)}</span>` : '') + (p
+  // 접속 표시 (2026-12-20): 접속 중, or how long ago the friend was last there
+  const on = p ? onlineState(p, Date.now()) : { online: false, text: '' };
+  const onHTML = on.text ? `<span class="so-on${on.online ? ' is-on' : ''}"><i aria-hidden="true"></i>${esc(on.text)}</span>` : '';
+  const line = onHTML + (alias && real && real !== alias ? `<span class="so-real">${esc(real)}</span>` : '') + (p
     ? `<span class="so-lg-badge" aria-hidden="true">${leagueBadgeSVG(Math.min(p.lv, LEAGUES.length), { size: 22 })}</span><span>${esc(leagueName(p.lv))}</span>`
       + `<span class="so-tr">${ico('trophy', 14)}<b class="num">${esc(fmt(p.trophies))}</b></span>`
       + (p.xi ? `<span>평점 <b class="num">${esc(p.xi.rating)}</b></span>` : '')
@@ -19677,6 +19684,25 @@ function readProfile(raw, uid, db = buildDB()) {
   }
 }
 
+// 친구 접속 표시 (the user's "친구 온라인 표시도", 2026-12-20): an open game writes its own profile again every
+// SEEN_BEAT_MS while its tab is shown, so the profile's `t` says when the account was last there. A profile
+// written within ONLINE_MS counts as 접속 중. Clocks are the clients' own: one that is minutes off is misread.
+const SEEN_BEAT_MS = 120000;
+const ONLINE_MS = 300000;
+/** { online, text }: '접속 중', or how long ago the account was last there ('' when unknown). */
+function onlineState(profile, now = Date.now()) {
+  const t = isObj(profile) ? Number(profile.t) : NaN;
+  const n = Number(now);
+  if (!Number.isFinite(t) || t <= 0 || !Number.isFinite(n)) return { online: false, text: '' };
+  const ago = Math.max(0, n - t);
+  if (ago < ONLINE_MS) return { online: true, text: '접속 중' };
+  const min = Math.floor(ago / 60000);
+  if (min < 60) return { online: false, text: `${min}분 전 접속` };
+  const h = Math.floor(min / 60);
+  if (h < 24) return { online: false, text: `${h}시간 전 접속` };
+  return { online: false, text: `${Math.floor(h / 24)}일 전 접속` };
+}
+
 /** What pitchHTML needs for a profile's 베스트 XI: 7 × ({ level, ovr, base } | null). */
 function xiEnh(xi, db = buildDB()) {
   if (!xi) return [];
@@ -19840,7 +19866,7 @@ function createProfiles(o = {}) {
   return { publish, get, getMany, findByCode, top, myId, peek: (uid) => (cache.has(uid) ? cache.get(uid).p : undefined) };
 }
 
-return { PROFILE_COLLECTION, PROFILE_VERSION, CODE_LEN, friendCode, cleanCode, buildProfile, readProfile, xiEnh, createProfiles };
+return { PROFILE_COLLECTION, PROFILE_VERSION, CODE_LEN, friendCode, cleanCode, buildProfile, readProfile, SEEN_BEAT_MS, ONLINE_MS, onlineState, xiEnh, createProfiles };
 });
 
 // ---- ./inbox.js ----
@@ -20907,7 +20933,7 @@ __def("./version.js", function () {
 'use strict';
 // version.js - written by tools/stamp-version.mjs; do not edit by hand. The version of the files in game/
 // (update.js compares it with version.json on the server).
-const VERSION = 'bdf751e4b5ff';
+const VERSION = '0dad8fa8d483';
 
 return { VERSION };
 });

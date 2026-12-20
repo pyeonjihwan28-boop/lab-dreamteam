@@ -834,6 +834,11 @@ The user's words: "이거 더 크세\" (on a screenshot of the 2D pitch) · "그
   (`hub.toggleReaction`); a reply is a message with `re: { f, t, x }` (the answered message and its first 60
   letters), shown as a quote above the bubble that scrolls to the original (`hub.sendChat(app, peer, text, { re })`).
   The published Firestore rules and the claude.ai `inbox` rule fit as they are (docs/02-systems/firebase.md).
+- **친구 접속 표시** (the user's "그리고 친구 온라인 표시도"): while its tab is shown, an open game writes its own profile
+  again every `profile.SEEN_BEAT_MS` (2 minutes), so the profile's `t` says when the account was last there. A friend
+  row shows `profile.onlineState(profile, now)`: a green dot and "접속 중" for a profile written in the last
+  `ONLINE_MS` (5 minutes), else "N분 전 접속" / "N시간 전 접속" / "N일 전 접속" (`.so-on`, `.is-on`). No new store rule: it is
+  the profile document every account already writes.
 
 **Changed later on 2026-12-20 (this paragraph stands where it differs from the one under it).** The user's words, in
 order: "여기 밑에 온라인 대전 버튼 만들고 거기 안에 온라인 토너먼트하고 친선경기 넣어" (on a screenshot of the lobby's 스페셜 경기장 /

@@ -248,3 +248,9 @@
   .mc-toggle { display: none; }
   .mc-body { display: grid; }
 }
+
+/* ---------- 친구 접속 표시 (2026-12-20): a dot and 접속 중, or how long ago ---------- */
+.so-on { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); font: 800 13px/1.3 var(--f-body); white-space: nowrap; }
+.so-on > i { width: 9px; height: 9px; border-radius: 50%; background: #6a6a6a; flex: none; }
+.so-on.is-on { color: var(--green); }
+.so-on.is-on > i { background: var(--green); box-shadow: 0 0 0 3px rgba(30, 215, 96, .22); }

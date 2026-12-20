@@ -124,6 +124,25 @@ export function readProfile(raw, uid, db = buildDB()) {
   }
 }
 
+// 친구 접속 표시 (the user's "친구 온라인 표시도", 2026-12-20): an open game writes its own profile again every
+// SEEN_BEAT_MS while its tab is shown, so the profile's `t` says when the account was last there. A profile
+// written within ONLINE_MS counts as 접속 중. Clocks are the clients' own: one that is minutes off is misread.
+export const SEEN_BEAT_MS = 120000;
+export const ONLINE_MS = 300000;
+/** { online, text }: '접속 중', or how long ago the account was last there ('' when unknown). */
+export function onlineState(profile, now = Date.now()) {
+  const t = isObj(profile) ? Number(profile.t) : NaN;
+  const n = Number(now);
+  if (!Number.isFinite(t) || t <= 0 || !Number.isFinite(n)) return { online: false, text: '' };
+  const ago = Math.max(0, n - t);
+  if (ago < ONLINE_MS) return { online: true, text: '접속 중' };
+  const min = Math.floor(ago / 60000);
+  if (min < 60) return { online: false, text: `${min}분 전 접속` };
+  const h = Math.floor(min / 60);
+  if (h < 24) return { online: false, text: `${h}시간 전 접속` };
+  return { online: false, text: `${Math.floor(h / 24)}일 전 접속` };
+}
+
 /** What pitchHTML needs for a profile's 베스트 XI: 7 × ({ level, ovr, base } | null). */
 export function xiEnh(xi, db = buildDB()) {
   if (!xi) return [];

@@ -239,6 +239,19 @@ test('the GitHub Pages store keeps profiles too', () => {
   assert.ok(ALLOWED.includes(P.PROFILE_COLLECTION));
 });
 
+test('친구 접속 표시: a profile written in the last five minutes is 접속 중, an older one says how long ago', () => {
+  const now = 1_800_000_000_000;
+  assert.equal(P.ONLINE_MS, 300000); assert.equal(P.SEEN_BEAT_MS, 120000);
+  assert.deepEqual(P.onlineState({ t: now - 1000 }, now), { online: true, text: '접속 중' });
+  assert.deepEqual(P.onlineState({ t: now + 60000 }, now), { online: true, text: '접속 중' }, 'a clock a little ahead');
+  assert.deepEqual(P.onlineState({ t: now - 299999 }, now), { online: true, text: '접속 중' });
+  assert.deepEqual(P.onlineState({ t: now - 300000 }, now), { online: false, text: '5분 전 접속' });
+  assert.deepEqual(P.onlineState({ t: now - 59 * 60000 }, now), { online: false, text: '59분 전 접속' });
+  assert.deepEqual(P.onlineState({ t: now - 3 * 3600000 }, now), { online: false, text: '3시간 전 접속' });
+  assert.deepEqual(P.onlineState({ t: now - 49 * 3600000 }, now), { online: false, text: '2일 전 접속' });
+  for (const bad of [null, {}, { t: 0 }, { t: 'x' }, 7]) assert.deepEqual(P.onlineState(bad, now), { online: false, text: '' });
+});
+
 let failed = 0;
 for (const [name, fn] of tests) {
   try {

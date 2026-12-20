@@ -346,20 +346,9 @@ small.st-half { margin-left: 6px; padding: 1px 7px; border: 1px solid currentCol
 .st-online { grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); align-items: start; margin-bottom: 12px; }
 .st-online > .st-on { max-width: none; }
 
-/* ---------- 주요 장면 and 경기 데이터 on the match view (2026-12-20) ---------- */
-.st-hl { margin: 12px 0 0; }
-.st-hl[hidden], .st-data[hidden] { display: none; }
-.st-data { max-width: 620px; margin: 12px auto 0; padding: 10px 12px; border-radius: 10px; background: var(--black); border: 1px solid var(--line); }
-.st-data-h { margin: 0 0 6px; display: flex; align-items: baseline; justify-content: space-between; gap: 10px; color: var(--muted); font: 800 13px/1.2 var(--f-label); }
-.st-data-h > b { color: var(--paper); font: 800 15px/1.2 var(--f-body); }
-.st-data-h > span { color: var(--green); font-size: 15px; }
-.st-data-clock { display: block; margin-bottom: 8px; }
-.st-data-rows { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
-.st-data-rows li { display: grid; grid-template-columns: 56px minmax(0, 1fr) 56px; align-items: center; gap: 2px 8px; }
-.st-data-rows li > b { color: var(--paper); font: 800 15px/1.2 var(--f-body); }
-.st-data-rows li > b:first-child { text-align: left; }
-.st-data-rows li > b:nth-child(3) { text-align: right; }
-.st-data-k { text-align: center; color: var(--muted); font: 700 13px/1.2 var(--f-body); }
-.st-data-bar { grid-column: 1 / -1; height: 4px; border-radius: 2px; background: #ff5a36; overflow: hidden; }
-.st-data-bar > i { display: block; height: 100%; background: var(--paper); transition: width .5s ease; }
-@media (prefers-reduced-motion: reduce) { .st-data-bar > i { transition: none; } }
+/* ---------- 주요 장면 on the match view (2026-12-20) ---------- */
+/* The pitch takes the whole width of the match view (the user's "여기서 경기화면 훨씬 더 키워", 2026-12-20: as a grid item
+   centred by .st-match it had shrunk to its smallest width), as large as the window's height lets it be seen whole. */
+.st-hl { width: 100%; justify-self: stretch; margin: 0; }
+.st-hl[hidden] { display: none; }
+.st-hl .hl { max-width: min(1040px, max(320px, calc((100vh - 190px) * 108 / 84))); }

@@ -17,7 +17,7 @@ import * as A from './art.js';
 import * as C from './components.js';
 import * as LB from './lobby.js';
 import { startPresence } from './presence.js';
-import { createProfiles } from './profile.js';
+import { createProfiles, SEEN_BEAT_MS } from './profile.js';
 import { startUpdates } from './update.js';
 import { profileView, friendsView, rankView, mailView, chatView, renameMe } from './social.js';
 import { openTutorial, tutorialDue } from './tutorial.js';
@@ -1285,6 +1285,15 @@ async function boot(d) {
       onCount: showOnline, storage: safe(() => window.localStorage, null), doc: document, win: window,
     });
     shareProfileSoon(6000); // 계정: this account's profile, once the shared store answers
+    // 친구 접속 표시 (2026-12-20): while this tab is shown the profile is written again every SEEN_BEAT_MS, so
+    // friends see 접속 중 (profile.onlineState reads the profile's time)
+    setInterval(() => {
+      try {
+        if (document.visibilityState !== 'visible') return;
+        const p = app.profiles.publish(save, { force: true });
+        if (p && typeof p.catch === 'function') p.catch(() => {});
+      } catch (err) { /* the next round */ }
+    }, SEEN_BEAT_MS);
     startHub(app);          // 우편함: friend requests, chats and 공지 (hub.js)
   } catch (err) {
     console.warn('[shell] presence', err);

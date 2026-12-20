@@ -20,7 +20,7 @@ import * as L from './logic.js';
 import { LEAGUES } from './league-data.js';
 import { esc, fmt, iconHTML, miniCardHTML, pitchHTML, titleBadgeHTML, coinHTML } from './components.js';
 import { leagueBadgeSVG } from './art.js';
-import { buildProfile, readProfile, xiEnh, cleanCode, friendCode, CODE_LEN } from './profile.js';
+import { buildProfile, readProfile, xiEnh, cleanCode, friendCode, CODE_LEN, onlineState } from './profile.js';
 import { TEXT_MAX, REACTIONS, REPLY_MAX, messageKey } from './inbox.js';
 import { friendLabel, refreshFriendNames, hubState, onHub, setViewing, threadWith, hasRequestFrom, sendFriendRequest, cancelRequest, deleteThread, acceptRequest, declineRequest, sendChat, toggleReaction, markThreadSeen, markNoticesSeen } from './hub.js';
 
@@ -359,7 +359,10 @@ function friendRowHTML(app, f) {
   const alias = L.friendAlias(app.save, f.id);
   const real = (p && p.name) || f.name || '';
   const name = alias || real || friendLabel(app.save, f.id);
-  const line = (alias && real && real !== alias ? `<span class="so-real">${esc(real)}</span>` : '') + (p
+  // 접속 표시 (2026-12-20): 접속 중, or how long ago the friend was last there
+  const on = p ? onlineState(p, Date.now()) : { online: false, text: '' };
+  const onHTML = on.text ? `<span class="so-on${on.online ? ' is-on' : ''}"><i aria-hidden="true"></i>${esc(on.text)}</span>` : '';
+  const line = onHTML + (alias && real && real !== alias ? `<span class="so-real">${esc(real)}</span>` : '') + (p
     ? `<span class="so-lg-badge" aria-hidden="true">${leagueBadgeSVG(Math.min(p.lv, LEAGUES.length), { size: 22 })}</span><span>${esc(leagueName(p.lv))}</span>`
       + `<span class="so-tr">${ico('trophy', 14)}<b class="num">${esc(fmt(p.trophies))}</b></span>`
       + (p.xi ? `<span>평점 <b class="num">${esc(p.xi.rating)}</b></span>` : '')
