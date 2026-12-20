@@ -211,7 +211,7 @@ test('newSave is the SPEC starting save', () => {
     missions: { date: null, ids: [], prog: {}, claimed: [] },
     scout: { date: null, ids: [] }, // 오늘의 스카우트 bought today
     // no exch: DEC-0014's 사본 교환 was removed on 2026-12-19 (the user's decision; sell in the 거래소 instead)
-    ach: { claimed: [] }, codes: [],
+    ach: { claimed: [] }, codes: [], gifts: [],
     titles: [], // 칭호 (DEC-0014)
     settings: { sound: true, fast: false, formation: '321', music: true, tutorial: false },
     metrics: NEW_METRICS,
@@ -225,7 +225,7 @@ test('newSave is the SPEC starting save', () => {
     social: { name: '', friends: [], sent: [], chatSeen: {}, noticeSeen: [] }, // 계정 (2026-12-20): the player's name and friend list, the last key
   });
   assert.deepEqual(Object.keys(s), ['v', 'rev', 'savedAt', 'coins', 'inv', 'owned', 'copies', 'enh', 'newIds', 'current', 'lastResult', 'best', 'bestXI',
-    'history', 'stats', 'daily', 'missions', 'scout', 'ach', 'codes', 'titles', 'settings', 'metrics', 'trade', 'league', 'social'], 'key order (byte-identical round trips)');
+    'history', 'stats', 'daily', 'missions', 'scout', 'ach', 'codes', 'gifts', 'titles', 'settings', 'metrics', 'trade', 'league', 'social'], 'key order (byte-identical round trips)');
   assert.deepEqual(Object.keys(s.inv), ['reroll', 'charm', 'mom', 'pick']);
   assert.equal('vault' in s, false, 'the 영구 소유 vault is gone: the 도감 is the permanent collection');
   assert.equal(L.newSave().settings.formation, D.DEFAULT_FORMATION);
@@ -3902,7 +3902,7 @@ test('migrate: garbage and partial saves', () => {
     missions: { date: null, ids: [], prog: {}, claimed: [] },
     scout: { date: null, ids: [] },
     ach: { claimed: ['first'] },
-    codes: ['LABCUP'],
+    codes: ['LABCUP'], gifts: [],
     titles: ['정점의 감독'],
     settings: { sound: true, fast: false, formation: '321', music: true, tutorial: false },
     metrics: NEW_METRICS,
@@ -5632,6 +5632,46 @@ test('거래소 요구 금액: every card has a 하한선 and a 상한선, highe
   assert.ok(L.tradePriceRange(top.id, 0).max > L.tradePriceRange(byOvr[0].id, 0).max);
   assert.equal(L.tradePriceRange('no-such-card', 0), null);
   assert.deepEqual(L.tradePriceRange(top.id, 99), L.tradePriceRange(top.id, L.ENH_MAX), 'stars past the most count as the most');
+});
+
+test('선물 (2026-12-20): the owner\'s gift reaches only the account with that friend code, once; the card joins the 도감 and its stars go up, never down', () => {
+  const g = L.GIFTS.find((x) => x.code === 'TSPS2Y');
+  assert.ok(g, 'the gift for TSPS2Y');
+  const best = db.cards.filter((c) => c.name === '편지환').sort((a, b) => b.ovr - a.ovr)[0];
+  assert.equal(g.card, best.id, '편지환\'s card with the highest OVR');
+  assert.equal(g.stars, L.ENH_MAX);
+  // another account: nothing
+  const other = L.newSave();
+  assert.deepEqual(L.takeGifts(other, 'ABCDEF'), []);
+  assert.deepEqual(L.takeGifts(other, ''), []);
+  assert.equal(L.isOwned(other, best.id), false);
+  // the account without the card: it joins the 도감 with 5 stars
+  const s = L.newSave();
+  assert.deepEqual(L.takeGifts(s, 'TSPS2Y'), [{ id: g.id, card: best.id, stars: 5, added: true }]);
+  assert.equal(L.isOwned(s, best.id), true);
+  assert.equal(L.copiesOf(s, best.id), 1);
+  assert.equal(L.enhLevel(s, best.id), 5);
+  assert.equal(L.enhancedOvr(s, best.id), best.ovr + 5 * starGain(best.id));
+  assert.deepEqual(L.takeGifts(s, 'TSPS2Y'), [], 'once');
+  assert.equal(L.copiesOf(s, best.id), 1);
+  // it survives the save round trip, and unknown ids are dropped
+  const back = L.migrate(JSON.parse(JSON.stringify({ ...s, gifts: [g.id, 'nope', g.id] })));
+  assert.deepEqual(back.gifts, [g.id]);
+  assert.equal(L.enhLevel(back, best.id), 5);
+  assert.deepEqual(L.takeGifts(back, 'TSPS2Y'), []);
+  // the account that has the card already: no second copy, the stars go up to 5
+  const has = L.newSave();
+  L.addCopy(has, best.id); L.addCopy(has, best.id);
+  has.enh = { [best.id]: 2 };
+  assert.deepEqual(L.takeGifts(has, 'TSPS2Y'), [{ id: g.id, card: best.id, stars: 5, added: false }]);
+  assert.equal(L.copiesOf(has, best.id), 2);
+  // stars never go down
+  const low = L.newSave();
+  L.addCopy(low, best.id);
+  low.enh = { [best.id]: 5 };
+  assert.equal(L.takeGifts(low, 'TSPS2Y', [{ id: 'x1', code: 'TSPS2Y', card: best.id, stars: 2 }])[0].stars, 5);
+  assert.deepEqual(L.takeGifts(low, 'TSPS2Y', [{ id: 'x2', code: 'TSPS2Y', card: 'nope', stars: 2 }]), [], 'an unknown card is skipped');
+  assert.deepEqual(L.newSave().gifts, []);
 });
 
 test('베스트 XI by hand (2026-12-20): a slot may be changed under the copies rule; the lineup then stays until 자동 편성, a formation change, or a card leaving the 도감', () => {

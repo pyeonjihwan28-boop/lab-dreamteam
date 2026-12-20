@@ -9886,6 +9886,7 @@ function newSave(now) { // eslint-disable-line no-unused-vars -- signature per S
     missions: { date: null, ids: [], prog: {}, claimed: [] },
     scout: { date: null, ids: [] }, // 오늘의 스카우트 cards bought on that local date (once per card per day)
     ach: { claimed: [] }, codes: [],
+    gifts: [],          // 선물 already received (GIFTS ids), see "선물" below
     titles: [],         // 칭호 earned from achievement rewards (titleOf: the best one)
     // music: 배경음 (bgm.js), on unless turned off; tutorial: the 튜토리얼 was seen (tutorial.js)
     settings: { sound: true, fast: false, formation: '321', music: true, tutorial: false },
@@ -10977,6 +10978,38 @@ function offerBestXI(save, formation, ids, rating, at) {
   if (v && (rating <= from || v.manual)) return { replaced: false, from };   // a hand-set lineup is the player's to keep
   save.bestXI = { formation, slots: ids.slice(), at };
   return { replaced: true, from };
+}
+
+// ---------------------------------------------------------------------------
+// 선물 (2026-12-20, the owner's "TSPS2Y 이 코드의 계정의 편지환 가장 높은 오버롤 카드를 없으면 있게하고 5성으로 해"):
+// a card with stars that the game's owner gives to ONE account, named by its friend code (profile.friendCode
+// of the account id, which the sign-in gives and nobody chooses). A save lives in its player's own browser,
+// so nobody can put the card there from outside: the account's own game takes the gift the first time it
+// runs signed in (hub.js), once (save.gifts keeps the ids). The card joins the 도감 when it is not there, and
+// its stars go up to the gift's (never down).
+// ---------------------------------------------------------------------------
+const GIFTS = Object.freeze([
+  Object.freeze({ id: 'gift-20261220-1', code: 'TSPS2Y', card: 'KL04-1', stars: 5 }),   // 편지환 04경기 (his best card) ★5
+]);
+
+/** Takes every gift meant for the account with friend code `code` that this save has not had: [{ id, card, stars, added }]. */
+function takeGifts(save, code, gifts = GIFTS) {
+  const out = [];
+  if (!isObj(save) || typeof code !== 'string' || !code) return out;
+  if (!Array.isArray(save.gifts)) save.gifts = [];
+  if (!isObj(save.enh)) save.enh = {};
+  for (const g of list(gifts)) {
+    if (!isObj(g) || g.code !== code || typeof g.id !== 'string' || save.gifts.includes(g.id)) continue;
+    const c = cardOf(g.card);
+    if (!c) continue;
+    const added = !isOwned(save, c.id);
+    if (added) addCopy(save, c.id);
+    const stars = Math.max(0, Math.min(ENH_MAX, Math.floor(Number(g.stars) || 0)));
+    if (stars > enhLevel(save, c.id)) save.enh[c.id] = stars;
+    save.gifts.push(g.id);
+    out.push({ id: g.id, card: c.id, stars: enhLevel(save, c.id), added });
+  }
+  return out;
 }
 
 /** Extra: drops one card's NEW badge (detail opened), or all of them (도감 left). */
@@ -12317,6 +12350,11 @@ function migrate(raw) {
     });
 
     attempt(() => {
+      // 선물 already received: known ids only, each once
+      s.gifts = uniqueStrings(get(raw, 'gifts'), (id) => GIFTS.some((g) => g.id === id));
+    });
+
+    attempt(() => {
       // 칭호 (DEC-0014): known titles only, each once, stored order kept (older saves: [])
       s.titles = uniqueStrings(get(raw, 'titles'), (t) => TITLE_NAMES.includes(t));
     });
@@ -12959,7 +12997,7 @@ function tradeLedger(save) {
 }
 
 
-return { SAVE_VERSION, COPIES_MAX, SPIN_COST, todayKey, yesterdayKey, newSave, NAME_MAX, FRIENDS_MAX, cleanName, normalizeSocial, profileName, setProfileName, friendList, isFriend, addFriend, noteRequestSent, isRequested, clearRequest, chatSeenAt, markChatSeen, isNoticeSeen, markNoticesSeen, removeFriend, setFriendAlias, friendAlias, noteFriendName, isTitle, noteCupRun, metricsText, isOwned, has, copiesOf, totalCopies, addCopy, addOwned, squadOwnedCount, ownedCount, ownedIds, ENH_MAX, ENH_COPIES, ENH_COINS, ENH_RATE, ENH_OVR_BY_TIER, enhLevel, enhGain, enhBonus, enhancedOvr, enhanceInfo, enhance, usePick, bestXIStats, autoXIStats, slotStars, bestXIView, bestXICandidates, replaceBestXI, bestXILineupOk, bestXISwapList, swapBestXI, resetBestXIAuto, bestXIFormationPreview, setBestXIFormation, autoBestXISlots, syncBestXI, autoBestXIPreview, setAutoBestXIFormation, BEST_XI_GOAL_IDS, bestXIGoals, shareBestXIText, clearNewIds, setSetting, startDraft, spinCost, spin, canReroll, reroll, openSlotsFor, pick, teamStats, finishDraft, abandonDraft, penalty, clearResult, shareText, SHOP_ITEMS, drawPack, packOdds, buy, featured, featuredStatus, buyFeatured, DAILY_REWARDS, dailyStatus, claimDaily, MISSION_DEFS, missionsToday, claimMission, ACHIEVEMENT_DEFS, titleOf, achievementList, claimAchievement, noteLeagueMatch, claimableBreakdown, claimableCount, redeemCode, oddsTable, albumBestTeam, exportCode, importCode, migrate, tradeBank, TRADE_PRICE, tradePriceRange, autoSellPrice, autoSell, tradeSellInfo, tradeReceiveInfo, tradeLedger };
+return { SAVE_VERSION, COPIES_MAX, SPIN_COST, todayKey, yesterdayKey, newSave, NAME_MAX, FRIENDS_MAX, cleanName, normalizeSocial, profileName, setProfileName, friendList, isFriend, addFriend, noteRequestSent, isRequested, clearRequest, chatSeenAt, markChatSeen, isNoticeSeen, markNoticesSeen, removeFriend, setFriendAlias, friendAlias, noteFriendName, isTitle, noteCupRun, metricsText, isOwned, has, copiesOf, totalCopies, addCopy, addOwned, squadOwnedCount, ownedCount, ownedIds, ENH_MAX, ENH_COPIES, ENH_COINS, ENH_RATE, ENH_OVR_BY_TIER, enhLevel, enhGain, enhBonus, enhancedOvr, enhanceInfo, enhance, usePick, bestXIStats, autoXIStats, slotStars, bestXIView, bestXICandidates, replaceBestXI, bestXILineupOk, bestXISwapList, swapBestXI, resetBestXIAuto, bestXIFormationPreview, setBestXIFormation, autoBestXISlots, syncBestXI, autoBestXIPreview, setAutoBestXIFormation, BEST_XI_GOAL_IDS, bestXIGoals, shareBestXIText, GIFTS, takeGifts, clearNewIds, setSetting, startDraft, spinCost, spin, canReroll, reroll, openSlotsFor, pick, teamStats, finishDraft, abandonDraft, penalty, clearResult, shareText, SHOP_ITEMS, drawPack, packOdds, buy, featured, featuredStatus, buyFeatured, DAILY_REWARDS, dailyStatus, claimDaily, MISSION_DEFS, missionsToday, claimMission, ACHIEVEMENT_DEFS, titleOf, achievementList, claimAchievement, noteLeagueMatch, claimableBreakdown, claimableCount, redeemCode, oddsTable, albumBestTeam, exportCode, importCode, migrate, tradeBank, TRADE_PRICE, tradePriceRange, autoSellPrice, autoSell, tradeSellInfo, tradeReceiveInfo, tradeLedger };
 });
 
 // ---- ./trade-net.js ----
@@ -22511,6 +22549,23 @@ async function process(app, snap) {
   if (drop.length) H.inbox.remove(drop).catch(() => {});
 }
 
+/**
+ * 선물 (logic.GIFTS): the owner's gift for this account, taken once as soon as the account id is known.
+ * Once per account and page; a save that came back from the cloud without it gets it at the next start.
+ */
+function giveGifts(app) {
+  if (!H.uid || H.gifted === H.uid) return;
+  H.gifted = H.uid;
+  let got = [];
+  try { got = L.takeGifts(app.save, friendCode(H.uid)); } catch (err) { console.error('[hub] gifts', err); return; }
+  if (!got.length) return;
+  try { app.commit(); } catch (err) { console.error('[hub] commit', err); }
+  for (const g of got) {
+    const c = app.db && app.db.byId ? app.db.byId[g.card] : null;
+    try { app.toast(`선물이 도착했어요: ${c ? `${c.name} (${c.label})` : '카드'} ★${g.stars}`, { kind: 'good' }); } catch (err) { /* no toast */ }
+  }
+}
+
 /** Starts watching my box (once per page). */
 function startHub(app) {
   if (H.app) return;
@@ -22520,6 +22575,7 @@ function startHub(app) {
     H.stop = H.inbox.watch((snap) => {
       H.ok = !!snap.ok;
       H.uid = snap.uid || H.uid;
+      giveGifts(app);
       if (snap.ok) {
         H.items = snap.items;
         H.full = !!snap.full;
@@ -23078,7 +23134,7 @@ __def("./version.js", function () {
 'use strict';
 // version.js - written by tools/stamp-version.mjs; do not edit by hand. The version of the files in game/
 // (update.js compares it with version.json on the server).
-const VERSION = 'ecb8bbccc567';
+const VERSION = 'a65b042d4d30';
 
 return { VERSION };
 });

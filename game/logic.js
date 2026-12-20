@@ -206,6 +206,7 @@ export function newSave(now) { // eslint-disable-line no-unused-vars -- signatur
     missions: { date: null, ids: [], prog: {}, claimed: [] },
     scout: { date: null, ids: [] }, // 오늘의 스카우트 cards bought on that local date (once per card per day)
     ach: { claimed: [] }, codes: [],
+    gifts: [],          // 선물 already received (GIFTS ids), see "선물" below
     titles: [],         // 칭호 earned from achievement rewards (titleOf: the best one)
     // music: 배경음 (bgm.js), on unless turned off; tutorial: the 튜토리얼 was seen (tutorial.js)
     settings: { sound: true, fast: false, formation: '321', music: true, tutorial: false },
@@ -1297,6 +1298,38 @@ function offerBestXI(save, formation, ids, rating, at) {
   if (v && (rating <= from || v.manual)) return { replaced: false, from };   // a hand-set lineup is the player's to keep
   save.bestXI = { formation, slots: ids.slice(), at };
   return { replaced: true, from };
+}
+
+// ---------------------------------------------------------------------------
+// 선물 (2026-12-20, the owner's "TSPS2Y 이 코드의 계정의 편지환 가장 높은 오버롤 카드를 없으면 있게하고 5성으로 해"):
+// a card with stars that the game's owner gives to ONE account, named by its friend code (profile.friendCode
+// of the account id, which the sign-in gives and nobody chooses). A save lives in its player's own browser,
+// so nobody can put the card there from outside: the account's own game takes the gift the first time it
+// runs signed in (hub.js), once (save.gifts keeps the ids). The card joins the 도감 when it is not there, and
+// its stars go up to the gift's (never down).
+// ---------------------------------------------------------------------------
+export const GIFTS = Object.freeze([
+  Object.freeze({ id: 'gift-20261220-1', code: 'TSPS2Y', card: 'KL04-1', stars: 5 }),   // 편지환 04경기 (his best card) ★5
+]);
+
+/** Takes every gift meant for the account with friend code `code` that this save has not had: [{ id, card, stars, added }]. */
+export function takeGifts(save, code, gifts = GIFTS) {
+  const out = [];
+  if (!isObj(save) || typeof code !== 'string' || !code) return out;
+  if (!Array.isArray(save.gifts)) save.gifts = [];
+  if (!isObj(save.enh)) save.enh = {};
+  for (const g of list(gifts)) {
+    if (!isObj(g) || g.code !== code || typeof g.id !== 'string' || save.gifts.includes(g.id)) continue;
+    const c = cardOf(g.card);
+    if (!c) continue;
+    const added = !isOwned(save, c.id);
+    if (added) addCopy(save, c.id);
+    const stars = Math.max(0, Math.min(ENH_MAX, Math.floor(Number(g.stars) || 0)));
+    if (stars > enhLevel(save, c.id)) save.enh[c.id] = stars;
+    save.gifts.push(g.id);
+    out.push({ id: g.id, card: c.id, stars: enhLevel(save, c.id), added });
+  }
+  return out;
 }
 
 /** Extra: drops one card's NEW badge (detail opened), or all of them (도감 left). */
@@ -2634,6 +2667,11 @@ export function migrate(raw) {
 
     attempt(() => {
       s.ach.claimed = uniqueStrings(get(get(raw, 'ach'), 'claimed'), (id) => ACHIEVEMENT_DEFS.some((a) => a.id === id));
+    });
+
+    attempt(() => {
+      // 선물 already received: known ids only, each once
+      s.gifts = uniqueStrings(get(raw, 'gifts'), (id) => GIFTS.some((g) => g.id === id));
     });
 
     attempt(() => {

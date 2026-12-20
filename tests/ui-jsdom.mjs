@@ -1586,6 +1586,43 @@ check('직접 조작 온라인 대전: an invitation is declined, then accepted;
   a.close(); b.close();
 });
 
+check('선물: the account with the gift\'s friend code gets the card with its stars at the first signed-in start, once; another account gets nothing', async () => {
+  const { createFakeDb } = await import(join(ROOT, 'tests/fake-db.js'));
+  const P = await import(join(ROOT, 'game/profile.js'));
+  const g = L.GIFTS[0];
+  // an account id whose friend code is the gift's (the code is a hash of the id; this one was searched for once)
+  const uid = 'acct-dh1696';
+  assert.equal(P.friendCode(uid), g.code);
+  const claudeFor = (fake, id) => { const db = fake.forViewer(id, { level: 'interact' }); const user = { id: async () => id, can: async () => true, profiles: async () => ({}) }; return { use: async (n) => (n === 'db' ? db : n === 'user' ? user : null) }; };
+  const mk = () => { const s = L.newSave(0); finish(s, 'KH01', 2000); L.setProfileName(s, '선물'); return s; };
+  // another account: nothing happens
+  {
+    const fake = createFakeDb({ start: Date.now() });
+    const t = await boot(mk(), { claude: claudeFor(fake, 'acct-other') });
+    await sleep(500);
+    assert.equal(L.isOwned(t.stored(), g.card), false);
+    assert.deepEqual(t.stored().gifts || [], []);
+    assert.deepEqual(t.errors, []);
+    t.close();
+  }
+  const fake = createFakeDb({ start: Date.now() });
+  const t = await boot(mk(), { claude: claudeFor(fake, uid) });
+  await sleep(600);
+  const s1 = t.stored();
+  assert.equal(L.isOwned(s1, g.card), true, 'the card is in the 도감');
+  assert.equal(L.enhLevel(s1, g.card), g.stars);
+  assert.deepEqual(s1.gifts, [g.id]);
+  assert.match(t.$('#toasts').textContent, /선물이 도착했어요: 편지환 \(04경기\) ★5/);
+  assert.deepEqual(t.errors, []);
+  t.close();
+  // the next start: nothing more
+  const t2 = await boot(JSON.parse(JSON.stringify(s1)), { claude: claudeFor(fake, uid) });
+  await sleep(500);
+  assert.equal(L.copiesOf(t2.stored(), g.card), 1);
+  assert.doesNotMatch(t2.$('#toasts').textContent, /선물이 도착했어요/);
+  t2.close();
+});
+
 let failed = 0;
 for (const [name, fn] of checks) {
   try { await fn(); console.log('ok   ' + name); } catch (e) { failed += 1; console.log('FAIL ' + name + '\n' + (e && e.stack ? e.stack.split('\n').slice(0, 8).join('\n') : e)); }

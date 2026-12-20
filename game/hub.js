@@ -276,6 +276,23 @@ async function process(app, snap) {
   if (drop.length) H.inbox.remove(drop).catch(() => {});
 }
 
+/**
+ * 선물 (logic.GIFTS): the owner's gift for this account, taken once as soon as the account id is known.
+ * Once per account and page; a save that came back from the cloud without it gets it at the next start.
+ */
+function giveGifts(app) {
+  if (!H.uid || H.gifted === H.uid) return;
+  H.gifted = H.uid;
+  let got = [];
+  try { got = L.takeGifts(app.save, friendCode(H.uid)); } catch (err) { console.error('[hub] gifts', err); return; }
+  if (!got.length) return;
+  try { app.commit(); } catch (err) { console.error('[hub] commit', err); }
+  for (const g of got) {
+    const c = app.db && app.db.byId ? app.db.byId[g.card] : null;
+    try { app.toast(`선물이 도착했어요: ${c ? `${c.name} (${c.label})` : '카드'} ★${g.stars}`, { kind: 'good' }); } catch (err) { /* no toast */ }
+  }
+}
+
 /** Starts watching my box (once per page). */
 export function startHub(app) {
   if (H.app) return;
@@ -285,6 +302,7 @@ export function startHub(app) {
     H.stop = H.inbox.watch((snap) => {
       H.ok = !!snap.ok;
       H.uid = snap.uid || H.uid;
+      giveGifts(app);
       if (snap.ok) {
         H.items = snap.items;
         H.full = !!snap.full;
