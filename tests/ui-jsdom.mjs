@@ -377,7 +377,7 @@ check('lobby with waiting teams, league movement on screen, records, tournament 
   t.close();
 });
 
-check('자동 베스트 XI: a save with one card in two slots is put right at boot; a player opens its card, not a swap list', async () => {
+check('자동 베스트 XI: a save with one card in two slots is put right at boot; a player opens the 교체 list, a pick makes the lineup the player\'s own, 자동 편성 puts it back', async () => {
   const save = L.newSave();
   finish(save, 'KH01', new Date(Date.now() - 86400000));
   for (const c of D.buildDB().cards) L.addCopy(save, c.id);
@@ -398,15 +398,49 @@ check('자동 베스트 XI: a save with one card in two slots is put right at bo
   t.click('#tile-bestxi'); await sleep(30);
   assert.equal(t.view(), 'bestxi');
   assert.match(t.$('.mt-bx-note').textContent, /가장 강한 카드로 자동으로 정해져요.*같은 카드는 가진 장수만큼만 들어가고 강화 별은 그중 한 장에만/);
-  assert.doesNotMatch(t.$('#view').textContent, /여러 자리에 넣어도|도감 카드로 바꿀 수 있어요|바꾸거나/);
+  assert.doesNotMatch(t.$('#view').textContent, /여러 자리에 넣어도/);
+  assert.match(t.$('.mt-bx-note').textContent, /선수를 누르면 다른 카드로 직접 바꾸거나 카드 정보와 강화를 볼 수 있어요/);
+  assert.equal(t.$('#bx-auto'), null, 'no 자동 편성 while the lineup is automatic');
   assert.match(t.$('.mt-bx-prac').textContent, /베스트 XI로 나가면 입장료와 보상은 절반/);
   t.click('.mt-bx [data-slot="0"]'); await sleep(40);
   const dlg = t.d.querySelector('dialog[open]');
   assert.ok(dlg, 'a dialog opens');
-  assert.equal(dlg.querySelector('.mt-swap-list'), null, 'no swap list');
-  assert.equal(dlg.querySelector('[data-bx-pick]'), null);
-  assert.ok(dlg.querySelector('.mt-cd'), 'the card detail');
-  noBad(dlg.textContent, 'card detail from the 베스트 XI');
+  // the 교체 dialog (2026-12-20, "원하면 선수 바꿀수 있게"): the card in the slot, the cards that may stand there
+  assert.match(dlg.textContent, /베스트 XI 교체/);
+  assert.ok(dlg.querySelector('.mt-swap-cur [data-bx-enh]'), 'the way to the card detail and 강화');
+  const picks = [...dlg.querySelectorAll('.mt-swap-list [data-bx-pick]')];
+  assert.ok(picks.length > 0, 'cards to choose from');
+  for (const b of picks) assert.ok(!st.bestXI.slots.includes(b.dataset.bxPick), 'with one copy each, no card that already stands in the lineup');
+  noBad(dlg.textContent, '교체 dialog');
+  const pickId = picks[0].dataset.bxPick;
+  t.click(picks[0]); await sleep(120);
+  {
+    const s1 = t.stored();
+    assert.equal(s1.bestXI.slots[0], pickId, 'the picked card stands in the slot');
+    assert.equal(s1.bestXI.manual, true);
+    assert.deepEqual(s1.bestXI.slots.slice(1), st.bestXI.slots.slice(1), 'the other slots stay');
+    assert.match(t.$('.mt-bx-note').textContent, /직접 고른 라인업이에요/);
+    assert.ok(t.$('#bx-auto'), '자동 편성');
+    noBad(t.$('#view').textContent, 'bestxi by hand');
+    // it stays over a reload
+    const t1 = await boot(JSON.parse(JSON.stringify(s1)));
+    assert.equal(t1.stored().bestXI.slots[0], pickId, 'the hand-set lineup is kept at boot');
+    assert.equal(t1.stored().bestXI.manual, true);
+    t1.close();
+    // the card detail from the dialog
+    t.click('.mt-bx [data-slot="1"]'); await sleep(60);
+    t.click('dialog[open] [data-bx-enh]'); await sleep(120);
+    assert.ok(t.d.querySelector('dialog[open] .mt-cd'), 'the card detail');
+    await t.dialogOk(); await sleep(80);
+    for (const d of t.d.querySelectorAll('dialog[open]')) d.close();
+    // 자동 편성
+    t.click('#bx-auto'); await sleep(120);
+    const s2 = t.stored();
+    assert.deepEqual(s2.bestXI.slots, L.autoBestXISlots(s2, s2.bestXI.formation));
+    assert.equal(s2.bestXI.manual, undefined);
+    assert.equal(t.$('#bx-auto'), null);
+    assert.match(t.$('.mt-bx-note').textContent, /자동으로 정해져요/);
+  }
   assert.deepEqual(t.errors, []);
   t.close();
   // "일반 사본도 넣기": with a second copy the plain copy stands beside the 강화한 card, without its stars
@@ -1410,6 +1444,19 @@ check('직접 조작 온라인 대전: an invitation is declined, then accepted;
     const tag = a.$('#lv-tag');
     assert.ok(!/undefined|null|·/.test(tag.textContent), `the tag has the name only (${tag.textContent})`);
     if (tag.textContent === '천서준') assert.deepEqual([...tag.querySelectorAll('.ps-logo')].map((x) => x.getAttribute('aria-label')), ['래피드', '퀵 스텝']);
+  }
+  // the leave button is the round back button of the other screens' kind; the opponent's own name tag is there
+  assert.equal(a.$('.view-head > button[data-act="quit"]').getAttribute('aria-label'), '경기 나가기');
+  assert.ok(a.$('#lv-tag-opp') && a.$('#lv-tag-opp').classList.contains('is-opp'), 'the tag of the opponent who has the ball');
+  {
+    // whenever the other side has the ball the tag shows that player's name, else it is away
+    const names = new Set((b.stored().bestXI ? b.stored().bestXI.slots : []).map((id) => D.buildDB().byId[id].name));
+    let seenOpp = 0;
+    for (let k = 0; k < 40 && !seenOpp; k++) {
+      const o = a.$('#lv-tag-opp');
+      if (!o.hidden) { assert.ok(names.has(o.querySelector('b').textContent), `an opponent's name (${o.textContent})`); assert.match(o.style.left, /%/); seenOpp += 1; }
+      await sleep(50);
+    }
   }
   // the dribble (Shift) and the two gauges
   assert.match(a.$('#lv-help').textContent, /Shift/);

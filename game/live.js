@@ -323,6 +323,7 @@ class LiveScreen {
       </div>
       <div class="lv-stage" id="lv-stage">${pitchSVG()}
         <span class="lv-tag" id="lv-tag" hidden></span>
+        <span class="lv-tag is-opp" id="lv-tag-opp" hidden></span>
         <p class="lv-pop" id="lv-pop" aria-hidden="true" hidden></p>
         <div class="lv-gauges" id="lv-gauges" aria-hidden="true" hidden>
           <div class="lv-gauge is-shot" id="lv-gauge-shot"><i><b id="lv-g-shot"></b><u></u></i></div>
@@ -722,6 +723,25 @@ class LiveScreen {
       tag.hidden = !name || s.ph === 'over';
       tag.style.left = `${(((cx - VIEW.x) / VIEW.w) * 100).toFixed(2)}%`;
       tag.style.top = `${(((cy - VIEW.y) / VIEW.h) * 100).toFixed(2)}%`;
+    }
+    // the opponent who has the ball: his name over him too (the user's "상대가 볼 잡으면 볼 잡은 상대 선수 이름 뜨게", 2026-12-20)
+    const otag = this.$('#lv-tag-opp');
+    if (otag && this.teams) {
+      const o = Array.isArray(s.b) ? s.b[2] : -1;
+      const opp = 1 - this.me;
+      const theirs = Number.isInteger(o) && o >= opp * N && o < (opp + 1) * N;
+      const pl = theirs ? this.teams[opp].players[o - opp * N] : null;
+      const name = pl ? pl.name : '';
+      const key = pl ? `${o}|${name}` : '';
+      if (otag._key !== key) {
+        otag._key = key;
+        otag.innerHTML = pl ? `<b>${esc(name)}</b>${Array.isArray(pl.ps) ? pl.ps.map((id) => styleLogoSVG(id)).join('') : ''}` : '';
+      }
+      otag.hidden = !name || s.ph === 'over';
+      if (pl) {
+        otag.style.left = `${(((s.p[o * 2] / SNAP_K - VIEW.x) / VIEW.w) * 100).toFixed(2)}%`;
+        otag.style.top = `${(((s.p[o * 2 + 1] / SNAP_K - VIEW.y) / VIEW.h) * 100).toFixed(2)}%`;
+      }
     }
     this.styleFx(s, tNow);
     this.gauges(s);

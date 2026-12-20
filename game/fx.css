@@ -66,7 +66,7 @@
   .hdr-btn,
   .hdr-brand,
   .dlg-x,
-  .view-head > button[data-act="home"]:not(.btn),
+  .view-head > button:is([data-act="home"], [data-act="quit"]):not(.btn),
   .mt-pack-odds,
   .mt-hist-cup,
   .cup-rep,
@@ -84,7 +84,7 @@
   .hdr-ic,
   .hdr-slash,
   .dlg-x > svg,
-  .view-head > button[data-act="home"]:not(.btn) > svg,
+  .view-head > button:is([data-act="home"], [data-act="quit"]):not(.btn) > svg,
   .lb-tile-ic,
   .lb-sim-ic > svg,
   .mt-item-ic,
@@ -201,7 +201,7 @@ button.card,
   /* ---------- header, back buttons, dialog close ---------- */
   .hdr-btn:is(:hover, :focus-visible) { color: var(--green); background: var(--panel); }
   .hdr-brand:is(:hover, :focus-visible) .hdr-name { color: var(--green); }
-  .view-head > button[data-act="home"]:not(.btn):is(:hover, :focus-visible) {
+  .view-head > button:is([data-act="home"], [data-act="quit"]):not(.btn):is(:hover, :focus-visible) {
     color: var(--green);
     box-shadow: inset 0 0 0 1px var(--green), var(--fx-halo);
   }
@@ -314,7 +314,7 @@ button.card,
   .btn:not(:disabled, [aria-disabled="true"]):hover::after,
   .hdr-btn:hover::after,
   .dlg-x:hover::after,
-  .view-head > button[data-act="home"]:not(.btn):hover::after,
+  .view-head > button:is([data-act="home"], [data-act="quit"]):not(.btn):hover::after,
   button.card:not(.dr-card, :disabled):hover::after,
   .dr-cs.is-up:not(.is-dis, .is-out, .is-flying, .is-deal, .is-rarefx, .is-momfx, .is-charge) > .dr-cs-c > button.dr-card.is-revealed:not(:disabled):hover::after,
   .dr-fopt:hover::after,
@@ -339,8 +339,8 @@ button.card,
   .hdr-btn:is(:hover, :focus-visible) .hdr-ic { scale: 1.1; }
   #btn-settings:is(:hover, :focus-visible) .hdr-ic { rotate: 45deg; }
   .hdr-brand:is(:hover, :focus-visible) .hdr-slash { translate: 3px 0; }
-  .view-head > button[data-act="home"]:not(.btn):is(:hover, :focus-visible) { scale: 1.06; }
-  .view-head > button[data-act="home"]:not(.btn):is(:hover, :focus-visible) > svg { translate: -2px 0; }
+  .view-head > button:is([data-act="home"], [data-act="quit"]):not(.btn):is(:hover, :focus-visible) { scale: 1.06; }
+  .view-head > button:is([data-act="home"], [data-act="quit"]):not(.btn):is(:hover, :focus-visible) > svg { translate: -2px 0; }
   .dlg-x:is(:hover, :focus-visible) { scale: 1.06; }
   .dlg-x:is(:hover, :focus-visible) > svg { rotate: 90deg; }
 
@@ -414,7 +414,7 @@ button.card,
   .dr-res-acts .btn:not(:disabled, [aria-disabled="true"]):active { scale: .985; translate: none; }
   .hdr-btn:active,
   .dlg-x:active,
-  .view-head > button[data-act="home"]:not(.btn):active { scale: .92; }
+  .view-head > button:is([data-act="home"], [data-act="quit"]):not(.btn):active { scale: .92; }
   .lb-tile:active { scale: .98; }
   button.card:not(.dr-card, :disabled):active { scale: .97; }
   .dr-cs.is-up:not(.is-dis, .is-out, .is-flying, .is-deal, .is-rarefx, .is-momfx, .is-charge) > .dr-cs-c > button.dr-card.is-revealed:not(:disabled):active { scale: .97; }

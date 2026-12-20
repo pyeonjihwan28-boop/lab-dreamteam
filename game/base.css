@@ -278,8 +278,8 @@ claude-header.is-tighter .hdr-name { display: none; }
   padding: 18px 0 6px;
   border-bottom: 0;
 }
-.view-head > [data-act="home"] { flex: none; align-self: center; }
-.view-head > button[data-act="home"]:not(.btn) {
+.view-head > :is([data-act="home"], [data-act="quit"]) { flex: none; align-self: center; }
+.view-head > button:is([data-act="home"], [data-act="quit"]):not(.btn) {
   display: grid;
   place-items: center;
   width: 44px;
@@ -291,7 +291,7 @@ claude-header.is-tighter .hdr-name { display: none; }
   color: var(--ink);
   cursor: pointer;
 }
-.view-head > button[data-act="home"]:not(.btn):hover { background: var(--line); }
+.view-head > button:is([data-act="home"], [data-act="quit"]):not(.btn):hover { background: var(--line); }
 .view-head h1,
 .view-head h2 {
   display: inline-block;

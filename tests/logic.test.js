@@ -5634,6 +5634,95 @@ test('거래소 요구 금액: every card has a 하한선 and a 상한선, highe
   assert.deepEqual(L.tradePriceRange(top.id, 99), L.tradePriceRange(top.id, L.ENH_MAX), 'stars past the most count as the most');
 });
 
+test('베스트 XI by hand (2026-12-20): a slot may be changed under the copies rule; the lineup then stays until 자동 편성, a formation change, or a card leaving the 도감', () => {
+  const s = L.newSave();
+  for (const c of db.cards) L.addCopy(s, c.id);
+  s.bestXI = { formation: '321', slots: L.autoBestXISlots(s, '321'), at: 5, auto: true };
+  const auto = s.bestXI.slots.slice();
+  assert.equal(L.bestXIView(s).manual, undefined);
+  assert.equal(L.bestXILineupOk(s, '321', auto), true);
+  const f = D.FORMATIONS['321'];
+  // the list of a slot: its position, not the card in it, and - with one copy each - no card that stands elsewhere
+  for (let i = 0; i < 7; i++) {
+    const list = L.bestXISwapList(s, i);
+    assert.ok(list.length > 0, `slot ${i} has other cards`);
+    for (const c of list) {
+      assert.equal(db.byId[c.id].pos, f.slots[i].pos);
+      assert.notEqual(c.id, auto[i]);
+      assert.ok(!auto.includes(c.id), `${c.id}: its one copy stands in another slot`);
+      const t = auto.slice(); t[i] = c.id;
+      assert.equal(c.rating, L.autoXIStats(s, '321', t).rating);
+      assert.equal(c.delta, c.rating - L.autoXIStats(s, '321', auto).rating);
+      assert.ok(c.delta <= 0, 'the automatic lineup is the best: no single change beats it');
+    }
+    for (let k = 1; k < list.length; k++) assert.ok(list[k - 1].rating >= list[k].rating, 'best first');
+  }
+  assert.deepEqual(L.bestXISwapList(s, 9), []);
+  // refusals change nothing
+  const other = auto.find((id, i) => i !== 0 && db.byId[id].pos === f.slots[0].pos);
+  if (other) assert.equal(L.swapBestXI(s, 0, other).ok, false, 'a card with one copy cannot stand twice');
+  assert.equal(L.swapBestXI(s, 0, db.cards.find((c) => c.pos !== f.slots[0].pos).id).ok, false, 'the wrong position');
+  assert.equal(L.swapBestXI(s, 0, 'nope').ok, false);
+  assert.equal(L.swapBestXI(s, 7, auto[0]).ok, false);
+  assert.deepEqual(s.bestXI.slots, auto);
+  assert.equal(s.bestXI.manual, undefined);
+  assert.deepEqual(L.swapBestXI(s, 0, auto[0]), { ok: true, before: L.bestXIView(s).stats.rating, after: L.bestXIView(s).stats.rating }, 'the same card: nothing happens');
+  assert.equal(s.bestXI.manual, undefined);
+  // a change by hand
+  const pick = L.bestXISwapList(s, 0)[0];
+  const r = L.swapBestXI(s, 0, pick.id);
+  assert.equal(r.ok, true);
+  assert.equal(r.after, pick.rating);
+  assert.equal(s.bestXI.slots[0], pick.id);
+  assert.deepEqual([s.bestXI.auto, s.bestXI.manual, s.bestXI.at, s.bestXI.formation], [true, true, 5, '321']);
+  assert.equal(L.bestXIView(s).manual, true);
+  assert.equal(L.bestXIView(s).stats.rating, pick.rating, 'the same stars rule as the automatic lineup');
+  const mine = s.bestXI.slots.slice();
+  // the game leaves it alone: sync, a new card, a 강화, a save round trip
+  assert.equal(L.syncBestXI(s).changed, false);
+  L.addCopy(s, db.cards[0].id);
+  s.enh = { [auto[1]]: 1 };
+  assert.equal(L.syncBestXI(s).changed, false);
+  assert.deepEqual(s.bestXI.slots, mine);
+  const back = L.migrate(JSON.parse(JSON.stringify(s)));
+  assert.deepEqual([back.bestXI.slots, back.bestXI.manual, back.bestXI.auto], [mine, true, true]);
+  // a second copy lets the same card stand twice
+  const twin = mine.find((id, i) => i !== 0 && db.byId[id].pos === f.slots[0].pos);
+  if (twin) {
+    s.copies[twin] = 2;
+    assert.ok(L.bestXISwapList(s, 0).some((c) => c.id === twin), 'two copies: offered for a second slot');
+    s.copies[twin] = 1;
+  }
+  // 자동 편성 puts the automatic lineup back
+  const res = L.resetBestXIAuto(s);
+  assert.equal(res.ok, true);
+  assert.deepEqual(s.bestXI.slots, L.autoBestXISlots(s, '321'));
+  assert.equal(s.bestXI.manual, undefined);
+  // a formation change ends a hand-set lineup too
+  L.swapBestXI(s, 0, L.bestXISwapList(s, 0)[0].id);
+  assert.equal(s.bestXI.manual, true);
+  assert.equal(L.setAutoBestXIFormation(s, '231').ok, true);
+  assert.deepEqual([s.bestXI.formation, s.bestXI.manual], ['231', undefined]);
+  assert.deepEqual(s.bestXI.slots, L.autoBestXISlots(s, '231'));
+  // a card of the hand-set lineup leaves the 도감: back to the automatic one
+  const p2 = L.bestXISwapList(s, 0)[0];
+  L.swapBestXI(s, 0, p2.id);
+  assert.equal(s.bestXI.manual, true);
+  delete s.copies[p2.id];
+  {
+    const c2 = db.byId[p2.id];
+    s.owned[c2.squad] &= ~(1 << Number(p2.id.slice(p2.id.lastIndexOf('-') + 1)));
+    assert.equal(L.isOwned(s, p2.id), false);
+    assert.equal(L.syncBestXI(s).changed, true);
+    assert.equal(s.bestXI.manual, undefined);
+    assert.ok(!s.bestXI.slots.includes(p2.id));
+    assert.deepEqual(s.bestXI.slots, L.autoBestXISlots(s, '231'));
+  }
+  // nothing before the first draft
+  assert.equal(L.swapBestXI(L.newSave(), 0, db.cards[0].id).ok, false);
+  assert.deepEqual(L.resetBestXIAuto(L.newSave()), { ok: false, before: 0, after: 0 });
+});
+
 test('자동 베스트 XI: the strongest lineup of the 도감, a card id once per copy with its stars on one slot, kept there by syncBestXI', () => {
   const s0 = L.newSave();
   assert.deepEqual(L.syncBestXI(s0), { changed: false, before: 0, after: 0 });

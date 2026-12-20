@@ -753,6 +753,7 @@
 /* 베스트 XI: tappable players + the swap dialog */
 .mt-bx-note { max-width: 46ch; margin: 10px 0 0; color: #121212; font: 700 13px/1.5 var(--mt-fb); }
 .mt-bx-note b { font-weight: 900; }
+.mt-bx-auto { min-height: 44px; margin: 6px 0 0 4px; vertical-align: middle; }
 .mt-bx button.slot.is-filled { cursor: pointer; }
 .mt-bx-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin: -2px 0 0; }
 .mt-bx-sub .mt-cup-res,

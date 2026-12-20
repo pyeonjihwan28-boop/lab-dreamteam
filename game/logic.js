@@ -876,7 +876,11 @@ export function slotStars(save, slotIds) {
 export function bestXIView(save) {
   const b = save && save.bestXI;
   if (!isObj(b) || !formationOf(b.formation) || !Array.isArray(b.slots) || b.slots.length !== 7) return null;
-  if (b.auto === true) return { formation: b.formation, slots: b.slots.slice(), at: b.at || 0, stats: autoXIStats(save, b.formation, b.slots), auto: true };
+  if (b.auto === true) {
+    const v = { formation: b.formation, slots: b.slots.slice(), at: b.at || 0, stats: autoXIStats(save, b.formation, b.slots), auto: true };
+    if (b.manual === true) v.manual = true;   // the player's own lineup (swapBestXI): the game leaves it alone
+    return v;
+  }
   return { formation: b.formation, slots: b.slots.slice(), at: b.at || 0, stats: bestXIStats(save, b.formation, b.slots) };
 }
 
@@ -923,6 +927,95 @@ export function replaceBestXI(save, slotIndex, cardId) {
   const after = bestXIStats(save, v.formation, save.bestXI.slots).rating;
   bump(save, 'bestXISwaps'); // playtest data (H5)
   return { ok: true, before, after };
+}
+
+/**
+ * How often card `id` may stand in a lineup of `formation`: its copies in the 도감, or - where the 도감 has too
+ * few cards of a position and the automatic lineup itself repeats a card - as often as that lineup does.
+ */
+function xiAllowed(save, formation, id, autoSlots) {
+  const n = Math.max(0, copiesOf(save, id));
+  const a = Array.isArray(autoSlots) ? autoSlots.filter((x) => x === id).length : 0;
+  return Math.max(n, a);
+}
+
+/** true when the lineup `slots` is one the player may keep: owned cards in fitting slots, no card more often than xiAllowed. */
+export function bestXILineupOk(save, formationId, slots) {
+  const formation = formationOf(formationId);
+  if (!formation || !Array.isArray(slots) || slots.length !== 7) return false;
+  const f = FORMATIONS[formation];
+  const auto = autoBestXISlots(save, formation);
+  const seen = {};
+  for (let i = 0; i < 7; i++) {
+    const c = cardOf(slots[i]);
+    if (!c || !isOwned(save, c.id) || !fits(c.pos, f.slots[i].pos)) return false;
+    seen[c.id] = (seen[c.id] || 0) + 1;
+  }
+  return Object.keys(seen).every((id) => seen[id] <= xiAllowed(save, formation, id, auto));
+}
+
+/**
+ * 도감 cards the player may put into `slotIndex` of the 베스트 XI by hand (the user's "원하면 선수 바꿀수 있게",
+ * 2026-12-20), best first: [{ id, ovr, rating, delta, copies }]. The card already in the slot is left out, and
+ * so is a card whose copies all stand in other slots (a card stands as often as the 도감 has copies of it).
+ * ovr = the OVR it would play with in that slot (its stars count in one slot only, slotStars), rating = the
+ * team rating with it there, delta = rating - the current rating.
+ */
+export function bestXISwapList(save, slotIndex) {
+  const v = bestXIView(save);
+  const i = Number(slotIndex);
+  if (!v || !Number.isInteger(i) || i < 0 || i > 6) return [];
+  const pos = FORMATIONS[v.formation].slots[i].pos;
+  const base = autoXIStats(save, v.formation, v.slots).rating;
+  const auto = autoBestXISlots(save, v.formation);
+  const others = v.slots.filter((id, k) => k !== i);
+  return ownedIds(save)
+    .map(cardOf)
+    .filter((c) => c && fits(c.pos, pos) && c.id !== v.slots[i]
+      && others.filter((id) => id === c.id).length < xiAllowed(save, v.formation, c.id, auto))
+    .map((c) => {
+      const slots = v.slots.slice();
+      slots[i] = c.id;
+      const r = autoXIStats(save, v.formation, slots).rating;
+      const ovr = c.ovr + slotStars(save, slots)[i] * enhGain(c.id);
+      return { id: c.id, ovr, rating: r, delta: r - base, copies: copiesOf(save, c.id) };
+    })
+    .sort((a, b) => (b.rating - a.rating) || (b.ovr - a.ovr));
+}
+
+/**
+ * Puts a 도감 card into a 베스트 XI slot by hand: { ok, reason?, before, after } (team ratings). From then on
+ * the lineup is the player's own (save.bestXI.manual): syncBestXI leaves it alone until resetBestXIAuto, a
+ * formation change, or a card of it leaving the 도감. The card that is already in the slot is an ok no-op.
+ */
+export function swapBestXI(save, slotIndex, cardId) {
+  const v = bestXIView(save);
+  if (!v) return { ok: false, reason: '아직 베스트 XI가 없어요. 드래프트를 먼저 완성해 주세요.' };
+  const i = Number(slotIndex);
+  if (!Number.isInteger(i) || i < 0 || i > 6) return { ok: false, reason: '없는 자리예요' };
+  const c = cardOf(cardId);
+  if (!c || !isOwned(save, c.id)) return { ok: false, reason: '도감에 있는 카드만 넣을 수 있어요' };
+  if (!fits(c.pos, FORMATIONS[v.formation].slots[i].pos)) return { ok: false, reason: '포지션이 맞지 않아요' };
+  const before = autoXIStats(save, v.formation, v.slots).rating;
+  if (v.slots[i] === c.id) return { ok: true, before, after: before };
+  const slots = v.slots.slice();
+  slots[i] = c.id;
+  if (!bestXILineupOk(save, v.formation, slots)) return { ok: false, reason: '이 카드는 가진 장수만큼 이미 다른 자리에 들어가 있어요' };
+  save.bestXI = { formation: v.formation, slots, at: v.at, auto: true, manual: true };
+  const after = autoXIStats(save, v.formation, slots).rating;
+  bump(save, 'bestXISwaps'); // playtest data (H5)
+  return { ok: true, before, after };
+}
+
+/** Back to the automatic lineup: { ok, before, after } (team ratings). */
+export function resetBestXIAuto(save) {
+  const v = bestXIView(save);
+  if (!v) return { ok: false, before: 0, after: 0 };
+  const before = v.stats.rating;
+  const slots = autoBestXISlots(save, v.formation);
+  if (!slots) return { ok: false, before, after: before };
+  save.bestXI = { formation: v.formation, slots, at: v.at, auto: true };
+  return { ok: true, before, after: autoXIStats(save, v.formation, slots).rating };
 }
 
 // 베스트 XI formation change (DEC-0014: the peaks of the formations differ, and a 베스트 XI used to keep the
@@ -1028,8 +1121,10 @@ export function setBestXIFormation(save, formationId) {
 // cards of a position. The game keeps
 // save.bestXI.slots at that lineup (syncBestXI: the shell calls it whenever the save may have changed -
 // a new card, a 강화, a card sold); the formation stays the player's choice (setAutoBestXIFormation).
-// replaceBestXI / bestXIFormationPreview / setBestXIFormation above are the older, manual rules: the game
-// no longer calls them.
+// replaceBestXI / bestXICandidates / bestXIFormationPreview / setBestXIFormation above are the older rules: the
+// game no longer calls them. Since the user's "원하면 선수 바꿀수 있게" (2026-12-20) the player may change a slot by
+// hand again (bestXISwapList / swapBestXI, under the same copies rule): the lineup is then marked `manual` and stays until 자동 편성 (resetBestXIAuto), a
+// formation change, or a card of it leaving the 도감.
 // "Strongest": the best cards of each position by 베스트 XI OVR (stars included), then single changes -
 // another 도감 card into a slot, or two players of one position changing places - as long as one makes the
 // team better: a higher rating, then a higher average OVR + chemistry bonus (what it plays with), then more chemistry. The same 도감, stars and
@@ -1114,8 +1209,10 @@ export function syncBestXI(save) {
   const v = bestXIView(save);
   if (!v) return { changed: false, before: 0, after: 0 };
   const before = v.stats.rating;
+  // a lineup the player set by hand stays as long as it can be played (every card still in the 도감)
+  if (v.manual && bestXILineupOk(save, v.formation, v.slots)) return { changed: false, before, after: before, manual: true };
   const slots = autoBestXISlots(save, v.formation);
-  if (!slots || (v.auto && slots.every((id, i) => id === v.slots[i]))) return { changed: false, before, after: before };
+  if (!slots || (v.auto && !v.manual && slots.every((id, i) => id === v.slots[i]))) return { changed: false, before, after: before };
   save.bestXI = { formation: v.formation, slots, at: v.at, auto: true };
   return { changed: true, before, after: autoXIStats(save, v.formation, slots).rating };
 }
@@ -1197,7 +1294,7 @@ export function shareBestXIText(save) {
 function offerBestXI(save, formation, ids, rating, at) {
   const v = bestXIView(save);
   const from = v ? v.stats.rating : 0;
-  if (v && rating <= from) return { replaced: false, from };
+  if (v && (rating <= from || v.manual)) return { replaced: false, from };   // a hand-set lineup is the player's to keep
   save.bestXI = { formation, slots: ids.slice(), at };
   return { replaced: true, from };
 }
@@ -2569,6 +2666,7 @@ export function migrate(raw) {
       if (formation && slots) {
         s.bestXI = { formation, slots, at: int(get(b, 'at'), 0, 0, MAX) };
         if (get(b, 'auto') === true) s.bestXI.auto = true;   // an automatic lineup (syncBestXI, DEC-0018)
+        if (s.bestXI.auto && get(b, 'manual') === true) s.bestXI.manual = true;   // set by hand (swapBestXI)
       } else if (s.best) s.bestXI = { formation: s.best.formation, slots: s.best.ids.slice(), at: s.best.at || 0 };
     });
 
