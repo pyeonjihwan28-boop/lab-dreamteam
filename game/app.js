@@ -793,14 +793,15 @@ function commit() {
 // 배경음 (bgm.js): the owner's songs beside the game (bgm.mp3, music/), when there are any
 let bgm = null;
 
-// 지금 나오는 노래: with two or more songs, each one is named for a few seconds as it starts (the user's "FC 27
-// 처럼 여러 노래 넣으면 나오게", 2026-12-21). A small tag at the lower left; it takes no presses.
-let trackT = 0;
+// 지금 나오는 노래: the song that plays is named in a small tag at the lower left. It stays up for as long as music
+// plays (the user's "이거 항상 떠있게", 2026-12-21; at first it showed for five seconds as a song started) and
+// flashes once when the next song starts. It takes no presses. Without music (설정 > 배경음 off, no song) it is away.
 const songLine = (n) => (n ? `${n.title}${n.artist ? ` · ${n.artist}` : ''}` : '');
 function showTrack(n) {
-  if (!n || n.count < 2) return;
   try {
     let el = document.getElementById('bgm-now');
+    const on = !!n && !!(save && save.settings && save.settings.music !== false);
+    if (!on) { if (el) el.classList.remove('is-on', 'is-new'); return; }
     if (!el) {
       el = document.createElement('div');
       el.id = 'bgm-now';
@@ -808,12 +809,11 @@ function showTrack(n) {
       el.setAttribute('aria-hidden', 'true');
       document.body.appendChild(el);
     }
-    el.innerHTML = `${ic('music', 22)}<span class="bgm-now-t"><small>지금 나오는 노래</small><b>${esc(n.title)}</b>${n.artist ? `<i>${esc(n.artist)}</i>` : ''}</span>`;
-    el.classList.remove('is-on');
-    void el.offsetWidth;
+    const html = `${ic('music', 22)}<span class="bgm-now-t"><small>지금 나오는 노래</small><b>${esc(n.title)}</b>${n.artist ? `<i>${esc(n.artist)}</i>` : ''}</span>`;
+    const fresh = el.dataset.file !== n.file;
+    if (fresh) { el.innerHTML = html; el.dataset.file = n.file; }
     el.classList.add('is-on');
-    clearTimeout(trackT);
-    trackT = setTimeout(() => { el.classList.remove('is-on'); }, 5200);
+    if (fresh) { el.classList.remove('is-new'); void el.offsetWidth; el.classList.add('is-new'); }
   } catch (err) { /* no tag */ }
 }
 
@@ -917,6 +917,8 @@ function bindSettings(d, close) {
     commit();
     sfx('click');
     try { if (bgm) bgm.sync(); } catch (err) { /* no music */ }
+    // the song tag follows the switch
+    try { showTrack(music.checked && bgm && bgm.state() !== 'none' ? bgm.now() : null); } catch (err) { /* no tag */ }
   };
   // 재생 목록: 이전 곡 / 다음 곡, and looking again for songs that were put in since
   const song = q('#set-song');

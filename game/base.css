@@ -734,7 +734,8 @@ dialog.dlg::backdrop { background: rgba(4, 5, 4, .74); }
 .set-k { font-weight: 800; }
 .set-song { flex: 1 1 160px; min-width: 0; color: var(--ink); font-size: 14px; text-align: right; overflow-wrap: anywhere; }
 .set-song-btns { justify-content: flex-start; gap: 8px; }
-/* 지금 나오는 노래 (app.js showTrack): a small tag at the lower left for a few seconds as a song starts */
+/* 지금 나오는 노래 (app.js showTrack): a small tag at the lower left, up for as long as music plays; it flashes
+   once as the next song starts */
 .bgm-now {
   position: fixed; left: 16px; bottom: 16px; z-index: 2900;
   display: flex; align-items: center; gap: 10px;
@@ -751,6 +752,10 @@ dialog.dlg::backdrop { background: rgba(4, 5, 4, .74); }
 .bgm-now-t b { overflow: hidden; font: 800 15px/1.3 var(--f-body); text-overflow: ellipsis; white-space: nowrap; }
 .bgm-now-t i { overflow: hidden; color: var(--ink); font: 400 13px/1.3 var(--f-body); font-style: normal; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 560px) { .bgm-now { bottom: 76px; } }
+/* the hand-played match on a narrow (touch) screen: the stick is in that corner, the tag goes up */
+@media (max-width: 760px) { body[data-view="live"] .bgm-now { top: 64px; bottom: auto; } }
+@media (prefers-reduced-motion: no-preference) { .bgm-now.is-new { animation: bgm-new 1.2s ease both; } }
+@keyframes bgm-new { 0% { box-shadow: 0 8px 24px rgba(0, 0, 0, .5), inset 3px 0 0 var(--green), 0 0 0 0 rgba(30, 215, 96, .7); } 100% { box-shadow: 0 8px 24px rgba(0, 0, 0, .5), inset 3px 0 0 var(--green), 0 0 0 14px rgba(30, 215, 96, 0); } }
 @media (prefers-reduced-motion: reduce) { .bgm-now { translate: none; transition: none; } }
 .set-status { display: inline-flex; align-items: center; gap: 8px; font-weight: 800; }
 .set-status.is-cloud { color: var(--green); }
@@ -1422,7 +1427,17 @@ dialog.dlg.tut-dlg { width: min(620px, calc(100% - 24px)); }
   box-shadow: 0 0 0 3px var(--green), 0 0 0 9px rgba(30, 215, 96, .28), 0 0 28px 6px rgba(30, 215, 96, .35);
   transition: left .18s ease, top .18s ease, width .18s ease, height .18s ease;
 }
-.coach-ring[hidden] { display: none; }
+.coach-ring[hidden], .coach-dim[hidden], .coach-tag[hidden] { display: none; }
+/* one clear thing to press: the rest of the screen a little darker (steps with dim) */
+.coach-dim { position: fixed; border-radius: 14px; pointer-events: none; box-shadow: 0 0 0 200vmax rgba(0, 0, 0, .42); transition: left .18s ease, top .18s ease, width .18s ease, height .18s ease; }
+/* the pointer: a word above the ring with a small arrow to it */
+.coach-tag {
+  position: fixed; z-index: 1; width: 120px; padding: 6px 8px; border-radius: 99px; pointer-events: none;
+  background: var(--green); color: #121212; font: 900 14px/1.2 var(--f-body); text-align: center; white-space: nowrap;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, .5);
+}
+.coach-tag::after { content: ''; position: absolute; left: 50%; top: 100%; margin-left: -7px; border: 7px solid transparent; border-top-color: var(--green); }
+.coach-tag.is-below::after { top: auto; bottom: 100%; border-top-color: transparent; border-bottom-color: var(--green); }
 .coach-card {
   position: fixed; left: 0; right: 0; bottom: 16px; margin-inline: auto;
   display: grid; gap: 6px; width: min(440px, calc(100% - 24px)); padding: 14px 16px;
@@ -1431,6 +1446,12 @@ dialog.dlg.tut-dlg { width: min(620px, calc(100% - 24px)); }
   pointer-events: auto;
 }
 .coach-card.is-top { top: 72px; bottom: auto; }
+/* in the hand-played match the card keeps to the lower right corner, small, so the pitch stays free (the lower
+   left is the song tag's); on a narrow (touch) screen, where the pad is below, to the top */
+.coach-card.is-corner { left: auto; right: 12px; top: auto; bottom: 12px; margin: 0; width: min(330px, calc(100% - 24px)); padding: 10px 12px; gap: 4px; }
+.coach-card.is-corner .coach-h { font-size: 16px; }
+.coach-card.is-corner .coach-t { font-size: 14px; line-height: 1.45; }
+@media (max-width: 760px) { .coach-card.is-corner { top: 64px; bottom: auto; left: 0; right: 0; margin-inline: auto; } }
 .coach-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0; }
 .coach-k { padding: 4px 10px; border-radius: 99px; background: var(--green); color: #121212; font: 900 13px/1.2 var(--f-label); letter-spacing: .04em; }
 .coach-n { color: var(--muted); font: 700 13px/1 var(--f-label); }
@@ -1445,9 +1466,11 @@ dialog.dlg.tut-dlg { width: min(620px, calc(100% - 24px)); }
 .coach-acts #coach-quit { margin-right: auto; }
 @media (prefers-reduced-motion: no-preference) {
   .coach-ring { animation: coach-pulse 1.4s ease-in-out infinite; }
+  .coach-tag { animation: coach-bob 1.2s ease-in-out infinite; }
   .coach-card { animation: tut-rise .3s var(--ease) both; }
 }
 @media (prefers-reduced-motion: reduce) { .coach-ring, .coach-bar i { transition: none; } }
+@keyframes coach-bob { 0%, 100% { translate: 0 0; } 50% { translate: 0 -5px; } }
 @keyframes coach-pulse {
   0%, 100% { box-shadow: 0 0 0 3px var(--green), 0 0 0 7px rgba(30, 215, 96, .3), 0 0 22px 4px rgba(30, 215, 96, .3); }
   50% { box-shadow: 0 0 0 3px var(--green), 0 0 0 13px rgba(30, 215, 96, .12), 0 0 34px 10px rgba(30, 215, 96, .45); }

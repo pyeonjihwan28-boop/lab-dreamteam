@@ -1393,6 +1393,20 @@ restate them differently here), DEC-0011 and DEC-0015; this section says how the
   (`resumeCoach` at boot). It starts from the 튜토리얼 dialog: its first step has the box "직접 해 보며 배울 수
   있어요" with 직접 해 보기 (`#tut-coach`), and the last step's button is 직접 해 보기 too (닫기 beside it);
   `openTutorial` then resolves 'coach' and calls `app.startCoach()`.
+- **지금 나오는 노래, always up** (the user's "이거 항상 떠있게", 2026-12-21): the tag `#bgm-now` no longer goes
+  away after five seconds. It is up for as long as music plays (one song too), flashes once when the next song
+  starts (`.is-new`), and is away while 설정 > 배경음 is off or there is no song. In the hand-played match on a
+  narrow screen it moves to the top (the stick is in its corner).
+- **직접 해 보는 튜토리얼, 보완** (the user's "튜토리얼 더 보완", 2026-12-21). 24 steps: after the 베스트 XI match
+  (matchdone) the coach leads home (the logo `#btn-home`), shows the 승리 팩 보관함, 도감 (강화), 베스트 XI and
+  친구 / 거래소 on the lobby (four steps with 다음), then the hand-played match: tolive (온라인 대전 > 컴퓨터와 연습,
+  which costs and records nothing), move (four presses of a direction key or the stick), pass (a short Space),
+  shoot (a long Space), dribble (Shift), end. The coach counts those presses with its own listeners
+  (`onKey`, `onPointer`; the keys reach the game as always); a 연습 that ended or was left passes those steps
+  (`skip`). To make the thing to press plainer: a pointer `#coach-tag` ("여기를 눌러요", or the step's `tag`) above
+  the ring, and on steps with `dim` the rest of the screen a little darker (`#coach-dim`). In the hand-played
+  match the card is small and keeps to the lower right corner (`corner`; the top on a narrow screen). A press on
+  the card's buttons gives the focus back, so the next Space is the game's.
 - **재생 목록, no limit** (the user's "노래 개수 제한 없게", 2026-12-21): `TRACKS_MAX` is Infinity (it was 60), and a
   song's file may have any name (`cleanFile` refuses only a backslash, a control character, a hidden name or a
   path outside `music/`; every part is encoded for its address). A song is named by its file name; a track number

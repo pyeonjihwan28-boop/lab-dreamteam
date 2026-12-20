@@ -3,8 +3,10 @@
 //
 // A coach that stands beside the real game: a small card says what to do now, a ring marks the thing to press on
 // the real screen, and the next step comes when the player has really done it - a whole draft from 플레이 to the
-// finished team, then a stadium match with the 베스트 XI. The coach presses nothing and changes nothing in the
-// save: every draft pick, coin and match is the player's own, played by the game's ordinary rules.
+// finished team, then a stadium match with the 베스트 XI; after it a walk round the lobby (보관함, 도감, 베스트 XI,
+// 친구와 거래소) and the keys of the hand-played match in a 연습 against the computer (the user's "튜토리얼 더 보완",
+// 2026-12-21). The coach presses nothing and changes nothing in the save: every draft pick, coin and match is the
+// player's own, played by the game's ordinary rules.
 // - Steps (COACH_STEPS): each has the screen it belongs to (view), a title and a line, the thing it points at
 //   (target) and either done(app, c) - the game's own state says the step is over - or next (a 다음 button: a step
 //   that only shows something). A step whose done() already holds is passed at once, so the coach fits a player
@@ -34,6 +36,10 @@ const rolled = (app) => !!(app.save && app.save.current && app.save.current.roll
 const inMatch = () => !!q('#st-hl, #st-result');
 const matchOver = () => { const r = q('#st-result'); return !!r && !r.hidden && !q('#st-pk-box'); };
 /** The finished draft's result is still on its screen (leaving that screen clears it). */
+/** The hand-played match is on and still running (its end panel is not up). */
+const livePlaying = (app) => app.viewId === 'live' && !(q('#lv-end') && !q('#lv-end').hidden);
+/** What the player did in the hand-played match since the step began (the coach's own listeners count it). */
+const did = (c, k) => (c.live[k] || 0) - ((c.mark && c.mark[k]) || 0);
 const resultUp = (app) => app.viewId === 'draft' && !!(app.save && app.save.lastResult);
 
 /**
@@ -41,13 +47,15 @@ const resultUp = (app) => app.viewId === 'draft' && !!(app.save && app.save.last
  * here(app): where the step's place is more than one screen;
  * target: a selector, a list of selectors (the first that is on screen) or (app) => selector; done(app, c);
  * next: the label of the button of a step that only shows something; gone(app): such a step's screen is no
- * longer there (the step is passed); count(app): a small "2 / 7".
+ * longer there (the step is passed); count(app): a small "2 / 7"; tag: the word on the pointer beside the ring;
+ * dim: the rest of the screen is darkened a little (one clear thing to press); corner: the card keeps to a corner
+ * (the hand-played match needs its pitch); skip(app): the step's moment has passed.
  */
 export const COACH_STEPS = Object.freeze([
   {
     id: 'play', view: 'lobby', title: '플레이를 눌러요',
     text: '드래프트로 나만의 7인 팀을 만들 거예요. 플레이 버튼을 눌러 시작해요.',
-    target: '#btn-start',
+    target: '#btn-start', dim: true,
     // a new player's 플레이 opens the formation dialog over the lobby; later ones lead to the draft screen
     done: (app, c) => app.viewId === 'draft' || picking() || !!(app.save && app.save.current) || drafted(app, c),
   },
@@ -98,13 +106,13 @@ export const COACH_STEPS = Object.freeze([
   {
     id: 'tostadium', view: 'draft', goto: 'stadium', params: { tab: 'stadium' }, title: '경기장으로 가요',
     text: '이제 경기를 해 봐요. "이 팀으로 경기장 출전"을 눌러 경기장으로 가요.',
-    target: '#dr-stadium',
+    target: '#dr-stadium', dim: true,
     done: (app) => app.viewId === 'stadium',
   },
   {
     id: 'pickxi', view: 'stadium', params: { tab: 'stadium' }, title: '베스트 XI를 골라요',
     text: '출전할 팀 고르기에서 베스트 XI를 골라요. 방금 뽑은 팀은 한 번만 나갈 수 있고, 베스트 XI는 몇 번이든 나가지만 입장료와 보상이 절반이에요.',
-    target: ['.st-team-pick', '.st-team'],
+    target: ['.st-team-pick', '.st-team'], dim: true, tag: '여기서 골라요',
     done: () => !!q('.st-team.is-bx') || inMatch(),
   },
   {
@@ -121,14 +129,81 @@ export const COACH_STEPS = Object.freeze([
     done: () => matchOver() || !inMatch(),
   },
   {
-    id: 'end', view: 'stadium', title: '튜토리얼을 마쳤어요',
-    text: '이기면 상금 코인과 트로피, 승리 팩을 받아요. 이제 카드를 모으고 강화해서 베스트 XI를 키워 보세요.',
-    target: '#st-result',
+    id: 'matchdone', view: 'stadium', title: '경기가 끝났어요',
+    text: '이기면 상금 코인과 트로피, 승리 팩을 받아요. 비기면 입장료를 돌려받고, 지면 입장료와 트로피를 잃어요. 기본은 여기까지예요. 이어서 로비와 직접 조작도 알려 드릴게요.',
+    target: '#st-result', tag: '결과',
+    next: '다음', gone: (app) => app.viewId !== 'stadium',
+  },
+  {
+    id: 'home', view: 'lobby', title: '로비로 돌아가요',
+    text: '왼쪽 위의 게임 로고를 누르면 어느 화면에서든 로비로 돌아가요.',
+    target: '#btn-home', dim: true, here: () => true,
+    done: (app) => app.viewId === 'lobby',
+  },
+  {
+    id: 'slots', view: 'lobby', title: '승리 팩 보관함',
+    text: '경기장에서 이기면 받은 팩이 여기 네 칸에 들어와요. 등급이 높은 팩일수록 여는 데 오래 걸리고, 꽉 차면 이겨도 더 받을 수 없어요.',
+    target: '#lob-slots', tag: '보관함', next: '다음',
+  },
+  {
+    id: 'album', view: 'lobby', title: '도감과 강화',
+    text: '도감에는 모은 카드가 모두 있어요. 같은 카드가 여러 장이면 코인과 함께 강화에 쓸 수 있고, 강화는 별 다섯 개까지예요.',
+    target: '#tile-album', tag: '도감', next: '다음',
+  },
+  {
+    id: 'xi', view: 'lobby', title: '베스트 XI 다듬기',
+    text: '베스트 XI는 가장 강한 팀으로 자동으로 짜여요. 여기서 선수를 눌러 직접 바꿀 수도 있고, 강화한 별의 능력치가 적용돼요.',
+    target: ['#tile-bestxi', '#lob-xi'], tag: '베스트 XI', next: '다음',
+  },
+  {
+    id: 'people', view: 'lobby', title: '친구와 거래소',
+    text: '친구를 추가하면 채팅과 친선 경기를 할 수 있어요. 남는 카드는 거래소에서 코인으로 팔 수 있어요.',
+    target: ['#tile-friends', '#tile-trade'], tag: '친구', next: '다음',
+  },
+  {
+    id: 'tolive', view: 'stadium', params: { tab: 'online' }, title: '직접 조작해 봐요',
+    text: '온라인 대전은 선수를 직접 움직이는 경기예요. 온라인 대전에 들어가서 "컴퓨터와 연습"을 눌러요. 연습이라 보상도 기록도 없어요.',
+    target: ['#st-practice', '#st-tab-online', '#tile-online'], dim: true,
+    here: (app) => app.viewId === 'lobby' || app.viewId === 'stadium',
+    done: (app) => app.viewId === 'live',
+  },
+  {
+    id: 'move', view: 'live', corner: true, title: '선수를 움직여요',
+    text: '방향키나 W A S D로 움직여요. 고리가 있는 선수가 내가 조종하는 선수예요. 터치 화면에서는 왼쪽 스틱을 써요.',
+    target: '#lv-stick', tag: '스틱', count: (app, c) => `${Math.min(4, did(c, 'move'))} / 4`,
+    skip: (app) => !livePlaying(app),
+    done: (app, c) => did(c, 'move') >= 4,
+  },
+  {
+    id: 'pass', view: 'live', corner: true, title: '패스와 태클',
+    text: '스페이스를 짧게 눌렀다 떼면 패스예요. 공이 없을 때 누르면 태클이에요. 한번 눌러 봐요.',
+    target: '#lv-a',
+    skip: (app) => !livePlaying(app),
+    done: (app, c) => did(c, 'tap') >= 1,
+  },
+  {
+    id: 'shoot', view: 'live', corner: true, title: '슛',
+    text: '스페이스를 길게 누르면 슛 게이지가 차요. 골대 쪽을 보고 떼면 슛이고, 오래 누를수록 세요. 길게 눌러 봐요.',
+    target: ['#lv-b', '#lv-gauges'], tag: '슛',
+    skip: (app) => !livePlaying(app),
+    done: (app, c) => did(c, 'hold') >= 1,
+  },
+  {
+    id: 'dribble', view: 'live', corner: true, title: '드리블',
+    text: 'Shift를 누르면 드리블로 수비수를 제쳐요. 한 번 쓰면 게이지가 다시 찰 때까지 기다려야 해요. 눌러 봐요.',
+    target: ['#lv-c', '#lv-gauges'], tag: '드리블',
+    skip: (app) => !livePlaying(app),
+    done: (app, c) => did(c, 'drb') >= 1,
+  },
+  {
+    id: 'end', view: 'live', corner: true, title: '튜토리얼을 마쳤어요',
+    text: '이제 다 배웠어요. 연습 경기는 끝까지 해도 되고, 왼쪽 위 버튼으로 나가도 돼요. 카드를 모으고 강화해서 베스트 XI를 키워 보세요.',
+    target: null,
     next: '마치기', gone: () => false, last: true,
   },
 ]);
 
-const VIEW_NAME = { lobby: '로비', draft: '드래프트 화면', stadium: '경기장' };
+const VIEW_NAME = { lobby: '로비', draft: '드래프트 화면', stadium: '경기장', live: '연습 경기' };
 
 let C = null; // the running coach: { app, at, base, root, ring, card, timer, sig, dlgN, popover, scrolled }
 
@@ -150,7 +225,9 @@ function build() {
   const root = d.createElement('div');
   root.id = 'coach';
   root.className = 'coach';
-  root.innerHTML = `<div class="coach-ring" id="coach-ring" hidden aria-hidden="true"></div>
+  root.innerHTML = `<div class="coach-dim" id="coach-dim" hidden aria-hidden="true"></div>
+    <div class="coach-ring" id="coach-ring" hidden aria-hidden="true"></div>
+    <div class="coach-tag" id="coach-tag" hidden aria-hidden="true"></div>
     <section class="coach-card" id="coach-card" aria-label="튜토리얼">
       <p class="coach-top"><span class="coach-k">튜토리얼</span><span class="coach-n num" id="coach-n"></span></p>
       <p class="coach-bar" aria-hidden="true"><i id="coach-bar"></i></p>
@@ -169,6 +246,8 @@ function build() {
     if (!b || !C) return;
     const act = b.getAttribute('data-coach');
     try { C.app.sfx('click'); } catch (err) { /* no sound */ }
+    // the focus does not stay on the card: the next Space belongs to the game (the hand-played match's key)
+    try { b.blur(); } catch (err) { /* ignore */ }
     if (act === 'quit') { stopCoach('quit'); return; }
     const step = COACH_STEPS[C.at];
     if (act === 'next') {
@@ -191,7 +270,35 @@ function move(to) {
   if (!C) return;
   C.at = Math.max(0, Math.min(COACH_STEPS.length - 1, to));
   C.scrolled = false;
+  C.mark = { ...C.live };
   keep();
+}
+
+// What the player does in the hand-played match, counted for the steps that teach its keys: a direction key or the
+// stick (move), a short Space or the 패스 button (tap), a long Space or the 슛 button (hold), Shift / C / L or the
+// 드리블 button (drb). The coach only listens: the keys reach the game as always.
+const MOVE_KEYS = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'KeyW', 'KeyA', 'KeyS', 'KeyD'];
+const DRB_KEYS = ['ShiftLeft', 'ShiftRight', 'KeyC', 'KeyL'];
+const HOLD_MS = 220; // live.js HOLD_MS: Space held this long is a shot
+function onKey(e) {
+  if (!C || C.app.viewId !== 'live' || e.repeat) return;
+  const down = e.type === 'keydown';
+  if (down && MOVE_KEYS.includes(e.code)) C.live.move += 1;
+  else if (down && DRB_KEYS.includes(e.code)) C.live.drb += 1;
+  else if (e.code === 'Space') {
+    if (down) C.spaceAt = Date.now();
+    else if (C.spaceAt) { if (Date.now() - C.spaceAt >= HOLD_MS) C.live.hold += 1; else C.live.tap += 1; C.spaceAt = 0; }
+  } else if (down && (e.code === 'KeyJ' || e.code === 'KeyZ')) C.live.tap += 1;
+  else if (down && (e.code === 'KeyK' || e.code === 'KeyX')) C.live.hold += 1;
+}
+function onPointer(e) {
+  if (!C || C.app.viewId !== 'live') return;
+  const t = e.target && e.target.closest ? e.target : null;
+  if (!t) return;
+  if (t.closest('#lv-stick')) C.live.move += 2;
+  else if (t.closest('#lv-a')) C.live.tap += 1;
+  else if (t.closest('#lv-b')) C.live.hold += 1;
+  else if (t.closest('#lv-c')) C.live.drb += 1;
 }
 
 // The first of the step's targets that is on the screen (it has a size, or - where sizes are not known - is there).
@@ -199,22 +306,32 @@ function targetOf(step, app) {
   let t = step.target;
   if (typeof t === 'function') { try { t = t(app); } catch (err) { t = null; } }
   const list = Array.isArray(t) ? t : (t ? [t] : []);
+  let first = null;
   for (const sel of list) {
     const el = q(sel);
-    if (el) return el;
+    if (!el) continue;
+    if (!first) first = el;
+    // the first that has a size on the screen (a hidden touch pad is passed over); without sizes, the first there
+    let r = null;
+    try { r = el.getBoundingClientRect(); } catch (err) { r = null; }
+    if (r && r.width > 1 && r.height > 1) return el;
   }
-  return null;
+  return first;
 }
 
-function place(el) {
+function place(el, step) {
   const ring = C.ring;
   const card = C.card;
+  const dim = C.root.querySelector('#coach-dim');
+  const tag = C.root.querySelector('#coach-tag');
+  const off = () => { ring.hidden = true; if (dim) dim.hidden = true; if (tag) tag.hidden = true; };
+  card.classList.toggle('is-corner', !!(step && step.corner));
   let r = null;
   try { r = el ? el.getBoundingClientRect() : null; } catch (err) { r = null; }
   const vw = window.innerWidth || 0;
   const vh = window.innerHeight || 0;
   if (!r || r.width < 2 || r.height < 2) {
-    ring.hidden = true;
+    off();
     card.classList.remove('is-top');
     return;
   }
@@ -228,12 +345,28 @@ function place(el) {
   const y = Math.max(4, r.top - pad);
   const w = Math.min(vw - 4, r.right + pad) - x;
   const h = Math.min(vh - 4, r.bottom + pad) - y;
-  if (w < 8 || h < 8) { ring.hidden = true; return; }
+  if (w < 8 || h < 8) { off(); return; }
+  for (const box of [ring, dim]) {
+    if (!box) continue;
+    box.style.left = `${Math.round(x)}px`;
+    box.style.top = `${Math.round(y)}px`;
+    box.style.width = `${Math.round(w)}px`;
+    box.style.height = `${Math.round(h)}px`;
+  }
   ring.hidden = false;
-  ring.style.left = `${Math.round(x)}px`;
-  ring.style.top = `${Math.round(y)}px`;
-  ring.style.width = `${Math.round(w)}px`;
-  ring.style.height = `${Math.round(h)}px`;
+  if (dim) dim.hidden = !(step && step.dim);
+  // the pointer: a word above the ring (under it where there is no room above)
+  if (tag) {
+    const word = step ? (step.tag || (step.next ? '여기예요' : '여기를 눌러요')) : '';
+    tag.hidden = !word;
+    if (word) {
+      if (tag.textContent !== word) tag.textContent = word;
+      const below = y < 44;
+      tag.classList.toggle('is-below', below);
+      tag.style.left = `${Math.round(Math.max(8, Math.min(vw - 128, x + w / 2 - 60)))}px`;
+      tag.style.top = `${Math.round(below ? y + h + 10 : y - 38)}px`;
+    }
+  }
   // the card keeps off the thing it points at: up when that is in the lower part of the screen
   card.classList.toggle('is-top', vh > 0 && (r.top + r.height / 2) > vh * 0.56);
 }
@@ -245,7 +378,11 @@ function tick() {
   for (let guard = 0; guard < COACH_STEPS.length; guard++) {
     const s = COACH_STEPS[C.at];
     let over = false;
-    try { over = s.next ? (!s.last && typeof s.gone === 'function' && !!s.gone(app, C)) : !!s.done(app, C); } catch (err) { over = false; }
+    try {
+      over = s.next ? (!s.last && typeof s.gone === 'function' && !!s.gone(app, C)) : !!s.done(app, C);
+      // a step whose moment has passed (the 연습 is over or was left) is not waited for
+      if (!over && !s.last && typeof s.skip === 'function') over = !!s.skip(app, C);
+    } catch (err) { over = false; }
     if (!over || C.at >= COACH_STEPS.length - 1) break;
     move(C.at + 1);
   }
@@ -274,7 +411,7 @@ function tick() {
     C.root.dataset.step = step.id;
     C.root.classList.toggle('is-lost', lost);
   }
-  place(lost ? null : targetOf(step, app));
+  place(lost ? null : targetOf(step, app), step);
   // above a dialog that opened since: taken out of the top layer and put back on top
   if (C.popover) {
     try {
@@ -304,10 +441,12 @@ export function startCoach(app, o = {}) {
     app, at: from, base, root: made.root, popover: made.popover,
     ring: made.root.querySelector('#coach-ring'), card: made.root.querySelector('#coach-card'),
     sig: '', dlgN: 0, scrolled: false, timer: 0,
+    live: { move: 0, tap: 0, hold: 0, drb: 0 }, mark: { move: 0, tap: 0, hold: 0, drb: 0 }, spaceAt: 0,
   };
   keep();
   C.timer = setInterval(tick, COACH_TICK_MS);
   try { window.addEventListener('resize', tick); window.addEventListener('scroll', tick, true); } catch (err) { /* ignore */ }
+  try { doc().addEventListener('keydown', onKey, true); doc().addEventListener('keyup', onKey, true); doc().addEventListener('pointerdown', onPointer, true); } catch (err) { /* ignore */ }
   tick();
   return true;
 }
@@ -318,6 +457,7 @@ export function stopCoach(how = 'quit') {
   const app = C.app;
   clearInterval(C.timer);
   try { window.removeEventListener('resize', tick); window.removeEventListener('scroll', tick, true); } catch (err) { /* ignore */ }
+  try { doc().removeEventListener('keydown', onKey, true); doc().removeEventListener('keyup', onKey, true); doc().removeEventListener('pointerdown', onPointer, true); } catch (err) { /* ignore */ }
   try { if (C.popover) C.root.hidePopover(); } catch (err) { /* ignore */ }
   try { C.root.remove(); } catch (err) { /* ignore */ }
   C = null;

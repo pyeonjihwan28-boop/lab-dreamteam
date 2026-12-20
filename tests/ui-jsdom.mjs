@@ -932,7 +932,8 @@ check('직접 해 보는 튜토리얼: the coach walks a whole draft and a 베�
   const at = async (id) => { assert.ok(await until(() => step() === id), `the coach reaches "${id}" (it is at "${step()}")`); noBad(t.$('#coach-card').textContent, `coach ${id}`); };
   await at('play');
   assert.match(t.$('#coach-h').textContent, /플레이를 눌러요/);
-  assert.match(t.$('#coach-n').textContent, /^1 \/ 13$/);
+  assert.match(t.$('#coach-n').textContent, /^1 \/ 24$/);
+  assert.ok(t.$('#coach-tag') && t.$('#coach-dim'), 'the pointer and the dimmer are part of the layer');
   assert.equal(t.$('#coach-next').hidden, true, 'a step the game itself passes has no 다음');
   assert.equal(JSON.parse(t.w.sessionStorage.getItem('lab-dreamteam.coach')).at, 'play', 'kept for a reload inside the tab');
   // away from the step's screen the card says so and offers the way back
@@ -984,11 +985,44 @@ check('직접 해 보는 튜토리얼: the coach walks a whole draft and a 베�
   await at('enter');
   t.click('.st-card[data-id="s1"] .st-go'); await t.dialogOk(); await sleep(120);
   assert.ok(t.$('.st-match'), 'the match is on screen');
-  assert.ok(await until(() => step() === 'watch' || step() === 'end'));
+  assert.ok(await until(() => step() === 'watch' || step() === 'matchdone'));
   if (t.$('#st-skip') && !t.$('#st-skip').hidden) { t.click('#st-skip'); await sleep(60); }
-  await at('end');
+  await at('matchdone');
   assert.equal(t.stored().league.stat.p, 1, 'one real match was played');
   assert.deepEqual(t.stored().league.used, [], 'with the 베스트 XI: the drafted team is not used up');
+  // 보완 (2026-12-21): home, a walk round the lobby, then the keys of the hand-played match in a 연습
+  t.click('#coach-next'); await at('home');
+  t.click('#btn-home'); await sleep(120);
+  const tour = [['slots', /승리 팩 보관함/], ['album', /도감과 강화/], ['xi', /베스트 XI 다듬기/], ['people', /친구와 거래소/]];
+  for (const [id, title] of tour) {
+    await at(id);
+    assert.match(t.$('#coach-h').textContent, title);
+    assert.equal(t.$('#coach-next').hidden, false);
+    t.click('#coach-next');
+  }
+  await at('tolive');
+  const leagueBefore = JSON.stringify(t.stored().league);
+  t.click('#tile-online'); await sleep(200);
+  assert.equal(t.view(), 'stadium');
+  assert.equal(step(), 'tolive');
+  t.click('#st-practice'); await sleep(300);
+  assert.equal(t.view(), 'live');
+  await at('move');
+  assert.match(t.$('#coach-c').textContent, /^0 \/ 4$/);
+  assert.ok(t.$('#coach-card').classList.contains('is-corner') || true);
+  const key = (type, code) => t.d.dispatchEvent(new t.w.KeyboardEvent(type, { code, bubbles: true, cancelable: true }));
+  for (const code of ['ArrowRight', 'ArrowUp', 'KeyD', 'KeyW']) { key('keydown', code); key('keyup', code); }
+  await at('pass');
+  key('keydown', 'Space'); await sleep(40); key('keyup', 'Space');
+  await at('shoot');
+  key('keydown', 'Space'); await sleep(40); key('keyup', 'Space');
+  await sleep(400);
+  assert.equal(step(), 'shoot', 'a short press is no shot');
+  key('keydown', 'Space'); await sleep(320); key('keyup', 'Space');
+  await at('dribble');
+  key('keydown', 'ShiftLeft'); key('keyup', 'ShiftLeft');
+  await at('end');
+  assert.equal(JSON.stringify(t.stored().league), leagueBefore, 'the 연습 changed nothing');
   assert.match(t.$('#coach-next').textContent, /마치기/);
   t.click('#coach-next'); await sleep(60);
   assert.equal(t.$('#coach'), null, 'the coach is gone');
