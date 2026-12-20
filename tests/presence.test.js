@@ -129,6 +129,36 @@ test('no cloud hides the count; a store without where() still counts; old heartb
   q.stop();
 });
 
+test('정확한 인원수 (2026-12-20): 30 s beats counted for 75 s; the store\'s own clock stamps and compares; a hidden tab leaves at once', async () => {
+  assert.equal(P.PRESENCE_BEAT_MS, 30000);
+  assert.equal(P.PRESENCE_FRESH_MS, 75000);
+  // this device's clock is ten minutes behind; the store's clock (db.now) is right
+  const real = 1_800_000_000_000;
+  const db = fakeDb();
+  db.now = () => real;
+  db.rows.set('pother00000000', { t: real - 20000 });                       // another browser, 20 s ago by the store's clock
+  db.rows.set('pgone000000000', { t: real - P.PRESENCE_FRESH_MS - 1 });     // left a moment too long ago
+  const counts = [];
+  const listeners = {};
+  const doc = { visibilityState: 'visible', addEventListener: (t, fn) => { listeners[t] = fn; }, removeEventListener() {} };
+  const p = P.startPresence({ cloud: async () => ({ db, canWrite: true }), onCount: (n) => counts.push(n), storage: memStorage(), now: () => real - 600000, doc, beatMs: 1e9 });
+  await p.beat();
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(db.rows.get(p.id).t, real, 'stamped with the store\'s clock, not the wrong device clock');
+  assert.equal(counts[counts.length - 1], 2, 'me and the one fresh browser; with the device clock both others would count');
+  // the tab is hidden: the heartbeat is taken away at once
+  doc.visibilityState = 'hidden';
+  listeners.visibilitychange();
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(db.rows.has(p.id), false, 'gone the moment the tab is hidden');
+  // shown again: back at once
+  doc.visibilityState = 'visible';
+  listeners.visibilitychange();
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(db.rows.has(p.id), true);
+  p.stop();
+});
+
 let failed = 0;
 for (const [name, fn] of tests) {
   try {

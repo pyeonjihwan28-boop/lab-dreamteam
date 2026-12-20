@@ -841,6 +841,11 @@ The user's words: "이거 더 크세\" (on a screenshot of the 2D pitch) · "그
   too; saved ratings are read up to 124. Wherever this document still says "cap 99", read 124.
 - The 2D pitch fills the match view's width (the user's "여기서 경기화면 훨씬 더 키워"): `.st-hl` stretches, and `.hl` is
   as wide as the window's height lets the whole pitch be seen (at most 1040 px).
+- **실시간 접속자 수, more exact** (the user's "그리고 실시간 인원수 정확하게 뜨게"): a heartbeat every 30 s
+  (`PRESENCE_BEAT_MS`, 60 before) counted for 75 s (`PRESENCE_FRESH_MS`, 150 before), so the number follows within about
+  half a minute; a tab that is hidden takes its heartbeat away at once and writes again when shown; on the Firebase
+  store every device stamps and compares with the store's own clock (`db.now()`), so a device with a wrong clock counts
+  like the others. It still counts open browsers of one store: the claude.ai page and the GitHub page count separately.
 - **친구 접속 표시** (the user's "그리고 친구 온라인 표시도"): while its tab is shown, an open game writes its own profile
   again every `profile.SEEN_BEAT_MS` (2 minutes), so the profile's `t` says when the account was last there. A friend
   row shows `profile.onlineState(profile, now)`: a green dot and "접속 중" for a profile written in the last

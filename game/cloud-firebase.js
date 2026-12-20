@@ -284,7 +284,9 @@ export function createFirestoreDb({ sdk, fs, serverNow, allowed = ALLOWED }) {
     });
   }
 
-  return Object.freeze({ doc: docRef, collection: collRef });
+  // now(): the store's own time in ms (this device's clock + the learned offset), for readers that compare times
+  // written by many devices (presence.js: the 실시간 접속자 수)
+  return Object.freeze({ doc: docRef, collection: collRef, now: () => Math.floor(now()) });
 }
 
 /** A promise held to `ms`: `late` when it has not settled by then (the timer is cleared either way). */

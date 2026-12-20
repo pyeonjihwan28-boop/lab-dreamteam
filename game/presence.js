@@ -8,12 +8,17 @@
 // - A hidden tab stops writing (after PRESENCE_FRESH_MS it is no longer counted) and writes again when shown;
 //   leaving the page removes the heartbeat (best effort).
 // - Old heartbeats (an hour and more) are removed a few at a time by whoever may write.
-// Clocks: freshness compares client clocks, so a browser whose clock is minutes off is miscounted.
+// Clocks: with a store that has its own time (db.now()) all devices use it; else freshness compares client clocks,
+// and a browser whose clock is minutes off is miscounted.
 // Never throws; every db call is wrapped (the cloud may be missing, slow or refuse).
 
 export const PRESENCE_COLLECTION = 'presence';
-export const PRESENCE_BEAT_MS = 60000;
-export const PRESENCE_FRESH_MS = 150000;
+// Faster and tighter since 2026-12-20 (the user's "실시간 인원수 정확하게 뜨게"): a heartbeat every 30 s (60 before), counted
+// for 75 s (150 before); a tab that is hidden or closed takes its heartbeat away at once; and where the store knows
+// its own time (db.now(): the Firebase store's clock) every device stamps and compares with that clock, so a
+// device whose clock is wrong is counted like the others.
+export const PRESENCE_BEAT_MS = 30000;
+export const PRESENCE_FRESH_MS = 75000;
 export const PRESENCE_STALE_MS = 3600000;
 const ID_KEY = 'lab-dreamteam.presence';
 const ID_RE = /^p[a-z0-9]{12,40}$/;
@@ -118,7 +123,10 @@ export function startPresence(o = {}) {
       if (stopped) return;
       if (!h || !h.db || typeof h.db.doc !== 'function' || typeof h.db.collection !== 'function') { lastDb = null; tell(null); return; }
       lastDb = h.canWrite === false ? null : h.db;
-      const t = now();
+      // the store's clock where it has one, so that every device stamps and compares alike
+      let t = NaN;
+      try { t = typeof h.db.now === 'function' ? Number(h.db.now()) : NaN; } catch { t = NaN; }
+      if (!Number.isFinite(t)) t = now();
       if (h.canWrite !== false && !hidden()) {
         try { await h.db.doc(`${PRESENCE_COLLECTION}/${id}`).set({ t }); lastBeatAt = t; } catch { /* counted by itself below */ }
       }
@@ -143,13 +151,15 @@ export function startPresence(o = {}) {
 
   function leave() {
     const db = lastDb;
+    lastBeatAt = -Infinity;
     if (!db) return;
     try {
       const p = db.doc(`${PRESENCE_COLLECTION}/${id}`).delete();
       if (p && typeof p.catch === 'function') p.catch(() => {});
     } catch { /* ignore */ }
   }
-  const onVisible = () => { if (!hidden()) beat(); };
+  // a hidden tab is not playing: its heartbeat goes at once (not only after it grows old), and comes back when shown
+  const onVisible = () => { if (hidden()) leave(); else beat(); };
 
   try { timer = setInterval(beat, beatMs); } catch { timer = null; }
   try { if (doc) doc.addEventListener('visibilitychange', onVisible); } catch { /* ignore */ }
