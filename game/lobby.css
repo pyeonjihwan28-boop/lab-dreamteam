@@ -274,7 +274,7 @@ claude-header.is-lobby { display: none; }
   align-items: center;
   justify-content: center;
   gap: 1px;
-  min-height: 58px;
+  min-height: 66px; /* a little taller (the user's "이거 세로로 조금만 늘려" on the four slots, 2026-12-20; was 58px / 78px) */
   padding: 3px;
   border-radius: 8px;
 }
@@ -412,7 +412,7 @@ button.lob-slot.is-ready small { color: var(--green); font-weight: 800; font-siz
   .lob-rw { grid-column: 1; }
   .lob-slots { grid-column: 2; grid-row: 1; }
   .lob-go { grid-column: 3; }
-  .lob-slot { min-height: 78px; }
+  .lob-slot { min-height: 92px; }
 }
 @container lobbox (min-width: 1160px) {
   .lob { --col: 144px; --col-r: 200px; }
