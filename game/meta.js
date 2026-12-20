@@ -2066,11 +2066,7 @@ function playtestHTML(app) {
       ${r.packs || ''}
       ${r.sub ? `<p class="mt-play-sub">${esc(r.sub)}</p>` : ''}
       <p class="mt-play-note">${esc(r.note)}</p>
-    </li>`).join('')}</ol>
-    <div class="mt-play-acts">
-      <button type="button" id="play-copy" class="btn btn-ghost mt-play-copy" data-act="play-copy">${ico('copy', 20)}<span>플레이 데이터 복사</span></button>
-      <p class="mt-note mt-play-foot">이 기기에서 플레이한 기록으로, 게임 기획 검증용이에요. 복사해서 보내 주면 게임을 다듬는 데 써요.</p>
-    </div>`;
+    </li>`).join('')}</ol>`;   // the 플레이 데이터 복사 button and its line left on 2026-12-20 (the user's "이거 제거")
 }
 
 /** 플레이 데이터 복사 (inside the click handler: clipboard rule, SPEC 2). */

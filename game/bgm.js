@@ -67,7 +67,9 @@ export function startBgm(o = {}) {
 
   function sync() {
     if (stopped || !usable() || state === 'none') return;
-    const on = touched && !!wanted() && !hidden();
+    // tried at once when the page opens (the user's "노래 새로고침해도 바로 나오게해", 2026-12-20); a browser that
+    // refuses sound before a press (NotAllowedError) is asked again at the first press or key
+    const on = !!wanted() && !hidden();
     if (!on) {
       try { if (audio && !audio.paused) audio.pause(); } catch { /* ignore */ }
       if (state === 'playing') state = 'paused';
@@ -99,6 +101,7 @@ export function startBgm(o = {}) {
       win.document.addEventListener('visibilitychange', onVisible);
     }
   } catch { /* no sound */ }
+  sync();
 
   return {
     state: () => state,

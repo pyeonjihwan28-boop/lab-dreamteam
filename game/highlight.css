@@ -2,7 +2,7 @@
    Classes are prefixed hl-. Every text is HTML (13 px or more at any width); the pitch itself is one SVG that scales.
    --hl-away (set by highlight.js) is the away kit's colour. */
 
-.hl { width: 100%; max-width: 620px; margin-inline: auto; display: grid; gap: 8px; --hl-away: #ff5a36; }
+.hl { width: 100%; max-width: 1040px;   /* larger since 2026-12-20 (the user's "이거 더 크세": 620 px before) */ margin-inline: auto; display: grid; gap: 8px; --hl-away: #ff5a36; }
 .hl-stage {
   position: relative;
   width: 100%;

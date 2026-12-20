@@ -21,8 +21,8 @@ import { LEAGUES } from './league-data.js';
 import { esc, fmt, iconHTML, miniCardHTML, pitchHTML, titleBadgeHTML, coinHTML } from './components.js';
 import { leagueBadgeSVG } from './art.js';
 import { buildProfile, readProfile, xiEnh, cleanCode, friendCode, CODE_LEN } from './profile.js';
-import { TEXT_MAX } from './inbox.js';
-import { friendLabel, refreshFriendNames, hubState, onHub, setViewing, threadWith, hasRequestFrom, sendFriendRequest, cancelRequest, deleteThread, acceptRequest, declineRequest, sendChat, markThreadSeen, markNoticesSeen } from './hub.js';
+import { TEXT_MAX, REACTIONS, REPLY_MAX, messageKey } from './inbox.js';
+import { friendLabel, refreshFriendNames, hubState, onHub, setViewing, threadWith, hasRequestFrom, sendFriendRequest, cancelRequest, deleteThread, acceptRequest, declineRequest, sendChat, toggleReaction, markThreadSeen, markNoticesSeen } from './hub.js';
 
 const ico = (name, size = 20) => iconHTML(name, { size });
 const safe = (fn, d) => { try { const v = fn(); return v === undefined ? d : v; } catch (err) { return d; } };
@@ -755,7 +755,9 @@ export const mailView = {
 // 채팅
 // ---------------------------------------------------------------------------
 
-const C = { root: null, app: null, off: null, peer: null, from: 'friends', busy: false, note: '' };
+// tool = the key of the message whose 이모티콘 / 답글 row is open; reply = the message being answered ({ from, t, text });
+// lastKey = the newest message drawn (a new one scrolls the log down, an 이모티콘 does not)
+const C = { root: null, app: null, off: null, peer: null, from: 'friends', busy: false, note: '', tool: null, reply: null, lastKey: '' };
 
 /** Who can see a chat on this host, said under the field (the store's rules differ: inbox.js). */
 function chatNote() {
@@ -791,6 +793,31 @@ function insertAtCaret(inp, text) {
   return true;
 }
 
+/** Who wrote a message of this chat, as the quote of a 답글 names them. */
+function writerName(app, from) {
+  return from === C.peer ? friendLabel(app.save, C.peer) : '나';
+}
+
+/**
+ * One message with what hangs on it (the user's "디스코드 처럼 그 채팅 자체에 이모티콘 달수 있게&채팅에 답글 달수 잇게",
+ * 2026-12-20): the quote of a 답글 over the bubble (pressing it goes to the answered message), a small + beside
+ * the bubble that opens the row of 이모티콘 and 답글 under it, and the 이모티콘 that are on as chips with their
+ * count (mine marked; pressing a chip puts mine on or takes it off).
+ */
+function msgHTML(app, m) {
+  const k = m.key;
+  const open = C.tool === k;
+  const quote = m.re
+    ? `<button type="button" class="so-quote" data-act="quote" data-k="${esc(messageKey(m.re.from, m.re.t))}" aria-label="${esc(`${writerName(app, m.re.from)}의 메시지에 단 답글. 그 메시지로 가기`)}">${ico('chat', 14)}<b>${esc(writerName(app, m.re.from))}</b><span>${esc(m.re.text || '메시지')}</span></button>`
+    : '';
+  const chips = m.rx.map((x) => `<button type="button" class="so-rx-chip${x.mine ? ' is-mine' : ''}" data-act="rx" data-k="${esc(k)}" data-e="${esc(x.e)}" aria-pressed="${x.mine ? 'true' : 'false'}" aria-label="${esc(`이모티콘 ${x.e} ${x.n}개${x.mine ? ', 내가 달았어요. 누르면 내 것을 떼요' : '. 누르면 나도 달아요'}`)}"><span class="so-rx-pill"><span aria-hidden="true">${esc(x.e)}</span><b class="num">${esc(x.n)}</b></span></button>`).join('');
+  const tray = open
+    ? `<span class="so-msg-tray" role="group" aria-label="이모티콘 달기와 답글">${REACTIONS.map((e) => `<button type="button" class="so-emo-b" data-act="rx" data-k="${esc(k)}" data-e="${esc(e)}" aria-label="${esc(`이모티콘 ${e} 달기`)}">${esc(e)}</button>`).join('')}<button type="button" class="btn btn-ghost btn-sm so-reply-btn" data-act="reply" data-k="${esc(k)}">답글</button></span>`
+    : '';
+  return `<div class="so-msg-w${m.mine ? ' is-mine' : ''}" data-k="${esc(k)}">${quote}
+    <p class="so-msg${m.mine ? ' is-mine' : ''}${emoOnly(m.text) ? ' is-emo' : ''}"><span class="so-msg-b">${esc(m.text)}</span><small>${esc(timeText(m.t))}</small><span class="sr-only">${m.mine ? ' 내가 보냄' : ' 받음'}</span><button type="button" class="so-msg-more" data-act="more" data-k="${esc(k)}" aria-expanded="${open ? 'true' : 'false'}" aria-label="이모티콘 달기와 답글">${ico('plus', 16)}</button></p>${chips ? `<span class="so-rx" role="group" aria-label="달린 이모티콘">${chips}</span>` : ''}${tray}</div>`;
+}
+
 function chatLogHTML(app) {
   const msgs = threadWith(C.peer, app.save);
   if (!msgs.length) return '<p class="so-none so-chat-empty">아직 메시지가 없어요. 먼저 인사를 건네 보세요.</p>';
@@ -799,8 +826,15 @@ function chatLogHTML(app) {
     const d = dayText(m.t);
     const head = d !== day ? `<p class="so-chat-day">${esc(d)}</p>` : '';
     day = d;
-    return `${head}<p class="so-msg${m.mine ? ' is-mine' : ''}${emoOnly(m.text) ? ' is-emo' : ''}"><span class="so-msg-b">${esc(m.text)}</span><small>${esc(timeText(m.t))}</small><span class="sr-only">${m.mine ? ' 내가 보냄' : ' 받음'}</span></p>`;
+    return `${head}${msgHTML(app, m)}`;
   }).join('');
+}
+
+/** The bar over the field while a 답글 is being written: whose message, how it starts, and the way out. */
+function replyBarHTML(app) {
+  const r = C.reply;
+  if (!r) return '';
+  return `<span class="so-reply-tx"><b>${esc(`${writerName(app, r.from)}에게 답글`)}</b><span>${esc(r.text)}</span></span><button type="button" class="so-reply-x" data-act="reply-x" aria-label="답글 취소">${ico('close', 18)}</button>`;
 }
 
 function chatHTML(app) {
@@ -815,6 +849,7 @@ function chatHTML(app) {
       <p class="so-chat-tools"><button type="button" class="btn btn-ghost btn-sm" data-act="clear" id="so-chat-clear">대화 지우기</button></p>
       <div class="so-chat-log" id="so-chat-log" role="log" aria-live="polite">${chatLogHTML(app)}</div>
       <div class="so-emo" id="so-emo" role="group" aria-label="이모티콘"${C.emo ? '' : ' hidden'}>${emoTrayHTML()}</div>
+      <div class="so-reply" id="so-reply"${C.reply ? '' : ' hidden'}>${replyBarHTML(app)}</div>
       <form class="so-chat-form" id="so-chat-form" novalidate>
         <button type="button" class="btn btn-ghost so-emo-btn" id="so-emo-btn" data-act="emo" aria-label="이모티콘" aria-controls="so-emo" aria-expanded="${C.emo ? 'true' : 'false'}"${online ? '' : ' disabled'}><span aria-hidden="true">😀</span></button>
         <label class="sr-only" for="so-chat-in">메시지</label>
@@ -842,18 +877,35 @@ function scrollChat() {
   if (log) { try { log.scrollTop = log.scrollHeight; } catch (err) { /* ignore */ } }
 }
 
-function drawChat({ whole = false } = {}) {
+/** keep = the log stays where it is scrolled (an 이모티콘 or a row opened); a new last message always scrolls down. */
+function drawChat({ whole = false, keep = false } = {}) {
   if (!C.root || !C.root.isConnected) return;
   const log = C.root.querySelector('#so-chat-log');
+  const msgs = threadWith(C.peer, C.app.save);
+  const lastKey = msgs.length ? msgs[msgs.length - 1].key : '';
+  const fresh = lastKey !== C.lastKey;
+  C.lastKey = lastKey;
+  if (C.reply && !msgs.some((m) => m.from === C.reply.from && m.t === C.reply.t)) C.reply = null; // the answered message is gone
+  if (C.tool && !msgs.some((m) => m.key === C.tool)) C.tool = null;
+  let top = 0;
   if (whole || !log) {
     mount(C.root, 'so-chatv', chatHTML(C.app));
   } else {
     // new messages: only the log is redrawn, the field keeps what is being typed
+    top = log.scrollTop;
     log.innerHTML = chatLogHTML(C.app);
     const note = C.root.querySelector('#so-chat-note');
     if (note) { note.textContent = C.note || chatNote(); note.classList.toggle('is-err', !!C.note); }
+    const bar = C.root.querySelector('#so-reply');
+    if (bar) { bar.innerHTML = replyBarHTML(C.app); bar.hidden = !C.reply; }
   }
-  scrollChat();
+  if (whole || !log || fresh || !keep) scrollChat();
+  else { const now = C.root.querySelector('#so-chat-log'); if (now) { try { now.scrollTop = top; } catch (err) { /* ignore */ } } }
+}
+
+/** The message of the open chat with this key, or null. */
+function chatMsg(app, key) {
+  return threadWith(C.peer, app.save).find((m) => m.key === key) || null;
 }
 
 async function submitChat(app) {
@@ -863,11 +915,12 @@ async function submitChat(app) {
   const text = inp.value;
   if (!text.trim()) return;
   C.busy = true;
-  const r = await sendChat(app, C.peer, text);
+  const r = await sendChat(app, C.peer, text, { re: C.reply });
   C.busy = false;
   if (!C.root || !C.root.isConnected) return;
   if (r.ok) {
     C.note = '';
+    C.reply = null;
     const cur = C.root.querySelector('#so-chat-in');
     if (cur && cur.value === text) cur.value = '';
   } else {
@@ -888,6 +941,9 @@ export const chatView = {
     C.note = '';
     C.busy = false;
     C.emo = false;
+    C.tool = null;
+    C.reply = null;
+    C.lastKey = '';
     setViewing(C.peer);
     root.onclick = (e) => {
       const any = e.target && e.target.closest ? e.target.closest('[data-act]') : null;
@@ -903,6 +959,60 @@ export const chatView = {
       }
       if (any && !any.disabled && any.getAttribute('data-act') === 'clear') {
         clearChat(app, C.peer).then(() => drawChat()).catch((err) => console.error('[social] clear', err));
+        return;
+      }
+      const act = any && !any.disabled ? any.getAttribute('data-act') : '';
+      if (act === 'more') {
+        // the row of 이모티콘 and 답글 under one message, one at a time
+        const k = any.getAttribute('data-k');
+        C.tool = C.tool === k ? null : k;
+        app.sfx('tick');
+        drawChat({ keep: true });
+        const again = Array.from(root.querySelectorAll('.so-msg-more')).find((x) => x.getAttribute('data-k') === k);
+        if (again) { try { again.focus({ preventScroll: true }); } catch (err) { /* ignore */ } }
+        return;
+      }
+      if (act === 'rx') {
+        const m = chatMsg(app, any.getAttribute('data-k'));
+        if (!m) return;
+        C.tool = null;
+        toggleReaction(app, C.peer, m, any.getAttribute('data-e') || '').then((r) => {
+          if (!C.root || !C.root.isConnected) return;
+          if (r.ok) app.sfx('tick');
+          C.note = r.ok ? '' : r.text;
+          drawChat({ keep: true });
+        }).catch((err) => console.error('[social] reaction', err));
+        return;
+      }
+      if (act === 'reply') {
+        const m = chatMsg(app, any.getAttribute('data-k'));
+        if (!m) return;
+        C.reply = { from: m.from, t: m.t, text: Array.from(m.text).slice(0, REPLY_MAX).join('') };
+        C.tool = null;
+        app.sfx('click');
+        drawChat({ keep: true });
+        const inp = root.querySelector('#so-chat-in');
+        if (inp && !inp.disabled) { try { inp.focus({ preventScroll: true }); } catch (err) { /* ignore */ } }
+        return;
+      }
+      if (act === 'reply-x') {
+        C.reply = null;
+        app.sfx('click');
+        drawChat({ keep: true });
+        return;
+      }
+      if (act === 'quote') {
+        // to the answered message, when it is still in the log
+        const k = any.getAttribute('data-k');
+        const el = Array.from(root.querySelectorAll('.so-msg-w')).find((x) => x.getAttribute('data-k') === k);
+        if (el) {
+          try { el.scrollIntoView({ block: 'center', behavior: app.reducedMotion ? 'auto' : 'smooth' }); } catch (err) { /* ignore */ }
+          el.classList.add('is-flash');
+          setTimeout(() => { try { el.classList.remove('is-flash'); } catch (err) { /* ignore */ } }, 1600);
+        } else {
+          C.note = '원래 메시지는 이 대화에 남아 있지 않아요.';
+          drawChat({ keep: true });
+        }
         return;
       }
       if (any && any.getAttribute('data-act') === 'emo-pick') {
@@ -923,7 +1033,7 @@ export const chatView = {
       e.preventDefault();
       submitChat(app).catch((err) => { console.error('[social] chat', err); C.busy = false; });
     });
-    C.off = onHub(() => { drawChat(); if (C.peer) markThreadSeen(app, C.peer); });
+    C.off = onHub(() => { drawChat({ keep: true }); if (C.peer) markThreadSeen(app, C.peer); });
     drawChat({ whole: true });
     refreshFriendNames(app).then((changed) => { if (changed && C.root && C.root.isConnected) { const h = C.root.querySelector('.view-head h1'); if (h) h.textContent = friendLabel(app.save, C.peer); } });
     if (C.peer) markThreadSeen(app, C.peer);

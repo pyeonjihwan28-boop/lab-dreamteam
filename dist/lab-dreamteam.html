@@ -7011,8 +7011,36 @@ dialog.trd-dlg.is-pick { height: min(760px, calc(100% - 32px)); }
 .so-chat-log { display: flex; flex-direction: column; gap: 6px; height: min(56vh, 520px); min-height: 220px; padding: 14px; border-radius: 8px; background: var(--panel); overflow-y: auto; overscroll-behavior: contain; }
 .so-chat-empty { margin: auto; text-align: center; }
 .so-chat-day { align-self: center; margin: 6px 0 2px; padding: 3px 10px; border-radius: 9999px; background: #2a2a2a; color: var(--muted); font: 700 13px/1.3 var(--f-body); }
-.so-msg { display: flex; align-items: flex-end; gap: 6px; max-width: 86%; margin: 0; }
-.so-msg.is-mine { align-self: flex-end; flex-direction: row-reverse; }
+.so-msg { display: flex; align-items: flex-end; gap: 6px; max-width: 100%; margin: 0; }
+.so-msg.is-mine { flex-direction: row-reverse; }
+/* a message with what hangs on it: the quote of a 답글, the bubble, the 이모티콘 that are on, the open row (2026-12-20) */
+.so-msg-w { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; max-width: 86%; min-width: 0; border-radius: 12px; }
+.so-msg-w.is-mine { align-self: flex-end; align-items: flex-end; }
+.so-msg-w.is-flash { animation: so-flash 1.6s ease-out; }
+@keyframes so-flash { 0%, 40% { background: rgba(30, 215, 96, .22); box-shadow: 0 0 0 6px rgba(30, 215, 96, .22); } 100% { background: transparent; box-shadow: 0 0 0 6px transparent; } }
+@media (prefers-reduced-motion: reduce) { .so-msg-w.is-flash { animation: none; outline: 2px solid var(--green); outline-offset: 4px; } }
+.so-msg-more { flex: none; align-self: center; display: grid; place-items: center; width: 44px; height: 44px; margin: -6px -8px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--muted); cursor: pointer; }
+.so-msg-more:hover, .so-msg-more:focus-visible, .so-msg-more[aria-expanded="true"] { color: var(--paper); background: #2a2a2a; }
+.so-quote { display: flex; align-items: center; gap: 6px; max-width: 100%; min-height: 44px; padding: 4px 10px; border: 0; border-left: 3px solid var(--green); border-radius: 6px; background: #1f1f1f; color: var(--muted); font: 700 13px/1.3 var(--f-body); text-align: left; cursor: pointer; }
+.so-quote > b { flex: none; color: var(--paper); }
+.so-quote > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.so-quote:hover, .so-quote:focus-visible { background: #2a2a2a; }
+.so-rx { display: flex; flex-wrap: wrap; gap: 0 2px; margin-top: -6px; }
+.so-msg-w.is-mine .so-rx { justify-content: flex-end; }
+.so-rx-chip { display: grid; place-items: center; min-width: 44px; min-height: 44px; padding: 0 2px; border: 0; background: none; cursor: pointer; }
+.so-rx-pill { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 9999px; background: #2a2a2a; border: 1px solid transparent; color: var(--paper); font: 400 16px/1.3 var(--f-body); }
+.so-rx-pill > b { font: 800 13px/1 var(--f-body); }
+.so-rx-chip.is-mine .so-rx-pill { border-color: var(--green); background: rgba(30, 215, 96, .16); }
+.so-rx-chip:hover .so-rx-pill, .so-rx-chip:focus-visible .so-rx-pill { background: #3a3a3a; }
+.so-msg-tray { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; max-width: 100%; padding: 4px; border-radius: 12px; background: #1f1f1f; border: 1px solid var(--line); }
+.so-msg-tray .so-reply-btn { min-height: 44px; margin-left: 4px; }
+.so-reply { display: flex; align-items: center; gap: 8px; padding: 4px 4px 4px 12px; border-left: 3px solid var(--green); border-radius: 6px; background: var(--panel); }
+.so-reply[hidden] { display: none; }
+.so-reply-tx { flex: 1 1 auto; min-width: 0; display: grid; gap: 1px; color: var(--muted); font: 700 13px/1.35 var(--f-body); }
+.so-reply-tx > b { color: var(--green); }
+.so-reply-tx > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.so-reply-x { flex: none; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--muted); cursor: pointer; }
+.so-reply-x:hover, .so-reply-x:focus-visible { color: var(--paper); background: #2a2a2a; }
 .so-msg-b { padding: 9px 13px; border-radius: 16px 16px 16px 4px; background: #2a2a2a; color: var(--paper); font: 400 15px/1.5 var(--f-body); overflow-wrap: anywhere; }
 .so-msg.is-mine .so-msg-b { border-radius: 16px 16px 4px 16px; background: var(--green); color: var(--black); font-weight: 700; }
 .so-msg small { flex: none; color: var(--muted); font: 700 13px/1.2 var(--f-body); }
@@ -7033,13 +7061,44 @@ dialog.trd-dlg.is-pick { height: min(760px, calc(100% - 32px)); }
 .so-chat-form .trd-input { flex: 1 1 auto; min-width: 0; }
 .so-chat-form .btn { flex: none; }
 
+/* ---------- 경기 중 채팅 (match-chat.js, 2026-12-20): a dock under the match; a 채팅 button opens it on a narrow screen ---------- */
+.mc { max-width: 620px; margin: 12px auto 0; display: grid; gap: 8px; }
+.mc-toggle { justify-self: start; min-height: 44px; }
+.mc-toggle .badge { margin-left: 2px; }
+.mc-body { display: none; gap: 8px; padding: 10px 12px; border-radius: 10px; background: var(--black); border: 1px solid var(--line); }
+.mc.is-open .mc-body { display: grid; }
+.mc-who { margin: 0; display: flex; align-items: center; gap: 6px; color: var(--muted); font: 800 13px/1.2 var(--f-label); }
+.mc-who-name { margin-left: 4px; color: var(--paper); font: 800 15px/1.2 var(--f-body); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mc-peer { margin-left: 4px; min-height: 44px; max-width: 100%; padding: 0 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--paper); font: 700 15px/1.2 var(--f-body); }
+.mc-log { display: grid; gap: 4px; max-height: 132px; overflow-y: auto; overscroll-behavior: contain; }
+.mc-msg { margin: 0; display: flex; gap: 8px; align-items: baseline; color: var(--paper); font: 400 15px/1.4 var(--f-body); }
+.mc-msg > b { flex: none; color: var(--muted); font: 800 13px/1.4 var(--f-body); }
+.mc-msg.is-mine > b { color: var(--green); }
+.mc-msg > span { min-width: 0; overflow-wrap: anywhere; }
+.mc-none { margin: 0; color: var(--muted); font: 700 13px/1.4 var(--f-body); }
+.mc-alone { padding: 10px 12px; border-radius: 10px; background: var(--black); border: 1px solid var(--line); text-align: center; }
+.mc-emo { display: flex; flex-wrap: wrap; gap: 2px; }
+.mc-emo-b { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 8px; background: none; font: 400 22px/1 var(--f-body); cursor: pointer; }
+.mc-emo-b:hover, .mc-emo-b:focus-visible { background: #2a2a2a; }
+.mc-emo-b:disabled { opacity: .45; cursor: default; }
+.mc-form { display: flex; gap: 8px; }
+.mc-form .trd-input { flex: 1 1 auto; min-width: 0; min-height: 44px; }
+.mc-form .btn { flex: none; min-height: 44px; }
+.mc-note { margin: 0; color: var(--muted); font: 700 13px/1.4 var(--f-body); }
+.mc-note.is-err { color: #f9b4bb; }
+.mc-note[hidden] { display: none; }
+@media (min-width: 641px) {
+  .mc-toggle { display: none; }
+  .mc-body { display: grid; }
+}
+
 
 /* ---- highlight.css ---- */
 /* highlight.css — 경기 주요 장면 (highlight.js): the 2D pitch, the name tags over it, the banner and the caption.
    Classes are prefixed hl-. Every text is HTML (13 px or more at any width); the pitch itself is one SVG that scales.
    --hl-away (set by highlight.js) is the away kit's colour. */
 
-.hl { width: 100%; max-width: 620px; margin-inline: auto; display: grid; gap: 8px; --hl-away: #ff5a36; }
+.hl { width: 100%; max-width: 1040px;   /* larger since 2026-12-20 (the user's "이거 더 크세": 620 px before) */ margin-inline: auto; display: grid; gap: 8px; --hl-away: #ff5a36; }
 .hl-stage {
   position: relative;
   width: 100%;
@@ -18453,8 +18512,8 @@ const { LEAGUES } = __req("./league-data.js");
 const { esc, fmt, iconHTML, miniCardHTML, pitchHTML, titleBadgeHTML, coinHTML } = __req("./components.js");
 const { leagueBadgeSVG } = __req("./art.js");
 const { buildProfile, readProfile, xiEnh, cleanCode, friendCode, CODE_LEN } = __req("./profile.js");
-const { TEXT_MAX } = __req("./inbox.js");
-const { friendLabel, refreshFriendNames, hubState, onHub, setViewing, threadWith, hasRequestFrom, sendFriendRequest, cancelRequest, deleteThread, acceptRequest, declineRequest, sendChat, markThreadSeen, markNoticesSeen } = __req("./hub.js");
+const { TEXT_MAX, REACTIONS, REPLY_MAX, messageKey } = __req("./inbox.js");
+const { friendLabel, refreshFriendNames, hubState, onHub, setViewing, threadWith, hasRequestFrom, sendFriendRequest, cancelRequest, deleteThread, acceptRequest, declineRequest, sendChat, toggleReaction, markThreadSeen, markNoticesSeen } = __req("./hub.js");
 
 const ico = (name, size = 20) => iconHTML(name, { size });
 const safe = (fn, d) => { try { const v = fn(); return v === undefined ? d : v; } catch (err) { return d; } };
@@ -19187,7 +19246,9 @@ const mailView = {
 // 채팅
 // ---------------------------------------------------------------------------
 
-const C = { root: null, app: null, off: null, peer: null, from: 'friends', busy: false, note: '' };
+// tool = the key of the message whose 이모티콘 / 답글 row is open; reply = the message being answered ({ from, t, text });
+// lastKey = the newest message drawn (a new one scrolls the log down, an 이모티콘 does not)
+const C = { root: null, app: null, off: null, peer: null, from: 'friends', busy: false, note: '', tool: null, reply: null, lastKey: '' };
 
 /** Who can see a chat on this host, said under the field (the store's rules differ: inbox.js). */
 function chatNote() {
@@ -19223,6 +19284,31 @@ function insertAtCaret(inp, text) {
   return true;
 }
 
+/** Who wrote a message of this chat, as the quote of a 답글 names them. */
+function writerName(app, from) {
+  return from === C.peer ? friendLabel(app.save, C.peer) : '나';
+}
+
+/**
+ * One message with what hangs on it (the user's "디스코드 처럼 그 채팅 자체에 이모티콘 달수 있게&채팅에 답글 달수 잇게",
+ * 2026-12-20): the quote of a 답글 over the bubble (pressing it goes to the answered message), a small + beside
+ * the bubble that opens the row of 이모티콘 and 답글 under it, and the 이모티콘 that are on as chips with their
+ * count (mine marked; pressing a chip puts mine on or takes it off).
+ */
+function msgHTML(app, m) {
+  const k = m.key;
+  const open = C.tool === k;
+  const quote = m.re
+    ? `<button type="button" class="so-quote" data-act="quote" data-k="${esc(messageKey(m.re.from, m.re.t))}" aria-label="${esc(`${writerName(app, m.re.from)}의 메시지에 단 답글. 그 메시지로 가기`)}">${ico('chat', 14)}<b>${esc(writerName(app, m.re.from))}</b><span>${esc(m.re.text || '메시지')}</span></button>`
+    : '';
+  const chips = m.rx.map((x) => `<button type="button" class="so-rx-chip${x.mine ? ' is-mine' : ''}" data-act="rx" data-k="${esc(k)}" data-e="${esc(x.e)}" aria-pressed="${x.mine ? 'true' : 'false'}" aria-label="${esc(`이모티콘 ${x.e} ${x.n}개${x.mine ? ', 내가 달았어요. 누르면 내 것을 떼요' : '. 누르면 나도 달아요'}`)}"><span class="so-rx-pill"><span aria-hidden="true">${esc(x.e)}</span><b class="num">${esc(x.n)}</b></span></button>`).join('');
+  const tray = open
+    ? `<span class="so-msg-tray" role="group" aria-label="이모티콘 달기와 답글">${REACTIONS.map((e) => `<button type="button" class="so-emo-b" data-act="rx" data-k="${esc(k)}" data-e="${esc(e)}" aria-label="${esc(`이모티콘 ${e} 달기`)}">${esc(e)}</button>`).join('')}<button type="button" class="btn btn-ghost btn-sm so-reply-btn" data-act="reply" data-k="${esc(k)}">답글</button></span>`
+    : '';
+  return `<div class="so-msg-w${m.mine ? ' is-mine' : ''}" data-k="${esc(k)}">${quote}
+    <p class="so-msg${m.mine ? ' is-mine' : ''}${emoOnly(m.text) ? ' is-emo' : ''}"><span class="so-msg-b">${esc(m.text)}</span><small>${esc(timeText(m.t))}</small><span class="sr-only">${m.mine ? ' 내가 보냄' : ' 받음'}</span><button type="button" class="so-msg-more" data-act="more" data-k="${esc(k)}" aria-expanded="${open ? 'true' : 'false'}" aria-label="이모티콘 달기와 답글">${ico('plus', 16)}</button></p>${chips ? `<span class="so-rx" role="group" aria-label="달린 이모티콘">${chips}</span>` : ''}${tray}</div>`;
+}
+
 function chatLogHTML(app) {
   const msgs = threadWith(C.peer, app.save);
   if (!msgs.length) return '<p class="so-none so-chat-empty">아직 메시지가 없어요. 먼저 인사를 건네 보세요.</p>';
@@ -19231,8 +19317,15 @@ function chatLogHTML(app) {
     const d = dayText(m.t);
     const head = d !== day ? `<p class="so-chat-day">${esc(d)}</p>` : '';
     day = d;
-    return `${head}<p class="so-msg${m.mine ? ' is-mine' : ''}${emoOnly(m.text) ? ' is-emo' : ''}"><span class="so-msg-b">${esc(m.text)}</span><small>${esc(timeText(m.t))}</small><span class="sr-only">${m.mine ? ' 내가 보냄' : ' 받음'}</span></p>`;
+    return `${head}${msgHTML(app, m)}`;
   }).join('');
+}
+
+/** The bar over the field while a 답글 is being written: whose message, how it starts, and the way out. */
+function replyBarHTML(app) {
+  const r = C.reply;
+  if (!r) return '';
+  return `<span class="so-reply-tx"><b>${esc(`${writerName(app, r.from)}에게 답글`)}</b><span>${esc(r.text)}</span></span><button type="button" class="so-reply-x" data-act="reply-x" aria-label="답글 취소">${ico('close', 18)}</button>`;
 }
 
 function chatHTML(app) {
@@ -19247,6 +19340,7 @@ function chatHTML(app) {
       <p class="so-chat-tools"><button type="button" class="btn btn-ghost btn-sm" data-act="clear" id="so-chat-clear">대화 지우기</button></p>
       <div class="so-chat-log" id="so-chat-log" role="log" aria-live="polite">${chatLogHTML(app)}</div>
       <div class="so-emo" id="so-emo" role="group" aria-label="이모티콘"${C.emo ? '' : ' hidden'}>${emoTrayHTML()}</div>
+      <div class="so-reply" id="so-reply"${C.reply ? '' : ' hidden'}>${replyBarHTML(app)}</div>
       <form class="so-chat-form" id="so-chat-form" novalidate>
         <button type="button" class="btn btn-ghost so-emo-btn" id="so-emo-btn" data-act="emo" aria-label="이모티콘" aria-controls="so-emo" aria-expanded="${C.emo ? 'true' : 'false'}"${online ? '' : ' disabled'}><span aria-hidden="true">😀</span></button>
         <label class="sr-only" for="so-chat-in">메시지</label>
@@ -19274,18 +19368,35 @@ function scrollChat() {
   if (log) { try { log.scrollTop = log.scrollHeight; } catch (err) { /* ignore */ } }
 }
 
-function drawChat({ whole = false } = {}) {
+/** keep = the log stays where it is scrolled (an 이모티콘 or a row opened); a new last message always scrolls down. */
+function drawChat({ whole = false, keep = false } = {}) {
   if (!C.root || !C.root.isConnected) return;
   const log = C.root.querySelector('#so-chat-log');
+  const msgs = threadWith(C.peer, C.app.save);
+  const lastKey = msgs.length ? msgs[msgs.length - 1].key : '';
+  const fresh = lastKey !== C.lastKey;
+  C.lastKey = lastKey;
+  if (C.reply && !msgs.some((m) => m.from === C.reply.from && m.t === C.reply.t)) C.reply = null; // the answered message is gone
+  if (C.tool && !msgs.some((m) => m.key === C.tool)) C.tool = null;
+  let top = 0;
   if (whole || !log) {
     mount(C.root, 'so-chatv', chatHTML(C.app));
   } else {
     // new messages: only the log is redrawn, the field keeps what is being typed
+    top = log.scrollTop;
     log.innerHTML = chatLogHTML(C.app);
     const note = C.root.querySelector('#so-chat-note');
     if (note) { note.textContent = C.note || chatNote(); note.classList.toggle('is-err', !!C.note); }
+    const bar = C.root.querySelector('#so-reply');
+    if (bar) { bar.innerHTML = replyBarHTML(C.app); bar.hidden = !C.reply; }
   }
-  scrollChat();
+  if (whole || !log || fresh || !keep) scrollChat();
+  else { const now = C.root.querySelector('#so-chat-log'); if (now) { try { now.scrollTop = top; } catch (err) { /* ignore */ } } }
+}
+
+/** The message of the open chat with this key, or null. */
+function chatMsg(app, key) {
+  return threadWith(C.peer, app.save).find((m) => m.key === key) || null;
 }
 
 async function submitChat(app) {
@@ -19295,11 +19406,12 @@ async function submitChat(app) {
   const text = inp.value;
   if (!text.trim()) return;
   C.busy = true;
-  const r = await sendChat(app, C.peer, text);
+  const r = await sendChat(app, C.peer, text, { re: C.reply });
   C.busy = false;
   if (!C.root || !C.root.isConnected) return;
   if (r.ok) {
     C.note = '';
+    C.reply = null;
     const cur = C.root.querySelector('#so-chat-in');
     if (cur && cur.value === text) cur.value = '';
   } else {
@@ -19320,6 +19432,9 @@ const chatView = {
     C.note = '';
     C.busy = false;
     C.emo = false;
+    C.tool = null;
+    C.reply = null;
+    C.lastKey = '';
     setViewing(C.peer);
     root.onclick = (e) => {
       const any = e.target && e.target.closest ? e.target.closest('[data-act]') : null;
@@ -19335,6 +19450,60 @@ const chatView = {
       }
       if (any && !any.disabled && any.getAttribute('data-act') === 'clear') {
         clearChat(app, C.peer).then(() => drawChat()).catch((err) => console.error('[social] clear', err));
+        return;
+      }
+      const act = any && !any.disabled ? any.getAttribute('data-act') : '';
+      if (act === 'more') {
+        // the row of 이모티콘 and 답글 under one message, one at a time
+        const k = any.getAttribute('data-k');
+        C.tool = C.tool === k ? null : k;
+        app.sfx('tick');
+        drawChat({ keep: true });
+        const again = Array.from(root.querySelectorAll('.so-msg-more')).find((x) => x.getAttribute('data-k') === k);
+        if (again) { try { again.focus({ preventScroll: true }); } catch (err) { /* ignore */ } }
+        return;
+      }
+      if (act === 'rx') {
+        const m = chatMsg(app, any.getAttribute('data-k'));
+        if (!m) return;
+        C.tool = null;
+        toggleReaction(app, C.peer, m, any.getAttribute('data-e') || '').then((r) => {
+          if (!C.root || !C.root.isConnected) return;
+          if (r.ok) app.sfx('tick');
+          C.note = r.ok ? '' : r.text;
+          drawChat({ keep: true });
+        }).catch((err) => console.error('[social] reaction', err));
+        return;
+      }
+      if (act === 'reply') {
+        const m = chatMsg(app, any.getAttribute('data-k'));
+        if (!m) return;
+        C.reply = { from: m.from, t: m.t, text: Array.from(m.text).slice(0, REPLY_MAX).join('') };
+        C.tool = null;
+        app.sfx('click');
+        drawChat({ keep: true });
+        const inp = root.querySelector('#so-chat-in');
+        if (inp && !inp.disabled) { try { inp.focus({ preventScroll: true }); } catch (err) { /* ignore */ } }
+        return;
+      }
+      if (act === 'reply-x') {
+        C.reply = null;
+        app.sfx('click');
+        drawChat({ keep: true });
+        return;
+      }
+      if (act === 'quote') {
+        // to the answered message, when it is still in the log
+        const k = any.getAttribute('data-k');
+        const el = Array.from(root.querySelectorAll('.so-msg-w')).find((x) => x.getAttribute('data-k') === k);
+        if (el) {
+          try { el.scrollIntoView({ block: 'center', behavior: app.reducedMotion ? 'auto' : 'smooth' }); } catch (err) { /* ignore */ }
+          el.classList.add('is-flash');
+          setTimeout(() => { try { el.classList.remove('is-flash'); } catch (err) { /* ignore */ } }, 1600);
+        } else {
+          C.note = '원래 메시지는 이 대화에 남아 있지 않아요.';
+          drawChat({ keep: true });
+        }
         return;
       }
       if (any && any.getAttribute('data-act') === 'emo-pick') {
@@ -19355,7 +19524,7 @@ const chatView = {
       e.preventDefault();
       submitChat(app).catch((err) => { console.error('[social] chat', err); C.busy = false; });
     });
-    C.off = onHub(() => { drawChat(); if (C.peer) markThreadSeen(app, C.peer); });
+    C.off = onHub(() => { drawChat({ keep: true }); if (C.peer) markThreadSeen(app, C.peer); });
     drawChat({ whole: true });
     refreshFriendNames(app).then((changed) => { if (changed && C.root && C.root.isConnected) { const h = C.root.querySelector('.view-head h1'); if (h) h.textContent = friendLabel(app.save, C.peer); } });
     if (C.peer) markThreadSeen(app, C.peer);
@@ -19688,7 +19857,15 @@ __def("./inbox.js", function () {
 //                                              requests up to then (only the box's owner may delete from it)
 //   { k: 'msg', from, peer, text, t }          a chat message; in the receiver's box peer = from, and the sender
 //                                              keeps a copy in their OWN box with peer = the receiver
+//   { k: 'msg', ..., re: { f, t, x } }         a 답글: the message it answers (its sender f and its time t) and the
+//                                              start of that message (x, at most REPLY_MAX letters)
+//   { k: 'rx', from, peer, mf, mt, e, on, t }  an 이모티콘 on a message (the user's "디스코드 처럼 그 채팅 자체에 이모티콘
+//                                              달수 있게", 2026-12-20): the message is named by its sender mf and its
+//                                              time mt, e is one of REACTIONS, on = put on (true) or taken off;
+//                                              stored like a message, in the receiver's box and as my own copy
 // A chat is therefore read from one's own box alone: the messages whose peer is that friend.
+// A message has a different item id in each of the two boxes, so a 답글 and an 이모티콘 name it by what both
+// copies share: who sent it and when (messageKey).
 //
 // - GitHub Pages: the Firestore Rules let a signed-in browser create an item only with `from` = its own id, and
 //   only the box's owner read, change or delete it (docs/02-systems/firebase.md): a chat is closed to the other
@@ -19709,7 +19886,11 @@ const INBOX_COLLECTION = 'inbox';
 const ITEMS = 'items';
 const TEXT_MAX = 200;
 const ITEMS_MAX = 150;
-const KINDS = Object.freeze(['req', 'acc', 'can', 'msg']);
+const KINDS = Object.freeze(['req', 'acc', 'can', 'msg', 'rx']);
+/** The 이모티콘 that can be put on a message, in the order the tray and the chips show them. */
+const REACTIONS = Object.freeze(['👍', '❤️', '😂', '😮', '😢', '🔥', '👏', '🎉']);
+/** How much of the answered message a 답글 carries. */
+const REPLY_MAX = 60;
 const ID_RE = /^[A-Za-z0-9_\-.~:@+]{1,128}$/;
 const ITEM_ID_RE = /^[a-z0-9]{8,40}$/;
 const isObj = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
@@ -19724,6 +19905,24 @@ function cleanText(x) {
   return Array.from(t).slice(0, TEXT_MAX).join('').trim();
 }
 
+/** What both copies of a message share: its sender and its time. */
+function messageKey(from, t) {
+  return `${from}:${Math.floor(Number(t) || 0)}`;
+}
+
+const timeOf = (x) => {
+  const t = Math.floor(Number(x));
+  return Number.isFinite(t) && t > 0 && t <= Number.MAX_SAFE_INTEGER ? t : 0;
+};
+/** The quote of a 답글 as it is stored: { f, t, x } or null. who = the ids the answered message may be from (null = any id). */
+function cleanReply(re, who = null) {
+  if (!isObj(re) || typeof re.f !== 'string' || !ID_RE.test(re.f)) return null;
+  if (who && !who.includes(re.f)) return null;
+  const t = timeOf(re.t);
+  if (!t) return null;
+  return { f: re.f, t, x: Array.from(cleanText(re.x)).slice(0, REPLY_MAX).join('').trim() };
+}
+
 function newItemId(rng = Math.random) {
   let s = '';
   while (s.length < 20) s += Math.floor(rng() * 36 ** 6).toString(36).padStart(6, '0');
@@ -19731,13 +19930,22 @@ function newItemId(rng = Math.random) {
 }
 
 /** An item's body, or null when it would not be a valid one. */
-function buildItem(kind, { from, name = '', peer = '', text = '', t = Date.now() } = {}) {
+function buildItem(kind, { from, name = '', peer = '', text = '', t = Date.now(), re = null, rx = null } = {}) {
   if (!KINDS.includes(kind) || typeof from !== 'string' || !ID_RE.test(from)) return null;
   const at = Math.floor(Number(t) || 0);
   if (kind === 'msg') {
     const body = cleanText(text);
     if (!body || typeof peer !== 'string' || !ID_RE.test(peer)) return null;
-    return { k: 'msg', from, peer, text: body, t: at };
+    const out = { k: 'msg', from, peer, text: body, t: at };
+    const quote = cleanReply(re);
+    if (quote) out.re = quote;   // a 답글; a broken quote is left out, the message still goes
+    return out;
+  }
+  if (kind === 'rx') {
+    // rx = { mf, mt, e, on }: the message (its sender and time), the 이모티콘, put on or taken off
+    if (typeof peer !== 'string' || !ID_RE.test(peer) || !isObj(rx)) return null;
+    if (typeof rx.mf !== 'string' || !ID_RE.test(rx.mf) || !timeOf(rx.mt) || !REACTIONS.includes(rx.e)) return null;
+    return { k: 'rx', from, peer, mf: rx.mf, mt: timeOf(rx.mt), e: rx.e, on: rx.on !== false, t: at };
   }
   return { k: kind, from, name: cleanName(name), t: at };
 }
@@ -19745,6 +19953,8 @@ function buildItem(kind, { from, name = '', peer = '', text = '', t = Date.now()
 /**
  * An item of `owner`'s box as the game shows it, or null:
  * { id, k, from, name, peer, text, t, mine }. mine = the owner's own copy of a message they sent.
+ * A 답글 also has re: { from, t, text } (the answered message, which must be one of the two in that chat); an
+ * 이모티콘 (k 'rx') has mf, mt (the message), e and on.
  */
 function readItem(raw, id, owner) {
   try {
@@ -19759,7 +19969,20 @@ function readItem(raw, id, owner) {
       // somebody else's message is a message FROM them, whatever its peer field claims
       const peer = mine ? raw.peer : raw.from;
       if (typeof peer !== 'string' || !ID_RE.test(peer) || peer === owner) return null;
-      return { id, k: 'msg', from: raw.from, name: '', peer, text, t, mine };
+      const out = { id, k: 'msg', from: raw.from, name: '', peer, text, t, mine };
+      const quote = cleanReply(raw.re, [owner, peer]);
+      if (quote) out.re = { from: quote.f, t: quote.t, text: quote.x };
+      return out;
+    }
+    if (raw.k === 'rx') {
+      const mine = raw.from === owner;
+      const peer = mine ? raw.peer : raw.from;
+      if (typeof peer !== 'string' || !ID_RE.test(peer) || peer === owner) return null;
+      // the message is one of this chat: mine or theirs
+      if (raw.mf !== owner && raw.mf !== peer) return null;
+      const mt = timeOf(raw.mt);
+      if (!mt || !REACTIONS.includes(raw.e) || typeof raw.on !== 'boolean') return null;
+      return { id, k: 'rx', from: raw.from, name: '', peer, text: '', t, mine, mf: raw.mf, mt, e: raw.e, on: raw.on };
     }
     if (raw.from === owner) return null;
     return { id, k: raw.k, from: raw.from, name: cleanName(raw.name), peer: raw.from, text: '', t, mine: false };
@@ -19778,8 +20001,9 @@ function withTimeout(make, ms) {
 /**
  * The boxes of the shared store. o = { cloud: () => Promise<{ db, uid, canWrite } | null>, now?, rng?, timeoutMs? }.
  *   watch(cb)                      cb({ ok, uid, items (oldest first), full }) on every change; returns stop()
- *   send(to, kind, { name, text }) -> { ok: true, item } | { ok: false, reason: 'none' | 'readonly' | 'bad' | 'error' }
- *                                  a 'msg' also leaves the sender's own copy (item = that copy)
+ *   send(to, kind, { name, text, re, rx }) -> { ok: true, item } | { ok: false, reason: 'none' | 'readonly' | 'bad' | 'error' }
+ *                                  a 'msg' and an 'rx' also leave the sender's own copy (item = that copy);
+ *                                  re = { f, t, x } makes the message a 답글, rx = { mf, mt, e, on } is the 이모티콘
  *   remove(ids)                    deletes items of my own box; resolves how many went
  *   myId()
  */
@@ -19830,13 +20054,13 @@ function createInbox(o = {}) {
     };
   }
 
-  async function send(to, kind, { name = '', text = '' } = {}) {
+  async function send(to, kind, { name = '', text = '', re = null, rx = null } = {}) {
     const c = await handle();
     if (!c) return { ok: false, reason: 'none' };
     if (c.canWrite === false) return { ok: false, reason: 'readonly' };
     if (typeof to !== 'string' || !ID_RE.test(to) || to === c.uid) return { ok: false, reason: 'bad' };
     const t = now();
-    const theirs = buildItem(kind, { from: c.uid, name, peer: c.uid, text, t });
+    const theirs = buildItem(kind, { from: c.uid, name, peer: c.uid, text, t, re, rx });
     if (!theirs) return { ok: false, reason: 'bad' };
     const id = newItemId(rng);
     try {
@@ -19844,9 +20068,9 @@ function createInbox(o = {}) {
     } catch {
       return { ok: false, reason: 'error' };
     }
-    if (kind !== 'msg') return { ok: true, item: readItem(theirs, id, to) };
+    if (kind !== 'msg' && kind !== 'rx') return { ok: true, item: readItem(theirs, id, to) };
     // my own copy (the chat is read from my own box); a copy that fails does not unsend the message
-    const mineBody = buildItem('msg', { from: c.uid, peer: to, text, t });
+    const mineBody = buildItem(kind, { from: c.uid, peer: to, text, t, re, rx });
     const mineId = newItemId(rng);
     try { await withTimeout(() => c.db.doc(path(c.uid, mineId)).set(mineBody), timeoutMs); } catch { /* shown from memory by the caller */ }
     return { ok: true, item: readItem(mineBody, mineId, c.uid) };
@@ -19871,7 +20095,7 @@ function createInbox(o = {}) {
   return { watch, send, remove, myId };
 }
 
-return { INBOX_COLLECTION, ITEMS, TEXT_MAX, ITEMS_MAX, KINDS, cleanText, newItemId, buildItem, readItem, createInbox };
+return { INBOX_COLLECTION, ITEMS, TEXT_MAX, ITEMS_MAX, KINDS, REACTIONS, REPLY_MAX, cleanText, messageKey, newItemId, buildItem, readItem, createInbox };
 });
 
 // ---- ./hub.js ----
@@ -19893,10 +20117,16 @@ __def("./hub.js", function () {
 //     dropped there (nobody asked any more).
 //   Removing a friend is local: the other keeps me until they remove me; their messages are no longer shown.
 // - Chat is between friends only, one line of at most inbox.TEXT_MAX letters.
+// - 이모티콘 on a message and 답글 (the user's "디스코드 처럼 그 채팅 자체에 이모티콘 달수 있게&채팅에 답글 달수 잇게",
+//   2026-12-20): an 'rx' item names a message of the chat by its sender and time; per account, message and
+//   이모티콘 the newest item says whether it is on. Every message of a thread carries `key` and `rx`
+//   ([{ e, n, mine }] in inbox.REACTIONS order); a 답글 carries `re` ({ from, t, text }). An 이모티콘 is no news:
+//   no toast, no unread count, no 우편함 row. My box is kept small: an 'rx' that a newer one replaced, one that
+//   only says "off", and one whose message is no longer in the box are deleted from it.
 // No DOM of its own: it tells the app (toast, lobby refresh) and its subscribers.
 
 const L = __req("./logic.js");
-const { createInbox, cleanText } = __req("./inbox.js");
+const { createInbox, cleanText, messageKey, REACTIONS, REPLY_MAX } = __req("./inbox.js");
 const { friendCode } = __req("./profile.js");
 const { NOTICES } = __req("./notices.js");
 
@@ -19904,7 +20134,7 @@ const H = {
   app: null, inbox: null, stop: null,
   ok: false, uid: null, items: [], full: false,
   first: true, known: new Set(), handled: new Set(), local: [],
-  subs: new Set(), viewing: null, lastSend: 0,
+  subs: new Set(), viewing: null, lastSend: 0, lastRx: 0,
 };
 
 const REASONS = {
@@ -19967,12 +20197,14 @@ async function refreshFriendNames(app, { force = false } = {}) {
 /**
  * What the 우편함 shows now: { ok, uid, requests: [{ from, name, t, ids }], threads: [{ peer, name, msgs, last, unread }]
  * (newest first), notices: [{ id, t, title, text, seen }], unread: { requests, chats, notices, total } }.
+ * A message of `msgs` is its inbox item plus key (inbox.messageKey) and rx: [{ e, n, mine }] (the 이모티콘 on it).
  */
 function hubState(save = H.app ? H.app.save : null) {
   const out = { ok: H.ok, uid: H.uid, requests: [], threads: [], notices: [], unread: { requests: 0, chats: 0, notices: 0, total: 0 } };
   if (!save) return out;
   const byFrom = new Map();
   const byPeer = new Map();
+  const rxByPeer = new Map();
   const seenIds = new Set();
   const taken = takenBack(H.items);
   for (const it of [...H.items, ...H.local]) {
@@ -19986,11 +20218,20 @@ function hubState(save = H.app ? H.app.save : null) {
       if (!L.isFriend(save, it.peer)) continue;
       if (!byPeer.has(it.peer)) byPeer.set(it.peer, []);
       byPeer.get(it.peer).push(it);
+    } else if (it.k === 'rx') {
+      if (!L.isFriend(save, it.peer)) continue;
+      if (!rxByPeer.has(it.peer)) rxByPeer.set(it.peer, []);
+      rxByPeer.get(it.peer).push(it);
     }
   }
   out.requests = Array.from(byFrom.values()).sort((a, b) => b.t - a.t);
-  for (const [peer, msgs] of byPeer) {
-    msgs.sort((a, b) => a.t - b.t || (a.id < b.id ? -1 : 1));
+  for (const [peer, list] of byPeer) {
+    list.sort((a, b) => a.t - b.t || (a.id < b.id ? -1 : 1));
+    const on = reactionsOn(rxByPeer.get(peer) || []);
+    const msgs = list.map((m) => {
+      const key = messageKey(m.from, m.t);
+      return { ...m, key, rx: on.get(key) || [] };
+    });
     const seen = L.chatSeenAt(save, peer);
     const unread = msgs.filter((m) => !m.mine && m.t > seen).length;
     out.threads.push({ peer, name: friendName(save, peer), msgs, last: msgs[msgs.length - 1], unread });
@@ -20001,6 +20242,34 @@ function hubState(save = H.app ? H.app.save : null) {
   out.unread.requests = out.requests.length;
   out.unread.notices = out.notices.filter((n) => !n.seen).length;
   out.unread.total = out.unread.requests + out.unread.chats + out.unread.notices;
+  return out;
+}
+
+/** The newest 'rx' item of every (account, message, 이모티콘): Map(group key -> item). */
+function newestRx(items) {
+  const last = new Map();
+  for (const it of items) {
+    if (it.k !== 'rx') continue;
+    const g = `${it.from}|${messageKey(it.mf, it.mt)}|${it.e}`;
+    const cur = last.get(g);
+    if (!cur || it.t > cur.t || (it.t === cur.t && it.id > cur.id)) last.set(g, it);
+  }
+  return last;
+}
+/** The 이모티콘 that are on, by message: Map(message key -> [{ e, n, mine }] in REACTIONS order). */
+function reactionsOn(items) {
+  const count = new Map(); // message key -> Map(e -> { n, mine })
+  for (const it of newestRx(items).values()) {
+    if (!it.on) continue;
+    const key = messageKey(it.mf, it.mt);
+    if (!count.has(key)) count.set(key, new Map());
+    const c = count.get(key).get(it.e) || { n: 0, mine: false };
+    c.n += 1;
+    if (it.mine) c.mine = true;
+    count.get(key).set(it.e, c);
+  }
+  const out = new Map();
+  for (const [key, by] of count) out.set(key, REACTIONS.filter((e) => by.has(e)).map((e) => ({ e, n: by.get(e).n, mine: by.get(e).mine })));
   return out;
 }
 
@@ -20059,6 +20328,27 @@ async function process(app, snap) {
           app.toast(`${it.name || '상대'}님과 친구가 됐어요`, { kind: 'good', icon: 'check' });
         }
       }
+    }
+  }
+  // 이모티콘 housekeeping: of every (account, message, 이모티콘) only the newest item says something. Older ones go;
+  // a lone "off" goes too (nothing is left for it to take off); so does one whose message is not in my box.
+  {
+    const newest = newestRx(snap.items);
+    const groupSize = new Map();
+    for (const it of snap.items) {
+      if (it.k !== 'rx') continue;
+      const g = `${it.from}|${messageKey(it.mf, it.mt)}|${it.e}`;
+      groupSize.set(g, (groupSize.get(g) || 0) + 1);
+    }
+    const have = new Set();
+    for (const it of [...snap.items, ...H.local]) if (it.k === 'msg') have.add(`${it.peer}|${messageKey(it.from, it.t)}`);
+    for (const it of snap.items) {
+      if (it.k !== 'rx' || H.handled.has(it.id)) continue;
+      const g = `${it.from}|${messageKey(it.mf, it.mt)}|${it.e}`;
+      const old = newest.get(g) !== it;
+      const loneOff = !old && !it.on && groupSize.get(g) === 1;
+      const orphan = !have.has(`${it.peer}|${messageKey(it.mf, it.mt)}`);
+      if (old || loneOff || orphan) { H.handled.add(it.id); drop.push(it.id); }
     }
   }
   // news of this snapshot (not the first one after the game opened)
@@ -20169,19 +20459,51 @@ async function declineRequest(app, from) {
   return { ok: true, text: '요청을 지웠어요' };
 }
 
-/** Sends one chat line to a friend: { ok, text } (text = why not). */
-async function sendChat(app, peer, text) {
+/**
+ * Sends one chat line to a friend: { ok, text } (text = why not). re = the message this one answers (a message
+ * of that chat as threadWith gives it: { from, t, text }): the line goes as a 답글 with the start of that message.
+ */
+async function sendChat(app, peer, text, { re = null } = {}) {
   const body = cleanText(text);
   if (!body) return { ok: false, text: '보낼 말을 적어 주세요' };
   if (!L.isFriend(app.save, peer)) return { ok: false, text: '친구에게만 보낼 수 있어요' };
   const now = Date.now();
   if (now - H.lastSend < 400) return { ok: false, text: '조금 천천히 보내 주세요' };
   H.lastSend = now;
-  const r = await H.inbox.send(peer, 'msg', { text: body });
+  let quote = null;
+  if (re && typeof re.from === 'string' && Number(re.t) > 0) {
+    // only a message of this chat can be answered
+    const target = threadWith(peer, app.save).find((m) => m.from === re.from && m.t === re.t);
+    if (target) quote = { f: target.from, t: target.t, x: Array.from(target.text).slice(0, REPLY_MAX).join('') };
+  }
+  const r = await H.inbox.send(peer, 'msg', { text: body, re: quote });
   if (!r.ok) return { ok: false, text: why(r.reason) };
   if (r.item && !H.items.some((it) => it.id === r.item.id)) H.local.push(r.item);
   tell();
   return { ok: true, text: '' };
+}
+
+/**
+ * Puts an 이모티콘 on a message of the chat with `peer`, or takes mine off when it is on (the user's "디스코드 처럼
+ * 그 채팅 자체에 이모티콘 달수 있게", 2026-12-20). msg = { from, t } (a message as threadWith gives it), e = one of
+ * inbox.REACTIONS. { ok, text, on } (on = what mine is now).
+ */
+async function toggleReaction(app, peer, msg, e) {
+  if (!REACTIONS.includes(e)) return { ok: false, text: '쓸 수 없는 이모티콘이에요', on: false };
+  if (!L.isFriend(app.save, peer)) return { ok: false, text: '친구와의 채팅에서만 달 수 있어요', on: false };
+  const target = msg ? threadWith(peer, app.save).find((m) => m.from === msg.from && m.t === msg.t) : null;
+  if (!target) return { ok: false, text: '메시지를 찾지 못했어요', on: false };
+  if (!H.inbox) return { ok: false, text: REASONS.none, on: false };
+  const cur = target.rx.find((x) => x.e === e);
+  const on = !(cur && cur.mine);
+  const now = Date.now();
+  if (now - H.lastRx < 250) return { ok: false, text: '조금 천천히 눌러 주세요', on: !on };
+  H.lastRx = now;
+  const r = await H.inbox.send(peer, 'rx', { rx: { mf: target.from, mt: target.t, e, on } });
+  if (!r.ok) return { ok: false, text: why(r.reason), on: !on };
+  if (r.item && !H.items.some((it) => it.id === r.item.id)) H.local.push(r.item);
+  tell();
+  return { ok: true, text: '', on };
 }
 
 /**
@@ -20190,7 +20512,9 @@ async function sendChat(app, peer, text) {
  * { ok, text, n }.
  */
 async function deleteThread(app, peer) {
-  const ids = [...H.items, ...H.local].filter((it) => it.k === 'msg' && it.peer === peer).map((it) => it.id);
+  // the 이모티콘 of that talk go with it; a talk of 이모티콘 alone is no talk
+  const all = [...H.items, ...H.local].filter((it) => (it.k === 'msg' || it.k === 'rx') && it.peer === peer);
+  const ids = all.some((it) => it.k === 'msg') ? Array.from(new Set(all.map((it) => it.id))) : [];
   if (!ids.length) return { ok: false, text: '지울 메시지가 없어요', n: 0 };
   if (!H.inbox) return { ok: false, text: REASONS.none, n: 0 };
   const gone = new Set(ids);
@@ -20236,11 +20560,11 @@ function markNoticesSeen(app) {
 function resetHub() {
   try { if (H.stop) H.stop(); } catch (err) { /* ignore */ }
   namesAt = 0;
-  Object.assign(H, { app: null, inbox: null, stop: null, ok: false, uid: null, items: [], full: false, first: true, known: new Set(), handled: new Set(), local: [], viewing: null, lastSend: 0 });
+  Object.assign(H, { app: null, inbox: null, stop: null, ok: false, uid: null, items: [], full: false, first: true, known: new Set(), handled: new Set(), local: [], viewing: null, lastSend: 0, lastRx: 0 });
   H.subs.clear();
 }
 
-return { onHub, setViewing, friendLabel, refreshFriendNames, hubState, threadWith, hasRequestFrom, startHub, sendFriendRequest, cancelRequest, acceptRequest, declineRequest, sendChat, deleteThread, markThreadSeen, markNoticesSeen, resetHub };
+return { onHub, setViewing, friendLabel, refreshFriendNames, hubState, threadWith, hasRequestFrom, startHub, sendFriendRequest, cancelRequest, acceptRequest, declineRequest, sendChat, toggleReaction, deleteThread, markThreadSeen, markNoticesSeen, resetHub };
 });
 
 // ---- ./notices.js ----
@@ -20583,7 +20907,7 @@ __def("./version.js", function () {
 'use strict';
 // version.js - written by tools/stamp-version.mjs; do not edit by hand. The version of the files in game/
 // (update.js compares it with version.json on the server).
-const VERSION = '53f276658c8c';
+const VERSION = 'bdf751e4b5ff';
 
 return { VERSION };
 });
@@ -20810,7 +21134,9 @@ function startBgm(o = {}) {
 
   function sync() {
     if (stopped || !usable() || state === 'none') return;
-    const on = touched && !!wanted() && !hidden();
+    // tried at once when the page opens (the user's "노래 새로고침해도 바로 나오게해", 2026-12-20); a browser that
+    // refuses sound before a press (NotAllowedError) is asked again at the first press or key
+    const on = !!wanted() && !hidden();
     if (!on) {
       try { if (audio && !audio.paused) audio.pause(); } catch { /* ignore */ }
       if (state === 'playing') state = 'paused';
@@ -20842,6 +21168,7 @@ function startBgm(o = {}) {
       win.document.addEventListener('visibilitychange', onVisible);
     }
   } catch { /* no sound */ }
+  sync();
 
   return {
     state: () => state,
@@ -26001,11 +26328,7 @@ function playtestHTML(app) {
       ${r.packs || ''}
       ${r.sub ? `<p class="mt-play-sub">${esc(r.sub)}</p>` : ''}
       <p class="mt-play-note">${esc(r.note)}</p>
-    </li>`).join('')}</ol>
-    <div class="mt-play-acts">
-      <button type="button" id="play-copy" class="btn btn-ghost mt-play-copy" data-act="play-copy">${ico('copy', 20)}<span>플레이 데이터 복사</span></button>
-      <p class="mt-note mt-play-foot">이 기기에서 플레이한 기록으로, 게임 기획 검증용이에요. 복사해서 보내 주면 게임을 다듬는 데 써요.</p>
-    </div>`;
+    </li>`).join('')}</ol>`;   // the 플레이 데이터 복사 button and its line left on 2026-12-20 (the user's "이거 제거")
 }
 
 /** 플레이 데이터 복사 (inside the click handler: clipboard rule, SPEC 2). */
@@ -27026,7 +27349,6 @@ const { friendLabel } = __req("./hub.js");
 const { esc, fmt, coinHTML, miniCardHTML } = __req("./components.js");
 const { emblemSVG, icon, leagueBadgeSVG, stadiumArtSVG, goalSceneSVG, GOAL_GEOM, packArtSVG } = __req("./art.js");
 const { buildScenes, mountHighlight } = __req("./highlight.js");
-const { buildStats, STAT_ROWS, MATCH_MINUTES } = __req("./match-stats.js");
 
 const TABS = [
   { id: 'stadium', name: '경기장' },
@@ -27835,8 +28157,8 @@ class Screen {
    * keeps the short reveal.
    */
   wantsHighlight() {
-    const r = this.res;
-    return !!r && (typeof r.round === 'number' || r.duel === true || r.friendly === true);
+    // every match since 2026-12-20 (the user's "경기 데이터 그냥 없애고 모든 경기에 저거 보여줘 2D")
+    return !!this.res;
   }
 
   /** The scenes and the data of the match on screen, built once per match (the same for the same match). */
@@ -27848,32 +28170,9 @@ class Screen {
     const seed = hashStr(JSON.stringify([r.match.scorers, r.team.ids, r.opp.short, r.opp.power]));
     let scenes = [];
     try { scenes = buildScenes({ scorers: r.match.scorers, home, away, seed }); } catch (err) { console.error('[stadium] buildScenes', err); scenes = []; }
-    const stats = buildStats({ scorers: r.match.scorers, scenes, home, away, seed });
     this.showOf = r;
-    this.showData = { home, away, scenes, stats };
+    this.showData = { home, away, scenes };
     return this.showData;
-  }
-
-  statsHTML(st) {
-    return STAT_ROWS.map(([key, label]) => {
-      const [a, b] = st[key];
-      const sum = a + b;
-      const share = key === 'poss' ? a : sum ? Math.round((100 * a) / sum) : 50;
-      const unit = key === 'poss' ? '%' : '';
-      return `<li><b class="num">${esc(a)}${unit}</b><span class="st-data-k">${esc(label)}</span><b class="num">${esc(b)}${unit}</b><span class="st-data-bar" aria-hidden="true"><i style="width:${share}%"></i></span></li>`;
-    }).join('');
-  }
-
-  /** The 경기 데이터 panel at `minute` (MATCH_MINUTES = full time). */
-  drawStats(minute) {
-    const box = this.$('#st-data');
-    if (!box || !this.wantsHighlight()) return;
-    const st = this.matchShow().stats.at(minute);
-    const done = minute >= MATCH_MINUTES;
-    box.hidden = false;
-    box.innerHTML = `<p class="st-data-h"><b>경기 데이터</b><span class="num" id="st-data-min">${done ? '경기 종료' : `${esc(minute)}'`}</span></p>
-      <span class="bar st-data-clock" role="img" aria-label="${esc(done ? '경기 종료' : `경기 시간 ${minute}분`)}"><i style="width:${Math.round((100 * minute) / MATCH_MINUTES)}%"></i></span>
-      <ul class="st-data-rows">${this.statsHTML(st)}</ul>`;
   }
 
   endHighlight() {
@@ -27892,8 +28191,7 @@ class Screen {
     const { home, away, scenes } = this.matchShow();
     const box = this.$('#st-hl');
     if (!box || !scenes.length) {
-      // nothing to show (0:0 without a chance): the data alone, then the result
-      this.drawStats(MATCH_MINUTES);
+      // nothing to show (0:0 without a chance): the result
       this.later(() => { if (alive()) this.finishReveal(); }, HL_T.end);
       return;
     }
@@ -27906,18 +28204,15 @@ class Screen {
       this.hl = null;
     }
     const speed = scenes.length > 5 ? 1.3 : 1;
-    this.drawStats(0);
     for (const sc of scenes) {
       await wait(HL_T.clock);
       if (!alive()) return;
-      this.drawStats(sc.minute);
       if (this.hl) { try { await this.hl.play(sc, { speed }); } catch (err) { /* the scene is skipped */ } }
       if (!alive()) return;
       if (sc.goal !== null && sc.goal !== undefined) this.addGoal(sc.goal);
       await wait(HL_T.gap);
       if (!alive()) return;
     }
-    this.drawStats(MATCH_MINUTES);
     await wait(HL_T.end);
     if (alive()) this.finishReveal();
   }
@@ -27939,7 +28234,6 @@ class Screen {
           ${sideHTML('is-opp', oppEmblem(r.opp, 52), r.opp.short, `${esc(r.opp.label)} · ${r.opp.player ? '경기력' : '전력'} <b class="num">${esc(r.opp.power)}</b>`)}
         </div>
         <div class="st-hl" id="st-hl" hidden></div>
-        <div class="st-data" id="st-data" aria-label="경기 데이터" hidden></div>
         <ol class="st-goals" id="st-goals" aria-label="득점"></ol>
         <button type="button" id="st-skip" class="btn btn-ghost btn-sm">결과 바로 보기</button>
         <div id="st-result" hidden></div>
@@ -27978,7 +28272,6 @@ class Screen {
     this.endHighlight();
     const r = this.res;
     const m = r.match;
-    if (this.wantsHighlight()) { try { this.drawStats(MATCH_MINUTES); } catch (err) { console.error('[stadium] drawStats', err); } }
     const list = this.$('#st-goals');
     if (list) list.innerHTML = m.scorers.length ? m.scorers.map((g) => this.goalHTML(g)).join('') : '<li class="is-none">골 없이 끝났어요</li>';
     const elF = this.$('#st-gf'), elA = this.$('#st-ga'), pk = this.$('#st-pk');
@@ -29435,83 +29728,6 @@ function mountHighlight(box, o = {}) {
 }
 
 return { SCENE_MS, PITCH, SCENE_TYPES, sceneAt, sceneDuration, buildScenes, kitColor, mountHighlight };
-});
-
-// ---- ./match-stats.js ----
-__def("./match-stats.js", function () {
-'use strict';
-// match-stats.js - 경기 데이터 between the 주요 장면 of a match (the user's "주요장면 사이는 경기 데이터 보여줘",
-// 2026-12-20): possession, shots, shots on target, corners and fouls of both sides, as they stand at any minute.
-// The numbers are drawn from a seed and agree with what the match and its scenes show: every goal is a shot on
-// target, every 선방 scene is a shot on target, every 골대 / 빗나감 scene is a shot. They never change the result.
-// Pure and deterministic. No DOM. Nothing here throws.
-
-const { mulberry32 } = __req("./data.js");
-
-const MATCH_MINUTES = 30;
-/** The rows of the panel, in order: [key, label]. `poss` is a share (the two sides sum to 100), the rest are counts. */
-const STAT_ROWS = Object.freeze([['poss', '점유율'], ['shots', '슈팅'], ['onTarget', '유효 슈팅'], ['corners', '코너킥'], ['fouls', '파울']]);
-
-const isObj = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
-const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
-const meanOvr = (team) => {
-  const ps = isObj(team) && Array.isArray(team.players) ? team.players.filter((p) => isObj(p) && Number.isFinite(Number(p.ovr))) : [];
-  return ps.length ? ps.reduce((s, p) => s + Number(p.ovr), 0) / ps.length : 75;
-};
-const minuteOf = (x) => clamp(Math.trunc(Number(x)) || 1, 1, MATCH_MINUTES);
-
-/**
- * { at(minute) -> { minute, poss: [home, away], shots, onTarget, corners, fouls }, full (= at(MATCH_MINUTES)) }.
- * scorers = the match's [{ team: 'DT' | other, minute }] ('DT' = home); scenes = highlight.buildScenes' list (their
- * chances count as shots); home / away = { players: [{ ovr }] }.
- */
-function buildStats({ scorers = [], scenes = [], home = null, away = null, seed = 0 } = {}) {
-  const rng = mulberry32((Number(seed) >>> 0) ^ 0x51ed270b);
-  const int = (lo, hi) => lo + Math.min(hi - lo, Math.floor(rng() * (hi - lo + 1)));
-  const diff = meanOvr(home) - meanOvr(away);
-  const possHome = Math.round(clamp(50 + diff * 1.6 + (rng() * 6 - 3), 30, 70));
-  // events: [minute, side (0 home | 1 away), key]
-  const events = [];
-  const add = (minute, side, ...keys) => { for (const k of keys) events.push([minuteOf(minute), side, k]); };
-  for (const g of Array.isArray(scorers) ? scorers : []) {
-    if (isObj(g)) add(g.minute, g.team === 'DT' ? 0 : 1, 'shots', 'onTarget');
-  }
-  for (const sc of Array.isArray(scenes) ? scenes : []) {
-    if (!isObj(sc) || sc.kind === 'goal') continue;
-    const side = sc.side === 'home' ? 0 : 1;
-    if (sc.kind === 'save') add(sc.minute, side, 'shots', 'onTarget');
-    else add(sc.minute, side, 'shots');
-  }
-  for (const side of [0, 1]) {
-    const share = (side === 0 ? possHome : 100 - possHome) / 100;
-    const extraShots = int(1, 3) + Math.round(share * 3);
-    for (let i = 0; i < extraShots; i++) {
-      const m = int(1, MATCH_MINUTES);
-      if (rng() < 0.3) add(m, side, 'shots', 'onTarget');
-      else add(m, side, 'shots');
-    }
-    const corners = int(0, 2) + Math.round(share * 3);
-    for (let i = 0; i < corners; i++) add(int(1, MATCH_MINUTES), side, 'corners');
-    const fouls = int(1, 4);
-    for (let i = 0; i < fouls; i++) add(int(1, MATCH_MINUTES), side, 'fouls');
-  }
-  const wobble = [rng() * 8 - 4, rng() * 6 - 3, rng() * 4 - 2]; // possession early in the match strays from its final share
-  const at = (minute) => {
-    const m = clamp(Math.trunc(Number(minute)) || 0, 0, MATCH_MINUTES);
-    const out = { minute: m, poss: [50, 50], shots: [0, 0], onTarget: [0, 0], corners: [0, 0], fouls: [0, 0] };
-    for (const [em, side, key] of events) if (em <= m) out[key][side] += 1;
-    if (m > 0) {
-      const left = 1 - m / MATCH_MINUTES;
-      const w = wobble[Math.min(wobble.length - 1, Math.floor((m / MATCH_MINUTES) * wobble.length))] * left;
-      const h = Math.round(clamp(possHome + w, 25, 75));
-      out.poss = [h, 100 - h];
-    }
-    return out;
-  };
-  return { at, full: at(MATCH_MINUTES) };
-}
-
-return { MATCH_MINUTES, STAT_ROWS, buildStats };
 });
 
 // ---- ./trade.js ----

@@ -9,7 +9,15 @@
 //                                              requests up to then (only the box's owner may delete from it)
 //   { k: 'msg', from, peer, text, t }          a chat message; in the receiver's box peer = from, and the sender
 //                                              keeps a copy in their OWN box with peer = the receiver
+//   { k: 'msg', ..., re: { f, t, x } }         a 답글: the message it answers (its sender f and its time t) and the
+//                                              start of that message (x, at most REPLY_MAX letters)
+//   { k: 'rx', from, peer, mf, mt, e, on, t }  an 이모티콘 on a message (the user's "디스코드 처럼 그 채팅 자체에 이모티콘
+//                                              달수 있게", 2026-12-20): the message is named by its sender mf and its
+//                                              time mt, e is one of REACTIONS, on = put on (true) or taken off;
+//                                              stored like a message, in the receiver's box and as my own copy
 // A chat is therefore read from one's own box alone: the messages whose peer is that friend.
+// A message has a different item id in each of the two boxes, so a 답글 and an 이모티콘 name it by what both
+// copies share: who sent it and when (messageKey).
 //
 // - GitHub Pages: the Firestore Rules let a signed-in browser create an item only with `from` = its own id, and
 //   only the box's owner read, change or delete it (docs/02-systems/firebase.md): a chat is closed to the other
@@ -30,7 +38,11 @@ export const INBOX_COLLECTION = 'inbox';
 export const ITEMS = 'items';
 export const TEXT_MAX = 200;
 export const ITEMS_MAX = 150;
-export const KINDS = Object.freeze(['req', 'acc', 'can', 'msg']);
+export const KINDS = Object.freeze(['req', 'acc', 'can', 'msg', 'rx']);
+/** The 이모티콘 that can be put on a message, in the order the tray and the chips show them. */
+export const REACTIONS = Object.freeze(['👍', '❤️', '😂', '😮', '😢', '🔥', '👏', '🎉']);
+/** How much of the answered message a 답글 carries. */
+export const REPLY_MAX = 60;
 const ID_RE = /^[A-Za-z0-9_\-.~:@+]{1,128}$/;
 const ITEM_ID_RE = /^[a-z0-9]{8,40}$/;
 const isObj = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
@@ -45,6 +57,24 @@ export function cleanText(x) {
   return Array.from(t).slice(0, TEXT_MAX).join('').trim();
 }
 
+/** What both copies of a message share: its sender and its time. */
+export function messageKey(from, t) {
+  return `${from}:${Math.floor(Number(t) || 0)}`;
+}
+
+const timeOf = (x) => {
+  const t = Math.floor(Number(x));
+  return Number.isFinite(t) && t > 0 && t <= Number.MAX_SAFE_INTEGER ? t : 0;
+};
+/** The quote of a 답글 as it is stored: { f, t, x } or null. who = the ids the answered message may be from (null = any id). */
+function cleanReply(re, who = null) {
+  if (!isObj(re) || typeof re.f !== 'string' || !ID_RE.test(re.f)) return null;
+  if (who && !who.includes(re.f)) return null;
+  const t = timeOf(re.t);
+  if (!t) return null;
+  return { f: re.f, t, x: Array.from(cleanText(re.x)).slice(0, REPLY_MAX).join('').trim() };
+}
+
 export function newItemId(rng = Math.random) {
   let s = '';
   while (s.length < 20) s += Math.floor(rng() * 36 ** 6).toString(36).padStart(6, '0');
@@ -52,13 +82,22 @@ export function newItemId(rng = Math.random) {
 }
 
 /** An item's body, or null when it would not be a valid one. */
-export function buildItem(kind, { from, name = '', peer = '', text = '', t = Date.now() } = {}) {
+export function buildItem(kind, { from, name = '', peer = '', text = '', t = Date.now(), re = null, rx = null } = {}) {
   if (!KINDS.includes(kind) || typeof from !== 'string' || !ID_RE.test(from)) return null;
   const at = Math.floor(Number(t) || 0);
   if (kind === 'msg') {
     const body = cleanText(text);
     if (!body || typeof peer !== 'string' || !ID_RE.test(peer)) return null;
-    return { k: 'msg', from, peer, text: body, t: at };
+    const out = { k: 'msg', from, peer, text: body, t: at };
+    const quote = cleanReply(re);
+    if (quote) out.re = quote;   // a 답글; a broken quote is left out, the message still goes
+    return out;
+  }
+  if (kind === 'rx') {
+    // rx = { mf, mt, e, on }: the message (its sender and time), the 이모티콘, put on or taken off
+    if (typeof peer !== 'string' || !ID_RE.test(peer) || !isObj(rx)) return null;
+    if (typeof rx.mf !== 'string' || !ID_RE.test(rx.mf) || !timeOf(rx.mt) || !REACTIONS.includes(rx.e)) return null;
+    return { k: 'rx', from, peer, mf: rx.mf, mt: timeOf(rx.mt), e: rx.e, on: rx.on !== false, t: at };
   }
   return { k: kind, from, name: cleanName(name), t: at };
 }
@@ -66,6 +105,8 @@ export function buildItem(kind, { from, name = '', peer = '', text = '', t = Dat
 /**
  * An item of `owner`'s box as the game shows it, or null:
  * { id, k, from, name, peer, text, t, mine }. mine = the owner's own copy of a message they sent.
+ * A 답글 also has re: { from, t, text } (the answered message, which must be one of the two in that chat); an
+ * 이모티콘 (k 'rx') has mf, mt (the message), e and on.
  */
 export function readItem(raw, id, owner) {
   try {
@@ -80,7 +121,20 @@ export function readItem(raw, id, owner) {
       // somebody else's message is a message FROM them, whatever its peer field claims
       const peer = mine ? raw.peer : raw.from;
       if (typeof peer !== 'string' || !ID_RE.test(peer) || peer === owner) return null;
-      return { id, k: 'msg', from: raw.from, name: '', peer, text, t, mine };
+      const out = { id, k: 'msg', from: raw.from, name: '', peer, text, t, mine };
+      const quote = cleanReply(raw.re, [owner, peer]);
+      if (quote) out.re = { from: quote.f, t: quote.t, text: quote.x };
+      return out;
+    }
+    if (raw.k === 'rx') {
+      const mine = raw.from === owner;
+      const peer = mine ? raw.peer : raw.from;
+      if (typeof peer !== 'string' || !ID_RE.test(peer) || peer === owner) return null;
+      // the message is one of this chat: mine or theirs
+      if (raw.mf !== owner && raw.mf !== peer) return null;
+      const mt = timeOf(raw.mt);
+      if (!mt || !REACTIONS.includes(raw.e) || typeof raw.on !== 'boolean') return null;
+      return { id, k: 'rx', from: raw.from, name: '', peer, text: '', t, mine, mf: raw.mf, mt, e: raw.e, on: raw.on };
     }
     if (raw.from === owner) return null;
     return { id, k: raw.k, from: raw.from, name: cleanName(raw.name), peer: raw.from, text: '', t, mine: false };
@@ -99,8 +153,9 @@ function withTimeout(make, ms) {
 /**
  * The boxes of the shared store. o = { cloud: () => Promise<{ db, uid, canWrite } | null>, now?, rng?, timeoutMs? }.
  *   watch(cb)                      cb({ ok, uid, items (oldest first), full }) on every change; returns stop()
- *   send(to, kind, { name, text }) -> { ok: true, item } | { ok: false, reason: 'none' | 'readonly' | 'bad' | 'error' }
- *                                  a 'msg' also leaves the sender's own copy (item = that copy)
+ *   send(to, kind, { name, text, re, rx }) -> { ok: true, item } | { ok: false, reason: 'none' | 'readonly' | 'bad' | 'error' }
+ *                                  a 'msg' and an 'rx' also leave the sender's own copy (item = that copy);
+ *                                  re = { f, t, x } makes the message a 답글, rx = { mf, mt, e, on } is the 이모티콘
  *   remove(ids)                    deletes items of my own box; resolves how many went
  *   myId()
  */
@@ -151,13 +206,13 @@ export function createInbox(o = {}) {
     };
   }
 
-  async function send(to, kind, { name = '', text = '' } = {}) {
+  async function send(to, kind, { name = '', text = '', re = null, rx = null } = {}) {
     const c = await handle();
     if (!c) return { ok: false, reason: 'none' };
     if (c.canWrite === false) return { ok: false, reason: 'readonly' };
     if (typeof to !== 'string' || !ID_RE.test(to) || to === c.uid) return { ok: false, reason: 'bad' };
     const t = now();
-    const theirs = buildItem(kind, { from: c.uid, name, peer: c.uid, text, t });
+    const theirs = buildItem(kind, { from: c.uid, name, peer: c.uid, text, t, re, rx });
     if (!theirs) return { ok: false, reason: 'bad' };
     const id = newItemId(rng);
     try {
@@ -165,9 +220,9 @@ export function createInbox(o = {}) {
     } catch {
       return { ok: false, reason: 'error' };
     }
-    if (kind !== 'msg') return { ok: true, item: readItem(theirs, id, to) };
+    if (kind !== 'msg' && kind !== 'rx') return { ok: true, item: readItem(theirs, id, to) };
     // my own copy (the chat is read from my own box); a copy that fails does not unsend the message
-    const mineBody = buildItem('msg', { from: c.uid, peer: to, text, t });
+    const mineBody = buildItem(kind, { from: c.uid, peer: to, text, t, re, rx });
     const mineId = newItemId(rng);
     try { await withTimeout(() => c.db.doc(path(c.uid, mineId)).set(mineBody), timeoutMs); } catch { /* shown from memory by the caller */ }
     return { ok: true, item: readItem(mineBody, mineId, c.uid) };

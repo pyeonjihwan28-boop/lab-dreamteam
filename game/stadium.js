@@ -25,7 +25,6 @@ import { friendLabel } from './hub.js';
 import { esc, fmt, coinHTML, miniCardHTML } from './components.js';
 import { emblemSVG, icon, leagueBadgeSVG, stadiumArtSVG, goalSceneSVG, GOAL_GEOM, packArtSVG } from './art.js';
 import { buildScenes, mountHighlight } from './highlight.js';
-import { buildStats, STAT_ROWS, MATCH_MINUTES } from './match-stats.js';
 
 const TABS = [
   { id: 'stadium', name: '경기장' },
@@ -834,8 +833,8 @@ class Screen {
    * keeps the short reveal.
    */
   wantsHighlight() {
-    const r = this.res;
-    return !!r && (typeof r.round === 'number' || r.duel === true || r.friendly === true);
+    // every match since 2026-12-20 (the user's "경기 데이터 그냥 없애고 모든 경기에 저거 보여줘 2D")
+    return !!this.res;
   }
 
   /** The scenes and the data of the match on screen, built once per match (the same for the same match). */
@@ -847,32 +846,9 @@ class Screen {
     const seed = hashStr(JSON.stringify([r.match.scorers, r.team.ids, r.opp.short, r.opp.power]));
     let scenes = [];
     try { scenes = buildScenes({ scorers: r.match.scorers, home, away, seed }); } catch (err) { console.error('[stadium] buildScenes', err); scenes = []; }
-    const stats = buildStats({ scorers: r.match.scorers, scenes, home, away, seed });
     this.showOf = r;
-    this.showData = { home, away, scenes, stats };
+    this.showData = { home, away, scenes };
     return this.showData;
-  }
-
-  statsHTML(st) {
-    return STAT_ROWS.map(([key, label]) => {
-      const [a, b] = st[key];
-      const sum = a + b;
-      const share = key === 'poss' ? a : sum ? Math.round((100 * a) / sum) : 50;
-      const unit = key === 'poss' ? '%' : '';
-      return `<li><b class="num">${esc(a)}${unit}</b><span class="st-data-k">${esc(label)}</span><b class="num">${esc(b)}${unit}</b><span class="st-data-bar" aria-hidden="true"><i style="width:${share}%"></i></span></li>`;
-    }).join('');
-  }
-
-  /** The 경기 데이터 panel at `minute` (MATCH_MINUTES = full time). */
-  drawStats(minute) {
-    const box = this.$('#st-data');
-    if (!box || !this.wantsHighlight()) return;
-    const st = this.matchShow().stats.at(minute);
-    const done = minute >= MATCH_MINUTES;
-    box.hidden = false;
-    box.innerHTML = `<p class="st-data-h"><b>경기 데이터</b><span class="num" id="st-data-min">${done ? '경기 종료' : `${esc(minute)}'`}</span></p>
-      <span class="bar st-data-clock" role="img" aria-label="${esc(done ? '경기 종료' : `경기 시간 ${minute}분`)}"><i style="width:${Math.round((100 * minute) / MATCH_MINUTES)}%"></i></span>
-      <ul class="st-data-rows">${this.statsHTML(st)}</ul>`;
   }
 
   endHighlight() {
@@ -891,8 +867,7 @@ class Screen {
     const { home, away, scenes } = this.matchShow();
     const box = this.$('#st-hl');
     if (!box || !scenes.length) {
-      // nothing to show (0:0 without a chance): the data alone, then the result
-      this.drawStats(MATCH_MINUTES);
+      // nothing to show (0:0 without a chance): the result
       this.later(() => { if (alive()) this.finishReveal(); }, HL_T.end);
       return;
     }
@@ -905,18 +880,15 @@ class Screen {
       this.hl = null;
     }
     const speed = scenes.length > 5 ? 1.3 : 1;
-    this.drawStats(0);
     for (const sc of scenes) {
       await wait(HL_T.clock);
       if (!alive()) return;
-      this.drawStats(sc.minute);
       if (this.hl) { try { await this.hl.play(sc, { speed }); } catch (err) { /* the scene is skipped */ } }
       if (!alive()) return;
       if (sc.goal !== null && sc.goal !== undefined) this.addGoal(sc.goal);
       await wait(HL_T.gap);
       if (!alive()) return;
     }
-    this.drawStats(MATCH_MINUTES);
     await wait(HL_T.end);
     if (alive()) this.finishReveal();
   }
@@ -938,7 +910,6 @@ class Screen {
           ${sideHTML('is-opp', oppEmblem(r.opp, 52), r.opp.short, `${esc(r.opp.label)} · ${r.opp.player ? '경기력' : '전력'} <b class="num">${esc(r.opp.power)}</b>`)}
         </div>
         <div class="st-hl" id="st-hl" hidden></div>
-        <div class="st-data" id="st-data" aria-label="경기 데이터" hidden></div>
         <ol class="st-goals" id="st-goals" aria-label="득점"></ol>
         <button type="button" id="st-skip" class="btn btn-ghost btn-sm">결과 바로 보기</button>
         <div id="st-result" hidden></div>
@@ -977,7 +948,6 @@ class Screen {
     this.endHighlight();
     const r = this.res;
     const m = r.match;
-    if (this.wantsHighlight()) { try { this.drawStats(MATCH_MINUTES); } catch (err) { console.error('[stadium] drawStats', err); } }
     const list = this.$('#st-goals');
     if (list) list.innerHTML = m.scorers.length ? m.scorers.map((g) => this.goalHTML(g)).join('') : '<li class="is-none">골 없이 끝났어요</li>';
     const elF = this.$('#st-gf'), elA = this.$('#st-ga'), pk = this.$('#st-pk');

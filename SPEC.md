@@ -814,6 +814,27 @@ sides score about 64 % and the shootout is a guessing game. The last kick settle
 끝내 주세요") and the stadium screen opens straight at it (`#st-pk-box`: the kicks of both sides as dots, the goal of
 the bonus penalty, `#st-pk-0/1/2` 왼쪽 / 가운데 / 오른쪽); every kick is stored before it is shown, so a reload keeps it.
 
+**Changed again on 2026-12-20, after the user saw the first version (this paragraph stands over everything under it).**
+The user's words: "이거 더 크세\" (on a screenshot of the 2D pitch) · "그리고 경기 데이터 그냥 없애고 모든 경기에 저거 보여줘 2D" ·
+"선택 뺴" / "선택하는거 하지마" · "그리고 경기중 채팅 뺴" · "이거 제거" (on the 기록실's 플레이 데이터 복사 row) · "그리고 카드 가치 1/4 그냥
+둬" · "그리고 노래 새로고침해도 바로 나오게해".
+- **Every match shows its 주요 장면 in 2D** (`Screen.wantsHighlight()` is true for every match): stadiums and specials
+  too. The pitch is larger (`.hl` max-width 1040 px, 620 before).
+- **경기 데이터 is gone**: no `#st-data`, no `match-stats.js` (the module and its test were removed).
+- **No choices in scenes and no chat during a match**: both were asked for and called off the same day; nothing of
+  them is in the game.
+- **기록실**: the 플레이 데이터 복사 button (`#play-copy`) and its line were removed.
+- **거래소 card value** stays at a quarter (`TRADE_PRICE.value` 0.25).
+- **배경음** is tried the moment the page opens, not only after a press (`bgm.js` calls `sync()` at start); a browser
+  that refuses sound before a press is asked again at the first press or key, as before.
+- **채팅: reactions and replies** (the user's "디스코드 처럼 그 채팅 자체에 이모티콘 달수 있게&채팅에 답글 달수 잇게"): a + beside each
+  message opens a row of eight emoji (`inbox.REACTIONS`) and 답글; a reaction is an inbox item `{ k: 'rx', from, peer,
+  mf, mt, e, on, t }` (the message is named by its sender and time; the newest per reactor, message and emoji wins;
+  stored in both boxes like a message; no unread count, no 우편함 row), shown as chips with counts under the message
+  (`hub.toggleReaction`); a reply is a message with `re: { f, t, x }` (the answered message and its first 60
+  letters), shown as a quote above the bubble that scrolls to the original (`hub.sendChat(app, peer, text, { re })`).
+  The published Firestore rules and the claude.ai `inbox` rule fit as they are (docs/02-systems/firebase.md).
+
 **Changed later on 2026-12-20 (this paragraph stands where it differs from the one under it).** The user's words, in
 order: "여기 밑에 온라인 대전 버튼 만들고 거기 안에 온라인 토너먼트하고 친선경기 넣어" (on a screenshot of the lobby's 스페셜 경기장 /
 토너먼트 / 경기장 tiles), then "아 친선경기 뺴고 온라인 대전, 온라인 토너먼트 만들고 친선경기는 친구 창에서 요청"; "그리고 경기별 추천

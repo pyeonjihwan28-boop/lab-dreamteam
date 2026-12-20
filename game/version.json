@@ -1,5 +1,5 @@
 {
- "v": "53f276658c8c",
+ "v": "bdf751e4b5ff",
  "files": [
   "app.js",
   "art.js",
@@ -24,7 +24,6 @@
   "lobby.css",
   "lobby.js",
   "logic.js",
-  "match-stats.js",
   "meta.css",
   "meta.js",
   "notices.js",

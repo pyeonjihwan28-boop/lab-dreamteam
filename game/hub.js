@@ -14,10 +14,16 @@
 //     dropped there (nobody asked any more).
 //   Removing a friend is local: the other keeps me until they remove me; their messages are no longer shown.
 // - Chat is between friends only, one line of at most inbox.TEXT_MAX letters.
+// - 이모티콘 on a message and 답글 (the user's "디스코드 처럼 그 채팅 자체에 이모티콘 달수 있게&채팅에 답글 달수 잇게",
+//   2026-12-20): an 'rx' item names a message of the chat by its sender and time; per account, message and
+//   이모티콘 the newest item says whether it is on. Every message of a thread carries `key` and `rx`
+//   ([{ e, n, mine }] in inbox.REACTIONS order); a 답글 carries `re` ({ from, t, text }). An 이모티콘 is no news:
+//   no toast, no unread count, no 우편함 row. My box is kept small: an 'rx' that a newer one replaced, one that
+//   only says "off", and one whose message is no longer in the box are deleted from it.
 // No DOM of its own: it tells the app (toast, lobby refresh) and its subscribers.
 
 import * as L from './logic.js';
-import { createInbox, cleanText } from './inbox.js';
+import { createInbox, cleanText, messageKey, REACTIONS, REPLY_MAX } from './inbox.js';
 import { friendCode } from './profile.js';
 import { NOTICES } from './notices.js';
 
@@ -25,7 +31,7 @@ const H = {
   app: null, inbox: null, stop: null,
   ok: false, uid: null, items: [], full: false,
   first: true, known: new Set(), handled: new Set(), local: [],
-  subs: new Set(), viewing: null, lastSend: 0,
+  subs: new Set(), viewing: null, lastSend: 0, lastRx: 0,
 };
 
 const REASONS = {
@@ -88,12 +94,14 @@ export async function refreshFriendNames(app, { force = false } = {}) {
 /**
  * What the 우편함 shows now: { ok, uid, requests: [{ from, name, t, ids }], threads: [{ peer, name, msgs, last, unread }]
  * (newest first), notices: [{ id, t, title, text, seen }], unread: { requests, chats, notices, total } }.
+ * A message of `msgs` is its inbox item plus key (inbox.messageKey) and rx: [{ e, n, mine }] (the 이모티콘 on it).
  */
 export function hubState(save = H.app ? H.app.save : null) {
   const out = { ok: H.ok, uid: H.uid, requests: [], threads: [], notices: [], unread: { requests: 0, chats: 0, notices: 0, total: 0 } };
   if (!save) return out;
   const byFrom = new Map();
   const byPeer = new Map();
+  const rxByPeer = new Map();
   const seenIds = new Set();
   const taken = takenBack(H.items);
   for (const it of [...H.items, ...H.local]) {
@@ -107,11 +115,20 @@ export function hubState(save = H.app ? H.app.save : null) {
       if (!L.isFriend(save, it.peer)) continue;
       if (!byPeer.has(it.peer)) byPeer.set(it.peer, []);
       byPeer.get(it.peer).push(it);
+    } else if (it.k === 'rx') {
+      if (!L.isFriend(save, it.peer)) continue;
+      if (!rxByPeer.has(it.peer)) rxByPeer.set(it.peer, []);
+      rxByPeer.get(it.peer).push(it);
     }
   }
   out.requests = Array.from(byFrom.values()).sort((a, b) => b.t - a.t);
-  for (const [peer, msgs] of byPeer) {
-    msgs.sort((a, b) => a.t - b.t || (a.id < b.id ? -1 : 1));
+  for (const [peer, list] of byPeer) {
+    list.sort((a, b) => a.t - b.t || (a.id < b.id ? -1 : 1));
+    const on = reactionsOn(rxByPeer.get(peer) || []);
+    const msgs = list.map((m) => {
+      const key = messageKey(m.from, m.t);
+      return { ...m, key, rx: on.get(key) || [] };
+    });
     const seen = L.chatSeenAt(save, peer);
     const unread = msgs.filter((m) => !m.mine && m.t > seen).length;
     out.threads.push({ peer, name: friendName(save, peer), msgs, last: msgs[msgs.length - 1], unread });
@@ -122,6 +139,34 @@ export function hubState(save = H.app ? H.app.save : null) {
   out.unread.requests = out.requests.length;
   out.unread.notices = out.notices.filter((n) => !n.seen).length;
   out.unread.total = out.unread.requests + out.unread.chats + out.unread.notices;
+  return out;
+}
+
+/** The newest 'rx' item of every (account, message, 이모티콘): Map(group key -> item). */
+function newestRx(items) {
+  const last = new Map();
+  for (const it of items) {
+    if (it.k !== 'rx') continue;
+    const g = `${it.from}|${messageKey(it.mf, it.mt)}|${it.e}`;
+    const cur = last.get(g);
+    if (!cur || it.t > cur.t || (it.t === cur.t && it.id > cur.id)) last.set(g, it);
+  }
+  return last;
+}
+/** The 이모티콘 that are on, by message: Map(message key -> [{ e, n, mine }] in REACTIONS order). */
+function reactionsOn(items) {
+  const count = new Map(); // message key -> Map(e -> { n, mine })
+  for (const it of newestRx(items).values()) {
+    if (!it.on) continue;
+    const key = messageKey(it.mf, it.mt);
+    if (!count.has(key)) count.set(key, new Map());
+    const c = count.get(key).get(it.e) || { n: 0, mine: false };
+    c.n += 1;
+    if (it.mine) c.mine = true;
+    count.get(key).set(it.e, c);
+  }
+  const out = new Map();
+  for (const [key, by] of count) out.set(key, REACTIONS.filter((e) => by.has(e)).map((e) => ({ e, n: by.get(e).n, mine: by.get(e).mine })));
   return out;
 }
 
@@ -180,6 +225,27 @@ async function process(app, snap) {
           app.toast(`${it.name || '상대'}님과 친구가 됐어요`, { kind: 'good', icon: 'check' });
         }
       }
+    }
+  }
+  // 이모티콘 housekeeping: of every (account, message, 이모티콘) only the newest item says something. Older ones go;
+  // a lone "off" goes too (nothing is left for it to take off); so does one whose message is not in my box.
+  {
+    const newest = newestRx(snap.items);
+    const groupSize = new Map();
+    for (const it of snap.items) {
+      if (it.k !== 'rx') continue;
+      const g = `${it.from}|${messageKey(it.mf, it.mt)}|${it.e}`;
+      groupSize.set(g, (groupSize.get(g) || 0) + 1);
+    }
+    const have = new Set();
+    for (const it of [...snap.items, ...H.local]) if (it.k === 'msg') have.add(`${it.peer}|${messageKey(it.from, it.t)}`);
+    for (const it of snap.items) {
+      if (it.k !== 'rx' || H.handled.has(it.id)) continue;
+      const g = `${it.from}|${messageKey(it.mf, it.mt)}|${it.e}`;
+      const old = newest.get(g) !== it;
+      const loneOff = !old && !it.on && groupSize.get(g) === 1;
+      const orphan = !have.has(`${it.peer}|${messageKey(it.mf, it.mt)}`);
+      if (old || loneOff || orphan) { H.handled.add(it.id); drop.push(it.id); }
     }
   }
   // news of this snapshot (not the first one after the game opened)
@@ -290,19 +356,51 @@ export async function declineRequest(app, from) {
   return { ok: true, text: '요청을 지웠어요' };
 }
 
-/** Sends one chat line to a friend: { ok, text } (text = why not). */
-export async function sendChat(app, peer, text) {
+/**
+ * Sends one chat line to a friend: { ok, text } (text = why not). re = the message this one answers (a message
+ * of that chat as threadWith gives it: { from, t, text }): the line goes as a 답글 with the start of that message.
+ */
+export async function sendChat(app, peer, text, { re = null } = {}) {
   const body = cleanText(text);
   if (!body) return { ok: false, text: '보낼 말을 적어 주세요' };
   if (!L.isFriend(app.save, peer)) return { ok: false, text: '친구에게만 보낼 수 있어요' };
   const now = Date.now();
   if (now - H.lastSend < 400) return { ok: false, text: '조금 천천히 보내 주세요' };
   H.lastSend = now;
-  const r = await H.inbox.send(peer, 'msg', { text: body });
+  let quote = null;
+  if (re && typeof re.from === 'string' && Number(re.t) > 0) {
+    // only a message of this chat can be answered
+    const target = threadWith(peer, app.save).find((m) => m.from === re.from && m.t === re.t);
+    if (target) quote = { f: target.from, t: target.t, x: Array.from(target.text).slice(0, REPLY_MAX).join('') };
+  }
+  const r = await H.inbox.send(peer, 'msg', { text: body, re: quote });
   if (!r.ok) return { ok: false, text: why(r.reason) };
   if (r.item && !H.items.some((it) => it.id === r.item.id)) H.local.push(r.item);
   tell();
   return { ok: true, text: '' };
+}
+
+/**
+ * Puts an 이모티콘 on a message of the chat with `peer`, or takes mine off when it is on (the user's "디스코드 처럼
+ * 그 채팅 자체에 이모티콘 달수 있게", 2026-12-20). msg = { from, t } (a message as threadWith gives it), e = one of
+ * inbox.REACTIONS. { ok, text, on } (on = what mine is now).
+ */
+export async function toggleReaction(app, peer, msg, e) {
+  if (!REACTIONS.includes(e)) return { ok: false, text: '쓸 수 없는 이모티콘이에요', on: false };
+  if (!L.isFriend(app.save, peer)) return { ok: false, text: '친구와의 채팅에서만 달 수 있어요', on: false };
+  const target = msg ? threadWith(peer, app.save).find((m) => m.from === msg.from && m.t === msg.t) : null;
+  if (!target) return { ok: false, text: '메시지를 찾지 못했어요', on: false };
+  if (!H.inbox) return { ok: false, text: REASONS.none, on: false };
+  const cur = target.rx.find((x) => x.e === e);
+  const on = !(cur && cur.mine);
+  const now = Date.now();
+  if (now - H.lastRx < 250) return { ok: false, text: '조금 천천히 눌러 주세요', on: !on };
+  H.lastRx = now;
+  const r = await H.inbox.send(peer, 'rx', { rx: { mf: target.from, mt: target.t, e, on } });
+  if (!r.ok) return { ok: false, text: why(r.reason), on: !on };
+  if (r.item && !H.items.some((it) => it.id === r.item.id)) H.local.push(r.item);
+  tell();
+  return { ok: true, text: '', on };
 }
 
 /**
@@ -311,7 +409,9 @@ export async function sendChat(app, peer, text) {
  * { ok, text, n }.
  */
 export async function deleteThread(app, peer) {
-  const ids = [...H.items, ...H.local].filter((it) => it.k === 'msg' && it.peer === peer).map((it) => it.id);
+  // the 이모티콘 of that talk go with it; a talk of 이모티콘 alone is no talk
+  const all = [...H.items, ...H.local].filter((it) => (it.k === 'msg' || it.k === 'rx') && it.peer === peer);
+  const ids = all.some((it) => it.k === 'msg') ? Array.from(new Set(all.map((it) => it.id))) : [];
   if (!ids.length) return { ok: false, text: '지울 메시지가 없어요', n: 0 };
   if (!H.inbox) return { ok: false, text: REASONS.none, n: 0 };
   const gone = new Set(ids);
@@ -357,6 +457,6 @@ export function markNoticesSeen(app) {
 export function resetHub() {
   try { if (H.stop) H.stop(); } catch (err) { /* ignore */ }
   namesAt = 0;
-  Object.assign(H, { app: null, inbox: null, stop: null, ok: false, uid: null, items: [], full: false, first: true, known: new Set(), handled: new Set(), local: [], viewing: null, lastSend: 0 });
+  Object.assign(H, { app: null, inbox: null, stop: null, ok: false, uid: null, items: [], full: false, first: true, known: new Set(), handled: new Set(), local: [], viewing: null, lastSend: 0, lastRx: 0 });
   H.subs.clear();
 }

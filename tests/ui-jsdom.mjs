@@ -988,11 +988,7 @@ check('온라인 대전, 온라인 토너먼트와 친선 경기: the lobby tile
   assert.match(t.$('#st-result').textContent, /친선 경기라서 코인과 트로피는 그대로예요/);
   assert.equal(t.$('#st-again'), null, 'no 다시 드래프트 after a friendly');
   assert.match(t.$('#st-list').textContent, /친구 목록/);
-  // 경기 데이터 stands at full time under the score
-  assert.equal(t.$('#st-data').hidden, false);
-  assert.match(t.$('#st-data').textContent, /경기 데이터/);
-  assert.match(t.$('#st-data').textContent, /경기 종료/);
-  for (const k of ['점유율', '슈팅', '유효 슈팅', '코너킥', '파울']) assert.ok(t.$('#st-data').textContent.includes(k), k);
+  assert.equal(t.$('#st-data'), null, '경기 데이터 is gone (2026-12-20)');
   noBad(t.$('#view').textContent, 'friendly result');
   const after = t.stored();
   assert.deepEqual([after.coins, after.league.tr, after.league.used, after.league.log.length, after.league.stat.p],
@@ -1025,7 +1021,6 @@ check('온라인 대전, 온라인 토너먼트와 친선 경기: the lobby tile
     assert.match(word, /승리|무승부|패배/);
     if (/승리/.test(word)) { assert.equal(d1.coins, 1100); assert.equal(d1.league.tr, 15); }
     assert.match(t.$('#st-list').textContent, /온라인 대전 목록/);
-    assert.equal(t.$('#st-data').hidden, false);
   }
   noBad(t.$('#view').textContent, 'duel result');
   t.click('#st-list'); await sleep(200);
@@ -1108,7 +1103,7 @@ check('온라인 대전, 온라인 토너먼트와 친선 경기: the lobby tile
   t3.close();
 });
 
-check('주요 장면과 경기 데이터: a friendly without the test shortcut plays its scenes one by one, then the result; 결과 바로 보기 ends them at once', async () => {
+check('주요 장면: a friendly without the test shortcut plays its scenes one by one, then the result; 결과 바로 보기 ends them at once', async () => {
   const { createFakeDb } = await import(join(ROOT, 'tests/fake-db.js'));
   const P = await import(join(ROOT, 'game/profile.js'));
   const fake = createFakeDb({ start: Date.now() });
@@ -1134,16 +1129,12 @@ check('주요 장면과 경기 데이터: a friendly without the test shortcut p
   assert.equal(t.$('#st-result').hidden, true, 'the result waits for the scenes');
   assert.equal(t.$('#st-hl').hidden, false, 'the 2D pitch is on screen');
   assert.ok(t.$('#st-hl .hl') && t.$('#st-hl svg'), 'highlight.js drew its pitch');
-  assert.equal(t.$('#st-data').hidden, false);
-  assert.match(t.$('#st-data').textContent, /경기 데이터/);
-  assert.doesNotMatch(t.$('#st-data').textContent, /경기 종료/);
   let waited = 0;
   while (t.$('#st-result').hidden && waited < 90000) { await sleep(500); waited += 500; }
   assert.equal(t.$('#st-result').hidden, false, `the result came after ${waited} ms`);
   const score = Number(t.$('#st-gf').textContent) + Number(t.$('#st-ga').textContent);
   assert.equal(t.d.querySelectorAll('#st-goals li:not(.is-none)').length, score, 'every goal is on the list');
   assert.equal(t.$('#st-hl').hidden, true, 'the pitch is gone with the last scene');
-  assert.match(t.$('#st-data').textContent, /경기 종료/);
   assert.deepEqual(t.errors, []);
   t.close();
   // 2: 결과 바로 보기 in the middle of a scene
@@ -1153,11 +1144,122 @@ check('주요 장면과 경기 데이터: a friendly without the test shortcut p
   assert.equal(t2.$('#st-result').hidden, false);
   assert.equal(t2.$('#st-hl').hidden, true);
   assert.equal(t2.$('#st-hl').children.length, 0);
-  assert.match(t2.$('#st-data').textContent, /경기 종료/);
   await sleep(1500);
   assert.match(t2.$('#st-result .st-res-word').textContent, /승리|무승부|패배/, 'nothing of the ended reveal comes back');
   assert.deepEqual(t2.errors, []);
   t2.close();
+});
+
+check('채팅의 이모티콘과 답글: a + beside each message opens the row; a chip shows on both accounts and a second press takes mine off; a 답글 carries its quote', async () => {
+  const { createFakeDb } = await import(join(ROOT, 'tests/fake-db.js'));
+  const fake = createFakeDb({ start: Date.now() });
+  const boxOf = (uid) => fake.paths(`inbox/${uid}/items/`).map((p) => fake.peek(p));
+  const claudeFor = (uid) => {
+    const db = fake.forViewer(uid, { level: 'interact' });
+    const user = { id: async () => uid, can: async () => true, profiles: async () => ({}) };
+    return { use: async (n) => (n === 'db' ? db : n === 'user' ? user : null) };
+  };
+  const theirs = fake.forViewer('acct-friend', { level: 'interact' });
+  const mineSave = L.newSave(0);
+  L.setProfileName(mineSave, '편지환');
+  assert.equal(L.addFriend(mineSave, 'acct-friend', '친구가람', Date.now(), 'acct-me').ok, true);
+  const theirSave = L.newSave(0);
+  L.setProfileName(theirSave, '친구가람');
+  assert.equal(L.addFriend(theirSave, 'acct-me', '편지환', Date.now(), 'acct-friend').ok, true);
+  // the friend's message, as their game writes it: one copy in my box, their own copy in theirs
+  const T1 = Date.now() - 5000;
+  await theirs.doc('inbox/acct-me/items/msg0000000001').set({ k: 'msg', from: 'acct-friend', peer: 'acct-friend', text: '결승 <b>몇 시</b>야?', t: T1 });
+  await theirs.doc('inbox/acct-friend/items/msg0000000002').set({ k: 'msg', from: 'acct-friend', peer: 'acct-me', text: '결승 <b>몇 시</b>야?', t: T1 });
+
+  const t = await boot(mineSave, { claude: claudeFor('acct-me') });
+  await sleep(300);
+  t.click('#tile-friends'); await sleep(300);
+  t.click('.so-li [data-act="chat"][data-uid="acct-friend"]'); await sleep(200);
+  assert.equal(t.view(), 'chat');
+  assert.equal(t.d.querySelectorAll('.so-msg-w').length, 1);
+  assert.equal(t.$('.so-msg-tray'), null, 'the row is closed at first');
+  assert.equal(t.$('.so-rx'), null, 'no 이모티콘 yet');
+  assert.equal(t.$('#so-reply').hidden, true);
+  // the + opens the row under the message: the eight 이모티콘 and 답글
+  t.click('.so-msg-more'); await sleep(40);
+  assert.equal(t.$('.so-msg-more').getAttribute('aria-expanded'), 'true');
+  assert.equal(t.d.querySelectorAll('.so-msg-tray [data-act="rx"]').length, 8);
+  assert.ok(t.$('.so-msg-tray [data-act="reply"]'));
+  t.click('.so-msg-tray [data-act="rx"][data-e="👍"]'); await sleep(250);
+  assert.equal(t.$('.so-msg-tray'), null, 'the row closes after a press');
+  assert.equal(t.d.querySelectorAll('.so-rx-chip').length, 1);
+  assert.ok(t.$('.so-rx-chip.is-mine'), 'mine is marked');
+  assert.equal(t.$('.so-rx-chip').getAttribute('aria-pressed'), 'true');
+  assert.match(t.$('.so-rx-chip').textContent, /👍\s*1/);
+  assert.deepEqual(boxOf('acct-friend').filter((x) => x.k === 'rx').map((x) => [x.from, x.mf, x.mt, x.e, x.on]), [['acct-me', 'acct-friend', T1, '👍', true]], 'it went into the friend\'s box');
+  assert.deepEqual(boxOf('acct-me').filter((x) => x.k === 'rx').map((x) => [x.from, x.peer, x.mf, x.mt, x.e, x.on]), [['acct-me', 'acct-friend', 'acct-friend', T1, '👍', true]], 'and my own copy');
+  // the friend puts the same one on (both copies, as their game writes them): the count is two, mine stays marked
+  await theirs.doc('inbox/acct-me/items/rxa0000000001').set({ k: 'rx', from: 'acct-friend', peer: 'acct-friend', mf: 'acct-friend', mt: T1, e: '👍', on: true, t: Date.now() + 5 });
+  await theirs.doc('inbox/acct-friend/items/rxa0000000002').set({ k: 'rx', from: 'acct-friend', peer: 'acct-me', mf: 'acct-friend', mt: T1, e: '👍', on: true, t: Date.now() + 5 });
+  await sleep(250);
+  assert.match(t.$('.so-rx-chip').textContent, /👍\s*2/);
+  assert.ok(t.$('.so-rx-chip.is-mine'));
+  assert.equal(t.stored().social.chatSeen['acct-friend'], T1, 'an 이모티콘 is no new message');
+  noBad(t.$('#view').textContent, 'chat with an 이모티콘');
+
+  // the other account sees the same chip, with its own mark
+  const t2 = await boot(theirSave, { claude: claudeFor('acct-friend') });
+  await sleep(300);
+  t2.click('#tile-friends'); await sleep(300);
+  t2.click('.so-li [data-act="chat"][data-uid="acct-me"]'); await sleep(200);
+  assert.equal(t2.d.querySelectorAll('.so-msg-w.is-mine').length, 1, 'their own message');
+  assert.match(t2.$('.so-rx-chip').textContent, /👍\s*2/);
+  assert.ok(t2.$('.so-rx-chip.is-mine'));
+  assert.deepEqual(t2.errors, []);
+
+  // a press on the chip takes mine off: one is left, and it is not mine; the other account follows
+  await sleep(300);
+  t.click('.so-rx-chip'); await sleep(250);
+  assert.match(t.$('.so-rx-chip').textContent, /👍\s*1/);
+  assert.equal(t.$('.so-rx-chip.is-mine'), null);
+  assert.equal(t.$('.so-rx-chip').getAttribute('aria-pressed'), 'false');
+  await sleep(250);
+  assert.match(t2.$('.so-rx-chip').textContent, /👍\s*1/);
+  assert.ok(t2.$('.so-rx-chip.is-mine'), 'theirs is still on');
+  t2.close();
+
+  // 답글: the row's button puts the quote bar over the field; x takes it away
+  t.click('.so-msg-more'); await sleep(40);
+  t.click('.so-msg-tray [data-act="reply"]'); await sleep(40);
+  assert.equal(t.$('#so-reply').hidden, false);
+  assert.match(t.$('#so-reply').textContent, /친구가람에게 답글/);
+  assert.match(t.$('#so-reply').textContent, /결승 <b>몇 시<\/b>야\?/);
+  assert.equal(t.$('#so-reply').querySelector('b b'), null, 'the quoted start is text, never markup');
+  t.click('#so-reply [data-act="reply-x"]'); await sleep(40);
+  assert.equal(t.$('#so-reply').hidden, true);
+  t.click('.so-msg-more'); await sleep(40);
+  t.click('.so-msg-tray [data-act="reply"]'); await sleep(40);
+  t.$('#so-chat-in').value = '8시!';
+  t.$('#so-chat-form').dispatchEvent(new t.w.Event('submit', { bubbles: true, cancelable: true })); await sleep(300);
+  assert.equal(t.$('#so-reply').hidden, true, 'the bar is gone once the 답글 went');
+  assert.equal(t.d.querySelectorAll('.so-msg-w').length, 2);
+  const mineMsg = t.$('.so-msg-w.is-mine');
+  assert.ok(mineMsg.querySelector('.so-quote'), 'my 답글 shows its quote');
+  assert.match(mineMsg.querySelector('.so-quote').textContent, /친구가람/);
+  assert.match(mineMsg.querySelector('.so-quote').textContent, /결승 <b>몇 시<\/b>야\?/);
+  assert.equal(mineMsg.querySelector('.so-quote b b'), null);
+  assert.deepEqual(boxOf('acct-friend').filter((x) => x.k === 'msg' && x.from === 'acct-me').map((x) => [x.text, x.re]), [['8시!', { f: 'acct-friend', t: T1, x: '결승 <b>몇 시</b>야?' }]]);
+  // the quote goes to the answered message
+  t.click(mineMsg.querySelector('.so-quote')); await sleep(40);
+  assert.ok(t.$('.so-msg-w:not(.is-mine)').classList.contains('is-flash'));
+  // a plain message after it has no quote
+  await sleep(450);
+  t.$('#so-chat-in').value = '이따 봐';
+  t.$('#so-chat-form').dispatchEvent(new t.w.Event('submit', { bubbles: true, cancelable: true })); await sleep(300);
+  assert.equal(t.d.querySelectorAll('.so-quote').length, 1);
+  noBad(t.$('#view').textContent, 'chat with a 답글');
+  // 대화 지우기 takes the 이모티콘 with the talk
+  t.click('#so-chat-clear'); await sleep(40);
+  t.click('dialog[open] .dlg-actions .btn-danger'); await sleep(400);
+  assert.equal(t.d.querySelectorAll('.so-msg-w').length, 0);
+  assert.deepEqual(boxOf('acct-me').filter((x) => x.k === 'msg' || x.k === 'rx'), []);
+  assert.deepEqual(t.errors, []);
+  t.close();
 });
 
 let failed = 0;

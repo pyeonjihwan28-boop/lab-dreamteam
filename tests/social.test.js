@@ -308,7 +308,173 @@ test('chat: between friends only, read marks, unread counts, a toast for a new m
   for (const nt of NOTICES) assert.match(nt.id, /^[a-z0-9][a-z0-9-]{0,39}$/);
 });
 
-test('배경음: starts after the first touch, follows the setting and the tab, gives up when there is no file', async () => {
+test('이모티콘 and 답글 items: built clean, read with suspicion', () => {
+  assert.ok(I.KINDS.includes('rx'));
+  assert.equal(I.REACTIONS.length, 8);
+  assert.equal(I.messageKey('a-1', 5.9), 'a-1:5');
+  // a 답글 carries who and when it answers and the start of that message
+  assert.deepEqual(I.buildItem('msg', { from: 'a-1', peer: 'b-1', text: 'hi', t: 6, re: { f: 'b-1', t: 5, x: `  ${'가'.repeat(200)} ` } }),
+    { k: 'msg', from: 'a-1', peer: 'b-1', text: 'hi', t: 6, re: { f: 'b-1', t: 5, x: '가'.repeat(I.REPLY_MAX) } });
+  // a broken quote is left out, the message still goes
+  for (const re of [null, 7, {}, { f: 'bad id!', t: 5, x: 'q' }, { f: 'b-1', t: 0, x: 'q' }, { f: 'b-1', t: 'soon', x: 'q' }]) {
+    assert.deepEqual(I.buildItem('msg', { from: 'a-1', peer: 'b-1', text: 'hi', t: 6, re }), { k: 'msg', from: 'a-1', peer: 'b-1', text: 'hi', t: 6 });
+  }
+  const got = I.readItem({ k: 'msg', from: 'a-1', peer: 'b-1', text: 'x', t: 9, re: { f: 'b-1', t: 5, x: ' <b>원래</b>\n말 ' } }, 'abcdefgh12', 'b-1');
+  assert.deepEqual(got.re, { from: 'b-1', t: 5, text: '<b>원래</b> 말' }, 'cleaned text; the screen escapes it');
+  // the answered message is one of the two in that chat, or there is no quote
+  assert.equal('re' in I.readItem({ k: 'msg', from: 'a-1', peer: 'b-1', text: 'x', t: 9, re: { f: 'c-9', t: 5, x: 'q' } }, 'abcdefgh12', 'b-1'), false);
+  assert.equal('re' in I.readItem({ k: 'msg', from: 'a-1', peer: 'b-1', text: 'x', t: 9, re: 'nope' }, 'abcdefgh12', 'b-1'), false);
+  assert.equal('re' in I.readItem({ k: 'msg', from: 'a-1', peer: 'b-1', text: 'x', t: 9 }, 'abcdefgh12', 'b-1'), false, 'a plain message keeps its old shape');
+
+  // an 이모티콘: a message of the chat (its sender and time), one of the set, on or off
+  assert.deepEqual(I.buildItem('rx', { from: 'a-1', peer: 'b-1', t: 7, rx: { mf: 'b-1', mt: 5, e: '👍', on: true } }),
+    { k: 'rx', from: 'a-1', peer: 'b-1', mf: 'b-1', mt: 5, e: '👍', on: true, t: 7 });
+  assert.equal(I.buildItem('rx', { from: 'a-1', peer: 'b-1', t: 7, rx: { mf: 'b-1', mt: 5, e: '👍', on: false } }).on, false);
+  for (const rx of [null, {}, { mf: 'b-1', mt: 5, e: '💩', on: true }, { mf: 'b-1', mt: 5, e: '<b>', on: true }, { mf: 'b-1', mt: 0, e: '👍', on: true }, { mf: 'bad id!', mt: 5, e: '👍', on: true }]) {
+    assert.equal(I.buildItem('rx', { from: 'a-1', peer: 'b-1', t: 7, rx }), null);
+  }
+  assert.equal(I.buildItem('rx', { from: 'a-1', peer: '', t: 7, rx: { mf: 'b-1', mt: 5, e: '👍', on: true } }), null);
+  // in the receiver's box it is FROM its sender, whatever its peer field claims
+  assert.deepEqual(I.readItem({ k: 'rx', from: 'a-1', peer: 'zz', mf: 'b-1', mt: 5, e: '👍', on: true, t: 8 }, 'abcdefgh12', 'b-1'),
+    { id: 'abcdefgh12', k: 'rx', from: 'a-1', name: '', peer: 'a-1', text: '', t: 8, mine: false, mf: 'b-1', mt: 5, e: '👍', on: true });
+  assert.equal(I.readItem({ k: 'rx', from: 'b-1', peer: 'a-1', mf: 'a-1', mt: 5, e: '🔥', on: false, t: 8 }, 'abcdefgh12', 'b-1').mine, true);
+  for (const bad of [
+    { k: 'rx', from: 'a-1', peer: 'b-1', mf: 'c-9', mt: 5, e: '👍', on: true, t: 8 },      // a message of another chat
+    { k: 'rx', from: 'a-1', peer: 'b-1', mf: 'b-1', mt: 5, e: '💩', on: true, t: 8 },      // not in the set
+    { k: 'rx', from: 'a-1', peer: 'b-1', mf: 'b-1', mt: 5, e: '👍', on: 'yes', t: 8 },     // on is true or false
+    { k: 'rx', from: 'a-1', peer: 'b-1', mf: 'b-1', mt: -1, e: '👍', on: true, t: 8 },
+    { k: 'rx', from: 'a-1', peer: 'b-1', mf: 'b-1', mt: 5, e: '👍', on: true, t: 0 },
+    { k: 'rx', from: 'b-1', peer: 'b-1', mf: 'b-1', mt: 5, e: '👍', on: true, t: 8 },      // my own copy needs the other as its peer
+  ]) assert.equal(I.readItem(bad, 'abcdefgh12', 'b-1'), null, JSON.stringify(bad));
+});
+
+test('이모티콘 on a message: both sides see it, a second press takes mine off, no unread and no toast; my box keeps only what still says something', async () => {
+  const fake = createFakeDb({ start: Date.now() });
+  const a = game(fake, 'acct-a', '가람');
+  const b = game(fake, 'acct-b', '나래');
+  L.addFriend(a.save, 'acct-b', '나래', 1);
+  L.addFriend(b.save, 'acct-a', '가람', 1);
+  H.resetHub(); H.startHub(a); await tick();
+  assert.equal((await H.sendChat(a, 'acct-b', '골 봤어?')).ok, true);
+  await tick(60);
+  const mA = H.threadWith('acct-b', a.save)[0];
+  assert.deepEqual([mA.key, mA.rx], [I.messageKey('acct-a', mA.t), []]);
+  // refusals
+  assert.equal((await H.toggleReaction(a, 'acct-b', mA, '💩')).text, '쓸 수 없는 이모티콘이에요');
+  assert.equal((await H.toggleReaction(a, 'acct-z', mA, '👍')).text, '친구와의 채팅에서만 달 수 있어요');
+  assert.equal((await H.toggleReaction(a, 'acct-b', { from: 'acct-a', t: 12345 }, '👍')).text, '메시지를 찾지 못했어요');
+  assert.equal((await H.toggleReaction(a, 'acct-b', null, '👍')).ok, false);
+
+  // B sees the message and puts 👍 on it
+  H.resetHub(); H.startHub(b); await tick(60);
+  const mB = H.threadWith('acct-a', b.save)[0];
+  assert.equal(mB.key, mA.key, 'the two copies of a message share their key');
+  const toastsB = b.toasts.length;
+  assert.deepEqual(await H.toggleReaction(b, 'acct-a', mB, '👍'), { ok: true, text: '', on: true });
+  assert.deepEqual(H.threadWith('acct-a', b.save)[0].rx, [{ e: '👍', n: 1, mine: true }], 'shown at once on my side');
+  assert.equal((await H.toggleReaction(b, 'acct-a', mB, '🔥')).text, '조금 천천히 눌러 주세요');
+  await tick(280);
+  assert.equal((await H.toggleReaction(b, 'acct-a', mB, '🔥')).ok, true);
+  await tick(60);
+  assert.deepEqual(H.threadWith('acct-a', b.save)[0].rx, [{ e: '👍', n: 1, mine: true }, { e: '🔥', n: 1, mine: true }], 'in the set\'s order');
+  assert.deepEqual(boxOf(fake, 'acct-a').filter((x) => x.k === 'rx').map((x) => [x.from, x.mf, x.mt, x.e, x.on]).sort(), [['acct-b', 'acct-a', mA.t, '👍', true], ['acct-b', 'acct-a', mA.t, '🔥', true]].sort());
+  assert.equal(boxOf(fake, 'acct-b').filter((x) => x.k === 'rx' && x.from === 'acct-b' && x.peer === 'acct-a').length, 2, 'my own copies');
+  assert.equal(b.toasts.length, toastsB);
+
+  // A sees both, with no toast and nothing unread; A adds a 👍 of their own
+  H.resetHub(); H.startHub(a); await tick(60);
+  const toastsA = a.toasts.length;
+  let st = H.hubState(a.save);
+  assert.deepEqual(st.threads[0].msgs[0].rx, [{ e: '👍', n: 1, mine: false }, { e: '🔥', n: 1, mine: false }]);
+  assert.equal(st.unread.chats, 0, 'an 이모티콘 is not an unread message');
+  assert.equal(st.threads.length, 1);
+  assert.equal(st.threads[0].last.text, '골 봤어?', 'the last message is still the message');
+  assert.equal((await H.toggleReaction(a, 'acct-b', st.threads[0].msgs[0], '👍')).on, true);
+  await tick(60);
+  assert.deepEqual(H.threadWith('acct-b', a.save)[0].rx, [{ e: '👍', n: 2, mine: true }, { e: '🔥', n: 1, mine: false }]);
+  // a live one from B while A is watching: still no toast
+  await fake.forViewer('acct-b', { level: 'interact' }).doc('inbox/acct-a/items/bbbbbbbbbb09').set({ k: 'rx', from: 'acct-b', peer: 'acct-a', mf: 'acct-a', mt: mA.t, e: '🎉', on: true, t: Date.now() + 50 });
+  await tick(60);
+  assert.equal(H.threadWith('acct-b', a.save)[0].rx.some((x) => x.e === '🎉' && x.n === 1 && !x.mine), true);
+  assert.equal(a.toasts.length, toastsA, 'no toast for an 이모티콘');
+  assert.equal(H.hubState(a.save).unread.total, NOTICES.length);
+
+  // B takes the 👍 off: the newest item of (account, message, 이모티콘) decides
+  H.resetHub(); H.startHub(b); await tick(60);
+  // (the 🎉 above was written into A's box alone, as a forged half would be: B's own box has no copy of it)
+  assert.deepEqual(H.threadWith('acct-a', b.save)[0].rx.map((x) => [x.e, x.n, x.mine]), [['👍', 2, true], ['🔥', 1, true]]);
+  await tick(280);
+  assert.deepEqual(await H.toggleReaction(b, 'acct-a', H.threadWith('acct-a', b.save)[0], '👍'), { ok: true, text: '', on: false });
+  await tick(80);
+  assert.deepEqual(H.threadWith('acct-a', b.save)[0].rx.map((x) => [x.e, x.n, x.mine]), [['👍', 1, false], ['🔥', 1, true]]);
+  // B's box: the 👍 "on" that was replaced is deleted; then the lone "off" too
+  await tick(120);
+  assert.deepEqual(boxOf(fake, 'acct-b').filter((x) => x.k === 'rx' && x.from === 'acct-b' && x.e === '👍'), [], 'nothing is left of my 👍 in my own box');
+  // A's box: the same housekeeping when A's game runs
+  H.resetHub(); H.startHub(a); await tick(120);
+  assert.deepEqual(H.threadWith('acct-b', a.save)[0].rx.map((x) => [x.e, x.n, x.mine]), [['👍', 1, true], ['🔥', 1, false], ['🎉', 1, false]]);
+  await tick(120);
+  assert.deepEqual(boxOf(fake, 'acct-a').filter((x) => x.k === 'rx' && x.from === 'acct-b' && x.e === '👍'), [], 'B\'s 👍 on and off are both gone from A\'s box');
+  // an 이모티콘 on a message that is not in my box (any more) goes too; one from a stranger is never shown
+  await fake.forViewer('acct-b', { level: 'interact' }).doc('inbox/acct-a/items/bbbbbbbbbb10').set({ k: 'rx', from: 'acct-b', peer: 'acct-a', mf: 'acct-a', mt: 4242, e: '👍', on: true, t: Date.now() + 80 });
+  await fake.forViewer('acct-s', { level: 'interact' }).doc('inbox/acct-a/items/ssssssssss10').set({ k: 'rx', from: 'acct-s', peer: 'acct-a', mf: 'acct-a', mt: mA.t, e: '😂', on: true, t: Date.now() + 90 });
+  await tick(120);
+  assert.equal(fake.peek('inbox/acct-a/items/bbbbbbbbbb10'), undefined, 'the orphan was deleted');
+  assert.equal(H.threadWith('acct-b', a.save)[0].rx.some((x) => x.e === '😂'), false, 'a stranger\'s 이모티콘 is not counted');
+
+  // 대화 지우기 takes the 이모티콘 of that talk out of my box with it
+  const r = await H.deleteThread(a, 'acct-b');
+  assert.equal(r.ok, true);
+  await tick(80);
+  assert.deepEqual(boxOf(fake, 'acct-a').filter((x) => (x.k === 'msg' || x.k === 'rx') && (x.from === 'acct-b' || x.peer === 'acct-b')), []);
+  assert.deepEqual(H.threadWith('acct-b', a.save), []);
+  assert.ok(boxOf(fake, 'acct-b').some((x) => x.k === 'msg'), 'the other side keeps its talk');
+  H.resetHub();
+});
+
+test('답글: the line carries the message it answers and its start; only a message of that chat can be answered', async () => {
+  const fake = createFakeDb({ start: Date.now() });
+  const a = game(fake, 'acct-a', '가람');
+  const b = game(fake, 'acct-b', '나래');
+  L.addFriend(a.save, 'acct-b', '나래', 1);
+  L.addFriend(b.save, 'acct-a', '가람', 1);
+  H.resetHub(); H.startHub(a); await tick();
+  const long = `결승 몇 시야? ${'가'.repeat(100)}`;
+  assert.equal((await H.sendChat(a, 'acct-b', long)).ok, true);
+  await tick(60);
+  // B answers it
+  H.resetHub(); H.startHub(b); await tick(60);
+  const first = H.threadWith('acct-a', b.save)[0];
+  assert.equal('re' in first, false);
+  assert.deepEqual(await H.sendChat(b, 'acct-a', '8시!', { re: first }), { ok: true, text: '' });
+  await tick(450);
+  // a quote of a message that is not in this chat is left out
+  assert.equal((await H.sendChat(b, 'acct-a', '그냥 말', { re: { from: 'acct-a', t: 777, text: '없는 말' } })).ok, true);
+  await tick(60);
+  const mine = H.threadWith('acct-a', b.save);
+  assert.deepEqual(mine.map((m) => [m.mine, m.text, m.re ? [m.re.from, m.re.t, m.re.text] : null]), [
+    [false, long, null],
+    [true, '8시!', ['acct-a', first.t, Array.from(long).slice(0, I.REPLY_MAX).join('')]],
+    [true, '그냥 말', null],
+  ]);
+  const stored = boxOf(fake, 'acct-a').find((x) => x.k === 'msg' && x.text === '8시!');
+  assert.deepEqual(stored.re, { f: 'acct-a', t: first.t, x: Array.from(long).slice(0, I.REPLY_MAX).join('') }, 'what is stored');
+  // A reads the answer with its quote; the quote points at A's own message
+  H.resetHub(); H.startHub(a); await tick(60);
+  const seenA = H.threadWith('acct-b', a.save);
+  assert.equal(seenA[1].text, '8시!');
+  assert.deepEqual(seenA[1].re, { from: 'acct-a', t: seenA[0].t, text: Array.from(long).slice(0, I.REPLY_MAX).join('') });
+  assert.equal(I.messageKey(seenA[1].re.from, seenA[1].re.t), seenA[0].key, 'the quote names the message both sides have');
+  assert.equal(H.hubState(a.save).unread.chats, 2, 'a 답글 is a message like any other');
+  // a forged quote that names somebody outside the chat is dropped when read
+  await fake.forViewer('acct-b', { level: 'interact' }).doc('inbox/acct-a/items/bbbbbbbbbb20').set({ k: 'msg', from: 'acct-b', peer: 'acct-a', text: '속임', t: Date.now() + 500, re: { f: 'acct-x', t: 5, x: '남의 말' } });
+  await tick(60);
+  const forged = H.threadWith('acct-b', a.save).find((m) => m.text === '속임');
+  assert.ok(forged && !('re' in forged));
+  H.resetHub();
+});
+
+test('배경음: starts when the page opens (a refusing browser at the first press), follows the setting and the tab, gives up when there is no file', async () => {
   const mkWin = ({ fail = null, protocol = 'https:' } = {}) => {
     const listeners = {};
     const made = [];
@@ -327,8 +493,7 @@ test('배경음: starts after the first touch, follows the setting and the tab, 
   let on = true;
   const x = mkWin();
   const b = startBgm({ win: x.win, wanted: () => on });
-  b.sync();
-  assert.equal(x.made.length, 0, 'nothing before the player touched the page');
+  assert.equal(b.state(), 'playing', 'tried at once when the page opens (2026-12-20), before any press');
   x.listeners.pointerdown();
   assert.equal(b.state(), 'playing');
   assert.deepEqual([x.made[0].loop, x.made[0].src, x.made[0].volume], [true, 'bgm.mp3', BGM_VOLUME]);
