@@ -20950,7 +20950,7 @@ __def("./version.js", function () {
 'use strict';
 // version.js - written by tools/stamp-version.mjs; do not edit by hand. The version of the files in game/
 // (update.js compares it with version.json on the server).
-const VERSION = 'd98b2def833a';
+const VERSION = 'b0e7845c95f8';
 
 return { VERSION };
 });
@@ -27391,6 +27391,7 @@ const L = __req("./logic.js");
 const G = __req("./league.js");
 const { LEAGUES, CUP_ROUNDS, PROMO_SHIELD } = __req("./league-data.js");
 const { friendLabel } = __req("./hub.js");
+const { onlineState } = __req("./profile.js");
 const { esc, fmt, coinHTML, miniCardHTML } = __req("./components.js");
 const { emblemSVG, icon, leagueBadgeSVG, stadiumArtSVG, goalSceneSVG, GOAL_GEOM, packArtSVG } = __req("./art.js");
 const { buildScenes, mountHighlight } = __req("./highlight.js");
@@ -27622,7 +27623,7 @@ function duelHTML(offer, hasTeam, half, loading) {
   else go = `<button type="button" id="st-duel-go" class="btn btn-primary st-go" data-act="duel">${ic('play', 18)}<span>상대 찾기</span></button>`;
   return `<article class="st-cup st-on st-duel" aria-label="온라인 대전">
     <header class="st-cup-head"><span aria-hidden="true">${ic('ball', 30)}</span><h3>온라인 대전</h3><span class="st-cup-fee">입장료 없음</span></header>
-    <p class="st-card-lg">내 경기력과 비슷한 다른 플레이어의 베스트 XI와 한 경기${half ? ' · 베스트 XI라서 보상과 트로피가 절반' : ''}</p>
+    <p class="st-card-lg">지금 접속 중인 플레이어 가운데 내 경기력과 비슷한 상대의 베스트 XI와 한 경기${half ? ' · 베스트 XI라서 보상과 트로피가 절반' : ''}</p>
     <dl class="st-kv">
       <div><dt>승리</dt><dd>${coinHTML(offer.coins)}<i class="st-plus" aria-hidden="true">+</i>${trophyHTML(offer.trophies)}</dd></div>
       <div><dt>무승부</dt><dd>그대로</dd></div>
@@ -28114,13 +28115,20 @@ class Screen {
         if (!this.res) this.draw();
         return;
       }
-      const rival = G.duelRival(pool, cur.power, Math.random);
+      // only accounts that are in the game right now (the user's "진짜 상대도 나도 온라인 일때만 되게", 2026-12-20):
+      // a profile written in the last minutes (profile.onlineState). I am online by reading the store at all.
+      const online = pool.filter((p) => onlineState(p, Date.now()).online);
+      const rival = G.duelRival(online, cur.power, Math.random);
       if (!this.res) this.draw();
-      if (!rival) { this.sfx('error'); app.toast('대전할 다른 플레이어의 베스트 XI가 아직 없어요', { kind: 'bad' }); return; }
+      if (!rival) {
+        this.sfx('error');
+        app.toast(G.duelRival(pool, cur.power, Math.random) ? '지금 접속 중인 상대가 없어요. 잠시 뒤에 다시 찾아 주세요' : '대전할 다른 플레이어의 베스트 XI가 아직 없어요', { kind: 'bad' });
+        return;
+      }
       const offer = G.duelOffer(!!cur.bestxi);
       const ok = await app.confirm({
         title: `${rival.name} 님과 대전할까요?`,
-        text: `상대 베스트 XI 경기력 ${fmt(rival.power)}, 내 팀 경기력 ${fmt(cur.power)}. 이기면 코인 ${fmt(offer.coins)}과 트로피 ${fmt(offer.trophies)}, 지면 트로피 ${fmt(offer.lose)}을 잃어요. ${cur.bestxi ? '베스트 XI라서 보상과 트로피가 절반이에요.' : '이 팀의 출전은 한 번이에요.'}`,
+        text: `지금 접속 중인 상대예요. 상대 베스트 XI 경기력 ${fmt(rival.power)}, 내 팀 경기력 ${fmt(cur.power)}. 이기면 코인 ${fmt(offer.coins)}과 트로피 ${fmt(offer.trophies)}, 지면 트로피 ${fmt(offer.lose)}을 잃어요. ${cur.bestxi ? '베스트 XI라서 보상과 트로피가 절반이에요.' : '이 팀의 출전은 한 번이에요.'}`,
         ok: '대전', cancel: '취소',
       });
       if (!ok || !this.root.isConnected || this.dead) return;

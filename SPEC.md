@@ -846,6 +846,10 @@ The user's words: "이거 더 크세\" (on a screenshot of the 2D pitch) · "그
   half a minute; a tab that is hidden takes its heartbeat away at once and writes again when shown; on the Firebase
   store every device stamps and compares with the store's own clock (`db.now()`), so a device with a wrong clock counts
   like the others. It still counts open browsers of one store: the claude.ai page and the GitHub page count separately.
+- **온라인 대전 only against accounts that are there now** (the user's "온라인 대전에서는 진짜 상대도 나도 온라인 일때만 되게"):
+  the rival is drawn only from profiles that `profile.onlineState` calls 접속 중 (written in the last five minutes);
+  with none, "지금 접속 중인 상대가 없어요. 잠시 뒤에 다시 찾아 주세요" and nothing starts. The match is still played by the two
+  teams in the player's own browser; controlling the players by hand, asked for in the same message, is not built.
 - **친구 접속 표시** (the user's "그리고 친구 온라인 표시도"): while its tab is shown, an open game writes its own profile
   again every `profile.SEEN_BEAT_MS` (2 minutes), so the profile's `t` says when the account was last there. A friend
   row shows `profile.onlineState(profile, now)`: a green dot and "접속 중" for a profile written in the last

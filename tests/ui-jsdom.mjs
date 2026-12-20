@@ -1262,6 +1262,30 @@ check('채팅의 이모티콘과 답글: a + beside each message opens the row; 
   t.close();
 });
 
+check('온라인 대전은 접속 중인 상대와만: a rival whose profile is old is not offered', async () => {
+  const { createFakeDb } = await import(join(ROOT, 'tests/fake-db.js'));
+  const P = await import(join(ROOT, 'game/profile.js'));
+  const fake = createFakeDb({ start: Date.now() });
+  const other = L.newSave(0);
+  finish(other, 'KLB', 1000);
+  L.setProfileName(other, '선수0');
+  fake.put('profiles/acct-0', P.buildProfile(other, 'acct-0', Date.now() - 20 * 60000));   // last there 20 minutes ago
+  const save = L.newSave(0);
+  finish(save, 'KH01', 2000);
+  const user = { id: async () => 'acct-me', can: async () => true, profiles: async () => ({}) };
+  const mine = fake.forViewer('acct-me', { level: 'interact' });
+  const t = await boot(save, { claude: { use: async (n) => (n === 'db' ? mine : n === 'user' ? user : null) } });
+  await sleep(300);
+  t.click('#tile-online'); await sleep(150);
+  assert.match(t.$('.st-duel').textContent, /지금 접속 중인 플레이어/);
+  t.click('#st-duel-go'); await sleep(500);
+  assert.equal(t.d.querySelector('dialog[open]'), null, 'no rival is offered');
+  assert.match(t.d.body.textContent, /지금 접속 중인 상대가 없어요/);
+  assert.equal(t.stored().league.log.length, 0);
+  assert.deepEqual(t.errors, []);
+  t.close();
+});
+
 let failed = 0;
 for (const [name, fn] of checks) {
   try { await fn(); console.log('ok   ' + name); } catch (e) { failed += 1; console.log('FAIL ' + name + '\n' + (e && e.stack ? e.stack.split('\n').slice(0, 8).join('\n') : e)); }
