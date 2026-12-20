@@ -10433,7 +10433,9 @@ const ACHIEVEMENT_DEFS = [
   { id: 'bx105', text: '베스트 XI 평점 105 달성', target: 105, rewardItems: { pick: 1 } },
   { id: 'bx110', text: '베스트 XI 평점 110 달성', target: 110, rewardItems: { mom: 3 } },
   { id: 'bx115', text: '베스트 XI 평점 115 달성', target: 115, rewardItems: { pick: 2 } },
-  { id: 'bx119', text: '베스트 XI 평점 119 달성', target: 119, rewardItems: { pick: 3 }, rewardTitle: '정점의 감독' },
+  // the last goal was 119 until 2026-12-20: with the stars on one copy only (DEC-0018) the strongest 베스트 XI is 117,
+  // and the user chose "117로 낮추기". The id stays bx119, so a claim in an older save is still this goal's.
+  { id: 'bx119', text: '베스트 XI 평점 117 달성', target: 117, rewardItems: { pick: 3 }, rewardTitle: '정점의 감독' },
 ];
 
 /** The reward fields of a def: { reward (coins), rewardItems: { mom, pick }, rewardTitle, rewardText }. */

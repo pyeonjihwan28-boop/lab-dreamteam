@@ -547,8 +547,9 @@ changes it at once and an older save is put right when it loads; `bestXIView` ra
 formation (`autoBestXIPreview` / `setAutoBestXIFormation`); a player on the pitch opens its card detail (강화), there
 is no swap dialog. Everything below about swapping by hand and `replaceBestXI` / `bestXIFormationPreview` /
 `setBestXIFormation` describes the older rules; those functions stay in logic.js for their tests and are no longer
-called by the game. With every card at ★5 and copies to spare the strongest 베스트 XI is now 117 (3-1-2; was 121): the goal
-at 119 was set under the older rule and cannot be reached until the user retunes it (open).
+called by the game. With every card at ★5 and copies to spare the strongest 베스트 XI is now 117 (3-1-2; was 121): so the user
+lowered the last goal from 119 to 117 on 2026-12-20 ("117로 낮추기"; the achievement keeps its id `bx119`, its title
+and its 카드 선택권 3장). Where the text below says 119, read 117.
 
 - `save.bestXI = { formation, slots[7], at }`: the highest-rated team among every draft so far (any
   formation). `finishDraft` replaces it when the new team's rating is strictly higher than the

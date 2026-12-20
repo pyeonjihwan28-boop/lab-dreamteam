@@ -62,7 +62,7 @@ const BX_NEW = [
   ['bx105', 105, { mom: 0, pick: 1 }, '', '카드 선택권 1장'],
   ['bx110', 110, { mom: 3, pick: 0 }, '', 'MOM 티켓 3장'],
   ['bx115', 115, { mom: 0, pick: 2 }, '', '카드 선택권 2장'],
-  ['bx119', 119, { mom: 0, pick: 3 }, '정점의 감독', '카드 선택권 3장 · 칭호 정점의 감독'],
+  ['bx119', 117, { mom: 0, pick: 3 }, '정점의 감독', '카드 선택권 3장 · 칭호 정점의 감독'],   // 119 until 2026-12-20 (DEC-0018: the user's "117로 낮추기"); the id is kept
 ];
 /** What claimAchievement returns for a reached, unclaimed achievement row `x` (its reward fields). */
 const claimOk = (x) => ({ ok: true, reward: x.reward, rewardItems: x.rewardItems, rewardTitle: x.rewardTitle, rewardText: x.rewardText });
@@ -3114,7 +3114,7 @@ function formationModel(save, formation) {
 }
 
 test('DEC-0014 베스트 XI goals 97 · 100 · 105 · 110 · 115 · 119: the decided item / title rewards, exact thresholds (stars count), claimed once into inv / titles, titleOf, the next-goal row', () => {
-  assert.deepEqual(L.BEST_XI_GOAL_IDS.map((id) => GOAL_TARGET[id]), [85, 90, 95, 97, 100, 105, 110, 115, 119]);
+  assert.deepEqual(L.BEST_XI_GOAL_IDS.map((id) => GOAL_TARGET[id]), [85, 90, 95, 97, 100, 105, 110, 115, 117]);
   // the rows as decided: coins up to 95 (unchanged), then MOM 티켓 / 카드 선택권, and the title 정점의 감독 at 119
   const rows = L.bestXIGoals(L.newSave()).goals;
   assert.deepEqual(rows.map((x) => [x.id, x.text, x.target, x.reward, x.rewardItems, x.rewardTitle, x.rewardText]), [
@@ -5734,6 +5734,14 @@ test('자동 베스트 XI: the strongest lineup of the 도감, a card id once pe
   assert.equal(L.syncBestXI(all).changed, false);
   assert.deepEqual(L.autoBestXIPreview(all, 'zz'), { ok: false, formation: null, slots: null, stats: null, reason: '없는 포메이션이에요' });
   assert.equal(L.autoBestXIPreview(s0, '231').reason, '아직 베스트 XI가 없어요. 드래프트를 먼저 완성해 주세요.');
+  // the last goal (117 since 2026-12-20) can be reached under this rule: every card at ★5, copies to spare
+  const top = L.newSave();
+  for (const c of db.cards) { L.addCopy(top, c.id); top.copies[c.id] = 7; top.enh[c.id] = L.ENH_MAX; }
+  const peak = Math.max(...D.FORMATION_IDS.map((fid) => L.autoXIStats(top, fid, L.autoBestXISlots(top, fid)).rating));
+  const lastGoal = L.ACHIEVEMENT_DEFS.find((x) => x.id === 'bx119');
+  assert.equal(lastGoal.target, 117); assert.equal(lastGoal.text, '베스트 XI 평점 117 달성');
+  assert.ok(peak >= lastGoal.target, `the strongest automatic 베스트 XI rates ${peak}`);
+  assert.equal(Math.max(...L.ACHIEVEMENT_DEFS.filter((x) => L.BEST_XI_GOAL_IDS.includes(x.id)).map((x) => x.target)), 117, 'no goal above the peak');
   // a synced save round-trips byte for byte, with its mark; a save without the mark gets none
   const stored = JSON.stringify(all);
   assert.equal(JSON.stringify(L.migrate(JSON.parse(stored))), stored);
