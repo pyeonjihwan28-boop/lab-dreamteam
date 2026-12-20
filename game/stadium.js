@@ -26,6 +26,7 @@ import { onlineState } from './profile.js';
 import { esc, fmt, coinHTML, miniCardHTML } from './components.js';
 import { emblemSVG, icon, leagueBadgeSVG, stadiumArtSVG, goalSceneSVG, GOAL_GEOM, packArtSVG } from './art.js';
 import { buildScenes, mountHighlight } from './highlight.js';
+import { inviteDuel } from './live.js';
 
 const TABS = [
   { id: 'stadium', name: '경기장' },
@@ -254,7 +255,7 @@ function duelHTML(offer, hasTeam, half, loading) {
   else go = `<button type="button" id="st-duel-go" class="btn btn-primary st-go" data-act="duel">${ic('play', 18)}<span>상대 찾기</span></button>`;
   return `<article class="st-cup st-on st-duel" aria-label="온라인 대전">
     <header class="st-cup-head"><span aria-hidden="true">${ic('ball', 30)}</span><h3>온라인 대전</h3><span class="st-cup-fee">입장료 없음</span></header>
-    <p class="st-card-lg">지금 접속 중인 플레이어 가운데 내 경기력과 비슷한 상대의 베스트 XI와 한 경기${half ? ' · 베스트 XI라서 보상과 트로피가 절반' : ''}</p>
+    <p class="st-card-lg">지금 접속 중인 플레이어 가운데 내 경기력과 비슷한 상대와 한 경기 · 두 사람이 선수를 직접 조작하는 실시간 경기${half ? ' · 베스트 XI라서 보상과 트로피가 절반' : ''}</p>
     <dl class="st-kv">
       <div><dt>승리</dt><dd>${coinHTML(offer.coins)}<i class="st-plus" aria-hidden="true">+</i>${trophyHTML(offer.trophies)}</dd></div>
       <div><dt>무승부</dt><dd>그대로</dd></div>
@@ -436,6 +437,8 @@ class Screen {
     this.duelLoading = false; // 온라인 대전: a rival is being looked for
     this.hl = null;           // the 주요 장면 player of the match on screen (highlight.js)
     this.hlRun = 0;           // counts reveals: an older reveal's awaits end when it changed
+    // a hand-played 온라인 대전 that has just ended (live.js): its settled result, shown without a reveal
+    if (params.shown && params.shown.ok && params.shown.match) { this.res = params.shown; this.revealed = true; this.dirty = true; }
     root.classList.add('st-view');
     root.onclick = (e) => this.onClick(e);
     root.onchange = (e) => this.onChange(e);
@@ -759,10 +762,23 @@ class Screen {
       const offer = G.duelOffer(!!cur.bestxi);
       const ok = await app.confirm({
         title: `${rival.name} 님과 대전할까요?`,
-        text: `지금 접속 중인 상대예요. 상대 베스트 XI 경기력 ${fmt(rival.power)}, 내 팀 경기력 ${fmt(cur.power)}. 이기면 코인 ${fmt(offer.coins)}과 트로피 ${fmt(offer.trophies)}, 지면 트로피 ${fmt(offer.lose)}을 잃어요. ${cur.bestxi ? '베스트 XI라서 보상과 트로피가 절반이에요.' : '이 팀의 출전은 한 번이에요.'}`,
-        ok: '대전', cancel: '취소',
+        text: `두 사람이 선수를 직접 조작하는 실시간 경기예요. 지금 접속 중인 상대에게 신청을 보내고, 상대가 수락하면 시작해요. 상대 경기력 ${fmt(rival.power)}, 내 팀 경기력 ${fmt(cur.power)}. 이기면 코인 ${fmt(offer.coins)}과 트로피 ${fmt(offer.trophies)}, 지면 트로피 ${fmt(offer.lose)}을 잃어요. 경기 중에 나가면 패배예요. ${cur.bestxi ? '베스트 XI라서 보상과 트로피가 절반이에요.' : '이 팀의 출전은 한 번이에요.'}`,
+        ok: '신청', cancel: '취소',
       });
       if (!ok || !this.root.isConnected || this.dead) return;
+      // the hand-played match (the user's "직접 캐릭터 컨트롤 하게 … 두 사람이 동시에 조작", 2026-12-20): live.js asks the
+      // rival and, once the two browsers are connected, goes to the match; its result comes back as params.shown
+      const live = await inviteDuel(app, { rival, at: cur.at });
+      if (live.ok || !this.root.isConnected || this.dead) return;
+      if (live.reason !== 'nolink') { if (!this.res) this.draw(); return; }
+      // no direct line between the two browsers (a network that does not let one through): the match can still
+      // be played the old way, by the game itself against the rival's 베스트 XI
+      const auto = await app.confirm({
+        title: '직접 연결하지 못했어요',
+        text: '두 브라우저를 바로 잇는 길이 없어서 직접 조작하는 경기는 할 수 없어요. 대신 자동으로 진행되는 경기로 대전할까요? 보상과 트로피는 같아요.',
+        ok: '자동 경기로 대전', cancel: '그만두기',
+      });
+      if (!auto || !this.root.isConnected || this.dead) return;
       const res = G.playDuel(app.save, cur.at, rival, Math.random, app.now());
       if (!res.ok) { this.sfx('error'); app.toast(res.reason, { kind: 'bad' }); if (!this.res) this.draw(); return; }
       this.show(res);
@@ -1109,6 +1125,8 @@ class Screen {
       rows.push(`<li><span>트로피</span><b class="num ${r.trophies > 0 ? 'is-up' : r.trophies < 0 ? 'is-down' : ''}">${esc(signed(r.trophies))}</b></li>`);
       if (r.result === 'D' && !r.duel) rows.push('<li class="is-note"><span>입장료를 돌려받았어요</span></li>');
       if (r.result === 'D' && r.duel) rows.push('<li class="is-note"><span>비겨서 코인과 트로피는 그대로예요</span></li>');
+      if (r.forfeit === 'win') rows.push('<li class="is-note"><span>상대가 경기를 나가서 승리로 기록됐어요</span></li>');
+      if (r.forfeit === 'loss') rows.push('<li class="is-note"><span>경기를 중간에 나가서 패배로 기록됐어요</span></li>');
       if (r.half && r.result === 'W') rows.push('<li class="is-note"><span>베스트 XI로 출전해서 상금과 트로피를 절반만 받았어요</span></li>');
       if (r.pack && r.pack.got) rows.push(`<li><span>승리 팩</span><b>${esc(r.pack.name)} <small class="st-pack-wait">${esc(r.pack.wait)} 뒤에 열려요</small></b></li>`);
       else if (r.pack && r.pack.full) rows.push('<li class="is-note"><span>팩 보관함이 꽉 차서 승리 팩을 받지 못했어요. 로비에서 팩을 열어 칸을 비워 주세요</span></li>');

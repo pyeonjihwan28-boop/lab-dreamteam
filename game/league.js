@@ -10,7 +10,7 @@
 // prize, 트로피, league, log): the screen commits first and only then shows the match, so closing or
 // reloading the page can never undo a loss.
 
-import { LAB, FORMATIONS, buildDB, hashStr, mulberry32 } from './data.js';
+import { LAB, FORMATIONS, buildDB, hashStr, mulberry32, OVR_MAX } from './data.js';
 import * as L from './logic.js';
 import { dreamTeam, squadTeam, simulateMatch } from './sim.js';
 import { LEAGUES, LEAGUE_MAX, RELEGATION_SHARE, PROMO_SHIELD, STADIUMS, SPECIALS, SPECIAL_DAYS, CUPS, CUP_ROUNDS, CUP_REFRESH_SHARE, LOG_MAX, USED_MAX, newLeague, PACK_SLOTS, PACK_WAIT_MIN, ONLINE, DUEL, ONLINE_SEATS } from './league-data.js';
@@ -1004,18 +1004,23 @@ export function duelOffer(half = false) {
  */
 export function playDuel(save, at, rival, rng = Math.random, now) {
   if (!isObj(save)) return { ok: false, reason: '저장 데이터가 없어요' };
-  const g = lg(save);
   if (pkOf(save)) return { ok: false, reason: PK_PENDING };
   const t = findTeam(save, at);
   if (!t) return { ok: false, reason: '출전할 팀이 없어요. 드래프트를 먼저 마쳐 주세요' };
   if (t.used) return { ok: false, reason: '이 팀은 이미 출전했어요' };
   const x = isObj(rival) ? xiTeam(rival.xi) : null;
   if (!x) return { ok: false, reason: '상대의 베스트 XI가 아직 없어요' };
-  const half = !!t.bestxi;
-  const offer = duelOffer(half);
   const mine = teamPower(save, t.formation, t.ids);
   const m = simulateMatch(mine.team, x.team, newSeed(rng), { ko: false });
-  const result = m.winner === 'DT' ? 'W' : m.winner === 'OP' ? 'L' : 'D';
+  return settleDuel(save, { t, mine, pm: publicMatch(m), rival, oppPlayers: x.team.players, oppPower: x.power }, now);
+}
+
+/** An 온라인 대전 with its score known: coins, 트로피, the log; the result in playStadium's shape. */
+function settleDuel(save, { t, mine, pm, rival, oppPlayers, oppPower }, now) {
+  const g = lg(save);
+  const half = !!t.bestxi;
+  const offer = duelOffer(half);
+  const result = pm.winner === 'DT' ? 'W' : pm.winner === 'OP' ? 'L' : 'D';
   const before = leagueInfo(save);
   let coins = 0, trophies = 0, promoted = 0;
   g.stat.p += 1;
@@ -1036,17 +1041,101 @@ export function playDuel(save, at, rival, rng = Math.random, now) {
     g.stat.d += 1;
   }
   if (!half) markUsed(g, t.at);
-  const pm = publicMatch(m);
   pushLog(g, { t: toDate(now).getTime(), k: 'd', id: DUEL.id, opp: '', r: result, gf: pm.gf, ga: pm.ga, pk: null, dc: coins, dt: trophies });
   L.noteLeagueMatch(save, result === 'W', now);
   const name = L.cleanName(rival.name) || '플레이어';
   return {
     ok: true, kind: 'd', duel: true, def: DUEL, twist: '',
     team: { at: t.at, formation: t.formation, ids: t.ids.slice(), power: mine.power, stars: mine.stars, players: mine.team.players },
-    opp: oppOut({ team: x.team, player: true, uid: typeof rival.uid === 'string' ? rival.uid : '', squad: '', lab: '', short: name, label: '베스트 XI', power: x.power }),
+    opp: oppOut({ team: { players: oppPlayers }, player: true, uid: typeof rival.uid === 'string' ? rival.uid : '', squad: '', lab: '', short: name, label: '베스트 XI', power: oppPower }),
     match: pm, result, fee: 0, coins, trophies, half, prize: offer.coins,
     before, after: leagueInfo(save), promoted, relegated: false, shieldUsed: false, pack: null,
   };
+}
+
+/* ----- the hand-played 온라인 대전 (live-sim.js, live-net.js; the user's "두 사람이 동시에 조작", 2026-12-20) ----- */
+
+/**
+ * The team `at` as it goes into a hand-played 온라인 대전, without changing anything:
+ * { ok: true, half, offer, team: { at, formation, ids, power, stars, players } } or { ok: false, reason } (the waiting
+ * shootout · no team · a team that already played · a match that has kicked off and is not settled).
+ */
+export function liveDuelTeam(save, at) {
+  if (!isObj(save)) return { ok: false, reason: '저장 데이터가 없어요' };
+  const g = lg(save);
+  if (pkOf(save)) return { ok: false, reason: PK_PENDING };
+  if (g.dl) return { ok: false, reason: '끝나지 않은 온라인 대전이 있어요' };
+  const t = findTeam(save, at);
+  if (!t) return { ok: false, reason: '출전할 팀이 없어요. 드래프트를 먼저 마쳐 주세요' };
+  if (t.used) return { ok: false, reason: '이 팀은 이미 출전했어요' };
+  const mine = teamPower(save, t.formation, t.ids);
+  const half = !!t.bestxi;
+  return { ok: true, half, offer: duelOffer(half), team: { at: t.at, formation: t.formation, ids: t.ids.slice(), power: mine.power, stars: mine.stars, players: mine.team.players } };
+}
+
+/**
+ * Kick-off of a hand-played 온라인 대전: from now on the match counts. It is noted in the save (league.dl), so a
+ * player who closes the game in the middle finds it settled as a defeat the next time (forfeitLiveDuel).
+ */
+export function startLiveDuel(save, at, now) {
+  const r = liveDuelTeam(save, at);
+  if (!r.ok) return r;
+  lg(save).dl = { t: toDate(now).getTime(), at: r.team.at };
+  return r;
+}
+
+/** The hand-played 온라인 대전 that has kicked off and is not settled: { t, at } or null. */
+export function liveDuelPending(save) {
+  const g = isObj(save) ? lg(save) : null;
+  return g && g.dl ? { t: g.dl.t, at: g.dl.at } : null;
+}
+
+const LIVE_SCORE_MAX = 30;
+/**
+ * Full time (or the end by other means) of the hand-played 온라인 대전 that startLiveDuel noted.
+ * rival = { uid, name, power, players: [{ id, name, pos, ovr }] } (what the other browser said of itself),
+ * live = { gf, ga, scorers: [{ team: 'DT' | 'OP', id, name, minute }] } (live-sim liveResult for my side),
+ * forfeit = '' | 'win' (the other left: I win, 3:0 at least) | 'loss' (I left: I lose, 0:3 at least).
+ * playDuel's result shape with live: true and forfeit; { ok: false } when no such match is noted.
+ */
+export function finishLiveDuel(save, rival, live, forfeit = '', now) {
+  if (!isObj(save)) return { ok: false, reason: '저장 데이터가 없어요' };
+  const g = lg(save);
+  const dl = g.dl;
+  if (!dl) return { ok: false, reason: '진행 중인 온라인 대전이 없어요' };
+  g.dl = null;
+  const t = findTeam(save, dl.at);
+  if (!t) return { ok: false, reason: '출전한 팀을 찾을 수 없어요' };
+  const n = (v) => Math.max(0, Math.min(LIVE_SCORE_MAX, Math.floor(Number(v)) || 0));
+  let gf = n(isObj(live) ? live.gf : 0), ga = n(isObj(live) ? live.ga : 0);
+  if (forfeit === 'win' && gf <= ga) gf = Math.max(3, ga + 1);
+  if (forfeit === 'loss' && ga <= gf) ga = Math.max(3, gf + 1);
+  const scorers = (isObj(live) && Array.isArray(live.scorers) ? live.scorers : []).filter(isObj).slice(0, LIVE_SCORE_MAX * 2).map((s) => ({
+    team: s.team === 'OP' ? 'OP' : 'DT', id: typeof s.id === 'string' ? s.id : '', name: L.cleanName(s.name) || (s.name === '자책골' ? '자책골' : '선수'),
+    minute: Math.max(1, Math.min(90, Math.round(Number(s.minute)) || 1)),
+  }));
+  const r = isObj(rival) ? rival : {};
+  const oppPlayers = (Array.isArray(r.players) ? r.players : []).filter(isObj).slice(0, 7).map((p, i) => ({
+    id: typeof p.id === 'string' ? p.id : `x${i}`, person: '', name: L.cleanName(p.name) || `${i + 1}번`,
+    pos: ['GK', 'DF', 'MF', 'FW'].includes(p.pos) ? p.pos : 'MF', ovr: Math.max(1, Math.min(OVR_MAX, Math.round(Number(p.ovr)) || 70)), lab: '',
+  }));
+  const oppPower = oppPlayers.length ? Math.round(oppPlayers.reduce((a, p) => a + p.ovr, 0) / oppPlayers.length) : 0;
+  const mine = teamPower(save, t.formation, t.ids);
+  const pm = { gf, ga, pk: null, winner: gf > ga ? 'DT' : gf < ga ? 'OP' : null, scorers, mom: null };
+  const out = settleDuel(save, { t, mine, pm, rival: { uid: r.uid, name: r.name }, oppPlayers, oppPower }, now);
+  out.live = true;
+  out.forfeit = forfeit === 'win' || forfeit === 'loss' ? forfeit : '';
+  return out;
+}
+
+/**
+ * A hand-played 온라인 대전 that kicked off and was never settled (the game was closed in the middle): a 0:3 defeat.
+ * { ok: true, trophies (what was lost, 0 or less) } or { ok: false } when there is none.
+ */
+export function forfeitLiveDuel(save, now) {
+  if (!liveDuelPending(save)) return { ok: false };
+  const out = finishLiveDuel(save, { uid: '', name: '', players: [] }, { gf: 0, ga: 0, scorers: [] }, 'loss', now);
+  return out.ok ? { ok: true, trophies: out.trophies } : { ok: false };
 }
 
 /** A stored seat as a team: { team, player, uid, squad, lab, short, label, name, power } or null. */

@@ -1,0 +1,483 @@
+// live.js - the hand-played 온라인 대전 on screen (the user's "온라인 대전에서는 진짜 상대도 나도 온라인 일때만 되게하고
+// 직접 캐릭터 컨트롤 하게", then "두 사람이 동시에 조작", 2026-12-20).
+//
+//   startLive(app)                 once at start: listens to the 우편함 for invitations (hub.js onDuelLine) and shows them
+//   inviteDuel(app, { rival, at }) asks `rival` ({ uid, name, power }) for a match with my team `at`; shows the wait,
+//                                  goes to the match when the two browsers are connected. Resolves { ok } or
+//                                  { ok: false, reason } ('nolink' = no direct line between the two browsers)
+//   liveView                       the match: the whole pitch from above, the score, the clock, the controls
+//
+// The match itself is live-sim.js; who runs it and how it travels is live-net.js. This file draws the newest
+// pictures (a little behind, sliding from one to the next, so the screen is smooth although pictures come 15 or
+// 30 times a second) and reads the keyboard and the touch controls:
+//   move  방향키 or W A S D / the stick          패스·태클  J or Z / the 패스 button          슛·태클  K, X or space / the 슛 button
+// The match counts from the kick-off (league.startLiveDuel). Full time settles it (league.finishLiveDuel) and the
+// result shows on the 경기장 screen. Leaving in the middle is a defeat; the other player leaving is a win; a line
+// that breaks ends it at the score so far.
+// Every listener and timer ends in leave().
+
+import * as L from './logic.js';
+import * as G from './league.js';
+import { esc, fmt } from './components.js';
+import { icon } from './art.js';
+import { playerSVG, trimOf } from './highlight.js';
+import { onDuelLine, sendDuelLine } from './hub.js';
+import { createCalls, createSession } from './live-net.js';
+import { FIELD, N, mixSnap, minuteOf, liveResult, cleanLabel } from './live-sim.js';
+
+const ic = (name, size = 20) => icon(name, { size });
+const KITS = ['#ffffff', '#ff5a36'];
+const VIEW = { x: -5, y: -3, w: 115, h: 74 };
+const SPRITE = 0.85;                // the highlight's player drawing, at this size on the whole pitch
+const DELAY = { host: 45, guest: 120 };   // how far behind the newest picture the screen runs (ms)
+
+let calls = null;
+
+/* ------------------------------------------------------------------ asking and being asked */
+
+const FAIL_TEXT = {
+  send: '지금은 대전 신청을 보낼 수 없어요. 잠시 뒤에 다시 해 주세요',
+  declined: '상대가 대전을 거절했어요',
+  busy: '상대가 지금은 대전을 받을 수 없어요',
+  timeout: '상대가 응답하지 않았어요',
+  nolink: '두 브라우저를 직접 연결하지 못했어요',
+};
+
+export function startLive(app) {
+  if (calls) return;
+  // a match that kicked off and was never settled: the game was closed in the middle of it
+  try {
+    if (G.forfeitLiveDuel(app.save, app.now()).ok) {
+      app.commit();
+      app.toast('지난 온라인 대전을 중간에 나가서 패배로 기록됐어요', { kind: 'bad' });
+    }
+  } catch (err) { console.error('[live] forfeit', err); }
+  calls = createCalls({ send: (to, body) => sendDuelLine(to, body) });
+  onDuelLine((from, body) => calls.receive(from, body));
+  calls.onInvite = (inv) => { incoming(app, inv).catch((err) => { console.error('[live] invitation', err); try { inv.decline('busy'); } catch (e) { /* gone */ } }); };
+}
+
+async function incoming(app, inv) {
+  const hidden = typeof document !== 'undefined' && document.visibilityState === 'hidden';
+  const mine = G.liveDuelTeam(app.save, G.BESTXI_AT);
+  if (hidden || app.viewId === 'live' || !mine.ok) { inv.decline('busy'); return; }
+  const name = inv.name || '플레이어';
+  const text = `두 사람이 선수를 직접 조작하는 실시간 경기예요. 내 베스트 XI(경기력 ${fmt(mine.team.power)})로 뛰어요. 상대 경기력 ${fmt(inv.pw)}. 이기면 코인 ${fmt(mine.offer.coins)}과 트로피 ${fmt(mine.offer.trophies)}, 지면 트로피 ${fmt(mine.offer.lose)}을 잃어요. 경기 중에 나가면 패배예요.`;
+  const dlg = app.dialog({
+    title: `${name} 님의 온라인 대전 신청`,
+    body: `<p class="dlg-text">${esc(text)}</p>`,
+    actions: [{ label: '거절', kind: 'ghost', value: false }, { label: '수락', kind: 'primary', value: true }],
+  });
+  let gone = false;
+  inv.onGone(() => { gone = true; try { dlg.close(null); } catch (err) { /* closed */ } });
+  const timer = setTimeout(() => { try { dlg.close(null); } catch (err) { /* closed */ } }, 20000);
+  try { app.sfx('open'); } catch (err) { /* no sound */ }
+  const yes = await dlg;
+  clearTimeout(timer);
+  if (gone) { app.toast(`${name} 님이 신청을 취소했어요`, { kind: 'info', icon: 'info' }); return; }
+  if (yes !== true) { inv.decline(''); return; }
+  app.toast('상대와 연결하는 중이에요', { kind: 'info', icon: 'info' });
+  const r = await inv.accept();
+  if (!r.ok) { app.toast(r.reason === 'cancel' ? `${name} 님이 신청을 취소했어요` : FAIL_TEXT.nolink, { kind: 'bad' }); return; }
+  app.go('live', { link: r.link, role: 'guest', at: G.BESTXI_AT, rival: { uid: inv.from, name, power: inv.pw } });
+}
+
+export async function inviteDuel(app, { rival, at }) {
+  // a browser without WebRTC cannot open the line at all: no need to ask anybody
+  if (typeof globalThis.RTCPeerConnection !== 'function') return { ok: false, reason: 'nolink' };
+  if (!calls) startLive(app);
+  const mine = G.liveDuelTeam(app.save, at);
+  if (!mine.ok) { app.toast(mine.reason, { kind: 'bad' }); return { ok: false, reason: 'team' }; }
+  if (calls.busy()) { app.toast('다른 대전 신청이 진행 중이에요', { kind: 'bad' }); return { ok: false, reason: 'busy' }; }
+  const call = calls.invite(rival.uid, { name: L.profileName(app.save), pw: mine.team.power });
+  const dlg = app.dialog({
+    title: '상대의 응답을 기다리는 중',
+    body: `<p class="dlg-text">${esc(`${rival.name} 님에게 대전을 신청했어요. 상대가 수락하면 바로 경기가 시작돼요.`)}</p>`,
+    actions: [{ label: '신청 취소', kind: 'ghost', value: 'cancel' }],
+  });
+  let answered = false;
+  dlg.then(() => { if (!answered) call.cancel(); });
+  const r = await call.done;
+  answered = true;
+  try { dlg.close(null); } catch (err) { /* closed */ }
+  if (!r.ok) {
+    if (r.reason !== 'cancel' && r.reason !== 'nolink') { try { app.sfx('error'); } catch (err) { /* no sound */ } app.toast(FAIL_TEXT[r.reason] || FAIL_TEXT.nolink, { kind: 'bad' }); }
+    return { ok: false, reason: r.reason };
+  }
+  app.go('live', { link: r.link, role: 'host', at, rival: { uid: rival.uid, name: rival.name, power: rival.power } });
+  return { ok: true };
+}
+
+/* ------------------------------------------------------------------ the pitch */
+
+export function pitchSVG() {
+  const stripes = [];
+  for (let i = 0; i < 10; i++) stripes.push(`<rect x="${i * 10.5}" y="0" width="10.5" height="${FIELD.h}" fill="${i % 2 ? '#2b8e45' : '#25803d'}"/>`);
+  const goal = (x, dir) => `<g class="lv-goal"><path d="M${x} ${FIELD.gy0}H${x + dir * 2.6}V${FIELD.gy1}H${x}" fill="#0b1f12" fill-opacity=".55" stroke="#fff" stroke-opacity=".9" stroke-width=".4" stroke-linejoin="round"/><path d="M${x} ${FIELD.gy0}V${FIELD.gy1}" stroke="#fff" stroke-width=".9" stroke-linecap="round"/></g>`;
+  const box = (x, dir) => `<path d="M${x} ${FIELD.boxY0}H${x + dir * FIELD.boxX}V${FIELD.boxY1}H${x}"/><path d="M${x} 24.84H${x + dir * 5.5}V43.16H${x}"/>`;
+  const players = [];
+  for (let i = 0; i < N * 2; i++) {
+    const side = i < N ? 0 : 1;
+    const kit = KITS[side];
+    // the outer group is moved, the inner one turned: the shadow stays where the light puts it
+    players.push(`<g class="lv-p" data-i="${i}"><ellipse class="lv-p-sh" cx=".4" cy=".7" rx="${(2.6 * SPRITE).toFixed(2)}" ry="${(1.9 * SPRITE).toFixed(2)}" fill="#000" opacity=".3"/><g class="lv-p-in" transform="scale(${SPRITE})">${playerSVG({ key: `p${i}`, team: side ? 'def' : 'att', role: '' }, kit, trimOf(kit))}</g></g>`);
+  }
+  return `<svg class="lv-pitch" xmlns="http://www.w3.org/2000/svg" viewBox="${VIEW.x} ${VIEW.y} ${VIEW.w} ${VIEW.h}" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false">
+    <rect x="${VIEW.x}" y="${VIEW.y}" width="${VIEW.w}" height="${VIEW.h}" fill="#1b6a31"/>
+    <g>${stripes.join('')}</g>
+    <g fill="none" stroke="#f4fff6" stroke-opacity=".88" stroke-width=".45" stroke-linejoin="round">
+      <rect x="0" y="0" width="${FIELD.w}" height="${FIELD.h}"/>
+      <path d="M${FIELD.w / 2} 0V${FIELD.h}"/>
+      <circle cx="${FIELD.w / 2}" cy="${FIELD.h / 2}" r="9.15"/>
+      ${box(0, 1)}${box(FIELD.w, -1)}
+    </g>
+    <circle cx="${FIELD.w / 2}" cy="${FIELD.h / 2}" r=".7" fill="#f4fff6"/><circle cx="11" cy="${FIELD.h / 2}" r=".6" fill="#f4fff6"/><circle cx="${FIELD.w - 11}" cy="${FIELD.h / 2}" r=".6" fill="#f4fff6"/>
+    ${goal(0, -1)}${goal(FIELD.w, 1)}
+    <circle class="lv-ring" r="3" fill="none" stroke="#ffd23f" stroke-width=".5" stroke-dasharray="1.6 1" opacity="0"/>
+    <g class="lv-players">${players.join('')}</g>
+    <ellipse class="lv-ball-sh" rx="1" ry=".65" fill="#000" opacity=".4"/>
+    <g class="lv-ball"><circle r="1" fill="#fff" stroke="#121212" stroke-width=".25"/><path d="M0 -.53L.5 -.16L.31 .43H-.31L-.5 -.16Z" fill="#121212"/></g>
+  </svg>`;
+}
+
+/* ------------------------------------------------------------------ the screen */
+
+const KEY_DIR = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1], KeyA: [-1, 0], KeyD: [1, 0], KeyW: [0, -1], KeyS: [0, 1] };
+const KEY_A = ['KeyJ', 'KeyZ'];
+const KEY_B = ['KeyK', 'KeyX', 'Space'];
+
+class LiveScreen {
+  constructor(root, params, app) {
+    this.root = root;
+    this.app = app;
+    this.role = params.role === 'host' ? 'host' : 'guest';
+    this.me = this.role === 'host' ? 0 : 1;
+    this.at = params.at;
+    this.rival = { uid: String(params.rival.uid || ''), name: cleanLabel(params.rival.name, 16) || '플레이어', power: Number(params.rival.power) || 0 };
+    this.keys = new Set();
+    this.stick = { mx: 0, my: 0, id: null };
+    this.press = { a: 0, b: 0 };
+    this.snaps = [];          // [{ s, at }] the newest pictures
+    this.shown = null;
+    this.ang = new Array(N * 2).fill(0);
+    this.prev = null;
+    this.raf = 0;
+    this.timers = [];
+    this.started = false;
+    this.ended = false;
+    this.settled = false;
+    this.teams = null;
+    this.names = ['', ''];
+    this.lastEv = 0;
+    this.win = root.ownerDocument.defaultView || globalThis;
+    root.classList.add('lv-view');
+    const mine = G.liveDuelTeam(app.save, this.at);
+    this.mine = mine;
+    this.draw();
+    this.bind();
+    this.session = createSession({
+      role: this.role, link: params.link, name: L.profileName(app.save),
+      team: { name: L.profileName(app.save), formation: mine.team.formation, players: mine.team.players.map((p) => ({ id: p.id, name: p.name, pos: p.pos, ovr: p.ovr })) },
+      seconds: app.fast === true ? 4 : undefined,   // the play-through tests play a few seconds
+      onStart: (x) => this.onStart(x), onSnap: (s) => this.onSnap(s), onEnd: (r) => this.onEnd(r),
+    });
+  }
+
+  $(sel) { return this.root.querySelector(sel); }
+  sfx(name) { try { this.app.sfx(name); } catch (err) { /* no sound */ } }
+  later(fn, ms) { this.timers.push(setTimeout(fn, ms)); }
+
+  draw() {
+    const half = this.mine.half;
+    this.root.innerHTML = `<div class="wrap lv">
+      <header class="view-head"><button type="button" data-act="quit" aria-label="경기 나가기">${ic('back', 22)}</button><h1>온라인 대전</h1><span class="en" aria-hidden="true">LIVE</span></header>
+      <div class="lv-board" role="status" aria-live="polite">
+        <span class="lv-team is-home"><i class="lv-kit" style="background:${KITS[0]}" aria-hidden="true"></i><b id="lv-n0"></b></span>
+        <span class="lv-score"><b class="num" id="lv-s0">0</b><i aria-hidden="true">:</i><b class="num" id="lv-s1">0</b></span>
+        <span class="lv-team is-away"><b id="lv-n1"></b><i class="lv-kit" style="background:${KITS[1]}" aria-hidden="true"></i></span>
+        <span class="lv-clock num" id="lv-clock">1'</span>
+      </div>
+      <div class="lv-stage" id="lv-stage">${pitchSVG()}
+        <span class="lv-tag" id="lv-tag" hidden></span>
+        <p class="lv-banner" id="lv-banner">상대와 연결하는 중이에요</p>
+      </div>
+      <div class="lv-pad" id="lv-pad">
+        <div class="lv-stick" id="lv-stick" role="application" aria-label="이동 스틱"><i class="lv-knob" id="lv-knob" aria-hidden="true"></i></div>
+        <div class="lv-btns">
+          <button type="button" class="lv-btn is-a" id="lv-a">패스<small>태클</small></button>
+          <button type="button" class="lv-btn is-b" id="lv-b">슛<small>태클</small></button>
+        </div>
+      </div>
+      <p class="lv-help" id="lv-help">이동 <b>방향키</b> 또는 <b>W A S D</b> · 패스와 태클 <b>J</b> · 슛과 태클 <b>K</b> 또는 <b>스페이스</b>. 공을 가진 선수, 공에 가장 가까운 선수를 내가 움직여요${half ? '. 베스트 XI라서 보상과 트로피가 절반이에요' : ''}.</p>
+    </div>`;
+    const svg = this.$('.lv-pitch');
+    this.nodes = Array.from(svg.querySelectorAll('.lv-p'));
+    this.inner = this.nodes.map((g) => g.querySelector('.lv-p-in'));
+    this.ballEl = svg.querySelector('.lv-ball');
+    this.ballSh = svg.querySelector('.lv-ball-sh');
+    this.ring = svg.querySelector('.lv-ring');
+    // my own players stand out a little: the others' are drawn first
+    const box = svg.querySelector('.lv-players');
+    for (const g of this.nodes) if ((Number(g.dataset.i) < N ? 0 : 1) === this.me) box.appendChild(g);
+  }
+
+  bind() {
+    const doc = this.root.ownerDocument;
+    this.onKey = (e) => {
+      if (e.altKey || e.ctrlKey || e.metaKey) return;
+      const t = e.target;
+      if (t && t.closest && t.closest('input, textarea, select, dialog')) return;
+      const down = e.type === 'keydown';
+      if (KEY_DIR[e.code]) { if (down) this.keys.add(e.code); else this.keys.delete(e.code); e.preventDefault(); this.push(); return; }
+      if (!down || e.repeat) { if (KEY_A.includes(e.code) || KEY_B.includes(e.code)) e.preventDefault(); return; }
+      if (KEY_A.includes(e.code)) { this.press.a += 1; e.preventDefault(); this.push(); }
+      else if (KEY_B.includes(e.code)) { this.press.b += 1; e.preventDefault(); this.push(); }
+    };
+    this.onBlur = () => { this.keys.clear(); this.stick.mx = 0; this.stick.my = 0; this.stick.id = null; this.push(); };
+    doc.addEventListener('keydown', this.onKey);
+    doc.addEventListener('keyup', this.onKey);
+    this.win.addEventListener('blur', this.onBlur);
+    const stick = this.$('#lv-stick');
+    const knob = this.$('#lv-knob');
+    const move = (e) => {
+      const r = stick.getBoundingClientRect();
+      const rad = Math.max(1, r.width / 2);
+      let x = (e.clientX - (r.left + rad)) / rad, y = (e.clientY - (r.top + r.height / 2)) / rad;
+      const l = Math.hypot(x, y);
+      if (l > 1) { x /= l; y /= l; }
+      this.stick.mx = Math.abs(x) < 0.12 && Math.abs(y) < 0.12 ? 0 : x;
+      this.stick.my = Math.abs(x) < 0.12 && Math.abs(y) < 0.12 ? 0 : y;
+      knob.style.transform = `translate(${(x * rad * 0.55).toFixed(1)}px, ${(y * rad * 0.55).toFixed(1)}px)`;
+      this.push();
+    };
+    stick.onpointerdown = (e) => { this.stick.id = e.pointerId; try { stick.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ } move(e); e.preventDefault(); };
+    stick.onpointermove = (e) => { if (this.stick.id === e.pointerId) { move(e); e.preventDefault(); } };
+    const up = (e) => {
+      if (this.stick.id !== e.pointerId) return;
+      this.stick.id = null; this.stick.mx = 0; this.stick.my = 0;
+      knob.style.transform = '';
+      this.push();
+    };
+    stick.onpointerup = up;
+    stick.onpointercancel = up;
+    this.$('#lv-a').onpointerdown = (e) => { this.press.a += 1; e.preventDefault(); this.push(); };
+    this.$('#lv-b').onpointerdown = (e) => { this.press.b += 1; e.preventDefault(); this.push(); };
+    this.root.onclick = (e) => { if (e.target.closest('[data-act="quit"]')) this.quit(); };
+  }
+
+  /** What I press right now, to the match. */
+  push() {
+    let mx = this.stick.mx, my = this.stick.my;
+    if (!mx && !my) {
+      for (const k of this.keys) { mx += KEY_DIR[k][0]; my += KEY_DIR[k][1]; }
+      const l = Math.hypot(mx, my);
+      if (l > 1) { mx /= l; my /= l; }
+    }
+    if (this.session) this.session.setInput({ mx, my, a: this.press.a, b: this.press.b });
+  }
+
+  onStart({ teams, names, len }) {
+    this.len = len;
+    const app = this.app;
+    const r = G.startLiveDuel(app.save, this.at, app.now());   // the match counts from here
+    if (!r.ok) { this.session.leave(); return; }
+    try { app.store.save(app.save); } catch (err) { console.error('[live] store.save', err); }
+    this.started = true;
+    this.teams = teams;
+    this.names = names;
+    for (const side of [0, 1]) {
+      const el = this.$(`#lv-n${side}`);
+      if (el) el.textContent = side === this.me ? `${names[side]} (나)` : names[side];
+    }
+    this.sfx('spin');
+    const loop = () => { this.raf = this.win.requestAnimationFrame(loop); this.frame(); };
+    try { this.raf = this.win.requestAnimationFrame(loop); } catch (err) { this.raf = 0; }
+  }
+
+  onSnap(s) {
+    const at = this.win.performance && typeof this.win.performance.now === 'function' ? this.win.performance.now() : Date.now();
+    this.snaps.push({ s, at });
+    if (this.snaps.length > 6) this.snaps.shift();
+    if (s.e[0] !== this.lastEv) {
+      this.lastEv = s.e[0];
+      const k = s.e[1];
+      if (k === 'shot') this.sfx('stop');
+      else if (k === 'save') this.sfx('save');
+      else if (k === 'whistle') this.sfx('click');
+      else if (k === 'goal') {
+        const g = s.g[s.g.length - 1];
+        this.sfx(g && g[0] === this.me ? 'goal' : 'miss');
+      }
+    }
+    if (!this.raf) this.frame();   // a page that draws no frames (a test) still shows the newest picture
+  }
+
+  /** Draws the moment a little behind the newest picture. */
+  frame() {
+    if (!this.snaps.length || !this.root.isConnected) return;
+    const now = (this.win.performance && typeof this.win.performance.now === 'function' ? this.win.performance.now() : Date.now()) - DELAY[this.role];
+    let a = this.snaps[0], b = this.snaps[this.snaps.length - 1];
+    for (let i = 0; i < this.snaps.length - 1; i++) {
+      if (this.snaps[i].at <= now && this.snaps[i + 1].at >= now) { a = this.snaps[i]; b = this.snaps[i + 1]; break; }
+    }
+    let s;
+    if (now >= b.at || !this.raf) s = b.s;
+    else if (now <= a.at) s = a.s;
+    else s = mixSnap(a.s, b.s, (now - a.at) / Math.max(1, b.at - a.at));
+    this.paint(s);
+  }
+
+  paint(s) {
+    const prev = this.prev;
+    for (let i = 0; i < N * 2; i++) {
+      const x = s.p[i * 2] / 10, y = s.p[i * 2 + 1] / 10;
+      if (prev) {
+        const dx = x - prev.p[i * 2] / 10, dy = y - prev.p[i * 2 + 1] / 10;
+        if (Math.hypot(dx, dy) > 0.03) {
+          const want = (Math.atan2(dy, dx) * 180) / Math.PI + 90;
+          const d = ((((want - this.ang[i]) % 360) + 540) % 360) - 180;
+          this.ang[i] += d * 0.35;
+        }
+      } else {
+        this.ang[i] = i < N ? 90 : -90;
+      }
+      const g = this.nodes[i];
+      if (g) {
+        g.setAttribute('transform', `translate(${x.toFixed(2)} ${y.toFixed(2)})`);
+        if (this.inner[i]) this.inner[i].setAttribute('transform', `rotate(${this.ang[i].toFixed(1)}) scale(${SPRITE})`);
+        const stun = (s.s >> i) & 1;
+        if (g._stun !== stun) { g._stun = stun; g.classList.toggle('is-stun', !!stun); }
+      }
+    }
+    const bx = s.b[0] / 10, by = s.b[1] / 10;
+    this.ballEl.setAttribute('transform', `translate(${bx.toFixed(2)} ${by.toFixed(2)})`);
+    this.ballSh.setAttribute('cx', (bx + 0.3).toFixed(2));
+    this.ballSh.setAttribute('cy', (by + 0.45).toFixed(2));
+    const c = s.ctl[this.me];
+    const cx = s.p[c * 2] / 10, cy = s.p[c * 2 + 1] / 10;
+    this.ring.setAttribute('cx', cx.toFixed(2));
+    this.ring.setAttribute('cy', cy.toFixed(2));
+    this.ring.setAttribute('opacity', s.ph === 'over' ? '0' : '.95');
+    const tag = this.$('#lv-tag');
+    if (tag && this.teams) {
+      const pl = this.teams[this.me].players[c - this.me * N];
+      const name = pl ? pl.name : '';
+      if (tag.textContent !== name) tag.textContent = name;
+      tag.hidden = !name || s.ph === 'over';
+      tag.style.left = `${(((cx - VIEW.x) / VIEW.w) * 100).toFixed(2)}%`;
+      tag.style.top = `${(((cy - VIEW.y) / VIEW.h) * 100).toFixed(2)}%`;
+    }
+    this.prev = s;
+    const head = this.snaps[this.snaps.length - 1].s;
+    if (this.shown && this.shown.n === head.n) return;
+    // the words follow the newest picture, not the one being slid to
+    const set = (id, v) => { const el = this.$(id); if (el && el.textContent !== v) el.textContent = v; };
+    set('#lv-s0', String(head.sc[0]));
+    set('#lv-s1', String(head.sc[1]));
+    set('#lv-clock', `${minuteOf(head.c, this.len)}'`);
+    const banner = this.$('#lv-banner');
+    if (banner) {
+      let text = '';
+      if (head.ph === 'ready') text = '준비';
+      else if (head.ph === 'goal') {
+        const g = head.g[head.g.length - 1];
+        const pl = g && g[1] >= 0 && this.teams ? this.teams[g[0]].players[g[1]] : null;
+        text = `골! ${pl ? pl.name : g && g[1] < 0 ? '자책골' : ''}`.trim();
+      } else if (head.ph === 'over') text = '경기 종료';
+      if (banner.textContent !== text) banner.textContent = text;
+      banner.hidden = !text;
+      banner.dataset.kind = head.ph;
+    }
+    this.shown = head;
+  }
+
+  async quit() {
+    if (this.ended) return;
+    const ok = !this.started || await this.app.confirm({ title: '경기를 나갈까요?', text: '지금 나가면 이 경기는 패배로 기록돼요.', ok: '나가기', cancel: '계속하기', danger: true });
+    if (!ok || this.ended) return;
+    this.session.leave();
+  }
+
+  /** The match is over (or never began): settle it and show the result on the 경기장 screen. */
+  onEnd(r) {
+    if (this.ended) return;
+    this.ended = true;
+    const app = this.app;
+    if (!r.started || !this.started) {
+      if (r.reason !== 'quit') app.toast('경기를 시작하지 못했어요. 상대와 연결이 끊겼어요', { kind: 'bad' });
+      this.later(() => { if (this.root.isConnected) app.go('stadium', { tab: 'online' }); }, 50);
+      return;
+    }
+    const forfeit = r.reason === 'left' ? 'win' : r.reason === 'quit' ? 'loss' : '';
+    const res = this.settle(r, forfeit);
+    if (r.reason === 'left') app.toast('상대가 경기를 나가서 승리로 기록됐어요', { kind: 'good', icon: 'check' });
+    else if (r.reason === 'lost') app.toast('연결이 끊겨서 그때 점수로 경기가 끝났어요', { kind: 'info', icon: 'info' });
+    const banner = this.$('#lv-banner');
+    if (banner) { banner.hidden = false; banner.textContent = '경기 종료'; banner.dataset.kind = 'over'; }
+    this.later(() => { if (this.root.isConnected) app.go('stadium', { tab: 'online', shown: res && res.ok ? res : null }); }, r.reason === 'full' ? 1600 : 400);
+  }
+
+  settle(r, forfeit) {
+    if (this.settled) return null;
+    this.settled = true;
+    const app = this.app;
+    const teams = r.teams || this.teams;
+    const head = this.snaps.length ? this.snaps[this.snaps.length - 1].s : null;
+    const live = liveResult(teams, r.score || (head ? head.sc : [0, 0]), r.goals || (head ? head.g : []), this.me);
+    const theirs = teams ? teams[1 - this.me] : { players: [] };
+    const res = G.finishLiveDuel(app.save, { uid: this.rival.uid, name: this.rival.name, players: theirs.players }, live, forfeit, app.now());
+    try { app.store.save(app.save); } catch (err) { console.error('[live] store.save', err); }
+    return res;
+  }
+
+  destroy() {
+    const doc = this.root.ownerDocument;
+    try { if (this.raf) this.win.cancelAnimationFrame(this.raf); } catch (err) { /* ignore */ }
+    this.raf = 0;
+    for (const t of this.timers) clearTimeout(t);
+    this.timers = [];
+    doc.removeEventListener('keydown', this.onKey);
+    doc.removeEventListener('keyup', this.onKey);
+    this.win.removeEventListener('blur', this.onBlur);
+    this.root.onclick = null;
+    if (!this.ended) {
+      // the screen is left in the middle of the match: that is leaving it
+      this.ended = true;
+      const wasStarted = this.started;
+      try { this.session.destroy(); } catch (err) { /* gone */ }
+      if (wasStarted) {
+        const head = this.snaps.length ? this.snaps[this.snaps.length - 1].s : null;
+        this.settle({ teams: this.teams, score: head ? head.sc : [0, 0], goals: head ? head.g : [] }, 'loss');
+        try { this.app.commit(); } catch (err) { console.error('[live] commit', err); }
+        this.app.toast('경기를 나가서 패배로 기록됐어요', { kind: 'bad' });
+      }
+    }
+  }
+}
+
+let screen = null;
+
+export const liveView = {
+  id: 'live',
+  render(root, params, app) {
+    if (screen) { screen.destroy(); screen = null; }
+    const ok = params && params.link && params.link.open && params.rival && G.liveDuelTeam(app.save, params.at).ok;
+    if (!ok) {
+      // nothing to play (a reload, a link that closed on the way): back to the 온라인 대전 tab
+      try { if (params && params.link) params.link.close(); } catch (err) { /* gone */ }
+      root.innerHTML = '<div class="wrap lv"><p class="lv-help">경기를 열 수 없어요. 온라인 대전으로 돌아가요.</p></div>';
+      setTimeout(() => { if (root.isConnected) app.go('stadium', { tab: 'online' }); }, 0);
+      return;
+    }
+    screen = new LiveScreen(root, params, app);
+  },
+  leave() {
+    if (screen) { screen.destroy(); screen = null; }
+  },
+};
+
+/** For tests: forgets the calls of this page. */
+export function resetLive() {
+  calls = null;
+  if (screen) { try { screen.destroy(); } catch (err) { /* ignore */ } screen = null; }
+}

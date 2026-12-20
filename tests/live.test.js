@@ -1,0 +1,380 @@
+// live.test.js - the hand-played 온라인 대전: the simulation (live-sim.js) and the two browsers' talk (live-net.js).
+// Run: node tests/live.test.js
+import assert from 'node:assert/strict';
+import { createMatch, step, snapOf, readSnap, mixSnap, liveTeam, liveResult, minuteOf, cleanLabel, FIELD, MATCH_TICKS, TICK_HZ, N } from '../game/live-sim.js';
+import { createPeer, createCalls, createSession, cleanCall, SDP_MAX, CALL_WAIT_MS, LOST_MS } from '../game/live-net.js';
+
+let passed = 0, failed = 0;
+async function test(name, fn) {
+  try { await fn(); passed += 1; console.log(`ok - ${name}`); } catch (err) { failed += 1; console.error(`FAIL - ${name}\n  ${err && err.stack ? err.stack : err}`); }
+}
+const team = (ovr = 85, formation = '231', name = '팀') => ({ name, formation, players: Array.from({ length: 7 }, (_, i) => ({ id: `c${i}`, name: `선수${i}`, pos: 'MF', ovr })) });
+const run = (st, n, inputs = []) => { for (let i = 0; i < n; i++) step(st, inputs); return st; };
+
+/* fake time: timers that the test moves by hand */
+function fakeTimers() {
+  let now = 1000, seq = 0;
+  const list = new Map();
+  const api = {
+    now: () => now,
+    setTimeout: (fn, ms) => { const id = ++seq; list.set(id, { fn, at: now + ms, every: 0 }); return id; },
+    clearTimeout: (id) => { list.delete(id); },
+    setInterval: (fn, ms) => { const id = ++seq; list.set(id, { fn, at: now + ms, every: ms }); return id; },
+    clearInterval: (id) => { list.delete(id); },
+    async advance(ms, stepMs = 10) {
+      const end = now + ms;
+      while (now < end) {
+        now = Math.min(end, now + stepMs);
+        for (const [id, t] of [...list]) {
+          if (!list.has(id) || t.at > now) continue;
+          if (t.every) t.at += t.every; else list.delete(id);
+          t.fn();
+        }
+        for (let i = 0; i < 8; i++) await Promise.resolve();
+      }
+    },
+  };
+  return api;
+}
+/* two ends of a line that delivers on the next microtask */
+function linkPair() {
+  const mk = () => ({ open: true, onopen: () => {}, onmessage: () => {}, onclose: () => {}, sent: 0, other: null, cut: false,
+    send(text) { if (!this.open || this.cut) return false; this.sent += 1; const o = this.other; Promise.resolve().then(() => { if (o.open) o.onmessage(text); }); return true; },
+    close() { if (!this.open) return; this.open = false; this.onclose(true); const o = this.other; if (o.open) { o.open = false; o.onclose(true); } } });
+  const a = mk(), b = mk();
+  a.other = b; b.other = a;
+  return [a, b];
+}
+/* a pair of fake RTCPeerConnections that find each other through the sdp text */
+function fakeRTC() {
+  const byId = new Map();
+  let seq = 0;
+  return class FakePC {
+    constructor() { this.id = `pc${++seq}`; byId.set(this.id, this); this.iceGatheringState = 'new'; this.connectionState = 'new'; this.localDescription = null; this.ch = null; }
+    createDataChannel() { this.ch = { send: (t) => { const o = this.remote.ch; Promise.resolve().then(() => o.onmessage && o.onmessage({ data: t })); }, close: () => {} }; return this.ch; }
+    async createOffer() { return { type: 'offer', sdp: `offer:${this.id}` }; }
+    async createAnswer() { return { type: 'answer', sdp: `answer:${this.id}` }; }
+    async setLocalDescription(d) { this.localDescription = d; this.iceGatheringState = 'complete'; }
+    async setRemoteDescription(d) {
+      this.remote = byId.get(String(d.sdp).split(':')[1]);
+      if (!this.remote) throw new Error('unknown peer');
+      if (d.type === 'offer') {
+        this.ch = { send: (t) => { const o = this.remote.ch; Promise.resolve().then(() => o.onmessage && o.onmessage({ data: t })); }, close: () => {} };
+        Promise.resolve().then(() => this.ondatachannel && this.ondatachannel({ channel: this.ch }));
+      } else {
+        // the answer arrived: both ends open
+        Promise.resolve().then(() => { this.remote.ch.onopen && this.remote.ch.onopen(); this.ch.onopen && this.ch.onopen(); });
+      }
+    }
+    close() { this.connectionState = 'closed'; }
+  };
+}
+
+await test('liveTeam: seven players in the formation slots, strange input made plain', () => {
+  const t = liveTeam({ formation: '312', name: '<b>이름</b> 아주아주아주아주 긴 이름이에요', players: [{ id: 'a', name: '김\u0000규<승', ovr: 999 }, null, { ovr: 'x' }] });
+  assert.equal(t.formation, '312');
+  assert.equal(t.players.length, N);
+  assert.deepEqual(t.players.map((p) => p.pos), ['FW', 'FW', 'MF', 'DF', 'DF', 'DF', 'GK']);
+  assert.equal(t.players[0].ovr, 124);
+  assert.equal(t.players[0].name, '김 규 승');
+  assert.equal(t.players[1].ovr, 70);
+  assert.ok(!/[<>]/.test(t.name) && Array.from(t.name).length <= 16);
+  assert.equal(liveTeam(null).formation, '231');
+  assert.equal(cleanLabel('  a\u200bb  '), 'a b');
+});
+
+await test('a new match: everybody in their own half, the home forward on the ball', () => {
+  const st = createMatch({ home: team(), away: team(85, '222'), seed: 5 });
+  assert.equal(st.players.length, N * 2);
+  for (const p of st.players) assert.ok(p.side === 0 ? p.x <= FIELD.w / 2 : p.x >= FIELD.w / 2, 'own half');
+  assert.equal(st.ball.owner, 0);
+  assert.equal(st.ctl[0], 0);
+  assert.equal(st.phase, 'ready');
+  run(st, TICK_HZ * 2);
+  assert.equal(st.phase, 'play');
+  assert.ok(JSON.parse(JSON.stringify(st)), 'plain data');
+});
+
+await test('the stick moves only my player; a pass goes to a team-mate; a shot leaves the foot', () => {
+  const st = createMatch({ home: team(), away: team(), seed: 9 });
+  run(st, TICK_HZ * 2);
+  const x0 = st.players[0].x;
+  const others = st.players.slice(1, N).map((p) => [p.x, p.y]);
+  run(st, 15, [{ mx: 1, my: 0, a: 0, b: 0 }, {}]);
+  assert.ok(st.players[0].x > x0 + 1, 'my player ran to the right');
+  assert.equal(st.ball.owner, 0, 'and kept the ball');
+  // a pass backwards (the stick points at my own goal)
+  run(st, 1, [{ mx: -1, my: 0, a: 1, b: 0 }, {}]);
+  assert.equal(st.ball.owner, -1);
+  assert.ok(st.ball.to > 0 && st.ball.to < N, 'meant for a team-mate');
+  assert.equal(st.ctl[0], st.ball.to, 'whom I now steer');
+  assert.equal(st.ev.k, 'pass');
+  const to = st.ball.to;
+  run(st, TICK_HZ * 2, [{ mx: 0, my: 0, a: 1, b: 0 }, {}]);
+  assert.equal(st.ball.owner, to, 'he ran to it and took it');
+  // the same counter again is no new press
+  const before = st.ev.n;
+  run(st, 5, [{ mx: 0, my: 0, a: 1, b: 0 }, {}]);
+  assert.equal(st.ev.n, before);
+  // a shot
+  run(st, 1, [{ mx: 1, my: 0, a: 1, b: 1 }, {}]);
+  assert.equal(st.ev.k, 'shot');
+  assert.ok(st.ball.vx > 20, 'towards the goal on the right');
+  assert.ok(others.length === N - 1);
+});
+
+await test('a ball over the goal line between the posts is a goal; the other side kicks off; the boards send it back', () => {
+  const st = createMatch({ home: team(), away: team(), seed: 3 });
+  run(st, TICK_HZ * 2);
+  // put the ball in front of the away goal, nobody near, rolling in
+  for (const p of st.players) { p.x = p.side === 0 ? 20 : 30; p.y = 5 + p.slot * 2; }
+  Object.assign(st.ball, { x: FIELD.w - 1, y: 34, vx: 20, vy: 0, owner: -1, to: -1, last: 2, no: -1 });
+  run(st, 5);
+  assert.deepEqual(st.score, [1, 0]);
+  assert.equal(st.phase, 'goal');
+  assert.deepEqual(st.goals[0], { side: 0, slot: 2, minute: minuteOf(st.clock) });
+  run(st, TICK_HZ * 3);
+  assert.equal(st.ball.owner, N, 'the away forward kicks off');
+  run(st, TICK_HZ * 2);
+  assert.equal(st.phase, 'play');
+  // beside the goal: it comes back
+  for (const p of st.players) { p.x = 50; p.y = 60; }
+  Object.assign(st.ball, { x: 1, y: 10, vx: -20, vy: 0, owner: -1, to: -1, last: N, no: -1 });
+  run(st, 6);
+  assert.deepEqual(st.score, [1, 0]);
+  assert.ok(st.ball.x > 0 && st.ball.vx > 0, 'bounced');
+  // an own goal has no scorer
+  for (const p of st.players) { p.x = 50; p.y = 60; }
+  Object.assign(st.ball, { x: 1, y: 34, vx: -20, vy: 0, owner: -1, to: -1, last: 3, no: -1 });
+  run(st, 6);
+  assert.deepEqual(st.score, [1, 1]);
+  assert.equal(st.goals[1].slot, -1);
+});
+
+await test('a tackle can win the ball; the same seed and inputs give the same match', () => {
+  let won = 0;
+  for (let seed = 1; seed <= 30; seed++) {
+    const st = createMatch({ home: team(), away: team(), seed });
+    run(st, TICK_HZ * 2);
+    const c = st.ctl[1];
+    st.players[c].x = st.ball.x + 1.2; st.players[c].y = st.ball.y;
+    step(st, [{}, { mx: 0, my: 0, a: 0, b: 0 }]);
+    st.players[c].x = st.ball.x + 1.2; st.players[c].y = st.ball.y;
+    step(st, [{}, { mx: 0, my: 0, a: 1, b: 0 }]);
+    if (st.ball.owner === c) won += 1;
+  }
+  assert.ok(won >= 10 && won <= 27, `some tackles win, some do not (${won}/30)`);
+  const play = () => { const st = createMatch({ home: team(90), away: team(80, '312'), seed: 77, ai: [true, true] }); run(st, 2000); return JSON.stringify(snapOf(st)); };
+  assert.equal(play(), play());
+});
+
+await test('computer against computer: matches end, goals happen, the better team wins more', () => {
+  let goals = 0, strong = 0, weak = 0;
+  for (let seed = 1; seed <= 16; seed++) {
+    const st = createMatch({ home: team(112), away: team(74), seed: seed * 101, ai: [true, true] });
+    let guard = 0;
+    while (st.phase !== 'over' && guard++ < MATCH_TICKS * 3) step(st);
+    assert.equal(st.phase, 'over');
+    assert.equal(st.clock, MATCH_TICKS);
+    for (const p of st.players) assert.ok(Number.isFinite(p.x) && p.x >= 0 && p.x <= FIELD.w && p.y >= 0 && p.y <= FIELD.h);
+    goals += st.score[0] + st.score[1];
+    if (st.score[0] > st.score[1]) strong += 1;
+    if (st.score[0] < st.score[1]) weak += 1;
+  }
+  assert.ok(goals >= 8, `goals happen (${goals} in 16 matches)`);
+  assert.ok(strong > weak, `the better team wins more (${strong} against ${weak})`);
+});
+
+await test('the picture of a state: small, checked on arrival, mixed for the screen, turned into a result', () => {
+  const st = createMatch({ home: team(), away: team(), seed: 4, ai: [true, true] });
+  run(st, 600);
+  const s = snapOf(st);
+  const text = JSON.stringify(s);
+  assert.ok(text.length < 500, `small (${text.length} letters)`);
+  assert.deepEqual(readSnap(JSON.parse(text)), s);
+  assert.equal(readSnap({ ...s, p: s.p.slice(2) }), null);
+  assert.equal(readSnap({ ...s, b: ['x', 0, 0] }), null);
+  assert.equal(readSnap(null), null);
+  assert.equal(readSnap({ ...s, ph: 'weird' }).ph, 'play');
+  const s2 = { ...s, p: s.p.map((v) => v + 10), b: [s.b[0] + 10, s.b[1], s.b[2]] };
+  const m = mixSnap(s, s2, 0.5);
+  assert.equal(m.p[0], s.p[0] + 5);
+  assert.equal(mixSnap(s, { ...s2, b: [s.b[0] + 500, s.b[1], -1] }, 0.5).b[0], s.b[0] + 500, 'a jump is not slid through');
+  const r = liveResult([team(85, '231', '가'), team(85, '231', '나')], [2, 1], [[0, 0, 12], [1, 3, 40], [0, -1, 88]], 1);
+  assert.deepEqual([r.gf, r.ga], [1, 2]);
+  assert.deepEqual(r.scorers.map((g) => [g.team, g.name, g.minute]), [['OP', '선수0', 12], ['DT', '선수3', 40], ['OP', '자책골', 88]]);
+});
+
+await test('call items: only known shapes pass', () => {
+  assert.deepEqual(cleanCall({ y: 'inv', m: 'abcdefgh12', name: ' 지환 ', pw: 91.4, extra: 1 }), { y: 'inv', m: 'abcdefgh12', name: '지환', pw: 91 });
+  assert.equal(cleanCall({ y: 'acc', m: 'abcdefgh12' }), null);
+  assert.equal(cleanCall({ y: 'acc', m: 'abcdefgh12', sdp: 'x'.repeat(SDP_MAX + 1) }), null);
+  assert.equal(cleanCall({ y: 'zzz', m: 'abcdefgh12' }), null);
+  assert.equal(cleanCall({ y: 'no', m: 'short' }), null);
+  assert.deepEqual(cleanCall({ y: 'no', m: 'abcdefgh12', why: 'evil' }), { y: 'no', m: 'abcdefgh12', why: '' });
+});
+
+/* two browsers and the 우편함 between them */
+function twoCallers(timers, { rtc = fakeRTC(), deliver = true } = {}) {
+  const box = { A: null, B: null };
+  const mk = (me, other) => createCalls({
+    timers, makePeer: () => createPeer({ RTC: rtc, timers }),
+    send: async (to, body) => { if (!deliver) return true; Promise.resolve().then(() => box[to].receive(me, JSON.parse(JSON.stringify(body)))); return true; },
+  });
+  box.A = mk('A', 'B'); box.B = mk('B', 'A');
+  return box;
+}
+
+await test('a call: asked, accepted, and the two ends can talk', async () => {
+  const timers = fakeTimers();
+  const { A, B } = twoCallers(timers);
+  let seen = null;
+  B.onInvite = (inv) => { seen = inv; };
+  const call = A.invite('B', { name: '지환', pw: 90 });
+  await timers.advance(50);
+  assert.ok(seen && seen.from === 'A' && seen.name === '지환' && seen.pw === 90);
+  assert.ok(A.busy() && B.busy());
+  const accepted = seen.accept();
+  await timers.advance(200);
+  const [ra, rb] = await Promise.all([call.done, accepted]);
+  assert.ok(ra.ok && rb.ok, JSON.stringify([ra.reason, rb.reason]));
+  assert.ok(!A.busy() && !B.busy());
+  let got = '';
+  rb.link.onmessage = (t) => { got = t; };
+  assert.equal(ra.link.send('안녕'), true);
+  await timers.advance(20);
+  assert.equal(got, '안녕');
+});
+
+await test('a call: declined, unanswered, taken back, busy, and a browser without WebRTC', async () => {
+  let timers = fakeTimers();
+  let pair = twoCallers(timers);
+  pair.B.onInvite = (inv) => inv.decline();
+  let r = pair.A.invite('B', {});
+  await timers.advance(50);
+  assert.deepEqual(await r.done, { ok: false, reason: 'declined' });
+  assert.ok(!pair.A.busy() && !pair.B.busy());
+
+  // nobody answers
+  timers = fakeTimers();
+  pair = twoCallers(timers);
+  let gone = false;
+  pair.B.onInvite = (inv) => { inv.onGone(() => { gone = true; }); };
+  r = pair.A.invite('B', {});
+  await timers.advance(CALL_WAIT_MS + 1000, 250);
+  assert.deepEqual(await r.done, { ok: false, reason: 'timeout' });
+  assert.equal(gone, true, 'the asked browser is told that it is over');
+  assert.ok(!pair.B.busy());
+
+  // taken back
+  timers = fakeTimers();
+  pair = twoCallers(timers);
+  gone = false;
+  pair.B.onInvite = (inv) => { inv.onGone(() => { gone = true; }); };
+  r = pair.A.invite('B', {});
+  await timers.advance(50);
+  r.cancel();
+  await timers.advance(50);
+  assert.deepEqual(await r.done, { ok: false, reason: 'cancel' });
+  assert.equal(gone, true);
+
+  // a second invitation while one is open
+  timers = fakeTimers();
+  pair = twoCallers(timers);
+  pair.B.onInvite = () => {};
+  pair.A.invite('B', {});
+  await timers.advance(50);
+  const box2 = createCalls({ timers, send: async (to, body) => { Promise.resolve().then(() => pair[to].receive('C', body)); return true; } });
+  pair.C = box2;
+  const r2 = box2.invite('B', {});
+  await timers.advance(50);
+  assert.deepEqual(await r2.done, { ok: false, reason: 'busy' });
+
+  // no WebRTC in the asked browser
+  timers = fakeTimers();
+  const box = { A: null, B: null };
+  box.A = createCalls({ timers, makePeer: () => createPeer({ RTC: fakeRTC(), timers }), send: async (to, body) => { Promise.resolve().then(() => box[to].receive('A', body)); return true; } });
+  box.B = createCalls({ timers, makePeer: () => createPeer({ RTC: undefined, timers }), send: async (to, body) => { Promise.resolve().then(() => box[to].receive('B', body)); return true; } });
+  let inv = null;
+  box.B.onInvite = (i) => { inv = i; };
+  r = box.A.invite('B', {});
+  await timers.advance(50);
+  const acc = inv.accept();
+  await timers.advance(50);
+  assert.deepEqual(await acc, { ok: false, reason: 'nolink' });
+  assert.deepEqual(await r.done, { ok: false, reason: 'nolink' });
+});
+
+function twoSessions(timers, { seed = 11 } = {}) {
+  const [la, lb] = linkPair();
+  const out = { host: { snaps: 0, start: null, end: null }, guest: { snaps: 0, start: null, end: null, last: null }, la, lb };
+  out.h = createSession({ role: 'host', link: la, team: team(90, '231', '홈'), name: '호스트', seed, timers,
+    onStart: (x) => { out.host.start = x; }, onSnap: () => { out.host.snaps += 1; }, onEnd: (r) => { out.host.end = r; } });
+  out.g = createSession({ role: 'guest', link: lb, team: team(88, '312', '원정'), name: '게스트', timers,
+    onStart: (x) => { out.guest.start = x; }, onSnap: (s) => { out.guest.snaps += 1; out.guest.last = s; }, onEnd: (r) => { out.guest.end = r; } });
+  return out;
+}
+
+await test('a match over the line: both start, the guest sees pictures, its presses reach the host', async () => {
+  const timers = fakeTimers();
+  const s = twoSessions(timers);
+  await timers.advance(100);
+  assert.ok(s.host.start && s.guest.start);
+  assert.equal(s.host.start.me, 0);
+  assert.equal(s.guest.start.me, 1);
+  assert.deepEqual(s.guest.start.names, ['호스트', '게스트']);
+  assert.equal(s.guest.start.teams[1].formation, '312');
+  await timers.advance(3000, 11);
+  assert.ok(s.host.snaps > 60, `the host draws every tick (${s.host.snaps})`);
+  assert.ok(s.guest.snaps > 25 && s.guest.snaps < s.host.snaps, `the guest gets about half of them (${s.guest.snaps})`);
+  assert.equal(s.guest.last.ph, 'play');
+  // the guest runs to the left: its steered player moves left on the host's pitch
+  const c = s.guest.last.ctl[1];
+  const x0 = s.guest.last.p[c * 2];
+  s.g.setInput({ mx: -1, my: 0, a: 0, b: 0 });
+  await timers.advance(1500, 11);
+  const c2 = s.guest.last.ctl[1];
+  assert.ok(c2 !== c || s.guest.last.p[c * 2] < x0 - 20, 'moved');
+});
+
+await test('a match over the line: full time gives both the same score; leaving and a broken line are told apart', async () => {
+  let timers = fakeTimers();
+  let s = twoSessions(timers, { seed: 5 });
+  await timers.advance(100);
+  // play it to the end quickly: big steps of time, the host catches up five ticks a turn
+  for (let i = 0; i < 400 && !s.host.end; i++) await timers.advance(2000, 20);
+  assert.ok(s.host.end && s.guest.end, 'both ended');
+  assert.equal(s.host.end.reason, 'full');
+  assert.equal(s.guest.end.reason, 'full');
+  assert.deepEqual(s.host.end.score, s.guest.end.score);
+  assert.deepEqual(s.host.end.goals, s.guest.end.goals);
+  assert.equal(s.host.end.started, true);
+
+  timers = fakeTimers();
+  s = twoSessions(timers);
+  await timers.advance(1000, 11);
+  s.g.leave();
+  await timers.advance(100);
+  assert.equal(s.guest.end.reason, 'quit');
+  assert.equal(s.host.end.reason, 'left');
+
+  timers = fakeTimers();
+  s = twoSessions(timers);
+  await timers.advance(1000, 11);
+  s.la.cut = true; s.lb.cut = true;   // the line goes silent
+  await timers.advance(LOST_MS + 1500, 50);
+  assert.equal(s.host.end.reason, 'lost');
+  assert.equal(s.guest.end.reason, 'lost');
+
+  // a match that never starts
+  timers = fakeTimers();
+  const [la] = linkPair();
+  let end = null;
+  createSession({ role: 'host', link: la, team: team(), name: 'x', timers, onEnd: (r) => { end = r; } });
+  await timers.advance(13000, 100);
+  assert.equal(end.reason, 'nostart');
+  assert.equal(end.started, false);
+});
+
+console.log(`\n${passed} passed, ${failed} failed`);
+if (failed) process.exit(1);

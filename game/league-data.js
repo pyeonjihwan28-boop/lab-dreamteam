@@ -134,6 +134,7 @@ export function newLeague() {
     packs: [],        // 승리 팩 보관함: [{ g: grade 1..5, at: when it was won (ms), open: when it may be opened (ms) }], at most PACK_SLOTS
     pk: null,         // the 승부차기 that waits for the player (league.js), or null
     on: null,         // the 온라인 토너먼트 in progress (league.js), or null
+    dl: null,         // the hand-played 온라인 대전 that has kicked off and is not settled yet: { t, at } (league.js), or null
   };
 }
 
@@ -340,6 +341,8 @@ export function normalizeLeague(raw, teamOk) {
     }
     try { out.on = normOnline(get(raw, 'on'), teamOk); } catch { out.on = null; }
     try { out.pk = normPk(get(raw, 'pk'), teamOk, out.run, out.on); } catch { out.pk = null; }
+    const dl = get(raw, 'dl');
+    if (isObj(dl) && Number.isFinite(Number(get(dl, 'at')))) out.dl = { t: int(get(dl, 't'), 0, 0, COUNT_MAX), at: Number(get(dl, 'at')) };
   } catch { /* keep what was read */ }
   return out;
 }

@@ -15,6 +15,9 @@
 //                                              달수 있게", 2026-12-20): the message is named by its sender mf and its
 //                                              time mt, e is one of REACTIONS, on = put on (true) or taken off;
 //                                              stored like a message, in the receiver's box and as my own copy
+//   { k: 'duel', from, d: { y, m, ... }, t }   a line of the handshake of a hand-played 온라인 대전 (live-net.js
+//                                              cleanCall: the invitation, its answer, the WebRTC descriptions);
+//                                              read once by the receiver's game and deleted at once
 // A chat is therefore read from one's own box alone: the messages whose peer is that friend.
 // A message has a different item id in each of the two boxes, so a 답글 and an 이모티콘 name it by what both
 // copies share: who sent it and when (messageKey).
@@ -33,12 +36,13 @@
 // No DOM. Nothing here throws to the caller.
 
 import { cleanName } from './logic.js';
+import { cleanCall } from './live-net.js';
 
 export const INBOX_COLLECTION = 'inbox';
 export const ITEMS = 'items';
 export const TEXT_MAX = 200;
 export const ITEMS_MAX = 150;
-export const KINDS = Object.freeze(['req', 'acc', 'can', 'msg', 'rx']);
+export const KINDS = Object.freeze(['req', 'acc', 'can', 'msg', 'rx', 'duel']);
 /** The 이모티콘 that can be put on a message, in the order the tray and the chips show them. */
 export const REACTIONS = Object.freeze(['👍', '❤️', '😂', '😮', '😢', '🔥', '👏', '🎉']);
 /** How much of the answered message a 답글 carries. */
@@ -82,9 +86,13 @@ export function newItemId(rng = Math.random) {
 }
 
 /** An item's body, or null when it would not be a valid one. */
-export function buildItem(kind, { from, name = '', peer = '', text = '', t = Date.now(), re = null, rx = null } = {}) {
+export function buildItem(kind, { from, name = '', peer = '', text = '', t = Date.now(), re = null, rx = null, duel = null } = {}) {
   if (!KINDS.includes(kind) || typeof from !== 'string' || !ID_RE.test(from)) return null;
   const at = Math.floor(Number(t) || 0);
+  if (kind === 'duel') {
+    const d = cleanCall(duel);
+    return d ? { k: 'duel', from, d, t: at } : null;
+  }
   if (kind === 'msg') {
     const body = cleanText(text);
     if (!body || typeof peer !== 'string' || !ID_RE.test(peer)) return null;
@@ -137,6 +145,10 @@ export function readItem(raw, id, owner) {
       return { id, k: 'rx', from: raw.from, name: '', peer, text: '', t, mine, mf: raw.mf, mt, e: raw.e, on: raw.on };
     }
     if (raw.from === owner) return null;
+    if (raw.k === 'duel') {
+      const d = cleanCall(raw.d);
+      return d ? { id, k: 'duel', from: raw.from, name: '', peer: raw.from, text: '', t, mine: false, d } : null;
+    }
     return { id, k: raw.k, from: raw.from, name: cleanName(raw.name), peer: raw.from, text: '', t, mine: false };
   } catch {
     return null;
@@ -153,7 +165,7 @@ function withTimeout(make, ms) {
 /**
  * The boxes of the shared store. o = { cloud: () => Promise<{ db, uid, canWrite } | null>, now?, rng?, timeoutMs? }.
  *   watch(cb)                      cb({ ok, uid, items (oldest first), full }) on every change; returns stop()
- *   send(to, kind, { name, text, re, rx }) -> { ok: true, item } | { ok: false, reason: 'none' | 'readonly' | 'bad' | 'error' }
+ *   send(to, kind, { name, text, re, rx, duel }) -> { ok: true, item } | { ok: false, reason: 'none' | 'readonly' | 'bad' | 'error' }
  *                                  a 'msg' and an 'rx' also leave the sender's own copy (item = that copy);
  *                                  re = { f, t, x } makes the message a 답글, rx = { mf, mt, e, on } is the 이모티콘
  *   remove(ids)                    deletes items of my own box; resolves how many went
@@ -206,13 +218,13 @@ export function createInbox(o = {}) {
     };
   }
 
-  async function send(to, kind, { name = '', text = '', re = null, rx = null } = {}) {
+  async function send(to, kind, { name = '', text = '', re = null, rx = null, duel = null } = {}) {
     const c = await handle();
     if (!c) return { ok: false, reason: 'none' };
     if (c.canWrite === false) return { ok: false, reason: 'readonly' };
     if (typeof to !== 'string' || !ID_RE.test(to) || to === c.uid) return { ok: false, reason: 'bad' };
     const t = now();
-    const theirs = buildItem(kind, { from: c.uid, name, peer: c.uid, text, t, re, rx });
+    const theirs = buildItem(kind, { from: c.uid, name, peer: c.uid, text, t, re, rx, duel });
     if (!theirs) return { ok: false, reason: 'bad' };
     const id = newItemId(rng);
     try {

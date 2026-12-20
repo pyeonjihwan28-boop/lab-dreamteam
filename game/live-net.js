@@ -1,0 +1,427 @@
+// live-net.js - how two browsers play one live-sim match together (the user's "두 사람이 동시에 조작", 2026-12-20).
+//
+// The shared store (Firestore on GitHub Pages, the platform's db on claude.ai) is far too slow and too small to
+// carry a football match many times a second, so it only carries the handshake: a few 우편함 items (inbox.js kind
+// 'duel') with which the two browsers open a direct WebRTC data channel between themselves. The match then
+// travels over that channel and touches no server.
+//
+//   A asks:      { y: 'inv', m, name, pw }            m = the id of this call, pw = A's 경기력
+//   B answers:   { y: 'acc', m, sdp }                 B's WebRTC offer            (or { y: 'no', m, why })
+//   A answers:   { y: 'ans', m, sdp }                 A's WebRTC answer; the channel opens
+//   either:      { y: 'bye', m }                      "I took it back" before the channel opened
+//
+// A (who asked) is the HOST: its browser runs the simulation and sends a picture of it (live-sim snapOf) about
+// 15 times a second; B (the guest) sends what its player presses. Over the channel, as JSON lines:
+//   { y: 'hi', v, name, team }        guest: who it is (again and again until the match starts)
+//   { y: 'go', teams, names, len }    host: the match starts (teams = [home, away], len = its length in ticks)
+//   { y: 's', s }                     host: a picture            { y: 'in', i }   guest: its input
+//   { y: 'end', sc, g }               host: full time            { y: 'bye' }     either: "I am leaving"
+//
+// - WebRTC needs a STUN server to find a way between two networks (ICE_SERVERS: Google's public one). The two
+//   browsers learn each other's network address, as in any direct connection. Where no direct way exists (some
+//   school or company networks) the call fails and the caller is told; nothing is charged for a call that fails.
+// - Everything that arrives is untrusted: sizes are capped, shapes are checked (liveTeam, readSnap), a broken
+//   line is dropped.
+// - The host decides the score. A browser that stops answering for LOST_MS ends the match at the score so far.
+// No DOM. RTCPeerConnection and the timers can be handed in (tests use a pair of fakes).
+
+import { createMatch, step, snapOf, readSnap, liveTeam, cleanLabel, TICK_HZ } from './live-sim.js';
+
+export const LIVE_VERSION = 1;
+export const ICE_SERVERS = Object.freeze([Object.freeze({ urls: 'stun:stun.l.google.com:19302' })]);
+export const SDP_MAX = 12000;
+export const CALL_WAIT_MS = 25000;   // how long an invitation waits for its answer
+export const LINK_WAIT_MS = 20000;   // how long the channel may take to open
+export const LOST_MS = 8000;         // silence after which the other side counts as gone
+const MSG_MAX = 20000;
+const isObj = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
+const noop = () => {};
+const realTimers = () => ({
+  setTimeout: (fn, ms) => setTimeout(fn, ms), clearTimeout: (t) => clearTimeout(t),
+  setInterval: (fn, ms) => setInterval(fn, ms), clearInterval: (t) => clearInterval(t), now: () => Date.now(),
+});
+
+/* ------------------------------------------------------------------ the channel */
+
+/**
+ * One end of a WebRTC data channel, or null where the browser has none.
+ *   offer()        -> Promise<sdp>     makes the channel and this end's offer (the guest)
+ *   answer(sdp)    -> Promise<sdp>     takes the other end's offer, gives this end's answer (the host)
+ *   finish(sdp)    -> Promise          the offering end takes the answer
+ *   link           { send(text) -> bool, close(), open (bool), onopen, onmessage(text), onclose }
+ * Candidates are not trickled: each description is sent once, after the browser has had `iceWaitMs` to gather.
+ */
+export function createPeer({ RTC = globalThis.RTCPeerConnection, iceWaitMs = 2500, timers = realTimers() } = {}) {
+  if (typeof RTC !== 'function') return null;
+  let pc = null;
+  try { pc = new RTC({ iceServers: ICE_SERVERS.map((s) => ({ ...s })) }); } catch { return null; }
+  let ch = null;
+  let closed = false;
+  const link = {
+    open: false, onopen: noop, onmessage: noop, onclose: noop,
+    send(text) {
+      if (!ch || !link.open) return false;
+      try { ch.send(text); return true; } catch { return false; }
+    },
+    close() { shut(); },
+  };
+  function shut() {
+    if (closed) return;
+    closed = true;
+    const was = link.open;
+    link.open = false;
+    try { if (ch) ch.close(); } catch { /* gone */ }
+    try { pc.close(); } catch { /* gone */ }
+    try { link.onclose(was); } catch (err) { console.error('[live-net] onclose', err); }
+  }
+  function attach(c) {
+    ch = c;
+    c.onopen = () => { if (closed) return; link.open = true; try { link.onopen(); } catch (err) { console.error('[live-net] onopen', err); } };
+    c.onmessage = (e) => { if (closed) return; try { link.onmessage(typeof e.data === 'string' ? e.data : ''); } catch (err) { console.error('[live-net] onmessage', err); } };
+    c.onclose = () => shut();
+    c.onerror = () => shut();
+  }
+  pc.onconnectionstatechange = () => { if (pc.connectionState === 'failed' || pc.connectionState === 'closed') shut(); };
+  const gathered = () => new Promise((resolve) => {
+    if (pc.iceGatheringState === 'complete') { resolve(); return; }
+    let done = false;
+    const end = () => { if (done) return; done = true; timers.clearTimeout(t); resolve(); };
+    const t = timers.setTimeout(end, iceWaitMs);
+    pc.onicegatheringstatechange = () => { if (pc.iceGatheringState === 'complete') end(); };
+    pc.onicecandidate = (e) => { if (!e || !e.candidate) end(); };
+  });
+  const sdpOf = () => {
+    const s = pc.localDescription && pc.localDescription.sdp;
+    if (typeof s !== 'string' || !s || s.length > SDP_MAX) throw new Error('sdp');
+    return s;
+  };
+  return {
+    link,
+    async offer() {
+      attach(pc.createDataChannel('live', { ordered: true }));
+      await pc.setLocalDescription(await pc.createOffer());
+      await gathered();
+      return sdpOf();
+    },
+    async answer(sdp) {
+      pc.ondatachannel = (e) => { if (e && e.channel) attach(e.channel); };
+      await pc.setRemoteDescription({ type: 'offer', sdp: String(sdp) });
+      await pc.setLocalDescription(await pc.createAnswer());
+      await gathered();
+      return sdpOf();
+    },
+    async finish(sdp) {
+      await pc.setRemoteDescription({ type: 'answer', sdp: String(sdp) });
+    },
+    close: shut,
+  };
+}
+
+/* ------------------------------------------------------------------ the call (over the 우편함) */
+
+const CALL_ID_RE = /^[a-z0-9]{8,24}$/;
+const YS = ['inv', 'acc', 'ans', 'no', 'bye'];
+
+/** A call item's body as it is stored, or null: { y, m, name?, pw?, sdp?, why? }. */
+export function cleanCall(raw) {
+  if (!isObj(raw) || !YS.includes(raw.y) || typeof raw.m !== 'string' || !CALL_ID_RE.test(raw.m)) return null;
+  const out = { y: raw.y, m: raw.m };
+  if (raw.y === 'inv') {
+    out.name = cleanLabel(raw.name, 16);
+    const pw = Math.round(Number(raw.pw));
+    out.pw = Number.isFinite(pw) ? Math.max(0, Math.min(999, pw)) : 0;
+  }
+  if (raw.y === 'acc' || raw.y === 'ans') {
+    if (typeof raw.sdp !== 'string' || !raw.sdp || raw.sdp.length > SDP_MAX) return null;
+    out.sdp = raw.sdp;
+  }
+  if (raw.y === 'no') out.why = raw.why === 'busy' || raw.why === 'nolink' ? raw.why : '';
+  return out;
+}
+
+function newCallId(rng) {
+  let s = '';
+  while (s.length < 14) s += Math.floor(rng() * 36 ** 6).toString(36).padStart(6, '0');
+  return s.slice(0, 14);
+}
+
+/**
+ * The calls of this browser. o = { send(to, body) -> Promise<bool>, makePeer?, timers?, rng? }.
+ *   invite(to, { name, pw }) -> { done: Promise<result>, cancel() }
+ *        result = { ok: true, link, m } | { ok: false, reason: 'send' | 'declined' | 'busy' | 'timeout' | 'nolink' | 'cancel' }
+ *   receive(from, body)       hand every 'duel' item of the 우편함 here (body = cleanCall's shape)
+ *   onInvite = fn({ from, name, pw, m, accept() -> Promise<result>, decline(why), onGone(fn) })
+ *        called for an invitation while no other call runs (else the caller is told 'busy').
+ *        onGone: the caller took the invitation back before it was answered.
+ *   busy()                    a call is being made or answered
+ * One call at a time. Nothing here throws.
+ */
+export function createCalls(o = {}) {
+  const timers = o.timers || realTimers();
+  const rng = typeof o.rng === 'function' ? o.rng : Math.random;
+  const makePeer = typeof o.makePeer === 'function' ? o.makePeer : () => createPeer({ timers });
+  const send = async (to, body) => { try { return (await o.send(to, body)) === true; } catch { return false; } };
+  let cur = null;    // { m, peer (its id), q (messages not asked for yet), wake() }
+  const api = { onInvite: null, invite, receive, busy: () => !!cur };
+
+  /**
+   * Resolves with the first message `pick` accepts, or null after ms. Messages wait in the call's queue until
+   * somebody asks for them: an answer that comes before the next question is not lost.
+   */
+  function waitFor(call, pick, ms) {
+    return new Promise((resolve) => {
+      let t = 0;
+      const done = (v) => { timers.clearTimeout(t); call.wake = noop; call.stop = noop; resolve(v); };
+      const check = () => {
+        while (call.q.length) {
+          const v = pick(call.q.shift());
+          if (v !== undefined) { done(v); return; }
+        }
+      };
+      t = timers.setTimeout(() => done(null), ms);
+      call.wake = check;
+      call.stop = () => done(null);
+      check();
+    });
+  }
+  function waitOpen(peer, ms) {
+    return new Promise((resolve) => {
+      if (peer.link.open) { resolve(true); return; }
+      const t = timers.setTimeout(() => { peer.link.onopen = noop; resolve(false); }, ms);
+      peer.link.onopen = () => { timers.clearTimeout(t); resolve(true); };
+      peer.link.onclose = () => { timers.clearTimeout(t); resolve(false); };
+    });
+  }
+
+  function invite(to, { name = '', pw = 0 } = {}) {
+    if (cur) return { done: Promise.resolve({ ok: false, reason: 'busy' }), cancel: noop };
+    const call = { m: newCallId(rng), peer: to, q: [], wake: noop, stop: noop, cancelled: false, peerObj: null };
+    cur = call;
+    const end = (r) => { if (cur === call) cur = null; if (!r.ok && call.peerObj) { try { call.peerObj.close(); } catch { /* gone */ } } return r; };
+    const done = (async () => {
+      if (!(await send(to, { y: 'inv', m: call.m, name, pw }))) return end({ ok: false, reason: 'send' });
+      if (call.cancelled) return end({ ok: false, reason: 'cancel' });
+      const first = await waitFor(call, (b) => (b.y === 'acc' || b.y === 'no' ? b : undefined), CALL_WAIT_MS);
+      if (call.cancelled) return end({ ok: false, reason: 'cancel' });
+      if (!first) { send(to, { y: 'bye', m: call.m }); return end({ ok: false, reason: 'timeout' }); }
+      if (first.y === 'no') return end({ ok: false, reason: first.why === 'busy' ? 'busy' : first.why === 'nolink' ? 'nolink' : 'declined' });
+      const peer = makePeer();
+      if (!peer) { send(to, { y: 'no', m: call.m, why: 'nolink' }); return end({ ok: false, reason: 'nolink' }); }
+      call.peerObj = peer;
+      let sdp = '';
+      try { sdp = await peer.answer(first.sdp); } catch { sdp = ''; }
+      if (call.cancelled) return end({ ok: false, reason: 'cancel' });
+      if (!sdp || !(await send(to, { y: 'ans', m: call.m, sdp }))) { send(to, { y: 'no', m: call.m, why: 'nolink' }); return end({ ok: false, reason: 'nolink' }); }
+      const open = await waitOpen(peer, LINK_WAIT_MS);
+      if (call.cancelled) return end({ ok: false, reason: 'cancel' });
+      if (!open) return end({ ok: false, reason: 'nolink' });
+      return end({ ok: true, link: peer.link, m: call.m });
+    })().catch(() => end({ ok: false, reason: 'nolink' }));
+    return {
+      done,
+      cancel() {
+        if (call.cancelled || cur !== call) return;
+        call.cancelled = true;
+        send(to, { y: 'bye', m: call.m });
+        call.stop();
+      },
+    };
+  }
+
+  function receive(from, raw) {
+    const body = cleanCall(raw);
+    if (!body || typeof from !== 'string') return;
+    if (body.y === 'inv') {
+      if (cur || typeof api.onInvite !== 'function') { send(from, { y: 'no', m: body.m, why: 'busy' }); return; }
+      const call = { m: body.m, peer: from, q: [], wake: noop, stop: noop, gone: noop, answered: false, peerObj: null };
+      cur = call;
+      const end = (r) => { if (cur === call) cur = null; if (!r.ok && call.peerObj) { try { call.peerObj.close(); } catch { /* gone */ } } return r; };
+      // until it is answered, the only thing that can come is the caller taking it back
+      call.wake = () => {
+        const bye = call.q.some((b) => b.y === 'bye');
+        call.q.length = 0;
+        if (bye && !call.answered) { call.answered = true; end({ ok: false }); try { call.gone(); } catch { /* ignore */ } }
+      };
+      const inv = {
+        from, name: body.name, pw: body.pw, m: body.m,
+        onGone(fn) { call.gone = typeof fn === 'function' ? fn : noop; },
+        decline(why = '') {
+          if (call.answered) return;
+          call.answered = true;
+          send(from, { y: 'no', m: body.m, why });
+          end({ ok: false });
+        },
+        async accept() {
+          if (call.answered) return { ok: false, reason: 'cancel' };
+          call.answered = true;
+          try {
+            const peer = makePeer();
+            if (!peer) { send(from, { y: 'no', m: body.m, why: 'nolink' }); return end({ ok: false, reason: 'nolink' }); }
+            call.peerObj = peer;
+            let sdp = '';
+            try { sdp = await peer.offer(); } catch { sdp = ''; }
+            if (!sdp || !(await send(from, { y: 'acc', m: body.m, sdp }))) { send(from, { y: 'no', m: body.m, why: 'nolink' }); return end({ ok: false, reason: 'nolink' }); }
+            const ans = await waitFor(call, (b) => (b.y === 'ans' || b.y === 'no' || b.y === 'bye' ? b : undefined), LINK_WAIT_MS);
+            if (!ans || ans.y !== 'ans') return end({ ok: false, reason: ans && ans.y === 'bye' ? 'cancel' : 'nolink' });
+            try { await peer.finish(ans.sdp); } catch { return end({ ok: false, reason: 'nolink' }); }
+            if (!(await waitOpen(peer, LINK_WAIT_MS))) return end({ ok: false, reason: 'nolink' });
+            return end({ ok: true, link: peer.link, m: body.m });
+          } catch {
+            return end({ ok: false, reason: 'nolink' });
+          }
+        },
+      };
+      try { api.onInvite(inv); } catch (err) { console.error('[live-net] onInvite', err); inv.decline('busy'); }
+      return;
+    }
+    if (cur && cur.m === body.m && cur.peer === from) {
+      cur.q.push(body);
+      try { cur.wake(); } catch (err) { console.error('[live-net] call', err); }
+    }
+  }
+
+  return api;
+}
+
+/* ------------------------------------------------------------------ the match over the channel */
+
+function readInputMsg(i) {
+  const r = isObj(i) ? i : {};
+  const n = (v, lo, hi) => { const x = Number(v); return Number.isFinite(x) ? Math.max(lo, Math.min(hi, x)) : 0; };
+  return { mx: n(r.mx, -1, 1), my: n(r.my, -1, 1), a: Math.floor(n(r.a, 0, 1e9)), b: Math.floor(n(r.b, 0, 1e9)) };
+}
+
+/**
+ * One side of a match over an open link. o = { role: 'host' | 'guest', link, team (liveTeam shape), name, seed?,
+ *   seconds? (a shorter match, for tests), timers?, onStart({ teams, names, me, len }), onSnap(snap), onEnd(result) }.
+ *   setInput({ mx, my, a, b })   what this side's player presses now (a / b = press counters)
+ *   leave()                      "I am leaving": the other side is told, onEnd({ reason: 'quit' })
+ *   destroy()                    ends without a result (the page goes away)
+ * onEnd is called once: { started, reason: 'full' | 'left' (the other left) | 'lost' (the line broke) | 'quit' (I left)
+ *   | 'nostart' (the match never began), me (0 | 1), teams, names, score [home, away], goals [[side, slot, minute]] }.
+ */
+export function createSession(o = {}) {
+  const timers = o.timers || realTimers();
+  const role = o.role === 'host' ? 'host' : 'guest';
+  const me = role === 'host' ? 0 : 1;
+  const link = o.link;
+  const myTeam = liveTeam(o.team);
+  const myName = cleanLabel(o.name, 16) || '플레이어';
+  const call = (fn, ...args) => { if (typeof fn === 'function') { try { fn(...args); } catch (err) { console.error('[live-net] session', err); } } };
+  let teams = null, names = ['', ''], len = 0;
+  let st = null;                 // host: the match
+  let last = null;               // the newest picture (both)
+  let input = { mx: 0, my: 0, a: 0, b: 0 };
+  let remote = { mx: 0, my: 0, a: 0, b: 0 };
+  let started = false, over = false;
+  let loop = 0, dog = 0, startT = 0, hiT = 0;
+  let heard = timers.now();
+  let acc = 0, lastTime = 0, sentAt = 0;
+
+  const tx = (obj) => { try { return link.send(JSON.stringify(obj)); } catch { return false; } };
+
+  function finish(reason, score, goals) {
+    if (over) return;
+    over = true;
+    if (loop) timers.clearInterval(loop);
+    if (dog) timers.clearInterval(dog);
+    if (startT) timers.clearTimeout(startT);
+    if (hiT) timers.clearInterval(hiT);
+    const sc = score || (last ? last.sc : [0, 0]);
+    const g = goals || (last ? last.g : []);
+    call(o.onEnd, { started, reason: started ? reason : (reason === 'quit' ? 'quit' : 'nostart'), me, teams, names, score: [sc[0] | 0, sc[1] | 0], goals: g });
+    // the last words get a moment to leave before the channel closes
+    timers.setTimeout(() => { try { link.close(); } catch { /* gone */ } }, 300);
+  }
+
+  function hostTick() {
+    const now = timers.now();
+    acc += Math.min(250, now - lastTime);
+    lastTime = now;
+    const dt = 1000 / TICK_HZ;
+    let n = 0;
+    while (acc >= dt && n < 5 && st.phase !== 'over') {
+      acc -= dt; n += 1;
+      step(st, [input, remote]);
+    }
+    if (acc > dt * 5) acc = 0;
+    if (!n) return;
+    last = snapOf(st);
+    call(o.onSnap, last);
+    if (st.tick - sentAt >= 2 || st.phase === 'over') { sentAt = st.tick; tx({ y: 's', s: last }); }
+    if (st.phase === 'over') {
+      tx({ y: 'end', sc: last.sc, g: last.g });
+      finish('full', last.sc, last.g);
+    }
+  }
+
+  function begin() {
+    started = true;
+    if (hiT) { timers.clearInterval(hiT); hiT = 0; }
+    heard = timers.now();
+    call(o.onStart, { teams, names, me, len });
+    if (role === 'host') {
+      lastTime = timers.now();
+      loop = timers.setInterval(hostTick, Math.round(1000 / TICK_HZ));
+    } else {
+      loop = timers.setInterval(() => { tx({ y: 'in', i: input }); }, 66);
+    }
+  }
+
+  link.onmessage = (text) => {
+    if (over || typeof text !== 'string' || text.length > MSG_MAX) return;
+    let m = null;
+    try { m = JSON.parse(text); } catch { return; }
+    if (!isObj(m)) return;
+    heard = timers.now();
+    if (m.y === 'hi' && role === 'host' && !started) {
+      teams = [myTeam, liveTeam(m.team)];
+      names = [myName, cleanLabel(m.name, 16) || '플레이어'];
+      const seed = Number.isFinite(Number(o.seed)) ? Number(o.seed) : Math.floor(Math.random() * 2 ** 31);
+      st = createMatch({ home: teams[0], away: teams[1], seed, seconds: o.seconds });
+      len = st.len;
+      tx({ y: 'go', teams, names, len });
+      begin();
+    } else if (m.y === 'go' && role === 'guest' && !started) {
+      const t = Array.isArray(m.teams) ? m.teams : [];
+      teams = [liveTeam(t[0]), liveTeam(t[1])];
+      const nm = Array.isArray(m.names) ? m.names : [];
+      names = [cleanLabel(nm[0], 16) || '플레이어', myName];
+      len = Math.max(TICK_HZ * 2, Math.min(TICK_HZ * 600, Math.floor(Number(m.len)) || 0)) || 0;
+      begin();
+    } else if (m.y === 's' && role === 'guest' && started) {
+      const s = readSnap(m.s);
+      if (s && (!last || s.n >= last.n)) { last = s; call(o.onSnap, s); }
+    } else if (m.y === 'in' && role === 'host' && started) {
+      remote = readInputMsg(m.i);
+    } else if (m.y === 'end' && role === 'guest' && started) {
+      const s = readSnap({ ...(last || {}), sc: m.sc, g: m.g });
+      finish('full', s ? s.sc : undefined, s ? s.g : undefined);
+    } else if (m.y === 'bye') {
+      finish('left');
+    }
+  };
+  link.onclose = () => finish('lost');
+
+  dog = timers.setInterval(() => { if (!over && timers.now() - heard > LOST_MS) finish('lost'); }, 1000);
+  startT = timers.setTimeout(() => { if (!started) finish('nostart'); }, 12000);
+  // the guest says who it is until the host starts the match (the host's page may still be opening its screen)
+  if (role === 'guest') {
+    const hi = () => tx({ y: 'hi', v: LIVE_VERSION, name: myName, team: myTeam });
+    hi();
+    hiT = timers.setInterval(() => { if (!started && !over) hi(); }, 500);
+  }
+
+  return {
+    role, me,
+    setInput(i) {
+      const next = readInputMsg(i);
+      const press = next.a !== input.a || next.b !== input.b;
+      input = next;
+      if (press && role === 'guest' && started && !over) tx({ y: 'in', i: input });   // a press goes at once
+    },
+    leave() { if (over) return; tx({ y: 'bye' }); finish('quit'); },
+    destroy() { if (over) return; tx({ y: 'bye' }); o.onEnd = null; finish('quit'); },
+    get over() { return over; },
+  };
+}

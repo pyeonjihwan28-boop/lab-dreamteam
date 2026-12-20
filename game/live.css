@@ -1,0 +1,121 @@
+/* live.css — the hand-played 온라인 대전 (live.js): the scoreboard, the whole pitch from above, the touch controls.
+   Classes are prefixed lv-. Every text is HTML (13 px or more); the pitch is one SVG that scales with the stage. */
+
+.lv-view { overscroll-behavior: contain; }
+.lv { display: grid; gap: 10px; justify-items: center; }
+.lv > .view-head { justify-self: stretch; }
+
+.lv-board {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  max-width: 1040px;
+  padding: 8px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--surface, #181818);
+}
+.lv-team { display: flex; align-items: center; gap: 8px; min-width: 0; font: 800 15px/1.3 var(--f-body); }
+.lv-team.is-away { justify-content: flex-end; text-align: right; }
+.lv-team b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lv-kit { flex: none; width: 14px; height: 14px; border-radius: 50%; border: 1px solid rgba(0, 0, 0, .55); box-shadow: 0 0 0 1px rgba(255, 255, 255, .35); }
+.lv-score { display: flex; align-items: baseline; gap: 6px; font: 800 26px/1 var(--f-num, var(--f-body)); }
+.lv-score i { font-style: normal; opacity: .6; }
+.lv-clock { min-width: 44px; text-align: right; font: 800 15px/1 var(--f-num, var(--f-body)); color: var(--green); }
+
+.lv-stage {
+  position: relative;
+  width: 100%;
+  max-width: min(1040px, max(300px, calc((100vh - 250px) * 115 / 74)));
+  aspect-ratio: 115 / 74;
+  overflow: hidden;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: #1b6a31;
+  box-shadow: var(--shadow-2);
+  touch-action: none;
+}
+.lv-pitch { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+.lv-p .hl-p-sh { display: none; }           /* the sprite's own shadow would turn with the player */
+.lv-p.is-stun .lv-p-in { opacity: .55; }
+.lv-ring { animation: lv-turn 2.4s linear infinite; transform-box: fill-box; transform-origin: center; }
+@keyframes lv-turn { to { transform: rotate(360deg); } }
+.is-reduced-motion .lv-ring { animation: none; }
+
+.lv-tag {
+  position: absolute;
+  transform: translate(-50%, -100%);
+  margin-top: -14px;
+  padding: 1px 8px;
+  border-radius: 9999px;
+  background: rgba(18, 18, 18, .84);
+  color: #ffd23f;
+  font: 800 13px/1.4 var(--f-body);
+  white-space: nowrap;
+  pointer-events: none;
+}
+.lv-tag[hidden] { display: none; }
+.lv-banner {
+  position: absolute;
+  left: 50%;
+  top: 14%;
+  transform: translateX(-50%);
+  margin: 0;
+  padding: 6px 18px;
+  border-radius: 9999px;
+  background: rgba(18, 18, 18, .86);
+  color: #fff;
+  font: 800 18px/1.3 var(--f-body);
+  white-space: nowrap;
+  pointer-events: none;
+}
+.lv-banner[hidden] { display: none; }
+.lv-banner[data-kind="goal"] { background: #ffd23f; color: #121212; font-size: 22px; }
+
+/* ---------- touch controls (phones and tablets); a keyboard gets the help line instead ---------- */
+.lv-pad { display: none; width: 100%; max-width: 560px; grid-template-columns: auto 1fr; align-items: center; gap: 16px; padding: 4px 6px 0; }
+.lv-stick {
+  position: relative;
+  width: 132px;
+  height: 132px;
+  border-radius: 50%;
+  border: 2px solid var(--line);
+  background: rgba(255, 255, 255, .06);
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.lv-knob { position: absolute; left: 50%; top: 50%; width: 56px; height: 56px; margin: -28px 0 0 -28px; border-radius: 50%; background: rgba(255, 255, 255, .82); box-shadow: rgba(0, 0, 0, .4) 0 2px 6px; pointer-events: none; }
+.lv-btns { display: flex; justify-content: flex-end; align-items: center; gap: 14px; }
+.lv-btn {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  width: 84px;
+  height: 84px;
+  border-radius: 50%;
+  border: 0;
+  color: #121212;
+  font: 800 17px/1.2 var(--f-body);
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: pointer;
+}
+.lv-btn small { font-size: 13px; font-weight: 700; opacity: .75; }
+.lv-btn.is-a { background: #fff; }
+.lv-btn.is-b { background: var(--green); margin-bottom: 26px; }
+.lv-btn:active { transform: scale(.94); }
+.lv-help { max-width: 760px; margin: 0; text-align: center; font-size: 14px; line-height: 1.6; color: var(--muted, #b3b3b3); }
+.lv-help b { color: var(--text, #fff); }
+@media (pointer: coarse), (hover: none) {
+  .lv-pad { display: grid; }
+  .lv-help { font-size: 13px; }
+}
+@media (max-width: 480px) {
+  .lv-board { padding: 6px 10px; gap: 8px; }
+  .lv-team { font-size: 14px; }
+  .lv-score { font-size: 22px; }
+}

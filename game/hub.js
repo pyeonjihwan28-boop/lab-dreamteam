@@ -31,7 +31,7 @@ const H = {
   app: null, inbox: null, stop: null,
   ok: false, uid: null, items: [], full: false,
   first: true, known: new Set(), handled: new Set(), local: [],
-  subs: new Set(), viewing: null, lastSend: 0, lastRx: 0,
+  subs: new Set(), viewing: null, lastSend: 0, lastRx: 0, duel: null,
 };
 
 const REASONS = {
@@ -195,6 +195,14 @@ async function process(app, snap) {
   const taken = takenBack(snap.items);
   for (const it of snap.items) {
     if (H.handled.has(it.id)) continue;
+    if (it.k === 'duel') {
+      // a line of a live match's handshake (live-net.js): heard once, then gone. What lay in the box before the
+      // game opened is an old call nobody waits for.
+      H.handled.add(it.id);
+      drop.push(it.id);
+      if (!H.first && typeof H.duel === 'function') { try { H.duel(it.from, it.d); } catch (err) { console.error('[hub] duel', err); } }
+      continue;
+    }
     if (it.k === 'can' || (it.k === 'req' && it.t <= (taken.get(it.from) || 0))) {
       // a request taken back, and the note that says so: both go
       H.handled.add(it.id);
@@ -293,6 +301,27 @@ export function startHub(app) {
     });
   };
   watch();
+}
+
+/** The listener of the hand-played 온라인 대전's handshake (live.js): fn(from, body) for every 'duel' line that arrives. */
+export function onDuelLine(fn) {
+  H.duel = typeof fn === 'function' ? fn : null;
+}
+
+/** Drops one line of that handshake into `to`'s box: true when it was stored. */
+export async function sendDuelLine(to, body) {
+  if (!H.inbox) return false;
+  try {
+    const r = await H.inbox.send(to, 'duel', { duel: body });
+    return !!(r && r.ok);
+  } catch (err) {
+    return false;
+  }
+}
+
+/** My own id in the shared store, once the 우편함 answered (else null). */
+export function hubId() {
+  return H.uid || null;
 }
 
 /** Sends a friend request to an account: { ok, text } (text = what to tell the player). */

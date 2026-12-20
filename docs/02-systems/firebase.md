@@ -49,6 +49,10 @@ their own), and a 답글 is a chat line with one more field (`re`). The rules ab
 and deleting an item (the housekeeping of a box, 대화 지우기) is still only its owner's. On claude.ai the page's
 `inbox` rule (read interact / write interact) is unchanged too.
 
+The hand-played 온라인 대전 (2026-12-20) needs no change either: its handshake is a few more items in a box
+(`k: 'duel'`, written under the sender's own id as `from`, read and deleted by the box's owner at once), and the
+match itself goes over a WebRTC data channel between the two browsers, not through Firestore.
+
 ## What is stored
 
 | collection | document | what |
@@ -58,7 +62,7 @@ and deleting an item (the housekeeping of a box, 대화 지우기) is still only
 | `presence` | one per open browser | `{ t }`: the heartbeat, a random id from localStorage (not the viewer) |
 | `clocks` | one per viewer | `{ t: server time }`: written once a page load to learn the store's clock |
 | `profiles` | one per viewer | the account's profile (`profile.js`): name, 칭호, league, 베스트 XI, 도감, friend code |
-| `inbox/<uid>/items` | one per request, answer, chat line or 이모티콘 | `inbox.js`: `{ k: 'req' | 'acc' | 'can', from, name, t }`, `{ k: 'msg', from, peer, text, t }` (a 답글 also has `re: { f, t, x }`: the answered message's sender, its time and its first 60 letters) or `{ k: 'rx', from, peer, mf, mt, e, on, t }` (an 이모티콘 on the message sent by `mf` at `mt`; `e` is one of eight, `on` true or false); at most 150 kept a box |
+| `inbox/<uid>/items` | one per request, answer, chat line, 이모티콘 or line of a live match's handshake (`{ k: 'duel', from, d, t }`, deleted when read) | `inbox.js`: `{ k: 'req' | 'acc' | 'can', from, name, t }`, `{ k: 'msg', from, peer, text, t }` (a 답글 also has `re: { f, t, x }`: the answered message's sender, its time and its first 60 letters) or `{ k: 'rx', from, peer, mf, mt, e, on, t }` (an 이모티콘 on the message sent by `mf` at `mt`; `e` is one of eight, `on` true or false); at most 150 kept a box |
 
 The save itself is NOT stored: `data/...` and every other path is refused by the adapter, so the game keeps
 saving to the browser's localStorage there (`store.js`: any failure, stay local).

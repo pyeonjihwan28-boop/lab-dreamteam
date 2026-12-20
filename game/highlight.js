@@ -866,7 +866,7 @@ export function kitColor(color) {
   return `#${rgb.map((v) => v.toString(16).padStart(2, '0')).join('')}`;
 }
 /** Dark or light trim for a kit colour. */
-const trimOf = (color) => (lumOf(rgbOf(color) || [0, 0, 0]) > 0.45 ? '#121212' : '#ffffff');
+export const trimOf = (color) => (lumOf(rgbOf(color) || [0, 0, 0]) > 0.45 ? '#121212' : '#ffffff');
 
 let MOUNTS = 0;
 
@@ -920,7 +920,7 @@ function pitchSVG(uid) {
  * the shoulders in the kit's colour with a hand at each side, and the head, whose face shows at the front.
  * The goalkeeper wears black with his team's trim and big white gloves held forward.
  */
-function playerSVG(a, kit, trim) {
+export function playerSVG(a, kit, trim) {
   const gk = a.key === 'gk';
   const SKIN = '#e9bd95';
   const hands = gk

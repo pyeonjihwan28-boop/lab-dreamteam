@@ -220,7 +220,7 @@ test('newSave is the SPEC starting save', () => {
     league: {
       v: 1, lv: 1, peak: 1, tr: 0, shield: 0, used: [],
       stat: { p: 0, w: 0, d: 0, l: 0, up: 0, down: 0, cp: 0, cw: 0, won: 0, paid: 0 },
-      log: [], run: null, cups: {}, freeRefresh: null, packs: [], pk: null, on: null,
+      log: [], run: null, cups: {}, freeRefresh: null, packs: [], pk: null, on: null, dl: null,
     },
     social: { name: '', friends: [], sent: [], chatSeen: {}, noticeSeen: [] }, // 계정 (2026-12-20): the player's name and friend list, the last key
   });

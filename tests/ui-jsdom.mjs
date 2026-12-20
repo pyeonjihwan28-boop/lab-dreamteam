@@ -1010,6 +1010,14 @@ check('온라인 대전, 온라인 토너먼트와 친선 경기: the lobby tile
     assert.match(dlg.textContent, /선수[012] 님과 대전할까요/);
   }
   await t.dialogOk(); await sleep(300);
+  {
+    // this browser has no WebRTC (jsdom): the hand-played match cannot be, the game offers the automatic one
+    const dlg = [...t.d.querySelectorAll('dialog[open]')].pop();
+    assert.ok(dlg, 'offers the automatic match');
+    assert.match(dlg.textContent, /직접 연결하지 못했어요/);
+    assert.match(dlg.textContent, /자동/);
+  }
+  await t.dialogOk(); await sleep(300);
   assert.match(t.$('.view-head h1').textContent, /온라인 대전/);
   assert.match(t.$('.st-m-where').textContent, /온라인 대전 · 선수[012]/);
   {
@@ -1284,6 +1292,123 @@ check('온라인 대전은 접속 중인 상대와만: a rival whose profile is 
   assert.equal(t.stored().league.log.length, 0);
   assert.deepEqual(t.errors, []);
   t.close();
+});
+
+check('직접 조작 온라인 대전: an invitation is declined, then accepted; both browsers play the match and get the mirrored result; leaving in the middle is a defeat', async () => {
+  const { createFakeDb } = await import(join(ROOT, 'tests/fake-db.js'));
+  const P = await import(join(ROOT, 'game/profile.js'));
+  const fake = createFakeDb({ start: Date.now() });
+  // a pair of fake RTCPeerConnections that find each other through the sdp text (jsdom has no WebRTC)
+  const pcs = new Map(); let pcSeq = 0;
+  class FakePC {
+    constructor() { this.id = `pc${++pcSeq}`; pcs.set(this.id, this); this.iceGatheringState = 'new'; this.connectionState = 'new'; this.localDescription = null; this.ch = null; this.dead = false; }
+    mk() { return { send: (text) => { const o = this.remote; setTimeout(() => { if (!o.dead && o.ch && o.ch.onmessage) o.ch.onmessage({ data: text }); }, 1); }, close: () => { if (this.dead) return; this.dead = true; const o = this.remote; setTimeout(() => { if (o && !o.dead && o.ch && o.ch.onclose) { o.dead = true; o.ch.onclose(); } }, 1); } }; }
+    createDataChannel() { this.ch = this.mk(); return this.ch; }
+    async createOffer() { return { type: 'offer', sdp: `offer:${this.id}` }; }
+    async createAnswer() { return { type: 'answer', sdp: `answer:${this.id}` }; }
+    async setLocalDescription(x) { this.localDescription = x; this.iceGatheringState = 'complete'; }
+    async setRemoteDescription(x) {
+      this.remote = pcs.get(String(x.sdp).split(':')[1]);
+      if (x.type === 'offer') { this.ch = this.mk(); setTimeout(() => this.ondatachannel && this.ondatachannel({ channel: this.ch }), 1); }
+      else setTimeout(() => { this.remote.ch.onopen && this.remote.ch.onopen(); this.ch.onopen && this.ch.onopen(); }, 3);
+    }
+    close() { this.connectionState = 'closed'; }
+  }
+  const mkSave = (squad, at, name) => { const s = L.newSave(0); finish(s, squad, at); L.setProfileName(s, name); return s; };
+  const saveA = mkSave('KH01', 2000, '지환');
+  const saveB = mkSave('KLB', 1000, '상대');
+  fake.put('profiles/acct-b', P.buildProfile(saveB, 'acct-b', Date.now()));
+  const claudeFor = (uid) => { const db = fake.forViewer(uid, { level: 'interact' }); const user = { id: async () => uid, can: async () => true, profiles: async () => ({}) }; return { use: async (n) => (n === 'db' ? db : n === 'user' ? user : null) }; };
+  const a = await boot(saveA, { claude: claudeFor('acct-me'), width: 1100 });
+  const b = await boot(saveB, { claude: claudeFor('acct-b') });
+  a.w.RTCPeerConnection = FakePC; b.w.RTCPeerConnection = FakePC;
+  await sleep(400);
+  const openDlg = (t) => [...t.d.querySelectorAll('dialog[open]')].pop() || null;
+  const until = async (fn, ms, what) => { const end = Date.now() + ms; while (Date.now() < end) { if (fn()) return; await sleep(50); } assert.fail(`timed out: ${what}`); };
+  const ask = async () => {
+    if (a.view() !== 'stadium') { a.click('#btn-home'); await sleep(60); a.click('#tile-online'); await sleep(150); }
+    a.click('#st-duel-go'); await sleep(500);
+    assert.match(openDlg(a).textContent, /상대 님과 대전할까요/);
+    assert.match(openDlg(a).textContent, /직접 조작하는 실시간 경기/);
+    await a.dialogOk();
+    await until(() => openDlg(b) && /지환 님의 온라인 대전 신청/.test(openDlg(b).textContent), 3000, 'the invitation shows on the other browser');
+    assert.match(openDlg(a).textContent, /상대의 응답을 기다리는 중/);
+  };
+
+  // 1. declined
+  await ask();
+  assert.match(openDlg(b).textContent, /내 베스트 XI/);
+  openDlg(b).querySelector('.dlg-actions .btn-ghost').dispatchEvent(new b.w.MouseEvent('click', { bubbles: true }));
+  await until(() => !openDlg(a) && /상대가 대전을 거절했어요/.test(a.d.body.textContent), 3000, 'the caller is told');
+  assert.equal(a.view(), 'stadium');
+  assert.equal(a.stored().league.log.length, 0, 'nothing was played or charged');
+
+  // 2. accepted: both go to the match, play it, and come back to the result
+  await ask();
+  await b.dialogOk();
+  await until(() => a.view() === 'live' && b.view() === 'live', 4000, 'both are in the match');
+  await until(() => /지환 \(나\)/.test(a.$('#lv-n0').textContent) && /상대 \(나\)/.test(b.$('#lv-n1').textContent), 3000, 'the match started on both');
+  assert.equal(a.d.querySelectorAll('.lv-pitch .lv-p').length, 14);
+  assert.match(b.$('#lv-n0').textContent, /^지환$/);
+  assert.ok(a.stored().league.dl && b.stored().league.dl, 'the match counts from the kick-off');
+  // I run to the right: my steered player moves
+  await until(() => a.$('.lv-pitch .lv-p[data-i="0"]').getAttribute('transform'), 3000, 'the first picture is drawn');
+  const x0 = Number(/translate\(([-\d.]+)/.exec(a.$('.lv-pitch .lv-p[data-i="0"]').getAttribute('transform'))[1]);
+  a.d.dispatchEvent(new a.w.KeyboardEvent('keydown', { code: 'ArrowRight', bubbles: true, cancelable: true }));
+  await sleep(1900);
+  const x1 = Number(/translate\(([-\d.]+)/.exec(a.$('.lv-pitch .lv-p[data-i="0"]').getAttribute('transform'))[1]);
+  assert.ok(x1 > x0 + 1.5, `my forward ran to the right on my screen (${x0} -> ${x1})`);
+  const bx = Number(/translate\(([-\d.]+)/.exec(b.$('.lv-pitch .lv-p[data-i="0"]').getAttribute('transform'))[1]);
+  assert.ok(bx > x0 + 1, `and on the other browser's screen (${bx})`);
+  a.d.dispatchEvent(new a.w.KeyboardEvent('keyup', { code: 'ArrowRight', bubbles: true, cancelable: true }));
+  noBad(a.$('#view').textContent, 'live A');
+  noBad(b.$('#view').textContent, 'live B');
+  await until(() => a.view() === 'stadium' && b.view() === 'stadium', 25000, 'full time on both');
+  await sleep(200);
+  {
+    const sa = a.stored(), sb = b.stored();
+    assert.equal(sa.league.dl, null); assert.equal(sb.league.dl, null);
+    const la = sa.league.log[0], lb = sb.league.log[0];
+    assert.equal(la.k, 'd'); assert.equal(lb.k, 'd');
+    assert.deepEqual([la.gf, la.ga], [lb.ga, lb.gf], 'the same score, seen from each side');
+    assert.equal({ W: 'L', L: 'W', D: 'D' }[la.r], lb.r);
+    assert.deepEqual(sa.league.used, [2000], 'the caller\'s drafted team is used up');
+    assert.deepEqual(sb.league.used, [], 'the 베스트 XI of the one who was asked is not');
+    assert.match(a.$('.view-head h1').textContent, /온라인 대전/);
+    assert.match(a.$('.st-m-where').textContent, /온라인 대전 · 상대/);
+    assert.match(b.$('.st-m-where').textContent, /온라인 대전 · 지환/);
+    assert.match(a.$('#st-result .st-res-word').textContent, /승리|무승부|패배/);
+    assert.equal(Number(a.$('#st-gf').textContent), la.gf);
+  }
+  noBad(a.$('#view').textContent, 'result A');
+  noBad(b.$('#view').textContent, 'result B');
+
+  // 3. leaving in the middle: a defeat for the one who leaves, a win for the other
+  a.click('#st-list'); await sleep(200);
+  b.click('#btn-home'); await sleep(100);
+  const trB = b.stored().league.tr, trA = a.stored().league.tr;
+  await ask();
+  await b.dialogOk();
+  await until(() => a.view() === 'live' && b.view() === 'live' && a.stored().league.dl, 5000, 'the second match started');
+  await sleep(300);
+  a.click('[data-act="quit"]'); await sleep(60);
+  assert.match(openDlg(a).textContent, /패배로 기록/);
+  openDlg(a).querySelector('.dlg-actions .btn-danger, .dlg-actions .btn-primary').dispatchEvent(new a.w.MouseEvent('click', { bubbles: true }));
+  await until(() => a.view() === 'stadium' && b.view() === 'stadium', 6000, 'both are back');
+  await sleep(200);
+  {
+    const sa = a.stored(), sb = b.stored();
+    assert.equal(sa.league.log[0].r, 'L'); assert.equal(sb.league.log[0].r, 'W');
+    assert.ok(sa.league.log[0].ga >= 3 && sb.league.log[0].gf >= 3);
+    assert.ok(sb.league.tr > trB, 'the one who stayed gets the 트로피');
+    assert.ok(sa.league.tr <= trA);
+    assert.equal(sa.league.dl, null); assert.equal(sb.league.dl, null);
+    assert.match(a.$('#st-result').textContent, /경기를 중간에 나가서 패배/);
+    assert.match(b.$('#st-result').textContent, /상대가 경기를 나가서 승리/);
+  }
+  assert.deepEqual(a.errors, []);
+  assert.deepEqual(b.errors, []);
+  a.close(); b.close();
 });
 
 let failed = 0;

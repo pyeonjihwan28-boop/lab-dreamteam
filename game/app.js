@@ -22,6 +22,7 @@ import { startUpdates } from './update.js';
 import { profileView, friendsView, rankView, mailView, chatView, renameMe } from './social.js';
 import { openTutorial, tutorialDue } from './tutorial.js';
 import { startHub } from './hub.js';
+import { liveView, startLive } from './live.js';
 import { startBgm } from './bgm.js';
 import { installFirebaseCloud, retryFirebaseCloud, firebaseProblem, firebaseProblemText } from './cloud-firebase.js';
 import { installSelectMenus, closeSelectMenu } from './select-menu.js';
@@ -53,7 +54,7 @@ function safe(fn, fallback) {
   try { const v = fn(); return v === undefined ? fallback : v; } catch (err) { console.error('[shell]', err); return fallback; }
 }
 
-const VIEW_IDS = ['lobby', 'draft', 'album', 'shop', 'records', 'missions', 'stadium', 'bestxi', 'trade', 'profile', 'friends', 'rank', 'mail', 'chat'];
+const VIEW_IDS = ['lobby', 'draft', 'album', 'shop', 'records', 'missions', 'stadium', 'bestxi', 'trade', 'profile', 'friends', 'rank', 'mail', 'chat', 'live'];
 const SAVE_STATUS = { cloud: '계정에 저장됨', local: '이 기기에 저장됨', none: '저장되지 않음' };
 const INV = [
   { key: 'reroll', name: '리롤 티켓', shopId: 'reroll1', icon: 'ticket' },
@@ -1142,6 +1143,7 @@ views.friends = friendsView;
 views.rank = rankView;
 views.mail = mailView;
 views.chat = chatView;
+views.live = liveView;   // the hand-played 온라인 대전 (live.js)
 
 const modulesReady = Promise.allSettled([import('./draft.js'), import('./meta.js'), import('./stadium.js'), import('./trade.js')]).then(([dr, mt, sd, tr]) => {
   if (tr.status === 'fulfilled') {
@@ -1295,6 +1297,7 @@ async function boot(d) {
       } catch (err) { /* the next round */ }
     }, SEEN_BEAT_MS);
     startHub(app);          // 우편함: friend requests, chats and 공지 (hub.js)
+    startLive(app);         // 온라인 대전: invitations to a hand-played match arrive through the 우편함 (live.js)
   } catch (err) {
     console.warn('[shell] presence', err);
   }

@@ -814,6 +814,37 @@ sides score about 64 % and the shootout is a guessing game. The last kick settle
 끝내 주세요") and the stadium screen opens straight at it (`#st-pk-box`: the kicks of both sides as dots, the goal of
 the bonus penalty, `#st-pk-0/1/2` 왼쪽 / 가운데 / 오른쪽); every kick is stored before it is shown, so a reload keeps it.
 
+**The hand-played 온라인 대전 (2026-12-20; this paragraph stands over what is said of the 온라인 대전 below).** The user:
+"온라인 대전에서는 진짜 상대도 나도 온라인 일때만 되게하고 직접 캐릭터 컨트롤 하게", and to the question how: "두 사람이 동시에
+조작". An 온라인 대전 is now a real-time 7-a-side match that both players steer by hand.
+- **Asking.** 상대 찾기 picks a rival who is in the game now (as before), the confirm says what the match is, and
+  `live.js inviteDuel` sends an invitation through the 우편함 (`inbox.js` kind `duel`, body = `live-net.js cleanCall`).
+  The rival's game shows a dialog (수락 / 거절, 20 s; not while it is hidden, in a match, or without a 베스트 XI). The
+  one who is asked always plays with the 베스트 XI (half the prize, never used up); the one who asks plays with the
+  team chosen on the 경기장 screen. No answer in 25 s, a 거절, or 신청 취소 ends the call and costs nothing.
+- **The line.** The store only carries the handshake (`inv`, `acc` with the WebRTC offer, `ans` with the answer,
+  `no`, `bye`); the match travels over a WebRTC data channel between the two browsers (`live-net.js`; STUN:
+  Google's public server). The asker is the host: its browser runs `live-sim.js` 30 times a second and sends a
+  picture about 15 times a second; the other sends its input. No Firestore rule and no page capability changed.
+  Where no direct line can be made (no WebRTC, or a network that lets none through), the asker is offered the
+  former automatic match against the rival's 베스트 XI (`league.playDuel`) instead.
+- **The match** (`live-sim.js`): pitch 105 x 68, `MATCH_SECONDS` 150 on the clock (stops after goals not counted),
+  each side steers one player (the one on the ball, else the one nearest to it; the game switches), the other six
+  hold the formation and one closes the ball down, the keepers play by themselves. With the ball: 패스 (to the
+  team-mate the stick points at) and 슛 (the stick picks the corner); without it both buttons tackle. No throw-ins
+  or corners: the ball comes back off the boards. OVR makes a player a little faster, his shot harder and truer,
+  his tackle and his keeping surer. Keys: 방향키 / W A S D, J or Z (패스·태클), K, X or space (슛·태클); touch: a stick and two
+  buttons (shown for coarse pointers).
+- **What counts.** From the kick-off the match is noted in the save (`league.dl`, `league.startLiveDuel`). Full time
+  settles it like the former 대전 (`league.finishLiveDuel`: 승 coins 100 and 트로피 15, 패 트로피 −10, half for the
+  베스트 XI, a drafted team used up; a draw changes nothing) and the result shows on the 경기장 screen
+  (`go('stadium', { tab: 'online', shown })`). Leaving in the middle (the back button, another screen) is a defeat
+  by at least 0:3 and a win for the other; a line that breaks ends the match at the score so far; a game closed in
+  the middle finds the match settled as a 0:3 defeat the next time it opens (`league.forfeitLiveDuel`).
+- New view id `live` (`app.js VIEW_IDS`), new files `live-sim.js`, `live-net.js`, `live.js`, `live.css`,
+  `tests/live.test.js`. Nobody has seen the match in a real browser or over a real network yet: the simulation, the
+  protocol and the screen were run in node and jsdom with a stand-in for WebRTC.
+
 **Changed again on 2026-12-20, after the user saw the first version (this paragraph stands over everything under it).**
 The user's words: "이거 더 크세\" (on a screenshot of the 2D pitch) · "그리고 경기 데이터 그냥 없애고 모든 경기에 저거 보여줘 2D" ·
 "선택 뺴" / "선택하는거 하지마" · "그리고 경기중 채팅 뺴" · "이거 제거" (on the 기록실's 플레이 데이터 복사 row) · "그리고 카드 가치 1/4 그냥
