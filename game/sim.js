@@ -93,7 +93,7 @@ export const CUP_MODES = deepFreeze([
 
 const KO_NO = ['34', '23', 'F'];
 const MODE_IDS = CUP_MODES.map((m) => m.id);
-const DREAM = { code: 'DT', name: '드림팀', short: '드림팀', mark: '드림', color: '#fbf8ee' };
+const DREAM = { code: 'DT', name: '드림팀', short: '드림팀', mark: '드림', color: '#ffffff' };
 // The 베스트 XI's place in finishedTeams (the shared contract): `at` -1 is never a drafted team's
 // (finishDraft stamps a time, migrate keeps at >= 0), so it can never be official.
 const BEST_XI_AT = -1;

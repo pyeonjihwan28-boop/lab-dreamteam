@@ -90,11 +90,11 @@ export const DEFAULT_FORMATION = '321';
 // Boundaries set so 루키 is the most common grade and 레전드 the rarest (the user asked for that
 // on 2026-12-17 after the rating buffs). The card ids and OVRs do not depend on them.
 export const TIERS = [
-  { id: 'rook', name: '루키', min: 70, max: 80, bg: '#2b302c', ink: '#f4f2ea', num: '#f4f2ea', frame: null },
-  { id: 'reg', name: '주전', min: 81, max: 85, bg: '#fbf8ee', ink: '#0e100f', num: '#0e100f', frame: null },
-  { id: 'ace', name: '에이스', min: 86, max: 88, bg: '#64f957', ink: '#0e100f', num: '#0e100f', frame: null },
-  { id: 'star', name: '스타', min: 89, max: 92, bg: '#0e100f', ink: '#fbf8ee', num: '#64f957', frame: '#64f957' },
-  { id: 'leg', name: '레전드', min: 93, max: 99, bg: '#64f957', bg2: '#e6ff4a', ink: '#0e100f', num: '#0e100f', frame: null, foil: true },
+  { id: 'rook', name: '루키', min: 70, max: 80, bg: '#2a2a2a', ink: '#ffffff', num: '#ffffff', frame: null },
+  { id: 'reg', name: '주전', min: 81, max: 85, bg: '#ffffff', ink: '#121212', num: '#121212', frame: null },
+  { id: 'ace', name: '에이스', min: 86, max: 88, bg: '#1ed760', ink: '#121212', num: '#121212', frame: null },
+  { id: 'star', name: '스타', min: 89, max: 92, bg: '#121212', ink: '#ffffff', num: '#1ed760', frame: '#1ed760' },
+  { id: 'leg', name: '레전드', min: 93, max: 99, bg: '#1ed760', bg2: '#e6ff4a', ink: '#121212', num: '#121212', frame: null, foil: true },
 ];
 
 // Draw weight per grade: when a spin picks the 4 cards shown from the squad's 7, each card's
@@ -133,7 +133,7 @@ export const TOURNAMENT = {
 // every lab has 1 GK and 3 DF; the other three are FW/MF.
 export const LABS = [
   {
-    code: 'KH', name: '강승환·현지우 연구실', short: '강승환·현지우', mark: '강현', color: '#64f957',
+    code: 'KH', name: '강승환·현지우 연구실', short: '강승환·현지우', mark: '강현', color: '#1ed760',
     members: [
       { name: '천서준', pos: 'FW' },
       { name: '이석진', pos: 'MF' },

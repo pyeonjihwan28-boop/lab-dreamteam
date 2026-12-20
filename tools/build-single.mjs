@@ -137,7 +137,7 @@ function build() {
   html = html.replace(m[0], () => `<script>\n${js}</script>`);
 
   // Phones: HTML viewer apps (Android WebView) often run no JavaScript. Say so instead of a blank page.
-  const NOSCRIPT = `<noscript><div style="max-width:560px;margin:40px auto;padding:20px 22px;border-radius:14px;background:#64f957;color:#0e100f;font:700 17px/1.6 system-ui,sans-serif">`
+  const NOSCRIPT = `<noscript><div style="max-width:560px;margin:40px auto;padding:20px 22px;border-radius:14px;background:#1ed760;color:#121212;font:700 17px/1.6 system-ui,sans-serif">`
     + `<p style="margin:0 0 8px;font-size:22px">연구실 드림팀</p>`
     + `<p style="margin:0 0 10px">이 앱은 게임을 실행할 수 없어요 (자바스크립트가 꺼져 있어요).</p>`
     + `<p style="margin:0">안드로이드: 파일 앱에서 이 파일을 길게 누르고 <b>다른 앱으로 열기 → Chrome</b>을 골라 주세요.<br>`

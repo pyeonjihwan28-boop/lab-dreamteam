@@ -264,7 +264,7 @@ test('labTeam fields the 7 members with their 기본 card OVR', () => {
 test('dreamTeam: 7 cards, OVR + chemBonus (cap 99), code DT, paper badge', () => {
   const t = S.dreamTeam(TEAM_KH01, db, { chemBonus: 3 });
   assert.deepEqual({ code: t.code, name: t.name, short: t.short, mark: t.mark, color: t.color },
-    { code: 'DT', name: '드림팀', short: '드림팀', mark: '드림', color: '#fbf8ee' });
+    { code: 'DT', name: '드림팀', short: '드림팀', mark: '드림', color: '#ffffff' });
   // every OVR comes from data.js (buildDB: formula + MOM_BONUS + OVR_ADJUST), never a fixed number
   t.players.forEach((p, i) => {
     const c = card(TEAM_KH01[i]);

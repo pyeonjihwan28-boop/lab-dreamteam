@@ -378,7 +378,7 @@ function bind(root, el, h) {
 function brush(cls = '') {
   let svg = '';
   try {
-    svg = art.brushSVG({ w: 600, h: 220, color: '#0e100f' });
+    svg = art.brushSVG({ w: 600, h: 220, color: '#121212' });
   } catch (err) {
     console.error(err);
   }
@@ -1137,7 +1137,7 @@ function packHTML(app, it) {
   const tier = TIERS[g - 1] || TIERS[0];
   const dark = tier.id === 'rook' || tier.id === 'star';
   let streaks = '';
-  try { streaks = art.brushSVG({ w: 240, h: 300, color: dark ? '#fbf8ee' : '#0e100f' }); } catch (err) { console.error(err); }
+  try { streaks = art.brushSVG({ w: 240, h: 300, color: dark ? '#ffffff' : '#121212' }); } catch (err) { console.error(err); }
   return `<li class="mt-pack pk-${g} pk--${esc(tier.id)}">
     <div class="mt-pk-wrap" aria-hidden="true">
       <div class="mt-pk-art card--${esc(tier.id)}" style="clip-path:${PACK_CRIMP}">

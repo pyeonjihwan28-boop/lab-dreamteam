@@ -927,7 +927,7 @@ function statusHTML() {
     <p class="lb-note">승 3점 · 무 1점 · 패 0점 · 동점 시 골득실 순</p>
   </div>
   <div class="lb-block lb-green on-green">
-    <span class="lb-brush" aria-hidden="true">${brush(520, 220, '#0e100f')}</span>
+    <span class="lb-brush" aria-hidden="true">${brush(520, 220, '#121212')}</span>
     <div class="lb-res-grid">
       <div class="lb-res">
         <div class="sec-head"><h3>경기 결과</h3><span class="en" aria-hidden="true">RESULTS</span></div>

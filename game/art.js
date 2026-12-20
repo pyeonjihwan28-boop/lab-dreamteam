@@ -1,18 +1,18 @@
 // art.js - pure functions that return SVG markup strings in the style of the tournament
-// poster: neon green #64f957, near-black #0e100f, paper #fbf8ee, dry-brush streaks,
+// poster: neon green #1ed760, near-black #121212, paper #ffffff, dry-brush streaks,
 // halftone dots (SVG patterns, never filters), heavy italic type, "///" slashes.
 // No DOM access. Every <defs> id is unique per call (counter prefix).
 // Players are drawn as faceless silhouettes (SPEC 0 / 5): never add facial features.
 
 import { hashStr, mulberry32, LAB } from './data.js';
 
-const INK = '#0e100f';
-const GREEN = '#64f957';
-const PAPER = '#fbf8ee';
-const CHAR = '#2b302c';
+const INK = '#121212';
+const GREEN = '#1ed760';
+const PAPER = '#ffffff';
+const CHAR = '#2a2a2a';
 
 const FONT_NUM = 'Barlow Condensed,Arial Narrow,system-ui,sans-serif';
-const FONT_KO = 'Black Han Sans,Gothic A1,system-ui,sans-serif';
+const FONT_KO = 'Gothic A1,system-ui,sans-serif';
 
 let uidN = 0;
 const uid = () => `ldt${(++uidN).toString(36)}`;
@@ -152,7 +152,7 @@ export function emblemSVG(labCode, { size = 28 } = {}) {
   return `<svg class="emblem" xmlns="http://www.w3.org/2000/svg" width="${s}" height="${s}" viewBox="0 0 40 40" role="img" aria-label="${xe(name)}">`
     + `<circle cx="20" cy="20" r="18.3" fill="${color}" stroke="${INK}" stroke-width="3.4"/>`
     + `<circle cx="20" cy="20" r="14.3" fill="none" stroke="${INK}" stroke-width="0.9" stroke-dasharray="1.6 1.4" opacity="0.45"/>`
-    + `<text x="22.6" y="25.6" text-anchor="middle" transform="skewX(-8)" font-family="${FONT_KO}" font-size="15.5" fill="${INK}"`
+    + `<text x="20" y="25.4" text-anchor="middle" font-family="${FONT_KO}" font-weight="900" font-size="15" fill="${INK}"`
     + ` textLength="${mark.length > 1 ? 25 : 12}" lengthAdjust="spacingAndGlyphs">${xe(mark)}</text></svg>`;
 }
 
@@ -339,9 +339,9 @@ export function silhouetteSVG({ size = 120 } = {}) {
     + chainD([[45.4, 57, 4.9], [44.2, 70.4, 3.6], [43.6, 81.6, 2.3], [39.4, 84, 1.9]])
     + chainD([[54.6, 57, 4.9], [55.8, 70.4, 3.6], [56.4, 81.6, 2.3], [60.6, 84, 1.9]]);
   return `<svg class="pose pose-unknown" xmlns="http://www.w3.org/2000/svg" width="${s}" height="${f1(s * 0.88)}" viewBox="0 0 100 88" preserveAspectRatio="xMidYMax meet" aria-hidden="true" focusable="false">`
-    + `<defs>${dotsPattern(`${id}d`, 2.7, 0.7, '#f4f2ea')}</defs>`
+    + `<defs>${dotsPattern(`${id}d`, 2.7, 0.7, '#ffffff')}</defs>`
     + `<circle cx="50" cy="48" r="34" fill="url(#${id}d)" opacity="0.09"/>`
-    + `<path d="${d}" fill="#262b28" stroke="#3a403b" stroke-width="0.8" stroke-dasharray="2 1.6"/>`
+    + `<path d="${d}" fill="#272727" stroke="#3e3e3e" stroke-width="0.8" stroke-dasharray="2 1.6"/>`
     + `<text x="51.6" y="49" text-anchor="middle" font-family="${FONT_NUM}" font-weight="900" font-style="italic" font-size="19" fill="${GREEN}">?</text>`
     + '</svg>';
 }
@@ -466,7 +466,7 @@ export function icon(name, { size = 24 } = {}) {
 const GOLD = '#ffd23f';
 // league 1-5 = the card grades' colours (루키 charcoal, 주전 paper, 에이스 green, 스타 black with a green frame, 레전드 foil)
 const LEAGUE_STYLE = [
-  { bg: CHAR, ink: PAPER, rim: '#4a524c' },
+  { bg: CHAR, ink: PAPER, rim: '#4d4d4d' },
   { bg: PAPER, ink: INK, rim: INK },
   { bg: GREEN, ink: INK, rim: INK },
   { bg: INK, ink: GREEN, rim: GREEN },
@@ -520,9 +520,9 @@ export function stadiumArtSVG(art) {
   // sky + halftone
   let sky = INK, ground = GREEN, stripe = '#52d946', lines = PAPER;
   if (a === 'dirt') { ground = '#bfa873'; stripe = '#b09a66'; lines = PAPER; }
-  if (a === 'court') { ground = '#232826'; stripe = '#2b302c'; lines = GREEN; }
+  if (a === 'court') { ground = '#232826'; stripe = '#2a2a2a'; lines = GREEN; }
   if (a === 'night') { sky = '#07090a'; ground = '#3fbf36'; stripe = '#36ad2e'; }
-  if (a === 'hall') { ground = '#3a403c'; stripe = '#343a36'; lines = GOLD; }
+  if (a === 'hall') { ground = '#3e3e3e'; stripe = '#343434'; lines = GOLD; }
   let out = `<svg class="st-art st-art-${a}" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 90" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">`
     + `<defs><pattern id="${id}" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(28)"><circle cx="2.5" cy="2.5" r="1" fill="${GREEN}"/></pattern></defs>`
     + rect(0, 0, 160, 90, sky)
@@ -638,7 +638,7 @@ export function pitchSVG() {
     + 'M43 4V1.4H57V4M43 116V118.6H57V116';
   const spots = circleD(50, 60, 0.9) + circleD(50, 15, 0.75) + circleD(50, 105, 0.75);
   return '<svg class="pitch-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 120" preserveAspectRatio="none" aria-hidden="true" focusable="false">'
-    + '<rect width="100" height="120" fill="#101410"/>'
+    + '<rect width="100" height="120" fill="#121212"/>'
     + `<path d="${stripes}" fill="#14251a" opacity="0.55"/>`
     + `<path d="${chalk}" fill="none" stroke="${GREEN}" stroke-width="1.5" stroke-opacity="0.78" vector-effect="non-scaling-stroke" stroke-linecap="round" stroke-linejoin="round"/>`
     + `<path d="${spots}" fill="${GREEN}" fill-opacity="0.85"/>`
@@ -701,7 +701,7 @@ export function goalSceneSVG() {
     + `<path d="${slash(8)}${slash(17)}${slash(26)}" fill="${GREEN}"/>`
     + `<text x="40" y="28" font-family="${FONT_NUM}" font-weight="900" font-style="italic" font-size="15" letter-spacing="0.4" fill="${GREEN}">LAB FOOTBALL CUP</text>`
     // turf
-    + `<rect y="118" width="300" height="82" fill="#101410"/>`
+    + `<rect y="118" width="300" height="82" fill="#121212"/>`
     + `<path d="${stripes}" fill="#16281b" opacity="0.8"/>`
     + `<path d="${chalk}" fill="none" stroke="${GREEN}" stroke-width="1.6" stroke-opacity="0.85"/>`
     + `<ellipse cx="150" cy="179" rx="2.4" ry="1" fill="${GREEN}" opacity="0.9"/>`

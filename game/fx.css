@@ -37,7 +37,7 @@
   --fx-t: .2s;                                   /* hover in / out */
   --fx-ease: cubic-bezier(.2, .8, .2, 1);        /* quick start, soft landing */
   --fx-spring: cubic-bezier(.3, 1.5, .55, 1);    /* small icons: a little overshoot */
-  --fx-halo: 0 0 0 3px rgba(100, 249, 87, .16);  /* soft green halo outside a green edge */
+  --fx-halo: 0 0 0 3px rgba(30, 215, 96, .16);  /* soft green halo outside a green edge */
 }
 
 /* ======================================================================
@@ -139,63 +139,63 @@ button.card,
 @media (hover: hover) and (pointer: fine) {
   /* ---------- buttons: a brighter edge and a glow per kind ---------- */
   .btn-primary:not(:disabled, [aria-disabled="true"]):is(:hover, :focus-visible) {
-    box-shadow: inset 0 -3px 0 rgba(14, 16, 15, .5), inset 0 1px 0 rgba(255, 255, 255, .4),
-      0 0 0 2px rgba(125, 255, 113, .3), 0 12px 26px -10px rgba(100, 249, 87, .75);
+    box-shadow: inset 0 -3px 0 rgba(18, 18, 18, .5), inset 0 1px 0 rgba(255, 255, 255, .4),
+      0 0 0 2px rgba(59, 228, 119, .3), 0 12px 26px -10px rgba(30, 215, 96, .75);
   }
   .btn-dark:not(:disabled, [aria-disabled="true"]):is(:hover, :focus-visible) {
-    box-shadow: inset 0 -3px 0 rgba(100, 249, 87, .6), inset 0 0 0 1px rgba(100, 249, 87, .35),
-      0 12px 24px -12px rgba(14, 16, 15, .85);
+    box-shadow: inset 0 -3px 0 rgba(30, 215, 96, .6), inset 0 0 0 1px rgba(30, 215, 96, .35),
+      0 12px 24px -12px rgba(18, 18, 18, .85);
   }
   .btn-ghost:not(:disabled, [aria-disabled="true"]):is(:hover, :focus-visible) {
-    background: rgba(100, 249, 87, .06);
+    background: rgba(30, 215, 96, .06);
     color: var(--green);
     box-shadow: inset 0 0 0 1.5px var(--green), var(--fx-halo);
   }
   .btn-danger:not(:disabled, [aria-disabled="true"]):is(:hover, :focus-visible) {
-    background: #ff7458;
-    box-shadow: inset 0 -3px 0 rgba(14, 16, 15, .45), 0 0 0 2px rgba(255, 90, 61, .25),
-      0 12px 26px -10px rgba(255, 90, 61, .7);
+    background: #f58b96;
+    box-shadow: inset 0 -3px 0 rgba(18, 18, 18, .45), 0 0 0 2px rgba(243, 114, 127, .25),
+      0 12px 26px -10px rgba(243, 114, 127, .7);
   }
   /* buttons with their own edge keep it */
   .on-green .btn-ghost:not(:disabled, [aria-disabled="true"]):is(:hover, :focus-visible) {
     background: var(--black);
     color: var(--green);
-    box-shadow: inset 0 0 0 1.5px var(--black), 0 12px 22px -12px rgba(14, 16, 15, .8);
+    box-shadow: inset 0 0 0 1.5px var(--black), 0 12px 22px -12px rgba(18, 18, 18, .8);
   }
   .dr-abandon.btn-ghost:not(:disabled, [aria-disabled="true"]):is(:hover, :focus-visible) {
     color: var(--danger);
-    background: rgba(255, 90, 61, .08);
-    box-shadow: inset 0 0 0 1.5px var(--danger), 0 0 0 3px rgba(255, 90, 61, .14);
+    background: rgba(243, 114, 127, .08);
+    box-shadow: inset 0 0 0 1.5px var(--danger), 0 0 0 3px rgba(243, 114, 127, .14);
   }
   .dr-mombtn.btn-dark:not(:disabled, [aria-disabled="true"]):is(:hover, :focus-visible) {
-    box-shadow: inset 0 0 0 1.5px var(--green), inset 0 -3px 0 rgba(100, 249, 87, .55),
-      0 12px 26px -12px rgba(100, 249, 87, .6);
+    box-shadow: inset 0 0 0 1.5px var(--green), inset 0 -3px 0 rgba(30, 215, 96, .55),
+      0 12px 26px -12px rgba(30, 215, 96, .6);
   }
   .lb-cta.btn-dark:not(:disabled, [aria-disabled="true"]):is(:hover, :focus-visible) {
-    background: #1b201d;
-    box-shadow: inset 0 -4px 0 rgba(100, 249, 87, .62), 0 18px 32px -10px rgba(14, 16, 15, .5);
+    background: #1f1f1f;
+    box-shadow: inset 0 -4px 0 rgba(30, 215, 96, .62), 0 18px 32px -10px rgba(18, 18, 18, .5);
   }
   .dr-res-acts #dr-again:not(:disabled):is(:hover, :focus-visible) {
-    background: rgba(100, 249, 87, .08);
+    background: rgba(30, 215, 96, .08);
     box-shadow: inset 0 0 0 1.5px var(--green), var(--fx-halo);
   }
   .cup-live-skip:not(:disabled):is(:hover, :focus-visible) {
-    background: rgba(100, 249, 87, .08);
+    background: rgba(30, 215, 96, .08);
     color: var(--green);
     box-shadow: inset 0 0 0 1.5px var(--green), var(--fx-halo);
   }
   /* pressing keeps the pressed bevel (base.css) under the glow */
   .btn-primary:not(:disabled, [aria-disabled="true"]):active {
-    box-shadow: inset 0 -1px 0 rgba(14, 16, 15, .5), 0 0 0 2px rgba(125, 255, 113, .3);
+    box-shadow: inset 0 -1px 0 rgba(18, 18, 18, .5), 0 0 0 2px rgba(59, 228, 119, .3);
   }
   .btn-dark:not(:disabled, [aria-disabled="true"]):active {
-    box-shadow: inset 0 -1px 0 rgba(100, 249, 87, .45), inset 0 0 0 1px rgba(100, 249, 87, .35);
+    box-shadow: inset 0 -1px 0 rgba(30, 215, 96, .45), inset 0 0 0 1px rgba(30, 215, 96, .35);
   }
   .dr-mombtn.btn-dark:not(:disabled, [aria-disabled="true"]):active {
-    box-shadow: inset 0 0 0 1.5px var(--green), inset 0 -1px 0 rgba(100, 249, 87, .45);
+    box-shadow: inset 0 0 0 1.5px var(--green), inset 0 -1px 0 rgba(30, 215, 96, .45);
   }
   .lb-cta.btn-dark:not(:disabled, [aria-disabled="true"]):active {
-    box-shadow: inset 0 -1px 0 rgba(100, 249, 87, .5), 0 8px 16px -8px rgba(14, 16, 15, .5);
+    box-shadow: inset 0 -1px 0 rgba(30, 215, 96, .5), 0 8px 16px -8px rgba(18, 18, 18, .5);
   }
 
   /* ---------- header, back buttons, dialog close ---------- */
@@ -211,11 +211,11 @@ button.card,
   .lb-tile:is(:hover, :focus-visible) {
     border-color: var(--green);
     background: var(--panel-2);
-    box-shadow: 0 4px 0 -1px var(--green), 0 20px 32px -18px rgba(100, 249, 87, .6);
+    box-shadow: 0 4px 0 -1px var(--green), 0 20px 32px -18px rgba(30, 215, 96, .6);
   }
   .lb-sim:is(:hover, :focus-visible) {
     background: var(--green-hi);
-    box-shadow: 0 14px 30px -14px rgba(100, 249, 87, .9);
+    box-shadow: 0 14px 30px -14px rgba(30, 215, 96, .9);
   }
 
   /* ---------- cards (도감 grid, card-detail editions, draft result) ---------- */
@@ -223,50 +223,50 @@ button.card,
     box-shadow: 0 16px 30px -6px rgba(0, 0, 0, .6);
   }
   button.card.is-new:not(.dr-card, :disabled):is(:hover, :focus-visible) .card-face {
-    box-shadow: 0 0 0 2px #fbf8ee, 0 16px 30px -6px rgba(0, 0, 0, .6);
+    box-shadow: 0 0 0 2px #ffffff, 0 16px 30px -6px rgba(0, 0, 0, .6);
   }
   /* the draft's 4 choices, only while one can be taken: a faint ring previews the pick */
   .dr-cs.is-up:not(.is-dis, .is-sel, .is-out, .is-flying, .is-deal, .is-rarefx, .is-momfx, .is-charge) > .dr-cs-c > button.dr-card.is-revealed:not(:disabled, .is-selected):is(:hover, :focus-visible) .card-face {
-    box-shadow: 0 0 0 2px #0e100f, 0 0 0 3.5px rgba(100, 249, 87, .6), 0 16px 30px -6px rgba(0, 0, 0, .6);
+    box-shadow: 0 0 0 2px #121212, 0 0 0 3.5px rgba(30, 215, 96, .6), 0 16px 30px -6px rgba(0, 0, 0, .6);
   }
 
   /* ---------- pitch: glowing slots fill up, placed players get a green ring ---------- */
   .pitch button.slot.is-hl:not(.is-filled):is(:hover, :focus-visible) .slot-ring {
     border-color: var(--green-hi);
-    background: rgba(100, 249, 87, .36);
-    box-shadow: 0 0 0 3px rgba(100, 249, 87, .22), 0 0 24px rgba(100, 249, 87, .5);
+    background: rgba(30, 215, 96, .36);
+    box-shadow: 0 0 0 3px rgba(30, 215, 96, .22), 0 0 24px rgba(30, 215, 96, .5);
   }
   :not(.is-choosing) > .pitch > button.slot.is-filled:is(:hover, :focus-visible) > .mini:not(.dr-pop) {
-    box-shadow: 0 0 0 2px #0e100f, 0 0 0 3.5px var(--green), 0 12px 20px rgba(0, 0, 0, .6);
+    box-shadow: 0 0 0 2px #121212, 0 0 0 3.5px var(--green), 0 12px 20px rgba(0, 0, 0, .6);
   }
   :not(.is-choosing) > .pitch > button.slot.is-filled:is(:hover, :focus-visible) > .mini--star:not(.dr-pop) {
-    box-shadow: inset 0 0 0 2px #64f957, 0 0 0 2px #0e100f, 0 0 0 3.5px var(--green), 0 12px 20px rgba(0, 0, 0, .6);
+    box-shadow: inset 0 0 0 2px #1ed760, 0 0 0 2px #121212, 0 0 0 3.5px var(--green), 0 12px 20px rgba(0, 0, 0, .6);
   }
 
   /* ---------- formation picker ---------- */
   .dr-fopt:is(:hover, :focus-visible) {
-    box-shadow: inset 0 0 0 2px var(--green), 0 18px 30px -16px rgba(100, 249, 87, .8);
+    box-shadow: inset 0 0 0 2px var(--green), 0 18px 30px -16px rgba(30, 215, 96, .8);
   }
   .dr-fopt[aria-pressed="true"]:is(:hover, :focus-visible) {
-    box-shadow: inset 0 0 0 2.5px var(--green), 0 0 0 3px rgba(100, 249, 87, .18),
-      0 18px 30px -16px rgba(100, 249, 87, .8);
+    box-shadow: inset 0 0 0 2.5px var(--green), 0 0 0 3px rgba(30, 215, 96, .18),
+      0 18px 30px -16px rgba(30, 215, 96, .8);
   }
 
   /* ---------- segmented controls, toggles, cup lab picker ---------- */
   .seg > label:not(:has(input:checked, input:disabled)):is(:hover, :has(input:focus-visible)),
   .seg > button:not(:disabled, [aria-pressed="true"], [aria-selected="true"], [aria-checked="true"], .is-on):is(:hover, :focus-visible) {
-    background: rgba(100, 249, 87, .1);
+    background: rgba(30, 215, 96, .1);
     color: var(--ink);
-    box-shadow: inset 0 0 0 1px rgba(100, 249, 87, .55);
+    box-shadow: inset 0 0 0 1px rgba(30, 215, 96, .55);
   }
   .switch:hover input:not(:disabled, :checked) { box-shadow: inset 0 0 0 1.5px var(--green); }
-  .switch:hover input:checked:not(:disabled) { box-shadow: 0 0 0 3px rgba(100, 249, 87, .25); }
+  .switch:hover input:checked:not(:disabled) { box-shadow: 0 0 0 3px rgba(30, 215, 96, .25); }
   .cup-rep:not(:has(input:disabled)):is(:hover, :has(input:focus-visible)) {
     border-color: var(--green);
-    box-shadow: 0 16px 28px -18px rgba(100, 249, 87, .85);
+    box-shadow: 0 16px 28px -18px rgba(30, 215, 96, .85);
   }
   .cup-rep:is(.is-on, :has(input:checked)):not(:has(input:disabled)):is(:hover, :has(input:focus-visible)) {
-    box-shadow: inset 0 0 0 1px var(--green), 0 16px 28px -18px rgba(100, 249, 87, .85);
+    box-shadow: inset 0 0 0 1px var(--green), 0 16px 28px -18px rgba(30, 215, 96, .85);
   }
 
   /* ---------- shop ---------- */
@@ -278,9 +278,9 @@ button.card,
   }
 
   /* ---------- records, 베스트 XI swap list ---------- */
-  .mt-hist-row:is(:hover, :focus-visible) { background: #121513; box-shadow: inset 3px 0 0 var(--green); }
+  .mt-hist-row:is(:hover, :focus-visible) { background: #141414; box-shadow: inset 3px 0 0 var(--green); }
   .mt-hist-cup:is(:hover, :focus-visible) { border-color: var(--green); }
-  .mt-hist-cup.is-p1:is(:hover, :focus-visible) { box-shadow: 0 0 0 3px rgba(100, 249, 87, .25); }
+  .mt-hist-cup.is-p1:is(:hover, :focus-visible) { box-shadow: 0 0 0 3px rgba(30, 215, 96, .25); }
   .mt-swap-item:is(:hover, :focus-visible) { border-color: var(--green); box-shadow: inset 3px 0 0 var(--green); }
   .mt-swap-item:is(:hover, :focus-visible) .mt-swap-txt b { color: var(--green); }
 }

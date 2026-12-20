@@ -14,7 +14,7 @@
   * { box-sizing: border-box; min-width: 0; }
   html, body { margin: 0; }
   body {
-    background: #0e100f; color: #f4f2ea; overflow-x: clip;
+    background: #121212; color: #ffffff; overflow-x: clip;
     font-family: 'Gothic A1', system-ui, -apple-system, 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif;
     font-size: 15px; line-height: 1.45;
   }
@@ -22,38 +22,38 @@
   .num { font-family: 'Barlow Condensed', 'Arial Narrow', sans-serif; font-weight: 800; font-style: italic; }
 
   /* hero band like the poster's top half */
-  .hero { position: relative; overflow: hidden; background: #64f957; color: #0e100f; }
+  .hero { position: relative; overflow: hidden; background: #1ed760; color: #121212; }
   #hero-brush { position: absolute; inset: 0 0 0 36%; }
   #hero-brush .brush { position: absolute; inset: 0; width: 100%; height: 100%; opacity: .92; }
   .hero .wrap { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 24px; align-items: end; padding-top: 28px; padding-bottom: 28px; }
   .kicker { margin: 0; font-family: 'Barlow Condensed', sans-serif; font-weight: 900; font-style: italic; font-size: 22px; letter-spacing: .06em; }
   .title { margin: 4px 0 10px; font-family: 'Black Han Sans', 'Gothic A1', sans-serif; font-weight: 400; font-size: clamp(40px, 8vw, 72px); line-height: 1.02; transform: skewX(-8deg); transform-origin: left bottom; }
-  .slant { display: inline-flex; gap: 14px; padding: 7px 26px 7px 16px; background: #0e100f; color: #64f957; font-family: 'Barlow Condensed', 'Black Han Sans', sans-serif; font-weight: 800; font-style: italic; font-size: 18px; clip-path: polygon(0 0, 100% 0, calc(100% - 14px) 100%, 0 100%); }
+  .slant { display: inline-flex; gap: 14px; padding: 7px 26px 7px 16px; background: #121212; color: #1ed760; font-family: 'Barlow Condensed', 'Black Han Sans', sans-serif; font-weight: 800; font-style: italic; font-size: 18px; clip-path: polygon(0 0, 100% 0, calc(100% - 14px) 100%, 0 100%); }
   .hero-cards { display: grid; grid-template-columns: repeat(3, 96px); gap: 10px; }
   .hero-cards > :nth-child(2) { transform: translateY(-14px); }
 
   /* poster section heads */
   .sec { padding: 34px 0 8px; }
-  .sec-h { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; padding-bottom: 8px; border-bottom: 3px solid #64f957; margin-bottom: 18px; }
-  .sec-h h2 { margin: 0; font-family: 'Black Han Sans', 'Gothic A1', sans-serif; font-weight: 400; font-size: 32px; line-height: 1.02; color: #64f957; transform: skewX(-8deg); transform-origin: left bottom; }
-  .sec-h span { font-family: 'Barlow Condensed', sans-serif; font-weight: 900; font-style: italic; font-size: 18px; letter-spacing: .06em; color: #64f957; }
-  .note { margin: 0 0 14px; color: #a3aba5; font-size: 13px; }
-  .sub { margin: 22px 0 10px; font-family: 'Barlow Condensed', 'Gothic A1', sans-serif; font-weight: 800; font-style: italic; font-size: 17px; letter-spacing: .04em; color: #f4f2ea; }
-  .lbl { display: block; margin-top: 6px; color: #a3aba5; font-size: 13px; line-height: 1.25; }
+  .sec-h { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; padding-bottom: 8px; border-bottom: 3px solid #1ed760; margin-bottom: 18px; }
+  .sec-h h2 { margin: 0; font-family: 'Black Han Sans', 'Gothic A1', sans-serif; font-weight: 400; font-size: 32px; line-height: 1.02; color: #1ed760; transform: skewX(-8deg); transform-origin: left bottom; }
+  .sec-h span { font-family: 'Barlow Condensed', sans-serif; font-weight: 900; font-style: italic; font-size: 18px; letter-spacing: .06em; color: #1ed760; }
+  .note { margin: 0 0 14px; color: #b3b3b3; font-size: 13px; }
+  .sub { margin: 22px 0 10px; font-family: 'Barlow Condensed', 'Gothic A1', sans-serif; font-weight: 800; font-style: italic; font-size: 17px; letter-spacing: .04em; color: #ffffff; }
+  .lbl { display: block; margin-top: 6px; color: #b3b3b3; font-size: 13px; line-height: 1.25; }
 
   /* emblems + chips */
   .em-row { display: flex; flex-wrap: wrap; gap: 18px 28px; align-items: center; }
   .em-set { display: flex; align-items: center; gap: 10px; }
   .chips { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center; margin-top: 18px; }
-  .on-green { background: #64f957; color: #0e100f; padding: 10px 14px; border-radius: 8px; }
-  .on-paper { background: #fbf8ee; color: #0e100f; padding: 10px 14px; border-radius: 8px; }
+  .on-green { background: #1ed760; color: #121212; padding: 10px 14px; border-radius: 8px; }
+  .on-paper { background: #ffffff; color: #121212; padding: 10px 14px; border-radius: 8px; }
 
   /* poses */
   .pose-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
   .pose-tile { border-radius: 10px; overflow: hidden; }
   .pose-tile .bg { display: block; padding: 4px 4px 0; }
   .pose-tile svg { display: block; width: 100%; height: auto; }
-  .pose-tile figcaption { padding: 6px 2px 0; color: #a3aba5; font-size: 13px; }
+  .pose-tile figcaption { padding: 6px 2px 0; color: #b3b3b3; font-size: 13px; }
   .pose-small { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
   .pose-small .bg { width: 60px; border-radius: 6px; overflow: hidden; }
   .pose-small svg { display: block; width: 60px; height: auto; }
@@ -66,21 +66,21 @@
   .four { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; max-width: 390px; }
   .seven { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; max-width: 358px; }
   .ctrl { margin: 0 0 14px; }
-  .btn-p { min-height: 44px; padding: 0 18px; border: 0; border-radius: 6px; background: #64f957; color: #0e100f; font-family: 'Gothic A1', sans-serif; font-weight: 900; font-size: 15px; cursor: pointer; box-shadow: inset 0 -3px 0 rgba(0,0,0,.35); }
-  .btn-p:focus-visible { outline: 2px solid #fbf8ee; outline-offset: 2px; }
+  .btn-p { min-height: 44px; padding: 0 18px; border: 0; border-radius: 6px; background: #1ed760; color: #121212; font-family: 'Gothic A1', sans-serif; font-weight: 900; font-size: 15px; cursor: pointer; box-shadow: inset 0 -3px 0 rgba(0,0,0,.35); }
+  .btn-p:focus-visible { outline: 2px solid #ffffff; outline-offset: 2px; }
 
   /* pitches */
   .pitch-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 22px; align-items: start; }
-  .pitch-grid .cap, .compact-row .cap { display: block; margin-top: 8px; color: #a3aba5; font-size: 13px; }
+  .pitch-grid .cap, .compact-row .cap { display: block; margin-top: 8px; color: #b3b3b3; font-size: 13px; }
   .compact-row { display: grid; grid-template-columns: repeat(4, minmax(0, 120px)) minmax(0, 300px); gap: 16px; align-items: start; margin-top: 18px; }
 
   /* icons */
   .ico-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 10px; }
-  .ico { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px 6px 8px; border: 1px solid #262b28; border-radius: 8px; background: #15181a; color: #f4f2ea; }
+  .ico { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px 6px 8px; border: 1px solid #272727; border-radius: 8px; background: #181818; color: #ffffff; }
   .ico .two { display: flex; gap: 10px; align-items: center; }
-  .ico .g { color: #64f957; }
-  .ico span { font-family: 'Barlow Condensed', sans-serif; font-weight: 700; font-size: 13px; color: #a3aba5; letter-spacing: .03em; }
-  .ico-band { display: flex; flex-wrap: wrap; gap: 14px; padding: 12px 14px; margin-top: 14px; border-radius: 8px; background: #64f957; color: #0e100f; }
+  .ico .g { color: #1ed760; }
+  .ico span { font-family: 'Barlow Condensed', sans-serif; font-weight: 700; font-size: 13px; color: #b3b3b3; letter-spacing: .03em; }
+  .ico-band { display: flex; flex-wrap: wrap; gap: 14px; padding: 12px 14px; margin-top: 14px; border-radius: 8px; background: #1ed760; color: #121212; }
 
   /* brush + goal */
   .brush-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
@@ -89,7 +89,7 @@
   .brush-box b { position: absolute; left: 14px; bottom: 10px; font-family: 'Black Han Sans', sans-serif; font-weight: 400; font-size: 26px; transform: skewX(-8deg); }
   .goal { max-width: 640px; border-radius: 12px; overflow: hidden; }
   .goal svg { display: block; width: 100%; height: auto; }
-  .foot { padding: 36px 0 48px; color: #a3aba5; font-size: 13px; }
+  .foot { padding: 36px 0 48px; color: #b3b3b3; font-size: 13px; }
 
   @media (max-width: 760px) {
     .wrap { padding: 0 16px; }
@@ -178,7 +178,7 @@
   const db = buildDB();
   const $ = (id) => document.getElementById(id);
   const C = (id) => db.byId[id];
-  const BG = { rook: '#2b302c', reg: '#fbf8ee', ace: '#64f957', star: '#0e100f', leg: 'linear-gradient(135deg,#64f957,#a8fb51 52%,#e6ff4a)' };
+  const BG = { rook: '#2a2a2a', reg: '#ffffff', ace: '#1ed760', star: '#121212', leg: 'linear-gradient(135deg,#1ed760,#a8fb51 52%,#e6ff4a)' };
 
   // hero
   $('hero-brush').innerHTML = brushSVG({ w: 900, h: 320 });
@@ -212,7 +212,7 @@
   }
   $('poses').innerHTML = poses;
   $('poses-small').innerHTML = db.cards.filter((c) => c.edition === 'B').map((c) => `<span class="bg" style="background:${BG[c.tier]}">${poseSVG(c, { size: 60 })}</span>`).join('')
-    + `<span class="bg" style="background:#15181a">${silhouetteSVG({ size: 60 })}</span>`;
+    + `<span class="bg" style="background:#181818">${silhouetteSVG({ size: 60 })}</span>`;
 
   // cards: tier x size
   const tierCards = { rook: 'SYB-2', reg: 'KHB-2', ace: 'KH01-4', star: 'KHB-0', leg: 'KL04-1' };
@@ -283,9 +283,9 @@
 
   // brush + goal scene
   $('brushes').innerHTML =
-    `<div class="brush-box" style="background:#64f957">${brushSVG({ w: 600, h: 200 })}<b style="color:#0e100f">브러시</b></div>`
-    + `<div class="brush-box" style="background:#0e100f;box-shadow:inset 0 0 0 1px #262b28">${brushSVG({ w: 600, h: 200, color: '#64f957' })}<b style="color:#fbf8ee">브러시</b></div>`
-    + `<div class="brush-box" style="background:#fbf8ee">${brushSVG({ w: 400, h: 200, color: '#0e100f' })}<b style="color:#0e100f">브러시</b></div>`;
+    `<div class="brush-box" style="background:#1ed760">${brushSVG({ w: 600, h: 200 })}<b style="color:#121212">브러시</b></div>`
+    + `<div class="brush-box" style="background:#121212;box-shadow:inset 0 0 0 1px #272727">${brushSVG({ w: 600, h: 200, color: '#1ed760' })}<b style="color:#ffffff">브러시</b></div>`
+    + `<div class="brush-box" style="background:#ffffff">${brushSVG({ w: 400, h: 200, color: '#121212' })}<b style="color:#121212">브러시</b></div>`;
   $('goal').innerHTML = goalSceneSVG();
 
   document.fonts.ready.then(() => { document.documentElement.dataset.ready = '1'; });

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>연구실 드림팀 기획 문서</title>
-<meta name="claude:search" content="축구 스쿼드 드래프트 카드 게임 「연구실 드림팀」의 게임 기획 문서(GDD)다. 비전, 디자인 필러, 코어 루프와 메타 루프, 카드 거래 시스템, 결정 기록 18건을 읽고, 첫 화면의 미정 사항 목록과 루프 도식에서 각 절로 건너갈 수 있다. 대회 포스터처럼 초록 띠에 굵은 검은 글씨를 쓰고, 확정·현재·가설·미정 상태 태그가 붙어 있다. 기획서, 디자인 문서, game design document라고도 한다.">
+<meta name="claude:search" content="축구 스쿼드 드래프트 카드 게임 「연구실 드림팀」의 게임 기획 문서(GDD)다. 비전, 디자인 필러, 코어 루프와 메타 루프, 카드 거래 시스템, 결정 기록 19건을 읽고, 첫 화면의 미정 사항 목록과 루프 도식에서 각 절로 건너갈 수 있다. 대회 포스터처럼 초록 띠에 굵은 검은 글씨를 쓰고, 확정·현재·가설·미정 상태 태그가 붙어 있다. 기획서, 디자인 문서, game design document라고도 한다.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="data:,">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -1120,7 +1120,7 @@ table.stack{font-size:15px}
 <section class="doc doc-decisions" id="decisions" aria-labelledby="decisions-title">
 <header class="band"><div class="wrap">
 <h2 id="decisions-title">Decision Log — 결정 기록</h2>
-<p class="meta"><span><b>기록</b> 18건 · Accepted 17 · Proposed 1</span>
+<p class="meta"><span><b>기록</b> 19건 · Accepted 17 · Proposed 2</span>
 <span><b>폴더</b> <code>docs/99-decisions/</code></span></p>
 </div></header>
 <div class="wrap docbody">
@@ -2278,6 +2278,55 @@ table.stack{font-size:15px}
 
 </div>
 </details>
+<details class="dec" id="dec-0019">
+<summary><h3 class="dh"><span class="dn">DEC-0019</span> <span class="dt">화면 디자인을 어두운 무채색, 초록 강조, 알약 모양 버튼으로 바꾼다</span></h3><span class="dm"><span class="tag st-prop"><span class="vh">Status:&nbsp;</span>Proposed (브랜치 `spotify-theme`와 미리보기 페이지에만 있다. main에는 사용자가 정하면 올린다.)</span><span class="dd"><span class="vh">Date:&nbsp;</span>2026-12-20</span></span></summary>
+<div class="decbody">
+<section class="part" aria-labelledby="dec-0019-context">
+<h4 id="dec-0019-context">Context</h4>
+<div class="body">
+<ul>
+<li>지금까지 화면은 대회 포스터를 따랐다. 형광 초록 #64f957, 거의 검정 #0e100f, 종이색 #fbf8ee, 기울인 굵은 제목(Black Han Sans), 기울인 숫자, 3 px 초록 줄, 비스듬히 자른 띠.</li>
+<li>사용자가 2026-12-20에 음악 앱 풍의 디자인 기준 문서를 통째로 붙여 보냈다(말은 없었다). 바로 앞에서 디자인 기준을 가져오는 서비스 연결을 두 번 시도했다. 이 문서대로 화면을 바꿔 달라는 뜻으로 받아들였다.</li>
+<li>문서의 핵심: 거의 검정 바탕(#121212, #181818, #1f1f1f), 초록 #1ed760은 기능에만, 흰색과 은색(#b3b3b3) 글자, 알약 모양 버튼과 동그란 버튼, 굵음과 보통 두 가지 굵기, 테두리 대신 그림자, 짙은 그림자.</li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="dec-0019-decision">
+<h4 id="dec-0019-decision">Decision</h4>
+<div class="body">
+<ul>
+<li>색: 초록 #1ed760(밝은 쪽 #3be477), 바탕 #121212, 판 #181818 / #1f1f1f, 줄 #272727 / #2a2a2a, 글자 #ffffff, 보조 글자 #b3b3b3, 위험 #f3727f. 초록빛이 돌던 회색은 모두 무채색 회색으로 바꿨다. 금색(코인)과 연구실 색 세 가지(노랑, 주황, 파랑)는 그대로 둔다. 강승환·현지우 연구실의 초록과 에이스, 스타, 레전드 카드의 초록은 새 초록을 따른다.</li>
+<li>글자: 제목은 Gothic A1 900으로 바로 세운다. Black Han Sans는 쓰지 않는다. 기울임(italic, skew)은 화면 글자에서 모두 뺐다. 숫자는 Barlow Condensed를 그대로 쓰되 바로 세운다. 13 px 미만 글자는 여전히 없다(문서의 10 px에서 12 px 크기는 따르지 않는다).</li>
+<li>모양: <code>.btn</code>은 알약 모양이고 아래 가장자리 그림자가 없다. 뒤로 가기, 닫기, 머리줄 버튼은 동그랗다. 입력 칸과 고르는 칸은 알약 모양에 안쪽 테두리 그림자를 쓴다. 비스듬히 자른 띠는 알약 모양 띠가 됐다.</li>
+<li>판과 창: 테두리를 없애고 8 px 모서리, 창과 목록은 <code>rgba(0,0,0,.5) 0 8px 24px</code> 그림자.</li>
+<li>제목 줄: 초록 제목은 흰색으로, 영어 꼬리표는 은색으로, 3 px 초록 줄은 없애거나 1 px 회색 줄로.</li>
+<li>로비: 타일의 테두리를 없앴다. 플레이 버튼은 초록 알약에 검정 동그라미 아이콘. 포스터 그림(<code>hero.webp</code>)은 파일을 건드리지 않고 CSS 필터로 새 초록에 맞췄다.</li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="dec-0019-s4">
+<h4 id="dec-0019-s4">그대로 둔 것</h4>
+<div class="body">
+<ul>
+<li>큰 초록 띠(로비 가운데, 드래프트 결과, 거래소, 베스트 XI 머리띠)는 그대로 초록이다. 문서는 초록을 바탕에 쓰지 말라고 하지만, 띠를 어둡게 바꾸면 그 위 글자와 그림까지 다시 짜야 해서 사용자에게 먼저 묻는다.</li>
+<li>화면별 작은 초록 글자와 초록 테두리 일부, 카드 뒷면과 배지 그림 안의 기울인 글자.</li>
+<li>상대 서비스의 이름, 로고, 전용 글꼴은 쓰지 않는다.</li>
+</ul>
+</div>
+</section>
+<section class="part" aria-labelledby="dec-0019-consequences">
+<h4 id="dec-0019-consequences">Consequences</h4>
+<div class="body">
+<ul>
+<li><code>tests/data.test.js</code>, <code>tests/sim.test.js</code>가 고정하던 색 값을 새 값으로 바꿨다. 규칙과 저장 형식은 바뀌지 않았다.</li>
+<li>SPEC §5의 색과 글자 설명은 이 문서가 대신한다.</li>
+<li>실제 브라우저에서 눈으로 확인하지 못했다. 테스트와 jsdom 플레이는 통과했다.</li>
+</ul>
+</div>
+</section>
+
+</div>
+</details>
 </div>
 </div>
 </section>
@@ -2388,7 +2437,7 @@ L6 Tasks             → 문서 밖 Issue / Backlog</code></pre>
 </div>
 </section>
 </main>
-<footer class="foot"><div class="wrap"><p>docs/ 폴더의 Markdown 문서 25개를 그대로 옮긴 페이지다. 가장 최근 업데이트 2026-12-20. <a href="#top">맨 위로</a></p></div></footer>
+<footer class="foot"><div class="wrap"><p>docs/ 폴더의 Markdown 문서 26개를 그대로 옮긴 페이지다. 가장 최근 업데이트 2026-12-20. <a href="#top">맨 위로</a></p></div></footer>
 <script>{
 const reveal = (id) => {
   const el = id && document.getElementById(id);

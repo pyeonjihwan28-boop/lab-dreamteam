@@ -1851,6 +1851,16 @@ transform, none under reduced motion); no entrance animation (the lists redraw o
 
 ## 5. Visual design (follow the user's poster)
 
+> **2026-12-20, branch `spotify-theme` only (DEC-0019, proposed):** the user pasted a design guide (near-black
+> achromatic surfaces, one functional green, pill buttons, upright bold type, shadows instead of borders). On that
+> branch the palette is `--green:#1ed760; --green-hi:#3be477; --black:#121212; --paper:#ffffff; --ink:#ffffff;
+> --panel:#181818; --panel-2:#1f1f1f; --line:#272727; --sep:#2a2a2a; --muted:#b3b3b3; --danger:#f3727f`
+> (gold and the SY / KL / PP lab colours unchanged; KH and the ace / star / legend greens follow `--green`);
+> titles are Gothic A1 900, upright (no Black Han Sans, no italic, no skew); `.btn` is a pill with no bottom edge;
+> fields are pills with an inset border shadow; panels and dialogs have no border, 8 px corners and
+> `rgba(0,0,0,.5) 0 8px 24px` on dialogs and menus; section heads are white with a silver English label and no
+> green rule. Text stays >= 13 px. The big green bands stay green. Everything below describes the poster look on `main`.
+
 Palette (fixed, all themes): `--green:#64f957; --black:#0e100f; --paper:#fbf8ee; --ink:#f4f2ea;
 --panel:#15181a; --panel-2:#1d2120; --line:#262b28; --muted:#a3aba5; --gold:#ffd23f;
 --danger:#ff5a3d`. Labs: KH #64f957, SY #ffd23f, KL #ff6b3d, PP #5cc8ff.

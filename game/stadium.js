@@ -37,9 +37,9 @@ const signed = (n) => (n > 0 ? `+${fmt(n)}` : n < 0 ? `−${fmt(-n)}` : '0');
 /** Paper badge with "드림": the drafted team has no lab emblem. */
 function dtEmblem(size) {
   return `<svg class="st-dt" xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 40 40" aria-hidden="true" focusable="false">`
-    + '<circle cx="20" cy="20" r="18" fill="#fbf8ee" stroke="#0e100f" stroke-width="2.5"/>'
-    + '<text x="22.6" y="25.6" text-anchor="middle" transform="skewX(-8)" font-family="Black Han Sans,Gothic A1,system-ui,sans-serif"'
-    + ' font-size="15.5" fill="#0e100f" textLength="25" lengthAdjust="spacingAndGlyphs">드림</text></svg>';
+    + '<circle cx="20" cy="20" r="18" fill="#ffffff" stroke="#121212" stroke-width="2.5"/>'
+    + '<text x="20" y="25.4" text-anchor="middle" font-family="Gothic A1,system-ui,sans-serif" font-weight="900"'
+    + ' font-size="15" fill="#121212" textLength="25" lengthAdjust="spacingAndGlyphs">드림</text></svg>';
 }
 
 /* ---------- pieces ---------- */
