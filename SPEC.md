@@ -887,7 +887,9 @@ the bonus penalty, `#st-pk-0/1/2` 왼쪽 / 가운데 / 오른쪽); every kick is
   not stand in his way (no pushing apart). Then `DRIBBLE_CD` (2.5 s) before the next. Event `dribble` (last in
   EVENTS), word "Dribble!". The computer dribbles a quarter of the times a defender is within 2.8 m in front of
   it. `LIVE_VERSION` 4.
-- **The gauges (the user's "슛 게이지하고드리블 게이지 보이게").** `#lv-gauges`, bottom left of the pitch. 슛
+- **The gauges (the user's "슛 게이지하고드리블 게이지 보이게", then "게이지 소유 선수 에 뜨게").** `#lv-gauges`: two small
+  bars without words right under my player who has the ball, moving with him (hidden while I do not have the ball;
+  bottom left of the pitch at first). 슛
   (`#lv-g-shot`): with the ball, holding Space fills it over `CHARGE_MS` (900 ms); a mark at `HOLD_MS` shows where a
   pass becomes a shot; letting go later is a shot whose power (`p` 0..100 in the input) is how far past the mark it
   was, and a full gauge shoots by itself. K / X and the 슛 button charge the same way without the pass part. The

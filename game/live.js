@@ -275,9 +275,9 @@ class LiveScreen {
       <div class="lv-stage" id="lv-stage">${pitchSVG()}
         <span class="lv-tag" id="lv-tag" hidden></span>
         <p class="lv-pop" id="lv-pop" aria-hidden="true" hidden></p>
-        <div class="lv-gauges" id="lv-gauges" aria-hidden="true">
-          <div class="lv-gauge is-shot" id="lv-gauge-shot"><span>슛</span><i><b id="lv-g-shot"></b><u></u></i></div>
-          <div class="lv-gauge is-drb" id="lv-gauge-drb"><span>드리블</span><i><b id="lv-g-drb"></b></i></div>
+        <div class="lv-gauges" id="lv-gauges" aria-hidden="true" hidden>
+          <div class="lv-gauge is-shot" id="lv-gauge-shot"><i><b id="lv-g-shot"></b><u></u></i></div>
+          <div class="lv-gauge is-drb" id="lv-gauge-drb"><i><b id="lv-g-drb"></b></i></div>
         </div>
         <p class="lv-banner" id="lv-banner">${this.practice ? '준비' : '상대와 연결하는 중이에요'}</p>
       </div>
@@ -289,7 +289,7 @@ class LiveScreen {
           <button type="button" class="lv-btn is-b" id="lv-b">슛<small>태클</small></button>
         </div>
       </div>
-      <p class="lv-help" id="lv-help">이동 <b>방향키</b> 또는 <b>W A S D</b> · <b>스페이스</b> 짧게 누르면 패스, 길게 누르면 슛, 공이 없을 때는 태클. 오래 누를수록 슛 게이지가 차서 더 세게 차요. 앞에 있는 동료 쪽으로 방향을 누른 채 패스하면 스루 패스. 공을 가지고 <b>Shift</b>(또는 <b>C</b>)를 누르면 드리블로 수비수를 뚫고 나가요. 공을 가진 선수, 공에 가장 가까운 선수를 내가 움직여요${this.practice ? '. 연습이라 보상과 기록은 없어요' : half ? '. 베스트 XI라서 보상과 트로피가 절반이에요' : ''}.</p>
+      <p class="lv-help" id="lv-help">이동 <b>방향키</b> 또는 <b>W A S D</b> · <b>스페이스</b> 짧게 누르면 패스, 길게 누르면 슛, 공이 없을 때는 태클. 오래 누를수록 선수 아래의 슛 게이지가 차서 더 세게 차요. 앞에 있는 동료 쪽으로 방향을 누른 채 패스하면 스루 패스. 공을 가지고 <b>Shift</b>(또는 <b>C</b>)를 누르면 드리블로 수비수를 뚫고 나가요. 공을 가진 선수, 공에 가장 가까운 선수를 내가 움직여요${this.practice ? '. 연습이라 보상과 기록은 없어요' : half ? '. 베스트 XI라서 보상과 트로피가 절반이에요' : ''}.</p>
       <div class="lv-end" id="lv-end" hidden><p class="lv-end-text" id="lv-end-text" role="status"></p><div class="lv-end-btns"><button type="button" class="btn btn-primary" data-act="again">다시 연습</button><button type="button" class="btn btn-ghost" data-act="back">온라인 대전으로</button></div></div>
     </div>`;
     const svg = this.$('.lv-actors');
@@ -416,10 +416,24 @@ class LiveScreen {
     this.gauges();
   }
 
-  /** The two gauges: the shot while the key is held, and the wait for the next dribble (full = ready). */
+  /**
+   * The two gauges: the shot while the key is held, and the wait for the next dribble (full = ready). They sit
+   * right under my player who has the ball and go with him (the user's "게이지 소유 선수 에 뜨게", 2026-12-20: in a
+   * corner of the pitch before); without the ball there is nothing to show.
+   */
   gauges(snap) {
-    const shot = this.$('#lv-g-shot'), drb = this.$('#lv-g-drb');
-    if (!shot || !drb) return;
+    const shot = this.$('#lv-g-shot'), drb = this.$('#lv-g-drb'), box = this.$('#lv-gauges');
+    if (!shot || !drb || !box) return;
+    {
+      const s0 = snap || (this.snaps.length ? this.snaps[this.snaps.length - 1].s : null);
+      const c = s0 ? s0.ctl[this.me] : -1;
+      const mine = !!s0 && s0.ph !== 'over' && s0.b[2] === c;
+      if (box.hidden === mine) box.hidden = !mine;
+      if (mine) {
+        box.style.left = `${((((s0.p[c * 2] / SNAP_K) - VIEW.x) / VIEW.w) * 100).toFixed(2)}%`;
+        box.style.top = `${((((s0.p[c * 2 + 1] / SNAP_K) + 3.1 - VIEW.y) / VIEW.h) * 100).toFixed(2)}%`;
+      }
+    }
     const r = this.charge ? Math.max(0, Math.min(1, (this.clock() - this.charge.t0) / CHARGE_MS)) : 0;
     shot.style.width = `${(r * 100).toFixed(1)}%`;
     shot.parentNode.parentNode.classList.toggle('is-on', !!this.charge);

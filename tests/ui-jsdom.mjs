@@ -1406,6 +1406,7 @@ check('직접 조작 온라인 대전: an invitation is declined, then accepted;
   assert.ok(a.$('#lv-c'), 'the 드리블 button');
   assert.ok(a.$('#lv-g-shot') && a.$('#lv-g-drb'), 'the shot gauge and the dribble gauge');
   assert.ok(a.$('#lv-gauge-drb').classList.contains('is-ready'), 'the dribble is ready at the start');
+  assert.ok(a.$('#lv-gauges').hidden || /%/.test(a.$('#lv-gauges').style.left), 'the gauges go with my player who has the ball, or are away');
   a.d.dispatchEvent(new a.w.KeyboardEvent('keydown', { code: 'ShiftLeft', bubbles: true, cancelable: true }));
   a.d.dispatchEvent(new a.w.KeyboardEvent('keyup', { code: 'ShiftLeft', bubbles: true, cancelable: true }));
   for (const hold of [40, 320]) {
