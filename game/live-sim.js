@@ -50,6 +50,11 @@ export const PIERCE_S = 0.45;
 export const DRIBBLE_S = 0.6;
 export const DRIBBLE_K = 1.3;
 export const DRIBBLE_CD = 2.5;
+// the shot gauge (the user's "슛 게이지하고드리블 게이지 보이게", 2026-12-20): a shot comes with a power 0..100 (`p` in
+// the input, how long the key was held); its speed is 0.88 (power 0) to 1.05 (power 100) times the player's own. A
+// shot without a power (the computer's, an older page's) has SHOT_POWER, which is the speed shots had before.
+export const SHOT_POWER = 70;
+const powerK = (pw) => 0.88 + 0.17 * (clamp(Number.isFinite(pw) ? pw : SHOT_POWER, 0, 100) / 100);
 
 /** One line of at most `max` letters, without control or invisible characters (names come from the other browser). */
 export function cleanLabel(x, max = 12) {
@@ -261,7 +266,7 @@ function pass(st, idx, mx, my) {
   event(st, 'pass');
 }
 
-function shoot(st, idx, mx, my) {
+function shoot(st, idx, mx, my, pw = SHOT_POWER) {
   const me = st.players[idx];
   const gx = goalXOf(me.side);
   let ty;
@@ -279,7 +284,7 @@ function shoot(st, idx, mx, my) {
   let ang = Math.atan2(ty - me.y, dx) + err;
   if (d <= AIM_RANGE) ang = clamp(ang, Math.atan2(FIELD.gy0 + 0.5 - me.y, dx), Math.atan2(FIELD.gy1 - 0.5 - me.y, dx));
   // harder since 2026-12-20 (the user's "슛 더 쎄게": 24..29.5 m/s before)
-  const speed = clamp(33 + (me.ovr - 80) * 0.07, 30, 37.5);
+  const speed = clamp(33 + (me.ovr - 80) * 0.07, 30, 37.5) * powerK(pw);
   release(st, idx, sx * Math.cos(ang) * speed, Math.sin(ang) * speed, -1);
   // a shot from right in front of a defender goes through him (the user's "상대 수비랑 매우 가까울때 슛하면 상대수비
   // 관통하게"): the outfield opponents within PIERCE_R of the shooter cannot stop this ball for PIERCE_S seconds
@@ -688,11 +693,11 @@ function moveBall(st) {
   if (b.y >= FIELD.h - 0.3) { b.y = FIELD.h - 0.3; b.vy = -b.vy * 0.6; }
 }
 
-const NO_INPUT = Object.freeze({ mx: 0, my: 0, a: 0, b: 0, c: 0 });
+const NO_INPUT = Object.freeze({ mx: 0, my: 0, a: 0, b: 0, c: 0, p: SHOT_POWER });
 function readInput(raw) {
   if (!isObj(raw)) return NO_INPUT;
   const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
-  return { mx: clamp(num(raw.mx), -1, 1), my: clamp(num(raw.my), -1, 1), a: Math.floor(num(raw.a)), b: Math.floor(num(raw.b)), c: Math.floor(num(raw.c)) };
+  return { mx: clamp(num(raw.mx), -1, 1), my: clamp(num(raw.my), -1, 1), a: Math.floor(num(raw.a)), b: Math.floor(num(raw.b)), c: Math.floor(num(raw.c)), p: raw.p === undefined || raw.p === null ? SHOT_POWER : clamp(Math.floor(num(raw.p)), 0, 100) };
 }
 
 /**
@@ -735,7 +740,7 @@ export function step(st, inputs = []) {
     if (pc) dribble(st, c);
     if (!pa && !pb) continue;
     if (st.ball.owner === c) {
-      if (pb) shoot(st, c, inp.mx, inp.my);
+      if (pb) shoot(st, c, inp.mx, inp.my, inp.p);
       else pass(st, c, inp.mx, inp.my);
     } else {
       tackle(st, c);
@@ -774,7 +779,7 @@ const r1 = (v) => Math.round(v * SNAP_K);
  * What the other browser needs to draw this moment, small enough to send many times a second:
  * { n (tick), c (clock), ph ('ready' | 'play' | 'goal' | 'over'), sc [home, away], b [x, y, owner] and
  *   p [x0, y0, x1, y1, ...] in 1 / SNAP_K metres, h [where each player looks, in steps of 2 degrees], ctl [home's
- *   player, away's player], s (who is stunned, a bit per player), e [event counter, event name], g (goals so far: [side, slot, minute] each) }.
+ *   player, away's player], d [ticks until home's / away's steered player may dribble again], s (who is stunned, a bit per player), e [event counter, event name], g (goals so far: [side, slot, minute] each) }.
  */
 export function snapOf(st) {
   const p = [], h = [];
@@ -786,7 +791,7 @@ export function snapOf(st) {
   }
   return {
     n: st.tick, c: st.clock, ph: st.phase, sc: [st.score[0], st.score[1]], b: [r1(st.ball.x), r1(st.ball.y), st.ball.owner],
-    p, h, ctl: [st.ctl[0], st.ctl[1]], s, e: [st.ev.n, st.ev.k], g: st.goals.map((g) => [g.side, g.slot, g.minute]),
+    p, h, ctl: [st.ctl[0], st.ctl[1]], d: [st.players[st.ctl[0]].drbCd | 0, st.players[st.ctl[1]].drbCd | 0], s, e: [st.ev.n, st.ev.k], g: st.goals.map((g) => [g.side, g.slot, g.minute]),
   };
 }
 
@@ -811,7 +816,8 @@ export function readSnap(raw) {
     const e = Array.isArray(raw.e) ? [int(raw.e[0], 0, 1e9) ?? 0, EVENTS.includes(raw.e[1]) ? raw.e[1] : ''] : [0, ''];
     return {
       n: int(raw.n, 0, 1e9) ?? 0, c: int(raw.c, 0, TICK_HZ * 600) ?? 0, ph: PHASES.includes(raw.ph) ? raw.ph : 'play',
-      sc, b, p, h, ctl, s: int(raw.s, 0, (1 << (N * 2)) - 1) ?? 0, e, g,
+      sc, b, p, h, ctl, d: Array.isArray(raw.d) ? [int(raw.d[0], 0, 9999) ?? 0, int(raw.d[1], 0, 9999) ?? 0] : [0, 0],
+      s: int(raw.s, 0, (1 << (N * 2)) - 1) ?? 0, e, g,
     };
   } catch {
     return null;

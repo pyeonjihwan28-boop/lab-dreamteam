@@ -28,7 +28,7 @@ import { icon } from './art.js';
 import { playerSVG, trimOf } from './highlight.js';
 import { onDuelLine, sendDuelLine } from './hub.js';
 import { createCalls, createSession, createPractice } from './live-net.js';
-import { FIELD, N, TICK_HZ, SNAP_K, mixSnap, minuteOf, liveResult, cleanLabel } from './live-sim.js';
+import { FIELD, N, TICK_HZ, SNAP_K, DRIBBLE_CD, mixSnap, minuteOf, liveResult, cleanLabel } from './live-sim.js';
 
 const ic = (name, size = 20) => icon(name, { size });
 const KITS = ['#ffffff', '#ff5a36'];
@@ -166,6 +166,8 @@ const KEY_B = ['KeyK', 'KeyX'];
 const KEY_C = ['ShiftLeft', 'ShiftRight', 'KeyL', 'KeyC'];
 /** Space held this long with the ball is a shot; let go sooner it is a pass (ms). */
 export const HOLD_MS = 220;
+/** The shot gauge is full after this long (ms); the shot then goes by itself. Its power grows from HOLD_MS on. */
+export const CHARGE_MS = 900;
 
 class LiveScreen {
   constructor(root, params, app) {
@@ -180,6 +182,8 @@ class LiveScreen {
     this.keys = new Set();
     this.stick = { mx: 0, my: 0, id: null };
     this.press = { a: 0, b: 0, c: 0 };
+    this.power = 70;
+    this.charge = null;
     this.snaps = [];          // [{ s, at }] the newest pictures
     this.off = null;          // my clock minus the match's clock (ms), from the quickest arrivals
     this.shown = null;
@@ -188,7 +192,6 @@ class LiveScreen {
     this.raf = 0;
     this.timers = [];
     this.spaceDown = false;
-    this.spaceT = 0;
     this.popT = 0;
     this.started = false;
     this.ended = false;
@@ -234,6 +237,10 @@ class LiveScreen {
       <div class="lv-stage" id="lv-stage">${pitchSVG()}
         <span class="lv-tag" id="lv-tag" hidden></span>
         <p class="lv-pop" id="lv-pop" aria-hidden="true" hidden></p>
+        <div class="lv-gauges" id="lv-gauges" aria-hidden="true">
+          <div class="lv-gauge is-shot" id="lv-gauge-shot"><span>슛</span><i><b id="lv-g-shot"></b><u></u></i></div>
+          <div class="lv-gauge is-drb" id="lv-gauge-drb"><span>드리블</span><i><b id="lv-g-drb"></b></i></div>
+        </div>
         <p class="lv-banner" id="lv-banner">${this.practice ? '준비' : '상대와 연결하는 중이에요'}</p>
       </div>
       <div class="lv-pad" id="lv-pad">
@@ -244,7 +251,7 @@ class LiveScreen {
           <button type="button" class="lv-btn is-b" id="lv-b">슛<small>태클</small></button>
         </div>
       </div>
-      <p class="lv-help" id="lv-help">이동 <b>방향키</b> 또는 <b>W A S D</b> · <b>스페이스</b> 짧게 누르면 패스, 길게 누르면 슛, 공이 없을 때는 태클. 앞에 있는 동료 쪽으로 방향을 누른 채 패스하면 스루 패스. 공을 가지고 <b>Shift</b>(또는 <b>C</b>)를 누르면 드리블로 수비수를 뚫고 나가요. 공을 가진 선수, 공에 가장 가까운 선수를 내가 움직여요${this.practice ? '. 연습이라 보상과 기록은 없어요' : half ? '. 베스트 XI라서 보상과 트로피가 절반이에요' : ''}.</p>
+      <p class="lv-help" id="lv-help">이동 <b>방향키</b> 또는 <b>W A S D</b> · <b>스페이스</b> 짧게 누르면 패스, 길게 누르면 슛, 공이 없을 때는 태클. 오래 누를수록 슛 게이지가 차서 더 세게 차요. 앞에 있는 동료 쪽으로 방향을 누른 채 패스하면 스루 패스. 공을 가지고 <b>Shift</b>(또는 <b>C</b>)를 누르면 드리블로 수비수를 뚫고 나가요. 공을 가진 선수, 공에 가장 가까운 선수를 내가 움직여요${this.practice ? '. 연습이라 보상과 기록은 없어요' : half ? '. 베스트 XI라서 보상과 트로피가 절반이에요' : ''}.</p>
       <div class="lv-end" id="lv-end" hidden><p class="lv-end-text" id="lv-end-text" role="status"></p><div class="lv-end-btns"><button type="button" class="btn btn-primary" data-act="again">다시 연습</button><button type="button" class="btn btn-ghost" data-act="back">온라인 대전으로</button></div></div>
     </div>`;
     const svg = this.$('.lv-actors');
@@ -267,12 +274,12 @@ class LiveScreen {
       const down = e.type === 'keydown';
       if (KEY_DIR[e.code]) { if (down) this.keys.add(e.code); else this.keys.delete(e.code); e.preventDefault(); this.push(); return; }
       if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) this.space(down); return; }
-      if (!down || e.repeat) { if (KEY_A.includes(e.code) || KEY_B.includes(e.code) || KEY_C.includes(e.code)) e.preventDefault(); return; }
+      if (KEY_B.includes(e.code)) { e.preventDefault(); if (down && !e.repeat) this.chargeStart(true); else if (!down) this.chargeEnd(); return; }
+      if (!down || e.repeat) { if (KEY_A.includes(e.code) || KEY_C.includes(e.code)) e.preventDefault(); return; }
       if (KEY_A.includes(e.code)) { this.press.a += 1; e.preventDefault(); this.push(); }
-      else if (KEY_B.includes(e.code)) { this.press.b += 1; e.preventDefault(); this.push(); }
       else if (KEY_C.includes(e.code)) { this.press.c += 1; e.preventDefault(); this.push(); }
     };
-    this.onBlur = () => { this.keys.clear(); this.stick.mx = 0; this.stick.my = 0; this.stick.id = null; if (this.spaceT) { clearTimeout(this.spaceT); this.spaceT = 0; } this.spaceDown = false; this.push(); };
+    this.onBlur = () => { this.keys.clear(); this.stick.mx = 0; this.stick.my = 0; this.stick.id = null; this.chargeDrop(); this.spaceDown = false; this.push(); };
     doc.addEventListener('keydown', this.onKey);
     doc.addEventListener('keyup', this.onKey);
     this.win.addEventListener('blur', this.onBlur);
@@ -300,7 +307,11 @@ class LiveScreen {
     stick.onpointerup = up;
     stick.onpointercancel = up;
     this.$('#lv-a').onpointerdown = (e) => { this.press.a += 1; e.preventDefault(); this.push(); };
-    this.$('#lv-b').onpointerdown = (e) => { this.press.b += 1; e.preventDefault(); this.push(); };
+    const bBtn = this.$('#lv-b');
+    bBtn.onpointerdown = (e) => { e.preventDefault(); this.chargeStart(true); };
+    bBtn.onpointerup = () => this.chargeEnd();
+    bBtn.onpointercancel = () => this.chargeEnd();
+    bBtn.onpointerleave = () => this.chargeEnd();
     this.$('#lv-c').onpointerdown = (e) => { this.press.c += 1; e.preventDefault(); this.push(); };
     this.root.onclick = (e) => {
       const b = e.target.closest('[data-act]');
@@ -312,22 +323,66 @@ class LiveScreen {
   }
 
   /**
-   * The space key does everything but running. Without the ball: a tackle at once. With the ball: let go within
-   * HOLD_MS it is a pass (sent when the key comes up), still down after HOLD_MS it is a shot (sent then).
+   * The space key does everything but running. Without the ball: a tackle at once. With the ball the shot gauge
+   * starts to fill: let go within HOLD_MS it is a pass, later it is a shot whose power is how full the gauge was
+   * (full after CHARGE_MS, and then the shot goes by itself).
    */
   space(down) {
     if (down) {
       if (this.spaceDown) return;
       this.spaceDown = true;
-      const head = this.snaps.length ? this.snaps[this.snaps.length - 1].s : null;
-      const mine = !!head && head.b[2] === head.ctl[this.me];
-      if (!mine) { this.press.a += 1; this.push(); return; }
-      this.spaceT = setTimeout(() => { this.spaceT = 0; if (this.spaceDown) { this.press.b += 1; this.push(); } }, HOLD_MS);
+      this.chargeStart(false);
       return;
     }
     if (!this.spaceDown) return;
     this.spaceDown = false;
-    if (this.spaceT) { clearTimeout(this.spaceT); this.spaceT = 0; this.press.a += 1; this.push(); }
+    this.chargeEnd();
+  }
+
+  clock() { return this.win.performance && typeof this.win.performance.now === 'function' ? this.win.performance.now() : Date.now(); }
+
+  /** shotOnly (the 슛 key or button): there is no pass in it, so the gauge starts where the shot starts. */
+  chargeStart(shotOnly) {
+    if (this.charge) return;
+    const head = this.snaps.length ? this.snaps[this.snaps.length - 1].s : null;
+    const mine = !!head && head.b[2] === head.ctl[this.me];
+    if (!mine) { this.press[shotOnly ? 'b' : 'a'] += 1; this.push(); return; }
+    const lead = shotOnly ? HOLD_MS : 0;
+    this.charge = { t0: this.clock() - lead, timer: setTimeout(() => this.chargeEnd(true), CHARGE_MS - lead) };
+    this.gauges();
+  }
+
+  chargeEnd(full = false) {
+    const ch = this.charge;
+    if (!ch) return;
+    clearTimeout(ch.timer);
+    this.charge = null;
+    const dt = full ? CHARGE_MS : this.clock() - ch.t0;
+    if (dt < HOLD_MS) this.press.a += 1;
+    else { this.power = Math.round(Math.max(0, Math.min(1, (dt - HOLD_MS) / (CHARGE_MS - HOLD_MS))) * 100); this.press.b += 1; }
+    this.push();
+    this.gauges();
+  }
+
+  /** Lets go of the gauge without a kick (the window lost the keyboard, the screen closes). */
+  chargeDrop() {
+    if (this.charge) { clearTimeout(this.charge.timer); this.charge = null; }
+    this.gauges();
+  }
+
+  /** The two gauges: the shot while the key is held, and the wait for the next dribble (full = ready). */
+  gauges(snap) {
+    const shot = this.$('#lv-g-shot'), drb = this.$('#lv-g-drb');
+    if (!shot || !drb) return;
+    const r = this.charge ? Math.max(0, Math.min(1, (this.clock() - this.charge.t0) / CHARGE_MS)) : 0;
+    shot.style.width = `${(r * 100).toFixed(1)}%`;
+    shot.parentNode.parentNode.classList.toggle('is-on', !!this.charge);
+    shot.parentNode.parentNode.classList.toggle('is-shot-now', !!this.charge && r >= HOLD_MS / CHARGE_MS);
+    const s = snap || (this.snaps.length ? this.snaps[this.snaps.length - 1].s : null);
+    const cd = s && Array.isArray(s.d) ? s.d[this.me] || 0 : 0;
+    const full = Math.round(DRIBBLE_CD * TICK_HZ);
+    drb.style.width = `${(Math.max(0, Math.min(1, 1 - cd / full)) * 100).toFixed(1)}%`;
+    drb.parentNode.parentNode.classList.toggle('is-ready', cd <= 0);
   }
 
   /** What I press right now, to the match. */
@@ -338,7 +393,7 @@ class LiveScreen {
       const l = Math.hypot(mx, my);
       if (l > 1) { mx /= l; my /= l; }
     }
-    if (this.session) this.session.setInput({ mx, my, a: this.press.a, b: this.press.b, c: this.press.c });
+    if (this.session) this.session.setInput({ mx, my, a: this.press.a, b: this.press.b, c: this.press.c, p: this.power });
   }
 
   onStart({ teams, names, len }) {
@@ -461,6 +516,7 @@ class LiveScreen {
       tag.style.left = `${(((cx - VIEW.x) / VIEW.w) * 100).toFixed(2)}%`;
       tag.style.top = `${(((cy - VIEW.y) / VIEW.h) * 100).toFixed(2)}%`;
     }
+    this.gauges(s);
     this.prev = s;
     const head = this.snaps[this.snaps.length - 1].s;
     if (this.shown && this.shown.n === head.n) return;
@@ -549,7 +605,7 @@ class LiveScreen {
     this.raf = 0;
     for (const t of this.timers) clearTimeout(t);
     this.timers = [];
-    if (this.spaceT) { clearTimeout(this.spaceT); this.spaceT = 0; }
+    this.chargeDrop();
     if (this.popT) { clearTimeout(this.popT); this.popT = 0; }
     doc.removeEventListener('keydown', this.onKey);
     doc.removeEventListener('keyup', this.onKey);

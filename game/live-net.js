@@ -25,10 +25,10 @@
 // - The host decides the score. A browser that stops answering for LOST_MS ends the match at the score so far.
 // No DOM. RTCPeerConnection and the timers can be handed in (tests use a pair of fakes).
 
-import { createMatch, step, snapOf, readSnap, liveTeam, cleanLabel, TICK_HZ } from './live-sim.js';
+import { createMatch, step, snapOf, readSnap, liveTeam, cleanLabel, TICK_HZ, SHOT_POWER } from './live-sim.js';
 
 /** The two browsers must speak the same version (2: centimetres and headings in the picture; 3: own goals, new events). */
-export const LIVE_VERSION = 4;
+export const LIVE_VERSION = 5;
 export const ICE_SERVERS = Object.freeze([Object.freeze({ urls: 'stun:stun.l.google.com:19302' })]);
 export const SDP_MAX = 12000;
 export const CALL_WAIT_MS = 25000;   // how long an invitation waits for its answer
@@ -289,7 +289,7 @@ export function createCalls(o = {}) {
 function readInputMsg(i) {
   const r = isObj(i) ? i : {};
   const n = (v, lo, hi) => { const x = Number(v); return Number.isFinite(x) ? Math.max(lo, Math.min(hi, x)) : 0; };
-  return { mx: n(r.mx, -1, 1), my: n(r.my, -1, 1), a: Math.floor(n(r.a, 0, 1e9)), b: Math.floor(n(r.b, 0, 1e9)), c: Math.floor(n(r.c, 0, 1e9)) };
+  return { mx: n(r.mx, -1, 1), my: n(r.my, -1, 1), a: Math.floor(n(r.a, 0, 1e9)), b: Math.floor(n(r.b, 0, 1e9)), c: Math.floor(n(r.c, 0, 1e9)), p: r.p === undefined || r.p === null ? SHOT_POWER : Math.floor(n(r.p, 0, 100)) };
 }
 
 /**

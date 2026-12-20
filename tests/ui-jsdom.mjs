@@ -1401,6 +1401,13 @@ check('직접 조작 온라인 대전: an invitation is declined, then accepted;
   assert.match(a.$('#lv-help').textContent, /스페이스 짧게 누르면 패스, 길게 누르면 슛, 공이 없을 때는 태클/);
   assert.match(a.$('#lv-help').textContent, /스루 패스/);
   assert.ok(a.$('#lv-pop'), 'the place for the words of the moment');
+  // the dribble (Shift) and the two gauges
+  assert.match(a.$('#lv-help').textContent, /Shift/);
+  assert.ok(a.$('#lv-c'), 'the 드리블 button');
+  assert.ok(a.$('#lv-g-shot') && a.$('#lv-g-drb'), 'the shot gauge and the dribble gauge');
+  assert.ok(a.$('#lv-gauge-drb').classList.contains('is-ready'), 'the dribble is ready at the start');
+  a.d.dispatchEvent(new a.w.KeyboardEvent('keydown', { code: 'ShiftLeft', bubbles: true, cancelable: true }));
+  a.d.dispatchEvent(new a.w.KeyboardEvent('keyup', { code: 'ShiftLeft', bubbles: true, cancelable: true }));
   for (const hold of [40, 320]) {
     a.d.dispatchEvent(new a.w.KeyboardEvent('keydown', { code: 'Space', bubbles: true, cancelable: true }));
     await sleep(hold);

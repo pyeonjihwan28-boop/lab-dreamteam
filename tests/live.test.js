@@ -1,7 +1,7 @@
 // live.test.js - the hand-played 온라인 대전: the simulation (live-sim.js) and the two browsers' talk (live-net.js).
 // Run: node tests/live.test.js
 import assert from 'node:assert/strict';
-import { createMatch, step, snapOf, readSnap, mixSnap, liveTeam, liveResult, minuteOf, cleanLabel, FIELD, MATCH_TICKS, TICK_HZ, N, AIM_RANGE, PIERCE_R, DRIBBLE_S, DRIBBLE_CD } from '../game/live-sim.js';
+import { createMatch, step, snapOf, readSnap, mixSnap, liveTeam, liveResult, minuteOf, cleanLabel, FIELD, MATCH_TICKS, TICK_HZ, N, AIM_RANGE, PIERCE_R, DRIBBLE_S, DRIBBLE_CD, SHOT_POWER } from '../game/live-sim.js';
 import { createPeer, createCalls, createSession, cleanCall, SDP_MAX, CALL_WAIT_MS, LOST_MS } from '../game/live-net.js';
 
 let passed = 0, failed = 0;
@@ -588,6 +588,30 @@ await test('the dribble: a burst through a defender who cannot take the ball; th
   const e0 = s2.ev.n;
   run(s2, 1, [{ mx: 1, my: 0, a: 0, b: 0, c: 1 }, {}]);
   assert.equal(s2.ev.n, e0);
+});
+
+await test('the gauges: a shot is as hard as its power says; the picture tells when the next dribble is ready', () => {
+  const speedAt = (p) => {
+    const { st } = shotSetup(5, 80, 34);
+    run(st, 1, [p === undefined ? { mx: 0, my: 0, a: 0, b: 1 } : { mx: 0, my: 0, a: 0, b: 1, p }, {}]);
+    assert.equal(st.ev.k, 'shot');
+    return Math.hypot(st.ball.vx, st.ball.vy);
+  };
+  const lo = speedAt(0), mid = speedAt(SHOT_POWER), hi = speedAt(100), none = speedAt(undefined);
+  assert.ok(lo < mid && mid < hi, `${lo.toFixed(1)} < ${mid.toFixed(1)} < ${hi.toFixed(1)}`);
+  assert.ok(Math.abs(none - mid) < 0.01, 'a shot without a power is the shot of before');
+  assert.ok(hi / lo > 1.15 && hi / lo < 1.25);
+  assert.ok(Math.abs(speedAt(999) - hi) < 0.01 && Math.abs(speedAt(-5) - lo) < 0.01, 'a power out of range is cut');
+  // the dribble's wait in the picture
+  const { st } = shotSetup(6, 40, 20);
+  st.ai = [false, false];
+  assert.deepEqual(readSnap(JSON.parse(JSON.stringify(snapOf(st)))).d, [0, 0]);
+  run(st, 1, [{ mx: 1, my: 0, a: 0, b: 0, c: 1 }, {}]);
+  const d1 = readSnap(JSON.parse(JSON.stringify(snapOf(st)))).d;
+  assert.ok(d1[0] > DRIBBLE_CD * TICK_HZ - 3 && d1[1] === 0, `the wait starts (${d1})`);
+  run(st, Math.round(DRIBBLE_CD * TICK_HZ) + 1, [{ mx: 1, my: 0, a: 0, b: 0, c: 1 }, {}]);
+  assert.equal(readSnap(JSON.parse(JSON.stringify(snapOf(st)))).d[0], 0, 'and ends');
+  assert.deepEqual(readSnap({ ...snapOf(st), d: undefined }).d, [0, 0], 'a picture without it is read as ready');
 });
 
 console.log(`\n${passed} passed, ${failed} failed`);

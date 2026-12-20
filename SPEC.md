@@ -887,6 +887,13 @@ the bonus penalty, `#st-pk-0/1/2` 왼쪽 / 가운데 / 오른쪽); every kick is
   not stand in his way (no pushing apart). Then `DRIBBLE_CD` (2.5 s) before the next. Event `dribble` (last in
   EVENTS), word "Dribble!". The computer dribbles a quarter of the times a defender is within 2.8 m in front of
   it. `LIVE_VERSION` 4.
+- **The gauges (the user's "슛 게이지하고드리블 게이지 보이게").** `#lv-gauges`, bottom left of the pitch. 슛
+  (`#lv-g-shot`): with the ball, holding Space fills it over `CHARGE_MS` (900 ms); a mark at `HOLD_MS` shows where a
+  pass becomes a shot; letting go later is a shot whose power (`p` 0..100 in the input) is how far past the mark it
+  was, and a full gauge shoots by itself. K / X and the 슛 button charge the same way without the pass part. The
+  speed of a shot is 0.88 (power 0) to 1.05 (power 100) times the player's own; a shot without a power (the
+  computer's) has `SHOT_POWER` 70, the speed of before. 드리블 (`#lv-g-drb`): the wait for the next dribble, full and
+  green when ready; the picture carries it as `d` [home, away] in ticks. `LIVE_VERSION` 5.
 - **컴퓨터와 연습** (the user's "다른 플레이어가 없으면 컴퓨터랑 연습하기도 지원하게", 2026-12-20): the 온라인 대전 card has a
   second button (`#st-practice`), and 상대 찾기 offers it when nobody is there to play. `go('live', { practice: true,
   at })` runs the same match in this browser alone (`live-net.js createPractice`), the away side played by the
