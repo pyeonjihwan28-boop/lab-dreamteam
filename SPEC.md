@@ -872,6 +872,14 @@ the bonus penalty, `#st-pk-0/1/2` 왼쪽 / 가운데 / 오른쪽); every kick is
   goal; English like the user's example). The player a side steers is moved by hand only (the one exception: he
   runs onto a pass meant for him while the stick is at rest); every other player is moved by the game: pressing
   and covering as above, and the nearest of them goes for a loose ball. `LIVE_VERSION` 3.
+- **Shots, later still (the user's "슛 정확도 보정이 잇게 & 상대 수비랑 매우 가까울떄 슛하면 상대수비 관통하게").** The aim is
+  corrected: half the old spread, and from inside `AIM_RANGE` (30 m) the line of a shot always crosses between the
+  posts (0.5 m inside each); from further out it can still be a `miss`. A shot taken with opposing outfield players
+  within `PIERCE_R` (2.6 m) of the shooter goes through them: `ball.thru` (a bit per player) keeps them from
+  touching that ball for `PIERCE_S` (0.45 s). The keeper is never pierced, and a defender further away blocks as
+  before. The two sides also take turns at acting first within a tick (the home side used to be a tick ahead and won
+  about 59% of the decided computer-against-computer matches; now about 54%, inside the noise of 400 matches). Only
+  the host's simulation changed, so `LIVE_VERSION` stays 3.
 - **컴퓨터와 연습** (the user's "다른 플레이어가 없으면 컴퓨터랑 연습하기도 지원하게", 2026-12-20): the 온라인 대전 card has a
   second button (`#st-practice`), and 상대 찾기 offers it when nobody is there to play. `go('live', { practice: true,
   at })` runs the same match in this browser alone (`live-net.js createPractice`), the away side played by the

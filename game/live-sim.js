@@ -39,6 +39,11 @@ const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 const hyp = Math.hypot;
 /** The most a player turns in one tick (radians): half a turn takes a quarter of a second. */
 const TURN = 0.42;
+// shots (2026-12-20): on target for sure from inside AIM_RANGE metres; opponents within PIERCE_R metres of the shooter
+// cannot stop the ball for PIERCE_S seconds
+export const AIM_RANGE = 30;
+export const PIERCE_R = 2.6;
+export const PIERCE_S = 0.45;
 
 /** One line of at most `max` letters, without control or invisible characters (names come from the other browser). */
 export function cleanLabel(x, max = 12) {
@@ -115,7 +120,7 @@ export function createMatch({ home, away, seed = 1, ai = [false, false], kick = 
   }
   const st = {
     v: 1, tick: 0, clock: 0, len: T(clamp(Number(seconds) || MATCH_SECONDS, 2, 600)), phase: 'ready', phaseT: T(1.6), score: [0, 0], goals: [],
-    teams, players, ball: { x: MID_X, y: MID_Y, vx: 0, vy: 0, owner: -1, to: -1, last: -1, kick: -1, shot: -1, shotT: 0, no: -1, noT: 0, safe: 0 },
+    teams, players, ball: { x: MID_X, y: MID_Y, vx: 0, vy: 0, owner: -1, to: -1, last: -1, kick: -1, shot: -1, shotT: 0, thru: 0, thruT: 0, no: -1, noT: 0, safe: 0 },
     ctl: [0, N], swT: [0, 0], seen: [null, null], ai: [!!ai[0], !!ai[1]], bot: [{ mx: 0, my: 0, a: 0, b: 0, t: 0 }, { mx: 0, my: 0, a: 0, b: 0, t: 0 }],
     ev: { n: 0, k: '' }, rs: (Math.floor(Number(seed)) || 1) >>> 0, kick: kick === 1 ? 1 : 0,
   };
@@ -174,7 +179,7 @@ function segDist(px, py, ax, ay, bx, by) {
 function release(st, idx, vx, vy, to) {
   const b = st.ball;
   const p = st.players[idx];
-  b.owner = -1; b.vx = vx; b.vy = vy; b.to = to; b.last = idx; b.kick = idx; b.shot = -1; b.shotT = 0; b.no = idx; b.noT = T(0.4); b.safe = 0;
+  b.owner = -1; b.vx = vx; b.vy = vy; b.to = to; b.last = idx; b.kick = idx; b.shot = -1; b.shotT = 0; b.thru = 0; b.thruT = 0; b.no = idx; b.noT = T(0.4); b.safe = 0;
   const l = hyp(vx, vy) || 1;
   p.dx = vx / l; p.dy = vy / l;
   b.x = clamp(p.x + p.dx * 1.0, 0.4, FIELD.w - 0.4);
@@ -260,11 +265,24 @@ function shoot(st, idx, mx, my) {
     ty = MID_Y + (gk.y > MID_Y ? -1 : 1) * (GOAL_HALF - 1.7);
   }
   const d = hyp(gx - me.x, ty - me.y);
-  const err = (0.03 + (100 - Math.min(100, me.ovr)) * 0.0011 + d * 0.0011) * gauss(st);
-  const ang = Math.atan2(ty - me.y, gx - me.x) + err;
+  // the aim is corrected (the user's "슛 정확도 보정이 있게", 2026-12-20): half the old spread, and from inside
+  // AIM_RANGE the ball is always on target (between the posts); beyond it a shot can still pass the goal
+  const err = (0.015 + (100 - Math.min(100, me.ovr)) * 0.00055 + d * 0.00055) * gauss(st);
+  // worked out as if the goal were on the right (dx > 0), so the angles never wrap and both sides get the same help
+  const dx = Math.max(0.01, Math.abs(gx - me.x)), sx = gx >= me.x ? 1 : -1;
+  let ang = Math.atan2(ty - me.y, dx) + err;
+  if (d <= AIM_RANGE) ang = clamp(ang, Math.atan2(FIELD.gy0 + 0.5 - me.y, dx), Math.atan2(FIELD.gy1 - 0.5 - me.y, dx));
   // harder since 2026-12-20 (the user's "슛 더 쎄게": 24..29.5 m/s before)
   const speed = clamp(33 + (me.ovr - 80) * 0.07, 30, 37.5);
-  release(st, idx, Math.cos(ang) * speed, Math.sin(ang) * speed, -1);
+  release(st, idx, sx * Math.cos(ang) * speed, Math.sin(ang) * speed, -1);
+  // a shot from right in front of a defender goes through him (the user's "상대 수비랑 매우 가까울때 슛하면 상대수비
+  // 관통하게"): the outfield opponents within PIERCE_R of the shooter cannot stop this ball for PIERCE_S seconds
+  let thru = 0;
+  for (let o = (1 - me.side) * N; o < (1 - me.side) * N + N; o++) {
+    const q = st.players[o];
+    if (q.pos !== 'GK' && hyp(q.x - me.x, q.y - me.y) <= PIERCE_R) thru |= 1 << o;
+  }
+  st.ball.thru = thru; st.ball.thruT = thru ? T(PIERCE_S) : 0;
   st.ball.shot = idx; st.ball.shotT = T(2.5);
   event(st, 'shot');
 }
@@ -558,6 +576,7 @@ function moveBall(st) {
   if (b.noT > 0) { b.noT -= 1; if (b.noT <= 0) b.no = -1; }
   if (b.safe > 0) b.safe -= 1;
   if (b.shotT > 0) { b.shotT -= 1; if (b.shotT <= 0) b.shot = -1; }
+  if (b.thruT > 0) { b.thruT -= 1; if (b.thruT <= 0) b.thru = 0; }
   if (b.owner >= 0) {
     const p = st.players[b.owner];
     if (p.stun > 0) {
@@ -592,7 +611,7 @@ function moveBall(st) {
   let hit = -1, hitU = 2;
   const speed = hyp(b.vx, b.vy);
   for (let i = 0; i < st.players.length; i++) {
-    if (i === b.no) continue;
+    if (i === b.no || (b.thru >> i) & 1) continue;
     const p = st.players[i];
     if (p.stun > 0) continue;
     // an outfield player gets a ball that is meant for him or rolls slowly from further away (the user's "공 잡히는
@@ -604,7 +623,7 @@ function moveBall(st) {
   if (hit >= 0) {
     const p = st.players[hit];
     const take = () => {
-      b.owner = hit; b.to = -1; b.last = hit; b.kick = hit; b.shot = -1; b.vx = 0; b.vy = 0;
+      b.owner = hit; b.to = -1; b.last = hit; b.kick = hit; b.shot = -1; b.thru = 0; b.thruT = 0; b.vx = 0; b.vy = 0;
       b.x = px + (b.x - px) * hitU; b.y = py + (b.y - py) * hitU;
       st.ctl[p.side] = hit;
     };
@@ -614,7 +633,7 @@ function moveBall(st) {
       // pushed away, back into play
       b.x = px + (b.x - px) * hitU; b.y = py + (b.y - py) * hitU;
       b.vx = -b.vx * 0.38 + sgnOf(p.side) * 3; b.vy = b.vy * 0.4 + (rnd(st) - 0.5) * 14;
-      b.no = hit; b.noT = T(0.45); b.to = -1; b.last = hit;
+      b.no = hit; b.noT = T(0.45); b.to = -1; b.last = hit; b.thru = 0; b.thruT = 0;
       event(st, 'save');
       return;
     }
@@ -677,7 +696,9 @@ export function step(st, inputs = []) {
   const ins = [0, 1].map((side) => (st.ai[side] ? botInput(st, side) : readInput(inputs[side])));
   control(st, 0);
   control(st, 1);
-  for (let side = 0; side < 2; side++) {
+  // the two sides take turns at going first, so neither is a tick ahead with its pass or its tackle
+  for (let k = 0; k < 2; k++) {
+    const side = (k + st.tick) & 1;
     const inp = ins[side];
     const seen = st.seen[side];
     if (!seen) { st.seen[side] = { a: inp.a, b: inp.b }; continue; }

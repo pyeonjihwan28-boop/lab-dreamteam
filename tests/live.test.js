@@ -1,7 +1,7 @@
 // live.test.js - the hand-played 온라인 대전: the simulation (live-sim.js) and the two browsers' talk (live-net.js).
 // Run: node tests/live.test.js
 import assert from 'node:assert/strict';
-import { createMatch, step, snapOf, readSnap, mixSnap, liveTeam, liveResult, minuteOf, cleanLabel, FIELD, MATCH_TICKS, TICK_HZ, N } from '../game/live-sim.js';
+import { createMatch, step, snapOf, readSnap, mixSnap, liveTeam, liveResult, minuteOf, cleanLabel, FIELD, MATCH_TICKS, TICK_HZ, N, AIM_RANGE, PIERCE_R } from '../game/live-sim.js';
 import { createPeer, createCalls, createSession, cleanCall, SDP_MAX, CALL_WAIT_MS, LOST_MS } from '../game/live-net.js';
 
 let passed = 0, failed = 0;
@@ -490,6 +490,57 @@ await test('a match over the line: full time gives both the same score; leaving 
   await timers.advance(13000, 100);
   assert.equal(end.reason, 'nostart');
   assert.equal(end.started, false);
+});
+
+// a shooter of side 0 with the ball at (x, y), everybody else out of the way; returns the opposing outfield player to place
+function shotSetup(seed, x, y, ovr = 85) {
+  const st = createMatch({ home: team(ovr), away: team(ovr), seed });
+  run(st, TICK_HZ * 2);
+  st.players.forEach((p, i) => { if (p.pos !== 'GK') { p.x = i < N ? 8 + i : 10 + i; p.y = 3 + (i % N) * 0.5; p.vx = 0; p.vy = 0; } });
+  const me = st.players[0];
+  Object.assign(me, { x, y, vx: 0, vy: 0 });
+  Object.assign(st.ball, { x, y, vx: 0, vy: 0, owner: 0, to: -1, last: 0, kick: 0, shot: -1, shotT: 0, no: -1, noT: 0, safe: 0 });
+  st.ctl[0] = 0;
+  const def = st.players.findIndex((p, i) => i >= N && p.pos !== 'GK');
+  return { st, me, def };
+}
+
+await test('the aim is corrected: from inside AIM_RANGE every shot is on target', () => {
+  let n = 0;
+  for (let seed = 1; seed <= 120; seed++) {
+    const x = FIELD.w - 8 - (seed % 5) * 4.5, y = 12 + (seed % 9) * 5.5, my = (seed % 3) - 1;
+    const { st, me } = shotSetup(seed, x, y, 60);
+    if (Math.hypot(FIELD.w - x, 34 - y) > AIM_RANGE - 6) continue;
+    run(st, 1, [{ mx: 0, my, a: 0, b: 1 }, {}]);
+    assert.equal(st.ev.k, 'shot');
+    const b = st.ball;
+    assert.ok(b.vx > 0, 'towards the goal');
+    // where the line of the shot crosses the goal line (from the shooter's spot)
+    const yc = me.y + (b.vy / b.vx) * (FIELD.w - me.x);
+    assert.ok(yc > FIELD.gy0 && yc < FIELD.gy1, `seed ${seed} from (${x}, ${y}): crosses at ${yc.toFixed(2)}`);
+    n += 1;
+  }
+  assert.ok(n >= 60, `${n} shots looked at`);
+});
+
+await test('a shot from right in front of a defender goes through him; one further away can still stop it', () => {
+  const lane = (dist, seed) => {
+    const { st, me, def } = shotSetup(seed, 82, 34);
+    // on the line to the corner the stick asks for (my = 1)
+    const tx = FIELD.w, ty = 34 + (FIELD.gy1 - FIELD.gy0) / 2 - 1.3, d = Math.hypot(tx - me.x, ty - me.y);
+    const q = st.players[def];
+    Object.assign(q, { x: me.x + ((tx - me.x) / d) * dist, y: me.y + ((ty - me.y) / d) * dist, vx: 0, vy: 0, cd: 99 });
+    const qx = q.x;
+    run(st, 1, [{ mx: 0, my: 1, a: 0, b: 1 }, {}]);
+    assert.equal(st.ev.k, 'shot');
+    let touched = false;
+    for (let i = 0; i < 12 && st.ball.x < qx + 4; i++) { run(st, 1, [{}, {}]); if (st.ball.last === def || st.ball.owner === def) touched = true; }
+    return touched;
+  };
+  let near = 0, far = 0;
+  for (let seed = 1; seed <= 30; seed++) { if (lane(PIERCE_R - 1.1, seed)) near += 1; if (lane(PIERCE_R + 3.4, seed)) far += 1; }
+  assert.equal(near, 0, 'the close defender never touched the ball');
+  assert.ok(far >= 20, `the defender 6 m away stopped it ${far} times of 30`);
 });
 
 console.log(`\n${passed} passed, ${failed} failed`);
