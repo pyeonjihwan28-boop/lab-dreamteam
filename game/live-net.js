@@ -34,7 +34,8 @@ export const ICE_SERVERS = Object.freeze([
   Object.freeze({ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }),
   Object.freeze({ urls: 'stun:stun.cloudflare.com:3478' }),
 ]);
-export const SDP_MAX = 12000;
+/** 12000 until 2026-12-21; the description now carries a sound line too (the voice of the two players). */
+export const SDP_MAX = 16000;
 export const CALL_WAIT_MS = 25000;   // how long an invitation waits for its answer
 export const LINK_WAIT_MS = 20000;   // how long the channel may take to open
 export const LOST_MS = 8000;         // silence after which the other side counts as gone
@@ -82,10 +83,11 @@ export function linkWhy(mine, theirs) {
  *   link           { send(text) -> bool, close(), open (bool), onopen, onmessage(text), onclose }
  * Candidates are not trickled: each description is sent once, after the browser has had `iceWaitMs` to gather.
  */
-export function createPeer({ RTC = globalThis.RTCPeerConnection, iceWaitMs = 2500, iceMoreMs = 2500, timers = realTimers() } = {}) {
+export function createPeer({ RTC = globalThis.RTCPeerConnection, iceWaitMs = 2500, iceMoreMs = 2500, timers = realTimers(), media = null } = {}) {
   if (typeof RTC !== 'function') return null;
   let pc = null;
-  try { pc = new RTC({ iceServers: ICE_SERVERS.map((s) => ({ ...s })) }); } catch { return null; }
+  // max-bundle: the sound line shares the data channel's route, so the description lists its addresses once
+  try { pc = new RTC({ iceServers: ICE_SERVERS.map((s) => ({ ...s })), bundlePolicy: 'max-bundle' }); } catch { return null; }
   let ch = null;
   let closed = false;
   let theirs = '';   // the other end's description, kept for why()
@@ -97,11 +99,80 @@ export function createPeer({ RTC = globalThis.RTCPeerConnection, iceWaitMs = 250
     },
     close() { shut(); },
   };
+  // 마이크 (the user's "온라인 1대1 대전 마이크도 되게", 2026-12-21): the two players can talk over the same line.
+  // The description always carries one sound line that sends nothing; a player's own press (voice.on) asks the
+  // browser for the microphone and puts its sound on that line - no new handshake - and voice.off takes it away
+  // and lets the microphone go. Nothing is sent before that press. The other side's sound comes as a stream
+  // (voice.remote, voice.onremote). The sound travels between the two browsers only, encrypted by WebRTC.
+  let audioTx = null;     // the sound line (an RTCRtpTransceiver), where the browser has one
+  let micStream = null;   // my microphone while it is on
+  const voice = {
+    /** Whether this line can carry voices at all (the browser has the pieces and a microphone API). */
+    get can() { return !!audioTx && !closed && !!mediaOf(); },
+    get sending() { return !!micStream; },
+    remote: null,
+    onremote: noop,
+    /** Turns my microphone on: { ok: true } | { ok: false, why: 'none' | 'denied' | 'nomic' | 'error' }. */
+    async on() {
+      if (micStream) return { ok: true };
+      const md = mediaOf();
+      if (!audioTx || closed || !md) return { ok: false, why: 'none' };
+      let stream = null;
+      try {
+        stream = await md.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false });
+      } catch (err) {
+        const n = err && err.name ? String(err.name) : '';
+        return { ok: false, why: n === 'NotAllowedError' || n === 'SecurityError' ? 'denied' : n === 'NotFoundError' || n === 'OverconstrainedError' ? 'nomic' : 'error' };
+      }
+      const track = stream && typeof stream.getAudioTracks === 'function' ? stream.getAudioTracks()[0] : null;
+      if (!track || closed) { stopStream(stream); return { ok: false, why: closed ? 'none' : 'nomic' }; }
+      try { await audioTx.sender.replaceTrack(track); } catch { stopStream(stream); return { ok: false, why: 'error' }; }
+      micStream = stream;
+      return { ok: true };
+    },
+    /** Turns my microphone off and lets it go. */
+    async off() {
+      const st = micStream;
+      micStream = null;
+      try { if (audioTx && audioTx.sender) await audioTx.sender.replaceTrack(null); } catch { /* gone */ }
+      stopStream(st);
+    },
+  };
+  link.voice = voice;
+  function mediaOf() {
+    if (media) return typeof media.getUserMedia === 'function' ? media : null;
+    try { const m = globalThis.navigator && globalThis.navigator.mediaDevices; return m && typeof m.getUserMedia === 'function' ? m : null; } catch { return null; }
+  }
+  function stopStream(st) {
+    try { if (st && typeof st.getTracks === 'function') for (const t of st.getTracks()) t.stop(); } catch { /* gone */ }
+  }
+  // the offering side makes the sound line; the answering side finds it in the offer and opens it both ways
+  function soundLine(make) {
+    try {
+      if (make && typeof pc.addTransceiver === 'function') audioTx = pc.addTransceiver('audio', { direction: 'sendrecv' });
+      else if (!make && typeof pc.getTransceivers === 'function') {
+        audioTx = pc.getTransceivers().find((t) => t && t.receiver && t.receiver.track && t.receiver.track.kind === 'audio') || null;
+        if (audioTx) audioTx.direction = 'sendrecv';
+      }
+    } catch { audioTx = null; }
+  }
+  try {
+    pc.ontrack = (e) => {
+      if (closed || !e || !e.track || e.track.kind !== 'audio') return;
+      let stream = e.streams && e.streams[0] ? e.streams[0] : null;
+      try { if (!stream && typeof globalThis.MediaStream === 'function') stream = new globalThis.MediaStream([e.track]); } catch { stream = null; }
+      if (!stream) return;
+      voice.remote = stream;
+      try { voice.onremote(stream); } catch (err) { console.error('[live-net] onremote', err); }
+    };
+  } catch { /* no sound line */ }
   function shut() {
     if (closed) return;
     closed = true;
     const was = link.open;
     link.open = false;
+    stopStream(micStream);
+    micStream = null;
     try { if (ch) ch.close(); } catch { /* gone */ }
     try { pc.close(); } catch { /* gone */ }
     try { link.onclose(was); } catch (err) { console.error('[live-net] onclose', err); }
@@ -137,6 +208,7 @@ export function createPeer({ RTC = globalThis.RTCPeerConnection, iceWaitMs = 250
     link,
     async offer() {
       attach(pc.createDataChannel('live', { ordered: true }));
+      soundLine(true);
       await pc.setLocalDescription(await pc.createOffer());
       await gathered();
       return sdpOf();
@@ -145,6 +217,7 @@ export function createPeer({ RTC = globalThis.RTCPeerConnection, iceWaitMs = 250
       pc.ondatachannel = (e) => { if (e && e.channel) attach(e.channel); };
       theirs = String(sdp);
       await pc.setRemoteDescription({ type: 'offer', sdp: String(sdp) });
+      soundLine(false);
       await pc.setLocalDescription(await pc.createAnswer());
       await gathered();
       return sdpOf();
@@ -357,7 +430,8 @@ function readInputMsg(i) {
 
 /**
  * One side of a match over an open link. o = { role: 'host' | 'guest', link, team (liveTeam shape), name, seed?,
- *   seconds? (a shorter match, for tests), timers?, onStart({ teams, names, me, len }), onSnap(snap), onEnd(result) }.
+ *   seconds? (a shorter match, for tests), timers?, onStart({ teams, names, me, len }), onSnap(snap), onEnd(result),
+ *   onMic(on) (the other side's microphone went on or off) }.
  *   setInput({ mx, my, a, b })   what this side's player presses now (a / b = press counters)
  *   leave()                      "I am leaving": the other side is told, onEnd({ reason: 'quit' })
  *   destroy()                    ends without a result (the page goes away)
@@ -468,6 +542,9 @@ export function createSession(o = {}) {
     } else if (m.y === 'end' && role === 'guest' && started) {
       const s = readSnap({ ...(last || {}), sc: m.sc, g: m.g });
       finish('full', s ? s.sc : undefined, s ? s.g : undefined);
+    } else if (m.y === 'mic') {
+      // the other side says whether its microphone is on (shown on my screen; the sound itself comes on the line)
+      call(o.onMic, m.on === 1 || m.on === true);
     } else if (m.y === 'bye') {
       finish('left');
     }
@@ -494,6 +571,8 @@ export function createSession(o = {}) {
       // a press goes at once; so does a new direction, but not more often than every 25 ms (a stick moves all the time)
       if (press || (turned && timers.now() - sentIn >= 25)) { sentIn = timers.now(); tx({ y: 'in', i: input }); }
     },
+    /** Tells the other side that my microphone is on or off. */
+    mic(on) { if (!over) tx({ y: 'mic', on: on ? 1 : 0 }); },
     leave() { if (over) return; tx({ y: 'bye' }); finish('quit'); },
     destroy() { if (over) return; tx({ y: 'bye' }); o.onEnd = null; finish('quit'); },
     get over() { return over; },

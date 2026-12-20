@@ -168,3 +168,19 @@
   .lv-team { font-size: 14px; }
   .lv-score { font-size: 22px; }
 }
+
+/* 마이크 (live.js voiceUp): the voice bar of a match between two people, above the pitch */
+.lv-voice { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 8px; }
+.lv-voice[hidden] { display: none; }
+.lv-vbtn {
+  display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px;
+  border: 0; border-radius: 99px; background: #2a2a2a; color: var(--paper, #ffffff);
+  font: 800 14px/1 var(--f-body, system-ui, sans-serif); cursor: pointer;
+}
+.lv-vbtn:hover { background: #3a3a3a; }
+.lv-vbtn:focus-visible { outline: 2px solid var(--green, #1ed760); outline-offset: 2px; }
+.lv-vbtn:disabled { opacity: .6; cursor: default; }
+.lv-vbtn.is-on { background: var(--green, #1ed760); color: #121212; }
+.lv-vbtn .lv-voff { stroke-width: 2.4; }
+.lv-vbtn.is-on .lv-voff { display: none; }
+.lv-vsay { flex: 1 1 160px; min-width: 0; color: var(--muted, #b3b3b3); font: 700 13px/1.4 var(--f-body, system-ui, sans-serif); }

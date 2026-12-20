@@ -32,6 +32,10 @@ import { STYLE_IDS, styleLogoSVG } from './playstyle.js';
 import { FIELD, N, TICK_HZ, SNAP_K, DRIBBLE_CD, mixSnap, minuteOf, liveResult, cleanLabel } from './live-sim.js';
 
 const ic = (name, size = 20) => icon(name, { size });
+// 마이크 (2026-12-21): the two small pictures of the voice buttons, drawn here
+const MIC_SVG = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor" fill-opacity=".25"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3M8.5 21h7"/><path class="lv-voff" d="M4 4l16 16"/></svg>';
+const SPK_SVG = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 9.5h3.2L12 5.5v13l-4.8-4H4z" fill="currentColor" fill-opacity=".25"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.6 7.6 0 0 1 0 11"/><path class="lv-voff" d="M4 4l16 16"/></svg>';
+const MIC_WHY = { denied: '브라우저에서 마이크 사용을 허용해 주세요', nomic: '마이크를 찾지 못했어요', none: '이 연결에서는 마이크를 쓸 수 없어요', error: '마이크를 켜지 못했어요' };
 const KITS = ['#ffffff', '#ff5a36'];
 const VIEW = { x: -5, y: -3, w: 115, h: 74 };
 const SPRITE = 0.85;                // the highlight's player drawing, at this size on the whole pitch
@@ -303,8 +307,111 @@ class LiveScreen {
       const rival = { name: '컴퓨터', formation: team.formation, players: team.players.map((p, i) => ({ id: `cpu${i}`, person: p.person, name: `컴퓨터 ${i + 1}`, pos: p.pos, ovr: p.ovr })) };
       this.session = createPractice({ ...common, rival, rivalName: '컴퓨터' });
     } else {
-      this.session = createSession({ ...common, role: this.role, link: params.link });
+      this.session = createSession({ ...common, role: this.role, link: params.link, onMic: (on) => this.theirMic(on) });
+      this.voiceUp(params.link);
     }
+  }
+
+  /* ----- 마이크 (the user's "온라인 1대1 대전 마이크도 되게", 2026-12-21) -----
+     In a match between two people each can switch a microphone on and talk to the other over the match's own
+     line (live-net.js voice). It is off until its owner presses 마이크 (or M); the browser then asks for the
+     microphone. 상대 소리 mutes and unmutes the other's voice here. A 연습 has no voice. */
+
+  voiceUp(link) {
+    const v = link && link.voice ? link.voice : null;
+    this.voice = v;
+    this.micOn = false;
+    this.micBusy = false;
+    this.spkOn = true;
+    this.theirMicOn = false;
+    const bar = this.$('#lv-voice');
+    if (!v || !bar) return;
+    bar.hidden = !v.can;
+    const play = (stream) => {
+      try {
+        if (!this.voiceEl) {
+          this.voiceEl = new this.win.Audio();
+          this.voiceEl.autoplay = true;
+        }
+        this.voiceEl.srcObject = stream;
+        this.voiceEl.muted = !this.spkOn;
+        const p = this.voiceEl.play();
+        if (p && typeof p.catch === 'function') p.catch(() => { /* starts at the next press */ });
+      } catch (err) { /* no sound here */ }
+    };
+    v.onremote = play;
+    if (v.remote) play(v.remote);
+    this.drawVoice();
+  }
+
+  drawVoice(say) {
+    const mic = this.$('#lv-mic'), spk = this.$('#lv-spk'), line = this.$('#lv-vsay');
+    if (mic) {
+      mic.setAttribute('aria-pressed', this.micOn ? 'true' : 'false');
+      mic.classList.toggle('is-on', this.micOn);
+      mic.disabled = !!this.micBusy;
+      const t = mic.querySelector('span');
+      if (t) t.textContent = this.micBusy ? '마이크 여는 중' : this.micOn ? '마이크 켜짐' : '마이크 켜기';
+    }
+    if (spk) {
+      spk.setAttribute('aria-pressed', this.spkOn ? 'true' : 'false');
+      spk.classList.toggle('is-on', this.spkOn);
+      const t = spk.querySelector('span');
+      if (t) t.textContent = this.spkOn ? '상대 소리 켜짐' : '상대 소리 꺼짐';
+    }
+    if (line) line.textContent = say !== undefined ? say : this.theirMicOn ? '상대가 마이크를 켰어요' : this.micOn ? '말하면 상대에게 들려요' : '마이크는 눌러야 켜져요 (M)';
+  }
+
+  async toggleMic() {
+    const v = this.voice;
+    if (!v || this.micBusy || this.ended) return;
+    if (this.micOn) {
+      this.micOn = false;
+      this.drawVoice();
+      try { await v.off(); } catch (err) { /* gone */ }
+      try { this.session.mic(false); } catch (err) { /* gone */ }
+      return;
+    }
+    this.micBusy = true;
+    this.drawVoice();
+    let r = { ok: false, why: 'error' };
+    try { r = await v.on(); } catch (err) { r = { ok: false, why: 'error' }; }
+    this.micBusy = false;
+    if (this.ended || !this.root.isConnected) { try { await v.off(); } catch (err) { /* gone */ } return; }
+    if (!r.ok) {
+      this.drawVoice();
+      this.app.toast(MIC_WHY[r.why] || MIC_WHY.error, { kind: 'bad' });
+      return;
+    }
+    this.micOn = true;
+    try { this.session.mic(true); } catch (err) { /* gone */ }
+    this.drawVoice();
+    this.app.toast('마이크를 켰어요. 다시 누르면 꺼져요', { kind: 'good' });
+  }
+
+  toggleSpk() {
+    this.spkOn = !this.spkOn;
+    try { if (this.voiceEl) this.voiceEl.muted = !this.spkOn; } catch (err) { /* ignore */ }
+    this.drawVoice();
+  }
+
+  theirMic(on) {
+    const was = this.theirMicOn;
+    this.theirMicOn = !!on;
+    this.drawVoice();
+    if (on && !was) this.app.toast(`${this.rival.name}님이 마이크를 켰어요${this.spkOn ? '' : '. 상대 소리가 꺼져 있어요'}`, { kind: 'info' });
+  }
+
+  voiceDown() {
+    const v = this.voice;
+    this.voice = null;
+    if (this.micOn) { try { this.session.mic(false); } catch (err) { /* gone */ } }
+    this.micOn = false;
+    try { if (v) { v.onremote = () => {}; const p = v.off(); if (p && typeof p.catch === 'function') p.catch(() => {}); } } catch (err) { /* gone */ }
+    try { if (this.voiceEl) { this.voiceEl.pause(); this.voiceEl.srcObject = null; } } catch (err) { /* ignore */ }
+    this.voiceEl = null;
+    const bar = this.$('#lv-voice');
+    if (bar) bar.hidden = true;
   }
 
   $(sel) { return this.root.querySelector(sel); }
@@ -321,6 +428,11 @@ class LiveScreen {
         <span class="lv-team is-away"><b id="lv-n1"></b><i class="lv-kit" style="background:${KITS[1]}" aria-hidden="true"></i></span>
         <span class="lv-clock num" id="lv-clock">1'</span>
       </div>
+      ${this.practice ? '' : `<div class="lv-voice" id="lv-voice" hidden>
+        <button type="button" class="lv-vbtn" id="lv-mic" data-act="mic" aria-pressed="false">${MIC_SVG}<span>마이크 켜기</span></button>
+        <button type="button" class="lv-vbtn is-on" id="lv-spk" data-act="spk" aria-pressed="true">${SPK_SVG}<span>상대 소리 켜짐</span></button>
+        <span class="lv-vsay" id="lv-vsay" role="status" aria-live="polite"></span>
+      </div>`}
       <div class="lv-stage" id="lv-stage">${pitchSVG()}
         <span class="lv-tag" id="lv-tag" hidden></span>
         <span class="lv-tag is-opp" id="lv-tag-opp" hidden></span>
@@ -371,6 +483,8 @@ class LiveScreen {
       if (KEY_DIR[e.code]) { if (down) this.keys.add(e.code); else this.keys.delete(e.code); e.preventDefault(); this.push(); return; }
       if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) this.space(down); return; }
       if (KEY_B.includes(e.code)) { e.preventDefault(); if (down && !e.repeat) this.chargeStart(true); else if (!down) this.chargeEnd(); return; }
+      // M: my microphone on and off (a match between two people)
+      if (e.code === 'KeyM') { if (down && !e.repeat && this.voice) { e.preventDefault(); this.toggleMic(); } return; }
       if (!down || e.repeat) { if (KEY_A.includes(e.code) || KEY_C.includes(e.code)) e.preventDefault(); return; }
       if (KEY_A.includes(e.code)) { this.press.a += 1; e.preventDefault(); this.push(); }
       else if (KEY_C.includes(e.code)) { this.press.c += 1; e.preventDefault(); this.push(); }
@@ -412,6 +526,8 @@ class LiveScreen {
     this.root.onclick = (e) => {
       const b = e.target.closest('[data-act]');
       if (!b) return;
+      if (b.dataset.act === 'mic') { try { b.blur(); } catch (err) { /* ignore */ } this.toggleMic(); return; }
+      if (b.dataset.act === 'spk') { try { b.blur(); } catch (err) { /* ignore */ } this.toggleSpk(); return; }
       if (b.dataset.act === 'quit') this.quit();
       else if (b.dataset.act === 'again') this.app.go('live', { practice: true, at: this.at });
       else if (b.dataset.act === 'back') { if (this.friendly) this.app.go('friends'); else this.app.go('stadium', { tab: 'online' }); }
@@ -782,6 +898,8 @@ class LiveScreen {
   onEnd(r) {
     if (this.ended) return;
     this.ended = true;
+    // the match is over: the microphone goes off with it
+    this.voiceDown();
     const app = this.app;
     if (this.practice) {
       // a 연습 changes nothing: its score stays on the screen with two ways on
@@ -862,6 +980,7 @@ class LiveScreen {
     doc.removeEventListener('keyup', this.onKey);
     this.win.removeEventListener('blur', this.onBlur);
     this.root.onclick = null;
+    this.voiceDown();
     if (!this.ended) {
       // the screen is left in the middle of the match: that is leaving it
       this.ended = true;

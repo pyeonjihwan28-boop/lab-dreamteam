@@ -1104,5 +1104,91 @@ await test('플레이스타일 logos: one for every style, on the card, and besi
   for (const v of dirty) { assert.ok(v[1] >= 0 && v[1] < N * 2); assert.ok(v[2].length > 0); for (const k of v[2]) assert.ok(k >= 0 && k < STYLE_IDS.length); }
 });
 
+await test('마이크: the line carries a sound line that sends nothing until its owner switches the microphone on (2026-12-21)', async () => {
+  // a pair of fake connections with a sound line each
+  const byId = new Map();
+  let seq = 0;
+  const made = [];
+  class VoicePC {
+    constructor(cfg) { this.cfg = cfg; this.id = `v${++seq}`; byId.set(this.id, this); made.push(this); this.iceGatheringState = 'new'; this.connectionState = 'new'; this.localDescription = null; this.tx = null; }
+    mkTx(direction) {
+      const self = this;
+      return { direction, receiver: { track: { kind: 'audio' } }, sender: { track: null, async replaceTrack(t) { this.track = t; const o = self.remote; if (t && o && o.ontrack) o.ontrack({ track: { kind: 'audio' }, streams: [{ from: self.id }] }); } } };
+    }
+    addTransceiver(kind, init) { assert.equal(kind, 'audio'); this.tx = this.mkTx(init.direction); return this.tx; }
+    getTransceivers() { if (!this.tx) this.tx = this.mkTx('recvonly'); return [this.tx]; }
+    createDataChannel() { this.ch = { send() {}, close() {} }; return this.ch; }
+    async createOffer() { return { type: 'offer', sdp: `offer:${this.id}` }; }
+    async createAnswer() { return { type: 'answer', sdp: `answer:${this.id}` }; }
+    async setLocalDescription(d) { this.localDescription = d; this.iceGatheringState = 'complete'; }
+    async setRemoteDescription(d) { this.remote = byId.get(String(d.sdp).split(':')[1]); }
+    close() { this.connectionState = 'closed'; }
+  }
+  const mkMedia = (how = 'ok') => {
+    const m = { asked: 0, tracks: [] };
+    m.getUserMedia = async (c) => {
+      m.asked += 1; m.last = c;
+      if (how !== 'ok') { const e = new Error(how); e.name = how; throw e; }
+      const t = { kind: 'audio', stopped: false, stop() { this.stopped = true; } };
+      m.tracks.push(t);
+      return { getAudioTracks: () => [t], getTracks: () => [t] };
+    };
+    return m;
+  };
+  const ma = mkMedia(), mb = mkMedia();
+  const A = createPeer({ RTC: VoicePC, media: ma, iceWaitMs: 5, iceMoreMs: 0 });
+  const B = createPeer({ RTC: VoicePC, media: mb, iceWaitMs: 5, iceMoreMs: 0 });
+  assert.equal(made[0].cfg.bundlePolicy, 'max-bundle', 'the sound line shares the route');
+  assert.equal(A.link.voice.can, false, 'no sound line before the handshake');
+  const offer = await A.offer();
+  const answer = await B.answer(offer);
+  await A.finish(answer);
+  assert.deepEqual([made[0].tx.direction, made[1].tx.direction], ['sendrecv', 'sendrecv'], 'both ends open the sound line both ways');
+  assert.deepEqual([A.link.voice.can, B.link.voice.can, A.link.voice.sending, ma.asked, mb.asked], [true, true, false, 0, 0], 'nothing is asked of the microphone and nothing is sent yet');
+  assert.equal(made[0].tx.sender.track, null);
+  // A switches it on: the browser is asked, the sound goes on the line, B gets the stream
+  let heard = null;
+  B.link.voice.onremote = (st) => { heard = st; };
+  assert.deepEqual(await A.link.voice.on(), { ok: true });
+  assert.deepEqual([ma.asked, A.link.voice.sending, made[0].tx.sender.track === ma.tracks[0]], [1, true, true]);
+  assert.deepEqual(ma.last.video, false);
+  assert.ok(ma.last.audio && ma.last.audio.echoCancellation === true, 'echo cancelling is asked for');
+  assert.deepEqual(heard, { from: 'v1' });
+  assert.equal(B.link.voice.remote, heard);
+  assert.deepEqual(await A.link.voice.on(), { ok: true });
+  assert.equal(ma.asked, 1, 'on twice asks once');
+  // off: the line sends nothing again and the microphone is let go
+  await A.link.voice.off();
+  assert.deepEqual([A.link.voice.sending, made[0].tx.sender.track, ma.tracks[0].stopped], [false, null, true]);
+  // a refused microphone, and one that is not there
+  const D = createPeer({ RTC: VoicePC, media: mkMedia('NotAllowedError'), iceWaitMs: 5, iceMoreMs: 0 });
+  await D.offer();
+  assert.deepEqual(await D.link.voice.on(), { ok: false, why: 'denied' });
+  const E = createPeer({ RTC: VoicePC, media: mkMedia('NotFoundError'), iceWaitMs: 5, iceMoreMs: 0 });
+  await E.offer();
+  assert.deepEqual(await E.link.voice.on(), { ok: false, why: 'nomic' });
+  // closing the line lets a live microphone go
+  assert.deepEqual(await B.link.voice.on(), { ok: true });
+  B.close();
+  assert.equal(mb.tracks[0].stopped, true);
+  assert.deepEqual(await B.link.voice.on(), { ok: false, why: 'none' });
+  // a browser without the pieces (the older fakes): no voice, and the match line works as before
+  const Plain = fakeRTC();
+  const P1 = createPeer({ RTC: Plain, media: mkMedia(), iceWaitMs: 5, iceMoreMs: 0 });
+  await P1.offer();
+  assert.equal(P1.link.voice.can, false);
+  assert.deepEqual(await P1.link.voice.on(), { ok: false, why: 'none' });
+  // the session passes "my microphone is on / off" to the other side
+  const [la, lb] = linkPair();
+  const got = [];
+  const host = createSession({ role: 'host', link: la, team: team(), name: '가', seconds: 2 });
+  const guest = createSession({ role: 'guest', link: lb, team: team(), name: '나', seconds: 2, onMic: (on) => got.push(on) });
+  await new Promise((r) => setTimeout(r, 30));
+  host.mic(true); host.mic(false);
+  await new Promise((r) => setTimeout(r, 30));
+  assert.deepEqual(got, [true, false]);
+  host.destroy(); guest.destroy();
+});
+
 console.log(`\n${passed} passed, ${failed} failed`);
 if (failed) process.exit(1);

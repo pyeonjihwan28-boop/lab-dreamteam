@@ -1393,6 +1393,18 @@ restate them differently here), DEC-0011 and DEC-0015; this section says how the
   (`resumeCoach` at boot). It starts from the 튜토리얼 dialog: its first step has the box "직접 해 보며 배울 수
   있어요" with 직접 해 보기 (`#tut-coach`), and the last step's button is 직접 해 보기 too (닫기 beside it);
   `openTutorial` then resolves 'coach' and calls `app.startCoach()`.
+- **마이크 in a match between two people** (the user's "온라인 1대1 대전 마이크도 되게", 2026-12-21): 온라인 대전 and
+  친선 경기 played by hand, not a 연습. The line of the match carries one sound line from the start
+  (`live-net.js createPeer`: the offering side `addTransceiver('audio', sendrecv)`, the answering side opens the
+  one it finds; `bundlePolicy: 'max-bundle'`; `SDP_MAX` 16000) that sends nothing. A player's own press of 마이크
+  (`#lv-mic` in the bar `#lv-voice` above the pitch, or the M key) asks the browser for the microphone
+  (`link.voice.on()`: getUserMedia with echo cancelling, then `replaceTrack`, no new handshake) and tells the
+  other side (`session.mic(on)` -> their `onMic`: "상대가 마이크를 켰어요" and a toast). A second press, the end of
+  the match or leaving the screen switches it off and lets the microphone go (`voice.off()`, `voiceDown`). 상대
+  소리 (`#lv-spk`) mutes the other's voice here. Nothing is sent before that press; the sound goes between the
+  two browsers only, encrypted by WebRTC, and nothing of it is kept. A refused or missing microphone is said in
+  a toast. Not tried with real microphones (the tests use stand-ins); echo from loudspeakers is the browser's
+  echo cancelling's to deal with.
 - **지금 나오는 노래, always up** (the user's "이거 항상 떠있게", 2026-12-21): the tag `#bgm-now` no longer goes
   away after five seconds. It is up for as long as music plays (one song too), flashes once when the next song
   starts (`.is-new`), and is away while 설정 > 배경음 is off or there is no song. In the hand-played match on a

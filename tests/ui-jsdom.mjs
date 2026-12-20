@@ -1530,6 +1530,7 @@ check('온라인 대전은 접속 중인 상대와만: a rival whose profile is 
   assert.equal(t.view(), 'live');
   assert.match(t.$('.view-head h1').textContent, /컴퓨터와 연습/);
   assert.match(t.$('#lv-help').textContent, /연습이라 보상과 기록은 없어요/);
+  assert.equal(t.$('#lv-voice'), null, 'a 연습 has no voice bar');
   assert.match(t.$('#lv-n1').textContent, /^컴퓨터$/);
   assert.equal(t.d.querySelectorAll('.lv-actors .lv-p').length, 14);
   t.d.dispatchEvent(new t.w.KeyboardEvent('keydown', { code: 'ArrowRight', bubbles: true, cancelable: true }));
@@ -1577,7 +1578,13 @@ check('직접 조작 온라인 대전: an invitation is declined, then accepted;
       else if (!deaf) setTimeout(() => { this.remote.ch.onopen && this.remote.ch.onopen(); this.ch.onopen && this.ch.onopen(); }, 3);
     }
     close() { this.connectionState = 'closed'; }
+    // the sound line (마이크, 2026-12-21): a track put on it reaches the other end as a stream
+    mkTx(direction) { const self = this; return { direction, receiver: { track: { kind: 'audio' } }, sender: { track: null, async replaceTrack(t) { this.track = t; const o = self.remote; if (t && o && o.ontrack) setTimeout(() => o.ontrack({ track: { kind: 'audio' }, streams: [{ voiceOf: self.id }] }), 1); } } }; }
+    addTransceiver(kind, init) { this.tx = this.mkTx(init && init.direction); return this.tx; }
+    getTransceivers() { if (!this.tx) this.tx = this.mkTx('recvonly'); return [this.tx]; }
   }
+  const mics = { a: [], b: [] };
+  const giveMic = (t, list) => { Object.defineProperty(t.w.navigator, 'mediaDevices', { configurable: true, value: { getUserMedia: async () => { const tr = { kind: 'audio', stopped: false, stop() { this.stopped = true; } }; list.push(tr); return { getAudioTracks: () => [tr], getTracks: () => [tr] }; } } }); };
   const mkSave = (squad, at, name) => { const s = L.newSave(0); finish(s, squad, at); L.setProfileName(s, name); return s; };
   const saveA = mkSave('KH01', 2000, '지환');
   assert.equal(L.addFriend(saveA, 'acct-b', '상대', Date.now(), 'acct-me').ok, true);
@@ -1587,6 +1594,7 @@ check('직접 조작 온라인 대전: an invitation is declined, then accepted;
   const a = await boot(saveA, { claude: claudeFor('acct-me'), width: 1100 });
   const b = await boot(saveB, { claude: claudeFor('acct-b') });
   a.w.RTCPeerConnection = FakePC; b.w.RTCPeerConnection = FakePC;
+  giveMic(a, mics.a); giveMic(b, mics.b);
   await sleep(400);
   const openDlg = (t) => [...t.d.querySelectorAll('dialog[open]')].pop() || null;
   const until = async (fn, ms, what) => { const end = Date.now() + ms; while (Date.now() < end) { if (fn()) return; await sleep(50); } assert.fail(`timed out: ${what}`); };
@@ -1742,7 +1750,31 @@ check('직접 조작 온라인 대전: an invitation is declined, then accepted;
     assert.equal(a.stored().league.dl, null, 'a friendly is not a match that counts');
     assert.equal(b.stored().league.dl, null);
     noBad(a.$('#view').textContent, 'friendly live A');
+    // 마이크 (2026-12-21): off until its owner presses it; the other side is told and hears; 상대 소리 mutes
+    assert.equal(a.$('#lv-voice').hidden, false, 'the voice bar in a match between two people');
+    assert.equal(b.$('#lv-voice').hidden, false);
+    assert.deepEqual([a.$('#lv-mic').getAttribute('aria-pressed'), a.$('#lv-mic').textContent.trim(), mics.a.length], ['false', '마이크 켜기', 0], 'the microphone is off and was not asked for');
+    assert.match(a.$('#lv-vsay').textContent, /마이크는 눌러야 켜져요/);
+    a.click('#lv-mic');
+    await until(() => a.$('#lv-mic').getAttribute('aria-pressed') === 'true', 2000, 'my microphone is on');
+    assert.equal(mics.a.length, 1, 'the browser was asked for the microphone once');
+    assert.match(a.$('#lv-mic').textContent, /마이크 켜짐/);
+    assert.match(a.$('#lv-vsay').textContent, /말하면 상대에게 들려요/);
+    await until(() => /상대가 마이크를 켰어요/.test(b.$('#lv-vsay').textContent), 2000, 'the other side sees that my microphone is on');
+    assert.match(b.$('#toasts').textContent, /지환님이 마이크를 켰어요/);
+    assert.equal(mics.b.length, 0, 'the other side\'s microphone stays off');
+    b.click('#lv-spk'); await sleep(30);
+    assert.deepEqual([b.$('#lv-spk').getAttribute('aria-pressed'), b.$('#lv-spk').textContent.trim()], ['false', '상대 소리 꺼짐']);
+    a.click('#lv-mic');
+    await until(() => a.$('#lv-mic').getAttribute('aria-pressed') === 'false', 2000, 'my microphone is off again');
+    await until(() => mics.a[0].stopped === true, 2000, 'the microphone is let go');
+    await until(() => !/상대가 마이크를 켰어요/.test(b.$('#lv-vsay').textContent), 2000, 'and the other side sees it');
+    // M switches it too; the end of the match switches it off
+    a.d.dispatchEvent(new a.w.KeyboardEvent('keydown', { code: 'KeyM', bubbles: true, cancelable: true }));
+    await until(() => a.$('#lv-mic').getAttribute('aria-pressed') === 'true', 2000, 'M switches the microphone on');
     await until(() => !a.$('#lv-end').hidden && !b.$('#lv-end').hidden, 25000, 'full time of the friendly on both');
+    await until(() => mics.a.length === 2 && mics.a[1].stopped === true, 2000, 'full time lets the microphone go');
+    assert.equal(a.$('#lv-voice').hidden, true, 'the voice bar goes with the match');
     assert.match(a.$('#lv-end-text').textContent, /친선 경기 종료 · \d+ : \d+ (승리|패배|무승부)\./);
     assert.match(b.$('#lv-end-text').textContent, /코인과 트로피는 그대로예요/);
     const ma = /(\d+) : (\d+)/.exec(a.$('#lv-end-text').textContent), mb = /(\d+) : (\d+)/.exec(b.$('#lv-end-text').textContent);
