@@ -16,8 +16,8 @@
   min-height: 100%;
 }
 .lob-fit > .lob { flex: 1 0 auto; }
-/* the lobby has no header bar (the user's "이거 삭제" on it, 2026-12-20): its own top bar carries the coins, 설정 and
-   the visitor count. Other screens keep the bar for the coins and the tickets. */
+/* the lobby has no top row (the user's "이거 삭제" on it, 2026-12-20): its own top bar carries the coins, 설정 and
+   the visitor count. Other screens have the slim row with the logo (base.css). */
 claude-header.is-lobby { display: none; }
 .lob {
   --col: 76px;    /* the left buttons */

@@ -89,10 +89,11 @@ a { color: var(--green); }
 .on-green:focus-visible { outline-color: var(--black); }
 
 /* ---------- shell: header + view host ---------- */
-/* No header bar (the user's "이거 삭제" on it and "다른 화면도 지우기", 2026-12-20). What is left of it is the
-   wallet - the coins and the tickets - at the top right of every screen but the lobby: a slim row of its own on a
-   phone, in the screen's title row from 600 px (the title rows leave --wallet-w free on their right). The brand,
-   the visitor count, the sound and the 설정 buttons are not shown: the lobby has them (소리 is in 설정). */
+/* A slim top row on every screen but the lobby: the logo on the left is the way home from anywhere (the user's "전 처럼
+   이 전체화면 맨위에 로고 누르면 언제든지 어떤 메뉴에 잇든 메인화면으로 돌아가게 다시해줘", 2026-12-20), the coins and the
+   tickets (and what the platform adds) on the right. It is a row of its own, so nothing of it lies over the screen
+   under it (the user's "이렇게 겹침" on the coins while they floated over the title rows). The visitor count, the
+   sound and the 설정 buttons stay out of it: the lobby has them (소리 is in 설정). */
 claude-header {
   position: relative;
   z-index: 20;
@@ -102,16 +103,12 @@ claude-header {
   justify-content: flex-end;
   gap: 6px;
   height: var(--hdr-h);
-  padding: 6px var(--gutter) 0;
-  background: transparent;
+  padding: 0 var(--gutter);
+  background: var(--black);
   white-space: nowrap;
 }
-claude-header > .hdr-brand, claude-header > .hdr-online, claude-header #btn-sound, claude-header #btn-settings { display: none !important; }
-@media (min-width: 600px) {
-  :root, :root[data-theme="light"], :root[data-theme="dark"] { --hdr-h: 0px; }
-  claude-header { position: absolute; top: 22px; right: var(--gutter); height: 36px; padding: 0; }
-  .view-head { padding-right: calc(var(--wallet-w, 0px) + 14px); }
-}
+claude-header > .hdr-brand { margin-right: auto; margin-left: -6px; }
+claude-header > .hdr-online, claude-header #btn-sound, claude-header #btn-settings { display: none !important; }
 claude-header > * { flex: none; }
 .hdr-brand {
   position: relative;
@@ -2160,7 +2157,6 @@ button.slot { cursor: pointer; }
     gap: 20px;
     padding-bottom: 18px;
   }
-  .dr-top { padding-right: calc(var(--gutter, 16px) + var(--wallet-w, 0px) + 14px); } /* room for the coins at the top right */
   /* the pitch fits the column's height; its top edge stands level with the panel's (the user's "옆에 잇는
      포메이션이랑 위에쪽 높에 맞춰", 2026-12-20: it used to sit in the middle of the column) */
   .dr-pcol { container-type: size; align-items: flex-start; padding-top: 2px; }
@@ -2173,6 +2169,19 @@ button.slot { cursor: pointer; }
     padding: 2px 4px 8px 2px;
     /* the parts stand together at the top again: the stretch over the column's height was taken back (the user's
        "이거 방금전 수정 전으로 되돌려" on the panel, 2026-12-20) */
+  }
+  /* the free height under the panel's parts goes to the cards (the user's "요 공간 활용해" on the draft's main area,
+     2026-12-20): on a tall panel the four cards stand two by two, as large as the height allows. 470px = the reel,
+     the buttons, the hint, the foot row, the chips under the cards and the gaps. */
+  .dr--draft .dr-panel { container: drp / size; }
+  @container drp (min-height: 800px) {
+    .dr--draft .dr-cards {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px 8px;
+      align-self: center;
+      width: min(100%, calc((100cqh - 470px) * 5 / 7 + 36px));
+      margin-inline: 0;
+    }
   }
 }
 @media (min-width: 900px) {
@@ -4217,6 +4226,9 @@ dialog.dlg:has(> .dlg-body > .dr-fpick) { width: min(640px, calc(100% - 32px)); 
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 10px;
+  /* the three cards stay a moderate size now that the section is as wide as the page (the user's "이거 좀 작게" on
+     this row, 2026-12-20) */
+  max-width: 660px;
 }
 .mt-feat-item { display: grid; align-content: start; gap: 8px; min-width: 0; }
 .mt-feat-meta {
@@ -5457,8 +5469,8 @@ small.st-half { margin-left: 6px; padding: 1px 7px; border: 1px solid currentCol
   min-height: 100%;
 }
 .lob-fit > .lob { flex: 1 0 auto; }
-/* the lobby has no header bar (the user's "이거 삭제" on it, 2026-12-20): its own top bar carries the coins, 설정 and
-   the visitor count. Other screens keep the bar for the coins and the tickets. */
+/* the lobby has no top row (the user's "이거 삭제" on it, 2026-12-20): its own top bar carries the coins, 설정 and
+   the visitor count. Other screens have the slim row with the logo (base.css). */
 claude-header.is-lobby { display: none; }
 .lob {
   --col: 76px;    /* the left buttons */
@@ -7766,8 +7778,6 @@ function paintLobbyOnline() {
 function fitHeader() {
   const hdr = $('#hdr');
   if (!hdr) return;
-  // the title rows keep this much free on their right for the wallet (base.css)
-  try { document.documentElement.style.setProperty('--wallet-w', `${Math.ceil(hdr.offsetWidth || 0)}px`); } catch (err) { /* ignore */ }
   hdr.classList.remove('is-tight', 'is-tighter');
   if (hdr.scrollWidth > hdr.clientWidth + 1) hdr.classList.add('is-tight');
   if (hdr.scrollWidth > hdr.clientWidth + 1) hdr.classList.add('is-tighter');

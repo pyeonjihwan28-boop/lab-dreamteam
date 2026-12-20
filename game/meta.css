@@ -910,6 +910,9 @@
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 10px;
+  /* the three cards stay a moderate size now that the section is as wide as the page (the user's "이거 좀 작게" on
+     this row, 2026-12-20) */
+  max-width: 660px;
 }
 .mt-feat-item { display: grid; align-content: start; gap: 8px; min-width: 0; }
 .mt-feat-meta {

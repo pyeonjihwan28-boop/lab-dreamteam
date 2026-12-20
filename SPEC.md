@@ -1553,17 +1553,22 @@ Layout: the buttons sit where the user's reference screenshot has them (their se
   베스트 XI, 도감, 거래소, 토너먼트 and 경기장 carry a picture over their words like the special stadium's banner
   (`.lob-btn.has-pic` > `.lob-pic` + `.lob-nm` + `.lob-meta`; `art.menuArtSVG(kind)` for records / shop / bestxi /
   album / trade / tour, `stadiumArtSVG('bowl')` for 경기장). The picture takes the height the words leave.
-- **No header bar** (the user's "이거 삭제" on `#hdr` and on its 설정 button, then "다른 화면도 지우기", 2026-12-20).
-  In the lobby `claude-header.is-lobby { display: none }`: the lobby's own bar carries the coins, 설정 (`#lob-set`,
-  on every width) and the visitor count (`#lob-online`, painted by app.js's `showOnline`). On every other screen
-  `<claude-header>` is only the wallet (`#hdr-coins` and the ticket chips, same ids): a slim right-aligned row on a
-  phone (`--hdr-h: 44px`), and from 600 px an absolutely placed group in the screen's title row (`--hdr-h: 0px`;
-  `.view-head` and `.dr-top` keep `--wallet-w`, set by `fitHeader`, free on their right). The brand / home button,
-  the header's visitor count, 소리 and 설정 are not shown (every screen has its own way back; 소리 is in 설정).
+- **The top row** (2026-12-20). The user had the header bar removed ("이거 삭제" on `#hdr` and its 설정 button, "다른
+  화면도 지우기"), then, the same day, reported the floating coins lying over a screen ("이렇게 겹침") and asked for the
+  logo back ("전 처럼 이 전체화면 맨위에 로고 누르면 언제든지 어떤 메뉴에 잇든 메인화면으로 돌아가게 다시해줘"). So: in the
+  lobby `claude-header.is-lobby { display: none }` (its own bar carries the coins, 설정 `#lob-set` and the visitor
+  count `#lob-online`, painted by app.js's `showOnline`); on every other screen `<claude-header>` is a slim row of its
+  own (`--hdr-h: 44px` on every width, black, never over the screen under it): the logo `#btn-home` on the left goes to
+  the lobby from anywhere, the wallet (`#hdr-coins`, the ticket chips) and what the platform adds on the right. The
+  header's visitor count, 소리 and 설정 are not shown (소리 is in 설정).
 - **The lobby's shape**: the lobby fills the view's whole width ("옆에 까지 채우게", 2026-12-19). A box of 1.41 to 1
   with black sides ("이정도 비율로", "나머지 가로는 검은 색으로", 2026-12-20) was built and taken back the same day
   ("그 전체화면 가로 비율 다시 수정 전으로"). `lobbyHTML` still wraps `.lob` in `.lob-fit`; the layout steps are
   container queries on it (`lobbox`), and it is as wide as the view.
+- Draft, from 600 px: the free height under the panel's parts goes to the cards (the user's "요 공간 활용해" on the
+  draft's main area, 2026-12-20, after the stretched panel was taken back): the panel is a size container (`drp`) and
+  from 800 px of height the four cards stand two by two, as large as the height allows. 상점: the 오늘의 스카우트 row
+  is at most 660 px wide ("이거 좀 작게").
 - The lobby bar's free space carries the tickets (`#lob-inv`: 리롤 티켓, 행운 부적, MOM 티켓, 카드 선택권 with their
   counts; one button to the shop; from 900 px); 보상 and 미션 carry pictures too (`menuArtSVG('gift' | 'mission')`);
   the special stadium's picture takes the free height of its banner; the hero's big title is for screen readers only.
