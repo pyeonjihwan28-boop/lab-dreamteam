@@ -1,7 +1,7 @@
 // live.test.js - the hand-played 온라인 대전: the simulation (live-sim.js) and the two browsers' talk (live-net.js).
 // Run: node tests/live.test.js
 import assert from 'node:assert/strict';
-import { createMatch, step, snapOf, readSnap, mixSnap, liveTeam, liveResult, minuteOf, cleanLabel, FIELD, MATCH_TICKS, TICK_HZ, N, AIM_RANGE, PIERCE_R } from '../game/live-sim.js';
+import { createMatch, step, snapOf, readSnap, mixSnap, liveTeam, liveResult, minuteOf, cleanLabel, FIELD, MATCH_TICKS, TICK_HZ, N, AIM_RANGE, PIERCE_R, DRIBBLE_S, DRIBBLE_CD } from '../game/live-sim.js';
 import { createPeer, createCalls, createSession, cleanCall, SDP_MAX, CALL_WAIT_MS, LOST_MS } from '../game/live-net.js';
 
 let passed = 0, failed = 0;
@@ -541,6 +541,53 @@ await test('a shot from right in front of a defender goes through him; one furth
   for (let seed = 1; seed <= 30; seed++) { if (lane(PIERCE_R - 1.1, seed)) near += 1; if (lane(PIERCE_R + 3.4, seed)) far += 1; }
   assert.equal(near, 0, 'the close defender never touched the ball');
   assert.ok(far >= 20, `the defender 6 m away stopped it ${far} times of 30`);
+});
+
+await test('the dribble: a burst through a defender who cannot take the ball; then a wait before the next', () => {
+  // the defender stands right in my way and tackles every tick he can
+  const go = (seed, dribbleNow) => {
+    const { st, me, def } = shotSetup(seed, 50, 34);
+    const q = st.players[def];
+    Object.assign(q, { x: 51.6, y: 34, vx: 0, vy: 0, cd: 0 });
+    st.ai = [false, false];
+    st.ctl[1] = def;
+    let lost = false, a = 0;
+    const ticks = Math.round(DRIBBLE_S * TICK_HZ);
+    for (let i = 0; i < ticks; i++) {
+      if (i > 0) a += 1;   // the other side presses 태클 on every tick after the first (the dribble is under way then)
+      run(st, 1, [{ mx: 1, my: 0, a: 0, b: 0, c: dribbleNow ? 1 : 0 }, { mx: -1, my: 0, a, b: 0 }]);
+      if (st.ball.owner !== 0) lost = true;
+    }
+    return { st, me, q, lost };
+  };
+  let lostPlain = 0;
+  for (let seed = 1; seed <= 20; seed++) {
+    const d = go(seed, true);
+    assert.equal(d.lost, false, `seed ${seed}: the ball stayed with the dribbler`);
+    assert.ok(d.me.x > d.q.x + 1, `seed ${seed}: he came out behind the defender (${d.me.x.toFixed(1)} past ${d.q.x.toFixed(1)})`);
+    if (go(seed, false).lost) lostPlain += 1;
+  }
+  assert.ok(lostPlain >= 10, `without the dribble the tackler won it ${lostPlain} times of 20`);
+  // the word of the moment, the speed and the wait
+  const { st, me } = shotSetup(3, 40, 20);
+  st.ai = [false, false];
+  run(st, 1, [{ mx: 1, my: 0, a: 0, b: 0, c: 1 }, {}]);
+  assert.equal(st.ev.k, 'dribble');
+  assert.ok(me.drb > 0 && me.drbCd > 0);
+  const n0 = st.ev.n;
+  run(st, Math.round(DRIBBLE_S * TICK_HZ) + 2, [{ mx: 1, my: 0, a: 0, b: 0, c: 2 }, {}]);
+  assert.equal(st.ev.n, n0, 'a second press during the wait does nothing');
+  assert.equal(me.drb, 0);
+  run(st, Math.round(DRIBBLE_CD * TICK_HZ), [{ mx: 1, my: 0, a: 0, b: 0, c: 2 }, {}]);
+  run(st, 1, [{ mx: 1, my: 0, a: 0, b: 0, c: 3 }, {}]);
+  assert.equal(st.ev.k, 'dribble', 'and after the wait he can again');
+  // without the ball it is nothing
+  const s2 = shotSetup(4, 40, 20).st;
+  s2.ai = [false, false];
+  Object.assign(s2.ball, { owner: -1, x: 80, y: 60 });
+  const e0 = s2.ev.n;
+  run(s2, 1, [{ mx: 1, my: 0, a: 0, b: 0, c: 1 }, {}]);
+  assert.equal(s2.ev.n, e0);
 });
 
 console.log(`\n${passed} passed, ${failed} failed`);

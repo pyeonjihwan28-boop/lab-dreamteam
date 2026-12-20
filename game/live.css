@@ -130,6 +130,7 @@
 .lv-btn small { font-size: 13px; font-weight: 700; opacity: .75; }
 .lv-btn.is-a { background: #fff; }
 .lv-btn.is-b { background: var(--green); margin-bottom: 26px; }
+.lv-btn.is-c { width: 68px; height: 68px; background: #2a2a2a; color: #fff; box-shadow: inset 0 0 0 2px #7c7c7c; margin-top: 30px; font-size: 14px; }
 .lv-btn:active { transform: scale(.94); }
 .lv-pad[hidden], .lv-help[hidden], .lv-end[hidden] { display: none; }
 .lv-end { display: grid; gap: 12px; justify-items: center; width: 100%; max-width: 560px; padding: 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel); }

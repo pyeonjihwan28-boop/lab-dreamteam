@@ -10,7 +10,7 @@
 // (side 1) to the left. Each side moves ONE player at a time: the one with the ball, else the one nearest to it
 // (changed by the game). The other six keep their places in the formation, follow the ball as a block, and one
 // of them closes the player with the ball down; the goalkeeper keeps his goal by himself.
-//   input of a side = { mx, my, a, b }: mx / my = the stick (-1..1), a / b = how many times 패스 and 슛 were
+//   input of a side = { mx, my, a, b, c } (c = how many times 드리블 was pressed, since 2026-12-20): mx / my = the stick (-1..1), a / b = how many times 패스 and 슛 were
 //   pressed so far (counters, so a press that travels twice is still one press). With the ball: a = pass to the
 //   team-mate the stick points at, b = shot at the goal (the stick picks the corner). Without it: both = tackle.
 // There are no throw-ins and no corners: the ball comes back off the boards around the pitch, as in a hall.
@@ -44,6 +44,12 @@ const TURN = 0.42;
 export const AIM_RANGE = 30;
 export const PIERCE_R = 2.6;
 export const PIERCE_S = 0.45;
+// the dribble (the user's "드리블도 존재해서 관통할수 있게 수비수", 2026-12-20): for DRIBBLE_S seconds the player with the
+// ball runs DRIBBLE_K times as fast, outfield opponents cannot take the ball off him and do not stand in his way;
+// then he must wait DRIBBLE_CD seconds for the next one
+export const DRIBBLE_S = 0.6;
+export const DRIBBLE_K = 1.3;
+export const DRIBBLE_CD = 2.5;
 
 /** One line of at most `max` letters, without control or invisible characters (names come from the other browser). */
 export function cleanLabel(x, max = 12) {
@@ -115,13 +121,13 @@ export function createMatch({ home, away, seed = 1, ai = [false, false], kick = 
     for (let i = 0; i < N; i++) {
       const b = baseOf(slots[i]);
       const tp = teams[side].players[i];
-      players.push({ side, slot: i, pos: slots[i].pos, ovr: tp.ovr, bfx: b.fx, bfy: b.fy, x: 0, y: 0, vx: 0, vy: 0, dx: sgnOf(side), dy: 0, stun: 0, cd: 0 });
+      players.push({ side, slot: i, pos: slots[i].pos, ovr: tp.ovr, bfx: b.fx, bfy: b.fy, x: 0, y: 0, vx: 0, vy: 0, dx: sgnOf(side), dy: 0, stun: 0, cd: 0, drb: 0, drbCd: 0 });
     }
   }
   const st = {
     v: 1, tick: 0, clock: 0, len: T(clamp(Number(seconds) || MATCH_SECONDS, 2, 600)), phase: 'ready', phaseT: T(1.6), score: [0, 0], goals: [],
     teams, players, ball: { x: MID_X, y: MID_Y, vx: 0, vy: 0, owner: -1, to: -1, last: -1, kick: -1, shot: -1, shotT: 0, thru: 0, thruT: 0, no: -1, noT: 0, safe: 0 },
-    ctl: [0, N], swT: [0, 0], seen: [null, null], ai: [!!ai[0], !!ai[1]], bot: [{ mx: 0, my: 0, a: 0, b: 0, t: 0 }, { mx: 0, my: 0, a: 0, b: 0, t: 0 }],
+    ctl: [0, N], swT: [0, 0], seen: [null, null], ai: [!!ai[0], !!ai[1]], bot: [{ mx: 0, my: 0, a: 0, b: 0, c: 0, t: 0 }, { mx: 0, my: 0, a: 0, b: 0, c: 0, t: 0 }],
     ev: { n: 0, k: '' }, rs: (Math.floor(Number(seed)) || 1) >>> 0, kick: kick === 1 ? 1 : 0,
   };
   kickoff(st, st.kick);
@@ -287,6 +293,15 @@ function shoot(st, idx, mx, my) {
   event(st, 'shot');
 }
 
+/** The dribble: only with the ball, never the keeper, and not again before DRIBBLE_CD is over. */
+function dribble(st, idx) {
+  const p = st.players[idx];
+  if (st.ball.owner !== idx || p.pos === 'GK' || p.drbCd > 0 || p.stun > 0) return;
+  p.drb = T(DRIBBLE_S);
+  p.drbCd = T(DRIBBLE_CD);
+  event(st, 'dribble');
+}
+
 function tackle(st, idx, auto = false) {
   const p = st.players[idx];
   if (p.cd > 0 || p.stun > 0) return;
@@ -296,6 +311,8 @@ function tackle(st, idx, auto = false) {
   const o = b.owner;
   if (o >= 0 && st.players[o].side !== p.side && d < 2.3 && b.safe <= 0) {
     const q = st.players[o];
+    // he is dribbling: an outfield player's tackle goes into nothing
+    if (q.drb > 0 && p.pos !== 'GK') { p.stun = T(0.45); return; }
     const chance = clamp(0.62 + (p.ovr - q.ovr) * 0.006 - Math.max(0, d - 1) * 0.16, 0.15, 0.9) * (auto ? 0.7 : 1);
     if (rnd(st) < chance) {
       q.stun = T(0.55);
@@ -335,7 +352,8 @@ function botInput(st, side) {
     if (out.t <= 0) {
       if (c.pos === 'GK') { out.a += 1; out.t = T(0.5); out.mx = sgn; out.my = 0; }
       else if (dGoal < 19 && Math.abs(c.y - MID_Y) < 15) { out.b += 1; out.t = T(0.5); out.my = rnd(st) < 0.5 ? -1 : 1; }
-      else if (near < 3.2) { out.a += 1; out.t = T(0.6); out.mx = sgn; out.my = 0; }
+      else if (near < 2.8 && c.drbCd <= 0 && rnd(st) < 0.25) { out.c += 1; out.t = T(0.7); }
+      else if (near < 3.2 && !(c.drb > 0)) { out.a += 1; out.t = T(0.6); out.mx = sgn; out.my = 0; }
     }
   } else {
     const tx = b.x + b.vx * 0.2, ty = b.y + b.vy * 0.2;
@@ -492,7 +510,9 @@ function movePlayers(st, inputs) {
   }
   for (let i = 0; i < st.players.length; i++) {
     const p = st.players[i];
-    const sp = maxSpeed(p);   // the same with the ball (the user's "공 잡았을떄도 속도 똑같게", 2026-12-20: nine tenths before)
+    if (p.drbCd > 0) p.drbCd -= 1;
+    if (p.drb > 0) { p.drb -= 1; if (b.owner !== i) p.drb = 0; }
+    const sp = maxSpeed(p) * (p.drb > 0 ? DRIBBLE_K : 1);   // the same with the ball (the user's "공 잡았을떄도 속도 똑같게", 2026-12-20: nine tenths before)
     if (p.cd > 0) p.cd -= 1;
     let tvx = 0, tvy = 0;
     if (p.stun > 0) {
@@ -504,6 +524,9 @@ function movePlayers(st, inputs) {
       if (steered && len > 0.15) {
         const s = Math.min(1, len);
         tvx = (inp.mx / len) * s * sp; tvy = (inp.my / len) * s * sp;
+      } else if (steered && p.drb > 0) {
+        // a dribble without a direction goes the way he looks
+        tvx = p.dx * sp; tvy = p.dy * sp;
       } else if (!steered || (b.owner < 0 && b.to === i) || p.pos === 'GK') {
         // moved by the game (a steered player who waits for a pass runs to it by himself)
         const t = targetOf(st, i, help[p.side]);
@@ -542,6 +565,8 @@ function movePlayers(st, inputs) {
   for (let i = 0; i < st.players.length; i++) {
     for (let j = i + 1; j < st.players.length; j++) {
       const a = st.players[i], c = st.players[j];
+      // a dribbler goes through the outfield players of the other side
+      if (a.side !== c.side && ((a.drb > 0 && c.pos !== 'GK') || (c.drb > 0 && a.pos !== 'GK'))) continue;
       const dx = c.x - a.x, dy = c.y - a.y;
       const d = hyp(dx, dy);
       if (d < 1.0 && d > 0.001) {
@@ -589,7 +614,7 @@ function moveBall(st) {
       if (b.safe <= 0) {
         for (let o = (1 - p.side) * N; o < (1 - p.side) * N + N; o++) {
           const q = st.players[o];
-          if (q.stun > 0 || o === b.no) continue;
+          if (q.stun > 0 || o === b.no || (p.drb > 0 && q.pos !== 'GK')) continue;   // not off a dribbler's foot
           if (hyp(q.x - b.x, q.y - b.y) < 0.95 && rnd(st) < clamp(0.035 + (q.ovr - p.ovr) * 0.0006, 0.01, 0.08)) {
             b.no = b.owner; b.noT = T(0.5);
             b.owner = o; b.last = o; b.kick = o; b.to = -1;
@@ -663,11 +688,11 @@ function moveBall(st) {
   if (b.y >= FIELD.h - 0.3) { b.y = FIELD.h - 0.3; b.vy = -b.vy * 0.6; }
 }
 
-const NO_INPUT = Object.freeze({ mx: 0, my: 0, a: 0, b: 0 });
+const NO_INPUT = Object.freeze({ mx: 0, my: 0, a: 0, b: 0, c: 0 });
 function readInput(raw) {
   if (!isObj(raw)) return NO_INPUT;
   const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
-  return { mx: clamp(num(raw.mx), -1, 1), my: clamp(num(raw.my), -1, 1), a: Math.floor(num(raw.a)), b: Math.floor(num(raw.b)) };
+  return { mx: clamp(num(raw.mx), -1, 1), my: clamp(num(raw.my), -1, 1), a: Math.floor(num(raw.a)), b: Math.floor(num(raw.b)), c: Math.floor(num(raw.c)) };
 }
 
 /**
@@ -701,12 +726,14 @@ export function step(st, inputs = []) {
     const side = (k + st.tick) & 1;
     const inp = ins[side];
     const seen = st.seen[side];
-    if (!seen) { st.seen[side] = { a: inp.a, b: inp.b }; continue; }
-    const pa = inp.a !== seen.a, pb = inp.b !== seen.b;
-    seen.a = inp.a; seen.b = inp.b;
-    if (!pa && !pb) continue;
+    if (!seen) { st.seen[side] = { a: inp.a, b: inp.b, c: inp.c || 0 }; continue; }
+    const pa = inp.a !== seen.a, pb = inp.b !== seen.b, pc = (inp.c || 0) !== seen.c;
+    seen.a = inp.a; seen.b = inp.b; seen.c = inp.c || 0;
+    if (!pa && !pb && !pc) continue;
     const c = st.ctl[side];
     if (st.players[c].stun > 0) continue;
+    if (pc) dribble(st, c);
+    if (!pa && !pb) continue;
     if (st.ball.owner === c) {
       if (pb) shoot(st, c, inp.mx, inp.my);
       else pass(st, c, inp.mx, inp.my);
@@ -764,7 +791,7 @@ export function snapOf(st) {
 }
 
 const PHASES = ['ready', 'play', 'goal', 'over'];
-const EVENTS = ['', 'pass', 'through', 'shot', 'tackle', 'save', 'miss', 'goal', 'own', 'whistle', 'end'];
+const EVENTS = ['', 'pass', 'through', 'shot', 'tackle', 'save', 'miss', 'goal', 'own', 'whistle', 'end', 'dribble'];
 
 /** A picture that came over the network, checked: the same shape or null. */
 export function readSnap(raw) {

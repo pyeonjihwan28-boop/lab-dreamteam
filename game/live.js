@@ -38,7 +38,7 @@ const SPRITE = 0.85;                // the highlight's player drawing, at this s
 // a screen that has to guess ahead and is then put right makes the players tremble (40 / 70 did, 2026-12-20).
 const DELAY = { host: 60, guest: 95 };
 /** The words that show for a moment when something happens (English, like the user's example "Miss"). */
-const POP = { through: 'Through pass', shot: 'Shoot!', save: 'Save!', miss: 'Miss', tackle: 'Tackle!', goal: 'Goal!', own: 'Own goal' };
+const POP = { dribble: 'Dribble!', through: 'Through pass', shot: 'Shoot!', save: 'Save!', miss: 'Miss', tackle: 'Tackle!', goal: 'Goal!', own: 'Own goal' };
 const POP_MS = 1100;
 const AHEAD = 1.2;                      // a late picture: the movement is carried on this far past the newest one
 
@@ -162,6 +162,8 @@ export function pitchSVG() {
 const KEY_DIR = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1], KeyA: [-1, 0], KeyD: [1, 0], KeyW: [0, -1], KeyS: [0, 1] };
 const KEY_A = ['KeyJ', 'KeyZ'];
 const KEY_B = ['KeyK', 'KeyX'];
+/** 드리블 (2026-12-20): Shift, or L / C. */
+const KEY_C = ['ShiftLeft', 'ShiftRight', 'KeyL', 'KeyC'];
 /** Space held this long with the ball is a shot; let go sooner it is a pass (ms). */
 export const HOLD_MS = 220;
 
@@ -177,7 +179,7 @@ class LiveScreen {
     this.rival = this.practice ? { uid: '', name: '컴퓨터', power: 0 } : { uid: String(params.rival.uid || ''), name: cleanLabel(params.rival.name, 16) || '플레이어', power: Number(params.rival.power) || 0 };
     this.keys = new Set();
     this.stick = { mx: 0, my: 0, id: null };
-    this.press = { a: 0, b: 0 };
+    this.press = { a: 0, b: 0, c: 0 };
     this.snaps = [];          // [{ s, at }] the newest pictures
     this.off = null;          // my clock minus the match's clock (ms), from the quickest arrivals
     this.shown = null;
@@ -237,11 +239,12 @@ class LiveScreen {
       <div class="lv-pad" id="lv-pad">
         <div class="lv-stick" id="lv-stick" role="application" aria-label="이동 스틱"><i class="lv-knob" id="lv-knob" aria-hidden="true"></i></div>
         <div class="lv-btns">
+          <button type="button" class="lv-btn is-c" id="lv-c">드리블</button>
           <button type="button" class="lv-btn is-a" id="lv-a">패스<small>태클</small></button>
           <button type="button" class="lv-btn is-b" id="lv-b">슛<small>태클</small></button>
         </div>
       </div>
-      <p class="lv-help" id="lv-help">이동 <b>방향키</b> 또는 <b>W A S D</b> · <b>스페이스</b> 짧게 누르면 패스, 길게 누르면 슛, 공이 없을 때는 태클. 앞에 있는 동료 쪽으로 방향을 누른 채 패스하면 스루 패스. 공을 가진 선수, 공에 가장 가까운 선수를 내가 움직여요${this.practice ? '. 연습이라 보상과 기록은 없어요' : half ? '. 베스트 XI라서 보상과 트로피가 절반이에요' : ''}.</p>
+      <p class="lv-help" id="lv-help">이동 <b>방향키</b> 또는 <b>W A S D</b> · <b>스페이스</b> 짧게 누르면 패스, 길게 누르면 슛, 공이 없을 때는 태클. 앞에 있는 동료 쪽으로 방향을 누른 채 패스하면 스루 패스. 공을 가지고 <b>Shift</b>(또는 <b>C</b>)를 누르면 드리블로 수비수를 뚫고 나가요. 공을 가진 선수, 공에 가장 가까운 선수를 내가 움직여요${this.practice ? '. 연습이라 보상과 기록은 없어요' : half ? '. 베스트 XI라서 보상과 트로피가 절반이에요' : ''}.</p>
       <div class="lv-end" id="lv-end" hidden><p class="lv-end-text" id="lv-end-text" role="status"></p><div class="lv-end-btns"><button type="button" class="btn btn-primary" data-act="again">다시 연습</button><button type="button" class="btn btn-ghost" data-act="back">온라인 대전으로</button></div></div>
     </div>`;
     const svg = this.$('.lv-actors');
@@ -264,9 +267,10 @@ class LiveScreen {
       const down = e.type === 'keydown';
       if (KEY_DIR[e.code]) { if (down) this.keys.add(e.code); else this.keys.delete(e.code); e.preventDefault(); this.push(); return; }
       if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) this.space(down); return; }
-      if (!down || e.repeat) { if (KEY_A.includes(e.code) || KEY_B.includes(e.code)) e.preventDefault(); return; }
+      if (!down || e.repeat) { if (KEY_A.includes(e.code) || KEY_B.includes(e.code) || KEY_C.includes(e.code)) e.preventDefault(); return; }
       if (KEY_A.includes(e.code)) { this.press.a += 1; e.preventDefault(); this.push(); }
       else if (KEY_B.includes(e.code)) { this.press.b += 1; e.preventDefault(); this.push(); }
+      else if (KEY_C.includes(e.code)) { this.press.c += 1; e.preventDefault(); this.push(); }
     };
     this.onBlur = () => { this.keys.clear(); this.stick.mx = 0; this.stick.my = 0; this.stick.id = null; if (this.spaceT) { clearTimeout(this.spaceT); this.spaceT = 0; } this.spaceDown = false; this.push(); };
     doc.addEventListener('keydown', this.onKey);
@@ -297,6 +301,7 @@ class LiveScreen {
     stick.onpointercancel = up;
     this.$('#lv-a').onpointerdown = (e) => { this.press.a += 1; e.preventDefault(); this.push(); };
     this.$('#lv-b').onpointerdown = (e) => { this.press.b += 1; e.preventDefault(); this.push(); };
+    this.$('#lv-c').onpointerdown = (e) => { this.press.c += 1; e.preventDefault(); this.push(); };
     this.root.onclick = (e) => {
       const b = e.target.closest('[data-act]');
       if (!b) return;
@@ -333,7 +338,7 @@ class LiveScreen {
       const l = Math.hypot(mx, my);
       if (l > 1) { mx /= l; my /= l; }
     }
-    if (this.session) this.session.setInput({ mx, my, a: this.press.a, b: this.press.b });
+    if (this.session) this.session.setInput({ mx, my, a: this.press.a, b: this.press.b, c: this.press.c });
   }
 
   onStart({ teams, names, len }) {

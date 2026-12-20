@@ -28,7 +28,7 @@
 import { createMatch, step, snapOf, readSnap, liveTeam, cleanLabel, TICK_HZ } from './live-sim.js';
 
 /** The two browsers must speak the same version (2: centimetres and headings in the picture; 3: own goals, new events). */
-export const LIVE_VERSION = 3;
+export const LIVE_VERSION = 4;
 export const ICE_SERVERS = Object.freeze([Object.freeze({ urls: 'stun:stun.l.google.com:19302' })]);
 export const SDP_MAX = 12000;
 export const CALL_WAIT_MS = 25000;   // how long an invitation waits for its answer
@@ -289,7 +289,7 @@ export function createCalls(o = {}) {
 function readInputMsg(i) {
   const r = isObj(i) ? i : {};
   const n = (v, lo, hi) => { const x = Number(v); return Number.isFinite(x) ? Math.max(lo, Math.min(hi, x)) : 0; };
-  return { mx: n(r.mx, -1, 1), my: n(r.my, -1, 1), a: Math.floor(n(r.a, 0, 1e9)), b: Math.floor(n(r.b, 0, 1e9)) };
+  return { mx: n(r.mx, -1, 1), my: n(r.my, -1, 1), a: Math.floor(n(r.a, 0, 1e9)), b: Math.floor(n(r.b, 0, 1e9)), c: Math.floor(n(r.c, 0, 1e9)) };
 }
 
 /**
@@ -312,8 +312,8 @@ export function createSession(o = {}) {
   let teams = null, names = ['', ''], len = 0;
   let st = null;                 // host: the match
   let last = null;               // the newest picture (both)
-  let input = { mx: 0, my: 0, a: 0, b: 0 };
-  let remote = { mx: 0, my: 0, a: 0, b: 0 };
+  let input = { mx: 0, my: 0, a: 0, b: 0, c: 0 };
+  let remote = { mx: 0, my: 0, a: 0, b: 0, c: 0 };
   let started = false, over = false;
   let loop = 0, dog = 0, startT = 0, hiT = 0;
   let heard = timers.now();
@@ -424,7 +424,7 @@ export function createSession(o = {}) {
     role, me,
     setInput(i) {
       const next = readInputMsg(i);
-      const press = next.a !== input.a || next.b !== input.b;
+      const press = next.a !== input.a || next.b !== input.b || next.c !== input.c;
       const turned = Math.abs(next.mx - input.mx) + Math.abs(next.my - input.my) > 0.05;
       input = next;
       if (role !== 'guest' || !started || over) return;
@@ -451,7 +451,7 @@ export function createPractice(o = {}) {
   const call = (fn, ...args) => { if (typeof fn === 'function') { try { fn(...args); } catch (err) { console.error('[live-net] practice', err); } } };
   const seed = Number.isFinite(Number(o.seed)) ? Number(o.seed) : Math.floor(Math.random() * 2 ** 31);
   const st = createMatch({ home: teams[0], away: teams[1], seed, ai: [false, true], seconds: o.seconds });
-  let input = { mx: 0, my: 0, a: 0, b: 0 };
+  let input = { mx: 0, my: 0, a: 0, b: 0, c: 0 };
   let over = false, loop = 0, startT = 0, acc = 0, lastTime = 0, last = null;
 
   function finish(reason) {

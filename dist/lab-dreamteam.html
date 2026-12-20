@@ -7358,6 +7358,7 @@ dialog.trd-dlg.is-pick { height: min(760px, calc(100% - 32px)); }
 .lv-btn small { font-size: 13px; font-weight: 700; opacity: .75; }
 .lv-btn.is-a { background: #fff; }
 .lv-btn.is-b { background: var(--green); margin-bottom: 26px; }
+.lv-btn.is-c { width: 68px; height: 68px; background: #2a2a2a; color: #fff; box-shadow: inset 0 0 0 2px #7c7c7c; margin-top: 30px; font-size: 14px; }
 .lv-btn:active { transform: scale(.94); }
 .lv-pad[hidden], .lv-help[hidden], .lv-end[hidden] { display: none; }
 .lv-end { display: grid; gap: 12px; justify-items: center; width: 100%; max-width: 560px; padding: 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel); }
@@ -20439,7 +20440,7 @@ __def("./live-net.js", function () {
 const { createMatch, step, snapOf, readSnap, liveTeam, cleanLabel, TICK_HZ } = __req("./live-sim.js");
 
 /** The two browsers must speak the same version (2: centimetres and headings in the picture; 3: own goals, new events). */
-const LIVE_VERSION = 3;
+const LIVE_VERSION = 4;
 const ICE_SERVERS = Object.freeze([Object.freeze({ urls: 'stun:stun.l.google.com:19302' })]);
 const SDP_MAX = 12000;
 const CALL_WAIT_MS = 25000;   // how long an invitation waits for its answer
@@ -20700,7 +20701,7 @@ function createCalls(o = {}) {
 function readInputMsg(i) {
   const r = isObj(i) ? i : {};
   const n = (v, lo, hi) => { const x = Number(v); return Number.isFinite(x) ? Math.max(lo, Math.min(hi, x)) : 0; };
-  return { mx: n(r.mx, -1, 1), my: n(r.my, -1, 1), a: Math.floor(n(r.a, 0, 1e9)), b: Math.floor(n(r.b, 0, 1e9)) };
+  return { mx: n(r.mx, -1, 1), my: n(r.my, -1, 1), a: Math.floor(n(r.a, 0, 1e9)), b: Math.floor(n(r.b, 0, 1e9)), c: Math.floor(n(r.c, 0, 1e9)) };
 }
 
 /**
@@ -20723,8 +20724,8 @@ function createSession(o = {}) {
   let teams = null, names = ['', ''], len = 0;
   let st = null;                 // host: the match
   let last = null;               // the newest picture (both)
-  let input = { mx: 0, my: 0, a: 0, b: 0 };
-  let remote = { mx: 0, my: 0, a: 0, b: 0 };
+  let input = { mx: 0, my: 0, a: 0, b: 0, c: 0 };
+  let remote = { mx: 0, my: 0, a: 0, b: 0, c: 0 };
   let started = false, over = false;
   let loop = 0, dog = 0, startT = 0, hiT = 0;
   let heard = timers.now();
@@ -20835,7 +20836,7 @@ function createSession(o = {}) {
     role, me,
     setInput(i) {
       const next = readInputMsg(i);
-      const press = next.a !== input.a || next.b !== input.b;
+      const press = next.a !== input.a || next.b !== input.b || next.c !== input.c;
       const turned = Math.abs(next.mx - input.mx) + Math.abs(next.my - input.my) > 0.05;
       input = next;
       if (role !== 'guest' || !started || over) return;
@@ -20862,7 +20863,7 @@ function createPractice(o = {}) {
   const call = (fn, ...args) => { if (typeof fn === 'function') { try { fn(...args); } catch (err) { console.error('[live-net] practice', err); } } };
   const seed = Number.isFinite(Number(o.seed)) ? Number(o.seed) : Math.floor(Math.random() * 2 ** 31);
   const st = createMatch({ home: teams[0], away: teams[1], seed, ai: [false, true], seconds: o.seconds });
-  let input = { mx: 0, my: 0, a: 0, b: 0 };
+  let input = { mx: 0, my: 0, a: 0, b: 0, c: 0 };
   let over = false, loop = 0, startT = 0, acc = 0, lastTime = 0, last = null;
 
   function finish(reason) {
@@ -20922,7 +20923,7 @@ __def("./live-sim.js", function () {
 // (side 1) to the left. Each side moves ONE player at a time: the one with the ball, else the one nearest to it
 // (changed by the game). The other six keep their places in the formation, follow the ball as a block, and one
 // of them closes the player with the ball down; the goalkeeper keeps his goal by himself.
-//   input of a side = { mx, my, a, b }: mx / my = the stick (-1..1), a / b = how many times 패스 and 슛 were
+//   input of a side = { mx, my, a, b, c } (c = how many times 드리블 was pressed, since 2026-12-20): mx / my = the stick (-1..1), a / b = how many times 패스 and 슛 were
 //   pressed so far (counters, so a press that travels twice is still one press). With the ball: a = pass to the
 //   team-mate the stick points at, b = shot at the goal (the stick picks the corner). Without it: both = tackle.
 // There are no throw-ins and no corners: the ball comes back off the boards around the pitch, as in a hall.
@@ -20956,6 +20957,12 @@ const TURN = 0.42;
 const AIM_RANGE = 30;
 const PIERCE_R = 2.6;
 const PIERCE_S = 0.45;
+// the dribble (the user's "드리블도 존재해서 관통할수 있게 수비수", 2026-12-20): for DRIBBLE_S seconds the player with the
+// ball runs DRIBBLE_K times as fast, outfield opponents cannot take the ball off him and do not stand in his way;
+// then he must wait DRIBBLE_CD seconds for the next one
+const DRIBBLE_S = 0.6;
+const DRIBBLE_K = 1.3;
+const DRIBBLE_CD = 2.5;
 
 /** One line of at most `max` letters, without control or invisible characters (names come from the other browser). */
 function cleanLabel(x, max = 12) {
@@ -21027,13 +21034,13 @@ function createMatch({ home, away, seed = 1, ai = [false, false], kick = 0, seco
     for (let i = 0; i < N; i++) {
       const b = baseOf(slots[i]);
       const tp = teams[side].players[i];
-      players.push({ side, slot: i, pos: slots[i].pos, ovr: tp.ovr, bfx: b.fx, bfy: b.fy, x: 0, y: 0, vx: 0, vy: 0, dx: sgnOf(side), dy: 0, stun: 0, cd: 0 });
+      players.push({ side, slot: i, pos: slots[i].pos, ovr: tp.ovr, bfx: b.fx, bfy: b.fy, x: 0, y: 0, vx: 0, vy: 0, dx: sgnOf(side), dy: 0, stun: 0, cd: 0, drb: 0, drbCd: 0 });
     }
   }
   const st = {
     v: 1, tick: 0, clock: 0, len: T(clamp(Number(seconds) || MATCH_SECONDS, 2, 600)), phase: 'ready', phaseT: T(1.6), score: [0, 0], goals: [],
     teams, players, ball: { x: MID_X, y: MID_Y, vx: 0, vy: 0, owner: -1, to: -1, last: -1, kick: -1, shot: -1, shotT: 0, thru: 0, thruT: 0, no: -1, noT: 0, safe: 0 },
-    ctl: [0, N], swT: [0, 0], seen: [null, null], ai: [!!ai[0], !!ai[1]], bot: [{ mx: 0, my: 0, a: 0, b: 0, t: 0 }, { mx: 0, my: 0, a: 0, b: 0, t: 0 }],
+    ctl: [0, N], swT: [0, 0], seen: [null, null], ai: [!!ai[0], !!ai[1]], bot: [{ mx: 0, my: 0, a: 0, b: 0, c: 0, t: 0 }, { mx: 0, my: 0, a: 0, b: 0, c: 0, t: 0 }],
     ev: { n: 0, k: '' }, rs: (Math.floor(Number(seed)) || 1) >>> 0, kick: kick === 1 ? 1 : 0,
   };
   kickoff(st, st.kick);
@@ -21199,6 +21206,15 @@ function shoot(st, idx, mx, my) {
   event(st, 'shot');
 }
 
+/** The dribble: only with the ball, never the keeper, and not again before DRIBBLE_CD is over. */
+function dribble(st, idx) {
+  const p = st.players[idx];
+  if (st.ball.owner !== idx || p.pos === 'GK' || p.drbCd > 0 || p.stun > 0) return;
+  p.drb = T(DRIBBLE_S);
+  p.drbCd = T(DRIBBLE_CD);
+  event(st, 'dribble');
+}
+
 function tackle(st, idx, auto = false) {
   const p = st.players[idx];
   if (p.cd > 0 || p.stun > 0) return;
@@ -21208,6 +21224,8 @@ function tackle(st, idx, auto = false) {
   const o = b.owner;
   if (o >= 0 && st.players[o].side !== p.side && d < 2.3 && b.safe <= 0) {
     const q = st.players[o];
+    // he is dribbling: an outfield player's tackle goes into nothing
+    if (q.drb > 0 && p.pos !== 'GK') { p.stun = T(0.45); return; }
     const chance = clamp(0.62 + (p.ovr - q.ovr) * 0.006 - Math.max(0, d - 1) * 0.16, 0.15, 0.9) * (auto ? 0.7 : 1);
     if (rnd(st) < chance) {
       q.stun = T(0.55);
@@ -21247,7 +21265,8 @@ function botInput(st, side) {
     if (out.t <= 0) {
       if (c.pos === 'GK') { out.a += 1; out.t = T(0.5); out.mx = sgn; out.my = 0; }
       else if (dGoal < 19 && Math.abs(c.y - MID_Y) < 15) { out.b += 1; out.t = T(0.5); out.my = rnd(st) < 0.5 ? -1 : 1; }
-      else if (near < 3.2) { out.a += 1; out.t = T(0.6); out.mx = sgn; out.my = 0; }
+      else if (near < 2.8 && c.drbCd <= 0 && rnd(st) < 0.25) { out.c += 1; out.t = T(0.7); }
+      else if (near < 3.2 && !(c.drb > 0)) { out.a += 1; out.t = T(0.6); out.mx = sgn; out.my = 0; }
     }
   } else {
     const tx = b.x + b.vx * 0.2, ty = b.y + b.vy * 0.2;
@@ -21404,7 +21423,9 @@ function movePlayers(st, inputs) {
   }
   for (let i = 0; i < st.players.length; i++) {
     const p = st.players[i];
-    const sp = maxSpeed(p);   // the same with the ball (the user's "공 잡았을떄도 속도 똑같게", 2026-12-20: nine tenths before)
+    if (p.drbCd > 0) p.drbCd -= 1;
+    if (p.drb > 0) { p.drb -= 1; if (b.owner !== i) p.drb = 0; }
+    const sp = maxSpeed(p) * (p.drb > 0 ? DRIBBLE_K : 1);   // the same with the ball (the user's "공 잡았을떄도 속도 똑같게", 2026-12-20: nine tenths before)
     if (p.cd > 0) p.cd -= 1;
     let tvx = 0, tvy = 0;
     if (p.stun > 0) {
@@ -21416,6 +21437,9 @@ function movePlayers(st, inputs) {
       if (steered && len > 0.15) {
         const s = Math.min(1, len);
         tvx = (inp.mx / len) * s * sp; tvy = (inp.my / len) * s * sp;
+      } else if (steered && p.drb > 0) {
+        // a dribble without a direction goes the way he looks
+        tvx = p.dx * sp; tvy = p.dy * sp;
       } else if (!steered || (b.owner < 0 && b.to === i) || p.pos === 'GK') {
         // moved by the game (a steered player who waits for a pass runs to it by himself)
         const t = targetOf(st, i, help[p.side]);
@@ -21454,6 +21478,8 @@ function movePlayers(st, inputs) {
   for (let i = 0; i < st.players.length; i++) {
     for (let j = i + 1; j < st.players.length; j++) {
       const a = st.players[i], c = st.players[j];
+      // a dribbler goes through the outfield players of the other side
+      if (a.side !== c.side && ((a.drb > 0 && c.pos !== 'GK') || (c.drb > 0 && a.pos !== 'GK'))) continue;
       const dx = c.x - a.x, dy = c.y - a.y;
       const d = hyp(dx, dy);
       if (d < 1.0 && d > 0.001) {
@@ -21501,7 +21527,7 @@ function moveBall(st) {
       if (b.safe <= 0) {
         for (let o = (1 - p.side) * N; o < (1 - p.side) * N + N; o++) {
           const q = st.players[o];
-          if (q.stun > 0 || o === b.no) continue;
+          if (q.stun > 0 || o === b.no || (p.drb > 0 && q.pos !== 'GK')) continue;   // not off a dribbler's foot
           if (hyp(q.x - b.x, q.y - b.y) < 0.95 && rnd(st) < clamp(0.035 + (q.ovr - p.ovr) * 0.0006, 0.01, 0.08)) {
             b.no = b.owner; b.noT = T(0.5);
             b.owner = o; b.last = o; b.kick = o; b.to = -1;
@@ -21575,11 +21601,11 @@ function moveBall(st) {
   if (b.y >= FIELD.h - 0.3) { b.y = FIELD.h - 0.3; b.vy = -b.vy * 0.6; }
 }
 
-const NO_INPUT = Object.freeze({ mx: 0, my: 0, a: 0, b: 0 });
+const NO_INPUT = Object.freeze({ mx: 0, my: 0, a: 0, b: 0, c: 0 });
 function readInput(raw) {
   if (!isObj(raw)) return NO_INPUT;
   const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
-  return { mx: clamp(num(raw.mx), -1, 1), my: clamp(num(raw.my), -1, 1), a: Math.floor(num(raw.a)), b: Math.floor(num(raw.b)) };
+  return { mx: clamp(num(raw.mx), -1, 1), my: clamp(num(raw.my), -1, 1), a: Math.floor(num(raw.a)), b: Math.floor(num(raw.b)), c: Math.floor(num(raw.c)) };
 }
 
 /**
@@ -21613,12 +21639,14 @@ function step(st, inputs = []) {
     const side = (k + st.tick) & 1;
     const inp = ins[side];
     const seen = st.seen[side];
-    if (!seen) { st.seen[side] = { a: inp.a, b: inp.b }; continue; }
-    const pa = inp.a !== seen.a, pb = inp.b !== seen.b;
-    seen.a = inp.a; seen.b = inp.b;
-    if (!pa && !pb) continue;
+    if (!seen) { st.seen[side] = { a: inp.a, b: inp.b, c: inp.c || 0 }; continue; }
+    const pa = inp.a !== seen.a, pb = inp.b !== seen.b, pc = (inp.c || 0) !== seen.c;
+    seen.a = inp.a; seen.b = inp.b; seen.c = inp.c || 0;
+    if (!pa && !pb && !pc) continue;
     const c = st.ctl[side];
     if (st.players[c].stun > 0) continue;
+    if (pc) dribble(st, c);
+    if (!pa && !pb) continue;
     if (st.ball.owner === c) {
       if (pb) shoot(st, c, inp.mx, inp.my);
       else pass(st, c, inp.mx, inp.my);
@@ -21676,7 +21704,7 @@ function snapOf(st) {
 }
 
 const PHASES = ['ready', 'play', 'goal', 'over'];
-const EVENTS = ['', 'pass', 'through', 'shot', 'tackle', 'save', 'miss', 'goal', 'own', 'whistle', 'end'];
+const EVENTS = ['', 'pass', 'through', 'shot', 'tackle', 'save', 'miss', 'goal', 'own', 'whistle', 'end', 'dribble'];
 
 /** A picture that came over the network, checked: the same shape or null. */
 function readSnap(raw) {
@@ -21741,7 +21769,7 @@ function liveResult(teams, score, goals, me) {
   return { gf: n(sc[side]), ga: n(sc[1 - side]), scorers };
 }
 
-return { FIELD, TICK_HZ, MATCH_SECONDS, MATCH_TICKS, N, AIM_RANGE, PIERCE_R, PIERCE_S, cleanLabel, liveTeam, createMatch, step, minuteOf, SNAP_K, snapOf, readSnap, mixSnap, liveResult };
+return { FIELD, TICK_HZ, MATCH_SECONDS, MATCH_TICKS, N, AIM_RANGE, PIERCE_R, PIERCE_S, DRIBBLE_S, DRIBBLE_K, DRIBBLE_CD, cleanLabel, liveTeam, createMatch, step, minuteOf, SNAP_K, snapOf, readSnap, mixSnap, liveResult };
 });
 
 // ---- ./hub.js ----
@@ -22592,7 +22620,7 @@ __def("./version.js", function () {
 'use strict';
 // version.js - written by tools/stamp-version.mjs; do not edit by hand. The version of the files in game/
 // (update.js compares it with version.json on the server).
-const VERSION = 'c025e544ea04';
+const VERSION = '73eb3d831e21';
 
 return { VERSION };
 });
@@ -22790,7 +22818,7 @@ const SPRITE = 0.85;                // the highlight's player drawing, at this s
 // a screen that has to guess ahead and is then put right makes the players tremble (40 / 70 did, 2026-12-20).
 const DELAY = { host: 60, guest: 95 };
 /** The words that show for a moment when something happens (English, like the user's example "Miss"). */
-const POP = { through: 'Through pass', shot: 'Shoot!', save: 'Save!', miss: 'Miss', tackle: 'Tackle!', goal: 'Goal!', own: 'Own goal' };
+const POP = { dribble: 'Dribble!', through: 'Through pass', shot: 'Shoot!', save: 'Save!', miss: 'Miss', tackle: 'Tackle!', goal: 'Goal!', own: 'Own goal' };
 const POP_MS = 1100;
 const AHEAD = 1.2;                      // a late picture: the movement is carried on this far past the newest one
 
@@ -22914,6 +22942,8 @@ function pitchSVG() {
 const KEY_DIR = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1], KeyA: [-1, 0], KeyD: [1, 0], KeyW: [0, -1], KeyS: [0, 1] };
 const KEY_A = ['KeyJ', 'KeyZ'];
 const KEY_B = ['KeyK', 'KeyX'];
+/** 드리블 (2026-12-20): Shift, or L / C. */
+const KEY_C = ['ShiftLeft', 'ShiftRight', 'KeyL', 'KeyC'];
 /** Space held this long with the ball is a shot; let go sooner it is a pass (ms). */
 const HOLD_MS = 220;
 
@@ -22929,7 +22959,7 @@ class LiveScreen {
     this.rival = this.practice ? { uid: '', name: '컴퓨터', power: 0 } : { uid: String(params.rival.uid || ''), name: cleanLabel(params.rival.name, 16) || '플레이어', power: Number(params.rival.power) || 0 };
     this.keys = new Set();
     this.stick = { mx: 0, my: 0, id: null };
-    this.press = { a: 0, b: 0 };
+    this.press = { a: 0, b: 0, c: 0 };
     this.snaps = [];          // [{ s, at }] the newest pictures
     this.off = null;          // my clock minus the match's clock (ms), from the quickest arrivals
     this.shown = null;
@@ -22989,11 +23019,12 @@ class LiveScreen {
       <div class="lv-pad" id="lv-pad">
         <div class="lv-stick" id="lv-stick" role="application" aria-label="이동 스틱"><i class="lv-knob" id="lv-knob" aria-hidden="true"></i></div>
         <div class="lv-btns">
+          <button type="button" class="lv-btn is-c" id="lv-c">드리블</button>
           <button type="button" class="lv-btn is-a" id="lv-a">패스<small>태클</small></button>
           <button type="button" class="lv-btn is-b" id="lv-b">슛<small>태클</small></button>
         </div>
       </div>
-      <p class="lv-help" id="lv-help">이동 <b>방향키</b> 또는 <b>W A S D</b> · <b>스페이스</b> 짧게 누르면 패스, 길게 누르면 슛, 공이 없을 때는 태클. 앞에 있는 동료 쪽으로 방향을 누른 채 패스하면 스루 패스. 공을 가진 선수, 공에 가장 가까운 선수를 내가 움직여요${this.practice ? '. 연습이라 보상과 기록은 없어요' : half ? '. 베스트 XI라서 보상과 트로피가 절반이에요' : ''}.</p>
+      <p class="lv-help" id="lv-help">이동 <b>방향키</b> 또는 <b>W A S D</b> · <b>스페이스</b> 짧게 누르면 패스, 길게 누르면 슛, 공이 없을 때는 태클. 앞에 있는 동료 쪽으로 방향을 누른 채 패스하면 스루 패스. 공을 가지고 <b>Shift</b>(또는 <b>C</b>)를 누르면 드리블로 수비수를 뚫고 나가요. 공을 가진 선수, 공에 가장 가까운 선수를 내가 움직여요${this.practice ? '. 연습이라 보상과 기록은 없어요' : half ? '. 베스트 XI라서 보상과 트로피가 절반이에요' : ''}.</p>
       <div class="lv-end" id="lv-end" hidden><p class="lv-end-text" id="lv-end-text" role="status"></p><div class="lv-end-btns"><button type="button" class="btn btn-primary" data-act="again">다시 연습</button><button type="button" class="btn btn-ghost" data-act="back">온라인 대전으로</button></div></div>
     </div>`;
     const svg = this.$('.lv-actors');
@@ -23016,9 +23047,10 @@ class LiveScreen {
       const down = e.type === 'keydown';
       if (KEY_DIR[e.code]) { if (down) this.keys.add(e.code); else this.keys.delete(e.code); e.preventDefault(); this.push(); return; }
       if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) this.space(down); return; }
-      if (!down || e.repeat) { if (KEY_A.includes(e.code) || KEY_B.includes(e.code)) e.preventDefault(); return; }
+      if (!down || e.repeat) { if (KEY_A.includes(e.code) || KEY_B.includes(e.code) || KEY_C.includes(e.code)) e.preventDefault(); return; }
       if (KEY_A.includes(e.code)) { this.press.a += 1; e.preventDefault(); this.push(); }
       else if (KEY_B.includes(e.code)) { this.press.b += 1; e.preventDefault(); this.push(); }
+      else if (KEY_C.includes(e.code)) { this.press.c += 1; e.preventDefault(); this.push(); }
     };
     this.onBlur = () => { this.keys.clear(); this.stick.mx = 0; this.stick.my = 0; this.stick.id = null; if (this.spaceT) { clearTimeout(this.spaceT); this.spaceT = 0; } this.spaceDown = false; this.push(); };
     doc.addEventListener('keydown', this.onKey);
@@ -23049,6 +23081,7 @@ class LiveScreen {
     stick.onpointercancel = up;
     this.$('#lv-a').onpointerdown = (e) => { this.press.a += 1; e.preventDefault(); this.push(); };
     this.$('#lv-b').onpointerdown = (e) => { this.press.b += 1; e.preventDefault(); this.push(); };
+    this.$('#lv-c').onpointerdown = (e) => { this.press.c += 1; e.preventDefault(); this.push(); };
     this.root.onclick = (e) => {
       const b = e.target.closest('[data-act]');
       if (!b) return;
@@ -23085,7 +23118,7 @@ class LiveScreen {
       const l = Math.hypot(mx, my);
       if (l > 1) { mx /= l; my /= l; }
     }
-    if (this.session) this.session.setInput({ mx, my, a: this.press.a, b: this.press.b });
+    if (this.session) this.session.setInput({ mx, my, a: this.press.a, b: this.press.b, c: this.press.c });
   }
 
   onStart({ teams, names, len }) {

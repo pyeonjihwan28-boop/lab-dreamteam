@@ -880,6 +880,13 @@ the bonus penalty, `#st-pk-0/1/2` 왼쪽 / 가운데 / 오른쪽); every kick is
   before. The two sides also take turns at acting first within a tick (the home side used to be a tick ahead and won
   about 59% of the decided computer-against-computer matches; now about 54%, inside the noise of 400 matches). Only
   the host's simulation changed, so `LIVE_VERSION` stays 3.
+- **The dribble (the user's "그리고 드리블도 존재해서 관통할수 있게 수비수").** A third press, `c` in the input (Shift, or
+  L / C; on touch the 드리블 button `#lv-c`): only the player with the ball, never the keeper. For `DRIBBLE_S` (0.6 s)
+  he runs `DRIBBLE_K` (1.3) times as fast, the way the stick points or else the way he looks; an outfield opponent's
+  tackle goes into nothing (the tackler stumbles 0.45 s), nobody nicks the ball off his foot, and outfield opponents do
+  not stand in his way (no pushing apart). Then `DRIBBLE_CD` (2.5 s) before the next. Event `dribble` (last in
+  EVENTS), word "Dribble!". The computer dribbles a quarter of the times a defender is within 2.8 m in front of
+  it. `LIVE_VERSION` 4.
 - **컴퓨터와 연습** (the user's "다른 플레이어가 없으면 컴퓨터랑 연습하기도 지원하게", 2026-12-20): the 온라인 대전 card has a
   second button (`#st-practice`), and 상대 찾기 offers it when nobody is there to play. `go('live', { practice: true,
   at })` runs the same match in this browser alone (`live-net.js createPractice`), the away side played by the
