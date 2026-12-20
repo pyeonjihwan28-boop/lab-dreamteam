@@ -13,7 +13,7 @@
 import { LAB, FORMATIONS, buildDB, hashStr, mulberry32, OVR_MAX } from './data.js';
 import * as L from './logic.js';
 import { dreamTeam, squadTeam, simulateMatch } from './sim.js';
-import { LEAGUES, LEAGUE_MAX, RELEGATION_SHARE, PROMO_SHIELD, STADIUMS, SPECIALS, SPECIAL_DAYS, CUPS, CUP_ROUNDS, CUP_REFRESH_SHARE, LOG_MAX, USED_MAX, newLeague, PACK_SLOTS, PACK_WAIT_MIN, ONLINE, DUEL, ONLINE_SEATS } from './league-data.js';
+import { LEAGUES, LEAGUE_MAX, RELEGATION_SHARE, PROMO_SHIELD, STADIUMS, SPECIALS, SPECIAL_DAYS, CUPS, CUP_ROUNDS, CUP_REFRESH_SHARE, LOG_MAX, USED_MAX, newLeague, PACK_SLOTS, PACK_WAIT_MIN, ONLINE, DUEL, ONLINE_SEATS, WIN_CURVES, WIN_CURVE_FROM } from './league-data.js';
 
 const DB = buildDB();
 const isObj = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
@@ -378,6 +378,18 @@ function stadiumCtx(save, def, formation, ids, seed) {
   const mine = teamPower(save, formation, ids, twist);
   const m = simulateMatch(mine.team, opp.team, Math.floor(r() * 4294967296) >>> 0, { ko: twist === 'nodraw' });
   return { r, opp, mine, m };
+}
+
+/**
+ * One match as a stadium / special plays it, with nothing booked (tools/measure-rec.mjs and the tests measure the
+ * 추천 오버롤 with it): def = { opp, twist }, the team as drafted. { shown (the team's 경기력 as the stadium screen
+ * shows it), result: 'W' | 'D' | 'L' }. ko true plays it as a tournament round (a draw goes to the shootout).
+ */
+export function trialMatch(def, formation, ids, seed, save = null, ko = false) {
+  const sv = isObj(save) ? save : {};
+  const d = { opp: Number(def && def.opp) || 0, twist: ko ? 'nodraw' : (def && def.twist) || '' };
+  const c = stadiumCtx(sv, d, formation, ids, seed >>> 0);
+  return { shown: teamPower(sv, formation, ids).power, result: c.m.winner === 'DT' ? 'W' : c.m.winner === 'OP' ? 'L' : 'D' };
 }
 
 /** Books a finished stadium / special match (c.result 'W' | 'D' | 'L') and returns playStadium's result. */
@@ -957,13 +969,55 @@ export function playFriendly(save, at, friend, rng = Math.random) {
 }
 
 /**
- * 추천 오버롤 (the user's "경기별 추천 오버롤도 넣어", 2026-12-20): the 경기력 from which a team wins an opponent of
- * strength `opp` most of the time and practically never loses. With the low-spread goals of sim.js that is
- * REC_MARGIN above the opponent: at +5 the stronger side wins about nine matches in ten and draws the rest (measured).
+ * 추천 오버롤 and 예상 승률 (the user's "경기별 추천 오버롤도 넣어", 2026-12-20, and "경기장 별 추천 오버롤을 더
+ * 잘맞게", 2026-12-21). Both are read from league-data's WIN_CURVES, the win rates measured with the real engine
+ * for each kind of match, so they say what really happens there:
+ * - winOdds(def, power): { win, draw, loss } in percent for a team of that 경기력 at a stadium / special
+ *   (def = { opp, twist }; a number is a plain match against that strength).
+ * - recOvr(def): the lowest 경기력 that wins there at least REC_WIN percent of the time (seven matches in ten).
+ *   Until 2026-12-21 it was the opponent's strength + 5 everywhere, which asked for more than a plain stadium
+ *   needs (+4 wins 72 %, +5 85 %) and did not know 5 대 5, 케미 2배, 무승부 없음 or a tournament's three rounds.
+ * - cupOdds(def, power): the chance in percent to win all three rounds of a tournament (def.opp = the three
+ *   strengths); cupRec(def): the lowest 경기력 that takes the cup at least CUP_REC_WIN percent of the time.
  */
-export const REC_MARGIN = 5;
-export function recOvr(opp) {
-  return Math.round(Number(opp) || 0) + REC_MARGIN;
+export const REC_WIN = 70;
+export const CUP_REC_WIN = 50;
+const curveKind = (twist, ko = false) => (ko || twist === 'nodraw' ? 'ko' : twist === 'five' ? 'five' : twist === 'chem2' ? 'chem2' : 'plain');
+function curveAt(arr, margin) {
+  const x = Math.max(0, Math.min(arr.length - 1, margin - WIN_CURVE_FROM));
+  const i = Math.floor(x);
+  const k = Math.min(arr.length - 1, i + 1);
+  return arr[i] + (arr[k] - arr[i]) * (x - i);
+}
+function oddsOf(kind, margin) {
+  const c = WIN_CURVES[kind] || WIN_CURVES.plain;
+  const win = curveAt(c.win, margin);
+  const loss = Math.min(100 - win, curveAt(c.loss, margin));
+  return { win: Math.round(win), draw: Math.max(0, Math.round(100 - win - loss)), loss: Math.round(loss) };
+}
+const recDef = (def) => (isObj(def) ? { opp: Number(def.opp) || 0, twist: def.twist || '' } : { opp: Number(def) || 0, twist: '' });
+export function winOdds(def, power) {
+  const d = recDef(def);
+  return oddsOf(curveKind(d.twist), (Number(power) || 0) - d.opp);
+}
+export function recOvr(def) {
+  const d = recDef(def);
+  const c = (WIN_CURVES[curveKind(d.twist)] || WIN_CURVES.plain).win;
+  let m = c.findIndex((w) => w >= REC_WIN);
+  if (m < 0) m = c.length - 1;
+  return Math.round(d.opp) + WIN_CURVE_FROM + m;
+}
+export function cupOdds(def, power) {
+  const opp = isObj(def) && Array.isArray(def.opp) ? def.opp : [];
+  let p = 1;
+  for (const o of opp) p *= curveAt(WIN_CURVES.ko.win, (Number(power) || 0) - (Number(o) || 0)) / 100;
+  return Math.round(p * 100);
+}
+export function cupRec(def) {
+  const opp = isObj(def) && Array.isArray(def.opp) && def.opp.length ? def.opp.map((o) => Number(o) || 0) : [0];
+  const top = Math.round(Math.max(...opp));
+  for (let p = top + WIN_CURVE_FROM; p <= top + 13; p++) if (cupOdds({ opp }, p) >= CUP_REC_WIN) return p;
+  return top + 13;
 }
 
 /** How many of the nearest accounts (by 경기력) an 온라인 대전 picks its rival from. */

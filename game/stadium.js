@@ -122,13 +122,18 @@ function prizeLine(def, half = false) {
   return parts.join('<i class="st-plus" aria-hidden="true">+</i>') + (half ? '<small class="st-half">절반</small>' : '');
 }
 /**
- * 추천 오버롤 (the user's "경기별 추천 오버롤도 넣어", 2026-12-20): league.recOvr of the opponent's strength, green when the
- * chosen team (경기력 `power`, null without a team) reaches it.
+ * 추천 오버롤 (the user's "경기별 추천 오버롤도 넣어", 2026-12-20; made to fit at "경기장 별 추천 오버롤을 더 잘맞게",
+ * 2026-12-21): league.recOvr of the stadium (its opponent's strength and its twist, from the measured win rates),
+ * green when the chosen team (경기력 `power`, null without a team) reaches it; and under it that team's own
+ * 예상 승률 there (league.winOdds).
  */
-function recHTML(opp, power) {
-  const rec = G.recOvr(opp);
-  const cls = power === null || power === undefined ? '' : power >= rec ? ' is-ok' : ' is-low';
-  return `<div class="st-rec${cls}"><dt>추천 오버롤</dt><dd><b class="num">${esc(rec)}</b> 이상</dd></div>`;
+function recHTML(def, power) {
+  const rec = G.recOvr(def);
+  const has = !(power === null || power === undefined);
+  const cls = !has ? '' : power >= rec ? ' is-ok' : ' is-low';
+  const odds = has ? G.winOdds(def, power) : null;
+  const mine = odds ? `<div class="st-odds${odds.win >= G.REC_WIN ? ' is-ok' : odds.win >= 40 ? ' is-mid' : ' is-low'}"><dt>내 팀 예상 승률</dt><dd><b class="num">${esc(odds.win)}%</b><small>무 ${esc(odds.draw)}% · 패 ${esc(odds.loss)}%</small></dd></div>` : '';
+  return `<div class="st-rec${cls}"><dt>추천 오버롤</dt><dd><b class="num">${esc(rec)}</b> 이상</dd></div>${mine}`;
 }
 /** The 출전 button of a stadium / special, or why it cannot be pressed. */
 function goHTML(s, hasTeam) {
@@ -150,7 +155,7 @@ function stadiumCardHTML(s, hasTeam, half = false, power = null) {
         <div><dt>상금</dt><dd>${prizeLine(s, half)}</dd></div>
         <div><dt>입장료</dt><dd>${coinHTML(s.baseFee)}</dd></div>
         <div><dt>상대 전력</dt><dd><b class="num">${esc(s.opp)}</b></dd></div>
-        ${recHTML(s.opp, power)}
+        ${recHTML(s, power)}
       </dl>
       ${goHTML(s, hasTeam)}
     </div>
@@ -170,7 +175,7 @@ function specialHTML(sp, hasTeam, half = false, power = null) {
         <div><dt>상금</dt><dd>${prizeLine(sp, half)}</dd></div>
         <div><dt>입장료</dt><dd>${coinHTML(sp.baseFee)}</dd></div>
         <div><dt>상대 전력</dt><dd><b class="num">${esc(sp.opp)}</b></dd></div>
-        ${recHTML(sp.opp, power)}
+        ${recHTML(sp, power)}
       </dl>
       ${goHTML(sp, hasTeam)}
     </div>
@@ -208,7 +213,8 @@ function offersHTML(offers, won = -1, byId = null) {
 }
 
 function cupCardHTML(c, hasTeam, anyRun, byId, power = null) {
-  const rec = G.recOvr(Math.max(...c.opp));
+  const rec = G.cupRec(c);
+  const win = power === null || power === undefined ? null : G.cupOdds(c, power);
   const lg = LEAGUES[c.lv - 1];
   let go;
   if (!c.open) go = `<p class="st-lock">${ic('lock', 18)}<span>${esc(c.lockText)}</span></p>`;
@@ -221,7 +227,7 @@ function cupCardHTML(c, hasTeam, anyRun, byId, power = null) {
   }
   return `<article class="st-cup${c.open ? '' : ' is-locked'}" data-id="${esc(c.id)}" aria-label="${esc(`토너먼트 ${c.name}`)}">
     <header class="st-cup-head"><span aria-hidden="true">${leagueBadgeSVG(c.lv, { size: 34 })}</span><h3>${esc(c.name)}</h3><span class="st-cup-fee">입장료 ${coinHTML(c.fee)}</span></header>
-    <p class="st-card-lg">${esc(lg.name)}부터 · 8강 → 4강 → 결승 · <span class="st-rec-in${power === null ? '' : power >= rec ? ' is-ok' : ' is-low'}">추천 오버롤 <b class="num">${esc(rec)}</b> 이상</span></p>
+    <p class="st-card-lg">${esc(lg.name)}부터 · 8강 → 4강 → 결승 · <span class="st-rec-in${power === null ? '' : power >= rec ? ' is-ok' : ' is-low'}">추천 오버롤 <b class="num">${esc(rec)}</b> 이상</span>${win === null ? '' : ` · <span class="st-odds-in">내 팀 우승 확률 <b class="num">${esc(win)}%</b></span>`}</p>
     ${offersHTML(c.offers, -1, byId)}
     ${go}
   </article>`;

@@ -342,6 +342,13 @@ small.st-half { margin-left: 6px; padding: 1px 7px; border: 1px solid currentCol
 .st-rec.is-ok dd, .st-rec-in.is-ok { color: var(--green); }
 .st-rec.is-low dd, .st-rec-in.is-low { color: #ffb020; }
 .st-rec-in { font-weight: 800; white-space: nowrap; }
+/* 내 팀 예상 승률 (league.winOdds): the chosen team's own chance at this stadium, from the measured win rates */
+.st-odds dd { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 8px; }
+.st-odds dd small { color: var(--muted); font-size: 13px; font-weight: 700; white-space: nowrap; }
+.st-odds.is-ok dd b { color: var(--green); }
+.st-odds.is-mid dd b { color: #ffb020; }
+.st-odds.is-low dd b { color: #f3727f; }
+.st-odds-in { font-weight: 800; white-space: nowrap; }
 
 /* ---------- 온라인 대전 tab: the two cards side by side ---------- */
 .st-online { grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); align-items: start; margin-bottom: 12px; }

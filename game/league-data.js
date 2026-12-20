@@ -28,6 +28,22 @@ export const RELEGATION_SHARE = 0.8;
 export const PROMO_SHIELD = 3;
 
 /**
+ * How often a team wins (and loses) by how far its 경기력 is above the opponent's strength: percent at the margins
+ * WIN_CURVE_FROM .. WIN_CURVE_FROM + 20, measured with the real match engine (tools/measure-rec.mjs, 6,000 matches
+ * a point, teams as a draft makes them; 2026-12-21, the user's "경기장 별 추천 오버롤을 더 잘맞게"). One curve per
+ * kind of match: plain (a stadium), ko (a tournament round or 무승부 없음: a draw goes to the shootout), five
+ * (5 대 5) and chem2 (케미 2배). league.js reads the 추천 오버롤 and the chosen team's 예상 승률 from them. Measure
+ * again when sim.js changes how goals fall (tests/league.test.js checks a few points).
+ */
+export const WIN_CURVE_FROM = -8;
+export const WIN_CURVES = freeze({
+  plain: { win: [0, 0, 0, 0, 0.2, 2.3, 6.4, 12.2, 20.4, 31.3, 43.7, 57.3, 72.1, 85.2, 95, 98.3, 99.7, 100, 100, 100, 100], loss: [99.9, 99.3, 96.5, 89.8, 78.6, 64.6, 49.2, 36.4, 24.7, 15.7, 7.9, 3.2, 1, 0.1, 0, 0, 0, 0, 0, 0, 0] },
+  ko: { win: [0, 0.3, 1.6, 4.1, 9.4, 17, 26.7, 37.5, 49.6, 58.6, 68.8, 79.3, 87.9, 94.1, 97.9, 99.3, 99.9, 100, 100, 100, 100], loss: [100, 99.7, 98.4, 95.9, 90.6, 83, 73.3, 62.5, 50.4, 41.4, 31.2, 20.7, 12.1, 5.9, 2.1, 0.7, 0.1, 0, 0, 0, 0] },
+  five: { win: [0, 0, 0, 0.2, 0.6, 1.9, 5.3, 9.1, 17.6, 27.7, 39.8, 54, 67.8, 78.3, 88, 94.6, 97.9, 99.5, 99.9, 100, 100], loss: [99.5, 98.1, 94.6, 87.7, 79, 67.3, 52.3, 39, 27, 16.7, 10.2, 4.4, 1.7, 0.7, 0.2, 0, 0, 0, 0, 0, 0] },
+  chem2: { win: [0, 0, 0.1, 0.7, 2.2, 6, 11.7, 19.7, 29.3, 42.4, 54.5, 69.4, 82.8, 92, 97, 99.4, 99.8, 100, 100, 100, 100], loss: [98.8, 96.3, 90, 79.4, 66.8, 52.6, 39.4, 27.7, 18.8, 9.9, 4.5, 1.7, 0.5, 0, 0, 0, 0, 0, 0, 0, 0] },
+});
+
+/**
  * The nine stadiums. fee -> prize coins + prize trophies are the user's amounts (2026-12-19).
  * lv = the league that opens it; bx = the 베스트 XI rating it also asks for (0 = none; our stand-in for
  * the reference's player level); opp = the opponent's mean OVR (league.js scales a lab squad to it).

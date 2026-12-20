@@ -5647,6 +5647,13 @@ small.st-half { margin-left: 6px; padding: 1px 7px; border: 1px solid currentCol
 .st-rec.is-ok dd, .st-rec-in.is-ok { color: var(--green); }
 .st-rec.is-low dd, .st-rec-in.is-low { color: #ffb020; }
 .st-rec-in { font-weight: 800; white-space: nowrap; }
+/* 내 팀 예상 승률 (league.winOdds): the chosen team's own chance at this stadium, from the measured win rates */
+.st-odds dd { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 8px; }
+.st-odds dd small { color: var(--muted); font-size: 13px; font-weight: 700; white-space: nowrap; }
+.st-odds.is-ok dd b { color: var(--green); }
+.st-odds.is-mid dd b { color: #ffb020; }
+.st-odds.is-low dd b { color: #f3727f; }
+.st-odds-in { font-weight: 800; white-space: nowrap; }
 
 /* ---------- 온라인 대전 tab: the two cards side by side ---------- */
 .st-online { grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); align-items: start; margin-bottom: 12px; }
@@ -14609,6 +14616,22 @@ const RELEGATION_SHARE = 0.8;
 const PROMO_SHIELD = 3;
 
 /**
+ * How often a team wins (and loses) by how far its 경기력 is above the opponent's strength: percent at the margins
+ * WIN_CURVE_FROM .. WIN_CURVE_FROM + 20, measured with the real match engine (tools/measure-rec.mjs, 6,000 matches
+ * a point, teams as a draft makes them; 2026-12-21, the user's "경기장 별 추천 오버롤을 더 잘맞게"). One curve per
+ * kind of match: plain (a stadium), ko (a tournament round or 무승부 없음: a draw goes to the shootout), five
+ * (5 대 5) and chem2 (케미 2배). league.js reads the 추천 오버롤 and the chosen team's 예상 승률 from them. Measure
+ * again when sim.js changes how goals fall (tests/league.test.js checks a few points).
+ */
+const WIN_CURVE_FROM = -8;
+const WIN_CURVES = freeze({
+  plain: { win: [0, 0, 0, 0, 0.2, 2.3, 6.4, 12.2, 20.4, 31.3, 43.7, 57.3, 72.1, 85.2, 95, 98.3, 99.7, 100, 100, 100, 100], loss: [99.9, 99.3, 96.5, 89.8, 78.6, 64.6, 49.2, 36.4, 24.7, 15.7, 7.9, 3.2, 1, 0.1, 0, 0, 0, 0, 0, 0, 0] },
+  ko: { win: [0, 0.3, 1.6, 4.1, 9.4, 17, 26.7, 37.5, 49.6, 58.6, 68.8, 79.3, 87.9, 94.1, 97.9, 99.3, 99.9, 100, 100, 100, 100], loss: [100, 99.7, 98.4, 95.9, 90.6, 83, 73.3, 62.5, 50.4, 41.4, 31.2, 20.7, 12.1, 5.9, 2.1, 0.7, 0.1, 0, 0, 0, 0] },
+  five: { win: [0, 0, 0, 0.2, 0.6, 1.9, 5.3, 9.1, 17.6, 27.7, 39.8, 54, 67.8, 78.3, 88, 94.6, 97.9, 99.5, 99.9, 100, 100], loss: [99.5, 98.1, 94.6, 87.7, 79, 67.3, 52.3, 39, 27, 16.7, 10.2, 4.4, 1.7, 0.7, 0.2, 0, 0, 0, 0, 0, 0] },
+  chem2: { win: [0, 0, 0.1, 0.7, 2.2, 6, 11.7, 19.7, 29.3, 42.4, 54.5, 69.4, 82.8, 92, 97, 99.4, 99.8, 100, 100, 100, 100], loss: [98.8, 96.3, 90, 79.4, 66.8, 52.6, 39.4, 27.7, 18.8, 9.9, 4.5, 1.7, 0.5, 0, 0, 0, 0, 0, 0, 0, 0] },
+});
+
+/**
  * The nine stadiums. fee -> prize coins + prize trophies are the user's amounts (2026-12-19).
  * lv = the league that opens it; bx = the 베스트 XI rating it also asks for (0 = none; our stand-in for
  * the reference's player level); opp = the opponent's mean OVR (league.js scales a lab squad to it).
@@ -14928,7 +14951,7 @@ function normalizeLeague(raw, teamOk) {
   return out;
 }
 
-return { LEAGUES, LEAGUE_MAX, RELEGATION_SHARE, PROMO_SHIELD, STADIUMS, SPECIALS, SPECIAL_DAYS, CUPS, CUP_ROUNDS, ONLINE, DUEL, ONLINE_SEATS, CUP_REFRESH_SHARE, PACK_SLOTS, PACK_WAIT_MIN, LOG_MAX, USED_MAX, newLeague, normalizeLeague };
+return { LEAGUES, LEAGUE_MAX, RELEGATION_SHARE, PROMO_SHIELD, WIN_CURVE_FROM, WIN_CURVES, STADIUMS, SPECIALS, SPECIAL_DAYS, CUPS, CUP_ROUNDS, ONLINE, DUEL, ONLINE_SEATS, CUP_REFRESH_SHARE, PACK_SLOTS, PACK_WAIT_MIN, LOG_MAX, USED_MAX, newLeague, normalizeLeague };
 });
 
 // ---- ./store.js ----
@@ -17173,7 +17196,7 @@ __def("./league.js", function () {
 const { LAB, FORMATIONS, buildDB, hashStr, mulberry32, OVR_MAX } = __req("./data.js");
 const L = __req("./logic.js");
 const { dreamTeam, squadTeam, simulateMatch } = __req("./sim.js");
-const { LEAGUES, LEAGUE_MAX, RELEGATION_SHARE, PROMO_SHIELD, STADIUMS, SPECIALS, SPECIAL_DAYS, CUPS, CUP_ROUNDS, CUP_REFRESH_SHARE, LOG_MAX, USED_MAX, newLeague, PACK_SLOTS, PACK_WAIT_MIN, ONLINE, DUEL, ONLINE_SEATS } = __req("./league-data.js");
+const { LEAGUES, LEAGUE_MAX, RELEGATION_SHARE, PROMO_SHIELD, STADIUMS, SPECIALS, SPECIAL_DAYS, CUPS, CUP_ROUNDS, CUP_REFRESH_SHARE, LOG_MAX, USED_MAX, newLeague, PACK_SLOTS, PACK_WAIT_MIN, ONLINE, DUEL, ONLINE_SEATS, WIN_CURVES, WIN_CURVE_FROM } = __req("./league-data.js");
 
 const DB = buildDB();
 const isObj = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
@@ -17538,6 +17561,18 @@ function stadiumCtx(save, def, formation, ids, seed) {
   const mine = teamPower(save, formation, ids, twist);
   const m = simulateMatch(mine.team, opp.team, Math.floor(r() * 4294967296) >>> 0, { ko: twist === 'nodraw' });
   return { r, opp, mine, m };
+}
+
+/**
+ * One match as a stadium / special plays it, with nothing booked (tools/measure-rec.mjs and the tests measure the
+ * 추천 오버롤 with it): def = { opp, twist }, the team as drafted. { shown (the team's 경기력 as the stadium screen
+ * shows it), result: 'W' | 'D' | 'L' }. ko true plays it as a tournament round (a draw goes to the shootout).
+ */
+function trialMatch(def, formation, ids, seed, save = null, ko = false) {
+  const sv = isObj(save) ? save : {};
+  const d = { opp: Number(def && def.opp) || 0, twist: ko ? 'nodraw' : (def && def.twist) || '' };
+  const c = stadiumCtx(sv, d, formation, ids, seed >>> 0);
+  return { shown: teamPower(sv, formation, ids).power, result: c.m.winner === 'DT' ? 'W' : c.m.winner === 'OP' ? 'L' : 'D' };
 }
 
 /** Books a finished stadium / special match (c.result 'W' | 'D' | 'L') and returns playStadium's result. */
@@ -18117,13 +18152,55 @@ function playFriendly(save, at, friend, rng = Math.random) {
 }
 
 /**
- * 추천 오버롤 (the user's "경기별 추천 오버롤도 넣어", 2026-12-20): the 경기력 from which a team wins an opponent of
- * strength `opp` most of the time and practically never loses. With the low-spread goals of sim.js that is
- * REC_MARGIN above the opponent: at +5 the stronger side wins about nine matches in ten and draws the rest (measured).
+ * 추천 오버롤 and 예상 승률 (the user's "경기별 추천 오버롤도 넣어", 2026-12-20, and "경기장 별 추천 오버롤을 더
+ * 잘맞게", 2026-12-21). Both are read from league-data's WIN_CURVES, the win rates measured with the real engine
+ * for each kind of match, so they say what really happens there:
+ * - winOdds(def, power): { win, draw, loss } in percent for a team of that 경기력 at a stadium / special
+ *   (def = { opp, twist }; a number is a plain match against that strength).
+ * - recOvr(def): the lowest 경기력 that wins there at least REC_WIN percent of the time (seven matches in ten).
+ *   Until 2026-12-21 it was the opponent's strength + 5 everywhere, which asked for more than a plain stadium
+ *   needs (+4 wins 72 %, +5 85 %) and did not know 5 대 5, 케미 2배, 무승부 없음 or a tournament's three rounds.
+ * - cupOdds(def, power): the chance in percent to win all three rounds of a tournament (def.opp = the three
+ *   strengths); cupRec(def): the lowest 경기력 that takes the cup at least CUP_REC_WIN percent of the time.
  */
-const REC_MARGIN = 5;
-function recOvr(opp) {
-  return Math.round(Number(opp) || 0) + REC_MARGIN;
+const REC_WIN = 70;
+const CUP_REC_WIN = 50;
+const curveKind = (twist, ko = false) => (ko || twist === 'nodraw' ? 'ko' : twist === 'five' ? 'five' : twist === 'chem2' ? 'chem2' : 'plain');
+function curveAt(arr, margin) {
+  const x = Math.max(0, Math.min(arr.length - 1, margin - WIN_CURVE_FROM));
+  const i = Math.floor(x);
+  const k = Math.min(arr.length - 1, i + 1);
+  return arr[i] + (arr[k] - arr[i]) * (x - i);
+}
+function oddsOf(kind, margin) {
+  const c = WIN_CURVES[kind] || WIN_CURVES.plain;
+  const win = curveAt(c.win, margin);
+  const loss = Math.min(100 - win, curveAt(c.loss, margin));
+  return { win: Math.round(win), draw: Math.max(0, Math.round(100 - win - loss)), loss: Math.round(loss) };
+}
+const recDef = (def) => (isObj(def) ? { opp: Number(def.opp) || 0, twist: def.twist || '' } : { opp: Number(def) || 0, twist: '' });
+function winOdds(def, power) {
+  const d = recDef(def);
+  return oddsOf(curveKind(d.twist), (Number(power) || 0) - d.opp);
+}
+function recOvr(def) {
+  const d = recDef(def);
+  const c = (WIN_CURVES[curveKind(d.twist)] || WIN_CURVES.plain).win;
+  let m = c.findIndex((w) => w >= REC_WIN);
+  if (m < 0) m = c.length - 1;
+  return Math.round(d.opp) + WIN_CURVE_FROM + m;
+}
+function cupOdds(def, power) {
+  const opp = isObj(def) && Array.isArray(def.opp) ? def.opp : [];
+  let p = 1;
+  for (const o of opp) p *= curveAt(WIN_CURVES.ko.win, (Number(power) || 0) - (Number(o) || 0)) / 100;
+  return Math.round(p * 100);
+}
+function cupRec(def) {
+  const opp = isObj(def) && Array.isArray(def.opp) && def.opp.length ? def.opp.map((o) => Number(o) || 0) : [0];
+  const top = Math.round(Math.max(...opp));
+  for (let p = top + WIN_CURVE_FROM; p <= top + 13; p++) if (cupOdds({ opp }, p) >= CUP_REC_WIN) return p;
+  return top + 13;
 }
 
 /** How many of the nearest accounts (by 경기력) an 온라인 대전 picks its rival from. */
@@ -18578,7 +18655,7 @@ function matchShareText(res) {
   }
 }
 
-return { relegationLine, leagueInfo, finishedTeams, BESTXI_AT, halfPrize, bestXITeam, entryTeams, openTeam, openTeamCount, teamPower, currentSpecial, countdownText, feeOf, stadiumList, specialNow, playStadium, PK_ROUNDS, PK_MAX, shootout, pendingMatch, shootoutKick, autoShootout, packWaitText, addWinPack, packSlots, openWinPack, cupOffers, cupRun, cupList, refreshCup, startCup, playCupRound, xiTeam, playFriendly, REC_MARGIN, recOvr, duelRival, duelOffer, playDuel, liveDuelTeam, practiceTeam, startLiveDuel, liveDuelPending, finishLiveDuel, forfeitLiveDuel, onlineSeats, ONLINE_ME, onlineRun, onlineOffer, startOnline, playOnlineRound, leagueSummary, matchShareText };
+return { relegationLine, leagueInfo, finishedTeams, BESTXI_AT, halfPrize, bestXITeam, entryTeams, openTeam, openTeamCount, teamPower, currentSpecial, countdownText, feeOf, stadiumList, specialNow, playStadium, trialMatch, PK_ROUNDS, PK_MAX, shootout, pendingMatch, shootoutKick, autoShootout, packWaitText, addWinPack, packSlots, openWinPack, cupOffers, cupRun, cupList, refreshCup, startCup, playCupRound, xiTeam, playFriendly, REC_WIN, CUP_REC_WIN, winOdds, recOvr, cupOdds, cupRec, duelRival, duelOffer, playDuel, liveDuelTeam, practiceTeam, startLiveDuel, liveDuelPending, finishLiveDuel, forfeitLiveDuel, onlineSeats, ONLINE_ME, onlineRun, onlineOffer, startOnline, playOnlineRound, leagueSummary, matchShareText };
 });
 
 // ---- ./sim.js ----
@@ -23451,7 +23528,7 @@ __def("./version.js", function () {
 'use strict';
 // version.js - written by tools/stamp-version.mjs; do not edit by hand. The version of the files in game/
 // (update.js compares it with version.json on the server).
-const VERSION = '0a11ac580a5a';
+const VERSION = '6ebd8b766b7c';
 
 return { VERSION };
 });
@@ -32740,13 +32817,18 @@ function prizeLine(def, half = false) {
   return parts.join('<i class="st-plus" aria-hidden="true">+</i>') + (half ? '<small class="st-half">절반</small>' : '');
 }
 /**
- * 추천 오버롤 (the user's "경기별 추천 오버롤도 넣어", 2026-12-20): league.recOvr of the opponent's strength, green when the
- * chosen team (경기력 `power`, null without a team) reaches it.
+ * 추천 오버롤 (the user's "경기별 추천 오버롤도 넣어", 2026-12-20; made to fit at "경기장 별 추천 오버롤을 더 잘맞게",
+ * 2026-12-21): league.recOvr of the stadium (its opponent's strength and its twist, from the measured win rates),
+ * green when the chosen team (경기력 `power`, null without a team) reaches it; and under it that team's own
+ * 예상 승률 there (league.winOdds).
  */
-function recHTML(opp, power) {
-  const rec = G.recOvr(opp);
-  const cls = power === null || power === undefined ? '' : power >= rec ? ' is-ok' : ' is-low';
-  return `<div class="st-rec${cls}"><dt>추천 오버롤</dt><dd><b class="num">${esc(rec)}</b> 이상</dd></div>`;
+function recHTML(def, power) {
+  const rec = G.recOvr(def);
+  const has = !(power === null || power === undefined);
+  const cls = !has ? '' : power >= rec ? ' is-ok' : ' is-low';
+  const odds = has ? G.winOdds(def, power) : null;
+  const mine = odds ? `<div class="st-odds${odds.win >= G.REC_WIN ? ' is-ok' : odds.win >= 40 ? ' is-mid' : ' is-low'}"><dt>내 팀 예상 승률</dt><dd><b class="num">${esc(odds.win)}%</b><small>무 ${esc(odds.draw)}% · 패 ${esc(odds.loss)}%</small></dd></div>` : '';
+  return `<div class="st-rec${cls}"><dt>추천 오버롤</dt><dd><b class="num">${esc(rec)}</b> 이상</dd></div>${mine}`;
 }
 /** The 출전 button of a stadium / special, or why it cannot be pressed. */
 function goHTML(s, hasTeam) {
@@ -32768,7 +32850,7 @@ function stadiumCardHTML(s, hasTeam, half = false, power = null) {
         <div><dt>상금</dt><dd>${prizeLine(s, half)}</dd></div>
         <div><dt>입장료</dt><dd>${coinHTML(s.baseFee)}</dd></div>
         <div><dt>상대 전력</dt><dd><b class="num">${esc(s.opp)}</b></dd></div>
-        ${recHTML(s.opp, power)}
+        ${recHTML(s, power)}
       </dl>
       ${goHTML(s, hasTeam)}
     </div>
@@ -32788,7 +32870,7 @@ function specialHTML(sp, hasTeam, half = false, power = null) {
         <div><dt>상금</dt><dd>${prizeLine(sp, half)}</dd></div>
         <div><dt>입장료</dt><dd>${coinHTML(sp.baseFee)}</dd></div>
         <div><dt>상대 전력</dt><dd><b class="num">${esc(sp.opp)}</b></dd></div>
-        ${recHTML(sp.opp, power)}
+        ${recHTML(sp, power)}
       </dl>
       ${goHTML(sp, hasTeam)}
     </div>
@@ -32826,7 +32908,8 @@ function offersHTML(offers, won = -1, byId = null) {
 }
 
 function cupCardHTML(c, hasTeam, anyRun, byId, power = null) {
-  const rec = G.recOvr(Math.max(...c.opp));
+  const rec = G.cupRec(c);
+  const win = power === null || power === undefined ? null : G.cupOdds(c, power);
   const lg = LEAGUES[c.lv - 1];
   let go;
   if (!c.open) go = `<p class="st-lock">${ic('lock', 18)}<span>${esc(c.lockText)}</span></p>`;
@@ -32839,7 +32922,7 @@ function cupCardHTML(c, hasTeam, anyRun, byId, power = null) {
   }
   return `<article class="st-cup${c.open ? '' : ' is-locked'}" data-id="${esc(c.id)}" aria-label="${esc(`토너먼트 ${c.name}`)}">
     <header class="st-cup-head"><span aria-hidden="true">${leagueBadgeSVG(c.lv, { size: 34 })}</span><h3>${esc(c.name)}</h3><span class="st-cup-fee">입장료 ${coinHTML(c.fee)}</span></header>
-    <p class="st-card-lg">${esc(lg.name)}부터 · 8강 → 4강 → 결승 · <span class="st-rec-in${power === null ? '' : power >= rec ? ' is-ok' : ' is-low'}">추천 오버롤 <b class="num">${esc(rec)}</b> 이상</span></p>
+    <p class="st-card-lg">${esc(lg.name)}부터 · 8강 → 4강 → 결승 · <span class="st-rec-in${power === null ? '' : power >= rec ? ' is-ok' : ' is-low'}">추천 오버롤 <b class="num">${esc(rec)}</b> 이상</span>${win === null ? '' : ` · <span class="st-odds-in">내 팀 우승 확률 <b class="num">${esc(win)}%</b></span>`}</p>
     ${offersHTML(c.offers, -1, byId)}
     ${go}
   </article>`;

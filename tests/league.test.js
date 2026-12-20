@@ -1026,22 +1026,41 @@ test('친선 경기: a team against a friend\'s 베스트 XI as their profile sh
 });
 
 test('온라인 대전: a rival near my 경기력, coins and 트로피 for a win, 트로피 for a loss, half for the 베스트 XI; 추천 오버롤', () => {
-  // 추천 오버롤 = the opponent's strength + REC_MARGIN, on every stadium and special
-  assert.equal(G.REC_MARGIN, 5);
-  assert.equal(G.recOvr(79), 84); assert.equal(G.recOvr('82'), 87); assert.equal(G.recOvr(null), 5);
-  // a team at the 추천 오버롤 practically never loses (the low-spread goals of sim.js)
+  // 추천 오버롤 and 예상 승률 come from the measured win rates (2026-12-21, "경기장 별 추천 오버롤을 더 잘맞게")
+  assert.equal(G.REC_WIN, 70);
+  assert.equal(G.recOvr(79), 83); assert.equal(G.recOvr('82'), 86);
+  assert.deepEqual(T.STADIUMS.map((d) => G.recOvr(d)), [83, 86, 88, 89, 90, 92, 93, 94, 96], 'a plain stadium: the opponent + 4');
+  assert.deepEqual(T.SPECIALS.map((d) => [d.twist, G.recOvr(d) - d.opp]), [['five', 5], ['nodraw', 3], ['chem2', 4], ['glory', 4]], 'each twist by its own curve');
+  assert.deepEqual(T.CUPS.map((c) => G.cupRec(c)), [86, 88, 90, 92, 94, 95], 'a tournament: all three rounds');
+  for (const c of T.CUPS) { assert.ok(G.cupOdds(c, G.cupRec(c)) >= G.CUP_REC_WIN && G.cupOdds(c, G.cupRec(c) - 1) < G.CUP_REC_WIN); }
+  for (const d of [...T.STADIUMS, ...T.SPECIALS]) {
+    const at = G.winOdds(d, G.recOvr(d)), under = G.winOdds(d, G.recOvr(d) - 1);
+    assert.ok(at.win >= G.REC_WIN && under.win < G.REC_WIN, `${d.id}: the lowest 경기력 that wins seven in ten`);
+    assert.equal(at.win + at.draw + at.loss >= 99 && at.win + at.draw + at.loss <= 101, true);
+  }
+  assert.deepEqual(G.winOdds({ opp: 80, twist: '' }, 60), { win: 0, draw: 0, loss: 100 });
+  assert.deepEqual(G.winOdds({ opp: 80, twist: '' }, 110), { win: 100, draw: 0, loss: 0 });
+  assert.equal(G.winOdds({ opp: 80, twist: 'nodraw' }, 80).draw, 0, '무승부 없음 has no draws');
+  // the stored curves are what the engine does: a few points measured again (teams as a draft makes them)
   {
-    let lost = 0, won = 0, n = 0;
-    for (const a of db.squads) {
-      const A = S.squadTeam(a.id, db);
-      const mean = A.players.reduce((x, p) => x + p.ovr, 0) / A.players.length;
-      for (const b of db.squads) {
-        const B = S.squadTeam(b.id, db, { shift: Math.round(mean - G.REC_MARGIN - b.strength) });
-        for (let k = 0; k < 5; k++) { const m = S.simulateMatch(A, B, (n * 2654435761) >>> 0); n += 1; if (m.winner === 'OP') lost += 1; else if (m.winner === 'DT') won += 1; }
+    let sd = 99;
+    const rnd = () => { sd = (Math.imul(sd, 1664525) + 1013904223) >>> 0; return sd / 4294967296; };
+    const byPos = {};
+    for (const c of db.cards) (byPos[c.pos] ||= []).push(c.id);
+    const team = () => { const fid = ['231', '321', '312', '222'][Math.floor(rnd() * 4)]; return { fid, ids: D.FORMATIONS[fid].slots.map((sl) => byPos[sl.pos][Math.floor(rnd() * byPos[sl.pos].length)]) }; };
+    const N = 1500;
+    for (const [twist, ko, margin] of [['', false, 4], ['', false, 0], ['five', false, 5], ['chem2', false, 4], ['', true, 3]]) {
+      let w = 0, l = 0;
+      for (let i = 0; i < N; i++) {
+        const t = team();
+        const shown = G.trialMatch({ opp: 80 }, t.fid, t.ids, 1).shown;
+        const r = G.trialMatch({ opp: shown - margin, twist }, t.fid, t.ids, Math.floor(rnd() * 4294967296), null, ko).result;
+        if (r === 'W') w += 1; else if (r === 'L') l += 1;
       }
+      const want = G.winOdds({ opp: 0, twist: ko ? 'nodraw' : twist }, margin);
+      assert.ok(Math.abs((100 * w) / N - want.win) <= 5, `${twist || (ko ? 'ko' : 'plain')} at +${margin}: measured ${((100 * w) / N).toFixed(1)}% wins, stored ${want.win}%`);
+      assert.ok(Math.abs((100 * l) / N - want.loss) <= 5, `${twist || (ko ? 'ko' : 'plain')} at +${margin}: measured ${((100 * l) / N).toFixed(1)}% losses, stored ${want.loss}%`);
     }
-    assert.ok(lost / n < 0.02, `losses at the 추천 오버롤: ${lost}/${n}`);
-    assert.ok(won / n > 0.75, `wins at the 추천 오버롤: ${won}/${n}`);
   }
 
   assert.deepEqual(T.DUEL, { id: 'duel', name: '온라인 대전', coins: 100, trophies: 15, lose: 10 });

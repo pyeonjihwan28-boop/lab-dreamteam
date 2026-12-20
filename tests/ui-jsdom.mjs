@@ -1033,8 +1033,13 @@ check('온라인 대전, 온라인 토너먼트와 친선 경기: the lobby tile
   // 추천 오버롤 on every stadium (2026-12-20)
   assert.equal(t.d.querySelectorAll('.st-card .st-rec').length, 9);
   assert.match(t.$('.st-card .st-rec').textContent, /추천 오버롤\s*\d+ 이상/);
+  // and the chosen team's own 예상 승률 there (2026-12-21), where a team is chosen
+  const oddsN = t.d.querySelectorAll('.st-card .st-odds').length;
+  assert.ok(oddsN === 0 || oddsN === 9, `a win rate on every stadium or on none: ${oddsN}`);
+  if (oddsN) assert.match(t.$('.st-card .st-odds').textContent, /내 팀 예상 승률\s*\d+%\s*무 \d+% · 패 \d+%/);
   t.click('#st-tab-cup'); await sleep(60);
   assert.equal(t.d.querySelectorAll('.st-cup .st-rec-in').length, 6);
+  if (oddsN) assert.match(t.$('.st-cup .st-odds-in').textContent, /내 팀 우승 확률 \d+%/);
 
   // 친선 경기 starts in the friends window (2026-12-20): the friend's row has the button
   t.click('#btn-home'); await sleep(60);

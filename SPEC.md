@@ -1015,6 +1015,18 @@ order: "여기 밑에 온라인 대전 버튼 만들고 거기 안에 온라인 
   (`data-act="friendly"`), which opens `go('stadium', { friendly: <friend id> })`: the stadium screen with the team
   picker and that one friend's row (the list of the paragraph below); the match itself is unchanged. After it,
   `#st-list` reads "친구 목록" and goes back to the friends window.
+- **추천 오버롤, made to fit** (the user's "경기장 별 추천 오버롤을 더 잘맞게", 2026-12-21; this replaces the rule of
+  the next bullet, opponent + 5 everywhere). `league-data.js WIN_CURVES` holds the win and loss rates by margin
+  (the team's 경기력 minus the opponent's strength, −8..+12), measured with the real engine by
+  `tools/measure-rec.mjs` (6,000 matches a point, `league.trialMatch`), one curve per kind of match: plain, ko
+  (a tournament round, 무승부 없음), five (5 대 5), chem2 (케미 2배). `league.recOvr(def)` = the lowest 경기력 that
+  wins there at least `REC_WIN` 70 % of the time: opponent + 4 at a plain stadium (72 % wins, 27 % draws, 1 %
+  losses), + 5 at 5 대 5, + 3 at 무승부 없음, + 4 at 케미 2배. `league.cupRec(def)` = the lowest 경기력 that wins all
+  three rounds at least `CUP_REC_WIN` 50 % of the time (86 / 88 / 90 / 92 / 94 / 95; it was the final's opponent
+  + 5). With a team chosen every stadium and special card also shows that team's own chance (`.st-odds`: "내 팀
+  예상 승률 72% 무 27% · 패 1%", `league.winOdds`), and every tournament card "내 팀 우승 확률 57%"
+  (`.st-odds-in`, `league.cupOdds`). tests/league.test.js measures a few points again and fails when the stored
+  curves no longer say what the engine does.
 - **추천 오버롤** (`league.recOvr(opp)` = the opponent's strength + `REC_MARGIN` 5): on every stadium and special card
   (`.st-rec` in the card's list: "추천 오버롤 84 이상") and on every tournament card for its final (`.st-rec-in`), green when
   the chosen team's 경기력 reaches it, amber when not. Measured with the low-spread goals: a team 5 above its opponent
