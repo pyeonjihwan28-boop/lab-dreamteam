@@ -22,7 +22,7 @@ import { esc, fmt, iconHTML, miniCardHTML, pitchHTML, titleBadgeHTML, coinHTML }
 import { leagueBadgeSVG } from './art.js';
 import { buildProfile, readProfile, xiEnh, cleanCode, friendCode, CODE_LEN } from './profile.js';
 import { TEXT_MAX } from './inbox.js';
-import { hubState, onHub, setViewing, threadWith, hasRequestFrom, sendFriendRequest, cancelRequest, acceptRequest, declineRequest, sendChat, markThreadSeen, markNoticesSeen } from './hub.js';
+import { friendLabel, refreshFriendNames, hubState, onHub, setViewing, threadWith, hasRequestFrom, sendFriendRequest, cancelRequest, deleteThread, acceptRequest, declineRequest, sendChat, markThreadSeen, markNoticesSeen } from './hub.js';
 
 const ico = (name, size = 20) => iconHTML(name, { size });
 const safe = (fn, d) => { try { const v = fn(); return v === undefined ? d : v; } catch (err) { return d; } };
@@ -51,16 +51,16 @@ function mount(root, cls, html) {
 
 const displayName = (p, fallback = '이름 없는 계정') => (p && p.name ? p.name : fallback);
 
-/** Asks for a name in a dialog; resolves the cleaned name or null. */
-async function askName(app, current) {
+/** Asks for a name in a dialog; resolves the cleaned name or null. first = the request when the game opens. */
+async function askName(app, current, { first = false } = {}) {
   let typed = current || '';
   const ok = await app.dialog({
-    title: '계정 이름',
+    title: first ? '이름을 정해 주세요' : '계정 이름',
     en: 'NAME',
-    body: `<label class="so-field"><span>다른 사람에게 보이는 이름이에요. ${L.NAME_MAX}자까지 쓸 수 있어요.</span>
+    body: `<label class="so-field"><span>${first ? '친구 목록과 채팅, 순위표, 거래소에서 이 이름으로 보여요. ' : '다른 사람에게 보이는 이름이에요. '}${L.NAME_MAX}자까지 쓸 수 있어요.</span>
       <input id="so-name-in" class="trd-input" type="text" maxlength="${L.NAME_MAX}" autocomplete="off" spellcheck="false" enterkeyhint="done" value="${esc(current || '')}" placeholder="이름"></label>`,
     actions: [
-      { label: '취소', kind: 'ghost', value: false },
+      { label: first ? '나중에' : '취소', kind: 'ghost', value: false },
       { label: '저장', kind: 'primary', value: true },
     ],
     onOpen(dlg, close) {
@@ -74,10 +74,43 @@ async function askName(app, current) {
   return ok === true ? typed : null;
 }
 
+/**
+ * 별명 (the user's "나만 보이는 친구 이름도 커스텀 할수 있게", 2026-12-20): asks what I call this friend and keeps it
+ * in my save only; an empty field takes it away. true when it changed.
+ */
+async function renameFriend(app, uid, realName) {
+  const cur = L.friendAlias(app.save, uid);
+  let typed = cur;
+  const ok = await app.dialog({
+    title: '친구 별명',
+    en: 'NICKNAME',
+    body: `<label class="so-field"><span>${esc(realName)}님을 내 화면에서 부르는 이름이에요. 나에게만 보이고, ${L.NAME_MAX}자까지 쓸 수 있어요. 비워 두면 원래 이름으로 보여요.</span>
+      <input id="so-alias-in" class="trd-input" type="text" maxlength="${L.NAME_MAX}" autocomplete="off" spellcheck="false" enterkeyhint="done" value="${esc(cur)}" placeholder="별명"></label>`,
+    actions: [
+      { label: '취소', kind: 'ghost', value: false },
+      { label: '저장', kind: 'primary', value: true },
+    ],
+    onOpen(dlg, close) {
+      const inp = dlg.querySelector('#so-alias-in');
+      if (!inp) return;
+      inp.addEventListener('input', () => { typed = inp.value; });
+      inp.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); typed = inp.value; close(true); } });
+      try { inp.focus(); inp.select(); } catch (err) { /* ignore */ }
+    },
+  });
+  if (ok !== true) return false;
+  const r = L.setFriendAlias(app.save, uid, typed);
+  if (!r.ok) { app.toast(r.reason, { kind: 'bad', icon: 'info' }); return false; }
+  if (r.alias === cur) return false;
+  app.commit();
+  app.toast(r.alias ? `별명을 ${r.alias}(으)로 정했어요` : '별명을 지웠어요', { kind: 'good', icon: 'check' });
+  return true;
+}
+
 /** Renames my account (asks, saves, tells the shared store); true when the name changed. */
-export async function renameMe(app) {
+export async function renameMe(app, { first = false } = {}) {
   const cur = L.profileName(app.save);
-  const typed = await askName(app, cur);
+  const typed = await askName(app, cur, { first });
   if (typed === null) return false;
   const r = L.setProfileName(app.save, typed);
   if (!r.ok) { app.toast(r.reason, { kind: 'bad', icon: 'info' }); return false; }
@@ -148,7 +181,7 @@ function profileHTML(app) {
   const act = me
     ? `<button type="button" class="btn btn-ghost btn-sm" data-act="rename">${p.name ? '이름 바꾸기' : '이름 정하기'}</button>`
     : friend
-      ? `<button type="button" class="btn btn-primary btn-sm" data-act="chat">${ico('chat', 18)}<span>채팅</span></button> <button type="button" class="btn btn-ghost btn-sm" data-act="unfriend">친구 삭제</button>`
+      ? `<button type="button" class="btn btn-primary btn-sm" data-act="chat">${ico('chat', 18)}<span>채팅</span></button> <button type="button" class="btn btn-ghost btn-sm" data-act="alias">${L.friendAlias(app.save, p.uid) ? '별명 바꾸기' : '별명 정하기'}</button> <button type="button" class="btn btn-ghost btn-sm" data-act="unfriend">친구 삭제</button>`
       : friendBtnHTML(app, p.uid);
   const code = me && !P.myId
     ? '<p class="so-code-line">연결되면 친구 코드가 생겨요.</p>'
@@ -158,6 +191,7 @@ function profileHTML(app) {
       ${avatarHTML(p.name, { size: 'lg', friend })}
       <div class="so-card-tx">
         <p class="so-name"><b>${esc(name)}</b>${friend ? '<span class="so-tag">친구</span>' : ''}${me ? '<span class="so-tag is-me">나</span>' : ''}</p>
+        ${friend && L.friendAlias(app.save, p.uid) ? `<p class="so-alias" id="so-alias"><span>별명</span> <b>${esc(L.friendAlias(app.save, p.uid))}</b> <small>나에게만 보여요</small></p>` : ''}
         <p class="so-lg"><span class="so-lg-badge" aria-hidden="true">${leagueBadgeSVG(Math.min(p.lv, LEAGUES.length), { size: 30 })}</span><span>${esc(leagueName(p.lv))}</span><span class="so-tr">${ico('trophy', 16)}<b class="num">${esc(fmt(p.trophies))}</b></span></p>
         ${p.title ? `<p class="so-title">${titleBadgeHTML(p.title)}</p>` : ''}
         ${code}
@@ -277,6 +311,11 @@ async function onProfileClick(e, app) {
     return;
   }
   if (act === 'chat' && !P.me && P.p) { app.sfx('click'); app.go('chat', { uid: P.p.uid, from: 'profile' }); return; }
+  if (act === 'alias' && !P.me && P.p) {
+    app.sfx('click');
+    if (await renameFriend(app, P.p.uid, displayName(P.p))) drawProfile();
+    return;
+  }
   if (act === 'unfriend' && !P.me && P.p) {
     const ok = await app.confirm({ title: '친구 삭제', text: `${displayName(P.p)}님을 친구 목록에서 지울까요?`, ok: '삭제', danger: true });
     if (!ok) return;
@@ -316,13 +355,15 @@ const F = { gen: 0, root: null, app: null, myId: undefined, profs: new Map(), bu
 
 function friendRowHTML(app, f) {
   const p = F.profs.get(f.id);
-  const name = (p && p.name) || f.name || '이름 없는 계정';
-  const line = p
+  const alias = L.friendAlias(app.save, f.id);
+  const real = (p && p.name) || f.name || '';
+  const name = alias || real || friendLabel(app.save, f.id);
+  const line = (alias && real && real !== alias ? `<span class="so-real">${esc(real)}</span>` : '') + (p
     ? `<span class="so-lg-badge" aria-hidden="true">${leagueBadgeSVG(Math.min(p.lv, LEAGUES.length), { size: 22 })}</span><span>${esc(leagueName(p.lv))}</span>`
       + `<span class="so-tr">${ico('trophy', 14)}<b class="num">${esc(fmt(p.trophies))}</b></span>`
       + (p.xi ? `<span>평점 <b class="num">${esc(p.xi.rating)}</b></span>` : '')
       + `<span>도감 <b class="num">${esc(p.dexCount)}</b>/${esc(p.dexTotal)}</span>`
-    : F.profs.has(f.id) ? '<span>아직 프로필이 없어요</span>' : F.myId === null ? '<span>연결되면 보여요</span>' : '<span>불러오는 중…</span>';
+    : F.profs.has(f.id) ? '<span>아직 프로필이 없어요</span>' : F.myId === null ? '<span>연결되면 보여요</span>' : '<span>불러오는 중…</span>');
   const th = hubState(app.save).threads.find((x) => x.peer === f.id);
   const unread = th ? th.unread : 0;
   return `<li class="so-li"><button type="button" class="so-row" data-act="open" data-uid="${esc(f.id)}" aria-label="${esc(`${name} 프로필 보기`)}">
@@ -636,12 +677,13 @@ function mailHTML(app) {
         ${avatarHTML(t.name, { friend: true })}
         <span class="so-row-tx"><b>${esc(t.name)}</b><small class="so-row-line"><span class="so-prev">${t.last.mine ? '나: ' : ''}${esc(t.last.text)}</span></small></span>
         <span class="so-row-end"><small>${esc(timeText(t.last.t))}</small>${t.unread ? `<span class="badge" aria-hidden="true">${esc(t.unread)}</span>` : ''}</span>
-      </button></li>`).join('')}</ul>`
+      </button><button type="button" class="btn btn-ghost btn-sm so-li-btn" data-act="clear" data-uid="${esc(t.peer)}" aria-label="${esc(`${t.name}님과의 대화 지우기`)}">삭제</button></li>`).join('')}</ul>`
     : '<p class="so-none">아직 주고받은 메시지가 없어요. 친구 화면에서 채팅을 시작해 보세요.</p>';
   const notices = st.notices.length
     ? `<ul class="so-notices">${st.notices.map((n) => `<li class="so-notice${M.fresh.has(n.id) ? ' is-new' : ''}">
         <p class="so-notice-h"><b>${esc(n.title)}</b>${M.fresh.has(n.id) ? '<span class="so-tag">NEW</span>' : ''}<small>${esc(dayText(n.t))}</small></p>
         <p class="so-notice-t">${esc(n.text)}</p>
+        ${n.act === 'tutorial' ? `<p class="so-notice-acts"><button type="button" class="btn btn-primary btn-sm" data-act="tutorial">${ico('info', 18)}<span>튜토리얼 보기</span></button></p>` : ''}
       </li>`).join('')}</ul>`
     : '<p class="so-none">공지가 없어요.</p>';
   const offline = st.ok ? '' : '<p class="so-none" role="status">연결되면 친구 요청과 채팅이 여기로 와요. 공지는 지금도 볼 수 있어요.</p>';
@@ -676,6 +718,8 @@ async function onMailClick(e, app) {
   if (act === 'home') { app.sfx('click'); app.go('lobby'); return; }
   if (act === 'open') { app.sfx('click'); app.go('profile', { uid, from: 'mail' }); return; }
   if (act === 'chat') { app.sfx('click'); app.go('chat', { uid, from: 'mail' }); return; }
+  if (act === 'tutorial') { app.sfx('click'); app.openModal('tutorial'); return; }
+  if (act === 'clear') { await clearChat(app, uid); return; }
   if (act === 'accept' || act === 'decline') {
     b.disabled = true;
     const r = act === 'accept' ? await acceptRequest(app, uid) : await declineRequest(app, uid);
@@ -696,6 +740,7 @@ export const mailView = {
     M.off = onHub(() => drawMail());
     drawMail();
     markNoticesSeen(app);
+    refreshFriendNames(app); // the nicknames friends have now (a change redraws through the hub)
   },
   leave() {
     M.root = null;
@@ -760,10 +805,11 @@ function chatHTML(app) {
   if (!f) {
     return `${headHTML('채팅', 'CHAT')}<section class="mt-sec"><p class="so-none" role="status">친구와만 채팅할 수 있어요.</p></section>`;
   }
-  const name = f.name || '친구';
+  const name = friendLabel(app.save, f.id);
   const online = hubState(app.save).ok;
   return `${headHTML(name, 'CHAT')}
     <section class="so-chat" aria-label="${esc(`${name}님과 채팅`)}">
+      <p class="so-chat-tools"><button type="button" class="btn btn-ghost btn-sm" data-act="clear" id="so-chat-clear">대화 지우기</button></p>
       <div class="so-chat-log" id="so-chat-log" role="log" aria-live="polite">${chatLogHTML(app)}</div>
       <div class="so-emo" id="so-emo" role="group" aria-label="이모티콘"${C.emo ? '' : ' hidden'}>${emoTrayHTML()}</div>
       <form class="so-chat-form" id="so-chat-form" novalidate>
@@ -774,6 +820,18 @@ function chatHTML(app) {
       </form>
       <p class="so-note${C.note ? ' is-err' : ''}" id="so-chat-note" role="status">${esc(C.note || chatNote())}</p>
     </section>`;
+}
+
+/** Asks, then takes the whole talk with one friend out of my box (theirs stays); true when it went. */
+async function clearChat(app, peer) {
+  if (!peer) return false;
+  const name = friendLabel(app.save, peer);
+  const ok = await app.confirm({ title: '대화 지우기', text: `${name}님과 주고받은 메시지를 내 화면에서 모두 지울까요? 상대의 화면에는 남고, 되돌릴 수 없어요.`, ok: '지우기', danger: true });
+  if (!ok) return false;
+  const r = await deleteThread(app, peer);
+  if (r.ok) app.sfx('click');
+  app.toast(r.text, r.ok ? { kind: 'info', icon: 'check' } : { kind: 'bad', icon: 'info' });
+  return r.ok;
 }
 
 function scrollChat() {
@@ -840,6 +898,10 @@ export const chatView = {
         scrollChat();
         return;
       }
+      if (any && !any.disabled && any.getAttribute('data-act') === 'clear') {
+        clearChat(app, C.peer).then(() => drawChat()).catch((err) => console.error('[social] clear', err));
+        return;
+      }
       if (any && any.getAttribute('data-act') === 'emo-pick') {
         const inp = root.querySelector('#so-chat-in');
         if (!inp || inp.disabled) return;
@@ -860,6 +922,7 @@ export const chatView = {
     });
     C.off = onHub(() => { drawChat(); if (C.peer) markThreadSeen(app, C.peer); });
     drawChat({ whole: true });
+    refreshFriendNames(app).then((changed) => { if (changed && C.root && C.root.isConnected) { const h = C.root.querySelector('.view-head h1'); if (h) h.textContent = friendLabel(app.save, C.peer); } });
     if (C.peer) markThreadSeen(app, C.peer);
     const inp = root.querySelector('#so-chat-in');
     if (inp && !inp.disabled) { try { inp.focus({ preventScroll: true }); } catch (err) { /* ignore */ } }

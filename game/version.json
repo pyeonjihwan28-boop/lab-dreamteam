@@ -1,5 +1,5 @@
 {
- "v": "03790308c2c7",
+ "v": "b9ec874e84f7",
  "files": [
   "app.js",
   "art.js",
@@ -38,6 +38,7 @@
   "trade-net.js",
   "trade.css",
   "trade.js",
+  "tutorial.js",
   "ui-sound.js",
   "update.js",
   "version.js"

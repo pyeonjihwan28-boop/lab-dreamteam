@@ -158,6 +158,7 @@
 .so-notice-h { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; margin: 0 0 6px; }
 .so-notice-h b { color: var(--paper); font: 900 18px/1.2 var(--f-display); }
 .so-notice-h small { margin-left: auto; color: var(--muted); font: 700 13px/1.2 var(--f-body); }
+.so-notice-acts { margin: 10px 0 0; }
 .so-notice-t { margin: 0; color: var(--ink); font: 400 15px/1.6 var(--f-body); overflow-wrap: anywhere; }
 
 /* 채팅 */
@@ -178,6 +179,11 @@
 .so-emo-b:active { transform: scale(.9); }
 .so-emo-btn { flex: none; min-width: 48px; padding-inline: 0; font-size: 22px; line-height: 1; }
 .so-emo-btn[aria-expanded="true"] { background: #2a2a2a; }
+.so-chat-tools { display: flex; justify-content: flex-end; margin: 0; }
+.so-alias { margin: 2px 0 0; color: var(--muted); font: 700 14px/1.4 var(--f-body); }
+.so-alias b { color: var(--paper); }
+.so-alias small { font: 400 13px/1.4 var(--f-body); }
+.so-real { color: var(--muted); }
 .so-chat-form { display: flex; gap: 8px; }
 .so-chat-form .trd-input { flex: 1 1 auto; min-width: 0; }
 .so-chat-form .btn { flex: none; }

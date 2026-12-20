@@ -205,6 +205,61 @@ test('a request taken back (요청 취소): gone from my save, hidden and droppe
   H.resetHub();
 });
 
+test('nicknames: a friend without a saved name shows as 플레이어 and their code; the names friends have now are read from their profiles', async () => {
+  const { friendCode } = await import('../game/profile.js');
+  const fake = createFakeDb({ start: Date.now() });
+  const a = game(fake, 'acct-a', '가람');
+  L.addFriend(a.save, 'acct-b', '', Date.now(), 'acct-a');
+  L.addFriend(a.save, 'acct-c', '다온', Date.now(), 'acct-a');
+  assert.equal(H.friendLabel(a.save, 'acct-b'), `플레이어 ${friendCode('acct-b')}`);
+  assert.equal(H.friendLabel(a.save, 'acct-c'), '다온');
+  assert.notEqual(H.friendLabel(a.save, 'acct-b'), H.friendLabel(a.save, 'acct-zz'), 'two nameless accounts are told apart');
+  // no profiles on this app: nothing to read, nothing breaks
+  H.resetHub();
+  assert.equal(await H.refreshFriendNames(a), false);
+  // B has named the account since; C renamed theirs
+  const asked = [];
+  a.profiles = { getMany: async (ids) => { asked.push(ids.slice()); return new Map([['acct-b', { name: '나래' }], ['acct-c', { name: '다온2' }], ['acct-x', { name: '남' }]]); } };
+  assert.equal(await H.refreshFriendNames(a), true);
+  assert.deepEqual(asked, [['acct-c', 'acct-b']]);
+  assert.deepEqual([H.friendLabel(a.save, 'acct-b'), H.friendLabel(a.save, 'acct-c')], ['나래', '다온2']);
+  assert.equal(L.isFriend(a.save, 'acct-x'), false, 'a profile of somebody else adds nobody');
+  assert.equal(a.commits, 1);
+  assert.equal(await H.refreshFriendNames(a), false, 'not again within a minute');
+  assert.equal(asked.length, 1);
+  assert.equal(await H.refreshFriendNames(a, { force: true }), false, 'nothing changed');
+  // 별명: what I call a friend wins over their own name, and only my save holds it
+  assert.deepEqual(L.setFriendAlias(a.save, 'acct-b', '  우리 반\n 나래  '), { ok: true, alias: '우리 반 나래' });
+  assert.equal(H.friendLabel(a.save, 'acct-b'), '우리 반 나래');
+  assert.equal(L.friendAlias(a.save, 'acct-b'), '우리 반 나래');
+  assert.equal(L.friendList(a.save).find((f) => f.id === 'acct-b').name, '나래', 'their own name is kept beside it');
+  assert.deepEqual(L.migrate(JSON.parse(JSON.stringify(a.save))).social, a.save.social, 'kept through a reload');
+  assert.equal(L.setFriendAlias(a.save, 'acct-zz', 'x').ok, false, 'not a friend');
+  assert.deepEqual(L.setFriendAlias(a.save, 'acct-c', ''), { ok: true, alias: '' });
+  assert.equal('alias' in L.friendList(a.save).find((f) => f.id === 'acct-c'), false);
+  assert.deepEqual(L.setFriendAlias(a.save, 'acct-b', ''), { ok: true, alias: '' });
+  assert.equal(H.friendLabel(a.save, 'acct-b'), '나래', 'taken away: their own name again');
+  // the thread list carries the label
+  H.resetHub(); H.startHub(a); await tick();
+  await fake.forViewer('acct-b', { level: 'interact' }).doc('inbox/acct-a/items/zzzzzzzzzz09').set({ k: 'msg', from: 'acct-b', peer: 'acct-a', text: '안녕', t: Date.now() });
+  await tick(60);
+  assert.deepEqual(H.hubState(a.save).threads.map((x) => x.name), ['나래']);
+  // 채팅 삭제: the whole talk leaves my box (their messages and my copies); their box is not touched
+  assert.equal((await H.sendChat(a, 'acct-b', '응 안녕')).ok, true);
+  await fake.forViewer('acct-c', { level: 'interact' }).doc('inbox/acct-a/items/zzzzzzzzzz10').set({ k: 'msg', from: 'acct-c', peer: 'acct-a', text: '나는 남아', t: Date.now() });
+  await tick(60);
+  assert.equal(H.threadWith('acct-b', a.save).length, 2);
+  const theirs = boxOf(fake, 'acct-b').length;
+  const del = await H.deleteThread(a, 'acct-b');
+  assert.deepEqual([del.ok, del.n], [true, 2]);
+  await tick(60);
+  assert.deepEqual(H.threadWith('acct-b', a.save), []);
+  assert.deepEqual(boxOf(fake, 'acct-a').map((x) => x.from), ['acct-c'], 'the other talk stays');
+  assert.equal(boxOf(fake, 'acct-b').length, theirs, 'their side keeps it');
+  assert.equal((await H.deleteThread(a, 'acct-b')).ok, false, 'nothing left to delete');
+  H.resetHub();
+});
+
 test('chat: between friends only, read marks, unread counts, a toast for a new message, 공지', async () => {
   const fake = createFakeDb({ start: Date.now() });
   const a = game(fake, 'acct-a', '가람');

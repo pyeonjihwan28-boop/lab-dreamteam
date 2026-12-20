@@ -19,7 +19,8 @@ import * as LB from './lobby.js';
 import { startPresence } from './presence.js';
 import { createProfiles } from './profile.js';
 import { startUpdates } from './update.js';
-import { profileView, friendsView, rankView, mailView, chatView } from './social.js';
+import { profileView, friendsView, rankView, mailView, chatView, renameMe } from './social.js';
+import { openTutorial, tutorialDue } from './tutorial.js';
 import { startHub } from './hub.js';
 import { startBgm } from './bgm.js';
 import { installFirebaseCloud, retryFirebaseCloud, firebaseProblem, firebaseProblemText } from './cloud-firebase.js';
@@ -711,6 +712,7 @@ function renderError(root, err) {
 async function openModal(name, ...args) {
   try {
     if (name === 'settings') return await openSettings();
+    if (name === 'tutorial') return await openTutorial(app);
     if (name === 'formation') {
       if (!draftMod || typeof draftMod.openFormationPicker !== 'function') throw new Error('draft.js is not available');
       return await draftMod.openFormationPicker(app, ...args);
@@ -838,6 +840,9 @@ function settingsHTML() {
     <label class="switch"><input type="checkbox" id="set-music"${save.settings.music !== false ? ' checked' : ''}><span>배경음<small>${bgm && bgm.state() === 'none' ? '노래 파일(bgm.mp3)이 아직 없어요' : '게임 폴더의 노래 파일(bgm.mp3)이 있으면 나와요'}</small></span></label>
   </div>
   <div class="set-group">
+    <div class="set-row"><span class="set-k">게임 방법</span><button type="button" class="btn btn-ghost btn-sm" id="set-tutorial">튜토리얼 다시 보기</button></div>
+  </div>
+  <div class="set-group">
     <div class="set-row"><span class="set-k">저장 상태</span><span class="set-status is-${key}" id="set-status"><span class="dot" aria-hidden="true"></span>${esc(SAVE_STATUS[key])}</span></div>
     <p class="set-note">${esc(note)}</p>
   </div>
@@ -860,6 +865,12 @@ function bindSettings(d, close) {
     save.settings.fast = !!fast.checked;
     commit();
     sfx('click');
+  };
+  const tut = q('#set-tutorial');
+  if (tut) tut.onclick = () => {
+    sfx('click');
+    try { if (typeof close === 'function') close(null); } catch (err) { /* ignore */ }
+    setTimeout(() => { openModal('tutorial'); }, 60);
   };
   const music = q('#set-music');
   if (music) music.onchange = () => {
@@ -1040,6 +1051,34 @@ function refreshLobby() {
 }
 
 let lobbyTick = 0;
+// When the game opens (the first time the lobby shows in this tab's session): the 튜토리얼 for a new player, then
+// the request for a name while the account has none (the user's "게임 열때마다 이름 설정 요청띄워", 2026-12-20).
+// Once per opened tab: a reload inside the tab (the automatic update) does not ask again; a new tab or window does.
+const GREET_KEY = 'lab-dreamteam.greeted';
+let greeted = false;
+function greetSoon() {
+  if (greeted) return;
+  greeted = true;
+  let seen = false;
+  try { seen = window.sessionStorage.getItem(GREET_KEY) === '1'; } catch (err) { seen = false; }
+  if (seen) return;
+  setTimeout(() => {
+    greet().catch((err) => console.error('[shell] greet', err));
+  }, 450);
+}
+async function greet() {
+  const quiet = () => app.viewId === 'lobby' && !document.querySelector('dialog[open]');
+  if (!quiet()) { greeted = false; return; } // something else is up: the next time the lobby shows
+  try { window.sessionStorage.setItem(GREET_KEY, '1'); } catch (err) { /* asks again after a reload */ }
+  if (tutorialDue(save)) await openTutorial(app);
+  if (!L.profileName(save) && quiet()) {
+    if (await renameMe(app, { first: true })) {
+      app.refreshLobby();
+      if (app.profiles) app.profiles.publish(save, { force: true }).catch(() => {});
+    }
+  }
+}
+
 const lobbyView = {
   id: 'lobby',
   render(root) {
@@ -1052,6 +1091,7 @@ const lobbyView = {
       if (e.target && e.target.closest && e.target.closest('#lob-online-off')) { showFirebaseHelp(); return; }
       LB.onLobbyClick(e, app, lobbyCtx());
     };
+    greetSoon();
     clearInterval(lobbyTick);
     // the countdowns: the 보관함's packs (seconds under an hour) and the special stadium's
     lobbyTick = setInterval(() => {

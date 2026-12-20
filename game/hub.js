@@ -18,6 +18,7 @@
 
 import * as L from './logic.js';
 import { createInbox, cleanText } from './inbox.js';
+import { friendCode } from './profile.js';
 import { NOTICES } from './notices.js';
 
 const H = {
@@ -51,7 +52,38 @@ export function setViewing(peer) {
   H.viewing = peer || null;
 }
 
-const friendName = (save, id) => { const f = L.friendList(save).find((x) => x.id === id); return (f && f.name) || '친구'; };
+/**
+ * What a friend is called on the screens: the nickname they set (as last seen), else "플레이어 " and their friend
+ * code, so two friends without a name can be told apart (the user's "친구대신 닉네임으로 표시", 2026-12-20).
+ */
+export function friendLabel(save, id) {
+  const f = L.friendList(save).find((x) => x.id === id);
+  if (f && f.alias) return f.alias; // the 별명 I gave them (only I see it)
+  if (f && f.name) return f.name;
+  try { return `플레이어 ${friendCode(id)}`; } catch (err) { return '플레이어'; }
+}
+const friendName = friendLabel;
+
+let namesAt = 0;
+/**
+ * Reads my friends' profiles and keeps the nicknames they have now (a friend who named or renamed their account
+ * after we became friends); at most once a minute. Resolves true when a name changed.
+ */
+export async function refreshFriendNames(app, { force = false } = {}) {
+  try {
+    if (!app || !app.profiles || typeof app.profiles.getMany !== 'function') return false;
+    const ids = L.friendList(app.save).map((f) => f.id);
+    if (!ids.length || (!force && Date.now() - namesAt < 60000)) return false;
+    namesAt = Date.now();
+    const got = await app.profiles.getMany(ids);
+    let changed = false;
+    for (const [uid, p] of got || []) if (p && p.name && L.noteFriendName(app.save, uid, p.name)) changed = true;
+    if (changed) { app.commit(); tell(); }
+    return changed;
+  } catch (err) {
+    return false;
+  }
+}
 
 /**
  * What the 우편함 shows now: { ok, uid, requests: [{ from, name, t, ids }], threads: [{ peer, name, msgs, last, unread }]
@@ -184,7 +216,7 @@ export function startHub(app) {
         H.full = !!snap.full;
         const have = new Set(snap.items.map((it) => it.id));
         H.local = H.local.filter((it) => !have.has(it.id));
-        process(app, snap).catch((err) => console.error('[hub]', err)).then(tell);
+        process(app, snap).catch((err) => console.error('[hub]', err)).then(tell).then(() => refreshFriendNames(app));
       } else {
         tell();
         // no store yet (a slow start, a refused rule): ask again in a while
@@ -273,6 +305,36 @@ export async function sendChat(app, peer, text) {
   return { ok: true, text: '' };
 }
 
+/**
+ * 채팅 삭제 (the user's "채팅 삭제도 지원", 2026-12-20): takes the whole talk with one friend out of MY box - what
+ * they sent me and my own copies of what I sent. Their box is theirs: the talk stays on their side.
+ * { ok, text, n }.
+ */
+export async function deleteThread(app, peer) {
+  const ids = [...H.items, ...H.local].filter((it) => it.k === 'msg' && it.peer === peer).map((it) => it.id);
+  if (!ids.length) return { ok: false, text: '지울 메시지가 없어요', n: 0 };
+  if (!H.inbox) return { ok: false, text: REASONS.none, n: 0 };
+  const gone = new Set(ids);
+  const keptItems = H.items;
+  const keptLocal = H.local;
+  H.items = H.items.filter((it) => !gone.has(it.id));
+  H.local = H.local.filter((it) => !gone.has(it.id));
+  ids.forEach((id) => H.handled.add(id));
+  tell();
+  let n = 0;
+  try {
+    for (let i = 0; i < ids.length; i += 50) n += (await H.inbox.remove(ids.slice(i, i + 50))) || 0; // remove() takes 60 a call
+  } catch (err) {
+    n = 0;
+  }
+  if (!n) {
+    H.items = keptItems; H.local = keptLocal;
+    tell();
+    return { ok: false, text: '지우지 못했어요. 잠시 후 다시 해 보세요', n: 0 };
+  }
+  return { ok: true, text: '대화를 지웠어요', n };
+}
+
 /** Marks a friend's messages read (the chat is open); true when something changed. */
 export function markThreadSeen(app, peer) {
   const msgs = threadWith(peer, app.save).filter((m) => !m.mine);
@@ -294,6 +356,7 @@ export function markNoticesSeen(app) {
 /** For tests: forget everything. */
 export function resetHub() {
   try { if (H.stop) H.stop(); } catch (err) { /* ignore */ }
+  namesAt = 0;
   Object.assign(H, { app: null, inbox: null, stop: null, ok: false, uid: null, items: [], full: false, first: true, known: new Set(), handled: new Set(), local: [], viewing: null, lastSend: 0 });
   H.subs.clear();
 }

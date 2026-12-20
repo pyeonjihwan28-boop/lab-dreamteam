@@ -207,7 +207,8 @@ export function newSave(now) { // eslint-disable-line no-unused-vars -- signatur
     scout: { date: null, ids: [] }, // 오늘의 스카우트 cards bought on that local date (once per card per day)
     ach: { claimed: [] }, codes: [],
     titles: [],         // 칭호 earned from achievement rewards (titleOf: the best one)
-    settings: { sound: true, fast: false, formation: '321', music: true }, // music: 배경음 (bgm.js), on unless turned off
+    // music: 배경음 (bgm.js), on unless turned off; tutorial: the 튜토리얼 was seen (tutorial.js)
+    settings: { sound: true, fast: false, formation: '321', music: true, tutorial: false },
     metrics: newMetrics(),
     trade: emptyLedger(), // 거래소 journal { v: 1, entries: [] } of trade-net.js, see "거래소" at the end
     league: newLeague(),  // 경기장 리그 (league-data.js): league, 트로피, used teams, the tournament in progress
@@ -261,7 +262,10 @@ export function normalizeSocial(raw) {
       if (typeof id !== 'string' || !FRIEND_ID_RE.test(id) || seen.has(id)) continue;
       seen.add(id);
       const at = toNum(get(f, 'at'));
-      out.friends.push({ id, name: cleanName(get(f, 'name')), at: Number.isFinite(at) && at > 0 ? Math.floor(at) : 0 });
+      const row = { id, name: cleanName(get(f, 'name')), at: Number.isFinite(at) && at > 0 ? Math.floor(at) : 0 };
+      const alias = cleanName(get(f, 'alias')); // 별명: what I call this friend (only in my save), absent when none
+      if (alias) row.alias = alias;
+      out.friends.push(row);
     }
     const asked = new Set();
     for (const f of list(get(raw, 'sent'))) {
@@ -397,6 +401,26 @@ export function removeFriend(save, id) {
   so.friends = so.friends.filter((f) => f.id !== id);
   delete so.chatSeen[id];
   return so.friends.length < n;
+}
+
+/**
+ * 별명 (the user's "나만 보이는 친구 이름도 커스텀 할수 있게", 2026-12-20): what I call a friend, kept in my save only
+ * and shown to nobody else. One line of at most NAME_MAX letters; '' takes it away.
+ * { ok: true, alias } | { ok: false, reason }.
+ */
+export function setFriendAlias(save, id, alias) {
+  if (!isObj(save)) return { ok: false, reason: '저장 데이터가 없어요' };
+  const f = socialOf(save).friends.find((x) => x.id === id);
+  if (!f) return { ok: false, reason: '친구 목록에 없는 계정이에요' };
+  const a = cleanName(alias);
+  if (a) f.alias = a; else delete f.alias;
+  return { ok: true, alias: a };
+}
+
+/** A friend's 별명 ('' when none). */
+export function friendAlias(save, id) {
+  const f = isObj(save) && isObj(save.social) ? list(save.social.friends).find((x) => isObj(x) && x.id === id) : null;
+  return f && typeof f.alias === 'string' ? f.alias : '';
 }
 
 /** The name a friend was last seen with (kept as a hint for the list); false when nothing changed. */
@@ -1188,7 +1212,7 @@ export function clearNewIds(save, cardId) {
 /** Extra: validated settings change ('sound' | 'fast' booleans, 'formation' id). Returns true if applied. */
 export function setSetting(save, key, value) {
   if (!save || !isObj(save.settings)) return false;
-  if ((key === 'sound' || key === 'fast' || key === 'music') && typeof value === 'boolean') {
+  if ((key === 'sound' || key === 'fast' || key === 'music' || key === 'tutorial') && typeof value === 'boolean') {
     save.settings[key] = value;
     return true;
   }
@@ -2459,6 +2483,7 @@ export function migrate(raw) {
         s.settings.fast = bool(get(st, 'fast'), false);
         s.settings.formation = formationOf(get(st, 'formation')) || '321';
         s.settings.music = bool(get(st, 'music'), true);
+        s.settings.tutorial = bool(get(st, 'tutorial'), false);
       }
     });
 

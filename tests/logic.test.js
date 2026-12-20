@@ -213,7 +213,7 @@ test('newSave is the SPEC starting save', () => {
     // no exch: DEC-0014's 사본 교환 was removed on 2026-12-19 (the user's decision; sell in the 거래소 instead)
     ach: { claimed: [] }, codes: [],
     titles: [], // 칭호 (DEC-0014)
-    settings: { sound: true, fast: false, formation: '321', music: true },
+    settings: { sound: true, fast: false, formation: '321', music: true, tutorial: false },
     metrics: NEW_METRICS,
     trade: { v: 1, entries: [] }, // 거래소 journal (trade-net.js emptyLedger)
     // 경기장 리그 (DEC-0016, 2026-12-19; league-data.js newLeague)
@@ -396,7 +396,7 @@ test('extras: clearNewIds / setSetting', () => {
   assert.equal(L.setSetting(s, 'formation', '222'), true);
   assert.equal(L.setSetting(s, 'formation', '442'), false);
   assert.equal(L.setSetting(s, 'evil', 1), false);
-  assert.deepEqual(s.settings, { sound: false, fast: false, formation: '222', music: true });
+  assert.deepEqual(s.settings, { sound: false, fast: false, formation: '222', music: true, tutorial: false });
 });
 
 // ---------------------------------------------------------------------------
@@ -3904,7 +3904,7 @@ test('migrate: garbage and partial saves', () => {
     ach: { claimed: ['first'] },
     codes: ['LABCUP'],
     titles: ['정점의 감독'],
-    settings: { sound: true, fast: false, formation: '321', music: true },
+    settings: { sound: true, fast: false, formation: '321', music: true, tutorial: false },
     metrics: NEW_METRICS,
     trade: { v: 1, entries: [] },
     league: L.newSave().league, // 경기장 리그: a save without it starts a fresh league
@@ -4083,7 +4083,7 @@ test('migrate: finished teams from before the position change survive; a draft w
   assert.deepEqual(m.best, entry, 'best kept as stored (rating / avg / chem are not recomputed)');
   assert.deepEqual(m.history, [entry, older], 'history kept as stored');
   assert.deepEqual(m.lastResult, lastResult, 'the pending result is kept, its penalty included');
-  assert.deepEqual(m.settings, { sound: false, fast: true, formation: '231', music: true });
+  assert.deepEqual(m.settings, { sound: false, fast: true, formation: '231', music: true, tutorial: false });
   assert.deepEqual(L.migrate(clone(m)), m, 'stable from then on');
   assert.deepEqual(L.importCode(L.exportCode(m)), m, 'and through a backup code');
   // what the screens do with it keeps working

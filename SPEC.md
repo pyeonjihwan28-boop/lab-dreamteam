@@ -1028,6 +1028,29 @@ restate them differently here), DEC-0011 and DEC-0015; this section says how the
     `inbox` is read interact / write interact: contributors to the page could read a box with their own code, and
     `from` cannot be proved there. The game says so in the chat screen and holds nothing but friend requests and
     chat lines there.
+  - 닉네임, 이름 요청, 별명, 채팅 삭제 (2026-12-20).
+    - "친구대신 닉네임으로 표시": `hub.friendLabel(save, id)` is what a friend is called everywhere (chat list,
+      chat head, friend rows, toasts): my 별명 for them, else the nickname they set, else "플레이어 " and their
+      friend code (two nameless friends are told apart). `hub.refreshFriendNames(app)` reads my friends'
+      profiles (at most once a minute: when the hub first answers and when the 우편함 or a chat opens) and keeps
+      the names they have now (`logic.noteFriendName`).
+    - "게임 열때마다 이름 설정 요청띄워": `app.js greet()`, the first time the lobby shows in a tab's session
+      (`sessionStorage['lab-dreamteam.greeted']`: the automatic update's reload does not ask again, a new tab or
+      window does): the 튜토리얼 for a new player, then, while the account has no name, the dialog "이름을 정해
+      주세요" (`renameMe(app, { first: true })`, with 나중에).
+    - "나만 보이는 친구 이름도 커스텀": 별명. `friends[].alias` in my save only (absent when none;
+      `logic.setFriendAlias` / `friendAlias`, one line of at most `NAME_MAX`); the friend's profile has 별명 정하기 /
+      별명 바꾸기 and shows "별명 … 나에게만 보여요"; friend rows show the 별명 with their own name beside it. It is
+      never written to a profile or an item.
+    - "채팅 삭제도 지원": `hub.deleteThread(app, peer)` takes the whole talk with one friend out of MY box (their
+      messages and my own copies). 대화 지우기 in the chat (`#so-chat-clear`) and 삭제 on the 우편함's chat rows, each
+      behind a confirm that says the other side keeps theirs and that it cannot be undone.
+  - 튜토리얼 (the user's "튜토리얼도 나오게" and "메일에서 기존 플레이어도 튜토리얼 다시보게 할수 있게 해", 2026-12-20):
+    `tutorial.js`, one dialog (`.tut-dlg`) of six steps (hello, draft, stadium, album, coins, people: a picture, a
+    title, two or three lines, the dots, 이전 / 다음 / 시작하기). It opens by itself once for a new player
+    (`tutorialDue`: `settings.tutorial` false and no finished draft), from the 우편함's 공지 "튜토리얼이 생겼어요"
+    (a notice with `act: 'tutorial'` draws a 튜토리얼 보기 button) and from 설정 (`#set-tutorial`). Closing it any way
+    sets `settings.tutorial`. A player with a finished draft is never shown it unasked.
   - 이모티콘 in the chat (the user's "채팅에 이모티콘도 되게", 2026-12-20; the one place where the game shows emoji,
     which §2 keeps out of its own texts): `#so-emo-btn` beside the field opens the tray `#so-emo` (28 of them,
     44 px buttons); a press puts one into the message at the caret, typed ones work the same. They are plain

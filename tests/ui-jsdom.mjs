@@ -27,7 +27,8 @@ function finish(save, squadId, now) {
   const r = L.finishDraft(save, now); L.clearResult(save); return r;
 }
 
-async function boot(save, { width = 390, fast = true, claude = null } = {}) {
+// greet: the game's opening dialogs (튜토리얼 for a new player, the name request) are left out unless asked for
+async function boot(save, { width = 390, fast = true, claude = null, greet = false } = {}) {
   const errors = [];
   const vc = new VirtualConsole();
   vc.on('jsdomError', (e) => { if (!/Could not parse CSS|Not implemented: (HTMLCanvas|HTMLMediaElement|navigation|window.scrollTo)/.test(String(e.message))) errors.push('jsdomError: ' + (e.detail && e.detail.stack || e.message)); });
@@ -44,6 +45,7 @@ async function boot(save, { width = 390, fast = true, claude = null } = {}) {
         P.show = P.showModal;
         P.close = function (v) { if (!this.hasAttribute('open')) return; this.removeAttribute('open'); if (v !== undefined) this.returnValue = v; this.dispatchEvent(new w.Event('close')); };
       }
+      if (!greet) w.sessionStorage.setItem('lab-dreamteam.greeted', '1');
       if (claude) w.claude = claude; // a stand-in for the platform (the shared store and the viewer)
       w.innerWidth = width;
       w.Element.prototype.scrollIntoView = function () {};
@@ -729,18 +731,27 @@ check('계정: my name and profile, a friend request by code and its answer, cha
   t.click(emo); t.click(emo); await sleep(20);
   assert.equal(t.$('#so-chat-in').value, '\u26bd\u26bd');
   t.$('#so-chat-form').dispatchEvent(new t.w.Event('submit', { bubbles: true, cancelable: true })); await sleep(250);
-  assert.equal(boxOf('acct-friend').filter((x) => x.k === 'msg').pop().text, '\u26bd\u26bd');
+  assert.ok(boxOf('acct-friend').some((x) => x.k === 'msg' && x.text === '\u26bd\u26bd'), 'the emoticons arrived (a box lists by id, not by time)');
   assert.ok(t.$('.so-msg.is-mine.is-emo'), 'emoticons alone are drawn large');
   assert.equal(t.d.querySelectorAll('.so-msg.is-emo').length, 1, 'a message with words keeps its bubble');
   assert.equal(t.$('#so-emo').hidden, false, 'the tray stays open while chatting');
   t.click('#so-emo-btn'); await sleep(20);
   assert.equal(t.$('#so-emo').hidden, true);
+  // 대화 지우기: my side of the talk goes (after a confirm), theirs stays
+  const theirsBefore = boxOf('acct-friend').filter((x) => x.k === 'msg').length;
+  assert.ok(t.d.querySelectorAll('.so-msg').length >= 3);
+  t.click('#so-chat-clear'); await sleep(40);
+  assert.match(t.d.querySelector('dialog[open]').textContent, /내 화면에서 모두 지울까요/);
+  t.click('dialog[open] .dlg-actions .btn-danger'); await sleep(300);
+  assert.equal(t.d.querySelectorAll('.so-msg').length, 0, 'the log is empty');
+  assert.equal(boxOf('acct-me').filter((x) => x.k === 'msg').length, 0, 'gone from my box');
+  assert.equal(boxOf('acct-friend').filter((x) => x.k === 'msg').length, theirsBefore, 'their box is theirs');
   // back in the lobby: a new message and the 공지 wear a badge on the mail button
   t.click('#btn-home'); await sleep(40);
   await theirs.doc('inbox/acct-me/items/msg0000000002').set({ k: 'msg', from: 'acct-friend', peer: 'acct-me', text: '거래소 봤어?', t: Date.now() + 50 });
   await fake.forViewer('acct-third', { level: 'interact' }).doc('inbox/acct-me/items/req0000000001').set({ k: 'req', from: 'acct-third', name: '셋째', t: Date.now() + 60 });
   await sleep(300);
-  assert.match(t.$('#lob-mail').textContent, /새 소식 3개/, 'one message, one request, one 공지');
+  assert.match(t.$('#lob-mail').textContent, /새 소식 4개/, 'one message, one request, two 공지');
   t.click('#lob-mail'); await sleep(80);
   assert.equal(t.view(), 'mail');
   assert.match(t.$('#view').textContent, /셋째/);
@@ -780,6 +791,19 @@ check('계정: my name and profile, a friend request by code and its answer, cha
   t.click(who); await sleep(200);
   assert.equal(t.view(), 'profile');
   assert.match(t.$('.so-name').textContent, /친구가람/);
+  // 별명: a name for this friend that only I see
+  assert.equal(t.$('#so-alias'), null);
+  t.click('[data-act="alias"]'); await sleep(40);
+  const ali = t.d.querySelector('dialog[open] #so-alias-in');
+  assert.ok(ali, 'the 별명 field');
+  ali.value = '  단짝 <i> ';
+  ali.dispatchEvent(new t.w.Event('input', { bubbles: true }));
+  await t.dialogOk(); await sleep(60);
+  assert.equal(t.stored().social.friends.find((f) => f.id === 'acct-friend').alias, '단짝 <i>');
+  assert.match(t.$('#so-alias').textContent, /단짝 <i>.*나에게만 보여요/);
+  assert.match(t.$('.so-name').textContent, /친구가람/, 'the profile keeps their own name');
+  assert.equal(fake.peek('profiles/acct-me').alias, undefined, 'nothing of it leaves my save');
+  assert.ok(!JSON.stringify(fake.peek('profiles/acct-me')).includes('단짝'));
   t.click('[data-act="unfriend"]'); await sleep(40);
   t.click('dialog[open] .dlg-actions .btn-danger'); await sleep(60);
   assert.deepEqual(t.stored().social.friends.map((f) => f.id), ['acct-third']);
@@ -832,6 +856,65 @@ check('거래소 자동 판매: the sell dialog sells the picked copy to the gam
   assert.ok(dl() && dl().querySelector('[data-act="pick"]'), 'back on the picker for the next card');
   assert.deepEqual(t.errors, []);
   t.close();
+});
+
+check('튜토리얼과 이름: a new player sees the tutorial once, then the name request; an old player is only asked for a name and finds the tutorial in the 우편함 and in 설정', async () => {
+  const dl = (t) => [...t.d.querySelectorAll('dialog[open]')].pop() || null;
+  // a new player
+  const t = await boot(null, { greet: true });
+  await sleep(700);
+  assert.ok(dl(t) && dl(t).classList.contains('tut-dlg'), 'the tutorial opens by itself');
+  const steps = [];
+  for (let k = 0; k < 12 && dl(t) && dl(t).classList.contains('tut-dlg'); k++) {
+    steps.push(dl(t).querySelector('.tut').dataset.step);
+    assert.ok(dl(t).querySelectorAll('.tut-lines li').length >= 2);
+    noBad(dl(t).textContent, `tutorial ${k}`);
+    if (k === 1) { t.click(dl(t).querySelector('[data-tut="prev"]')); await sleep(20); assert.equal(dl(t).querySelector('.tut').dataset.step, 'hello'); t.click(dl(t).querySelector('[data-tut="next"]')); await sleep(20); }
+    t.click(dl(t).querySelector('#tut-next')); await sleep(40);
+  }
+  assert.deepEqual(steps, ['hello', 'draft', 'stadium', 'album', 'coins', 'people']);
+  assert.equal(t.stored().settings.tutorial, true, 'seen');
+  await sleep(100);
+  assert.ok(dl(t) && dl(t).querySelector('#so-name-in'), 'then the name request');
+  assert.match(dl(t).textContent, /이름을 정해 주세요/);
+  dl(t).querySelector('#so-name-in').value = '새내기';
+  dl(t).querySelector('#so-name-in').dispatchEvent(new t.w.Event('input', { bubbles: true }));
+  await t.dialogOk(); await sleep(80);
+  assert.equal(t.stored().social.name, '새내기');
+  assert.match(t.$('#lob-me').textContent, /새내기/);
+  assert.equal(dl(t), null);
+  assert.deepEqual(t.errors, []);
+  t.close();
+
+  // an old player without a name: no tutorial, the name request with 나중에; asked again the next time the game opens
+  const old = L.newSave(0); finish(old, db.squads[0].id, 1000);
+  const t2 = await boot(old, { greet: true });
+  await sleep(700);
+  assert.ok(dl(t2) && dl(t2).querySelector('#so-name-in') && !dl(t2).classList.contains('tut-dlg'), 'only the name request');
+  const later = [...dl(t2).querySelectorAll('.dlg-actions button')].find((b) => /나중에/.test(b.textContent));
+  assert.ok(later, '나중에');
+  t2.click(later); await sleep(60);
+  assert.equal(dl(t2), null);
+  assert.equal(t2.stored().social.name, '');
+  assert.equal(t2.stored().settings.tutorial, false);
+  // the 우편함's 공지 opens the tutorial
+  t2.click('#lob-mail'); await sleep(80);
+  assert.match(t2.$('#view').textContent, /튜토리얼이 생겼어요/);
+  t2.click('.so-notice [data-act="tutorial"]'); await sleep(60);
+  assert.ok(dl(t2) && dl(t2).classList.contains('tut-dlg'), 'the tutorial from the 공지');
+  t2.click(dl(t2).querySelector('[data-dlg-x]')); await sleep(60);
+  assert.equal(t2.stored().settings.tutorial, true, 'closing it early counts as seen');
+  // and 설정 has it too
+  t2.click('#btn-home'); await sleep(40);
+  t2.click('#lob-set'); await sleep(60);
+  t2.click('#set-tutorial'); await sleep(160);
+  assert.ok(dl(t2) && dl(t2).classList.contains('tut-dlg'), 'the tutorial from 설정');
+  assert.deepEqual(t2.errors, []);
+  t2.close();
+  const t3 = await boot(t2.stored(), { greet: true });
+  await sleep(700);
+  assert.ok(dl(t3) && dl(t3).querySelector('#so-name-in'), 'asked for a name again when the game opens');
+  t3.close();
 });
 
 let failed = 0;
