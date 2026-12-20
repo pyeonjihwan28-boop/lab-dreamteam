@@ -26,7 +26,7 @@ import { onlineState } from './profile.js';
 import { esc, fmt, coinHTML, miniCardHTML } from './components.js';
 import { emblemSVG, icon, leagueBadgeSVG, stadiumArtSVG, goalSceneSVG, GOAL_GEOM, packArtSVG } from './art.js';
 import { buildScenes, mountHighlight } from './highlight.js';
-import { inviteDuel } from './live.js';
+import { inviteDuel, linkFailText } from './live.js';
 
 const TABS = [
   { id: 'stadium', name: '경기장' },
@@ -781,9 +781,10 @@ class Screen {
       if (live.reason !== 'nolink') { if (!this.res) this.draw(); return; }
       // no direct line between the two browsers (a network that does not let one through): the match can still
       // be played the old way, by the game itself against the rival's 베스트 XI
+      const w = linkFailText(live.why);
       const auto = await app.confirm({
         title: '직접 연결하지 못했어요',
-        text: '두 브라우저를 바로 잇는 길이 없어서 직접 조작하는 경기는 할 수 없어요. 대신 자동으로 진행되는 경기로 대전할까요? 보상과 트로피는 같아요.',
+        text: `${w.text} (오류 코드 ${w.code}) 대신 자동으로 진행되는 경기로 대전할까요? 보상과 트로피는 같아요.`,
         ok: '자동 경기로 대전', cancel: '그만두기',
       });
       if (!auto || !this.root.isConnected || this.dead) return;
@@ -855,7 +856,7 @@ class Screen {
         if (live.ok || !this.root.isConnected || this.dead) return;
         // he said no, I took it back, or my team cannot play: that is the end of it
         if (live.reason === 'declined' || live.reason === 'busy' || live.reason === 'cancel' || live.reason === 'team') return;
-        app.toast(live.reason === 'timeout' ? '친구가 응답하지 않아서 자동 경기로 진행해요' : '친구와 직접 연결하지 못해서 자동 경기로 진행해요', { kind: 'info', icon: 'info' });
+        app.toast(live.reason === 'timeout' ? '친구가 응답하지 않아서 자동 경기로 진행해요' : live.reason === 'nolink' ? `친구와 직접 연결하지 못해서 자동 경기로 진행해요 (오류 코드 ${linkFailText(live.why).code})` : '친구와 직접 연결하지 못해서 자동 경기로 진행해요', { kind: 'info', icon: 'info' });
       }
       const res = G.playFriendly(app.save, cur.at, { uid, name: friendLabel(app.save, uid), xi: p.xi }, Math.random);
       if (!res.ok) { this.sfx('error'); app.toast(res.reason, { kind: 'bad' }); return; }

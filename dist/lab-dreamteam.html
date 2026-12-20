@@ -20627,7 +20627,11 @@ const { createMatch, step, snapOf, readSnap, liveTeam, cleanLabel, TICK_HZ, SHOT
 
 /** The two browsers must speak the same version (2: centimetres and headings in the picture; 3: own goals, new events). */
 const LIVE_VERSION = 8;
-const ICE_SERVERS = Object.freeze([Object.freeze({ urls: 'stun:stun.l.google.com:19302' })]);
+// more than one public STUN server (2026-12-20, "연결 안되는 문제"): a network that cannot reach one may reach another
+const ICE_SERVERS = Object.freeze([
+  Object.freeze({ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }),
+  Object.freeze({ urls: 'stun:stun.cloudflare.com:3478' }),
+]);
 const SDP_MAX = 12000;
 const CALL_WAIT_MS = 25000;   // how long an invitation waits for its answer
 const LINK_WAIT_MS = 20000;   // how long the channel may take to open
@@ -20642,6 +20646,32 @@ const realTimers = () => ({
 
 /* ------------------------------------------------------------------ the channel */
 
+/** How many ways to a browser its description names, by kind: { host, srflx, relay, n }. */
+function candidatesOf(sdp) {
+  const out = { host: 0, srflx: 0, relay: 0, n: 0 };
+  const re = /^a=candidate:.* typ (host|srflx|prflx|relay)\b/gm;
+  let m = null;
+  while ((m = re.exec(typeof sdp === 'string' ? sdp : ''))) { out[m[1] === 'prflx' ? 'srflx' : m[1]] += 1; out.n += 1; }
+  return out;
+}
+
+/**
+ * Why a line did not open, from the two descriptions (for the words the player reads and for finding the cause):
+ *   'nocand'   this browser found no way out at all (WebRTC is closed here: an app, a setting, a network)
+ *   'peercand' the other browser found none
+ *   'nostun'   one of the two never reached a STUN server: it only has addresses of its own network, so the two
+ *              meet only on the same network
+ *   'noroute'  both know their public address and still no way through (strict networks, mobile data: needs a relay)
+ */
+function linkWhy(mine, theirs) {
+  const a = candidatesOf(mine), b = candidatesOf(theirs);
+  if (!a.n) return 'nocand';
+  if (!b.n) return 'peercand';
+  if (!a.srflx && !a.relay) return 'nostun';
+  if (!b.srflx && !b.relay) return 'nostun';
+  return 'noroute';
+}
+
 /**
  * One end of a WebRTC data channel, or null where the browser has none.
  *   offer()        -> Promise<sdp>     makes the channel and this end's offer (the guest)
@@ -20650,12 +20680,13 @@ const realTimers = () => ({
  *   link           { send(text) -> bool, close(), open (bool), onopen, onmessage(text), onclose }
  * Candidates are not trickled: each description is sent once, after the browser has had `iceWaitMs` to gather.
  */
-function createPeer({ RTC = globalThis.RTCPeerConnection, iceWaitMs = 2500, timers = realTimers() } = {}) {
+function createPeer({ RTC = globalThis.RTCPeerConnection, iceWaitMs = 2500, iceMoreMs = 2500, timers = realTimers() } = {}) {
   if (typeof RTC !== 'function') return null;
   let pc = null;
   try { pc = new RTC({ iceServers: ICE_SERVERS.map((s) => ({ ...s })) }); } catch { return null; }
   let ch = null;
   let closed = false;
+  let theirs = '';   // the other end's description, kept for why()
   const link = {
     open: false, onopen: noop, onmessage: noop, onclose: noop,
     send(text) {
@@ -20684,8 +20715,14 @@ function createPeer({ RTC = globalThis.RTCPeerConnection, iceWaitMs = 2500, time
   const gathered = () => new Promise((resolve) => {
     if (pc.iceGatheringState === 'complete') { resolve(); return; }
     let done = false;
-    const end = () => { if (done) return; done = true; timers.clearTimeout(t); resolve(); };
-    const t = timers.setTimeout(end, iceWaitMs);
+    let t2 = 0;
+    const end = () => { if (done) return; done = true; timers.clearTimeout(t); timers.clearTimeout(t2); resolve(); };
+    // after iceWaitMs the description goes out as it is, unless no public address has come yet: a slow STUN answer
+    // gets iceMoreMs more, because without it the two only meet on the same network
+    const t = timers.setTimeout(() => {
+      const c = candidatesOf(pc.localDescription && pc.localDescription.sdp);
+      if (c.srflx || c.relay || iceMoreMs <= 0) end(); else t2 = timers.setTimeout(end, iceMoreMs);
+    }, iceWaitMs);
     pc.onicegatheringstatechange = () => { if (pc.iceGatheringState === 'complete') end(); };
     pc.onicecandidate = (e) => { if (!e || !e.candidate) end(); };
   });
@@ -20704,13 +20741,21 @@ function createPeer({ RTC = globalThis.RTCPeerConnection, iceWaitMs = 2500, time
     },
     async answer(sdp) {
       pc.ondatachannel = (e) => { if (e && e.channel) attach(e.channel); };
+      theirs = String(sdp);
       await pc.setRemoteDescription({ type: 'offer', sdp: String(sdp) });
       await pc.setLocalDescription(await pc.createAnswer());
       await gathered();
       return sdpOf();
     },
     async finish(sdp) {
+      theirs = String(sdp);
       await pc.setRemoteDescription({ type: 'answer', sdp: String(sdp) });
+    },
+    /** Why the line did not open (linkWhy), read from the two descriptions. */
+    why() {
+      let mine = '';
+      try { mine = (pc.localDescription && pc.localDescription.sdp) || ''; } catch { mine = ''; }
+      return linkWhy(mine, theirs);
     },
     close: shut,
   };
@@ -20784,6 +20829,7 @@ function createCalls(o = {}) {
       check();
     });
   }
+  const whyOf = (peer) => { try { return typeof peer.why === 'function' ? String(peer.why() || 'noroute') : 'noroute'; } catch { return 'noroute'; } };
   function waitOpen(peer, ms) {
     return new Promise((resolve) => {
       if (peer.link.open) { resolve(true); return; }
@@ -20804,19 +20850,20 @@ function createCalls(o = {}) {
       const first = await waitFor(call, (b) => (b.y === 'acc' || b.y === 'no' ? b : undefined), CALL_WAIT_MS);
       if (call.cancelled) return end({ ok: false, reason: 'cancel' });
       if (!first) { send(to, { y: 'bye', m: call.m }); return end({ ok: false, reason: 'timeout' }); }
-      if (first.y === 'no') return end({ ok: false, reason: first.why === 'busy' ? 'busy' : first.why === 'nolink' ? 'nolink' : 'declined' });
+      if (first.y === 'no') return end(first.why === 'nolink' ? { ok: false, reason: 'nolink', why: 'peer' } : { ok: false, reason: first.why === 'busy' ? 'busy' : 'declined' });
       const peer = makePeer();
-      if (!peer) { send(to, { y: 'no', m: call.m, why: 'nolink' }); return end({ ok: false, reason: 'nolink' }); }
+      if (!peer) { send(to, { y: 'no', m: call.m, why: 'nolink' }); return end({ ok: false, reason: 'nolink', why: 'nortc' }); }
       call.peerObj = peer;
       let sdp = '';
       try { sdp = await peer.answer(first.sdp); } catch { sdp = ''; }
       if (call.cancelled) return end({ ok: false, reason: 'cancel' });
-      if (!sdp || !(await send(to, { y: 'ans', m: call.m, sdp }))) { send(to, { y: 'no', m: call.m, why: 'nolink' }); return end({ ok: false, reason: 'nolink' }); }
+      if (!sdp) { send(to, { y: 'no', m: call.m, why: 'nolink' }); return end({ ok: false, reason: 'nolink', why: 'rtc' }); }
+      if (!(await send(to, { y: 'ans', m: call.m, sdp }))) { send(to, { y: 'no', m: call.m, why: 'nolink' }); return end({ ok: false, reason: 'nolink', why: 'store' }); }
       const open = await waitOpen(peer, LINK_WAIT_MS);
       if (call.cancelled) return end({ ok: false, reason: 'cancel' });
-      if (!open) return end({ ok: false, reason: 'nolink' });
+      if (!open) return end({ ok: false, reason: 'nolink', why: whyOf(peer) });
       return end({ ok: true, link: peer.link, m: call.m });
-    })().catch(() => end({ ok: false, reason: 'nolink' }));
+    })().catch(() => end({ ok: false, reason: 'nolink', why: 'rtc' }));
     return {
       done,
       cancel() {
@@ -20856,18 +20903,20 @@ function createCalls(o = {}) {
           call.answered = true;
           try {
             const peer = makePeer();
-            if (!peer) { send(from, { y: 'no', m: body.m, why: 'nolink' }); return end({ ok: false, reason: 'nolink' }); }
+            if (!peer) { send(from, { y: 'no', m: body.m, why: 'nolink' }); return end({ ok: false, reason: 'nolink', why: 'nortc' }); }
             call.peerObj = peer;
             let sdp = '';
             try { sdp = await peer.offer(); } catch { sdp = ''; }
-            if (!sdp || !(await send(from, { y: 'acc', m: body.m, sdp }))) { send(from, { y: 'no', m: body.m, why: 'nolink' }); return end({ ok: false, reason: 'nolink' }); }
+            if (!sdp) { send(from, { y: 'no', m: body.m, why: 'nolink' }); return end({ ok: false, reason: 'nolink', why: 'rtc' }); }
+            if (!(await send(from, { y: 'acc', m: body.m, sdp }))) { send(from, { y: 'no', m: body.m, why: 'nolink' }); return end({ ok: false, reason: 'nolink', why: 'store' }); }
             const ans = await waitFor(call, (b) => (b.y === 'ans' || b.y === 'no' || b.y === 'bye' ? b : undefined), LINK_WAIT_MS);
-            if (!ans || ans.y !== 'ans') return end({ ok: false, reason: ans && ans.y === 'bye' ? 'cancel' : 'nolink' });
-            try { await peer.finish(ans.sdp); } catch { return end({ ok: false, reason: 'nolink' }); }
-            if (!(await waitOpen(peer, LINK_WAIT_MS))) return end({ ok: false, reason: 'nolink' });
+            // no answer at all: the caller's browser left or could not go on; a 'no': it could not make its end
+            if (!ans || ans.y !== 'ans') return end(ans && ans.y === 'bye' ? { ok: false, reason: 'cancel' } : { ok: false, reason: 'nolink', why: ans ? 'peer' : 'silent' });
+            try { await peer.finish(ans.sdp); } catch { return end({ ok: false, reason: 'nolink', why: 'rtc' }); }
+            if (!(await waitOpen(peer, LINK_WAIT_MS))) return end({ ok: false, reason: 'nolink', why: whyOf(peer) });
             return end({ ok: true, link: peer.link, m: body.m });
           } catch {
-            return end({ ok: false, reason: 'nolink' });
+            return end({ ok: false, reason: 'nolink', why: 'rtc' });
           }
         },
       };
@@ -21092,7 +21141,7 @@ function createPractice(o = {}) {
   };
 }
 
-return { LIVE_VERSION, ICE_SERVERS, SDP_MAX, CALL_WAIT_MS, LINK_WAIT_MS, LOST_MS, createPeer, cleanCall, createCalls, createSession, createPractice };
+return { LIVE_VERSION, ICE_SERVERS, SDP_MAX, CALL_WAIT_MS, LINK_WAIT_MS, LOST_MS, candidatesOf, linkWhy, createPeer, cleanCall, createCalls, createSession, createPractice };
 });
 
 // ---- ./live-sim.js ----
@@ -22929,7 +22978,7 @@ __def("./version.js", function () {
 'use strict';
 // version.js - written by tools/stamp-version.mjs; do not edit by hand. The version of the files in game/
 // (update.js compares it with version.json on the server).
-const VERSION = '69fb9a4a120d';
+const VERSION = '930af73e6ff4';
 
 return { VERSION };
 });
@@ -23144,6 +23193,26 @@ const FAIL_TEXT = {
   nolink: '두 브라우저를 직접 연결하지 못했어요',
 };
 
+/**
+ * Why the two browsers could not be connected, in the player's words, with a short code he can pass on
+ * (live-net.js linkWhy and the call's `why`; 2026-12-20, "상대와 연결하는 중이에요 뜨고 연결 안되는 문제").
+ */
+const WHY = {
+  nortc: ['A1', '이 기기의 앱이나 브라우저에서는 실시간 연결을 만들 수 없어요. 크롬 같은 브라우저에서 게임을 열어 다시 해 주세요.'],
+  rtc: ['A1', '이 기기의 앱이나 브라우저에서는 실시간 연결을 만들 수 없어요. 크롬 같은 브라우저에서 게임을 열어 다시 해 주세요.'],
+  nocand: ['A1', '이 기기의 앱이나 브라우저에서는 실시간 연결을 만들 수 없어요. 크롬 같은 브라우저에서 게임을 열어 다시 해 주세요.'],
+  peer: ['A2', '상대 기기에서 실시간 연결을 만들지 못했어요. 상대가 크롬 같은 브라우저에서 게임을 열면 될 수 있어요.'],
+  peercand: ['A2', '상대 기기에서 실시간 연결을 만들지 못했어요. 상대가 크롬 같은 브라우저에서 게임을 열면 될 수 있어요.'],
+  nostun: ['N1', '한쪽 네트워크가 연결에 필요한 서버를 막고 있어요. 두 사람이 같은 와이파이를 쓰면 될 수 있어요.'],
+  noroute: ['N2', '두 네트워크 사이에 직접 이을 길이 없어요. 학교나 회사 와이파이, 모바일 데이터에서 자주 그래요. 두 사람이 같은 와이파이를 쓰면 될 수 있어요.'],
+  store: ['S1', '연결 신호를 보내지 못했어요. 잠시 뒤에 다시 해 주세요.'],
+  silent: ['S2', '상대 쪽에서 연결 신호가 오지 않았어요. 다시 신청해 주세요.'],
+};
+function linkFailText(why) {
+  const w = WHY[why] || WHY.noroute;
+  return { code: w[0], text: w[1] };
+}
+
 const FRIENDLY_FAIL = { declined: '친구가 친선 경기를 거절했어요', busy: '친구가 지금은 친선 경기를 받을 수 없어요' };
 
 function startLive(app) {
@@ -23185,7 +23254,17 @@ async function incoming(app, inv) {
   if (yes !== true) { inv.decline(''); return; }
   app.toast('상대와 연결하는 중이에요', { kind: 'info', icon: 'info' });
   const r = await inv.accept();
-  if (!r.ok) { app.toast(r.reason === 'cancel' ? `${name} 님이 신청을 취소했어요` : FAIL_TEXT.nolink, { kind: 'bad' }); return; }
+  if (!r.ok) {
+    if (r.reason === 'cancel') { app.toast(`${name} 님이 신청을 취소했어요`, { kind: 'bad' }); return; }
+    // it stays on the screen until it is read: the reason tells what to try next
+    const w = linkFailText(r.why);
+    app.dialog({
+      title: '연결하지 못했어요',
+      body: `<p class="dlg-text">${esc(w.text)}</p><p class="dlg-text">${esc(`오류 코드 ${w.code}`)}</p>`,
+      actions: [{ label: '확인', kind: 'primary', value: true }],
+    });
+    return;
+  }
   app.go('live', { link: r.link, role: 'guest', at: G.BESTXI_AT, rival: { uid: inv.from, name, power: inv.pw }, friendly });
 }
 
@@ -23197,7 +23276,7 @@ async function incoming(app, inv) {
  */
 async function inviteDuel(app, { rival, at, friendly = false }) {
   // a browser without WebRTC cannot open the line at all: no need to ask anybody
-  if (typeof globalThis.RTCPeerConnection !== 'function') return { ok: false, reason: 'nolink' };
+  if (typeof globalThis.RTCPeerConnection !== 'function') return { ok: false, reason: 'nolink', why: 'nortc' };
   if (!calls) startLive(app);
   const mine = friendly ? G.practiceTeam(app.save, at) : G.liveDuelTeam(app.save, at);
   if (!mine.ok) { app.toast(mine.reason, { kind: 'bad' }); return { ok: false, reason: 'team' }; }
@@ -23216,7 +23295,7 @@ async function inviteDuel(app, { rival, at, friendly = false }) {
   if (!r.ok) {
     const told = friendly ? r.reason === 'declined' || r.reason === 'busy' : r.reason !== 'cancel' && r.reason !== 'nolink';
     if (told) { try { app.sfx('error'); } catch (err) { /* no sound */ } app.toast((friendly ? FRIENDLY_FAIL[r.reason] : '') || FAIL_TEXT[r.reason] || FAIL_TEXT.nolink, { kind: 'bad' }); }
-    return { ok: false, reason: r.reason };
+    return { ok: false, reason: r.reason, why: r.why || '' };
   }
   app.go('live', { link: r.link, role: 'host', at, rival: { uid: rival.uid, name: rival.name, power: rival.power }, friendly });
   return { ok: true };
@@ -23945,7 +24024,7 @@ function resetLive() {
   if (screen) { try { screen.destroy(); } catch (err) { /* ignore */ } screen = null; }
 }
 
-return { startLive, inviteDuel, pitchSVG, HOLD_MS, CHARGE_MS, liveView, resetLive };
+return { linkFailText, startLive, inviteDuel, pitchSVG, HOLD_MS, CHARGE_MS, liveView, resetLive };
 });
 
 // ---- ./highlight.js ----
@@ -31506,7 +31585,7 @@ const { onlineState } = __req("./profile.js");
 const { esc, fmt, coinHTML, miniCardHTML } = __req("./components.js");
 const { emblemSVG, icon, leagueBadgeSVG, stadiumArtSVG, goalSceneSVG, GOAL_GEOM, packArtSVG } = __req("./art.js");
 const { buildScenes, mountHighlight } = __req("./highlight.js");
-const { inviteDuel } = __req("./live.js");
+const { inviteDuel, linkFailText } = __req("./live.js");
 
 const TABS = [
   { id: 'stadium', name: '경기장' },
@@ -32261,9 +32340,10 @@ class Screen {
       if (live.reason !== 'nolink') { if (!this.res) this.draw(); return; }
       // no direct line between the two browsers (a network that does not let one through): the match can still
       // be played the old way, by the game itself against the rival's 베스트 XI
+      const w = linkFailText(live.why);
       const auto = await app.confirm({
         title: '직접 연결하지 못했어요',
-        text: '두 브라우저를 바로 잇는 길이 없어서 직접 조작하는 경기는 할 수 없어요. 대신 자동으로 진행되는 경기로 대전할까요? 보상과 트로피는 같아요.',
+        text: `${w.text} (오류 코드 ${w.code}) 대신 자동으로 진행되는 경기로 대전할까요? 보상과 트로피는 같아요.`,
         ok: '자동 경기로 대전', cancel: '그만두기',
       });
       if (!auto || !this.root.isConnected || this.dead) return;
@@ -32335,7 +32415,7 @@ class Screen {
         if (live.ok || !this.root.isConnected || this.dead) return;
         // he said no, I took it back, or my team cannot play: that is the end of it
         if (live.reason === 'declined' || live.reason === 'busy' || live.reason === 'cancel' || live.reason === 'team') return;
-        app.toast(live.reason === 'timeout' ? '친구가 응답하지 않아서 자동 경기로 진행해요' : '친구와 직접 연결하지 못해서 자동 경기로 진행해요', { kind: 'info', icon: 'info' });
+        app.toast(live.reason === 'timeout' ? '친구가 응답하지 않아서 자동 경기로 진행해요' : live.reason === 'nolink' ? `친구와 직접 연결하지 못해서 자동 경기로 진행해요 (오류 코드 ${linkFailText(live.why).code})` : '친구와 직접 연결하지 못해서 자동 경기로 진행해요', { kind: 'info', icon: 'info' });
       }
       const res = G.playFriendly(app.save, cur.at, { uid, name: friendLabel(app.save, uid), xi: p.xi }, Math.random);
       if (!res.ok) { this.sfx('error'); app.toast(res.reason, { kind: 'bad' }); return; }

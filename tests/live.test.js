@@ -5,7 +5,7 @@ import { createMatch, step, snapOf, readSnap, mixSnap, liveTeam, liveResult, min
 import { PLAYSTYLES, STYLE_IDS, BY_PERSON, STYLES_MAX, stylesOf, cleanStyles, styleInfo, stylesOfCard, styleLogoSVG, styleLogosHTML } from '../game/playstyle.js';
 import { cardHTML } from '../game/components.js';
 import { buildDB } from '../game/data.js';
-import { createPeer, createCalls, createSession, cleanCall, SDP_MAX, CALL_WAIT_MS, LOST_MS } from '../game/live-net.js';
+import { createPeer, createCalls, createSession, cleanCall, candidatesOf, linkWhy, ICE_SERVERS, SDP_MAX, CALL_WAIT_MS, LINK_WAIT_MS, LOST_MS } from '../game/live-net.js';
 
 let passed = 0, failed = 0;
 async function test(name, fn) {
@@ -421,8 +421,74 @@ await test('a call: declined, unanswered, taken back, busy, and a browser withou
   await timers.advance(50);
   const acc = inv.accept();
   await timers.advance(50);
-  assert.deepEqual(await acc, { ok: false, reason: 'nolink' });
-  assert.deepEqual(await r.done, { ok: false, reason: 'nolink' });
+  assert.deepEqual(await acc, { ok: false, reason: 'nolink', why: 'nortc' }, 'this browser has no WebRTC');
+  assert.deepEqual(await r.done, { ok: false, reason: 'nolink', why: 'peer' }, 'the caller hears that the other end could not');
+});
+
+/* why a line did not open (2026-12-20, the user's "상대와 연결하는 중이에요 뜨고 연결 안되는 문제") */
+const CAND = {
+  host: 'a=candidate:1 1 udp 2122260223 0f3c.local 50001 typ host generation 0',
+  srflx: 'a=candidate:2 1 udp 1686052607 203.0.113.7 50002 typ srflx raddr 0.0.0.0 rport 0 generation 0',
+};
+const sdpWith = (id, ...kinds) => `v=0:${id}:\r\n${kinds.map((k) => CAND[k]).join('\r\n')}\r\n`;
+
+await test('a failed line says why: no way out here, none there, no STUN answer, or no way through', () => {
+  assert.deepEqual(candidatesOf(sdpWith('x', 'host', 'srflx', 'host')), { host: 2, srflx: 1, relay: 0, n: 3 });
+  assert.deepEqual(candidatesOf(null), { host: 0, srflx: 0, relay: 0, n: 0 });
+  assert.equal(linkWhy(sdpWith('a'), sdpWith('b', 'host', 'srflx')), 'nocand');
+  assert.equal(linkWhy(sdpWith('a', 'host', 'srflx'), sdpWith('b')), 'peercand');
+  assert.equal(linkWhy(sdpWith('a', 'host'), sdpWith('b', 'host', 'srflx')), 'nostun');
+  assert.equal(linkWhy(sdpWith('a', 'host', 'srflx'), sdpWith('b', 'host')), 'nostun');
+  assert.equal(linkWhy(sdpWith('a', 'host', 'srflx'), sdpWith('b', 'host', 'srflx')), 'noroute');
+  assert.ok(ICE_SERVERS.length >= 2 && ICE_SERVERS.every((x) => [].concat(x.urls).every((u) => /^stun:/.test(u))), 'STUN only: no relay of somebody else is used');
+});
+
+/* a pair of browsers whose descriptions name the given ways and whose channel never opens */
+function deafRTC(kindsOf, { slow = false } = {}) {
+  const byId = new Map();
+  let seq = 0;
+  return class DeafPC {
+    constructor() { this.id = `pc${++seq}`; byId.set(this.id, this); this.iceGatheringState = 'new'; this.connectionState = 'new'; this.localDescription = null; }
+    createDataChannel() { return { send() {}, close() {} }; }
+    async createOffer() { return { type: 'offer', sdp: sdpWith(this.id, ...kindsOf('offer')) }; }
+    async createAnswer() { return { type: 'answer', sdp: sdpWith(this.id, ...kindsOf('answer')) }; }
+    async setLocalDescription(d) { this.localDescription = d; this.iceGatheringState = slow ? 'gathering' : 'complete'; }
+    async setRemoteDescription(d) { if (!byId.get(String(d.sdp).split(':')[1])) throw new Error('unknown peer'); }
+    close() { this.connectionState = 'closed'; }
+  };
+}
+
+await test('a call whose line never opens ends as nolink with the reason on both ends', async () => {
+  for (const [kinds, why] of [[() => ['host', 'srflx'], 'noroute'], [() => ['host'], 'nostun'], [(t) => (t === 'offer' ? [] : ['host', 'srflx']), null]]) {
+    const timers = fakeTimers();
+    const { A, B } = twoCallers(timers, { rtc: deafRTC(kinds) });
+    let seen = null;
+    B.onInvite = (inv) => { seen = inv; };
+    const call = A.invite('B', {});
+    await timers.advance(50);
+    const acc = seen.accept();
+    await timers.advance(LINK_WAIT_MS + 2000, 250);
+    const [ra, rb] = await Promise.all([call.done, acc]);
+    assert.equal(ra.reason, 'nolink'); assert.equal(rb.reason, 'nolink');
+    if (why) { assert.equal(ra.why, why); assert.equal(rb.why, why); }
+    else { assert.equal(rb.why, 'nocand', 'the asked browser found no way out'); assert.equal(ra.why, 'peercand', 'the caller sees that the other found none'); }
+    assert.ok(!A.busy() && !B.busy());
+  }
+});
+
+await test('the description waits a little longer for a public address before it goes out without one', async () => {
+  const timed = async (kinds) => {
+    const timers = fakeTimers();
+    const peer = createPeer({ RTC: deafRTC(() => kinds, { slow: true }), timers });
+    let at = -1; const t0 = timers.now();
+    peer.offer().then(() => { at = timers.now() - t0; });
+    await timers.advance(8000, 100);
+    return at;
+  };
+  const withPublic = await timed(['host', 'srflx']);
+  const without = await timed(['host']);
+  assert.ok(withPublic >= 2400 && withPublic <= 2700, `sent after the first wait when a public address is known (${withPublic})`);
+  assert.ok(without >= 4900 && without <= 5300, `and after the longer wait when none came (${without})`);
 });
 
 function twoSessions(timers, { seed = 11 } = {}) {

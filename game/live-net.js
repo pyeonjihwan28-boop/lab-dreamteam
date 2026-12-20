@@ -29,7 +29,11 @@ import { createMatch, step, snapOf, readSnap, liveTeam, cleanLabel, TICK_HZ, SHO
 
 /** The two browsers must speak the same version (2: centimetres and headings in the picture; 3: own goals, new events). */
 export const LIVE_VERSION = 8;
-export const ICE_SERVERS = Object.freeze([Object.freeze({ urls: 'stun:stun.l.google.com:19302' })]);
+// more than one public STUN server (2026-12-20, "연결 안되는 문제"): a network that cannot reach one may reach another
+export const ICE_SERVERS = Object.freeze([
+  Object.freeze({ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }),
+  Object.freeze({ urls: 'stun:stun.cloudflare.com:3478' }),
+]);
 export const SDP_MAX = 12000;
 export const CALL_WAIT_MS = 25000;   // how long an invitation waits for its answer
 export const LINK_WAIT_MS = 20000;   // how long the channel may take to open
@@ -44,6 +48,32 @@ const realTimers = () => ({
 
 /* ------------------------------------------------------------------ the channel */
 
+/** How many ways to a browser its description names, by kind: { host, srflx, relay, n }. */
+export function candidatesOf(sdp) {
+  const out = { host: 0, srflx: 0, relay: 0, n: 0 };
+  const re = /^a=candidate:.* typ (host|srflx|prflx|relay)\b/gm;
+  let m = null;
+  while ((m = re.exec(typeof sdp === 'string' ? sdp : ''))) { out[m[1] === 'prflx' ? 'srflx' : m[1]] += 1; out.n += 1; }
+  return out;
+}
+
+/**
+ * Why a line did not open, from the two descriptions (for the words the player reads and for finding the cause):
+ *   'nocand'   this browser found no way out at all (WebRTC is closed here: an app, a setting, a network)
+ *   'peercand' the other browser found none
+ *   'nostun'   one of the two never reached a STUN server: it only has addresses of its own network, so the two
+ *              meet only on the same network
+ *   'noroute'  both know their public address and still no way through (strict networks, mobile data: needs a relay)
+ */
+export function linkWhy(mine, theirs) {
+  const a = candidatesOf(mine), b = candidatesOf(theirs);
+  if (!a.n) return 'nocand';
+  if (!b.n) return 'peercand';
+  if (!a.srflx && !a.relay) return 'nostun';
+  if (!b.srflx && !b.relay) return 'nostun';
+  return 'noroute';
+}
+
 /**
  * One end of a WebRTC data channel, or null where the browser has none.
  *   offer()        -> Promise<sdp>     makes the channel and this end's offer (the guest)
@@ -52,12 +82,13 @@ const realTimers = () => ({
  *   link           { send(text) -> bool, close(), open (bool), onopen, onmessage(text), onclose }
  * Candidates are not trickled: each description is sent once, after the browser has had `iceWaitMs` to gather.
  */
-export function createPeer({ RTC = globalThis.RTCPeerConnection, iceWaitMs = 2500, timers = realTimers() } = {}) {
+export function createPeer({ RTC = globalThis.RTCPeerConnection, iceWaitMs = 2500, iceMoreMs = 2500, timers = realTimers() } = {}) {
   if (typeof RTC !== 'function') return null;
   let pc = null;
   try { pc = new RTC({ iceServers: ICE_SERVERS.map((s) => ({ ...s })) }); } catch { return null; }
   let ch = null;
   let closed = false;
+  let theirs = '';   // the other end's description, kept for why()
   const link = {
     open: false, onopen: noop, onmessage: noop, onclose: noop,
     send(text) {
@@ -86,8 +117,14 @@ export function createPeer({ RTC = globalThis.RTCPeerConnection, iceWaitMs = 250
   const gathered = () => new Promise((resolve) => {
     if (pc.iceGatheringState === 'complete') { resolve(); return; }
     let done = false;
-    const end = () => { if (done) return; done = true; timers.clearTimeout(t); resolve(); };
-    const t = timers.setTimeout(end, iceWaitMs);
+    let t2 = 0;
+    const end = () => { if (done) return; done = true; timers.clearTimeout(t); timers.clearTimeout(t2); resolve(); };
+    // after iceWaitMs the description goes out as it is, unless no public address has come yet: a slow STUN answer
+    // gets iceMoreMs more, because without it the two only meet on the same network
+    const t = timers.setTimeout(() => {
+      const c = candidatesOf(pc.localDescription && pc.localDescription.sdp);
+      if (c.srflx || c.relay || iceMoreMs <= 0) end(); else t2 = timers.setTimeout(end, iceMoreMs);
+    }, iceWaitMs);
     pc.onicegatheringstatechange = () => { if (pc.iceGatheringState === 'complete') end(); };
     pc.onicecandidate = (e) => { if (!e || !e.candidate) end(); };
   });
@@ -106,13 +143,21 @@ export function createPeer({ RTC = globalThis.RTCPeerConnection, iceWaitMs = 250
     },
     async answer(sdp) {
       pc.ondatachannel = (e) => { if (e && e.channel) attach(e.channel); };
+      theirs = String(sdp);
       await pc.setRemoteDescription({ type: 'offer', sdp: String(sdp) });
       await pc.setLocalDescription(await pc.createAnswer());
       await gathered();
       return sdpOf();
     },
     async finish(sdp) {
+      theirs = String(sdp);
       await pc.setRemoteDescription({ type: 'answer', sdp: String(sdp) });
+    },
+    /** Why the line did not open (linkWhy), read from the two descriptions. */
+    why() {
+      let mine = '';
+      try { mine = (pc.localDescription && pc.localDescription.sdp) || ''; } catch { mine = ''; }
+      return linkWhy(mine, theirs);
     },
     close: shut,
   };
@@ -186,6 +231,7 @@ export function createCalls(o = {}) {
       check();
     });
   }
+  const whyOf = (peer) => { try { return typeof peer.why === 'function' ? String(peer.why() || 'noroute') : 'noroute'; } catch { return 'noroute'; } };
   function waitOpen(peer, ms) {
     return new Promise((resolve) => {
       if (peer.link.open) { resolve(true); return; }
@@ -206,19 +252,20 @@ export function createCalls(o = {}) {
       const first = await waitFor(call, (b) => (b.y === 'acc' || b.y === 'no' ? b : undefined), CALL_WAIT_MS);
       if (call.cancelled) return end({ ok: false, reason: 'cancel' });
       if (!first) { send(to, { y: 'bye', m: call.m }); return end({ ok: false, reason: 'timeout' }); }
-      if (first.y === 'no') return end({ ok: false, reason: first.why === 'busy' ? 'busy' : first.why === 'nolink' ? 'nolink' : 'declined' });
+      if (first.y === 'no') return end(first.why === 'nolink' ? { ok: false, reason: 'nolink', why: 'peer' } : { ok: false, reason: first.why === 'busy' ? 'busy' : 'declined' });
       const peer = makePeer();
-      if (!peer) { send(to, { y: 'no', m: call.m, why: 'nolink' }); return end({ ok: false, reason: 'nolink' }); }
+      if (!peer) { send(to, { y: 'no', m: call.m, why: 'nolink' }); return end({ ok: false, reason: 'nolink', why: 'nortc' }); }
       call.peerObj = peer;
       let sdp = '';
       try { sdp = await peer.answer(first.sdp); } catch { sdp = ''; }
       if (call.cancelled) return end({ ok: false, reason: 'cancel' });
-      if (!sdp || !(await send(to, { y: 'ans', m: call.m, sdp }))) { send(to, { y: 'no', m: call.m, why: 'nolink' }); return end({ ok: false, reason: 'nolink' }); }
+      if (!sdp) { send(to, { y: 'no', m: call.m, why: 'nolink' }); return end({ ok: false, reason: 'nolink', why: 'rtc' }); }
+      if (!(await send(to, { y: 'ans', m: call.m, sdp }))) { send(to, { y: 'no', m: call.m, why: 'nolink' }); return end({ ok: false, reason: 'nolink', why: 'store' }); }
       const open = await waitOpen(peer, LINK_WAIT_MS);
       if (call.cancelled) return end({ ok: false, reason: 'cancel' });
-      if (!open) return end({ ok: false, reason: 'nolink' });
+      if (!open) return end({ ok: false, reason: 'nolink', why: whyOf(peer) });
       return end({ ok: true, link: peer.link, m: call.m });
-    })().catch(() => end({ ok: false, reason: 'nolink' }));
+    })().catch(() => end({ ok: false, reason: 'nolink', why: 'rtc' }));
     return {
       done,
       cancel() {
@@ -258,18 +305,20 @@ export function createCalls(o = {}) {
           call.answered = true;
           try {
             const peer = makePeer();
-            if (!peer) { send(from, { y: 'no', m: body.m, why: 'nolink' }); return end({ ok: false, reason: 'nolink' }); }
+            if (!peer) { send(from, { y: 'no', m: body.m, why: 'nolink' }); return end({ ok: false, reason: 'nolink', why: 'nortc' }); }
             call.peerObj = peer;
             let sdp = '';
             try { sdp = await peer.offer(); } catch { sdp = ''; }
-            if (!sdp || !(await send(from, { y: 'acc', m: body.m, sdp }))) { send(from, { y: 'no', m: body.m, why: 'nolink' }); return end({ ok: false, reason: 'nolink' }); }
+            if (!sdp) { send(from, { y: 'no', m: body.m, why: 'nolink' }); return end({ ok: false, reason: 'nolink', why: 'rtc' }); }
+            if (!(await send(from, { y: 'acc', m: body.m, sdp }))) { send(from, { y: 'no', m: body.m, why: 'nolink' }); return end({ ok: false, reason: 'nolink', why: 'store' }); }
             const ans = await waitFor(call, (b) => (b.y === 'ans' || b.y === 'no' || b.y === 'bye' ? b : undefined), LINK_WAIT_MS);
-            if (!ans || ans.y !== 'ans') return end({ ok: false, reason: ans && ans.y === 'bye' ? 'cancel' : 'nolink' });
-            try { await peer.finish(ans.sdp); } catch { return end({ ok: false, reason: 'nolink' }); }
-            if (!(await waitOpen(peer, LINK_WAIT_MS))) return end({ ok: false, reason: 'nolink' });
+            // no answer at all: the caller's browser left or could not go on; a 'no': it could not make its end
+            if (!ans || ans.y !== 'ans') return end(ans && ans.y === 'bye' ? { ok: false, reason: 'cancel' } : { ok: false, reason: 'nolink', why: ans ? 'peer' : 'silent' });
+            try { await peer.finish(ans.sdp); } catch { return end({ ok: false, reason: 'nolink', why: 'rtc' }); }
+            if (!(await waitOpen(peer, LINK_WAIT_MS))) return end({ ok: false, reason: 'nolink', why: whyOf(peer) });
             return end({ ok: true, link: peer.link, m: body.m });
           } catch {
-            return end({ ok: false, reason: 'nolink' });
+            return end({ ok: false, reason: 'nolink', why: 'rtc' });
           }
         },
       };

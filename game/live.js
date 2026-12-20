@@ -55,6 +55,26 @@ const FAIL_TEXT = {
   nolink: '두 브라우저를 직접 연결하지 못했어요',
 };
 
+/**
+ * Why the two browsers could not be connected, in the player's words, with a short code he can pass on
+ * (live-net.js linkWhy and the call's `why`; 2026-12-20, "상대와 연결하는 중이에요 뜨고 연결 안되는 문제").
+ */
+const WHY = {
+  nortc: ['A1', '이 기기의 앱이나 브라우저에서는 실시간 연결을 만들 수 없어요. 크롬 같은 브라우저에서 게임을 열어 다시 해 주세요.'],
+  rtc: ['A1', '이 기기의 앱이나 브라우저에서는 실시간 연결을 만들 수 없어요. 크롬 같은 브라우저에서 게임을 열어 다시 해 주세요.'],
+  nocand: ['A1', '이 기기의 앱이나 브라우저에서는 실시간 연결을 만들 수 없어요. 크롬 같은 브라우저에서 게임을 열어 다시 해 주세요.'],
+  peer: ['A2', '상대 기기에서 실시간 연결을 만들지 못했어요. 상대가 크롬 같은 브라우저에서 게임을 열면 될 수 있어요.'],
+  peercand: ['A2', '상대 기기에서 실시간 연결을 만들지 못했어요. 상대가 크롬 같은 브라우저에서 게임을 열면 될 수 있어요.'],
+  nostun: ['N1', '한쪽 네트워크가 연결에 필요한 서버를 막고 있어요. 두 사람이 같은 와이파이를 쓰면 될 수 있어요.'],
+  noroute: ['N2', '두 네트워크 사이에 직접 이을 길이 없어요. 학교나 회사 와이파이, 모바일 데이터에서 자주 그래요. 두 사람이 같은 와이파이를 쓰면 될 수 있어요.'],
+  store: ['S1', '연결 신호를 보내지 못했어요. 잠시 뒤에 다시 해 주세요.'],
+  silent: ['S2', '상대 쪽에서 연결 신호가 오지 않았어요. 다시 신청해 주세요.'],
+};
+export function linkFailText(why) {
+  const w = WHY[why] || WHY.noroute;
+  return { code: w[0], text: w[1] };
+}
+
 const FRIENDLY_FAIL = { declined: '친구가 친선 경기를 거절했어요', busy: '친구가 지금은 친선 경기를 받을 수 없어요' };
 
 export function startLive(app) {
@@ -96,7 +116,17 @@ async function incoming(app, inv) {
   if (yes !== true) { inv.decline(''); return; }
   app.toast('상대와 연결하는 중이에요', { kind: 'info', icon: 'info' });
   const r = await inv.accept();
-  if (!r.ok) { app.toast(r.reason === 'cancel' ? `${name} 님이 신청을 취소했어요` : FAIL_TEXT.nolink, { kind: 'bad' }); return; }
+  if (!r.ok) {
+    if (r.reason === 'cancel') { app.toast(`${name} 님이 신청을 취소했어요`, { kind: 'bad' }); return; }
+    // it stays on the screen until it is read: the reason tells what to try next
+    const w = linkFailText(r.why);
+    app.dialog({
+      title: '연결하지 못했어요',
+      body: `<p class="dlg-text">${esc(w.text)}</p><p class="dlg-text">${esc(`오류 코드 ${w.code}`)}</p>`,
+      actions: [{ label: '확인', kind: 'primary', value: true }],
+    });
+    return;
+  }
   app.go('live', { link: r.link, role: 'guest', at: G.BESTXI_AT, rival: { uid: inv.from, name, power: inv.pw }, friendly });
 }
 
@@ -108,7 +138,7 @@ async function incoming(app, inv) {
  */
 export async function inviteDuel(app, { rival, at, friendly = false }) {
   // a browser without WebRTC cannot open the line at all: no need to ask anybody
-  if (typeof globalThis.RTCPeerConnection !== 'function') return { ok: false, reason: 'nolink' };
+  if (typeof globalThis.RTCPeerConnection !== 'function') return { ok: false, reason: 'nolink', why: 'nortc' };
   if (!calls) startLive(app);
   const mine = friendly ? G.practiceTeam(app.save, at) : G.liveDuelTeam(app.save, at);
   if (!mine.ok) { app.toast(mine.reason, { kind: 'bad' }); return { ok: false, reason: 'team' }; }
@@ -127,7 +157,7 @@ export async function inviteDuel(app, { rival, at, friendly = false }) {
   if (!r.ok) {
     const told = friendly ? r.reason === 'declined' || r.reason === 'busy' : r.reason !== 'cancel' && r.reason !== 'nolink';
     if (told) { try { app.sfx('error'); } catch (err) { /* no sound */ } app.toast((friendly ? FRIENDLY_FAIL[r.reason] : '') || FAIL_TEXT[r.reason] || FAIL_TEXT.nolink, { kind: 'bad' }); }
-    return { ok: false, reason: r.reason };
+    return { ok: false, reason: r.reason, why: r.why || '' };
   }
   app.go('live', { link: r.link, role: 'host', at, rival: { uid: rival.uid, name: rival.name, power: rival.power }, friendly });
   return { ok: true };

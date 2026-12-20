@@ -1015,6 +1015,7 @@ check('온라인 대전, 온라인 토너먼트와 친선 경기: the lobby tile
     const dlg = [...t.d.querySelectorAll('dialog[open]')].pop();
     assert.ok(dlg, 'offers the automatic match');
     assert.match(dlg.textContent, /직접 연결하지 못했어요/);
+    assert.match(dlg.textContent, /오류 코드 A1/, 'the reason: this browser cannot make the line');
     assert.match(dlg.textContent, /자동/);
   }
   await t.dialogOk(); await sleep(300);
@@ -1334,7 +1335,7 @@ check('직접 조작 온라인 대전: an invitation is declined, then accepted;
   const P = await import(join(ROOT, 'game/profile.js'));
   const fake = createFakeDb({ start: Date.now() });
   // a pair of fake RTCPeerConnections that find each other through the sdp text (jsdom has no WebRTC)
-  const pcs = new Map(); let pcSeq = 0;
+  const pcs = new Map(); let pcSeq = 0; let deaf = false;   // deaf: the answer arrives and the channel never opens
   class FakePC {
     constructor() { this.id = `pc${++pcSeq}`; pcs.set(this.id, this); this.iceGatheringState = 'new'; this.connectionState = 'new'; this.localDescription = null; this.ch = null; this.dead = false; }
     mk() { return { send: (text) => { const o = this.remote; setTimeout(() => { if (!o.dead && o.ch && o.ch.onmessage) o.ch.onmessage({ data: text }); }, 1); }, close: () => { if (this.dead) return; this.dead = true; const o = this.remote; setTimeout(() => { if (o && !o.dead && o.ch && o.ch.onclose) { o.dead = true; o.ch.onclose(); } }, 1); } }; }
@@ -1345,7 +1346,7 @@ check('직접 조작 온라인 대전: an invitation is declined, then accepted;
     async setRemoteDescription(x) {
       this.remote = pcs.get(String(x.sdp).split(':')[1]);
       if (x.type === 'offer') { this.ch = this.mk(); setTimeout(() => this.ondatachannel && this.ondatachannel({ channel: this.ch }), 1); }
-      else setTimeout(() => { this.remote.ch.onopen && this.remote.ch.onopen(); this.ch.onopen && this.ch.onopen(); }, 3);
+      else if (!deaf) setTimeout(() => { this.remote.ch.onopen && this.remote.ch.onopen(); this.ch.onopen && this.ch.onopen(); }, 3);
     }
     close() { this.connectionState = 'closed'; }
   }
@@ -1511,6 +1512,27 @@ check('직접 조작 온라인 대전: an invitation is declined, then accepted;
     assert.equal(a.view(), 'friends', 'back to the friends');
     b.click('#lv-end [data-act="back"]'); await sleep(300);
     assert.equal(b.view(), 'friends');
+  }
+
+  // 5. the two browsers find no way to each other (2026-12-20, "상대와 연결하는 중이에요 뜨고 연결 안되는 문제"): after the
+  //    wait both are told why, with a code, in a dialog that stays; the caller is offered the automatic match
+  deaf = true;
+  {
+    const n0 = a.stored().league.log.length;
+    await ask();
+    await b.dialogOk();
+    await until(() => openDlg(b) && /연결하지 못했어요/.test(openDlg(b).textContent), 30000, 'the asked browser is told that the line did not open');
+    assert.match(openDlg(b).textContent, /오류 코드 [ANS]\d/);
+    noBad(openDlg(b).textContent, 'link failure B');
+    await until(() => openDlg(a) && /직접 연결하지 못했어요/.test(openDlg(a).textContent), 30000, 'the caller is told too');
+    assert.match(openDlg(a).textContent, /오류 코드 [ANS]\d/);
+    assert.match(openDlg(a).textContent, /자동으로 진행되는 경기로 대전할까요/);
+    noBad(openDlg(a).textContent, 'link failure A');
+    openDlg(a).querySelector('.dlg-actions .btn-ghost').dispatchEvent(new a.w.MouseEvent('click', { bubbles: true }));
+    await b.dialogOk(); await sleep(200);
+    assert.equal(a.view(), 'stadium'); assert.notEqual(b.view(), 'live');
+    assert.equal(a.stored().league.log.length, n0, 'nothing was played or charged');
+    assert.equal(a.stored().league.dl, null);
   }
   assert.deepEqual(a.errors, []);
   assert.deepEqual(b.errors, []);
