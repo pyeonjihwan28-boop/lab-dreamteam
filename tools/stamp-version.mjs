@@ -16,10 +16,12 @@ const STAMPS = ['version.js', 'version.json'];
 const NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/;
 // sound and video the owner adds (bgm.mp3) are not part of the stamp: a song is not fetched again with every update
 const MEDIA_RE = /\.(mp3|m4a|aac|ogg|oga|opus|wav|flac|mp4|webm|mov)$/i;
+// the list of those songs (tools/make-playlist.mjs) is not part of it either: the game reads it fresh at every start
+const LISTS = ['playlist.json'];
 
 /** { v, files } of a game directory: files = every plain file (the stamp files left out of the hash, version.js listed). */
 export function computeVersion(dir) {
-  const names = readdirSync(dir).filter((n) => statSync(join(dir, n)).isFile() && NAME_RE.test(n) && !MEDIA_RE.test(n)).sort();
+  const names = readdirSync(dir).filter((n) => statSync(join(dir, n)).isFile() && NAME_RE.test(n) && !MEDIA_RE.test(n) && !LISTS.includes(n)).sort();
   const h = createHash('sha256');
   for (const n of names) {
     if (STAMPS.includes(n)) continue;

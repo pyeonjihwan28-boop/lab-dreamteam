@@ -743,6 +743,26 @@ dialog.dlg::backdrop { background: rgba(4, 5, 4, .74); }
 .set .switch small { font-size: 13px; font-weight: 400; color: var(--muted); }
 .set-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; min-height: 32px; }
 .set-k { font-weight: 800; }
+.set-song { flex: 1 1 160px; min-width: 0; color: var(--ink); font-size: 14px; text-align: right; overflow-wrap: anywhere; }
+.set-song-btns { justify-content: flex-start; gap: 8px; }
+/* 지금 나오는 노래 (app.js showTrack): a small tag at the lower left for a few seconds as a song starts */
+.bgm-now {
+  position: fixed; left: 16px; bottom: 16px; z-index: 2900;
+  display: flex; align-items: center; gap: 10px;
+  max-width: min(320px, calc(100% - 32px)); padding: 10px 14px 10px 12px;
+  border-radius: 12px; background: #1f1f1f; color: var(--paper);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .5), inset 3px 0 0 var(--green);
+  pointer-events: none; opacity: 0; visibility: hidden; translate: 0 10px;
+  transition: opacity .3s ease, translate .3s ease, visibility 0s linear .3s;
+}
+.bgm-now.is-on { opacity: 1; visibility: visible; translate: 0 0; transition-delay: 0s; }
+.bgm-now > svg { flex: none; color: var(--green); }
+.bgm-now-t { display: grid; min-width: 0; }
+.bgm-now-t small { color: var(--muted); font: 700 13px/1.2 var(--f-label); }
+.bgm-now-t b { overflow: hidden; font: 800 15px/1.3 var(--f-body); text-overflow: ellipsis; white-space: nowrap; }
+.bgm-now-t i { overflow: hidden; color: var(--ink); font: 400 13px/1.3 var(--f-body); font-style: normal; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 560px) { .bgm-now { bottom: 76px; } }
+@media (prefers-reduced-motion: reduce) { .bgm-now { translate: none; transition: none; } }
 .set-status { display: inline-flex; align-items: center; gap: 8px; font-weight: 800; }
 .set-status.is-cloud { color: var(--green); }
 .set-status.is-local .dot { background: var(--gold); }
@@ -8810,8 +8830,32 @@ function commit() {
 // 계정: what others see of this account (profile.js) follows the save. A change is written a few seconds after
 // the last commit (one write for a burst of commits); profiles.publish itself skips a document that did not
 // change and keeps writes at least 15 s apart ('wait': asked again then).
-// 배경음 (bgm.js): the owner's bgm.mp3 beside the game, when there is one
+// 배경음 (bgm.js): the owner's songs beside the game (bgm.mp3, music/), when there are any
 let bgm = null;
+
+// 지금 나오는 노래: with two or more songs, each one is named for a few seconds as it starts (the user's "FC 27
+// 처럼 여러 노래 넣으면 나오게", 2026-12-21). A small tag at the lower left; it takes no presses.
+let trackT = 0;
+const songLine = (n) => (n ? `${n.title}${n.artist ? ` · ${n.artist}` : ''}` : '');
+function showTrack(n) {
+  if (!n || n.count < 2) return;
+  try {
+    let el = document.getElementById('bgm-now');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'bgm-now';
+      el.className = 'bgm-now';
+      el.setAttribute('aria-hidden', 'true');
+      document.body.appendChild(el);
+    }
+    el.innerHTML = `${ic('music', 22)}<span class="bgm-now-t"><small>지금 나오는 노래</small><b>${esc(n.title)}</b>${n.artist ? `<i>${esc(n.artist)}</i>` : ''}</span>`;
+    el.classList.remove('is-on');
+    void el.offsetWidth;
+    el.classList.add('is-on');
+    clearTimeout(trackT);
+    trackT = setTimeout(() => { el.classList.remove('is-on'); }, 5200);
+  } catch (err) { /* no tag */ }
+}
 
 let profileT = 0;
 function shareProfileSoon(ms = 4000) {
@@ -8846,6 +8890,13 @@ function setSave(next) {
 
 let settingsOpen = false;
 
+// "제목 · 가수 (2 / 5)" of the song that plays, or that there is none
+function songText() {
+  const n = safe(() => (bgm ? bgm.now() : null), null);
+  if (!n || (bgm && bgm.state() === 'none')) return '노래 없음';
+  return `${songLine(n)}${n.count > 1 ? ` (${n.index} / ${n.count})` : ''}`;
+}
+
 function settingsHTML() {
   const sound = save.settings?.sound !== false;
   // 빠른 공개 is gone from here and from the draft screen (the user's "빠른 공개 없애", 2026-12-20)
@@ -8862,7 +8913,16 @@ function settingsHTML() {
   return `<div class="set">
   <div class="set-group">
     <label class="switch"><input type="checkbox" id="set-sound"${sound ? ' checked' : ''}><span>소리<small>버튼, 스핀, 골 효과음</small></span></label>
-    <label class="switch"><input type="checkbox" id="set-music"${save.settings.music !== false ? ' checked' : ''}><span>배경음<small>${bgm && bgm.state() === 'none' ? '노래 파일(bgm.mp3)이 아직 없어요' : '게임 폴더의 노래 파일(bgm.mp3)이 있으면 나와요'}</small></span></label>
+    <label class="switch"><input type="checkbox" id="set-music"${save.settings.music !== false ? ' checked' : ''}><span>배경음<small>${bgm && bgm.state() === 'none' ? '노래 파일이 아직 없어요' : '게임 폴더에 넣은 노래가 나와요'}</small></span></label>
+  </div>
+  <div class="set-group" id="set-songs">
+    <div class="set-row"><span class="set-k">지금 노래</span><span class="set-song" id="set-song">${esc(songText())}</span></div>
+    <div class="set-row set-song-btns">
+      <button type="button" class="btn btn-ghost btn-sm" id="set-song-prev">이전 곡</button>
+      <button type="button" class="btn btn-ghost btn-sm" id="set-song-next">다음 곡</button>
+      <button type="button" class="btn btn-ghost btn-sm" id="set-song-refresh">노래 목록 새로 고침</button>
+    </div>
+    <p class="set-note">게임 폴더의 music 폴더에 노래 파일을 여러 개 넣으면 섞여서 차례로 나와요.</p>
   </div>
   <div class="set-group">
     <div class="set-row"><span class="set-k">게임 방법</span><button type="button" class="btn btn-ghost btn-sm" id="set-tutorial">튜토리얼 다시 보기</button></div>
@@ -8897,6 +8957,26 @@ function bindSettings(d, close) {
     commit();
     sfx('click');
     try { if (bgm) bgm.sync(); } catch (err) { /* no music */ }
+  };
+  // 재생 목록: 이전 곡 / 다음 곡, and looking again for songs that were put in since
+  const song = q('#set-song');
+  const showSong = () => { if (song) song.textContent = songText(); };
+  const turn = (dir) => () => {
+    sfx('click');
+    try { if (bgm) { if (dir > 0) bgm.next(); else bgm.prev(); } } catch (err) { /* no music */ }
+    showSong();
+  };
+  if (q('#set-song-prev')) q('#set-song-prev').onclick = turn(-1);
+  if (q('#set-song-next')) q('#set-song-next').onclick = turn(1);
+  const again = q('#set-song-refresh');
+  if (again) again.onclick = async () => {
+    sfx('click');
+    again.disabled = true;
+    let n = 0;
+    try { n = bgm ? await bgm.refresh() : 0; } catch (err) { n = 0; }
+    again.disabled = false;
+    showSong();
+    toast(n > 0 ? `노래 ${n}곡을 찾았어요` : '노래 파일을 찾지 못했어요', { kind: n > 0 ? 'good' : 'info', icon: 'music' });
   };
 }
 
@@ -9278,7 +9358,7 @@ async function boot(d) {
   // 자동 새로 고침 (update.js): the game has started (index.html's rescue stands down); a newer version on the
   // server replaces this one now, before the player has done anything, and later only from the lobby
   try { window.__ldtBooted = true; } catch (err) { /* ignore */ }
-  try { bgm = startBgm({ win: window, wanted: () => !!(save && save.settings && save.settings.music !== false) }); } catch (err) { console.warn('[shell] bgm', err); }
+  try { bgm = startBgm({ win: window, wanted: () => !!(save && save.settings && save.settings.music !== false), onTrack: showTrack }); } catch (err) { console.warn('[shell] bgm', err); }
   try {
     const updates = startUpdates({
       win: window,
@@ -23332,7 +23412,7 @@ __def("./version.js", function () {
 'use strict';
 // version.js - written by tools/stamp-version.mjs; do not edit by hand. The version of the files in game/
 // (update.js compares it with version.json on the server).
-const VERSION = '1733d3733167';
+const VERSION = '6e96db958217';
 
 return { VERSION };
 });
@@ -25807,56 +25887,239 @@ return { SCENE_MS, PITCH, SCENE_TYPES, sceneAt, sceneDuration, buildScenes, kitC
 // ---- ./bgm.js ----
 __def("./bgm.js", function () {
 'use strict';
-// bgm.js - 배경음 (the user's "이거 노래 배경음으로 나오게", 2026-12-20).
+// bgm.js - 배경음 (the user's "이거 노래 배경음으로 나오게", 2026-12-20) and its 재생 목록 (the user's "이제 FC 27
+// 처럼 여러 노래 넣으면 나오게 하게", 2026-12-21).
 //
-// The game plays the file `bgm.mp3` that lies beside it, on a loop, quietly under the effects. The song itself is
-// not part of the game's code: the owner puts their own file into game/ (Claude cannot hear a recording, so it
-// does not put one on a public page, and a song somebody else made may not be the owner's to publish). Without
-// the file there is no music and nothing else changes.
+// The game plays the songs that lie beside it, quietly under the effects: `bgm.mp3` in game/, and every sound
+// file in game/music/ (or loose in game/), under any name. With two or more songs they come one after another in
+// a shuffled order, each named for a moment as it starts (`onTrack`), like a football game's soundtrack. The songs
+// are not part of the game's code: the owner puts their own files in (Claude cannot hear a recording, so it does
+// not put one on a public page, and a song somebody else made may not be the owner's to publish). Without a file
+// there is no music and nothing else changes.
+// - Which songs there are (`findTracks`): `playlist.json` beside the game (written by tools/make-playlist.mjs from
+//   the files in the repo), and, on a github.io page, the repo's own file list read from GitHub (so a song the
+//   owner uploads plays without anybody rewriting the list). The answer is kept in this browser; until it is
+//   there, the one song `bgm.mp3` plays as before.
 // - Browsers start sound only after the player has touched the page: the first press or key starts it.
 // - 설정 > 배경음 turns it off and on (save.settings.music); a hidden tab pauses it.
-// - A file that is not there (or cannot be played) is asked for once per page and then left alone; "bgm.mp3.mp3"
+// - A file that is not there (or cannot be played) is asked for once per page and then left out; "bgm.mp3.mp3"
 //   is tried after "bgm.mp3" (BGM_FILES).
 // No DOM of its own beyond the Audio element.
 
 const BGM_FILE = 'bgm.mp3';
 /**
- * The names tried in turn. Windows hides a file's ending, so a song renamed to "bgm.mp3" there is often really
- * "bgm.mp3.mp3" once uploaded, and renaming it on GitHub's website empties it (the user's "노래 안나오는 문제",
- * 2026-12-20: the repo held a 2-byte bgm.mp3). The second name makes such an upload play as it is.
+ * The names tried in turn for the first song. Windows hides a file's ending, so a song renamed to "bgm.mp3" there
+ * is often really "bgm.mp3.mp3" once uploaded, and renaming it on GitHub's website empties it (the user's "노래
+ * 안나오는 문제", 2026-12-20: the repo held a 2-byte bgm.mp3). The second name makes such an upload play as it is.
  */
 const BGM_FILES = Object.freeze([BGM_FILE, 'bgm.mp3.mp3']);
 /** 0.3 at first, 0.6 at the user's "전체 소리 더 크게 들리게", 0.45 at "소리 좀 줄여", 0.35 at "좀만 더줄여 소리", 0.26 at "더 줄이기" (all 2026-12-20). */
 const BGM_VOLUME = 0.26;
 
+/** The folder beside the game for more songs. */
+const MUSIC_DIR = 'music';
+const PLAYLIST_FILE = 'playlist.json';
+const AUDIO_RE = /\.(mp3|m4a|aac|ogg|oga|opus|wav|flac)$/i;
+/** At most this many songs are kept. */
+const TRACKS_MAX = 60;
+/** The file list is read from GitHub at most this often per browser. */
+const LIST_EVERY_MS = 30 * 60 * 1000;
+const LIST_KEY = 'lab-dreamteam:bgm-list';
+
+/** A song's path beside the game: "x.mp3" or "music/x.mp3", nothing that leaves the folder or names another site. */
+function cleanFile(file) {
+  if (typeof file !== 'string') return '';
+  const f = file.trim();
+  if (!f || f.length > 160 || !AUDIO_RE.test(f)) return '';
+  if (/[\\?#%:*"<>|\u0000-\u001f]/.test(f) || f.includes('..')) return '';
+  const parts = f.split('/');
+  if (parts.length > 2 || parts.some((p) => !p || p.startsWith('.'))) return '';
+  if (parts.length === 2 && parts[0] !== MUSIC_DIR) return '';
+  return f;
+}
+
+/** The address of a song file, each part of its name encoded. */
+const fileUrl = (file) => String(file).split('/').map(encodeURIComponent).join('/');
+
 /**
- * o = { win, wanted: () => boolean, src?, volume? }.
- * Returns { state(): 'idle' | 'playing' | 'paused' | 'none', sync(), stop() }; sync() makes the sound follow
- * wanted() and the tab's visibility (call it after a setting changed).
+ * { file, title, artist } of a file name: "가수 - 제목.mp3" gives both, any other name is the title; the plain
+ * bgm.mp3 is called 배경음. Underscores read as spaces.
+ */
+function trackOf(file, given = null) {
+  const f = cleanFile(file);
+  if (!f) return null;
+  let base = f.slice(f.lastIndexOf('/') + 1);
+  while (AUDIO_RE.test(base)) base = base.replace(AUDIO_RE, '');
+  base = base.replace(/_+/g, ' ').replace(/\s+/g, ' ').trim();
+  let title = base;
+  let artist = '';
+  const cut = base.indexOf(' - ');
+  if (cut > 0 && cut < base.length - 3) { artist = base.slice(0, cut).trim(); title = base.slice(cut + 3).trim(); }
+  if (/^bgm\d*$/i.test(title)) title = title.length > 3 ? `배경음 ${title.slice(3)}` : '배경음';
+  const text = (v, fb) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, 80) : fb);
+  return { file: f, title: text(given && given.title, title || '노래').slice(0, 80), artist: text(given && given.artist, artist).slice(0, 80) };
+}
+
+/** The clean list of what a playlist.json or a kept list holds: an array (or { tracks }) of names or { file, title, artist }. */
+function cleanTracks(raw) {
+  const arr = Array.isArray(raw) ? raw : (raw && Array.isArray(raw.tracks) ? raw.tracks : []);
+  const out = [];
+  const seen = new Set();
+  for (const it of arr) {
+    const t = typeof it === 'string' ? trackOf(it) : (it && typeof it === 'object' ? trackOf(it.file, it) : null);
+    if (!t || seen.has(t.file)) continue;
+    // "bgm.mp3.mp3" beside "bgm.mp3" is the same upload under its double ending: once
+    seen.add(t.file);
+    out.push(t);
+    if (out.length >= TRACKS_MAX) break;
+  }
+  return out;
+}
+
+/** On a github.io page: { owner, repo, dir } of the folder the game is served from ("game/"), else null. */
+function repoOf(loc) {
+  try {
+    const m = /^([a-z0-9](?:[a-z0-9-]{0,37}[a-z0-9])?)\.github\.io$/i.exec(String(loc.hostname || ''));
+    if (!m || loc.protocol !== 'https:') return null;
+    const parts = decodeURIComponent(String(loc.pathname || '/')).split('/').filter(Boolean);
+    if (!parts.length || !/^[A-Za-z0-9._-]{1,100}$/.test(parts[0])) return null;
+    const rest = parts.slice(1);
+    if (rest.length && /\.[a-z0-9]+$/i.test(rest[rest.length - 1])) rest.pop();
+    if (rest.some((p) => !/^[A-Za-z0-9._-]+$/.test(p))) return null;
+    return { owner: m[1], repo: parts[0], dir: rest.length ? `${rest.join('/')}/` : '' };
+  } catch { return null; }
+}
+
+/** The songs of the game's folder in a repo's file list (GitHub's git/trees answer): loose files and music/. */
+function tracksFromTree(tree, dir = '') {
+  const names = [];
+  for (const it of (Array.isArray(tree) ? tree : [])) {
+    if (!it || it.type !== 'blob' || typeof it.path !== 'string' || !it.path.startsWith(dir)) continue;
+    if (Number(it.size) < 1024) continue; // an emptied upload (2 bytes) is no song
+    const f = cleanFile(it.path.slice(dir.length));
+    if (f) names.push(f);
+  }
+  // "bgm.mp3.mp3" is left out where a real "bgm.mp3" is there too
+  const set = new Set(names);
+  return cleanTracks(names.filter((f) => !(AUDIO_RE.test(f.replace(AUDIO_RE, '')) && set.has(f.replace(AUDIO_RE, '')))).sort((a, b) => a.localeCompare(b)));
+}
+
+function readKept(storage) {
+  try {
+    const j = JSON.parse(storage.getItem(LIST_KEY) || 'null');
+    if (!j || typeof j !== 'object') return null;
+    return { at: Number(j.at) || 0, tracks: cleanTracks(j.tracks) };
+  } catch { return null; }
+}
+
+/** The list this browser kept from the last look (may be empty). */
+function keptTracks(storage) {
+  const k = storage ? readKept(storage) : null;
+  return k ? k.tracks : [];
+}
+
+/**
+ * Which songs there are: playlist.json and, on a github.io page, the repo's file list (at most every
+ * LIST_EVERY_MS per browser, or at once with force; in between and when GitHub does not answer, the kept list).
+ * o = { fetch, location, storage, now, force }. Resolves to a clean list (empty: nothing known, the one bgm.mp3 is tried as before).
+ */
+async function findTracks(o = {}) {
+  const fetchFn = typeof o.fetch === 'function' ? o.fetch : null;
+  const storage = o.storage || null;
+  const now = typeof o.now === 'function' ? o.now() : Date.now();
+  const kept = storage ? readKept(storage) : null;
+  if (!fetchFn) return kept ? kept.tracks : [];
+  let listed = [];
+  try {
+    const r = await fetchFn(PLAYLIST_FILE, { cache: 'no-cache' });
+    if (r && r.ok) listed = cleanTracks(await r.json());
+  } catch { /* no list beside the game */ }
+  let found = null;
+  const repo = repoOf(o.location || {});
+  if (repo) {
+    if (!o.force && kept && kept.at > 0 && now - kept.at >= 0 && now - kept.at < LIST_EVERY_MS) found = kept.tracks;
+    else {
+      try {
+        const r = await fetchFn(`https://api.github.com/repos/${repo.owner}/${repo.repo}/git/trees/HEAD?recursive=1`, { headers: { Accept: 'application/vnd.github+json' } });
+        if (r && r.ok) { const j = await r.json(); found = tracksFromTree(j && j.tree, repo.dir); }
+      } catch { /* GitHub did not answer */ }
+      if (!found && kept) found = kept.tracks;
+    }
+  }
+  // GitHub's list is what is there now, so it wins (a name given in playlist.json is kept for its file); where
+  // GitHub is not asked, did not answer or shows no song in this folder, playlist.json is the list
+  const byFile = new Map(listed.map((t) => [t.file, t]));
+  const out = found && found.length ? found.map((t) => byFile.get(t.file) || t) : (listed.length ? listed : (found || []));
+  const fresh = !!found && !(kept && found === kept.tracks);
+  try { if (storage) storage.setItem(LIST_KEY, JSON.stringify({ at: fresh ? now : (kept ? kept.at : 0), tracks: out })); } catch { /* not kept */ }
+  return out;
+}
+
+const shuffled = (arr, rnd) => {
+  const a = arr.slice();
+  for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+  return a;
+};
+
+/**
+ * o = { win, wanted: () => boolean, src?, volume?, tracks?, discover?, onTrack?, random? }.
+ * - src: one address, played on a loop (tests). tracks: a known list. Without either, the kept list is used at
+ *   once, the one bgm.mp3 where nothing is kept, and (discover !== false, where the page can fetch) findTracks
+ *   brings the list of now.
+ * Returns { state(): 'idle' | 'playing' | 'paused' | 'none', sync(), stop(), now(), list(), next(), prev(),
+ * refresh(), ready }; sync() makes the sound follow wanted() and the tab's visibility (call it after a setting changed).
+ * now() = { file, title, artist, index, count } of the song that plays (index counts from 1 in the list's order).
  */
 function startBgm(o = {}) {
   const win = o.win || null;
   const wanted = typeof o.wanted === 'function' ? o.wanted : () => true;
-  const sources = typeof o.src === 'string' ? [o.src] : BGM_FILES.slice();
-  let idx = 0;
+  const rnd = typeof o.random === 'function' ? o.random : Math.random;
+  const onTrack = typeof o.onTrack === 'function' ? o.onTrack : null;
+  const LEGACY = { file: BGM_FILE, title: '배경음', artist: '', names: BGM_FILES.slice() };
+  // every song: { file, title, artist, names: the addresses tried in turn }
+  const withNames = (t) => ({ ...t, names: t.file === BGM_FILE ? BGM_FILES.map((n) => n) : [fileUrl(t.file)] });
+  let storage = null;
+  try { storage = win && win.localStorage ? win.localStorage : null; } catch { storage = null; }
+  let tracks = typeof o.src === 'string'
+    ? [{ file: o.src, title: '배경음', artist: '', names: [o.src] }]
+    : (Array.isArray(o.tracks) ? cleanTracks(o.tracks).map(withNames) : keptTracks(storage).map(withNames));
+  // guess: nothing is known yet and the one old name is only tried
+  let guess = !tracks.length;
+  if (guess) tracks = [LEGACY];
+  let order = shuffled(tracks, rnd);   // the songs still to come, the one that plays first
+  let past = [];                       // the songs that played, newest last
+  let cur = order.shift() || null;
+  let nameAt = 0;                      // which of cur.names is asked for
   let audio = null;
   let state = 'idle';
-  let touched = false;
   let stopped = false;
+  let told = null;                     // the file last given to onTrack
   const usable = () => { try { return !!win && typeof win.Audio === 'function' && /^https?:$/.test(win.location.protocol); } catch { return false; } };
   const hidden = () => { try { return win.document.visibilityState === 'hidden'; } catch { return false; } };
+  const now = () => (cur && state !== 'none' ? { file: cur.file, title: cur.title, artist: cur.artist, index: tracks.findIndex((t) => t.file === cur.file) + 1, count: tracks.length } : null);
+  const tell = () => {
+    if (!onTrack || !cur || told === cur.file) return;
+    told = cur.file;
+    try { onTrack(now()); } catch { /* the listener's own trouble */ }
+  };
+
+  function setSrc() {
+    if (!audio || !cur) return;
+    audio.loop = tracks.length <= 1;
+    audio.src = cur.names[nameAt];
+  }
 
   function make() {
     if (audio || state === 'none') return audio;
     try {
       audio = new win.Audio();
-      audio.loop = true;
       audio.preload = 'none';
       audio.volume = Math.min(1, Math.max(0, Number(o.volume) >= 0 ? Number(o.volume) : BGM_VOLUME));
-      audio.addEventListener('error', () => { failed(idx); });
-      audio.addEventListener('playing', () => { if (state !== 'none') state = 'playing'; });
+      audio.addEventListener('error', () => { failed(cur, nameAt); });
+      audio.addEventListener('playing', () => { if (state !== 'none') { state = 'playing'; guess = false; tell(); } });
       audio.addEventListener('pause', () => { if (state === 'playing') state = 'paused'; });
-      audio.src = sources[idx];
+      audio.addEventListener('ended', () => { step(1); });
+      setSrc();
     } catch {
       audio = null;
       state = 'none';
@@ -25864,13 +26127,51 @@ function startBgm(o = {}) {
     return audio;
   }
 
-  // The file asked for as number `at` cannot be played: the next name is tried, and after the last one the music
-  // is left alone for this page. (An error event and a refused play() may both report the same file: once.)
-  function failed(at) {
-    if (at !== idx || state === 'none') return;
-    idx += 1;
-    if (idx >= sources.length || !audio) { state = 'none'; return; }
-    try { audio.src = sources[idx]; } catch { state = 'none'; return; }
+  // The next song in the shuffled order (dir 1) or the one before (dir -1). A list that ran out is shuffled again.
+  function take(dir) {
+    if (!cur) return;
+    if (dir < 0) {
+      if (!past.length) return;
+      order.unshift(cur);
+      cur = past.pop();
+    } else {
+      if (!order.length) {
+        // a new round of every song, the one that just played not first
+        order = shuffled(tracks, rnd);
+        if (order.length > 1 && order[0] === cur) { const k = 1 + Math.floor(rnd() * (order.length - 1)); [order[0], order[k]] = [order[k], order[0]]; }
+      }
+      past.push(cur);
+      if (past.length > TRACKS_MAX) past.shift();
+      cur = order.shift();
+    }
+    nameAt = 0;
+  }
+
+  function step(dir) {
+    if (stopped || state === 'none' || !cur) return;
+    if (tracks.length <= 1 && dir) { try { if (audio) { audio.currentTime = 0; } } catch { /* ignore */ } sync(); return; }
+    take(dir);
+    try { if (audio) { audio.pause(); setSrc(); } } catch { /* ignore */ }
+    if (state === 'playing') state = 'paused';
+    sync();
+  }
+
+  // The address asked for (song `t`, name number `at`) cannot be played: its next name is tried; a song with no
+  // name left is taken out of the list, and after the last song the music is left alone for this page. (An error
+  // event and a refused play() may both report the same address: once.)
+  function failed(t, at) {
+    if (t !== cur || at !== nameAt || state === 'none') return;
+    nameAt += 1;
+    if (nameAt >= cur.names.length) {
+      tracks = tracks.filter((x) => x !== cur);
+      order = order.filter((x) => x !== cur);
+      past = past.filter((x) => x !== cur);
+      if (!tracks.length || !audio) { cur = null; state = 'none'; return; }
+      if (!order.length) order = shuffled(tracks, rnd);
+      cur = order.shift();
+      nameAt = 0;
+    }
+    try { setSrc(); } catch { state = 'none'; return; }
     sync();
   }
 
@@ -25886,14 +26187,15 @@ function startBgm(o = {}) {
     }
     const a = make();
     if (!a || !a.paused) return;
-    const at = idx;
+    const t = cur;
+    const at = nameAt;
     try {
       const p = a.play();
       if (p && typeof p.catch === 'function') {
         p.catch((e) => {
           // NotAllowedError: the browser wants another gesture (asked again at the next one); anything else: no file
           const name = e && e.name ? String(e.name) : '';
-          if (name !== 'NotAllowedError' && name !== 'AbortError') failed(at);
+          if (name !== 'NotAllowedError' && name !== 'AbortError') failed(t, at);
         });
       }
     } catch {
@@ -25901,7 +26203,41 @@ function startBgm(o = {}) {
     }
   }
 
-  const onGesture = () => { touched = true; sync(); };
+  // The list of now has come: the song that plays goes on, the others are the new list's.
+  function setTracks(list) {
+    const next = cleanTracks(list).map(withNames);
+    if (!next.length || stopped) return;
+    guess = false;
+    const playing = cur && state !== 'none' ? next.find((t) => t.file === cur.file) : null;
+    const same = next.length === tracks.length && next.every((t) => tracks.some((x) => x.file === t.file && x.title === t.title && x.artist === t.artist));
+    if (same) return;
+    const sounding = !!(audio && !audio.paused && cur);
+    tracks = next;
+    past = [];
+    if (playing) {
+      // keep the very object that plays, with its new name
+      cur.title = playing.title; cur.artist = playing.artist;
+      tracks = tracks.map((t) => (t.file === cur.file ? cur : t));
+      order = shuffled(tracks.filter((t) => t !== cur), rnd);
+      try { if (audio) audio.loop = tracks.length <= 1; } catch { /* ignore */ }
+      return;
+    }
+    if (sounding) {
+      // a song that is not in the new list is playing (the old single file): it ends, then the list goes on
+      tracks = [cur, ...tracks];
+      order = shuffled(tracks.filter((t) => t !== cur), rnd);
+      try { audio.loop = false; } catch { /* ignore */ }
+      return;
+    }
+    if (state === 'none') state = 'idle';
+    order = shuffled(tracks, rnd);
+    cur = order.shift();
+    nameAt = 0;
+    try { if (audio) setSrc(); } catch { /* ignore */ }
+    sync();
+  }
+
+  const onGesture = () => { sync(); };
   const onVisible = () => sync();
   try {
     if (usable()) {
@@ -25912,9 +26248,30 @@ function startBgm(o = {}) {
   } catch { /* no sound */ }
   sync();
 
+  // Looks which songs there are now (force: GitHub is asked even if it was asked a moment ago). Resolves to the
+  // number of songs known afterwards.
+  function look(force) {
+    const known = () => (guess || state === 'none' ? 0 : tracks.length);
+    if (typeof o.src === 'string' || Array.isArray(o.tracks) || o.discover === false || !usable() || stopped) return Promise.resolve(known());
+    let fetchFn = null;
+    try { fetchFn = typeof win.fetch === 'function' ? win.fetch.bind(win) : null; } catch { fetchFn = null; }
+    if (!fetchFn) return Promise.resolve(known());
+    return findTracks({ fetch: fetchFn, location: win.location, storage, force: !!force })
+      .then((list) => { setTracks(list); return known(); })
+      .catch(() => known());
+  }
+  const ready = look(false);
+
   return {
     state: () => state,
     sync,
+    now,
+    list: () => tracks.map((t) => ({ file: t.file, title: t.title, artist: t.artist })),
+    next: () => step(1),
+    prev: () => step(-1),
+    setTracks,
+    refresh: () => look(true),
+    ready,
     stop() {
       stopped = true;
       try { if (audio) audio.pause(); } catch { /* ignore */ }
@@ -25927,7 +26284,7 @@ function startBgm(o = {}) {
   };
 }
 
-return { BGM_FILE, BGM_FILES, BGM_VOLUME, startBgm };
+return { BGM_FILE, BGM_FILES, BGM_VOLUME, MUSIC_DIR, PLAYLIST_FILE, AUDIO_RE, TRACKS_MAX, LIST_EVERY_MS, cleanFile, fileUrl, trackOf, cleanTracks, repoOf, tracksFromTree, keptTracks, findTracks, startBgm };
 });
 
 // ---- ./cloud-firebase.js ----

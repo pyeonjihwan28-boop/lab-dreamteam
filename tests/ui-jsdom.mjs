@@ -978,6 +978,15 @@ check('튜토리얼과 이름: a new player sees the tutorial once, then the nam
   // and 설정 has it too
   t2.click('#btn-home'); await sleep(40);
   t2.click('#lob-set'); await sleep(60);
+  // 재생 목록 (2026-12-21): the song that plays, 이전 곡 / 다음 곡, 노래 목록 새로 고침; here there is no song
+  assert.ok(dl(t2).querySelector('#set-songs'), 'the songs block in 설정');
+  assert.ok(dl(t2).querySelector('#set-song').textContent.length > 0);
+  for (const id of ['set-song-prev', 'set-song-next', 'set-song-refresh']) assert.ok(dl(t2).querySelector(`#${id}`), id);
+  t2.click(dl(t2).querySelector('#set-song-next')); await sleep(20);
+  t2.click(dl(t2).querySelector('#set-song-prev')); await sleep(20);
+  t2.click(dl(t2).querySelector('#set-song-refresh')); await sleep(120);
+  assert.match(t2.$('#toasts').textContent, /노래 파일을 찾지 못했어요|노래 \d+곡을 찾았어요/);
+  noBad(dl(t2).textContent, 'settings with songs');
   t2.click('#set-tutorial'); await sleep(160);
   assert.ok(dl(t2) && dl(t2).classList.contains('tut-dlg'), 'the tutorial from 설정');
   assert.deepEqual(t2.errors, []);

@@ -732,6 +732,26 @@ dialog.dlg::backdrop { background: rgba(4, 5, 4, .74); }
 .set .switch small { font-size: 13px; font-weight: 400; color: var(--muted); }
 .set-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; min-height: 32px; }
 .set-k { font-weight: 800; }
+.set-song { flex: 1 1 160px; min-width: 0; color: var(--ink); font-size: 14px; text-align: right; overflow-wrap: anywhere; }
+.set-song-btns { justify-content: flex-start; gap: 8px; }
+/* 지금 나오는 노래 (app.js showTrack): a small tag at the lower left for a few seconds as a song starts */
+.bgm-now {
+  position: fixed; left: 16px; bottom: 16px; z-index: 2900;
+  display: flex; align-items: center; gap: 10px;
+  max-width: min(320px, calc(100% - 32px)); padding: 10px 14px 10px 12px;
+  border-radius: 12px; background: #1f1f1f; color: var(--paper);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .5), inset 3px 0 0 var(--green);
+  pointer-events: none; opacity: 0; visibility: hidden; translate: 0 10px;
+  transition: opacity .3s ease, translate .3s ease, visibility 0s linear .3s;
+}
+.bgm-now.is-on { opacity: 1; visibility: visible; translate: 0 0; transition-delay: 0s; }
+.bgm-now > svg { flex: none; color: var(--green); }
+.bgm-now-t { display: grid; min-width: 0; }
+.bgm-now-t small { color: var(--muted); font: 700 13px/1.2 var(--f-label); }
+.bgm-now-t b { overflow: hidden; font: 800 15px/1.3 var(--f-body); text-overflow: ellipsis; white-space: nowrap; }
+.bgm-now-t i { overflow: hidden; color: var(--ink); font: 400 13px/1.3 var(--f-body); font-style: normal; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 560px) { .bgm-now { bottom: 76px; } }
+@media (prefers-reduced-motion: reduce) { .bgm-now { translate: none; transition: none; } }
 .set-status { display: inline-flex; align-items: center; gap: 8px; font-weight: 800; }
 .set-status.is-cloud { color: var(--green); }
 .set-status.is-local .dot { background: var(--gold); }

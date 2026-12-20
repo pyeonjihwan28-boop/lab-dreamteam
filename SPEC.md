@@ -1364,6 +1364,23 @@ restate them differently here), DEC-0011 and DEC-0015; this section says how the
     box (only its owner may delete from it) and forgets the request in my save; the other game hides that
     sender's requests up to the note's time and drops both. An answer already on its way is dropped on my side.
   - 공지 are part of the game's files (`notices.js`): a new one ships with an update; there is no admin screen.
+- **재생 목록** (the user's "이제 FC 27 처럼 여러 노래 넣으면 나오게 하게", 2026-12-21). `bgm.js` plays every sound
+  file the owner puts beside the game: `game/bgm.mp3`, and any name in `game/music/` (or loose in `game/`; mp3,
+  m4a, ogg, wav and the like). With two or more songs they play one after another in a shuffled order (every song
+  once a round, never the same twice in a row; a file that cannot be played is left out for that page); with one
+  song it loops as before. As a song starts, a small tag at the lower left (`#bgm-now`, `app.js showTrack`) names
+  it for about five seconds: the title and the artist, from the file's ID3 tag or its name ("가수 - 제목.mp3").
+  설정 shows the song that plays ("제목 · 가수 (2 / 5)") with 이전 곡, 다음 곡 and 노래 목록 새로 고침.
+  Which songs there are (`findTracks`): `game/playlist.json` (`{ tracks: [{ file, title, artist }] }`, written by
+  `tools/make-playlist.mjs`, run before every stamp; a name written into it by hand is kept), and on a github.io
+  page the repo's own file list (`api.github.com/repos/<owner>/<repo>/git/trees/HEAD?recursive=1`, owner and repo
+  read from the page's address), so a song the owner uploads plays without anybody rewriting the list. GitHub's
+  list wins where it answers; it is asked at most every 30 minutes per browser (`LIST_EVERY_MS`; the unsigned
+  limit is 60 asks an hour per network), or at once by 노래 목록 새로 고침, and the answer is kept in
+  localStorage (`lab-dreamteam:bgm-list`) so the next page starts with the whole list. Until a list is known the
+  one `bgm.mp3` plays as before. File names are checked (`cleanFile`: only `x.ext` or `music/x.ext`, no `..`, no
+  other site) and shown through `esc()`. `playlist.json` and the songs are left out of the version stamp and are
+  not copied to the claude.ai page, which has no songs. The songs stay the owner's to upload (music they may use).
 - **배경음** (the user's "이거 노래 배경음으로 나오게", 2026-12-20). `bgm.js` `startBgm`: on a web page it plays
   `game/bgm.mp3` on a loop at a low volume after the first press, follows 설정 > 배경음 (`settings.music`, on by
   default) and stops while the tab is hidden; without the file it stays silent. The file is NOT in the repo:

@@ -789,8 +789,32 @@ function commit() {
 // 계정: what others see of this account (profile.js) follows the save. A change is written a few seconds after
 // the last commit (one write for a burst of commits); profiles.publish itself skips a document that did not
 // change and keeps writes at least 15 s apart ('wait': asked again then).
-// 배경음 (bgm.js): the owner's bgm.mp3 beside the game, when there is one
+// 배경음 (bgm.js): the owner's songs beside the game (bgm.mp3, music/), when there are any
 let bgm = null;
+
+// 지금 나오는 노래: with two or more songs, each one is named for a few seconds as it starts (the user's "FC 27
+// 처럼 여러 노래 넣으면 나오게", 2026-12-21). A small tag at the lower left; it takes no presses.
+let trackT = 0;
+const songLine = (n) => (n ? `${n.title}${n.artist ? ` · ${n.artist}` : ''}` : '');
+function showTrack(n) {
+  if (!n || n.count < 2) return;
+  try {
+    let el = document.getElementById('bgm-now');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'bgm-now';
+      el.className = 'bgm-now';
+      el.setAttribute('aria-hidden', 'true');
+      document.body.appendChild(el);
+    }
+    el.innerHTML = `${ic('music', 22)}<span class="bgm-now-t"><small>지금 나오는 노래</small><b>${esc(n.title)}</b>${n.artist ? `<i>${esc(n.artist)}</i>` : ''}</span>`;
+    el.classList.remove('is-on');
+    void el.offsetWidth;
+    el.classList.add('is-on');
+    clearTimeout(trackT);
+    trackT = setTimeout(() => { el.classList.remove('is-on'); }, 5200);
+  } catch (err) { /* no tag */ }
+}
 
 let profileT = 0;
 function shareProfileSoon(ms = 4000) {
@@ -825,6 +849,13 @@ function setSave(next) {
 
 let settingsOpen = false;
 
+// "제목 · 가수 (2 / 5)" of the song that plays, or that there is none
+function songText() {
+  const n = safe(() => (bgm ? bgm.now() : null), null);
+  if (!n || (bgm && bgm.state() === 'none')) return '노래 없음';
+  return `${songLine(n)}${n.count > 1 ? ` (${n.index} / ${n.count})` : ''}`;
+}
+
 function settingsHTML() {
   const sound = save.settings?.sound !== false;
   // 빠른 공개 is gone from here and from the draft screen (the user's "빠른 공개 없애", 2026-12-20)
@@ -841,7 +872,16 @@ function settingsHTML() {
   return `<div class="set">
   <div class="set-group">
     <label class="switch"><input type="checkbox" id="set-sound"${sound ? ' checked' : ''}><span>소리<small>버튼, 스핀, 골 효과음</small></span></label>
-    <label class="switch"><input type="checkbox" id="set-music"${save.settings.music !== false ? ' checked' : ''}><span>배경음<small>${bgm && bgm.state() === 'none' ? '노래 파일(bgm.mp3)이 아직 없어요' : '게임 폴더의 노래 파일(bgm.mp3)이 있으면 나와요'}</small></span></label>
+    <label class="switch"><input type="checkbox" id="set-music"${save.settings.music !== false ? ' checked' : ''}><span>배경음<small>${bgm && bgm.state() === 'none' ? '노래 파일이 아직 없어요' : '게임 폴더에 넣은 노래가 나와요'}</small></span></label>
+  </div>
+  <div class="set-group" id="set-songs">
+    <div class="set-row"><span class="set-k">지금 노래</span><span class="set-song" id="set-song">${esc(songText())}</span></div>
+    <div class="set-row set-song-btns">
+      <button type="button" class="btn btn-ghost btn-sm" id="set-song-prev">이전 곡</button>
+      <button type="button" class="btn btn-ghost btn-sm" id="set-song-next">다음 곡</button>
+      <button type="button" class="btn btn-ghost btn-sm" id="set-song-refresh">노래 목록 새로 고침</button>
+    </div>
+    <p class="set-note">게임 폴더의 music 폴더에 노래 파일을 여러 개 넣으면 섞여서 차례로 나와요.</p>
   </div>
   <div class="set-group">
     <div class="set-row"><span class="set-k">게임 방법</span><button type="button" class="btn btn-ghost btn-sm" id="set-tutorial">튜토리얼 다시 보기</button></div>
@@ -876,6 +916,26 @@ function bindSettings(d, close) {
     commit();
     sfx('click');
     try { if (bgm) bgm.sync(); } catch (err) { /* no music */ }
+  };
+  // 재생 목록: 이전 곡 / 다음 곡, and looking again for songs that were put in since
+  const song = q('#set-song');
+  const showSong = () => { if (song) song.textContent = songText(); };
+  const turn = (dir) => () => {
+    sfx('click');
+    try { if (bgm) { if (dir > 0) bgm.next(); else bgm.prev(); } } catch (err) { /* no music */ }
+    showSong();
+  };
+  if (q('#set-song-prev')) q('#set-song-prev').onclick = turn(-1);
+  if (q('#set-song-next')) q('#set-song-next').onclick = turn(1);
+  const again = q('#set-song-refresh');
+  if (again) again.onclick = async () => {
+    sfx('click');
+    again.disabled = true;
+    let n = 0;
+    try { n = bgm ? await bgm.refresh() : 0; } catch (err) { n = 0; }
+    again.disabled = false;
+    showSong();
+    toast(n > 0 ? `노래 ${n}곡을 찾았어요` : '노래 파일을 찾지 못했어요', { kind: n > 0 ? 'good' : 'info', icon: 'music' });
   };
 }
 
@@ -1257,7 +1317,7 @@ async function boot(d) {
   // 자동 새로 고침 (update.js): the game has started (index.html's rescue stands down); a newer version on the
   // server replaces this one now, before the player has done anything, and later only from the lobby
   try { window.__ldtBooted = true; } catch (err) { /* ignore */ }
-  try { bgm = startBgm({ win: window, wanted: () => !!(save && save.settings && save.settings.music !== false) }); } catch (err) { console.warn('[shell] bgm', err); }
+  try { bgm = startBgm({ win: window, wanted: () => !!(save && save.settings && save.settings.music !== false), onTrack: showTrack }); } catch (err) { console.warn('[shell] bgm', err); }
   try {
     const updates = startUpdates({
       win: window,

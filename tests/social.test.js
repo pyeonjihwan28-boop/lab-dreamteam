@@ -5,7 +5,11 @@ import * as L from '../game/logic.js';
 import * as I from '../game/inbox.js';
 import * as H from '../game/hub.js';
 import { NOTICES } from '../game/notices.js';
-import { startBgm, BGM_VOLUME } from '../game/bgm.js';
+import { startBgm, BGM_VOLUME, cleanFile, trackOf, cleanTracks, repoOf, tracksFromTree, findTracks, fileUrl, LIST_EVERY_MS } from '../game/bgm.js';
+import { playlistOf, id3Of } from '../tools/make-playlist.mjs';
+import { mkdtempSync, mkdirSync, writeFileSync as writeFile } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join as joinPath } from 'node:path';
 import { ALLOWED } from '../game/cloud-firebase.js';
 import { createFakeDb } from './fake-db.js';
 
@@ -539,6 +543,141 @@ test('배경음: starts when the page opens (a refusing browser at the first pre
   const bf = startBgm({ win: f.win });
   assert.equal(f.listeners.pointerdown, undefined);
   assert.equal(bf.state(), 'idle');
+});
+
+test('재생 목록: the songs beside the game are found, named, shuffled and played one after another (2026-12-21)', async () => {
+  // names: only a sound file beside the game or in music/
+  assert.equal(cleanFile('music/가수 - 노래.mp3'), 'music/가수 - 노래.mp3');
+  for (const bad of ['../x.mp3', 'music/../x.mp3', 'https://e.x/a.mp3', 'a/b/c.mp3', 'other/x.mp3', 'x.txt', 'x.mp3?y', '.hidden.mp3', 'music\\x.mp3', '', null]) assert.equal(cleanFile(bad), '', String(bad));
+  assert.deepEqual(trackOf('music/Some_Band - Night_Drive.mp3'), { file: 'music/Some_Band - Night_Drive.mp3', title: 'Night Drive', artist: 'Some Band' });
+  assert.deepEqual(trackOf('bgm.mp3'), { file: 'bgm.mp3', title: '배경음', artist: '' });
+  assert.equal(trackOf('응원가.mp3.mp3').title, '응원가');
+  assert.equal(fileUrl('music/가 나.mp3'), 'music/%EA%B0%80%20%EB%82%98.mp3');
+  assert.deepEqual(cleanTracks({ tracks: ['a.mp3', { file: 'music/b.ogg', title: ' B ', artist: 'X' }, { file: '../c.mp3' }, 'a.mp3', 7] }).map((t) => [t.file, t.title, t.artist]), [['a.mp3', 'a', ''], ['music/b.ogg', 'B', 'X']]);
+  // where the game is served from
+  assert.deepEqual(repoOf({ protocol: 'https:', hostname: 'someone.github.io', pathname: '/lab-dreamteam/game/' }), { owner: 'someone', repo: 'lab-dreamteam', dir: 'game/' });
+  assert.deepEqual(repoOf({ protocol: 'https:', hostname: 'someone.github.io', pathname: '/lab-dreamteam/game/index.html' }), { owner: 'someone', repo: 'lab-dreamteam', dir: 'game/' });
+  assert.equal(repoOf({ protocol: 'https:', hostname: 'claude.ai', pathname: '/x/' }), null);
+  assert.equal(repoOf({ protocol: 'https:', hostname: 'evil.github.io.example.com', pathname: '/x/' }), null);
+  // the repo's file list: this folder's songs only, an emptied upload and a double ending left out
+  const tree = [
+    { type: 'blob', path: 'game/bgm.mp3', size: 5e6 }, { type: 'blob', path: 'game/bgm.mp3.mp3', size: 5e6 },
+    { type: 'blob', path: 'game/music/b - two.mp3', size: 4e6 }, { type: 'blob', path: 'game/music/a.m4a', size: 3e6 },
+    { type: 'blob', path: 'game/music/empty.mp3', size: 2 }, { type: 'blob', path: 'game/music/deep/x.mp3', size: 3e6 },
+    { type: 'blob', path: 'docs/y.mp3', size: 3e6 }, { type: 'tree', path: 'game/music' }, { type: 'blob', path: 'game/app.js', size: 9e4 },
+  ];
+  assert.deepEqual(tracksFromTree(tree, 'game/').map((t) => t.file), ['bgm.mp3', 'music/a.m4a', 'music/b - two.mp3']);
+  // findTracks: playlist.json and GitHub's list; the answer is kept and GitHub is not asked again at once
+  const mem = new Map();
+  const storage = { getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => { mem.set(k, String(v)); } };
+  const loc = { protocol: 'https:', hostname: 'someone.github.io', pathname: '/lab-dreamteam/game/' };
+  const asked = [];
+  let api = { ok: true, json: async () => ({ tree }) };
+  const fetchFn = async (url) => {
+    asked.push(String(url));
+    if (url === 'playlist.json') return { ok: true, json: async () => ({ tracks: [{ file: 'bgm.mp3', title: 'The First Song', artist: 'Somebody' }, { file: 'music/gone.mp3' }] }) };
+    return api;
+  };
+  let t0 = 1e12;
+  const one = await findTracks({ fetch: fetchFn, location: loc, storage, now: () => t0 });
+  assert.deepEqual(one.map((t) => [t.file, t.title]), [['bgm.mp3', 'The First Song'], ['music/a.m4a', 'a'], ['music/b - two.mp3', 'two']], 'what is there now, a written name kept; a listed song that is gone is left out');
+  assert.equal(asked.filter((u) => u.startsWith('https://api.github.com/repos/someone/lab-dreamteam/git/trees/HEAD')).length, 1);
+  t0 += 60 * 1000;
+  await findTracks({ fetch: fetchFn, location: loc, storage, now: () => t0 });
+  assert.equal(asked.filter((u) => u.startsWith('https://api.github.com/')).length, 1, 'a minute later the kept list is used');
+  await findTracks({ fetch: fetchFn, location: loc, storage, now: () => t0, force: true });
+  assert.equal(asked.filter((u) => u.startsWith('https://api.github.com/')).length, 2, '노래 목록 새로 고침 asks at once');
+  t0 += LIST_EVERY_MS + 1; api = { ok: false, json: async () => ({}) };
+  const kept = await findTracks({ fetch: fetchFn, location: loc, storage, now: () => t0 });
+  assert.equal(kept.length, 3, 'GitHub refuses (too many asks): the kept list goes on');
+  // another host: playlist.json alone, GitHub is not asked
+  const n0 = asked.length;
+  const other = await findTracks({ fetch: fetchFn, location: { protocol: 'https:', hostname: 'claude.ai', pathname: '/a/' }, storage: null });
+  assert.deepEqual([other.map((t) => t.file), asked.slice(n0)], [['bgm.mp3', 'music/gone.mp3'], ['playlist.json']]);
+
+  // the player
+  const mkWin = () => {
+    const listeners = {};
+    const made = [];
+    const broken = new Set();
+    class FakeAudio {
+      constructor() { this.paused = true; this.ev = {}; this.plays = []; made.push(this); }
+      addEventListener(t, fn) { this.ev[t] = fn; }
+      play() {
+        if (broken.has(this.src)) { const e = new Error('NotSupportedError'); e.name = 'NotSupportedError'; return Promise.reject(e); }
+        this.paused = false; this.plays.push(this.src); if (this.ev.playing) this.ev.playing(); return Promise.resolve();
+      }
+      pause() { this.paused = true; if (this.ev.pause) this.ev.pause(); }
+      end() { this.paused = true; if (this.ev.ended) this.ev.ended(); }
+    }
+    const win = { Audio: FakeAudio, location: { protocol: 'https:', hostname: 'claude.ai', pathname: '/a/' }, document: { visibilityState: 'visible', addEventListener: (t, fn) => { listeners[t] = fn; }, removeEventListener: (t) => { delete listeners[t]; } } };
+    return { win, listeners, made, broken };
+  };
+  const x = mkWin();
+  const told = [];
+  const five = ['music/a.mp3', 'music/b.mp3', 'music/c.mp3', 'music/d.mp3', 'music/가 - 나.mp3'];
+  const b = startBgm({ win: x.win, tracks: five, onTrack: (n) => told.push(n.file) });
+  const a = x.made[0];
+  assert.equal(b.state(), 'playing');
+  assert.equal(a.loop, false, 'more than one song: each plays once, then the next');
+  assert.equal(b.now().count, 5);
+  for (let i = 0; i < 14; i++) { a.end(); await tick(2); }
+  assert.equal(a.plays.length, 15);
+  for (let i = 1; i < a.plays.length; i++) assert.notEqual(a.plays[i], a.plays[i - 1], 'never the same song twice in a row');
+  for (let i = 0; i < 15; i += 5) assert.equal(new Set(a.plays.slice(i, i + 5)).size, 5, 'every song once before any comes again');
+  assert.ok(a.plays.includes('music/%EA%B0%80%20-%20%EB%82%98.mp3'), 'a name with spaces and Korean letters is asked for encoded');
+  assert.deepEqual(told.length, 15, 'each song is named as it starts');
+  // 다음 곡 / 이전 곡
+  const at = b.now().file;
+  b.next(); await tick(2);
+  const after = b.now().file;
+  assert.notEqual(after, at);
+  b.prev(); await tick(2);
+  assert.equal(b.now().file, at, '이전 곡 goes back to the song before');
+  b.next(); await tick(2);
+  assert.equal(b.now().file, after, 'and 다음 곡 forward to the same one again');
+  // a song that cannot be played is left out and the list goes on
+  const y = mkWin();
+  y.broken.add('music/b.mp3');
+  const by = startBgm({ win: y.win, tracks: ['music/a.mp3', 'music/b.mp3', 'music/c.mp3'] });
+  for (let i = 0; i < 8; i++) { await tick(3); y.made[0].end(); }
+  await tick(3);
+  assert.equal(by.state(), 'playing');
+  assert.ok(!y.made[0].plays.includes('music/b.mp3') && by.list().length === 2);
+  // nothing known yet: the one old file plays on a loop; when the list comes, it plays on and the list follows it
+  const z = mkWin();
+  const bz = startBgm({ win: z.win });
+  assert.deepEqual([z.made[0].src, z.made[0].loop], ['bgm.mp3', true]);
+  bz.setTracks(['bgm.mp3', 'music/a.mp3']);
+  assert.deepEqual([z.made[0].src, z.made[0].loop, z.made[0].plays.length, bz.now().count], ['bgm.mp3', false, 1, 2], 'the song that plays is not cut off');
+  z.made[0].end(); await tick(2);
+  assert.equal(z.made[0].src, 'music/a.mp3');
+  // one song: it starts again by itself, and 다음 곡 starts it from the top
+  const o = mkWin();
+  const bo = startBgm({ win: o.win, tracks: ['music/only.mp3'] });
+  assert.equal(o.made[0].loop, true);
+  bo.next(); await tick(2);
+  assert.deepEqual([bo.state(), bo.now().file], ['playing', 'music/only.mp3']);
+
+  // tools/make-playlist.mjs: the files of a game folder, an ID3 tag's title before the file's name
+  const dir = mkdtempSync(joinPath(tmpdir(), 'ldt-pl-'));
+  mkdirSync(joinPath(dir, 'music'));
+  const frame = (id, text) => { const body = Buffer.concat([Buffer.from([3]), Buffer.from(text, 'utf8')]); const h = Buffer.alloc(10); h.write(id, 0, 'latin1'); h.writeUInt32BE(body.length, 4); return Buffer.concat([h, body]); };
+  const frames = Buffer.concat([frame('TIT2', '밤의 경기장'), frame('TPE1', '연구실 밴드')]);
+  const head = Buffer.from([0x49, 0x44, 0x33, 3, 0, 0, (frames.length >> 21) & 0x7f, (frames.length >> 14) & 0x7f, (frames.length >> 7) & 0x7f, frames.length & 0x7f]);
+  writeFile(joinPath(dir, 'music', 'tagged.mp3'), Buffer.concat([head, frames, Buffer.alloc(2048)]));
+  writeFile(joinPath(dir, 'music', 'Team - Anthem.mp3'), Buffer.alloc(2048));
+  writeFile(joinPath(dir, 'bgm.mp3'), Buffer.alloc(2048));
+  writeFile(joinPath(dir, 'bgm.mp3.mp3'), Buffer.alloc(2048));
+  writeFile(joinPath(dir, 'music', 'empty.mp3'), Buffer.alloc(2));
+  writeFile(joinPath(dir, 'app.js'), 'x');
+  assert.deepEqual(id3Of(joinPath(dir, 'music', 'tagged.mp3')), { title: '밤의 경기장', artist: '연구실 밴드' });
+  const pl = playlistOf(dir, { tracks: [{ file: 'bgm.mp3', title: '내가 지은 이름' }] });
+  assert.deepEqual(pl.tracks, [
+    { file: 'bgm.mp3', title: '내가 지은 이름', artist: '' },
+    { file: 'music/tagged.mp3', title: '밤의 경기장', artist: '연구실 밴드' },
+    { file: 'music/Team - Anthem.mp3', title: 'Anthem', artist: 'Team' },
+  ]);
 });
 
 let failed = 0;
