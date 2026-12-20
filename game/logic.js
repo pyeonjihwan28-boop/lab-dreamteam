@@ -2995,7 +2995,7 @@ export const tradeBank = Object.freeze({
  * too), so the 하한선 and 상한선 of every card are a quarter of what they were at first. Offers already on the
  * market keep their price (only posting checks the range).
  */
-export const TRADE_PRICE = Object.freeze({ value: 0.25, low: 0.75, high: 1.5, step: 50, starCopies: Object.freeze([1, 2, 4, 7, 11, 16]), lowCap: 50000, cap: 99999 });
+export const TRADE_PRICE = Object.freeze({ value: 0.25, auto: 0.5, autoStep: 5, low: 0.75, high: 1.5, step: 50, starCopies: Object.freeze([1, 2, 4, 7, 11, 16]), lowCap: 50000, cap: 99999 });
 
 /** { min, max, base } for one copy of a card listed with `enh` stars (0 = a 일반 사본); null for an unknown card. Never throws. */
 export function tradePriceRange(cardId, enh = 0) {
@@ -3011,6 +3011,50 @@ export function tradePriceRange(cardId, enh = 0) {
     return { min, max, base };
   } catch (err) {
     return null;
+  }
+}
+
+/**
+ * 자동 판매가: what the game itself pays for one copy at once (the user's "카드 자동 판매 되는데 가격은 8분의 1이야",
+ * then "정확히는 하한가의 2분의 1에 바로 팔게", then "아 아니다 하한가와 상한가의 중간의 2분의 1로", 2026-12-20; the
+ * last one stands): half (TRADE_PRICE.auto) of the middle between the card's 하한선 and 상한선 (tradePriceRange,
+ * with its stars), in steps of 5, at least 5 and never above the 하한선. null for an unknown card. Never throws.
+ */
+export function autoSellPrice(cardId, enh = 0) {
+  try {
+    const r = tradePriceRange(cardId, enh);
+    if (!r) return null;
+    const P = TRADE_PRICE;
+    const price = Math.round((((r.min + r.max) / 2) * P.auto) / P.autoStep) * P.autoStep;
+    return Math.max(P.autoStep, Math.min(price, r.min));
+  } catch (err) {
+    return null;
+  }
+}
+
+/**
+ * 자동 판매: sells one copy to the game at once - `items` as the 거래소 gives them ({ card } for a 일반 사본,
+ * { card, enh } for the 강화 카드 with its stars). The same rules as a 판매 decide whether the copy may leave
+ * (tradeBank.has: the last copy in the 베스트 XI or in a draft stays, a 강화 카드 goes only with its stars).
+ * { ok: false, reason } | { ok: true, card, enh, coins }. All or nothing; never throws.
+ */
+export function autoSell(save, items) {
+  try {
+    const it = tradeItems(items);
+    if (it.error) return { ok: false, reason: it.error };
+    if (!it.card || it.coins) return { ok: false, reason: TRADE_MSG.item };
+    const give = it.enh > 0 ? { card: it.card, coins: 0, enh: it.enh } : { card: it.card, coins: 0 };
+    const h = tradeHas(save, give);
+    if (!h.ok) return h;
+    const price = autoSellPrice(it.card, it.enh);
+    const coins = get(save, 'coins');
+    if (!(price > 0) || typeof coins !== 'number' || !Number.isFinite(coins)) return { ok: false, reason: TRADE_MSG.item };
+    if (coins + price > TRADE_COINS_MAX) return { ok: false, reason: '코인을 더 가질 수 없어요' };
+    const undo = tradeTake(save, give);
+    try { save.coins = coins + price; } catch (err) { undo(); throw err; }
+    return { ok: true, card: it.card, enh: it.enh, coins: price };
+  } catch (err) {
+    return { ok: false, reason: TRADE_MSG.item };
   }
 }
 

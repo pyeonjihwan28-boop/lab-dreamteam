@@ -1729,6 +1729,24 @@ function summaryText(app, st) {
 
 const READY = '사는 동료가 요구 금액을 내면 카드가 넘어가고, 코인이 들어와요.';
 
+/**
+ * 자동 판매 (the user's "카드 자동 판매 되는데 ...", 2026-12-20): the game buys the picked item at once for
+ * logic.autoSellPrice (half of the middle between its 하한선 and 상한선). The button asks for a second press (no dialog over the dialog); '' when
+ * this logic.js has no 자동 판매.
+ */
+function autoPriceOf(app, st) {
+  const it = pickedItem(app, st);
+  if (!it || !it.ok || typeof L.autoSellPrice !== 'function' || typeof L.autoSell !== 'function') return 0;
+  try { return Math.max(0, Math.round(Number(L.autoSellPrice(it.c.id, it.kind === 'enh' ? it.stars : 0))) || 0); } catch (err) { return 0; }
+}
+function autoBtnHTML(app, st) {
+  if (typeof L.autoSell !== 'function') return '';
+  const price = autoPriceOf(app, st);
+  const label = st.arm && price ? '한 번 더 누르면 팔려요' : price ? `자동 판매 ${fmt(price)} 코인` : '자동 판매';
+  const aria = price ? `자동 판매: 기다리지 않고 지금 ${fmt(price)} 코인에 팔아요. 되돌릴 수 없어요` : '자동 판매: 팔 카드를 먼저 골라 주세요';
+  return `<button type="button" class="btn ${st.arm && price ? 'btn-danger' : 'btn-dark'}" id="trd-auto-go" data-act="auto" data-ui-sound="late" aria-label="${esc(aria)}"${price && !st.busy ? '' : ' disabled'}>${esc(label)}</button>`;
+}
+
 /** Step 2: the item (drawn like the 도감 card), the asking price, the summary and 판매 올리기. */
 function formHTML(app, st) {
   const it = pickedItem(app, st);
@@ -1786,6 +1804,7 @@ function formHTML(app, st) {
       </div>
       <div class="trd-post-acts">
         <button type="button" class="btn btn-ghost" data-act="close">취소</button>
+        ${autoBtnHTML(app, st)}
         <button type="button" class="btn btn-primary" id="trd-post-go" data-act="post" data-ui-sound="late"${ready && !st.busy ? '' : ' disabled'}>${st.busy ? '올리는 중…' : '판매 올리기'}</button>
       </div>
     </div>
@@ -1811,6 +1830,7 @@ async function openPost(app, preset = null) {
     busy: false,
     err: '',
     note: null,          // { tab, text }: why the card chosen in the 도감 is not on the price step (on that tab)
+    arm: false,          // 자동 판매 was pressed once: the next press sells
   };
   if (preset && preset.pick) {
     st.pick = { card: preset.pick.card, kind: preset.pick.kind === 'enh' ? 'enh' : 'plain', stars: preset.pick.stars };
@@ -1902,13 +1922,52 @@ async function openPost(app, preset = null) {
     draw();
   };
 
+  // 자동 판매: the first press arms the button, the second sells the picked item to the game
+  const autoSellNow = async () => {
+    if (st.busy) return;
+    const it = pickedItem(app, st);
+    const price = autoPriceOf(app, st);
+    if (!it || !price) { sfx(app, 'error'); return; }
+    if (!st.arm) {
+      st.arm = true;
+      sfx(app, 'click');
+      render('#trd-auto-go');
+      const w = node.querySelector('#trd-post-why');
+      if (w) { w.textContent = `${cardText(app, it.c.id, it.stars)}을(를) ${fmt(price)} 코인에 바로 팔아요. 되돌릴 수 없어요.`; w.classList.remove('is-err'); }
+      return;
+    }
+    st.arm = false;
+    st.busy = true;
+    st.err = '';
+    render();
+    const give = it.kind === 'enh' ? { card: it.c.id, coins: 0, enh: it.stars } : { card: it.c.id, coins: 0 };
+    const name = cardText(app, it.c.id, it.stars);
+    const r = await run(app, async (s) => L.autoSell(s, give));
+    st.busy = false;
+    if (r.ok) {
+      sfx(app, 'place');
+      app.toast(`자동 판매했어요 · ${name} → ${fmt(r.coins)} 코인`, { kind: 'good', icon: 'check' });
+      // back to the picker: the next card can go the same way
+      st.pick = null; st.price = 0; st.raw = '';
+      st.mode = 'pick';
+      render(`[data-k="tab:${st.tab}"]`);
+    } else {
+      sfx(app, 'error');
+      st.err = say(r.reason);
+      if (r.lock) { if (closeFn) closeFn('lock'); setPhase('other-tab'); app.toast(st.err, { kind: 'bad' }); } else render('#trd-auto-go');
+    }
+    draw();
+  };
+
   const onClick = (e) => {
     const b = e.target.closest('[data-act]');
     if (!b || !node.contains(b) || b.disabled) return;
     const act = b.getAttribute('data-act');
     if (act === 'close') { if (closeFn) closeFn(null); return; }
-    if (act === 'post') { post(); return; }
+    if (act === 'post') { st.arm = false; post(); return; }
+    if (act === 'auto') { autoSellNow(); return; }
     if (st.busy) return;
+    if (st.arm) { st.arm = false; if (st.mode === 'form') { const ab = node.querySelector('#trd-auto-go'); if (ab) ab.outerHTML = autoBtnHTML(app, st); } }
     if (act === 'pick-give') {
       sfx(app, 'click');
       st.mode = 'pick';

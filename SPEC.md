@@ -1044,6 +1044,15 @@ restate them differently here), DEC-0011 and DEC-0015; this section says how the
   the 거래소 is a quarter of the scout price (times the star copies), so every 하한선 and 상한선 is a quarter of what
   the next paragraph says. The 오늘의 스카우트 shop price is unchanged. Offers already on
   the market keep their price.
+- **자동 판매** (the user's "카드 자동 판매 되는데 가격은 8분의 1이야", then "정확히는 하한가의 2분의 1에 바로 팔게",
+  then "아 아니다 하한가와 상한가의 중간의 2분의 1로", 2026-12-20; the last one stands). The game itself buys one
+  copy at once: `logic.autoSellPrice(cardId, enh)` = half (`TRADE_PRICE.auto`) of the middle between the card's
+  하한선 and 상한선, in steps of 5, at least 5, never above the 하한선 (OVR 85: 300..550 -> 215). `logic.autoSell(save,
+  items)` -> `{ ok, card, enh, coins }` takes the copy by the rules of a 판매 (`tradeBank.has`: the last copy in the
+  베스트 XI or a draft stays; a 강화 카드 goes with its stars, for the range of its stars) and adds the coins, all or
+  nothing. Screen: the sell dialog of the 거래소 has a 자동 판매 button (`#trd-auto-go`) between 취소 and 판매 올리기,
+  with the price on it; the first press arms it ("한 번 더 누르면 팔려요", the line above says it cannot be undone),
+  the second sells, and the dialog goes back to the picker. It needs no buyer and no connection to the market.
 - **요구 금액의 하한선과 상한선** (the user's "거래소에서 요구 금액 카드별로 하한선과 상한선 설정되게", 2026-12-20;
   the numbers are our call). `logic.tradePriceRange(cardId, enh)` -> `{ min, max, base }`: the card's 기준가 is its
   오늘의 스카우트 price (`featuredPrice(ovr)`: OVR 85 = 1,500, x1.18 a point) times the copies its stars stand for when

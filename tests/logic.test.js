@@ -5547,6 +5547,69 @@ test('store: one tab trades at a time (tradeLock) - another tab is told, renewal
 // 자동 베스트 XI (the user's requests of 2026-12-20, DEC-0018)
 // ---------------------------------------------------------------------------
 
+test('자동 판매: the game buys a copy at once for half of the middle between its 하한선 and 상한선; the copy rules of a 판매 hold', () => {
+  const P = L.TRADE_PRICE;
+  assert.deepEqual([P.value, P.auto], [0.25, 0.5]);
+  let prev = 0;
+  for (const c of [...db.cards].sort((a, b) => a.ovr - b.ovr)) {
+    const a = L.autoSellPrice(c.id, 0);
+    const r = L.tradePriceRange(c.id, 0);
+    assert.ok(Number.isInteger(a) && a >= P.autoStep && a % P.autoStep === 0, `${c.id}: ${a}`);
+    assert.ok(a >= prev, 'a stronger card never sells for less');
+    assert.ok(a <= r.min, `${c.id}: 자동 판매 ${a} is not above the 하한선 ${r.min}`);
+    assert.ok(Math.abs(a - (r.min + r.max) / 4) <= P.autoStep / 2 || a === r.min || a === P.autoStep, `${c.id}: ${a} is half of the middle of ${r.min}..${r.max}`);
+    for (let lv = 1; lv <= L.ENH_MAX; lv++) {
+      const e = L.tradePriceRange(c.id, lv);
+      const ea = L.autoSellPrice(c.id, lv);
+      assert.ok(ea <= e.min && (Math.abs(ea - (e.min + e.max) / 4) <= P.autoStep / 2 || ea === e.min), `${c.id} ★${lv}: ${ea} of ${e.min}..${e.max}`);
+    }
+    assert.ok(L.autoSellPrice(c.id, L.ENH_MAX) >= L.autoSellPrice(c.id, 1) && L.autoSellPrice(c.id, 1) >= a, 'stars add value');
+    prev = a;
+  }
+  assert.equal(L.autoSellPrice('no-such-card', 0), null);
+  const c85 = db.cards.find((c) => c.ovr === 85);
+  assert.deepEqual(L.tradePriceRange(c85.id, 0), { min: 300, max: 550, base: 375 });
+  const A85 = L.autoSellPrice(c85.id, 0);
+  assert.equal(A85, 215, 'OVR 85: the middle of 300 and 550 is 425, half of it 212.5, in steps of 5');
+
+  // a 일반 사본: one copy leaves, the coins come, everything else stays
+  const s = L.newSave();
+  const id = c85.id;
+  L.addCopy(s, id); L.addCopy(s, id);
+  const before = clone(s);
+  assert.deepEqual(L.autoSell(s, { card: id, coins: 0 }), { ok: true, card: id, enh: 0, coins: A85 });
+  assert.deepEqual([L.copiesOf(s, id), s.coins], [1, before.coins + A85]);
+  // the last copy may go too when nothing holds it
+  assert.equal(L.autoSell(s, { card: id }).ok, true);
+  assert.deepEqual([L.copiesOf(s, id), L.ownedIds(s).includes(id), s.coins], [0, false, before.coins + 2 * A85]);
+  // nothing to sell, junk, coins in the items: refused, nothing changes
+  const snap = clone(s);
+  for (const bad of [{ card: id }, { card: 'no-such-card' }, { card: null }, { card: id, coins: 5 }, null, 7, { card: id, enh: 99 }]) {
+    assert.equal(L.autoSell(s, bad).ok, false, JSON.stringify(bad));
+    assert.deepEqual(s, snap);
+  }
+  assert.equal(L.autoSell(null, { card: id }).ok, false);
+  // the rules of a 판매: what tradeBank.has refuses, 자동 판매 refuses, with the same reason
+  const t = L.newSave();
+  L.addCopy(t, id);
+  t.bestXI = { formation: '433', slots: [id, null, null, null, null, null, null, null, null, null, null] };
+  const has = L.tradeBank.has(t, { card: id, coins: 0 });
+  if (!has.ok) {
+    const tb = clone(t);
+    assert.deepEqual(L.autoSell(t, { card: id }), { ok: false, reason: has.reason });
+    assert.deepEqual(t, tb);
+  }
+  // a 강화 카드 goes with its stars, for more
+  const e = L.newSave();
+  L.addCopy(e, id); L.addCopy(e, id);
+  e.enh = { ...(e.enh || {}), [id]: 2 };
+  assert.equal(L.autoSell(e, { card: id, enh: 1 }).ok, false, 'not the stars it has');
+  const r = L.autoSell(e, { card: id, enh: 2 });
+  assert.deepEqual([r.ok, r.coins, L.enhLevel(e, id), L.copiesOf(e, id)], [true, L.autoSellPrice(id, 2), 0, 1]);
+  assert.ok(r.coins > A85, 'the stars are paid for');
+  byteSame(L.migrate(clone(e)), e, 'a save after a 자동 판매 is a valid save');
+});
+
 test('거래소 요구 금액: every card has a 하한선 and a 상한선, higher for a stronger card and for more stars', () => {
   const P = L.TRADE_PRICE;
   let prev = null;

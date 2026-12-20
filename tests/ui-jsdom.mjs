@@ -773,6 +773,45 @@ check('계정: my name and profile, a friend request by code and its answer, cha
   t.close();
 });
 
+check('거래소 자동 판매: the sell dialog sells the picked copy to the game on the second press', async () => {
+  const { createFakeDb } = await import(join(ROOT, 'tests/fake-db.js'));
+  const fake = createFakeDb({ start: Date.now() });
+  const save = L.newSave(0); finish(save, db.squads[0].id, 1000);
+  // a spare copy of one card, so a 일반 사본 can leave
+  const id = L.ownedIds(save)[0];
+  L.addCopy(save, id); L.addCopy(save, id);
+  const user = { id: async () => 'acct-me', can: async () => true, profiles: async () => ({}) };
+  const mine = fake.forViewer('acct-me', { level: 'interact' });
+  const t = await boot(save, { claude: { use: async (n) => (n === 'db' ? mine : n === 'user' ? user : null) } });
+  await sleep(300);
+  t.click('#tile-trade'); await sleep(400);
+  assert.equal(t.view(), 'trade');
+  t.click('[data-act="new"]'); await sleep(120);
+  const dl = () => t.d.querySelector('dialog[open]');
+  assert.ok(dl(), 'the sell dialog');
+  const tab = dl().querySelector('[data-act="tab"][data-tab="plain"]');
+  if (tab && tab.getAttribute('aria-selected') !== 'true') { t.click(tab); await sleep(60); }
+  const row = dl().querySelector(`[data-act="pick"][data-kind="plain"][data-id="${id}"]`) || dl().querySelector('[data-act="pick"][data-kind="plain"]:not([disabled])');
+  assert.ok(row, 'a card to pick');
+  const picked = row.getAttribute('data-id');
+  t.click(row); await sleep(80);
+  const btn = () => dl().querySelector('#trd-auto-go');
+  assert.ok(btn() && !btn().disabled, 'the 자동 판매 button');
+  const price = L.autoSellPrice(picked, 0);
+  assert.match(btn().textContent, new RegExp(`자동 판매 ${price.toLocaleString('ko-KR')} 코인`));
+  const coins = t.stored().coins;
+  const copies = L.copiesOf(t.stored(), picked);
+  t.click(btn()); await sleep(80);
+  assert.match(btn().textContent, /한 번 더 누르면 팔려요/);
+  assert.equal(t.stored().coins, coins, 'the first press sells nothing');
+  t.click(btn()); await sleep(300);
+  assert.equal(t.stored().coins, coins + price);
+  assert.equal(L.copiesOf(t.stored(), picked), copies - 1);
+  assert.ok(dl() && dl().querySelector('[data-act="pick"]'), 'back on the picker for the next card');
+  assert.deepEqual(t.errors, []);
+  t.close();
+});
+
 let failed = 0;
 for (const [name, fn] of checks) {
   try { await fn(); console.log('ok   ' + name); } catch (e) { failed += 1; console.log('FAIL ' + name + '\n' + (e && e.stack ? e.stack.split('\n').slice(0, 8).join('\n') : e)); }
