@@ -1,7 +1,7 @@
 // live.test.js - the hand-played 온라인 대전: the simulation (live-sim.js) and the two browsers' talk (live-net.js).
 // Run: node tests/live.test.js
 import assert from 'node:assert/strict';
-import { createMatch, step, snapOf, readSnap, mixSnap, liveTeam, liveResult, minuteOf, cleanLabel, FIELD, MATCH_TICKS, TICK_HZ, N, AIM_RANGE, PIERCE_R, DRIBBLE_S, DRIBBLE_CD, SHOT_POWER, PS } from '../game/live-sim.js';
+import { createMatch, step, snapOf, readSnap, mixSnap, liveTeam, liveResult, minuteOf, cleanLabel, FIELD, MATCH_TICKS, TICK_HZ, N, AIM_RANGE, PIERCE_R, DRIBBLE_S, DRIBBLE_CD, SHOT_POWER, PS, OVR_FX } from '../game/live-sim.js';
 import { PLAYSTYLES, STYLE_IDS, BY_PERSON, STYLES_MAX, stylesOf, cleanStyles, styleInfo, stylesOfCard, styleLogoSVG, styleLogosHTML } from '../game/playstyle.js';
 import { cardHTML } from '../game/components.js';
 import { buildDB } from '../game/data.js';
@@ -423,6 +423,28 @@ await test('a call: declined, unanswered, taken back, busy, and a browser withou
   await timers.advance(50);
   assert.deepEqual(await acc, { ok: false, reason: 'nolink', why: 'nortc' }, 'this browser has no WebRTC');
   assert.deepEqual(await r.done, { ok: false, reason: 'nolink', why: 'peer' }, 'the caller hears that the other end could not');
+});
+
+await test('OVR counts for more (2026-12-20, "능력치에 따라 차이 더 크게"): the wider slopes, and the stronger side of two computer teams wins nearly always', () => {
+  assert.deepEqual(OVR_FX, { top: 110, runMin: 7.3, runSpan: 2.9, thruErr: 0.001, passErr: 0.0013, shotErr: 0.0009, shotSpeed: 0.12, tackle: 0.011, steal: 0.0011, save: 0.009, touch: 0.01 });
+  const flat = (ovr, name) => ({ name, formation: '231', players: ['FW', 'MF', 'MF', 'MF', 'DF', 'DF', 'GK'].map((pos, i) => ({ id: `${name}${i}`, name: `${name}${i}`, pos, ovr })) });
+  const none = { mx: 0, my: 0, a: 0, b: 0, c: 0, p: SHOT_POWER };
+  const play = (a, b, n) => {
+    let w = 0, l = 0, gf = 0, ga = 0;
+    for (let k = 0; k < n; k++) {
+      const sw = k & 1;   // the sides change every match: the home side means nothing
+      const st = createMatch({ home: flat(sw ? b : a, 'h'), away: flat(sw ? a : b, 'w'), seed: 300 + k, ai: [true, true], kick: k & 1 });
+      for (let g = 0; st.phase !== 'over' && g < 20000; g++) step(st, [none, none]);
+      const f = st.score[sw ? 1 : 0], x = st.score[sw ? 0 : 1];
+      gf += f; ga += x; if (f > x) w += 1; else if (f < x) l += 1;
+    }
+    return { w, l, gf, ga };
+  };
+  const strong = play(95, 80, 24);
+  assert.ok(strong.w >= 20 && strong.l <= 2, `OVR 95 beats OVR 80 nearly always (${JSON.stringify(strong)})`);
+  assert.ok(strong.gf > strong.ga * 2.5, 'and by a clear margin');
+  const even = play(85, 85, 24);
+  assert.ok(Math.abs(even.w - even.l) <= 10, `equal teams stay even (${JSON.stringify(even)})`);
 });
 
 /* why a line did not open (2026-12-20, the user's "상대와 연결하는 중이에요 뜨고 연결 안되는 문제") */

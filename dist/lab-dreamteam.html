@@ -21449,10 +21449,25 @@ const sgnOf = (side) => (side === 0 ? 1 : -1);
 const goalXOf = (side) => (side === 0 ? FIELD.w : 0);        // the goal the side shoots at
 const ownGoalX = (side) => (side === 0 ? 0 : FIELD.w);
 
+/**
+ * How much a player's OVR counts in the hand-played match (the user's "능력치에 따라 차이 더 크게", 2026-12-20: every
+ * slope here is about 1.6 to 1.8 times the one before). top: errors stop shrinking at this OVR (100 before).
+ *   runMin/runSpan  top speed in m/s over OVR 60 .. 124            (7.8 + 1.7 over OVR 70 .. 124 before)
+ *   thruErr/passErr/shotErr  aiming error in rad per OVR point under `top`   (.0006 / .0008 / .00055 before)
+ *   shotSpeed       m/s of a shot per OVR point around 80           (.07)
+ *   tackle          chance of a tackle per point of OVR difference  (.006)
+ *   steal           chance per tick of a foot nick per point of OVR difference (.0006)
+ *   save            a keeper's chance to hold a shot per OVR point around 80 (.005)
+ *   touch           the chance to take a fast ball per OVR point around 80 (.006)
+ */
+const OVR_FX = Object.freeze({ top: 110, runMin: 7.3, runSpan: 2.9, thruErr: 0.001, passErr: 0.0013, shotErr: 0.0009, shotSpeed: 0.12, tackle: 0.011, steal: 0.0011, save: 0.009, touch: 0.01 });
+
 function maxSpeed(p) {
   // quicker since 2026-12-20 (the user's "선수 더빠르게 움직이게": 6.2 and 6.7..8.2 before)
   if (p.pos === 'GK') return 7.0;
-  return 7.8 + clamp((p.ovr - 70) / 54, 0, 1) * 1.7;
+  // a wider spread by OVR since the user's "능력치에 따라 차이 더 크게" (2026-12-20): 7.3 (OVR 60) .. 10.2 (OVR 124);
+  // 7.8 .. 9.5 over OVR 70 .. 124 before
+  return OVR_FX.runMin + clamp((p.ovr - 60) / 64, 0, 1) * OVR_FX.runSpan;
 }
 
 /**
@@ -21601,7 +21616,7 @@ function pass(st, idx, mx, my) {
     if (free) {
       const d = hyp(tx - me.x, ty - me.y);
       const v = clamp(11 + d * 0.6, 15, 27) * (sharp ? PS.sharpSpeed : 1);
-      const ang = Math.atan2(ty - me.y, tx - me.x) + (0.015 + (100 - Math.min(100, me.ovr)) * 0.0006) * gauss(st) * (sharp ? PS.sharpErr : 1);
+      const ang = Math.atan2(ty - me.y, tx - me.x) + (0.012 + (OVR_FX.top - Math.min(OVR_FX.top, me.ovr)) * OVR_FX.thruErr) * gauss(st) * (sharp ? PS.sharpErr : 1);
       release(st, idx, Math.cos(ang) * v, Math.sin(ang) * v, best);
       st.ctl[me.side] = best;
       event(st, 'through');
@@ -21615,7 +21630,7 @@ function pass(st, idx, mx, my) {
   const speed = lofted ? clamp(10 + d0 * 0.8, 17, 44) : clamp(9 + d0 * 0.72, 12, 25) * (sharp ? PS.sharpSpeed : 1);
   const lead = (d0 / speed) * 0.7;
   const tx = clamp(m.x + m.vx * lead, 1, FIELD.w - 1), ty = clamp(m.y + m.vy * lead, 1, FIELD.h - 1);
-  const err = (0.02 + (100 - Math.min(100, me.ovr)) * 0.0008) * gauss(st) * (sharp ? PS.sharpErr : lofted ? 0.6 : 1);
+  const err = (0.016 + (OVR_FX.top - Math.min(OVR_FX.top, me.ovr)) * OVR_FX.passErr) * gauss(st) * (sharp ? PS.sharpErr : lofted ? 0.6 : 1);
   const ang = Math.atan2(ty - me.y, tx - me.x) + err;
   release(st, idx, Math.cos(ang) * speed, Math.sin(ang) * speed, best);
   if (lofted) fly(st, d0, speed, 0.8, best);
@@ -21639,7 +21654,7 @@ function shoot(st, idx, mx, my, pw = SHOT_POWER) {
   const d = hyp(gx - me.x, ty - me.y);
   // the aim is corrected (the user's "슛 정확도 보정이 있게", 2026-12-20): half the old spread, and from inside
   // AIM_RANGE the ball is always on target (between the posts); beyond it a shot can still pass the goal
-  const err = (0.015 + (100 - Math.min(100, me.ovr)) * 0.00055 + d * 0.00055) * gauss(st) * (finesse ? PS.finesseErr : 1);
+  const err = (0.011 + (OVR_FX.top - Math.min(OVR_FX.top, me.ovr)) * OVR_FX.shotErr + d * 0.00055) * gauss(st) * (finesse ? PS.finesseErr : 1);
   // worked out as if the goal were on the right (dx > 0), so the angles never wrap and both sides get the same help
   const dx = Math.max(0.01, Math.abs(gx - me.x)), sx = gx >= me.x ? 1 : -1;
   let ang = Math.atan2(ty - me.y, dx) + err;
@@ -21650,7 +21665,7 @@ function shoot(st, idx, mx, my, pw = SHOT_POWER) {
   const dk = hyp(gkc.x - me.x, gkc.y - me.y);
   const chip = has(me, 'chip') && dk < PS.chipR && dk > 2;
   const outside = dx > FIELD.boxX;
-  const speed = clamp(33 + (me.ovr - 80) * 0.07, 30, 37.5) * powerK(pw) * (has(me, 'power') ? (outside ? PS.powerSpeed : PS.powerIn) : 1) * (chip ? PS.chipSpeed : 1)
+  const speed = clamp(33 + (me.ovr - 80) * OVR_FX.shotSpeed, 29, 39) * powerK(pw) * (has(me, 'power') ? (outside ? PS.powerSpeed : PS.powerIn) : 1) * (chip ? PS.chipSpeed : 1)
     * (finesse ? PS.finesseSpeed : 1) * (dead ? PS.deadSpeed : 1);
   release(st, idx, sx * Math.cos(ang) * speed, Math.sin(ang) * speed, -1);
   // a shot from right in front of a defender goes through him (the user's "상대 수비랑 매우 가까울때 슛하면 상대수비
@@ -21697,7 +21712,7 @@ function tackle(st, idx, auto = false) {
     const miss = 0.45 * (has(p, 'jockey') ? PS.jockeyMiss : 1);
     if (q.drb > 0 && p.pos !== 'GK') { p.stun = stunT(p, miss); psFx(st, idx, 'grit'); return; }
     const style = (has(p, 'jockey') ? PS.jockeyTackle : 0) + (has(p, 'bruiser') ? PS.bruiserTackle : 0) + (has(q, 'tech') ? PS.techTackle : 0) + (has(q, 'bruiser') ? PS.bruiserHold : 0);
-    const chance = clamp(0.62 + (p.ovr - q.ovr) * 0.006 - Math.max(0, d - 1) * 0.16 + style, 0.15, 0.9) * (auto ? 0.7 : 1);
+    const chance = clamp(0.62 + (p.ovr - q.ovr) * OVR_FX.tackle - Math.max(0, d - 1) * 0.16 + style, 0.12, 0.93) * (auto ? 0.7 : 1);
     if (rnd(st) < chance) {
       q.stun = stunT(q, has(p, 'bruiser') ? PS.bruiserStun : 0.55);
       psFx(st, idx, 'jockey', 'bruiser');
@@ -22014,7 +22029,7 @@ function moveBall(st) {
         for (let o = (1 - p.side) * N; o < (1 - p.side) * N + N; o++) {
           const q = st.players[o];
           if (q.stun > 0 || o === b.no || (p.drb > 0 && q.pos !== 'GK')) continue;   // not off a dribbler's foot
-          if (hyp(q.x - b.x, q.y - b.y) < 0.95 && rnd(st) < clamp(0.035 + (q.ovr - p.ovr) * 0.0006, 0.01, 0.08) * (has(q, 'jockey') ? PS.jockeySteal : 1) * (has(p, 'tech') ? PS.techSteal : 1) * (has(p, 'bruiser') ? PS.bruiserSteal : 1)) {
+          if (hyp(q.x - b.x, q.y - b.y) < 0.95 && rnd(st) < clamp(0.035 + (q.ovr - p.ovr) * OVR_FX.steal, 0.005, 0.1) * (has(q, 'jockey') ? PS.jockeySteal : 1) * (has(p, 'tech') ? PS.techSteal : 1) * (has(p, 'bruiser') ? PS.bruiserSteal : 1)) {
             b.no = b.owner; b.noT = T(0.5);
             b.owner = o; b.last = o; b.kick = o; b.to = -1;
             event(st, 'tackle');
@@ -22055,7 +22070,7 @@ function moveBall(st) {
       st.ctl[p.side] = hit;
     };
     if (p.pos === 'GK' && speed > 10) {
-      const chance = clamp(0.5 + (p.ovr - 80) * 0.005 - (speed - 25) * 0.025, 0.12, 0.92);
+      const chance = clamp(0.5 + (p.ovr - 80) * OVR_FX.save - (speed - 25) * 0.025, 0.1, 0.94);
       if (rnd(st) < chance) { take(); b.safe = T(1.2); event(st, 'save'); return; }
       // pushed away, back into play
       b.x = px + (b.x - px) * hitU; b.y = py + (b.y - py) * hitU;
@@ -22066,7 +22081,7 @@ function moveBall(st) {
     }
     const meant = b.to === hit;
     const cut = has(p, 'cut') && b.shot < 0 && b.last >= 0 && st.players[b.last].side !== p.side;
-    const chance = speed <= 15 ? 1 : clamp(0.5 + (p.ovr - 80) * 0.006 + (meant ? 0.42 : 0) + (cut ? PS.cutTake : 0), 0.2, 0.98);
+    const chance = speed <= 15 ? 1 : clamp(0.5 + (p.ovr - 80) * OVR_FX.touch + (meant ? 0.42 : 0) + (cut ? PS.cutTake : 0), 0.2, 0.98);
     if (rnd(st) < chance) { take(); if (p.pos === 'GK') b.safe = T(1.0); if (cut) psFx(st, hit, 'cut'); return; }
     // it comes off him
     const ang = Math.atan2(b.vy, b.vx) + Math.PI + (rnd(st) - 0.5) * 1.6;
@@ -22265,7 +22280,7 @@ function liveResult(teams, score, goals, me) {
   return { gf: n(sc[side]), ga: n(sc[1 - side]), scorers };
 }
 
-return { FIELD, TICK_HZ, MATCH_SECONDS, MATCH_TICKS, N, AIM_RANGE, PIERCE_R, PIERCE_S, DRIBBLE_S, DRIBBLE_K, DRIBBLE_CD, SHOT_POWER, PS, cleanLabel, liveTeam, createMatch, step, minuteOf, SNAP_K, snapOf, readSnap, mixSnap, liveResult };
+return { FIELD, TICK_HZ, MATCH_SECONDS, MATCH_TICKS, N, AIM_RANGE, PIERCE_R, PIERCE_S, DRIBBLE_S, DRIBBLE_K, DRIBBLE_CD, SHOT_POWER, PS, cleanLabel, liveTeam, OVR_FX, createMatch, step, minuteOf, SNAP_K, snapOf, readSnap, mixSnap, liveResult };
 });
 
 // ---- ./hub.js ----
@@ -23134,7 +23149,7 @@ __def("./version.js", function () {
 'use strict';
 // version.js - written by tools/stamp-version.mjs; do not edit by hand. The version of the files in game/
 // (update.js compares it with version.json on the server).
-const VERSION = 'a65b042d4d30';
+const VERSION = '2b020e66a8d8';
 
 return { VERSION };
 });
