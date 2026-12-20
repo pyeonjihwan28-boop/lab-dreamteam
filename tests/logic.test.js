@@ -82,7 +82,7 @@ function expectedStats(formation, ids) {
   }
   const chem = Math.min(100, Math.round((100 * s) / (2 * f.edges.length)));
   const chemBonus = chem >= 80 ? 3 : chem >= 50 ? 2 : chem >= 25 ? 1 : 0;
-  return { avg, chem, chemBonus, rating: filled.length ? Math.min(99, Math.round(avg) + chemBonus) : 0, sigma: s };
+  return { avg, chem, chemBonus, rating: filled.length ? Math.min(124, Math.round(avg) + chemBonus) : 0, sigma: s };
 }
 
 /** Finds the first date (from 2026-12-17 on) whose daily missions include all of `ids`. */
@@ -412,7 +412,7 @@ test('teamStats chemistry cases', () => {
   assert.equal(ts.links.length, 12);
   assert.ok(ts.links.every((l) => l.score === 3));
   assert.equal(ts.avgRounded, Math.round(db.squadById.KH01.strength));
-  assert.equal(ts.rating, Math.min(99, Math.round(db.squadById.KH01.strength) + 3));
+  assert.equal(ts.rating, Math.min(124, Math.round(db.squadById.KH01.strength) + 3));
 
   // 3-1-2, one lab, linked players never from the same edition: 11 edges x 2 = 22 -> exactly 100
   ts = L.teamStats('312', TEAM_SY_312);
@@ -3737,7 +3737,7 @@ test('metrics migrate: garbage -> 0, parts <= whole; a reload / backup keeps met
     [(x) => { x.bestXIFrom = 'x'; }, [true, false]],
     [(x) => { x.bestXIFrom = -4; }, [true, false]],
     [(x) => { x.bestXIFrom = 87.9; }, [true, 87]],
-    [(x) => { x.bestXIFrom = 300; }, [true, 99]],
+    [(x) => { x.bestXIFrom = 300; }, [true, 124]],   // data.OVR_MAX (2026-12-20; 99 before)
     [(x) => { delete x.bestXIFrom; }, [true, false]],
     [(x) => { x.bestXI = 'true'; }, [false, false]],
   ];

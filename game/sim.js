@@ -23,7 +23,7 @@
 // any OVR (weighted means; lambda, the PK chance and the scorer weights are clamped).
 // cupShareText builds the plain text of the cup screen's "결과 복사" (pillar P5).
 
-import { LABS, LAB, MATCHES, standings, mulberry32, buildDB } from './data.js';
+import { LABS, LAB, MATCHES, standings, mulberry32, buildDB, OVR_MAX } from './data.js';
 import { teamStats, bestXIView, enhBonus } from './logic.js';
 
 // ---------------------------------------------------------------------------
@@ -148,9 +148,9 @@ function cupRecord(c) {
   return { seed, replaced: c.replaced, place };
 }
 
-/** A cup player: card OVR + the team's chemistry bonus (cap 99), then + its star bonus (no cap). */
+/** A cup player: card OVR + the team's chemistry bonus + its star bonus, at most data.OVR_MAX (124; until 2026-12-20 the chemistry bonus stopped at 99). */
 function player(card, bonus = 0, boost = 0) {
-  return { id: card.id, person: card.person, name: card.name, pos: card.pos, ovr: Math.min(99, card.ovr + bonus) + boost, lab: card.lab };
+  return { id: card.id, person: card.person, name: card.name, pos: card.pos, ovr: Math.min(OVR_MAX, card.ovr + bonus + boost), lab: card.lab };
 }
 
 /** Per-slot star bonuses (the 베스트 XI's 강화): 7 whole numbers >= 0; anything else counts as 0. */

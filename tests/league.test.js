@@ -330,7 +330,7 @@ test('the team plays with its 강화 stars (경기력), an unstarred team with i
   const plain = G.teamPower(s, res.formation, res.ids);
   assert.deepEqual(plain.stars, [0, 0, 0, 0, 0, 0, 0]);
   const ts = L.teamStats(res.formation, res.ids);
-  const expected = Math.round(res.ids.reduce((a, id) => a + Math.min(99, db.byId[id].ovr + ts.chemBonus), 0) / 7);
+  const expected = Math.round(res.ids.reduce((a, id) => a + Math.min(124, db.byId[id].ovr + ts.chemBonus), 0) / 7);
   assert.equal(plain.power, expected);
   for (const id of res.ids) s.enh[id] = 3;
   const up = G.teamPower(s, res.formation, res.ids);

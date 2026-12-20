@@ -9308,6 +9308,13 @@ function standings() {
 // Seeded helpers
 // ---------------------------------------------------------------------------
 
+/**
+ * The highest OVR anything in the game shows or plays with (the user's "오버롤 99 김규승 기준으로 강화 최대시 만점이 124이니까
+ * 최대를 124로 오버롤", 2026-12-20): the best card, 99, with every 강화 star (5 × +5). Until then a card's OVR with its
+ * chemistry bonus stopped at 99 and a drafted team's rating too; both now stop here.
+ */
+const OVR_MAX = 124;
+
 /** Deterministic 32-bit unsigned hash (FNV-1a over UTF-16 code units + murmur3 finalizer). */
 function hashStr(str) {
   const s = String(str);
@@ -9473,7 +9480,7 @@ function buildDB() {
   return memo;
 }
 
-return { POSITIONS, POS_NAME, fits, FORMATIONS, FORMATION_IDS, DEFAULT_FORMATION, TIERS, TIER_WEIGHT, tierOf, TOURNAMENT, LABS, LAB, MATCHES, KNOCKOUT, SCORERS, standings, hashStr, mulberry32, MOM_BONUS, OVR_ADJUST, buildDB };
+return { POSITIONS, POS_NAME, fits, FORMATIONS, FORMATION_IDS, DEFAULT_FORMATION, TIERS, TIER_WEIGHT, tierOf, TOURNAMENT, LABS, LAB, MATCHES, KNOCKOUT, SCORERS, standings, OVR_MAX, hashStr, mulberry32, MOM_BONUS, OVR_ADJUST, buildDB };
 });
 
 // ---- ./logic.js ----
@@ -9506,7 +9513,7 @@ __def("./logic.js", function () {
 // 가격에 파는걸로" -> "거래소에 팔기"): spare copies are sold for coins in the 거래소 (tradeSellInfo below);
 // an older save's `exch` key is dropped by migrate.
 
-const { FORMATIONS, FORMATION_IDS, TIERS, TIER_WEIGHT, LAB, POS_NAME, fits, buildDB, hashStr, mulberry32 } = __req("./data.js");
+const { FORMATIONS, FORMATION_IDS, TIERS, TIER_WEIGHT, LAB, POS_NAME, fits, buildDB, hashStr, mulberry32, OVR_MAX } = __req("./data.js");
 const { emptyLedger, normalizeLedger } = __req("./trade-net.js");
 const { newLeague, normalizeLeague } = __req("./league-data.js");
 
@@ -10323,7 +10330,7 @@ function usePick(save, cardId) {
  * (round(avg) + chemBonus). The chemistry is the lineup's own, as in teamStats.
  */
 function bestXIStats(save, formationId, slotIds) {
-  return statsOf(formationId, slotIds, (c) => enhancedOvr(save, c.id), Infinity);
+  return statsOf(formationId, slotIds, (c) => enhancedOvr(save, c.id), OVR_MAX);
 }
 
 /**
@@ -10333,7 +10340,7 @@ function bestXIStats(save, formationId, slotIds) {
  */
 function autoXIStats(save, formationId, slotIds) {
   const stars = slotStars(save, slotIds);
-  return statsOf(formationId, slotIds, (c, i) => c.ovr + stars[i] * enhGain(c.id), Infinity);
+  return statsOf(formationId, slotIds, (c, i) => c.ovr + stars[i] * enhGain(c.id), OVR_MAX);
 }
 
 /**
@@ -10960,12 +10967,12 @@ function linkScore(a, b) {
 
 /**
  * { filled, avg, avgRounded, chem, chemBonus, rating, links:[{a,b,score}] }
- * avg is exact; rating = min(99, round(avg) + chemBonus) (0 when empty);
+ * avg is exact; rating = min(OVR_MAX, round(avg) + chemBonus) (0 when empty; OVR_MAX = 124 since 2026-12-20, 99 before);
  * links lists only edges with both ends filled and score > 0.
  * The 베스트 XI's numbers come from bestXIStats (enhanced OVRs, no cap); drafts always use this.
  */
 function teamStats(formationId, slotIds) {
-  return statsOf(formationId, slotIds, (c) => c.ovr, 99);
+  return statsOf(formationId, slotIds, (c) => c.ovr, OVR_MAX);   // 124 since 2026-12-20 (99 before): data.OVR_MAX
 }
 
 /** teamStats with each card's OVR from ovrOf(card) and the rating capped at `cap`. */
@@ -11844,8 +11851,8 @@ function migrateTeamEntry(raw) {
   if (!ids) return null;
   const ts = teamStats(formation, ids);
   const entry = {
-    rating: int(get(raw, 'rating'), ts.rating, 0, 99),
-    avg: dec1(get(raw, 'avg'), Math.round(ts.avg * 10) / 10, 0, 99),
+    rating: int(get(raw, 'rating'), ts.rating, 0, OVR_MAX),
+    avg: dec1(get(raw, 'avg'), Math.round(ts.avg * 10) / 10, 0, OVR_MAX),
     chem: int(get(raw, 'chem'), ts.chem, 0, 100),
     formation, ids,
     at: int(get(raw, 'at'), 0, 0, MAX),
@@ -12216,14 +12223,14 @@ function migrateResult(lr) {
   const prev = get(lr, 'prevBest');
   const out = {
     formation, ids,
-    rating: int(get(lr, 'rating'), ts.rating, 0, 99),
-    avg: dec1(get(lr, 'avg'), Math.round(ts.avg * 10) / 10, 0, 99),
+    rating: int(get(lr, 'rating'), ts.rating, 0, OVR_MAX),
+    avg: dec1(get(lr, 'avg'), Math.round(ts.avg * 10) / 10, 0, OVR_MAX),
     chem: int(get(lr, 'chem'), ts.chem, 0, 100),
     chemBonus: int(get(lr, 'chemBonus'), ts.chemBonus, 0, 3),
     coins, total,
     newIds: uniqueStrings(get(lr, 'newIds'), (id) => ids.includes(id)),
     isBest: bool(get(lr, 'isBest'), false),
-    prevBest: prev === null || prev === undefined ? null : int(prev, null, 0, 99),
+    prevBest: prev === null || prev === undefined ? null : int(prev, null, 0, OVR_MAX),
     moms: int(get(lr, 'moms'), ids.filter((id) => DB.byId[id].mom).length, 0, 7),
     at: int(get(lr, 'at'), 0, 0, MAX),
     penalty: pen,
@@ -12234,7 +12241,7 @@ function migrateResult(lr) {
   const bx = get(lr, 'bestXI');
   if (typeof bx === 'boolean') out.bestXI = bx;
   if (bx === true) {
-    const from = int(get(lr, 'bestXIFrom'), -1, -1, 99);
+    const from = int(get(lr, 'bestXIFrom'), -1, -1, OVR_MAX);
     if (from >= 0) out.bestXIFrom = from;
   }
   // result.spinSpent (the coins its spins cost): kept when stored as a number >= 0 (whole coins,
@@ -17780,7 +17787,7 @@ __def("./sim.js", function () {
 // any OVR (weighted means; lambda, the PK chance and the scorer weights are clamped).
 // cupShareText builds the plain text of the cup screen's "결과 복사" (pillar P5).
 
-const { LABS, LAB, MATCHES, standings, mulberry32, buildDB } = __req("./data.js");
+const { LABS, LAB, MATCHES, standings, mulberry32, buildDB, OVR_MAX } = __req("./data.js");
 const { teamStats, bestXIView, enhBonus } = __req("./logic.js");
 
 // ---------------------------------------------------------------------------
@@ -17905,9 +17912,9 @@ function cupRecord(c) {
   return { seed, replaced: c.replaced, place };
 }
 
-/** A cup player: card OVR + the team's chemistry bonus (cap 99), then + its star bonus (no cap). */
+/** A cup player: card OVR + the team's chemistry bonus + its star bonus, at most data.OVR_MAX (124; until 2026-12-20 the chemistry bonus stopped at 99). */
 function player(card, bonus = 0, boost = 0) {
-  return { id: card.id, person: card.person, name: card.name, pos: card.pos, ovr: Math.min(99, card.ovr + bonus) + boost, lab: card.lab };
+  return { id: card.id, person: card.person, name: card.name, pos: card.pos, ovr: Math.min(OVR_MAX, card.ovr + bonus + boost), lab: card.lab };
 }
 
 /** Per-slot star bonuses (the 베스트 XI's 강화): 7 whole numbers >= 0; anything else counts as 0. */
@@ -20933,7 +20940,7 @@ __def("./version.js", function () {
 'use strict';
 // version.js - written by tools/stamp-version.mjs; do not edit by hand. The version of the files in game/
 // (update.js compares it with version.json on the server).
-const VERSION = '0dad8fa8d483';
+const VERSION = '693c60357d2c';
 
 return { VERSION };
 });

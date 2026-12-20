@@ -268,15 +268,16 @@ test('dreamTeam: 7 cards, OVR + chemBonus (cap 99), code DT, paper badge', () =>
   // every OVR comes from data.js (buildDB: formula + MOM_BONUS + OVR_ADJUST), never a fixed number
   t.players.forEach((p, i) => {
     const c = card(TEAM_KH01[i]);
-    assert.deepEqual(p, { id: c.id, person: c.person, name: c.name, pos: c.pos, ovr: Math.min(99, c.ovr + 3), lab: c.lab });
+    assert.deepEqual(p, { id: c.id, person: c.person, name: c.name, pos: c.pos, ovr: Math.min(124, c.ovr + 3), lab: c.lab });
   });
   assert.deepEqual(S.dreamTeam(TEAM_MIX, db).players.map((p) => p.ovr), TEAM_MIX.map((id) => card(id).ovr), 'chemBonus defaults to 0');
-  // cap 99: a bonus that takes the first card exactly 2 past 99
-  const over = 99 - card(TEAM_KH01[0]).ovr + 2;
+  // cap 124 (data.OVR_MAX, 2026-12-20; 99 before): a bonus that takes the first card exactly 2 past it
+  assert.equal(D.OVR_MAX, 124);
+  const over = 124 - card(TEAM_KH01[0]).ovr + 2;
   const capped = S.dreamTeam(TEAM_KH01, db, { chemBonus: over }).players;
-  assert.equal(capped[0].ovr, 99, 'cap 99');
-  capped.forEach((p, i) => assert.equal(p.ovr, Math.min(99, card(TEAM_KH01[i]).ovr + over)));
-  assert.ok(S.dreamTeam(TEAM_KH01, db, { chemBonus: 40 }).players.every((p) => p.ovr === 99));
+  assert.equal(capped[0].ovr, 124, 'cap 124');
+  capped.forEach((p, i) => assert.equal(p.ovr, Math.min(124, card(TEAM_KH01[i]).ovr + over)));
+  assert.ok(S.dreamTeam(TEAM_KH01, db, { chemBonus: 80 }).players.every((p) => p.ovr === 124));
   // a broken bonus counts as 0
   for (const bad of [NaN, -2, 'x', null]) {
     assert.deepEqual(S.dreamTeam(TEAM_MIX, db, { chemBonus: bad }).players.map((p) => p.ovr), TEAM_MIX.map((id) => card(id).ovr), `chemBonus ${bad}`);
@@ -289,7 +290,7 @@ test('dreamTeam: 7 cards, OVR + chemBonus (cap 99), code DT, paper badge', () =>
   assert.deepEqual(rep.players.map((p) => p.id), TEAM_REPEAT);
   rep.players.forEach((p, i) => {
     const c = card(TEAM_REPEAT[i]);
-    assert.deepEqual(p, { id: c.id, person: c.person, name: c.name, pos: c.pos, ovr: Math.min(99, c.ovr + 2), lab: c.lab });
+    assert.deepEqual(p, { id: c.id, person: c.person, name: c.name, pos: c.pos, ovr: Math.min(124, c.ovr + 2), lab: c.lab });
   });
   assert.notEqual(rep.players[1], rep.players[2], 'two copies are two separate players');
   const twice = S.dreamTeam([...TEAM_KH01.slice(0, 6), 'KHB-0'], db);
@@ -588,7 +589,7 @@ test('베스트 XI in the cup (DEC-0009): at -1 with its swaps and its own chemi
   const p = S.cupPractice(save, { mode: 'dream', at: -1, replaced: 'KL' }, seedRng(77));
   checkCup(p.cup, { mode: 'dream', replaced: 'KL' });
   assert.deepEqual(p.cup.teams.DT.players.map((x) => x.id), swapped);
-  assert.deepEqual(p.cup.teams.DT.players.map((x) => x.ovr), swapped.map((id) => Math.min(99, card(id).ovr + ts.chemBonus)));
+  assert.deepEqual(p.cup.teams.DT.players.map((x) => x.ovr), swapped.map((id) => Math.min(124, card(id).ovr + ts.chemBonus)));
   assert.deepEqual(p.cup, S.simulateCup({ mode: 'dream', dream: swapped, replaced: 'KL', seed: 77, chemBonus: ts.chemBonus }, db));
   assert.deepEqual(Object.keys(p), ['cup'], 'no coins');
   assert.equal(S.cupPractice(save, { mode: 'dream', at: '-1' }, seedRng(3)).cup.replaced, S.defaultReplaced(swapped, db), 'default lab');
@@ -661,12 +662,12 @@ test('dreamTeam boosts (선수 강화): each slot + its star bonus after the 99 
   const t = S.dreamTeam(TEAM_KH01, db, { chemBonus: 3, boosts });
   t.players.forEach((p, i) => {
     const c = card(TEAM_KH01[i]);
-    assert.deepEqual(p, { id: c.id, person: c.person, name: c.name, pos: c.pos, ovr: Math.min(99, c.ovr + 3) + boosts[i], lab: c.lab }, 'same shape, the bonus on top');
+    assert.deepEqual(p, { id: c.id, person: c.person, name: c.name, pos: c.pos, ovr: Math.min(124, c.ovr + 3 + boosts[i]), lab: c.lab }, 'same shape, the bonus on top');
   });
   // the cap applies to OVR + chemistry only: a 99 card with stars passes 99
   const top = db.cards.filter((c) => c.pos === 'DF').sort((x, y) => y.ovr - x.ovr)[0];
   const ids = [...TEAM_KH01.slice(0, 3), top.id, ...TEAM_KH01.slice(4)];
-  assert.equal(S.dreamTeam(ids, db, { chemBonus: 3, boosts: [0, 0, 0, 25, 0, 0, 0] }).players[3].ovr, Math.min(99, top.ovr + 3) + 25);
+  assert.equal(S.dreamTeam(ids, db, { chemBonus: 3, boosts: [0, 0, 0, 25, 0, 0, 0] }).players[3].ovr, Math.min(124, top.ovr + 3 + 25));
   // junk boosts count as 0 (whole numbers otherwise)
   const junk = S.dreamTeam(TEAM_KH01, db, { boosts: ['x', -5, NaN, null, 2.6, Infinity, '4'] }).players.map((p) => p.ovr);
   assert.deepEqual(junk, TEAM_KH01.map((id, i) => card(id).ovr + [0, 0, 0, 0, 3, 0, 4][i]));
@@ -690,7 +691,7 @@ test('선수 강화 in the cup: the 베스트 XI fields its stars (past 99) with
   const before = clone(save);
   const p = S.cupPractice(save, { mode: 'dream', at: -1, replaced: 'KL' }, seedRng(77));
   checkCup(p.cup, { mode: 'dream', replaced: 'KL' });
-  const want = ids.map((id) => Math.min(99, card(id).ovr + chemBonus) + starBonus(save, id));
+  const want = ids.map((id) => Math.min(124, card(id).ovr + chemBonus + starBonus(save, id)));
   assert.deepEqual(p.cup.teams.DT.players.map((x) => x.ovr), want);
   assert.ok(want.some((x) => x > 99), `a player past 99: ${want}`);
   const boosts = ids.map((id) => starBonus(save, id));
@@ -704,14 +705,14 @@ test('선수 강화 in the cup: the 베스트 XI fields its stars (past 99) with
   for (const t of [a, b, c]) {
     const cb = L.teamStats('321', t.ids).chemBonus;
     const d = S.cupPractice(save, { mode: 'dream', at: t.at, replaced: 'KL' }, seedRng(78));
-    assert.deepEqual(d.cup.teams.DT.players.map((x) => x.ovr), t.ids.map((id) => Math.min(99, card(id).ovr + cb)));
+    assert.deepEqual(d.cup.teams.DT.players.map((x) => x.ovr), t.ids.map((id) => Math.min(124, card(id).ovr + cb)));
     assert.deepEqual(d.cup, S.simulateCup({ mode: 'dream', dream: t.ids, replaced: 'KL', seed: 78, chemBonus: cb }, db));
   }
   assert.ok(a.ids.concat(b.ids, c.ids).some((id) => L.enhLevel(save, id) > 0), 'the drafted teams hold starred cards');
   const o = S.cupOfficial(save, b.at, 'SY', seedRng(79));
   assert.ok(o && !o.stored);
   const ob = L.teamStats('321', b.ids).chemBonus;
-  assert.deepEqual(o.cup.teams.DT.players.map((x) => x.ovr), b.ids.map((id) => Math.min(99, card(id).ovr + ob)), 'an official run has no stars');
+  assert.deepEqual(o.cup.teams.DT.players.map((x) => x.ovr), b.ids.map((id) => Math.min(124, card(id).ovr + ob)), 'an official run has no stars');
   assert.deepEqual(S.cupOfficial(save, b.at, 'SY', seedRng(80)).cup, o.cup, 'and replays the same');
   // a reload keeps it all
   const back = L.migrate(clone(save));
@@ -795,7 +796,7 @@ test('cupOfficial: the first run pays once and is stored; reopening replays the 
   assert.equal(r1.cup.dreamPlace, 1);
   assert.equal(r1.coins, S.CUP_PRIZES[1]);
   assert.deepEqual(r1.cup, S.simulateCup({ mode: 'dream', dream: b.ids, replaced: 'SY', seed: win, chemBonus }, db), 'uses the team chemBonus');
-  assert.deepEqual(r1.cup.teams.DT.players.map((p) => p.ovr), b.ids.map((id) => Math.min(99, card(id).ovr + chemBonus)));
+  assert.deepEqual(r1.cup.teams.DT.players.map((p) => p.ovr), b.ids.map((id) => Math.min(124, card(id).ovr + chemBonus)));
   assert.equal(save.coins, coins0 + 250);
   assert.equal(save.stats.coinsEarned, earned0 + 250);
   assert.equal(save.stats.cups, 1);

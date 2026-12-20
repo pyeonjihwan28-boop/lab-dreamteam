@@ -243,6 +243,13 @@ export function standings() {
 // Seeded helpers
 // ---------------------------------------------------------------------------
 
+/**
+ * The highest OVR anything in the game shows or plays with (the user's "오버롤 99 김규승 기준으로 강화 최대시 만점이 124이니까
+ * 최대를 124로 오버롤", 2026-12-20): the best card, 99, with every 강화 star (5 × +5). Until then a card's OVR with its
+ * chemistry bonus stopped at 99 and a drafted team's rating too; both now stop here.
+ */
+export const OVR_MAX = 124;
+
 /** Deterministic 32-bit unsigned hash (FNV-1a over UTF-16 code units + murmur3 finalizer). */
 export function hashStr(str) {
   const s = String(str);

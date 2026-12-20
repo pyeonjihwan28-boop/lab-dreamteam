@@ -25,7 +25,7 @@
 // 가격에 파는걸로" -> "거래소에 팔기"): spare copies are sold for coins in the 거래소 (tradeSellInfo below);
 // an older save's `exch` key is dropped by migrate.
 
-import { FORMATIONS, FORMATION_IDS, TIERS, TIER_WEIGHT, LAB, POS_NAME, fits, buildDB, hashStr, mulberry32 } from './data.js';
+import { FORMATIONS, FORMATION_IDS, TIERS, TIER_WEIGHT, LAB, POS_NAME, fits, buildDB, hashStr, mulberry32, OVR_MAX } from './data.js';
 import { emptyLedger, normalizeLedger } from './trade-net.js'; // 거래소: the save's trade ledger (no DOM, no imports)
 import { newLeague, normalizeLeague } from './league-data.js'; // 경기장 리그: the save's league state (no DOM, no imports)
 
@@ -842,7 +842,7 @@ export function usePick(save, cardId) {
  * (round(avg) + chemBonus). The chemistry is the lineup's own, as in teamStats.
  */
 export function bestXIStats(save, formationId, slotIds) {
-  return statsOf(formationId, slotIds, (c) => enhancedOvr(save, c.id), Infinity);
+  return statsOf(formationId, slotIds, (c) => enhancedOvr(save, c.id), OVR_MAX);
 }
 
 /**
@@ -852,7 +852,7 @@ export function bestXIStats(save, formationId, slotIds) {
  */
 export function autoXIStats(save, formationId, slotIds) {
   const stars = slotStars(save, slotIds);
-  return statsOf(formationId, slotIds, (c, i) => c.ovr + stars[i] * enhGain(c.id), Infinity);
+  return statsOf(formationId, slotIds, (c, i) => c.ovr + stars[i] * enhGain(c.id), OVR_MAX);
 }
 
 /**
@@ -1479,12 +1479,12 @@ function linkScore(a, b) {
 
 /**
  * { filled, avg, avgRounded, chem, chemBonus, rating, links:[{a,b,score}] }
- * avg is exact; rating = min(99, round(avg) + chemBonus) (0 when empty);
+ * avg is exact; rating = min(OVR_MAX, round(avg) + chemBonus) (0 when empty; OVR_MAX = 124 since 2026-12-20, 99 before);
  * links lists only edges with both ends filled and score > 0.
  * The 베스트 XI's numbers come from bestXIStats (enhanced OVRs, no cap); drafts always use this.
  */
 export function teamStats(formationId, slotIds) {
-  return statsOf(formationId, slotIds, (c) => c.ovr, 99);
+  return statsOf(formationId, slotIds, (c) => c.ovr, OVR_MAX);   // 124 since 2026-12-20 (99 before): data.OVR_MAX
 }
 
 /** teamStats with each card's OVR from ovrOf(card) and the rating capped at `cap`. */
@@ -2363,8 +2363,8 @@ function migrateTeamEntry(raw) {
   if (!ids) return null;
   const ts = teamStats(formation, ids);
   const entry = {
-    rating: int(get(raw, 'rating'), ts.rating, 0, 99),
-    avg: dec1(get(raw, 'avg'), Math.round(ts.avg * 10) / 10, 0, 99),
+    rating: int(get(raw, 'rating'), ts.rating, 0, OVR_MAX),
+    avg: dec1(get(raw, 'avg'), Math.round(ts.avg * 10) / 10, 0, OVR_MAX),
     chem: int(get(raw, 'chem'), ts.chem, 0, 100),
     formation, ids,
     at: int(get(raw, 'at'), 0, 0, MAX),
@@ -2735,14 +2735,14 @@ function migrateResult(lr) {
   const prev = get(lr, 'prevBest');
   const out = {
     formation, ids,
-    rating: int(get(lr, 'rating'), ts.rating, 0, 99),
-    avg: dec1(get(lr, 'avg'), Math.round(ts.avg * 10) / 10, 0, 99),
+    rating: int(get(lr, 'rating'), ts.rating, 0, OVR_MAX),
+    avg: dec1(get(lr, 'avg'), Math.round(ts.avg * 10) / 10, 0, OVR_MAX),
     chem: int(get(lr, 'chem'), ts.chem, 0, 100),
     chemBonus: int(get(lr, 'chemBonus'), ts.chemBonus, 0, 3),
     coins, total,
     newIds: uniqueStrings(get(lr, 'newIds'), (id) => ids.includes(id)),
     isBest: bool(get(lr, 'isBest'), false),
-    prevBest: prev === null || prev === undefined ? null : int(prev, null, 0, 99),
+    prevBest: prev === null || prev === undefined ? null : int(prev, null, 0, OVR_MAX),
     moms: int(get(lr, 'moms'), ids.filter((id) => DB.byId[id].mom).length, 0, 7),
     at: int(get(lr, 'at'), 0, 0, MAX),
     penalty: pen,
@@ -2753,7 +2753,7 @@ function migrateResult(lr) {
   const bx = get(lr, 'bestXI');
   if (typeof bx === 'boolean') out.bestXI = bx;
   if (bx === true) {
-    const from = int(get(lr, 'bestXIFrom'), -1, -1, 99);
+    const from = int(get(lr, 'bestXIFrom'), -1, -1, OVR_MAX);
     if (from >= 0) out.bestXIFrom = from;
   }
   // result.spinSpent (the coins its spins cost): kept when stored as a number >= 0 (whole coins,
