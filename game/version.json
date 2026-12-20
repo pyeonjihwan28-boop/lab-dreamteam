@@ -1,5 +1,5 @@
 {
- "v": "47c39b72db53",
+ "v": "95e400861e07",
  "files": [
   "app.js",
   "art.js",
@@ -31,6 +31,7 @@
   "meta.css",
   "meta.js",
   "notices.js",
+  "playstyle.js",
   "presence.js",
   "profile.js",
   "select-menu.js",

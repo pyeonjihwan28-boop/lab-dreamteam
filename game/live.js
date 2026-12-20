@@ -28,6 +28,7 @@ import { icon } from './art.js';
 import { playerSVG, trimOf } from './highlight.js';
 import { onDuelLine, sendDuelLine } from './hub.js';
 import { createCalls, createSession, createPractice } from './live-net.js';
+import { styleInfo } from './playstyle.js';
 import { FIELD, N, TICK_HZ, SNAP_K, DRIBBLE_CD, mixSnap, minuteOf, liveResult, cleanLabel } from './live-sim.js';
 
 const ic = (name, size = 20) => icon(name, { size });
@@ -38,7 +39,7 @@ const SPRITE = 0.85;                // the highlight's player drawing, at this s
 // a screen that has to guess ahead and is then put right makes the players tremble (40 / 70 did, 2026-12-20).
 const DELAY = { host: 60, guest: 95 };
 /** The words that show for a moment when something happens (English, like the user's example "Miss"). */
-const POP = { dribble: 'Dribble!', through: 'Through pass', shot: 'Shoot!', save: 'Save!', miss: 'Miss', tackle: 'Tackle!', goal: 'Goal!', own: 'Own goal' };
+const POP = { chip: 'Chip shot!', power: 'Power shot!', long: 'Long pass', lthrow: 'Long throw', throw: 'Throw-in', dribble: 'Dribble!', through: 'Through pass', shot: 'Shoot!', save: 'Save!', miss: 'Miss', tackle: 'Tackle!', goal: 'Goal!', own: 'Own goal' };
 const POP_MS = 1100;
 const AHEAD = 1.2;                      // a late picture: the movement is carried on this far past the newest one
 
@@ -243,15 +244,15 @@ class LiveScreen {
     this.mine = mine;
     this.draw();
     this.bind();
-    const team = { name: L.profileName(app.save), formation: mine.team.formation, players: mine.team.players.map((p) => ({ id: p.id, name: p.name, pos: p.pos, ovr: p.ovr })) };
+    const team = { name: L.profileName(app.save), formation: mine.team.formation, players: mine.team.players.map((p) => ({ id: p.id, person: p.person, name: p.name, pos: p.pos, ovr: p.ovr })) };
     const common = {
       name: L.profileName(app.save), team,
       seconds: app.fast === true ? 4 : undefined,   // the play-through tests play a few seconds
       onStart: (x) => this.onStart(x), onSnap: (s) => this.onSnap(s), onEnd: (r) => this.onEnd(r),
     };
     if (this.practice) {
-      // the computer's team: my own formation and strength, so the match is level
-      const rival = { name: '컴퓨터', formation: team.formation, players: team.players.map((p, i) => ({ id: `cpu${i}`, name: `컴퓨터 ${i + 1}`, pos: p.pos, ovr: p.ovr })) };
+      // the computer's team: my own formation, strength and 플레이스타일, so the match is level
+      const rival = { name: '컴퓨터', formation: team.formation, players: team.players.map((p, i) => ({ id: `cpu${i}`, person: p.person, name: `컴퓨터 ${i + 1}`, pos: p.pos, ovr: p.ovr })) };
       this.session = createPractice({ ...common, rival, rivalName: '컴퓨터' });
     } else {
       this.session = createSession({ ...common, role: this.role, link: params.link });
@@ -289,7 +290,7 @@ class LiveScreen {
           <button type="button" class="lv-btn is-b" id="lv-b">슛<small>태클</small></button>
         </div>
       </div>
-      <p class="lv-help" id="lv-help">이동 <b>방향키</b> 또는 <b>W A S D</b> · <b>스페이스</b> 짧게 누르면 패스, 길게 누르면 슛, 공이 없을 때는 태클. 오래 누를수록 선수 아래의 슛 게이지가 차서 더 세게 차요. 앞에 있는 동료 쪽으로 방향을 누른 채 패스하면 스루 패스. 공을 가지고 <b>Shift</b>(또는 <b>C</b>)를 누르면 드리블로 수비수를 뚫고 나가요. 공을 가진 선수, 공에 가장 가까운 선수를 내가 움직여요${this.practice ? '. 연습이라 보상과 기록은 없어요' : half ? '. 베스트 XI라서 보상과 트로피가 절반이에요' : ''}.</p>
+      <p class="lv-help" id="lv-help">이동 <b>방향키</b> 또는 <b>W A S D</b> · <b>스페이스</b> 짧게 누르면 패스, 길게 누르면 슛, 공이 없을 때는 태클. 오래 누를수록 선수 아래의 슛 게이지가 차서 더 세게 차요. 앞에 있는 동료 쪽으로 방향을 누른 채 패스하면 스루 패스. 공을 가지고 <b>Shift</b>(또는 <b>C</b>)를 누르면 드리블로 수비수를 뚫고 나가요. 플레이스타일이 있는 선수는 이름 옆에 보여요. 공을 가진 선수, 공에 가장 가까운 선수를 내가 움직여요${this.practice ? '. 연습이라 보상과 기록은 없어요' : half ? '. 베스트 XI라서 보상과 트로피가 절반이에요' : ''}.</p>
       <div class="lv-end" id="lv-end" hidden><p class="lv-end-text" id="lv-end-text" role="status"></p><div class="lv-end-btns"><button type="button" class="btn btn-primary" data-act="again">다시 연습</button><button type="button" class="btn btn-ghost" data-act="back">온라인 대전으로</button></div></div>
     </div>`;
     const svg = this.$('.lv-actors');
@@ -593,7 +594,9 @@ class LiveScreen {
       }
     }
     const bx = s.b[0] / SNAP_K, by = s.b[1] / SNAP_K;
-    this.ballEl.setAttribute('transform', `translate(${bx.toFixed(2)} ${by.toFixed(2)})`);
+    // in the air (a 긴 패스, a throw, a 칩 슛) the ball is bigger and leaves its shadow
+    const air = (s.a || 0) / 100;
+    this.ballEl.setAttribute('transform', air > 0.01 ? `translate(${bx.toFixed(2)} ${(by - air * 1.6).toFixed(2)}) scale(${(1 + air * 0.55).toFixed(3)})` : `translate(${bx.toFixed(2)} ${by.toFixed(2)})`);
     // the ball rolls, and a hard one leaves a streak
     const last = this.hist.length ? this.hist[this.hist.length - 1] : null;
     const moved = last ? Math.hypot(bx - last.x, by - last.y) : 0;
@@ -621,8 +624,8 @@ class LiveScreen {
       if (this.flash) this.flash.setAttribute('opacity', done || this.app.reducedMotion ? '0' : (0.3 * Math.exp(-tau / 150)).toFixed(3));
       if (done) this.goalFx = null;
     }
-    this.ballSh.setAttribute('cx', (bx + 0.3).toFixed(2));
-    this.ballSh.setAttribute('cy', (by + 0.45).toFixed(2));
+    this.ballSh.setAttribute('cx', (bx + 0.3 + air * 1.1).toFixed(2));
+    this.ballSh.setAttribute('cy', (by + 0.45 + air * 0.8).toFixed(2));
     const c = s.ctl[this.me];
     const cx = s.p[c * 2] / SNAP_K, cy = s.p[c * 2 + 1] / SNAP_K;
     this.ring.setAttribute('cx', cx.toFixed(2));
@@ -631,7 +634,9 @@ class LiveScreen {
     const tag = this.$('#lv-tag');
     if (tag && this.teams) {
       const pl = this.teams[this.me].players[c - this.me * N];
-      const name = pl ? pl.name : '';
+      // his name and his 플레이스타일
+      const styles = pl && Array.isArray(pl.ps) ? pl.ps.map(styleInfo).filter(Boolean).map((x) => x.name) : [];
+      const name = pl ? [pl.name, ...styles].join(' · ') : '';
       if (tag.textContent !== name) tag.textContent = name;
       tag.hidden = !name || s.ph === 'over';
       tag.style.left = `${(((cx - VIEW.x) / VIEW.w) * 100).toFixed(2)}%`;

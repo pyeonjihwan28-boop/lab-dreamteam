@@ -47,6 +47,8 @@
 
 .mt-green { color: var(--mt-green); }
 .mt-dim { color: var(--mt-muted); font-weight: 700; }
+.mt-styles { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.mt-style { display: inline-block; padding: 1px 10px; border-radius: 9999px; background: var(--green); color: #121212; font-weight: 900; }
 
 .mt-kicker {
   margin: 0;

@@ -1,7 +1,9 @@
 // live.test.js - the hand-played 온라인 대전: the simulation (live-sim.js) and the two browsers' talk (live-net.js).
 // Run: node tests/live.test.js
 import assert from 'node:assert/strict';
-import { createMatch, step, snapOf, readSnap, mixSnap, liveTeam, liveResult, minuteOf, cleanLabel, FIELD, MATCH_TICKS, TICK_HZ, N, AIM_RANGE, PIERCE_R, DRIBBLE_S, DRIBBLE_CD, SHOT_POWER } from '../game/live-sim.js';
+import { createMatch, step, snapOf, readSnap, mixSnap, liveTeam, liveResult, minuteOf, cleanLabel, FIELD, MATCH_TICKS, TICK_HZ, N, AIM_RANGE, PIERCE_R, DRIBBLE_S, DRIBBLE_CD, SHOT_POWER, PS } from '../game/live-sim.js';
+import { PLAYSTYLES, STYLE_IDS, BY_PERSON, STYLES_MAX, stylesOf, cleanStyles, styleInfo, stylesOfCard } from '../game/playstyle.js';
+import { buildDB } from '../game/data.js';
 import { createPeer, createCalls, createSession, cleanCall, SDP_MAX, CALL_WAIT_MS, LOST_MS } from '../game/live-net.js';
 
 let passed = 0, failed = 0;
@@ -612,6 +614,240 @@ await test('the gauges: a shot is as hard as its power says; the picture tells w
   run(st, Math.round(DRIBBLE_CD * TICK_HZ) + 1, [{ mx: 1, my: 0, a: 0, b: 0, c: 1 }, {}]);
   assert.equal(readSnap(JSON.parse(JSON.stringify(snapOf(st)))).d[0], 0, 'and ends');
   assert.deepEqual(readSnap({ ...snapOf(st), d: undefined }).d, [0, 0], 'a picture without it is read as ready');
+});
+
+await test('플레이스타일: twelve in six groups; who has which is the user\'s list (several for some, none for most)', () => {
+  assert.equal(PLAYSTYLES.length, 12);
+  assert.deepEqual(PLAYSTYLES.map((x) => x.name), ['칩 슛', '파워 슛', '긴 패스', '예리한 패스', '래피드', '테크니컬', '가로채기', '견제', '끈기와 인내', '롱 스로', '브루저', '긴 스로우']);
+  const db = buildDB();
+  const named = (name) => stylesOf(db.persons.find((p) => p.name === name).id).map((id) => styleInfo(id).name);
+  // the user's message, name by name
+  const LIST = {
+    김지우: ['테크니컬'], 민길현: ['파워 슛', '래피드'],
+    전종우: ['예리한 패스'], 김규승: ['긴 패스', '끈기와 인내', '롱 스로', '브루저'], 김주영: ['테크니컬'],
+    편지환: ['칩 슛', '테크니컬'],
+    천서준: ['래피드'], 이석진: ['예리한 패스'], 신모수: ['긴 스로우'], 박준현: ['끈기와 인내', '브루저'], 남경모: ['브루저'],
+  };
+  for (const [name, styles] of Object.entries(LIST)) assert.deepEqual(named(name), styles, name);
+  for (const p of db.persons) {
+    if (!LIST[p.name]) assert.deepEqual(stylesOf(p.id), [], `${p.name} has none`);
+    for (const id of stylesOf(p.id)) assert.ok(STYLE_IDS.includes(id));
+    if (stylesOf(p.id).includes('gkthrow')) assert.equal(p.pos, 'GK');
+  }
+  assert.equal(Object.keys(BY_PERSON).length, 11);
+  for (const id of Object.keys(BY_PERSON)) assert.ok(db.personById[id], id);
+  assert.deepEqual(stylesOf('nobody'), []);
+  assert.deepEqual(stylesOf('__proto__'), []);
+  stylesOf('SY1').push('x');
+  assert.equal(stylesOf('SY1').length, 4, 'a copy is handed out');
+  assert.equal(styleInfo('chip').groupName, '득점');
+  assert.equal(styleInfo('gkthrow').groupName, '골키퍼');
+  assert.equal(styleInfo('__proto__'), null);
+  const card = db.cards.find((c) => c.person === 'KL1');
+  assert.deepEqual(stylesOfCard(card).map((x) => x.name), ['칩 슛', '테크니컬']);
+  assert.deepEqual(stylesOfCard(db.cards.find((c) => c.person === 'KL0')), []);
+  assert.deepEqual(cleanStyles(['power', 'fly', 'power', 7, 'rapid']), ['power', 'rapid']);
+  assert.equal(cleanStyles(['chip', 'power', 'long', 'sharp', 'rapid', 'tech']).length, STYLES_MAX);
+  assert.deepEqual(cleanStyles('power'), []);
+  // a live team carries them: as sent, or from the person; made-up ones are dropped
+  const t = liveTeam({ formation: '231', players: [{ name: 'a', ovr: 80, ps: ['power', 'fly'] }, { name: 'b', ovr: 80, ps: 'power' }, { name: 'c', ovr: 80, person: 'SY1' }, { name: 'd', ovr: 80 }] });
+  assert.deepEqual(t.players[0].ps, ['power']);
+  assert.deepEqual(t.players[1].ps, []);
+  assert.deepEqual(t.players[2].ps, ['long', 'grit', 'lthrow', 'bruiser']);
+  assert.deepEqual(t.players[3].ps, []);
+  const st = createMatch({ home: t, away: team(), seed: 1 });
+  assert.deepEqual(st.players[2].ps, ['long', 'grit', 'lthrow', 'bruiser']);
+  assert.deepEqual(st.players[N].ps, []);
+  assert.ok(JSON.parse(JSON.stringify(st)), 'plain data');
+});
+
+await test('플레이스타일 in the match: shots and passes', () => {
+  const shot = (ps, x = 80) => {
+    const { st } = shotSetup(5, x, 34);
+    st.players[0].ps = ps ? [ps] : [];
+    run(st, 1, [{ mx: 0, my: 0, a: 0, b: 1 }, {}]);
+    return st;
+  };
+  const v = (st) => Math.hypot(st.ball.vx, st.ball.vy);
+  const plain = shot('');
+  // 파워 슛
+  const power = shot('power');
+  assert.equal(power.ev.k, 'power');
+  assert.ok(Math.abs(v(power) / v(plain) - PS.powerSpeed) < 0.001);
+  // 칩 슛: close to the keeper the ball is lifted; from far it is a shot like any other
+  const chip = shot('chip', 94);
+  assert.equal(chip.ev.k, 'chip');
+  assert.equal(chip.ball.chip, 1);
+  assert.ok(snapOf(chip).a > 0 || chip.ball.air > 0, 'in the air');
+  assert.equal(shot('chip', 70).ev.k, 'shot');
+  let gChip = 0, gPlain = 0;
+  for (let seed = 1; seed <= 60; seed++) {
+    for (const ps of ['chip', '']) {
+      const { st } = shotSetup(seed, 93, 30 + (seed % 5) * 2);
+      st.players[0].ps = ps ? [ps] : [];
+      st.ai = [false, false];
+      run(st, 1, [{ mx: 0, my: 0, a: 0, b: 1 }, {}]);
+      run(st, 25, [{}, {}]);
+      if (st.score[0] > 0) { if (ps) gChip += 1; else gPlain += 1; }
+    }
+  }
+  assert.ok(gChip > gPlain + 5, `the chip beats the keeper more often (${gChip} to ${gPlain} of 60)`);
+  // a pass of 30 m with an opponent standing in its way
+  const passOf = (ps, seed, blocker = true) => {
+    const { st, me, def } = shotSetup(seed, 40, 34);
+    me.ps = ps ? [ps] : [];
+    st.ai = [false, false];
+    const mate = st.players[1];
+    Object.assign(mate, { x: 70, y: 34, vx: 0, vy: 0 });
+    if (blocker) Object.assign(st.players[def], { x: 55, y: 34, vx: 0, vy: 0, cd: 99 });
+    run(st, 1, [{ mx: 1, my: 0, a: 1, b: 0 }, {}]);
+    const first = { k: st.ev.k, v: v(st) };
+    let got = -1;
+    for (let i = 0; i < 60 && got < 0; i++) { run(st, 1, [{}, {}]); if (st.ball.owner >= 0) got = st.ball.owner; else if (st.ball.last !== 0) got = st.ball.last; }
+    return { first, got, def };
+  };
+  let longOk = 0, plainOk = 0;
+  for (let seed = 1; seed <= 20; seed++) {
+    const L = passOf('long', seed);
+    assert.equal(L.first.k, 'long');
+    if (L.got === 1) longOk += 1;
+    if (passOf('', seed).got === 1) plainOk += 1;
+  }
+  assert.ok(longOk >= 18, `the 긴 패스 flew over him ${longOk} times of 20`);
+  assert.ok(plainOk <= 6, `a plain pass was cut off (${plainOk} of 20 arrived)`);
+  // 예리한 패스 is quicker; a short pass of a 긴 패스 player stays on the ground
+  const sharp = passOf('sharp', 3, false), flat = passOf('', 3, false);
+  assert.equal(sharp.first.k, 'through');
+  assert.ok(sharp.first.v > flat.first.v * 1.1, `${sharp.first.v.toFixed(1)} against ${flat.first.v.toFixed(1)}`);
+  {
+    const { st, me } = shotSetup(4, 40, 34);
+    me.ps = ['long'];
+    Object.assign(st.players[1], { x: 40, y: 22, vx: 0, vy: 0 });
+    run(st, 1, [{ mx: 0, my: -1, a: 1, b: 0 }, {}]);
+    assert.equal(st.ev.k, 'pass');
+  }
+  // 긴 스로우: the keeper's pass flies
+  {
+    const { st } = shotSetup(4, 40, 34);
+    const gk = st.players.findIndex((p, i) => i < N && p.pos === 'GK');
+    st.players[gk].ps = ['gkthrow'];
+    Object.assign(st.players[1], { x: 45, y: 34, vx: 0, vy: 0 });
+    Object.assign(st.ball, { owner: gk, x: st.players[gk].x, y: st.players[gk].y });
+    st.ctl[0] = gk;
+    run(st, 1, [{ mx: 1, my: 0, a: 1, b: 0 }, {}]);
+    assert.equal(st.ev.k, 'lthrow');
+    assert.ok(st.ball.air > 0 && (st.ball.to === 0 || st.ball.to === 1), 'through the air to a team-mate far up the pitch');
+  }
+});
+
+await test('플레이스타일 in the match: the ball at the feet, defending, the body', () => {
+  // 래피드 is quicker with the ball and in the dribble; 테크니컬 dribbles longer and sooner again
+  const runWith = (ps, c) => {
+    const { st, me } = shotSetup(2, 30, 34);
+    me.ps = ps ? [ps] : [];
+    st.ai = [false, false];
+    run(st, 20, [{ mx: 1, my: 0, a: 0, b: 0, c }, {}]);
+    return { x: me.x, me };
+  };
+  assert.ok(runWith('rapid', 0).x > runWith('', 0).x + 0.15, 'quicker with the ball');
+  assert.ok(runWith('rapid', 1).x > runWith('', 1).x + 0.3, 'and in the dribble');
+  {
+    const { st, me } = shotSetup(2, 30, 34);
+    me.ps = ['tech'];
+    st.ai = [false, false];
+    run(st, 1, [{ mx: 1, my: 0, a: 0, b: 0, c: 1 }, {}]);
+    assert.ok(me.drb > DRIBBLE_S * TICK_HZ && me.drbCd < DRIBBLE_CD * TICK_HZ, `${me.drb} ticks, ${me.drbCd} to wait`);
+  }
+  // two styles on one player both count (민길현: 파워 슛, 래피드; 편지환: 칩 슛, 테크니컬)
+  {
+    const { st, me } = shotSetup(2, 30, 34);
+    me.ps = ['rapid', 'tech'];
+    st.ai = [false, false];
+    run(st, 1, [{ mx: 1, my: 0, a: 0, b: 0, c: 1 }, {}]);
+    assert.ok(me.drb > DRIBBLE_S * TICK_HZ, 'the longer dribble of 테크니컬');
+    run(st, 10, [{ mx: 1, my: 0, a: 0, b: 0, c: 1 }, {}]);
+    assert.ok(Math.hypot(me.vx, me.vy) > 11.5, `at the speed of 래피드 (${Math.hypot(me.vx, me.vy).toFixed(1)})`);
+  }
+  // tackles: how often the tackler wins the ball in 12 ticks of trying
+  const duel = (tackler, holder) => {
+    let won = 0, stun = 0, n = 0;
+    for (let seed = 1; seed <= 80; seed++) {
+      const { st, me, def } = shotSetup(seed, 50, 34);
+      const q = st.players[def];
+      me.ps = holder ? [holder] : []; q.ps = tackler ? [tackler] : [];
+      Object.assign(q, { x: 51.3, y: 34, vx: 0, vy: 0, cd: 0 });
+      st.ai = [false, false];
+      st.ctl[1] = def;
+      run(st, 1, [{}, { mx: 0, my: 0, a: 1, b: 0 }]);
+      if (st.ball.owner === def) { won += 1; stun += me.stun; n += 1; }
+    }
+    return { won, stun: n ? stun / n : 0 };
+  };
+  const base = duel('', '');
+  assert.ok(duel('jockey', '').won > base.won + 3, `견제 wins more tackles (${duel('jockey', '').won} to ${base.won} of 80)`);
+  assert.ok(duel('', 'tech').won < base.won - 3, '테크니컬 loses the ball less');
+  assert.ok(duel('', 'bruiser').won < base.won - 2, '브루저 holds the ball');
+  assert.ok(duel('bruiser', '').stun > base.stun * 1.4, `a 브루저's tackle leaves him down longer (${duel('bruiser', '').stun.toFixed(1)} to ${base.stun.toFixed(1)} ticks)`);
+  assert.ok(duel('', 'grit').stun < base.stun * 0.7, '끈기와 인내 is up again sooner');
+  // 가로채기: a hard pass of the other side that runs 1.6 m past him
+  const cut = (ps) => {
+    let n = 0;
+    for (let seed = 1; seed <= 40; seed++) {
+      const { st, def } = shotSetup(seed, 40, 34);
+      st.ai = [false, false];
+      const q = st.players[def];
+      q.ps = ps ? [ps] : [];
+      Object.assign(q, { x: 52, y: 35.6, vx: 0, vy: 0, cd: 99 });
+      Object.assign(st.players[1], { x: 66, y: 34, vx: 0, vy: 0 });
+      st.ctl[1] = st.players.findIndex((p, i) => i > def && p.pos !== 'GK');
+      run(st, 1, [{ mx: 1, my: 0, a: 1, b: 0 }, {}]);
+      for (let i = 0; i < 20; i++) { q.x = 52; q.y = 35.6; q.vx = 0; q.vy = 0; run(st, 1, [{}, {}]); if (st.ball.owner === def) { n += 1; break; } }
+    }
+    return n;
+  };
+  assert.ok(cut('cut') > cut('') + 10, `가로채기 cuts it off (${cut('cut')} to ${cut('')} of 40)`);
+});
+
+await test('a ball over the touchline is a throw-in for the other side; a 롱 스로 player throws it far', () => {
+  const out = (lthrow) => {
+    const { st, def } = shotSetup(3, 50, 6);
+    st.ai = [false, false];
+    const q = st.players[def];
+    Object.assign(q, { x: 60, y: 14, vx: 0, vy: 0 });
+    const far = st.players.findIndex((p, i) => i > def && p.pos !== 'GK');
+    Object.assign(st.players[far], { x: 70, y: 20, vx: 0, vy: 0 });
+    if (lthrow) st.players[far].ps = ['lthrow'];
+    // my player kicks it out over the top line
+    Object.assign(st.ball, { owner: -1, x: 50, y: 4, vx: 0, vy: -20, last: 0, kick: 0, no: -1 });
+    run(st, 12, [{}, {}]);
+    return { st, def, far };
+  };
+  const a = out(false);
+  assert.equal(a.st.ev.k, 'throw');
+  assert.equal(a.st.ball.owner, a.def, 'the nearest player of the other side has it');
+  assert.ok(a.st.players[a.def].y < 1.5, 'on the line');
+  assert.equal(a.st.ctl[1], a.def);
+  assert.ok(a.st.ball.safe > 0 || a.st.ball.thr > 0);
+  const b = out(true);
+  assert.equal(b.st.ball.owner, b.far, 'a 롱 스로 player nearby takes it');
+  // and throws it 40 m over everybody
+  const st = b.st;
+  const mate = st.players.findIndex((p, i) => i >= N && i !== b.far && i !== b.def && p.pos !== 'GK');
+  const tk = st.players[b.far];
+  Object.assign(st.players[mate], { x: tk.x - 5, y: 40, vx: 0, vy: 0 });
+  Object.assign(st.players[0], { x: tk.x - 2, y: 20, vx: 0, vy: 0 });
+  st.seen[1] = { a: 0, b: 0, c: 0 };
+  const dx = st.players[mate].x - tk.x, dy = st.players[mate].y - tk.y, l = Math.hypot(dx, dy);
+  run(st, 1, [{}, { mx: dx / l, my: dy / l, a: 1, b: 0 }]);
+  assert.equal(st.ev.k, 'lthrow');
+  assert.equal(st.ball.to, mate);
+  assert.ok(st.ball.air > 0);
+  // a ball nobody played comes back off the boards as before
+  const { st: s2 } = shotSetup(3, 50, 30);
+  Object.assign(s2.ball, { owner: -1, x: 50, y: 2, vx: 0, vy: -20, last: -1, kick: -1, no: -1 });
+  run(s2, 8, [{}, {}]);
+  assert.notEqual(s2.ev.k, 'throw');
+  assert.ok(s2.ball.vy > 0 || s2.ball.owner >= 0);
 });
 
 console.log(`\n${passed} passed, ${failed} failed`);

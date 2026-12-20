@@ -903,6 +903,27 @@ the bonus penalty, `#st-pk-0/1/2` 왼쪽 / 가운데 / 오른쪽); every kick is
   ground they cover and rest when they stand; the keepers wear black and gloves (drawn at the start, when the teams
   are known); the ball rolls (`.lv-ball-in`) and a hard one leaves a streak (`.lv-trail`). Still two layers: the
   pitch is painted once, only the actors' layer every frame; a limb is only touched when its swing changed.
+- **플레이스타일 (the user: "선수별 플레이스타일을 만들고 구현하고 사용할거야", then the groups and the list of who has
+  which; "아 + 하고 기본 개념은 없애": no grades of a style).** `game/playstyle.js`: twelve styles in six groups (득점: 칩
+  슛, 파워 슛 · 패스: 긴 패스, 예리한 패스 · 볼 컨트롤: 래피드, 테크니컬 · 수비: 가로채기, 견제 · 피지컬: 끈기와 인내, 롱 스로,
+  브루저 · 골키퍼: 긴 스로우). `BY_PERSON` is the user's own list (11 of the 28 players; some have several, the others
+  none; 가로채기 and 견제 are nobody's yet). A live team's player carries `ps`, a list (from the card's person, or as
+  sent; cleaned, at most 4). In the hand-played match (`PS` in live-sim.js has every number): 칩 슛 lifts the ball
+  when the keeper is within 14 m (softer; half the times it clears him for good); 파워 슛 x1.1 speed; 긴 패스 flies
+  from 18 m on, up to 58 m (nobody but the receiver touches it for 80% of the way, and it is chosen over a through
+  ball); 예리한 패스 x1.15 speed, 0.4 of the spread, a through ball needs 2.4 m of space instead of 3.5; 래피드 x1.06
+  with the ball and a dribble at 1.42; 테크니컬 dribbles 0.85 s, again after 1.8 s, is tackled less (-0.12) and robbed
+  less; 가로채기 reaches the other side's passes from 2.1 m and holds them more often; 견제 tackles better (+0.12),
+  robs more from close up and recovers sooner from a miss; 끈기와 인내 halves his time down and tackles again
+  sooner; 브루저 tackles a little better, holds the ball, is not pushed aside and leaves his man down 0.9 s; 긴
+  스로우 is the keeper's pass through the air up to 62 m; 롱 스로 the same from a throw-in.
+  **Throw-ins** came with 롱 스로: a ball somebody played over a touchline is the other side's, taken at once by
+  its nearest outfield player (a 롱 스로 player within 30 m first), safe for 1.6 s (event `throw`); a ball nobody
+  played still comes back off the boards, and the goal lines are boards as before. The ball in the air is in the
+  picture as `a` (0..100) and drawn bigger with its shadow apart. Words: Chip shot!, Power shot!, Long pass, Long
+  throw, Throw-in. The name tag over my player lists his styles; a card's detail has a 플레이스타일 row (none for a
+  player without). In 연습 the computer's players have my players' styles. `LIVE_VERSION` 6. The automatic matches
+  (sim.js) do not use styles.
 - **컴퓨터와 연습** (the user's "다른 플레이어가 없으면 컴퓨터랑 연습하기도 지원하게", 2026-12-20): the 온라인 대전 card has a
   second button (`#st-practice`), and 상대 찾기 offers it when nobody is there to play. `go('live', { practice: true,
   at })` runs the same match in this browser alone (`live-net.js createPractice`), the away side played by the

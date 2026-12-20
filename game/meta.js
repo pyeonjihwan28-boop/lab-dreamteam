@@ -26,6 +26,7 @@
 // without them simply hides those controls.
 
 import { POS_NAME, FORMATIONS, FORMATION_IDS, TIERS, LABS, LAB, MATCHES, SCORERS, standings } from './data.js';
+import { stylesOfCard } from './playstyle.js';
 import * as logic from './logic.js';
 import * as art from './art.js';
 import * as ui from './components.js';
@@ -663,6 +664,13 @@ export const albumView = {
 // Card detail modal
 // ---------------------------------------------------------------------------
 
+/** The 플레이스타일 row of a card's detail: each style's name, its group and what it does in a hand-played match. Nothing for a player without. */
+function styleRow(c) {
+  const list = stylesOfCard(c);
+  if (!list.length) return '';
+  return factRow('플레이스타일', `<ul class="mt-styles">${list.map((st) => `<li><b class="mt-style">${esc(st.name)}</b> <span class="mt-dim">${esc(st.groupName)} · ${esc(st.desc)}</span></li>`).join('')}</ul>`);
+}
+
 function factRow(k, v) {
   return `<div class="mt-fact"><dt>${esc(k)}</dt><dd>${v}</dd></div>`;
 }
@@ -708,6 +716,7 @@ function cardDetailHTML(app, id, o = {}) {
         <dl class="mt-facts">
           ${factRow('연구실', ui.labChipHTML(c.lab))}
           ${factRow('에디션', editionHTML(app, c))}
+          ${styleRow(c)}
         </dl>
         <p class="mt-cd-how">드래프트에서 ${esc(lab ? lab.short : '')} ${esc(c.label)} 스쿼드가 나와 이 카드를 고르면 도감에 들어가요. 상점의 카드 팩에서도 나와요.</p>
         ${pickHTML(app, c)}
@@ -753,6 +762,7 @@ function cardDetailHTML(app, id, o = {}) {
         ${factRow('연구실', ui.labChipHTML(c.lab))}
         ${factRow('에디션', editionHTML(app, c))}
         ${factRow('포지션', pos)}
+        ${styleRow(c)}
         ${factRow('등급', `<b>${esc(tier.name)}</b> <span class="mt-dim">OVR ${tier.min}–${tier.max}</span>`)}
         ${factRow('대회 기록', personRecordHTML(app, person || { id: c.person, lab: c.lab, goals: 0, moms: 0 }))}
         ${factRow('도감', `<b class="mt-cd-copies">${fmt(copies)}장</b> <span class="mt-dim">${esc(copyNote)}</span>`)}
