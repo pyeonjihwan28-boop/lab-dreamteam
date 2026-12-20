@@ -18,6 +18,7 @@ import * as C from './components.js';
 import * as LB from './lobby.js';
 import { startPresence } from './presence.js';
 import { createProfiles } from './profile.js';
+import { startUpdates } from './update.js';
 import { profileView, friendsView } from './social.js';
 import { installFirebaseCloud, retryFirebaseCloud, firebaseProblem, firebaseProblemText } from './cloud-firebase.js';
 import { installSelectMenus, closeSelectMenu } from './select-menu.js';
@@ -1192,6 +1193,19 @@ async function boot(d) {
   try { announced = new Set(doneMap().keys()); } catch (err) { announced = new Set(); }
   refreshHeader();
   go(save.lastResult || save.current ? 'draft' : 'lobby');
+  // 자동 새로 고침 (update.js): the game has started (index.html's rescue stands down); a newer version on the
+  // server replaces this one now, before the player has done anything, and later only from the lobby
+  try { window.__ldtBooted = true; } catch (err) { /* ignore */ }
+  try {
+    const updates = startUpdates({
+      win: window,
+      canReload: () => app.viewId === 'lobby' && !document.querySelector('dialog[open]'),
+      onNotice: (text) => toast(text, { kind: 'info', icon: 'info' }),
+    });
+    updates.check({ boot: true }).catch(() => {});
+  } catch (err) {
+    console.warn('[shell] updates', err);
+  }
   // Outside claude.ai (github.io): the owner's Firebase project stands in for the platform's shared store, for the
   // visitor count and the 거래소 (cloud-firebase.js). false at once on claude.ai and while no project is set.
   try { await installFirebaseCloud(); } catch (err) { console.warn('[shell] firebase', err); }

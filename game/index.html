@@ -39,6 +39,32 @@
 </claude-header>
 <main id="view"></main>
 <div class="toasts" id="toasts" aria-live="polite"></div>
+<script>
+/* 자동 새로 고침, the rescue (update.js does the rest): a browser may hold a mix of old and new files for about ten
+   minutes after an update, and a game made of such a mix may not start at all. When it has not started a few
+   seconds after the page loaded, fetch every file fresh once per tab and reload. */
+(function () {
+  try {
+    if (!/^https?:$/.test(location.protocol)) return;
+    window.addEventListener('load', function () {
+      setTimeout(function () {
+        try {
+          if (window.__ldtBooted || (window.claude && typeof window.claude.use === 'function' && window.claude.firebase !== true)) return;
+          var K = 'lab-dreamteam.rescue';
+          if (sessionStorage.getItem(K)) return;
+          sessionStorage.setItem(K, '1');
+          if (sessionStorage.getItem(K) !== '1') return;
+          fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
+            var files = j && Array.isArray(j.files) ? j.files.filter(function (f) { return typeof f === 'string' && /^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/.test(f); }).slice(0, 100) : [];
+            if (!files.length) return;
+            return Promise.all(['./'].concat(files).map(function (f) { return fetch(f, { cache: 'reload' }).catch(function () {}); })).then(function () { location.reload(); });
+          }).catch(function () {});
+        } catch (e) { /* stay as it is */ }
+      }, 4000);
+    });
+  } catch (e) { /* stay as it is */ }
+})();
+</script>
 <script type="module" src="app.js"></script>
 </body>
 </html>

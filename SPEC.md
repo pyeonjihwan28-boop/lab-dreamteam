@@ -957,6 +957,17 @@ restate them differently here), DEC-0011 and DEC-0015; this section says how the
   "연결 안 됨" notice in the lobby where the count would be (press: the explanation and 다시 연결), and the same
   title on the 거래소 tile and screen. A failed start is tried again when the 거래소 opens, on 다시 연결 and with
   the count's rounds (`retryFirebaseCloud`). Details: `docs/02-systems/firebase.md`.
+- **자동 새로 고침** (the user's "깃허브에 언제 적용되", "안 보여요", then "자동 새로 고침 만들기", 2026-12-20). GitHub Pages
+  lets a browser keep files for about ten minutes, so an open page showed the old game after an update.
+  `tools/stamp-version.mjs` writes `game/version.js` (`VERSION`, a hash of the files in `game/`) and
+  `game/version.json` (`{ v, files }`); run it after the last change to `game/` (`tests/update.test.js` fails on a
+  stale stamp). `update.js` `startUpdates`: on a web page without the claude.ai platform the game fetches
+  `version.json` past the browser's memory when it starts, every five minutes and when the tab is shown again;
+  a different version makes it fetch every listed file fresh (`cache: 'reload'`) and reload: at once at the start,
+  later only from the lobby with no dialog open. One attempt per version and tab (`sessionStorage`), then a toast
+  says how to reload by hand. `index.html` carries a small inline rescue for a game that does not start at all
+  (a mix of old and new files): once per tab it fetches the files fresh and reloads. The one-file build and the
+  claude.ai page are not touched by either.
 - **계정 (accounts)** (the user's "왼쪽 남는 공간에 계정 표시 넣어(계정에 들어가는 정보는 계정 이름, 베스트 XI, 계정 도감, 계정
   거래소 매물 같은거), 즉 친추되게 하고 계정 끼리 거래소에도 계정 프로필 뜨게" and "거래소를 한칸 위로 올리고 그 밑에 친구
   버튼 추가", 2026-12-20; how it is built is our call).
