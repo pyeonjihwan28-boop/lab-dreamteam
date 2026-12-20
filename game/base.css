@@ -1361,6 +1361,11 @@ dialog.dlg.tut-dlg { width: min(620px, calc(100% - 24px)); }
 .tut-lines li::before { content: ''; position: absolute; left: 2px; top: .62em; width: 6px; height: 6px; border-radius: 50%; background: var(--green); }
 .tut-tip { display: flex; align-items: flex-start; gap: 8px; width: 100%; margin: 2px 0 0; padding: 8px 12px; border-radius: 10px; background: rgba(30, 215, 96, .1); color: var(--paper); font: 400 14px/1.5 var(--f-body); text-align: left; }
 .tut-tip svg { flex: none; margin-top: 2px; color: var(--green); }
+.tut-try { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; width: 100%; padding: 12px 14px; border-radius: 12px; background: #1f1f1f; box-shadow: inset 0 0 0 2px var(--green); text-align: left; }
+.tut-try p { display: grid; gap: 2px; flex: 1 1 220px; margin: 0; }
+.tut-try b { color: var(--paper); font: 900 16px/1.3 var(--f-body); }
+.tut-try span { color: var(--ink); font: 400 14px/1.45 var(--f-body); }
+.tut-try .btn { flex: 1 1 150px; }
 .tut-nav { display: flex; gap: 8px; width: 100%; margin-top: 6px; }
 .tut-nav .btn { flex: 1 1 0; }
 .tut-nav .tut-skip { flex: 0 0 auto; }
@@ -1406,3 +1411,44 @@ dialog.dlg.tut-dlg { width: min(620px, calc(100% - 24px)); }
   100% { transform: translate(58px, 24px); opacity: 1; }
 }
 @keyframes tut-ring { 0% { transform: none; } 36% { transform: translate(38px, 16px); } 92% { transform: none; } }
+
+/* 직접 해 보는 튜토리얼 (coach.js): a card that says what to do now and a ring around the thing to press, in one
+   layer above the page (and above an open dialog: the Popover API). The layer itself takes no presses. */
+.coach { position: fixed; inset: 0; z-index: 2950; pointer-events: none; }
+.coach[popover] { inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: transparent; color: inherit; overflow: visible; }
+.coach[popover]:not(:popover-open) { display: none; }
+.coach-ring {
+  position: fixed; border-radius: 14px; pointer-events: none;
+  box-shadow: 0 0 0 3px var(--green), 0 0 0 9px rgba(30, 215, 96, .28), 0 0 28px 6px rgba(30, 215, 96, .35);
+  transition: left .18s ease, top .18s ease, width .18s ease, height .18s ease;
+}
+.coach-ring[hidden] { display: none; }
+.coach-card {
+  position: fixed; left: 0; right: 0; bottom: 16px; margin-inline: auto;
+  display: grid; gap: 6px; width: min(440px, calc(100% - 24px)); padding: 14px 16px;
+  border-radius: 16px; background: #1b1b1b; color: var(--paper);
+  box-shadow: 0 14px 40px rgba(0, 0, 0, .6), inset 0 0 0 2px var(--green);
+  pointer-events: auto;
+}
+.coach-card.is-top { top: 72px; bottom: auto; }
+.coach-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0; }
+.coach-k { padding: 4px 10px; border-radius: 99px; background: var(--green); color: #121212; font: 900 13px/1.2 var(--f-label); letter-spacing: .04em; }
+.coach-n { color: var(--muted); font: 700 13px/1 var(--f-label); }
+.coach-bar { height: 4px; margin: 0; border-radius: 99px; background: #333333; overflow: hidden; }
+.coach-bar i { display: block; height: 100%; width: 0; border-radius: 99px; background: var(--green); transition: width .25s ease; }
+.coach-h { margin: 2px 0 0; color: var(--paper); font: 900 19px/1.3 var(--f-display); }
+.coach-t { margin: 0; color: var(--ink); font: 400 15px/1.55 var(--f-body); }
+.coach-c { margin: 0; color: var(--green); font: 900 16px/1.2 var(--f-label); }
+.coach-c[hidden] { display: none; }
+.coach-acts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+.coach-acts .btn[hidden] { display: none; }
+.coach-acts #coach-quit { margin-right: auto; }
+@media (prefers-reduced-motion: no-preference) {
+  .coach-ring { animation: coach-pulse 1.4s ease-in-out infinite; }
+  .coach-card { animation: tut-rise .3s var(--ease) both; }
+}
+@media (prefers-reduced-motion: reduce) { .coach-ring, .coach-bar i { transition: none; } }
+@keyframes coach-pulse {
+  0%, 100% { box-shadow: 0 0 0 3px var(--green), 0 0 0 7px rgba(30, 215, 96, .3), 0 0 22px 4px rgba(30, 215, 96, .3); }
+  50% { box-shadow: 0 0 0 3px var(--green), 0 0 0 13px rgba(30, 215, 96, .12), 0 0 34px 10px rgba(30, 215, 96, .45); }
+}

@@ -1372,6 +1372,11 @@ dialog.dlg.tut-dlg { width: min(620px, calc(100% - 24px)); }
 .tut-lines li::before { content: ''; position: absolute; left: 2px; top: .62em; width: 6px; height: 6px; border-radius: 50%; background: var(--green); }
 .tut-tip { display: flex; align-items: flex-start; gap: 8px; width: 100%; margin: 2px 0 0; padding: 8px 12px; border-radius: 10px; background: rgba(30, 215, 96, .1); color: var(--paper); font: 400 14px/1.5 var(--f-body); text-align: left; }
 .tut-tip svg { flex: none; margin-top: 2px; color: var(--green); }
+.tut-try { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; width: 100%; padding: 12px 14px; border-radius: 12px; background: #1f1f1f; box-shadow: inset 0 0 0 2px var(--green); text-align: left; }
+.tut-try p { display: grid; gap: 2px; flex: 1 1 220px; margin: 0; }
+.tut-try b { color: var(--paper); font: 900 16px/1.3 var(--f-body); }
+.tut-try span { color: var(--ink); font: 400 14px/1.45 var(--f-body); }
+.tut-try .btn { flex: 1 1 150px; }
 .tut-nav { display: flex; gap: 8px; width: 100%; margin-top: 6px; }
 .tut-nav .btn { flex: 1 1 0; }
 .tut-nav .tut-skip { flex: 0 0 auto; }
@@ -1417,6 +1422,47 @@ dialog.dlg.tut-dlg { width: min(620px, calc(100% - 24px)); }
   100% { transform: translate(58px, 24px); opacity: 1; }
 }
 @keyframes tut-ring { 0% { transform: none; } 36% { transform: translate(38px, 16px); } 92% { transform: none; } }
+
+/* 직접 해 보는 튜토리얼 (coach.js): a card that says what to do now and a ring around the thing to press, in one
+   layer above the page (and above an open dialog: the Popover API). The layer itself takes no presses. */
+.coach { position: fixed; inset: 0; z-index: 2950; pointer-events: none; }
+.coach[popover] { inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: transparent; color: inherit; overflow: visible; }
+.coach[popover]:not(:popover-open) { display: none; }
+.coach-ring {
+  position: fixed; border-radius: 14px; pointer-events: none;
+  box-shadow: 0 0 0 3px var(--green), 0 0 0 9px rgba(30, 215, 96, .28), 0 0 28px 6px rgba(30, 215, 96, .35);
+  transition: left .18s ease, top .18s ease, width .18s ease, height .18s ease;
+}
+.coach-ring[hidden] { display: none; }
+.coach-card {
+  position: fixed; left: 0; right: 0; bottom: 16px; margin-inline: auto;
+  display: grid; gap: 6px; width: min(440px, calc(100% - 24px)); padding: 14px 16px;
+  border-radius: 16px; background: #1b1b1b; color: var(--paper);
+  box-shadow: 0 14px 40px rgba(0, 0, 0, .6), inset 0 0 0 2px var(--green);
+  pointer-events: auto;
+}
+.coach-card.is-top { top: 72px; bottom: auto; }
+.coach-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0; }
+.coach-k { padding: 4px 10px; border-radius: 99px; background: var(--green); color: #121212; font: 900 13px/1.2 var(--f-label); letter-spacing: .04em; }
+.coach-n { color: var(--muted); font: 700 13px/1 var(--f-label); }
+.coach-bar { height: 4px; margin: 0; border-radius: 99px; background: #333333; overflow: hidden; }
+.coach-bar i { display: block; height: 100%; width: 0; border-radius: 99px; background: var(--green); transition: width .25s ease; }
+.coach-h { margin: 2px 0 0; color: var(--paper); font: 900 19px/1.3 var(--f-display); }
+.coach-t { margin: 0; color: var(--ink); font: 400 15px/1.55 var(--f-body); }
+.coach-c { margin: 0; color: var(--green); font: 900 16px/1.2 var(--f-label); }
+.coach-c[hidden] { display: none; }
+.coach-acts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+.coach-acts .btn[hidden] { display: none; }
+.coach-acts #coach-quit { margin-right: auto; }
+@media (prefers-reduced-motion: no-preference) {
+  .coach-ring { animation: coach-pulse 1.4s ease-in-out infinite; }
+  .coach-card { animation: tut-rise .3s var(--ease) both; }
+}
+@media (prefers-reduced-motion: reduce) { .coach-ring, .coach-bar i { transition: none; } }
+@keyframes coach-pulse {
+  0%, 100% { box-shadow: 0 0 0 3px var(--green), 0 0 0 7px rgba(30, 215, 96, .3), 0 0 22px 4px rgba(30, 215, 96, .3); }
+  50% { box-shadow: 0 0 0 3px var(--green), 0 0 0 13px rgba(30, 215, 96, .12), 0 0 34px 10px rgba(30, 215, 96, .45); }
+}
 
 
 /* ---- components.css ---- */
@@ -2920,7 +2966,7 @@ button.slot { cursor: pointer; }
 @container drp (max-width: 420px) { .dr-tip-t { font-size: 15px; } .dr-tip-n { display: none; } }
 @media (prefers-reduced-motion: no-preference) {
   .dr-tip.is-new .dr-tip-t { animation: dr-tip-in .32s ease both; }
-  .dr-tip::after { animation: dr-tip-bar 3s linear infinite; }
+  .dr-tip::after { animation: dr-tip-bar var(--tip-ms, 4s) linear infinite; }
   .dr-tip.is-new::after { animation-name: dr-tip-bar2; }
 }
 @keyframes dr-tip-in { from { opacity: 0; translate: 0 8px; } to { opacity: 1; translate: 0 0; } }
@@ -8097,6 +8143,7 @@ const { createProfiles, SEEN_BEAT_MS } = __req("./profile.js");
 const { startUpdates } = __req("./update.js");
 const { profileView, friendsView, rankView, mailView, chatView, renameMe } = __req("./social.js");
 const { openTutorial, tutorialDue } = __req("./tutorial.js");
+const { startCoach, resumeCoach, coachActive } = __req("./coach.js");
 const { startHub } = __req("./hub.js");
 const { liveView, startLive } = __req("./live.js");
 const { startBgm } = __req("./bgm.js");
@@ -9259,6 +9306,9 @@ const app = {
   profiles: createProfiles({ cloud: () => store.cloud(), db }),
   salesOf: (uid) => (tradeMod && typeof tradeMod.salesOf === 'function' ? tradeMod.salesOf(app, uid) : Promise.resolve(null)),
   openModal,
+  // 직접 해 보는 튜토리얼 (coach.js): the coach beside the real screens
+  startCoach: () => startCoach(app),
+  coachActive,
   dialog,
   confirm: confirmDialog,
   toast,
@@ -9393,6 +9443,8 @@ async function boot(d) {
   // 자동 새로 고침 (update.js): the game has started (index.html's rescue stands down); a newer version on the
   // server replaces this one now, before the player has done anything, and later only from the lobby
   try { window.__ldtBooted = true; } catch (err) { /* ignore */ }
+  // a coach that was running before a reload inside this tab goes on
+  try { resumeCoach(app); } catch (err) { console.error('[shell] coach', err); }
   try { bgm = startBgm({ win: window, wanted: () => !!(save && save.settings && save.settings.music !== false), onTrack: showTrack }); } catch (err) { console.warn('[shell] bgm', err); }
   try {
     const updates = startUpdates({
@@ -23528,7 +23580,7 @@ __def("./version.js", function () {
 'use strict';
 // version.js - written by tools/stamp-version.mjs; do not edit by hand. The version of the files in game/
 // (update.js compares it with version.json on the server).
-const VERSION = '6ebd8b766b7c';
+const VERSION = '8c74b8020964';
 
 return { VERSION };
 });
@@ -23560,7 +23612,7 @@ const TUTORIAL_STEPS = Object.freeze([
       '연구실 선수 카드로 7명짜리 팀을 만들고, 경기장에서 겨루는 게임이에요.',
       '카드를 모으고 강화해서 나만의 베스트 XI를 키워요.',
     ]),
-    tip: '열 장면이면 끝나요. 방향키로도 넘길 수 있어요.',
+    tip: '설명은 열 장면이에요. 방향키로도 넘길 수 있어요.',
   }),
   Object.freeze({
     id: 'draft', title: '플레이를 눌러 팀을 만들어요', en: 'DRAFT', scene: 'draft',
@@ -23746,10 +23798,14 @@ function stepHTML(i, app) {
     <h3 class="tut-h" id="tut-h" tabindex="-1">${esc(s.title)}</h3>
     <ul class="tut-lines">${s.lines.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>
     <p class="tut-tip">${iconHTML('info', { size: 18 })}<span>${esc(s.tip)}</span></p>
+    ${i === 0 ? `<div class="tut-try">
+      <p><b>직접 해 보며 배울 수 있어요</b><span>실제 화면에서 드래프트 한 번과 베스트 XI 경기를 차례로 안내해 드려요.</span></p>
+      <button type="button" class="btn btn-primary" data-tut="coach" id="tut-coach">${iconHTML('play', { size: 20 })}<span>직접 해 보기</span></button>
+    </div>` : ''}
     <div class="tut-nav">
-      ${last ? '' : '<button type="button" class="btn btn-ghost tut-skip" data-tut="skip">건너뛰기</button>'}
+      ${last ? '<button type="button" class="btn btn-ghost tut-skip" data-tut="done" id="tut-close">닫기</button>' : '<button type="button" class="btn btn-ghost tut-skip" data-tut="skip">건너뛰기</button>'}
       <button type="button" class="btn btn-ghost" data-tut="prev"${i === 0 ? ' disabled' : ''}>이전</button>
-      <button type="button" class="btn btn-primary" data-tut="${last ? 'done' : 'next'}" id="tut-next">${last ? '시작하기' : '다음'}</button>
+      <button type="button" class="btn ${i === 0 ? 'btn-ghost' : 'btn-primary'}" data-tut="${last ? 'coach' : 'next'}" id="tut-next">${last ? '직접 해 보기' : i === 0 ? '설명 먼저 보기' : '다음'}</button>
     </div>
   </div>`;
 }
@@ -23766,8 +23822,8 @@ function tutorialDue(save) {
 }
 
 /**
- * Opens the tutorial at its first step. Resolves 'done' (the last step's 시작하기), 'skip' (건너뛰기 or closed early)
- * or null (already open / no dialog). Either way the save remembers that it was seen.
+ * Opens the tutorial at its first step. Resolves 'coach' (직접 해 보기: the hands-on walk of coach.js starts),
+ * 'done' (the last step's 닫기), 'skip' (건너뛰기 or closed early) or null (already open / no dialog). Either way the save remembers that it was seen.
  */
 async function openTutorial(app) {
   if (open || !app || typeof app.dialog !== 'function') return null;
@@ -23800,6 +23856,7 @@ async function openTutorial(app) {
           if (!b || b.disabled) return;
           const act = b.getAttribute('data-tut');
           if (act === 'done') { result = 'done'; close('done'); return; }
+          if (act === 'coach') { result = 'coach'; close('coach'); return; }
           if (act === 'skip') { close('skip'); return; }
           if (act === 'next') move(1);
           else if (act === 'prev') move(-1);
@@ -23822,10 +23879,358 @@ async function openTutorial(app) {
       console.error('[tutorial] save', err);
     }
   }
+  // 직접 해 보기: the coach (coach.js) takes over on the real screens
+  if (result === 'coach') {
+    try { if (typeof app.startCoach === 'function') app.startCoach(); } catch (err) { console.error('[tutorial] coach', err); }
+  }
   return result;
 }
 
 return { TUTORIAL_STEPS, tutorialDue, openTutorial };
+});
+
+// ---- ./coach.js ----
+__def("./coach.js", function () {
+'use strict';
+// coach.js - 직접 해 보는 튜토리얼 (the user's "튜토리얼을 직접 화면과 상호 작용하는 튜토리얼로 업그레이드" and
+// "튜토리얼에서 한 드래프트 다 진행하고 베스트 11 로 경기하는 법도 넣어", 2026-12-21).
+//
+// A coach that stands beside the real game: a small card says what to do now, a ring marks the thing to press on
+// the real screen, and the next step comes when the player has really done it - a whole draft from 플레이 to the
+// finished team, then a stadium match with the 베스트 XI. The coach presses nothing and changes nothing in the
+// save: every draft pick, coin and match is the player's own, played by the game's ordinary rules.
+// - Steps (COACH_STEPS): each has the screen it belongs to (view), a title and a line, the thing it points at
+//   (target) and either done(app, c) - the game's own state says the step is over - or next (a 다음 button: a step
+//   that only shows something). A step whose done() already holds is passed at once, so the coach fits a player
+//   who is in the middle of a draft as well as a new one.
+// - Away from the step's screen the card says so and offers 이어 하기 (app.go to that screen).
+// - The card and the ring live in one layer above the page; while a dialog is open it is raised above the dialog
+//   (the Popover API, like the toasts), so the line stays readable there.
+// - 끝내기 ends it at any time. Where it stands is kept for the tab (sessionStorage), so the automatic update's
+//   reload does not lose it.
+// The words are in the game's voice; nothing here is shown that the game does not do.
+
+const KEY = 'lab-dreamteam.coach';
+const COACH_TICK_MS = 300;
+
+const doc = () => (typeof document !== 'undefined' ? document : null);
+const q = (sel) => { try { return doc().querySelector(sel); } catch (err) { return null; } };
+const filled = (app) => {
+  const c = app.save && app.save.current;
+  return c && Array.isArray(c.slots) ? c.slots.filter(Boolean).length : 0;
+};
+const draftsOf = (app) => Number(app.save && app.save.stats && app.save.stats.drafts) || 0;
+/** A draft was finished since the coach began. */
+const drafted = (app, c) => draftsOf(app) > c.base;
+/** The formation dialog is open (over the lobby or the draft screen). */
+const picking = () => !!q('dialog[open] .dr-fopts');
+const rolled = (app) => !!(app.save && app.save.current && app.save.current.roll);
+const inMatch = () => !!q('#st-hl, #st-result');
+const matchOver = () => { const r = q('#st-result'); return !!r && !r.hidden && !q('#st-pk-box'); };
+/** The finished draft's result is still on its screen (leaving that screen clears it). */
+const resultUp = (app) => app.viewId === 'draft' && !!(app.save && app.save.lastResult);
+
+/**
+ * The steps in order. view: the screen the step is on; goto / params: where 이어 하기 leads (default: view);
+ * here(app): where the step's place is more than one screen;
+ * target: a selector, a list of selectors (the first that is on screen) or (app) => selector; done(app, c);
+ * next: the label of the button of a step that only shows something; gone(app): such a step's screen is no
+ * longer there (the step is passed); count(app): a small "2 / 7".
+ */
+const COACH_STEPS = Object.freeze([
+  {
+    id: 'play', view: 'lobby', title: '플레이를 눌러요',
+    text: '드래프트로 나만의 7인 팀을 만들 거예요. 플레이 버튼을 눌러 시작해요.',
+    target: '#btn-start',
+    // a new player's 플레이 opens the formation dialog over the lobby; later ones lead to the draft screen
+    done: (app, c) => app.viewId === 'draft' || picking() || !!(app.save && app.save.current) || drafted(app, c),
+  },
+  {
+    id: 'formation', view: 'draft', title: '포메이션을 골라요',
+    text: '선수 일곱 명이 설 자리를 정해요. 마음에 드는 포메이션을 하나 누르면 드래프트가 시작돼요.',
+    target: ['dialog[open] .dr-fopts', '[data-act="formation"]'],
+    here: (app) => app.viewId === 'draft' || picking(),
+    done: (app, c) => !!(app.save && app.save.current) || drafted(app, c),
+  },
+  {
+    id: 'spin', view: 'draft', title: '스핀을 눌러요',
+    text: '스핀을 누르면 연구실과 경기가 정해지고, 그 스쿼드의 카드 4장이 나와요. 스핀은 무료예요.',
+    target: '#dr-spin',
+    done: (app, c) => rolled(app) || filled(app) > 0 || drafted(app, c),
+  },
+  {
+    id: 'pick', view: 'draft', title: '카드 한 장을 골라요',
+    text: '카드를 누르면 가장 좋은 자리에 바로 들어가요. 카드 아래 숫자는 놓았을 때 바뀌는 평균과 케미예요.',
+    target: '#dr-cards',
+    done: (app, c) => filled(app) > 0 || drafted(app, c),
+  },
+  {
+    id: 'fill', view: 'draft', title: '일곱 자리를 모두 채워요',
+    text: '스핀하고 고르기를 되풀이해요. 같은 연구실 선수끼리 이어지면 케미가 올라가요. 마음에 드는 카드가 없으면 리롤을 한 번 무료로 쓸 수 있어요.',
+    target: (app) => (rolled(app) ? '#dr-cards' : '#dr-spin'),
+    count: (app, c) => (drafted(app, c) ? '7 / 7' : `${filled(app)} / 7`),
+    done: (app, c) => drafted(app, c),
+  },
+  {
+    id: 'result', view: 'draft', title: '팀이 완성됐어요',
+    text: '평균 OVR과 케미에 따라 코인을 받았어요. 처음 뽑은 카드는 도감에 새로 들어가고 보너스 코인도 줘요.',
+    target: ['.dr-ledger', '.dr-stats'],
+    next: '다음', gone: (app) => !resultUp(app),
+  },
+  {
+    id: 'penalty', view: 'draft', title: '보너스 페널티킥',
+    text: '한 번 찰 수 있어요. 골이면 이번 드래프트 코인이 2배, 실패하면 절반이 돼요. 차지 않고 넘어가도 돼요.',
+    target: '.dr-pkbox',
+    next: '다음', gone: (app) => !resultUp(app),
+  },
+  {
+    id: 'bestxi', view: 'draft', title: '베스트 XI',
+    text: '지금까지 만든 팀 가운데 가장 강한 팀이 베스트 XI로 저장돼요. 베스트 XI는 경기장에 몇 번이든 나갈 수 있어요.',
+    target: ['#dr-bx', '.dr-stats'],
+    next: '다음', gone: (app) => !resultUp(app),
+  },
+  {
+    id: 'tostadium', view: 'draft', goto: 'stadium', params: { tab: 'stadium' }, title: '경기장으로 가요',
+    text: '이제 경기를 해 봐요. "이 팀으로 경기장 출전"을 눌러 경기장으로 가요.',
+    target: '#dr-stadium',
+    done: (app) => app.viewId === 'stadium',
+  },
+  {
+    id: 'pickxi', view: 'stadium', params: { tab: 'stadium' }, title: '베스트 XI를 골라요',
+    text: '출전할 팀 고르기에서 베스트 XI를 골라요. 방금 뽑은 팀은 한 번만 나갈 수 있고, 베스트 XI는 몇 번이든 나가지만 입장료와 보상이 절반이에요.',
+    target: ['.st-team-pick', '.st-team'],
+    done: () => !!q('.st-team.is-bx') || inMatch(),
+  },
+  {
+    id: 'enter', view: 'stadium', params: { tab: 'stadium' }, title: '출전을 눌러요',
+    text: '열려 있는 경기장의 출전 버튼을 눌러요. 확인 창에서 입장료와 보상을 보고 한 번 더 누르면 경기가 시작돼요.',
+    target: ['dialog[open] .dlg-actions .btn-primary', '.st-go[data-act="play"]:not([disabled])', '#st-list'],
+    done: () => inMatch(),
+  },
+  {
+    id: 'watch', view: 'stadium', title: '경기를 지켜봐요',
+    text: '경기의 주요 장면이 차례로 나와요. "결과 바로 보기"로 넘길 수도 있어요. 비기면 승부차기를 직접 차요.',
+    target: ['#st-pk-box', '.st-match'],
+    // over, or the player left the match (its result is booked either way)
+    done: () => matchOver() || !inMatch(),
+  },
+  {
+    id: 'end', view: 'stadium', title: '튜토리얼을 마쳤어요',
+    text: '이기면 상금 코인과 트로피, 승리 팩을 받아요. 이제 카드를 모으고 강화해서 베스트 XI를 키워 보세요.',
+    target: '#st-result',
+    next: '마치기', gone: () => false, last: true,
+  },
+]);
+
+const VIEW_NAME = { lobby: '로비', draft: '드래프트 화면', stadium: '경기장' };
+
+let C = null; // the running coach: { app, at, base, root, ring, card, timer, sig, dlgN, popover, scrolled }
+
+/** Whether the coach is running. */
+const coachActive = () => !!C;
+/** The id of the step the coach is on, or ''. */
+const coachStep = () => (C ? COACH_STEPS[C.at].id : '');
+
+function keep() {
+  if (!C) return;
+  try { window.sessionStorage.setItem(KEY, JSON.stringify({ at: COACH_STEPS[C.at].id, base: C.base })); } catch (err) { /* a reload starts it over */ }
+}
+function forget() {
+  try { window.sessionStorage.removeItem(KEY); } catch (err) { /* ignore */ }
+}
+
+function build() {
+  const d = doc();
+  const root = d.createElement('div');
+  root.id = 'coach';
+  root.className = 'coach';
+  root.innerHTML = `<div class="coach-ring" id="coach-ring" hidden aria-hidden="true"></div>
+    <section class="coach-card" id="coach-card" aria-label="튜토리얼">
+      <p class="coach-top"><span class="coach-k">튜토리얼</span><span class="coach-n num" id="coach-n"></span></p>
+      <p class="coach-bar" aria-hidden="true"><i id="coach-bar"></i></p>
+      <h2 class="coach-h" id="coach-h"></h2>
+      <p class="coach-t" id="coach-t" role="status" aria-live="polite"></p>
+      <p class="coach-c num" id="coach-c" hidden></p>
+      <div class="coach-acts">
+        <button type="button" class="btn btn-ghost btn-sm" id="coach-quit" data-coach="quit">끝내기</button>
+        <button type="button" class="btn btn-primary btn-sm" id="coach-go" data-coach="go" hidden>이어 하기</button>
+        <button type="button" class="btn btn-primary btn-sm" id="coach-next" data-coach="next" hidden>다음</button>
+      </div>
+    </section>`;
+  d.body.appendChild(root);
+  root.addEventListener('click', (e) => {
+    const b = e.target && e.target.closest ? e.target.closest('[data-coach]') : null;
+    if (!b || !C) return;
+    const act = b.getAttribute('data-coach');
+    try { C.app.sfx('click'); } catch (err) { /* no sound */ }
+    if (act === 'quit') { stopCoach('quit'); return; }
+    const step = COACH_STEPS[C.at];
+    if (act === 'next') {
+      if (step.last) { stopCoach('done'); return; }
+      move(C.at + 1);
+      tick();
+    } else if (act === 'go') {
+      try { C.app.go(step.goto || step.view, step.params || {}); } catch (err) { console.error('[coach] go', err); }
+      setTimeout(tick, 60);
+    }
+  });
+  let popover = false;
+  try {
+    if (typeof root.showPopover === 'function') { root.setAttribute('popover', 'manual'); root.showPopover(); popover = true; }
+  } catch (err) { popover = false; }
+  return { root, popover };
+}
+
+function move(to) {
+  if (!C) return;
+  C.at = Math.max(0, Math.min(COACH_STEPS.length - 1, to));
+  C.scrolled = false;
+  keep();
+}
+
+// The first of the step's targets that is on the screen (it has a size, or - where sizes are not known - is there).
+function targetOf(step, app) {
+  let t = step.target;
+  if (typeof t === 'function') { try { t = t(app); } catch (err) { t = null; } }
+  const list = Array.isArray(t) ? t : (t ? [t] : []);
+  for (const sel of list) {
+    const el = q(sel);
+    if (el) return el;
+  }
+  return null;
+}
+
+function place(el) {
+  const ring = C.ring;
+  const card = C.card;
+  let r = null;
+  try { r = el ? el.getBoundingClientRect() : null; } catch (err) { r = null; }
+  const vw = window.innerWidth || 0;
+  const vh = window.innerHeight || 0;
+  if (!r || r.width < 2 || r.height < 2) {
+    ring.hidden = true;
+    card.classList.remove('is-top');
+    return;
+  }
+  // a thing far off the screen is brought into view once per step
+  if (!C.scrolled && (r.bottom < 0 || r.top > vh) && typeof el.scrollIntoView === 'function') {
+    C.scrolled = true;
+    try { el.scrollIntoView({ block: 'center', behavior: C.app.reducedMotion ? 'auto' : 'smooth' }); } catch (err) { /* ignore */ }
+  }
+  const pad = 6;
+  const x = Math.max(4, r.left - pad);
+  const y = Math.max(4, r.top - pad);
+  const w = Math.min(vw - 4, r.right + pad) - x;
+  const h = Math.min(vh - 4, r.bottom + pad) - y;
+  if (w < 8 || h < 8) { ring.hidden = true; return; }
+  ring.hidden = false;
+  ring.style.left = `${Math.round(x)}px`;
+  ring.style.top = `${Math.round(y)}px`;
+  ring.style.width = `${Math.round(w)}px`;
+  ring.style.height = `${Math.round(h)}px`;
+  // the card keeps off the thing it points at: up when that is in the lower part of the screen
+  card.classList.toggle('is-top', vh > 0 && (r.top + r.height / 2) > vh * 0.56);
+}
+
+function tick() {
+  if (!C) return;
+  const app = C.app;
+  // steps the game's state already passed (not past a step that waits for 다음, unless its screen is gone)
+  for (let guard = 0; guard < COACH_STEPS.length; guard++) {
+    const s = COACH_STEPS[C.at];
+    let over = false;
+    try { over = s.next ? (!s.last && typeof s.gone === 'function' && !!s.gone(app, C)) : !!s.done(app, C); } catch (err) { over = false; }
+    if (!over || C.at >= COACH_STEPS.length - 1) break;
+    move(C.at + 1);
+  }
+  const step = COACH_STEPS[C.at];
+  let here = app.viewId === step.view;
+  if (typeof step.here === 'function') { try { here = !!step.here(app, C); } catch (err) { /* the view decides */ } }
+  // away from the step's screen (the last step only says goodbye: it shows anywhere)
+  const lost = !here && !step.last;
+  let count = '';
+  try { count = !lost && typeof step.count === 'function' ? String(step.count(app, C) || '') : ''; } catch (err) { count = ''; }
+  const sig = `${step.id}|${lost ? 1 : 0}|${count}`;
+  if (sig !== C.sig) {
+    C.sig = sig;
+    const set = (id, text) => { const el = C.root.querySelector(id); if (el) el.textContent = text; return el; };
+    set('#coach-n', `${C.at + 1} / ${COACH_STEPS.length}`);
+    const bar = C.root.querySelector('#coach-bar');
+    if (bar) bar.style.width = `${Math.round(((C.at + 1) / COACH_STEPS.length) * 100)}%`;
+    set('#coach-h', step.title);
+    set('#coach-t', lost ? `${VIEW_NAME[step.goto || step.view] || '그 화면'}에서 이어져요. 아래 버튼을 누르면 그곳으로 가요.` : step.text);
+    const c = set('#coach-c', count);
+    if (c) c.hidden = !count;
+    const next = C.root.querySelector('#coach-next');
+    const go = C.root.querySelector('#coach-go');
+    if (next) { next.hidden = lost || !step.next; next.textContent = step.next || '다음'; }
+    if (go) go.hidden = !lost;
+    C.root.dataset.step = step.id;
+    C.root.classList.toggle('is-lost', lost);
+  }
+  place(lost ? null : targetOf(step, app));
+  // above a dialog that opened since: taken out of the top layer and put back on top
+  if (C.popover) {
+    try {
+      const open = doc().querySelectorAll('dialog[open]').length;
+      if (open !== C.dlgN) {
+        C.dlgN = open;
+        if (open) { C.root.hidePopover(); C.root.showPopover(); }
+      }
+    } catch (err) { /* stays where it is */ }
+  }
+}
+
+/**
+ * Starts the coach (or goes on with the one that runs). o = { at: a step id to start from, base }.
+ * Returns true when it runs.
+ */
+function startCoach(app, o = {}) {
+  if (!app || !doc() || !doc().body) return false;
+  if (C) { tick(); return true; }
+  const made = build();
+  const save = app.save || {};
+  // a result that still waits on its screen is the coach's draft: the walk begins at its result
+  const waiting = !!save.lastResult && !save.current;
+  const base = Number.isFinite(o.base) ? o.base : draftsOf(app) - (waiting ? 1 : 0);
+  const from = Math.max(0, COACH_STEPS.findIndex((s) => s.id === o.at));
+  C = {
+    app, at: from, base, root: made.root, popover: made.popover,
+    ring: made.root.querySelector('#coach-ring'), card: made.root.querySelector('#coach-card'),
+    sig: '', dlgN: 0, scrolled: false, timer: 0,
+  };
+  keep();
+  C.timer = setInterval(tick, COACH_TICK_MS);
+  try { window.addEventListener('resize', tick); window.addEventListener('scroll', tick, true); } catch (err) { /* ignore */ }
+  tick();
+  return true;
+}
+
+/** Ends the coach. how: 'done' (the last step's 마치기) | 'quit' (끝내기) | 'silent'. */
+function stopCoach(how = 'quit') {
+  if (!C) return;
+  const app = C.app;
+  clearInterval(C.timer);
+  try { window.removeEventListener('resize', tick); window.removeEventListener('scroll', tick, true); } catch (err) { /* ignore */ }
+  try { if (C.popover) C.root.hidePopover(); } catch (err) { /* ignore */ }
+  try { C.root.remove(); } catch (err) { /* ignore */ }
+  C = null;
+  forget();
+  if (how === 'silent') return;
+  try {
+    app.toast(how === 'done' ? '튜토리얼을 마쳤어요. 설정에서 언제든 다시 볼 수 있어요' : '튜토리얼을 끝냈어요. 설정에서 다시 시작할 수 있어요', { kind: how === 'done' ? 'good' : 'info', icon: 'info' });
+  } catch (err) { /* no toast */ }
+}
+
+/** After a reload inside the tab: goes on where the coach stood. */
+function resumeCoach(app) {
+  let kept = null;
+  try { kept = JSON.parse(window.sessionStorage.getItem(KEY) || 'null'); } catch (err) { kept = null; }
+  if (!kept || typeof kept.at !== 'string' || !COACH_STEPS.some((s) => s.id === kept.at)) return false;
+  return startCoach(app, { at: kept.at, base: Number.isFinite(kept.base) ? kept.base : undefined });
+}
+
+return { COACH_TICK_MS, COACH_STEPS, coachActive, coachStep, startCoach, stopCoach, resumeCoach };
 });
 
 // ---- ./live.js ----
@@ -26036,8 +26441,12 @@ const BGM_VOLUME = 0.26;
 const MUSIC_DIR = 'music';
 const PLAYLIST_FILE = 'playlist.json';
 const AUDIO_RE = /\.(mp3|m4a|aac|ogg|oga|opus|wav|flac)$/i;
-/** At most this many songs are kept. */
-const TRACKS_MAX = 60;
+/**
+ * No limit on the number of songs (the user's "노래 개수 제한 없게", 2026-12-21; it was 60 until then): every
+ * sound file that is there plays. Only the memory of what already played (for 이전 곡) is bounded.
+ */
+const TRACKS_MAX = Infinity;
+const PAST_MAX = 500;
 /** The file list is read from GitHub at most this often per browser. */
 const LIST_EVERY_MS = 30 * 60 * 1000;
 const LIST_KEY = 'lab-dreamteam:bgm-list';
@@ -26046,8 +26455,9 @@ const LIST_KEY = 'lab-dreamteam:bgm-list';
 function cleanFile(file) {
   if (typeof file !== 'string') return '';
   const f = file.trim();
-  if (!f || f.length > 160 || !AUDIO_RE.test(f)) return '';
-  if (/[\\?#%:*"<>|\u0000-\u001f]/.test(f) || f.includes('..')) return '';
+  if (!f || f.length > 255 || !AUDIO_RE.test(f)) return '';
+  // any name a file can have is fine (each part is encoded for its address); no backslash, no control character
+  if (/[\\\u0000-\u001f]/.test(f)) return '';
   const parts = f.split('/');
   if (parts.length > 2 || parts.some((p) => !p || p.startsWith('.'))) return '';
   if (parts.length === 2 && parts[0] !== MUSIC_DIR) return '';
@@ -26058,8 +26468,8 @@ function cleanFile(file) {
 const fileUrl = (file) => String(file).split('/').map(encodeURIComponent).join('/');
 
 /**
- * { file, title, artist } of a file name: "가수 - 제목.mp3" gives both, any other name is the title; the plain
- * bgm.mp3 is called 배경음. Underscores read as spaces.
+ * { file, title, artist } of a file name: "가수 - 제목.mp3" gives both, any other name is the title (a track number
+ * in front is left out); the plain bgm.mp3 is called 배경음. Underscores read as spaces.
  */
 function trackOf(file, given = null) {
   const f = cleanFile(file);
@@ -26067,10 +26477,14 @@ function trackOf(file, given = null) {
   let base = f.slice(f.lastIndexOf('/') + 1);
   while (AUDIO_RE.test(base)) base = base.replace(AUDIO_RE, '');
   base = base.replace(/_+/g, ' ').replace(/\s+/g, ' ').trim();
+  // a track number in front ("012 - ", "3. ") is not part of the name; such a name is shown whole, because a
+  // numbered list is as often "제목 - 가수" as "가수 - 제목"
+  const numbered = /^\d{1,3}\s*[-.)]\s+\S/.test(base) || /^\d{2,3}\s+\S/.test(base);
+  if (numbered) base = base.replace(/^\d{1,3}\s*[-.)]?\s+/, '').trim();
   let title = base;
   let artist = '';
   const cut = base.indexOf(' - ');
-  if (cut > 0 && cut < base.length - 3) { artist = base.slice(0, cut).trim(); title = base.slice(cut + 3).trim(); }
+  if (!numbered && cut > 0 && cut < base.length - 3) { artist = base.slice(0, cut).trim(); title = base.slice(cut + 3).trim(); }
   if (/^bgm\d*$/i.test(title)) title = title.length > 3 ? `배경음 ${title.slice(3)}` : '배경음';
   const text = (v, fb) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, 80) : fb);
   return { file: f, title: text(given && given.title, title || '노래').slice(0, 80), artist: text(given && given.artist, artist).slice(0, 80) };
@@ -26257,7 +26671,7 @@ function startBgm(o = {}) {
         if (order.length > 1 && order[0] === cur) { const k = 1 + Math.floor(rnd() * (order.length - 1)); [order[0], order[k]] = [order[k], order[0]]; }
       }
       past.push(cur);
-      if (past.length > TRACKS_MAX) past.shift();
+      if (past.length > PAST_MAX) past.shift();
       cur = order.shift();
     }
     nameAt = 0;
@@ -27973,8 +28387,8 @@ const DRAFT_TIPS = Object.freeze([
   '로비로 나가도 진행 중인 드래프트는 그대로 남아 있어요.',
   '남는 카드는 거래소에서 코인으로 팔 수 있어요.',
 ]);
-/** 7 s at first; 3 s at the user's "7초보다 훨씬 짧게" (2026-12-21). */
-const DRAFT_TIP_MS = 3000;
+/** 7 s at first; 3 s at the user's "7초보다 훨씬 짧게", 4 s at "TIP 시간 조금만 더 길게" (both 2026-12-21). */
+const DRAFT_TIP_MS = 4000;
 
 const Q_LAB = '<div class="dr-ri dr-ri-q"><span class="dr-qmark" aria-hidden="true">?</span><b>연구실</b></div>';
 const Q_ED = '<div class="dr-ri dr-ri-q"><b>경기</b><span class="dr-rt dr-rt-q">?</span></div>';
@@ -28207,7 +28621,7 @@ class DraftScreen {
             <button type="button" class="btn btn-ghost btn-sm" data-act="home">${ic('home', 18)}<span>로비로</span></button>
             <button type="button" class="btn btn-ghost btn-sm dr-abandon" id="dr-abandon" data-act="abandon">드래프트 포기</button>
           </div>
-          <button type="button" class="dr-tip" id="dr-tip" data-act="tip" aria-label="팁. 누르면 다음 팁이 나와요">
+          <button type="button" class="dr-tip" id="dr-tip" data-act="tip" style="--tip-ms:${DRAFT_TIP_MS}ms" aria-label="팁. 누르면 다음 팁이 나와요">
             <span class="dr-tip-k" aria-hidden="true">TIP</span>
             <span class="dr-tip-t" id="dr-tip-t"></span>
             <span class="dr-tip-n" id="dr-tip-n" aria-hidden="true"></span>

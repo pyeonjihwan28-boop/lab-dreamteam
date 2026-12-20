@@ -1,3 +1,534 @@
 {
- "tracks": []
+ "tracks": [
+  {
+   "file": "music/001 - Self Aware - Temper City.mp3",
+   "title": "Self Aware - Temper City",
+   "artist": ""
+  },
+  {
+   "file": "music/002 - The Choice Is Yours - Black Sheep (FC27 Trailer Song).mp3",
+   "title": "The Choice Is Yours - Black Sheep (FC27 Trailer Song)",
+   "artist": ""
+  },
+  {
+   "file": "music/003 - Métamorphose - Jeanne Bonjour.mp3",
+   "title": "Métamorphose - Jeanne Bonjour",
+   "artist": ""
+  },
+  {
+   "file": "music/004 - It Grows On Trees (Money) - AKA.mp3",
+   "title": "It Grows On Trees (Money) - AKA",
+   "artist": ""
+  },
+  {
+   "file": "music/005 - Calla - Montoya Remix.mp3",
+   "title": "Calla - Montoya Remix",
+   "artist": ""
+  },
+  {
+   "file": "music/006 - UN DÍA NUEVO (FUEGO) - Amigo de Artistas, godie., V.I.C.mp3",
+   "title": "UN DÍA NUEVO (FUEGO) - Amigo de Artistas, godie., V.I.C",
+   "artist": ""
+  },
+  {
+   "file": "music/007 - BOP - Gentleman's Dub Club & Jolie P.mp3",
+   "title": "BOP - Gentleman's Dub Club & Jolie P",
+   "artist": ""
+  },
+  {
+   "file": "music/008 - Feel So Good Around U - LB aka Labat (ft. Skin On Skin).mp3",
+   "title": "Feel So Good Around U - LB aka Labat (ft. Skin On Skin)",
+   "artist": ""
+  },
+  {
+   "file": "music/009 - Little Shiva - Bruvvy.mp3",
+   "title": "Little Shiva - Bruvvy",
+   "artist": ""
+  },
+  {
+   "file": "music/010 - Dying In Reverse - Cage The Elephant.mp3",
+   "title": "Dying In Reverse - Cage The Elephant",
+   "artist": ""
+  },
+  {
+   "file": "music/011 - NZELA - SDM.mp3",
+   "title": "NZELA - SDM",
+   "artist": ""
+  },
+  {
+   "file": "music/012 - melodrama - disiz & Theodora.mp3",
+   "title": "melodrama - disiz & Theodora",
+   "artist": ""
+  },
+  {
+   "file": "music/013 - Lonely in the Future - The Strokes.mp3",
+   "title": "Lonely in the Future - The Strokes",
+   "artist": ""
+  },
+  {
+   "file": "music/014 - Bajo De La Piel - Milo j.mp3",
+   "title": "Bajo De La Piel - Milo j",
+   "artist": ""
+  },
+  {
+   "file": "music/015 - STORM II - GENER8ION & Yung Lean.mp3",
+   "title": "STORM II - GENER8ION & Yung Lean",
+   "artist": ""
+  },
+  {
+   "file": "music/016 - Dance Dance Dance! - Barry Can't Swim.mp3",
+   "title": "Dance Dance Dance! - Barry Can't Swim",
+   "artist": ""
+  },
+  {
+   "file": "music/017 - On The Ground - oskar med k.mp3",
+   "title": "On The Ground - oskar med k",
+   "artist": ""
+  },
+  {
+   "file": "music/018 - How To Pray - Dahi (ft. Kendrick Lamar & Amber Mark).mp3",
+   "title": "How To Pray - Dahi (ft. Kendrick Lamar & Amber Mark)",
+   "artist": ""
+  },
+  {
+   "file": "music/019 - Last of a Dying Breed - Joji.mp3",
+   "title": "Last of a Dying Breed - Joji",
+   "artist": ""
+  },
+  {
+   "file": "music/020 - HACE CALOR - Maria Becerra, El Alfa, XROSS.mp3",
+   "title": "HACE CALOR - Maria Becerra, El Alfa, XROSS",
+   "artist": ""
+  },
+  {
+   "file": "music/021 - Orla - nimino.mp3",
+   "title": "Orla - nimino",
+   "artist": ""
+  },
+  {
+   "file": "music/022 - Gathering Dust - Hex Girlfriend.mp3",
+   "title": "Gathering Dust - Hex Girlfriend",
+   "artist": ""
+  },
+  {
+   "file": "music/023 - Muero - CA7RIEL & Paco Amoroso.mp3",
+   "title": "Muero - CA7RIEL & Paco Amoroso",
+   "artist": ""
+  },
+  {
+   "file": "music/024 - I Love Life - Bakermat (ft. RANI).mp3",
+   "title": "I Love Life - Bakermat (ft. RANI)",
+   "artist": ""
+  },
+  {
+   "file": "music/025 - Red Flag - The Neighbourhood.mp3",
+   "title": "Red Flag - The Neighbourhood",
+   "artist": ""
+  },
+  {
+   "file": "music/026 - Alyse - Shygirl.mp3",
+   "title": "Alyse - Shygirl",
+   "artist": ""
+  },
+  {
+   "file": "music/027 - Drift - Bonobo.mp3",
+   "title": "Drift - Bonobo",
+   "artist": ""
+  },
+  {
+   "file": "music/028 - DOLCE - Cazzu.mp3",
+   "title": "DOLCE - Cazzu",
+   "artist": ""
+  },
+  {
+   "file": "music/029 - See Out Loud - Interpol.mp3",
+   "title": "See Out Loud - Interpol",
+   "artist": ""
+  },
+  {
+   "file": "music/030 - idk idk - Jim Legxacy.mp3",
+   "title": "idk idk - Jim Legxacy",
+   "artist": ""
+  },
+  {
+   "file": "music/031 - NAIL - Yves (ft. Lolo Zouai).mp3",
+   "title": "NAIL - Yves (ft. Lolo Zouai)",
+   "artist": ""
+  },
+  {
+   "file": "music/032 - STORM I - GENER8ION & Yung Lean.mp3",
+   "title": "STORM I - GENER8ION & Yung Lean",
+   "artist": ""
+  },
+  {
+   "file": "music/033 - Who's That - The War On Drugs.mp3",
+   "title": "Who's That - The War On Drugs",
+   "artist": ""
+  },
+  {
+   "file": "music/034 - Colors Collide - French 79 & New Constellations.mp3",
+   "title": "Colors Collide - French 79 & New Constellations",
+   "artist": ""
+  },
+  {
+   "file": "music/035 - SOMEWHERE ELSE  - TOMORA.mp3",
+   "title": "SOMEWHERE ELSE - TOMORA",
+   "artist": ""
+  },
+  {
+   "file": "music/036 - Cancel Me (I'm Tired) - Fat Dog.mp3",
+   "title": "Cancel Me (I'm Tired) - Fat Dog",
+   "artist": ""
+  },
+  {
+   "file": "music/037 - Your Eyes - Small Town Kid.mp3",
+   "title": "Your Eyes - Small Town Kid",
+   "artist": ""
+  },
+  {
+   "file": "music/038 - What You Want - Angele (ft. Justice) (Fcukers Remix).mp3",
+   "title": "What You Want - Angele (ft. Justice) (Fcukers Remix)",
+   "artist": ""
+  },
+  {
+   "file": "music/039 - particule - miki.mp3",
+   "title": "particule - miki",
+   "artist": ""
+  },
+  {
+   "file": "music/040 - Run - Cypress Hill & Poe Leos.mp3",
+   "title": "Run - Cypress Hill & Poe Leos",
+   "artist": ""
+  },
+  {
+   "file": "music/041 - SHEITE - Nicki Nicole.mp3",
+   "title": "SHEITE - Nicki Nicole",
+   "artist": ""
+  },
+  {
+   "file": "music/042 - Trocitos De Madera - La Yegros.mp3",
+   "title": "Trocitos De Madera - La Yegros",
+   "artist": ""
+  },
+  {
+   "file": "music/043 - El Hombre Planeta - Alcala Norte.mp3",
+   "title": "El Hombre Planeta - Alcala Norte",
+   "artist": ""
+  },
+  {
+   "file": "music/044 - BELIEVE ME - BSEARL & CA$PAR.mp3",
+   "title": "BELIEVE ME - BSEARL & CA$PAR",
+   "artist": ""
+  },
+  {
+   "file": "music/045 - APRENDER A AMAR - NATHY PALUSO.mp3",
+   "title": "APRENDER A AMAR - NATHY PALUSO",
+   "artist": ""
+  },
+  {
+   "file": "music/046 - Stain - LEMONSUCKR.mp3",
+   "title": "Stain - LEMONSUCKR",
+   "artist": ""
+  },
+  {
+   "file": "music/047 - El Combito - FaceBrooklyn.mp3",
+   "title": "El Combito - FaceBrooklyn",
+   "artist": ""
+  },
+  {
+   "file": "music/048 - Avalanche - Grace Ives.mp3",
+   "title": "Avalanche - Grace Ives",
+   "artist": ""
+  },
+  {
+   "file": "music/049 - Look Up - Sycco.mp3",
+   "title": "Look Up - Sycco",
+   "artist": ""
+  },
+  {
+   "file": "music/050 - Tractor Beam - Snail Mail.mp3",
+   "title": "Tractor Beam - Snail Mail",
+   "artist": ""
+  },
+  {
+   "file": "music/051 - Platinum - Cobrah.mp3",
+   "title": "Platinum - Cobrah",
+   "artist": ""
+  },
+  {
+   "file": "music/052 - FITNESS FIRST - NOTION & Slew.mp3",
+   "title": "FITNESS FIRST - NOTION & Slew",
+   "artist": ""
+  },
+  {
+   "file": "music/053 - FIGURE IT OUT - ZEP.mp3",
+   "title": "FIGURE IT OUT - ZEP",
+   "artist": ""
+  },
+  {
+   "file": "music/054 - 23 - Lime Garden.mp3",
+   "title": "23 - Lime Garden",
+   "artist": ""
+  },
+  {
+   "file": "music/055 - Vertical - Nia Archives.mp3",
+   "title": "Vertical - Nia Archives",
+   "artist": ""
+  },
+  {
+   "file": "music/056 - Cherophobe Rock - Yard Act.mp3",
+   "title": "Cherophobe Rock - Yard Act",
+   "artist": ""
+  },
+  {
+   "file": "music/057 - Autopilot - alexsucks.mp3",
+   "title": "Autopilot - alexsucks",
+   "artist": ""
+  },
+  {
+   "file": "music/058 - Sign (Revision) - Two Lanes & Nohr.mp3",
+   "title": "Sign (Revision) - Two Lanes & Nohr",
+   "artist": ""
+  },
+  {
+   "file": "music/059 - dramatique - arøne.mp3",
+   "title": "dramatique - arøne",
+   "artist": ""
+  },
+  {
+   "file": "music/060 - Way Up - MIYACHI, Yvng Patra, & Doc Pauly.mp3",
+   "title": "Way Up - MIYACHI, Yvng Patra, & Doc Pauly",
+   "artist": ""
+  },
+  {
+   "file": "music/061 - This World Of Mine - Bluprint, Confz, & Hayley May.mp3",
+   "title": "This World Of Mine - Bluprint, Confz, & Hayley May",
+   "artist": ""
+  },
+  {
+   "file": "music/062 - Garage - Kyan & Enzo from the Block (ft. MU540).mp3",
+   "title": "Garage - Kyan & Enzo from the Block (ft. MU540)",
+   "artist": ""
+  },
+  {
+   "file": "music/063 - デトロイト｜Detoroito - bed.mp3",
+   "title": "デトロイト｜Detoroito - bed",
+   "artist": ""
+  },
+  {
+   "file": "music/064 - Small Town Life - JAMIE WEBSTER.mp3",
+   "title": "Small Town Life - JAMIE WEBSTER",
+   "artist": ""
+  },
+  {
+   "file": "music/065 - Chat Dans La Nuit - DOPAMOON & Romain Muller.mp3",
+   "title": "Chat Dans La Nuit - DOPAMOON & Romain Muller",
+   "artist": ""
+  },
+  {
+   "file": "music/066 - Achtung! Optimism - Digitalism.mp3",
+   "title": "Achtung! Optimism - Digitalism",
+   "artist": ""
+  },
+  {
+   "file": "music/067 - Can't Feel It - Chalk.mp3",
+   "title": "Can't Feel It - Chalk",
+   "artist": ""
+  },
+  {
+   "file": "music/068 - Arrow - Lala Lala.mp3",
+   "title": "Arrow - Lala Lala",
+   "artist": ""
+  },
+  {
+   "file": "music/069 - Moon And Back - MaWayy (ft. Wagathoni).mp3",
+   "title": "Moon And Back - MaWayy (ft. Wagathoni)",
+   "artist": ""
+  },
+  {
+   "file": "music/070 - MEGATRON - Laylow.mp3",
+   "title": "MEGATRON - Laylow",
+   "artist": ""
+  },
+  {
+   "file": "music/071 - Assis - spill tab.mp3",
+   "title": "Assis - spill tab",
+   "artist": ""
+  },
+  {
+   "file": "music/072 - Lemon Squeeze - Lolo Zouai, Lous and The Yakuza.mp3",
+   "title": "Lemon Squeeze - Lolo Zouai, Lous and The Yakuza",
+   "artist": ""
+  },
+  {
+   "file": "music/073 - Adieu Clemence - Tao Mon Amour.mp3",
+   "title": "Adieu Clemence - Tao Mon Amour",
+   "artist": ""
+  },
+  {
+   "file": "music/074 - Pretty Love - KuleeAngee.mp3",
+   "title": "Pretty Love - KuleeAngee",
+   "artist": ""
+  },
+  {
+   "file": "music/075 - Eyesore - Kumo 99.mp3",
+   "title": "Eyesore - Kumo 99",
+   "artist": ""
+  },
+  {
+   "file": "music/076 - Le Summerlove - Miel De Montagne.mp3",
+   "title": "Le Summerlove - Miel De Montagne",
+   "artist": ""
+  },
+  {
+   "file": "music/077 - Pink Limo - Crooked Colours.mp3",
+   "title": "Pink Limo - Crooked Colours",
+   "artist": ""
+  },
+  {
+   "file": "music/078 - ça fait pas mal - Squeezie.mp3",
+   "title": "ça fait pas mal - Squeezie",
+   "artist": ""
+  },
+  {
+   "file": "music/079 - Starlight - Dante Spinetta.mp3",
+   "title": "Starlight - Dante Spinetta",
+   "artist": ""
+  },
+  {
+   "file": "music/080 - Ethereal - ORKID.mp3",
+   "title": "Ethereal - ORKID",
+   "artist": ""
+  },
+  {
+   "file": "music/081 - Aguaráchate - Monsieur Periné.mp3",
+   "title": "Aguaráchate - Monsieur Periné",
+   "artist": ""
+  },
+  {
+   "file": "music/082 - Quiero Mas - Don Elektron & Ms Nina.mp3",
+   "title": "Quiero Mas - Don Elektron & Ms Nina",
+   "artist": ""
+  },
+  {
+   "file": "music/083 - BLOOM - Smallx & Saib.mp3",
+   "title": "BLOOM - Smallx & Saib",
+   "artist": ""
+  },
+  {
+   "file": "music/084 - No More Spechgesang.mp3",
+   "title": "No More Spechgesang",
+   "artist": ""
+  },
+  {
+   "file": "music/085 - Diabla - Feli Colina.mp3",
+   "title": "Diabla - Feli Colina",
+   "artist": ""
+  },
+  {
+   "file": "music/086 - Her Eyes - ZAINAB.mp3",
+   "title": "Her Eyes - ZAINAB",
+   "artist": ""
+  },
+  {
+   "file": "music/087 - Joga Bonita - Nonô.mp3",
+   "title": "Joga Bonita - Nonô",
+   "artist": ""
+  },
+  {
+   "file": "music/088 - POR ESTAS CALLES - Apache & Reke.mp3",
+   "title": "POR ESTAS CALLES - Apache & Reke",
+   "artist": ""
+  },
+  {
+   "file": "music/089 - I Want What I Want - John Beltran, Placid Angles, & Sophia Stel.mp3",
+   "title": "I Want What I Want - John Beltran, Placid Angles, & Sophia Stel",
+   "artist": ""
+  },
+  {
+   "file": "music/090 - Nickel - BEN plg.mp3",
+   "title": "Nickel - BEN plg",
+   "artist": ""
+  },
+  {
+   "file": "music/091 - Too On - Steel Beans & Anderson .Paak.mp3",
+   "title": "Too On - Steel Beans & Anderson .Paak",
+   "artist": ""
+  },
+  {
+   "file": "music/092 - The Rush - Paul Prier.mp3",
+   "title": "The Rush - Paul Prier",
+   "artist": ""
+  },
+  {
+   "file": "music/093 - The Bank - JayaHadADream.mp3",
+   "title": "The Bank - JayaHadADream",
+   "artist": ""
+  },
+  {
+   "file": "music/094 - Pena Negra - Cami.mp3",
+   "title": "Pena Negra - Cami",
+   "artist": ""
+  },
+  {
+   "file": "music/095 - Un peu plus souvent (Yuksek Remix) - Alexia Gredy.mp3",
+   "title": "Un peu plus souvent (Yuksek Remix) - Alexia Gredy",
+   "artist": ""
+  },
+  {
+   "file": "music/096 - Hardcore - Max Baby.mp3",
+   "title": "Hardcore - Max Baby",
+   "artist": ""
+  },
+  {
+   "file": "music/097 - GARDEL EN EL AVIÓN - Delfina Dib, Willy Bronca & Tomy B.mp3",
+   "title": "GARDEL EN EL AVIÓN - Delfina Dib, Willy Bronca & Tomy B",
+   "artist": ""
+  },
+  {
+   "file": "music/098 - Motivation - Rylo & Le Prof.mp3",
+   "title": "Motivation - Rylo & Le Prof",
+   "artist": ""
+  },
+  {
+   "file": "music/099 - More Love - Adé.mp3",
+   "title": "More Love - Adé",
+   "artist": ""
+  },
+  {
+   "file": "music/100 - Étoile Filante - Chien Méchant.mp3",
+   "title": "Étoile Filante - Chien Méchant",
+   "artist": ""
+  },
+  {
+   "file": "music/101 - The Runner - Carli & Seinabo Sey.mp3",
+   "title": "The Runner - Carli & Seinabo Sey",
+   "artist": ""
+  },
+  {
+   "file": "music/102 - Business - cheapcuts (ft. Franksy).mp3",
+   "title": "Business - cheapcuts (ft. Franksy)",
+   "artist": ""
+  },
+  {
+   "file": "music/103 - BCN Squad - DJ Pone.mp3",
+   "title": "BCN Squad - DJ Pone",
+   "artist": ""
+  },
+  {
+   "file": "music/104 - Sweet Sauce - Thee Diane.mp3",
+   "title": "Sweet Sauce - Thee Diane",
+   "artist": ""
+  },
+  {
+   "file": "music/105 - Monster - Macha Kiddo.mp3",
+   "title": "Monster - Macha Kiddo",
+   "artist": ""
+  },
+  {
+   "file": "music/106 - Look Into My Eyes - EARTHGANG & Of The Trees.mp3",
+   "title": "Look Into My Eyes - EARTHGANG & Of The Trees",
+   "artist": ""
+  }
+ ]
 }

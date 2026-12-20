@@ -31,8 +31,12 @@ export const BGM_VOLUME = 0.26;
 export const MUSIC_DIR = 'music';
 export const PLAYLIST_FILE = 'playlist.json';
 export const AUDIO_RE = /\.(mp3|m4a|aac|ogg|oga|opus|wav|flac)$/i;
-/** At most this many songs are kept. */
-export const TRACKS_MAX = 60;
+/**
+ * No limit on the number of songs (the user's "노래 개수 제한 없게", 2026-12-21; it was 60 until then): every
+ * sound file that is there plays. Only the memory of what already played (for 이전 곡) is bounded.
+ */
+export const TRACKS_MAX = Infinity;
+const PAST_MAX = 500;
 /** The file list is read from GitHub at most this often per browser. */
 export const LIST_EVERY_MS = 30 * 60 * 1000;
 const LIST_KEY = 'lab-dreamteam:bgm-list';
@@ -41,8 +45,9 @@ const LIST_KEY = 'lab-dreamteam:bgm-list';
 export function cleanFile(file) {
   if (typeof file !== 'string') return '';
   const f = file.trim();
-  if (!f || f.length > 160 || !AUDIO_RE.test(f)) return '';
-  if (/[\\?#%:*"<>|\u0000-\u001f]/.test(f) || f.includes('..')) return '';
+  if (!f || f.length > 255 || !AUDIO_RE.test(f)) return '';
+  // any name a file can have is fine (each part is encoded for its address); no backslash, no control character
+  if (/[\\\u0000-\u001f]/.test(f)) return '';
   const parts = f.split('/');
   if (parts.length > 2 || parts.some((p) => !p || p.startsWith('.'))) return '';
   if (parts.length === 2 && parts[0] !== MUSIC_DIR) return '';
@@ -53,8 +58,8 @@ export function cleanFile(file) {
 export const fileUrl = (file) => String(file).split('/').map(encodeURIComponent).join('/');
 
 /**
- * { file, title, artist } of a file name: "가수 - 제목.mp3" gives both, any other name is the title; the plain
- * bgm.mp3 is called 배경음. Underscores read as spaces.
+ * { file, title, artist } of a file name: "가수 - 제목.mp3" gives both, any other name is the title (a track number
+ * in front is left out); the plain bgm.mp3 is called 배경음. Underscores read as spaces.
  */
 export function trackOf(file, given = null) {
   const f = cleanFile(file);
@@ -62,10 +67,14 @@ export function trackOf(file, given = null) {
   let base = f.slice(f.lastIndexOf('/') + 1);
   while (AUDIO_RE.test(base)) base = base.replace(AUDIO_RE, '');
   base = base.replace(/_+/g, ' ').replace(/\s+/g, ' ').trim();
+  // a track number in front ("012 - ", "3. ") is not part of the name; such a name is shown whole, because a
+  // numbered list is as often "제목 - 가수" as "가수 - 제목"
+  const numbered = /^\d{1,3}\s*[-.)]\s+\S/.test(base) || /^\d{2,3}\s+\S/.test(base);
+  if (numbered) base = base.replace(/^\d{1,3}\s*[-.)]?\s+/, '').trim();
   let title = base;
   let artist = '';
   const cut = base.indexOf(' - ');
-  if (cut > 0 && cut < base.length - 3) { artist = base.slice(0, cut).trim(); title = base.slice(cut + 3).trim(); }
+  if (!numbered && cut > 0 && cut < base.length - 3) { artist = base.slice(0, cut).trim(); title = base.slice(cut + 3).trim(); }
   if (/^bgm\d*$/i.test(title)) title = title.length > 3 ? `배경음 ${title.slice(3)}` : '배경음';
   const text = (v, fb) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, 80) : fb);
   return { file: f, title: text(given && given.title, title || '노래').slice(0, 80), artist: text(given && given.artist, artist).slice(0, 80) };
@@ -252,7 +261,7 @@ export function startBgm(o = {}) {
         if (order.length > 1 && order[0] === cur) { const k = 1 + Math.floor(rnd() * (order.length - 1)); [order[0], order[k]] = [order[k], order[0]]; }
       }
       past.push(cur);
-      if (past.length > TRACKS_MAX) past.shift();
+      if (past.length > PAST_MAX) past.shift();
       cur = order.shift();
     }
     nameAt = 0;

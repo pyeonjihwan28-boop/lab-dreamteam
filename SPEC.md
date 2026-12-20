@@ -1376,6 +1376,28 @@ restate them differently here), DEC-0011 and DEC-0015; this section says how the
     box (only its owner may delete from it) and forgets the request in my save; the other game hides that
     sender's requests up to the note's time and drops both. An answer already on its way is dropped on my side.
   - 공지 are part of the game's files (`notices.js`): a new one ships with an update; there is no admin screen.
+- **직접 해 보는 튜토리얼** (the user's "튜토리얼을 직접 화면과 상호 작용하는 튜토리얼로 업그레이드" and "튜토리얼에서 한
+  드래프트 다 진행하고 베스트 11 로 경기하는 법도 넣어", 2026-12-21). `coach.js`: a coach beside the real game. A
+  card (`#coach-card` in the layer `#coach`: 튜토리얼, "3 / 13", a bar, a title, a line, 끝내기) says what to do
+  now, a ring (`#coach-ring`) marks the thing to press on the real screen, and the next step comes when the
+  game's own state says the player did it. The coach presses nothing and changes nothing in the save: the draft,
+  its coins and the match are the player's own, by the ordinary rules. `COACH_STEPS` (13): play (플레이) ·
+  formation · spin · pick · fill ("2 / 7" until the seventh pick finishes the draft) · result · penalty · bestxi
+  (three steps that only show something on the result screen: a 다음 button; they are passed when that screen is
+  left) · tostadium (이 팀으로 경기장 출전) · pickxi (the team picker set to the 베스트 XI) · enter (출전 and its
+  confirm dialog) · watch (the match, a shootout included) · end (마치기). A step whose `done()` already holds is
+  passed at once, so a player in the middle of a draft starts in the middle. Away from a step's screen the card
+  says "…에서 이어져요" with 이어 하기 (`app.go`). The layer takes no presses itself (`pointer-events: none`, the card
+  excepted) and is raised above an open dialog with the Popover API, like the toasts. Where it stands is kept per
+  tab (`sessionStorage` `lab-dreamteam.coach`: `{ at, base }`), so the automatic update's reload goes on with it
+  (`resumeCoach` at boot). It starts from the 튜토리얼 dialog: its first step has the box "직접 해 보며 배울 수
+  있어요" with 직접 해 보기 (`#tut-coach`), and the last step's button is 직접 해 보기 too (닫기 beside it);
+  `openTutorial` then resolves 'coach' and calls `app.startCoach()`.
+- **재생 목록, no limit** (the user's "노래 개수 제한 없게", 2026-12-21): `TRACKS_MAX` is Infinity (it was 60), and a
+  song's file may have any name (`cleanFile` refuses only a backslash, a control character, a hidden name or a
+  path outside `music/`; every part is encoded for its address). A song is named by its file name; a track number
+  in front ("012 - ") is left out and such a name is shown whole; `tools/make-playlist.mjs` reads the ID3 tag only
+  for a name that says nothing ("bgm.mp3", "track 3.mp3"), because tags often carry an uploader's name.
 - **재생 목록** (the user's "이제 FC 27 처럼 여러 노래 넣으면 나오게 하게", 2026-12-21). `bgm.js` plays every sound
   file the owner puts beside the game: `game/bgm.mp3`, and any name in `game/music/` (or loose in `game/`; mp3,
   m4a, ogg, wav and the like). With two or more songs they play one after another in a shuffled order (every song
@@ -2163,8 +2185,8 @@ export function openFormationPicker(app)   // modal with the 4 formations (FORMA
   shows "페널티킥 실패 −56" and the total after it.
 - 팁 in the draft (the user's "여기 밑에 빈공간에 여러 TIP도 바뀌면서 나오게", 2026-12-21): under the in-draft
   panel's button row a box `#dr-tip` (a button: TIP, the hint `#dr-tip-t`, "3 / 16") shows one of
-  `draft.js DRAFT_TIPS` at a time, starting at a random one, the next every `DRAFT_TIP_MS` (3 s since the user's
-  "7초보다 훨씬 짧게"; 7 s at first) and at a press. It stands out (the user's "더 잘보이게"): a green frame and
+  `draft.js DRAFT_TIPS` at a time, starting at a random one, the next every `DRAFT_TIP_MS` (4 s: 7 s at first, 3 s at the user's
+  "7초보다 훨씬 짧게", 4 s at "TIP 시간 조금만 더 길게") and at a press. It stands out (the user's "더 잘보이게"): a green frame and
   tint, 17 px bold words, a bar under them that runs out as the next tip comes.
   Every tip states something the game really does; change a tip when its rule changes.
 - Penalty (`app.dialog` with `goalSceneSVG`): "골을 넣으면 이번 드래프트 코인이 2배, 실패하면 절반!"; buttons

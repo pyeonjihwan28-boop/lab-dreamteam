@@ -1,11 +1,12 @@
 {
- "v": "6ebd8b766b7c",
+ "v": "8c74b8020964",
  "files": [
   "app.js",
   "art.js",
   "base.css",
   "bgm.js",
   "cloud-firebase.js",
+  "coach.js",
   "components.css",
   "components.js",
   "data.js",

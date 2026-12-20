@@ -917,6 +917,111 @@ check('거래소 자동 판매: the sell dialog sells the picked copy to the gam
   t.close();
 });
 
+check('직접 해 보는 튜토리얼: the coach walks a whole draft and a 베스트 XI match on the real screens', async () => {
+  const dl = (t) => [...t.d.querySelectorAll('dialog[open]')].pop() || null;
+  const until = async (fn, ms = 6000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (fn()) return true; await sleep(50); } return !!fn(); };
+  const s0 = L.newSave(0);
+  s0.social.name = '새내기';
+  const t = await boot(s0, { greet: true });
+  await sleep(700);
+  assert.ok(dl(t) && dl(t).classList.contains('tut-dlg'), 'the tutorial opens for a new player');
+  assert.match(dl(t).querySelector('.tut-try').textContent, /직접 해 보며 배울 수 있어요/);
+  t.click(dl(t).querySelector('#tut-coach')); await sleep(120);
+  assert.equal(dl(t), null, 'the dialog is gone');
+  const step = () => (t.$('#coach') ? t.$('#coach').dataset.step : '');
+  const at = async (id) => { assert.ok(await until(() => step() === id), `the coach reaches "${id}" (it is at "${step()}")`); noBad(t.$('#coach-card').textContent, `coach ${id}`); };
+  await at('play');
+  assert.match(t.$('#coach-h').textContent, /플레이를 눌러요/);
+  assert.match(t.$('#coach-n').textContent, /^1 \/ 13$/);
+  assert.equal(t.$('#coach-next').hidden, true, 'a step the game itself passes has no 다음');
+  assert.equal(JSON.parse(t.w.sessionStorage.getItem('lab-dreamteam.coach')).at, 'play', 'kept for a reload inside the tab');
+  // away from the step's screen the card says so and offers the way back
+  t.click('#tile-album'); await sleep(80);
+  assert.ok(await until(() => t.$('#coach').classList.contains('is-lost')));
+  assert.match(t.$('#coach-t').textContent, /로비에서 이어져요/);
+  assert.equal(t.$('#coach-go').hidden, false);
+  t.click('#coach-go'); await sleep(120);
+  assert.equal(t.view(), 'lobby');
+  await at('play');
+  assert.ok(await until(() => !t.$('#coach').classList.contains('is-lost')));
+  // the draft: 플레이, a formation, then spin and pick seven times - every press is the player's own
+  t.click('#btn-start'); await sleep(120);
+  await at('formation');
+  assert.ok(dl(t) && dl(t).querySelector('.dr-fopt[data-formation]'), 'the formation dialog under the coach');
+  t.click(dl(t).querySelector('.dr-fopt[data-formation="321"]')); await sleep(200);
+  await at('spin');
+  for (let round = 0; round < 7; round++) {
+    assert.ok(await until(() => t.$('#dr-spin') && !t.$('#dr-spin').disabled), `round ${round + 1}: the spin button`);
+    t.click('#dr-spin');
+    assert.ok(await until(() => { const c = t.stored().current; return !!(c && c.roll); }), `round ${round + 1}: cards came`);
+    if (round === 0) await at('pick');
+    assert.ok(await until(() => t.d.querySelector('.dr-cs[data-card] .card')), 'cards on screen');
+    const before = (t.stored().current.slots || []).filter(Boolean).length;
+    const fits = [...t.d.querySelectorAll('.dr-cs[data-card]')].find((el) => { const b = el.querySelector('.card'); return b && !b.disabled && L.openSlotsFor(t.stored(), el.dataset.card).length > 0; });
+    assert.ok(fits, `round ${round + 1}: a card that fits`);
+    t.click(fits.querySelector('.card'));
+    assert.ok(await until(() => { const sv = t.stored(); return !sv.current || sv.current.slots.filter(Boolean).length > before; }), `round ${round + 1}: the pick landed`);
+    if (round === 0) { await at('fill'); assert.match(t.$('#coach-c').textContent, /^1 \/ 7$/); }
+  }
+  assert.ok(await until(() => !!t.stored().lastResult), 'the draft is finished');
+  await at('result');
+  assert.equal(t.$('#coach-next').hidden, false, 'a step that only shows something waits for 다음');
+  t.click('#coach-next'); await at('penalty');
+  assert.match(t.$('#coach-t').textContent, /골이면 이번 드래프트 코인이 2배, 실패하면 절반/);
+  t.click('#coach-next'); await at('bestxi');
+  t.click('#coach-next'); await at('tostadium');
+  assert.ok(t.stored().bestXI, 'the first team is the 베스트 XI');
+  // the match with the 베스트 XI
+  assert.ok(await until(() => t.$('#dr-stadium')), 'the result screen is up');
+  t.click('#dr-stadium'); await sleep(120);
+  await at('pickxi');
+  const sel = t.$('#st-team-sel');
+  assert.ok(sel, 'the team picker: the drafted team and the 베스트 XI');
+  const bx = [...sel.options].find((o) => /베스트 XI/.test(o.textContent));
+  assert.ok(bx, 'the 베스트 XI is on the list');
+  sel.value = bx.value; sel.dispatchEvent(new t.w.Event('change', { bubbles: true })); await sleep(120);
+  assert.ok(t.$('.st-team.is-bx'), 'the 베스트 XI is chosen');
+  await at('enter');
+  t.click('.st-card[data-id="s1"] .st-go'); await t.dialogOk(); await sleep(120);
+  assert.ok(t.$('.st-match'), 'the match is on screen');
+  assert.ok(await until(() => step() === 'watch' || step() === 'end'));
+  if (t.$('#st-skip') && !t.$('#st-skip').hidden) { t.click('#st-skip'); await sleep(60); }
+  await at('end');
+  assert.equal(t.stored().league.stat.p, 1, 'one real match was played');
+  assert.deepEqual(t.stored().league.used, [], 'with the 베스트 XI: the drafted team is not used up');
+  assert.match(t.$('#coach-next').textContent, /마치기/);
+  t.click('#coach-next'); await sleep(60);
+  assert.equal(t.$('#coach'), null, 'the coach is gone');
+  assert.match(t.$('#toasts').textContent, /튜토리얼을 마쳤어요/);
+  assert.equal(t.w.sessionStorage.getItem('lab-dreamteam.coach'), null);
+  assert.deepEqual(t.errors, []);
+  t.close();
+
+  // a reload inside the tab goes on where the coach stood; a player in the middle of a draft starts in the middle
+  const mid = L.newSave(0);
+  mid.social.name = '중간'; mid.settings.tutorial = true;
+  L.startDraft(mid, '321', new Date());
+  // (each boot here is a new tab: the kept mark is per tab, so a new tab has no coach)
+  const t3 = await boot(mid, { greet: false });
+  assert.equal(t3.$('#coach'), null, 'no coach without the kept mark');
+  // started by hand in the middle of a draft: the steps the game's state already passed are skipped
+  t3.click('#lob-set'); await sleep(60);
+  t3.click('#set-tutorial'); await sleep(200);
+  t3.click(dl(t3).querySelector('#tut-coach')); await sleep(400);
+  assert.equal(t3.$('#coach').dataset.step, 'spin', 'a draft that is already started: straight to the spin');
+  assert.ok(t3.$('#coach').classList.contains('is-lost'), 'and from the lobby the card offers the way there');
+  assert.match(t3.$('#coach-t').textContent, /드래프트 화면에서 이어져요/);
+  t3.click('#coach-go'); await sleep(500);
+  assert.equal(t3.view(), 'draft');
+  assert.ok(!t3.$('#coach').classList.contains('is-lost'));
+  assert.match(t3.$('#coach-t').textContent, /스핀을 누르면/);
+  t3.click('#coach-quit'); await sleep(40);
+  assert.equal(t3.$('#coach'), null);
+  assert.match(t3.$('#toasts').textContent, /튜토리얼을 끝냈어요/);
+  assert.deepEqual(t3.errors, []);
+  t3.close();
+});
+
 check('튜토리얼과 이름: a new player sees the tutorial once, then the name request; an old player is only asked for a name and finds the tutorial in the 우편함 and in 설정', async () => {
   const dl = (t) => [...t.d.querySelectorAll('dialog[open]')].pop() || null;
   // a new player
@@ -935,6 +1040,10 @@ check('튜토리얼과 이름: a new player sees the tutorial once, then the nam
     assert.equal(dl(t).querySelector('.tut-bar i').style.width, `${(k + 1) * 10}%`);
     assert.ok(dl(t).querySelector('.tut-tip').textContent.length > 10);
     assert.equal(!!dl(t).querySelector('[data-tut="skip"]'), k < 9);
+    // 직접 해 보기 (2026-12-21): offered on the first step, and the last step's button starts it
+    assert.equal(!!dl(t).querySelector('#tut-coach'), k === 0, `step ${k}: the offer of the hands-on walk only at the start`);
+    assert.equal(dl(t).querySelector('#tut-next').getAttribute('data-tut'), k === 9 ? 'coach' : 'next');
+    if (k === 9) assert.ok(dl(t).querySelector('#tut-close'), '닫기 on the last step');
     for (const el of dl(t).querySelectorAll('.tut-scene svg')) assert.ok(!/NaN|undefined/.test(el.outerHTML), `step ${k}: a clean picture`);
     if (k === 0) assert.equal(dl(t).querySelectorAll('.tut-fan .card').length, 3, 'three real cards');
     if (k === 1) assert.equal(dl(t).querySelectorAll('.tut-offer .card').length, 4, 'four offered cards');
@@ -955,6 +1064,11 @@ check('튜토리얼과 이름: a new player sees the tutorial once, then the nam
   assert.deepEqual(steps, ['hello', 'draft', 'stadium', 'album', 'bestxi', 'live', 'styles', 'coins', 'people', 'ready']);
   assert.equal(t.stored().settings.tutorial, true, 'seen');
   await sleep(100);
+  // the last step's 직접 해 보기 started the coach; 끝내기 ends it
+  assert.ok(t.$('#coach') && t.$('#coach').dataset.step === 'play', 'the coach is up at its first step');
+  t.click('#coach-quit'); await sleep(40);
+  assert.equal(t.$('#coach'), null, '끝내기 takes the coach away');
+  assert.equal(t.w.sessionStorage.getItem('lab-dreamteam.coach'), null);
   assert.ok(dl(t) && dl(t).querySelector('#so-name-in'), 'then the name request');
   assert.match(dl(t).textContent, /이름을 정해 주세요/);
   dl(t).querySelector('#so-name-in').value = '새내기';

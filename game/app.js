@@ -21,6 +21,7 @@ import { createProfiles, SEEN_BEAT_MS } from './profile.js';
 import { startUpdates } from './update.js';
 import { profileView, friendsView, rankView, mailView, chatView, renameMe } from './social.js';
 import { openTutorial, tutorialDue } from './tutorial.js';
+import { startCoach, resumeCoach, coachActive } from './coach.js';
 import { startHub } from './hub.js';
 import { liveView, startLive } from './live.js';
 import { startBgm } from './bgm.js';
@@ -1183,6 +1184,9 @@ const app = {
   profiles: createProfiles({ cloud: () => store.cloud(), db }),
   salesOf: (uid) => (tradeMod && typeof tradeMod.salesOf === 'function' ? tradeMod.salesOf(app, uid) : Promise.resolve(null)),
   openModal,
+  // 직접 해 보는 튜토리얼 (coach.js): the coach beside the real screens
+  startCoach: () => startCoach(app),
+  coachActive,
   dialog,
   confirm: confirmDialog,
   toast,
@@ -1317,6 +1321,8 @@ async function boot(d) {
   // 자동 새로 고침 (update.js): the game has started (index.html's rescue stands down); a newer version on the
   // server replaces this one now, before the player has done anything, and later only from the lobby
   try { window.__ldtBooted = true; } catch (err) { /* ignore */ }
+  // a coach that was running before a reload inside this tab goes on
+  try { resumeCoach(app); } catch (err) { console.error('[shell] coach', err); }
   try { bgm = startBgm({ win: window, wanted: () => !!(save && save.settings && save.settings.music !== false), onTrack: showTrack }); } catch (err) { console.warn('[shell] bgm', err); }
   try {
     const updates = startUpdates({

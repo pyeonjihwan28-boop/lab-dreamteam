@@ -548,7 +548,7 @@ test('배경음: starts when the page opens (a refusing browser at the first pre
 test('재생 목록: the songs beside the game are found, named, shuffled and played one after another (2026-12-21)', async () => {
   // names: only a sound file beside the game or in music/
   assert.equal(cleanFile('music/가수 - 노래.mp3'), 'music/가수 - 노래.mp3');
-  for (const bad of ['../x.mp3', 'music/../x.mp3', 'https://e.x/a.mp3', 'a/b/c.mp3', 'other/x.mp3', 'x.txt', 'x.mp3?y', '.hidden.mp3', 'music\\x.mp3', '', null]) assert.equal(cleanFile(bad), '', String(bad));
+  for (const bad of ['../x.mp3', 'music/../x.mp3', 'https://e.x/a.mp3', 'a/b/c.mp3', 'other/x.mp3', 'x.txt', 'x.mp3?y', '.hidden.mp3', 'music\\x.mp3', '/x.mp3', 'music//x.mp3', '', null]) assert.equal(cleanFile(bad), '', String(bad));
   assert.deepEqual(trackOf('music/Some_Band - Night_Drive.mp3'), { file: 'music/Some_Band - Night_Drive.mp3', title: 'Night Drive', artist: 'Some Band' });
   assert.deepEqual(trackOf('bgm.mp3'), { file: 'bgm.mp3', title: '배경음', artist: '' });
   assert.equal(trackOf('응원가.mp3.mp3').title, '응원가');
@@ -666,6 +666,8 @@ test('재생 목록: the songs beside the game are found, named, shuffled and pl
   const frames = Buffer.concat([frame('TIT2', '밤의 경기장'), frame('TPE1', '연구실 밴드')]);
   const head = Buffer.from([0x49, 0x44, 0x33, 3, 0, 0, (frames.length >> 21) & 0x7f, (frames.length >> 14) & 0x7f, (frames.length >> 7) & 0x7f, frames.length & 0x7f]);
   writeFile(joinPath(dir, 'music', 'tagged.mp3'), Buffer.concat([head, frames, Buffer.alloc(2048)]));
+  writeFile(joinPath(dir, 'music', 'track 3.mp3'), Buffer.concat([head, frames, Buffer.alloc(2048)]));
+  writeFile(joinPath(dir, 'music', '012 - Night Song - Some Band.mp3'), Buffer.concat([head, frames, Buffer.alloc(2048)]));
   writeFile(joinPath(dir, 'music', 'Team - Anthem.mp3'), Buffer.alloc(2048));
   writeFile(joinPath(dir, 'bgm.mp3'), Buffer.alloc(2048));
   writeFile(joinPath(dir, 'bgm.mp3.mp3'), Buffer.alloc(2048));
@@ -675,9 +677,17 @@ test('재생 목록: the songs beside the game are found, named, shuffled and pl
   const pl = playlistOf(dir, { tracks: [{ file: 'bgm.mp3', title: '내가 지은 이름' }] });
   assert.deepEqual(pl.tracks, [
     { file: 'bgm.mp3', title: '내가 지은 이름', artist: '' },
-    { file: 'music/tagged.mp3', title: '밤의 경기장', artist: '연구실 밴드' },
+    { file: 'music/012 - Night Song - Some Band.mp3', title: 'Night Song - Some Band', artist: '' },
+    { file: 'music/tagged.mp3', title: 'tagged', artist: '' },
     { file: 'music/Team - Anthem.mp3', title: 'Anthem', artist: 'Team' },
-  ]);
+    { file: 'music/track 3.mp3', title: '밤의 경기장', artist: '연구실 밴드' },
+  ], 'the file name names the song (a track number left out, a numbered name shown whole); only a name that says nothing takes its tag');
+  // no limit on the number of songs (the user's "노래 개수 제한 없게", 2026-12-21), and any file name
+  assert.equal(cleanTracks(Array.from({ length: 300 }, (_, i) => `music/${i} - s.mp3`)).length, 300);
+  assert.equal(cleanFile('music/100% Pure #1? - A & B (feat. C), D.mp3'), 'music/100% Pure #1? - A & B (feat. C), D.mp3');
+  assert.equal(fileUrl('music/100% #1?.mp3'), 'music/100%25%20%231%3F.mp3');
+  assert.equal(cleanFile('music/a..b.mp3'), 'music/a..b.mp3');
+  assert.deepEqual(trackOf('music/103 - BCN Squad - DJ Pone.mp3'), { file: 'music/103 - BCN Squad - DJ Pone.mp3', title: 'BCN Squad - DJ Pone', artist: '' });
 });
 
 let failed = 0;

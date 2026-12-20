@@ -211,8 +211,8 @@ export const DRAFT_TIPS = Object.freeze([
   '로비로 나가도 진행 중인 드래프트는 그대로 남아 있어요.',
   '남는 카드는 거래소에서 코인으로 팔 수 있어요.',
 ]);
-/** 7 s at first; 3 s at the user's "7초보다 훨씬 짧게" (2026-12-21). */
-export const DRAFT_TIP_MS = 3000;
+/** 7 s at first; 3 s at the user's "7초보다 훨씬 짧게", 4 s at "TIP 시간 조금만 더 길게" (both 2026-12-21). */
+export const DRAFT_TIP_MS = 4000;
 
 const Q_LAB = '<div class="dr-ri dr-ri-q"><span class="dr-qmark" aria-hidden="true">?</span><b>연구실</b></div>';
 const Q_ED = '<div class="dr-ri dr-ri-q"><b>경기</b><span class="dr-rt dr-rt-q">?</span></div>';
@@ -445,7 +445,7 @@ class DraftScreen {
             <button type="button" class="btn btn-ghost btn-sm" data-act="home">${ic('home', 18)}<span>로비로</span></button>
             <button type="button" class="btn btn-ghost btn-sm dr-abandon" id="dr-abandon" data-act="abandon">드래프트 포기</button>
           </div>
-          <button type="button" class="dr-tip" id="dr-tip" data-act="tip" aria-label="팁. 누르면 다음 팁이 나와요">
+          <button type="button" class="dr-tip" id="dr-tip" data-act="tip" style="--tip-ms:${DRAFT_TIP_MS}ms" aria-label="팁. 누르면 다음 팁이 나와요">
             <span class="dr-tip-k" aria-hidden="true">TIP</span>
             <span class="dr-tip-t" id="dr-tip-t"></span>
             <span class="dr-tip-n" id="dr-tip-n" aria-hidden="true"></span>

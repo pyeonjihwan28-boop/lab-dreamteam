@@ -708,7 +708,7 @@
 @container drp (max-width: 420px) { .dr-tip-t { font-size: 15px; } .dr-tip-n { display: none; } }
 @media (prefers-reduced-motion: no-preference) {
   .dr-tip.is-new .dr-tip-t { animation: dr-tip-in .32s ease both; }
-  .dr-tip::after { animation: dr-tip-bar 3s linear infinite; }
+  .dr-tip::after { animation: dr-tip-bar var(--tip-ms, 4s) linear infinite; }
   .dr-tip.is-new::after { animation-name: dr-tip-bar2; }
 }
 @keyframes dr-tip-in { from { opacity: 0; translate: 0 8px; } to { opacity: 1; translate: 0 0; } }

@@ -22,7 +22,7 @@ export const TUTORIAL_STEPS = Object.freeze([
       '연구실 선수 카드로 7명짜리 팀을 만들고, 경기장에서 겨루는 게임이에요.',
       '카드를 모으고 강화해서 나만의 베스트 XI를 키워요.',
     ]),
-    tip: '열 장면이면 끝나요. 방향키로도 넘길 수 있어요.',
+    tip: '설명은 열 장면이에요. 방향키로도 넘길 수 있어요.',
   }),
   Object.freeze({
     id: 'draft', title: '플레이를 눌러 팀을 만들어요', en: 'DRAFT', scene: 'draft',
@@ -208,10 +208,14 @@ function stepHTML(i, app) {
     <h3 class="tut-h" id="tut-h" tabindex="-1">${esc(s.title)}</h3>
     <ul class="tut-lines">${s.lines.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>
     <p class="tut-tip">${iconHTML('info', { size: 18 })}<span>${esc(s.tip)}</span></p>
+    ${i === 0 ? `<div class="tut-try">
+      <p><b>직접 해 보며 배울 수 있어요</b><span>실제 화면에서 드래프트 한 번과 베스트 XI 경기를 차례로 안내해 드려요.</span></p>
+      <button type="button" class="btn btn-primary" data-tut="coach" id="tut-coach">${iconHTML('play', { size: 20 })}<span>직접 해 보기</span></button>
+    </div>` : ''}
     <div class="tut-nav">
-      ${last ? '' : '<button type="button" class="btn btn-ghost tut-skip" data-tut="skip">건너뛰기</button>'}
+      ${last ? '<button type="button" class="btn btn-ghost tut-skip" data-tut="done" id="tut-close">닫기</button>' : '<button type="button" class="btn btn-ghost tut-skip" data-tut="skip">건너뛰기</button>'}
       <button type="button" class="btn btn-ghost" data-tut="prev"${i === 0 ? ' disabled' : ''}>이전</button>
-      <button type="button" class="btn btn-primary" data-tut="${last ? 'done' : 'next'}" id="tut-next">${last ? '시작하기' : '다음'}</button>
+      <button type="button" class="btn ${i === 0 ? 'btn-ghost' : 'btn-primary'}" data-tut="${last ? 'coach' : 'next'}" id="tut-next">${last ? '직접 해 보기' : i === 0 ? '설명 먼저 보기' : '다음'}</button>
     </div>
   </div>`;
 }
@@ -228,8 +232,8 @@ export function tutorialDue(save) {
 }
 
 /**
- * Opens the tutorial at its first step. Resolves 'done' (the last step's 시작하기), 'skip' (건너뛰기 or closed early)
- * or null (already open / no dialog). Either way the save remembers that it was seen.
+ * Opens the tutorial at its first step. Resolves 'coach' (직접 해 보기: the hands-on walk of coach.js starts),
+ * 'done' (the last step's 닫기), 'skip' (건너뛰기 or closed early) or null (already open / no dialog). Either way the save remembers that it was seen.
  */
 export async function openTutorial(app) {
   if (open || !app || typeof app.dialog !== 'function') return null;
@@ -262,6 +266,7 @@ export async function openTutorial(app) {
           if (!b || b.disabled) return;
           const act = b.getAttribute('data-tut');
           if (act === 'done') { result = 'done'; close('done'); return; }
+          if (act === 'coach') { result = 'coach'; close('coach'); return; }
           if (act === 'skip') { close('skip'); return; }
           if (act === 'next') move(1);
           else if (act === 'prev') move(-1);
@@ -283,6 +288,10 @@ export async function openTutorial(app) {
     } catch (err) {
       console.error('[tutorial] save', err);
     }
+  }
+  // 직접 해 보기: the coach (coach.js) takes over on the real screens
+  if (result === 'coach') {
+    try { if (typeof app.startCoach === 'function') app.startCoach(); } catch (err) { console.error('[tutorial] coach', err); }
   }
   return result;
 }

@@ -4,8 +4,10 @@
 //   node tools/make-playlist.mjs          writes game/playlist.json
 //   node tools/make-playlist.mjs --check  exits 1 when the file is not the list of the songs as they are
 //
-// A song's title and artist come from the file's own ID3 tag where it has one, else from its name
-// ("가수 - 제목.mp3"). A title or artist somebody wrote into playlist.json by hand for a file is kept.
+// A song's title and artist come from its file name ("가수 - 제목.mp3"; a track number in front is left out): the
+// name is what the owner gave it and sees. Only a file whose name says nothing ("bgm.mp3", "track 3.mp3") takes
+// them from its own ID3 tag, where it has one - a tag is hidden and often carries an uploader's name, not the
+// artist's. A title or artist somebody wrote into playlist.json by hand for a file is kept.
 // The songs themselves are the owner's uploads; this tool only lists them.
 import { readdirSync, readFileSync, writeFileSync, statSync, openSync, readSync, closeSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -83,7 +85,9 @@ export function playlistOf(dir, old = null) {
   const before = new Map(cleanTracks(old).map((t) => [t.file, t]));
   const tracks = files.map((f) => {
     const byName = trackOf(f);
-    const tag = id3Of(join(dir, f));
+    // a name that says nothing: "bgm", "track 3", "audio", "배경음 2", a bare number
+    const blank = /^(bgm|track|audio|song|music|노래|배경음)?\s*\d*$/i.test(byName.title) && !byName.artist;
+    const tag = blank ? id3Of(join(dir, f)) : { title: '', artist: '' };
     const was = before.get(f);
     const t = trackOf(f, { title: tag.title || byName.title, artist: tag.artist || byName.artist });
     // a name that differs from both the tag's and the file's was written by hand: kept
