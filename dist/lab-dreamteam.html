@@ -5495,14 +5495,16 @@ claude-header.is-lobby { display: none; }
 .lob-lg-next { display: none; overflow: hidden; text-overflow: ellipsis; }
 .lob-sq { flex: none; justify-content: center; width: 48px; padding: 0; color: var(--paper); }
 /* 계정: the account chip at the bar's left end (the user's "이거 옆으로 미루고 왼쪽 남는 공간에 계정 표시 넣어",
-   2026-12-20). On a phone it has a row of its own above the league; from 700 px it is the first thing in the
-   bar (the avatar alone until 1500 px, where the bar has room for the name). */
+   2026-12-20). On a phone the bar has two rows: the chip, the visitor count and the coins, then the league with
+   설정, 출석 and 우편함 (three squares and the league do not fit beside the coins). From 700 px it is one row
+   with the chip first (the avatar alone until 1500 px, where the bar has room for the name). */
 .lob-me {
   position: relative;
   display: flex;
   align-items: center;
   gap: 10px;
-  flex: 1 1 100%;
+  flex: 1 1 0;
+  order: 0;
   min-width: 0;
   min-height: 48px;
   padding: 4px 12px 4px 6px;
@@ -5517,7 +5519,12 @@ claude-header.is-lobby { display: none; }
 .lob-me-tx { display: grid; gap: 2px; min-width: 0; }
 .lob-me-tx b { font: 900 17px/1.15 var(--f-display); color: var(--paper); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .lob-me-tx small { font: 700 13px/1.15 var(--f-body); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.lob-top { flex-wrap: wrap; }
+.lob-top { flex-wrap: wrap; gap: 0 6px; }
+.lob-top > * { order: 4; }
+.lob-top > .lob-me { order: 0; }
+.lob-top > .lob-online { order: 1; }
+.lob-top > .lob-coins { order: 2; }
+.lob-top > .lob-top-br { order: 3; flex: 0 0 100%; height: 6px; }
 .lob-top-gap { display: none; flex: 1 1 auto; }
 /* the tickets, in the top bar's free space (the user's "이공간 활용", 2026-12-20): one button to the shop */
 .lob-inv { display: none; flex: none; align-items: stretch; gap: 6px; padding: 0; border: 0; background: transparent; }
@@ -5679,6 +5686,28 @@ claude-header.is-lobby { display: none; }
   transform-origin: 0 100%;
 }
 .lob-title span { display: block; white-space: nowrap; }
+/* 플레이어 순위표, right above the 대표 선수 (the user's "여기 위에 플레이어 순위표 보는 버튼 만들기", 2026-12-20) */
+.lob .lob-rank {
+  position: relative;
+  z-index: 1;
+  align-self: flex-end;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  margin: auto 6px 0;
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 8px;
+  background: rgba(18, 18, 18, .92);
+  color: var(--paper);
+  font: 800 14px/1.1 var(--f-body);
+  white-space: nowrap;
+}
+.lob .lob-rank svg { color: var(--gold); flex: none; }
+.lob .lob-rank:hover { background: #2a2a2a; }
+.lob .lob-rank:active { transform: translateY(1px); }
+.lob-rank-k { display: none; }
 /* the 대표 선수 stands at the hero's bottom right (the 거래소 button has the bottom left) */
 .lob-star {
   align-self: flex-end;
@@ -5833,6 +5862,8 @@ button.lob-slot.is-ready small { color: var(--green); font-weight: 800; font-siz
 @container lobbox (min-width: 700px) {
   .lob { --col: 112px; --col-r: 150px; gap: 10px; }
   .lob-top { gap: 8px; flex-wrap: nowrap; }
+  .lob-top > *, .lob-top > .lob-me, .lob-top > .lob-online, .lob-top > .lob-coins { order: 0; }
+  .lob-top > .lob-top-br { display: none; }
   .lob-me { flex: none; width: 56px; min-height: 56px; padding: 0; justify-content: center; }
   .lob-me-tx { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .lob-league { flex: 0 1 380px; }
@@ -5860,6 +5891,8 @@ button.lob-slot.is-ready small { color: var(--green); font-weight: 800; font-siz
   .lob-copy { padding: 18px 18px 0; }
   .lob-xi { top: 52%; width: min(64cqw, 72cqh); }
   .lob-star { margin: 0 12px 12px; padding: 10px; gap: 12px; }
+  .lob .lob-rank { margin: auto 12px 0; padding: 8px 14px; font-size: 15px; }
+  .lob-rank-k { display: inline; }
   .lob-star-card { width: 92px; }
   .lob-star-tx { position: static; width: auto; height: auto; overflow: visible; clip-path: none; white-space: normal; display: grid; gap: 1px; }
   .lob-star-tx > b { font-size: 26px; }
@@ -6841,6 +6874,58 @@ dialog.trd-dlg.is-pick { height: min(760px, calc(100% - 32px)); }
   .so-row { transition: transform .12s var(--ease); }
 }
 
+/* ---------- 순위표, 우편함, 채팅 (2026-12-20) ---------- */
+.so-btns { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 0; }
+.so-btns .badge, .so-li-btn .badge { margin-left: 2px; }
+.so-li { display: flex; align-items: stretch; gap: 8px; min-width: 0; }
+.so-li > .so-row { flex: 1 1 auto; min-width: 0; }
+.so-li-btn { flex: none; align-self: center; }
+.so-row-end { flex: none; display: grid; justify-items: end; gap: 4px; color: var(--muted); font: 700 13px/1.2 var(--f-body); }
+.so-prev { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.so-row-line { min-width: 0; }
+
+/* tabs of the 순위표 */
+.so-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 4px; }
+.so-tab { min-height: 44px; padding: 8px 18px; border: 0; border-radius: 9999px; background: var(--panel); color: var(--paper); font: 800 14px/1.2 var(--f-body); cursor: pointer; }
+.so-tab:hover { background: #2a2a2a; }
+.so-tab.is-on { background: var(--green); color: var(--black); }
+.so-rank { counter-reset: none; }
+@media (min-width: 900px) {
+  .so-list.so-rank { grid-template-columns: minmax(0, 1fr); }
+}
+.so-rank-row { align-items: center; }
+.so-rank-n { flex: none; width: 34px; text-align: center; color: var(--muted); font-size: 18px; }
+.so-rank-row.is-top1 .so-rank-n, .so-rank-row.is-top2 .so-rank-n, .so-rank-row.is-top3 .so-rank-n { color: var(--gold); font-size: 22px; }
+.so-rank-row.is-me > .so-row { box-shadow: inset 0 0 0 2px var(--green); }
+.so-rank-v { flex: none; display: grid; justify-items: end; gap: 2px; margin-left: auto; }
+.so-rank-v b { color: var(--paper); font-size: 20px; }
+.so-rank-v small { color: var(--muted); font: 700 13px/1.1 var(--f-body); }
+.so-rank-side { flex: none; display: flex; align-items: center; justify-content: flex-end; min-width: 96px; }
+
+/* 우편함 */
+.so-req-acts { flex: none; display: flex; align-items: center; gap: 6px; }
+.so-notices { display: grid; gap: 8px; margin: 10px 0 0; padding: 0; list-style: none; }
+.so-notice { padding: 14px 16px; border-radius: 8px; background: var(--panel); }
+.so-notice.is-new { box-shadow: inset 0 0 0 2px var(--green); }
+.so-notice-h { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; margin: 0 0 6px; }
+.so-notice-h b { color: var(--paper); font: 900 18px/1.2 var(--f-display); }
+.so-notice-h small { margin-left: auto; color: var(--muted); font: 700 13px/1.2 var(--f-body); }
+.so-notice-t { margin: 0; color: var(--ink); font: 400 15px/1.6 var(--f-body); overflow-wrap: anywhere; }
+
+/* 채팅 */
+.so-chat { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; }
+.so-chat-log { display: flex; flex-direction: column; gap: 6px; height: min(56vh, 520px); min-height: 220px; padding: 14px; border-radius: 8px; background: var(--panel); overflow-y: auto; overscroll-behavior: contain; }
+.so-chat-empty { margin: auto; text-align: center; }
+.so-chat-day { align-self: center; margin: 6px 0 2px; padding: 3px 10px; border-radius: 9999px; background: #2a2a2a; color: var(--muted); font: 700 13px/1.3 var(--f-body); }
+.so-msg { display: flex; align-items: flex-end; gap: 6px; max-width: 86%; margin: 0; }
+.so-msg.is-mine { align-self: flex-end; flex-direction: row-reverse; }
+.so-msg-b { padding: 9px 13px; border-radius: 16px 16px 16px 4px; background: #2a2a2a; color: var(--paper); font: 400 15px/1.5 var(--f-body); overflow-wrap: anywhere; }
+.so-msg.is-mine .so-msg-b { border-radius: 16px 16px 4px 16px; background: var(--green); color: var(--black); font-weight: 700; }
+.so-msg small { flex: none; color: var(--muted); font: 700 13px/1.2 var(--f-body); }
+.so-chat-form { display: flex; gap: 8px; }
+.so-chat-form .trd-input { flex: 1 1 auto; min-width: 0; }
+.so-chat-form .btn { flex: none; }
+
 
 /* ---- fx.css ---- */
 /* fx.css - hover, press and keyboard-focus effects (effects designer, 2026-12-18).
@@ -7377,7 +7462,9 @@ const LB = __req("./lobby.js");
 const { startPresence } = __req("./presence.js");
 const { createProfiles } = __req("./profile.js");
 const { startUpdates } = __req("./update.js");
-const { profileView, friendsView } = __req("./social.js");
+const { profileView, friendsView, rankView, mailView, chatView } = __req("./social.js");
+const { startHub } = __req("./hub.js");
+const { startBgm } = __req("./bgm.js");
 const { installFirebaseCloud, retryFirebaseCloud, firebaseProblem, firebaseProblemText } = __req("./cloud-firebase.js");
 const { installSelectMenus, closeSelectMenu } = __req("./select-menu.js");
 const { voices: uiVoices, installUiSounds, markPlayed } = __req("./ui-sound.js");
@@ -7408,7 +7495,7 @@ function safe(fn, fallback) {
   try { const v = fn(); return v === undefined ? fallback : v; } catch (err) { console.error('[shell]', err); return fallback; }
 }
 
-const VIEW_IDS = ['lobby', 'draft', 'album', 'shop', 'records', 'missions', 'stadium', 'bestxi', 'trade', 'profile', 'friends'];
+const VIEW_IDS = ['lobby', 'draft', 'album', 'shop', 'records', 'missions', 'stadium', 'bestxi', 'trade', 'profile', 'friends', 'rank', 'mail', 'chat'];
 const SAVE_STATUS = { cloud: '계정에 저장됨', local: '이 기기에 저장됨', none: '저장되지 않음' };
 const INV = [
   { key: 'reroll', name: '리롤 티켓', shopId: 'reroll1', icon: 'ticket' },
@@ -8138,6 +8225,9 @@ function commit() {
 // 계정: what others see of this account (profile.js) follows the save. A change is written a few seconds after
 // the last commit (one write for a burst of commits); profiles.publish itself skips a document that did not
 // change and keeps writes at least 15 s apart ('wait': asked again then).
+// 배경음 (bgm.js): the owner's bgm.mp3 beside the game, when there is one
+let bgm = null;
+
 let profileT = 0;
 function shareProfileSoon(ms = 4000) {
   clearTimeout(profileT);
@@ -8188,6 +8278,7 @@ function settingsHTML() {
   <div class="set-group">
     <label class="switch"><input type="checkbox" id="set-sound"${sound ? ' checked' : ''}><span>소리<small>버튼, 스핀, 골 효과음</small></span></label>
     <label class="switch"><input type="checkbox" id="set-fast"${fast ? ' checked' : ''}><span>빠른 공개<small>스핀과 카드 공개 연출을 건너뛰어요</small></span></label>
+    <label class="switch"><input type="checkbox" id="set-music"${save.settings.music !== false ? ' checked' : ''}><span>배경음<small>${bgm && bgm.state() === 'none' ? '노래 파일(bgm.mp3)이 아직 없어요' : '게임 폴더의 노래 파일(bgm.mp3)이 있으면 나와요'}</small></span></label>
   </div>
   <div class="set-group">
     <div class="set-row"><span class="set-k">저장 상태</span><span class="set-status is-${key}" id="set-status"><span class="dot" aria-hidden="true"></span>${esc(SAVE_STATUS[key])}</span></div>
@@ -8212,6 +8303,14 @@ function bindSettings(d, close) {
     save.settings.fast = !!fast.checked;
     commit();
     sfx('click');
+  };
+  const music = q('#set-music');
+  if (music) music.onchange = () => {
+    ensureSettings();
+    save.settings.music = !!music.checked;
+    commit();
+    sfx('click');
+    try { if (bgm) bgm.sync(); } catch (err) { /* no music */ }
   };
 }
 
@@ -8444,6 +8543,9 @@ const app = {
 
 views.profile = profileView;
 views.friends = friendsView;
+views.rank = rankView;
+views.mail = mailView;
+views.chat = chatView;
 
 const modulesReady = Promise.allSettled([__import("./draft.js"), __import("./meta.js"), __import("./stadium.js"), __import("./trade.js")]).then(([dr, mt, sd, tr]) => {
   if (tr.status === 'fulfilled') {
@@ -8554,6 +8656,7 @@ async function boot(d) {
   // 자동 새로 고침 (update.js): the game has started (index.html's rescue stands down); a newer version on the
   // server replaces this one now, before the player has done anything, and later only from the lobby
   try { window.__ldtBooted = true; } catch (err) { /* ignore */ }
+  try { bgm = startBgm({ win: window, wanted: () => !!(save && save.settings && save.settings.music !== false) }); } catch (err) { console.warn('[shell] bgm', err); }
   try {
     const updates = startUpdates({
       win: window,
@@ -8583,6 +8686,7 @@ async function boot(d) {
       onCount: showOnline, storage: safe(() => window.localStorage, null), doc: document, win: window,
     });
     shareProfileSoon(6000); // 계정: this account's profile, once the shared store answers
+    startHub(app);          // 우편함: friend requests, chats and 공지 (hub.js)
   } catch (err) {
     console.warn('[shell] presence', err);
   }
@@ -9235,7 +9339,7 @@ function newSave(now) { // eslint-disable-line no-unused-vars -- signature per S
     scout: { date: null, ids: [] }, // 오늘의 스카우트 cards bought on that local date (once per card per day)
     ach: { claimed: [] }, codes: [],
     titles: [],         // 칭호 earned from achievement rewards (titleOf: the best one)
-    settings: { sound: true, fast: false, formation: '321' },
+    settings: { sound: true, fast: false, formation: '321', music: true }, // music: 배경음 (bgm.js), on unless turned off
     metrics: newMetrics(),
     trade: emptyLedger(), // 거래소 journal { v: 1, entries: [] } of trade-net.js, see "거래소" at the end
     league: newLeague(),  // 경기장 리그 (league-data.js): league, 트로피, used teams, the tournament in progress
@@ -9247,17 +9351,23 @@ function newSave(now) { // eslint-disable-line no-unused-vars -- signature per S
 // 계정 (the user's "계정 표시 넣어 ... 친추되게 하고", 2026-12-20): the player's own name and friend list live
 // in the save; what others see of an account is a profile document in the shared store (profile.js).
 // - name: what the player typed (cleanName), '' until they set one.
-// - friends: accounts the player added (one-way, no request to accept: adding only needs the other's friend
-//   code or a tap on their profile), newest first, at most FRIENDS_MAX. `name` is the name seen when added or
+// - friends: the player's friends, newest first, at most FRIENDS_MAX. `name` is the name seen when added or
 //   last looked up (a hint for the list while the profile loads); `id` is the account id of the shared store.
+//   Since the 우편함 (the user's "친추 요청 보낼수 있게" and "친구랑 채팅도 되게 ... 이메일 버튼", 2026-12-20) a friend is
+//   made by a request the other accepts (inbox.js, hub.js); friends added before that stay.
+// - sent: accounts a friend request went to and has not been answered ({ id, at }, at most FRIENDS_MAX).
+// - chatSeen: { [friend id]: time } up to which that friend's messages were read; noticeSeen: ids of the 공지
+//   that were opened (the newest NOTICES_SEEN_MAX).
 // ---------------------------------------------------------------------------
 
 const NAME_MAX = 12;
 const FRIENDS_MAX = 30;
+const NOTICES_SEEN_MAX = 60;
 const FRIEND_ID_RE = /^[A-Za-z0-9_\-.~:@+]{1,128}$/;
+const NOTICE_ID_RE = /^[a-z0-9][a-z0-9-]{0,39}$/;
 
 function newSocial() {
-  return { name: '', friends: [] };
+  return { name: '', friends: [], sent: [], chatSeen: {}, noticeSeen: [] };
 }
 
 /** A name as the game keeps it: one line, no control or invisible characters, at most NAME_MAX letters. */
@@ -9285,12 +9395,31 @@ function normalizeSocial(raw) {
       const at = toNum(get(f, 'at'));
       out.friends.push({ id, name: cleanName(get(f, 'name')), at: Number.isFinite(at) && at > 0 ? Math.floor(at) : 0 });
     }
+    const asked = new Set();
+    for (const f of list(get(raw, 'sent'))) {
+      if (out.sent.length >= FRIENDS_MAX) break;
+      if (!isObj(f)) continue;
+      const id = get(f, 'id');
+      if (typeof id !== 'string' || !FRIEND_ID_RE.test(id) || asked.has(id) || seen.has(id)) continue;
+      asked.add(id);
+      const at = toNum(get(f, 'at'));
+      out.sent.push({ id, at: Number.isFinite(at) && at > 0 ? Math.floor(at) : 0 });
+    }
+    const cs = get(raw, 'chatSeen');
+    if (isObj(cs)) {
+      for (const f of out.friends) {
+        const t = toNum(get(cs, f.id));
+        if (Number.isFinite(t) && t > 0) out.chatSeen[f.id] = Math.floor(t);
+      }
+    }
+    out.noticeSeen = uniqueStrings(get(raw, 'noticeSeen'), (id) => NOTICE_ID_RE.test(id)).slice(-NOTICES_SEEN_MAX);
   } catch { /* what was read so far */ }
   return out;
 }
 
 function socialOf(save) {
-  if (!isObj(save.social) || !Array.isArray(save.social.friends)) save.social = normalizeSocial(save.social);
+  const so = save.social;
+  if (!isObj(so) || !Array.isArray(so.friends) || !Array.isArray(so.sent) || !isObj(so.chatSeen) || !Array.isArray(so.noticeSeen)) save.social = normalizeSocial(so);
   return save.social;
 }
 
@@ -9326,7 +9455,70 @@ function addFriend(save, id, name = '', now = Date.now(), selfId = '') {
   if (so.friends.length >= FRIENDS_MAX) return { ok: false, reason: `친구는 ${FRIENDS_MAX}명까지 추가할 수 있어요` };
   const at = toNum(now instanceof Date ? now.getTime() : now);
   so.friends.unshift({ id, name: cleanName(name), at: Number.isFinite(at) && at > 0 ? Math.floor(at) : 0 });
+  so.sent = so.sent.filter((f) => f.id !== id); // a request to them is answered
   return { ok: true };
+}
+
+/** Notes a friend request that went out to `id`: { ok } or { ok: false, reason }. */
+function noteRequestSent(save, id, now = Date.now(), selfId = '') {
+  if (!isObj(save)) return { ok: false, reason: '저장 데이터가 없어요' };
+  if (typeof id !== 'string' || !FRIEND_ID_RE.test(id)) return { ok: false, reason: '계정을 찾지 못했어요' };
+  if (selfId && id === selfId) return { ok: false, reason: '내 계정에는 요청을 보낼 수 없어요' };
+  const so = socialOf(save);
+  if (so.friends.some((f) => f.id === id)) return { ok: false, reason: '이미 친구예요' };
+  if (so.sent.some((f) => f.id === id)) return { ok: false, reason: '이미 요청을 보냈어요' };
+  if (so.friends.length >= FRIENDS_MAX) return { ok: false, reason: `친구는 ${FRIENDS_MAX}명까지 추가할 수 있어요` };
+  if (so.sent.length >= FRIENDS_MAX) so.sent.pop();
+  const at = toNum(now instanceof Date ? now.getTime() : now);
+  so.sent.unshift({ id, at: Number.isFinite(at) && at > 0 ? Math.floor(at) : 0 });
+  return { ok: true };
+}
+
+function isRequested(save, id) {
+  return isObj(save) && isObj(save.social) && list(save.social.sent).some((f) => isObj(f) && f.id === id);
+}
+
+/** Forgets a request that went out (answered, or taken back); false when there was none. */
+function clearRequest(save, id) {
+  if (!isObj(save)) return false;
+  const so = socialOf(save);
+  const n = so.sent.length;
+  so.sent = so.sent.filter((f) => f.id !== id);
+  return so.sent.length < n;
+}
+
+/** The time up to which a friend's messages were read (0 = none). */
+function chatSeenAt(save, id) {
+  const t = isObj(save) && isObj(save.social) && isObj(save.social.chatSeen) ? toNum(get(save.social.chatSeen, id)) : 0;
+  return Number.isFinite(t) && t > 0 ? t : 0;
+}
+
+/** Marks a friend's messages read up to `t`; false when nothing changed (not a friend, or not newer). */
+function markChatSeen(save, id, t) {
+  if (!isObj(save) || !isFriend(save, id)) return false;
+  const so = socialOf(save);
+  const n = Math.floor(toNum(t));
+  if (!Number.isFinite(n) || n <= chatSeenAt(save, id)) return false;
+  so.chatSeen[id] = n;
+  return true;
+}
+
+function isNoticeSeen(save, id) {
+  return isObj(save) && isObj(save.social) && list(save.social.noticeSeen).includes(id);
+}
+
+/** Marks 공지 as opened; false when nothing changed. */
+function markNoticesSeen(save, ids) {
+  if (!isObj(save)) return false;
+  const so = socialOf(save);
+  let changed = false;
+  for (const id of list(ids)) {
+    if (typeof id !== 'string' || !NOTICE_ID_RE.test(id) || so.noticeSeen.includes(id)) continue;
+    so.noticeSeen.push(id);
+    changed = true;
+  }
+  if (so.noticeSeen.length > NOTICES_SEEN_MAX) so.noticeSeen = so.noticeSeen.slice(-NOTICES_SEEN_MAX);
+  return changed;
 }
 
 /** Takes an account off the friend list; false when it was not on it. */
@@ -9335,6 +9527,7 @@ function removeFriend(save, id) {
   const so = socialOf(save);
   const n = so.friends.length;
   so.friends = so.friends.filter((f) => f.id !== id);
+  delete so.chatSeen[id];
   return so.friends.length < n;
 }
 
@@ -10127,7 +10320,7 @@ function clearNewIds(save, cardId) {
 /** Extra: validated settings change ('sound' | 'fast' booleans, 'formation' id). Returns true if applied. */
 function setSetting(save, key, value) {
   if (!save || !isObj(save.settings)) return false;
-  if ((key === 'sound' || key === 'fast') && typeof value === 'boolean') {
+  if ((key === 'sound' || key === 'fast' || key === 'music') && typeof value === 'boolean') {
     save.settings[key] = value;
     return true;
   }
@@ -11397,6 +11590,7 @@ function migrate(raw) {
         s.settings.sound = bool(get(st, 'sound'), true);
         s.settings.fast = bool(get(st, 'fast'), false);
         s.settings.formation = formationOf(get(st, 'formation')) || '321';
+        s.settings.music = bool(get(st, 'music'), true);
       }
     });
 
@@ -12046,7 +12240,7 @@ function tradeLedger(save) {
 }
 
 
-return { SAVE_VERSION, COPIES_MAX, SPIN_COST, todayKey, yesterdayKey, newSave, NAME_MAX, FRIENDS_MAX, cleanName, normalizeSocial, profileName, setProfileName, friendList, isFriend, addFriend, removeFriend, noteFriendName, isTitle, noteCupRun, metricsText, isOwned, has, copiesOf, totalCopies, addCopy, addOwned, squadOwnedCount, ownedCount, ownedIds, ENH_MAX, ENH_COPIES, ENH_COINS, ENH_RATE, ENH_OVR_BY_TIER, enhLevel, enhGain, enhBonus, enhancedOvr, enhanceInfo, enhance, usePick, bestXIStats, autoXIStats, slotStars, bestXIView, bestXICandidates, replaceBestXI, bestXIFormationPreview, setBestXIFormation, autoBestXISlots, syncBestXI, autoBestXIPreview, setAutoBestXIFormation, BEST_XI_GOAL_IDS, bestXIGoals, shareBestXIText, clearNewIds, setSetting, startDraft, spinCost, spin, canReroll, reroll, openSlotsFor, pick, teamStats, finishDraft, abandonDraft, penalty, clearResult, shareText, SHOP_ITEMS, drawPack, packOdds, buy, featured, featuredStatus, buyFeatured, DAILY_REWARDS, dailyStatus, claimDaily, MISSION_DEFS, missionsToday, claimMission, ACHIEVEMENT_DEFS, titleOf, achievementList, claimAchievement, noteLeagueMatch, claimableBreakdown, claimableCount, redeemCode, oddsTable, albumBestTeam, exportCode, importCode, migrate, tradeBank, TRADE_PRICE, tradePriceRange, tradeSellInfo, tradeReceiveInfo, tradeLedger };
+return { SAVE_VERSION, COPIES_MAX, SPIN_COST, todayKey, yesterdayKey, newSave, NAME_MAX, FRIENDS_MAX, cleanName, normalizeSocial, profileName, setProfileName, friendList, isFriend, addFriend, noteRequestSent, isRequested, clearRequest, chatSeenAt, markChatSeen, isNoticeSeen, markNoticesSeen, removeFriend, noteFriendName, isTitle, noteCupRun, metricsText, isOwned, has, copiesOf, totalCopies, addCopy, addOwned, squadOwnedCount, ownedCount, ownedIds, ENH_MAX, ENH_COPIES, ENH_COINS, ENH_RATE, ENH_OVR_BY_TIER, enhLevel, enhGain, enhBonus, enhancedOvr, enhanceInfo, enhance, usePick, bestXIStats, autoXIStats, slotStars, bestXIView, bestXICandidates, replaceBestXI, bestXIFormationPreview, setBestXIFormation, autoBestXISlots, syncBestXI, autoBestXIPreview, setAutoBestXIFormation, BEST_XI_GOAL_IDS, bestXIGoals, shareBestXIText, clearNewIds, setSetting, startDraft, spinCost, spin, canReroll, reroll, openSlotsFor, pick, teamStats, finishDraft, abandonDraft, penalty, clearResult, shareText, SHOP_ITEMS, drawPack, packOdds, buy, featured, featuredStatus, buyFeatured, DAILY_REWARDS, dailyStatus, claimDaily, MISSION_DEFS, missionsToday, claimMission, ACHIEVEMENT_DEFS, titleOf, achievementList, claimAchievement, noteLeagueMatch, claimableBreakdown, claimableCount, redeemCode, oddsTable, albumBestTeam, exportCode, importCode, migrate, tradeBank, TRADE_PRICE, tradePriceRange, tradeSellInfo, tradeReceiveInfo, tradeLedger };
 });
 
 // ---- ./trade-net.js ----
@@ -15074,11 +15268,15 @@ function coinHTML(amount) {
 const EXTRA_ICONS = {
   pick: '<path d="M4.6 16.6V5.4a2 2 0 0 1 2-2h7.6"/><rect x="8" y="6.6" width="11.6" height="14.4" rx="2" fill="currentColor" fill-opacity=".18"/><path d="M10.9 13.9l2.2 2.3 3.7-4.4" stroke-width="2"/>',
   crown: '<path d="M3.6 8.4l4.4 3.8L12 5l4 7.2 4.4-3.8-1.7 9.4H5.3z" fill="currentColor" fill-opacity=".25"/><path d="M5.4 21h13.2"/>',
+  // 우편함 and 채팅 (2026-12-20)
+  mail: '<rect x="3" y="5.4" width="18" height="13.2" rx="2.2"/><path d="M3.8 7.4l8.2 6 8.2-6"/>',
+  chat: '<path d="M4 5.6h16a1.6 1.6 0 0 1 1.6 1.6v8.2a1.6 1.6 0 0 1-1.6 1.6h-7.2L8 20.6V17H4a1.6 1.6 0 0 1-1.6-1.6V7.2A1.6 1.6 0 0 1 4 5.6z"/><path d="M7.6 10h8.8M7.6 13h5.4"/>',
+  music: '<path d="M9 17.6V6.2l10-2v11.2"/><circle cx="6.6" cy="17.6" r="2.4" fill="currentColor" fill-opacity=".25"/><circle cx="16.6" cy="15.4" r="2.4" fill="currentColor" fill-opacity=".25"/>',
   formation: '<rect x="2.6" y="2.6" width="18.8" height="18.8" rx="2.4" stroke-width="1.6" stroke-opacity=".6"/><g fill="currentColor" stroke="none"><circle cx="12" cy="6.4" r="1.9"/><circle cx="8" cy="11" r="1.9"/><circle cx="16" cy="11" r="1.9"/><circle cx="6.4" cy="15.6" r="1.9"/><circle cx="12" cy="15.6" r="1.9"/><circle cx="17.6" cy="15.6" r="1.9"/><circle cx="12" cy="19.4" r="1.7"/></g>',
 };
 
 /**
- * art.icon plus EXTRA_ICONS ('pick', 'crown', 'formation'); same markup (svg.icon.icon-<name>,
+ * art.icon plus EXTRA_ICONS ('pick', 'crown', 'formation', 'mail', 'chat', 'music'); same markup (svg.icon.icon-<name>,
  * aria-hidden), so it can stand in for art.icon anywhere (the header chips, meta.js).
  */
 function iconHTML(name, o = {}) {
@@ -15391,6 +15589,7 @@ const { esc, fmt, coinHTML, cardHTML, titleBadgeHTML, iconHTML, pitchHTML } = __
 const { leagueBadgeSVG, stadiumArtSVG, menuArtSVG, packArtSVG } = __req("./art.js");
 const { LEAGUES } = __req("./league-data.js");
 const { meChipHTML } = __req("./social.js");
+const { hubState } = __req("./hub.js");
 
 const db = buildDB();
 
@@ -15465,6 +15664,11 @@ function parts(app, x) {
     + `<span class="bar" aria-hidden="true"><i style="width:${(info.progress * 100).toFixed(1)}%"></i></span>`
     + `<span class="lob-lg-note"><span class="lob-lg-tr">${ic('trophy', 16)}<span class="sr-only">트로피 </span>${trLine}</span><span class="lob-lg-next">${next}</span></span></span>`;
   out['lob-set'] = `${ic('settings', 24)}<span class="sr-only">설정</span>`;
+  // 우편함 beside 설정 and 출석 (the user's "여기 옆에 이메일 버튼 만들어서", 2026-12-20): what is unread wears a badge
+  const mailN = safe(() => hubState(save).unread.total, 0);
+  out['lob-mail'] = `${ic('mail', 24)}<span class="sr-only">우편함</span>${mailN ? `<span class="lob-badge"><span class="badge" aria-hidden="true">${esc(mailN > 99 ? '99+' : mailN)}</span><span class="sr-only">새 소식 ${esc(mailN)}개</span></span>` : ''}`;
+  // 플레이어 순위표 above the 대표 선수 (their "여기 위에 플레이어 순위표 보는 버튼 만들기")
+  out['lob-rank'] = `${ic('trophy', 20)}<span class="lob-rank-tx"><span class="lob-rank-k">플레이어 </span>순위표</span>`;
   out['lob-scout'] = `<span class="lob-ic" aria-hidden="true">${ic('pack', 24)}</span><span class="lob-scout-tx"><small>오늘의 스카우트</small><b>${scout ? `${esc(scout)}장 남음` : '모두 영입'}</b></span>`;
   // the tickets, in the top bar's free space (the user's "이공간 활용" on it, 2026-12-20; the header bar that showed them is gone)
   const inv = save.inv || {};
@@ -15553,9 +15757,11 @@ function lobbyHTML(app, x) {
   return `<div class="lob-fit"><div class="lob">
   <div class="lob-top">
     ${b('lob-me', 'lob-me', ' title="내 프로필"')}
+    <span class="lob-top-br" aria-hidden="true"></span>
     ${b('lob-league', 'lob-league')}
     ${b('lob-set', 'lob-sq', ' title="설정"')}
     ${b('tile-daily', 'lob-sq', ' title="출석 보상"')}
+    ${b('lob-mail', 'lob-sq', ' title="우편함"')}
     ${b('lob-inv', 'lob-inv', ' title="가진 아이템"')}
     <span class="lob-top-gap" aria-hidden="true"></span>
     <span class="lob-online" id="lob-online" role="status" hidden><i aria-hidden="true"></i><b class="num" id="lob-online-n">1</b><span class="lob-online-tx">명 접속 중</span></span>
@@ -15571,6 +15777,7 @@ function lobbyHTML(app, x) {
         <h1 class="lob-title sr-only" id="lb-title"><span>연구실</span> <span>드림팀</span></h1>
       </div>
       <div class="lob-xi" id="lob-xi" title="베스트 XI"${p['lob-xi'] ? '' : ' hidden'}>${p['lob-xi']}</div>
+      ${b('lob-rank', 'lob-rank', ' title="플레이어 순위표"')}
       ${b('lob-star', 'lob-star')}
     </section>
     ${b('tile-records', 'lob-btn has-pic lob-l1')}
@@ -15672,6 +15879,8 @@ function onLobbyClick(e, app, x) {
     case 'tile-trade': go('trade'); break;
     case 'tile-friends': go('friends'); break;
     case 'lob-me': go('profile', { from: 'lobby' }); break;
+    case 'lob-mail': go('mail'); break;
+    case 'lob-rank': go('rank'); break;
     case 'tile-records': go('records'); break;
     case 'tile-missions': go('missions'); break;
     case 'tile-rewards': {
@@ -17376,8 +17585,11 @@ __def("./social.js", function () {
 //
 // - My own profile is drawn from the save at once (the same document others would read: profile.buildProfile),
 //   so it works without the shared store; another account's is read from `profiles/<id>` (profile.js).
-// - 친구 추가 is one-way and immediate: by the other's friend code, or from their profile (a 거래소 seller's name
-//   opens it). The list lives in my save (logic.addFriend); nobody is asked or told.
+// - A friend is made by a request the other accepts (hub.js; the user's "바로 친추 요청 보낼수 있게"): 친구 요청 on a
+//   profile, on a 순위표 row, or by friend code; the request waits in the other's 우편함. Friends chat.
+//   rankView    go('rank')               플레이어 순위표: the top accounts by 트로피, 베스트 XI 평점 or 도감
+//   mailView    go('mail')               우편함: friend requests, chats with something new, 공지
+//   chatView    go('chat', { uid, from }) one friend's chat
 // - 거래소 매물 = that account's open 판매, read from the market (app.salesOf, trade.js).
 // - Every value from the shared store is cleaned by profile.readProfile and escaped here.
 // Views follow the shell's contract: { id, render(root, params, app), leave(app) }.
@@ -17387,6 +17599,8 @@ const { LEAGUES } = __req("./league-data.js");
 const { esc, fmt, iconHTML, miniCardHTML, pitchHTML, titleBadgeHTML, coinHTML } = __req("./components.js");
 const { leagueBadgeSVG } = __req("./art.js");
 const { buildProfile, readProfile, xiEnh, cleanCode, CODE_LEN } = __req("./profile.js");
+const { TEXT_MAX } = __req("./inbox.js");
+const { hubState, onHub, setViewing, threadWith, hasRequestFrom, sendFriendRequest, acceptRequest, declineRequest, sendChat, markThreadSeen, markNoticesSeen } = __req("./hub.js");
 
 const ico = (name, size = 20) => iconHTML(name, { size });
 const safe = (fn, d) => { try { const v = fn(); return v === undefined ? d : v; } catch (err) { return d; } };
@@ -17512,8 +17726,8 @@ function profileHTML(app) {
   const act = me
     ? `<button type="button" class="btn btn-ghost btn-sm" data-act="rename">${p.name ? '이름 바꾸기' : '이름 정하기'}</button>`
     : friend
-      ? `<button type="button" class="btn btn-ghost btn-sm" data-act="unfriend">친구 삭제</button>`
-      : `<button type="button" class="btn btn-primary btn-sm" data-act="friend">${ico('plus', 18)}<span>친구 추가</span></button>`;
+      ? `<button type="button" class="btn btn-primary btn-sm" data-act="chat">${ico('chat', 18)}<span>채팅</span></button> <button type="button" class="btn btn-ghost btn-sm" data-act="unfriend">친구 삭제</button>`
+      : friendBtnHTML(app, p.uid);
   const code = me && !P.myId
     ? '<p class="so-code-line">연결되면 친구 코드가 생겨요.</p>'
     : `<p class="so-code-line"><span>친구 코드</span> <b class="so-code num">${esc(p.code)}</b>${me ? ` <button type="button" class="btn btn-ghost btn-sm" data-act="copy">${ico('copy', 18)}<span>코드 복사</span></button>` : ''}</p>`;
@@ -17542,6 +17756,14 @@ function profileHTML(app) {
       ${secHead('도감', 'ALBUM', 'so-dex-h')}
       ${dexHTML(app, p)}
     </section>`;
+}
+
+/** The 친구 요청 button of an account that is not a friend, in the state the request is in. */
+function friendBtnHTML(app, uid, { small = true } = {}) {
+  const cls = small ? ' btn-sm' : '';
+  if (hasRequestFrom(uid)) return `<button type="button" class="btn btn-primary${cls}" data-act="accept" data-uid="${esc(uid)}">${ico('check', 18)}<span>요청 수락</span></button>`;
+  if (L.isRequested(app.save, uid)) return `<button type="button" class="btn btn-ghost${cls}" disabled>요청 보냄</button>`;
+  return `<button type="button" class="btn btn-primary${cls}" data-act="friend" data-uid="${esc(uid)}">${ico('plus', 18)}<span>친구 요청</span></button>`;
 }
 
 function drawProfile() {
@@ -17593,7 +17815,7 @@ async function loadProfile(app, { fresh = false } = {}) {
 }
 
 function goBack(app, from) {
-  const to = ['friends', 'trade', 'lobby'].includes(from) ? from : 'lobby';
+  const to = ['friends', 'trade', 'lobby', 'rank', 'mail'].includes(from) ? from : 'lobby';
   app.go(to);
 }
 
@@ -17610,15 +17832,15 @@ async function onProfileClick(e, app) {
     return;
   }
   if (act === 'copy' && P.me && P.p) { app.sfx('click'); app.copy(P.p.code); return; }
-  if (act === 'friend' && !P.me && P.p) {
-    const r = L.addFriend(app.save, P.p.uid, P.p.name, Date.now(), P.myId || '');
-    if (!r.ok) { app.toast(r.reason, { kind: 'bad', icon: 'info' }); return; }
-    app.sfx('place');
-    app.commit();
-    app.toast(`${displayName(P.p)}님을 친구로 추가했어요`, { kind: 'good', icon: 'check' });
+  if ((act === 'friend' || act === 'accept') && !P.me && P.p) {
+    b.disabled = true;
+    const r = act === 'accept' ? await acceptRequest(app, P.p.uid) : await sendFriendRequest(app, { uid: P.p.uid, name: displayName(P.p) });
+    if (r.ok) app.sfx('place');
+    app.toast(r.text, r.ok ? { kind: 'good', icon: 'check' } : { kind: 'bad', icon: 'info' });
     drawProfile();
     return;
   }
+  if (act === 'chat' && !P.me && P.p) { app.sfx('click'); app.go('chat', { uid: P.p.uid, from: 'profile' }); return; }
   if (act === 'unfriend' && !P.me && P.p) {
     const ok = await app.confirm({ title: '친구 삭제', text: `${displayName(P.p)}님을 친구 목록에서 지울까요?`, ok: '삭제', danger: true });
     if (!ok) return;
@@ -17640,11 +17862,13 @@ const profileView = {
     P.sales = undefined;
     P.state = 'loading';
     root.onclick = (e) => { onProfileClick(e, app).catch((err) => console.error('[social] profile', err)); };
+    P.off = onHub(() => { if (!P.me && P.p) drawProfile(); });
     loadProfile(app).catch((err) => { console.error('[social] profile', err); P.state = 'error'; drawProfile(); });
   },
   leave() {
     P.gen += 1;
     P.root = null;
+    if (P.off) { P.off(); P.off = null; }
   },
 };
 
@@ -17652,7 +17876,7 @@ const profileView = {
 // the friends screen
 // ---------------------------------------------------------------------------
 
-const F = { gen: 0, root: null, app: null, myId: undefined, profs: new Map(), busy: false, note: '', noteKind: '', code: '' };
+const F = { gen: 0, root: null, app: null, myId: undefined, profs: new Map(), busy: false, note: '', noteKind: '', code: '', off: null };
 
 function friendRowHTML(app, f) {
   const p = F.profs.get(f.id);
@@ -17663,11 +17887,12 @@ function friendRowHTML(app, f) {
       + (p.xi ? `<span>평점 <b class="num">${esc(p.xi.rating)}</b></span>` : '')
       + `<span>도감 <b class="num">${esc(p.dexCount)}</b>/${esc(p.dexTotal)}</span>`
     : F.profs.has(f.id) ? '<span>아직 프로필이 없어요</span>' : F.myId === null ? '<span>연결되면 보여요</span>' : '<span>불러오는 중…</span>';
-  return `<li><button type="button" class="so-row" data-act="open" data-uid="${esc(f.id)}" aria-label="${esc(`${name} 프로필 보기`)}">
+  const th = hubState(app.save).threads.find((x) => x.peer === f.id);
+  const unread = th ? th.unread : 0;
+  return `<li class="so-li"><button type="button" class="so-row" data-act="open" data-uid="${esc(f.id)}" aria-label="${esc(`${name} 프로필 보기`)}">
     ${avatarHTML(name, { friend: true })}
     <span class="so-row-tx"><b>${esc(name)}</b><small class="so-row-line">${line}</small></span>
-    <span class="so-row-go" aria-hidden="true">${ico('chev-right', 20)}</span>
-  </button></li>`;
+  </button><button type="button" class="btn btn-ghost btn-sm so-li-btn" data-act="chat" data-uid="${esc(f.id)}" aria-label="${esc(`${name}님과 채팅${unread ? `, 새 메시지 ${unread}개` : ''}`)}">${ico('chat', 18)}<span>채팅</span>${unread ? `<span class="badge" aria-hidden="true">${esc(unread)}</span>` : ''}</button></li>`;
 }
 
 function friendsHTML(app) {
@@ -17676,26 +17901,30 @@ function friendsHTML(app) {
   const online = !!F.myId;
   const codeBox = online
     ? `<p class="so-mycode"><b class="so-code num" id="so-mycode">${esc(my)}</b> <button type="button" class="btn btn-ghost btn-sm" data-act="copy">${ico('copy', 18)}<span>코드 복사</span></button></p>
-       <p class="so-hint">친구가 이 코드를 넣으면 나를 친구로 추가해요.</p>`
+       <p class="so-hint">친구가 이 코드를 넣으면 나에게 친구 요청이 와요.</p>`
     : `<p class="so-none" role="status">${F.myId === undefined ? '연결하는 중이에요…' : '친구 추가는 claude.ai나 GitHub 페이지처럼 연결된 곳에서 쓸 수 있어요.'}</p>`;
   const rows = list.length
     ? `<ul class="so-list">${list.map((f) => friendRowHTML(app, f)).join('')}</ul>`
-    : '<p class="so-none">아직 친구가 없어요. 친구 코드를 넣거나, 거래소에서 판매자 이름을 눌러 추가해 보세요.</p>';
+    : '<p class="so-none">아직 친구가 없어요. 친구 코드를 넣거나, 순위표나 거래소에서 계정을 눌러 친구 요청을 보내 보세요.</p>';
+  const sentN = safe(() => app.save.social.sent.length, 0);
+  const hub = hubState(app.save);
   return `${headHTML('친구', 'FRIENDS')}
     <div class="so-cols">
       <section class="mt-sec" aria-labelledby="so-me-h">
         ${secHead('내 친구 코드', 'MY CODE', 'so-me-h')}
         ${codeBox}
-        <p><button type="button" class="btn btn-ghost btn-sm" data-act="me">${ico('shirt', 18)}<span>내 프로필 보기</span></button></p>
+        <p class="so-btns"><button type="button" class="btn btn-ghost btn-sm" data-act="me">${ico('shirt', 18)}<span>내 프로필 보기</span></button>
+          <button type="button" class="btn btn-ghost btn-sm" data-act="mail">${ico('mail', 18)}<span>우편함</span>${hub.unread.total ? `<span class="badge" aria-hidden="true">${esc(hub.unread.total)}</span>` : ''}</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-act="rank">${ico('trophy', 18)}<span>순위표</span></button></p>
       </section>
       <section class="mt-sec" aria-labelledby="so-add-h">
         ${secHead('친구 추가', 'ADD', 'so-add-h')}
         <form class="so-add" id="so-add" novalidate>
           <label class="sr-only" for="so-code-in">친구 코드</label>
           <input id="so-code-in" class="trd-input so-code-in" type="text" inputmode="text" autocapitalize="characters" autocomplete="off" spellcheck="false" maxlength="${CODE_LEN + 2}" placeholder="친구 코드 ${CODE_LEN}자" value="${esc(F.code)}"${online ? '' : ' disabled'}>
-          <button type="submit" class="btn btn-primary" id="so-add-go"${online && !F.busy ? '' : ' disabled'}>${F.busy ? '찾는 중…' : '추가'}</button>
+          <button type="submit" class="btn btn-primary" id="so-add-go"${online && !F.busy ? '' : ' disabled'}>${F.busy ? '찾는 중…' : '요청 보내기'}</button>
         </form>
-        <p class="so-note${F.noteKind ? ` is-${F.noteKind}` : ''}" id="so-note" role="status">${esc(F.note || '수락을 기다리지 않고 바로 추가돼요.')}</p>
+        <p class="so-note${F.noteKind ? ` is-${F.noteKind}` : ''}" id="so-note" role="status">${esc(F.note || `친구가 우편함에서 수락하면 친구가 돼요.${sentN ? ` 수락을 기다리는 요청 ${sentN}개` : ''}`)}</p>
       </section>
     </div>
     <section class="mt-sec" aria-labelledby="so-list-h">
@@ -17753,18 +17982,18 @@ async function addByCode(app) {
     say(r.profiles.length ? '내 코드예요. 친구의 코드를 넣어 주세요.' : '이 코드의 계정을 찾지 못했어요. 친구가 게임을 한 번 연 뒤에 다시 해 보세요.', 'err');
     return;
   }
-  let added = 0;
+  let done = 0;
   let last = '';
   let why = '';
   for (const p of others) {
-    const a = L.addFriend(app.save, p.uid, p.name, Date.now(), F.myId);
-    if (a.ok) { added += 1; last = displayName(p); F.profs.set(p.uid, p); } else why = a.reason;
+    const a = await sendFriendRequest(app, { uid: p.uid, name: displayName(p) });
+    if (a.ok) { done += 1; last = a.text; F.profs.set(p.uid, p); } else why = a.text;
   }
-  if (!added) { say(why || '추가하지 못했어요.', 'err'); return; }
+  if (gen !== F.gen || !F.root || !F.root.isConnected) return;
+  if (!done) { say(why || '요청을 보내지 못했어요.', 'err'); return; }
   app.sfx('place');
-  app.commit();
   F.code = '';
-  say(`${last}님을 친구로 추가했어요.`, 'ok');
+  say(`${last}.`, 'ok');
 }
 
 async function onFriendsClick(e, app) {
@@ -17774,7 +18003,10 @@ async function onFriendsClick(e, app) {
   if (act === 'home') { app.sfx('click'); app.go('lobby'); return; }
   if (act === 'me') { app.sfx('click'); app.go('profile', { from: 'friends' }); return; }
   if (act === 'copy') { app.sfx('click'); const el = F.root.querySelector('#so-mycode'); if (el) app.copy(el.textContent.trim()); return; }
-  if (act === 'open') { app.sfx('click'); app.go('profile', { uid: b.getAttribute('data-uid'), from: 'friends' }); }
+  if (act === 'open') { app.sfx('click'); app.go('profile', { uid: b.getAttribute('data-uid'), from: 'friends' }); return; }
+  if (act === 'chat') { app.sfx('click'); app.go('chat', { uid: b.getAttribute('data-uid'), from: 'friends' }); return; }
+  if (act === 'mail') { app.sfx('click'); app.go('mail'); return; }
+  if (act === 'rank') { app.sfx('click'); app.go('rank'); }
 }
 
 const friendsView = {
@@ -17798,11 +18030,336 @@ const friendsView = {
         F.code = v;
       }
     });
+    F.off = onHub(() => {
+      if (!F.root || !F.root.isConnected || F.busy) return;
+      const inp = F.root.querySelector('#so-code-in');
+      const had = inp && document.activeElement === inp;
+      if (inp) F.code = inp.value;
+      drawFriends(had ? '#so-code-in' : '');
+    });
     loadFriends(app).catch((err) => console.error('[social] friends', err));
   },
   leave() {
     F.gen += 1;
     F.root = null;
+    if (F.off) { F.off(); F.off = null; }
+  },
+};
+
+// ---------------------------------------------------------------------------
+// 플레이어 순위표
+// ---------------------------------------------------------------------------
+
+const RANK_TABS = [
+  { id: 'tr', name: '트로피', value: (p) => `${fmt(p.trophies)}`, unit: '트로피' },
+  { id: 'r', name: '베스트 XI 평점', value: (p) => (p.xi ? String(p.xi.rating) : '-'), unit: '평점' },
+  { id: 'n', name: '도감', value: (p) => `${p.dexCount}/${p.dexTotal}`, unit: '도감' },
+];
+const R = { gen: 0, root: null, app: null, by: 'tr', list: null, state: 'loading', myId: undefined, off: null };
+
+function rankRowHTML(app, p, i, tab) {
+  const me = p.uid === R.myId;
+  const friend = !me && L.isFriend(app.save, p.uid);
+  const name = displayName(p);
+  const side = me ? '<span class="so-tag is-me">나</span>' : friend ? '<span class="so-tag">친구</span>' : friendBtnHTML(app, p.uid);
+  return `<li class="so-li so-rank-row${me ? ' is-me' : ''}${i < 3 ? ` is-top${i + 1}` : ''}">
+    <span class="so-rank-n num" aria-label="${i + 1}위">${i + 1}</span>
+    <button type="button" class="so-row" data-act="open" data-uid="${esc(p.uid)}" aria-label="${esc(`${i + 1}위 ${name} 프로필 보기`)}">
+      ${avatarHTML(p.name, { friend })}
+      <span class="so-row-tx"><b>${esc(name)}</b><small class="so-row-line"><span class="so-lg-badge" aria-hidden="true">${leagueBadgeSVG(Math.min(p.lv, LEAGUES.length), { size: 22 })}</span><span>${esc(leagueName(p.lv))}</span></small></span>
+      <span class="so-rank-v"><b class="num">${esc(tab.value(p))}</b><small>${esc(tab.unit)}</small></span>
+    </button>
+    <span class="so-rank-side">${side}</span>
+  </li>`;
+}
+
+function rankHTML(app) {
+  const tab = RANK_TABS.find((t) => t.id === R.by) || RANK_TABS[0];
+  const tabs = `<div class="so-tabs" role="tablist" aria-label="순위 기준">${RANK_TABS.map((t) => `<button type="button" role="tab" class="so-tab${t.id === tab.id ? ' is-on' : ''}" aria-selected="${t.id === tab.id}" data-act="tab" data-by="${t.id}">${esc(t.name)}</button>`).join('')}</div>`;
+  let body;
+  if (R.state === 'loading' && !R.list) body = '<p class="so-none" role="status">순위표를 불러오는 중이에요…</p>';
+  else if (R.state === 'offline') body = '<p class="so-none" role="status">순위표는 claude.ai나 GitHub 페이지처럼 연결된 곳에서 볼 수 있어요.</p>';
+  else if (R.state === 'error' && !R.list) body = '<p class="so-none" role="status">순위표를 불러오지 못했어요.</p><p><button type="button" class="btn btn-ghost" data-act="reload">다시 불러오기</button></p>';
+  else if (!R.list || !R.list.length) body = '<p class="so-none">아직 순위표에 오른 계정이 없어요. 게임을 열면 내 계정이 올라가요.</p>';
+  else {
+    const mine = R.list.findIndex((p) => p.uid === R.myId);
+    body = `<p class="so-hint">${mine >= 0 ? `내 순위 <b class="num">${mine + 1}</b>위` : '내 계정은 아직 이 순위표에 없어요'} · 계정을 누르면 프로필이 열려요</p>
+      <ol class="so-list so-rank">${R.list.map((p, i) => rankRowHTML(app, p, i, tab)).join('')}</ol>`;
+  }
+  return `${headHTML('플레이어 순위표', 'RANKING')}
+    <section class="mt-sec" aria-label="순위표">${tabs}${body}</section>`;
+}
+
+function drawRank() {
+  if (!R.root || !R.root.isConnected) return;
+  mount(R.root, 'so-rankv', rankHTML(R.app));
+}
+
+async function loadRank(app, { fresh = false } = {}) {
+  const gen = ++R.gen;
+  const alive = () => gen === R.gen && R.root && R.root.isConnected;
+  R.state = 'loading';
+  R.list = null;
+  drawRank();
+  const profiles = app.profiles;
+  const id = profiles ? await profiles.myId() : null;
+  if (!alive()) return;
+  R.myId = id;
+  if (!profiles || !id) { R.state = 'offline'; drawRank(); return; }
+  // my own row is current before the list is read
+  try { await profiles.publish(app.save); } catch (err) { /* the list as it is */ }
+  const r = await profiles.top(R.by, { fresh });
+  if (!alive()) return;
+  if (r.ok) { R.list = r.profiles; R.state = 'ready'; } else R.state = r.reason === 'none' ? 'offline' : 'error';
+  drawRank();
+}
+
+async function onRankClick(e, app) {
+  const b = e.target && e.target.closest ? e.target.closest('[data-act]') : null;
+  if (!b || b.disabled) return;
+  const act = b.getAttribute('data-act');
+  if (act === 'home') { app.sfx('click'); app.go('lobby'); return; }
+  if (act === 'reload') { app.sfx('click'); loadRank(app, { fresh: true }); return; }
+  if (act === 'tab') { app.sfx('tick'); R.by = b.getAttribute('data-by') || 'tr'; loadRank(app); return; }
+  if (act === 'open') { app.sfx('click'); app.go('profile', { uid: b.getAttribute('data-uid'), from: 'rank' }); return; }
+  if (act === 'friend' || act === 'accept') {
+    const uid = b.getAttribute('data-uid');
+    const p = (R.list || []).find((x) => x.uid === uid);
+    if (!p) return;
+    b.disabled = true;
+    const r = act === 'accept' ? await acceptRequest(app, uid) : await sendFriendRequest(app, { uid, name: displayName(p) });
+    if (r.ok) app.sfx('place');
+    app.toast(r.text, r.ok ? { kind: 'good', icon: 'check' } : { kind: 'bad', icon: 'info' });
+    drawRank();
+  }
+}
+
+const rankView = {
+  id: 'rank',
+  render(root, params, app) {
+    R.root = root;
+    R.app = app;
+    root.onclick = (e) => { onRankClick(e, app).catch((err) => console.error('[social] rank', err)); };
+    R.off = onHub(() => drawRank());
+    loadRank(app).catch((err) => { console.error('[social] rank', err); R.state = 'error'; drawRank(); });
+  },
+  leave() {
+    R.gen += 1;
+    R.root = null;
+    if (R.off) { R.off(); R.off = null; }
+  },
+};
+
+// ---------------------------------------------------------------------------
+// 우편함
+// ---------------------------------------------------------------------------
+
+const M = { root: null, app: null, off: null, fresh: new Set() };
+const timeText = (t) => { try { return new Date(t).toLocaleTimeString('ko-KR', { hour: 'numeric', minute: '2-digit' }); } catch (err) { return ''; } };
+const dayText = (t) => { try { return new Date(t).toLocaleDateString('ko-KR', { month: 'long', day: 'numeric' }); } catch (err) { return ''; } };
+
+function mailHTML(app) {
+  const st = hubState(app.save);
+  const reqs = st.requests.length
+    ? `<ul class="so-list">${st.requests.map((r) => `<li class="so-li so-req">
+        <button type="button" class="so-row" data-act="open" data-uid="${esc(r.from)}" aria-label="${esc(`${r.name || '이름 없는 계정'} 프로필 보기`)}">
+          ${avatarHTML(r.name)}
+          <span class="so-row-tx"><b>${esc(r.name || '이름 없는 계정')}</b><small class="so-row-line"><span>친구 요청 · ${esc(dayText(r.t))}</span></small></span>
+        </button>
+        <span class="so-req-acts"><button type="button" class="btn btn-primary btn-sm" data-act="accept" data-uid="${esc(r.from)}">수락</button><button type="button" class="btn btn-ghost btn-sm" data-act="decline" data-uid="${esc(r.from)}">거절</button></span>
+      </li>`).join('')}</ul>`
+    : '<p class="so-none">받은 친구 요청이 없어요.</p>';
+  const chats = st.threads.length
+    ? `<ul class="so-list">${st.threads.map((t) => `<li class="so-li"><button type="button" class="so-row" data-act="chat" data-uid="${esc(t.peer)}" aria-label="${esc(`${t.name}님과 채팅${t.unread ? `, 새 메시지 ${t.unread}개` : ''}`)}">
+        ${avatarHTML(t.name, { friend: true })}
+        <span class="so-row-tx"><b>${esc(t.name)}</b><small class="so-row-line"><span class="so-prev">${t.last.mine ? '나: ' : ''}${esc(t.last.text)}</span></small></span>
+        <span class="so-row-end"><small>${esc(timeText(t.last.t))}</small>${t.unread ? `<span class="badge" aria-hidden="true">${esc(t.unread)}</span>` : ''}</span>
+      </button></li>`).join('')}</ul>`
+    : '<p class="so-none">아직 주고받은 메시지가 없어요. 친구 화면에서 채팅을 시작해 보세요.</p>';
+  const notices = st.notices.length
+    ? `<ul class="so-notices">${st.notices.map((n) => `<li class="so-notice${M.fresh.has(n.id) ? ' is-new' : ''}">
+        <p class="so-notice-h"><b>${esc(n.title)}</b>${M.fresh.has(n.id) ? '<span class="so-tag">NEW</span>' : ''}<small>${esc(dayText(n.t))}</small></p>
+        <p class="so-notice-t">${esc(n.text)}</p>
+      </li>`).join('')}</ul>`
+    : '<p class="so-none">공지가 없어요.</p>';
+  const offline = st.ok ? '' : '<p class="so-none" role="status">연결되면 친구 요청과 채팅이 여기로 와요. 공지는 지금도 볼 수 있어요.</p>';
+  return `${headHTML('우편함', 'MAIL')}
+    ${offline}
+    <div class="so-cols">
+      <section class="mt-sec" aria-labelledby="so-req-h">
+        ${secHead('친구 요청', 'REQUESTS', 'so-req-h', st.requests.length ? `<span class="so-count num">${esc(st.requests.length)}</span>` : '')}
+        ${reqs}
+      </section>
+      <section class="mt-sec" aria-labelledby="so-chat-h">
+        ${secHead('채팅', 'CHATS', 'so-chat-h', st.unread.chats ? `<span class="so-count num">새 메시지 ${esc(st.unread.chats)}</span>` : '')}
+        ${chats}
+      </section>
+    </div>
+    <section class="mt-sec" aria-labelledby="so-notice-h">
+      ${secHead('공지', 'NOTICE', 'so-notice-h')}
+      ${notices}
+    </section>`;
+}
+
+function drawMail() {
+  if (!M.root || !M.root.isConnected) return;
+  mount(M.root, 'so-mail', mailHTML(M.app));
+}
+
+async function onMailClick(e, app) {
+  const b = e.target && e.target.closest ? e.target.closest('[data-act]') : null;
+  if (!b || b.disabled) return;
+  const act = b.getAttribute('data-act');
+  const uid = b.getAttribute('data-uid');
+  if (act === 'home') { app.sfx('click'); app.go('lobby'); return; }
+  if (act === 'open') { app.sfx('click'); app.go('profile', { uid, from: 'mail' }); return; }
+  if (act === 'chat') { app.sfx('click'); app.go('chat', { uid, from: 'mail' }); return; }
+  if (act === 'accept' || act === 'decline') {
+    b.disabled = true;
+    const r = act === 'accept' ? await acceptRequest(app, uid) : await declineRequest(app, uid);
+    if (r.ok && act === 'accept') app.sfx('place');
+    app.toast(r.text, r.ok ? { kind: act === 'accept' ? 'good' : 'info', icon: 'check' } : { kind: 'bad', icon: 'info' });
+    drawMail();
+  }
+}
+
+const mailView = {
+  id: 'mail',
+  render(root, params, app) {
+    M.root = root;
+    M.app = app;
+    // the 공지 not opened before wear NEW while this screen is up; opening the screen is reading them
+    M.fresh = new Set(hubState(app.save).notices.filter((n) => !n.seen).map((n) => n.id));
+    root.onclick = (e) => { onMailClick(e, app).catch((err) => console.error('[social] mail', err)); };
+    M.off = onHub(() => drawMail());
+    drawMail();
+    markNoticesSeen(app);
+  },
+  leave() {
+    M.root = null;
+    if (M.off) { M.off(); M.off = null; }
+  },
+};
+
+// ---------------------------------------------------------------------------
+// 채팅
+// ---------------------------------------------------------------------------
+
+const C = { root: null, app: null, off: null, peer: null, from: 'friends', busy: false, note: '' };
+
+/** Who can see a chat on this host, said under the field (the store's rules differ: inbox.js). */
+function chatNote() {
+  let fb = false;
+  try { fb = !!(window.claude && window.claude.firebase === true); } catch (err) { fb = false; }
+  return fb
+    ? `한 번에 ${TEXT_MAX}자까지 보낼 수 있어요. 메시지는 상대와 게임 관리자만 볼 수 있어요.`
+    : `한 번에 ${TEXT_MAX}자까지 보낼 수 있어요. 이 채팅은 게임에 참여한 다른 사람도 볼 수 있어요. 비밀은 적지 마세요.`;
+}
+
+function chatLogHTML(app) {
+  const msgs = threadWith(C.peer, app.save);
+  if (!msgs.length) return '<p class="so-none so-chat-empty">아직 메시지가 없어요. 먼저 인사를 건네 보세요.</p>';
+  let day = '';
+  return msgs.map((m) => {
+    const d = dayText(m.t);
+    const head = d !== day ? `<p class="so-chat-day">${esc(d)}</p>` : '';
+    day = d;
+    return `${head}<p class="so-msg${m.mine ? ' is-mine' : ''}"><span class="so-msg-b">${esc(m.text)}</span><small>${esc(timeText(m.t))}</small><span class="sr-only">${m.mine ? ' 내가 보냄' : ' 받음'}</span></p>`;
+  }).join('');
+}
+
+function chatHTML(app) {
+  const f = L.friendList(app.save).find((x) => x.id === C.peer);
+  if (!f) {
+    return `${headHTML('채팅', 'CHAT')}<section class="mt-sec"><p class="so-none" role="status">친구와만 채팅할 수 있어요.</p></section>`;
+  }
+  const name = f.name || '친구';
+  const online = hubState(app.save).ok;
+  return `${headHTML(name, 'CHAT')}
+    <section class="so-chat" aria-label="${esc(`${name}님과 채팅`)}">
+      <div class="so-chat-log" id="so-chat-log" role="log" aria-live="polite">${chatLogHTML(app)}</div>
+      <form class="so-chat-form" id="so-chat-form" novalidate>
+        <label class="sr-only" for="so-chat-in">메시지</label>
+        <input id="so-chat-in" class="trd-input" type="text" maxlength="${TEXT_MAX}" autocomplete="off" enterkeyhint="send" placeholder="${online ? '메시지를 적어 주세요' : '연결되면 보낼 수 있어요'}"${online ? '' : ' disabled'}>
+        <button type="submit" class="btn btn-primary" id="so-chat-go"${online ? '' : ' disabled'}>보내기</button>
+      </form>
+      <p class="so-note${C.note ? ' is-err' : ''}" id="so-chat-note" role="status">${esc(C.note || chatNote())}</p>
+    </section>`;
+}
+
+function scrollChat() {
+  const log = C.root && C.root.querySelector('#so-chat-log');
+  if (log) { try { log.scrollTop = log.scrollHeight; } catch (err) { /* ignore */ } }
+}
+
+function drawChat({ whole = false } = {}) {
+  if (!C.root || !C.root.isConnected) return;
+  const log = C.root.querySelector('#so-chat-log');
+  if (whole || !log) {
+    mount(C.root, 'so-chatv', chatHTML(C.app));
+  } else {
+    // new messages: only the log is redrawn, the field keeps what is being typed
+    log.innerHTML = chatLogHTML(C.app);
+    const note = C.root.querySelector('#so-chat-note');
+    if (note) { note.textContent = C.note || chatNote(); note.classList.toggle('is-err', !!C.note); }
+  }
+  scrollChat();
+}
+
+async function submitChat(app) {
+  if (C.busy) return;
+  const inp = C.root.querySelector('#so-chat-in');
+  if (!inp) return;
+  const text = inp.value;
+  if (!text.trim()) return;
+  C.busy = true;
+  const r = await sendChat(app, C.peer, text);
+  C.busy = false;
+  if (!C.root || !C.root.isConnected) return;
+  if (r.ok) {
+    C.note = '';
+    const cur = C.root.querySelector('#so-chat-in');
+    if (cur && cur.value === text) cur.value = '';
+  } else {
+    C.note = r.text;
+  }
+  drawChat();
+  const again = C.root.querySelector('#so-chat-in');
+  if (again) { try { again.focus(); } catch (err) { /* ignore */ } }
+}
+
+const chatView = {
+  id: 'chat',
+  render(root, params, app) {
+    C.root = root;
+    C.app = app;
+    C.peer = params && typeof params.uid === 'string' ? params.uid : null;
+    C.from = params && typeof params.from === 'string' ? params.from : 'friends';
+    C.note = '';
+    C.busy = false;
+    setViewing(C.peer);
+    root.onclick = (e) => {
+      const b = e.target && e.target.closest ? e.target.closest('[data-act="home"]') : null;
+      if (!b) return;
+      app.sfx('click');
+      if (C.from === 'profile') app.go('profile', { uid: C.peer, from: 'friends' });
+      else app.go(['mail', 'friends'].includes(C.from) ? C.from : 'friends');
+    };
+    root.addEventListener('submit', (e) => {
+      if (!e.target || e.target.id !== 'so-chat-form') return;
+      e.preventDefault();
+      submitChat(app).catch((err) => { console.error('[social] chat', err); C.busy = false; });
+    });
+    C.off = onHub(() => { drawChat(); if (C.peer) markThreadSeen(app, C.peer); });
+    drawChat({ whole: true });
+    if (C.peer) markThreadSeen(app, C.peer);
+    const inp = root.querySelector('#so-chat-in');
+    if (inp && !inp.disabled) { try { inp.focus({ preventScroll: true }); } catch (err) { /* ignore */ } }
+  },
+  leave() {
+    setViewing(null);
+    C.root = null;
+    if (C.off) { C.off(); C.off = null; }
   },
 };
 
@@ -17813,7 +18370,7 @@ function meChipHTML(app) {
   return `${avatarHTML(name)}<span class="lob-me-tx"><b>${esc(name || '이름 정하기')}</b><small>${esc(title || '내 프로필')}</small></span><span class="sr-only">내 프로필 열기</span>`;
 }
 
-return { avatarHTML, renameMe, profileView, friendsView, meChipHTML };
+return { avatarHTML, renameMe, profileView, friendsView, rankView, mailView, chatView, meChipHTML };
 });
 
 // ---- ./profile.js ----
@@ -17823,10 +18380,13 @@ __def("./profile.js", function () {
 // 계정 도감, 계정 거래소 매물 같은거), 즉 친추되게 하고 ... 거래소에도 계정 프로필 뜨게", 2026-12-20).
 //
 // What others see of an account is one document, `profiles/<account id>`, written by that account's own game:
-//   { v: 1, name, title, lv, tr, xi: { f, ids[7], st[7], r } | null, dex: { [cardId]: stars }, code, t }
+//   { v: 1, name, title, lv, tr, xi: { f, ids[7], st[7], r } | null, dex: { [cardId]: stars }, code, r, n, t }
 // name = the player's own name (logic.cleanName), title = their best 칭호, lv / tr = league and 트로피,
 // xi = the 베스트 XI (formation, the seven card ids, the stars each slot plays with, the team rating),
 // dex = every 도감 card with its stars, code = the friend code (friendCode(account id)), t = when written.
+// r (the 베스트 XI rating, 0 without one) and n (the number of 도감 cards) repeat what xi and dex say, as fields the
+// store can order by: the 플레이어 순위표 (the user's "플레이어 순위표 보는 버튼 만들기", 2026-12-20) asks for the top
+// accounts by tr, r or n and then ranks them by what readProfile makes of each document.
 // An account's open 판매 are not copied here: they are read from the market itself (trade.js salesOf).
 //
 // - Shared data is untrusted: readProfile keeps only what the game itself could have written (known card ids
@@ -17892,7 +18452,7 @@ function buildProfile(save, uid, now = Date.now()) {
   try { const g = leagueInfo(save); lv = g.lv; tr = g.trophies; } catch { /* the first league */ }
   let title = '';
   try { title = L.titleOf(save) || ''; } catch { title = ''; }
-  return { v: PROFILE_VERSION, name: L.profileName(save), title, lv, tr, xi, dex, code: friendCode(uid), t: Math.floor(Number(now) || 0) };
+  return { v: PROFILE_VERSION, name: L.profileName(save), title, lv, tr, xi, dex, code: friendCode(uid), r: xi ? xi.r : 0, n: Object.keys(dex).length, t: Math.floor(Number(now) || 0) };
 }
 
 const int = (x, lo, hi, d = lo) => {
@@ -18059,15 +18619,533 @@ function createProfiles(o = {}) {
     }
   }
 
+  /** The top accounts by 'tr' (트로피), 'r' (베스트 XI 평점) or 'n' (도감): { ok: true, profiles (ranked) } | { ok: false, reason }. */
+  const tops = new Map(); // field -> { list, at }
+  const RANK = { tr: (p) => p.trophies, r: (p) => (p.xi ? p.xi.rating : 0), n: (p) => p.dexCount };
+  async function top(field, { limit = 50, fresh = false } = {}) {
+    if (!Object.prototype.hasOwnProperty.call(RANK, field)) return { ok: false, reason: 'error' };
+    const hit = tops.get(field);
+    if (hit && !fresh && now() - hit.at < ttlMs) return { ok: true, profiles: hit.list };
+    const c = await handle();
+    if (!c) return { ok: false, reason: 'none' };
+    try {
+      const n = Math.max(1, Math.min(100, Math.floor(Number(limit)) || 50));
+      const snap = await withTimeout(() => c.db.collection(PROFILE_COLLECTION).orderBy(field, 'desc').limit(n).get(), timeoutMs);
+      const list = [];
+      for (const d of snap && Array.isArray(snap.docs) ? snap.docs : []) {
+        const p = readProfile(d.data(), String(d.id), cards);
+        if (p) { list.push(p); cache.set(p.uid, { p, at: now() }); }
+      }
+      const val = RANK[field];
+      list.sort((a, b) => val(b) - val(a) || b.trophies - a.trophies || (a.uid < b.uid ? -1 : 1));
+      tops.set(field, { list, at: now() });
+      return { ok: true, profiles: list };
+    } catch {
+      return hit ? { ok: true, profiles: hit.list, stale: true } : { ok: false, reason: 'error' };
+    }
+  }
+
   async function myId() {
     const c = await handle();
     return c ? c.uid : null;
   }
 
-  return { publish, get, getMany, findByCode, myId, peek: (uid) => (cache.has(uid) ? cache.get(uid).p : undefined) };
+  return { publish, get, getMany, findByCode, top, myId, peek: (uid) => (cache.has(uid) ? cache.get(uid).p : undefined) };
 }
 
 return { PROFILE_COLLECTION, PROFILE_VERSION, CODE_LEN, friendCode, cleanCode, buildProfile, readProfile, xiEnh, createProfiles };
+});
+
+// ---- ./inbox.js ----
+__def("./inbox.js", function () {
+'use strict';
+// inbox.js - 우편함: what other accounts send to an account (the user's "친추 요청 보낼수 있게" and "친구랑 채팅도 되게
+// 하고 그 채팅 알림이나 공지등을 여기 옆에 이메일 버튼 만들어서 전달되게", 2026-12-20).
+//
+// Every account has a box in the shared store, `inbox/<account id>/items/<item id>`. Anyone may drop an item
+// into a box; only its owner reads it (and deletes it). Items:
+//   { k: 'req', from, name, t }                friend request (name = the sender's name when it was sent)
+//   { k: 'acc', from, name, t }                "your request was accepted" (the sender then adds `from` too)
+//   { k: 'msg', from, peer, text, t }          a chat message; in the receiver's box peer = from, and the sender
+//                                              keeps a copy in their OWN box with peer = the receiver
+// A chat is therefore read from one's own box alone: the messages whose peer is that friend.
+//
+// - GitHub Pages: the Firestore Rules let a signed-in browser create an item only with `from` = its own id, and
+//   only the box's owner read, change or delete it (docs/02-systems/firebase.md): a chat is closed to the other
+//   players; the project's owner can read the store in the Firebase console.
+// - claude.ai: the platform's db rules cannot make a box others write to and only its owner reads ("read must
+//   not require a higher level than write"), so `inbox` is read interact / write interact: people with
+//   contributor access to the page could read a box with their own code, and `from` cannot be proved. The chat
+//   screen says who can see the messages on each host (social.js chatNote).
+// - Shared data is untrusted: readItem keeps what the game could have written (a known kind, clean ids, a
+//   cleaned name, one line of at most TEXT_MAX letters) and decides `mine` from the box's owner.
+// - The box is watched live (onSnapshot on the newest ITEMS_MAX); when it is full its owner's game deletes the
+//   oldest items.
+// No DOM. Nothing here throws to the caller.
+
+const { cleanName } = __req("./logic.js");
+
+const INBOX_COLLECTION = 'inbox';
+const ITEMS = 'items';
+const TEXT_MAX = 200;
+const ITEMS_MAX = 150;
+const KINDS = Object.freeze(['req', 'acc', 'msg']);
+const ID_RE = /^[A-Za-z0-9_\-.~:@+]{1,128}$/;
+const ITEM_ID_RE = /^[a-z0-9]{8,40}$/;
+const isObj = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
+
+/** One line of chat as the game keeps it: no control or invisible characters, at most TEXT_MAX letters. */
+function cleanText(x) {
+  if (typeof x !== 'string') return '';
+  let t = x;
+  try { t = t.normalize('NFC'); } catch { /* as typed */ }
+  t = t.replace(/[\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]/g, '').replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, ' ').replace(/\s+/g, ' ').trim();
+  return Array.from(t).slice(0, TEXT_MAX).join('').trim();
+}
+
+function newItemId(rng = Math.random) {
+  let s = '';
+  while (s.length < 20) s += Math.floor(rng() * 36 ** 6).toString(36).padStart(6, '0');
+  return s.slice(0, 20);
+}
+
+/** An item's body, or null when it would not be a valid one. */
+function buildItem(kind, { from, name = '', peer = '', text = '', t = Date.now() } = {}) {
+  if (!KINDS.includes(kind) || typeof from !== 'string' || !ID_RE.test(from)) return null;
+  const at = Math.floor(Number(t) || 0);
+  if (kind === 'msg') {
+    const body = cleanText(text);
+    if (!body || typeof peer !== 'string' || !ID_RE.test(peer)) return null;
+    return { k: 'msg', from, peer, text: body, t: at };
+  }
+  return { k: kind, from, name: cleanName(name), t: at };
+}
+
+/**
+ * An item of `owner`'s box as the game shows it, or null:
+ * { id, k, from, name, peer, text, t, mine }. mine = the owner's own copy of a message they sent.
+ */
+function readItem(raw, id, owner) {
+  try {
+    if (!isObj(raw) || typeof id !== 'string' || !ITEM_ID_RE.test(id) || !KINDS.includes(raw.k)) return null;
+    if (typeof raw.from !== 'string' || !ID_RE.test(raw.from)) return null;
+    const t = Math.floor(Number(raw.t));
+    if (!Number.isFinite(t) || t <= 0) return null;
+    if (raw.k === 'msg') {
+      const text = cleanText(raw.text);
+      if (!text) return null;
+      const mine = raw.from === owner;
+      // somebody else's message is a message FROM them, whatever its peer field claims
+      const peer = mine ? raw.peer : raw.from;
+      if (typeof peer !== 'string' || !ID_RE.test(peer) || peer === owner) return null;
+      return { id, k: 'msg', from: raw.from, name: '', peer, text, t, mine };
+    }
+    if (raw.from === owner) return null;
+    return { id, k: raw.k, from: raw.from, name: cleanName(raw.name), peer: raw.from, text: '', t, mine: false };
+  } catch {
+    return null;
+  }
+}
+
+function withTimeout(make, ms) {
+  return new Promise((resolve, reject) => {
+    const t = setTimeout(() => reject(new Error('timeout')), ms);
+    Promise.resolve().then(make).then((v) => { clearTimeout(t); resolve(v); }, (e) => { clearTimeout(t); reject(e); });
+  });
+}
+
+/**
+ * The boxes of the shared store. o = { cloud: () => Promise<{ db, uid, canWrite } | null>, now?, rng?, timeoutMs? }.
+ *   watch(cb)                      cb({ ok, uid, items (oldest first), full }) on every change; returns stop()
+ *   send(to, kind, { name, text }) -> { ok: true, item } | { ok: false, reason: 'none' | 'readonly' | 'bad' | 'error' }
+ *                                  a 'msg' also leaves the sender's own copy (item = that copy)
+ *   remove(ids)                    deletes items of my own box; resolves how many went
+ *   myId()
+ */
+function createInbox(o = {}) {
+  const now = typeof o.now === 'function' ? o.now : () => Date.now();
+  const rng = typeof o.rng === 'function' ? o.rng : Math.random;
+  const timeoutMs = Number(o.timeoutMs) > 0 ? Number(o.timeoutMs) : 8000;
+
+  async function handle() {
+    try {
+      const c = await o.cloud();
+      return c && c.db && typeof c.db.doc === 'function' && typeof c.db.collection === 'function' && typeof c.uid === 'string' && ID_RE.test(c.uid) ? c : null;
+    } catch {
+      return null;
+    }
+  }
+  const path = (uid, id) => `${INBOX_COLLECTION}/${uid}/${ITEMS}/${id}`;
+
+  function watch(cb) {
+    let stopped = false;
+    let off = null;
+    const tell = (x) => { if (!stopped) { try { cb(x); } catch (e) { console.error('[inbox]', e); } } };
+    (async () => {
+      const c = await handle();
+      if (stopped) return;
+      if (!c) { tell({ ok: false, uid: null, items: [], full: false }); return; }
+      try {
+        const q = c.db.collection(`${INBOX_COLLECTION}/${c.uid}/${ITEMS}`).orderBy('t', 'desc').limit(ITEMS_MAX);
+        const un = q.onSnapshot((snap) => {
+          const docs = snap && Array.isArray(snap.docs) ? snap.docs : [];
+          const items = [];
+          for (const d of docs) {
+            let it = null;
+            try { it = readItem(d.data(), String(d.id), c.uid); } catch { it = null; }
+            if (it) items.push(it);
+          }
+          items.sort((a, b) => a.t - b.t || (a.id < b.id ? -1 : 1));
+          tell({ ok: true, uid: c.uid, items, full: docs.length >= ITEMS_MAX });
+        }, () => tell({ ok: false, uid: c.uid, items: [], full: false }));
+        if (stopped) { try { if (typeof un === 'function') un(); } catch { /* ignore */ } } else off = un;
+      } catch {
+        tell({ ok: false, uid: c.uid, items: [], full: false });
+      }
+    })();
+    return () => {
+      stopped = true;
+      try { if (typeof off === 'function') off(); } catch { /* ignore */ }
+    };
+  }
+
+  async function send(to, kind, { name = '', text = '' } = {}) {
+    const c = await handle();
+    if (!c) return { ok: false, reason: 'none' };
+    if (c.canWrite === false) return { ok: false, reason: 'readonly' };
+    if (typeof to !== 'string' || !ID_RE.test(to) || to === c.uid) return { ok: false, reason: 'bad' };
+    const t = now();
+    const theirs = buildItem(kind, { from: c.uid, name, peer: c.uid, text, t });
+    if (!theirs) return { ok: false, reason: 'bad' };
+    const id = newItemId(rng);
+    try {
+      await withTimeout(() => c.db.doc(path(to, id)).set(theirs), timeoutMs);
+    } catch {
+      return { ok: false, reason: 'error' };
+    }
+    if (kind !== 'msg') return { ok: true, item: readItem(theirs, id, to) };
+    // my own copy (the chat is read from my own box); a copy that fails does not unsend the message
+    const mineBody = buildItem('msg', { from: c.uid, peer: to, text, t });
+    const mineId = newItemId(rng);
+    try { await withTimeout(() => c.db.doc(path(c.uid, mineId)).set(mineBody), timeoutMs); } catch { /* shown from memory by the caller */ }
+    return { ok: true, item: readItem(mineBody, mineId, c.uid) };
+  }
+
+  async function remove(ids) {
+    const c = await handle();
+    if (!c || c.canWrite === false) return 0;
+    let n = 0;
+    for (const id of (Array.isArray(ids) ? ids : [ids]).slice(0, 60)) {
+      if (typeof id !== 'string' || !ITEM_ID_RE.test(id)) continue;
+      try { await withTimeout(() => c.db.doc(path(c.uid, id)).delete(), timeoutMs); n += 1; } catch { /* stays */ }
+    }
+    return n;
+  }
+
+  async function myId() {
+    const c = await handle();
+    return c ? c.uid : null;
+  }
+
+  return { watch, send, remove, myId };
+}
+
+return { INBOX_COLLECTION, ITEMS, TEXT_MAX, ITEMS_MAX, KINDS, cleanText, newItemId, buildItem, readItem, createInbox };
+});
+
+// ---- ./hub.js ----
+__def("./hub.js", function () {
+'use strict';
+// hub.js - the live state of the 우편함 for the whole game: friend requests, chats with friends, 공지, and what is
+// unread (the user's "친추 요청 보낼수 있게", "친구랑 채팅도 되게 하고 그 채팅 알림이나 공지등을 ... 이메일 버튼 만들어서
+// 전달되게", 2026-12-20). app.js starts it once; the lobby's mail button, the 우편함, the chat and the profile read it.
+//
+// - It watches my own box (inbox.js) and keeps the newest snapshot. Everything shown is derived from it and the
+//   save: requests (from accounts that are not friends yet, one per sender), threads (messages whose peer is a
+//   friend), 공지 (notices.js, read marks in the save).
+// - A friendship is made by a request and its answer:
+//     A sends 'req' to B (and notes it: logic.noteRequestSent) -> B accepts: B adds A and sends 'acc' to A ->
+//     A's game sees the 'acc' for a request it sent and adds B. An 'acc' nobody asked for is dropped.
+//     Two requests that cross (each asked the other) make both friends at once.
+//   Removing a friend is local: the other keeps me until they remove me; their messages are no longer shown.
+// - Chat is between friends only, one line of at most inbox.TEXT_MAX letters.
+// No DOM of its own: it tells the app (toast, lobby refresh) and its subscribers.
+
+const L = __req("./logic.js");
+const { createInbox, cleanText } = __req("./inbox.js");
+const { NOTICES } = __req("./notices.js");
+
+const H = {
+  app: null, inbox: null, stop: null,
+  ok: false, uid: null, items: [], full: false,
+  first: true, known: new Set(), handled: new Set(), local: [],
+  subs: new Set(), viewing: null, lastSend: 0,
+};
+
+const REASONS = {
+  none: '연결된 곳에서만 쓸 수 있어요',
+  readonly: '이 게임 링크에 쓰기 권한이 있어야 보낼 수 있어요',
+  bad: '보낼 수 없는 내용이에요',
+  error: '보내지 못했어요. 잠시 후 다시 해 보세요',
+};
+const why = (r) => REASONS[r] || REASONS.error;
+
+function tell() {
+  for (const fn of Array.from(H.subs)) { try { fn(); } catch (err) { console.error('[hub]', err); } }
+  try { if (H.app && typeof H.app.refreshLobby === 'function') H.app.refreshLobby(); } catch (err) { /* ignore */ }
+}
+
+/** Subscribes to changes; returns the unsubscribe. */
+function onHub(fn) {
+  H.subs.add(fn);
+  return () => { H.subs.delete(fn); };
+}
+
+/** The chat the player is looking at (no toast for its messages); null when none. */
+function setViewing(peer) {
+  H.viewing = peer || null;
+}
+
+const friendName = (save, id) => { const f = L.friendList(save).find((x) => x.id === id); return (f && f.name) || '친구'; };
+
+/**
+ * What the 우편함 shows now: { ok, uid, requests: [{ from, name, t, ids }], threads: [{ peer, name, msgs, last, unread }]
+ * (newest first), notices: [{ id, t, title, text, seen }], unread: { requests, chats, notices, total } }.
+ */
+function hubState(save = H.app ? H.app.save : null) {
+  const out = { ok: H.ok, uid: H.uid, requests: [], threads: [], notices: [], unread: { requests: 0, chats: 0, notices: 0, total: 0 } };
+  if (!save) return out;
+  const byFrom = new Map();
+  const byPeer = new Map();
+  const seenIds = new Set();
+  for (const it of [...H.items, ...H.local]) {
+    if (seenIds.has(it.id)) continue;
+    seenIds.add(it.id);
+    if (it.k === 'req') {
+      if (L.isFriend(save, it.from)) continue;
+      const cur = byFrom.get(it.from);
+      if (cur) { cur.ids.push(it.id); if (it.t > cur.t) { cur.t = it.t; cur.name = it.name || cur.name; } } else byFrom.set(it.from, { from: it.from, name: it.name, t: it.t, ids: [it.id] });
+    } else if (it.k === 'msg') {
+      if (!L.isFriend(save, it.peer)) continue;
+      if (!byPeer.has(it.peer)) byPeer.set(it.peer, []);
+      byPeer.get(it.peer).push(it);
+    }
+  }
+  out.requests = Array.from(byFrom.values()).sort((a, b) => b.t - a.t);
+  for (const [peer, msgs] of byPeer) {
+    msgs.sort((a, b) => a.t - b.t || (a.id < b.id ? -1 : 1));
+    const seen = L.chatSeenAt(save, peer);
+    const unread = msgs.filter((m) => !m.mine && m.t > seen).length;
+    out.threads.push({ peer, name: friendName(save, peer), msgs, last: msgs[msgs.length - 1], unread });
+    out.unread.chats += unread;
+  }
+  out.threads.sort((a, b) => b.last.t - a.last.t);
+  out.notices = NOTICES.map((n) => ({ ...n, seen: L.isNoticeSeen(save, n.id) })).sort((a, b) => b.t - a.t);
+  out.unread.requests = out.requests.length;
+  out.unread.notices = out.notices.filter((n) => !n.seen).length;
+  out.unread.total = out.unread.requests + out.unread.chats + out.unread.notices;
+  return out;
+}
+
+/** The messages with one friend, oldest first (empty when not a friend). */
+function threadWith(peer, save = H.app ? H.app.save : null) {
+  const t = hubState(save).threads.find((x) => x.peer === peer);
+  return t ? t.msgs : [];
+}
+
+/** Whether `uid` has a request waiting in my box. */
+function hasRequestFrom(uid) {
+  return hubState().requests.some((r) => r.from === uid);
+}
+
+async function process(app, snap) {
+  const save = app.save;
+  const drop = [];
+  let changed = false;
+  for (const it of snap.items) {
+    if (H.handled.has(it.id)) continue;
+    if (it.k === 'acc') {
+      H.handled.add(it.id);
+      drop.push(it.id);
+      if (L.isRequested(save, it.from)) {
+        const r = L.addFriend(save, it.from, it.name, Date.now(), snap.uid);
+        if (r.ok) { changed = true; app.toast(`${it.name || '상대'}님이 친구 요청을 수락했어요`, { kind: 'good', icon: 'check' }); } else L.clearRequest(save, it.from);
+      }
+    } else if (it.k === 'req') {
+      if (L.isFriend(save, it.from)) {
+        // they ask for what I already have (an older one-way friend): tell them yes
+        H.handled.add(it.id);
+        drop.push(it.id);
+        H.inbox.send(it.from, 'acc', { name: L.profileName(save) }).catch(() => {});
+      } else if (L.isRequested(save, it.from)) {
+        // the two requests crossed: both wanted it
+        H.handled.add(it.id);
+        drop.push(it.id);
+        const r = L.addFriend(save, it.from, it.name, Date.now(), snap.uid);
+        if (r.ok) {
+          changed = true;
+          H.inbox.send(it.from, 'acc', { name: L.profileName(save) }).catch(() => {});
+          app.toast(`${it.name || '상대'}님과 친구가 됐어요`, { kind: 'good', icon: 'check' });
+        }
+      }
+    }
+  }
+  // news of this snapshot (not the first one after the game opened)
+  if (!H.first) {
+    for (const it of snap.items) {
+      if (H.known.has(it.id)) continue;
+      if (it.k === 'msg' && !it.mine && L.isFriend(save, it.peer) && H.viewing !== it.peer && it.t > L.chatSeenAt(save, it.peer)) {
+        app.toast(`${friendName(save, it.peer)}: ${Array.from(it.text).slice(0, 40).join('')}`, { kind: 'info', icon: 'info' });
+        try { app.sfx('tick'); } catch (err) { /* ignore */ }
+      } else if (it.k === 'req' && !L.isFriend(save, it.from) && !L.isRequested(save, it.from)) {
+        app.toast(`${it.name || '누군가'}님이 친구 요청을 보냈어요`, { kind: 'info', icon: 'info' });
+      }
+    }
+  }
+  H.known = new Set(snap.items.map((it) => it.id));
+  H.first = false;
+  if (changed) app.commit();
+  // a full box: the oldest items go (messages first read, requests answered or not)
+  if (snap.full) for (const it of snap.items.slice(0, 40)) if (!drop.includes(it.id)) drop.push(it.id);
+  if (drop.length) H.inbox.remove(drop).catch(() => {});
+}
+
+/** Starts watching my box (once per page). */
+function startHub(app) {
+  if (H.app) return;
+  H.app = app;
+  H.inbox = createInbox({ cloud: () => app.store.cloud() });
+  const watch = () => {
+    H.stop = H.inbox.watch((snap) => {
+      H.ok = !!snap.ok;
+      H.uid = snap.uid || H.uid;
+      if (snap.ok) {
+        H.items = snap.items;
+        H.full = !!snap.full;
+        const have = new Set(snap.items.map((it) => it.id));
+        H.local = H.local.filter((it) => !have.has(it.id));
+        process(app, snap).catch((err) => console.error('[hub]', err)).then(tell);
+      } else {
+        tell();
+        // no store yet (a slow start, a refused rule): ask again in a while
+        try { if (H.stop) H.stop(); } catch (err) { /* ignore */ }
+        H.stop = null;
+        setTimeout(() => { if (!H.stop) watch(); }, 60000);
+      }
+    });
+  };
+  watch();
+}
+
+/** Sends a friend request to an account: { ok, text } (text = what to tell the player). */
+async function sendFriendRequest(app, target) {
+  const save = app.save;
+  const uid = target && target.uid;
+  const name = (target && target.name) || '상대';
+  const me = H.uid || (H.inbox ? await H.inbox.myId() : null);
+  if (!me) return { ok: false, text: REASONS.none };
+  if (uid === me) return { ok: false, text: '내 계정에는 요청을 보낼 수 없어요' };
+  if (L.isFriend(save, uid)) return { ok: false, text: '이미 친구예요' };
+  if (L.isRequested(save, uid)) return { ok: false, text: '이미 요청을 보냈어요' };
+  if (hasRequestFrom(uid)) return acceptRequest(app, uid);
+  const can = L.noteRequestSent(JSON.parse(JSON.stringify({ social: save.social })), uid, Date.now(), me);
+  if (!can.ok) return { ok: false, text: can.reason };
+  const r = await H.inbox.send(uid, 'req', { name: L.profileName(save) });
+  if (!r.ok) return { ok: false, text: why(r.reason) };
+  L.noteRequestSent(save, uid, Date.now(), me);
+  app.commit();
+  tell();
+  return { ok: true, text: `${name}님에게 친구 요청을 보냈어요` };
+}
+
+/** Accepts the request of `from`: both become friends. */
+async function acceptRequest(app, from) {
+  const save = app.save;
+  const req = hubState(save).requests.find((r) => r.from === from);
+  if (!req) return { ok: false, text: '요청을 찾지 못했어요' };
+  const r = L.addFriend(save, from, req.name, Date.now(), H.uid || '');
+  if (!r.ok) return { ok: false, text: r.reason };
+  app.commit();
+  req.ids.forEach((id) => H.handled.add(id));
+  H.items = H.items.filter((it) => !req.ids.includes(it.id));
+  tell();
+  const sent = await H.inbox.send(from, 'acc', { name: L.profileName(save) });
+  H.inbox.remove(req.ids).catch(() => {});
+  return { ok: true, text: sent.ok ? `${req.name || '상대'}님과 친구가 됐어요` : `${req.name || '상대'}님을 친구로 추가했어요. 상대에게는 아직 알리지 못했어요` };
+}
+
+/** Declines (deletes) the request of `from`; nobody is told. */
+async function declineRequest(app, from) {
+  const req = hubState(app.save).requests.find((r) => r.from === from);
+  if (!req) return { ok: false, text: '요청을 찾지 못했어요' };
+  req.ids.forEach((id) => H.handled.add(id));
+  H.items = H.items.filter((it) => !req.ids.includes(it.id));
+  tell();
+  await H.inbox.remove(req.ids).catch(() => 0);
+  return { ok: true, text: '요청을 지웠어요' };
+}
+
+/** Sends one chat line to a friend: { ok, text } (text = why not). */
+async function sendChat(app, peer, text) {
+  const body = cleanText(text);
+  if (!body) return { ok: false, text: '보낼 말을 적어 주세요' };
+  if (!L.isFriend(app.save, peer)) return { ok: false, text: '친구에게만 보낼 수 있어요' };
+  const now = Date.now();
+  if (now - H.lastSend < 400) return { ok: false, text: '조금 천천히 보내 주세요' };
+  H.lastSend = now;
+  const r = await H.inbox.send(peer, 'msg', { text: body });
+  if (!r.ok) return { ok: false, text: why(r.reason) };
+  if (r.item && !H.items.some((it) => it.id === r.item.id)) H.local.push(r.item);
+  tell();
+  return { ok: true, text: '' };
+}
+
+/** Marks a friend's messages read (the chat is open); true when something changed. */
+function markThreadSeen(app, peer) {
+  const msgs = threadWith(peer, app.save).filter((m) => !m.mine);
+  if (!msgs.length) return false;
+  if (!L.markChatSeen(app.save, peer, msgs[msgs.length - 1].t)) return false;
+  app.commit();
+  tell();
+  return true;
+}
+
+/** Marks every 공지 opened (the 우편함 was looked at). */
+function markNoticesSeen(app) {
+  if (!L.markNoticesSeen(app.save, NOTICES.map((n) => n.id))) return false;
+  app.commit();
+  tell();
+  return true;
+}
+
+/** For tests: forget everything. */
+function resetHub() {
+  try { if (H.stop) H.stop(); } catch (err) { /* ignore */ }
+  Object.assign(H, { app: null, inbox: null, stop: null, ok: false, uid: null, items: [], full: false, first: true, known: new Set(), handled: new Set(), local: [], viewing: null, lastSend: 0 });
+  H.subs.clear();
+}
+
+return { onHub, setViewing, hubState, threadWith, hasRequestFrom, startHub, sendFriendRequest, acceptRequest, declineRequest, sendChat, markThreadSeen, markNoticesSeen, resetHub };
+});
+
+// ---- ./notices.js ----
+__def("./notices.js", function () {
+'use strict';
+// notices.js - 공지: what the game's owner tells every player (the user's "공지등을 ... 전달되게", 2026-12-20).
+// They arrive in everyone's 우편함 with the game itself: add an entry here (newest first) and ship it; an open
+// game picks it up with its next automatic update (update.js). id: lower-case letters, digits and "-", never
+// reused; t: when it was posted (ms); title and text: plain words, shown escaped.
+
+const NOTICES = Object.freeze([
+  Object.freeze({
+    id: 'n-20261220-mailbox',
+    t: Date.UTC(2026, 11, 20, 3, 0, 0),
+    title: '우편함과 친구 채팅이 생겼어요',
+    text: '친구 요청과 채팅 알림, 공지가 우편함으로 와요. 로비 왼쪽 위 계정 표시에서 이름을 정하고, 순위표나 거래소에서 다른 계정을 눌러 친구 요청을 보내 보세요.',
+  }),
+]);
+
+return { NOTICES };
 });
 
 // ---- ./presence.js ----
@@ -18382,9 +19460,112 @@ __def("./version.js", function () {
 'use strict';
 // version.js - written by tools/stamp-version.mjs; do not edit by hand. The version of the files in game/
 // (update.js compares it with version.json on the server).
-const VERSION = 'd5b6424410b6';
+const VERSION = '844a5a5712ea';
 
 return { VERSION };
+});
+
+// ---- ./bgm.js ----
+__def("./bgm.js", function () {
+'use strict';
+// bgm.js - 배경음 (the user's "이거 노래 배경음으로 나오게", 2026-12-20).
+//
+// The game plays the file `bgm.mp3` that lies beside it, on a loop, quietly under the effects. The song itself is
+// not part of the game's code: the owner puts their own file into game/ (Claude cannot hear a recording, so it
+// does not put one on a public page, and a song somebody else made may not be the owner's to publish). Without
+// the file there is no music and nothing else changes.
+// - Browsers start sound only after the player has touched the page: the first press or key starts it.
+// - 설정 > 배경음 turns it off and on (save.settings.music); a hidden tab pauses it.
+// - A file that is not there (or cannot be played) is asked for once per page and then left alone.
+// No DOM of its own beyond the Audio element.
+
+const BGM_FILE = 'bgm.mp3';
+const BGM_VOLUME = 0.3;
+
+/**
+ * o = { win, wanted: () => boolean, src?, volume? }.
+ * Returns { state(): 'idle' | 'playing' | 'paused' | 'none', sync(), stop() }; sync() makes the sound follow
+ * wanted() and the tab's visibility (call it after a setting changed).
+ */
+function startBgm(o = {}) {
+  const win = o.win || null;
+  const wanted = typeof o.wanted === 'function' ? o.wanted : () => true;
+  const src = typeof o.src === 'string' ? o.src : BGM_FILE;
+  let audio = null;
+  let state = 'idle';
+  let touched = false;
+  let stopped = false;
+  const usable = () => { try { return !!win && typeof win.Audio === 'function' && /^https?:$/.test(win.location.protocol); } catch { return false; } };
+  const hidden = () => { try { return win.document.visibilityState === 'hidden'; } catch { return false; } };
+
+  function make() {
+    if (audio || state === 'none') return audio;
+    try {
+      audio = new win.Audio();
+      audio.loop = true;
+      audio.preload = 'none';
+      audio.volume = Math.min(1, Math.max(0, Number(o.volume) >= 0 ? Number(o.volume) : BGM_VOLUME));
+      audio.addEventListener('error', () => { state = 'none'; });
+      audio.addEventListener('playing', () => { if (state !== 'none') state = 'playing'; });
+      audio.addEventListener('pause', () => { if (state === 'playing') state = 'paused'; });
+      audio.src = src;
+    } catch {
+      audio = null;
+      state = 'none';
+    }
+    return audio;
+  }
+
+  function sync() {
+    if (stopped || !usable() || state === 'none') return;
+    const on = touched && !!wanted() && !hidden();
+    if (!on) {
+      try { if (audio && !audio.paused) audio.pause(); } catch { /* ignore */ }
+      if (state === 'playing') state = 'paused';
+      return;
+    }
+    const a = make();
+    if (!a || !a.paused) return;
+    try {
+      const p = a.play();
+      if (p && typeof p.catch === 'function') {
+        p.catch((e) => {
+          // NotAllowedError: the browser wants another gesture (asked again at the next one); anything else: no file
+          const name = e && e.name ? String(e.name) : '';
+          if (name !== 'NotAllowedError' && name !== 'AbortError') state = 'none';
+        });
+      }
+    } catch {
+      state = 'none';
+    }
+  }
+
+  const onGesture = () => { touched = true; sync(); };
+  const onVisible = () => sync();
+  try {
+    if (usable()) {
+      win.document.addEventListener('pointerdown', onGesture, true);
+      win.document.addEventListener('keydown', onGesture, true);
+      win.document.addEventListener('visibilitychange', onVisible);
+    }
+  } catch { /* no sound */ }
+
+  return {
+    state: () => state,
+    sync,
+    stop() {
+      stopped = true;
+      try { if (audio) audio.pause(); } catch { /* ignore */ }
+      try {
+        win.document.removeEventListener('pointerdown', onGesture, true);
+        win.document.removeEventListener('keydown', onGesture, true);
+        win.document.removeEventListener('visibilitychange', onVisible);
+      } catch { /* ignore */ }
+    },
+  };
+}
+
+return { BGM_FILE, BGM_VOLUME, startBgm };
 });
 
 // ---- ./cloud-firebase.js ----
@@ -18402,8 +19583,8 @@ __def("./cloud-firebase.js", function () {
 //   doc(path)        get() set() update() delete() acquire({ holder, ttlMs, data }) onSnapshot()
 //   collection(path) where() orderBy() limit() get() onSnapshot() count() doc(id)
 //
-// - Only the collections in ALLOWED exist here (market, presence, and profiles: the accounts' profile
-//   documents, profile.js); every other path is refused, so the save
+// - Only the collections in ALLOWED exist here (market, presence, profiles: the accounts' profile documents,
+//   profile.js, and inbox: `inbox/<account>/items/<id>`, the 우편함 of inbox.js); every other path is refused, so the save
 //   itself stays in this browser's localStorage (store.js: "any failure: stay local").
 // - A lease (acquire) is a document of its own beside the collection (`market_leases/<id>`), taken in a
 //   Firestore transaction: set-if-not-busy, the same holder renews, ttl clamped to 1..600 s, `data` merged into
@@ -18422,7 +19603,7 @@ __def("./cloud-firebase.js", function () {
 
 
 const FIREBASE_SDK_VERSION = '13.5.1';
-const ALLOWED = Object.freeze(['market', 'presence', 'profiles']);
+const ALLOWED = Object.freeze(['market', 'presence', 'profiles', 'inbox']);
 const LEASE_SUFFIX = '_leases';
 const CLOCK_COLLECTION = 'clocks';
 

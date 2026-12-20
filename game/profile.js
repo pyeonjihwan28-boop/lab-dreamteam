@@ -2,10 +2,13 @@
 // 계정 도감, 계정 거래소 매물 같은거), 즉 친추되게 하고 ... 거래소에도 계정 프로필 뜨게", 2026-12-20).
 //
 // What others see of an account is one document, `profiles/<account id>`, written by that account's own game:
-//   { v: 1, name, title, lv, tr, xi: { f, ids[7], st[7], r } | null, dex: { [cardId]: stars }, code, t }
+//   { v: 1, name, title, lv, tr, xi: { f, ids[7], st[7], r } | null, dex: { [cardId]: stars }, code, r, n, t }
 // name = the player's own name (logic.cleanName), title = their best 칭호, lv / tr = league and 트로피,
 // xi = the 베스트 XI (formation, the seven card ids, the stars each slot plays with, the team rating),
 // dex = every 도감 card with its stars, code = the friend code (friendCode(account id)), t = when written.
+// r (the 베스트 XI rating, 0 without one) and n (the number of 도감 cards) repeat what xi and dex say, as fields the
+// store can order by: the 플레이어 순위표 (the user's "플레이어 순위표 보는 버튼 만들기", 2026-12-20) asks for the top
+// accounts by tr, r or n and then ranks them by what readProfile makes of each document.
 // An account's open 판매 are not copied here: they are read from the market itself (trade.js salesOf).
 //
 // - Shared data is untrusted: readProfile keeps only what the game itself could have written (known card ids
@@ -71,7 +74,7 @@ export function buildProfile(save, uid, now = Date.now()) {
   try { const g = leagueInfo(save); lv = g.lv; tr = g.trophies; } catch { /* the first league */ }
   let title = '';
   try { title = L.titleOf(save) || ''; } catch { title = ''; }
-  return { v: PROFILE_VERSION, name: L.profileName(save), title, lv, tr, xi, dex, code: friendCode(uid), t: Math.floor(Number(now) || 0) };
+  return { v: PROFILE_VERSION, name: L.profileName(save), title, lv, tr, xi, dex, code: friendCode(uid), r: xi ? xi.r : 0, n: Object.keys(dex).length, t: Math.floor(Number(now) || 0) };
 }
 
 const int = (x, lo, hi, d = lo) => {
@@ -238,10 +241,36 @@ export function createProfiles(o = {}) {
     }
   }
 
+  /** The top accounts by 'tr' (트로피), 'r' (베스트 XI 평점) or 'n' (도감): { ok: true, profiles (ranked) } | { ok: false, reason }. */
+  const tops = new Map(); // field -> { list, at }
+  const RANK = { tr: (p) => p.trophies, r: (p) => (p.xi ? p.xi.rating : 0), n: (p) => p.dexCount };
+  async function top(field, { limit = 50, fresh = false } = {}) {
+    if (!Object.prototype.hasOwnProperty.call(RANK, field)) return { ok: false, reason: 'error' };
+    const hit = tops.get(field);
+    if (hit && !fresh && now() - hit.at < ttlMs) return { ok: true, profiles: hit.list };
+    const c = await handle();
+    if (!c) return { ok: false, reason: 'none' };
+    try {
+      const n = Math.max(1, Math.min(100, Math.floor(Number(limit)) || 50));
+      const snap = await withTimeout(() => c.db.collection(PROFILE_COLLECTION).orderBy(field, 'desc').limit(n).get(), timeoutMs);
+      const list = [];
+      for (const d of snap && Array.isArray(snap.docs) ? snap.docs : []) {
+        const p = readProfile(d.data(), String(d.id), cards);
+        if (p) { list.push(p); cache.set(p.uid, { p, at: now() }); }
+      }
+      const val = RANK[field];
+      list.sort((a, b) => val(b) - val(a) || b.trophies - a.trophies || (a.uid < b.uid ? -1 : 1));
+      tops.set(field, { list, at: now() });
+      return { ok: true, profiles: list };
+    } catch {
+      return hit ? { ok: true, profiles: hit.list, stale: true } : { ok: false, reason: 'error' };
+    }
+  }
+
   async function myId() {
     const c = await handle();
     return c ? c.uid : null;
   }
 
-  return { publish, get, getMany, findByCode, myId, peek: (uid) => (cache.has(uid) ? cache.get(uid).p : undefined) };
+  return { publish, get, getMany, findByCode, top, myId, peek: (uid) => (cache.has(uid) ? cache.get(uid).p : undefined) };
 }

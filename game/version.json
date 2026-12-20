@@ -1,9 +1,10 @@
 {
- "v": "d5b6424410b6",
+ "v": "844a5a5712ea",
  "files": [
   "app.js",
   "art.js",
   "base.css",
+  "bgm.js",
   "cloud-firebase.js",
   "components.css",
   "components.js",
@@ -13,6 +14,8 @@
   "firebase-config.js",
   "fx.css",
   "hero.webp",
+  "hub.js",
+  "inbox.js",
   "index.html",
   "league-data.js",
   "league.js",
@@ -21,6 +24,7 @@
   "logic.js",
   "meta.css",
   "meta.js",
+  "notices.js",
   "presence.js",
   "profile.js",
   "select-menu.js",

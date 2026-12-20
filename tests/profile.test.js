@@ -59,7 +59,37 @@ test('friends: added once, newest first, up to FRIENDS_MAX, never myself; remove
   assert.equal(L.friendList(s).length, L.FRIENDS_MAX);
   // junk in a stored save: dropped, never thrown
   const junk = L.migrate({ ...JSON.parse(JSON.stringify(L.newSave())), social: { name: 7, friends: [null, { id: 'ok-1', name: 'x'.repeat(99), at: 'q' }, { id: 'ok-1' }, { id: '<x>' }, 'z'] } });
-  assert.deepEqual(junk.social, { name: '', friends: [{ id: 'ok-1', name: 'x'.repeat(L.NAME_MAX), at: 0 }] });
+  assert.deepEqual(junk.social, { name: '', friends: [{ id: 'ok-1', name: 'x'.repeat(L.NAME_MAX), at: 0 }], sent: [], chatSeen: {}, noticeSeen: [] });
+});
+
+test('requests, read marks: a request is noted once and answered by becoming friends; read times only move forward', () => {
+  const s = L.newSave();
+  assert.deepEqual(L.noteRequestSent(s, 'u-a', 10, 'me'), { ok: true });
+  assert.equal(L.noteRequestSent(s, 'u-a', 11).reason, '이미 요청을 보냈어요');
+  assert.equal(L.noteRequestSent(s, 'me', 11, 'me').reason, '내 계정에는 요청을 보낼 수 없어요');
+  assert.equal(L.isRequested(s, 'u-a'), true);
+  assert.deepEqual(L.addFriend(s, 'u-a', '가', 20), { ok: true });
+  assert.equal(L.isRequested(s, 'u-a'), false, 'becoming friends answers the request');
+  assert.equal(L.noteRequestSent(s, 'u-a').reason, '이미 친구예요');
+  L.noteRequestSent(s, 'u-b', 30);
+  assert.equal(L.clearRequest(s, 'u-b'), true);
+  assert.equal(L.clearRequest(s, 'u-b'), false);
+  // chat read marks: friends only, forward only, dropped with the friend
+  assert.equal(L.markChatSeen(s, 'stranger', 99), false);
+  assert.equal(L.markChatSeen(s, 'u-a', 100), true);
+  assert.equal(L.markChatSeen(s, 'u-a', 50), false);
+  assert.equal(L.chatSeenAt(s, 'u-a'), 100);
+  // 공지
+  assert.equal(L.markNoticesSeen(s, ['n-1', 'n-1', 'BAD ID', 5]), true);
+  assert.equal(L.markNoticesSeen(s, ['n-1']), false);
+  assert.equal(L.isNoticeSeen(s, 'n-1'), true);
+  const again = L.migrate(JSON.parse(JSON.stringify(s)));
+  assert.deepEqual(again.social, s.social, 'kept through a reload');
+  L.removeFriend(s, 'u-a');
+  assert.equal(L.chatSeenAt(s, 'u-a'), 0);
+  // junk
+  const junk = L.migrate({ ...JSON.parse(JSON.stringify(L.newSave())), social: { friends: [{ id: 'f-1' }], sent: [{ id: 'f-1' }, { id: 's-1', at: 5 }, { id: 's-1' }, 3], chatSeen: { 'f-1': 7, nobody: 9, 'f-x': 'q' }, noticeSeen: ['ok-1', 'ok-1', '<x>', 4] } });
+  assert.deepEqual(junk.social, { name: '', friends: [{ id: 'f-1', name: '', at: 0 }], sent: [{ id: 's-1', at: 5 }], chatSeen: { 'f-1': 7 }, noticeSeen: ['ok-1'] });
 });
 
 test('friend code: six letters, the same every time, no look-alike letters', () => {
@@ -79,7 +109,8 @@ test('profile document: what the game shows of an account, and nothing a strange
   L.setProfileName(s, '편지환');
   const xi = L.bestXIView(s);
   const body = P.buildProfile(s, 'me-1', 5000);
-  assert.deepEqual(Object.keys(body), ['v', 'name', 'title', 'lv', 'tr', 'xi', 'dex', 'code', 't']);
+  assert.deepEqual(Object.keys(body), ['v', 'name', 'title', 'lv', 'tr', 'xi', 'dex', 'code', 'r', 'n', 't']);
+  assert.deepEqual([body.r, body.n], [body.xi.r, L.ownedCount(s)], 'the fields the 순위표 orders by repeat xi and dex');
   assert.equal(body.name, '편지환');
   assert.deepEqual(body.xi.ids, xi.slots);
   assert.equal(body.xi.f, xi.formation);

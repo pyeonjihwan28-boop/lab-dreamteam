@@ -19,7 +19,9 @@ import * as LB from './lobby.js';
 import { startPresence } from './presence.js';
 import { createProfiles } from './profile.js';
 import { startUpdates } from './update.js';
-import { profileView, friendsView } from './social.js';
+import { profileView, friendsView, rankView, mailView, chatView } from './social.js';
+import { startHub } from './hub.js';
+import { startBgm } from './bgm.js';
 import { installFirebaseCloud, retryFirebaseCloud, firebaseProblem, firebaseProblemText } from './cloud-firebase.js';
 import { installSelectMenus, closeSelectMenu } from './select-menu.js';
 import { voices as uiVoices, installUiSounds, markPlayed } from './ui-sound.js';
@@ -50,7 +52,7 @@ function safe(fn, fallback) {
   try { const v = fn(); return v === undefined ? fallback : v; } catch (err) { console.error('[shell]', err); return fallback; }
 }
 
-const VIEW_IDS = ['lobby', 'draft', 'album', 'shop', 'records', 'missions', 'stadium', 'bestxi', 'trade', 'profile', 'friends'];
+const VIEW_IDS = ['lobby', 'draft', 'album', 'shop', 'records', 'missions', 'stadium', 'bestxi', 'trade', 'profile', 'friends', 'rank', 'mail', 'chat'];
 const SAVE_STATUS = { cloud: '계정에 저장됨', local: '이 기기에 저장됨', none: '저장되지 않음' };
 const INV = [
   { key: 'reroll', name: '리롤 티켓', shopId: 'reroll1', icon: 'ticket' },
@@ -780,6 +782,9 @@ function commit() {
 // 계정: what others see of this account (profile.js) follows the save. A change is written a few seconds after
 // the last commit (one write for a burst of commits); profiles.publish itself skips a document that did not
 // change and keeps writes at least 15 s apart ('wait': asked again then).
+// 배경음 (bgm.js): the owner's bgm.mp3 beside the game, when there is one
+let bgm = null;
+
 let profileT = 0;
 function shareProfileSoon(ms = 4000) {
   clearTimeout(profileT);
@@ -830,6 +835,7 @@ function settingsHTML() {
   <div class="set-group">
     <label class="switch"><input type="checkbox" id="set-sound"${sound ? ' checked' : ''}><span>소리<small>버튼, 스핀, 골 효과음</small></span></label>
     <label class="switch"><input type="checkbox" id="set-fast"${fast ? ' checked' : ''}><span>빠른 공개<small>스핀과 카드 공개 연출을 건너뛰어요</small></span></label>
+    <label class="switch"><input type="checkbox" id="set-music"${save.settings.music !== false ? ' checked' : ''}><span>배경음<small>${bgm && bgm.state() === 'none' ? '노래 파일(bgm.mp3)이 아직 없어요' : '게임 폴더의 노래 파일(bgm.mp3)이 있으면 나와요'}</small></span></label>
   </div>
   <div class="set-group">
     <div class="set-row"><span class="set-k">저장 상태</span><span class="set-status is-${key}" id="set-status"><span class="dot" aria-hidden="true"></span>${esc(SAVE_STATUS[key])}</span></div>
@@ -854,6 +860,14 @@ function bindSettings(d, close) {
     save.settings.fast = !!fast.checked;
     commit();
     sfx('click');
+  };
+  const music = q('#set-music');
+  if (music) music.onchange = () => {
+    ensureSettings();
+    save.settings.music = !!music.checked;
+    commit();
+    sfx('click');
+    try { if (bgm) bgm.sync(); } catch (err) { /* no music */ }
   };
 }
 
@@ -1086,6 +1100,9 @@ const app = {
 
 views.profile = profileView;
 views.friends = friendsView;
+views.rank = rankView;
+views.mail = mailView;
+views.chat = chatView;
 
 const modulesReady = Promise.allSettled([import('./draft.js'), import('./meta.js'), import('./stadium.js'), import('./trade.js')]).then(([dr, mt, sd, tr]) => {
   if (tr.status === 'fulfilled') {
@@ -1196,6 +1213,7 @@ async function boot(d) {
   // 자동 새로 고침 (update.js): the game has started (index.html's rescue stands down); a newer version on the
   // server replaces this one now, before the player has done anything, and later only from the lobby
   try { window.__ldtBooted = true; } catch (err) { /* ignore */ }
+  try { bgm = startBgm({ win: window, wanted: () => !!(save && save.settings && save.settings.music !== false) }); } catch (err) { console.warn('[shell] bgm', err); }
   try {
     const updates = startUpdates({
       win: window,
@@ -1225,6 +1243,7 @@ async function boot(d) {
       onCount: showOnline, storage: safe(() => window.localStorage, null), doc: document, win: window,
     });
     shareProfileSoon(6000); // 계정: this account's profile, once the shared store answers
+    startHub(app);          // 우편함: friend requests, chats and 공지 (hub.js)
   } catch (err) {
     console.warn('[shell] presence', err);
   }

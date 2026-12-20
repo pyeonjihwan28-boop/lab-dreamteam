@@ -30,7 +30,7 @@ function finish(save, squadId, now) {
 async function boot(save, { width = 390, fast = true, claude = null } = {}) {
   const errors = [];
   const vc = new VirtualConsole();
-  vc.on('jsdomError', (e) => { if (!/Could not parse CSS|Not implemented: (HTMLCanvas|navigation|window.scrollTo)/.test(String(e.message))) errors.push('jsdomError: ' + (e.detail && e.detail.stack || e.message)); });
+  vc.on('jsdomError', (e) => { if (!/Could not parse CSS|Not implemented: (HTMLCanvas|HTMLMediaElement|navigation|window.scrollTo)/.test(String(e.message))) errors.push('jsdomError: ' + (e.detail && e.detail.stack || e.message)); });
   vc.on('error', (...a) => errors.push('console.error: ' + a.map((x) => (x && x.stack) || String(x)).join(' ')));
   vc.on('warn', () => {});
   const dom = new JSDOM(html, {
@@ -68,7 +68,7 @@ const noBad = (text, where) => { assert.ok(!/undefined|NaN|\[object/.test(text),
 check('a fresh save boots into the new lobby with every button', async () => {
   const t = await boot(null);
   assert.equal(t.view(), 'lobby');
-  for (const id of ['lob-me', 'tile-friends', 'lob-league', 'lob-coins', 'tile-album', 'tile-shop', 'tile-bestxi', 'tile-trade', 'tile-records', 'lob-star', 'tile-special', 'tile-tour', 'tile-stadium', 'tile-rewards', 'tile-missions', 'btn-start', 'tile-daily', 'tile-codes', 'tile-odds', 'tile-status', 'lob-set', 'lob-scout', 'lob-slots', 'lob-track']) assert.ok(t.$('#' + id), id);
+  for (const id of ['lob-me', 'lob-mail', 'lob-rank', 'tile-friends', 'lob-league', 'lob-coins', 'tile-album', 'tile-shop', 'tile-bestxi', 'tile-trade', 'tile-records', 'lob-star', 'tile-special', 'tile-tour', 'tile-stadium', 'tile-rewards', 'tile-missions', 'btn-start', 'tile-daily', 'tile-codes', 'tile-odds', 'tile-status', 'lob-set', 'lob-scout', 'lob-slots', 'lob-track']) assert.ok(t.$('#' + id), id);
   assert.match(t.$('#lob-league').textContent, /루키 리그/);
   assert.ok(t.$('#hdr').classList.contains('is-lobby'), 'the header hides its coins in the lobby');
   assert.match(t.$('#btn-start').textContent, /플레이/);
@@ -96,7 +96,7 @@ check('a fresh save boots into the new lobby with every button', async () => {
   noBad(t.$('#view').textContent, 'lobby');
   t.snap('lobby-fresh');
   // every destination
-  for (const [id, v] of [['lob-me', 'profile'], ['tile-friends', 'friends'], ['tile-album', 'album'], ['tile-shop', 'shop'], ['tile-bestxi', 'bestxi'], ['tile-trade', 'trade'], ['tile-records', 'records'], ['tile-missions', 'missions'], ['tile-stadium', 'stadium'], ['tile-special', 'stadium'], ['tile-tour', 'stadium'], ['lob-league', 'stadium'], ['lob-coins', 'shop'], ['lob-star', 'bestxi']]) {
+  for (const [id, v] of [['lob-me', 'profile'], ['lob-mail', 'mail'], ['lob-rank', 'rank'], ['tile-friends', 'friends'], ['tile-album', 'album'], ['tile-shop', 'shop'], ['tile-bestxi', 'bestxi'], ['tile-trade', 'trade'], ['tile-records', 'records'], ['tile-missions', 'missions'], ['tile-stadium', 'stadium'], ['tile-special', 'stadium'], ['tile-tour', 'stadium'], ['lob-league', 'stadium'], ['lob-coins', 'shop'], ['lob-star', 'bestxi']]) {
     t.click('#' + id); await sleep(20);
     assert.equal(t.view(), v, `${id} -> ${v}`);
     assert.ok(!t.$('.view-error'), `${v} renders (${id})`);
@@ -618,7 +618,7 @@ check('draft: offered cards new to the 도감 wear NEW; one press places a card 
   t.close();
 });
 
-check('계정: my name and profile, a friend added by code, their profile with 베스트 XI, 도감 and 거래소 매물, a seller\'s name opens it', async () => {
+check('계정: my name and profile, a friend request by code and its answer, chat, the 우편함, the 순위표, a seller\'s name opens the profile', async () => {
   const P = await import(join(ROOT, 'game/profile.js'));
   const T = await import(join(ROOT, 'game/trade-net.js'));
   const { createFakeDb } = await import(join(ROOT, 'tests/fake-db.js'));
@@ -660,7 +660,9 @@ check('계정: my name and profile, a friend added by code, their profile with �
   t.click('.view-head [data-act="home"]'); await sleep(30);
   assert.equal(t.view(), 'lobby');
   assert.match(t.$('#lob-me').textContent, /편지환/);
-  // friends: add by code
+  // friends: a request by code; the other's game accepts it (an 'acc' item arrives in my box)
+  const theirs = fake.forViewer('acct-friend', { level: 'interact' });
+  const boxOf = (uid) => fake.paths(`inbox/${uid}/items/`).map((q) => fake.peek(q));
   t.click('#tile-friends'); await sleep(120);
   assert.equal(t.view(), 'friends');
   assert.equal(t.$('#so-mycode').textContent, P.friendCode('acct-me'));
@@ -670,9 +672,16 @@ check('계정: my name and profile, a friend added by code, their profile with �
   assert.match(t.$('#so-note').textContent, /내 코드/);
   const code2 = t.$('#so-code-in');
   code2.value = P.friendCode('acct-friend').toLowerCase(); code2.dispatchEvent(new t.w.Event('input', { bubbles: true }));
-  t.$('#so-add').dispatchEvent(new t.w.Event('submit', { bubbles: true, cancelable: true })); await sleep(150);
-  assert.match(t.$('#so-note').textContent, /친구가람님을 친구로 추가했어요/);
+  t.$('#so-add').dispatchEvent(new t.w.Event('submit', { bubbles: true, cancelable: true })); await sleep(200);
+  assert.match(t.$('#so-note').textContent, /친구가람님에게 친구 요청을 보냈어요/);
+  assert.deepEqual(t.stored().social.sent.map((f) => f.id), ['acct-friend']);
+  assert.deepEqual(t.stored().social.friends, [], 'not a friend until they accept');
+  assert.deepEqual(boxOf('acct-friend').map((x) => [x.k, x.from, x.name]), [['req', 'acct-me', '편지환']]);
+  await theirs.doc('inbox/acct-me/items/acc0000000001').set({ k: 'acc', from: 'acct-friend', name: '친구가람', t: Date.now() });
+  await sleep(250);
   assert.deepEqual(t.stored().social.friends.map((f) => [f.id, f.name]), [['acct-friend', '친구가람']]);
+  assert.deepEqual(t.stored().social.sent, []);
+  assert.equal(fake.peek('inbox/acct-me/items/acc0000000001'), undefined, 'the answer is taken out of my box');
   assert.match(t.$('.so-list').textContent, /친구가람/);
   noBad(t.$('#view').textContent, 'friends');
   // their profile
@@ -686,9 +695,60 @@ check('계정: my name and profile, a friend added by code, their profile with �
   assert.ok(t.$('#so-sales .trd-tag.is-floor'), 'their 판매 at the 하한선 wears the tag here too');
   assert.ok(t.$('[data-act="unfriend"]'), 'a friend: 친구 삭제');
   noBad(t.$('#view').textContent, 'their profile');
-  t.click('.view-head [data-act="home"]'); await sleep(60);
-  assert.equal(t.view(), 'friends', '뒤로 returns to where the profile was opened');
-  // 거래소: the seller's name opens the profile
+  // chat with the friend
+  t.click('[data-act="chat"]'); await sleep(60);
+  assert.equal(t.view(), 'chat');
+  assert.match(t.$('.view-head h1').textContent, /친구가람/);
+  const say = t.$('#so-chat-in');
+  say.value = '  안녕 <b>가람</b>  ';
+  t.$('#so-chat-form').dispatchEvent(new t.w.Event('submit', { bubbles: true, cancelable: true })); await sleep(250);
+  assert.deepEqual(boxOf('acct-friend').filter((x) => x.k === 'msg').map((x) => [x.from, x.peer, x.text]), [['acct-me', 'acct-me', '안녕 <b>가람</b>']]);
+  assert.deepEqual(boxOf('acct-me').filter((x) => x.k === 'msg').map((x) => [x.from, x.peer, x.text]), [['acct-me', 'acct-friend', '안녕 <b>가람</b>']], 'my own copy');
+  assert.equal(t.d.querySelectorAll('.so-msg.is-mine').length, 1);
+  assert.equal(t.$('.so-msg.is-mine .so-msg-b').innerHTML, '안녕 &lt;b&gt;가람&lt;/b&gt;', 'shown as text, never as markup');
+  assert.equal(t.$('#so-chat-in').value, '', 'the field is emptied');
+  await theirs.doc('inbox/acct-me/items/msg0000000001').set({ k: 'msg', from: 'acct-friend', peer: 'acct-me', text: '반가워!', t: Date.now() + 5 });
+  await sleep(250);
+  assert.equal(t.d.querySelectorAll('.so-msg').length, 2);
+  assert.match(t.$('.so-msg:not(.is-mine)').textContent, /반가워!/);
+  assert.ok(t.stored().social.chatSeen['acct-friend'] > 0, 'read while the chat is open');
+  noBad(t.$('#view').textContent, 'chat');
+  // back in the lobby: a new message and the 공지 wear a badge on the mail button
+  t.click('#btn-home'); await sleep(40);
+  await theirs.doc('inbox/acct-me/items/msg0000000002').set({ k: 'msg', from: 'acct-friend', peer: 'acct-me', text: '거래소 봤어?', t: Date.now() + 50 });
+  await fake.forViewer('acct-third', { level: 'interact' }).doc('inbox/acct-me/items/req0000000001').set({ k: 'req', from: 'acct-third', name: '셋째', t: Date.now() + 60 });
+  await sleep(300);
+  assert.match(t.$('#lob-mail').textContent, /새 소식 3개/, 'one message, one request, one 공지');
+  t.click('#lob-mail'); await sleep(80);
+  assert.equal(t.view(), 'mail');
+  assert.match(t.$('#view').textContent, /셋째/);
+  assert.match(t.$('#view').textContent, /거래소 봤어\?/);
+  assert.ok(t.$('.so-notice.is-new'), 'a 공지 not opened before wears NEW');
+  assert.ok(t.stored().social.noticeSeen.length >= 1, 'opening the 우편함 reads the 공지');
+  noBad(t.$('#view').textContent, 'mail');
+  t.click('.so-req [data-act="accept"]'); await sleep(250);
+  assert.deepEqual(t.stored().social.friends.map((f) => f.id), ['acct-third', 'acct-friend']);
+  assert.deepEqual(boxOf('acct-third').map((x) => [x.k, x.from, x.name]), [['acc', 'acct-me', '편지환']], 'they are told');
+  assert.equal(fake.peek('inbox/acct-me/items/req0000000001'), undefined);
+  assert.equal(t.d.querySelectorAll('.so-req').length, 0);
+  // 순위표
+  t.click('#btn-home'); await sleep(40);
+  assert.match(t.$('#lob-mail').textContent, /새 소식 1개/, 'the unread message is left');
+  t.click('#lob-rank'); await sleep(300);
+  assert.equal(t.view(), 'rank');
+  const rows = [...t.d.querySelectorAll('.so-rank-row')];
+  assert.equal(rows.length, 2, 'me and the friend have profiles');
+  assert.ok(t.$('.so-rank-row.is-me'), 'my own row is marked');
+  assert.match(t.$('.so-rank').textContent, /친구가람/);
+  t.click('[data-act="tab"][data-by="r"]'); await sleep(300);
+  assert.equal(t.$('.so-tab.is-on').textContent, '베스트 XI 평점');
+  assert.equal(t.d.querySelectorAll('.so-rank-row').length, 2);
+  noBad(t.$('#view').textContent, 'rank');
+  t.click('.so-rank-row:not(.is-me) .so-row'); await sleep(200);
+  assert.equal(t.view(), 'profile');
+  t.click('.view-head [data-act="home"]'); await sleep(200);
+  assert.equal(t.view(), 'rank', '뒤로 returns to where the profile was opened');
+  // 거래소: the seller's name opens the profile; a removed friend can be asked again
   t.click('#btn-home'); await sleep(30);
   t.click('#tile-trade'); await sleep(2600);
   assert.equal(t.view(), 'trade');
@@ -700,10 +760,11 @@ check('계정: my name and profile, a friend added by code, their profile with �
   assert.match(t.$('.so-name').textContent, /친구가람/);
   t.click('[data-act="unfriend"]'); await sleep(40);
   t.click('dialog[open] .dlg-actions .btn-danger'); await sleep(60);
-  assert.deepEqual(t.stored().social.friends, []);
-  assert.ok(t.$('[data-act="friend"]'), 'no longer a friend: 친구 추가');
-  t.click('[data-act="friend"]'); await sleep(40);
-  assert.deepEqual(t.stored().social.friends.map((f) => f.id), ['acct-friend']);
+  assert.deepEqual(t.stored().social.friends.map((f) => f.id), ['acct-third']);
+  assert.ok(t.$('[data-act="friend"]'), 'no longer a friend: 친구 요청');
+  t.click('[data-act="friend"]'); await sleep(250);
+  assert.deepEqual(t.stored().social.sent.map((f) => f.id), ['acct-friend']);
+  assert.match(t.$('.so-card-act').textContent, /요청 보냄/);
   assert.deepEqual(t.errors, []);
   t.close();
 });

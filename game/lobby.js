@@ -21,6 +21,7 @@ import { esc, fmt, coinHTML, cardHTML, titleBadgeHTML, iconHTML, pitchHTML } fro
 import { leagueBadgeSVG, stadiumArtSVG, menuArtSVG, packArtSVG } from './art.js';
 import { LEAGUES } from './league-data.js';
 import { meChipHTML } from './social.js';
+import { hubState } from './hub.js';
 
 const db = buildDB();
 
@@ -95,6 +96,11 @@ function parts(app, x) {
     + `<span class="bar" aria-hidden="true"><i style="width:${(info.progress * 100).toFixed(1)}%"></i></span>`
     + `<span class="lob-lg-note"><span class="lob-lg-tr">${ic('trophy', 16)}<span class="sr-only">트로피 </span>${trLine}</span><span class="lob-lg-next">${next}</span></span></span>`;
   out['lob-set'] = `${ic('settings', 24)}<span class="sr-only">설정</span>`;
+  // 우편함 beside 설정 and 출석 (the user's "여기 옆에 이메일 버튼 만들어서", 2026-12-20): what is unread wears a badge
+  const mailN = safe(() => hubState(save).unread.total, 0);
+  out['lob-mail'] = `${ic('mail', 24)}<span class="sr-only">우편함</span>${mailN ? `<span class="lob-badge"><span class="badge" aria-hidden="true">${esc(mailN > 99 ? '99+' : mailN)}</span><span class="sr-only">새 소식 ${esc(mailN)}개</span></span>` : ''}`;
+  // 플레이어 순위표 above the 대표 선수 (their "여기 위에 플레이어 순위표 보는 버튼 만들기")
+  out['lob-rank'] = `${ic('trophy', 20)}<span class="lob-rank-tx"><span class="lob-rank-k">플레이어 </span>순위표</span>`;
   out['lob-scout'] = `<span class="lob-ic" aria-hidden="true">${ic('pack', 24)}</span><span class="lob-scout-tx"><small>오늘의 스카우트</small><b>${scout ? `${esc(scout)}장 남음` : '모두 영입'}</b></span>`;
   // the tickets, in the top bar's free space (the user's "이공간 활용" on it, 2026-12-20; the header bar that showed them is gone)
   const inv = save.inv || {};
@@ -183,9 +189,11 @@ export function lobbyHTML(app, x) {
   return `<div class="lob-fit"><div class="lob">
   <div class="lob-top">
     ${b('lob-me', 'lob-me', ' title="내 프로필"')}
+    <span class="lob-top-br" aria-hidden="true"></span>
     ${b('lob-league', 'lob-league')}
     ${b('lob-set', 'lob-sq', ' title="설정"')}
     ${b('tile-daily', 'lob-sq', ' title="출석 보상"')}
+    ${b('lob-mail', 'lob-sq', ' title="우편함"')}
     ${b('lob-inv', 'lob-inv', ' title="가진 아이템"')}
     <span class="lob-top-gap" aria-hidden="true"></span>
     <span class="lob-online" id="lob-online" role="status" hidden><i aria-hidden="true"></i><b class="num" id="lob-online-n">1</b><span class="lob-online-tx">명 접속 중</span></span>
@@ -201,6 +209,7 @@ export function lobbyHTML(app, x) {
         <h1 class="lob-title sr-only" id="lb-title"><span>연구실</span> <span>드림팀</span></h1>
       </div>
       <div class="lob-xi" id="lob-xi" title="베스트 XI"${p['lob-xi'] ? '' : ' hidden'}>${p['lob-xi']}</div>
+      ${b('lob-rank', 'lob-rank', ' title="플레이어 순위표"')}
       ${b('lob-star', 'lob-star')}
     </section>
     ${b('tile-records', 'lob-btn has-pic lob-l1')}
@@ -302,6 +311,8 @@ export function onLobbyClick(e, app, x) {
     case 'tile-trade': go('trade'); break;
     case 'tile-friends': go('friends'); break;
     case 'lob-me': go('profile', { from: 'lobby' }); break;
+    case 'lob-mail': go('mail'); break;
+    case 'lob-rank': go('rank'); break;
     case 'tile-records': go('records'); break;
     case 'tile-missions': go('missions'); break;
     case 'tile-rewards': {

@@ -973,7 +973,8 @@ restate them differently here), DEC-0011 and DEC-0015; this section says how the
   버튼 추가", 2026-12-20; how it is built is our call).
   - Save: `save.social = { name, friends: [{ id, name, at }] }` (`logic.cleanName` one line of at most `NAME_MAX` 12
     letters; `setProfileName`, `addFriend` / `removeFriend` / `isFriend` / `friendList`, at most `FRIENDS_MAX` 30,
-    `normalizeSocial` in `migrate`). 친구 추가 is one-way and immediate: nobody is asked or told.
+    `normalizeSocial` in `migrate`). 친구 추가 was one-way and immediate at first; since the user's "바로 친추 요청
+    보낼수 있게" it is a request the other account accepts (see 순위표, 우편함 below).
   - Shared store: `profiles/<account id>` = `{ v, name, title, lv, tr, xi: { f, ids, st, r } | null, dex: { cardId:
     stars }, code, t }`, written by that account's own game (`profile.js`: `buildProfile`, `createProfiles().publish`
     a few seconds after a commit when something shown changed, writes at least 15 s apart; a new name at once).
@@ -994,6 +995,41 @@ restate them differently here), DEC-0011 and DEC-0015; this section says how the
     league, 트로피, 평점, 도감) whose rows open the profile. Without the shared store it says so.
   - 거래소: a seller's name is a button (`.trd-who-btn`, `data-act="who"`) that opens their profile; names come from
     the profiles first (`loadNicks`), then the platform's, then "동료".
+- **순위표, 친구 요청, 우편함, 채팅, 공지** (the user's "여기 위에 플레이어 순위표 보는 버튼 만들기 & 거래소랑 플레이어 순위표
+  등에서 계정 볼수 있게하고 바로 친추 요청 보낼수 있게" and "친구랑 채팅도 되게 하고 그 채팅 알림이나 공지등을 여기 옆에 이메일
+  버튼 만들어서 전달되게", 2026-12-20; how it is built is our call).
+  - Save: `save.social` also holds `sent: [{ id, at }]` (requests I sent), `chatSeen: { uid: t }` and `noticeSeen:
+    [id]` (`noteRequestSent`, `isRequested`, `clearRequest`, `chatSeenAt`, `markChatSeen`, `isNoticeSeen`,
+    `markNoticesSeen`). Profiles carry `r` (베스트 XI 평점) and `n` (도감 수) so the store can order by them.
+  - 순위표: `#lob-rank` ("플레이어 순위표") above the 대표 선수 box opens `rankView` (`go('rank')`): tabs 트로피 (`tr`) /
+    베스트 XI 평점 (`r`) / 도감 (`n`), `createProfiles().top(field, { limit })`, rows open the profile and carry a
+    quick 친구 요청 button (`friendBtnHTML`: 친구 요청 / 요청 수락 / 요청 보냄). The profile screen has the same button.
+  - Box: `inbox/<account id>/items/<id>` (`inbox.js`). Items `{ k: 'req' | 'acc', from, name, t }` and `{ k: 'msg',
+    from, peer, text, t }` (a message is written to the receiver's box and, as a copy with `peer` = the receiver,
+    to the sender's own; `cleanText`: one line of at most `TEXT_MAX` 200 letters). `createInbox().watch` listens to
+    the newest `ITEMS_MAX` 150 of my box; `readItem` keeps only what the game could have written.
+  - `hub.js` (`startHub(app)` after the count starts; `hubState(save)` -> requests, chat threads, notices, unread
+    counts): a request by code, from a profile or the 순위표 drops a 'req' in the other box; 수락 adds the friend on
+    my side and answers with 'acc', which adds me on theirs (handled when their game next runs); 거절 deletes it.
+    Requests that cross, or come from someone already a friend, settle by themselves. `sendChat`: friends only,
+    one message per 400 ms. New requests and messages show a toast; a full box is pruned from its oldest.
+  - 우편함: `#lob-mail` beside 설정 and 출석 with the unread count ("새 소식 N개") opens `mailView` (`go('mail')`):
+    친구 요청 (수락 / 거절), 채팅 (one row per friend with the last line and an unread mark), 공지 (`notices.js`
+    `NOTICES`, newest first, NEW until read). `chatView` (`go('chat', { uid, from })`): the log, a field and 보내기;
+    친구 rows have a 채팅 button. Under the field `chatNote()` says who can see the messages on this host.
+  - Who can read a chat. GitHub Pages: only the box's owner (Firestore Rules: create with `from` = own id, read /
+    change / delete by the owner), and the project's owner in the Firebase console. claude.ai: the platform refuses
+    a rule that lets others write and only the owner read ("read must not require a higher level than write"), so
+    `inbox` is read interact / write interact: contributors to the page could read a box with their own code, and
+    `from` cannot be proved there. The game says so in the chat screen and holds nothing but friend requests and
+    chat lines there.
+  - 공지 are part of the game's files (`notices.js`): a new one ships with an update; there is no admin screen.
+- **배경음** (the user's "이거 노래 배경음으로 나오게", 2026-12-20). `bgm.js` `startBgm`: on a web page it plays
+  `game/bgm.mp3` on a loop at a low volume after the first press, follows 설정 > 배경음 (`settings.music`, on by
+  default) and stops while the tab is hidden; without the file it stays silent. The file is NOT in the repo:
+  the owner uploads their own (music they may use) into `game/`. Media files are left out of the version stamp
+  and of the fresh fetch (`tools/stamp-version.mjs` `MEDIA_RE`). The one-file build and the claude.ai page have
+  no music file.
 - **요구 금액의 하한선과 상한선** (the user's "거래소에서 요구 금액 카드별로 하한선과 상한선 설정되게", 2026-12-20;
   the numbers are our call). `logic.tradePriceRange(cardId, enh)` -> `{ min, max, base }`: the card's 기준가 is its
   오늘의 스카우트 price (`featuredPrice(ovr)`: OVR 85 = 1,500, x1.18 a point) times the copies its stars stand for when

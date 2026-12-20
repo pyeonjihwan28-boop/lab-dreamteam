@@ -203,7 +203,7 @@ export function newSave(now) { // eslint-disable-line no-unused-vars -- signatur
     scout: { date: null, ids: [] }, // 오늘의 스카우트 cards bought on that local date (once per card per day)
     ach: { claimed: [] }, codes: [],
     titles: [],         // 칭호 earned from achievement rewards (titleOf: the best one)
-    settings: { sound: true, fast: false, formation: '321' },
+    settings: { sound: true, fast: false, formation: '321', music: true }, // music: 배경음 (bgm.js), on unless turned off
     metrics: newMetrics(),
     trade: emptyLedger(), // 거래소 journal { v: 1, entries: [] } of trade-net.js, see "거래소" at the end
     league: newLeague(),  // 경기장 리그 (league-data.js): league, 트로피, used teams, the tournament in progress
@@ -215,17 +215,23 @@ export function newSave(now) { // eslint-disable-line no-unused-vars -- signatur
 // 계정 (the user's "계정 표시 넣어 ... 친추되게 하고", 2026-12-20): the player's own name and friend list live
 // in the save; what others see of an account is a profile document in the shared store (profile.js).
 // - name: what the player typed (cleanName), '' until they set one.
-// - friends: accounts the player added (one-way, no request to accept: adding only needs the other's friend
-//   code or a tap on their profile), newest first, at most FRIENDS_MAX. `name` is the name seen when added or
+// - friends: the player's friends, newest first, at most FRIENDS_MAX. `name` is the name seen when added or
 //   last looked up (a hint for the list while the profile loads); `id` is the account id of the shared store.
+//   Since the 우편함 (the user's "친추 요청 보낼수 있게" and "친구랑 채팅도 되게 ... 이메일 버튼", 2026-12-20) a friend is
+//   made by a request the other accepts (inbox.js, hub.js); friends added before that stay.
+// - sent: accounts a friend request went to and has not been answered ({ id, at }, at most FRIENDS_MAX).
+// - chatSeen: { [friend id]: time } up to which that friend's messages were read; noticeSeen: ids of the 공지
+//   that were opened (the newest NOTICES_SEEN_MAX).
 // ---------------------------------------------------------------------------
 
 export const NAME_MAX = 12;
 export const FRIENDS_MAX = 30;
+const NOTICES_SEEN_MAX = 60;
 const FRIEND_ID_RE = /^[A-Za-z0-9_\-.~:@+]{1,128}$/;
+const NOTICE_ID_RE = /^[a-z0-9][a-z0-9-]{0,39}$/;
 
 function newSocial() {
-  return { name: '', friends: [] };
+  return { name: '', friends: [], sent: [], chatSeen: {}, noticeSeen: [] };
 }
 
 /** A name as the game keeps it: one line, no control or invisible characters, at most NAME_MAX letters. */
@@ -253,12 +259,31 @@ export function normalizeSocial(raw) {
       const at = toNum(get(f, 'at'));
       out.friends.push({ id, name: cleanName(get(f, 'name')), at: Number.isFinite(at) && at > 0 ? Math.floor(at) : 0 });
     }
+    const asked = new Set();
+    for (const f of list(get(raw, 'sent'))) {
+      if (out.sent.length >= FRIENDS_MAX) break;
+      if (!isObj(f)) continue;
+      const id = get(f, 'id');
+      if (typeof id !== 'string' || !FRIEND_ID_RE.test(id) || asked.has(id) || seen.has(id)) continue;
+      asked.add(id);
+      const at = toNum(get(f, 'at'));
+      out.sent.push({ id, at: Number.isFinite(at) && at > 0 ? Math.floor(at) : 0 });
+    }
+    const cs = get(raw, 'chatSeen');
+    if (isObj(cs)) {
+      for (const f of out.friends) {
+        const t = toNum(get(cs, f.id));
+        if (Number.isFinite(t) && t > 0) out.chatSeen[f.id] = Math.floor(t);
+      }
+    }
+    out.noticeSeen = uniqueStrings(get(raw, 'noticeSeen'), (id) => NOTICE_ID_RE.test(id)).slice(-NOTICES_SEEN_MAX);
   } catch { /* what was read so far */ }
   return out;
 }
 
 function socialOf(save) {
-  if (!isObj(save.social) || !Array.isArray(save.social.friends)) save.social = normalizeSocial(save.social);
+  const so = save.social;
+  if (!isObj(so) || !Array.isArray(so.friends) || !Array.isArray(so.sent) || !isObj(so.chatSeen) || !Array.isArray(so.noticeSeen)) save.social = normalizeSocial(so);
   return save.social;
 }
 
@@ -294,7 +319,70 @@ export function addFriend(save, id, name = '', now = Date.now(), selfId = '') {
   if (so.friends.length >= FRIENDS_MAX) return { ok: false, reason: `친구는 ${FRIENDS_MAX}명까지 추가할 수 있어요` };
   const at = toNum(now instanceof Date ? now.getTime() : now);
   so.friends.unshift({ id, name: cleanName(name), at: Number.isFinite(at) && at > 0 ? Math.floor(at) : 0 });
+  so.sent = so.sent.filter((f) => f.id !== id); // a request to them is answered
   return { ok: true };
+}
+
+/** Notes a friend request that went out to `id`: { ok } or { ok: false, reason }. */
+export function noteRequestSent(save, id, now = Date.now(), selfId = '') {
+  if (!isObj(save)) return { ok: false, reason: '저장 데이터가 없어요' };
+  if (typeof id !== 'string' || !FRIEND_ID_RE.test(id)) return { ok: false, reason: '계정을 찾지 못했어요' };
+  if (selfId && id === selfId) return { ok: false, reason: '내 계정에는 요청을 보낼 수 없어요' };
+  const so = socialOf(save);
+  if (so.friends.some((f) => f.id === id)) return { ok: false, reason: '이미 친구예요' };
+  if (so.sent.some((f) => f.id === id)) return { ok: false, reason: '이미 요청을 보냈어요' };
+  if (so.friends.length >= FRIENDS_MAX) return { ok: false, reason: `친구는 ${FRIENDS_MAX}명까지 추가할 수 있어요` };
+  if (so.sent.length >= FRIENDS_MAX) so.sent.pop();
+  const at = toNum(now instanceof Date ? now.getTime() : now);
+  so.sent.unshift({ id, at: Number.isFinite(at) && at > 0 ? Math.floor(at) : 0 });
+  return { ok: true };
+}
+
+export function isRequested(save, id) {
+  return isObj(save) && isObj(save.social) && list(save.social.sent).some((f) => isObj(f) && f.id === id);
+}
+
+/** Forgets a request that went out (answered, or taken back); false when there was none. */
+export function clearRequest(save, id) {
+  if (!isObj(save)) return false;
+  const so = socialOf(save);
+  const n = so.sent.length;
+  so.sent = so.sent.filter((f) => f.id !== id);
+  return so.sent.length < n;
+}
+
+/** The time up to which a friend's messages were read (0 = none). */
+export function chatSeenAt(save, id) {
+  const t = isObj(save) && isObj(save.social) && isObj(save.social.chatSeen) ? toNum(get(save.social.chatSeen, id)) : 0;
+  return Number.isFinite(t) && t > 0 ? t : 0;
+}
+
+/** Marks a friend's messages read up to `t`; false when nothing changed (not a friend, or not newer). */
+export function markChatSeen(save, id, t) {
+  if (!isObj(save) || !isFriend(save, id)) return false;
+  const so = socialOf(save);
+  const n = Math.floor(toNum(t));
+  if (!Number.isFinite(n) || n <= chatSeenAt(save, id)) return false;
+  so.chatSeen[id] = n;
+  return true;
+}
+
+export function isNoticeSeen(save, id) {
+  return isObj(save) && isObj(save.social) && list(save.social.noticeSeen).includes(id);
+}
+
+/** Marks 공지 as opened; false when nothing changed. */
+export function markNoticesSeen(save, ids) {
+  if (!isObj(save)) return false;
+  const so = socialOf(save);
+  let changed = false;
+  for (const id of list(ids)) {
+    if (typeof id !== 'string' || !NOTICE_ID_RE.test(id) || so.noticeSeen.includes(id)) continue;
+    so.noticeSeen.push(id);
+    changed = true;
+  }
+  if (so.noticeSeen.length > NOTICES_SEEN_MAX) so.noticeSeen = so.noticeSeen.slice(-NOTICES_SEEN_MAX);
+  return changed;
 }
 
 /** Takes an account off the friend list; false when it was not on it. */
@@ -303,6 +391,7 @@ export function removeFriend(save, id) {
   const so = socialOf(save);
   const n = so.friends.length;
   so.friends = so.friends.filter((f) => f.id !== id);
+  delete so.chatSeen[id];
   return so.friends.length < n;
 }
 
@@ -1095,7 +1184,7 @@ export function clearNewIds(save, cardId) {
 /** Extra: validated settings change ('sound' | 'fast' booleans, 'formation' id). Returns true if applied. */
 export function setSetting(save, key, value) {
   if (!save || !isObj(save.settings)) return false;
-  if ((key === 'sound' || key === 'fast') && typeof value === 'boolean') {
+  if ((key === 'sound' || key === 'fast' || key === 'music') && typeof value === 'boolean') {
     save.settings[key] = value;
     return true;
   }
@@ -2365,6 +2454,7 @@ export function migrate(raw) {
         s.settings.sound = bool(get(st, 'sound'), true);
         s.settings.fast = bool(get(st, 'fast'), false);
         s.settings.formation = formationOf(get(st, 'formation')) || '321';
+        s.settings.music = bool(get(st, 'music'), true);
       }
     });
 

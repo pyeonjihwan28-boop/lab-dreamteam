@@ -65,14 +65,16 @@ claude-header.is-lobby { display: none; }
 .lob-lg-next { display: none; overflow: hidden; text-overflow: ellipsis; }
 .lob-sq { flex: none; justify-content: center; width: 48px; padding: 0; color: var(--paper); }
 /* 계정: the account chip at the bar's left end (the user's "이거 옆으로 미루고 왼쪽 남는 공간에 계정 표시 넣어",
-   2026-12-20). On a phone it has a row of its own above the league; from 700 px it is the first thing in the
-   bar (the avatar alone until 1500 px, where the bar has room for the name). */
+   2026-12-20). On a phone the bar has two rows: the chip, the visitor count and the coins, then the league with
+   설정, 출석 and 우편함 (three squares and the league do not fit beside the coins). From 700 px it is one row
+   with the chip first (the avatar alone until 1500 px, where the bar has room for the name). */
 .lob-me {
   position: relative;
   display: flex;
   align-items: center;
   gap: 10px;
-  flex: 1 1 100%;
+  flex: 1 1 0;
+  order: 0;
   min-width: 0;
   min-height: 48px;
   padding: 4px 12px 4px 6px;
@@ -87,7 +89,12 @@ claude-header.is-lobby { display: none; }
 .lob-me-tx { display: grid; gap: 2px; min-width: 0; }
 .lob-me-tx b { font: 900 17px/1.15 var(--f-display); color: var(--paper); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .lob-me-tx small { font: 700 13px/1.15 var(--f-body); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.lob-top { flex-wrap: wrap; }
+.lob-top { flex-wrap: wrap; gap: 0 6px; }
+.lob-top > * { order: 4; }
+.lob-top > .lob-me { order: 0; }
+.lob-top > .lob-online { order: 1; }
+.lob-top > .lob-coins { order: 2; }
+.lob-top > .lob-top-br { order: 3; flex: 0 0 100%; height: 6px; }
 .lob-top-gap { display: none; flex: 1 1 auto; }
 /* the tickets, in the top bar's free space (the user's "이공간 활용", 2026-12-20): one button to the shop */
 .lob-inv { display: none; flex: none; align-items: stretch; gap: 6px; padding: 0; border: 0; background: transparent; }
@@ -249,6 +256,28 @@ claude-header.is-lobby { display: none; }
   transform-origin: 0 100%;
 }
 .lob-title span { display: block; white-space: nowrap; }
+/* 플레이어 순위표, right above the 대표 선수 (the user's "여기 위에 플레이어 순위표 보는 버튼 만들기", 2026-12-20) */
+.lob .lob-rank {
+  position: relative;
+  z-index: 1;
+  align-self: flex-end;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  margin: auto 6px 0;
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 8px;
+  background: rgba(18, 18, 18, .92);
+  color: var(--paper);
+  font: 800 14px/1.1 var(--f-body);
+  white-space: nowrap;
+}
+.lob .lob-rank svg { color: var(--gold); flex: none; }
+.lob .lob-rank:hover { background: #2a2a2a; }
+.lob .lob-rank:active { transform: translateY(1px); }
+.lob-rank-k { display: none; }
 /* the 대표 선수 stands at the hero's bottom right (the 거래소 button has the bottom left) */
 .lob-star {
   align-self: flex-end;
@@ -403,6 +432,8 @@ button.lob-slot.is-ready small { color: var(--green); font-weight: 800; font-siz
 @container lobbox (min-width: 700px) {
   .lob { --col: 112px; --col-r: 150px; gap: 10px; }
   .lob-top { gap: 8px; flex-wrap: nowrap; }
+  .lob-top > *, .lob-top > .lob-me, .lob-top > .lob-online, .lob-top > .lob-coins { order: 0; }
+  .lob-top > .lob-top-br { display: none; }
   .lob-me { flex: none; width: 56px; min-height: 56px; padding: 0; justify-content: center; }
   .lob-me-tx { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .lob-league { flex: 0 1 380px; }
@@ -430,6 +461,8 @@ button.lob-slot.is-ready small { color: var(--green); font-weight: 800; font-siz
   .lob-copy { padding: 18px 18px 0; }
   .lob-xi { top: 52%; width: min(64cqw, 72cqh); }
   .lob-star { margin: 0 12px 12px; padding: 10px; gap: 12px; }
+  .lob .lob-rank { margin: auto 12px 0; padding: 8px 14px; font-size: 15px; }
+  .lob-rank-k { display: inline; }
   .lob-star-card { width: 92px; }
   .lob-star-tx { position: static; width: auto; height: auto; overflow: visible; clip-path: none; white-space: normal; display: grid; gap: 1px; }
   .lob-star-tx > b { font-size: 26px; }

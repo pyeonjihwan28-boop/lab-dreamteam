@@ -7,8 +7,11 @@
 //
 // - My own profile is drawn from the save at once (the same document others would read: profile.buildProfile),
 //   so it works without the shared store; another account's is read from `profiles/<id>` (profile.js).
-// - 친구 추가 is one-way and immediate: by the other's friend code, or from their profile (a 거래소 seller's name
-//   opens it). The list lives in my save (logic.addFriend); nobody is asked or told.
+// - A friend is made by a request the other accepts (hub.js; the user's "바로 친추 요청 보낼수 있게"): 친구 요청 on a
+//   profile, on a 순위표 row, or by friend code; the request waits in the other's 우편함. Friends chat.
+//   rankView    go('rank')               플레이어 순위표: the top accounts by 트로피, 베스트 XI 평점 or 도감
+//   mailView    go('mail')               우편함: friend requests, chats with something new, 공지
+//   chatView    go('chat', { uid, from }) one friend's chat
 // - 거래소 매물 = that account's open 판매, read from the market (app.salesOf, trade.js).
 // - Every value from the shared store is cleaned by profile.readProfile and escaped here.
 // Views follow the shell's contract: { id, render(root, params, app), leave(app) }.
@@ -18,6 +21,8 @@ import { LEAGUES } from './league-data.js';
 import { esc, fmt, iconHTML, miniCardHTML, pitchHTML, titleBadgeHTML, coinHTML } from './components.js';
 import { leagueBadgeSVG } from './art.js';
 import { buildProfile, readProfile, xiEnh, cleanCode, CODE_LEN } from './profile.js';
+import { TEXT_MAX } from './inbox.js';
+import { hubState, onHub, setViewing, threadWith, hasRequestFrom, sendFriendRequest, acceptRequest, declineRequest, sendChat, markThreadSeen, markNoticesSeen } from './hub.js';
 
 const ico = (name, size = 20) => iconHTML(name, { size });
 const safe = (fn, d) => { try { const v = fn(); return v === undefined ? d : v; } catch (err) { return d; } };
@@ -143,8 +148,8 @@ function profileHTML(app) {
   const act = me
     ? `<button type="button" class="btn btn-ghost btn-sm" data-act="rename">${p.name ? '이름 바꾸기' : '이름 정하기'}</button>`
     : friend
-      ? `<button type="button" class="btn btn-ghost btn-sm" data-act="unfriend">친구 삭제</button>`
-      : `<button type="button" class="btn btn-primary btn-sm" data-act="friend">${ico('plus', 18)}<span>친구 추가</span></button>`;
+      ? `<button type="button" class="btn btn-primary btn-sm" data-act="chat">${ico('chat', 18)}<span>채팅</span></button> <button type="button" class="btn btn-ghost btn-sm" data-act="unfriend">친구 삭제</button>`
+      : friendBtnHTML(app, p.uid);
   const code = me && !P.myId
     ? '<p class="so-code-line">연결되면 친구 코드가 생겨요.</p>'
     : `<p class="so-code-line"><span>친구 코드</span> <b class="so-code num">${esc(p.code)}</b>${me ? ` <button type="button" class="btn btn-ghost btn-sm" data-act="copy">${ico('copy', 18)}<span>코드 복사</span></button>` : ''}</p>`;
@@ -173,6 +178,14 @@ function profileHTML(app) {
       ${secHead('도감', 'ALBUM', 'so-dex-h')}
       ${dexHTML(app, p)}
     </section>`;
+}
+
+/** The 친구 요청 button of an account that is not a friend, in the state the request is in. */
+function friendBtnHTML(app, uid, { small = true } = {}) {
+  const cls = small ? ' btn-sm' : '';
+  if (hasRequestFrom(uid)) return `<button type="button" class="btn btn-primary${cls}" data-act="accept" data-uid="${esc(uid)}">${ico('check', 18)}<span>요청 수락</span></button>`;
+  if (L.isRequested(app.save, uid)) return `<button type="button" class="btn btn-ghost${cls}" disabled>요청 보냄</button>`;
+  return `<button type="button" class="btn btn-primary${cls}" data-act="friend" data-uid="${esc(uid)}">${ico('plus', 18)}<span>친구 요청</span></button>`;
 }
 
 function drawProfile() {
@@ -224,7 +237,7 @@ async function loadProfile(app, { fresh = false } = {}) {
 }
 
 function goBack(app, from) {
-  const to = ['friends', 'trade', 'lobby'].includes(from) ? from : 'lobby';
+  const to = ['friends', 'trade', 'lobby', 'rank', 'mail'].includes(from) ? from : 'lobby';
   app.go(to);
 }
 
@@ -241,15 +254,15 @@ async function onProfileClick(e, app) {
     return;
   }
   if (act === 'copy' && P.me && P.p) { app.sfx('click'); app.copy(P.p.code); return; }
-  if (act === 'friend' && !P.me && P.p) {
-    const r = L.addFriend(app.save, P.p.uid, P.p.name, Date.now(), P.myId || '');
-    if (!r.ok) { app.toast(r.reason, { kind: 'bad', icon: 'info' }); return; }
-    app.sfx('place');
-    app.commit();
-    app.toast(`${displayName(P.p)}님을 친구로 추가했어요`, { kind: 'good', icon: 'check' });
+  if ((act === 'friend' || act === 'accept') && !P.me && P.p) {
+    b.disabled = true;
+    const r = act === 'accept' ? await acceptRequest(app, P.p.uid) : await sendFriendRequest(app, { uid: P.p.uid, name: displayName(P.p) });
+    if (r.ok) app.sfx('place');
+    app.toast(r.text, r.ok ? { kind: 'good', icon: 'check' } : { kind: 'bad', icon: 'info' });
     drawProfile();
     return;
   }
+  if (act === 'chat' && !P.me && P.p) { app.sfx('click'); app.go('chat', { uid: P.p.uid, from: 'profile' }); return; }
   if (act === 'unfriend' && !P.me && P.p) {
     const ok = await app.confirm({ title: '친구 삭제', text: `${displayName(P.p)}님을 친구 목록에서 지울까요?`, ok: '삭제', danger: true });
     if (!ok) return;
@@ -271,11 +284,13 @@ export const profileView = {
     P.sales = undefined;
     P.state = 'loading';
     root.onclick = (e) => { onProfileClick(e, app).catch((err) => console.error('[social] profile', err)); };
+    P.off = onHub(() => { if (!P.me && P.p) drawProfile(); });
     loadProfile(app).catch((err) => { console.error('[social] profile', err); P.state = 'error'; drawProfile(); });
   },
   leave() {
     P.gen += 1;
     P.root = null;
+    if (P.off) { P.off(); P.off = null; }
   },
 };
 
@@ -283,7 +298,7 @@ export const profileView = {
 // the friends screen
 // ---------------------------------------------------------------------------
 
-const F = { gen: 0, root: null, app: null, myId: undefined, profs: new Map(), busy: false, note: '', noteKind: '', code: '' };
+const F = { gen: 0, root: null, app: null, myId: undefined, profs: new Map(), busy: false, note: '', noteKind: '', code: '', off: null };
 
 function friendRowHTML(app, f) {
   const p = F.profs.get(f.id);
@@ -294,11 +309,12 @@ function friendRowHTML(app, f) {
       + (p.xi ? `<span>평점 <b class="num">${esc(p.xi.rating)}</b></span>` : '')
       + `<span>도감 <b class="num">${esc(p.dexCount)}</b>/${esc(p.dexTotal)}</span>`
     : F.profs.has(f.id) ? '<span>아직 프로필이 없어요</span>' : F.myId === null ? '<span>연결되면 보여요</span>' : '<span>불러오는 중…</span>';
-  return `<li><button type="button" class="so-row" data-act="open" data-uid="${esc(f.id)}" aria-label="${esc(`${name} 프로필 보기`)}">
+  const th = hubState(app.save).threads.find((x) => x.peer === f.id);
+  const unread = th ? th.unread : 0;
+  return `<li class="so-li"><button type="button" class="so-row" data-act="open" data-uid="${esc(f.id)}" aria-label="${esc(`${name} 프로필 보기`)}">
     ${avatarHTML(name, { friend: true })}
     <span class="so-row-tx"><b>${esc(name)}</b><small class="so-row-line">${line}</small></span>
-    <span class="so-row-go" aria-hidden="true">${ico('chev-right', 20)}</span>
-  </button></li>`;
+  </button><button type="button" class="btn btn-ghost btn-sm so-li-btn" data-act="chat" data-uid="${esc(f.id)}" aria-label="${esc(`${name}님과 채팅${unread ? `, 새 메시지 ${unread}개` : ''}`)}">${ico('chat', 18)}<span>채팅</span>${unread ? `<span class="badge" aria-hidden="true">${esc(unread)}</span>` : ''}</button></li>`;
 }
 
 function friendsHTML(app) {
@@ -307,26 +323,30 @@ function friendsHTML(app) {
   const online = !!F.myId;
   const codeBox = online
     ? `<p class="so-mycode"><b class="so-code num" id="so-mycode">${esc(my)}</b> <button type="button" class="btn btn-ghost btn-sm" data-act="copy">${ico('copy', 18)}<span>코드 복사</span></button></p>
-       <p class="so-hint">친구가 이 코드를 넣으면 나를 친구로 추가해요.</p>`
+       <p class="so-hint">친구가 이 코드를 넣으면 나에게 친구 요청이 와요.</p>`
     : `<p class="so-none" role="status">${F.myId === undefined ? '연결하는 중이에요…' : '친구 추가는 claude.ai나 GitHub 페이지처럼 연결된 곳에서 쓸 수 있어요.'}</p>`;
   const rows = list.length
     ? `<ul class="so-list">${list.map((f) => friendRowHTML(app, f)).join('')}</ul>`
-    : '<p class="so-none">아직 친구가 없어요. 친구 코드를 넣거나, 거래소에서 판매자 이름을 눌러 추가해 보세요.</p>';
+    : '<p class="so-none">아직 친구가 없어요. 친구 코드를 넣거나, 순위표나 거래소에서 계정을 눌러 친구 요청을 보내 보세요.</p>';
+  const sentN = safe(() => app.save.social.sent.length, 0);
+  const hub = hubState(app.save);
   return `${headHTML('친구', 'FRIENDS')}
     <div class="so-cols">
       <section class="mt-sec" aria-labelledby="so-me-h">
         ${secHead('내 친구 코드', 'MY CODE', 'so-me-h')}
         ${codeBox}
-        <p><button type="button" class="btn btn-ghost btn-sm" data-act="me">${ico('shirt', 18)}<span>내 프로필 보기</span></button></p>
+        <p class="so-btns"><button type="button" class="btn btn-ghost btn-sm" data-act="me">${ico('shirt', 18)}<span>내 프로필 보기</span></button>
+          <button type="button" class="btn btn-ghost btn-sm" data-act="mail">${ico('mail', 18)}<span>우편함</span>${hub.unread.total ? `<span class="badge" aria-hidden="true">${esc(hub.unread.total)}</span>` : ''}</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-act="rank">${ico('trophy', 18)}<span>순위표</span></button></p>
       </section>
       <section class="mt-sec" aria-labelledby="so-add-h">
         ${secHead('친구 추가', 'ADD', 'so-add-h')}
         <form class="so-add" id="so-add" novalidate>
           <label class="sr-only" for="so-code-in">친구 코드</label>
           <input id="so-code-in" class="trd-input so-code-in" type="text" inputmode="text" autocapitalize="characters" autocomplete="off" spellcheck="false" maxlength="${CODE_LEN + 2}" placeholder="친구 코드 ${CODE_LEN}자" value="${esc(F.code)}"${online ? '' : ' disabled'}>
-          <button type="submit" class="btn btn-primary" id="so-add-go"${online && !F.busy ? '' : ' disabled'}>${F.busy ? '찾는 중…' : '추가'}</button>
+          <button type="submit" class="btn btn-primary" id="so-add-go"${online && !F.busy ? '' : ' disabled'}>${F.busy ? '찾는 중…' : '요청 보내기'}</button>
         </form>
-        <p class="so-note${F.noteKind ? ` is-${F.noteKind}` : ''}" id="so-note" role="status">${esc(F.note || '수락을 기다리지 않고 바로 추가돼요.')}</p>
+        <p class="so-note${F.noteKind ? ` is-${F.noteKind}` : ''}" id="so-note" role="status">${esc(F.note || `친구가 우편함에서 수락하면 친구가 돼요.${sentN ? ` 수락을 기다리는 요청 ${sentN}개` : ''}`)}</p>
       </section>
     </div>
     <section class="mt-sec" aria-labelledby="so-list-h">
@@ -384,18 +404,18 @@ async function addByCode(app) {
     say(r.profiles.length ? '내 코드예요. 친구의 코드를 넣어 주세요.' : '이 코드의 계정을 찾지 못했어요. 친구가 게임을 한 번 연 뒤에 다시 해 보세요.', 'err');
     return;
   }
-  let added = 0;
+  let done = 0;
   let last = '';
   let why = '';
   for (const p of others) {
-    const a = L.addFriend(app.save, p.uid, p.name, Date.now(), F.myId);
-    if (a.ok) { added += 1; last = displayName(p); F.profs.set(p.uid, p); } else why = a.reason;
+    const a = await sendFriendRequest(app, { uid: p.uid, name: displayName(p) });
+    if (a.ok) { done += 1; last = a.text; F.profs.set(p.uid, p); } else why = a.text;
   }
-  if (!added) { say(why || '추가하지 못했어요.', 'err'); return; }
+  if (gen !== F.gen || !F.root || !F.root.isConnected) return;
+  if (!done) { say(why || '요청을 보내지 못했어요.', 'err'); return; }
   app.sfx('place');
-  app.commit();
   F.code = '';
-  say(`${last}님을 친구로 추가했어요.`, 'ok');
+  say(`${last}.`, 'ok');
 }
 
 async function onFriendsClick(e, app) {
@@ -405,7 +425,10 @@ async function onFriendsClick(e, app) {
   if (act === 'home') { app.sfx('click'); app.go('lobby'); return; }
   if (act === 'me') { app.sfx('click'); app.go('profile', { from: 'friends' }); return; }
   if (act === 'copy') { app.sfx('click'); const el = F.root.querySelector('#so-mycode'); if (el) app.copy(el.textContent.trim()); return; }
-  if (act === 'open') { app.sfx('click'); app.go('profile', { uid: b.getAttribute('data-uid'), from: 'friends' }); }
+  if (act === 'open') { app.sfx('click'); app.go('profile', { uid: b.getAttribute('data-uid'), from: 'friends' }); return; }
+  if (act === 'chat') { app.sfx('click'); app.go('chat', { uid: b.getAttribute('data-uid'), from: 'friends' }); return; }
+  if (act === 'mail') { app.sfx('click'); app.go('mail'); return; }
+  if (act === 'rank') { app.sfx('click'); app.go('rank'); }
 }
 
 export const friendsView = {
@@ -429,11 +452,336 @@ export const friendsView = {
         F.code = v;
       }
     });
+    F.off = onHub(() => {
+      if (!F.root || !F.root.isConnected || F.busy) return;
+      const inp = F.root.querySelector('#so-code-in');
+      const had = inp && document.activeElement === inp;
+      if (inp) F.code = inp.value;
+      drawFriends(had ? '#so-code-in' : '');
+    });
     loadFriends(app).catch((err) => console.error('[social] friends', err));
   },
   leave() {
     F.gen += 1;
     F.root = null;
+    if (F.off) { F.off(); F.off = null; }
+  },
+};
+
+// ---------------------------------------------------------------------------
+// 플레이어 순위표
+// ---------------------------------------------------------------------------
+
+const RANK_TABS = [
+  { id: 'tr', name: '트로피', value: (p) => `${fmt(p.trophies)}`, unit: '트로피' },
+  { id: 'r', name: '베스트 XI 평점', value: (p) => (p.xi ? String(p.xi.rating) : '-'), unit: '평점' },
+  { id: 'n', name: '도감', value: (p) => `${p.dexCount}/${p.dexTotal}`, unit: '도감' },
+];
+const R = { gen: 0, root: null, app: null, by: 'tr', list: null, state: 'loading', myId: undefined, off: null };
+
+function rankRowHTML(app, p, i, tab) {
+  const me = p.uid === R.myId;
+  const friend = !me && L.isFriend(app.save, p.uid);
+  const name = displayName(p);
+  const side = me ? '<span class="so-tag is-me">나</span>' : friend ? '<span class="so-tag">친구</span>' : friendBtnHTML(app, p.uid);
+  return `<li class="so-li so-rank-row${me ? ' is-me' : ''}${i < 3 ? ` is-top${i + 1}` : ''}">
+    <span class="so-rank-n num" aria-label="${i + 1}위">${i + 1}</span>
+    <button type="button" class="so-row" data-act="open" data-uid="${esc(p.uid)}" aria-label="${esc(`${i + 1}위 ${name} 프로필 보기`)}">
+      ${avatarHTML(p.name, { friend })}
+      <span class="so-row-tx"><b>${esc(name)}</b><small class="so-row-line"><span class="so-lg-badge" aria-hidden="true">${leagueBadgeSVG(Math.min(p.lv, LEAGUES.length), { size: 22 })}</span><span>${esc(leagueName(p.lv))}</span></small></span>
+      <span class="so-rank-v"><b class="num">${esc(tab.value(p))}</b><small>${esc(tab.unit)}</small></span>
+    </button>
+    <span class="so-rank-side">${side}</span>
+  </li>`;
+}
+
+function rankHTML(app) {
+  const tab = RANK_TABS.find((t) => t.id === R.by) || RANK_TABS[0];
+  const tabs = `<div class="so-tabs" role="tablist" aria-label="순위 기준">${RANK_TABS.map((t) => `<button type="button" role="tab" class="so-tab${t.id === tab.id ? ' is-on' : ''}" aria-selected="${t.id === tab.id}" data-act="tab" data-by="${t.id}">${esc(t.name)}</button>`).join('')}</div>`;
+  let body;
+  if (R.state === 'loading' && !R.list) body = '<p class="so-none" role="status">순위표를 불러오는 중이에요…</p>';
+  else if (R.state === 'offline') body = '<p class="so-none" role="status">순위표는 claude.ai나 GitHub 페이지처럼 연결된 곳에서 볼 수 있어요.</p>';
+  else if (R.state === 'error' && !R.list) body = '<p class="so-none" role="status">순위표를 불러오지 못했어요.</p><p><button type="button" class="btn btn-ghost" data-act="reload">다시 불러오기</button></p>';
+  else if (!R.list || !R.list.length) body = '<p class="so-none">아직 순위표에 오른 계정이 없어요. 게임을 열면 내 계정이 올라가요.</p>';
+  else {
+    const mine = R.list.findIndex((p) => p.uid === R.myId);
+    body = `<p class="so-hint">${mine >= 0 ? `내 순위 <b class="num">${mine + 1}</b>위` : '내 계정은 아직 이 순위표에 없어요'} · 계정을 누르면 프로필이 열려요</p>
+      <ol class="so-list so-rank">${R.list.map((p, i) => rankRowHTML(app, p, i, tab)).join('')}</ol>`;
+  }
+  return `${headHTML('플레이어 순위표', 'RANKING')}
+    <section class="mt-sec" aria-label="순위표">${tabs}${body}</section>`;
+}
+
+function drawRank() {
+  if (!R.root || !R.root.isConnected) return;
+  mount(R.root, 'so-rankv', rankHTML(R.app));
+}
+
+async function loadRank(app, { fresh = false } = {}) {
+  const gen = ++R.gen;
+  const alive = () => gen === R.gen && R.root && R.root.isConnected;
+  R.state = 'loading';
+  R.list = null;
+  drawRank();
+  const profiles = app.profiles;
+  const id = profiles ? await profiles.myId() : null;
+  if (!alive()) return;
+  R.myId = id;
+  if (!profiles || !id) { R.state = 'offline'; drawRank(); return; }
+  // my own row is current before the list is read
+  try { await profiles.publish(app.save); } catch (err) { /* the list as it is */ }
+  const r = await profiles.top(R.by, { fresh });
+  if (!alive()) return;
+  if (r.ok) { R.list = r.profiles; R.state = 'ready'; } else R.state = r.reason === 'none' ? 'offline' : 'error';
+  drawRank();
+}
+
+async function onRankClick(e, app) {
+  const b = e.target && e.target.closest ? e.target.closest('[data-act]') : null;
+  if (!b || b.disabled) return;
+  const act = b.getAttribute('data-act');
+  if (act === 'home') { app.sfx('click'); app.go('lobby'); return; }
+  if (act === 'reload') { app.sfx('click'); loadRank(app, { fresh: true }); return; }
+  if (act === 'tab') { app.sfx('tick'); R.by = b.getAttribute('data-by') || 'tr'; loadRank(app); return; }
+  if (act === 'open') { app.sfx('click'); app.go('profile', { uid: b.getAttribute('data-uid'), from: 'rank' }); return; }
+  if (act === 'friend' || act === 'accept') {
+    const uid = b.getAttribute('data-uid');
+    const p = (R.list || []).find((x) => x.uid === uid);
+    if (!p) return;
+    b.disabled = true;
+    const r = act === 'accept' ? await acceptRequest(app, uid) : await sendFriendRequest(app, { uid, name: displayName(p) });
+    if (r.ok) app.sfx('place');
+    app.toast(r.text, r.ok ? { kind: 'good', icon: 'check' } : { kind: 'bad', icon: 'info' });
+    drawRank();
+  }
+}
+
+export const rankView = {
+  id: 'rank',
+  render(root, params, app) {
+    R.root = root;
+    R.app = app;
+    root.onclick = (e) => { onRankClick(e, app).catch((err) => console.error('[social] rank', err)); };
+    R.off = onHub(() => drawRank());
+    loadRank(app).catch((err) => { console.error('[social] rank', err); R.state = 'error'; drawRank(); });
+  },
+  leave() {
+    R.gen += 1;
+    R.root = null;
+    if (R.off) { R.off(); R.off = null; }
+  },
+};
+
+// ---------------------------------------------------------------------------
+// 우편함
+// ---------------------------------------------------------------------------
+
+const M = { root: null, app: null, off: null, fresh: new Set() };
+const timeText = (t) => { try { return new Date(t).toLocaleTimeString('ko-KR', { hour: 'numeric', minute: '2-digit' }); } catch (err) { return ''; } };
+const dayText = (t) => { try { return new Date(t).toLocaleDateString('ko-KR', { month: 'long', day: 'numeric' }); } catch (err) { return ''; } };
+
+function mailHTML(app) {
+  const st = hubState(app.save);
+  const reqs = st.requests.length
+    ? `<ul class="so-list">${st.requests.map((r) => `<li class="so-li so-req">
+        <button type="button" class="so-row" data-act="open" data-uid="${esc(r.from)}" aria-label="${esc(`${r.name || '이름 없는 계정'} 프로필 보기`)}">
+          ${avatarHTML(r.name)}
+          <span class="so-row-tx"><b>${esc(r.name || '이름 없는 계정')}</b><small class="so-row-line"><span>친구 요청 · ${esc(dayText(r.t))}</span></small></span>
+        </button>
+        <span class="so-req-acts"><button type="button" class="btn btn-primary btn-sm" data-act="accept" data-uid="${esc(r.from)}">수락</button><button type="button" class="btn btn-ghost btn-sm" data-act="decline" data-uid="${esc(r.from)}">거절</button></span>
+      </li>`).join('')}</ul>`
+    : '<p class="so-none">받은 친구 요청이 없어요.</p>';
+  const chats = st.threads.length
+    ? `<ul class="so-list">${st.threads.map((t) => `<li class="so-li"><button type="button" class="so-row" data-act="chat" data-uid="${esc(t.peer)}" aria-label="${esc(`${t.name}님과 채팅${t.unread ? `, 새 메시지 ${t.unread}개` : ''}`)}">
+        ${avatarHTML(t.name, { friend: true })}
+        <span class="so-row-tx"><b>${esc(t.name)}</b><small class="so-row-line"><span class="so-prev">${t.last.mine ? '나: ' : ''}${esc(t.last.text)}</span></small></span>
+        <span class="so-row-end"><small>${esc(timeText(t.last.t))}</small>${t.unread ? `<span class="badge" aria-hidden="true">${esc(t.unread)}</span>` : ''}</span>
+      </button></li>`).join('')}</ul>`
+    : '<p class="so-none">아직 주고받은 메시지가 없어요. 친구 화면에서 채팅을 시작해 보세요.</p>';
+  const notices = st.notices.length
+    ? `<ul class="so-notices">${st.notices.map((n) => `<li class="so-notice${M.fresh.has(n.id) ? ' is-new' : ''}">
+        <p class="so-notice-h"><b>${esc(n.title)}</b>${M.fresh.has(n.id) ? '<span class="so-tag">NEW</span>' : ''}<small>${esc(dayText(n.t))}</small></p>
+        <p class="so-notice-t">${esc(n.text)}</p>
+      </li>`).join('')}</ul>`
+    : '<p class="so-none">공지가 없어요.</p>';
+  const offline = st.ok ? '' : '<p class="so-none" role="status">연결되면 친구 요청과 채팅이 여기로 와요. 공지는 지금도 볼 수 있어요.</p>';
+  return `${headHTML('우편함', 'MAIL')}
+    ${offline}
+    <div class="so-cols">
+      <section class="mt-sec" aria-labelledby="so-req-h">
+        ${secHead('친구 요청', 'REQUESTS', 'so-req-h', st.requests.length ? `<span class="so-count num">${esc(st.requests.length)}</span>` : '')}
+        ${reqs}
+      </section>
+      <section class="mt-sec" aria-labelledby="so-chat-h">
+        ${secHead('채팅', 'CHATS', 'so-chat-h', st.unread.chats ? `<span class="so-count num">새 메시지 ${esc(st.unread.chats)}</span>` : '')}
+        ${chats}
+      </section>
+    </div>
+    <section class="mt-sec" aria-labelledby="so-notice-h">
+      ${secHead('공지', 'NOTICE', 'so-notice-h')}
+      ${notices}
+    </section>`;
+}
+
+function drawMail() {
+  if (!M.root || !M.root.isConnected) return;
+  mount(M.root, 'so-mail', mailHTML(M.app));
+}
+
+async function onMailClick(e, app) {
+  const b = e.target && e.target.closest ? e.target.closest('[data-act]') : null;
+  if (!b || b.disabled) return;
+  const act = b.getAttribute('data-act');
+  const uid = b.getAttribute('data-uid');
+  if (act === 'home') { app.sfx('click'); app.go('lobby'); return; }
+  if (act === 'open') { app.sfx('click'); app.go('profile', { uid, from: 'mail' }); return; }
+  if (act === 'chat') { app.sfx('click'); app.go('chat', { uid, from: 'mail' }); return; }
+  if (act === 'accept' || act === 'decline') {
+    b.disabled = true;
+    const r = act === 'accept' ? await acceptRequest(app, uid) : await declineRequest(app, uid);
+    if (r.ok && act === 'accept') app.sfx('place');
+    app.toast(r.text, r.ok ? { kind: act === 'accept' ? 'good' : 'info', icon: 'check' } : { kind: 'bad', icon: 'info' });
+    drawMail();
+  }
+}
+
+export const mailView = {
+  id: 'mail',
+  render(root, params, app) {
+    M.root = root;
+    M.app = app;
+    // the 공지 not opened before wear NEW while this screen is up; opening the screen is reading them
+    M.fresh = new Set(hubState(app.save).notices.filter((n) => !n.seen).map((n) => n.id));
+    root.onclick = (e) => { onMailClick(e, app).catch((err) => console.error('[social] mail', err)); };
+    M.off = onHub(() => drawMail());
+    drawMail();
+    markNoticesSeen(app);
+  },
+  leave() {
+    M.root = null;
+    if (M.off) { M.off(); M.off = null; }
+  },
+};
+
+// ---------------------------------------------------------------------------
+// 채팅
+// ---------------------------------------------------------------------------
+
+const C = { root: null, app: null, off: null, peer: null, from: 'friends', busy: false, note: '' };
+
+/** Who can see a chat on this host, said under the field (the store's rules differ: inbox.js). */
+function chatNote() {
+  let fb = false;
+  try { fb = !!(window.claude && window.claude.firebase === true); } catch (err) { fb = false; }
+  return fb
+    ? `한 번에 ${TEXT_MAX}자까지 보낼 수 있어요. 메시지는 상대와 게임 관리자만 볼 수 있어요.`
+    : `한 번에 ${TEXT_MAX}자까지 보낼 수 있어요. 이 채팅은 게임에 참여한 다른 사람도 볼 수 있어요. 비밀은 적지 마세요.`;
+}
+
+function chatLogHTML(app) {
+  const msgs = threadWith(C.peer, app.save);
+  if (!msgs.length) return '<p class="so-none so-chat-empty">아직 메시지가 없어요. 먼저 인사를 건네 보세요.</p>';
+  let day = '';
+  return msgs.map((m) => {
+    const d = dayText(m.t);
+    const head = d !== day ? `<p class="so-chat-day">${esc(d)}</p>` : '';
+    day = d;
+    return `${head}<p class="so-msg${m.mine ? ' is-mine' : ''}"><span class="so-msg-b">${esc(m.text)}</span><small>${esc(timeText(m.t))}</small><span class="sr-only">${m.mine ? ' 내가 보냄' : ' 받음'}</span></p>`;
+  }).join('');
+}
+
+function chatHTML(app) {
+  const f = L.friendList(app.save).find((x) => x.id === C.peer);
+  if (!f) {
+    return `${headHTML('채팅', 'CHAT')}<section class="mt-sec"><p class="so-none" role="status">친구와만 채팅할 수 있어요.</p></section>`;
+  }
+  const name = f.name || '친구';
+  const online = hubState(app.save).ok;
+  return `${headHTML(name, 'CHAT')}
+    <section class="so-chat" aria-label="${esc(`${name}님과 채팅`)}">
+      <div class="so-chat-log" id="so-chat-log" role="log" aria-live="polite">${chatLogHTML(app)}</div>
+      <form class="so-chat-form" id="so-chat-form" novalidate>
+        <label class="sr-only" for="so-chat-in">메시지</label>
+        <input id="so-chat-in" class="trd-input" type="text" maxlength="${TEXT_MAX}" autocomplete="off" enterkeyhint="send" placeholder="${online ? '메시지를 적어 주세요' : '연결되면 보낼 수 있어요'}"${online ? '' : ' disabled'}>
+        <button type="submit" class="btn btn-primary" id="so-chat-go"${online ? '' : ' disabled'}>보내기</button>
+      </form>
+      <p class="so-note${C.note ? ' is-err' : ''}" id="so-chat-note" role="status">${esc(C.note || chatNote())}</p>
+    </section>`;
+}
+
+function scrollChat() {
+  const log = C.root && C.root.querySelector('#so-chat-log');
+  if (log) { try { log.scrollTop = log.scrollHeight; } catch (err) { /* ignore */ } }
+}
+
+function drawChat({ whole = false } = {}) {
+  if (!C.root || !C.root.isConnected) return;
+  const log = C.root.querySelector('#so-chat-log');
+  if (whole || !log) {
+    mount(C.root, 'so-chatv', chatHTML(C.app));
+  } else {
+    // new messages: only the log is redrawn, the field keeps what is being typed
+    log.innerHTML = chatLogHTML(C.app);
+    const note = C.root.querySelector('#so-chat-note');
+    if (note) { note.textContent = C.note || chatNote(); note.classList.toggle('is-err', !!C.note); }
+  }
+  scrollChat();
+}
+
+async function submitChat(app) {
+  if (C.busy) return;
+  const inp = C.root.querySelector('#so-chat-in');
+  if (!inp) return;
+  const text = inp.value;
+  if (!text.trim()) return;
+  C.busy = true;
+  const r = await sendChat(app, C.peer, text);
+  C.busy = false;
+  if (!C.root || !C.root.isConnected) return;
+  if (r.ok) {
+    C.note = '';
+    const cur = C.root.querySelector('#so-chat-in');
+    if (cur && cur.value === text) cur.value = '';
+  } else {
+    C.note = r.text;
+  }
+  drawChat();
+  const again = C.root.querySelector('#so-chat-in');
+  if (again) { try { again.focus(); } catch (err) { /* ignore */ } }
+}
+
+export const chatView = {
+  id: 'chat',
+  render(root, params, app) {
+    C.root = root;
+    C.app = app;
+    C.peer = params && typeof params.uid === 'string' ? params.uid : null;
+    C.from = params && typeof params.from === 'string' ? params.from : 'friends';
+    C.note = '';
+    C.busy = false;
+    setViewing(C.peer);
+    root.onclick = (e) => {
+      const b = e.target && e.target.closest ? e.target.closest('[data-act="home"]') : null;
+      if (!b) return;
+      app.sfx('click');
+      if (C.from === 'profile') app.go('profile', { uid: C.peer, from: 'friends' });
+      else app.go(['mail', 'friends'].includes(C.from) ? C.from : 'friends');
+    };
+    root.addEventListener('submit', (e) => {
+      if (!e.target || e.target.id !== 'so-chat-form') return;
+      e.preventDefault();
+      submitChat(app).catch((err) => { console.error('[social] chat', err); C.busy = false; });
+    });
+    C.off = onHub(() => { drawChat(); if (C.peer) markThreadSeen(app, C.peer); });
+    drawChat({ whole: true });
+    if (C.peer) markThreadSeen(app, C.peer);
+    const inp = root.querySelector('#so-chat-in');
+    if (inp && !inp.disabled) { try { inp.focus({ preventScroll: true }); } catch (err) { /* ignore */ } }
+  },
+  leave() {
+    setViewing(null);
+    C.root = null;
+    if (C.off) { C.off(); C.off = null; }
   },
 };
 
