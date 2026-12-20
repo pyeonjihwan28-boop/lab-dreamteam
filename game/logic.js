@@ -1757,7 +1757,12 @@ export function abandonDraft(save) {
   return had;
 }
 
-/** Bonus penalty, once per result. aim 0 left / 1 centre / 2 right. */
+/**
+ * Bonus penalty, once per result. aim 0 left / 1 centre / 2 right. A goal doubles the draft's coins (bonus =
+ * total − coins.record, paid on top); a kick that is saved or goes wide halves them (the user's "이거 실패하면
+ * 보상 0.5배되게", 2026-12-21): loss = half of that same sum, rounded down, taken back out of the wallet (never
+ * more than the wallet holds). stats.coinsEarned keeps what was earned. Not kicking at all changes nothing.
+ */
 export function penalty(save, aim, rng = Math.random, now) {
   const r = save && save.lastResult;
   if (!r || r.penalty) return null;
@@ -1767,15 +1772,19 @@ export function penalty(save, aim, rng = Math.random, now) {
   const dive = x < PK_DIVE[0] ? 0 : x < PK_DIVE[0] + PK_DIVE[1] ? 1 : 2;
   const miss = a !== 1 && rand(rng) < PK_WIDE;
   const goal = !miss && dive !== a;
-  const bonus = goal ? Math.max(0, r.total - r.coins.record) : 0;
+  const stake = Math.max(0, r.total - r.coins.record);
+  const bonus = goal ? stake : 0;
+  const loss = goal ? 0 : Math.max(0, Math.min(Math.floor(stake / 2), Math.floor(Number(save.coins) || 0)));
   save.stats.penTaken += 1;
   if (goal) {
     save.stats.penGoals += 1;
     earn(save, bonus);
     track(save, 'pk', 1, now);
+  } else if (loss) {
+    save.coins -= loss;
   }
-  r.penalty = { aim: a, dive, goal, miss, bonus };
-  return { goal, dive, miss, bonus };
+  r.penalty = { aim: a, dive, goal, miss, bonus, loss };
+  return { goal, dive, miss, bonus, loss };
 }
 
 export function clearResult(save) {
@@ -2886,6 +2895,8 @@ function migrateResult(lr) {
       goal: bool(get(rawPen, 'goal'), false),
       miss: bool(get(rawPen, 'miss'), false),
       bonus: int(get(rawPen, 'bonus'), 0, 0, 1e7),
+      // what a failed kick took back (2026-12-21); results from before that rule lost nothing
+      loss: int(get(rawPen, 'loss'), 0, 0, 1e7),
     };
   }
   const prev = get(lr, 'prevBest');

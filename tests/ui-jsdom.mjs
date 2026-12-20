@@ -172,6 +172,10 @@ check('draft result -> 이 팀으로 경기장 출전 -> a match is settled, sto
   t.click('#btn-start'); await sleep(60);
   assert.equal(t.view(), 'draft');
   await sleep(200);
+  // 보너스 페널티킥 (2026-12-21): a goal doubles, a failed kick halves; both sums are on the box
+  const stake = res.total - res.coins.record;
+  assert.match(t.$('.dr-pkbox').textContent, /골을 넣으면 이번 드래프트 코인이 2배, 실패하면 절반!/);
+  assert.ok(t.$('.dr-pkbox').textContent.replace(/,/g, '').includes(`성공하면 +${stake} · 실패하면 −${Math.floor(stake / 2)}`), t.$('.dr-pkbox').textContent);
   const btn = t.$('#dr-stadium');
   assert.ok(btn, 'the result screen has the 출전 button');
   assert.ok(!t.$('#dr-cup'));
@@ -603,6 +607,12 @@ check('spins are free: with no coins the spin gives cards, and no screen names a
   assert.equal(t.view(), 'draft');
   const btn = t.$('#dr-spin');
   assert.ok(btn, 'the spin button');
+  // 팁 (2026-12-21): one hint under the buttons, the next one at a press
+  const tip0 = t.$('#dr-tip-t').textContent;
+  assert.ok(tip0.length > 10 && /^\d+ \/ \d+$/.test(t.$('#dr-tip-n').textContent), 'a tip and its number');
+  t.click('#dr-tip'); await sleep(20);
+  assert.ok(t.$('#dr-tip-t').textContent.length > 10 && t.$('#dr-tip-t').textContent !== tip0, 'a press shows the next tip');
+  noBad(t.$('#dr-tip').textContent, 'tip');
   assert.ok(!btn.classList.contains('is-short'), 'not marked short');
   assert.equal(t.$('#dr-free'), null, 'no line about missing coins');
   assert.equal(btn.querySelector('.dr-cost'), null, 'no price on the button');

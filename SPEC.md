@@ -2143,7 +2143,17 @@ export function openFormationPicker(app)   // modal with the 4 formations (FORMA
   `logic.clearResult`.
 - `#dr-abandon` confirm: "지금까지 고른 카드는 도감에 그대로 남지만, 이 팀은 기록되지 않고 코인 보상도
   받지 않아요. 스핀에 쓴 코인과 이미 쓴 행운 부적·티켓은 돌아오지 않아요." (포기하기 / 계속하기).
-- Penalty (`app.dialog` with `goalSceneSVG`): "골을 넣으면 이번 드래프트 코인이 2배!"; buttons
+- 보너스 페널티킥, the rule since the user's "이거 실패하면 보상 0.5배되게" (2026-12-21): a goal doubles the draft's
+  coins as before (bonus = total − coins.record); a kick that is saved or goes wide halves them: `loss` = half of
+  that same sum, rounded down, taken back out of the wallet (never more than it holds; `stats.coinsEarned` stays).
+  `result.penalty = { aim, dive, goal, miss, bonus, loss }` (older results migrate to `loss: 0`). Not kicking
+  (나중에) changes nothing. The box and the dialog say both sums ("성공하면 +112 · 실패하면 −56"), the ledger
+  shows "페널티킥 실패 −56" and the total after it.
+- 팁 in the draft (the user's "여기 밑에 빈공간에 여러 TIP도 바뀌면서 나오게", 2026-12-21): under the in-draft
+  panel's button row a box `#dr-tip` (a button: TIP, the hint `#dr-tip-t`, "3 / 16") shows one of
+  `draft.js DRAFT_TIPS` at a time, starting at a random one, the next every `DRAFT_TIP_MS` (7 s) and at a press.
+  Every tip states something the game really does; change a tip when its rule changes.
+- Penalty (`app.dialog` with `goalSceneSVG`): "골을 넣으면 이번 드래프트 코인이 2배, 실패하면 절반!"; buttons
   `#pk-0 #pk-1 #pk-2` 왼쪽 / 가운데 / 오른쪽 → `logic.penalty` → ball and keeper move (~0.9 s) →
   "골!" / "막혔어요" / "빗나갔어요" + coins; sfx; "확인".
 

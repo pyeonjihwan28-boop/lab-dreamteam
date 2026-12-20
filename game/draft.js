@@ -63,6 +63,13 @@ function penaltyPrize(res) {
   return Math.max(0, total - (c.record || 0));
 }
 
+// Coins a failed penalty takes back (logic.penalty: half of the same sum, never more than the wallet holds).
+function penaltyRisk(res, save) {
+  const half = Math.floor(penaltyPrize(res) / 2);
+  const have = save && Number.isFinite(save.coins) ? Math.max(0, Math.floor(save.coins)) : half;
+  return Math.min(half, have);
+}
+
 /* ---------- spin price (the user's rule of 2026-12-18: "스핀한번 하는데도 코인들게") ---------- */
 
 // logic.spinCost(save) -> { cost, short }: what the next spin of the reel (spin button or MOM ticket)
@@ -181,6 +188,30 @@ function intoButton(html, inner) {
 }
 
 /* ---------- reel items ---------- */
+
+/**
+ * 팁 (the user's "여기 밑에 빈공간에 여러 TIP도 바뀌면서 나오게", 2026-12-21): short hints under the draft panel's
+ * buttons, one at a time, a new one every DRAFT_TIP_MS and at a press. Each says something the game really does.
+ */
+export const DRAFT_TIPS = Object.freeze([
+  '카드를 누르면 가장 좋은 자리에 바로 들어가요.',
+  '같은 연구실 선수끼리 이어지게 놓으면 케미가 올라가요.',
+  '리롤은 드래프트마다 한 번 무료예요. 마음에 드는 카드가 없을 때 써 보세요.',
+  '카드 아래 숫자는 그 카드를 놓았을 때 바뀌는 평균과 케미예요.',
+  '평균 OVR과 케미가 높을수록 드래프트 보상 코인이 많아져요.',
+  '도감에 없던 새 카드를 고르면 코인 보너스를 받아요.',
+  '드래프트가 끝나면 보너스 페널티킥을 찰 수 있어요. 골이면 코인 2배, 실패하면 절반이에요.',
+  '같은 카드가 여러 장 모이면 도감에서 강화에 쓸 수 있어요. 강화는 별 다섯 개까지예요.',
+  '강화한 별의 능력치는 베스트 XI에서 적용돼요.',
+  '가장 강한 팀은 베스트 XI로 저장되고, 온라인 대전과 친선 경기는 베스트 XI로 나가요.',
+  '드래프트를 마치면 그 팀으로 경기장 리그에 출전할 수 있어요.',
+  '경기에서 이기면 승리 팩을 받아요. 등급이 높은 팩일수록 여는 데 오래 걸려요.',
+  '카드의 작은 로고는 플레이스타일이에요. 직접 조작하는 경기에서 효과가 나와요.',
+  '확률표에서 등급별로 카드가 나올 확률을 볼 수 있어요.',
+  '로비로 나가도 진행 중인 드래프트는 그대로 남아 있어요.',
+  '남는 카드는 거래소에서 코인으로 팔 수 있어요.',
+]);
+export const DRAFT_TIP_MS = 7000;
 
 const Q_LAB = '<div class="dr-ri dr-ri-q"><span class="dr-qmark" aria-hidden="true">?</span><b>연구실</b></div>';
 const Q_ED = '<div class="dr-ri dr-ri-q"><b>경기</b><span class="dr-rt dr-rt-q">?</span></div>';
@@ -413,6 +444,11 @@ class DraftScreen {
             <button type="button" class="btn btn-ghost btn-sm" data-act="home">${ic('home', 18)}<span>로비로</span></button>
             <button type="button" class="btn btn-ghost btn-sm dr-abandon" id="dr-abandon" data-act="abandon">드래프트 포기</button>
           </div>
+          <button type="button" class="dr-tip" id="dr-tip" data-act="tip" aria-label="팁. 누르면 다음 팁이 나와요">
+            <span class="dr-tip-k" aria-hidden="true">TIP</span>
+            <span class="dr-tip-t" id="dr-tip-t"></span>
+            <span class="dr-tip-n" id="dr-tip-n" aria-hidden="true"></span>
+          </button>
         </section>
       </div>`;
     this.measureCards();
@@ -427,6 +463,27 @@ class DraftScreen {
     this.renderActs();
     this.renderHint();
     this.observeCards();
+    this.startTips();
+  }
+
+  // 팁: starts at a random one, then the next every DRAFT_TIP_MS (and at a press of the box)
+  startTips() {
+    if (this.tipT) { clearTimeout(this.tipT); this.timers.delete(this.tipT); this.tipT = 0; }
+    this.tipAt = Math.floor(Math.random() * DRAFT_TIPS.length);
+    this.showTip(false);
+  }
+
+  showTip(next) {
+    const el = this.$('#dr-tip-t');
+    if (!el) return;
+    if (next) this.tipAt = ((this.tipAt | 0) + 1) % DRAFT_TIPS.length;
+    el.textContent = DRAFT_TIPS[this.tipAt];
+    const n = this.$('#dr-tip-n');
+    if (n) n.textContent = `${this.tipAt + 1} / ${DRAFT_TIPS.length}`;
+    const box = this.$('#dr-tip');
+    if (box && next) { box.classList.remove('is-new'); void box.offsetWidth; box.classList.add('is-new'); }
+    if (this.tipT) { clearTimeout(this.tipT); this.timers.delete(this.tipT); }
+    this.tipT = this.later(() => { this.tipT = 0; if (this.mode === 'draft') this.showTip(true); }, DRAFT_TIP_MS);
   }
 
   // Card size follows the width each of the 4 columns gets (md needs ~85 px).
@@ -1175,6 +1232,7 @@ class DraftScreen {
         case 'reroll': this.doReroll(); return;
         case 'skip': this.finishNow(); return;
         case 'cancel': this.select(null); return;
+        case 'tip': this.showTip(true); return;
         case 'odds': this.app.openModal('odds', this.app.save.current && this.app.save.current.charm ? 'charm' : 'base'); return;
         case 'home': this.app.go('lobby'); return;
         case 'abandon': this.doAbandon(); return;
@@ -1333,7 +1391,9 @@ class DraftScreen {
     const c = res.coins || {};
     const pen = res.penalty;
     const penBonus = pen && pen.goal ? (pen.bonus | 0) : 0;
-    const grand = coinSum(c) + penBonus;
+    // a failed kick halves the draft's coins (2026-12-21): what it took back
+    const penLoss = pen && !pen.goal ? (pen.loss | 0) : 0;
+    const grand = coinSum(c) + penBonus - penLoss;
     const nNew = (res.newIds || []).length;
     const row = (label, v, cls = '') => `<li class="${cls}${v ? '' : ' is-zero'}"><span>${esc(label)}</span><b>+${fmt(v || 0)}</b></li>`;
     // The spins were paid during the draft (result.spinSpent): the ledger reads like a receipt -
@@ -1349,12 +1409,12 @@ class DraftScreen {
     let pk;
     if (!pen) {
       pk = `<div class="dr-pkbox">
-          <div class="dr-pkbox-t"><b>골을 넣으면 이번 드래프트 코인이 2배!</b><span>한 번만 찰 수 있어요 · 성공하면 +${fmt(penaltyPrize(res))}</span></div>
+          <div class="dr-pkbox-t"><b>골을 넣으면 이번 드래프트 코인이 2배, 실패하면 절반!</b><span>한 번만 찰 수 있어요 · 성공하면 +${fmt(penaltyPrize(res))} · 실패하면 −${fmt(penaltyRisk(res, this.app.save))}</span></div>
           <button type="button" id="dr-penalty" class="btn btn-primary" data-act="penalty">${ic('play', 20)}<span>보너스 페널티킥</span></button>
         </div>`;
     } else {
       const what = pen.goal ? '골!' : pen.miss ? '빗나갔어요' : '막혔어요';
-      const sub = pen.goal ? `코인 2배 성공 · +${fmt(penBonus)}` : '코인은 그대로예요';
+      const sub = pen.goal ? `코인 2배 성공 · +${fmt(penBonus)}` : penLoss ? `코인이 절반이 됐어요 · −${fmt(penLoss)}` : '코인은 그대로예요';
       pk = `<div class="dr-pkbox is-done${pen.goal ? ' is-goal' : ''}"><div class="dr-pkbox-t"><b>페널티킥 ${esc(what)}</b><span>${esc(sub)}</span></div></div>`;
     }
 
@@ -1380,6 +1440,7 @@ class DraftScreen {
           ${row(`새 카드 ${nNew}장`, c.fresh)}
           ${row('최고 기록 보너스', c.record)}
           ${penBonus ? row('페널티킥 보너스', penBonus, 'is-pen') : ''}
+          ${penLoss ? `<li class="is-pen is-lost"><span>페널티킥 실패</span><b>−${fmt(penLoss)}</b></li>` : ''}
           <li class="is-total"><span>${spent ? '보상 합계' : '합계'}</span><b>${C.coinHTML(grand)}</b></li>
           ${costRows}
         </ul>
@@ -1489,8 +1550,8 @@ class DraftScreen {
     const body = document.createElement('div');
     body.className = 'dr-pk';
     body.innerHTML = `
-      <p class="dr-pk-lead">골을 넣으면 이번 드래프트 코인이 2배!</p>
-      <p class="dr-pk-sub">성공하면 <b>+${fmt(penaltyPrize(res))}</b> 코인 · 방향을 골라 한 번 차요</p>
+      <p class="dr-pk-lead">골을 넣으면 이번 드래프트 코인이 2배, 실패하면 절반!</p>
+      <p class="dr-pk-sub">성공하면 <b>+${fmt(penaltyPrize(res))}</b> 코인 · 실패하면 <b>−${fmt(penaltyRisk(res, app.save))}</b> 코인 · 방향을 골라 한 번 차요</p>
       <div class="dr-pk-scene">${A.goalSceneSVG()}</div>
       <div class="dr-pk-aim" role="group" aria-label="슛 방향">
         <button type="button" id="pk-0" class="btn btn-primary" data-aim="0">${ic('chev-left', 18)}<span>왼쪽</span></button>
@@ -1536,7 +1597,8 @@ class DraftScreen {
     const o = body.querySelector('#pk-out');
     if (o) {
       const head = out.goal ? '골!' : out.miss ? '빗나갔어요' : '막혔어요';
-      const sub = out.goal ? `코인 2배! ${C.coinHTML(out.bonus)} 추가` : out.miss ? '공이 골대를 벗어났어요. 코인은 그대로예요.' : '키퍼가 방향을 읽었어요. 코인은 그대로예요.';
+      const lost = out.loss ? `코인 ${fmt(out.loss)}개를 잃었어요.` : '코인은 그대로예요.';
+      const sub = out.goal ? `코인 2배! ${C.coinHTML(out.bonus)} 추가` : out.miss ? `공이 골대를 벗어났어요. ${lost}` : `키퍼가 방향을 읽었어요. ${lost}`;
       o.className = `dr-pk-out is-in${out.goal ? ' is-goal' : ''}`;
       o.innerHTML = `<b>${head}</b><span>${sub}</span>`;
     }

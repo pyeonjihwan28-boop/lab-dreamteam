@@ -878,7 +878,8 @@ test('3,000 bot drafts over all formations and modes: valid rolls, no soft-lock,
         const pk = L.penalty(save, Math.floor(rng() * 3), rng, now);
         assert.ok(pk);
         assert.equal(pk.bonus, pk.goal ? result.total - result.coins.record : 0);
-        assert.equal(save.coins, coinsBefore + pk.bonus);
+        assert.equal(pk.loss, pk.goal ? 0 : Math.min(coinsBefore, Math.floor((result.total - result.coins.record) / 2)), 'a failed kick halves the draft coins');
+        assert.equal(save.coins, coinsBefore + pk.bonus - pk.loss);
         assert.equal(L.penalty(save, 1, rng, now), null, 'penalty once');
         SIM.pk.taken += 1;
         SIM.pk.goals += pk.goal ? 1 : 0;
@@ -1462,21 +1463,32 @@ test('penalty: once per result, goal doubles the draft coins (minus record bonus
   assert.equal(L.penalty(s, 'x', Math.random), null);
   assert.equal(result.penalty, null);
   const pk = L.penalty(s, 0, seq(0.9, 0.5), TODAY); // keeper dives right, no wide miss
-  assert.deepEqual(pk, { goal: true, dive: 2, miss: false, bonus: result.total - 100 });
+  assert.deepEqual(pk, { goal: true, dive: 2, miss: false, bonus: result.total - 100, loss: 0 });
   assert.equal(s.coins, coins + result.total - 100);
-  assert.deepEqual(result.penalty, { aim: 0, dive: 2, goal: true, miss: false, bonus: result.total - 100 });
+  assert.deepEqual(result.penalty, { aim: 0, dive: 2, goal: true, miss: false, bonus: result.total - 100, loss: 0 });
   assert.equal(L.penalty(s, 1, Math.random), null, 'not retryable');
   assert.deepEqual([s.stats.penTaken, s.stats.penGoals], [1, 1]);
 
   const t = L.newSave();
-  finishFixed(t, '231', TEAM_231);
-  assert.deepEqual(L.penalty(t, 0, seq(0.1, 0.5)), { goal: false, dive: 0, miss: false, bonus: 0 }, 'saved');
+  // a kick that fails halves the draft's coins (the user's "이거 실패하면 보상 0.5배되게", 2026-12-21)
+  const rt = finishFixed(t, '231', TEAM_231);
+  const half = Math.floor((rt.total - 100) / 2);
+  const tCoins = t.coins;
+  const tEarned = t.stats.coinsEarned;
+  assert.deepEqual(L.penalty(t, 0, seq(0.1, 0.5)), { goal: false, dive: 0, miss: false, bonus: 0, loss: half }, 'saved');
+  assert.deepEqual([t.coins, t.stats.coinsEarned, t.lastResult.penalty.loss], [tCoins - half, tEarned, half], 'half is taken back out of the wallet');
   const u = L.newSave();
   finishFixed(u, '231', TEAM_231);
-  assert.deepEqual(L.penalty(u, 2, seq(0.1, 0.03)), { goal: false, dive: 0, miss: true, bonus: 0 }, 'wide');
+  assert.deepEqual(L.penalty(u, 2, seq(0.1, 0.03)), { goal: false, dive: 0, miss: true, bonus: 0, loss: half }, 'wide');
+  // a wallet that holds less loses only what it holds
+  const poor = L.newSave();
+  finishFixed(poor, '231', TEAM_231);
+  poor.coins = 7;
+  assert.equal(L.penalty(poor, 0, seq(0.1, 0.5)).loss, 7);
+  assert.equal(poor.coins, 0);
   const v = L.newSave();
   finishFixed(v, '231', TEAM_231);
-  assert.deepEqual(L.penalty(v, 1, seq(0.9, 0.01)), { goal: true, dive: 2, miss: false, bonus: v.lastResult.total - 100 }, 'centre never goes wide');
+  assert.deepEqual(L.penalty(v, 1, seq(0.9, 0.01)), { goal: true, dive: 2, miss: false, bonus: v.lastResult.total - 100, loss: 0 }, 'centre never goes wide');
   assert.deepEqual([u.stats.penTaken, u.stats.penGoals], [1, 0]);
 
   // probabilities: dive 0.36 / 0.28 / 0.36, corners wide 6 %
@@ -4082,7 +4094,7 @@ test('migrate: finished teams from before the position change survive; a draft w
   const m = L.migrate(raw);
   assert.deepEqual(m.best, entry, 'best kept as stored (rating / avg / chem are not recomputed)');
   assert.deepEqual(m.history, [entry, older], 'history kept as stored');
-  assert.deepEqual(m.lastResult, lastResult, 'the pending result is kept, its penalty included');
+  assert.deepEqual(m.lastResult, { ...lastResult, penalty: { ...lastResult.penalty, loss: 0 } }, 'the pending result is kept, its penalty included (a kick from before 2026-12-21 lost nothing)');
   assert.deepEqual(m.settings, { sound: false, fast: true, formation: '231', music: true, tutorial: false });
   assert.deepEqual(L.migrate(clone(m)), m, 'stable from then on');
   assert.deepEqual(L.importCode(L.exportCode(m)), m, 'and through a backup code');
