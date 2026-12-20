@@ -1399,6 +1399,8 @@ check('직접 조작 온라인 대전: an invitation is declined, then accepted;
   a.d.dispatchEvent(new a.w.KeyboardEvent('keyup', { code: 'ArrowRight', bubbles: true, cancelable: true }));
   // space does the rest: a short press (pass or tackle) and a held one (shot) are taken without a problem
   assert.match(a.$('#lv-help').textContent, /스페이스 짧게 누르면 패스, 길게 누르면 슛, 공이 없을 때는 태클/);
+  assert.match(a.$('#lv-help').textContent, /스루 패스/);
+  assert.ok(a.$('#lv-pop'), 'the place for the words of the moment');
   for (const hold of [40, 320]) {
     a.d.dispatchEvent(new a.w.KeyboardEvent('keydown', { code: 'Space', bubbles: true, cancelable: true }));
     await sleep(hold);

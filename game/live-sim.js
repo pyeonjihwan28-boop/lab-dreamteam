@@ -92,8 +92,9 @@ const goalXOf = (side) => (side === 0 ? FIELD.w : 0);        // the goal the sid
 const ownGoalX = (side) => (side === 0 ? 0 : FIELD.w);
 
 function maxSpeed(p) {
-  if (p.pos === 'GK') return 6.2;
-  return 6.7 + clamp((p.ovr - 70) / 54, 0, 1) * 1.5;
+  // quicker since 2026-12-20 (the user's "선수 더빠르게 움직이게": 6.2 and 6.7..8.2 before)
+  if (p.pos === 'GK') return 7.0;
+  return 7.8 + clamp((p.ovr - 70) / 54, 0, 1) * 1.7;
 }
 
 /**
@@ -114,7 +115,7 @@ export function createMatch({ home, away, seed = 1, ai = [false, false], kick = 
   }
   const st = {
     v: 1, tick: 0, clock: 0, len: T(clamp(Number(seconds) || MATCH_SECONDS, 2, 600)), phase: 'ready', phaseT: T(1.6), score: [0, 0], goals: [],
-    teams, players, ball: { x: MID_X, y: MID_Y, vx: 0, vy: 0, owner: -1, to: -1, last: -1, no: -1, noT: 0, safe: 0 },
+    teams, players, ball: { x: MID_X, y: MID_Y, vx: 0, vy: 0, owner: -1, to: -1, last: -1, kick: -1, shot: -1, shotT: 0, no: -1, noT: 0, safe: 0 },
     ctl: [0, N], swT: [0, 0], seen: [null, null], ai: [!!ai[0], !!ai[1]], bot: [{ mx: 0, my: 0, a: 0, b: 0, t: 0 }, { mx: 0, my: 0, a: 0, b: 0, t: 0 }],
     ev: { n: 0, k: '' }, rs: (Math.floor(Number(seed)) || 1) >>> 0, kick: kick === 1 ? 1 : 0,
   };
@@ -139,7 +140,7 @@ function kickoff(st, side) {
   const kp = st.players[k];
   kp.x = MID_X - sgnOf(side) * 0.9;
   kp.y = MID_Y;
-  Object.assign(b, { x: MID_X, y: MID_Y, vx: 0, vy: 0, owner: k, to: -1, last: k, no: -1, noT: 0, safe: 0 });
+  Object.assign(b, { x: MID_X, y: MID_Y, vx: 0, vy: 0, owner: k, to: -1, last: k, kick: k, shot: -1, shotT: 0, no: -1, noT: 0, safe: 0 });
   st.ctl[side] = k;
   st.ctl[1 - side] = nearestOutfield(st, 1 - side, MID_X, MID_Y, -1);
   st.swT = [0, 0];
@@ -173,7 +174,7 @@ function segDist(px, py, ax, ay, bx, by) {
 function release(st, idx, vx, vy, to) {
   const b = st.ball;
   const p = st.players[idx];
-  b.owner = -1; b.vx = vx; b.vy = vy; b.to = to; b.last = idx; b.no = idx; b.noT = T(0.4); b.safe = 0;
+  b.owner = -1; b.vx = vx; b.vy = vy; b.to = to; b.last = idx; b.kick = idx; b.shot = -1; b.shotT = 0; b.no = idx; b.noT = T(0.4); b.safe = 0;
   const l = hyp(vx, vy) || 1;
   p.dx = vx / l; p.dy = vy / l;
   b.x = clamp(p.x + p.dx * 1.0, 0.4, FIELD.w - 0.4);
@@ -216,6 +217,28 @@ function pass(st, idx, mx, my) {
     return;
   }
   const m = st.players[best];
+  // 스루 패스 (the user's "스루 패스도 되게", 2026-12-20): the stick points forward at a team-mate who is ahead of me and
+  // the space in front of him is free: the ball goes into that space and he runs onto it
+  const ahead = sgn * (m.x - me.x);
+  if (aimed && m.pos !== 'GK' && ahead > 2 && sgn * mx / len > 0.25) {
+    const L = clamp(7 + ahead * 0.25, 7, 13);
+    const tx = worldX(me.side, Math.min(FIELD.w - 6, fwdOf(me.side, m.x) + L));
+    const ty = clamp(m.y + (MID_Y - m.y) * 0.12, 3, FIELD.h - 3);
+    let free = Math.abs(tx - m.x) > 3;
+    for (let o = (1 - me.side) * N; free && o < (1 - me.side) * N + N; o++) {
+      const q = st.players[o];
+      if (q.pos !== 'GK' && hyp(q.x - tx, q.y - ty) < 3.5) free = false;
+    }
+    if (free) {
+      const d = hyp(tx - me.x, ty - me.y);
+      const v = clamp(11 + d * 0.6, 15, 27);
+      const ang = Math.atan2(ty - me.y, tx - me.x) + (0.015 + (100 - Math.min(100, me.ovr)) * 0.0006) * gauss(st);
+      release(st, idx, Math.cos(ang) * v, Math.sin(ang) * v, best);
+      st.ctl[me.side] = best;
+      event(st, 'through');
+      return;
+    }
+  }
   const d0 = hyp(m.x - me.x, m.y - me.y);
   const speed = clamp(9 + d0 * 0.72, 12, 25);
   const lead = (d0 / speed) * 0.7;
@@ -242,6 +265,7 @@ function shoot(st, idx, mx, my) {
   // harder since 2026-12-20 (the user's "슛 더 쎄게": 24..29.5 m/s before)
   const speed = clamp(33 + (me.ovr - 80) * 0.07, 30, 37.5);
   release(st, idx, Math.cos(ang) * speed, Math.sin(ang) * speed, -1);
+  st.ball.shot = idx; st.ball.shotT = T(2.5);
   event(st, 'shot');
 }
 
@@ -257,7 +281,7 @@ function tackle(st, idx, auto = false) {
     const chance = clamp(0.62 + (p.ovr - q.ovr) * 0.006 - Math.max(0, d - 1) * 0.16, 0.15, 0.9) * (auto ? 0.7 : 1);
     if (rnd(st) < chance) {
       q.stun = T(0.55);
-      b.owner = idx; b.to = -1; b.last = idx; b.no = o; b.noT = T(0.6);
+      b.owner = idx; b.to = -1; b.last = idx; b.kick = idx; b.shot = -1; b.no = o; b.noT = T(0.6);
       st.ctl[p.side] = idx;
       event(st, 'tackle');
     } else {
@@ -330,20 +354,27 @@ function defendingSide(st) {
 /**
  * The defending side's two helpers among the players the game moves (the user's "수비 자동으로 압박하게(뒷공간이 텅빔)",
  * 2026-12-20): [presser, cover] per side, -1 where there is none. The presser goes at the player with the ball and
- * tackles by himself; the cover stands some metres behind him on the way to the goal. The player a side steers is
- * the presser himself while its stick is at rest (inputs = this tick's [home, away]).
+ * tackles by himself; the cover stands some metres behind him on the way to the goal. A third entry is the
+ * player who goes for a loose ball. The player a side steers is never one of them.
  */
-function helpers(st, inputs) {
+function helpers(st) {
   const b = st.ball;
-  const out = [[-1, -1], [-1, -1]];
-  if (b.owner < 0) return out;
+  const out = [[-1, -1, -1], [-1, -1, -1]];
+  if (b.owner < 0) {
+    // a loose ball that is not on its way to one of my own players: my nearest player of those the game moves goes for it
+    const tx = b.x + b.vx * 0.3, ty = b.y + b.vy * 0.3;
+    for (let side = 0; side < 2; side++) {
+      if (b.to >= 0 && st.players[b.to].side === side) continue;
+      const i = nearestOutfield(st, side, tx, ty, st.ctl[side]);
+      if (i >= 0 && hyp(st.players[i].x - tx, st.players[i].y - ty) < 24) out[side][2] = i;
+    }
+    return out;
+  }
   const side = 1 - st.players[b.owner].side;
   if (fwdOf(side, b.x) > 78) return out;          // far up the pitch: the shape is enough
-  // a steered player whose stick is at rest presses by himself; else the nearest of the others does
-  const inp = inputs && inputs[side];
-  const idle = !inp || hyp(inp.mx, inp.my) <= 0.15;
-  const c = st.ctl[side];
-  const pr = idle && st.players[c].pos !== 'GK' ? c : nearestOutfield(st, side, b.x, b.y, c);
+  // only players the game moves: the one a side steers is left to the hand that steers him (the user's "컨트롤 하는
+  // 선수만 빼고 나머지 다 AI로직 적용", 2026-12-20)
+  const pr = nearestOutfield(st, side, b.x, b.y, st.ctl[side]);
   out[side][0] = pr;
   const gx = ownGoalX(side);
   const l = hyp(gx - b.x, MID_Y - b.y) || 1;
@@ -387,7 +418,7 @@ function targetOf(st, i, help) {
     }
     return { x: lineX + sgnOf(side) * clamp((dBall - 12) * 0.05, 0, 2.2), y: clamp(y, FIELD.gy0 - 0.6, FIELD.gy1 + 0.6), run: owner < 0 && toward ? 1 : 0.8 };
   }
-  if (owner < 0 && b.to === i) return { x: b.x + b.vx * 0.35, y: b.y + b.vy * 0.35, run: 1 };
+  if (owner < 0 && (b.to === i || help[2] === i)) return { x: b.x + b.vx * 0.35, y: b.y + b.vy * 0.35, run: 1 };
   if (theirs && (help[0] === i || help[1] === i)) {
     // on the line from the player with the ball to my goal: the presser right on him, the cover 7 m behind
     const q = st.players[owner];
@@ -433,7 +464,7 @@ function targetOf(st, i, help) {
 
 function movePlayers(st, inputs) {
   const b = st.ball;
-  const help = helpers(st, inputs);
+  const help = helpers(st);
   // the presser tackles by himself when he is on the ball
   for (let side = 0; side < 2; side++) {
     const pr = help[side][0];
@@ -455,9 +486,8 @@ function movePlayers(st, inputs) {
       if (steered && len > 0.15) {
         const s = Math.min(1, len);
         tvx = (inp.mx / len) * s * sp; tvy = (inp.my / len) * s * sp;
-      } else if (!steered || (b.owner < 0 && b.to === i) || p.pos === 'GK' || help[p.side][0] === i) {
-        // moved by the game (a steered player who waits for a pass runs to it by himself, and one whose stick is at
-        // rest while the other side has the ball goes to press)
+      } else if (!steered || (b.owner < 0 && b.to === i) || p.pos === 'GK') {
+        // moved by the game (a steered player who waits for a pass runs to it by himself)
         const t = targetOf(st, i, help[p.side]);
         const dx = t.x - p.x, dy = t.y - p.y;
         const d = hyp(dx, dy);
@@ -505,23 +535,29 @@ function movePlayers(st, inputs) {
   }
 }
 
+/**
+ * A goal for `side`. Whose it is: the player who played the ball on purpose last (a shot that comes off a defender
+ * or the keeper is still the shooter's). When that was a player of the side that concedes it is an own goal (the
+ * user's "자책골 감지도 하게", 2026-12-20): slot = -(his slot + 1), so the game can name him.
+ */
 function goal(st, side) {
   const b = st.ball;
   st.score[side] += 1;
-  const last = b.last;
-  const own = last < 0 || st.players[last].side !== side;
-  st.goals.push({ side, slot: own ? -1 : st.players[last].slot, minute: minuteOf(st.clock, st.len) });
+  const k = b.kick;
+  const own = k < 0 || st.players[k].side !== side;
+  st.goals.push({ side, slot: own ? -((k < 0 ? 0 : st.players[k].slot) + 1) : st.players[k].slot, minute: minuteOf(st.clock, st.len) });
   st.phase = 'goal';
   st.phaseT = T(2.4);
   st.kick = 1 - side;
-  b.vx *= 0.3; b.vy *= 0.3; b.owner = -1; b.to = -1;
-  event(st, 'goal');
+  b.vx *= 0.3; b.vy *= 0.3; b.owner = -1; b.to = -1; b.shot = -1;
+  event(st, own ? 'own' : 'goal');
 }
 
 function moveBall(st) {
   const b = st.ball;
   if (b.noT > 0) { b.noT -= 1; if (b.noT <= 0) b.no = -1; }
   if (b.safe > 0) b.safe -= 1;
+  if (b.shotT > 0) { b.shotT -= 1; if (b.shotT <= 0) b.shot = -1; }
   if (b.owner >= 0) {
     const p = st.players[b.owner];
     if (p.stun > 0) {
@@ -529,7 +565,7 @@ function moveBall(st) {
     } else {
       b.x = clamp(p.x + p.dx * 0.95, 0.4, FIELD.w - 0.4);
       b.y = clamp(p.y + p.dy * 0.95, 0.4, FIELD.h - 0.4);
-      b.vx = p.vx; b.vy = p.vy; b.last = b.owner;
+      b.vx = p.vx; b.vy = p.vy; b.last = b.owner; b.kick = b.owner; b.shot = -1;
       // an opponent on the ball may take it off his foot
       if (b.safe <= 0) {
         for (let o = (1 - p.side) * N; o < (1 - p.side) * N + N; o++) {
@@ -537,7 +573,7 @@ function moveBall(st) {
           if (q.stun > 0 || o === b.no) continue;
           if (hyp(q.x - b.x, q.y - b.y) < 0.95 && rnd(st) < clamp(0.035 + (q.ovr - p.ovr) * 0.0006, 0.01, 0.08)) {
             b.no = b.owner; b.noT = T(0.5);
-            b.owner = o; b.last = o; b.to = -1;
+            b.owner = o; b.last = o; b.kick = o; b.to = -1;
             event(st, 'tackle');
             break;
           }
@@ -568,7 +604,7 @@ function moveBall(st) {
   if (hit >= 0) {
     const p = st.players[hit];
     const take = () => {
-      b.owner = hit; b.to = -1; b.last = hit; b.vx = 0; b.vy = 0;
+      b.owner = hit; b.to = -1; b.last = hit; b.kick = hit; b.shot = -1; b.vx = 0; b.vy = 0;
       b.x = px + (b.x - px) * hitU; b.y = py + (b.y - py) * hitU;
       st.ctl[p.side] = hit;
     };
@@ -598,6 +634,8 @@ function moveBall(st) {
     const u = b.x !== px ? (lineX - px) / (b.x - px) : 0;
     const yc = py + (b.y - py) * clamp(u, 0, 1);
     if (yc > FIELD.gy0 && yc < FIELD.gy1) { goal(st, lineX === 0 ? 1 : 0); return; }
+    // a shot that went past the goal it was meant for
+    if (b.shot >= 0 && b.shotT > 0 && goalXOf(st.players[b.shot].side) === lineX) { b.shot = -1; event(st, 'miss'); }
     b.x = lineX === 0 ? 0.3 : FIELD.w - 0.3;
     b.vx = -b.vx * 0.55;
     b.to = -1;
@@ -705,7 +743,7 @@ export function snapOf(st) {
 }
 
 const PHASES = ['ready', 'play', 'goal', 'over'];
-const EVENTS = ['', 'pass', 'shot', 'tackle', 'save', 'goal', 'whistle', 'end'];
+const EVENTS = ['', 'pass', 'through', 'shot', 'tackle', 'save', 'miss', 'goal', 'own', 'whistle', 'end'];
 
 /** A picture that came over the network, checked: the same shape or null. */
 export function readSnap(raw) {
@@ -721,7 +759,7 @@ export function readSnap(raw) {
     if (sc.some((v) => v === null) || ctl.some((v) => v === null)) return null;
     const h = Array.isArray(raw.h) && raw.h.length === N * 2 ? raw.h.map((v) => int(v, 0, 179)) : null;
     if (!h || h.some((v) => v === null)) return null;
-    const g = (Array.isArray(raw.g) ? raw.g : []).slice(0, 99).map((x) => (Array.isArray(x) ? [x[0] === 1 ? 1 : 0, int(x[1], -1, N - 1) ?? -1, int(x[2], 1, 90) ?? 1] : null)).filter(Boolean);
+    const g = (Array.isArray(raw.g) ? raw.g : []).slice(0, 99).map((x) => (Array.isArray(x) ? [x[0] === 1 ? 1 : 0, int(x[1], -N, N - 1) ?? -1, int(x[2], 1, 90) ?? 1] : null)).filter(Boolean);
     const e = Array.isArray(raw.e) ? [int(raw.e[0], 0, 1e9) ?? 0, EVENTS.includes(raw.e[1]) ? raw.e[1] : ''] : [0, ''];
     return {
       n: int(raw.n, 0, 1e9) ?? 0, c: int(raw.c, 0, TICK_HZ * 600) ?? 0, ph: PHASES.includes(raw.ph) ? raw.ph : 'play',
@@ -759,9 +797,11 @@ export function liveResult(teams, score, goals, me) {
     const gs = Array.isArray(g) ? { side: g[0], slot: g[1], minute: g[2] } : g;
     if (!isObj(gs)) continue;
     const s = gs.side === 1 ? 1 : 0;
-    const slot = Number.isInteger(gs.slot) && gs.slot >= 0 && gs.slot < N ? gs.slot : -1;
+    const slot = Number.isInteger(gs.slot) && gs.slot >= -N && gs.slot < N ? gs.slot : -1;
+    // an own goal (slot < 0) counts for the side `s`; it was a player of the other side who put it in
     const pl = slot >= 0 ? t[s].players[slot] : null;
-    scorers.push({ team: s === side ? 'DT' : 'OP', id: pl ? pl.id : '', name: pl ? pl.name : '자책골', minute: clamp(Math.round(Number(gs.minute)) || 1, 1, 90) });
+    const culprit = slot < 0 ? t[1 - s].players[-slot - 1] : null;
+    scorers.push({ team: s === side ? 'DT' : 'OP', id: pl ? pl.id : '', name: pl ? pl.name : culprit ? `자책골 ${culprit.name}` : '자책골', minute: clamp(Math.round(Number(gs.minute)) || 1, 1, 90) });
   }
   const sc = Array.isArray(score) ? score : [0, 0];
   const n = (v) => clamp(Math.floor(Number(v)) || 0, 0, 99);

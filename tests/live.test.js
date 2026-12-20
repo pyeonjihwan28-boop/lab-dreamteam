@@ -124,12 +124,42 @@ await test('the stick moves only my player; a pass goes to a team-mate; a shot l
   assert.ok(others.length === N - 1);
 });
 
+await test('스루 패스: the stick forward at a team-mate ahead with space in front of him sends the ball into that space', () => {
+  const st = createMatch({ home: team(), away: team(), seed: 12 });
+  run(st, TICK_HZ * 2);
+  // my midfielder has the ball, a forward stands ahead of him, the others' players are far away
+  for (const p of st.players) if (p.side === 1) { p.x = FIELD.w - 3; p.y = 3 + p.slot * 2; }
+  const mid = 2, fw = 0;
+  Object.assign(st.players[mid], { x: 40, y: 34, vx: 0, vy: 0 });
+  Object.assign(st.players[fw], { x: 55, y: 30, vx: 0, vy: 0 });
+  for (let i = 1; i < N; i++) if (i !== mid) Object.assign(st.players[i], { x: 15, y: 10 + i * 8 });
+  Object.assign(st.ball, { owner: mid, x: 41, y: 34 });
+  st.ctl[0] = mid;
+  step(st, [{ mx: 1, my: -0.2, a: 0, b: 0 }, {}]);
+  step(st, [{ mx: 1, my: -0.2, a: 1, b: 0 }, {}]);
+  assert.equal(st.ev.k, 'through');
+  assert.equal(st.ball.to, fw);
+  assert.equal(st.ctl[0], fw, 'I steer the runner now');
+  // the ball is aimed in front of the forward, not at his feet
+  const t = (55 + 5 - st.ball.x) / st.ball.vx;
+  assert.ok(t > 0 && Math.abs(st.ball.y + st.ball.vy * t - 30) < 6, 'towards the space ahead of him');
+  run(st, TICK_HZ * 2, [{ mx: 0, my: 0, a: 1, b: 0 }, {}]);
+  assert.equal(st.ball.owner, fw, 'he ran onto it');
+  assert.ok(st.players[fw].x > 55.5, `further up the pitch than he stood (${st.players[fw].x.toFixed(1)})`);
+  // backwards it is an ordinary pass
+  const st2 = createMatch({ home: team(), away: team(), seed: 12 });
+  run(st2, TICK_HZ * 2);
+  run(st2, 2, [{ mx: -1, my: 0, a: 0, b: 0 }, {}]);
+  step(st2, [{ mx: -1, my: 0, a: 1, b: 0 }, {}]);
+  assert.equal(st2.ev.k, 'pass');
+});
+
 await test('a ball over the goal line between the posts is a goal; the other side kicks off; the boards send it back', () => {
   const st = createMatch({ home: team(), away: team(), seed: 3 });
   run(st, TICK_HZ * 2);
   // put the ball in front of the away goal, nobody near, rolling in
   for (const p of st.players) { p.x = p.side === 0 ? 20 : 30; p.y = 5 + p.slot * 2; }
-  Object.assign(st.ball, { x: FIELD.w - 1, y: 34, vx: 20, vy: 0, owner: -1, to: -1, last: 2, no: -1 });
+  Object.assign(st.ball, { x: FIELD.w - 1, y: 34, vx: 20, vy: 0, owner: -1, to: -1, last: 2, kick: 2, no: -1 });
   run(st, 5);
   assert.deepEqual(st.score, [1, 0]);
   assert.equal(st.phase, 'goal');
@@ -140,16 +170,26 @@ await test('a ball over the goal line between the posts is a goal; the other sid
   assert.equal(st.phase, 'play');
   // beside the goal: it comes back
   for (const p of st.players) { p.x = 50; p.y = 60; }
-  Object.assign(st.ball, { x: 1, y: 10, vx: -20, vy: 0, owner: -1, to: -1, last: N, no: -1 });
+  Object.assign(st.ball, { x: 1, y: 10, vx: -20, vy: 0, owner: -1, to: -1, last: N, kick: N, shot: N, shotT: 60, no: -1 });
   run(st, 6);
   assert.deepEqual(st.score, [1, 0]);
   assert.ok(st.ball.x > 0 && st.ball.vx > 0, 'bounced');
-  // an own goal has no scorer
+  assert.equal(st.ev.k, 'miss', 'a shot past the goal is a miss');
+  // an own goal: a home player (slot 3) plays it into his own net; it counts for the away side and names him
   for (const p of st.players) { p.x = 50; p.y = 60; }
-  Object.assign(st.ball, { x: 1, y: 34, vx: -20, vy: 0, owner: -1, to: -1, last: 3, no: -1 });
+  Object.assign(st.ball, { x: 1, y: 34, vx: -20, vy: 0, owner: -1, to: -1, last: 3, kick: 3, shot: -1, no: -1 });
   run(st, 6);
   assert.deepEqual(st.score, [1, 1]);
-  assert.equal(st.goals[1].slot, -1);
+  assert.equal(st.goals[1].side, 1);
+  assert.equal(st.goals[1].slot, -4);
+  assert.equal(st.ev.k, 'own');
+  // a shot that comes off a defender on its way in is still the shooter's goal
+  run(st, TICK_HZ * 5);
+  for (const p of st.players) { p.x = 50; p.y = 60; }
+  Object.assign(st.ball, { x: FIELD.w - 1, y: 34, vx: 20, vy: 0, owner: -1, to: -1, last: N + 4, kick: 1, shot: 1, shotT: 60, no: -1 });
+  run(st, 5);
+  assert.deepEqual(st.score, [2, 1]);
+  assert.equal(st.goals[2].slot, 1);
 });
 
 await test('a tackle can win the ball; the same seed and inputs give the same match', () => {
@@ -261,9 +301,9 @@ await test('the picture of a state: small, checked on arrival, mixed for the scr
   assert.equal(readSnap({ ...s, h: s.h.slice(1) }), null);
   assert.equal(mixSnap(s, s2, 1.3).p[0], s.p[0] + 10, 'never past the later picture unless asked');
   assert.equal(mixSnap(s, s2, 1.3, 1.35).p[0], s.p[0] + 13, 'a late picture: the movement is carried on a little');
-  const r = liveResult([team(85, '231', '가'), team(85, '231', '나')], [2, 1], [[0, 0, 12], [1, 3, 40], [0, -1, 88]], 1);
+  const r = liveResult([team(85, '231', '가'), team(85, '231', '나')], [2, 1], [[0, 0, 12], [1, 3, 40], [0, -3, 88]], 1);
   assert.deepEqual([r.gf, r.ga], [1, 2]);
-  assert.deepEqual(r.scorers.map((g) => [g.team, g.name, g.minute]), [['OP', '선수0', 12], ['DT', '선수3', 40], ['OP', '자책골', 88]]);
+  assert.deepEqual(r.scorers.map((g) => [g.team, g.name, g.minute]), [['OP', '선수0', 12], ['DT', '선수3', 40], ['OP', '자책골 선수2', 88]]);
 });
 
 await test('call items: only known shapes pass', () => {

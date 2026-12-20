@@ -27,8 +27,8 @@
 
 import { createMatch, step, snapOf, readSnap, liveTeam, cleanLabel, TICK_HZ } from './live-sim.js';
 
-/** The two browsers must speak the same version (2: positions in centimetres, headings in the picture). */
-export const LIVE_VERSION = 2;
+/** The two browsers must speak the same version (2: centimetres and headings in the picture; 3: own goals, new events). */
+export const LIVE_VERSION = 3;
 export const ICE_SERVERS = Object.freeze([Object.freeze({ urls: 'stun:stun.l.google.com:19302' })]);
 export const SDP_MAX = 12000;
 export const CALL_WAIT_MS = 25000;   // how long an invitation waits for its answer

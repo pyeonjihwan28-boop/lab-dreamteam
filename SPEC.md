@@ -862,6 +862,16 @@ the bonus penalty, `#st-pk-0/1/2` 왼쪽 / 가운데 / 오른쪽); every kick is
   ball. An outfield player takes a ball meant for him or rolling slowly from 1.7 m (1.05 before; a hard ball meant
   for somebody else from 1.1 m), and runs as fast with the ball as without it. Shots are harder ("슛 더 쎄게": 30 to
   37.5 m/s by OVR, 24 to 29.5 before); the keeper's catch is judged from the new speeds.
+- **Later the same day** (the user: "선수 더빠르게 움직이게 하고, 스루 패스도 되게 하고 자책골 감지도 하게 하고 상황별 글자도 뜨게
+  (예 : Miss)", then "컨트롤 하는 선수만 빼고 나머지 다 AI로직 적용"): players run 7.8 to 9.5 m/s by OVR (keepers 7.0). A
+  pass with the stick forward at a team-mate who is ahead, with free space in front of him, is a 스루 패스 into
+  that space (event `through`). A goal belongs to whoever played the ball on purpose last (`ball.kick`: a shot that
+  comes off a defender or the keeper stays the shooter's); when that was a player of the conceding side it is an
+  own goal (event `own`, goal slot = -(his slot + 1), listed as "자책골 이름"). A shot that passes the goal is a
+  `miss`. The screen shows a word for a moment (`#lv-pop`: Through pass, Shoot!, Save!, Miss, Tackle!, Goal!, Own
+  goal; English like the user's example). The player a side steers is moved by hand only (the one exception: he
+  runs onto a pass meant for him while the stick is at rest); every other player is moved by the game: pressing
+  and covering as above, and the nearest of them goes for a loose ball. `LIVE_VERSION` 3.
 - **컴퓨터와 연습** (the user's "다른 플레이어가 없으면 컴퓨터랑 연습하기도 지원하게", 2026-12-20): the 온라인 대전 card has a
   second button (`#st-practice`), and 상대 찾기 offers it when nobody is there to play. `go('live', { practice: true,
   at })` runs the same match in this browser alone (`live-net.js createPractice`), the away side played by the

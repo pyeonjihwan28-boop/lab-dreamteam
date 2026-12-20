@@ -7300,6 +7300,29 @@ dialog.trd-dlg.is-pick { height: min(760px, calc(100% - 32px)); }
   pointer-events: none;
 }
 .lv-banner[hidden] { display: none; }
+/* a word for what just happened: bottom centre of the pitch, for a moment */
+.lv-pop {
+  position: absolute;
+  left: 50%;
+  bottom: 10%;
+  transform: translateX(-50%);
+  margin: 0;
+  padding: 4px 16px;
+  border-radius: 9999px;
+  background: rgba(18, 18, 18, .82);
+  color: #fff;
+  font: 900 18px/1.3 var(--f-label, var(--f-body));
+  letter-spacing: .02em;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.lv-pop[hidden] { display: none; }
+.lv-pop[data-kind="goal"] { background: #ffd23f; color: #121212; }
+.lv-pop[data-kind="miss"], .lv-pop[data-kind="own"] { background: #f3727f; color: #121212; }
+.lv-pop[data-kind="save"] { background: #fff; color: #121212; }
+.lv-pop.is-in { animation: lv-pop 1.1s ease-out both; }
+@keyframes lv-pop { 0% { opacity: 0; transform: translateX(-50%) scale(.8); } 12% { opacity: 1; transform: translateX(-50%) scale(1.08); } 22% { transform: translateX(-50%) scale(1); } 80% { opacity: 1; } 100% { opacity: 0; } }
+.is-reduced-motion .lv-pop.is-in { animation: none; }
 .lv-banner[data-kind="goal"] { background: #ffd23f; color: #121212; font-size: 22px; }
 
 /* ---------- touch controls (phones and tablets); a keyboard gets the help line instead ---------- */
@@ -20415,8 +20438,8 @@ __def("./live-net.js", function () {
 
 const { createMatch, step, snapOf, readSnap, liveTeam, cleanLabel, TICK_HZ } = __req("./live-sim.js");
 
-/** The two browsers must speak the same version (2: positions in centimetres, headings in the picture). */
-const LIVE_VERSION = 2;
+/** The two browsers must speak the same version (2: centimetres and headings in the picture; 3: own goals, new events). */
+const LIVE_VERSION = 3;
 const ICE_SERVERS = Object.freeze([Object.freeze({ urls: 'stun:stun.l.google.com:19302' })]);
 const SDP_MAX = 12000;
 const CALL_WAIT_MS = 25000;   // how long an invitation waits for its answer
@@ -20981,8 +21004,9 @@ const goalXOf = (side) => (side === 0 ? FIELD.w : 0);        // the goal the sid
 const ownGoalX = (side) => (side === 0 ? 0 : FIELD.w);
 
 function maxSpeed(p) {
-  if (p.pos === 'GK') return 6.2;
-  return 6.7 + clamp((p.ovr - 70) / 54, 0, 1) * 1.5;
+  // quicker since 2026-12-20 (the user's "선수 더빠르게 움직이게": 6.2 and 6.7..8.2 before)
+  if (p.pos === 'GK') return 7.0;
+  return 7.8 + clamp((p.ovr - 70) / 54, 0, 1) * 1.7;
 }
 
 /**
@@ -21003,7 +21027,7 @@ function createMatch({ home, away, seed = 1, ai = [false, false], kick = 0, seco
   }
   const st = {
     v: 1, tick: 0, clock: 0, len: T(clamp(Number(seconds) || MATCH_SECONDS, 2, 600)), phase: 'ready', phaseT: T(1.6), score: [0, 0], goals: [],
-    teams, players, ball: { x: MID_X, y: MID_Y, vx: 0, vy: 0, owner: -1, to: -1, last: -1, no: -1, noT: 0, safe: 0 },
+    teams, players, ball: { x: MID_X, y: MID_Y, vx: 0, vy: 0, owner: -1, to: -1, last: -1, kick: -1, shot: -1, shotT: 0, no: -1, noT: 0, safe: 0 },
     ctl: [0, N], swT: [0, 0], seen: [null, null], ai: [!!ai[0], !!ai[1]], bot: [{ mx: 0, my: 0, a: 0, b: 0, t: 0 }, { mx: 0, my: 0, a: 0, b: 0, t: 0 }],
     ev: { n: 0, k: '' }, rs: (Math.floor(Number(seed)) || 1) >>> 0, kick: kick === 1 ? 1 : 0,
   };
@@ -21028,7 +21052,7 @@ function kickoff(st, side) {
   const kp = st.players[k];
   kp.x = MID_X - sgnOf(side) * 0.9;
   kp.y = MID_Y;
-  Object.assign(b, { x: MID_X, y: MID_Y, vx: 0, vy: 0, owner: k, to: -1, last: k, no: -1, noT: 0, safe: 0 });
+  Object.assign(b, { x: MID_X, y: MID_Y, vx: 0, vy: 0, owner: k, to: -1, last: k, kick: k, shot: -1, shotT: 0, no: -1, noT: 0, safe: 0 });
   st.ctl[side] = k;
   st.ctl[1 - side] = nearestOutfield(st, 1 - side, MID_X, MID_Y, -1);
   st.swT = [0, 0];
@@ -21062,7 +21086,7 @@ function segDist(px, py, ax, ay, bx, by) {
 function release(st, idx, vx, vy, to) {
   const b = st.ball;
   const p = st.players[idx];
-  b.owner = -1; b.vx = vx; b.vy = vy; b.to = to; b.last = idx; b.no = idx; b.noT = T(0.4); b.safe = 0;
+  b.owner = -1; b.vx = vx; b.vy = vy; b.to = to; b.last = idx; b.kick = idx; b.shot = -1; b.shotT = 0; b.no = idx; b.noT = T(0.4); b.safe = 0;
   const l = hyp(vx, vy) || 1;
   p.dx = vx / l; p.dy = vy / l;
   b.x = clamp(p.x + p.dx * 1.0, 0.4, FIELD.w - 0.4);
@@ -21105,6 +21129,28 @@ function pass(st, idx, mx, my) {
     return;
   }
   const m = st.players[best];
+  // 스루 패스 (the user's "스루 패스도 되게", 2026-12-20): the stick points forward at a team-mate who is ahead of me and
+  // the space in front of him is free: the ball goes into that space and he runs onto it
+  const ahead = sgn * (m.x - me.x);
+  if (aimed && m.pos !== 'GK' && ahead > 2 && sgn * mx / len > 0.25) {
+    const L = clamp(7 + ahead * 0.25, 7, 13);
+    const tx = worldX(me.side, Math.min(FIELD.w - 6, fwdOf(me.side, m.x) + L));
+    const ty = clamp(m.y + (MID_Y - m.y) * 0.12, 3, FIELD.h - 3);
+    let free = Math.abs(tx - m.x) > 3;
+    for (let o = (1 - me.side) * N; free && o < (1 - me.side) * N + N; o++) {
+      const q = st.players[o];
+      if (q.pos !== 'GK' && hyp(q.x - tx, q.y - ty) < 3.5) free = false;
+    }
+    if (free) {
+      const d = hyp(tx - me.x, ty - me.y);
+      const v = clamp(11 + d * 0.6, 15, 27);
+      const ang = Math.atan2(ty - me.y, tx - me.x) + (0.015 + (100 - Math.min(100, me.ovr)) * 0.0006) * gauss(st);
+      release(st, idx, Math.cos(ang) * v, Math.sin(ang) * v, best);
+      st.ctl[me.side] = best;
+      event(st, 'through');
+      return;
+    }
+  }
   const d0 = hyp(m.x - me.x, m.y - me.y);
   const speed = clamp(9 + d0 * 0.72, 12, 25);
   const lead = (d0 / speed) * 0.7;
@@ -21131,6 +21177,7 @@ function shoot(st, idx, mx, my) {
   // harder since 2026-12-20 (the user's "슛 더 쎄게": 24..29.5 m/s before)
   const speed = clamp(33 + (me.ovr - 80) * 0.07, 30, 37.5);
   release(st, idx, Math.cos(ang) * speed, Math.sin(ang) * speed, -1);
+  st.ball.shot = idx; st.ball.shotT = T(2.5);
   event(st, 'shot');
 }
 
@@ -21146,7 +21193,7 @@ function tackle(st, idx, auto = false) {
     const chance = clamp(0.62 + (p.ovr - q.ovr) * 0.006 - Math.max(0, d - 1) * 0.16, 0.15, 0.9) * (auto ? 0.7 : 1);
     if (rnd(st) < chance) {
       q.stun = T(0.55);
-      b.owner = idx; b.to = -1; b.last = idx; b.no = o; b.noT = T(0.6);
+      b.owner = idx; b.to = -1; b.last = idx; b.kick = idx; b.shot = -1; b.no = o; b.noT = T(0.6);
       st.ctl[p.side] = idx;
       event(st, 'tackle');
     } else {
@@ -21219,20 +21266,27 @@ function defendingSide(st) {
 /**
  * The defending side's two helpers among the players the game moves (the user's "수비 자동으로 압박하게(뒷공간이 텅빔)",
  * 2026-12-20): [presser, cover] per side, -1 where there is none. The presser goes at the player with the ball and
- * tackles by himself; the cover stands some metres behind him on the way to the goal. The player a side steers is
- * the presser himself while its stick is at rest (inputs = this tick's [home, away]).
+ * tackles by himself; the cover stands some metres behind him on the way to the goal. A third entry is the
+ * player who goes for a loose ball. The player a side steers is never one of them.
  */
-function helpers(st, inputs) {
+function helpers(st) {
   const b = st.ball;
-  const out = [[-1, -1], [-1, -1]];
-  if (b.owner < 0) return out;
+  const out = [[-1, -1, -1], [-1, -1, -1]];
+  if (b.owner < 0) {
+    // a loose ball that is not on its way to one of my own players: my nearest player of those the game moves goes for it
+    const tx = b.x + b.vx * 0.3, ty = b.y + b.vy * 0.3;
+    for (let side = 0; side < 2; side++) {
+      if (b.to >= 0 && st.players[b.to].side === side) continue;
+      const i = nearestOutfield(st, side, tx, ty, st.ctl[side]);
+      if (i >= 0 && hyp(st.players[i].x - tx, st.players[i].y - ty) < 24) out[side][2] = i;
+    }
+    return out;
+  }
   const side = 1 - st.players[b.owner].side;
   if (fwdOf(side, b.x) > 78) return out;          // far up the pitch: the shape is enough
-  // a steered player whose stick is at rest presses by himself; else the nearest of the others does
-  const inp = inputs && inputs[side];
-  const idle = !inp || hyp(inp.mx, inp.my) <= 0.15;
-  const c = st.ctl[side];
-  const pr = idle && st.players[c].pos !== 'GK' ? c : nearestOutfield(st, side, b.x, b.y, c);
+  // only players the game moves: the one a side steers is left to the hand that steers him (the user's "컨트롤 하는
+  // 선수만 빼고 나머지 다 AI로직 적용", 2026-12-20)
+  const pr = nearestOutfield(st, side, b.x, b.y, st.ctl[side]);
   out[side][0] = pr;
   const gx = ownGoalX(side);
   const l = hyp(gx - b.x, MID_Y - b.y) || 1;
@@ -21276,7 +21330,7 @@ function targetOf(st, i, help) {
     }
     return { x: lineX + sgnOf(side) * clamp((dBall - 12) * 0.05, 0, 2.2), y: clamp(y, FIELD.gy0 - 0.6, FIELD.gy1 + 0.6), run: owner < 0 && toward ? 1 : 0.8 };
   }
-  if (owner < 0 && b.to === i) return { x: b.x + b.vx * 0.35, y: b.y + b.vy * 0.35, run: 1 };
+  if (owner < 0 && (b.to === i || help[2] === i)) return { x: b.x + b.vx * 0.35, y: b.y + b.vy * 0.35, run: 1 };
   if (theirs && (help[0] === i || help[1] === i)) {
     // on the line from the player with the ball to my goal: the presser right on him, the cover 7 m behind
     const q = st.players[owner];
@@ -21322,7 +21376,7 @@ function targetOf(st, i, help) {
 
 function movePlayers(st, inputs) {
   const b = st.ball;
-  const help = helpers(st, inputs);
+  const help = helpers(st);
   // the presser tackles by himself when he is on the ball
   for (let side = 0; side < 2; side++) {
     const pr = help[side][0];
@@ -21344,9 +21398,8 @@ function movePlayers(st, inputs) {
       if (steered && len > 0.15) {
         const s = Math.min(1, len);
         tvx = (inp.mx / len) * s * sp; tvy = (inp.my / len) * s * sp;
-      } else if (!steered || (b.owner < 0 && b.to === i) || p.pos === 'GK' || help[p.side][0] === i) {
-        // moved by the game (a steered player who waits for a pass runs to it by himself, and one whose stick is at
-        // rest while the other side has the ball goes to press)
+      } else if (!steered || (b.owner < 0 && b.to === i) || p.pos === 'GK') {
+        // moved by the game (a steered player who waits for a pass runs to it by himself)
         const t = targetOf(st, i, help[p.side]);
         const dx = t.x - p.x, dy = t.y - p.y;
         const d = hyp(dx, dy);
@@ -21394,23 +21447,29 @@ function movePlayers(st, inputs) {
   }
 }
 
+/**
+ * A goal for `side`. Whose it is: the player who played the ball on purpose last (a shot that comes off a defender
+ * or the keeper is still the shooter's). When that was a player of the side that concedes it is an own goal (the
+ * user's "자책골 감지도 하게", 2026-12-20): slot = -(his slot + 1), so the game can name him.
+ */
 function goal(st, side) {
   const b = st.ball;
   st.score[side] += 1;
-  const last = b.last;
-  const own = last < 0 || st.players[last].side !== side;
-  st.goals.push({ side, slot: own ? -1 : st.players[last].slot, minute: minuteOf(st.clock, st.len) });
+  const k = b.kick;
+  const own = k < 0 || st.players[k].side !== side;
+  st.goals.push({ side, slot: own ? -((k < 0 ? 0 : st.players[k].slot) + 1) : st.players[k].slot, minute: minuteOf(st.clock, st.len) });
   st.phase = 'goal';
   st.phaseT = T(2.4);
   st.kick = 1 - side;
-  b.vx *= 0.3; b.vy *= 0.3; b.owner = -1; b.to = -1;
-  event(st, 'goal');
+  b.vx *= 0.3; b.vy *= 0.3; b.owner = -1; b.to = -1; b.shot = -1;
+  event(st, own ? 'own' : 'goal');
 }
 
 function moveBall(st) {
   const b = st.ball;
   if (b.noT > 0) { b.noT -= 1; if (b.noT <= 0) b.no = -1; }
   if (b.safe > 0) b.safe -= 1;
+  if (b.shotT > 0) { b.shotT -= 1; if (b.shotT <= 0) b.shot = -1; }
   if (b.owner >= 0) {
     const p = st.players[b.owner];
     if (p.stun > 0) {
@@ -21418,7 +21477,7 @@ function moveBall(st) {
     } else {
       b.x = clamp(p.x + p.dx * 0.95, 0.4, FIELD.w - 0.4);
       b.y = clamp(p.y + p.dy * 0.95, 0.4, FIELD.h - 0.4);
-      b.vx = p.vx; b.vy = p.vy; b.last = b.owner;
+      b.vx = p.vx; b.vy = p.vy; b.last = b.owner; b.kick = b.owner; b.shot = -1;
       // an opponent on the ball may take it off his foot
       if (b.safe <= 0) {
         for (let o = (1 - p.side) * N; o < (1 - p.side) * N + N; o++) {
@@ -21426,7 +21485,7 @@ function moveBall(st) {
           if (q.stun > 0 || o === b.no) continue;
           if (hyp(q.x - b.x, q.y - b.y) < 0.95 && rnd(st) < clamp(0.035 + (q.ovr - p.ovr) * 0.0006, 0.01, 0.08)) {
             b.no = b.owner; b.noT = T(0.5);
-            b.owner = o; b.last = o; b.to = -1;
+            b.owner = o; b.last = o; b.kick = o; b.to = -1;
             event(st, 'tackle');
             break;
           }
@@ -21457,7 +21516,7 @@ function moveBall(st) {
   if (hit >= 0) {
     const p = st.players[hit];
     const take = () => {
-      b.owner = hit; b.to = -1; b.last = hit; b.vx = 0; b.vy = 0;
+      b.owner = hit; b.to = -1; b.last = hit; b.kick = hit; b.shot = -1; b.vx = 0; b.vy = 0;
       b.x = px + (b.x - px) * hitU; b.y = py + (b.y - py) * hitU;
       st.ctl[p.side] = hit;
     };
@@ -21487,6 +21546,8 @@ function moveBall(st) {
     const u = b.x !== px ? (lineX - px) / (b.x - px) : 0;
     const yc = py + (b.y - py) * clamp(u, 0, 1);
     if (yc > FIELD.gy0 && yc < FIELD.gy1) { goal(st, lineX === 0 ? 1 : 0); return; }
+    // a shot that went past the goal it was meant for
+    if (b.shot >= 0 && b.shotT > 0 && goalXOf(st.players[b.shot].side) === lineX) { b.shot = -1; event(st, 'miss'); }
     b.x = lineX === 0 ? 0.3 : FIELD.w - 0.3;
     b.vx = -b.vx * 0.55;
     b.to = -1;
@@ -21594,7 +21655,7 @@ function snapOf(st) {
 }
 
 const PHASES = ['ready', 'play', 'goal', 'over'];
-const EVENTS = ['', 'pass', 'shot', 'tackle', 'save', 'goal', 'whistle', 'end'];
+const EVENTS = ['', 'pass', 'through', 'shot', 'tackle', 'save', 'miss', 'goal', 'own', 'whistle', 'end'];
 
 /** A picture that came over the network, checked: the same shape or null. */
 function readSnap(raw) {
@@ -21610,7 +21671,7 @@ function readSnap(raw) {
     if (sc.some((v) => v === null) || ctl.some((v) => v === null)) return null;
     const h = Array.isArray(raw.h) && raw.h.length === N * 2 ? raw.h.map((v) => int(v, 0, 179)) : null;
     if (!h || h.some((v) => v === null)) return null;
-    const g = (Array.isArray(raw.g) ? raw.g : []).slice(0, 99).map((x) => (Array.isArray(x) ? [x[0] === 1 ? 1 : 0, int(x[1], -1, N - 1) ?? -1, int(x[2], 1, 90) ?? 1] : null)).filter(Boolean);
+    const g = (Array.isArray(raw.g) ? raw.g : []).slice(0, 99).map((x) => (Array.isArray(x) ? [x[0] === 1 ? 1 : 0, int(x[1], -N, N - 1) ?? -1, int(x[2], 1, 90) ?? 1] : null)).filter(Boolean);
     const e = Array.isArray(raw.e) ? [int(raw.e[0], 0, 1e9) ?? 0, EVENTS.includes(raw.e[1]) ? raw.e[1] : ''] : [0, ''];
     return {
       n: int(raw.n, 0, 1e9) ?? 0, c: int(raw.c, 0, TICK_HZ * 600) ?? 0, ph: PHASES.includes(raw.ph) ? raw.ph : 'play',
@@ -21648,9 +21709,11 @@ function liveResult(teams, score, goals, me) {
     const gs = Array.isArray(g) ? { side: g[0], slot: g[1], minute: g[2] } : g;
     if (!isObj(gs)) continue;
     const s = gs.side === 1 ? 1 : 0;
-    const slot = Number.isInteger(gs.slot) && gs.slot >= 0 && gs.slot < N ? gs.slot : -1;
+    const slot = Number.isInteger(gs.slot) && gs.slot >= -N && gs.slot < N ? gs.slot : -1;
+    // an own goal (slot < 0) counts for the side `s`; it was a player of the other side who put it in
     const pl = slot >= 0 ? t[s].players[slot] : null;
-    scorers.push({ team: s === side ? 'DT' : 'OP', id: pl ? pl.id : '', name: pl ? pl.name : '자책골', minute: clamp(Math.round(Number(gs.minute)) || 1, 1, 90) });
+    const culprit = slot < 0 ? t[1 - s].players[-slot - 1] : null;
+    scorers.push({ team: s === side ? 'DT' : 'OP', id: pl ? pl.id : '', name: pl ? pl.name : culprit ? `자책골 ${culprit.name}` : '자책골', minute: clamp(Math.round(Number(gs.minute)) || 1, 1, 90) });
   }
   const sc = Array.isArray(score) ? score : [0, 0];
   const n = (v) => clamp(Math.floor(Number(v)) || 0, 0, 99);
@@ -22508,7 +22571,7 @@ __def("./version.js", function () {
 'use strict';
 // version.js - written by tools/stamp-version.mjs; do not edit by hand. The version of the files in game/
 // (update.js compares it with version.json on the server).
-const VERSION = 'b40347da553e';
+const VERSION = '8f42f9a13196';
 
 return { VERSION };
 });
@@ -22705,6 +22768,9 @@ const SPRITE = 0.85;                // the highlight's player drawing, at this s
 // How far behind the newest picture the screen runs (ms). Far enough that the next picture is nearly always there:
 // a screen that has to guess ahead and is then put right makes the players tremble (40 / 70 did, 2026-12-20).
 const DELAY = { host: 60, guest: 95 };
+/** The words that show for a moment when something happens (English, like the user's example "Miss"). */
+const POP = { through: 'Through pass', shot: 'Shoot!', save: 'Save!', miss: 'Miss', tackle: 'Tackle!', goal: 'Goal!', own: 'Own goal' };
+const POP_MS = 1100;
 const AHEAD = 1.2;                      // a late picture: the movement is carried on this far past the newest one
 
 let calls = null;
@@ -22852,6 +22918,7 @@ class LiveScreen {
     this.timers = [];
     this.spaceDown = false;
     this.spaceT = 0;
+    this.popT = 0;
     this.started = false;
     this.ended = false;
     this.settled = false;
@@ -22895,6 +22962,7 @@ class LiveScreen {
       </div>
       <div class="lv-stage" id="lv-stage">${pitchSVG()}
         <span class="lv-tag" id="lv-tag" hidden></span>
+        <p class="lv-pop" id="lv-pop" aria-hidden="true" hidden></p>
         <p class="lv-banner" id="lv-banner">${this.practice ? '준비' : '상대와 연결하는 중이에요'}</p>
       </div>
       <div class="lv-pad" id="lv-pad">
@@ -22904,7 +22972,7 @@ class LiveScreen {
           <button type="button" class="lv-btn is-b" id="lv-b">슛<small>태클</small></button>
         </div>
       </div>
-      <p class="lv-help" id="lv-help">이동 <b>방향키</b> 또는 <b>W A S D</b> · <b>스페이스</b> 짧게 누르면 패스, 길게 누르면 슛, 공이 없을 때는 태클. 공을 가진 선수, 공에 가장 가까운 선수를 내가 움직여요${this.practice ? '. 연습이라 보상과 기록은 없어요' : half ? '. 베스트 XI라서 보상과 트로피가 절반이에요' : ''}.</p>
+      <p class="lv-help" id="lv-help">이동 <b>방향키</b> 또는 <b>W A S D</b> · <b>스페이스</b> 짧게 누르면 패스, 길게 누르면 슛, 공이 없을 때는 태클. 앞에 있는 동료 쪽으로 방향을 누른 채 패스하면 스루 패스. 공을 가진 선수, 공에 가장 가까운 선수를 내가 움직여요${this.practice ? '. 연습이라 보상과 기록은 없어요' : half ? '. 베스트 XI라서 보상과 트로피가 절반이에요' : ''}.</p>
       <div class="lv-end" id="lv-end" hidden><p class="lv-end-text" id="lv-end-text" role="status"></p><div class="lv-end-btns"><button type="button" class="btn btn-primary" data-act="again">다시 연습</button><button type="button" class="btn btn-ghost" data-act="back">온라인 대전으로</button></div></div>
     </div>`;
     const svg = this.$('.lv-actors');
@@ -23036,13 +23104,29 @@ class LiveScreen {
       const k = s.e[1];
       if (k === 'shot') this.sfx('stop');
       else if (k === 'save') this.sfx('save');
+      else if (k === 'miss') this.sfx('miss');
       else if (k === 'whistle') this.sfx('click');
-      else if (k === 'goal') {
+      else if (k === 'goal' || k === 'own') {
         const g = s.g[s.g.length - 1];
         this.sfx(g && g[0] === this.me ? 'goal' : 'miss');
       }
+      if (POP[k]) this.pop(POP[k], k);
     }
     if (!this.raf) this.frame();   // a page that draws no frames (a test) still shows the newest picture
+  }
+
+  /** A word for what just happened, over the pitch for a moment (the user's "상황별 글자도 뜨게 (예 : Miss)", 2026-12-20). */
+  pop(text, kind) {
+    const el = this.$('#lv-pop');
+    if (!el) return;
+    if (this.popT) clearTimeout(this.popT);
+    el.textContent = text;
+    el.dataset.kind = kind;
+    el.hidden = false;
+    el.classList.remove('is-in');
+    void el.offsetWidth;   // the animation starts again
+    el.classList.add('is-in');
+    this.popT = setTimeout(() => { this.popT = 0; el.hidden = true; }, POP_MS);
   }
 
   /** Draws the moment a little behind the newest picture. */
@@ -23118,7 +23202,9 @@ class LiveScreen {
       else if (head.ph === 'goal') {
         const g = head.g[head.g.length - 1];
         const pl = g && g[1] >= 0 && this.teams ? this.teams[g[0]].players[g[1]] : null;
-        text = `골! ${pl ? pl.name : g && g[1] < 0 ? '자책골' : ''}`.trim();
+        // an own goal: the one who put it in plays for the other side
+        const og = g && g[1] < 0 && this.teams ? this.teams[1 - g[0]].players[-g[1] - 1] : null;
+        text = (g && g[1] < 0 ? `자책골 ${og ? og.name : ''}` : `골! ${pl ? pl.name : ''}`).trim();
       } else if (head.ph === 'over') text = '경기 종료';
       if (banner.textContent !== text) banner.textContent = text;
       banner.hidden = !text;
@@ -23190,6 +23276,7 @@ class LiveScreen {
     for (const t of this.timers) clearTimeout(t);
     this.timers = [];
     if (this.spaceT) { clearTimeout(this.spaceT); this.spaceT = 0; }
+    if (this.popT) { clearTimeout(this.popT); this.popT = 0; }
     doc.removeEventListener('keydown', this.onKey);
     doc.removeEventListener('keyup', this.onKey);
     this.win.removeEventListener('blur', this.onBlur);

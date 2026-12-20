@@ -37,6 +37,9 @@ const SPRITE = 0.85;                // the highlight's player drawing, at this s
 // How far behind the newest picture the screen runs (ms). Far enough that the next picture is nearly always there:
 // a screen that has to guess ahead and is then put right makes the players tremble (40 / 70 did, 2026-12-20).
 const DELAY = { host: 60, guest: 95 };
+/** The words that show for a moment when something happens (English, like the user's example "Miss"). */
+const POP = { through: 'Through pass', shot: 'Shoot!', save: 'Save!', miss: 'Miss', tackle: 'Tackle!', goal: 'Goal!', own: 'Own goal' };
+const POP_MS = 1100;
 const AHEAD = 1.2;                      // a late picture: the movement is carried on this far past the newest one
 
 let calls = null;
@@ -184,6 +187,7 @@ class LiveScreen {
     this.timers = [];
     this.spaceDown = false;
     this.spaceT = 0;
+    this.popT = 0;
     this.started = false;
     this.ended = false;
     this.settled = false;
@@ -227,6 +231,7 @@ class LiveScreen {
       </div>
       <div class="lv-stage" id="lv-stage">${pitchSVG()}
         <span class="lv-tag" id="lv-tag" hidden></span>
+        <p class="lv-pop" id="lv-pop" aria-hidden="true" hidden></p>
         <p class="lv-banner" id="lv-banner">${this.practice ? '준비' : '상대와 연결하는 중이에요'}</p>
       </div>
       <div class="lv-pad" id="lv-pad">
@@ -236,7 +241,7 @@ class LiveScreen {
           <button type="button" class="lv-btn is-b" id="lv-b">슛<small>태클</small></button>
         </div>
       </div>
-      <p class="lv-help" id="lv-help">이동 <b>방향키</b> 또는 <b>W A S D</b> · <b>스페이스</b> 짧게 누르면 패스, 길게 누르면 슛, 공이 없을 때는 태클. 공을 가진 선수, 공에 가장 가까운 선수를 내가 움직여요${this.practice ? '. 연습이라 보상과 기록은 없어요' : half ? '. 베스트 XI라서 보상과 트로피가 절반이에요' : ''}.</p>
+      <p class="lv-help" id="lv-help">이동 <b>방향키</b> 또는 <b>W A S D</b> · <b>스페이스</b> 짧게 누르면 패스, 길게 누르면 슛, 공이 없을 때는 태클. 앞에 있는 동료 쪽으로 방향을 누른 채 패스하면 스루 패스. 공을 가진 선수, 공에 가장 가까운 선수를 내가 움직여요${this.practice ? '. 연습이라 보상과 기록은 없어요' : half ? '. 베스트 XI라서 보상과 트로피가 절반이에요' : ''}.</p>
       <div class="lv-end" id="lv-end" hidden><p class="lv-end-text" id="lv-end-text" role="status"></p><div class="lv-end-btns"><button type="button" class="btn btn-primary" data-act="again">다시 연습</button><button type="button" class="btn btn-ghost" data-act="back">온라인 대전으로</button></div></div>
     </div>`;
     const svg = this.$('.lv-actors');
@@ -368,13 +373,29 @@ class LiveScreen {
       const k = s.e[1];
       if (k === 'shot') this.sfx('stop');
       else if (k === 'save') this.sfx('save');
+      else if (k === 'miss') this.sfx('miss');
       else if (k === 'whistle') this.sfx('click');
-      else if (k === 'goal') {
+      else if (k === 'goal' || k === 'own') {
         const g = s.g[s.g.length - 1];
         this.sfx(g && g[0] === this.me ? 'goal' : 'miss');
       }
+      if (POP[k]) this.pop(POP[k], k);
     }
     if (!this.raf) this.frame();   // a page that draws no frames (a test) still shows the newest picture
+  }
+
+  /** A word for what just happened, over the pitch for a moment (the user's "상황별 글자도 뜨게 (예 : Miss)", 2026-12-20). */
+  pop(text, kind) {
+    const el = this.$('#lv-pop');
+    if (!el) return;
+    if (this.popT) clearTimeout(this.popT);
+    el.textContent = text;
+    el.dataset.kind = kind;
+    el.hidden = false;
+    el.classList.remove('is-in');
+    void el.offsetWidth;   // the animation starts again
+    el.classList.add('is-in');
+    this.popT = setTimeout(() => { this.popT = 0; el.hidden = true; }, POP_MS);
   }
 
   /** Draws the moment a little behind the newest picture. */
@@ -450,7 +471,9 @@ class LiveScreen {
       else if (head.ph === 'goal') {
         const g = head.g[head.g.length - 1];
         const pl = g && g[1] >= 0 && this.teams ? this.teams[g[0]].players[g[1]] : null;
-        text = `골! ${pl ? pl.name : g && g[1] < 0 ? '자책골' : ''}`.trim();
+        // an own goal: the one who put it in plays for the other side
+        const og = g && g[1] < 0 && this.teams ? this.teams[1 - g[0]].players[-g[1] - 1] : null;
+        text = (g && g[1] < 0 ? `자책골 ${og ? og.name : ''}` : `골! ${pl ? pl.name : ''}`).trim();
       } else if (head.ph === 'over') text = '경기 종료';
       if (banner.textContent !== text) banner.textContent = text;
       banner.hidden = !text;
@@ -522,6 +545,7 @@ class LiveScreen {
     for (const t of this.timers) clearTimeout(t);
     this.timers = [];
     if (this.spaceT) { clearTimeout(this.spaceT); this.spaceT = 0; }
+    if (this.popT) { clearTimeout(this.popT); this.popT = 0; }
     doc.removeEventListener('keydown', this.onKey);
     doc.removeEventListener('keyup', this.onKey);
     this.win.removeEventListener('blur', this.onBlur);
