@@ -1249,7 +1249,10 @@ async function boot(d) {
   await modulesReady;
   try { announced = new Set(doneMap().keys()); } catch (err) { announced = new Set(); }
   refreshHeader();
-  go(save.lastResult || save.current ? 'draft' : 'lobby');
+  // The game always opens on the main screen (the user's "새로고침 하면 요거말고 메인화면 뜨게", 2026-12-20; until
+  // then a draft in progress or a waiting result opened first). The 플레이 button says 이어하기 or 결과 보기 and
+  // leads back: nothing of the draft is lost.
+  go('lobby');
   // 자동 새로 고침 (update.js): the game has started (index.html's rescue stands down); a newer version on the
   // server replaces this one now, before the player has done anything, and later only from the lobby
   try { window.__ldtBooted = true; } catch (err) { /* ignore */ }

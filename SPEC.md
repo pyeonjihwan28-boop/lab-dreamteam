@@ -1028,6 +1028,9 @@ restate them differently here), DEC-0011 and DEC-0015; this section says how the
     `inbox` is read interact / write interact: contributors to the page could read a box with their own code, and
     `from` cannot be proved there. The game says so in the chat screen and holds nothing but friend requests and
     chat lines there.
+  - First screen (the user's "새로고침 하면 요거말고 메인화면 뜨게", 2026-12-20): the game always opens on the lobby.
+    A draft in progress or a waiting result no longer takes the first screen; the 플레이 button reads 이어하기 (n/7)
+    or 결과 보기 and opens it. This replaces every earlier line that says the app boots into the draft.
   - 닉네임, 이름 요청, 별명, 채팅 삭제 (2026-12-20).
     - "친구대신 닉네임으로 표시": `hub.friendLabel(save, id)` is what a friend is called everywhere (chat list,
       chat head, friend rows, toasts): my 별명 for them, else the nickname they set, else "플레이어 " and their

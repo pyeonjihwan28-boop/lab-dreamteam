@@ -159,8 +159,11 @@ check('draft result -> 이 팀으로 경기장 출전 -> a match is settled, sto
   f.slots.forEach((s, i) => { const k = left.findIndex((id) => db.byId[id].pos === s.pos); if (k >= 0) slots[i] = left.splice(k, 1)[0]; });
   for (let i = 0; i < 7; i++) if (!slots[i]) slots[i] = left.shift();
   save.current.slots = slots;
-  const res = L.finishDraft(save, now);           // lastResult stays: the app boots into the result
+  const res = L.finishDraft(save, now);           // lastResult stays: 플레이 says 결과 보기 and opens the result
   const t = await boot(save, { fast: false });
+  assert.equal(t.view(), 'lobby', 'the game opens on the main screen, a waiting result or not');
+  assert.match(t.$('#btn-start').textContent, /결과 보기/);
+  t.click('#btn-start'); await sleep(60);
   assert.equal(t.view(), 'draft');
   await sleep(200);
   const btn = t.$('#dr-stadium');
@@ -553,6 +556,9 @@ check('spins are free: with no coins the spin gives cards, and no screen names a
   save.coins = 0;
   L.startDraft(save, '321', new Date());
   const t = await boot(save);
+  assert.equal(t.view(), 'lobby', 'a draft in progress does not take the first screen');
+  assert.match(t.$('#btn-start').textContent, /이어하기 \(0\/7\)/);
+  t.click('#btn-start'); await sleep(60);
   assert.equal(t.view(), 'draft');
   const btn = t.$('#dr-spin');
   assert.ok(btn, 'the spin button');
@@ -597,6 +603,8 @@ check('draft: offered cards new to the 도감 wear NEW; one press places a card 
   const owned = roll.cards.find((id) => id !== multi);
   L.addCopy(save, owned); // one of the four is already in the 도감
   const t = await boot(save);
+  assert.equal(t.view(), 'lobby');
+  t.click('#btn-start'); await sleep(60);
   assert.equal(t.view(), 'draft');
   const tagOf = (id) => t.d.querySelector(`.dr-cs[data-card="${id}"] .dr-newtag`);
   assert.ok(tagOf(multi), 'a card not in the 도감 wears NEW');
