@@ -968,6 +968,9 @@ restate them differently here), DEC-0011 and DEC-0015; this section says how the
   상한선 and names the reason ("하한선보다 낮아요 · 이 카드는 n 코인부터 올릴 수 있어요" / "상한선보다 높아요 · …까지
   올릴 수 있어요"); trade-net's `postOffer` refuses a sale outside it (`opts.priceRange`, `REASONS.priceRange`).
   Listings already on the market keep their price and can still be bought.
+  A 판매 whose 요구 금액 equals its card's 하한선 wears a "하한선" tag (the user's "요구 금액에서 하한선에 팔면 하한선 표시
+  뜨게", 2026-12-20): beside the price in the market, beside the state in 내 판매, and as "(하한선)" in the form's
+  summary and the 구매 button's label (`atFloor` in `trade.js`).
 - **A listing (판매)** = ONE card for an asking price (요구 금액): trade-net give `{ card, coins: 0, enh? }` for want
   `{ card: null, coins: 1..COIN_CAP }` (99,999), the only shape the screen posts; e.g. "김건우 03경기 ★1 → 5,000 코인".
   The buyer pays exactly that price. At most `MAX_OPEN` (5) open listings per player ("열린 판매는 최대 5개까지예요"); a
@@ -1679,7 +1682,7 @@ export function openFormationPicker(app)   // modal with the 4 formations (FORMA
   "성공하면 +N" stays `total − coins.record`; "새 최고 기록!" banner + light confetti in green/paper
   (transform only, none under reduced motion); "새로 모은 카드 n장" as xs cards ("이번에는 새 카드가
   없어요. 고른 카드는 모두 도감에 한 장씩 더 쌓였어요." when none); buttons `#dr-penalty` "보너스
-  페널티킥" (until used), `#dr-share` "결과 복사" (`app.copy(logic.shareText(result))`), `#dr-cup`
+  페널티킥" (until used), (`#dr-share` "결과 복사" was taken out on the user's "이거 빼", 2026-12-20; `logic.shareText` stays), `#dr-cup`
   "이 팀으로 9경기 시뮬레이션" (`app.go('cup', { mode: 'dream', at: result.at })`), `#dr-again`
   "다시 드래프트" (formation picker), `[data-act="home"]` "로비로". Leaving the result state calls
   `logic.clearResult`.
@@ -1835,7 +1838,7 @@ and `[data-act="cup"]`; a running cup's `#st-cup-next` (`data-act="round"`). A c
 ("이거 세로로 조금만 늘려", then "이거 세로로 더 늘려": 84 px, 120 px from 900 px). Paying always goes through `app.confirm`.
 A match is settled in the save and stored with `app.store.save(app.save)` BEFORE it is shown, so closing or reloading
 cannot undo a loss; the header coins and the toasts wait for the reveal's end (`app.commit()` there, on `#st-skip`, and
-in `leave`). After the result: `#st-copy` 결과 복사, `#st-again` 새 드래프트, `#st-list` 경기장 목록. Every timer ends in
+in `leave`). After the result: `#st-again` 새 드래프트 (`#st-copy` 결과 복사 was taken out with the draft's, 2026-12-20), `#st-list` 경기장 목록. Every timer ends in
 `leave`. Reduced motion or 빠른 진행 shows the result at once.
 
 ### 4.11 `trade-net.js` (the protocol) + `trade.js` / `trade.css` (the 거래소 screen; prefix classes `trd-`)

@@ -318,9 +318,8 @@ check('lobby with waiting teams, league movement on screen, records, tournament 
   const e = s1.league.log[0];
   if (e.r === 'W') { assert.equal(s1.league.lv, 2); assert.match(t.$('.st-res-lg').textContent, /주전 리그.*승격/); }
   t.snap('match-2');
-  // copy button
-  t.click('#st-copy'); await sleep(30);
-  for (const dl of t.d.querySelectorAll('dialog[open]')) dl.close();
+  // 결과 복사 was taken out (the user's "이거 빼", 2026-12-20)
+  assert.equal(t.$('#st-copy'), null);
   // tournament
   t.click('#st-list'); await sleep(20);
   t.click('#st-tab-cup'); await sleep(20);

@@ -984,14 +984,15 @@
 .dr-none { margin: 6px 0 0; color: var(--dr-muted); font: 700 14px/1.5 var(--dr-fb); }
 .dr-res-acts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 /* 이 팀으로 경기장 출전 (the 경기장 리그; it replaced the 9경기 button on 2026-12-19): the main step, a full-width
-   row on top; 다시 드래프트 / 결과 복사 / 로비로 share the row under it */
+   row on top; 다시 드래프트 / 로비로 share the row under it (결과 복사 was taken out on the user's "이거 빼",
+   2026-12-20) */
 .dr-res-acts #dr-stadium { grid-column: 1 / -1; gap: 10px; }
 .dr-res-acts #dr-stadium span { font: 900 22px/1 var(--dr-fd); }
 .dr-res-acts #dr-stadium svg { flex: none; }
 .dr-res-acts #dr-again { grid-column: 1 / -1; }
+.dr-res-acts [data-act="home"] { grid-column: 1 / -1; }
 @container drp (min-width: 420px) {
-  .dr-res-acts { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .dr-res-acts #dr-again { grid-column: auto; }
+  .dr-res-acts #dr-again, .dr-res-acts [data-act="home"] { grid-column: auto; }
   .dr-res-acts .btn { min-height: 52px; padding-inline: 10px; }
   .dr-res-acts #dr-stadium { min-height: 58px; }
 }

@@ -392,7 +392,6 @@ class Screen {
       case 'round': this.round(); return;
       case 'pk': this.kick(Number(b.dataset.aim)); return;
       case 'st-skip': this.sfx('click'); this.finishReveal(); return;
-      case 'st-copy': this.sfx('click'); this.app.copy(G.matchShareText(this.res)); return;
       case 'st-list': this.sfx('click'); this.flush(); this.res = null; this.draw(); this.root.scrollTop = 0; return;
       default: break;
     }
@@ -716,7 +715,6 @@ class Screen {
       ${lg}${now}
       <div class="st-res-acts">
         ${next}
-        <button type="button" id="st-copy" class="btn btn-ghost">${ic('copy', 20)}<span>결과 복사</span></button>
         <button type="button" id="st-list" class="btn ${!(cup && !r.done) && r.half ? 'btn-primary btn-lg' : 'btn-ghost'}">${ic('stadium', 20)}<span>경기장 목록</span></button>
         <button type="button" class="btn btn-ghost" data-act="home">${ic('home', 20)}<span>로비로</span></button>
       </div>

@@ -1181,7 +1181,6 @@ class DraftScreen {
         case 'abandon': this.doAbandon(); return;
         case 'formation': openFormationPicker(this.app); return;
         case 'penalty': this.openPenalty(); return;
-        case 'share': this.doShare(); return;
         case 'again': this.doAgain(); return;
         case 'stadium': this.doStadium(); return;
         case 'bestxi': this.sfx('click'); this.app.go('bestxi'); return;
@@ -1403,7 +1402,6 @@ class DraftScreen {
       <div class="dr-res-acts">
         <button type="button" id="dr-stadium" class="btn btn-primary btn-lg" data-act="stadium">${ic('stadium', 22)}<span>이 팀으로 경기장 출전</span></button>
         <button type="button" id="dr-again" class="btn btn-ghost" data-act="again">${ic('spin', 20)}<span>다시 드래프트</span></button>
-        <button type="button" id="dr-share" class="btn btn-ghost" data-act="share">${ic('copy', 20)}<span>결과 복사</span></button>
         <button type="button" class="btn btn-ghost" data-act="home">${ic('home', 20)}<span>로비로</span></button>
       </div>`;
   }
@@ -1476,12 +1474,6 @@ class DraftScreen {
       } catch (err) { /* no WAAPI: skip */ }
     }
     this.later(() => { layer.remove(); if (this.confettiEl === layer) this.confettiEl = null; this.fxAnims.clear(); }, 3400);
-  }
-
-  doShare() {
-    if (!this.res) return;
-    this.sfx('click');
-    this.app.copy(L.shareText(this.res));
   }
 
   doAgain() {

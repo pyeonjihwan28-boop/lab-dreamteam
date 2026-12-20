@@ -952,6 +952,20 @@ function rowOf(app, o) {
   return { o, own, sale, stars, kind: stars > 0 ? 'enh' : 'plain', recv, has };
 }
 
+/**
+ * A 판매 whose 요구 금액 is its card's 하한선, the lowest price logic.tradePriceRange allows (the user's "요구 금액에서
+ * 하한선에 팔면 하한선 표시 뜨게", 2026-12-20): it wears a 하한선 tag in the market, in 내 판매 and in the form's summary.
+ */
+function atFloor(cardId, stars, price) {
+  try {
+    const r = typeof L.tradePriceRange === 'function' ? L.tradePriceRange(cardId, stars > 0 ? stars : 0) : null;
+    return !!r && Number.isInteger(price) && price > 0 && price === r.min;
+  } catch (err) {
+    return false;
+  }
+}
+const FLOOR_TAG = '<span class="trd-tag is-floor">하한선</span>';
+
 /** A 판매 in the market: the card as listed (stars, the OVR I would get), my side, the seller, 요구 금액, 구매. */
 function saleHTML(app, r) {
   const { o, has, own, stars } = r;
@@ -961,7 +975,8 @@ function saleHTML(app, r) {
   const can = has.ok && S.phase === 'online' && !S.busy;
   const seller = nameOf(o.seller);
   const me = own || (r.recv && r.recv.full) ? '' : meLine(r.recv); // a full copy count is the 구매 reason already
-  const label = `구매: ${cardText(app, o.give.card, stars)}, ${kindText(stars)}, 요구 금액 ${fmt(price)} 코인, ${own ? '내 판매' : `${seller}님의 판매`}${has.ok ? '' : `, ${has.reason}`}`;
+  const floor = atFloor(o.give.card, stars, price);
+  const label = `구매: ${cardText(app, o.give.card, stars)}, ${kindText(stars)}, 요구 금액 ${fmt(price)} 코인${floor ? ' (하한선)' : ''}, ${own ? '내 판매' : `${seller}님의 판매`}${has.ok ? '' : `, ${has.reason}`}`;
   return `<li class="trd-offer trd-sale is-${r.kind}${has.ok ? ' is-ok' : ''}${busy ? ' is-busy' : ''}${own ? ' is-own' : ''}" data-offer="${esc(o.id)}" data-kind="${r.kind}">
     <div class="trd-sale-card" data-side="give">${cardArt(card, stars, 'sm')}</div>
     <div class="trd-sale-body">
@@ -971,7 +986,7 @@ function saleHTML(app, r) {
       <p class="trd-who">${own ? '<b class="trd-name is-me">내 판매</b>' : `<b class="trd-name">${esc(seller)}</b><span>님의 판매</span>`}</p>
     </div>
     <div class="trd-sale-foot">
-      <p class="trd-price"><span class="trd-price-k">요구 금액</span> ${C.coinHTML(price)} <span class="trd-price-u">코인</span></p>
+      <p class="trd-price${floor ? ' is-floor' : ''}"><span class="trd-price-k">요구 금액</span> ${C.coinHTML(price)} <span class="trd-price-u">코인</span>${floor ? ` ${FLOOR_TAG}` : ''}</p>
       ${has.ok ? '' : `<p class="trd-why">${esc(has.reason)}</p>`}
       <button type="button" class="btn btn-primary btn-sm trd-accept" data-act="accept" data-id="${esc(o.id)}" data-k="accept:${esc(o.id)}"${can ? '' : ' disabled'} aria-label="${esc(label)}">${busy ? '사는 중…' : '구매'}</button>
     </div>
@@ -1111,7 +1126,7 @@ function mineRowHTML(app, r) {
       <div class="trd-sale-body">
         <p class="trd-sale-top">${kindChip(stars)}${left}</p>
         <p class="trd-sale-name"><b>${esc(card ? card.name : '알 수 없는 카드')}</b>${card ? `<span>${esc(cardLine(card, stars))}</span>` : ''}</p>
-        <p class="trd-sale-st"><span class="trd-st is-${st.kind}">${esc(st.chip)}</span></p>
+        <p class="trd-sale-st"><span class="trd-st is-${st.kind}">${esc(st.chip)}</span>${atFloor(r.give.card, stars, coinsOf(r.want)) ? ` ${FLOOR_TAG}` : ''}</p>
       </div>
       ${btn ? `<div class="trd-sale-foot">${btn}</div>` : ''}
     </li>`;
@@ -1681,7 +1696,8 @@ function postProblem(app, st) {
 function summaryText(app, st) {
   const it = pickedItem(app, st);
   const left = it ? `${cardText(app, it.c.id, it.stars)} (${it.kind === 'enh' ? '강화 카드' : '일반 사본'})` : '팔 카드 …';
-  return `${left} → ${priceOk(st.price, rangeOf(app, st)) ? fmt(st.price) : '…'} 코인에 팔기`;
+  const r = rangeOf(app, st);
+  return `${left} → ${priceOk(st.price, r) ? fmt(st.price) : '…'} 코인에 팔기${r.card && st.price === r.min ? ' (하한선)' : ''}`;
 }
 
 const READY = '사는 동료가 요구 금액을 내면 카드가 넘어가고, 코인이 들어와요.';

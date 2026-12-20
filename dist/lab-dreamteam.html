@@ -3056,14 +3056,15 @@ button.slot { cursor: pointer; }
 .dr-none { margin: 6px 0 0; color: var(--dr-muted); font: 700 14px/1.5 var(--dr-fb); }
 .dr-res-acts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 /* 이 팀으로 경기장 출전 (the 경기장 리그; it replaced the 9경기 button on 2026-12-19): the main step, a full-width
-   row on top; 다시 드래프트 / 결과 복사 / 로비로 share the row under it */
+   row on top; 다시 드래프트 / 로비로 share the row under it (결과 복사 was taken out on the user's "이거 빼",
+   2026-12-20) */
 .dr-res-acts #dr-stadium { grid-column: 1 / -1; gap: 10px; }
 .dr-res-acts #dr-stadium span { font: 900 22px/1 var(--dr-fd); }
 .dr-res-acts #dr-stadium svg { flex: none; }
 .dr-res-acts #dr-again { grid-column: 1 / -1; }
+.dr-res-acts [data-act="home"] { grid-column: 1 / -1; }
 @container drp (min-width: 420px) {
-  .dr-res-acts { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .dr-res-acts #dr-again { grid-column: auto; }
+  .dr-res-acts #dr-again, .dr-res-acts [data-act="home"] { grid-column: auto; }
   .dr-res-acts .btn { min-height: 52px; padding-inline: 10px; }
   .dr-res-acts #dr-stadium { min-height: 58px; }
 }
@@ -6233,6 +6234,8 @@ button.lob-slot.is-ready small { color: var(--green); font-weight: 800; font-siz
   font: 800 13px/1.2 var(--f-body);
 }
 .trd-tag.is-ok { margin-right: auto; background: var(--green); color: var(--black); }
+/* a 판매 priced at its card's 하한선 (the lowest 요구 금액 allowed) */
+.trd-tag.is-floor { min-height: 24px; padding: 2px 8px; background: transparent; color: var(--green); box-shadow: inset 0 0 0 1.5px var(--green); white-space: nowrap; vertical-align: middle; }
 .trd-accept { min-width: 104px; }
 .trd-cancel { min-width: 96px; }
 
@@ -19714,7 +19717,6 @@ class DraftScreen {
         case 'abandon': this.doAbandon(); return;
         case 'formation': openFormationPicker(this.app); return;
         case 'penalty': this.openPenalty(); return;
-        case 'share': this.doShare(); return;
         case 'again': this.doAgain(); return;
         case 'stadium': this.doStadium(); return;
         case 'bestxi': this.sfx('click'); this.app.go('bestxi'); return;
@@ -19936,7 +19938,6 @@ class DraftScreen {
       <div class="dr-res-acts">
         <button type="button" id="dr-stadium" class="btn btn-primary btn-lg" data-act="stadium">${ic('stadium', 22)}<span>이 팀으로 경기장 출전</span></button>
         <button type="button" id="dr-again" class="btn btn-ghost" data-act="again">${ic('spin', 20)}<span>다시 드래프트</span></button>
-        <button type="button" id="dr-share" class="btn btn-ghost" data-act="share">${ic('copy', 20)}<span>결과 복사</span></button>
         <button type="button" class="btn btn-ghost" data-act="home">${ic('home', 20)}<span>로비로</span></button>
       </div>`;
   }
@@ -20009,12 +20010,6 @@ class DraftScreen {
       } catch (err) { /* no WAAPI: skip */ }
     }
     this.later(() => { layer.remove(); if (this.confettiEl === layer) this.confettiEl = null; this.fxAnims.clear(); }, 3400);
-  }
-
-  doShare() {
-    if (!this.res) return;
-    this.sfx('click');
-    this.app.copy(L.shareText(this.res));
   }
 
   doAgain() {
@@ -23726,7 +23721,6 @@ class Screen {
       case 'round': this.round(); return;
       case 'pk': this.kick(Number(b.dataset.aim)); return;
       case 'st-skip': this.sfx('click'); this.finishReveal(); return;
-      case 'st-copy': this.sfx('click'); this.app.copy(G.matchShareText(this.res)); return;
       case 'st-list': this.sfx('click'); this.flush(); this.res = null; this.draw(); this.root.scrollTop = 0; return;
       default: break;
     }
@@ -24050,7 +24044,6 @@ class Screen {
       ${lg}${now}
       <div class="st-res-acts">
         ${next}
-        <button type="button" id="st-copy" class="btn btn-ghost">${ic('copy', 20)}<span>결과 복사</span></button>
         <button type="button" id="st-list" class="btn ${!(cup && !r.done) && r.half ? 'btn-primary btn-lg' : 'btn-ghost'}">${ic('stadium', 20)}<span>경기장 목록</span></button>
         <button type="button" class="btn btn-ghost" data-act="home">${ic('home', 20)}<span>로비로</span></button>
       </div>
@@ -25032,6 +25025,20 @@ function rowOf(app, o) {
   return { o, own, sale, stars, kind: stars > 0 ? 'enh' : 'plain', recv, has };
 }
 
+/**
+ * A 판매 whose 요구 금액 is its card's 하한선, the lowest price logic.tradePriceRange allows (the user's "요구 금액에서
+ * 하한선에 팔면 하한선 표시 뜨게", 2026-12-20): it wears a 하한선 tag in the market, in 내 판매 and in the form's summary.
+ */
+function atFloor(cardId, stars, price) {
+  try {
+    const r = typeof L.tradePriceRange === 'function' ? L.tradePriceRange(cardId, stars > 0 ? stars : 0) : null;
+    return !!r && Number.isInteger(price) && price > 0 && price === r.min;
+  } catch (err) {
+    return false;
+  }
+}
+const FLOOR_TAG = '<span class="trd-tag is-floor">하한선</span>';
+
 /** A 판매 in the market: the card as listed (stars, the OVR I would get), my side, the seller, 요구 금액, 구매. */
 function saleHTML(app, r) {
   const { o, has, own, stars } = r;
@@ -25041,7 +25048,8 @@ function saleHTML(app, r) {
   const can = has.ok && S.phase === 'online' && !S.busy;
   const seller = nameOf(o.seller);
   const me = own || (r.recv && r.recv.full) ? '' : meLine(r.recv); // a full copy count is the 구매 reason already
-  const label = `구매: ${cardText(app, o.give.card, stars)}, ${kindText(stars)}, 요구 금액 ${fmt(price)} 코인, ${own ? '내 판매' : `${seller}님의 판매`}${has.ok ? '' : `, ${has.reason}`}`;
+  const floor = atFloor(o.give.card, stars, price);
+  const label = `구매: ${cardText(app, o.give.card, stars)}, ${kindText(stars)}, 요구 금액 ${fmt(price)} 코인${floor ? ' (하한선)' : ''}, ${own ? '내 판매' : `${seller}님의 판매`}${has.ok ? '' : `, ${has.reason}`}`;
   return `<li class="trd-offer trd-sale is-${r.kind}${has.ok ? ' is-ok' : ''}${busy ? ' is-busy' : ''}${own ? ' is-own' : ''}" data-offer="${esc(o.id)}" data-kind="${r.kind}">
     <div class="trd-sale-card" data-side="give">${cardArt(card, stars, 'sm')}</div>
     <div class="trd-sale-body">
@@ -25051,7 +25059,7 @@ function saleHTML(app, r) {
       <p class="trd-who">${own ? '<b class="trd-name is-me">내 판매</b>' : `<b class="trd-name">${esc(seller)}</b><span>님의 판매</span>`}</p>
     </div>
     <div class="trd-sale-foot">
-      <p class="trd-price"><span class="trd-price-k">요구 금액</span> ${C.coinHTML(price)} <span class="trd-price-u">코인</span></p>
+      <p class="trd-price${floor ? ' is-floor' : ''}"><span class="trd-price-k">요구 금액</span> ${C.coinHTML(price)} <span class="trd-price-u">코인</span>${floor ? ` ${FLOOR_TAG}` : ''}</p>
       ${has.ok ? '' : `<p class="trd-why">${esc(has.reason)}</p>`}
       <button type="button" class="btn btn-primary btn-sm trd-accept" data-act="accept" data-id="${esc(o.id)}" data-k="accept:${esc(o.id)}"${can ? '' : ' disabled'} aria-label="${esc(label)}">${busy ? '사는 중…' : '구매'}</button>
     </div>
@@ -25191,7 +25199,7 @@ function mineRowHTML(app, r) {
       <div class="trd-sale-body">
         <p class="trd-sale-top">${kindChip(stars)}${left}</p>
         <p class="trd-sale-name"><b>${esc(card ? card.name : '알 수 없는 카드')}</b>${card ? `<span>${esc(cardLine(card, stars))}</span>` : ''}</p>
-        <p class="trd-sale-st"><span class="trd-st is-${st.kind}">${esc(st.chip)}</span></p>
+        <p class="trd-sale-st"><span class="trd-st is-${st.kind}">${esc(st.chip)}</span>${atFloor(r.give.card, stars, coinsOf(r.want)) ? ` ${FLOOR_TAG}` : ''}</p>
       </div>
       ${btn ? `<div class="trd-sale-foot">${btn}</div>` : ''}
     </li>`;
@@ -25761,7 +25769,8 @@ function postProblem(app, st) {
 function summaryText(app, st) {
   const it = pickedItem(app, st);
   const left = it ? `${cardText(app, it.c.id, it.stars)} (${it.kind === 'enh' ? '강화 카드' : '일반 사본'})` : '팔 카드 …';
-  return `${left} → ${priceOk(st.price, rangeOf(app, st)) ? fmt(st.price) : '…'} 코인에 팔기`;
+  const r = rangeOf(app, st);
+  return `${left} → ${priceOk(st.price, r) ? fmt(st.price) : '…'} 코인에 팔기${r.card && st.price === r.min ? ' (하한선)' : ''}`;
 }
 
 const READY = '사는 동료가 요구 금액을 내면 카드가 넘어가고, 코인이 들어와요.';
