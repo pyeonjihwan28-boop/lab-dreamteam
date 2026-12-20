@@ -914,14 +914,35 @@ check('튜토리얼과 이름: a new player sees the tutorial once, then the nam
   await sleep(700);
   assert.ok(dl(t) && dl(t).classList.contains('tut-dlg'), 'the tutorial opens by itself');
   const steps = [];
-  for (let k = 0; k < 12 && dl(t) && dl(t).classList.contains('tut-dlg'); k++) {
+  for (let k = 0; k < 14 && dl(t) && dl(t).classList.contains('tut-dlg'); k++) {
     steps.push(dl(t).querySelector('.tut').dataset.step);
     assert.ok(dl(t).querySelectorAll('.tut-lines li').length >= 2);
     noBad(dl(t).textContent, `tutorial ${k}`);
+    // the better tutorial (2026-12-20): every step has its scene, the bar and the count, a tip, and 건너뛰기 but on the last
+    assert.ok(dl(t).querySelector('.tut-scene') && dl(t).querySelector('.tut-scene').children.length >= 1, `step ${k} has a scene`);
+    assert.equal(dl(t).querySelector('.tut-scene .tut-pic.is-icon'), null, `step ${k}: its own picture, not the fallback icon`);
+    assert.match(dl(t).querySelector('.tut-count').textContent.replace(/\s+/g, ' '), new RegExp(`^${k + 1} / 10$`));
+    assert.equal(dl(t).querySelector('.tut-bar i').style.width, `${(k + 1) * 10}%`);
+    assert.ok(dl(t).querySelector('.tut-tip').textContent.length > 10);
+    assert.equal(!!dl(t).querySelector('[data-tut="skip"]'), k < 9);
+    for (const el of dl(t).querySelectorAll('.tut-scene svg')) assert.ok(!/NaN|undefined/.test(el.outerHTML), `step ${k}: a clean picture`);
+    if (k === 0) assert.equal(dl(t).querySelectorAll('.tut-fan .card').length, 3, 'three real cards');
+    if (k === 1) assert.equal(dl(t).querySelectorAll('.tut-offer .card').length, 4, 'four offered cards');
+    if (k === 3) assert.equal(dl(t).querySelectorAll('.tut-up .card').length, 2, 'the card before and after its stars');
+    if (k === 5) { assert.ok(dl(t).querySelector('.tut-live .tut-ball')); assert.match(dl(t).querySelector('.tut-keys').textContent, /Space.*짧게 패스, 길게 슛.*Shift.*드리블/s); }
+    if (k === 6) assert.equal(dl(t).querySelectorAll('.tut-styles .ps-logo').length, 14, 'every 플레이스타일 logo');
+    if (k === 9) assert.equal(dl(t).querySelectorAll('.tut-goals li').length, 3);
+    if (k === 2) {
+      // the arrow keys turn the pages too
+      dl(t).dispatchEvent(new t.w.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true })); await sleep(20);
+      assert.equal(dl(t).querySelector('.tut').dataset.step, 'album');
+      dl(t).dispatchEvent(new t.w.KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true, cancelable: true })); await sleep(20);
+      assert.equal(dl(t).querySelector('.tut').dataset.step, 'stadium');
+    }
     if (k === 1) { t.click(dl(t).querySelector('[data-tut="prev"]')); await sleep(20); assert.equal(dl(t).querySelector('.tut').dataset.step, 'hello'); t.click(dl(t).querySelector('[data-tut="next"]')); await sleep(20); }
     t.click(dl(t).querySelector('#tut-next')); await sleep(40);
   }
-  assert.deepEqual(steps, ['hello', 'draft', 'stadium', 'album', 'coins', 'people']);
+  assert.deepEqual(steps, ['hello', 'draft', 'stadium', 'album', 'bestxi', 'live', 'styles', 'coins', 'people', 'ready']);
   assert.equal(t.stored().settings.tutorial, true, 'seen');
   await sleep(100);
   assert.ok(dl(t) && dl(t).querySelector('#so-name-in'), 'then the name request');
@@ -951,7 +972,8 @@ check('튜토리얼과 이름: a new player sees the tutorial once, then the nam
   assert.match(t2.$('#view').textContent, /튜토리얼이 생겼어요/);
   t2.click('.so-notice [data-act="tutorial"]'); await sleep(60);
   assert.ok(dl(t2) && dl(t2).classList.contains('tut-dlg'), 'the tutorial from the 공지');
-  t2.click(dl(t2).querySelector('[data-dlg-x]')); await sleep(60);
+  t2.click(dl(t2).querySelector('[data-tut="skip"]')); await sleep(60);
+  assert.equal(dl(t2), null, '건너뛰기 closes it');
   assert.equal(t2.stored().settings.tutorial, true, 'closing it early counts as seen');
   // and 설정 has it too
   t2.click('#btn-home'); await sleep(40);

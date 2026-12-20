@@ -1275,19 +1275,114 @@ dialog.dlg::backdrop { background: rgba(4, 5, 4, .74); }
   }
 }
 
-/* 튜토리얼 (tutorial.js): one step a page - a picture, a title, two or three lines, the dots, 이전 / 다음 */
-dialog.dlg.tut-dlg { width: min(520px, calc(100% - 32px)); }
+/* 튜토리얼 (tutorial.js; made again at the user's "튜토리얼 더 고퀄리티로 제작", 2026-12-20): one step a page - a bar
+   and "3 / 10", a scene drawn with the game's own pieces, a title, two lines, a tip, 건너뛰기 / 이전 / 다음 */
+dialog.dlg.tut-dlg { width: min(620px, calc(100% - 24px)); }
 .tut { display: grid; justify-items: center; gap: 10px; text-align: center; }
-.tut-art { display: grid; place-items: center; width: 132px; height: 132px; border-radius: 16px; background: #1f1f1f; color: var(--green); overflow: hidden; }
-.tut-art svg { width: 100%; height: 100%; }
-.tut-art.is-icon svg { width: 64px; height: 64px; }
+.tut-top { display: flex; align-items: center; gap: 10px; width: 100%; }
+.tut-bar { flex: 1 1 auto; height: 6px; margin: 0; border-radius: 99px; background: #2a2a2a; overflow: hidden; }
+.tut-bar i { display: block; height: 100%; border-radius: 99px; background: var(--green); }
+.tut-count { margin: 0; color: var(--muted); font: 700 13px/1 var(--f-label); white-space: nowrap; }
+.tut-count b { color: var(--paper); font-size: 15px; }
+.tut-scene {
+  position: relative; display: grid; align-content: center; justify-items: center; gap: 10px;
+  width: 100%; min-height: 216px; padding: 14px 12px; border-radius: 16px; overflow: hidden;
+  background: radial-gradient(120% 90% at 50% 0%, #23352a 0%, #1a1a1a 62%, #161616 100%);
+  box-shadow: inset 0 0 0 1px #2a2a2a;
+}
+.tut-card { display: block; flex: none; width: 104px; }
+.tut-fan { display: flex; justify-content: center; align-items: flex-end; padding: 6px 0 2px; }
+.tut-fan .tut-card { width: 112px; margin: 0 -14px; transform-origin: 50% 100%; }
+.tut-fan .is-l { transform: rotate(-9deg) translateY(6px); }
+.tut-fan .is-m { position: relative; z-index: 1; width: 124px; }
+.tut-fan .is-r { transform: rotate(9deg) translateY(6px); }
+.tut-offer { display: flex; justify-content: center; gap: 8px; padding-top: 8px; }
+.tut-offer .tut-card { width: 78px; }
+.tut-offer .is-pick { border-radius: 10px; outline: 3px solid var(--green); outline-offset: 2px; translate: 0 -8px; }
+.tut-pips { display: flex; gap: 6px; margin: 2px 0 0; }
+.tut-pips i { width: 22px; height: 6px; border-radius: 99px; background: #3a3a3a; }
+.tut-pips i:nth-child(-n+2) { background: var(--green); }
+.tut-pic { display: block; width: 156px; aspect-ratio: 16 / 9; border-radius: 12px; overflow: hidden; background: #1f1f1f; color: var(--green); }
+.tut-pic.is-wide { width: min(300px, 100%); }
+.tut-pic svg { display: block; width: 100%; height: 100%; }
+.tut-pic.is-icon { display: grid; place-items: center; width: 132px; aspect-ratio: 1; }
+.tut-pic.is-icon svg { width: 64px; height: 64px; }
+.tut-two { display: flex; justify-content: center; gap: 10px; width: 100%; }
+.tut-two .tut-pic { width: min(190px, 46%); }
+.tut-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 8px; margin: 0; }
+.tut-row.is-packs { align-items: flex-end; gap: 10px; }
+.tut-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 4px 10px; border-radius: 99px; background: #262626; color: var(--paper); font: 700 13px/1.2 var(--f-body); white-space: nowrap; }
+.tut-chip svg { flex: none; color: var(--green); }
+.tut-chip.is-gold { box-shadow: inset 0 0 0 1px var(--gold); }
+.tut-pack { display: inline-block; width: 16px; height: 22px; }
+.tut-pack.is-big { width: 40px; height: 54px; }
+.tut-badge { display: inline-block; width: 22px; height: 22px; }
+.tut-pack svg, .tut-badge svg { display: block; width: 100%; height: 100%; }
+.tut-up { display: flex; align-items: center; justify-content: center; gap: 10px; }
+.tut-arrow { color: var(--green); }
+.tut-up .is-glow { filter: drop-shadow(0 0 10px rgba(255, 210, 63, .5)); }
+.tut-live { display: block; width: min(330px, 100%); height: auto; border-radius: 10px; }
+.tut-ball { transform: translate(58px, 24px); }
+.tut-keys { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; text-align: left; }
+.tut-keys li { display: flex; align-items: center; gap: 5px; color: var(--ink); font: 400 13px/1.3 var(--f-body); }
+.tut-keys li span { margin-left: 4px; }
+.tut-key { display: inline-grid; place-items: center; min-width: 26px; height: 26px; padding: 0 6px; border-radius: 6px; background: #2a2a2a; box-shadow: inset 0 -2px 0 #111111, inset 0 0 0 1px #4d4d4d; color: var(--paper); font: 700 13px/1 var(--f-label); }
+.tut-key.is-wide { min-width: 64px; }
+.tut-styles { display: grid; grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: 8px 4px; width: 100%; margin: 0; padding: 0; list-style: none; }
+.tut-styles li { display: grid; justify-items: center; gap: 3px; color: var(--ink); font: 700 13px/1.2 var(--f-body); }
+.tut-styles .ps-logo { width: 34px; height: 34px; }
+.tut-goals { display: grid; gap: 8px; width: min(340px, 100%); margin: 0; padding: 0; list-style: none; text-align: left; }
+.tut-goals li { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 6px 12px; border-radius: 12px; background: #242424; color: var(--paper); font: 700 15px/1.3 var(--f-body); }
+.tut-goals b { display: grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: 50%; background: var(--green); color: #121212; font: 900 15px/1 var(--f-label); }
 .tut-en { margin: 4px 0 0; color: var(--green); font: 900 13px/1.2 var(--f-display); letter-spacing: .12em; }
 .tut-h { margin: 0; color: var(--paper); font: 900 22px/1.25 var(--f-display); outline: none; }
 .tut-lines { display: grid; gap: 8px; margin: 4px 0 0; padding: 0; list-style: none; text-align: left; }
 .tut-lines li { position: relative; padding-left: 16px; color: var(--ink); font: 400 15px/1.55 var(--f-body); }
 .tut-lines li::before { content: ''; position: absolute; left: 2px; top: .62em; width: 6px; height: 6px; border-radius: 50%; background: var(--green); }
-.tut-dots { display: flex; gap: 6px; margin: 6px 0 0; }
-.tut-dots i { width: 8px; height: 8px; border-radius: 50%; background: #3a3a3a; }
-.tut-dots i.is-on { background: var(--green); }
+.tut-tip { display: flex; align-items: flex-start; gap: 8px; width: 100%; margin: 2px 0 0; padding: 8px 12px; border-radius: 10px; background: rgba(30, 215, 96, .1); color: var(--paper); font: 400 14px/1.5 var(--f-body); text-align: left; }
+.tut-tip svg { flex: none; margin-top: 2px; color: var(--green); }
 .tut-nav { display: flex; gap: 8px; width: 100%; margin-top: 6px; }
 .tut-nav .btn { flex: 1 1 0; }
+.tut-nav .tut-skip { flex: 0 0 auto; }
+@media (max-width: 480px) {
+  .tut-scene { min-height: 190px; }
+  .tut-card { width: 88px; }
+  .tut-fan .tut-card { width: 92px; }
+  .tut-fan .is-m { width: 102px; }
+  .tut-offer .tut-card { width: 66px; }
+  .tut-h { font-size: 20px; }
+}
+/* the scenes move a little, where the player has not asked for less motion */
+@media (prefers-reduced-motion: no-preference) {
+  .tut-scene > * { animation: tut-in .42s var(--ease) both; }
+  .tut-scene > :nth-child(2) { animation-delay: .1s; }
+  .tut-en, .tut-h, .tut-lines, .tut-tip { animation: tut-rise .38s var(--ease) both; }
+  .tut-h { animation-delay: .04s; }
+  .tut-lines { animation-delay: .08s; }
+  .tut-tip { animation-delay: .14s; }
+  .tut-fan .is-m { animation: tut-float 3.2s ease-in-out infinite; }
+  .tut-offer .is-pick { animation: tut-pick 1.8s ease-in-out infinite; }
+  .tut-pips i { animation: tut-pip 3.6s linear infinite; animation-delay: calc(var(--i, 0) * .4s); }
+  .tut-up .is-glow { animation: tut-glow 2.2s ease-in-out infinite; }
+  .tut-ball { animation: tut-ball 4.2s ease-in-out infinite; }
+  .tut-ring { animation: tut-ring 4.2s steps(1, end) infinite; }
+  .tut-pack.is-big { animation: tut-float 2.6s ease-in-out infinite; animation-delay: calc(var(--i, 0) * .18s); }
+  .tut-goals li { animation: tut-rise .4s var(--ease) both; }
+  .tut-goals li:nth-child(2) { animation-delay: .12s; }
+  .tut-goals li:nth-child(3) { animation-delay: .24s; }
+}
+@keyframes tut-in { from { opacity: 0; scale: .96; } to { opacity: 1; scale: 1; } }
+@keyframes tut-rise { from { opacity: 0; translate: 0 8px; } to { opacity: 1; translate: 0 0; } }
+@keyframes tut-float { 0%, 100% { translate: 0 0; } 50% { translate: 0 -6px; } }
+@keyframes tut-pick { 0%, 100% { translate: 0 -8px; } 50% { translate: 0 -14px; } }
+@keyframes tut-pip { 0%, 100% { background: #3a3a3a; } 12%, 78% { background: #1ed760; } }
+@keyframes tut-glow { 0%, 100% { filter: drop-shadow(0 0 6px rgba(255, 210, 63, .35)); } 50% { filter: drop-shadow(0 0 16px rgba(255, 210, 63, .8)); } }
+@keyframes tut-ball {
+  0%, 16% { transform: translate(58px, 24px); opacity: 1; }
+  36%, 54% { transform: translate(96px, 40px); opacity: 1; }
+  72% { transform: translate(154px, 45px); opacity: 1; }
+  80% { transform: translate(154px, 45px); opacity: 0; }
+  92% { transform: translate(58px, 24px); opacity: 0; }
+  100% { transform: translate(58px, 24px); opacity: 1; }
+}
+@keyframes tut-ring { 0% { transform: none; } 36% { transform: translate(38px, 16px); } 92% { transform: none; } }

@@ -1340,6 +1340,15 @@ restate them differently here), DEC-0011 and DEC-0015; this section says how the
     (`tutorialDue`: `settings.tutorial` false and no finished draft), from the 우편함's 공지 "튜토리얼이 생겼어요"
     (a notice with `act: 'tutorial'` draws a 튜토리얼 보기 button) and from 설정 (`#set-tutorial`). Closing it any way
     sets `settings.tutorial`. A player with a finished draft is never shown it unasked.
+    Made again at the user's "튜토리얼 더 고퀄리티로 제작" (2026-12-20): ten steps (hello, draft, stadium, album,
+    bestxi, live, styles, coins, people, ready), each `{ id, title, en, scene, lines (2), tip }`. Every step draws
+    its own scene (`.tut-scene`) from the game's own pieces, never a lone icon: three real cards in a fan, four
+    offered cards with one picked and seven round pips, the stadium picture with reward chips, a card before and
+    after its five stars, the 베스트 XI picture, a small moving pitch with the key guide (방향키 or W A S D, Space
+    짧게 패스 길게 슛, Shift 드리블), the fourteen 플레이스타일 logos, five 승리 팩, the 거래소 and 친구 pictures,
+    three first goals. Above it a bar and "3 / 10"; under the two lines a tip (`.tut-tip`). 건너뛰기
+    (`data-tut="skip"`, on every step but the last), 이전, 다음 / 시작하기; ← and → turn the pages. The scenes move
+    only inside `prefers-reduced-motion: no-preference`. Opening and closing rules are unchanged.
   - 이모티콘 in the chat (the user's "채팅에 이모티콘도 되게", 2026-12-20; the one place where the game shows emoji,
     which §2 keeps out of its own texts): `#so-emo-btn` beside the field opens the tray `#so-emo` (28 of them,
     44 px buttons); a press puts one into the message at the caret, typed ones work the same. They are plain
