@@ -17,6 +17,8 @@ import * as A from './art.js';
 import * as C from './components.js';
 import * as LB from './lobby.js';
 import { startPresence } from './presence.js';
+import { createProfiles } from './profile.js';
+import { profileView, friendsView } from './social.js';
 import { installFirebaseCloud, retryFirebaseCloud, firebaseProblem, firebaseProblemText } from './cloud-firebase.js';
 import { installSelectMenus, closeSelectMenu } from './select-menu.js';
 import { voices as uiVoices, installUiSounds, markPlayed } from './ui-sound.js';
@@ -47,7 +49,7 @@ function safe(fn, fallback) {
   try { const v = fn(); return v === undefined ? fallback : v; } catch (err) { console.error('[shell]', err); return fallback; }
 }
 
-const VIEW_IDS = ['lobby', 'draft', 'album', 'shop', 'records', 'missions', 'stadium', 'bestxi', 'trade'];
+const VIEW_IDS = ['lobby', 'draft', 'album', 'shop', 'records', 'missions', 'stadium', 'bestxi', 'trade', 'profile', 'friends'];
 const SAVE_STATUS = { cloud: '계정에 저장됨', local: '이 기기에 저장됨', none: '저장되지 않음' };
 const INV = [
   { key: 'reroll', name: '리롤 티켓', shopId: 'reroll1', icon: 'ticket' },
@@ -771,6 +773,20 @@ function commit() {
     try { refreshLobby(); } catch (err) { console.error('[shell] lobby refresh', err); }
   }
   announce(fresh);
+  shareProfileSoon();
+}
+
+// 계정: what others see of this account (profile.js) follows the save. A change is written a few seconds after
+// the last commit (one write for a burst of commits); profiles.publish itself skips a document that did not
+// change and keeps writes at least 15 s apart ('wait': asked again then).
+let profileT = 0;
+function shareProfileSoon(ms = 4000) {
+  clearTimeout(profileT);
+  profileT = setTimeout(async () => {
+    let r = 'error';
+    try { r = await app.profiles.publish(save); } catch (err) { r = 'error'; }
+    if (r === 'wait') shareProfileSoon(16000);
+  }, ms);
 }
 
 // Replace the whole save (import / remote / reset), persist it, re-render. Revs only grow.
@@ -1051,6 +1067,9 @@ const app = {
     try { refreshLobby(); } catch (err) { console.error('[shell] lobby refresh', err); }
   },
   viewId: null,
+  // 계정: the profiles of the shared store (profile.js) and an account's open 판매 (trade.js)
+  profiles: createProfiles({ cloud: () => store.cloud(), db }),
+  salesOf: (uid) => (tradeMod && typeof tradeMod.salesOf === 'function' ? tradeMod.salesOf(app, uid) : Promise.resolve(null)),
   openModal,
   dialog,
   confirm: confirmDialog,
@@ -1063,6 +1082,9 @@ const app = {
 };
 
 /* ------------------------------------------------------------------ boot */
+
+views.profile = profileView;
+views.friends = friendsView;
 
 const modulesReady = Promise.allSettled([import('./draft.js'), import('./meta.js'), import('./stadium.js'), import('./trade.js')]).then(([dr, mt, sd, tr]) => {
   if (tr.status === 'fulfilled') {
@@ -1188,6 +1210,7 @@ async function boot(d) {
       cloud: async () => { try { await retryFirebaseCloud({ minGapMs: 180000 }); } catch (err) { /* no cloud */ } return store.cloud(); },
       onCount: showOnline, storage: safe(() => window.localStorage, null), doc: document, win: window,
     });
+    shareProfileSoon(6000); // 계정: this account's profile, once the shared store answers
   } catch (err) {
     console.warn('[shell] presence', err);
   }

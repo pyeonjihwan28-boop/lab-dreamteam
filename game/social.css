@@ -1,0 +1,123 @@
+/* social.css - 계정: the profile and friends screens (social.js). Classes are prefixed so-.
+   Same surfaces as the other screens (near-black panels, one green, pill buttons); only transform / opacity move. */
+
+.so-wrap { padding-bottom: 32px; }
+.so-none { margin: 8px 0 0; color: var(--muted); font: 700 14px/1.5 var(--f-body); }
+.so-hint { margin: 6px 0 10px; color: var(--muted); font: 700 13px/1.5 var(--f-body); }
+
+/* the avatar: the first letter of the name */
+.so-av {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: #2a2a2a;
+  box-shadow: inset 0 0 0 2px #535353;
+  color: var(--paper);
+  font: 900 18px/1 var(--f-display);
+}
+.so-av.is-friend { box-shadow: inset 0 0 0 2px var(--green); }
+.so-av--lg { width: 72px; height: 72px; font-size: 32px; }
+
+/* the account card on top of a profile */
+.so-card {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px 16px;
+  margin: 12px 0 4px;
+  padding: 16px;
+  border-radius: 8px;
+  background: var(--panel);
+}
+.so-card-tx { flex: 1 1 220px; min-width: 0; display: grid; gap: 6px; }
+.so-card-act { flex: none; margin-left: auto; }
+.so-name { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 0; }
+.so-name b { font: 900 26px/1.15 var(--f-display); color: var(--paper); overflow-wrap: anywhere; }
+.so-tag { display: inline-flex; align-items: center; min-height: 24px; padding: 2px 9px; border-radius: 9999px; background: var(--green); color: var(--black); font: 800 13px/1.2 var(--f-body); }
+.so-tag.is-me { background: #2a2a2a; color: var(--paper); box-shadow: inset 0 0 0 1px #7c7c7c; }
+.so-lg { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; margin: 0; color: var(--muted); font: 700 14px/1.3 var(--f-body); }
+.so-lg-badge { display: inline-grid; }
+.so-lg-badge svg { display: block; }
+.so-tr { display: inline-flex; align-items: center; gap: 4px; }
+.so-tr svg { color: var(--gold); flex: none; }
+.so-tr b, .so-lg b { color: var(--paper); font-size: 15px; }
+.so-title { margin: 0; }
+.so-code-line { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; margin: 0; color: var(--muted); font: 700 14px/1.3 var(--f-body); }
+.so-code { color: var(--green); font-size: 20px; letter-spacing: .12em; }
+
+.so-cols { display: grid; gap: 0 20px; }
+@media (min-width: 900px) {
+  .so-cols { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
+}
+
+/* 베스트 XI */
+.so-xi-box { display: grid; justify-items: center; gap: 8px; margin-top: 10px; }
+.so-xi { width: min(100%, 360px); }
+.so-xi-r { margin: 0; color: var(--muted); font: 700 14px/1.2 var(--f-body); }
+.so-xi-r b { color: var(--paper); font-size: 22px; }
+
+/* 도감 */
+.so-dex-n { margin: 10px 0 6px; color: var(--muted); font: 700 14px/1.3 var(--f-body); }
+.so-dex-n b { color: var(--paper); font-size: 20px; }
+.so-dex-pct { margin-left: 6px; color: var(--green); font-weight: 800; }
+.so-bar { height: 8px; }
+.so-dex { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 10px; margin: 14px 0 0; padding: 0; list-style: none; }
+.so-mini { position: relative; display: block; aspect-ratio: 72 / 94; min-width: 0; }
+
+/* 거래소 매물 */
+.so-sales { display: grid; gap: 8px; margin: 10px 0 0; padding: 0; list-style: none; }
+.so-sale { display: flex; align-items: center; gap: 12px; padding: 8px 12px 8px 8px; border-radius: 8px; background: var(--panel); }
+.so-sale .so-mini { flex: none; width: 52px; }
+.so-sale-tx { flex: 1 1 auto; min-width: 0; display: grid; gap: 2px; }
+.so-sale-tx b { color: var(--paper); font: 900 16px/1.2 var(--f-display); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.so-sale-tx small { color: var(--muted); font: 700 13px/1.3 var(--f-body); }
+.so-sale-p { flex: none; display: inline-flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: 4px 8px; color: var(--paper); font: 800 16px/1.2 var(--f-label); }
+.so-sales-go { margin: 10px 0 0; }
+
+/* friends */
+.so-mycode { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; margin: 10px 0 0; }
+.so-mycode .so-code { font-size: 30px; }
+.so-add { display: flex; gap: 8px; margin-top: 10px; }
+.so-add .so-code-in { flex: 1 1 auto; min-width: 0; text-transform: uppercase; letter-spacing: .12em; font-family: var(--f-label); }
+.so-add .btn { flex: none; }
+.so-note { margin: 8px 0 0; color: var(--muted); font: 700 13px/1.5 var(--f-body); }
+.so-note.is-err { color: #f9b4bb; }
+.so-note.is-ok { color: var(--green); }
+.so-count { margin-left: auto; color: var(--muted); font-size: 14px; }
+.so-list { display: grid; gap: 8px; margin: 10px 0 0; padding: 0; list-style: none; }
+@media (min-width: 900px) {
+  .so-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.so-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 64px;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.so-row:hover { background: #2a2a2a; }
+.so-row:active { transform: translateY(1px); }
+.so-row-tx { flex: 1 1 auto; min-width: 0; display: grid; gap: 4px; }
+.so-row-tx > b { color: var(--paper); font: 900 18px/1.15 var(--f-display); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.so-row-line { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; color: var(--muted); font: 700 13px/1.3 var(--f-body); }
+.so-row-line b { color: var(--paper); }
+.so-row-go { flex: none; color: var(--muted); }
+
+/* the name dialog */
+.so-field { display: grid; gap: 10px; }
+.so-field span { color: var(--muted); font: 700 14px/1.5 var(--f-body); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .so-row { transition: transform .12s var(--ease); }
+}

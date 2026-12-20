@@ -216,15 +216,16 @@ test('newSave is the SPEC starting save', () => {
     settings: { sound: true, fast: false, formation: '321' },
     metrics: NEW_METRICS,
     trade: { v: 1, entries: [] }, // 거래소 journal (trade-net.js emptyLedger)
-    // 경기장 리그 (DEC-0016, 2026-12-19; league-data.js newLeague), the last key
+    // 경기장 리그 (DEC-0016, 2026-12-19; league-data.js newLeague)
     league: {
       v: 1, lv: 1, peak: 1, tr: 0, shield: 0, used: [],
       stat: { p: 0, w: 0, d: 0, l: 0, up: 0, down: 0, cp: 0, cw: 0, won: 0, paid: 0 },
       log: [], run: null, cups: {}, freeRefresh: null, packs: [], pk: null,
     },
+    social: { name: '', friends: [] }, // 계정 (2026-12-20): the player's name and friend list, the last key
   });
   assert.deepEqual(Object.keys(s), ['v', 'rev', 'savedAt', 'coins', 'inv', 'owned', 'copies', 'enh', 'newIds', 'current', 'lastResult', 'best', 'bestXI',
-    'history', 'stats', 'daily', 'missions', 'scout', 'ach', 'codes', 'titles', 'settings', 'metrics', 'trade', 'league'], 'key order (byte-identical round trips)');
+    'history', 'stats', 'daily', 'missions', 'scout', 'ach', 'codes', 'titles', 'settings', 'metrics', 'trade', 'league', 'social'], 'key order (byte-identical round trips)');
   assert.deepEqual(Object.keys(s.inv), ['reroll', 'charm', 'mom', 'pick']);
   assert.equal('vault' in s, false, 'the 영구 소유 vault is gone: the 도감 is the permanent collection');
   assert.equal(L.newSave().settings.formation, D.DEFAULT_FORMATION);
@@ -3964,6 +3965,7 @@ test('migrate: garbage and partial saves', () => {
     metrics: NEW_METRICS,
     trade: { v: 1, entries: [] },
     league: L.newSave().league, // 경기장 리그: a save without it starts a fresh league
+    social: { name: '', friends: [] }, // 계정: a save without it starts with no name and no friends
   });
   byteSame(L.migrate(clone(m)), m, 'a migrated save migrates to itself, byte for byte');
   assert.deepEqual(Object.keys(m), Object.keys(L.newSave()), 'the same key order as newSave');

@@ -1,0 +1,182 @@
+// node tests/profile.test.js - 계정: the name and friend list in the save (logic.js), the profile document and
+// the profiles of the shared store (game/profile.js) against the fake db, and the same through the Firebase adapter's path rule.
+import assert from 'node:assert/strict';
+import * as L from '../game/logic.js';
+import * as D from '../game/data.js';
+import * as P from '../game/profile.js';
+import { ALLOWED } from '../game/cloud-firebase.js';
+import { createFakeDb } from './fake-db.js';
+
+const tests = [];
+const test = (name, fn) => tests.push([name, fn]);
+const db = D.buildDB();
+
+/** A save with a finished draft (a 베스트 XI) and a few stars. */
+function playedSave() {
+  const s = L.newSave();
+  const squad = db.squads[0];
+  const f = D.FORMATIONS['321'];
+  const left = squad.cardIds.slice();
+  const slots = Array(7).fill(null);
+  f.slots.forEach((sl, i) => { const k = left.findIndex((id) => db.byId[id].pos === sl.pos); if (k >= 0) slots[i] = left.splice(k, 1)[0]; });
+  for (let i = 0; i < 7; i++) if (!slots[i]) slots[i] = left.shift();
+  L.startDraft(s, '321', 1000);
+  s.current.slots = slots;
+  L.finishDraft(s, 2000);
+  L.clearResult(s);
+  return s;
+}
+
+test('name: cleaned to one short line; an empty one is refused', () => {
+  assert.equal(L.cleanName('  지환\n\t선수  '), '지환 선수');
+  assert.equal(L.cleanName('a\u200bb\u202ec'), 'abc', 'invisible characters go');
+  assert.equal(Array.from(L.cleanName('가'.repeat(40))).length, L.NAME_MAX);
+  assert.equal(L.cleanName(null), '');
+  assert.equal(L.cleanName('<b>x</b>'), '<b>x</b>', 'markup is not the name\'s business: every screen escapes it');
+  const s = L.newSave();
+  assert.equal(L.profileName(s), '');
+  assert.deepEqual(L.setProfileName(s, '   '), { ok: false, reason: '이름을 한 글자 이상 적어 주세요' });
+  assert.deepEqual(L.setProfileName(s, ' 편지환 '), { ok: true, name: '편지환' });
+  assert.equal(L.profileName(s), '편지환');
+});
+
+test('friends: added once, newest first, up to FRIENDS_MAX, never myself; removed; kept through a reload', () => {
+  const s = L.newSave();
+  assert.deepEqual(L.addFriend(s, 'u-a', '가', 10), { ok: true });
+  assert.deepEqual(L.addFriend(s, 'u-b', '나', 20), { ok: true });
+  assert.equal(L.addFriend(s, 'u-a').reason, '이미 친구예요');
+  assert.equal(L.addFriend(s, 'me-1', '', 30, 'me-1').reason, '내 계정은 친구로 추가할 수 없어요');
+  assert.equal(L.addFriend(s, 'bad id!').ok, false);
+  assert.deepEqual(L.friendList(s).map((f) => f.id), ['u-b', 'u-a']);
+  assert.equal(L.isFriend(s, 'u-a'), true);
+  assert.equal(L.noteFriendName(s, 'u-a', '가나다'), true);
+  assert.equal(L.noteFriendName(s, 'u-a', '가나다'), false);
+  const again = L.migrate(JSON.parse(JSON.stringify(s)));
+  assert.deepEqual(again.social, s.social);
+  assert.equal(L.removeFriend(s, 'u-a'), true);
+  assert.equal(L.removeFriend(s, 'u-a'), false);
+  for (let i = 0; i < L.FRIENDS_MAX + 5; i++) L.addFriend(s, `f-${i}`);
+  assert.equal(L.friendList(s).length, L.FRIENDS_MAX);
+  // junk in a stored save: dropped, never thrown
+  const junk = L.migrate({ ...JSON.parse(JSON.stringify(L.newSave())), social: { name: 7, friends: [null, { id: 'ok-1', name: 'x'.repeat(99), at: 'q' }, { id: 'ok-1' }, { id: '<x>' }, 'z'] } });
+  assert.deepEqual(junk.social, { name: '', friends: [{ id: 'ok-1', name: 'x'.repeat(L.NAME_MAX), at: 0 }] });
+});
+
+test('friend code: six letters, the same every time, no look-alike letters', () => {
+  const a = P.friendCode('user_abc');
+  assert.match(a, /^[A-HJ-NP-Z2-9]{6}$/);
+  assert.equal(P.friendCode('user_abc'), a);
+  assert.notEqual(P.friendCode('user_abd'), a);
+  const seen = new Set();
+  for (let i = 0; i < 5000; i++) seen.add(P.friendCode(`anon${i}`));
+  assert.ok(seen.size > 4990, `few collisions (${seen.size})`);
+  assert.equal(P.cleanCode(' ab-c2 3x9 '), 'ABC23X');
+  assert.equal(P.cleanCode('a1b0c'), 'ABC', 'letters the code never has are dropped');
+});
+
+test('profile document: what the game shows of an account, and nothing a stranger could not have written', () => {
+  const s = playedSave();
+  L.setProfileName(s, '편지환');
+  const xi = L.bestXIView(s);
+  const body = P.buildProfile(s, 'me-1', 5000);
+  assert.deepEqual(Object.keys(body), ['v', 'name', 'title', 'lv', 'tr', 'xi', 'dex', 'code', 't']);
+  assert.equal(body.name, '편지환');
+  assert.deepEqual(body.xi.ids, xi.slots);
+  assert.equal(body.xi.f, xi.formation);
+  assert.equal(Object.keys(body.dex).length, L.ownedCount(s));
+  assert.equal(body.code, P.friendCode('me-1'));
+  assert.ok(JSON.stringify(body).length < 6000, 'a small document');
+  const p = P.readProfile(JSON.parse(JSON.stringify(body)), 'me-1', db);
+  assert.equal(p.name, '편지환');
+  assert.equal(p.dexCount, L.ownedCount(s));
+  assert.equal(p.dexTotal, db.total);
+  assert.deepEqual(p.xi.ids, xi.slots);
+  assert.equal(p.xi.rating, Math.round(xi.stats.rating * 10) / 10);
+  assert.equal(P.xiEnh(p.xi, db).length, 7);
+  // a document somebody else wrote
+  const evil = P.readProfile({
+    name: `<img src=x onerror=alert(1)>${'가'.repeat(50)}`, title: '<b>해커</b>', lv: 1e9, tr: -5,
+    xi: { f: '321', ids: ['nope', 1, 2, 3, 4, 5, 6], st: [9, 9, 9, 9, 9, 9, 9], r: 1e9 },
+    dex: { [db.cards[0].id]: 99, 'not-a-card': 5, __proto__: 3 }, code: 'AAAAAA', t: 'x',
+  }, 'someone', db);
+  assert.equal(Array.from(evil.name).length, L.NAME_MAX);
+  assert.equal(evil.title, '', 'only the game\'s own 칭호');
+  assert.equal(evil.lv, 99);
+  assert.equal(evil.trophies, 0);
+  assert.equal(evil.xi, null, 'an unknown card: no 베스트 XI');
+  assert.deepEqual(evil.dex, [{ id: db.cards[0].id, stars: L.ENH_MAX }]);
+  assert.equal(evil.code, P.friendCode('someone'), 'the code comes from the account id, not from the document');
+  assert.equal(P.readProfile(null, 'x', db), null);
+  assert.equal(P.readProfile({}, 'bad id!', db), null);
+  // stars a profile claims are capped
+  const p2 = P.readProfile({ ...body, xi: { ...body.xi, st: [7, -1, 2, 0, 0, 0, 0] } }, 'me-1', db);
+  assert.deepEqual(p2.xi.stars.slice(0, 3), [L.ENH_MAX, 0, 2]);
+});
+
+test('profiles of the shared store: published when changed, read by others, found by code', async () => {
+  const fake = createFakeDb();
+  let t = 1_800_000_000_000;
+  const mk = (uid, level = 'interact') => P.createProfiles({ cloud: async () => ({ db: fake.forViewer(uid, { level }), uid, canWrite: level !== 'view' }), now: () => t, db });
+  const A = mk('acct-a');
+  const B = mk('acct-b');
+  const sa = playedSave();
+  L.setProfileName(sa, '가람');
+  assert.equal(await A.publish(sa), 'ok');
+  assert.equal(await A.publish(sa), 'same', 'nothing changed: no write');
+  L.setProfileName(sa, '가람2');
+  assert.equal(await A.publish(sa), 'wait', 'writes are at least minGapMs apart');
+  t += 20000;
+  assert.equal(await A.publish(sa), 'ok');
+  assert.equal(fake.peek('profiles/acct-a').name, '가람2');
+  assert.equal(await A.myId(), 'acct-a');
+  // B reads A
+  assert.equal(B.peek('acct-a'), undefined);
+  const got = await B.get('acct-a');
+  assert.equal(got.ok, true);
+  assert.equal(got.profile.name, '가람2');
+  assert.equal(B.peek('acct-a').name, '가람2');
+  assert.deepEqual(await B.get('nobody-here'), { ok: true, profile: null }, 'no profile yet is not an error');
+  const many = await B.getMany(['acct-a', 'nobody-here', 'acct-a', 'bad id!']);
+  assert.deepEqual([...many.keys()].sort(), ['acct-a', 'nobody-here']);
+  // by code
+  const code = P.friendCode('acct-a');
+  const found = await B.findByCode(code.toLowerCase());
+  assert.equal(found.ok, true);
+  assert.deepEqual(found.profiles.map((p) => p.uid), ['acct-a']);
+  assert.deepEqual(await B.findByCode('AB'), { ok: false, reason: 'code' });
+  // a document that claims somebody else's code is not that account
+  fake.put('profiles/imposter', { ...fake.peek('profiles/acct-a') });
+  assert.deepEqual((await B.findByCode(code)).profiles.map((p) => p.uid), ['acct-a']);
+  // a viewer who may not write, and a page without the store
+  const V = mk('acct-v', 'view');
+  assert.equal(await V.publish(playedSave()), 'readonly');
+  const none = P.createProfiles({ cloud: async () => null, db });
+  assert.equal(await none.publish(sa), 'none');
+  assert.deepEqual(await none.get('acct-a'), { ok: false, reason: 'none' });
+  assert.deepEqual(await none.findByCode(code), { ok: false, reason: 'none' });
+  assert.equal(await none.myId(), null);
+  // a store that refuses: an error, asked again only after the gap
+  const bad = P.createProfiles({ cloud: async () => ({ db: { doc: () => ({ set: async () => { throw new Error('denied'); }, get: async () => { throw new Error('denied'); } }), collection: () => ({ where: () => ({ limit: () => ({ get: async () => { throw new Error('denied'); } }) }) }) }, uid: 'acct-x', canWrite: true }), now: () => t, db });
+  assert.equal(await bad.publish(sa), 'error');
+  assert.equal(await bad.publish(sa), 'wait');
+  assert.deepEqual(await bad.get('acct-a'), { ok: false, reason: 'error' });
+  assert.deepEqual(await bad.findByCode(code), { ok: false, reason: 'error' });
+});
+
+test('the GitHub Pages store keeps profiles too', () => {
+  assert.ok(ALLOWED.includes(P.PROFILE_COLLECTION));
+});
+
+let failed = 0;
+for (const [name, fn] of tests) {
+  try {
+    await fn();
+    console.log(`ok   ${name}`);
+  } catch (err) {
+    failed += 1;
+    console.log(`FAIL ${name}`);
+    console.log(err && err.stack ? err.stack.split('\n').slice(0, 12).join('\n') : err);
+  }
+}
+console.log(`\nprofile.test.js: ${tests.length - failed}/${tests.length} tests passed`);
+if (failed) process.exitCode = 1;

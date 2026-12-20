@@ -10,7 +10,8 @@
 //   doc(path)        get() set() update() delete() acquire({ holder, ttlMs, data }) onSnapshot()
 //   collection(path) where() orderBy() limit() get() onSnapshot() count() doc(id)
 //
-// - Only the collections in ALLOWED exist here (market, presence); every other path is refused, so the save
+// - Only the collections in ALLOWED exist here (market, presence, and profiles: the accounts' profile
+//   documents, profile.js); every other path is refused, so the save
 //   itself stays in this browser's localStorage (store.js: "any failure: stay local").
 // - A lease (acquire) is a document of its own beside the collection (`market_leases/<id>`), taken in a
 //   Firestore transaction: set-if-not-busy, the same holder renews, ttl clamped to 1..600 s, `data` merged into
@@ -29,7 +30,7 @@
 
 
 export const FIREBASE_SDK_VERSION = '13.5.1';
-export const ALLOWED = Object.freeze(['market', 'presence']);
+export const ALLOWED = Object.freeze(['market', 'presence', 'profiles']);
 export const LEASE_SUFFIX = '_leases';
 export const CLOCK_COLLECTION = 'clocks';
 

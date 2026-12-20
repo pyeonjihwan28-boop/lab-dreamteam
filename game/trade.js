@@ -112,6 +112,8 @@ const S = {
   open: [],            // open offers (watch), newest first - my own included
   mine: [],            // my offer documents in every state (watch)
   names: new Map(),    // uid -> profile name ('' = unknown: shown as 동료); memory only, never stored
+  nicks: new Map(),    // uid -> the account's own name in the game (profile.js); memory only
+  nicksAsked: new Set(),
   namesAsked: new Set(),
   queue: Promise.resolve(),
   pendingOps: 0,
@@ -351,8 +353,32 @@ function openCount(app) {
 }
 
 function nameOf(uid) {
-  const n = uid ? S.names.get(uid) : '';
+  // the account's own name in the game (its profile, profile.js) first, then the platform's, then 동료
+  const n = uid ? (S.nicks.get(uid) || S.names.get(uid)) : '';
   return n || '동료';
+}
+
+/** The seller's name as a button that opens their profile (계정, 2026-12-20). */
+function whoBtn(uid, name) {
+  return `<button type="button" class="trd-name trd-who-btn" data-act="who" data-uid="${esc(uid)}" aria-label="${esc(`${name} 프로필 보기`)}">${esc(name)}</button>`;
+}
+
+/** The game names of these accounts, from their profiles (asked once per account and page). */
+async function loadNicks(app, ids) {
+  const ps = app && app.profiles;
+  if (!ps || typeof ps.getMany !== 'function') return;
+  const want = [...new Set(ids)].filter((id) => typeof id === 'string' && id && !S.nicksAsked.has(id));
+  if (!want.length) return;
+  want.forEach((id) => S.nicksAsked.add(id));
+  let got = null;
+  try { got = await ps.getMany(want); } catch (err) { got = null; }
+  if (!got) return;
+  let changed = false;
+  for (const [id, p] of got) {
+    const n = p && typeof p.name === 'string' ? p.name : '';
+    if (n && S.nicks.get(id) !== n) { S.nicks.set(id, n); changed = true; }
+  }
+  if (changed && S.viewLive) draw();
 }
 
 function bankHas(app, items) {
@@ -655,6 +681,7 @@ function onSnap(app, net, snap) {
     }
   }
   resolveNames(app, [...S.open.map((o) => o.seller), ...S.mine.map((o) => o.buyer)].filter(Boolean));
+  loadNicks(app, [...S.open.map((o) => o.seller), ...S.mine.map((o) => o.buyer)].filter(Boolean));
   if (needsSettle(app)) scheduleSettle(app);
   if (S.viewLive) draw();
   else {
@@ -983,7 +1010,7 @@ function saleHTML(app, r) {
       <p class="trd-sale-top">${kindChip(stars)}<span class="trd-left" data-exp="${esc(o.expiresAt)}">${esc(leftText(o.expiresAt))}</span></p>
       <p class="trd-sale-name"><b>${esc(card ? card.name : '알 수 없는 카드')}</b>${card ? `<span>${esc(cardLine(card, stars))}</span>` : ''}</p>
       ${me ? `<p class="trd-sale-me">${esc(me)}</p>` : ''}
-      <p class="trd-who">${own ? '<b class="trd-name is-me">내 판매</b>' : `<b class="trd-name">${esc(seller)}</b><span>님의 판매</span>`}</p>
+      <p class="trd-who">${own ? '<b class="trd-name is-me">내 판매</b>' : `${whoBtn(o.seller, seller)}<span>님의 판매</span>`}</p>
     </div>
     <div class="trd-sale-foot">
       <p class="trd-price${floor ? ' is-floor' : ''}"><span class="trd-price-k">요구 금액</span> ${C.coinHTML(price)} <span class="trd-price-u">코인</span>${floor ? ` ${FLOOR_TAG}` : ''}</p>
@@ -2079,6 +2106,7 @@ function bindRoot(root, app) {
     const act = b.getAttribute('data-act');
     if (act === 'home') { sfx(app, 'click'); app.go('lobby'); return; }
     if (act === 'retry') { sfx(app, 'click'); retry(app); return; }
+    if (act === 'who') { sfx(app, 'click'); app.go('profile', { uid: b.getAttribute('data-uid'), from: 'trade' }); return; }
     if (act === 'force') { forceHere(app); return; }
     if (act === 'new') { openPost(app); return; }
     if (act === 'more') { sfx(app, 'click'); S.shown += PAGE; draw(); return; }
@@ -2105,6 +2133,36 @@ function bindRoot(root, app) {
     }
   };
   root.oninput = null;
+}
+
+/**
+ * The open 판매 of one account, for its profile (계정, 2026-12-20): [{ id, card, stars, price, floor }] from the
+ * market as this page sees it (the live list while the 거래소 is online, one read otherwise); null when the
+ * market cannot be read.
+ */
+export async function salesOf(app, uid) {
+  try {
+    if (typeof uid !== 'string' || !uid) return null;
+    let list = S.phase === 'online' && S.stopWatch ? S.open : null;
+    if (!list) {
+      const c = await cloudOf(app);
+      if (!c) return null;
+      const r = await netFor(app, c).listOpen();
+      if (!r || !r.ok || !Array.isArray(r.offers)) return null;
+      list = r.offers;
+    }
+    const now = Date.now();
+    return list
+      .filter((o) => o && o.seller === uid && o.expiresAt > now && isSale(o.give, o.want))
+      .map((o) => {
+        const stars = starsOf(o.give);
+        const price = coinsOf(o.want);
+        return { id: o.id, card: o.give.card, stars, price, floor: atFloor(o.give.card, stars, price) };
+      })
+      .sort((a, b) => a.price - b.price);
+  } catch (err) {
+    return null;
+  }
 }
 
 export const tradeView = {

@@ -1,0 +1,247 @@
+// profile.js - 계정 프로필 in the shared store (the user's "계정 표시 넣어(계정에 들어가는 정보는 계정 이름, 베스트 XI,
+// 계정 도감, 계정 거래소 매물 같은거), 즉 친추되게 하고 ... 거래소에도 계정 프로필 뜨게", 2026-12-20).
+//
+// What others see of an account is one document, `profiles/<account id>`, written by that account's own game:
+//   { v: 1, name, title, lv, tr, xi: { f, ids[7], st[7], r } | null, dex: { [cardId]: stars }, code, t }
+// name = the player's own name (logic.cleanName), title = their best 칭호, lv / tr = league and 트로피,
+// xi = the 베스트 XI (formation, the seven card ids, the stars each slot plays with, the team rating),
+// dex = every 도감 card with its stars, code = the friend code (friendCode(account id)), t = when written.
+// An account's open 판매 are not copied here: they are read from the market itself (trade.js salesOf).
+//
+// - Shared data is untrusted: readProfile keeps only what the game itself could have written (known card ids
+//   and formations, numbers in range, a cleaned name, a known 칭호) and derives the code from the document id.
+// - On claude.ai the page's db rules let everyone read `profiles` and each account write only its own document;
+//   on the GitHub Pages copy the Firestore Rules say the same (docs/02-systems/firebase.md).
+// - One write when something shown changed, at most every minGapMs; reads are cached for ttlMs.
+// No DOM. Nothing here throws to the caller.
+
+import * as L from './logic.js';
+import { leagueInfo } from './league.js';
+import { FORMATIONS, buildDB } from './data.js';
+
+export const PROFILE_COLLECTION = 'profiles';
+export const PROFILE_VERSION = 1;
+export const CODE_LEN = 6;
+const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // 32 letters: no I, O, 0, 1
+const ID_RE = /^[A-Za-z0-9_\-.~:@+]{1,128}$/;
+const isObj = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
+
+/** The friend code of an account id: CODE_LEN letters, the same on every device. */
+export function friendCode(uid) {
+  const s = String(uid ?? '');
+  let a = 0x811c9dc5;
+  let b = 0x01000193;
+  for (let i = 0; i < s.length; i++) {
+    a = Math.imul(a ^ s.charCodeAt(i), 0x01000193) >>> 0;
+    b = Math.imul(b + s.charCodeAt(i), 0x85ebca6b) >>> 0;
+    b = (b ^ (b >>> 13)) >>> 0;
+  }
+  let out = '';
+  let x = a;
+  let y = b;
+  for (let i = 0; i < CODE_LEN; i++) {
+    out += CODE_ALPHABET[(x ^ y) & 31];
+    x = (x >>> 5) | ((y & 31) << 27);
+    y >>>= 5;
+  }
+  return out;
+}
+
+/** What a player typed as a code: upper case, only the code's letters, at most CODE_LEN. */
+export function cleanCode(text) {
+  const t = String(text ?? '').toUpperCase().replace(/O/g, '').replace(/[^A-Z2-9]/g, '');
+  return Array.from(t).filter((ch) => CODE_ALPHABET.includes(ch)).slice(0, CODE_LEN).join('');
+}
+
+const round1 = (n) => Math.round(Number(n) * 10) / 10;
+
+/** The profile document of this save (uid = the account id of the shared store). */
+export function buildProfile(save, uid, now = Date.now()) {
+  let xi = null;
+  try {
+    const v = L.bestXIView(save);
+    if (v && Array.isArray(v.slots) && v.slots.length === 7) {
+      xi = { f: v.formation, ids: v.slots.slice(0, 7), st: L.slotStars(save, v.slots).slice(0, 7), r: round1(v.stats ? v.stats.rating : 0) || 0 };
+    }
+  } catch { xi = null; }
+  const dex = {};
+  try { for (const id of L.ownedIds(save)) dex[id] = L.enhLevel(save, id); } catch { /* an empty 도감 */ }
+  let lv = 1;
+  let tr = 0;
+  try { const g = leagueInfo(save); lv = g.lv; tr = g.trophies; } catch { /* the first league */ }
+  let title = '';
+  try { title = L.titleOf(save) || ''; } catch { title = ''; }
+  return { v: PROFILE_VERSION, name: L.profileName(save), title, lv, tr, xi, dex, code: friendCode(uid), t: Math.floor(Number(now) || 0) };
+}
+
+const int = (x, lo, hi, d = lo) => {
+  const n = Math.trunc(Number(x));
+  return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d;
+};
+
+/**
+ * A profile document as the game shows it, or null when it is not one:
+ * { uid, name, title, lv, trophies, xi: { formation, ids, stars, rating } | null, dex: [{ id, stars }] (best
+ * first), dexCount, dexTotal, code, t }. `db` = data.buildDB().
+ */
+export function readProfile(raw, uid, db = buildDB()) {
+  try {
+    if (!isObj(raw) || typeof uid !== 'string' || !ID_RE.test(uid)) return null;
+    const byId = db.byId || {};
+    let xi = null;
+    const x = raw.xi;
+    if (isObj(x) && typeof x.f === 'string' && Object.prototype.hasOwnProperty.call(FORMATIONS, x.f) && Array.isArray(x.ids) && x.ids.length === 7
+      && x.ids.every((id) => typeof id === 'string' && byId[id])) {
+      const st = Array.isArray(x.st) ? x.st : [];
+      xi = { formation: x.f, ids: x.ids.slice(), stars: x.ids.map((_, i) => int(st[i], 0, L.ENH_MAX, 0)), rating: Math.min(999, Math.max(0, round1(x.r) || 0)) };
+    }
+    const dex = [];
+    if (isObj(raw.dex)) {
+      for (const id of Object.keys(raw.dex).slice(0, 2000)) {
+        if (byId[id]) dex.push({ id, stars: int(raw.dex[id], 0, L.ENH_MAX, 0) });
+      }
+    }
+    const power = (d) => byId[d.id].ovr + d.stars * L.enhGain(d.id);
+    dex.sort((a, b) => power(b) - power(a) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+    return {
+      uid,
+      name: L.cleanName(raw.name),
+      title: L.isTitle(raw.title) ? raw.title : '',
+      lv: int(raw.lv, 1, 99, 1),
+      trophies: int(raw.tr, 0, 9999999, 0),
+      xi,
+      dex,
+      dexCount: dex.length,
+      dexTotal: Number(db.total) || (Array.isArray(db.cards) ? db.cards.length : 0),
+      code: friendCode(uid),
+      t: int(raw.t, 0, Number.MAX_SAFE_INTEGER, 0),
+    };
+  } catch {
+    return null;
+  }
+}
+
+/** What pitchHTML needs for a profile's 베스트 XI: 7 × ({ level, ovr, base } | null). */
+export function xiEnh(xi, db = buildDB()) {
+  if (!xi) return [];
+  return xi.ids.map((id, i) => {
+    const c = db.byId[id];
+    const level = Number(xi.stars[i]) || 0;
+    return c && level ? { level, ovr: c.ovr + level * L.enhGain(id), base: c.ovr } : null;
+  });
+}
+
+function withTimeout(make, ms) {
+  return new Promise((resolve, reject) => {
+    const t = setTimeout(() => reject(new Error('timeout')), ms);
+    Promise.resolve().then(make).then((v) => { clearTimeout(t); resolve(v); }, (e) => { clearTimeout(t); reject(e); });
+  });
+}
+
+/**
+ * The profiles of the shared store. o = { cloud: () => Promise<{ db, uid, canWrite } | null>, now?, ttlMs?,
+ * minGapMs?, timeoutMs?, db? (the game's card db) }.
+ *   publish(save, { force })  -> 'ok' | 'same' | 'wait' | 'none' (no shared store) | 'readonly' | 'error'
+ *   get(uid, { fresh })       -> { ok: true, profile | null } | { ok: false, reason: 'none' | 'error' }
+ *   getMany(uids)             -> Map(uid -> profile | null) of what could be read
+ *   findByCode(code)          -> { ok: true, profiles: [...] } | { ok: false, reason }
+ *   myId()                    -> the account id, or null
+ *   peek(uid)                 -> the cached profile, or undefined when never read
+ */
+export function createProfiles(o = {}) {
+  const now = typeof o.now === 'function' ? o.now : () => Date.now();
+  const ttlMs = Number(o.ttlMs) >= 0 ? Number(o.ttlMs) : 60000;
+  const minGapMs = Number(o.minGapMs) >= 0 ? Number(o.minGapMs) : 15000;
+  const timeoutMs = Number(o.timeoutMs) > 0 ? Number(o.timeoutMs) : 8000;
+  const cards = o.db || buildDB();
+  const cache = new Map(); // uid -> { p: profile | null, at }
+  let lastJson = '';
+  let lastAt = -Infinity;
+  let lastUid = '';
+
+  async function handle() {
+    try {
+      const c = await o.cloud();
+      return c && c.db && typeof c.db.doc === 'function' && typeof c.uid === 'string' && ID_RE.test(c.uid) ? c : null;
+    } catch {
+      return null;
+    }
+  }
+
+  async function publish(save, { force = false } = {}) {
+    const c = await handle();
+    if (!c) return 'none';
+    if (c.canWrite === false) return 'readonly';
+    const t = now();
+    let body;
+    try { body = buildProfile(save, c.uid, t); } catch { return 'error'; }
+    const json = JSON.stringify({ ...body, t: 0 });
+    if (!force && c.uid === lastUid && json === lastJson) return 'same';
+    if (!force && t - lastAt < minGapMs) return 'wait';
+    try {
+      await withTimeout(() => c.db.doc(`${PROFILE_COLLECTION}/${c.uid}`).set(body), timeoutMs);
+    } catch {
+      lastAt = t; // a refusal is not asked again at once
+      return 'error';
+    }
+    lastJson = json;
+    lastUid = c.uid;
+    lastAt = t;
+    cache.set(c.uid, { p: readProfile(body, c.uid, cards), at: t });
+    return 'ok';
+  }
+
+  async function get(uid, { fresh = false } = {}) {
+    if (typeof uid !== 'string' || !ID_RE.test(uid)) return { ok: false, reason: 'error' };
+    const hit = cache.get(uid);
+    const t = now();
+    if (hit && !fresh && t - hit.at < ttlMs) return { ok: true, profile: hit.p };
+    const c = await handle();
+    if (!c) return { ok: false, reason: 'none' };
+    try {
+      const snap = await withTimeout(() => c.db.doc(`${PROFILE_COLLECTION}/${uid}`).get(), timeoutMs);
+      const p = snap && snap.exists ? readProfile(snap.data(), uid, cards) : null;
+      cache.set(uid, { p, at: now() });
+      return { ok: true, profile: p };
+    } catch {
+      return hit ? { ok: true, profile: hit.p, stale: true } : { ok: false, reason: 'error' };
+    }
+  }
+
+  async function getMany(uids) {
+    const out = new Map();
+    const ids = Array.from(new Set((Array.isArray(uids) ? uids : []).filter((u) => typeof u === 'string' && ID_RE.test(u)))).slice(0, 60);
+    await Promise.all(ids.map(async (u) => {
+      const r = await get(u);
+      if (r.ok) out.set(u, r.profile);
+    }));
+    return out;
+  }
+
+  async function findByCode(code) {
+    const want = cleanCode(code);
+    if (want.length !== CODE_LEN) return { ok: false, reason: 'code' };
+    const c = await handle();
+    if (!c) return { ok: false, reason: 'none' };
+    try {
+      const snap = await withTimeout(() => c.db.collection(PROFILE_COLLECTION).where('code', '==', want).limit(10).get(), timeoutMs);
+      const profiles = [];
+      for (const d of snap && Array.isArray(snap.docs) ? snap.docs : []) {
+        const id = String(d.id);
+        if (friendCode(id) !== want) continue; // a document that claims another account's code
+        const p = readProfile(d.data(), id, cards);
+        if (p) { profiles.push(p); cache.set(id, { p, at: now() }); }
+      }
+      return { ok: true, profiles };
+    } catch {
+      return { ok: false, reason: 'error' };
+    }
+  }
+
+  async function myId() {
+    const c = await handle();
+    return c ? c.uid : null;
+  }
+
+  return { publish, get, getMany, findByCode, myId, peek: (uid) => (cache.has(uid) ? cache.get(uid).p : undefined) };
+}

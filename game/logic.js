@@ -207,7 +207,118 @@ export function newSave(now) { // eslint-disable-line no-unused-vars -- signatur
     metrics: newMetrics(),
     trade: emptyLedger(), // 거래소 journal { v: 1, entries: [] } of trade-net.js, see "거래소" at the end
     league: newLeague(),  // 경기장 리그 (league-data.js): league, 트로피, used teams, the tournament in progress
+    social: newSocial(),  // 계정: { name, friends: [{ id, name, at }] }, see "계정" below
   };
+}
+
+// ---------------------------------------------------------------------------
+// 계정 (the user's "계정 표시 넣어 ... 친추되게 하고", 2026-12-20): the player's own name and friend list live
+// in the save; what others see of an account is a profile document in the shared store (profile.js).
+// - name: what the player typed (cleanName), '' until they set one.
+// - friends: accounts the player added (one-way, no request to accept: adding only needs the other's friend
+//   code or a tap on their profile), newest first, at most FRIENDS_MAX. `name` is the name seen when added or
+//   last looked up (a hint for the list while the profile loads); `id` is the account id of the shared store.
+// ---------------------------------------------------------------------------
+
+export const NAME_MAX = 12;
+export const FRIENDS_MAX = 30;
+const FRIEND_ID_RE = /^[A-Za-z0-9_\-.~:@+]{1,128}$/;
+
+function newSocial() {
+  return { name: '', friends: [] };
+}
+
+/** A name as the game keeps it: one line, no control or invisible characters, at most NAME_MAX letters. */
+export function cleanName(x) {
+  if (typeof x !== 'string') return '';
+  let t = x;
+  try { t = t.normalize('NFC'); } catch { /* as typed */ }
+  t = t.replace(/[\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]/g, '').replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, ' ').replace(/\s+/g, ' ').trim();
+  return Array.from(t).slice(0, NAME_MAX).join('').trim();
+}
+
+/** save.social in its canonical form (strict, idempotent, never throws). */
+export function normalizeSocial(raw) {
+  const out = newSocial();
+  try {
+    if (!isObj(raw)) return out;
+    out.name = cleanName(get(raw, 'name'));
+    const seen = new Set();
+    for (const f of list(get(raw, 'friends'))) {
+      if (out.friends.length >= FRIENDS_MAX) break;
+      if (!isObj(f)) continue;
+      const id = get(f, 'id');
+      if (typeof id !== 'string' || !FRIEND_ID_RE.test(id) || seen.has(id)) continue;
+      seen.add(id);
+      const at = toNum(get(f, 'at'));
+      out.friends.push({ id, name: cleanName(get(f, 'name')), at: Number.isFinite(at) && at > 0 ? Math.floor(at) : 0 });
+    }
+  } catch { /* what was read so far */ }
+  return out;
+}
+
+function socialOf(save) {
+  if (!isObj(save.social) || !Array.isArray(save.social.friends)) save.social = normalizeSocial(save.social);
+  return save.social;
+}
+
+/** The player's own name ('' = not set yet). */
+export function profileName(save) {
+  return isObj(save) && isObj(save.social) ? cleanName(save.social.name) : '';
+}
+
+/** Sets the player's name: { ok, name } or { ok: false, reason }. */
+export function setProfileName(save, name) {
+  if (!isObj(save)) return { ok: false, reason: '저장 데이터가 없어요' };
+  const n = cleanName(name);
+  if (!n) return { ok: false, reason: '이름을 한 글자 이상 적어 주세요' };
+  socialOf(save).name = n;
+  return { ok: true, name: n };
+}
+
+export function friendList(save) {
+  return isObj(save) ? socialOf(save).friends.map((f) => ({ ...f })) : [];
+}
+
+export function isFriend(save, id) {
+  return isObj(save) && isObj(save.social) && list(save.social.friends).some((f) => isObj(f) && f.id === id);
+}
+
+/** Adds an account to the friend list (newest first): { ok } or { ok: false, reason }. */
+export function addFriend(save, id, name = '', now = Date.now(), selfId = '') {
+  if (!isObj(save)) return { ok: false, reason: '저장 데이터가 없어요' };
+  if (typeof id !== 'string' || !FRIEND_ID_RE.test(id)) return { ok: false, reason: '계정을 찾지 못했어요' };
+  if (selfId && id === selfId) return { ok: false, reason: '내 계정은 친구로 추가할 수 없어요' };
+  const so = socialOf(save);
+  if (so.friends.some((f) => f.id === id)) return { ok: false, reason: '이미 친구예요' };
+  if (so.friends.length >= FRIENDS_MAX) return { ok: false, reason: `친구는 ${FRIENDS_MAX}명까지 추가할 수 있어요` };
+  const at = toNum(now instanceof Date ? now.getTime() : now);
+  so.friends.unshift({ id, name: cleanName(name), at: Number.isFinite(at) && at > 0 ? Math.floor(at) : 0 });
+  return { ok: true };
+}
+
+/** Takes an account off the friend list; false when it was not on it. */
+export function removeFriend(save, id) {
+  if (!isObj(save)) return false;
+  const so = socialOf(save);
+  const n = so.friends.length;
+  so.friends = so.friends.filter((f) => f.id !== id);
+  return so.friends.length < n;
+}
+
+/** The name a friend was last seen with (kept as a hint for the list); false when nothing changed. */
+export function noteFriendName(save, id, name) {
+  if (!isObj(save)) return false;
+  const f = socialOf(save).friends.find((x) => x.id === id);
+  const n = cleanName(name);
+  if (!f || !n || f.name === n) return false;
+  f.name = n;
+  return true;
+}
+
+/** Whether `t` is one of the game's 칭호 (a profile from the shared store may claim anything). */
+export function isTitle(t) {
+  return typeof t === 'string' && TITLE_NAMES.includes(t);
 }
 
 function earn(save, n) {
@@ -2399,6 +2510,11 @@ export function migrate(raw) {
         const formation = formationOf(f);
         return formation ? validTeam(formation, ids) : null;
       });
+    });
+
+    attempt(() => {
+      // 계정: the name and the friend list (normalizeSocial: strict, idempotent); older saves start empty
+      s.social = normalizeSocial(get(raw, 'social'));
     });
 
     // finishDraft clears current and startDraft clears lastResult: both at once is inconsistent.

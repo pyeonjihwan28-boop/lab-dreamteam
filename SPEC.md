@@ -957,6 +957,32 @@ restate them differently here), DEC-0011 and DEC-0015; this section says how the
   "연결 안 됨" notice in the lobby where the count would be (press: the explanation and 다시 연결), and the same
   title on the 거래소 tile and screen. A failed start is tried again when the 거래소 opens, on 다시 연결 and with
   the count's rounds (`retryFirebaseCloud`). Details: `docs/02-systems/firebase.md`.
+- **계정 (accounts)** (the user's "왼쪽 남는 공간에 계정 표시 넣어(계정에 들어가는 정보는 계정 이름, 베스트 XI, 계정 도감, 계정
+  거래소 매물 같은거), 즉 친추되게 하고 계정 끼리 거래소에도 계정 프로필 뜨게" and "거래소를 한칸 위로 올리고 그 밑에 친구
+  버튼 추가", 2026-12-20; how it is built is our call).
+  - Save: `save.social = { name, friends: [{ id, name, at }] }` (`logic.cleanName` one line of at most `NAME_MAX` 12
+    letters; `setProfileName`, `addFriend` / `removeFriend` / `isFriend` / `friendList`, at most `FRIENDS_MAX` 30,
+    `normalizeSocial` in `migrate`). 친구 추가 is one-way and immediate: nobody is asked or told.
+  - Shared store: `profiles/<account id>` = `{ v, name, title, lv, tr, xi: { f, ids, st, r } | null, dex: { cardId:
+    stars }, code, t }`, written by that account's own game (`profile.js`: `buildProfile`, `createProfiles().publish`
+    a few seconds after a commit when something shown changed, writes at least 15 s apart; a new name at once).
+    `readProfile` keeps only what the game could have written (known cards and formations, numbers in range, a
+    cleaned name, a known 칭호) and derives the friend code from the document id (`friendCode`: six letters of
+    `A-Z2-9` without I, O, 0, 1). claude.ai: db rules `profiles` read view / write owner, `profiles/{self}` write
+    interact. GitHub Pages: the `profiles` line of the Firestore Rules (docs/02-systems/firebase.md); the account
+    there is that browser's anonymous Firebase user.
+  - Lobby: `#lob-me` at the top bar's left end (avatar = the first letter of the name, the name, the best 칭호 or
+    "내 프로필"; a row of its own on a phone, the avatar alone from 700 px, with the name from 1500 px) opens
+    `go('profile')`. `#tile-trade` stands one row higher on the hero's left edge and `#tile-friends` (친구, the
+    number of friends) under it opens `go('friends')`.
+  - `profileView` (`social.js`, `go('profile', { uid?, from? })`): the account card (name, 친구 / 나 tag, league and
+    트로피, 칭호, friend code; mine: 이름 바꾸기 / 코드 복사; another's: 친구 추가 / 친구 삭제 with a confirm), 베스트 XI on
+    its pitch with the rating, 거래소 매물 (`trade.salesOf`: that account's open 판매, with the 하한선 tag), 도감 (count,
+    bar, every card as a mini card with its stars). Mine is drawn from the save at once (no store needed).
+  - `friendsView` (`go('friends')`): my friend code with 코드 복사, 친구 추가 by code (`#so-add`), the list (name,
+    league, 트로피, 평점, 도감) whose rows open the profile. Without the shared store it says so.
+  - 거래소: a seller's name is a button (`.trd-who-btn`, `data-act="who"`) that opens their profile; names come from
+    the profiles first (`loadNicks`), then the platform's, then "동료".
 - **요구 금액의 하한선과 상한선** (the user's "거래소에서 요구 금액 카드별로 하한선과 상한선 설정되게", 2026-12-20;
   the numbers are our call). `logic.tradePriceRange(cardId, enh)` -> `{ min, max, base }`: the card's 기준가 is its
   오늘의 스카우트 price (`featuredPrice(ovr)`: OVR 85 = 1,500, x1.18 a point) times the copies its stars stand for when

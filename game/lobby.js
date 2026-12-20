@@ -4,8 +4,9 @@
 //
 // Layout (the user's second request of 2026-12-19, "버튼 배치 이거랑 똑같게": the buttons sit where their
 // reference screenshot has them, with our own buttons and look):
-//   top     - left: the league (badge, name, 트로피 bar), 설정, 출석; right: 오늘의 스카우트, coins "+"
-//   stage   - left: 기록실, 상점, 베스트 XI stacked, then 도감 and 거래소 side by side; centre: the hero art
+//   top     - left: the account chip (계정: avatar and name, opens the profile), the league (badge, name, 트로피
+//             bar), 설정, 출석; right: 오늘의 스카우트, coins "+"
+//   stage   - left: 기록실, 상점, 베스트 XI, 도감 stacked; on the hero's left edge 거래소 with 친구 under it; centre: the hero art
 //             with the 베스트 XI on its pitch in the middle and the 대표 선수; right: the 스페셜 경기장 banner with its countdown, 토너먼트, 경기장
 //   bottom  - left: the wide 보상 button with 미션 beside it; centre: four slots, the 승리 팩 보관함 (packs won
 //             in the stadiums, each opening after its grade's wait); right: the league track above 플레이
@@ -19,6 +20,7 @@ import * as G from './league.js';
 import { esc, fmt, coinHTML, cardHTML, titleBadgeHTML, iconHTML, pitchHTML } from './components.js';
 import { leagueBadgeSVG, stadiumArtSVG, menuArtSVG, packArtSVG } from './art.js';
 import { LEAGUES } from './league-data.js';
+import { meChipHTML } from './social.js';
 
 const db = buildDB();
 
@@ -107,6 +109,10 @@ function parts(app, x) {
   out['tile-shop'] = picInner(pic('shop'), '상점'); // no line under the name (the user's "이거 삭제" on it, 2026-12-20)
   out['tile-bestxi'] = picInner(pic('bestxi'), '베스트 XI', star ? `평점 <b class="num">${esc(star.rating)}</b>` : '첫 드래프트 뒤에');
   out['tile-trade'] = picInner(pic('trade'), '거래소', tt && typeof tt.meta === 'string' ? tt.meta : '<span class="lb-pct">거래소를 불러오지 못했어요</span>');
+  // 계정 (the user's "왼쪽 남는 공간에 계정 표시 넣어", 2026-12-20) and 친구 under the 거래소 ("그 밑에 친구 버튼 추가")
+  const friendN = safe(() => L.friendList(save).length, 0);
+  out['lob-me'] = safe(() => meChipHTML(app), '');
+  out['tile-friends'] = picInner(pic('friends'), '친구', friendN ? `<b class="num">${esc(friendN)}</b>명` : '친구 추가');
   out['tile-records'] = picInner(pic('records'), '기록실', save.best ? `최고 평점 <b class="num">${esc(save.best.rating)}</b>` : '첫 기록을 세워 보세요');
 
   // centre: the 대표 선수
@@ -176,6 +182,7 @@ export function lobbyHTML(app, x) {
   const b = (id, cls, extra = '') => `<button type="button" id="${id}" class="${cls}"${extra}>${p[id]}</button>`;
   return `<div class="lob-fit"><div class="lob">
   <div class="lob-top">
+    ${b('lob-me', 'lob-me', ' title="내 프로필"')}
     ${b('lob-league', 'lob-league')}
     ${b('lob-set', 'lob-sq', ' title="설정"')}
     ${b('tile-daily', 'lob-sq', ' title="출석 보상"')}
@@ -201,6 +208,7 @@ export function lobbyHTML(app, x) {
     ${b('tile-bestxi', 'lob-btn has-pic lob-l3')}
     ${b('tile-album', 'lob-btn has-pic lob-l4')}
     ${b('tile-trade', 'lob-btn has-pic lob-l5')}
+    ${b('tile-friends', 'lob-btn has-pic lob-l6')}
     ${b('tile-special', 'lob-btn lob-sp lob-r1')}
     ${b('tile-tour', 'lob-btn has-pic lob-r2')}
     ${b('tile-stadium', 'lob-btn has-pic lob-r3')}
@@ -292,6 +300,8 @@ export function onLobbyClick(e, app, x) {
     case 'lob-star': case 'tile-bestxi': go('bestxi'); break;
     case 'tile-album': go('album'); break;
     case 'tile-trade': go('trade'); break;
+    case 'tile-friends': go('friends'); break;
+    case 'lob-me': go('profile', { from: 'lobby' }); break;
     case 'tile-records': go('records'); break;
     case 'tile-missions': go('missions'); break;
     case 'tile-rewards': {

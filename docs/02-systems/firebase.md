@@ -25,9 +25,14 @@ service cloud.firestore {
     match /market_leases/{id} { allow read, write: if signedIn(); }
     match /presence/{id} { allow read, write: if signedIn(); }
     match /clocks/{uid} { allow read, write: if signedIn() && request.auth.uid == uid; }
+    match /profiles/{uid} { allow read: if signedIn(); allow write: if signedIn() && request.auth.uid == uid; }
   }
 }
 ```
+
+The `profiles` line came with the accounts (계정, 2026-12-20): a project set up before that needs it added and
+published, else names, friends and other accounts' profiles stay closed on the GitHub Pages copy (the rest
+works as before).
 
 ## What is stored
 
@@ -37,6 +42,7 @@ service cloud.firestore {
 | `market_leases` | one per offer that was ever claimed | `{ holder, expiresAt }`: the lease of `acquire()` |
 | `presence` | one per open browser | `{ t }`: the heartbeat, a random id from localStorage (not the viewer) |
 | `clocks` | one per viewer | `{ t: server time }`: written once a page load to learn the store's clock |
+| `profiles` | one per viewer | the account's profile (`profile.js`): name, 칭호, league, 베스트 XI, 도감, friend code |
 
 The save itself is NOT stored: `data/...` and every other path is refused by the adapter, so the game keeps
 saving to the browser's localStorage there (`store.js`: any failure, stay local).

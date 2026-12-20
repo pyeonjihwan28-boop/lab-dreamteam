@@ -752,7 +752,7 @@ export function goalSceneSVG() {
     + '</svg>';
 }
 
-const MENU_ARTS = ['records', 'shop', 'bestxi', 'album', 'trade', 'tour', 'gift', 'mission'];
+const MENU_ARTS = ['records', 'shop', 'bestxi', 'album', 'trade', 'friends', 'tour', 'gift', 'mission'];
 
 /**
  * One of the lobby's menu illustrations (160 x 90, fills its box like stadiumArtSVG): records (a podium
@@ -822,6 +822,12 @@ export function menuArtSVG(kind) {
     out += card(38, 22, 32, 46, PAPER, INK, -8) + card(90, 22, 32, 46, GREEN, INK, 8)
       + `<g fill="none" stroke="${GOLD}" stroke-width="2.6" stroke-linecap="round"><path d="M64 15q16-9 31 0"/><path d="M96 76q-16 9-31 0"/></g>`
       + `<path d="M99 17.500l-8.200.600 4.400-7z" fill="${GOLD}"/><path d="M61 73.500l8.200-.600-4.400 7z" fill="${GOLD}"/>`;
+  } else if (k === 'friends') {
+    // two accounts side by side and a plus (친구, the user's "그 밑에 친구 버튼 추가", 2026-12-20)
+    const person = (cx, cy, s, fill) => `<circle cx="${f1(cx)}" cy="${f1(cy)}" r="${f1(11 * s)}" fill="${fill}"/>`
+      + `<path d="M${f1(cx - 19 * s)} ${f1(cy + 36 * s)}a${f1(19 * s)} ${f1(19 * s)} 0 0 1 ${f1(38 * s)} 0z" fill="${fill}"/>`;
+    out += person(96, 30, 0.9, GREEN) + person(62, 32, 1.05, PAPER)
+      + `<g stroke="${GOLD}" stroke-width="3.4" stroke-linecap="round"><path d="M126 20v16"/><path d="M118 28h16"/></g>`;
   } else if (k === 'gift') {
     out += rect(0, 76, 160, 14, '#1f1f1f')
       + rect(54, 42, 52, 36, GREEN, ' rx="2"') + rect(50, 30, 60, 14, '#3be477', ' rx="2"')

@@ -292,6 +292,9 @@
   font-size: 15px;
 }
 .trd-name.is-me { color: var(--green); }
+/* the seller's name opens their profile (계정, 2026-12-20) */
+button.trd-who-btn { min-height: 32px; margin: -6px 0; padding: 6px 0; border: 0; background: transparent; cursor: pointer; text-align: left; text-decoration: underline; text-decoration-color: rgba(255, 255, 255, .35); text-underline-offset: 3px; font-family: inherit; }
+button.trd-who-btn:hover { color: var(--green); text-decoration-color: var(--green); }
 .trd-left { font: 800 15px/1.2 var(--f-label); letter-spacing: .02em; color: var(--muted); white-space: nowrap; }
 .trd-offer-mid {
   display: grid;

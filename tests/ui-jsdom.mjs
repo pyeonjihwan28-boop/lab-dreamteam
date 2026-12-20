@@ -27,7 +27,7 @@ function finish(save, squadId, now) {
   const r = L.finishDraft(save, now); L.clearResult(save); return r;
 }
 
-async function boot(save, { width = 390, fast = true } = {}) {
+async function boot(save, { width = 390, fast = true, claude = null } = {}) {
   const errors = [];
   const vc = new VirtualConsole();
   vc.on('jsdomError', (e) => { if (!/Could not parse CSS|Not implemented: (HTMLCanvas|navigation|window.scrollTo)/.test(String(e.message))) errors.push('jsdomError: ' + (e.detail && e.detail.stack || e.message)); });
@@ -44,6 +44,7 @@ async function boot(save, { width = 390, fast = true } = {}) {
         P.show = P.showModal;
         P.close = function (v) { if (!this.hasAttribute('open')) return; this.removeAttribute('open'); if (v !== undefined) this.returnValue = v; this.dispatchEvent(new w.Event('close')); };
       }
+      if (claude) w.claude = claude; // a stand-in for the platform (the shared store and the viewer)
       w.innerWidth = width;
       w.Element.prototype.scrollIntoView = function () {};
       w.Element.prototype.animate = function () { return { finished: Promise.resolve(), cancel() {}, addEventListener() {} }; };
@@ -67,7 +68,7 @@ const noBad = (text, where) => { assert.ok(!/undefined|NaN|\[object/.test(text),
 check('a fresh save boots into the new lobby with every button', async () => {
   const t = await boot(null);
   assert.equal(t.view(), 'lobby');
-  for (const id of ['lob-league', 'lob-coins', 'tile-album', 'tile-shop', 'tile-bestxi', 'tile-trade', 'tile-records', 'lob-star', 'tile-special', 'tile-tour', 'tile-stadium', 'tile-rewards', 'tile-missions', 'btn-start', 'tile-daily', 'tile-codes', 'tile-odds', 'tile-status', 'lob-set', 'lob-scout', 'lob-slots', 'lob-track']) assert.ok(t.$('#' + id), id);
+  for (const id of ['lob-me', 'tile-friends', 'lob-league', 'lob-coins', 'tile-album', 'tile-shop', 'tile-bestxi', 'tile-trade', 'tile-records', 'lob-star', 'tile-special', 'tile-tour', 'tile-stadium', 'tile-rewards', 'tile-missions', 'btn-start', 'tile-daily', 'tile-codes', 'tile-odds', 'tile-status', 'lob-set', 'lob-scout', 'lob-slots', 'lob-track']) assert.ok(t.$('#' + id), id);
   assert.match(t.$('#lob-league').textContent, /루키 리그/);
   assert.ok(t.$('#hdr').classList.contains('is-lobby'), 'the header hides its coins in the lobby');
   assert.match(t.$('#btn-start').textContent, /플레이/);
@@ -79,7 +80,7 @@ check('a fresh save boots into the new lobby with every button', async () => {
   assert.equal(t.d.querySelectorAll('#lob-track .lob-step').length, 5);
   assert.equal(t.d.querySelectorAll('#lob-track .lob-step.is-on').length, 1);
   // the buttons sit where the reference has them: left stack 기록실, 상점, 베스트 XI, then 도감 + 거래소
-  assert.deepEqual([...t.d.querySelectorAll('.lob-stage > button')].map((b) => b.id), ['tile-records', 'tile-shop', 'tile-bestxi', 'tile-album', 'tile-trade', 'tile-special', 'tile-tour', 'tile-stadium']);
+  assert.deepEqual([...t.d.querySelectorAll('.lob-stage > button')].map((b) => b.id), ['tile-records', 'tile-shop', 'tile-bestxi', 'tile-album', 'tile-trade', 'tile-friends', 'tile-special', 'tile-tour', 'tile-stadium']);
   t.click('#lob-set'); await sleep(30); assert.ok(t.d.querySelector('dialog[open]'), 'settings');
   {
     const dl = t.d.querySelector('dialog[open]');
@@ -95,7 +96,7 @@ check('a fresh save boots into the new lobby with every button', async () => {
   noBad(t.$('#view').textContent, 'lobby');
   t.snap('lobby-fresh');
   // every destination
-  for (const [id, v] of [['tile-album', 'album'], ['tile-shop', 'shop'], ['tile-bestxi', 'bestxi'], ['tile-trade', 'trade'], ['tile-records', 'records'], ['tile-missions', 'missions'], ['tile-stadium', 'stadium'], ['tile-special', 'stadium'], ['tile-tour', 'stadium'], ['lob-league', 'stadium'], ['lob-coins', 'shop'], ['lob-star', 'bestxi']]) {
+  for (const [id, v] of [['lob-me', 'profile'], ['tile-friends', 'friends'], ['tile-album', 'album'], ['tile-shop', 'shop'], ['tile-bestxi', 'bestxi'], ['tile-trade', 'trade'], ['tile-records', 'records'], ['tile-missions', 'missions'], ['tile-stadium', 'stadium'], ['tile-special', 'stadium'], ['tile-tour', 'stadium'], ['lob-league', 'stadium'], ['lob-coins', 'shop'], ['lob-star', 'bestxi']]) {
     t.click('#' + id); await sleep(20);
     assert.equal(t.view(), v, `${id} -> ${v}`);
     assert.ok(!t.$('.view-error'), `${v} renders (${id})`);
@@ -613,6 +614,96 @@ check('draft: offered cards new to the 도감 wear NEW; one press places a card 
   assert.equal(cur.slots.filter(Boolean).length, 1);
   assert.equal(cur.roll, null, 'the pick is made: no slot to choose');
   assert.equal(t.d.querySelector('.dr-pickbar'), null);
+  assert.deepEqual(t.errors, []);
+  t.close();
+});
+
+check('계정: my name and profile, a friend added by code, their profile with 베스트 XI, 도감 and 거래소 매물, a seller\'s name opens it', async () => {
+  const P = await import(join(ROOT, 'game/profile.js'));
+  const T = await import(join(ROOT, 'game/trade-net.js'));
+  const { createFakeDb } = await import(join(ROOT, 'tests/fake-db.js'));
+  const fake = createFakeDb({ start: Date.now() });
+  // another account: a profile and one 판매 at its card's 하한선
+  const other = L.newSave(0); finish(other, db.squads[1].id, 1000);
+  L.setProfileName(other, '친구가람');
+  fake.put('profiles/acct-friend', P.buildProfile(other, 'acct-friend', Date.now()));
+  const sold = L.bestXIView(other).slots[0];
+  const range = L.tradePriceRange(sold, 0);
+  const bank = { has: () => ({ ok: true }), take: () => {}, give: () => {} };
+  const led = { trade: T.emptyLedger() };
+  const net = T.createTradeNet({ db: fake.forViewer('acct-friend', { level: 'interact' }), uid: 'acct-friend', now: () => fake.clock.now(), bank, ledger: (x) => x.trade, commit: () => {}, tabId: 'a', priceRange: L.tradePriceRange });
+  const posted = await net.postOffer(led, { card: sold, coins: 0 }, { card: null, coins: range.min });
+  assert.equal(posted.ok, true, posted.reason);
+  // me
+  const save = L.newSave(0); finish(save, db.squads[0].id, 1000);
+  const user = { id: async () => 'acct-me', can: async () => true, profiles: async () => ({}) };
+  const mine = fake.forViewer('acct-me', { level: 'interact' });
+  const t = await boot(save, { claude: { use: async (n) => (n === 'db' ? mine : n === 'user' ? user : null) } });
+  assert.equal(t.view(), 'lobby');
+  assert.match(t.$('#lob-me').textContent, /이름 정하기/);
+  assert.match(t.$('#tile-friends').textContent, /친구/);
+  // my profile: the name
+  t.click('#lob-me'); await sleep(80);
+  assert.equal(t.view(), 'profile');
+  assert.match(t.$('.so-card').textContent, /이름을 정해 주세요/);
+  assert.equal(t.$('.so-code').textContent, P.friendCode('acct-me'));
+  assert.ok(t.$('.so-xi .pitch'), 'my 베스트 XI on its pitch');
+  assert.equal(t.d.querySelectorAll('.so-dex .mini').length, L.ownedCount(save));
+  t.click('[data-act="rename"]'); await sleep(40);
+  const inp = t.$('#so-name-in');
+  inp.value = '  편지환  '; inp.dispatchEvent(new t.w.Event('input', { bubbles: true }));
+  await t.dialogOk(); await sleep(120);
+  assert.match(t.$('.so-name').textContent, /편지환/);
+  assert.equal(t.stored().social.name, '편지환');
+  assert.equal(fake.peek('profiles/acct-me').name, '편지환', 'others can read it');
+  noBad(t.$('#view').textContent, 'my profile');
+  t.click('.view-head [data-act="home"]'); await sleep(30);
+  assert.equal(t.view(), 'lobby');
+  assert.match(t.$('#lob-me').textContent, /편지환/);
+  // friends: add by code
+  t.click('#tile-friends'); await sleep(120);
+  assert.equal(t.view(), 'friends');
+  assert.equal(t.$('#so-mycode').textContent, P.friendCode('acct-me'));
+  const code = t.$('#so-code-in');
+  code.value = P.friendCode('acct-me'); code.dispatchEvent(new t.w.Event('input', { bubbles: true }));
+  t.$('#so-add').dispatchEvent(new t.w.Event('submit', { bubbles: true, cancelable: true })); await sleep(120);
+  assert.match(t.$('#so-note').textContent, /내 코드/);
+  const code2 = t.$('#so-code-in');
+  code2.value = P.friendCode('acct-friend').toLowerCase(); code2.dispatchEvent(new t.w.Event('input', { bubbles: true }));
+  t.$('#so-add').dispatchEvent(new t.w.Event('submit', { bubbles: true, cancelable: true })); await sleep(150);
+  assert.match(t.$('#so-note').textContent, /친구가람님을 친구로 추가했어요/);
+  assert.deepEqual(t.stored().social.friends.map((f) => [f.id, f.name]), [['acct-friend', '친구가람']]);
+  assert.match(t.$('.so-list').textContent, /친구가람/);
+  noBad(t.$('#view').textContent, 'friends');
+  // their profile
+  t.click('.so-row'); await sleep(200);
+  assert.equal(t.view(), 'profile');
+  assert.match(t.$('.so-name').textContent, /친구가람/);
+  assert.match(t.$('.so-name').textContent, /친구/);
+  assert.ok(t.$('.so-xi .pitch'));
+  assert.equal(t.d.querySelectorAll('.so-dex .mini').length, L.ownedCount(other));
+  assert.match(t.$('#so-sales').textContent, new RegExp(db.byId[sold].name));
+  assert.ok(t.$('#so-sales .trd-tag.is-floor'), 'their 판매 at the 하한선 wears the tag here too');
+  assert.ok(t.$('[data-act="unfriend"]'), 'a friend: 친구 삭제');
+  noBad(t.$('#view').textContent, 'their profile');
+  t.click('.view-head [data-act="home"]'); await sleep(60);
+  assert.equal(t.view(), 'friends', '뒤로 returns to where the profile was opened');
+  // 거래소: the seller's name opens the profile
+  t.click('#btn-home'); await sleep(30);
+  t.click('#tile-trade'); await sleep(2600);
+  assert.equal(t.view(), 'trade');
+  const who = t.$('.trd-who-btn');
+  assert.ok(who, 'the seller is a button');
+  assert.equal(who.textContent, '친구가람', 'the name of their profile, not 동료');
+  t.click(who); await sleep(200);
+  assert.equal(t.view(), 'profile');
+  assert.match(t.$('.so-name').textContent, /친구가람/);
+  t.click('[data-act="unfriend"]'); await sleep(40);
+  t.click('dialog[open] .dlg-actions .btn-danger'); await sleep(60);
+  assert.deepEqual(t.stored().social.friends, []);
+  assert.ok(t.$('[data-act="friend"]'), 'no longer a friend: 친구 추가');
+  t.click('[data-act="friend"]'); await sleep(40);
+  assert.deepEqual(t.stored().social.friends.map((f) => f.id), ['acct-friend']);
   assert.deepEqual(t.errors, []);
   t.close();
 });
