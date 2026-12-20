@@ -952,6 +952,11 @@ restate them differently here), DEC-0011 and DEC-0015; this section says how the
   a transaction on the store's clock, queries, `onSnapshot`, plus `count()`), and `use('user')` with the anonymous
   uid. Only `market` and `presence` exist there; the save stays in localStorage. The 거래소 and the visitor count
   then work as on claude.ai, without names ("동료"). Claude never types the config: the owner pastes it.
+  When the project does not start or refuses, the page names the cause (`firebaseProblem()` /
+  `firebaseProblemText()`: Anonymous sign-in off, Rules, Firestore missing, the config, the network): a
+  "연결 안 됨" notice in the lobby where the count would be (press: the explanation and 다시 연결), and the same
+  title on the 거래소 tile and screen. A failed start is tried again when the 거래소 opens, on 다시 연결 and with
+  the count's rounds (`retryFirebaseCloud`). Details: `docs/02-systems/firebase.md`.
 - **요구 금액의 하한선과 상한선** (the user's "거래소에서 요구 금액 카드별로 하한선과 상한선 설정되게", 2026-12-20;
   the numbers are our call). `logic.tradePriceRange(cardId, enh)` -> `{ min, max, base }`: the card's 기준가 is its
   오늘의 스카우트 price (`featuredPrice(ovr)`: OVR 85 = 1,500, x1.18 a point) times the copies its stars stand for when

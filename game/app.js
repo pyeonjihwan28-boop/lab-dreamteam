@@ -17,7 +17,7 @@ import * as A from './art.js';
 import * as C from './components.js';
 import * as LB from './lobby.js';
 import { startPresence } from './presence.js';
-import { installFirebaseCloud } from './cloud-firebase.js';
+import { installFirebaseCloud, retryFirebaseCloud, firebaseProblem, firebaseProblemText } from './cloud-firebase.js';
 import { installSelectMenus, closeSelectMenu } from './select-menu.js';
 import { voices as uiVoices, installUiSounds, markPlayed } from './ui-sound.js';
 
@@ -597,6 +597,32 @@ function paintLobbyOnline() {
     el.setAttribute('aria-label', `지금 ${fmt(onlineNow)}명 접속 중`);
   }
   el.hidden = !(onlineNow >= 1);
+  // the GitHub Pages copy whose Firebase project does not answer: say so where the count would be
+  const off = $('#lob-online-off');
+  if (off) off.hidden = onlineNow >= 1 || !safe(() => firebaseProblem(), null);
+}
+/** Why the count and the 거래소 are closed on the GitHub Pages copy, with one more attempt on request. */
+let presence = null;
+async function showFirebaseHelp() {
+  const t = safe(() => firebaseProblemText(), { title: '', text: '', why: '' });
+  if (!t.title) return;
+  const again = await dialog({
+    title: t.title,
+    body: `<p class="dlg-text">${esc(t.text)}</p>${t.why ? `<p class="dlg-text">${esc(t.why)}</p>` : ''}<p class="dlg-text">나머지 게임은 그대로 할 수 있어요.</p>`,
+    actions: [
+      { label: '닫기', kind: 'ghost', value: false },
+      { label: '다시 연결', kind: 'primary', value: true },
+    ],
+  });
+  if (again !== true) return;
+  let ok = false;
+  try { ok = await retryFirebaseCloud(); } catch (err) { ok = false; }
+  try { if (presence) await presence.beat(); } catch (err) { /* the next round */ }
+  paintLobbyOnline();
+  refreshLobby();
+  const now = safe(() => firebaseProblemText(), { title: '' });
+  if (ok && !now.title) toast('연결됐어요', { kind: 'good', icon: 'check' });
+  else toast(now.title || '아직 연결되지 않았어요', { kind: 'bad', icon: 'info' });
 }
 
 function fitHeader() {
@@ -991,7 +1017,10 @@ const lobbyView = {
     $('#hdr')?.classList.add('is-lobby');
     root.innerHTML = LB.lobbyHTML(app, lobbyCtx());
     paintLobbyOnline();
-    root.onclick = (e) => LB.onLobbyClick(e, app, lobbyCtx());
+    root.onclick = (e) => {
+      if (e.target && e.target.closest && e.target.closest('#lob-online-off')) { showFirebaseHelp(); return; }
+      LB.onLobbyClick(e, app, lobbyCtx());
+    };
     clearInterval(lobbyTick);
     // the special stadium's countdown
     lobbyTick = setInterval(() => {
@@ -1154,7 +1183,11 @@ async function boot(d) {
   }
   try { installSelectMenus(document); } catch (err) { console.warn('[shell] select menus', err); }
   try {
-    startPresence({ cloud: () => store.cloud(), onCount: showOnline, storage: safe(() => window.localStorage, null), doc: document, win: window });
+    presence = startPresence({
+      // a Firebase start that failed is tried again with the count's rounds (at most every three minutes)
+      cloud: async () => { try { await retryFirebaseCloud({ minGapMs: 180000 }); } catch (err) { /* no cloud */ } return store.cloud(); },
+      onCount: showOnline, storage: safe(() => window.localStorage, null), doc: document, win: window,
+    });
   } catch (err) {
     console.warn('[shell] presence', err);
   }

@@ -286,25 +286,50 @@ export function createFirestoreDb({ sdk, fs, serverNow, allowed = ALLOWED }) {
   return Object.freeze({ doc: docRef, collection: collRef });
 }
 
+/** A promise held to `ms`: `late` when it has not settled by then (the timer is cleared either way). */
+function withLimit(promise, ms, late) {
+  if (!(ms > 0)) return promise;
+  return new Promise((resolve, reject) => {
+    const t = setTimeout(() => resolve(late), ms);
+    promise.then((v) => { clearTimeout(t); resolve(v); }, (e) => { clearTimeout(t); reject(e); });
+  });
+}
+
+/** An error's code as a short word ('auth/admin-restricted-operation', 'permission-denied', 'error'). */
+function codeOf(e) {
+  let c = '';
+  try { c = String((e && (e.code || e.name)) || ''); } catch { c = ''; }
+  return (c || 'error').replace(/^firestore\//, '').slice(0, 80);
+}
+
 /**
  * How far the store's clock is from this device's (ms to add to Date.now()): one serverTimestamp() write to
- * `clocks/<uid>` read back. 0 when it cannot be learned.
+ * `clocks/<uid>` read back. 0 when it cannot be learned (refused, unreachable, or not answered within
+ * timeoutMs: a write to a store that is not there waits for ever); onError(code) says why.
  */
-export async function learnOffset({ sdk, fs, uid, now = () => Date.now() }) {
-  try {
-    const ref = sdk.doc(fs, `${CLOCK_COLLECTION}/${uid}`);
-    const t0 = now();
-    await sdk.setDoc(ref, { t: sdk.serverTimestamp() });
-    const s = await (typeof sdk.getDocFromServer === 'function' ? sdk.getDocFromServer(ref) : sdk.getDoc(ref));
-    const t1 = now();
-    const v = s && typeof s.data === 'function' ? (s.data() || {}).t : null;
-    const ms = v && typeof v.toMillis === 'function' ? v.toMillis() : Number(v);
-    if (!Number.isFinite(ms)) return 0;
-    const off = Math.round(ms - (t0 + t1) / 2);
-    return Math.abs(off) < 3650 * 24 * 60 * 60 * 1000 ? off : 0;
-  } catch {
-    return 0;
-  }
+export async function learnOffset({ sdk, fs, uid, now = () => Date.now(), timeoutMs = 0, onError = null }) {
+  const say = (code) => { try { if (typeof onError === 'function') onError(code); } catch { /* ignore */ } };
+  const LATE = {};
+  const work = (async () => {
+    try {
+      const ref = sdk.doc(fs, `${CLOCK_COLLECTION}/${uid}`);
+      const t0 = now();
+      await sdk.setDoc(ref, { t: sdk.serverTimestamp() });
+      const s = await (typeof sdk.getDocFromServer === 'function' ? sdk.getDocFromServer(ref) : sdk.getDoc(ref));
+      const t1 = now();
+      const v = s && typeof s.data === 'function' ? (s.data() || {}).t : null;
+      const ms = v && typeof v.toMillis === 'function' ? v.toMillis() : Number(v);
+      if (!Number.isFinite(ms)) return 0;
+      const off = Math.round(ms - (t0 + t1) / 2);
+      return Math.abs(off) < 3650 * 24 * 60 * 60 * 1000 ? off : 0;
+    } catch (e) {
+      say(codeOf(e));
+      return 0;
+    }
+  })();
+  const r = await withLimit(work, timeoutMs, LATE);
+  if (r === LATE) { say('timeout'); return 0; }
+  return r;
 }
 
 /** The stand-in for window.claude: use('db') / use('user'); every other capability is null. */
@@ -332,12 +357,59 @@ const validConfig = (c) => isPlain(c) && typeof c.apiKey === 'string' && c.apiKe
   && typeof c.appId === 'string' && c.appId !== '';
 
 let installing = null;
+let attempt = 0; // the status belongs to the newest attempt only
+let lastTry = -Infinity;
+
+// Where the start stands, so the game can say why the visitor count and the 거래소 are closed (the user's
+// "안 되는 게 있어요" / "접속자수 안보임", 2026-12-20: the page showed nothing, and the reason was in the console only).
+// configured = a project is pasted; ok = the stand-in is in place; stage = the step reached ('sdk' loading
+// Google's files, 'signin' the anonymous sign-in, 'store' the first Firestore write, 'done'); code = why the
+// start stopped ('' while it runs or worked, 'timeout', or the SDK's error code); store = why the first
+// Firestore write failed ('' when it worked).
+const status = { configured: false, ok: false, busy: false, stage: 'idle', code: '', store: '' };
+
+export function firebaseStatus() { return { ...status }; }
 
 /**
- * Puts the Firebase stand-in at `win.claude` when the page has no platform and firebase-config.js holds a
- * project. Resolves true when it is in place (within timeoutMs), false otherwise; never rejects. One attempt
- * per page (`again` is for the tests).
+ * What is wrong with the Firebase project, or null (no project pasted, still starting, or working).
+ * { kind, code }: kind = 'anon-off' (Anonymous sign-in is not enabled), 'rules' (Firestore Rules refuse),
+ * 'store' (Firestore does not answer), 'sdk' (Google's files did not load), 'key' (the config is refused),
+ * 'timeout', 'other'.
  */
+export function firebaseProblem() {
+  if (!status.configured) return null;
+  const code = status.code;
+  if (!status.ok) {
+    if (!code) return null; // still starting
+    if (code === 'timeout') return { kind: status.stage === 'store' ? 'store' : 'timeout', code };
+    if (status.stage === 'sdk') return { kind: 'sdk', code };
+    if (/admin-restricted-operation|operation-not-allowed/.test(code)) return { kind: 'anon-off', code };
+    if (/api-key|app-not-authorized|unauthorized-domain|requests-from-referer|configuration-not-found|invalid-app/.test(code)) return { kind: 'key', code };
+    if (/network-request-failed/.test(code)) return { kind: 'timeout', code };
+    return { kind: 'other', code };
+  }
+  if (status.store === 'permission-denied' || status.store === 'unauthenticated') return { kind: 'rules', code: status.store };
+  if (status.store) return { kind: 'store', code: status.store };
+  return null;
+}
+
+const PROBLEM_TEXT = {
+  'anon-off': ['Firebase 익명 로그인이 꺼져 있어요', 'Firebase 콘솔의 Authentication > 로그인 방법(Sign-in method)에서 익명(Anonymous)을 켜면 접속자 수와 거래소가 열려요. 게임 주인이 켤 수 있어요.'],
+  rules: ['Firestore 규칙이 막고 있어요', 'Firebase 콘솔의 Firestore Database > 규칙(Rules)에 게임용 규칙을 붙여 넣고 게시하면 접속자 수와 거래소가 열려요. 게임 주인이 바꿀 수 있어요.'],
+  store: ['Firestore가 대답하지 않아요', 'Firebase 콘솔에 Firestore Database가 만들어져 있는지 확인해 주세요. 만들어져 있다면 잠시 후 다시 연결해 보세요.'],
+  sdk: ['Firebase를 불러오지 못했어요', '인터넷 연결이나 광고 차단 프로그램이 막았을 수 있어요. 잠시 후 다시 연결해 보세요.'],
+  key: ['Firebase 설정값이 맞지 않아요', 'firebase-config.js에 붙여 넣은 설정이 Firebase 콘솔에 보이는 것과 같은지 확인해 주세요. 게임 주인이 바꿀 수 있어요.'],
+  timeout: ['Firebase 연결이 너무 오래 걸려요', '인터넷 연결을 확인하고 다시 연결해 보세요.'],
+  other: ['Firebase에 연결하지 못했어요', '잠시 후 다시 연결해 보세요.'],
+};
+
+/** The problem in the player's words: { title, text, why } ('' strings when there is none). */
+export function firebaseProblemText(problem = firebaseProblem()) {
+  if (!problem) return { title: '', text: '', why: '' };
+  const [title, text] = PROBLEM_TEXT[problem.kind] || PROBLEM_TEXT.other;
+  return { title, text, why: problem.code && problem.code !== 'timeout' ? `오류 코드: ${problem.code}` : '' };
+}
+
 async function readConfig() {
   try {
     const m = await import('./firebase-config.js');
@@ -348,35 +420,77 @@ async function readConfig() {
   }
 }
 
-export function installFirebaseCloud({ win = typeof window !== 'undefined' ? window : null, config, sdk = null, timeoutMs = 8000, again = false } = {}) {
+/**
+ * Puts the Firebase stand-in at `win.claude` when the page has no platform and firebase-config.js holds a
+ * project. Resolves true when it is in place (within timeoutMs), false otherwise; never rejects. The same
+ * promise is given back until `again` (retryFirebaseCloud) asks for a new attempt. A start that was only slow
+ * still finishes in the background: firebaseStatus().ok turns true and the next lookup finds the stand-in.
+ */
+export function installFirebaseCloud({ win = typeof window !== 'undefined' ? window : null, config, sdk = null, timeoutMs = 8000, storeMs = 4000, again = false } = {}) {
   if (installing && !again) return installing;
-  installing = (async () => {
+  lastTry = Date.now();
+  const no = ++attempt;
+  const mine = (async () => {
+    const current = () => attempt === no;
+    const set = (patch) => { if (current()) Object.assign(status, patch); };
     try {
       if (!win || (win.claude && typeof win.claude.use === 'function')) return false;
       const cfg = config === undefined ? await readConfig() : config;
-      if (!validConfig(cfg)) return false;
+      if (!validConfig(cfg)) { set({ configured: false, ok: false, stage: 'idle', code: '', store: '' }); return false; }
+      set({ configured: true, ok: false, busy: true, stage: 'sdk', code: '', store: '' });
+      const LATE = {};
       const work = (async () => {
         const S = sdk || await loadSdk(FIREBASE_SDK_VERSION);
-        const fbApp = S.initializeApp(cfg);
+        set({ stage: 'signin' });
+        // a second attempt on this page finds the app of the first one (initializeApp twice would throw)
+        const apps = typeof S.getApps === 'function' ? S.getApps() : [];
+        const fbApp = apps && apps.length ? apps[0] : S.initializeApp(cfg);
         const auth = S.getAuth(fbApp);
         if (typeof auth.authStateReady === 'function') await auth.authStateReady();
         let u = auth.currentUser;
         if (!u) u = (await S.signInAnonymously(auth)).user;
         const uid = u && typeof u.uid === 'string' ? u.uid : '';
-        if (!uid) return false;
+        if (!uid) throw { code: 'auth/no-user' };
+        set({ stage: 'store' });
         const fs = S.getFirestore(fbApp);
-        const off = await learnOffset({ sdk: S, fs, uid });
+        let storeCode = '';
+        const off = await learnOffset({ sdk: S, fs, uid, timeoutMs: storeMs, onError: (c) => { storeCode = c; } });
         const db = createFirestoreDb({ sdk: S, fs, serverNow: () => Date.now() + off });
         if (win.claude && typeof win.claude.use === 'function') return false; // the platform came meanwhile
         win.claude = createFirebaseCloud({ db, uid });
+        set({ ok: true, stage: 'done', code: '', store: storeCode });
         return true;
       })();
-      const timeout = new Promise((resolve) => { setTimeout(() => resolve(false), timeoutMs); });
-      return await Promise.race([work.catch((e) => { console.warn('[firebase]', e); return false; }), timeout]);
+      const r = await withLimit(work.catch((e) => {
+        console.warn('[firebase]', e);
+        set({ ok: false, code: codeOf(e) });
+        return false;
+      }), timeoutMs, LATE);
+      if (r === LATE) {
+        if (!status.ok) set({ code: 'timeout' });
+        return false;
+      }
+      return r;
     } catch (e) {
       console.warn('[firebase]', e);
+      set({ ok: false, code: codeOf(e) });
       return false;
+    } finally {
+      set({ busy: false });
     }
   })();
+  installing = mine;
   return installing;
+}
+
+/**
+ * A new attempt after one that failed (the 거래소's 다시 연결, the lobby's notice, the visitor count's round):
+ * true at once while the stand-in is in place, the running attempt while one runs, false without a new attempt
+ * when the last one began less than minGapMs ago.
+ */
+export function retryFirebaseCloud({ minGapMs = 0, ...opts } = {}) {
+  if (status.ok) return Promise.resolve(true);
+  if (installing && status.busy) return installing;
+  if (installing && Date.now() - lastTry < minGapMs) return Promise.resolve(false);
+  return installFirebaseCloud({ ...opts, again: !!installing });
 }

@@ -305,8 +305,78 @@ await test('install: only without a platform and with a project; then window.cla
   const win2 = {};
   assert.equal(await F.installFirebaseCloud({ win: win2, config, sdk: pr2.sdk, again: true }), false);
   assert.equal(win2.claude, undefined);
-  // the config file as shipped holds no project
-  assert.equal(await F.installFirebaseCloud({ win: {}, sdk: pr.sdk, again: true }), false);
+  // the config file is the owner's (empty as shipped, their project once pasted): it loads either way
+  const cfgFile = (await import('../game/firebase-config.js')).FIREBASE_CONFIG;
+  assert.ok(cfgFile === null || (typeof cfgFile === 'object' && typeof cfgFile.projectId === 'string'));
+});
+
+await test('status: the game can say why Firebase did not start, and a later attempt works', async () => {
+  const config = { apiKey: 'k', projectId: 'p', appId: 'a' };
+  // no project pasted: nothing is wrong
+  assert.equal(await F.installFirebaseCloud({ win: {}, config: null, again: true }), false);
+  assert.equal(F.firebaseStatus().configured, false);
+  assert.equal(F.firebaseProblem(), null);
+  assert.deepEqual(F.firebaseProblemText(), { title: '', text: '', why: '' });
+  // Anonymous sign-in is not enabled in the console (what the SDK throws then)
+  const pr = makeProject();
+  let anon = false;
+  let apps = [];
+  let inits = 0;
+  pr.sdk.getApps = () => apps;
+  pr.sdk.initializeApp = (c) => { inits += 1; const a = { config: c }; apps = [a]; return a; };
+  pr.sdk.signInAnonymously = async () => {
+    if (!anon) throw Object.assign(new Error('Firebase: Error (auth/admin-restricted-operation).'), { code: 'auth/admin-restricted-operation' });
+    return { user: { uid: 'anon9' } };
+  };
+  const win = {};
+  assert.equal(await F.installFirebaseCloud({ win, config, sdk: pr.sdk, again: true }), false);
+  assert.equal(win.claude, undefined);
+  let st = F.firebaseStatus();
+  assert.deepEqual([st.configured, st.ok, st.busy, st.stage, st.code], [true, false, false, 'signin', 'auth/admin-restricted-operation']);
+  assert.deepEqual(F.firebaseProblem(), { kind: 'anon-off', code: 'auth/admin-restricted-operation' });
+  const tx = F.firebaseProblemText();
+  assert.match(tx.title, /익명 로그인/);
+  assert.match(tx.text, /Authentication/);
+  assert.equal(tx.why, '오류 코드: auth/admin-restricted-operation');
+  // too soon for another attempt: nothing is asked
+  assert.equal(await F.retryFirebaseCloud({ win, config, sdk: pr.sdk, minGapMs: 60000 }), false);
+  assert.equal(inits, 1);
+  // the owner enables it: the next attempt is in place, with the app of the first attempt
+  anon = true;
+  assert.equal(await F.retryFirebaseCloud({ win, config, sdk: pr.sdk }), true);
+  assert.equal(inits, 1, 'initializeApp is not called twice on one page');
+  assert.equal(win.claude.firebase, true);
+  assert.equal(F.firebaseProblem(), null);
+  assert.equal(await F.retryFirebaseCloud({ win, config, sdk: pr.sdk }), true, 'in place: no new attempt');
+  // the rules refuse the first write: the stand-in is in place, and the game can name the rules
+  const pr3 = makeProject();
+  pr3.sdk.setDoc = async () => { throw Object.assign(new Error('Missing or insufficient permissions.'), { code: 'permission-denied' }); };
+  const win3 = {};
+  assert.equal(await F.installFirebaseCloud({ win: win3, config, sdk: pr3.sdk, again: true }), true);
+  assert.deepEqual(F.firebaseProblem(), { kind: 'rules', code: 'permission-denied' });
+  assert.match(F.firebaseProblemText().title, /규칙/);
+  // a store that never answers does not hold the start back
+  const pr4 = makeProject();
+  pr4.sdk.setDoc = () => new Promise(() => {});
+  const win4 = {};
+  assert.equal(await F.installFirebaseCloud({ win: win4, config, sdk: pr4.sdk, storeMs: 20, again: true }), true);
+  assert.equal(win4.claude.firebase, true);
+  assert.deepEqual(F.firebaseProblem(), { kind: 'store', code: 'timeout' });
+  // Google's files do not load
+  const win5 = {};
+  assert.equal(await F.installFirebaseCloud({ win: win5, config, sdk: { get initializeApp() { throw new TypeError('x'); } }, again: true }), false);
+  assert.equal(F.firebaseProblem().kind, 'other');
+  // a start that is only slow says so, then finishes in the background
+  const pr6 = makeProject();
+  let letIn = null;
+  pr6.sdk.signInAnonymously = () => new Promise((res) => { letIn = () => res({ user: { uid: 'slow1' } }); });
+  const win6 = {};
+  assert.equal(await F.installFirebaseCloud({ win: win6, config, sdk: pr6.sdk, timeoutMs: 20, again: true }), false);
+  assert.deepEqual(F.firebaseProblem(), { kind: 'timeout', code: 'timeout' });
+  letIn();
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(win6.claude.firebase, true);
+  assert.equal(F.firebaseProblem(), null);
 });
 
 // ---- the game's own modules over the adapter -----------------------------------------------------------------

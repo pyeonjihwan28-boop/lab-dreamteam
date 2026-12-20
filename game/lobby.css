@@ -80,6 +80,10 @@ claude-header.is-lobby { display: none; }
 .lob-online i { width: 8px; height: 8px; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 3px rgba(30, 215, 96, .22); }
 .lob-online b { font-size: 16px; color: var(--paper); }
 .lob-online-tx { display: none; }
+/* the GitHub Pages copy when its Firebase project does not answer: a notice in the count's place (press = why) */
+.lob-online.is-off { min-height: 44px; border: 0; cursor: pointer; color: var(--paper); }
+.lob-online.is-off i { background: #f5a524; box-shadow: 0 0 0 3px rgba(245, 165, 36, .22); }
+.lob-online.is-off:hover { background: #2a2a2a; }
 .lob-scout { display: none; flex: none; }
 .lob-scout-tx { display: grid; gap: 1px; }
 .lob-scout-tx small { font: 800 13px/1.15 var(--f-body); color: var(--green); white-space: nowrap; }

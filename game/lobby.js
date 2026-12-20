@@ -182,6 +182,7 @@ export function lobbyHTML(app, x) {
     ${b('lob-inv', 'lob-inv', ' title="가진 아이템"')}
     <span class="lob-top-gap" aria-hidden="true"></span>
     <span class="lob-online" id="lob-online" role="status" hidden><i aria-hidden="true"></i><b class="num" id="lob-online-n">1</b><span class="lob-online-tx">명 접속 중</span></span>
+    <button type="button" class="lob-online is-off" id="lob-online-off" title="접속자 수와 거래소가 연결되지 않았어요" hidden><i aria-hidden="true"></i><span>연결 안 됨</span></button>
     ${b('lob-scout', 'lob-scout')}
     ${b('lob-coins', 'lob-coins')}
   </div>

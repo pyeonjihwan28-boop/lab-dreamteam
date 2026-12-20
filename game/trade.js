@@ -42,6 +42,7 @@
 
 import { createTradeNet, REASONS, MAX_OPEN, COIN_CAP, OFFER_TTL_MS, ENH_CAP } from './trade-net.js';
 import { LOCK_REASONS } from './store.js';
+import { firebaseProblem, firebaseProblemText, retryFirebaseCloud } from './cloud-firebase.js';
 import * as L from './logic.js';
 import * as C from './components.js';
 import * as A from './art.js';
@@ -80,6 +81,11 @@ function withTimeout(fn, ms) {
 
 function hasPlatform() {
   try { return !!(window.claude && typeof window.claude.use === 'function'); } catch (err) { return false; }
+}
+
+/** The Firebase project's problem while this page runs on it or should (github.io), else null. */
+function fbProblem() {
+  try { return firebaseProblem(); } catch (err) { return null; }
 }
 
 function isOnlineHint() {
@@ -161,6 +167,13 @@ const PHASES = {
   unavailable: {
     chip: '연결 안 됨', kind: 'off', icon: 'info', act: 'retry',
     title: '거래소를 지금 쓸 수 없어요',
+    text: '잠시 후 다시 연결해 보세요.',
+  },
+  // the GitHub Pages copy: its Firebase project did not start or refuses (title and text come from
+  // firebaseProblemText(): which setting of the project to look at)
+  firebase: {
+    chip: '연결 안 됨', kind: 'warn', icon: 'info', act: 'retry',
+    title: 'Firebase에 연결하지 못했어요',
     text: '잠시 후 다시 연결해 보세요.',
   },
   nouser: {
@@ -498,6 +511,8 @@ function refreshTile(app) {
 
 /** The screen's phase (also what the lobby tile shows); a 도감 sale waiting for it goes on (takeSell). */
 function setPhase(phase, reason = '') {
+  // on the Firebase copy "no permission" / "cannot be used" has a cause the owner can fix: name it
+  if ((phase === 'readonly' || phase === 'unavailable') && fbProblem()) phase = 'firebase';
   let changed = S.phase !== phase || S.reason !== reason;
   S.phase = phase;
   S.reason = reason;
@@ -668,7 +683,7 @@ function noteSettle(r) {
 async function settleNow(app) {
   const net = S.net;
   if (!net || S.settling) return;
-  if (S.phase === 'readonly' || S.phase === 'none' || S.phase === 'other-tab') return;
+  if (S.phase === 'readonly' || S.phase === 'none' || S.phase === 'firebase' || S.phase === 'other-tab') return;
   S.settling = true;
   try {
     const r = await run(app, (s) => net.settle(s));
@@ -729,7 +744,18 @@ async function enter(app) {
   const gen = ++S.gen;
   const alive = () => S.viewLive && gen === S.gen;
   clearTimeout(S.connectT);
-  if (!hasPlatform()) { setPhase('none'); return; }
+  if (!hasPlatform()) {
+    // the GitHub Pages copy: a Firebase start that failed (a setting the owner has changed since, a slow
+    // first load) is tried again every time the 거래소 is opened or 다시 연결 is pressed
+    let ok = false;
+    try {
+      const p = retryFirebaseCloud();
+      if (fbProblem() || S.phase === 'firebase') setPhase('connecting');
+      ok = await p;
+    } catch (err) { ok = false; }
+    if (!alive()) return;
+    if (!ok || !hasPlatform()) { setPhase(fbProblem() ? 'firebase' : 'none'); return; }
+  }
   if (!isOnlineHint()) { setPhase('offline'); return; }
   const lock = lockOf(app);
   if (!lock) { setPhase('unavailable'); return; }
@@ -884,7 +910,13 @@ function bandHTML(app) {
 }
 
 function stateHTML() {
-  const p = PHASES[S.phase === 'idle' ? 'connecting' : S.phase] || PHASES.connecting;
+  let p = PHASES[S.phase === 'idle' ? 'connecting' : S.phase] || PHASES.connecting;
+  let why = S.reason;
+  if (S.phase === 'firebase') {
+    const t = firebaseProblemText(fbProblem());
+    if (t.title) p = { ...p, title: t.title, text: t.text };
+    if (!why) why = t.why;
+  }
   const act = p.act === 'retry'
     ? `<button type="button" class="btn btn-primary" data-act="retry" data-k="retry">${ico('reroll', 20)}<span>${S.phase === 'readonly' ? '권한 다시 확인' : '다시 연결'}</span></button>`
     : p.act === 'force'
@@ -895,7 +927,7 @@ function stateHTML() {
     <div class="trd-state-txt">
       <h2 class="trd-state-t" id="trd-state-t">${esc(p.title || '거래소에 연결하는 중이에요')}</h2>
       <p class="trd-state-d">${esc(p.text || '')}</p>
-      ${S.reason ? `<p class="trd-state-why">${esc(S.reason)}</p>` : ''}
+      ${why ? `<p class="trd-state-why">${esc(why)}</p>` : ''}
       ${S.sellNote && !S.sellNote.online ? `<p class="trd-state-from" id="trd-from">${esc(S.sellNote.text)}</p>` : ''}
       ${S.phase === 'connecting' || S.phase === 'idle' ? '<span class="trd-wait" aria-hidden="true"><i></i></span>' : ''}
       <p class="trd-state-note">나머지 게임은 그대로 할 수 있어요.</p>
@@ -2102,7 +2134,7 @@ export const tradeView = {
 
 /** { meta, flag } for the lobby tile (app.js tileInner): the status chip, a short line, the news badge. */
 export function tradeTile(app) {
-  const phase = !hasPlatform() ? 'none' : S.phase;
+  const phase = !hasPlatform() ? (fbProblem() ? 'firebase' : 'none') : S.phase;
   let line = '동료와 카드 사고팔기';
   try {
     if (phase === 'online') {
@@ -2112,6 +2144,8 @@ export function tradeTile(app) {
       line = `열린 판매 ${fmt(market)}개${mine ? ` · 내 판매 ${fmt(mine)}개` : ''}`;
     } else if (phase === 'none') {
       line = 'claude.ai에서 동료와 거래';
+    } else if (phase === 'firebase') {
+      line = firebaseProblemText(fbProblem()).title || line;
     }
   } catch (err) { /* the plain line */ }
   const news = S.unseen > 0
@@ -2171,7 +2205,7 @@ export function bootTrade(app) {
     try { G.cleanup(); } catch (err) { /* ignore */ }
   }
   if (!hasPlatform()) {
-    S.phase = 'none';
+    S.phase = fbProblem() ? 'firebase' : 'none';
     refreshTile(app);
     return;
   }

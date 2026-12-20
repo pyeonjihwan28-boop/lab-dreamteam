@@ -52,8 +52,35 @@ saving to the browser's localStorage there (`store.js`: any failure, stay local)
   per open game (`count()`), not for every heartbeat.
 - A query with a filter on one field and an order on another is sorted in the page (no composite index to make).
 
+## When it does not start
+
+The page says why, where the player looks (the user's "접속자수 안보임", 2026-12-20: Anonymous sign-in was off and
+the page showed nothing). `firebaseStatus()` keeps the step reached (`sdk`, `signin`, `store`, `done`) and the
+error code; `firebaseProblem()` turns it into a kind and `firebaseProblemText()` into words:
+
+| kind | what the page says | what the owner looks at |
+|---|---|---|
+| `anon-off` | Firebase 익명 로그인이 꺼져 있어요 | Authentication > Sign-in method > Anonymous |
+| `rules` | Firestore 규칙이 막고 있어요 | Firestore Database > Rules (the rules above, published) |
+| `store` | Firestore가 대답하지 않아요 | whether the Firestore database exists |
+| `key` | Firebase 설정값이 맞지 않아요 | the paste in `game/firebase-config.js` |
+| `sdk`, `timeout`, `other` | Firebase를 불러오지 못했어요 / 너무 오래 걸려요 / 연결하지 못했어요 | the network, an ad blocker |
+
+- Lobby: a "연결 안 됨" notice stands where the visitor count would be; pressing it opens the explanation with
+  다시 연결. The 거래소 tile and screen show the same title instead of "claude.ai 전용".
+- A failed start is tried again when the 거래소 is opened, on 다시 연결, and with the visitor count's rounds (at
+  most every three minutes), so a page left open recovers once the owner has changed the setting.
+- The first Firestore write (the clock) is held to four seconds: a store that never answers no longer fails
+  the whole start.
+
 ## Checks
 
 `node tests/cloud-firebase.test.js` runs the adapter against a stand-in of the Firestore functions, then the real
-거래소 protocol and the visitor count through it. It was not run against a real Firebase project from the
-build environment: the first real check is the owner's page after the config is pasted.
+거래소 protocol and the visitor count through it.
+
+Against the owner's real project (2026-12-20, from the build environment, over Firebase's REST API, the same
+steps a visitor's browser takes): anonymous sign-up, a read and a write of `presence`, the count query, a
+write of `clocks/<uid>`, a read of `market`, a write of `market_leases`; all answered, and the test entries and
+the test account were removed afterwards. Before the owner enabled Anonymous sign-in the sign-up was refused
+(`ADMIN_ONLY_OPERATION`). Not checked: the page itself in a browser with Google's SDK files (the build
+environment cannot open the Pages host or load those files).
