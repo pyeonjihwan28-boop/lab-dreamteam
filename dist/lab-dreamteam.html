@@ -5458,9 +5458,10 @@ small.st-half { margin-left: 6px; padding: 1px 7px; border: 1px solid currentCol
   min-height: 100%;
 }
 .lob-fit > .lob { flex: 1 0 auto; }
-/* the lobby has no top row (the user's "이거 삭제" on it, 2026-12-20): its own top bar carries the coins, 설정 and
-   the visitor count. Other screens have the slim row with the logo (base.css). */
-claude-header.is-lobby { display: none; }
+/* the lobby has the slim top row with the logo too (the user's "메인 화면에서도 이거 위에 있게", 2026-12-20; it was
+   hidden here before). Its coins and tickets are not shown in the lobby: the lobby's own bar right under it carries
+   them (one coin display, the user's "여기서 코인 표시 왜 2개야??" of 2026-12-19). */
+claude-header.is-lobby .hdr-tools { display: none; }
 .lob {
   --col: 76px;    /* the left buttons */
   --col-r: 76px;  /* the right buttons */
