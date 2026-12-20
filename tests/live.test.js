@@ -310,7 +310,11 @@ await test('the picture of a state: small, checked on arrival, mixed for the scr
 });
 
 await test('call items: only known shapes pass', () => {
-  assert.deepEqual(cleanCall({ y: 'inv', m: 'abcdefgh12', name: ' 지환 ', pw: 91.4, extra: 1 }), { y: 'inv', m: 'abcdefgh12', name: '지환', pw: 91 });
+  assert.deepEqual(cleanCall({ y: 'inv', m: 'abcdefgh12', name: ' 지환 ', pw: 91.4, extra: 1 }), { y: 'inv', m: 'abcdefgh12', name: '지환', pw: 91, f: 0 });
+  // a 친선 경기 says so with f: 1 (true is read the same); anything else is an ordinary 대전
+  assert.equal(cleanCall({ y: 'inv', m: 'abcdefgh12', name: 'a', pw: 1, f: 1 }).f, 1);
+  assert.equal(cleanCall({ y: 'inv', m: 'abcdefgh12', name: 'a', pw: 1, f: true }).f, 1);
+  assert.equal(cleanCall({ y: 'inv', m: 'abcdefgh12', name: 'a', pw: 1, f: 'yes' }).f, 0);
   assert.equal(cleanCall({ y: 'acc', m: 'abcdefgh12' }), null);
   assert.equal(cleanCall({ y: 'acc', m: 'abcdefgh12', sdp: 'x'.repeat(SDP_MAX + 1) }), null);
   assert.equal(cleanCall({ y: 'zzz', m: 'abcdefgh12' }), null);
@@ -337,6 +341,7 @@ await test('a call: asked, accepted, and the two ends can talk', async () => {
   const call = A.invite('B', { name: '지환', pw: 90 });
   await timers.advance(50);
   assert.ok(seen && seen.from === 'A' && seen.name === '지환' && seen.pw === 90);
+  assert.equal(seen.f, 0, 'an ordinary 대전, not a 친선 경기');
   assert.ok(A.busy() && B.busy());
   const accepted = seen.accept();
   await timers.advance(200);
@@ -348,6 +353,17 @@ await test('a call: asked, accepted, and the two ends can talk', async () => {
   assert.equal(ra.link.send('안녕'), true);
   await timers.advance(20);
   assert.equal(got, '안녕');
+});
+
+await test('a call for a 친선 경기 carries its mark to the other browser', async () => {
+  const timers = fakeTimers();
+  const { A, B } = twoCallers(timers);
+  let seen = null;
+  B.onInvite = (inv) => { seen = inv; inv.decline(); };
+  const call = A.invite('B', { name: '지환', pw: 90, f: 1 });
+  await timers.advance(50);
+  assert.equal(seen.f, 1);
+  assert.deepEqual(await call.done, { ok: false, reason: 'declined' });
 });
 
 await test('a call: declined, unanswered, taken back, busy, and a browser without WebRTC', async () => {

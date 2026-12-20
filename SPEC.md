@@ -936,6 +936,7 @@ the bonus penalty, `#st-pk-0/1/2` 왼쪽 / 가운데 / 오른쪽); every kick is
   브루저), a ball nicked (견제) or cut off (가로채기), going down (끈기와 인내) and a burst from a stand by the
   steered player (퀵 스텝). In 연습 the computer's players have my players' styles. `LIVE_VERSION` 8. The automatic
   matches (sim.js) do not use styles.
+- **친선 경기 1대1** (2026-12-20, the user's "친선 경기도 자동으로 1대1로 하게"): 친구 창의 친선 경기 버튼 → 경기장의 친구 줄에서 누르면, 친구가 접속 중(`profile.onlineState`)이고 베스트 XI가 있을 때 `inviteDuel(app, { rival, at, friendly: true })`로 직접 조작 경기를 바로 신청한다. 신청(`inv`)에는 `f: 1`이 실리고(`cleanCall`은 1/true만 1로 읽는다), 받는 쪽은 "친선 경기 신청" 대화 상자를 본다. 경기 화면은 `live` 뷰의 `friendly` 매개변수(제목 친선 경기)로, `startLiveDuel`을 부르지 않으므로 코인·트로피·기록·팀 출전 어느 것도 바뀌지 않고, 중간에 나가도 패배가 없다. 끝나면 `#lv-end`에 점수와 "친구 목록으로"가 뜬다. 친구가 접속해 있지 않거나, 응답이 없거나(timeout), 직접 연결이 안 되면(nolink, send) 알림 한 줄 뒤에 예전처럼 `G.playFriendly` 자동 경기로 간다. 거절·취소·통화 중이면 거기서 끝난다. 경기 프로토콜은 그대로라 `LIVE_VERSION`은 8.
 - **컴퓨터와 연습** (the user's "다른 플레이어가 없으면 컴퓨터랑 연습하기도 지원하게", 2026-12-20): the 온라인 대전 card has a
   second button (`#st-practice`), and 상대 찾기 offers it when nobody is there to play. `go('live', { practice: true,
   at })` runs the same match in this browser alone (`live-net.js createPractice`), the away side played by the

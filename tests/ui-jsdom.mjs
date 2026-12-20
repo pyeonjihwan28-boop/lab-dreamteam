@@ -1351,6 +1351,7 @@ check('직접 조작 온라인 대전: an invitation is declined, then accepted;
   }
   const mkSave = (squad, at, name) => { const s = L.newSave(0); finish(s, squad, at); L.setProfileName(s, name); return s; };
   const saveA = mkSave('KH01', 2000, '지환');
+  assert.equal(L.addFriend(saveA, 'acct-b', '상대', Date.now(), 'acct-me').ok, true);
   const saveB = mkSave('KLB', 1000, '상대');
   fake.put('profiles/acct-b', P.buildProfile(saveB, 'acct-b', Date.now()));
   const claudeFor = (uid) => { const db = fake.forViewer(uid, { level: 'interact' }); const user = { id: async () => uid, can: async () => true, profiles: async () => ({}) }; return { use: async (n) => (n === 'db' ? db : n === 'user' ? user : null) }; };
@@ -1467,6 +1468,49 @@ check('직접 조작 온라인 대전: an invitation is declined, then accepted;
     assert.equal(sa.league.dl, null); assert.equal(sb.league.dl, null);
     assert.match(a.$('#st-result').textContent, /경기를 중간에 나가서 패배/);
     assert.match(b.$('#st-result').textContent, /상대가 경기를 나가서 승리/);
+  }
+
+  // 4. 친선 경기 with a friend who is in the game (2026-12-20): asked at once from the friend's row, played by hand
+  //    by both, and nothing is at stake on either side
+  a.click('#btn-home'); await sleep(100);
+  b.click('#btn-home'); await sleep(100);
+  {
+    const a0 = a.stored(), b0 = b.stored();
+    a.click('#tile-friends'); await sleep(400);
+    a.click('.so-li [data-act="friendly"][data-uid="acct-b"]'); await sleep(500);
+    assert.match(a.$('.st-fr-foot').textContent, /접속 중이면 두 사람이 직접 조작하는 1대1 경기/);
+    a.click('.st-fr-row [data-act="friendly"]');
+    await until(() => openDlg(b) && /지환 님의 친선 경기 신청/.test(openDlg(b).textContent), 3000, 'the friendly invitation shows on the friend\'s browser');
+    assert.match(openDlg(b).textContent, /코인과 트로피는 걸지 않아요/);
+    assert.match(openDlg(a).textContent, /친선 경기를 신청했어요/);
+    await b.dialogOk();
+    await until(() => a.view() === 'live' && b.view() === 'live', 4000, 'both are in the friendly');
+    await until(() => /지환 \(나\)/.test(a.$('#lv-n0').textContent) && /상대 \(나\)/.test(b.$('#lv-n1').textContent), 3000, 'the friendly started on both');
+    assert.match(a.$('.view-head h1').textContent, /친선 경기/);
+    assert.match(b.$('.view-head h1').textContent, /친선 경기/);
+    assert.match(a.$('#lv-help').textContent, /친선 경기라서 코인과 트로피는 그대로예요/);
+    assert.equal(a.stored().league.dl, null, 'a friendly is not a match that counts');
+    assert.equal(b.stored().league.dl, null);
+    noBad(a.$('#view').textContent, 'friendly live A');
+    await until(() => !a.$('#lv-end').hidden && !b.$('#lv-end').hidden, 25000, 'full time of the friendly on both');
+    assert.match(a.$('#lv-end-text').textContent, /친선 경기 종료 · \d+ : \d+ (승리|패배|무승부)\./);
+    assert.match(b.$('#lv-end-text').textContent, /코인과 트로피는 그대로예요/);
+    const ma = /(\d+) : (\d+)/.exec(a.$('#lv-end-text').textContent), mb = /(\d+) : (\d+)/.exec(b.$('#lv-end-text').textContent);
+    assert.deepEqual([ma[1], ma[2]], [mb[2], mb[1]], 'the same score, seen from each side');
+    assert.equal(a.$('#lv-end [data-act="again"]'), null);
+    const a1 = a.stored(), b1 = b.stored();
+    for (const [x0, x1, who] of [[a0, a1, 'A'], [b0, b1, 'B']]) {
+      assert.equal(x1.league.log.length, x0.league.log.length, `${who}: no record of a friendly`);
+      assert.equal(x1.league.tr, x0.league.tr, `${who}: the 트로피 stay`);
+      assert.equal(x1.coins, x0.coins, `${who}: the coins stay`);
+      assert.deepEqual(x1.league.used, x0.league.used, `${who}: no team is used up`);
+    }
+    noBad(a.$('#view').textContent, 'friendly end A');
+    noBad(b.$('#view').textContent, 'friendly end B');
+    a.click('#lv-end [data-act="back"]'); await sleep(300);
+    assert.equal(a.view(), 'friends', 'back to the friends');
+    b.click('#lv-end [data-act="back"]'); await sleep(300);
+    assert.equal(b.view(), 'friends');
   }
   assert.deepEqual(a.errors, []);
   assert.deepEqual(b.errors, []);

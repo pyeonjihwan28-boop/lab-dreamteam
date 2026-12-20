@@ -55,6 +55,8 @@ const FAIL_TEXT = {
   nolink: '두 브라우저를 직접 연결하지 못했어요',
 };
 
+const FRIENDLY_FAIL = { declined: '친구가 친선 경기를 거절했어요', busy: '친구가 지금은 친선 경기를 받을 수 없어요' };
+
 export function startLive(app) {
   if (calls) return;
   // a match that kicked off and was never settled: the game was closed in the middle of it
@@ -71,12 +73,16 @@ export function startLive(app) {
 
 async function incoming(app, inv) {
   const hidden = typeof document !== 'undefined' && document.visibilityState === 'hidden';
-  const mine = G.liveDuelTeam(app.save, G.BESTXI_AT);
+  // a 친선 경기 (the user's "친선 경기도 자동으로 1대1로 하게", 2026-12-20): the same match with nothing at stake
+  const friendly = inv.f === 1;
+  const mine = friendly ? G.practiceTeam(app.save, G.BESTXI_AT) : G.liveDuelTeam(app.save, G.BESTXI_AT);
   if (hidden || app.viewId === 'live' || !mine.ok) { inv.decline('busy'); return; }
   const name = inv.name || '플레이어';
-  const text = `두 사람이 선수를 직접 조작하는 실시간 경기예요. 내 베스트 XI(경기력 ${fmt(mine.team.power)})로 뛰어요. 상대 경기력 ${fmt(inv.pw)}. 이기면 코인 ${fmt(mine.offer.coins)}과 트로피 ${fmt(mine.offer.trophies)}, 지면 트로피 ${fmt(mine.offer.lose)}을 잃어요. 경기 중에 나가면 패배예요.`;
+  const text = friendly
+    ? `친구와 두 사람이 선수를 직접 조작하는 실시간 경기예요. 내 베스트 XI(경기력 ${fmt(mine.team.power)})로 뛰어요. 상대 경기력 ${fmt(inv.pw)}. 친선 경기라서 코인과 트로피는 걸지 않아요.`
+    : `두 사람이 선수를 직접 조작하는 실시간 경기예요. 내 베스트 XI(경기력 ${fmt(mine.team.power)})로 뛰어요. 상대 경기력 ${fmt(inv.pw)}. 이기면 코인 ${fmt(mine.offer.coins)}과 트로피 ${fmt(mine.offer.trophies)}, 지면 트로피 ${fmt(mine.offer.lose)}을 잃어요. 경기 중에 나가면 패배예요.`;
   const dlg = app.dialog({
-    title: `${name} 님의 온라인 대전 신청`,
+    title: friendly ? `${name} 님의 친선 경기 신청` : `${name} 님의 온라인 대전 신청`,
     body: `<p class="dlg-text">${esc(text)}</p>`,
     actions: [{ label: '거절', kind: 'ghost', value: false }, { label: '수락', kind: 'primary', value: true }],
   });
@@ -91,20 +97,26 @@ async function incoming(app, inv) {
   app.toast('상대와 연결하는 중이에요', { kind: 'info', icon: 'info' });
   const r = await inv.accept();
   if (!r.ok) { app.toast(r.reason === 'cancel' ? `${name} 님이 신청을 취소했어요` : FAIL_TEXT.nolink, { kind: 'bad' }); return; }
-  app.go('live', { link: r.link, role: 'guest', at: G.BESTXI_AT, rival: { uid: inv.from, name, power: inv.pw } });
+  app.go('live', { link: r.link, role: 'guest', at: G.BESTXI_AT, rival: { uid: inv.from, name, power: inv.pw }, friendly });
 }
 
-export async function inviteDuel(app, { rival, at }) {
+/**
+ * Asks `rival` for a hand-played match with the team `at` and waits for the answer under a dialog. Resolves
+ * { ok: true } once the two browsers are connected (the screen is the match then), else { ok: false, reason }.
+ * friendly: a 친선 경기 (nothing at stake; a failure to reach the friend is not told here, the caller plays the
+ * automatic match instead).
+ */
+export async function inviteDuel(app, { rival, at, friendly = false }) {
   // a browser without WebRTC cannot open the line at all: no need to ask anybody
   if (typeof globalThis.RTCPeerConnection !== 'function') return { ok: false, reason: 'nolink' };
   if (!calls) startLive(app);
-  const mine = G.liveDuelTeam(app.save, at);
+  const mine = friendly ? G.practiceTeam(app.save, at) : G.liveDuelTeam(app.save, at);
   if (!mine.ok) { app.toast(mine.reason, { kind: 'bad' }); return { ok: false, reason: 'team' }; }
   if (calls.busy()) { app.toast('다른 대전 신청이 진행 중이에요', { kind: 'bad' }); return { ok: false, reason: 'busy' }; }
-  const call = calls.invite(rival.uid, { name: L.profileName(app.save), pw: mine.team.power });
+  const call = calls.invite(rival.uid, { name: L.profileName(app.save), pw: mine.team.power, f: friendly ? 1 : 0 });
   const dlg = app.dialog({
     title: '상대의 응답을 기다리는 중',
-    body: `<p class="dlg-text">${esc(`${rival.name} 님에게 대전을 신청했어요. 상대가 수락하면 바로 경기가 시작돼요.`)}</p>`,
+    body: `<p class="dlg-text">${esc(`${rival.name} 님에게 ${friendly ? '친선 경기' : '대전'}를 신청했어요. 상대가 수락하면 바로 경기가 시작돼요.`)}</p>`,
     actions: [{ label: '신청 취소', kind: 'ghost', value: 'cancel' }],
   });
   let answered = false;
@@ -113,10 +125,11 @@ export async function inviteDuel(app, { rival, at }) {
   answered = true;
   try { dlg.close(null); } catch (err) { /* closed */ }
   if (!r.ok) {
-    if (r.reason !== 'cancel' && r.reason !== 'nolink') { try { app.sfx('error'); } catch (err) { /* no sound */ } app.toast(FAIL_TEXT[r.reason] || FAIL_TEXT.nolink, { kind: 'bad' }); }
+    const told = friendly ? r.reason === 'declined' || r.reason === 'busy' : r.reason !== 'cancel' && r.reason !== 'nolink';
+    if (told) { try { app.sfx('error'); } catch (err) { /* no sound */ } app.toast((friendly ? FRIENDLY_FAIL[r.reason] : '') || FAIL_TEXT[r.reason] || FAIL_TEXT.nolink, { kind: 'bad' }); }
     return { ok: false, reason: r.reason };
   }
-  app.go('live', { link: r.link, role: 'host', at, rival: { uid: rival.uid, name: rival.name, power: rival.power } });
+  app.go('live', { link: r.link, role: 'host', at, rival: { uid: rival.uid, name: rival.name, power: rival.power }, friendly });
   return { ok: true };
 }
 
@@ -216,6 +229,9 @@ class LiveScreen {
     this.app = app;
     // 연습 against the computer: the same screen, nothing counts and nobody else is in it
     this.practice = !!params.practice;
+    // a 친선 경기 with a friend: two people play, and nothing counts either
+    this.friendly = !this.practice && !!params.friendly;
+    this.free = this.practice || this.friendly;
     this.role = this.practice || params.role === 'host' ? 'host' : 'guest';
     this.me = this.role === 'host' ? 0 : 1;
     this.at = params.at;
@@ -242,7 +258,7 @@ class LiveScreen {
     this.lastEv = 0;
     this.win = root.ownerDocument.defaultView || globalThis;
     root.classList.add('lv-view');
-    const mine = this.practice ? G.practiceTeam(app.save, this.at) : G.liveDuelTeam(app.save, this.at);
+    const mine = this.free ? G.practiceTeam(app.save, this.at) : G.liveDuelTeam(app.save, this.at);
     this.mine = mine;
     this.draw();
     this.bind();
@@ -268,7 +284,7 @@ class LiveScreen {
   draw() {
     const half = this.mine.half;
     this.root.innerHTML = `<div class="wrap lv">
-      <header class="view-head"><button type="button" data-act="quit" aria-label="경기 나가기">${ic('back', 22)}</button><h1>${this.practice ? '컴퓨터와 연습' : '온라인 대전'}</h1><span class="en" aria-hidden="true">${this.practice ? 'PRACTICE' : 'LIVE'}</span></header>
+      <header class="view-head"><button type="button" data-act="quit" aria-label="경기 나가기">${ic('back', 22)}</button><h1>${this.practice ? '컴퓨터와 연습' : this.friendly ? '친선 경기' : '온라인 대전'}</h1><span class="en" aria-hidden="true">${this.practice ? 'PRACTICE' : this.friendly ? 'FRIENDLY' : 'LIVE'}</span></header>
       <div class="lv-board" role="status" aria-live="polite">
         <span class="lv-team is-home"><i class="lv-kit" style="background:${KITS[0]}" aria-hidden="true"></i><b id="lv-n0"></b></span>
         <span class="lv-score"><b class="num" id="lv-s0">0</b><i aria-hidden="true">:</i><b class="num" id="lv-s1">0</b></span>
@@ -292,8 +308,8 @@ class LiveScreen {
           <button type="button" class="lv-btn is-b" id="lv-b">슛<small>태클</small></button>
         </div>
       </div>
-      <p class="lv-help" id="lv-help">이동 <b>방향키</b> 또는 <b>W A S D</b> · <b>스페이스</b> 짧게 누르면 패스, 길게 누르면 슛, 공이 없을 때는 태클. 오래 누를수록 선수 아래의 슛 게이지가 차서 더 세게 차요. 앞에 있는 동료 쪽으로 방향을 누른 채 패스하면 스루 패스. 공을 가지고 <b>Shift</b>(또는 <b>C</b>)를 누르면 드리블로 수비수를 뚫고 나가요. 플레이스타일이 있는 선수는 이름 옆에 로고가 보이고, 발동되면 그 선수 옆에 로고가 떠요. 공을 가진 선수, 공에 가장 가까운 선수를 내가 움직여요${this.practice ? '. 연습이라 보상과 기록은 없어요' : half ? '. 베스트 XI라서 보상과 트로피가 절반이에요' : ''}.</p>
-      <div class="lv-end" id="lv-end" hidden><p class="lv-end-text" id="lv-end-text" role="status"></p><div class="lv-end-btns"><button type="button" class="btn btn-primary" data-act="again">다시 연습</button><button type="button" class="btn btn-ghost" data-act="back">온라인 대전으로</button></div></div>
+      <p class="lv-help" id="lv-help">이동 <b>방향키</b> 또는 <b>W A S D</b> · <b>스페이스</b> 짧게 누르면 패스, 길게 누르면 슛, 공이 없을 때는 태클. 오래 누를수록 선수 아래의 슛 게이지가 차서 더 세게 차요. 앞에 있는 동료 쪽으로 방향을 누른 채 패스하면 스루 패스. 공을 가지고 <b>Shift</b>(또는 <b>C</b>)를 누르면 드리블로 수비수를 뚫고 나가요. 플레이스타일이 있는 선수는 이름 옆에 로고가 보이고, 발동되면 그 선수 옆에 로고가 떠요. 공을 가진 선수, 공에 가장 가까운 선수를 내가 움직여요${this.practice ? '. 연습이라 보상과 기록은 없어요' : this.friendly ? '. 친선 경기라서 코인과 트로피는 그대로예요' : half ? '. 베스트 XI라서 보상과 트로피가 절반이에요' : ''}.</p>
+      <div class="lv-end" id="lv-end" hidden><p class="lv-end-text" id="lv-end-text" role="status"></p><div class="lv-end-btns">${this.friendly ? '' : '<button type="button" class="btn btn-primary" data-act="again">다시 연습</button>'}<button type="button" class="btn ${this.friendly ? 'btn-primary' : 'btn-ghost'}" data-act="back">${this.friendly ? '친구 목록으로' : '온라인 대전으로'}</button></div></div>
     </div>`;
     const svg = this.$('.lv-actors');
     this.nodes = Array.from(svg.querySelectorAll('.lv-p'));
@@ -367,7 +383,7 @@ class LiveScreen {
       if (!b) return;
       if (b.dataset.act === 'quit') this.quit();
       else if (b.dataset.act === 'again') this.app.go('live', { practice: true, at: this.at });
-      else if (b.dataset.act === 'back') this.app.go('stadium', { tab: 'online' });
+      else if (b.dataset.act === 'back') { if (this.friendly) this.app.go('friends'); else this.app.go('stadium', { tab: 'online' }); }
     };
   }
 
@@ -462,7 +478,7 @@ class LiveScreen {
   onStart({ teams, names, len }) {
     this.len = len;
     const app = this.app;
-    if (!this.practice) {
+    if (!this.free) {
       const r = G.startLiveDuel(app.save, this.at, app.now());   // the match counts from here
       if (!r.ok) { this.session.leave(); return; }
       try { app.store.save(app.save); } catch (err) { console.error('[live] store.save', err); }
@@ -707,7 +723,7 @@ class LiveScreen {
 
   async quit() {
     if (this.ended) return;
-    const ok = this.practice || !this.started || await this.app.confirm({ title: '경기를 나갈까요?', text: '지금 나가면 이 경기는 패배로 기록돼요.', ok: '나가기', cancel: '계속하기', danger: true });
+    const ok = this.practice || !this.started || await this.app.confirm({ title: '경기를 나갈까요?', text: this.friendly ? '친선 경기라서 기록은 남지 않아요. 친구의 경기도 함께 끝나요.' : '지금 나가면 이 경기는 패배로 기록돼요.', ok: '나가기', cancel: '계속하기', danger: true });
     if (!ok || this.ended) return;
     this.session.leave();
   }
@@ -724,6 +740,29 @@ class LiveScreen {
       const word = mine > theirs ? '승리' : mine < theirs ? '패배' : '무승부';
       const box = this.$('#lv-end'), text = this.$('#lv-end-text');
       if (text) text.textContent = `연습 종료 · ${mine} : ${theirs} ${word}. 연습이라 보상과 기록은 없어요.`;
+      if (box) box.hidden = false;
+      const pad = this.$('#lv-pad'), help = this.$('#lv-help');
+      if (pad) pad.hidden = true;
+      if (help) help.hidden = true;
+      this.sfx(mine > theirs ? 'record' : 'stop');
+      const first = this.$('#lv-end .btn');
+      if (first) { try { first.focus({ preventScroll: true }); } catch (err) { /* ignore */ } }
+      return;
+    }
+    if (this.friendly) {
+      // a 친선 경기 changes nothing either: the score stays on the screen, with the way back to the friends
+      if (!r.started || !this.started || r.reason === 'quit') {
+        if (r.reason === 'version') app.toast('두 기기의 게임 버전이 달라요. 두 기기 모두 새로 고침한 뒤 다시 해 주세요', { kind: 'bad' });
+        else if (r.reason !== 'quit') app.toast('경기를 시작하지 못했어요. 친구와 연결이 끊겼어요', { kind: 'bad' });
+        this.later(() => { if (this.root.isConnected) app.go('friends'); }, r.reason === 'quit' ? 0 : 50);
+        return;
+      }
+      const sc = r.score || [0, 0];
+      const mine = sc[this.me], theirs = sc[1 - this.me];
+      const word = mine > theirs ? '승리' : mine < theirs ? '패배' : '무승부';
+      const why = r.reason === 'left' ? ' 친구가 경기를 나갔어요.' : r.reason === 'lost' ? ' 연결이 끊겨서 그때 점수로 끝났어요.' : '';
+      const box = this.$('#lv-end'), text = this.$('#lv-end-text');
+      if (text) text.textContent = `친선 경기 종료 · ${mine} : ${theirs} ${word}.${why} 친선 경기라서 코인과 트로피는 그대로예요.`;
       if (box) box.hidden = false;
       const pad = this.$('#lv-pad'), help = this.$('#lv-help');
       if (pad) pad.hidden = true;
@@ -778,7 +817,7 @@ class LiveScreen {
       this.ended = true;
       const wasStarted = this.started;
       try { this.session.destroy(); } catch (err) { /* gone */ }
-      if (wasStarted && !this.practice) {
+      if (wasStarted && !this.free) {
         const head = this.snaps.length ? this.snaps[this.snaps.length - 1].s : null;
         this.settle({ teams: this.teams, score: head ? head.sc : [0, 0], goals: head ? head.g : [] }, 'loss');
         try { this.app.commit(); } catch (err) { console.error('[live] commit', err); }
@@ -796,7 +835,7 @@ export const liveView = {
     if (screen) { screen.destroy(); screen = null; }
     const ok = params && (params.practice
       ? G.practiceTeam(app.save, params.at).ok
-      : params.link && params.link.open && params.rival && G.liveDuelTeam(app.save, params.at).ok);
+      : params.link && params.link.open && params.rival && (params.friendly ? G.practiceTeam(app.save, params.at) : G.liveDuelTeam(app.save, params.at)).ok);
     if (!ok) {
       // nothing to play (a reload, a link that closed on the way): back to the 온라인 대전 tab
       try { if (params && params.link) params.link.close(); } catch (err) { /* gone */ }

@@ -131,6 +131,7 @@ export function cleanCall(raw) {
     out.name = cleanLabel(raw.name, 16);
     const pw = Math.round(Number(raw.pw));
     out.pw = Number.isFinite(pw) ? Math.max(0, Math.min(999, pw)) : 0;
+    out.f = raw.f === 1 || raw.f === true ? 1 : 0;   // a 친선 경기: nothing is at stake
   }
   if (raw.y === 'acc' || raw.y === 'ans') {
     if (typeof raw.sdp !== 'string' || !raw.sdp || raw.sdp.length > SDP_MAX) return null;
@@ -194,13 +195,13 @@ export function createCalls(o = {}) {
     });
   }
 
-  function invite(to, { name = '', pw = 0 } = {}) {
+  function invite(to, { name = '', pw = 0, f = 0 } = {}) {
     if (cur) return { done: Promise.resolve({ ok: false, reason: 'busy' }), cancel: noop };
     const call = { m: newCallId(rng), peer: to, q: [], wake: noop, stop: noop, cancelled: false, peerObj: null };
     cur = call;
     const end = (r) => { if (cur === call) cur = null; if (!r.ok && call.peerObj) { try { call.peerObj.close(); } catch { /* gone */ } } return r; };
     const done = (async () => {
-      if (!(await send(to, { y: 'inv', m: call.m, name, pw }))) return end({ ok: false, reason: 'send' });
+      if (!(await send(to, { y: 'inv', m: call.m, name, pw, f: f ? 1 : 0 }))) return end({ ok: false, reason: 'send' });
       if (call.cancelled) return end({ ok: false, reason: 'cancel' });
       const first = await waitFor(call, (b) => (b.y === 'acc' || b.y === 'no' ? b : undefined), CALL_WAIT_MS);
       if (call.cancelled) return end({ ok: false, reason: 'cancel' });
@@ -244,7 +245,7 @@ export function createCalls(o = {}) {
         if (bye && !call.answered) { call.answered = true; end({ ok: false }); try { call.gone(); } catch { /* ignore */ } }
       };
       const inv = {
-        from, name: body.name, pw: body.pw, m: body.m,
+        from, name: body.name, pw: body.pw, f: body.f, m: body.m,
         onGone(fn) { call.gone = typeof fn === 'function' ? fn : noop; },
         decline(why = '') {
           if (call.answered) return;

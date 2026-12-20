@@ -345,7 +345,7 @@ function friendlyHTML(save, fr, hasTeam, only = '') {
     return `<li class="st-fr-row" data-id="${esc(f.id)}"><div class="st-fr-tx"><b>${esc(name)}</b><p class="st-fr-line">${line}</p></div>${go}</li>`;
   }).join('');
   return `<ul class="st-fr-list" id="st-fr-list" aria-label="친구">${rows}</ul>
-    <div class="st-fr-foot"><p class="st-hint">친선 경기는 코인도 트로피도 걸지 않고, 고른 팀의 출전으로도 치지 않아요. 친구가 접속해 있지 않아도 친구의 베스트 XI와 겨뤄요.</p>
+    <div class="st-fr-foot"><p class="st-hint">친선 경기는 코인도 트로피도 걸지 않고, 고른 팀의 출전으로도 치지 않아요. 친구가 접속 중이면 두 사람이 직접 조작하는 1대1 경기를 바로 신청하고, 접속해 있지 않으면 친구의 베스트 XI와 자동으로 겨뤄요.</p>
     <button type="button" id="st-fr-reload" class="btn btn-ghost btn-sm" data-act="fr-reload"${fr.state === 'loading' ? ' disabled' : ''}>${ic('reroll', 16)}<span>새로 고침</span></button></div>`;
 }
 
@@ -835,16 +835,34 @@ class Screen {
     if (this.tab === 'friendly' && !this.res) this.draw();
   }
 
-  friendly(uid) {
+  /**
+   * 친선 경기 with a friend. When the friend is in the game right now it is the hand-played 1대1 match, asked at once
+   * (the user's "친선 경기도 자동으로 1대1로 하게", 2026-12-20); when he is not, or the two browsers cannot be
+   * connected, or he does not answer, it is the automatic match against his 베스트 XI as before.
+   */
+  async friendly(uid) {
     if (this.busy) return;
     const app = this.app;
     const { cur } = this.team();
     const p = this.fr.map.get(uid);
     if (!cur || !p) return;
-    this.sfx('click');
-    const res = G.playFriendly(app.save, cur.at, { uid, name: friendLabel(app.save, uid), xi: p.xi }, Math.random);
-    if (!res.ok) { this.sfx('error'); app.toast(res.reason, { kind: 'bad' }); return; }
-    this.show(res);
+    this.busy = true;
+    try {
+      this.sfx('click');
+      const x = p.xi ? G.xiTeam(p.xi) : null;
+      if (x && onlineState(p, Date.now()).online) {
+        const live = await inviteDuel(app, { rival: { uid, name: friendLabel(app.save, uid), power: x.power }, at: cur.at, friendly: true });
+        if (live.ok || !this.root.isConnected || this.dead) return;
+        // he said no, I took it back, or my team cannot play: that is the end of it
+        if (live.reason === 'declined' || live.reason === 'busy' || live.reason === 'cancel' || live.reason === 'team') return;
+        app.toast(live.reason === 'timeout' ? '친구가 응답하지 않아서 자동 경기로 진행해요' : '친구와 직접 연결하지 못해서 자동 경기로 진행해요', { kind: 'info', icon: 'info' });
+      }
+      const res = G.playFriendly(app.save, cur.at, { uid, name: friendLabel(app.save, uid), xi: p.xi }, Math.random);
+      if (!res.ok) { this.sfx('error'); app.toast(res.reason, { kind: 'bad' }); return; }
+      this.show(res);
+    } finally {
+      this.busy = false;
+    }
   }
 
   /* ----- the match ----- */
