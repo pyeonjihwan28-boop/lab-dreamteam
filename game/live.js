@@ -28,14 +28,16 @@ import { icon } from './art.js';
 import { playerSVG, trimOf } from './highlight.js';
 import { onDuelLine, sendDuelLine } from './hub.js';
 import { createCalls, createSession, createPractice } from './live-net.js';
-import { FIELD, N, TICK_HZ, mixSnap, minuteOf, liveResult, cleanLabel } from './live-sim.js';
+import { FIELD, N, TICK_HZ, SNAP_K, mixSnap, minuteOf, liveResult, cleanLabel } from './live-sim.js';
 
 const ic = (name, size = 20) => icon(name, { size });
 const KITS = ['#ffffff', '#ff5a36'];
 const VIEW = { x: -5, y: -3, w: 115, h: 74 };
 const SPRITE = 0.85;                // the highlight's player drawing, at this size on the whole pitch
-const DELAY = { host: 40, guest: 70 };    // how far behind the newest picture the screen runs (ms; 45 and 120 at first)
-const AHEAD = 1.35;                     // a late picture: the movement is carried on this far past the newest one
+// How far behind the newest picture the screen runs (ms). Far enough that the next picture is nearly always there:
+// a screen that has to guess ahead and is then put right makes the players tremble (40 / 70 did, 2026-12-20).
+const DELAY = { host: 60, guest: 95 };
+const AHEAD = 1.2;                      // a late picture: the movement is carried on this far past the newest one
 
 let calls = null;
 
@@ -398,16 +400,14 @@ class LiveScreen {
   paint(s) {
     const prev = this.prev;
     for (let i = 0; i < N * 2; i++) {
-      const x = s.p[i * 2] / 10, y = s.p[i * 2 + 1] / 10;
+      const x = s.p[i * 2] / SNAP_K, y = s.p[i * 2 + 1] / SNAP_K;
+      // where he looks comes from the match itself (the sprite is drawn facing up); the screen only eases into it
+      const want = s.h[i] * 2 - 180 + 90;
       if (prev) {
-        const dx = x - prev.p[i * 2] / 10, dy = y - prev.p[i * 2 + 1] / 10;
-        if (Math.hypot(dx, dy) > 0.03) {
-          const want = (Math.atan2(dy, dx) * 180) / Math.PI + 90;
-          const d = ((((want - this.ang[i]) % 360) + 540) % 360) - 180;
-          this.ang[i] += d * 0.25;
-        }
+        const d = ((((want - this.ang[i]) % 360) + 540) % 360) - 180;
+        this.ang[i] += d * 0.4;
       } else {
-        this.ang[i] = i < N ? 90 : -90;
+        this.ang[i] = want;
       }
       const g = this.nodes[i];
       if (g) {
@@ -417,12 +417,12 @@ class LiveScreen {
         if (g._stun !== stun) { g._stun = stun; g.classList.toggle('is-stun', !!stun); }
       }
     }
-    const bx = s.b[0] / 10, by = s.b[1] / 10;
+    const bx = s.b[0] / SNAP_K, by = s.b[1] / SNAP_K;
     this.ballEl.setAttribute('transform', `translate(${bx.toFixed(2)} ${by.toFixed(2)})`);
     this.ballSh.setAttribute('cx', (bx + 0.3).toFixed(2));
     this.ballSh.setAttribute('cy', (by + 0.45).toFixed(2));
     const c = s.ctl[this.me];
-    const cx = s.p[c * 2] / 10, cy = s.p[c * 2 + 1] / 10;
+    const cx = s.p[c * 2] / SNAP_K, cy = s.p[c * 2 + 1] / SNAP_K;
     this.ring.setAttribute('cx', cx.toFixed(2));
     this.ring.setAttribute('cy', cy.toFixed(2));
     this.ring.setAttribute('opacity', s.ph === 'over' ? '0' : '.95');
@@ -488,7 +488,8 @@ class LiveScreen {
       return;
     }
     if (!r.started || !this.started) {
-      if (r.reason !== 'quit') app.toast('경기를 시작하지 못했어요. 상대와 연결이 끊겼어요', { kind: 'bad' });
+      if (r.reason === 'version') app.toast('두 기기의 게임 버전이 달라요. 두 기기 모두 새로 고침한 뒤 다시 해 주세요', { kind: 'bad' });
+      else if (r.reason !== 'quit') app.toast('경기를 시작하지 못했어요. 상대와 연결이 끊겼어요', { kind: 'bad' });
       this.later(() => { if (this.root.isConnected) app.go('stadium', { tab: 'online' }); }, 50);
       return;
     }

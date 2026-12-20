@@ -37,6 +37,8 @@ const hasOwn = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 const isObj = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 const hyp = Math.hypot;
+/** The most a player turns in one tick (radians): half a turn takes a quarter of a second. */
+const TURN = 0.42;
 
 /** One line of at most `max` letters, without control or invisible characters (names come from the other browser). */
 export function cleanLabel(x, max = 12) {
@@ -392,8 +394,9 @@ function movePlayers(st, inputs) {
         const t = targetOf(st, i, presser[p.side]);
         const dx = t.x - p.x, dy = t.y - p.y;
         const d = hyp(dx, dy);
-        if (d > 0.15) {
-          const v = Math.min(sp * t.run, d * 4);
+        // close enough is there: he does not shuffle about his spot
+        if (d > 0.45) {
+          const v = Math.min(sp * t.run, (d - 0.3) * 3.5);
           tvx = (dx / d) * v; tvy = (dy / d) * v;
         }
       }
@@ -402,8 +405,23 @@ function movePlayers(st, inputs) {
     p.vy += (tvy - p.vy) * 0.3;
     p.x = clamp(p.x + p.vx * DT, 0.6, FIELD.w - 0.6);
     p.y = clamp(p.y + p.vy * DT, 0.6, FIELD.h - 0.6);
+    // Where he looks: the way he runs; standing or strolling, at the ball. He turns at a limited rate, so a small
+    // change of mind does not flick him round (the user's "선수 자체가 흔들리네", 2026-12-20).
     const v = hyp(p.vx, p.vy);
-    if (v > 0.6) { p.dx = p.vx / v; p.dy = p.vy / v; }
+    let wx = 0, wy = 0;
+    if (v > 1.4 || (b.owner === i && v > 0.5)) { wx = p.vx / v; wy = p.vy / v; }
+    else if (b.owner !== i) {
+      const bd = hyp(b.x - p.x, b.y - p.y);
+      if (bd > 1.5) { wx = (b.x - p.x) / bd; wy = (b.y - p.y) / bd; }
+    }
+    if (wx || wy) {
+      const cur = Math.atan2(p.dy, p.dx);
+      let d = Math.atan2(wy, wx) - cur;
+      while (d > Math.PI) d -= 2 * Math.PI;
+      while (d < -Math.PI) d += 2 * Math.PI;
+      const a = cur + clamp(d, -TURN, TURN);
+      p.dx = Math.cos(a); p.dy = Math.sin(a);
+    }
   }
   // nobody stands inside somebody else
   for (let i = 0; i < st.players.length; i++) {
@@ -593,24 +611,27 @@ export function minuteOf(clock, len = MATCH_TICKS) {
 
 /* ------------------------------------------------------------------ the picture of a state */
 
-const r1 = (v) => Math.round(v * 10);
+/** Positions in a picture are whole numbers of this many per metre (centimetres; tenths at first, which made slow players' steps look jagged). */
+export const SNAP_K = 100;
+const r1 = (v) => Math.round(v * SNAP_K);
 
 /**
  * What the other browser needs to draw this moment, small enough to send many times a second:
  * { n (tick), c (clock), ph ('ready' | 'play' | 'goal' | 'over'), sc [home, away], b [x, y, owner] and
- *   p [x0, y0, x1, y1, ...] in tenths of a metre, ctl [home's player, away's player], s (who is stunned, a bit
- *   per player), e [event counter, event name], g (goals so far: [side, slot, minute] each) }.
+ *   p [x0, y0, x1, y1, ...] in 1 / SNAP_K metres, h [where each player looks, in steps of 2 degrees], ctl [home's
+ *   player, away's player], s (who is stunned, a bit per player), e [event counter, event name], g (goals so far: [side, slot, minute] each) }.
  */
 export function snapOf(st) {
-  const p = [];
+  const p = [], h = [];
   let s = 0;
   for (let i = 0; i < st.players.length; i++) {
     p.push(r1(st.players[i].x), r1(st.players[i].y));
+    h.push((Math.round((Math.atan2(st.players[i].dy, st.players[i].dx) * 90) / Math.PI) + 180) % 180);
     if (st.players[i].stun > 0) s |= 1 << i;
   }
   return {
     n: st.tick, c: st.clock, ph: st.phase, sc: [st.score[0], st.score[1]], b: [r1(st.ball.x), r1(st.ball.y), st.ball.owner],
-    p, ctl: [st.ctl[0], st.ctl[1]], s, e: [st.ev.n, st.ev.k], g: st.goals.map((g) => [g.side, g.slot, g.minute]),
+    p, h, ctl: [st.ctl[0], st.ctl[1]], s, e: [st.ev.n, st.ev.k], g: st.goals.map((g) => [g.side, g.slot, g.minute]),
   };
 }
 
@@ -622,18 +643,20 @@ export function readSnap(raw) {
   try {
     if (!isObj(raw) || !Array.isArray(raw.p) || raw.p.length !== N * 4 || !Array.isArray(raw.b) || raw.b.length !== 3) return null;
     const int = (v, lo, hi) => { const n = Math.round(Number(v)); return Number.isFinite(n) ? clamp(n, lo, hi) : null; };
-    const p = raw.p.map((v, i) => int(v, -50, (i % 2 ? FIELD.h : FIELD.w) * 10 + 50));
+    const p = raw.p.map((v, i) => int(v, -5 * SNAP_K, ((i % 2 ? FIELD.h : FIELD.w) + 5) * SNAP_K));
     if (p.some((v) => v === null)) return null;
-    const b = [int(raw.b[0], -60, FIELD.w * 10 + 60), int(raw.b[1], -60, FIELD.h * 10 + 60), int(raw.b[2], -1, N * 2 - 1)];
+    const b = [int(raw.b[0], -6 * SNAP_K, (FIELD.w + 6) * SNAP_K), int(raw.b[1], -6 * SNAP_K, (FIELD.h + 6) * SNAP_K), int(raw.b[2], -1, N * 2 - 1)];
     if (b.some((v) => v === null)) return null;
     const sc = Array.isArray(raw.sc) ? [int(raw.sc[0], 0, 99), int(raw.sc[1], 0, 99)] : [0, 0];
     const ctl = Array.isArray(raw.ctl) ? [int(raw.ctl[0], 0, N - 1), int(raw.ctl[1], N, N * 2 - 1)] : [0, N];
     if (sc.some((v) => v === null) || ctl.some((v) => v === null)) return null;
+    const h = Array.isArray(raw.h) && raw.h.length === N * 2 ? raw.h.map((v) => int(v, 0, 179)) : null;
+    if (!h || h.some((v) => v === null)) return null;
     const g = (Array.isArray(raw.g) ? raw.g : []).slice(0, 99).map((x) => (Array.isArray(x) ? [x[0] === 1 ? 1 : 0, int(x[1], -1, N - 1) ?? -1, int(x[2], 1, 90) ?? 1] : null)).filter(Boolean);
     const e = Array.isArray(raw.e) ? [int(raw.e[0], 0, 1e9) ?? 0, EVENTS.includes(raw.e[1]) ? raw.e[1] : ''] : [0, ''];
     return {
       n: int(raw.n, 0, 1e9) ?? 0, c: int(raw.c, 0, TICK_HZ * 600) ?? 0, ph: PHASES.includes(raw.ph) ? raw.ph : 'play',
-      sc, b, p, ctl, s: int(raw.s, 0, (1 << (N * 2)) - 1) ?? 0, e, g,
+      sc, b, p, h, ctl, s: int(raw.s, 0, (1 << (N * 2)) - 1) ?? 0, e, g,
     };
   } catch {
     return null;
@@ -650,7 +673,7 @@ export function mixSnap(a, b, u, max = 1) {
   const t = clamp(u, 0, Math.max(1, Number(max) || 1));
   const mix = (x, y) => x + (y - x) * t;
   // a jump (a kick-off puts everybody back) is not slid through
-  const jump = Math.abs(b.b[0] - a.b[0]) > 150 || Math.abs(b.b[1] - a.b[1]) > 150;
+  const jump = Math.abs(b.b[0] - a.b[0]) > 15 * SNAP_K || Math.abs(b.b[1] - a.b[1]) > 15 * SNAP_K;
   if (jump) return b;
   return { ...b, b: [mix(a.b[0], b.b[0]), mix(a.b[1], b.b[1]), b.b[2]], p: b.p.map((v, i) => mix(a.p[i], v)) };
 }

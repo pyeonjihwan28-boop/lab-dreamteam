@@ -168,6 +168,19 @@ await test('a tackle can win the ball; the same seed and inputs give the same ma
   assert.equal(play(), play());
 });
 
+await test('players do not flick round: nobody turns more than a little in one tick unless he kicks the ball', () => {
+  const st = createMatch({ home: team(85), away: team(85, '312'), seed: 99, ai: [true, true] });
+  let flips = 0, kicks = 0, lastEv = 0;
+  let prev = st.players.map((p) => [p.dx, p.dy]);
+  for (let t = 0; t < 2400; t++) {
+    step(st);
+    if (st.ev.n !== lastEv) { lastEv = st.ev.n; if (st.ev.k === 'pass' || st.ev.k === 'shot') kicks += 1; }
+    if (st.phase === 'play') st.players.forEach((p, i) => { if (p.dx * prev[i][0] + p.dy * prev[i][1] < 0.5) flips += 1; });
+    prev = st.players.map((p) => [p.dx, p.dy]);
+  }
+  assert.ok(flips <= kicks, `sharp turns ${flips}, kicks ${kicks}`);
+});
+
 await test('computer against computer: matches end, goals happen, the better team wins more', () => {
   let goals = 0, strong = 0, weak = 0;
   for (let seed = 1; seed <= 16; seed++) {
@@ -199,7 +212,10 @@ await test('the picture of a state: small, checked on arrival, mixed for the scr
   const s2 = { ...s, p: s.p.map((v) => v + 10), b: [s.b[0] + 10, s.b[1], s.b[2]] };
   const m = mixSnap(s, s2, 0.5);
   assert.equal(m.p[0], s.p[0] + 5);
-  assert.equal(mixSnap(s, { ...s2, b: [s.b[0] + 500, s.b[1], -1] }, 0.5).b[0], s.b[0] + 500, 'a jump is not slid through');
+  assert.equal(mixSnap(s, { ...s2, b: [s.b[0] + 5000, s.b[1], -1] }, 0.5).b[0], s.b[0] + 5000, 'a jump is not slid through');
+  assert.equal(s.h.length, N * 2);
+  assert.ok(s.h.every((v) => Number.isInteger(v) && v >= 0 && v < 180), 'where each player looks, in steps of 2 degrees');
+  assert.equal(readSnap({ ...s, h: s.h.slice(1) }), null);
   assert.equal(mixSnap(s, s2, 1.3).p[0], s.p[0] + 10, 'never past the later picture unless asked');
   assert.equal(mixSnap(s, s2, 1.3, 1.35).p[0], s.p[0] + 13, 'a late picture: the movement is carried on a little');
   const r = liveResult([team(85, '231', '가'), team(85, '231', '나')], [2, 1], [[0, 0, 12], [1, 3, 40], [0, -1, 88]], 1);
@@ -367,6 +383,21 @@ await test('a match over the line: full time gives both the same score; leaving 
   await timers.advance(LOST_MS + 1500, 50);
   assert.equal(s.host.end.reason, 'lost');
   assert.equal(s.guest.end.reason, 'lost');
+
+  // the other browser runs another version of the game: no match, and both are told why
+  timers = fakeTimers();
+  {
+    const [la, lb] = linkPair();
+    let hostEnd = null;
+    createSession({ role: 'host', link: la, team: team(), name: 'h', timers, onEnd: (r) => { hostEnd = r; } });
+    const got = [];
+    lb.onmessage = (t) => got.push(JSON.parse(t));
+    lb.send(JSON.stringify({ y: 'hi', v: 1, name: 'old', team: team() }));
+    await timers.advance(100);
+    assert.equal(hostEnd.reason, 'version');
+    assert.equal(hostEnd.started, false);
+    assert.ok(got.some((m) => m.y === 'ver'), 'the other side is told');
+  }
 
   // a match that never starts
   timers = fakeTimers();

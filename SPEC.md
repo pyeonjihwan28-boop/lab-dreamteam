@@ -848,6 +848,12 @@ the bonus penalty, `#st-pk-0/1/2` 왼쪽 / 가운데 / 오른쪽); every kick is
   The screen (`live.js`) is two SVG layers (the pitch, painted once; the players and the ball, painted every frame),
   shows each picture at the time its tick says (not when it arrived), runs 40 ms (host) / 70 ms (guest) behind the
   newest one and carries the movement on a little (`AHEAD`) when the next picture is late.
+- **Steady players** (the user's "선수 자체가 흔들리네", 2026-12-20): in `live-sim.js` a player turns at most `TURN` a
+  tick, looks the way he runs and, standing or strolling, at the ball, and stops within 0.45 m of his spot. A
+  picture carries positions in centimetres (`SNAP_K` 100) and each player's heading (`h`), which the screen eases
+  into instead of guessing it from the movement; the screen runs 60 ms (host) / 95 ms (guest) behind and carries a
+  late picture on by at most a fifth. `LIVE_VERSION` 2: two browsers on different versions do not start a match and
+  are told to reload.
 - **컴퓨터와 연습** (the user's "다른 플레이어가 없으면 컴퓨터랑 연습하기도 지원하게", 2026-12-20): the 온라인 대전 card has a
   second button (`#st-practice`), and 상대 찾기 offers it when nobody is there to play. `go('live', { practice: true,
   at })` runs the same match in this browser alone (`live-net.js createPractice`), the away side played by the

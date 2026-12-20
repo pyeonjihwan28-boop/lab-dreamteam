@@ -27,7 +27,8 @@
 
 import { createMatch, step, snapOf, readSnap, liveTeam, cleanLabel, TICK_HZ } from './live-sim.js';
 
-export const LIVE_VERSION = 1;
+/** The two browsers must speak the same version (2: positions in centimetres, headings in the picture). */
+export const LIVE_VERSION = 2;
 export const ICE_SERVERS = Object.freeze([Object.freeze({ urls: 'stun:stun.l.google.com:19302' })]);
 export const SDP_MAX = 12000;
 export const CALL_WAIT_MS = 25000;   // how long an invitation waits for its answer
@@ -298,7 +299,7 @@ function readInputMsg(i) {
  *   leave()                      "I am leaving": the other side is told, onEnd({ reason: 'quit' })
  *   destroy()                    ends without a result (the page goes away)
  * onEnd is called once: { started, reason: 'full' | 'left' (the other left) | 'lost' (the line broke) | 'quit' (I left)
- *   | 'nostart' (the match never began), me (0 | 1), teams, names, score [home, away], goals [[side, slot, minute]] }.
+ *   | 'nostart' (the match never began) | 'version' (the two games are not the same version), me (0 | 1), teams, names, score [home, away], goals [[side, slot, minute]] }.
  */
 export function createSession(o = {}) {
   const timers = o.timers || realTimers();
@@ -329,7 +330,7 @@ export function createSession(o = {}) {
     if (hiT) timers.clearInterval(hiT);
     const sc = score || (last ? last.sc : [0, 0]);
     const g = goals || (last ? last.g : []);
-    call(o.onEnd, { started, reason: started ? reason : (reason === 'quit' ? 'quit' : 'nostart'), me, teams, names, score: [sc[0] | 0, sc[1] | 0], goals: g });
+    call(o.onEnd, { started, reason: started ? reason : (reason === 'quit' || reason === 'version' ? reason : 'nostart'), me, teams, names, score: [sc[0] | 0, sc[1] | 0], goals: g });
     // the last words get a moment to leave before the channel closes
     timers.setTimeout(() => { try { link.close(); } catch { /* gone */ } }, 300);
   }
@@ -377,14 +378,19 @@ export function createSession(o = {}) {
     if (!isObj(m)) return;
     heard = timers.now();
     if (m.y === 'hi' && role === 'host' && !started) {
+      // an older or newer game on the other side would draw nonsense: say so instead of starting
+      if (m.v !== LIVE_VERSION) { tx({ y: 'ver', v: LIVE_VERSION }); finish('version'); return; }
       teams = [myTeam, liveTeam(m.team)];
       names = [myName, cleanLabel(m.name, 16) || '플레이어'];
       const seed = Number.isFinite(Number(o.seed)) ? Number(o.seed) : Math.floor(Math.random() * 2 ** 31);
       st = createMatch({ home: teams[0], away: teams[1], seed, seconds: o.seconds });
       len = st.len;
-      tx({ y: 'go', teams, names, len });
+      tx({ y: 'go', v: LIVE_VERSION, teams, names, len });
       begin();
+    } else if (m.y === 'ver' && !started) {
+      finish('version');
     } else if (m.y === 'go' && role === 'guest' && !started) {
+      if (m.v !== LIVE_VERSION) { finish('version'); return; }
       const t = Array.isArray(m.teams) ? m.teams : [];
       teams = [liveTeam(t[0]), liveTeam(t[1])];
       const nm = Array.isArray(m.names) ? m.names : [];

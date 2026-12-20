@@ -20415,7 +20415,8 @@ __def("./live-net.js", function () {
 
 const { createMatch, step, snapOf, readSnap, liveTeam, cleanLabel, TICK_HZ } = __req("./live-sim.js");
 
-const LIVE_VERSION = 1;
+/** The two browsers must speak the same version (2: positions in centimetres, headings in the picture). */
+const LIVE_VERSION = 2;
 const ICE_SERVERS = Object.freeze([Object.freeze({ urls: 'stun:stun.l.google.com:19302' })]);
 const SDP_MAX = 12000;
 const CALL_WAIT_MS = 25000;   // how long an invitation waits for its answer
@@ -20686,7 +20687,7 @@ function readInputMsg(i) {
  *   leave()                      "I am leaving": the other side is told, onEnd({ reason: 'quit' })
  *   destroy()                    ends without a result (the page goes away)
  * onEnd is called once: { started, reason: 'full' | 'left' (the other left) | 'lost' (the line broke) | 'quit' (I left)
- *   | 'nostart' (the match never began), me (0 | 1), teams, names, score [home, away], goals [[side, slot, minute]] }.
+ *   | 'nostart' (the match never began) | 'version' (the two games are not the same version), me (0 | 1), teams, names, score [home, away], goals [[side, slot, minute]] }.
  */
 function createSession(o = {}) {
   const timers = o.timers || realTimers();
@@ -20717,7 +20718,7 @@ function createSession(o = {}) {
     if (hiT) timers.clearInterval(hiT);
     const sc = score || (last ? last.sc : [0, 0]);
     const g = goals || (last ? last.g : []);
-    call(o.onEnd, { started, reason: started ? reason : (reason === 'quit' ? 'quit' : 'nostart'), me, teams, names, score: [sc[0] | 0, sc[1] | 0], goals: g });
+    call(o.onEnd, { started, reason: started ? reason : (reason === 'quit' || reason === 'version' ? reason : 'nostart'), me, teams, names, score: [sc[0] | 0, sc[1] | 0], goals: g });
     // the last words get a moment to leave before the channel closes
     timers.setTimeout(() => { try { link.close(); } catch { /* gone */ } }, 300);
   }
@@ -20765,14 +20766,19 @@ function createSession(o = {}) {
     if (!isObj(m)) return;
     heard = timers.now();
     if (m.y === 'hi' && role === 'host' && !started) {
+      // an older or newer game on the other side would draw nonsense: say so instead of starting
+      if (m.v !== LIVE_VERSION) { tx({ y: 'ver', v: LIVE_VERSION }); finish('version'); return; }
       teams = [myTeam, liveTeam(m.team)];
       names = [myName, cleanLabel(m.name, 16) || '플레이어'];
       const seed = Number.isFinite(Number(o.seed)) ? Number(o.seed) : Math.floor(Math.random() * 2 ** 31);
       st = createMatch({ home: teams[0], away: teams[1], seed, seconds: o.seconds });
       len = st.len;
-      tx({ y: 'go', teams, names, len });
+      tx({ y: 'go', v: LIVE_VERSION, teams, names, len });
       begin();
+    } else if (m.y === 'ver' && !started) {
+      finish('version');
     } else if (m.y === 'go' && role === 'guest' && !started) {
+      if (m.v !== LIVE_VERSION) { finish('version'); return; }
       const t = Array.isArray(m.teams) ? m.teams : [];
       teams = [liveTeam(t[0]), liveTeam(t[1])];
       const nm = Array.isArray(m.names) ? m.names : [];
@@ -20920,6 +20926,8 @@ const hasOwn = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 const isObj = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 const hyp = Math.hypot;
+/** The most a player turns in one tick (radians): half a turn takes a quarter of a second. */
+const TURN = 0.42;
 
 /** One line of at most `max` letters, without control or invisible characters (names come from the other browser). */
 function cleanLabel(x, max = 12) {
@@ -21275,8 +21283,9 @@ function movePlayers(st, inputs) {
         const t = targetOf(st, i, presser[p.side]);
         const dx = t.x - p.x, dy = t.y - p.y;
         const d = hyp(dx, dy);
-        if (d > 0.15) {
-          const v = Math.min(sp * t.run, d * 4);
+        // close enough is there: he does not shuffle about his spot
+        if (d > 0.45) {
+          const v = Math.min(sp * t.run, (d - 0.3) * 3.5);
           tvx = (dx / d) * v; tvy = (dy / d) * v;
         }
       }
@@ -21285,8 +21294,23 @@ function movePlayers(st, inputs) {
     p.vy += (tvy - p.vy) * 0.3;
     p.x = clamp(p.x + p.vx * DT, 0.6, FIELD.w - 0.6);
     p.y = clamp(p.y + p.vy * DT, 0.6, FIELD.h - 0.6);
+    // Where he looks: the way he runs; standing or strolling, at the ball. He turns at a limited rate, so a small
+    // change of mind does not flick him round (the user's "선수 자체가 흔들리네", 2026-12-20).
     const v = hyp(p.vx, p.vy);
-    if (v > 0.6) { p.dx = p.vx / v; p.dy = p.vy / v; }
+    let wx = 0, wy = 0;
+    if (v > 1.4 || (b.owner === i && v > 0.5)) { wx = p.vx / v; wy = p.vy / v; }
+    else if (b.owner !== i) {
+      const bd = hyp(b.x - p.x, b.y - p.y);
+      if (bd > 1.5) { wx = (b.x - p.x) / bd; wy = (b.y - p.y) / bd; }
+    }
+    if (wx || wy) {
+      const cur = Math.atan2(p.dy, p.dx);
+      let d = Math.atan2(wy, wx) - cur;
+      while (d > Math.PI) d -= 2 * Math.PI;
+      while (d < -Math.PI) d += 2 * Math.PI;
+      const a = cur + clamp(d, -TURN, TURN);
+      p.dx = Math.cos(a); p.dy = Math.sin(a);
+    }
   }
   // nobody stands inside somebody else
   for (let i = 0; i < st.players.length; i++) {
@@ -21476,24 +21500,27 @@ function minuteOf(clock, len = MATCH_TICKS) {
 
 /* ------------------------------------------------------------------ the picture of a state */
 
-const r1 = (v) => Math.round(v * 10);
+/** Positions in a picture are whole numbers of this many per metre (centimetres; tenths at first, which made slow players' steps look jagged). */
+const SNAP_K = 100;
+const r1 = (v) => Math.round(v * SNAP_K);
 
 /**
  * What the other browser needs to draw this moment, small enough to send many times a second:
  * { n (tick), c (clock), ph ('ready' | 'play' | 'goal' | 'over'), sc [home, away], b [x, y, owner] and
- *   p [x0, y0, x1, y1, ...] in tenths of a metre, ctl [home's player, away's player], s (who is stunned, a bit
- *   per player), e [event counter, event name], g (goals so far: [side, slot, minute] each) }.
+ *   p [x0, y0, x1, y1, ...] in 1 / SNAP_K metres, h [where each player looks, in steps of 2 degrees], ctl [home's
+ *   player, away's player], s (who is stunned, a bit per player), e [event counter, event name], g (goals so far: [side, slot, minute] each) }.
  */
 function snapOf(st) {
-  const p = [];
+  const p = [], h = [];
   let s = 0;
   for (let i = 0; i < st.players.length; i++) {
     p.push(r1(st.players[i].x), r1(st.players[i].y));
+    h.push((Math.round((Math.atan2(st.players[i].dy, st.players[i].dx) * 90) / Math.PI) + 180) % 180);
     if (st.players[i].stun > 0) s |= 1 << i;
   }
   return {
     n: st.tick, c: st.clock, ph: st.phase, sc: [st.score[0], st.score[1]], b: [r1(st.ball.x), r1(st.ball.y), st.ball.owner],
-    p, ctl: [st.ctl[0], st.ctl[1]], s, e: [st.ev.n, st.ev.k], g: st.goals.map((g) => [g.side, g.slot, g.minute]),
+    p, h, ctl: [st.ctl[0], st.ctl[1]], s, e: [st.ev.n, st.ev.k], g: st.goals.map((g) => [g.side, g.slot, g.minute]),
   };
 }
 
@@ -21505,18 +21532,20 @@ function readSnap(raw) {
   try {
     if (!isObj(raw) || !Array.isArray(raw.p) || raw.p.length !== N * 4 || !Array.isArray(raw.b) || raw.b.length !== 3) return null;
     const int = (v, lo, hi) => { const n = Math.round(Number(v)); return Number.isFinite(n) ? clamp(n, lo, hi) : null; };
-    const p = raw.p.map((v, i) => int(v, -50, (i % 2 ? FIELD.h : FIELD.w) * 10 + 50));
+    const p = raw.p.map((v, i) => int(v, -5 * SNAP_K, ((i % 2 ? FIELD.h : FIELD.w) + 5) * SNAP_K));
     if (p.some((v) => v === null)) return null;
-    const b = [int(raw.b[0], -60, FIELD.w * 10 + 60), int(raw.b[1], -60, FIELD.h * 10 + 60), int(raw.b[2], -1, N * 2 - 1)];
+    const b = [int(raw.b[0], -6 * SNAP_K, (FIELD.w + 6) * SNAP_K), int(raw.b[1], -6 * SNAP_K, (FIELD.h + 6) * SNAP_K), int(raw.b[2], -1, N * 2 - 1)];
     if (b.some((v) => v === null)) return null;
     const sc = Array.isArray(raw.sc) ? [int(raw.sc[0], 0, 99), int(raw.sc[1], 0, 99)] : [0, 0];
     const ctl = Array.isArray(raw.ctl) ? [int(raw.ctl[0], 0, N - 1), int(raw.ctl[1], N, N * 2 - 1)] : [0, N];
     if (sc.some((v) => v === null) || ctl.some((v) => v === null)) return null;
+    const h = Array.isArray(raw.h) && raw.h.length === N * 2 ? raw.h.map((v) => int(v, 0, 179)) : null;
+    if (!h || h.some((v) => v === null)) return null;
     const g = (Array.isArray(raw.g) ? raw.g : []).slice(0, 99).map((x) => (Array.isArray(x) ? [x[0] === 1 ? 1 : 0, int(x[1], -1, N - 1) ?? -1, int(x[2], 1, 90) ?? 1] : null)).filter(Boolean);
     const e = Array.isArray(raw.e) ? [int(raw.e[0], 0, 1e9) ?? 0, EVENTS.includes(raw.e[1]) ? raw.e[1] : ''] : [0, ''];
     return {
       n: int(raw.n, 0, 1e9) ?? 0, c: int(raw.c, 0, TICK_HZ * 600) ?? 0, ph: PHASES.includes(raw.ph) ? raw.ph : 'play',
-      sc, b, p, ctl, s: int(raw.s, 0, (1 << (N * 2)) - 1) ?? 0, e, g,
+      sc, b, p, h, ctl, s: int(raw.s, 0, (1 << (N * 2)) - 1) ?? 0, e, g,
     };
   } catch {
     return null;
@@ -21533,7 +21562,7 @@ function mixSnap(a, b, u, max = 1) {
   const t = clamp(u, 0, Math.max(1, Number(max) || 1));
   const mix = (x, y) => x + (y - x) * t;
   // a jump (a kick-off puts everybody back) is not slid through
-  const jump = Math.abs(b.b[0] - a.b[0]) > 150 || Math.abs(b.b[1] - a.b[1]) > 150;
+  const jump = Math.abs(b.b[0] - a.b[0]) > 15 * SNAP_K || Math.abs(b.b[1] - a.b[1]) > 15 * SNAP_K;
   if (jump) return b;
   return { ...b, b: [mix(a.b[0], b.b[0]), mix(a.b[1], b.b[1]), b.b[2]], p: b.p.map((v, i) => mix(a.p[i], v)) };
 }
@@ -21559,7 +21588,7 @@ function liveResult(teams, score, goals, me) {
   return { gf: n(sc[side]), ga: n(sc[1 - side]), scorers };
 }
 
-return { FIELD, TICK_HZ, MATCH_SECONDS, MATCH_TICKS, N, cleanLabel, liveTeam, createMatch, step, minuteOf, snapOf, readSnap, mixSnap, liveResult };
+return { FIELD, TICK_HZ, MATCH_SECONDS, MATCH_TICKS, N, cleanLabel, liveTeam, createMatch, step, minuteOf, SNAP_K, snapOf, readSnap, mixSnap, liveResult };
 });
 
 // ---- ./hub.js ----
@@ -22410,7 +22439,7 @@ __def("./version.js", function () {
 'use strict';
 // version.js - written by tools/stamp-version.mjs; do not edit by hand. The version of the files in game/
 // (update.js compares it with version.json on the server).
-const VERSION = 'd00872926e4d';
+const VERSION = '13434217881e';
 
 return { VERSION };
 });
@@ -22598,14 +22627,16 @@ const { icon } = __req("./art.js");
 const { playerSVG, trimOf } = __req("./highlight.js");
 const { onDuelLine, sendDuelLine } = __req("./hub.js");
 const { createCalls, createSession, createPractice } = __req("./live-net.js");
-const { FIELD, N, TICK_HZ, mixSnap, minuteOf, liveResult, cleanLabel } = __req("./live-sim.js");
+const { FIELD, N, TICK_HZ, SNAP_K, mixSnap, minuteOf, liveResult, cleanLabel } = __req("./live-sim.js");
 
 const ic = (name, size = 20) => icon(name, { size });
 const KITS = ['#ffffff', '#ff5a36'];
 const VIEW = { x: -5, y: -3, w: 115, h: 74 };
 const SPRITE = 0.85;                // the highlight's player drawing, at this size on the whole pitch
-const DELAY = { host: 40, guest: 70 };    // how far behind the newest picture the screen runs (ms; 45 and 120 at first)
-const AHEAD = 1.35;                     // a late picture: the movement is carried on this far past the newest one
+// How far behind the newest picture the screen runs (ms). Far enough that the next picture is nearly always there:
+// a screen that has to guess ahead and is then put right makes the players tremble (40 / 70 did, 2026-12-20).
+const DELAY = { host: 60, guest: 95 };
+const AHEAD = 1.2;                      // a late picture: the movement is carried on this far past the newest one
 
 let calls = null;
 
@@ -22968,16 +22999,14 @@ class LiveScreen {
   paint(s) {
     const prev = this.prev;
     for (let i = 0; i < N * 2; i++) {
-      const x = s.p[i * 2] / 10, y = s.p[i * 2 + 1] / 10;
+      const x = s.p[i * 2] / SNAP_K, y = s.p[i * 2 + 1] / SNAP_K;
+      // where he looks comes from the match itself (the sprite is drawn facing up); the screen only eases into it
+      const want = s.h[i] * 2 - 180 + 90;
       if (prev) {
-        const dx = x - prev.p[i * 2] / 10, dy = y - prev.p[i * 2 + 1] / 10;
-        if (Math.hypot(dx, dy) > 0.03) {
-          const want = (Math.atan2(dy, dx) * 180) / Math.PI + 90;
-          const d = ((((want - this.ang[i]) % 360) + 540) % 360) - 180;
-          this.ang[i] += d * 0.25;
-        }
+        const d = ((((want - this.ang[i]) % 360) + 540) % 360) - 180;
+        this.ang[i] += d * 0.4;
       } else {
-        this.ang[i] = i < N ? 90 : -90;
+        this.ang[i] = want;
       }
       const g = this.nodes[i];
       if (g) {
@@ -22987,12 +23016,12 @@ class LiveScreen {
         if (g._stun !== stun) { g._stun = stun; g.classList.toggle('is-stun', !!stun); }
       }
     }
-    const bx = s.b[0] / 10, by = s.b[1] / 10;
+    const bx = s.b[0] / SNAP_K, by = s.b[1] / SNAP_K;
     this.ballEl.setAttribute('transform', `translate(${bx.toFixed(2)} ${by.toFixed(2)})`);
     this.ballSh.setAttribute('cx', (bx + 0.3).toFixed(2));
     this.ballSh.setAttribute('cy', (by + 0.45).toFixed(2));
     const c = s.ctl[this.me];
-    const cx = s.p[c * 2] / 10, cy = s.p[c * 2 + 1] / 10;
+    const cx = s.p[c * 2] / SNAP_K, cy = s.p[c * 2 + 1] / SNAP_K;
     this.ring.setAttribute('cx', cx.toFixed(2));
     this.ring.setAttribute('cy', cy.toFixed(2));
     this.ring.setAttribute('opacity', s.ph === 'over' ? '0' : '.95');
@@ -23058,7 +23087,8 @@ class LiveScreen {
       return;
     }
     if (!r.started || !this.started) {
-      if (r.reason !== 'quit') app.toast('경기를 시작하지 못했어요. 상대와 연결이 끊겼어요', { kind: 'bad' });
+      if (r.reason === 'version') app.toast('두 기기의 게임 버전이 달라요. 두 기기 모두 새로 고침한 뒤 다시 해 주세요', { kind: 'bad' });
+      else if (r.reason !== 'quit') app.toast('경기를 시작하지 못했어요. 상대와 연결이 끊겼어요', { kind: 'bad' });
       this.later(() => { if (this.root.isConnected) app.go('stadium', { tab: 'online' }); }, 50);
       return;
     }
