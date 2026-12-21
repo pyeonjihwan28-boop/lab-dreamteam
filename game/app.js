@@ -223,69 +223,6 @@ const SFX = {
     tone(155, t + 0.14, 0.13, { type: 'square', vol: 0.2 });
   },
 };
-/**
- * The crowd of a hand-played match (the user's "응원 효과음도(골대 가까이 하면 관중 소리 커지게)", 2026-12-21): a murmur of
- * many voices made of filtered noise, one voice that runs for as long as it is asked for. live.js calls crowd(level)
- * again and again with level 0..1 (how near the ball is to a goal; 1 at a goal) and crowd(0) when the match is over
- * or left. Louder and brighter with the level; silent with the sound switched off. Our own synthesis, no recording.
- */
-let crowdV = null;
-function crowd(level) {
-  try {
-    const lv = Math.max(0, Math.min(1, Number(level) || 0));
-    const on = lv > 0 && save?.settings?.sound !== false;
-    if (!on) {
-      const v = crowdV;
-      if (!v) return;
-      crowdV = null;
-      const t = actx.currentTime;
-      v.g.gain.cancelScheduledValues(t);
-      v.g.gain.setTargetAtTime(0.0001, t, 0.2);
-      setTimeout(() => { try { v.src.stop(); v.lfo.stop(); } catch (e) { /* stopped */ } }, 1500);
-      return;
-    }
-    if (!actx || !master || !noiseBuf || actx.state !== 'running') return;
-    if (!crowdV) {
-      // four seconds of soft noise of its own (the short buffer of the other voices would be heard going round)
-      const len = Math.floor(actx.sampleRate * 4);
-      const buf = actx.createBuffer(1, len, actx.sampleRate);
-      const ch = buf.getChannelData(0);
-      let last = 0;
-      for (let i = 0; i < len; i++) { last = (last + 0.04 * (Math.random() * 2 - 1)) / 1.04; ch[i] = last * 14; }
-      const drift = ch[len - 1] - ch[0];
-      for (let i = 0; i < len; i++) ch[i] -= (drift * i) / len;   // its end meets its start: no tick at the turn
-      const src = actx.createBufferSource();
-      src.buffer = buf;
-      src.loop = true;
-      const lo = actx.createBiquadFilter();
-      lo.type = 'bandpass'; lo.frequency.value = 620; lo.Q.value = 0.55;
-      const hi = actx.createBiquadFilter();
-      hi.type = 'bandpass'; hi.frequency.value = 1900; hi.Q.value = 0.9;
-      const hiG = actx.createGain();
-      hiG.gain.value = 0.2;
-      const g = actx.createGain();
-      g.gain.value = 0.0001;
-      // many voices rise and fall together: the level breathes slowly
-      const lfo = actx.createOscillator();
-      lfo.frequency.value = 0.31;
-      const lfoG = actx.createGain();
-      lfoG.gain.value = 0;
-      src.connect(lo); lo.connect(g);
-      src.connect(hi); hi.connect(hiG); hiG.connect(g);
-      lfo.connect(lfoG); lfoG.connect(g.gain);
-      g.connect(master);
-      src.start();
-      lfo.start();
-      crowdV = { src, lfo, lfoG, hiG, g };
-    }
-    const t = actx.currentTime;
-    const vol = 0.07 + 0.5 * lv * lv + 0.12 * lv;
-    crowdV.g.gain.setTargetAtTime(vol, t, 0.35);
-    crowdV.lfoG.gain.setTargetAtTime(vol * 0.22, t, 0.35);
-    crowdV.hiG.gain.setTargetAtTime(0.2 + 0.75 * lv, t, 0.35);
-  } catch (err) { crowdV = null; }
-}
-
 // UI sounds the user asked for on 2026-12-18 ("사운드도"): hover / press / pay / open / toggle (ui-sound.js).
 Object.assign(SFX, uiVoices(tone, noise));
 
@@ -1282,7 +1219,6 @@ const app = {
   confirm: confirmDialog,
   toast,
   sfx,
-  crowd,
   get reducedMotion() { return !!(rmq && rmq.matches); },
   // 빠른 공개 was a setting until 2026-12-20 (the user's "빠른 공개 없애"): no player can switch reveals off any more, and
   // save.settings.fast is not read. The play-through tests still skip the waits, with this key in localStorage.
