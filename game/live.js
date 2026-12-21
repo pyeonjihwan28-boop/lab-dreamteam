@@ -251,6 +251,10 @@ const KEY_B = ['KeyK', 'KeyX'];
 /** 드리블 (2026-12-20): Shift, or L / C. */
 const KEY_C = ['ShiftLeft', 'ShiftRight', 'KeyL', 'KeyC'];
 /** Space held this long with the ball is a shot; let go sooner it is a pass (ms). */
+/** The keys shown above the pitch as they are pressed (the user's "스페이스나 shift누르면 뜨게위에 표시", 2026-12-21). */
+const SHIFT_KEYS = ['ShiftLeft', 'ShiftRight'];
+/** How long a key's tag stays after the key is let go (ms). */
+export const KEY_SIG_MS = 900;
 export const HOLD_MS = 220;
 /** The shot gauge is full after this long (ms); the shot then goes by itself. Its power grows from HOLD_MS on. */
 export const CHARGE_MS = 900;
@@ -442,6 +446,7 @@ class LiveScreen {
           <div class="lv-gauge is-shot" id="lv-gauge-shot"><i><b id="lv-g-shot"></b><u></u></i></div>
           <div class="lv-gauge is-drb" id="lv-gauge-drb"><i><b id="lv-g-drb"></b></i></div>
         </div>
+        <div class="lv-keysig" id="lv-keysig" aria-hidden="true"><span class="lv-kcap" id="lv-kcap-space" hidden><kbd>스페이스</kbd><b></b></span><span class="lv-kcap" id="lv-kcap-shift" hidden><kbd>Shift</kbd><b>드리블</b></span></div>
         <p class="lv-banner" id="lv-banner">${this.practice ? '준비' : '상대와 연결하는 중이에요'}</p>
         <div class="lv-end" id="lv-end" hidden><p class="lv-end-text" id="lv-end-text" role="status"></p><div class="lv-end-btns">${this.friendly ? '' : '<button type="button" class="btn btn-primary" data-act="again">다시 연습</button>'}<button type="button" class="btn ${this.friendly ? 'btn-primary' : 'btn-ghost'}" data-act="back">${this.friendly ? '친구 목록으로' : '온라인 대전으로'}</button></div></div>
       </div>
@@ -482,10 +487,11 @@ class LiveScreen {
       if (t && t.closest && t.closest('input, textarea, select, dialog')) return;
       const down = e.type === 'keydown';
       if (KEY_DIR[e.code]) { if (down) this.keys.add(e.code); else this.keys.delete(e.code); e.preventDefault(); this.push(); return; }
-      if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) this.space(down); return; }
+      if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) { this.keySig('space', down); this.space(down); } return; }
       if (KEY_B.includes(e.code)) { e.preventDefault(); if (down && !e.repeat) this.chargeStart(true); else if (!down) this.chargeEnd(); return; }
       // M: my microphone on and off (a match between two people)
       if (e.code === 'KeyM') { if (down && !e.repeat && this.voice) { e.preventDefault(); this.toggleMic(); } return; }
+      if (SHIFT_KEYS.includes(e.code) && !e.repeat) this.keySig('shift', down);
       if (!down || e.repeat) { if (KEY_A.includes(e.code) || KEY_C.includes(e.code)) e.preventDefault(); return; }
       if (KEY_A.includes(e.code)) { this.press.a += 1; e.preventDefault(); this.push(); }
       else if (KEY_C.includes(e.code)) { this.press.c += 1; e.preventDefault(); this.push(); }
@@ -550,6 +556,38 @@ class LiveScreen {
     if (!this.spaceDown) return;
     this.spaceDown = false;
     this.chargeEnd();
+  }
+
+  /**
+   * The key tag above the pitch: 스페이스 with what it does now (패스, 길게 누르면 슛 / 슛 모으는 중 / 태클) and Shift
+   * with 드리블. Up while the key is down, and for KEY_SIG_MS after.
+   */
+  keySig(kind, down) {
+    const el = this.$(`#lv-kcap-${kind}`);
+    if (!el) return;
+    const lab = el.querySelector('b');
+    this.sig = this.sig || { t: {}, hold: 0, at: 0, mine: false };
+    clearTimeout(this.sig.t[kind]);
+    if (down) {
+      if (kind === 'space') {
+        const head = this.snaps.length ? this.snaps[this.snaps.length - 1].s : null;
+        this.sig.mine = !!head && head.b[2] === head.ctl[this.me];
+        this.sig.at = this.clock();
+        lab.textContent = this.sig.mine ? '패스 · 길게 누르면 슛' : '태클';
+        clearTimeout(this.sig.hold);
+        if (this.sig.mine) this.sig.hold = setTimeout(() => { if (this.spaceDown && el.isConnected) lab.textContent = '슛 모으는 중'; }, HOLD_MS);
+      }
+      el.hidden = false;
+      el.classList.add('is-down');
+      return;
+    }
+    if (el.hidden) return;
+    if (kind === 'space') {
+      clearTimeout(this.sig.hold);
+      if (this.sig.mine) lab.textContent = this.clock() - this.sig.at >= HOLD_MS ? '슛' : '패스';
+    }
+    el.classList.remove('is-down');
+    this.sig.t[kind] = setTimeout(() => { el.hidden = true; }, KEY_SIG_MS);
   }
 
   clock() { return this.win.performance && typeof this.win.performance.now === 'function' ? this.win.performance.now() : Date.now(); }

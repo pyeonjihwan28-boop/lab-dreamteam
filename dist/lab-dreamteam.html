@@ -5793,6 +5793,22 @@ small.st-half { margin-left: 6px; padding: 1px 7px; border: 1px solid currentCol
 .st-hl[hidden] { display: none; }
 .st-hl .hl { max-width: min(1040px, max(320px, calc((100vh - 190px) * 108 / 84))); }
 
+/* 상대 고르기 (stadium.js chooseRival): the accounts in the game right now, for the 온라인 대전 */
+.st-rvs { display: grid; gap: 12px; }
+.st-rvs-lead { margin: 0; color: var(--ink); font: 400 15px/1.5 var(--f-body); }
+.st-rvs-list { display: grid; gap: 8px; max-height: min(52vh, 420px); overflow-y: auto; padding: 2px; scrollbar-width: thin; scrollbar-color: #343434 transparent; }
+.st-rv {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; padding: 8px 16px;
+  border: 1px solid var(--line); border-radius: 10px; background: var(--panel-2); color: var(--paper);
+  font: 400 14px/1.3 var(--f-body); text-align: left; cursor: pointer;
+}
+.st-rv b { min-width: 0; overflow: hidden; font: 800 16px/1.3 var(--f-body); text-overflow: ellipsis; white-space: nowrap; }
+.st-rv span { flex: none; max-width: 60%; color: var(--muted); text-align: right; }
+.st-rv i { font-style: normal; color: var(--paper); font-size: 16px; }
+.st-rv:hover { border-color: var(--green); }
+.st-rv:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+.st-rv.is-any { border-style: dashed; }
+
 
 /* ---- lobby.css ---- */
 /* lobby.css - the main screen as a game lobby (lobby.js; SPEC 4.6b). Classes are prefixed lob-.
@@ -7626,6 +7642,17 @@ dialog.trd-dlg.is-pick { height: min(760px, calc(100% - 32px)); }
   pointer-events: none;
 }
 .lv-banner[hidden] { display: none; }
+/* the keys as they are pressed (live.js keySig): top centre of the pitch */
+.lv-keysig { position: absolute; left: 50%; top: 8px; z-index: 4; transform: translateX(-50%); display: flex; gap: 8px; pointer-events: none; }
+.lv-kcap {
+  display: inline-flex; align-items: center; gap: 8px; padding: 5px 14px 5px 6px; border-radius: 9999px;
+  background: rgba(18, 18, 18, .86); color: #fff; font: 800 14px/1.2 var(--f-body); white-space: nowrap; opacity: .8;
+}
+.lv-kcap[hidden] { display: none; }
+.lv-kcap kbd { padding: 4px 10px; border-radius: 6px; background: #fff; color: #121212; font: 900 13px/1.2 var(--f-body); box-shadow: 0 2px 0 #9a9a9a; }
+.lv-kcap.is-down { opacity: 1; }
+.lv-kcap.is-down kbd { background: var(--green, #1ed760); box-shadow: none; transform: translateY(2px); }
+@media (max-width: 560px) { .lv-kcap { font-size: 13px; padding: 4px 10px 4px 5px; } }
 /* a word for what just happened: bottom centre of the pitch, for a moment */
 .lv-pop {
   position: absolute;
@@ -18408,7 +18435,8 @@ const DUEL_NEAR = 5;
  * The rival of an 온라인 대전: one of the DUEL_NEAR accounts of `pool` (other accounts' profiles) whose 베스트 XI is
  * nearest to `myPower`, drawn by rng. { uid, name, xi, power } or null when no account has a 베스트 XI that plays.
  */
-function duelRival(pool, myPower, rng = Math.random) {
+/** The accounts of `pool` that can be an 온라인 대전's rival, nearest 경기력 first: [{ uid, name, xi, power }]. */
+function duelRivals(pool, myPower) {
   const mine = Number(myPower) || 0;
   const seen = new Set();
   const cands = [];
@@ -18419,12 +18447,18 @@ function duelRival(pool, myPower, rng = Math.random) {
     seen.add(p.uid);
     cands.push({ p, power: x.power });
   }
-  if (!cands.length) return null;
   cands.sort((a, b) => (Math.abs(a.power - mine) - Math.abs(b.power - mine)) || (a.p.uid < b.p.uid ? -1 : a.p.uid > b.p.uid ? 1 : 0));
-  const near = cands.slice(0, DUEL_NEAR);
-  const pick = near[Math.min(near.length - 1, Math.floor(rand(rng) * near.length))];
-  const name = L.cleanName(pick.p.name) || (typeof pick.p.code === 'string' && /^[A-Z2-9]{1,12}$/.test(pick.p.code) ? `플레이어 ${pick.p.code}` : '플레이어');
-  return { uid: pick.p.uid, name, xi: pick.p.xi, power: pick.power };
+  return cands.map((c) => ({
+    uid: c.p.uid,
+    name: L.cleanName(c.p.name) || (typeof c.p.code === 'string' && /^[A-Z2-9]{1,12}$/.test(c.p.code) ? `플레이어 ${c.p.code}` : '플레이어'),
+    xi: c.p.xi,
+    power: c.power,
+  }));
+}
+function duelRival(pool, myPower, rng = Math.random) {
+  const near = duelRivals(pool, myPower).slice(0, DUEL_NEAR);
+  if (!near.length) return null;
+  return near[Math.min(near.length - 1, Math.floor(rand(rng) * near.length))];
 }
 
 /** What an 온라인 대전 gives the team that plays it: { coins, trophies, lose } (half for the 베스트 XI). */
@@ -18854,7 +18888,7 @@ function matchShareText(res) {
   }
 }
 
-return { relegationLine, leagueInfo, finishedTeams, BESTXI_AT, halfPrize, bestXITeam, entryTeams, openTeam, openTeamCount, teamPower, currentSpecial, countdownText, feeOf, stadiumList, specialNow, playStadium, trialMatch, PK_ROUNDS, PK_MAX, shootout, pendingMatch, shootoutKick, autoShootout, packWaitText, addWinPack, packSlots, openWinPack, cupOffers, cupRun, cupList, refreshCup, startCup, playCupRound, xiTeam, playFriendly, REC_WIN, CUP_REC_WIN, winOdds, recOvr, cupOdds, cupRec, duelRival, duelOffer, playDuel, liveDuelTeam, practiceTeam, startLiveDuel, liveDuelPending, finishLiveDuel, forfeitLiveDuel, onlineSeats, ONLINE_ME, onlineRun, onlineOffer, startOnline, playOnlineRound, leagueSummary, matchShareText };
+return { relegationLine, leagueInfo, finishedTeams, BESTXI_AT, halfPrize, bestXITeam, entryTeams, openTeam, openTeamCount, teamPower, currentSpecial, countdownText, feeOf, stadiumList, specialNow, playStadium, trialMatch, PK_ROUNDS, PK_MAX, shootout, pendingMatch, shootoutKick, autoShootout, packWaitText, addWinPack, packSlots, openWinPack, cupOffers, cupRun, cupList, refreshCup, startCup, playCupRound, xiTeam, playFriendly, REC_WIN, CUP_REC_WIN, winOdds, recOvr, cupOdds, cupRec, duelRivals, duelRival, duelOffer, playDuel, liveDuelTeam, practiceTeam, startLiveDuel, liveDuelPending, finishLiveDuel, forfeitLiveDuel, onlineSeats, ONLINE_ME, onlineRun, onlineOffer, startOnline, playOnlineRound, leagueSummary, matchShareText };
 });
 
 // ---- ./sim.js ----
@@ -23864,7 +23898,7 @@ __def("./version.js", function () {
 'use strict';
 // version.js - written by tools/stamp-version.mjs; do not edit by hand. The version of the files in game/
 // (update.js compares it with version.json on the server).
-const VERSION = '532a6539e6c9';
+const VERSION = '1a741f9e0276';
 
 return { VERSION };
 });
@@ -25281,6 +25315,10 @@ const KEY_B = ['KeyK', 'KeyX'];
 /** 드리블 (2026-12-20): Shift, or L / C. */
 const KEY_C = ['ShiftLeft', 'ShiftRight', 'KeyL', 'KeyC'];
 /** Space held this long with the ball is a shot; let go sooner it is a pass (ms). */
+/** The keys shown above the pitch as they are pressed (the user's "스페이스나 shift누르면 뜨게위에 표시", 2026-12-21). */
+const SHIFT_KEYS = ['ShiftLeft', 'ShiftRight'];
+/** How long a key's tag stays after the key is let go (ms). */
+const KEY_SIG_MS = 900;
 const HOLD_MS = 220;
 /** The shot gauge is full after this long (ms); the shot then goes by itself. Its power grows from HOLD_MS on. */
 const CHARGE_MS = 900;
@@ -25472,6 +25510,7 @@ class LiveScreen {
           <div class="lv-gauge is-shot" id="lv-gauge-shot"><i><b id="lv-g-shot"></b><u></u></i></div>
           <div class="lv-gauge is-drb" id="lv-gauge-drb"><i><b id="lv-g-drb"></b></i></div>
         </div>
+        <div class="lv-keysig" id="lv-keysig" aria-hidden="true"><span class="lv-kcap" id="lv-kcap-space" hidden><kbd>스페이스</kbd><b></b></span><span class="lv-kcap" id="lv-kcap-shift" hidden><kbd>Shift</kbd><b>드리블</b></span></div>
         <p class="lv-banner" id="lv-banner">${this.practice ? '준비' : '상대와 연결하는 중이에요'}</p>
         <div class="lv-end" id="lv-end" hidden><p class="lv-end-text" id="lv-end-text" role="status"></p><div class="lv-end-btns">${this.friendly ? '' : '<button type="button" class="btn btn-primary" data-act="again">다시 연습</button>'}<button type="button" class="btn ${this.friendly ? 'btn-primary' : 'btn-ghost'}" data-act="back">${this.friendly ? '친구 목록으로' : '온라인 대전으로'}</button></div></div>
       </div>
@@ -25512,10 +25551,11 @@ class LiveScreen {
       if (t && t.closest && t.closest('input, textarea, select, dialog')) return;
       const down = e.type === 'keydown';
       if (KEY_DIR[e.code]) { if (down) this.keys.add(e.code); else this.keys.delete(e.code); e.preventDefault(); this.push(); return; }
-      if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) this.space(down); return; }
+      if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) { this.keySig('space', down); this.space(down); } return; }
       if (KEY_B.includes(e.code)) { e.preventDefault(); if (down && !e.repeat) this.chargeStart(true); else if (!down) this.chargeEnd(); return; }
       // M: my microphone on and off (a match between two people)
       if (e.code === 'KeyM') { if (down && !e.repeat && this.voice) { e.preventDefault(); this.toggleMic(); } return; }
+      if (SHIFT_KEYS.includes(e.code) && !e.repeat) this.keySig('shift', down);
       if (!down || e.repeat) { if (KEY_A.includes(e.code) || KEY_C.includes(e.code)) e.preventDefault(); return; }
       if (KEY_A.includes(e.code)) { this.press.a += 1; e.preventDefault(); this.push(); }
       else if (KEY_C.includes(e.code)) { this.press.c += 1; e.preventDefault(); this.push(); }
@@ -25580,6 +25620,38 @@ class LiveScreen {
     if (!this.spaceDown) return;
     this.spaceDown = false;
     this.chargeEnd();
+  }
+
+  /**
+   * The key tag above the pitch: 스페이스 with what it does now (패스, 길게 누르면 슛 / 슛 모으는 중 / 태클) and Shift
+   * with 드리블. Up while the key is down, and for KEY_SIG_MS after.
+   */
+  keySig(kind, down) {
+    const el = this.$(`#lv-kcap-${kind}`);
+    if (!el) return;
+    const lab = el.querySelector('b');
+    this.sig = this.sig || { t: {}, hold: 0, at: 0, mine: false };
+    clearTimeout(this.sig.t[kind]);
+    if (down) {
+      if (kind === 'space') {
+        const head = this.snaps.length ? this.snaps[this.snaps.length - 1].s : null;
+        this.sig.mine = !!head && head.b[2] === head.ctl[this.me];
+        this.sig.at = this.clock();
+        lab.textContent = this.sig.mine ? '패스 · 길게 누르면 슛' : '태클';
+        clearTimeout(this.sig.hold);
+        if (this.sig.mine) this.sig.hold = setTimeout(() => { if (this.spaceDown && el.isConnected) lab.textContent = '슛 모으는 중'; }, HOLD_MS);
+      }
+      el.hidden = false;
+      el.classList.add('is-down');
+      return;
+    }
+    if (el.hidden) return;
+    if (kind === 'space') {
+      clearTimeout(this.sig.hold);
+      if (this.sig.mine) lab.textContent = this.clock() - this.sig.at >= HOLD_MS ? '슛' : '패스';
+    }
+    el.classList.remove('is-down');
+    this.sig.t[kind] = setTimeout(() => { el.hidden = true; }, KEY_SIG_MS);
   }
 
   clock() { return this.win.performance && typeof this.win.performance.now === 'function' ? this.win.performance.now() : Date.now(); }
@@ -26056,7 +26128,7 @@ function resetLive() {
   if (screen) { try { screen.destroy(); } catch (err) { /* ignore */ } screen = null; }
 }
 
-return { linkFailText, startLive, inviteDuel, pitchSVG, HOLD_MS, CHARGE_MS, liveView, resetLive };
+return { linkFailText, startLive, inviteDuel, pitchSVG, KEY_SIG_MS, HOLD_MS, CHARGE_MS, liveView, resetLive };
 });
 
 // ---- ./highlight.js ----
@@ -34275,6 +34347,9 @@ function onPrizesHTML(prizes, won = -1) {
     </li>`).join('')}</ol>`;
 }
 
+/** How many accounts the 대전's 상대 고르기 lists at most (the nearest by 경기력). */
+const RIVALS_SHOWN = 12;
+
 /** 온라인 대전: one match against another account's 베스트 XI. offer = G.duelOffer(half); `loading` = a rival is being looked for. */
 function duelHTML(offer, hasTeam, half, loading, canPractice) {
   let go;
@@ -34783,8 +34858,14 @@ class Screen {
       // only accounts that are in the game right now (the user's "진짜 상대도 나도 온라인 일때만 되게", 2026-12-20):
       // a profile written in the last minutes (profile.onlineState). I am online by reading the store at all.
       const online = pool.filter((p) => onlineState(p, Date.now()).online);
-      const rival = G.duelRival(online, cur.power, Math.random);
+      // several are in the game: the player says whom (the user's "접속자수 여러명이면 선택하게", 2026-12-21)
+      const here = G.duelRivals(online, cur.power);
       if (!this.res) this.draw();
+      let rival = here.length ? here[0] : null;
+      if (here.length >= 2) {
+        rival = await this.chooseRival(here, cur.power);
+        if (!rival || !this.root.isConnected || this.dead) return;
+      }
       if (!rival) {
         // nobody to play: a 연습 against the computer instead (the user's "다른 플레이어가 없으면 컴퓨터랑 연습하기도 지원하게")
         const go = await app.confirm({
@@ -34822,6 +34903,31 @@ class Screen {
     } finally {
       this.busy = false;
     }
+  }
+
+  /** The accounts in the game right now, to pick the 대전's rival from; 아무나 draws one of the nearest. null = closed. */
+  async chooseRival(list, myPower) {
+    const app = this.app;
+    const shown = list.slice(0, RIVALS_SHOWN);
+    const body = document.createElement('div');
+    body.className = 'st-rvs';
+    body.innerHTML = `<p class="st-rvs-lead">지금 접속 중인 상대가 ${fmt(list.length)}명이에요. 대전할 상대를 골라요. 내 팀 경기력은 ${fmt(myPower)}이에요.</p>
+      <div class="st-rvs-list" role="group" aria-label="접속 중인 상대">
+        <button type="button" class="st-rv is-any" data-rv="any"><b>아무나</b><span>경기력이 비슷한 상대 가운데에서 골라 줘요</span></button>
+        ${shown.map((r, i) => `<button type="button" class="st-rv" data-rv="${i}"><b>${esc(r.name)}</b><span>경기력 <i class="num">${fmt(r.power)}</i></span></button>`).join('')}
+      </div>`;
+    let chosen = null;
+    const p = app.dialog({ title: '상대 고르기', en: 'RIVAL', body, actions: [{ label: '취소', kind: 'ghost', value: null }] });
+    body.addEventListener('click', (ev) => {
+      const b = ev.target instanceof Element ? ev.target.closest('.st-rv[data-rv]') : null;
+      if (!b || chosen) return;
+      chosen = b.dataset.rv === 'any' ? G.duelRival(list, myPower, Math.random) : shown[Number(b.dataset.rv)] || null;
+      this.sfx('click');
+      if (p && typeof p.close === 'function') p.close('picked');
+      else { const d = body.closest('dialog'); if (d) d.close(); }
+    });
+    await p;
+    return chosen;
   }
 
   /** 연습: the hand-played match against the computer (live.js). Nothing is counted or used up. */

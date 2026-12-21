@@ -1406,6 +1406,14 @@ restate them differently here), DEC-0011 and DEC-0015; this section says how the
   shown escaped. The talk is kept only while the page is open (`LAB_LOG_MAX` lines). It is not a language model
   and says so when asked. 공지 `n-20261221-lab` tells of it (the user's "이메일 공지로 업데이트 (랩 AI) 한것도 보내"), with
   a "랩에게 물어보기" button (`act: 'lab'`).
+- **The keys show above the pitch** (the user's "경기에서 스페이스나 shift누르면 뜨게위에 표시", 2026-12-21): in the
+  hand-played match a tag at the top centre of the pitch (`#lv-keysig`, live.js `keySig`) shows 스페이스 with what
+  it does now ("패스 · 길게 누르면 슛", then "슛 모으는 중" from `HOLD_MS` on, "태클" without the ball; let go: "패스" or
+  "슛") and Shift with 드리블, while the key is down and for `KEY_SIG_MS` after.
+- **상대 고르기** (the user's "여기서 접속자수 여러명이면 선택하게", 2026-12-21): 상대 찾기 with two or more accounts in
+  the game opens a list (`stadium.js chooseRival`, `G.duelRivals`: nearest 경기력 first, at most 12, name and 경기력;
+  "아무나" draws one of the five nearest as before); with one account it asks about that one at once. The "…님과
+  대전할까요?" question follows as before.
 - **접속자 수, 더 감지잘하게** (the user's "실시간 인원수 ... 더 감지잘하게", 2026-12-21; this stands over "a hidden tab
   leaves at once" of 2026-12-20). `presence.js`: a tab that is hidden keeps its heartbeat for `PRESENCE_HIDDEN_MS`
   (3 minutes: a look at another window is not leaving), then its heartbeat goes and it comes back the moment the

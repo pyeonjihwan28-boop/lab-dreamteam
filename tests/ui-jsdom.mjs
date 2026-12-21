@@ -1235,9 +1235,20 @@ check('온라인 대전, 온라인 토너먼트와 친선 경기: the lobby tile
   assert.match(t.$('.st-duel').textContent, /승리/);
   t.click('#st-duel-go'); await sleep(500);
   {
+    // several accounts are in the game: the player says whom (아무나 leaves it to the game)
+    const pick = t.d.querySelector('dialog[open]');
+    assert.ok(pick, 'a list of the accounts in the game');
+    assert.match(pick.textContent, /상대 고르기/);
+    assert.match(pick.textContent, /지금 접속 중인 상대가 3명이에요/);
+    const rows = [...pick.querySelectorAll('.st-rv')];
+    assert.equal(rows.length, 4, '아무나 and the three accounts');
+    assert.match(rows[0].textContent, /아무나/);
+    for (const r of rows.slice(1)) assert.match(r.textContent, /선수[012].*경기력/);
+    const name = rows[2].querySelector('b').textContent;
+    rows[2].click(); await sleep(120);
     const dlg = t.d.querySelector('dialog[open]');
     assert.ok(dlg, 'asks before the match');
-    assert.match(dlg.textContent, /선수[012] 님과 대전할까요/);
+    assert.match(dlg.textContent, new RegExp(`${name} 님과 대전할까요`), 'the account that was pressed');
   }
   await t.dialogOk(); await sleep(300);
   {
@@ -1538,6 +1549,22 @@ check('온라인 대전은 접속 중인 상대와만: a rival whose profile is 
   assert.ok(t.$('#lv-stage #lv-end'), 'the result panel is on the pitch');
   assert.match(t.$('#lv-n1').textContent, /^컴퓨터$/);
   assert.equal(t.d.querySelectorAll('.lv-actors .lv-p').length, 14);
+  // the keys show above the pitch as they are pressed
+  assert.equal(t.$('#lv-kcap-space').hidden, true);
+  t.d.dispatchEvent(new t.w.KeyboardEvent('keydown', { code: 'Space', bubbles: true, cancelable: true }));
+  assert.equal(t.$('#lv-kcap-space').hidden, false, 'Space shows its tag');
+  assert.match(t.$('#lv-kcap-space').textContent, /스페이스(패스 · 길게 누르면 슛|태클)/);
+  assert.ok(t.$('#lv-kcap-space').classList.contains('is-down'));
+  t.d.dispatchEvent(new t.w.KeyboardEvent('keyup', { code: 'Space', bubbles: true, cancelable: true }));
+  assert.match(t.$('#lv-kcap-space').textContent, /스페이스(패스|슛|태클)$/);
+  assert.ok(!t.$('#lv-kcap-space').classList.contains('is-down'));
+  t.d.dispatchEvent(new t.w.KeyboardEvent('keydown', { code: 'ShiftLeft', bubbles: true, cancelable: true }));
+  assert.equal(t.$('#lv-kcap-shift').hidden, false, 'Shift shows its tag');
+  assert.match(t.$('#lv-kcap-shift').textContent, /Shift드리블/);
+  t.d.dispatchEvent(new t.w.KeyboardEvent('keyup', { code: 'ShiftLeft', bubbles: true, cancelable: true }));
+  await sleep(1100);
+  assert.equal(t.$('#lv-kcap-space').hidden, true, 'the tags go a moment after the keys');
+  assert.equal(t.$('#lv-kcap-shift').hidden, true);
   t.d.dispatchEvent(new t.w.KeyboardEvent('keydown', { code: 'ArrowRight', bubbles: true, cancelable: true }));
   {
     const end = Date.now() + 25000;

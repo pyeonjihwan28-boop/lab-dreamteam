@@ -109,6 +109,17 @@
   pointer-events: none;
 }
 .lv-banner[hidden] { display: none; }
+/* the keys as they are pressed (live.js keySig): top centre of the pitch */
+.lv-keysig { position: absolute; left: 50%; top: 8px; z-index: 4; transform: translateX(-50%); display: flex; gap: 8px; pointer-events: none; }
+.lv-kcap {
+  display: inline-flex; align-items: center; gap: 8px; padding: 5px 14px 5px 6px; border-radius: 9999px;
+  background: rgba(18, 18, 18, .86); color: #fff; font: 800 14px/1.2 var(--f-body); white-space: nowrap; opacity: .8;
+}
+.lv-kcap[hidden] { display: none; }
+.lv-kcap kbd { padding: 4px 10px; border-radius: 6px; background: #fff; color: #121212; font: 900 13px/1.2 var(--f-body); box-shadow: 0 2px 0 #9a9a9a; }
+.lv-kcap.is-down { opacity: 1; }
+.lv-kcap.is-down kbd { background: var(--green, #1ed760); box-shadow: none; transform: translateY(2px); }
+@media (max-width: 560px) { .lv-kcap { font-size: 13px; padding: 4px 10px 4px 5px; } }
 /* a word for what just happened: bottom centre of the pitch, for a moment */
 .lv-pop {
   position: absolute;

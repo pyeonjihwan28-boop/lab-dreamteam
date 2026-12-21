@@ -360,3 +360,19 @@ small.st-half { margin-left: 6px; padding: 1px 7px; border: 1px solid currentCol
 .st-hl { width: 100%; justify-self: stretch; margin: 0; }
 .st-hl[hidden] { display: none; }
 .st-hl .hl { max-width: min(1040px, max(320px, calc((100vh - 190px) * 108 / 84))); }
+
+/* 상대 고르기 (stadium.js chooseRival): the accounts in the game right now, for the 온라인 대전 */
+.st-rvs { display: grid; gap: 12px; }
+.st-rvs-lead { margin: 0; color: var(--ink); font: 400 15px/1.5 var(--f-body); }
+.st-rvs-list { display: grid; gap: 8px; max-height: min(52vh, 420px); overflow-y: auto; padding: 2px; scrollbar-width: thin; scrollbar-color: #343434 transparent; }
+.st-rv {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; padding: 8px 16px;
+  border: 1px solid var(--line); border-radius: 10px; background: var(--panel-2); color: var(--paper);
+  font: 400 14px/1.3 var(--f-body); text-align: left; cursor: pointer;
+}
+.st-rv b { min-width: 0; overflow: hidden; font: 800 16px/1.3 var(--f-body); text-overflow: ellipsis; white-space: nowrap; }
+.st-rv span { flex: none; max-width: 60%; color: var(--muted); text-align: right; }
+.st-rv i { font-style: normal; color: var(--paper); font-size: 16px; }
+.st-rv:hover { border-color: var(--green); }
+.st-rv:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+.st-rv.is-any { border-style: dashed; }

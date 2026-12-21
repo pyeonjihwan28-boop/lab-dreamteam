@@ -253,6 +253,9 @@ function onPrizesHTML(prizes, won = -1) {
     </li>`).join('')}</ol>`;
 }
 
+/** How many accounts the 대전's 상대 고르기 lists at most (the nearest by 경기력). */
+const RIVALS_SHOWN = 12;
+
 /** 온라인 대전: one match against another account's 베스트 XI. offer = G.duelOffer(half); `loading` = a rival is being looked for. */
 function duelHTML(offer, hasTeam, half, loading, canPractice) {
   let go;
@@ -761,8 +764,14 @@ class Screen {
       // only accounts that are in the game right now (the user's "진짜 상대도 나도 온라인 일때만 되게", 2026-12-20):
       // a profile written in the last minutes (profile.onlineState). I am online by reading the store at all.
       const online = pool.filter((p) => onlineState(p, Date.now()).online);
-      const rival = G.duelRival(online, cur.power, Math.random);
+      // several are in the game: the player says whom (the user's "접속자수 여러명이면 선택하게", 2026-12-21)
+      const here = G.duelRivals(online, cur.power);
       if (!this.res) this.draw();
+      let rival = here.length ? here[0] : null;
+      if (here.length >= 2) {
+        rival = await this.chooseRival(here, cur.power);
+        if (!rival || !this.root.isConnected || this.dead) return;
+      }
       if (!rival) {
         // nobody to play: a 연습 against the computer instead (the user's "다른 플레이어가 없으면 컴퓨터랑 연습하기도 지원하게")
         const go = await app.confirm({
@@ -800,6 +809,31 @@ class Screen {
     } finally {
       this.busy = false;
     }
+  }
+
+  /** The accounts in the game right now, to pick the 대전's rival from; 아무나 draws one of the nearest. null = closed. */
+  async chooseRival(list, myPower) {
+    const app = this.app;
+    const shown = list.slice(0, RIVALS_SHOWN);
+    const body = document.createElement('div');
+    body.className = 'st-rvs';
+    body.innerHTML = `<p class="st-rvs-lead">지금 접속 중인 상대가 ${fmt(list.length)}명이에요. 대전할 상대를 골라요. 내 팀 경기력은 ${fmt(myPower)}이에요.</p>
+      <div class="st-rvs-list" role="group" aria-label="접속 중인 상대">
+        <button type="button" class="st-rv is-any" data-rv="any"><b>아무나</b><span>경기력이 비슷한 상대 가운데에서 골라 줘요</span></button>
+        ${shown.map((r, i) => `<button type="button" class="st-rv" data-rv="${i}"><b>${esc(r.name)}</b><span>경기력 <i class="num">${fmt(r.power)}</i></span></button>`).join('')}
+      </div>`;
+    let chosen = null;
+    const p = app.dialog({ title: '상대 고르기', en: 'RIVAL', body, actions: [{ label: '취소', kind: 'ghost', value: null }] });
+    body.addEventListener('click', (ev) => {
+      const b = ev.target instanceof Element ? ev.target.closest('.st-rv[data-rv]') : null;
+      if (!b || chosen) return;
+      chosen = b.dataset.rv === 'any' ? G.duelRival(list, myPower, Math.random) : shown[Number(b.dataset.rv)] || null;
+      this.sfx('click');
+      if (p && typeof p.close === 'function') p.close('picked');
+      else { const d = body.closest('dialog'); if (d) d.close(); }
+    });
+    await p;
+    return chosen;
   }
 
   /** 연습: the hand-played match against the computer (live.js). Nothing is counted or used up. */

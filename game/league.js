@@ -1026,7 +1026,8 @@ const DUEL_NEAR = 5;
  * The rival of an 온라인 대전: one of the DUEL_NEAR accounts of `pool` (other accounts' profiles) whose 베스트 XI is
  * nearest to `myPower`, drawn by rng. { uid, name, xi, power } or null when no account has a 베스트 XI that plays.
  */
-export function duelRival(pool, myPower, rng = Math.random) {
+/** The accounts of `pool` that can be an 온라인 대전's rival, nearest 경기력 first: [{ uid, name, xi, power }]. */
+export function duelRivals(pool, myPower) {
   const mine = Number(myPower) || 0;
   const seen = new Set();
   const cands = [];
@@ -1037,12 +1038,18 @@ export function duelRival(pool, myPower, rng = Math.random) {
     seen.add(p.uid);
     cands.push({ p, power: x.power });
   }
-  if (!cands.length) return null;
   cands.sort((a, b) => (Math.abs(a.power - mine) - Math.abs(b.power - mine)) || (a.p.uid < b.p.uid ? -1 : a.p.uid > b.p.uid ? 1 : 0));
-  const near = cands.slice(0, DUEL_NEAR);
-  const pick = near[Math.min(near.length - 1, Math.floor(rand(rng) * near.length))];
-  const name = L.cleanName(pick.p.name) || (typeof pick.p.code === 'string' && /^[A-Z2-9]{1,12}$/.test(pick.p.code) ? `플레이어 ${pick.p.code}` : '플레이어');
-  return { uid: pick.p.uid, name, xi: pick.p.xi, power: pick.power };
+  return cands.map((c) => ({
+    uid: c.p.uid,
+    name: L.cleanName(c.p.name) || (typeof c.p.code === 'string' && /^[A-Z2-9]{1,12}$/.test(c.p.code) ? `플레이어 ${c.p.code}` : '플레이어'),
+    xi: c.p.xi,
+    power: c.power,
+  }));
+}
+export function duelRival(pool, myPower, rng = Math.random) {
+  const near = duelRivals(pool, myPower).slice(0, DUEL_NEAR);
+  if (!near.length) return null;
+  return near[Math.min(near.length - 1, Math.floor(rand(rng) * near.length))];
 }
 
 /** What an 온라인 대전 gives the team that plays it: { coins, trophies, lose } (half for the 베스트 XI). */
