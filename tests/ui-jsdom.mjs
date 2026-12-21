@@ -124,7 +124,18 @@ check('a fresh save boots into the new lobby with every button', async () => {
   assert.match(t.d.querySelector('dialog[open]').textContent, /리그 순위/);
   assert.ok(!t.d.querySelector('dialog[open] #lb-cup-sim'));
   await t.dialogOk();
-  t.click('#tile-odds'); await sleep(30); assert.ok(t.d.querySelector('dialog[open]')); await t.dialogOk();
+  t.click('#tile-odds'); await sleep(30); assert.ok(t.d.querySelector('dialog[open]'));
+  {
+    // every league's 리그 보너스 under the table, mine marked (none in the first-amounts test mode)
+    const lg = t.d.querySelector('dialog[open] #mt-odds-lg');
+    assert.ok(lg, 'the league list is in the odds dialog');
+    if (!lg.hidden) {
+      assert.equal(lg.querySelectorAll('li').length, 5);
+      assert.equal(lg.querySelectorAll('li.is-me').length, 1);
+      assert.match(lg.textContent, /리그 보너스/);
+    }
+  }
+  await t.dialogOk();
   t.click('#tile-rewards'); await sleep(30); assert.ok(t.d.querySelector('dialog[open]'), 'the daily reward dialog (claimable on a fresh save)');
   // play opens the formation picker
   for (const dl of t.d.querySelectorAll('dialog[open]')) dl.close();
@@ -2034,6 +2045,8 @@ check('랩: the helper at the lower right opens a panel, answers a typed questio
   const t = await boot(null);
   const fab = t.$('#lab-fab');
   assert.ok(fab, 'the button is on the page');
+  assert.ok(t.$('#lab-say'), 'the speech bubble is there');
+  assert.equal(t.$('#lab-say').hidden, true, 'and says nothing yet');
   assert.match(fab.textContent, /랩/);
   assert.equal(t.$('#lab-panel').hidden, true);
   t.click('#lab-fab'); await sleep(20);

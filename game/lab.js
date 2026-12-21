@@ -312,6 +312,79 @@ function setOpen(on) {
     try { if (M.panel.contains(document.activeElement)) M.fab.focus({ preventScroll: true }); } catch { /* ignore */ }
   }
 }
+/* ---------------------------------------------------------------- 랩 says something by itself now and then */
+
+/**
+ * 말풍선 (the user's "랩이 가끔씩 말풍선으로 말하게", 2026-12-21): now and then a short line comes up over 랩's button -
+ * a tip, or a word on how the player's own game stands - stays LAB_SAY_SHOW_MS and goes. A press on it opens 랩
+ * with the question that belongs to it. Not while 랩 is open, not in a hand-played match or the tutorial (the
+ * button is away there), not in the play-through tests. q = the question a press asks.
+ */
+export const LAB_SAY_SHOW_MS = 7000;
+export const LAB_SAY_FIRST_MS = 25000;
+export const LAB_SAY_EVERY_MS = Object.freeze([70000, 130000]);
+export const LAB_SAYS = Object.freeze([
+  { t: '궁금한 건 저를 눌러 물어보세요', q: '처음에 뭐부터 해요?' },
+  { t: '리그가 오르면 드래프트에서 에이스 이상이 더 잘 나와요', q: '리그 올라가려면' },
+  { t: '팩의 카드는 가끔 강화된 채로 나와요 · 최대 ★5', q: '팩 언제 열려' },
+  { t: '강화 재료를 넣으면 강화 확률이 최대 20% 올라요', q: '강화 어떻게 해?' },
+  { t: '온라인 대전은 베스트 VII로 횟수 제한 없이 가능', q: '온라인 대전' },
+  { t: '직접 조작 경기에서 P = 일시정지', q: '스페이스 누르면 뭐해' },
+  { t: '스페이스 짧게 패스 · 길게 슛 · Shift 드리블', q: '스페이스 누르면 뭐해' },
+  { t: '남는 카드는 거래소에서 팔 수 있어요', q: '거래소' },
+  { t: '상대가 없으면 컴퓨터와 연습해 보세요', q: '컴퓨터랑 연습' },
+  { t: '친구와는 친선 경기 · 기록에 남지 않아요', q: '친선 경기' },
+  { t: '베스트 VII는 선수를 눌러 직접 바꿀 수 있어요', q: '베스트 VII' },
+  { t: '오늘도 한 판 어때요?', q: '드래프트 어떻게 해' },
+]);
+/** The line for now: one that fits the save where there is one (coins for a pack, the day's matches), else a tip. */
+export function pickSay(save, rng = Math.random) {
+  const own = [];
+  try {
+    if (save) {
+      const coins = Number(save.coins) || 0;
+      const pack = L.SHOP_ITEMS.filter((i) => i.pack && i.price <= coins).pop();
+      if (pack) own.push({ t: `코인 ${num(coins)} · ${pack.name}을 살 수 있어요`, q: '상점' });
+      const day = G.bestXIDay(save, new Date());
+      if (Number.isFinite(day.max) && day.left > 0 && day.used > 0) own.push({ t: `오늘 베스트 VII 경기장 출전 ${day.left}번 남음`, q: '경기장 입장료' });
+      if (Number.isFinite(day.max) && day.left <= 0) own.push({ t: '오늘 경기장 출전은 끝 · 온라인 대전은 계속 가능', q: '온라인 대전' });
+    }
+  } catch { /* the tips will do */ }
+  const r = Math.max(0, Math.min(0.999999, Number(rng()) || 0));
+  // a line about the player's own game half of the time, when there is one
+  if (own.length && r < 0.5) return own[Math.floor((r / 0.5) * own.length)];
+  const k = own.length ? (r - 0.5) / 0.5 : r;
+  return LAB_SAYS[Math.floor(k * LAB_SAYS.length)];
+}
+function hideSay() {
+  if (M.sayHide) { clearTimeout(M.sayHide); M.sayHide = 0; }
+  if (M.bubble) M.bubble.hidden = true;
+}
+/** Shows a line over the button now (false where it may not: 랩 open, the button away). */
+export function labSay(line) {
+  const b = M.bubble;
+  if (!b || M.open || !line || !line.t) return false;
+  try {
+    const view = document.body.getAttribute('data-view');
+    if (view === 'live' || document.getElementById('coach') || document.querySelector('dialog[open]')) return false;
+  } catch { return false; }
+  M.sayQ = line.q || '';
+  b.querySelector('span').textContent = line.t;
+  b.hidden = false;
+  if (M.sayHide) clearTimeout(M.sayHide);
+  M.sayHide = setTimeout(hideSay, LAB_SAY_SHOW_MS);
+  return true;
+}
+function saySoon(first) {
+  if (M.sayT) clearTimeout(M.sayT);
+  const [lo, hi] = LAB_SAY_EVERY_MS;
+  const wait = first ? LAB_SAY_FIRST_MS : lo + Math.random() * (hi - lo);
+  M.sayT = setTimeout(() => {
+    try { if (!document.hidden) labSay(pickSay(M.app ? M.app.save : null)); } catch (err) { console.error('[lab] say', err); }
+    saySoon(false);
+  }, wait);
+}
+
 export function openLab() { setOpen(true); }
 export function closeLab() { setOpen(false); }
 export function labOpen() { return M.open; }
@@ -340,7 +413,25 @@ export function mountLab(app) {
   document.body.appendChild(panel);
   document.body.appendChild(fab);
   M.fab = fab; M.panel = panel;
-  fab.addEventListener('click', () => { try { app.sfx('click'); } catch { /* no sound */ } setOpen(!M.open); });
+  // 말풍선: a line over the button now and then
+  const bubble = document.createElement('button');
+  bubble.type = 'button';
+  bubble.id = 'lab-say';
+  bubble.className = 'lab-say';
+  bubble.hidden = true;
+  bubble.setAttribute('aria-label', '랩의 한마디 · 누르면 랩이 열려요');
+  bubble.innerHTML = '<span></span>';
+  document.body.appendChild(bubble);
+  M.bubble = bubble;
+  bubble.addEventListener('click', () => {
+    const q = M.sayQ;
+    hideSay();
+    try { app.sfx('click'); } catch { /* no sound */ }
+    setOpen(true);
+    if (q) ask(q);
+  });
+  if (app.fast !== true) saySoon(true);
+  fab.addEventListener('click', () => { try { app.sfx('click'); } catch { /* no sound */ } hideSay(); setOpen(!M.open); });
   panel.addEventListener('click', (e) => {
     const b = e.target.closest('button');
     if (!b || !panel.contains(b)) return;

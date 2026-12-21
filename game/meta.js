@@ -32,6 +32,7 @@ import * as art from './art.js';
 import * as ui from './components.js';
 import { saveBestXIImage, warmDownloads } from './share-image.js';
 import * as league from './league.js'; // 경기장 리그: which finished teams may still play, the records
+import { LEAGUES as LEAGUE_LIST } from './league-data.js';
 import { playWalkout, walkoutPick } from './walkout.js';
 
 const FUN_LINE = '포지션과 능력치는 대회 기록(골·MOM·결과)으로 재미 삼아 정한 값';
@@ -2656,6 +2657,7 @@ function oddsModal(app, mode = 'base') {
     <div class="seg mt-seg" role="radiogroup" aria-label="스핀 종류">${segHTML}</div>
     <p class="mt-odds-desc" id="mt-odds-desc"></p>
     <ul class="mt-odds-bars" id="mt-odds-bars" aria-live="polite"></ul>
+    <div class="mt-odds-lg" id="mt-odds-lg" hidden></div>
     <button type="button" class="btn btn-ghost btn-block mt-odds-packs" data-act="pack-odds">${ico('pack', 20)}<span>카드 팩 확률 보기</span></button>`;
   const draw = () => {
     let rows = [];
@@ -2696,6 +2698,28 @@ function oddsModal(app, mode = 'base') {
         <b class="mt-odds-p">${v.toFixed(1)}%</b>
       </li>`;
     }).join('') + rest;
+    // every league's 리그 보너스 beside the table, mine marked (the user's "티어 따라 확률 좋아지는데 옆에 티어 각각
+    // 표시하게", 2026-12-21): the factor on 에이스 or better, and what it makes of this table
+    const lg = node.querySelector('#mt-odds-lg');
+    if (lg) {
+      let list = [];
+      try {
+        const table = Array.isArray(logic.DRAFT_LUCK) ? logic.DRAFT_LUCK : [];
+        let myLv = 0;
+        try { myLv = num(league.leagueInfo(app.save).lv); } catch (err) { myLv = 0; }
+        if (!momMode && table.length > 1) {
+          list = LEAGUE_LIST.map((d) => {
+            const k = num(table[d.lv]) || 1;
+            const rs = logic.oddsTable(cur, k) || [];
+            const high = rs.filter((r) => r.tier === 'ace' || r.tier === 'star' || r.tier === 'leg').reduce((a, r) => a + (Number.isFinite(r.pct) ? r.pct : num(r.p) * 100), 0);
+            return { name: d.name, k, high, me: d.lv === myLv };
+          });
+        }
+      } catch (err) { console.error(err); list = []; }
+      lg.hidden = !list.length;
+      lg.innerHTML = list.length ? `<p class="mt-odds-lg-h"><b>리그 보너스</b><span>에이스 이상이 나올 확률</span></p>
+        <ul class="mt-odds-lgs">${list.map((x) => `<li class="${x.me ? 'is-me' : ''}"><b>${esc(x.name)}</b><span>×${esc(x.k)}</span><em>${x.high.toFixed(1)}%</em>${x.me ? '<i>내 리그</i>' : ''}</li>`).join('')}</ul>` : '';
+    }
   };
   draw();
   node.onchange = (e) => {

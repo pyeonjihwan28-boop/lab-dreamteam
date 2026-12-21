@@ -925,6 +925,20 @@ dialog.dlg::backdrop { background: rgba(4, 5, 4, .74); }
 .lab-send { flex: none; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: var(--green, #1ed760); color: #121212; cursor: pointer; }
 .lab-fab:focus-visible, .lab-x:focus-visible, .lab-chip:focus-visible, .lab-send:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 @media (max-width: 560px) { .lab-fab { bottom: 76px; } .lab-panel { right: 12px; bottom: 136px; height: min(520px, calc(100% - 200px)); } }
+/* 말풍선: 랩's own line over its button */
+.lab-say {
+  position: fixed; right: 16px; bottom: 78px; z-index: 2799; max-width: min(300px, calc(100vw - 32px));
+  padding: 10px 14px; border: 0; border-radius: 14px 14px 4px 14px; background: #fff; color: #121212;
+  font: 800 14px/1.45 var(--f-body); text-align: left; cursor: pointer; box-shadow: 0 8px 24px rgba(0, 0, 0, .5);
+  animation: lab-say-in .25s ease both;
+}
+.lab-say[hidden] { display: none; }
+.lab-say:hover { background: #eafff1; }
+.lab-say:focus-visible { outline: 3px solid var(--green, #1ed760); outline-offset: 2px; }
+@keyframes lab-say-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+@media (max-width: 560px) { .lab-say { bottom: 138px; } }
+body[data-view="live"] .lab-say, body:has(#coach) .lab-say { display: none; }
+@media (prefers-reduced-motion: reduce) { .lab-say { animation: none; } }
 /* a hand-played match needs the whole pitch and its own keys; the tutorial's card has that corner too */
 body[data-view="live"] .lab-fab, body[data-view="live"] .lab-panel { display: none; }
 body:has(#coach) .lab-fab, body:has(#coach) .lab-panel { display: none; }

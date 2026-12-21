@@ -11,6 +11,26 @@ const tests = [];
 const test = (name, fn) => tests.push([name, fn]);
 const save = L.newSave();
 
+test('말풍선: short lines of our own, each with a question 랩 can answer; one about the save when there is one', () => {
+  assert.ok(B.LAB_SAYS.length >= 8);
+  for (const x of B.LAB_SAYS) {
+    assert.ok(x.t.length >= 6 && x.t.length <= 40, x.t);
+    assert.ok(!/https?:|www\./.test(x.t));
+    assert.notEqual(B.answer(x.q, save).id, 'unknown', `${x.t}: ${x.q}`);
+  }
+  assert.equal(new Set(B.LAB_SAYS.map((x) => x.t)).size, B.LAB_SAYS.length, 'no line twice');
+  // without a save: a tip for every roll
+  for (const r of [0, 0.3, 0.5, 0.99, 1]) assert.ok(B.LAB_SAYS.includes(B.pickSay(null, () => r)));
+  // with coins for a pack: the first half of the rolls speaks of the player's own game
+  const rich = L.newSave();
+  rich.coins = 1e6;
+  const own = B.pickSay(rich, () => 0.1);
+  assert.match(own.t, /팩을 살 수 있어요/);
+  assert.notEqual(B.answer(own.q, rich).id, 'unknown');
+  assert.ok(B.LAB_SAYS.includes(B.pickSay(rich, () => 0.9)));
+  assert.ok(B.LAB_SAY_SHOW_MS >= 4000 && B.LAB_SAY_EVERY_MS[0] >= 60000, 'now and then, not all the time');
+});
+
 test('a question finds its topic by the words in it, spaces and marks aside', () => {
   for (const [q, id] of [
     ['처음에 뭐부터 해요?', 'start'], ['드래프트 어떻게 해', 'draft'], ['강화 어떻게 해?', 'enhance'], ['강화 하는 방법', 'enhance'],

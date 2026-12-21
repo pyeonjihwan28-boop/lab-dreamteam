@@ -1373,6 +1373,19 @@
 .mt-odds { display: grid; gap: 14px; }
 .mt-seg { width: 100%; }
 .mt-odds-desc { min-height: 3em; margin: 0; color: #dedede; font: 700 14px/1.55 var(--mt-fb); }
+/* every league's 리그 보너스 under the draft's odds, mine marked */
+.mt-odds-lg { display: grid; gap: 6px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--mt-sep); }
+.mt-odds-lg[hidden] { display: none; }
+.mt-odds-lg-h { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin: 0; }
+.mt-odds-lg-h b { font: 900 15px/1.3 var(--mt-fb); }
+.mt-odds-lg-h span { color: var(--mt-muted); font: 700 13px/1.3 var(--mt-fb); }
+.mt-odds-lgs { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.mt-odds-lgs li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: center; gap: 10px; padding: 6px 10px; border-radius: 8px; background: rgba(255, 255, 255, .05); font: 700 14px/1.3 var(--mt-fb); }
+.mt-odds-lgs li b { font-weight: 800; }
+.mt-odds-lgs li span { color: var(--mt-muted); }
+.mt-odds-lgs li em { min-width: 52px; text-align: right; color: var(--mt-green); font-style: normal; font-weight: 900; }
+.mt-odds-lgs li i { padding: 2px 8px; border-radius: 999px; background: var(--mt-green); color: #121212; font: 900 13px/1.3 var(--mt-fb); font-style: normal; }
+.mt-odds-lgs li.is-me { box-shadow: inset 0 0 0 2px var(--mt-green); background: rgba(30, 215, 96, .12); }
 .mt-odds-bars { display: grid; margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--mt-sep); }
 .mt-odds-row {
   display: grid;
