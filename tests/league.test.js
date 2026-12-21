@@ -1055,6 +1055,19 @@ test('온라인 대전: a rival near my 경기력, coins and 트로피 for a win
   assert.deepEqual(G.cupOppFor(T.CUPS[3], 88), [87, 88, 90]);
   assert.ok(G.winOdds(s8, 124).win < 50 && G.winOdds(s2, 124).win === 100, 'a 강화한 team no longer wins every match in the upper leagues');
   assert.ok(G.cupOdds(T.CUPS[5], 124) < 40 && G.cupOdds(T.CUPS[0], 124) === 100);
+  // 강화한 상대 (2026-12-21): the lift of a league opponent reads as stars, by the card's gain, up to the league's cap
+  {
+    const anyId = Object.keys(D.buildDB().byId)[0];
+    const g = L.enhGain(anyId);
+    assert.deepEqual(G.RIVAL_STARS, { 1: 0, 2: 1, 3: 2, 4: 3, 5: 4 });
+    assert.equal(G.rivalStars(12, anyId, 1), 0, 'the 루키 리그 has no 강화한 opponents');
+    assert.equal(G.rivalStars(-3, anyId, 5), 0, 'a squad that was not lifted has no stars');
+    assert.equal(G.rivalStars(1, anyId, 5), 1);
+    assert.equal(G.rivalStars(40, anyId, 3), 2);
+    assert.equal(G.rivalStars(40, anyId, 5), 4);
+    assert.equal(G.rivalStars(40, anyId, 4, true), 5, 'an opponent raised to keep up can carry five');
+    assert.equal(G.rivalStars(g * 2, anyId, 5), 2);
+  }
   assert.deepEqual(G.winOdds({ opp: 80, twist: '' }, 110), { win: 100, draw: 0, loss: 0 });
   assert.equal(G.winOdds({ opp: 80, twist: 'nodraw' }, 80).draw, 0, '무승부 없음 has no draws');
   // the stored curves are what the engine does: a few points measured again (teams as a draft makes them)

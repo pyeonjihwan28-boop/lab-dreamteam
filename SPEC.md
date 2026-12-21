@@ -2854,3 +2854,9 @@ MOM 티켓 1,500 in its DEC-0014 section).
   one and 31 % (16 % losses) at a 레전드 one. The stadium card shows the raised 상대 전력 with "내 팀에 맞춰 상승"; 예상
   승률 uses it; 추천 오버롤 there is the listed strength + the gap (the 경기력 that gets the best odds). League
   thresholds, fees and prizes are unchanged; 온라인 대전, 온라인 토너먼트 and 친선 경기 are unchanged.
+
+- **강화한 상대 (2026-12-21, the user's "리그에도 상대에강화선수 잇게").** The players of a stadium, special or tournament
+  opponent carry 강화 stars (`player.stars`, `league.rivalStars`): the OVR by which the lab squad is lifted to the
+  match's strength reads as stars at the card's own gain per star, up to `RIVAL_STARS` of the match's league (주전 1,
+  에이스 2, 스타 3, 레전드 4; none in the 루키 리그) and up to five when the opponent was raised to keep up with a
+  strong team. The OVR is the same as before; the result screen's lineup shows "★n" beside the name.

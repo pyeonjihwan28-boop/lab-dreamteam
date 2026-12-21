@@ -379,3 +379,5 @@ small.st-half { margin-left: 6px; padding: 1px 7px; border: 1px solid currentCol
 
 /* 상대 전력 raised to keep up with a strong team (league.oppFor) */
 .st-opp.is-up dd small { display: block; margin-top: 2px; color: var(--gold); font-size: 13px; font-weight: 700; }
+/* 강화 stars beside a player of the opponent (league.rivalStars) */
+.st-lineup .st-st { margin-left: 5px; color: var(--gold); font-size: 13px; font-weight: 800; }

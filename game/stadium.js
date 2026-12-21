@@ -369,7 +369,7 @@ function sideHTML(cls, em, name, sub) {
 
 function lineupHTML(players) {
   const rows = players.slice().sort((a, b) => (POS_ORDER[a.pos] - POS_ORDER[b.pos]) || (b.ovr - a.ovr));
-  return `<ul class="st-lineup">${rows.map((p) => `<li><span class="st-pos">${esc(p.pos)}</span><span class="st-pn">${esc(p.name)}</span><b class="num">${esc(p.ovr)}</b></li>`).join('')}</ul>`;
+  return `<ul class="st-lineup">${rows.map((p) => `<li><span class="st-pos">${esc(p.pos)}</span><span class="st-pn">${esc(p.name)}${p.stars ? `<small class="st-st" aria-label="강화 ${esc(p.stars)}단계">★${esc(p.stars)}</small>` : ''}</span><b class="num">${esc(p.ovr)}</b></li>`).join('')}</ul>`;
 }
 
 /* ---------- 승부차기 scene (the goal of the bonus penalty: art.goalSceneSVG) ---------- */

@@ -205,9 +205,28 @@ export function teamPower(save, formation, ids, twist = '') {
 }
 
 /** The opponent: a lab squad chosen by the seed, shifted so its mean OVR is `target`. */
-function opponent(rng, target, twist) {
+/**
+ * 강화한 상대 (2026-12-21, the user's "리그에도 상대에강화선수 잇게"): the players of a league opponent show 강화 stars
+ * like the player's own cards. A lab squad is lifted to the stadium's strength by some OVR; that lift reads as
+ * stars - as many as it takes at the card's own gain per star - up to RIVAL_STARS of the stadium's league, and up
+ * to five when the opponent was raised to keep up with a strong team (oppFor). The OVR is the same either way.
+ */
+export const RIVAL_STARS = Object.freeze({ 1: 0, 2: 1, 3: 2, 4: 3, 5: 4 });
+export function rivalStars(lift, cardId, lv, raised = false) {
+  const cap = raised ? 5 : RIVAL_STARS[lv] || 0;
+  const k = Math.round(Number(lift) || 0);
+  if (!cap || k <= 0) return 0;
+  const g = L.enhGain(cardId) || 1;
+  return Math.max(1, Math.min(cap, Math.round(k / g)));
+}
+function opponent(rng, target, twist, lv = 0, raised = false) {
   const squad = DB.squads[Math.min(DB.squads.length - 1, Math.floor(rng() * DB.squads.length))];
-  const team = squadTeam(squad.id, DB, { shift: Math.round(target - squad.strength) });
+  const lift = Math.round(target - squad.strength);
+  const team = squadTeam(squad.id, DB, { shift: lift });
+  for (const p of team.players) {
+    const st = rivalStars(lift, p.id, lv, raised);
+    if (st > 0) p.stars = st;
+  }
   if (twist === 'five') team.players = fiveOf(team.players);
   return { team, squad: squad.id, lab: squad.lab, short: LAB[squad.lab].short, label: squad.label, power: Math.round(meanOvr(team.players)) };
 }
@@ -400,7 +419,8 @@ function stadiumCtx(save, def, formation, ids, seed) {
   const r = mulberry32(seed);
   const mine = teamPower(save, formation, ids, twist);
   const shown = twist ? teamPower(save, formation, ids).power : mine.power;
-  const opp = opponent(r, oppFor(def, shown), twist);
+  const target = oppFor(def, shown);
+  const opp = opponent(r, target, twist, def.lv, target > (Number(def.opp) || 0));
   const m = simulateMatch(mine.team, opp.team, Math.floor(r() * 4294967296) >>> 0, { ko: twist === 'nodraw' });
   return { r, opp, mine, m };
 }
@@ -876,7 +896,8 @@ export function playCupRound(save, rng = Math.random, now) {
 function cupCtx(save, run, seed) {
   const r = mulberry32(seed);
   const mine = teamPower(save, run.formation, run.ids);
-  const opp = opponent(r, cupOppFor(run.def, mine.power)[run.won], '');
+  const target = cupOppFor(run.def, mine.power)[run.won];
+  const opp = opponent(r, target, '', run.def.lv, target > (Number(run.def.opp[run.won]) || 0));
   const m = simulateMatch(mine.team, opp.team, Math.floor(r() * 4294967296) >>> 0, { ko: true });
   return { r, opp, mine, m };
 }
