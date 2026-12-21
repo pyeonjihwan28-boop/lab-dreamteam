@@ -181,6 +181,13 @@ test('profiles of the shared store: published when changed, read by others, foun
   // a document that claims somebody else's code is not that account
   fake.put('profiles/imposter', { ...fake.peek('profiles/acct-a') });
   assert.deepEqual((await B.findByCode(code)).profiles.map((p) => p.uid), ['acct-a']);
+  // closing the game: the profile is written away at once, and a fresh read says so (the cache would not)
+  assert.equal(P.onlineState((await B.get('acct-a', { fresh: true })).profile, t).online, true);
+  assert.equal(await A.publish(sa, { force: true, away: true }), 'ok');
+  assert.equal(P.onlineState((await B.getMany(['acct-a'])).get('acct-a'), t).online, true, 'the cached one');
+  assert.equal(P.onlineState((await B.getMany(['acct-a'], { fresh: true })).get('acct-a'), t).online, false);
+  assert.equal(await A.publish(sa, { force: true }), 'ok');
+  assert.equal(P.onlineState((await B.getMany(['acct-a'], { fresh: true })).get('acct-a'), t).online, true, 'back again');
   // a viewer who may not write, and a page without the store
   const V = mk('acct-v', 'view');
   assert.equal(await V.publish(playedSave()), 'readonly');
@@ -242,12 +249,14 @@ test('the GitHub Pages store keeps profiles too', () => {
   assert.ok(ALLOWED.includes(P.PROFILE_COLLECTION));
 });
 
-test('친구 접속 표시: a profile written in the last five minutes is 접속 중, an older one says how long ago', () => {
+test('친구 접속 표시: a profile written in the last 100 seconds is 접속 중, an older one says how long ago', () => {
   const now = 1_800_000_000_000;
-  assert.equal(P.ONLINE_MS, 300000); assert.equal(P.SEEN_BEAT_MS, 120000);
+  assert.equal(P.ONLINE_MS, 100000); assert.equal(P.SEEN_BEAT_MS, 40000);
+  assert.ok(P.ONLINE_MS >= P.SEEN_BEAT_MS * 2.5, 'two beats may be lost'); assert.ok(P.FRIEND_LOOK_MS <= 20000);
   assert.deepEqual(P.onlineState({ t: now - 1000 }, now), { online: true, text: '접속 중' });
   assert.deepEqual(P.onlineState({ t: now + 60000 }, now), { online: true, text: '접속 중' }, 'a clock a little ahead');
-  assert.deepEqual(P.onlineState({ t: now - 299999 }, now), { online: true, text: '접속 중' });
+  assert.deepEqual(P.onlineState({ t: now - 99999 }, now), { online: true, text: '접속 중' });
+  assert.deepEqual(P.onlineState({ t: now - 100000 }, now), { online: false, text: '1분 전 접속' });
   assert.deepEqual(P.onlineState({ t: now - 300000 }, now), { online: false, text: '5분 전 접속' });
   assert.deepEqual(P.onlineState({ t: now - 59 * 60000 }, now), { online: false, text: '59분 전 접속' });
   assert.deepEqual(P.onlineState({ t: now - 3 * 3600000 }, now), { online: false, text: '3시간 전 접속' });

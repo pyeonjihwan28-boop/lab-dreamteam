@@ -138,8 +138,13 @@ export function readProfile(raw, uid, db = buildDB()) {
 // 친구 접속 표시 (the user's "친구 온라인 표시도", 2026-12-20): an open game writes its own profile again every
 // SEEN_BEAT_MS while its tab is shown, so the profile's `t` says when the account was last there. A profile
 // written within ONLINE_MS counts as 접속 중. Clocks are the clients' own: one that is minutes off is misread.
-export const SEEN_BEAT_MS = 120000;
-export const ONLINE_MS = 300000;
+// Faster since 2026-12-21 (the user's "친구 목록도 온라인 인지 오프라인인지 빠르게 업뎃 되게"): a beat every 40 s (two minutes
+// before), 접속 중 for 100 s after the last one (five minutes before), and a game that is closed writes itself
+// away at once (publish's `away`: the time is set back by ONLINE_MS, so friends read it as gone).
+export const SEEN_BEAT_MS = 40000;
+export const ONLINE_MS = 100000;
+/** An open 친구 screen reads its friends' profiles again this often. */
+export const FRIEND_LOOK_MS = 15000;
 /** { online, text }: '접속 중', or how long ago the account was last there ('' when unknown). */
 export function onlineState(profile, now = Date.now()) {
   const t = isObj(profile) ? Number(profile.t) : NaN;
@@ -201,13 +206,14 @@ export function createProfiles(o = {}) {
     }
   }
 
-  async function publish(save, { force = false } = {}) {
+  async function publish(save, { force = false, away = false } = {}) {
     const c = await handle();
     if (!c) return 'none';
     if (c.canWrite === false) return 'readonly';
     const t = now();
     let body;
-    try { body = buildProfile(save, c.uid, t); } catch { return 'error'; }
+    // away: the game is being closed, so the time written is one that no longer counts as 접속 중
+    try { body = buildProfile(save, c.uid, away ? Math.max(1, t - ONLINE_MS) : t); } catch { return 'error'; }
     const json = JSON.stringify({ ...body, t: 0 });
     if (!force && c.uid === lastUid && json === lastJson) return 'same';
     if (!force && t - lastAt < minGapMs) return 'wait';
@@ -241,11 +247,11 @@ export function createProfiles(o = {}) {
     }
   }
 
-  async function getMany(uids) {
+  async function getMany(uids, { fresh = false } = {}) {
     const out = new Map();
     const ids = Array.from(new Set((Array.isArray(uids) ? uids : []).filter((u) => typeof u === 'string' && ID_RE.test(u)))).slice(0, 60);
     await Promise.all(ids.map(async (u) => {
-      const r = await get(u);
+      const r = await get(u, { fresh });
       if (r.ok) out.set(u, r.profile);
     }));
     return out;

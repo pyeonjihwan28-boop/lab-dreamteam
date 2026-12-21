@@ -33,7 +33,7 @@
 import { createMatch, step, snapOf, readSnap, liveTeam, cleanLabel, TICK_HZ, SHOT_POWER } from './live-sim.js';
 
 /** The two browsers must speak the same version (2: centimetres and headings in the picture; 3: own goals, new events). */
-export const LIVE_VERSION = 11;
+export const LIVE_VERSION = 12;
 // more than one public STUN server (2026-12-20, "연결 안되는 문제"): a network that cannot reach one may reach another
 export const ICE_SERVERS = Object.freeze([
   Object.freeze({ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }),
@@ -41,6 +41,8 @@ export const ICE_SERVERS = Object.freeze([
 ]);
 /** 12000 until 2026-12-21; the description now carries a sound line too (the voice of the two players). */
 export const SDP_MAX = 16000;
+/** A message of the line itself (a fresh description), told apart from the match's words by this start. */
+const SIG = '\u0001rtc';
 // 45 s since 2026-12-21 (25 s before): the invited player may be at another window and has to come back to answer
 export const CALL_WAIT_MS = 45000;   // how long an invitation waits for its answer
 export const LINK_WAIT_MS = 20000;   // how long the channel may take to open
@@ -146,6 +148,11 @@ export function createPeer({ RTC = globalThis.RTCPeerConnection, iceWaitMs = 250
       if (!track || closed) { stopStream(stream); return { ok: false, why: closed ? 'none' : 'nomic' }; }
       try { await audioTx.sender.replaceTrack(track); } catch { stopStream(stream); return { ok: false, why: 'error' }; }
       micStream = stream;
+      // and the line is described anew over the open channel, with this sound named in it (the user's "상대 마이크도
+      // 켜졌는데 소리 전달 안되", 2026-12-21): the way every browser is sure to take, beside the silent swap above
+      try { if (audioTx.direction !== 'sendrecv') audioTx.direction = 'sendrecv'; } catch { /* as it is */ }
+      try { if (typeof audioTx.sender.setStreams === 'function') audioTx.sender.setStreams(stream); } catch { /* as it is */ }
+      renegotiate();
       return { ok: true };
     },
     /** Turns my microphone off and lets it go. */
@@ -156,7 +163,58 @@ export function createPeer({ RTC = globalThis.RTCPeerConnection, iceWaitMs = 250
       stopStream(st);
     },
   };
+  /** Describes the line anew (the other side's sound does not arrive): at most a handshake over the open channel. */
+  voice.renew = () => { renegotiate(); };
+  /**
+   * What the line itself counts: { sent, got (sound packets so far, -1 unknown), level (0..1 of what arrives, -1
+   * unknown) }. A count that grows says sound is travelling, whatever the loudspeaker does.
+   */
+  voice.stats = async () => {
+    const out = { sent: -1, got: -1, level: -1 };
+    try {
+      if (closed || typeof pc.getStats !== 'function') return out;
+      const rep = await pc.getStats();
+      rep.forEach((r) => {
+        if (!r || (r.kind !== 'audio' && r.mediaType !== 'audio')) return;
+        if (r.type === 'outbound-rtp') out.sent = Math.max(out.sent, Number(r.packetsSent) || 0);
+        if (r.type === 'inbound-rtp') { out.got = Math.max(out.got, Number(r.packetsReceived) || 0); if (typeof r.audioLevel === 'number') out.level = Math.max(out.level, r.audioLevel); }
+      });
+    } catch { /* unknown */ }
+    return out;
+  };
   link.voice = voice;
+  // A fresh description of the same line, sent over the data channel (no 우편함): the side that made the first
+  // offer gives way when both describe at once.
+  let making = false, again = false, polite = false;
+  const sig = (o) => { try { if (ch && link.open) ch.send(SIG + JSON.stringify(o)); } catch { /* gone */ } };
+  async function renegotiate() {
+    if (closed || !ch || !link.open || typeof pc.signalingState !== 'string') return;
+    if (making || pc.signalingState !== 'stable') { again = true; return; }
+    making = true;
+    try {
+      await pc.setLocalDescription(await pc.createOffer());
+      sig({ t: 'offer', sdp: pc.localDescription.sdp });
+    } catch { /* the line stays as it was */ } finally { making = false; }
+  }
+  async function onSig(text) {
+    let m = null;
+    try { m = JSON.parse(text.slice(SIG.length)); } catch { return; }
+    if (!isObj(m) || typeof m.sdp !== 'string' || !m.sdp || m.sdp.length > SDP_MAX || closed) return;
+    try {
+      if (m.t === 'offer') {
+        const clash = making || pc.signalingState !== 'stable';
+        if (clash && !polite) return;   // mine stands: the other side takes it
+        if (clash) again = true;        // mine is taken back by the browser and said again afterwards
+        await pc.setRemoteDescription({ type: 'offer', sdp: m.sdp });
+        try { if (audioTx && audioTx.direction !== 'sendrecv') audioTx.direction = 'sendrecv'; } catch { /* as it is */ }
+        await pc.setLocalDescription(await pc.createAnswer());
+        sig({ t: 'answer', sdp: pc.localDescription.sdp });
+      } else if (m.t === 'answer' && pc.signalingState === 'have-local-offer') {
+        await pc.setRemoteDescription({ type: 'answer', sdp: m.sdp });
+      }
+    } catch { /* the line stays as it was */ }
+    if (again && pc.signalingState === 'stable') { again = false; timers.setTimeout(() => { renegotiate(); }, 0); }
+  }
   function mediaOf() {
     if (media) return typeof media.getUserMedia === 'function' ? media : null;
     try { const m = globalThis.navigator && globalThis.navigator.mediaDevices; return m && typeof m.getUserMedia === 'function' ? m : null; } catch { return null; }
@@ -211,7 +269,12 @@ export function createPeer({ RTC = globalThis.RTCPeerConnection, iceWaitMs = 250
   function attach(c) {
     ch = c;
     c.onopen = () => { if (closed) return; link.open = true; try { link.onopen(); } catch (err) { console.error('[live-net] onopen', err); } };
-    c.onmessage = (e) => { if (closed) return; try { link.onmessage(typeof e.data === 'string' ? e.data : ''); } catch (err) { console.error('[live-net] onmessage', err); } };
+    c.onmessage = (e) => {
+      if (closed) return;
+      const text = typeof e.data === 'string' ? e.data : '';
+      if (text.startsWith(SIG)) { onSig(text).catch(() => {}); return; }   // the line's own words, not the match's
+      try { link.onmessage(text); } catch (err) { console.error('[live-net] onmessage', err); }
+    };
     c.onclose = () => shut();
     c.onerror = () => shut();
   }
@@ -238,6 +301,7 @@ export function createPeer({ RTC = globalThis.RTCPeerConnection, iceWaitMs = 250
   return {
     link,
     async offer() {
+      polite = true;
       attach(pc.createDataChannel('live', { ordered: true }));
       soundLine(true);
       await pc.setLocalDescription(await pc.createOffer());

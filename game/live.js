@@ -439,6 +439,7 @@ class LiveScreen {
       } catch (err) { /* no sound here */ }
     };
     v.onremote = play;
+    this.voicePlay = play;
     if (v.remote) play(v.remote);
     this.drawVoice();
     // how loud my microphone and the other's sound are right now: two small bars, so that a silent line shows
@@ -474,18 +475,50 @@ class LiveScreen {
       if (this.vctx && this.vctx.state === 'suspended') this.vctx.resume().catch(() => {});
       const mine = this.micOn ? v.stream : null;
       if (!mine) this.mMine = null; else if (!this.mMine || this.mMine.stream !== mine) this.mMine = this.meterOf(mine);
-      const theirs = v.remote || null;
-      if (!theirs) this.mTheirs = null; else if (!this.mTheirs || this.mTheirs.stream !== theirs) this.mTheirs = this.meterOf(theirs);
-      const a = level(this.mMine), b = level(this.mTheirs);
+      // the other's sound is measured by the line itself (its count of what arrives), not by a second listener on
+      // the stream: nothing but the loudspeaker element touches that stream
+      const lv = this.vStat && this.vStat.level > 0 && Date.now() - (this.vGotAt || 0) < 2500 ? Math.min(1, this.vStat.level * 4) : 0;
+      const a = level(this.mMine), b = lv;
       const set = (sel, x) => { const el = this.$(sel); if (el && el.firstChild) el.firstChild.style.width = `${Math.round(x * 100)}%`; };
       set('#lv-mic-lv', a);
       set('#lv-spk-lv', this.spkOn ? b : 0);
       // the other's microphone is on: does any sound arrive?
       const now = Date.now();
+      // what the line itself counts, once a second: packets sent and received tell where the sound stops
+      if (typeof v.stats === 'function' && !this.vStatBusy && now - (this.vStatAt || 0) >= 1000) {
+        this.vStatAt = now;
+        this.vStatBusy = true;
+        v.stats().then((st) => {
+          this.vStatBusy = false;
+          const was = this.vStat || { sent: -1, got: -1 };
+          if (st.got > was.got && was.got >= 0) this.vGotAt = Date.now();
+          if (st.sent > was.sent && was.sent >= 0) this.vSentAt = Date.now();
+          this.vStat = st;
+        }, () => { this.vStatBusy = false; });
+      }
+      const known = !!this.vStat && this.vStat.got >= 0;
+      const arriving = known && now - (this.vGotAt || 0) < 2500 && this.vStat.got > 0;
+      // nothing arrives though the other's microphone is on: the line is described anew, a few times
+      if (this.theirMicOn && known && !arriving && this.theirSince && now - this.theirSince > 3000 && (this.vRenew || 0) < 3 && now - (this.vRenewAt || 0) > 4000) {
+        this.vRenew = (this.vRenew || 0) + 1;
+        this.vRenewAt = now;
+        try { if (typeof v.renew === 'function') v.renew(); } catch (err) { /* as it was */ }
+      }
+      // it arrives and the loudspeaker element stands still: started again
+      if (arriving && this.voiceEl && this.voiceEl.paused) this.voiceKick();
       if (b > 0.04) this.heardAt = now;
       if (!this.theirMicOn) this.theirSince = 0; else if (!this.theirSince) this.theirSince = now;
-      const say = !this.theirMicOn ? '' : this.heardAt && now - this.heardAt < 4000 ? '상대 소리 들어오는 중' : now - this.theirSince > 6000 && !(this.heardAt > this.theirSince) ? '상대 마이크 켜짐 · 아직 소리가 오지 않음' : '';
-      if (say !== (this.vSay || '')) { this.vSay = say; this.drawVoice(say || undefined); }
+      const quiet = now - this.theirSince > 6000 && !(this.heardAt > this.theirSince);
+      const say = !this.theirMicOn ? ''
+        : this.heardAt && now - this.heardAt < 4000 ? '상대 소리 들어오는 중'
+          : !quiet ? ''
+            : arriving && this.voiceEl && this.voiceEl.paused ? '상대 소리 도착 · 재생이 막힘 · 화면을 한 번 클릭'
+              : arriving ? '상대 소리 도착 · 소리가 매우 작음 · 상대 마이크 확인'
+                : known ? '상대 소리가 도착하지 않음 · 다시 연결하는 중'
+                  : '상대 마이크 켜짐 · 아직 소리가 오지 않음';
+      const out = this.micOn && this.vStat && this.vStat.sent >= 0 && now - (this.micAt || now) > 4000 && now - (this.vSentAt || 0) > 3000 ? ' · 내 소리가 나가지 않음' : '';
+      const told = say || out ? `${say || (this.theirMicOn ? '상대가 마이크를 켰어요' : '말하면 상대에게 들려요')}${out}` : '';
+      if (told !== (this.vSay || '')) { this.vSay = told; this.drawVoice(told || undefined); }
     } catch (err) { /* no meters here */ }
   }
 
@@ -540,6 +573,7 @@ class LiveScreen {
       return;
     }
     this.micOn = true;
+    this.micAt = Date.now();
     try { this.session.mic(true); } catch (err) { /* gone */ }
     this.drawVoice();
     this.app.toast('마이크 켜짐 · 다시 누르면 꺼짐', { kind: 'good' });
@@ -555,6 +589,8 @@ class LiveScreen {
   theirMic(on) {
     const was = this.theirMicOn;
     this.theirMicOn = !!on;
+    // the sound is put on the loudspeaker anew: an element that was started on a silent line may stay silent
+    if (on && !was) { try { const v = this.voice; if (v && v.remote && this.voicePlay) { if (this.voiceEl) this.voiceEl.srcObject = null; this.voicePlay(v.remote); } } catch (err) { /* as it was */ } this.vRenew = 0; this.vGotAt = Date.now(); }
     if (on) this.voiceKick();
     this.drawVoice();
     if (on && !was) this.app.toast(`${this.rival.name}님이 마이크를 켰어요${this.spkOn ? '' : '. 상대 소리가 꺼져 있어요'}`, { kind: 'info' });

@@ -1368,5 +1368,69 @@ await test('마이크: the line carries a sound line that sends nothing until it
   host.destroy(); guest.destroy();
 });
 
+await test('마이크: switching it on describes the line anew over the open channel; the match never sees those words (2026-12-21)', async () => {
+  // two fake connections whose channels carry text to each other and whose state follows the handshake
+  const byId = new Map();
+  let seq = 0;
+  const made = [];
+  class PC {
+    constructor() { this.id = `r${++seq}`; byId.set(this.id, this); made.push(this); this.iceGatheringState = 'new'; this.connectionState = 'new'; this.signalingState = 'stable'; this.localDescription = null; this.tx = null; this.log = []; }
+    mkTx(direction) { return { direction, receiver: { track: { kind: 'audio' } }, sender: { track: null, streams: null, async replaceTrack(t) { this.track = t; }, setStreams(st) { this.streams = st; } } }; }
+    addTransceiver(kind, init) { this.tx = this.mkTx(init.direction); return this.tx; }
+    getTransceivers() { if (!this.tx) this.tx = this.mkTx('recvonly'); return [this.tx]; }
+    createDataChannel() { this.ch = { send: (t) => { const o = this.peerCh; if (o && o.onmessage) Promise.resolve().then(() => o.onmessage({ data: t })); }, close() {} }; return this.ch; }
+    async createOffer() { return { type: 'offer', sdp: `offer:${this.id}:${this.log.length}` }; }
+    async createAnswer() { return { type: 'answer', sdp: `answer:${this.id}:${this.log.length}` }; }
+    async setLocalDescription(d) { this.localDescription = d; this.iceGatheringState = 'complete'; this.signalingState = d.type === 'offer' ? 'have-local-offer' : 'stable'; this.log.push(`L:${d.type}`); }
+    async setRemoteDescription(d) { this.remote = byId.get(String(d.sdp).split(':')[1]); this.signalingState = d.type === 'offer' ? 'have-remote-offer' : 'stable'; this.log.push(`R:${d.type}`); }
+    async getStats() { return new Map([['o', { type: 'outbound-rtp', kind: 'audio', packetsSent: 40 }], ['i', { type: 'inbound-rtp', kind: 'audio', packetsReceived: 7, audioLevel: 0.2 }], ['v', { type: 'inbound-rtp', kind: 'video', packetsReceived: 999 }]]); }
+    close() { this.connectionState = 'closed'; }
+  }
+  const media = () => ({ getUserMedia: async () => { const t = { kind: 'audio', stop() {} }; return { id: 'mic', getAudioTracks: () => [t], getTracks: () => [t] }; } });
+  const A = createPeer({ RTC: PC, media: media(), iceWaitMs: 5, iceMoreMs: 0 });
+  const B = createPeer({ RTC: PC, media: media(), iceWaitMs: 5, iceMoreMs: 0 });
+  const offer = await A.offer();
+  // B's channel: what the browser would hand over in ondatachannel
+  const pa = made[0], pb = made[1];
+  const answer = await B.answer(offer);
+  const chB = { send: (t) => { if (pa.ch.onmessage) Promise.resolve().then(() => pa.ch.onmessage({ data: t })); }, close() {} };
+  pb.ondatachannel({ channel: chB });
+  pa.peerCh = chB;
+  await A.finish(answer);
+  pa.ch.onopen(); chB.onopen();
+  const seenA = [], seenB = [];
+  A.link.onmessage = (t) => seenA.push(t);
+  B.link.onmessage = (t) => seenB.push(t);
+  const wait = () => new Promise((r) => setTimeout(r, 20));
+  pa.log.length = 0; pb.log.length = 0;
+  // A's microphone goes on: a new offer travels over the channel, B answers, both are stable again
+  assert.deepEqual(await A.link.voice.on(), { ok: true });
+  await wait();
+  assert.deepEqual(pa.log, ['L:offer', 'R:answer']);
+  assert.deepEqual(pb.log, ['R:offer', 'L:answer']);
+  assert.deepEqual([pa.signalingState, pb.signalingState], ['stable', 'stable']);
+  assert.equal(pa.tx.sender.streams.id, 'mic', 'the sound is named in the new description');
+  // the match's own words still pass, the line's words never reach it
+  A.link.send('{"y":"in"}');
+  await wait();
+  assert.deepEqual([seenA, seenB], [[], ['{"y":"in"}']]);
+  // both at once: the side that made the first offer (A) gives way, and says its own again afterwards
+  pa.log.length = 0; pb.log.length = 0;
+  A.link.voice.renew(); B.link.voice.renew();
+  await wait(); await wait();
+  assert.deepEqual([pa.signalingState, pb.signalingState], ['stable', 'stable']);
+  assert.ok(pb.log.join(' ').startsWith('L:offer R:answer'), `B's stands: ${pb.log}`);
+  assert.ok(pa.log.includes('R:offer') && pa.log.includes('L:answer'), `A takes it: ${pa.log}`);
+  assert.ok(pa.log.filter((x) => x === 'L:offer').length >= 2, 'and A says its own again');
+  // nonsense on the channel under the line's name changes nothing
+  chB.send('\u0001rtc{"t":"offer"}'); chB.send('\u0001rtcnot json'); chB.send(`\u0001rtc${JSON.stringify({ t: 'offer', sdp: 'x'.repeat(SDP_MAX + 1) })}`);
+  await wait();
+  assert.deepEqual([pa.signalingState, seenA.length], ['stable', 0]);
+  // what the line counts
+  assert.deepEqual(await A.link.voice.stats(), { sent: 40, got: 7, level: 0.2 });
+  A.close(); B.close();
+  assert.deepEqual(await A.link.voice.stats(), { sent: -1, got: -1, level: -1 });
+});
+
 console.log(`\n${passed} passed, ${failed} failed`);
 if (failed) process.exit(1);

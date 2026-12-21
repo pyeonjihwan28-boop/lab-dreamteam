@@ -1391,6 +1391,9 @@ async function boot(d) {
         if (p && typeof p.catch === 'function') p.catch(() => {});
       } catch (err) { /* the next round */ }
     }, SEEN_BEAT_MS);
+    // closing the game says so at once (best effort: the browser may cut the write short), coming back too
+    window.addEventListener('pagehide', () => { try { const p = app.profiles.publish(save, { force: true, away: true }); if (p && typeof p.catch === 'function') p.catch(() => {}); } catch (err) { /* gone */ } });
+    window.addEventListener('pageshow', (e) => { if (!e || !e.persisted) return; try { const p = app.profiles.publish(save, { force: true }); if (p && typeof p.catch === 'function') p.catch(() => {}); } catch (err) { /* the next beat */ } });
     startHub(app);          // 우편함: friend requests, chats and 공지 (hub.js)
     startLive(app);         // 온라인 대전: invitations to a hand-played match arrive through the 우편함 (live.js)
   } catch (err) {

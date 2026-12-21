@@ -197,7 +197,7 @@ function maxSpeed(p) {
  * plays, for tests), kick = the side that kicks off (0), seconds = the length on the clock (MATCH_SECONDS; tests play
  * shorter ones). The state is plain data (JSON-safe).
  */
-export function createMatch({ home, away, seed = 1, ai = [false, false], kick = 0, seconds = MATCH_SECONDS } = {}) {
+export function createMatch({ home, away, seed = 1, ai = [false, false], kick = 0, seconds = MATCH_SECONDS, decide = false, extra } = {}) {
   const teams = [liveTeam(home), liveTeam(away)];
   const players = [];
   for (let side = 0; side < 2; side++) {
@@ -213,7 +213,12 @@ export function createMatch({ home, away, seed = 1, ai = [false, false], kick = 
     teams, players, ball: { x: MID_X, y: MID_Y, vx: 0, vy: 0, owner: -1, to: -1, last: -1, kick: -1, shot: -1, shotT: 0, thru: 0, thruT: 0, air: 0, airN: 0, chip: 0, kr: 0, dead: 0, deadBy: -1, no: -1, noT: 0, safe: 0 },
     ctl: [0, N], swT: [0, 0], seen: [null, null], ai: [!!ai[0], !!ai[1]], bot: [{ mx: 0, my: 0, a: 0, b: 0, c: 0, t: 0 }, { mx: 0, my: 0, a: 0, b: 0, c: 0, t: 0 }],
     ev: { n: 0, k: '' }, px: { n: 0, list: [] }, rs: (Math.floor(Number(seed)) || 1) >>> 0, kick: kick === 1 ? 1 : 0,
+    // decide: the match must have a winner (a 코인 내기): 연장전 (et), then the 승부차기 (pk); win = its winner's side
+    dec: decide === true, et: 0, pk: null, win: -1,
   };
+  st.len0 = st.len;
+  st.etLen = T(clamp(Number(extra) || ET_SECONDS, 1, 600));   // tests play a shorter 연장전
+  st.kick0 = st.kick;
   kickoff(st, st.kick);
   return st;
 }
@@ -761,7 +766,7 @@ function goal(st, side) {
   st.score[side] += 1;
   const k = b.kick;
   const own = k < 0 || st.players[k].side !== side;
-  st.goals.push({ side, slot: own ? -((k < 0 ? 0 : st.players[k].slot) + 1) : st.players[k].slot, minute: minuteOf(st.clock, st.len) });
+  st.goals.push({ side, slot: own ? -((k < 0 ? 0 : st.players[k].slot) + 1) : st.players[k].slot, minute: minuteOf(st.clock, st.len0 || st.len) });
   st.phase = 'goal';
   st.phaseT = T(2.4);
   st.kick = 1 - side;
@@ -870,11 +875,11 @@ function moveBall(st) {
   if (b.y >= FIELD.h - 0.3) { b.y = FIELD.h - 0.3; b.vy = -b.vy * 0.6; }
 }
 
-const NO_INPUT = Object.freeze({ mx: 0, my: 0, a: 0, b: 0, c: 0, p: SHOT_POWER });
+const NO_INPUT = Object.freeze({ mx: 0, my: 0, a: 0, b: 0, c: 0, p: SHOT_POWER, k: 0, kn: -1 });
 function readInput(raw) {
   if (!isObj(raw)) return NO_INPUT;
   const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
-  return { mx: clamp(num(raw.mx), -1, 1), my: clamp(num(raw.my), -1, 1), a: Math.floor(num(raw.a)), b: Math.floor(num(raw.b)), c: Math.floor(num(raw.c)), p: raw.p === undefined || raw.p === null ? SHOT_POWER : clamp(Math.floor(num(raw.p)), 0, 100) };
+  return { mx: clamp(num(raw.mx), -1, 1), my: clamp(num(raw.my), -1, 1), a: Math.floor(num(raw.a)), b: Math.floor(num(raw.b)), c: Math.floor(num(raw.c)), p: raw.p === undefined || raw.p === null ? SHOT_POWER : clamp(Math.floor(num(raw.p)), 0, 100), k: clamp(Math.floor(num(raw.k)), 0, 3), kn: Math.floor(num(raw.kn === undefined ? -1 : raw.kn)) };
 }
 
 /**
@@ -884,6 +889,7 @@ function readInput(raw) {
 export function step(st, inputs = []) {
   st.tick += 1;
   if (st.phase === 'over') return st;
+  if (st.phase === 'pens') { stepPens(st, inputs); return st; }
   if (st.phase === 'ready') {
     st.phaseT -= 1;
     if (st.phaseT <= 0) { st.phase = 'play'; event(st, 'whistle'); }
@@ -893,7 +899,8 @@ export function step(st, inputs = []) {
     st.phaseT -= 1;
     moveBallFree(st);
     if (st.phaseT <= 0) {
-      if (st.clock >= st.len) { st.phase = 'over'; event(st, 'end'); return st; }
+      // full time, or a goal in the 연장전 (the first one wins it)
+      if (st.clock >= st.len || st.et) { timeUp(st); return st; }
       kickoff(st, st.kick);
       st.phase = 'ready';
       st.phaseT = T(1.2);
@@ -908,7 +915,7 @@ export function step(st, inputs = []) {
     if (st.ko <= 0) kickBack(st);
     moveBall(st);
     st.clock += 1;
-    if (st.clock >= st.len) { st.phase = 'over'; event(st, 'end'); }
+    if (st.clock >= st.len) timeUp(st);
     return st;
   }
   // the one the kick-off went to: a 데드 볼 player's first kick from there is special
@@ -942,9 +949,154 @@ export function step(st, inputs = []) {
   moveBall(st);
   if (st.phase === 'play') {
     st.clock += 1;
-    if (st.clock >= st.len) { st.phase = 'over'; event(st, 'end'); }
+    if (st.clock >= st.len) timeUp(st);
   }
   return st;
+}
+
+/* ------------------------------------------------------------------ 연장전 and 승부차기 (a match that must have a winner) */
+
+// The user's words of 2026-12-21: "코인 내기시 안끝나면 연장전", "연장전 끝나면 페널티킥 하는데 막는것도 할수 잇게 방향 선택해서
+// 시간 준다음에", "3초정도 둘중에 한명 선택못하면 무조건 가운데로 날라가거나 서잇게".
+/** The 연장전: this long, and its first goal wins. */
+export const ET_SECONDS = 90;
+/** A 승부차기 kick: this long to choose 위 / 가운데 / 아래 (kicker and keeper at once); no choice is 가운데. */
+export const PK_PICK_S = 3;
+/** Before the choice opens (whose turn it is can be read), and how long a kick is shown. */
+export const PK_LEAD_S = 1.2;
+export const PK_SHOW_S = 1.8;
+/** Five kicks each, then one each until one side is ahead; after PK_MAX each the toss of a coin (two players who never choose would stand there for ever). */
+export const PK_KICKS = 5;
+export const PK_MAX = 10;
+const PK_FLY_T = T(0.45);
+const PK_SPOT = 11 * FIELD_K;
+const pkY = (dir) => MID_Y + (dir - 1) * (FIELD.gy1 - FIELD.gy0) * 0.36;
+
+/** The clock has run out (or a 연장전 goal fell): true when the match is over now. */
+function timeUp(st) {
+  if (st.dec && st.score[0] === st.score[1]) {
+    if (!st.et) {
+      st.et = 1;
+      st.len += st.etLen || T(ET_SECONDS);
+      st.kick = 1 - st.kick0;
+      kickoff(st, st.kick);
+      st.phase = 'ready';
+      st.phaseT = T(2.2);
+      event(st, 'extra');
+      return false;
+    }
+    startPens(st);
+    return false;
+  }
+  if (st.score[0] !== st.score[1]) st.win = st.score[0] > st.score[1] ? 0 : 1;
+  st.phase = 'over';
+  event(st, 'end');
+  return true;
+}
+
+function startPens(st) {
+  st.phase = 'pens';
+  st.pk = { n: 0, side: rnd(st) < 0.5 ? 0 : 1, sc: [0, 0], log: [[], []], stage: 0, t: T(PK_PICK_S + PK_LEAD_S), pick: [-1, -1], kd: 1, gd: 1, goal: 0, done: 0 };
+  setPen(st);
+  event(st, 'pens');
+}
+
+/** Everybody to his place for the kick pk.n: the kicker at the spot, the other keeper on his line, the rest at the middle. */
+function setPen(st) {
+  const pk = st.pk, side = pk.side, sg = sgnOf(side);
+  const gx = side === 0 ? FIELD.w : 0;
+  const outfield = [];
+  for (let i = side * N; i < side * N + N; i++) if (st.players[i].pos !== 'GK') outfield.push(i);
+  const kicker = outfield[pk.log[side].length % outfield.length];
+  const keeper = keeperOf(st, 1 - side);
+  let row = 0;
+  for (let i = 0; i < st.players.length; i++) {
+    const p = st.players[i];
+    p.vx = 0; p.vy = 0; p.stun = 0; p.cd = 0; p.drb = 0;
+    if (i === kicker) { p.x = gx - sg * (PK_SPOT + 2.4); p.y = MID_Y; p.dx = sg; p.dy = 0; continue; }
+    if (i === keeper) { p.x = gx - sg * 0.9; p.y = MID_Y; p.dx = -sg; p.dy = 0; continue; }
+    // the others watch from the edge of the box, a row of each side
+    p.x = gx - sg * (PK_SPOT + 14 + (p.side === side ? 0 : 3));
+    p.y = MID_Y + ((row % 12) - 5.5) * 4.2;
+    p.dx = sg; p.dy = 0;
+    row += 1;
+  }
+  Object.assign(st.ball, { x: gx - sg * PK_SPOT, y: MID_Y, vx: 0, vy: 0, owner: -1, to: -1, last: kicker, kick: kicker, shot: -1, shotT: 0, thru: 0, thruT: 0, air: 0, airN: 0, chip: 0, kr: 0, dead: 0, deadBy: -1, no: -1, noT: 0, safe: 0 });
+  st.ctl[side] = kicker;
+  st.ctl[1 - side] = keeper;
+  pk.kicker = kicker;
+  pk.keeper = keeper;
+}
+
+/** The side that has won the 승부차기 so far, or -1. */
+export function pensWinner(pk) {
+  const a = pk.log[0].length, b = pk.log[1].length;
+  if (a < PK_KICKS || b < PK_KICKS) {
+    // in the first five: ahead by more than the other can still score
+    if (pk.sc[0] > pk.sc[1] + Math.max(0, PK_KICKS - b)) return 0;
+    if (pk.sc[1] > pk.sc[0] + Math.max(0, PK_KICKS - a)) return 1;
+    return -1;
+  }
+  if (a === b && pk.sc[0] !== pk.sc[1]) return pk.sc[0] > pk.sc[1] ? 0 : 1;
+  return -1;
+}
+
+function stepPens(st, inputs) {
+  const pk = st.pk;
+  const b = st.ball;
+  if (pk.stage === 0) {
+    pk.t -= 1;
+    const open = pk.t <= T(PK_PICK_S);
+    for (let side = 0; side < 2 && open; side++) {
+      if (pk.pick[side] >= 0) continue;
+      if (st.ai[side]) { if (pk.t <= T(PK_PICK_S) - T(0.7)) pk.pick[side] = Math.floor(rnd(st) * 3) % 3; continue; }
+      const inp = readInput(inputs[side]);
+      // the choice names its kick, so one that is still on the way from the kick before is not taken for this one
+      if (inp.kn === pk.n && inp.k >= 1) pk.pick[side] = inp.k - 1;
+    }
+    if (pk.t > 0 && !(pk.pick[0] >= 0 && pk.pick[1] >= 0)) return;
+    // no choice: the ball goes to the middle, the keeper stands in the middle
+    pk.kd = pk.pick[pk.side] >= 0 ? pk.pick[pk.side] : 1;
+    pk.gd = pk.pick[1 - pk.side] >= 0 ? pk.pick[1 - pk.side] : 1;
+    pk.goal = pk.kd !== pk.gd ? 1 : 0;
+    pk.stage = 1;
+    pk.t = T(PK_SHOW_S);
+    pk.done = 0;
+    const sg = sgnOf(pk.side);
+    const gx = pk.side === 0 ? FIELD.w : 0;
+    const tx = pk.goal ? gx + sg * 1.6 : gx - sg * 1.3;
+    b.vx = (tx - b.x) / (PK_FLY_T * DT);
+    b.vy = (pkY(pk.kd) - b.y) / (PK_FLY_T * DT);
+    const kp = st.players[pk.kicker];
+    kp.x = b.x - sg * 0.8;
+    event(st, 'shot');
+    return;
+  }
+  // the kick is shown: the ball flies, the keeper goes his way
+  pk.t -= 1;
+  const flown = T(PK_SHOW_S) - pk.t;
+  const kp = st.players[pk.keeper];
+  const ky = pkY(pk.gd);
+  kp.y += clamp(ky - kp.y, -0.75, 0.75);
+  kp.dy = Math.sign(ky - MID_Y); kp.dx = kp.dy ? 0 : kp.dx;
+  if (flown <= PK_FLY_T) { b.x += b.vx * DT; b.y += b.vy * DT; }
+  if (flown === PK_FLY_T && !pk.done) {
+    pk.done = 1;
+    b.vx = 0; b.vy = 0;
+    pk.sc[pk.side] += pk.goal;
+    pk.log[pk.side].push(pk.goal);
+    event(st, pk.goal ? 'pkin' : 'pkno');
+  }
+  if (pk.t > 0) return;
+  let win = pensWinner(pk);
+  if (win < 0 && pk.log[0].length >= PK_MAX && pk.log[1].length >= PK_MAX) { win = rnd(st) < 0.5 ? 0 : 1; pk.toss = 1; }
+  if (win >= 0) { st.win = win; st.phase = 'over'; event(st, 'end'); return; }
+  pk.n += 1;
+  pk.side = 1 - pk.side;
+  pk.stage = 0;
+  pk.t = T(PK_PICK_S + PK_LEAD_S);
+  pk.pick = [-1, -1];
+  setPen(st);
 }
 
 /** After a goal the ball rolls on into the net for a moment (nobody plays it). */
@@ -986,11 +1138,35 @@ export function snapOf(st) {
     p, h, ctl: [st.ctl[0], st.ctl[1]], d: [st.players[st.ctl[0]].drbCd | 0, st.players[st.ctl[1]].drbCd | 0],
     a: st.ball.air > 0 && st.ball.airN > 0 ? Math.round(100 * Math.sin(Math.PI * (1 - st.ball.air / st.ball.airN))) : 0,
     x: st.px.list.map((v) => [v[0], v[1], v[2].slice()]), s, e: [st.ev.n, st.ev.k], g: st.goals.map((g) => [g.side, g.slot, g.minute]),
+    et: st.et ? 1 : 0, w: st.win === 0 || st.win === 1 ? st.win : -1, pk: st.pk ? pkSnap(st.pk) : null,
   };
 }
 
-const PHASES = ['ready', 'play', 'goal', 'over'];
-const EVENTS = ['', 'pass', 'through', 'shot', 'tackle', 'save', 'miss', 'goal', 'own', 'whistle', 'end', 'dribble', 'chip', 'power', 'long', 'lthrow', 'finesse'];
+/**
+ * The 승부차기 in a picture: [kick number, the side that kicks, home's goals, away's goals, stage (0 choosing | 1 shown),
+ * ticks left, home has chosen, away has chosen, the kick's way, the keeper's way, goal, home's kicks as bits, how
+ * many, away's kicks as bits, how many, decided by the toss]. The ways are only said once the kick is shown.
+ */
+function pkSnap(pk) {
+  const bits = (l) => l.reduce((a, v, i) => a | ((v ? 1 : 0) << i), 0);
+  const shown = pk.stage === 1;
+  return [pk.n, pk.side, pk.sc[0], pk.sc[1], pk.stage, Math.max(0, pk.t), pk.pick[0] >= 0 ? 1 : 0, pk.pick[1] >= 0 ? 1 : 0, shown ? pk.kd : 1, shown ? pk.gd : 1, shown && pk.done ? pk.goal : 0,
+    bits(pk.log[0]), pk.log[0].length, bits(pk.log[1]), pk.log[1].length, pk.toss ? 1 : 0];
+}
+/** A picture's 승부차기 for the screen: { n, side, sc, stage, t (ticks), picked [home, away], kd, gd, goal, log [[1|0, ...], [...]], toss } or null. */
+export function readPk(raw) {
+  if (!Array.isArray(raw) || raw.length < 15) return null;
+  const v = raw.map((x) => Math.round(Number(x)));
+  if (v.some((x) => !Number.isFinite(x) || x < 0)) return null;
+  const list = (bits, n) => Array.from({ length: clamp(n, 0, PK_MAX + 1) }, (_, i) => (bits >> i) & 1);
+  return {
+    n: clamp(v[0], 0, 99), side: v[1] === 1 ? 1 : 0, sc: [clamp(v[2], 0, 99), clamp(v[3], 0, 99)], stage: v[4] === 1 ? 1 : 0, t: clamp(v[5], 0, T(30)),
+    picked: [v[6] === 1, v[7] === 1], kd: clamp(v[8], 0, 2), gd: clamp(v[9], 0, 2), goal: v[10] === 1 ? 1 : 0, log: [list(v[11], v[12]), list(v[13], v[14])], toss: v[15] === 1 ? 1 : 0,
+  };
+}
+
+const PHASES = ['ready', 'play', 'goal', 'over', 'pens'];
+const EVENTS = ['', 'pass', 'through', 'shot', 'tackle', 'save', 'miss', 'goal', 'own', 'whistle', 'end', 'dribble', 'chip', 'power', 'long', 'lthrow', 'finesse', 'extra', 'pens', 'pkin', 'pkno'];
 
 /** A picture that came over the network, checked: the same shape or null. */
 export function readSnap(raw) {
@@ -1013,6 +1189,8 @@ export function readSnap(raw) {
       sc, b, p, h, ctl, d: Array.isArray(raw.d) ? [int(raw.d[0], 0, 9999) ?? 0, int(raw.d[1], 0, 9999) ?? 0] : [0, 0], a: int(raw.a, 0, 100) ?? 0,
       x: (Array.isArray(raw.x) ? raw.x : []).slice(-PX_KEEP).map((v) => (Array.isArray(v) && Array.isArray(v[2]) ? [int(v[0], 0, 1e9), int(v[1], 0, N * 2 - 1), v[2].slice(0, 6).map((k) => int(k, 0, STYLE_IDS.length - 1)).filter((k) => k !== null)] : null)).filter((v) => v && v[0] !== null && v[1] !== null && v[2].length),
       s: int(raw.s, 0, (1 << (N * 2)) - 1) ?? 0, e, g,
+      et: raw.et === 1 ? 1 : 0, w: raw.w === 0 || raw.w === 1 ? raw.w : -1,
+      pk: Array.isArray(raw.pk) && raw.pk.length <= 20 && readPk(raw.pk) ? raw.pk.slice(0, 16).map((x) => Math.max(0, Math.round(Number(x)) || 0)) : null,
     };
   } catch {
     return null;

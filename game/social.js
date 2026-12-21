@@ -20,7 +20,7 @@ import * as L from './logic.js';
 import { LEAGUES } from './league-data.js';
 import { esc, fmt, iconHTML, miniCardHTML, pitchHTML, titleBadgeHTML, coinHTML } from './components.js';
 import { leagueBadgeSVG } from './art.js';
-import { buildProfile, readProfile, xiEnh, cleanCode, friendCode, CODE_LEN, onlineState } from './profile.js';
+import { buildProfile, readProfile, xiEnh, cleanCode, friendCode, CODE_LEN, onlineState, FRIEND_LOOK_MS } from './profile.js';
 import { TEXT_MAX, REACTIONS, REPLY_MAX, messageKey } from './inbox.js';
 import { friendLabel, refreshFriendNames, hubState, onHub, setViewing, threadWith, hasRequestFrom, sendFriendRequest, cancelRequest, deleteThread, acceptRequest, declineRequest, sendChat, toggleReaction, markThreadSeen, markNoticesSeen } from './hub.js';
 
@@ -352,7 +352,36 @@ export const profileView = {
 // the friends screen
 // ---------------------------------------------------------------------------
 
-const F = { gen: 0, root: null, app: null, myId: undefined, profs: new Map(), busy: false, note: '', noteKind: '', code: '', off: null };
+const F = { gen: 0, root: null, app: null, myId: undefined, profs: new Map(), busy: false, note: '', noteKind: '', code: '', off: null, look: 0 };
+
+/**
+ * The open 친구 screen looks at its friends again (the user's "친구 목록도 온라인 인지 오프라인인지 빠르게 업뎃 되게",
+ * 2026-12-21): their profiles are read anew and the list is drawn again when somebody has come or gone.
+ */
+async function lookFriends(app) {
+  const root = F.root;
+  if (!root || !root.isConnected || F.busy || !app.profiles || !F.myId) return false;
+  try { if (document.hidden || document.querySelector('dialog[open]')) return false; } catch (err) { return false; }
+  const gen = F.gen;
+  const ids = L.friendList(app.save).map((f) => f.id);
+  if (!ids.length) return false;
+  const on = (p) => (p ? onlineState(p, Date.now()).text : '');
+  const got = await app.profiles.getMany(ids, { fresh: true });
+  if (gen !== F.gen || F.root !== root || !root.isConnected || F.busy) return false;
+  let changed = false;
+  for (const [uid, p] of got) {
+    if (on(F.profs.get(uid)) !== on(p)) changed = true;
+    F.profs.set(uid, p);
+  }
+  // somebody whose last beat has just grown old reads as gone without a new profile
+  if (!changed) { for (const el of root.querySelectorAll('[data-on-uid]')) { if (el.getAttribute('data-on') !== on(F.profs.get(el.getAttribute('data-on-uid')))) changed = true; } }
+  if (!changed) return false;
+  const inp = root.querySelector('#so-code-in');
+  const had = inp && document.activeElement === inp;
+  if (inp) F.code = inp.value;
+  drawFriends(had ? '#so-code-in' : '');
+  return true;
+}
 
 function friendRowHTML(app, f) {
   const p = F.profs.get(f.id);
@@ -361,7 +390,7 @@ function friendRowHTML(app, f) {
   const name = alias || real || friendLabel(app.save, f.id);
   // 접속 표시 (2026-12-20): 접속 중, or how long ago the friend was last there
   const on = p ? onlineState(p, Date.now()) : { online: false, text: '' };
-  const onHTML = on.text ? `<span class="so-on${on.online ? ' is-on' : ''}"><i aria-hidden="true"></i>${esc(on.text)}</span>` : '';
+  const onHTML = on.text ? `<span class="so-on${on.online ? ' is-on' : ''}" data-on-uid="${esc(f.id)}" data-on="${esc(on.text)}"><i aria-hidden="true"></i>${esc(on.text)}</span>` : '';
   const line = onHTML + (alias && real && real !== alias ? `<span class="so-real">${esc(real)}</span>` : '') + (p
     ? `<span class="so-lg-badge" aria-hidden="true">${leagueBadgeSVG(Math.min(p.lv, LEAGUES.length), { size: 22 })}</span><span>${esc(leagueName(p.lv))}</span>`
       + `<span class="so-tr">${ico('trophy', 14)}<b class="num">${esc(fmt(p.trophies))}</b></span>`
@@ -541,10 +570,13 @@ export const friendsView = {
       drawFriends(had ? '#so-code-in' : '');
     });
     loadFriends(app).catch((err) => console.error('[social] friends', err));
+    if (F.look) clearInterval(F.look);
+    F.look = app.fast === true ? 0 : setInterval(() => { lookFriends(app).catch((err) => console.error('[social] look', err)); }, FRIEND_LOOK_MS);
   },
   leave() {
     F.gen += 1;
     F.root = null;
+    if (F.look) { clearInterval(F.look); F.look = 0; }
     if (F.off) { F.off(); F.off = null; }
   },
 };
