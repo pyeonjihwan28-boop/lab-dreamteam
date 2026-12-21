@@ -114,13 +114,13 @@ function parts(app, x) {
   // left column
   out['tile-album'] = picInner(pic('album'), '도감', `<b class="num">${esc(owned)}</b> / ${esc(db.total)}`, badge(fresh, `새 카드 ${fresh}장`));
   out['tile-shop'] = picInner(pic('shop'), '상점'); // no line under the name (the user's "이거 삭제" on it, 2026-12-20)
-  out['tile-bestxi'] = picInner(pic('bestxi'), '베스트 VII', star ? `평점 <b class="num">${esc(star.rating)}</b>` : '첫 드래프트 뒤에');
+  out['tile-bestxi'] = picInner(pic('bestxi'), '베스트 VII', star ? `평점 <b class="num">${esc(star.rating)}</b>` : '');
   out['tile-trade'] = picInner(pic('trade'), '거래소', tt && typeof tt.meta === 'string' ? tt.meta : '<span class="lb-pct">거래소를 불러오지 못했어요</span>');
   // 계정 (the user's "왼쪽 남는 공간에 계정 표시 넣어", 2026-12-20) and 친구 under the 거래소 ("그 밑에 친구 버튼 추가")
   const friendN = safe(() => L.friendList(save).length, 0);
   out['lob-me'] = safe(() => meChipHTML(app), '');
   out['tile-friends'] = picInner(pic('friends'), '친구', friendN ? `<b class="num">${esc(friendN)}</b>명` : '친구 추가');
-  out['tile-records'] = picInner(pic('records'), '기록실', save.best ? `최고 평점 <b class="num">${esc(save.best.rating)}</b>` : '첫 기록을 세워 보세요');
+  out['tile-records'] = picInner(pic('records'), '기록실', save.best ? `최고 평점 <b class="num">${esc(save.best.rating)}</b>` : '');
 
   // centre: the 대표 선수
   if (star) {
@@ -137,16 +137,15 @@ function parts(app, x) {
   if (sp) {
     out['tile-special'] = `<span class="lob-sp-art" aria-hidden="true">${stadiumArtSVG(sp.art)}</span>`
       + `<span class="lob-sp-k">스페셜<span class="lob-sp-k2"> 경기장</span></span><span class="lob-nm">${esc(sp.name)}</span>`
-      + `<span class="lob-sp-left">${sp.open ? '' : `${ic('lock', 14)}`}<span>종료까지 <b id="lob-sp-left">${esc(sp.left)}</b></span></span>`
-      // the twist's name is not written here (the user's "트로피만 글자 삭제", 2026-12-20): the stadium screen explains it
-      + (sp.open ? '' : `<span class="lob-meta">${esc(sp.lockText)}</span>`);
+      + `<span class="lob-sp-left">${sp.open ? '' : `${ic('lock', 14)}`}<span>종료까지 <b id="lob-sp-left">${esc(sp.left)}</b></span></span>`;
+    // neither the twist's name nor the lock line is written here (the user's "트로피만 글자 삭제" and "이거 삭제")
   } else {
     out['tile-special'] = btnInner('flash', '스페셜 경기장');
   }
-  out['tile-tour'] = picInner(pic('tour'), '토너먼트', run ? `${esc(run.def.name)} ${esc(run.roundName)}` : '보상 3개 · 8강부터', run ? '<span class="lob-badge"><span class="badge">진행 중</span></span>' : '');
+  out['tile-tour'] = picInner(pic('tour'), '토너먼트', run ? `${esc(run.def.name)} ${esc(run.roundName)}` : '', run ? '<span class="lob-badge"><span class="badge">진행 중</span></span>' : '');
   // 온라인 대전 (2026-12-20): one match or the 온라인 토너먼트, against other accounts' 베스트 VII
   const onRun = safe(() => G.onlineRun(save), null);
-  out['tile-online'] = picInner(pic('online'), '온라인 대전', onRun ? `온라인 토너먼트 ${esc(onRun.roundName)}` : '대전 · 온라인 토너먼트', onRun ? '<span class="lob-badge"><span class="badge">진행 중</span></span>' : '');
+  out['tile-online'] = picInner(pic('online'), '온라인 대전', onRun ? `온라인 토너먼트 ${esc(onRun.roundName)}` : '', onRun ? '<span class="lob-badge"><span class="badge">진행 중</span></span>' : '');
   out['tile-stadium'] = picInner(safe(() => stadiumArtSVG('bowl'), ''), '경기장', waiting ? `출전 대기 ${esc(waiting)}팀` : '입장료 · 상금 · 트로피', badge(waiting, `출전을 기다리는 팀 ${waiting}팀`));
 
   // bottom

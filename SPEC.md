@@ -2803,3 +2803,11 @@ MOM 티켓 1,500 in its DEC-0014 section).
   tools/build-single.mjs`): opens the one-file build from `file://`, plays a full draft, visits every screen through
   the lobby tiles - the 거래소 must show "claude.ai 전용" and its panel with no trade controls - runs a 9경기 and
   reloads (the save stays); prints `errors: none`.
+
+- **Explanation lines removed (2026-12-21, the user's 16 "이거 삭제" comments on the preview page).** These texts are
+  no longer drawn, and earlier bullets that describe them are superseded: in the card's 선수 강화 box "아직 강화 전이에요",
+  the "별 하나에 OVR +g · 99를 넘어도 돼요" line and the closing note about a failed try; the three paragraphs under the
+  bars of the 확률표; the lobby tiles' sub lines when there is nothing to count (베스트 VII, 기록실, 토너먼트, 온라인 대전)
+  and the lock line on the 스페셜 tile; in the stadium screen the closing hint of the 경기장, 토너먼트, 온라인 and 스페셜
+  tabs, the twist's sentence under its name, and the note under 컴퓨터와 연습; the offline line at the top of the 우편함.
+  Locks, prices and halved rewards are still shown by the cards themselves.

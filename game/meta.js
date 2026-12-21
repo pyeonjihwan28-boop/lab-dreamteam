@@ -34,8 +34,6 @@ import { saveBestXIImage, warmDownloads } from './share-image.js';
 import * as league from './league.js'; // 경기장 리그: which finished teams may still play, the records
 
 const FUN_LINE = '포지션과 능력치는 대회 기록(골·MOM·결과)을 바탕으로 재미로 정한 값이에요.';
-const ODDS_NOTE = '카드 4장은 뽑힌 스쿼드 7명 중에서 나오고, 등급이 높을수록 덜 나와요. 한 번에 같은 카드가 두 장 나오지는 않아요.';
-const ODDS_FIRST = '첫 스핀 기준이에요. 진행 보장 때문에 마지막 한두 픽은 높은 등급이 조금 더 나올 수 있어요.';
 const ALBUM_HOW = '드래프트에서 뽑은 카드, 카드 팩, 오늘의 스카우트 카드가 모두 도감에 쌓이고, 강한 카드는 베스트 VII에 자동으로 들어가요.';
 const PER_PAGE = 48;
 
@@ -796,7 +794,7 @@ function enhPanelHTML(app, c) {
   const stars = ui.starsHTML(lv, { cls: 'mt-enh-stars', label: `강화 ${lv}단계 (최대 ${max}단계)` });
   const ovrLine = lv
     ? `<span>OVR <b>${base}</b></span><i aria-hidden="true">→</i><span class="mt-sr">에서</span><span><b class="mt-green">${now}</b> <em>+${now - base}</em></span>`
-    : `<span>OVR <b>${base}</b></span><span class="mt-dim">아직 강화 전이에요</span>`;
+    : `<span>OVR <b>${base}</b></span>`;
   let body;
   if (!info.next) {
     body = `<p class="mt-enh-maxed">${ico('check', 18)}<span><b>최대 강화</b> · 별 ${max}개를 모두 채웠어요</span></p>`;
@@ -820,9 +818,7 @@ function enhPanelHTML(app, c) {
     <p class="mt-mini-head"><span id="mt-enh-h">선수 강화</span><b>ENHANCE</b></p>
     <div class="mt-enh-now">${stars}<span class="mt-enh-lv"><b>★${lv}</b> / ${max}</span></div>
     <p class="mt-enh-ovr">${ovrLine}</p>
-    <p class="mt-enh-gain">${esc(tier.name)} 카드는 별 하나에 OVR <b>+${num(info.gain)}</b> · 99를 넘어도 돼요</p>
     ${body}
-    <p class="mt-enh-note">실패해도 별은 그대로예요. 대신 쓴 사본과 코인은 돌아오지 않아요. 카드 1장은 늘 남아요. 강화한 OVR은 베스트 VII와 경기장 경기에서 쓰여요.</p>
   </section>`;
 }
 
@@ -2558,9 +2554,6 @@ function oddsModal(app, mode = 'base') {
     <div class="seg mt-seg" role="radiogroup" aria-label="스핀 종류">${segHTML}</div>
     <p class="mt-odds-desc" id="mt-odds-desc"></p>
     <ul class="mt-odds-bars" id="mt-odds-bars" aria-live="polite"></ul>
-    <p class="mt-odds-foot">카드 한 장이 각 등급일 확률이에요. ${esc(ODDS_FIRST)}</p>
-    <p class="mt-note">${esc(ODDS_NOTE)}</p>
-    <p class="mt-note">${esc(FUN_LINE)}</p>
     <button type="button" class="btn btn-ghost btn-block mt-odds-packs" data-act="pack-odds">${ico('pack', 20)}<span>카드 팩 확률 보기</span></button>`;
   const draw = () => {
     let rows = [];

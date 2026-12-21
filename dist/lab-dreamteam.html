@@ -17340,13 +17340,13 @@ function parts(app, x) {
   // left column
   out['tile-album'] = picInner(pic('album'), '도감', `<b class="num">${esc(owned)}</b> / ${esc(db.total)}`, badge(fresh, `새 카드 ${fresh}장`));
   out['tile-shop'] = picInner(pic('shop'), '상점'); // no line under the name (the user's "이거 삭제" on it, 2026-12-20)
-  out['tile-bestxi'] = picInner(pic('bestxi'), '베스트 VII', star ? `평점 <b class="num">${esc(star.rating)}</b>` : '첫 드래프트 뒤에');
+  out['tile-bestxi'] = picInner(pic('bestxi'), '베스트 VII', star ? `평점 <b class="num">${esc(star.rating)}</b>` : '');
   out['tile-trade'] = picInner(pic('trade'), '거래소', tt && typeof tt.meta === 'string' ? tt.meta : '<span class="lb-pct">거래소를 불러오지 못했어요</span>');
   // 계정 (the user's "왼쪽 남는 공간에 계정 표시 넣어", 2026-12-20) and 친구 under the 거래소 ("그 밑에 친구 버튼 추가")
   const friendN = safe(() => L.friendList(save).length, 0);
   out['lob-me'] = safe(() => meChipHTML(app), '');
   out['tile-friends'] = picInner(pic('friends'), '친구', friendN ? `<b class="num">${esc(friendN)}</b>명` : '친구 추가');
-  out['tile-records'] = picInner(pic('records'), '기록실', save.best ? `최고 평점 <b class="num">${esc(save.best.rating)}</b>` : '첫 기록을 세워 보세요');
+  out['tile-records'] = picInner(pic('records'), '기록실', save.best ? `최고 평점 <b class="num">${esc(save.best.rating)}</b>` : '');
 
   // centre: the 대표 선수
   if (star) {
@@ -17363,16 +17363,15 @@ function parts(app, x) {
   if (sp) {
     out['tile-special'] = `<span class="lob-sp-art" aria-hidden="true">${stadiumArtSVG(sp.art)}</span>`
       + `<span class="lob-sp-k">스페셜<span class="lob-sp-k2"> 경기장</span></span><span class="lob-nm">${esc(sp.name)}</span>`
-      + `<span class="lob-sp-left">${sp.open ? '' : `${ic('lock', 14)}`}<span>종료까지 <b id="lob-sp-left">${esc(sp.left)}</b></span></span>`
-      // the twist's name is not written here (the user's "트로피만 글자 삭제", 2026-12-20): the stadium screen explains it
-      + (sp.open ? '' : `<span class="lob-meta">${esc(sp.lockText)}</span>`);
+      + `<span class="lob-sp-left">${sp.open ? '' : `${ic('lock', 14)}`}<span>종료까지 <b id="lob-sp-left">${esc(sp.left)}</b></span></span>`;
+    // neither the twist's name nor the lock line is written here (the user's "트로피만 글자 삭제" and "이거 삭제")
   } else {
     out['tile-special'] = btnInner('flash', '스페셜 경기장');
   }
-  out['tile-tour'] = picInner(pic('tour'), '토너먼트', run ? `${esc(run.def.name)} ${esc(run.roundName)}` : '보상 3개 · 8강부터', run ? '<span class="lob-badge"><span class="badge">진행 중</span></span>' : '');
+  out['tile-tour'] = picInner(pic('tour'), '토너먼트', run ? `${esc(run.def.name)} ${esc(run.roundName)}` : '', run ? '<span class="lob-badge"><span class="badge">진행 중</span></span>' : '');
   // 온라인 대전 (2026-12-20): one match or the 온라인 토너먼트, against other accounts' 베스트 VII
   const onRun = safe(() => G.onlineRun(save), null);
-  out['tile-online'] = picInner(pic('online'), '온라인 대전', onRun ? `온라인 토너먼트 ${esc(onRun.roundName)}` : '대전 · 온라인 토너먼트', onRun ? '<span class="lob-badge"><span class="badge">진행 중</span></span>' : '');
+  out['tile-online'] = picInner(pic('online'), '온라인 대전', onRun ? `온라인 토너먼트 ${esc(onRun.roundName)}` : '', onRun ? '<span class="lob-badge"><span class="badge">진행 중</span></span>' : '');
   out['tile-stadium'] = picInner(safe(() => stadiumArtSVG('bowl'), ''), '경기장', waiting ? `출전 대기 ${esc(waiting)}팀` : '입장료 · 상금 · 트로피', badge(waiting, `출전을 기다리는 팀 ${waiting}팀`));
 
   // bottom
@@ -20508,7 +20507,7 @@ function mailHTML(app) {
         ${n.act === 'tutorial' ? `<p class="so-notice-acts"><button type="button" class="btn btn-primary btn-sm" data-act="tutorial">${ico('info', 18)}<span>튜토리얼 보기</span></button></p>` : n.act === 'lab' ? `<p class="so-notice-acts"><button type="button" class="btn btn-primary btn-sm" data-act="lab">${ico('info', 18)}<span>랩에게 물어보기</span></button></p>` : ''}
       </li>`).join('')}</ul>`
     : '<p class="so-none">공지가 없어요.</p>';
-  const offline = st.ok ? '' : '<p class="so-none" role="status">연결되면 친구 요청과 채팅이 여기로 와요. 공지는 지금도 볼 수 있어요.</p>';
+  const offline = '';
   return `${headHTML('우편함', 'MAIL')}
     ${offline}
     <div class="so-cols">
@@ -24422,7 +24421,7 @@ __def("./version.js", function () {
 'use strict';
 // version.js - written by tools/stamp-version.mjs; do not edit by hand. The version of the files in game/
 // (update.js compares it with version.json on the server).
-const VERSION = 'f463d19eac90';
+const VERSION = '063285baae20';
 
 return { VERSION };
 });
@@ -31720,8 +31719,6 @@ const { saveBestXIImage, warmDownloads } = __req("./share-image.js");
 const league = __req("./league.js");
 
 const FUN_LINE = '포지션과 능력치는 대회 기록(골·MOM·결과)을 바탕으로 재미로 정한 값이에요.';
-const ODDS_NOTE = '카드 4장은 뽑힌 스쿼드 7명 중에서 나오고, 등급이 높을수록 덜 나와요. 한 번에 같은 카드가 두 장 나오지는 않아요.';
-const ODDS_FIRST = '첫 스핀 기준이에요. 진행 보장 때문에 마지막 한두 픽은 높은 등급이 조금 더 나올 수 있어요.';
 const ALBUM_HOW = '드래프트에서 뽑은 카드, 카드 팩, 오늘의 스카우트 카드가 모두 도감에 쌓이고, 강한 카드는 베스트 VII에 자동으로 들어가요.';
 const PER_PAGE = 48;
 
@@ -32482,7 +32479,7 @@ function enhPanelHTML(app, c) {
   const stars = ui.starsHTML(lv, { cls: 'mt-enh-stars', label: `강화 ${lv}단계 (최대 ${max}단계)` });
   const ovrLine = lv
     ? `<span>OVR <b>${base}</b></span><i aria-hidden="true">→</i><span class="mt-sr">에서</span><span><b class="mt-green">${now}</b> <em>+${now - base}</em></span>`
-    : `<span>OVR <b>${base}</b></span><span class="mt-dim">아직 강화 전이에요</span>`;
+    : `<span>OVR <b>${base}</b></span>`;
   let body;
   if (!info.next) {
     body = `<p class="mt-enh-maxed">${ico('check', 18)}<span><b>최대 강화</b> · 별 ${max}개를 모두 채웠어요</span></p>`;
@@ -32506,9 +32503,7 @@ function enhPanelHTML(app, c) {
     <p class="mt-mini-head"><span id="mt-enh-h">선수 강화</span><b>ENHANCE</b></p>
     <div class="mt-enh-now">${stars}<span class="mt-enh-lv"><b>★${lv}</b> / ${max}</span></div>
     <p class="mt-enh-ovr">${ovrLine}</p>
-    <p class="mt-enh-gain">${esc(tier.name)} 카드는 별 하나에 OVR <b>+${num(info.gain)}</b> · 99를 넘어도 돼요</p>
     ${body}
-    <p class="mt-enh-note">실패해도 별은 그대로예요. 대신 쓴 사본과 코인은 돌아오지 않아요. 카드 1장은 늘 남아요. 강화한 OVR은 베스트 VII와 경기장 경기에서 쓰여요.</p>
   </section>`;
 }
 
@@ -34244,9 +34239,6 @@ function oddsModal(app, mode = 'base') {
     <div class="seg mt-seg" role="radiogroup" aria-label="스핀 종류">${segHTML}</div>
     <p class="mt-odds-desc" id="mt-odds-desc"></p>
     <ul class="mt-odds-bars" id="mt-odds-bars" aria-live="polite"></ul>
-    <p class="mt-odds-foot">카드 한 장이 각 등급일 확률이에요. ${esc(ODDS_FIRST)}</p>
-    <p class="mt-note">${esc(ODDS_NOTE)}</p>
-    <p class="mt-note">${esc(FUN_LINE)}</p>
     <button type="button" class="btn btn-ghost btn-block mt-odds-packs" data-act="pack-odds">${ico('pack', 20)}<span>카드 팩 확률 보기</span></button>`;
   const draw = () => {
     let rows = [];
@@ -35009,7 +35001,7 @@ function specialHTML(sp, hasTeam, half = false, power = null) {
       <p class="st-sp-left">${ic('calendar', 18)}<span>종료까지 <b id="st-left">${esc(sp.left)}</b></span></p>
       <h3>${esc(sp.name)}</h3>
       <p class="st-card-lg">${esc(lg.name)} 스페셜</p>
-      <p class="st-twist"><b>${esc(sp.twistName)}</b><span>${esc(sp.twistText)}</span></p>
+      <p class="st-twist"><b>${esc(sp.twistName)}</b></p>
       <dl class="st-kv">
         <div><dt>상금</dt><dd>${prizeLine(sp, half)}</dd></div>
         <div><dt>입장료</dt><dd>${coinHTML(sp.baseFee)}</dd></div>
@@ -35019,8 +35011,7 @@ function specialHTML(sp, hasTeam, half = false, power = null) {
       ${goHTML(sp, hasTeam)}
     </div>
   </article>
-  <p class="st-sp-next">다음 스페셜: <b>${esc(sp.next.name)}</b> (${esc(sp.next.twistName)} · ${esc(LEAGUES[sp.next.lv - 1].name)}부터)</p>
-  <p class="st-hint">스페셜 경기장은 이틀마다 바뀌어요. 지면 입장료와 그만큼의 트로피를 잃는 것은 다른 경기장과 같아요.</p>`;
+  <p class="st-sp-next">다음 스페셜: <b>${esc(sp.next.name)}</b> (${esc(sp.next.twistName)} · ${esc(LEAGUES[sp.next.lv - 1].name)}부터)</p>`;
 }
 
 const ITEM_ICON = { reroll: 'ticket', charm: 'charm', mom: 'mom', pick: 'star' };
@@ -35111,7 +35102,6 @@ function duelHTML(offer, hasTeam, half, loading, canPractice) {
     </dl>
     ${go}
     <button type="button" id="st-practice" class="btn btn-ghost st-go"${canPractice ? ' data-act="practice"' : ' disabled'}><span>컴퓨터와 연습</span></button>
-    <p class="st-card-note">연습은 같은 경기를 컴퓨터와 해 보는 것이라 보상과 기록이 없어요.</p>
   </article>`;
 }
 
@@ -35350,13 +35340,11 @@ class Screen {
     const hasTeam = !!cur;
     const byId = app.db ? app.db.byId : null;
     const half = !!cur && !!cur.bestxi;
-    const halfHint = half ? ' 베스트 VII로 나가면 입장료도 상금도 트로피도 절반이에요.' : '';
     const onRun = G.onlineRun(save);
     let body;
     if (this.tab === 'online') {
       body = `<div class="st-cups st-online">${duelHTML(G.duelOffer(half), hasTeam, half, this.duelLoading, G.practiceTeam(save, this.team().cur ? this.team().cur.at : G.BESTXI_AT).ok)}${onRun ? '' : onlineIntroHTML(G.onlineOffer(save, half), hasTeam, half, this.onLoading)}</div>
-        ${onRun ? onlineRunHTML(onRun) : ''}
-        <p class="st-hint">온라인 대전과 온라인 토너먼트의 상대는 다른 플레이어가 만든 베스트 VII예요. 상대가 접속해 있지 않아도 되고, 경기는 내 화면에서 진행돼요. 온라인 토너먼트는 참가할 때 대진표를 만들고, 플레이어가 모자란 자리는 연구실 팀이 채워요. 이길 때마다 코인과 트로피를 받고, 지면 거기서 끝나요. 비기면 승부차기로 가요.</p>`;
+        ${onRun ? onlineRunHTML(onRun) : ''}`;
     } else if (this.tab === 'friendly') {
       if (this.fr.state === 'idle') this.loadFriends(false);
       body = `<div class="sec-head"><h2>친선 경기</h2><span class="en" aria-hidden="true">FRIENDLY</span></div>${friendlyHTML(save, this.fr, hasTeam, this.only)}`;
@@ -35364,12 +35352,10 @@ class Screen {
       body = `<div class="st-list st-list-sp">${specialHTML(G.specialNow(save, app.now(), half), hasTeam, half, cur ? cur.power : null)}</div>`;
     } else if (this.tab === 'cup') {
       const cups = G.cupList(save, app.now(), half);
-      body = `${run ? runHTML(run, byId) : ''}<div class="st-cups">${cups.map((c) => cupCardHTML(c, hasTeam, !!run, byId, cur ? cur.power : null)).join('')}</div>
-        <p class="st-hint">토너먼트는 코인 상금 대신 보상과 트로피를 줘요. 라운드를 이길 때마다 그 줄의 보상을 받고, 트로피가 그 수만큼 올라가요. 비기면 승부차기로 가요.${half ? ' 베스트 VII로 참가하면 보상 개수와 트로피가 절반이에요.' : ''}</p>`;
+      body = `${run ? runHTML(run, byId) : ''}<div class="st-cups">${cups.map((c) => cupCardHTML(c, hasTeam, !!run, byId, cur ? cur.power : null)).join('')}</div>`;
     } else {
       const list = G.stadiumList(save, half);
-      body = `<div class="st-list">${list.map((s) => stadiumCardHTML(s, hasTeam, half, cur ? cur.power : null)).join('')}</div>
-        <p class="st-hint">이기면 상금 코인과 같은 수의 트로피를 받고, 비기면 입장료를 돌려받아요. 지면 입장료와 그만큼의 트로피를 잃어요. 드래프트 카드에 강화 별이 있으면 그 OVR로 뛰어요.${halfHint}</p>`;
+      body = `<div class="st-list">${list.map((s) => stadiumCardHTML(s, hasTeam, half, cur ? cur.power : null)).join('')}</div>`;
     }
     const sp = G.specialNow(save, app.now());
     this.root.innerHTML = `<div class="wrap st">

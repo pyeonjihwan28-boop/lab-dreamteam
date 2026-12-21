@@ -692,7 +692,7 @@ function mailHTML(app) {
         ${n.act === 'tutorial' ? `<p class="so-notice-acts"><button type="button" class="btn btn-primary btn-sm" data-act="tutorial">${ico('info', 18)}<span>튜토리얼 보기</span></button></p>` : n.act === 'lab' ? `<p class="so-notice-acts"><button type="button" class="btn btn-primary btn-sm" data-act="lab">${ico('info', 18)}<span>랩에게 물어보기</span></button></p>` : ''}
       </li>`).join('')}</ul>`
     : '<p class="so-none">공지가 없어요.</p>';
-  const offline = st.ok ? '' : '<p class="so-none" role="status">연결되면 친구 요청과 채팅이 여기로 와요. 공지는 지금도 볼 수 있어요.</p>';
+  const offline = '';
   return `${headHTML('우편함', 'MAIL')}
     ${offline}
     <div class="so-cols">

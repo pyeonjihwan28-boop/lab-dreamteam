@@ -1594,7 +1594,7 @@ check('온라인 대전은 접속 중인 상대와만: a rival whose profile is 
   assert.equal(t.d.querySelector('dialog[open]'), null);
   assert.equal(JSON.stringify(t.stored().league), before);
   // the card's own button
-  assert.match(t.$('.st-duel').textContent, /연습은 같은 경기를 컴퓨터와/);
+  assert.doesNotMatch(t.$('.st-duel').textContent, /연습은 같은 경기를 컴퓨터와/); // the note is gone (the user's "이거 삭제", 2026-12-21)
   t.click('#st-practice'); await sleep(200);
   assert.equal(t.view(), 'live');
   t.click('#btn-home'); await sleep(100);

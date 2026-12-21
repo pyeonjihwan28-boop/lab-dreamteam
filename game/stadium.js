@@ -170,7 +170,7 @@ function specialHTML(sp, hasTeam, half = false, power = null) {
       <p class="st-sp-left">${ic('calendar', 18)}<span>종료까지 <b id="st-left">${esc(sp.left)}</b></span></p>
       <h3>${esc(sp.name)}</h3>
       <p class="st-card-lg">${esc(lg.name)} 스페셜</p>
-      <p class="st-twist"><b>${esc(sp.twistName)}</b><span>${esc(sp.twistText)}</span></p>
+      <p class="st-twist"><b>${esc(sp.twistName)}</b></p>
       <dl class="st-kv">
         <div><dt>상금</dt><dd>${prizeLine(sp, half)}</dd></div>
         <div><dt>입장료</dt><dd>${coinHTML(sp.baseFee)}</dd></div>
@@ -180,8 +180,7 @@ function specialHTML(sp, hasTeam, half = false, power = null) {
       ${goHTML(sp, hasTeam)}
     </div>
   </article>
-  <p class="st-sp-next">다음 스페셜: <b>${esc(sp.next.name)}</b> (${esc(sp.next.twistName)} · ${esc(LEAGUES[sp.next.lv - 1].name)}부터)</p>
-  <p class="st-hint">스페셜 경기장은 이틀마다 바뀌어요. 지면 입장료와 그만큼의 트로피를 잃는 것은 다른 경기장과 같아요.</p>`;
+  <p class="st-sp-next">다음 스페셜: <b>${esc(sp.next.name)}</b> (${esc(sp.next.twistName)} · ${esc(LEAGUES[sp.next.lv - 1].name)}부터)</p>`;
 }
 
 const ITEM_ICON = { reroll: 'ticket', charm: 'charm', mom: 'mom', pick: 'star' };
@@ -272,7 +271,6 @@ function duelHTML(offer, hasTeam, half, loading, canPractice) {
     </dl>
     ${go}
     <button type="button" id="st-practice" class="btn btn-ghost st-go"${canPractice ? ' data-act="practice"' : ' disabled'}><span>컴퓨터와 연습</span></button>
-    <p class="st-card-note">연습은 같은 경기를 컴퓨터와 해 보는 것이라 보상과 기록이 없어요.</p>
   </article>`;
 }
 
@@ -511,13 +509,11 @@ class Screen {
     const hasTeam = !!cur;
     const byId = app.db ? app.db.byId : null;
     const half = !!cur && !!cur.bestxi;
-    const halfHint = half ? ' 베스트 VII로 나가면 입장료도 상금도 트로피도 절반이에요.' : '';
     const onRun = G.onlineRun(save);
     let body;
     if (this.tab === 'online') {
       body = `<div class="st-cups st-online">${duelHTML(G.duelOffer(half), hasTeam, half, this.duelLoading, G.practiceTeam(save, this.team().cur ? this.team().cur.at : G.BESTXI_AT).ok)}${onRun ? '' : onlineIntroHTML(G.onlineOffer(save, half), hasTeam, half, this.onLoading)}</div>
-        ${onRun ? onlineRunHTML(onRun) : ''}
-        <p class="st-hint">온라인 대전과 온라인 토너먼트의 상대는 다른 플레이어가 만든 베스트 VII예요. 상대가 접속해 있지 않아도 되고, 경기는 내 화면에서 진행돼요. 온라인 토너먼트는 참가할 때 대진표를 만들고, 플레이어가 모자란 자리는 연구실 팀이 채워요. 이길 때마다 코인과 트로피를 받고, 지면 거기서 끝나요. 비기면 승부차기로 가요.</p>`;
+        ${onRun ? onlineRunHTML(onRun) : ''}`;
     } else if (this.tab === 'friendly') {
       if (this.fr.state === 'idle') this.loadFriends(false);
       body = `<div class="sec-head"><h2>친선 경기</h2><span class="en" aria-hidden="true">FRIENDLY</span></div>${friendlyHTML(save, this.fr, hasTeam, this.only)}`;
@@ -525,12 +521,10 @@ class Screen {
       body = `<div class="st-list st-list-sp">${specialHTML(G.specialNow(save, app.now(), half), hasTeam, half, cur ? cur.power : null)}</div>`;
     } else if (this.tab === 'cup') {
       const cups = G.cupList(save, app.now(), half);
-      body = `${run ? runHTML(run, byId) : ''}<div class="st-cups">${cups.map((c) => cupCardHTML(c, hasTeam, !!run, byId, cur ? cur.power : null)).join('')}</div>
-        <p class="st-hint">토너먼트는 코인 상금 대신 보상과 트로피를 줘요. 라운드를 이길 때마다 그 줄의 보상을 받고, 트로피가 그 수만큼 올라가요. 비기면 승부차기로 가요.${half ? ' 베스트 VII로 참가하면 보상 개수와 트로피가 절반이에요.' : ''}</p>`;
+      body = `${run ? runHTML(run, byId) : ''}<div class="st-cups">${cups.map((c) => cupCardHTML(c, hasTeam, !!run, byId, cur ? cur.power : null)).join('')}</div>`;
     } else {
       const list = G.stadiumList(save, half);
-      body = `<div class="st-list">${list.map((s) => stadiumCardHTML(s, hasTeam, half, cur ? cur.power : null)).join('')}</div>
-        <p class="st-hint">이기면 상금 코인과 같은 수의 트로피를 받고, 비기면 입장료를 돌려받아요. 지면 입장료와 그만큼의 트로피를 잃어요. 드래프트 카드에 강화 별이 있으면 그 OVR로 뛰어요.${halfHint}</p>`;
+      body = `<div class="st-list">${list.map((s) => stadiumCardHTML(s, hasTeam, half, cur ? cur.power : null)).join('')}</div>`;
     }
     const sp = G.specialNow(save, app.now());
     this.root.innerHTML = `<div class="wrap st">
