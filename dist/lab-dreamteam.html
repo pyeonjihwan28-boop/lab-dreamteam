@@ -25297,7 +25297,7 @@ __def("./version.js", function () {
 'use strict';
 // version.js - written by tools/stamp-version.mjs; do not edit by hand. The version of the files in game/
 // (update.js compares it with version.json on the server).
-const VERSION = 'b32f355781ae';
+const VERSION = '2534c2da23c4';
 
 return { VERSION };
 });
@@ -26730,22 +26730,6 @@ const CAM = { w: 115, h: 74 };
 const CAM_ZOOM = 0.84;
 const CAM_NEAR = 34;        // metres from a goal's middle within which the camera closes in
 const LINE_K = FIELD.boxX / 16.5;   // the pitch's markings grew with it
-/**
- * The crowd (the user's "응원 효과음도(골대 가까이 하면 관중 소리 커지게)", then "관중 소리 뺴", "내가 넣게", 2026-12-21): the
- * game makes no crowd sound of its own. It plays the file its owner puts beside the game - game/sfx/crowd.mp3 (or
- * .m4a, .ogg, .wav) - round and round through a hand-played match, louder as the ball comes near a goal. Without
- * the file there is no sound and nothing is said.
- */
-const CROWD_FILES = Object.freeze(['sfx/crowd.mp3', 'sfx/crowd.m4a', 'sfx/crowd.ogg', 'sfx/crowd.wav']);
-const CROWD_VOL = Object.freeze({ far: 0.12, near: 0.85 });
-/** How loud the crowd is (0..1) in phase ph with the ball at (bx, by): CROWD_VOL.far in midfield, .near at a goal. */
-function crowdLevel(ph, bx, by) {
-  if (ph === 'goal') return CROWD_VOL.near;
-  if (ph !== 'play' && ph !== 'ready') return 0;
-  const d = Math.hypot((bx < FIELD.w / 2 ? 0 : FIELD.w) - bx, FIELD.h / 2 - by);
-  const near = 1 - Math.max(0, Math.min(1, (d - 10) / (FIELD.w / 2 - 10)));
-  return CROWD_VOL.far + (CROWD_VOL.near - CROWD_VOL.far) * near * near;
-}
 /** What the camera wants to show for a ball at (bx, by): { x, y, w, h } inside VIEW. zoom 1 = CAM, less = closer. */
 function camFor(bx, by, zoom = 1) {
   const w = CAM.w * zoom, h = CAM.h * zoom;
@@ -27664,38 +27648,6 @@ class LiveScreen {
     }
   }
 
-  /** The owner's crowd file, if there is one: tried name by name, played round and round at the level of the moment. */
-  crowdAt(s, bx, by, tNow) {
-    if (this.app.fast === true || this.crowdOff) return;
-    if (this.crowdT && tNow - this.crowdT < 180) return;
-    this.crowdT = tNow;
-    try {
-      const on = this.app.save && this.app.save.settings && this.app.save.settings.sound === false ? 0 : crowdLevel(s.ph, bx, by);
-      if (!this.crowdEl) {
-        if (!on || typeof this.win.Audio !== 'function') return;
-        const el = new this.win.Audio();
-        el.loop = true;
-        el.preload = 'auto';
-        let k = 0;
-        // a name that is not there: the next one; none of them: no crowd in this match
-        el.addEventListener('error', () => { k += 1; if (k < CROWD_FILES.length) { el.src = CROWD_FILES[k]; } else { this.crowdOff = true; this.crowdEl = null; } });
-        el.src = CROWD_FILES[0];
-        this.crowdEl = el;
-      }
-      const el = this.crowdEl;
-      if (!on) { if (!el.paused) el.pause(); return; }
-      el.volume = Math.max(0, Math.min(1, on));
-      if (el.paused) { const p = el.play(); if (p && typeof p.catch === 'function') p.catch(() => { /* not yet: the next time */ }); }
-    } catch (err) { this.crowdOff = true; }
-  }
-
-  crowdStop() {
-    const el = this.crowdEl;
-    this.crowdEl = null;
-    if (!el) return;
-    try { el.pause(); el.removeAttribute('src'); el.load(); } catch (err) { /* gone */ }
-  }
-
   /** Puts the world layer so that the stage shows `cam` ({ x, y, w, h } in metres). */
   camMove(cam) {
     this.cam = cam;
@@ -27841,7 +27793,6 @@ class LiveScreen {
     this.ballSh.setAttribute('cy', (by + 0.45 + air * 0.8).toFixed(2));
     this.camFollow(s, bx, by, tNow);
     this.paintOffs(s);
-    this.crowdAt(s, bx, by, tNow);
     const c = s.ctl[this.me];
     const cx = s.p[c * 2] / SNAP_K, cy = s.p[c * 2 + 1] / SNAP_K;
     this.ring.setAttribute('cx', cx.toFixed(2));
@@ -28006,7 +27957,6 @@ class LiveScreen {
     const doc = this.root.ownerDocument;
     try { if (this.raf) this.win.cancelAnimationFrame(this.raf); } catch (err) { /* ignore */ }
     this.raf = 0;
-    this.crowdStop();
     for (const t of this.timers) clearTimeout(t);
     this.timers = [];
     this.chargeDrop();
@@ -28060,7 +28010,7 @@ function resetLive() {
   if (screen) { try { screen.destroy(); } catch (err) { /* ignore */ } screen = null; }
 }
 
-return { CAM_ZOOM, CROWD_FILES, CROWD_VOL, crowdLevel, camFor, offMark, linkFailText, startLive, RING_MS, HOW_FIRST_MS, HOW_LATER_MS, HOW_FIRST_N, inviteDuel, pitchSVG, KEY_SIG_MS, HOLD_MS, CHARGE_MS, liveView, resetLive };
+return { CAM_ZOOM, camFor, offMark, linkFailText, startLive, RING_MS, HOW_FIRST_MS, HOW_LATER_MS, HOW_FIRST_N, inviteDuel, pitchSVG, KEY_SIG_MS, HOLD_MS, CHARGE_MS, liveView, resetLive };
 });
 
 // ---- ./highlight.js ----
