@@ -33,7 +33,9 @@
   background: var(--panel);
 }
 .so-card-tx { flex: 1 1 220px; min-width: 0; display: grid; gap: 6px; }
-.so-card-act { flex: none; margin-left: auto; }
+/* the buttons stand in one line at one height, with or without an icon (the user's "나란히 않있는 문제", 2026-12-21) */
+.so-card-act { flex: 0 1 auto; margin-left: auto; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
+.so-card-act > .btn { margin: 0; min-height: 44px; line-height: 1; }
 .so-name { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 0; }
 .so-name b { font: 900 26px/1.15 var(--f-display); color: var(--paper); overflow-wrap: anywhere; }
 .so-tag { display: inline-flex; align-items: center; min-height: 24px; padding: 2px 9px; border-radius: 9999px; background: var(--green); color: var(--black); font: 800 13px/1.2 var(--f-body); }

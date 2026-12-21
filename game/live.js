@@ -117,6 +117,34 @@ function ring(app, label) {
   return () => { clearInterval(t); try { if (doc) doc.title = old; } catch (err) { /* no title */ } };
 }
 
+/** The 조작법 card: how long it stays by itself, and how many matches count as a player's first ones. */
+export const HOW_FIRST_MS = 15000;
+export const HOW_LATER_MS = 6000;
+export const HOW_FIRST_N = 3;
+const HOW_KEY = 'lab-dreamteam.liveHow';
+function howSeen() {
+  try { return Math.max(0, Math.trunc(Number(window.localStorage.getItem(HOW_KEY))) || 0); } catch (err) { return 0; }
+}
+function howCount() {
+  try { window.localStorage.setItem(HOW_KEY, String(Math.min(99, howSeen() + 1))); } catch (err) { /* not kept: the long card again */ }
+}
+function howHTML() {
+  const row = (keys, text) => `<li><span class="lv-how-k">${keys}</span><span class="lv-how-t">${text}</span></li>`;
+  const k = (s) => `<kbd>${s}</kbd>`;
+  return `<div class="lv-how" id="lv-how" role="note" aria-label="조작법" hidden>
+          <p class="lv-how-h"><b>조작법</b><span>고리가 있는 선수 = 내가 조종</span></p>
+          <ul class="lv-how-list">
+            ${row(`${k('←')}${k('↑')}${k('↓')}${k('→')} / ${k('W')}${k('A')}${k('S')}${k('D')}`, '이동')}
+            ${row(`${k('스페이스')} 짧게`, '<b>패스</b> · 동료 쪽 방향을 누른 채면 스루 패스')}
+            ${row(`${k('스페이스')} 길게`, '<b>슛</b> · 오래 누를수록 강함')}
+            ${row(`공이 없을 때 ${k('스페이스')}`, '<b>태클</b>')}
+            ${row(k('Shift'), '<b>드리블</b> · 수비수 돌파, 게이지가 차야 다시 사용')}
+          </ul>
+          <p class="lv-how-touch">터치 화면: 왼쪽 스틱 이동 · 오른쪽 버튼 패스, 슛, 드리블</p>
+          <button type="button" class="btn btn-primary btn-sm" data-act="how-close" id="lv-how-ok">확인</button>
+        </div>`;
+}
+
 async function incoming(app, inv) {
   // a 친선 경기 (the user's "친선 경기도 자동으로 1대1로 하게", 2026-12-20): the same match with nothing at stake
   const friendly = inv.f === 1;
@@ -464,6 +492,22 @@ class LiveScreen {
   sfx(name) { try { this.app.sfx(name); } catch (err) { /* no sound */ } }
   later(fn, ms) { this.timers.push(setTimeout(fn, ms)); }
 
+  /**
+   * The 조작법 card over the pitch (the user's "경기 처음할떄 조작법 사람들이 잘모르는 문재", 2026-12-21). It comes up
+   * by itself when a match begins - HOW_FIRST_MS in a player's first HOW_FIRST_N matches, HOW_LATER_MS after - and
+   * goes at 확인 or when its time is over; the 조작법 button of the header brings it back for as long as wanted
+   * (ms 0). It covers the middle of the pitch only and takes no key, so the match goes on under it.
+   */
+  showHow(on, ms = 0) {
+    const el = this.$('#lv-how');
+    if (!el) return;
+    if (this.howT) { clearTimeout(this.howT); this.howT = null; }
+    el.hidden = !on;
+    const btn = this.$('#lv-howbtn');
+    if (btn) { btn.setAttribute('aria-expanded', on ? 'true' : 'false'); btn.classList.toggle('is-on', !!on); }
+    if (on && ms > 0) { this.howT = setTimeout(() => { this.howT = null; this.showHow(false); }, ms); this.timers.push(this.howT); }
+  }
+
   draw() {
     const half = this.mine.half;
     this.root.innerHTML = `<div class="wrap lv">
@@ -473,6 +517,7 @@ class LiveScreen {
         <button type="button" class="lv-vbtn is-on" id="lv-spk" data-act="spk" aria-pressed="true">${SPK_SVG}<span>상대 소리 켜짐</span></button>
         <span class="lv-vsay" id="lv-vsay" role="status" aria-live="polite"></span>
       </div>`}
+        <button type="button" class="lv-vbtn lv-howbtn" id="lv-howbtn" data-act="how" aria-expanded="false" aria-controls="lv-how"><span>조작법</span></button>
         <span class="en" aria-hidden="true">${this.practice ? 'PRACTICE' : this.friendly ? 'FRIENDLY' : 'LIVE'}</span></header>
       <div class="lv-board" role="status" aria-live="polite">
         <span class="lv-team is-home"><i class="lv-kit" style="background:${KITS[0]}" aria-hidden="true"></i><b id="lv-n0"></b></span>
@@ -490,6 +535,7 @@ class LiveScreen {
         </div>
         <div class="lv-keysig" id="lv-keysig" aria-hidden="true"><span class="lv-kcap" id="lv-kcap-space" hidden><kbd>스페이스</kbd><b></b></span><span class="lv-kcap" id="lv-kcap-shift" hidden><kbd>Shift</kbd><b>드리블</b></span></div>
         <p class="lv-banner" id="lv-banner">${this.practice ? '준비' : '상대와 연결하는 중이에요'}</p>
+        ${howHTML()}
         <div class="lv-end" id="lv-end" hidden><p class="lv-end-text" id="lv-end-text" role="status"></p><div class="lv-end-btns">${this.friendly ? '' : '<button type="button" class="btn btn-primary" data-act="again">다시 연습</button>'}<button type="button" class="btn ${this.friendly ? 'btn-primary' : 'btn-ghost'}" data-act="back">${this.friendly ? '친구 목록으로' : '온라인 대전으로'}</button></div></div>
       </div>
       <div class="lv-pad" id="lv-pad">
@@ -502,6 +548,8 @@ class LiveScreen {
       </div>
       <p class="lv-help" id="lv-help">이동 <b>방향키</b> 또는 <b>W A S D</b> · <b>스페이스</b> 짧게 누르면 패스, 길게 누르면 슛, 공이 없을 때는 태클. 오래 누를수록 선수 아래의 슛 게이지가 차서 더 세게 차요. 앞에 있는 동료 쪽으로 방향을 누른 채 패스하면 스루 패스. 공을 가지고 <b>Shift</b>(또는 <b>C</b>)를 누르면 드리블로 수비수를 뚫고 나가요. 플레이스타일이 있는 선수는 이름 옆에 로고가 보이고, 발동되면 그 선수 옆에 로고가 떠요. 공을 가진 선수, 공에 가장 가까운 선수를 내가 움직여요${this.practice ? '. 연습이라 보상과 기록은 없어요' : this.friendly ? '. 친선 경기라서 코인과 트로피는 그대로예요' : half ? '. 베스트 VII라서 보상과 트로피가 절반이에요' : ''}.</p>
     </div>`;
+    this.showHow(true, howSeen() < HOW_FIRST_N ? HOW_FIRST_MS : HOW_LATER_MS);
+    howCount();
     const svg = this.$('.lv-actors');
     this.nodes = Array.from(svg.querySelectorAll('.lv-p'));
     this.inner = this.nodes.map((g) => g.querySelector('.lv-p-in'));
@@ -578,6 +626,8 @@ class LiveScreen {
       if (!b) return;
       if (b.dataset.act === 'mic') { try { b.blur(); } catch (err) { /* ignore */ } this.toggleMic(); return; }
       if (b.dataset.act === 'spk') { try { b.blur(); } catch (err) { /* ignore */ } this.toggleSpk(); return; }
+      if (b.dataset.act === 'how') { try { b.blur(); } catch (err) { /* ignore */ } this.showHow(this.$('#lv-how').hidden, 0); return; }
+      if (b.dataset.act === 'how-close') { this.showHow(false); return; }
       if (b.dataset.act === 'quit') this.quit();
       else if (b.dataset.act === 'again') this.app.go('live', { practice: true, at: this.at });
       else if (b.dataset.act === 'back') { if (this.friendly) this.app.go('friends'); else this.app.go('stadium', { tab: 'online' }); }

@@ -154,7 +154,7 @@ const PHASES = {
   offline: {
     chip: '오프라인', kind: 'off', icon: 'info', act: 'retry',
     title: '오프라인이에요',
-    text: '인터넷에 연결되면 거래할 수 있어요.',
+    text: '거래소 응답 없음 · 15초마다 자동으로 다시 연결',
   },
   readonly: {
     chip: '권한 없음', kind: 'warn', icon: 'lock', act: 'retry',
@@ -554,6 +554,24 @@ function setPhase(phase, reason = '') {
     refreshTile(S.app);
   }
   takeSell(S.app);
+  autoRetry();
+}
+
+// While the screen shows 오프라인 it asks again by itself (the user's picture of the 오프라인 panel, 2026-12-21: the
+// store had not answered within the time limit and the screen stayed there until 다시 연결 was pressed). Every
+// AUTO_RETRY_MS, AUTO_RETRY_MAX times in a row; a connection that comes back starts the count again.
+const AUTO_RETRY_MS = 15000;
+const AUTO_RETRY_MAX = 8;
+function autoRetry() {
+  if (S.phase === 'online') S.autoN = 0;
+  if (S.autoT) { clearTimeout(S.autoT); S.autoT = null; }
+  if (S.phase !== 'offline' || !S.viewLive || !S.app || (S.autoN | 0) >= AUTO_RETRY_MAX) return;
+  S.autoT = setTimeout(() => {
+    S.autoT = null;
+    if (S.phase !== 'offline' || !S.viewLive || !S.app || !isOnlineHint()) return;
+    S.autoN = (S.autoN | 0) + 1;
+    retry(S.app);
+  }, AUTO_RETRY_MS);
 }
 
 /** Phase updates from the background: the screen manages its own phase while it is shown. */
