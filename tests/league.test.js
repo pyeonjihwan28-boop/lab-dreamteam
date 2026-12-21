@@ -5,6 +5,7 @@ process.env.TZ = 'Asia/Seoul';
 
 import assert from 'node:assert/strict';
 import './league-legacy.js'; // before the game's modules: this file's fixtures are pairings and amounts of the first tables
+import './coin-legacy.js'; // before the game's modules: this file's amounts of coins are the first ones (COIN_SCALE 1)
 import * as D from '../game/data.js';
 import * as L from '../game/logic.js';
 import * as G from '../game/league.js';

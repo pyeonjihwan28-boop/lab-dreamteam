@@ -11,6 +11,7 @@ const { JSDOM, VirtualConsole } = require('jsdom');
 // the fixtures here are pairings and amounts of the league tables as first written: both the saves built in node
 // and the page keep them (game/league-data.js LEGACY); tests/league-balance.test.js checks the game's own tables
 globalThis.__LAB_LEAGUE_LEGACY__ = true;
+globalThis.__LAB_COIN_LEGACY__ = true; // the first coin amounts too (logic.js COIN_SCALE)
 const ROOT = process.argv[2];
 const SNAP = process.argv[3] || null;
 const L = await import(join(ROOT, 'game/logic.js'));
@@ -41,6 +42,7 @@ async function boot(save, { width = 390, fast = true, claude = null, greet = fal
     runScripts: 'dangerously', pretendToBeVisual: true, url: 'https://example.test/game/', virtualConsole: vc,
     beforeParse(w) {
       w.__LAB_LEAGUE_LEGACY__ = true;
+      w.__LAB_COIN_LEGACY__ = true;
       // 빠른 공개 is no setting any more (2026-12-20): the tests skip the waits with the game's own test key
       if (fast) w.localStorage.setItem('lab-dreamteam.dev-fast', '1');
       if (save) w.localStorage.setItem('lab-dreamteam-save-v1', JSON.stringify(save));

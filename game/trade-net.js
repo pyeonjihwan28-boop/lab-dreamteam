@@ -77,7 +77,10 @@
 
 export const MAX_OPEN = 5;                          // open offers per seller
 export const OFFER_TTL_MS = 3 * 24 * 60 * 60 * 1000; // an offer is open for 3 days
-export const COIN_CAP = 99999;                      // coins on one side of an offer
+// 999,999 since 2026-12-21, when every amount of coins went up ten times (logic.js COIN_SCALE); the tests of the
+// rules keep the first cap with the same switch (tests/coin-legacy.js)
+const COIN_LEGACY = (() => { try { return globalThis.__LAB_COIN_LEGACY__ === true; } catch { return false; } })();
+export const COIN_CAP = COIN_LEGACY ? 99999 : 999999; // coins on one side of an offer
 export const ENH_CAP = 5;                           // 강화 stars one item may carry (logic.ENH_MAX)
 export const PRUNE_MS = 7 * 24 * 60 * 60 * 1000;    // finished offers are deleted after 7 days
 export const LEASE_MS = 20000;                      // claim lease (grows to fit 3 x timeoutMs)

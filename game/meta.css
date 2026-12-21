@@ -1388,6 +1388,12 @@
 .mt-odds-bar i { position: absolute; inset: 0 auto 0 0; background: var(--mt-green); }
 .mt-odds-p { color: var(--mt-green); font: 900 22px/1 var(--mt-fn); text-align: right; font-variant-numeric: tabular-nums; }
 .mt-odds-row.is-zero .mt-odds-p { color: var(--mt-muted); }
+/* MOM 티켓: the certain MOM card, apart from the grades of the other three */
+.mt-odds-row.is-sure { border-radius: 10px; background: rgba(255, 200, 60, .12); }
+.mt-odds-row.is-sure .mt-odds-bar i { background: var(--mt-gold); }
+.mt-odds-row.is-sure .mt-odds-p { color: var(--mt-gold); }
+.mt-odds-mom { display: inline-block; padding: 3px 10px; border-radius: 999px; background: var(--mt-gold); color: #121212; font: 900 13px/1.3 var(--mt-fb); white-space: nowrap; }
+.mt-odds-sub { margin: 10px 0 2px; color: var(--mt-muted); font: 800 13px/1.3 var(--mt-fb); list-style: none; }
 .mt-odds-foot { margin: -4px 0 0; color: var(--mt-muted); font: 700 13px/1.5 var(--mt-fb); }
 .mt-odds-packs { gap: 8px; }
 

@@ -11,6 +11,7 @@
 // Every scenario ends with everyone back online and checks that every card and coin still exists
 // exactly once (all saves + what open offers hold).
 import assert from 'node:assert/strict';
+import './coin-legacy.js'; // before the game's modules: this file's amounts of coins are the first ones (COIN_SCALE 1)
 import * as T from '../game/trade-net.js';
 import { createFakeDb } from './fake-db.js';
 

@@ -2630,7 +2630,7 @@ const ODDS_MODES = [
 function oddsDesc(app, mode) {
   const sq = app.db.squads;
   if (mode === 'charm') return '행운 부적: 강한 스쿼드 확률 상승 · 드래프트마다 1개 사용';
-  if (mode === 'mom') return `MOM 티켓: MOM이 나온 경기 스쿼드 ${sq.filter((s) => s.mom).length}개 중 하나 · 그 경기 MOM 카드 확정`;
+  if (mode === 'mom') return `MOM 티켓: MOM이 나온 경기 스쿼드 ${sq.filter((s) => s.mom).length}개 중 하나 · 카드 4장 중 1장은 그 경기 MOM 카드 100%`;
   return `기본 스핀: ${sq.length}개 스쿼드(연구실 × 에디션) 동일 확률`;
 }
 
@@ -2646,8 +2646,12 @@ function oddsModal(app, mode = 'base') {
     <button type="button" class="btn btn-ghost btn-block mt-odds-packs" data-act="pack-odds">${ico('pack', 20)}<span>카드 팩 확률 보기</span></button>`;
   const draw = () => {
     let rows = [];
+    // MOM 티켓: the grade of the MOM card the ticket always gives; the other three cards are shown under it
+    const momMode = cur === 'mom';
+    let restRows = [];
     try {
-      rows = logic.oddsTable(cur) || [];
+      rows = logic.oddsTable(momMode ? 'momCard' : cur) || [];
+      if (momMode) restRows = logic.oddsTable('momRest') || [];
     } catch (err) {
       console.error(err);
     }
@@ -2655,14 +2659,27 @@ function oddsModal(app, mode = 'base') {
     const scale = sum > 1.5 ? 1 : 100; // accept p as a fraction or as a percentage
     const byTier = Object.fromEntries(rows.map((r) => [r.tier, Number.isFinite(r.pct) ? r.pct : num(r.p) * scale]));
     node.querySelector('#mt-odds-desc').textContent = oddsDesc(app, cur);
-    node.querySelector('#mt-odds-bars').innerHTML = TIERS.slice().reverse().map((t) => {
+    const rowOf = (t, v) => `<li class="mt-odds-row${v <= 0 ? ' is-zero' : ''}">
+        <span class="mt-odds-t">${ui.tierBadgeHTML(t.id)}<span class="mt-odds-r">${t.min}–${t.max}</span></span>
+        <span class="mt-odds-bar" aria-hidden="true"><i style="width:${clamp(v, 0, 100)}%"></i></span>
+        <b class="mt-odds-p">${v.toFixed(1)}%</b>
+      </li>`;
+    const sure = momMode ? `<li class="mt-odds-row is-sure" id="mt-odds-mom">
+        <span class="mt-odds-t"><b class="mt-odds-mom">MOM 카드</b><span class="mt-odds-r">4장 중 1장</span></span>
+        <span class="mt-odds-bar" aria-hidden="true"><i style="width:100%"></i></span>
+        <b class="mt-odds-p">100%</b>
+      </li>
+      <li class="mt-odds-sub">MOM 카드의 등급</li>` : '';
+    const restPct = Object.fromEntries(restRows.map((r) => [r.tier, Number.isFinite(r.pct) ? r.pct : num(r.p) * 100]));
+    const rest = momMode ? `<li class="mt-odds-sub" id="mt-odds-rest">나머지 3장의 등급</li>${TIERS.slice().reverse().map((t) => rowOf(t, restPct[t.id] || 0)).join('')}` : '';
+    node.querySelector('#mt-odds-bars').innerHTML = sure + TIERS.slice().reverse().map((t) => {
       const v = byTier[t.id] || 0;
       return `<li class="mt-odds-row${v <= 0 ? ' is-zero' : ''}">
         <span class="mt-odds-t">${ui.tierBadgeHTML(t.id)}<span class="mt-odds-r">${t.min}–${t.max}</span></span>
         <span class="mt-odds-bar" aria-hidden="true"><i style="width:${clamp(v, 0, 100)}%"></i></span>
         <b class="mt-odds-p">${v.toFixed(1)}%</b>
       </li>`;
-    }).join('');
+    }).join('') + rest;
   };
   draw();
   node.onchange = (e) => {

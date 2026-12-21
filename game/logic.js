@@ -37,7 +37,14 @@ export const SAVE_VERSION = 1;
 
 const CHARM_CENTER = 78;   // charm weight = exp((strength - CHARM_CENTER) / CHARM_TEMP)
 const CHARM_TEMP = 2;
-const REWARD = { base: 40, floor: 72, perRating: 6, perChem: 10, perFresh: 6, record: 100 };
+// Every coin the game gives is ten times what it was (the user's "이런거 같은 모든 것도 10배증가하게", 2026-12-21, after
+// the stadium's amounts and the shop's prices went up ten times the same day): COIN_SCALE multiplies the draft's
+// reward lines, the starting coins, 출석, 미션, 업적 and the coin code. Coins a player already holds stay as they
+// are. The tests of the rules keep the first amounts by setting globalThis.__LAB_COIN_LEGACY__ before the game
+// loads (tests/coin-legacy.js); tests/coin-scale.test.js checks the amounts the game really pays.
+const COIN_LEGACY = (() => { try { return globalThis.__LAB_COIN_LEGACY__ === true; } catch { return false; } })();
+export const COIN_SCALE = COIN_LEGACY ? 1 : 10;
+const REWARD = { base: 40 * COIN_SCALE, floor: 72, perRating: 6 * COIN_SCALE, perChem: 10 * COIN_SCALE, perFresh: 6 * COIN_SCALE, record: 100 * COIN_SCALE };
 const HISTORY_MAX = 12;
 const PK_DIVE = [0.36, 0.28, 0.36];   // keeper dives left / centre / right
 const PK_WIDE = 0.06;                 // corner shots (0, 2) miss wide
@@ -188,7 +195,7 @@ export function yesterdayKey(now) {
 // ---------------------------------------------------------------------------
 
 /** Coins a new player starts with (300 until 2026-12-21; the user's "처음에 코인주어지는거 더 주어지게"). */
-export const START_COINS = 1000;
+export const START_COINS = 1000 * COIN_SCALE;
 
 /** A fresh Save (SPEC 4.4). */
 export function newSave(now) { // eslint-disable-line no-unused-vars -- signature per SPEC 4.4
@@ -679,7 +686,8 @@ export const ENH_MAX = 5;
 /** Copies of the card the attempt from n to n+1 stars uses up (index n = 0..4); 1 copy always stays. */
 export const ENH_COPIES = Object.freeze([1, 2, 3, 4, 5]);
 /** Coins the attempt from n to n+1 stars costs (index n). */
-export const ENH_COINS = Object.freeze([200, 400, 600, 800, 1000]);
+// ten times with every other amount of coins since 2026-12-21 (COIN_SCALE)
+export const ENH_COINS = Object.freeze([200, 400, 600, 800, 1000].map((n) => n * COIN_SCALE));
 /** Success chance of the attempt from n to n+1 stars: 100 % first, 20 points less each step. */
 export const ENH_RATE = Object.freeze([1, 0.8, 0.6, 0.4, 0.2]);
 /** OVR one star adds, by the card's grade (base tier). The user fixed 레전드 +5; the rest is the lead's ladder. */
@@ -2173,7 +2181,7 @@ export function buyFeatured(save, cardId, now) {
 // Daily reward (SPEC 3.15)
 // ---------------------------------------------------------------------------
 
-export const DAILY_REWARDS = [100, 150, 200, 250, 300, 400, 600];
+export const DAILY_REWARDS = [100, 150, 200, 250, 300, 400, 600].map((n) => n * COIN_SCALE);
 
 /** { canClaim, day, reward, streak } - day/streak are what a claim now would give (or gave today). */
 export function dailyStatus(save, now) {
@@ -2211,7 +2219,7 @@ export const MISSION_DEFS = [
   // 경기장 리그 (DEC-0016, 2026-12-19): counted by noteLeagueMatch
   { id: 'st1', text: '경기장 경기 출전', target: 1, reward: 100 },
   { id: 'sw1', text: '경기장 경기 승리', target: 1, reward: 150 },
-];
+].map((m) => ({ ...m, reward: m.reward * COIN_SCALE }));
 const MISSION_BY_ID = Object.fromEntries(MISSION_DEFS.map((m) => [m.id, m]));
 
 function missionIdsFor(dateKey) {
@@ -2299,7 +2307,7 @@ export const ACHIEVEMENT_DEFS = [
   // the last goal was 119 until 2026-12-20: with the stars on one copy only (DEC-0018) the strongest 베스트 VII is 117,
   // and the user chose "117로 낮추기". The id stays bx119, so a claim in an older save is still this goal's.
   { id: 'bx119', text: '베스트 VII 평점 117 달성', target: 117, rewardItems: { pick: 3 }, rewardTitle: '정점의 감독' },
-];
+].map((d) => (d.reward ? { ...d, reward: d.reward * COIN_SCALE } : d));
 
 /** The reward fields of a def: { reward (coins), rewardItems: { mom, pick }, rewardTitle, rewardText }. */
 function rewardOf(def) {
@@ -2424,7 +2432,7 @@ export function claimableCount(save, now) {
 // ---------------------------------------------------------------------------
 
 const CODES = {
-  LABCUP: { apply: (s) => earn(s, 500), msg: '코인 500개를 받았어요' },
+  LABCUP: { apply: (s) => earn(s, 500 * COIN_SCALE), msg: `코인 ${(500 * COIN_SCALE).toLocaleString('ko-KR')}개를 받았어요` },
   HATTRICK: { apply: (s) => { s.inv.reroll += 3; }, msg: '리롤 티켓 3장을 받았어요' },
   MOM: { apply: (s) => { s.inv.mom += 1; }, msg: 'MOM 티켓 1장을 받았어요' },
 };
@@ -2464,7 +2472,10 @@ function inclusionProbs(ids, k) {
 }
 
 /**
- * 'base' | 'charm' | 'mom' -> [{ tier, name, p (0..1), pct (one decimal %) }] rook -> leg.
+ * 'base' | 'charm' | 'mom' | 'momRest' -> [{ tier, name, p (0..1), pct (one decimal %) }] rook -> leg.
+ * 'momCard' and 'momRest' (2026-12-21, the user's "루키 MOM이 없어서 다른 높은 등급이 저것보다 훨씬 자주 나오는 문제"):
+ * the grade of the MOM card a MOM 티켓 spin always shows (every MOM squad alike), and the grades of the three
+ * cards beside it. 'mom' mixes the four cards, which reads as if the ticket gave a 루키 half the time.
  * Per-card grade odds of a spin (SPEC 3.17): squad weights × the exact chance each card of the
  * squad is among the 4 shown (weighted by grade, see drawCards). Ignores the rare fit-guarantee swap.
  */
@@ -2472,14 +2483,21 @@ export function oddsTable(mode = 'base') {
   let squads = SQUADS;
   let weights = SQUADS.map(() => 1);
   if (mode === 'charm') weights = CHARM_WEIGHTS.slice();
-  else if (mode === 'mom') { squads = MOM_SQUADS; weights = MOM_SQUADS.map(() => 1); }
+  else if (mode === 'mom' || mode === 'momRest' || mode === 'momCard') { squads = MOM_SQUADS; weights = MOM_SQUADS.map(() => 1); }
   const W = weights.reduce((a, b) => a + b, 0);
   const acc = Object.fromEntries(TIERS.map((t) => [t.id, 0]));
   squads.forEach((s, i) => {
     const w = weights[i] / W;
     const shown = Math.min(4, s.cardIds.length);
-    const momId = mode === 'mom' ? s.cardIds.find((id) => DB.byId[id].mom) : null;
+    const momId = mode === 'mom' || mode === 'momRest' || mode === 'momCard' ? s.cardIds.find((id) => DB.byId[id].mom) : null;
     let pi;
+    if (momId && mode === 'momCard') { acc[DB.byId[momId].tier] += w; return; }
+    if (momId && mode === 'momRest') {
+      // only the three cards beside the MOM card
+      pi = inclusionProbs(s.cardIds.filter((id) => id !== momId), shown - 1);
+      for (const [id, p] of Object.entries(pi)) acc[DB.byId[id].tier] += (w * p) / (shown - 1);
+      return;
+    }
     if (momId) {
       // The MOM card is always one of the 4 shown cards; the other 3 come from the remaining 6.
       pi = inclusionProbs(s.cardIds.filter((id) => id !== momId), shown - 1);
@@ -3294,7 +3312,9 @@ export const tradeBank = Object.freeze({
  * too), so the 하한선 and 상한선 of every card are a quarter of what they were at first. Offers already on the
  * market keep their price (only posting checks the range).
  */
-export const TRADE_PRICE = Object.freeze({ value: 0.25, auto: 0.5, autoStep: 5, low: 0.75, high: 1.5, step: 50, starCopies: Object.freeze([1, 2, 4, 7, 11, 16]), lowCap: 50000, cap: 99999 });
+// Since 2026-12-21 the 기준가, the steps and the caps follow COIN_SCALE (ten times with the game's other amounts);
+// the cap is trade-net's COIN_CAP (999,999 at that scale).
+export const TRADE_PRICE = Object.freeze({ value: 0.25, auto: 0.5, autoStep: 5 * COIN_SCALE, low: 0.75, high: 1.5, step: 50 * COIN_SCALE, starCopies: Object.freeze([1, 2, 4, 7, 11, 16]), lowCap: 50000 * COIN_SCALE, cap: COIN_SCALE > 1 ? 999999 : 99999, scale: COIN_SCALE });
 
 /** { min, max, base } for one copy of a card listed with `enh` stars (0 = a 일반 사본); null for an unknown card. Never throws. */
 export function tradePriceRange(cardId, enh = 0) {
@@ -3303,7 +3323,7 @@ export function tradePriceRange(cardId, enh = 0) {
     if (!c) return null;
     const P = TRADE_PRICE;
     const lv = Math.max(0, Math.min(P.starCopies.length - 1, Math.trunc(Number(enh)) || 0));
-    const base = Math.round(featuredPrice(c.ovr) * P.starCopies[lv] * P.value);
+    const base = Math.round(featuredPrice(c.ovr) * P.scale * P.starCopies[lv] * P.value);
     const toStep = (n) => Math.round(n / P.step) * P.step;
     const max = Math.max(P.step, Math.min(P.cap, toStep(base * P.high)));
     const min = Math.max(P.step, Math.min(toStep(base * P.low), P.lowCap, max));

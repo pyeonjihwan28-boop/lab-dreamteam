@@ -11,6 +11,7 @@
 process.env.TZ = 'Asia/Seoul';
 
 import assert from 'node:assert/strict';
+import './coin-legacy.js'; // before the game's modules: this file's amounts of coins are the first ones (COIN_SCALE 1)
 import { readFileSync } from 'node:fs';
 import * as D from '../game/data.js';
 import * as L from '../game/logic.js';
