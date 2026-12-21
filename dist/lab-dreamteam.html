@@ -2640,6 +2640,10 @@ button.slot { cursor: pointer; }
      포메이션이랑 위에쪽 높에 맞춰", 2026-12-20: it used to sit in the middle of the column) */
   .dr-pcol { container-type: size; align-items: flex-start; padding-top: 2px; }
   .dr-pbox { width: min(100cqw, 100cqh / 1.2); }
+  /* the 팁 under the pitch (draft.js placeTip, 2026-12-21): the column stacks the two, the pitch leaves it room */
+  .dr-pcol.has-tip { flex-direction: column; justify-content: flex-start; align-items: center; gap: 14px; }
+  .dr-pcol.has-tip > .dr-pbox,
+  .dr-pcol.has-tip > .dr-tip { flex: none; width: min(100cqw, (100cqh - 112px) / 1.2); }
   .dr-panel {
     overflow-y: auto;
     overscroll-behavior: contain;
@@ -5692,6 +5696,13 @@ dialog.dlg:has(> .dlg-body > .dr-fpick) { width: min(640px, calc(100% - 32px)); 
 .mt-mat-list button span { color: var(--mt-muted); font: 700 13px/1.2 var(--mt-fb); }
 .mt-mat-list button em { margin-left: auto; color: var(--mt-muted); font: 700 13px/1.2 var(--mt-fb); font-style: normal; }
 .mt-mat-t { width: 8px; height: 8px; border-radius: 50%; background: var(--mt-muted); }
+/* the cards to put in, as cards (2026-12-21): a grid of card pictures, the gauge share and the spare copies under each */
+.mt-mat-win-box:has(.mt-mat-list.is-cards) { width: min(640px, 100%); }
+.mt-mat-list.is-cards { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 10px; padding: 2px; }
+.mt-mat-list.is-cards button { display: grid; justify-items: center; gap: 4px; padding: 8px 8px 10px; text-align: center; }
+.mt-mat-list.is-cards button > .card { width: 100%; pointer-events: none; }
+.mt-mat-list.is-cards button em { margin-left: 0; }
+.mt-mat-list.is-cards button:hover, .mt-mat-list.is-cards button:focus-visible { border-color: var(--mt-green); background: rgba(30, 215, 96, .1); }
 .mt-mat-t.is-ace { background: #5cc8ff; }
 .mt-mat-t.is-star { background: var(--mt-green); }
 .mt-mat-t.is-leg { background: var(--mt-gold); }
@@ -12644,13 +12655,14 @@ function computePackOdds(g) {
 /**
  * 팩의 강화 카드 (the user's "팩깡할떄 낮은 확률로 강화 카드도 최대 5성까지 뜨는데 확률 매우 낮게 5성은", 2026-12-21): each
  * card of an opened pack - a shop pack, a 승리 팩, a tournament's pack - comes with stars with the chance
- * PACK_STAR_ODDS[stars - 1] (ours: ★1 3%, ★2 1%, ★3 0.4%, ★4 0.1%, ★5 0.02%; 4.52% together). It joins the 도감 as
+ * PACK_STAR_ODDS[stars - 1] (ours: ★1 8%, ★2 3%, ★3 1%, ★4 0.3%, ★5 0.05%; 12.35% together - raised the same day from
+ * 3 / 1 / 0.4 / 0.1 / 0.02 on the user's "이거 확률 올려"). It joins the 도감 as
  * a 강화 카드 from the 거래소 does: one more copy, and the card's stars become the higher of what it had and what
  * came (tradeGive's rule). packStars(rng) rolls one card (one rng call); addPackCard(save, id, rng) adds a card and
  * says { id, isNew, copies } with stars (what it came with) and raised (the 도감's stars went up) when it came
  * with any. The rule tests, on the first amounts (COIN_LEGACY), open packs without it.
  */
-const PACK_STAR_ODDS = Object.freeze(COIN_LEGACY ? [] : [0.03, 0.01, 0.004, 0.001, 0.0002]);
+const PACK_STAR_ODDS = Object.freeze(COIN_LEGACY ? [] : [0.08, 0.03, 0.01, 0.003, 0.0005]);
 function packStars(rng = Math.random) {
   if (!PACK_STAR_ODDS.length) return 0;
   let x = rand(rng);
@@ -15571,6 +15583,10 @@ const ONLINE_BASE = freeze([5000, 40000, 160000, 500000, 640000]); // the last s
  * first tables without the limit.
  */
 const BESTXI_DAY_MAX = LEGACY ? Infinity : 10;
+// The 베스트 VII played for half the fee and half the prizes until 2026-12-21 (the user, under the badge "입장료와
+// 보상은 절반": "이거 삭제, 즉 반으로 하지마"): now it pays and wins in full, like a drafted team. The tests of the
+// first rules keep the half.
+const BESTXI_HALF = LEGACY;
 const DUEL_LV = LEGACY ? null : freeze(ONLINE_BASE.map((n) => freeze({ ...DUEL, coins: n, trophies: n, lose: n / 4 })));
 const ONLINE_LV = LEGACY ? null : freeze(ONLINE_BASE.map((n) => {
   const fee = n / 5;
@@ -15846,7 +15862,7 @@ function normalizeLeague(raw, teamOk) {
   return out;
 }
 
-return { AMOUNT_SCALE, LEAGUES, LEAGUE_MAX, RELEGATION_SHARE, PROMO_SHIELD, WIN_CURVE_FROM, WIN_CURVES, STADIUMS, SPECIALS, SPECIAL_DAYS, CUPS, CUP_ROUNDS, ONLINE, DUEL, BESTXI_DAY_MAX, duelDef, onlineDef, ONLINE_SEATS, CUP_REFRESH_SHARE, PACK_SLOTS, PACK_WAIT_MIN, LOG_MAX, USED_MAX, newLeague, normalizeLeague };
+return { AMOUNT_SCALE, LEAGUES, LEAGUE_MAX, RELEGATION_SHARE, PROMO_SHIELD, WIN_CURVE_FROM, WIN_CURVES, STADIUMS, SPECIALS, SPECIAL_DAYS, CUPS, CUP_ROUNDS, ONLINE, DUEL, BESTXI_DAY_MAX, BESTXI_HALF, duelDef, onlineDef, ONLINE_SEATS, CUP_REFRESH_SHARE, PACK_SLOTS, PACK_WAIT_MIN, LOG_MAX, USED_MAX, newLeague, normalizeLeague };
 });
 
 // ---- ./store.js ----
@@ -18099,7 +18115,7 @@ __def("./league.js", function () {
 const { LAB, FORMATIONS, buildDB, hashStr, mulberry32, OVR_MAX } = __req("./data.js");
 const L = __req("./logic.js");
 const { dreamTeam, squadTeam, simulateMatch } = __req("./sim.js");
-const { LEAGUES, LEAGUE_MAX, RELEGATION_SHARE, PROMO_SHIELD, STADIUMS, SPECIALS, SPECIAL_DAYS, CUPS, CUP_ROUNDS, CUP_REFRESH_SHARE, LOG_MAX, USED_MAX, newLeague, PACK_SLOTS, PACK_WAIT_MIN, ONLINE, duelDef, onlineDef, BESTXI_DAY_MAX, DUEL, ONLINE_SEATS, WIN_CURVES, WIN_CURVE_FROM } = __req("./league-data.js");
+const { BESTXI_HALF, LEAGUES, LEAGUE_MAX, RELEGATION_SHARE, PROMO_SHIELD, STADIUMS, SPECIALS, SPECIAL_DAYS, CUPS, CUP_ROUNDS, CUP_REFRESH_SHARE, LOG_MAX, USED_MAX, newLeague, PACK_SLOTS, PACK_WAIT_MIN, ONLINE, duelDef, onlineDef, BESTXI_DAY_MAX, DUEL, ONLINE_SEATS, WIN_CURVES, WIN_CURVE_FROM } = __req("./league-data.js");
 
 const DB = buildDB();
 const isObj = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
@@ -18230,10 +18246,13 @@ function finishedTeams(save) {
 const BESTXI_AT = -1;
 /** Half of a prize, rounded up (a prize of 0 stays 0). */
 function halfPrize(n) {
-  return Math.ceil(Math.max(0, Number(n) || 0) / 2);
+  const v = Math.max(0, Number(n) || 0);
+  return BESTXI_HALF ? Math.ceil(v / 2) : v;   // in full since 2026-12-21 (league-data.js BESTXI_HALF)
 }
+/** Whether the 베스트 VII still plays for half (league-data.js BESTXI_HALF; only the tests of the first rules). */
+const BESTXI_HALVES = BESTXI_HALF;
 /** Half of a prize count, at least one. */
-const halfCount = (n) => Math.max(1, Math.floor((Number(n) || 0) / 2));
+const halfCount = (n) => (BESTXI_HALF ? Math.max(1, Math.floor((Number(n) || 0) / 2)) : n);
 
 /** The 베스트 VII as a team that can play: { at: BESTXI_AT, formation, ids, rating, power, used: false, bestxi: true, label } or null. */
 function bestXITeam(save) {
@@ -19650,7 +19669,7 @@ function matchShareText(res) {
   }
 }
 
-return { relegationLine, leagueInfo, finishedTeams, BESTXI_AT, halfPrize, bestXITeam, entryTeams, openTeam, openTeamCount, teamPower, RIVAL_STARS, rivalStars, currentSpecial, countdownText, feeOf, stadiumList, specialNow, bestXIDay, BESTXI_DAY_MSG, playStadium, RIVAL_GAP, oppFor, cupOppFor, trialMatch, PK_ROUNDS, PK_MAX, shootout, pendingMatch, shootoutKick, autoShootout, packWaitText, addWinPack, packSlots, openWinPack, cupOffers, cupRun, cupList, refreshCup, startCup, playCupRound, xiTeam, playFriendly, REC_WIN, CUP_REC_WIN, winOdds, recOvr, cupOdds, cupRec, duelRivals, duelRival, duelOffer, playDuel, liveDuelTeam, practiceTeam, startLiveDuel, liveDuelPending, finishLiveDuel, forfeitLiveDuel, onlineSeats, ONLINE_ME, onlineRun, onlineOffer, startOnline, playOnlineRound, leagueSummary, matchShareText };
+return { relegationLine, leagueInfo, finishedTeams, BESTXI_AT, halfPrize, BESTXI_HALVES, bestXITeam, entryTeams, openTeam, openTeamCount, teamPower, RIVAL_STARS, rivalStars, currentSpecial, countdownText, feeOf, stadiumList, specialNow, bestXIDay, BESTXI_DAY_MSG, playStadium, RIVAL_GAP, oppFor, cupOppFor, trialMatch, PK_ROUNDS, PK_MAX, shootout, pendingMatch, shootoutKick, autoShootout, packWaitText, addWinPack, packSlots, openWinPack, cupOffers, cupRun, cupList, refreshCup, startCup, playCupRound, xiTeam, playFriendly, REC_WIN, CUP_REC_WIN, winOdds, recOvr, cupOdds, cupRec, duelRivals, duelRival, duelOffer, playDuel, liveDuelTeam, practiceTeam, startLiveDuel, liveDuelPending, finishLiveDuel, forfeitLiveDuel, onlineSeats, ONLINE_ME, onlineRun, onlineOffer, startOnline, playOnlineRound, leagueSummary, matchShareText };
 });
 
 // ---- ./sim.js ----
@@ -22818,6 +22837,11 @@ const hyp = Math.hypot;
 const TURN = 0.42;
 // shots (2026-12-20): on target for sure from inside AIM_RANGE metres; opponents within PIERCE_R metres of the shooter
 // cannot stop the ball for PIERCE_S seconds
+// how near the ball a tackle reaches, and from how far an outfield player gets a ball that rolls slowly or is meant for
+// him; live.js draws both as yellow circles round the steered player (the user's "수비 태클 범위 노란색 원으로하고,
+// 공잡는 범위도 노란색 원", 2026-12-21)
+const TACKLE_R = 2.3;
+const CATCH_R = 1.7;
 const AIM_RANGE = 30;
 const PIERCE_R = 2.6;
 const PIERCE_S = 0.45;
@@ -23228,7 +23252,7 @@ function tackle(st, idx, auto = false) {
   const b = st.ball;
   const d = hyp(b.x - p.x, b.y - p.y);
   const o = b.owner;
-  if (o >= 0 && st.players[o].side !== p.side && d < 2.3 && b.safe <= 0) {
+  if (o >= 0 && st.players[o].side !== p.side && d < TACKLE_R && b.safe <= 0) {
     const q = st.players[o];
     // he is dribbling: an outfield player's tackle goes into nothing
     const miss = 0.45 * (has(p, 'jockey') ? PS.jockeyMiss : 1);
@@ -23580,7 +23604,7 @@ function moveBall(st) {
     // 범위 더 넓히고", 2026-12-20: 1.05 m for everything before); a hard ball meant for somebody else he must be on
     // 가로채기: a pass of the other side (not a shot) he reaches from further away
     const cutting = has(p, 'cut') && b.shot < 0 && b.last >= 0 && st.players[b.last].side !== p.side;
-    const reach = p.pos === 'GK' ? (speed > 10 ? 1.9 : 1.7) - (b.shot >= 0 ? b.kr || 0 : 0) : cutting ? PS.cutReach : (b.to === i || speed <= 15 ? 1.7 : 1.1);
+    const reach = p.pos === 'GK' ? (speed > 10 ? 1.9 : 1.7) - (b.shot >= 0 ? b.kr || 0 : 0) : cutting ? PS.cutReach : (b.to === i || speed <= 15 ? CATCH_R : 1.1);
     const sd = segDist(p.x, p.y, px, py, b.x, b.y);
     if (sd.d < reach && sd.u < hitU) { hitU = sd.u; hit = i; }
   }
@@ -23817,7 +23841,7 @@ function liveResult(teams, score, goals, me) {
   return { gf: n(sc[side]), ga: n(sc[1 - side]), scorers };
 }
 
-return { FIELD, TICK_HZ, MATCH_SECONDS, MATCH_TICKS, N, AIM_RANGE, PIERCE_R, PIERCE_S, DRIBBLE_S, DRIBBLE_K, DRIBBLE_CD, SHOT_POWER, PS, cleanLabel, liveTeam, OVR_FX, createMatch, step, minuteOf, SNAP_K, snapOf, readSnap, mixSnap, liveResult };
+return { FIELD, TICK_HZ, MATCH_SECONDS, MATCH_TICKS, N, TACKLE_R, CATCH_R, AIM_RANGE, PIERCE_R, PIERCE_S, DRIBBLE_S, DRIBBLE_K, DRIBBLE_CD, SHOT_POWER, PS, cleanLabel, liveTeam, OVR_FX, createMatch, step, minuteOf, SNAP_K, snapOf, readSnap, mixSnap, liveResult };
 });
 
 // ---- ./hub.js ----
@@ -25249,7 +25273,7 @@ __def("./version.js", function () {
 'use strict';
 // version.js - written by tools/stamp-version.mjs; do not edit by hand. The version of the files in game/
 // (update.js compares it with version.json on the server).
-const VERSION = 'e99a3a705656';
+const VERSION = '4893f4b41ba9';
 
 return { VERSION };
 });
@@ -25311,7 +25335,7 @@ const TUTORIAL_STEPS = Object.freeze([
     id: 'bestxi', title: '베스트 VII 자동 편성', en: 'BEST VII', scene: 'bestxi',
     lines: Object.freeze([
       '도감에서 가장 강한 카드로 자동 편성',
-      '입장료와 보상 절반 · 경기장 출전은 하루 10경기',
+      '경기장 출전은 하루 10경기 · 온라인 대전은 횟수 제한 없음',
     ]),
     tip: '선수를 눌러 직접 교체 · 자동 편성으로 복귀 가능',
   }),
@@ -25640,7 +25664,7 @@ const LAB_TOPICS = Object.freeze([
     a: (save) => `얻는 곳: 드래프트 보상, 경기장 상금, 거래소 판매, 새 카드 보너스 · 쓰는 곳: 상점, 경기장 입장료 · 지금 ${num(save && save.coins)} 코인` },
   { id: 'stadium', q: '경기장은 어떻게 나가요?',
     keys: ['경기장', '출전', '입장료', '상금', '리그전'],
-    a: '드래프트 팀은 경기장 1회 출전 · 승리: 상금, 트로피, 승리 팩 · 패배: 입장료와 트로피 손실 · 베스트 VII는 하루 10경기, 입장료와 보상 절반',
+    a: '드래프트 팀은 경기장 1회 출전 · 승리: 상금, 트로피, 승리 팩 · 패배: 입장료와 트로피 손실 · 베스트 VII는 경기장에서 하루 10경기',
     go: { label: '경기장 열기', view: 'stadium', params: { tab: 'stadium' } } },
   { id: 'rec', q: '추천 오버롤이 뭐예요?',
     keys: ['추천오버롤', '추천', '승률', '이길확률'],
@@ -25661,14 +25685,14 @@ const LAB_TOPICS = Object.freeze([
     go: { label: '도감 열기', view: 'album' } },
   { id: 'bestxi', q: '베스트 VII가 뭐예요?',
     keys: ['베스트vii', '베스트7', '베스트세븐', '베스트xi', '베스트11', '베스트일레븐', '베스트', '자동편성'],
-    a: (save) => `가진 카드 중 가장 강한 팀으로 자동 편성 · 선수를 눌러 직접 교체, 자동 편성으로 복귀 가능 · 경기장 출전은 하루 10경기, 입장료와 보상 절반 · ${bestLine(save)}`,
+    a: (save) => `가진 카드 중 가장 강한 팀으로 자동 편성 · 선수를 눌러 직접 교체, 자동 편성으로 복귀 가능 · 경기장 출전은 하루 10경기 · 온라인 대전은 횟수 제한 없음 · ${bestLine(save)}`,
     go: { label: '베스트 VII 열기', view: 'bestxi' } },
   { id: 'tier', q: '카드 등급은 어떻게 나뉘어요?',
     keys: ['등급', '확률', '레어', '희귀'],
     a: () => `카드 등급 (괄호 안은 오버롤): ${TIERS.map((t) => `${t.name}(${t.min}${Number.isFinite(t.max) && t.max < 200 ? `~${t.max}` : ' 이상'})`).join(', ')} · 등급별 확률은 확률표에서 확인` },
   { id: 'duel', q: '온라인 대전은 어떻게 해요?', chip: true,
     keys: ['온라인대전', '대전', '1대1', '일대일', '상대찾기', '매칭', 'pvp'],
-    a: (save) => { let d = DUEL; try { d = G.duelOffer(false, save); } catch { d = DUEL; } return `온라인 대전 = 접속 중인 상대와 직접 조작하는 경기 · 보상은 내 리그에 따라 다름 · 지금 승리: 코인 ${num(d.coins)}, 트로피 ${num(d.trophies)}개 · 패배: 트로피 ${num(d.lose)}개 손실 · 베스트 VII로 나가면 절반 · 상대가 없으면 컴퓨터와 연습`; },
+    a: (save) => { let d = DUEL; try { d = G.duelOffer(false, save); } catch { d = DUEL; } return `온라인 대전 = 접속 중인 상대와 직접 조작하는 경기 · 보상은 내 리그에 따라 다름 · 지금 승리: 코인 ${num(d.coins)}, 트로피 ${num(d.trophies)}개 · 패배: 트로피 ${num(d.lose)}개 손실 · 베스트 VII는 횟수 제한 없음 · 상대가 없으면 컴퓨터와 연습`; },
     go: { label: '온라인 탭 열기', view: 'stadium', params: { tab: 'online' } } },
   { id: 'controls', q: '조작은 어떻게 해요?', chip: true,
     keys: ['조작', '방향키', '스페이스', '키보드', '단축키', '슛', '슛은', '슛을', '슛이', '슛하', '슈팅', '패스', '태클', '드리블', 'shift', '쉬프트', 'wasd', '게이지'],
@@ -26262,7 +26286,7 @@ const COACH_STEPS = Object.freeze([
   },
   {
     id: 'pickxi', view: 'stadium', params: { tab: 'stadium' }, title: '베스트 VII 고르기',
-    text: '출전할 팀 고르기에서 베스트 VII 선택 · 방금 뽑은 팀은 1회만 출전 · 베스트 VII는 하루 10경기, 입장료와 보상 절반',
+    text: '출전할 팀 고르기에서 베스트 VII 선택 · 방금 뽑은 팀은 1회만 출전 · 베스트 VII는 하루 10경기 · 온라인 대전은 횟수 제한 없음',
     target: ['.st-team-pick', '.st-team'], dim: true, tag: '여기서 선택',
     done: () => !!q('.st-team.is-bx') || inMatch(),
   },
@@ -26664,7 +26688,7 @@ const { playerSVG, trimOf } = __req("./highlight.js");
 const { onDuelLine, sendDuelLine } = __req("./hub.js");
 const { createCalls, createSession, createPractice } = __req("./live-net.js");
 const { STYLE_IDS, styleLogoSVG } = __req("./playstyle.js");
-const { FIELD, N, TICK_HZ, SNAP_K, DRIBBLE_CD, mixSnap, minuteOf, liveResult, cleanLabel } = __req("./live-sim.js");
+const { FIELD, N, TICK_HZ, SNAP_K, DRIBBLE_CD, TACKLE_R, CATCH_R, mixSnap, minuteOf, liveResult, cleanLabel } = __req("./live-sim.js");
 
 const ic = (name, size = 20) => icon(name, { size });
 // 마이크 (2026-12-21): the two small pictures of the voice buttons, drawn here
@@ -26774,6 +26798,7 @@ function howHTML() {
             ${row(`${k('스페이스')} 길게`, '<b>슛</b> · 오래 누를수록 강함')}
             ${row(`공이 없을 때 ${k('스페이스')}`, '<b>태클</b>')}
             ${row(k('Shift'), '<b>드리블</b> · 수비수 돌파, 게이지가 차야 다시 사용')}
+            ${row('노란 원', '상대가 공을 가졌을 때 <b>태클 범위</b> · 공이 흐를 때 <b>공 잡는 범위</b>')}
           </ul>
           <p class="lv-how-touch">터치 화면: 왼쪽 스틱 이동 · 오른쪽 버튼 패스, 슛, 드리블</p>
           <div class="lv-how-wait" id="lv-how-wait" role="status" aria-live="polite" hidden></div>
@@ -26921,6 +26946,8 @@ function pitchSVG() {
     ${goal(0, -1, 0)}${goal(W, 1, 1)}
     <rect x="${V.x}" y="${V.y}" width="${V.w}" height="${V.h}" fill="url(#lv-vig)" pointer-events="none"/>
   </svg><svg class="lv-actors" xmlns="http://www.w3.org/2000/svg" viewBox="${V.x} ${V.y} ${V.w} ${V.h}" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false">
+    <circle class="lv-reach lv-reach-t" r="${TACKLE_R}" fill="#ffd23f" fill-opacity=".16" stroke="#ffd23f" stroke-width=".28" opacity="0"/>
+    <circle class="lv-reach lv-reach-c" r="${CATCH_R}" fill="#ffd23f" fill-opacity=".1" stroke="#ffd23f" stroke-width=".28" stroke-dasharray=".7 .5" opacity="0"/>
     <circle class="lv-ring" r="3" fill="none" stroke="#ffd23f" stroke-width=".5" stroke-dasharray="1.6 1" opacity="0"/>
     <g class="lv-players">${players.join('')}</g>
     <line class="lv-trail" x1="0" y1="0" x2="0" y2="0" stroke="#fff" stroke-width=".85" stroke-linecap="round" opacity="0"/>
@@ -27221,7 +27248,7 @@ class LiveScreen {
           <button type="button" class="lv-btn is-b" id="lv-b">슛<small>태클</small></button>
         </div>
       </div>
-      <p class="lv-help" id="lv-help">이동 <b>방향키</b> 또는 <b>W A S D</b> · <b>스페이스</b> 짧게 누르면 패스, 길게 누르면 슛, 공이 없을 때는 태클. 오래 누를수록 선수 아래의 슛 게이지가 차서 더 세게 차요. 앞에 있는 동료 쪽으로 방향을 누른 채 패스하면 스루 패스. 공을 가지고 <b>Shift</b>(또는 <b>C</b>)를 누르면 드리블로 수비수를 뚫고 나가요. 플레이스타일이 있는 선수는 이름 옆에 로고가 보이고, 발동되면 그 선수 옆에 로고가 떠요. 공을 가진 선수, 공에 가장 가까운 선수를 내가 움직여요${this.practice ? '. 연습이라 보상과 기록은 없어요' : this.friendly ? '. 친선 경기라서 코인과 트로피는 그대로예요' : half ? '. 베스트 VII라서 보상과 트로피가 절반이에요' : ''}.</p>
+      <p class="lv-help" id="lv-help">이동 <b>방향키</b> 또는 <b>W A S D</b> · <b>스페이스</b> 짧게 누르면 패스, 길게 누르면 슛, 공이 없을 때는 태클. 오래 누를수록 선수 아래의 슛 게이지가 차서 더 세게 차요. 앞에 있는 동료 쪽으로 방향을 누른 채 패스하면 스루 패스. 공을 가지고 <b>Shift</b>(또는 <b>C</b>)를 누르면 드리블로 수비수를 뚫고 나가요. 플레이스타일이 있는 선수는 이름 옆에 로고가 보이고, 발동되면 그 선수 옆에 로고가 떠요. 공을 가진 선수, 공에 가장 가까운 선수를 내가 움직여요${this.practice ? '. 연습이라 보상과 기록은 없어요' : this.friendly ? '. 친선 경기라서 코인과 트로피는 그대로예요' : half && G.BESTXI_HALVES ? '. 베스트 VII라서 보상과 트로피가 절반이에요' : ''}.</p>
     </div>`;
     this.showHow(true, this.hold ? 0 : howSeen() < HOW_FIRST_N ? HOW_FIRST_MS : HOW_LATER_MS);
     this.drawHow();
@@ -27232,6 +27259,8 @@ class LiveScreen {
     this.ballEl = svg.querySelector('.lv-ball');
     this.ballSh = svg.querySelector('.lv-ball-sh');
     this.ring = svg.querySelector('.lv-ring');
+    this.reachT = svg.querySelector('.lv-reach-t');
+    this.reachC = svg.querySelector('.lv-reach-c');
     this.ballIn = svg.querySelector('.lv-ball-in');
     this.trail = svg.querySelector('.lv-trail');
     this.flash = svg.querySelector('.lv-flash');
@@ -27641,6 +27670,18 @@ class LiveScreen {
     this.ring.setAttribute('cx', cx.toFixed(2));
     this.ring.setAttribute('cy', cy.toFixed(2));
     this.ring.setAttribute('opacity', s.ph === 'over' ? '0' : '.95');
+    // the yellow circles round my player: how far his tackle reaches while the other side has the ball, and from
+    // how far he gets a ball that nobody has (live-sim TACKLE_R, CATCH_R)
+    if (this.reachT && this.reachC) {
+      const own = s.b[2];
+      const play = s.ph === 'play';
+      const theirs = own >= 0 && Math.floor(own / N) !== this.me;
+      for (const [el, on] of [[this.reachT, play && theirs], [this.reachC, play && own < 0]]) {
+        el.setAttribute('cx', cx.toFixed(2));
+        el.setAttribute('cy', cy.toFixed(2));
+        el.setAttribute('opacity', on ? '1' : '0');
+      }
+    }
     const tag = this.$('#lv-tag');
     if (tag && this.teams) {
       const pl = this.teams[this.me].players[c - this.me * N];
@@ -31201,6 +31242,7 @@ class DraftScreen {
   }
 
   destroy() {
+    if (this.tipMq && this.tipMqFn) { try { this.tipMq.removeEventListener('change', this.tipMqFn); } catch (err) { /* ignore */ } this.tipMq = null; }
     if (!this.alive) return;
     this.alive = false;
     this.run = null;
@@ -31340,7 +31382,32 @@ class DraftScreen {
     this.renderActs();
     this.renderHint();
     this.observeCards();
+    this.placeTip();
     this.startTips();
+  }
+
+  /**
+   * Where the 팁 stands (the user's "이걸 두 번쨰 이미지의 밑에 빈공간으로 이동", 2026-12-21, with pictures of the 팁 and of
+   * the empty space under the pitch): on a wide screen (the two-column layout, 600 px and more) under the pitch, in
+   * the pitch's column; on a phone it stays at the end of the panel, where it does not push the cards down.
+   */
+  placeTip() {
+    const tip = this.$('#dr-tip');
+    const col = this.$('.dr-pcol');
+    const panel = this.$('#dr-panel');
+    if (!tip || !col || !panel) return;
+    let wide = false;
+    try {
+      if (!this.tipMq && typeof window.matchMedia === 'function') {
+        this.tipMq = window.matchMedia('(min-width: 600px)');
+        this.tipMqFn = () => this.placeTip();
+        if (typeof this.tipMq.addEventListener === 'function') this.tipMq.addEventListener('change', this.tipMqFn);
+      }
+      wide = !!(this.tipMq && this.tipMq.matches);
+    } catch (err) { wide = false; }
+    const to = wide ? col : panel;
+    if (tip.parentNode !== to) to.appendChild(tip);
+    col.classList.toggle('has-tip', wide);
   }
 
   // 팁: starts at a random one, then the next every DRAFT_TIP_MS (and at a press of the box)
@@ -33473,9 +33540,12 @@ function enhMatsHTML(app, c, mats, open) {
   try { min = num(logic.enhMatMinOvr(app.save, c.id)); } catch (err) { min = 0; }
   const listHTML = !list.length
     ? `<p class="mt-mat-none">${mats.length ? '더 넣을 카드 없음' : `OVR ${min} 이상인 남는 카드 없음`}</p>`
-    : `<ul class="mt-mat-list">${list.map((x) => {
+    : `<ul class="mt-mat-list is-cards">${list.map((x) => {
       const m = db.byId[x.id];
-      return m ? `<li><button type="button" data-act="mat-in" data-id="${esc(m.id)}"><span class="mt-mat-t is-${esc(m.tier)}" aria-hidden="true"></span><b>${esc(m.name)}</b><span>${esc(m.label)} · OVR ${m.ovr}</span><strong class="mt-mat-pts">+${num(x.points)}%</strong><em>남는 사본 ${fmt(x.left)}장</em></button></li>` : '';
+      if (!m) return '';
+      // the card itself, not a line of words (the user's "이렇게 텍스트 말고 카드 사진 나오게", 2026-12-21); a span, as it stands in a button
+      const pic = ui.cardHTML(m, { size: 'sm' }).replace(/^<div /, '<span ').replace(/<\/div>$/, '</span>');
+      return `<li><button type="button" data-act="mat-in" data-id="${esc(m.id)}" aria-label="${esc(`${m.name} ${m.label} OVR ${m.ovr} 넣기, 게이지 ${num(x.points)}%, 남는 사본 ${fmt(x.left)}장`)}">${pic}<strong class="mt-mat-pts">+${num(x.points)}%</strong><em>남는 사본 ${fmt(x.left)}장</em></button></li>`;
     }).join('')}</ul>`;
   const pick = !open || full ? '' : `<div class="mt-mat-win" id="enh-mat-win" role="dialog" aria-modal="true" aria-label="강화 재료 넣기">
         <div class="mt-mat-win-box">
@@ -34315,7 +34385,7 @@ function bestXIHTML(app, view, best) {
         <button type="button" class="btn btn-dark mt-cup-go" data-act="stadium">${ico('stadium', 20)}<span>경기장 리그</span></button>
         <button type="button" id="bx-save" class="btn btn-ghost mt-bx-copy" data-act="bx-save">${ico('image', 20)}<span>이미지로 저장</span></button>
       </div>
-      <p class="mt-bx-sub"><span class="mt-bx-prac">경기장 출전: 드래프트 팀 또는 베스트 VII (입장료와 보상 절반)</span>${bestLine}</p>
+      <p class="mt-bx-sub"><span class="mt-bx-prac">경기장 출전: 드래프트 팀 또는 베스트 VII (하루 10경기)</span>${bestLine}</p>
     </div>
     <div class="mt-best-pitch">${ui.pitchHTML(f.id, ids, { db: app.db, links: ts.links, interactive: true, enh })}</div>
   </section>`;
@@ -36029,13 +36099,13 @@ function teamHTML(teams, at, run, bxDay = null) {
   const cur = teams.find((t) => t.at === at) || teams[0];
   const drafted = teams.filter((t) => !t.bestxi).length;
   const pick = teams.length > 1
-    ? `<label class="st-team-pick"><span class="sr-only">출전할 팀 고르기</span><select id="st-team-sel">${teams.map((t) => `<option value="${esc(t.at)}"${t.at === cur.at ? ' selected' : ''}>${esc(t.label)} · 경기력 ${esc(t.power)}${t.bestxi ? ' · 보상 절반' : ''}</option>`).join('')}</select></label>`
+    ? `<label class="st-team-pick"><span class="sr-only">출전할 팀 고르기</span><select id="st-team-sel">${teams.map((t) => `<option value="${esc(t.at)}"${t.at === cur.at ? ' selected' : ''}>${esc(t.label)} · 경기력 ${esc(t.power)}${t.bestxi && G.BESTXI_HALVES ? ' · 보상 절반' : ''}</option>`).join('')}</select></label>`
     : '';
   if (cur.bestxi) {
     return `<section class="st-team is-bx" aria-label="출전할 팀">
       <span class="st-team-em" aria-hidden="true">${dtEmblem(44)}</span>
       <div class="st-team-tx"><b>${esc(cur.label)}</b>
-        <span id="st-team-note">경기력 <b class="num">${esc(cur.power)}</b> · ${bxDayText()} · <em class="st-half">입장료와 보상은 절반</em>${drafted ? '' : ' · 드래프트 팀은 보상 전부'}</span>
+        <span id="st-team-note">경기력 <b class="num">${esc(cur.power)}</b> · ${bxDayText()}${G.BESTXI_HALVES ? ` · <em class="st-half">입장료와 보상은 절반</em>${drafted ? '' : ' · 드래프트 팀은 보상 전부'}` : ''}</span>
       </div>${pick}${drafted ? '' : `<button type="button" id="st-draft" class="btn btn-ghost btn-sm" data-act="draft">${ic('play', 16)}<span>드래프트하러 가기</span></button>`}
     </section>`;
   }
@@ -36054,7 +36124,7 @@ function prizeLine(def, half = false) {
   const parts = [];
   if (coins) parts.push(coinHTML(coins));
   parts.push(trophyHTML(trophies));
-  return parts.join('<i class="st-plus" aria-hidden="true">+</i>') + (half ? '<small class="st-half">절반</small>' : '');
+  return parts.join('<i class="st-plus" aria-hidden="true">+</i>') + (half && G.BESTXI_HALVES ? '<small class="st-half">절반</small>' : '');
 }
 /**
  * 추천 오버롤 (the user's "경기별 추천 오버롤도 넣어", 2026-12-20; made to fit at "경기장 별 추천 오버롤을 더 잘맞게",
@@ -36180,7 +36250,7 @@ function runHTML(run, byId) {
     <div class="sec-head"><h2>${esc(run.def.name)}</h2><span class="en" aria-hidden="true">IN PROGRESS</span></div>
     <ol class="st-run-steps">${steps}</ol>
     ${offersHTML(run.offers, run.won, byId)}
-    <p class="st-hint">${run.bx ? '베스트 VII 참가: 입장료·보상·트로피 절반 · ' : ''}같은 팀(경기력 <b class="num">${esc(run.power)}</b>)으로 결승까지 · 져도 받은 보상은 그대로</p>
+    <p class="st-hint">${run.bx && G.BESTXI_HALVES ? '베스트 VII 참가: 입장료·보상·트로피 절반 · ' : ''}같은 팀(경기력 <b class="num">${esc(run.power)}</b>)으로 결승까지 · 져도 받은 보상은 그대로</p>
     <button type="button" id="st-cup-next" class="btn btn-primary btn-lg btn-block" data-act="round">${ic('play', 20)}<span>${esc(run.roundName)} 경기 시작</span></button>
   </section>`;
 }
@@ -36205,7 +36275,7 @@ function duelHTML(offer, hasTeam, half, loading, canPractice) {
   else go = `<button type="button" id="st-duel-go" class="btn btn-primary st-go" data-act="duel">${ic('play', 18)}<span>상대 찾기</span></button>`;
   return `<article class="st-cup st-on st-duel" aria-label="온라인 대전">
     <header class="st-cup-head"><span aria-hidden="true">${ic('ball', 30)}</span><h3>온라인 대전</h3><span class="st-cup-fee">입장료 없음</span></header>
-    <p class="st-card-lg">지금 접속 중인 플레이어 가운데 내 경기력과 비슷한 상대와 한 경기 · 두 사람이 선수를 직접 조작하는 실시간 경기${half ? ' · 베스트 VII라서 보상과 트로피가 절반' : ''}</p>
+    <p class="st-card-lg">지금 접속 중인 플레이어 가운데 내 경기력과 비슷한 상대와 한 경기 · 두 사람이 선수를 직접 조작하는 실시간 경기${half && G.BESTXI_HALVES ? ' · 베스트 VII라서 보상과 트로피가 절반' : ''}</p>
     <dl class="st-kv">
       <div><dt>승리</dt><dd>${coinHTML(offer.coins)}<i class="st-plus" aria-hidden="true">+</i>${trophyHTML(offer.trophies)}</dd></div>
       <div><dt>무승부</dt><dd>그대로</dd></div>
@@ -36260,7 +36330,7 @@ function onlineRunHTML(run) {
     <ol class="st-run-steps">${steps}</ol>
     ${bracketHTML(run)}
     ${onPrizesHTML(run.prizes, run.won)}
-    <p class="st-hint">${run.bx ? '베스트 VII 참가: 입장료·보상 절반 · ' : ''}플레이어 <b class="num">${esc(players)}</b>명${players < run.seats.length ? `, 연구실 팀 <b class="num">${esc(run.seats.length - players)}</b>팀` : ''} 참가 · 다음 상대 <b>${esc(run.next.name)}</b> (경기력 <b class="num">${esc(run.next.power)}</b>)</p>
+    <p class="st-hint">${run.bx && G.BESTXI_HALVES ? '베스트 VII 참가: 입장료·보상 절반 · ' : ''}플레이어 <b class="num">${esc(players)}</b>명${players < run.seats.length ? `, 연구실 팀 <b class="num">${esc(run.seats.length - players)}</b>팀` : ''} 참가 · 다음 상대 <b>${esc(run.next.name)}</b> (경기력 <b class="num">${esc(run.next.power)}</b>)</p>
     <button type="button" id="st-on-next" class="btn btn-primary btn-lg btn-block" data-act="oround">${ic('play', 20)}<span>${esc(run.roundName)} 경기 시작</span></button>
   </section>`;
 }
@@ -36556,7 +36626,7 @@ class Screen {
       const draw = s.twist === 'nodraw' ? '비기면 승부차기' : '비기면 입장료 반환';
       const ok = await app.confirm({
         title: `${s.name}에 출전할까요?`,
-        text: `입장료 ${s.free ? '무료' : `${fmt(s.fee)}코인`}. ${win}, ${draw}. ${lose}. ${half ? '베스트 VII: 입장료·보상 절반' : '이 팀은 한 번만 출전'}`,
+        text: `입장료 ${s.free ? '무료' : `${fmt(s.fee)}코인`}. ${win}, ${draw}. ${lose}. ${half ? (G.BESTXI_HALVES ? '베스트 VII: 입장료·보상 절반' : '베스트 VII: 하루 10경기') : '이 팀은 한 번만 출전'}`,
         ok: '출전', cancel: '취소',
       });
       if (!ok || !this.root.isConnected) return;
@@ -36579,7 +36649,7 @@ class Screen {
       this.sfx('click');
       const ok = await app.confirm({
         title: `${c.name}에 참가할까요?`,
-        text: `입장료 ${fmt(c.fee)}코인 · 같은 팀으로 8강, 4강, 결승. 이길 때마다 보상과 트로피, 지면 탈락. 입장료는 반환 없음.${cur.bestxi ? ' 베스트 VII: 입장료·보상 개수·트로피 절반' : ''}`,
+        text: `입장료 ${fmt(c.fee)}코인 · 같은 팀으로 8강, 4강, 결승. 이길 때마다 보상과 트로피, 지면 탈락. 입장료는 반환 없음.${cur.bestxi && G.BESTXI_HALVES ? ' 베스트 VII: 입장료·보상 개수·트로피 절반' : ''}`,
         ok: '참가', cancel: '취소',
       });
       if (!ok || !this.root.isConnected) return;
@@ -36654,7 +36724,7 @@ class Screen {
       const offer = G.onlineOffer(app.save, !!cur.bestxi);
       const ok = await app.confirm({
         title: '온라인 토너먼트에 참가할까요?',
-        text: `입장료 ${fmt(offer.fee)}코인 · 다른 플레이어들의 베스트 VII와 8강, 4강, 결승. 이길 때마다 코인과 트로피, 지면 탈락. 입장료는 반환 없음.${cur.bestxi ? ' 베스트 VII: 입장료·보상 절반' : ' 이 팀은 이번 한 번만 출전'}`,
+        text: `입장료 ${fmt(offer.fee)}코인 · 다른 플레이어들의 베스트 VII와 8강, 4강, 결승. 이길 때마다 코인과 트로피, 지면 탈락. 입장료는 반환 없음.${cur.bestxi ? (G.BESTXI_HALVES ? ' 베스트 VII: 입장료·보상 절반' : '') : ' 이 팀은 이번 한 번만 출전'}`,
         ok: '참가', cancel: '취소',
       });
       if (!ok || !this.root.isConnected || this.dead) return;
@@ -36729,7 +36799,7 @@ class Screen {
       const offer = G.duelOffer(!!cur.bestxi, app.save);
       const ok = await app.confirm({
         title: `${rival.name} 님과 대전할까요?`,
-        text: `직접 조작하는 실시간 경기 · 상대가 수락하면 시작. 상대 경기력 ${fmt(rival.power)}, 내 경기력 ${fmt(cur.power)}. 이기면 코인 ${fmt(offer.coins)}과 트로피 ${fmt(offer.trophies)}, 지면 트로피 ${fmt(offer.lose)} 손실. 중간에 나가면 패배. ${cur.bestxi ? '베스트 VII: 보상·트로피 절반' : '이 팀은 한 번만 출전'}`,
+        text: `직접 조작하는 실시간 경기 · 상대가 수락하면 시작. 상대 경기력 ${fmt(rival.power)}, 내 경기력 ${fmt(cur.power)}. 이기면 코인 ${fmt(offer.coins)}과 트로피 ${fmt(offer.trophies)}, 지면 트로피 ${fmt(offer.lose)} 손실. 중간에 나가면 패배. ${cur.bestxi ? (G.BESTXI_HALVES ? '베스트 VII: 보상·트로피 절반' : '베스트 VII: 횟수 제한 없음') : '이 팀은 한 번만 출전'}`,
         ok: '신청', cancel: '취소',
       });
       if (!ok || !this.root.isConnected || this.dead) return;
@@ -37124,7 +37194,7 @@ class Screen {
       // 온라인 토너먼트: coins and 트로피 for the round that was won
       rows.push(`<li><span>코인</span><b class="num ${r.coins > 0 ? 'is-up' : ''}">${esc(signed(r.coins))}</b></li>`);
       rows.push(`<li><span>트로피</span><b class="num ${r.trophies > 0 ? 'is-up' : ''}">${esc(signed(r.trophies))}</b></li>`);
-      if (r.half && r.won) rows.push('<li class="is-note"><span>베스트 VII로 참가해서 보상이 절반이에요</span></li>');
+      if (r.half && G.BESTXI_HALVES && r.won) rows.push('<li class="is-note"><span>베스트 VII로 참가해서 보상이 절반이에요</span></li>');
       if (!r.won) rows.push('<li class="is-note"><span>탈락 · 받은 보상은 그대로</span></li>');
     } else if (r.friendly) {
       rows.push('<li class="is-note"><span>친선 경기 · 코인과 트로피 변동 없음</span></li>');
@@ -37141,7 +37211,7 @@ class Screen {
         }
       }
       rows.push(`<li><span>트로피</span><b class="num">${esc(signed(r.trophies))}</b></li>`);
-      if (r.half && r.won) rows.push('<li class="is-note"><span>베스트 VII 참가 · 보상과 트로피 절반</span></li>');
+      if (r.half && G.BESTXI_HALVES && r.won) rows.push('<li class="is-note"><span>베스트 VII 참가 · 보상과 트로피 절반</span></li>');
     } else {
       rows.push(`<li><span>코인</span><b class="num ${r.coins > 0 ? 'is-up' : r.coins < 0 ? 'is-down' : ''}">${esc(signed(r.coins))}</b></li>`);
       rows.push(`<li><span>트로피</span><b class="num ${r.trophies > 0 ? 'is-up' : r.trophies < 0 ? 'is-down' : ''}">${esc(signed(r.trophies))}</b></li>`);
@@ -37149,7 +37219,7 @@ class Screen {
       if (r.result === 'D' && r.duel) rows.push('<li class="is-note"><span>비겨서 코인과 트로피는 그대로예요</span></li>');
       if (r.forfeit === 'win') rows.push('<li class="is-note"><span>상대가 경기를 나가서 승리로 기록됐어요</span></li>');
       if (r.forfeit === 'loss') rows.push('<li class="is-note"><span>경기를 중간에 나가서 패배로 기록됐어요</span></li>');
-      if (r.half && r.result === 'W') rows.push('<li class="is-note"><span>베스트 VII 출전 · 상금과 트로피 절반</span></li>');
+      if (r.half && G.BESTXI_HALVES && r.result === 'W') rows.push('<li class="is-note"><span>베스트 VII 출전 · 상금과 트로피 절반</span></li>');
       if (r.pack && r.pack.got) rows.push(`<li><span>승리 팩</span><b>${esc(r.pack.name)} <small class="st-pack-wait">${esc(r.pack.wait)} 뒤에 열려요</small></b></li>`);
       else if (r.pack && r.pack.full) rows.push('<li class="is-note"><span>보관함이 꽉 차서 승리 팩 없음 · 로비에서 팩을 열어 비우세요</span></li>');
     }

@@ -147,7 +147,8 @@ export function halfPrize(n) {
   const v = Math.max(0, Number(n) || 0);
   return BESTXI_HALF ? Math.ceil(v / 2) : v;   // in full since 2026-12-21 (league-data.js BESTXI_HALF)
 }
-export { BESTXI_HALF };
+/** Whether the 베스트 VII still plays for half (league-data.js BESTXI_HALF; only the tests of the first rules). */
+export const BESTXI_HALVES = BESTXI_HALF;
 /** Half of a prize count, at least one. */
 const halfCount = (n) => (BESTXI_HALF ? Math.max(1, Math.floor((Number(n) || 0) / 2)) : n);
 
