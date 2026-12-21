@@ -35,7 +35,7 @@ const ic = (name, size = 20) => icon(name, { size });
 // 마이크 (2026-12-21): the two small pictures of the voice buttons, drawn here
 const MIC_SVG = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor" fill-opacity=".25"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3M8.5 21h7"/><path class="lv-voff" d="M4 4l16 16"/></svg>';
 const SPK_SVG = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 9.5h3.2L12 5.5v13l-4.8-4H4z" fill="currentColor" fill-opacity=".25"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.6 7.6 0 0 1 0 11"/><path class="lv-voff" d="M4 4l16 16"/></svg>';
-const MIC_WHY = { denied: '브라우저에서 마이크 사용을 허용해 주세요', blocked: '이 페이지에서는 마이크 사용 불가 · GitHub 주소로 여세요', nomic: '마이크를 찾지 못했어요', none: '이 연결에서는 마이크를 쓸 수 없어요', error: '마이크를 켜지 못했어요' };
+const MIC_WHY = { denied: '브라우저에서 마이크 사용을 허용해 주세요', blocked: 'claude.ai 페이지 안에서는 브라우저가 마이크를 막아요 · GitHub 주소로 연 게임에서 사용', nomic: '마이크를 찾지 못했어요', none: '이 연결에서는 마이크를 쓸 수 없어요', error: '마이크를 켜지 못했어요' };
 const KITS = ['#ffffff', '#ff5a36'];
 // The pitch is larger than the screen since 2026-12-21 (the user's "필드 크기를 ... 늘려, 근데 그러면 필드가 한 화면에 다
 // 안담기는데 그게 맞아"): VIEW is the whole world (the pitch and its edge), CAM what the screen shows of it - as many
@@ -392,7 +392,7 @@ class LiveScreen {
     const common = {
       name: L.profileName(app.save), team,
       seconds: app.fast === true ? 4 : undefined,   // the play-through tests play a few seconds
-      wait: this.hold, onReady: (r) => this.onReady(r),
+      wait: this.hold, onReady: (r) => this.onReady(r), onPause: (r) => this.onPause(r),
       onStart: (x) => this.onStart(x), onSnap: (s) => this.onSnap(s), onEnd: (r) => this.onEnd(r),
     };
     if (this.practice) {
@@ -441,6 +441,52 @@ class LiveScreen {
     v.onremote = play;
     if (v.remote) play(v.remote);
     this.drawVoice();
+    // how loud my microphone and the other's sound are right now: two small bars, so that a silent line shows
+    // where the sound stops (the user's "아직도 마이크 안됨", 2026-12-21)
+    if (this.app.fast !== true) { this.voiceT = this.win.setInterval(() => this.voiceLevels(), 150); }
+  }
+
+  /** A meter on a sound stream: { an, buf } or null where the browser has no such thing. */
+  meterOf(stream) {
+    try {
+      const AC = this.win.AudioContext || this.win.webkitAudioContext;
+      if (!AC || !stream) return null;
+      if (!this.vctx) this.vctx = new AC();
+      const src = this.vctx.createMediaStreamSource(stream);
+      const an = this.vctx.createAnalyser();
+      an.fftSize = 256;
+      src.connect(an);
+      return { an, buf: new Uint8Array(an.fftSize), src, stream };
+    } catch (err) { return null; }
+  }
+
+  voiceLevels() {
+    const v = this.voice;
+    if (!v) return;
+    const level = (m) => {
+      if (!m) return 0;
+      try { m.an.getByteTimeDomainData(m.buf); } catch (err) { return 0; }
+      let pk = 0;
+      for (let i = 0; i < m.buf.length; i++) { const d = Math.abs(m.buf[i] - 128); if (d > pk) pk = d; }
+      return Math.min(1, pk / 90);
+    };
+    try {
+      if (this.vctx && this.vctx.state === 'suspended') this.vctx.resume().catch(() => {});
+      const mine = this.micOn ? v.stream : null;
+      if (!mine) this.mMine = null; else if (!this.mMine || this.mMine.stream !== mine) this.mMine = this.meterOf(mine);
+      const theirs = v.remote || null;
+      if (!theirs) this.mTheirs = null; else if (!this.mTheirs || this.mTheirs.stream !== theirs) this.mTheirs = this.meterOf(theirs);
+      const a = level(this.mMine), b = level(this.mTheirs);
+      const set = (sel, x) => { const el = this.$(sel); if (el && el.firstChild) el.firstChild.style.width = `${Math.round(x * 100)}%`; };
+      set('#lv-mic-lv', a);
+      set('#lv-spk-lv', this.spkOn ? b : 0);
+      // the other's microphone is on: does any sound arrive?
+      const now = Date.now();
+      if (b > 0.04) this.heardAt = now;
+      if (!this.theirMicOn) this.theirSince = 0; else if (!this.theirSince) this.theirSince = now;
+      const say = !this.theirMicOn ? '' : this.heardAt && now - this.heardAt < 4000 ? '상대 소리 들어오는 중' : now - this.theirSince > 6000 && !(this.heardAt > this.theirSince) ? '상대 마이크 켜짐 · 아직 소리가 오지 않음' : '';
+      if (say !== (this.vSay || '')) { this.vSay = say; this.drawVoice(say || undefined); }
+    } catch (err) { /* no meters here */ }
   }
 
   /** Starts the other's sound again where the browser held it back until a press. */
@@ -469,7 +515,7 @@ class LiveScreen {
       if (t) t.textContent = this.spkOn ? '상대 소리 켜짐' : '상대 소리 꺼짐';
     }
     const shut = !!(this.voice && this.voice.blocked);
-    if (line) line.textContent = say !== undefined ? say : this.theirMicOn ? '상대가 마이크를 켰어요' : this.micOn ? '말하면 상대에게 들려요' : shut ? '여기서는 듣기만 돼요' : '마이크는 눌러야 켜져요 (M)';
+    if (line) line.textContent = say !== undefined ? say : this.theirMicOn ? '상대가 마이크를 켰어요' : this.micOn ? '말하면 상대에게 들려요' : shut ? '이 페이지는 마이크 불가 (듣기만) · GitHub 주소에서 사용' : '마이크는 눌러야 켜져요 (M)';
   }
 
   async toggleMic() {
@@ -520,6 +566,10 @@ class LiveScreen {
     if (this.micOn) { try { this.session.mic(false); } catch (err) { /* gone */ } }
     this.micOn = false;
     try { if (v) { v.onremote = () => {}; const p = v.off(); if (p && typeof p.catch === 'function') p.catch(() => {}); } } catch (err) { /* gone */ }
+    try { if (this.voiceT) this.win.clearInterval(this.voiceT); } catch (err) { /* ignore */ }
+    this.voiceT = 0;
+    try { if (this.vctx) this.vctx.close().catch(() => {}); } catch (err) { /* ignore */ }
+    this.vctx = null; this.mMine = null; this.mTheirs = null;
     try { if (this.voiceEl) { this.voiceEl.pause(); this.voiceEl.srcObject = null; this.voiceEl.remove(); } } catch (err) { /* ignore */ }
     this.voiceEl = null;
     const bar = this.$('#lv-voice');
@@ -544,6 +594,37 @@ class LiveScreen {
     const btn = this.$('#lv-howbtn');
     if (btn) { btn.setAttribute('aria-expanded', on ? 'true' : 'false'); btn.classList.toggle('is-on', !!on); }
     if (on && ms > 0) { this.howT = setTimeout(() => { this.howT = null; this.showHow(false); }, ms); this.timers.push(this.howT); }
+  }
+
+  /**
+   * 일시정지 (the user's "경기 중에 일시정지 추가", 2026-12-21): the 일시정지 button or P stops the match for both
+   * players (live-net pause: three times a match each, thirty seconds at the most, then it goes on by itself); the
+   * one who stopped it lets it go on. Against the computer it stands for as long as the player wants.
+   */
+  togglePause() {
+    if (!this.started || this.ended || !this.session || typeof this.session.pause !== 'function' || this.hold) return;
+    if (this.pz && this.pz.on) {
+      if (this.pz.mine) this.session.pause(false);
+      else this.app.toast('멈춘 사람만 계속할 수 있어요', { kind: 'info' });
+      return;
+    }
+    if (this.pz && this.pz.left <= 0) { this.app.toast('일시정지는 한 경기에 3번까지', { kind: 'info' }); return; }
+    this.sfx('click');
+    this.session.pause(true);
+  }
+
+  /** live-net's word on the 일시정지: { on, by, mine, left (how often I still may), ms (how long it lasts at most) }. */
+  onPause(r) {
+    this.pz = r;
+    const box = this.$('#lv-paused'), text = this.$('#lv-paused-t'), go = this.$('#lv-resume'), btn = this.$('#lv-pause');
+    if (btn) { btn.setAttribute('aria-pressed', r.on ? 'true' : 'false'); btn.classList.toggle('is-on', !!r.on); const t = btn.querySelector('span'); if (t) t.textContent = r.on && r.mine ? '계속하기' : '일시정지'; }
+    if (!box) return;
+    box.hidden = !r.on;
+    if (!r.on) return;
+    const sec = Math.max(1, Math.ceil(r.ms / 1000));
+    const who = this.rival && this.rival.name ? `${this.rival.name} 님` : '상대';
+    if (text) text.textContent = this.practice ? '계속하기를 누르면 이어짐' : r.mine ? `내가 멈춤 · ${sec}초 뒤 자동으로 계속 · 남은 횟수 ${Number.isFinite(r.left) ? r.left : ''}` : `${who}이 멈춤 · ${sec}초 뒤 자동으로 계속`;
+    if (go) go.hidden = !r.mine;
   }
 
   /** The card's line about the two 확인 presses, and its button (while the match waits for them). */
@@ -584,10 +665,11 @@ class LiveScreen {
     this.root.innerHTML = `<div class="wrap lv">
       <header class="view-head"><button type="button" data-act="quit" aria-label="경기 나가기">${ic('back', 22)}</button><h1>${this.practice ? '컴퓨터와 연습' : this.friendly ? '친선 경기' : '온라인 대전'}</h1><span class="lv-keys" id="lv-keys" aria-hidden="true"><b>방향키</b>·<b>WASD</b> 이동 · <b>스페이스</b> 패스, 길게 슛 · <b>Shift</b> 드리블${this.practice ? '' : ' · <b>M</b> 마이크'}</span>
         ${this.practice ? '' : `<div class="lv-voice" id="lv-voice" hidden>
-        <button type="button" class="lv-vbtn" id="lv-mic" data-act="mic" aria-pressed="false">${MIC_SVG}<span>마이크 켜기</span></button>
-        <button type="button" class="lv-vbtn is-on" id="lv-spk" data-act="spk" aria-pressed="true">${SPK_SVG}<span>상대 소리 켜짐</span></button>
+        <button type="button" class="lv-vbtn" id="lv-mic" data-act="mic" aria-pressed="false">${MIC_SVG}<span>마이크 켜기</span><i class="lv-vlv" id="lv-mic-lv" aria-hidden="true"><b></b></i></button>
+        <button type="button" class="lv-vbtn is-on" id="lv-spk" data-act="spk" aria-pressed="true">${SPK_SVG}<span>상대 소리 켜짐</span><i class="lv-vlv" id="lv-spk-lv" aria-hidden="true"><b></b></i></button>
         <span class="lv-vsay" id="lv-vsay" role="status" aria-live="polite"></span>
       </div>`}
+        <button type="button" class="lv-vbtn lv-pausebtn" id="lv-pause" data-act="pause" aria-pressed="false"><span>일시정지</span></button>
         <button type="button" class="lv-vbtn lv-howbtn" id="lv-howbtn" data-act="how" aria-expanded="false" aria-controls="lv-how"><span>조작법</span></button>
         <span class="en" aria-hidden="true">${this.practice ? 'PRACTICE' : this.friendly ? 'FRIENDLY' : 'LIVE'}</span></header>
       <div class="lv-board" role="status" aria-live="polite">
@@ -605,6 +687,7 @@ class LiveScreen {
         </div></div>
         <div class="lv-offs" id="lv-offs" aria-hidden="true">${Array.from({ length: N }, () => '<span class="lv-off" hidden><i></i><b></b></span>').join('')}</div>
         <p class="lv-pop" id="lv-pop" aria-hidden="true" hidden></p>
+        <div class="lv-paused" id="lv-paused" role="status" aria-live="polite" hidden><b>일시정지</b><span id="lv-paused-t"></span><button type="button" class="btn btn-primary btn-sm" data-act="pause" id="lv-resume">계속하기</button></div>
         <div class="lv-keysig" id="lv-keysig" aria-hidden="true"><span class="lv-kcap" id="lv-kcap-space" hidden><kbd>스페이스</kbd><b></b></span><span class="lv-kcap" id="lv-kcap-shift" hidden><kbd>Shift</kbd><b>드리블</b></span></div>
         <p class="lv-banner" id="lv-banner">${this.practice ? '준비' : '상대와 연결하는 중이에요'}</p>
         ${howHTML()}
@@ -660,6 +743,7 @@ class LiveScreen {
       if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) { this.keySig('space', down); this.space(down); } return; }
       if (KEY_B.includes(e.code)) { e.preventDefault(); if (down && !e.repeat) this.chargeStart(true); else if (!down) this.chargeEnd(); return; }
       // M: my microphone on and off (a match between two people)
+      if (e.code === 'KeyP') { if (down && !e.repeat) { e.preventDefault(); this.togglePause(); } return; }
       if (e.code === 'KeyM') { if (down && !e.repeat && this.voice) { e.preventDefault(); this.toggleMic(); } return; }
       if (SHIFT_KEYS.includes(e.code) && !e.repeat) this.keySig('shift', down);
       if (!down || e.repeat) { if (KEY_A.includes(e.code) || KEY_C.includes(e.code)) e.preventDefault(); return; }
@@ -703,6 +787,7 @@ class LiveScreen {
     this.root.onclick = (e) => {
       const b = e.target.closest('[data-act]');
       if (!b) return;
+      if (b.dataset.act === 'pause') { try { b.blur(); } catch (err) { /* ignore */ } this.togglePause(); return; }
       if (b.dataset.act === 'mic') { try { b.blur(); } catch (err) { /* ignore */ } this.toggleMic(); return; }
       if (b.dataset.act === 'spk') { try { b.blur(); } catch (err) { /* ignore */ } this.toggleSpk(); return; }
       if (b.dataset.act === 'how') { try { b.blur(); } catch (err) { /* ignore */ } this.showHow(this.hold || this.$('#lv-how').hidden, 0); return; }

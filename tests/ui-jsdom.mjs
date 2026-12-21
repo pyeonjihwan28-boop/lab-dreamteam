@@ -1765,6 +1765,9 @@ check('직접 조작 온라인 대전: an invitation is declined, then accepted;
   assert.ok(parseFloat(a.$('#lv-world').style.width) > 140, 'the world is wider than the stage');
   assert.equal(a.d.querySelectorAll('#lv-offs .lv-off').length, 7, 'a mark for every team-mate who may leave the picture');
   assert.ok(a.$('#lv-world #lv-tag') && a.$('#lv-world .lv-pitch'), 'the name tag and the pitch move with the world');
+  // 일시정지 (2026-12-21): the button and the panel are there; the match of this test is not stopped
+  assert.ok(a.$('#lv-pause') && a.$('#lv-paused').hidden, 'the 일시정지 button, its panel hidden');
+  assert.ok(a.$('#lv-mic-lv') && a.$('#lv-spk-lv'), 'the level bars of the two voices');
   await until(() => a.$('#lv-banner').hidden, 5000, 'the kick-off whistle (nobody moves before it)');
   // the kick-off goes back by itself (2026-12-20) and either side may have it (a coin toss), so "my player" is
   // the one under the ring a moment after the whistle: the receiver of my kick-off, or my nearest player

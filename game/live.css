@@ -249,6 +249,21 @@
 .lv-vbtn:disabled { opacity: .6; cursor: default; }
 .lv-vbtn.is-on { background: var(--green, #1ed760); color: #121212; }
 .lv-vbtn .lv-voff { stroke-width: 2.4; }
+/* how loud the voice is right now */
+.lv-vlv { flex: none; display: inline-block; width: 26px; height: 6px; margin-left: 2px; border-radius: 3px; background: rgba(0, 0, 0, .38); overflow: hidden; }
+.lv-vlv b { display: block; width: 0; height: 100%; background: #ffd23f; transition: width .12s linear; }
+.lv-pausebtn { margin-left: 8px; }
+/* 일시정지: over the middle of the pitch */
+.lv-paused {
+  position: absolute; left: 50%; top: 50%; z-index: 6; transform: translate(-50%, -50%);
+  display: grid; justify-items: center; gap: 8px; padding: 18px 26px; border-radius: 14px;
+  background: rgba(0, 0, 0, .82); border: 2px solid var(--green, #1ed760); color: #fff; text-align: center;
+}
+.lv-paused[hidden] { display: none; }
+.lv-paused b { font: 900 26px/1.2 var(--f-body); color: var(--green, #1ed760); }
+.lv-paused span { font: 700 15px/1.4 var(--f-body); }
+.lv-paused .btn { min-height: 44px; min-width: 120px; }
+.lv-paused .btn[hidden] { display: none; }
 .lv-vbtn.is-on .lv-voff { display: none; }
 .lv-vsay { flex: 1 1 160px; min-width: 0; color: var(--muted, #b3b3b3); font: 700 13px/1.4 var(--f-body, system-ui, sans-serif); }
 

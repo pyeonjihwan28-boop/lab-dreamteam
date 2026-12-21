@@ -5,7 +5,7 @@ import { createMatch as createMatchKo, step, snapOf, readSnap, mixSnap, liveTeam
 import { PLAYSTYLES, STYLE_IDS, BY_PERSON, STYLES_MAX, stylesOf, cleanStyles, styleInfo, stylesOfCard, styleLogoSVG, styleLogosHTML } from '../game/playstyle.js';
 import { cardHTML } from '../game/components.js';
 import { buildDB } from '../game/data.js';
-import { createPeer, createCalls, createSession, createPractice, cleanCall, candidatesOf, linkWhy, kickSide, ICE_SERVERS, SDP_MAX, CALL_WAIT_MS, LINK_WAIT_MS, LOST_MS, OK_WAIT_MS } from '../game/live-net.js';
+import { createPeer, createCalls, createSession, createPractice, cleanCall, candidatesOf, linkWhy, kickSide, ICE_SERVERS, SDP_MAX, CALL_WAIT_MS, LINK_WAIT_MS, LOST_MS, OK_WAIT_MS, PAUSE_MAX, PAUSE_MS } from '../game/live-net.js';
 
 // The opening kick-off goes back to a team-mate by itself (2026-12-20). The tests below were written with the
 // kicker keeping the ball at the start, so they start from a match whose opening kick-off is left to him; the
@@ -763,6 +763,73 @@ await test('wait: the match kicks off only when both players have pressed 확인
   pr = createPractice({ team: team(), rival: team(), timers, wait: true, onSnap: () => { snaps += 1; } });
   await timers.advance(OK_WAIT_MS + 1500, 50);
   assert.ok(snaps > 5, 'starts by itself');
+  pr.destroy();
+});
+
+await test('일시정지: either player stops the match for both; the one who stopped it lets it go on; it goes on by itself; three times each', async () => {
+  let timers = fakeTimers();
+  const [la, lb] = linkPair();
+  const o = { host: { snaps: 0, pz: [], end: null }, guest: { snaps: 0, pz: [], end: null } };
+  const h = createSession({ role: 'host', link: la, team: team(90, '231', '홈'), name: '호스트', seed: 5, timers,
+    onPause: (r) => o.host.pz.push(r), onSnap: () => { o.host.snaps += 1; }, onEnd: (r) => { o.host.end = r; } });
+  const g = createSession({ role: 'guest', link: lb, team: team(88, '312', '원정'), name: '게스트', timers,
+    onPause: (r) => o.guest.pz.push(r), onSnap: () => { o.guest.snaps += 1; }, onEnd: (r) => { o.guest.end = r; } });
+  const lastOf = (a) => a[a.length - 1];
+  await timers.advance(1000, 11);
+  assert.ok(o.host.snaps > 5);
+  // the guest stops it: both hear it, nothing moves, the line stays alive past its silence limit
+  g.pause(true);
+  await timers.advance(300, 11);
+  const n0 = o.host.snaps, g0 = o.guest.snaps;
+  assert.equal(h.paused, true);
+  assert.equal(g.paused, true);
+  assert.deepEqual([lastOf(o.host.pz).on, lastOf(o.host.pz).by, lastOf(o.host.pz).mine], [true, 1, false]);
+  assert.deepEqual([lastOf(o.guest.pz).on, lastOf(o.guest.pz).mine, lastOf(o.guest.pz).left], [true, true, PAUSE_MAX - 1]);
+  await timers.advance(LOST_MS + 3000, 50);
+  assert.equal(o.host.snaps, n0, 'the match stands still');
+  assert.equal(o.guest.snaps, g0);
+  assert.equal(o.host.end, null);
+  assert.equal(o.guest.end, null);
+  // the host cannot end the guest's stop; the guest can
+  h.pause(false);
+  await timers.advance(200, 11);
+  assert.equal(h.paused, true);
+  g.pause(false);
+  await timers.advance(600, 11);
+  assert.equal(h.paused, false);
+  assert.equal(g.paused, false);
+  assert.equal(lastOf(o.guest.pz).on, false);
+  assert.ok(o.host.snaps > n0 + 5, 'it goes on');
+  // the host stops it and does nothing more: after PAUSE_MS it goes on by itself
+  h.pause(true);
+  await timers.advance(300, 11);
+  assert.equal(h.paused, true);
+  assert.deepEqual([lastOf(o.host.pz).mine, lastOf(o.host.pz).left], [true, PAUSE_MAX - 1]);
+  const n1 = o.host.snaps;
+  await timers.advance(PAUSE_MS + 1500, 50);
+  assert.equal(h.paused, false);
+  assert.ok(o.host.snaps > n1, 'on again by itself');
+  // three times a match each
+  for (let k = 1; k < PAUSE_MAX; k++) { h.pause(true); await timers.advance(100, 11); assert.equal(h.paused, true, `stop ${k + 1}`); h.pause(false); await timers.advance(100, 11); }
+  h.pause(true);
+  await timers.advance(200, 11);
+  assert.equal(h.paused, false, 'no fourth stop');
+  h.destroy(); g.destroy();
+
+  // 연습: as long as the player wants
+  timers = fakeTimers();
+  let snaps = 0; const pz = [];
+  const pr = createPractice({ team: team(), rival: team(), timers, onPause: (r) => pz.push(r), onSnap: () => { snaps += 1; } });
+  await timers.advance(1000, 11);
+  pr.pause(true);
+  const s0 = snaps;
+  await timers.advance(PAUSE_MS * 2, 100);
+  assert.equal(snaps, s0);
+  assert.equal(pr.paused, true);
+  pr.pause(false);
+  await timers.advance(500, 11);
+  assert.ok(snaps > s0);
+  assert.deepEqual(pz.map((r) => r.on), [true, false]);
   pr.destroy();
 });
 

@@ -8124,6 +8124,21 @@ dialog.trd-dlg.is-pick { height: min(760px, calc(100% - 32px)); }
 .lv-vbtn:disabled { opacity: .6; cursor: default; }
 .lv-vbtn.is-on { background: var(--green, #1ed760); color: #121212; }
 .lv-vbtn .lv-voff { stroke-width: 2.4; }
+/* how loud the voice is right now */
+.lv-vlv { flex: none; display: inline-block; width: 26px; height: 6px; margin-left: 2px; border-radius: 3px; background: rgba(0, 0, 0, .38); overflow: hidden; }
+.lv-vlv b { display: block; width: 0; height: 100%; background: #ffd23f; transition: width .12s linear; }
+.lv-pausebtn { margin-left: 8px; }
+/* 일시정지: over the middle of the pitch */
+.lv-paused {
+  position: absolute; left: 50%; top: 50%; z-index: 6; transform: translate(-50%, -50%);
+  display: grid; justify-items: center; gap: 8px; padding: 18px 26px; border-radius: 14px;
+  background: rgba(0, 0, 0, .82); border: 2px solid var(--green, #1ed760); color: #fff; text-align: center;
+}
+.lv-paused[hidden] { display: none; }
+.lv-paused b { font: 900 26px/1.2 var(--f-body); color: var(--green, #1ed760); }
+.lv-paused span { font: 700 15px/1.4 var(--f-body); }
+.lv-paused .btn { min-height: 44px; min-width: 120px; }
+.lv-paused .btn[hidden] { display: none; }
 .lv-vbtn.is-on .lv-voff { display: none; }
 .lv-vsay { flex: 1 1 160px; min-width: 0; color: var(--muted, #b3b3b3); font: 700 13px/1.4 var(--f-body, system-ui, sans-serif); }
 
@@ -22103,6 +22118,8 @@ __def("./live-net.js", function () {
 //                                     w: 1 = it kicks off only when both players have pressed 확인)
 //   { y: 'ok' }                       guest: I pressed 확인        { y: 'w', ok: [host, guest] }  host: who has, while it waits
 //   { y: 'k', ok }                    host: both have (or the wait is over): kick-off
+//   { y: 'pz', on }                   guest: stop the match / go on        { y: 'pz', on, by, left: [host, guest], ms }
+//                                     host: the match stands still (by = the side that stopped it, ms = how long at most)
 //   { y: 's', s }                     host: a picture            { y: 'in', i }   guest: its input
 //   { y: 'end', sc, g }               host: full time            { y: 'bye' }     either: "I am leaving"
 //
@@ -22117,7 +22134,7 @@ __def("./live-net.js", function () {
 const { createMatch, step, snapOf, readSnap, liveTeam, cleanLabel, TICK_HZ, SHOT_POWER } = __req("./live-sim.js");
 
 /** The two browsers must speak the same version (2: centimetres and headings in the picture; 3: own goals, new events). */
-const LIVE_VERSION = 10;
+const LIVE_VERSION = 11;
 // more than one public STUN server (2026-12-20, "연결 안되는 문제"): a network that cannot reach one may reach another
 const ICE_SERVERS = Object.freeze([
   Object.freeze({ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }),
@@ -22129,6 +22146,10 @@ const SDP_MAX = 16000;
 const CALL_WAIT_MS = 45000;   // how long an invitation waits for its answer
 const LINK_WAIT_MS = 20000;   // how long the channel may take to open
 const LOST_MS = 8000;         // silence after which the other side counts as gone
+// 일시정지 (the user's "경기 중에 일시정지 추가", 2026-12-21): either player stops the match for both, PAUSE_MAX times
+// a match each; it goes on when the one who stopped it says so, or by itself after PAUSE_MS
+const PAUSE_MAX = 3;
+const PAUSE_MS = 30000;
 const OK_WAIT_MS = 30000;     // wait: true - the longest a match waits for the 확인 presses before it kicks off anyway
 const MSG_MAX = 20000;
 const isObj = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
@@ -22201,6 +22222,8 @@ function createPeer({ RTC = globalThis.RTCPeerConnection, iceWaitMs = 2500, iceM
     /** Whether this line can carry voices at all (the browser has the pieces and a microphone API). */
     get can() { return !!audioTx && !closed && !!mediaOf(); },
     get sending() { return !!micStream; },
+    /** My microphone's stream while it is on (the screen shows its level). */
+    get stream() { return micStream; },
     /** Whether the page this runs in is not allowed the microphone at all (a frame without that permission). */
     get blocked() { return !media && micBlocked(); },
     remote: null,
@@ -22567,6 +22590,9 @@ function createSession(o = {}) {
   // wait: true (the host's word, sent in 'go') - the match is on both screens but stands still until both players
   // have pressed 확인 on the 조작법 card (the user's "두다 확인 누르면 시작", 2026-12-21), OK_WAIT_MS at the longest
   let hold = false, okMine = false, okTheirs = false, holdAt = 0, beatAt = 0;
+  let pz = null;                              // host: { by, until } while the match stands still
+  const pzLeft = [PAUSE_MAX, PAUSE_MAX];      // host: how often each side may still stop it
+  let pzGuest = false;                        // guest: what the host said last
 
   const tx = (obj) => { try { return link.send(JSON.stringify(obj)); } catch { return false; } };
   const tellReady = (go) => call(o.onReady, { mine: okMine, theirs: okTheirs, go: !!go });
@@ -22591,8 +22617,31 @@ function createSession(o = {}) {
     timers.setTimeout(() => { try { link.close(); } catch { /* gone */ } }, 300);
   }
 
+  const pzMsg = () => ({ y: 'pz', on: pz ? 1 : 0, by: pz ? pz.by : -1, left: pzLeft.slice(), ms: pz ? Math.max(0, pz.until - timers.now()) : 0 });
+  const tellPause = (m) => call(o.onPause, { on: m.on === 1, by: m.by, mine: m.by === me, left: Math.max(0, Math.floor(Number(Array.isArray(m.left) ? m.left[me] : 0)) || 0), ms: Math.max(0, Math.min(PAUSE_MS, Number(m.ms) || 0)) });
+  function setPause(side, on) {
+    if (!started || over || hold || !st || st.phase === 'over') return;
+    if (on) {
+      if (pz || pzLeft[side] <= 0) return;
+      pzLeft[side] -= 1;
+      pz = { by: side, until: timers.now() + PAUSE_MS };
+    } else {
+      if (!pz || pz.by !== side) return;
+      pz = null; lastTime = timers.now(); acc = 0;
+    }
+    const m = pzMsg();
+    tx(m); tellPause(m);
+  }
   function hostTick() {
     const now = timers.now();
+    if (pz) {
+      if (now >= pz.until) { pz = null; lastTime = now; acc = 0; const m = pzMsg(); tx(m); tellPause(m); }
+      else {
+        // said again and again: the guest hears that the line is alive, and both see the time run down
+        if (now - beatAt >= 500) { beatAt = now; const m = pzMsg(); tx(m); tellPause(m); }
+        return;
+      }
+    }
     if (hold) {
       if ((okMine && okTheirs) || now - holdAt >= OK_WAIT_MS) kickOff();
       else {
@@ -22675,6 +22724,11 @@ function createSession(o = {}) {
       const theirs = ok[0] === 1;
       if (okMine && ok[1] !== 1) tx({ y: 'ok' });   // my press did not arrive: again
       if (theirs !== okTheirs) { okTheirs = theirs; tellReady(false); }
+    } else if (m.y === 'pz' && role === 'host' && started) {
+      setPause(1, m.on === 1);
+    } else if (m.y === 'pz' && role === 'guest' && started) {
+      pzGuest = m.on === 1;
+      tellPause({ on: m.on === 1 ? 1 : 0, by: m.by === 0 || m.by === 1 ? m.by : -1, left: m.left, ms: m.ms });
     } else if (m.y === 'k' && role === 'guest' && started) {
       if (Array.isArray(m.ok)) okTheirs = m.ok[0] === 1;
       kickOff();
@@ -22725,6 +22779,12 @@ function createSession(o = {}) {
       tellReady(false);
     },
     get waiting() { return hold; },
+    /** Stops the match for both (on) or lets it go on (off: only the side that stopped it). The answer comes as onPause. */
+    pause(on) {
+      if (over || !started) return;
+      if (role === 'host') setPause(0, !!on); else tx({ y: 'pz', on: on ? 1 : 0 });
+    },
+    get paused() { return role === 'host' ? !!pz : pzGuest; },
     /** Tells the other side that my microphone is on or off. */
     mic(on) { if (!over) tx({ y: 'mic', on: on ? 1 : 0 }); },
     leave() { if (over) return; tx({ y: 'bye' }); finish('quit'); },
@@ -22751,6 +22811,7 @@ function createPractice(o = {}) {
   let over = false, loop = 0, startT = 0, acc = 0, lastTime = 0, last = null;
   // wait: true - the match stands still until the player has pressed 확인 (OK_WAIT_MS at the longest), as in a session
   let hold = o.wait === true, okMine = false, holdAt = 0;
+  let pz = false;   // 일시정지: as long as the player wants
 
   function finish(reason) {
     if (over) return;
@@ -22762,6 +22823,7 @@ function createPractice(o = {}) {
   }
   function tick() {
     const now = timers.now();
+    if (pz) { lastTime = now; acc = 0; return; }
     if (hold) {
       if (!okMine && now - holdAt < OK_WAIT_MS) return;
       hold = false; lastTime = now; acc = 0;
@@ -22794,13 +22856,19 @@ function createPractice(o = {}) {
     setInput(i) { input = readInputMsg(i); },
     ready() { okMine = true; },
     get waiting() { return hold; },
+    pause(on) {
+      if (over || hold || st.phase === 'over' || pz === !!on) return;
+      pz = !!on;
+      call(o.onPause, { on: pz, by: 0, mine: true, left: Infinity, ms: 0 });
+    },
+    get paused() { return pz; },
     leave() { finish('quit'); },
     destroy() { o.onEnd = null; finish('quit'); },
     get over() { return over; },
   };
 }
 
-return { LIVE_VERSION, ICE_SERVERS, SDP_MAX, CALL_WAIT_MS, LINK_WAIT_MS, LOST_MS, OK_WAIT_MS, candidatesOf, linkWhy, createPeer, cleanCall, createCalls, kickSide, createSession, createPractice };
+return { LIVE_VERSION, ICE_SERVERS, SDP_MAX, CALL_WAIT_MS, LINK_WAIT_MS, LOST_MS, PAUSE_MAX, PAUSE_MS, OK_WAIT_MS, candidatesOf, linkWhy, createPeer, cleanCall, createCalls, kickSide, createSession, createPractice };
 });
 
 // ---- ./live-sim.js ----
@@ -25297,7 +25365,7 @@ __def("./version.js", function () {
 'use strict';
 // version.js - written by tools/stamp-version.mjs; do not edit by hand. The version of the files in game/
 // (update.js compares it with version.json on the server).
-const VERSION = '2534c2da23c4';
+const VERSION = 'cb959fd9ec77';
 
 return { VERSION };
 });
@@ -26718,7 +26786,7 @@ const ic = (name, size = 20) => icon(name, { size });
 // 마이크 (2026-12-21): the two small pictures of the voice buttons, drawn here
 const MIC_SVG = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor" fill-opacity=".25"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3M8.5 21h7"/><path class="lv-voff" d="M4 4l16 16"/></svg>';
 const SPK_SVG = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 9.5h3.2L12 5.5v13l-4.8-4H4z" fill="currentColor" fill-opacity=".25"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.6 7.6 0 0 1 0 11"/><path class="lv-voff" d="M4 4l16 16"/></svg>';
-const MIC_WHY = { denied: '브라우저에서 마이크 사용을 허용해 주세요', blocked: '이 페이지에서는 마이크 사용 불가 · GitHub 주소로 여세요', nomic: '마이크를 찾지 못했어요', none: '이 연결에서는 마이크를 쓸 수 없어요', error: '마이크를 켜지 못했어요' };
+const MIC_WHY = { denied: '브라우저에서 마이크 사용을 허용해 주세요', blocked: 'claude.ai 페이지 안에서는 브라우저가 마이크를 막아요 · GitHub 주소로 연 게임에서 사용', nomic: '마이크를 찾지 못했어요', none: '이 연결에서는 마이크를 쓸 수 없어요', error: '마이크를 켜지 못했어요' };
 const KITS = ['#ffffff', '#ff5a36'];
 // The pitch is larger than the screen since 2026-12-21 (the user's "필드 크기를 ... 늘려, 근데 그러면 필드가 한 화면에 다
 // 안담기는데 그게 맞아"): VIEW is the whole world (the pitch and its edge), CAM what the screen shows of it - as many
@@ -27075,7 +27143,7 @@ class LiveScreen {
     const common = {
       name: L.profileName(app.save), team,
       seconds: app.fast === true ? 4 : undefined,   // the play-through tests play a few seconds
-      wait: this.hold, onReady: (r) => this.onReady(r),
+      wait: this.hold, onReady: (r) => this.onReady(r), onPause: (r) => this.onPause(r),
       onStart: (x) => this.onStart(x), onSnap: (s) => this.onSnap(s), onEnd: (r) => this.onEnd(r),
     };
     if (this.practice) {
@@ -27124,6 +27192,52 @@ class LiveScreen {
     v.onremote = play;
     if (v.remote) play(v.remote);
     this.drawVoice();
+    // how loud my microphone and the other's sound are right now: two small bars, so that a silent line shows
+    // where the sound stops (the user's "아직도 마이크 안됨", 2026-12-21)
+    if (this.app.fast !== true) { this.voiceT = this.win.setInterval(() => this.voiceLevels(), 150); }
+  }
+
+  /** A meter on a sound stream: { an, buf } or null where the browser has no such thing. */
+  meterOf(stream) {
+    try {
+      const AC = this.win.AudioContext || this.win.webkitAudioContext;
+      if (!AC || !stream) return null;
+      if (!this.vctx) this.vctx = new AC();
+      const src = this.vctx.createMediaStreamSource(stream);
+      const an = this.vctx.createAnalyser();
+      an.fftSize = 256;
+      src.connect(an);
+      return { an, buf: new Uint8Array(an.fftSize), src, stream };
+    } catch (err) { return null; }
+  }
+
+  voiceLevels() {
+    const v = this.voice;
+    if (!v) return;
+    const level = (m) => {
+      if (!m) return 0;
+      try { m.an.getByteTimeDomainData(m.buf); } catch (err) { return 0; }
+      let pk = 0;
+      for (let i = 0; i < m.buf.length; i++) { const d = Math.abs(m.buf[i] - 128); if (d > pk) pk = d; }
+      return Math.min(1, pk / 90);
+    };
+    try {
+      if (this.vctx && this.vctx.state === 'suspended') this.vctx.resume().catch(() => {});
+      const mine = this.micOn ? v.stream : null;
+      if (!mine) this.mMine = null; else if (!this.mMine || this.mMine.stream !== mine) this.mMine = this.meterOf(mine);
+      const theirs = v.remote || null;
+      if (!theirs) this.mTheirs = null; else if (!this.mTheirs || this.mTheirs.stream !== theirs) this.mTheirs = this.meterOf(theirs);
+      const a = level(this.mMine), b = level(this.mTheirs);
+      const set = (sel, x) => { const el = this.$(sel); if (el && el.firstChild) el.firstChild.style.width = `${Math.round(x * 100)}%`; };
+      set('#lv-mic-lv', a);
+      set('#lv-spk-lv', this.spkOn ? b : 0);
+      // the other's microphone is on: does any sound arrive?
+      const now = Date.now();
+      if (b > 0.04) this.heardAt = now;
+      if (!this.theirMicOn) this.theirSince = 0; else if (!this.theirSince) this.theirSince = now;
+      const say = !this.theirMicOn ? '' : this.heardAt && now - this.heardAt < 4000 ? '상대 소리 들어오는 중' : now - this.theirSince > 6000 && !(this.heardAt > this.theirSince) ? '상대 마이크 켜짐 · 아직 소리가 오지 않음' : '';
+      if (say !== (this.vSay || '')) { this.vSay = say; this.drawVoice(say || undefined); }
+    } catch (err) { /* no meters here */ }
   }
 
   /** Starts the other's sound again where the browser held it back until a press. */
@@ -27152,7 +27266,7 @@ class LiveScreen {
       if (t) t.textContent = this.spkOn ? '상대 소리 켜짐' : '상대 소리 꺼짐';
     }
     const shut = !!(this.voice && this.voice.blocked);
-    if (line) line.textContent = say !== undefined ? say : this.theirMicOn ? '상대가 마이크를 켰어요' : this.micOn ? '말하면 상대에게 들려요' : shut ? '여기서는 듣기만 돼요' : '마이크는 눌러야 켜져요 (M)';
+    if (line) line.textContent = say !== undefined ? say : this.theirMicOn ? '상대가 마이크를 켰어요' : this.micOn ? '말하면 상대에게 들려요' : shut ? '이 페이지는 마이크 불가 (듣기만) · GitHub 주소에서 사용' : '마이크는 눌러야 켜져요 (M)';
   }
 
   async toggleMic() {
@@ -27203,6 +27317,10 @@ class LiveScreen {
     if (this.micOn) { try { this.session.mic(false); } catch (err) { /* gone */ } }
     this.micOn = false;
     try { if (v) { v.onremote = () => {}; const p = v.off(); if (p && typeof p.catch === 'function') p.catch(() => {}); } } catch (err) { /* gone */ }
+    try { if (this.voiceT) this.win.clearInterval(this.voiceT); } catch (err) { /* ignore */ }
+    this.voiceT = 0;
+    try { if (this.vctx) this.vctx.close().catch(() => {}); } catch (err) { /* ignore */ }
+    this.vctx = null; this.mMine = null; this.mTheirs = null;
     try { if (this.voiceEl) { this.voiceEl.pause(); this.voiceEl.srcObject = null; this.voiceEl.remove(); } } catch (err) { /* ignore */ }
     this.voiceEl = null;
     const bar = this.$('#lv-voice');
@@ -27227,6 +27345,37 @@ class LiveScreen {
     const btn = this.$('#lv-howbtn');
     if (btn) { btn.setAttribute('aria-expanded', on ? 'true' : 'false'); btn.classList.toggle('is-on', !!on); }
     if (on && ms > 0) { this.howT = setTimeout(() => { this.howT = null; this.showHow(false); }, ms); this.timers.push(this.howT); }
+  }
+
+  /**
+   * 일시정지 (the user's "경기 중에 일시정지 추가", 2026-12-21): the 일시정지 button or P stops the match for both
+   * players (live-net pause: three times a match each, thirty seconds at the most, then it goes on by itself); the
+   * one who stopped it lets it go on. Against the computer it stands for as long as the player wants.
+   */
+  togglePause() {
+    if (!this.started || this.ended || !this.session || typeof this.session.pause !== 'function' || this.hold) return;
+    if (this.pz && this.pz.on) {
+      if (this.pz.mine) this.session.pause(false);
+      else this.app.toast('멈춘 사람만 계속할 수 있어요', { kind: 'info' });
+      return;
+    }
+    if (this.pz && this.pz.left <= 0) { this.app.toast('일시정지는 한 경기에 3번까지', { kind: 'info' }); return; }
+    this.sfx('click');
+    this.session.pause(true);
+  }
+
+  /** live-net's word on the 일시정지: { on, by, mine, left (how often I still may), ms (how long it lasts at most) }. */
+  onPause(r) {
+    this.pz = r;
+    const box = this.$('#lv-paused'), text = this.$('#lv-paused-t'), go = this.$('#lv-resume'), btn = this.$('#lv-pause');
+    if (btn) { btn.setAttribute('aria-pressed', r.on ? 'true' : 'false'); btn.classList.toggle('is-on', !!r.on); const t = btn.querySelector('span'); if (t) t.textContent = r.on && r.mine ? '계속하기' : '일시정지'; }
+    if (!box) return;
+    box.hidden = !r.on;
+    if (!r.on) return;
+    const sec = Math.max(1, Math.ceil(r.ms / 1000));
+    const who = this.rival && this.rival.name ? `${this.rival.name} 님` : '상대';
+    if (text) text.textContent = this.practice ? '계속하기를 누르면 이어짐' : r.mine ? `내가 멈춤 · ${sec}초 뒤 자동으로 계속 · 남은 횟수 ${Number.isFinite(r.left) ? r.left : ''}` : `${who}이 멈춤 · ${sec}초 뒤 자동으로 계속`;
+    if (go) go.hidden = !r.mine;
   }
 
   /** The card's line about the two 확인 presses, and its button (while the match waits for them). */
@@ -27267,10 +27416,11 @@ class LiveScreen {
     this.root.innerHTML = `<div class="wrap lv">
       <header class="view-head"><button type="button" data-act="quit" aria-label="경기 나가기">${ic('back', 22)}</button><h1>${this.practice ? '컴퓨터와 연습' : this.friendly ? '친선 경기' : '온라인 대전'}</h1><span class="lv-keys" id="lv-keys" aria-hidden="true"><b>방향키</b>·<b>WASD</b> 이동 · <b>스페이스</b> 패스, 길게 슛 · <b>Shift</b> 드리블${this.practice ? '' : ' · <b>M</b> 마이크'}</span>
         ${this.practice ? '' : `<div class="lv-voice" id="lv-voice" hidden>
-        <button type="button" class="lv-vbtn" id="lv-mic" data-act="mic" aria-pressed="false">${MIC_SVG}<span>마이크 켜기</span></button>
-        <button type="button" class="lv-vbtn is-on" id="lv-spk" data-act="spk" aria-pressed="true">${SPK_SVG}<span>상대 소리 켜짐</span></button>
+        <button type="button" class="lv-vbtn" id="lv-mic" data-act="mic" aria-pressed="false">${MIC_SVG}<span>마이크 켜기</span><i class="lv-vlv" id="lv-mic-lv" aria-hidden="true"><b></b></i></button>
+        <button type="button" class="lv-vbtn is-on" id="lv-spk" data-act="spk" aria-pressed="true">${SPK_SVG}<span>상대 소리 켜짐</span><i class="lv-vlv" id="lv-spk-lv" aria-hidden="true"><b></b></i></button>
         <span class="lv-vsay" id="lv-vsay" role="status" aria-live="polite"></span>
       </div>`}
+        <button type="button" class="lv-vbtn lv-pausebtn" id="lv-pause" data-act="pause" aria-pressed="false"><span>일시정지</span></button>
         <button type="button" class="lv-vbtn lv-howbtn" id="lv-howbtn" data-act="how" aria-expanded="false" aria-controls="lv-how"><span>조작법</span></button>
         <span class="en" aria-hidden="true">${this.practice ? 'PRACTICE' : this.friendly ? 'FRIENDLY' : 'LIVE'}</span></header>
       <div class="lv-board" role="status" aria-live="polite">
@@ -27288,6 +27438,7 @@ class LiveScreen {
         </div></div>
         <div class="lv-offs" id="lv-offs" aria-hidden="true">${Array.from({ length: N }, () => '<span class="lv-off" hidden><i></i><b></b></span>').join('')}</div>
         <p class="lv-pop" id="lv-pop" aria-hidden="true" hidden></p>
+        <div class="lv-paused" id="lv-paused" role="status" aria-live="polite" hidden><b>일시정지</b><span id="lv-paused-t"></span><button type="button" class="btn btn-primary btn-sm" data-act="pause" id="lv-resume">계속하기</button></div>
         <div class="lv-keysig" id="lv-keysig" aria-hidden="true"><span class="lv-kcap" id="lv-kcap-space" hidden><kbd>스페이스</kbd><b></b></span><span class="lv-kcap" id="lv-kcap-shift" hidden><kbd>Shift</kbd><b>드리블</b></span></div>
         <p class="lv-banner" id="lv-banner">${this.practice ? '준비' : '상대와 연결하는 중이에요'}</p>
         ${howHTML()}
@@ -27343,6 +27494,7 @@ class LiveScreen {
       if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) { this.keySig('space', down); this.space(down); } return; }
       if (KEY_B.includes(e.code)) { e.preventDefault(); if (down && !e.repeat) this.chargeStart(true); else if (!down) this.chargeEnd(); return; }
       // M: my microphone on and off (a match between two people)
+      if (e.code === 'KeyP') { if (down && !e.repeat) { e.preventDefault(); this.togglePause(); } return; }
       if (e.code === 'KeyM') { if (down && !e.repeat && this.voice) { e.preventDefault(); this.toggleMic(); } return; }
       if (SHIFT_KEYS.includes(e.code) && !e.repeat) this.keySig('shift', down);
       if (!down || e.repeat) { if (KEY_A.includes(e.code) || KEY_C.includes(e.code)) e.preventDefault(); return; }
@@ -27386,6 +27538,7 @@ class LiveScreen {
     this.root.onclick = (e) => {
       const b = e.target.closest('[data-act]');
       if (!b) return;
+      if (b.dataset.act === 'pause') { try { b.blur(); } catch (err) { /* ignore */ } this.togglePause(); return; }
       if (b.dataset.act === 'mic') { try { b.blur(); } catch (err) { /* ignore */ } this.toggleMic(); return; }
       if (b.dataset.act === 'spk') { try { b.blur(); } catch (err) { /* ignore */ } this.toggleSpk(); return; }
       if (b.dataset.act === 'how') { try { b.blur(); } catch (err) { /* ignore */ } this.showHow(this.hold || this.$('#lv-how').hidden, 0); return; }

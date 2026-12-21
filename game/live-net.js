@@ -17,6 +17,8 @@
 //                                     w: 1 = it kicks off only when both players have pressed 확인)
 //   { y: 'ok' }                       guest: I pressed 확인        { y: 'w', ok: [host, guest] }  host: who has, while it waits
 //   { y: 'k', ok }                    host: both have (or the wait is over): kick-off
+//   { y: 'pz', on }                   guest: stop the match / go on        { y: 'pz', on, by, left: [host, guest], ms }
+//                                     host: the match stands still (by = the side that stopped it, ms = how long at most)
 //   { y: 's', s }                     host: a picture            { y: 'in', i }   guest: its input
 //   { y: 'end', sc, g }               host: full time            { y: 'bye' }     either: "I am leaving"
 //
@@ -31,7 +33,7 @@
 import { createMatch, step, snapOf, readSnap, liveTeam, cleanLabel, TICK_HZ, SHOT_POWER } from './live-sim.js';
 
 /** The two browsers must speak the same version (2: centimetres and headings in the picture; 3: own goals, new events). */
-export const LIVE_VERSION = 10;
+export const LIVE_VERSION = 11;
 // more than one public STUN server (2026-12-20, "연결 안되는 문제"): a network that cannot reach one may reach another
 export const ICE_SERVERS = Object.freeze([
   Object.freeze({ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }),
@@ -43,6 +45,10 @@ export const SDP_MAX = 16000;
 export const CALL_WAIT_MS = 45000;   // how long an invitation waits for its answer
 export const LINK_WAIT_MS = 20000;   // how long the channel may take to open
 export const LOST_MS = 8000;         // silence after which the other side counts as gone
+// 일시정지 (the user's "경기 중에 일시정지 추가", 2026-12-21): either player stops the match for both, PAUSE_MAX times
+// a match each; it goes on when the one who stopped it says so, or by itself after PAUSE_MS
+export const PAUSE_MAX = 3;
+export const PAUSE_MS = 30000;
 export const OK_WAIT_MS = 30000;     // wait: true - the longest a match waits for the 확인 presses before it kicks off anyway
 const MSG_MAX = 20000;
 const isObj = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
@@ -115,6 +121,8 @@ export function createPeer({ RTC = globalThis.RTCPeerConnection, iceWaitMs = 250
     /** Whether this line can carry voices at all (the browser has the pieces and a microphone API). */
     get can() { return !!audioTx && !closed && !!mediaOf(); },
     get sending() { return !!micStream; },
+    /** My microphone's stream while it is on (the screen shows its level). */
+    get stream() { return micStream; },
     /** Whether the page this runs in is not allowed the microphone at all (a frame without that permission). */
     get blocked() { return !media && micBlocked(); },
     remote: null,
@@ -481,6 +489,9 @@ export function createSession(o = {}) {
   // wait: true (the host's word, sent in 'go') - the match is on both screens but stands still until both players
   // have pressed 확인 on the 조작법 card (the user's "두다 확인 누르면 시작", 2026-12-21), OK_WAIT_MS at the longest
   let hold = false, okMine = false, okTheirs = false, holdAt = 0, beatAt = 0;
+  let pz = null;                              // host: { by, until } while the match stands still
+  const pzLeft = [PAUSE_MAX, PAUSE_MAX];      // host: how often each side may still stop it
+  let pzGuest = false;                        // guest: what the host said last
 
   const tx = (obj) => { try { return link.send(JSON.stringify(obj)); } catch { return false; } };
   const tellReady = (go) => call(o.onReady, { mine: okMine, theirs: okTheirs, go: !!go });
@@ -505,8 +516,31 @@ export function createSession(o = {}) {
     timers.setTimeout(() => { try { link.close(); } catch { /* gone */ } }, 300);
   }
 
+  const pzMsg = () => ({ y: 'pz', on: pz ? 1 : 0, by: pz ? pz.by : -1, left: pzLeft.slice(), ms: pz ? Math.max(0, pz.until - timers.now()) : 0 });
+  const tellPause = (m) => call(o.onPause, { on: m.on === 1, by: m.by, mine: m.by === me, left: Math.max(0, Math.floor(Number(Array.isArray(m.left) ? m.left[me] : 0)) || 0), ms: Math.max(0, Math.min(PAUSE_MS, Number(m.ms) || 0)) });
+  function setPause(side, on) {
+    if (!started || over || hold || !st || st.phase === 'over') return;
+    if (on) {
+      if (pz || pzLeft[side] <= 0) return;
+      pzLeft[side] -= 1;
+      pz = { by: side, until: timers.now() + PAUSE_MS };
+    } else {
+      if (!pz || pz.by !== side) return;
+      pz = null; lastTime = timers.now(); acc = 0;
+    }
+    const m = pzMsg();
+    tx(m); tellPause(m);
+  }
   function hostTick() {
     const now = timers.now();
+    if (pz) {
+      if (now >= pz.until) { pz = null; lastTime = now; acc = 0; const m = pzMsg(); tx(m); tellPause(m); }
+      else {
+        // said again and again: the guest hears that the line is alive, and both see the time run down
+        if (now - beatAt >= 500) { beatAt = now; const m = pzMsg(); tx(m); tellPause(m); }
+        return;
+      }
+    }
     if (hold) {
       if ((okMine && okTheirs) || now - holdAt >= OK_WAIT_MS) kickOff();
       else {
@@ -589,6 +623,11 @@ export function createSession(o = {}) {
       const theirs = ok[0] === 1;
       if (okMine && ok[1] !== 1) tx({ y: 'ok' });   // my press did not arrive: again
       if (theirs !== okTheirs) { okTheirs = theirs; tellReady(false); }
+    } else if (m.y === 'pz' && role === 'host' && started) {
+      setPause(1, m.on === 1);
+    } else if (m.y === 'pz' && role === 'guest' && started) {
+      pzGuest = m.on === 1;
+      tellPause({ on: m.on === 1 ? 1 : 0, by: m.by === 0 || m.by === 1 ? m.by : -1, left: m.left, ms: m.ms });
     } else if (m.y === 'k' && role === 'guest' && started) {
       if (Array.isArray(m.ok)) okTheirs = m.ok[0] === 1;
       kickOff();
@@ -639,6 +678,12 @@ export function createSession(o = {}) {
       tellReady(false);
     },
     get waiting() { return hold; },
+    /** Stops the match for both (on) or lets it go on (off: only the side that stopped it). The answer comes as onPause. */
+    pause(on) {
+      if (over || !started) return;
+      if (role === 'host') setPause(0, !!on); else tx({ y: 'pz', on: on ? 1 : 0 });
+    },
+    get paused() { return role === 'host' ? !!pz : pzGuest; },
     /** Tells the other side that my microphone is on or off. */
     mic(on) { if (!over) tx({ y: 'mic', on: on ? 1 : 0 }); },
     leave() { if (over) return; tx({ y: 'bye' }); finish('quit'); },
@@ -665,6 +710,7 @@ export function createPractice(o = {}) {
   let over = false, loop = 0, startT = 0, acc = 0, lastTime = 0, last = null;
   // wait: true - the match stands still until the player has pressed 확인 (OK_WAIT_MS at the longest), as in a session
   let hold = o.wait === true, okMine = false, holdAt = 0;
+  let pz = false;   // 일시정지: as long as the player wants
 
   function finish(reason) {
     if (over) return;
@@ -676,6 +722,7 @@ export function createPractice(o = {}) {
   }
   function tick() {
     const now = timers.now();
+    if (pz) { lastTime = now; acc = 0; return; }
     if (hold) {
       if (!okMine && now - holdAt < OK_WAIT_MS) return;
       hold = false; lastTime = now; acc = 0;
@@ -708,6 +755,12 @@ export function createPractice(o = {}) {
     setInput(i) { input = readInputMsg(i); },
     ready() { okMine = true; },
     get waiting() { return hold; },
+    pause(on) {
+      if (over || hold || st.phase === 'over' || pz === !!on) return;
+      pz = !!on;
+      call(o.onPause, { on: pz, by: 0, mine: true, left: Infinity, ms: 0 });
+    },
+    get paused() { return pz; },
     leave() { finish('quit'); },
     destroy() { o.onEnd = null; finish('quit'); },
     get over() { return over; },
