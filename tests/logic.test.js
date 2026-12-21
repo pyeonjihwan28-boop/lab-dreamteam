@@ -200,7 +200,7 @@ test('newSave is the SPEC starting save', () => {
   assert.equal(L.SAVE_VERSION, 1);
   const s = L.newSave(TODAY);
   assert.deepEqual(s, {
-    v: 1, rev: 0, savedAt: 0, coins: 300,
+    v: 1, rev: 0, savedAt: 0, coins: L.START_COINS,
     inv: { reroll: 0, charm: 0, mom: 0, pick: 0 }, // pick = 카드 선택권 (DEC-0014)
     // the 도감 (2026-12-18): which cards (owned bitmasks) and how many copies of each; no vault key;
     // enh = 선수 강화 stars per 도감 card (absent = 0)
@@ -527,15 +527,15 @@ test('draft flow: startDraft / spin / pick / reroll / abandon preconditions', ()
   assert.equal(L.reroll(s, rng), null);
   assert.equal(L.spin(s, { mom: true }, rng), null, 'MOM spin without a ticket');
   assert.equal(s.current.spins, 0);
-  assert.deepEqual([s.coins, s.current.spinSpent], [300, 0], 'refused spins cost nothing');
+  assert.deepEqual([s.coins, s.current.spinSpent], [L.START_COINS, 0], 'refused spins cost nothing');
 
   const roll = L.spin(s, {}, rng);
   assert.ok(roll && roll.cards.length === 4 && roll.mom === false);
   assert.deepEqual(s.current.roll, roll);
   assert.equal(s.current.spins, 1);
-  assert.deepEqual([s.coins, s.current.spinSpent], [300 - L.SPIN_COST, L.SPIN_COST], 'a spin costs SPIN_COST');
+  assert.deepEqual([s.coins, s.current.spinSpent], [L.START_COINS - L.SPIN_COST, L.SPIN_COST], 'a spin costs SPIN_COST');
   assert.equal(L.spin(s, {}, rng), null, 'cards are showing');
-  assert.equal(s.coins, 300 - L.SPIN_COST, '... and that refused spin costs nothing');
+  assert.equal(s.coins, L.START_COINS - L.SPIN_COST, '... and that refused spin costs nothing');
   roll.cards.push('KHB-0'); // the returned roll is a copy
   assert.equal(s.current.roll.cards.length, 4);
 
@@ -552,7 +552,7 @@ test('draft flow: startDraft / spin / pick / reroll / abandon preconditions', ()
   assert.equal(s.inv.reroll, 1);
   assert.equal(s.stats.rerolls, 2);
   assert.equal(s.current.spins, 3);
-  assert.deepEqual([s.coins, s.current.spinSpent], [300 - L.SPIN_COST, L.SPIN_COST], 'rerolls are free');
+  assert.deepEqual([s.coins, s.current.spinSpent], [L.START_COINS - L.SPIN_COST, L.SPIN_COST], 'rerolls are free');
 
   // pick errors
   const cur = s.current;
@@ -607,7 +607,7 @@ test('draft flow: startDraft / spin / pick / reroll / abandon preconditions', ()
   assert.ok(samePerson > 0, `${card(id).name} comes up again in another edition`);
   // the first spin and these 200 were all paid: the 300 coins ran out on the way, and each time the spin
   // was refused until more coins came
-  assert.deepEqual([s.coins, s.current.spinSpent], [300 + given - 201 * L.SPIN_COST, 201 * L.SPIN_COST]);
+  assert.deepEqual([s.coins, s.current.spinSpent], [L.START_COINS + given - 201 * L.SPIN_COST, 201 * L.SPIN_COST]);
   assert.equal(refused > 0, L.SPIN_COST > 0, `out of coins ${refused} times (never, now that spins are free)`);
   assert.equal(s.metrics.spinCoins, s.current.spinSpent, 'metrics.spinCoins = the coins paid for spins');
   assert.equal(s.stats.coinsEarned, 0, 'spending is not earning');
@@ -1152,7 +1152,7 @@ test('spins are free (the user\'s "스핀할떄 돈 안들게", 2026-12-20): no 
   L.startDraft(s, '321', TODAY);
   const roll = L.spin(s, {}, seeded(5));
   assert.ok(roll && roll.cards.length === 4);
-  assert.deepEqual([s.coins, s.current.spinSpent, s.metrics.spinCoins, s.stats.coinsEarned], [300, 0, 0, 0]);
+  assert.deepEqual([s.coins, s.current.spinSpent, s.metrics.spinCoins, s.stats.coinsEarned], [L.START_COINS, 0, 0, 0]);
 
   // a spin refused for another reason still changes nothing at all
   const noTicket = L.newSave();
@@ -1381,7 +1381,7 @@ test('도감 rule: a reload or a backup code mid-draft never counts a pick twice
   L.startDraft(a, '321', TODAY);
   placeCard(a, 'KH01-0', 0);
   assert.equal(L.abandonDraft(a), true);
-  assert.deepEqual([a.coins, L.copiesOf(a, 'KH01-0'), a.newIds], [300, 1, ['KH01-0']]);
+  assert.deepEqual([a.coins, L.copiesOf(a, 'KH01-0'), a.newIds], [L.START_COINS, 1, ['KH01-0']]);
   const r = finishFixed(a, '321', TEAM_KH01_321, TODAY);
   assert.equal(r.newIds.includes('KH01-0'), false);
   assert.equal(L.copiesOf(a, 'KH01-0'), 2);
@@ -1543,10 +1543,10 @@ test('daily reward: streak across dates, 7-day cycle, reset after a gap', () => 
   assert.deepEqual(L.DAILY_REWARDS, [100, 150, 200, 250, 300, 400, 600]);
   assert.deepEqual(L.dailyStatus(s, day(2026, 12, 17)), { canClaim: true, day: 1, reward: 100, streak: 1 });
   assert.deepEqual(L.claimDaily(s, day(2026, 12, 17)), { ok: true, reward: 100, day: 1 });
-  assert.equal(s.coins, 400);
+  assert.equal(s.coins, L.START_COINS + 100);
   assert.deepEqual(s.daily, { last: '2026-12-17', streak: 1 });
   assert.equal(L.claimDaily(s, day(2026, 12, 17, 23, 59)).ok, false);
-  assert.equal(s.coins, 400);
+  assert.equal(s.coins, L.START_COINS + 100);
   assert.deepEqual(L.dailyStatus(s, day(2026, 12, 17, 20)), { canClaim: false, day: 1, reward: 100, streak: 1 });
   const expect = [150, 200, 250, 300, 400, 600, 100, 150];
   for (let i = 0; i < expect.length; i++) {
@@ -1776,9 +1776,9 @@ test('achievements: computed from best / stats / 도감, claim once', () => {
 test('codes: trimmed, case-insensitive, once each', () => {
   const s = L.newSave();
   assert.deepEqual(L.redeemCode(s, 'LABCUP'), { ok: true, msg: '코인 500개를 받았어요' });
-  assert.equal(s.coins, 800);
+  assert.equal(s.coins, L.START_COINS + 500);
   assert.deepEqual(L.redeemCode(s, '  labcup '), { ok: false, msg: '이미 사용한 코드예요' });
-  assert.equal(s.coins, 800);
+  assert.equal(s.coins, L.START_COINS + 500);
   assert.equal(L.redeemCode(s, 'hattrick').ok, true);
   assert.equal(s.inv.reroll, 3);
   assert.equal(L.redeemCode(s, 'HatTrick').msg, '이미 사용한 코드예요');
@@ -2006,7 +2006,7 @@ test('오늘의 스카우트: stable per local date, OVR >= 85, 3 persons, price
   const f = L.featured(TODAY);
   const [a, b] = f;
   const status = (save, now = TODAY) => L.featuredStatus(save, now);
-  assert.deepEqual(status(s), f.map((x) => ({ id: x.id, price: x.price, bought: false, copies: 0, affordable: 300 >= x.price })));
+  assert.deepEqual(status(s), f.map((x) => ({ id: x.id, price: x.price, bought: false, copies: 0, affordable: L.START_COINS >= x.price })));
   // a card already in the 도감 (drafted) can still be bought: one more copy
   L.addCopy(s, a.id);
   s.coins = a.price - 1;
@@ -4605,7 +4605,7 @@ test('store: one write in flight, latest wins; flush writes now', async () => {
   assert.equal(cloud.log.sets.length, 1);
   await sleep(900);
   assert.equal(cloud.log.maxInFlight, 1);
-  assert.deepEqual(cloud.log.sets.map((x) => x.coins), [300, 1, 3], 'B skipped, C written after A');
+  assert.deepEqual(cloud.log.sets.map((x) => x.coins), [L.START_COINS, 1, 3], 'B skipped, C written after A');
   assert.equal(cloud.log.sets[2].rev, s.rev);
   // flush: no waiting for the debounce
   const slow = createStore({ debounceMs: 5000 });
@@ -4761,7 +4761,7 @@ test('거래소 bank: has / take / give over the 도감 copies and coins; the �
   const f = L.newSave();
   f.newIds = Object.freeze([]);
   assert.throws(() => B.give(f, { card: X, coins: 50 }));
-  assert.deepEqual([f.coins, f.owned, f.copies, f.newIds], [300, {}, {}, []]);
+  assert.deepEqual([f.coins, f.owned, f.copies, f.newIds], [L.START_COINS, {}, {}, []]);
 
   // the ledger accessor (trade-net's `ledger` option)
   assert.equal(L.tradeLedger(s), s.trade);
@@ -4956,7 +4956,7 @@ test('거래소 bank, 강화 stars ("이것도 거래에 보이게 즉(강화 �
   const z = L.newSave();
   z.enh = Object.freeze({});
   assert.throws(() => B.give(z, { card: C, coins: 50, enh: 2 }));
-  assert.deepEqual([z.coins, z.owned, z.copies, z.newIds, z.enh], [300, {}, {}, [], {}]);
+  assert.deepEqual([z.coins, z.owned, z.copies, z.newIds, z.enh], [L.START_COINS, {}, {}, [], {}]);
 });
 
 test('거래소 bank fuzz: 2,000 seeded random has / take / give / undo steps - stars, coins, a 베스트 VII card and a card of the draft in progress, levels changing outside the 거래소 - match a plain model of the rules; the save always migrates to itself', () => {

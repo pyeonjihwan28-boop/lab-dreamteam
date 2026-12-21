@@ -217,7 +217,7 @@ check('draft result -> 이 팀으로 경기장 출전 -> a match is settled, sto
     const before = t.stored();
     t.click('.st-card[data-id="s1"] .st-go');
     await sleep(20);
-    assert.match(t.d.querySelector('dialog[open]').textContent, /베스트 VII라서 입장료와 보상이 절반이에요/);
+    assert.match(t.d.querySelector('dialog[open]').textContent, /베스트 VII: 입장료·보상 절반/);
     await t.dialogOk();
     if (t.$('#st-skip') && !t.$('#st-skip').hidden) { t.click('#st-skip'); await sleep(30); }
     const now = t.stored();
@@ -404,11 +404,11 @@ check('자동 베스트 VII: a save with one card in two slots is put right at b
   assert.equal(t.$('#lob-xi').querySelectorAll('.slot.is-filled, .slot.filled, [data-slot]').length >= 0, true);
   t.click('#tile-bestxi'); await sleep(30);
   assert.equal(t.view(), 'bestxi');
-  assert.match(t.$('.mt-bx-note').textContent, /가장 강한 카드로 자동으로 정해져요.*같은 카드는 가진 장수만큼만 들어가고 강화 별은 그중 한 장에만/);
+  assert.match(t.$('.mt-bx-note').textContent, /가장 강한 카드로 자동 편성/);
   assert.doesNotMatch(t.$('#view').textContent, /여러 자리에 넣어도/);
-  assert.match(t.$('.mt-bx-note').textContent, /선수를 누르면 다른 카드로 직접 바꾸거나 카드 정보와 강화를 볼 수 있어요/);
+  assert.match(t.$('.mt-bx-note').textContent, /선수를 누르면 교체, 카드 정보, 강화/);
   assert.equal(t.$('#bx-auto'), null, 'no 자동 편성 while the lineup is automatic');
-  assert.match(t.$('.mt-bx-prac').textContent, /베스트 VII로 나가면 입장료와 보상은 절반/);
+  assert.match(t.$('.mt-bx-prac').textContent, /베스트 VII \(입장료와 보상 절반\)/);
   t.click('.mt-bx [data-slot="0"]'); await sleep(40);
   const dlg = t.d.querySelector('dialog[open]');
   assert.ok(dlg, 'a dialog opens');
@@ -426,7 +426,7 @@ check('자동 베스트 VII: a save with one card in two slots is put right at b
     assert.equal(s1.bestXI.slots[0], pickId, 'the picked card stands in the slot');
     assert.equal(s1.bestXI.manual, true);
     assert.deepEqual(s1.bestXI.slots.slice(1), st.bestXI.slots.slice(1), 'the other slots stay');
-    assert.match(t.$('.mt-bx-note').textContent, /직접 고른 라인업이에요/);
+    assert.match(t.$('.mt-bx-note').textContent, /직접 고른 라인업/);
     assert.ok(t.$('#bx-auto'), '자동 편성');
     noBad(t.$('#view').textContent, 'bestxi by hand');
     // it stays over a reload
@@ -446,7 +446,7 @@ check('자동 베스트 VII: a save with one card in two slots is put right at b
     assert.deepEqual(s2.bestXI.slots, L.autoBestXISlots(s2, s2.bestXI.formation));
     assert.equal(s2.bestXI.manual, undefined);
     assert.equal(t.$('#bx-auto'), null);
-    assert.match(t.$('.mt-bx-note').textContent, /자동으로 정해져요/);
+    assert.match(t.$('.mt-bx-note').textContent, /자동 편성/);
   }
   assert.deepEqual(t.errors, []);
   t.close();
@@ -1783,7 +1783,7 @@ check('직접 조작 온라인 대전: an invitation is declined, then accepted;
     assert.match(a.$('.st-fr-foot').textContent, /접속 중이면 직접 조작 1대1/);
     a.click('.st-fr-row [data-act="friendly"]');
     await until(() => openDlg(b) && /지환 님의 친선 경기 신청/.test(openDlg(b).textContent), 3000, 'the friendly invitation shows on the friend\'s browser');
-    assert.match(openDlg(b).textContent, /코인과 트로피는 걸지 않아요/);
+    assert.match(openDlg(b).textContent, /코인과 트로피 변동 없음/);
     assert.match(openDlg(a).textContent, /친선 경기를 신청했어요/);
     await b.dialogOk();
     await until(() => a.view() === 'live' && b.view() === 'live', 4000, 'both are in the friendly');
@@ -1822,7 +1822,7 @@ check('직접 조작 온라인 대전: an invitation is declined, then accepted;
     await until(() => mics.a.length === 2 && mics.a[1].stopped === true, 2000, 'full time lets the microphone go');
     assert.equal(a.$('#lv-voice').hidden, true, 'the voice bar goes with the match');
     assert.match(a.$('#lv-end-text').textContent, /친선 경기 종료 · \d+ : \d+ (승리|패배|무승부)\./);
-    assert.match(b.$('#lv-end-text').textContent, /코인과 트로피는 그대로예요/);
+    assert.match(b.$('#lv-end-text').textContent, /코인과 트로피 변동 없음/);
     const ma = /(\d+) : (\d+)/.exec(a.$('#lv-end-text').textContent), mb = /(\d+) : (\d+)/.exec(b.$('#lv-end-text').textContent);
     assert.deepEqual([ma[1], ma[2]], [mb[2], mb[1]], 'the same score, seen from each side');
     assert.equal(a.$('#lv-end [data-act="again"]'), null);
@@ -1853,7 +1853,7 @@ check('직접 조작 온라인 대전: an invitation is declined, then accepted;
     noBad(openDlg(b).textContent, 'link failure B');
     await until(() => openDlg(a) && /직접 연결하지 못했어요/.test(openDlg(a).textContent), 30000, 'the caller is told too');
     assert.match(openDlg(a).textContent, /오류 코드 [ANS]\d/);
-    assert.match(openDlg(a).textContent, /자동으로 진행되는 경기로 대전할까요/);
+    assert.match(openDlg(a).textContent, /자동 경기로 대전할까요/);
     noBad(openDlg(a).textContent, 'link failure A');
     openDlg(a).querySelector('.dlg-actions .btn-ghost').dispatchEvent(new a.w.MouseEvent('click', { bubbles: true }));
     await b.dialogOk(); await sleep(200);

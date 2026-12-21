@@ -187,10 +187,13 @@ export function yesterdayKey(now) {
 // Save
 // ---------------------------------------------------------------------------
 
+/** Coins a new player starts with (300 until 2026-12-21; the user's "처음에 코인주어지는거 더 주어지게"). */
+export const START_COINS = 1000;
+
 /** A fresh Save (SPEC 4.4). */
 export function newSave(now) { // eslint-disable-line no-unused-vars -- signature per SPEC 4.4
   return {
-    v: SAVE_VERSION, rev: 0, savedAt: 0, coins: 300,
+    v: SAVE_VERSION, rev: 0, savedAt: 0, coins: START_COINS,
     inv: { reroll: 0, charm: 0, mom: 0, pick: 0 }, // pick = 카드 선택권 (usePick: one copy of any card)
     owned: {},          // 도감: { [squadId]: bitmask7 } - which cards are in it
     copies: {},         // 도감: { [cardId]: n } - how many copies of each (1..COPIES_MAX), see "도감" below
@@ -2557,7 +2560,7 @@ export function migrate(raw) {
     attempt(() => {
       s.rev = int(get(raw, 'rev'), 0, 0, MAX);
       s.savedAt = int(get(raw, 'savedAt'), 0, 0, MAX);
-      s.coins = int(get(raw, 'coins'), 300, 0, 1e9);
+      s.coins = int(get(raw, 'coins'), START_COINS, 0, 1e9);
     });
 
     attempt(() => {

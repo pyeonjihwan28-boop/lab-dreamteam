@@ -2826,3 +2826,11 @@ MOM 티켓 1,500 in its DEC-0014 section).
   "친구 없음 · 코드 입력이나 순위표·거래소의 계정에서 요청". Earlier bullets that quote the long forms are superseded.
   Dialog texts, toasts elsewhere, the draft, 도감, 거래소, the tutorial and 랩's answers keep their wording until the
   user says to go on.
+
+- **Starting coins 1,000 (2026-12-21, the user's "처음에 코인주어지는거 더 주어지게").** `logic.START_COINS` = 1000
+  (300 before); `newSave` and a migrated save without a coin count use it. Accounts that already exist keep what they
+  have. Supersedes "Starting save: coins 300".
+- **Shorter wording, second pass (2026-12-21, the user's "나머지도 바꾸기").** The same short phrasing as the first
+  pass now covers the draft (tips, set-up, pick hints, result), the match confirm dialogs and their win/draw/lose
+  lines, the live match's notices and connection failures, the album, best team, records, shop, daily reward and odds
+  notes, and the market's states, lists and notes. Earlier bullets that quote the long forms are superseded.
