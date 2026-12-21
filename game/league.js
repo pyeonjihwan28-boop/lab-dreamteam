@@ -396,7 +396,9 @@ export function playStadium(save, at, id, rng = Math.random, now) {
  * below the 경기력 of the team that comes: a team far above the listed strength meets a stronger side, and a team
  * at or under it meets the listed one as before. In a tournament the 8강 and 4강 stay 2 and 1 further below.
  */
-export const RIVAL_GAP = Object.freeze({ 3: 4, 4: 2, 5: 1 });
+// Switched off the same day: the user then set the strengths himself (league-data.js: 추천 오버롤 75 ... 115), so no
+// league has a gap and every opponent is the listed one. The rule stays for a league that is given a gap again.
+export const RIVAL_GAP = Object.freeze({});
 /** The strength of the opponent a team of 경기력 `power` meets at a stadium / special (def.opp without a league or a team). */
 export function oppFor(def, power) {
   const base = Number(def && def.opp) || 0;

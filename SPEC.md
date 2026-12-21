@@ -2871,3 +2871,16 @@ MOM 티켓 1,500 in its DEC-0014 section).
   panel (`#enh-mat`, not shown for the first star, which is certain): five places, a card in a place comes out on a
   press (`data-act="mat-out"`), "재료 넣기" opens the list (`data-act="mat-in"`), the 성공률 shows the raised chance
   and "재료 +n%". The places are empty again after an attempt and when another edition is opened.
+
+- **The user's league balance (2026-12-21).** (1) "경기장 9개니까 올라갈수록 … 추천 OVR 5씩 증가하게", "아 75": the nine
+  stadiums' 추천 오버롤 is 75, 80, 85, 90, 95, 100, 105, 110, 115 (opponent strength 71 ... 111, four under it); the
+  specials are 101, 101, 109, 111 and the tournaments' rounds [70, 73, 76] · [80, 83, 86] · [90, 93, 96] ·
+  [100, 103, 106] · [106, 109, 111] · [108, 111, 113]. 따라오는 상대 is switched off (`RIVAL_GAP = {}`): the listed
+  strength is the strength. (2) "입장료, 승패 시 얻는 트로피, 리그 구간 트로피 등등 … 각각, 10배로 (단 기존 플레이어의
+  트로피는 그대로 유지)": `league-data.AMOUNT_SCALE` = 10 multiplies every fee, prize (coins and 트로피: a win still pays
+  twice the fee), tournament milestone, the 온라인 토너먼트 and 온라인 대전 amounts and the league lines (주전 10,000 ·
+  에이스 100,000 · 스타 600,000 · 레전드 2,500,000). No save is changed: a player keeps the 트로피 number and stands
+  lower against the new lines (the league follows by the usual relegation rule as matches are played). Supersedes the
+  amounts and strengths written earlier in this file. tests/league.test.js and the page play-through keep the first
+  tables through `globalThis.__LAB_LEAGUE_LEGACY__` (their fixtures are pairings and amounts of those tables);
+  tests/league-balance.test.js checks the tables the game plays with.

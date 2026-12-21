@@ -4,6 +4,7 @@
 process.env.TZ = 'Asia/Seoul';
 
 import assert from 'node:assert/strict';
+import './league-legacy.js'; // before the game's modules: this file's fixtures are pairings and amounts of the first tables
 import * as D from '../game/data.js';
 import * as L from '../game/logic.js';
 import * as G from '../game/league.js';
@@ -1029,10 +1030,9 @@ test('온라인 대전: a rival near my 경기력, coins and 트로피 for a win
   // 추천 오버롤 and 예상 승률 come from the measured win rates (2026-12-21, "경기장 별 추천 오버롤을 더 잘맞게")
   assert.equal(G.REC_WIN, 70);
   assert.equal(G.recOvr(79), 83); assert.equal(G.recOvr('82'), 86);
-  assert.deepEqual(T.STADIUMS.map((d) => G.recOvr(d)), [83, 86, 88, 89, 90, 92, 91, 92, 93], 'a plain stadium: the opponent + 4; from the 스타 리그 the opponent + its gap');
-  assert.deepEqual(T.SPECIALS.map((d) => [d.twist, G.recOvr(d) - d.opp]), [['five', 2], ['nodraw', 2], ['chem2', 1], ['glory', 1]], 'the specials are 스타 / 레전드 리그: the opponent + its gap');
-  assert.deepEqual(T.SPECIALS.map((d) => [d.twist, G.recOvr({ opp: d.opp, twist: d.twist }) - d.opp]), [['five', 5], ['nodraw', 3], ['chem2', 4], ['glory', 4]], 'each twist by its own curve');
-  assert.deepEqual(T.CUPS.map((c) => G.cupRec(c)), [86, 88, 90, 92, 93, 94], 'a tournament: all three rounds');
+  assert.deepEqual(T.STADIUMS.map((d) => G.recOvr(d)), [83, 86, 88, 89, 90, 92, 93, 94, 96], 'a plain stadium: the opponent + 4');
+  assert.deepEqual(T.SPECIALS.map((d) => [d.twist, G.recOvr(d) - d.opp]), [['five', 5], ['nodraw', 3], ['chem2', 4], ['glory', 4]], 'each twist by its own curve');
+  assert.deepEqual(T.CUPS.map((c) => G.cupRec(c)), [86, 88, 90, 92, 94, 95], 'a tournament: all three rounds');
   for (const c of T.CUPS) {
     const best = Math.max(...Array.from({ length: 40 }, (_, i) => G.cupOdds(c, 80 + i)));
     assert.ok(G.cupOdds(c, G.cupRec(c)) >= Math.min(G.CUP_REC_WIN, best), `${c.id}: half the time, or as often as any team can`);
@@ -1045,16 +1045,12 @@ test('온라인 대전: a rival near my 경기력, coins and 트로피 for a win
     assert.equal(at.win + at.draw + at.loss >= 99 && at.win + at.draw + at.loss <= 101, true);
   }
   assert.deepEqual(G.winOdds({ opp: 80, twist: '' }, 60), { win: 0, draw: 0, loss: 100 });
-  // 따라오는 상대 (2026-12-21): from the 에이스 리그 up the opponent is never more than the league's gap below the team
-  assert.deepEqual(G.RIVAL_GAP, { 3: 4, 4: 2, 5: 1 });
-  const [s2, s5, s8, s9] = ['s2', 's5', 's8', 's9'].map((id) => T.STADIUMS.find((d) => d.id === id));
-  assert.deepEqual([G.oppFor(s2, 120), G.oppFor(s5, 120), G.oppFor(s8, 120), G.oppFor(s9, 120)], [82, 116, 118, 119]);
-  assert.deepEqual([G.oppFor(s8, 85), G.oppFor(s8, 92), G.oppFor(s8, 93), G.oppFor(s9, 0), G.oppFor({ opp: 80 }, 120)], [90, 90, 91, 92, 80], 'a team at or under the listed strength meets the listed one');
-  assert.deepEqual(G.cupOppFor(T.CUPS[0], 120), [80, 82, 84]);
-  assert.deepEqual(G.cupOppFor(T.CUPS[3], 120), [116, 117, 118]);
-  assert.deepEqual(G.cupOppFor(T.CUPS[3], 88), [87, 88, 90]);
-  assert.ok(G.winOdds(s8, 124).win < 50 && G.winOdds(s2, 124).win === 100, 'a 강화한 team no longer wins every match in the upper leagues');
-  assert.ok(G.cupOdds(T.CUPS[5], 124) < 40 && G.cupOdds(T.CUPS[0], 124) === 100);
+  // 따라오는 상대 (2026-12-21) was switched off the same day, when the user set the strengths himself: no league has
+  // a gap, so every opponent is the listed one, however strong the team; the rule itself still works for a gap
+  assert.deepEqual(G.RIVAL_GAP, {});
+  for (const d of [...T.STADIUMS, ...T.SPECIALS]) assert.equal(G.oppFor(d, 124), d.opp);
+  for (const c of T.CUPS) assert.deepEqual(G.cupOppFor(c, 124), c.opp);
+  assert.equal(G.oppFor({ opp: 80 }, 120), 80);
   // 강화한 상대 (2026-12-21): the lift of a league opponent reads as stars, by the card's gain, up to the league's cap
   {
     const anyId = Object.keys(D.buildDB().byId)[0];

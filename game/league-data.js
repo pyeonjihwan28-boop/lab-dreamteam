@@ -13,6 +13,27 @@ const freeze = (o) => {
   return Object.freeze(o);
 };
 
+/**
+ * The scale of the amounts and the strengths (2026-12-21, the user's balance):
+ * - "입장료, 승패 시 얻는 트로피, 리그 구간 트로피 등등 … 각각 10배로 (단 기존 플레이어의 트로피는 그대로 유지)": every fee,
+ *   prize (coins and 트로피, so a win still pays twice the fee) and league line below is written in the units of
+ *   2026-12-19 and multiplied by AMOUNT_SCALE here. A save's 트로피 are not touched: a player who had them keeps the
+ *   number and stands lower against the new lines.
+ * - "경기장 9개니까 올라갈수록 … 추천 OVR 5씩 증가하게", "아 75": the nine stadiums' 추천 오버롤 is 75, 80, ... 115 (the
+ *   opponent's strength is 4 under it); the specials and tournaments stand beside the stadiums of their league.
+ * tests/league.test.js and the page play-through keep the tables as they were first written (LEGACY: their fixtures
+ * are pairings and amounts of those tables); tests/league-balance.test.js checks the tables the game plays with.
+ */
+const LEGACY = (() => { try { return globalThis.__LAB_LEAGUE_LEGACY__ === true; } catch { return false; } })();
+export const AMOUNT_SCALE = LEGACY ? 1 : 10;
+const K = AMOUNT_SCALE;
+const OPP_LEGACY = {
+  s1: 79, s2: 82, s3: 84, s4: 85, s5: 86, s6: 88, s7: 89, s8: 90, s9: 92, x1: 89, x2: 89, x3: 91, x4: 92,
+  t1: [80, 82, 84], t2: [83, 84, 86], t3: [85, 86, 88], t4: [87, 88, 90], t5: [88, 90, 92], t6: [89, 91, 93],
+};
+const tuneMatch = (d) => ({ ...d, fee: d.fee * K, coins: d.coins * K, trophies: d.trophies * K, opp: LEGACY ? OPP_LEGACY[d.id] : d.opp });
+const tuneCup = (d) => ({ ...d, fee: d.fee * K, miles: d.miles.map((m) => m * K), opp: LEGACY ? OPP_LEGACY[d.id] : d.opp });
+
 /** Leagues 1-5, named after the card grades. min = 트로피 to be promoted into it. */
 export const LEAGUES = freeze([
   { lv: 1, id: 'rook', name: '루키 리그', en: 'ROOKIE', min: 0 },
@@ -20,7 +41,7 @@ export const LEAGUES = freeze([
   { lv: 3, id: 'ace', name: '에이스 리그', en: 'ACE', min: 10000 },
   { lv: 4, id: 'star', name: '스타 리그', en: 'STAR', min: 60000 },
   { lv: 5, id: 'leg', name: '레전드 리그', en: 'LEGEND', min: 250000 },
-]);
+].map((d) => ({ ...d, min: d.min * K })));
 export const LEAGUE_MAX = LEAGUES.length;
 /** A league is lost when the 트로피 fall under this share of its `min` (the buffer against flip-flopping). */
 export const RELEGATION_SHARE = 0.8;
@@ -52,17 +73,21 @@ export const WIN_CURVES = freeze({
  * 26/16/58 at s6, 21/16/62 at s8 and 17/14/69 at s9; with +4 OVR of stars about 40/19/41 at s6, with +8 about
  * 48/18/34 at s8 and 40/18/42 at s9 - the upper stadiums are for teams whose cards have stars.
  */
+// 2026-12-21, the user's balance ("경기장 9개니까 올라갈수록 … 추천 OVR 5씩 증가하게", "아 75"): the 추천 오버롤 of the
+// nine stadiums is 75, 80, 85, 90, 95, 100, 105, 110, 115 - the opponent's strength is 4 under it (71 ... 111, the
+// margin that wins seven matches in ten by WIN_CURVES.plain). The specials and the tournaments stand beside the
+// stadiums of their league. The win rates in the comment above were measured with the strengths before this.
 export const STADIUMS = freeze([
-  { id: 's1', lv: 1, name: '연구동 앞 잔디밭', fee: 25, coins: 50, trophies: 50, bx: 0, opp: 79, art: 'lawn' },
-  { id: 's2', lv: 1, name: '기숙사 뒤 흙운동장', fee: 250, coins: 500, trophies: 500, bx: 0, opp: 82, art: 'dirt' },
-  { id: 's3', lv: 2, name: '체육관 옆 풋살장', fee: 1000, coins: 2000, trophies: 2000, bx: 0, opp: 84, art: 'cage' },
-  { id: 's4', lv: 2, name: '학생회관 인조잔디 구장', fee: 2000, coins: 4000, trophies: 4000, bx: 0, opp: 85, art: 'turf' },
-  { id: 's5', lv: 3, name: '본관 앞 중앙 운동장', fee: 4000, coins: 8000, trophies: 8000, bx: 0, opp: 86, art: 'track' },
-  { id: 's6', lv: 3, name: '공학관 옥상 구장', fee: 8000, coins: 16000, trophies: 16000, bx: 0, opp: 88, art: 'roof' },
-  { id: 's7', lv: 4, name: '종합운동장 보조 구장', fee: 16000, coins: 32000, trophies: 32000, bx: 0, opp: 89, art: 'stand' },
-  { id: 's8', lv: 4, name: '종합운동장 주경기장', fee: 25000, coins: 50000, trophies: 50000, bx: 90, opp: 90, art: 'bowl' },
-  { id: 's9', lv: 5, name: '대학 연합 결승 경기장', fee: 32000, coins: 64000, trophies: 64000, bx: 95, opp: 92, art: 'final' },
-]);
+  { id: 's1', lv: 1, name: '연구동 앞 잔디밭', fee: 25, coins: 50, trophies: 50, bx: 0, opp: 71, art: 'lawn' },
+  { id: 's2', lv: 1, name: '기숙사 뒤 흙운동장', fee: 250, coins: 500, trophies: 500, bx: 0, opp: 76, art: 'dirt' },
+  { id: 's3', lv: 2, name: '체육관 옆 풋살장', fee: 1000, coins: 2000, trophies: 2000, bx: 0, opp: 81, art: 'cage' },
+  { id: 's4', lv: 2, name: '학생회관 인조잔디 구장', fee: 2000, coins: 4000, trophies: 4000, bx: 0, opp: 86, art: 'turf' },
+  { id: 's5', lv: 3, name: '본관 앞 중앙 운동장', fee: 4000, coins: 8000, trophies: 8000, bx: 0, opp: 91, art: 'track' },
+  { id: 's6', lv: 3, name: '공학관 옥상 구장', fee: 8000, coins: 16000, trophies: 16000, bx: 0, opp: 96, art: 'roof' },
+  { id: 's7', lv: 4, name: '종합운동장 보조 구장', fee: 16000, coins: 32000, trophies: 32000, bx: 0, opp: 101, art: 'stand' },
+  { id: 's8', lv: 4, name: '종합운동장 주경기장', fee: 25000, coins: 50000, trophies: 50000, bx: 90, opp: 106, art: 'bowl' },
+  { id: 's9', lv: 5, name: '대학 연합 결승 경기장', fee: 32000, coins: 64000, trophies: 64000, bx: 95, opp: 111, art: 'final' },
+].map(tuneMatch));
 
 /**
  * 스페셜 경기장: one is open at a time, SPECIAL_DAYS local days each, in this order (league.js currentSpecial).
@@ -70,11 +95,11 @@ export const STADIUMS = freeze([
  * 'chem2' (the chemistry bonus counts twice) · 'glory' (no prize coins, 트로피 only).
  */
 export const SPECIALS = freeze([
-  { id: 'x1', lv: 4, name: '옥상 풋살 코트', fee: 10000, coins: 20000, trophies: 20000, bx: 0, opp: 89, twist: 'five', twistName: '5 대 5', twistText: '골키퍼와 가장 강한 4명만 뛰어요', art: 'court' },
-  { id: 'x2', lv: 4, name: '야간 조명 경기', fee: 10000, coins: 20000, trophies: 20000, bx: 0, opp: 89, twist: 'nodraw', twistName: '무승부 없음', twistText: '비기면 승부차기로 끝까지 가요', art: 'night' },
-  { id: 'x3', lv: 5, name: '개교기념 더비', fee: 26000, coins: 52000, trophies: 52000, bx: 90, opp: 91, twist: 'chem2', twistName: '케미 2배', twistText: '케미 보너스가 두 배로 들어가요', art: 'derby' },
-  { id: 'x4', lv: 5, name: '명예의 전당 초청전', fee: 30000, coins: 0, trophies: 90000, bx: 95, opp: 92, twist: 'glory', twistName: '트로피만', twistText: '코인 상금 없이 트로피를 크게 걸어요', art: 'hall' },
-]);
+  { id: 'x1', lv: 4, name: '옥상 풋살 코트', fee: 10000, coins: 20000, trophies: 20000, bx: 0, opp: 101, twist: 'five', twistName: '5 대 5', twistText: '골키퍼와 가장 강한 4명만 뛰어요', art: 'court' },
+  { id: 'x2', lv: 4, name: '야간 조명 경기', fee: 10000, coins: 20000, trophies: 20000, bx: 0, opp: 101, twist: 'nodraw', twistName: '무승부 없음', twistText: '비기면 승부차기로 끝까지 가요', art: 'night' },
+  { id: 'x3', lv: 5, name: '개교기념 더비', fee: 26000, coins: 52000, trophies: 52000, bx: 90, opp: 109, twist: 'chem2', twistName: '케미 2배', twistText: '케미 보너스가 두 배로 들어가요', art: 'derby' },
+  { id: 'x4', lv: 5, name: '명예의 전당 초청전', fee: 30000, coins: 0, trophies: 90000, bx: 95, opp: 111, twist: 'glory', twistName: '트로피만', twistText: '코인 상금 없이 트로피를 크게 걸어요', art: 'hall' },
+].map(tuneMatch));
 export const SPECIAL_DAYS = 2;
 
 /**
@@ -86,19 +111,19 @@ export const SPECIAL_DAYS = 2;
  * opp = the three rounds' opponent mean OVR.
  */
 export const CUPS = freeze([
-  { id: 't1', lv: 1, name: '새내기 컵', fee: 100, miles: [50, 75, 150], bx: 0, opp: [80, 82, 84],
+  { id: 't1', lv: 1, name: '새내기 컵', fee: 100, miles: [50, 75, 150], bx: 0, opp: [70, 73, 76],
     prizes: [{ kind: 'card', tier: 'reg', n: 1 }, { kind: 'pack', grade: 1, n: 1 }, { kind: 'item', pick: [['reroll', 2], ['charm', 3]] }] },
-  { id: 't2', lv: 2, name: '연구실 컵', fee: 2500, miles: [1250, 1875, 3750], bx: 0, opp: [83, 84, 86],
+  { id: 't2', lv: 2, name: '연구실 컵', fee: 2500, miles: [1250, 1875, 3750], bx: 0, opp: [80, 83, 86],
     prizes: [{ kind: 'card', tier: 'ace', n: 1 }, { kind: 'pack', grade: 3, n: 1 }, { kind: 'item', pick: [['mom', 2], ['reroll', 10]] }] },
-  { id: 't3', lv: 3, name: '단과대 컵', fee: 10000, miles: [5000, 7500, 15000], bx: 0, opp: [85, 86, 88],
+  { id: 't3', lv: 3, name: '단과대 컵', fee: 10000, miles: [5000, 7500, 15000], bx: 0, opp: [90, 93, 96],
     prizes: [{ kind: 'card', tier: 'star', n: 2 }, { kind: 'pack', grade: 4, n: 2 }, { kind: 'item', pick: [['pick', 1], ['mom', 6]] }] },
-  { id: 't4', lv: 4, name: '총장배', fee: 100000, miles: [50000, 75000, 150000], bx: 0, opp: [87, 88, 90],
+  { id: 't4', lv: 4, name: '총장배', fee: 100000, miles: [50000, 75000, 150000], bx: 0, opp: [100, 103, 106],
     prizes: [{ kind: 'card', tier: 'leg', n: 3 }, { kind: 'pack', grade: 5, n: 5 }, { kind: 'item', pick: [['pick', 5]] }] },
-  { id: 't5', lv: 5, name: '연합 챔피언스 컵', fee: 150000, miles: [75000, 100000, 225000], bx: 95, opp: [88, 90, 92],
+  { id: 't5', lv: 5, name: '연합 챔피언스 컵', fee: 150000, miles: [75000, 100000, 225000], bx: 95, opp: [106, 109, 111],
     prizes: [{ kind: 'card', tier: 'leg', n: 4 }, { kind: 'pack', grade: 5, n: 8 }, { kind: 'item', pick: [['pick', 8]] }] },
-  { id: 't6', lv: 5, name: '레전드 초청 컵', fee: 200000, miles: [100000, 125000, 250000], bx: 100, opp: [89, 91, 93],
+  { id: 't6', lv: 5, name: '레전드 초청 컵', fee: 200000, miles: [100000, 125000, 250000], bx: 100, opp: [108, 111, 113],
     prizes: [{ kind: 'card', tier: 'leg', n: 5 }, { kind: 'pack', grade: 5, n: 10 }, { kind: 'item', pick: [['pick', 10]] }] },
-]);
+].map(tuneCup));
 export const CUP_ROUNDS = freeze(['8강', '4강', '결승']);
 
 /**
@@ -108,13 +133,13 @@ export const CUP_ROUNDS = freeze(['8강', '4강', '결승']);
  * gives coins[k] and trophies[k]; a loss ends the run and costs no 트로피. The 베스트 VII pays and wins half, as
  * everywhere. The amounts are ours (the user gave none).
  */
-export const ONLINE = freeze({ id: 'online', name: '온라인 토너먼트', fee: 100, coins: [100, 200, 400], trophies: [10, 20, 40] });
+export const ONLINE = freeze({ id: 'online', name: '온라인 토너먼트', fee: 100 * K, coins: [100, 200, 400].map((n) => n * K), trophies: [10, 20, 40].map((n) => n * K) });
 /**
  * 온라인 대전 (the user's "온라인 대전, 온라인 토너먼트 만들고", 2026-12-20): one match against another account's 베스트 XI,
  * found near the player's own 경기력. No fee. A win gives `coins` and `trophies`, a draw nothing, a loss costs `lose`
  * 트로피 (never under 0, and it never relegates). The 베스트 VII wins and loses half.
  */
-export const DUEL = freeze({ id: 'duel', name: '온라인 대전', coins: 100, trophies: 15, lose: 10 });
+export const DUEL = freeze({ id: 'duel', name: '온라인 대전', coins: 100 * K, trophies: 15 * K, lose: 10 * K });
 /** The other teams of an 온라인 토너먼트. */
 export const ONLINE_SEATS = 7;
 /** A paid 갱신 of a cup's offered prizes costs this share of its fee (one 갱신 a day is free). */
