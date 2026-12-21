@@ -1359,30 +1359,26 @@ check('온라인 대전, 온라인 토너먼트와 친선 경기: the lobby tile
   }
   await t.dialogOk(); await sleep(300);
   {
-    // this browser has no WebRTC (jsdom): the hand-played match cannot be, the game offers the automatic one
+    // this browser has no WebRTC (jsdom): the hand-played match cannot be, and no automatic one takes its place
     const dlg = [...t.d.querySelectorAll('dialog[open]')].pop();
-    assert.ok(dlg, 'offers the automatic match');
+    assert.ok(dlg, 'says why there is no match');
     assert.match(dlg.textContent, /직접 연결하지 못했어요/);
     assert.match(dlg.textContent, /오류 코드 A1/, 'the reason: this browser cannot make the line');
-    assert.match(dlg.textContent, /자동/);
+    assert.ok(!/자동 경기/.test(dlg.textContent), 'no automatic match with trophies (2026-12-21)');
   }
   await t.dialogOk(); await sleep(300);
-  assert.match(t.$('.view-head h1').textContent, /온라인 대전/);
-  assert.match(t.$('.st-m-where').textContent, /온라인 대전 · 선수[012]/);
   {
     const d1 = t.stored();
-    assert.equal(d1.league.log[0].k, 'd');
-    assert.equal(d1.league.stat.p, before.league.stat.p + 1);
-    assert.deepEqual(d1.league.used, [2000], 'the drafted team is used up by the 대전');
-    const word = t.$('#st-result .st-res-word').textContent;
-    assert.match(word, /승리|무승부|패배/);
-    if (/승리/.test(word)) { assert.equal(d1.coins, 1100); assert.equal(d1.league.tr, 15); }
-    assert.match(t.$('#st-list').textContent, /온라인 대전 목록/);
+    assert.deepEqual([d1.coins, d1.league.tr, d1.league.used, d1.league.log.length, d1.league.stat.p], [before.coins, before.league.tr, before.league.used, before.league.log.length, before.league.stat.p], 'nothing was played or paid');
+    assert.equal(t.view(), 'stadium');
+    assert.equal(t.$('#st-result'), null);
   }
-  noBad(t.$('#view').textContent, 'duel result');
-  t.click('#st-list'); await sleep(200);
+  // the card says what the 온라인 대전 is about: a stake in coins, no trophies
+  assert.match(t.$('.st-duel').textContent, /코인 내기.*신청할 때 금액 선택.*건 코인을 모두 가져감.*트로피.*변동 없음/s);
   assert.equal(t.$('#st-tab-online').getAttribute('aria-selected'), 'true');
-  assert.match(t.$('#st-team-note').textContent, /베스트 VII|출전/, 'the 베스트 VII is the team that is left');
+  // the rest of this test plays with the 베스트 VII
+  t.$('#st-team-sel').value = '-1'; t.$('#st-team-sel').dispatchEvent(new t.w.Event('change', { bubbles: true })); await sleep(120);
+  assert.match(t.$('#st-team-note').textContent, /베스트 VII|출전/);
   const onCoins0 = t.stored().coins;
   const onTr0 = t.stored().league.tr;
 
@@ -1761,14 +1757,15 @@ check('직접 조작 온라인 대전: an invitation is declined, then accepted;
   assert.equal(a.view(), 'stadium');
   assert.equal(a.stored().league.log.length, 0, 'nothing was played or charged');
 
-  // 2. accepted: both go to the match, play it, and come back to the result
+  // 2. accepted: both go to the match and play it; the score stays on the match screen and nothing else changes
+  const base2 = [a.stored(), b.stored()];
   await ask();
   await b.dialogOk();
   await until(() => a.view() === 'live' && b.view() === 'live', 4000, 'both are in the match');
   await until(() => /지환 \(나\)/.test(a.$('#lv-n0').textContent) && /상대 \(나\)/.test(b.$('#lv-n1').textContent), 3000, 'the match started on both');
   assert.equal(a.d.querySelectorAll('.lv-actors .lv-p').length, 14);
   assert.match(b.$('#lv-n0').textContent, /^지환$/);
-  assert.ok(a.stored().league.dl && b.stored().league.dl, 'the match counts from the kick-off');
+  assert.ok(!a.stored().league.dl && !b.stored().league.dl, 'an 온라인 대전 is not counted for the league: only a stake moves (2026-12-21)');
   // I run to the right: my steered player moves
   await until(() => a.$('.lv-actors .lv-p[data-i="0"]').getAttribute('transform'), 3000, 'the first picture is drawn');
   // the pitch is larger than the screen (2026-12-21): a world layer that the camera moves, and a mark for each team-mate
@@ -1838,53 +1835,46 @@ check('직접 조작 온라인 대전: an invitation is declined, then accepted;
   }
   noBad(a.$('#view').textContent, 'live A');
   noBad(b.$('#view').textContent, 'live B');
-  await until(() => a.view() === 'stadium' && b.view() === 'stadium', 25000, 'full time on both');
+  await until(() => !a.$('#lv-end').hidden && !b.$('#lv-end').hidden, 25000, 'full time on both');
   await sleep(200);
   {
     const sa = a.stored(), sb = b.stored();
-    assert.equal(sa.league.dl, null); assert.equal(sb.league.dl, null);
-    const la = sa.league.log[0], lb = sb.league.log[0];
-    assert.equal(la.k, 'd'); assert.equal(lb.k, 'd');
-    assert.deepEqual([la.gf, la.ga], [lb.ga, lb.gf], 'the same score, seen from each side');
-    assert.equal({ W: 'L', L: 'W', D: 'D' }[la.r], lb.r);
-    assert.deepEqual(sa.league.used, [2000], 'the caller\'s drafted team is used up');
-    assert.deepEqual(sb.league.used, [], 'the 베스트 VII of the one who was asked is not');
+    assert.match(a.$('#lv-end-text').textContent, /온라인 대전 종료 · \d+ : \d+ (승리|패배|무승부)\./);
+    assert.match(b.$('#lv-end-text').textContent, /코인과 트로피 변동 없음/);
+    const ma = /(\d+) : (\d+)/.exec(a.$('#lv-end-text').textContent), mb = /(\d+) : (\d+)/.exec(b.$('#lv-end-text').textContent);
+    assert.deepEqual([ma[1], ma[2]], [mb[2], mb[1]], 'the same score, seen from each side');
+    for (const [x0, x1, who] of [[base2[0], sa, 'A'], [base2[1], sb, 'B']]) {
+      assert.deepEqual([x1.coins, x1.league.tr, x1.league.log.length, x1.league.used, x1.league.dl || null], [x0.coins, x0.league.tr, x0.league.log.length, x0.league.used, null], `${who}: no coins, no 트로피, no record, no team used up`);
+    }
     assert.match(a.$('.view-head h1').textContent, /온라인 대전/);
-    assert.match(a.$('.st-m-where').textContent, /온라인 대전 · 상대/);
-    assert.match(b.$('.st-m-where').textContent, /온라인 대전 · 지환/);
-    assert.match(a.$('#st-result .st-res-word').textContent, /승리|무승부|패배/);
-    assert.equal(Number(a.$('#st-gf').textContent), la.gf);
+    assert.match(a.$('#lv-end [data-act="back"]').textContent, /온라인 대전으로/);
   }
   noBad(a.$('#view').textContent, 'result A');
   noBad(b.$('#view').textContent, 'result B');
+  a.click('#lv-end [data-act="back"]'); b.click('#lv-end [data-act="back"]'); await sleep(300);
+  assert.deepEqual([a.view(), b.view()], ['stadium', 'stadium']);
 
-  // 3. leaving in the middle: a defeat for the one who leaves, a win for the other
-  a.click('#st-list'); await sleep(200);
+  // 3. leaving in the middle ends the match for both, and still nothing is at stake
   b.click('#btn-home'); await sleep(100);
-  const trB = b.stored().league.tr, trA = a.stored().league.tr;
-  await ask();
-  await b.dialogOk();
-  await until(() => a.view() === 'live' && b.view() === 'live' && a.stored().league.dl, 5000, 'the second match started');
-  await sleep(300);
-  a.click('[data-act="quit"]'); await sleep(60);
-  assert.match(openDlg(a).textContent, /패배로 기록/);
-  openDlg(a).querySelector('.dlg-actions .btn-danger, .dlg-actions .btn-primary').dispatchEvent(new a.w.MouseEvent('click', { bubbles: true }));
-  await until(() => a.view() === 'stadium' && b.view() === 'stadium', 6000, 'both are back');
-  await sleep(200);
   {
-    const sa = a.stored(), sb = b.stored();
-    assert.equal(sa.league.log[0].r, 'L'); assert.equal(sb.league.log[0].r, 'W');
-    assert.ok(sa.league.log[0].ga >= 3 && sb.league.log[0].gf >= 3);
-    assert.ok(sb.league.tr > trB, 'the one who stayed gets the 트로피');
-    assert.ok(sa.league.tr <= trA);
-    assert.equal(sa.league.dl, null); assert.equal(sb.league.dl, null);
-    assert.match(a.$('#st-result').textContent, /경기를 중간에 나가서 패배/);
-    assert.match(b.$('#st-result').textContent, /상대가 경기를 나가서 승리/);
+    const s0 = [a.stored(), b.stored()];
+    await ask();
+    await b.dialogOk();
+    await until(() => a.view() === 'live' && b.view() === 'live' && /지환 \(나\)/.test(a.$('#lv-n0').textContent), 5000, 'the second match started');
+    await sleep(300);
+    a.click('[data-act="quit"]'); await sleep(60);
+    assert.match(openDlg(a).textContent, /온라인 대전 · 기록 없음/);
+    openDlg(a).querySelector('.dlg-actions .btn-danger, .dlg-actions .btn-primary').dispatchEvent(new a.w.MouseEvent('click', { bubbles: true }));
+    await until(() => a.view() === 'stadium' && b.$('#lv-end') && !b.$('#lv-end').hidden, 6000, 'the one who left is back, the other reads why it ended');
+    assert.match(b.$('#lv-end-text').textContent, /온라인 대전 종료 · \d+ : \d+ (승리|패배|무승부)\. 상대가 경기를 나갔어요\. 코인과 트로피 변동 없음/);
+    const s1 = [a.stored(), b.stored()];
+    for (const k of [0, 1]) assert.deepEqual([s1[k].coins, s1[k].league.tr, s1[k].league.log.length], [s0[k].coins, s0[k].league.tr, s0[k].league.log.length]);
+    b.click('#lv-end [data-act="back"]'); await sleep(200);
+    assert.equal(b.view(), 'stadium');
   }
 
   // 3b. 코인 내기 (2026-12-21): the asker chooses the stake, both pay it at the kick-off, the one who leaves loses
   //     it to the other, and no trophies move
-  a.click('#st-list'); await sleep(200);
   b.click('#btn-home'); await sleep(100);
   {
     const cA = a.stored().coins, cB = b.stored().coins, tA = a.stored().league.tr, tB = b.stored().league.tr, nA = a.stored().league.log.length;
@@ -2008,13 +1998,13 @@ check('직접 조작 온라인 대전: an invitation is declined, then accepted;
     noBad(openDlg(b).textContent, 'link failure B');
     await until(() => openDlg(a) && /직접 연결하지 못했어요/.test(openDlg(a).textContent), 30000, 'the caller is told too');
     assert.match(openDlg(a).textContent, /오류 코드 [ANS]\d/);
-    assert.match(openDlg(a).textContent, /자동 경기로 대전할까요/);
+    assert.ok(!/자동 경기/.test(openDlg(a).textContent), 'no automatic match in its place');
     noBad(openDlg(a).textContent, 'link failure A');
-    openDlg(a).querySelector('.dlg-actions .btn-ghost').dispatchEvent(new a.w.MouseEvent('click', { bubbles: true }));
+    await a.dialogOk();
     await b.dialogOk(); await sleep(200);
     assert.equal(a.view(), 'stadium'); assert.notEqual(b.view(), 'live');
     assert.equal(a.stored().league.log.length, n0, 'nothing was played or charged');
-    assert.equal(a.stored().league.dl, null);
+    assert.ok(!a.stored().league.dl);
   }
   assert.deepEqual(a.errors, []);
   assert.deepEqual(b.errors, []);

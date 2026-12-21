@@ -105,7 +105,7 @@ export const LAB_TOPICS = Object.freeze([
     a: () => `카드 등급 (괄호 안은 오버롤): ${TIERS.map((t) => `${t.name}(${t.min}${Number.isFinite(t.max) && t.max < 200 ? `~${t.max}` : ' 이상'})`).join(', ')} · 등급별 확률은 확률표에서 확인` },
   { id: 'duel', q: '온라인 대전은 어떻게 해요?', chip: true,
     keys: ['온라인대전', '대전', '1대1', '일대일', '상대찾기', '매칭', 'pvp'],
-    a: (save) => { let d = DUEL; try { d = G.duelOffer(false, save); } catch { d = DUEL; } return `온라인 대전 = 접속 중인 상대와 직접 조작하는 경기 · 보상은 내 리그에 따라 다름 · 지금 승리: 코인 ${num(d.coins)}, 트로피 ${num(d.trophies)}개 · 패배: 트로피 ${num(d.lose)}개 손실 · 베스트 VII는 횟수 제한 없음 · 상대가 없으면 컴퓨터와 연습`; },
+    a: () => '온라인 대전 = 접속 중인 상대와 직접 조작하는 경기 · 신청하는 사람이 코인 내기 금액 선택 (내기 없음 가능) · 이긴 쪽이 건 코인을 모두 가져감 · 트로피 변동 없음 · 동점이면 연장전, 그래도 동점이면 승부차기 · 상대가 없으면 컴퓨터와 연습',
     go: { label: '온라인 탭 열기', view: 'stadium', params: { tab: 'online' } } },
   { id: 'controls', q: '조작은 어떻게 해요?', chip: true,
     keys: ['조작', '방향키', '스페이스', '키보드', '단축키', '슛', '슛은', '슛을', '슛이', '슛하', '슈팅', '패스', '태클', '드리블', 'shift', '쉬프트', 'wasd', '게이지'],

@@ -216,7 +216,7 @@ async function incoming(app, inv) {
   // a 친선 경기 (the user's "친선 경기도 자동으로 1대1로 하게", 2026-12-20): the same match with nothing at stake
   const friendly = inv.f === 1;
   const bet = cleanBet(inv.b);
-  const mine = friendly || bet > 0 ? G.practiceTeam(app.save, G.BESTXI_AT) : G.liveDuelTeam(app.save, G.BESTXI_AT);
+  const mine = G.practiceTeam(app.save, G.BESTXI_AT);
   // a tab behind another window still gets the invitation (it rings); only a match under way or no team refuses
   if (app.viewId === 'live' || !mine.ok) { inv.decline('busy'); return; }
   const name = inv.name || '플레이어';
@@ -226,7 +226,7 @@ async function incoming(app, inv) {
     ? `직접 조작하는 실시간 경기 · 내 베스트 VII (경기력 ${fmt(mine.team.power)}) vs 상대 경기력 ${fmt(inv.pw)}. 코인 내기 ${fmt(bet)} · 서로 ${fmt(bet)} 코인을 걸고 이긴 쪽이 모두 가져감 · ${BET_RULE}`
     : friendly
     ? `친구와 직접 조작하는 실시간 경기 · 내 베스트 VII (경기력 ${fmt(mine.team.power)}) vs 상대 경기력 ${fmt(inv.pw)}. 코인과 트로피 변동 없음`
-    : `직접 조작하는 실시간 경기 · 내 베스트 VII (경기력 ${fmt(mine.team.power)}) vs 상대 경기력 ${fmt(inv.pw)}. 이기면 코인 ${fmt(mine.offer.coins)}과 트로피 ${fmt(mine.offer.trophies)}, 지면 트로피 ${fmt(mine.offer.lose)} 손실. 중간에 나가면 패배.`;
+    : `직접 조작하는 실시간 경기 · 내 베스트 VII (경기력 ${fmt(mine.team.power)}) vs 상대 경기력 ${fmt(inv.pw)}. 내기 없음 · 코인과 트로피 변동 없음`;
   const dlg = app.dialog({
     title: bet > 0 ? `${name} 님의 코인 내기 신청 · ${fmt(bet)} 코인` : friendly ? `${name} 님의 친선 경기 신청` : `${name} 님의 온라인 대전 신청`,
     body: `<p class="dlg-text">${esc(text)}</p>`,
@@ -272,11 +272,11 @@ export async function inviteDuel(app, { rival, at, friendly = false, bet } = {})
   // the stake: the caller's (the 온라인 대전 tab asks with its own words), else asked here
   let stake = bet === undefined ? null : cleanBet(bet);
   if (stake === null) {
-    stake = await askBet(app, { title: `${rival.name} 님에게 ${friendly ? '친선 경기' : '대전'} 신청`, plain: friendly ? '내기 없는 친선 경기 · 코인과 트로피 변동 없음' : '내기 없는 온라인 대전' });
+    stake = await askBet(app, { title: `${rival.name} 님에게 ${friendly ? '친선 경기' : '대전'} 신청`, plain: friendly ? '내기 없는 친선 경기 · 코인과 트로피 변동 없음' : '내기 없는 온라인 대전 · 코인과 트로피 변동 없음' });
     if (stake === null) return { ok: false, reason: 'cancel', bet: 0 };
   }
   if (stake > (Number(app.save.coins) || 0)) stake = 0;
-  const mine = friendly || stake > 0 ? G.practiceTeam(app.save, at) : G.liveDuelTeam(app.save, at);
+  const mine = G.practiceTeam(app.save, at);
   if (!mine.ok) { app.toast(mine.reason, { kind: 'bad' }); return { ok: false, reason: 'team', bet: stake }; }
   if (calls.busy()) { app.toast('다른 대전 신청이 진행 중이에요', { kind: 'bad' }); return { ok: false, reason: 'busy', bet: stake }; }
   const call = calls.invite(rival.uid, { name: L.profileName(app.save), pw: mine.team.power, f: friendly ? 1 : 0, b: stake });
@@ -410,7 +410,9 @@ class LiveScreen {
     this.betTaken = false;
     this.betDone = false;
     this.fromFriends = !this.practice && !!params.friendly;
-    this.friendly = !this.practice && (!!params.friendly || this.bet > 0);
+    // no match between two people counts for the league (the user's "코인을 내기하는거지 트로피 내기 아니야",
+    // 2026-12-21): only a stake moves. `friendly` = such a match; fromFriends says which screen asked for it.
+    this.friendly = !this.practice;
     this.free = this.practice || this.friendly;
     this.pkK = 0;
     this.pkN = -1;
@@ -837,7 +839,7 @@ class LiveScreen {
   draw() {
     const half = this.mine.half;
     this.root.innerHTML = `<div class="wrap lv">
-      <header class="view-head"><button type="button" data-act="quit" aria-label="경기 나가기">${ic('back', 22)}</button><h1>${this.practice ? '컴퓨터와 연습' : this.bet > 0 ? `코인 내기 ${fmt(this.bet)}` : this.friendly ? '친선 경기' : '온라인 대전'}</h1><span class="lv-keys" id="lv-keys" aria-hidden="true"><b>방향키</b>·<b>WASD</b> 이동 · <b>스페이스</b> 패스, 길게 슛 · <b>Shift</b> 드리블${this.practice ? '' : ' · <b>M</b> 마이크'}</span>
+      <header class="view-head"><button type="button" data-act="quit" aria-label="경기 나가기">${ic('back', 22)}</button><h1>${this.practice ? '컴퓨터와 연습' : this.bet > 0 ? `코인 내기 ${fmt(this.bet)}` : this.fromFriends ? '친선 경기' : '온라인 대전'}</h1><span class="lv-keys" id="lv-keys" aria-hidden="true"><b>방향키</b>·<b>WASD</b> 이동 · <b>스페이스</b> 패스, 길게 슛 · <b>Shift</b> 드리블${this.practice ? '' : ' · <b>M</b> 마이크'}</span>
         ${this.practice ? '' : `<div class="lv-voice" id="lv-voice" hidden>
         <button type="button" class="lv-vbtn" id="lv-mic" data-act="mic" aria-pressed="false">${MIC_SVG}<span>마이크 켜기</span><i class="lv-vlv" id="lv-mic-lv" aria-hidden="true"><b></b></i></button>
         <button type="button" class="lv-vbtn is-on" id="lv-spk" data-act="spk" aria-pressed="true">${SPK_SVG}<span>상대 소리 켜짐</span><i class="lv-vlv" id="lv-spk-lv" aria-hidden="true"><b></b></i></button>
@@ -845,7 +847,7 @@ class LiveScreen {
       </div>`}
         <button type="button" class="lv-vbtn lv-pausebtn" id="lv-pause" data-act="pause" aria-pressed="false"><span>일시정지</span></button>
         <button type="button" class="lv-vbtn lv-howbtn" id="lv-howbtn" data-act="how" aria-expanded="false" aria-controls="lv-how"><span>조작법</span></button>
-        <span class="en" aria-hidden="true">${this.practice ? 'PRACTICE' : this.bet > 0 ? 'BET' : this.friendly ? 'FRIENDLY' : 'LIVE'}</span></header>
+        <span class="en" aria-hidden="true">${this.practice ? 'PRACTICE' : this.bet > 0 ? 'BET' : this.fromFriends ? 'FRIENDLY' : 'LIVE'}</span></header>
       <div class="lv-board" role="status" aria-live="polite">
         <span class="lv-team is-home"><i class="lv-kit" style="background:${KITS[0]}" aria-hidden="true"></i><b id="lv-n0"></b></span>
         <span class="lv-score"><b class="num" id="lv-s0">0</b><i aria-hidden="true">:</i><b class="num" id="lv-s1">0</b></span>
@@ -1522,7 +1524,7 @@ class LiveScreen {
 
   async quit() {
     if (this.ended) return;
-    const ok = this.practice || !this.started || await this.app.confirm({ title: '경기를 나갈까요?', text: this.bet > 0 ? `코인 내기 ${fmt(this.bet)} · 지금 나가면 패배 · 건 코인을 잃음` : this.friendly ? '친선 경기 · 기록 없음. 친구의 경기도 함께 종료' : '지금 나가면 패배로 기록', ok: '나가기', cancel: '계속하기', danger: true });
+    const ok = this.practice || !this.started || await this.app.confirm({ title: '경기를 나갈까요?', text: this.bet > 0 ? `코인 내기 ${fmt(this.bet)} · 지금 나가면 패배 · 건 코인을 잃음` : this.fromFriends ? '친선 경기 · 기록 없음. 친구의 경기도 함께 종료' : '온라인 대전 · 기록 없음. 상대의 경기도 함께 종료', ok: '나가기', cancel: '계속하기', danger: true });
     if (!ok || this.ended) return;
     this.session.leave();
   }
@@ -1570,7 +1572,7 @@ class LiveScreen {
       const coin = bet ? (bet.out === 'win' ? `코인 +${fmt(bet.n)}` : bet.out === 'loss' ? `코인 -${fmt(bet.n)}` : '건 코인을 돌려받음') : '';
       const box = this.$('#lv-end'), text = this.$('#lv-end-text');
       this.pkPaint(null);
-      if (text) text.textContent = bet ? `코인 내기 종료 · ${mine} : ${theirs}${pkText} ${word}.${why} ${coin} · 트로피 변동 없음` : `친선 경기 종료 · ${mine} : ${theirs} ${word}.${why} 코인과 트로피 변동 없음`;
+      if (text) text.textContent = bet ? `코인 내기 종료 · ${mine} : ${theirs}${pkText} ${word}.${why} ${coin} · 트로피 변동 없음` : `${this.fromFriends ? '친선 경기' : '온라인 대전'} 종료 · ${mine} : ${theirs} ${word}.${why} 코인과 트로피 변동 없음`;
       if (box) box.hidden = false;
       const pad = this.$('#lv-pad'), help = this.$('#lv-help');
       if (pad) pad.hidden = true;
@@ -1667,7 +1669,7 @@ export const liveView = {
     if (screen) { screen.destroy(); screen = null; }
     const ok = params && (params.practice
       ? G.practiceTeam(app.save, params.at).ok
-      : params.link && params.link.open && params.rival && (params.friendly || cleanBet(params.bet) > 0 ? G.practiceTeam(app.save, params.at) : G.liveDuelTeam(app.save, params.at)).ok);
+      : params.link && params.link.open && params.rival && G.practiceTeam(app.save, params.at).ok);
     if (!ok) {
       // nothing to play (a reload, a link that closed on the way): back to the 온라인 대전 tab
       try { if (params && params.link) params.link.close(); } catch (err) { /* gone */ }

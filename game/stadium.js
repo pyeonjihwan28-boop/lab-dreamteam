@@ -275,11 +275,11 @@ function duelHTML(offer, hasTeam, half, loading, canPractice) {
   else go = `<button type="button" id="st-duel-go" class="btn btn-primary st-go" data-act="duel">${ic('play', 18)}<span>상대 찾기</span></button>`;
   return `<article class="st-cup st-on st-duel" aria-label="온라인 대전">
     <header class="st-cup-head"><span aria-hidden="true">${ic('ball', 30)}</span><h3>온라인 대전</h3><span class="st-cup-fee">입장료 없음</span></header>
-    <p class="st-card-lg">지금 접속 중인 플레이어 가운데 내 경기력과 비슷한 상대와 한 경기 · 두 사람이 선수를 직접 조작하는 실시간 경기${half && G.BESTXI_HALVES ? ' · 베스트 VII라서 보상과 트로피가 절반' : ''}</p>
+    <p class="st-card-lg">지금 접속 중인 플레이어 가운데 내 경기력과 비슷한 상대와 한 경기 · 두 사람이 선수를 직접 조작하는 실시간 경기 · 코인을 걸 수 있음</p>
     <dl class="st-kv">
-      <div><dt>승리</dt><dd>${coinHTML(offer.coins)}<i class="st-plus" aria-hidden="true">+</i>${trophyHTML(offer.trophies)}</dd></div>
-      <div><dt>무승부</dt><dd>그대로</dd></div>
-      <div><dt>패배</dt><dd>트로피 <b class="num">−${esc(fmt(offer.lose))}</b></dd></div>
+      <div><dt>코인 내기</dt><dd>신청할 때 금액 선택 · 내기 없음 가능</dd></div>
+      <div><dt>승리</dt><dd>건 코인을 모두 가져감</dd></div>
+      <div><dt>트로피</dt><dd>변동 없음</dd></div>
     </dl>
     ${go}
     <button type="button" id="st-practice" class="btn btn-ghost st-go"${canPractice ? ' data-act="practice"' : ' disabled'}><span>컴퓨터와 연습</span></button>
@@ -796,11 +796,10 @@ class Screen {
         if (go && this.root.isConnected && !this.dead) this.practice();
         return;
       }
-      const offer = G.duelOffer(!!cur.bestxi, app.save);
       // one dialog: what the match is, and the stake the asker chooses (0 = 내기 없음)
       const bet = await askBet(app, {
         title: `${rival.name} 님과 대전할까요?`,
-        plain: `직접 조작하는 실시간 경기 · 상대가 수락하면 시작. 상대 경기력 ${fmt(rival.power)}, 내 경기력 ${fmt(cur.power)}. 이기면 코인 ${fmt(offer.coins)}과 트로피 ${fmt(offer.trophies)}, 지면 트로피 ${fmt(offer.lose)} 손실. 중간에 나가면 패배. ${cur.bestxi ? (G.BESTXI_HALVES ? '베스트 VII: 보상·트로피 절반' : '베스트 VII: 횟수 제한 없음') : '이 팀은 한 번만 출전'}`,
+        plain: `직접 조작하는 실시간 경기 · 상대가 수락하면 시작. 상대 경기력 ${fmt(rival.power)}, 내 경기력 ${fmt(cur.power)}. 내기 없음 · 코인과 트로피 변동 없음`,
       });
       const ok = bet !== null;
       if (!ok || !this.root.isConnected || this.dead) return;
@@ -809,20 +808,14 @@ class Screen {
       const live = await inviteDuel(app, { rival, at: cur.at, bet });
       if (live.ok || !this.root.isConnected || this.dead) return;
       if (live.reason !== 'nolink') { if (!this.res) this.draw(); return; }
-      // a 코인 내기 is only played by hand: without a line there is no match
-      if (bet > 0) { const w0 = linkFailText(live.why); app.toast(`직접 연결 실패 (오류 코드 ${w0.code}) · 코인 내기는 직접 연결될 때만 가능`, { kind: 'bad' }); if (!this.res) this.draw(); return; }
-      // no direct line between the two browsers (a network that does not let one through): the match can still
-      // be played the old way, by the game itself against the rival's 베스트 VII
+      // the 온라인 대전 is played by hand or not at all (2026-12-21: no automatic match with trophies in its place)
       const w = linkFailText(live.why);
-      const auto = await app.confirm({
+      await app.dialog({
         title: '직접 연결하지 못했어요',
-        text: `${w.text} (오류 코드 ${w.code}) 대신 자동 경기로 대전할까요? 보상과 트로피는 같아요.`,
-        ok: '자동 경기로 대전', cancel: '그만두기',
+        body: `<p class="dlg-text">${esc(w.text)}</p><p class="dlg-text">${esc(`오류 코드 ${w.code}`)}</p>`,
+        actions: [{ label: '확인', kind: 'primary', value: true }],
       });
-      if (!auto || !this.root.isConnected || this.dead) return;
-      const res = G.playDuel(app.save, cur.at, rival, Math.random, app.now());
-      if (!res.ok) { this.sfx('error'); app.toast(res.reason, { kind: 'bad' }); if (!this.res) this.draw(); return; }
-      this.show(res);
+      if (this.root.isConnected && !this.dead && !this.res) this.draw();
     } finally {
       this.busy = false;
     }
