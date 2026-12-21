@@ -916,7 +916,7 @@ export function bestXICandidates(save, slotIndex) {
  */
 export function replaceBestXI(save, slotIndex, cardId) {
   const v = bestXIView(save);
-  if (!v) return { ok: false, reason: '아직 베스트 VII가 없어요. 드래프트를 먼저 완성해 주세요.' };
+  if (!v) return { ok: false, reason: '베스트 VII 없음 · 드래프트를 먼저 완성하세요' };
   const i = Number(slotIndex);
   if (!Number.isInteger(i) || i < 0 || i > 6) return { ok: false, reason: '없는 자리예요' };
   const c = cardOf(cardId);
@@ -991,7 +991,7 @@ export function bestXISwapList(save, slotIndex) {
  */
 export function swapBestXI(save, slotIndex, cardId) {
   const v = bestXIView(save);
-  if (!v) return { ok: false, reason: '아직 베스트 VII가 없어요. 드래프트를 먼저 완성해 주세요.' };
+  if (!v) return { ok: false, reason: '베스트 VII 없음 · 드래프트를 먼저 완성하세요' };
   const i = Number(slotIndex);
   if (!Number.isInteger(i) || i < 0 || i > 6) return { ok: false, reason: '없는 자리예요' };
   const c = cardOf(cardId);
@@ -1032,7 +1032,7 @@ export function resetBestXIAuto(save) {
 // better draft (offerBestXI) is unchanged. Choosing the formation it has already changes nothing.
 
 const BX_MSG = {
-  none: '아직 베스트 VII가 없어요. 드래프트를 먼저 완성해 주세요.',
+  none: '베스트 VII 없음 · 드래프트를 먼저 완성하세요',
   formation: '없는 포메이션이에요',
   missing: (pos) => `도감에 ${POS_NAME[pos] || pos} 카드가 없어요`,
 };
@@ -1084,7 +1084,7 @@ function rebuildBestXI(save, v, formation) {
  * What the 베스트 VII would be in another formation, without changing anything (the preview the player
  * confirms): { ok: true, formation, slots, stats, reason: '' } (stats = bestXIStats: 강화 included, no 99
  * cap; the formation it has already: its lineup as it is) | { ok: false, formation, slots: null, stats: null,
- * reason } - '아직 베스트 VII가 없어요. 드래프트를 먼저 완성해 주세요.' · '없는 포메이션이에요' (formation null) ·
+ * reason } - '베스트 VII 없음 · 드래프트를 먼저 완성하세요' · '없는 포메이션이에요' (formation null) ·
  * '도감에 <포지션> 카드가 없어요'.
  */
 export function bestXIFormationPreview(save, formationId) {
@@ -1856,8 +1856,8 @@ function packItem(grade) {
   const top = TIERS[Math.min(grade - 1, TIERS.length - 1)];
   const floor = TIERS[Math.max(0, grade - 2)];
   const desc = grade === 1
-    ? '카드 3장. 등급은 무작위이고, 높은 등급일수록 드물어요.'
-    : `카드 3장 중 1장은 ${top.name}${grade === TIERS.length ? '' : ' 이상'} 확정, 나머지 2장도 ${floor.name} 이상이에요.`;
+    ? '카드 3장 · 등급 무작위'
+    : `카드 3장 중 1장은 ${top.name}${grade === TIERS.length ? '' : ' 이상'} 확정, 나머지 2장도 ${floor.name} 이상`;
   // Named after the grade it guarantees (the user's naming: 루키 팩 … 레전드 팩).
   return { id: `pack${grade}`, name: `${top.name} 팩`, desc, price: PACK_PRICES[grade - 1], icon: 'pack', pack: grade };
 }
@@ -1865,10 +1865,10 @@ function packItem(grade) {
 // MOM 티켓 1,500 coins (DEC-0014, 2026-12-18; it was 400): a ticket's 레전드 copy cost 410-547 coins, 18-24
 // times less than a 레전드 팩's - the hidden shortcut to the peak (docs/05-balance/peak-and-fun.md).
 export const SHOP_ITEMS = [
-  { id: 'reroll1', name: '리롤 티켓', desc: '나온 카드 4장을 한 번 더 뽑아요. 리롤 티켓 1장.', price: 150, icon: 'ticket' },
-  { id: 'reroll5', name: '리롤 티켓 5장', desc: '리롤 티켓 5장 묶음. 1장씩 사는 것보다 저렴해요.', price: 600, icon: 'ticket' },
-  { id: 'charm', name: '행운 부적', desc: '부적 3개. 드래프트를 시작할 때 1개씩 쓰고, 강한 스쿼드가 더 자주 나와요.', price: 450, icon: 'charm' },
-  { id: 'mom', name: 'MOM 티켓', desc: 'MOM이 나온 경기 스쿼드에서 한 번 스핀해요. MOM 카드가 꼭 포함돼요.', price: 1500, icon: 'mom' },
+  { id: 'reroll1', name: '리롤 티켓', desc: '카드 4장 다시 뽑기 · 리롤 티켓 1장', price: 150, icon: 'ticket' },
+  { id: 'reroll5', name: '리롤 티켓 5장', desc: '리롤 티켓 5장 묶음 · 낱장보다 저렴', price: 600, icon: 'ticket' },
+  { id: 'charm', name: '행운 부적', desc: '부적 3개 · 드래프트마다 1개 사용, 강한 스쿼드 확률 상승', price: 450, icon: 'charm' },
+  { id: 'mom', name: 'MOM 티켓', desc: 'MOM 경기 스쿼드에서 스핀 1회 · MOM 카드 확정', price: 1500, icon: 'mom' },
   packItem(1), packItem(2), packItem(3), packItem(4), packItem(5),
 ];
 

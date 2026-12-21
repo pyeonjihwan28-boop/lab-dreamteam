@@ -33,8 +33,8 @@ import * as ui from './components.js';
 import { saveBestXIImage, warmDownloads } from './share-image.js';
 import * as league from './league.js'; // 경기장 리그: which finished teams may still play, the records
 
-const FUN_LINE = '포지션과 능력치는 대회 기록(골·MOM·결과)을 바탕으로 재미로 정한 값이에요.';
-const ALBUM_HOW = '드래프트에서 뽑은 카드, 카드 팩, 오늘의 스카우트 카드가 모두 도감에 쌓이고, 강한 카드는 베스트 VII에 자동으로 들어가요.';
+const FUN_LINE = '포지션과 능력치는 대회 기록(골·MOM·결과)으로 재미 삼아 정한 값';
+const ALBUM_HOW = '드래프트, 카드 팩, 오늘의 스카우트로 얻은 카드는 모두 도감에 · 강한 카드는 베스트 VII에 자동 편성';
 const PER_PAGE = 48;
 
 // ---------------------------------------------------------------------------
@@ -716,7 +716,7 @@ function cardDetailHTML(app, id, o = {}) {
           ${factRow('에디션', editionHTML(app, c))}
           ${styleRow(c)}
         </dl>
-        <p class="mt-cd-how">드래프트에서 ${esc(lab ? lab.short : '')} ${esc(c.label)} 스쿼드가 나와 이 카드를 고르면 도감에 들어가요. 상점의 카드 팩에서도 나와요.</p>
+        <p class="mt-cd-how">드래프트에서 ${esc(lab ? lab.short : '')} ${esc(c.label)} 스쿼드로 획득 · 상점의 카드 팩에서도 나옴</p>
         ${pickHTML(app, c)}
       </div>
     </div>`;
@@ -738,7 +738,7 @@ function cardDetailHTML(app, id, o = {}) {
     });
     return `<div class="mt-cd-ed${cur ? ' is-cur' : ''}">${has ? withCopies(inner, copiesOf(app, x.id)) : inner}</div>`;
   }).join('');
-  const copyNote = copies >= 2 ? '같은 카드 사본 포함 · 강하면 베스트 VII에 자동으로 들어가요' : '강하면 베스트 VII에 자동으로 들어가요';
+  const copyNote = copies >= 2 ? '같은 카드 사본 포함 · 강하면 베스트 VII에 자동 편성' : '강하면 베스트 VII에 자동 편성';
   // a card that just came in through 카드 선택권 wears NEW in its detail (o.fresh)
   const fresh = !!o.fresh;
 
@@ -849,7 +849,7 @@ function pickHTML(app, c) {
   const owned = logic.has(app.save, c.id);
   return `<section class="mt-pick" aria-label="카드 선택권">
     <button type="button" class="btn btn-primary btn-block mt-pick-go" id="pick-go" data-act="use-pick">${ico('pick', 20)}<span>카드 선택권으로 받기 (${fmt(n)}장 보유)</span></button>
-    <p class="mt-pick-note">선택권 1장으로 이 카드를 ${owned ? '한 장 더' : '바로'} 받아요. 레전드도 받을 수 있어요.</p>
+    <p class="mt-pick-note">선택권 1장으로 이 카드를 ${owned ? '한 장 더' : '바로'} 획득 · 레전드도 가능</p>
   </section>`;
 }
 
@@ -921,7 +921,7 @@ function sellPanelHTML(app, c) {
   return `<section class="mt-sell" aria-labelledby="mt-sell-h" tabindex="-1">
     <p class="mt-mini-head"><span id="mt-sell-h">거래소에 팔기</span><b>SELL</b></p>
     <div class="mt-sell-items">${items.join('')}</div>
-    <p class="mt-sell-line">요구 금액은 거래소에서 정해요. 다른 사람이 그 값에 사면 코인이 들어와요.</p>
+    <p class="mt-sell-line">요구 금액은 거래소에서 설정 · 팔리면 코인 입금</p>
   </section>`;
 }
 
@@ -1234,10 +1234,10 @@ function shopRender(root, params, app) {
         <ul class="mt-wallet-inv">${invChip('reroll', 'ticket')}${invChip('charm', 'charm')}${invChip('mom', 'mom')}${pickChip}</ul>
       </div>
     </section>
-    <p class="mt-note">모든 아이템은 게임 코인으로만 사요. 코인은 드래프트, 미션, 출석 보상으로 모여요.</p>
+    <p class="mt-note">모든 아이템은 게임 코인으로 구매 · 코인은 드래프트, 미션, 출석으로 획득</p>
     ${packs.length ? `<section class="mt-sec mt-packs-sec" aria-labelledby="mt-packs-h">
       ${secHead('카드 팩', 'PACKS', 'mt-packs-h')}
-      <p class="mt-sub">등급이 높은 팩일수록 좋은 카드가 확정돼요. 뽑은 카드는 모두 도감에 쌓이고, 이미 있는 카드는 사본으로 한 장 더 쌓여요. <span style="white-space:nowrap">도감 <b>${fmt(logic.ownedCount(save))}</b>/${app.db.total}</span></p>
+      <p class="mt-sub">높은 등급 팩일수록 좋은 카드 확정 · 뽑은 카드는 모두 도감에, 있는 카드는 사본으로 추가. <span style="white-space:nowrap">도감 <b>${fmt(logic.ownedCount(save))}</b>/${app.db.total}</span></p>
       <ul class="mt-packs">${packs.map((it) => packHTML(app, it)).join('')}</ul>
     </section>` : ''}
     <div class="mt-shop-cols">
@@ -1248,7 +1248,7 @@ function shopRender(root, params, app) {
       <section class="mt-sec mt-feat-sec" aria-labelledby="mt-feat-h">
         ${secHead('오늘의 스카우트', "TODAY'S SCOUT", 'mt-feat-h')}
         <p class="mt-sub"><span class="mt-slant mt-slant-sm"><span>OVR 85+</span><i>/</i><span>3명</span><i>/</i><span>매일 교체</span></span> <span class="mt-dim">새 선수까지 ${esc(untilMidnight(app.now()))}</span></p>
-        <p class="mt-note">데려온 카드는 도감에 한 장 쌓여요. 이미 있는 선수도 사본으로 더 모을 수 있고, 한 선수는 하루에 한 번 데려올 수 있어요.</p>
+        <p class="mt-note">데려온 카드는 도감에 추가 · 있는 선수도 사본으로 가능 · 선수마다 하루 한 번</p>
         <div class="mt-feat">${feats.map((f) => featHTML(app, f)).join('')}</div>
       </section>
     </div>`);
@@ -1334,8 +1334,8 @@ async function buyFeat(app, cardId, redraw) {
     en: "TODAY'S SCOUT",
     items: [{ id: cardId, isNew, copies, note: isNew ? '새 카드 · 도감에 들어갔어요' : `도감 ×${fmt(copies)} · 한 장 더` }],
     summary: isNew
-      ? `${c.name} 카드를 영입했어요. 강하면 베스트 VII에 자동으로 들어가요.`
-      : `${c.name} 카드를 영입했어요. 도감에 한 장 더 쌓였어요 (${fmt(copies)}장).`,
+      ? `${c.name} 카드 영입!`
+      : `${c.name} 카드 영입 · 도감에 한 장 추가 (${fmt(copies)}장).`,
     actions: [{ label: '확인', kind: 'primary', value: 'ok' }],
   });
 }
@@ -1427,9 +1427,9 @@ function packReveal(app, res, itemId) {
   const dups = pack.filter((p) => !p.isNew).length;
   const fresh = pack.length - dups;
   let summary;
-  if (!dups) summary = `새 카드 ${fresh}장이 모두 도감에 들어갔어요.`;
-  else if (!fresh) summary = `${dups}장 모두 도감에 있던 카드라서 한 장씩 더 쌓였어요.`;
-  else summary = `새 카드 ${fresh}장 · ${dups}장은 도감에 한 장 더 쌓였어요.`;
+  if (!dups) summary = `새 카드 ${fresh}장 도감 등록`;
+  else if (!fresh) summary = `${dups}장 모두 보유 카드 · 한 장씩 추가`;
+  else summary = `새 카드 ${fresh}장 · ${dups}장은 사본 추가`;
   const item = (logic.SHOP_ITEMS || []).find((x) => x.id === itemId) || (logic.SHOP_ITEMS || []).find((x) => x.pack);
   const canAgain = item && num(app.save.coins) >= item.price;
   const actions = canAgain
@@ -1554,13 +1554,13 @@ function bestXIHTML(app, view, best) {
       ${bxGoalHTML(app)}
       ${lineupHTML(app, f.id, ids, true)}
       ${view.manual
-        ? `<p class="mt-bx-note is-manual">직접 고른 라인업이에요. 새 카드를 얻거나 강화해도 그대로 있어요. 선수를 누르면 다른 카드로 바꿀 수 있어요. <button type="button" class="btn btn-dark btn-sm mt-bx-auto" id="bx-auto" data-act="bx-auto">${ico('reroll', 16)}<span>자동 편성</span></button></p>`
-        : `<p class="mt-bx-note">도감 카드 <b>${fmt(owned)}장</b> 중 가장 강한 카드로 자동으로 정해져요. 같은 카드는 가진 장수만큼만 들어가고 강화 별은 그중 한 장에만 붙어요. 새 카드를 얻거나 강화하면 바로 바뀌어요. 선수를 누르면 다른 카드로 직접 바꾸거나 카드 정보와 강화를 볼 수 있어요.</p>`}
+        ? `<p class="mt-bx-note is-manual">직접 고른 라인업 · 선수를 누르면 교체 <button type="button" class="btn btn-dark btn-sm mt-bx-auto" id="bx-auto" data-act="bx-auto">${ico('reroll', 16)}<span>자동 편성</span></button></p>`
+        : `<p class="mt-bx-note">도감 카드 <b>${fmt(owned)}장</b> 중 가장 강한 카드로 자동 편성 · 선수를 누르면 교체, 카드 정보, 강화</p>`}
       <div class="mt-best-cup mt-bx-acts">
         <button type="button" class="btn btn-dark mt-cup-go" data-act="stadium">${ico('stadium', 20)}<span>경기장 리그</span></button>
         <button type="button" id="bx-save" class="btn btn-ghost mt-bx-copy" data-act="bx-save">${ico('image', 20)}<span>이미지로 저장</span></button>
       </div>
-      <p class="mt-bx-sub"><span class="mt-bx-prac">경기장에는 드래프트한 팀과 베스트 VII가 나가요. 베스트 VII로 나가면 입장료와 보상은 절반이에요</span>${bestLine}</p>
+      <p class="mt-bx-sub"><span class="mt-bx-prac">경기장 출전: 드래프트 팀 또는 베스트 VII (입장료와 보상 절반)</span>${bestLine}</p>
     </div>
     <div class="mt-best-pitch">${ui.pitchHTML(f.id, ids, { db: app.db, links: ts.links, interactive: true, enh })}</div>
   </section>`;
@@ -1746,7 +1746,7 @@ function bxfPreviewHTML(app, view, fid, p) {
     return `<div class="mt-bxf-prev is-no">
       <p class="mt-bxf-h">${esc(f.name)} 포메이션으로는 바꿀 수 없어요</p>
       <p class="mt-bxf-why" id="bxf-why">${ico('info', 18)}<span>${esc(p.reason || '도감 카드가 모자라요')}</span></p>
-      <p class="mt-note">그 포지션 카드를 드래프트, 카드 팩, 오늘의 스카우트로 모으면 도감에 쌓이고, 이 포메이션을 쓸 수 있어요.</p>
+      <p class="mt-note">그 포지션 카드를 모으면 이 포메이션 사용 가능</p>
     </div>`;
   }
   const slots = p.slots.slice(0, 7);
@@ -1792,7 +1792,7 @@ async function bxFormationDialog(app, redraw) {
   let sel = okAlts.length ? okAlts.reduce((b, fid) => (pvRating(pv[fid]) > pvRating(pv[b]) ? fid : b), okAlts[0]) : (alts[0] || view.formation);
   const node = document.createElement('div');
   node.className = 'mt-dlg mt-bxf';
-  node.innerHTML = `<p class="mt-bxf-lead">포메이션을 바꾸면 그 포메이션에서 가장 강한 도감 카드로 자동으로 채워져요. 같은 카드는 가진 장수만큼만 들어가고, 강화 별은 그중 한 장에만 붙어요.</p>
+  node.innerHTML = `<p class="mt-bxf-lead">포메이션을 바꾸면 가장 강한 도감 카드로 자동 편성</p>
     <div class="mt-bxf-opts" role="group" aria-label="포메이션">${FORMATION_IDS.filter((fid) => pv[fid]).map((fid) => bxfOptionHTML(fid, pv[fid], before, fid === sel)).join('')}</div>
     <div class="mt-bxf-body" id="bxf-prev" aria-live="polite"></div>`;
   let goBtn = null;
@@ -1881,7 +1881,7 @@ async function bestXISwap(app, slotIdx, redraw) {
       + '</div>'
     : '';
   const how = cands.length
-    ? `<p class="mt-swap-how">이 자리에 넣을 수 있는 ${esc(posName)} 카드 <b>${fmt(cands.length)}장</b> · 팀 평점이 높은 순이에요. 직접 바꾸면 자동 편성은 멈추고, 자동 편성 버튼으로 되돌릴 수 있어요</p>`
+    ? `<p class="mt-swap-how">이 자리에 넣을 수 있는 ${esc(posName)} 카드 <b>${fmt(cands.length)}장</b> · 팀 평점 높은 순. 직접 바꾸면 자동 편성은 멈춤</p>`
     : '';
   const list = cands.length
     ? `<ul class="mt-swap-list">${cands.map((c) => {
@@ -1951,7 +1951,7 @@ function emptyRecordsHTML(app) {
     <div class="mt-best-txt">
       <p class="mt-kicker">/// NO RECORD YET</p>
       <h2 class="mt-empty-title">아직 기록이 없어요</h2>
-      <p class="mt-empty-lead">첫 드래프트를 마치면 최고 팀과 평점, 케미가 이 자리에 남아요.</p>
+      <p class="mt-empty-lead">첫 드래프트를 마치면 최고 팀과 평점, 케미 기록</p>
       <button type="button" class="btn btn-dark btn-lg" data-act="draft">${ico('play', 20)}<span>${esc(cta)}</span></button>
     </div>
     <div class="mt-best-pitch is-ghost">${ui.pitchHTML('321', Array(7).fill(null), { db, compact: true })}</div>
@@ -1985,7 +1985,7 @@ function leagueRecHTML(app) {
         <span class="mt-lg-d">${e.kind === 'c' ? '' : `코인 ${e.coins > 0 ? '+' : e.coins < 0 ? '−' : ''}${fmt(Math.abs(e.coins))} · `}트로피 ${e.trophies > 0 ? '+' : e.trophies < 0 ? '−' : ''}${fmt(Math.abs(e.trophies))}</span>
       </li>`).join('')}</ol>`
     : `<div class="mt-empty mt-empty-sm"><p class="mt-empty-t">아직 경기장 경기가 없어요</p>
-      <p class="mt-empty-d">드래프트를 마친 팀으로 경기장에 출전하면 여기에 쌓여요.</p></div>`;
+      <p class="mt-empty-d">드래프트 팀으로 경기장에 출전하면 여기에 기록</p></div>`;
   return `<div class="mt-lg">
     <div class="mt-lg-top"><span aria-hidden="true">${art.leagueBadgeSVG(info.lv, { size: 56 })}</span>
       <ul class="mt-stats mt-lg-stats">${tiles.map((t) => `<li class="mt-stat"><span class="mt-stat-k">${esc(t.k)}</span><span class="mt-stat-v"><b>${t.v}</b>${t.u ? `<small>${esc(t.u)}</small>` : ''}</span></li>`).join('')}</ul>
@@ -1998,7 +1998,7 @@ function leagueRecHTML(app) {
 function histHTML(app, hist, best) {
   if (!hist.length) {
     return `<div class="mt-empty mt-empty-sm"><p class="mt-empty-t">최근 드래프트가 없어요</p>
-      <p class="mt-empty-d">드래프트를 마칠 때마다 최근 12개까지 여기에 쌓여요.</p></div>`;
+      <p class="mt-empty-d">최근 드래프트 12개까지 기록</p></div>`;
   }
   return `<ol class="mt-hist">${hist.map((h, i) => {
     const isBest = !!best && h.at === best.at && h.rating === best.rating;
@@ -2055,7 +2055,7 @@ function albumBestHTML(app) {
   const filled = slots.filter(Boolean).length;
   if (!filled) {
     return `<div class="mt-empty mt-empty-sm"><p class="mt-empty-t">도감이 비어 있어요</p>
-      <p class="mt-empty-d">카드를 모으면 가진 카드로 가장 강한 3-2-1 팀을 자동으로 짜 드려요.</p>
+      <p class="mt-empty-d">카드를 모으면 가장 강한 3-2-1 팀 자동 편성</p>
       <button type="button" class="btn btn-primary" data-act="shop">${ico('shop', 18)}<span>상점 가기</span></button></div>`;
   }
   const ts = safeStats('321', slots);
@@ -2068,7 +2068,7 @@ function albumBestHTML(app) {
       <p class="mt-kicker mt-green">/// FORMATION 3-2-1</p>
       <p class="mt-fig"><b class="mt-big mt-green">${full ? rating : `${filled}<small>/7</small>`}</b><span class="mt-fig-l">${full ? '팀 평점' : '명 채움'}</span></p>
       <p class="mt-ab-meta">평균 <b>${Math.round(num(abt?.avg, ts.avg))}</b> · 케미 <b>${num(abt?.chem, ts.chem)}</b></p>
-      <p class="mt-dim mt-ab-note">${full ? '포지션마다 가장 높은 OVR 카드로, 같은 선수는 한 번만 넣었어요.' : '빈 자리는 그 포지션 카드를 모으면 채워져요.'}</p>
+      <p class="mt-dim mt-ab-note">${full ? '포지션별 최고 OVR 카드 · 같은 선수는 한 번만' : '빈 자리는 그 포지션 카드를 모으면 채움'}</p>
     </div>
   </div>`;
 }
@@ -2451,7 +2451,7 @@ function dailyModal(app) {
           <b class="mt-day-r">${fmt(r)}</b>
         </li>`;
   }).join('')}</ol>
-      <p class="mt-daily-streak"><span class="mt-slant mt-slant-sm"><span>연속 ${num(st.streak)}일째</span></span> <span class="mt-dim">7일을 채우면 다시 1일째부터예요. 하루를 거르면 1일째로 돌아가요.</span></p>
+      <p class="mt-daily-streak"><span class="mt-slant mt-slant-sm"><span>연속 ${num(st.streak)}일째</span></span> <span class="mt-dim">7일을 채우면 다시 1일째 · 하루를 거르면 1일째로</span></p>
       <button type="button" id="daily-claim" class="btn ${st.canClaim ? 'btn-primary' : 'btn-ghost'} btn-lg btn-block"${st.canClaim ? '' : ' disabled'}>
         ${st.canClaim ? `<span>받기</span> ${coin(num(st.reward))}` : '<span>내일 다시 받을 수 있어요</span>'}
       </button>`;
@@ -2540,9 +2540,9 @@ const ODDS_MODES = [
 
 function oddsDesc(app, mode) {
   const sq = app.db.squads;
-  if (mode === 'charm') return '행운 부적: 팀 전력이 강한 스쿼드일수록 더 자주 나와요. 드래프트를 시작할 때 1개를 써요.';
-  if (mode === 'mom') return `MOM 티켓: MOM이 나온 경기 스쿼드 ${sq.filter((s) => s.mom).length}개 중 하나가 나오고, 그 경기 MOM 카드가 꼭 들어 있어요.`;
-  return `기본 스핀: ${sq.length}개 스쿼드(연구실 × 에디션)가 모두 같은 확률로 나와요.`;
+  if (mode === 'charm') return '행운 부적: 강한 스쿼드 확률 상승 · 드래프트마다 1개 사용';
+  if (mode === 'mom') return `MOM 티켓: MOM이 나온 경기 스쿼드 ${sq.filter((s) => s.mom).length}개 중 하나 · 그 경기 MOM 카드 확정`;
+  return `기본 스핀: ${sq.length}개 스쿼드(연구실 × 에디션) 동일 확률`;
 }
 
 function oddsModal(app, mode = 'base') {
@@ -2614,7 +2614,7 @@ function packOddsModal(app, grade = 1) {
   node.innerHTML = `
     <div class="seg mt-seg mt-pkodds-seg" role="radiogroup" aria-label="카드 팩">${segHTML}</div>
     <div class="mt-pkodds-body" id="mt-pkodds-body" aria-live="polite"></div>
-    <p class="mt-note">한 팩에 같은 카드는 두 장 나오지 않아요. 뽑은 카드는 모두 도감에 쌓이고, 이미 있는 카드는 사본으로 한 장 더 쌓여요.</p>
+    <p class="mt-note">한 팩에 같은 카드는 한 장만 · 뽑은 카드는 모두 도감에, 있는 카드는 사본으로 추가</p>
     <p class="mt-note">${esc(FUN_LINE)}</p>`;
   const draw = () => {
     const it = packs.find((x) => x.pack === cur) || packs[0];
@@ -2681,14 +2681,14 @@ function bxCollectionHTML(app, view) {
     if (c && c.pos in byPos) byPos[c.pos] += 1;
   }
   const tip = view
-    ? `<p class="mt-bxc-tip">${ico('check', 18)}<span>베스트 VII는 지금 도감에서 가장 강한 카드로 자동으로 정해져 있어요. 드래프트와 카드 팩으로 더 좋은 카드를 모으면 바로 들어가요.</span></p>`
+    ? `<p class="mt-bxc-tip">${ico('check', 18)}<span>도감에서 가장 강한 카드로 자동 편성 중</span></p>`
     : '';
   return `<div class="mt-bxc">
     <p class="mt-bxc-fig"><span>수집 <b>${fmt(owned)}</b>/${db.total}</span><i aria-hidden="true">/</i><span>카드 총 <b>${fmt(all)}</b>장</span></p>
     <ul class="mt-bxc-pos" aria-label="포지션별 도감 카드">${['FW', 'MF', 'DF', 'GK'].map((p) => `<li><b class="mt-pos">${p}</b><span>${esc(POS_NAME[p] || '')}</span><em>${fmt(byPos[p])}<small>장</small></em></li>`).join('')}</ul>
     ${tip}
     <p class="mt-sub">${esc(ALBUM_HOW)}</p>
-    <p class="mt-bxc-enh">${ico('star', 18)}<span>같은 카드 사본이 모이면 <b>강화</b>할 수 있어요. 별 하나마다 등급만큼 OVR이 올라 베스트 VII 평점이 99를 넘을 수도 있어요. 선수를 누른 뒤 <b>강화</b>, 또는 도감에서 카드를 눌러 보세요.</span></p>
+    <p class="mt-bxc-enh">${ico('star', 18)}<span>같은 카드 사본으로 <b>강화</b> · 선수를 누른 뒤 <b>강화</b>, 또는 도감에서 카드 선택</span></p>
     <div class="mt-bxc-acts">
       <button type="button" class="btn btn-primary" data-act="album">${ico('album', 20)}<span>도감 보기</span></button>
       <button type="button" class="btn btn-ghost" data-act="shop">${ico('shop', 20)}<span>상점 가기</span></button>
@@ -2701,7 +2701,7 @@ function bestxiRender(root, params, app) {
   let bx = null;
   try { bx = typeof logic.bestXIView === 'function' ? logic.bestXIView(save) : null; } catch (err) { console.error(err); }
   const best = save.best && Array.isArray(save.best.ids) ? save.best : null;
-  const top = bx ? bestXIHTML(app, bx, best) : emptyRecordsHTML(app).replace('/// NO RECORD YET', '/// BEST VII').replace('첫 드래프트를 마치면 최고 팀과 평점, 케미가 이 자리에 남아요.', '첫 드래프트를 마치면 그 팀이 베스트 VII가 되고, 더 높은 평점 팀을 뽑을 때마다 바뀌어요.');
+  const top = bx ? bestXIHTML(app, bx, best) : emptyRecordsHTML(app).replace('/// NO RECORD YET', '/// BEST VII').replace('첫 드래프트를 마치면 최고 팀과 평점, 케미 기록', '첫 드래프트 팀이 베스트 VII · 더 높은 평점 팀을 뽑으면 교체');
   const el = mount(root, 'mt-bestxi', `
     ${headHTML('베스트 VII', 'BEST VII')}
     ${top}

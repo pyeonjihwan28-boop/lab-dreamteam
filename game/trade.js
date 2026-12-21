@@ -148,7 +148,7 @@ const PHASES = {
   connecting: {
     chip: '연결 중', kind: 'wait', icon: 'reroll',
     title: '거래소에 연결하는 중이에요',
-    text: '잠시만 기다려 주세요. 10초 안에 연결되지 않으면 다시 연결할 수 있어요.',
+    text: '잠시만요. 10초 안에 안 되면 다시 연결할 수 있어요.',
   },
   online: { chip: '온라인', kind: 'on' },
   offline: {
@@ -159,12 +159,12 @@ const PHASES = {
   readonly: {
     chip: '권한 없음', kind: 'warn', icon: 'lock', act: 'retry',
     title: '거래할 권한이 없어요',
-    text: '이 게임 링크에 쓰기 권한이 있어야 거래할 수 있어요. 게임 주인에게 편집 권한을 받아 주세요.',
+    text: '쓰기 권한 필요 · 게임 주인에게 편집 권한을 받으세요',
   },
   none: {
     chip: 'claude.ai 전용', kind: 'off', icon: 'info',
     title: 'claude.ai에서 열어야 거래할 수 있어요',
-    text: '거래소는 claude.ai에서 이 게임을 연 동료들이 함께 쓰는 곳이에요. 파일로 열었거나 다른 곳에서 연 게임에서는 거래할 수 없어요.',
+    text: '온라인으로 연 게임에서만 거래 가능',
   },
   unavailable: {
     chip: '연결 안 됨', kind: 'off', icon: 'info', act: 'retry',
@@ -181,17 +181,17 @@ const PHASES = {
   nouser: {
     chip: '로그인 필요', kind: 'warn', icon: 'lock', act: 'retry',
     title: '로그인해야 거래할 수 있어요',
-    text: 'claude.ai에 로그인한 계정으로 게임을 열면 거래할 수 있어요.',
+    text: '로그인한 계정으로 열면 거래 가능',
   },
   'other-tab': {
     chip: '다른 탭에서 사용 중', kind: 'warn', icon: 'copy', act: 'force',
     title: LOCK_REASONS.otherTab,
-    text: '한 번에 한 탭에서만 거래할 수 있어요. 그 탭의 거래소를 닫거나, 이 탭에서 거래하기를 눌러 주세요.',
+    text: '거래는 한 탭에서만 · 그 탭의 거래소를 닫거나 이 탭에서 거래하기를 누르세요',
   },
   nostorage: {
     chip: '저장 불가', kind: 'off', icon: 'info',
     title: LOCK_REASONS.noStorage,
-    text: '브라우저 설정에서 이 사이트의 데이터 저장을 허용하면 거래할 수 있어요.',
+    text: '브라우저 설정에서 이 사이트의 데이터 저장을 허용하세요',
   },
 };
 
@@ -796,12 +796,12 @@ async function enter(app) {
   }
   if (!(S.phase === 'online' && S.stopWatch)) setPhase('connecting');
   S.connectT = setTimeout(() => {
-    if (alive() && S.phase === 'connecting') setPhase('offline', '10초 동안 거래소에 연결하지 못했어요. 인터넷 연결을 확인하고 다시 연결해 보세요.');
+    if (alive() && S.phase === 'connecting') setPhase('offline', '거래소 연결 실패 · 인터넷 확인 후 다시 연결');
   }, CONNECT_MS);
   if (g.newer) app.setSave(g.newer); // another tab's newer save first (re-renders this view: render() only redraws)
   const c = await cloudOf(app);
   if (!alive()) return;
-  if (c === undefined) { setPhase('offline', '10초 동안 거래소에 연결하지 못했어요. 인터넷 연결을 확인하고 다시 연결해 보세요.'); return; }
+  if (c === undefined) { setPhase('offline', '거래소 연결 실패 · 인터넷 확인 후 다시 연결'); return; }
   if (!c) { const why = await whyNoCloud(); if (alive()) setPhase(why); return; }
   S.cloud = c;
   const net = netFor(app, c);
@@ -924,7 +924,7 @@ function bandHTML(app) {
     <div class="trd-band-txt">
       <p class="trd-kicker">/// CARD MARKET</p>
       <h2 class="trd-band-t" id="trd-band-t">거래소</h2>
-      <p class="trd-band-d">카드 한 장을 요구 금액(코인)에 팔고, 동료가 올린 카드를 코인으로 사요. 강화 카드는 별도 함께 넘어가요.</p>
+      <p class="trd-band-d">카드를 코인에 팔고 사는 곳 · 강화 카드는 별도 함께 이동</p>
       <p class="trd-band-ex">예: 김건우 03경기 ★1 → 5,000 코인</p>
     </div>
     <div class="trd-band-side">
@@ -1068,14 +1068,14 @@ function marketHTML(app) {
     body = `<ul class="trd-list" id="trd-market-list">${page.map((r) => (r.sale ? saleHTML(app, r) : genericHTML(app, r))).join('')}</ul>`;
   } else if (!rows.length) {
     body = `<div class="trd-empty"><p class="trd-empty-t">아직 올라온 판매가 없어요</p>
-      <p class="trd-empty-d">동료가 카드를 팔면 여기에 보여요. 먼저 카드를 팔아 보세요.</p>
+      <p class="trd-empty-d">판매 중인 카드 없음 · 먼저 팔아 보세요</p>
       <button type="button" class="btn btn-primary" data-act="new" data-k="new2"${S.busy ? ' disabled' : ''}>${ico('plus', 20)}<span>카드 팔기</span></button></div>`;
   } else if (!inTab.length) {
     body = `<div class="trd-empty trd-empty-sm"><p class="trd-empty-t">${S.kind === 'enh' ? '강화 카드 판매가 없어요' : '일반 카드 판매가 없어요'}</p>
       <p class="trd-empty-d">전체 탭에서 다른 판매를 볼 수 있어요.</p></div>`;
   } else {
     body = `<div class="trd-empty trd-empty-sm"><p class="trd-empty-t">지금 살 수 있는 판매가 없어요</p>
-      <p class="trd-empty-d">코인이 충분하면 여기에 보여요. 구매 가능만 보기를 끄면 모든 판매를 볼 수 있어요.</p></div>`;
+      <p class="trd-empty-d">살 수 있는 카드 없음 · 구매 가능만 보기를 끄면 전체 표시</p></div>`;
   }
   const more = shown.length > page.length
     ? `<button type="button" class="btn btn-ghost btn-block trd-more" data-act="more" data-k="more">더 보기 (${fmt(shown.length - page.length)}개 남음)</button>`
@@ -1183,7 +1183,7 @@ function mineHTML(app) {
         : '연결되면 거둘 수 있어요';
   const body = rows.length
     ? `<ul class="trd-list" id="trd-mine-list">${rows.map((r) => mineRowHTML(app, r)).join('')}</ul>`
-    : `<p class="trd-none">아직 올린 판매가 없어요. 판매는 한 번에 ${MAX_OPEN}개까지 열어 둘 수 있어요.</p>`;
+    : `<p class="trd-none">올린 판매 없음 · 한 번에 ${MAX_OPEN}개까지</p>`;
   return `<section class="trd-sec trd-mine" aria-labelledby="trd-mine-h">
     <div class="sec-head"><h2 id="trd-mine-h">내 판매</h2><span class="en" aria-hidden="true">MY SALES</span></div>
     ${rows.length ? `<p class="trd-count">열린 판매 <b class="num">${fmt(open)}</b> / ${MAX_OPEN}${online ? '' : ` · ${later}`}</p>` : ''}
@@ -1404,7 +1404,7 @@ function buyBodyHTML(app, r0) {
     </div>
     ${lv}
     <p class="trd-cf-after">${esc(afterLine(app, o.want, o.give))}</p>
-    <p class="trd-cf-warn">${ico('info', 18)}<span>구매하면 바로 바뀌고, 되돌릴 수 없어요.</span></p>
+    <p class="trd-cf-warn">${ico('info', 18)}<span>구매 즉시 반영 · 되돌릴 수 없음</span></p>
   </div>`;
 }
 
@@ -1419,7 +1419,7 @@ function acceptBodyHTML(app, r0) {
     </div>
     ${recv ? `<p class="trd-buy-lv"><span class="trd-buy-note">${esc(meLine(recv))}</span></p>` : ''}
     <p class="trd-cf-after">${esc(afterLine(app, o.want, o.give))}</p>
-    <p class="trd-cf-warn">${ico('info', 18)}<span>수락하면 바로 바뀌고, 되돌릴 수 없어요.</span></p>
+    <p class="trd-cf-warn">${ico('info', 18)}<span>수락 즉시 반영 · 되돌릴 수 없음</span></p>
   </div>`;
 }
 
@@ -1630,8 +1630,8 @@ function pickRowsHTML(app, st, v) {
     let msg = '조건에 맞는 카드가 없어요';
     if (!v.items[st.tab].length) {
       msg = st.tab === 'enh'
-        ? '강화한 카드가 없어요. 도감에서 카드를 강화하면 여기에 따로 보여요.'
-        : (L.ownedCount(app.save) ? '팔 수 있는 일반 사본이 없어요.' : '도감에 카드가 아직 없어요. 드래프트나 카드 팩으로 카드를 모아 보세요.');
+        ? '강화한 카드 없음'
+        : (L.ownedCount(app.save) ? '팔 수 있는 일반 사본이 없어요.' : '카드 없음 · 드래프트나 카드 팩으로 모으세요');
     }
     return `<li class="trd-pick-none">${esc(msg)}</li>`;
   }
@@ -1644,8 +1644,8 @@ function pickerHTML(app, st) {
   const f = st.f[st.tab];
   const tabs = SECTIONS.map(([k, t]) => `<button type="button" data-act="tab" data-tab="${k}" data-k="tab:${k}" aria-pressed="${st.tab === k}">${k === 'enh' ? '<span class="trd-tab-st" aria-hidden="true">★</span>' : ''}<span>${esc(t)}</span> <span class="trd-tab-n">${fmt(v.items[k].length)}</span></button>`).join('');
   const hint = st.tab === 'enh'
-    ? '강화한 카드는 한 장씩 따로 팔아요. 별도 카드와 함께 넘어가고, 올리면 내 그 카드는 ★0이 돼요.'
-    : '일반 사본을 팔면 내 별은 그대로예요. 사는 사람은 별 없는 사본을 받아요.';
+    ? '강화 카드는 한 장씩 판매 · 별도 함께 넘어가고 내 카드는 ★0'
+    : '일반 사본 판매 · 내 별은 유지, 사는 사람은 별 없는 사본';
   const posBtns = [['', '전체'], ...POSITIONS.map((p) => [p, p])]
     .map(([val, t]) => `<button type="button" data-act="pos" data-pos="${val}" aria-pressed="${f.pos === val}"${val ? ` aria-label="${esc(`${val} ${POS_NAME[val]}`)}"` : ''}>${esc(t)}</button>`).join('');
   const tierOpts = TIERS.slice().reverse()
@@ -1727,7 +1727,7 @@ function summaryText(app, st) {
   return `${left} → ${priceOk(st.price, r) ? fmt(st.price) : '…'} 코인에 팔기${r.card && st.price === r.min ? ' (하한선)' : ''}`;
 }
 
-const READY = '사는 동료가 요구 금액을 내면 카드가 넘어가고, 코인이 들어와요.';
+const READY = '팔리면 카드가 넘어가고 코인 입금';
 
 /**
  * 자동 판매 (the user's "카드 자동 판매 되는데 ...", 2026-12-20): the game buys the picked item at once for

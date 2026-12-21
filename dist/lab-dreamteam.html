@@ -9153,7 +9153,7 @@ function renderError(root, err) {
       '<div class="wrap"><div class="panel view-error" role="alert">' +
       '<p class="view-error-en">/// ERROR</p>' +
       '<h2>화면을 그리다 문제가 생겼어요</h2>' +
-      '<p class="muted">진행 상황은 그대로 저장되어 있어요. 로비로 돌아가 다시 시도해 주세요.</p>' +
+      '<p class="muted">진행 상황은 저장돼 있어요. 로비에서 다시 시도하세요.</p>' +
       '<button type="button" class="btn btn-primary" data-act="home">로비로</button>' +
       '</div></div>';
     root.onclick = (e) => {
@@ -9315,10 +9315,10 @@ function settingsHTML() {
   // "이거 3개는 없애"). logic.exportCode / importCode and newSave stay: only the controls are gone.
   const note =
     key === 'cloud'
-      ? '로그인한 계정에 저장돼요. 다른 기기에서도 이어서 할 수 있어요.'
+      ? '계정에 저장 · 다른 기기에서도 이어서 가능'
       : key === 'local'
         ? '이 브라우저에만 저장돼요.'
-        : '지금은 저장할 수 없어요. 창을 닫으면 진행 상황이 사라질 수 있어요.';
+        : '저장 불가 · 창을 닫으면 진행 상황이 사라질 수 있음';
   return `<div class="set">
   <div class="set-group">
     <label class="switch"><input type="checkbox" id="set-sound"${sound ? ' checked' : ''}><span>소리<small>버튼, 스핀, 골 효과음</small></span></label>
@@ -9331,7 +9331,7 @@ function settingsHTML() {
       <button type="button" class="btn btn-ghost btn-sm" id="set-song-next">다음 곡</button>
       <button type="button" class="btn btn-ghost btn-sm" id="set-song-refresh">노래 목록 새로 고침</button>
     </div>
-    <p class="set-note">게임 폴더의 music 폴더에 노래 파일을 여러 개 넣으면 섞여서 차례로 나와요.</p>
+    <p class="set-note">music 폴더에 노래 파일을 넣으면 섞어서 재생</p>
   </div>
   <div class="set-group">
     <div class="set-row"><span class="set-k">게임 방법</span><button type="button" class="btn btn-ghost btn-sm" id="set-tutorial">튜토리얼 다시 보기</button></div>
@@ -11211,7 +11211,7 @@ function bestXICandidates(save, slotIndex) {
  */
 function replaceBestXI(save, slotIndex, cardId) {
   const v = bestXIView(save);
-  if (!v) return { ok: false, reason: '아직 베스트 VII가 없어요. 드래프트를 먼저 완성해 주세요.' };
+  if (!v) return { ok: false, reason: '베스트 VII 없음 · 드래프트를 먼저 완성하세요' };
   const i = Number(slotIndex);
   if (!Number.isInteger(i) || i < 0 || i > 6) return { ok: false, reason: '없는 자리예요' };
   const c = cardOf(cardId);
@@ -11286,7 +11286,7 @@ function bestXISwapList(save, slotIndex) {
  */
 function swapBestXI(save, slotIndex, cardId) {
   const v = bestXIView(save);
-  if (!v) return { ok: false, reason: '아직 베스트 VII가 없어요. 드래프트를 먼저 완성해 주세요.' };
+  if (!v) return { ok: false, reason: '베스트 VII 없음 · 드래프트를 먼저 완성하세요' };
   const i = Number(slotIndex);
   if (!Number.isInteger(i) || i < 0 || i > 6) return { ok: false, reason: '없는 자리예요' };
   const c = cardOf(cardId);
@@ -11327,7 +11327,7 @@ function resetBestXIAuto(save) {
 // better draft (offerBestXI) is unchanged. Choosing the formation it has already changes nothing.
 
 const BX_MSG = {
-  none: '아직 베스트 VII가 없어요. 드래프트를 먼저 완성해 주세요.',
+  none: '베스트 VII 없음 · 드래프트를 먼저 완성하세요',
   formation: '없는 포메이션이에요',
   missing: (pos) => `도감에 ${POS_NAME[pos] || pos} 카드가 없어요`,
 };
@@ -11379,7 +11379,7 @@ function rebuildBestXI(save, v, formation) {
  * What the 베스트 VII would be in another formation, without changing anything (the preview the player
  * confirms): { ok: true, formation, slots, stats, reason: '' } (stats = bestXIStats: 강화 included, no 99
  * cap; the formation it has already: its lineup as it is) | { ok: false, formation, slots: null, stats: null,
- * reason } - '아직 베스트 VII가 없어요. 드래프트를 먼저 완성해 주세요.' · '없는 포메이션이에요' (formation null) ·
+ * reason } - '베스트 VII 없음 · 드래프트를 먼저 완성하세요' · '없는 포메이션이에요' (formation null) ·
  * '도감에 <포지션> 카드가 없어요'.
  */
 function bestXIFormationPreview(save, formationId) {
@@ -12151,8 +12151,8 @@ function packItem(grade) {
   const top = TIERS[Math.min(grade - 1, TIERS.length - 1)];
   const floor = TIERS[Math.max(0, grade - 2)];
   const desc = grade === 1
-    ? '카드 3장. 등급은 무작위이고, 높은 등급일수록 드물어요.'
-    : `카드 3장 중 1장은 ${top.name}${grade === TIERS.length ? '' : ' 이상'} 확정, 나머지 2장도 ${floor.name} 이상이에요.`;
+    ? '카드 3장 · 등급 무작위'
+    : `카드 3장 중 1장은 ${top.name}${grade === TIERS.length ? '' : ' 이상'} 확정, 나머지 2장도 ${floor.name} 이상`;
   // Named after the grade it guarantees (the user's naming: 루키 팩 … 레전드 팩).
   return { id: `pack${grade}`, name: `${top.name} 팩`, desc, price: PACK_PRICES[grade - 1], icon: 'pack', pack: grade };
 }
@@ -12160,10 +12160,10 @@ function packItem(grade) {
 // MOM 티켓 1,500 coins (DEC-0014, 2026-12-18; it was 400): a ticket's 레전드 copy cost 410-547 coins, 18-24
 // times less than a 레전드 팩's - the hidden shortcut to the peak (docs/05-balance/peak-and-fun.md).
 const SHOP_ITEMS = [
-  { id: 'reroll1', name: '리롤 티켓', desc: '나온 카드 4장을 한 번 더 뽑아요. 리롤 티켓 1장.', price: 150, icon: 'ticket' },
-  { id: 'reroll5', name: '리롤 티켓 5장', desc: '리롤 티켓 5장 묶음. 1장씩 사는 것보다 저렴해요.', price: 600, icon: 'ticket' },
-  { id: 'charm', name: '행운 부적', desc: '부적 3개. 드래프트를 시작할 때 1개씩 쓰고, 강한 스쿼드가 더 자주 나와요.', price: 450, icon: 'charm' },
-  { id: 'mom', name: 'MOM 티켓', desc: 'MOM이 나온 경기 스쿼드에서 한 번 스핀해요. MOM 카드가 꼭 포함돼요.', price: 1500, icon: 'mom' },
+  { id: 'reroll1', name: '리롤 티켓', desc: '카드 4장 다시 뽑기 · 리롤 티켓 1장', price: 150, icon: 'ticket' },
+  { id: 'reroll5', name: '리롤 티켓 5장', desc: '리롤 티켓 5장 묶음 · 낱장보다 저렴', price: 600, icon: 'ticket' },
+  { id: 'charm', name: '행운 부적', desc: '부적 3개 · 드래프트마다 1개 사용, 강한 스쿼드 확률 상승', price: 450, icon: 'charm' },
+  { id: 'mom', name: 'MOM 티켓', desc: 'MOM 경기 스쿼드에서 스핀 1회 · MOM 카드 확정', price: 1500, icon: 'mom' },
   packItem(1), packItem(2), packItem(3), packItem(4), packItem(5),
 ];
 
@@ -24439,7 +24439,7 @@ __def("./version.js", function () {
 'use strict';
 // version.js - written by tools/stamp-version.mjs; do not edit by hand. The version of the files in game/
 // (update.js compares it with version.json on the server).
-const VERSION = 'd67a44ee9659';
+const VERSION = '57363abd36bb';
 
 return { VERSION };
 });
@@ -25860,7 +25860,7 @@ const ic = (name, size = 20) => icon(name, { size });
 // 마이크 (2026-12-21): the two small pictures of the voice buttons, drawn here
 const MIC_SVG = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor" fill-opacity=".25"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3M8.5 21h7"/><path class="lv-voff" d="M4 4l16 16"/></svg>';
 const SPK_SVG = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 9.5h3.2L12 5.5v13l-4.8-4H4z" fill="currentColor" fill-opacity=".25"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.6 7.6 0 0 1 0 11"/><path class="lv-voff" d="M4 4l16 16"/></svg>';
-const MIC_WHY = { denied: '브라우저에서 마이크 사용을 허용해 주세요', blocked: '이 페이지 안에서는 마이크가 막혀 있어요. GitHub 주소로 열어 주세요', nomic: '마이크를 찾지 못했어요', none: '이 연결에서는 마이크를 쓸 수 없어요', error: '마이크를 켜지 못했어요' };
+const MIC_WHY = { denied: '브라우저에서 마이크 사용을 허용해 주세요', blocked: '이 페이지에서는 마이크 사용 불가 · GitHub 주소로 여세요', nomic: '마이크를 찾지 못했어요', none: '이 연결에서는 마이크를 쓸 수 없어요', error: '마이크를 켜지 못했어요' };
 const KITS = ['#ffffff', '#ff5a36'];
 const VIEW = { x: -5, y: -3, w: 115, h: 74 };
 const SPRITE = 0.85;                // the highlight's player drawing, at this size on the whole pitch
@@ -25889,15 +25889,15 @@ const FAIL_TEXT = {
  * (live-net.js linkWhy and the call's `why`; 2026-12-20, "상대와 연결하는 중이에요 뜨고 연결 안되는 문제").
  */
 const WHY = {
-  nortc: ['A1', '이 기기의 앱이나 브라우저에서는 실시간 연결을 만들 수 없어요. 크롬 같은 브라우저에서 게임을 열어 다시 해 주세요.'],
-  rtc: ['A1', '이 기기의 앱이나 브라우저에서는 실시간 연결을 만들 수 없어요. 크롬 같은 브라우저에서 게임을 열어 다시 해 주세요.'],
-  nocand: ['A1', '이 기기의 앱이나 브라우저에서는 실시간 연결을 만들 수 없어요. 크롬 같은 브라우저에서 게임을 열어 다시 해 주세요.'],
-  peer: ['A2', '상대 기기에서 실시간 연결을 만들지 못했어요. 상대가 크롬 같은 브라우저에서 게임을 열면 될 수 있어요.'],
-  peercand: ['A2', '상대 기기에서 실시간 연결을 만들지 못했어요. 상대가 크롬 같은 브라우저에서 게임을 열면 될 수 있어요.'],
-  nostun: ['N1', '한쪽 네트워크가 연결에 필요한 서버를 막고 있어요. 두 사람이 같은 와이파이를 쓰면 될 수 있어요.'],
-  noroute: ['N2', '두 네트워크 사이에 직접 이을 길이 없어요. 학교나 회사 와이파이, 모바일 데이터에서 자주 그래요. 두 사람이 같은 와이파이를 쓰면 될 수 있어요.'],
-  store: ['S1', '연결 신호를 보내지 못했어요. 잠시 뒤에 다시 해 주세요.'],
-  silent: ['S2', '상대 쪽에서 연결 신호가 오지 않았어요. 다시 신청해 주세요.'],
+  nortc: ['A1', '이 앱·브라우저는 실시간 연결 불가 · 크롬 같은 브라우저에서 다시 시도'],
+  rtc: ['A1', '이 앱·브라우저는 실시간 연결 불가 · 크롬 같은 브라우저에서 다시 시도'],
+  nocand: ['A1', '이 앱·브라우저는 실시간 연결 불가 · 크롬 같은 브라우저에서 다시 시도'],
+  peer: ['A2', '상대 기기에서 연결 실패 · 상대가 크롬 같은 브라우저로 열면 될 수 있음'],
+  peercand: ['A2', '상대 기기에서 연결 실패 · 상대가 크롬 같은 브라우저로 열면 될 수 있음'],
+  nostun: ['N1', '한쪽 네트워크가 연결 서버를 차단 · 같은 와이파이면 될 수 있음'],
+  noroute: ['N2', '두 네트워크를 직접 이을 수 없음 (학교·회사 와이파이, 모바일 데이터에서 흔함) · 같은 와이파이면 될 수 있음'],
+  store: ['S1', '연결 신호 전송 실패 · 잠시 뒤 다시'],
+  silent: ['S2', '상대의 연결 신호 없음 · 다시 신청'],
 };
 function linkFailText(why) {
   const w = WHY[why] || WHY.noroute;
@@ -25912,7 +25912,7 @@ function startLive(app) {
   try {
     if (G.forfeitLiveDuel(app.save, app.now()).ok) {
       app.commit();
-      app.toast('지난 온라인 대전을 중간에 나가서 패배로 기록됐어요', { kind: 'bad' });
+      app.toast('지난 온라인 대전을 중간에 나가서 패배 처리', { kind: 'bad' });
     }
   } catch (err) { console.error('[live] forfeit', err); }
   calls = createCalls({ send: (to, body) => sendDuelLine(to, body) });
@@ -25928,8 +25928,8 @@ async function incoming(app, inv) {
   if (hidden || app.viewId === 'live' || !mine.ok) { inv.decline('busy'); return; }
   const name = inv.name || '플레이어';
   const text = friendly
-    ? `친구와 두 사람이 선수를 직접 조작하는 실시간 경기예요. 내 베스트 VII(경기력 ${fmt(mine.team.power)})로 뛰어요. 상대 경기력 ${fmt(inv.pw)}. 친선 경기라서 코인과 트로피는 걸지 않아요.`
-    : `두 사람이 선수를 직접 조작하는 실시간 경기예요. 내 베스트 VII(경기력 ${fmt(mine.team.power)})로 뛰어요. 상대 경기력 ${fmt(inv.pw)}. 이기면 코인 ${fmt(mine.offer.coins)}과 트로피 ${fmt(mine.offer.trophies)}, 지면 트로피 ${fmt(mine.offer.lose)}을 잃어요. 경기 중에 나가면 패배예요.`;
+    ? `친구와 직접 조작하는 실시간 경기 · 내 베스트 VII (경기력 ${fmt(mine.team.power)}) vs 상대 경기력 ${fmt(inv.pw)}. 코인과 트로피 변동 없음`
+    : `직접 조작하는 실시간 경기 · 내 베스트 VII (경기력 ${fmt(mine.team.power)}) vs 상대 경기력 ${fmt(inv.pw)}. 이기면 코인 ${fmt(mine.offer.coins)}과 트로피 ${fmt(mine.offer.trophies)}, 지면 트로피 ${fmt(mine.offer.lose)} 손실. 중간에 나가면 패배.`;
   const dlg = app.dialog({
     title: friendly ? `${name} 님의 친선 경기 신청` : `${name} 님의 온라인 대전 신청`,
     body: `<p class="dlg-text">${esc(text)}</p>`,
@@ -26232,7 +26232,7 @@ class LiveScreen {
     this.micOn = true;
     try { this.session.mic(true); } catch (err) { /* gone */ }
     this.drawVoice();
-    this.app.toast('마이크를 켰어요. 다시 누르면 꺼져요', { kind: 'good' });
+    this.app.toast('마이크 켜짐 · 다시 누르면 꺼짐', { kind: 'good' });
   }
 
   toggleSpk() {
@@ -26773,7 +26773,7 @@ class LiveScreen {
 
   async quit() {
     if (this.ended) return;
-    const ok = this.practice || !this.started || await this.app.confirm({ title: '경기를 나갈까요?', text: this.friendly ? '친선 경기라서 기록은 남지 않아요. 친구의 경기도 함께 끝나요.' : '지금 나가면 이 경기는 패배로 기록돼요.', ok: '나가기', cancel: '계속하기', danger: true });
+    const ok = this.practice || !this.started || await this.app.confirm({ title: '경기를 나갈까요?', text: this.friendly ? '친선 경기 · 기록 없음. 친구의 경기도 함께 종료' : '지금 나가면 패배로 기록', ok: '나가기', cancel: '계속하기', danger: true });
     if (!ok || this.ended) return;
     this.session.leave();
   }
@@ -26791,7 +26791,7 @@ class LiveScreen {
       const mine = r.score[0], theirs = r.score[1];
       const word = mine > theirs ? '승리' : mine < theirs ? '패배' : '무승부';
       const box = this.$('#lv-end'), text = this.$('#lv-end-text');
-      if (text) text.textContent = `연습 종료 · ${mine} : ${theirs} ${word}. 연습이라 보상과 기록은 없어요.`;
+      if (text) text.textContent = `연습 종료 · ${mine} : ${theirs} ${word} · 보상과 기록 없음`;
       if (box) box.hidden = false;
       const pad = this.$('#lv-pad'), help = this.$('#lv-help');
       if (pad) pad.hidden = true;
@@ -26804,17 +26804,17 @@ class LiveScreen {
     if (this.friendly) {
       // a 친선 경기 changes nothing either: the score stays on the screen, with the way back to the friends
       if (!r.started || !this.started || r.reason === 'quit') {
-        if (r.reason === 'version') app.toast('두 기기의 게임 버전이 달라요. 두 기기 모두 새로 고침한 뒤 다시 해 주세요', { kind: 'bad' });
-        else if (r.reason !== 'quit') app.toast('경기를 시작하지 못했어요. 친구와 연결이 끊겼어요', { kind: 'bad' });
+        if (r.reason === 'version') app.toast('게임 버전이 달라요 · 두 기기 모두 새로 고침 후 다시', { kind: 'bad' });
+        else if (r.reason !== 'quit') app.toast('시작 실패 · 친구와 연결 끊김', { kind: 'bad' });
         this.later(() => { if (this.root.isConnected) app.go('friends'); }, r.reason === 'quit' ? 0 : 50);
         return;
       }
       const sc = r.score || [0, 0];
       const mine = sc[this.me], theirs = sc[1 - this.me];
       const word = mine > theirs ? '승리' : mine < theirs ? '패배' : '무승부';
-      const why = r.reason === 'left' ? ' 친구가 경기를 나갔어요.' : r.reason === 'lost' ? ' 연결이 끊겨서 그때 점수로 끝났어요.' : '';
+      const why = r.reason === 'left' ? ' 친구가 경기를 나갔어요.' : r.reason === 'lost' ? ' 연결이 끊겨 그때 점수로 종료.' : '';
       const box = this.$('#lv-end'), text = this.$('#lv-end-text');
-      if (text) text.textContent = `친선 경기 종료 · ${mine} : ${theirs} ${word}.${why} 친선 경기라서 코인과 트로피는 그대로예요.`;
+      if (text) text.textContent = `친선 경기 종료 · ${mine} : ${theirs} ${word}.${why} 코인과 트로피 변동 없음`;
       if (box) box.hidden = false;
       const pad = this.$('#lv-pad'), help = this.$('#lv-help');
       if (pad) pad.hidden = true;
@@ -26825,15 +26825,15 @@ class LiveScreen {
       return;
     }
     if (!r.started || !this.started) {
-      if (r.reason === 'version') app.toast('두 기기의 게임 버전이 달라요. 두 기기 모두 새로 고침한 뒤 다시 해 주세요', { kind: 'bad' });
-      else if (r.reason !== 'quit') app.toast('경기를 시작하지 못했어요. 상대와 연결이 끊겼어요', { kind: 'bad' });
+      if (r.reason === 'version') app.toast('게임 버전이 달라요 · 두 기기 모두 새로 고침 후 다시', { kind: 'bad' });
+      else if (r.reason !== 'quit') app.toast('시작 실패 · 상대와 연결 끊김', { kind: 'bad' });
       this.later(() => { if (this.root.isConnected) app.go('stadium', { tab: 'online' }); }, 50);
       return;
     }
     const forfeit = r.reason === 'left' ? 'win' : r.reason === 'quit' ? 'loss' : '';
     const res = this.settle(r, forfeit);
-    if (r.reason === 'left') app.toast('상대가 경기를 나가서 승리로 기록됐어요', { kind: 'good', icon: 'check' });
-    else if (r.reason === 'lost') app.toast('연결이 끊겨서 그때 점수로 경기가 끝났어요', { kind: 'info', icon: 'info' });
+    if (r.reason === 'left') app.toast('상대가 나가서 승리', { kind: 'good', icon: 'check' });
+    else if (r.reason === 'lost') app.toast('연결이 끊겨 그때 점수로 종료', { kind: 'info', icon: 'info' });
     const banner = this.$('#lv-banner');
     if (banner) { banner.hidden = false; banner.textContent = '경기 종료'; banner.dataset.kind = 'over'; }
     this.later(() => { if (this.root.isConnected) app.go('stadium', { tab: 'online', shown: res && res.ok ? res : null }); }, r.reason === 'full' ? 1600 : 400);
@@ -26874,7 +26874,7 @@ class LiveScreen {
         const head = this.snaps.length ? this.snaps[this.snaps.length - 1].s : null;
         this.settle({ teams: this.teams, score: head ? head.sc : [0, 0], goals: head ? head.g : [] }, 'loss');
         try { this.app.commit(); } catch (err) { console.error('[live] commit', err); }
-        this.app.toast('경기를 나가서 패배로 기록됐어요', { kind: 'bad' });
+        this.app.toast('경기를 나가서 패배', { kind: 'bad' });
       }
     }
   }
@@ -26892,7 +26892,7 @@ const liveView = {
     if (!ok) {
       // nothing to play (a reload, a link that closed on the way): back to the 온라인 대전 tab
       try { if (params && params.link) params.link.close(); } catch (err) { /* gone */ }
-      root.innerHTML = '<div class="wrap lv"><p class="lv-help">경기를 열 수 없어요. 온라인 대전으로 돌아가요.</p></div>';
+      root.innerHTML = '<div class="wrap lv"><p class="lv-help">경기를 열 수 없어 온라인 대전으로 이동</p></div>';
       setTimeout(() => { if (root.isConnected) app.go('stadium', { tab: 'online' }); }, 0);
       return;
     }
@@ -30137,22 +30137,22 @@ function intoButton(html, inner) {
  * buttons, one at a time, a new one every DRAFT_TIP_MS and at a press. Each says something the game really does.
  */
 const DRAFT_TIPS = Object.freeze([
-  '카드를 누르면 가장 좋은 자리에 바로 들어가요.',
-  '같은 연구실 선수끼리 이어지게 놓으면 케미가 올라가요.',
-  '리롤은 드래프트마다 한 번 무료예요. 마음에 드는 카드가 없을 때 써 보세요.',
-  '카드 아래 숫자는 그 카드를 놓았을 때 바뀌는 평균과 케미예요.',
-  '평균 OVR과 케미가 높을수록 드래프트 보상 코인이 많아져요.',
-  '도감에 없던 새 카드를 고르면 코인 보너스를 받아요.',
-  '드래프트가 끝나면 보너스 페널티킥을 찰 수 있어요. 골이면 코인 2배, 실패하면 절반이에요.',
-  '같은 카드가 여러 장 모이면 도감에서 강화에 쓸 수 있어요. 강화는 별 다섯 개까지예요.',
-  '강화한 별의 능력치는 베스트 VII에서 적용돼요.',
-  '가장 강한 팀은 베스트 VII로 저장되고, 온라인 대전과 친선 경기는 베스트 VII로 나가요.',
-  '드래프트를 마치면 그 팀으로 경기장 리그에 출전할 수 있어요.',
-  '경기에서 이기면 승리 팩을 받아요. 등급이 높은 팩일수록 여는 데 오래 걸려요.',
-  '카드의 작은 로고는 플레이스타일이에요. 직접 조작하는 경기에서 효과가 나와요.',
-  '확률표에서 등급별로 카드가 나올 확률을 볼 수 있어요.',
-  '로비로 나가도 진행 중인 드래프트는 그대로 남아 있어요.',
-  '남는 카드는 거래소에서 코인으로 팔 수 있어요.',
+  '카드를 누르면 가장 좋은 자리로 자동 배치',
+  '같은 연구실 선수를 이어 놓으면 케미 상승',
+  '리롤은 드래프트마다 1회 무료',
+  '카드 아래 숫자 = 놓았을 때 바뀌는 평균과 케미',
+  '평균 OVR과 케미가 높을수록 보상 코인 증가',
+  '도감에 없던 새 카드를 고르면 코인 보너스',
+  '드래프트 후 보너스 페널티킥 · 골이면 코인 2배, 실패하면 절반',
+  '같은 카드를 여러 장 모으면 도감에서 강화 (별 5개까지)',
+  '강화한 능력치는 베스트 VII에 적용',
+  '가장 강한 팀이 베스트 VII · 온라인 대전과 친선 경기에 출전',
+  '드래프트한 팀으로 경기장 리그 출전',
+  '이기면 승리 팩 획득 · 높은 등급일수록 여는 데 오래 걸림',
+  '카드의 작은 로고 = 플레이스타일 · 직접 조작 경기에서 발동',
+  '확률표에서 등급별 확률 확인',
+  '로비로 나가도 진행 중인 드래프트는 유지',
+  '남는 카드는 거래소에서 판매',
 ]);
 /** 7 s at first; 3 s at the user's "7초보다 훨씬 짧게", 4 s at "TIP 시간 조금만 더 길게" (both 2026-12-21). */
 const DRAFT_TIP_MS = 4000;
@@ -30349,8 +30349,8 @@ class DraftScreen {
         <div class="dr-pcol"><div class="dr-pbox" id="dr-pitch">${C.pitchHTML(fid, emptySlots(), { db: this.app.db })}</div></div>
         <section class="dr-panel" id="dr-panel" aria-label="드래프트 시작">
           <div class="dr-empty">
-            <p class="dr-empty-t">포메이션을 고르면 드래프트가 시작돼요.</p>
-            <p class="dr-empty-s">7라운드 동안 스핀으로 나온 카드 4장 중 1장씩 골라 7인 드림팀을 채워요.</p>
+            <p class="dr-empty-t">포메이션을 고르면 시작</p>
+            <p class="dr-empty-s">7라운드 · 스핀으로 나온 4장 중 1장씩 골라 7인 팀 완성</p>
             <button type="button" class="btn btn-primary btn-lg btn-block" data-act="formation">${ic('play', 22)}<span>포메이션 고르기</span></button>
             <button type="button" class="btn btn-ghost btn-block" data-act="home">${ic('home', 20)}<span>로비로</span></button>
           </div>
@@ -30937,7 +30937,7 @@ class DraftScreen {
     if (this.busy === 'place') { el.innerHTML = ''; return; }
     if (this.sel) {
       const c = this.card(this.sel);
-      el.innerHTML = `<span>${esc(c ? `${c.name} (${c.pos} ${c.ovr})` : '')} — 빛나는 자리를 누르면 놓여요. 자리마다 오르는 케미가 적혀 있어요. 같은 스쿼드·연구실 선수 옆이면 케미가 올라요.</span>`;
+      el.innerHTML = `<span>${esc(c ? `${c.name} (${c.pos} ${c.ovr})` : '')} — 빛나는 자리를 누르세요. 숫자는 오르는 케미</span>`;
       return;
     }
     if (cur.roll) {
@@ -30946,8 +30946,8 @@ class DraftScreen {
       const where = sq && lab ? `${lab.short} ${sq.label}${sq.resultText ? ' ' + sq.resultText : ''} · ` : '';
       const anyDis = (cur.roll.cards || []).some((id) => !L.openSlotsFor(this.app.save, id).length);
       const last = filledCount(cur.slots) === SLOT_COUNT - 1;
-      const how = last ? ' 카드에 적힌 평점은 그 카드를 놓고 마쳤을 때의 팀 평점이에요.' : ' 카드 아래 숫자는 놓았을 때 바뀌는 평균과 케미예요.';
-      el.innerHTML = `<span>${esc(where)}카드를 누르면 가장 좋은 자리에 바로 들어가요.${how}${anyDis ? ' 자리 없는 카드는 고를 수 없어요.' : ''}</span>`;
+      const how = last ? ' 카드의 평점 = 그 카드로 마쳤을 때의 팀 평점.' : ' 카드 아래 숫자 = 놓았을 때의 평균과 케미.';
+      el.innerHTML = `<span>${esc(where)}카드를 누르면 가장 좋은 자리로 자동 배치${how}${anyDis ? ' 자리 없는 카드는 선택 불가.' : ''}</span>`;
       return;
     }
     // before a spin the hint line stays empty (the user's "이거 삭제" on that line, 2026-12-20): the 스핀 button says it
@@ -30990,7 +30990,7 @@ class DraftScreen {
     if (this.busy) return;
     const save = this.app.save;
     if (!save.current || !save.current.roll) return;
-    if (!L.canReroll(save)) { this.sfx('error'); this.flashHint('리롤할 수 있는 횟수가 없어요. 상점에서 리롤 티켓을 살 수 있어요.'); return; }
+    if (!L.canReroll(save)) { this.sfx('error'); this.flashHint('리롤 횟수 없음 · 상점에서 리롤 티켓 구매'); return; }
     const roll = L.reroll(save);
     if (!roll) { this.sfx('error'); return; }
     this.app.commit();
@@ -31079,7 +31079,7 @@ class DraftScreen {
     const id = (cur.roll.cards || [])[i];
     if (!id) return;
     const open = L.openSlotsFor(this.app.save, id);
-    if (!open.length) { this.sfx('error'); this.flashHint('이 카드는 놓을 자리가 없어요. 다른 카드를 골라 주세요.'); return; }
+    if (!open.length) { this.sfx('error'); this.flashHint('놓을 자리가 없는 카드예요'); return; }
     // One press places the card (the user's request of 2026-12-20: "그냥 자동으로 넣게 해 누르면", every
     // position): with several open slots it goes to the best one - the highest team rating, then the
     // highest chemistry, then the first (pickImpact). No slot is chosen by hand any more.
@@ -31251,7 +31251,7 @@ class DraftScreen {
     const ok = await this.app.confirm({
       title: '드래프트를 포기할까요?',
       // logic.abandonDraft refunds nothing: the coins already paid for spins (current.spinSpent) stay spent
-      text: '지금까지 고른 카드는 도감에 그대로 남지만, 이 팀은 기록되지 않고 코인 보상도 받지 않아요. 스핀에 쓴 코인과 이미 쓴 행운 부적·티켓은 돌아오지 않아요.',
+      text: '고른 카드는 도감에 남지만 이 팀은 기록도 보상도 없어요. 쓴 코인과 부적·티켓은 돌아오지 않아요.',
       ok: '포기하기',
       cancel: '계속하기',
       danger: true,
@@ -31367,7 +31367,7 @@ class DraftScreen {
         const cd = this.card(id);
         return cd ? `<div class="dr-nc">${C.cardHTML(cd, { size: 'xs', button: true, state: 'new' })}</div>` : '';
       }).join('')}</div>`
-      : '<p class="dr-none">이번에는 새 카드가 없어요. 고른 카드는 모두 도감에 한 장씩 더 쌓였어요.</p>';
+      : '<p class="dr-none">새 카드 없음 · 고른 카드는 도감에 한 장씩 추가</p>';
 
     el.innerHTML = `
       ${this.bestXINoticeHTML(res)}
@@ -31682,12 +31682,12 @@ function openFormationPicker(app) {
   const body = document.createElement('div');
   body.className = 'dr-fpick';
   body.innerHTML = `
-    <p class="dr-fpick-lead">7명이 설 자리를 골라요. 선으로 이어진 자리에 같은 스쿼드나 같은 연구실 선수를 놓으면 케미가 올라가요.</p>
+    <p class="dr-fpick-lead">7명이 설 자리 고르기 · 선으로 이어진 자리에 같은 스쿼드·연구실 선수를 놓으면 케미 상승</p>
     <div class="dr-fopts" role="group" aria-label="포메이션">
       ${D.FORMATION_IDS.map((fid) => formationOptionHTML(app, fid, fid === remembered, tag)).join('')}
     </div>
     ${each > 0 ? `<p class="dr-fpick-cost">${ic('coin', 18)}<span>${esc(`스핀 1번에 ${fmt(each)}코인 · 한 판 ${fmt(each * SLOT_COUNT)}코인`)}${coinsNow < each * SLOT_COUNT ? ` <span class="dr-nowrap dr-fpick-short">(지금 코인으로는 스핀 ${fmt(Math.floor(coinsNow / each))}번)</span>` : ''}</span></p>` : ''}
-    ${charm > 0 ? `<p class="dr-fpick-note">${ic('charm', 18)}<span>행운 부적 1장이 자동으로 쓰여요 (보유 ${charm}장). 강한 스쿼드가 더 자주 나와요.</span></p>` : ''}`;
+    ${charm > 0 ? `<p class="dr-fpick-note">${ic('charm', 18)}<span>행운 부적 1장 자동 사용 (보유 ${charm}장) · 강한 스쿼드 확률 상승</span></p>` : ''}`;
   let chosen = null;
   const p = app.dialog({
     title: '포메이션 선택',
@@ -31756,8 +31756,8 @@ const ui = __req("./components.js");
 const { saveBestXIImage, warmDownloads } = __req("./share-image.js");
 const league = __req("./league.js");
 
-const FUN_LINE = '포지션과 능력치는 대회 기록(골·MOM·결과)을 바탕으로 재미로 정한 값이에요.';
-const ALBUM_HOW = '드래프트에서 뽑은 카드, 카드 팩, 오늘의 스카우트 카드가 모두 도감에 쌓이고, 강한 카드는 베스트 VII에 자동으로 들어가요.';
+const FUN_LINE = '포지션과 능력치는 대회 기록(골·MOM·결과)으로 재미 삼아 정한 값';
+const ALBUM_HOW = '드래프트, 카드 팩, 오늘의 스카우트로 얻은 카드는 모두 도감에 · 강한 카드는 베스트 VII에 자동 편성';
 const PER_PAGE = 48;
 
 // ---------------------------------------------------------------------------
@@ -32439,7 +32439,7 @@ function cardDetailHTML(app, id, o = {}) {
           ${factRow('에디션', editionHTML(app, c))}
           ${styleRow(c)}
         </dl>
-        <p class="mt-cd-how">드래프트에서 ${esc(lab ? lab.short : '')} ${esc(c.label)} 스쿼드가 나와 이 카드를 고르면 도감에 들어가요. 상점의 카드 팩에서도 나와요.</p>
+        <p class="mt-cd-how">드래프트에서 ${esc(lab ? lab.short : '')} ${esc(c.label)} 스쿼드로 획득 · 상점의 카드 팩에서도 나옴</p>
         ${pickHTML(app, c)}
       </div>
     </div>`;
@@ -32461,7 +32461,7 @@ function cardDetailHTML(app, id, o = {}) {
     });
     return `<div class="mt-cd-ed${cur ? ' is-cur' : ''}">${has ? withCopies(inner, copiesOf(app, x.id)) : inner}</div>`;
   }).join('');
-  const copyNote = copies >= 2 ? '같은 카드 사본 포함 · 강하면 베스트 VII에 자동으로 들어가요' : '강하면 베스트 VII에 자동으로 들어가요';
+  const copyNote = copies >= 2 ? '같은 카드 사본 포함 · 강하면 베스트 VII에 자동 편성' : '강하면 베스트 VII에 자동 편성';
   // a card that just came in through 카드 선택권 wears NEW in its detail (o.fresh)
   const fresh = !!o.fresh;
 
@@ -32572,7 +32572,7 @@ function pickHTML(app, c) {
   const owned = logic.has(app.save, c.id);
   return `<section class="mt-pick" aria-label="카드 선택권">
     <button type="button" class="btn btn-primary btn-block mt-pick-go" id="pick-go" data-act="use-pick">${ico('pick', 20)}<span>카드 선택권으로 받기 (${fmt(n)}장 보유)</span></button>
-    <p class="mt-pick-note">선택권 1장으로 이 카드를 ${owned ? '한 장 더' : '바로'} 받아요. 레전드도 받을 수 있어요.</p>
+    <p class="mt-pick-note">선택권 1장으로 이 카드를 ${owned ? '한 장 더' : '바로'} 획득 · 레전드도 가능</p>
   </section>`;
 }
 
@@ -32644,7 +32644,7 @@ function sellPanelHTML(app, c) {
   return `<section class="mt-sell" aria-labelledby="mt-sell-h" tabindex="-1">
     <p class="mt-mini-head"><span id="mt-sell-h">거래소에 팔기</span><b>SELL</b></p>
     <div class="mt-sell-items">${items.join('')}</div>
-    <p class="mt-sell-line">요구 금액은 거래소에서 정해요. 다른 사람이 그 값에 사면 코인이 들어와요.</p>
+    <p class="mt-sell-line">요구 금액은 거래소에서 설정 · 팔리면 코인 입금</p>
   </section>`;
 }
 
@@ -32957,10 +32957,10 @@ function shopRender(root, params, app) {
         <ul class="mt-wallet-inv">${invChip('reroll', 'ticket')}${invChip('charm', 'charm')}${invChip('mom', 'mom')}${pickChip}</ul>
       </div>
     </section>
-    <p class="mt-note">모든 아이템은 게임 코인으로만 사요. 코인은 드래프트, 미션, 출석 보상으로 모여요.</p>
+    <p class="mt-note">모든 아이템은 게임 코인으로 구매 · 코인은 드래프트, 미션, 출석으로 획득</p>
     ${packs.length ? `<section class="mt-sec mt-packs-sec" aria-labelledby="mt-packs-h">
       ${secHead('카드 팩', 'PACKS', 'mt-packs-h')}
-      <p class="mt-sub">등급이 높은 팩일수록 좋은 카드가 확정돼요. 뽑은 카드는 모두 도감에 쌓이고, 이미 있는 카드는 사본으로 한 장 더 쌓여요. <span style="white-space:nowrap">도감 <b>${fmt(logic.ownedCount(save))}</b>/${app.db.total}</span></p>
+      <p class="mt-sub">높은 등급 팩일수록 좋은 카드 확정 · 뽑은 카드는 모두 도감에, 있는 카드는 사본으로 추가. <span style="white-space:nowrap">도감 <b>${fmt(logic.ownedCount(save))}</b>/${app.db.total}</span></p>
       <ul class="mt-packs">${packs.map((it) => packHTML(app, it)).join('')}</ul>
     </section>` : ''}
     <div class="mt-shop-cols">
@@ -32971,7 +32971,7 @@ function shopRender(root, params, app) {
       <section class="mt-sec mt-feat-sec" aria-labelledby="mt-feat-h">
         ${secHead('오늘의 스카우트', "TODAY'S SCOUT", 'mt-feat-h')}
         <p class="mt-sub"><span class="mt-slant mt-slant-sm"><span>OVR 85+</span><i>/</i><span>3명</span><i>/</i><span>매일 교체</span></span> <span class="mt-dim">새 선수까지 ${esc(untilMidnight(app.now()))}</span></p>
-        <p class="mt-note">데려온 카드는 도감에 한 장 쌓여요. 이미 있는 선수도 사본으로 더 모을 수 있고, 한 선수는 하루에 한 번 데려올 수 있어요.</p>
+        <p class="mt-note">데려온 카드는 도감에 추가 · 있는 선수도 사본으로 가능 · 선수마다 하루 한 번</p>
         <div class="mt-feat">${feats.map((f) => featHTML(app, f)).join('')}</div>
       </section>
     </div>`);
@@ -33057,8 +33057,8 @@ async function buyFeat(app, cardId, redraw) {
     en: "TODAY'S SCOUT",
     items: [{ id: cardId, isNew, copies, note: isNew ? '새 카드 · 도감에 들어갔어요' : `도감 ×${fmt(copies)} · 한 장 더` }],
     summary: isNew
-      ? `${c.name} 카드를 영입했어요. 강하면 베스트 VII에 자동으로 들어가요.`
-      : `${c.name} 카드를 영입했어요. 도감에 한 장 더 쌓였어요 (${fmt(copies)}장).`,
+      ? `${c.name} 카드 영입!`
+      : `${c.name} 카드 영입 · 도감에 한 장 추가 (${fmt(copies)}장).`,
     actions: [{ label: '확인', kind: 'primary', value: 'ok' }],
   });
 }
@@ -33150,9 +33150,9 @@ function packReveal(app, res, itemId) {
   const dups = pack.filter((p) => !p.isNew).length;
   const fresh = pack.length - dups;
   let summary;
-  if (!dups) summary = `새 카드 ${fresh}장이 모두 도감에 들어갔어요.`;
-  else if (!fresh) summary = `${dups}장 모두 도감에 있던 카드라서 한 장씩 더 쌓였어요.`;
-  else summary = `새 카드 ${fresh}장 · ${dups}장은 도감에 한 장 더 쌓였어요.`;
+  if (!dups) summary = `새 카드 ${fresh}장 도감 등록`;
+  else if (!fresh) summary = `${dups}장 모두 보유 카드 · 한 장씩 추가`;
+  else summary = `새 카드 ${fresh}장 · ${dups}장은 사본 추가`;
   const item = (logic.SHOP_ITEMS || []).find((x) => x.id === itemId) || (logic.SHOP_ITEMS || []).find((x) => x.pack);
   const canAgain = item && num(app.save.coins) >= item.price;
   const actions = canAgain
@@ -33277,13 +33277,13 @@ function bestXIHTML(app, view, best) {
       ${bxGoalHTML(app)}
       ${lineupHTML(app, f.id, ids, true)}
       ${view.manual
-        ? `<p class="mt-bx-note is-manual">직접 고른 라인업이에요. 새 카드를 얻거나 강화해도 그대로 있어요. 선수를 누르면 다른 카드로 바꿀 수 있어요. <button type="button" class="btn btn-dark btn-sm mt-bx-auto" id="bx-auto" data-act="bx-auto">${ico('reroll', 16)}<span>자동 편성</span></button></p>`
-        : `<p class="mt-bx-note">도감 카드 <b>${fmt(owned)}장</b> 중 가장 강한 카드로 자동으로 정해져요. 같은 카드는 가진 장수만큼만 들어가고 강화 별은 그중 한 장에만 붙어요. 새 카드를 얻거나 강화하면 바로 바뀌어요. 선수를 누르면 다른 카드로 직접 바꾸거나 카드 정보와 강화를 볼 수 있어요.</p>`}
+        ? `<p class="mt-bx-note is-manual">직접 고른 라인업 · 선수를 누르면 교체 <button type="button" class="btn btn-dark btn-sm mt-bx-auto" id="bx-auto" data-act="bx-auto">${ico('reroll', 16)}<span>자동 편성</span></button></p>`
+        : `<p class="mt-bx-note">도감 카드 <b>${fmt(owned)}장</b> 중 가장 강한 카드로 자동 편성 · 선수를 누르면 교체, 카드 정보, 강화</p>`}
       <div class="mt-best-cup mt-bx-acts">
         <button type="button" class="btn btn-dark mt-cup-go" data-act="stadium">${ico('stadium', 20)}<span>경기장 리그</span></button>
         <button type="button" id="bx-save" class="btn btn-ghost mt-bx-copy" data-act="bx-save">${ico('image', 20)}<span>이미지로 저장</span></button>
       </div>
-      <p class="mt-bx-sub"><span class="mt-bx-prac">경기장에는 드래프트한 팀과 베스트 VII가 나가요. 베스트 VII로 나가면 입장료와 보상은 절반이에요</span>${bestLine}</p>
+      <p class="mt-bx-sub"><span class="mt-bx-prac">경기장 출전: 드래프트 팀 또는 베스트 VII (입장료와 보상 절반)</span>${bestLine}</p>
     </div>
     <div class="mt-best-pitch">${ui.pitchHTML(f.id, ids, { db: app.db, links: ts.links, interactive: true, enh })}</div>
   </section>`;
@@ -33469,7 +33469,7 @@ function bxfPreviewHTML(app, view, fid, p) {
     return `<div class="mt-bxf-prev is-no">
       <p class="mt-bxf-h">${esc(f.name)} 포메이션으로는 바꿀 수 없어요</p>
       <p class="mt-bxf-why" id="bxf-why">${ico('info', 18)}<span>${esc(p.reason || '도감 카드가 모자라요')}</span></p>
-      <p class="mt-note">그 포지션 카드를 드래프트, 카드 팩, 오늘의 스카우트로 모으면 도감에 쌓이고, 이 포메이션을 쓸 수 있어요.</p>
+      <p class="mt-note">그 포지션 카드를 모으면 이 포메이션 사용 가능</p>
     </div>`;
   }
   const slots = p.slots.slice(0, 7);
@@ -33515,7 +33515,7 @@ async function bxFormationDialog(app, redraw) {
   let sel = okAlts.length ? okAlts.reduce((b, fid) => (pvRating(pv[fid]) > pvRating(pv[b]) ? fid : b), okAlts[0]) : (alts[0] || view.formation);
   const node = document.createElement('div');
   node.className = 'mt-dlg mt-bxf';
-  node.innerHTML = `<p class="mt-bxf-lead">포메이션을 바꾸면 그 포메이션에서 가장 강한 도감 카드로 자동으로 채워져요. 같은 카드는 가진 장수만큼만 들어가고, 강화 별은 그중 한 장에만 붙어요.</p>
+  node.innerHTML = `<p class="mt-bxf-lead">포메이션을 바꾸면 가장 강한 도감 카드로 자동 편성</p>
     <div class="mt-bxf-opts" role="group" aria-label="포메이션">${FORMATION_IDS.filter((fid) => pv[fid]).map((fid) => bxfOptionHTML(fid, pv[fid], before, fid === sel)).join('')}</div>
     <div class="mt-bxf-body" id="bxf-prev" aria-live="polite"></div>`;
   let goBtn = null;
@@ -33604,7 +33604,7 @@ async function bestXISwap(app, slotIdx, redraw) {
       + '</div>'
     : '';
   const how = cands.length
-    ? `<p class="mt-swap-how">이 자리에 넣을 수 있는 ${esc(posName)} 카드 <b>${fmt(cands.length)}장</b> · 팀 평점이 높은 순이에요. 직접 바꾸면 자동 편성은 멈추고, 자동 편성 버튼으로 되돌릴 수 있어요</p>`
+    ? `<p class="mt-swap-how">이 자리에 넣을 수 있는 ${esc(posName)} 카드 <b>${fmt(cands.length)}장</b> · 팀 평점 높은 순. 직접 바꾸면 자동 편성은 멈춤</p>`
     : '';
   const list = cands.length
     ? `<ul class="mt-swap-list">${cands.map((c) => {
@@ -33674,7 +33674,7 @@ function emptyRecordsHTML(app) {
     <div class="mt-best-txt">
       <p class="mt-kicker">/// NO RECORD YET</p>
       <h2 class="mt-empty-title">아직 기록이 없어요</h2>
-      <p class="mt-empty-lead">첫 드래프트를 마치면 최고 팀과 평점, 케미가 이 자리에 남아요.</p>
+      <p class="mt-empty-lead">첫 드래프트를 마치면 최고 팀과 평점, 케미 기록</p>
       <button type="button" class="btn btn-dark btn-lg" data-act="draft">${ico('play', 20)}<span>${esc(cta)}</span></button>
     </div>
     <div class="mt-best-pitch is-ghost">${ui.pitchHTML('321', Array(7).fill(null), { db, compact: true })}</div>
@@ -33708,7 +33708,7 @@ function leagueRecHTML(app) {
         <span class="mt-lg-d">${e.kind === 'c' ? '' : `코인 ${e.coins > 0 ? '+' : e.coins < 0 ? '−' : ''}${fmt(Math.abs(e.coins))} · `}트로피 ${e.trophies > 0 ? '+' : e.trophies < 0 ? '−' : ''}${fmt(Math.abs(e.trophies))}</span>
       </li>`).join('')}</ol>`
     : `<div class="mt-empty mt-empty-sm"><p class="mt-empty-t">아직 경기장 경기가 없어요</p>
-      <p class="mt-empty-d">드래프트를 마친 팀으로 경기장에 출전하면 여기에 쌓여요.</p></div>`;
+      <p class="mt-empty-d">드래프트 팀으로 경기장에 출전하면 여기에 기록</p></div>`;
   return `<div class="mt-lg">
     <div class="mt-lg-top"><span aria-hidden="true">${art.leagueBadgeSVG(info.lv, { size: 56 })}</span>
       <ul class="mt-stats mt-lg-stats">${tiles.map((t) => `<li class="mt-stat"><span class="mt-stat-k">${esc(t.k)}</span><span class="mt-stat-v"><b>${t.v}</b>${t.u ? `<small>${esc(t.u)}</small>` : ''}</span></li>`).join('')}</ul>
@@ -33721,7 +33721,7 @@ function leagueRecHTML(app) {
 function histHTML(app, hist, best) {
   if (!hist.length) {
     return `<div class="mt-empty mt-empty-sm"><p class="mt-empty-t">최근 드래프트가 없어요</p>
-      <p class="mt-empty-d">드래프트를 마칠 때마다 최근 12개까지 여기에 쌓여요.</p></div>`;
+      <p class="mt-empty-d">최근 드래프트 12개까지 기록</p></div>`;
   }
   return `<ol class="mt-hist">${hist.map((h, i) => {
     const isBest = !!best && h.at === best.at && h.rating === best.rating;
@@ -33778,7 +33778,7 @@ function albumBestHTML(app) {
   const filled = slots.filter(Boolean).length;
   if (!filled) {
     return `<div class="mt-empty mt-empty-sm"><p class="mt-empty-t">도감이 비어 있어요</p>
-      <p class="mt-empty-d">카드를 모으면 가진 카드로 가장 강한 3-2-1 팀을 자동으로 짜 드려요.</p>
+      <p class="mt-empty-d">카드를 모으면 가장 강한 3-2-1 팀 자동 편성</p>
       <button type="button" class="btn btn-primary" data-act="shop">${ico('shop', 18)}<span>상점 가기</span></button></div>`;
   }
   const ts = safeStats('321', slots);
@@ -33791,7 +33791,7 @@ function albumBestHTML(app) {
       <p class="mt-kicker mt-green">/// FORMATION 3-2-1</p>
       <p class="mt-fig"><b class="mt-big mt-green">${full ? rating : `${filled}<small>/7</small>`}</b><span class="mt-fig-l">${full ? '팀 평점' : '명 채움'}</span></p>
       <p class="mt-ab-meta">평균 <b>${Math.round(num(abt?.avg, ts.avg))}</b> · 케미 <b>${num(abt?.chem, ts.chem)}</b></p>
-      <p class="mt-dim mt-ab-note">${full ? '포지션마다 가장 높은 OVR 카드로, 같은 선수는 한 번만 넣었어요.' : '빈 자리는 그 포지션 카드를 모으면 채워져요.'}</p>
+      <p class="mt-dim mt-ab-note">${full ? '포지션별 최고 OVR 카드 · 같은 선수는 한 번만' : '빈 자리는 그 포지션 카드를 모으면 채움'}</p>
     </div>
   </div>`;
 }
@@ -34174,7 +34174,7 @@ function dailyModal(app) {
           <b class="mt-day-r">${fmt(r)}</b>
         </li>`;
   }).join('')}</ol>
-      <p class="mt-daily-streak"><span class="mt-slant mt-slant-sm"><span>연속 ${num(st.streak)}일째</span></span> <span class="mt-dim">7일을 채우면 다시 1일째부터예요. 하루를 거르면 1일째로 돌아가요.</span></p>
+      <p class="mt-daily-streak"><span class="mt-slant mt-slant-sm"><span>연속 ${num(st.streak)}일째</span></span> <span class="mt-dim">7일을 채우면 다시 1일째 · 하루를 거르면 1일째로</span></p>
       <button type="button" id="daily-claim" class="btn ${st.canClaim ? 'btn-primary' : 'btn-ghost'} btn-lg btn-block"${st.canClaim ? '' : ' disabled'}>
         ${st.canClaim ? `<span>받기</span> ${coin(num(st.reward))}` : '<span>내일 다시 받을 수 있어요</span>'}
       </button>`;
@@ -34263,9 +34263,9 @@ const ODDS_MODES = [
 
 function oddsDesc(app, mode) {
   const sq = app.db.squads;
-  if (mode === 'charm') return '행운 부적: 팀 전력이 강한 스쿼드일수록 더 자주 나와요. 드래프트를 시작할 때 1개를 써요.';
-  if (mode === 'mom') return `MOM 티켓: MOM이 나온 경기 스쿼드 ${sq.filter((s) => s.mom).length}개 중 하나가 나오고, 그 경기 MOM 카드가 꼭 들어 있어요.`;
-  return `기본 스핀: ${sq.length}개 스쿼드(연구실 × 에디션)가 모두 같은 확률로 나와요.`;
+  if (mode === 'charm') return '행운 부적: 강한 스쿼드 확률 상승 · 드래프트마다 1개 사용';
+  if (mode === 'mom') return `MOM 티켓: MOM이 나온 경기 스쿼드 ${sq.filter((s) => s.mom).length}개 중 하나 · 그 경기 MOM 카드 확정`;
+  return `기본 스핀: ${sq.length}개 스쿼드(연구실 × 에디션) 동일 확률`;
 }
 
 function oddsModal(app, mode = 'base') {
@@ -34337,7 +34337,7 @@ function packOddsModal(app, grade = 1) {
   node.innerHTML = `
     <div class="seg mt-seg mt-pkodds-seg" role="radiogroup" aria-label="카드 팩">${segHTML}</div>
     <div class="mt-pkodds-body" id="mt-pkodds-body" aria-live="polite"></div>
-    <p class="mt-note">한 팩에 같은 카드는 두 장 나오지 않아요. 뽑은 카드는 모두 도감에 쌓이고, 이미 있는 카드는 사본으로 한 장 더 쌓여요.</p>
+    <p class="mt-note">한 팩에 같은 카드는 한 장만 · 뽑은 카드는 모두 도감에, 있는 카드는 사본으로 추가</p>
     <p class="mt-note">${esc(FUN_LINE)}</p>`;
   const draw = () => {
     const it = packs.find((x) => x.pack === cur) || packs[0];
@@ -34404,14 +34404,14 @@ function bxCollectionHTML(app, view) {
     if (c && c.pos in byPos) byPos[c.pos] += 1;
   }
   const tip = view
-    ? `<p class="mt-bxc-tip">${ico('check', 18)}<span>베스트 VII는 지금 도감에서 가장 강한 카드로 자동으로 정해져 있어요. 드래프트와 카드 팩으로 더 좋은 카드를 모으면 바로 들어가요.</span></p>`
+    ? `<p class="mt-bxc-tip">${ico('check', 18)}<span>도감에서 가장 강한 카드로 자동 편성 중</span></p>`
     : '';
   return `<div class="mt-bxc">
     <p class="mt-bxc-fig"><span>수집 <b>${fmt(owned)}</b>/${db.total}</span><i aria-hidden="true">/</i><span>카드 총 <b>${fmt(all)}</b>장</span></p>
     <ul class="mt-bxc-pos" aria-label="포지션별 도감 카드">${['FW', 'MF', 'DF', 'GK'].map((p) => `<li><b class="mt-pos">${p}</b><span>${esc(POS_NAME[p] || '')}</span><em>${fmt(byPos[p])}<small>장</small></em></li>`).join('')}</ul>
     ${tip}
     <p class="mt-sub">${esc(ALBUM_HOW)}</p>
-    <p class="mt-bxc-enh">${ico('star', 18)}<span>같은 카드 사본이 모이면 <b>강화</b>할 수 있어요. 별 하나마다 등급만큼 OVR이 올라 베스트 VII 평점이 99를 넘을 수도 있어요. 선수를 누른 뒤 <b>강화</b>, 또는 도감에서 카드를 눌러 보세요.</span></p>
+    <p class="mt-bxc-enh">${ico('star', 18)}<span>같은 카드 사본으로 <b>강화</b> · 선수를 누른 뒤 <b>강화</b>, 또는 도감에서 카드 선택</span></p>
     <div class="mt-bxc-acts">
       <button type="button" class="btn btn-primary" data-act="album">${ico('album', 20)}<span>도감 보기</span></button>
       <button type="button" class="btn btn-ghost" data-act="shop">${ico('shop', 20)}<span>상점 가기</span></button>
@@ -34424,7 +34424,7 @@ function bestxiRender(root, params, app) {
   let bx = null;
   try { bx = typeof logic.bestXIView === 'function' ? logic.bestXIView(save) : null; } catch (err) { console.error(err); }
   const best = save.best && Array.isArray(save.best.ids) ? save.best : null;
-  const top = bx ? bestXIHTML(app, bx, best) : emptyRecordsHTML(app).replace('/// NO RECORD YET', '/// BEST VII').replace('첫 드래프트를 마치면 최고 팀과 평점, 케미가 이 자리에 남아요.', '첫 드래프트를 마치면 그 팀이 베스트 VII가 되고, 더 높은 평점 팀을 뽑을 때마다 바뀌어요.');
+  const top = bx ? bestXIHTML(app, bx, best) : emptyRecordsHTML(app).replace('/// NO RECORD YET', '/// BEST VII').replace('첫 드래프트를 마치면 최고 팀과 평점, 케미 기록', '첫 드래프트 팀이 베스트 VII · 더 높은 평점 팀을 뽑으면 교체');
   const el = mount(root, 'mt-bestxi', `
     ${headHTML('베스트 VII', 'BEST VII')}
     ${top}
@@ -35467,15 +35467,15 @@ class Screen {
     this.busy = true;
     try {
       this.sfx('click');
-      const lose = s.free ? '져도 코인은 잃지 않아요' : `지면 입장료와 트로피 ${fmt(s.baseFee)}을 잃어요`;
+      const lose = s.free ? '져도 코인 손실 없음' : `지면 입장료와 트로피 ${fmt(s.baseFee)} 손실`;
       const half = !!cur.bestxi;
       const pc = half ? G.halfPrize(s.coins) : s.coins;
       const pt = half ? G.halfPrize(s.trophies) : s.trophies;
       const win = pc ? `이기면 코인 ${fmt(pc)}과 트로피 ${fmt(pt)}` : `이기면 트로피 ${fmt(pt)}`;
-      const draw = s.twist === 'nodraw' ? '비기면 승부차기로 가요' : '비기면 입장료를 돌려받아요';
+      const draw = s.twist === 'nodraw' ? '비기면 승부차기' : '비기면 입장료 반환';
       const ok = await app.confirm({
         title: `${s.name}에 출전할까요?`,
-        text: `입장료 ${s.free ? '무료' : `${fmt(s.fee)}코인`}. ${win}, ${draw}. ${lose}. ${half ? '베스트 VII라서 입장료와 보상이 절반이에요.' : '이 팀의 출전은 한 번이에요.'}`,
+        text: `입장료 ${s.free ? '무료' : `${fmt(s.fee)}코인`}. ${win}, ${draw}. ${lose}. ${half ? '베스트 VII: 입장료·보상 절반' : '이 팀은 한 번만 출전'}`,
         ok: '출전', cancel: '취소',
       });
       if (!ok || !this.root.isConnected) return;
@@ -35498,7 +35498,7 @@ class Screen {
       this.sfx('click');
       const ok = await app.confirm({
         title: `${c.name}에 참가할까요?`,
-        text: `입장료 ${fmt(c.fee)}코인. 같은 팀으로 8강, 4강, 결승을 치러요. 이길 때마다 보상과 트로피를 받고, 지면 거기서 끝나요. 입장료는 돌아오지 않아요.${cur.bestxi ? ' 베스트 VII라서 입장료와 보상 개수, 트로피가 절반이에요.' : ''}`,
+        text: `입장료 ${fmt(c.fee)}코인 · 같은 팀으로 8강, 4강, 결승. 이길 때마다 보상과 트로피, 지면 탈락. 입장료는 반환 없음.${cur.bestxi ? ' 베스트 VII: 입장료·보상 개수·트로피 절반' : ''}`,
         ok: '참가', cancel: '취소',
       });
       if (!ok || !this.root.isConnected) return;
@@ -35573,7 +35573,7 @@ class Screen {
       const offer = G.onlineOffer(app.save, !!cur.bestxi);
       const ok = await app.confirm({
         title: '온라인 토너먼트에 참가할까요?',
-        text: `입장료 ${fmt(offer.fee)}코인. 다른 플레이어들의 베스트 VII와 8강, 4강, 결승을 치러요. 이길 때마다 코인과 트로피를 받고, 지면 거기서 끝나요. 입장료는 돌아오지 않아요.${cur.bestxi ? ' 베스트 VII라서 입장료와 보상이 절반이에요.' : ' 이 팀의 출전은 이번 한 번이에요.'}`,
+        text: `입장료 ${fmt(offer.fee)}코인 · 다른 플레이어들의 베스트 VII와 8강, 4강, 결승. 이길 때마다 코인과 트로피, 지면 탈락. 입장료는 반환 없음.${cur.bestxi ? ' 베스트 VII: 입장료·보상 절반' : ' 이 팀은 이번 한 번만 출전'}`,
         ok: '참가', cancel: '취소',
       });
       if (!ok || !this.root.isConnected || this.dead) return;
@@ -35639,7 +35639,7 @@ class Screen {
         // nobody to play: a 연습 against the computer instead (the user's "다른 플레이어가 없으면 컴퓨터랑 연습하기도 지원하게")
         const go = await app.confirm({
           title: G.duelRival(pool, cur.power, Math.random) ? '지금 접속 중인 상대가 없어요' : '대전할 다른 플레이어가 아직 없어요',
-          text: '대신 컴퓨터와 연습할까요? 같은 경기를 컴퓨터와 해 보는 것이라 보상과 기록은 없어요.',
+          text: '대신 컴퓨터와 연습할까요? 보상과 기록은 없어요.',
           ok: '컴퓨터와 연습', cancel: '닫기',
         });
         if (go && this.root.isConnected && !this.dead) this.practice();
@@ -35648,7 +35648,7 @@ class Screen {
       const offer = G.duelOffer(!!cur.bestxi);
       const ok = await app.confirm({
         title: `${rival.name} 님과 대전할까요?`,
-        text: `두 사람이 선수를 직접 조작하는 실시간 경기예요. 지금 접속 중인 상대에게 신청을 보내고, 상대가 수락하면 시작해요. 상대 경기력 ${fmt(rival.power)}, 내 팀 경기력 ${fmt(cur.power)}. 이기면 코인 ${fmt(offer.coins)}과 트로피 ${fmt(offer.trophies)}, 지면 트로피 ${fmt(offer.lose)}을 잃어요. 경기 중에 나가면 패배예요. ${cur.bestxi ? '베스트 VII라서 보상과 트로피가 절반이에요.' : '이 팀의 출전은 한 번이에요.'}`,
+        text: `직접 조작하는 실시간 경기 · 상대가 수락하면 시작. 상대 경기력 ${fmt(rival.power)}, 내 경기력 ${fmt(cur.power)}. 이기면 코인 ${fmt(offer.coins)}과 트로피 ${fmt(offer.trophies)}, 지면 트로피 ${fmt(offer.lose)} 손실. 중간에 나가면 패배. ${cur.bestxi ? '베스트 VII: 보상·트로피 절반' : '이 팀은 한 번만 출전'}`,
         ok: '신청', cancel: '취소',
       });
       if (!ok || !this.root.isConnected || this.dead) return;
@@ -35662,7 +35662,7 @@ class Screen {
       const w = linkFailText(live.why);
       const auto = await app.confirm({
         title: '직접 연결하지 못했어요',
-        text: `${w.text} (오류 코드 ${w.code}) 대신 자동으로 진행되는 경기로 대전할까요? 보상과 트로피는 같아요.`,
+        text: `${w.text} (오류 코드 ${w.code}) 대신 자동 경기로 대전할까요? 보상과 트로피는 같아요.`,
         ok: '자동 경기로 대전', cancel: '그만두기',
       });
       if (!auto || !this.root.isConnected || this.dead) return;
@@ -36268,7 +36268,7 @@ const PHASES = {
   connecting: {
     chip: '연결 중', kind: 'wait', icon: 'reroll',
     title: '거래소에 연결하는 중이에요',
-    text: '잠시만 기다려 주세요. 10초 안에 연결되지 않으면 다시 연결할 수 있어요.',
+    text: '잠시만요. 10초 안에 안 되면 다시 연결할 수 있어요.',
   },
   online: { chip: '온라인', kind: 'on' },
   offline: {
@@ -36279,12 +36279,12 @@ const PHASES = {
   readonly: {
     chip: '권한 없음', kind: 'warn', icon: 'lock', act: 'retry',
     title: '거래할 권한이 없어요',
-    text: '이 게임 링크에 쓰기 권한이 있어야 거래할 수 있어요. 게임 주인에게 편집 권한을 받아 주세요.',
+    text: '쓰기 권한 필요 · 게임 주인에게 편집 권한을 받으세요',
   },
   none: {
     chip: 'claude.ai 전용', kind: 'off', icon: 'info',
     title: 'claude.ai에서 열어야 거래할 수 있어요',
-    text: '거래소는 claude.ai에서 이 게임을 연 동료들이 함께 쓰는 곳이에요. 파일로 열었거나 다른 곳에서 연 게임에서는 거래할 수 없어요.',
+    text: '온라인으로 연 게임에서만 거래 가능',
   },
   unavailable: {
     chip: '연결 안 됨', kind: 'off', icon: 'info', act: 'retry',
@@ -36301,17 +36301,17 @@ const PHASES = {
   nouser: {
     chip: '로그인 필요', kind: 'warn', icon: 'lock', act: 'retry',
     title: '로그인해야 거래할 수 있어요',
-    text: 'claude.ai에 로그인한 계정으로 게임을 열면 거래할 수 있어요.',
+    text: '로그인한 계정으로 열면 거래 가능',
   },
   'other-tab': {
     chip: '다른 탭에서 사용 중', kind: 'warn', icon: 'copy', act: 'force',
     title: LOCK_REASONS.otherTab,
-    text: '한 번에 한 탭에서만 거래할 수 있어요. 그 탭의 거래소를 닫거나, 이 탭에서 거래하기를 눌러 주세요.',
+    text: '거래는 한 탭에서만 · 그 탭의 거래소를 닫거나 이 탭에서 거래하기를 누르세요',
   },
   nostorage: {
     chip: '저장 불가', kind: 'off', icon: 'info',
     title: LOCK_REASONS.noStorage,
-    text: '브라우저 설정에서 이 사이트의 데이터 저장을 허용하면 거래할 수 있어요.',
+    text: '브라우저 설정에서 이 사이트의 데이터 저장을 허용하세요',
   },
 };
 
@@ -36916,12 +36916,12 @@ async function enter(app) {
   }
   if (!(S.phase === 'online' && S.stopWatch)) setPhase('connecting');
   S.connectT = setTimeout(() => {
-    if (alive() && S.phase === 'connecting') setPhase('offline', '10초 동안 거래소에 연결하지 못했어요. 인터넷 연결을 확인하고 다시 연결해 보세요.');
+    if (alive() && S.phase === 'connecting') setPhase('offline', '거래소 연결 실패 · 인터넷 확인 후 다시 연결');
   }, CONNECT_MS);
   if (g.newer) app.setSave(g.newer); // another tab's newer save first (re-renders this view: render() only redraws)
   const c = await cloudOf(app);
   if (!alive()) return;
-  if (c === undefined) { setPhase('offline', '10초 동안 거래소에 연결하지 못했어요. 인터넷 연결을 확인하고 다시 연결해 보세요.'); return; }
+  if (c === undefined) { setPhase('offline', '거래소 연결 실패 · 인터넷 확인 후 다시 연결'); return; }
   if (!c) { const why = await whyNoCloud(); if (alive()) setPhase(why); return; }
   S.cloud = c;
   const net = netFor(app, c);
@@ -37044,7 +37044,7 @@ function bandHTML(app) {
     <div class="trd-band-txt">
       <p class="trd-kicker">/// CARD MARKET</p>
       <h2 class="trd-band-t" id="trd-band-t">거래소</h2>
-      <p class="trd-band-d">카드 한 장을 요구 금액(코인)에 팔고, 동료가 올린 카드를 코인으로 사요. 강화 카드는 별도 함께 넘어가요.</p>
+      <p class="trd-band-d">카드를 코인에 팔고 사는 곳 · 강화 카드는 별도 함께 이동</p>
       <p class="trd-band-ex">예: 김건우 03경기 ★1 → 5,000 코인</p>
     </div>
     <div class="trd-band-side">
@@ -37188,14 +37188,14 @@ function marketHTML(app) {
     body = `<ul class="trd-list" id="trd-market-list">${page.map((r) => (r.sale ? saleHTML(app, r) : genericHTML(app, r))).join('')}</ul>`;
   } else if (!rows.length) {
     body = `<div class="trd-empty"><p class="trd-empty-t">아직 올라온 판매가 없어요</p>
-      <p class="trd-empty-d">동료가 카드를 팔면 여기에 보여요. 먼저 카드를 팔아 보세요.</p>
+      <p class="trd-empty-d">판매 중인 카드 없음 · 먼저 팔아 보세요</p>
       <button type="button" class="btn btn-primary" data-act="new" data-k="new2"${S.busy ? ' disabled' : ''}>${ico('plus', 20)}<span>카드 팔기</span></button></div>`;
   } else if (!inTab.length) {
     body = `<div class="trd-empty trd-empty-sm"><p class="trd-empty-t">${S.kind === 'enh' ? '강화 카드 판매가 없어요' : '일반 카드 판매가 없어요'}</p>
       <p class="trd-empty-d">전체 탭에서 다른 판매를 볼 수 있어요.</p></div>`;
   } else {
     body = `<div class="trd-empty trd-empty-sm"><p class="trd-empty-t">지금 살 수 있는 판매가 없어요</p>
-      <p class="trd-empty-d">코인이 충분하면 여기에 보여요. 구매 가능만 보기를 끄면 모든 판매를 볼 수 있어요.</p></div>`;
+      <p class="trd-empty-d">살 수 있는 카드 없음 · 구매 가능만 보기를 끄면 전체 표시</p></div>`;
   }
   const more = shown.length > page.length
     ? `<button type="button" class="btn btn-ghost btn-block trd-more" data-act="more" data-k="more">더 보기 (${fmt(shown.length - page.length)}개 남음)</button>`
@@ -37303,7 +37303,7 @@ function mineHTML(app) {
         : '연결되면 거둘 수 있어요';
   const body = rows.length
     ? `<ul class="trd-list" id="trd-mine-list">${rows.map((r) => mineRowHTML(app, r)).join('')}</ul>`
-    : `<p class="trd-none">아직 올린 판매가 없어요. 판매는 한 번에 ${MAX_OPEN}개까지 열어 둘 수 있어요.</p>`;
+    : `<p class="trd-none">올린 판매 없음 · 한 번에 ${MAX_OPEN}개까지</p>`;
   return `<section class="trd-sec trd-mine" aria-labelledby="trd-mine-h">
     <div class="sec-head"><h2 id="trd-mine-h">내 판매</h2><span class="en" aria-hidden="true">MY SALES</span></div>
     ${rows.length ? `<p class="trd-count">열린 판매 <b class="num">${fmt(open)}</b> / ${MAX_OPEN}${online ? '' : ` · ${later}`}</p>` : ''}
@@ -37524,7 +37524,7 @@ function buyBodyHTML(app, r0) {
     </div>
     ${lv}
     <p class="trd-cf-after">${esc(afterLine(app, o.want, o.give))}</p>
-    <p class="trd-cf-warn">${ico('info', 18)}<span>구매하면 바로 바뀌고, 되돌릴 수 없어요.</span></p>
+    <p class="trd-cf-warn">${ico('info', 18)}<span>구매 즉시 반영 · 되돌릴 수 없음</span></p>
   </div>`;
 }
 
@@ -37539,7 +37539,7 @@ function acceptBodyHTML(app, r0) {
     </div>
     ${recv ? `<p class="trd-buy-lv"><span class="trd-buy-note">${esc(meLine(recv))}</span></p>` : ''}
     <p class="trd-cf-after">${esc(afterLine(app, o.want, o.give))}</p>
-    <p class="trd-cf-warn">${ico('info', 18)}<span>수락하면 바로 바뀌고, 되돌릴 수 없어요.</span></p>
+    <p class="trd-cf-warn">${ico('info', 18)}<span>수락 즉시 반영 · 되돌릴 수 없음</span></p>
   </div>`;
 }
 
@@ -37750,8 +37750,8 @@ function pickRowsHTML(app, st, v) {
     let msg = '조건에 맞는 카드가 없어요';
     if (!v.items[st.tab].length) {
       msg = st.tab === 'enh'
-        ? '강화한 카드가 없어요. 도감에서 카드를 강화하면 여기에 따로 보여요.'
-        : (L.ownedCount(app.save) ? '팔 수 있는 일반 사본이 없어요.' : '도감에 카드가 아직 없어요. 드래프트나 카드 팩으로 카드를 모아 보세요.');
+        ? '강화한 카드 없음'
+        : (L.ownedCount(app.save) ? '팔 수 있는 일반 사본이 없어요.' : '카드 없음 · 드래프트나 카드 팩으로 모으세요');
     }
     return `<li class="trd-pick-none">${esc(msg)}</li>`;
   }
@@ -37764,8 +37764,8 @@ function pickerHTML(app, st) {
   const f = st.f[st.tab];
   const tabs = SECTIONS.map(([k, t]) => `<button type="button" data-act="tab" data-tab="${k}" data-k="tab:${k}" aria-pressed="${st.tab === k}">${k === 'enh' ? '<span class="trd-tab-st" aria-hidden="true">★</span>' : ''}<span>${esc(t)}</span> <span class="trd-tab-n">${fmt(v.items[k].length)}</span></button>`).join('');
   const hint = st.tab === 'enh'
-    ? '강화한 카드는 한 장씩 따로 팔아요. 별도 카드와 함께 넘어가고, 올리면 내 그 카드는 ★0이 돼요.'
-    : '일반 사본을 팔면 내 별은 그대로예요. 사는 사람은 별 없는 사본을 받아요.';
+    ? '강화 카드는 한 장씩 판매 · 별도 함께 넘어가고 내 카드는 ★0'
+    : '일반 사본 판매 · 내 별은 유지, 사는 사람은 별 없는 사본';
   const posBtns = [['', '전체'], ...POSITIONS.map((p) => [p, p])]
     .map(([val, t]) => `<button type="button" data-act="pos" data-pos="${val}" aria-pressed="${f.pos === val}"${val ? ` aria-label="${esc(`${val} ${POS_NAME[val]}`)}"` : ''}>${esc(t)}</button>`).join('');
   const tierOpts = TIERS.slice().reverse()
@@ -37847,7 +37847,7 @@ function summaryText(app, st) {
   return `${left} → ${priceOk(st.price, r) ? fmt(st.price) : '…'} 코인에 팔기${r.card && st.price === r.min ? ' (하한선)' : ''}`;
 }
 
-const READY = '사는 동료가 요구 금액을 내면 카드가 넘어가고, 코인이 들어와요.';
+const READY = '팔리면 카드가 넘어가고 코인 입금';
 
 /**
  * 자동 판매 (the user's "카드 자동 판매 되는데 ...", 2026-12-20): the game buys the picked item at once for

@@ -707,7 +707,7 @@ function renderError(root, err) {
       '<div class="wrap"><div class="panel view-error" role="alert">' +
       '<p class="view-error-en">/// ERROR</p>' +
       '<h2>화면을 그리다 문제가 생겼어요</h2>' +
-      '<p class="muted">진행 상황은 그대로 저장되어 있어요. 로비로 돌아가 다시 시도해 주세요.</p>' +
+      '<p class="muted">진행 상황은 저장돼 있어요. 로비에서 다시 시도하세요.</p>' +
       '<button type="button" class="btn btn-primary" data-act="home">로비로</button>' +
       '</div></div>';
     root.onclick = (e) => {
@@ -869,10 +869,10 @@ function settingsHTML() {
   // "이거 3개는 없애"). logic.exportCode / importCode and newSave stay: only the controls are gone.
   const note =
     key === 'cloud'
-      ? '로그인한 계정에 저장돼요. 다른 기기에서도 이어서 할 수 있어요.'
+      ? '계정에 저장 · 다른 기기에서도 이어서 가능'
       : key === 'local'
         ? '이 브라우저에만 저장돼요.'
-        : '지금은 저장할 수 없어요. 창을 닫으면 진행 상황이 사라질 수 있어요.';
+        : '저장 불가 · 창을 닫으면 진행 상황이 사라질 수 있음';
   return `<div class="set">
   <div class="set-group">
     <label class="switch"><input type="checkbox" id="set-sound"${sound ? ' checked' : ''}><span>소리<small>버튼, 스핀, 골 효과음</small></span></label>
@@ -885,7 +885,7 @@ function settingsHTML() {
       <button type="button" class="btn btn-ghost btn-sm" id="set-song-next">다음 곡</button>
       <button type="button" class="btn btn-ghost btn-sm" id="set-song-refresh">노래 목록 새로 고침</button>
     </div>
-    <p class="set-note">게임 폴더의 music 폴더에 노래 파일을 여러 개 넣으면 섞여서 차례로 나와요.</p>
+    <p class="set-note">music 폴더에 노래 파일을 넣으면 섞어서 재생</p>
   </div>
   <div class="set-group">
     <div class="set-row"><span class="set-k">게임 방법</span><button type="button" class="btn btn-ghost btn-sm" id="set-tutorial">튜토리얼 다시 보기</button></div>

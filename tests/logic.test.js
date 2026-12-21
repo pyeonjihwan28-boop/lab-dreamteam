@@ -2321,7 +2321,7 @@ test('베스트 VII: replaced only by a strictly better draft (bestXIFrom), comp
   const s = L.newSave();
   assert.equal(L.bestXIView(s), null);
   assert.deepEqual(L.bestXICandidates(s, 0), []);
-  assert.deepEqual(L.replaceBestXI(s, 0, 'KHB-0'), { ok: false, reason: '아직 베스트 VII가 없어요. 드래프트를 먼저 완성해 주세요.' });
+  assert.deepEqual(L.replaceBestXI(s, 0, 'KHB-0'), { ok: false, reason: '베스트 VII 없음 · 드래프트를 먼저 완성하세요' });
   const teams = teamsByRating();
   const low = teams[0], high = teams[teams.length - 1];
   assert.ok(low.rating < high.rating, `${low.rating} < ${high.rating}`);
@@ -2904,7 +2904,7 @@ const GOAL_PAY = { coins: 300 + 800 + 2000, mom: 1 + 2 + 3, pick: 1 + 2 + 3, tit
 const LEG_TIER = D.TIERS[D.TIERS.length - 1].id;
 /** Card ids of one grade (base tier), in canonical card order. */
 const cardsOfTier = (tier) => db.cards.filter((c) => c.tier === tier).map((c) => c.id);
-const NO_BX = '아직 베스트 VII가 없어요. 드래프트를 먼저 완성해 주세요.';
+const NO_BX = '베스트 VII 없음 · 드래프트를 먼저 완성하세요';
 const FULL_MSG = `이 카드는 더 모을 수 없어요 (최대 ${L.COPIES_MAX}장)`;
 /** What the DEC-0014 tests measured (printed at the end). */
 const DEC14 = {};
@@ -5926,7 +5926,7 @@ test('자동 베스트 VII: the strongest lineup of the 도감, a card id once p
   assert.deepEqual(all.bestXI, { formation: '231', slots: pv.slots, at: 5, auto: true });
   assert.equal(L.syncBestXI(all).changed, false);
   assert.deepEqual(L.autoBestXIPreview(all, 'zz'), { ok: false, formation: null, slots: null, stats: null, reason: '없는 포메이션이에요' });
-  assert.equal(L.autoBestXIPreview(s0, '231').reason, '아직 베스트 VII가 없어요. 드래프트를 먼저 완성해 주세요.');
+  assert.equal(L.autoBestXIPreview(s0, '231').reason, '베스트 VII 없음 · 드래프트를 먼저 완성하세요');
   // the last goal (117 since 2026-12-20) can be reached under this rule: every card at ★5, copies to spare
   const full = L.newSave();
   for (const c of db.cards) { L.addCopy(full, c.id); full.copies[c.id] = 7; full.enh[c.id] = L.ENH_MAX; }

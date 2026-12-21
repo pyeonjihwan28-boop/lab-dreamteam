@@ -194,22 +194,22 @@ function intoButton(html, inner) {
  * buttons, one at a time, a new one every DRAFT_TIP_MS and at a press. Each says something the game really does.
  */
 export const DRAFT_TIPS = Object.freeze([
-  '카드를 누르면 가장 좋은 자리에 바로 들어가요.',
-  '같은 연구실 선수끼리 이어지게 놓으면 케미가 올라가요.',
-  '리롤은 드래프트마다 한 번 무료예요. 마음에 드는 카드가 없을 때 써 보세요.',
-  '카드 아래 숫자는 그 카드를 놓았을 때 바뀌는 평균과 케미예요.',
-  '평균 OVR과 케미가 높을수록 드래프트 보상 코인이 많아져요.',
-  '도감에 없던 새 카드를 고르면 코인 보너스를 받아요.',
-  '드래프트가 끝나면 보너스 페널티킥을 찰 수 있어요. 골이면 코인 2배, 실패하면 절반이에요.',
-  '같은 카드가 여러 장 모이면 도감에서 강화에 쓸 수 있어요. 강화는 별 다섯 개까지예요.',
-  '강화한 별의 능력치는 베스트 VII에서 적용돼요.',
-  '가장 강한 팀은 베스트 VII로 저장되고, 온라인 대전과 친선 경기는 베스트 VII로 나가요.',
-  '드래프트를 마치면 그 팀으로 경기장 리그에 출전할 수 있어요.',
-  '경기에서 이기면 승리 팩을 받아요. 등급이 높은 팩일수록 여는 데 오래 걸려요.',
-  '카드의 작은 로고는 플레이스타일이에요. 직접 조작하는 경기에서 효과가 나와요.',
-  '확률표에서 등급별로 카드가 나올 확률을 볼 수 있어요.',
-  '로비로 나가도 진행 중인 드래프트는 그대로 남아 있어요.',
-  '남는 카드는 거래소에서 코인으로 팔 수 있어요.',
+  '카드를 누르면 가장 좋은 자리로 자동 배치',
+  '같은 연구실 선수를 이어 놓으면 케미 상승',
+  '리롤은 드래프트마다 1회 무료',
+  '카드 아래 숫자 = 놓았을 때 바뀌는 평균과 케미',
+  '평균 OVR과 케미가 높을수록 보상 코인 증가',
+  '도감에 없던 새 카드를 고르면 코인 보너스',
+  '드래프트 후 보너스 페널티킥 · 골이면 코인 2배, 실패하면 절반',
+  '같은 카드를 여러 장 모으면 도감에서 강화 (별 5개까지)',
+  '강화한 능력치는 베스트 VII에 적용',
+  '가장 강한 팀이 베스트 VII · 온라인 대전과 친선 경기에 출전',
+  '드래프트한 팀으로 경기장 리그 출전',
+  '이기면 승리 팩 획득 · 높은 등급일수록 여는 데 오래 걸림',
+  '카드의 작은 로고 = 플레이스타일 · 직접 조작 경기에서 발동',
+  '확률표에서 등급별 확률 확인',
+  '로비로 나가도 진행 중인 드래프트는 유지',
+  '남는 카드는 거래소에서 판매',
 ]);
 /** 7 s at first; 3 s at the user's "7초보다 훨씬 짧게", 4 s at "TIP 시간 조금만 더 길게" (both 2026-12-21). */
 export const DRAFT_TIP_MS = 4000;
@@ -406,8 +406,8 @@ class DraftScreen {
         <div class="dr-pcol"><div class="dr-pbox" id="dr-pitch">${C.pitchHTML(fid, emptySlots(), { db: this.app.db })}</div></div>
         <section class="dr-panel" id="dr-panel" aria-label="드래프트 시작">
           <div class="dr-empty">
-            <p class="dr-empty-t">포메이션을 고르면 드래프트가 시작돼요.</p>
-            <p class="dr-empty-s">7라운드 동안 스핀으로 나온 카드 4장 중 1장씩 골라 7인 드림팀을 채워요.</p>
+            <p class="dr-empty-t">포메이션을 고르면 시작</p>
+            <p class="dr-empty-s">7라운드 · 스핀으로 나온 4장 중 1장씩 골라 7인 팀 완성</p>
             <button type="button" class="btn btn-primary btn-lg btn-block" data-act="formation">${ic('play', 22)}<span>포메이션 고르기</span></button>
             <button type="button" class="btn btn-ghost btn-block" data-act="home">${ic('home', 20)}<span>로비로</span></button>
           </div>
@@ -994,7 +994,7 @@ class DraftScreen {
     if (this.busy === 'place') { el.innerHTML = ''; return; }
     if (this.sel) {
       const c = this.card(this.sel);
-      el.innerHTML = `<span>${esc(c ? `${c.name} (${c.pos} ${c.ovr})` : '')} — 빛나는 자리를 누르면 놓여요. 자리마다 오르는 케미가 적혀 있어요. 같은 스쿼드·연구실 선수 옆이면 케미가 올라요.</span>`;
+      el.innerHTML = `<span>${esc(c ? `${c.name} (${c.pos} ${c.ovr})` : '')} — 빛나는 자리를 누르세요. 숫자는 오르는 케미</span>`;
       return;
     }
     if (cur.roll) {
@@ -1003,8 +1003,8 @@ class DraftScreen {
       const where = sq && lab ? `${lab.short} ${sq.label}${sq.resultText ? ' ' + sq.resultText : ''} · ` : '';
       const anyDis = (cur.roll.cards || []).some((id) => !L.openSlotsFor(this.app.save, id).length);
       const last = filledCount(cur.slots) === SLOT_COUNT - 1;
-      const how = last ? ' 카드에 적힌 평점은 그 카드를 놓고 마쳤을 때의 팀 평점이에요.' : ' 카드 아래 숫자는 놓았을 때 바뀌는 평균과 케미예요.';
-      el.innerHTML = `<span>${esc(where)}카드를 누르면 가장 좋은 자리에 바로 들어가요.${how}${anyDis ? ' 자리 없는 카드는 고를 수 없어요.' : ''}</span>`;
+      const how = last ? ' 카드의 평점 = 그 카드로 마쳤을 때의 팀 평점.' : ' 카드 아래 숫자 = 놓았을 때의 평균과 케미.';
+      el.innerHTML = `<span>${esc(where)}카드를 누르면 가장 좋은 자리로 자동 배치${how}${anyDis ? ' 자리 없는 카드는 선택 불가.' : ''}</span>`;
       return;
     }
     // before a spin the hint line stays empty (the user's "이거 삭제" on that line, 2026-12-20): the 스핀 button says it
@@ -1047,7 +1047,7 @@ class DraftScreen {
     if (this.busy) return;
     const save = this.app.save;
     if (!save.current || !save.current.roll) return;
-    if (!L.canReroll(save)) { this.sfx('error'); this.flashHint('리롤할 수 있는 횟수가 없어요. 상점에서 리롤 티켓을 살 수 있어요.'); return; }
+    if (!L.canReroll(save)) { this.sfx('error'); this.flashHint('리롤 횟수 없음 · 상점에서 리롤 티켓 구매'); return; }
     const roll = L.reroll(save);
     if (!roll) { this.sfx('error'); return; }
     this.app.commit();
@@ -1136,7 +1136,7 @@ class DraftScreen {
     const id = (cur.roll.cards || [])[i];
     if (!id) return;
     const open = L.openSlotsFor(this.app.save, id);
-    if (!open.length) { this.sfx('error'); this.flashHint('이 카드는 놓을 자리가 없어요. 다른 카드를 골라 주세요.'); return; }
+    if (!open.length) { this.sfx('error'); this.flashHint('놓을 자리가 없는 카드예요'); return; }
     // One press places the card (the user's request of 2026-12-20: "그냥 자동으로 넣게 해 누르면", every
     // position): with several open slots it goes to the best one - the highest team rating, then the
     // highest chemistry, then the first (pickImpact). No slot is chosen by hand any more.
@@ -1308,7 +1308,7 @@ class DraftScreen {
     const ok = await this.app.confirm({
       title: '드래프트를 포기할까요?',
       // logic.abandonDraft refunds nothing: the coins already paid for spins (current.spinSpent) stay spent
-      text: '지금까지 고른 카드는 도감에 그대로 남지만, 이 팀은 기록되지 않고 코인 보상도 받지 않아요. 스핀에 쓴 코인과 이미 쓴 행운 부적·티켓은 돌아오지 않아요.',
+      text: '고른 카드는 도감에 남지만 이 팀은 기록도 보상도 없어요. 쓴 코인과 부적·티켓은 돌아오지 않아요.',
       ok: '포기하기',
       cancel: '계속하기',
       danger: true,
@@ -1424,7 +1424,7 @@ class DraftScreen {
         const cd = this.card(id);
         return cd ? `<div class="dr-nc">${C.cardHTML(cd, { size: 'xs', button: true, state: 'new' })}</div>` : '';
       }).join('')}</div>`
-      : '<p class="dr-none">이번에는 새 카드가 없어요. 고른 카드는 모두 도감에 한 장씩 더 쌓였어요.</p>';
+      : '<p class="dr-none">새 카드 없음 · 고른 카드는 도감에 한 장씩 추가</p>';
 
     el.innerHTML = `
       ${this.bestXINoticeHTML(res)}
@@ -1739,12 +1739,12 @@ export function openFormationPicker(app) {
   const body = document.createElement('div');
   body.className = 'dr-fpick';
   body.innerHTML = `
-    <p class="dr-fpick-lead">7명이 설 자리를 골라요. 선으로 이어진 자리에 같은 스쿼드나 같은 연구실 선수를 놓으면 케미가 올라가요.</p>
+    <p class="dr-fpick-lead">7명이 설 자리 고르기 · 선으로 이어진 자리에 같은 스쿼드·연구실 선수를 놓으면 케미 상승</p>
     <div class="dr-fopts" role="group" aria-label="포메이션">
       ${D.FORMATION_IDS.map((fid) => formationOptionHTML(app, fid, fid === remembered, tag)).join('')}
     </div>
     ${each > 0 ? `<p class="dr-fpick-cost">${ic('coin', 18)}<span>${esc(`스핀 1번에 ${fmt(each)}코인 · 한 판 ${fmt(each * SLOT_COUNT)}코인`)}${coinsNow < each * SLOT_COUNT ? ` <span class="dr-nowrap dr-fpick-short">(지금 코인으로는 스핀 ${fmt(Math.floor(coinsNow / each))}번)</span>` : ''}</span></p>` : ''}
-    ${charm > 0 ? `<p class="dr-fpick-note">${ic('charm', 18)}<span>행운 부적 1장이 자동으로 쓰여요 (보유 ${charm}장). 강한 스쿼드가 더 자주 나와요.</span></p>` : ''}`;
+    ${charm > 0 ? `<p class="dr-fpick-note">${ic('charm', 18)}<span>행운 부적 1장 자동 사용 (보유 ${charm}장) · 강한 스쿼드 확률 상승</span></p>` : ''}`;
   let chosen = null;
   const p = app.dialog({
     title: '포메이션 선택',

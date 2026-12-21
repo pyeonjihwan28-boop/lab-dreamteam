@@ -35,7 +35,7 @@ const ic = (name, size = 20) => icon(name, { size });
 // 마이크 (2026-12-21): the two small pictures of the voice buttons, drawn here
 const MIC_SVG = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor" fill-opacity=".25"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3M8.5 21h7"/><path class="lv-voff" d="M4 4l16 16"/></svg>';
 const SPK_SVG = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 9.5h3.2L12 5.5v13l-4.8-4H4z" fill="currentColor" fill-opacity=".25"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.6 7.6 0 0 1 0 11"/><path class="lv-voff" d="M4 4l16 16"/></svg>';
-const MIC_WHY = { denied: '브라우저에서 마이크 사용을 허용해 주세요', blocked: '이 페이지 안에서는 마이크가 막혀 있어요. GitHub 주소로 열어 주세요', nomic: '마이크를 찾지 못했어요', none: '이 연결에서는 마이크를 쓸 수 없어요', error: '마이크를 켜지 못했어요' };
+const MIC_WHY = { denied: '브라우저에서 마이크 사용을 허용해 주세요', blocked: '이 페이지에서는 마이크 사용 불가 · GitHub 주소로 여세요', nomic: '마이크를 찾지 못했어요', none: '이 연결에서는 마이크를 쓸 수 없어요', error: '마이크를 켜지 못했어요' };
 const KITS = ['#ffffff', '#ff5a36'];
 const VIEW = { x: -5, y: -3, w: 115, h: 74 };
 const SPRITE = 0.85;                // the highlight's player drawing, at this size on the whole pitch
@@ -64,15 +64,15 @@ const FAIL_TEXT = {
  * (live-net.js linkWhy and the call's `why`; 2026-12-20, "상대와 연결하는 중이에요 뜨고 연결 안되는 문제").
  */
 const WHY = {
-  nortc: ['A1', '이 기기의 앱이나 브라우저에서는 실시간 연결을 만들 수 없어요. 크롬 같은 브라우저에서 게임을 열어 다시 해 주세요.'],
-  rtc: ['A1', '이 기기의 앱이나 브라우저에서는 실시간 연결을 만들 수 없어요. 크롬 같은 브라우저에서 게임을 열어 다시 해 주세요.'],
-  nocand: ['A1', '이 기기의 앱이나 브라우저에서는 실시간 연결을 만들 수 없어요. 크롬 같은 브라우저에서 게임을 열어 다시 해 주세요.'],
-  peer: ['A2', '상대 기기에서 실시간 연결을 만들지 못했어요. 상대가 크롬 같은 브라우저에서 게임을 열면 될 수 있어요.'],
-  peercand: ['A2', '상대 기기에서 실시간 연결을 만들지 못했어요. 상대가 크롬 같은 브라우저에서 게임을 열면 될 수 있어요.'],
-  nostun: ['N1', '한쪽 네트워크가 연결에 필요한 서버를 막고 있어요. 두 사람이 같은 와이파이를 쓰면 될 수 있어요.'],
-  noroute: ['N2', '두 네트워크 사이에 직접 이을 길이 없어요. 학교나 회사 와이파이, 모바일 데이터에서 자주 그래요. 두 사람이 같은 와이파이를 쓰면 될 수 있어요.'],
-  store: ['S1', '연결 신호를 보내지 못했어요. 잠시 뒤에 다시 해 주세요.'],
-  silent: ['S2', '상대 쪽에서 연결 신호가 오지 않았어요. 다시 신청해 주세요.'],
+  nortc: ['A1', '이 앱·브라우저는 실시간 연결 불가 · 크롬 같은 브라우저에서 다시 시도'],
+  rtc: ['A1', '이 앱·브라우저는 실시간 연결 불가 · 크롬 같은 브라우저에서 다시 시도'],
+  nocand: ['A1', '이 앱·브라우저는 실시간 연결 불가 · 크롬 같은 브라우저에서 다시 시도'],
+  peer: ['A2', '상대 기기에서 연결 실패 · 상대가 크롬 같은 브라우저로 열면 될 수 있음'],
+  peercand: ['A2', '상대 기기에서 연결 실패 · 상대가 크롬 같은 브라우저로 열면 될 수 있음'],
+  nostun: ['N1', '한쪽 네트워크가 연결 서버를 차단 · 같은 와이파이면 될 수 있음'],
+  noroute: ['N2', '두 네트워크를 직접 이을 수 없음 (학교·회사 와이파이, 모바일 데이터에서 흔함) · 같은 와이파이면 될 수 있음'],
+  store: ['S1', '연결 신호 전송 실패 · 잠시 뒤 다시'],
+  silent: ['S2', '상대의 연결 신호 없음 · 다시 신청'],
 };
 export function linkFailText(why) {
   const w = WHY[why] || WHY.noroute;
@@ -87,7 +87,7 @@ export function startLive(app) {
   try {
     if (G.forfeitLiveDuel(app.save, app.now()).ok) {
       app.commit();
-      app.toast('지난 온라인 대전을 중간에 나가서 패배로 기록됐어요', { kind: 'bad' });
+      app.toast('지난 온라인 대전을 중간에 나가서 패배 처리', { kind: 'bad' });
     }
   } catch (err) { console.error('[live] forfeit', err); }
   calls = createCalls({ send: (to, body) => sendDuelLine(to, body) });
@@ -103,8 +103,8 @@ async function incoming(app, inv) {
   if (hidden || app.viewId === 'live' || !mine.ok) { inv.decline('busy'); return; }
   const name = inv.name || '플레이어';
   const text = friendly
-    ? `친구와 두 사람이 선수를 직접 조작하는 실시간 경기예요. 내 베스트 VII(경기력 ${fmt(mine.team.power)})로 뛰어요. 상대 경기력 ${fmt(inv.pw)}. 친선 경기라서 코인과 트로피는 걸지 않아요.`
-    : `두 사람이 선수를 직접 조작하는 실시간 경기예요. 내 베스트 VII(경기력 ${fmt(mine.team.power)})로 뛰어요. 상대 경기력 ${fmt(inv.pw)}. 이기면 코인 ${fmt(mine.offer.coins)}과 트로피 ${fmt(mine.offer.trophies)}, 지면 트로피 ${fmt(mine.offer.lose)}을 잃어요. 경기 중에 나가면 패배예요.`;
+    ? `친구와 직접 조작하는 실시간 경기 · 내 베스트 VII (경기력 ${fmt(mine.team.power)}) vs 상대 경기력 ${fmt(inv.pw)}. 코인과 트로피 변동 없음`
+    : `직접 조작하는 실시간 경기 · 내 베스트 VII (경기력 ${fmt(mine.team.power)}) vs 상대 경기력 ${fmt(inv.pw)}. 이기면 코인 ${fmt(mine.offer.coins)}과 트로피 ${fmt(mine.offer.trophies)}, 지면 트로피 ${fmt(mine.offer.lose)} 손실. 중간에 나가면 패배.`;
   const dlg = app.dialog({
     title: friendly ? `${name} 님의 친선 경기 신청` : `${name} 님의 온라인 대전 신청`,
     body: `<p class="dlg-text">${esc(text)}</p>`,
@@ -407,7 +407,7 @@ class LiveScreen {
     this.micOn = true;
     try { this.session.mic(true); } catch (err) { /* gone */ }
     this.drawVoice();
-    this.app.toast('마이크를 켰어요. 다시 누르면 꺼져요', { kind: 'good' });
+    this.app.toast('마이크 켜짐 · 다시 누르면 꺼짐', { kind: 'good' });
   }
 
   toggleSpk() {
@@ -948,7 +948,7 @@ class LiveScreen {
 
   async quit() {
     if (this.ended) return;
-    const ok = this.practice || !this.started || await this.app.confirm({ title: '경기를 나갈까요?', text: this.friendly ? '친선 경기라서 기록은 남지 않아요. 친구의 경기도 함께 끝나요.' : '지금 나가면 이 경기는 패배로 기록돼요.', ok: '나가기', cancel: '계속하기', danger: true });
+    const ok = this.practice || !this.started || await this.app.confirm({ title: '경기를 나갈까요?', text: this.friendly ? '친선 경기 · 기록 없음. 친구의 경기도 함께 종료' : '지금 나가면 패배로 기록', ok: '나가기', cancel: '계속하기', danger: true });
     if (!ok || this.ended) return;
     this.session.leave();
   }
@@ -966,7 +966,7 @@ class LiveScreen {
       const mine = r.score[0], theirs = r.score[1];
       const word = mine > theirs ? '승리' : mine < theirs ? '패배' : '무승부';
       const box = this.$('#lv-end'), text = this.$('#lv-end-text');
-      if (text) text.textContent = `연습 종료 · ${mine} : ${theirs} ${word}. 연습이라 보상과 기록은 없어요.`;
+      if (text) text.textContent = `연습 종료 · ${mine} : ${theirs} ${word} · 보상과 기록 없음`;
       if (box) box.hidden = false;
       const pad = this.$('#lv-pad'), help = this.$('#lv-help');
       if (pad) pad.hidden = true;
@@ -979,17 +979,17 @@ class LiveScreen {
     if (this.friendly) {
       // a 친선 경기 changes nothing either: the score stays on the screen, with the way back to the friends
       if (!r.started || !this.started || r.reason === 'quit') {
-        if (r.reason === 'version') app.toast('두 기기의 게임 버전이 달라요. 두 기기 모두 새로 고침한 뒤 다시 해 주세요', { kind: 'bad' });
-        else if (r.reason !== 'quit') app.toast('경기를 시작하지 못했어요. 친구와 연결이 끊겼어요', { kind: 'bad' });
+        if (r.reason === 'version') app.toast('게임 버전이 달라요 · 두 기기 모두 새로 고침 후 다시', { kind: 'bad' });
+        else if (r.reason !== 'quit') app.toast('시작 실패 · 친구와 연결 끊김', { kind: 'bad' });
         this.later(() => { if (this.root.isConnected) app.go('friends'); }, r.reason === 'quit' ? 0 : 50);
         return;
       }
       const sc = r.score || [0, 0];
       const mine = sc[this.me], theirs = sc[1 - this.me];
       const word = mine > theirs ? '승리' : mine < theirs ? '패배' : '무승부';
-      const why = r.reason === 'left' ? ' 친구가 경기를 나갔어요.' : r.reason === 'lost' ? ' 연결이 끊겨서 그때 점수로 끝났어요.' : '';
+      const why = r.reason === 'left' ? ' 친구가 경기를 나갔어요.' : r.reason === 'lost' ? ' 연결이 끊겨 그때 점수로 종료.' : '';
       const box = this.$('#lv-end'), text = this.$('#lv-end-text');
-      if (text) text.textContent = `친선 경기 종료 · ${mine} : ${theirs} ${word}.${why} 친선 경기라서 코인과 트로피는 그대로예요.`;
+      if (text) text.textContent = `친선 경기 종료 · ${mine} : ${theirs} ${word}.${why} 코인과 트로피 변동 없음`;
       if (box) box.hidden = false;
       const pad = this.$('#lv-pad'), help = this.$('#lv-help');
       if (pad) pad.hidden = true;
@@ -1000,15 +1000,15 @@ class LiveScreen {
       return;
     }
     if (!r.started || !this.started) {
-      if (r.reason === 'version') app.toast('두 기기의 게임 버전이 달라요. 두 기기 모두 새로 고침한 뒤 다시 해 주세요', { kind: 'bad' });
-      else if (r.reason !== 'quit') app.toast('경기를 시작하지 못했어요. 상대와 연결이 끊겼어요', { kind: 'bad' });
+      if (r.reason === 'version') app.toast('게임 버전이 달라요 · 두 기기 모두 새로 고침 후 다시', { kind: 'bad' });
+      else if (r.reason !== 'quit') app.toast('시작 실패 · 상대와 연결 끊김', { kind: 'bad' });
       this.later(() => { if (this.root.isConnected) app.go('stadium', { tab: 'online' }); }, 50);
       return;
     }
     const forfeit = r.reason === 'left' ? 'win' : r.reason === 'quit' ? 'loss' : '';
     const res = this.settle(r, forfeit);
-    if (r.reason === 'left') app.toast('상대가 경기를 나가서 승리로 기록됐어요', { kind: 'good', icon: 'check' });
-    else if (r.reason === 'lost') app.toast('연결이 끊겨서 그때 점수로 경기가 끝났어요', { kind: 'info', icon: 'info' });
+    if (r.reason === 'left') app.toast('상대가 나가서 승리', { kind: 'good', icon: 'check' });
+    else if (r.reason === 'lost') app.toast('연결이 끊겨 그때 점수로 종료', { kind: 'info', icon: 'info' });
     const banner = this.$('#lv-banner');
     if (banner) { banner.hidden = false; banner.textContent = '경기 종료'; banner.dataset.kind = 'over'; }
     this.later(() => { if (this.root.isConnected) app.go('stadium', { tab: 'online', shown: res && res.ok ? res : null }); }, r.reason === 'full' ? 1600 : 400);
@@ -1049,7 +1049,7 @@ class LiveScreen {
         const head = this.snaps.length ? this.snaps[this.snaps.length - 1].s : null;
         this.settle({ teams: this.teams, score: head ? head.sc : [0, 0], goals: head ? head.g : [] }, 'loss');
         try { this.app.commit(); } catch (err) { console.error('[live] commit', err); }
-        this.app.toast('경기를 나가서 패배로 기록됐어요', { kind: 'bad' });
+        this.app.toast('경기를 나가서 패배', { kind: 'bad' });
       }
     }
   }
@@ -1067,7 +1067,7 @@ export const liveView = {
     if (!ok) {
       // nothing to play (a reload, a link that closed on the way): back to the 온라인 대전 tab
       try { if (params && params.link) params.link.close(); } catch (err) { /* gone */ }
-      root.innerHTML = '<div class="wrap lv"><p class="lv-help">경기를 열 수 없어요. 온라인 대전으로 돌아가요.</p></div>';
+      root.innerHTML = '<div class="wrap lv"><p class="lv-help">경기를 열 수 없어 온라인 대전으로 이동</p></div>';
       setTimeout(() => { if (root.isConnected) app.go('stadium', { tab: 'online' }); }, 0);
       return;
     }

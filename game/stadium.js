@@ -598,15 +598,15 @@ class Screen {
     this.busy = true;
     try {
       this.sfx('click');
-      const lose = s.free ? '져도 코인은 잃지 않아요' : `지면 입장료와 트로피 ${fmt(s.baseFee)}을 잃어요`;
+      const lose = s.free ? '져도 코인 손실 없음' : `지면 입장료와 트로피 ${fmt(s.baseFee)} 손실`;
       const half = !!cur.bestxi;
       const pc = half ? G.halfPrize(s.coins) : s.coins;
       const pt = half ? G.halfPrize(s.trophies) : s.trophies;
       const win = pc ? `이기면 코인 ${fmt(pc)}과 트로피 ${fmt(pt)}` : `이기면 트로피 ${fmt(pt)}`;
-      const draw = s.twist === 'nodraw' ? '비기면 승부차기로 가요' : '비기면 입장료를 돌려받아요';
+      const draw = s.twist === 'nodraw' ? '비기면 승부차기' : '비기면 입장료 반환';
       const ok = await app.confirm({
         title: `${s.name}에 출전할까요?`,
-        text: `입장료 ${s.free ? '무료' : `${fmt(s.fee)}코인`}. ${win}, ${draw}. ${lose}. ${half ? '베스트 VII라서 입장료와 보상이 절반이에요.' : '이 팀의 출전은 한 번이에요.'}`,
+        text: `입장료 ${s.free ? '무료' : `${fmt(s.fee)}코인`}. ${win}, ${draw}. ${lose}. ${half ? '베스트 VII: 입장료·보상 절반' : '이 팀은 한 번만 출전'}`,
         ok: '출전', cancel: '취소',
       });
       if (!ok || !this.root.isConnected) return;
@@ -629,7 +629,7 @@ class Screen {
       this.sfx('click');
       const ok = await app.confirm({
         title: `${c.name}에 참가할까요?`,
-        text: `입장료 ${fmt(c.fee)}코인. 같은 팀으로 8강, 4강, 결승을 치러요. 이길 때마다 보상과 트로피를 받고, 지면 거기서 끝나요. 입장료는 돌아오지 않아요.${cur.bestxi ? ' 베스트 VII라서 입장료와 보상 개수, 트로피가 절반이에요.' : ''}`,
+        text: `입장료 ${fmt(c.fee)}코인 · 같은 팀으로 8강, 4강, 결승. 이길 때마다 보상과 트로피, 지면 탈락. 입장료는 반환 없음.${cur.bestxi ? ' 베스트 VII: 입장료·보상 개수·트로피 절반' : ''}`,
         ok: '참가', cancel: '취소',
       });
       if (!ok || !this.root.isConnected) return;
@@ -704,7 +704,7 @@ class Screen {
       const offer = G.onlineOffer(app.save, !!cur.bestxi);
       const ok = await app.confirm({
         title: '온라인 토너먼트에 참가할까요?',
-        text: `입장료 ${fmt(offer.fee)}코인. 다른 플레이어들의 베스트 VII와 8강, 4강, 결승을 치러요. 이길 때마다 코인과 트로피를 받고, 지면 거기서 끝나요. 입장료는 돌아오지 않아요.${cur.bestxi ? ' 베스트 VII라서 입장료와 보상이 절반이에요.' : ' 이 팀의 출전은 이번 한 번이에요.'}`,
+        text: `입장료 ${fmt(offer.fee)}코인 · 다른 플레이어들의 베스트 VII와 8강, 4강, 결승. 이길 때마다 코인과 트로피, 지면 탈락. 입장료는 반환 없음.${cur.bestxi ? ' 베스트 VII: 입장료·보상 절반' : ' 이 팀은 이번 한 번만 출전'}`,
         ok: '참가', cancel: '취소',
       });
       if (!ok || !this.root.isConnected || this.dead) return;
@@ -770,7 +770,7 @@ class Screen {
         // nobody to play: a 연습 against the computer instead (the user's "다른 플레이어가 없으면 컴퓨터랑 연습하기도 지원하게")
         const go = await app.confirm({
           title: G.duelRival(pool, cur.power, Math.random) ? '지금 접속 중인 상대가 없어요' : '대전할 다른 플레이어가 아직 없어요',
-          text: '대신 컴퓨터와 연습할까요? 같은 경기를 컴퓨터와 해 보는 것이라 보상과 기록은 없어요.',
+          text: '대신 컴퓨터와 연습할까요? 보상과 기록은 없어요.',
           ok: '컴퓨터와 연습', cancel: '닫기',
         });
         if (go && this.root.isConnected && !this.dead) this.practice();
@@ -779,7 +779,7 @@ class Screen {
       const offer = G.duelOffer(!!cur.bestxi);
       const ok = await app.confirm({
         title: `${rival.name} 님과 대전할까요?`,
-        text: `두 사람이 선수를 직접 조작하는 실시간 경기예요. 지금 접속 중인 상대에게 신청을 보내고, 상대가 수락하면 시작해요. 상대 경기력 ${fmt(rival.power)}, 내 팀 경기력 ${fmt(cur.power)}. 이기면 코인 ${fmt(offer.coins)}과 트로피 ${fmt(offer.trophies)}, 지면 트로피 ${fmt(offer.lose)}을 잃어요. 경기 중에 나가면 패배예요. ${cur.bestxi ? '베스트 VII라서 보상과 트로피가 절반이에요.' : '이 팀의 출전은 한 번이에요.'}`,
+        text: `직접 조작하는 실시간 경기 · 상대가 수락하면 시작. 상대 경기력 ${fmt(rival.power)}, 내 경기력 ${fmt(cur.power)}. 이기면 코인 ${fmt(offer.coins)}과 트로피 ${fmt(offer.trophies)}, 지면 트로피 ${fmt(offer.lose)} 손실. 중간에 나가면 패배. ${cur.bestxi ? '베스트 VII: 보상·트로피 절반' : '이 팀은 한 번만 출전'}`,
         ok: '신청', cancel: '취소',
       });
       if (!ok || !this.root.isConnected || this.dead) return;
@@ -793,7 +793,7 @@ class Screen {
       const w = linkFailText(live.why);
       const auto = await app.confirm({
         title: '직접 연결하지 못했어요',
-        text: `${w.text} (오류 코드 ${w.code}) 대신 자동으로 진행되는 경기로 대전할까요? 보상과 트로피는 같아요.`,
+        text: `${w.text} (오류 코드 ${w.code}) 대신 자동 경기로 대전할까요? 보상과 트로피는 같아요.`,
         ok: '자동 경기로 대전', cancel: '그만두기',
       });
       if (!auto || !this.root.isConnected || this.dead) return;
