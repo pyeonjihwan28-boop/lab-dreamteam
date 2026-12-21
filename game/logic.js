@@ -296,6 +296,9 @@ export function normalizeSocial(raw) {
       }
     }
     out.noticeSeen = uniqueStrings(get(raw, 'noticeSeen'), (id) => NOTICE_ID_RE.test(id)).slice(-NOTICES_SEEN_MAX);
+    // the 칭호 I chose to wear (setTitle): a known one or TITLE_NONE; absent = the best one I have
+    const tc = get(raw, 'title');
+    if (tc === TITLE_NONE || isTitle(tc)) out.title = tc;
   } catch { /* what was read so far */ }
   return out;
 }
@@ -446,7 +449,7 @@ export function noteFriendName(save, id, name) {
 
 /** Whether `t` is one of the game's 칭호 (a profile from the shared store may claim anything). */
 export function isTitle(t) {
-  return typeof t === 'string' && TITLE_NAMES.includes(t);
+  return typeof t === 'string' && TITLE_DEFS.some((d) => d.name === t);
 }
 
 function earn(save, n) {
@@ -2422,11 +2425,81 @@ function rewardOf(def) {
 /** Every 칭호 an achievement can give, from the lowest to the highest (achievement order). */
 const TITLE_NAMES = ACHIEVEMENT_DEFS.map((a) => a.rewardTitle).filter((t) => typeof t === 'string' && t);
 
-/** The best 칭호 the player has earned (save.titles; the later achievement's is the better one), or ''. */
+/**
+ * 칭호 (the user's "칭호 시스템 활성화 시키기", 2026-12-21). Until then the only one was the last 베스트 VII goal's,
+ * which next to nobody reaches. Now these achievements leave one each, from the lowest to the highest. A title is
+ * had once its achievement's reward was taken (save.ach.claimed) or it is in save.titles (a reward title, DEC-0014),
+ * so a player who took those rewards before has them at once. The names are the game's own.
+ */
+export const TITLE_DEFS = [
+  { name: '새내기 감독', ach: 'first' },
+  { name: '수집가', ach: 'alb30' },
+  { name: '케미 장인', ach: 'chem100' },
+  { name: '우승 감독', ach: 'cupWin' },
+  { name: '주전 감독', ach: 'lgReg' },
+  { name: '에이스 감독', ach: 'lgAce' },
+  { name: 'MOM 수집가', ach: 'mom4' },
+  { name: '도감 박사', ach: 'albAll' },
+  { name: '스타 감독', ach: 'lgStar' },
+  { name: '레전드 감독', ach: 'lgLeg' },
+  { name: '정점의 감독', ach: 'bx119' },
+];
+/** save.social.title for "no title shown". */
+export const TITLE_NONE = '-';
+
+/** The 칭호 an achievement leaves ('' for none). */
+export function achTitle(id) {
+  const d = TITLE_DEFS.find((t) => t.ach === id);
+  return d ? d.name : '';
+}
+
+/** The 칭호 the player has, from the lowest to the highest. */
+export function titlesOf(save) {
+  if (!isObj(save)) return [];
+  const have = list(get(save, 'titles'));
+  const ach = get(save, 'ach');
+  const claimed = list(isObj(ach) ? get(ach, 'claimed') : null);
+  return TITLE_DEFS.filter((t) => have.includes(t.name) || claimed.includes(t.ach)).map((t) => t.name);
+}
+
+/** What the player chose to wear: a title, TITLE_NONE, or '' (the best one they have). */
+export function titleChoice(save) {
+  const so = isObj(save) ? get(save, 'social') : null;
+  const c = isObj(so) ? get(so, 'title') : '';
+  return c === TITLE_NONE || isTitle(c) ? c : '';
+}
+
+/** The 칭호 the player wears: the chosen one (when they have it), else the best one they have, or ''. */
 export function titleOf(save) {
-  const have = list(isObj(save) ? get(save, 'titles') : null);
-  for (let i = TITLE_NAMES.length - 1; i >= 0; i--) if (have.includes(TITLE_NAMES[i])) return TITLE_NAMES[i];
-  return '';
+  const mine = titlesOf(save);
+  const c = titleChoice(save);
+  if (c === TITLE_NONE) return '';
+  if (c && mine.includes(c)) return c;
+  return mine.length ? mine[mine.length - 1] : '';
+}
+
+/** Every 칭호 for the chooser: [{ name, how (its achievement's text), have, on (worn now) }], lowest first. */
+export function titleList(save) {
+  const mine = titlesOf(save);
+  const on = titleOf(save);
+  return TITLE_DEFS.map((t) => {
+    const a = ACHIEVEMENT_DEFS.find((x) => x.id === t.ach);
+    return { name: t.name, how: a ? a.text : '', have: mine.includes(t.name), on: t.name === on };
+  });
+}
+
+/**
+ * Chooses the 칭호 to wear: a title the player has, TITLE_NONE (none shown) or '' (the best one, as before).
+ * { ok: true, title (worn now) } | { ok: false, reason }.
+ */
+export function setTitle(save, name) {
+  if (!isObj(save)) return { ok: false, reason: '저장 데이터가 없어요' };
+  const so = socialOf(save);
+  if (name === '' || name === null || name === undefined) delete so.title;
+  else if (name === TITLE_NONE) so.title = TITLE_NONE;
+  else if (titlesOf(save).includes(name)) so.title = name;
+  else return { ok: false, reason: '아직 얻지 못한 칭호예요' };
+  return { ok: true, title: titleOf(save) };
 }
 
 function achievementProgress(save) {

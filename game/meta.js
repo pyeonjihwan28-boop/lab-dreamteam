@@ -202,7 +202,9 @@ const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 function rewardOf(row, isAch = true) {
   const r = isObj(row) ? row : {};
   const items = isObj(r.rewardItems) ? r.rewardItems : {};
-  const title = typeof r.rewardTitle === 'string' ? r.rewardTitle : '';
+  // the row's own reward title, or the 칭호 its achievement leaves (logic.TITLE_DEFS, 2026-12-21)
+  let title = typeof r.rewardTitle === 'string' ? r.rewardTitle : '';
+  if (!title && isAch && typeof logic.achTitle === 'function') { try { title = logic.achTitle(r.id) || ''; } catch (err) { title = ''; } }
   return {
     coins: whole(r.reward),
     mom: isAch ? whole(items.mom) : 0,

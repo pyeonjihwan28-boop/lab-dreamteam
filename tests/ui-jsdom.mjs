@@ -810,6 +810,31 @@ check('계정: my name and profile, a friend request by code and its answer, cha
   assert.match(t.$('.so-name').textContent, /편지환/);
   assert.equal(t.stored().social.name, '편지환');
   assert.equal(fake.peek('profiles/acct-me').name, '편지환', 'others can read it');
+  // 칭호 고르기: every title with its achievement, the ones not earned locked; 없음 / 자동 / an earned one
+  {
+    const open = async () => { t.click('[data-act="title"]'); await sleep(40); return [...t.d.querySelectorAll('dialog[open]')].pop(); };
+    let dg = await open();
+    assert.equal(dg.querySelectorAll('.so-ttl').length, L.TITLE_DEFS.length + 2, 'every 칭호, 자동 and 없음');
+    assert.equal(dg.querySelectorAll('.so-ttl.is-lock').length, L.TITLE_DEFS.length - L.titlesOf(t.stored()).length, 'the ones not earned are locked');
+    assert.ok([...dg.querySelectorAll('.so-ttl.is-lock')].every((b) => b.disabled));
+    assert.equal(dg.querySelector('.so-ttl.is-on').getAttribute('data-ttl'), '', '자동 until I choose');
+    noBad(dg.textContent, '칭호 고르기');
+    dg.querySelector(`[data-ttl="${L.TITLE_NONE}"]`).click(); await sleep(120);
+    assert.equal(t.stored().social.title, L.TITLE_NONE);
+    assert.equal(t.$('.so-title'), null, 'no title shown');
+    assert.equal(fake.peek('profiles/acct-me').title, '');
+    const mine = L.titlesOf(t.stored());
+    if (mine.length) {
+      dg = await open();
+      dg.querySelector(`[data-ttl="${mine[0]}"]`).click(); await sleep(120);
+      assert.equal(t.stored().social.title, mine[0]);
+      assert.match(t.$('.so-title').textContent, new RegExp(mine[0]));
+      assert.equal(fake.peek('profiles/acct-me').title, mine[0], 'others see the one I chose');
+    }
+    dg = await open();
+    dg.querySelector('[data-ttl=""]').click(); await sleep(120);
+    assert.ok(!('title' in t.stored().social), '자동 again: nothing kept');
+  }
   noBad(t.$('#view').textContent, 'my profile');
   t.click('.view-head [data-act="home"]'); await sleep(30);
   assert.equal(t.view(), 'lobby');

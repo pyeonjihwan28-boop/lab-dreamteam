@@ -3530,6 +3530,43 @@ test('DEC-0014 formation change on 600 random 도감s with stars: every preview 
   assert.ok(tally.ok > 1500 && tally.refused > 0 && tally.ties > 0, JSON.stringify(tally));
 });
 
+test('칭호 (2026-12-21): a title for each of these achievements once its reward was taken, the one worn can be chosen', () => {
+  assert.deepEqual(L.TITLE_DEFS.map((d) => d.ach), ['first', 'alb30', 'chem100', 'cupWin', 'lgReg', 'lgAce', 'mom4', 'albAll', 'lgStar', 'lgLeg', 'bx119']);
+  assert.equal(new Set(L.TITLE_DEFS.map((d) => d.name)).size, L.TITLE_DEFS.length, 'every name once');
+  for (const d of L.TITLE_DEFS) {
+    assert.ok(L.ACHIEVEMENT_DEFS.some((a) => a.id === d.ach), d.ach);
+    assert.ok(L.isTitle(d.name));
+    assert.equal(L.achTitle(d.ach), d.name);
+  }
+  assert.equal(L.achTitle('r82'), '');
+  assert.equal(L.TITLE_DEFS[L.TITLE_DEFS.length - 1].name, '정점의 감독', 'the old one stays the highest');
+  const s = L.newSave();
+  assert.deepEqual([L.titlesOf(s), L.titleOf(s), L.titleChoice(s)], [[], '', '']);
+  assert.ok(L.titleList(s).every((r) => !r.have && !r.on && r.how));
+  assert.equal(L.setTitle(s, '우승 감독').ok, false, 'not without having it');
+  // rewards taken (in any order): the titles in rank order, the best one worn
+  s.ach.claimed.push('cupWin', 'first');
+  assert.deepEqual(L.titlesOf(s), ['새내기 감독', '우승 감독']);
+  assert.equal(L.titleOf(s), '우승 감독');
+  assert.deepEqual(L.titleList(s).filter((r) => r.on).map((r) => r.name), ['우승 감독']);
+  // choosing: an earned one, none, automatic again
+  assert.deepEqual(L.setTitle(s, '새내기 감독'), { ok: true, title: '새내기 감독' });
+  assert.deepEqual([L.titleOf(s), L.titleChoice(s), s.social.title], ['새내기 감독', '새내기 감독', '새내기 감독']);
+  assert.deepEqual(L.migrate(JSON.parse(JSON.stringify(s))).social.title, '새내기 감독', 'kept through a reload');
+  assert.deepEqual(L.setTitle(s, L.TITLE_NONE), { ok: true, title: '' });
+  assert.equal(L.titleOf(s), '');
+  assert.equal(L.migrate(JSON.parse(JSON.stringify(s))).social.title, L.TITLE_NONE);
+  assert.deepEqual(L.setTitle(s, ''), { ok: true, title: '우승 감독' });
+  assert.ok(!('title' in s.social), 'automatic: nothing kept');
+  // a reward title (save.titles) counts as before; a chosen title I do not have (a hand-made save) is not worn
+  const t = L.newSave();
+  t.titles.push('정점의 감독');
+  t.social.title = '레전드 감독';
+  assert.deepEqual([L.titlesOf(t), L.titleOf(t)], [['정점의 감독'], '정점의 감독']);
+  for (const junk of ['x', 5, null, {}, ['우승 감독']]) assert.ok(!('title' in L.normalizeSocial({ title: junk })), JSON.stringify(junk));
+  assert.equal(L.setTitle(null, '').ok, false);
+});
+
 test('DEC-0014 save: newSave inv.pick 0 / titles []; migrate validates them (older saves, garbage), idempotent and byte for byte through reloads and backup codes', () => {
   const n = L.newSave();
   assert.deepEqual([n.inv.pick, n.titles, 'exch' in n], [0, [], false]);

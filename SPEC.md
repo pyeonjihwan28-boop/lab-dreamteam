@@ -2954,6 +2954,18 @@ MOM 티켓 1,500 in its DEC-0014 section).
   pointer when it is held anywhere but on its buttons (after `COACH_DRAG_START` 4 px, so a click moves nothing), kept
   `COACH_DRAG_EDGE` 6 px inside the window (`coachDragPos`), and stays where it is let go for the rest of that
   tutorial (class `is-moved`, inline left/top; `is-drag` while held). A new tutorial starts at its usual place.
+- 2026-12-21 칭호 시스템 (the user's "칭호 시스템 활성화 시키기"): until now the only 칭호 was the last 베스트 VII goal's
+  (정점의 감독), which next to nobody reaches. `logic.TITLE_DEFS` = eleven titles, each tied to one achievement, lowest
+  first: 새내기 감독 (first) · 수집가 (alb30) · 케미 장인 (chem100) · 우승 감독 (cupWin) · 주전 감독 (lgReg) · 에이스 감독
+  (lgAce) · MOM 수집가 (mom4) · 도감 박사 (albAll) · 스타 감독 (lgStar) · 레전드 감독 (lgLeg) · 정점의 감독 (bx119). A title
+  is had once its achievement's reward was taken (`save.ach.claimed`) or it is in `save.titles` (`titlesOf`), so
+  rewards taken earlier count at once and no save is rewritten. The reward rows and toasts in 미션 name it (meta.js
+  `rewardOf` falls back to `logic.achTitle`; "칭호 획득! …" with the fanfare). Which one is worn: `save.social.title`
+  (absent = the best one, `TITLE_NONE` '-' = none shown, or a title I have; `setTitle`, `titleChoice`, `titleList`);
+  `titleOf` = the one worn, and everything that showed the 칭호 before (lobby chip and tile, 베스트 VII band, profile,
+  share image, the published profile) shows that. 내 프로필 has "칭호 고르기" (`[data-act="title"]`, social.js
+  `chooseTitle`: rows `.so-ttl[data-ttl]`, the ones not earned locked with their achievement's text). The names and
+  the choice of achievements are mine; the user has not confirmed them.
 - 2026-12-21 온라인 대전은 트로피가 걸리지 않는다 (the user's "그리고 코인을 내기한는거지 트로피 내기 아니야", 승리 코인 +500,000 · 트로피 +500,000 이 보이는 화면과 함께 "만 코인 걸었는데 왜 이래" → "천코인"): 직접 조작하는 1대1 은 내기 금액이 0 이어도 리그에 기록되지 않고 코인 보상과 트로피 변동이 없다 (`live.js`: 사람끼리의 모든 경기가 `friendly`, `fromFriends` 가 어느 화면에서 왔는지 말한다; `G.startLiveDuel` / `finishLiveDuel` 은 더 불리지 않는다). 오가는 것은 건 코인뿐이다. 위 코인 내기 항목의 "내기 0 은 지금까지와 같다 (온라인 대전: 코인과 트로피 보상)" 은 이것으로 바뀌었다. 온라인 대전 카드는 "코인 내기: 신청할 때 금액 선택 · 내기 없음 가능 / 승리: 건 코인을 모두 가져감 / 트로피: 변동 없음" 을 보여 준다. 직접 연결이 안 될 때 대신 하던 자동 경기 (`G.playDuel`, 코인과 트로피 보상)는 화면에서 뺐다: 이유와 오류 코드만 알린다. 경기가 끝나면 점수는 경기 화면에 남고 "온라인 대전으로" 로 돌아간다. 온라인 토너먼트는 그대로다.
 - 2026-12-21 관중 소리: 같은 날 합성음으로 넣었다가 ("응원 효과음도"), 주인이 넣는 파일 재생으로 바꿨다가 ("관중 소리 뺴", "내가 넣게"), 사용자의 "그냥 관중 소리 기능 뺴"로 기능을 모두 뺐다. 게임에 관중 소리는 없다. 다시 넣지 않는다. (사용자가 올린 `game/sfx/crowd.mp3`는 쓰이지 않는 채 저장소에 남아 있다: 사용자의 파일이라 지우지 않았다.)
 - 2026-12-21 베스트 VII의 절반 규칙 삭제 (the user's "이거 삭제, 즉 반으로 하지마", "입장료와 보상은 절반" 배지 아래): 베스트 VII도 입장료를 전부 내고 상금, 트로피, 컵 보상을 전부 받는다 (`league-data.js BESTXI_HALF` false, `league.js halfPrize / halfCount`가 그대로 돌려준다). 경기장, 스페셜, 토너먼트, 온라인 대전, 온라인 토너먼트 모두. 절반을 말하던 배지와 문구는 사라졌다. 하루 10경기 제한 (경기장, 스페셜)은 그대로. 규칙 테스트는 옛 절반 규칙으로 돈다 (`__LAB_LEAGUE_LEGACY__`).

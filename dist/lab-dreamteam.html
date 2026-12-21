@@ -7559,6 +7559,22 @@ dialog.trd-dlg.is-pick { height: min(760px, calc(100% - 32px)); }
 .so-tr svg { color: var(--gold); flex: none; }
 .so-tr b, .so-lg b { color: var(--paper); font-size: 15px; }
 .so-title { margin: 0; }
+/* 칭호 고르기 (social.js chooseTitle): one row a title, the ones not earned yet dimmed */
+.so-ttl-lead { margin: 0 0 10px; color: var(--muted); font: 700 14px/1.4 var(--f-body); }
+.so-ttl-lead b { color: var(--paper); }
+.so-ttls { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; max-height: min(56vh, 460px); overflow-y: auto; }
+.so-ttl { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 52px; padding: 8px 12px; border: 0; border-radius: 12px;
+  background: #242424; color: var(--paper); text-align: left; cursor: pointer; font: 700 15px/1.3 var(--f-body); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .08); }
+.so-ttl:hover:not(:disabled) { background: #2d2d2d; }
+.so-ttl.is-on { box-shadow: inset 0 0 0 2px var(--green); }
+.so-ttl.is-lock { opacity: .5; cursor: default; }
+.so-ttl-ic { flex: none; display: inline-grid; color: var(--gold); }
+.so-ttl.is-lock .so-ttl-ic { color: var(--muted); }
+.so-ttl-tx { flex: 1 1 auto; min-width: 0; display: grid; gap: 2px; }
+.so-ttl-tx b { font-size: 16px; }
+.so-ttl-tx small { color: var(--muted); font-size: 13px; font-weight: 700; }
+.so-ttl-st { flex: none; font-size: 13px; font-weight: 800; color: var(--muted); }
+.so-ttl.is-on .so-ttl-st { color: var(--green); }
 .so-code-line { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; margin: 0; color: var(--muted); font: 700 14px/1.3 var(--f-body); }
 .so-code { color: var(--green); font-size: 20px; letter-spacing: .12em; }
 
@@ -10910,6 +10926,9 @@ function normalizeSocial(raw) {
       }
     }
     out.noticeSeen = uniqueStrings(get(raw, 'noticeSeen'), (id) => NOTICE_ID_RE.test(id)).slice(-NOTICES_SEEN_MAX);
+    // the 칭호 I chose to wear (setTitle): a known one or TITLE_NONE; absent = the best one I have
+    const tc = get(raw, 'title');
+    if (tc === TITLE_NONE || isTitle(tc)) out.title = tc;
   } catch { /* what was read so far */ }
   return out;
 }
@@ -11060,7 +11079,7 @@ function noteFriendName(save, id, name) {
 
 /** Whether `t` is one of the game's 칭호 (a profile from the shared store may claim anything). */
 function isTitle(t) {
-  return typeof t === 'string' && TITLE_NAMES.includes(t);
+  return typeof t === 'string' && TITLE_DEFS.some((d) => d.name === t);
 }
 
 function earn(save, n) {
@@ -13036,11 +13055,81 @@ function rewardOf(def) {
 /** Every 칭호 an achievement can give, from the lowest to the highest (achievement order). */
 const TITLE_NAMES = ACHIEVEMENT_DEFS.map((a) => a.rewardTitle).filter((t) => typeof t === 'string' && t);
 
-/** The best 칭호 the player has earned (save.titles; the later achievement's is the better one), or ''. */
+/**
+ * 칭호 (the user's "칭호 시스템 활성화 시키기", 2026-12-21). Until then the only one was the last 베스트 VII goal's,
+ * which next to nobody reaches. Now these achievements leave one each, from the lowest to the highest. A title is
+ * had once its achievement's reward was taken (save.ach.claimed) or it is in save.titles (a reward title, DEC-0014),
+ * so a player who took those rewards before has them at once. The names are the game's own.
+ */
+const TITLE_DEFS = [
+  { name: '새내기 감독', ach: 'first' },
+  { name: '수집가', ach: 'alb30' },
+  { name: '케미 장인', ach: 'chem100' },
+  { name: '우승 감독', ach: 'cupWin' },
+  { name: '주전 감독', ach: 'lgReg' },
+  { name: '에이스 감독', ach: 'lgAce' },
+  { name: 'MOM 수집가', ach: 'mom4' },
+  { name: '도감 박사', ach: 'albAll' },
+  { name: '스타 감독', ach: 'lgStar' },
+  { name: '레전드 감독', ach: 'lgLeg' },
+  { name: '정점의 감독', ach: 'bx119' },
+];
+/** save.social.title for "no title shown". */
+const TITLE_NONE = '-';
+
+/** The 칭호 an achievement leaves ('' for none). */
+function achTitle(id) {
+  const d = TITLE_DEFS.find((t) => t.ach === id);
+  return d ? d.name : '';
+}
+
+/** The 칭호 the player has, from the lowest to the highest. */
+function titlesOf(save) {
+  if (!isObj(save)) return [];
+  const have = list(get(save, 'titles'));
+  const ach = get(save, 'ach');
+  const claimed = list(isObj(ach) ? get(ach, 'claimed') : null);
+  return TITLE_DEFS.filter((t) => have.includes(t.name) || claimed.includes(t.ach)).map((t) => t.name);
+}
+
+/** What the player chose to wear: a title, TITLE_NONE, or '' (the best one they have). */
+function titleChoice(save) {
+  const so = isObj(save) ? get(save, 'social') : null;
+  const c = isObj(so) ? get(so, 'title') : '';
+  return c === TITLE_NONE || isTitle(c) ? c : '';
+}
+
+/** The 칭호 the player wears: the chosen one (when they have it), else the best one they have, or ''. */
 function titleOf(save) {
-  const have = list(isObj(save) ? get(save, 'titles') : null);
-  for (let i = TITLE_NAMES.length - 1; i >= 0; i--) if (have.includes(TITLE_NAMES[i])) return TITLE_NAMES[i];
-  return '';
+  const mine = titlesOf(save);
+  const c = titleChoice(save);
+  if (c === TITLE_NONE) return '';
+  if (c && mine.includes(c)) return c;
+  return mine.length ? mine[mine.length - 1] : '';
+}
+
+/** Every 칭호 for the chooser: [{ name, how (its achievement's text), have, on (worn now) }], lowest first. */
+function titleList(save) {
+  const mine = titlesOf(save);
+  const on = titleOf(save);
+  return TITLE_DEFS.map((t) => {
+    const a = ACHIEVEMENT_DEFS.find((x) => x.id === t.ach);
+    return { name: t.name, how: a ? a.text : '', have: mine.includes(t.name), on: t.name === on };
+  });
+}
+
+/**
+ * Chooses the 칭호 to wear: a title the player has, TITLE_NONE (none shown) or '' (the best one, as before).
+ * { ok: true, title (worn now) } | { ok: false, reason }.
+ */
+function setTitle(save, name) {
+  if (!isObj(save)) return { ok: false, reason: '저장 데이터가 없어요' };
+  const so = socialOf(save);
+  if (name === '' || name === null || name === undefined) delete so.title;
+  else if (name === TITLE_NONE) so.title = TITLE_NONE;
+  else if (titlesOf(save).includes(name)) so.title = name;
+  else return { ok: false, reason: '아직 얻지 못한 칭호예요' };
+  return { ok: true, title: titleOf(save) };
 }
 
 function achievementProgress(save) {
@@ -14184,7 +14273,7 @@ function tradeLedger(save) {
 }
 
 
-return { SAVE_VERSION, COIN_SCALE, COPIES_MAX, SPIN_COST, todayKey, yesterdayKey, START_COINS, newSave, NAME_MAX, FRIENDS_MAX, cleanName, normalizeSocial, profileName, setProfileName, friendList, isFriend, addFriend, noteRequestSent, isRequested, clearRequest, chatSeenAt, markChatSeen, isNoticeSeen, markNoticesSeen, removeFriend, setFriendAlias, friendAlias, noteFriendName, isTitle, noteCupRun, metricsText, isOwned, has, copiesOf, totalCopies, addCopy, addOwned, squadOwnedCount, ownedCount, ownedIds, ENH_MAX, ENH_COPIES, ENH_COINS, ENH_RATE, ENH_OVR_BY_TIER, enhLevel, enhGain, enhBonus, enhancedOvr, enhanceInfo, enhance, ENH_MAT_MAX, ENH_MAT_BONUS_MAX, ENH_MAT_GAP, enhMatPoints, enhMatMinOvr, enhMatBonus, enhRateWith, enhMaterialList, usePick, bestXIStats, autoXIStats, slotStars, bestXIView, bestXICandidates, replaceBestXI, bestXILineupOk, bestXISwapList, swapBestXI, resetBestXIAuto, bestXIFormationPreview, setBestXIFormation, autoBestXISlots, syncBestXI, autoBestXIPreview, setAutoBestXIFormation, BEST_XI_GOAL_IDS, bestXIGoals, shareBestXIText, GIFTS, takeGifts, clearNewIds, setSetting, startDraft, DRAFT_LUCK, draftLuck, MOM_LEG_SHARE, spinCost, spin, canReroll, reroll, openSlotsFor, pick, teamStats, finishDraft, abandonDraft, penalty, clearResult, shareText, SHOP_SCALE, ITEM_SCALE, PACK_SCALE, SHOP_ITEMS, drawPack, packOdds, PACK_STAR_ODDS, packStars, addPackCard, buy, featured, featuredStatus, buyFeatured, DAILY_REWARDS, dailyStatus, claimDaily, MISSION_DEFS, missionsToday, claimMission, ACHIEVEMENT_DEFS, titleOf, achievementList, claimAchievement, noteLeagueMatch, claimableBreakdown, claimableCount, redeemCode, oddsTable, albumBestTeam, exportCode, importCode, migrate, tradeBank, TRADE_PRICE, tradePriceRange, autoSellPrice, autoSell, tradeSellInfo, tradeReceiveInfo, tradeLedger };
+return { SAVE_VERSION, COIN_SCALE, COPIES_MAX, SPIN_COST, todayKey, yesterdayKey, START_COINS, newSave, NAME_MAX, FRIENDS_MAX, cleanName, normalizeSocial, profileName, setProfileName, friendList, isFriend, addFriend, noteRequestSent, isRequested, clearRequest, chatSeenAt, markChatSeen, isNoticeSeen, markNoticesSeen, removeFriend, setFriendAlias, friendAlias, noteFriendName, isTitle, noteCupRun, metricsText, isOwned, has, copiesOf, totalCopies, addCopy, addOwned, squadOwnedCount, ownedCount, ownedIds, ENH_MAX, ENH_COPIES, ENH_COINS, ENH_RATE, ENH_OVR_BY_TIER, enhLevel, enhGain, enhBonus, enhancedOvr, enhanceInfo, enhance, ENH_MAT_MAX, ENH_MAT_BONUS_MAX, ENH_MAT_GAP, enhMatPoints, enhMatMinOvr, enhMatBonus, enhRateWith, enhMaterialList, usePick, bestXIStats, autoXIStats, slotStars, bestXIView, bestXICandidates, replaceBestXI, bestXILineupOk, bestXISwapList, swapBestXI, resetBestXIAuto, bestXIFormationPreview, setBestXIFormation, autoBestXISlots, syncBestXI, autoBestXIPreview, setAutoBestXIFormation, BEST_XI_GOAL_IDS, bestXIGoals, shareBestXIText, GIFTS, takeGifts, clearNewIds, setSetting, startDraft, DRAFT_LUCK, draftLuck, MOM_LEG_SHARE, spinCost, spin, canReroll, reroll, openSlotsFor, pick, teamStats, finishDraft, abandonDraft, penalty, clearResult, shareText, SHOP_SCALE, ITEM_SCALE, PACK_SCALE, SHOP_ITEMS, drawPack, packOdds, PACK_STAR_ODDS, packStars, addPackCard, buy, featured, featuredStatus, buyFeatured, DAILY_REWARDS, dailyStatus, claimDaily, MISSION_DEFS, missionsToday, claimMission, ACHIEVEMENT_DEFS, TITLE_DEFS, TITLE_NONE, achTitle, titlesOf, titleChoice, titleOf, titleList, setTitle, achievementList, claimAchievement, noteLeagueMatch, claimableBreakdown, claimableCount, redeemCode, oddsTable, albumBestTeam, exportCode, importCode, migrate, tradeBank, TRADE_PRICE, tradePriceRange, autoSellPrice, autoSell, tradeSellInfo, tradeReceiveInfo, tradeLedger };
 });
 
 // ---- ./trade-net.js ----
@@ -20661,6 +20750,48 @@ async function renameMe(app, { first = false } = {}) {
   return true;
 }
 
+/**
+ * 칭호 고르기 (the user's "칭호 시스템 활성화 시키기", 2026-12-21): every 칭호 with the achievement that leaves it; the
+ * ones I have can be worn, or the best one by itself (자동), or none. true when what I wear changed.
+ */
+async function chooseTitle(app) {
+  const rows = safe(() => L.titleList(app.save), []);
+  const choice = safe(() => L.titleChoice(app.save), '');
+  const before = safe(() => L.titleOf(app.save), '');
+  const best = rows.filter((r) => r.have).pop();
+  const row = (val, name, sub, o = {}) => `<li><button type="button" class="so-ttl${o.on ? ' is-on' : ''}${o.lock ? ' is-lock' : ''}" data-ttl="${esc(val)}"${o.lock ? ' disabled' : ''} aria-pressed="${o.on ? 'true' : 'false'}">`
+    + `<span class="so-ttl-ic" aria-hidden="true">${ico(o.icon || (o.lock ? 'lock' : 'crown'), 20)}</span><span class="so-ttl-tx"><b>${esc(name)}</b><small>${esc(sub)}</small></span>`
+    + `<span class="so-ttl-st">${o.on ? '착용 중' : o.lock ? '잠김' : '달기'}</span></button></li>`;
+  let picked;
+  const ok = await app.dialog({
+    title: '칭호 고르기',
+    en: 'TITLE',
+    body: `<p class="so-ttl-lead">얻은 칭호 <b class="num">${rows.filter((r) => r.have).length} / ${rows.length}</b> · 업적 보상을 받으면 생김</p>
+      <ul class="so-ttls" id="so-ttls">
+        ${row('', '자동', best ? `가장 높은 칭호 · 지금 ${best.name}` : '가장 높은 칭호', { on: choice === '', icon: 'star' })}
+        ${row(L.TITLE_NONE, '칭호 없음', '표시하지 않기', { on: choice === L.TITLE_NONE, icon: 'close' })}
+        ${rows.map((r) => row(r.name, r.name, `업적 · ${r.how}`, { on: choice === r.name && r.have, lock: !r.have })).join('')}
+      </ul>`,
+    actions: [{ label: '닫기', kind: 'ghost', value: false }],
+    onOpen(dlg, close) {
+      const box = dlg.querySelector('#so-ttls');
+      if (!box) return;
+      box.addEventListener('click', (e) => {
+        const b = e.target && e.target.closest ? e.target.closest('[data-ttl]') : null;
+        if (!b || b.disabled) return;
+        picked = b.getAttribute('data-ttl');
+        close(true);
+      });
+    },
+  });
+  if (ok !== true || picked === undefined) return false;
+  const r = L.setTitle(app.save, picked);
+  if (!r.ok) { app.toast(r.reason, { kind: 'bad', icon: 'info' }); return false; }
+  app.commit();
+  app.toast(picked === L.TITLE_NONE ? '칭호 표시 끔' : r.title ? `칭호 ${r.title} 착용` : '아직 얻은 칭호 없음', { kind: 'good', icon: 'check' });
+  return r.title !== before || picked !== choice;
+}
+
 // ---------------------------------------------------------------------------
 // the profile screen
 // ---------------------------------------------------------------------------
@@ -20720,7 +20851,7 @@ function profileHTML(app) {
   const friend = !me && L.isFriend(app.save, p.uid);
   const name = displayName(p, me ? '이름을 정해 주세요' : '이름 없는 계정');
   const act = me
-    ? `<button type="button" class="btn btn-ghost btn-sm" data-act="rename">${p.name ? '이름 바꾸기' : '이름 정하기'}</button>`
+    ? `<button type="button" class="btn btn-ghost btn-sm" data-act="rename">${p.name ? '이름 바꾸기' : '이름 정하기'}</button> <button type="button" class="btn btn-ghost btn-sm" data-act="title">${ico('crown', 18)}<span>칭호 고르기</span></button>`
     : friend
       ? `<button type="button" class="btn btn-primary btn-sm" data-act="chat">${ico('chat', 18)}<span>채팅</span></button> <button type="button" class="btn btn-ghost btn-sm" data-act="friendly">${ico('ball', 18)}<span>친선 경기</span></button> <button type="button" class="btn btn-ghost btn-sm" data-act="alias">${L.friendAlias(app.save, p.uid) ? '별명 바꾸기' : '별명 정하기'}</button> <button type="button" class="btn btn-ghost btn-sm" data-act="unfriend">친구 삭제</button>`
       : friendBtnHTML(app, p.uid);
@@ -20834,6 +20965,11 @@ async function onProfileClick(e, app) {
   if (act === 'rename' && P.me) {
     app.sfx('click');
     if (await renameMe(app)) { P.p = localMe(app); drawProfile(); if (app.profiles) app.profiles.publish(app.save, { force: true }).catch(() => {}); } // a new name is written at once
+    return;
+  }
+  if (act === 'title' && P.me) {
+    app.sfx('click');
+    if (await chooseTitle(app)) { P.p = localMe(app); drawProfile(); if (app.profiles) app.profiles.publish(app.save, { force: true }).catch(() => {}); } // others see it at once
     return;
   }
   if (act === 'copy' && P.me && P.p) { app.sfx('click'); app.copy(P.p.code); return; }
@@ -21631,7 +21767,7 @@ function meChipHTML(app) {
   return `${avatarHTML(name)}<span class="lob-me-tx"><b>${esc(name || '이름 정하기')}</b><small>${esc(title || '내 프로필')}</small></span><span class="sr-only">내 프로필 열기</span>`;
 }
 
-return { avatarHTML, renameMe, profileView, friendsView, rankView, mailView, chatView, meChipHTML };
+return { avatarHTML, renameMe, chooseTitle, profileView, friendsView, rankView, mailView, chatView, meChipHTML };
 });
 
 // ---- ./profile.js ----
@@ -25766,7 +25902,7 @@ __def("./version.js", function () {
 'use strict';
 // version.js - written by tools/stamp-version.mjs; do not edit by hand. The version of the files in game/
 // (update.js compares it with version.json on the server).
-const VERSION = '55f6dadffacc';
+const VERSION = '7f1c1dfd57e0';
 
 return { VERSION };
 });
@@ -34050,7 +34186,9 @@ const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 function rewardOf(row, isAch = true) {
   const r = isObj(row) ? row : {};
   const items = isObj(r.rewardItems) ? r.rewardItems : {};
-  const title = typeof r.rewardTitle === 'string' ? r.rewardTitle : '';
+  // the row's own reward title, or the 칭호 its achievement leaves (logic.TITLE_DEFS, 2026-12-21)
+  let title = typeof r.rewardTitle === 'string' ? r.rewardTitle : '';
+  if (!title && isAch && typeof logic.achTitle === 'function') { try { title = logic.achTitle(r.id) || ''; } catch (err) { title = ''; } }
   return {
     coins: whole(r.reward),
     mom: isAch ? whole(items.mom) : 0,
