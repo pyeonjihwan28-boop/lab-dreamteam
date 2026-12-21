@@ -1742,3 +1742,6 @@ dialog.dlg.tut-dlg { width: min(620px, calc(100% - 24px)); }
   100% { opacity: 1; transform: translateY(0) scale(1.18) rotate(0); }
 }
 @keyframes wo-shine { from { background-position: 130% 0; } to { background-position: -40% 0; } }
+
+/* a pack's card that came with stars (logic.addPackCard) */
+.pk-stars { display: inline-block; margin: 2px 0; padding: 2px 9px; border-radius: 999px; background: #ffd23f; color: #000; font: 900 13px/1.4 var(--f-body, system-ui, sans-serif); font-style: normal; white-space: nowrap; }

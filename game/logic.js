@@ -1981,7 +1981,9 @@ export const SHOP_SCALE = 10;
 // the items (리롤 티켓, 행운 부적, MOM 티켓) cost twice that again (the user's "이거 4개 가격 2배로" the same day, under a
 // picture of the four item counts; the fourth, the 카드 선택권, is not sold): 3,000 / 12,000 / 9,000 / 30,000
 export const ITEM_SCALE = 2;
-const PACK_PRICES = [300, 800, 2000, 5000, 12000].map((p) => p * SHOP_SCALE);
+// the card packs cost half of that (the user's "팩 비용 2배 낮춰", 2026-12-21): 1,500 / 4,000 / 10,000 / 25,000 / 60,000
+export const PACK_SCALE = 0.5;
+const PACK_PRICES = [300, 800, 2000, 5000, 12000].map((p) => Math.round(p * SHOP_SCALE * PACK_SCALE));
 /** POOL[i] = ids (canonical order) and draw weights of the cards of grade i (0-based) or better. */
 const POOL = TIERS.map((_, i) => {
   const ids = CARDS.filter((c) => TIER_INDEX[c.tier] >= i).map((c) => c.id);
@@ -2118,6 +2120,38 @@ function computePackOdds(g) {
   return { guaranteed: G, others: second.map((x, t) => (x + third[t]) / 2) };
 }
 
+/**
+ * 팩의 강화 카드 (the user's "팩깡할떄 낮은 확률로 강화 카드도 최대 5성까지 뜨는데 확률 매우 낮게 5성은", 2026-12-21): each
+ * card of an opened pack - a shop pack, a 승리 팩, a tournament's pack - comes with stars with the chance
+ * PACK_STAR_ODDS[stars - 1] (ours: ★1 3%, ★2 1%, ★3 0.4%, ★4 0.1%, ★5 0.02%; 4.52% together). It joins the 도감 as
+ * a 강화 카드 from the 거래소 does: one more copy, and the card's stars become the higher of what it had and what
+ * came (tradeGive's rule). packStars(rng) rolls one card (one rng call); addPackCard(save, id, rng) adds a card and
+ * says { id, isNew, copies } with stars (what it came with) and raised (the 도감's stars went up) when it came
+ * with any. The rule tests, on the first amounts (COIN_LEGACY), open packs without it.
+ */
+export const PACK_STAR_ODDS = Object.freeze(COIN_LEGACY ? [] : [0.03, 0.01, 0.004, 0.001, 0.0002]);
+export function packStars(rng = Math.random) {
+  if (!PACK_STAR_ODDS.length) return 0;
+  let x = rand(rng);
+  for (let s = PACK_STAR_ODDS.length; s >= 1; s--) {
+    x -= PACK_STAR_ODDS[s - 1];
+    if (x < 0) return Math.min(ENH_MAX, s);
+  }
+  return 0;
+}
+export function addPackCard(save, id, rng = Math.random) {
+  const stars = packStars(rng);
+  const before = enhLevel(save, id);
+  const got = addCopy(save, id);
+  const out = { id, isNew: got.isNew, copies: got.copies };
+  if (stars > 0) {
+    out.stars = stars;
+    out.raised = stars > before;
+    if (out.raised) { if (!isObj(save.enh)) save.enh = {}; save.enh[id] = stars; }
+  }
+  return out;
+}
+
 export function buy(save, itemId, rng = Math.random, now) {
   const item = SHOP_ITEMS.find((it) => it.id === itemId);
   if (!item) return { ok: false, reason: '없는 상품이에요' };
@@ -2129,10 +2163,7 @@ export function buy(save, itemId, rng = Math.random, now) {
   else if (item.id === 'mom') save.inv.mom += 1;
   else if (item.pack) {
     // every card goes into the 도감 as one more copy (a duplicate is a copy, no coins back)
-    const pack = drawPack(item.pack, rng).map((id) => {
-      const got = addCopy(save, id);
-      return { id, isNew: got.isNew, copies: got.copies };
-    });
+    const pack = drawPack(item.pack, rng).map((id) => addPackCard(save, id, rng)); // now and then with stars
     save.stats.packs += 1;
     track(save, 'sp', 1, now);
     notePack(save, item.pack); // playtest data (H6, H5)

@@ -300,7 +300,7 @@ function openSlot(app, x, k) {
   const cards = res.pack.map((p) => {
     const c = db.byId[p.id];
     if (!c) return '';
-    return `<li class="lob-pk-card"><span aria-hidden="true">${cardHTML(c, { size: 'sm' })}</span><b>${esc(c.name)}</b><small class="${p.isNew ? 'is-new' : ''}">${p.isNew ? '새 카드' : `한 장 더 · ×${esc(fmt(p.copies))}`}</small></li>`;
+    return `<li class="lob-pk-card"><span aria-hidden="true">${cardHTML(c, { size: 'sm' })}</span><b>${esc(c.name)}</b>${p.stars ? `<em class="pk-stars">★${esc(p.stars)} 강화 카드</em>` : ''}<small class="${p.isNew ? 'is-new' : ''}">${p.isNew ? '새 카드' : `한 장 더 · ×${esc(fmt(p.copies))}`}</small></li>`;
   }).join('');
   const fresh = res.pack.filter((p) => p.isNew).length;
   // a 스타 or 레전드 in the pack comes out first, alone, one clue at a time (walkout.js); then the whole pack

@@ -1322,6 +1322,11 @@ check('온라인 대전, 온라인 토너먼트와 친선 경기: the lobby tile
   t.click('#tile-online'); await sleep(150);
   assert.equal(t.view(), 'stadium');
   assert.equal(t.$('#st-tab-online').getAttribute('aria-selected'), 'true');
+  // the 베스트 VII is the tab's own choice, with no day count on it (2026-12-21); the drafted team is picked by hand
+  assert.equal(t.$('#st-team-sel').value, '-1', 'the online tab opens on the 베스트 VII');
+  assert.equal(t.$('#st-bxday'), null, 'no day limit in the online tab');
+  assert.match(t.$('#st-team-note').textContent, /출전 무제한/);
+  t.$('#st-team-sel').value = '2000'; t.$('#st-team-sel').dispatchEvent(new t.w.Event('change', { bubbles: true })); await sleep(120);
   assert.ok(t.$('.st-duel') && t.$('#st-duel-go'), 'the 온라인 대전 card');
   assert.match(t.$('.st-duel').textContent, /승리/);
   t.click('#st-duel-go'); await sleep(500);
@@ -1723,6 +1728,12 @@ check('직접 조작 온라인 대전: an invitation is declined, then accepted;
   const until = async (fn, ms, what) => { const end = Date.now() + ms; while (Date.now() < end) { if (fn()) return; await sleep(50); } assert.fail(`timed out: ${what}`); };
   const ask = async () => {
     if (a.view() !== 'stadium') { a.click('#btn-home'); await sleep(60); a.click('#tile-online'); await sleep(150); }
+    {
+      // the tab opens on the 베스트 VII (2026-12-21): this match is played with the drafted team
+      const sel = a.$('#st-team-sel');
+      const own = sel ? [...sel.options].find((o) => o.value !== '-1') : null;
+      if (own && sel.value !== own.value) { sel.value = own.value; sel.dispatchEvent(new a.w.Event('change', { bubbles: true })); await sleep(120); }
+    }
     a.click('#st-duel-go'); await sleep(500);
     assert.match(openDlg(a).textContent, /상대 님과 대전할까요/);
     assert.match(openDlg(a).textContent, /직접 조작하는 실시간 경기/);

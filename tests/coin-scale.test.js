@@ -97,6 +97,38 @@ test('리그 보너스: a higher league shows 에이스 or better a little more 
   assert.deepEqual(L.packOdds(3), L.packOdds(3), 'pack odds do not depend on the league');
 });
 
+test('팩의 강화 카드: a pack card comes with stars now and then, ★5 very seldom, and joins the 도감 as a 강화 카드 does', () => {
+  assert.deepEqual([...L.PACK_STAR_ODDS], [0.03, 0.01, 0.004, 0.001, 0.0002]);
+  for (let i = 1; i < L.PACK_STAR_ODDS.length; i++) assert.ok(L.PACK_STAR_ODDS[i] < L.PACK_STAR_ODDS[i - 1], 'more stars are rarer');
+  // the roll: the top of the range is ★5, then ★4 ... and most of it no stars
+  const at = (x) => L.packStars(() => x);
+  assert.deepEqual([at(0), at(0.0001), at(0.0005), at(0.003), at(0.01), at(0.03), at(0.05), at(0.5), at(0.999)], [5, 5, 4, 3, 2, 1, 0, 0, 0]);
+  // 200,000 rolls follow the odds
+  let seed = 12345;
+  const rng = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+  const n = [0, 0, 0, 0, 0, 0];
+  for (let k = 0; k < 200000; k++) n[L.packStars(rng)] += 1;
+  assert.ok(Math.abs(n[1] / 200000 - 0.03) < 0.003 && Math.abs(n[2] / 200000 - 0.01) < 0.002 && n[5] < 120, JSON.stringify(n));
+  // a card with stars: one more copy, and the higher stars stay
+  const s = L.newSave();
+  const id = L.featured(new Date(2026, 11, 21))[0].id;
+  const a = L.addPackCard(s, id, () => 0.0011); // ★4
+  assert.deepEqual(a, { id, isNew: true, copies: 1, stars: 4, raised: true });
+  assert.equal(L.enhLevel(s, id), 4);
+  const b = L.addPackCard(s, id, () => 0.01); // ★2 on a ★4 card: a copy, the stars stay
+  assert.deepEqual(b, { id, isNew: false, copies: 2, stars: 2, raised: false });
+  assert.equal(L.enhLevel(s, id), 4);
+  const c = L.addPackCard(s, id, () => 0.9);
+  assert.deepEqual(c, { id, isNew: false, copies: 3 });
+  // a bought pack says the stars of its cards
+  const t = L.newSave();
+  t.coins = 1e9;
+  let got = 0;
+  for (let k = 0; k < 400 && !got; k++) { const r = L.buy(t, 'pack1', rng, new Date(2026, 11, 21)); assert.equal(r.ok, true); got += r.pack.filter((x) => x.stars > 0).length; }
+  assert.ok(got > 0, 'within 400 packs a card came with stars');
+  assert.ok(L.migrate(JSON.parse(JSON.stringify(t))), 'the save loads again');
+});
+
 let pass = 0;
 for (const [name, fn] of tests) {
   try { await fn(); pass += 1; console.log(`ok   ${name}`); } catch (err) { console.log(`FAIL ${name}`); console.log(err); }

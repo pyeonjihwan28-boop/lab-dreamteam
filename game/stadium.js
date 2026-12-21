@@ -447,6 +447,7 @@ class Screen {
     this.only = typeof params.friendly === 'string' ? params.friendly : '';   // 친선 경기 with this friend (from the friends window)
     this.tab = params.friendly ? 'friendly' : TABS.some((t) => t.id === params.tab) ? params.tab : (G.cupRun(app.save) ? 'cup' : G.onlineRun(app.save) ? 'online' : 'stadium');
     this.at = Number.isFinite(Number(params.at)) ? Number(params.at) : null;
+    if ((this.tab === 'online' || this.tab === 'friendly') && G.bestXITeam(app.save)) this.at = G.BESTXI_AT;   // as at the tab's press
     this.res = null;          // the match on screen (playStadium / playCupRound result)
     this.timers = [];
     this.tickId = 0;
@@ -542,7 +543,7 @@ class Screen {
     this.root.innerHTML = `<div class="wrap st">
       <header class="view-head"><button type="button" data-act="home" aria-label="로비로">${ic('back', 22)}</button><h1>경기장 리그</h1><span class="en" aria-hidden="true">LEAGUE</span></header>
       ${leagueHTML(info)}
-      ${teamHTML(teams, this.at, run, G.bestXIDay(save, app.now()))}
+      ${teamHTML(teams, this.at, run, this.tab === 'stadium' || this.tab === 'special' ? G.bestXIDay(save, app.now()) : null)}
       <div class="seg st-tabs" role="tablist" aria-label="경기 종류">${TABS.map((t) => `<button type="button" role="tab" id="st-tab-${t.id}" data-act="tab" data-tab="${t.id}" aria-selected="${t.id === this.tab}">${esc(t.name)}${t.id === 'special' ? `<small>${esc(sp.left)}</small>` : ''}${t.id === 'cup' && run ? '<small>진행 중</small>' : ''}${t.id === 'online' && onRun ? '<small>진행 중</small>' : ''}</button>`).join('')}</div>
       <div class="st-body" role="tabpanel" aria-labelledby="st-tab-${this.tab}">${body}</div>
     </div>`;
@@ -563,7 +564,14 @@ class Screen {
     const act = b.dataset.act || b.id;
     switch (act) {
       case 'home': this.sfx('click'); this.app.go('lobby'); return;
-      case 'tab': this.sfx('click'); this.tab = b.dataset.tab; this.draw(); return;
+      case 'tab':
+        this.sfx('click');
+        this.tab = b.dataset.tab;
+        // 온라인 대전과 친선 경기: the 베스트 VII is the chosen team whenever the tab opens, and it has no day limit there
+        // (the user's "베스트 VII, 온라인 대전에선 스쿼드 선택에서 항상 활성화 하고 횟수제한 없게", 2026-12-21)
+        if ((this.tab === 'online' || this.tab === 'friendly') && G.bestXITeam(this.app.save)) this.at = G.BESTXI_AT;
+        this.draw();
+        return;
       case 'draft': case 'st-again': this.sfx('click'); this.goDraft(); return;
       case 'play': this.play(b.dataset.id); return;
       case 'cup': this.enterCup(b.dataset.id); return;

@@ -261,6 +261,14 @@
 }
 .lv-how-touch { margin: 0; color: #b3b3b3; font: 700 13px/1.4 var(--f-body); }
 .lv-how .btn { justify-self: end; min-height: 44px; min-width: 88px; }
+.lv-how .btn:disabled { opacity: .7; cursor: default; }
+.lv-how-wait { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 10px 12px; border-radius: 10px; background: rgba(30, 215, 96, .14); border: 1px solid rgba(30, 215, 96, .55); }
+.lv-how-wait[hidden] { display: none; }
+.lv-how-wait b { font: 900 16px/1.3 var(--f-body); color: #fff; }
+.lv-how-wait small { font: 700 13px/1.3 var(--f-body); color: #b3b3b3; }
+.lv-oks { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+.lv-ok { padding: 4px 10px; border-radius: 999px; font: 800 13px/1.3 var(--f-body); color: #dedede; background: rgba(255, 255, 255, .12); }
+.lv-ok.is-on { color: #000; background: var(--green, #1ed760); }
 .lv-howbtn { margin-left: 8px; }
 .lv-howbtn.is-on { background: var(--green, #1ed760); color: #000; }
 @media (max-width: 520px) { .lv-how-list li { grid-template-columns: 1fr; gap: 2px; } }

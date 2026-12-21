@@ -1527,7 +1527,9 @@ function packReveal(app, res, itemId) {
     en: 'CARD PACK',
     items: pack.map((p) => {
       const copies = Math.max(p.isNew ? 1 : 2, Math.floor(num(p.copies, p.isNew ? 1 : copiesOf(app, p.id))));
-      return { id: p.id, isNew: !!p.isNew, copies, note: p.isNew ? '새 카드' : `한 장 더 · ×${fmt(copies)}` };
+      // a card that came with stars says so first (logic.addPackCard)
+      const base = p.isNew ? '새 카드' : `한 장 더 · ×${fmt(copies)}`;
+      return { id: p.id, isNew: !!p.isNew, copies, note: p.stars ? `★${p.stars} 강화 카드 · ${base}` : base };
     }),
     summary,
     actions,
@@ -2621,6 +2623,14 @@ function codesModal(app) {
   return app.dialog({ title: '쿠폰 코드', en: 'CODE', body: node, actions: [{ label: '닫기', kind: 'ghost', value: 'close' }] });
 }
 
+/** "강화 카드: ★1 3% · ..." under a pack's odds (pillar P3: no hidden odds); '' where packs give none. */
+function packStarsLine() {
+  const odds = Array.isArray(logic.PACK_STAR_ODDS) ? logic.PACK_STAR_ODDS : [];
+  if (!odds.length) return '';
+  const pct = (p) => `${Math.round(p * 10000) / 100}%`;
+  return `<p class="mt-odds-desc mt-pkstars" id="mt-pkstars"><b>강화 카드</b> · 카드 한 장마다 ${odds.map((p, i) => `★${i + 1} ${pct(p)}`).join(' · ')}</p>`;
+}
+
 const ODDS_MODES = [
   { id: 'base', name: '기본' },
   { id: 'charm', name: '행운 부적' },
@@ -2748,6 +2758,7 @@ function packOddsModal(app, grade = 1) {
       : '<b class="mt-pkodds-p is-zero" aria-hidden="true">–</b><span class="mt-sr">0%</span>');
     body.innerHTML = `
       <p class="mt-odds-desc mt-pkodds-desc"><b>${esc(it.name)}</b> · ${coin(it.price)}<br>${esc(it.desc)}</p>
+      ${packStarsLine()}
       <table class="mt-pkodds-t">
         <caption class="mt-sr">${esc(it.name)} 등급별 확률</caption>
         <thead><tr><th scope="col">등급</th><th scope="col">확정 1장</th><th scope="col">나머지 2장</th></tr></thead>

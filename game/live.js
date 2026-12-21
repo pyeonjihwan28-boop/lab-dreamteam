@@ -141,6 +141,7 @@ function howHTML() {
             ${row(k('Shift'), '<b>드리블</b> · 수비수 돌파, 게이지가 차야 다시 사용')}
           </ul>
           <p class="lv-how-touch">터치 화면: 왼쪽 스틱 이동 · 오른쪽 버튼 패스, 슛, 드리블</p>
+          <div class="lv-how-wait" id="lv-how-wait" role="status" aria-live="polite" hidden></div>
           <button type="button" class="btn btn-primary btn-sm" data-act="how-close" id="lv-how-ok">확인</button>
         </div>`;
 }
@@ -342,6 +343,11 @@ class LiveScreen {
     this.started = false;
     this.ended = false;
     this.settled = false;
+    // the match kicks off when both players have pressed 확인 on the 조작법 card (live-net wait; the user's "두다 확인
+    // 누르면 시작하고 이 사실을 알게 표시", 2026-12-21); the play-through tests start at once
+    this.hold = app.fast !== true;
+    this.okMine = false;
+    this.okTheirs = false;
     this.teams = null;
     this.names = ['', ''];
     this.lastEv = 0;
@@ -355,6 +361,7 @@ class LiveScreen {
     const common = {
       name: L.profileName(app.save), team,
       seconds: app.fast === true ? 4 : undefined,   // the play-through tests play a few seconds
+      wait: this.hold, onReady: (r) => this.onReady(r),
       onStart: (x) => this.onStart(x), onSnap: (s) => this.onSnap(s), onEnd: (r) => this.onEnd(r),
     };
     if (this.practice) {
@@ -508,6 +515,39 @@ class LiveScreen {
     if (on && ms > 0) { this.howT = setTimeout(() => { this.howT = null; this.showHow(false); }, ms); this.timers.push(this.howT); }
   }
 
+  /** The card's line about the two 확인 presses, and its button (while the match waits for them). */
+  drawHow() {
+    const line = this.$('#lv-how-wait');
+    const btn = this.$('#lv-how-ok');
+    if (!line || !btn) return;
+    line.hidden = !this.hold;
+    btn.disabled = this.hold && this.okMine;
+    btn.textContent = this.hold && this.okMine ? '확인 완료' : this.hold ? '확인 · 준비 완료' : '확인';
+    if (!this.hold) return;
+    const chip = (who, ok) => `<span class="lv-ok${ok ? ' is-on' : ''}">${who} ${ok ? '확인 완료' : '대기 중'}</span>`;
+    line.innerHTML = this.practice
+      ? '<b>확인을 누르면 경기 시작</b><small>30초 뒤 자동 시작</small>'
+      : `<b>두 사람 모두 확인하면 경기 시작</b><span class="lv-oks">${chip('나', this.okMine)}${chip('상대', this.okTheirs)}</span><small>30초 뒤 자동 시작</small>`;
+  }
+
+  /** live-net's word on the 확인 presses: { mine, theirs, go } (go = the match kicks off now). */
+  onReady(r) {
+    if (!this.hold) return;
+    this.okMine = this.okMine || !!r.mine;
+    this.okTheirs = !!r.theirs;
+    // the line is open: the card says what the match waits for, the "연결하는 중" banner under it goes
+    const banner = this.$('#lv-banner');
+    if (banner && !r.go) banner.hidden = true;
+    if (r.go) {
+      this.hold = false;
+      this.drawHow();
+      // a player who did not press keeps the card a little longer
+      if (this.okMine) this.showHow(false); else this.showHow(true, HOW_LATER_MS);
+      return;
+    }
+    this.drawHow();
+  }
+
   draw() {
     const half = this.mine.half;
     this.root.innerHTML = `<div class="wrap lv">
@@ -548,7 +588,8 @@ class LiveScreen {
       </div>
       <p class="lv-help" id="lv-help">이동 <b>방향키</b> 또는 <b>W A S D</b> · <b>스페이스</b> 짧게 누르면 패스, 길게 누르면 슛, 공이 없을 때는 태클. 오래 누를수록 선수 아래의 슛 게이지가 차서 더 세게 차요. 앞에 있는 동료 쪽으로 방향을 누른 채 패스하면 스루 패스. 공을 가지고 <b>Shift</b>(또는 <b>C</b>)를 누르면 드리블로 수비수를 뚫고 나가요. 플레이스타일이 있는 선수는 이름 옆에 로고가 보이고, 발동되면 그 선수 옆에 로고가 떠요. 공을 가진 선수, 공에 가장 가까운 선수를 내가 움직여요${this.practice ? '. 연습이라 보상과 기록은 없어요' : this.friendly ? '. 친선 경기라서 코인과 트로피는 그대로예요' : half ? '. 베스트 VII라서 보상과 트로피가 절반이에요' : ''}.</p>
     </div>`;
-    this.showHow(true, howSeen() < HOW_FIRST_N ? HOW_FIRST_MS : HOW_LATER_MS);
+    this.showHow(true, this.hold ? 0 : howSeen() < HOW_FIRST_N ? HOW_FIRST_MS : HOW_LATER_MS);
+    this.drawHow();
     howCount();
     const svg = this.$('.lv-actors');
     this.nodes = Array.from(svg.querySelectorAll('.lv-p'));
@@ -626,8 +667,16 @@ class LiveScreen {
       if (!b) return;
       if (b.dataset.act === 'mic') { try { b.blur(); } catch (err) { /* ignore */ } this.toggleMic(); return; }
       if (b.dataset.act === 'spk') { try { b.blur(); } catch (err) { /* ignore */ } this.toggleSpk(); return; }
-      if (b.dataset.act === 'how') { try { b.blur(); } catch (err) { /* ignore */ } this.showHow(this.$('#lv-how').hidden, 0); return; }
-      if (b.dataset.act === 'how-close') { this.showHow(false); return; }
+      if (b.dataset.act === 'how') { try { b.blur(); } catch (err) { /* ignore */ } this.showHow(this.hold || this.$('#lv-how').hidden, 0); return; }
+      if (b.dataset.act === 'how-close') {
+        if (!this.hold) { this.showHow(false); return; }
+        // before kick-off the press is my 확인: the card stays and shows who the match waits for
+        this.okMine = true;
+        this.sfx('click');
+        this.drawHow();
+        if (this.session && typeof this.session.ready === 'function') this.session.ready();
+        return;
+      }
       if (b.dataset.act === 'quit') this.quit();
       else if (b.dataset.act === 'again') this.app.go('live', { practice: true, at: this.at });
       else if (b.dataset.act === 'back') { if (this.friendly) this.app.go('friends'); else this.app.go('stadium', { tab: 'online' }); }

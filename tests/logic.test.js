@@ -1798,7 +1798,8 @@ test('codes: trimmed, case-insensitive, once each', () => {
 
 /** The 5 graded packs of SPEC 3.11 (the user's request, 2026-12-18; prices doubled at the user's request the same day): [id, name, price, grade]. */
 // every price in the shop is ten times what it was (2026-12-21, L.SHOP_SCALE)
-const PACKS = [['pack1', '루키 팩', 3000, 1], ['pack2', '주전 팩', 8000, 2], ['pack3', '에이스 팩', 20000, 3], ['pack4', '스타 팩', 50000, 4], ['pack5', '레전드 팩', 120000, 5]];
+// and the packs half of that again (L.PACK_SCALE, the same day)
+const PACKS = [['pack1', '루키 팩', 1500, 1], ['pack2', '주전 팩', 4000, 2], ['pack3', '에이스 팩', 10000, 3], ['pack4', '스타 팩', 25000, 4], ['pack5', '레전드 팩', 60000, 5]];
 
 test('shop: items, too few coins, effects (the MOM 티켓 costs 1,500 since DEC-0014)', () => {
   assert.deepEqual(L.SHOP_ITEMS.map((i) => [i.id, i.price]), [['reroll1', 3000], ['reroll5', 12000], ['charm', 9000], ['mom', 30000], ...PACKS.map(([id, , price]) => [id, price])]);

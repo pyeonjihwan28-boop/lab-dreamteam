@@ -5,7 +5,7 @@ import { createMatch as createMatchKo, step, snapOf, readSnap, mixSnap, liveTeam
 import { PLAYSTYLES, STYLE_IDS, BY_PERSON, STYLES_MAX, stylesOf, cleanStyles, styleInfo, stylesOfCard, styleLogoSVG, styleLogosHTML } from '../game/playstyle.js';
 import { cardHTML } from '../game/components.js';
 import { buildDB } from '../game/data.js';
-import { createPeer, createCalls, createSession, cleanCall, candidatesOf, linkWhy, kickSide, ICE_SERVERS, SDP_MAX, CALL_WAIT_MS, LINK_WAIT_MS, LOST_MS } from '../game/live-net.js';
+import { createPeer, createCalls, createSession, createPractice, cleanCall, candidatesOf, linkWhy, kickSide, ICE_SERVERS, SDP_MAX, CALL_WAIT_MS, LINK_WAIT_MS, LOST_MS, OK_WAIT_MS } from '../game/live-net.js';
 
 // The opening kick-off goes back to a team-mate by itself (2026-12-20). The tests below were written with the
 // kicker keeping the ball at the start, so they start from a match whose opening kick-off is left to him; the
@@ -671,6 +671,96 @@ await test('a match over the line: full time gives both the same score; leaving 
   await timers.advance(13000, 100);
   assert.equal(end.reason, 'nostart');
   assert.equal(end.started, false);
+});
+
+await test('wait: the match kicks off only when both players have pressed 확인, and each side hears who has', async () => {
+  const mk = (timers) => {
+    const [la, lb] = linkPair();
+    const o = { host: { snaps: 0, ready: [], start: null, end: null }, guest: { snaps: 0, ready: [], start: null, end: null } };
+    o.h = createSession({ role: 'host', link: la, team: team(90, '231', '홈'), name: '호스트', seed: 5, timers, wait: true,
+      onStart: (x) => { o.host.start = x; }, onReady: (r) => o.host.ready.push(r), onSnap: () => { o.host.snaps += 1; }, onEnd: (r) => { o.host.end = r; } });
+    o.g = createSession({ role: 'guest', link: lb, team: team(88, '312', '원정'), name: '게스트', timers,
+      onStart: (x) => { o.guest.start = x; }, onReady: (r) => o.guest.ready.push(r), onSnap: () => { o.guest.snaps += 1; }, onEnd: (r) => { o.guest.end = r; } });
+    return o;
+  };
+  const lastOf = (a) => a[a.length - 1];
+  let timers = fakeTimers();
+  let s = mk(timers);
+  await timers.advance(2000, 20);
+  assert.ok(s.host.start && s.guest.start, 'both screens have the match');
+  assert.equal(s.host.snaps, 0, 'but it stands still');
+  assert.equal(s.guest.snaps, 0);
+  assert.equal(s.h.waiting, true);
+  assert.equal(s.g.waiting, true, 'the guest waits on the host\'s word');
+  assert.deepEqual(lastOf(s.host.ready), { mine: false, theirs: false, go: false });
+  // the guest presses: the host hears it, nothing moves yet
+  s.g.ready();
+  await timers.advance(1000, 20);
+  assert.deepEqual(lastOf(s.host.ready), { mine: false, theirs: true, go: false });
+  assert.deepEqual(lastOf(s.guest.ready), { mine: true, theirs: false, go: false });
+  assert.equal(s.host.snaps, 0);
+  // longer than the line's silence limit: the waiting is not a broken line
+  await timers.advance(LOST_MS + 2000, 50);
+  assert.equal(s.host.end, null);
+  assert.equal(s.guest.end, null);
+  // the host presses: kick-off on both sides
+  s.h.ready();
+  await timers.advance(1000, 11);
+  assert.deepEqual(lastOf(s.host.ready), { mine: true, theirs: true, go: true });
+  assert.deepEqual(lastOf(s.guest.ready), { mine: true, theirs: true, go: true });
+  assert.equal(s.h.waiting, false);
+  assert.equal(s.g.waiting, false);
+  assert.ok(s.host.snaps > 5 && s.guest.snaps > 5, 'the match runs');
+  s.h.destroy(); s.g.destroy();
+
+  // a press before the match is on screen is kept; the other order of presses
+  timers = fakeTimers();
+  s = mk(timers);
+  s.g.ready();
+  s.h.ready();
+  await timers.advance(1500, 11);
+  assert.equal(lastOf(s.guest.ready).go, true);
+  assert.ok(s.guest.snaps > 5);
+  s.h.destroy(); s.g.destroy();
+
+  // nobody presses: the match starts by itself after OK_WAIT_MS
+  timers = fakeTimers();
+  s = mk(timers);
+  await timers.advance(OK_WAIT_MS - 2000, 50);
+  assert.equal(s.host.snaps, 0);
+  assert.equal(s.host.end, null);
+  await timers.advance(4000, 11);
+  assert.deepEqual(lastOf(s.host.ready), { mine: false, theirs: false, go: true });
+  assert.equal(lastOf(s.guest.ready).go, true);
+  assert.ok(s.host.snaps > 5 && s.guest.snaps > 5);
+  s.h.destroy(); s.g.destroy();
+
+  // without wait nothing is held (the tests and older callers)
+  timers = fakeTimers();
+  const plain = twoSessions(timers);
+  await timers.advance(1000, 11);
+  assert.ok(plain.host.snaps > 5);
+  assert.equal(plain.h.waiting, false);
+  plain.h.destroy(); plain.g.destroy();
+
+  // 연습: the player's own press, or the same longest wait
+  timers = fakeTimers();
+  let snaps = 0; const ready = [];
+  let pr = createPractice({ team: team(), rival: team(), timers, wait: true, onReady: (r) => ready.push(r), onSnap: () => { snaps += 1; } });
+  await timers.advance(3000, 20);
+  assert.equal(snaps, 0);
+  assert.deepEqual(ready, [{ mine: false, theirs: true, go: false }]);
+  pr.ready();
+  await timers.advance(1000, 11);
+  assert.ok(snaps > 5);
+  assert.deepEqual(lastOf(ready), { mine: true, theirs: true, go: true });
+  pr.destroy();
+  timers = fakeTimers();
+  snaps = 0;
+  pr = createPractice({ team: team(), rival: team(), timers, wait: true, onSnap: () => { snaps += 1; } });
+  await timers.advance(OK_WAIT_MS + 1500, 50);
+  assert.ok(snaps > 5, 'starts by itself');
+  pr.destroy();
 });
 
 // a shooter of side 0 with the ball at (x, y), everybody else out of the way; returns the opposing outfield player to place

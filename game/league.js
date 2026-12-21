@@ -740,10 +740,7 @@ export function openWinPack(save, i, rng = Math.random, now) {
   if (left > 0) return { ok: false, reason: `${countdownText(left)} 뒤에 열 수 있어요` };
   const gr = packGradeOf(p.g);
   g.packs.splice(k, 1);
-  const pack = L.drawPack(gr, rng).map((id) => {
-    const got = L.addCopy(save, id);
-    return { id, isNew: got.isNew, copies: got.copies };
-  });
+  const pack = L.drawPack(gr, rng).map((id) => L.addPackCard(save, id, rng)); // now and then with stars (logic.js)
   if (isObj(save.stats)) save.stats.packs = (Math.max(0, Math.trunc(Number(save.stats.packs)) || 0)) + 1;
   return { ok: true, grade: gr, name: PACK_NAME[gr - 1], pack };
 }
@@ -879,10 +876,15 @@ function grant(save, offer, rng) {
     const got = L.addCopy(save, id);
     cards.push({ id, isNew: got.isNew });
   };
+  // a pack's cards come with stars now and then, as from every pack (logic.addPackCard)
+  const addFromPack = (id) => {
+    const got = L.addPackCard(save, id, rng);
+    cards.push(got.stars ? { id, isNew: got.isNew, stars: got.stars, raised: got.raised } : { id, isNew: got.isNew });
+  };
   if (offer.kind === 'card') {
     for (let i = 0; i < offer.n; i++) add(offer.cardId);
   } else if (offer.kind === 'pack') {
-    for (let i = 0; i < offer.n; i++) for (const id of L.drawPack(offer.grade, rng)) add(id);
+    for (let i = 0; i < offer.n; i++) for (const id of L.drawPack(offer.grade, rng)) addFromPack(id);
   } else if (offer.kind === 'item') {
     if (!isObj(save.inv)) save.inv = { reroll: 0, charm: 0, mom: 0, pick: 0 };
     save.inv[offer.key] = Math.min(99999, (Math.max(0, Math.trunc(Number(save.inv[offer.key])) || 0)) + offer.n);

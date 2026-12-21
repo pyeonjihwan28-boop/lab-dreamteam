@@ -13,7 +13,10 @@
 // A (who asked) is the HOST: its browser runs the simulation and sends a picture of it (live-sim snapOf) 30
 // times a second; B (the guest) sends what its player presses. Over the channel, as JSON lines:
 //   { y: 'hi', v, name, team }        guest: who it is (again and again until the match starts)
-//   { y: 'go', teams, names, len }    host: the match starts (teams = [home, away], len = its length in ticks)
+//   { y: 'go', teams, names, len, w } host: the match starts (teams = [home, away], len = its length in ticks;
+//                                     w: 1 = it kicks off only when both players have pressed 확인)
+//   { y: 'ok' }                       guest: I pressed 확인        { y: 'w', ok: [host, guest] }  host: who has, while it waits
+//   { y: 'k', ok }                    host: both have (or the wait is over): kick-off
 //   { y: 's', s }                     host: a picture            { y: 'in', i }   guest: its input
 //   { y: 'end', sc, g }               host: full time            { y: 'bye' }     either: "I am leaving"
 //
@@ -28,7 +31,7 @@
 import { createMatch, step, snapOf, readSnap, liveTeam, cleanLabel, TICK_HZ, SHOT_POWER } from './live-sim.js';
 
 /** The two browsers must speak the same version (2: centimetres and headings in the picture; 3: own goals, new events). */
-export const LIVE_VERSION = 8;
+export const LIVE_VERSION = 9;
 // more than one public STUN server (2026-12-20, "연결 안되는 문제"): a network that cannot reach one may reach another
 export const ICE_SERVERS = Object.freeze([
   Object.freeze({ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }),
@@ -40,6 +43,7 @@ export const SDP_MAX = 16000;
 export const CALL_WAIT_MS = 45000;   // how long an invitation waits for its answer
 export const LINK_WAIT_MS = 20000;   // how long the channel may take to open
 export const LOST_MS = 8000;         // silence after which the other side counts as gone
+export const OK_WAIT_MS = 30000;     // wait: true - the longest a match waits for the 확인 presses before it kicks off anyway
 const MSG_MAX = 20000;
 const isObj = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
 const noop = () => {};
@@ -474,8 +478,18 @@ export function createSession(o = {}) {
   let loop = 0, dog = 0, startT = 0, hiT = 0;
   let heard = timers.now();
   let acc = 0, lastTime = 0, sentAt = 0, sentIn = 0;
+  // wait: true (the host's word, sent in 'go') - the match is on both screens but stands still until both players
+  // have pressed 확인 on the 조작법 card (the user's "두다 확인 누르면 시작", 2026-12-21), OK_WAIT_MS at the longest
+  let hold = false, okMine = false, okTheirs = false, holdAt = 0, beatAt = 0;
 
   const tx = (obj) => { try { return link.send(JSON.stringify(obj)); } catch { return false; } };
+  const tellReady = (go) => call(o.onReady, { mine: okMine, theirs: okTheirs, go: !!go });
+  function kickOff() {
+    if (!hold) return;
+    hold = false;
+    if (role === 'host') { tx({ y: 'k', ok: [okMine ? 1 : 0, okTheirs ? 1 : 0] }); lastTime = timers.now(); acc = 0; }
+    tellReady(true);
+  }
 
   function finish(reason, score, goals) {
     if (over) return;
@@ -493,6 +507,14 @@ export function createSession(o = {}) {
 
   function hostTick() {
     const now = timers.now();
+    if (hold) {
+      if ((okMine && okTheirs) || now - holdAt >= OK_WAIT_MS) kickOff();
+      else {
+        // said again and again: the guest sees who has pressed, and hears that the line is alive
+        if (now - beatAt >= 500) { beatAt = now; tx({ y: 'w', ok: [okMine ? 1 : 0, okTheirs ? 1 : 0] }); }
+        return;
+      }
+    }
     acc += Math.min(250, now - lastTime);
     lastTime = now;
     const dt = 1000 / TICK_HZ;
@@ -518,6 +540,11 @@ export function createSession(o = {}) {
     if (hiT) { timers.clearInterval(hiT); hiT = 0; }
     heard = timers.now();
     call(o.onStart, { teams, names, me, len });
+    if (hold) {
+      holdAt = timers.now();
+      if (role === 'guest' && okMine) tx({ y: 'ok' });
+      tellReady(false);
+    }
     if (role === 'host') {
       lastTime = timers.now();
       // asked twice as often as it steps: a tick then happens close to its time, whatever the timer's jitter
@@ -541,7 +568,8 @@ export function createSession(o = {}) {
       const seed = Number.isFinite(Number(o.seed)) ? Number(o.seed) : Math.floor(Math.random() * 2 ** 31);
       st = createMatch({ home: teams[0], away: teams[1], seed, kick: kickSide(o.kick), seconds: o.seconds });
       len = st.len;
-      tx({ y: 'go', v: LIVE_VERSION, teams, names, len });
+      hold = o.wait === true;
+      tx({ y: 'go', v: LIVE_VERSION, teams, names, len, w: hold ? 1 : 0 });
       begin();
     } else if (m.y === 'ver' && !started) {
       finish('version');
@@ -552,8 +580,20 @@ export function createSession(o = {}) {
       const nm = Array.isArray(m.names) ? m.names : [];
       names = [cleanLabel(nm[0], 16) || '플레이어', myName];
       len = Math.max(TICK_HZ * 2, Math.min(TICK_HZ * 600, Math.floor(Number(m.len)) || 0)) || 0;
+      hold = m.w === 1;
       begin();
+    } else if (m.y === 'ok' && role === 'host' && started && hold) {
+      if (!okTheirs) { okTheirs = true; tellReady(false); }
+    } else if (m.y === 'w' && role === 'guest' && started && hold) {
+      const ok = Array.isArray(m.ok) ? m.ok : [];
+      const theirs = ok[0] === 1;
+      if (okMine && ok[1] !== 1) tx({ y: 'ok' });   // my press did not arrive: again
+      if (theirs !== okTheirs) { okTheirs = theirs; tellReady(false); }
+    } else if (m.y === 'k' && role === 'guest' && started) {
+      if (Array.isArray(m.ok)) okTheirs = m.ok[0] === 1;
+      kickOff();
     } else if (m.y === 's' && role === 'guest' && started) {
+      if (hold) kickOff();   // the kick-off word was lost: the first picture says the same
       const s = readSnap(m.s);
       if (s && (!last || s.n >= last.n)) { last = s; call(o.onSnap, s); }
     } else if (m.y === 'in' && role === 'host' && started) {
@@ -590,6 +630,15 @@ export function createSession(o = {}) {
       // a press goes at once; so does a new direction, but not more often than every 25 ms (a stick moves all the time)
       if (press || (turned && timers.now() - sentIn >= 25)) { sentIn = timers.now(); tx({ y: 'in', i: input }); }
     },
+    /** I pressed 확인 (wait: true): the match kicks off once the other side has too. Before the start it is kept. */
+    ready() {
+      if (over || okMine) return;
+      okMine = true;
+      if (!started || !hold) return;
+      if (role === 'guest') tx({ y: 'ok' });
+      tellReady(false);
+    },
+    get waiting() { return hold; },
     /** Tells the other side that my microphone is on or off. */
     mic(on) { if (!over) tx({ y: 'mic', on: on ? 1 : 0 }); },
     leave() { if (over) return; tx({ y: 'bye' }); finish('quit'); },
@@ -614,6 +663,8 @@ export function createPractice(o = {}) {
   const st = createMatch({ home: teams[0], away: teams[1], seed, ai: [false, true], kick: kickSide(o.kick), seconds: o.seconds });
   let input = { mx: 0, my: 0, a: 0, b: 0, c: 0 };
   let over = false, loop = 0, startT = 0, acc = 0, lastTime = 0, last = null;
+  // wait: true - the match stands still until the player has pressed 확인 (OK_WAIT_MS at the longest), as in a session
+  let hold = o.wait === true, okMine = false, holdAt = 0;
 
   function finish(reason) {
     if (over) return;
@@ -625,6 +676,11 @@ export function createPractice(o = {}) {
   }
   function tick() {
     const now = timers.now();
+    if (hold) {
+      if (!okMine && now - holdAt < OK_WAIT_MS) return;
+      hold = false; lastTime = now; acc = 0;
+      call(o.onReady, { mine: okMine, theirs: true, go: true });
+    }
     acc += Math.min(250, now - lastTime);
     lastTime = now;
     const dt = 1000 / TICK_HZ;
@@ -642,12 +698,16 @@ export function createPractice(o = {}) {
     if (over) return;
     call(o.onStart, { teams, names, me: 0, len: st.len });
     lastTime = timers.now();
+    holdAt = lastTime;
+    if (hold) call(o.onReady, { mine: okMine, theirs: true, go: false });
     loop = timers.setInterval(tick, Math.round(500 / TICK_HZ));
   }, 0);
 
   return {
     role: 'host', me: 0,
     setInput(i) { input = readInputMsg(i); },
+    ready() { okMine = true; },
+    get waiting() { return hold; },
     leave() { finish('quit'); },
     destroy() { o.onEnd = null; finish('quit'); },
     get over() { return over; },
