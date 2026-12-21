@@ -609,22 +609,6 @@ class LiveScreen {
                   : '상대 마이크 켜짐 · 아직 소리가 오지 않음';
       const out = this.micOn && this.vStat && this.vStat.sent >= 0 && now - (this.micAt || now) > 4000 && now - (this.vSentAt || 0) > 3000 ? ' · 내 소리가 나가지 않음' : '';
       const told = say || out ? `${say || (this.theirMicOn ? '상대가 마이크를 켰어요' : '말하면 상대에게 들려요')}${out}` : '';
-      // the same in plain sight on the pitch, with what the line counts (the line beside the buttons is cut short
-      // on a narrow header: the user's "아무것도 안뜸", 2026-12-21)
-      {
-        const stt = this.vStat || { sent: -1, got: -1 };
-        const cnt = (x) => (x >= 0 ? fmt(x) : '확인 불가');
-        const bits = [];
-        if (this.micOn) bits.push(`내 마이크 켜짐 · 보낸 소리 ${cnt(stt.sent)}`);
-        if (this.theirMicOn) bits.push(`상대 마이크 켜짐 · 받은 소리 ${cnt(stt.got)}`);
-        if (say) bits.push(say);
-        if (out) bits.push('내 소리가 나가지 않음');
-        if (gph && gph.on && this.theirMicOn && gph.x > 1.5) bits.push(`소리가 작아서 ${gph.x.toFixed(1)}배로 키움`);
-        if (quietMic) bits.push(`내 마이크에 소리가 거의 안 들어옴${micName ? ` · ${micName}` : ''} · 윈도우 소리 설정의 입력 장치와 음량 확인`);
-        const note = bits.join(' / ');
-        const el = this.$('#lv-vnote');
-        if (el) { if (el.textContent !== note) el.textContent = note; el.hidden = !note; el.classList.toggle('is-bad', /도착하지 않음|막힘|나가지 않음|매우 작음|거의 안 들어옴/.test(note)); }
-      }
       if (told !== (this.vSay || '')) { this.vSay = told; this.drawVoice(told || undefined); }
     } catch (err) { /* no meters here */ }
   }
@@ -745,7 +729,6 @@ class LiveScreen {
     this.voiceT = 0;
     try { if (this.vctx) this.vctx.close().catch(() => {}); } catch (err) { /* ignore */ }
     this.vctx = null; this.mMine = null; this.mTheirs = null; this.vBoost = null;
-    { const note = this.$('#lv-vnote'); if (note) note.hidden = true; }
     try { if (this.voiceEl) { this.voiceEl.pause(); this.voiceEl.srcObject = null; this.voiceEl.remove(); } } catch (err) { /* ignore */ }
     this.voiceEl = null;
     const bar = this.$('#lv-voice');
@@ -875,7 +858,6 @@ class LiveScreen {
         </div>
         <div class="lv-paused" id="lv-paused" role="status" aria-live="polite" hidden><b>일시정지</b><span id="lv-paused-t"></span><button type="button" class="btn btn-primary btn-sm" data-act="pause" id="lv-resume">계속하기</button></div>
         <div class="lv-keysig" id="lv-keysig" aria-hidden="true"><span class="lv-kcap" id="lv-kcap-space" hidden><kbd>스페이스</kbd><b></b></span><span class="lv-kcap" id="lv-kcap-shift" hidden><kbd>Shift</kbd><b>드리블</b></span></div>
-        <p class="lv-vnote" id="lv-vnote" role="status" hidden></p>
         <p class="lv-banner" id="lv-banner">${this.practice ? '준비' : '상대와 연결하는 중이에요'}</p>
         ${howHTML()}
         <div class="lv-end" id="lv-end" hidden><p class="lv-end-text" id="lv-end-text" role="status"></p><div class="lv-end-btns">${this.friendly ? '' : '<button type="button" class="btn btn-primary" data-act="again">다시 연습</button>'}<button type="button" class="btn ${this.friendly ? 'btn-primary' : 'btn-ghost'}" data-act="back">${this.fromFriends ? '친구 목록으로' : '온라인 대전으로'}</button></div></div>

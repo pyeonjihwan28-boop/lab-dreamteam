@@ -8162,13 +8162,6 @@ dialog.trd-dlg.is-pick { height: min(760px, calc(100% - 32px)); }
   background: rgba(0, 0, 0, .82); border: 2px solid var(--green, #1ed760); color: #fff; text-align: center;
 }
 .lv-paused[hidden] { display: none; }
-/* 마이크 상태 (2026-12-21): in plain sight on the pitch while a microphone is on, with what the line counts */
-.lv-vnote {
-  position: absolute; left: 8px; top: 8px; z-index: 5; margin: 0; max-width: calc(100% - 16px); padding: 6px 10px; border-radius: 10px;
-  background: rgba(0, 0, 0, .78); border: 1px solid #4d4d4d; color: #fff; font: 700 13px/1.4 var(--f-body, system-ui, sans-serif); pointer-events: none;
-}
-.lv-vnote[hidden] { display: none; }
-.lv-vnote.is-bad { border-color: #ffd23f; color: #ffe08a; }
 /* 승부차기 (2026-12-21): the score, the kicks so far, whose turn, and the three ways */
 .lv-pk {
   position: absolute; left: 50%; bottom: 10px; z-index: 6; transform: translateX(-50%);
@@ -12046,9 +12039,12 @@ const GIFTS = Object.freeze([
   // the owner's "TSPS2Y 이 계정 전체를 강화 5 지급 전으로 되돌려", then "그냥 초기화 ... 확실하니까 진행" the same evening:
   // the whole account starts again (reset: see takeGifts). It cannot be undone.
   Object.freeze({ id: 'gift-20261220-3', code: 'TSPS2Y', reset: true }),
+  // the owner's "J4Q622여기에 50만트로피 추가" (2026-12-21): a gift of 트로피 names no card; they are added to what
+  // the account has, once
+  Object.freeze({ id: 'gift-20261221-1', code: 'J4Q622', trophies: 500000 }),
 ]);
 
-/** Takes every gift meant for the account with friend code `code` that this save has not had: [{ id, card, stars, added }]. */
+/** Takes every gift meant for the account with friend code `code` that this save has not had: [{ id, card, stars, added } | { id, trophies } | { id, reset }]. */
 function takeGifts(save, code, gifts = GIFTS) {
   const out = [];
   if (!isObj(save) || typeof code !== 'string' || !code) return out;
@@ -12063,6 +12059,15 @@ function takeGifts(save, code, gifts = GIFTS) {
       Object.assign(save, fresh);
       for (const k of Object.keys(keep)) if (keep[k] !== undefined && keep[k] !== null) save[k] = keep[k];
       out.push({ id: g.id, reset: true });
+      continue;
+    }
+    if (Number(g.trophies) > 0 && g.card === undefined) {
+      // 트로피: added to the league's count (league.js reads the league from it)
+      const n = Math.min(100000000, Math.floor(Number(g.trophies)));
+      if (!isObj(save.league)) save.league = {};
+      save.league.tr = Math.max(0, Math.floor(Number(save.league.tr) || 0)) + n;
+      save.gifts.push(g.id);
+      out.push({ id: g.id, trophies: n });
       continue;
     }
     const c = cardOf(g.card);
@@ -18302,6 +18307,18 @@ function promote(g) {
   return up;
 }
 
+/**
+ * 트로피 that came from outside a match (a gift of the game's owner, logic.takeGifts): the leagues they reach are
+ * gained now, as after a win. Returns how many leagues up.
+ */
+function promoteNow(save) {
+  if (!isObj(save)) return 0;
+  const g = lg(save);
+  g.tr = Math.max(0, Math.trunc(Number(g.tr)) || 0);
+  g.lv = Math.max(1, Math.min(LEAGUE_MAX, Math.trunc(Number(g.lv)) || 1));
+  return promote(g);
+}
+
 // ---------------------------------------------------------------------------
 // Teams: the finished drafts that may still play
 // ---------------------------------------------------------------------------
@@ -19773,7 +19790,7 @@ function matchShareText(res) {
   }
 }
 
-return { relegationLine, leagueInfo, finishedTeams, BESTXI_AT, halfPrize, BESTXI_HALVES, bestXITeam, entryTeams, openTeam, openTeamCount, teamPower, RIVAL_STARS, rivalStars, currentSpecial, countdownText, feeOf, stadiumList, specialNow, bestXIDay, BESTXI_DAY_MSG, playStadium, RIVAL_GAP, oppFor, cupOppFor, trialMatch, PK_ROUNDS, PK_MAX, shootout, pendingMatch, shootoutKick, autoShootout, packWaitText, addWinPack, packSlots, openWinPack, cupOffers, cupRun, cupList, refreshCup, startCup, playCupRound, xiTeam, playFriendly, REC_WIN, CUP_REC_WIN, winOdds, recOvr, cupOdds, cupRec, duelRivals, duelRival, duelOffer, playDuel, liveDuelTeam, practiceTeam, startLiveDuel, liveDuelPending, finishLiveDuel, forfeitLiveDuel, onlineSeats, ONLINE_ME, onlineRun, onlineOffer, startOnline, playOnlineRound, leagueSummary, matchShareText };
+return { relegationLine, leagueInfo, promoteNow, finishedTeams, BESTXI_AT, halfPrize, BESTXI_HALVES, bestXITeam, entryTeams, openTeam, openTeamCount, teamPower, RIVAL_STARS, rivalStars, currentSpecial, countdownText, feeOf, stadiumList, specialNow, bestXIDay, BESTXI_DAY_MSG, playStadium, RIVAL_GAP, oppFor, cupOppFor, trialMatch, PK_ROUNDS, PK_MAX, shootout, pendingMatch, shootoutKick, autoShootout, packWaitText, addWinPack, packSlots, openWinPack, cupOffers, cupRun, cupList, refreshCup, startCup, playCupRound, xiTeam, playFriendly, REC_WIN, CUP_REC_WIN, winOdds, recOvr, cupOdds, cupRec, duelRivals, duelRival, duelOffer, playDuel, liveDuelTeam, practiceTeam, startLiveDuel, liveDuelPending, finishLiveDuel, forfeitLiveDuel, onlineSeats, ONLINE_ME, onlineRun, onlineOffer, startOnline, playOnlineRound, leagueSummary, matchShareText };
 });
 
 // ---- ./sim.js ----
@@ -24341,6 +24358,7 @@ __def("./hub.js", function () {
 const L = __req("./logic.js");
 const { createInbox, cleanText, messageKey, REACTIONS, REPLY_MAX } = __req("./inbox.js");
 const { friendCode } = __req("./profile.js");
+const { promoteNow } = __req("./league.js");
 const { NOTICES } = __req("./notices.js");
 
 const H = {
@@ -24602,6 +24620,8 @@ function giveGifts(app) {
   let got = [];
   try { got = L.takeGifts(app.save, friendCode(H.uid)); } catch (err) { console.error('[hub] gifts', err); return; }
   if (!got.length) return;
+  // gifted 트로피 reach their leagues at once
+  if (got.some((g) => g.trophies > 0)) { try { promoteNow(app.save); } catch (err) { console.error('[hub] promote', err); } }
   try { app.commit(); } catch (err) { console.error('[hub] commit', err); }
   if (got.some((g) => g.reset)) {
     // the owner started this account again: whatever screen was open shows things that are gone
@@ -24610,6 +24630,7 @@ function giveGifts(app) {
     return;
   }
   for (const g of got) {
+    if (g.trophies > 0) { try { app.toast(`선물이 도착했어요: 트로피 +${Number(g.trophies).toLocaleString('ko-KR')}`, { kind: 'good' }); } catch (err) { /* no toast */ } continue; }
     const c = app.db && app.db.byId ? app.db.byId[g.card] : null;
     const what = c ? `${c.name} (${c.label})` : '카드';
     try { app.toast(g.set ? `${what} 카드의 강화가 ★${g.stars}로 바뀌었어요` : `선물이 도착했어요: ${what} ★${g.stars}`, { kind: g.set ? 'info' : 'good' }); } catch (err) { /* no toast */ }
@@ -25740,7 +25761,7 @@ __def("./version.js", function () {
 'use strict';
 // version.js - written by tools/stamp-version.mjs; do not edit by hand. The version of the files in game/
 // (update.js compares it with version.json on the server).
-const VERSION = 'a7e166af5ce8';
+const VERSION = '60703e4cbdc7';
 
 return { VERSION };
 });
@@ -27826,22 +27847,6 @@ class LiveScreen {
                   : '상대 마이크 켜짐 · 아직 소리가 오지 않음';
       const out = this.micOn && this.vStat && this.vStat.sent >= 0 && now - (this.micAt || now) > 4000 && now - (this.vSentAt || 0) > 3000 ? ' · 내 소리가 나가지 않음' : '';
       const told = say || out ? `${say || (this.theirMicOn ? '상대가 마이크를 켰어요' : '말하면 상대에게 들려요')}${out}` : '';
-      // the same in plain sight on the pitch, with what the line counts (the line beside the buttons is cut short
-      // on a narrow header: the user's "아무것도 안뜸", 2026-12-21)
-      {
-        const stt = this.vStat || { sent: -1, got: -1 };
-        const cnt = (x) => (x >= 0 ? fmt(x) : '확인 불가');
-        const bits = [];
-        if (this.micOn) bits.push(`내 마이크 켜짐 · 보낸 소리 ${cnt(stt.sent)}`);
-        if (this.theirMicOn) bits.push(`상대 마이크 켜짐 · 받은 소리 ${cnt(stt.got)}`);
-        if (say) bits.push(say);
-        if (out) bits.push('내 소리가 나가지 않음');
-        if (gph && gph.on && this.theirMicOn && gph.x > 1.5) bits.push(`소리가 작아서 ${gph.x.toFixed(1)}배로 키움`);
-        if (quietMic) bits.push(`내 마이크에 소리가 거의 안 들어옴${micName ? ` · ${micName}` : ''} · 윈도우 소리 설정의 입력 장치와 음량 확인`);
-        const note = bits.join(' / ');
-        const el = this.$('#lv-vnote');
-        if (el) { if (el.textContent !== note) el.textContent = note; el.hidden = !note; el.classList.toggle('is-bad', /도착하지 않음|막힘|나가지 않음|매우 작음|거의 안 들어옴/.test(note)); }
-      }
       if (told !== (this.vSay || '')) { this.vSay = told; this.drawVoice(told || undefined); }
     } catch (err) { /* no meters here */ }
   }
@@ -27962,7 +27967,6 @@ class LiveScreen {
     this.voiceT = 0;
     try { if (this.vctx) this.vctx.close().catch(() => {}); } catch (err) { /* ignore */ }
     this.vctx = null; this.mMine = null; this.mTheirs = null; this.vBoost = null;
-    { const note = this.$('#lv-vnote'); if (note) note.hidden = true; }
     try { if (this.voiceEl) { this.voiceEl.pause(); this.voiceEl.srcObject = null; this.voiceEl.remove(); } } catch (err) { /* ignore */ }
     this.voiceEl = null;
     const bar = this.$('#lv-voice');
@@ -28092,7 +28096,6 @@ class LiveScreen {
         </div>
         <div class="lv-paused" id="lv-paused" role="status" aria-live="polite" hidden><b>일시정지</b><span id="lv-paused-t"></span><button type="button" class="btn btn-primary btn-sm" data-act="pause" id="lv-resume">계속하기</button></div>
         <div class="lv-keysig" id="lv-keysig" aria-hidden="true"><span class="lv-kcap" id="lv-kcap-space" hidden><kbd>스페이스</kbd><b></b></span><span class="lv-kcap" id="lv-kcap-shift" hidden><kbd>Shift</kbd><b>드리블</b></span></div>
-        <p class="lv-vnote" id="lv-vnote" role="status" hidden></p>
         <p class="lv-banner" id="lv-banner">${this.practice ? '준비' : '상대와 연결하는 중이에요'}</p>
         ${howHTML()}
         <div class="lv-end" id="lv-end" hidden><p class="lv-end-text" id="lv-end-text" role="status"></p><div class="lv-end-btns">${this.friendly ? '' : '<button type="button" class="btn btn-primary" data-act="again">다시 연습</button>'}<button type="button" class="btn ${this.friendly ? 'btn-primary' : 'btn-ghost'}" data-act="back">${this.fromFriends ? '친구 목록으로' : '온라인 대전으로'}</button></div></div>

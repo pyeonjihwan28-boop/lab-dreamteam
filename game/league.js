@@ -96,6 +96,18 @@ function promote(g) {
   return up;
 }
 
+/**
+ * 트로피 that came from outside a match (a gift of the game's owner, logic.takeGifts): the leagues they reach are
+ * gained now, as after a win. Returns how many leagues up.
+ */
+export function promoteNow(save) {
+  if (!isObj(save)) return 0;
+  const g = lg(save);
+  g.tr = Math.max(0, Math.trunc(Number(g.tr)) || 0);
+  g.lv = Math.max(1, Math.min(LEAGUE_MAX, Math.trunc(Number(g.lv)) || 1));
+  return promote(g);
+}
+
 // ---------------------------------------------------------------------------
 // Teams: the finished drafts that may still play
 // ---------------------------------------------------------------------------

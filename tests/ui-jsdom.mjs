@@ -1776,7 +1776,7 @@ check('직접 조작 온라인 대전: an invitation is declined, then accepted;
   // 일시정지 (2026-12-21): the button and the panel are there; the match of this test is not stopped
   assert.ok(a.$('#lv-pause') && a.$('#lv-paused').hidden, 'the 일시정지 button, its panel hidden');
   assert.ok(a.$('#lv-mic-lv') && a.$('#lv-spk-lv'), 'the level bars of the two voices');
-  assert.ok(a.$('.lv-stage #lv-vnote, #lv-vnote') && a.$('#lv-vnote').hidden, 'the microphone note on the pitch, away while no microphone is on');
+  assert.equal(a.$('#lv-vnote'), null, 'no microphone note over the pitch (the user\'s "이거 안뜨게", 2026-12-21)');
   await until(() => a.$('#lv-banner').hidden, 5000, 'the kick-off whistle (nobody moves before it)');
   // the kick-off goes back by itself (2026-12-20) and either side may have it (a coin toss), so "my player" is
   // the one under the ring a moment after the whistle: the receiver of my kick-off, or my nearest player
@@ -2015,7 +2015,7 @@ check('선물과 초기화: the account with the gifts\' friend code is started 
   const { createFakeDb } = await import(join(ROOT, 'tests/fake-db.js'));
   const P = await import(join(ROOT, 'game/profile.js'));
   const g = L.GIFTS[0];
-  assert.deepEqual(L.GIFTS.map((x) => !!x.reset), [false, true]);
+  assert.deepEqual(L.GIFTS.filter((x) => x.code === g.code).map((x) => !!x.reset), [false, true]);
   // an account id whose friend code is the gifts' (the code is a hash of the id; this one was searched for once)
   const uid = 'acct-dh1696';
   assert.equal(P.friendCode(uid), g.code);
@@ -2058,7 +2058,7 @@ check('선물과 초기화: the account with the gifts\' friend code is started 
   assert.equal(s1.bestXI, null);
   assert.equal(L.profileName(s1), '선물', 'the name stays');
   assert.deepEqual(L.friendList(s1).map((f) => f.id), ['acct-f'], 'the friends stay');
-  assert.deepEqual(s1.gifts, L.GIFTS.map((x) => x.id));
+  assert.deepEqual(s1.gifts, L.GIFTS.filter((x) => x.code === g.code).map((x) => x.id), 'this account\'s gifts only (another account has its own: 트로피, 2026-12-21)');
   assert.equal(t.view(), 'lobby');
   assert.match(t.$('#toasts').textContent, /게임 관리자가 이 계정을 초기화했어요/);
   assert.doesNotMatch(t.$('#toasts').textContent, /선물이 도착했어요/);

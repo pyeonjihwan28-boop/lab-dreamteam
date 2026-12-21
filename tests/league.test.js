@@ -86,6 +86,22 @@ test('the user\'s amounts (2026-12-19, "코인 량은 저거랑 똑같게") are 
   assert.equal(new Set(ids).size, ids.length);
 });
 
+test('트로피 from a gift reach their leagues at once (promoteNow, 2026-12-21)', () => {
+  const s = L.newSave();
+  assert.equal(G.promoteNow(s), 0, 'nothing to gain at 0');
+  const mid = T.LEAGUES[2].min;   // the third league's line
+  s.league.tr = mid;
+  assert.equal(G.promoteNow(s), 2);
+  const i = G.leagueInfo(s);
+  assert.deepEqual([i.lv, i.trophies, i.peak, i.shield], [3, mid, 3, T.PROMO_SHIELD]);
+  assert.equal(G.promoteNow(s), 0, 'once');
+  // a league that the count no longer reaches is not taken away here
+  s.league.tr = 0;
+  assert.equal(G.promoteNow(s), 0);
+  assert.equal(G.leagueInfo(s).lv, 3);
+  assert.equal(G.promoteNow(null), 0);
+});
+
 test('newSave starts in the 루키 리그 with 0 트로피; leagueInfo', () => {
   const s = L.newSave();
   assert.deepEqual(s.league, T.newLeague());

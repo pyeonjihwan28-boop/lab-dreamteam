@@ -5721,7 +5721,26 @@ test('거래소 요구 금액: every card has a 하한선 and a 상한선, highe
 
 test('선물 (2026-12-20): the owner\'s gifts reach only the account with that friend code, once, in order: 편지환\'s best card with 5 stars, then the reset of the whole account', () => {
   const [g1, g3] = L.GIFTS.filter((x) => x.code === 'TSPS2Y');
-  assert.ok(g1 && g3 && L.GIFTS.length === 2, 'the two gifts for TSPS2Y');
+  assert.ok(g1 && g3 && L.GIFTS.filter((x) => x.code === 'TSPS2Y').length === 2, 'the two gifts for TSPS2Y');
+  {
+    // 트로피 for J4Q622 (2026-12-21): 500,000 on top of what the account has, once, and for nobody else
+    const gt = L.GIFTS.filter((x) => x.code === 'J4Q622');
+    assert.deepEqual(gt.map((x) => [x.id, x.trophies, x.card, x.reset]), [['gift-20261221-1', 500000, undefined, undefined]]);
+    assert.equal(L.GIFTS.length, 3);
+    const acc = L.newSave();
+    acc.league = { ...(acc.league || {}), tr: 600000 };
+    const coins = acc.coins;
+    assert.deepEqual(L.takeGifts(acc, 'J4Q622'), [{ id: 'gift-20261221-1', trophies: 500000 }]);
+    assert.deepEqual([acc.league.tr, acc.coins, acc.gifts], [1100000, coins, ['gift-20261221-1']]);
+    assert.deepEqual(L.takeGifts(acc, 'J4Q622'), [], 'once');
+    assert.equal(acc.league.tr, 1100000);
+    const other = L.newSave();
+    assert.deepEqual(L.takeGifts(other, 'ABCDEF'), []);
+    const bare = L.newSave(); delete bare.league;
+    assert.deepEqual(L.takeGifts(bare, 'J4Q622').map((x) => x.trophies), [500000]);
+    assert.equal(bare.league.tr, 500000);
+    assert.ok(L.migrate(JSON.parse(JSON.stringify(acc))), 'the save loads again');
+  }
   const best = db.cards.filter((c) => c.name === '편지환').sort((a, b) => b.ovr - a.ovr)[0];
   assert.deepEqual([g1.card, g1.stars, g1.set, g1.reset], [best.id, L.ENH_MAX, undefined, undefined], '편지환\'s card with the highest OVR, 5 stars');
   assert.deepEqual([g3.reset, g3.card], [true, undefined], 'then the account starts again');

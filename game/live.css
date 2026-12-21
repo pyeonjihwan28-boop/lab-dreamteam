@@ -260,13 +260,6 @@
   background: rgba(0, 0, 0, .82); border: 2px solid var(--green, #1ed760); color: #fff; text-align: center;
 }
 .lv-paused[hidden] { display: none; }
-/* 마이크 상태 (2026-12-21): in plain sight on the pitch while a microphone is on, with what the line counts */
-.lv-vnote {
-  position: absolute; left: 8px; top: 8px; z-index: 5; margin: 0; max-width: calc(100% - 16px); padding: 6px 10px; border-radius: 10px;
-  background: rgba(0, 0, 0, .78); border: 1px solid #4d4d4d; color: #fff; font: 700 13px/1.4 var(--f-body, system-ui, sans-serif); pointer-events: none;
-}
-.lv-vnote[hidden] { display: none; }
-.lv-vnote.is-bad { border-color: #ffd23f; color: #ffe08a; }
 /* 승부차기 (2026-12-21): the score, the kicks so far, whose turn, and the three ways */
 .lv-pk {
   position: absolute; left: 50%; bottom: 10px; z-index: 6; transform: translateX(-50%);

@@ -25,6 +25,7 @@
 import * as L from './logic.js';
 import { createInbox, cleanText, messageKey, REACTIONS, REPLY_MAX } from './inbox.js';
 import { friendCode } from './profile.js';
+import { promoteNow } from './league.js';
 import { NOTICES } from './notices.js';
 
 const H = {
@@ -286,6 +287,8 @@ function giveGifts(app) {
   let got = [];
   try { got = L.takeGifts(app.save, friendCode(H.uid)); } catch (err) { console.error('[hub] gifts', err); return; }
   if (!got.length) return;
+  // gifted 트로피 reach their leagues at once
+  if (got.some((g) => g.trophies > 0)) { try { promoteNow(app.save); } catch (err) { console.error('[hub] promote', err); } }
   try { app.commit(); } catch (err) { console.error('[hub] commit', err); }
   if (got.some((g) => g.reset)) {
     // the owner started this account again: whatever screen was open shows things that are gone
@@ -294,6 +297,7 @@ function giveGifts(app) {
     return;
   }
   for (const g of got) {
+    if (g.trophies > 0) { try { app.toast(`선물이 도착했어요: 트로피 +${Number(g.trophies).toLocaleString('ko-KR')}`, { kind: 'good' }); } catch (err) { /* no toast */ } continue; }
     const c = app.db && app.db.byId ? app.db.byId[g.card] : null;
     const what = c ? `${c.name} (${c.label})` : '카드';
     try { app.toast(g.set ? `${what} 카드의 강화가 ★${g.stars}로 바뀌었어요` : `선물이 도착했어요: ${what} ★${g.stars}`, { kind: g.set ? 'info' : 'good' }); } catch (err) { /* no toast */ }

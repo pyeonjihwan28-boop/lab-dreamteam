@@ -1429,9 +1429,12 @@ export const GIFTS = Object.freeze([
   // the owner's "TSPS2Y 이 계정 전체를 강화 5 지급 전으로 되돌려", then "그냥 초기화 ... 확실하니까 진행" the same evening:
   // the whole account starts again (reset: see takeGifts). It cannot be undone.
   Object.freeze({ id: 'gift-20261220-3', code: 'TSPS2Y', reset: true }),
+  // the owner's "J4Q622여기에 50만트로피 추가" (2026-12-21): a gift of 트로피 names no card; they are added to what
+  // the account has, once
+  Object.freeze({ id: 'gift-20261221-1', code: 'J4Q622', trophies: 500000 }),
 ]);
 
-/** Takes every gift meant for the account with friend code `code` that this save has not had: [{ id, card, stars, added }]. */
+/** Takes every gift meant for the account with friend code `code` that this save has not had: [{ id, card, stars, added } | { id, trophies } | { id, reset }]. */
 export function takeGifts(save, code, gifts = GIFTS) {
   const out = [];
   if (!isObj(save) || typeof code !== 'string' || !code) return out;
@@ -1446,6 +1449,15 @@ export function takeGifts(save, code, gifts = GIFTS) {
       Object.assign(save, fresh);
       for (const k of Object.keys(keep)) if (keep[k] !== undefined && keep[k] !== null) save[k] = keep[k];
       out.push({ id: g.id, reset: true });
+      continue;
+    }
+    if (Number(g.trophies) > 0 && g.card === undefined) {
+      // 트로피: added to the league's count (league.js reads the league from it)
+      const n = Math.min(100000000, Math.floor(Number(g.trophies)));
+      if (!isObj(save.league)) save.league = {};
+      save.league.tr = Math.max(0, Math.floor(Number(save.league.tr) || 0)) + n;
+      save.gifts.push(g.id);
+      out.push({ id: g.id, trophies: n });
       continue;
     }
     const c = cardOf(g.card);
