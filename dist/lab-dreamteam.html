@@ -6010,6 +6010,11 @@ dialog.dlg:has(> .dlg-body > .dr-fpick) { width: min(640px, calc(100% - 32px)); 
 /* the 베스트 VII as the team that plays: half rewards (2026-12-20) */
 .st-half { font-style: normal; font-weight: 800; color: var(--gold, #ffd24a); }
 /* "보상은 절반" in the team note stands out (the user's "더 강조", 2026-12-20) */
+/* the 베스트 VII's matches of today: a badge that is seen at once */
+.st-bxday { display: inline-block; margin: 0 2px; padding: 3px 12px; border: 2px solid var(--green); border-radius: 9999px; background: rgba(30, 215, 96, .16); color: var(--paper); font-weight: 900; font-size: 16px; line-height: 1.4; white-space: nowrap; }
+.st-team-tx > span .st-bxday b { color: var(--green); font-size: 20px; }
+.st-bxday.is-out { border-color: #ff5a5a; background: rgba(255, 90, 90, .16); }
+.st-team-tx > span .st-bxday.is-out b { color: #ff5a5a; }
 em.st-half { display: inline-block; margin: 0 2px; padding: 2px 11px; border-radius: 9999px; background: var(--gold, #ffd23f); color: #000; font-weight: 900; font-size: 15px; line-height: 1.4; white-space: nowrap; }
 small.st-half { margin-left: 6px; padding: 1px 7px; border: 1px solid currentColor; border-radius: 999px; font-size: 13px; line-height: 1.4; }
 .st-team.is-bx > .btn { flex: none; }
@@ -25095,7 +25100,7 @@ __def("./version.js", function () {
 'use strict';
 // version.js - written by tools/stamp-version.mjs; do not edit by hand. The version of the files in game/
 // (update.js compares it with version.json on the server).
-const VERSION = '41ebf149af35';
+const VERSION = '7692d9977eb5';
 
 return { VERSION };
 });
@@ -30644,6 +30649,7 @@ const C = __req("./components.js");
 const A = __req("./art.js");
 const D = __req("./data.js");
 const L = __req("./logic.js");
+const { playWalkout, walkoutPick } = __req("./walkout.js");
 
 const SLOT_COUNT = 7;
 const REEL_MS = 1100;
@@ -31710,6 +31716,14 @@ class DraftScreen {
       if (m) this.momFlourish(m);
       this.completeRoll();
       return;
+    }
+    // a 스타 or 레전드 among the four comes out first, alone, one clue at a time, as from a pack (walkout.js; the
+    // user's "드래프트에서도 스타나 레전드 뜨면 팩처럼 애니메이션 나오게", 2026-12-21). Then the four cards as always.
+    let best = null;
+    try { best = walkoutPick((roll.cards || []).map((id) => this.card(id)).filter(Boolean)); } catch (err) { best = null; }
+    if (best) {
+      try { await playWalkout(this.app, best); } catch (err) { console.error('[draft] walkout', err); }
+      if (this.run !== run) return;
     }
     this.renderCards('flip');
     await this.flipSequence(run);
@@ -35743,7 +35757,10 @@ function leagueHTML(info) {
 /** teams = league.entryTeams: the drafted teams that have not played yet, then the 베스트 VII (half rewards). */
 function teamHTML(teams, at, run, bxDay = null) {
   // the 베스트 VII's stadium matches of today (league.bestXIDay): "오늘 3 / 10경기", or no limit
-  const bxDayText = () => (bxDay && Number.isFinite(bxDay.max) ? `오늘 <b class="num">${esc(bxDay.used)}</b> / ${esc(bxDay.max)}경기` : '출전 무제한');
+  // a badge that stands out (the user's "이거 더 잘보이게" on "오늘 2 / 10경기"); red once the ten are played
+  const bxDayText = () => (bxDay && Number.isFinite(bxDay.max)
+    ? `<span class="st-bxday${bxDay.left <= 0 ? ' is-out' : ''}" id="st-bxday">오늘 <b class="num">${esc(bxDay.used)}</b> / ${esc(bxDay.max)}경기</span>`
+    : '출전 무제한');
   if (!teams.length) {
     return `<section class="st-team is-empty" aria-label="출전할 팀">
       <div class="st-team-tx"><b>출전할 팀이 없어요</b><span id="st-team-note">드래프트한 팀으로 한 번 출전${run ? ' · 진행 중인 토너먼트는 아래' : ''}</span></div>

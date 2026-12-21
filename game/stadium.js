@@ -86,7 +86,10 @@ function leagueHTML(info) {
 /** teams = league.entryTeams: the drafted teams that have not played yet, then the 베스트 VII (half rewards). */
 function teamHTML(teams, at, run, bxDay = null) {
   // the 베스트 VII's stadium matches of today (league.bestXIDay): "오늘 3 / 10경기", or no limit
-  const bxDayText = () => (bxDay && Number.isFinite(bxDay.max) ? `오늘 <b class="num">${esc(bxDay.used)}</b> / ${esc(bxDay.max)}경기` : '출전 무제한');
+  // a badge that stands out (the user's "이거 더 잘보이게" on "오늘 2 / 10경기"); red once the ten are played
+  const bxDayText = () => (bxDay && Number.isFinite(bxDay.max)
+    ? `<span class="st-bxday${bxDay.left <= 0 ? ' is-out' : ''}" id="st-bxday">오늘 <b class="num">${esc(bxDay.used)}</b> / ${esc(bxDay.max)}경기</span>`
+    : '출전 무제한');
   if (!teams.length) {
     return `<section class="st-team is-empty" aria-label="출전할 팀">
       <div class="st-team-tx"><b>출전할 팀이 없어요</b><span id="st-team-note">드래프트한 팀으로 한 번 출전${run ? ' · 진행 중인 토너먼트는 아래' : ''}</span></div>

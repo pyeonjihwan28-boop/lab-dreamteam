@@ -22,6 +22,7 @@ import * as C from './components.js';
 import * as A from './art.js';
 import * as D from './data.js';
 import * as L from './logic.js';
+import { playWalkout, walkoutPick } from './walkout.js';
 
 const SLOT_COUNT = 7;
 const REEL_MS = 1100;
@@ -1088,6 +1089,14 @@ class DraftScreen {
       if (m) this.momFlourish(m);
       this.completeRoll();
       return;
+    }
+    // a 스타 or 레전드 among the four comes out first, alone, one clue at a time, as from a pack (walkout.js; the
+    // user's "드래프트에서도 스타나 레전드 뜨면 팩처럼 애니메이션 나오게", 2026-12-21). Then the four cards as always.
+    let best = null;
+    try { best = walkoutPick((roll.cards || []).map((id) => this.card(id)).filter(Boolean)); } catch (err) { best = null; }
+    if (best) {
+      try { await playWalkout(this.app, best); } catch (err) { console.error('[draft] walkout', err); }
+      if (this.run !== run) return;
     }
     this.renderCards('flip');
     await this.flipSequence(run);
