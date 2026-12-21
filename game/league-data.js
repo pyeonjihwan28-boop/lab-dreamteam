@@ -158,7 +158,8 @@ const ONLINE_BASE = freeze([5000, 40000, 160000, 500000, 640000]); // the last s
  * so coins and 트로피 had no limit. Tournaments and the online modes are not counted. The rule tests play on the
  * first tables without the limit.
  */
-export const BESTXI_DAY_MAX = LEGACY ? Infinity : 10;
+// 15 since 2026-12-21 (the user's "베스트 XI 하루 10에서 15회 출전 가능으로"; 10 at first)
+export const BESTXI_DAY_MAX = LEGACY ? Infinity : 15;
 // The 베스트 VII played for half the fee and half the prizes until 2026-12-21 (the user, under the badge "입장료와
 // 보상은 절반": "이거 삭제, 즉 반으로 하지마"): now it pays and wins in full, like a drafted team. The tests of the
 // first rules keep the half.

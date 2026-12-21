@@ -15691,7 +15691,8 @@ const ONLINE_BASE = freeze([5000, 40000, 160000, 500000, 640000]); // the last s
  * so coins and 트로피 had no limit. Tournaments and the online modes are not counted. The rule tests play on the
  * first tables without the limit.
  */
-const BESTXI_DAY_MAX = LEGACY ? Infinity : 10;
+// 15 since 2026-12-21 (the user's "베스트 XI 하루 10에서 15회 출전 가능으로"; 10 at first)
+const BESTXI_DAY_MAX = LEGACY ? Infinity : 15;
 // The 베스트 VII played for half the fee and half the prizes until 2026-12-21 (the user, under the badge "입장료와
 // 보상은 절반": "이거 삭제, 즉 반으로 하지마"): now it pays and wins in full, like a drafted team. The tests of the
 // first rules keep the half.
@@ -18559,7 +18560,7 @@ function bestXIDay(save, now) {
   } catch { used = 0; }
   return { max, used, left: Math.max(0, max - used) };
 }
-const BESTXI_DAY_MSG = '베스트 VII는 하루 10경기까지 · 내일 다시 출전 가능';
+const BESTXI_DAY_MSG = '베스트 VII는 하루 15경기까지 · 내일 다시 출전 가능';
 function countBestXI(g, now) {
   if (!Number.isFinite(BESTXI_DAY_MAX)) return;
   const d = L.todayKey(now);
@@ -25761,7 +25762,7 @@ __def("./version.js", function () {
 'use strict';
 // version.js - written by tools/stamp-version.mjs; do not edit by hand. The version of the files in game/
 // (update.js compares it with version.json on the server).
-const VERSION = '60703e4cbdc7';
+const VERSION = 'a5dbc2ee6325';
 
 return { VERSION };
 });
@@ -25823,7 +25824,7 @@ const TUTORIAL_STEPS = Object.freeze([
     id: 'bestxi', title: '베스트 VII 자동 편성', en: 'BEST VII', scene: 'bestxi',
     lines: Object.freeze([
       '도감에서 가장 강한 카드로 자동 편성',
-      '경기장 출전은 하루 10경기 · 온라인 대전은 횟수 제한 없음',
+      '경기장 출전은 하루 15경기 · 온라인 대전은 횟수 제한 없음',
     ]),
     tip: '선수를 눌러 직접 교체 · 자동 편성으로 복귀 가능',
   }),
@@ -26152,7 +26153,7 @@ const LAB_TOPICS = Object.freeze([
     a: (save) => `얻는 곳: 드래프트 보상, 경기장 상금, 거래소 판매, 새 카드 보너스 · 쓰는 곳: 상점, 경기장 입장료 · 지금 ${num(save && save.coins)} 코인` },
   { id: 'stadium', q: '경기장은 어떻게 나가요?',
     keys: ['경기장', '출전', '입장료', '상금', '리그전'],
-    a: '드래프트 팀은 경기장 1회 출전 · 승리: 상금, 트로피, 승리 팩 · 패배: 입장료와 트로피 손실 · 베스트 VII는 경기장에서 하루 10경기',
+    a: '드래프트 팀은 경기장 1회 출전 · 승리: 상금, 트로피, 승리 팩 · 패배: 입장료와 트로피 손실 · 베스트 VII는 경기장에서 하루 15경기',
     go: { label: '경기장 열기', view: 'stadium', params: { tab: 'stadium' } } },
   { id: 'rec', q: '추천 오버롤이 뭐예요?',
     keys: ['추천오버롤', '추천', '승률', '이길확률'],
@@ -26173,7 +26174,7 @@ const LAB_TOPICS = Object.freeze([
     go: { label: '도감 열기', view: 'album' } },
   { id: 'bestxi', q: '베스트 VII가 뭐예요?',
     keys: ['베스트vii', '베스트7', '베스트세븐', '베스트xi', '베스트11', '베스트일레븐', '베스트', '자동편성'],
-    a: (save) => `가진 카드 중 가장 강한 팀으로 자동 편성 · 선수를 눌러 직접 교체, 자동 편성으로 복귀 가능 · 경기장 출전은 하루 10경기 · 온라인 대전은 횟수 제한 없음 · ${bestLine(save)}`,
+    a: (save) => `가진 카드 중 가장 강한 팀으로 자동 편성 · 선수를 눌러 직접 교체, 자동 편성으로 복귀 가능 · 경기장 출전은 하루 15경기 · 온라인 대전은 횟수 제한 없음 · ${bestLine(save)}`,
     go: { label: '베스트 VII 열기', view: 'bestxi' } },
   { id: 'tier', q: '카드 등급은 어떻게 나뉘어요?',
     keys: ['등급', '확률', '레어', '희귀'],
@@ -26853,7 +26854,7 @@ const COACH_STEPS = Object.freeze([
   },
   {
     id: 'bestxi', view: 'draft', title: '베스트 VII',
-    text: '지금까지 만든 팀 중 가장 강한 팀이 베스트 VII로 저장 · 경기장 출전은 하루 10경기',
+    text: '지금까지 만든 팀 중 가장 강한 팀이 베스트 VII로 저장 · 경기장 출전은 하루 15경기',
     target: ['#dr-bx', '.dr-stats'],
     next: '다음', gone: (app) => !resultUp(app),
   },
@@ -26865,7 +26866,7 @@ const COACH_STEPS = Object.freeze([
   },
   {
     id: 'pickxi', view: 'stadium', params: { tab: 'stadium' }, title: '베스트 VII 고르기',
-    text: '출전할 팀 고르기에서 베스트 VII 선택 · 방금 뽑은 팀은 1회만 출전 · 베스트 VII는 하루 10경기 · 온라인 대전은 횟수 제한 없음',
+    text: '출전할 팀 고르기에서 베스트 VII 선택 · 방금 뽑은 팀은 1회만 출전 · 베스트 VII는 하루 15경기 · 온라인 대전은 횟수 제한 없음',
     target: ['.st-team-pick', '.st-team'], dim: true, tag: '여기서 선택',
     done: () => !!q('.st-team.is-bx') || inMatch(),
   },
@@ -35414,7 +35415,7 @@ function bestXIHTML(app, view, best) {
         <button type="button" class="btn btn-dark mt-cup-go" data-act="stadium">${ico('stadium', 20)}<span>경기장 리그</span></button>
         <button type="button" id="bx-save" class="btn btn-ghost mt-bx-copy" data-act="bx-save">${ico('image', 20)}<span>이미지로 저장</span></button>
       </div>
-      <p class="mt-bx-sub"><span class="mt-bx-prac">경기장 출전: 드래프트 팀 또는 베스트 VII (하루 10경기)</span>${bestLine}</p>
+      <p class="mt-bx-sub"><span class="mt-bx-prac">경기장 출전: 드래프트 팀 또는 베스트 VII (하루 15경기)</span>${bestLine}</p>
     </div>
     <div class="mt-best-pitch">${ui.pitchHTML(f.id, ids, { db: app.db, links: ts.links, interactive: true, enh })}</div>
   </section>`;
@@ -37137,8 +37138,8 @@ function leagueHTML(info) {
 
 /** teams = league.entryTeams: the drafted teams that have not played yet, then the 베스트 VII (half rewards). */
 function teamHTML(teams, at, run, bxDay = null) {
-  // the 베스트 VII's stadium matches of today (league.bestXIDay): "오늘 3 / 10경기", or no limit
-  // a badge that stands out (the user's "이거 더 잘보이게" on "오늘 2 / 10경기"); red once the ten are played
+  // the 베스트 VII's stadium matches of today (league.bestXIDay): "오늘 3 / 15경기", or no limit
+  // a badge that stands out (the user's "이거 더 잘보이게" on "오늘 2 / 10경기"); red once the fifteen are played
   const bxDayText = () => (bxDay && Number.isFinite(bxDay.max)
     ? `<span class="st-bxday${bxDay.left <= 0 ? ' is-out' : ''}" id="st-bxday">오늘 <b class="num">${esc(bxDay.used)}</b> / ${esc(bxDay.max)}경기</span>`
     : '출전 무제한');
@@ -37678,7 +37679,7 @@ class Screen {
       const draw = s.twist === 'nodraw' ? '비기면 승부차기' : '비기면 입장료 반환';
       const ok = await app.confirm({
         title: `${s.name}에 출전할까요?`,
-        text: `입장료 ${s.free ? '무료' : `${fmt(s.fee)}코인`}. ${win}, ${draw}. ${lose}. ${half ? (G.BESTXI_HALVES ? '베스트 VII: 입장료·보상 절반' : '베스트 VII: 하루 10경기') : '이 팀은 한 번만 출전'}`,
+        text: `입장료 ${s.free ? '무료' : `${fmt(s.fee)}코인`}. ${win}, ${draw}. ${lose}. ${half ? (G.BESTXI_HALVES ? '베스트 VII: 입장료·보상 절반' : '베스트 VII: 하루 15경기') : '이 팀은 한 번만 출전'}`,
         ok: '출전', cancel: '취소',
       });
       if (!ok || !this.root.isConnected) return;

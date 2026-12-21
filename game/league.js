@@ -348,7 +348,7 @@ export function bestXIDay(save, now) {
   } catch { used = 0; }
   return { max, used, left: Math.max(0, max - used) };
 }
-export const BESTXI_DAY_MSG = '베스트 VII는 하루 10경기까지 · 내일 다시 출전 가능';
+export const BESTXI_DAY_MSG = '베스트 VII는 하루 15경기까지 · 내일 다시 출전 가능';
 function countBestXI(g, now) {
   if (!Number.isFinite(BESTXI_DAY_MAX)) return;
   const d = L.todayKey(now);

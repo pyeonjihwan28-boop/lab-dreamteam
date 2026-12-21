@@ -498,7 +498,7 @@ check('자동 베스트 VII: a save with one card in two slots is put right at b
   assert.doesNotMatch(t.$('#view').textContent, /여러 자리에 넣어도/);
   assert.match(t.$('.mt-bx-note').textContent, /선수를 누르면 교체, 카드 정보, 강화/);
   assert.equal(t.$('#bx-auto'), null, 'no 자동 편성 while the lineup is automatic');
-  assert.match(t.$('.mt-bx-prac').textContent, /베스트 VII \(하루 10경기\)/);
+  assert.match(t.$('.mt-bx-prac').textContent, /베스트 VII \(하루 15경기\)/);
   t.click('.mt-bx [data-slot="0"]'); await sleep(40);
   const dlg = t.d.querySelector('dialog[open]');
   assert.ok(dlg, 'a dialog opens');

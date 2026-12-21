@@ -52,7 +52,7 @@ export const TUTORIAL_STEPS = Object.freeze([
     id: 'bestxi', title: '베스트 VII 자동 편성', en: 'BEST VII', scene: 'bestxi',
     lines: Object.freeze([
       '도감에서 가장 강한 카드로 자동 편성',
-      '경기장 출전은 하루 10경기 · 온라인 대전은 횟수 제한 없음',
+      '경기장 출전은 하루 15경기 · 온라인 대전은 횟수 제한 없음',
     ]),
     tip: '선수를 눌러 직접 교체 · 자동 편성으로 복귀 가능',
   }),

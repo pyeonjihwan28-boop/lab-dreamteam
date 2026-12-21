@@ -85,8 +85,8 @@ function leagueHTML(info) {
 
 /** teams = league.entryTeams: the drafted teams that have not played yet, then the 베스트 VII (half rewards). */
 function teamHTML(teams, at, run, bxDay = null) {
-  // the 베스트 VII's stadium matches of today (league.bestXIDay): "오늘 3 / 10경기", or no limit
-  // a badge that stands out (the user's "이거 더 잘보이게" on "오늘 2 / 10경기"); red once the ten are played
+  // the 베스트 VII's stadium matches of today (league.bestXIDay): "오늘 3 / 15경기", or no limit
+  // a badge that stands out (the user's "이거 더 잘보이게" on "오늘 2 / 10경기"); red once the fifteen are played
   const bxDayText = () => (bxDay && Number.isFinite(bxDay.max)
     ? `<span class="st-bxday${bxDay.left <= 0 ? ' is-out' : ''}" id="st-bxday">오늘 <b class="num">${esc(bxDay.used)}</b> / ${esc(bxDay.max)}경기</span>`
     : '출전 무제한');
@@ -626,7 +626,7 @@ class Screen {
       const draw = s.twist === 'nodraw' ? '비기면 승부차기' : '비기면 입장료 반환';
       const ok = await app.confirm({
         title: `${s.name}에 출전할까요?`,
-        text: `입장료 ${s.free ? '무료' : `${fmt(s.fee)}코인`}. ${win}, ${draw}. ${lose}. ${half ? (G.BESTXI_HALVES ? '베스트 VII: 입장료·보상 절반' : '베스트 VII: 하루 10경기') : '이 팀은 한 번만 출전'}`,
+        text: `입장료 ${s.free ? '무료' : `${fmt(s.fee)}코인`}. ${win}, ${draw}. ${lose}. ${half ? (G.BESTXI_HALVES ? '베스트 VII: 입장료·보상 절반' : '베스트 VII: 하루 15경기') : '이 팀은 한 번만 출전'}`,
         ok: '출전', cancel: '취소',
       });
       if (!ok || !this.root.isConnected) return;
