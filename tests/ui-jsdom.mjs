@@ -1779,6 +1779,7 @@ check('직접 조작 온라인 대전: an invitation is declined, then accepted;
   // 일시정지 (2026-12-21): the button and the panel are there; the match of this test is not stopped
   assert.ok(a.$('#lv-pause') && a.$('#lv-paused').hidden, 'the 일시정지 button, its panel hidden');
   assert.ok(a.$('#lv-mic-lv') && a.$('#lv-spk-lv'), 'the level bars of the two voices');
+  assert.ok(a.$('.lv-stage #lv-vnote, #lv-vnote') && a.$('#lv-vnote').hidden, 'the microphone note on the pitch, away while no microphone is on');
   await until(() => a.$('#lv-banner').hidden, 5000, 'the kick-off whistle (nobody moves before it)');
   // the kick-off goes back by itself (2026-12-20) and either side may have it (a coin toss), so "my player" is
   // the one under the ring a moment after the whistle: the receiver of my kick-off, or my nearest player

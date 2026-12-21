@@ -795,6 +795,8 @@ function commit() {
 // change and keeps writes at least 15 s apart ('wait': asked again then).
 // 배경음 (bgm.js): the owner's songs beside the game (bgm.mp3, music/), when there are any
 let bgm = null;
+// held: silent for a while whatever the setting says (a microphone that is on would send the music along)
+let musicHold = false;
 
 // 지금 나오는 노래: the song that plays is named in a small tag at the lower left. It stays up for as long as music
 // plays (the user's "이거 항상 떠있게", 2026-12-21; at first it showed for five seconds as a song started) and
@@ -1219,6 +1221,8 @@ const app = {
   confirm: confirmDialog,
   toast,
   sfx,
+  /** The music is silent while `on` (live.js: my microphone is on), and comes back after. */
+  holdMusic(on) { musicHold = !!on; try { if (bgm) bgm.sync(); } catch (err) { /* no music */ } },
   get reducedMotion() { return !!(rmq && rmq.matches); },
   // 빠른 공개 was a setting until 2026-12-20 (the user's "빠른 공개 없애"): no player can switch reveals off any more, and
   // save.settings.fast is not read. The play-through tests still skip the waits, with this key in localStorage.
@@ -1352,7 +1356,7 @@ async function boot(d) {
   // a coach that was running before a reload inside this tab goes on
   try { resumeCoach(app); } catch (err) { console.error('[shell] coach', err); }
   try { mountLab(app); } catch (err) { console.error('[shell] lab', err); }   // 랩, the helper at the lower right (lab.js)
-  try { bgm = startBgm({ win: window, wanted: () => !!(save && save.settings && save.settings.music !== false), onTrack: showTrack }); } catch (err) { console.warn('[shell] bgm', err); }
+  try { bgm = startBgm({ win: window, wanted: () => !musicHold && !!(save && save.settings && save.settings.music !== false), onTrack: showTrack }); } catch (err) { console.warn('[shell] bgm', err); }
   try {
     const updates = startUpdates({
       win: window,

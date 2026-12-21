@@ -75,6 +75,9 @@ POP.pens = '승부차기';
 POP.pkin = 'GOAL!';
 POP.pkno = 'SAVE!';
 const POP_MS = 1100;
+// 상대 소리 (voiceGraph): turned up towards this peak (0..1), at most this many times
+const VOICE_PEAK = 0.35;
+const VOICE_GAIN_MAX = 12;
 const AHEAD = 1.2;                      // a late picture: the movement is carried on this far past the newest one
 
 let calls = null;
@@ -491,7 +494,7 @@ class LiveScreen {
         }
         this.voiceEl.volume = 1;
         this.voiceEl.srcObject = stream;
-        this.voiceEl.muted = !this.spkOn;
+        this.voiceEl.muted = !this.spkOn || !!(this.vBoost && this.vBoost.on && this.vBoost.stream === stream);
         const p = this.voiceEl.play();
         if (p && typeof p.catch === 'function') p.catch(() => { /* starts at the next press */ });
       } catch (err) { /* no sound here */ }
@@ -536,7 +539,34 @@ class LiveScreen {
       // the other's sound is measured by the line itself (its count of what arrives), not by a second listener on
       // the stream: nothing but the loudspeaker element touches that stream
       const lv = this.vStat && this.vStat.level > 0 && Date.now() - (this.vGotAt || 0) < 2500 ? Math.min(1, this.vStat.level * 4) : 0;
-      const a = level(this.mMine), b = lv;
+      // the graph that turns a quiet voice up (voiceGraph): how loud the other's sound is at its ear
+      const their = v.remote || null;
+      if (their && (!this.vBoost || this.vBoost.stream !== their)) {
+        if (this.vBoost) { try { this.vBoost.src.disconnect(); this.vBoost.gain.disconnect(); this.vBoost.comp.disconnect(); } catch (err) { /* gone */ } }
+        this.vBoost = this.voiceGraph(their);
+        try { if (this.voiceEl) this.voiceEl.muted = !this.spkOn; } catch (err) { /* ignore */ }
+      }
+      const gph = this.vBoost;
+      let gpk = 0;
+      if (gph) {
+        try {
+          gph.an.getFloatTimeDomainData(gph.buf);
+          for (let i = 0; i < gph.buf.length; i++) { const d = Math.abs(gph.buf[i]); if (d > gpk) gpk = d; }
+        } catch (err) { gpk = 0; }
+        gph.peak = Math.max(gpk, gph.peak * 0.985);
+        // it carries sound: from here the graph plays it and the element is silent
+        if (!gph.on && gpk > 0.001) { gph.on = true; try { if (this.voiceEl) this.voiceEl.muted = true; } catch (err) { /* ignore */ } }
+        if (gph.on) {
+          gph.x = Math.max(1, Math.min(VOICE_GAIN_MAX, VOICE_PEAK / Math.max(gph.peak, 0.02)));
+          try { gph.gain.gain.setTargetAtTime(this.spkOn ? gph.x : 0, this.vctx.currentTime, 0.25); } catch (err) { /* ignore */ }
+        }
+      }
+      const a = level(this.mMine), b = Math.max(lv, gph && gph.on ? Math.min(1, gpk * gph.x * 1.6) : 0);
+      // my own microphone: on for a while and next to nothing comes in (no microphone plugged in, the wrong input, its volume at 0)
+      if (this.micOn && a > 0.05) this.micHeardAt = Date.now();
+      const quietMic = this.micOn && Date.now() - (this.micAt || Date.now()) > 5000 && Date.now() - (this.micHeardAt || 0) > 5000;
+      let micName = '';
+      try { const tr = quietMic && mine && typeof mine.getAudioTracks === 'function' ? mine.getAudioTracks()[0] : null; micName = tr && tr.label ? cleanLabel(tr.label, 40) : ''; } catch (err) { micName = ''; }
       const set = (sel, x) => { const el = this.$(sel); if (el && el.firstChild) el.firstChild.style.width = `${Math.round(x * 100)}%`; };
       set('#lv-mic-lv', a);
       set('#lv-spk-lv', this.spkOn ? b : 0);
@@ -554,6 +584,7 @@ class LiveScreen {
           this.vStat = st;
         }, () => { this.vStatBusy = false; });
       }
+      const theirsNow = v.remote || null;
       const known = !!this.vStat && this.vStat.got >= 0;
       const arriving = known && now - (this.vGotAt || 0) < 2500 && this.vStat.got > 0;
       // nothing arrives though the other's microphone is on: the line is described anew, a few times
@@ -564,7 +595,7 @@ class LiveScreen {
       }
       // it arrives and the loudspeaker element stands still: started again
       if (arriving && this.voiceEl && this.voiceEl.paused) this.voiceKick();
-      if (b > 0.04) this.heardAt = now;
+      if (b > 0.04 || gpk > 0.01) this.heardAt = now;
       if (!this.theirMicOn) this.theirSince = 0; else if (!this.theirSince) this.theirSince = now;
       const quiet = now - this.theirSince > 6000 && !(this.heardAt > this.theirSince);
       const say = !this.theirMicOn ? ''
@@ -576,8 +607,49 @@ class LiveScreen {
                   : '상대 마이크 켜짐 · 아직 소리가 오지 않음';
       const out = this.micOn && this.vStat && this.vStat.sent >= 0 && now - (this.micAt || now) > 4000 && now - (this.vSentAt || 0) > 3000 ? ' · 내 소리가 나가지 않음' : '';
       const told = say || out ? `${say || (this.theirMicOn ? '상대가 마이크를 켰어요' : '말하면 상대에게 들려요')}${out}` : '';
+      // the same in plain sight on the pitch, with what the line counts (the line beside the buttons is cut short
+      // on a narrow header: the user's "아무것도 안뜸", 2026-12-21)
+      {
+        const stt = this.vStat || { sent: -1, got: -1 };
+        const cnt = (x) => (x >= 0 ? fmt(x) : '확인 불가');
+        const bits = [];
+        if (this.micOn) bits.push(`내 마이크 켜짐 · 보낸 소리 ${cnt(stt.sent)}`);
+        if (this.theirMicOn) bits.push(`상대 마이크 켜짐 · 받은 소리 ${cnt(stt.got)}`);
+        if (say) bits.push(say);
+        if (out) bits.push('내 소리가 나가지 않음');
+        if (gph && gph.on && this.theirMicOn && gph.x > 1.5) bits.push(`소리가 작아서 ${gph.x.toFixed(1)}배로 키움`);
+        if (quietMic) bits.push(`내 마이크에 소리가 거의 안 들어옴${micName ? ` · ${micName}` : ''} · 윈도우 소리 설정의 입력 장치와 음량 확인`);
+        const note = bits.join(' / ');
+        const el = this.$('#lv-vnote');
+        if (el) { if (el.textContent !== note) el.textContent = note; el.hidden = !note; el.classList.toggle('is-bad', /도착하지 않음|막힘|나가지 않음|매우 작음|거의 안 들어옴/.test(note)); }
+      }
       if (told !== (this.vSay || '')) { this.vSay = told; this.drawVoice(told || undefined); }
     } catch (err) { /* no meters here */ }
+  }
+
+  /**
+   * The other's sound through the audio graph with a volume that follows how loud it is (the user's "소리가 매우
+   * 작아", 2026-12-21): a quiet voice is turned up, up to VOICE_GAIN_MAX times, and a limiter keeps a loud one from
+   * clipping. It only takes over once it is seen to carry sound (a browser whose graph stays silent keeps the
+   * loudspeaker element); the element stays attached, silent, because some browsers feed the graph only then.
+   */
+  voiceGraph(stream) {
+    try {
+      const AC = this.win.AudioContext || this.win.webkitAudioContext;
+      if (!AC || !stream) return null;
+      if (!this.vctx) this.vctx = new AC();
+      const ctx = this.vctx;
+      const src = ctx.createMediaStreamSource(stream);
+      const an = ctx.createAnalyser();
+      an.fftSize = 512;
+      src.connect(an);
+      const gain = ctx.createGain();
+      gain.gain.value = 0;
+      const comp = ctx.createDynamicsCompressor();
+      comp.threshold.value = -8; comp.knee.value = 6; comp.ratio.value = 12; comp.attack.value = 0.003; comp.release.value = 0.2;
+      src.connect(gain); gain.connect(comp); comp.connect(ctx.destination);
+      return { src, an, gain, comp, stream, buf: new Float32Array(an.fftSize), peak: 0, on: false, x: 1 };
+    } catch (err) { return null; }
   }
 
   /** Starts the other's sound again where the browser held it back until a press. */
@@ -614,6 +686,7 @@ class LiveScreen {
     if (!v || this.micBusy || this.ended) return;
     if (this.micOn) {
       this.micOn = false;
+      try { if (typeof this.app.holdMusic === 'function') this.app.holdMusic(false); } catch (err) { /* no music */ }
       this.drawVoice();
       try { await v.off(); } catch (err) { /* gone */ }
       try { this.session.mic(false); } catch (err) { /* gone */ }
@@ -632,14 +705,19 @@ class LiveScreen {
     }
     this.micOn = true;
     this.micAt = Date.now();
+    this.micHeardAt = 0;
+    // my own music goes silent while my microphone is on (the user's "소리 갈떄 노래 소리는 안가게", 2026-12-21):
+    // what the loudspeakers play would travel with my voice
+    try { if (typeof this.app.holdMusic === 'function') this.app.holdMusic(true); } catch (err) { /* no music */ }
     try { this.session.mic(true); } catch (err) { /* gone */ }
     this.drawVoice();
-    this.app.toast('마이크 켜짐 · 다시 누르면 꺼짐', { kind: 'good' });
+    this.app.toast('마이크 켜짐 · 켜 둔 동안 내 쪽 노래는 꺼짐 · 다시 누르면 꺼짐', { kind: 'good' });
   }
 
   toggleSpk() {
     this.spkOn = !this.spkOn;
-    try { if (this.voiceEl) this.voiceEl.muted = !this.spkOn; } catch (err) { /* ignore */ }
+    try { if (this.voiceEl) this.voiceEl.muted = !this.spkOn || !!(this.vBoost && this.vBoost.on); } catch (err) { /* ignore */ }
+    try { if (this.vBoost && !this.spkOn) this.vBoost.gain.gain.value = 0; } catch (err) { /* ignore */ }
     this.voiceKick();
     this.drawVoice();
   }
@@ -659,11 +737,13 @@ class LiveScreen {
     this.voice = null;
     if (this.micOn) { try { this.session.mic(false); } catch (err) { /* gone */ } }
     this.micOn = false;
+    try { if (typeof this.app.holdMusic === 'function') this.app.holdMusic(false); } catch (err) { /* no music */ }
     try { if (v) { v.onremote = () => {}; const p = v.off(); if (p && typeof p.catch === 'function') p.catch(() => {}); } } catch (err) { /* gone */ }
     try { if (this.voiceT) this.win.clearInterval(this.voiceT); } catch (err) { /* ignore */ }
     this.voiceT = 0;
     try { if (this.vctx) this.vctx.close().catch(() => {}); } catch (err) { /* ignore */ }
-    this.vctx = null; this.mMine = null; this.mTheirs = null;
+    this.vctx = null; this.mMine = null; this.mTheirs = null; this.vBoost = null;
+    { const note = this.$('#lv-vnote'); if (note) note.hidden = true; }
     try { if (this.voiceEl) { this.voiceEl.pause(); this.voiceEl.srcObject = null; this.voiceEl.remove(); } } catch (err) { /* ignore */ }
     this.voiceEl = null;
     const bar = this.$('#lv-voice');
@@ -793,6 +873,7 @@ class LiveScreen {
         </div>
         <div class="lv-paused" id="lv-paused" role="status" aria-live="polite" hidden><b>일시정지</b><span id="lv-paused-t"></span><button type="button" class="btn btn-primary btn-sm" data-act="pause" id="lv-resume">계속하기</button></div>
         <div class="lv-keysig" id="lv-keysig" aria-hidden="true"><span class="lv-kcap" id="lv-kcap-space" hidden><kbd>스페이스</kbd><b></b></span><span class="lv-kcap" id="lv-kcap-shift" hidden><kbd>Shift</kbd><b>드리블</b></span></div>
+        <p class="lv-vnote" id="lv-vnote" role="status" hidden></p>
         <p class="lv-banner" id="lv-banner">${this.practice ? '준비' : '상대와 연결하는 중이에요'}</p>
         ${howHTML()}
         <div class="lv-end" id="lv-end" hidden><p class="lv-end-text" id="lv-end-text" role="status"></p><div class="lv-end-btns">${this.friendly ? '' : '<button type="button" class="btn btn-primary" data-act="again">다시 연습</button>'}<button type="button" class="btn ${this.friendly ? 'btn-primary' : 'btn-ghost'}" data-act="back">${this.fromFriends ? '친구 목록으로' : '온라인 대전으로'}</button></div></div>
