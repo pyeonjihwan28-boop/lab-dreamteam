@@ -421,18 +421,19 @@ class LiveScreen {
   draw() {
     const half = this.mine.half;
     this.root.innerHTML = `<div class="wrap lv">
-      <header class="view-head"><button type="button" data-act="quit" aria-label="경기 나가기">${ic('back', 22)}</button><h1>${this.practice ? '컴퓨터와 연습' : this.friendly ? '친선 경기' : '온라인 대전'}</h1><span class="en" aria-hidden="true">${this.practice ? 'PRACTICE' : this.friendly ? 'FRIENDLY' : 'LIVE'}</span></header>
+      <header class="view-head"><button type="button" data-act="quit" aria-label="경기 나가기">${ic('back', 22)}</button><h1>${this.practice ? '컴퓨터와 연습' : this.friendly ? '친선 경기' : '온라인 대전'}</h1><span class="lv-keys" id="lv-keys" aria-hidden="true"><b>방향키</b>·<b>WASD</b> 이동 · <b>스페이스</b> 패스, 길게 슛 · <b>Shift</b> 드리블${this.practice ? '' : ' · <b>M</b> 마이크'}</span>
+        ${this.practice ? '' : `<div class="lv-voice" id="lv-voice" hidden>
+        <button type="button" class="lv-vbtn" id="lv-mic" data-act="mic" aria-pressed="false">${MIC_SVG}<span>마이크 켜기</span></button>
+        <button type="button" class="lv-vbtn is-on" id="lv-spk" data-act="spk" aria-pressed="true">${SPK_SVG}<span>상대 소리 켜짐</span></button>
+        <span class="lv-vsay" id="lv-vsay" role="status" aria-live="polite"></span>
+      </div>`}
+        <span class="en" aria-hidden="true">${this.practice ? 'PRACTICE' : this.friendly ? 'FRIENDLY' : 'LIVE'}</span></header>
       <div class="lv-board" role="status" aria-live="polite">
         <span class="lv-team is-home"><i class="lv-kit" style="background:${KITS[0]}" aria-hidden="true"></i><b id="lv-n0"></b></span>
         <span class="lv-score"><b class="num" id="lv-s0">0</b><i aria-hidden="true">:</i><b class="num" id="lv-s1">0</b></span>
         <span class="lv-team is-away"><b id="lv-n1"></b><i class="lv-kit" style="background:${KITS[1]}" aria-hidden="true"></i></span>
         <span class="lv-clock num" id="lv-clock">1'</span>
       </div>
-      ${this.practice ? '' : `<div class="lv-voice" id="lv-voice" hidden>
-        <button type="button" class="lv-vbtn" id="lv-mic" data-act="mic" aria-pressed="false">${MIC_SVG}<span>마이크 켜기</span></button>
-        <button type="button" class="lv-vbtn is-on" id="lv-spk" data-act="spk" aria-pressed="true">${SPK_SVG}<span>상대 소리 켜짐</span></button>
-        <span class="lv-vsay" id="lv-vsay" role="status" aria-live="polite"></span>
-      </div>`}
       <div class="lv-stage" id="lv-stage">${pitchSVG()}
         <span class="lv-tag" id="lv-tag" hidden></span>
         <span class="lv-tag is-opp" id="lv-tag-opp" hidden></span>
@@ -442,6 +443,7 @@ class LiveScreen {
           <div class="lv-gauge is-drb" id="lv-gauge-drb"><i><b id="lv-g-drb"></b></i></div>
         </div>
         <p class="lv-banner" id="lv-banner">${this.practice ? '준비' : '상대와 연결하는 중이에요'}</p>
+        <div class="lv-end" id="lv-end" hidden><p class="lv-end-text" id="lv-end-text" role="status"></p><div class="lv-end-btns">${this.friendly ? '' : '<button type="button" class="btn btn-primary" data-act="again">다시 연습</button>'}<button type="button" class="btn ${this.friendly ? 'btn-primary' : 'btn-ghost'}" data-act="back">${this.friendly ? '친구 목록으로' : '온라인 대전으로'}</button></div></div>
       </div>
       <div class="lv-pad" id="lv-pad">
         <div class="lv-stick" id="lv-stick" role="application" aria-label="이동 스틱"><i class="lv-knob" id="lv-knob" aria-hidden="true"></i></div>
@@ -452,7 +454,6 @@ class LiveScreen {
         </div>
       </div>
       <p class="lv-help" id="lv-help">이동 <b>방향키</b> 또는 <b>W A S D</b> · <b>스페이스</b> 짧게 누르면 패스, 길게 누르면 슛, 공이 없을 때는 태클. 오래 누를수록 선수 아래의 슛 게이지가 차서 더 세게 차요. 앞에 있는 동료 쪽으로 방향을 누른 채 패스하면 스루 패스. 공을 가지고 <b>Shift</b>(또는 <b>C</b>)를 누르면 드리블로 수비수를 뚫고 나가요. 플레이스타일이 있는 선수는 이름 옆에 로고가 보이고, 발동되면 그 선수 옆에 로고가 떠요. 공을 가진 선수, 공에 가장 가까운 선수를 내가 움직여요${this.practice ? '. 연습이라 보상과 기록은 없어요' : this.friendly ? '. 친선 경기라서 코인과 트로피는 그대로예요' : half ? '. 베스트 XI라서 보상과 트로피가 절반이에요' : ''}.</p>
-      <div class="lv-end" id="lv-end" hidden><p class="lv-end-text" id="lv-end-text" role="status"></p><div class="lv-end-btns">${this.friendly ? '' : '<button type="button" class="btn btn-primary" data-act="again">다시 연습</button>'}<button type="button" class="btn ${this.friendly ? 'btn-primary' : 'btn-ghost'}" data-act="back">${this.friendly ? '친구 목록으로' : '온라인 대전으로'}</button></div></div>
     </div>`;
     const svg = this.$('.lv-actors');
     this.nodes = Array.from(svg.querySelectorAll('.lv-p'));

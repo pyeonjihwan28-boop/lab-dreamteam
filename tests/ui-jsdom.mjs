@@ -320,13 +320,15 @@ check('lobby with waiting teams, league movement on screen, records, tournament 
   assert.equal(t.$('#st-team-sel').options.length, 4, 'three drafted teams and the 베스트 XI');
   assert.match(t.$('#st-team-sel').options[3].textContent, /베스트 XI.*보상 절반/);
   assert.equal(t.$('#st-team-sel').options[3].value, '-1');
-  assert.ok(!t.$('.st-team.is-bx'), 'a drafted team goes first');
-  assert.doesNotMatch(t.$('.st-card[data-id="s1"] .st-kv').textContent, /절반/);
+  assert.ok(t.$('.st-team.is-bx'), 'from the lobby the 베스트 XI is the team chosen first');
+  assert.equal(t.$('#st-team-sel').value, '-1');
+  assert.match(t.$('.st-card[data-id="s1"] .st-kv').textContent, /절반/);
   // pick the starred team and play s2 until a win promotes (new boot each time to try seeds is not possible: just play)
   t.$('#st-team-sel').value = String(r2.at);
   t.$('#st-team-sel').dispatchEvent(new t.w.Event('change', { bubbles: true }));
   await sleep(20);
   assert.match(t.$('.st-team').textContent, /강화 별 포함/);
+  assert.doesNotMatch(t.$('.st-card[data-id="s1"] .st-kv').textContent, /절반/, 'a drafted team plays for the whole prize');
   t.click('.st-card[data-id="s2"] .st-go'); await t.dialogOk();
   await sleep(40);
   assert.equal(t.$('#st-result').hidden, false, 'fast setting: the result at once');
@@ -1531,6 +1533,9 @@ check('온라인 대전은 접속 중인 상대와만: a rival whose profile is 
   assert.match(t.$('.view-head h1').textContent, /컴퓨터와 연습/);
   assert.match(t.$('#lv-help').textContent, /연습이라 보상과 기록은 없어요/);
   assert.equal(t.$('#lv-voice'), null, 'a 연습 has no voice bar');
+  assert.match(t.$('.view-head .lv-keys').textContent, /스페이스 패스, 길게 슛/);
+  assert.doesNotMatch(t.$('.view-head .lv-keys').textContent, /마이크/);
+  assert.ok(t.$('#lv-stage #lv-end'), 'the result panel is on the pitch');
   assert.match(t.$('#lv-n1').textContent, /^컴퓨터$/);
   assert.equal(t.d.querySelectorAll('.lv-actors .lv-p').length, 14);
   t.d.dispatchEvent(new t.w.KeyboardEvent('keydown', { code: 'ArrowRight', bubbles: true, cancelable: true }));
@@ -1752,6 +1757,8 @@ check('직접 조작 온라인 대전: an invitation is declined, then accepted;
     noBad(a.$('#view').textContent, 'friendly live A');
     // 마이크 (2026-12-21): off until its owner presses it; the other side is told and hears; 상대 소리 mutes
     assert.equal(a.$('#lv-voice').hidden, false, 'the voice bar in a match between two people');
+    assert.ok(a.$('.view-head #lv-voice'), 'in the head row, so the pitch keeps the height');
+    assert.match(a.$('.view-head .lv-keys').textContent, /M 마이크/);
     assert.equal(b.$('#lv-voice').hidden, false);
     assert.deepEqual([a.$('#lv-mic').getAttribute('aria-pressed'), a.$('#lv-mic').textContent.trim(), mics.a.length], ['false', '마이크 켜기', 0], 'the microphone is off and was not asked for');
     assert.match(a.$('#lv-vsay').textContent, /마이크는 눌러야 켜져요/);

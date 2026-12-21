@@ -215,7 +215,6 @@ export function startBgm(o = {}) {
   let stopped = false;
   let told = null;                     // the file last given to onTrack
   const usable = () => { try { return !!win && typeof win.Audio === 'function' && /^https?:$/.test(win.location.protocol); } catch { return false; } };
-  const hidden = () => { try { return win.document.visibilityState === 'hidden'; } catch { return false; } };
   const now = () => (cur && state !== 'none' ? { file: cur.file, title: cur.title, artist: cur.artist, index: tracks.findIndex((t) => t.file === cur.file) + 1, count: tracks.length } : null);
   const tell = () => {
     if (!onTrack || !cur || told === cur.file) return;
@@ -299,7 +298,9 @@ export function startBgm(o = {}) {
     if (stopped || !usable() || state === 'none') return;
     // tried at once when the page opens (the user's "노래 새로고침해도 바로 나오게해", 2026-12-20); a browser that
     // refuses sound before a press (NotAllowedError) is asked again at the first press or key
-    const on = !!wanted() && !hidden();
+    // it plays on while the tab is hidden or another window is in front (the user's "탭을 다른 창으로 바꿔도 음악
+    // 계속 나오게", 2026-12-21); coming back asks again, for a browser that stopped it by itself
+    const on = !!wanted();
     if (!on) {
       try { if (audio && !audio.paused) audio.pause(); } catch { /* ignore */ }
       if (state === 'playing') state = 'paused';

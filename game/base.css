@@ -754,6 +754,19 @@ dialog.dlg::backdrop { background: rgba(4, 5, 4, .74); }
 @media (max-width: 560px) { .bgm-now { bottom: 76px; } }
 /* the hand-played match on a narrow (touch) screen: the stick is in that corner, the tag goes up */
 @media (max-width: 760px) { body[data-view="live"] .bgm-now { top: 64px; bottom: auto; } }
+/* the hand-played match on a wide screen: the pitch reaches the bottom corners, so the tag goes into the top bar,
+   between the logo and the coins, as one line */
+@media (min-width: 1000px) and (hover: hover) and (pointer: fine) {
+  body[data-view="live"] .bgm-now {
+    top: 6px; bottom: auto; left: 240px; max-width: min(340px, calc(100% - 680px));
+    padding: 5px 14px 5px 10px; border-radius: 9999px; gap: 8px;
+  }
+  body[data-view="live"] .bgm-now > svg { width: 18px; height: 18px; }
+  body[data-view="live"] .bgm-now-t { display: flex; align-items: baseline; gap: 8px; }
+  body[data-view="live"] .bgm-now-t small { display: none; }
+  body[data-view="live"] .bgm-now-t b { flex: 0 1 auto; }
+  body[data-view="live"] .bgm-now-t i { flex: 0 2 auto; }
+}
 @media (prefers-reduced-motion: no-preference) { .bgm-now.is-new { animation: bgm-new 1.2s ease both; } }
 @keyframes bgm-new { 0% { box-shadow: 0 8px 24px rgba(0, 0, 0, .5), inset 3px 0 0 var(--green), 0 0 0 0 rgba(30, 215, 96, .7); } 100% { box-shadow: 0 8px 24px rgba(0, 0, 0, .5), inset 3px 0 0 var(--green), 0 0 0 14px rgba(30, 215, 96, 0); } }
 @media (prefers-reduced-motion: reduce) { .bgm-now { translate: none; transition: none; } }

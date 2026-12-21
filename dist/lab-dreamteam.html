@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="ko">
-<!-- 연구실 드림팀 · 한 파일 버전 (2026-12-20 빌드, game/ 에서 tools/build-single.mjs 로 생성). 이 파일만 열면 실행돼요. 저장은 이 브라우저에만 남아요. -->
+<!-- 연구실 드림팀 · 한 파일 버전 (2026-12-21 빌드, game/ 에서 tools/build-single.mjs 로 생성). 이 파일만 열면 실행돼요. 저장은 이 브라우저에만 남아요. -->
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -765,6 +765,19 @@ dialog.dlg::backdrop { background: rgba(4, 5, 4, .74); }
 @media (max-width: 560px) { .bgm-now { bottom: 76px; } }
 /* the hand-played match on a narrow (touch) screen: the stick is in that corner, the tag goes up */
 @media (max-width: 760px) { body[data-view="live"] .bgm-now { top: 64px; bottom: auto; } }
+/* the hand-played match on a wide screen: the pitch reaches the bottom corners, so the tag goes into the top bar,
+   between the logo and the coins, as one line */
+@media (min-width: 1000px) and (hover: hover) and (pointer: fine) {
+  body[data-view="live"] .bgm-now {
+    top: 6px; bottom: auto; left: 240px; max-width: min(340px, calc(100% - 680px));
+    padding: 5px 14px 5px 10px; border-radius: 9999px; gap: 8px;
+  }
+  body[data-view="live"] .bgm-now > svg { width: 18px; height: 18px; }
+  body[data-view="live"] .bgm-now-t { display: flex; align-items: baseline; gap: 8px; }
+  body[data-view="live"] .bgm-now-t small { display: none; }
+  body[data-view="live"] .bgm-now-t b { flex: 0 1 auto; }
+  body[data-view="live"] .bgm-now-t i { flex: 0 2 auto; }
+}
 @media (prefers-reduced-motion: no-preference) { .bgm-now.is-new { animation: bgm-new 1.2s ease both; } }
 @keyframes bgm-new { 0% { box-shadow: 0 8px 24px rgba(0, 0, 0, .5), inset 3px 0 0 var(--green), 0 0 0 0 rgba(30, 215, 96, .7); } 100% { box-shadow: 0 8px 24px rgba(0, 0, 0, .5), inset 3px 0 0 var(--green), 0 0 0 14px rgba(30, 215, 96, 0); } }
 @media (prefers-reduced-motion: reduce) { .bgm-now { translate: none; transition: none; } }
@@ -7460,9 +7473,37 @@ dialog.trd-dlg.is-pick { height: min(760px, calc(100% - 32px)); }
 /* live.css — the hand-played 온라인 대전 (live.js): the scoreboard, the whole pitch from above, the touch controls.
    Classes are prefixed lv-. Every text is HTML (13 px or more); the pitch is one SVG that scales with the stage. */
 
-.lv-view { overscroll-behavior: contain; }
-.lv { display: grid; gap: 10px; justify-items: center; }
-.lv > .view-head { justify-self: stretch; }
+/* The pitch fills the screen: its width comes from the height the view has left after the head row and the
+   scoreboard (--lv-chrome), so the whole pitch is in sight with nothing to scroll. cqh is the height of the view
+   itself (the page's top bar is not in it); a browser without it counts the top bar by hand. */
+.lv-view { overscroll-behavior: contain; container: lv / size; }
+.lv {
+  --lv-chrome: 124px;
+  --lv-w: min(100%, max(300px, calc((100vh - 44px - var(--lv-chrome)) * 115 / 74)));
+  display: grid; gap: 8px; justify-items: center;
+}
+@supports (width: 1cqh) { .lv { --lv-w: min(100%, max(300px, calc((100cqh - var(--lv-chrome)) * 115 / 74))); } }
+.lv.wrap { max-width: none; padding-inline: 12px; padding-bottom: 12px; }
+/* under the pitch a touch screen has its controls, and a narrow window has the song tag in its corner */
+@media (max-width: 999px), (pointer: coarse), (hover: none) { .lv { --lv-chrome: 206px; } }
+.lv > .view-head {
+  justify-self: center; align-items: center; flex-wrap: nowrap; gap: 10px;
+  width: 100%; max-width: var(--lv-w); margin: 0; padding: 6px 0 0;
+}
+.lv > .view-head h1 { flex: none; padding: 0; font-size: clamp(20px, 2.4vw, 28px); line-height: 1.1; white-space: nowrap; }
+.lv > .view-head > .en { flex: none; margin-left: 0; padding: 0; font-size: 16px; }
+/* the keys in one line, beside the title (the whole help text is under the pitch) */
+.lv > .view-head > .lv-keys {
+  flex: 1 1 0; margin-left: auto; padding: 0; overflow: hidden;
+  font: 700 13px/1.3 var(--f-body); letter-spacing: 0; text-transform: none; text-align: right;
+  white-space: nowrap; text-overflow: ellipsis; color: var(--muted, #b3b3b3);
+}
+.lv-keys b { color: var(--text, #fff); }
+@media (max-width: 760px), (pointer: coarse), (hover: none) {
+  .lv > .view-head { flex-wrap: wrap; }
+  .lv > .view-head > .lv-keys { display: none; }
+  .lv > .view-head > .en { margin-left: auto; }
+}
 
 .lv-board {
   display: grid;
@@ -7470,8 +7511,8 @@ dialog.trd-dlg.is-pick { height: min(760px, calc(100% - 32px)); }
   align-items: center;
   gap: 10px;
   width: 100%;
-  max-width: 1040px;
-  padding: 8px 14px;
+  max-width: var(--lv-w);
+  padding: 6px 14px;
   border-radius: 12px;
   border: 1px solid var(--line);
   background: var(--surface, #181818);
@@ -7487,7 +7528,7 @@ dialog.trd-dlg.is-pick { height: min(760px, calc(100% - 32px)); }
 .lv-stage {
   position: relative;
   width: 100%;
-  max-width: min(1040px, max(300px, calc((100vh - 250px) * 115 / 74)));
+  max-width: var(--lv-w);
   aspect-ratio: 115 / 74;
   overflow: hidden;
   border-radius: 12px;
@@ -7613,7 +7654,13 @@ dialog.trd-dlg.is-pick { height: min(760px, calc(100% - 32px)); }
 .lv-btn.is-c { width: 68px; height: 68px; background: #2a2a2a; color: #fff; box-shadow: inset 0 0 0 2px #7c7c7c; margin-top: 30px; font-size: 14px; }
 .lv-btn:active { transform: scale(.94); }
 .lv-pad[hidden], .lv-help[hidden], .lv-end[hidden] { display: none; }
-.lv-end { display: grid; gap: 12px; justify-items: center; width: 100%; max-width: 560px; padding: 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel); }
+/* the result and its buttons, on the pitch itself (under a pitch as tall as the screen they would be out of sight) */
+.lv-end {
+  position: absolute; left: 50%; top: 50%; z-index: 6; transform: translate(-50%, -50%);
+  display: grid; gap: 12px; justify-items: center; width: min(560px, calc(100% - 24px)); padding: 16px;
+  border-radius: 12px; border: 1px solid var(--line); background: rgba(24, 24, 24, .95);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, .55); touch-action: manipulation;
+}
 .lv-end-text { margin: 0; text-align: center; font: 800 16px/1.5 var(--f-body); }
 .lv-end-btns { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
 .lv-help { max-width: 760px; margin: 0; text-align: center; font-size: 14px; line-height: 1.6; color: var(--muted, #b3b3b3); }
@@ -7629,7 +7676,17 @@ dialog.trd-dlg.is-pick { height: min(760px, calc(100% - 32px)); }
 }
 
 /* 마이크 (live.js voiceUp): the voice bar of a match between two people, above the pitch */
-.lv-voice { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 8px; }
+.lv-voice { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; }
+/* it sits in the head row, after the keys; on a narrow screen it takes a row of its own */
+.lv > .view-head > .lv-voice {
+  flex: none; flex-wrap: nowrap; max-width: 60%; margin-left: 0; padding: 0;
+  font: inherit; letter-spacing: 0; text-transform: none; color: inherit;
+}
+.lv > .view-head > .lv-voice .lv-vsay { flex: 0 1 220px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+@media (max-width: 760px), (pointer: coarse), (hover: none) {
+  .lv > .view-head > .lv-voice { order: 5; flex: 1 1 100%; flex-wrap: wrap; max-width: none; }
+  .lv > .view-head > .lv-voice .lv-vsay { flex: 1 1 160px; white-space: normal; }
+}
 .lv-voice[hidden] { display: none; }
 .lv-vbtn {
   display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px;
@@ -17234,7 +17291,8 @@ function onLobbyClick(e, app, x) {
   if (b.classList.contains('lob-slot')) { openSlot(app, x, Number(b.dataset.slot)); return; }
   switch (b.id) {
     case 'btn-start': app.sfx('click'); x.start(); break;
-    case 'lob-league': case 'lob-track': case 'tile-stadium': go('stadium', { tab: 'stadium' }); break;
+    // from the lobby the 베스트 XI is the team chosen first (the stadium falls back to a drafted team when there is none)
+    case 'lob-league': case 'lob-track': case 'tile-stadium': go('stadium', { tab: 'stadium', at: G.BESTXI_AT }); break;
     case 'lob-set': app.sfx('click'); app.openModal('settings'); break;
     case 'tile-special': go('stadium', { tab: 'special' }); break;
     case 'tile-tour': go('stadium', { tab: 'cup' }); break;
@@ -23700,7 +23758,7 @@ __def("./version.js", function () {
 'use strict';
 // version.js - written by tools/stamp-version.mjs; do not edit by hand. The version of the files in game/
 // (update.js compares it with version.json on the server).
-const VERSION = '6e8282873533';
+const VERSION = '2fbc9603adcf';
 
 return { VERSION };
 });
@@ -24919,18 +24977,19 @@ class LiveScreen {
   draw() {
     const half = this.mine.half;
     this.root.innerHTML = `<div class="wrap lv">
-      <header class="view-head"><button type="button" data-act="quit" aria-label="경기 나가기">${ic('back', 22)}</button><h1>${this.practice ? '컴퓨터와 연습' : this.friendly ? '친선 경기' : '온라인 대전'}</h1><span class="en" aria-hidden="true">${this.practice ? 'PRACTICE' : this.friendly ? 'FRIENDLY' : 'LIVE'}</span></header>
+      <header class="view-head"><button type="button" data-act="quit" aria-label="경기 나가기">${ic('back', 22)}</button><h1>${this.practice ? '컴퓨터와 연습' : this.friendly ? '친선 경기' : '온라인 대전'}</h1><span class="lv-keys" id="lv-keys" aria-hidden="true"><b>방향키</b>·<b>WASD</b> 이동 · <b>스페이스</b> 패스, 길게 슛 · <b>Shift</b> 드리블${this.practice ? '' : ' · <b>M</b> 마이크'}</span>
+        ${this.practice ? '' : `<div class="lv-voice" id="lv-voice" hidden>
+        <button type="button" class="lv-vbtn" id="lv-mic" data-act="mic" aria-pressed="false">${MIC_SVG}<span>마이크 켜기</span></button>
+        <button type="button" class="lv-vbtn is-on" id="lv-spk" data-act="spk" aria-pressed="true">${SPK_SVG}<span>상대 소리 켜짐</span></button>
+        <span class="lv-vsay" id="lv-vsay" role="status" aria-live="polite"></span>
+      </div>`}
+        <span class="en" aria-hidden="true">${this.practice ? 'PRACTICE' : this.friendly ? 'FRIENDLY' : 'LIVE'}</span></header>
       <div class="lv-board" role="status" aria-live="polite">
         <span class="lv-team is-home"><i class="lv-kit" style="background:${KITS[0]}" aria-hidden="true"></i><b id="lv-n0"></b></span>
         <span class="lv-score"><b class="num" id="lv-s0">0</b><i aria-hidden="true">:</i><b class="num" id="lv-s1">0</b></span>
         <span class="lv-team is-away"><b id="lv-n1"></b><i class="lv-kit" style="background:${KITS[1]}" aria-hidden="true"></i></span>
         <span class="lv-clock num" id="lv-clock">1'</span>
       </div>
-      ${this.practice ? '' : `<div class="lv-voice" id="lv-voice" hidden>
-        <button type="button" class="lv-vbtn" id="lv-mic" data-act="mic" aria-pressed="false">${MIC_SVG}<span>마이크 켜기</span></button>
-        <button type="button" class="lv-vbtn is-on" id="lv-spk" data-act="spk" aria-pressed="true">${SPK_SVG}<span>상대 소리 켜짐</span></button>
-        <span class="lv-vsay" id="lv-vsay" role="status" aria-live="polite"></span>
-      </div>`}
       <div class="lv-stage" id="lv-stage">${pitchSVG()}
         <span class="lv-tag" id="lv-tag" hidden></span>
         <span class="lv-tag is-opp" id="lv-tag-opp" hidden></span>
@@ -24940,6 +24999,7 @@ class LiveScreen {
           <div class="lv-gauge is-drb" id="lv-gauge-drb"><i><b id="lv-g-drb"></b></i></div>
         </div>
         <p class="lv-banner" id="lv-banner">${this.practice ? '준비' : '상대와 연결하는 중이에요'}</p>
+        <div class="lv-end" id="lv-end" hidden><p class="lv-end-text" id="lv-end-text" role="status"></p><div class="lv-end-btns">${this.friendly ? '' : '<button type="button" class="btn btn-primary" data-act="again">다시 연습</button>'}<button type="button" class="btn ${this.friendly ? 'btn-primary' : 'btn-ghost'}" data-act="back">${this.friendly ? '친구 목록으로' : '온라인 대전으로'}</button></div></div>
       </div>
       <div class="lv-pad" id="lv-pad">
         <div class="lv-stick" id="lv-stick" role="application" aria-label="이동 스틱"><i class="lv-knob" id="lv-knob" aria-hidden="true"></i></div>
@@ -24950,7 +25010,6 @@ class LiveScreen {
         </div>
       </div>
       <p class="lv-help" id="lv-help">이동 <b>방향키</b> 또는 <b>W A S D</b> · <b>스페이스</b> 짧게 누르면 패스, 길게 누르면 슛, 공이 없을 때는 태클. 오래 누를수록 선수 아래의 슛 게이지가 차서 더 세게 차요. 앞에 있는 동료 쪽으로 방향을 누른 채 패스하면 스루 패스. 공을 가지고 <b>Shift</b>(또는 <b>C</b>)를 누르면 드리블로 수비수를 뚫고 나가요. 플레이스타일이 있는 선수는 이름 옆에 로고가 보이고, 발동되면 그 선수 옆에 로고가 떠요. 공을 가진 선수, 공에 가장 가까운 선수를 내가 움직여요${this.practice ? '. 연습이라 보상과 기록은 없어요' : this.friendly ? '. 친선 경기라서 코인과 트로피는 그대로예요' : half ? '. 베스트 XI라서 보상과 트로피가 절반이에요' : ''}.</p>
-      <div class="lv-end" id="lv-end" hidden><p class="lv-end-text" id="lv-end-text" role="status"></p><div class="lv-end-btns">${this.friendly ? '' : '<button type="button" class="btn btn-primary" data-act="again">다시 연습</button>'}<button type="button" class="btn ${this.friendly ? 'btn-primary' : 'btn-ghost'}" data-act="back">${this.friendly ? '친구 목록으로' : '온라인 대전으로'}</button></div></div>
     </div>`;
     const svg = this.$('.lv-actors');
     this.nodes = Array.from(svg.querySelectorAll('.lv-p'));
@@ -27004,7 +27063,6 @@ function startBgm(o = {}) {
   let stopped = false;
   let told = null;                     // the file last given to onTrack
   const usable = () => { try { return !!win && typeof win.Audio === 'function' && /^https?:$/.test(win.location.protocol); } catch { return false; } };
-  const hidden = () => { try { return win.document.visibilityState === 'hidden'; } catch { return false; } };
   const now = () => (cur && state !== 'none' ? { file: cur.file, title: cur.title, artist: cur.artist, index: tracks.findIndex((t) => t.file === cur.file) + 1, count: tracks.length } : null);
   const tell = () => {
     if (!onTrack || !cur || told === cur.file) return;
@@ -27088,7 +27146,9 @@ function startBgm(o = {}) {
     if (stopped || !usable() || state === 'none') return;
     // tried at once when the page opens (the user's "노래 새로고침해도 바로 나오게해", 2026-12-20); a browser that
     // refuses sound before a press (NotAllowedError) is asked again at the first press or key
-    const on = !!wanted() && !hidden();
+    // it plays on while the tab is hidden or another window is in front (the user's "탭을 다른 창으로 바꿔도 음악
+    // 계속 나오게", 2026-12-21); coming back asks again, for a browser that stopped it by itself
+    const on = !!wanted();
     if (!on) {
       try { if (audio && !audio.paused) audio.pause(); } catch { /* ignore */ }
       if (state === 'playing') state = 'paused';

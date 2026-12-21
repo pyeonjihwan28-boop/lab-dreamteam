@@ -1,9 +1,37 @@
 /* live.css — the hand-played 온라인 대전 (live.js): the scoreboard, the whole pitch from above, the touch controls.
    Classes are prefixed lv-. Every text is HTML (13 px or more); the pitch is one SVG that scales with the stage. */
 
-.lv-view { overscroll-behavior: contain; }
-.lv { display: grid; gap: 10px; justify-items: center; }
-.lv > .view-head { justify-self: stretch; }
+/* The pitch fills the screen: its width comes from the height the view has left after the head row and the
+   scoreboard (--lv-chrome), so the whole pitch is in sight with nothing to scroll. cqh is the height of the view
+   itself (the page's top bar is not in it); a browser without it counts the top bar by hand. */
+.lv-view { overscroll-behavior: contain; container: lv / size; }
+.lv {
+  --lv-chrome: 124px;
+  --lv-w: min(100%, max(300px, calc((100vh - 44px - var(--lv-chrome)) * 115 / 74)));
+  display: grid; gap: 8px; justify-items: center;
+}
+@supports (width: 1cqh) { .lv { --lv-w: min(100%, max(300px, calc((100cqh - var(--lv-chrome)) * 115 / 74))); } }
+.lv.wrap { max-width: none; padding-inline: 12px; padding-bottom: 12px; }
+/* under the pitch a touch screen has its controls, and a narrow window has the song tag in its corner */
+@media (max-width: 999px), (pointer: coarse), (hover: none) { .lv { --lv-chrome: 206px; } }
+.lv > .view-head {
+  justify-self: center; align-items: center; flex-wrap: nowrap; gap: 10px;
+  width: 100%; max-width: var(--lv-w); margin: 0; padding: 6px 0 0;
+}
+.lv > .view-head h1 { flex: none; padding: 0; font-size: clamp(20px, 2.4vw, 28px); line-height: 1.1; white-space: nowrap; }
+.lv > .view-head > .en { flex: none; margin-left: 0; padding: 0; font-size: 16px; }
+/* the keys in one line, beside the title (the whole help text is under the pitch) */
+.lv > .view-head > .lv-keys {
+  flex: 1 1 0; margin-left: auto; padding: 0; overflow: hidden;
+  font: 700 13px/1.3 var(--f-body); letter-spacing: 0; text-transform: none; text-align: right;
+  white-space: nowrap; text-overflow: ellipsis; color: var(--muted, #b3b3b3);
+}
+.lv-keys b { color: var(--text, #fff); }
+@media (max-width: 760px), (pointer: coarse), (hover: none) {
+  .lv > .view-head { flex-wrap: wrap; }
+  .lv > .view-head > .lv-keys { display: none; }
+  .lv > .view-head > .en { margin-left: auto; }
+}
 
 .lv-board {
   display: grid;
@@ -11,8 +39,8 @@
   align-items: center;
   gap: 10px;
   width: 100%;
-  max-width: 1040px;
-  padding: 8px 14px;
+  max-width: var(--lv-w);
+  padding: 6px 14px;
   border-radius: 12px;
   border: 1px solid var(--line);
   background: var(--surface, #181818);
@@ -28,7 +56,7 @@
 .lv-stage {
   position: relative;
   width: 100%;
-  max-width: min(1040px, max(300px, calc((100vh - 250px) * 115 / 74)));
+  max-width: var(--lv-w);
   aspect-ratio: 115 / 74;
   overflow: hidden;
   border-radius: 12px;
@@ -154,7 +182,13 @@
 .lv-btn.is-c { width: 68px; height: 68px; background: #2a2a2a; color: #fff; box-shadow: inset 0 0 0 2px #7c7c7c; margin-top: 30px; font-size: 14px; }
 .lv-btn:active { transform: scale(.94); }
 .lv-pad[hidden], .lv-help[hidden], .lv-end[hidden] { display: none; }
-.lv-end { display: grid; gap: 12px; justify-items: center; width: 100%; max-width: 560px; padding: 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel); }
+/* the result and its buttons, on the pitch itself (under a pitch as tall as the screen they would be out of sight) */
+.lv-end {
+  position: absolute; left: 50%; top: 50%; z-index: 6; transform: translate(-50%, -50%);
+  display: grid; gap: 12px; justify-items: center; width: min(560px, calc(100% - 24px)); padding: 16px;
+  border-radius: 12px; border: 1px solid var(--line); background: rgba(24, 24, 24, .95);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, .55); touch-action: manipulation;
+}
 .lv-end-text { margin: 0; text-align: center; font: 800 16px/1.5 var(--f-body); }
 .lv-end-btns { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
 .lv-help { max-width: 760px; margin: 0; text-align: center; font-size: 14px; line-height: 1.6; color: var(--muted, #b3b3b3); }
@@ -170,7 +204,17 @@
 }
 
 /* 마이크 (live.js voiceUp): the voice bar of a match between two people, above the pitch */
-.lv-voice { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 8px; }
+.lv-voice { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; }
+/* it sits in the head row, after the keys; on a narrow screen it takes a row of its own */
+.lv > .view-head > .lv-voice {
+  flex: none; flex-wrap: nowrap; max-width: 60%; margin-left: 0; padding: 0;
+  font: inherit; letter-spacing: 0; text-transform: none; color: inherit;
+}
+.lv > .view-head > .lv-voice .lv-vsay { flex: 0 1 220px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+@media (max-width: 760px), (pointer: coarse), (hover: none) {
+  .lv > .view-head > .lv-voice { order: 5; flex: 1 1 100%; flex-wrap: wrap; max-width: none; }
+  .lv > .view-head > .lv-voice .lv-vsay { flex: 1 1 160px; white-space: normal; }
+}
 .lv-voice[hidden] { display: none; }
 .lv-vbtn {
   display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px;

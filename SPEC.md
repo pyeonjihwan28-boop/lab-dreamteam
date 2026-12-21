@@ -1393,6 +1393,19 @@ restate them differently here), DEC-0011 and DEC-0015; this section says how the
   (`resumeCoach` at boot). It starts from the 튜토리얼 dialog: its first step has the box "직접 해 보며 배울 수
   있어요" with 직접 해 보기 (`#tut-coach`), and the last step's button is 직접 해 보기 too (닫기 beside it);
   `openTutorial` then resolves 'coach' and calls `app.startCoach()`.
+- **Music plays on in a hidden tab** (the user's "탭을 다른 창으로 바꿔도 음악 계속 나오게", 2026-12-21): `bgm.js` no
+  longer pauses when the page is hidden; only 설정 > 배경음 and the sound switch stop it.
+- **The hand-played match fills the screen** (the user's "요거 경기화면 거의 화면 꽉차게 해줘", 2026-12-21): the pitch's
+  width comes from the height the view has left (`--lv-w` in live.css: `(100cqh - --lv-chrome) * 115 / 74`, `.lv-view`
+  is a size container; never wider than the view), so the whole pitch is in sight with nothing to scroll. The head
+  row is one compact line as wide as the pitch: back, title, the keys in one line (`.lv-keys`, away on a touch or
+  narrow screen), the voice buttons (`#lv-voice`, a row of their own on a narrow screen), the English label. The
+  whole help text stays under the pitch. The result panel (`#lv-end`) is on the pitch itself. On a wide screen the
+  song tag sits in the top bar during such a match (the pitch reaches the lower corners).
+- **From the lobby the 베스트 XI is the team chosen first** (the user's "이거 눌러서 들어갈 경우(메인화면에서) 베스트 XI를
+  기본으로 하게", 2026-12-21): the lobby's 경기장 tile (and the league strip beside it) passes `at: BESTXI_AT` (the 스페셜, 토너먼트 and 온라인 tiles
+  do not); with no 베스트 XI the first drafted team
+  is chosen as before, and "이 팀으로 경기장 출전" after a draft still chooses that team.
 - **마이크 in a match between two people** (the user's "온라인 1대1 대전 마이크도 되게", 2026-12-21): 온라인 대전 and
   친선 경기 played by hand, not a 연습. The line of the match carries one sound line from the start
   (`live-net.js createPeer`: the offering side `addTransceiver('audio', sendrecv)`, the answering side opens the

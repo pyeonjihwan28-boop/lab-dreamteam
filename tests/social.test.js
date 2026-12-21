@@ -507,7 +507,8 @@ test('배경음: starts when the page opens (a refusing browser at the first pre
   on = true; b.sync();
   assert.equal(b.state(), 'playing');
   x.win.document.visibilityState = 'hidden'; x.listeners.visibilitychange();
-  assert.equal(b.state(), 'paused', 'a hidden tab is quiet');
+  assert.equal(b.state(), 'playing', 'a hidden tab plays on');
+  assert.equal(x.made[0].paused, false);
   x.win.document.visibilityState = 'visible'; x.listeners.visibilitychange();
   assert.equal(b.state(), 'playing');
   b.stop();

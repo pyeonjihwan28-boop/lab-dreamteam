@@ -320,7 +320,8 @@ export function onLobbyClick(e, app, x) {
   if (b.classList.contains('lob-slot')) { openSlot(app, x, Number(b.dataset.slot)); return; }
   switch (b.id) {
     case 'btn-start': app.sfx('click'); x.start(); break;
-    case 'lob-league': case 'lob-track': case 'tile-stadium': go('stadium', { tab: 'stadium' }); break;
+    // from the lobby the 베스트 XI is the team chosen first (the stadium falls back to a drafted team when there is none)
+    case 'lob-league': case 'lob-track': case 'tile-stadium': go('stadium', { tab: 'stadium', at: G.BESTXI_AT }); break;
     case 'lob-set': app.sfx('click'); app.openModal('settings'); break;
     case 'tile-special': go('stadium', { tab: 'special' }); break;
     case 'tile-tour': go('stadium', { tab: 'cup' }); break;
