@@ -28,7 +28,7 @@ function finish(save, squadId, now) {
 }
 
 // greet: the game's opening dialogs (튜토리얼 for a new player, the name request) are left out unless asked for
-async function boot(save, { width = 390, fast = true, claude = null, greet = false } = {}) {
+async function boot(save, { width = 390, fast = true, claude = null, greet = false, intro = false } = {}) {
   const errors = [];
   const vc = new VirtualConsole();
   vc.on('jsdomError', (e) => { if (!/Could not parse CSS|Not implemented: (HTMLCanvas|HTMLMediaElement|navigation|window.scrollTo)/.test(String(e.message))) errors.push('jsdomError: ' + (e.detail && e.detail.stack || e.message)); });
@@ -48,6 +48,7 @@ async function boot(save, { width = 390, fast = true, claude = null, greet = fal
         P.close = function (v) { if (!this.hasAttribute('open')) return; this.removeAttribute('open'); if (v !== undefined) this.returnValue = v; this.dispatchEvent(new w.Event('close')); };
       }
       if (!greet) w.sessionStorage.setItem('lab-dreamteam.greeted', '1');
+      if (!intro) w.localStorage.setItem('lab-dreamteam:intro', '1');   // the 인트로 of a very first visit is left out unless asked for
       if (claude) w.claude = claude; // a stand-in for the platform (the shared store and the viewer)
       w.innerWidth = width;
       w.Element.prototype.scrollIntoView = function () {};
@@ -2070,6 +2071,79 @@ check('전체 채팅: a bar in the lobby shows the newest line; opened, a line t
   lone.click('#lob-chat-bar'); await sleep(20);
   assert.equal(lone.$('#lob-chat-in').disabled, true);
   lone.close();
+});
+
+check('인트로: a very first visit opens with the intro; presses and keys go through its five scenes, 시작하기 ends it and the greeting goes on; 설정 plays it again and Esc leaves', async () => {
+  const dls = (t) => [...t.d.querySelectorAll('dialog[open]')];
+  const I = await import(join(ROOT, 'game/intro.js'));
+  assert.deepEqual(I.INTRO_SCENES.map((s) => s.id), ['lights', 'cards', 'team', 'goal', 'title']);
+  const mem = new Map();
+  const storage = { getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)) };
+  const fresh = L.newSave(0);
+  assert.equal(I.introDue(fresh, storage), true);
+  mem.set(I.INTRO_KEY, '1');
+  assert.equal(I.introDue(fresh, storage), false, 'once per browser');
+  const played = L.newSave(0); finish(played, db.squads[0].id, 1000);
+  assert.equal(I.introDue(played, { getItem: () => null }), false, 'not for a player who has drafted');
+  assert.equal(I.introCards(db).length, 5);
+  assert.equal(new Set(I.introCards(db).map((c) => c.person)).size, 5, 'five different players');
+
+  const t = await boot(null, { greet: true, intro: true });
+  await sleep(300);
+  const d = t.$('#intro');
+  assert.ok(d && d.hasAttribute('open'), 'the intro is up');
+  assert.equal(dls(t).length, 1, 'nothing else is asked while it plays');
+  assert.equal(t.$('#coach'), null);
+  assert.equal(d.dataset.scene, 'lights');
+  assert.equal(d.querySelectorAll('.in-sc').length, 5);
+  assert.equal(d.querySelectorAll('.in-sc.is-on').length, 1);
+  assert.match(t.$('#in-cap').textContent, /불이 켜지고/);
+  assert.equal(t.$('#in-skip').hidden, false);
+  assert.equal(d.querySelectorAll('.in-fan .in-card .card').length, 5, 'five real cards');
+  assert.equal(d.querySelectorAll('.in-team .in-tok').length, 7, 'seven players');
+  noBad(d.textContent, 'intro');
+  for (const el of d.querySelectorAll('svg')) assert.ok(!/NaN|undefined/.test(el.outerHTML));
+  // a press anywhere goes on; so does the right arrow
+  d.click(); await sleep(30);
+  assert.equal(d.dataset.scene, 'cards');
+  assert.match(t.$('#in-cap').textContent, /선수를 뽑아/);
+  d.dispatchEvent(new t.w.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true })); await sleep(350);
+  assert.equal(d.dataset.scene, 'team');
+  assert.ok(Number(t.$('#in-rate-n').textContent) > 70, 'the rating counts up');
+  d.click(); await sleep(30);
+  assert.equal(d.dataset.scene, 'goal');
+  d.click(); await sleep(30);
+  assert.equal(d.dataset.scene, 'title');
+  assert.equal(d.querySelectorAll('.in-dots i.is-on').length, 5);
+  assert.equal(t.$('#in-title').getAttribute('aria-label'), '연구실 드림팀');
+  assert.equal(t.$('#in-skip').hidden, true);
+  d.click(); await sleep(30);
+  assert.ok(t.$('#intro'), 'a press beside the button on the last scene changes nothing');
+  t.click('#in-start'); await sleep(60);
+  assert.equal(t.$('#intro'), null, '시작하기 ends it');
+  assert.equal(t.w.localStorage.getItem('lab-dreamteam:intro'), '1');
+  // the greeting goes on: the name request, then the hands-on tutorial
+  await sleep(300);
+  assert.ok(dls(t).pop() && dls(t).pop().querySelector('#so-name-in'), 'then the name request');
+  const later = [...dls(t).pop().querySelectorAll('.dlg-actions button')].find((b) => /나중에/.test(b.textContent));
+  t.click(later); await sleep(250);
+  assert.ok(t.$('#coach') && t.$('#coach').dataset.step === 'play', 'then the hands-on tutorial');
+  t.click('#coach-quit'); await sleep(40);
+  // 설정 > 인트로 보기 plays it again from the start; 건너뛰기 and Esc leave
+  t.click('#lob-set'); await sleep(80);
+  assert.ok(t.$('#set-intro'), '인트로 보기 in 설정');
+  t.click('#set-intro'); await sleep(200);
+  assert.ok(t.$('#intro') && t.$('#intro').dataset.scene === 'lights');
+  assert.equal(dls(t).length, 1, 'the settings closed');
+  t.$('#intro').dispatchEvent(new t.w.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); await sleep(40);
+  assert.equal(t.$('#intro'), null);
+  t.click('#lob-set'); await sleep(80);
+  t.click('#set-intro'); await sleep(200);
+  t.click('#in-skip'); await sleep(40);
+  assert.equal(t.$('#intro'), null);
+  assert.equal(t.view(), 'lobby');
+  assert.deepEqual(t.errors, []);
+  t.close();
 });
 
 let failed = 0;

@@ -1406,6 +1406,17 @@ restate them differently here), DEC-0011 and DEC-0015; this section says how the
   shown escaped. The talk is kept only while the page is open (`LAB_LOG_MAX` lines). It is not a language model
   and says so when asked. 공지 `n-20261221-lab` tells of it (the user's "이메일 공지로 업데이트 (랩 AI) 한것도 보내"), with
   a "랩에게 물어보기" button (`act: 'lab'`).
+- **인트로** (the user's "완전 처음 들어갈떄 인트로 재생 하게(인트로 초고퀄리티로 새로 만들어)", 2026-12-21).
+  `game/intro.js`, styles in base.css (`.intro`, `.in-*`). A full-screen `<dialog id="intro">` drawn by the page
+  itself (no video or picture files): five scenes (`INTRO_SCENES`: lights - the floodlights and a pitch that draws
+  its own lines; cards - five real cards fan out, `introCards`; team - seven players take their places, the links
+  light up, the rating counts up; goal - a shot into the net; title - "연구실 드림팀" and 시작하기), about eleven
+  seconds, with a caption (`#in-cap`) and progress marks. A press anywhere or Enter / Space / → goes to the next
+  scene, 건너뛰기 or Esc ends it, the title ends by itself after `INTRO_TITLE_MS`. It plays once per browser
+  (`localStorage lab-dreamteam:intro`) for a player who has not drafted and not seen the tutorial (`introDue`),
+  first thing in the lobby's greeting, before the name request and the hands-on tutorial; 설정 > 인트로 보기 plays it
+  again. With reduced motion only the title scene shows, still. Every animated element's own style is its last
+  state, so nothing is lost where animations do not run.
 - **A new player's tutorial is the hands-on one** (the user's "처음 사용자한테는 그 화면 튜토리얼 자동으로 하게",
   2026-12-21; this stands over "the tutorial dialog opens once for a new player"). In the lobby's greeting
   (`app.js greet`) a new player (`tutorialDue`: never seen, no draft yet) is first asked for a name, then the

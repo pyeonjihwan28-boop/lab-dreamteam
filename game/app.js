@@ -23,6 +23,7 @@ import { profileView, friendsView, rankView, mailView, chatView, renameMe } from
 import { openTutorial, tutorialDue } from './tutorial.js';
 import { mountLab, openLab } from './lab.js';
 import { mountWorld } from './world.js';
+import { playIntro, introDue } from './intro.js';
 import { startCoach, resumeCoach, coachActive } from './coach.js';
 import { startHub } from './hub.js';
 import { liveView, startLive } from './live.js';
@@ -888,6 +889,7 @@ function settingsHTML() {
   </div>
   <div class="set-group">
     <div class="set-row"><span class="set-k">게임 방법</span><button type="button" class="btn btn-ghost btn-sm" id="set-tutorial">튜토리얼 다시 보기</button></div>
+    <div class="set-row"><span class="set-k">인트로</span><button type="button" class="btn btn-ghost btn-sm" id="set-intro">인트로 보기</button></div>
   </div>
   <div class="set-group">
     <div class="set-row"><span class="set-k">저장 상태</span><span class="set-status is-${key}" id="set-status"><span class="dot" aria-hidden="true"></span>${esc(SAVE_STATUS[key])}</span></div>
@@ -905,6 +907,12 @@ function bindSettings(d, close) {
     save.settings.sound = !!sound.checked;
     commit();
     if (sound.checked) { audioUnlock(); sfx('click'); }
+  };
+  const intro = q('#set-intro');
+  if (intro) intro.onclick = () => {
+    sfx('click');
+    try { if (typeof close === 'function') close(null); } catch (err) { /* ignore */ }
+    setTimeout(() => { playIntro(app).catch(() => {}); }, 80);
   };
   const tut = q('#set-tutorial');
   if (tut) tut.onclick = () => {
@@ -1124,15 +1132,18 @@ function greetSoon() {
   let seen = false;
   try { seen = window.sessionStorage.getItem(GREET_KEY) === '1'; } catch (err) { seen = false; }
   if (seen) return;
+  // a very first visit opens with the intro at once; other greetings let the lobby settle first
   setTimeout(() => {
     greet().catch((err) => console.error('[shell] greet', err));
-  }, 450);
+  }, introDue(save, safe(() => window.localStorage, null)) ? 0 : 450);
 }
 async function greet() {
   const quiet = () => app.viewId === 'lobby' && !document.querySelector('dialog[open]');
   if (!quiet()) { greeted = false; return; } // something else is up: the next time the lobby shows
   try { window.sessionStorage.setItem(GREET_KEY, '1'); } catch (err) { /* asks again after a reload */ }
   const first = tutorialDue(save);
+  // the very first visit: the intro (intro.js), before anything is asked
+  if (introDue(save, safe(() => window.localStorage, null))) { try { await playIntro(app); } catch (err) { console.error('[shell] intro', err); } }
   if (!L.profileName(save) && quiet()) {
     if (await renameMe(app, { first: true })) {
       app.refreshLobby();
