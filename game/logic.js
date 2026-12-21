@@ -1952,6 +1952,9 @@ export function shareText(result) {
 // stadium's prizes went up ten times the same day). SHOP_SCALE is that factor: the items, the card packs and the
 // 오늘의 스카우트 cards. The 거래소's card values (tradeValue) keep their own scale.
 export const SHOP_SCALE = 10;
+// the items (리롤 티켓, 행운 부적, MOM 티켓) cost twice that again (the user's "이거 4개 가격 2배로" the same day, under a
+// picture of the four item counts; the fourth, the 카드 선택권, is not sold): 3,000 / 12,000 / 9,000 / 30,000
+export const ITEM_SCALE = 2;
 const PACK_PRICES = [300, 800, 2000, 5000, 12000].map((p) => p * SHOP_SCALE);
 /** POOL[i] = ids (canonical order) and draw weights of the cards of grade i (0-based) or better. */
 const POOL = TIERS.map((_, i) => {
@@ -1980,10 +1983,10 @@ function packItem(grade) {
 // MOM 티켓 1,500 coins (DEC-0014, 2026-12-18; it was 400): a ticket's 레전드 copy cost 410-547 coins, 18-24
 // times less than a 레전드 팩's - the hidden shortcut to the peak (docs/05-balance/peak-and-fun.md).
 export const SHOP_ITEMS = [
-  { id: 'reroll1', name: '리롤 티켓', desc: '카드 4장 다시 뽑기 · 리롤 티켓 1장', price: 150 * SHOP_SCALE, icon: 'ticket' },
-  { id: 'reroll5', name: '리롤 티켓 5장', desc: '리롤 티켓 5장 묶음 · 낱장보다 저렴', price: 600 * SHOP_SCALE, icon: 'ticket' },
-  { id: 'charm', name: '행운 부적', desc: '부적 3개 · 드래프트마다 1개 사용, 강한 스쿼드 확률 상승', price: 450 * SHOP_SCALE, icon: 'charm' },
-  { id: 'mom', name: 'MOM 티켓', desc: 'MOM 경기 스쿼드에서 스핀 1회 · MOM 카드 확정', price: 1500 * SHOP_SCALE, icon: 'mom' },
+  { id: 'reroll1', name: '리롤 티켓', desc: '카드 4장 다시 뽑기 · 리롤 티켓 1장', price: 150 * SHOP_SCALE * ITEM_SCALE, icon: 'ticket' },
+  { id: 'reroll5', name: '리롤 티켓 5장', desc: '리롤 티켓 5장 묶음 · 낱장보다 저렴', price: 600 * SHOP_SCALE * ITEM_SCALE, icon: 'ticket' },
+  { id: 'charm', name: '행운 부적', desc: '부적 3개 · 드래프트마다 1개 사용, 강한 스쿼드 확률 상승', price: 450 * SHOP_SCALE * ITEM_SCALE, icon: 'charm' },
+  { id: 'mom', name: 'MOM 티켓', desc: 'MOM 경기 스쿼드에서 스핀 1회 · MOM 카드 확정', price: 1500 * SHOP_SCALE * ITEM_SCALE, icon: 'mom' },
   packItem(1), packItem(2), packItem(3), packItem(4), packItem(5),
 ];
 

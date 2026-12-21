@@ -152,6 +152,13 @@ export const DUEL = freeze({ id: 'duel', name: '온라인 대전', coins: 100 * 
  * rule tests give the flat ones. The 베스트 VII plays for half, as everywhere.
  */
 const ONLINE_BASE = freeze([5000, 40000, 160000, 500000, 640000]); // the last stadium's prize of leagues 1..5
+/**
+ * 베스트 VII: this many stadium matches (경기장 and 스페셜) a day (2026-12-21; the user's "제한하기" when asked, after
+ * the balance pass): a team 4 above a stadium's 추천 오버롤 wins every time, and the 베스트 VII could enter without end,
+ * so coins and 트로피 had no limit. Tournaments and the online modes are not counted. The rule tests play on the
+ * first tables without the limit.
+ */
+export const BESTXI_DAY_MAX = LEGACY ? Infinity : 10;
 const DUEL_LV = LEGACY ? null : freeze(ONLINE_BASE.map((n) => freeze({ ...DUEL, coins: n, trophies: n, lose: n / 4 })));
 const ONLINE_LV = LEGACY ? null : freeze(ONLINE_BASE.map((n) => {
   const fee = n / 5;
@@ -418,6 +425,9 @@ export function normalizeLeague(raw, teamOk) {
     try { out.pk = normPk(get(raw, 'pk'), teamOk, out.run, out.on); } catch { out.pk = null; }
     const dl = get(raw, 'dl');
     if (isObj(dl) && Number.isFinite(Number(get(dl, 'at')))) out.dl = { t: int(get(dl, 't'), 0, 0, COUNT_MAX), at: Number(get(dl, 'at')) };
+    // the 베스트 VII's stadium matches of one day: { d: 'YYYY-MM-DD', n } (league.js bestXIDay); absent until the first
+    const bxd = get(raw, 'bxd');
+    if (isObj(bxd) && typeof get(bxd, 'd') === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(get(bxd, 'd'))) out.bxd = { d: get(bxd, 'd'), n: int(get(bxd, 'n'), 0, 0, 9999) };
   } catch { /* keep what was read */ }
   return out;
 }

@@ -99,7 +99,7 @@ export const COACH_STEPS = Object.freeze([
   },
   {
     id: 'bestxi', view: 'draft', title: '베스트 VII',
-    text: '지금까지 만든 팀 중 가장 강한 팀이 베스트 VII로 저장 · 경기장 출전 횟수 제한 없음',
+    text: '지금까지 만든 팀 중 가장 강한 팀이 베스트 VII로 저장 · 경기장 출전은 하루 10경기',
     target: ['#dr-bx', '.dr-stats'],
     next: '다음', gone: (app) => !resultUp(app),
   },
@@ -111,7 +111,7 @@ export const COACH_STEPS = Object.freeze([
   },
   {
     id: 'pickxi', view: 'stadium', params: { tab: 'stadium' }, title: '베스트 VII 고르기',
-    text: '출전할 팀 고르기에서 베스트 VII 선택 · 방금 뽑은 팀은 1회만 출전 · 베스트 VII는 횟수 제한 없음, 입장료와 보상 절반',
+    text: '출전할 팀 고르기에서 베스트 VII 선택 · 방금 뽑은 팀은 1회만 출전 · 베스트 VII는 하루 10경기, 입장료와 보상 절반',
     target: ['.st-team-pick', '.st-team'], dim: true, tag: '여기서 선택',
     done: () => !!q('.st-team.is-bx') || inMatch(),
   },

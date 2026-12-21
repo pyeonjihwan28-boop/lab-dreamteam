@@ -13,7 +13,7 @@
 import { LAB, FORMATIONS, buildDB, hashStr, mulberry32, OVR_MAX } from './data.js';
 import * as L from './logic.js';
 import { dreamTeam, squadTeam, simulateMatch } from './sim.js';
-import { LEAGUES, LEAGUE_MAX, RELEGATION_SHARE, PROMO_SHIELD, STADIUMS, SPECIALS, SPECIAL_DAYS, CUPS, CUP_ROUNDS, CUP_REFRESH_SHARE, LOG_MAX, USED_MAX, newLeague, PACK_SLOTS, PACK_WAIT_MIN, ONLINE, duelDef, onlineDef, DUEL, ONLINE_SEATS, WIN_CURVES, WIN_CURVE_FROM } from './league-data.js';
+import { LEAGUES, LEAGUE_MAX, RELEGATION_SHARE, PROMO_SHIELD, STADIUMS, SPECIALS, SPECIAL_DAYS, CUPS, CUP_ROUNDS, CUP_REFRESH_SHARE, LOG_MAX, USED_MAX, newLeague, PACK_SLOTS, PACK_WAIT_MIN, ONLINE, duelDef, onlineDef, BESTXI_DAY_MAX, DUEL, ONLINE_SEATS, WIN_CURVES, WIN_CURVE_FROM } from './league-data.js';
 
 const DB = buildDB();
 const isObj = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
@@ -320,6 +320,26 @@ export function specialNow(save, now, half = false) {
   return { ...cur.def, ...statusOf(save, cur.def, half), baseFee: feeOf(cur.def, half), endsAt: cur.endsAt, msLeft: cur.msLeft, left: countdownText(cur.msLeft), next: cur.next };
 }
 
+/**
+ * The 베스트 VII's stadium matches today: { max, used, left } (max Infinity where there is no limit). The count is
+ * kept with the day it belongs to (save.league.bxd) and starts again on the next local day.
+ */
+export function bestXIDay(save, now) {
+  const max = BESTXI_DAY_MAX;
+  let used = 0;
+  try {
+    const b = isObj(save) && isObj(save.league) ? save.league.bxd : null;
+    if (isObj(b) && b.d === L.todayKey(now)) used = Math.max(0, Math.trunc(Number(b.n)) || 0);
+  } catch { used = 0; }
+  return { max, used, left: Math.max(0, max - used) };
+}
+export const BESTXI_DAY_MSG = '베스트 VII는 하루 10경기까지 · 내일 다시 출전 가능';
+function countBestXI(g, now) {
+  if (!Number.isFinite(BESTXI_DAY_MAX)) return;
+  const d = L.todayKey(now);
+  g.bxd = isObj(g.bxd) && g.bxd.d === d ? { d, n: (Math.trunc(Number(g.bxd.n)) || 0) + 1 } : { d, n: 1 };
+}
+
 function findTeam(save, at) {
   const n = Number(at);
   if (n === BESTXI_AT) return bestXITeam(save);
@@ -371,7 +391,9 @@ export function playStadium(save, at, id, rng = Math.random, now) {
   const half = !!t.bestxi;
   const st = statusOf(save, def, half);
   if (!st.open) return { ok: false, reason: st.lockText };
+  if (half && bestXIDay(save, now).left <= 0) return { ok: false, reason: BESTXI_DAY_MSG };
   if (!st.canPay) return { ok: false, reason: '코인이 부족해요' };
+  if (half) countBestXI(g, now); // the match is played from here on (a shootout too)
 
   const seed = newSeed(rng);
   const c = stadiumCtx(save, def, t.formation, t.ids, seed);

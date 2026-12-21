@@ -84,7 +84,9 @@ function leagueHTML(info) {
 }
 
 /** teams = league.entryTeams: the drafted teams that have not played yet, then the 베스트 VII (half rewards). */
-function teamHTML(teams, at, run) {
+function teamHTML(teams, at, run, bxDay = null) {
+  // the 베스트 VII's stadium matches of today (league.bestXIDay): "오늘 3 / 10경기", or no limit
+  const bxDayText = () => (bxDay && Number.isFinite(bxDay.max) ? `오늘 <b class="num">${esc(bxDay.used)}</b> / ${esc(bxDay.max)}경기` : '출전 무제한');
   if (!teams.length) {
     return `<section class="st-team is-empty" aria-label="출전할 팀">
       <div class="st-team-tx"><b>출전할 팀이 없어요</b><span id="st-team-note">드래프트한 팀으로 한 번 출전${run ? ' · 진행 중인 토너먼트는 아래' : ''}</span></div>
@@ -100,7 +102,7 @@ function teamHTML(teams, at, run) {
     return `<section class="st-team is-bx" aria-label="출전할 팀">
       <span class="st-team-em" aria-hidden="true">${dtEmblem(44)}</span>
       <div class="st-team-tx"><b>${esc(cur.label)}</b>
-        <span id="st-team-note">경기력 <b class="num">${esc(cur.power)}</b> · 출전 무제한 · <em class="st-half">입장료와 보상은 절반</em>${drafted ? '' : ' · 드래프트 팀은 보상 전부'}</span>
+        <span id="st-team-note">경기력 <b class="num">${esc(cur.power)}</b> · ${bxDayText()} · <em class="st-half">입장료와 보상은 절반</em>${drafted ? '' : ' · 드래프트 팀은 보상 전부'}</span>
       </div>${pick}${drafted ? '' : `<button type="button" id="st-draft" class="btn btn-ghost btn-sm" data-act="draft">${ic('play', 16)}<span>드래프트하러 가기</span></button>`}
     </section>`;
   }
@@ -537,7 +539,7 @@ class Screen {
     this.root.innerHTML = `<div class="wrap st">
       <header class="view-head"><button type="button" data-act="home" aria-label="로비로">${ic('back', 22)}</button><h1>경기장 리그</h1><span class="en" aria-hidden="true">LEAGUE</span></header>
       ${leagueHTML(info)}
-      ${teamHTML(teams, this.at, run)}
+      ${teamHTML(teams, this.at, run, G.bestXIDay(save, app.now()))}
       <div class="seg st-tabs" role="tablist" aria-label="경기 종류">${TABS.map((t) => `<button type="button" role="tab" id="st-tab-${t.id}" data-act="tab" data-tab="${t.id}" aria-selected="${t.id === this.tab}">${esc(t.name)}${t.id === 'special' ? `<small>${esc(sp.left)}</small>` : ''}${t.id === 'cup' && run ? '<small>진행 중</small>' : ''}${t.id === 'online' && onRun ? '<small>진행 중</small>' : ''}</button>`).join('')}</div>
       <div class="st-body" role="tabpanel" aria-labelledby="st-tab-${this.tab}">${body}</div>
     </div>`;

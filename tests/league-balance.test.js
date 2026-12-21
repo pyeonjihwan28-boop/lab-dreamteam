@@ -94,6 +94,45 @@ test('온라인 대전 and 온라인 토너먼트 pay by the league, on the scal
   assert.deepEqual(off.prizes, [{ coins: 100000, trophies: 50000 }, { coins: 200000, trophies: 100000 }, { coins: 400000, trophies: 200000 }]);
 });
 
+test('베스트 VII: ten stadium matches a day, counted with the day; a drafted team is not counted', () => {
+  assert.equal(T.BESTXI_DAY_MAX, 10);
+  const day1 = new Date(2026, 11, 21, 12, 0, 0);
+  const day2 = new Date(2026, 11, 22, 0, 5, 0);
+  // a save with a 베스트 VII: one finished draft
+  const s = L.newSave();
+  assert.ok(L.startDraft(s, '321'));
+  for (let guard = 0; guard < 60 && s.current && s.current.slots.some((x) => x === null); guard++) {
+    if (!s.current.roll) L.spin(s, {}, Math.random);
+    let placed = false;
+    for (const id of s.current.roll.cards) { for (let i = 0; i < 7 && !placed; i++) { const r = L.pick(s, id, i); if (r && r.ok) placed = true; } if (placed) break; }
+    assert.ok(placed);
+  }
+  assert.ok(L.finishDraft(s, day1));
+  const bx = G.bestXITeam(s);
+  assert.ok(bx && bx.bestxi, 'the save has a 베스트 VII');
+  s.coins = 1e7;
+  assert.deepEqual(G.bestXIDay(s, day1), { max: 10, used: 0, left: 10 });
+  const first = T.STADIUMS[0].id;
+  let played = 0;
+  for (let k = 0; k < 10; k++) {
+    let r = G.playStadium(s, G.BESTXI_AT, first, Math.random, day1);
+    assert.equal(r.ok, true, `match ${k + 1}: ${r.reason || ''}`);
+    while (G.pendingMatch(s) && G.pendingMatch(s).pending) G.autoShootout(s, Math.random, day1);
+    played += 1;
+  }
+  assert.deepEqual(G.bestXIDay(s, day1), { max: 10, used: 10, left: 0 });
+  const coins = s.coins;
+  const no = G.playStadium(s, G.BESTXI_AT, first, Math.random, day1);
+  assert.deepEqual(no, { ok: false, reason: G.BESTXI_DAY_MSG });
+  assert.equal(s.coins, coins, 'a refused match costs nothing');
+  // the count is kept with the save, and the next day starts again
+  const back = L.migrate(JSON.parse(JSON.stringify(s)));
+  assert.deepEqual(G.bestXIDay(back, day1), { max: 10, used: 10, left: 0 });
+  assert.deepEqual(G.bestXIDay(back, day2), { max: 10, used: 0, left: 10 });
+  assert.equal(G.playStadium(back, G.BESTXI_AT, first, Math.random, day2).ok, true);
+  assert.equal(G.bestXIDay(back, day2).used, 1);
+});
+
 let pass = 0;
 for (const [name, fn] of tests) {
   try { await fn(); pass += 1; } catch (err) { console.error(`FAIL ${name}\n`, err); }

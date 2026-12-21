@@ -12412,6 +12412,9 @@ function shareText(result) {
 // stadium's prizes went up ten times the same day). SHOP_SCALE is that factor: the items, the card packs and the
 // 오늘의 스카우트 cards. The 거래소's card values (tradeValue) keep their own scale.
 const SHOP_SCALE = 10;
+// the items (리롤 티켓, 행운 부적, MOM 티켓) cost twice that again (the user's "이거 4개 가격 2배로" the same day, under a
+// picture of the four item counts; the fourth, the 카드 선택권, is not sold): 3,000 / 12,000 / 9,000 / 30,000
+const ITEM_SCALE = 2;
 const PACK_PRICES = [300, 800, 2000, 5000, 12000].map((p) => p * SHOP_SCALE);
 /** POOL[i] = ids (canonical order) and draw weights of the cards of grade i (0-based) or better. */
 const POOL = TIERS.map((_, i) => {
@@ -12440,10 +12443,10 @@ function packItem(grade) {
 // MOM 티켓 1,500 coins (DEC-0014, 2026-12-18; it was 400): a ticket's 레전드 copy cost 410-547 coins, 18-24
 // times less than a 레전드 팩's - the hidden shortcut to the peak (docs/05-balance/peak-and-fun.md).
 const SHOP_ITEMS = [
-  { id: 'reroll1', name: '리롤 티켓', desc: '카드 4장 다시 뽑기 · 리롤 티켓 1장', price: 150 * SHOP_SCALE, icon: 'ticket' },
-  { id: 'reroll5', name: '리롤 티켓 5장', desc: '리롤 티켓 5장 묶음 · 낱장보다 저렴', price: 600 * SHOP_SCALE, icon: 'ticket' },
-  { id: 'charm', name: '행운 부적', desc: '부적 3개 · 드래프트마다 1개 사용, 강한 스쿼드 확률 상승', price: 450 * SHOP_SCALE, icon: 'charm' },
-  { id: 'mom', name: 'MOM 티켓', desc: 'MOM 경기 스쿼드에서 스핀 1회 · MOM 카드 확정', price: 1500 * SHOP_SCALE, icon: 'mom' },
+  { id: 'reroll1', name: '리롤 티켓', desc: '카드 4장 다시 뽑기 · 리롤 티켓 1장', price: 150 * SHOP_SCALE * ITEM_SCALE, icon: 'ticket' },
+  { id: 'reroll5', name: '리롤 티켓 5장', desc: '리롤 티켓 5장 묶음 · 낱장보다 저렴', price: 600 * SHOP_SCALE * ITEM_SCALE, icon: 'ticket' },
+  { id: 'charm', name: '행운 부적', desc: '부적 3개 · 드래프트마다 1개 사용, 강한 스쿼드 확률 상승', price: 450 * SHOP_SCALE * ITEM_SCALE, icon: 'charm' },
+  { id: 'mom', name: 'MOM 티켓', desc: 'MOM 경기 스쿼드에서 스핀 1회 · MOM 카드 확정', price: 1500 * SHOP_SCALE * ITEM_SCALE, icon: 'mom' },
   packItem(1), packItem(2), packItem(3), packItem(4), packItem(5),
 ];
 
@@ -13935,7 +13938,7 @@ function tradeLedger(save) {
 }
 
 
-return { SAVE_VERSION, COIN_SCALE, COPIES_MAX, SPIN_COST, todayKey, yesterdayKey, START_COINS, newSave, NAME_MAX, FRIENDS_MAX, cleanName, normalizeSocial, profileName, setProfileName, friendList, isFriend, addFriend, noteRequestSent, isRequested, clearRequest, chatSeenAt, markChatSeen, isNoticeSeen, markNoticesSeen, removeFriend, setFriendAlias, friendAlias, noteFriendName, isTitle, noteCupRun, metricsText, isOwned, has, copiesOf, totalCopies, addCopy, addOwned, squadOwnedCount, ownedCount, ownedIds, ENH_MAX, ENH_COPIES, ENH_COINS, ENH_RATE, ENH_OVR_BY_TIER, enhLevel, enhGain, enhBonus, enhancedOvr, enhanceInfo, enhance, ENH_MAT_MAX, ENH_MAT_BONUS_MAX, ENH_MAT_GAP, enhMatPoints, enhMatMinOvr, enhMatBonus, enhRateWith, enhMaterialList, usePick, bestXIStats, autoXIStats, slotStars, bestXIView, bestXICandidates, replaceBestXI, bestXILineupOk, bestXISwapList, swapBestXI, resetBestXIAuto, bestXIFormationPreview, setBestXIFormation, autoBestXISlots, syncBestXI, autoBestXIPreview, setAutoBestXIFormation, BEST_XI_GOAL_IDS, bestXIGoals, shareBestXIText, GIFTS, takeGifts, clearNewIds, setSetting, startDraft, spinCost, spin, canReroll, reroll, openSlotsFor, pick, teamStats, finishDraft, abandonDraft, penalty, clearResult, shareText, SHOP_SCALE, SHOP_ITEMS, drawPack, packOdds, buy, featured, featuredStatus, buyFeatured, DAILY_REWARDS, dailyStatus, claimDaily, MISSION_DEFS, missionsToday, claimMission, ACHIEVEMENT_DEFS, titleOf, achievementList, claimAchievement, noteLeagueMatch, claimableBreakdown, claimableCount, redeemCode, oddsTable, albumBestTeam, exportCode, importCode, migrate, tradeBank, TRADE_PRICE, tradePriceRange, autoSellPrice, autoSell, tradeSellInfo, tradeReceiveInfo, tradeLedger };
+return { SAVE_VERSION, COIN_SCALE, COPIES_MAX, SPIN_COST, todayKey, yesterdayKey, START_COINS, newSave, NAME_MAX, FRIENDS_MAX, cleanName, normalizeSocial, profileName, setProfileName, friendList, isFriend, addFriend, noteRequestSent, isRequested, clearRequest, chatSeenAt, markChatSeen, isNoticeSeen, markNoticesSeen, removeFriend, setFriendAlias, friendAlias, noteFriendName, isTitle, noteCupRun, metricsText, isOwned, has, copiesOf, totalCopies, addCopy, addOwned, squadOwnedCount, ownedCount, ownedIds, ENH_MAX, ENH_COPIES, ENH_COINS, ENH_RATE, ENH_OVR_BY_TIER, enhLevel, enhGain, enhBonus, enhancedOvr, enhanceInfo, enhance, ENH_MAT_MAX, ENH_MAT_BONUS_MAX, ENH_MAT_GAP, enhMatPoints, enhMatMinOvr, enhMatBonus, enhRateWith, enhMaterialList, usePick, bestXIStats, autoXIStats, slotStars, bestXIView, bestXICandidates, replaceBestXI, bestXILineupOk, bestXISwapList, swapBestXI, resetBestXIAuto, bestXIFormationPreview, setBestXIFormation, autoBestXISlots, syncBestXI, autoBestXIPreview, setAutoBestXIFormation, BEST_XI_GOAL_IDS, bestXIGoals, shareBestXIText, GIFTS, takeGifts, clearNewIds, setSetting, startDraft, spinCost, spin, canReroll, reroll, openSlotsFor, pick, teamStats, finishDraft, abandonDraft, penalty, clearResult, shareText, SHOP_SCALE, ITEM_SCALE, SHOP_ITEMS, drawPack, packOdds, buy, featured, featuredStatus, buyFeatured, DAILY_REWARDS, dailyStatus, claimDaily, MISSION_DEFS, missionsToday, claimMission, ACHIEVEMENT_DEFS, titleOf, achievementList, claimAchievement, noteLeagueMatch, claimableBreakdown, claimableCount, redeemCode, oddsTable, albumBestTeam, exportCode, importCode, migrate, tradeBank, TRADE_PRICE, tradePriceRange, autoSellPrice, autoSell, tradeSellInfo, tradeReceiveInfo, tradeLedger };
 });
 
 // ---- ./trade-net.js ----
@@ -15440,6 +15443,13 @@ const DUEL = freeze({ id: 'duel', name: '온라인 대전', coins: 100 * K, trop
  * rule tests give the flat ones. The 베스트 VII plays for half, as everywhere.
  */
 const ONLINE_BASE = freeze([5000, 40000, 160000, 500000, 640000]); // the last stadium's prize of leagues 1..5
+/**
+ * 베스트 VII: this many stadium matches (경기장 and 스페셜) a day (2026-12-21; the user's "제한하기" when asked, after
+ * the balance pass): a team 4 above a stadium's 추천 오버롤 wins every time, and the 베스트 VII could enter without end,
+ * so coins and 트로피 had no limit. Tournaments and the online modes are not counted. The rule tests play on the
+ * first tables without the limit.
+ */
+const BESTXI_DAY_MAX = LEGACY ? Infinity : 10;
 const DUEL_LV = LEGACY ? null : freeze(ONLINE_BASE.map((n) => freeze({ ...DUEL, coins: n, trophies: n, lose: n / 4 })));
 const ONLINE_LV = LEGACY ? null : freeze(ONLINE_BASE.map((n) => {
   const fee = n / 5;
@@ -15706,11 +15716,14 @@ function normalizeLeague(raw, teamOk) {
     try { out.pk = normPk(get(raw, 'pk'), teamOk, out.run, out.on); } catch { out.pk = null; }
     const dl = get(raw, 'dl');
     if (isObj(dl) && Number.isFinite(Number(get(dl, 'at')))) out.dl = { t: int(get(dl, 't'), 0, 0, COUNT_MAX), at: Number(get(dl, 'at')) };
+    // the 베스트 VII's stadium matches of one day: { d: 'YYYY-MM-DD', n } (league.js bestXIDay); absent until the first
+    const bxd = get(raw, 'bxd');
+    if (isObj(bxd) && typeof get(bxd, 'd') === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(get(bxd, 'd'))) out.bxd = { d: get(bxd, 'd'), n: int(get(bxd, 'n'), 0, 0, 9999) };
   } catch { /* keep what was read */ }
   return out;
 }
 
-return { AMOUNT_SCALE, LEAGUES, LEAGUE_MAX, RELEGATION_SHARE, PROMO_SHIELD, WIN_CURVE_FROM, WIN_CURVES, STADIUMS, SPECIALS, SPECIAL_DAYS, CUPS, CUP_ROUNDS, ONLINE, DUEL, duelDef, onlineDef, ONLINE_SEATS, CUP_REFRESH_SHARE, PACK_SLOTS, PACK_WAIT_MIN, LOG_MAX, USED_MAX, newLeague, normalizeLeague };
+return { AMOUNT_SCALE, LEAGUES, LEAGUE_MAX, RELEGATION_SHARE, PROMO_SHIELD, WIN_CURVE_FROM, WIN_CURVES, STADIUMS, SPECIALS, SPECIAL_DAYS, CUPS, CUP_ROUNDS, ONLINE, DUEL, BESTXI_DAY_MAX, duelDef, onlineDef, ONLINE_SEATS, CUP_REFRESH_SHARE, PACK_SLOTS, PACK_WAIT_MIN, LOG_MAX, USED_MAX, newLeague, normalizeLeague };
 });
 
 // ---- ./store.js ----
@@ -17963,7 +17976,7 @@ __def("./league.js", function () {
 const { LAB, FORMATIONS, buildDB, hashStr, mulberry32, OVR_MAX } = __req("./data.js");
 const L = __req("./logic.js");
 const { dreamTeam, squadTeam, simulateMatch } = __req("./sim.js");
-const { LEAGUES, LEAGUE_MAX, RELEGATION_SHARE, PROMO_SHIELD, STADIUMS, SPECIALS, SPECIAL_DAYS, CUPS, CUP_ROUNDS, CUP_REFRESH_SHARE, LOG_MAX, USED_MAX, newLeague, PACK_SLOTS, PACK_WAIT_MIN, ONLINE, duelDef, onlineDef, DUEL, ONLINE_SEATS, WIN_CURVES, WIN_CURVE_FROM } = __req("./league-data.js");
+const { LEAGUES, LEAGUE_MAX, RELEGATION_SHARE, PROMO_SHIELD, STADIUMS, SPECIALS, SPECIAL_DAYS, CUPS, CUP_ROUNDS, CUP_REFRESH_SHARE, LOG_MAX, USED_MAX, newLeague, PACK_SLOTS, PACK_WAIT_MIN, ONLINE, duelDef, onlineDef, BESTXI_DAY_MAX, DUEL, ONLINE_SEATS, WIN_CURVES, WIN_CURVE_FROM } = __req("./league-data.js");
 
 const DB = buildDB();
 const isObj = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
@@ -18270,6 +18283,26 @@ function specialNow(save, now, half = false) {
   return { ...cur.def, ...statusOf(save, cur.def, half), baseFee: feeOf(cur.def, half), endsAt: cur.endsAt, msLeft: cur.msLeft, left: countdownText(cur.msLeft), next: cur.next };
 }
 
+/**
+ * The 베스트 VII's stadium matches today: { max, used, left } (max Infinity where there is no limit). The count is
+ * kept with the day it belongs to (save.league.bxd) and starts again on the next local day.
+ */
+function bestXIDay(save, now) {
+  const max = BESTXI_DAY_MAX;
+  let used = 0;
+  try {
+    const b = isObj(save) && isObj(save.league) ? save.league.bxd : null;
+    if (isObj(b) && b.d === L.todayKey(now)) used = Math.max(0, Math.trunc(Number(b.n)) || 0);
+  } catch { used = 0; }
+  return { max, used, left: Math.max(0, max - used) };
+}
+const BESTXI_DAY_MSG = '베스트 VII는 하루 10경기까지 · 내일 다시 출전 가능';
+function countBestXI(g, now) {
+  if (!Number.isFinite(BESTXI_DAY_MAX)) return;
+  const d = L.todayKey(now);
+  g.bxd = isObj(g.bxd) && g.bxd.d === d ? { d, n: (Math.trunc(Number(g.bxd.n)) || 0) + 1 } : { d, n: 1 };
+}
+
 function findTeam(save, at) {
   const n = Number(at);
   if (n === BESTXI_AT) return bestXITeam(save);
@@ -18321,7 +18354,9 @@ function playStadium(save, at, id, rng = Math.random, now) {
   const half = !!t.bestxi;
   const st = statusOf(save, def, half);
   if (!st.open) return { ok: false, reason: st.lockText };
+  if (half && bestXIDay(save, now).left <= 0) return { ok: false, reason: BESTXI_DAY_MSG };
   if (!st.canPay) return { ok: false, reason: '코인이 부족해요' };
+  if (half) countBestXI(g, now); // the match is played from here on (a shootout too)
 
   const seed = newSeed(rng);
   const c = stadiumCtx(save, def, t.formation, t.ids, seed);
@@ -19490,7 +19525,7 @@ function matchShareText(res) {
   }
 }
 
-return { relegationLine, leagueInfo, finishedTeams, BESTXI_AT, halfPrize, bestXITeam, entryTeams, openTeam, openTeamCount, teamPower, RIVAL_STARS, rivalStars, currentSpecial, countdownText, feeOf, stadiumList, specialNow, playStadium, RIVAL_GAP, oppFor, cupOppFor, trialMatch, PK_ROUNDS, PK_MAX, shootout, pendingMatch, shootoutKick, autoShootout, packWaitText, addWinPack, packSlots, openWinPack, cupOffers, cupRun, cupList, refreshCup, startCup, playCupRound, xiTeam, playFriendly, REC_WIN, CUP_REC_WIN, winOdds, recOvr, cupOdds, cupRec, duelRivals, duelRival, duelOffer, playDuel, liveDuelTeam, practiceTeam, startLiveDuel, liveDuelPending, finishLiveDuel, forfeitLiveDuel, onlineSeats, ONLINE_ME, onlineRun, onlineOffer, startOnline, playOnlineRound, leagueSummary, matchShareText };
+return { relegationLine, leagueInfo, finishedTeams, BESTXI_AT, halfPrize, bestXITeam, entryTeams, openTeam, openTeamCount, teamPower, RIVAL_STARS, rivalStars, currentSpecial, countdownText, feeOf, stadiumList, specialNow, bestXIDay, BESTXI_DAY_MSG, playStadium, RIVAL_GAP, oppFor, cupOppFor, trialMatch, PK_ROUNDS, PK_MAX, shootout, pendingMatch, shootoutKick, autoShootout, packWaitText, addWinPack, packSlots, openWinPack, cupOffers, cupRun, cupList, refreshCup, startCup, playCupRound, xiTeam, playFriendly, REC_WIN, CUP_REC_WIN, winOdds, recOvr, cupOdds, cupRec, duelRivals, duelRival, duelOffer, playDuel, liveDuelTeam, practiceTeam, startLiveDuel, liveDuelPending, finishLiveDuel, forfeitLiveDuel, onlineSeats, ONLINE_ME, onlineRun, onlineOffer, startOnline, playOnlineRound, leagueSummary, matchShareText };
 });
 
 // ---- ./sim.js ----
@@ -25029,7 +25064,7 @@ __def("./version.js", function () {
 'use strict';
 // version.js - written by tools/stamp-version.mjs; do not edit by hand. The version of the files in game/
 // (update.js compares it with version.json on the server).
-const VERSION = 'f19c0a2a26fa';
+const VERSION = '4d3528441410';
 
 return { VERSION };
 });
@@ -25091,7 +25126,7 @@ const TUTORIAL_STEPS = Object.freeze([
     id: 'bestxi', title: '베스트 VII 자동 편성', en: 'BEST VII', scene: 'bestxi',
     lines: Object.freeze([
       '도감에서 가장 강한 카드로 자동 편성',
-      '입장료와 보상 절반 · 출전 횟수 제한 없음',
+      '입장료와 보상 절반 · 경기장 출전은 하루 10경기',
     ]),
     tip: '선수를 눌러 직접 교체 · 자동 편성으로 복귀 가능',
   }),
@@ -25420,7 +25455,7 @@ const LAB_TOPICS = Object.freeze([
     a: (save) => `얻는 곳: 드래프트 보상, 경기장 상금, 거래소 판매, 새 카드 보너스 · 쓰는 곳: 상점, 경기장 입장료 · 지금 ${num(save && save.coins)} 코인` },
   { id: 'stadium', q: '경기장은 어떻게 나가요?',
     keys: ['경기장', '출전', '입장료', '상금', '리그전'],
-    a: '드래프트 팀은 경기장 1회 출전 · 승리: 상금, 트로피, 승리 팩 · 패배: 입장료와 트로피 손실 · 베스트 VII는 횟수 제한 없음, 입장료와 보상 절반',
+    a: '드래프트 팀은 경기장 1회 출전 · 승리: 상금, 트로피, 승리 팩 · 패배: 입장료와 트로피 손실 · 베스트 VII는 하루 10경기, 입장료와 보상 절반',
     go: { label: '경기장 열기', view: 'stadium', params: { tab: 'stadium' } } },
   { id: 'rec', q: '추천 오버롤이 뭐예요?',
     keys: ['추천오버롤', '추천', '승률', '이길확률'],
@@ -25441,7 +25476,7 @@ const LAB_TOPICS = Object.freeze([
     go: { label: '도감 열기', view: 'album' } },
   { id: 'bestxi', q: '베스트 VII가 뭐예요?',
     keys: ['베스트vii', '베스트7', '베스트세븐', '베스트xi', '베스트11', '베스트일레븐', '베스트', '자동편성'],
-    a: (save) => `가진 카드 중 가장 강한 팀으로 자동 편성 · 선수를 눌러 직접 교체, 자동 편성으로 복귀 가능 · 경기장 출전 횟수 제한 없음, 입장료와 보상 절반 · ${bestLine(save)}`,
+    a: (save) => `가진 카드 중 가장 강한 팀으로 자동 편성 · 선수를 눌러 직접 교체, 자동 편성으로 복귀 가능 · 경기장 출전은 하루 10경기, 입장료와 보상 절반 · ${bestLine(save)}`,
     go: { label: '베스트 VII 열기', view: 'bestxi' } },
   { id: 'tier', q: '카드 등급은 어떻게 나뉘어요?',
     keys: ['등급', '확률', '레어', '희귀'],
@@ -26030,7 +26065,7 @@ const COACH_STEPS = Object.freeze([
   },
   {
     id: 'bestxi', view: 'draft', title: '베스트 VII',
-    text: '지금까지 만든 팀 중 가장 강한 팀이 베스트 VII로 저장 · 경기장 출전 횟수 제한 없음',
+    text: '지금까지 만든 팀 중 가장 강한 팀이 베스트 VII로 저장 · 경기장 출전은 하루 10경기',
     target: ['#dr-bx', '.dr-stats'],
     next: '다음', gone: (app) => !resultUp(app),
   },
@@ -26042,7 +26077,7 @@ const COACH_STEPS = Object.freeze([
   },
   {
     id: 'pickxi', view: 'stadium', params: { tab: 'stadium' }, title: '베스트 VII 고르기',
-    text: '출전할 팀 고르기에서 베스트 VII 선택 · 방금 뽑은 팀은 1회만 출전 · 베스트 VII는 횟수 제한 없음, 입장료와 보상 절반',
+    text: '출전할 팀 고르기에서 베스트 VII 선택 · 방금 뽑은 팀은 1회만 출전 · 베스트 VII는 하루 10경기, 입장료와 보상 절반',
     target: ['.st-team-pick', '.st-team'], dim: true, tag: '여기서 선택',
     done: () => !!q('.st-team.is-bx') || inMatch(),
   },
@@ -35672,7 +35707,9 @@ function leagueHTML(info) {
 }
 
 /** teams = league.entryTeams: the drafted teams that have not played yet, then the 베스트 VII (half rewards). */
-function teamHTML(teams, at, run) {
+function teamHTML(teams, at, run, bxDay = null) {
+  // the 베스트 VII's stadium matches of today (league.bestXIDay): "오늘 3 / 10경기", or no limit
+  const bxDayText = () => (bxDay && Number.isFinite(bxDay.max) ? `오늘 <b class="num">${esc(bxDay.used)}</b> / ${esc(bxDay.max)}경기` : '출전 무제한');
   if (!teams.length) {
     return `<section class="st-team is-empty" aria-label="출전할 팀">
       <div class="st-team-tx"><b>출전할 팀이 없어요</b><span id="st-team-note">드래프트한 팀으로 한 번 출전${run ? ' · 진행 중인 토너먼트는 아래' : ''}</span></div>
@@ -35688,7 +35725,7 @@ function teamHTML(teams, at, run) {
     return `<section class="st-team is-bx" aria-label="출전할 팀">
       <span class="st-team-em" aria-hidden="true">${dtEmblem(44)}</span>
       <div class="st-team-tx"><b>${esc(cur.label)}</b>
-        <span id="st-team-note">경기력 <b class="num">${esc(cur.power)}</b> · 출전 무제한 · <em class="st-half">입장료와 보상은 절반</em>${drafted ? '' : ' · 드래프트 팀은 보상 전부'}</span>
+        <span id="st-team-note">경기력 <b class="num">${esc(cur.power)}</b> · ${bxDayText()} · <em class="st-half">입장료와 보상은 절반</em>${drafted ? '' : ' · 드래프트 팀은 보상 전부'}</span>
       </div>${pick}${drafted ? '' : `<button type="button" id="st-draft" class="btn btn-ghost btn-sm" data-act="draft">${ic('play', 16)}<span>드래프트하러 가기</span></button>`}
     </section>`;
   }
@@ -36125,7 +36162,7 @@ class Screen {
     this.root.innerHTML = `<div class="wrap st">
       <header class="view-head"><button type="button" data-act="home" aria-label="로비로">${ic('back', 22)}</button><h1>경기장 리그</h1><span class="en" aria-hidden="true">LEAGUE</span></header>
       ${leagueHTML(info)}
-      ${teamHTML(teams, this.at, run)}
+      ${teamHTML(teams, this.at, run, G.bestXIDay(save, app.now()))}
       <div class="seg st-tabs" role="tablist" aria-label="경기 종류">${TABS.map((t) => `<button type="button" role="tab" id="st-tab-${t.id}" data-act="tab" data-tab="${t.id}" aria-selected="${t.id === this.tab}">${esc(t.name)}${t.id === 'special' ? `<small>${esc(sp.left)}</small>` : ''}${t.id === 'cup' && run ? '<small>진행 중</small>' : ''}${t.id === 'online' && onRun ? '<small>진행 중</small>' : ''}</button>`).join('')}</div>
       <div class="st-body" role="tabpanel" aria-labelledby="st-tab-${this.tab}">${body}</div>
     </div>`;
