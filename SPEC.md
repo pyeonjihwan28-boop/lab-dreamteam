@@ -2844,3 +2844,13 @@ MOM 티켓 1,500 in its DEC-0014 section).
   usual reveal opens. Nothing plays with reduced motion or 빠른 공개. 학년 comes from `PLAYER_YEARS` (name -> year),
   which is empty until the owner gives the list; a player not in it has no 학년 clue. The scene is the page's own
   drawing (CSS in base.css, `.wo-*`); it copies no other game's pictures. 스카우트 and 카드 선택권 keep their reveal.
+
+- **따라오는 상대 (2026-12-21, the user's "어느순간부터 레전드 리그까지 가는게 너무 쉬워지는 문제").** A 베스트 VII with 강화
+  stars stood far above every listed strength and won every match. From the 에이스 리그 up the opponent of a stadium,
+  a special and a tournament round is never more than `league.RIVAL_GAP[league]` (에이스 4, 스타 2, 레전드 1) below
+  the 경기력 of the team that comes (`oppFor`, `cupOppFor`; in a tournament the 8강 and 4강 stay 2 and 1 further
+  below). A team at or under the listed strength meets the listed one as before, so drafted teams feel no change.
+  By the measured curves the best a team can do is about 72 % wins at an 에이스 stadium, 44 % (8 % losses) at a 스타
+  one and 31 % (16 % losses) at a 레전드 one. The stadium card shows the raised 상대 전력 with "내 팀에 맞춰 상승"; 예상
+  승률 uses it; 추천 오버롤 there is the listed strength + the gap (the 경기력 that gets the best odds). League
+  thresholds, fees and prizes are unchanged; 온라인 대전, 온라인 토너먼트 and 친선 경기 are unchanged.

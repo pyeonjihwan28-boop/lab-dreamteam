@@ -135,6 +135,13 @@ function recHTML(def, power) {
   const mine = odds ? `<div class="st-odds${odds.win >= G.REC_WIN ? ' is-ok' : odds.win >= 40 ? ' is-mid' : ' is-low'}"><dt>내 팀 예상 승률</dt><dd><b class="num">${esc(odds.win)}%</b><small>무 ${esc(odds.draw)}% · 패 ${esc(odds.loss)}%</small></dd></div>` : '';
   return `<div class="st-rec${cls}"><dt>추천 오버롤</dt><dd><b class="num">${esc(rec)}</b> 이상</dd></div>${mine}`;
 }
+/** 상대 전력: the listed strength, or the higher one a strong team meets (league.oppFor), marked as raised. */
+function oppHTML(def, power) {
+  const has = !(power === null || power === undefined);
+  const opp = has ? G.oppFor(def, power) : def.opp;
+  const up = opp > def.opp;
+  return `<div class="st-opp${up ? ' is-up' : ''}"><dt>상대 전력</dt><dd><b class="num">${esc(opp)}</b>${up ? '<small>내 팀에 맞춰 상승</small>' : ''}</dd></div>`;
+}
 /** The 출전 button of a stadium / special, or why it cannot be pressed. */
 function goHTML(s, hasTeam) {
   if (!s.open) return `<p class="st-lock">${ic('lock', 18)}<span>${esc(s.lockText)}</span></p>`;
@@ -154,7 +161,7 @@ function stadiumCardHTML(s, hasTeam, half = false, power = null) {
       <dl class="st-kv">
         <div><dt>상금</dt><dd>${prizeLine(s, half)}</dd></div>
         <div><dt>입장료</dt><dd>${coinHTML(s.baseFee)}</dd></div>
-        <div><dt>상대 전력</dt><dd><b class="num">${esc(s.opp)}</b></dd></div>
+        ${oppHTML(s, power)}
         ${recHTML(s, power)}
       </dl>
       ${goHTML(s, hasTeam)}
@@ -174,7 +181,7 @@ function specialHTML(sp, hasTeam, half = false, power = null) {
       <dl class="st-kv">
         <div><dt>상금</dt><dd>${prizeLine(sp, half)}</dd></div>
         <div><dt>입장료</dt><dd>${coinHTML(sp.baseFee)}</dd></div>
-        <div><dt>상대 전력</dt><dd><b class="num">${esc(sp.opp)}</b></dd></div>
+        ${oppHTML(sp, power)}
         ${recHTML(sp, power)}
       </dl>
       ${goHTML(sp, hasTeam)}

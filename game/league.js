@@ -370,12 +370,37 @@ export function playStadium(save, at, id, rng = Math.random, now) {
   return settleStadium(save, { def, kind, at: t.at, formation: t.formation, ids: t.ids, half, fee, feePaid: false, result, match: publicMatch(c.m), mine: c.mine, opp: c.opp }, now);
 }
 
+/**
+ * 따라오는 상대 (2026-12-21, the user's "어느순간부터 레전드 리그까지 가는게 너무 쉬워지는 문제"): a 베스트 VII with 강화
+ * stars stood far above every listed strength, won every match and walked up to the 레전드 리그. From the 에이스 리그
+ * up, the opponent of a stadium, a special or a tournament round is therefore never more than RIVAL_GAP[league]
+ * below the 경기력 of the team that comes: a team far above the listed strength meets a stronger side, and a team
+ * at or under it meets the listed one as before. In a tournament the 8강 and 4강 stay 2 and 1 further below.
+ */
+export const RIVAL_GAP = Object.freeze({ 3: 4, 4: 2, 5: 1 });
+/** The strength of the opponent a team of 경기력 `power` meets at a stadium / special (def.opp without a league or a team). */
+export function oppFor(def, power) {
+  const base = Number(def && def.opp) || 0;
+  const gap = def ? RIVAL_GAP[def.lv] : undefined;
+  const p = Math.round(Number(power) || 0);
+  return gap === undefined || p <= 0 ? base : Math.max(base, p - gap);
+}
+/** The three strengths a team of 경기력 `power` meets in a tournament. */
+export function cupOppFor(def, power) {
+  const list = def && Array.isArray(def.opp) ? def.opp.map((o) => Number(o) || 0) : [];
+  const gap = def ? RIVAL_GAP[def.lv] : undefined;
+  const p = Math.round(Number(power) || 0);
+  if (gap === undefined || p <= 0) return list;
+  return list.map((o, k) => Math.max(o, p - gap - (list.length - 1 - k)));
+}
+
 /** The two teams and the match of a stadium / special for a seed: always the same for the same save, team and seed. */
 function stadiumCtx(save, def, formation, ids, seed) {
   const twist = def.twist || '';
   const r = mulberry32(seed);
-  const opp = opponent(r, def.opp, twist);
   const mine = teamPower(save, formation, ids, twist);
+  const shown = twist ? teamPower(save, formation, ids).power : mine.power;
+  const opp = opponent(r, oppFor(def, shown), twist);
   const m = simulateMatch(mine.team, opp.team, Math.floor(r() * 4294967296) >>> 0, { ko: twist === 'nodraw' });
   return { r, opp, mine, m };
 }
@@ -850,8 +875,8 @@ export function playCupRound(save, rng = Math.random, now) {
 /** The two teams and the match of the run's next round for a seed (c.r = the stream the prize is drawn from). */
 function cupCtx(save, run, seed) {
   const r = mulberry32(seed);
-  const opp = opponent(r, run.def.opp[run.won], '');
   const mine = teamPower(save, run.formation, run.ids);
+  const opp = opponent(r, cupOppFor(run.def, mine.power)[run.won], '');
   const m = simulateMatch(mine.team, opp.team, Math.floor(r() * 4294967296) >>> 0, { ko: true });
   return { r, opp, mine, m };
 }
@@ -998,17 +1023,20 @@ function oddsOf(kind, margin) {
 const recDef = (def) => (isObj(def) ? { opp: Number(def.opp) || 0, twist: def.twist || '' } : { opp: Number(def) || 0, twist: '' });
 export function winOdds(def, power) {
   const d = recDef(def);
-  return oddsOf(curveKind(d.twist), (Number(power) || 0) - d.opp);
+  return oddsOf(curveKind(d.twist), (Number(power) || 0) - (isObj(def) ? oppFor(def, power) : d.opp));
 }
 export function recOvr(def) {
   const d = recDef(def);
   const c = (WIN_CURVES[curveKind(d.twist)] || WIN_CURVES.plain).win;
   let m = c.findIndex((w) => w >= REC_WIN);
   if (m < 0) m = c.length - 1;
-  return Math.round(d.opp) + WIN_CURVE_FROM + m;
+  const rec = Math.round(d.opp) + WIN_CURVE_FROM + m;
+  // where the opponent keeps up (oppFor), no team gets further ahead than the gap: the 경기력 that reaches it
+  const gap = isObj(def) ? RIVAL_GAP[def.lv] : undefined;
+  return gap === undefined ? rec : Math.min(rec, Math.round(d.opp) + gap);
 }
 export function cupOdds(def, power) {
-  const opp = isObj(def) && Array.isArray(def.opp) ? def.opp : [];
+  const opp = cupOppFor(isObj(def) ? def : null, power);
   let p = 1;
   for (const o of opp) p *= curveAt(WIN_CURVES.ko.win, (Number(power) || 0) - (Number(o) || 0)) / 100;
   return Math.round(p * 100);
@@ -1016,8 +1044,12 @@ export function cupOdds(def, power) {
 export function cupRec(def) {
   const opp = isObj(def) && Array.isArray(def.opp) && def.opp.length ? def.opp.map((o) => Number(o) || 0) : [0];
   const top = Math.round(Math.max(...opp));
-  for (let p = top + WIN_CURVE_FROM; p <= top + 13; p++) if (cupOdds({ opp }, p) >= CUP_REC_WIN) return p;
-  return top + 13;
+  let rec = top + 13;
+  for (let p = top + WIN_CURVE_FROM; p <= top + 13; p++) if (cupOdds({ opp }, p) >= CUP_REC_WIN) { rec = p; break; }
+  // where the opponents keep up (cupOppFor), the 경기력 that is as far ahead of every round as a team can get
+  const gap = isObj(def) ? RIVAL_GAP[def.lv] : undefined;
+  if (gap === undefined) return rec;
+  return Math.min(rec, Math.round(Math.max(...opp.map((o, k) => o + gap + (opp.length - 1 - k)))));
 }
 
 /** How many of the nearest accounts (by 경기력) an 온라인 대전 picks its rival from. */

@@ -6017,6 +6017,9 @@ small.st-half { margin-left: 6px; padding: 1px 7px; border: 1px solid currentCol
 .st-rv:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
 .st-rv.is-any { border-style: dashed; }
 
+/* 상대 전력 raised to keep up with a strong team (league.oppFor) */
+.st-opp.is-up dd small { display: block; margin-top: 2px; color: var(--gold); font-size: 13px; font-weight: 700; }
+
 
 /* ---- lobby.css ---- */
 /* lobby.css - the main screen as a game lobby (lobby.js; SPEC 4.6b). Classes are prefixed lob-.
@@ -18062,12 +18065,37 @@ function playStadium(save, at, id, rng = Math.random, now) {
   return settleStadium(save, { def, kind, at: t.at, formation: t.formation, ids: t.ids, half, fee, feePaid: false, result, match: publicMatch(c.m), mine: c.mine, opp: c.opp }, now);
 }
 
+/**
+ * 따라오는 상대 (2026-12-21, the user's "어느순간부터 레전드 리그까지 가는게 너무 쉬워지는 문제"): a 베스트 VII with 강화
+ * stars stood far above every listed strength, won every match and walked up to the 레전드 리그. From the 에이스 리그
+ * up, the opponent of a stadium, a special or a tournament round is therefore never more than RIVAL_GAP[league]
+ * below the 경기력 of the team that comes: a team far above the listed strength meets a stronger side, and a team
+ * at or under it meets the listed one as before. In a tournament the 8강 and 4강 stay 2 and 1 further below.
+ */
+const RIVAL_GAP = Object.freeze({ 3: 4, 4: 2, 5: 1 });
+/** The strength of the opponent a team of 경기력 `power` meets at a stadium / special (def.opp without a league or a team). */
+function oppFor(def, power) {
+  const base = Number(def && def.opp) || 0;
+  const gap = def ? RIVAL_GAP[def.lv] : undefined;
+  const p = Math.round(Number(power) || 0);
+  return gap === undefined || p <= 0 ? base : Math.max(base, p - gap);
+}
+/** The three strengths a team of 경기력 `power` meets in a tournament. */
+function cupOppFor(def, power) {
+  const list = def && Array.isArray(def.opp) ? def.opp.map((o) => Number(o) || 0) : [];
+  const gap = def ? RIVAL_GAP[def.lv] : undefined;
+  const p = Math.round(Number(power) || 0);
+  if (gap === undefined || p <= 0) return list;
+  return list.map((o, k) => Math.max(o, p - gap - (list.length - 1 - k)));
+}
+
 /** The two teams and the match of a stadium / special for a seed: always the same for the same save, team and seed. */
 function stadiumCtx(save, def, formation, ids, seed) {
   const twist = def.twist || '';
   const r = mulberry32(seed);
-  const opp = opponent(r, def.opp, twist);
   const mine = teamPower(save, formation, ids, twist);
+  const shown = twist ? teamPower(save, formation, ids).power : mine.power;
+  const opp = opponent(r, oppFor(def, shown), twist);
   const m = simulateMatch(mine.team, opp.team, Math.floor(r() * 4294967296) >>> 0, { ko: twist === 'nodraw' });
   return { r, opp, mine, m };
 }
@@ -18542,8 +18570,8 @@ function playCupRound(save, rng = Math.random, now) {
 /** The two teams and the match of the run's next round for a seed (c.r = the stream the prize is drawn from). */
 function cupCtx(save, run, seed) {
   const r = mulberry32(seed);
-  const opp = opponent(r, run.def.opp[run.won], '');
   const mine = teamPower(save, run.formation, run.ids);
+  const opp = opponent(r, cupOppFor(run.def, mine.power)[run.won], '');
   const m = simulateMatch(mine.team, opp.team, Math.floor(r() * 4294967296) >>> 0, { ko: true });
   return { r, opp, mine, m };
 }
@@ -18690,17 +18718,20 @@ function oddsOf(kind, margin) {
 const recDef = (def) => (isObj(def) ? { opp: Number(def.opp) || 0, twist: def.twist || '' } : { opp: Number(def) || 0, twist: '' });
 function winOdds(def, power) {
   const d = recDef(def);
-  return oddsOf(curveKind(d.twist), (Number(power) || 0) - d.opp);
+  return oddsOf(curveKind(d.twist), (Number(power) || 0) - (isObj(def) ? oppFor(def, power) : d.opp));
 }
 function recOvr(def) {
   const d = recDef(def);
   const c = (WIN_CURVES[curveKind(d.twist)] || WIN_CURVES.plain).win;
   let m = c.findIndex((w) => w >= REC_WIN);
   if (m < 0) m = c.length - 1;
-  return Math.round(d.opp) + WIN_CURVE_FROM + m;
+  const rec = Math.round(d.opp) + WIN_CURVE_FROM + m;
+  // where the opponent keeps up (oppFor), no team gets further ahead than the gap: the 경기력 that reaches it
+  const gap = isObj(def) ? RIVAL_GAP[def.lv] : undefined;
+  return gap === undefined ? rec : Math.min(rec, Math.round(d.opp) + gap);
 }
 function cupOdds(def, power) {
-  const opp = isObj(def) && Array.isArray(def.opp) ? def.opp : [];
+  const opp = cupOppFor(isObj(def) ? def : null, power);
   let p = 1;
   for (const o of opp) p *= curveAt(WIN_CURVES.ko.win, (Number(power) || 0) - (Number(o) || 0)) / 100;
   return Math.round(p * 100);
@@ -18708,8 +18739,12 @@ function cupOdds(def, power) {
 function cupRec(def) {
   const opp = isObj(def) && Array.isArray(def.opp) && def.opp.length ? def.opp.map((o) => Number(o) || 0) : [0];
   const top = Math.round(Math.max(...opp));
-  for (let p = top + WIN_CURVE_FROM; p <= top + 13; p++) if (cupOdds({ opp }, p) >= CUP_REC_WIN) return p;
-  return top + 13;
+  let rec = top + 13;
+  for (let p = top + WIN_CURVE_FROM; p <= top + 13; p++) if (cupOdds({ opp }, p) >= CUP_REC_WIN) { rec = p; break; }
+  // where the opponents keep up (cupOppFor), the 경기력 that is as far ahead of every round as a team can get
+  const gap = isObj(def) ? RIVAL_GAP[def.lv] : undefined;
+  if (gap === undefined) return rec;
+  return Math.min(rec, Math.round(Math.max(...opp.map((o, k) => o + gap + (opp.length - 1 - k)))));
 }
 
 /** How many of the nearest accounts (by 경기력) an 온라인 대전 picks its rival from. */
@@ -19171,7 +19206,7 @@ function matchShareText(res) {
   }
 }
 
-return { relegationLine, leagueInfo, finishedTeams, BESTXI_AT, halfPrize, bestXITeam, entryTeams, openTeam, openTeamCount, teamPower, currentSpecial, countdownText, feeOf, stadiumList, specialNow, playStadium, trialMatch, PK_ROUNDS, PK_MAX, shootout, pendingMatch, shootoutKick, autoShootout, packWaitText, addWinPack, packSlots, openWinPack, cupOffers, cupRun, cupList, refreshCup, startCup, playCupRound, xiTeam, playFriendly, REC_WIN, CUP_REC_WIN, winOdds, recOvr, cupOdds, cupRec, duelRivals, duelRival, duelOffer, playDuel, liveDuelTeam, practiceTeam, startLiveDuel, liveDuelPending, finishLiveDuel, forfeitLiveDuel, onlineSeats, ONLINE_ME, onlineRun, onlineOffer, startOnline, playOnlineRound, leagueSummary, matchShareText };
+return { relegationLine, leagueInfo, finishedTeams, BESTXI_AT, halfPrize, bestXITeam, entryTeams, openTeam, openTeamCount, teamPower, currentSpecial, countdownText, feeOf, stadiumList, specialNow, playStadium, RIVAL_GAP, oppFor, cupOppFor, trialMatch, PK_ROUNDS, PK_MAX, shootout, pendingMatch, shootoutKick, autoShootout, packWaitText, addWinPack, packSlots, openWinPack, cupOffers, cupRun, cupList, refreshCup, startCup, playCupRound, xiTeam, playFriendly, REC_WIN, CUP_REC_WIN, winOdds, recOvr, cupOdds, cupRec, duelRivals, duelRival, duelOffer, playDuel, liveDuelTeam, practiceTeam, startLiveDuel, liveDuelPending, finishLiveDuel, forfeitLiveDuel, onlineSeats, ONLINE_ME, onlineRun, onlineOffer, startOnline, playOnlineRound, leagueSummary, matchShareText };
 });
 
 // ---- ./sim.js ----
@@ -24698,7 +24733,7 @@ __def("./version.js", function () {
 'use strict';
 // version.js - written by tools/stamp-version.mjs; do not edit by hand. The version of the files in game/
 // (update.js compares it with version.json on the server).
-const VERSION = 'c0c2ac9a3cb8';
+const VERSION = '4aef2b1ba618';
 
 return { VERSION };
 });
@@ -35268,6 +35303,13 @@ function recHTML(def, power) {
   const mine = odds ? `<div class="st-odds${odds.win >= G.REC_WIN ? ' is-ok' : odds.win >= 40 ? ' is-mid' : ' is-low'}"><dt>내 팀 예상 승률</dt><dd><b class="num">${esc(odds.win)}%</b><small>무 ${esc(odds.draw)}% · 패 ${esc(odds.loss)}%</small></dd></div>` : '';
   return `<div class="st-rec${cls}"><dt>추천 오버롤</dt><dd><b class="num">${esc(rec)}</b> 이상</dd></div>${mine}`;
 }
+/** 상대 전력: the listed strength, or the higher one a strong team meets (league.oppFor), marked as raised. */
+function oppHTML(def, power) {
+  const has = !(power === null || power === undefined);
+  const opp = has ? G.oppFor(def, power) : def.opp;
+  const up = opp > def.opp;
+  return `<div class="st-opp${up ? ' is-up' : ''}"><dt>상대 전력</dt><dd><b class="num">${esc(opp)}</b>${up ? '<small>내 팀에 맞춰 상승</small>' : ''}</dd></div>`;
+}
 /** The 출전 button of a stadium / special, or why it cannot be pressed. */
 function goHTML(s, hasTeam) {
   if (!s.open) return `<p class="st-lock">${ic('lock', 18)}<span>${esc(s.lockText)}</span></p>`;
@@ -35287,7 +35329,7 @@ function stadiumCardHTML(s, hasTeam, half = false, power = null) {
       <dl class="st-kv">
         <div><dt>상금</dt><dd>${prizeLine(s, half)}</dd></div>
         <div><dt>입장료</dt><dd>${coinHTML(s.baseFee)}</dd></div>
-        <div><dt>상대 전력</dt><dd><b class="num">${esc(s.opp)}</b></dd></div>
+        ${oppHTML(s, power)}
         ${recHTML(s, power)}
       </dl>
       ${goHTML(s, hasTeam)}
@@ -35307,7 +35349,7 @@ function specialHTML(sp, hasTeam, half = false, power = null) {
       <dl class="st-kv">
         <div><dt>상금</dt><dd>${prizeLine(sp, half)}</dd></div>
         <div><dt>입장료</dt><dd>${coinHTML(sp.baseFee)}</dd></div>
-        <div><dt>상대 전력</dt><dd><b class="num">${esc(sp.opp)}</b></dd></div>
+        ${oppHTML(sp, power)}
         ${recHTML(sp, power)}
       </dl>
       ${goHTML(sp, hasTeam)}
