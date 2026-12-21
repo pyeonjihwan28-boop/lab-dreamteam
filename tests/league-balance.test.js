@@ -50,8 +50,21 @@ test('amounts ten times the first tables: league lines, fees, prizes, 트로피 
 test('"단 기존 플레이어의 트로피는 그대로 유지": a save keeps its 트로피 number; a new player can pay the first stadium', () => {
   const s = L.newSave();
   s.league.tr = 300000; s.league.lv = 5; s.league.peak = 5;
+  delete s.league.rb;   // a save from before the lines moved has no mark
   const m = L.migrate(JSON.parse(JSON.stringify(s)));
   assert.equal(m.league.tr, 300000);
+  // ... and takes the league its 트로피 reach by the new lines, once ("트로피 60만이면 레전드 리그는 아닌데")
+  assert.deepEqual([m.league.lv, m.league.peak, m.league.rb], [3, 5, 10], '300,000 is the 에이스 리그 now; the peak stays');
+  const at = (tr, lv, shield = 0) => { const x = L.newSave(); x.league.tr = tr; x.league.lv = lv; x.league.peak = lv; x.league.shield = shield; delete x.league.rb; return L.migrate(JSON.parse(JSON.stringify(x))).league; };
+  assert.deepEqual([at(600000, 5).lv, at(599999, 5).lv, at(2500000, 5).lv, at(0, 5).lv, at(9999, 2).lv, at(10000, 2).lv], [4, 3, 5, 1, 1, 2]);
+  assert.equal(at(600000, 5, 3).shield, 0, 'no promotion protection is left on a league that was taken down');
+  assert.equal(at(50000, 1).lv, 1, 'nobody is moved up by it');
+  // once: a league ranked by these lines is left alone afterwards (a protected player under the line stays)
+  const kept = L.newSave(); kept.league.tr = 100; kept.league.lv = 2; kept.league.peak = 2; kept.league.shield = 2;
+  const again = L.migrate(JSON.parse(JSON.stringify(kept))).league;
+  assert.deepEqual([again.lv, again.shield, again.rb], [2, 2, 10]);
+  assert.deepEqual(L.migrate(JSON.parse(JSON.stringify(m))).league, m.league, 'idempotent');
+  assert.equal(L.newSave().league.rb, 10);
   assert.ok(L.START_COINS >= T.STADIUMS[0].fee, 'the starting coins pay the first fee');
   const list = G.stadiumList(L.newSave());
   assert.equal(list[0].open, true);

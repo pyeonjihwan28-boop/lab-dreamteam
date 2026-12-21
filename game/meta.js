@@ -787,27 +787,35 @@ function cardDetailHTML(app, id, o = {}) {
 function enhMatsHTML(app, c, mats, open) {
   const db = app.db;
   const max = num(logic.ENH_MAT_MAX, 5);
-  const each = Math.round(num(logic.ENH_MAT_RATE, 0.04) * 100);
+  const cap = num(logic.ENH_MAT_BONUS_MAX, 20);
+  let nowOvr = c.ovr;
+  try { nowOvr = num(logic.enhancedOvr(app.save, c.id), c.ovr); } catch (err) { nowOvr = c.ovr; }
+  let filled = 0;
+  try { filled = num(logic.enhMatBonus(app.save, c.id, mats)); } catch (err) { filled = 0; }
+  const ptsOf = (m) => { try { return num(logic.enhMatPoints(nowOvr, m.ovr)); } catch (err) { return 0; } };
   let list = [];
   try { list = logic.enhMaterialList(app.save, c.id, mats) || []; } catch (err) { console.error(err); list = []; }
   const inHTML = Array.from({ length: max }, (_, i) => {
     const m = db.byId[mats[i]];
-    if (!m) return '<li class="mt-mat-slot is-empty" aria-hidden="true"></li>';
-    return `<li class="mt-mat-slot"><button type="button" data-act="mat-out" data-i="${i}" aria-label="${esc(`${m.name} ${m.label} 빼기`)}"><b>${esc(m.name)}</b><span>${esc(m.label)} · ${m.ovr}</span><i aria-hidden="true">×</i></button></li>`;
+    if (!m) return '<li class="mt-mat-slot is-empty" aria-hidden="true"><i>+</i></li>';
+    return `<li class="mt-mat-slot"><button type="button" data-act="mat-out" data-i="${i}" aria-label="${esc(`${m.name} ${m.label} 빼기`)}"><b>${esc(m.name)}</b><span>OVR ${m.ovr} · <em>+${ptsOf(m)}%</em></span><i aria-hidden="true">×</i></button></li>`;
   }).join('');
   const full = mats.length >= max;
+  let min = 0;
+  try { min = num(logic.enhMatMinOvr(app.save, c.id)); } catch (err) { min = 0; }
   const pick = full ? '' : !list.length
-    ? `<p class="mt-mat-none">${mats.length ? '더 넣을 카드 없음' : '재료로 쓸 남는 카드 없음'}</p>`
+    ? `<p class="mt-mat-none">${mats.length ? '더 넣을 카드 없음' : `OVR ${min} 이상인 남는 카드 없음`}</p>`
     : `<details class="mt-mat-pick" id="enh-mat-pick"${open ? ' open' : ''}><summary>재료 넣기</summary>
         <ul class="mt-mat-list">${list.map((x) => {
     const m = db.byId[x.id];
-    return m ? `<li><button type="button" data-act="mat-in" data-id="${esc(m.id)}"><span class="mt-mat-t is-${esc(m.tier)}" aria-hidden="true"></span><b>${esc(m.name)}</b><span>${esc(m.label)} · OVR ${m.ovr}</span><em>남는 사본 ${fmt(x.left)}장</em></button></li>` : '';
+    return m ? `<li><button type="button" data-act="mat-in" data-id="${esc(m.id)}"><span class="mt-mat-t is-${esc(m.tier)}" aria-hidden="true"></span><b>${esc(m.name)}</b><span>${esc(m.label)} · OVR ${m.ovr}</span><strong class="mt-mat-pts">+${num(x.points)}%</strong><em>남는 사본 ${fmt(x.left)}장</em></button></li>` : '';
   }).join('')}</ul></details>`;
   return `<div class="mt-mat" id="enh-mat">
-      <p class="mt-mat-head"><b>강화 재료</b><span>${mats.length} / ${max} · 한 장에 성공률 +${each}%</span></p>
+      <p class="mt-mat-head"><b>강화 재료</b><span>${mats.length} / ${max} · 게이지 <b class="mt-mat-fill">+${filled}%</b> / ${cap}%</span></p>
+      <span class="mt-meter mt-mat-meter" role="img" aria-label="${esc(`재료 게이지 ${filled}%, 최대 ${cap}%`)}"><i style="width:${clamp(Math.round((filled / Math.max(1, cap)) * 100), 0, 100)}%"></i></span>
       <ul class="mt-mat-in">${inHTML}</ul>
       ${pick}
-      <p class="mt-mat-note">재료는 성공해도 실패해도 사라짐 · 카드의 마지막 한 장은 남음</p>
+      <p class="mt-mat-note">OVR <b>${min}</b> 이상인 카드만 · 한 장이 (재료 OVR − 이 선수 OVR ${nowOvr}) + 5% · 성공해도 실패해도 사라짐</p>
     </div>`;
 }
 
@@ -836,7 +844,7 @@ function enhPanelHTML(app, c, o = {}) {
     // 강화 재료 (2026-12-21): up to five other cards, each +4 points; chosen in the panel under the cost
     const mats = (Array.isArray(o.mats) ? o.mats : []).filter((id) => app.db.byId[id]);
     let rate = base;
-    try { rate = Math.round(logic.enhRateWith(lv, mats.length) * 100); } catch (err) { rate = base; }
+    try { rate = Math.round(logic.enhRateWith(lv, logic.enhMatBonus(app.save, c.id, mats)) * 100); } catch (err) { rate = base; }
     const matHTML = base >= 100 ? '' : enhMatsHTML(app, c, mats, !!o.matOpen);
     const lack = (bad) => (bad ? ' class="is-lack"' : '');
     body = `<p class="mt-enh-next">다음 <b>★${lv + 1}</b> · OVR <b>${num(info.nextOvr)}</b> <em>+${num(info.gain)}</em></p>

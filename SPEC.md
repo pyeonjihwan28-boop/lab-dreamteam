@@ -2884,3 +2884,23 @@ MOM 티켓 1,500 in its DEC-0014 section).
   amounts and strengths written earlier in this file. tests/league.test.js and the page play-through keep the first
   tables through `globalThis.__LAB_LEAGUE_LEGACY__` (their fixtures are pairings and amounts of those tables);
   tests/league-balance.test.js checks the tables the game plays with.
+
+- **강화 재료: OVR rule and green places (2026-12-21).** "강화 재료는 강화 하려는 선수의 현재 OVR-5보단 같거나 커야지 사용
+  가능": a material's card OVR must be at least the OVR the card has now, stars included, minus `logic.ENH_MAT_GAP`
+  (5) (`enhMatMinOvr`); weaker cards are not listed and `enhance` refuses them. The panel's note names that OVR. A
+  card with many stars therefore has few or no materials (a 레전드 at ★2 stands above every plain card + 5).
+  "강화칸 초록색으로 표시(거의 안보임)": the five places have a green dashed border, a faint green fill and a "+" when
+  empty, and a solid green border and fill when a card is in.
+
+- **강화 재료: the gauge by OVR (2026-12-21).** "강화 게이지는 (각각의 강화재료 OVR-강화하려는 선수의 현재 OVR)+5만큼 강화재료
+  별로 게이지 채워지게", "5를 뺀값보다 크게(같게 X)": each material fills `enhMatPoints(ovrNow, matOvr)` = (its
+  card OVR − the OVR the card has now, stars included) + 5 points of success chance (same OVR 5, a stronger card
+  more); only a card that fills at least 1 may go in (OVR above now − 5). The gauge of up to five materials is
+  `enhMatBonus`, `ENH_MAT_BONUS_MAX` (20) at most; `enhRateWith(level, points)`. This replaces the flat 4 points a
+  card. The panel shows the gauge ("게이지 +n% / 20%" and a meter), "+n%" on each listed card and each filled place.
+- **자동 판매 stands out (2026-12-21, "요것도 강조").** The button is gold with a soft ring until it is armed (red, as before).
+- **League ranked again once (2026-12-21, "트로피 60만이면 레전드 리그는 아닌데 레전드 리그로 표시되는 문제").** A save
+  from before the lines moved kept its league. `normalizeLeague` now marks a league with `rb` = the AMOUNT_SCALE it was
+  ranked by; a league without the mark takes, once, the league its 트로피 reach by the new lines if that is lower
+  (promotion protection ends, the peak stays, nobody is moved up). An account's league on the 순위표 follows when
+  that account next opens the game.

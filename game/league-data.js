@@ -176,6 +176,9 @@ export function newLeague() {
     pk: null,         // the 승부차기 that waits for the player (league.js), or null
     on: null,         // the 온라인 토너먼트 in progress (league.js), or null
     dl: null,         // the hand-played 온라인 대전 that has kicked off and is not settled yet: { t, at } (league.js), or null
+    // rb: the AMOUNT_SCALE this league was last ranked by (normalizeLeague). Only where the amounts were scaled,
+    // so a league of the first tables keeps the shape it always had.
+    ...(K > 1 ? { rb: K } : {}),
   };
 }
 
@@ -340,6 +343,14 @@ export function normalizeLeague(raw, teamOk) {
     out.lv = int(get(raw, 'lv'), 1, 1, LEAGUE_MAX);
     out.peak = Math.max(out.lv, int(get(raw, 'peak'), out.lv, 1, LEAGUE_MAX));
     out.shield = int(get(raw, 'shield'), 0, 0, PROMO_SHIELD);
+    // Ranked again, once, when the lines moved (2026-12-21: every line ten times, "단 기존 플레이어의 트로피는 그대로
+    // 유지"; the user's "트로피 60만이면 레전드 리그는 아닌데 레전드 리그로 표시되는 문제"): a save from before keeps its
+    // 트로피 and takes the league they reach by the new lines. The highest league it once reached (peak) stays.
+    if (K > 1 && get(raw, 'rb') !== K) {
+      let fair = 1;
+      for (const lg of LEAGUES) if (out.tr >= lg.min) fair = lg.lv;
+      if (out.lv > fair) { out.lv = fair; out.shield = 0; }
+    }
     const used = get(raw, 'used');
     if (Array.isArray(used)) {
       for (const x of used) {

@@ -773,11 +773,12 @@ export function enhance(save, cardId, rng = Math.random, now, mats = []) { // es
   const list = Array.isArray(mats) ? mats : [];
   if (list.length > ENH_MAT_MAX) return { ok: false, success: false, level: info.level, ovr: info.ovr, reason: ENH_MSG.matMax };
   const undo = [];
+  let points = 0; // the gauge the materials fill: each (its OVR - the card's OVR now) + 5
   for (const id of list) {
     const m = cardOf(id);
     let took = false;
-    if (m && m.id !== c.id && matFree(save, m.id)) {
-      try { undo.push(tradeTake(save, { card: m.id, coins: 0 })); took = true; } catch { took = false; }
+    if (m && m.id !== c.id && enhMatPoints(info.ovr, m.ovr) > 0 && matFree(save, m.id)) {
+      try { undo.push(tradeTake(save, { card: m.id, coins: 0 })); took = true; points += enhMatPoints(info.ovr, m.ovr); } catch { took = false; }
     }
     if (!took) {
       for (const u of undo.reverse()) u();
@@ -789,7 +790,7 @@ export function enhance(save, cardId, rng = Math.random, now, mats = []) { // es
   save.coins -= spent.coins;
   if (!isObj(save.copies)) save.copies = {};
   save.copies[c.id] = info.have.copies - spent.copies; // >= 1: the card stays in the 도감
-  const rate = enhRateWith(from, list.length);
+  const rate = enhRateWith(from, points);
   const success = rand(rng) < rate;
   if (!isObj(save.enh)) save.enh = {};
   if (success) save.enh[c.id] = from + 1;
@@ -804,19 +805,45 @@ export function enhance(save, cardId, rng = Math.random, now, mats = []) { // es
 
 /**
  * 강화 재료 (2026-12-21, the user's "강화할떄 강화 재료 넣어서 강화 확률 올려주는 것도(최대 20% 상승)", "5명"): up to
- * ENH_MAT_MAX other cards go into one attempt, each adds ENH_MAT_RATE to its success chance (five = 20 points, never
- * past 100 %). A material is one spare copy of another 도감 card: the card's last copy always stays, and the copy
+ * ENH_MAT_MAX other cards go into one attempt and fill a gauge that adds to its success chance, ENH_MAT_BONUS_MAX
+ * (20 points) at most, never past 100 %. Each material fills (its OVR - the OVR the card has now, stars included)
+ * + ENH_MAT_GAP points ("강화 게이지는 (각각의 강화재료 OVR-강화하려는 선수의 현재 OVR)+5만큼"), so a card of the same
+ * OVR gives 5 and a stronger one more; only a card that gives at least 1 may go in ("5를 뺀값보다 크게(같게 X)").
+ * A material is one spare copy of another 도감 card: the card's last copy always stays, and the copy
  * must be free to leave by the 거래소's rules (not the last one a 베스트 VII or a running draft needs; a card's
  * stars stay with its last copy). Materials are used up whether the attempt succeeds or fails.
  */
 export const ENH_MAT_MAX = 5;
-export const ENH_MAT_RATE = 0.04;
-/** The success chance of the attempt from `level` stars with `n` materials (0..1). */
-export function enhRateWith(level, n = 0) {
+export const ENH_MAT_BONUS_MAX = 20;
+/** What a material of the card's own OVR fills; the material counts with its card's OVR (what goes in is a plain copy). */
+export const ENH_MAT_GAP = 5;
+/** The points one material fills for a card whose OVR is `ovrNow`: (its OVR - ovrNow) + ENH_MAT_GAP; 0 = may not go in. */
+export function enhMatPoints(ovrNow, matOvr) {
+  const n = Math.round(Number(matOvr) - Number(ovrNow)) + ENH_MAT_GAP;
+  return Number.isFinite(n) && n > 0 ? n : 0;
+}
+/** The lowest OVR a material for this card may have now (above its OVR - 5). */
+export function enhMatMinOvr(save, cardId) {
+  const c = cardOf(cardId);
+  return c ? enhancedOvr(save, c.id) - ENH_MAT_GAP + 1 : 0;
+}
+/** The gauge `mats` (card ids) fill for this card now, in points, ENH_MAT_BONUS_MAX at most. Never throws. */
+export function enhMatBonus(save, cardId, mats = []) {
+  try {
+    const c = cardOf(cardId);
+    if (!c || !Array.isArray(mats)) return 0;
+    const now = enhancedOvr(save, c.id);
+    let pts = 0;
+    for (const id of mats.slice(0, ENH_MAT_MAX)) { const m = cardOf(id); if (m && m.id !== c.id) pts += enhMatPoints(now, m.ovr); }
+    return Math.min(ENH_MAT_BONUS_MAX, pts);
+  } catch { return 0; }
+}
+/** The success chance of the attempt from `level` stars with a gauge of `points` (0..ENH_MAT_BONUS_MAX), as 0..1. */
+export function enhRateWith(level, points = 0) {
   const base = ENH_RATE[level];
   if (!(base >= 0)) return 0;
-  const k = Math.max(0, Math.min(ENH_MAT_MAX, Math.floor(Number(n) || 0)));
-  return Math.min(1, Math.round((base + ENH_MAT_RATE * k) * 100) / 100);
+  const k = Math.max(0, Math.min(ENH_MAT_BONUS_MAX, Math.floor(Number(points) || 0)));
+  return Math.min(1, Math.round((base + k / 100) * 100) / 100);
 }
 /** Whether one copy of the card can go in as a material now (a spare copy that may leave). */
 function matFree(save, id) {
@@ -824,7 +851,8 @@ function matFree(save, id) {
 }
 /**
  * The cards that can still go in as materials for `cardId`, with `chosen` (ids already picked, one per copy) taken
- * into account: [{ id, left }] (left = copies that may still go in, at most ENH_MAT_MAX), weakest first. Never throws.
+ * into account: [{ id, left, points }] (left = copies that may still go in, at most ENH_MAT_MAX; points = what one
+ * fills), weakest first. Never throws.
  */
 export function enhMaterialList(save, cardId, chosen = []) {
   const out = [];
@@ -832,6 +860,7 @@ export function enhMaterialList(save, cardId, chosen = []) {
     const target = cardOf(cardId);
     if (!target || !isObj(save)) return out;
     const sim = JSON.parse(JSON.stringify(save));
+    const now = enhancedOvr(save, target.id);
     const picked = Array.isArray(chosen) ? chosen : [];
     for (const id of picked) {
       if (cardOf(id) && id !== target.id && matFree(sim, id)) tradeTake(sim, { card: id, coins: 0 });
@@ -839,15 +868,15 @@ export function enhMaterialList(save, cardId, chosen = []) {
     const ids = isObj(sim.copies) ? Object.keys(sim.copies) : [];
     for (const id of ids) {
       const m = cardOf(id);
-      if (!m || m.id === target.id) continue;
+      if (!m || m.id === target.id || enhMatPoints(now, m.ovr) <= 0) continue;
       let left = 0;
       const undo = [];
       while (left < ENH_MAT_MAX && matFree(sim, m.id)) { undo.push(tradeTake(sim, { card: m.id, coins: 0 })); left += 1; }
       for (const u of undo.reverse()) u();
-      if (left > 0) out.push({ id: m.id, left, ovr: m.ovr });
+      if (left > 0) out.push({ id: m.id, left, ovr: m.ovr, points: enhMatPoints(now, m.ovr) });
     }
     out.sort((a, b) => (a.ovr - b.ovr) || (a.id < b.id ? -1 : 1));
-    return out.map(({ id, left }) => ({ id, left }));
+    return out.map(({ id, left, points }) => ({ id, left, points }));
   } catch {
     return [];
   }

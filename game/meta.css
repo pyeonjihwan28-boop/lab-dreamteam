@@ -1835,8 +1835,15 @@
 .mt-mat-head b { font: 900 15px/1.3 var(--mt-fb); }
 .mt-mat-head span { color: var(--mt-muted); font: 700 13px/1.3 var(--mt-fb); }
 .mt-mat-in { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; margin: 0; padding: 0; list-style: none; }
-.mt-mat-slot { min-height: 56px; border-radius: 10px; border: 1px dashed var(--mt-sep); }
-.mt-mat-slot:not(.is-empty) { border: 1px solid var(--mt-green); }
+/* the places are green (the user's "강화칸 초록색으로 표시(거의 안보임)", 2026-12-21): an empty one dashed with a +, a filled one solid */
+.mt-mat-slot { display: grid; place-items: center; min-height: 56px; border-radius: 10px; border: 2px dashed var(--mt-green); background: rgba(30, 215, 96, .08); }
+.mt-mat-slot.is-empty i { color: var(--mt-green); font: 900 22px/1 var(--mt-fb); font-style: normal; }
+.mt-mat-slot:not(.is-empty) { display: block; border: 2px solid var(--mt-green); background: rgba(30, 215, 96, .2); }
+.mt-mat-note b { color: var(--mt-green); }
+.mt-mat-meter { display: block; }
+.mt-mat-fill { color: var(--mt-green); }
+.mt-mat-slot button span em { color: var(--mt-green); font-style: normal; font-weight: 900; }
+.mt-mat-pts { color: var(--mt-green); font: 900 14px/1.2 var(--mt-fb); }
 .mt-mat-slot button {
   position: relative; display: grid; align-content: center; gap: 2px; width: 100%; min-height: 56px; padding: 6px 18px 6px 8px;
   border: 0; border-radius: 10px; background: transparent; color: inherit; text-align: left; cursor: pointer;

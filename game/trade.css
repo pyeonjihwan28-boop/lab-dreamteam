@@ -806,3 +806,10 @@ dialog.trd-dlg.is-pick { height: min(760px, calc(100% - 32px)); }
 }
 .trd-lv { display: inline-flex; align-items: center; gap: 8px; }
 .trd-lv > i { font-style: normal; font-weight: 900; color: var(--muted); }
+
+/* 자동 판매 stands out (the user's "요것도 강조", 2026-12-21): gold, heavier, with a soft ring; red when armed as before */
+#trd-auto-go:not(:disabled):not(.btn-danger) {
+  border: 2px solid var(--gold); background: rgba(255, 210, 63, .14); color: var(--gold); font-weight: 900;
+  box-shadow: 0 0 0 4px rgba(255, 210, 63, .14);
+}
+#trd-auto-go:not(:disabled):not(.btn-danger):hover { background: rgba(255, 210, 63, .24); }
