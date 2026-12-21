@@ -140,6 +140,26 @@ export const ONLINE = freeze({ id: 'online', name: '온라인 토너먼트', fee
  * 트로피 (never under 0, and it never relegates). The 베스트 VII wins and loses half.
  */
 export const DUEL = freeze({ id: 'duel', name: '온라인 대전', coins: 100 * K, trophies: 15 * K, lose: 10 * K });
+/**
+ * By the player's league since the balance pass of 2026-12-21 (the user's "전체 게임 밸런스 황금밸런스로 최대한 조정"):
+ * the flat amounts above were a hundredth of what one stadium win pays in the upper leagues, so the two online
+ * modes - the only ones against other players - were not worth a match. Our numbers:
+ * - 온라인 대전: a win pays what the league's last stadium pays (coins and 트로피), a loss costs a quarter of that
+ *   in 트로피 (never under 0, never a relegation, as before), a draw nothing.
+ * - 온라인 토너먼트: the fee is a fifth of that amount; the three rounds pay 1, 2 and 4 times the fee in coins and
+ *   half of that in 트로피.
+ * duelDef(lv) / onlineDef(lv): the amounts of league lv (1..5); lv 0, an unknown league or the first tables of the
+ * rule tests give the flat ones. The 베스트 VII plays for half, as everywhere.
+ */
+const ONLINE_BASE = freeze([5000, 40000, 160000, 500000, 640000]); // the last stadium's prize of leagues 1..5
+const DUEL_LV = LEGACY ? null : freeze(ONLINE_BASE.map((n) => freeze({ ...DUEL, coins: n, trophies: n, lose: n / 4 })));
+const ONLINE_LV = LEGACY ? null : freeze(ONLINE_BASE.map((n) => {
+  const fee = n / 5;
+  return freeze({ ...ONLINE, fee, coins: freeze([fee, fee * 2, fee * 4]), trophies: freeze([fee / 2, fee, fee * 2]) });
+}));
+const lvIndex = (lv) => { const i = Math.trunc(Number(lv)) - 1; return i >= 0 && i < ONLINE_BASE.length ? i : -1; };
+export function duelDef(lv) { const i = lvIndex(lv); return DUEL_LV && i >= 0 ? DUEL_LV[i] : DUEL; }
+export function onlineDef(lv) { const i = lvIndex(lv); return ONLINE_LV && i >= 0 ? ONLINE_LV[i] : ONLINE; }
 /** The other teams of an 온라인 토너먼트. */
 export const ONLINE_SEATS = 7;
 /** A paid 갱신 of a cup's offered prizes costs this share of its fee (one 갱신 a day is free). */
@@ -290,6 +310,9 @@ function normOnline(raw, teamOk) {
     seed: int(get(raw, 'seed'), 0, 0, 0xffffffff), fee: int(get(raw, 'fee'), 0, 0, COUNT_MAX), opps,
   };
   if (get(raw, 'bx') === true) out.bx = true;
+  // the league the run was entered in (its prizes, onlineDef); a run from before 2026-12-21 has none and pays the flat ones
+  const lv = int(get(raw, 'lv'), 0, 0, 99);
+  if (lv > 0) out.lv = lv;
   return out;
 }
 

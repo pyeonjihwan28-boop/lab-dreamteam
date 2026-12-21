@@ -71,6 +71,29 @@ test('"단 기존 플레이어의 트로피는 그대로 유지": a save keeps i
   assert.equal(list[2].open, false);
 });
 
+test('온라인 대전 and 온라인 토너먼트 pay by the league, on the scale of its stadiums', () => {
+  const lastPrize = (lv) => T.STADIUMS.filter((x) => x.lv === lv).reduce((m, x) => Math.max(m, x.coins), 0);
+  for (let lv = 1; lv <= 5; lv++) {
+    const d = T.duelDef(lv);
+    assert.deepEqual([d.coins, d.trophies, d.lose], [lastPrize(lv), lastPrize(lv), lastPrize(lv) / 4], `duel of league ${lv}`);
+    const o = T.onlineDef(lv);
+    assert.equal(o.fee, lastPrize(lv) / 5);
+    assert.deepEqual([...o.coins], [o.fee, o.fee * 2, o.fee * 4]);
+    assert.deepEqual([...o.trophies], [o.fee / 2, o.fee, o.fee * 2]);
+    for (const n of [d.lose, o.fee, ...o.trophies]) assert.ok(Number.isInteger(n) && n > 0);
+  }
+  assert.equal(T.duelDef(0), T.DUEL);
+  assert.equal(T.onlineDef(9), T.ONLINE);
+  const s = L.newSave();
+  assert.deepEqual(G.duelOffer(false, s), { coins: 5000, trophies: 5000, lose: 1250 });
+  assert.deepEqual(G.duelOffer(true, s), { coins: 2500, trophies: 2500, lose: 625 });
+  s.league.lv = 4; s.league.tr = 700000;
+  assert.deepEqual(G.duelOffer(false, s), { coins: 500000, trophies: 500000, lose: 125000 });
+  const off = G.onlineOffer(s, false);
+  assert.equal(off.fee, 100000);
+  assert.deepEqual(off.prizes, [{ coins: 100000, trophies: 50000 }, { coins: 200000, trophies: 100000 }, { coins: 400000, trophies: 200000 }]);
+});
+
 let pass = 0;
 for (const [name, fn] of tests) {
   try { await fn(); pass += 1; } catch (err) { console.error(`FAIL ${name}\n`, err); }

@@ -519,7 +519,7 @@ class Screen {
     const onRun = G.onlineRun(save);
     let body;
     if (this.tab === 'online') {
-      body = `<div class="st-cups st-online">${duelHTML(G.duelOffer(half), hasTeam, half, this.duelLoading, G.practiceTeam(save, this.team().cur ? this.team().cur.at : G.BESTXI_AT).ok)}${onRun ? '' : onlineIntroHTML(G.onlineOffer(save, half), hasTeam, half, this.onLoading)}</div>
+      body = `<div class="st-cups st-online">${duelHTML(G.duelOffer(half, save), hasTeam, half, this.duelLoading, G.practiceTeam(save, this.team().cur ? this.team().cur.at : G.BESTXI_AT).ok)}${onRun ? '' : onlineIntroHTML(G.onlineOffer(save, half), hasTeam, half, this.onLoading)}</div>
         ${onRun ? onlineRunHTML(onRun) : ''}`;
     } else if (this.tab === 'friendly') {
       if (this.fr.state === 'idle') this.loadFriends(false);
@@ -783,7 +783,7 @@ class Screen {
         if (go && this.root.isConnected && !this.dead) this.practice();
         return;
       }
-      const offer = G.duelOffer(!!cur.bestxi);
+      const offer = G.duelOffer(!!cur.bestxi, app.save);
       const ok = await app.confirm({
         title: `${rival.name} 님과 대전할까요?`,
         text: `직접 조작하는 실시간 경기 · 상대가 수락하면 시작. 상대 경기력 ${fmt(rival.power)}, 내 경기력 ${fmt(cur.power)}. 이기면 코인 ${fmt(offer.coins)}과 트로피 ${fmt(offer.trophies)}, 지면 트로피 ${fmt(offer.lose)} 손실. 중간에 나가면 패배. ${cur.bestxi ? '베스트 VII: 보상·트로피 절반' : '이 팀은 한 번만 출전'}`,

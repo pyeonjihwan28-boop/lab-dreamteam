@@ -15428,6 +15428,26 @@ const ONLINE = freeze({ id: 'online', name: '온라인 토너먼트', fee: 100 *
  * 트로피 (never under 0, and it never relegates). The 베스트 VII wins and loses half.
  */
 const DUEL = freeze({ id: 'duel', name: '온라인 대전', coins: 100 * K, trophies: 15 * K, lose: 10 * K });
+/**
+ * By the player's league since the balance pass of 2026-12-21 (the user's "전체 게임 밸런스 황금밸런스로 최대한 조정"):
+ * the flat amounts above were a hundredth of what one stadium win pays in the upper leagues, so the two online
+ * modes - the only ones against other players - were not worth a match. Our numbers:
+ * - 온라인 대전: a win pays what the league's last stadium pays (coins and 트로피), a loss costs a quarter of that
+ *   in 트로피 (never under 0, never a relegation, as before), a draw nothing.
+ * - 온라인 토너먼트: the fee is a fifth of that amount; the three rounds pay 1, 2 and 4 times the fee in coins and
+ *   half of that in 트로피.
+ * duelDef(lv) / onlineDef(lv): the amounts of league lv (1..5); lv 0, an unknown league or the first tables of the
+ * rule tests give the flat ones. The 베스트 VII plays for half, as everywhere.
+ */
+const ONLINE_BASE = freeze([5000, 40000, 160000, 500000, 640000]); // the last stadium's prize of leagues 1..5
+const DUEL_LV = LEGACY ? null : freeze(ONLINE_BASE.map((n) => freeze({ ...DUEL, coins: n, trophies: n, lose: n / 4 })));
+const ONLINE_LV = LEGACY ? null : freeze(ONLINE_BASE.map((n) => {
+  const fee = n / 5;
+  return freeze({ ...ONLINE, fee, coins: freeze([fee, fee * 2, fee * 4]), trophies: freeze([fee / 2, fee, fee * 2]) });
+}));
+const lvIndex = (lv) => { const i = Math.trunc(Number(lv)) - 1; return i >= 0 && i < ONLINE_BASE.length ? i : -1; };
+function duelDef(lv) { const i = lvIndex(lv); return DUEL_LV && i >= 0 ? DUEL_LV[i] : DUEL; }
+function onlineDef(lv) { const i = lvIndex(lv); return ONLINE_LV && i >= 0 ? ONLINE_LV[i] : ONLINE; }
 /** The other teams of an 온라인 토너먼트. */
 const ONLINE_SEATS = 7;
 /** A paid 갱신 of a cup's offered prizes costs this share of its fee (one 갱신 a day is free). */
@@ -15578,6 +15598,9 @@ function normOnline(raw, teamOk) {
     seed: int(get(raw, 'seed'), 0, 0, 0xffffffff), fee: int(get(raw, 'fee'), 0, 0, COUNT_MAX), opps,
   };
   if (get(raw, 'bx') === true) out.bx = true;
+  // the league the run was entered in (its prizes, onlineDef); a run from before 2026-12-21 has none and pays the flat ones
+  const lv = int(get(raw, 'lv'), 0, 0, 99);
+  if (lv > 0) out.lv = lv;
   return out;
 }
 
@@ -15687,7 +15710,7 @@ function normalizeLeague(raw, teamOk) {
   return out;
 }
 
-return { AMOUNT_SCALE, LEAGUES, LEAGUE_MAX, RELEGATION_SHARE, PROMO_SHIELD, WIN_CURVE_FROM, WIN_CURVES, STADIUMS, SPECIALS, SPECIAL_DAYS, CUPS, CUP_ROUNDS, ONLINE, DUEL, ONLINE_SEATS, CUP_REFRESH_SHARE, PACK_SLOTS, PACK_WAIT_MIN, LOG_MAX, USED_MAX, newLeague, normalizeLeague };
+return { AMOUNT_SCALE, LEAGUES, LEAGUE_MAX, RELEGATION_SHARE, PROMO_SHIELD, WIN_CURVE_FROM, WIN_CURVES, STADIUMS, SPECIALS, SPECIAL_DAYS, CUPS, CUP_ROUNDS, ONLINE, DUEL, duelDef, onlineDef, ONLINE_SEATS, CUP_REFRESH_SHARE, PACK_SLOTS, PACK_WAIT_MIN, LOG_MAX, USED_MAX, newLeague, normalizeLeague };
 });
 
 // ---- ./store.js ----
@@ -17940,7 +17963,7 @@ __def("./league.js", function () {
 const { LAB, FORMATIONS, buildDB, hashStr, mulberry32, OVR_MAX } = __req("./data.js");
 const L = __req("./logic.js");
 const { dreamTeam, squadTeam, simulateMatch } = __req("./sim.js");
-const { LEAGUES, LEAGUE_MAX, RELEGATION_SHARE, PROMO_SHIELD, STADIUMS, SPECIALS, SPECIAL_DAYS, CUPS, CUP_ROUNDS, CUP_REFRESH_SHARE, LOG_MAX, USED_MAX, newLeague, PACK_SLOTS, PACK_WAIT_MIN, ONLINE, DUEL, ONLINE_SEATS, WIN_CURVES, WIN_CURVE_FROM } = __req("./league-data.js");
+const { LEAGUES, LEAGUE_MAX, RELEGATION_SHARE, PROMO_SHIELD, STADIUMS, SPECIALS, SPECIAL_DAYS, CUPS, CUP_ROUNDS, CUP_REFRESH_SHARE, LOG_MAX, USED_MAX, newLeague, PACK_SLOTS, PACK_WAIT_MIN, ONLINE, duelDef, onlineDef, DUEL, ONLINE_SEATS, WIN_CURVES, WIN_CURVE_FROM } = __req("./league-data.js");
 
 const DB = buildDB();
 const isObj = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
@@ -19035,8 +19058,10 @@ function duelRival(pool, myPower, rng = Math.random) {
 }
 
 /** What an 온라인 대전 gives the team that plays it: { coins, trophies, lose } (half for the 베스트 VII). */
-function duelOffer(half = false) {
-  return { coins: half ? halfPrize(DUEL.coins) : DUEL.coins, trophies: half ? halfPrize(DUEL.trophies) : DUEL.trophies, lose: half ? halfPrize(DUEL.lose) : DUEL.lose };
+function duelOffer(half = false, save = null) {
+  // by the league of the save (league-data.js duelDef); without a save the flat amounts
+  const d = duelDef(isObj(save) ? leagueInfo(save).lv : 0);
+  return { coins: half ? halfPrize(d.coins) : d.coins, trophies: half ? halfPrize(d.trophies) : d.trophies, lose: half ? halfPrize(d.lose) : d.lose };
 }
 
 /**
@@ -19062,7 +19087,7 @@ function playDuel(save, at, rival, rng = Math.random, now) {
 function settleDuel(save, { t, mine, pm, rival, oppPlayers, oppPower }, now) {
   const g = lg(save);
   const half = !!t.bestxi;
-  const offer = duelOffer(half);
+  const offer = duelOffer(half, save);
   const result = pm.winner === 'DT' ? 'W' : pm.winner === 'OP' ? 'L' : 'D';
   const before = leagueInfo(save);
   let coins = 0, trophies = 0, promoted = 0;
@@ -19113,7 +19138,7 @@ function liveDuelTeam(save, at) {
   if (t.used) return { ok: false, reason: '이 팀은 이미 출전했어요' };
   const mine = teamPower(save, t.formation, t.ids);
   const half = !!t.bestxi;
-  return { ok: true, half, offer: duelOffer(half), team: { at: t.at, formation: t.formation, ids: t.ids.slice(), power: mine.power, stars: mine.stars, players: mine.team.players } };
+  return { ok: true, half, offer: duelOffer(half, save), team: { at: t.at, formation: t.formation, ids: t.ids.slice(), power: mine.power, stars: mine.stars, players: mine.team.players } };
 }
 
 /**
@@ -19264,7 +19289,8 @@ function onlineState(save) {
   const tie = (a, b) => (simulateMatch(teams[a].team, teams[b].team, Math.floor(r() * 4294967296) >>> 0, { ko: true }).winner === 'DT' ? a : b);
   const quarters = [tie(1, 2), tie(3, 4), tie(5, 6)];
   const semi = tie(quarters[1], quarters[2]);
-  const prizes = ONLINE.coins.map((c, i) => ({ coins: bx ? halfPrize(c) : c, trophies: bx ? halfPrize(ONLINE.trophies[i]) : ONLINE.trophies[i] }));
+  const od = onlineDef(on.lv || 0); // the league the run was entered in
+  const prizes = od.coins.map((c, i) => ({ coins: bx ? halfPrize(c) : c, trophies: bx ? halfPrize(od.trophies[i]) : od.trophies[i] }));
   return { on, teams, won, bx, quarters, semi, path: [0, quarters[0], semi], prizes, fee: Math.max(0, Number(on.fee) || 0) };
 }
 
@@ -19294,10 +19320,11 @@ function onlineRun(save) {
 
 /** What entering costs and gives: { fee, prizes: [{ coins, trophies }], canPay } for the chosen team (half = the 베스트 VII). */
 function onlineOffer(save, half = false) {
-  const fee = feeOf(ONLINE, half);
+  const od = onlineDef(isObj(save) ? leagueInfo(save).lv : 0);
+  const fee = feeOf(od, half);
   return {
     fee, canPay: Math.max(0, Number(isObj(save) ? save.coins : 0) || 0) >= fee,
-    prizes: ONLINE.coins.map((c, i) => ({ coins: half ? halfPrize(c) : c, trophies: half ? halfPrize(ONLINE.trophies[i]) : ONLINE.trophies[i] })),
+    prizes: od.coins.map((c, i) => ({ coins: half ? halfPrize(c) : c, trophies: half ? halfPrize(od.trophies[i]) : od.trophies[i] })),
   };
 }
 
@@ -19316,7 +19343,8 @@ function startOnline(save, at, pool, rng = Math.random, now) { // eslint-disable
   if (!t) return { ok: false, reason: '출전할 팀이 없어요. 드래프트를 먼저 마쳐 주세요' };
   if (t.used) return { ok: false, reason: '이 팀은 이미 출전했어요' };
   const bx = !!t.bestxi;
-  const fee = feeOf(ONLINE, bx); // the 베스트 VII pays half, as it wins half
+  const lvNow = leagueInfo(save).lv;
+  const fee = feeOf(onlineDef(lvNow), bx); // the 베스트 VII pays half, as it wins half
   if ((Number(save.coins) || 0) < fee) return { ok: false, reason: '코인이 부족해요' };
   const opps = onlineSeats(pool, teamPower(save, t.formation, t.ids).power, rng);
   addCoins(save, -fee);
@@ -19324,6 +19352,7 @@ function startOnline(save, at, pool, rng = Math.random, now) { // eslint-disable
   if (!bx) markUsed(g, t.at);
   g.on = { at: bx ? 0 : t.at, formation: t.formation, ids: t.ids.slice(), won: 0, seed: newSeed(rng), fee, opps };
   if (bx) g.on.bx = true;
+  if (onlineDef(lvNow) !== ONLINE) g.on.lv = lvNow; // the run pays by the league it was entered in
   return { ok: true, run: onlineRun(save), players: opps.filter((o) => typeof o.u === 'string').length };
 }
 
@@ -25000,7 +25029,7 @@ __def("./version.js", function () {
 'use strict';
 // version.js - written by tools/stamp-version.mjs; do not edit by hand. The version of the files in game/
 // (update.js compares it with version.json on the server).
-const VERSION = 'a546919fa4db';
+const VERSION = 'f19c0a2a26fa';
 
 return { VERSION };
 });
@@ -25419,7 +25448,7 @@ const LAB_TOPICS = Object.freeze([
     a: () => `카드 등급 (괄호 안은 오버롤): ${TIERS.map((t) => `${t.name}(${t.min}${Number.isFinite(t.max) && t.max < 200 ? `~${t.max}` : ' 이상'})`).join(', ')} · 등급별 확률은 확률표에서 확인` },
   { id: 'duel', q: '온라인 대전은 어떻게 해요?', chip: true,
     keys: ['온라인대전', '대전', '1대1', '일대일', '상대찾기', '매칭', 'pvp'],
-    a: () => `온라인 대전 = 접속 중인 상대와 직접 조작하는 경기 · 승리: 코인 ${num(DUEL.coins)}, 트로피 ${num(DUEL.trophies)}개 · 패배: 트로피 ${num(DUEL.lose)}개 손실 · 베스트 VII로 나가면 절반 · 상대가 없으면 컴퓨터와 연습`,
+    a: (save) => { let d = DUEL; try { d = G.duelOffer(false, save); } catch { d = DUEL; } return `온라인 대전 = 접속 중인 상대와 직접 조작하는 경기 · 보상은 내 리그에 따라 다름 · 지금 승리: 코인 ${num(d.coins)}, 트로피 ${num(d.trophies)}개 · 패배: 트로피 ${num(d.lose)}개 손실 · 베스트 VII로 나가면 절반 · 상대가 없으면 컴퓨터와 연습`; },
     go: { label: '온라인 탭 열기', view: 'stadium', params: { tab: 'online' } } },
   { id: 'controls', q: '조작은 어떻게 해요?', chip: true,
     keys: ['조작', '방향키', '스페이스', '키보드', '단축키', '슛', '슛은', '슛을', '슛이', '슛하', '슈팅', '패스', '태클', '드리블', 'shift', '쉬프트', 'wasd', '게이지'],
@@ -36078,7 +36107,7 @@ class Screen {
     const onRun = G.onlineRun(save);
     let body;
     if (this.tab === 'online') {
-      body = `<div class="st-cups st-online">${duelHTML(G.duelOffer(half), hasTeam, half, this.duelLoading, G.practiceTeam(save, this.team().cur ? this.team().cur.at : G.BESTXI_AT).ok)}${onRun ? '' : onlineIntroHTML(G.onlineOffer(save, half), hasTeam, half, this.onLoading)}</div>
+      body = `<div class="st-cups st-online">${duelHTML(G.duelOffer(half, save), hasTeam, half, this.duelLoading, G.practiceTeam(save, this.team().cur ? this.team().cur.at : G.BESTXI_AT).ok)}${onRun ? '' : onlineIntroHTML(G.onlineOffer(save, half), hasTeam, half, this.onLoading)}</div>
         ${onRun ? onlineRunHTML(onRun) : ''}`;
     } else if (this.tab === 'friendly') {
       if (this.fr.state === 'idle') this.loadFriends(false);
@@ -36342,7 +36371,7 @@ class Screen {
         if (go && this.root.isConnected && !this.dead) this.practice();
         return;
       }
-      const offer = G.duelOffer(!!cur.bestxi);
+      const offer = G.duelOffer(!!cur.bestxi, app.save);
       const ok = await app.confirm({
         title: `${rival.name} 님과 대전할까요?`,
         text: `직접 조작하는 실시간 경기 · 상대가 수락하면 시작. 상대 경기력 ${fmt(rival.power)}, 내 경기력 ${fmt(cur.power)}. 이기면 코인 ${fmt(offer.coins)}과 트로피 ${fmt(offer.trophies)}, 지면 트로피 ${fmt(offer.lose)} 손실. 중간에 나가면 패배. ${cur.bestxi ? '베스트 VII: 보상·트로피 절반' : '이 팀은 한 번만 출전'}`,
