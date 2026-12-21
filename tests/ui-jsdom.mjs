@@ -1881,6 +1881,47 @@ check('직접 조작 온라인 대전: an invitation is declined, then accepted;
     assert.match(b.$('#st-result').textContent, /상대가 경기를 나가서 승리/);
   }
 
+  // 3b. 코인 내기 (2026-12-21): the asker chooses the stake, both pay it at the kick-off, the one who leaves loses
+  //     it to the other, and no trophies move
+  a.click('#st-list'); await sleep(200);
+  b.click('#btn-home'); await sleep(100);
+  {
+    const cA = a.stored().coins, cB = b.stored().coins, tA = a.stored().league.tr, tB = b.stored().league.tr, nA = a.stored().league.log.length;
+    assert.ok(cA >= 1000 && cB >= 1000, `both can pay (${cA}, ${cB})`);
+    a.click('#st-duel-go'); await sleep(500);
+    const d = openDlg(a);
+    assert.match(d.textContent, /상대 님과 대전할까요/);
+    const chips = [...d.querySelectorAll('.lv-bet-chip')];
+    assert.deepEqual(chips.map((c) => Number(c.dataset.bet)), [0, 1000, 5000, 10000, 50000, 100000]);
+    assert.equal(chips[0].getAttribute('aria-pressed'), 'true', '내기 없음 at first');
+    assert.match(chips[0].textContent, /내기 없음/);
+    for (const c of chips) assert.equal(c.disabled, Number(c.dataset.bet) > cA, `only what I can pay: ${c.dataset.bet}`);
+    chips[1].dispatchEvent(new a.w.MouseEvent('click', { bubbles: true }));
+    assert.deepEqual(chips.map((c) => c.getAttribute('aria-pressed')), ['false', 'true', 'false', 'false', 'false', 'false']);
+    assert.match(d.querySelector('#lv-bet-say').textContent, /코인 내기 1,000 · 서로 1,000 코인을 걸고 이긴 쪽이 모두 가져감 · 트로피 변동 없음 · 동점이면 연장전, 그래도 동점이면 승부차기/);
+    await a.dialogOk();
+    await until(() => openDlg(b) && /지환 님의 코인 내기 신청 · 1,000 코인/.test(openDlg(b).textContent), 3000, 'the stake shows on the other browser');
+    assert.match(openDlg(b).textContent, /이긴 쪽이 모두 가져감 · 트로피 변동 없음/);
+    assert.match(openDlg(a).textContent, /코인 내기 1,000를 신청했어요/);
+    await b.dialogOk();
+    await until(() => a.view() === 'live' && b.view() === 'live' && a.stored().coins === cA - 1000 && b.stored().coins === cB - 1000, 5000, 'both pay the stake at the kick-off');
+    assert.match(a.$('.view-head h1').textContent, /코인 내기 1,000/);
+    assert.ok(a.$('#lv-pk') && a.$('#lv-pk').hidden, 'the 승부차기 panel waits hidden');
+    assert.equal(a.d.querySelectorAll('#lv-pk .lv-pk-b').length, 3);
+    assert.ok(!a.stored().league.dl && !b.stored().league.dl, 'no 온라인 대전 is counted');
+    await sleep(300);
+    a.click('[data-act="quit"]'); await sleep(60);
+    assert.match(openDlg(a).textContent, /코인 내기 1,000 · 지금 나가면 패배 · 건 코인을 잃음/);
+    openDlg(a).querySelector('.dlg-actions .btn-danger, .dlg-actions .btn-primary').dispatchEvent(new a.w.MouseEvent('click', { bubbles: true }));
+    await until(() => a.view() === 'stadium' && b.$('#lv-end') && !b.$('#lv-end').hidden, 6000, 'the one who left is back, the other reads the result');
+    assert.match(b.$('#lv-end-text').textContent, /코인 내기 종료 · \d+ : \d+ 승리\. 상대가 경기를 나갔어요\. 코인 \+1,000 · 트로피 변동 없음/);
+    assert.deepEqual([a.stored().coins, b.stored().coins], [cA - 1000, cB + 1000], 'the stake went from the one who left to the other');
+    assert.deepEqual([a.stored().league.tr, b.stored().league.tr, a.stored().league.log.length], [tA, tB, nA], 'no trophies, no record');
+    assert.match(b.$('#lv-end [data-act="back"]').textContent, /온라인 대전으로/);
+    b.click('#lv-end [data-act="back"]'); await sleep(200);
+    assert.equal(b.view(), 'stadium');
+  }
+
   // 4. 친선 경기 with a friend who is in the game (2026-12-20): asked at once from the friend's row, played by hand
   //    by both, and nothing is at stake on either side
   a.click('#btn-home'); await sleep(100);
@@ -1890,7 +1931,11 @@ check('직접 조작 온라인 대전: an invitation is declined, then accepted;
     a.click('#tile-friends'); await sleep(400);
     a.click('.so-li [data-act="friendly"][data-uid="acct-b"]'); await sleep(500);
     assert.match(a.$('.st-fr-foot').textContent, /접속 중이면 직접 조작 1대1/);
-    a.click('.st-fr-row [data-act="friendly"]');
+    a.click('.st-fr-row [data-act="friendly"]'); await sleep(200);
+    // the asker chooses the stake first (2026-12-21): 내기 없음 stands, so 신청 asks for a plain 친선 경기
+    assert.match(openDlg(a).textContent, /상대 님에게 친선 경기 신청/);
+    assert.match(openDlg(a).querySelector('#lv-bet-say').textContent, /내기 없는 친선 경기 · 코인과 트로피 변동 없음/);
+    await a.dialogOk();
     await until(() => openDlg(b) && /지환 님의 친선 경기 신청/.test(openDlg(b).textContent), 3000, 'the friendly invitation shows on the friend\'s browser');
     assert.match(openDlg(b).textContent, /코인과 트로피 변동 없음/);
     assert.match(openDlg(a).textContent, /친선 경기를 신청했어요/);

@@ -26,7 +26,7 @@ import { onlineState } from './profile.js';
 import { esc, fmt, coinHTML, miniCardHTML } from './components.js';
 import { emblemSVG, icon, leagueBadgeSVG, stadiumArtSVG, goalSceneSVG, GOAL_GEOM, packArtSVG } from './art.js';
 import { buildScenes, mountHighlight } from './highlight.js';
-import { inviteDuel, linkFailText } from './live.js';
+import { inviteDuel, askBet, linkFailText } from './live.js';
 
 const TABS = [
   { id: 'stadium', name: '경기장' },
@@ -797,17 +797,20 @@ class Screen {
         return;
       }
       const offer = G.duelOffer(!!cur.bestxi, app.save);
-      const ok = await app.confirm({
+      // one dialog: what the match is, and the stake the asker chooses (0 = 내기 없음)
+      const bet = await askBet(app, {
         title: `${rival.name} 님과 대전할까요?`,
-        text: `직접 조작하는 실시간 경기 · 상대가 수락하면 시작. 상대 경기력 ${fmt(rival.power)}, 내 경기력 ${fmt(cur.power)}. 이기면 코인 ${fmt(offer.coins)}과 트로피 ${fmt(offer.trophies)}, 지면 트로피 ${fmt(offer.lose)} 손실. 중간에 나가면 패배. ${cur.bestxi ? (G.BESTXI_HALVES ? '베스트 VII: 보상·트로피 절반' : '베스트 VII: 횟수 제한 없음') : '이 팀은 한 번만 출전'}`,
-        ok: '신청', cancel: '취소',
+        plain: `직접 조작하는 실시간 경기 · 상대가 수락하면 시작. 상대 경기력 ${fmt(rival.power)}, 내 경기력 ${fmt(cur.power)}. 이기면 코인 ${fmt(offer.coins)}과 트로피 ${fmt(offer.trophies)}, 지면 트로피 ${fmt(offer.lose)} 손실. 중간에 나가면 패배. ${cur.bestxi ? (G.BESTXI_HALVES ? '베스트 VII: 보상·트로피 절반' : '베스트 VII: 횟수 제한 없음') : '이 팀은 한 번만 출전'}`,
       });
+      const ok = bet !== null;
       if (!ok || !this.root.isConnected || this.dead) return;
       // the hand-played match (the user's "직접 캐릭터 컨트롤 하게 … 두 사람이 동시에 조작", 2026-12-20): live.js asks the
       // rival and, once the two browsers are connected, goes to the match; its result comes back as params.shown
-      const live = await inviteDuel(app, { rival, at: cur.at });
+      const live = await inviteDuel(app, { rival, at: cur.at, bet });
       if (live.ok || !this.root.isConnected || this.dead) return;
       if (live.reason !== 'nolink') { if (!this.res) this.draw(); return; }
+      // a 코인 내기 is only played by hand: without a line there is no match
+      if (bet > 0) { const w0 = linkFailText(live.why); app.toast(`직접 연결 실패 (오류 코드 ${w0.code}) · 코인 내기는 직접 연결될 때만 가능`, { kind: 'bad' }); if (!this.res) this.draw(); return; }
       // no direct line between the two browsers (a network that does not let one through): the match can still
       // be played the old way, by the game itself against the rival's 베스트 VII
       const w = linkFailText(live.why);
@@ -909,7 +912,9 @@ class Screen {
         const live = await inviteDuel(app, { rival: { uid, name: friendLabel(app.save, uid), power: x.power }, at: cur.at, friendly: true });
         if (live.ok || !this.root.isConnected || this.dead) return;
         // he said no, I took it back, or my team cannot play: that is the end of it
-        if (live.reason === 'declined' || live.reason === 'busy' || live.reason === 'cancel' || live.reason === 'team') return;
+        if (live.reason === 'declined' || live.reason === 'busy' || live.reason === 'cancel' || live.reason === 'team' || live.reason === 'poor') return;
+        // a 코인 내기 is only played by hand
+        if (live.bet > 0) { app.toast(live.reason === 'timeout' ? '친구 응답 없음 · 코인 내기는 직접 연결될 때만 가능' : '친구와 직접 연결 실패 · 코인 내기는 직접 연결될 때만 가능', { kind: 'bad' }); return; }
         app.toast(live.reason === 'timeout' ? '친구 응답 없음 · 자동 경기로 진행' : live.reason === 'nolink' ? `친구와 직접 연결하지 못해서 자동 경기로 진행해요 (오류 코드 ${linkFailText(live.why).code})` : '친구와 직접 연결하지 못해서 자동 경기로 진행해요', { kind: 'info', icon: 'info' });
       }
       const res = G.playFriendly(app.save, cur.at, { uid, name: friendLabel(app.save, uid), xi: p.xi }, Math.random);

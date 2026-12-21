@@ -336,7 +336,17 @@ export function createPeer({ RTC = globalThis.RTCPeerConnection, iceWaitMs = 250
 const CALL_ID_RE = /^[a-z0-9]{8,24}$/;
 const YS = ['inv', 'acc', 'ans', 'no', 'bye'];
 
-/** A call item's body as it is stored, or null: { y, m, name?, pw?, sdp?, why? }. */
+// 코인 내기 (the user's "동일한 코인 내기도 할수 있게", "돈은 선택해서 걸게 요청한 사람이", "안거는거 0원도 지원하게",
+// 2026-12-21): the one who asks chooses an amount, both stake it, the winner takes both. Game coins only.
+export const BET_CHOICES = Object.freeze([0, 1000, 5000, 10000, 50000, 100000]);
+export const BET_MAX = 1000000;
+/** A stake as a whole number of coins, 0 (none) .. BET_MAX. */
+export function cleanBet(v) {
+  const n = Math.floor(Number(v));
+  return Number.isFinite(n) && n > 0 ? Math.min(BET_MAX, n) : 0;
+}
+
+/** A call item's body as it is stored, or null: { y, m, name?, pw?, f?, b?, sdp?, why? }. */
 export function cleanCall(raw) {
   if (!isObj(raw) || !YS.includes(raw.y) || typeof raw.m !== 'string' || !CALL_ID_RE.test(raw.m)) return null;
   const out = { y: raw.y, m: raw.m };
@@ -345,12 +355,13 @@ export function cleanCall(raw) {
     const pw = Math.round(Number(raw.pw));
     out.pw = Number.isFinite(pw) ? Math.max(0, Math.min(999, pw)) : 0;
     out.f = raw.f === 1 || raw.f === true ? 1 : 0;   // a 친선 경기: nothing is at stake
+    out.b = cleanBet(raw.b);                         // a 코인 내기: this many coins from each
   }
   if (raw.y === 'acc' || raw.y === 'ans') {
     if (typeof raw.sdp !== 'string' || !raw.sdp || raw.sdp.length > SDP_MAX) return null;
     out.sdp = raw.sdp;
   }
-  if (raw.y === 'no') out.why = raw.why === 'busy' || raw.why === 'nolink' ? raw.why : '';
+  if (raw.y === 'no') out.why = raw.why === 'busy' || raw.why === 'nolink' || raw.why === 'poor' ? raw.why : '';
   return out;
 }
 
@@ -409,18 +420,18 @@ export function createCalls(o = {}) {
     });
   }
 
-  function invite(to, { name = '', pw = 0, f = 0 } = {}) {
+  function invite(to, { name = '', pw = 0, f = 0, b = 0 } = {}) {
     if (cur) return { done: Promise.resolve({ ok: false, reason: 'busy' }), cancel: noop };
     const call = { m: newCallId(rng), peer: to, q: [], wake: noop, stop: noop, cancelled: false, peerObj: null };
     cur = call;
     const end = (r) => { if (cur === call) cur = null; if (!r.ok && call.peerObj) { try { call.peerObj.close(); } catch { /* gone */ } } return r; };
     const done = (async () => {
-      if (!(await send(to, { y: 'inv', m: call.m, name, pw, f: f ? 1 : 0 }))) return end({ ok: false, reason: 'send' });
+      if (!(await send(to, { y: 'inv', m: call.m, name, pw, f: f ? 1 : 0, b: cleanBet(b) }))) return end({ ok: false, reason: 'send' });
       if (call.cancelled) return end({ ok: false, reason: 'cancel' });
       const first = await waitFor(call, (b) => (b.y === 'acc' || b.y === 'no' ? b : undefined), CALL_WAIT_MS);
       if (call.cancelled) return end({ ok: false, reason: 'cancel' });
       if (!first) { send(to, { y: 'bye', m: call.m }); return end({ ok: false, reason: 'timeout' }); }
-      if (first.y === 'no') return end(first.why === 'nolink' ? { ok: false, reason: 'nolink', why: 'peer' } : { ok: false, reason: first.why === 'busy' ? 'busy' : 'declined' });
+      if (first.y === 'no') return end(first.why === 'nolink' ? { ok: false, reason: 'nolink', why: 'peer' } : { ok: false, reason: first.why === 'busy' ? 'busy' : first.why === 'poor' ? 'poor' : 'declined' });
       const peer = makePeer();
       if (!peer) { send(to, { y: 'no', m: call.m, why: 'nolink' }); return end({ ok: false, reason: 'nolink', why: 'nortc' }); }
       call.peerObj = peer;
@@ -460,7 +471,7 @@ export function createCalls(o = {}) {
         if (bye && !call.answered) { call.answered = true; end({ ok: false }); try { call.gone(); } catch { /* ignore */ } }
       };
       const inv = {
-        from, name: body.name, pw: body.pw, f: body.f, m: body.m,
+        from, name: body.name, pw: body.pw, f: body.f, b: cleanBet(body.b), m: body.m,
         onGone(fn) { call.gone = typeof fn === 'function' ? fn : noop; },
         decline(why = '') {
           if (call.answered) return;
@@ -520,7 +531,7 @@ export function kickSide(given) {
 function readInputMsg(i) {
   const r = isObj(i) ? i : {};
   const n = (v, lo, hi) => { const x = Number(v); return Number.isFinite(x) ? Math.max(lo, Math.min(hi, x)) : 0; };
-  return { mx: n(r.mx, -1, 1), my: n(r.my, -1, 1), a: Math.floor(n(r.a, 0, 1e9)), b: Math.floor(n(r.b, 0, 1e9)), c: Math.floor(n(r.c, 0, 1e9)), p: r.p === undefined || r.p === null ? SHOT_POWER : Math.floor(n(r.p, 0, 100)) };
+  return { mx: n(r.mx, -1, 1), my: n(r.my, -1, 1), a: Math.floor(n(r.a, 0, 1e9)), b: Math.floor(n(r.b, 0, 1e9)), c: Math.floor(n(r.c, 0, 1e9)), p: r.p === undefined || r.p === null ? SHOT_POWER : Math.floor(n(r.p, 0, 100)), k: Math.floor(n(r.k, 0, 3)), kn: r.kn === undefined || r.kn === null ? -1 : Math.floor(n(r.kn, -1, 99)) };
 }
 
 /**
@@ -542,6 +553,7 @@ export function createSession(o = {}) {
   const myName = cleanLabel(o.name, 16) || '플레이어';
   const call = (fn, ...args) => { if (typeof fn === 'function') { try { fn(...args); } catch (err) { console.error('[live-net] session', err); } } };
   let teams = null, names = ['', ''], len = 0;
+  const bet = cleanBet(o.bet);   // 코인 내기: both sides must name the same stake, and the match must have a winner
   let st = null;                 // host: the match
   let last = null;               // the newest picture (both)
   let input = { mx: 0, my: 0, a: 0, b: 0, c: 0 };
@@ -575,7 +587,9 @@ export function createSession(o = {}) {
     if (hiT) timers.clearInterval(hiT);
     const sc = score || (last ? last.sc : [0, 0]);
     const g = goals || (last ? last.g : []);
-    call(o.onEnd, { started, reason: started ? reason : (reason === 'quit' || reason === 'version' ? reason : 'nostart'), me, teams, names, score: [sc[0] | 0, sc[1] | 0], goals: g });
+    // win: the winner's side where the match itself named one (-1: by the score); pk: the 승부차기's score or null
+    const pk = last && Array.isArray(last.pk) ? [last.pk[2] | 0, last.pk[3] | 0] : null;
+    call(o.onEnd, { started, reason: started ? reason : (reason === 'quit' || reason === 'version' || reason === 'bet' ? reason : 'nostart'), me, teams, names, score: [sc[0] | 0, sc[1] | 0], goals: g, win: last && (last.w === 0 || last.w === 1) ? last.w : -1, pk });
     // the last words get a moment to leave before the channel closes
     timers.setTimeout(() => { try { link.close(); } catch { /* gone */ } }, 300);
   }
@@ -628,7 +642,7 @@ export function createSession(o = {}) {
     // every tick since 2026-12-20 (every second one at first: the guest's screen ran too far behind)
     if (st.tick - sentAt >= 1 || st.phase === 'over') { sentAt = st.tick; tx({ y: 's', s: last }); }
     if (st.phase === 'over') {
-      tx({ y: 'end', sc: last.sc, g: last.g });
+      tx({ y: 'end', sc: last.sc, g: last.g, w: last.w, pk: last.pk });
       finish('full', last.sc, last.g);
     }
   }
@@ -661,18 +675,22 @@ export function createSession(o = {}) {
     if (m.y === 'hi' && role === 'host' && !started) {
       // an older or newer game on the other side would draw nonsense: say so instead of starting
       if (m.v !== LIVE_VERSION) { tx({ y: 'ver', v: LIVE_VERSION }); finish('version'); return; }
+      if (cleanBet(m.b) !== bet) { tx({ y: 'nobet' }); finish('bet'); return; }   // the two do not agree on the stake: no match
       teams = [myTeam, liveTeam(m.team)];
       names = [myName, cleanLabel(m.name, 16) || '플레이어'];
       const seed = Number.isFinite(Number(o.seed)) ? Number(o.seed) : Math.floor(Math.random() * 2 ** 31);
-      st = createMatch({ home: teams[0], away: teams[1], seed, kick: kickSide(o.kick), seconds: o.seconds });
+      st = createMatch({ home: teams[0], away: teams[1], seed, kick: kickSide(o.kick), seconds: o.seconds, decide: bet > 0, extra: o.extra });
       len = st.len;
       hold = o.wait === true;
-      tx({ y: 'go', v: LIVE_VERSION, teams, names, len, w: hold ? 1 : 0 });
+      tx({ y: 'go', v: LIVE_VERSION, teams, names, len, w: hold ? 1 : 0, b: bet });
       begin();
     } else if (m.y === 'ver' && !started) {
       finish('version');
+    } else if (m.y === 'nobet' && !started) {
+      finish('bet');
     } else if (m.y === 'go' && role === 'guest' && !started) {
       if (m.v !== LIVE_VERSION) { finish('version'); return; }
+      if (cleanBet(m.b) !== bet) { finish('bet'); return; }
       const t = Array.isArray(m.teams) ? m.teams : [];
       teams = [liveTeam(t[0]), liveTeam(t[1])];
       const nm = Array.isArray(m.names) ? m.names : [];
@@ -702,7 +720,8 @@ export function createSession(o = {}) {
     } else if (m.y === 'in' && role === 'host' && started) {
       remote = readInputMsg(m.i);
     } else if (m.y === 'end' && role === 'guest' && started) {
-      const s = readSnap({ ...(last || {}), sc: m.sc, g: m.g });
+      const s = readSnap({ ...(last || {}), sc: m.sc, g: m.g, w: m.w, pk: m.pk });
+      if (s) last = s;
       finish('full', s ? s.sc : undefined, s ? s.g : undefined);
     } else if (m.y === 'mic') {
       // the other side says whether its microphone is on (shown on my screen; the sound itself comes on the line)
@@ -717,7 +736,7 @@ export function createSession(o = {}) {
   startT = timers.setTimeout(() => { if (!started) finish('nostart'); }, 12000);
   // the guest says who it is until the host starts the match (the host's page may still be opening its screen)
   if (role === 'guest') {
-    const hi = () => tx({ y: 'hi', v: LIVE_VERSION, name: myName, team: myTeam });
+    const hi = () => tx({ y: 'hi', v: LIVE_VERSION, name: myName, team: myTeam, b: bet });
     hi();
     hiT = timers.setInterval(() => { if (!started && !over) hi(); }, 500);
   }
@@ -726,7 +745,7 @@ export function createSession(o = {}) {
     role, me,
     setInput(i) {
       const next = readInputMsg(i);
-      const press = next.a !== input.a || next.b !== input.b || next.c !== input.c;
+      const press = next.a !== input.a || next.b !== input.b || next.c !== input.c || next.k !== input.k || next.kn !== input.kn;
       const turned = Math.abs(next.mx - input.mx) + Math.abs(next.my - input.my) > 0.05;
       input = next;
       if (role !== 'guest' || !started || over) return;

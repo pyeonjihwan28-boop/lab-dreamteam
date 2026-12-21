@@ -1,11 +1,11 @@
 // live.test.js - the hand-played 온라인 대전: the simulation (live-sim.js) and the two browsers' talk (live-net.js).
 // Run: node tests/live.test.js
 import assert from 'node:assert/strict';
-import { createMatch as createMatchKo, step, snapOf, readSnap, mixSnap, liveTeam, liveResult, minuteOf, cleanLabel, FIELD, MATCH_TICKS, TICK_HZ, N, AIM_RANGE, PIERCE_R, DRIBBLE_S, DRIBBLE_CD, SHOT_POWER, PS, OVR_FX } from '../game/live-sim.js';
+import { createMatch as createMatchKo, step, snapOf, readSnap, mixSnap, liveTeam, liveResult, minuteOf, cleanLabel, FIELD, MATCH_TICKS, TICK_HZ, N, AIM_RANGE, PIERCE_R, DRIBBLE_S, DRIBBLE_CD, SHOT_POWER, PS, OVR_FX, ET_SECONDS, PK_PICK_S, PK_LEAD_S, PK_SHOW_S, PK_KICKS, PK_MAX, pensWinner, readPk } from '../game/live-sim.js';
 import { PLAYSTYLES, STYLE_IDS, BY_PERSON, STYLES_MAX, stylesOf, cleanStyles, styleInfo, stylesOfCard, styleLogoSVG, styleLogosHTML } from '../game/playstyle.js';
 import { cardHTML } from '../game/components.js';
 import { buildDB } from '../game/data.js';
-import { createPeer, createCalls, createSession, createPractice, cleanCall, candidatesOf, linkWhy, kickSide, ICE_SERVERS, SDP_MAX, CALL_WAIT_MS, LINK_WAIT_MS, LOST_MS, OK_WAIT_MS, PAUSE_MAX, PAUSE_MS } from '../game/live-net.js';
+import { createPeer, createCalls, createSession, createPractice, cleanCall, candidatesOf, linkWhy, kickSide, ICE_SERVERS, SDP_MAX, CALL_WAIT_MS, LINK_WAIT_MS, LOST_MS, OK_WAIT_MS, PAUSE_MAX, PAUSE_MS, BET_CHOICES, BET_MAX, cleanBet } from '../game/live-net.js';
 
 // The opening kick-off goes back to a team-mate by itself (2026-12-20). The tests below were written with the
 // kicker keeping the ball at the start, so they start from a match whose opening kick-off is left to him; the
@@ -321,7 +321,11 @@ await test('the picture of a state: small, checked on arrival, mixed for the scr
 });
 
 await test('call items: only known shapes pass', () => {
-  assert.deepEqual(cleanCall({ y: 'inv', m: 'abcdefgh12', name: ' 지환 ', pw: 91.4, extra: 1 }), { y: 'inv', m: 'abcdefgh12', name: '지환', pw: 91, f: 0 });
+  assert.deepEqual(cleanCall({ y: 'inv', m: 'abcdefgh12', name: ' 지환 ', pw: 91.4, extra: 1 }), { y: 'inv', m: 'abcdefgh12', name: '지환', pw: 91, f: 0, b: 0 });
+  // a 코인 내기 names its stake: a whole number of coins, never below 0 or above BET_MAX
+  assert.deepEqual([5000, 5000.9, '10000', -5, 'x', 1e12, undefined].map((b) => cleanCall({ y: 'inv', m: 'abcdefgh12', name: 'a', pw: 1, b }).b), [5000, 5000, 10000, 0, 0, BET_MAX, 0]);
+  assert.equal(cleanCall({ y: 'no', m: 'abcdefgh12', why: 'poor' }).why, 'poor');
+  assert.ok(BET_CHOICES[0] === 0 && BET_CHOICES.every((n, i) => i === 0 || n > BET_CHOICES[i - 1]), 'no stake first, then rising amounts');
   // a 친선 경기 says so with f: 1 (true is read the same); anything else is an ordinary 대전
   assert.equal(cleanCall({ y: 'inv', m: 'abcdefgh12', name: 'a', pw: 1, f: 1 }).f, 1);
   assert.equal(cleanCall({ y: 'inv', m: 'abcdefgh12', name: 'a', pw: 1, f: true }).f, 1);
@@ -1430,6 +1434,173 @@ await test('마이크: switching it on describes the line anew over the open cha
   assert.deepEqual(await A.link.voice.stats(), { sent: 40, got: 7, level: 0.2 });
   A.close(); B.close();
   assert.deepEqual(await A.link.voice.stats(), { sent: -1, got: -1, level: -1 });
+});
+
+await test('a match that must have a winner: 연장전 at a level score, its first goal wins; an ordinary match ends level (2026-12-21)', () => {
+  const T = (sec) => Math.round(sec * TICK_HZ);
+  // an ordinary match ends at full time, level or not, and names no winner when level
+  const plain = createMatchKo({ home: team(), away: team(), seed: 3, seconds: 3 });
+  run(plain, T(3) + T(4));
+  assert.deepEqual([plain.phase, plain.score, plain.win, plain.et, plain.pk], ['over', [0, 0], -1, 0, null]);
+  // the same with decide: the clock goes on for ET_SECONDS, the other side kicks off
+  const st = createMatchKo({ home: team(), away: team(), seed: 3, seconds: 3, decide: true });
+  for (let i = 0; i < T(10) && !st.et; i++) step(st, []);
+  assert.deepEqual([st.phase, st.et, st.len, st.ev.k, st.kick], ['ready', 1, T(3) + T(ET_SECONDS), 'extra', 1 - st.kick0]);
+  assert.equal(readSnap(snapOf(st)).et, 1);
+  // a goal in the 연장전 ends the match: the ball is put over the away line
+  run(st, T(4));
+  assert.equal(st.phase, 'play');
+  Object.assign(st.ball, { x: FIELD.w - 0.3, y: MY, vx: 30, vy: 0, owner: -1, to: -1 });
+  run(st, T(4));
+  assert.deepEqual([st.phase, st.score, st.win], ['over', [1, 0], 0]);
+  assert.equal(st.goals[0].minute, 90, 'a goal after the ninety minutes reads 90');
+  assert.equal(readSnap(snapOf(st)).w, 0);
+  // a decided match that is not level at full time has no 연장전
+  const lead = createMatchKo({ home: team(), away: team(), seed: 3, seconds: 4, decide: true });
+  run(lead, T(2.5));
+  Object.assign(lead.ball, { x: 0.3, y: MY, vx: -30, vy: 0, owner: -1, to: -1 });
+  run(lead, T(8));
+  assert.deepEqual([lead.phase, lead.score, lead.win, lead.et], ['over', [0, 1], 1, 0]);
+});
+
+await test('승부차기: both choose a way within three seconds; the same way is a save, no choice is the middle (2026-12-21)', () => {
+  const T = (sec) => Math.round(sec * TICK_HZ);
+  const start = (seed = 4) => {
+    const st = createMatchKo({ home: team(), away: team(), seed, seconds: 2, extra: 1, decide: true });
+    for (let i = 0; i < T(30) && st.phase !== 'pens'; i++) step(st, []);
+    assert.equal(st.phase, 'pens');
+    return st;
+  };
+  const st = start();
+  assert.deepEqual([st.pk.n, st.pk.sc, st.pk.stage, st.ev.k], [0, [0, 0], 0, 'pens']);
+  // the kicker stands behind the ball at the spot, the other keeper on his line, between the posts
+  const kicker = st.players[st.pk.kicker], keeper = st.players[st.pk.keeper];
+  assert.equal(kicker.side, st.pk.side); assert.equal(keeper.side, 1 - st.pk.side);
+  assert.ok(Math.abs(keeper.x - (st.pk.side === 0 ? FIELD.w : 0)) < 1.5 && Math.abs(keeper.y - MY) < 0.01);
+  assert.ok(Math.abs(st.ball.y - MY) < 0.01 && st.ball.owner === -1);
+  // one kick: what each side sends, and what came of it
+  const kick = (m, kickerK, keeperK, { early = false, kn } = {}) => {
+    const n = m.pk.n, side = m.pk.side;
+    const inp = [null, null];
+    inp[side] = kickerK ? { k: kickerK, kn: kn ?? n } : null;
+    inp[1 - side] = keeperK ? { k: keeperK, kn: kn ?? n } : null;
+    const before = [m.pk.sc[0], m.pk.sc[1]];
+    let ticks = 0, shownAt = -1;
+    while (m.phase === 'pens' && m.pk.n === n && ticks < T(20)) {
+      step(m, early || ticks > T(PK_LEAD_S) + 2 ? inp : []);
+      ticks += 1;
+      if (shownAt < 0 && m.pk.stage === 1) shownAt = ticks;
+    }
+    return { side, scored: m.pk.sc[side] - before[side], other: m.pk.sc[1 - side] - before[1 - side], shownAt, kd: m.pk.kd, gd: m.pk.gd };
+  };
+  // different ways: a goal, shown as soon as both have chosen (well before the three seconds are over)
+  let r = kick(st, 1, 3);
+  assert.deepEqual([r.scored, r.other], [1, 0]);
+  assert.ok(r.shownAt < T(PK_LEAD_S) + T(1), `no waiting once both have chosen: ${r.shownAt}`);
+  // the same way: saved
+  r = kick(st, 3, 3);
+  assert.deepEqual([r.scored, r.other], [0, 0]);
+  // only the kicker chooses: the keeper stands in the middle after the three seconds - a goal at the side, a save in the middle
+  r = kick(st, 1, 0);
+  assert.equal(r.scored, 1);
+  assert.ok(r.shownAt >= T(PK_PICK_S + PK_LEAD_S) - 1, `the full time was given: ${r.shownAt}`);
+  r = kick(st, 2, 0);
+  assert.equal(r.scored, 0, 'the middle at a keeper who stands there');
+  // only the keeper chooses: the ball goes to the middle - in, unless he stayed there
+  r = kick(st, 0, 3);
+  assert.equal(r.scored, 1);
+  r = kick(st, 0, 2);
+  assert.equal(r.scored, 0);
+  // a choice sent before the choosing opens counts once it opens; one that names another kick never does
+  const m2 = start(9);
+  r = kick(m2, 1, 3, { early: true });
+  assert.equal(r.scored, 1);
+  r = kick(m2, 1, 3, { kn: 77 });
+  assert.equal(r.scored, 0, 'both stood for the middle: saved');
+  // the picture: the ways are not told while they are being chosen
+  const m3 = start(5);
+  const s3 = m3.pk.side;
+  const inp3 = [null, null];
+  inp3[s3] = { k: 3, kn: 0 };
+  for (let i = 0; i < T(PK_LEAD_S) + 6; i++) step(m3, inp3);
+  let pic = readPk(readSnap(JSON.parse(JSON.stringify(snapOf(m3)))).pk);
+  assert.deepEqual([pic.stage, pic.picked[s3], pic.picked[1 - s3], pic.kd, pic.gd], [0, true, false, 1, 1], 'chosen, but not which way');
+  while (m3.pk.stage === 0) step(m3, inp3);
+  for (let i = 0; i < T(1); i++) step(m3, inp3);
+  pic = readPk(readSnap(snapOf(m3)).pk);
+  assert.deepEqual([pic.stage, pic.kd, pic.gd, pic.goal, pic.sc[s3], pic.log[s3]], [1, 2, 1, 1, 1, [1]]);
+  assert.equal(readPk([1, 2]), null); assert.equal(readPk('x'), null);
+  assert.equal(readSnap({ ...snapOf(m3), pk: [1, 'x'] }).pk, null);
+  // who has won: ahead by more than the other can still score in the first five, then one each until one is ahead
+  const W = (a, b) => pensWinner({ sc: [a.filter(Boolean).length, b.filter(Boolean).length], log: [a, b] });
+  assert.equal(W([1, 1, 1], [0, 0, 0]), 0);
+  assert.equal(W([1, 1, 1], [0, 0]), -1, 'three behind with three to come');
+  assert.equal(W([1, 0, 1], [1, 1, 1, 1]), -1);
+  assert.equal(W([1, 0, 0, 0], [1, 1, 1, 1]), 1);
+  assert.equal(W([1, 1, 1, 1, 1], [1, 1, 1, 1, 1]), -1);
+  assert.equal(W([1, 1, 1, 1, 1, 1], [1, 1, 1, 1, 1]), -1, 'the other has his kick still');
+  assert.equal(W([1, 1, 1, 1, 1, 1], [1, 1, 1, 1, 1, 0]), 0);
+  assert.equal(PK_KICKS, 5);
+  // computers: every match gets its winner, and it is the one ahead in the 승부차기
+  for (let seed = 1; seed <= 12; seed++) {
+    const m = createMatchKo({ home: team(), away: team(), seed, ai: [true, true], seconds: 3, extra: 1, decide: true });
+    for (let i = 0; i < T(600) && m.phase !== 'over'; i++) step(m, []);
+    assert.equal(m.phase, 'over', `seed ${seed}`);
+    assert.ok(m.win === 0 || m.win === 1);
+    if (m.pk && !m.pk.toss) assert.equal(m.pk.sc[m.win] > m.pk.sc[1 - m.win], true);
+    else if (!m.pk) assert.ok(m.score[m.win] > m.score[1 - m.win]);
+  }
+  // two players who never choose: every kick is saved, and after PK_MAX each a coin is tossed
+  const idle = start(6);
+  for (let i = 0; i < T(600) && idle.phase !== 'over'; i++) step(idle, []);
+  assert.deepEqual([idle.phase, idle.pk.sc, idle.pk.log[0].length, idle.pk.log[1].length, idle.pk.toss], ['over', [0, 0], PK_MAX, PK_MAX, 1]);
+  assert.ok(idle.win === 0 || idle.win === 1);
+  assert.ok(PK_SHOW_S > 0.6);
+});
+
+await test('코인 내기 over the line: both must name the same stake; a level match goes on to a winner that both hear (2026-12-21)', async () => {
+  assert.deepEqual([0, 1000, 999.9, -1, 'a', 9e9].map(cleanBet), [0, 1000, 999, 0, 0, BET_MAX]);
+  const mk = (timers, hb, gb, extra = {}) => {
+    const [la, lb] = linkPair();
+    const out = { host: { end: null, start: null }, guest: { end: null, start: null, last: null } };
+    out.h = createSession({ role: 'host', link: la, team: team(85, '231', '홈'), name: '호스트', seed: 7, timers, bet: hb, seconds: 2, extra: 1, ...extra,
+      onStart: (x) => { out.host.start = x; }, onEnd: (r) => { out.host.end = r; } });
+    out.g = createSession({ role: 'guest', link: lb, team: team(85, '231', '원정'), name: '게스트', timers, bet: gb,
+      onStart: (x) => { out.guest.start = x; }, onSnap: (s) => { out.guest.last = s; }, onEnd: (r) => { out.guest.end = r; } });
+    return out;
+  };
+  // different stakes: no match on either side
+  let timers = fakeTimers();
+  let s = mk(timers, 5000, 1000);
+  await timers.advance(300);
+  assert.deepEqual([s.host.start, s.guest.start], [null, null]);
+  assert.deepEqual([s.host.end.reason, s.host.end.started, s.guest.end.reason, s.guest.end.started], ['bet', false, 'bet', false]);
+  // the same stake: the match is level after two seconds and one more, so it goes to the 승부차기; the guest always
+  // shoots and dives 위, the host never chooses (the middle): the guest scores every kick and saves none of the
+  // host's middle kicks... the host's go in (위 against the middle), so the guest must win by the saves it makes not
+  timers = fakeTimers();
+  s = mk(timers, 5000, 5000);
+  await timers.advance(100);
+  assert.ok(s.host.start && s.guest.start);
+  for (let i = 0; i < 600 && !s.host.end; i++) {
+    const pk = s.guest.last && s.guest.last.pk ? readPk(s.guest.last.pk) : null;
+    // the guest: 위 when it kicks, 가운데 when it keeps (where the host's unchosen kicks go)
+    if (pk) s.g.setInput({ k: pk.side === 1 ? 1 : 2, kn: pk.n });
+    await timers.advance(500, 20);
+  }
+  assert.ok(s.host.end && s.guest.end, 'both ended');
+  assert.deepEqual([s.host.end.reason, s.guest.end.reason], ['full', 'full']);
+  assert.deepEqual(s.host.end.score, s.guest.end.score);
+  assert.equal(s.host.end.score[0], s.host.end.score[1], 'level in the match itself');
+  assert.deepEqual([s.host.end.win, s.guest.end.win], [1, 1], 'the guest won it, and both know');
+  assert.deepEqual(s.host.end.pk, s.guest.end.pk);
+  assert.deepEqual(s.host.end.pk, [0, 3], 'three in, three saved: over after six kicks');
+  // without a stake the same match simply ends level
+  timers = fakeTimers();
+  s = mk(timers, 0, 0);
+  await timers.advance(100);
+  for (let i = 0; i < 200 && !s.host.end; i++) await timers.advance(500, 20);
+  assert.deepEqual([s.host.end.reason, s.host.end.win, s.host.end.pk, s.guest.end.win, s.guest.end.pk], ['full', -1, null, -1, null]);
 });
 
 console.log(`\n${passed} passed, ${failed} failed`);
