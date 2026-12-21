@@ -62,7 +62,7 @@ test('two accounts talk: each writes only its own document, both see the talk li
   const stopA = A.watch((s) => seenA.push(s));
   const stopB = B.watch((s) => seenB.push(s));
   await tick();
-  assert.deepEqual(seenA[seenA.length - 1], { ok: true, uid: 'acct-a', docs: [] });
+  assert.deepEqual(seenA[seenA.length - 1], { ok: true, uid: 'acct-a', docs: [], trying: false });
   const r1 = await A.say('  안녕  ', '가람');
   assert.equal(r1.ok, true);
   assert.deepEqual([r1.line.uid, r1.line.name, r1.line.text], ['acct-a', '가람', '안녕']);
@@ -103,13 +103,57 @@ test('two accounts talk: each writes only its own document, both see the talk li
   const seenN = [];
   const stopN = N.watch((s) => seenN.push(s));
   await tick();
-  assert.deepEqual(seenN, [{ ok: false, uid: null, docs: [] }]);
+  assert.deepEqual(seenN[0], { ok: false, uid: null, docs: [], trying: true });
   stopA(); stopB(); stopN();
   const n = seenA.length;
   dev += W.WORLD_GAP_MS;
   await B.say('끝', '나래');
   await tick();
   assert.equal(seenA.length, n, 'a stopped watch hears nothing');
+});
+
+test('a store that is not there yet: the watch asks again by itself and the talk opens when it comes; a refusal is asked again too', async () => {
+  const fake = createFakeDb();
+  let ready = false;
+  const A = W.createWorld({ cloud: async () => (ready ? { db: fake.forViewer('acct-a', { level: 'interact' }), uid: 'acct-a', canWrite: true } : null), retryQuickMs: 20, retryMs: 40 });
+  const seen = [];
+  const stop = A.watch((s) => seen.push(s));
+  await tick(70);
+  assert.ok(seen.length >= 2, 'asked more than once');
+  assert.ok(seen.every((s) => s.ok === false && s.trying === true));
+  ready = true;
+  await tick(80);
+  assert.deepEqual(seen[seen.length - 1], { ok: true, uid: 'acct-a', docs: [], trying: false });
+  stop();
+  // after WORLD_QUICK_TRIES misses it says so (trying false) and still asks
+  let asks = 0;
+  const N = W.createWorld({ cloud: async () => { asks += 1; return null; }, retryQuickMs: 10, retryMs: 10 });
+  const seenN = [];
+  const stopN = N.watch((s) => seenN.push(s));
+  await tick(10 * (W.WORLD_QUICK_TRIES + 6) + 60);
+  assert.equal(seenN[seenN.length - 1].trying, false);
+  assert.ok(asks > W.WORLD_QUICK_TRIES + 1);
+  stopN();
+  const n = asks;
+  await tick(60);
+  assert.equal(asks, n, 'a stopped watch asks no more');
+  // a store that refuses the path, then allows it (the owner added the rule)
+  let refuse = true;
+  const db = fake.forViewer('acct-b', { level: 'interact' });
+  const wrapped = { doc: (p) => db.doc(p), now: db.now, collection(name) {
+    const c = db.collection(name);
+    if (!refuse) return c;
+    return { orderBy: () => ({ limit: () => ({ onSnapshot: (next, err) => { setTimeout(() => err(new Error('permission-denied')), 0); return () => {}; } }) }) };
+  } };
+  const R = W.createWorld({ cloud: async () => ({ db: wrapped, uid: 'acct-b', canWrite: true }), retryQuickMs: 20, retryMs: 40 });
+  const seenR = [];
+  const stopR = R.watch((s) => seenR.push(s));
+  await tick(60);
+  assert.ok(seenR.length >= 1 && seenR.every((s) => s.ok === false && s.uid === 'acct-b'));
+  refuse = false;
+  await tick(80);
+  assert.equal(seenR[seenR.length - 1].ok, true);
+  stopR();
 });
 
 let pass = 0;

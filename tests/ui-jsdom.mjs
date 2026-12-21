@@ -2055,7 +2055,7 @@ check('전체 채팅: a bar in the lobby shows the newest line; opened, a line t
   // without a store the bar says so and the box is closed
   const lone = await boot(null);
   await sleep(300);
-  assert.match(lone.$('#lob-chat-last').textContent, /아직 연결되지 않았어요/);
+  assert.match(lone.$('#lob-chat-last').textContent, /연결하는 중이에요/, 'it keeps asking for the store');
   lone.click('#lob-chat-bar'); await sleep(20);
   assert.equal(lone.$('#lob-chat-in').disabled, true);
   lone.close();

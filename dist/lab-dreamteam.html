@@ -23605,6 +23605,10 @@ const WORLD_SPEAKERS = 30;
 const WORLD_SHOWN = 40;
 const WORLD_GAP_MS = 3000;
 const WORLD_HIDE_MAX = 100;
+/** A watch that found no store asks again this soon for the first WORLD_QUICK_TRIES times, then every WORLD_RETRY_MS. */
+const WORLD_RETRY_QUICK_MS = 2000;
+const WORLD_QUICK_TRIES = 8;
+const WORLD_RETRY_MS = 15000;
 const HIDE_KEY = 'lab-dreamteam:world-hide';
 const ID_RE = /^[A-Za-z0-9_\-.~:@+]{1,128}$/;
 const isObj = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
@@ -23662,12 +23666,15 @@ function writeHidden(storage, set) {
 
 /**
  * The talk in the shared store. o = { cloud: () => Promise<{ db, uid, canWrite } | null>, now?, name?: () => string }.
- * watch(cb) -> stop(): cb({ ok, uid, docs }) on every change (ok false = no store or refused).
+ * watch(cb) -> stop(): cb({ ok, uid, docs, trying }) on every change (ok false = no store or refused; the watch
+ * keeps asking, and `trying` is true while it still asks quickly).
  * say(text, name) -> { ok, line } | { ok: false, reason: 'empty' | 'fast' | 'offline' | 'readonly' | 'refused' }.
  * unsay(t) takes this account's line of time t away.
  */
 function createWorld(o = {}) {
   const now = typeof o.now === 'function' ? o.now : () => Date.now();
+  const retryQuickMs = Math.max(10, Number(o.retryQuickMs) || WORLD_RETRY_QUICK_MS);
+  const retryMs = Math.max(10, Number(o.retryMs) || WORLD_RETRY_MS);
   let lastSay = -Infinity;
   let mine = null;   // this account's lines, as last seen or written
 
@@ -23686,11 +23693,23 @@ function createWorld(o = {}) {
   function watch(cb) {
     let stopped = false;
     let off = null;
+    let timer = null;
+    let tries = 0;
     const tell = (x) => { if (!stopped) { try { cb(x); } catch (e) { console.error('[world]', e); } } };
-    (async () => {
+    // The store may not be there yet (the page connects after the lobby is drawn) or may refuse for now (a rule
+    // just added): the watch asks again, quickly at first (`trying` says so), then every WORLD_RETRY_MS.
+    const again = (uid) => {
+      if (stopped) return;
+      tries += 1;
+      tell({ ok: false, uid, docs: [], trying: tries <= WORLD_QUICK_TRIES });
+      timer = setTimeout(attempt, tries <= WORLD_QUICK_TRIES ? retryQuickMs : retryMs);
+    };
+    async function attempt() {
+      timer = null;
+      if (stopped) return;
       const c = await handle();
       if (stopped) return;
-      if (!c) { tell({ ok: false, uid: null, docs: [] }); return; }
+      if (!c) { again(null); return; }
       try {
         const q = c.db.collection(WORLD_COLLECTION).orderBy('t', 'desc').limit(WORLD_SPEAKERS);
         const un = q.onSnapshot((snap) => {
@@ -23702,15 +23721,22 @@ function createWorld(o = {}) {
           }
           const me = docs.find((d) => d.uid === c.uid);
           if (me) mine = me.lines.slice();
-          tell({ ok: true, uid: c.uid, docs });
-        }, () => tell({ ok: false, uid: c.uid, docs: [] }));
+          tries = 0;
+          tell({ ok: true, uid: c.uid, docs, trying: false });
+        }, () => {
+          try { if (typeof off === 'function') off(); } catch { /* ignore */ }
+          off = null;
+          again(c.uid);
+        });
         if (stopped) { try { if (typeof un === 'function') un(); } catch { /* ignore */ } } else off = un;
       } catch {
-        tell({ ok: false, uid: c.uid, docs: [] });
+        again(c.uid);
       }
-    })();
+    }
+    attempt();
     return () => {
       stopped = true;
+      if (timer !== null) { clearTimeout(timer); timer = null; }
       try { if (typeof off === 'function') off(); } catch { /* ignore */ }
     };
   }
@@ -23766,7 +23792,7 @@ const X_SVG = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" strok
 /** The markup the lobby puts above the 순위표 button (lobby.js); mountWorld fills it. */
 function worldHTML() {
   return `<div class="lob-chat" id="lob-chat">
-    <button type="button" class="lob-chat-bar" id="lob-chat-bar" aria-expanded="false" aria-controls="lob-chat-panel">${CHAT_SVG}<span class="lob-chat-bar-tx"><b>전체 채팅</b><span id="lob-chat-last">불러오는 중</span></span></button>
+    <button type="button" class="lob-chat-bar" id="lob-chat-bar" aria-expanded="false" aria-controls="lob-chat-panel">${CHAT_SVG}<span class="lob-chat-bar-tx"><b>전체 채팅</b><span id="lob-chat-last">연결하는 중이에요</span></span></button>
     <section class="lob-chat-panel" id="lob-chat-panel" aria-label="전체 채팅" hidden>
       <header class="lob-chat-head"><b>전체 채팅</b><small>게임을 연 모두가 봐요</small><button type="button" class="lob-chat-x" id="lob-chat-x" aria-label="전체 채팅 접기">${X_SVG}</button></header>
       <div class="lob-chat-log" id="lob-chat-log" role="log" aria-live="polite" tabindex="0"></div>
@@ -23789,7 +23815,7 @@ function paint(root) {
   const st = W.state;
   const okNow = !!st && st.ok;
   const lines = okNow ? mergeLines(st.docs, W.hidden) : [];
-  if (!st) last.textContent = '불러오는 중';
+  if (!st || (!okNow && st.trying)) last.textContent = '연결하는 중이에요';
   else if (!okNow) last.textContent = '아직 연결되지 않았어요';
   else if (!lines.length) last.textContent = '첫 한마디를 남겨 보세요';
   else { const l = lines[lines.length - 1]; last.textContent = `${l.name}: ${l.text}`; }
@@ -23797,7 +23823,8 @@ function paint(root) {
   if (send) send.disabled = !okNow;
   const note = '<p class="lob-chat-note">게임을 연 사람 모두가 보는 채팅이에요. 전화번호나 주소 같은 개인 정보는 쓰지 마세요.</p>';
   let html = note;
-  if (st && !okNow) html += '<p class="lob-chat-note is-off">전체 채팅이 아직 연결되지 않았어요. 잠시 뒤에 다시 열어 보세요.</p>';
+  if (!st || (!okNow && st.trying)) html += '<p class="lob-chat-note">전체 채팅에 연결하는 중이에요.</p>';
+  else if (!okNow) html += '<p class="lob-chat-note is-off">전체 채팅이 아직 연결되지 않았어요. 연결되면 바로 열려요.</p>';
   html += lines.map((l) => `<button type="button" class="lob-chat-line${st && l.uid === st.uid ? ' is-me' : ''}" data-k="${esc(l.key)}"><b>${esc(l.name)}</b><span>${esc(l.text)}</span><small>${esc(timeText(l.t))}</small></button>`).join('');
   const atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
   if (log.__html !== html) { log.innerHTML = html; log.__html = html; if (atEnd || !log.__seen) { try { log.scrollTop = log.scrollHeight; } catch { /* no layout */ } } log.__seen = true; }
@@ -23888,7 +23915,7 @@ function mountWorld(app, root) {
 /** For tests: forget the page's talk. */
 function resetWorld() { if (W.stop) { try { W.stop(); } catch { /* ignore */ } } W.world = null; W.open = false; W.state = null; W.hidden = null; W.stop = null; }
 
-return { WORLD_COLLECTION, WORLD_TEXT_MAX, WORLD_LINES, WORLD_SPEAKERS, WORLD_SHOWN, WORLD_GAP_MS, WORLD_HIDE_MAX, cleanLine, buildDoc, readDoc, mergeLines, readHidden, writeHidden, createWorld, worldHTML, mountWorld, resetWorld };
+return { WORLD_COLLECTION, WORLD_TEXT_MAX, WORLD_LINES, WORLD_SPEAKERS, WORLD_SHOWN, WORLD_GAP_MS, WORLD_HIDE_MAX, WORLD_RETRY_QUICK_MS, WORLD_QUICK_TRIES, WORLD_RETRY_MS, cleanLine, buildDoc, readDoc, mergeLines, readHidden, writeHidden, createWorld, worldHTML, mountWorld, resetWorld };
 });
 
 // ---- ./presence.js ----
@@ -24263,7 +24290,7 @@ __def("./version.js", function () {
 'use strict';
 // version.js - written by tools/stamp-version.mjs; do not edit by hand. The version of the files in game/
 // (update.js compares it with version.json on the server).
-const VERSION = '356d32aef601';
+const VERSION = '0b904c63fc9a';
 
 return { VERSION };
 });
@@ -28183,7 +28210,8 @@ __def("./cloud-firebase.js", function () {
 //   collection(path) where() orderBy() limit() get() onSnapshot() count() doc(id)
 //
 // - Only the collections in ALLOWED exist here (market, presence, profiles: the accounts' profile documents,
-//   profile.js, and inbox: `inbox/<account>/items/<id>`, the 우편함 of inbox.js); every other path is refused, so the save
+//   profile.js, inbox: `inbox/<account>/items/<id>`, the 우편함 of inbox.js, and chat: `chat/<account>`, the lobby's
+//   전체 채팅 of world.js); every other path is refused, so the save
 //   itself stays in this browser's localStorage (store.js: "any failure: stay local").
 // - A lease (acquire) is a document of its own beside the collection (`market_leases/<id>`), taken in a
 //   Firestore transaction: set-if-not-busy, the same holder renews, ttl clamped to 1..600 s, `data` merged into
@@ -28202,7 +28230,7 @@ __def("./cloud-firebase.js", function () {
 
 
 const FIREBASE_SDK_VERSION = '13.5.1';
-const ALLOWED = Object.freeze(['market', 'presence', 'profiles', 'inbox']);
+const ALLOWED = Object.freeze(['market', 'presence', 'profiles', 'inbox', 'chat']);   // chat: the lobby's 전체 채팅 (world.js)
 const LEASE_SUFFIX = '_leases';
 const CLOCK_COLLECTION = 'clocks';
 

@@ -9,6 +9,7 @@ import assert from 'node:assert/strict';
 import * as F from '../game/cloud-firebase.js';
 import * as T from '../game/trade-net.js';
 import * as P from '../game/presence.js';
+import * as W from '../game/world.js';
 
 let passed = 0;
 let failed = 0;
@@ -467,6 +468,25 @@ await test('거래소 over the adapter: two buyers at once - one gets the card, 
   assert.equal(alice.save.coins + bob.save.coins + carol.save.coins, 1200);
   assert.equal((bob.save.cards[A] || 0) + (carol.save.cards[A] || 0), 1);
   assert.equal(alice.save.coins, 400);
+});
+
+await test('전체 채팅 over the adapter: the chat collection is kept, two browsers see each other\'s lines live', async () => {
+  assert.ok(F.ALLOWED.includes(W.WORLD_COLLECTION), 'the store keeps the chat collection');
+  const pr = makeProject();
+  const mk = (uid) => W.createWorld({ cloud: async () => ({ db: dbOf(pr), uid, canWrite: true }), now: () => pr.clock.t, retryQuickMs: 20, retryMs: 40 });
+  const a = mk('acct-a');
+  const b = mk('acct-b');
+  const seenA = []; const seenB = [];
+  const stopA = a.watch((s) => seenA.push(s));
+  const stopB = b.watch((s) => seenB.push(s));
+  await tick(); await tick();
+  assert.equal(seenA[seenA.length - 1].ok, true, 'the watch opens on an empty collection');
+  assert.equal((await a.say('안녕', '가람')).ok, true);
+  await tick(); await tick();
+  const last = seenB[seenB.length - 1];
+  assert.equal(last.ok, true);
+  assert.deepEqual(W.mergeLines(last.docs).map((l) => `${l.name}:${l.text}`), ['가람:안녕']);
+  stopA(); stopB();
 });
 
 await test('접속자 수 over the adapter: each browser writes its heartbeat and asks the store for one count', async () => {

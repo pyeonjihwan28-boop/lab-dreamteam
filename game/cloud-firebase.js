@@ -11,7 +11,8 @@
 //   collection(path) where() orderBy() limit() get() onSnapshot() count() doc(id)
 //
 // - Only the collections in ALLOWED exist here (market, presence, profiles: the accounts' profile documents,
-//   profile.js, and inbox: `inbox/<account>/items/<id>`, the 우편함 of inbox.js); every other path is refused, so the save
+//   profile.js, inbox: `inbox/<account>/items/<id>`, the 우편함 of inbox.js, and chat: `chat/<account>`, the lobby's
+//   전체 채팅 of world.js); every other path is refused, so the save
 //   itself stays in this browser's localStorage (store.js: "any failure: stay local").
 // - A lease (acquire) is a document of its own beside the collection (`market_leases/<id>`), taken in a
 //   Firestore transaction: set-if-not-busy, the same holder renews, ttl clamped to 1..600 s, `data` merged into
@@ -30,7 +31,7 @@
 
 
 export const FIREBASE_SDK_VERSION = '13.5.1';
-export const ALLOWED = Object.freeze(['market', 'presence', 'profiles', 'inbox']);
+export const ALLOWED = Object.freeze(['market', 'presence', 'profiles', 'inbox', 'chat']);   // chat: the lobby's 전체 채팅 (world.js)
 export const LEASE_SUFFIX = '_leases';
 export const CLOCK_COLLECTION = 'clocks';
 

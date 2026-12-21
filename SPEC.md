@@ -1417,7 +1417,11 @@ restate them differently here), DEC-0011 and DEC-0015; this section says how the
   `WORLD_GAP_MS` (3 s) from a browser. Lines are plain text, shown escaped, never links. A press on my own line
   asks to take it back; on another's: 프로필 보기 or 이 사람 숨기기 (kept in this browser, `lab-dreamteam:world-hide`).
   The talk says at its top that everybody in the game reads it and that private details do not belong there.
-  With no store, or a store that refuses the path, the bar says "아직 연결되지 않았어요" and the box is closed.
+  With no store, or a store that refuses the path, the watch asks again by itself (every `WORLD_RETRY_QUICK_MS`
+  for the first `WORLD_QUICK_TRIES` times: "연결하는 중이에요"; then every `WORLD_RETRY_MS`: "아직 연결되지 않았어요"),
+  so the talk opens the moment the store answers; until then the box is closed. (2026-12-21, after the user's
+  screenshot of "아직 연결되지 않았어요": the first version asked once, before the page had its store, and the
+  Firebase adapter's `ALLOWED` did not have `chat`.)
 - **The keys show above the pitch** (the user's "경기에서 스페이스나 shift누르면 뜨게위에 표시", 2026-12-21): in the
   hand-played match a tag at the top centre of the pitch (`#lv-keysig`, live.js `keySig`) shows 스페이스 with what
   it does now ("패스 · 길게 누르면 슛", then "슛 모으는 중" from `HOLD_MS` on, "태클" without the ball; let go: "패스" or
