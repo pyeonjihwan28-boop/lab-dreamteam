@@ -1716,7 +1716,8 @@ dialog.dlg.tut-dlg { width: min(620px, calc(100% - 24px)); }
 .wo-flash { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(circle at 50% 54%, #fff 0, var(--wo-glow) 20%, transparent 58%); animation: wo-flash 1s ease-out both; }
 .wo-ring { position: absolute; top: 54%; left: 50%; width: 40vmin; height: 40vmin; margin: -20vmin 0 0 -20vmin; border-radius: 50%; border: 4px solid var(--wo-c); pointer-events: none; opacity: 0; animation: wo-ring 1.1s ease-out .1s both; }
 .wo-ring.is-2 { border-color: #fff; animation-delay: .3s; }
-.wo-card-in { position: relative; animation: wo-card .95s cubic-bezier(.2, 1.3, .3, 1) both; filter: drop-shadow(0 0 38px var(--wo-glow)); }
+/* the card sizes itself by its container (components.css .card: width 100 %): the box needs a width of its own */
+.wo-card-in { position: relative; width: min(44vmin, 250px); animation: wo-card .95s cubic-bezier(.2, 1.3, .3, 1) both; filter: drop-shadow(0 0 38px var(--wo-glow)); }
 .wo-shine {
   position: absolute; inset: 0; border-radius: 14px; pointer-events: none; mix-blend-mode: screen;
   background: linear-gradient(115deg, transparent 38%, rgba(255, 255, 255, .8) 50%, transparent 62%); background-size: 260% 100%; background-position: 130% 0;
@@ -24865,7 +24866,7 @@ __def("./version.js", function () {
 'use strict';
 // version.js - written by tools/stamp-version.mjs; do not edit by hand. The version of the files in game/
 // (update.js compares it with version.json on the server).
-const VERSION = '785f8e640f34';
+const VERSION = '06582c53d850';
 
 return { VERSION };
 });
