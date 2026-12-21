@@ -2834,3 +2834,13 @@ MOM 티켓 1,500 in its DEC-0014 section).
   pass now covers the draft (tips, set-up, pick hints, result), the match confirm dialogs and their win/draw/lose
   lines, the live match's notices and connection failures, the album, best team, records, shop, daily reward and odds
   notes, and the market's states, lists and notes. Earlier bullets that quote the long forms are superseded.
+
+- **The long reveal of a 스타 / 레전드 out of a pack (2026-12-21, the user's "팩 깔때 희귀한 카드면 … 학년, 포지션, 팀
+  순으로 보여주게", "스타하고 레전드만").** `game/walkout.js`: when a shop pack or a 승리 팩 holds a 스타 or 레전드 card,
+  its best one (`walkoutPick`: 레전드 first, then OVR) comes out first, alone, in a full-screen scene (dialog `#walkout`,
+  class `is-star` / `is-leg`): moving lights, then one clue at a time - 학년, 포지션, 팀 (the 연구실, in its colour) -
+  each large in the middle and then kept small on top, then the card with a flash, rings and a shine, its name, grade
+  and OVR. A press moves on (clues -> card -> close); it also goes on by itself (`WALKOUT_MS`). After it the pack's
+  usual reveal opens. Nothing plays with reduced motion or 빠른 공개. 학년 comes from `PLAYER_YEARS` (name -> year),
+  which is empty until the owner gives the list; a player not in it has no 학년 clue. The scene is the page's own
+  drawing (CSS in base.css, `.wo-*`); it copies no other game's pictures. 스카우트 and 카드 선택권 keep their reveal.

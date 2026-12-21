@@ -23,6 +23,7 @@ import { LEAGUES } from './league-data.js';
 import { meChipHTML } from './social.js';
 import { hubState } from './hub.js';
 import { worldHTML } from './world.js';
+import { playWalkout, walkoutPick } from './walkout.js';
 
 const db = buildDB();
 
@@ -302,12 +303,16 @@ function openSlot(app, x, k) {
     return `<li class="lob-pk-card"><span aria-hidden="true">${cardHTML(c, { size: 'sm' })}</span><b>${esc(c.name)}</b><small class="${p.isNew ? 'is-new' : ''}">${p.isNew ? '새 카드' : `한 장 더 · ×${esc(fmt(p.copies))}`}</small></li>`;
   }).join('');
   const fresh = res.pack.filter((p) => p.isNew).length;
-  app.dialog({
+  // a 스타 or 레전드 in the pack comes out first, alone, one clue at a time (walkout.js); then the whole pack
+  const best = walkoutPick(res.pack.map((p) => db.byId[p.id]));
+  const show = () => app.dialog({
     title: res.name,
     en: 'WIN PACK',
     body: `<ul class="lob-pk">${cards}</ul><p class="dlg-text">${fresh ? `새 카드 ${esc(fresh)}장을 포함해 ` : ''}카드 ${esc(res.pack.length)}장이 도감에 들어갔어요.</p>`,
     actions: [{ label: '확인', kind: 'primary', value: 'ok' }],
   });
+  if (!best || app.reducedMotion || app.fast === true) { show(); return; }
+  playWalkout(app, best).then(show, show);
 }
 
 /** The lobby's clicks. x.start() = the 플레이 button (a draft: new, continued, or its result). */

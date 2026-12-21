@@ -32,6 +32,7 @@ import * as art from './art.js';
 import * as ui from './components.js';
 import { saveBestXIImage, warmDownloads } from './share-image.js';
 import * as league from './league.js'; // 경기장 리그: which finished teams may still play, the records
+import { playWalkout, walkoutPick } from './walkout.js';
 
 const FUN_LINE = '포지션과 능력치는 대회 기록(골·MOM·결과)으로 재미 삼아 정한 값';
 const ALBUM_HOW = '드래프트, 카드 팩, 오늘의 스카우트로 얻은 카드는 모두 도감에 · 강한 카드는 베스트 VII에 자동 편성';
@@ -1435,7 +1436,9 @@ function packReveal(app, res, itemId) {
   const actions = canAgain
     ? [{ label: `한 팩 더 (${fmt(item.price)})`, kind: 'ghost', value: 'again' }, { label: '확인', kind: 'primary', value: 'ok' }]
     : [{ label: '확인', kind: 'primary', value: 'ok' }];
-  return revealDialog(app, {
+  // a 스타 or 레전드 in the pack comes out first, alone, one clue at a time (walkout.js); then the whole pack
+  const best = walkoutPick(pack.map((p) => app.db.byId[p.id]));
+  const open = () => revealDialog(app, {
     title: item ? item.name : '카드 팩',
     en: 'CARD PACK',
     items: pack.map((p) => {
@@ -1445,6 +1448,8 @@ function packReveal(app, res, itemId) {
     summary,
     actions,
   });
+  if (!best || isFast(app)) return open();
+  return playWalkout(app, best).then(open, open);
 }
 
 // ---------------------------------------------------------------------------
