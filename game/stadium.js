@@ -87,7 +87,7 @@ function leagueHTML(info) {
 function teamHTML(teams, at, run) {
   if (!teams.length) {
     return `<section class="st-team is-empty" aria-label="출전할 팀">
-      <div class="st-team-tx"><b>출전할 팀이 없어요</b><span id="st-team-note">드래프트를 마치면 그 팀으로 한 번 출전할 수 있어요.${run ? ' 진행 중인 토너먼트는 아래에서 이어 가요.' : ''}</span></div>
+      <div class="st-team-tx"><b>출전할 팀이 없어요</b><span id="st-team-note">드래프트한 팀으로 한 번 출전${run ? ' · 진행 중인 토너먼트는 아래' : ''}</span></div>
       <button type="button" id="st-draft" class="btn btn-primary" data-act="draft">${ic('play', 18)}<span>드래프트하러 가기</span></button>
     </section>`;
   }
@@ -100,7 +100,7 @@ function teamHTML(teams, at, run) {
     return `<section class="st-team is-bx" aria-label="출전할 팀">
       <span class="st-team-em" aria-hidden="true">${dtEmblem(44)}</span>
       <div class="st-team-tx"><b>${esc(cur.label)}</b>
-        <span id="st-team-note">경기력 <b class="num">${esc(cur.power)}</b> · 몇 번이든 출전할 수 있어요 · <em class="st-half">입장료와 보상은 절반</em>이에요${drafted ? '' : ' · 드래프트한 팀으로 나가면 보상을 다 받아요'}</span>
+        <span id="st-team-note">경기력 <b class="num">${esc(cur.power)}</b> · 출전 무제한 · <em class="st-half">입장료와 보상은 절반</em>${drafted ? '' : ' · 드래프트 팀은 보상 전부'}</span>
       </div>${pick}${drafted ? '' : `<button type="button" id="st-draft" class="btn btn-ghost btn-sm" data-act="draft">${ic('play', 16)}<span>드래프트하러 가기</span></button>`}
     </section>`;
   }
@@ -238,7 +238,7 @@ function runHTML(run, byId) {
     <div class="sec-head"><h2>${esc(run.def.name)}</h2><span class="en" aria-hidden="true">IN PROGRESS</span></div>
     <ol class="st-run-steps">${steps}</ol>
     ${offersHTML(run.offers, run.won, byId)}
-    <p class="st-hint">${run.bx ? '베스트 VII로 참가해서 입장료와 보상, 트로피가 절반이에요. ' : ''}같은 팀(경기력 <b class="num">${esc(run.power)}</b>)으로 끝까지 가요. 지면 여기서 끝나지만 받은 보상과 트로피는 그대로예요.</p>
+    <p class="st-hint">${run.bx ? '베스트 VII 참가: 입장료·보상·트로피 절반 · ' : ''}같은 팀(경기력 <b class="num">${esc(run.power)}</b>)으로 결승까지 · 져도 받은 보상은 그대로</p>
     <button type="button" id="st-cup-next" class="btn btn-primary btn-lg btn-block" data-act="round">${ic('play', 20)}<span>${esc(run.roundName)} 경기 시작</span></button>
   </section>`;
 }
@@ -318,7 +318,7 @@ function onlineRunHTML(run) {
     <ol class="st-run-steps">${steps}</ol>
     ${bracketHTML(run)}
     ${onPrizesHTML(run.prizes, run.won)}
-    <p class="st-hint">${run.bx ? '베스트 VII로 참가해서 입장료와 보상이 절반이에요. ' : ''}플레이어 <b class="num">${esc(players)}</b>명${players < run.seats.length ? `, 연구실 팀 <b class="num">${esc(run.seats.length - players)}</b>팀` : ''}과 겨뤄요. 같은 팀(경기력 <b class="num">${esc(run.power)}</b>)으로 끝까지 가요. 다음 상대는 <b>${esc(run.next.name)}</b>(경기력 <b class="num">${esc(run.next.power)}</b>)이에요.</p>
+    <p class="st-hint">${run.bx ? '베스트 VII 참가: 입장료·보상 절반 · ' : ''}플레이어 <b class="num">${esc(players)}</b>명${players < run.seats.length ? `, 연구실 팀 <b class="num">${esc(run.seats.length - players)}</b>팀` : ''} 참가 · 다음 상대 <b>${esc(run.next.name)}</b> (경기력 <b class="num">${esc(run.next.power)}</b>)</p>
     <button type="button" id="st-on-next" class="btn btn-primary btn-lg btn-block" data-act="oround">${ic('play', 20)}<span>${esc(run.roundName)} 경기 시작</span></button>
   </section>`;
 }
@@ -330,7 +330,7 @@ function friendlyHTML(save, fr, hasTeam, only = '') {
   const all = L.friendList(save);
   const friends = only && all.some((f) => f.id === only) ? all.filter((f) => f.id === only) : all;
   if (!friends.length) {
-    return `<div class="st-fr-empty"><p><b>아직 친구가 없어요</b><span>친구를 추가하면 친구의 베스트 VII와 친선 경기를 할 수 있어요.</span></p>
+    return `<div class="st-fr-empty"><p><b>아직 친구가 없어요</b><span>친구를 추가하면 친선 경기 가능</span></p>
       <button type="button" id="st-fr-add" class="btn btn-primary" data-act="friends">${ic('plus', 18)}<span>친구 추가하러 가기</span></button></div>`;
   }
   const rows = friends.map((f) => {
@@ -352,7 +352,7 @@ function friendlyHTML(save, fr, hasTeam, only = '') {
     return `<li class="st-fr-row" data-id="${esc(f.id)}"><div class="st-fr-tx"><b>${esc(name)}</b><p class="st-fr-line">${line}</p></div>${go}</li>`;
   }).join('');
   return `<ul class="st-fr-list" id="st-fr-list" aria-label="친구">${rows}</ul>
-    <div class="st-fr-foot"><p class="st-hint">친선 경기는 코인도 트로피도 걸지 않고, 고른 팀의 출전으로도 치지 않아요. 친구가 접속 중이면 두 사람이 직접 조작하는 1대1 경기를 바로 신청하고, 접속해 있지 않으면 친구의 베스트 VII와 자동으로 겨뤄요.</p>
+    <div class="st-fr-foot"><p class="st-hint">코인·트로피 없음 · 출전 횟수 그대로. 친구가 접속 중이면 직접 조작 1대1, 아니면 자동 경기</p>
     <button type="button" id="st-fr-reload" class="btn btn-ghost btn-sm" data-act="fr-reload"${fr.state === 'loading' ? ' disabled' : ''}>${ic('reroll', 16)}<span>새로 고침</span></button></div>`;
 }
 
@@ -725,7 +725,7 @@ class Screen {
       app.commit();
       const seats = r.run.seats.length;
       if (r.players < seats) {
-        app.toast(r.players ? `플레이어 ${fmt(r.players)}명이 참가했어요. 남은 ${fmt(seats - r.players)}자리는 연구실 팀이 채웠어요` : '참가할 플레이어가 아직 없어서 연구실 팀이 자리를 채웠어요', { icon: 'bracket' });
+        app.toast(r.players ? `플레이어 ${fmt(r.players)}명이 참가했어요. 남은 ${fmt(seats - r.players)}자리는 연구실 팀이 채웠어요` : '플레이어가 없어 연구실 팀으로 채움', { icon: 'bracket' });
       }
       this.tab = 'online';
       this.draw();
@@ -811,9 +811,9 @@ class Screen {
     const shown = list.slice(0, RIVALS_SHOWN);
     const body = document.createElement('div');
     body.className = 'st-rvs';
-    body.innerHTML = `<p class="st-rvs-lead">지금 접속 중인 상대가 ${fmt(list.length)}명이에요. 대전할 상대를 골라요. 내 팀 경기력은 ${fmt(myPower)}이에요.</p>
+    body.innerHTML = `<p class="st-rvs-lead">접속 중 ${fmt(list.length)}명 · 내 경기력 ${fmt(myPower)}</p>
       <div class="st-rvs-list" role="group" aria-label="접속 중인 상대">
-        <button type="button" class="st-rv is-any" data-rv="any"><b>아무나</b><span>경기력이 비슷한 상대 가운데에서 골라 줘요</span></button>
+        <button type="button" class="st-rv is-any" data-rv="any"><b>아무나</b><span>경기력이 비슷한 상대로</span></button>
         ${shown.map((r, i) => `<button type="button" class="st-rv" data-rv="${i}"><b>${esc(r.name)}</b><span>경기력 <i class="num">${fmt(r.power)}</i></span></button>`).join('')}
       </div>`;
     let chosen = null;
@@ -890,7 +890,7 @@ class Screen {
         if (live.ok || !this.root.isConnected || this.dead) return;
         // he said no, I took it back, or my team cannot play: that is the end of it
         if (live.reason === 'declined' || live.reason === 'busy' || live.reason === 'cancel' || live.reason === 'team') return;
-        app.toast(live.reason === 'timeout' ? '친구가 응답하지 않아서 자동 경기로 진행해요' : live.reason === 'nolink' ? `친구와 직접 연결하지 못해서 자동 경기로 진행해요 (오류 코드 ${linkFailText(live.why).code})` : '친구와 직접 연결하지 못해서 자동 경기로 진행해요', { kind: 'info', icon: 'info' });
+        app.toast(live.reason === 'timeout' ? '친구 응답 없음 · 자동 경기로 진행' : live.reason === 'nolink' ? `친구와 직접 연결하지 못해서 자동 경기로 진행해요 (오류 코드 ${linkFailText(live.why).code})` : '친구와 직접 연결하지 못해서 자동 경기로 진행해요', { kind: 'info', icon: 'info' });
       }
       const res = G.playFriendly(app.save, cur.at, { uid, name: friendLabel(app.save, uid), xi: p.xi }, Math.random);
       if (!res.ok) { this.sfx('error'); app.toast(res.reason, { kind: 'bad' }); return; }
@@ -1093,7 +1093,7 @@ class Screen {
         <button type="button" id="st-pk-1" class="btn btn-primary" data-act="pk" data-aim="1"><span>가운데</span></button>
         <button type="button" id="st-pk-2" class="btn btn-primary" data-act="pk" data-aim="2"><span>오른쪽</span>${ic('chev-right', 18)}</button>
       </div>
-      <p class="st-hint">차는 방향만 고르면 돼요. 상대 킥은 자동으로 진행돼요. 다섯 번씩 차고, 그래도 같으면 한 번씩 더 차요.</p>
+      <p class="st-hint">방향을 골라 차기 · 5번씩, 동점이면 한 번씩 더</p>
     </div>`;
     prepGoalScene(box);
   }
@@ -1175,9 +1175,9 @@ class Screen {
       rows.push(`<li><span>코인</span><b class="num ${r.coins > 0 ? 'is-up' : ''}">${esc(signed(r.coins))}</b></li>`);
       rows.push(`<li><span>트로피</span><b class="num ${r.trophies > 0 ? 'is-up' : ''}">${esc(signed(r.trophies))}</b></li>`);
       if (r.half && r.won) rows.push('<li class="is-note"><span>베스트 VII로 참가해서 보상이 절반이에요</span></li>');
-      if (!r.won) rows.push('<li class="is-note"><span>여기서 끝났어요. 받은 보상과 트로피는 그대로예요</span></li>');
+      if (!r.won) rows.push('<li class="is-note"><span>탈락 · 받은 보상은 그대로</span></li>');
     } else if (r.friendly) {
-      rows.push('<li class="is-note"><span>친선 경기라서 코인과 트로피는 그대로예요</span></li>');
+      rows.push('<li class="is-note"><span>친선 경기 · 코인과 트로피 변동 없음</span></li>');
     } else if (cup) {
       if (r.prize) {
         rows.push(`<li><span>보상</span><b>${esc(r.prize.text)}</b></li>`);
@@ -1191,7 +1191,7 @@ class Screen {
         }
       }
       rows.push(`<li><span>트로피</span><b class="num">${esc(signed(r.trophies))}</b></li>`);
-      if (r.half && r.won) rows.push('<li class="is-note"><span>베스트 VII로 참가해서 보상과 트로피가 절반이에요</span></li>');
+      if (r.half && r.won) rows.push('<li class="is-note"><span>베스트 VII 참가 · 보상과 트로피 절반</span></li>');
     } else {
       rows.push(`<li><span>코인</span><b class="num ${r.coins > 0 ? 'is-up' : r.coins < 0 ? 'is-down' : ''}">${esc(signed(r.coins))}</b></li>`);
       rows.push(`<li><span>트로피</span><b class="num ${r.trophies > 0 ? 'is-up' : r.trophies < 0 ? 'is-down' : ''}">${esc(signed(r.trophies))}</b></li>`);
@@ -1199,14 +1199,14 @@ class Screen {
       if (r.result === 'D' && r.duel) rows.push('<li class="is-note"><span>비겨서 코인과 트로피는 그대로예요</span></li>');
       if (r.forfeit === 'win') rows.push('<li class="is-note"><span>상대가 경기를 나가서 승리로 기록됐어요</span></li>');
       if (r.forfeit === 'loss') rows.push('<li class="is-note"><span>경기를 중간에 나가서 패배로 기록됐어요</span></li>');
-      if (r.half && r.result === 'W') rows.push('<li class="is-note"><span>베스트 VII로 출전해서 상금과 트로피를 절반만 받았어요</span></li>');
+      if (r.half && r.result === 'W') rows.push('<li class="is-note"><span>베스트 VII 출전 · 상금과 트로피 절반</span></li>');
       if (r.pack && r.pack.got) rows.push(`<li><span>승리 팩</span><b>${esc(r.pack.name)} <small class="st-pack-wait">${esc(r.pack.wait)} 뒤에 열려요</small></b></li>`);
-      else if (r.pack && r.pack.full) rows.push('<li class="is-note"><span>팩 보관함이 꽉 차서 승리 팩을 받지 못했어요. 로비에서 팩을 열어 칸을 비워 주세요</span></li>');
+      else if (r.pack && r.pack.full) rows.push('<li class="is-note"><span>보관함이 꽉 차서 승리 팩 없음 · 로비에서 팩을 열어 비우세요</span></li>');
     }
     let lg = '';
-    if (r.promoted) lg = `<p class="st-res-lg is-up">${leagueBadgeSVG(r.after.lv, { size: 40 })}<span><b>${esc(r.after.name)}</b>로 승격했어요! ${esc(PROMO_SHIELD)}경기 동안 강등되지 않아요.</span></p>`;
-    else if (r.relegated) lg = `<p class="st-res-lg is-down">${leagueBadgeSVG(r.after.lv, { size: 40 })}<span><b>${esc(r.after.name)}</b>로 내려왔어요. 트로피 ${esc(fmt(LEAGUES[r.before.lv - 1].min))}을 모으면 다시 올라가요.</span></p>`;
-    else if (r.shieldUsed) lg = `<p class="st-res-lg">승격 보호 덕분에 ${esc(r.after.name)}에 남았어요. 보호 ${esc(r.after.shield)}경기 남음.</p>`;
+    if (r.promoted) lg = `<p class="st-res-lg is-up">${leagueBadgeSVG(r.after.lv, { size: 40 })}<span><b>${esc(r.after.name)}</b> 승격! ${esc(PROMO_SHIELD)}경기 동안 강등 없음</span></p>`;
+    else if (r.relegated) lg = `<p class="st-res-lg is-down">${leagueBadgeSVG(r.after.lv, { size: 40 })}<span><b>${esc(r.after.name)}</b>로 강등 · 트로피 ${esc(fmt(LEAGUES[r.before.lv - 1].min))}부터 다시 승격</span></p>`;
+    else if (r.shieldUsed) lg = `<p class="st-res-lg">승격 보호로 ${esc(r.after.name)} 유지 · 보호 ${esc(r.after.shield)}경기 남음</p>`;
     const now = `<p class="st-res-now">${esc(r.after.name)} · ${ic('trophy', 16)}<b class="num">${esc(fmt(r.after.trophies))}</b>${r.after.next ? ` · ${esc(r.after.next.name)}까지 <b class="num">${esc(fmt(r.after.toNext))}</b>` : ''}</p>`;
     const mom = m.mom && m.mom.name ? `<p class="st-mom"><span class="mom-box">MOM</span><b>${esc(m.mom.name)}</b></p>` : '';
     const next = cup && !r.done

@@ -57,7 +57,7 @@ async function askName(app, current, { first = false } = {}) {
   const ok = await app.dialog({
     title: first ? '이름을 정해 주세요' : '계정 이름',
     en: 'NAME',
-    body: `<label class="so-field"><span>${first ? '친구 목록과 채팅, 순위표, 거래소에서 이 이름으로 보여요. ' : '다른 사람에게 보이는 이름이에요. '}${L.NAME_MAX}자까지 쓸 수 있어요.</span>
+    body: `<label class="so-field"><span>${first ? '친구·채팅·순위표·거래소에 표시되는 이름. ' : '다른 사람에게 보이는 이름이에요. '}${L.NAME_MAX}자까지 쓸 수 있어요.</span>
       <input id="so-name-in" class="trd-input" type="text" maxlength="${L.NAME_MAX}" autocomplete="off" spellcheck="false" enterkeyhint="done" value="${esc(current || '')}" placeholder="이름"></label>`,
     actions: [
       { label: first ? '나중에' : '취소', kind: 'ghost', value: false },
@@ -127,7 +127,7 @@ export async function renameMe(app, { first = false } = {}) {
 const P = { gen: 0, root: null, app: null, uid: null, from: 'lobby', me: true, myId: null, p: null, state: 'ready', sales: undefined };
 
 function xiHTML(app, p) {
-  if (!p.xi) return '<p class="so-none">아직 베스트 VII가 없어요. 첫 드래프트를 마치면 생겨요.</p>';
+  if (!p.xi) return '<p class="so-none">베스트 VII 없음</p>';
   return `<div class="so-xi-box">
     <div class="so-xi">${pitchHTML(p.xi.formation, p.xi.ids, { db: app.db, enh: xiEnh(p.xi, app.db) })}</div>
     <p class="so-xi-r"><span>평점</span> <b class="num">${esc(p.xi.rating)}</b></p>
@@ -149,7 +149,7 @@ function dexHTML(app, p) {
 
 function salesHTML(app, list) {
   if (list === undefined) return '<p class="so-none">거래소 매물을 불러오는 중이에요…</p>';
-  if (list === null) return '<p class="so-none">거래소에 연결되지 않아 매물을 볼 수 없어요.</p>';
+  if (list === null) return '<p class="so-none">거래소 연결 안 됨</p>';
   if (!list.length) return '<p class="so-none">지금 거래소에 올린 카드가 없어요.</p>';
   const rows = list.map((s) => {
     const c = app.db.byId[s.card];
@@ -170,9 +170,9 @@ function profileHTML(app) {
   const title = me ? '내 프로필' : '프로필';
   if (!p) {
     const msg = P.state === 'loading' ? '프로필을 불러오는 중이에요…'
-      : P.state === 'none' ? '이 계정은 아직 프로필이 없어요. 게임을 한 번 열면 생겨요.'
-        : P.state === 'offline' ? '연결된 곳에서만 다른 계정의 프로필을 볼 수 있어요.'
-          : '프로필을 불러오지 못했어요. 잠시 후 다시 해 보세요.';
+      : P.state === 'none' ? '프로필 없음'
+        : P.state === 'offline' ? '온라인에서만 볼 수 있음'
+          : '불러오기 실패 · 잠시 후 다시';
     return `${headHTML(title, 'PROFILE')}<section class="mt-sec"><p class="so-none" role="status">${esc(msg)}</p>
       ${P.state === 'loading' ? '' : '<p><button type="button" class="btn btn-ghost" data-act="reload">다시 불러오기</button></p>'}</section>`;
   }
@@ -382,11 +382,11 @@ function friendsHTML(app) {
   const online = !!F.myId;
   const codeBox = online
     ? `<p class="so-mycode"><b class="so-code num" id="so-mycode">${esc(my)}</b> <button type="button" class="btn btn-ghost btn-sm" data-act="copy">${ico('copy', 18)}<span>코드 복사</span></button></p>
-       <p class="so-hint">친구가 이 코드를 넣으면 나에게 친구 요청이 와요.</p>`
-    : `<p class="so-none" role="status">${F.myId === undefined ? '연결하는 중이에요…' : '친구 추가는 claude.ai나 GitHub 페이지처럼 연결된 곳에서 쓸 수 있어요.'}</p>`;
+       <p class="so-hint">친구가 이 코드를 입력하면 요청 도착</p>`
+    : `<p class="so-none" role="status">${F.myId === undefined ? '연결하는 중이에요…' : '친구 추가는 온라인에서만'}</p>`;
   const rows = list.length
     ? `<ul class="so-list">${list.map((f) => friendRowHTML(app, f)).join('')}</ul>`
-    : '<p class="so-none">아직 친구가 없어요. 친구 코드를 넣거나, 순위표나 거래소에서 계정을 눌러 친구 요청을 보내 보세요.</p>';
+    : '<p class="so-none">친구 없음 · 코드 입력이나 순위표·거래소의 계정에서 요청</p>';
   const sent = safe(() => app.save.social.sent.filter((x) => x && typeof x.id === 'string'), []);
   const sentN = sent.length;
   const sentRows = sent.map((x) => {
@@ -471,10 +471,10 @@ async function addByCode(app) {
   const gen = F.gen;
   const r = await app.profiles.findByCode(code);
   if (gen !== F.gen || !F.root || !F.root.isConnected) return;
-  if (!r.ok) { say('친구를 찾지 못했어요. 연결을 확인하고 다시 해 보세요.', 'err'); return; }
+  if (!r.ok) { say('친구를 못 찾음 · 연결 확인 후 다시', 'err'); return; }
   const others = r.profiles.filter((p) => p.uid !== F.myId);
   if (!others.length) {
-    say(r.profiles.length ? '내 코드예요. 친구의 코드를 넣어 주세요.' : '이 코드의 계정을 찾지 못했어요. 친구가 게임을 한 번 연 뒤에 다시 해 보세요.', 'err');
+    say(r.profiles.length ? '내 코드예요. 친구의 코드를 넣어 주세요.' : '없는 코드 · 친구가 게임을 한 번 연 뒤 다시', 'err');
     return;
   }
   let done = 0;
@@ -581,9 +581,9 @@ function rankHTML(app) {
   const tabs = `<div class="so-tabs" role="tablist" aria-label="순위 기준">${RANK_TABS.map((t) => `<button type="button" role="tab" class="so-tab${t.id === tab.id ? ' is-on' : ''}" aria-selected="${t.id === tab.id}" data-act="tab" data-by="${t.id}">${esc(t.name)}</button>`).join('')}</div>`;
   let body;
   if (R.state === 'loading' && !R.list) body = '<p class="so-none" role="status">순위표를 불러오는 중이에요…</p>';
-  else if (R.state === 'offline') body = '<p class="so-none" role="status">순위표는 claude.ai나 GitHub 페이지처럼 연결된 곳에서 볼 수 있어요.</p>';
+  else if (R.state === 'offline') body = '<p class="so-none" role="status">순위표는 온라인에서만</p>';
   else if (R.state === 'error' && !R.list) body = '<p class="so-none" role="status">순위표를 불러오지 못했어요.</p><p><button type="button" class="btn btn-ghost" data-act="reload">다시 불러오기</button></p>';
-  else if (!R.list || !R.list.length) body = '<p class="so-none">아직 순위표에 오른 계정이 없어요. 게임을 열면 내 계정이 올라가요.</p>';
+  else if (!R.list || !R.list.length) body = '<p class="so-none">순위표가 비어 있음</p>';
   else {
     const mine = R.list.findIndex((p) => p.uid === R.myId);
     body = `<p class="so-hint">${mine >= 0 ? `내 순위 <b class="num">${mine + 1}</b>위` : '내 계정은 아직 이 순위표에 없어요'} · 계정을 누르면 프로필이 열려요</p>
@@ -684,7 +684,7 @@ function mailHTML(app) {
         <span class="so-row-tx"><b>${esc(t.name)}</b><small class="so-row-line"><span class="so-prev">${t.last.mine ? '나: ' : ''}${esc(t.last.text)}</span></small></span>
         <span class="so-row-end"><small>${esc(timeText(t.last.t))}</small>${t.unread ? `<span class="badge" aria-hidden="true">${esc(t.unread)}</span>` : ''}</span>
       </button><button type="button" class="btn btn-ghost btn-sm so-li-btn" data-act="clear" data-uid="${esc(t.peer)}" aria-label="${esc(`${t.name}님과의 대화 지우기`)}">삭제</button></li>`).join('')}</ul>`
-    : '<p class="so-none">아직 주고받은 메시지가 없어요. 친구 화면에서 채팅을 시작해 보세요.</p>';
+    : '<p class="so-none">메시지 없음 · 친구 화면에서 채팅 시작</p>';
   const notices = st.notices.length
     ? `<ul class="so-notices">${st.notices.map((n) => `<li class="so-notice${M.fresh.has(n.id) ? ' is-new' : ''}">
         <p class="so-notice-h"><b>${esc(n.title)}</b>${M.fresh.has(n.id) ? '<span class="so-tag">NEW</span>' : ''}<small>${esc(dayText(n.t))}</small></p>
@@ -768,8 +768,8 @@ function chatNote() {
   let fb = false;
   try { fb = !!(window.claude && window.claude.firebase === true); } catch (err) { fb = false; }
   return fb
-    ? `한 번에 ${TEXT_MAX}자까지 보낼 수 있어요. 메시지는 상대와 게임 관리자만 볼 수 있어요.`
-    : `한 번에 ${TEXT_MAX}자까지 보낼 수 있어요. 이 채팅은 게임에 참여한 다른 사람도 볼 수 있어요. 비밀은 적지 마세요.`;
+    ? `최대 ${TEXT_MAX}자 · 상대와 게임 관리자만 볼 수 있음`
+    : `최대 ${TEXT_MAX}자 · 다른 참여자도 볼 수 있음. 비밀은 쓰지 마세요`;
 }
 
 /**
@@ -824,7 +824,7 @@ function msgHTML(app, m) {
 
 function chatLogHTML(app) {
   const msgs = threadWith(C.peer, app.save);
-  if (!msgs.length) return '<p class="so-none so-chat-empty">아직 메시지가 없어요. 먼저 인사를 건네 보세요.</p>';
+  if (!msgs.length) return '<p class="so-none so-chat-empty">메시지 없음</p>';
   let day = '';
   return msgs.map((m) => {
     const d = dayText(m.t);

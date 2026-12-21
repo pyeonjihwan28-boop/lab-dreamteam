@@ -240,7 +240,7 @@ function paint(root) {
   else { const l = lines[lines.length - 1]; last.textContent = `${l.name}: ${l.text}`; }
   if (input) input.disabled = !okNow;
   if (send) send.disabled = !okNow;
-  const note = '<p class="lob-chat-note">게임을 연 사람 모두가 보는 채팅이에요. 전화번호나 주소 같은 개인 정보는 쓰지 마세요.</p>';
+  const note = '<p class="lob-chat-note">모두가 보는 채팅 · 전화번호, 주소 같은 개인 정보는 쓰지 마세요</p>';
   let html = note;
   if (!st || (!okNow && st.trying)) html += '<p class="lob-chat-note">전체 채팅에 연결하는 중이에요.</p>';
   else if (!okNow) html += '<p class="lob-chat-note is-off">전체 채팅이 아직 연결되지 않았어요. 연결되면 바로 열려요.</p>';

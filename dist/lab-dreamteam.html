@@ -17354,7 +17354,7 @@ function parts(app, x) {
       + `<span class="lob-star-tx"><small>대표 선수</small><b>${esc(star.card.name)}</b><span class="sr-only">베스트 VII 평점 ${esc(star.rating)}</span>${title ? titleBadgeHTML(title, { cls: 'lb-title-badge' }) : ''}</span>`;
   } else {
     out['lob-star'] = `<span class="lob-star-card is-empty" aria-hidden="true">${cardHTML(null, { size: 'sm', back: true })}</span>`
-      + '<span class="lob-star-tx"><small>대표 선수</small><b>아직 없어요</b><span>첫 드래프트를 마치면 생겨요</span></span>';
+      + '<span class="lob-star-tx"><small>대표 선수</small><b>아직 없어요</b></span>';
   }
 
   out['lob-xi'] = safe(() => bestXIPitch(save), '');
@@ -17396,7 +17396,7 @@ function parts(app, x) {
     }
   }
   const full = held >= SLOTS;
-  out['lob-slots'] = `<span class="lob-slots-k sr-only${full ? ' is-full' : ''}">승리 팩 보관함 <b class="num">${esc(held)}</b> / ${SLOTS}${full ? ' · 꽉 찼어요' : ''}</span><span class="lob-slots-row">${slots}</span>${held ? '' : '<span class="sr-only">경기장에서 이기면 팩이 여기에 쌓여요</span>'}`;
+  out['lob-slots'] = `<span class="lob-slots-k sr-only${full ? ' is-full' : ''}">승리 팩 보관함 <b class="num">${esc(held)}</b> / ${SLOTS}${full ? ' · 가득' : ''}</span><span class="lob-slots-row">${slots}</span>${held ? '' : '<span class="sr-only">경기장에서 이기면 팩이 여기에 쌓여요</span>'}`;
   // the league track above 플레이
   out['lob-track'] = `<span class="lob-track-k">리그</span><span class="lob-track-row">${LEAGUES.map((d) => `<span class="lob-step${d.lv === info.lv ? ' is-on' : d.lv < info.lv ? ' is-done' : ''}"><span aria-hidden="true">${leagueBadgeSVG(d.lv, { size: 30 })}</span><small class="num">${esc(fmt(d.min))}</small></span>`).join('')}</span><span class="sr-only">지금 ${esc(info.name)}</span>`;
   out['lob-sub'] = esc(cta.sub || '');
@@ -19872,7 +19872,7 @@ async function askName(app, current, { first = false } = {}) {
   const ok = await app.dialog({
     title: first ? '이름을 정해 주세요' : '계정 이름',
     en: 'NAME',
-    body: `<label class="so-field"><span>${first ? '친구 목록과 채팅, 순위표, 거래소에서 이 이름으로 보여요. ' : '다른 사람에게 보이는 이름이에요. '}${L.NAME_MAX}자까지 쓸 수 있어요.</span>
+    body: `<label class="so-field"><span>${first ? '친구·채팅·순위표·거래소에 표시되는 이름. ' : '다른 사람에게 보이는 이름이에요. '}${L.NAME_MAX}자까지 쓸 수 있어요.</span>
       <input id="so-name-in" class="trd-input" type="text" maxlength="${L.NAME_MAX}" autocomplete="off" spellcheck="false" enterkeyhint="done" value="${esc(current || '')}" placeholder="이름"></label>`,
     actions: [
       { label: first ? '나중에' : '취소', kind: 'ghost', value: false },
@@ -19942,7 +19942,7 @@ async function renameMe(app, { first = false } = {}) {
 const P = { gen: 0, root: null, app: null, uid: null, from: 'lobby', me: true, myId: null, p: null, state: 'ready', sales: undefined };
 
 function xiHTML(app, p) {
-  if (!p.xi) return '<p class="so-none">아직 베스트 VII가 없어요. 첫 드래프트를 마치면 생겨요.</p>';
+  if (!p.xi) return '<p class="so-none">베스트 VII 없음</p>';
   return `<div class="so-xi-box">
     <div class="so-xi">${pitchHTML(p.xi.formation, p.xi.ids, { db: app.db, enh: xiEnh(p.xi, app.db) })}</div>
     <p class="so-xi-r"><span>평점</span> <b class="num">${esc(p.xi.rating)}</b></p>
@@ -19964,7 +19964,7 @@ function dexHTML(app, p) {
 
 function salesHTML(app, list) {
   if (list === undefined) return '<p class="so-none">거래소 매물을 불러오는 중이에요…</p>';
-  if (list === null) return '<p class="so-none">거래소에 연결되지 않아 매물을 볼 수 없어요.</p>';
+  if (list === null) return '<p class="so-none">거래소 연결 안 됨</p>';
   if (!list.length) return '<p class="so-none">지금 거래소에 올린 카드가 없어요.</p>';
   const rows = list.map((s) => {
     const c = app.db.byId[s.card];
@@ -19985,9 +19985,9 @@ function profileHTML(app) {
   const title = me ? '내 프로필' : '프로필';
   if (!p) {
     const msg = P.state === 'loading' ? '프로필을 불러오는 중이에요…'
-      : P.state === 'none' ? '이 계정은 아직 프로필이 없어요. 게임을 한 번 열면 생겨요.'
-        : P.state === 'offline' ? '연결된 곳에서만 다른 계정의 프로필을 볼 수 있어요.'
-          : '프로필을 불러오지 못했어요. 잠시 후 다시 해 보세요.';
+      : P.state === 'none' ? '프로필 없음'
+        : P.state === 'offline' ? '온라인에서만 볼 수 있음'
+          : '불러오기 실패 · 잠시 후 다시';
     return `${headHTML(title, 'PROFILE')}<section class="mt-sec"><p class="so-none" role="status">${esc(msg)}</p>
       ${P.state === 'loading' ? '' : '<p><button type="button" class="btn btn-ghost" data-act="reload">다시 불러오기</button></p>'}</section>`;
   }
@@ -20197,11 +20197,11 @@ function friendsHTML(app) {
   const online = !!F.myId;
   const codeBox = online
     ? `<p class="so-mycode"><b class="so-code num" id="so-mycode">${esc(my)}</b> <button type="button" class="btn btn-ghost btn-sm" data-act="copy">${ico('copy', 18)}<span>코드 복사</span></button></p>
-       <p class="so-hint">친구가 이 코드를 넣으면 나에게 친구 요청이 와요.</p>`
-    : `<p class="so-none" role="status">${F.myId === undefined ? '연결하는 중이에요…' : '친구 추가는 claude.ai나 GitHub 페이지처럼 연결된 곳에서 쓸 수 있어요.'}</p>`;
+       <p class="so-hint">친구가 이 코드를 입력하면 요청 도착</p>`
+    : `<p class="so-none" role="status">${F.myId === undefined ? '연결하는 중이에요…' : '친구 추가는 온라인에서만'}</p>`;
   const rows = list.length
     ? `<ul class="so-list">${list.map((f) => friendRowHTML(app, f)).join('')}</ul>`
-    : '<p class="so-none">아직 친구가 없어요. 친구 코드를 넣거나, 순위표나 거래소에서 계정을 눌러 친구 요청을 보내 보세요.</p>';
+    : '<p class="so-none">친구 없음 · 코드 입력이나 순위표·거래소의 계정에서 요청</p>';
   const sent = safe(() => app.save.social.sent.filter((x) => x && typeof x.id === 'string'), []);
   const sentN = sent.length;
   const sentRows = sent.map((x) => {
@@ -20286,10 +20286,10 @@ async function addByCode(app) {
   const gen = F.gen;
   const r = await app.profiles.findByCode(code);
   if (gen !== F.gen || !F.root || !F.root.isConnected) return;
-  if (!r.ok) { say('친구를 찾지 못했어요. 연결을 확인하고 다시 해 보세요.', 'err'); return; }
+  if (!r.ok) { say('친구를 못 찾음 · 연결 확인 후 다시', 'err'); return; }
   const others = r.profiles.filter((p) => p.uid !== F.myId);
   if (!others.length) {
-    say(r.profiles.length ? '내 코드예요. 친구의 코드를 넣어 주세요.' : '이 코드의 계정을 찾지 못했어요. 친구가 게임을 한 번 연 뒤에 다시 해 보세요.', 'err');
+    say(r.profiles.length ? '내 코드예요. 친구의 코드를 넣어 주세요.' : '없는 코드 · 친구가 게임을 한 번 연 뒤 다시', 'err');
     return;
   }
   let done = 0;
@@ -20396,9 +20396,9 @@ function rankHTML(app) {
   const tabs = `<div class="so-tabs" role="tablist" aria-label="순위 기준">${RANK_TABS.map((t) => `<button type="button" role="tab" class="so-tab${t.id === tab.id ? ' is-on' : ''}" aria-selected="${t.id === tab.id}" data-act="tab" data-by="${t.id}">${esc(t.name)}</button>`).join('')}</div>`;
   let body;
   if (R.state === 'loading' && !R.list) body = '<p class="so-none" role="status">순위표를 불러오는 중이에요…</p>';
-  else if (R.state === 'offline') body = '<p class="so-none" role="status">순위표는 claude.ai나 GitHub 페이지처럼 연결된 곳에서 볼 수 있어요.</p>';
+  else if (R.state === 'offline') body = '<p class="so-none" role="status">순위표는 온라인에서만</p>';
   else if (R.state === 'error' && !R.list) body = '<p class="so-none" role="status">순위표를 불러오지 못했어요.</p><p><button type="button" class="btn btn-ghost" data-act="reload">다시 불러오기</button></p>';
-  else if (!R.list || !R.list.length) body = '<p class="so-none">아직 순위표에 오른 계정이 없어요. 게임을 열면 내 계정이 올라가요.</p>';
+  else if (!R.list || !R.list.length) body = '<p class="so-none">순위표가 비어 있음</p>';
   else {
     const mine = R.list.findIndex((p) => p.uid === R.myId);
     body = `<p class="so-hint">${mine >= 0 ? `내 순위 <b class="num">${mine + 1}</b>위` : '내 계정은 아직 이 순위표에 없어요'} · 계정을 누르면 프로필이 열려요</p>
@@ -20499,7 +20499,7 @@ function mailHTML(app) {
         <span class="so-row-tx"><b>${esc(t.name)}</b><small class="so-row-line"><span class="so-prev">${t.last.mine ? '나: ' : ''}${esc(t.last.text)}</span></small></span>
         <span class="so-row-end"><small>${esc(timeText(t.last.t))}</small>${t.unread ? `<span class="badge" aria-hidden="true">${esc(t.unread)}</span>` : ''}</span>
       </button><button type="button" class="btn btn-ghost btn-sm so-li-btn" data-act="clear" data-uid="${esc(t.peer)}" aria-label="${esc(`${t.name}님과의 대화 지우기`)}">삭제</button></li>`).join('')}</ul>`
-    : '<p class="so-none">아직 주고받은 메시지가 없어요. 친구 화면에서 채팅을 시작해 보세요.</p>';
+    : '<p class="so-none">메시지 없음 · 친구 화면에서 채팅 시작</p>';
   const notices = st.notices.length
     ? `<ul class="so-notices">${st.notices.map((n) => `<li class="so-notice${M.fresh.has(n.id) ? ' is-new' : ''}">
         <p class="so-notice-h"><b>${esc(n.title)}</b>${M.fresh.has(n.id) ? '<span class="so-tag">NEW</span>' : ''}<small>${esc(dayText(n.t))}</small></p>
@@ -20583,8 +20583,8 @@ function chatNote() {
   let fb = false;
   try { fb = !!(window.claude && window.claude.firebase === true); } catch (err) { fb = false; }
   return fb
-    ? `한 번에 ${TEXT_MAX}자까지 보낼 수 있어요. 메시지는 상대와 게임 관리자만 볼 수 있어요.`
-    : `한 번에 ${TEXT_MAX}자까지 보낼 수 있어요. 이 채팅은 게임에 참여한 다른 사람도 볼 수 있어요. 비밀은 적지 마세요.`;
+    ? `최대 ${TEXT_MAX}자 · 상대와 게임 관리자만 볼 수 있음`
+    : `최대 ${TEXT_MAX}자 · 다른 참여자도 볼 수 있음. 비밀은 쓰지 마세요`;
 }
 
 /**
@@ -20639,7 +20639,7 @@ function msgHTML(app, m) {
 
 function chatLogHTML(app) {
   const msgs = threadWith(C.peer, app.save);
-  if (!msgs.length) return '<p class="so-none so-chat-empty">아직 메시지가 없어요. 먼저 인사를 건네 보세요.</p>';
+  if (!msgs.length) return '<p class="so-none so-chat-empty">메시지 없음</p>';
   let day = '';
   return msgs.map((m) => {
     const d = dayText(m.t);
@@ -23970,7 +23970,7 @@ function paint(root) {
   else { const l = lines[lines.length - 1]; last.textContent = `${l.name}: ${l.text}`; }
   if (input) input.disabled = !okNow;
   if (send) send.disabled = !okNow;
-  const note = '<p class="lob-chat-note">게임을 연 사람 모두가 보는 채팅이에요. 전화번호나 주소 같은 개인 정보는 쓰지 마세요.</p>';
+  const note = '<p class="lob-chat-note">모두가 보는 채팅 · 전화번호, 주소 같은 개인 정보는 쓰지 마세요</p>';
   let html = note;
   if (!st || (!okNow && st.trying)) html += '<p class="lob-chat-note">전체 채팅에 연결하는 중이에요.</p>';
   else if (!okNow) html += '<p class="lob-chat-note is-off">전체 채팅이 아직 연결되지 않았어요. 연결되면 바로 열려요.</p>';
@@ -24439,7 +24439,7 @@ __def("./version.js", function () {
 'use strict';
 // version.js - written by tools/stamp-version.mjs; do not edit by hand. The version of the files in game/
 // (update.js compares it with version.json on the server).
-const VERSION = '1f0435372f0e';
+const VERSION = 'd67a44ee9659';
 
 return { VERSION };
 });
@@ -34956,7 +34956,7 @@ function leagueHTML(info) {
 function teamHTML(teams, at, run) {
   if (!teams.length) {
     return `<section class="st-team is-empty" aria-label="출전할 팀">
-      <div class="st-team-tx"><b>출전할 팀이 없어요</b><span id="st-team-note">드래프트를 마치면 그 팀으로 한 번 출전할 수 있어요.${run ? ' 진행 중인 토너먼트는 아래에서 이어 가요.' : ''}</span></div>
+      <div class="st-team-tx"><b>출전할 팀이 없어요</b><span id="st-team-note">드래프트한 팀으로 한 번 출전${run ? ' · 진행 중인 토너먼트는 아래' : ''}</span></div>
       <button type="button" id="st-draft" class="btn btn-primary" data-act="draft">${ic('play', 18)}<span>드래프트하러 가기</span></button>
     </section>`;
   }
@@ -34969,7 +34969,7 @@ function teamHTML(teams, at, run) {
     return `<section class="st-team is-bx" aria-label="출전할 팀">
       <span class="st-team-em" aria-hidden="true">${dtEmblem(44)}</span>
       <div class="st-team-tx"><b>${esc(cur.label)}</b>
-        <span id="st-team-note">경기력 <b class="num">${esc(cur.power)}</b> · 몇 번이든 출전할 수 있어요 · <em class="st-half">입장료와 보상은 절반</em>이에요${drafted ? '' : ' · 드래프트한 팀으로 나가면 보상을 다 받아요'}</span>
+        <span id="st-team-note">경기력 <b class="num">${esc(cur.power)}</b> · 출전 무제한 · <em class="st-half">입장료와 보상은 절반</em>${drafted ? '' : ' · 드래프트 팀은 보상 전부'}</span>
       </div>${pick}${drafted ? '' : `<button type="button" id="st-draft" class="btn btn-ghost btn-sm" data-act="draft">${ic('play', 16)}<span>드래프트하러 가기</span></button>`}
     </section>`;
   }
@@ -35107,7 +35107,7 @@ function runHTML(run, byId) {
     <div class="sec-head"><h2>${esc(run.def.name)}</h2><span class="en" aria-hidden="true">IN PROGRESS</span></div>
     <ol class="st-run-steps">${steps}</ol>
     ${offersHTML(run.offers, run.won, byId)}
-    <p class="st-hint">${run.bx ? '베스트 VII로 참가해서 입장료와 보상, 트로피가 절반이에요. ' : ''}같은 팀(경기력 <b class="num">${esc(run.power)}</b>)으로 끝까지 가요. 지면 여기서 끝나지만 받은 보상과 트로피는 그대로예요.</p>
+    <p class="st-hint">${run.bx ? '베스트 VII 참가: 입장료·보상·트로피 절반 · ' : ''}같은 팀(경기력 <b class="num">${esc(run.power)}</b>)으로 결승까지 · 져도 받은 보상은 그대로</p>
     <button type="button" id="st-cup-next" class="btn btn-primary btn-lg btn-block" data-act="round">${ic('play', 20)}<span>${esc(run.roundName)} 경기 시작</span></button>
   </section>`;
 }
@@ -35187,7 +35187,7 @@ function onlineRunHTML(run) {
     <ol class="st-run-steps">${steps}</ol>
     ${bracketHTML(run)}
     ${onPrizesHTML(run.prizes, run.won)}
-    <p class="st-hint">${run.bx ? '베스트 VII로 참가해서 입장료와 보상이 절반이에요. ' : ''}플레이어 <b class="num">${esc(players)}</b>명${players < run.seats.length ? `, 연구실 팀 <b class="num">${esc(run.seats.length - players)}</b>팀` : ''}과 겨뤄요. 같은 팀(경기력 <b class="num">${esc(run.power)}</b>)으로 끝까지 가요. 다음 상대는 <b>${esc(run.next.name)}</b>(경기력 <b class="num">${esc(run.next.power)}</b>)이에요.</p>
+    <p class="st-hint">${run.bx ? '베스트 VII 참가: 입장료·보상 절반 · ' : ''}플레이어 <b class="num">${esc(players)}</b>명${players < run.seats.length ? `, 연구실 팀 <b class="num">${esc(run.seats.length - players)}</b>팀` : ''} 참가 · 다음 상대 <b>${esc(run.next.name)}</b> (경기력 <b class="num">${esc(run.next.power)}</b>)</p>
     <button type="button" id="st-on-next" class="btn btn-primary btn-lg btn-block" data-act="oround">${ic('play', 20)}<span>${esc(run.roundName)} 경기 시작</span></button>
   </section>`;
 }
@@ -35199,7 +35199,7 @@ function friendlyHTML(save, fr, hasTeam, only = '') {
   const all = L.friendList(save);
   const friends = only && all.some((f) => f.id === only) ? all.filter((f) => f.id === only) : all;
   if (!friends.length) {
-    return `<div class="st-fr-empty"><p><b>아직 친구가 없어요</b><span>친구를 추가하면 친구의 베스트 VII와 친선 경기를 할 수 있어요.</span></p>
+    return `<div class="st-fr-empty"><p><b>아직 친구가 없어요</b><span>친구를 추가하면 친선 경기 가능</span></p>
       <button type="button" id="st-fr-add" class="btn btn-primary" data-act="friends">${ic('plus', 18)}<span>친구 추가하러 가기</span></button></div>`;
   }
   const rows = friends.map((f) => {
@@ -35221,7 +35221,7 @@ function friendlyHTML(save, fr, hasTeam, only = '') {
     return `<li class="st-fr-row" data-id="${esc(f.id)}"><div class="st-fr-tx"><b>${esc(name)}</b><p class="st-fr-line">${line}</p></div>${go}</li>`;
   }).join('');
   return `<ul class="st-fr-list" id="st-fr-list" aria-label="친구">${rows}</ul>
-    <div class="st-fr-foot"><p class="st-hint">친선 경기는 코인도 트로피도 걸지 않고, 고른 팀의 출전으로도 치지 않아요. 친구가 접속 중이면 두 사람이 직접 조작하는 1대1 경기를 바로 신청하고, 접속해 있지 않으면 친구의 베스트 VII와 자동으로 겨뤄요.</p>
+    <div class="st-fr-foot"><p class="st-hint">코인·트로피 없음 · 출전 횟수 그대로. 친구가 접속 중이면 직접 조작 1대1, 아니면 자동 경기</p>
     <button type="button" id="st-fr-reload" class="btn btn-ghost btn-sm" data-act="fr-reload"${fr.state === 'loading' ? ' disabled' : ''}>${ic('reroll', 16)}<span>새로 고침</span></button></div>`;
 }
 
@@ -35594,7 +35594,7 @@ class Screen {
       app.commit();
       const seats = r.run.seats.length;
       if (r.players < seats) {
-        app.toast(r.players ? `플레이어 ${fmt(r.players)}명이 참가했어요. 남은 ${fmt(seats - r.players)}자리는 연구실 팀이 채웠어요` : '참가할 플레이어가 아직 없어서 연구실 팀이 자리를 채웠어요', { icon: 'bracket' });
+        app.toast(r.players ? `플레이어 ${fmt(r.players)}명이 참가했어요. 남은 ${fmt(seats - r.players)}자리는 연구실 팀이 채웠어요` : '플레이어가 없어 연구실 팀으로 채움', { icon: 'bracket' });
       }
       this.tab = 'online';
       this.draw();
@@ -35680,9 +35680,9 @@ class Screen {
     const shown = list.slice(0, RIVALS_SHOWN);
     const body = document.createElement('div');
     body.className = 'st-rvs';
-    body.innerHTML = `<p class="st-rvs-lead">지금 접속 중인 상대가 ${fmt(list.length)}명이에요. 대전할 상대를 골라요. 내 팀 경기력은 ${fmt(myPower)}이에요.</p>
+    body.innerHTML = `<p class="st-rvs-lead">접속 중 ${fmt(list.length)}명 · 내 경기력 ${fmt(myPower)}</p>
       <div class="st-rvs-list" role="group" aria-label="접속 중인 상대">
-        <button type="button" class="st-rv is-any" data-rv="any"><b>아무나</b><span>경기력이 비슷한 상대 가운데에서 골라 줘요</span></button>
+        <button type="button" class="st-rv is-any" data-rv="any"><b>아무나</b><span>경기력이 비슷한 상대로</span></button>
         ${shown.map((r, i) => `<button type="button" class="st-rv" data-rv="${i}"><b>${esc(r.name)}</b><span>경기력 <i class="num">${fmt(r.power)}</i></span></button>`).join('')}
       </div>`;
     let chosen = null;
@@ -35759,7 +35759,7 @@ class Screen {
         if (live.ok || !this.root.isConnected || this.dead) return;
         // he said no, I took it back, or my team cannot play: that is the end of it
         if (live.reason === 'declined' || live.reason === 'busy' || live.reason === 'cancel' || live.reason === 'team') return;
-        app.toast(live.reason === 'timeout' ? '친구가 응답하지 않아서 자동 경기로 진행해요' : live.reason === 'nolink' ? `친구와 직접 연결하지 못해서 자동 경기로 진행해요 (오류 코드 ${linkFailText(live.why).code})` : '친구와 직접 연결하지 못해서 자동 경기로 진행해요', { kind: 'info', icon: 'info' });
+        app.toast(live.reason === 'timeout' ? '친구 응답 없음 · 자동 경기로 진행' : live.reason === 'nolink' ? `친구와 직접 연결하지 못해서 자동 경기로 진행해요 (오류 코드 ${linkFailText(live.why).code})` : '친구와 직접 연결하지 못해서 자동 경기로 진행해요', { kind: 'info', icon: 'info' });
       }
       const res = G.playFriendly(app.save, cur.at, { uid, name: friendLabel(app.save, uid), xi: p.xi }, Math.random);
       if (!res.ok) { this.sfx('error'); app.toast(res.reason, { kind: 'bad' }); return; }
@@ -35962,7 +35962,7 @@ class Screen {
         <button type="button" id="st-pk-1" class="btn btn-primary" data-act="pk" data-aim="1"><span>가운데</span></button>
         <button type="button" id="st-pk-2" class="btn btn-primary" data-act="pk" data-aim="2"><span>오른쪽</span>${ic('chev-right', 18)}</button>
       </div>
-      <p class="st-hint">차는 방향만 고르면 돼요. 상대 킥은 자동으로 진행돼요. 다섯 번씩 차고, 그래도 같으면 한 번씩 더 차요.</p>
+      <p class="st-hint">방향을 골라 차기 · 5번씩, 동점이면 한 번씩 더</p>
     </div>`;
     prepGoalScene(box);
   }
@@ -36044,9 +36044,9 @@ class Screen {
       rows.push(`<li><span>코인</span><b class="num ${r.coins > 0 ? 'is-up' : ''}">${esc(signed(r.coins))}</b></li>`);
       rows.push(`<li><span>트로피</span><b class="num ${r.trophies > 0 ? 'is-up' : ''}">${esc(signed(r.trophies))}</b></li>`);
       if (r.half && r.won) rows.push('<li class="is-note"><span>베스트 VII로 참가해서 보상이 절반이에요</span></li>');
-      if (!r.won) rows.push('<li class="is-note"><span>여기서 끝났어요. 받은 보상과 트로피는 그대로예요</span></li>');
+      if (!r.won) rows.push('<li class="is-note"><span>탈락 · 받은 보상은 그대로</span></li>');
     } else if (r.friendly) {
-      rows.push('<li class="is-note"><span>친선 경기라서 코인과 트로피는 그대로예요</span></li>');
+      rows.push('<li class="is-note"><span>친선 경기 · 코인과 트로피 변동 없음</span></li>');
     } else if (cup) {
       if (r.prize) {
         rows.push(`<li><span>보상</span><b>${esc(r.prize.text)}</b></li>`);
@@ -36060,7 +36060,7 @@ class Screen {
         }
       }
       rows.push(`<li><span>트로피</span><b class="num">${esc(signed(r.trophies))}</b></li>`);
-      if (r.half && r.won) rows.push('<li class="is-note"><span>베스트 VII로 참가해서 보상과 트로피가 절반이에요</span></li>');
+      if (r.half && r.won) rows.push('<li class="is-note"><span>베스트 VII 참가 · 보상과 트로피 절반</span></li>');
     } else {
       rows.push(`<li><span>코인</span><b class="num ${r.coins > 0 ? 'is-up' : r.coins < 0 ? 'is-down' : ''}">${esc(signed(r.coins))}</b></li>`);
       rows.push(`<li><span>트로피</span><b class="num ${r.trophies > 0 ? 'is-up' : r.trophies < 0 ? 'is-down' : ''}">${esc(signed(r.trophies))}</b></li>`);
@@ -36068,14 +36068,14 @@ class Screen {
       if (r.result === 'D' && r.duel) rows.push('<li class="is-note"><span>비겨서 코인과 트로피는 그대로예요</span></li>');
       if (r.forfeit === 'win') rows.push('<li class="is-note"><span>상대가 경기를 나가서 승리로 기록됐어요</span></li>');
       if (r.forfeit === 'loss') rows.push('<li class="is-note"><span>경기를 중간에 나가서 패배로 기록됐어요</span></li>');
-      if (r.half && r.result === 'W') rows.push('<li class="is-note"><span>베스트 VII로 출전해서 상금과 트로피를 절반만 받았어요</span></li>');
+      if (r.half && r.result === 'W') rows.push('<li class="is-note"><span>베스트 VII 출전 · 상금과 트로피 절반</span></li>');
       if (r.pack && r.pack.got) rows.push(`<li><span>승리 팩</span><b>${esc(r.pack.name)} <small class="st-pack-wait">${esc(r.pack.wait)} 뒤에 열려요</small></b></li>`);
-      else if (r.pack && r.pack.full) rows.push('<li class="is-note"><span>팩 보관함이 꽉 차서 승리 팩을 받지 못했어요. 로비에서 팩을 열어 칸을 비워 주세요</span></li>');
+      else if (r.pack && r.pack.full) rows.push('<li class="is-note"><span>보관함이 꽉 차서 승리 팩 없음 · 로비에서 팩을 열어 비우세요</span></li>');
     }
     let lg = '';
-    if (r.promoted) lg = `<p class="st-res-lg is-up">${leagueBadgeSVG(r.after.lv, { size: 40 })}<span><b>${esc(r.after.name)}</b>로 승격했어요! ${esc(PROMO_SHIELD)}경기 동안 강등되지 않아요.</span></p>`;
-    else if (r.relegated) lg = `<p class="st-res-lg is-down">${leagueBadgeSVG(r.after.lv, { size: 40 })}<span><b>${esc(r.after.name)}</b>로 내려왔어요. 트로피 ${esc(fmt(LEAGUES[r.before.lv - 1].min))}을 모으면 다시 올라가요.</span></p>`;
-    else if (r.shieldUsed) lg = `<p class="st-res-lg">승격 보호 덕분에 ${esc(r.after.name)}에 남았어요. 보호 ${esc(r.after.shield)}경기 남음.</p>`;
+    if (r.promoted) lg = `<p class="st-res-lg is-up">${leagueBadgeSVG(r.after.lv, { size: 40 })}<span><b>${esc(r.after.name)}</b> 승격! ${esc(PROMO_SHIELD)}경기 동안 강등 없음</span></p>`;
+    else if (r.relegated) lg = `<p class="st-res-lg is-down">${leagueBadgeSVG(r.after.lv, { size: 40 })}<span><b>${esc(r.after.name)}</b>로 강등 · 트로피 ${esc(fmt(LEAGUES[r.before.lv - 1].min))}부터 다시 승격</span></p>`;
+    else if (r.shieldUsed) lg = `<p class="st-res-lg">승격 보호로 ${esc(r.after.name)} 유지 · 보호 ${esc(r.after.shield)}경기 남음</p>`;
     const now = `<p class="st-res-now">${esc(r.after.name)} · ${ic('trophy', 16)}<b class="num">${esc(fmt(r.after.trophies))}</b>${r.after.next ? ` · ${esc(r.after.next.name)}까지 <b class="num">${esc(fmt(r.after.toNext))}</b>` : ''}</p>`;
     const mom = m.mom && m.mom.name ? `<p class="st-mom"><span class="mom-box">MOM</span><b>${esc(m.mom.name)}</b></p>` : '';
     const next = cup && !r.done

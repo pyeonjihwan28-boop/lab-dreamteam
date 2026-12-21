@@ -2818,3 +2818,11 @@ MOM 티켓 1,500 in its DEC-0014 section).
   "이 페이지 안에서는 마이크가 막혀 있어요. GitHub 주소로 열어 주세요" and the voice line reads "여기서는 듣기만 돼요".
   `voice.blocked` tells it beforehand. The other player's sound plays from an `<audio>` element that is in the page,
   and a held-back start is tried again on the next key press, on 상대 소리 and when the other switches the microphone on.
+
+- **Shorter wording, first pass (2026-12-21, the user's "문구가 너무 AI같애").** The hints and empty-state lines of
+  the lobby, the stadium screen (team note, run hints, friendly foot, 상대 고르기, shoot-out hint, result lines), the
+  friends window, the mailbox, the profile and the 전체 채팅 are short phrases now (noun endings, a middle dot between
+  facts, no second explaining sentence), e.g. "출전 무제한 · 입장료와 보상은 절반", "탈락 · 받은 보상은 그대로",
+  "친구 없음 · 코드 입력이나 순위표·거래소의 계정에서 요청". Earlier bullets that quote the long forms are superseded.
+  Dialog texts, toasts elsewhere, the draft, 도감, 거래소, the tutorial and 랩's answers keep their wording until the
+  user says to go on.

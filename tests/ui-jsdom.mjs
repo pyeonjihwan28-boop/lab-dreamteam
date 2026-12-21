@@ -209,7 +209,7 @@ check('draft result -> 이 팀으로 경기장 출전 -> a match is settled, sto
   // the 베스트 VII plays instead, any number of times, for half the rewards (2026-12-20)
   assert.ok(t.$('.st-team.is-bx'), 'the 베스트 VII is the team that plays');
   assert.match(t.$('.st-team').textContent, /베스트 VII · 평점 \d+/);
-  assert.match(t.$('#st-team-note').textContent, /몇 번이든 출전할 수 있어요.*보상은 절반/);
+  assert.match(t.$('#st-team-note').textContent, /출전 무제한.*보상은 절반/);
   assert.equal(t.$('#st-team-sel'), null, 'one team: no picker');
   assert.match(t.$('.st-card[data-id="s1"] .st-kv').textContent, /25.*25.*절반/, 's1 shows half of 50 + 50');
   assert.match(t.$('.st-card[data-id="s2"] .st-kv').textContent, /250.*250.*절반/);
@@ -226,7 +226,7 @@ check('draft result -> 이 팀으로 경기장 출전 -> a match is settled, sto
     const row = now.league.log[0];
     if (row.r === 'W') {
       assert.equal(row.dt, 25); assert.equal(now.coins - before.coins, 25 - (before.coins >= 13 ? 13 : 0), 'half the prize less half the fee (s1: 25 - 13)');
-      assert.match(t.$('.st-res-rows').textContent, /절반만 받았어요/);
+      assert.match(t.$('.st-res-rows').textContent, /상금과 트로피 절반/);
     }
     assert.equal(t.$('#st-again'), null, 'no "다시 드래프트" as the main button after a 베스트 VII match');
     t.click('#st-list'); await sleep(20);
@@ -1227,7 +1227,7 @@ check('온라인 대전, 온라인 토너먼트와 친선 경기: the lobby tile
   assert.match(t.$('.st-side.is-opp').textContent, /베스트 VII/);
   assert.ok(t.$('.st-side.is-opp .st-rival'), 'a player opponent has its own badge');
   assert.match(t.$('#st-result .st-res-word').textContent, /승리/, 'the clearly stronger team wins');
-  assert.match(t.$('#st-result').textContent, /친선 경기라서 코인과 트로피는 그대로예요/);
+  assert.match(t.$('#st-result').textContent, /친선 경기 · 코인과 트로피 변동 없음/);
   assert.equal(t.$('#st-again'), null, 'no 다시 드래프트 after a friendly');
   assert.match(t.$('#st-list').textContent, /친구 목록/);
   assert.equal(t.$('#st-data'), null, '경기 데이터 is gone (2026-12-20)');
@@ -1251,7 +1251,7 @@ check('온라인 대전, 온라인 토너먼트와 친선 경기: the lobby tile
     const pick = t.d.querySelector('dialog[open]');
     assert.ok(pick, 'a list of the accounts in the game');
     assert.match(pick.textContent, /상대 고르기/);
-    assert.match(pick.textContent, /지금 접속 중인 상대가 3명이에요/);
+    assert.match(pick.textContent, /접속 중 3명/);
     const rows = [...pick.querySelectorAll('.st-rv')];
     assert.equal(rows.length, 4, '아무나 and the three accounts');
     assert.match(rows[0].textContent, /아무나/);
@@ -1780,7 +1780,7 @@ check('직접 조작 온라인 대전: an invitation is declined, then accepted;
     const a0 = a.stored(), b0 = b.stored();
     a.click('#tile-friends'); await sleep(400);
     a.click('.so-li [data-act="friendly"][data-uid="acct-b"]'); await sleep(500);
-    assert.match(a.$('.st-fr-foot').textContent, /접속 중이면 두 사람이 직접 조작하는 1대1 경기/);
+    assert.match(a.$('.st-fr-foot').textContent, /접속 중이면 직접 조작 1대1/);
     a.click('.st-fr-row [data-act="friendly"]');
     await until(() => openDlg(b) && /지환 님의 친선 경기 신청/.test(openDlg(b).textContent), 3000, 'the friendly invitation shows on the friend\'s browser');
     assert.match(openDlg(b).textContent, /코인과 트로피는 걸지 않아요/);
