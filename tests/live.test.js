@@ -18,6 +18,9 @@ async function test(name, fn) {
 }
 const team = (ovr = 85, formation = '231', name = '팀') => ({ name, formation, players: Array.from({ length: 7 }, (_, i) => ({ id: `c${i}`, name: `선수${i}`, pos: 'MF', ovr })) });
 const run = (st, n, inputs = []) => { for (let i = 0; i < n; i++) step(st, inputs); return st; };
+// the middle of the pitch, and a place as far from the right goal as x was on the 105 m pitch (FIELD grew on 2026-12-21)
+const MY = FIELD.h / 2;
+const GX = (x) => x + (FIELD.w - 105);
 
 /* fake time: timers that the test moves by hand */
 function fakeTimers() {
@@ -138,10 +141,10 @@ await test('스루 패스: the stick forward at a team-mate ahead with space in 
   // my midfielder has the ball, a forward stands ahead of him, the others' players are far away
   for (const p of st.players) if (p.side === 1) { p.x = FIELD.w - 3; p.y = 3 + p.slot * 2; }
   const mid = 2, fw = 0;
-  Object.assign(st.players[mid], { x: 40, y: 34, vx: 0, vy: 0 });
+  Object.assign(st.players[mid], { x: 40, y: MY, vx: 0, vy: 0 });
   Object.assign(st.players[fw], { x: 55, y: 30, vx: 0, vy: 0 });
   for (let i = 1; i < N; i++) if (i !== mid) Object.assign(st.players[i], { x: 15, y: 10 + i * 8 });
-  Object.assign(st.ball, { owner: mid, x: 41, y: 34 });
+  Object.assign(st.ball, { owner: mid, x: 41, y: MY });
   st.ctl[0] = mid;
   step(st, [{ mx: 1, my: -0.2, a: 0, b: 0 }, {}]);
   step(st, [{ mx: 1, my: -0.2, a: 1, b: 0 }, {}]);
@@ -167,7 +170,7 @@ await test('a ball over the goal line between the posts is a goal; the other sid
   run(st, TICK_HZ * 2);
   // put the ball in front of the away goal, nobody near, rolling in
   for (const p of st.players) { p.x = p.side === 0 ? 20 : 30; p.y = 5 + p.slot * 2; }
-  Object.assign(st.ball, { x: FIELD.w - 1, y: 34, vx: 20, vy: 0, owner: -1, to: -1, last: 2, kick: 2, no: -1 });
+  Object.assign(st.ball, { x: FIELD.w - 1, y: MY, vx: 20, vy: 0, owner: -1, to: -1, last: 2, kick: 2, no: -1 });
   run(st, 5);
   assert.deepEqual(st.score, [1, 0]);
   assert.equal(st.phase, 'goal');
@@ -185,7 +188,7 @@ await test('a ball over the goal line between the posts is a goal; the other sid
   assert.equal(st.ev.k, 'miss', 'a shot past the goal is a miss');
   // an own goal: a home player (slot 3) plays it into his own net; it counts for the away side and names him
   for (const p of st.players) { p.x = 50; p.y = 60; }
-  Object.assign(st.ball, { x: 1, y: 34, vx: -20, vy: 0, owner: -1, to: -1, last: 3, kick: 3, shot: -1, no: -1 });
+  Object.assign(st.ball, { x: 1, y: MY, vx: -20, vy: 0, owner: -1, to: -1, last: 3, kick: 3, shot: -1, no: -1 });
   run(st, 6);
   assert.deepEqual(st.score, [1, 1]);
   assert.equal(st.goals[1].side, 1);
@@ -194,7 +197,7 @@ await test('a ball over the goal line between the posts is a goal; the other sid
   // a shot that comes off a defender on its way in is still the shooter's goal
   run(st, TICK_HZ * 5);
   for (const p of st.players) { p.x = 50; p.y = 60; }
-  Object.assign(st.ball, { x: FIELD.w - 1, y: 34, vx: 20, vy: 0, owner: -1, to: -1, last: N + 4, kick: 1, shot: 1, shotT: 60, no: -1 });
+  Object.assign(st.ball, { x: FIELD.w - 1, y: MY, vx: 20, vy: 0, owner: -1, to: -1, last: N + 4, kick: 1, shot: 1, shotT: 60, no: -1 });
   run(st, 5);
   assert.deepEqual(st.score, [2, 1]);
   assert.equal(st.goals[2].slot, 1);
@@ -249,22 +252,22 @@ await test('defence: the line stays behind the ball, a team-mate presses and tac
   }
   assert.ok(seen > 500, `enough moments (${seen})`);
   assert.ok(open / seen < 0.12, `the space behind is rarely open (${open} of ${seen})`);
-  // I do nothing at all: my team-mates still win the ball back sometimes
+  // the players a side does not steer win the ball back by themselves (the pressers of helpers()): counted in matches
+  // of computer against computer, where the tackler was not the steered player of his side the tick before. (Until
+  // 2026-12-21 this was counted with an idle hand on one side; on the larger pitch an idle hand always holds the
+  // nearest player still, so nobody ever got there.)
   let won = 0;
   for (const seed of [8, 21, 55, 89]) {
-    const st = createMatch({ home: team(85), away: team(85), seed, ai: [false, true], kick: 1 });
-    let prevOwner = -1, lastEv = 0;
+    const st = createMatch({ home: team(85), away: team(85), seed, ai: [true, true] });
+    let lastEv = 0;
     for (let t = 0; t < 3000; t++) {
-      // I do nothing, so a kick-off of mine that went back would leave the ball with an idle midfielder in front of
-      // my own goal: here the kicker keeps it at the centre spot, as this test was written
-      if (st.phase === 'ready') st.ko = 0;
-      step(st, [{ mx: 0, my: 0, a: 0, b: 0 }, null]);
+      const ctl = st.ctl.slice();
+      step(st);
       const o = st.ball.owner;
-      if (st.ev.n !== lastEv) { lastEv = st.ev.n; if (st.ev.k === 'tackle' && o >= 0 && o < N && prevOwner >= N) won += 1; }
-      if (o >= 0) prevOwner = o;
+      if (st.ev.n !== lastEv) { lastEv = st.ev.n; if (st.ev.k === 'tackle' && o >= 0 && o !== ctl[o < N ? 0 : 1]) won += 1; }
     }
   }
-  assert.ok(won >= 2, `team-mates won the ball by themselves (${won} times in four matches)`);
+  assert.ok(won >= 4, `team-mates won the ball by themselves (${won} times in four matches)`);
   // with the ball he runs at his full speed (7.1 m/s at OVR 85; nine tenths of it before)
   const m = createMatch({ home: team(85), away: team(85), seed: 2 });
   run(m, TICK_HZ * 2);
@@ -779,9 +782,9 @@ function shotSetup(seed, x, y, ovr = 85) {
 await test('the aim is corrected: from inside AIM_RANGE every shot is on target', () => {
   let n = 0;
   for (let seed = 1; seed <= 120; seed++) {
-    const x = FIELD.w - 8 - (seed % 5) * 4.5, y = 12 + (seed % 9) * 5.5, my = (seed % 3) - 1;
+    const x = FIELD.w - 8 - (seed % 5) * 4.5, y = MY - 22 + (seed % 9) * 5.5, my = (seed % 3) - 1;
     const { st, me } = shotSetup(seed, x, y, 60);
-    if (Math.hypot(FIELD.w - x, 34 - y) > AIM_RANGE - 6) continue;
+    if (Math.hypot(FIELD.w - x, MY - y) > AIM_RANGE - 6) continue;
     run(st, 1, [{ mx: 0, my, a: 0, b: 1 }, {}]);
     assert.equal(st.ev.k, 'shot');
     const b = st.ball;
@@ -796,9 +799,9 @@ await test('the aim is corrected: from inside AIM_RANGE every shot is on target'
 
 await test('a shot from right in front of a defender goes through him; one further away can still stop it', () => {
   const lane = (dist, seed) => {
-    const { st, me, def } = shotSetup(seed, 82, 34);
+    const { st, me, def } = shotSetup(seed, 82, MY);
     // on the line to the corner the stick asks for (my = 1)
-    const tx = FIELD.w, ty = 34 + (FIELD.gy1 - FIELD.gy0) / 2 - 1.3, d = Math.hypot(tx - me.x, ty - me.y);
+    const tx = FIELD.w, ty = MY + (FIELD.gy1 - FIELD.gy0) / 2 - 1.3, d = Math.hypot(tx - me.x, ty - me.y);
     const q = st.players[def];
     Object.assign(q, { x: me.x + ((tx - me.x) / d) * dist, y: me.y + ((ty - me.y) / d) * dist, vx: 0, vy: 0, cd: 99 });
     const qx = q.x;
@@ -817,9 +820,9 @@ await test('a shot from right in front of a defender goes through him; one furth
 await test('the dribble: a burst through a defender who cannot take the ball; then a wait before the next', () => {
   // the defender stands right in my way and tackles every tick he can
   const go = (seed, dribbleNow) => {
-    const { st, me, def } = shotSetup(seed, 50, 34);
+    const { st, me, def } = shotSetup(seed, 50, MY);
     const q = st.players[def];
-    Object.assign(q, { x: 51.6, y: 34, vx: 0, vy: 0, cd: 0 });
+    Object.assign(q, { x: 51.6, y: MY, vx: 0, vy: 0, cd: 0 });
     st.ai = [false, false];
     st.ctl[1] = def;
     let lost = false, a = 0;
@@ -863,7 +866,7 @@ await test('the dribble: a burst through a defender who cannot take the ball; th
 
 await test('the gauges: a shot is as hard as its power says; the picture tells when the next dribble is ready', () => {
   const speedAt = (p) => {
-    const { st } = shotSetup(5, 80, 34);
+    const { st } = shotSetup(5, 80, MY);
     run(st, 1, [p === undefined ? { mx: 0, my: 0, a: 0, b: 1 } : { mx: 0, my: 0, a: 0, b: 1, p }, {}]);
     assert.equal(st.ev.k, 'shot');
     return Math.hypot(st.ball.vx, st.ball.vy);
@@ -936,8 +939,8 @@ await test('플레이스타일: fourteen in six groups; who has which is the use
 });
 
 await test('플레이스타일 in the match: shots and passes', () => {
-  const shot = (ps, x = 80) => {
-    const { st } = shotSetup(5, x, 34);
+  const shot = (ps, x = FIELD.w - 30) => {
+    const { st } = shotSetup(5, x, MY);
     st.players[0].ps = ps ? [ps] : [];
     run(st, 1, [{ mx: 0, my: 0, a: 0, b: 1 }, {}]);
     return st;
@@ -948,17 +951,17 @@ await test('플레이스타일 in the match: shots and passes', () => {
   const power = shot('power');
   assert.equal(power.ev.k, 'power');
   assert.ok(Math.abs(v(power) / v(plain) - PS.powerSpeed) < 0.001, 'from outside the box');
-  assert.ok(Math.abs(v(shot('power', 95)) / v(shot('', 95)) - PS.powerIn) < 0.001, 'inside it only a little');
+  assert.ok(Math.abs(v(shot('power', FIELD.w - 10)) / v(shot('', FIELD.w - 10)) - PS.powerIn) < 0.001, 'inside it only a little');
   // 감아차기: nearer the post, and the keeper reaches less far
   const fin = shot('finesse');
   assert.equal(fin.ev.k, 'finesse');
   assert.equal(fin.ball.kr, PS.finesseReach);
   const cross = (st) => st.players[0].y + (st.ball.vy / st.ball.vx) * (FIELD.w - st.players[0].x);
-  assert.ok(Math.abs(cross(fin) - 34) > Math.abs(cross(plain) - 34) + 0.3, `further into the corner (${cross(fin).toFixed(2)} against ${cross(plain).toFixed(2)})`);
+  assert.ok(Math.abs(cross(fin) - MY) > Math.abs(cross(plain) - MY) + 0.3, `further into the corner (${cross(fin).toFixed(2)} against ${cross(plain).toFixed(2)})`);
   let gFin = 0, gPl = 0;
   for (let seed = 1; seed <= 80; seed++) {
     for (const ps of ['finesse', '']) {
-      const { st } = shotSetup(seed, 86, 26 + (seed % 5) * 4);
+      const { st } = shotSetup(seed, GX(86), MY - 8 + (seed % 5) * 4);
       st.players[0].ps = ps ? [ps] : [];
       st.ai = [false, false];
       run(st, 1, [{ mx: 0, my: 0, a: 0, b: 1 }, {}]);
@@ -968,15 +971,15 @@ await test('플레이스타일 in the match: shots and passes', () => {
   }
   assert.ok(gFin > gPl + 5, `the curled shot beats the keeper more often (${gFin} to ${gPl} of 80)`);
   // 칩 슛: close to the keeper the ball is lifted; from far it is a shot like any other
-  const chip = shot('chip', 94);
+  const chip = shot('chip', GX(94));
   assert.equal(chip.ev.k, 'chip');
   assert.equal(chip.ball.chip, 1);
   assert.ok(snapOf(chip).a > 0 || chip.ball.air > 0, 'in the air');
-  assert.equal(shot('chip', 70).ev.k, 'shot');
+  assert.equal(shot('chip', GX(70)).ev.k, 'shot');
   let gChip = 0, gPlain = 0;
   for (let seed = 1; seed <= 60; seed++) {
     for (const ps of ['chip', '']) {
-      const { st } = shotSetup(seed, 93, 30 + (seed % 5) * 2);
+      const { st } = shotSetup(seed, GX(93), MY - 4 + (seed % 5) * 2);
       st.players[0].ps = ps ? [ps] : [];
       st.ai = [false, false];
       run(st, 1, [{ mx: 0, my: 0, a: 0, b: 1 }, {}]);
@@ -987,12 +990,12 @@ await test('플레이스타일 in the match: shots and passes', () => {
   assert.ok(gChip > gPlain + 5, `the chip beats the keeper more often (${gChip} to ${gPlain} of 60)`);
   // a pass of 30 m with an opponent standing in its way
   const passOf = (ps, seed, blocker = true) => {
-    const { st, me, def } = shotSetup(seed, 40, 34);
+    const { st, me, def } = shotSetup(seed, 40, MY);
     me.ps = ps ? [ps] : [];
     st.ai = [false, false];
     const mate = st.players[1];
-    Object.assign(mate, { x: 70, y: 34, vx: 0, vy: 0 });
-    if (blocker) Object.assign(st.players[def], { x: 55, y: 34, vx: 0, vy: 0, cd: 99 });
+    Object.assign(mate, { x: 70, y: MY, vx: 0, vy: 0 });
+    if (blocker) Object.assign(st.players[def], { x: 55, y: MY, vx: 0, vy: 0, cd: 99 });
     run(st, 1, [{ mx: 1, my: 0, a: 1, b: 0 }, {}]);
     const first = { k: st.ev.k, v: v(st) };
     let got = -1;
@@ -1013,18 +1016,18 @@ await test('플레이스타일 in the match: shots and passes', () => {
   assert.equal(sharp.first.k, 'through');
   assert.ok(sharp.first.v > flat.first.v * 1.1, `${sharp.first.v.toFixed(1)} against ${flat.first.v.toFixed(1)}`);
   {
-    const { st, me } = shotSetup(4, 40, 34);
+    const { st, me } = shotSetup(4, 40, MY);
     me.ps = ['long'];
-    Object.assign(st.players[1], { x: 40, y: 22, vx: 0, vy: 0 });
+    Object.assign(st.players[1], { x: 40, y: MY - 12, vx: 0, vy: 0 });
     run(st, 1, [{ mx: 0, my: -1, a: 1, b: 0 }, {}]);
     assert.equal(st.ev.k, 'pass');
   }
   // 긴 스로우: the keeper's pass flies
   {
-    const { st } = shotSetup(4, 40, 34);
+    const { st } = shotSetup(4, 40, MY);
     const gk = st.players.findIndex((p, i) => i < N && p.pos === 'GK');
     st.players[gk].ps = ['gkthrow'];
-    Object.assign(st.players[1], { x: 45, y: 34, vx: 0, vy: 0 });
+    Object.assign(st.players[1], { x: 45, y: MY, vx: 0, vy: 0 });
     Object.assign(st.ball, { owner: gk, x: st.players[gk].x, y: st.players[gk].y });
     st.ctl[0] = gk;
     run(st, 1, [{ mx: 1, my: 0, a: 1, b: 0 }, {}]);
@@ -1036,7 +1039,7 @@ await test('플레이스타일 in the match: shots and passes', () => {
 await test('플레이스타일 in the match: the ball at the feet, defending, the body', () => {
   // 래피드 is quicker with the ball and in the dribble; 테크니컬 dribbles longer and sooner again
   const runWith = (ps, c) => {
-    const { st, me } = shotSetup(2, 30, 34);
+    const { st, me } = shotSetup(2, 30, MY);
     me.ps = ps ? [ps] : [];
     st.ai = [false, false];
     run(st, 20, [{ mx: 1, my: 0, a: 0, b: 0, c }, {}]);
@@ -1045,7 +1048,7 @@ await test('플레이스타일 in the match: the ball at the feet, defending, th
   assert.ok(runWith('rapid', 0).x > runWith('', 0).x + 0.15, 'quicker with the ball');
   assert.ok(runWith('rapid', 1).x > runWith('', 1).x + 0.3, 'and in the dribble');
   {
-    const { st, me } = shotSetup(2, 30, 34);
+    const { st, me } = shotSetup(2, 30, MY);
     me.ps = ['tech'];
     st.ai = [false, false];
     run(st, 1, [{ mx: 1, my: 0, a: 0, b: 0, c: 1 }, {}]);
@@ -1054,7 +1057,7 @@ await test('플레이스타일 in the match: the ball at the feet, defending, th
   // 퀵 스텝 is at speed at once; 끈기와 인내 runs faster without the ball
   {
     const go = (ps, ball) => {
-      const { st, me } = shotSetup(2, 30, 34);
+      const { st, me } = shotSetup(2, 30, MY);
       me.ps = ps ? [ps] : [];
       st.ai = [false, false];
       if (!ball) Object.assign(st.ball, { owner: -1, x: 90, y: 60, vx: 0, vy: 0 });
@@ -1090,7 +1093,7 @@ await test('플레이스타일 in the match: the ball at the feet, defending, th
   }
   // two styles on one player both count (민길현: 파워 슛, 래피드; 편지환: 감아차기, 칩 슛, 테크니컬)
   {
-    const { st, me } = shotSetup(2, 30, 34);
+    const { st, me } = shotSetup(2, 30, MY);
     me.ps = ['rapid', 'tech'];
     st.ai = [false, false];
     run(st, 1, [{ mx: 1, my: 0, a: 0, b: 0, c: 1 }, {}]);
@@ -1102,10 +1105,10 @@ await test('플레이스타일 in the match: the ball at the feet, defending, th
   const duel = (tackler, holder) => {
     let won = 0, stun = 0, n = 0;
     for (let seed = 1; seed <= 80; seed++) {
-      const { st, me, def } = shotSetup(seed, 50, 34);
+      const { st, me, def } = shotSetup(seed, 50, MY);
       const q = st.players[def];
       me.ps = holder ? [holder] : []; q.ps = tackler ? [tackler] : [];
-      Object.assign(q, { x: 51.3, y: 34, vx: 0, vy: 0, cd: 0 });
+      Object.assign(q, { x: 51.3, y: MY, vx: 0, vy: 0, cd: 0 });
       st.ai = [false, false];
       st.ctl[1] = def;
       run(st, 1, [{}, { mx: 0, my: 0, a: 1, b: 0 }]);
@@ -1123,15 +1126,15 @@ await test('플레이스타일 in the match: the ball at the feet, defending, th
   const cut = (ps) => {
     let n = 0;
     for (let seed = 1; seed <= 40; seed++) {
-      const { st, def } = shotSetup(seed, 40, 34);
+      const { st, def } = shotSetup(seed, 40, MY);
       st.ai = [false, false];
       const q = st.players[def];
       q.ps = ps ? [ps] : [];
-      Object.assign(q, { x: 52, y: 35.6, vx: 0, vy: 0, cd: 99 });
-      Object.assign(st.players[1], { x: 66, y: 34, vx: 0, vy: 0 });
+      Object.assign(q, { x: 52, y: MY + 1.6, vx: 0, vy: 0, cd: 99 });
+      Object.assign(st.players[1], { x: 66, y: MY, vx: 0, vy: 0 });
       st.ctl[1] = st.players.findIndex((p, i) => i > def && p.pos !== 'GK');
       run(st, 1, [{ mx: 1, my: 0, a: 1, b: 0 }, {}]);
-      for (let i = 0; i < 20; i++) { q.x = 52; q.y = 35.6; q.vx = 0; q.vy = 0; run(st, 1, [{}, {}]); if (st.ball.owner === def) { n += 1; break; } }
+      for (let i = 0; i < 20; i++) { q.x = 52; q.y = MY + 1.6; q.vx = 0; q.vy = 0; run(st, 1, [{}, {}]); if (st.ball.owner === def) { n += 1; break; } }
     }
     return n;
   };
@@ -1170,7 +1173,7 @@ await test('플레이스타일 logos: one for every style, on the card, and besi
   assert.ok(!cardHTML(none, { size: 'md' }).includes('ps-logo'), 'a card without a style has no logo');
   assert.ok(!cardHTML(mine, { size: 'md', owned: false }).includes('ps-logo'), 'nor a card that is not collected yet');
   // in the match: the note of a style at work, and its way through the picture
-  const { st, me } = shotSetup(2, 30, 34);
+  const { st, me } = shotSetup(2, 30, MY);
   me.ps = ['rapid', 'tech', 'power'];
   st.ai = [false, false];
   assert.deepEqual(readSnap(JSON.parse(JSON.stringify(snapOf(st)))).x, []);
@@ -1185,7 +1188,7 @@ await test('플레이스타일 logos: one for every style, on the card, and besi
   assert.equal(x2.length, 2);
   assert.ok(x2[1][0] > x2[0][0]);
   assert.deepEqual(x2[1][2].map((k) => STYLE_IDS[k]), ['power']);
-  const plain = shotSetup(2, 30, 34).st;
+  const plain = shotSetup(2, 30, MY).st;
   run(plain, 1, [{ mx: 1, my: 0, a: 0, b: 1, c: 1 }, {}]);
   assert.deepEqual(snapOf(plain).x, []);
   // rubbish in the picture is dropped

@@ -65,6 +65,18 @@
   box-shadow: var(--shadow-2);
   touch-action: none;
 }
+/* the world: the whole pitch, larger than the stage; live.js moves it so that the stage shows the part round the
+   ball (2026-12-21) */
+.lv-world { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; }
+/* my team-mates outside the picture: an arrow that points to each, and his name */
+.lv-offs { position: absolute; inset: 0; pointer-events: none; }
+.lv-off {
+  position: absolute; display: inline-flex; align-items: center; gap: 5px; transform: translate(-50%, -50%);
+  padding: 4px 9px 4px 6px; border-radius: 999px; background: rgba(0, 0, 0, .72); border: 1px solid rgba(255, 210, 63, .75);
+  color: #fff; font: 800 13px/1.2 var(--f-body); white-space: nowrap;
+}
+.lv-off[hidden] { display: none; }
+.lv-off i { flex: none; width: 0; height: 0; border-top: 6px solid transparent; border-bottom: 6px solid transparent; border-left: 11px solid #ffd23f; }
 /* two layers: the pitch is painted once and kept, only the players' layer is painted again every frame */
 .lv-pitch, .lv-actors { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
 .lv-pitch { transform: translateZ(0); }

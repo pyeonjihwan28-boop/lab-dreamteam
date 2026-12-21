@@ -31,7 +31,7 @@
 import { createMatch, step, snapOf, readSnap, liveTeam, cleanLabel, TICK_HZ, SHOT_POWER } from './live-sim.js';
 
 /** The two browsers must speak the same version (2: centimetres and headings in the picture; 3: own goals, new events). */
-export const LIVE_VERSION = 9;
+export const LIVE_VERSION = 10;
 // more than one public STUN server (2026-12-20, "연결 안되는 문제"): a network that cannot reach one may reach another
 export const ICE_SERVERS = Object.freeze([
   Object.freeze({ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }),

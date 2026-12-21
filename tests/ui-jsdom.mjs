@@ -1760,6 +1760,11 @@ check('직접 조작 온라인 대전: an invitation is declined, then accepted;
   assert.ok(a.stored().league.dl && b.stored().league.dl, 'the match counts from the kick-off');
   // I run to the right: my steered player moves
   await until(() => a.$('.lv-actors .lv-p[data-i="0"]').getAttribute('transform'), 3000, 'the first picture is drawn');
+  // the pitch is larger than the screen (2026-12-21): a world layer that the camera moves, and a mark for each team-mate
+  assert.match(a.$('#lv-world').style.transform, /^translate\(-?[\d.]+%, -?[\d.]+%\) scale\([\d.]+\)$/, 'the camera put the world in place');
+  assert.ok(parseFloat(a.$('#lv-world').style.width) > 140, 'the world is wider than the stage');
+  assert.equal(a.d.querySelectorAll('#lv-offs .lv-off').length, 7, 'a mark for every team-mate who may leave the picture');
+  assert.ok(a.$('#lv-world #lv-tag') && a.$('#lv-world .lv-pitch'), 'the name tag and the pitch move with the world');
   await until(() => a.$('#lv-banner').hidden, 5000, 'the kick-off whistle (nobody moves before it)');
   // the kick-off goes back by itself (2026-12-20) and either side may have it (a coin toss), so "my player" is
   // the one under the ring a moment after the whistle: the receiver of my kick-off, or my nearest player

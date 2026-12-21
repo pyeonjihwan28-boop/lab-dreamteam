@@ -21,7 +21,11 @@
 import { FORMATIONS, OVR_MAX } from './data.js';
 import { cleanStyles, stylesOf, STYLE_IDS } from './playstyle.js';
 
-export const FIELD = Object.freeze({ w: 105, h: 68, gy0: 28, gy1: 40, boxX: 16.5, boxY0: 13.85, boxY1: 54.15 });
+// One and a half times as long and as wide as it was, the goals one and a half times as wide (the user's "필드 가로,
+// 세로 1.5배, 골대 세로 1.5배로", 2026-12-21; 105 x 68 with goals of 12 m before). The boxes grew with it. The pitch no
+// longer fits the screen: live.js shows the part round the ball.
+export const FIELD_K = 1.5;
+export const FIELD = Object.freeze({ w: 105 * FIELD_K, h: 68 * FIELD_K, gy0: (34 - 6) * FIELD_K, gy1: (34 + 6) * FIELD_K, boxX: 16.5 * FIELD_K, boxY0: 13.85 * FIELD_K, boxY1: 54.15 * FIELD_K });
 export const TICK_HZ = 30;
 /** A match lasts this long on the clock on the wall (the stops after a goal are not counted). */
 export const MATCH_SECONDS = 150;
@@ -158,7 +162,7 @@ const gauss = (st) => (rnd(st) + rnd(st) + rnd(st) - 1.5) * 1.15;
 /** Where a slot stands when nothing happens, in its team's own frame: fx = metres from its own goal line. */
 function baseOf(slot) {
   const depth = (100 - slot.y) / 100;                       // GK .10, DF .27, MF .55, FW .87
-  return { fx: slot.pos === 'GK' ? 3 : 6 + depth * 52, fy: (slot.x / 100) * FIELD.h };
+  return { fx: slot.pos === 'GK' ? 3 : 6 + depth * 52 * FIELD_K, fy: (slot.x / 100) * FIELD.h };
 }
 const worldX = (side, fx) => (side === 0 ? fx : FIELD.w - fx);
 const worldY = (side, fy) => (side === 0 ? fy : FIELD.h - fy);
@@ -562,7 +566,7 @@ function helpers(st) {
     return out;
   }
   const side = 1 - st.players[b.owner].side;
-  if (fwdOf(side, b.x) > 78) return out;          // far up the pitch: the shape is enough
+  if (fwdOf(side, b.x) > 78 * FIELD_K) return out;          // far up the pitch: the shape is enough
   // only players the game moves: the one a side steers is left to the hand that steers him (the user's "컨트롤 하는
   // 선수만 빼고 나머지 다 AI로직 적용", 2026-12-20)
   const pr = nearestOutfield(st, side, b.x, b.y, st.ctl[side]);
@@ -614,9 +618,13 @@ function targetOf(st, i, help) {
     // on the line from the player with the ball to my goal: the presser right on him, the cover 7 m behind
     const q = st.players[owner];
     const gx = ownGoalX(side);
-    const l = hyp(gx - q.x, MID_Y - q.y) || 1;
+    // on the larger pitch (2026-12-21) the presser comes from further away: he runs to where the carrier will be,
+    // not to where he is, or he would only ever follow him
+    const lead = help[0] === i ? clamp(hyp(q.x - p.x, q.y - p.y) / 12, 0, 0.9) : 0;
+    const qx = q.x + q.vx * lead, qy = q.y + q.vy * lead;
+    const l = hyp(gx - qx, MID_Y - qy) || 1;
     const back = help[0] === i ? 0.9 : 7;
-    return { x: q.x + ((gx - q.x) / l) * back, y: q.y + ((MID_Y - q.y) / l) * back, run: 1 };
+    return { x: qx + ((gx - qx) / l) * back, y: qy + ((MID_Y - qy) / l) * back, run: 1 };
   }
   const defending = defendingSide(st) === side;
   const ballFwd = fwdOf(side, b.x);
@@ -625,10 +633,12 @@ function targetOf(st, i, help) {
   let fx = p.bfx + adv * k + (mine ? (p.pos === 'DF' ? 3 : 7) : defending ? (p.pos === 'MF' ? -6 : -3) : 0);
   if (mine && p.pos === 'FW') fx = Math.max(fx, ballFwd + 9);
   const by = worldY(side, p.bfy);
-  let y = by + (b.y - by) * 0.22;
+  // the defending side closes in on the ball's side of the pitch: on the wider pitch (2026-12-21) the gaps between
+  // its players would else be half as wide again, and a run through the middle met nobody
+  let y = by + (b.y - by) * (defending ? 1 - 0.78 / FIELD_K : 0.22);
   let run = 0.85;
   if (p.pos === 'DF') {
-    fx = clamp(fx, 8, 58);
+    fx = clamp(fx, 8, 58 * FIELD_K);
     if (defending) {
       // never in front of the ball, never in front of their deepest forward: the space behind is not left open
       let deep = ballFwd - 6;
@@ -645,10 +655,10 @@ function targetOf(st, i, help) {
       run = fwdOf(side, p.x) > fx + 2 ? 1 : 0.92;           // out of place: he sprints back
     }
   } else if (p.pos === 'MF') {
-    fx = clamp(fx, 14, 86);
+    fx = clamp(fx, 14, 86 * FIELD_K);
     if (defending) { fx = Math.max(12, Math.min(fx, ballFwd + 3)); run = fwdOf(side, p.x) > fx + 3 ? 1 : 0.9; }
   } else {
-    fx = clamp(fx, 24, 96);
+    fx = clamp(fx, 24, 96 * FIELD_K);
   }
   return { x: worldX(side, fx), y: clamp(y, 2, FIELD.h - 2), run };
 }
@@ -805,11 +815,12 @@ function moveBall(st) {
     if (i === b.no || (b.thru >> i) & 1) continue;
     const p = st.players[i];
     if (p.stun > 0) continue;
+    // (the keeper's reach grew with his goal on 2026-12-21: he covers the share of it that he covered before)
     // an outfield player gets a ball that is meant for him or rolls slowly from further away (the user's "공 잡히는
     // 범위 더 넓히고", 2026-12-20: 1.05 m for everything before); a hard ball meant for somebody else he must be on
     // 가로채기: a pass of the other side (not a shot) he reaches from further away
     const cutting = has(p, 'cut') && b.shot < 0 && b.last >= 0 && st.players[b.last].side !== p.side;
-    const reach = p.pos === 'GK' ? (speed > 10 ? 1.9 : 1.7) - (b.shot >= 0 ? b.kr || 0 : 0) : cutting ? PS.cutReach : (b.to === i || speed <= 15 ? CATCH_R : 1.1);
+    const reach = p.pos === 'GK' ? (speed > 10 ? 1.9 : 1.7) * FIELD_K - (b.shot >= 0 ? b.kr || 0 : 0) : cutting ? PS.cutReach : (b.to === i || speed <= 15 ? CATCH_R : 1.1);
     const sd = segDist(p.x, p.y, px, py, b.x, b.y);
     if (sd.d < reach && sd.u < hitU) { hitU = sd.u; hit = i; }
   }

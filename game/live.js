@@ -37,7 +37,33 @@ const MIC_SVG = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" str
 const SPK_SVG = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 9.5h3.2L12 5.5v13l-4.8-4H4z" fill="currentColor" fill-opacity=".25"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.6 7.6 0 0 1 0 11"/><path class="lv-voff" d="M4 4l16 16"/></svg>';
 const MIC_WHY = { denied: '브라우저에서 마이크 사용을 허용해 주세요', blocked: '이 페이지에서는 마이크 사용 불가 · GitHub 주소로 여세요', nomic: '마이크를 찾지 못했어요', none: '이 연결에서는 마이크를 쓸 수 없어요', error: '마이크를 켜지 못했어요' };
 const KITS = ['#ffffff', '#ff5a36'];
-const VIEW = { x: -5, y: -3, w: 115, h: 74 };
+// The pitch is larger than the screen since 2026-12-21 (the user's "필드 크기를 ... 늘려, 근데 그러면 필드가 한 화면에 다
+// 안담기는데 그게 맞아"): VIEW is the whole world (the pitch and its edge), CAM what the screen shows of it - as many
+// metres as it showed of the smaller pitch, so the players are as large as they were. The camera follows the ball
+// and closes in near a goal (CAM_ZOOM of the view, as the scenes of the other matches do at a shot: the user's "경기시
+// 사용하는 카메라 클로즈업도 여기에 긁어와서 사용").
+const VIEW = { x: -5, y: -3, w: FIELD.w + 10, h: FIELD.h + 6 };
+const CAM = { w: 115, h: 74 };
+export const CAM_ZOOM = 0.84;
+const CAM_NEAR = 34;        // metres from a goal's middle within which the camera closes in
+const LINE_K = FIELD.boxX / 16.5;   // the pitch's markings grew with it
+/** What the camera wants to show for a ball at (bx, by): { x, y, w, h } inside VIEW. zoom 1 = CAM, less = closer. */
+export function camFor(bx, by, zoom = 1) {
+  const w = CAM.w * zoom, h = CAM.h * zoom;
+  const cl = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  return { x: cl(bx - w / 2, VIEW.x, VIEW.x + VIEW.w - w), y: cl(by - h / 2, VIEW.y, VIEW.y + VIEW.h - h), w, h };
+}
+/**
+ * Where the mark for a player outside the picture stands: null when (x, y) is inside `cam`, else { u, v (0..1 of the
+ * picture, kept off its edge), deg (the way from the mark to him, 0 = to the right, clockwise) }.
+ */
+export function offMark(cam, x, y) {
+  const u = (x - cam.x) / cam.w, v = (y - cam.y) / cam.h;
+  if (u >= 0 && u <= 1 && v >= 0 && v <= 1) return null;
+  const cu = Math.max(0.05, Math.min(0.95, u)), cv = Math.max(0.09, Math.min(0.91, v));
+  const deg = (Math.atan2((v - cv) * cam.h, (u - cu) * cam.w) * 180) / Math.PI;
+  return { u: cu, v: cv, deg };
+}
 const SPRITE = 0.85;                // the highlight's player drawing, at this size on the whole pitch
 // How far behind the newest picture the screen runs (ms). Far enough that the next picture is nearly always there:
 // a screen that has to guess ahead and is then put right makes the players tremble (40 / 70 did, 2026-12-20).
@@ -140,6 +166,7 @@ function howHTML() {
             ${row(`공이 없을 때 ${k('스페이스')}`, '<b>태클</b>')}
             ${row(k('Shift'), '<b>드리블</b> · 수비수 돌파, 게이지가 차야 다시 사용')}
             ${row('노란 원', '상대가 공을 가졌을 때 <b>태클 범위</b> · 공이 흐를 때 <b>공 잡는 범위</b>')}
+            ${row('화면', '공을 따라 이동 · 화면 밖 우리 팀은 가장자리의 <b>화살표와 이름</b>')}
           </ul>
           <p class="lv-how-touch">터치 화면: 왼쪽 스틱 이동 · 오른쪽 버튼 패스, 슛, 드리블</p>
           <div class="lv-how-wait" id="lv-how-wait" role="status" aria-live="polite" hidden></div>
@@ -237,7 +264,8 @@ function netPath(x, dir, env, y) {
 export function pitchSVG() {
   const W = FIELD.w, H = FIELD.h, V = VIEW, MY = H / 2;
   const stripes = [];
-  for (let i = 0; i < 10; i++) stripes.push(`<rect x="${i * 10.5}" y="0" width="10.5" height="${H}" fill="${i % 2 ? '#2b8e45' : '#25803d'}"/>`);
+  const STRIPES = Math.round(W / 10.5);
+  for (let i = 0; i < STRIPES; i++) stripes.push(`<rect x="${i * 10.5}" y="0" width="10.5" height="${H}" fill="${i % 2 ? '#2b8e45' : '#25803d'}"/>`);
   // the goals as in the scenes of the other matches: a dark mouth, a mesh, the frame (which bulges on a goal) and two posts
   const goal = (x, dir, side) => {
     const far = x + dir * NET_D;
@@ -252,10 +280,10 @@ export function pitchSVG() {
       <circle cx="${x}" cy="${FIELD.gy0}" r=".8" fill="#fff"/><circle cx="${x}" cy="${FIELD.gy1}" r=".8" fill="#fff"/>
     </g>`;
   };
-  const box = (x, dir) => `<path d="M${x} ${FIELD.boxY0}H${x + dir * FIELD.boxX}V${FIELD.boxY1}H${x}"/><path d="M${x} 24.84H${x + dir * 5.5}V43.16H${x}"/>`;
+  const box = (x, dir) => `<path d="M${x} ${FIELD.boxY0}H${x + dir * FIELD.boxX}V${FIELD.boxY1}H${x}"/><path d="M${x} ${(MY - 9.16 * LINE_K).toFixed(2)}H${x + dir * 5.5 * LINE_K}V${(MY + 9.16 * LINE_K).toFixed(2)}H${x}"/>`;
   // the boards along both touchlines
   const boards = [];
-  for (let i = 0; i < 10; i++) {
+  for (let i = 0; i < STRIPES; i++) {
     for (const y of [-2.5, H + 0.8]) boards.push(`<rect x="${(i * 10.5 + 0.25).toFixed(2)}" y="${y}" width="10" height="1.7" rx=".3" fill="${i % 2 ? '#181818' : '#232323'}"/><rect x="${(i * 10.5 + 1.6).toFixed(2)}" y="${(y + 0.62).toFixed(2)}" width="${i % 3 ? 4.4 : 6.8}" height=".46" rx=".23" fill="${i % 2 ? '#1ed760' : '#ffffff'}" fill-opacity="${i % 2 ? '.75' : '.5'}"/>`);
   }
   const players = [];
@@ -277,13 +305,13 @@ export function pitchSVG() {
     <g fill="none" stroke="#f4fff6" stroke-opacity=".88" stroke-width=".45" stroke-linecap="round" stroke-linejoin="round">
       <rect x="0" y="0" width="${W}" height="${H}"/>
       <path d="M${W / 2} 0V${H}"/>
-      <circle cx="${W / 2}" cy="${MY}" r="9.15"/>
+      <circle cx="${W / 2}" cy="${MY}" r="${(9.15 * LINE_K).toFixed(2)}"/>
       ${box(0, 1)}${box(W, -1)}
-      <path d="M16.5 ${(MY - 7.31).toFixed(2)}A9.15 9.15 0 0 1 16.5 ${(MY + 7.31).toFixed(2)}"/>
-      <path d="M${W - 16.5} ${(MY - 7.31).toFixed(2)}A9.15 9.15 0 0 0 ${W - 16.5} ${(MY + 7.31).toFixed(2)}"/>
+      <path d="M${FIELD.boxX} ${(MY - 7.31 * LINE_K).toFixed(2)}A${(9.15 * LINE_K).toFixed(2)} ${(9.15 * LINE_K).toFixed(2)} 0 0 1 ${FIELD.boxX} ${(MY + 7.31 * LINE_K).toFixed(2)}"/>
+      <path d="M${W - FIELD.boxX} ${(MY - 7.31 * LINE_K).toFixed(2)}A${(9.15 * LINE_K).toFixed(2)} ${(9.15 * LINE_K).toFixed(2)} 0 0 0 ${W - FIELD.boxX} ${(MY + 7.31 * LINE_K).toFixed(2)}"/>
       <path d="M0 1.6A1.6 1.6 0 0 0 1.6 0M${W - 1.6} 0A1.6 1.6 0 0 0 ${W} 1.6M${W} ${H - 1.6}A1.6 1.6 0 0 0 ${W - 1.6} ${H}M1.6 ${H}A1.6 1.6 0 0 0 0 ${H - 1.6}"/>
     </g>
-    <circle cx="${W / 2}" cy="${MY}" r=".7" fill="#f4fff6"/><circle cx="11" cy="${MY}" r=".6" fill="#f4fff6"/><circle cx="${W - 11}" cy="${MY}" r=".6" fill="#f4fff6"/>
+    <circle cx="${W / 2}" cy="${MY}" r=".7" fill="#f4fff6"/><circle cx="${11 * LINE_K}" cy="${MY}" r=".6" fill="#f4fff6"/><circle cx="${W - 11 * LINE_K}" cy="${MY}" r=".6" fill="#f4fff6"/>
     ${goal(0, -1, 0)}${goal(W, 1, 1)}
     <rect x="${V.x}" y="${V.y}" width="${V.w}" height="${V.h}" fill="url(#lv-vig)" pointer-events="none"/>
   </svg><svg class="lv-actors" xmlns="http://www.w3.org/2000/svg" viewBox="${V.x} ${V.y} ${V.w} ${V.h}" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false">
@@ -568,14 +596,15 @@ class LiveScreen {
         <span class="lv-team is-away"><b id="lv-n1"></b><i class="lv-kit" style="background:${KITS[1]}" aria-hidden="true"></i></span>
         <span class="lv-clock num" id="lv-clock">1'</span>
       </div>
-      <div class="lv-stage" id="lv-stage">${pitchSVG()}
+      <div class="lv-stage" id="lv-stage"><div class="lv-world" id="lv-world" style="width:${((VIEW.w / CAM.w) * 100).toFixed(3)}%;height:${((VIEW.h / CAM.h) * 100).toFixed(3)}%">${pitchSVG()}
         <span class="lv-tag" id="lv-tag" hidden></span>
         <span class="lv-tag is-opp" id="lv-tag-opp" hidden></span>
-        <p class="lv-pop" id="lv-pop" aria-hidden="true" hidden></p>
         <div class="lv-gauges" id="lv-gauges" aria-hidden="true" hidden>
           <div class="lv-gauge is-shot" id="lv-gauge-shot"><i><b id="lv-g-shot"></b><u></u></i></div>
           <div class="lv-gauge is-drb" id="lv-gauge-drb"><i><b id="lv-g-drb"></b></i></div>
-        </div>
+        </div></div>
+        <div class="lv-offs" id="lv-offs" aria-hidden="true">${Array.from({ length: N }, () => '<span class="lv-off" hidden><i></i><b></b></span>').join('')}</div>
+        <p class="lv-pop" id="lv-pop" aria-hidden="true" hidden></p>
         <div class="lv-keysig" id="lv-keysig" aria-hidden="true"><span class="lv-kcap" id="lv-kcap-space" hidden><kbd>스페이스</kbd><b></b></span><span class="lv-kcap" id="lv-kcap-shift" hidden><kbd>Shift</kbd><b>드리블</b></span></div>
         <p class="lv-banner" id="lv-banner">${this.practice ? '준비' : '상대와 연결하는 중이에요'}</p>
         ${howHTML()}
@@ -600,6 +629,10 @@ class LiveScreen {
     this.ballEl = svg.querySelector('.lv-ball');
     this.ballSh = svg.querySelector('.lv-ball-sh');
     this.ring = svg.querySelector('.lv-ring');
+    this.world = this.$('#lv-world');
+    this.offEls = Array.from(this.root.querySelectorAll('#lv-offs .lv-off'));
+    this.cam = null;
+    this.camMove(camFor(FIELD.w / 2, FIELD.h / 2), 0);
     this.reachT = svg.querySelector('.lv-reach-t');
     this.reachC = svg.querySelector('.lv-reach-c');
     this.ballIn = svg.querySelector('.lv-ball-in');
@@ -908,7 +941,7 @@ class LiveScreen {
    * FX_MS. The picture carries the last few; each is shown once (by its counter).
    */
   styleFx(s, tNow) {
-    const stage = this.$('#lv-stage');
+    const stage = this.world || this.$('#lv-stage');
     if (!stage) return;
     if (!this.fx) { this.fx = []; this.fxSeen = 0; }
     for (const v of Array.isArray(s.x) ? s.x : []) {
@@ -929,6 +962,75 @@ class LiveScreen {
       const x = s.p[f.i * 2] / SNAP_K, y = s.p[f.i * 2 + 1] / SNAP_K;
       f.el.style.left = `${(((x + 2.7 - VIEW.x) / VIEW.w) * 100).toFixed(2)}%`;
       f.el.style.top = `${(((y - 1.4 - VIEW.y) / VIEW.h) * 100).toFixed(2)}%`;
+    }
+  }
+
+  /** Puts the world layer so that the stage shows `cam` ({ x, y, w, h } in metres). */
+  camMove(cam) {
+    this.cam = cam;
+    if (!this.world) return;
+    const k = CAM.w / cam.w;
+    const tx = (-k * (cam.x - VIEW.x) / VIEW.w) * 100, ty = (-k * (cam.y - VIEW.y) / VIEW.h) * 100;
+    const key = `${tx.toFixed(3)}|${ty.toFixed(3)}|${k.toFixed(4)}`;
+    if (this.world._cam === key) return;
+    this.world._cam = key;
+    this.world.style.transform = `translate(${tx.toFixed(3)}%, ${ty.toFixed(3)}%) scale(${k.toFixed(4)})`;
+  }
+
+  /**
+   * The camera of this picture: it goes after the ball (a little ahead of it), and near a goal it closes in, as the
+   * scenes of the other matches do at a shot. It eases; at the kick-off and after a jump of the ball it is there
+   * at once. With motion reduced it keeps its distance.
+   */
+  camFollow(s, bx, by, tNow) {
+    const last = this.hist.length > 1 ? this.hist[0] : null;
+    const dtAll = last ? Math.max(1, tNow - last.t) : 0;
+    // where the ball goes: half a second ahead, a few metres at the most
+    let lx = 0, ly = 0;
+    if (last && s.ph === 'play') {
+      lx = Math.max(-9, Math.min(9, ((bx - last.x) / dtAll) * 500));
+      ly = Math.max(-6, Math.min(6, ((by - last.y) / dtAll) * 500));
+    }
+    const gx = bx < FIELD.w / 2 ? 0 : FIELD.w;
+    const near = Math.hypot(gx - bx, FIELD.h / 2 - by) < CAM_NEAR && (s.ph === 'play' || s.ph === 'goal');
+    const zWant = near && !this.app.reducedMotion ? CAM_ZOOM : 1;
+    const c = this.camC;
+    const dt = c ? Math.min(100, Math.max(0, tNow - c.t)) : 0;
+    if (!c || s.ph === 'ready' || Math.hypot(bx - c.bx, by - c.by) > 30) {
+      this.camC = { x: bx, y: by, z: s.ph === 'ready' ? 1 : zWant, lx: 0, ly: 0, bx, by, t: tNow };
+    } else {
+      const kp = 1 - Math.exp(-dt / 160), kl = 1 - Math.exp(-dt / 420), kz = 1 - Math.exp(-dt / 380);
+      c.lx += (lx - c.lx) * kl; c.ly += (ly - c.ly) * kl;
+      c.x += (bx + c.lx - c.x) * kp; c.y += (by + c.ly - c.y) * kp;
+      c.z += (zWant - c.z) * kz;
+      c.bx = bx; c.by = by; c.t = tNow;
+    }
+    this.camMove(camFor(this.camC.x, this.camC.y, this.camC.z));
+  }
+
+  /**
+   * My team-mates outside the picture: an arrow at the edge that points to each, with his name (the user's "화면 내에
+   * 없는 우리팀 선수는 화살표로 표시 이름이랑 같이", 2026-12-21).
+   */
+  paintOffs(s) {
+    const els = this.offEls;
+    if (!els || !els.length || !this.cam) return;
+    const show = s.ph === 'play' && !!this.teams;
+    for (let k = 0; k < N; k++) {
+      const el = els[k];
+      if (!el) continue;
+      const i = this.me * N + k;
+      const m = show ? offMark(this.cam, s.p[i * 2] / SNAP_K, s.p[i * 2 + 1] / SNAP_K) : null;
+      if (!m) { if (!el.hidden) el.hidden = true; continue; }
+      if (el._k !== k || !el._named) {
+        const pl = this.teams[this.me].players[k];
+        el.lastChild.textContent = pl ? pl.name : '';
+        el._k = k; el._named = true;
+      }
+      el.style.left = `${(m.u * 100).toFixed(1)}%`;
+      el.style.top = `${(m.v * 100).toFixed(1)}%`;
+      el.firstChild.style.transform = `rotate(${m.deg.toFixed(0)}deg)`;
+      if (el.hidden) el.hidden = false;
     }
   }
 
@@ -1006,6 +1108,8 @@ class LiveScreen {
     }
     this.ballSh.setAttribute('cx', (bx + 0.3 + air * 1.1).toFixed(2));
     this.ballSh.setAttribute('cy', (by + 0.45 + air * 0.8).toFixed(2));
+    this.camFollow(s, bx, by, tNow);
+    this.paintOffs(s);
     const c = s.ctl[this.me];
     const cx = s.p[c * 2] / SNAP_K, cy = s.p[c * 2 + 1] / SNAP_K;
     this.ring.setAttribute('cx', cx.toFixed(2));
