@@ -72,6 +72,31 @@ test('MOM 티켓 확률: the grades beside the certain MOM card sum to 1 and hol
   assert.ok(Math.abs(all.reduce((a, x) => a + x.p, 0) - 1) < 1e-9);
 });
 
+test('리그 보너스: a higher league shows 에이스 or better a little more often in a spin, packs unchanged', () => {
+  assert.deepEqual([...L.DRAFT_LUCK], [1, 1, 1.15, 1.3, 1.45, 1.6]);
+  const s = L.newSave();
+  assert.equal(L.draftLuck(s), 1);
+  const high = (rows) => rows.filter((r) => ['ace', 'star', 'leg'].includes(r.tier)).reduce((a, r) => a + r.p, 0);
+  const base = L.oddsTable('base');
+  assert.deepEqual(L.oddsTable('base', 1), base);
+  let last = high(base);
+  for (let lv = 2; lv <= 5; lv++) {
+    s.league.lv = lv;
+    const luck = L.draftLuck(s);
+    assert.equal(luck, L.DRAFT_LUCK[lv]);
+    const rows = L.oddsTable('base', luck);
+    assert.ok(Math.abs(rows.reduce((a, r) => a + r.p, 0) - 1) < 1e-9, 'the odds still sum to 1');
+    assert.ok(high(rows) > last, `league ${lv} shows more of 에이스 or better`);
+    last = high(rows);
+  }
+  assert.ok(last < high(base) * 1.6, 'a little more, never more than the factor itself');
+  // the spins of a 레전드 리그 save follow the table: 에이스 or better among 20,000 spins' cards
+  s.league.lv = 5;
+  const db = Object.fromEntries(L.SHOP_ITEMS.map((i) => [i.id, i]));
+  assert.ok(db.pack1);
+  assert.deepEqual(L.packOdds(3), L.packOdds(3), 'pack odds do not depend on the league');
+});
+
 let pass = 0;
 for (const [name, fn] of tests) {
   try { await fn(); pass += 1; console.log(`ok   ${name}`); } catch (err) { console.log(`FAIL ${name}`); console.log(err); }

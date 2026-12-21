@@ -1549,6 +1549,29 @@ function drawWeight(id) {
 }
 
 /**
+ * 리그 보너스 (the user's "플레이어 티어에 따라 드래프트에서 좋은거 뜰 확률 약간 증가하게", 2026-12-21): in a draft spin the
+ * draw weight of a card of 에이스 or better is multiplied by DRAFT_LUCK[league] (ours: 1 in the 루키 리그, then 1.15,
+ * 1.3, 1.45 and 1.6 in the 레전드 리그). Only the spin's cards feel it (drawCards); card packs keep their odds.
+ * draftLuck(save) is the factor of a save; oddsTable takes it, so the 확률표 shows the player's own odds. The rule
+ * tests, on the first amounts (COIN_LEGACY), draw without it.
+ */
+export const DRAFT_LUCK = Object.freeze([1, 1, 1.15, 1.3, 1.45, 1.6]);
+const LUCK_TIERS = new Set(['ace', 'star', 'leg']);
+export function draftLuck(save) {
+  if (COIN_LEGACY) return 1;
+  let lv = 1;
+  try { lv = Math.trunc(Number(save.league.lv)) || 1; } catch { lv = 1; }
+  return DRAFT_LUCK[Math.max(1, Math.min(DRAFT_LUCK.length - 1, lv))];
+}
+let spinLuck = 1; // the factor of the spin (or the odds table) being worked out
+const spinWeight = (id) => drawWeight(id) * (spinLuck > 1 && LUCK_TIERS.has(DB.byId[id].tier) ? spinLuck : 1);
+const withLuck = (luck, fn) => {
+  const before = spinLuck;
+  spinLuck = Number.isFinite(luck) && luck > 1 ? luck : 1;
+  try { return fn(); } finally { spinLuck = before; }
+};
+
+/**
  * Up to 4 distinct cards of `squad` (no card twice in one pack), `guaranteeId` first, the rest
  * by a weighted draw without replacement (weights = drawWeight). Cards already on the team are
  * NOT excluded: the same card may be used several times in one team (SPEC 3.6).
@@ -1565,14 +1588,14 @@ function drawCards(squad, open, rng, guaranteeId) {
   }
   pool = pool.slice();
   while (chosen.length < 4 && pool.length) {
-    const k = weightedIndex(rng, pool.map(drawWeight));
+    const k = weightedIndex(rng, pool.map(spinWeight));
     chosen.push(pool.splice(k, 1)[0]);
   }
   const fitsOpen = (id) => open.has(DB.byId[id].pos);
   if (!chosen.some(fitsOpen)) {
     const fitting = eligible.filter((id) => fitsOpen(id) && !chosen.includes(id));
     if (!fitting.length) return null;
-    const repl = fitting[weightedIndex(rng, fitting.map(drawWeight))];
+    const repl = fitting[weightedIndex(rng, fitting.map(spinWeight))];
     let k = chosen.length - 1;
     while (k >= 0 && chosen[k] === guaranteeId) k--;
     if (k < 0) chosen.push(repl); else chosen[k] = repl;
@@ -1585,6 +1608,9 @@ function momCardOf(squad) {
 }
 
 function doSpin(save, mode, rng) {
+  return withLuck(draftLuck(save), () => doSpinNow(save, mode, rng));
+}
+function doSpinNow(save, mode, rng) {
   const cur = save.current;
   const open = openPositions(cur);
   let squad = null;
@@ -2463,9 +2489,9 @@ function inclusionProbs(ids, k) {
   const pi = Object.fromEntries(ids.map((id) => [id, 0]));
   const rec = (pool, left, p) => {
     if (left <= 0 || !pool.length) return;
-    const total = pool.reduce((s, id) => s + drawWeight(id), 0);
+    const total = pool.reduce((s, id) => s + spinWeight(id), 0);
     for (let i = 0; i < pool.length; i++) {
-      const q = (p * drawWeight(pool[i])) / total;
+      const q = (p * spinWeight(pool[i])) / total;
       pi[pool[i]] += q;
       rec(pool.slice(0, i).concat(pool.slice(i + 1)), left - 1, q);
     }
@@ -2482,7 +2508,10 @@ function inclusionProbs(ids, k) {
  * Per-card grade odds of a spin (SPEC 3.17): squad weights × the exact chance each card of the
  * squad is among the 4 shown (weighted by grade, see drawCards). Ignores the rare fit-guarantee swap.
  */
-export function oddsTable(mode = 'base') {
+export function oddsTable(mode = 'base', luck = 1) {
+  return withLuck(luck, () => oddsTableNow(mode));
+}
+function oddsTableNow(mode) {
   let squads = SQUADS;
   let weights = SQUADS.map(() => 1);
   if (mode === 'charm') weights = CHARM_WEIGHTS.slice();

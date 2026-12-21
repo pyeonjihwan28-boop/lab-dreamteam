@@ -2646,19 +2646,22 @@ function oddsModal(app, mode = 'base') {
     <button type="button" class="btn btn-ghost btn-block mt-odds-packs" data-act="pack-odds">${ico('pack', 20)}<span>카드 팩 확률 보기</span></button>`;
   const draw = () => {
     let rows = [];
+    let luck = 1;
+    try { luck = typeof logic.draftLuck === 'function' ? num(logic.draftLuck(app.save)) || 1 : 1; } catch (err) { luck = 1; }
     // MOM 티켓: the grade of the MOM card the ticket always gives; the other three cards are shown under it
     const momMode = cur === 'mom';
     let restRows = [];
     try {
-      rows = logic.oddsTable(momMode ? 'momCard' : cur) || [];
-      if (momMode) restRows = logic.oddsTable('momRest') || [];
+      // with the player's 리그 보너스 (logic.draftLuck), so the table is what this player's spins really give
+      rows = logic.oddsTable(momMode ? 'momCard' : cur, luck) || [];
+      if (momMode) restRows = logic.oddsTable('momRest', luck) || [];
     } catch (err) {
       console.error(err);
     }
     const sum = rows.reduce((s, r) => s + num(r.p), 0);
     const scale = sum > 1.5 ? 1 : 100; // accept p as a fraction or as a percentage
     const byTier = Object.fromEntries(rows.map((r) => [r.tier, Number.isFinite(r.pct) ? r.pct : num(r.p) * scale]));
-    node.querySelector('#mt-odds-desc').textContent = oddsDesc(app, cur);
+    node.querySelector('#mt-odds-desc').textContent = oddsDesc(app, cur) + (luck > 1 ? ` · 내 리그 보너스: 에이스 이상 ×${luck}` : '');
     const rowOf = (t, v) => `<li class="mt-odds-row${v <= 0 ? ' is-zero' : ''}">
         <span class="mt-odds-t">${ui.tierBadgeHTML(t.id)}<span class="mt-odds-r">${t.min}–${t.max}</span></span>
         <span class="mt-odds-bar" aria-hidden="true"><i style="width:${clamp(v, 0, 100)}%"></i></span>
