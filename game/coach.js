@@ -53,151 +53,151 @@ const resultUp = (app) => app.viewId === 'draft' && !!(app.save && app.save.last
  */
 export const COACH_STEPS = Object.freeze([
   {
-    id: 'play', view: 'lobby', title: '플레이를 눌러요',
-    text: '드래프트로 나만의 7인 팀을 만들 거예요. 플레이 버튼을 눌러 시작해요.',
+    id: 'play', view: 'lobby', title: '플레이 누르기',
+    text: '드래프트로 7인 팀 만들기 · 플레이 버튼으로 시작',
     target: '#btn-start', dim: true,
     // a new player's 플레이 opens the formation dialog over the lobby; later ones lead to the draft screen
     done: (app, c) => app.viewId === 'draft' || picking() || !!(app.save && app.save.current) || drafted(app, c),
   },
   {
-    id: 'formation', view: 'draft', title: '포메이션을 골라요',
-    text: '선수 일곱 명이 설 자리를 정해요. 마음에 드는 포메이션을 하나 누르면 드래프트가 시작돼요.',
+    id: 'formation', view: 'draft', title: '포메이션 고르기',
+    text: '선수 7명이 설 자리 정하기 · 포메이션 하나를 누르면 드래프트 시작',
     target: ['dialog[open] .dr-fopts', '[data-act="formation"]'],
     here: (app) => app.viewId === 'draft' || picking(),
     done: (app, c) => !!(app.save && app.save.current) || drafted(app, c),
   },
   {
-    id: 'spin', view: 'draft', title: '스핀을 눌러요',
-    text: '스핀을 누르면 연구실과 경기가 정해지고, 그 스쿼드의 카드 4장이 나와요. 스핀은 무료예요.',
+    id: 'spin', view: 'draft', title: '스핀 누르기',
+    text: '스핀을 누르면 연구실과 경기 결정 · 그 스쿼드의 카드 4장 등장 · 스핀은 무료',
     target: '#dr-spin',
     done: (app, c) => rolled(app) || filled(app) > 0 || drafted(app, c),
   },
   {
-    id: 'pick', view: 'draft', title: '카드 한 장을 골라요',
-    text: '카드를 누르면 가장 좋은 자리에 바로 들어가요. 카드 아래 숫자는 놓았을 때 바뀌는 평균과 케미예요.',
+    id: 'pick', view: 'draft', title: '카드 1장 고르기',
+    text: '카드를 누르면 가장 좋은 자리로 자동 배치 · 카드 아래 숫자 = 놓았을 때 바뀌는 평균과 케미',
     target: '#dr-cards',
     done: (app, c) => filled(app) > 0 || drafted(app, c),
   },
   {
-    id: 'fill', view: 'draft', title: '일곱 자리를 모두 채워요',
-    text: '스핀하고 고르기를 되풀이해요. 같은 연구실 선수끼리 이어지면 케미가 올라가요. 마음에 드는 카드가 없으면 리롤을 한 번 무료로 쓸 수 있어요.',
+    id: 'fill', view: 'draft', title: '일곱 자리 채우기',
+    text: '스핀하고 고르기 반복 · 같은 연구실 선수가 이어지면 케미 상승 · 마음에 드는 카드가 없으면 리롤 1회 무료',
     target: (app) => (rolled(app) ? '#dr-cards' : '#dr-spin'),
     count: (app, c) => (drafted(app, c) ? '7 / 7' : `${filled(app)} / 7`),
     done: (app, c) => drafted(app, c),
   },
   {
-    id: 'result', view: 'draft', title: '팀이 완성됐어요',
-    text: '평균 OVR과 케미에 따라 코인을 받았어요. 처음 뽑은 카드는 도감에 새로 들어가고 보너스 코인도 줘요.',
+    id: 'result', view: 'draft', title: '팀 완성',
+    text: '평균 OVR과 케미에 따라 코인 지급 · 처음 뽑은 카드는 도감에 등록, 보너스 코인 추가',
     target: ['.dr-ledger', '.dr-stats'],
     next: '다음', gone: (app) => !resultUp(app),
   },
   {
     id: 'penalty', view: 'draft', title: '보너스 페널티킥',
-    text: '한 번 찰 수 있어요. 골이면 이번 드래프트 코인이 2배, 실패하면 절반이 돼요. 차지 않고 넘어가도 돼요.',
+    text: '1회 도전 · 골이면 이번 드래프트 코인 2배, 실패하면 절반 · 차지 않고 넘어가도 됨',
     target: '.dr-pkbox',
     next: '다음', gone: (app) => !resultUp(app),
   },
   {
     id: 'bestxi', view: 'draft', title: '베스트 VII',
-    text: '지금까지 만든 팀 가운데 가장 강한 팀이 베스트 VII로 저장돼요. 베스트 VII는 경기장에 몇 번이든 나갈 수 있어요.',
+    text: '지금까지 만든 팀 중 가장 강한 팀이 베스트 VII로 저장 · 경기장 출전 횟수 제한 없음',
     target: ['#dr-bx', '.dr-stats'],
     next: '다음', gone: (app) => !resultUp(app),
   },
   {
-    id: 'tostadium', view: 'draft', goto: 'stadium', params: { tab: 'stadium' }, title: '경기장으로 가요',
-    text: '이제 경기를 해 봐요. "이 팀으로 경기장 출전"을 눌러 경기장으로 가요.',
+    id: 'tostadium', view: 'draft', goto: 'stadium', params: { tab: 'stadium' }, title: '경기장으로 이동',
+    text: '이제 경기 차례 · "이 팀으로 경기장 출전" 누르기',
     target: '#dr-stadium', dim: true,
     done: (app) => app.viewId === 'stadium',
   },
   {
-    id: 'pickxi', view: 'stadium', params: { tab: 'stadium' }, title: '베스트 VII를 골라요',
-    text: '출전할 팀 고르기에서 베스트 VII를 골라요. 방금 뽑은 팀은 한 번만 나갈 수 있고, 베스트 VII는 몇 번이든 나가지만 입장료와 보상이 절반이에요.',
-    target: ['.st-team-pick', '.st-team'], dim: true, tag: '여기서 골라요',
+    id: 'pickxi', view: 'stadium', params: { tab: 'stadium' }, title: '베스트 VII 고르기',
+    text: '출전할 팀 고르기에서 베스트 VII 선택 · 방금 뽑은 팀은 1회만 출전 · 베스트 VII는 횟수 제한 없음, 입장료와 보상 절반',
+    target: ['.st-team-pick', '.st-team'], dim: true, tag: '여기서 선택',
     done: () => !!q('.st-team.is-bx') || inMatch(),
   },
   {
-    id: 'enter', view: 'stadium', params: { tab: 'stadium' }, title: '출전을 눌러요',
-    text: '열려 있는 경기장의 출전 버튼을 눌러요. 확인 창에서 입장료와 보상을 보고 한 번 더 누르면 경기가 시작돼요.',
+    id: 'enter', view: 'stadium', params: { tab: 'stadium' }, title: '출전 누르기',
+    text: '열려 있는 경기장의 출전 버튼 누르기 · 확인 창에서 입장료와 보상 확인 후 한 번 더 누르면 경기 시작',
     target: ['dialog[open] .dlg-actions .btn-primary', '.st-go[data-act="play"]:not([disabled])', '#st-list'],
     done: () => inMatch(),
   },
   {
-    id: 'watch', view: 'stadium', title: '경기를 지켜봐요',
-    text: '경기의 주요 장면이 차례로 나와요. "결과 바로 보기"로 넘길 수도 있어요. 비기면 승부차기를 직접 차요.',
+    id: 'watch', view: 'stadium', title: '경기 보기',
+    text: '주요 장면이 차례로 재생 · "결과 바로 보기"로 건너뛰기 · 비기면 승부차기 직접 차기',
     target: ['#st-pk-box', '.st-match'],
     // over, or the player left the match (its result is booked either way)
     done: () => matchOver() || !inMatch(),
   },
   {
-    id: 'matchdone', view: 'stadium', title: '경기가 끝났어요',
-    text: '이기면 상금 코인과 트로피, 승리 팩을 받아요. 비기면 입장료를 돌려받고, 지면 입장료와 트로피를 잃어요. 기본은 여기까지예요. 이어서 로비와 직접 조작도 알려 드릴게요.',
+    id: 'matchdone', view: 'stadium', title: '경기 종료',
+    text: '승리: 상금 코인, 트로피, 승리 팩 · 무승부: 입장료 반환 · 패배: 입장료와 트로피 손실 · 기본은 여기까지, 이어서 로비와 직접 조작 안내',
     target: '#st-result', tag: '결과',
     next: '다음', gone: (app) => app.viewId !== 'stadium',
   },
   {
-    id: 'home', view: 'lobby', title: '로비로 돌아가요',
-    text: '왼쪽 위의 게임 로고를 누르면 어느 화면에서든 로비로 돌아가요.',
+    id: 'home', view: 'lobby', title: '로비로 돌아가기',
+    text: '왼쪽 위 게임 로고를 누르면 어느 화면에서든 로비로 이동',
     target: '#btn-home', dim: true, here: () => true,
     done: (app) => app.viewId === 'lobby',
   },
   {
     id: 'slots', view: 'lobby', title: '승리 팩 보관함',
-    text: '경기장에서 이기면 받은 팩이 여기 네 칸에 들어와요. 등급이 높은 팩일수록 여는 데 오래 걸리고, 꽉 차면 이겨도 더 받을 수 없어요.',
+    text: '경기장에서 이기면 받는 팩이 여기 네 칸에 보관 · 등급이 높을수록 여는 데 오래 걸림 · 꽉 차면 이겨도 새 팩 없음',
     target: '#lob-slots', tag: '보관함', next: '다음',
   },
   {
     id: 'album', view: 'lobby', title: '도감과 강화',
-    text: '도감에는 모은 카드가 모두 있어요. 같은 카드가 여러 장이면 코인과 함께 강화에 쓸 수 있고, 강화는 별 다섯 개까지예요.',
+    text: '모은 카드는 모두 도감에 보관 · 같은 카드가 여러 장이면 코인과 함께 강화 · 별 5개까지 · 강화 재료로 성공 확률 최대 +20%',
     target: '#tile-album', tag: '도감', next: '다음',
   },
   {
     id: 'xi', view: 'lobby', title: '베스트 VII 다듬기',
-    text: '베스트 VII는 가장 강한 팀으로 자동으로 짜여요. 여기서 선수를 눌러 직접 바꿀 수도 있고, 강화한 별의 능력치가 적용돼요.',
+    text: '가장 강한 팀으로 자동 편성 · 선수를 눌러 직접 교체 가능 · 강화한 별의 능력치 적용',
     target: ['#tile-bestxi', '#lob-xi'], tag: '베스트 VII', next: '다음',
   },
   {
     id: 'people', view: 'lobby', title: '친구와 거래소',
-    text: '친구를 추가하면 채팅과 친선 경기를 할 수 있어요. 남는 카드는 거래소에서 코인으로 팔 수 있어요.',
+    text: '친구를 추가하면 채팅과 친선 경기 · 남는 카드는 거래소에서 코인으로 판매',
     target: ['#tile-friends', '#tile-trade'], tag: '친구', next: '다음',
   },
   {
-    id: 'tolive', view: 'stadium', params: { tab: 'online' }, title: '직접 조작해 봐요',
-    text: '온라인 대전은 선수를 직접 움직이는 경기예요. 온라인 대전에 들어가서 "컴퓨터와 연습"을 눌러요. 연습이라 보상도 기록도 없어요.',
+    id: 'tolive', view: 'stadium', params: { tab: 'online' }, title: '직접 조작해 보기',
+    text: '온라인 대전 = 선수를 직접 움직이는 경기 · 온라인 대전에서 "컴퓨터와 연습" 누르기 · 연습은 보상과 기록 없음',
     target: ['#st-practice', '#st-tab-online', '#tile-online'], dim: true,
     here: (app) => app.viewId === 'lobby' || app.viewId === 'stadium',
     done: (app) => app.viewId === 'live',
   },
   {
-    id: 'move', view: 'live', corner: true, title: '선수를 움직여요',
-    text: '방향키나 W A S D로 움직여요. 고리가 있는 선수가 내가 조종하는 선수예요. 터치 화면에서는 왼쪽 스틱을 써요.',
+    id: 'move', view: 'live', corner: true, title: '선수 움직이기',
+    text: '방향키 또는 W A S D로 이동 · 고리가 있는 선수 = 내가 조종하는 선수 · 터치 화면은 왼쪽 스틱',
     target: '#lv-stick', tag: '스틱', count: (app, c) => `${Math.min(4, did(c, 'move'))} / 4`,
     skip: (app) => !livePlaying(app),
     done: (app, c) => did(c, 'move') >= 4,
   },
   {
     id: 'pass', view: 'live', corner: true, title: '패스와 태클',
-    text: '스페이스를 짧게 눌렀다 떼면 패스예요. 공이 없을 때 누르면 태클이에요. 한번 눌러 봐요.',
+    text: '스페이스를 짧게 눌렀다 떼면 패스 · 공이 없을 때는 태클 · 한번 눌러 보기',
     target: '#lv-a',
     skip: (app) => !livePlaying(app),
     done: (app, c) => did(c, 'tap') >= 1,
   },
   {
     id: 'shoot', view: 'live', corner: true, title: '슛',
-    text: '스페이스를 길게 누르면 슛 게이지가 차요. 골대 쪽을 보고 떼면 슛이고, 오래 누를수록 세요. 길게 눌러 봐요.',
+    text: '스페이스를 길게 누르면 슛 게이지 충전 · 골대 쪽을 보고 떼면 슛, 오래 누를수록 강함 · 길게 눌러 보기',
     target: ['#lv-b', '#lv-gauges'], tag: '슛',
     skip: (app) => !livePlaying(app),
     done: (app, c) => did(c, 'hold') >= 1,
   },
   {
     id: 'dribble', view: 'live', corner: true, title: '드리블',
-    text: 'Shift를 누르면 드리블로 수비수를 제쳐요. 한 번 쓰면 게이지가 다시 찰 때까지 기다려야 해요. 눌러 봐요.',
+    text: 'Shift = 드리블로 수비수 돌파 · 한 번 쓰면 게이지가 다시 찰 때까지 대기 · 눌러 보기',
     target: ['#lv-c', '#lv-gauges'], tag: '드리블',
     skip: (app) => !livePlaying(app),
     done: (app, c) => did(c, 'drb') >= 1,
   },
   {
-    id: 'end', view: 'live', corner: true, title: '튜토리얼을 마쳤어요',
-    text: '이제 다 배웠어요. 연습 경기는 끝까지 해도 되고, 왼쪽 위 버튼으로 나가도 돼요. 카드를 모으고 강화해서 베스트 VII를 키워 보세요.',
+    id: 'end', view: 'live', corner: true, title: '튜토리얼 완료',
+    text: '안내 끝 · 연습 경기는 끝까지 하거나 왼쪽 위 버튼으로 나가기 · 카드를 모으고 강화해 베스트 VII 키우기',
     target: null,
     next: '마치기', gone: () => false, last: true,
   },
@@ -357,7 +357,7 @@ function place(el, step) {
   if (dim) dim.hidden = !(step && step.dim);
   // the pointer: a word above the ring (under it where there is no room above)
   if (tag) {
-    const word = step ? (step.tag || (step.next ? '여기예요' : '여기를 눌러요')) : '';
+    const word = step ? (step.tag || (step.next ? '여기' : '여기 누르기')) : '';
     tag.hidden = !word;
     if (word) {
       if (tag.textContent !== word) tag.textContent = word;
@@ -401,7 +401,7 @@ function tick() {
     const bar = C.root.querySelector('#coach-bar');
     if (bar) bar.style.width = `${Math.round(((C.at + 1) / COACH_STEPS.length) * 100)}%`;
     set('#coach-h', step.title);
-    set('#coach-t', lost ? `${VIEW_NAME[step.goto || step.view] || '그 화면'}에서 이어져요. 아래 버튼을 누르면 그곳으로 가요.` : step.text);
+    set('#coach-t', lost ? `${VIEW_NAME[step.goto || step.view] || '그 화면'}에서 이어짐 · 아래 버튼으로 이동` : step.text);
     const c = set('#coach-c', count);
     if (c) c.hidden = !count;
     const next = C.root.querySelector('#coach-next');
@@ -464,7 +464,7 @@ export function stopCoach(how = 'quit') {
   forget();
   if (how === 'silent') return;
   try {
-    app.toast(how === 'done' ? '튜토리얼을 마쳤어요. 설정에서 언제든 다시 볼 수 있어요' : '튜토리얼을 끝냈어요. 설정에서 다시 시작할 수 있어요', { kind: how === 'done' ? 'good' : 'info', icon: 'info' });
+    app.toast(how === 'done' ? '튜토리얼 완료 · 설정에서 다시 보기 가능' : '튜토리얼 종료 · 설정에서 다시 시작 가능', { kind: how === 'done' ? 'good' : 'info', icon: 'info' });
   } catch (err) { /* no toast */ }
 }
 

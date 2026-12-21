@@ -132,7 +132,10 @@ test('profile document: what the game shows of an account, and nothing a strange
   }, 'someone', db);
   assert.equal(Array.from(evil.name).length, L.NAME_MAX);
   assert.equal(evil.title, '', 'only the game\'s own 칭호');
-  assert.equal(evil.lv, 99);
+  assert.equal(evil.lv, 1, 'never a league above the one the 트로피 reach');
+  // a profile written before the league lines went up ten times: 698,050 트로피 is 스타 리그, whatever it says
+  assert.deepEqual([P.readProfile({ lv: 5, tr: 698050 }, 'u1').lv, P.readProfile({ lv: 5, tr: 2500000 }, 'u1').lv, P.readProfile({ lv: 2, tr: 2500000 }, 'u1').lv], [4, 5, 2]);
+  assert.deepEqual([0, 9999, 10000, 600000, 2499999, 2500000].map(P.leagueByTrophies), [1, 1, 2, 4, 4, 5]);
   assert.equal(evil.trophies, 0);
   assert.equal(evil.xi, null, 'an unknown card: no 베스트 VII');
   assert.deepEqual(evil.dex, [{ id: db.cards[0].id, stars: L.ENH_MAX }]);

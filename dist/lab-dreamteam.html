@@ -5660,13 +5660,20 @@ dialog.dlg:has(> .dlg-body > .dr-fpick) { width: min(640px, calc(100% - 32px)); 
 .mt-mat-slot button b { overflow: hidden; font: 800 13px/1.2 var(--mt-fb); text-overflow: ellipsis; white-space: nowrap; }
 .mt-mat-slot button span { overflow: hidden; color: var(--mt-muted); font: 700 13px/1.2 var(--mt-fb); text-overflow: ellipsis; white-space: nowrap; }
 .mt-mat-slot button i { position: absolute; top: 4px; right: 6px; color: var(--mt-muted); font: 900 14px/1 var(--mt-fb); }
-.mt-mat-pick summary {
-  display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--mt-sep);
-  font: 800 14px/1 var(--mt-fb); cursor: pointer; list-style: none;
+/* an empty green place is a button: it opens the window to put a card in */
+.mt-mat-slot.is-empty button { place-items: center; padding: 6px; text-align: center; }
+.mt-mat-slot.is-empty button i { position: static; color: var(--mt-green); font: 900 22px/1 var(--mt-fb); font-style: normal; }
+.mt-mat-slot.is-empty button:hover, .mt-mat-slot.is-empty button:focus-visible { background: rgba(30, 215, 96, .16); }
+.mt-mat-win { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 16px; background: rgba(0, 0, 0, .62); }
+.mt-mat-win-box {
+  display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 10px; width: min(460px, 100%); max-height: min(560px, 86vh); padding: 16px;
+  border: 1px solid var(--mt-green); border-radius: 16px; background: #181818; box-shadow: 0 18px 50px rgba(0, 0, 0, .6);
 }
-.mt-mat-pick summary::-webkit-details-marker { display: none; }
-.mt-mat-pick[open] summary { border-color: var(--mt-green); color: var(--mt-green); }
-.mt-mat-list { display: grid; gap: 4px; max-height: 232px; margin: 8px 0 0; padding: 0; overflow: auto; list-style: none; }
+.mt-mat-win-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 0; }
+.mt-mat-win-head > b { font: 900 16px/1.3 var(--mt-fb); }
+.mt-mat-win-head > span { color: var(--mt-muted); font: 700 13px/1.3 var(--mt-fb); }
+.mt-mat-win-head .btn { margin-left: auto; min-height: 44px; }
+.mt-mat-list { display: grid; align-content: start; gap: 4px; min-height: 0; margin: 0; padding: 0; overflow: auto; list-style: none; }
 .mt-mat-list button {
   display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; width: 100%; min-height: 44px; padding: 6px 10px;
   border: 1px solid var(--mt-sep); border-radius: 10px; background: transparent; color: inherit; text-align: left; cursor: pointer;
@@ -9980,11 +9987,11 @@ async function boot(d) {
       onCount: showOnline, storage: safe(() => window.localStorage, null), doc: document, win: window,
     });
     shareProfileSoon(6000); // 계정: this account's profile, once the shared store answers
-    // 친구 접속 표시 (2026-12-20): while this tab is shown the profile is written again every SEEN_BEAT_MS, so
-    // friends see 접속 중 (profile.onlineState reads the profile's time)
+    // 친구 접속 표시 (2026-12-20): while the game is open the profile is written again every SEEN_BEAT_MS, so
+    // friends see 접속 중 (profile.onlineState reads the profile's time). Also in a tab behind another window
+    // (2026-12-21, the user's "나간게 아니라 다른 창에 있기만 해도"): that player has not left and can be invited.
     setInterval(() => {
       try {
-        if (document.visibilityState !== 'visible') return;
         const p = app.profiles.publish(save, { force: true });
         if (p && typeof p.catch === 'function') p.catch(() => {});
       } catch (err) { /* the next round */ }
@@ -12387,7 +12394,11 @@ function shareText(result) {
 // kept as a copy, no coins come back (the user's rule, 2026-12-18).
 // Prices: the user asked to raise them per grade on 2026-12-18 ("등급 당 팩 가격 더 올려"):
 // 150 / 400 / 1000 / 2500 / 6000 -> doubled.
-const PACK_PRICES = [300, 800, 2000, 5000, 12000];
+// Every price in the shop is ten times what it was (the user's "그냥 상점의 모든 상품 가격 *10", 2026-12-21: the
+// stadium's prizes went up ten times the same day). SHOP_SCALE is that factor: the items, the card packs and the
+// 오늘의 스카우트 cards. The 거래소's card values (tradeValue) keep their own scale.
+const SHOP_SCALE = 10;
+const PACK_PRICES = [300, 800, 2000, 5000, 12000].map((p) => p * SHOP_SCALE);
 /** POOL[i] = ids (canonical order) and draw weights of the cards of grade i (0-based) or better. */
 const POOL = TIERS.map((_, i) => {
   const ids = CARDS.filter((c) => TIER_INDEX[c.tier] >= i).map((c) => c.id);
@@ -12415,10 +12426,10 @@ function packItem(grade) {
 // MOM 티켓 1,500 coins (DEC-0014, 2026-12-18; it was 400): a ticket's 레전드 copy cost 410-547 coins, 18-24
 // times less than a 레전드 팩's - the hidden shortcut to the peak (docs/05-balance/peak-and-fun.md).
 const SHOP_ITEMS = [
-  { id: 'reroll1', name: '리롤 티켓', desc: '카드 4장 다시 뽑기 · 리롤 티켓 1장', price: 150, icon: 'ticket' },
-  { id: 'reroll5', name: '리롤 티켓 5장', desc: '리롤 티켓 5장 묶음 · 낱장보다 저렴', price: 600, icon: 'ticket' },
-  { id: 'charm', name: '행운 부적', desc: '부적 3개 · 드래프트마다 1개 사용, 강한 스쿼드 확률 상승', price: 450, icon: 'charm' },
-  { id: 'mom', name: 'MOM 티켓', desc: 'MOM 경기 스쿼드에서 스핀 1회 · MOM 카드 확정', price: 1500, icon: 'mom' },
+  { id: 'reroll1', name: '리롤 티켓', desc: '카드 4장 다시 뽑기 · 리롤 티켓 1장', price: 150 * SHOP_SCALE, icon: 'ticket' },
+  { id: 'reroll5', name: '리롤 티켓 5장', desc: '리롤 티켓 5장 묶음 · 낱장보다 저렴', price: 600 * SHOP_SCALE, icon: 'ticket' },
+  { id: 'charm', name: '행운 부적', desc: '부적 3개 · 드래프트마다 1개 사용, 강한 스쿼드 확률 상승', price: 450 * SHOP_SCALE, icon: 'charm' },
+  { id: 'mom', name: 'MOM 티켓', desc: 'MOM 경기 스쿼드에서 스핀 1회 · MOM 카드 확정', price: 1500 * SHOP_SCALE, icon: 'mom' },
   packItem(1), packItem(2), packItem(3), packItem(4), packItem(5),
 ];
 
@@ -12573,7 +12584,7 @@ function featured(now) {
       persons.add(c.person);
     }
   }
-  return picked.map((c) => ({ id: c.id, price: featuredPrice(c.ovr) }));
+  return picked.map((c) => ({ id: c.id, price: featuredPrice(c.ovr) * SHOP_SCALE }));
 }
 
 /** Card ids of 오늘의 스카우트 bought on the local date of `now` (save.scout of another date: none). */
@@ -13898,7 +13909,7 @@ function tradeLedger(save) {
 }
 
 
-return { SAVE_VERSION, COPIES_MAX, SPIN_COST, todayKey, yesterdayKey, START_COINS, newSave, NAME_MAX, FRIENDS_MAX, cleanName, normalizeSocial, profileName, setProfileName, friendList, isFriend, addFriend, noteRequestSent, isRequested, clearRequest, chatSeenAt, markChatSeen, isNoticeSeen, markNoticesSeen, removeFriend, setFriendAlias, friendAlias, noteFriendName, isTitle, noteCupRun, metricsText, isOwned, has, copiesOf, totalCopies, addCopy, addOwned, squadOwnedCount, ownedCount, ownedIds, ENH_MAX, ENH_COPIES, ENH_COINS, ENH_RATE, ENH_OVR_BY_TIER, enhLevel, enhGain, enhBonus, enhancedOvr, enhanceInfo, enhance, ENH_MAT_MAX, ENH_MAT_BONUS_MAX, ENH_MAT_GAP, enhMatPoints, enhMatMinOvr, enhMatBonus, enhRateWith, enhMaterialList, usePick, bestXIStats, autoXIStats, slotStars, bestXIView, bestXICandidates, replaceBestXI, bestXILineupOk, bestXISwapList, swapBestXI, resetBestXIAuto, bestXIFormationPreview, setBestXIFormation, autoBestXISlots, syncBestXI, autoBestXIPreview, setAutoBestXIFormation, BEST_XI_GOAL_IDS, bestXIGoals, shareBestXIText, GIFTS, takeGifts, clearNewIds, setSetting, startDraft, spinCost, spin, canReroll, reroll, openSlotsFor, pick, teamStats, finishDraft, abandonDraft, penalty, clearResult, shareText, SHOP_ITEMS, drawPack, packOdds, buy, featured, featuredStatus, buyFeatured, DAILY_REWARDS, dailyStatus, claimDaily, MISSION_DEFS, missionsToday, claimMission, ACHIEVEMENT_DEFS, titleOf, achievementList, claimAchievement, noteLeagueMatch, claimableBreakdown, claimableCount, redeemCode, oddsTable, albumBestTeam, exportCode, importCode, migrate, tradeBank, TRADE_PRICE, tradePriceRange, autoSellPrice, autoSell, tradeSellInfo, tradeReceiveInfo, tradeLedger };
+return { SAVE_VERSION, COPIES_MAX, SPIN_COST, todayKey, yesterdayKey, START_COINS, newSave, NAME_MAX, FRIENDS_MAX, cleanName, normalizeSocial, profileName, setProfileName, friendList, isFriend, addFriend, noteRequestSent, isRequested, clearRequest, chatSeenAt, markChatSeen, isNoticeSeen, markNoticesSeen, removeFriend, setFriendAlias, friendAlias, noteFriendName, isTitle, noteCupRun, metricsText, isOwned, has, copiesOf, totalCopies, addCopy, addOwned, squadOwnedCount, ownedCount, ownedIds, ENH_MAX, ENH_COPIES, ENH_COINS, ENH_RATE, ENH_OVR_BY_TIER, enhLevel, enhGain, enhBonus, enhancedOvr, enhanceInfo, enhance, ENH_MAT_MAX, ENH_MAT_BONUS_MAX, ENH_MAT_GAP, enhMatPoints, enhMatMinOvr, enhMatBonus, enhRateWith, enhMaterialList, usePick, bestXIStats, autoXIStats, slotStars, bestXIView, bestXICandidates, replaceBestXI, bestXILineupOk, bestXISwapList, swapBestXI, resetBestXIAuto, bestXIFormationPreview, setBestXIFormation, autoBestXISlots, syncBestXI, autoBestXIPreview, setAutoBestXIFormation, BEST_XI_GOAL_IDS, bestXIGoals, shareBestXIText, GIFTS, takeGifts, clearNewIds, setSetting, startDraft, spinCost, spin, canReroll, reroll, openSlotsFor, pick, teamStats, finishDraft, abandonDraft, penalty, clearResult, shareText, SHOP_SCALE, SHOP_ITEMS, drawPack, packOdds, buy, featured, featuredStatus, buyFeatured, DAILY_REWARDS, dailyStatus, claimDaily, MISSION_DEFS, missionsToday, claimMission, ACHIEVEMENT_DEFS, titleOf, achievementList, claimAchievement, noteLeagueMatch, claimableBreakdown, claimableCount, redeemCode, oddsTable, albumBestTeam, exportCode, importCode, migrate, tradeBank, TRADE_PRICE, tradePriceRange, autoSellPrice, autoSell, tradeSellInfo, tradeReceiveInfo, tradeLedger };
 });
 
 // ---- ./trade-net.js ----
@@ -17627,7 +17638,7 @@ function parts(app, x) {
     const n = Math.max(0, Math.floor(Number(inv[key]) || 0));
     return `<span class="lob-chip${n ? '' : ' is-zero'}"><span class="lob-ic" aria-hidden="true">${ic(icon, 22)}</span><span class="lob-chip-tx"><small>${esc(name)}</small><b class="num">${esc(fmt(n))}<span class="sr-only">장</span></b></span></span>`;
   }).join('') + '<span class="sr-only">상점 열기</span>';
-  out['lob-coins'] = `${coinHTML(Math.max(0, Number(save.coins) || 0))}<span class="lob-plus" aria-hidden="true">${ic('plus', 18)}</span><span class="sr-only">상점 열기</span>`;
+  out['lob-coins'] = `${coinHTML(Math.max(0, Number(save.coins) || 0))}<span class="lob-plus" aria-hidden="true">${ic('plus', 18)}</span><span class="sr-only">경기장 열기</span>`;
 
   // left column
   out['tile-album'] = picInner(pic('album'), '도감', `<b class="num">${esc(owned)}</b> / ${esc(db.total)}`, badge(fresh, `새 카드 ${fresh}장`));
@@ -17844,12 +17855,13 @@ function onLobbyClick(e, app, x) {
   switch (b.id) {
     case 'btn-start': app.sfx('click'); x.start(); break;
     // from the lobby the 베스트 VII is the team chosen first (the stadium falls back to a drafted team when there is none)
-    case 'lob-league': case 'lob-track': case 'tile-stadium': go('stadium', { tab: 'stadium', at: G.BESTXI_AT }); break;
+    // the "+" beside the coins leads to where coins are won (the user's "+누르면 상점 말고 경기장 메뉴 가게", 2026-12-21)
+    case 'lob-league': case 'lob-track': case 'tile-stadium': case 'lob-coins': go('stadium', { tab: 'stadium', at: G.BESTXI_AT }); break;
     case 'lob-set': app.sfx('click'); app.openModal('settings'); break;
     case 'tile-special': go('stadium', { tab: 'special' }); break;
     case 'tile-tour': go('stadium', { tab: 'cup' }); break;
     case 'tile-online': go('stadium', { tab: 'online' }); break;
-    case 'lob-coins': case 'lob-scout': case 'lob-inv': case 'tile-shop': go('shop'); break;
+    case 'lob-scout': case 'lob-inv': case 'tile-shop': go('shop'); break;
     case 'lob-star': case 'tile-bestxi': go('bestxi'); break;
     case 'tile-album': go('album'); break;
     case 'tile-trade': go('trade'); break;
@@ -21252,6 +21264,7 @@ __def("./profile.js", function () {
 
 const L = __req("./logic.js");
 const { leagueInfo } = __req("./league.js");
+const { LEAGUES } = __req("./league-data.js");
 const { FORMATIONS, buildDB } = __req("./data.js");
 
 const PROFILE_COLLECTION = 'profiles';
@@ -21262,6 +21275,13 @@ const ID_RE = /^[A-Za-z0-9_\-.~:@+]{1,128}$/;
 const isObj = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
 
 /** The friend code of an account id: CODE_LEN letters, the same on every device. */
+/** The highest league whose line the 트로피 reach (1 when none). */
+function leagueByTrophies(tr) {
+  let lv = 1;
+  for (const l of LEAGUES) { if (Number(tr) >= l.min && l.lv > lv) lv = l.lv; }
+  return lv;
+}
+
 function friendCode(uid) {
   const s = String(uid ?? '');
   let a = 0x811c9dc5;
@@ -21342,8 +21362,11 @@ function readProfile(raw, uid, db = buildDB()) {
       uid,
       name: L.cleanName(raw.name),
       title: L.isTitle(raw.title) ? raw.title : '',
-      lv: int(raw.lv, 1, 99, 1),
-      trophies: int(raw.tr, 0, 9999999, 0),
+      // never a league above the one the 트로피 reach: a profile written before the league lines went up ten
+      // times (2026-12-21) still says its old league until that account opens the game again (the user's
+      // "이건 언제 패치되": 698,050 트로피 shown as 레전드 리그)
+      lv: Math.min(int(raw.lv, 1, 99, 1), leagueByTrophies(int(raw.tr, 0, 999999999, 0))),
+      trophies: int(raw.tr, 0, 999999999, 0),
       xi,
       dex,
       dexCount: dex.length,
@@ -21538,7 +21561,7 @@ function createProfiles(o = {}) {
   return { publish, get, getMany, findByCode, top, myId, peek: (uid) => (cache.has(uid) ? cache.get(uid).p : undefined) };
 }
 
-return { PROFILE_COLLECTION, PROFILE_VERSION, CODE_LEN, friendCode, cleanCode, buildProfile, readProfile, SEEN_BEAT_MS, ONLINE_MS, onlineState, xiEnh, createProfiles };
+return { PROFILE_COLLECTION, PROFILE_VERSION, CODE_LEN, leagueByTrophies, friendCode, cleanCode, buildProfile, readProfile, SEEN_BEAT_MS, ONLINE_MS, onlineState, xiEnh, createProfiles };
 });
 
 // ---- ./inbox.js ----
@@ -21849,7 +21872,8 @@ const ICE_SERVERS = Object.freeze([
 ]);
 /** 12000 until 2026-12-21; the description now carries a sound line too (the voice of the two players). */
 const SDP_MAX = 16000;
-const CALL_WAIT_MS = 25000;   // how long an invitation waits for its answer
+// 45 s since 2026-12-21 (25 s before): the invited player may be at another window and has to come back to answer
+const CALL_WAIT_MS = 45000;   // how long an invitation waits for its answer
 const LINK_WAIT_MS = 20000;   // how long the channel may take to open
 const LOST_MS = 8000;         // silence after which the other side counts as gone
 const MSG_MAX = 20000;
@@ -24054,22 +24078,22 @@ const NOTICES = Object.freeze([
   Object.freeze({
     id: 'n-20261221-lab',
     t: Date.UTC(2026, 11, 21, 0, 30, 0),
-    title: '도우미 랩이 생겼어요',
-    text: '화면 오른쪽 아래의 랩 버튼을 누르고 궁금한 걸 물어보세요. 게임 방법, 조작, 강화, 리그, 플레이스타일, 선수 이름까지 알려 드려요. 이번 업데이트로 직접 조작하는 경기 화면이 화면에 꽉 차게 커졌고, 다른 탭으로 바꿔도 음악이 계속 나와요.',
+    title: '도우미 랩 추가',
+    text: '화면 오른쪽 아래 랩 버튼으로 질문 · 게임 방법, 조작, 강화, 리그, 플레이스타일, 선수 이름 답변 · 직접 조작 경기 화면 확대 · 다른 탭으로 바꿔도 음악 유지',
     act: 'lab',
   }),
   Object.freeze({
     id: 'n-20261220-tutorial',
     t: Date.UTC(2026, 11, 20, 3, 40, 0),
-    title: '튜토리얼이 생겼어요',
-    text: '게임 방법을 열 장면으로 알려 드려요. 여기서 언제든 다시 볼 수 있고, 실제 화면을 직접 눌러 보며 배울 수도 있어요.',
+    title: '튜토리얼 추가',
+    text: '게임 방법 10장면 · 여기서 언제든 다시 보기 · 실제 화면에서 직접 눌러 보며 배우기',
     act: 'tutorial',
   }),
   Object.freeze({
     id: 'n-20261220-mailbox',
     t: Date.UTC(2026, 11, 20, 3, 0, 0),
-    title: '우편함과 친구 채팅이 생겼어요',
-    text: '친구 요청과 채팅 알림, 공지가 우편함으로 와요. 로비 왼쪽 위 계정 표시에서 이름을 정하고, 순위표나 거래소에서 다른 계정을 눌러 친구 요청을 보내 보세요.',
+    title: '우편함과 친구 채팅 추가',
+    text: '친구 요청, 채팅 알림, 공지는 우편함으로 · 로비 왼쪽 위 계정 표시에서 이름 변경 · 순위표나 거래소에서 계정을 눌러 친구 요청',
   }),
 ]);
 
@@ -24947,7 +24971,7 @@ __def("./version.js", function () {
 'use strict';
 // version.js - written by tools/stamp-version.mjs; do not edit by hand. The version of the files in game/
 // (update.js compares it with version.json on the server).
-const VERSION = '7adb02033dcb';
+const VERSION = '02db53059fd5';
 
 return { VERSION };
 });
@@ -24974,84 +24998,84 @@ const { PLAYSTYLES, styleLogoSVG } = __req("./playstyle.js");
 /** The steps: id, title, en (the small label), scene (what is drawn), the lines and one tip. */
 const TUTORIAL_STEPS = Object.freeze([
   Object.freeze({
-    id: 'hello', title: '연구실 드림팀에 온 걸 환영해요', en: 'WELCOME', scene: 'cards',
+    id: 'hello', title: '연구실 드림팀', en: 'WELCOME', scene: 'cards',
     lines: Object.freeze([
-      '연구실 선수 카드로 7명짜리 팀을 만들고, 경기장에서 겨루는 게임이에요.',
-      '카드를 모으고 강화해서 나만의 베스트 VII를 키워요.',
+      '연구실 선수 카드로 7인 팀을 만들어 경기장에서 겨루는 게임',
+      '카드를 모으고 강화해 나만의 베스트 VII 완성',
     ]),
-    tip: '설명은 열 장면이에요. 방향키로도 넘길 수 있어요.',
+    tip: '설명 10장면 · 방향키로도 넘기기',
   }),
   Object.freeze({
-    id: 'draft', title: '플레이를 눌러 팀을 만들어요', en: 'DRAFT', scene: 'draft',
+    id: 'draft', title: '플레이로 팀 만들기', en: 'DRAFT', scene: 'draft',
     lines: Object.freeze([
-      '포메이션을 고르고 스핀을 누르면 카드 4장이 나와요. 그중 1장을 고르면 맞는 자리에 들어가요.',
-      '7번 고르면 팀이 완성되고, 팀 평점에 따라 코인을 받아요.',
+      '포메이션 선택 후 스핀 · 카드 4장 중 1장을 고르면 맞는 자리로 배치',
+      '7번 고르면 팀 완성 · 팀 평점에 따라 코인 지급',
     ]),
-    tip: '스핀은 무료예요. 같은 연구실 선수끼리 붙이면 케미가 올라 팀 평점이 높아져요.',
+    tip: '스핀은 무료 · 같은 연구실 선수를 이으면 케미와 팀 평점 상승',
   }),
   Object.freeze({
-    id: 'stadium', title: '완성한 팀으로 경기장에 나가요', en: 'STADIUM', scene: 'stadium',
+    id: 'stadium', title: '완성한 팀으로 경기장 출전', en: 'STADIUM', scene: 'stadium',
     lines: Object.freeze([
-      '이기면 상금 코인과 트로피, 승리 팩을 받아요. 비기면 입장료를 돌려받아요.',
-      '트로피가 쌓이면 더 높은 리그와 경기장, 토너먼트가 열려요.',
+      '승리: 상금 코인, 트로피, 승리 팩 · 무승부: 입장료 반환',
+      '트로피가 쌓이면 더 높은 리그, 경기장, 토너먼트 개방',
     ]),
-    tip: '지면 입장료와 트로피를 잃어요. 경기장마다 적힌 추천 오버롤을 보고 골라요.',
+    tip: '패배: 입장료와 트로피 손실 · 경기장별 추천 오버롤을 보고 선택',
   }),
   Object.freeze({
-    id: 'album', title: '카드는 도감에 모이고 강화돼요', en: 'ALBUM', scene: 'enhance',
+    id: 'album', title: '도감과 강화', en: 'ALBUM', scene: 'enhance',
     lines: Object.freeze([
-      '고른 카드와 팩에서 나온 카드는 모두 도감에 남아요.',
-      '같은 카드가 여러 장이면 강화해서 별을 붙여요. 별 하나마다 오버롤이 올라가요.',
+      '고른 카드와 팩에서 나온 카드는 모두 도감에 보관',
+      '같은 카드가 여러 장이면 강화 · 별 하나마다 오버롤 상승',
     ]),
-    tip: '별은 다섯 개까지예요. 등급이 높은 카드일수록 별 하나에 오버롤이 더 많이 올라요.',
+    tip: '별 5개까지 · 강화 재료를 넣으면 성공 확률 최대 +20%',
   }),
   Object.freeze({
-    id: 'bestxi', title: '베스트 VII는 자동으로 짜여요', en: 'BEST VII', scene: 'bestxi',
+    id: 'bestxi', title: '베스트 VII 자동 편성', en: 'BEST VII', scene: 'bestxi',
     lines: Object.freeze([
-      '도감에서 가장 강한 카드로 베스트 VII가 알아서 채워져요.',
-      '베스트 VII는 입장료와 보상 절반으로 몇 번이든 경기에 나갈 수 있어요.',
+      '도감에서 가장 강한 카드로 자동 편성',
+      '입장료와 보상 절반 · 출전 횟수 제한 없음',
     ]),
-    tip: '선수를 누르면 다른 카드로 직접 바꿀 수 있고, 자동 편성으로 되돌릴 수 있어요.',
+    tip: '선수를 눌러 직접 교체 · 자동 편성으로 복귀 가능',
   }),
   Object.freeze({
-    id: 'live', title: '온라인 대전은 직접 조작해요', en: 'ONLINE MATCH', scene: 'live',
+    id: 'live', title: '온라인 대전은 직접 조작', en: 'ONLINE MATCH', scene: 'live',
     lines: Object.freeze([
-      '접속 중인 상대와 두 사람이 선수를 직접 움직이는 실시간 경기예요. 친구와는 친선 경기로 붙어요.',
-      '공을 가진 선수, 공에 가장 가까운 선수를 내가 움직여요. 나머지는 알아서 뛰어요.',
+      '접속 중인 상대와 선수를 직접 움직이는 실시간 경기 · 친구와는 친선 경기',
+      '공을 가진 선수 또는 공에 가장 가까운 선수를 조작 · 나머지는 자동',
     ]),
-    tip: '상대가 없을 때는 컴퓨터와 연습할 수 있어요. 연습은 보상도 기록도 없어요.',
+    tip: '상대가 없으면 컴퓨터와 연습 · 보상과 기록 없음',
   }),
   Object.freeze({
-    id: 'styles', title: '선수마다 플레이스타일이 있어요', en: 'PLAYSTYLE', scene: 'styles',
+    id: 'styles', title: '선수별 플레이스타일', en: 'PLAYSTYLE', scene: 'styles',
     lines: Object.freeze([
-      '몇몇 선수는 자기만의 플레이스타일을 가지고 있어요. 카드 앞면과 경기 화면에 로고로 보여요.',
-      '직접 조작하는 경기에서 슛, 패스, 드리블, 수비가 그 스타일대로 달라져요.',
+      '일부 선수는 고유 플레이스타일 보유 · 카드 앞면과 경기 화면에 로고 표시',
+      '직접 조작 경기에서 슛, 패스, 드리블, 수비에 적용',
     ]),
-    tip: '경기 중에 스타일이 발동되면 그 선수 옆에 로고가 떠요.',
+    tip: '경기 중 발동 시 선수 옆에 로고 표시',
   }),
   Object.freeze({
-    id: 'coins', title: '코인을 모으고 써요', en: 'COINS', scene: 'coins',
+    id: 'coins', title: '코인 모으고 쓰기', en: 'COINS', scene: 'coins',
     lines: Object.freeze([
-      '출석과 미션, 쿠폰으로 코인을 모아요. 상점에서 카드 팩과 오늘의 스카우트 카드를 살 수 있어요.',
-      '경기장에서 받은 승리 팩은 로비의 보관함에서 시간이 지나면 열려요.',
+      '출석, 미션, 쿠폰으로 코인 획득 · 상점에서 카드 팩과 오늘의 스카우트 카드 구매',
+      '승리 팩은 로비 보관함에서 시간이 지나면 개봉',
     ]),
-    tip: '등급이 높은 팩일수록 여는 데 오래 걸려요. 보관함이 꽉 차면 새 팩을 받지 못해요.',
+    tip: '등급이 높을수록 여는 데 오래 걸림 · 보관함이 꽉 차면 새 팩 없음',
   }),
   Object.freeze({
-    id: 'people', title: '거래하고 친구와 이야기해요', en: 'TRADE & FRIENDS', scene: 'people',
+    id: 'people', title: '거래와 친구', en: 'TRADE & FRIENDS', scene: 'people',
     lines: Object.freeze([
-      '거래소에서 남는 카드를 팔거나 다른 사람의 카드를 사요. 자동 판매로 바로 팔 수도 있어요.',
-      '순위표나 친구 코드로 친구 요청을 보내고, 친구와 채팅해요. 소식은 우편함에 와요.',
+      '거래소에서 남는 카드 판매, 다른 사람 카드 구매 · 자동 판매로 즉시 판매',
+      '순위표나 친구 코드로 친구 요청 · 친구와 채팅 · 소식은 우편함으로',
     ]),
-    tip: '친구 목록에서 친선 경기를 신청할 수 있어요. 코인도 트로피도 걸지 않아요.',
+    tip: '친구 목록에서 친선 경기 신청 · 코인과 트로피는 걸지 않음',
   }),
   Object.freeze({
-    id: 'ready', title: '이제 시작해 볼까요', en: 'READY', scene: 'ready',
+    id: 'ready', title: '이제 시작', en: 'READY', scene: 'ready',
     lines: Object.freeze([
-      '로비의 플레이 버튼을 눌러 첫 팀을 만들어 보세요.',
-      '이 안내는 우편함의 공지와 설정에서 언제든 다시 볼 수 있어요.',
+      '로비의 플레이 버튼으로 첫 팀 만들기',
+      '이 안내는 우편함 공지와 설정에서 다시 보기',
     ]),
-    tip: '첫 목표 세 가지를 차례로 해 보면 게임이 손에 익어요.',
+    tip: '첫 목표 3가지부터 차례로',
   }),
 ]);
 
@@ -25105,7 +25129,7 @@ function sceneHTML(step, app) {
         const four = [pick(cards, 'reg', used), pick(cards, 'star', used), pick(cards, 'ace', used), pick(cards, 'rook', used)];
         if (four.some((x) => !x)) break;
         return `<div class="tut-offer">${four.map((c, i) => card(c, { size: 'xs', cls: i === 1 ? 'is-pick' : '' })).join('')}</div>
-          <p class="tut-pips" role="img" aria-label="일곱 번 고르면 팀이 완성돼요">${[0, 1, 2, 3, 4, 5, 6].map((i) => `<i style="--i:${i}"></i>`).join('')}</p>`;
+          <p class="tut-pips" role="img" aria-label="7번 고르면 팀 완성">${[0, 1, 2, 3, 4, 5, 6].map((i) => `<i style="--i:${i}"></i>`).join('')}</p>`;
       }
       case 'stadium':
         return `${art(stadiumArtSVG('night'), 'is-wide')}
@@ -25125,7 +25149,7 @@ function sceneHTML(step, app) {
           <ul class="tut-keys" aria-label="조작 키">
             <li>${keycap('←')}${keycap('↑')}${keycap('↓')}${keycap('→')}<span>또는 W A S D로 이동</span></li>
             <li>${keycap('Space', true)}<span>짧게 패스, 길게 슛, 공이 없으면 태클</span></li>
-            <li>${keycap('Shift', true)}<span>드리블로 수비수를 뚫기</span></li>
+            <li>${keycap('Shift', true)}<span>드리블로 수비수 돌파</span></li>
           </ul>`;
       case 'styles':
         return `<ul class="tut-styles" aria-label="플레이스타일 ${PLAYSTYLES.length}가지">${PLAYSTYLES.map((s) => `<li>${styleLogoSVG(s.id)}<span>${esc(s.name)}</span></li>`).join('')}</ul>`;
@@ -25166,7 +25190,7 @@ function stepHTML(i, app) {
     <ul class="tut-lines">${s.lines.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>
     <p class="tut-tip">${iconHTML('info', { size: 18 })}<span>${esc(s.tip)}</span></p>
     ${i === 0 ? `<div class="tut-try">
-      <p><b>직접 해 보며 배울 수 있어요</b><span>실제 화면에서 드래프트 한 번과 베스트 VII 경기를 차례로 안내해 드려요.</span></p>
+      <p><b>직접 해 보며 배우기</b><span>실제 화면에서 드래프트 1회와 베스트 VII 경기 안내</span></p>
       <button type="button" class="btn btn-primary" data-tut="coach" id="tut-coach">${iconHTML('play', { size: 20 })}<span>직접 해 보기</span></button>
     </div>` : ''}
     <div class="tut-nav">
@@ -25295,13 +25319,13 @@ const db = () => { if (!dbMemo) { try { dbMemo = buildDB(); } catch { dbMemo = {
 function leagueLine(save) {
   try {
     const i = G.leagueInfo(save);
-    return `지금은 ${i.name}이고 트로피는 ${num(i.trophies)}개예요.${i.next ? ` ${i.next.name}까지 ${num(i.toNext)}개 남았어요.` : ''}`;
+    return `지금 ${i.name} · 트로피 ${num(i.trophies)}개${i.next ? ` · ${i.next.name}까지 ${num(i.toNext)}개` : ''}`;
   } catch { return ''; }
 }
 function bestLine(save) {
   try {
     const t = G.bestXITeam(save);
-    return t ? `지금 베스트 VII의 경기력은 ${num(t.power)}이에요.` : '아직 베스트 VII가 없어요. 드래프트를 한 번 마치면 생겨요.';
+    return t ? `지금 베스트 VII 경기력 ${num(t.power)}` : '베스트 VII 없음 · 드래프트를 한 번 마치면 생성';
   } catch { return ''; }
 }
 
@@ -25313,136 +25337,136 @@ function bestLine(save) {
 const LAB_TOPICS = Object.freeze([
   { id: 'start', q: '처음에 뭐부터 해요?', chip: true,
     keys: ['처음', '뭐부터', '뭐해야', '뭘해야', '게임방법', '게임하는법', '어떻게시작', '시작하', '시작해'],
-    a: '로비의 플레이를 눌러 드래프트부터 해 보세요. 포메이션을 고르고 일곱 자리를 채우면 팀이 완성돼요. 그 팀으로 경기장에 나가 코인과 트로피를 모으고, 모은 카드는 도감에서 강화해요.',
+    a: '로비의 플레이로 드래프트 시작 · 포메이션 고르고 일곱 자리 채우면 팀 완성 · 그 팀으로 경기장에서 코인과 트로피 획득 · 모은 카드는 도감에서 강화',
     go: { label: '튜토리얼 보기', modal: 'tutorial' } },
   { id: 'draft', q: '드래프트는 어떻게 해요?',
     keys: ['드래프트', '스핀', '뽑기', '뽑아', '팀만들', '팀짜', '플레이버튼'],
-    a: '로비의 플레이를 누르면 시작돼요. 자리마다 스핀을 돌려 나온 카드 가운데 하나를 골라요. 스핀은 무료이고, 카드를 누르면 가장 좋은 자리에 바로 들어가요. 로비로 나가도 진행 중인 드래프트는 그대로 남아 있어요.' },
+    a: '로비의 플레이로 시작 · 자리마다 스핀 후 나온 카드 중 1장 선택 · 스핀은 무료 · 카드를 누르면 가장 좋은 자리로 자동 배치 · 로비로 나가도 진행 중인 드래프트는 유지' },
   { id: 'reroll', q: '리롤이 뭐예요?',
     keys: ['리롤', '다시뽑', '다시돌', '마음에안'],
-    a: '나온 카드가 마음에 들지 않을 때 다시 돌리는 거예요. 드래프트마다 한 번은 무료예요.' },
+    a: '카드가 마음에 안 들 때 다시 뽑기 · 드래프트마다 1회 무료' },
   { id: 'chem', q: '케미는 어떻게 올려요?',
     keys: ['케미', '연구실끼리', '같은연구실', '조합'],
-    a: '같은 연구실 선수끼리 이어지게 놓으면 케미가 올라가요. 평균 OVR과 케미가 높을수록 드래프트 보상 코인이 많아져요. 카드 아래 숫자는 그 카드를 놓았을 때 바뀌는 평균과 케미예요.' },
+    a: '같은 연구실 선수를 이어 놓으면 케미 상승 · 평균 OVR과 케미가 높을수록 보상 코인 증가 · 카드 아래 숫자 = 놓았을 때 바뀌는 평균과 케미' },
   { id: 'formation', q: '포메이션은 뭐가 있어요?',
     keys: ['포메이션', '진형', '대형', '전술'],
-    a: () => `포메이션은 ${FORMATION_IDS.map(fmtForm).join(', ')} 가운데 골라요. 골키퍼까지 일곱 명이 뛰어요.` },
+    a: () => `포메이션: ${FORMATION_IDS.map(fmtForm).join(', ')} · 골키퍼 포함 7명` },
   { id: 'penalty', q: '페널티킥은 뭐예요?',
     keys: ['페널티', '보너스킥', '2배', '두배'],
-    a: '드래프트가 끝나면 보너스 페널티킥을 찰 수 있어요. 골이면 이번 드래프트 코인이 2배, 실패하면 절반이에요.' },
+    a: '드래프트 후 보너스 페널티킥 1회 · 골이면 이번 드래프트 코인 2배, 실패하면 절반' },
   { id: 'shootout', q: '승부차기는 언제 해요?',
     keys: ['승부차기'],
-    a: '토너먼트 경기가 비기면 승부차기를 해요. 차는 방향은 직접 골라요.' },
+    a: '토너먼트에서 비기면 승부차기 · 차는 방향은 직접 선택' },
   { id: 'coins', q: '코인은 어떻게 모아요?', chip: true,
     keys: ['돈', '코인', '돈벌', '돈모', '돈이', '재화'],
-    a: (save) => `코인은 드래프트 보상, 경기장에서 이겼을 때 받는 상금, 거래소에서 카드를 판 값으로 모아요. 새 카드를 고르면 보너스도 받아요. 상점과 경기장 입장료에 써요. 지금 가진 코인은 ${num(save && save.coins)}이에요.` },
+    a: (save) => `얻는 곳: 드래프트 보상, 경기장 상금, 거래소 판매, 새 카드 보너스 · 쓰는 곳: 상점, 경기장 입장료 · 지금 ${num(save && save.coins)} 코인` },
   { id: 'stadium', q: '경기장은 어떻게 나가요?',
     keys: ['경기장', '출전', '입장료', '상금', '리그전'],
-    a: '드래프트로 만든 팀은 경기장에 한 번 출전할 수 있어요. 이기면 상금과 트로피, 승리 팩을 받고, 지면 입장료와 트로피를 잃어요. 베스트 VII는 몇 번이든 나갈 수 있지만 입장료와 보상이 절반이에요.',
+    a: '드래프트 팀은 경기장 1회 출전 · 승리: 상금, 트로피, 승리 팩 · 패배: 입장료와 트로피 손실 · 베스트 VII는 횟수 제한 없음, 입장료와 보상 절반',
     go: { label: '경기장 열기', view: 'stadium', params: { tab: 'stadium' } } },
   { id: 'rec', q: '추천 오버롤이 뭐예요?',
     keys: ['추천오버롤', '추천', '승률', '이길확률'],
-    a: '경기장마다 적힌 추천 오버롤은 그 정도면 이길 가능성이 높다는 뜻이에요. 그 옆에 내 팀의 예상 승률도 나와요. 추천 오버롤이 내 팀보다 낮은 경기장부터 나가 보세요.' },
+    a: '추천 오버롤 = 이길 가능성이 높은 팀 전력 · 옆에 내 팀 예상 승률 표시 · 추천 오버롤이 내 팀보다 낮은 경기장부터 출전' },
   { id: 'league', q: '리그는 어떻게 올라가요?', chip: true,
     keys: ['리그', '트로피', '승격', '강등', '티어올'],
-    a: (save) => `트로피를 모으면 리그가 올라가요. ${LEAGUES.map((l) => `${l.name} ${num(l.min)}`).join(', ')}개부터예요. ${leagueLine(save)}` },
+    a: (save) => `트로피를 모으면 리그 상승 · ${LEAGUES.map((l) => `${l.name} ${num(l.min)}`).join(', ')}개부터 · ${leagueLine(save)}` },
   { id: 'pack', q: '팩은 언제 열려요?',
     keys: ['팩', '승리팩', '보관함', '팩이', '팩은', '팩을', '팩도', '팩언제', '카드팩', '팩열'],
-    a: () => `경기에서 이기면 승리 팩을 받아요. 보관함은 ${PACK_SLOTS}칸이고, 등급이 높은 팩일수록 여는 데 오래 걸려요 (${PACK_WAIT_MIN.map(waitText).join(', ')}). 보관함이 꽉 차면 이겨도 새 팩을 받지 못해요.` },
+    a: () => `이기면 승리 팩 획득 · 보관함 ${PACK_SLOTS}칸 · 등급이 높을수록 여는 데 오래 걸림 (${PACK_WAIT_MIN.map(waitText).join(', ')}) · 꽉 차면 이겨도 새 팩 없음` },
   { id: 'album', q: '도감이 뭐예요?',
     keys: ['도감', '수집', '카드모', '모은카드'],
-    a: (save) => { let n = 0; try { n = L.ownedCount(save); } catch { n = 0; } return `얻은 카드는 도감에 모여요. 카드마다 강화 별도 볼 수 있어요. 지금 ${num(n)}종을 모았고, 카드는 모두 ${num(db().cards.length)}종이에요.`; },
+    a: (save) => { let n = 0; try { n = L.ownedCount(save); } catch { n = 0; } return `얻은 카드는 도감에 보관 · 카드별 강화 별 표시 · 지금 ${num(n)}종 / 전체 ${num(db().cards.length)}종`; },
     go: { label: '도감 열기', view: 'album' } },
   { id: 'enhance', q: '강화는 어떻게 해요?', chip: true,
     keys: ['강화', '업그레이드', '별다섯', '별개수', '몇성', '5성', '최대오버롤'],
-    a: () => `같은 카드가 여러 장 모이면 도감에서 강화할 수 있어요. 별은 다섯 개까지이고, 등급이 높은 카드일수록 별 하나에 오버롤이 더 많이 올라요. 강화한 능력치는 베스트 VII에서 적용돼요. 오버롤은 최대 ${OVR_MAX}이에요.`,
+    a: () => `같은 카드가 여러 장이면 도감에서 강화 · 별 5개까지 · 등급이 높을수록 별 하나에 오버롤이 더 많이 상승 · 강화 재료 ${L.ENH_MAT_MAX}장까지, 성공 확률 최대 +${L.ENH_MAT_BONUS_MAX}% (재료 OVR이 강화할 선수의 지금 OVR − ${L.ENH_MAT_GAP}보다 높아야 사용 가능) · 강화 능력치는 베스트 VII에 적용 · 오버롤 최대 ${OVR_MAX}`,
     go: { label: '도감 열기', view: 'album' } },
   { id: 'bestxi', q: '베스트 VII가 뭐예요?',
     keys: ['베스트vii', '베스트7', '베스트세븐', '베스트xi', '베스트11', '베스트일레븐', '베스트', '자동편성'],
-    a: (save) => `가진 카드 가운데 가장 강한 팀이 베스트 VII로 자동으로 짜여요. 선수를 누르면 다른 카드로 직접 바꿀 수 있고, 자동 편성으로 되돌릴 수 있어요. 경기장에는 몇 번이든 나갈 수 있지만 입장료와 보상이 절반이에요. ${bestLine(save)}`,
+    a: (save) => `가진 카드 중 가장 강한 팀으로 자동 편성 · 선수를 눌러 직접 교체, 자동 편성으로 복귀 가능 · 경기장 출전 횟수 제한 없음, 입장료와 보상 절반 · ${bestLine(save)}`,
     go: { label: '베스트 VII 열기', view: 'bestxi' } },
   { id: 'tier', q: '카드 등급은 어떻게 나뉘어요?',
     keys: ['등급', '확률', '레어', '희귀'],
-    a: () => `카드 등급은 ${TIERS.map((t) => `${t.name}(${t.min}${Number.isFinite(t.max) && t.max < 200 ? `~${t.max}` : ' 이상'})`).join(', ')}이에요. 괄호 안은 오버롤이에요. 확률표에서 등급별로 카드가 나올 확률을 볼 수 있어요.` },
+    a: () => `카드 등급 (괄호 안은 오버롤): ${TIERS.map((t) => `${t.name}(${t.min}${Number.isFinite(t.max) && t.max < 200 ? `~${t.max}` : ' 이상'})`).join(', ')} · 등급별 확률은 확률표에서 확인` },
   { id: 'duel', q: '온라인 대전은 어떻게 해요?', chip: true,
     keys: ['온라인대전', '대전', '1대1', '일대일', '상대찾기', '매칭', 'pvp'],
-    a: () => `온라인 대전은 접속 중인 상대와 직접 조작해서 겨뤄요. 이기면 코인 ${num(DUEL.coins)}과 트로피 ${num(DUEL.trophies)}개를 얻고, 지면 트로피 ${num(DUEL.lose)}개를 잃어요. 베스트 VII로 나가면 절반이에요. 상대가 없을 때는 컴퓨터와 연습할 수 있어요.`,
+    a: () => `온라인 대전 = 접속 중인 상대와 직접 조작하는 경기 · 승리: 코인 ${num(DUEL.coins)}, 트로피 ${num(DUEL.trophies)}개 · 패배: 트로피 ${num(DUEL.lose)}개 손실 · 베스트 VII로 나가면 절반 · 상대가 없으면 컴퓨터와 연습`,
     go: { label: '온라인 탭 열기', view: 'stadium', params: { tab: 'online' } } },
   { id: 'controls', q: '조작은 어떻게 해요?', chip: true,
     keys: ['조작', '방향키', '스페이스', '키보드', '단축키', '슛', '슛은', '슛을', '슛이', '슛하', '슈팅', '패스', '태클', '드리블', 'shift', '쉬프트', 'wasd', '게이지'],
-    a: '이동은 방향키나 W A S D예요. 스페이스를 짧게 누르면 패스, 길게 누르면 슛이고, 공이 없을 때는 태클이에요. 오래 누를수록 슛 게이지가 차서 더 세게 차요. 앞에 있는 동료 쪽으로 방향을 누른 채 패스하면 스루 패스가 돼요. 공을 가지고 Shift를 누르면 드리블로 수비수를 뚫고 나가요. 터치 화면에서는 화면 아래의 스틱과 버튼을 써요.' },
+    a: '이동: 방향키 또는 W A S D · 스페이스 짧게 = 패스, 길게 = 슛 (오래 누를수록 강함), 공이 없으면 태클 · 동료 쪽 방향을 누른 채 패스 = 스루 패스 · Shift = 드리블로 수비수 돌파 · 터치 화면은 아래 스틱과 버튼' },
   { id: 'practice', q: '컴퓨터와 연습할 수 있어요?',
     keys: ['연습', '컴퓨터', '혼자'],
-    a: '경기장의 온라인 탭에서 컴퓨터와 연습할 수 있어요. 연습은 보상도 기록도 없어서 마음 편히 조작을 익힐 수 있어요.',
+    a: '경기장 온라인 탭에서 컴퓨터와 연습 · 보상과 기록 없음',
     go: { label: '온라인 탭 열기', view: 'stadium', params: { tab: 'online' } } },
   { id: 'mic', q: '마이크는 어떻게 켜요?',
     keys: ['마이크', '음성', '보이스', '목소리', '통화'],
-    a: '두 사람이 하는 대전에서는 마이크 버튼이나 M 키로 마이크를 켤 수 있어요. 처음에는 꺼져 있고, 경기가 끝나면 꺼져요. 상대 소리 버튼으로 상대 목소리를 끌 수도 있어요.' },
+    a: '2인 대전에서 마이크 버튼 또는 M 키로 켜기 · 처음엔 꺼짐, 경기가 끝나면 꺼짐 · 상대 소리 버튼으로 상대 목소리 끄기' },
   { id: 'cup', q: '토너먼트는 어떻게 해요?',
     keys: ['토너먼트', '8강', '4강', '결승', '우승'],
-    a: '토너먼트는 8강, 4강, 결승을 차례로 이겨야 해요. 비기면 승부차기를 해요. 온라인 토너먼트는 다른 계정의 팀과 겨뤄요.',
+    a: '토너먼트 = 8강, 4강, 결승 차례로 승리 · 비기면 승부차기 · 온라인 토너먼트는 다른 계정의 팀과 대결',
     go: { label: '토너먼트 열기', view: 'stadium', params: { tab: 'cup' } } },
   { id: 'friendly', q: '친선 경기는 어떻게 해요?',
     keys: ['친선'],
-    a: '친구 창에서 친구에게 친선 경기를 신청할 수 있어요. 1대1로 직접 조작하고, 코인도 트로피도 걸지 않아요.',
+    a: '친구 창에서 친선 경기 신청 · 1대1 직접 조작 · 코인과 트로피는 걸지 않음',
     go: { label: '친구 열기', view: 'friends' } },
   { id: 'friends', q: '친구는 어떻게 추가해요?',
     keys: ['친구', '친추', '친구코드', '친구요청', '친구추가'],
-    a: '친구 창에서 친구 코드로 요청을 보내요. 순위표나 거래소에서 다른 계정을 눌러서도 보낼 수 있어요. 친구와는 채팅과 친선 경기를 할 수 있어요.',
+    a: '친구 창에서 친구 코드로 요청 · 순위표나 거래소에서 계정을 눌러도 가능 · 친구와는 채팅과 친선 경기',
     go: { label: '친구 열기', view: 'friends' } },
   { id: 'chat', q: '채팅은 어떻게 해요?',
     keys: ['채팅', '메시지', '이모티콘', '답글', '대화'],
-    a: '친구 창에서 친구를 고르면 채팅할 수 있어요. 메시지 옆의 + 를 누르면 이모티콘을 달거나 답글을 쓸 수 있어요.',
+    a: '친구 창에서 친구를 고르면 채팅 · 메시지 옆 + 로 이모티콘이나 답글',
     go: { label: '친구 열기', view: 'friends' } },
   { id: 'mail', q: '우편함에는 뭐가 와요?',
     keys: ['우편함', '메일', '공지', '알림', '이메일'],
-    a: '우편함에는 친구 요청, 채팅 알림, 공지가 와요. 로비의 우편함 버튼으로 열어요.',
+    a: '우편함 = 친구 요청, 채팅 알림, 공지 · 로비의 우편함 버튼으로 열기',
     go: { label: '우편함 열기', view: 'mail' } },
   { id: 'trade', q: '거래소는 어떻게 써요?',
     keys: ['거래소', '거래', '판매', '팔기', '팔아', '팔려', '팔수', '구매', '사고싶', '살수', '하한', '상한', '요구금액'],
-    a: '거래소에서 남는 카드를 코인으로 팔거나 다른 사람의 카드를 살 수 있어요. 카드마다 요구 금액의 하한과 상한이 정해져 있어요. 바로 팔면 값이 적어서, 하한과 상한 중간 값의 절반쯤을 받아요.',
+    a: '거래소에서 남는 카드 판매, 다른 사람 카드 구매 · 카드마다 요구 금액 하한과 상한 고정 · 자동 판매는 바로 팔리지만 하한과 상한 중간 값의 절반',
     go: { label: '거래소 열기', view: 'trade' } },
   { id: 'styles', q: '플레이스타일이 뭐예요?', chip: true,
     keys: ['플레이스타일', '스타일', '로고', '특성', '스킬'],
-    a: () => `선수마다 플레이스타일이 있어요. 카드의 작은 로고가 그거예요. 직접 조작하는 경기에서 효과가 나오고, 발동되면 그 선수 옆에 로고가 떠요. ${PLAYSTYLES.map((s) => s.name).join(', ')}이 있어요. 이름을 물어보면 하나씩 알려 드려요.` },
+    a: () => `카드의 작은 로고 = 플레이스타일 · 직접 조작 경기에서 발동, 발동 시 선수 옆에 로고 표시 · 종류: ${PLAYSTYLES.map((s) => s.name).join(', ')} · 이름을 물어보면 하나씩 설명` },
   { id: 'scenes', q: '경기는 어떻게 보여 줘요?',
     keys: ['주요장면', '하이라이트', '2d', '결과바로'],
-    a: '경기장 경기는 주요 장면을 2D 화면으로 보여 줘요. 결과 바로 보기를 누르면 바로 결과로 넘어가요.' },
+    a: '경기장 경기는 주요 장면을 2D 화면으로 재생 · 결과 바로 보기로 건너뛰기' },
   { id: 'music', q: '음악은 어떻게 끄거나 바꿔요?',
     keys: ['노래', '음악', '배경음', 'bgm', '소리', '볼륨'],
-    a: '설정에서 배경음과 효과음을 켜고 끌 수 있어요. 설정에서 지금 나오는 노래를 보고 이전 곡, 다음 곡으로 넘길 수도 있어요.',
+    a: '설정에서 배경음과 효과음 켜고 끄기 · 지금 나오는 노래 확인, 이전 곡과 다음 곡 이동',
     go: { label: '설정 열기', modal: 'settings' } },
   { id: 'save', q: '저장은 어떻게 돼요?',
     keys: ['저장', '세이브', '계정', '닉네임', '이름바꾸', '이름정하', '프로필'],
-    a: '진행 상황은 자동으로 저장돼요. 로비 왼쪽 위의 계정 표시를 누르면 내 프로필이 열리고, 거기서 이름을 정할 수 있어요.',
+    a: '진행 상황은 자동 저장 · 로비 왼쪽 위 계정 표시를 누르면 내 프로필 · 거기서 이름 변경',
     go: { label: '내 프로필 열기', view: 'profile' } },
   { id: 'rank', q: '순위표는 어디서 봐요?',
     keys: ['순위', '랭킹', '순위표', '1등', '일등'],
-    a: '로비의 플레이어 순위표에서 다른 계정의 순위를 볼 수 있어요. 계정을 누르면 프로필을 보고 친구 요청을 보낼 수 있어요.',
+    a: '로비의 플레이어 순위표에서 다른 계정 순위 확인 · 계정을 누르면 프로필과 친구 요청',
     go: { label: '순위표 열기', view: 'rank' } },
   { id: 'shop', q: '상점에서는 뭘 사요?',
     keys: ['상점', '아이템', '티켓', '부적', '선택권'],
-    a: '상점에서는 코인으로 아이템을 구해요. 가진 아이템은 화면 위쪽 코인 옆에 보여요.',
+    a: '상점에서 코인으로 아이템 구매 · 가진 아이템은 화면 위쪽 코인 옆에 표시',
     go: { label: '상점 열기', view: 'shop' } },
   { id: 'tutorial', q: '튜토리얼을 다시 보고 싶어요',
     keys: ['튜토리얼', '도움말', '가이드', '설명서', '설명다시'],
-    a: '튜토리얼은 언제든 다시 볼 수 있어요. 설명만 볼 수도 있고, 실제 화면을 직접 눌러 보며 따라 할 수도 있어요.',
+    a: '튜토리얼은 언제든 다시 보기 · 설명만 보기 또는 실제 화면에서 직접 따라 하기',
     go: { label: '튜토리얼 보기', modal: 'tutorial' } },
   { id: 'tips', q: '팀을 강하게 만들려면요?', chip: true,
     keys: ['꿀팁', '잘하는법', '이기는법', '강해지', '강하게', '세지', '빨리크', '공략'],
-    a: '세 가지를 해 보세요. 첫째, 같은 연구실 선수로 케미를 올려요. 둘째, 같은 카드를 모아 도감에서 강화해요. 셋째, 추천 오버롤이 내 팀보다 낮은 경기장부터 나가 트로피와 승리 팩을 모아요.' },
+    a: '추천 3가지 · 1. 같은 연구실 선수로 케미 올리기 · 2. 같은 카드를 모아 도감에서 강화 · 3. 추천 오버롤이 내 팀보다 낮은 경기장부터 트로피와 승리 팩 모으기' },
   { id: 'me', q: '내 상태를 알려 줘요',
     keys: ['내정보', '내상태', '내팀', '내코인', '내트로피', '내리그', '나는지금', '현재상태'],
-    a: (save) => { let n = 0; try { n = L.ownedCount(save); } catch { n = 0; } return `코인은 ${num(save && save.coins)}이에요. ${leagueLine(save)} 도감에는 ${num(n)}종이 있어요. ${bestLine(save)}`; } },
+    a: (save) => { let n = 0; try { n = L.ownedCount(save); } catch { n = 0; } return `코인 ${num(save && save.coins)} · ${leagueLine(save)} · 도감 ${num(n)}종 · ${bestLine(save)}`; } },
   { id: 'who', q: '랩은 누구예요?',
     keys: ['누구', '랩은', '랩이', '너는', '넌뭐', '정체', 'ai야', 'ai니', '인공지능', '사람이야'],
-    a: '저는 랩이에요. 이 게임 안에 들어 있는 설명과 자료에서 답을 찾아 알려 주는 도우미예요. 그래서 게임에 관한 것만 답할 수 있고, 질문은 어디로도 보내지 않아요.' },
+    a: '랩 = 게임 안에 들어 있는 설명과 자료에서 답을 찾는 도우미 · 게임에 관한 것만 답변 · 질문은 어디로도 보내지 않음' },
   { id: 'hello', q: '안녕',
     keys: ['안녕', '하이', 'ㅎㅇ', 'hello', '반가'],
-    a: '안녕하세요, 랩이에요. 게임에서 궁금한 걸 물어보세요.' },
+    a: '안녕하세요, 랩이에요 · 궁금한 걸 물어보세요' },
   { id: 'thanks', q: '고마워요',
     keys: ['고마', '감사', '땡큐', 'ㄱㅅ', '도움됐'],
-    a: '도움이 됐다니 좋아요. 또 궁금한 게 생기면 물어보세요.' },
+    a: '또 궁금한 게 생기면 물어보세요' },
 ]);
 
 const TOPIC = Object.freeze(Object.fromEntries(LAB_TOPICS.map((t) => [t.id, t])));
@@ -25453,7 +25477,7 @@ function styleAnswer(s) {
   try {
     for (const p of db().persons) { if (stylesOf(p.id).includes(s.id)) who.push(p.name); }
   } catch { /* the names stay out */ }
-  return `${s.name}: ${s.desc}${who.length ? ` 가진 선수는 ${who.join(', ')}이에요.` : ''}`;
+  return `${s.name}: ${s.desc}${who.length ? ` · 보유 선수: ${who.join(', ')}` : ''}`;
 }
 function personAnswer(p) {
   let styles = [];
@@ -25461,7 +25485,7 @@ function personAnswer(p) {
   const lab = LAB[p.lab] ? LAB[p.lab].name : '';
   const cards = db().cards.filter((c) => c.person === p.id);
   const top = cards.reduce((m, c) => Math.max(m, c.ovr), 0);
-  return `${p.name}: ${lab ? `${lab}의 ` : ''}${POS_NAME[p.pos] || p.pos}예요. 기본 카드 오버롤은 ${p.base}이고, 카드는 ${cards.length}종 (가장 높은 건 ${top})이에요.${styles.length ? ` 플레이스타일은 ${styles.join(', ')}이에요.` : ''}`;
+  return `${p.name}: ${lab ? `${lab} ` : ''}${POS_NAME[p.pos] || p.pos} · 기본 카드 오버롤 ${p.base} · 카드 ${cards.length}종 (최고 ${top})${styles.length ? ` · 플레이스타일: ${styles.join(', ')}` : ''}`;
 }
 
 /** Two-letter pieces of a compared text, for the nearest topics when nothing matches. */
@@ -25510,7 +25534,7 @@ function answer(text, save) {
     try { r = best.make(); } catch { r = null; }
     if (r && r.text) return { ...r, text: String(r.text).replace(/\s+/g, ' ').trim(), more: [] };
   }
-  return { id: 'unknown', text: '그건 아직 잘 모르겠어요. 저는 이 게임에 관한 것만 알아요. 아래에서 골라 보거나 다른 말로 물어봐 주세요.', go: null, more: near(q) };
+  return { id: 'unknown', text: '아직 모르는 내용 · 이 게임에 관한 것만 답변 가능 · 아래에서 고르거나 다른 말로 질문', go: null, more: near(q) };
 }
 
 // ---------- the button and the panel ----------
@@ -25565,7 +25589,7 @@ function setOpen(on) {
   M.fab.setAttribute('aria-expanded', M.open ? 'true' : 'false');
   M.fab.classList.toggle('is-open', M.open);
   if (M.open) {
-    if (!M.log.length) say('lab', '안녕하세요, 랩이에요. 게임에서 궁금한 걸 물어보세요. 선수나 플레이스타일 이름을 적어도 돼요.', { more: labChips() });
+    if (!M.log.length) say('lab', '안녕하세요, 랩이에요 · 궁금한 걸 물어보세요 · 선수나 플레이스타일 이름도 가능', { more: labChips() });
     draw();
     const input = M.panel.querySelector('#lab-in');
     try { if (input && !window.matchMedia('(pointer: coarse)').matches) input.focus({ preventScroll: true }); } catch { /* ignore */ }
@@ -25902,151 +25926,151 @@ const resultUp = (app) => app.viewId === 'draft' && !!(app.save && app.save.last
  */
 const COACH_STEPS = Object.freeze([
   {
-    id: 'play', view: 'lobby', title: '플레이를 눌러요',
-    text: '드래프트로 나만의 7인 팀을 만들 거예요. 플레이 버튼을 눌러 시작해요.',
+    id: 'play', view: 'lobby', title: '플레이 누르기',
+    text: '드래프트로 7인 팀 만들기 · 플레이 버튼으로 시작',
     target: '#btn-start', dim: true,
     // a new player's 플레이 opens the formation dialog over the lobby; later ones lead to the draft screen
     done: (app, c) => app.viewId === 'draft' || picking() || !!(app.save && app.save.current) || drafted(app, c),
   },
   {
-    id: 'formation', view: 'draft', title: '포메이션을 골라요',
-    text: '선수 일곱 명이 설 자리를 정해요. 마음에 드는 포메이션을 하나 누르면 드래프트가 시작돼요.',
+    id: 'formation', view: 'draft', title: '포메이션 고르기',
+    text: '선수 7명이 설 자리 정하기 · 포메이션 하나를 누르면 드래프트 시작',
     target: ['dialog[open] .dr-fopts', '[data-act="formation"]'],
     here: (app) => app.viewId === 'draft' || picking(),
     done: (app, c) => !!(app.save && app.save.current) || drafted(app, c),
   },
   {
-    id: 'spin', view: 'draft', title: '스핀을 눌러요',
-    text: '스핀을 누르면 연구실과 경기가 정해지고, 그 스쿼드의 카드 4장이 나와요. 스핀은 무료예요.',
+    id: 'spin', view: 'draft', title: '스핀 누르기',
+    text: '스핀을 누르면 연구실과 경기 결정 · 그 스쿼드의 카드 4장 등장 · 스핀은 무료',
     target: '#dr-spin',
     done: (app, c) => rolled(app) || filled(app) > 0 || drafted(app, c),
   },
   {
-    id: 'pick', view: 'draft', title: '카드 한 장을 골라요',
-    text: '카드를 누르면 가장 좋은 자리에 바로 들어가요. 카드 아래 숫자는 놓았을 때 바뀌는 평균과 케미예요.',
+    id: 'pick', view: 'draft', title: '카드 1장 고르기',
+    text: '카드를 누르면 가장 좋은 자리로 자동 배치 · 카드 아래 숫자 = 놓았을 때 바뀌는 평균과 케미',
     target: '#dr-cards',
     done: (app, c) => filled(app) > 0 || drafted(app, c),
   },
   {
-    id: 'fill', view: 'draft', title: '일곱 자리를 모두 채워요',
-    text: '스핀하고 고르기를 되풀이해요. 같은 연구실 선수끼리 이어지면 케미가 올라가요. 마음에 드는 카드가 없으면 리롤을 한 번 무료로 쓸 수 있어요.',
+    id: 'fill', view: 'draft', title: '일곱 자리 채우기',
+    text: '스핀하고 고르기 반복 · 같은 연구실 선수가 이어지면 케미 상승 · 마음에 드는 카드가 없으면 리롤 1회 무료',
     target: (app) => (rolled(app) ? '#dr-cards' : '#dr-spin'),
     count: (app, c) => (drafted(app, c) ? '7 / 7' : `${filled(app)} / 7`),
     done: (app, c) => drafted(app, c),
   },
   {
-    id: 'result', view: 'draft', title: '팀이 완성됐어요',
-    text: '평균 OVR과 케미에 따라 코인을 받았어요. 처음 뽑은 카드는 도감에 새로 들어가고 보너스 코인도 줘요.',
+    id: 'result', view: 'draft', title: '팀 완성',
+    text: '평균 OVR과 케미에 따라 코인 지급 · 처음 뽑은 카드는 도감에 등록, 보너스 코인 추가',
     target: ['.dr-ledger', '.dr-stats'],
     next: '다음', gone: (app) => !resultUp(app),
   },
   {
     id: 'penalty', view: 'draft', title: '보너스 페널티킥',
-    text: '한 번 찰 수 있어요. 골이면 이번 드래프트 코인이 2배, 실패하면 절반이 돼요. 차지 않고 넘어가도 돼요.',
+    text: '1회 도전 · 골이면 이번 드래프트 코인 2배, 실패하면 절반 · 차지 않고 넘어가도 됨',
     target: '.dr-pkbox',
     next: '다음', gone: (app) => !resultUp(app),
   },
   {
     id: 'bestxi', view: 'draft', title: '베스트 VII',
-    text: '지금까지 만든 팀 가운데 가장 강한 팀이 베스트 VII로 저장돼요. 베스트 VII는 경기장에 몇 번이든 나갈 수 있어요.',
+    text: '지금까지 만든 팀 중 가장 강한 팀이 베스트 VII로 저장 · 경기장 출전 횟수 제한 없음',
     target: ['#dr-bx', '.dr-stats'],
     next: '다음', gone: (app) => !resultUp(app),
   },
   {
-    id: 'tostadium', view: 'draft', goto: 'stadium', params: { tab: 'stadium' }, title: '경기장으로 가요',
-    text: '이제 경기를 해 봐요. "이 팀으로 경기장 출전"을 눌러 경기장으로 가요.',
+    id: 'tostadium', view: 'draft', goto: 'stadium', params: { tab: 'stadium' }, title: '경기장으로 이동',
+    text: '이제 경기 차례 · "이 팀으로 경기장 출전" 누르기',
     target: '#dr-stadium', dim: true,
     done: (app) => app.viewId === 'stadium',
   },
   {
-    id: 'pickxi', view: 'stadium', params: { tab: 'stadium' }, title: '베스트 VII를 골라요',
-    text: '출전할 팀 고르기에서 베스트 VII를 골라요. 방금 뽑은 팀은 한 번만 나갈 수 있고, 베스트 VII는 몇 번이든 나가지만 입장료와 보상이 절반이에요.',
-    target: ['.st-team-pick', '.st-team'], dim: true, tag: '여기서 골라요',
+    id: 'pickxi', view: 'stadium', params: { tab: 'stadium' }, title: '베스트 VII 고르기',
+    text: '출전할 팀 고르기에서 베스트 VII 선택 · 방금 뽑은 팀은 1회만 출전 · 베스트 VII는 횟수 제한 없음, 입장료와 보상 절반',
+    target: ['.st-team-pick', '.st-team'], dim: true, tag: '여기서 선택',
     done: () => !!q('.st-team.is-bx') || inMatch(),
   },
   {
-    id: 'enter', view: 'stadium', params: { tab: 'stadium' }, title: '출전을 눌러요',
-    text: '열려 있는 경기장의 출전 버튼을 눌러요. 확인 창에서 입장료와 보상을 보고 한 번 더 누르면 경기가 시작돼요.',
+    id: 'enter', view: 'stadium', params: { tab: 'stadium' }, title: '출전 누르기',
+    text: '열려 있는 경기장의 출전 버튼 누르기 · 확인 창에서 입장료와 보상 확인 후 한 번 더 누르면 경기 시작',
     target: ['dialog[open] .dlg-actions .btn-primary', '.st-go[data-act="play"]:not([disabled])', '#st-list'],
     done: () => inMatch(),
   },
   {
-    id: 'watch', view: 'stadium', title: '경기를 지켜봐요',
-    text: '경기의 주요 장면이 차례로 나와요. "결과 바로 보기"로 넘길 수도 있어요. 비기면 승부차기를 직접 차요.',
+    id: 'watch', view: 'stadium', title: '경기 보기',
+    text: '주요 장면이 차례로 재생 · "결과 바로 보기"로 건너뛰기 · 비기면 승부차기 직접 차기',
     target: ['#st-pk-box', '.st-match'],
     // over, or the player left the match (its result is booked either way)
     done: () => matchOver() || !inMatch(),
   },
   {
-    id: 'matchdone', view: 'stadium', title: '경기가 끝났어요',
-    text: '이기면 상금 코인과 트로피, 승리 팩을 받아요. 비기면 입장료를 돌려받고, 지면 입장료와 트로피를 잃어요. 기본은 여기까지예요. 이어서 로비와 직접 조작도 알려 드릴게요.',
+    id: 'matchdone', view: 'stadium', title: '경기 종료',
+    text: '승리: 상금 코인, 트로피, 승리 팩 · 무승부: 입장료 반환 · 패배: 입장료와 트로피 손실 · 기본은 여기까지, 이어서 로비와 직접 조작 안내',
     target: '#st-result', tag: '결과',
     next: '다음', gone: (app) => app.viewId !== 'stadium',
   },
   {
-    id: 'home', view: 'lobby', title: '로비로 돌아가요',
-    text: '왼쪽 위의 게임 로고를 누르면 어느 화면에서든 로비로 돌아가요.',
+    id: 'home', view: 'lobby', title: '로비로 돌아가기',
+    text: '왼쪽 위 게임 로고를 누르면 어느 화면에서든 로비로 이동',
     target: '#btn-home', dim: true, here: () => true,
     done: (app) => app.viewId === 'lobby',
   },
   {
     id: 'slots', view: 'lobby', title: '승리 팩 보관함',
-    text: '경기장에서 이기면 받은 팩이 여기 네 칸에 들어와요. 등급이 높은 팩일수록 여는 데 오래 걸리고, 꽉 차면 이겨도 더 받을 수 없어요.',
+    text: '경기장에서 이기면 받는 팩이 여기 네 칸에 보관 · 등급이 높을수록 여는 데 오래 걸림 · 꽉 차면 이겨도 새 팩 없음',
     target: '#lob-slots', tag: '보관함', next: '다음',
   },
   {
     id: 'album', view: 'lobby', title: '도감과 강화',
-    text: '도감에는 모은 카드가 모두 있어요. 같은 카드가 여러 장이면 코인과 함께 강화에 쓸 수 있고, 강화는 별 다섯 개까지예요.',
+    text: '모은 카드는 모두 도감에 보관 · 같은 카드가 여러 장이면 코인과 함께 강화 · 별 5개까지 · 강화 재료로 성공 확률 최대 +20%',
     target: '#tile-album', tag: '도감', next: '다음',
   },
   {
     id: 'xi', view: 'lobby', title: '베스트 VII 다듬기',
-    text: '베스트 VII는 가장 강한 팀으로 자동으로 짜여요. 여기서 선수를 눌러 직접 바꿀 수도 있고, 강화한 별의 능력치가 적용돼요.',
+    text: '가장 강한 팀으로 자동 편성 · 선수를 눌러 직접 교체 가능 · 강화한 별의 능력치 적용',
     target: ['#tile-bestxi', '#lob-xi'], tag: '베스트 VII', next: '다음',
   },
   {
     id: 'people', view: 'lobby', title: '친구와 거래소',
-    text: '친구를 추가하면 채팅과 친선 경기를 할 수 있어요. 남는 카드는 거래소에서 코인으로 팔 수 있어요.',
+    text: '친구를 추가하면 채팅과 친선 경기 · 남는 카드는 거래소에서 코인으로 판매',
     target: ['#tile-friends', '#tile-trade'], tag: '친구', next: '다음',
   },
   {
-    id: 'tolive', view: 'stadium', params: { tab: 'online' }, title: '직접 조작해 봐요',
-    text: '온라인 대전은 선수를 직접 움직이는 경기예요. 온라인 대전에 들어가서 "컴퓨터와 연습"을 눌러요. 연습이라 보상도 기록도 없어요.',
+    id: 'tolive', view: 'stadium', params: { tab: 'online' }, title: '직접 조작해 보기',
+    text: '온라인 대전 = 선수를 직접 움직이는 경기 · 온라인 대전에서 "컴퓨터와 연습" 누르기 · 연습은 보상과 기록 없음',
     target: ['#st-practice', '#st-tab-online', '#tile-online'], dim: true,
     here: (app) => app.viewId === 'lobby' || app.viewId === 'stadium',
     done: (app) => app.viewId === 'live',
   },
   {
-    id: 'move', view: 'live', corner: true, title: '선수를 움직여요',
-    text: '방향키나 W A S D로 움직여요. 고리가 있는 선수가 내가 조종하는 선수예요. 터치 화면에서는 왼쪽 스틱을 써요.',
+    id: 'move', view: 'live', corner: true, title: '선수 움직이기',
+    text: '방향키 또는 W A S D로 이동 · 고리가 있는 선수 = 내가 조종하는 선수 · 터치 화면은 왼쪽 스틱',
     target: '#lv-stick', tag: '스틱', count: (app, c) => `${Math.min(4, did(c, 'move'))} / 4`,
     skip: (app) => !livePlaying(app),
     done: (app, c) => did(c, 'move') >= 4,
   },
   {
     id: 'pass', view: 'live', corner: true, title: '패스와 태클',
-    text: '스페이스를 짧게 눌렀다 떼면 패스예요. 공이 없을 때 누르면 태클이에요. 한번 눌러 봐요.',
+    text: '스페이스를 짧게 눌렀다 떼면 패스 · 공이 없을 때는 태클 · 한번 눌러 보기',
     target: '#lv-a',
     skip: (app) => !livePlaying(app),
     done: (app, c) => did(c, 'tap') >= 1,
   },
   {
     id: 'shoot', view: 'live', corner: true, title: '슛',
-    text: '스페이스를 길게 누르면 슛 게이지가 차요. 골대 쪽을 보고 떼면 슛이고, 오래 누를수록 세요. 길게 눌러 봐요.',
+    text: '스페이스를 길게 누르면 슛 게이지 충전 · 골대 쪽을 보고 떼면 슛, 오래 누를수록 강함 · 길게 눌러 보기',
     target: ['#lv-b', '#lv-gauges'], tag: '슛',
     skip: (app) => !livePlaying(app),
     done: (app, c) => did(c, 'hold') >= 1,
   },
   {
     id: 'dribble', view: 'live', corner: true, title: '드리블',
-    text: 'Shift를 누르면 드리블로 수비수를 제쳐요. 한 번 쓰면 게이지가 다시 찰 때까지 기다려야 해요. 눌러 봐요.',
+    text: 'Shift = 드리블로 수비수 돌파 · 한 번 쓰면 게이지가 다시 찰 때까지 대기 · 눌러 보기',
     target: ['#lv-c', '#lv-gauges'], tag: '드리블',
     skip: (app) => !livePlaying(app),
     done: (app, c) => did(c, 'drb') >= 1,
   },
   {
-    id: 'end', view: 'live', corner: true, title: '튜토리얼을 마쳤어요',
-    text: '이제 다 배웠어요. 연습 경기는 끝까지 해도 되고, 왼쪽 위 버튼으로 나가도 돼요. 카드를 모으고 강화해서 베스트 VII를 키워 보세요.',
+    id: 'end', view: 'live', corner: true, title: '튜토리얼 완료',
+    text: '안내 끝 · 연습 경기는 끝까지 하거나 왼쪽 위 버튼으로 나가기 · 카드를 모으고 강화해 베스트 VII 키우기',
     target: null,
     next: '마치기', gone: () => false, last: true,
   },
@@ -26206,7 +26230,7 @@ function place(el, step) {
   if (dim) dim.hidden = !(step && step.dim);
   // the pointer: a word above the ring (under it where there is no room above)
   if (tag) {
-    const word = step ? (step.tag || (step.next ? '여기예요' : '여기를 눌러요')) : '';
+    const word = step ? (step.tag || (step.next ? '여기' : '여기 누르기')) : '';
     tag.hidden = !word;
     if (word) {
       if (tag.textContent !== word) tag.textContent = word;
@@ -26250,7 +26274,7 @@ function tick() {
     const bar = C.root.querySelector('#coach-bar');
     if (bar) bar.style.width = `${Math.round(((C.at + 1) / COACH_STEPS.length) * 100)}%`;
     set('#coach-h', step.title);
-    set('#coach-t', lost ? `${VIEW_NAME[step.goto || step.view] || '그 화면'}에서 이어져요. 아래 버튼을 누르면 그곳으로 가요.` : step.text);
+    set('#coach-t', lost ? `${VIEW_NAME[step.goto || step.view] || '그 화면'}에서 이어짐 · 아래 버튼으로 이동` : step.text);
     const c = set('#coach-c', count);
     if (c) c.hidden = !count;
     const next = C.root.querySelector('#coach-next');
@@ -26313,7 +26337,7 @@ function stopCoach(how = 'quit') {
   forget();
   if (how === 'silent') return;
   try {
-    app.toast(how === 'done' ? '튜토리얼을 마쳤어요. 설정에서 언제든 다시 볼 수 있어요' : '튜토리얼을 끝냈어요. 설정에서 다시 시작할 수 있어요', { kind: how === 'done' ? 'good' : 'info', icon: 'info' });
+    app.toast(how === 'done' ? '튜토리얼 완료 · 설정에서 다시 보기 가능' : '튜토리얼 종료 · 설정에서 다시 시작 가능', { kind: how === 'done' ? 'good' : 'info', icon: 'info' });
   } catch (err) { /* no toast */ }
 }
 
@@ -26428,12 +26452,34 @@ function startLive(app) {
   calls.onInvite = (inv) => { incoming(app, inv).catch((err) => { console.error('[live] invitation', err); try { inv.decline('busy'); } catch (e) { /* gone */ } }); };
 }
 
+/** How long the invitation stays on the invited player's screen (the caller waits CALL_WAIT_MS, a little longer). */
+const RING_MS = 40000;
+
+/**
+ * Calls the invited player back to the game while the invitation is up: a sound every two seconds and the tab's
+ * title changing with the caller's name, so a player who is at another window or tab notices (the user's "다른 창에
+ * 있기만 해도 ... 대전 신청 안되는 문제", 2026-12-21). Returns the function that ends it and puts the title back.
+ */
+function ring(app, label) {
+  const doc = typeof document !== 'undefined' ? document : null;
+  const old = doc ? doc.title : '';
+  let n = 0;
+  const tick = () => {
+    n += 1;
+    try { app.sfx(n % 2 ? 'reveal' : 'open'); } catch (err) { /* no sound */ }
+    try { if (doc) doc.title = n % 2 ? label : old; } catch (err) { /* no title */ }
+  };
+  tick();
+  const t = setInterval(tick, 2000);
+  return () => { clearInterval(t); try { if (doc) doc.title = old; } catch (err) { /* no title */ } };
+}
+
 async function incoming(app, inv) {
-  const hidden = typeof document !== 'undefined' && document.visibilityState === 'hidden';
   // a 친선 경기 (the user's "친선 경기도 자동으로 1대1로 하게", 2026-12-20): the same match with nothing at stake
   const friendly = inv.f === 1;
   const mine = friendly ? G.practiceTeam(app.save, G.BESTXI_AT) : G.liveDuelTeam(app.save, G.BESTXI_AT);
-  if (hidden || app.viewId === 'live' || !mine.ok) { inv.decline('busy'); return; }
+  // a tab behind another window still gets the invitation (it rings); only a match under way or no team refuses
+  if (app.viewId === 'live' || !mine.ok) { inv.decline('busy'); return; }
   const name = inv.name || '플레이어';
   const text = friendly
     ? `친구와 직접 조작하는 실시간 경기 · 내 베스트 VII (경기력 ${fmt(mine.team.power)}) vs 상대 경기력 ${fmt(inv.pw)}. 코인과 트로피 변동 없음`
@@ -26445,10 +26491,11 @@ async function incoming(app, inv) {
   });
   let gone = false;
   inv.onGone(() => { gone = true; try { dlg.close(null); } catch (err) { /* closed */ } });
-  const timer = setTimeout(() => { try { dlg.close(null); } catch (err) { /* closed */ } }, 20000);
-  try { app.sfx('open'); } catch (err) { /* no sound */ }
+  const timer = setTimeout(() => { try { dlg.close(null); } catch (err) { /* closed */ } }, RING_MS);
+  const quiet = ring(app, `${friendly ? '친선 경기 신청' : '대전 신청'} · ${name}`);
   const yes = await dlg;
   clearTimeout(timer);
+  quiet();
   if (gone) { app.toast(`${name} 님이 신청을 취소했어요`, { kind: 'info', icon: 'info' }); return; }
   if (yes !== true) { inv.decline(''); return; }
   app.toast('상대와 연결하는 중이에요', { kind: 'info', icon: 'info' });
@@ -27417,7 +27464,7 @@ function resetLive() {
   if (screen) { try { screen.destroy(); } catch (err) { /* ignore */ } screen = null; }
 }
 
-return { linkFailText, startLive, inviteDuel, pitchSVG, KEY_SIG_MS, HOLD_MS, CHARGE_MS, liveView, resetLive };
+return { linkFailText, startLive, RING_MS, inviteDuel, pitchSVG, KEY_SIG_MS, HOLD_MS, CHARGE_MS, liveView, resetLive };
 });
 
 // ---- ./highlight.js ----
@@ -33014,7 +33061,11 @@ function cardDetailHTML(app, id, o = {}) {
  * what the player holds) and its success chance, "강화하기 ★n → ★n+1" (disabled with the reason when it
  * cannot be done), "최대 강화" at ENH_MAX, and what a failure costs. Numbers from logic.enhanceInfo.
  */
-/** 강화 재료 of the 선수 강화 panel: the five places, the cards in them (a press takes one out), and the list to add from. */
+/**
+ * 강화 재료 of the 선수 강화 panel: the five places and the cards in them (a press takes one out). A press on an
+ * empty green place opens the window to put a card in (#enh-mat-win; the user's "초록색 누르면 넣는 창 뜨게",
+ * 2026-12-21): it stays up while cards go in and closes when the places are full, at 닫기 or at a press beside it.
+ */
 function enhMatsHTML(app, c, mats, open) {
   const db = app.db;
   const max = num(logic.ENH_MAT_MAX, 5);
@@ -33028,19 +33079,24 @@ function enhMatsHTML(app, c, mats, open) {
   try { list = logic.enhMaterialList(app.save, c.id, mats) || []; } catch (err) { console.error(err); list = []; }
   const inHTML = Array.from({ length: max }, (_, i) => {
     const m = db.byId[mats[i]];
-    if (!m) return '<li class="mt-mat-slot is-empty" aria-hidden="true"><i>+</i></li>';
+    if (!m) return '<li class="mt-mat-slot is-empty"><button type="button" data-act="mat-open" aria-label="강화 재료 넣기"><i aria-hidden="true">+</i></button></li>';
     return `<li class="mt-mat-slot"><button type="button" data-act="mat-out" data-i="${i}" aria-label="${esc(`${m.name} ${m.label} 빼기`)}"><b>${esc(m.name)}</b><span>OVR ${m.ovr} · <em>+${ptsOf(m)}%</em></span><i aria-hidden="true">×</i></button></li>`;
   }).join('');
   const full = mats.length >= max;
   let min = 0;
   try { min = num(logic.enhMatMinOvr(app.save, c.id)); } catch (err) { min = 0; }
-  const pick = full ? '' : !list.length
+  const listHTML = !list.length
     ? `<p class="mt-mat-none">${mats.length ? '더 넣을 카드 없음' : `OVR ${min} 이상인 남는 카드 없음`}</p>`
-    : `<details class="mt-mat-pick" id="enh-mat-pick"${open ? ' open' : ''}><summary>재료 넣기</summary>
-        <ul class="mt-mat-list">${list.map((x) => {
-    const m = db.byId[x.id];
-    return m ? `<li><button type="button" data-act="mat-in" data-id="${esc(m.id)}"><span class="mt-mat-t is-${esc(m.tier)}" aria-hidden="true"></span><b>${esc(m.name)}</b><span>${esc(m.label)} · OVR ${m.ovr}</span><strong class="mt-mat-pts">+${num(x.points)}%</strong><em>남는 사본 ${fmt(x.left)}장</em></button></li>` : '';
-  }).join('')}</ul></details>`;
+    : `<ul class="mt-mat-list">${list.map((x) => {
+      const m = db.byId[x.id];
+      return m ? `<li><button type="button" data-act="mat-in" data-id="${esc(m.id)}"><span class="mt-mat-t is-${esc(m.tier)}" aria-hidden="true"></span><b>${esc(m.name)}</b><span>${esc(m.label)} · OVR ${m.ovr}</span><strong class="mt-mat-pts">+${num(x.points)}%</strong><em>남는 사본 ${fmt(x.left)}장</em></button></li>` : '';
+    }).join('')}</ul>`;
+  const pick = !open || full ? '' : `<div class="mt-mat-win" id="enh-mat-win" role="dialog" aria-modal="true" aria-label="강화 재료 넣기">
+        <div class="mt-mat-win-box">
+          <p class="mt-mat-win-head"><b>강화 재료 넣기</b><span>${mats.length} / ${max} · <b class="mt-mat-fill">+${filled}%</b> / ${cap}%</span><button type="button" class="btn btn-ghost btn-sm" data-act="mat-close" id="enh-mat-close">닫기</button></p>
+          ${listHTML}
+        </div>
+      </div>`;
   return `<div class="mt-mat" id="enh-mat">
       <p class="mt-mat-head"><b>강화 재료</b><span>${mats.length} / ${max} · 게이지 <b class="mt-mat-fill">+${filled}%</b> / ${cap}%</span></p>
       <span class="mt-meter mt-mat-meter" role="img" aria-label="${esc(`재료 게이지 ${filled}%, 최대 ${cap}%`)}"><i style="width:${clamp(Math.round((filled / Math.max(1, cap)) * 100), 0, 100)}%"></i></span>
@@ -33329,6 +33385,11 @@ function openCardModal(app, cardId) {
     if (next) { try { next.focus({ preventScroll: true }); } catch (err) { /* ignore */ } }
   };
   draw();
+  // the window's first card (or its 닫기) takes the focus, without the page jumping
+  const matFocus = () => {
+    const el = node.querySelector('#enh-mat-win [data-act="mat-in"]') || node.querySelector('#enh-mat-close');
+    if (el) { try { el.focus({ preventScroll: true }); } catch (err) { /* no focus, no harm */ } }
+  };
   node.onclick = (e) => {
     const go = e.target.closest('[data-act="enhance"]');
     if (go) {
@@ -33337,9 +33398,19 @@ function openCardModal(app, cardId) {
     }
     const matIn = e.target.closest('[data-act="mat-in"]');
     if (matIn) {
-      if (db.byId[matIn.dataset.id] && mats.length < num(logic.ENH_MAT_MAX, 5)) { mats.push(matIn.dataset.id); matOpen = true; sfx(app, 'place'); draw(); }
+      if (db.byId[matIn.dataset.id] && mats.length < num(logic.ENH_MAT_MAX, 5)) {
+        mats.push(matIn.dataset.id);
+        matOpen = mats.length < num(logic.ENH_MAT_MAX, 5); // the window stays up until the places are full
+        sfx(app, 'place');
+        draw();
+        matFocus();
+      }
       return;
     }
+    // a green place: the window to put a card in
+    if (e.target.closest('[data-act="mat-open"]')) { matOpen = true; sfx(app, 'click'); draw(); matFocus(); return; }
+    // 닫기, or a press beside the window
+    if (e.target.closest('[data-act="mat-close"]') || (e.target.id === 'enh-mat-win')) { matOpen = false; sfx(app, 'click'); draw(); return; }
     const matOut = e.target.closest('[data-act="mat-out"]');
     if (matOut) {
       const i = whole(matOut.dataset.i);
@@ -33392,7 +33463,8 @@ const INV_NAME = { reroll: '리롤 티켓', charm: '행운 부적', mom: 'MOM �
 
 function itemHTML(app, it) {
   const save = app.save;
-  const afford = num(save.coins) >= it.price;
+  const price = it.price;
+  const afford = num(save.coins) >= price;
   const invKey = INV_OF(it.id);
   const have = invKey ? `<span class="mt-item-own">보유 <b>${fmt(num(save.inv?.[invKey]))}</b></span>` : '';
   // MOM 티켓: its own odds (the odds dialog in its MOM mode; pillar P3, no hidden odds - DEC-0014)
@@ -33406,8 +33478,8 @@ function itemHTML(app, it) {
       <p class="mt-item-desc">${esc(it.desc)}</p>
       ${have || odds ? `<p class="mt-item-more">${have}${odds}</p>` : ''}
     </div>
-    <button type="button" class="btn ${afford ? 'btn-primary' : 'btn-ghost'} mt-buy" data-buy="${esc(it.id)}"${afford ? '' : ' disabled'} aria-label="${esc(it.name)} ${fmt(it.price)} 코인${afford ? '에 사기' : ' · 코인 부족'}">
-      <span class="mt-buy-p">${coin(it.price)}</span>${afford ? '' : '<span class="mt-buy-lack">코인 부족</span>'}
+    <button type="button" class="btn ${afford ? 'btn-primary' : 'btn-ghost'} mt-buy" data-buy="${esc(it.id)}"${afford ? '' : ' disabled'} aria-label="${esc(it.name)} ${fmt(price)} 코인${afford ? '에 사기' : ' · 코인 부족'}">
+      <span class="mt-buy-p">${coin(price)}</span>${afford ? '' : '<span class="mt-buy-lack">코인 부족</span>'}
     </button>
   </li>`;
 }

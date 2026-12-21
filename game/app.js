@@ -1382,11 +1382,11 @@ async function boot(d) {
       onCount: showOnline, storage: safe(() => window.localStorage, null), doc: document, win: window,
     });
     shareProfileSoon(6000); // 계정: this account's profile, once the shared store answers
-    // 친구 접속 표시 (2026-12-20): while this tab is shown the profile is written again every SEEN_BEAT_MS, so
-    // friends see 접속 중 (profile.onlineState reads the profile's time)
+    // 친구 접속 표시 (2026-12-20): while the game is open the profile is written again every SEEN_BEAT_MS, so
+    // friends see 접속 중 (profile.onlineState reads the profile's time). Also in a tab behind another window
+    // (2026-12-21, the user's "나간게 아니라 다른 창에 있기만 해도"): that player has not left and can be invited.
     setInterval(() => {
       try {
-        if (document.visibilityState !== 'visible') return;
         const p = app.profiles.publish(save, { force: true });
         if (p && typeof p.catch === 'function') p.catch(() => {});
       } catch (err) { /* the next round */ }

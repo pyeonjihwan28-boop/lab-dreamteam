@@ -20,6 +20,7 @@
 
 import * as L from './logic.js';
 import { leagueInfo } from './league.js';
+import { LEAGUES } from './league-data.js';
 import { FORMATIONS, buildDB } from './data.js';
 
 export const PROFILE_COLLECTION = 'profiles';
@@ -30,6 +31,13 @@ const ID_RE = /^[A-Za-z0-9_\-.~:@+]{1,128}$/;
 const isObj = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
 
 /** The friend code of an account id: CODE_LEN letters, the same on every device. */
+/** The highest league whose line the 트로피 reach (1 when none). */
+export function leagueByTrophies(tr) {
+  let lv = 1;
+  for (const l of LEAGUES) { if (Number(tr) >= l.min && l.lv > lv) lv = l.lv; }
+  return lv;
+}
+
 export function friendCode(uid) {
   const s = String(uid ?? '');
   let a = 0x811c9dc5;
@@ -110,8 +118,11 @@ export function readProfile(raw, uid, db = buildDB()) {
       uid,
       name: L.cleanName(raw.name),
       title: L.isTitle(raw.title) ? raw.title : '',
-      lv: int(raw.lv, 1, 99, 1),
-      trophies: int(raw.tr, 0, 9999999, 0),
+      // never a league above the one the 트로피 reach: a profile written before the league lines went up ten
+      // times (2026-12-21) still says its old league until that account opens the game again (the user's
+      // "이건 언제 패치되": 698,050 트로피 shown as 레전드 리그)
+      lv: Math.min(int(raw.lv, 1, 99, 1), leagueByTrophies(int(raw.tr, 0, 999999999, 0))),
+      trophies: int(raw.tr, 0, 999999999, 0),
       xi,
       dex,
       dexCount: dex.length,

@@ -1851,13 +1851,20 @@
 .mt-mat-slot button b { overflow: hidden; font: 800 13px/1.2 var(--mt-fb); text-overflow: ellipsis; white-space: nowrap; }
 .mt-mat-slot button span { overflow: hidden; color: var(--mt-muted); font: 700 13px/1.2 var(--mt-fb); text-overflow: ellipsis; white-space: nowrap; }
 .mt-mat-slot button i { position: absolute; top: 4px; right: 6px; color: var(--mt-muted); font: 900 14px/1 var(--mt-fb); }
-.mt-mat-pick summary {
-  display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--mt-sep);
-  font: 800 14px/1 var(--mt-fb); cursor: pointer; list-style: none;
+/* an empty green place is a button: it opens the window to put a card in */
+.mt-mat-slot.is-empty button { place-items: center; padding: 6px; text-align: center; }
+.mt-mat-slot.is-empty button i { position: static; color: var(--mt-green); font: 900 22px/1 var(--mt-fb); font-style: normal; }
+.mt-mat-slot.is-empty button:hover, .mt-mat-slot.is-empty button:focus-visible { background: rgba(30, 215, 96, .16); }
+.mt-mat-win { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 16px; background: rgba(0, 0, 0, .62); }
+.mt-mat-win-box {
+  display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 10px; width: min(460px, 100%); max-height: min(560px, 86vh); padding: 16px;
+  border: 1px solid var(--mt-green); border-radius: 16px; background: #181818; box-shadow: 0 18px 50px rgba(0, 0, 0, .6);
 }
-.mt-mat-pick summary::-webkit-details-marker { display: none; }
-.mt-mat-pick[open] summary { border-color: var(--mt-green); color: var(--mt-green); }
-.mt-mat-list { display: grid; gap: 4px; max-height: 232px; margin: 8px 0 0; padding: 0; overflow: auto; list-style: none; }
+.mt-mat-win-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 0; }
+.mt-mat-win-head > b { font: 900 16px/1.3 var(--mt-fb); }
+.mt-mat-win-head > span { color: var(--mt-muted); font: 700 13px/1.3 var(--mt-fb); }
+.mt-mat-win-head .btn { margin-left: auto; min-height: 44px; }
+.mt-mat-list { display: grid; align-content: start; gap: 4px; min-height: 0; margin: 0; padding: 0; overflow: auto; list-style: none; }
 .mt-mat-list button {
   display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; width: 100%; min-height: 44px; padding: 6px 10px;
   border: 1px solid var(--mt-sep); border-radius: 10px; background: transparent; color: inherit; text-align: left; cursor: pointer;

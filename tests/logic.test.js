@@ -1796,27 +1796,30 @@ test('codes: trimmed, case-insensitive, once each', () => {
 // ---------------------------------------------------------------------------
 
 /** The 5 graded packs of SPEC 3.11 (the user's request, 2026-12-18; prices doubled at the user's request the same day): [id, name, price, grade]. */
-const PACKS = [['pack1', '루키 팩', 300, 1], ['pack2', '주전 팩', 800, 2], ['pack3', '에이스 팩', 2000, 3], ['pack4', '스타 팩', 5000, 4], ['pack5', '레전드 팩', 12000, 5]];
+// every price in the shop is ten times what it was (2026-12-21, L.SHOP_SCALE)
+const PACKS = [['pack1', '루키 팩', 3000, 1], ['pack2', '주전 팩', 8000, 2], ['pack3', '에이스 팩', 20000, 3], ['pack4', '스타 팩', 50000, 4], ['pack5', '레전드 팩', 120000, 5]];
 
 test('shop: items, too few coins, effects (the MOM 티켓 costs 1,500 since DEC-0014)', () => {
-  assert.deepEqual(L.SHOP_ITEMS.map((i) => [i.id, i.price]), [['reroll1', 150], ['reroll5', 600], ['charm', 450], ['mom', 1500], ...PACKS.map(([id, , price]) => [id, price])]);
+  assert.deepEqual(L.SHOP_ITEMS.map((i) => [i.id, i.price]), [['reroll1', 1500], ['reroll5', 6000], ['charm', 4500], ['mom', 15000], ...PACKS.map(([id, , price]) => [id, price])]);
+  assert.equal(L.SHOP_SCALE, 10);
   assert.deepEqual(L.SHOP_ITEMS.map((i) => i.name), ['리롤 티켓', '리롤 티켓 5장', '행운 부적', 'MOM 티켓', ...PACKS.map(([, name]) => name)]);
   assert.ok(L.SHOP_ITEMS.every((i) => i.desc && i.icon));
   assert.equal(L.SHOP_ITEMS.some((i) => i.id === 'pack'), false, 'the single 300-coin 스카우트 팩 is gone');
   const s = L.newSave();
-  s.coins = 149;
+  s.coins = 1499;
   assert.deepEqual(L.buy(s, 'reroll1'), { ok: false, reason: '코인이 부족해요' });
-  assert.deepEqual([s.coins, s.inv.reroll], [149, 0]);
+  assert.deepEqual([s.coins, s.inv.reroll], [1499, 0]);
   assert.equal(L.buy(s, 'nope').ok, false);
   assert.deepEqual(L.buy(s, 'pack'), { ok: false, reason: '없는 상품이에요' });
-  s.coins = 150;
+  s.coins = 1500;
   assert.deepEqual(L.buy(s, 'reroll1'), { ok: true });
+  assert.deepEqual(L.buy(s, 'reroll1'), { ok: false, reason: '코인이 부족해요' }, 'the price is the same at every buy');
   assert.deepEqual([s.coins, s.inv.reroll], [0, 1]);
-  s.coins = 600 + 450 + 1500 - 1;
+  s.coins = 6000 + 4500 + 15000 - 1;
   L.buy(s, 'reroll5');
   L.buy(s, 'charm');
-  assert.deepEqual(L.buy(s, 'mom'), { ok: false, reason: '코인이 부족해요' }, 'the MOM 티켓 at 1,500: 1,499 coins are not enough');
-  assert.deepEqual([s.coins, s.inv.mom], [1499, 0]);
+  assert.deepEqual(L.buy(s, 'mom'), { ok: false, reason: '코인이 부족해요' }, 'the MOM 티켓 at 15,000: 14,999 coins are not enough');
+  assert.deepEqual([s.coins, s.inv.mom], [14999, 0]);
   s.coins += 1;
   assert.deepEqual(L.buy(s, 'mom'), { ok: true });
   assert.deepEqual([s.coins, s.inv.reroll, s.inv.charm, s.inv.mom, s.inv.pick], [0, 6, 3, 1, 0]);
@@ -1984,7 +1987,7 @@ test('packOdds: exact by enumeration, sums to 1, zero below each floor, matches 
 });
 
 test('오늘의 스카우트: stable per local date, OVR >= 85, 3 persons, price formula; one more copy per purchase, each card once a day', () => {
-  const price = (ovr) => Math.max(50, Math.round((1500 * 1.18 ** (ovr - 85)) / 50) * 50);
+  const price = (ovr) => Math.max(50, Math.round((1500 * 1.18 ** (ovr - 85)) / 50) * 50) * 10; // ten times since 2026-12-21
   // SPEC 3.11: OVR >= 85 cards of 3 different persons; the top cards by OVR only if fewer exist
   // (the user keeps tuning OVRs, so which case applies comes from data.js)
   const starPersons = new Set(db.cards.filter((c) => c.ovr >= 85).map((c) => c.person)).size;

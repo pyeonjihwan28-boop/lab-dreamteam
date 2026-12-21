@@ -1940,7 +1940,11 @@ export function shareText(result) {
 // kept as a copy, no coins come back (the user's rule, 2026-12-18).
 // Prices: the user asked to raise them per grade on 2026-12-18 ("등급 당 팩 가격 더 올려"):
 // 150 / 400 / 1000 / 2500 / 6000 -> doubled.
-const PACK_PRICES = [300, 800, 2000, 5000, 12000];
+// Every price in the shop is ten times what it was (the user's "그냥 상점의 모든 상품 가격 *10", 2026-12-21: the
+// stadium's prizes went up ten times the same day). SHOP_SCALE is that factor: the items, the card packs and the
+// 오늘의 스카우트 cards. The 거래소's card values (tradeValue) keep their own scale.
+export const SHOP_SCALE = 10;
+const PACK_PRICES = [300, 800, 2000, 5000, 12000].map((p) => p * SHOP_SCALE);
 /** POOL[i] = ids (canonical order) and draw weights of the cards of grade i (0-based) or better. */
 const POOL = TIERS.map((_, i) => {
   const ids = CARDS.filter((c) => TIER_INDEX[c.tier] >= i).map((c) => c.id);
@@ -1968,10 +1972,10 @@ function packItem(grade) {
 // MOM 티켓 1,500 coins (DEC-0014, 2026-12-18; it was 400): a ticket's 레전드 copy cost 410-547 coins, 18-24
 // times less than a 레전드 팩's - the hidden shortcut to the peak (docs/05-balance/peak-and-fun.md).
 export const SHOP_ITEMS = [
-  { id: 'reroll1', name: '리롤 티켓', desc: '카드 4장 다시 뽑기 · 리롤 티켓 1장', price: 150, icon: 'ticket' },
-  { id: 'reroll5', name: '리롤 티켓 5장', desc: '리롤 티켓 5장 묶음 · 낱장보다 저렴', price: 600, icon: 'ticket' },
-  { id: 'charm', name: '행운 부적', desc: '부적 3개 · 드래프트마다 1개 사용, 강한 스쿼드 확률 상승', price: 450, icon: 'charm' },
-  { id: 'mom', name: 'MOM 티켓', desc: 'MOM 경기 스쿼드에서 스핀 1회 · MOM 카드 확정', price: 1500, icon: 'mom' },
+  { id: 'reroll1', name: '리롤 티켓', desc: '카드 4장 다시 뽑기 · 리롤 티켓 1장', price: 150 * SHOP_SCALE, icon: 'ticket' },
+  { id: 'reroll5', name: '리롤 티켓 5장', desc: '리롤 티켓 5장 묶음 · 낱장보다 저렴', price: 600 * SHOP_SCALE, icon: 'ticket' },
+  { id: 'charm', name: '행운 부적', desc: '부적 3개 · 드래프트마다 1개 사용, 강한 스쿼드 확률 상승', price: 450 * SHOP_SCALE, icon: 'charm' },
+  { id: 'mom', name: 'MOM 티켓', desc: 'MOM 경기 스쿼드에서 스핀 1회 · MOM 카드 확정', price: 1500 * SHOP_SCALE, icon: 'mom' },
   packItem(1), packItem(2), packItem(3), packItem(4), packItem(5),
 ];
 
@@ -2126,7 +2130,7 @@ export function featured(now) {
       persons.add(c.person);
     }
   }
-  return picked.map((c) => ({ id: c.id, price: featuredPrice(c.ovr) }));
+  return picked.map((c) => ({ id: c.id, price: featuredPrice(c.ovr) * SHOP_SCALE }));
 }
 
 /** Card ids of 오늘의 스카우트 bought on the local date of `now` (save.scout of another date: none). */

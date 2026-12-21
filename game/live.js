@@ -95,12 +95,34 @@ export function startLive(app) {
   calls.onInvite = (inv) => { incoming(app, inv).catch((err) => { console.error('[live] invitation', err); try { inv.decline('busy'); } catch (e) { /* gone */ } }); };
 }
 
+/** How long the invitation stays on the invited player's screen (the caller waits CALL_WAIT_MS, a little longer). */
+export const RING_MS = 40000;
+
+/**
+ * Calls the invited player back to the game while the invitation is up: a sound every two seconds and the tab's
+ * title changing with the caller's name, so a player who is at another window or tab notices (the user's "다른 창에
+ * 있기만 해도 ... 대전 신청 안되는 문제", 2026-12-21). Returns the function that ends it and puts the title back.
+ */
+function ring(app, label) {
+  const doc = typeof document !== 'undefined' ? document : null;
+  const old = doc ? doc.title : '';
+  let n = 0;
+  const tick = () => {
+    n += 1;
+    try { app.sfx(n % 2 ? 'reveal' : 'open'); } catch (err) { /* no sound */ }
+    try { if (doc) doc.title = n % 2 ? label : old; } catch (err) { /* no title */ }
+  };
+  tick();
+  const t = setInterval(tick, 2000);
+  return () => { clearInterval(t); try { if (doc) doc.title = old; } catch (err) { /* no title */ } };
+}
+
 async function incoming(app, inv) {
-  const hidden = typeof document !== 'undefined' && document.visibilityState === 'hidden';
   // a 친선 경기 (the user's "친선 경기도 자동으로 1대1로 하게", 2026-12-20): the same match with nothing at stake
   const friendly = inv.f === 1;
   const mine = friendly ? G.practiceTeam(app.save, G.BESTXI_AT) : G.liveDuelTeam(app.save, G.BESTXI_AT);
-  if (hidden || app.viewId === 'live' || !mine.ok) { inv.decline('busy'); return; }
+  // a tab behind another window still gets the invitation (it rings); only a match under way or no team refuses
+  if (app.viewId === 'live' || !mine.ok) { inv.decline('busy'); return; }
   const name = inv.name || '플레이어';
   const text = friendly
     ? `친구와 직접 조작하는 실시간 경기 · 내 베스트 VII (경기력 ${fmt(mine.team.power)}) vs 상대 경기력 ${fmt(inv.pw)}. 코인과 트로피 변동 없음`
@@ -112,10 +134,11 @@ async function incoming(app, inv) {
   });
   let gone = false;
   inv.onGone(() => { gone = true; try { dlg.close(null); } catch (err) { /* closed */ } });
-  const timer = setTimeout(() => { try { dlg.close(null); } catch (err) { /* closed */ } }, 20000);
-  try { app.sfx('open'); } catch (err) { /* no sound */ }
+  const timer = setTimeout(() => { try { dlg.close(null); } catch (err) { /* closed */ } }, RING_MS);
+  const quiet = ring(app, `${friendly ? '친선 경기 신청' : '대전 신청'} · ${name}`);
   const yes = await dlg;
   clearTimeout(timer);
+  quiet();
   if (gone) { app.toast(`${name} 님이 신청을 취소했어요`, { kind: 'info', icon: 'info' }); return; }
   if (yes !== true) { inv.decline(''); return; }
   app.toast('상대와 연결하는 중이에요', { kind: 'info', icon: 'info' });

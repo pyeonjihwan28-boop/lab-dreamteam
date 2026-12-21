@@ -54,7 +54,7 @@ test('a playstyle or a player by name is answered from the game\'s data', () => 
     assert.equal(r.id, `person:${p.id}`, p.name);
     assert.ok(r.text.includes(String(p.base)));
   }
-  assert.match(B.answer('래피드', save).text, /가진 선수는 .+이에요/);
+  assert.match(B.answer('래피드', save).text, /보유 선수: .+/);
 });
 
 test('answers read the save and the game\'s numbers, so they stay true', () => {
@@ -62,7 +62,7 @@ test('answers read the save and the game\'s numbers, so they stay true', () => {
   s.coins = 4321; s.league.tr = 1500; s.league.lv = 2;
   assert.match(B.answer('코인', s).text, /4,321/);
   assert.match(B.answer('내 상태', s).text, /4,321/);
-  assert.match(B.answer('리그', s).text, /주전 리그이고 트로피는 1,500개/);
+  assert.match(B.answer('리그', s).text, /지금 주전 리그 · 트로피 1,500개/);
   assert.match(B.answer('강화', s).text, new RegExp(`최대 ${OVR_MAX}`));
   assert.match(B.answer('팩', s).text, /4칸/);
   assert.match(B.answer('팩', s).text, /10분, 30분, 2시간, 6시간, 12시간/);
@@ -73,7 +73,7 @@ test('answers read the save and the game\'s numbers, so they stay true', () => {
 test('what 랩 does not know it says, and offers the nearest topics; nothing typed is ever put out as markup', () => {
   const r = B.answer('오늘 날씨 어때', save);
   assert.equal(r.id, 'unknown');
-  assert.match(r.text, /잘 모르겠어요/);
+  assert.match(r.text, /아직 모르는 내용/);
   assert.equal(r.more.length, 3);
   for (const q of r.more) assert.notEqual(B.answer(q, save).id, 'unknown');
   assert.deepEqual(B.answer('강화가 궁금한데 팩도', save).more, []);

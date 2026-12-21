@@ -17,84 +17,84 @@ import { PLAYSTYLES, styleLogoSVG } from './playstyle.js';
 /** The steps: id, title, en (the small label), scene (what is drawn), the lines and one tip. */
 export const TUTORIAL_STEPS = Object.freeze([
   Object.freeze({
-    id: 'hello', title: '연구실 드림팀에 온 걸 환영해요', en: 'WELCOME', scene: 'cards',
+    id: 'hello', title: '연구실 드림팀', en: 'WELCOME', scene: 'cards',
     lines: Object.freeze([
-      '연구실 선수 카드로 7명짜리 팀을 만들고, 경기장에서 겨루는 게임이에요.',
-      '카드를 모으고 강화해서 나만의 베스트 VII를 키워요.',
+      '연구실 선수 카드로 7인 팀을 만들어 경기장에서 겨루는 게임',
+      '카드를 모으고 강화해 나만의 베스트 VII 완성',
     ]),
-    tip: '설명은 열 장면이에요. 방향키로도 넘길 수 있어요.',
+    tip: '설명 10장면 · 방향키로도 넘기기',
   }),
   Object.freeze({
-    id: 'draft', title: '플레이를 눌러 팀을 만들어요', en: 'DRAFT', scene: 'draft',
+    id: 'draft', title: '플레이로 팀 만들기', en: 'DRAFT', scene: 'draft',
     lines: Object.freeze([
-      '포메이션을 고르고 스핀을 누르면 카드 4장이 나와요. 그중 1장을 고르면 맞는 자리에 들어가요.',
-      '7번 고르면 팀이 완성되고, 팀 평점에 따라 코인을 받아요.',
+      '포메이션 선택 후 스핀 · 카드 4장 중 1장을 고르면 맞는 자리로 배치',
+      '7번 고르면 팀 완성 · 팀 평점에 따라 코인 지급',
     ]),
-    tip: '스핀은 무료예요. 같은 연구실 선수끼리 붙이면 케미가 올라 팀 평점이 높아져요.',
+    tip: '스핀은 무료 · 같은 연구실 선수를 이으면 케미와 팀 평점 상승',
   }),
   Object.freeze({
-    id: 'stadium', title: '완성한 팀으로 경기장에 나가요', en: 'STADIUM', scene: 'stadium',
+    id: 'stadium', title: '완성한 팀으로 경기장 출전', en: 'STADIUM', scene: 'stadium',
     lines: Object.freeze([
-      '이기면 상금 코인과 트로피, 승리 팩을 받아요. 비기면 입장료를 돌려받아요.',
-      '트로피가 쌓이면 더 높은 리그와 경기장, 토너먼트가 열려요.',
+      '승리: 상금 코인, 트로피, 승리 팩 · 무승부: 입장료 반환',
+      '트로피가 쌓이면 더 높은 리그, 경기장, 토너먼트 개방',
     ]),
-    tip: '지면 입장료와 트로피를 잃어요. 경기장마다 적힌 추천 오버롤을 보고 골라요.',
+    tip: '패배: 입장료와 트로피 손실 · 경기장별 추천 오버롤을 보고 선택',
   }),
   Object.freeze({
-    id: 'album', title: '카드는 도감에 모이고 강화돼요', en: 'ALBUM', scene: 'enhance',
+    id: 'album', title: '도감과 강화', en: 'ALBUM', scene: 'enhance',
     lines: Object.freeze([
-      '고른 카드와 팩에서 나온 카드는 모두 도감에 남아요.',
-      '같은 카드가 여러 장이면 강화해서 별을 붙여요. 별 하나마다 오버롤이 올라가요.',
+      '고른 카드와 팩에서 나온 카드는 모두 도감에 보관',
+      '같은 카드가 여러 장이면 강화 · 별 하나마다 오버롤 상승',
     ]),
-    tip: '별은 다섯 개까지예요. 등급이 높은 카드일수록 별 하나에 오버롤이 더 많이 올라요.',
+    tip: '별 5개까지 · 강화 재료를 넣으면 성공 확률 최대 +20%',
   }),
   Object.freeze({
-    id: 'bestxi', title: '베스트 VII는 자동으로 짜여요', en: 'BEST VII', scene: 'bestxi',
+    id: 'bestxi', title: '베스트 VII 자동 편성', en: 'BEST VII', scene: 'bestxi',
     lines: Object.freeze([
-      '도감에서 가장 강한 카드로 베스트 VII가 알아서 채워져요.',
-      '베스트 VII는 입장료와 보상 절반으로 몇 번이든 경기에 나갈 수 있어요.',
+      '도감에서 가장 강한 카드로 자동 편성',
+      '입장료와 보상 절반 · 출전 횟수 제한 없음',
     ]),
-    tip: '선수를 누르면 다른 카드로 직접 바꿀 수 있고, 자동 편성으로 되돌릴 수 있어요.',
+    tip: '선수를 눌러 직접 교체 · 자동 편성으로 복귀 가능',
   }),
   Object.freeze({
-    id: 'live', title: '온라인 대전은 직접 조작해요', en: 'ONLINE MATCH', scene: 'live',
+    id: 'live', title: '온라인 대전은 직접 조작', en: 'ONLINE MATCH', scene: 'live',
     lines: Object.freeze([
-      '접속 중인 상대와 두 사람이 선수를 직접 움직이는 실시간 경기예요. 친구와는 친선 경기로 붙어요.',
-      '공을 가진 선수, 공에 가장 가까운 선수를 내가 움직여요. 나머지는 알아서 뛰어요.',
+      '접속 중인 상대와 선수를 직접 움직이는 실시간 경기 · 친구와는 친선 경기',
+      '공을 가진 선수 또는 공에 가장 가까운 선수를 조작 · 나머지는 자동',
     ]),
-    tip: '상대가 없을 때는 컴퓨터와 연습할 수 있어요. 연습은 보상도 기록도 없어요.',
+    tip: '상대가 없으면 컴퓨터와 연습 · 보상과 기록 없음',
   }),
   Object.freeze({
-    id: 'styles', title: '선수마다 플레이스타일이 있어요', en: 'PLAYSTYLE', scene: 'styles',
+    id: 'styles', title: '선수별 플레이스타일', en: 'PLAYSTYLE', scene: 'styles',
     lines: Object.freeze([
-      '몇몇 선수는 자기만의 플레이스타일을 가지고 있어요. 카드 앞면과 경기 화면에 로고로 보여요.',
-      '직접 조작하는 경기에서 슛, 패스, 드리블, 수비가 그 스타일대로 달라져요.',
+      '일부 선수는 고유 플레이스타일 보유 · 카드 앞면과 경기 화면에 로고 표시',
+      '직접 조작 경기에서 슛, 패스, 드리블, 수비에 적용',
     ]),
-    tip: '경기 중에 스타일이 발동되면 그 선수 옆에 로고가 떠요.',
+    tip: '경기 중 발동 시 선수 옆에 로고 표시',
   }),
   Object.freeze({
-    id: 'coins', title: '코인을 모으고 써요', en: 'COINS', scene: 'coins',
+    id: 'coins', title: '코인 모으고 쓰기', en: 'COINS', scene: 'coins',
     lines: Object.freeze([
-      '출석과 미션, 쿠폰으로 코인을 모아요. 상점에서 카드 팩과 오늘의 스카우트 카드를 살 수 있어요.',
-      '경기장에서 받은 승리 팩은 로비의 보관함에서 시간이 지나면 열려요.',
+      '출석, 미션, 쿠폰으로 코인 획득 · 상점에서 카드 팩과 오늘의 스카우트 카드 구매',
+      '승리 팩은 로비 보관함에서 시간이 지나면 개봉',
     ]),
-    tip: '등급이 높은 팩일수록 여는 데 오래 걸려요. 보관함이 꽉 차면 새 팩을 받지 못해요.',
+    tip: '등급이 높을수록 여는 데 오래 걸림 · 보관함이 꽉 차면 새 팩 없음',
   }),
   Object.freeze({
-    id: 'people', title: '거래하고 친구와 이야기해요', en: 'TRADE & FRIENDS', scene: 'people',
+    id: 'people', title: '거래와 친구', en: 'TRADE & FRIENDS', scene: 'people',
     lines: Object.freeze([
-      '거래소에서 남는 카드를 팔거나 다른 사람의 카드를 사요. 자동 판매로 바로 팔 수도 있어요.',
-      '순위표나 친구 코드로 친구 요청을 보내고, 친구와 채팅해요. 소식은 우편함에 와요.',
+      '거래소에서 남는 카드 판매, 다른 사람 카드 구매 · 자동 판매로 즉시 판매',
+      '순위표나 친구 코드로 친구 요청 · 친구와 채팅 · 소식은 우편함으로',
     ]),
-    tip: '친구 목록에서 친선 경기를 신청할 수 있어요. 코인도 트로피도 걸지 않아요.',
+    tip: '친구 목록에서 친선 경기 신청 · 코인과 트로피는 걸지 않음',
   }),
   Object.freeze({
-    id: 'ready', title: '이제 시작해 볼까요', en: 'READY', scene: 'ready',
+    id: 'ready', title: '이제 시작', en: 'READY', scene: 'ready',
     lines: Object.freeze([
-      '로비의 플레이 버튼을 눌러 첫 팀을 만들어 보세요.',
-      '이 안내는 우편함의 공지와 설정에서 언제든 다시 볼 수 있어요.',
+      '로비의 플레이 버튼으로 첫 팀 만들기',
+      '이 안내는 우편함 공지와 설정에서 다시 보기',
     ]),
-    tip: '첫 목표 세 가지를 차례로 해 보면 게임이 손에 익어요.',
+    tip: '첫 목표 3가지부터 차례로',
   }),
 ]);
 
@@ -148,7 +148,7 @@ function sceneHTML(step, app) {
         const four = [pick(cards, 'reg', used), pick(cards, 'star', used), pick(cards, 'ace', used), pick(cards, 'rook', used)];
         if (four.some((x) => !x)) break;
         return `<div class="tut-offer">${four.map((c, i) => card(c, { size: 'xs', cls: i === 1 ? 'is-pick' : '' })).join('')}</div>
-          <p class="tut-pips" role="img" aria-label="일곱 번 고르면 팀이 완성돼요">${[0, 1, 2, 3, 4, 5, 6].map((i) => `<i style="--i:${i}"></i>`).join('')}</p>`;
+          <p class="tut-pips" role="img" aria-label="7번 고르면 팀 완성">${[0, 1, 2, 3, 4, 5, 6].map((i) => `<i style="--i:${i}"></i>`).join('')}</p>`;
       }
       case 'stadium':
         return `${art(stadiumArtSVG('night'), 'is-wide')}
@@ -168,7 +168,7 @@ function sceneHTML(step, app) {
           <ul class="tut-keys" aria-label="조작 키">
             <li>${keycap('←')}${keycap('↑')}${keycap('↓')}${keycap('→')}<span>또는 W A S D로 이동</span></li>
             <li>${keycap('Space', true)}<span>짧게 패스, 길게 슛, 공이 없으면 태클</span></li>
-            <li>${keycap('Shift', true)}<span>드리블로 수비수를 뚫기</span></li>
+            <li>${keycap('Shift', true)}<span>드리블로 수비수 돌파</span></li>
           </ul>`;
       case 'styles':
         return `<ul class="tut-styles" aria-label="플레이스타일 ${PLAYSTYLES.length}가지">${PLAYSTYLES.map((s) => `<li>${styleLogoSVG(s.id)}<span>${esc(s.name)}</span></li>`).join('')}</ul>`;
@@ -209,7 +209,7 @@ function stepHTML(i, app) {
     <ul class="tut-lines">${s.lines.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>
     <p class="tut-tip">${iconHTML('info', { size: 18 })}<span>${esc(s.tip)}</span></p>
     ${i === 0 ? `<div class="tut-try">
-      <p><b>직접 해 보며 배울 수 있어요</b><span>실제 화면에서 드래프트 한 번과 베스트 VII 경기를 차례로 안내해 드려요.</span></p>
+      <p><b>직접 해 보며 배우기</b><span>실제 화면에서 드래프트 1회와 베스트 VII 경기 안내</span></p>
       <button type="button" class="btn btn-primary" data-tut="coach" id="tut-coach">${iconHTML('play', { size: 20 })}<span>직접 해 보기</span></button>
     </div>` : ''}
     <div class="tut-nav">

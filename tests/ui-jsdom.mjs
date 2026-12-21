@@ -109,7 +109,7 @@ check('a fresh save boots into the new lobby with every button', async () => {
   noBad(t.$('#view').textContent, 'lobby');
   t.snap('lobby-fresh');
   // every destination
-  for (const [id, v] of [['lob-me', 'profile'], ['lob-mail', 'mail'], ['lob-rank', 'rank'], ['tile-friends', 'friends'], ['tile-album', 'album'], ['tile-shop', 'shop'], ['tile-bestxi', 'bestxi'], ['tile-trade', 'trade'], ['tile-records', 'records'], ['tile-missions', 'missions'], ['tile-stadium', 'stadium'], ['tile-special', 'stadium'], ['tile-tour', 'stadium'], ['lob-league', 'stadium'], ['lob-coins', 'shop'], ['lob-star', 'bestxi']]) {
+  for (const [id, v] of [['lob-me', 'profile'], ['lob-mail', 'mail'], ['lob-rank', 'rank'], ['tile-friends', 'friends'], ['tile-album', 'album'], ['tile-shop', 'shop'], ['tile-bestxi', 'bestxi'], ['tile-trade', 'trade'], ['tile-records', 'records'], ['tile-missions', 'missions'], ['tile-stadium', 'stadium'], ['tile-special', 'stadium'], ['tile-tour', 'stadium'], ['lob-league', 'stadium'], ['lob-coins', 'stadium'], ['lob-star', 'bestxi']]) {
     t.click('#' + id); await sleep(20);
     assert.equal(t.view(), v, `${id} -> ${v}`);
     assert.ok(!t.$('.view-error'), `${v} renders (${id})`);
@@ -411,6 +411,15 @@ check('강화 재료: cards go into the five green places and come out, each fil
   assert.match(dlg().querySelector('.mt-mat-head').textContent, /강화 재료0 \/ 5 · 게이지 \+0% \/ 20%/);
   assert.equal(rate(), 80);
   assert.equal(dlg().querySelectorAll('.mt-mat-slot.is-empty').length, 5);
+  // no list under the places: a press on a green place opens the window to put a card in
+  assert.equal(dlg().querySelector('#enh-mat-win'), null);
+  assert.equal(dlg().querySelectorAll('[data-act="mat-in"]').length, 0);
+  assert.equal(dlg().querySelector('#enh-mat-pick'), null);
+  t.click(dlg().querySelector('.mt-mat-slot.is-empty [data-act="mat-open"]')); await sleep(30);
+  assert.ok(dlg().querySelector('#enh-mat-win'), 'the window is up');
+  t.click(dlg().querySelector('[data-act="mat-close"]')); await sleep(30);
+  assert.equal(dlg().querySelector('#enh-mat-win'), null, '닫기 closes it');
+  t.click(dlg().querySelector('[data-act="mat-open"]')); await sleep(30);
   assert.match(dlg().querySelector('.mt-mat-note').textContent, new RegExp(`OVR ${now - 4} 이상인 카드만`));
   const offered = [...dlg().querySelectorAll('[data-act="mat-in"]')].map((b) => b.dataset.id);
   assert.ok(offered.length > 0 && !offered.includes(cardId), 'the card itself is not offered');
@@ -423,15 +432,21 @@ check('강화 재료: cards go into the five green places and come out, each fil
   t.click(dlg().querySelector(`[data-act="mat-in"][data-id="${matId}"]`)); await sleep(30);
   assert.match(dlg().querySelector('.mt-mat-head').textContent, new RegExp(`2 / 5 · 게이지 \\+${Math.min(20, 2 * pts(matId))}%`));
   assert.equal(rate(), Math.min(100, 80 + Math.min(20, 2 * pts(matId))));
-  assert.equal(dlg().querySelector('#enh-mat-pick').open, true, 'the list stays open while adding');
+  assert.ok(dlg().querySelector('#enh-mat-win'), 'the window stays up while adding');
+  assert.match(dlg().querySelector('.mt-mat-win-head').textContent, /2 \/ 5/);
+  t.click(dlg().querySelector('#enh-mat-win')); await sleep(30);
+  assert.equal(dlg().querySelector('#enh-mat-win'), null, 'a press beside the window closes it');
   t.click(dlg().querySelector('[data-act="mat-out"]')); await sleep(30);
   assert.match(dlg().querySelector('.mt-mat-head').textContent, /1 \/ 5/);
   assert.equal(rate(), Math.min(100, 80 + pts(matId)));
-  // five at most: the list goes away when the places are full; the gauge stops at 20 and the chance at 100 %
+  // five at most: the window closes when the places are full; the gauge stops at 20 and the chance at 100 %
+  t.click(dlg().querySelector('[data-act="mat-open"]')); await sleep(30);
   const chosen = [matId];
   for (let i = 0; i < 4; i++) { const b = [...dlg().querySelectorAll('[data-act="mat-in"]')].pop(); chosen.push(b.dataset.id); t.click(b); await sleep(20); }
   assert.match(dlg().querySelector('.mt-mat-head').textContent, /5 \/ 5/);
   assert.equal(dlg().querySelector('[data-act="mat-in"]'), null);
+  assert.equal(dlg().querySelector('#enh-mat-win'), null, 'full: the window is gone');
+  assert.equal(dlg().querySelector('[data-act="mat-open"]'), null, 'no empty place is left to press');
   assert.equal(rate(), Math.min(100, 80 + Math.min(20, chosen.reduce((a, id) => a + pts(id), 0))));
   noBad(dlg().textContent, '강화 재료');
   const before = t.stored();
@@ -994,7 +1009,7 @@ check('직접 해 보는 튜토리얼: the coach walks a whole draft and a 베�
   const step = () => (t.$('#coach') ? t.$('#coach').dataset.step : '');
   const at = async (id) => { assert.ok(await until(() => step() === id), `the coach reaches "${id}" (it is at "${step()}")`); noBad(t.$('#coach-card').textContent, `coach ${id}`); };
   await at('play');
-  assert.match(t.$('#coach-h').textContent, /플레이를 눌러요/);
+  assert.match(t.$('#coach-h').textContent, /플레이 누르기/);
   assert.match(t.$('#coach-n').textContent, /^1 \/ 24$/);
   assert.ok(t.$('#coach-tag') && t.$('#coach-dim'), 'the pointer and the dimmer are part of the layer');
   assert.equal(t.$('#coach-next').hidden, true, 'a step the game itself passes has no 다음');
@@ -1002,7 +1017,7 @@ check('직접 해 보는 튜토리얼: the coach walks a whole draft and a 베�
   // away from the step's screen the card says so and offers the way back
   t.click('#tile-album'); await sleep(80);
   assert.ok(await until(() => t.$('#coach').classList.contains('is-lost')));
-  assert.match(t.$('#coach-t').textContent, /로비에서 이어져요/);
+  assert.match(t.$('#coach-t').textContent, /로비에서 이어짐/);
   assert.equal(t.$('#coach-go').hidden, false);
   t.click('#coach-go'); await sleep(120);
   assert.equal(t.view(), 'lobby');
@@ -1031,7 +1046,7 @@ check('직접 해 보는 튜토리얼: the coach walks a whole draft and a 베�
   await at('result');
   assert.equal(t.$('#coach-next').hidden, false, 'a step that only shows something waits for 다음');
   t.click('#coach-next'); await at('penalty');
-  assert.match(t.$('#coach-t').textContent, /골이면 이번 드래프트 코인이 2배, 실패하면 절반/);
+  assert.match(t.$('#coach-t').textContent, /골이면 이번 드래프트 코인 2배, 실패하면 절반/);
   t.click('#coach-next'); await at('bestxi');
   t.click('#coach-next'); await at('tostadium');
   assert.ok(t.stored().bestXI, 'the first team is the 베스트 VII');
@@ -1089,7 +1104,7 @@ check('직접 해 보는 튜토리얼: the coach walks a whole draft and a 베�
   assert.match(t.$('#coach-next').textContent, /마치기/);
   t.click('#coach-next'); await sleep(60);
   assert.equal(t.$('#coach'), null, 'the coach is gone');
-  assert.match(t.$('#toasts').textContent, /튜토리얼을 마쳤어요/);
+  assert.match(t.$('#toasts').textContent, /튜토리얼 완료/);
   assert.equal(t.w.sessionStorage.getItem('lab-dreamteam.coach'), null);
   assert.deepEqual(t.errors, []);
   t.close();
@@ -1107,14 +1122,14 @@ check('직접 해 보는 튜토리얼: the coach walks a whole draft and a 베�
   t3.click(dl(t3).querySelector('#tut-coach')); await sleep(400);
   assert.equal(t3.$('#coach').dataset.step, 'spin', 'a draft that is already started: straight to the spin');
   assert.ok(t3.$('#coach').classList.contains('is-lost'), 'and from the lobby the card offers the way there');
-  assert.match(t3.$('#coach-t').textContent, /드래프트 화면에서 이어져요/);
+  assert.match(t3.$('#coach-t').textContent, /드래프트 화면에서 이어짐/);
   t3.click('#coach-go'); await sleep(500);
   assert.equal(t3.view(), 'draft');
   assert.ok(!t3.$('#coach').classList.contains('is-lost'));
   assert.match(t3.$('#coach-t').textContent, /스핀을 누르면/);
   t3.click('#coach-quit'); await sleep(40);
   assert.equal(t3.$('#coach'), null);
-  assert.match(t3.$('#toasts').textContent, /튜토리얼을 끝냈어요/);
+  assert.match(t3.$('#toasts').textContent, /튜토리얼 종료/);
   assert.deepEqual(t3.errors, []);
   t3.close();
 });
@@ -1141,7 +1156,7 @@ check('튜토리얼과 이름: a new player is asked for a name, then the hands-
   t.click('#lob-mail'); await sleep(80);
   t.click('.so-notice [data-act="tutorial"]'); await sleep(80);
   assert.ok(dl(t) && dl(t).classList.contains('tut-dlg'), 'the tutorial from the 공지');
-  assert.match(dl(t).querySelector('.tut-try').textContent, /직접 해 보며 배울 수 있어요/);
+  assert.match(dl(t).querySelector('.tut-try').textContent, /직접 해 보며 배우기/);
   const steps = [];
   for (let k = 0; k < 14 && dl(t) && dl(t).classList.contains('tut-dlg'); k++) {
     steps.push(dl(t).querySelector('.tut').dataset.step);
@@ -1203,7 +1218,7 @@ check('튜토리얼과 이름: a new player is asked for a name, then the hands-
   assert.equal(t2.stored().settings.tutorial, false);
   // the 우편함's 공지 opens the tutorial
   t2.click('#lob-mail'); await sleep(80);
-  assert.match(t2.$('#view').textContent, /튜토리얼이 생겼어요/);
+  assert.match(t2.$('#view').textContent, /튜토리얼 추가/);
   t2.click('.so-notice [data-act="tutorial"]'); await sleep(60);
   assert.ok(dl(t2) && dl(t2).classList.contains('tut-dlg'), 'the tutorial from the 공지');
   t2.click(dl(t2).querySelector('[data-tut="skip"]')); await sleep(60);
@@ -2011,13 +2026,13 @@ check('랩: the helper at the lower right opens a panel, answers a typed questio
   t.$('#lab-form').dispatchEvent(new t.w.Event('submit', { bubbles: true, cancelable: true })); await sleep(20);
   assert.equal(t.$('#lab-in').value, '');
   assert.match(t.$('#lab-log .lab-msg.is-me:last-of-type, #lab-log .lab-msg.is-me').textContent, /강화/);
-  assert.match(t.$('#lab-log').textContent, /별은 다섯 개까지/);
+  assert.match(t.$('#lab-log').textContent, /별 5개까지/);
   noBad(t.$('#lab-log').textContent, 'lab');
   // what is typed is shown as text
   t.$('#lab-in').value = '<b id="x1">편지환</b>';
   t.$('#lab-form').dispatchEvent(new t.w.Event('submit', { bubbles: true, cancelable: true })); await sleep(20);
   assert.equal(t.d.getElementById('x1'), null);
-  assert.match(t.$('#lab-log').textContent, /편지환: .*공격수예요/);
+  assert.match(t.$('#lab-log').textContent, /편지환: .*공격수 · 기본 카드 오버롤/);
   // a pressed question, then its button
   const chip = t.d.querySelector('#lab-log .lab-chip');   // the talk is drawn again with every line
   const chipText = chip.textContent;
@@ -2035,13 +2050,13 @@ check('랩: the helper at the lower right opens a panel, answers a typed questio
   t.click('#lab-fab'); await sleep(20);
   t.$('#lab-in').value = '오늘 급식 뭐야';
   t.$('#lab-form').dispatchEvent(new t.w.Event('submit', { bubbles: true, cancelable: true })); await sleep(20);
-  assert.match(t.$('#lab-log').textContent, /잘 모르겠어요/);
+  assert.match(t.$('#lab-log').textContent, /아직 모르는 내용/);
   t.$('#lab-in').dispatchEvent(new t.w.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); await sleep(20);
   assert.equal(t.$('#lab-panel').hidden, true);
   // the 공지 has 랩's button
   t.click('#btn-home'); await sleep(30);
   t.click('#lob-mail'); await sleep(60);
-  assert.match(t.$('.so-notice').textContent, /도우미 랩이 생겼어요/);
+  assert.match(t.$('.so-notice').textContent, /도우미 랩 추가/);
   t.click('.so-notice [data-act="lab"]'); await sleep(30);
   assert.equal(t.$('#lab-panel').hidden, false, 'the 공지 opens 랩');
   assert.deepEqual(t.errors, []);

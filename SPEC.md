@@ -2904,3 +2904,9 @@ MOM 티켓 1,500 in its DEC-0014 section).
   ranked by; a league without the mark takes, once, the league its 트로피 reach by the new lines if that is lower
   (promotion protection ends, the peak stays, nobody is moved up). An account's league on the 순위표 follows when
   that account next opens the game.
+- 2026-12-21 상점 가격 10배 (the user's "그냥 상점의 모든 상품 가격 *10", "살떄마다 아니고 한번 갱신하는거야", "20% 오르는거 그냥 하지마"): 상점의 모든 가격이 한 번 10배가 됐다 (`logic.SHOP_SCALE`): 리롤 티켓 1,500, 5장 6,000, 행운 부적 4,500, MOM 티켓 15,000, 카드 팩 3,000 ~ 120,000, 오늘의 스카우트 카드도 10배. 살 때마다 20% 오르는 규칙은 만들었다가 같은 날 뺐다. 거래소의 카드 가치와 강화 비용은 그대로다.
+- 2026-12-21 문구 (the user's "나머지도 바꾸기"): 튜토리얼 (tutorial.js, coach.js), 랩의 답 (lab.js), 공지 (notices.js)도 짧은 말투로 바꿨다. 랩의 강화 답과 튜토리얼의 강화 장면은 강화 재료를 말한다.
+- 2026-12-21 강화 재료 넣는 창 (the user's "그냥 초록색 누르면 넣는 창 뜨게"): 재료 목록은 칸 아래에 늘 있지 않고, 빈 초록 칸을 누르면 뜨는 창 (`#enh-mat-win`)에 있다. 넣는 동안 떠 있고, 다섯 칸이 차거나 닫기, 창 밖을 누르면 닫힌다.
+- 2026-12-21 로비의 코인 옆 + (the user's "+누르면 상점 말고 경기장 메뉴 가게"): 상점이 아니라 경기장 (경기장 탭, 베스트 VII)으로 간다.
+- 2026-12-21 다른 계정의 리그 표시 (the user's "이건 언제 패치되"): 프로필을 읽을 때 리그는 트로피가 닿는 리그를 넘지 않는다 (`profile.leagueByTrophies`). 리그 구간이 10배가 되기 전에 쓰인 프로필도 그 계정이 다시 접속하기 전에 바로 맞게 보인다.
+- 2026-12-21 다른 창에 있는 상대에게 대전 신청 (the user's "나간게 아니라 다른 창에 있기만 해도 그 플레이어에게 대전 신청 안되는 문제"): 탭이 가려져 있어도 신청 창이 뜨고, 2초마다 소리가 나며 탭 제목이 신청자 이름으로 바뀐다 (`live.js ring`). 신청 창은 40초, 신청한 쪽은 45초 기다린다. 게임이 열려 있는 동안은 가려진 탭도 프로필 시간을 계속 써서 접속 중으로 남는다.

@@ -36,7 +36,8 @@ export const ICE_SERVERS = Object.freeze([
 ]);
 /** 12000 until 2026-12-21; the description now carries a sound line too (the voice of the two players). */
 export const SDP_MAX = 16000;
-export const CALL_WAIT_MS = 25000;   // how long an invitation waits for its answer
+// 45 s since 2026-12-21 (25 s before): the invited player may be at another window and has to come back to answer
+export const CALL_WAIT_MS = 45000;   // how long an invitation waits for its answer
 export const LINK_WAIT_MS = 20000;   // how long the channel may take to open
 export const LOST_MS = 8000;         // silence after which the other side counts as gone
 const MSG_MAX = 20000;

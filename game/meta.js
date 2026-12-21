@@ -783,7 +783,11 @@ function cardDetailHTML(app, id, o = {}) {
  * what the player holds) and its success chance, "강화하기 ★n → ★n+1" (disabled with the reason when it
  * cannot be done), "최대 강화" at ENH_MAX, and what a failure costs. Numbers from logic.enhanceInfo.
  */
-/** 강화 재료 of the 선수 강화 panel: the five places, the cards in them (a press takes one out), and the list to add from. */
+/**
+ * 강화 재료 of the 선수 강화 panel: the five places and the cards in them (a press takes one out). A press on an
+ * empty green place opens the window to put a card in (#enh-mat-win; the user's "초록색 누르면 넣는 창 뜨게",
+ * 2026-12-21): it stays up while cards go in and closes when the places are full, at 닫기 or at a press beside it.
+ */
 function enhMatsHTML(app, c, mats, open) {
   const db = app.db;
   const max = num(logic.ENH_MAT_MAX, 5);
@@ -797,19 +801,24 @@ function enhMatsHTML(app, c, mats, open) {
   try { list = logic.enhMaterialList(app.save, c.id, mats) || []; } catch (err) { console.error(err); list = []; }
   const inHTML = Array.from({ length: max }, (_, i) => {
     const m = db.byId[mats[i]];
-    if (!m) return '<li class="mt-mat-slot is-empty" aria-hidden="true"><i>+</i></li>';
+    if (!m) return '<li class="mt-mat-slot is-empty"><button type="button" data-act="mat-open" aria-label="강화 재료 넣기"><i aria-hidden="true">+</i></button></li>';
     return `<li class="mt-mat-slot"><button type="button" data-act="mat-out" data-i="${i}" aria-label="${esc(`${m.name} ${m.label} 빼기`)}"><b>${esc(m.name)}</b><span>OVR ${m.ovr} · <em>+${ptsOf(m)}%</em></span><i aria-hidden="true">×</i></button></li>`;
   }).join('');
   const full = mats.length >= max;
   let min = 0;
   try { min = num(logic.enhMatMinOvr(app.save, c.id)); } catch (err) { min = 0; }
-  const pick = full ? '' : !list.length
+  const listHTML = !list.length
     ? `<p class="mt-mat-none">${mats.length ? '더 넣을 카드 없음' : `OVR ${min} 이상인 남는 카드 없음`}</p>`
-    : `<details class="mt-mat-pick" id="enh-mat-pick"${open ? ' open' : ''}><summary>재료 넣기</summary>
-        <ul class="mt-mat-list">${list.map((x) => {
-    const m = db.byId[x.id];
-    return m ? `<li><button type="button" data-act="mat-in" data-id="${esc(m.id)}"><span class="mt-mat-t is-${esc(m.tier)}" aria-hidden="true"></span><b>${esc(m.name)}</b><span>${esc(m.label)} · OVR ${m.ovr}</span><strong class="mt-mat-pts">+${num(x.points)}%</strong><em>남는 사본 ${fmt(x.left)}장</em></button></li>` : '';
-  }).join('')}</ul></details>`;
+    : `<ul class="mt-mat-list">${list.map((x) => {
+      const m = db.byId[x.id];
+      return m ? `<li><button type="button" data-act="mat-in" data-id="${esc(m.id)}"><span class="mt-mat-t is-${esc(m.tier)}" aria-hidden="true"></span><b>${esc(m.name)}</b><span>${esc(m.label)} · OVR ${m.ovr}</span><strong class="mt-mat-pts">+${num(x.points)}%</strong><em>남는 사본 ${fmt(x.left)}장</em></button></li>` : '';
+    }).join('')}</ul>`;
+  const pick = !open || full ? '' : `<div class="mt-mat-win" id="enh-mat-win" role="dialog" aria-modal="true" aria-label="강화 재료 넣기">
+        <div class="mt-mat-win-box">
+          <p class="mt-mat-win-head"><b>강화 재료 넣기</b><span>${mats.length} / ${max} · <b class="mt-mat-fill">+${filled}%</b> / ${cap}%</span><button type="button" class="btn btn-ghost btn-sm" data-act="mat-close" id="enh-mat-close">닫기</button></p>
+          ${listHTML}
+        </div>
+      </div>`;
   return `<div class="mt-mat" id="enh-mat">
       <p class="mt-mat-head"><b>강화 재료</b><span>${mats.length} / ${max} · 게이지 <b class="mt-mat-fill">+${filled}%</b> / ${cap}%</span></p>
       <span class="mt-meter mt-mat-meter" role="img" aria-label="${esc(`재료 게이지 ${filled}%, 최대 ${cap}%`)}"><i style="width:${clamp(Math.round((filled / Math.max(1, cap)) * 100), 0, 100)}%"></i></span>
@@ -1098,6 +1107,11 @@ function openCardModal(app, cardId) {
     if (next) { try { next.focus({ preventScroll: true }); } catch (err) { /* ignore */ } }
   };
   draw();
+  // the window's first card (or its 닫기) takes the focus, without the page jumping
+  const matFocus = () => {
+    const el = node.querySelector('#enh-mat-win [data-act="mat-in"]') || node.querySelector('#enh-mat-close');
+    if (el) { try { el.focus({ preventScroll: true }); } catch (err) { /* no focus, no harm */ } }
+  };
   node.onclick = (e) => {
     const go = e.target.closest('[data-act="enhance"]');
     if (go) {
@@ -1106,9 +1120,19 @@ function openCardModal(app, cardId) {
     }
     const matIn = e.target.closest('[data-act="mat-in"]');
     if (matIn) {
-      if (db.byId[matIn.dataset.id] && mats.length < num(logic.ENH_MAT_MAX, 5)) { mats.push(matIn.dataset.id); matOpen = true; sfx(app, 'place'); draw(); }
+      if (db.byId[matIn.dataset.id] && mats.length < num(logic.ENH_MAT_MAX, 5)) {
+        mats.push(matIn.dataset.id);
+        matOpen = mats.length < num(logic.ENH_MAT_MAX, 5); // the window stays up until the places are full
+        sfx(app, 'place');
+        draw();
+        matFocus();
+      }
       return;
     }
+    // a green place: the window to put a card in
+    if (e.target.closest('[data-act="mat-open"]')) { matOpen = true; sfx(app, 'click'); draw(); matFocus(); return; }
+    // 닫기, or a press beside the window
+    if (e.target.closest('[data-act="mat-close"]') || (e.target.id === 'enh-mat-win')) { matOpen = false; sfx(app, 'click'); draw(); return; }
     const matOut = e.target.closest('[data-act="mat-out"]');
     if (matOut) {
       const i = whole(matOut.dataset.i);
@@ -1161,7 +1185,8 @@ const INV_NAME = { reroll: '리롤 티켓', charm: '행운 부적', mom: 'MOM �
 
 function itemHTML(app, it) {
   const save = app.save;
-  const afford = num(save.coins) >= it.price;
+  const price = it.price;
+  const afford = num(save.coins) >= price;
   const invKey = INV_OF(it.id);
   const have = invKey ? `<span class="mt-item-own">보유 <b>${fmt(num(save.inv?.[invKey]))}</b></span>` : '';
   // MOM 티켓: its own odds (the odds dialog in its MOM mode; pillar P3, no hidden odds - DEC-0014)
@@ -1175,8 +1200,8 @@ function itemHTML(app, it) {
       <p class="mt-item-desc">${esc(it.desc)}</p>
       ${have || odds ? `<p class="mt-item-more">${have}${odds}</p>` : ''}
     </div>
-    <button type="button" class="btn ${afford ? 'btn-primary' : 'btn-ghost'} mt-buy" data-buy="${esc(it.id)}"${afford ? '' : ' disabled'} aria-label="${esc(it.name)} ${fmt(it.price)} 코인${afford ? '에 사기' : ' · 코인 부족'}">
-      <span class="mt-buy-p">${coin(it.price)}</span>${afford ? '' : '<span class="mt-buy-lack">코인 부족</span>'}
+    <button type="button" class="btn ${afford ? 'btn-primary' : 'btn-ghost'} mt-buy" data-buy="${esc(it.id)}"${afford ? '' : ' disabled'} aria-label="${esc(it.name)} ${fmt(price)} 코인${afford ? '에 사기' : ' · 코인 부족'}">
+      <span class="mt-buy-p">${coin(price)}</span>${afford ? '' : '<span class="mt-buy-lack">코인 부족</span>'}
     </button>
   </li>`;
 }

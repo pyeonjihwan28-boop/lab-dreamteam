@@ -110,7 +110,7 @@ function parts(app, x) {
     const n = Math.max(0, Math.floor(Number(inv[key]) || 0));
     return `<span class="lob-chip${n ? '' : ' is-zero'}"><span class="lob-ic" aria-hidden="true">${ic(icon, 22)}</span><span class="lob-chip-tx"><small>${esc(name)}</small><b class="num">${esc(fmt(n))}<span class="sr-only">장</span></b></span></span>`;
   }).join('') + '<span class="sr-only">상점 열기</span>';
-  out['lob-coins'] = `${coinHTML(Math.max(0, Number(save.coins) || 0))}<span class="lob-plus" aria-hidden="true">${ic('plus', 18)}</span><span class="sr-only">상점 열기</span>`;
+  out['lob-coins'] = `${coinHTML(Math.max(0, Number(save.coins) || 0))}<span class="lob-plus" aria-hidden="true">${ic('plus', 18)}</span><span class="sr-only">경기장 열기</span>`;
 
   // left column
   out['tile-album'] = picInner(pic('album'), '도감', `<b class="num">${esc(owned)}</b> / ${esc(db.total)}`, badge(fresh, `새 카드 ${fresh}장`));
@@ -327,12 +327,13 @@ export function onLobbyClick(e, app, x) {
   switch (b.id) {
     case 'btn-start': app.sfx('click'); x.start(); break;
     // from the lobby the 베스트 VII is the team chosen first (the stadium falls back to a drafted team when there is none)
-    case 'lob-league': case 'lob-track': case 'tile-stadium': go('stadium', { tab: 'stadium', at: G.BESTXI_AT }); break;
+    // the "+" beside the coins leads to where coins are won (the user's "+누르면 상점 말고 경기장 메뉴 가게", 2026-12-21)
+    case 'lob-league': case 'lob-track': case 'tile-stadium': case 'lob-coins': go('stadium', { tab: 'stadium', at: G.BESTXI_AT }); break;
     case 'lob-set': app.sfx('click'); app.openModal('settings'); break;
     case 'tile-special': go('stadium', { tab: 'special' }); break;
     case 'tile-tour': go('stadium', { tab: 'cup' }); break;
     case 'tile-online': go('stadium', { tab: 'online' }); break;
-    case 'lob-coins': case 'lob-scout': case 'lob-inv': case 'tile-shop': go('shop'); break;
+    case 'lob-scout': case 'lob-inv': case 'tile-shop': go('shop'); break;
     case 'lob-star': case 'tile-bestxi': go('bestxi'); break;
     case 'tile-album': go('album'); break;
     case 'tile-trade': go('trade'); break;
