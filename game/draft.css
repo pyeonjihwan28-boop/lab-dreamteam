@@ -888,7 +888,7 @@
 
 /* result panel */
 .dr-res { gap: 16px; }
-/* 베스트 XI 갱신 (pillar P4): a compact green band on top of the panel, "베스트 XI 보기" on its right.
+/* 베스트 VII 갱신 (pillar P4): a compact green band on top of the panel, "베스트 VII 보기" on its right.
    It slides in once after the rating count-up (transform / opacity; static under reduced motion). */
 .dr-bx {
   display: grid;

@@ -103,8 +103,8 @@ async function incoming(app, inv) {
   if (hidden || app.viewId === 'live' || !mine.ok) { inv.decline('busy'); return; }
   const name = inv.name || '플레이어';
   const text = friendly
-    ? `친구와 두 사람이 선수를 직접 조작하는 실시간 경기예요. 내 베스트 XI(경기력 ${fmt(mine.team.power)})로 뛰어요. 상대 경기력 ${fmt(inv.pw)}. 친선 경기라서 코인과 트로피는 걸지 않아요.`
-    : `두 사람이 선수를 직접 조작하는 실시간 경기예요. 내 베스트 XI(경기력 ${fmt(mine.team.power)})로 뛰어요. 상대 경기력 ${fmt(inv.pw)}. 이기면 코인 ${fmt(mine.offer.coins)}과 트로피 ${fmt(mine.offer.trophies)}, 지면 트로피 ${fmt(mine.offer.lose)}을 잃어요. 경기 중에 나가면 패배예요.`;
+    ? `친구와 두 사람이 선수를 직접 조작하는 실시간 경기예요. 내 베스트 VII(경기력 ${fmt(mine.team.power)})로 뛰어요. 상대 경기력 ${fmt(inv.pw)}. 친선 경기라서 코인과 트로피는 걸지 않아요.`
+    : `두 사람이 선수를 직접 조작하는 실시간 경기예요. 내 베스트 VII(경기력 ${fmt(mine.team.power)})로 뛰어요. 상대 경기력 ${fmt(inv.pw)}. 이기면 코인 ${fmt(mine.offer.coins)}과 트로피 ${fmt(mine.offer.trophies)}, 지면 트로피 ${fmt(mine.offer.lose)}을 잃어요. 경기 중에 나가면 패배예요.`;
   const dlg = app.dialog({
     title: friendly ? `${name} 님의 친선 경기 신청` : `${name} 님의 온라인 대전 신청`,
     body: `<p class="dlg-text">${esc(text)}</p>`,
@@ -458,7 +458,7 @@ class LiveScreen {
           <button type="button" class="lv-btn is-b" id="lv-b">슛<small>태클</small></button>
         </div>
       </div>
-      <p class="lv-help" id="lv-help">이동 <b>방향키</b> 또는 <b>W A S D</b> · <b>스페이스</b> 짧게 누르면 패스, 길게 누르면 슛, 공이 없을 때는 태클. 오래 누를수록 선수 아래의 슛 게이지가 차서 더 세게 차요. 앞에 있는 동료 쪽으로 방향을 누른 채 패스하면 스루 패스. 공을 가지고 <b>Shift</b>(또는 <b>C</b>)를 누르면 드리블로 수비수를 뚫고 나가요. 플레이스타일이 있는 선수는 이름 옆에 로고가 보이고, 발동되면 그 선수 옆에 로고가 떠요. 공을 가진 선수, 공에 가장 가까운 선수를 내가 움직여요${this.practice ? '. 연습이라 보상과 기록은 없어요' : this.friendly ? '. 친선 경기라서 코인과 트로피는 그대로예요' : half ? '. 베스트 XI라서 보상과 트로피가 절반이에요' : ''}.</p>
+      <p class="lv-help" id="lv-help">이동 <b>방향키</b> 또는 <b>W A S D</b> · <b>스페이스</b> 짧게 누르면 패스, 길게 누르면 슛, 공이 없을 때는 태클. 오래 누를수록 선수 아래의 슛 게이지가 차서 더 세게 차요. 앞에 있는 동료 쪽으로 방향을 누른 채 패스하면 스루 패스. 공을 가지고 <b>Shift</b>(또는 <b>C</b>)를 누르면 드리블로 수비수를 뚫고 나가요. 플레이스타일이 있는 선수는 이름 옆에 로고가 보이고, 발동되면 그 선수 옆에 로고가 떠요. 공을 가진 선수, 공에 가장 가까운 선수를 내가 움직여요${this.practice ? '. 연습이라 보상과 기록은 없어요' : this.friendly ? '. 친선 경기라서 코인과 트로피는 그대로예요' : half ? '. 베스트 VII라서 보상과 트로피가 절반이에요' : ''}.</p>
     </div>`;
     const svg = this.$('.lv-actors');
     this.nodes = Array.from(svg.querySelectorAll('.lv-p'));

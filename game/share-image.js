@@ -22,7 +22,7 @@ const db = () => cardDB || (cardDB = buildDB());
 const two = (n) => String(n).padStart(2, '0');
 
 /**
- * What the picture shows, or null without a 베스트 XI:
+ * What the picture shows, or null without a 베스트 VII:
  * { rating, avg, chem, chemBonus, formation, title, date, stamp, edges: [[a, b]],
  *   slots: [{ x, y, name, pos, ovr, level, tier, lab, mark, labColor, mom }] } (x, y in % of the pitch).
  */
@@ -197,7 +197,7 @@ export function drawBestXI(ctx, m) {
   ctx.fillText('연구실 드림팀', 60, 124);
   ctx.fillStyle = WHITE;
   ctx.font = `900 88px ${F_KO}`;
-  ctx.fillText('베스트 XI', 56, 214);
+  ctx.fillText('베스트 VII', 56, 214);
   ctx.textAlign = 'right';
   ctx.fillStyle = WHITE;
   ctx.font = `900 170px ${F_NUM}`;
@@ -292,7 +292,7 @@ export function saveBestXIImage(app, o = {}) {
   const win = o.win || (typeof window !== 'undefined' ? window : null);
   const doc = o.doc || (typeof document !== 'undefined' ? document : null);
   const model = bestXIPicture(app.save, typeof app.now === 'function' ? app.now() : Date.now());
-  if (!model) { app.toast('아직 베스트 XI가 없어요', { kind: 'bad' }); return 'none'; }
+  if (!model) { app.toast('아직 베스트 VII가 없어요', { kind: 'bad' }); return 'none'; }
   let url = '';
   try {
     const canvas = doc.createElement('canvas');
@@ -311,9 +311,9 @@ export function saveBestXIImage(app, o = {}) {
   const filename = `lab-dreamteam-best-xi-${model.stamp}.png`;
   const show = () => {
     app.dialog({
-      title: '베스트 XI 이미지',
-      en: 'BEST XI',
-      body: `<img class="bx-shot" src="${url}" alt="베스트 XI 평점 ${model.rating}" width="${SHOT_W}" height="${SHOT_H}"><p class="dlg-text">그림을 길게 누르거나 마우스 오른쪽 버튼으로 눌러 저장해 주세요.</p>`,
+      title: '베스트 VII 이미지',
+      en: 'BEST VII',
+      body: `<img class="bx-shot" src="${url}" alt="베스트 VII 평점 ${model.rating}" width="${SHOT_W}" height="${SHOT_H}"><p class="dlg-text">그림을 길게 누르거나 마우스 오른쪽 버튼으로 눌러 저장해 주세요.</p>`,
       actions: [{ label: '닫기', kind: 'primary', value: 'ok' }],
     });
   };

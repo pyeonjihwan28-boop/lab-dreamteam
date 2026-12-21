@@ -55,7 +55,7 @@ function dtEmblem(size) {
     + ' font-size="15" fill="#121212" textLength="25" lengthAdjust="spacingAndGlyphs">드림</text></svg>';
 }
 
-/** Dark badge with "상대": another account's 베스트 XI has no lab emblem either. */
+/** Dark badge with "상대": another account's 베스트 VII has no lab emblem either. */
 function rivalEmblem(size) {
   return `<svg class="st-dt st-rival" xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 40 40" aria-hidden="true" focusable="false">`
     + '<circle cx="20" cy="20" r="18" fill="#121212" stroke="#ffffff" stroke-width="2.5"/>'
@@ -83,7 +83,7 @@ function leagueHTML(info) {
   </section>`;
 }
 
-/** teams = league.entryTeams: the drafted teams that have not played yet, then the 베스트 XI (half rewards). */
+/** teams = league.entryTeams: the drafted teams that have not played yet, then the 베스트 VII (half rewards). */
 function teamHTML(teams, at, run) {
   if (!teams.length) {
     return `<section class="st-team is-empty" aria-label="출전할 팀">
@@ -112,7 +112,7 @@ function teamHTML(teams, at, run) {
   </section>`;
 }
 
-/** The prize of a stadium / special as the chosen team gets it (half = the 베스트 XI plays). */
+/** The prize of a stadium / special as the chosen team gets it (half = the 베스트 VII plays). */
 function prizeLine(def, half = false) {
   const coins = half ? G.halfPrize(def.coins) : def.coins;
   const trophies = half ? G.halfPrize(def.trophies) : def.trophies;
@@ -239,7 +239,7 @@ function runHTML(run, byId) {
     <div class="sec-head"><h2>${esc(run.def.name)}</h2><span class="en" aria-hidden="true">IN PROGRESS</span></div>
     <ol class="st-run-steps">${steps}</ol>
     ${offersHTML(run.offers, run.won, byId)}
-    <p class="st-hint">${run.bx ? '베스트 XI로 참가해서 입장료와 보상, 트로피가 절반이에요. ' : ''}같은 팀(경기력 <b class="num">${esc(run.power)}</b>)으로 끝까지 가요. 지면 여기서 끝나지만 받은 보상과 트로피는 그대로예요.</p>
+    <p class="st-hint">${run.bx ? '베스트 VII로 참가해서 입장료와 보상, 트로피가 절반이에요. ' : ''}같은 팀(경기력 <b class="num">${esc(run.power)}</b>)으로 끝까지 가요. 지면 여기서 끝나지만 받은 보상과 트로피는 그대로예요.</p>
     <button type="button" id="st-cup-next" class="btn btn-primary btn-lg btn-block" data-act="round">${ic('play', 20)}<span>${esc(run.roundName)} 경기 시작</span></button>
   </section>`;
 }
@@ -256,7 +256,7 @@ function onPrizesHTML(prizes, won = -1) {
 /** How many accounts the 대전's 상대 고르기 lists at most (the nearest by 경기력). */
 const RIVALS_SHOWN = 12;
 
-/** 온라인 대전: one match against another account's 베스트 XI. offer = G.duelOffer(half); `loading` = a rival is being looked for. */
+/** 온라인 대전: one match against another account's 베스트 VII. offer = G.duelOffer(half); `loading` = a rival is being looked for. */
 function duelHTML(offer, hasTeam, half, loading, canPractice) {
   let go;
   if (loading) go = '<button type="button" id="st-duel-go" class="btn btn-primary st-go" disabled><span>상대를 찾는 중</span></button>';
@@ -264,7 +264,7 @@ function duelHTML(offer, hasTeam, half, loading, canPractice) {
   else go = `<button type="button" id="st-duel-go" class="btn btn-primary st-go" data-act="duel">${ic('play', 18)}<span>상대 찾기</span></button>`;
   return `<article class="st-cup st-on st-duel" aria-label="온라인 대전">
     <header class="st-cup-head"><span aria-hidden="true">${ic('ball', 30)}</span><h3>온라인 대전</h3><span class="st-cup-fee">입장료 없음</span></header>
-    <p class="st-card-lg">지금 접속 중인 플레이어 가운데 내 경기력과 비슷한 상대와 한 경기 · 두 사람이 선수를 직접 조작하는 실시간 경기${half ? ' · 베스트 XI라서 보상과 트로피가 절반' : ''}</p>
+    <p class="st-card-lg">지금 접속 중인 플레이어 가운데 내 경기력과 비슷한 상대와 한 경기 · 두 사람이 선수를 직접 조작하는 실시간 경기${half ? ' · 베스트 VII라서 보상과 트로피가 절반' : ''}</p>
     <dl class="st-kv">
       <div><dt>승리</dt><dd>${coinHTML(offer.coins)}<i class="st-plus" aria-hidden="true">+</i>${trophyHTML(offer.trophies)}</dd></div>
       <div><dt>무승부</dt><dd>그대로</dd></div>
@@ -285,7 +285,7 @@ function onlineIntroHTML(offer, hasTeam, half, loading) {
   else go = `<button type="button" id="st-on-go" class="btn btn-primary st-go" data-act="online"><span>참가</span><i aria-hidden="true">·</i>${coinHTML(offer.fee)}</button>`;
   return `<article class="st-cup st-on" aria-label="온라인 토너먼트">
     <header class="st-cup-head"><span aria-hidden="true">${ic('bracket', 30)}</span><h3>온라인 토너먼트</h3><span class="st-cup-fee">입장료 ${coinHTML(offer.fee)}</span></header>
-    <p class="st-card-lg">다른 플레이어 7명의 베스트 XI와 8강 → 4강 → 결승</p>
+    <p class="st-card-lg">다른 플레이어 7명의 베스트 VII와 8강 → 4강 → 결승</p>
     ${onPrizesHTML(offer.prizes)}
     ${go}
   </article>`;
@@ -320,7 +320,7 @@ function onlineRunHTML(run) {
     <ol class="st-run-steps">${steps}</ol>
     ${bracketHTML(run)}
     ${onPrizesHTML(run.prizes, run.won)}
-    <p class="st-hint">${run.bx ? '베스트 XI로 참가해서 입장료와 보상이 절반이에요. ' : ''}플레이어 <b class="num">${esc(players)}</b>명${players < run.seats.length ? `, 연구실 팀 <b class="num">${esc(run.seats.length - players)}</b>팀` : ''}과 겨뤄요. 같은 팀(경기력 <b class="num">${esc(run.power)}</b>)으로 끝까지 가요. 다음 상대는 <b>${esc(run.next.name)}</b>(경기력 <b class="num">${esc(run.next.power)}</b>)이에요.</p>
+    <p class="st-hint">${run.bx ? '베스트 VII로 참가해서 입장료와 보상이 절반이에요. ' : ''}플레이어 <b class="num">${esc(players)}</b>명${players < run.seats.length ? `, 연구실 팀 <b class="num">${esc(run.seats.length - players)}</b>팀` : ''}과 겨뤄요. 같은 팀(경기력 <b class="num">${esc(run.power)}</b>)으로 끝까지 가요. 다음 상대는 <b>${esc(run.next.name)}</b>(경기력 <b class="num">${esc(run.next.power)}</b>)이에요.</p>
     <button type="button" id="st-on-next" class="btn btn-primary btn-lg btn-block" data-act="oround">${ic('play', 20)}<span>${esc(run.roundName)} 경기 시작</span></button>
   </section>`;
 }
@@ -332,7 +332,7 @@ function friendlyHTML(save, fr, hasTeam, only = '') {
   const all = L.friendList(save);
   const friends = only && all.some((f) => f.id === only) ? all.filter((f) => f.id === only) : all;
   if (!friends.length) {
-    return `<div class="st-fr-empty"><p><b>아직 친구가 없어요</b><span>친구를 추가하면 친구의 베스트 XI와 친선 경기를 할 수 있어요.</span></p>
+    return `<div class="st-fr-empty"><p><b>아직 친구가 없어요</b><span>친구를 추가하면 친구의 베스트 VII와 친선 경기를 할 수 있어요.</span></p>
       <button type="button" id="st-fr-add" class="btn btn-primary" data-act="friends">${ic('plus', 18)}<span>친구 추가하러 가기</span></button></div>`;
   }
   const rows = friends.map((f) => {
@@ -343,8 +343,8 @@ function friendlyHTML(save, fr, hasTeam, only = '') {
     if (p) {
       const lg = LEAGUES[Math.max(1, Math.min(LEAGUES.length, p.lv)) - 1];
       const x = p.xi ? G.xiTeam(p.xi) : null;
-      line = `<span>${esc(lg.name)}</span><span>트로피 <b class="num">${esc(fmt(p.trophies))}</b></span>${x ? `<span>베스트 XI 평점 <b class="num">${esc(p.xi.rating)}</b></span><span>경기력 <b class="num">${esc(x.power)}</b></span>` : ''}`;
-      if (!x) go = '<span class="st-fr-why">베스트 XI가 아직 없어요</span>';
+      line = `<span>${esc(lg.name)}</span><span>트로피 <b class="num">${esc(fmt(p.trophies))}</b></span>${x ? `<span>베스트 VII 평점 <b class="num">${esc(p.xi.rating)}</b></span><span>경기력 <b class="num">${esc(x.power)}</b></span>` : ''}`;
+      if (!x) go = '<span class="st-fr-why">베스트 VII가 아직 없어요</span>';
       else if (!hasTeam) go = `<button type="button" class="btn btn-primary btn-sm" disabled aria-describedby="st-team-note"><span>친선 경기</span></button>`;
       else go = `<button type="button" class="btn btn-primary btn-sm" data-act="friendly" data-id="${esc(f.id)}">${ic('play', 16)}<span>친선 경기</span></button>`;
     } else {
@@ -354,7 +354,7 @@ function friendlyHTML(save, fr, hasTeam, only = '') {
     return `<li class="st-fr-row" data-id="${esc(f.id)}"><div class="st-fr-tx"><b>${esc(name)}</b><p class="st-fr-line">${line}</p></div>${go}</li>`;
   }).join('');
   return `<ul class="st-fr-list" id="st-fr-list" aria-label="친구">${rows}</ul>
-    <div class="st-fr-foot"><p class="st-hint">친선 경기는 코인도 트로피도 걸지 않고, 고른 팀의 출전으로도 치지 않아요. 친구가 접속 중이면 두 사람이 직접 조작하는 1대1 경기를 바로 신청하고, 접속해 있지 않으면 친구의 베스트 XI와 자동으로 겨뤄요.</p>
+    <div class="st-fr-foot"><p class="st-hint">친선 경기는 코인도 트로피도 걸지 않고, 고른 팀의 출전으로도 치지 않아요. 친구가 접속 중이면 두 사람이 직접 조작하는 1대1 경기를 바로 신청하고, 접속해 있지 않으면 친구의 베스트 VII와 자동으로 겨뤄요.</p>
     <button type="button" id="st-fr-reload" class="btn btn-ghost btn-sm" data-act="fr-reload"${fr.state === 'loading' ? ' disabled' : ''}>${ic('reroll', 16)}<span>새로 고침</span></button></div>`;
 }
 
@@ -511,13 +511,13 @@ class Screen {
     const hasTeam = !!cur;
     const byId = app.db ? app.db.byId : null;
     const half = !!cur && !!cur.bestxi;
-    const halfHint = half ? ' 베스트 XI로 나가면 입장료도 상금도 트로피도 절반이에요.' : '';
+    const halfHint = half ? ' 베스트 VII로 나가면 입장료도 상금도 트로피도 절반이에요.' : '';
     const onRun = G.onlineRun(save);
     let body;
     if (this.tab === 'online') {
       body = `<div class="st-cups st-online">${duelHTML(G.duelOffer(half), hasTeam, half, this.duelLoading, G.practiceTeam(save, this.team().cur ? this.team().cur.at : G.BESTXI_AT).ok)}${onRun ? '' : onlineIntroHTML(G.onlineOffer(save, half), hasTeam, half, this.onLoading)}</div>
         ${onRun ? onlineRunHTML(onRun) : ''}
-        <p class="st-hint">온라인 대전과 온라인 토너먼트의 상대는 다른 플레이어가 만든 베스트 XI예요. 상대가 접속해 있지 않아도 되고, 경기는 내 화면에서 진행돼요. 온라인 토너먼트는 참가할 때 대진표를 만들고, 플레이어가 모자란 자리는 연구실 팀이 채워요. 이길 때마다 코인과 트로피를 받고, 지면 거기서 끝나요. 비기면 승부차기로 가요.</p>`;
+        <p class="st-hint">온라인 대전과 온라인 토너먼트의 상대는 다른 플레이어가 만든 베스트 VII예요. 상대가 접속해 있지 않아도 되고, 경기는 내 화면에서 진행돼요. 온라인 토너먼트는 참가할 때 대진표를 만들고, 플레이어가 모자란 자리는 연구실 팀이 채워요. 이길 때마다 코인과 트로피를 받고, 지면 거기서 끝나요. 비기면 승부차기로 가요.</p>`;
     } else if (this.tab === 'friendly') {
       if (this.fr.state === 'idle') this.loadFriends(false);
       body = `<div class="sec-head"><h2>친선 경기</h2><span class="en" aria-hidden="true">FRIENDLY</span></div>${friendlyHTML(save, this.fr, hasTeam, this.only)}`;
@@ -526,7 +526,7 @@ class Screen {
     } else if (this.tab === 'cup') {
       const cups = G.cupList(save, app.now(), half);
       body = `${run ? runHTML(run, byId) : ''}<div class="st-cups">${cups.map((c) => cupCardHTML(c, hasTeam, !!run, byId, cur ? cur.power : null)).join('')}</div>
-        <p class="st-hint">토너먼트는 코인 상금 대신 보상과 트로피를 줘요. 라운드를 이길 때마다 그 줄의 보상을 받고, 트로피가 그 수만큼 올라가요. 비기면 승부차기로 가요.${half ? ' 베스트 XI로 참가하면 보상 개수와 트로피가 절반이에요.' : ''}</p>`;
+        <p class="st-hint">토너먼트는 코인 상금 대신 보상과 트로피를 줘요. 라운드를 이길 때마다 그 줄의 보상을 받고, 트로피가 그 수만큼 올라가요. 비기면 승부차기로 가요.${half ? ' 베스트 VII로 참가하면 보상 개수와 트로피가 절반이에요.' : ''}</p>`;
     } else {
       const list = G.stadiumList(save, half);
       body = `<div class="st-list">${list.map((s) => stadiumCardHTML(s, hasTeam, half, cur ? cur.power : null)).join('')}</div>
@@ -598,7 +598,7 @@ class Screen {
     if (this.busy) return;
     const app = this.app;
     const { cur } = this.team();
-    const bx = !!(cur && cur.bestxi); // the 베스트 XI pays half the fee and wins half the prize
+    const bx = !!(cur && cur.bestxi); // the 베스트 VII pays half the fee and wins half the prize
     const s = [...G.stadiumList(app.save, bx), G.specialNow(app.save, app.now(), bx)].find((x) => x.id === id);
     if (!s || !cur) return;
     this.busy = true;
@@ -612,7 +612,7 @@ class Screen {
       const draw = s.twist === 'nodraw' ? '비기면 승부차기로 가요' : '비기면 입장료를 돌려받아요';
       const ok = await app.confirm({
         title: `${s.name}에 출전할까요?`,
-        text: `입장료 ${s.free ? '무료' : `${fmt(s.fee)}코인`}. ${win}, ${draw}. ${lose}. ${half ? '베스트 XI라서 입장료와 보상이 절반이에요.' : '이 팀의 출전은 한 번이에요.'}`,
+        text: `입장료 ${s.free ? '무료' : `${fmt(s.fee)}코인`}. ${win}, ${draw}. ${lose}. ${half ? '베스트 VII라서 입장료와 보상이 절반이에요.' : '이 팀의 출전은 한 번이에요.'}`,
         ok: '출전', cancel: '취소',
       });
       if (!ok || !this.root.isConnected) return;
@@ -635,7 +635,7 @@ class Screen {
       this.sfx('click');
       const ok = await app.confirm({
         title: `${c.name}에 참가할까요?`,
-        text: `입장료 ${fmt(c.fee)}코인. 같은 팀으로 8강, 4강, 결승을 치러요. 이길 때마다 보상과 트로피를 받고, 지면 거기서 끝나요. 입장료는 돌아오지 않아요.${cur.bestxi ? ' 베스트 XI라서 입장료와 보상 개수, 트로피가 절반이에요.' : ''}`,
+        text: `입장료 ${fmt(c.fee)}코인. 같은 팀으로 8강, 4강, 결승을 치러요. 이길 때마다 보상과 트로피를 받고, 지면 거기서 끝나요. 입장료는 돌아오지 않아요.${cur.bestxi ? ' 베스트 VII라서 입장료와 보상 개수, 트로피가 절반이에요.' : ''}`,
         ok: '참가', cancel: '취소',
       });
       if (!ok || !this.root.isConnected) return;
@@ -710,7 +710,7 @@ class Screen {
       const offer = G.onlineOffer(app.save, !!cur.bestxi);
       const ok = await app.confirm({
         title: '온라인 토너먼트에 참가할까요?',
-        text: `입장료 ${fmt(offer.fee)}코인. 다른 플레이어들의 베스트 XI와 8강, 4강, 결승을 치러요. 이길 때마다 코인과 트로피를 받고, 지면 거기서 끝나요. 입장료는 돌아오지 않아요.${cur.bestxi ? ' 베스트 XI라서 입장료와 보상이 절반이에요.' : ' 이 팀의 출전은 이번 한 번이에요.'}`,
+        text: `입장료 ${fmt(offer.fee)}코인. 다른 플레이어들의 베스트 VII와 8강, 4강, 결승을 치러요. 이길 때마다 코인과 트로피를 받고, 지면 거기서 끝나요. 입장료는 돌아오지 않아요.${cur.bestxi ? ' 베스트 VII라서 입장료와 보상이 절반이에요.' : ' 이 팀의 출전은 이번 한 번이에요.'}`,
         ok: '참가', cancel: '취소',
       });
       if (!ok || !this.root.isConnected || this.dead) return;
@@ -785,7 +785,7 @@ class Screen {
       const offer = G.duelOffer(!!cur.bestxi);
       const ok = await app.confirm({
         title: `${rival.name} 님과 대전할까요?`,
-        text: `두 사람이 선수를 직접 조작하는 실시간 경기예요. 지금 접속 중인 상대에게 신청을 보내고, 상대가 수락하면 시작해요. 상대 경기력 ${fmt(rival.power)}, 내 팀 경기력 ${fmt(cur.power)}. 이기면 코인 ${fmt(offer.coins)}과 트로피 ${fmt(offer.trophies)}, 지면 트로피 ${fmt(offer.lose)}을 잃어요. 경기 중에 나가면 패배예요. ${cur.bestxi ? '베스트 XI라서 보상과 트로피가 절반이에요.' : '이 팀의 출전은 한 번이에요.'}`,
+        text: `두 사람이 선수를 직접 조작하는 실시간 경기예요. 지금 접속 중인 상대에게 신청을 보내고, 상대가 수락하면 시작해요. 상대 경기력 ${fmt(rival.power)}, 내 팀 경기력 ${fmt(cur.power)}. 이기면 코인 ${fmt(offer.coins)}과 트로피 ${fmt(offer.trophies)}, 지면 트로피 ${fmt(offer.lose)}을 잃어요. 경기 중에 나가면 패배예요. ${cur.bestxi ? '베스트 VII라서 보상과 트로피가 절반이에요.' : '이 팀의 출전은 한 번이에요.'}`,
         ok: '신청', cancel: '취소',
       });
       if (!ok || !this.root.isConnected || this.dead) return;
@@ -795,7 +795,7 @@ class Screen {
       if (live.ok || !this.root.isConnected || this.dead) return;
       if (live.reason !== 'nolink') { if (!this.res) this.draw(); return; }
       // no direct line between the two browsers (a network that does not let one through): the match can still
-      // be played the old way, by the game itself against the rival's 베스트 XI
+      // be played the old way, by the game itself against the rival's 베스트 VII
       const w = linkFailText(live.why);
       const auto = await app.confirm({
         title: '직접 연결하지 못했어요',
@@ -879,7 +879,7 @@ class Screen {
   /**
    * 친선 경기 with a friend. When the friend is in the game right now it is the hand-played 1대1 match, asked at once
    * (the user's "친선 경기도 자동으로 1대1로 하게", 2026-12-20); when he is not, or the two browsers cannot be
-   * connected, or he does not answer, it is the automatic match against his 베스트 XI as before.
+   * connected, or he does not answer, it is the automatic match against his 베스트 VII as before.
    */
   async friendly(uid) {
     if (this.busy) return;
@@ -1180,7 +1180,7 @@ class Screen {
       // 온라인 토너먼트: coins and 트로피 for the round that was won
       rows.push(`<li><span>코인</span><b class="num ${r.coins > 0 ? 'is-up' : ''}">${esc(signed(r.coins))}</b></li>`);
       rows.push(`<li><span>트로피</span><b class="num ${r.trophies > 0 ? 'is-up' : ''}">${esc(signed(r.trophies))}</b></li>`);
-      if (r.half && r.won) rows.push('<li class="is-note"><span>베스트 XI로 참가해서 보상이 절반이에요</span></li>');
+      if (r.half && r.won) rows.push('<li class="is-note"><span>베스트 VII로 참가해서 보상이 절반이에요</span></li>');
       if (!r.won) rows.push('<li class="is-note"><span>여기서 끝났어요. 받은 보상과 트로피는 그대로예요</span></li>');
     } else if (r.friendly) {
       rows.push('<li class="is-note"><span>친선 경기라서 코인과 트로피는 그대로예요</span></li>');
@@ -1197,7 +1197,7 @@ class Screen {
         }
       }
       rows.push(`<li><span>트로피</span><b class="num">${esc(signed(r.trophies))}</b></li>`);
-      if (r.half && r.won) rows.push('<li class="is-note"><span>베스트 XI로 참가해서 보상과 트로피가 절반이에요</span></li>');
+      if (r.half && r.won) rows.push('<li class="is-note"><span>베스트 VII로 참가해서 보상과 트로피가 절반이에요</span></li>');
     } else {
       rows.push(`<li><span>코인</span><b class="num ${r.coins > 0 ? 'is-up' : r.coins < 0 ? 'is-down' : ''}">${esc(signed(r.coins))}</b></li>`);
       rows.push(`<li><span>트로피</span><b class="num ${r.trophies > 0 ? 'is-up' : r.trophies < 0 ? 'is-down' : ''}">${esc(signed(r.trophies))}</b></li>`);
@@ -1205,7 +1205,7 @@ class Screen {
       if (r.result === 'D' && r.duel) rows.push('<li class="is-note"><span>비겨서 코인과 트로피는 그대로예요</span></li>');
       if (r.forfeit === 'win') rows.push('<li class="is-note"><span>상대가 경기를 나가서 승리로 기록됐어요</span></li>');
       if (r.forfeit === 'loss') rows.push('<li class="is-note"><span>경기를 중간에 나가서 패배로 기록됐어요</span></li>');
-      if (r.half && r.result === 'W') rows.push('<li class="is-note"><span>베스트 XI로 출전해서 상금과 트로피를 절반만 받았어요</span></li>');
+      if (r.half && r.result === 'W') rows.push('<li class="is-note"><span>베스트 VII로 출전해서 상금과 트로피를 절반만 받았어요</span></li>');
       if (r.pack && r.pack.got) rows.push(`<li><span>승리 팩</span><b>${esc(r.pack.name)} <small class="st-pack-wait">${esc(r.pack.wait)} 뒤에 열려요</small></b></li>`);
       else if (r.pack && r.pack.full) rows.push('<li class="is-note"><span>팩 보관함이 꽉 차서 승리 팩을 받지 못했어요. 로비에서 팩을 열어 칸을 비워 주세요</span></li>');
     }

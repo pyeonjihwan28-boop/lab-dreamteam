@@ -3,7 +3,7 @@
 //
 // A coach that stands beside the real game: a small card says what to do now, a ring marks the thing to press on
 // the real screen, and the next step comes when the player has really done it - a whole draft from 플레이 to the
-// finished team, then a stadium match with the 베스트 XI; after it a walk round the lobby (보관함, 도감, 베스트 XI,
+// finished team, then a stadium match with the 베스트 VII; after it a walk round the lobby (보관함, 도감, 베스트 VII,
 // 친구와 거래소) and the keys of the hand-played match in a 연습 against the computer (the user's "튜토리얼 더 보완",
 // 2026-12-21). The coach presses nothing and changes nothing in the save: every draft pick, coin and match is the
 // player's own, played by the game's ordinary rules.
@@ -98,8 +98,8 @@ export const COACH_STEPS = Object.freeze([
     next: '다음', gone: (app) => !resultUp(app),
   },
   {
-    id: 'bestxi', view: 'draft', title: '베스트 XI',
-    text: '지금까지 만든 팀 가운데 가장 강한 팀이 베스트 XI로 저장돼요. 베스트 XI는 경기장에 몇 번이든 나갈 수 있어요.',
+    id: 'bestxi', view: 'draft', title: '베스트 VII',
+    text: '지금까지 만든 팀 가운데 가장 강한 팀이 베스트 VII로 저장돼요. 베스트 VII는 경기장에 몇 번이든 나갈 수 있어요.',
     target: ['#dr-bx', '.dr-stats'],
     next: '다음', gone: (app) => !resultUp(app),
   },
@@ -110,8 +110,8 @@ export const COACH_STEPS = Object.freeze([
     done: (app) => app.viewId === 'stadium',
   },
   {
-    id: 'pickxi', view: 'stadium', params: { tab: 'stadium' }, title: '베스트 XI를 골라요',
-    text: '출전할 팀 고르기에서 베스트 XI를 골라요. 방금 뽑은 팀은 한 번만 나갈 수 있고, 베스트 XI는 몇 번이든 나가지만 입장료와 보상이 절반이에요.',
+    id: 'pickxi', view: 'stadium', params: { tab: 'stadium' }, title: '베스트 VII를 골라요',
+    text: '출전할 팀 고르기에서 베스트 VII를 골라요. 방금 뽑은 팀은 한 번만 나갈 수 있고, 베스트 VII는 몇 번이든 나가지만 입장료와 보상이 절반이에요.',
     target: ['.st-team-pick', '.st-team'], dim: true, tag: '여기서 골라요',
     done: () => !!q('.st-team.is-bx') || inMatch(),
   },
@@ -151,9 +151,9 @@ export const COACH_STEPS = Object.freeze([
     target: '#tile-album', tag: '도감', next: '다음',
   },
   {
-    id: 'xi', view: 'lobby', title: '베스트 XI 다듬기',
-    text: '베스트 XI는 가장 강한 팀으로 자동으로 짜여요. 여기서 선수를 눌러 직접 바꿀 수도 있고, 강화한 별의 능력치가 적용돼요.',
-    target: ['#tile-bestxi', '#lob-xi'], tag: '베스트 XI', next: '다음',
+    id: 'xi', view: 'lobby', title: '베스트 VII 다듬기',
+    text: '베스트 VII는 가장 강한 팀으로 자동으로 짜여요. 여기서 선수를 눌러 직접 바꿀 수도 있고, 강화한 별의 능력치가 적용돼요.',
+    target: ['#tile-bestxi', '#lob-xi'], tag: '베스트 VII', next: '다음',
   },
   {
     id: 'people', view: 'lobby', title: '친구와 거래소',
@@ -197,7 +197,7 @@ export const COACH_STEPS = Object.freeze([
   },
   {
     id: 'end', view: 'live', corner: true, title: '튜토리얼을 마쳤어요',
-    text: '이제 다 배웠어요. 연습 경기는 끝까지 해도 되고, 왼쪽 위 버튼으로 나가도 돼요. 카드를 모으고 강화해서 베스트 XI를 키워 보세요.',
+    text: '이제 다 배웠어요. 연습 경기는 끝까지 해도 되고, 왼쪽 위 버튼으로 나가도 돼요. 카드를 모으고 강화해서 베스트 VII를 키워 보세요.',
     target: null,
     next: '마치기', gone: () => false, last: true,
   },

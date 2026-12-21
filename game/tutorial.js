@@ -20,7 +20,7 @@ export const TUTORIAL_STEPS = Object.freeze([
     id: 'hello', title: '연구실 드림팀에 온 걸 환영해요', en: 'WELCOME', scene: 'cards',
     lines: Object.freeze([
       '연구실 선수 카드로 7명짜리 팀을 만들고, 경기장에서 겨루는 게임이에요.',
-      '카드를 모으고 강화해서 나만의 베스트 XI를 키워요.',
+      '카드를 모으고 강화해서 나만의 베스트 VII를 키워요.',
     ]),
     tip: '설명은 열 장면이에요. 방향키로도 넘길 수 있어요.',
   }),
@@ -49,10 +49,10 @@ export const TUTORIAL_STEPS = Object.freeze([
     tip: '별은 다섯 개까지예요. 등급이 높은 카드일수록 별 하나에 오버롤이 더 많이 올라요.',
   }),
   Object.freeze({
-    id: 'bestxi', title: '베스트 XI는 자동으로 짜여요', en: 'BEST XI', scene: 'bestxi',
+    id: 'bestxi', title: '베스트 VII는 자동으로 짜여요', en: 'BEST VII', scene: 'bestxi',
     lines: Object.freeze([
-      '도감에서 가장 강한 카드로 베스트 XI가 알아서 채워져요.',
-      '베스트 XI는 입장료와 보상 절반으로 몇 번이든 경기에 나갈 수 있어요.',
+      '도감에서 가장 강한 카드로 베스트 VII가 알아서 채워져요.',
+      '베스트 VII는 입장료와 보상 절반으로 몇 번이든 경기에 나갈 수 있어요.',
     ]),
     tip: '선수를 누르면 다른 카드로 직접 바꿀 수 있고, 자동 편성으로 되돌릴 수 있어요.',
   }),
@@ -209,7 +209,7 @@ function stepHTML(i, app) {
     <ul class="tut-lines">${s.lines.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>
     <p class="tut-tip">${iconHTML('info', { size: 18 })}<span>${esc(s.tip)}</span></p>
     ${i === 0 ? `<div class="tut-try">
-      <p><b>직접 해 보며 배울 수 있어요</b><span>실제 화면에서 드래프트 한 번과 베스트 XI 경기를 차례로 안내해 드려요.</span></p>
+      <p><b>직접 해 보며 배울 수 있어요</b><span>실제 화면에서 드래프트 한 번과 베스트 VII 경기를 차례로 안내해 드려요.</span></p>
       <button type="button" class="btn btn-primary" data-tut="coach" id="tut-coach">${iconHTML('play', { size: 20 })}<span>직접 해 보기</span></button>
     </div>` : ''}
     <div class="tut-nav">

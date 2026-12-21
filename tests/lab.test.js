@@ -17,12 +17,12 @@ test('a question finds its topic by the words in it, spaces and marks aside', ()
     ['팩 언제 열려', 'pack'], ['리그 올라가려면', 'league'], ['트로피', 'league'], ['카드 등급', 'tier'], ['포메이션 뭐 있어', 'formation'],
     ['스페이스 누르면 뭐해', 'controls'], ['드리블 어떻게', 'controls'], ['온라인 대전', 'duel'], ['컴퓨터랑 연습', 'practice'],
     ['마이크 켜는 법', 'mic'], ['친구 추가', 'friends'], ['친선 경기', 'friendly'], ['거래소', 'trade'], ['카드 팔기', 'trade'],
-    ['베스트 XI', 'bestxi'], ['베스트11이 뭐야', 'bestxi'], ['케미', 'chem'], ['리롤', 'reroll'], ['페널티킥', 'penalty'],
+    ['베스트 VII', 'bestxi'], ['베스트11이 뭐야', 'bestxi'], ['베스트 XI', 'bestxi'], ['베스트7', 'bestxi'], ['케미', 'chem'], ['리롤', 'reroll'], ['페널티킥', 'penalty'],
     ['승부차기', 'shootout'], ['추천 오버롤', 'rec'], ['도감', 'album'], ['플레이스타일', 'styles'], ['노래 끄기', 'music'],
     ['튜토리얼 다시', 'tutorial'], ['우편함', 'mail'], ['순위표', 'rank'], ['상점', 'shop'], ['토너먼트', 'cup'],
     ['내 상태', 'me'], ['랩은 AI야?', 'who'], ['안녕', 'hello'], ['고마워', 'thanks'], ['경기장 입장료', 'stadium'], ['코인 어떻게 모아', 'coins'],
   ]) assert.equal(B.answer(q, save).id, id, q);
-  assert.equal(B.norm('  베스트 XI가, 뭐예요?! '), '베스트xi가뭐예요');
+  assert.equal(B.norm('  베스트 VII가, 뭐예요?! '), '베스트vii가뭐예요');
   assert.equal(B.answer('슛', save).id, 'controls');
   assert.equal(B.answer('팩', save).id, 'pack');
   assert.equal(B.answer('슛돌이', save).id, 'unknown', 'a one-letter key inside another word is not a match');

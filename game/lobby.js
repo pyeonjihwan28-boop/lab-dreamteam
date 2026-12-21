@@ -6,8 +6,8 @@
 // reference screenshot has them, with our own buttons and look):
 //   top     - left: the account chip (계정: avatar and name, opens the profile), the league (badge, name, 트로피
 //             bar), 설정, 출석; right: 오늘의 스카우트, coins "+"
-//   stage   - left: 기록실, 상점, 베스트 XI, 도감 stacked; on the hero's left edge 거래소 with 친구 under it; centre: the hero art
-//             with the 베스트 XI on its pitch in the middle and the 대표 선수; right: the 스페셜 경기장 banner with its countdown, 토너먼트, 경기장
+//   stage   - left: 기록실, 상점, 베스트 VII, 도감 stacked; on the hero's left edge 거래소 with 친구 under it; centre: the hero art
+//             with the 베스트 VII on its pitch in the middle and the 대표 선수; right: the 스페셜 경기장 banner with its countdown, 토너먼트, 경기장
 //   bottom  - left: the wide 보상 button with 미션 beside it; centre: four slots, the 승리 팩 보관함 (packs won
 //             in the stadiums, each opening after its grade's wait); right: the league track above 플레이
 //   links   - 쿠폰, 확률표, 대회 현황 (they have no place in the reference)
@@ -39,7 +39,7 @@ const btnInner = (icon, name, meta = '', extra = '') => `<span class="lob-ic" ar
 const picInner = (pic, name, meta = '', extra = '') => `<span class="lob-pic" aria-hidden="true">${pic}</span><span class="lob-nm">${esc(name)}</span>${meta ? `<span class="lob-meta">${meta}</span>` : ''}${extra}`;
 const pic = (kind) => safe(() => menuArtSVG(kind), '');
 
-/** The 대표 선수: the strongest card of the 베스트 XI (with its stars), or null before the first draft. */
+/** The 대표 선수: the strongest card of the 베스트 VII (with its stars), or null before the first draft. */
 function starPlayer(save) {
   const v = safe(() => L.bestXIView(save), null);
   if (!v) return null;
@@ -65,7 +65,7 @@ function bestXIPitch(save) {
     const level = Number(stars[i]) || 0;
     return level ? { level, ovr: L.enhancedOvr(save, id), base: db.byId[id].ovr } : null;
   });
-  return `${pitchHTML(v.formation, ids, { db, links: v.stats && v.stats.links, enh })}<span class="sr-only">베스트 XI 평점 ${esc(v.stats ? v.stats.rating : '')}</span>`;
+  return `${pitchHTML(v.formation, ids, { db, links: v.stats && v.stats.links, enh })}<span class="sr-only">베스트 VII 평점 ${esc(v.stats ? v.stats.rating : '')}</span>`;
 }
 
 /** The inside of every part of the lobby, by element id. */
@@ -114,7 +114,7 @@ function parts(app, x) {
   // left column
   out['tile-album'] = picInner(pic('album'), '도감', `<b class="num">${esc(owned)}</b> / ${esc(db.total)}`, badge(fresh, `새 카드 ${fresh}장`));
   out['tile-shop'] = picInner(pic('shop'), '상점'); // no line under the name (the user's "이거 삭제" on it, 2026-12-20)
-  out['tile-bestxi'] = picInner(pic('bestxi'), '베스트 XI', star ? `평점 <b class="num">${esc(star.rating)}</b>` : '첫 드래프트 뒤에');
+  out['tile-bestxi'] = picInner(pic('bestxi'), '베스트 VII', star ? `평점 <b class="num">${esc(star.rating)}</b>` : '첫 드래프트 뒤에');
   out['tile-trade'] = picInner(pic('trade'), '거래소', tt && typeof tt.meta === 'string' ? tt.meta : '<span class="lb-pct">거래소를 불러오지 못했어요</span>');
   // 계정 (the user's "왼쪽 남는 공간에 계정 표시 넣어", 2026-12-20) and 친구 under the 거래소 ("그 밑에 친구 버튼 추가")
   const friendN = safe(() => L.friendList(save).length, 0);
@@ -125,7 +125,7 @@ function parts(app, x) {
   // centre: the 대표 선수
   if (star) {
     out['lob-star'] = `<span class="lob-star-card" aria-hidden="true">${cardHTML(star.card, { size: 'sm', enh: star.level ? { level: star.level, ovr: star.ovr, base: star.card.ovr } : null })}</span>`
-      + `<span class="lob-star-tx"><small>대표 선수</small><b>${esc(star.card.name)}</b><span class="sr-only">베스트 XI 평점 ${esc(star.rating)}</span>${title ? titleBadgeHTML(title, { cls: 'lb-title-badge' }) : ''}</span>`;
+      + `<span class="lob-star-tx"><small>대표 선수</small><b>${esc(star.card.name)}</b><span class="sr-only">베스트 VII 평점 ${esc(star.rating)}</span>${title ? titleBadgeHTML(title, { cls: 'lb-title-badge' }) : ''}</span>`;
   } else {
     out['lob-star'] = `<span class="lob-star-card is-empty" aria-hidden="true">${cardHTML(null, { size: 'sm', back: true })}</span>`
       + '<span class="lob-star-tx"><small>대표 선수</small><b>아직 없어요</b><span>첫 드래프트를 마치면 생겨요</span></span>';
@@ -144,7 +144,7 @@ function parts(app, x) {
     out['tile-special'] = btnInner('flash', '스페셜 경기장');
   }
   out['tile-tour'] = picInner(pic('tour'), '토너먼트', run ? `${esc(run.def.name)} ${esc(run.roundName)}` : '보상 3개 · 8강부터', run ? '<span class="lob-badge"><span class="badge">진행 중</span></span>' : '');
-  // 온라인 대전 (2026-12-20): one match or the 온라인 토너먼트, against other accounts' 베스트 XI
+  // 온라인 대전 (2026-12-20): one match or the 온라인 토너먼트, against other accounts' 베스트 VII
   const onRun = safe(() => G.onlineRun(save), null);
   out['tile-online'] = picInner(pic('online'), '온라인 대전', onRun ? `온라인 토너먼트 ${esc(onRun.roundName)}` : '대전 · 온라인 토너먼트', onRun ? '<span class="lob-badge"><span class="badge">진행 중</span></span>' : '');
   out['tile-stadium'] = picInner(safe(() => stadiumArtSVG('bowl'), ''), '경기장', waiting ? `출전 대기 ${esc(waiting)}팀` : '입장료 · 상금 · 트로피', badge(waiting, `출전을 기다리는 팀 ${waiting}팀`));
@@ -212,7 +212,7 @@ export function lobbyHTML(app, x) {
         <p class="lob-eyebrow"><span aria-hidden="true">/// </span>LAB FOOTBALL CUP</p>
         <h1 class="lob-title sr-only" id="lb-title"><span>연구실</span> <span>드림팀</span></h1>
       </div>
-      <div class="lob-xi" id="lob-xi" title="베스트 XI"${p['lob-xi'] ? '' : ' hidden'}>${p['lob-xi']}</div>
+      <div class="lob-xi" id="lob-xi" title="베스트 VII"${p['lob-xi'] ? '' : ' hidden'}>${p['lob-xi']}</div>
       ${worldHTML()}
       ${b('lob-rank', 'lob-rank', ' title="플레이어 순위표"')}
       ${b('lob-star', 'lob-star')}
@@ -314,7 +314,7 @@ function openSlot(app, x, k) {
 /** The lobby's clicks. x.start() = the 플레이 button (a draft: new, continued, or its result). */
 export function onLobbyClick(e, app, x) {
   const go = (view, params) => { app.sfx('click'); app.go(view, params); };
-  // the 베스트 XI pitch in the middle of the hero opens the 베스트 XI screen
+  // the 베스트 VII pitch in the middle of the hero opens the 베스트 VII screen
   const xi = e.target.closest('#lob-xi');
   if (xi && e.currentTarget.contains(xi)) { go('bestxi'); return; }
   const b = e.target.closest('button');
@@ -322,7 +322,7 @@ export function onLobbyClick(e, app, x) {
   if (b.classList.contains('lob-slot')) { openSlot(app, x, Number(b.dataset.slot)); return; }
   switch (b.id) {
     case 'btn-start': app.sfx('click'); x.start(); break;
-    // from the lobby the 베스트 XI is the team chosen first (the stadium falls back to a drafted team when there is none)
+    // from the lobby the 베스트 VII is the team chosen first (the stadium falls back to a drafted team when there is none)
     case 'lob-league': case 'lob-track': case 'tile-stadium': go('stadium', { tab: 'stadium', at: G.BESTXI_AT }); break;
     case 'lob-set': app.sfx('click'); app.openModal('settings'); break;
     case 'tile-special': go('stadium', { tab: 'special' }); break;

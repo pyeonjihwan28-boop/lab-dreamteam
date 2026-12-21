@@ -453,7 +453,7 @@ test('repeated-card dream teams (SPEC 3.6): valid cups for every lab, determinis
   }
   assert.ok(copyGoals > 0 && copyMoms > 0, `the repeated cards play: ${copyGoals} goals, ${copyMoms} MOM awards`);
 
-  // the same team through logic.js (as the game does): listed (and as the 베스트 XI, practice only),
+  // the same team through logic.js (as the game does): listed (and as the 베스트 VII, practice only),
   // official run pays once, replay = same cup
   const save = L.newSave();
   const r = finishFixed(save, '321', TEAM_REPEAT, day(2026, 12, 18, 9));
@@ -498,28 +498,28 @@ function threeDrafts() {
   return { save, a, b, c };
 }
 
-test('finishedTeams: latest result, then best, then the 베스트 XI, then history, deduped by at', () => {
+test('finishedTeams: latest result, then best, then the 베스트 VII, then history, deduped by at', () => {
   const { save, a, b, c } = threeDrafts();
   assert.equal(save.best.at, b.at);
-  assert.deepEqual(save.bestXI.slots, b.ids, 'the best draft is the 베스트 XI (no swaps yet)');
+  assert.deepEqual(save.bestXI.slots, b.ids, 'the best draft is the 베스트 VII (no swaps yet)');
   let list = S.finishedTeams(save);
   assert.deepEqual(list.map((t) => t.at), [c.at, b.at, -1, a.at]);
   assert.deepEqual(list.map((t) => t.key), [String(c.at), String(b.at), 'bestxi', String(a.at)]);
   assert.deepEqual(list.map((t) => t.label), ['방금 뽑은 팀 · 평점 ' + c.rating, '최고 기록 팀 · 평점 ' + b.rating,
-    `베스트 XI · 평점 ${b.rating}`, `12/15 09:05 드래프트 · 평점 ${a.rating}`]);
+    `베스트 VII · 평점 ${b.rating}`, `12/15 09:05 드래프트 · 평점 ${a.rating}`]);
   assert.deepEqual(list.map((t) => t.rating), [c.rating, b.rating, b.rating, a.rating]);
   assert.deepEqual(list.map((t) => t.bestXI), [false, false, true, false]);
   assert.deepEqual(list[1].ids, b.ids);
   assert.equal(list[1].formation, '321');
   assert.equal(list[1].rating, b.rating);
   assert.ok(list.filter((t) => !t.bestXI).every((t) => t.inHistory && t.cup === null));
-  assert.deepEqual([list[2].ids, list[2].formation, list[2].inHistory, list[2].cup], [b.ids, '321', false, null], 'the 베스트 XI: practice only');
+  assert.deepEqual([list[2].ids, list[2].formation, list[2].inHistory, list[2].cup], [b.ids, '321', false, null], 'the 베스트 VII: practice only');
   list[0].ids.push('x');
   list[2].ids.push('x');
   assert.equal(S.finishedTeams(save)[0].ids.length, 7, 'returns copies');
-  assert.deepEqual(save.bestXI.slots, b.ids, 'the 베스트 XI entry is a copy too');
+  assert.deepEqual(save.bestXI.slots, b.ids, 'the 베스트 VII entry is a copy too');
 
-  // no pending result: best first, the 베스트 XI, then the rest of the history
+  // no pending result: best first, the 베스트 VII, then the rest of the history
   L.clearResult(save);
   list = S.finishedTeams(save);
   assert.deepEqual(list.map((t) => t.at), [b.at, -1, c.at, a.at]);
@@ -530,17 +530,17 @@ test('finishedTeams: latest result, then best, then the 베스트 XI, then histo
   list = S.finishedTeams(save);
   assert.deepEqual(list.map((t) => [t.at, t.inHistory]), [[b.at, false], [-1, false], [c.at, true], [a.at, true]]);
 
-  // latest result that is also the best (and the 베스트 XI)
+  // latest result that is also the best (and the 베스트 VII)
   const s2 = L.newSave();
   const r = finishFixed(s2, '321', TEAM_MIX, day(2026, 12, 17, 8));
-  assert.deepEqual(S.finishedTeams(s2).map((t) => [t.at, t.label]), [[r.at, `방금 뽑은 팀 (최고 기록) · 평점 ${r.rating}`], [-1, `베스트 XI · 평점 ${r.rating}`]]);
+  assert.deepEqual(S.finishedTeams(s2).map((t) => [t.at, t.label]), [[r.at, `방금 뽑은 팀 (최고 기록) · 평점 ${r.rating}`], [-1, `베스트 VII · 평점 ${r.rating}`]]);
 
   assert.deepEqual(S.finishedTeams(L.newSave()), []);
   assert.deepEqual(S.finishedTeams(null), []);
   assert.deepEqual(S.finishedTeams({ history: [{ at: 1, ids: ['nope'] }], best: 7 }), [], 'invalid entries are skipped');
 });
 
-/** A 베스트 XI swap the way the game does it: the card joins the collection, then logic.replaceBestXI. */
+/** A 베스트 VII swap the way the game does it: the card joins the collection, then logic.replaceBestXI. */
 function swapBestXI(save, slot, id) {
   // the 도감 is the permanent collection since 2026-12-18 (addCopy); builds before it had a vault
   if (typeof L.addCopy === 'function') L.addCopy(save, id);
@@ -549,10 +549,10 @@ function swapBestXI(save, slot, id) {
   assert.ok(r && r.ok, `replaceBestXI(${slot}, ${id}): ${r && r.reason}`);
 }
 
-test('베스트 XI in the cup (DEC-0009): at -1 with its swaps and its own chemistry, after last and best; practice only', () => {
+test('베스트 VII in the cup (DEC-0009): at -1 with its swaps and its own chemistry, after last and best; practice only', () => {
   const { save, a, b, c } = threeDrafts();
   // swap cards in until the chemistry bonus moves (each pick: the card of that position that moves
-  // the chemistry most, then the higher OVR): the cup must use the 베스트 XI's own bonus, not the draft's
+  // the chemistry most, then the higher OVR): the cup must use the 베스트 VII's own bonus, not the draft's
   const f = D.FORMATIONS['321'];
   const bonus0 = L.teamStats('321', b.ids).chemBonus;
   const dir = bonus0 === 0 ? -1 : 1;
@@ -574,7 +574,7 @@ test('베스트 XI in the cup (DEC-0009): at -1 with its swaps and its own chemi
   const list = S.finishedTeams(save);
   assert.deepEqual(list.map((t) => t.key), [String(c.at), String(b.at), 'bestxi', String(a.at)]);
   assert.deepEqual(list[2], {
-    key: 'bestxi', label: `베스트 XI · 평점 ${ts.rating}`, at: -1, formation: '321', ids: swapped,
+    key: 'bestxi', label: `베스트 VII · 평점 ${ts.rating}`, at: -1, formation: '321', ids: swapped,
     rating: ts.rating, inHistory: false, cup: null, bestXI: true,
   });
   assert.deepEqual(list[1].ids, b.ids, 'the drafted best team keeps its own cards');
@@ -585,7 +585,7 @@ test('베스트 XI in the cup (DEC-0009): at -1 with its swaps and its own chemi
   for (const at of [-1, '-1']) assert.equal(S.cupOfficial(save, at, 'KH', seedRng(5)), null, `cupOfficial(${at})`);
   assert.deepEqual(save, before, 'coins, stats, history unchanged');
 
-  // cupPractice at -1 fields exactly the 베스트 XI cards, each + the 베스트 XI's own chemBonus (cap 99)
+  // cupPractice at -1 fields exactly the 베스트 VII cards, each + the 베스트 VII's own chemBonus (cap 99)
   const p = S.cupPractice(save, { mode: 'dream', at: -1, replaced: 'KL' }, seedRng(77));
   checkCup(p.cup, { mode: 'dream', replaced: 'KL' });
   assert.deepEqual(p.cup.teams.DT.players.map((x) => x.id), swapped);
@@ -595,21 +595,21 @@ test('베스트 XI in the cup (DEC-0009): at -1 with its swaps and its own chemi
   assert.equal(S.cupPractice(save, { mode: 'dream', at: '-1' }, seedRng(3)).cup.replaced, S.defaultReplaced(swapped, db), 'default lab');
   assert.deepEqual(save, before, 'practice never changes the save');
 
-  // the drafted best team still has its official run, with its own cards; the 베스트 XI gets no cup
+  // the drafted best team still has its official run, with its own cards; the 베스트 VII gets no cup
   const o = S.cupOfficial(save, b.at, 'KL', seedRng(77));
   assert.ok(o && !o.stored);
   assert.deepEqual(o.cup.teams.DT.players.map((x) => x.id), b.ids);
   assert.equal(S.finishedTeams(save).find((t) => t.key === 'bestxi').cup, null);
   assert.equal(S.cupOfficial(save, -1, 'KL', seedRng(77)), null);
 
-  // a reload keeps the 베스트 XI and its swaps
+  // a reload keeps the 베스트 VII and its swaps
   const back = L.migrate(clone(save));
   assert.deepEqual(S.finishedTeams(back).find((t) => t.bestXI), S.finishedTeams(save).find((t) => t.bestXI));
 
-  // present only with a complete 베스트 XI
+  // present only with a complete 베스트 VII
   const none = clone(save);
   none.bestXI = null;
-  assert.ok(!S.finishedTeams(none).some((t) => t.bestXI || t.at === -1), 'no 베스트 XI, no entry');
+  assert.ok(!S.finishedTeams(none).some((t) => t.bestXI || t.at === -1), 'no 베스트 VII, no entry');
   assert.equal(S.cupPractice(none, { mode: 'dream', at: -1 }, seedRng(3)), null, 'nothing to play at -1');
   for (const broken of [
     { formation: '321', slots: [...swapped.slice(0, 6), 'XX9-9'], at: 1 },
@@ -620,10 +620,10 @@ test('베스트 XI in the cup (DEC-0009): at -1 with its swaps and its own chemi
   ]) {
     const s = clone(save);
     s.bestXI = broken;
-    assert.ok(!S.finishedTeams(s).some((t) => t.bestXI || t.at === -1), `broken 베스트 XI ${JSON.stringify(broken)}`);
+    assert.ok(!S.finishedTeams(s).some((t) => t.bestXI || t.at === -1), `broken 베스트 VII ${JSON.stringify(broken)}`);
   }
 
-  // without a best team the 베스트 XI follows the latest result
+  // without a best team the 베스트 VII follows the latest result
   const nob = clone(save);
   nob.best = null;
   assert.deepEqual(S.finishedTeams(nob).map((t) => t.key), [String(c.at), 'bestxi', String(b.at), String(a.at)]);
@@ -638,7 +638,7 @@ test('베스트 XI in the cup (DEC-0009): at -1 with its swaps and its own chemi
 });
 
 // ---------------------------------------------------------------------------
-// 선수 강화 (2026-12-18): the 베스트 XI plays with its stars; drafted teams and the labs never do
+// 선수 강화 (2026-12-18): the 베스트 VII plays with its stars; drafted teams and the labs never do
 // ---------------------------------------------------------------------------
 
 /** Raises `id` to `stars` through logic.enhance with forced successes, adding the copies and coins each step needs. */
@@ -674,7 +674,7 @@ test('dreamTeam boosts (선수 강화): each slot + its star bonus after the 99 
   assert.deepEqual(S.dreamTeam(TEAM_KH01, db, { boosts: 'x' }).players, S.dreamTeam(TEAM_KH01, db).players);
 });
 
-test('선수 강화 in the cup: the 베스트 XI fields its stars (past 99) with its own chemBonus; drafted teams (practice and official) and the labs keep their OVRs', () => {
+test('선수 강화 in the cup: the 베스트 VII fields its stars (past 99) with its own chemBonus; drafted teams (practice and official) and the labs keep their OVRs', () => {
   const { save, a, b, c } = threeDrafts();
   const ids = L.bestXIView(save).slots;
   // its strongest card to ★5 (past 99), the others 1-3 stars
@@ -683,9 +683,9 @@ test('선수 강화 in the cup: the 베스트 XI fields its stars (past 99) with
   const { chemBonus } = L.teamStats('321', ids);
   const v = L.bestXIView(save);
   assert.equal(v.stats.chemBonus, chemBonus, 'its chemistry is the lineup\'s, as before');
-  // finishedTeams: the 베스트 XI's rating is the one with its stars (no 99 cap)
+  // finishedTeams: the 베스트 VII's rating is the one with its stars (no 99 cap)
   const bx = S.finishedTeams(save).find((t) => t.bestXI);
-  assert.deepEqual([bx.rating, bx.label], [v.stats.rating, `베스트 XI · 평점 ${v.stats.rating}`]);
+  assert.deepEqual([bx.rating, bx.label], [v.stats.rating, `베스트 VII · 평점 ${v.stats.rating}`]);
   assert.ok(bx.rating > L.teamStats('321', ids).rating);
   // cupPractice at -1: every player min(99, OVR + chemBonus) + its star bonus
   const before = clone(save);
@@ -719,8 +719,8 @@ test('선수 강화 in the cup: the 베스트 XI fields its stars (past 99) with
   assert.deepEqual(S.cupPractice(back, { mode: 'dream', at: -1, replaced: 'KL' }, seedRng(77)).cup, p.cup);
 });
 
-test('선수 강화 balance: a 베스트 XI with every card at ★5 (OVRs past 99) plays valid cups and wins more than without stars', () => {
-  // the best card of every position of the formation (from data.js), swapped into a 베스트 XI
+test('선수 강화 balance: a 베스트 VII with every card at ★5 (OVRs past 99) plays valid cups and wins more than without stars', () => {
+  // the best card of every position of the formation (from data.js), swapped into a 베스트 VII
   const save = L.newSave();
   finishFixed(save, '321', TEAM_MIX, day(2026, 12, 18, 9));
   const f = D.FORMATIONS['321'];
@@ -730,7 +730,7 @@ test('선수 강화 balance: a 베스트 XI with every card at ★5 (OVRs past 9
   const plainSave = clone(save);
   for (const id of new Set(ids)) enhanceTo(save, id, L.ENH_MAX);
   const ovrs = ids.map((id) => L.enhancedOvr(save, id));
-  assert.ok(ovrs.every((x) => x > 99), `every 베스트 XI card past 99 at ★5: ${ovrs}`);
+  assert.ok(ovrs.every((x) => x > 99), `every 베스트 VII card past 99 at ★5: ${ovrs}`);
   const SEEDS = 400;
   const wins = { stars: 0, plain: 0 };
   const margin = { stars: 0, plain: 0 };   // the dream team's goals for minus against, over all its matches
@@ -951,7 +951,7 @@ function shareLines(text, cup, dtName) {
   return lines;
 }
 
-test('cupShareText: plain text for 남은 경기 예측 / 9경기 새로 / 드림팀 (공식, 연습, 다시 보기) and the 베스트 XI', () => {
+test('cupShareText: plain text for 남은 경기 예측 / 9경기 새로 / 드림팀 (공식, 연습, 다시 보기) and the 베스트 VII', () => {
   const short = (code) => D.LAB[code].short;
   let pkFinals = 0, ties = 0, example = null;
   for (let seed = 0; seed < 240; seed++) {
@@ -978,11 +978,11 @@ test('cupShareText: plain text for 남은 경기 예측 / 9경기 새로 / 드�
     for (const info of [{ kind: 'practice' }, {}, undefined, null, { kind: 'bogus' }]) {
       assert.equal(shareLines(S.cupShareText(cup, info), cup, '드림팀')[0], head('드림팀', '연습 경기'), JSON.stringify(info));
     }
-    // the 베스트 XI: named so on every line, always a practice run
+    // the 베스트 VII: named so on every line, always a practice run
     for (const kind of ['practice', 'official', 'replay']) {
-      const lines = shareLines(S.cupShareText(cup, { kind, bestXI: true, record: { place } }), cup, '베스트 XI');
-      assert.equal(lines[0], head('베스트 XI', '연습 경기'));
-      assert.ok(!lines.join('\n').slice(BRAND.length).includes('드림팀'), `the 베스트 XI is never called 드림팀: ${lines.join(' / ')}`);
+      const lines = shareLines(S.cupShareText(cup, { kind, bestXI: true, record: { place } }), cup, '베스트 VII');
+      assert.equal(lines[0], head('베스트 VII', '연습 경기'));
+      assert.ok(!lines.join('\n').slice(BRAND.length).includes('드림팀'), `the 베스트 VII is never called 드림팀: ${lines.join(' / ')}`);
     }
     if (cup.scorers.length > 1 && cup.scorers[0].goals === cup.scorers[1].goals) ties += 1;
     if (!example && replaced === 'KH' && place === 1) example = cup;
@@ -1169,7 +1169,7 @@ if (BAL.pk) console.log(`Knockout: ${BAL.pk.pkN}/${BAL.pk.ko} matches went to pe
 
 if (BAL.enh) {
   const e = BAL.enh;
-  console.log(`선수 강화: a 베스트 XI of the top card per position, rating ${e.plain} -> ${e.rating} with every card at ★${L.ENH_MAX}:`
+  console.log(`선수 강화: a 베스트 VII of the top card per position, rating ${e.plain} -> ${e.rating} with every card at ★${L.ENH_MAX}:`
     + ` titles ${pct(e.wins.stars, e.SEEDS)} with stars vs ${pct(e.wins.plain, e.SEEDS)} without (${e.SEEDS} practice cups each);`
     + ` goals per team per match ${e.gpm.toFixed(2)}`);
 }

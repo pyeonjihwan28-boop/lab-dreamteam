@@ -1282,7 +1282,7 @@ function rulesHTML() {
   const days = Math.round(OFFER_TTL_MS / 86400000);
   return `<p class="trd-rules">판매는 카드 한 장에 요구 금액을 정해 올려요. 요구 금액은 카드마다 하한선과 상한선이 있어서 그 사이에서만 정할 수 있어요(카드 등급과 별이 높을수록 높아요). 한 사람당 ${MAX_OPEN}개까지, ${days}일 동안 열려 있어요.
     강화 카드를 팔면 별도 함께 넘어가고, 일반 사본을 팔면 내 별은 그대로예요. 산 사람의 별은 자기 별과 받은 별 중 높은 쪽이 돼요.
-    베스트 XI나 드래프트 중인 팀에 있는 카드의 마지막 한 장은 팔 수 없어요. 올린 카드와 별은 판매에 보관되고, 거두거나 기한이 지나면 돌아와요. 거래 수수료는 없어요.</p>`;
+    베스트 VII나 드래프트 중인 팀에 있는 카드의 마지막 한 장은 팔 수 없어요. 올린 카드와 별은 판매에 보관되고, 거두거나 기한이 지나면 돌아와요. 거래 수수료는 없어요.</p>`;
 }
 
 /** Phones: 내 판매, 시장, 최근 거래 in one column; desktop: 시장 on the left, the other two on the right. */
@@ -1759,7 +1759,7 @@ function formHTML(app, st) {
   const days = Math.round(OFFER_TTL_MS / 86400000);
   const have = Math.max(0, Number(app.save.coins) || 0);
   const range = rangeOf(app, st);
-  const warn = enh && card && inBestXI(app, card.id) ? '베스트 XI에 있는 카드예요. 별이 함께 넘어가서 베스트 XI에서는 ★0이 돼요.' : '';
+  const warn = enh && card && inBestXI(app, card.id) ? '베스트 VII에 있는 카드예요. 별이 함께 넘어가서 베스트 VII에서는 ★0이 돼요.' : '';
   const item = card
     ? `<div class="trd-item${enh ? ' is-enh' : ''}">
         <span class="trd-item-card" aria-hidden="true">${cardArt(card, stars, 'sm')}</span>

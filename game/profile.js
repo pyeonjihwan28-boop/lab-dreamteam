@@ -4,9 +4,9 @@
 // What others see of an account is one document, `profiles/<account id>`, written by that account's own game:
 //   { v: 1, name, title, lv, tr, xi: { f, ids[7], st[7], r } | null, dex: { [cardId]: stars }, code, r, n, t }
 // name = the player's own name (logic.cleanName), title = their best 칭호, lv / tr = league and 트로피,
-// xi = the 베스트 XI (formation, the seven card ids, the stars each slot plays with, the team rating),
+// xi = the 베스트 VII (formation, the seven card ids, the stars each slot plays with, the team rating),
 // dex = every 도감 card with its stars, code = the friend code (friendCode(account id)), t = when written.
-// r (the 베스트 XI rating, 0 without one) and n (the number of 도감 cards) repeat what xi and dex say, as fields the
+// r (the 베스트 VII rating, 0 without one) and n (the number of 도감 cards) repeat what xi and dex say, as fields the
 // store can order by: the 플레이어 순위표 (the user's "플레이어 순위표 보는 버튼 만들기", 2026-12-20) asks for the top
 // accounts by tr, r or n and then ranks them by what readProfile makes of each document.
 // An account's open 판매 are not copied here: they are read from the market itself (trade.js salesOf).
@@ -143,7 +143,7 @@ export function onlineState(profile, now = Date.now()) {
   return { online: false, text: `${Math.floor(h / 24)}일 전 접속` };
 }
 
-/** What pitchHTML needs for a profile's 베스트 XI: 7 × ({ level, ovr, base } | null). */
+/** What pitchHTML needs for a profile's 베스트 VII: 7 × ({ level, ovr, base } | null). */
 export function xiEnh(xi, db = buildDB()) {
   if (!xi) return [];
   return xi.ids.map((id, i) => {
@@ -260,7 +260,7 @@ export function createProfiles(o = {}) {
     }
   }
 
-  /** The top accounts by 'tr' (트로피), 'r' (베스트 XI 평점) or 'n' (도감): { ok: true, profiles (ranked) } | { ok: false, reason }. */
+  /** The top accounts by 'tr' (트로피), 'r' (베스트 VII 평점) or 'n' (도감): { ok: true, profiles (ranked) } | { ok: false, reason }. */
   const tops = new Map(); // field -> { list, at }
   const RANK = { tr: (p) => p.trophies, r: (p) => (p.xi ? p.xi.rating : 0), n: (p) => p.dexCount };
   async function top(field, { limit = 50, fresh = false } = {}) {
@@ -274,7 +274,7 @@ export function createProfiles(o = {}) {
       // A profile written before the 순위표 came has no `r` / `n` to order by, and a store's ordered query leaves
       // such a document out (the user's "베스트 11엔 없음", 2026-12-20: an account on the 트로피 tab only). So the
       // 평점 and 도감 tabs also read the 트로피 order, which every profile has, and rank what both returned by the
-      // value the profile itself shows (its 베스트 XI's rating, its 도감).
+      // value the profile itself shows (its 베스트 VII's rating, its 도감).
       const ask = (f) => withTimeout(() => c.db.collection(PROFILE_COLLECTION).orderBy(f, 'desc').limit(n).get(), timeoutMs);
       const snaps = await Promise.all(field === 'tr' ? [ask('tr')] : [ask(field), ask('tr').catch(() => null)]);
       const seen = new Set();

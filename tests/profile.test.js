@@ -11,7 +11,7 @@ const tests = [];
 const test = (name, fn) => tests.push([name, fn]);
 const db = D.buildDB();
 
-/** A save with a finished draft (a 베스트 XI) and a few stars. */
+/** A save with a finished draft (a 베스트 VII) and a few stars. */
 function playedSave() {
   const s = L.newSave();
   const squad = db.squads[0];
@@ -134,7 +134,7 @@ test('profile document: what the game shows of an account, and nothing a strange
   assert.equal(evil.title, '', 'only the game\'s own 칭호');
   assert.equal(evil.lv, 99);
   assert.equal(evil.trophies, 0);
-  assert.equal(evil.xi, null, 'an unknown card: no 베스트 XI');
+  assert.equal(evil.xi, null, 'an unknown card: no 베스트 VII');
   assert.deepEqual(evil.dex, [{ id: db.cards[0].id, stars: L.ENH_MAX }]);
   assert.equal(evil.code, P.friendCode('someone'), 'the code comes from the account id, not from the document');
   assert.equal(P.readProfile(null, 'x', db), null);

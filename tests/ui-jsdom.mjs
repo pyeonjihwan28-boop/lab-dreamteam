@@ -77,13 +77,13 @@ check('a fresh save boots into the new lobby with every button', async () => {
   assert.ok(t.$('#hdr').classList.contains('is-lobby'), 'the header hides its coins in the lobby');
   assert.match(t.$('#btn-start').textContent, /플레이/);
   assert.match(t.$('#btn-start').textContent, /드림팀 드래프트/);
-  assert.equal(t.$('#lob-xi').hidden, true, 'no 베스트 XI pitch before the first draft');
+  assert.equal(t.$('#lob-xi').hidden, true, 'no 베스트 VII pitch before the first draft');
   assert.equal(t.d.querySelectorAll('#lob-slots .lob-slot').length, 4, 'four slots');
   assert.equal(t.d.querySelectorAll('#lob-slots button.lob-slot').length, 0, 'no pack on a fresh save');
   assert.match(t.$('#lob-slots').textContent, /승리 팩 보관함 0 \/ 4/);
   assert.equal(t.d.querySelectorAll('#lob-track .lob-step').length, 5);
   assert.equal(t.d.querySelectorAll('#lob-track .lob-step.is-on').length, 1);
-  // the buttons sit where the reference has them: left stack 기록실, 상점, 베스트 XI, then 도감 + 거래소
+  // the buttons sit where the reference has them: left stack 기록실, 상점, 베스트 VII, then 도감 + 거래소
   assert.deepEqual([...t.d.querySelectorAll('.lob-stage > button')].map((b) => b.id), ['tile-records', 'tile-shop', 'tile-bestxi', 'tile-album', 'tile-trade', 'tile-friends']);
   // the right column, with 온라인 대전 under 경기장 (2026-12-20)
   assert.deepEqual([...t.d.querySelectorAll('.lob-stage > .lob-right > button')].map((b) => b.id), ['tile-special', 'tile-tour', 'tile-stadium', 'tile-online']);
@@ -205,9 +205,9 @@ check('draft result -> 이 팀으로 경기장 출전 -> a match is settled, sto
   // the list again: this team is used
   t.click('#st-list'); await sleep(20);
   assert.ok(t.$('#st-draft'), 'no drafted team left: the way to the draft stays');
-  // the 베스트 XI plays instead, any number of times, for half the rewards (2026-12-20)
-  assert.ok(t.$('.st-team.is-bx'), 'the 베스트 XI is the team that plays');
-  assert.match(t.$('.st-team').textContent, /베스트 XI · 평점 \d+/);
+  // the 베스트 VII plays instead, any number of times, for half the rewards (2026-12-20)
+  assert.ok(t.$('.st-team.is-bx'), 'the 베스트 VII is the team that plays');
+  assert.match(t.$('.st-team').textContent, /베스트 VII · 평점 \d+/);
   assert.match(t.$('#st-team-note').textContent, /몇 번이든 출전할 수 있어요.*보상은 절반/);
   assert.equal(t.$('#st-team-sel'), null, 'one team: no picker');
   assert.match(t.$('.st-card[data-id="s1"] .st-kv').textContent, /25.*25.*절반/, 's1 shows half of 50 + 50');
@@ -216,18 +216,18 @@ check('draft result -> 이 팀으로 경기장 출전 -> a match is settled, sto
     const before = t.stored();
     t.click('.st-card[data-id="s1"] .st-go');
     await sleep(20);
-    assert.match(t.d.querySelector('dialog[open]').textContent, /베스트 XI라서 입장료와 보상이 절반이에요/);
+    assert.match(t.d.querySelector('dialog[open]').textContent, /베스트 VII라서 입장료와 보상이 절반이에요/);
     await t.dialogOk();
     if (t.$('#st-skip') && !t.$('#st-skip').hidden) { t.click('#st-skip'); await sleep(30); }
     const now = t.stored();
     assert.equal(now.league.stat.p, before.league.stat.p + 1);
-    assert.deepEqual(now.league.used, [res.at], 'the 베스트 XI is not used up');
+    assert.deepEqual(now.league.used, [res.at], 'the 베스트 VII is not used up');
     const row = now.league.log[0];
     if (row.r === 'W') {
       assert.equal(row.dt, 25); assert.equal(now.coins - before.coins, 25 - (before.coins >= 13 ? 13 : 0), 'half the prize less half the fee (s1: 25 - 13)');
       assert.match(t.$('.st-res-rows').textContent, /절반만 받았어요/);
     }
-    assert.equal(t.$('#st-again'), null, 'no "다시 드래프트" as the main button after a 베스트 XI match');
+    assert.equal(t.$('#st-again'), null, 'no "다시 드래프트" as the main button after a 베스트 VII match');
     t.click('#st-list'); await sleep(20);
     assert.ok(t.$('.st-team.is-bx'), 'and it can go again');
   }
@@ -269,7 +269,7 @@ check('lobby with waiting teams, league movement on screen, records, tournament 
   noBad(t.$('#lob-slots').textContent, 'slots');
   assert.match(t.$('#tile-stadium').textContent, /3/);
   assert.match(t.$('#lob-star').textContent, /대표 선수/);
-  // the 베스트 XI on its pitch in the middle of the hero; pressing it opens the 베스트 XI screen
+  // the 베스트 VII on its pitch in the middle of the hero; pressing it opens the 베스트 VII screen
   assert.equal(t.$('#lob-xi').hidden, false);
   assert.equal(t.d.querySelectorAll('#lob-xi .pitch .slot.is-filled').length, 7);
   t.click('#lob-xi .pitch'); await sleep(40);
@@ -317,10 +317,10 @@ check('lobby with waiting teams, league movement on screen, records, tournament 
   t.click('#tile-stadium'); await sleep(20);
   assert.equal(t.view(), 'stadium');
   assert.ok(t.$('#st-team-sel'), 'a team picker when several wait');
-  assert.equal(t.$('#st-team-sel').options.length, 4, 'three drafted teams and the 베스트 XI');
-  assert.match(t.$('#st-team-sel').options[3].textContent, /베스트 XI.*보상 절반/);
+  assert.equal(t.$('#st-team-sel').options.length, 4, 'three drafted teams and the 베스트 VII');
+  assert.match(t.$('#st-team-sel').options[3].textContent, /베스트 VII.*보상 절반/);
   assert.equal(t.$('#st-team-sel').options[3].value, '-1');
-  assert.ok(t.$('.st-team.is-bx'), 'from the lobby the 베스트 XI is the team chosen first');
+  assert.ok(t.$('.st-team.is-bx'), 'from the lobby the 베스트 VII is the team chosen first');
   assert.equal(t.$('#st-team-sel').value, '-1');
   assert.match(t.$('.st-card[data-id="s1"] .st-kv').textContent, /절반/);
   // pick the starred team and play s2 until a win promotes (new boot each time to try seeds is not possible: just play)
@@ -383,7 +383,7 @@ check('lobby with waiting teams, league movement on screen, records, tournament 
   t.close();
 });
 
-check('자동 베스트 XI: a save with one card in two slots is put right at boot; a player opens the 교체 list, a pick makes the lineup the player\'s own, 자동 편성 puts it back', async () => {
+check('자동 베스트 VII: a save with one card in two slots is put right at boot; a player opens the 교체 list, a pick makes the lineup the player\'s own, 자동 편성 puts it back', async () => {
   const save = L.newSave();
   finish(save, 'KH01', new Date(Date.now() - 86400000));
   for (const c of D.buildDB().cards) L.addCopy(save, c.id);
@@ -407,12 +407,12 @@ check('자동 베스트 XI: a save with one card in two slots is put right at bo
   assert.doesNotMatch(t.$('#view').textContent, /여러 자리에 넣어도/);
   assert.match(t.$('.mt-bx-note').textContent, /선수를 누르면 다른 카드로 직접 바꾸거나 카드 정보와 강화를 볼 수 있어요/);
   assert.equal(t.$('#bx-auto'), null, 'no 자동 편성 while the lineup is automatic');
-  assert.match(t.$('.mt-bx-prac').textContent, /베스트 XI로 나가면 입장료와 보상은 절반/);
+  assert.match(t.$('.mt-bx-prac').textContent, /베스트 VII로 나가면 입장료와 보상은 절반/);
   t.click('.mt-bx [data-slot="0"]'); await sleep(40);
   const dlg = t.d.querySelector('dialog[open]');
   assert.ok(dlg, 'a dialog opens');
   // the 교체 dialog (2026-12-20, "원하면 선수 바꿀수 있게"): the card in the slot, the cards that may stand there
-  assert.match(dlg.textContent, /베스트 XI 교체/);
+  assert.match(dlg.textContent, /베스트 VII 교체/);
   assert.ok(dlg.querySelector('.mt-swap-cur [data-bx-enh]'), 'the way to the card detail and 강화');
   const picks = [...dlg.querySelectorAll('.mt-swap-list [data-bx-pick]')];
   assert.ok(picks.length > 0, 'cards to choose from');
@@ -710,7 +710,7 @@ check('계정: my name and profile, a friend request by code and its answer, cha
   assert.equal(t.view(), 'profile');
   assert.match(t.$('.so-card').textContent, /이름을 정해 주세요/);
   assert.equal(t.$('.so-code').textContent, P.friendCode('acct-me'));
-  assert.ok(t.$('.so-xi .pitch'), 'my 베스트 XI on its pitch');
+  assert.ok(t.$('.so-xi .pitch'), 'my 베스트 VII on its pitch');
   assert.equal(t.d.querySelectorAll('.so-dex .mini').length, L.ownedCount(save));
   t.click('[data-act="rename"]'); await sleep(40);
   const inp = t.$('#so-name-in');
@@ -835,7 +835,7 @@ check('계정: my name and profile, a friend request by code and its answer, cha
   assert.ok(t.$('.so-rank-row.is-me'), 'my own row is marked');
   assert.match(t.$('.so-rank').textContent, /친구가람/);
   t.click('[data-act="tab"][data-by="r"]'); await sleep(300);
-  assert.equal(t.$('.so-tab.is-on').textContent, '베스트 XI 평점');
+  assert.equal(t.$('.so-tab.is-on').textContent, '베스트 VII 평점');
   assert.equal(t.d.querySelectorAll('.so-rank-row').length, 2);
   noBad(t.$('#view').textContent, 'rank');
   t.click('.so-rank-row:not(.is-me) .so-row'); await sleep(200);
@@ -919,7 +919,7 @@ check('거래소 자동 판매: the sell dialog sells the picked copy to the gam
   t.close();
 });
 
-check('직접 해 보는 튜토리얼: the coach walks a whole draft and a 베스트 XI match on the real screens', async () => {
+check('직접 해 보는 튜토리얼: the coach walks a whole draft and a 베스트 VII match on the real screens', async () => {
   const dl = (t) => [...t.d.querySelectorAll('dialog[open]')].pop() || null;
   const until = async (fn, ms = 6000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (fn()) return true; await sleep(50); } return !!fn(); };
   const s0 = L.newSave(0);
@@ -973,17 +973,17 @@ check('직접 해 보는 튜토리얼: the coach walks a whole draft and a 베�
   assert.match(t.$('#coach-t').textContent, /골이면 이번 드래프트 코인이 2배, 실패하면 절반/);
   t.click('#coach-next'); await at('bestxi');
   t.click('#coach-next'); await at('tostadium');
-  assert.ok(t.stored().bestXI, 'the first team is the 베스트 XI');
-  // the match with the 베스트 XI
+  assert.ok(t.stored().bestXI, 'the first team is the 베스트 VII');
+  // the match with the 베스트 VII
   assert.ok(await until(() => t.$('#dr-stadium')), 'the result screen is up');
   t.click('#dr-stadium'); await sleep(120);
   await at('pickxi');
   const sel = t.$('#st-team-sel');
-  assert.ok(sel, 'the team picker: the drafted team and the 베스트 XI');
-  const bx = [...sel.options].find((o) => /베스트 XI/.test(o.textContent));
-  assert.ok(bx, 'the 베스트 XI is on the list');
+  assert.ok(sel, 'the team picker: the drafted team and the 베스트 VII');
+  const bx = [...sel.options].find((o) => /베스트 VII/.test(o.textContent));
+  assert.ok(bx, 'the 베스트 VII is on the list');
   sel.value = bx.value; sel.dispatchEvent(new t.w.Event('change', { bubbles: true })); await sleep(120);
-  assert.ok(t.$('.st-team.is-bx'), 'the 베스트 XI is chosen');
+  assert.ok(t.$('.st-team.is-bx'), 'the 베스트 VII is chosen');
   await at('enter');
   t.click('.st-card[data-id="s1"] .st-go'); await t.dialogOk(); await sleep(120);
   assert.ok(t.$('.st-match'), 'the match is on screen');
@@ -991,11 +991,11 @@ check('직접 해 보는 튜토리얼: the coach walks a whole draft and a 베�
   if (t.$('#st-skip') && !t.$('#st-skip').hidden) { t.click('#st-skip'); await sleep(60); }
   await at('matchdone');
   assert.equal(t.stored().league.stat.p, 1, 'one real match was played');
-  assert.deepEqual(t.stored().league.used, [], 'with the 베스트 XI: the drafted team is not used up');
+  assert.deepEqual(t.stored().league.used, [], 'with the 베스트 VII: the drafted team is not used up');
   // 보완 (2026-12-21): home, a walk round the lobby, then the keys of the hand-played match in a 연습
   t.click('#coach-next'); await at('home');
   t.click('#btn-home'); await sleep(120);
-  const tour = [['slots', /승리 팩 보관함/], ['album', /도감과 강화/], ['xi', /베스트 XI 다듬기/], ['people', /친구와 거래소/]];
+  const tour = [['slots', /승리 팩 보관함/], ['album', /도감과 강화/], ['xi', /베스트 VII 다듬기/], ['people', /친구와 거래소/]];
   for (const [id, title] of tour) {
     await at(id);
     assert.match(t.$('#coach-h').textContent, title);
@@ -1161,7 +1161,7 @@ check('온라인 대전, 온라인 토너먼트와 친선 경기: the lobby tile
   const { createFakeDb } = await import(join(ROOT, 'tests/fake-db.js'));
   const P = await import(join(ROOT, 'game/profile.js'));
   const fake = createFakeDb({ start: Date.now() });
-  // three other accounts with a 베스트 XI in the shared store
+  // three other accounts with a 베스트 VII in the shared store
   ['KLB', 'KL01', 'PPB'].forEach((sq, i) => {
     const s = L.newSave(0);
     finish(s, sq, 1000 + i);
@@ -1204,7 +1204,7 @@ check('온라인 대전, 온라인 토너먼트와 친선 경기: the lobby tile
   assert.ok(row, 'the friend\'s row');
   assert.match(row.textContent, /선수0/);
   assert.match(row.textContent, /루키 리그/);
-  assert.match(row.textContent, /베스트 XI 평점/);
+  assert.match(row.textContent, /베스트 VII 평점/);
   assert.match(row.textContent, /경기력/);
   noBad(t.$('#view').textContent, 'friendly list');
   const before = t.stored();
@@ -1212,7 +1212,7 @@ check('온라인 대전, 온라인 토너먼트와 친선 경기: the lobby tile
   assert.match(t.$('.view-head h1').textContent, /친선 경기/);
   assert.match(t.$('.st-m-where').textContent, /친선 경기 · 선수0/);
   assert.match(t.$('.st-side.is-opp').textContent, /선수0/);
-  assert.match(t.$('.st-side.is-opp').textContent, /베스트 XI/);
+  assert.match(t.$('.st-side.is-opp').textContent, /베스트 VII/);
   assert.ok(t.$('.st-side.is-opp .st-rival'), 'a player opponent has its own badge');
   assert.match(t.$('#st-result .st-res-word').textContent, /승리/, 'the clearly stronger team wins');
   assert.match(t.$('#st-result').textContent, /친선 경기라서 코인과 트로피는 그대로예요/);
@@ -1275,12 +1275,12 @@ check('온라인 대전, 온라인 토너먼트와 친선 경기: the lobby tile
   noBad(t.$('#view').textContent, 'duel result');
   t.click('#st-list'); await sleep(200);
   assert.equal(t.$('#st-tab-online').getAttribute('aria-selected'), 'true');
-  assert.match(t.$('#st-team-note').textContent, /베스트 XI|출전/, 'the 베스트 XI is the team that is left');
+  assert.match(t.$('#st-team-note').textContent, /베스트 VII|출전/, 'the 베스트 VII is the team that is left');
   const onCoins0 = t.stored().coins;
   const onTr0 = t.stored().league.tr;
 
   // 온라인 토너먼트: entering reads the other accounts and stores the seven seats
-  assert.match(t.$('.st-on:not(.st-duel)').textContent, /다른 플레이어 7명의 베스트 XI/);
+  assert.match(t.$('.st-on:not(.st-duel)').textContent, /다른 플레이어 7명의 베스트 VII/);
   assert.equal(t.d.querySelectorAll('.st-on-prizes li').length, 3);
   assert.match(t.$('#st-on-go').textContent, /참가/);
   t.click('#st-on-go'); await t.dialogOk(); await sleep(500);
@@ -1288,7 +1288,7 @@ check('온라인 대전, 온라인 토너먼트와 친선 경기: the lobby tile
   assert.ok(st.league.on, 'the run is stored');
   assert.deepEqual(st.league.on.opps.filter((o) => o.u).map((o) => o.u).sort(), ['acct-0', 'acct-1', 'acct-2'], 'the three accounts sit; my own profile does not');
   assert.equal(st.league.on.opps.filter((o) => o.b).length, 4, 'lab squads fill the other seats');
-  assert.equal(st.coins, onCoins0 - 50, 'the 베스트 XI pays half the fee');
+  assert.equal(st.coins, onCoins0 - 50, 'the 베스트 VII pays half the fee');
   assert.equal(t.$('#st-tab-online').getAttribute('aria-selected'), 'true');
   assert.match(t.$('#st-tab-online').textContent, /진행 중/);
   assert.equal(t.d.querySelectorAll('.st-br-tie').length, 4, 'the four quarter-finals');
@@ -1642,7 +1642,7 @@ check('직접 조작 온라인 대전: an invitation is declined, then accepted;
 
   // 1. declined
   await ask();
-  assert.match(openDlg(b).textContent, /내 베스트 XI/);
+  assert.match(openDlg(b).textContent, /내 베스트 VII/);
   openDlg(b).querySelector('.dlg-actions .btn-ghost').dispatchEvent(new b.w.MouseEvent('click', { bubbles: true }));
   await until(() => !openDlg(a) && /상대가 대전을 거절했어요/.test(a.d.body.textContent), 3000, 'the caller is told');
   assert.equal(a.view(), 'stadium');
@@ -1726,7 +1726,7 @@ check('직접 조작 온라인 대전: an invitation is declined, then accepted;
     assert.deepEqual([la.gf, la.ga], [lb.ga, lb.gf], 'the same score, seen from each side');
     assert.equal({ W: 'L', L: 'W', D: 'D' }[la.r], lb.r);
     assert.deepEqual(sa.league.used, [2000], 'the caller\'s drafted team is used up');
-    assert.deepEqual(sb.league.used, [], 'the 베스트 XI of the one who was asked is not');
+    assert.deepEqual(sb.league.used, [], 'the 베스트 VII of the one who was asked is not');
     assert.match(a.$('.view-head h1').textContent, /온라인 대전/);
     assert.match(a.$('.st-m-where').textContent, /온라인 대전 · 상대/);
     assert.match(b.$('.st-m-where').textContent, /온라인 대전 · 지환/);
@@ -1879,7 +1879,7 @@ check('선물과 초기화: the account with the gifts\' friend code is started 
     const st = t.stored();
     assert.equal(st.coins, 7777);
     assert.equal(st.league.tr, 300);
-    assert.ok(L.ownedIds(st).length >= 7 && st.bestXI, 'its cards and its 베스트 XI are there');
+    assert.ok(L.ownedIds(st).length >= 7 && st.bestXI, 'its cards and its 베스트 VII are there');
     assert.deepEqual(st.gifts || [], []);
     assert.doesNotMatch(t.$('#toasts').textContent, /초기화|선물/);
     assert.deepEqual(t.errors, []);

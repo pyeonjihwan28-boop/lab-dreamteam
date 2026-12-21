@@ -2226,7 +2226,7 @@ button.slot { cursor: pointer; }
 .lab-chip-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 
 /* ---------- 칭호 (DEC-0014): a black slanted tab with a gold crown and gold type, like the poster's
-   black "MOM" boxes; the same badge on the 베스트 XI band, the lobby tile and 미션 ---------- */
+   black "MOM" boxes; the same badge on the 베스트 VII band, the lobby tile and 미션 ---------- */
 .title-badge {
   display: inline-flex;
   align-items: center;
@@ -2251,7 +2251,7 @@ button.slot { cursor: pointer; }
   transform: none;
 }
 .title-badge-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-family: var(--cmp-ko); font-weight: 900; font-size: 16px; letter-spacing: .01em; }
-/* the lobby's 베스트 XI tile: its own row under the name, left aligned */
+/* the lobby's 베스트 VII tile: its own row under the name, left aligned */
 .lb-tile-wide > .title-badge { grid-column: 1 / -1; grid-row: 3; justify-self: start; margin-top: 12px; }
 
 /* ---------- penalty scene (art.goalSceneSVG) ----------
@@ -3227,7 +3227,7 @@ button.slot { cursor: pointer; }
 
 /* result panel */
 .dr-res { gap: 16px; }
-/* 베스트 XI 갱신 (pillar P4): a compact green band on top of the panel, "베스트 XI 보기" on its right.
+/* 베스트 VII 갱신 (pillar P4): a compact green band on top of the panel, "베스트 VII 보기" on its right.
    It slides in once after the rating count-up (transform / opacity; static under reduced motion). */
 .dr-bx {
   display: grid;
@@ -4350,7 +4350,7 @@ dialog.dlg:has(> .dlg-body > .dr-fpick) { width: min(640px, calc(100% - 32px)); 
 .mt-pack-desc { flex: 1; margin: 0; color: #cbcbcb; font: 700 13px/1.5 var(--mt-fb); }
 .mt-pack .mt-buy { width: 100%; min-width: 0; }
 
-/* 베스트 XI: tappable players + the swap dialog */
+/* 베스트 VII: tappable players + the swap dialog */
 .mt-bx-note { max-width: 46ch; margin: 10px 0 0; color: #121212; font: 700 13px/1.5 var(--mt-fb); }
 .mt-bx-note b { font-weight: 900; }
 .mt-bx-auto { min-height: 44px; margin: 6px 0 0 4px; vertical-align: middle; }
@@ -4358,10 +4358,10 @@ dialog.dlg:has(> .dlg-body > .dr-fpick) { width: min(640px, calc(100% - 32px)); 
 .mt-bx-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin: -2px 0 0; }
 .mt-bx-sub .mt-cup-res,
 .mt-bx-prac { font: 800 13px/1.35 var(--mt-fb); }
-/* phones: "베스트 XI로 9경기" and "베스트 XI 복사" stack at full width */
+/* phones: "베스트 VII로 9경기" and "베스트 VII 복사" stack at full width */
 @media (max-width: 679.98px) { .mt-bx-acts .btn { flex: 1 1 auto; } }
 
-/* 베스트 XI screen: the 도감 that feeds it (counts by position, upgrade hint, 도감 보기 / 상점 가기) */
+/* 베스트 VII screen: the 도감 that feeds it (counts by position, upgrade hint, 도감 보기 / 상점 가기) */
 .mt-bxc { display: grid; gap: 12px; min-width: 0; }
 .mt-bxc-fig { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin: 0; font: 800 15px/1.3 var(--mt-fb); }
 .mt-bxc-fig b { color: var(--mt-green); font: 900 30px/1 var(--mt-fn); }
@@ -4403,7 +4403,7 @@ dialog.dlg:has(> .dlg-body > .dr-fpick) { width: min(640px, calc(100% - 32px)); 
 .mt-bxc-acts .btn { flex: 1 1 150px; }
 @media (min-width: 700px) { .mt-bxc-acts .btn { flex: 0 0 auto; min-width: 170px; } }
 
-/* 베스트 XI milestones (SPEC 3.12b): "다음 목표: 평점 90 · +800 코인" + a meter, or "모든 목표 달성" */
+/* 베스트 VII milestones (SPEC 3.12b): "다음 목표: 평점 90 · +800 코인" + a meter, or "모든 목표 달성" */
 .mt-bx-goal {
   display: grid;
   gap: 8px;
@@ -5134,7 +5134,7 @@ dialog.dlg:has(> .dlg-body > .dr-fpick) { width: min(640px, calc(100% - 32px)); 
 /* ------------------------------------------------------------------ 정점 재조정 (DEC-0014)
    The user's "1·2·3·5 적용" of 2026-12-18: 베스트 XI goals up to 평점 119 with item rewards (MOM 티켓,
    카드 선택권) and the 칭호 "정점의 감독"; 카드 선택권 in the card detail (and, since the user's decision of
-   2026-12-19, 거래소에 팔기 where DEC-0014's 사본 교환 was); the 베스트 XI 포메이션 바꾸기 dialog; the MOM 티켓
+   2026-12-19, 거래소에 팔기 where DEC-0014's 사본 교환 was); the 베스트 VII 포메이션 바꾸기 dialog; the MOM 티켓
    odds link in the shop. Static looks only: nothing here moves. */
 
 /* a reward in words + icons ("MOM 티켓 2장", "카드 선택권 3장", "칭호 정점의 감독", coins); on dark
@@ -5158,7 +5158,7 @@ dialog.dlg:has(> .dlg-body > .dr-fpick) { width: min(640px, calc(100% - 32px)); 
 .mt-bxl .mt-rw.is-title,
 .mt-paper-body .mt-rw.is-title { color: inherit; }
 
-/* 베스트 XI band: the kicker with the earned 칭호, the 평균 / 케미 line with 포메이션 바꾸기 */
+/* 베스트 VII band: the kicker with the earned 칭호, the 평균 / 케미 line with 포메이션 바꾸기 */
 .mt-bx-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
 .mt-bx-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
 .mt-bx-form { flex: none; gap: 6px; }
@@ -5229,7 +5229,7 @@ dialog.dlg:has(> .dlg-body > .dr-fpick) { width: min(640px, calc(100% - 32px)); 
 .mt-bx-claim-r .mt-rw > svg { color: var(--mt-gold); }
 .mt-bx-claim-r .coin { font: 900 17px/1 var(--mt-fn); }
 
-/* 베스트 XI 포메이션 바꾸기 dialog: 4 options (2 × 2 on phones), then the preview of the chosen one */
+/* 베스트 VII 포메이션 바꾸기 dialog: 4 options (2 × 2 on phones), then the preview of the chosen one */
 .mt-bxf { display: grid; gap: 14px; }
 .mt-bxf-lead { margin: 0; color: #dedede; font: 700 14px/1.55 var(--mt-fb); }
 .mt-bxf-opts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
@@ -5740,7 +5740,7 @@ dialog.dlg:has(> .dlg-body > .dr-fpick) { width: min(640px, calc(100% - 32px)); 
 
 .st-pack-wait { display: block; font: 700 13px/1.3 var(--f-body); color: var(--muted); }
 
-/* the 베스트 XI as the team that plays: half rewards (2026-12-20) */
+/* the 베스트 VII as the team that plays: half rewards (2026-12-20) */
 .st-half { font-style: normal; font-weight: 800; color: var(--gold, #ffd24a); }
 /* "보상은 절반" in the team note stands out (the user's "더 강조", 2026-12-20) */
 em.st-half { display: inline-block; margin: 0 2px; padding: 2px 11px; border-radius: 9999px; background: var(--gold, #ffd23f); color: #000; font-weight: 900; font-size: 15px; line-height: 1.4; white-space: nowrap; }
@@ -6011,7 +6011,7 @@ claude-header.is-lobby { display: none; }
 
 /* the hero */
 .lob-center {
-  container: lobhero / size; /* the 베스트 XI pitch is sized from the hero's own width and height */
+  container: lobhero / size; /* the 베스트 VII pitch is sized from the hero's own width and height */
   position: relative;
   isolation: isolate;
   overflow: hidden;
@@ -6152,7 +6152,7 @@ claude-header.is-lobby { display: none; }
   background: rgba(18, 18, 18, .92);
   text-align: left;
 }
-.lob .lob-star { position: relative; z-index: 1; color: var(--paper); } /* above the 베스트 XI pitch where they meet */ /* over `.lob button { color: inherit }`: the hero's own text is black */
+.lob .lob-star { position: relative; z-index: 1; color: var(--paper); } /* above the 베스트 VII pitch where they meet */ /* over `.lob button { color: inherit }`: the hero's own text is black */
 .lob-star-card { flex: none; width: 58px; }
 .lob-star-card.is-empty { opacity: .6; }
 /* on a phone the card alone shows; the words stay for screen readers */
@@ -6336,7 +6336,7 @@ button.lob-slot.is-ready small { color: var(--green); font-weight: 800; font-siz
   .lob-slots { grid-column: 1 / 3; grid-row: 2; }
   .lob-wide, .lob-ms { min-height: 78px; }
 }
-/* with the 베스트 XI pitch in the middle, a mid-width hero has room for the 대표 선수's card only */
+/* with the 베스트 VII pitch in the middle, a mid-width hero has room for the 대표 선수's card only */
 @container lobbox (min-width: 700px) and (max-width: 1159px) {
   .lob-xi { left: 57%; } /* a step to the right of 거래소 and 친구 on the hero's left edge */
   .lob-center:has(.lob-xi:not([hidden])) .lob-star-tx { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -7236,7 +7236,7 @@ dialog.trd-dlg.is-pick { height: min(760px, calc(100% - 32px)); }
   .so-cols { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
 }
 
-/* 베스트 XI */
+/* 베스트 VII */
 .so-xi-box { display: grid; justify-items: center; gap: 8px; margin-top: 10px; }
 .so-xi { width: min(100%, 360px); }
 .so-xi-r { margin: 0; color: var(--muted); font: 700 14px/1.2 var(--f-body); }
@@ -8096,7 +8096,7 @@ button.card,
     box-shadow: 0 18px 32px -8px rgba(0, 0, 0, .65);
   }
 
-  /* ---------- records, 베스트 XI swap list ---------- */
+  /* ---------- records, 베스트 VII swap list ---------- */
   .mt-hist-row:is(:hover, :focus-visible) { background: #141414; box-shadow: inset 3px 0 0 var(--green); }
   .mt-hist-cup:is(:hover, :focus-visible) { border-color: var(--green); }
   .mt-hist-cup.is-p1:is(:hover, :focus-visible) { box-shadow: 0 0 0 3px rgba(30, 215, 96, .25); }
@@ -8218,7 +8218,7 @@ button.card,
   .mt-item:has(.mt-buy:not(:disabled)):is(:hover, :has(:focus-visible)) .mt-item-ic { scale: 1.1; rotate: -5deg; }
   .mt-feat-item:has(.mt-buy:not(:disabled)):is(:hover, :has(:focus-visible)) .mt-feat-card { translate: 0 -5px; }
 
-  /* ---------- records, 베스트 XI swap list ---------- */
+  /* ---------- records, 베스트 VII swap list ---------- */
   .mt-hist-row:is(:hover, :focus-visible) .mt-hist-r { scale: 1.1; }
   .mt-hist-cup:is(:hover, :focus-visible) { scale: 1.06; }
   .mt-swap-item:is(:hover, :focus-visible) .mt-swap-thumb { scale: 1.08; }
@@ -8395,7 +8395,7 @@ const INV = [
   { key: 'reroll', name: '리롤 티켓', shopId: 'reroll1', icon: 'ticket' },
   { key: 'charm', name: '행운 부적', shopId: 'charm', icon: 'charm' },
   { key: 'mom', name: 'MOM 티켓', shopId: 'mom', icon: 'mom' },
-  // DEC-0014: from the 베스트 XI goals (not sold); one gives a copy of any card in the 도감 card detail
+  // DEC-0014: from the 베스트 VII goals (not sold); one gives a copy of any card in the 도감 card detail
   { key: 'pick', name: '카드 선택권', shopId: null, icon: 'pick' },
 ];
 
@@ -9102,7 +9102,7 @@ function announce(fresh) {
   }
 }
 
-// The 베스트 XI is always the strongest lineup of the 도감 (logic.syncBestXI, 2026-12-20): put it there whenever
+// The 베스트 VII is always the strongest lineup of the 도감 (logic.syncBestXI, 2026-12-20): put it there whenever
 // the save may have changed - before every commit and before every screen. true = the lineup changed.
 function syncBestXI() {
   try { return !!L.syncBestXI(save).changed; } catch (err) { console.error('[shell] syncBestXI', err); return false; }
@@ -10173,16 +10173,16 @@ __def("./logic.js", function () {
 // where the events happen, through guarded helpers that can never break the game.
 // 도감 = the permanent card collection (the user's rule, 2026-12-18): every card the player gets -
 // a draft pick, a card pack card, a 오늘의 스카우트 purchase - is kept, duplicates as extra copies,
-// and any 도감 card can go into the 베스트 XI (there is no separate 영구 소유 vault any more).
+// and any 도감 card can go into the 베스트 VII (there is no separate 영구 소유 vault any more).
 // Spins cost coins (the user's rule, 2026-12-18: "스핀한번 하는데도 코인들게"): SPIN_COST per spin
 // of the reel, MOM-ticket spins included; rerolls stay free. Since the user's "스핀할떄 돈 안들게"
 // (2026-12-20) SPIN_COST is 0: a spin costs nothing. current.spinSpent / result.spinSpent hold what
 // was paid (drafts from before that day).
 // 선수 강화 (the user's rule, 2026-12-18): up to ENH_MAX stars per 도감 card (save.enh), paid with
-// copies of that card and coins, each attempt a chance; the stars' OVR counts only in the 베스트 XI.
-// 정점 재조정 (DEC-0014, the user's decision of 2026-12-18 "1·2·3·5 적용"): 베스트 XI goals up to 119
+// copies of that card and coins, each attempt a chance; the stars' OVR counts only in the 베스트 VII.
+// 정점 재조정 (DEC-0014, the user's decision of 2026-12-18 "1·2·3·5 적용"): 베스트 VII goals up to 119
 // rewarded with items (MOM 티켓, 카드 선택권 = save.inv.pick) and a title (save.titles, titleOf), the
-// 카드 선택권 (usePick), the MOM 티켓 at 1,500 coins, and the 베스트 XI's formation change
+// 카드 선택권 (usePick), the MOM 티켓 at 1,500 coins, and the 베스트 VII's formation change
 // (bestXIFormationPreview / setBestXIFormation). The numbers are balance constants of this module.
 // DEC-0014's 사본 교환 was removed by the user's decision of 2026-12-19 ("아니 카드 교환 말고 카드를 코인
 // 가격에 파는걸로" -> "거래소에 팔기"): spare copies are sold for coins in the 거래소 (tradeSellInfo below);
@@ -10362,7 +10362,7 @@ function newSave(now) { // eslint-disable-line no-unused-vars -- signature per S
     current: null,
     lastResult: null,
     best: null,
-    bestXI: null,       // { formation, slots:[7], at } - see "베스트 XI" below
+    bestXI: null,       // { formation, slots:[7], at } - see "베스트 VII" below
     history: [],
     stats: { drafts: 0, ratingSum: 0, moms: 0, coinsEarned: 0, penTaken: 0, penGoals: 0, packs: 0, rerolls: 0, bestChem: 0, cups: 0, cupWins: 0 },
     daily: { last: null, streak: 0 },
@@ -10624,7 +10624,7 @@ function newMetrics() {
     picks: 0, nonTopPicks: 0,                          // H1 picks, and those below the top OVR on offer
     drafts: 0, timedDrafts: 0, draftMs: 0,             // H3 finished drafts; the timed ones and their total ms
     draftsSawLegend: 0,                                // H4 drafts in which a shown pack had a 레전드 card
-    bestXISwaps: 0, activeDays: 0, lastDay: null,      // H5 베스트 XI swaps; distinct local dates with a draft / pack
+    bestXISwaps: 0, activeDays: 0, lastDay: null,      // H5 베스트 VII swaps; distinct local dates with a draft / pack
     packsByGrade: Array(PACK_GRADES).fill(0),          // H6 packs bought, 루키 팩 … 레전드 팩
     cupOfficial: 0, cupPractice: 0,                    // H7 9경기 runs, reported by cup.js through noteCupRun
     spinCoins: 0,                                      // coins paid for spins (SPIN_COST each)
@@ -10676,7 +10676,7 @@ function notePack(save, grade) {
 /**
  * Playtest data (H7): cup.js reports every new 9경기 run it starts, once. official = the paid first
  * run of a drafted team (sim.cupOfficial with stored false); false = every other new run (real-lab
- * modes, the 베스트 XI, 다시 시뮬레이션). Replaying a stored official cup is not reported (SPEC 3.13b).
+ * modes, the 베스트 VII, 다시 시뮬레이션). Replaying a stored official cup is not reported (SPEC 3.13b).
  */
 function noteCupRun(save, official) {
   if (!save || typeof save !== 'object') return;
@@ -10729,7 +10729,7 @@ function metricsText(save, now) {
       timed ? `시간을 잰 판 ${fmtKo(timed)}번` : '아직 시간을 잰 판이 없어요'),
     line('H4', '레전드를 본 판 비율', drafts ? `${pct(sawLeg, drafts)}%` : '–',
       drafts ? `${fmtKo(drafts)}판 중 ${fmtKo(sawLeg)}판` : '아직 마친 판이 없어요'),
-    line('H5', '베스트 XI 교체 횟수 · 플레이한 날', `${fmtKo(n(m, 'bestXISwaps'))}번 · ${fmtKo(n(m, 'activeDays'))}일`, ''),
+    line('H5', '베스트 VII 교체 횟수 · 플레이한 날', `${fmtKo(n(m, 'bestXISwaps'))}번 · ${fmtKo(n(m, 'activeDays'))}일`, ''),
     line('H6', '팩 구매 (등급별)', `${fmtKo(packTotal)}팩`, packs.map((p) => `${p.name} ${fmtKo(p.n)}`).join(' · ')),
     line('H7', '경기장 경기 (출전/승리)', `출전 ${fmtKo(lgP)}번 · 승리 ${fmtKo(lgW)}번`, ''),
     '/// 연구실 드림팀 플레이 데이터',
@@ -10829,7 +10829,7 @@ function ownedIds(save) {
 // stays, so it needs ENH_COPIES[n] + 1 copies - and ENH_COINS[n] coins, and succeeds with ENH_RATE[n]
 // (the injectable rng). A failure spends the same and keeps the stars: no downgrade, the card is never
 // lost. Each star adds ENH_OVR_BY_TIER[grade] OVR, the grade being the card's base tier (it never
-// changes); the enhanced OVR may pass 99. It counts ONLY in the 베스트 XI - its rating (no 99 cap there),
+// changes); the enhanced OVR may pass 99. It counts ONLY in the 베스트 VII - its rating (no 99 cap there),
 // goals, candidates, share text and its 9경기 (sim.js) -: drafts, results, records, odds, packs and tiers
 // keep the base OVR.
 // ---------------------------------------------------------------------------
@@ -10873,7 +10873,7 @@ function enhBonus(save, cardId) {
   return enhLevel(save, cardId) * enhGain(cardId);
 }
 
-/** The card's OVR in the 베스트 XI: base OVR + its stars' bonus (may pass 99); 0 for an unknown id. */
+/** The card's OVR in the 베스트 VII: base OVR + its stars' bonus (may pass 99); 0 for an unknown id. */
 function enhancedOvr(save, cardId) {
   const c = cardOf(cardId);
   return c ? c.ovr + enhBonus(save, c.id) : 0;
@@ -10891,7 +10891,7 @@ function coinsOf(save) {
  * (null at ENH_MAX), next = that attempt's cost { copies, coins } (null at ENH_MAX), have = { copies,
  * coins } the player holds, can = the attempt can be made now, reason = why not ('' when it can:
  * '도감에 없는 카드예요' · '최대 강화예요' · '강화할 사본이 부족해요 (n장 더 필요)' · '코인이 부족해요'),
- * base = the card's OVR, ovr = its 베스트 XI OVR now, nextOvr = after one more star (null at ENH_MAX).
+ * base = the card's OVR, ovr = its 베스트 VII OVR now, nextOvr = after one more star (null at ENH_MAX).
  */
 function enhanceInfo(save, cardId) {
   const c = cardOf(cardId);
@@ -10944,7 +10944,7 @@ function enhance(save, cardId, rng = Math.random, now) { // eslint-disable-line 
 
 // ---------------------------------------------------------------------------
 // 카드 선택권 (DEC-0014, the user's decision of 2026-12-18): the way to the card the player wants, so a
-// 레전드 no longer comes only through MOM 티켓. save.inv.pick comes from the 베스트 XI goals bx105 / bx115 /
+// 레전드 no longer comes only through MOM 티켓. save.inv.pick comes from the 베스트 VII goals bx105 / bx115 /
 // bx119; usePick spends one for one copy of ANY card the player chooses - all 84, 레전드 included - added
 // like any other source (addCopy: the NEW badge for a card new to the 도감). It refuses a card already at
 // COPIES_MAX (the copy would be lost); a refusal changes nothing.
@@ -10990,18 +10990,18 @@ function usePick(save, cardId) {
 }
 
 // ---------------------------------------------------------------------------
-// 베스트 XI: the highest-rated team among every draft so far (any formation); it is replaced
+// 베스트 VII: the highest-rated team among every draft so far (any formation); it is replaced
 // automatically when a draft rates higher, and any slot can be swapped for any 도감 card that
 // fits its position (the user's rules, 2026-12-18). Copies never limit it: like a draft, the
-// 베스트 XI may use the same card in several slots.
-// 강화 (2026-12-18): every 베스트 XI number uses each card's enhanced OVR (enhancedOvr; a card used
-// twice gets its stars in both slots) and the 베스트 XI rating has no 99 cap (bestXIStats). A draft
-// still rates with base OVRs capped at 99 (teamStats), and it replaces the 베스트 XI only when that
-// draft rating beats the 베스트 XI's rating as shown - with its stars - (offerBestXI).
+// 베스트 VII may use the same card in several slots.
+// 강화 (2026-12-18): every 베스트 VII number uses each card's enhanced OVR (enhancedOvr; a card used
+// twice gets its stars in both slots) and the 베스트 VII rating has no 99 cap (bestXIStats). A draft
+// still rates with base OVRs capped at 99 (teamStats), and it replaces the 베스트 VII only when that
+// draft rating beats the 베스트 VII's rating as shown - with its stars - (offerBestXI).
 // ---------------------------------------------------------------------------
 
 /**
- * teamStats for the 베스트 XI with this save's stars: the same object ({ filled, avg, avgRounded, chem,
+ * teamStats for the 베스트 VII with this save's stars: the same object ({ filled, avg, avgRounded, chem,
  * chemBonus, rating, links }), with each card's enhanced OVR in avg and a rating without the 99 cap
  * (round(avg) + chemBonus). The chemistry is the lineup's own, as in teamStats.
  */
@@ -11010,7 +11010,7 @@ function bestXIStats(save, formationId, slotIds) {
 }
 
 /**
- * bestXIStats under the copies rule of the automatic 베스트 XI (DEC-0018): a card's stars count in ONE slot
+ * bestXIStats under the copies rule of the automatic 베스트 VII (DEC-0018): a card's stars count in ONE slot
  * (slotStars), every other slot with that card is a plain copy with its base OVR. bestXIView uses it for a
  * lineup marked `auto` - every lineup the game keeps; bestXIStats is the older rule (stars in every slot).
  */
@@ -11035,7 +11035,7 @@ function slotStars(save, slotIds) {
   });
 }
 
-/** { formation, slots, at, stats } for the current 베스트 XI, or null before the first draft. stats = bestXIStats, or for an
+/** { formation, slots, at, stats } for the current 베스트 VII, or null before the first draft. stats = bestXIStats, or for an
  * automatic lineup (save.bestXI.auto, set by syncBestXI: then `auto: true` here too) autoXIStats. */
 function bestXIView(save) {
   const b = save && save.bestXI;
@@ -11049,8 +11049,8 @@ function bestXIView(save) {
 }
 
 /**
- * 도감 cards that fit `slotIndex` of the 베스트 XI (any source; the card already in that slot
- * left out), best first: [{ id, ovr, rating, delta, copies }]. ovr = the card's 베스트 XI OVR (with
+ * 도감 cards that fit `slotIndex` of the 베스트 VII (any source; the card already in that slot
+ * left out), best first: [{ id, ovr, rating, delta, copies }]. ovr = the card's 베스트 VII OVR (with
  * its stars), rating = the team rating with that card in the slot, delta = rating - the current
  * rating, copies = its copies in the 도감. A card that stands in another slot is listed too (the
  * same card may be used several times).
@@ -11074,12 +11074,12 @@ function bestXICandidates(save, slotIndex) {
 }
 
 /**
- * Puts a 도감 card into a 베스트 XI slot: { ok, reason?, before, after } (team ratings). Copies do
+ * Puts a 도감 card into a 베스트 VII slot: { ok, reason?, before, after } (team ratings). Copies do
  * not limit it. The card that is already in the slot is an ok no-op (not counted as a swap).
  */
 function replaceBestXI(save, slotIndex, cardId) {
   const v = bestXIView(save);
-  if (!v) return { ok: false, reason: '아직 베스트 XI가 없어요. 드래프트를 먼저 완성해 주세요.' };
+  if (!v) return { ok: false, reason: '아직 베스트 VII가 없어요. 드래프트를 먼저 완성해 주세요.' };
   const i = Number(slotIndex);
   if (!Number.isInteger(i) || i < 0 || i > 6) return { ok: false, reason: '없는 자리예요' };
   const c = cardOf(cardId);
@@ -11148,13 +11148,13 @@ function bestXISwapList(save, slotIndex) {
 }
 
 /**
- * Puts a 도감 card into a 베스트 XI slot by hand: { ok, reason?, before, after } (team ratings). From then on
+ * Puts a 도감 card into a 베스트 VII slot by hand: { ok, reason?, before, after } (team ratings). From then on
  * the lineup is the player's own (save.bestXI.manual): syncBestXI leaves it alone until resetBestXIAuto, a
  * formation change, or a card of it leaving the 도감. The card that is already in the slot is an ok no-op.
  */
 function swapBestXI(save, slotIndex, cardId) {
   const v = bestXIView(save);
-  if (!v) return { ok: false, reason: '아직 베스트 XI가 없어요. 드래프트를 먼저 완성해 주세요.' };
+  if (!v) return { ok: false, reason: '아직 베스트 VII가 없어요. 드래프트를 먼저 완성해 주세요.' };
   const i = Number(slotIndex);
   if (!Number.isInteger(i) || i < 0 || i > 6) return { ok: false, reason: '없는 자리예요' };
   const c = cardOf(cardId);
@@ -11182,25 +11182,25 @@ function resetBestXIAuto(save) {
   return { ok: true, before, after: autoXIStats(save, v.formation, slots).rating };
 }
 
-// 베스트 XI formation change (DEC-0014: the peaks of the formations differ, and a 베스트 XI used to keep the
+// 베스트 VII formation change (DEC-0014: the peaks of the formations differ, and a 베스트 VII used to keep the
 // formation of its draft for good). Any of the 4 formations; the lineup is rebuilt:
 //   1. keep: the current cards (by their own position) go into the new formation's slots of that position -
-//      when there are more of them than slots, the best 베스트 XI OVR (with stars) stay, ties by the earlier
+//      when there are more of them than slots, the best 베스트 VII OVR (with stars) stay, ties by the earlier
 //      slot -, in their old slot order;
-//   2. fill: every slot still open gets the 도감 card of its position with the best 베스트 XI OVR; between cards
+//   2. fill: every slot still open gets the 도감 card of its position with the best 베스트 VII OVR; between cards
 //      with the same OVR the one that gives the whole team the best rating (then chemistry) wins, then card
 //      order. Copies never limit it (the same card may fill several slots, SPEC 3.6);
 //   3. refuse when a slot cannot be filled: "도감에 미드필더 카드가 없어요".
-// Stars belong to the cards (save.enh), so the 베스트 XI keeps its 강화; `at` stays; the auto-replace by a
+// Stars belong to the cards (save.enh), so the 베스트 VII keeps its 강화; `at` stays; the auto-replace by a
 // better draft (offerBestXI) is unchanged. Choosing the formation it has already changes nothing.
 
 const BX_MSG = {
-  none: '아직 베스트 XI가 없어요. 드래프트를 먼저 완성해 주세요.',
+  none: '아직 베스트 VII가 없어요. 드래프트를 먼저 완성해 주세요.',
   formation: '없는 포메이션이에요',
   missing: (pos) => `도감에 ${POS_NAME[pos] || pos} 카드가 없어요`,
 };
 
-/** The rebuilt lineup of the 베스트 XI view `v` in `formation` (see above): { slots } | { reason }. */
+/** The rebuilt lineup of the 베스트 VII view `v` in `formation` (see above): { slots } | { reason }. */
 function rebuildBestXI(save, v, formation) {
   const f = FORMATIONS[formation];
   const slots = Array(7).fill(null);
@@ -11244,10 +11244,10 @@ function rebuildBestXI(save, v, formation) {
 }
 
 /**
- * What the 베스트 XI would be in another formation, without changing anything (the preview the player
+ * What the 베스트 VII would be in another formation, without changing anything (the preview the player
  * confirms): { ok: true, formation, slots, stats, reason: '' } (stats = bestXIStats: 강화 included, no 99
  * cap; the formation it has already: its lineup as it is) | { ok: false, formation, slots: null, stats: null,
- * reason } - '아직 베스트 XI가 없어요. 드래프트를 먼저 완성해 주세요.' · '없는 포메이션이에요' (formation null) ·
+ * reason } - '아직 베스트 VII가 없어요. 드래프트를 먼저 완성해 주세요.' · '없는 포메이션이에요' (formation null) ·
  * '도감에 <포지션> 카드가 없어요'.
  */
 function bestXIFormationPreview(save, formationId) {
@@ -11263,8 +11263,8 @@ function bestXIFormationPreview(save, formationId) {
 }
 
 /**
- * Switches the 베스트 XI to another formation with the lineup bestXIFormationPreview shows:
- * { ok, before, after, reason } (the 베스트 XI ratings; reason '' when ok). The formation it has already is
+ * Switches the 베스트 VII to another formation with the lineup bestXIFormationPreview shows:
+ * { ok, before, after, reason } (the 베스트 VII ratings; reason '' when ok). The formation it has already is
  * an ok no-op; a refusal (the preview's reasons) changes nothing and has after = before.
  */
 function setBestXIFormation(save, formationId) {
@@ -11279,7 +11279,7 @@ function setBestXIFormation(save, formationId) {
 // ---------------------------------------------------------------------------
 // 자동 베스트 XI (the user's requests of 2026-12-20: "베스트 11은 자동으로 정해지게", and one 강화한 card standing in
 // two slots was "문제"; DEC-0018). The lineup is no longer the player's to arrange: for the formation the
-// 베스트 XI has, it is the strongest lineup the 도감 gives, each COPY in one slot ("일반 사본도 넣기", the user's
+// 베스트 VII has, it is the strongest lineup the 도감 gives, each COPY in one slot ("일반 사본도 넣기", the user's
 // answer of 2026-12-20): a card id stands in as many slots as the 도감 has copies of it, the 강화한 one with its
 // stars and the others plain (slotStars). A card stands more often than that only when the 도감 has too few
 // cards of a position. The game keeps
@@ -11289,7 +11289,7 @@ function setBestXIFormation(save, formationId) {
 // game no longer calls them. Since the user's "원하면 선수 바꿀수 있게" (2026-12-20) the player may change a slot by
 // hand again (bestXISwapList / swapBestXI, under the same copies rule): the lineup is then marked `manual` and stays until 자동 편성 (resetBestXIAuto), a
 // formation change, or a card of it leaving the 도감.
-// "Strongest": the best cards of each position by 베스트 XI OVR (stars included), then single changes -
+// "Strongest": the best cards of each position by 베스트 VII OVR (stars included), then single changes -
 // another 도감 card into a slot, or two players of one position changing places - as long as one makes the
 // team better: a higher rating, then a higher average OVR + chemistry bonus (what it plays with), then more chemistry. The same 도감, stars and
 // formation always give the same lineup.
@@ -11321,7 +11321,7 @@ function autoPools(save, f) {
 }
 
 /**
- * The automatic 베스트 XI lineup of this 도감 in `formationId` (see above): [7 card ids], or null when the
+ * The automatic 베스트 VII lineup of this 도감 in `formationId` (see above): [7 card ids], or null when the
  * formation is unknown or the 도감 has no card at all for one of its positions.
  */
 function autoBestXISlots(save, formationId) {
@@ -11366,7 +11366,7 @@ function autoBestXISlots(save, formationId) {
 }
 
 /**
- * Puts the 베스트 XI at its automatic lineup: { changed, before, after } (the 베스트 XI ratings; all 0 before
+ * Puts the 베스트 VII at its automatic lineup: { changed, before, after } (the 베스트 VII ratings; all 0 before
  * the first draft). Nothing changes when it already stands there, or when the 도감 cannot fill the formation.
  */
 function syncBestXI(save) {
@@ -11382,7 +11382,7 @@ function syncBestXI(save) {
 }
 
 /**
- * The automatic 베스트 XI in another formation, without changing anything: the shape and the reasons of
+ * The automatic 베스트 VII in another formation, without changing anything: the shape and the reasons of
  * bestXIFormationPreview, with autoBestXISlots as the lineup (the current formation: its lineup as it is).
  */
 function autoBestXIPreview(save, formationId) {
@@ -11401,7 +11401,7 @@ function autoBestXIPreview(save, formationId) {
   return { ok: true, formation, slots, stats: autoXIStats(save, formation, slots), reason: '' };
 }
 
-/** Switches the 베스트 XI to another formation with the lineup autoBestXIPreview shows: setBestXIFormation's result. */
+/** Switches the 베스트 VII to another formation with the lineup autoBestXIPreview shows: setBestXIFormation's result. */
 function setAutoBestXIFormation(save, formationId) {
   const v = bestXIView(save);
   const before = v ? v.stats.rating : 0;
@@ -11412,13 +11412,13 @@ function setAutoBestXIFormation(save, formationId) {
 }
 
 /**
- * The 베스트 XI milestones (SPEC 3.12b; DEC-0014 added 97 · 100 · 105 · 110 · 115 · 119): achievements
- * computed from the current 베스트 XI rating, 강화 included.
+ * The 베스트 VII milestones (SPEC 3.12b; DEC-0014 added 97 · 100 · 105 · 110 · 115 · 119): achievements
+ * computed from the current 베스트 VII rating, 강화 included.
  */
 const BEST_XI_GOAL_IDS = ['bx85', 'bx90', 'bx95', 'bx97', 'bx100', 'bx105', 'bx110', 'bx115', 'bx119'];
 
 /**
- * { rating, goals, next }: rating = the current 베스트 XI team rating (0 before the first draft),
+ * { rating, goals, next }: rating = the current 베스트 VII team rating (0 before the first draft),
  * goals = the rows of achievementList for BEST_XI_GOAL_IDS (in that order; each with its rewardText),
  * next = the first one not reached yet or null.
  */
@@ -11431,15 +11431,15 @@ function bestXIGoals(save) {
 }
 
 /**
- * Plain text for "베스트 XI 복사" (SPEC 3.12b), like shareText for a draft result; '' without a 베스트 XI.
- * Every number is the 베스트 XI's (enhanced OVRs; a card with stars reads "천서준 108 ★3").
+ * Plain text for "베스트 VII 복사" (SPEC 3.12b), like shareText for a draft result; '' without a 베스트 VII.
+ * Every number is the 베스트 VII's (enhanced OVRs; a card with stars reads "천서준 108 ★3").
  */
 function shareBestXIText(save) {
   const v = bestXIView(save);
   if (!v) return '';
   const ts = v.stats;
   return [
-    `[연구실 드림팀] 베스트 XI 팀 평점 ${ts.rating} · 평균 ${Math.round(ts.avg)} · 케미 ${ts.chem} (+${ts.chemBonus}) · ${FORMATIONS[v.formation].name}`,
+    `[연구실 드림팀] 베스트 VII 팀 평점 ${ts.rating} · 평균 ${Math.round(ts.avg)} · 케미 ${ts.chem} (+${ts.chemBonus}) · ${FORMATIONS[v.formation].name}`,
     // an automatic lineup: the stars stand on one slot per card, a repeat is a plain copy (slotStars)
     ...lineupLines(v.formation, v.slots, v.auto
       ? ((stars) => (c, i) => ({ ovr: c.ovr + stars[i] * enhGain(c.id), level: stars[i] }))(slotStars(save, v.slots))
@@ -11449,11 +11449,11 @@ function shareBestXIText(save) {
 }
 
 /**
- * After a draft: it becomes the new 베스트 XI when it rates strictly higher than the current one
- * (with its swaps and its stars: the 베스트 XI rating as shown). The draft's own rating is the plain
- * one (base OVRs, cap 99) - the rating its result shows -, so "베스트 XI 갱신! 평점 A → B" always rises,
- * and a 베스트 XI that 강화 lifted above 99 is kept until the player swaps it.
- * Returns { replaced, from } - from = the 베스트 XI rating it replaced, 0 if none.
+ * After a draft: it becomes the new 베스트 VII when it rates strictly higher than the current one
+ * (with its swaps and its stars: the 베스트 VII rating as shown). The draft's own rating is the plain
+ * one (base OVRs, cap 99) - the rating its result shows -, so "베스트 VII 갱신! 평점 A → B" always rises,
+ * and a 베스트 VII that 강화 lifted above 99 is kept until the player swaps it.
+ * Returns { replaced, from } - from = the 베스트 VII rating it replaced, 0 if none.
  */
 function offerBestXI(save, formation, ids, rating, at) {
   const v = bestXIView(save);
@@ -11471,7 +11471,7 @@ function offerBestXI(save, formation, ids, rating, at) {
 // runs signed in (hub.js), once (save.gifts keeps the ids). The card joins the 도감 when it is not there, and
 // its stars go up to the gift's (never down), unless the gift says `set: true`: then the card has exactly that
 // many stars afterwards (how the owner takes stars back). A gift with `reset: true` names no card: the account
-// starts again from a new save - cards, stars, coins, items, drafts, 베스트 XI, records, missions, the league and
+// starts again from a new save - cards, stars, coins, items, drafts, 베스트 VII, records, missions, the league and
 // its 트로피 all go -, keeping only who the player is and what belongs to others too: the name and the friends
 // (social), the settings, the 거래소 journal (cards on sale stay on sale) and the gifts already taken, so that
 // nothing before the reset is given again. Gifts are taken in the order of the list.
@@ -11794,7 +11794,7 @@ function linkScore(a, b) {
  * { filled, avg, avgRounded, chem, chemBonus, rating, links:[{a,b,score}] }
  * avg is exact; rating = min(OVR_MAX, round(avg) + chemBonus) (0 when empty; OVR_MAX = 124 since 2026-12-20, 99 before);
  * links lists only edges with both ends filled and score > 0.
- * The 베스트 XI's numbers come from bestXIStats (enhanced OVRs, no cap); drafts always use this.
+ * The 베스트 VII's numbers come from bestXIStats (enhanced OVRs, no cap); drafts always use this.
  */
 function teamStats(formationId, slotIds) {
   return statsOf(formationId, slotIds, (c) => c.ovr, OVR_MAX);   // 124 since 2026-12-20 (99 before): data.OVR_MAX
@@ -11833,8 +11833,8 @@ function statsOf(formationId, slotIds, ovrOf, cap) {
  * The picks already put their cards into the 도감 (pick); 'fresh' pays the cards that were new to
  * the 도감 in this draft (current.freshIds), once each, listed in slot order in result.newIds.
  * A card on the team that is somehow still missing from the 도감 (a draft object filled without
- * pick) gets its copy here and counts as fresh. result.bestXI: this team became the 베스트 XI;
- * then result.bestXIFrom = the 베스트 XI rating it replaced (0 when there was none).
+ * pick) gets its copy here and counts as fresh. result.bestXI: this team became the 베스트 VII;
+ * then result.bestXIFrom = the 베스트 VII rating it replaced (0 when there was none).
  * result.spinSpent = the coins this draft's spins cost (current.spinSpent), for the result screen;
  * coins / total stay the reward alone (the penalty bonus and stats.coinsEarned are computed from it).
  */
@@ -11906,7 +11906,7 @@ function finishDraft(save, now) {
     formation, ids, rating, avg, chem, chemBonus: ts.chemBonus,
     coins, total, newIds, isBest, prevBest, moms, at, penalty: null, bestXI: offer.replaced,
   };
-  if (offer.replaced) result.bestXIFrom = offer.from; // the update notice: "베스트 XI 86 → 88" (P4)
+  if (offer.replaced) result.bestXIFrom = offer.from; // the update notice: "베스트 VII 86 → 88" (P4)
   result.spinSpent = spentOf(cur); // coins paid for the spins (the net is total - spinSpent)
   save.lastResult = result;
   save.current = null;
@@ -11956,7 +11956,7 @@ function clearResult(save) {
 
 /**
  * One line per line of the formation (FW, MF, DF, GK), grouped by the slot each card stands in.
- * enhOf(card) -> { ovr, level } gives the 베스트 XI's numbers (stars as " ★3"); without it, base OVRs.
+ * enhOf(card) -> { ovr, level } gives the 베스트 VII's numbers (stars as " ★3"); without it, base OVRs.
  */
 function lineupLines(formationId, ids, enhOf = null) {
   const f = FORMATIONS[formationOf(formationId) || '321'];
@@ -12316,7 +12316,7 @@ function claimMission(save, id, now) {
 
 // ---------------------------------------------------------------------------
 // Achievements (claim once; done-ness computed from best/history/stats/도감)
-// A def pays `reward` coins, or (DEC-0014, the 베스트 XI goals from 97 on) `rewardItems` { mom?, pick? }
+// A def pays `reward` coins, or (DEC-0014, the 베스트 VII goals from 97 on) `rewardItems` { mom?, pick? }
 // (MOM 티켓 / 카드 선택권 into save.inv) and a `rewardTitle` (a 칭호 into save.titles). Every row of
 // achievementList (and bestXIGoals) carries the same reward fields - reward (coins, 0 for none),
 // rewardItems { mom, pick }, rewardTitle ('' for none) - and rewardText, the Korean line to show
@@ -12342,19 +12342,19 @@ const ACHIEVEMENT_DEFS = [
   { id: 'lgAce', text: '에이스 리그 승격', target: 3, reward: 1000 },
   { id: 'lgStar', text: '스타 리그 승격', target: 4, reward: 3000 },
   { id: 'lgLeg', text: '레전드 리그 승격', target: 5, reward: 10000 },
-  // 베스트 XI milestones (SPEC 3.12b): from the CURRENT 베스트 XI team rating (bestXIView)
-  { id: 'bx85', text: '베스트 XI 평점 85 달성', target: 85, reward: 300 },
-  { id: 'bx90', text: '베스트 XI 평점 90 달성', target: 90, reward: 800 },
-  { id: 'bx95', text: '베스트 XI 평점 95 달성', target: 95, reward: 2000 },
+  // 베스트 VII milestones (SPEC 3.12b): from the CURRENT 베스트 VII team rating (bestXIView)
+  { id: 'bx85', text: '베스트 VII 평점 85 달성', target: 85, reward: 300 },
+  { id: 'bx90', text: '베스트 VII 평점 90 달성', target: 90, reward: 800 },
+  { id: 'bx95', text: '베스트 VII 평점 95 달성', target: 95, reward: 2000 },
   // ... up to the peak (DEC-0014, 2026-12-18): items, not coins (coins already pile up), and a title at 119
-  { id: 'bx97', text: '베스트 XI 평점 97 달성', target: 97, rewardItems: { mom: 1 } },
-  { id: 'bx100', text: '베스트 XI 평점 100 달성', target: 100, rewardItems: { mom: 2 } },
-  { id: 'bx105', text: '베스트 XI 평점 105 달성', target: 105, rewardItems: { pick: 1 } },
-  { id: 'bx110', text: '베스트 XI 평점 110 달성', target: 110, rewardItems: { mom: 3 } },
-  { id: 'bx115', text: '베스트 XI 평점 115 달성', target: 115, rewardItems: { pick: 2 } },
-  // the last goal was 119 until 2026-12-20: with the stars on one copy only (DEC-0018) the strongest 베스트 XI is 117,
+  { id: 'bx97', text: '베스트 VII 평점 97 달성', target: 97, rewardItems: { mom: 1 } },
+  { id: 'bx100', text: '베스트 VII 평점 100 달성', target: 100, rewardItems: { mom: 2 } },
+  { id: 'bx105', text: '베스트 VII 평점 105 달성', target: 105, rewardItems: { pick: 1 } },
+  { id: 'bx110', text: '베스트 VII 평점 110 달성', target: 110, rewardItems: { mom: 3 } },
+  { id: 'bx115', text: '베스트 VII 평점 115 달성', target: 115, rewardItems: { pick: 2 } },
+  // the last goal was 119 until 2026-12-20: with the stars on one copy only (DEC-0018) the strongest 베스트 VII is 117,
   // and the user chose "117로 낮추기". The id stays bx119, so a claim in an older save is still this goal's.
-  { id: 'bx119', text: '베스트 XI 평점 117 달성', target: 117, rewardItems: { pick: 3 }, rewardTitle: '정점의 감독' },
+  { id: 'bx119', text: '베스트 VII 평점 117 달성', target: 117, rewardItems: { pick: 3 }, rewardTitle: '정점의 감독' },
 ];
 
 /** The reward fields of a def: { reward (coins), rewardItems: { mom, pick }, rewardTitle, rewardText }. */
@@ -12411,7 +12411,7 @@ function achievementProgress(save) {
     alb30: owned, alb60: owned, albAll: owned, mom4: moms, squad7: squadMax, cupWin: cupWins,
     lgWin: lgWins, lgReg: lgPeak, lgAce: lgPeak, lgStar: lgPeak, lgLeg: lgPeak,
   };
-  for (const id of BEST_XI_GOAL_IDS) prog[id] = bxRating; // the 베스트 XI goals, 강화 included
+  for (const id of BEST_XI_GOAL_IDS) prog[id] = bxRating; // the 베스트 VII goals, 강화 included
   return prog;
 }
 
@@ -12889,7 +12889,7 @@ function migrate(raw) {
     });
 
     attempt(() => {
-      // 베스트 XI: 7 known cards in a known formation; saves from before it existed start from best
+      // 베스트 VII: 7 known cards in a known formation; saves from before it existed start from best
       const b = get(raw, 'bestXI');
       const formation = isObj(b) ? formationOf(get(b, 'formation')) : null;
       const slots = formation ? validTeam(formation, get(b, 'slots')) : null;
@@ -13077,8 +13077,8 @@ function migrateResult(lr) {
     at: int(get(lr, 'at'), 0, 0, MAX),
     penalty: pen,
   };
-  // result.bestXI (this team became the 베스트 XI): kept when stored; results saved before the
-  // 베스트 XI existed have no such key and keep none. bestXIFrom (the 베스트 XI rating it replaced,
+  // result.bestXI (this team became the 베스트 VII): kept when stored; results saved before the
+  // 베스트 VII existed have no such key and keep none. bestXIFrom (the 베스트 VII rating it replaced,
   // 0 = none) only goes with bestXI true; results saved before it keep none.
   const bx = get(lr, 'bestXI');
   if (typeof bx === 'boolean') out.bestXI = bx;
@@ -13119,7 +13119,7 @@ function migrateResult(lr) {
 //   enh = 0 (사본만 팔기): a plain copy leaves, the stars stay - so the last copy of a 강화-ed card stays.
 //   give with enh = L: one more copy, and the level becomes the higher of the save's and L - the buyer
 //     ("받으면 ★3이 돼요" / "내 ★4가 더 높아서 그대로예요") and the refund of a cancelled or expired listing.
-// The last copy of a card never leaves while it is in the 베스트 XI (the documented rule) or in the draft
+// The last copy of a card never leaves while it is in the 베스트 VII (the documented rule) or in the draft
 // in progress (a placed card is always in the 도감 - migrate would add it back), stars or not.
 // tradeSellInfo / tradeReceiveInfo (after tradeBank) put the same rules in the screen's terms.
 // ---------------------------------------------------------------------------
@@ -13137,7 +13137,7 @@ const TRADE_MSG = {
   coins: '코인이 부족해요',
   none: '도감에 없는 카드예요',
   level: (n) => `★${n}${starJosa(n, '을', '를')} 함께 팔려면 지금 강화 단계가 ★${n}${starJosa(n, '이어야', '여야')} 해요`,
-  bestXI: '베스트 XI에 있는 카드의 마지막 한 장은 거래할 수 없어요',
+  bestXI: '베스트 VII에 있는 카드의 마지막 한 장은 거래할 수 없어요',
   draft: '드래프트 중인 팀에 있는 카드의 마지막 한 장은 거래할 수 없어요',
   enh: '강화한 카드의 마지막 한 장은 사본만 팔 수 없어요',
   full: `이 카드는 더 모을 수 없어요 (최대 ${COPIES_MAX}장)`,
@@ -13390,7 +13390,7 @@ function autoSellPrice(cardId, enh = 0) {
 /**
  * 자동 판매: sells one copy to the game at once - `items` as the 거래소 gives them ({ card } for a 일반 사본,
  * { card, enh } for the 강화 카드 with its stars). The same rules as a 판매 decide whether the copy may leave
- * (tradeBank.has: the last copy in the 베스트 XI or in a draft stays, a 강화 카드 goes only with its stars).
+ * (tradeBank.has: the last copy in the 베스트 VII or in a draft stays, a 강화 카드 goes only with its stars).
  * { ok: false, reason } | { ok: true, card, enh, coins }. All or nothing; never throws.
  */
 function autoSell(save, items) {
@@ -13449,7 +13449,7 @@ function tradeSellInfo(save, cardId) {
  * save - a listing's preview (never throws). null when the items hold no card or are not valid, else
  * { card, stars, base, gain, listedOvr, level, after, ovr, afterOvr, copies, afterCopies, isNew, full, next, note }
  *   stars = the stars that come with it (0 = a plain copy); listedOvr = base + stars × gain (the card as listed)
- *   level / ovr = this save's stars and 베스트 XI OVR of the card now; after / afterOvr = once received (the
+ *   level / ovr = this save's stars and 베스트 VII OVR of the card now; after / afterOvr = once received (the
  *     higher level wins); copies / afterCopies the same for its copies; isNew = not in the 도감 yet
  *   full = the 도감 already holds COPIES_MAX copies: nothing would come in (the payout would wait)
  *   next = the 강화 attempt after that: { level: after + 1, copies, coins, more } (copies / coins = what it
@@ -14906,7 +14906,7 @@ const WIN_CURVES = freeze({
 
 /**
  * The nine stadiums. fee -> prize coins + prize trophies are the user's amounts (2026-12-19).
- * lv = the league that opens it; bx = the 베스트 XI rating it also asks for (0 = none; our stand-in for
+ * lv = the league that opens it; bx = the 베스트 VII rating it also asks for (0 = none; our stand-in for
  * the reference's player level); opp = the opponent's mean OVR (league.js scales a lab squad to it).
  * opp was set with the real match engine (2026-12-19, 4,000 matches each, drafted teams rated 82-86): a team
  * without 강화 stars wins / draws / loses about 59/17/24 % at s1, 47/18/34 at s2, 40/18/41 at s3, 32/19/50 at s5,
@@ -14964,16 +14964,16 @@ const CUP_ROUNDS = freeze(['8강', '4강', '결승']);
 
 /**
  * 온라인 토너먼트 (the user's "여기에 온라인 토너먼트 하고 친선 경기도 추가해" on the 경기장 tabs, 2026-12-20): eight teams,
- * the three CUP_ROUNDS with the same team. The seven others are other accounts' 베스트 XI as their profiles show
+ * the three CUP_ROUNDS with the same team. The seven others are other accounts' 베스트 VII as their profiles show
  * them when the run starts (a lab squad takes a seat no account fills). fee is paid once; winning round k+1
- * gives coins[k] and trophies[k]; a loss ends the run and costs no 트로피. The 베스트 XI pays and wins half, as
+ * gives coins[k] and trophies[k]; a loss ends the run and costs no 트로피. The 베스트 VII pays and wins half, as
  * everywhere. The amounts are ours (the user gave none).
  */
 const ONLINE = freeze({ id: 'online', name: '온라인 토너먼트', fee: 100, coins: [100, 200, 400], trophies: [10, 20, 40] });
 /**
  * 온라인 대전 (the user's "온라인 대전, 온라인 토너먼트 만들고", 2026-12-20): one match against another account's 베스트 XI,
  * found near the player's own 경기력. No fee. A win gives `coins` and `trophies`, a draw nothing, a loss costs `lose`
- * 트로피 (never under 0, and it never relegates). The 베스트 XI wins and loses half.
+ * 트로피 (never under 0, and it never relegates). The 베스트 VII wins and loses half.
  */
 const DUEL = freeze({ id: 'duel', name: '온라인 대전', coins: 100, trophies: 15, lose: 10 });
 /** The other teams of an 온라인 토너먼트. */
@@ -15051,7 +15051,7 @@ function normLog(raw) {
 }
 
 /**
- * The tournament in progress: { cup, at, n, formation, ids, won, seed } (+ bx: true when the 베스트 XI plays it) or null. formation / ids are checked
+ * The tournament in progress: { cup, at, n, formation, ids, won, seed } (+ bx: true when the 베스트 VII plays it) or null. formation / ids are checked
  * by the caller's `teamOk(formation, ids)` (logic.js knows the cards), which returns the clean ids or null.
  */
 function normRun(raw, teamOk) {
@@ -15077,7 +15077,7 @@ const SEAT_STARS_MAX = 10;   // league.js caps a seat's stars at logic.ENH_MAX w
 const SEAT_SHIFT_MAX = 60;
 
 /**
- * One of the seven other teams of an 온라인 토너먼트: an account's 베스트 XI as it was when the run started
+ * One of the seven other teams of an 온라인 토너먼트: an account's 베스트 VII as it was when the run started
  * { u: account id, n: name, f: formation, ids: [7], st: [7 stars] }, or a lab squad { b: squad id, sh: OVR shift }.
  */
 function normSeat(raw, teamOk) {
@@ -15101,7 +15101,7 @@ function normSeat(raw, teamOk) {
 
 /**
  * The 온라인 토너먼트 in progress: { at, formation, ids, won, seed, fee, opps: [ONLINE_SEATS seats] } (+ bx: true when the
- * 베스트 XI plays it) or null. A run with a broken seat is dropped whole: its bracket would not be the one that was shown.
+ * 베스트 VII plays it) or null. A run with a broken seat is dropped whole: its bracket would not be the one that was shown.
  */
 function normOnline(raw, teamOk) {
   if (!isObj(raw)) return null;
@@ -15128,7 +15128,7 @@ function normOnline(raw, teamOk) {
 
 /**
  * The shootout that waits: { k: 's' | 'x' | 'c' | 'o', id, at, formation, ids, seed, opp, gf, ga, fee, my: [0 | 1], op: [0 | 1] }
- * (+ bx: true for the 베스트 XI) or null. gf = ga (it was level); `my` and `op` are equally long (kicks are stored
+ * (+ bx: true for the 베스트 VII) or null. gf = ga (it was level); `my` and `op` are equally long (kicks are stored
  * in pairs). A tournament's shootout needs its run (`run`: the normalized run), an 온라인 토너먼트's its run (`on`).
  */
 const PK_KICKS_MAX = 30;
@@ -16636,7 +16636,7 @@ function coinHTML(amount) {
 
 // Glyphs art.js does not draw (DEC-0014, 2026-12-18), in art.icon's style (24 grid, currentColor, 2.2
 // stroke): 'pick' = 카드 선택권 (a card picked from a stack, with a check), 'crown' = a 칭호, 'formation' =
-// seven players on a tactics board (the 베스트 XI 포메이션 바꾸기).
+// seven players on a tactics board (the 베스트 VII 포메이션 바꾸기).
 const EXTRA_ICONS = {
   pick: '<path d="M4.6 16.6V5.4a2 2 0 0 1 2-2h7.6"/><rect x="8" y="6.6" width="11.6" height="14.4" rx="2" fill="currentColor" fill-opacity=".18"/><path d="M10.9 13.9l2.2 2.3 3.7-4.4" stroke-width="2"/>',
   crown: '<path d="M3.6 8.4l4.4 3.8L12 5l4 7.2 4.4-3.8-1.7 9.4H5.3z" fill="currentColor" fill-opacity=".25"/><path d="M5.4 21h13.2"/>',
@@ -16660,8 +16660,8 @@ function iconHTML(name, o = {}) {
 }
 
 /**
- * An earned 칭호 (DEC-0014: "정점의 감독" for 베스트 XI 평점 119) as a badge: a black slanted tab, gold
- * crown and type ("칭호 정점의 감독"). '' without a title. o.cls extra classes (the 베스트 XI band, the
+ * An earned 칭호 (DEC-0014: "정점의 감독" for 베스트 VII 평점 119) as a badge: a black slanted tab, gold
+ * crown and type ("칭호 정점의 감독"). '' without a title. o.cls extra classes (the 베스트 VII band, the
  * lobby tile, 미션).
  */
 function titleBadgeHTML(title, o = {}) {
@@ -16883,7 +16883,7 @@ const vb = (s) => [s.x, s.y * 1.2];
 /**
  * The tactics-board pitch with 7 slots (SPEC 4.3).
  * slotIds (cardId|null)[7]; o.db, o.interactive, o.highlight [indices], o.links, o.compact.
- * o.enh: 7 × ({ level, ovr, base } | null), the 베스트 XI's stars per slot (선수 강화; miniCardHTML).
+ * o.enh: 7 × ({ level, ovr, base } | null), the 베스트 VII's stars per slot (선수 강화; miniCardHTML).
  */
 function pitchHTML(formationId, slotIds, o = {}) {
   o = o || {};
@@ -17100,8 +17100,8 @@ __def("./lobby.js", function () {
 // reference screenshot has them, with our own buttons and look):
 //   top     - left: the account chip (계정: avatar and name, opens the profile), the league (badge, name, 트로피
 //             bar), 설정, 출석; right: 오늘의 스카우트, coins "+"
-//   stage   - left: 기록실, 상점, 베스트 XI, 도감 stacked; on the hero's left edge 거래소 with 친구 under it; centre: the hero art
-//             with the 베스트 XI on its pitch in the middle and the 대표 선수; right: the 스페셜 경기장 banner with its countdown, 토너먼트, 경기장
+//   stage   - left: 기록실, 상점, 베스트 VII, 도감 stacked; on the hero's left edge 거래소 with 친구 under it; centre: the hero art
+//             with the 베스트 VII on its pitch in the middle and the 대표 선수; right: the 스페셜 경기장 banner with its countdown, 토너먼트, 경기장
 //   bottom  - left: the wide 보상 button with 미션 beside it; centre: four slots, the 승리 팩 보관함 (packs won
 //             in the stadiums, each opening after its grade's wait); right: the league track above 플레이
 //   links   - 쿠폰, 확률표, 대회 현황 (they have no place in the reference)
@@ -17133,7 +17133,7 @@ const btnInner = (icon, name, meta = '', extra = '') => `<span class="lob-ic" ar
 const picInner = (pic, name, meta = '', extra = '') => `<span class="lob-pic" aria-hidden="true">${pic}</span><span class="lob-nm">${esc(name)}</span>${meta ? `<span class="lob-meta">${meta}</span>` : ''}${extra}`;
 const pic = (kind) => safe(() => menuArtSVG(kind), '');
 
-/** The 대표 선수: the strongest card of the 베스트 XI (with its stars), or null before the first draft. */
+/** The 대표 선수: the strongest card of the 베스트 VII (with its stars), or null before the first draft. */
 function starPlayer(save) {
   const v = safe(() => L.bestXIView(save), null);
   if (!v) return null;
@@ -17159,7 +17159,7 @@ function bestXIPitch(save) {
     const level = Number(stars[i]) || 0;
     return level ? { level, ovr: L.enhancedOvr(save, id), base: db.byId[id].ovr } : null;
   });
-  return `${pitchHTML(v.formation, ids, { db, links: v.stats && v.stats.links, enh })}<span class="sr-only">베스트 XI 평점 ${esc(v.stats ? v.stats.rating : '')}</span>`;
+  return `${pitchHTML(v.formation, ids, { db, links: v.stats && v.stats.links, enh })}<span class="sr-only">베스트 VII 평점 ${esc(v.stats ? v.stats.rating : '')}</span>`;
 }
 
 /** The inside of every part of the lobby, by element id. */
@@ -17208,7 +17208,7 @@ function parts(app, x) {
   // left column
   out['tile-album'] = picInner(pic('album'), '도감', `<b class="num">${esc(owned)}</b> / ${esc(db.total)}`, badge(fresh, `새 카드 ${fresh}장`));
   out['tile-shop'] = picInner(pic('shop'), '상점'); // no line under the name (the user's "이거 삭제" on it, 2026-12-20)
-  out['tile-bestxi'] = picInner(pic('bestxi'), '베스트 XI', star ? `평점 <b class="num">${esc(star.rating)}</b>` : '첫 드래프트 뒤에');
+  out['tile-bestxi'] = picInner(pic('bestxi'), '베스트 VII', star ? `평점 <b class="num">${esc(star.rating)}</b>` : '첫 드래프트 뒤에');
   out['tile-trade'] = picInner(pic('trade'), '거래소', tt && typeof tt.meta === 'string' ? tt.meta : '<span class="lb-pct">거래소를 불러오지 못했어요</span>');
   // 계정 (the user's "왼쪽 남는 공간에 계정 표시 넣어", 2026-12-20) and 친구 under the 거래소 ("그 밑에 친구 버튼 추가")
   const friendN = safe(() => L.friendList(save).length, 0);
@@ -17219,7 +17219,7 @@ function parts(app, x) {
   // centre: the 대표 선수
   if (star) {
     out['lob-star'] = `<span class="lob-star-card" aria-hidden="true">${cardHTML(star.card, { size: 'sm', enh: star.level ? { level: star.level, ovr: star.ovr, base: star.card.ovr } : null })}</span>`
-      + `<span class="lob-star-tx"><small>대표 선수</small><b>${esc(star.card.name)}</b><span class="sr-only">베스트 XI 평점 ${esc(star.rating)}</span>${title ? titleBadgeHTML(title, { cls: 'lb-title-badge' }) : ''}</span>`;
+      + `<span class="lob-star-tx"><small>대표 선수</small><b>${esc(star.card.name)}</b><span class="sr-only">베스트 VII 평점 ${esc(star.rating)}</span>${title ? titleBadgeHTML(title, { cls: 'lb-title-badge' }) : ''}</span>`;
   } else {
     out['lob-star'] = `<span class="lob-star-card is-empty" aria-hidden="true">${cardHTML(null, { size: 'sm', back: true })}</span>`
       + '<span class="lob-star-tx"><small>대표 선수</small><b>아직 없어요</b><span>첫 드래프트를 마치면 생겨요</span></span>';
@@ -17238,7 +17238,7 @@ function parts(app, x) {
     out['tile-special'] = btnInner('flash', '스페셜 경기장');
   }
   out['tile-tour'] = picInner(pic('tour'), '토너먼트', run ? `${esc(run.def.name)} ${esc(run.roundName)}` : '보상 3개 · 8강부터', run ? '<span class="lob-badge"><span class="badge">진행 중</span></span>' : '');
-  // 온라인 대전 (2026-12-20): one match or the 온라인 토너먼트, against other accounts' 베스트 XI
+  // 온라인 대전 (2026-12-20): one match or the 온라인 토너먼트, against other accounts' 베스트 VII
   const onRun = safe(() => G.onlineRun(save), null);
   out['tile-online'] = picInner(pic('online'), '온라인 대전', onRun ? `온라인 토너먼트 ${esc(onRun.roundName)}` : '대전 · 온라인 토너먼트', onRun ? '<span class="lob-badge"><span class="badge">진행 중</span></span>' : '');
   out['tile-stadium'] = picInner(safe(() => stadiumArtSVG('bowl'), ''), '경기장', waiting ? `출전 대기 ${esc(waiting)}팀` : '입장료 · 상금 · 트로피', badge(waiting, `출전을 기다리는 팀 ${waiting}팀`));
@@ -17306,7 +17306,7 @@ function lobbyHTML(app, x) {
         <p class="lob-eyebrow"><span aria-hidden="true">/// </span>LAB FOOTBALL CUP</p>
         <h1 class="lob-title sr-only" id="lb-title"><span>연구실</span> <span>드림팀</span></h1>
       </div>
-      <div class="lob-xi" id="lob-xi" title="베스트 XI"${p['lob-xi'] ? '' : ' hidden'}>${p['lob-xi']}</div>
+      <div class="lob-xi" id="lob-xi" title="베스트 VII"${p['lob-xi'] ? '' : ' hidden'}>${p['lob-xi']}</div>
       ${worldHTML()}
       ${b('lob-rank', 'lob-rank', ' title="플레이어 순위표"')}
       ${b('lob-star', 'lob-star')}
@@ -17408,7 +17408,7 @@ function openSlot(app, x, k) {
 /** The lobby's clicks. x.start() = the 플레이 button (a draft: new, continued, or its result). */
 function onLobbyClick(e, app, x) {
   const go = (view, params) => { app.sfx('click'); app.go(view, params); };
-  // the 베스트 XI pitch in the middle of the hero opens the 베스트 XI screen
+  // the 베스트 VII pitch in the middle of the hero opens the 베스트 VII screen
   const xi = e.target.closest('#lob-xi');
   if (xi && e.currentTarget.contains(xi)) { go('bestxi'); return; }
   const b = e.target.closest('button');
@@ -17416,7 +17416,7 @@ function onLobbyClick(e, app, x) {
   if (b.classList.contains('lob-slot')) { openSlot(app, x, Number(b.dataset.slot)); return; }
   switch (b.id) {
     case 'btn-start': app.sfx('click'); x.start(); break;
-    // from the lobby the 베스트 XI is the team chosen first (the stadium falls back to a drafted team when there is none)
+    // from the lobby the 베스트 VII is the team chosen first (the stadium falls back to a drafted team when there is none)
     case 'lob-league': case 'lob-track': case 'tile-stadium': go('stadium', { tab: 'stadium', at: G.BESTXI_AT }); break;
     case 'lob-set': app.sfx('click'); app.openModal('settings'); break;
     case 'tile-special': go('stadium', { tab: 'special' }); break;
@@ -17463,7 +17463,7 @@ __def("./league.js", function () {
 //
 // One 출전 per finished draft: a team that is still in save.history (found by its `at`) plays once - one
 // stadium match, one 스페셜 경기장 match, or one 토너먼트 run of up to three rounds - and is then marked in
-// save.league.used. The team plays with the player's 강화 stars for each card (like the 베스트 XI), so its
+// save.league.used. The team plays with the player's 강화 stars for each card (like the 베스트 VII), so its
 // 경기력 may pass 99. Opponents are the real labs' squads, scaled to the stadium's strength.
 // Every function that changes the game settles the whole result in the save BEFORE it returns (fee,
 // prize, 트로피, league, log): the screen commits first and only then shows the match, so closing or
@@ -17599,7 +17599,7 @@ function finishedTeams(save) {
 // The 베스트 XI plays too (the user's request of 2026-12-20: "요거 베스트 XI도 되게", "단 보상은 반으로 줄어듬"):
 // any number of times, for half of what a win gives (prize coins, 트로피, a cup's milestones and prize counts).
 // A loss costs what it always costs, and a won stadium match still brings its one 승리 팩.
-/** The 베스트 XI's `at` among the teams that can play: never a drafted team's (those are times). */
+/** The 베스트 VII's `at` among the teams that can play: never a drafted team's (those are times). */
 const BESTXI_AT = -1;
 /** Half of a prize, rounded up (a prize of 0 stays 0). */
 function halfPrize(n) {
@@ -17608,7 +17608,7 @@ function halfPrize(n) {
 /** Half of a prize count, at least one. */
 const halfCount = (n) => Math.max(1, Math.floor((Number(n) || 0) / 2));
 
-/** The 베스트 XI as a team that can play: { at: BESTXI_AT, formation, ids, rating, power, used: false, bestxi: true, label } or null. */
+/** The 베스트 VII as a team that can play: { at: BESTXI_AT, formation, ids, rating, power, used: false, bestxi: true, label } or null. */
 function bestXITeam(save) {
   let v = null;
   try { v = isObj(save) ? L.bestXIView(save) : null; } catch { v = null; }
@@ -17616,11 +17616,11 @@ function bestXITeam(save) {
   const rating = Number(v.stats && v.stats.rating) || 0;
   return {
     at: BESTXI_AT, formation: v.formation, ids: v.slots.slice(), rating,
-    power: teamPower(save, v.formation, v.slots).power, used: false, bestxi: true, label: `베스트 XI · 평점 ${rating}`,
+    power: teamPower(save, v.formation, v.slots).power, used: false, bestxi: true, label: `베스트 VII · 평점 ${rating}`,
   };
 }
 
-/** Every team that can play now: the drafted teams that have not played yet (newest first), then the 베스트 XI. */
+/** Every team that can play now: the drafted teams that have not played yet (newest first), then the 베스트 VII. */
 function entryTeams(save) {
   const out = finishedTeams(save).filter((t) => !t.used);
   const bx = bestXITeam(save);
@@ -17688,7 +17688,7 @@ function lockText(save, def) {
   if (g.lv < def.lv) return `${leagueDef(def.lv).name}부터 열려요`;
   if (def.bx > 0) {
     const r = bestXIRating(save);
-    if (r < def.bx) return `베스트 XI 평점 ${def.bx}부터 열려요 (지금 ${r})`;
+    if (r < def.bx) return `베스트 VII 평점 ${def.bx}부터 열려요 (지금 ${r})`;
   }
   return '';
 }
@@ -17784,7 +17784,7 @@ const publicMatch = (m) => ({ gf: m.goals.DT, ga: m.goals.OP, pk: m.pk ? [m.pk.D
 
 /**
  * One match at a stadium ('s1'..'s9') or at the special open now ('x1'..'x4') with the finished team `at`
- * (BESTXI_AT = the 베스트 XI: it is not used up, and a win gives half the prize coins and half the 트로피; `half` says so).
+ * (BESTXI_AT = the 베스트 VII: it is not used up, and a win gives half the prize coins and half the 트로피; `half` says so).
  * Refusals { ok: false, reason }: '없는 경기장이에요' · '지금 열린 스페셜 경기장이 아니에요' · '출전할 팀이 없어요. 드래프트를
  * 먼저 마쳐 주세요' · '이 팀은 이미 출전했어요' · the lock text · '코인이 부족해요'. Nothing changes on a refusal.
  * Else the whole result is settled in the save and returned:
@@ -18151,7 +18151,7 @@ const cupDef = (id) => CUPS.find((c) => c.id === id) || null;
 /**
  * The three prizes a cup offers at offer number `n` (0, 1, 2, ...: a 갱신 or a finished run moves to the next):
  * [{ kind: 'card', cardId, name, tier, n, text } · { kind: 'pack', grade, n, text } · { kind: 'item', key, n, text }]
- * in round order, with its 트로피 milestone in `mile`. Deterministic in (cup id, n). half = as the 베스트 XI gets them:
+ * in round order, with its 트로피 milestone in `mile`. Deterministic in (cup id, n). half = as the 베스트 VII gets them:
  * the same prizes with half the count (at least one) and half the milestone.
  */
 function cupOffers(cupId, n = 0, half = false) {
@@ -18174,7 +18174,7 @@ function cupOffers(cupId, n = 0, half = false) {
 
 const offerNo = (g, cupId) => Math.max(0, Math.trunc(Number(g.cups[cupId])) || 0);
 
-/** The tournament in progress: { def, at, bx (the 베스트 XI's run: half prizes), formation, ids, won, round (1..3, the next one), roundName, offers, power } or null. */
+/** The tournament in progress: { def, at, bx (the 베스트 VII's run: half prizes), formation, ids, won, round (1..3, the next one), roundName, offers, power } or null. */
 function cupRun(save) {
   const g = isObj(save) && isObj(save.league) ? save.league : null;
   const run = g && isObj(g.run) ? g.run : null;
@@ -18248,7 +18248,7 @@ function startCup(save, at, cupId, rng = Math.random, now) { // eslint-disable-l
   if (t.used) return { ok: false, reason: '이 팀은 이미 출전했어요' };
   const lock = lockText(save, def);
   if (lock) return { ok: false, reason: lock };
-  const fee = feeOf(def, !!t.bestxi); // the 베스트 XI pays half, as it wins half
+  const fee = feeOf(def, !!t.bestxi); // the 베스트 VII pays half, as it wins half
   if ((Number(save.coins) || 0) < fee) return { ok: false, reason: '코인이 부족해요' };
   addCoins(save, -fee);
   g.stat.paid += fee;
@@ -18357,13 +18357,13 @@ function settleCup(save, c, now) {
 
 // ---------------------------------------------------------------------------
 // 친선 경기 · 온라인 토너먼트 (the user's "여기에 온라인 토너먼트 하고 친선 경기도 추가해" on the 경기장 tabs, 2026-12-20).
-// Both play against other accounts' 베스트 XI as their profiles show it (profile.js readProfile: { formation, ids,
+// Both play against other accounts' 베스트 VII as their profiles show it (profile.js readProfile: { formation, ids,
 // stars }): the opponent's team is built here from those cards, never from numbers the other account wrote, and the
 // match is simulated on this device like every other match. There is no live two-player match.
-// - 친선 경기: one match of a team that can play against a friend's 베스트 XI. Nothing is paid, won, lost, used up or
+// - 친선 경기: one match of a team that can play against a friend's 베스트 VII. Nothing is paid, won, lost, used up or
 //   written: the save stays as it is.
 // - 온라인 토너먼트: eight teams, the three knockout rounds. The seven others are taken when the run starts and kept in
-//   save.league.on (ONLINE_SEATS seats: an account's 베스트 XI as it was then, or a lab squad where no account fills
+//   save.league.on (ONLINE_SEATS seats: an account's 베스트 VII as it was then, or a lab squad where no account fills
 //   the seat), so the bracket never changes under the player and later rounds need no network. The other ties are
 //   decided by the run's seed. A level match is the player's own 승부차기, like every knockout match.
 // ---------------------------------------------------------------------------
@@ -18374,7 +18374,7 @@ const ONLINE_NEAR = 14;
 /** A lab squad that fills a seat is this many OVR around the player's 경기력. */
 const ONLINE_BOT_SPREAD = 3;
 
-/** What the screens get of an opponent: a lab squad, or (player: true, uid) another account's 베스트 XI. */
+/** What the screens get of an opponent: a lab squad, or (player: true, uid) another account's 베스트 VII. */
 function oppOut(o) {
   const out = { squad: o.squad, lab: o.lab, short: o.short, label: o.label, power: o.power, players: o.team.players };
   if (o.player) { out.player = true; out.uid = o.uid; }
@@ -18382,7 +18382,7 @@ function oppOut(o) {
 }
 
 /**
- * A profile's 베스트 XI ({ formation, ids: [7], stars: [7] }) as a team that plays: { team, power } or null when it is
+ * A profile's 베스트 VII ({ formation, ids: [7], stars: [7] }) as a team that plays: { team, power } or null when it is
  * not one. Each card plays with OVR + the team's chemistry bonus (cap 99) + its stars' bonus, as the owner's does.
  */
 function xiTeam(xi) {
@@ -18399,11 +18399,11 @@ function xiTeam(xi) {
 }
 
 /**
- * 친선 경기: the team `at` (any team that can play; it is not used up) against a friend's 베스트 XI.
+ * 친선 경기: the team `at` (any team that can play; it is not used up) against a friend's 베스트 VII.
  * friend = { uid, name, xi } (a profile). A draw stays a draw. Nothing in the save changes.
- * { ok: false, reason }: '출전할 팀이 없어요. 드래프트를 먼저 마쳐 주세요' · '이 팀은 이미 출전했어요' · '상대의 베스트 XI가 아직 없어요'.
+ * { ok: false, reason }: '출전할 팀이 없어요. 드래프트를 먼저 마쳐 주세요' · '이 팀은 이미 출전했어요' · '상대의 베스트 VII가 아직 없어요'.
  * Else playStadium's shape: { ok: true, kind: 'f', friendly: true, def: { id: 'friendly', name: '친선 경기' }, twist: '',
- *   team, opp: { player: true, uid, squad: '', lab: '', short (their name), label: '베스트 XI', power, players },
+ *   team, opp: { player: true, uid, squad: '', lab: '', short (their name), label: '베스트 VII', power, players },
  *   match, result, fee: 0, coins: 0, trophies: 0, half: false, prize: 0, before, after (the same leagueInfo), ... }
  */
 function playFriendly(save, at, friend, rng = Math.random) {
@@ -18412,7 +18412,7 @@ function playFriendly(save, at, friend, rng = Math.random) {
   if (!t) return { ok: false, reason: '출전할 팀이 없어요. 드래프트를 먼저 마쳐 주세요' };
   if (t.used) return { ok: false, reason: '이 팀은 이미 출전했어요' };
   const x = isObj(friend) ? xiTeam(friend.xi) : null;
-  if (!x) return { ok: false, reason: '상대의 베스트 XI가 아직 없어요' };
+  if (!x) return { ok: false, reason: '상대의 베스트 VII가 아직 없어요' };
   const mine = teamPower(save, t.formation, t.ids);
   const m = simulateMatch(mine.team, x.team, newSeed(rng), { ko: false });
   const info = leagueInfo(save);
@@ -18420,7 +18420,7 @@ function playFriendly(save, at, friend, rng = Math.random) {
   return {
     ok: true, kind: 'f', friendly: true, def: { id: 'friendly', name: '친선 경기' }, twist: '',
     team: { at: t.at, formation: t.formation, ids: t.ids.slice(), power: mine.power, stars: mine.stars, players: mine.team.players },
-    opp: oppOut({ team: x.team, player: true, uid: typeof friend.uid === 'string' ? friend.uid : '', squad: '', lab: '', short: name, label: '베스트 XI', power: x.power }),
+    opp: oppOut({ team: x.team, player: true, uid: typeof friend.uid === 'string' ? friend.uid : '', squad: '', lab: '', short: name, label: '베스트 VII', power: x.power }),
     match: publicMatch(m), result: m.winner === 'DT' ? 'W' : m.winner === 'OP' ? 'L' : 'D',
     fee: 0, coins: 0, trophies: 0, half: false, prize: 0,
     before: info, after: info, promoted: 0, relegated: false, shieldUsed: false, pack: null,
@@ -18482,8 +18482,8 @@ function cupRec(def) {
 /** How many of the nearest accounts (by 경기력) an 온라인 대전 picks its rival from. */
 const DUEL_NEAR = 5;
 /**
- * The rival of an 온라인 대전: one of the DUEL_NEAR accounts of `pool` (other accounts' profiles) whose 베스트 XI is
- * nearest to `myPower`, drawn by rng. { uid, name, xi, power } or null when no account has a 베스트 XI that plays.
+ * The rival of an 온라인 대전: one of the DUEL_NEAR accounts of `pool` (other accounts' profiles) whose 베스트 VII is
+ * nearest to `myPower`, drawn by rng. { uid, name, xi, power } or null when no account has a 베스트 VII that plays.
  */
 /** The accounts of `pool` that can be an 온라인 대전's rival, nearest 경기력 first: [{ uid, name, xi, power }]. */
 function duelRivals(pool, myPower) {
@@ -18511,16 +18511,16 @@ function duelRival(pool, myPower, rng = Math.random) {
   return near[Math.min(near.length - 1, Math.floor(rand(rng) * near.length))];
 }
 
-/** What an 온라인 대전 gives the team that plays it: { coins, trophies, lose } (half for the 베스트 XI). */
+/** What an 온라인 대전 gives the team that plays it: { coins, trophies, lose } (half for the 베스트 VII). */
 function duelOffer(half = false) {
   return { coins: half ? halfPrize(DUEL.coins) : DUEL.coins, trophies: half ? halfPrize(DUEL.trophies) : DUEL.trophies, lose: half ? halfPrize(DUEL.lose) : DUEL.lose };
 }
 
 /**
  * 온라인 대전: the team `at` against `rival` ({ uid, name, xi }: duelRival's pick). A drafted team is used up (one 출전),
- * the 베스트 XI plays any number of times for half. Settled in the save before it returns, like playStadium.
+ * the 베스트 VII plays any number of times for half. Settled in the save before it returns, like playStadium.
  * { ok: false, reason }: the waiting shootout · '출전할 팀이 없어요. 드래프트를 먼저 마쳐 주세요' · '이 팀은 이미 출전했어요' ·
- * '상대의 베스트 XI가 아직 없어요'. Else playStadium's shape with kind 'd', duel: true, def DUEL, a player opponent.
+ * '상대의 베스트 VII가 아직 없어요'. Else playStadium's shape with kind 'd', duel: true, def DUEL, a player opponent.
  */
 function playDuel(save, at, rival, rng = Math.random, now) {
   if (!isObj(save)) return { ok: false, reason: '저장 데이터가 없어요' };
@@ -18529,7 +18529,7 @@ function playDuel(save, at, rival, rng = Math.random, now) {
   if (!t) return { ok: false, reason: '출전할 팀이 없어요. 드래프트를 먼저 마쳐 주세요' };
   if (t.used) return { ok: false, reason: '이 팀은 이미 출전했어요' };
   const x = isObj(rival) ? xiTeam(rival.xi) : null;
-  if (!x) return { ok: false, reason: '상대의 베스트 XI가 아직 없어요' };
+  if (!x) return { ok: false, reason: '상대의 베스트 VII가 아직 없어요' };
   const mine = teamPower(save, t.formation, t.ids);
   const m = simulateMatch(mine.team, x.team, newSeed(rng), { ko: false });
   return settleDuel(save, { t, mine, pm: publicMatch(m), rival, oppPlayers: x.team.players, oppPower: x.power }, now);
@@ -18567,7 +18567,7 @@ function settleDuel(save, { t, mine, pm, rival, oppPlayers, oppPower }, now) {
   return {
     ok: true, kind: 'd', duel: true, def: DUEL, twist: '',
     team: { at: t.at, formation: t.formation, ids: t.ids.slice(), power: mine.power, stars: mine.stars, players: mine.team.players },
-    opp: oppOut({ team: { players: oppPlayers }, player: true, uid: typeof rival.uid === 'string' ? rival.uid : '', squad: '', lab: '', short: name, label: '베스트 XI', power: oppPower }),
+    opp: oppOut({ team: { players: oppPlayers }, player: true, uid: typeof rival.uid === 'string' ? rival.uid : '', squad: '', lab: '', short: name, label: '베스트 VII', power: oppPower }),
     match: pm, result, fee: 0, coins, trophies, half, prize: offer.coins,
     before, after: leagueInfo(save), promoted, relegated: false, shieldUsed: false, pack: null,
   };
@@ -18595,7 +18595,7 @@ function liveDuelTeam(save, at) {
 
 /**
  * The team for a 연습 against the computer (the user's "다른 플레이어가 없으면 컴퓨터랑 연습하기도 지원하게", 2026-12-20): the
- * team `at` whether it already played or not, else the 베스트 XI. Nothing changes, nothing is used up.
+ * team `at` whether it already played or not, else the 베스트 VII. Nothing changes, nothing is used up.
  * { ok: true, team: { at, formation, ids, power, players } } or { ok: false, reason }.
  */
 function practiceTeam(save, at) {
@@ -18685,12 +18685,12 @@ function seatTeam(seat) {
   const x = xiTeam({ formation: seat.f, ids: seat.ids, stars: seat.st });
   if (!x) return null;
   const name = L.cleanName(seat.n) || '플레이어';
-  return { team: x.team, player: true, uid: seat.u, squad: '', lab: '', short: name, label: '베스트 XI', name, power: x.power };
+  return { team: x.team, player: true, uid: seat.u, squad: '', lab: '', short: name, label: '베스트 VII', name, power: x.power };
 }
 
 /**
  * The seven seats of a new 온라인 토너먼트. pool = other accounts' profiles (profile.js readProfile); those with a
- * 베스트 XI that plays are sorted by how near their 경기력 is to `myPower`, the seats are drawn from the ONLINE_NEAR
+ * 베스트 VII that plays are sorted by how near their 경기력 is to `myPower`, the seats are drawn from the ONLINE_NEAR
  * nearest, and lab squads shifted to about `myPower` take what is left. The order (the bracket) is shuffled.
  */
 function onlineSeats(pool, myPower, rng = Math.random) {
@@ -18769,7 +18769,7 @@ function onlineRun(save) {
   };
 }
 
-/** What entering costs and gives: { fee, prizes: [{ coins, trophies }], canPay } for the chosen team (half = the 베스트 XI). */
+/** What entering costs and gives: { fee, prizes: [{ coins, trophies }], canPay } for the chosen team (half = the 베스트 VII). */
 function onlineOffer(save, half = false) {
   const fee = feeOf(ONLINE, half);
   return {
@@ -18793,7 +18793,7 @@ function startOnline(save, at, pool, rng = Math.random, now) { // eslint-disable
   if (!t) return { ok: false, reason: '출전할 팀이 없어요. 드래프트를 먼저 마쳐 주세요' };
   if (t.used) return { ok: false, reason: '이 팀은 이미 출전했어요' };
   const bx = !!t.bestxi;
-  const fee = feeOf(ONLINE, bx); // the 베스트 XI pays half, as it wins half
+  const fee = feeOf(ONLINE, bx); // the 베스트 VII pays half, as it wins half
   if ((Number(save.coins) || 0) < fee) return { ok: false, reason: '코인이 부족해요' };
   const opps = onlineSeats(pool, teamPower(save, t.formation, t.ids).power, rng);
   addCoins(save, -fee);
@@ -18961,9 +18961,9 @@ __def("./sim.js", function () {
 //        then up to PK_SUDDEN_MAX sudden-death rounds of two kicks, then one coin-flip draw)
 //   after the 6th group match: one tiebreak draw per team, in team order, always.
 //
-// The 베스트 XI (DEC-0009) plays too: finishedTeams lists it as the team with at -1 (key 'bestxi'),
+// The 베스트 VII (DEC-0009) plays too: finishedTeams lists it as the team with at -1 (key 'bestxi'),
 // with its current lineup (every swap included). It only ever plays practice runs.
-// 선수 강화 (2026-12-18): the 베스트 XI plays with its stars - each player's OVR is the drafted-team OVR
+// 선수 강화 (2026-12-18): the 베스트 VII plays with its stars - each player's OVR is the drafted-team OVR
 // (card OVR + the team's chemBonus, cap 99) plus that card's star bonus (logic.enhBonus), which may
 // take it past 99; drafted teams and the labs never have stars. Every strength formula below takes
 // any OVR (weighted means; lambda, the PK chance and the scorer weights are clamped).
@@ -19045,11 +19045,11 @@ const CUP_MODES = deepFreeze([
 const KO_NO = ['34', '23', 'F'];
 const MODE_IDS = CUP_MODES.map((m) => m.id);
 const DREAM = { code: 'DT', name: '드림팀', short: '드림팀', mark: '드림', color: '#ffffff' };
-// The 베스트 XI's place in finishedTeams (the shared contract): `at` -1 is never a drafted team's
+// The 베스트 VII's place in finishedTeams (the shared contract): `at` -1 is never a drafted team's
 // (finishDraft stamps a time, migrate keeps at >= 0), so it can never be official.
 const BEST_XI_AT = -1;
 const BEST_XI_KEY = 'bestxi';
-const BEST_XI_NAME = '베스트 XI';
+const BEST_XI_NAME = '베스트 VII';
 
 // ---------------------------------------------------------------------------
 // Small helpers
@@ -19099,7 +19099,7 @@ function player(card, bonus = 0, boost = 0) {
   return { id: card.id, person: card.person, name: card.name, pos: card.pos, ovr: Math.min(OVR_MAX, card.ovr + bonus + boost), lab: card.lab };
 }
 
-/** Per-slot star bonuses (the 베스트 XI's 강화): 7 whole numbers >= 0; anything else counts as 0. */
+/** Per-slot star bonuses (the 베스트 VII's 강화): 7 whole numbers >= 0; anything else counts as 0. */
 function boostsOf(raw) {
   const arr = Array.isArray(raw) ? raw : [];
   return Array.from({ length: 7 }, (_, i) => {
@@ -19126,7 +19126,7 @@ function labTeam(labCode, db = buildDB()) {
 
 /**
  * The drafted team (code 'DT'): its 7 cards with OVR + the team's chemBonus (cap 99). boosts: the
- * 베스트 XI's star bonus per slot (logic.enhBonus), added after the cap, so a player may pass 99.
+ * 베스트 VII's star bonus per slot (logic.enhBonus), added after the cap, so a player may pass 99.
  */
 function dreamTeam(cardIds, db = buildDB(), { chemBonus = 0, boosts = null } = {}) {
   const ids = teamIds(db, cardIds);
@@ -19342,7 +19342,7 @@ function groupTable(codes, group, tb) {
 /**
  * Simulates the whole cup. mode 'rest' | 'all' | 'dream'.
  * dream: the 7 card ids (or { ids, chemBonus, boosts }), required in mode 'dream'; chemBonus: the
- * dream team's chemistry bonus from the caller (logic.teamStats); boosts: the 베스트 XI's star bonus
+ * dream team's chemistry bonus from the caller (logic.teamStats); boosts: the 베스트 VII's star bonus
  * per slot (dreamTeam; none for a drafted team); replaced: the lab the dream team replaces (required
  * in mode 'dream', ignored otherwise); seed: a 32-bit integer.
  * Throws on invalid input (the save-level functions validate first).
@@ -19474,8 +19474,8 @@ function historyOf(save) {
 }
 
 /**
- * The 베스트 XI as a cup team (DEC-0009), or null without a complete 7-card 베스트 XI: its current
- * lineup with every swap, rated now as the 베스트 XI is (logic.bestXIView: with its stars, no 99 cap).
+ * The 베스트 VII as a cup team (DEC-0009), or null without a complete 7-card 베스트 VII: its current
+ * lineup with every swap, rated now as the 베스트 VII is (logic.bestXIView: with its stars, no 99 cap).
  * Practice runs only (inHistory false, no cup).
  */
 function bestXITeam(save, db) {
@@ -19492,9 +19492,9 @@ function bestXITeam(save, db) {
 
 /**
  * Finished teams for the cup setup: [{ key, label, at, formation, ids, rating, inHistory, cup, bestXI }],
- * the latest result first, then the best team, then the 베스트 XI (key 'bestxi', at -1, its current
+ * the latest result first, then the best team, then the 베스트 VII (key 'bestxi', at -1, its current
  * lineup with swaps, practice only), then the history (deduped by `at`).
- * cup = the stored official cup { seed, replaced, place } or null; bestXI = true only for the 베스트 XI.
+ * cup = the stored official cup { seed, replaced, place } or null; bestXI = true only for the 베스트 VII.
  */
 function finishedTeams(save) {
   const db = buildDB();
@@ -19502,7 +19502,7 @@ function finishedTeams(save) {
   const best = save && isObj(save.best) ? save.best : null;
   const last = save && isObj(save.lastResult) ? save.lastResult : null;
   const out = [];
-  const seen = new Set([BEST_XI_AT]);   // at -1 belongs to the 베스트 XI, never to a drafted team
+  const seen = new Set([BEST_XI_AT]);   // at -1 belongs to the 베스트 VII, never to a drafted team
   const add = (src, kind) => {
     if (!isObj(src)) return;
     const ids = teamIds(db, src.ids);
@@ -19534,7 +19534,7 @@ function finishedTeams(save) {
  * on save.best when it has the same `at`), pay CUP_PRIZES[place] coins, count stats.cups (and
  * stats.cupWins on a win) -> { cup, coins, stored: false }.
  * Later calls replay the stored cup (its seed and lab, whatever `replaced` says) -> { cup, coins: 0, stored: true }.
- * null when `at` is not in the history, and always for the 베스트 XI (at -1: practice only, DEC-0009).
+ * null when `at` is not in the history, and always for the 베스트 VII (at -1: practice only, DEC-0009).
  */
 function cupOfficial(save, at, replaced, rng = Math.random) {
   const db = buildDB();
@@ -19572,7 +19572,7 @@ function cupOfficial(save, at, replaced, rng = Math.random) {
 
 /**
  * A practice run: new seed, nothing stored, no coins. mode 'rest' | 'all', or 'dream' with the
- * `at` of a finished team (finishedTeams; -1 = the 베스트 XI with its swaps, its own chemBonus and
+ * `at` of a finished team (finishedTeams; -1 = the 베스트 VII with its swaps, its own chemBonus and
  * its stars: each slot + logic.enhBonus, past 99 if need be) and the lab it replaces (default:
  * defaultReplaced). { cup } or null when the mode or team is unknown.
  */
@@ -19613,7 +19613,7 @@ function shareableCup(cup) {
 
 /**
  * Plain text (no HTML) for the cup screen's "결과 복사"; '' when `cup` is not a CupResult.
- * info: { kind: 'official' | 'replay' | 'practice' (dream mode, default practice), bestXI: the 베스트 XI
+ * info: { kind: 'official' | 'replay' | 'practice' (dream mode, default practice), bestXI: the 베스트 VII
  * played (always practice), record: the stored official cup { place } of a replay }. Example:
  *   [연구실 드림팀] 9경기 시뮬레이션 · 드림팀 우승 (강승환·현지우 자리) · 공식 기록
  *   최종 순위 1위 드림팀 · 2위 신동호·육민정 · 3위 박재현·박남규 · 4위 김광호·이상문
@@ -19683,7 +19683,7 @@ return { CUP_GROUP, CUP_KO, CUP_PRIZES, CUP_MODES, labTeam, dreamTeam, strength,
 __def("./social.js", function () {
 'use strict';
 // social.js - 계정: the profile screen and the friends screen (the user's "왼쪽 남는 공간에 계정 표시 넣어(계정에
-// 들어가는 정보는 계정 이름, 베스트 XI, 계정 도감, 계정 거래소 매물 같은거), 즉 친추되게 하고 계정 끼리 거래소에도 계정
+// 들어가는 정보는 계정 이름, 베스트 VII, 계정 도감, 계정 거래소 매물 같은거), 즉 친추되게 하고 계정 끼리 거래소에도 계정
 // 프로필 뜨게", and "거래소를 한칸 위로 올리고 그 밑에 친구 버튼 추가", 2026-12-20).
 //
 //   profileView  go('profile', { uid?, from? })   uid missing = my own account; from = the screen 뒤로 returns to
@@ -19693,7 +19693,7 @@ __def("./social.js", function () {
 //   so it works without the shared store; another account's is read from `profiles/<id>` (profile.js).
 // - A friend is made by a request the other accepts (hub.js; the user's "바로 친추 요청 보낼수 있게"): 친구 요청 on a
 //   profile, on a 순위표 row, or by friend code; the request waits in the other's 우편함. Friends chat.
-//   rankView    go('rank')               플레이어 순위표: the top accounts by 트로피, 베스트 XI 평점 or 도감
+//   rankView    go('rank')               플레이어 순위표: the top accounts by 트로피, 베스트 VII 평점 or 도감
 //   mailView    go('mail')               우편함: friend requests, chats with something new, 공지
 //   chatView    go('chat', { uid, from }) one friend's chat
 // - 거래소 매물 = that account's open 판매, read from the market (app.salesOf, trade.js).
@@ -19811,7 +19811,7 @@ async function renameMe(app, { first = false } = {}) {
 const P = { gen: 0, root: null, app: null, uid: null, from: 'lobby', me: true, myId: null, p: null, state: 'ready', sales: undefined };
 
 function xiHTML(app, p) {
-  if (!p.xi) return '<p class="so-none">아직 베스트 XI가 없어요. 첫 드래프트를 마치면 생겨요.</p>';
+  if (!p.xi) return '<p class="so-none">아직 베스트 VII가 없어요. 첫 드래프트를 마치면 생겨요.</p>';
   return `<div class="so-xi-box">
     <div class="so-xi">${pitchHTML(p.xi.formation, p.xi.ids, { db: app.db, enh: xiEnh(p.xi, app.db) })}</div>
     <p class="so-xi-r"><span>평점</span> <b class="num">${esc(p.xi.rating)}</b></p>
@@ -19884,7 +19884,7 @@ function profileHTML(app) {
     </section>
     <div class="so-cols">
       <section class="mt-sec" aria-labelledby="so-xi-h">
-        ${secHead('베스트 XI', 'BEST XI', 'so-xi-h')}
+        ${secHead('베스트 VII', 'BEST VII', 'so-xi-h')}
         ${xiHTML(app, p)}
       </section>
       <section class="mt-sec" aria-labelledby="so-sale-h">
@@ -20239,7 +20239,7 @@ const friendsView = {
 
 const RANK_TABS = [
   { id: 'tr', name: '트로피', value: (p) => `${fmt(p.trophies)}`, unit: '트로피' },
-  { id: 'r', name: '베스트 XI 평점', value: (p) => (p.xi ? String(p.xi.rating) : '-'), unit: '평점' },
+  { id: 'r', name: '베스트 VII 평점', value: (p) => (p.xi ? String(p.xi.rating) : '-'), unit: '평점' },
   { id: 'n', name: '도감', value: (p) => `${p.dexCount}/${p.dexTotal}`, unit: '도감' },
 ];
 const R = { gen: 0, root: null, app: null, by: 'tr', list: null, state: 'loading', myId: undefined, off: null };
@@ -20754,9 +20754,9 @@ __def("./profile.js", function () {
 // What others see of an account is one document, `profiles/<account id>`, written by that account's own game:
 //   { v: 1, name, title, lv, tr, xi: { f, ids[7], st[7], r } | null, dex: { [cardId]: stars }, code, r, n, t }
 // name = the player's own name (logic.cleanName), title = their best 칭호, lv / tr = league and 트로피,
-// xi = the 베스트 XI (formation, the seven card ids, the stars each slot plays with, the team rating),
+// xi = the 베스트 VII (formation, the seven card ids, the stars each slot plays with, the team rating),
 // dex = every 도감 card with its stars, code = the friend code (friendCode(account id)), t = when written.
-// r (the 베스트 XI rating, 0 without one) and n (the number of 도감 cards) repeat what xi and dex say, as fields the
+// r (the 베스트 VII rating, 0 without one) and n (the number of 도감 cards) repeat what xi and dex say, as fields the
 // store can order by: the 플레이어 순위표 (the user's "플레이어 순위표 보는 버튼 만들기", 2026-12-20) asks for the top
 // accounts by tr, r or n and then ranks them by what readProfile makes of each document.
 // An account's open 판매 are not copied here: they are read from the market itself (trade.js salesOf).
@@ -20893,7 +20893,7 @@ function onlineState(profile, now = Date.now()) {
   return { online: false, text: `${Math.floor(h / 24)}일 전 접속` };
 }
 
-/** What pitchHTML needs for a profile's 베스트 XI: 7 × ({ level, ovr, base } | null). */
+/** What pitchHTML needs for a profile's 베스트 VII: 7 × ({ level, ovr, base } | null). */
 function xiEnh(xi, db = buildDB()) {
   if (!xi) return [];
   return xi.ids.map((id, i) => {
@@ -21010,7 +21010,7 @@ function createProfiles(o = {}) {
     }
   }
 
-  /** The top accounts by 'tr' (트로피), 'r' (베스트 XI 평점) or 'n' (도감): { ok: true, profiles (ranked) } | { ok: false, reason }. */
+  /** The top accounts by 'tr' (트로피), 'r' (베스트 VII 평점) or 'n' (도감): { ok: true, profiles (ranked) } | { ok: false, reason }. */
   const tops = new Map(); // field -> { list, at }
   const RANK = { tr: (p) => p.trophies, r: (p) => (p.xi ? p.xi.rating : 0), n: (p) => p.dexCount };
   async function top(field, { limit = 50, fresh = false } = {}) {
@@ -21024,7 +21024,7 @@ function createProfiles(o = {}) {
       // A profile written before the 순위표 came has no `r` / `n` to order by, and a store's ordered query leaves
       // such a document out (the user's "베스트 11엔 없음", 2026-12-20: an account on the 트로피 tab only). So the
       // 평점 and 도감 tabs also read the 트로피 order, which every profile has, and rank what both returned by the
-      // value the profile itself shows (its 베스트 XI's rating, its 도감).
+      // value the profile itself shows (its 베스트 VII's rating, its 도감).
       const ask = (f) => withTimeout(() => c.db.collection(PROFILE_COLLECTION).orderBy(f, 'desc').limit(n).get(), timeoutMs);
       const snaps = await Promise.all(field === 'tr' ? [ask('tr')] : [ask(field), ask('tr').catch(() => null)]);
       const seen = new Set();
@@ -24290,7 +24290,7 @@ __def("./version.js", function () {
 'use strict';
 // version.js - written by tools/stamp-version.mjs; do not edit by hand. The version of the files in game/
 // (update.js compares it with version.json on the server).
-const VERSION = '0b904c63fc9a';
+const VERSION = '0952e24cb89d';
 
 return { VERSION };
 });
@@ -24320,7 +24320,7 @@ const TUTORIAL_STEPS = Object.freeze([
     id: 'hello', title: '연구실 드림팀에 온 걸 환영해요', en: 'WELCOME', scene: 'cards',
     lines: Object.freeze([
       '연구실 선수 카드로 7명짜리 팀을 만들고, 경기장에서 겨루는 게임이에요.',
-      '카드를 모으고 강화해서 나만의 베스트 XI를 키워요.',
+      '카드를 모으고 강화해서 나만의 베스트 VII를 키워요.',
     ]),
     tip: '설명은 열 장면이에요. 방향키로도 넘길 수 있어요.',
   }),
@@ -24349,10 +24349,10 @@ const TUTORIAL_STEPS = Object.freeze([
     tip: '별은 다섯 개까지예요. 등급이 높은 카드일수록 별 하나에 오버롤이 더 많이 올라요.',
   }),
   Object.freeze({
-    id: 'bestxi', title: '베스트 XI는 자동으로 짜여요', en: 'BEST XI', scene: 'bestxi',
+    id: 'bestxi', title: '베스트 VII는 자동으로 짜여요', en: 'BEST VII', scene: 'bestxi',
     lines: Object.freeze([
-      '도감에서 가장 강한 카드로 베스트 XI가 알아서 채워져요.',
-      '베스트 XI는 입장료와 보상 절반으로 몇 번이든 경기에 나갈 수 있어요.',
+      '도감에서 가장 강한 카드로 베스트 VII가 알아서 채워져요.',
+      '베스트 VII는 입장료와 보상 절반으로 몇 번이든 경기에 나갈 수 있어요.',
     ]),
     tip: '선수를 누르면 다른 카드로 직접 바꿀 수 있고, 자동 편성으로 되돌릴 수 있어요.',
   }),
@@ -24509,7 +24509,7 @@ function stepHTML(i, app) {
     <ul class="tut-lines">${s.lines.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>
     <p class="tut-tip">${iconHTML('info', { size: 18 })}<span>${esc(s.tip)}</span></p>
     ${i === 0 ? `<div class="tut-try">
-      <p><b>직접 해 보며 배울 수 있어요</b><span>실제 화면에서 드래프트 한 번과 베스트 XI 경기를 차례로 안내해 드려요.</span></p>
+      <p><b>직접 해 보며 배울 수 있어요</b><span>실제 화면에서 드래프트 한 번과 베스트 VII 경기를 차례로 안내해 드려요.</span></p>
       <button type="button" class="btn btn-primary" data-tut="coach" id="tut-coach">${iconHTML('play', { size: 20 })}<span>직접 해 보기</span></button>
     </div>` : ''}
     <div class="tut-nav">
@@ -24644,7 +24644,7 @@ function leagueLine(save) {
 function bestLine(save) {
   try {
     const t = G.bestXITeam(save);
-    return t ? `지금 베스트 XI의 경기력은 ${num(t.power)}이에요.` : '아직 베스트 XI가 없어요. 드래프트를 한 번 마치면 생겨요.';
+    return t ? `지금 베스트 VII의 경기력은 ${num(t.power)}이에요.` : '아직 베스트 VII가 없어요. 드래프트를 한 번 마치면 생겨요.';
   } catch { return ''; }
 }
 
@@ -24681,7 +24681,7 @@ const LAB_TOPICS = Object.freeze([
     a: (save) => `코인은 드래프트 보상, 경기장에서 이겼을 때 받는 상금, 거래소에서 카드를 판 값으로 모아요. 새 카드를 고르면 보너스도 받아요. 상점과 경기장 입장료에 써요. 지금 가진 코인은 ${num(save && save.coins)}이에요.` },
   { id: 'stadium', q: '경기장은 어떻게 나가요?',
     keys: ['경기장', '출전', '입장료', '상금', '리그전'],
-    a: '드래프트로 만든 팀은 경기장에 한 번 출전할 수 있어요. 이기면 상금과 트로피, 승리 팩을 받고, 지면 입장료와 트로피를 잃어요. 베스트 XI는 몇 번이든 나갈 수 있지만 입장료와 보상이 절반이에요.',
+    a: '드래프트로 만든 팀은 경기장에 한 번 출전할 수 있어요. 이기면 상금과 트로피, 승리 팩을 받고, 지면 입장료와 트로피를 잃어요. 베스트 VII는 몇 번이든 나갈 수 있지만 입장료와 보상이 절반이에요.',
     go: { label: '경기장 열기', view: 'stadium', params: { tab: 'stadium' } } },
   { id: 'rec', q: '추천 오버롤이 뭐예요?',
     keys: ['추천오버롤', '추천', '승률', '이길확률'],
@@ -24698,18 +24698,18 @@ const LAB_TOPICS = Object.freeze([
     go: { label: '도감 열기', view: 'album' } },
   { id: 'enhance', q: '강화는 어떻게 해요?', chip: true,
     keys: ['강화', '업그레이드', '별다섯', '별개수', '몇성', '5성', '최대오버롤'],
-    a: () => `같은 카드가 여러 장 모이면 도감에서 강화할 수 있어요. 별은 다섯 개까지이고, 등급이 높은 카드일수록 별 하나에 오버롤이 더 많이 올라요. 강화한 능력치는 베스트 XI에서 적용돼요. 오버롤은 최대 ${OVR_MAX}이에요.`,
+    a: () => `같은 카드가 여러 장 모이면 도감에서 강화할 수 있어요. 별은 다섯 개까지이고, 등급이 높은 카드일수록 별 하나에 오버롤이 더 많이 올라요. 강화한 능력치는 베스트 VII에서 적용돼요. 오버롤은 최대 ${OVR_MAX}이에요.`,
     go: { label: '도감 열기', view: 'album' } },
-  { id: 'bestxi', q: '베스트 XI가 뭐예요?',
-    keys: ['베스트xi', '베스트11', '베스트일레븐', '베스트', '자동편성'],
-    a: (save) => `가진 카드 가운데 가장 강한 팀이 베스트 XI로 자동으로 짜여요. 선수를 누르면 다른 카드로 직접 바꿀 수 있고, 자동 편성으로 되돌릴 수 있어요. 경기장에는 몇 번이든 나갈 수 있지만 입장료와 보상이 절반이에요. ${bestLine(save)}`,
-    go: { label: '베스트 XI 열기', view: 'bestxi' } },
+  { id: 'bestxi', q: '베스트 VII가 뭐예요?',
+    keys: ['베스트vii', '베스트7', '베스트세븐', '베스트xi', '베스트11', '베스트일레븐', '베스트', '자동편성'],
+    a: (save) => `가진 카드 가운데 가장 강한 팀이 베스트 VII로 자동으로 짜여요. 선수를 누르면 다른 카드로 직접 바꿀 수 있고, 자동 편성으로 되돌릴 수 있어요. 경기장에는 몇 번이든 나갈 수 있지만 입장료와 보상이 절반이에요. ${bestLine(save)}`,
+    go: { label: '베스트 VII 열기', view: 'bestxi' } },
   { id: 'tier', q: '카드 등급은 어떻게 나뉘어요?',
     keys: ['등급', '확률', '레어', '희귀'],
     a: () => `카드 등급은 ${TIERS.map((t) => `${t.name}(${t.min}${Number.isFinite(t.max) && t.max < 200 ? `~${t.max}` : ' 이상'})`).join(', ')}이에요. 괄호 안은 오버롤이에요. 확률표에서 등급별로 카드가 나올 확률을 볼 수 있어요.` },
   { id: 'duel', q: '온라인 대전은 어떻게 해요?', chip: true,
     keys: ['온라인대전', '대전', '1대1', '일대일', '상대찾기', '매칭', 'pvp'],
-    a: () => `온라인 대전은 접속 중인 상대와 직접 조작해서 겨뤄요. 이기면 코인 ${num(DUEL.coins)}과 트로피 ${num(DUEL.trophies)}개를 얻고, 지면 트로피 ${num(DUEL.lose)}개를 잃어요. 베스트 XI로 나가면 절반이에요. 상대가 없을 때는 컴퓨터와 연습할 수 있어요.`,
+    a: () => `온라인 대전은 접속 중인 상대와 직접 조작해서 겨뤄요. 이기면 코인 ${num(DUEL.coins)}과 트로피 ${num(DUEL.trophies)}개를 얻고, 지면 트로피 ${num(DUEL.lose)}개를 잃어요. 베스트 VII로 나가면 절반이에요. 상대가 없을 때는 컴퓨터와 연습할 수 있어요.`,
     go: { label: '온라인 탭 열기', view: 'stadium', params: { tab: 'online' } } },
   { id: 'controls', q: '조작은 어떻게 해요?', chip: true,
     keys: ['조작', '방향키', '스페이스', '키보드', '단축키', '슛', '슛은', '슛을', '슛이', '슛하', '슈팅', '패스', '태클', '드리블', 'shift', '쉬프트', 'wasd', '게이지'],
@@ -24975,7 +24975,7 @@ __def("./coach.js", function () {
 //
 // A coach that stands beside the real game: a small card says what to do now, a ring marks the thing to press on
 // the real screen, and the next step comes when the player has really done it - a whole draft from 플레이 to the
-// finished team, then a stadium match with the 베스트 XI; after it a walk round the lobby (보관함, 도감, 베스트 XI,
+// finished team, then a stadium match with the 베스트 VII; after it a walk round the lobby (보관함, 도감, 베스트 VII,
 // 친구와 거래소) and the keys of the hand-played match in a 연습 against the computer (the user's "튜토리얼 더 보완",
 // 2026-12-21). The coach presses nothing and changes nothing in the save: every draft pick, coin and match is the
 // player's own, played by the game's ordinary rules.
@@ -25070,8 +25070,8 @@ const COACH_STEPS = Object.freeze([
     next: '다음', gone: (app) => !resultUp(app),
   },
   {
-    id: 'bestxi', view: 'draft', title: '베스트 XI',
-    text: '지금까지 만든 팀 가운데 가장 강한 팀이 베스트 XI로 저장돼요. 베스트 XI는 경기장에 몇 번이든 나갈 수 있어요.',
+    id: 'bestxi', view: 'draft', title: '베스트 VII',
+    text: '지금까지 만든 팀 가운데 가장 강한 팀이 베스트 VII로 저장돼요. 베스트 VII는 경기장에 몇 번이든 나갈 수 있어요.',
     target: ['#dr-bx', '.dr-stats'],
     next: '다음', gone: (app) => !resultUp(app),
   },
@@ -25082,8 +25082,8 @@ const COACH_STEPS = Object.freeze([
     done: (app) => app.viewId === 'stadium',
   },
   {
-    id: 'pickxi', view: 'stadium', params: { tab: 'stadium' }, title: '베스트 XI를 골라요',
-    text: '출전할 팀 고르기에서 베스트 XI를 골라요. 방금 뽑은 팀은 한 번만 나갈 수 있고, 베스트 XI는 몇 번이든 나가지만 입장료와 보상이 절반이에요.',
+    id: 'pickxi', view: 'stadium', params: { tab: 'stadium' }, title: '베스트 VII를 골라요',
+    text: '출전할 팀 고르기에서 베스트 VII를 골라요. 방금 뽑은 팀은 한 번만 나갈 수 있고, 베스트 VII는 몇 번이든 나가지만 입장료와 보상이 절반이에요.',
     target: ['.st-team-pick', '.st-team'], dim: true, tag: '여기서 골라요',
     done: () => !!q('.st-team.is-bx') || inMatch(),
   },
@@ -25123,9 +25123,9 @@ const COACH_STEPS = Object.freeze([
     target: '#tile-album', tag: '도감', next: '다음',
   },
   {
-    id: 'xi', view: 'lobby', title: '베스트 XI 다듬기',
-    text: '베스트 XI는 가장 강한 팀으로 자동으로 짜여요. 여기서 선수를 눌러 직접 바꿀 수도 있고, 강화한 별의 능력치가 적용돼요.',
-    target: ['#tile-bestxi', '#lob-xi'], tag: '베스트 XI', next: '다음',
+    id: 'xi', view: 'lobby', title: '베스트 VII 다듬기',
+    text: '베스트 VII는 가장 강한 팀으로 자동으로 짜여요. 여기서 선수를 눌러 직접 바꿀 수도 있고, 강화한 별의 능력치가 적용돼요.',
+    target: ['#tile-bestxi', '#lob-xi'], tag: '베스트 VII', next: '다음',
   },
   {
     id: 'people', view: 'lobby', title: '친구와 거래소',
@@ -25169,7 +25169,7 @@ const COACH_STEPS = Object.freeze([
   },
   {
     id: 'end', view: 'live', corner: true, title: '튜토리얼을 마쳤어요',
-    text: '이제 다 배웠어요. 연습 경기는 끝까지 해도 되고, 왼쪽 위 버튼으로 나가도 돼요. 카드를 모으고 강화해서 베스트 XI를 키워 보세요.',
+    text: '이제 다 배웠어요. 연습 경기는 끝까지 해도 되고, 왼쪽 위 버튼으로 나가도 돼요. 카드를 모으고 강화해서 베스트 VII를 키워 보세요.',
     target: null,
     next: '마치기', gone: () => false, last: true,
   },
@@ -25559,8 +25559,8 @@ async function incoming(app, inv) {
   if (hidden || app.viewId === 'live' || !mine.ok) { inv.decline('busy'); return; }
   const name = inv.name || '플레이어';
   const text = friendly
-    ? `친구와 두 사람이 선수를 직접 조작하는 실시간 경기예요. 내 베스트 XI(경기력 ${fmt(mine.team.power)})로 뛰어요. 상대 경기력 ${fmt(inv.pw)}. 친선 경기라서 코인과 트로피는 걸지 않아요.`
-    : `두 사람이 선수를 직접 조작하는 실시간 경기예요. 내 베스트 XI(경기력 ${fmt(mine.team.power)})로 뛰어요. 상대 경기력 ${fmt(inv.pw)}. 이기면 코인 ${fmt(mine.offer.coins)}과 트로피 ${fmt(mine.offer.trophies)}, 지면 트로피 ${fmt(mine.offer.lose)}을 잃어요. 경기 중에 나가면 패배예요.`;
+    ? `친구와 두 사람이 선수를 직접 조작하는 실시간 경기예요. 내 베스트 VII(경기력 ${fmt(mine.team.power)})로 뛰어요. 상대 경기력 ${fmt(inv.pw)}. 친선 경기라서 코인과 트로피는 걸지 않아요.`
+    : `두 사람이 선수를 직접 조작하는 실시간 경기예요. 내 베스트 VII(경기력 ${fmt(mine.team.power)})로 뛰어요. 상대 경기력 ${fmt(inv.pw)}. 이기면 코인 ${fmt(mine.offer.coins)}과 트로피 ${fmt(mine.offer.trophies)}, 지면 트로피 ${fmt(mine.offer.lose)}을 잃어요. 경기 중에 나가면 패배예요.`;
   const dlg = app.dialog({
     title: friendly ? `${name} 님의 친선 경기 신청` : `${name} 님의 온라인 대전 신청`,
     body: `<p class="dlg-text">${esc(text)}</p>`,
@@ -25914,7 +25914,7 @@ class LiveScreen {
           <button type="button" class="lv-btn is-b" id="lv-b">슛<small>태클</small></button>
         </div>
       </div>
-      <p class="lv-help" id="lv-help">이동 <b>방향키</b> 또는 <b>W A S D</b> · <b>스페이스</b> 짧게 누르면 패스, 길게 누르면 슛, 공이 없을 때는 태클. 오래 누를수록 선수 아래의 슛 게이지가 차서 더 세게 차요. 앞에 있는 동료 쪽으로 방향을 누른 채 패스하면 스루 패스. 공을 가지고 <b>Shift</b>(또는 <b>C</b>)를 누르면 드리블로 수비수를 뚫고 나가요. 플레이스타일이 있는 선수는 이름 옆에 로고가 보이고, 발동되면 그 선수 옆에 로고가 떠요. 공을 가진 선수, 공에 가장 가까운 선수를 내가 움직여요${this.practice ? '. 연습이라 보상과 기록은 없어요' : this.friendly ? '. 친선 경기라서 코인과 트로피는 그대로예요' : half ? '. 베스트 XI라서 보상과 트로피가 절반이에요' : ''}.</p>
+      <p class="lv-help" id="lv-help">이동 <b>방향키</b> 또는 <b>W A S D</b> · <b>스페이스</b> 짧게 누르면 패스, 길게 누르면 슛, 공이 없을 때는 태클. 오래 누를수록 선수 아래의 슛 게이지가 차서 더 세게 차요. 앞에 있는 동료 쪽으로 방향을 누른 채 패스하면 스루 패스. 공을 가지고 <b>Shift</b>(또는 <b>C</b>)를 누르면 드리블로 수비수를 뚫고 나가요. 플레이스타일이 있는 선수는 이름 옆에 로고가 보이고, 발동되면 그 선수 옆에 로고가 떠요. 공을 가진 선수, 공에 가장 가까운 선수를 내가 움직여요${this.practice ? '. 연습이라 보상과 기록은 없어요' : this.friendly ? '. 친선 경기라서 코인과 트로피는 그대로예요' : half ? '. 베스트 VII라서 보상과 트로피가 절반이에요' : ''}.</p>
     </div>`;
     const svg = this.$('.lv-actors');
     this.nodes = Array.from(svg.querySelectorAll('.lv-p'));
@@ -29566,7 +29566,7 @@ __def("./draft.js", function () {
 //     trembles face down first); static label only under reduced motion or 빠른 공개.
 //  P4 "계속 강해지는 내 팀" — a picked card goes into the 도감 at once (one more copy; the 도감 is the
 //     permanent collection), a card new to it wears a small NEW tab on the pitch, and the result
-//     says when the team became the 베스트 XI ("베스트 XI 갱신! 평점 86 → 91" + "베스트 XI 보기").
+//     says when the team became the 베스트 VII ("베스트 VII 갱신! 평점 86 → 91" + "베스트 VII 보기").
 // Spins cost coins (the user's rule of 2026-12-18, logic.SPIN_COST / spinCost): the spin and MOM
 // buttons show the price ("스핀 · 10"), "무료 스핀" + a line when the player has fewer coins than it
 // (never a dead end), rerolls show none; the picker says the rule once and the result's coin ledger
@@ -29756,8 +29756,8 @@ const DRAFT_TIPS = Object.freeze([
   '도감에 없던 새 카드를 고르면 코인 보너스를 받아요.',
   '드래프트가 끝나면 보너스 페널티킥을 찰 수 있어요. 골이면 코인 2배, 실패하면 절반이에요.',
   '같은 카드가 여러 장 모이면 도감에서 강화에 쓸 수 있어요. 강화는 별 다섯 개까지예요.',
-  '강화한 별의 능력치는 베스트 XI에서 적용돼요.',
-  '가장 강한 팀은 베스트 XI로 저장되고, 온라인 대전과 친선 경기는 베스트 XI로 나가요.',
+  '강화한 별의 능력치는 베스트 VII에서 적용돼요.',
+  '가장 강한 팀은 베스트 VII로 저장되고, 온라인 대전과 친선 경기는 베스트 VII로 나가요.',
   '드래프트를 마치면 그 팀으로 경기장 리그에 출전할 수 있어요.',
   '경기에서 이기면 승리 팩을 받아요. 등급이 높은 팩일수록 여는 데 오래 걸려요.',
   '카드의 작은 로고는 플레이스타일이에요. 직접 조작하는 경기에서 효과가 나와요.',
@@ -30884,7 +30884,7 @@ class DraftScreen {
     this.sel = null;
     if (this.ro) { try { this.ro.disconnect(); } catch (err) { /* ignore */ } this.ro = null; }
     const animate = fresh && !this.app.reducedMotion;
-    this.bxIntro = animate; // the 베스트 XI notice slides in once, after the rating count-up
+    this.bxIntro = animate; // the 베스트 VII notice slides in once, after the rating count-up
     this.root.innerHTML = `
       <div class="dr-hero" id="dr-hero">${this.heroHTML(res, animate)}</div>
       <div class="dr-main">
@@ -30917,16 +30917,16 @@ class DraftScreen {
       </div>`;
   }
 
-  // P4: this team became the 베스트 XI. "베스트 XI 갱신! 평점 86 → 91" (bestXIFrom → rating), "새 베스트
+  // P4: this team became the 베스트 VII. "베스트 VII 갱신! 평점 86 → 91" (bestXIFrom → rating), "새 베스트
   // XI! 평점 84" for the first one (bestXIFrom 0); a result saved before bestXIFrom existed shows the
-  // rating alone. One compact band at the top of the panel with a "베스트 XI 보기" button.
+  // rating alone. One compact band at the top of the panel with a "베스트 VII 보기" button.
   bestXINoticeHTML(res) {
     if (!res || res.bestXI !== true) return '';
     const rating = Number(res.rating) || 0;
     const from = Number(res.bestXIFrom);
     const known = Number.isFinite(from) && from >= 0 && res.bestXIFrom != null;
     const first = known && from === 0;
-    const title = first ? '새 베스트 XI!' : '베스트 XI 갱신!';
+    const title = first ? '새 베스트 VII!' : '베스트 VII 갱신!';
     const fig = known && !first && from !== rating
       ? `평점 <i>${esc(from)}</i><em aria-hidden="true">→</em><span class="dr-sr">에서</span><b>${esc(rating)}</b>`
       : `평점 <b>${esc(rating)}</b>`;
@@ -30935,7 +30935,7 @@ class DraftScreen {
     return `<div class="dr-bx${anim}" id="dr-bx">
         <span class="dr-bx-ic" aria-hidden="true">${ic('star', 22)}</span>
         <p class="dr-bx-t"><b class="dr-bx-h">${esc(title)}</b><span class="dr-bx-r">${fig}</span></p>
-        <button type="button" id="dr-bestxi" class="btn btn-dark btn-sm dr-bx-go" data-act="bestxi"><span>베스트 XI 보기</span>${ic('chev-right', 18)}</button>
+        <button type="button" id="dr-bestxi" class="btn btn-dark btn-sm dr-bx-go" data-act="bestxi"><span>베스트 VII 보기</span>${ic('chev-right', 18)}</button>
       </div>`;
   }
 
@@ -31333,7 +31333,7 @@ return { DRAFT_TIPS, DRAFT_TIP_MS, draftView, openFormationPicker };
 __def("./meta.js", function () {
 'use strict';
 // meta.js - the meta screens: 도감 (album), 상점 (shop), 기록실 (records), 미션 (missions),
-// 베스트 XI and the daily / codes / odds / pack odds / card modals (meta agent, SPEC 3.11-3.18, 4.8).
+// 베스트 VII and the daily / codes / odds / pack odds / card modals (meta agent, SPEC 3.11-3.18, 4.8).
 //
 // Views render into the shell's #view root and bind events by assigning root.onclick /
 // oninput / onchange (delegation with data-* attributes). Every handler is guarded so a
@@ -31345,13 +31345,13 @@ __def("./meta.js", function () {
 // pick, a card pack card, a 오늘의 스카우트 purchase - is kept, and the same card again is one more
 // copy. The 도감 grid says under every card how many it holds ("보유 3장" / "미보유", the user's
 // request of 2026-12-18); the card detail and the pack reveal show the "×3" sticker. Any 도감 card
-// can go into the 베스트 XI; copies never limit it.
+// can go into the 베스트 VII; copies never limit it.
 // 선수 강화 (the user's request of 2026-12-18): the card detail has a 강화 panel (copies of the card +
 // coins for a chance at one more star, logic.enhance); a card with stars shows them and its enhanced
-// OVR in the 도감 grid, the card detail, the 베스트 XI pitch / lineup and the swap dialog (enhOf).
+// OVR in the 도감 grid, the card detail, the 베스트 VII pitch / lineup and the swap dialog (enhOf).
 // 정점 재조정 (DEC-0014, the user's "1·2·3·5 적용" of 2026-12-18): 베스트 XI goals up to 평점 119 whose
 // rewards are items (MOM 티켓, 카드 선택권) and the 칭호 "정점의 감독" (a goal ladder on the band, reward
-// text everywhere a reward shows); 카드 선택권 (one copy of any card) in the card detail; the 베스트 XI
+// text everywhere a reward shows); 카드 선택권 (one copy of any card) in the card detail; the 베스트 VII
 // 포메이션 바꾸기 dialog (logic's rebuild previewed, then applied); the MOM 티켓 odds link in the shop.
 // 거래소에 팔기 (the user's decision of 2026-12-19, "아니 카드 교환 말고 카드를 코인 가격에 파는걸로", replacing
 // DEC-0014's 사본 교환): an owned card's detail shows what the 거래소 would take - the 강화 카드 with its stars
@@ -31370,7 +31370,7 @@ const league = __req("./league.js");
 const FUN_LINE = '포지션과 능력치는 대회 기록(골·MOM·결과)을 바탕으로 재미로 정한 값이에요.';
 const ODDS_NOTE = '카드 4장은 뽑힌 스쿼드 7명 중에서 나오고, 등급이 높을수록 덜 나와요. 한 번에 같은 카드가 두 장 나오지는 않아요.';
 const ODDS_FIRST = '첫 스핀 기준이에요. 진행 보장 때문에 마지막 한두 픽은 높은 등급이 조금 더 나올 수 있어요.';
-const ALBUM_HOW = '드래프트에서 뽑은 카드, 카드 팩, 오늘의 스카우트 카드가 모두 도감에 쌓이고, 강한 카드는 베스트 XI에 자동으로 들어가요.';
+const ALBUM_HOW = '드래프트에서 뽑은 카드, 카드 팩, 오늘의 스카우트 카드가 모두 도감에 쌓이고, 강한 카드는 베스트 VII에 자동으로 들어가요.';
 const PER_PAGE = 48;
 
 // ---------------------------------------------------------------------------
@@ -31470,7 +31470,7 @@ function copiesOf(app, cardId) {
 
 /**
  * A 도감 card's 선수 강화 for the card builders (components cardHTML / pitchHTML `enh`): { level, ovr,
- * base } with ovr = its 베스트 XI OVR, or null without stars - unless `always` (the card detail shows
+ * base } with ovr = its 베스트 VII OVR, or null without stars - unless `always` (the card detail shows
  * the empty star slots too). Never throws.
  */
 function enhOf(app, cardId, always = false) {
@@ -32058,7 +32058,7 @@ function cardDetailHTML(app, id, o = {}) {
     </div>`;
   }
   const copies = Math.max(1, copiesOf(app, c.id));
-  // 선수 강화: the big card shows its star slots (empty ones too) and its 베스트 XI OVR
+  // 선수 강화: the big card shows its star slots (empty ones too) and its 베스트 VII OVR
   const enh = enhOf(app, c.id, true) || { level: 0, ovr: c.ovr, base: c.ovr, always: true };
   const plus = Math.max(0, num(enh.ovr) - c.ovr);
 
@@ -32074,7 +32074,7 @@ function cardDetailHTML(app, id, o = {}) {
     });
     return `<div class="mt-cd-ed${cur ? ' is-cur' : ''}">${has ? withCopies(inner, copiesOf(app, x.id)) : inner}</div>`;
   }).join('');
-  const copyNote = copies >= 2 ? '같은 카드 사본 포함 · 강하면 베스트 XI에 자동으로 들어가요' : '강하면 베스트 XI에 자동으로 들어가요';
+  const copyNote = copies >= 2 ? '같은 카드 사본 포함 · 강하면 베스트 VII에 자동으로 들어가요' : '강하면 베스트 VII에 자동으로 들어가요';
   // a card that just came in through 카드 선택권 wears NEW in its detail (o.fresh)
   const fresh = !!o.fresh;
 
@@ -32156,18 +32156,18 @@ function enhPanelHTML(app, c) {
     <p class="mt-enh-ovr">${ovrLine}</p>
     <p class="mt-enh-gain">${esc(tier.name)} 카드는 별 하나에 OVR <b>+${num(info.gain)}</b> · 99를 넘어도 돼요</p>
     ${body}
-    <p class="mt-enh-note">실패해도 별은 그대로예요. 대신 쓴 사본과 코인은 돌아오지 않아요. 카드 1장은 늘 남아요. 강화한 OVR은 베스트 XI와 경기장 경기에서 쓰여요.</p>
+    <p class="mt-enh-note">실패해도 별은 그대로예요. 대신 쓴 사본과 코인은 돌아오지 않아요. 카드 1장은 늘 남아요. 강화한 OVR은 베스트 VII와 경기장 경기에서 쓰여요.</p>
   </section>`;
 }
 
 // ---------------------------------------------------------------------------
 // 카드 선택권 (DEC-0014) and 거래소에 팔기 (the user's decision of 2026-12-19) in the card detail.
-// 카드 선택권 (from the 베스트 XI goals): one ticket = one copy of any of the 84 cards, 레전드 included.
+// 카드 선택권 (from the 베스트 VII goals): one ticket = one copy of any of the 84 cards, 레전드 included.
 // 거래소에 팔기 ("아니 카드 교환 말고 카드를 코인 가격에 파는걸로", then "거래소에 팔기"; it replaces DEC-0014's
 // 사본 교환): an owned card's detail shows what the 거래소 would take, classified as logic.tradeSellInfo does
 // ("강화한 카드는 다르게 분류해서 해결해"): the 강화 카드 - one copy carrying the card's stars, which go with it -
 // and the 일반 사본 - the other copies, sold without stars (the player keeps them). A button the bank refuses
-// is disabled with its reason under it (the last copy of a 베스트 XI card, ...). A button closes the detail and
+// is disabled with its reason under it (the last copy of a 베스트 VII card, ...). A button closes the detail and
 // opens the 거래소 with that item: app.go('trade', { sell: { card, enh } }) (enh = the stars that go with it,
 // 0 = a 일반 사본) - the contract with trade.js, which opens its sell dialog with that item chosen; the asking
 // price (요구 금액) is set there, and the coins come in when another player buys at that price.
@@ -32561,7 +32561,7 @@ function shopRender(root, params, app) {
   const feats = scoutStatus(app);
   const inv = save.inv || {};
   const invChip = (k, ic) => `<li class="${num(inv[k]) ? '' : 'is-zero'}">${ico(ic, 20)}<span>${INV_NAME[k]}</span><b>${fmt(num(inv[k]))}</b></li>`;
-  // 카드 선택권 (DEC-0014: from the 베스트 XI goals, used in the 도감 card detail) once the save knows it
+  // 카드 선택권 (DEC-0014: from the 베스트 VII goals, used in the 도감 card detail) once the save knows it
   const pickChip = inv.pick != null || pickCount(app) > 0 ? invChip('pick', 'pick') : '';
   const el = mount(root, 'mt-shop', `
     ${headHTML('상점', 'SHOP')}
@@ -32672,7 +32672,7 @@ async function buyFeat(app, cardId, redraw) {
     en: "TODAY'S SCOUT",
     items: [{ id: cardId, isNew, copies, note: isNew ? '새 카드 · 도감에 들어갔어요' : `도감 ×${fmt(copies)} · 한 장 더` }],
     summary: isNew
-      ? `${c.name} 카드를 영입했어요. 강하면 베스트 XI에 자동으로 들어가요.`
+      ? `${c.name} 카드를 영입했어요. 강하면 베스트 VII에 자동으로 들어가요.`
       : `${c.name} 카드를 영입했어요. 도감에 한 장 더 쌓였어요 (${fmt(copies)}장).`,
     actions: [{ label: '확인', kind: 'primary', value: 'ok' }],
   });
@@ -32799,11 +32799,11 @@ function safeStats(formation, ids) {
 }
 
 /**
- * The lineup as a list (FW, MF, DF, GK). withStars: the 베스트 XI's numbers (선수 강화: each card's
+ * The lineup as a list (FW, MF, DF, GK). withStars: the 베스트 VII's numbers (선수 강화: each card's
  * enhanced OVR and "★n"); drafted teams keep their base OVRs.
  */
 /**
- * The 강화 of each slot of a 베스트 XI lineup (DEC-0018): a card's stars stand on ONE slot (logic.slotStars),
+ * The 강화 of each slot of a 베스트 VII lineup (DEC-0018): a card's stars stand on ONE slot (logic.slotStars),
  * every other slot with that card is a plain copy: [enhOf | null].
  */
 function slotEnh(app, ids) {
@@ -32862,9 +32862,9 @@ function bestHTML(app, best) {
 }
 
 /**
- * 베스트 XI band: since 2026-12-20 the lineup is automatic (logic.syncBestXI: the strongest cards of the
- * 도감, each in one slot); tap a player to open its card detail with the 강화 panel. The 베스트 XI plays in the
- * 경기장 리그 too, for half the rewards. Every number is the 베스트 XI's (logic.bestXIView: enhanced OVRs, no 99 cap); the
+ * 베스트 VII band: since 2026-12-20 the lineup is automatic (logic.syncBestXI: the strongest cards of the
+ * 도감, each in one slot); tap a player to open its card detail with the 강화 panel. The 베스트 VII plays in the
+ * 경기장 리그 too, for half the rewards. Every number is the 베스트 VII's (logic.bestXIView: enhanced OVRs, no 99 cap); the
  * players show their stars.
  */
 function bestXIHTML(app, view, best) {
@@ -32880,14 +32880,14 @@ function bestXIHTML(app, view, best) {
   // the 칭호 of the last goal (DEC-0014) and the 포메이션 바꾸기 control (logic's rebuild, previewed first)
   const title = titleOf(app);
   const formBtn = canChangeFormation()
-    ? `<button type="button" class="btn btn-dark btn-sm mt-bx-form" id="bx-form" data-act="bx-form" aria-haspopup="dialog" aria-label="베스트 XI 포메이션 바꾸기, 지금 ${esc(f.name)}">${ico('formation', 18)}<span>포메이션 바꾸기</span></button>`
+    ? `<button type="button" class="btn btn-dark btn-sm mt-bx-form" id="bx-form" data-act="bx-form" aria-haspopup="dialog" aria-label="베스트 VII 포메이션 바꾸기, 지금 ${esc(f.name)}">${ico('formation', 18)}<span>포메이션 바꾸기</span></button>`
     : '';
   try { warmDownloads(); } catch (err) { /* the save button then asks when pressed */ }
-  return `<section class="mt-band on-green mt-best mt-bx" aria-label="베스트 XI">
+  return `<section class="mt-band on-green mt-best mt-bx" aria-label="베스트 VII">
     ${brush()}
     <div class="mt-best-txt">
-      <div class="mt-bx-top"><p class="mt-kicker">/// BEST XI</p>${titleBadge(title, 'mt-bx-title')}</div>
-      <p class="mt-fig"><b class="mt-big">${num(ts.rating)}</b><span class="mt-fig-l">팀 평점<br><small>베스트 XI</small></span></p>
+      <div class="mt-bx-top"><p class="mt-kicker">/// BEST VII</p>${titleBadge(title, 'mt-bx-title')}</div>
+      <p class="mt-fig"><b class="mt-big">${num(ts.rating)}</b><span class="mt-fig-l">팀 평점<br><small>베스트 VII</small></span></p>
       <div class="mt-bx-line"><p class="mt-slant"><span>평균 ${Math.round(num(ts.avg))}</span><i>/</i><span>케미 ${num(ts.chem)} (+${num(ts.chemBonus)})</span><i>/</i><span>${esc(f.name)}</span></p>${formBtn}</div>
       ${bxGoalHTML(app)}
       ${lineupHTML(app, f.id, ids, true)}
@@ -32898,14 +32898,14 @@ function bestXIHTML(app, view, best) {
         <button type="button" class="btn btn-dark mt-cup-go" data-act="stadium">${ico('stadium', 20)}<span>경기장 리그</span></button>
         <button type="button" id="bx-save" class="btn btn-ghost mt-bx-copy" data-act="bx-save">${ico('image', 20)}<span>이미지로 저장</span></button>
       </div>
-      <p class="mt-bx-sub"><span class="mt-bx-prac">경기장에는 드래프트한 팀과 베스트 XI가 나가요. 베스트 XI로 나가면 입장료와 보상은 절반이에요</span>${bestLine}</p>
+      <p class="mt-bx-sub"><span class="mt-bx-prac">경기장에는 드래프트한 팀과 베스트 VII가 나가요. 베스트 VII로 나가면 입장료와 보상은 절반이에요</span>${bestLine}</p>
     </div>
     <div class="mt-best-pitch">${ui.pitchHTML(f.id, ids, { db: app.db, links: ts.links, interactive: true, enh })}</div>
   </section>`;
 }
 
 /**
- * "다음 목표" on the 베스트 XI band (SPEC 3.12b, DEC-0014): the next goal not reached yet with what it
+ * "다음 목표" on the 베스트 VII band (SPEC 3.12b, DEC-0014): the next goal not reached yet with what it
  * gives ("다음 목표: 평점 100 · MOM 티켓 2장") and a meter from the previous one, or "모든 목표 달성";
  * then the whole ladder (평점 85 … 119, each received / ready / next / locked with its reward) and one
  * "달성 보상 받기" for every reached goal not claimed yet (they are also in 미션 > 업적).
@@ -32923,11 +32923,11 @@ function bxGoalHTML(app) {
   const ready = goals.filter((x) => x.done && !x.claimed);
   const sum = rewardSum(ready);
   const claim = ready.length
-    ? `<button type="button" class="btn btn-dark btn-sm mt-bx-claim" data-act="bx-claim" aria-label="베스트 XI 목표 ${ready.length}개 달성 보상 받기: ${esc(rewardWords(sum, false))}">${ico('trophy', 18)}<span>달성 보상 받기</span><span class="mt-bx-claim-r">${rewardHTML(sum, true)}</span></button>`
+    ? `<button type="button" class="btn btn-dark btn-sm mt-bx-claim" data-act="bx-claim" aria-label="베스트 VII 목표 ${ready.length}개 달성 보상 받기: ${esc(rewardWords(sum, false))}">${ico('trophy', 18)}<span>달성 보상 받기</span><span class="mt-bx-claim-r">${rewardHTML(sum, true)}</span></button>`
     : '';
   const reached = goals.filter((x) => x.done || x.claimed).length;
   const nextId = g.next && g.next.id;
-  const ladder = `<ol class="mt-bxl" aria-label="베스트 XI 목표 ${goals.length}개 중 ${reached}개 달성">${goals.map((x) => {
+  const ladder = `<ol class="mt-bxl" aria-label="베스트 VII 목표 ${goals.length}개 중 ${reached}개 달성">${goals.map((x) => {
     const to = num(x.target);
     const state = x.claimed ? 'is-got' : x.done ? 'is-ready' : x.id === nextId ? 'is-next' : 'is-locked';
     const say = x.claimed ? '받음' : x.done ? '달성, 보상을 받을 수 있어요' : x.id === nextId ? `다음 목표, ${Math.max(0, to - rating)}점 남음` : '아직';
@@ -32962,7 +32962,7 @@ function bxGoalHTML(app) {
   </div>`;
 }
 
-/** Claims every reached, unclaimed 베스트 XI goal: coins, MOM 티켓, 카드 선택권 and the 칭호. */
+/** Claims every reached, unclaimed 베스트 VII goal: coins, MOM 티켓, 카드 선택권 and the 칭호. */
 function claimBxGoals(app) {
   let goals = [];
   try { goals = logic.bestXIGoals(app.save).goals || []; } catch (err) { console.error(err); }
@@ -32976,13 +32976,13 @@ function claimBxGoals(app) {
     const sum = rewardSum(got);
     sfx(app, sum.coins ? 'coin' : 'buy');
     app.commit();
-    rewardToasts(app, '베스트 XI 목표 보상', sum);
+    rewardToasts(app, '베스트 VII 목표 보상', sum);
   } else {
     sfx(app, 'error');
   }
 }
 
-/** Clicks on the 베스트 XI band shared by 기록실 and the 베스트 XI screen; true when handled. */
+/** Clicks on the 베스트 VII band shared by 기록실 and the 베스트 VII screen; true when handled. */
 function bxBandClick(app, e, redraw) {
   const act = e.target.closest('[data-act]');
   if (!act) return false;
@@ -33017,7 +33017,7 @@ function bxBandClick(app, e, redraw) {
 }
 
 // ---------------------------------------------------------------------------
-// 베스트 XI 포메이션 바꾸기 (DEC-0014): the 4 formations, each with the team rating logic's rebuild would
+// 베스트 VII 포메이션 바꾸기 (DEC-0014): the 4 formations, each with the team rating logic's rebuild would
 // give (current cards stay where the position fits, the open slots get the best 도감 cards); the chosen
 // one is previewed - lineup on a pitch, the rating before -> after, which cards come in - and applied
 // only on confirm. A formation the 도감 cannot fill shows logic's reason ("도감에 미드필더 카드가 없어요").
@@ -33034,7 +33034,7 @@ function formationLine(fid) {
   return ['FW', 'MF', 'DF'].filter((p) => n[p]).map((p) => `${p} ${n[p]}`).join(' · ');
 }
 
-/** logic's preview for each formation; the current one is the 베스트 XI as it is. */
+/** logic's preview for each formation; the current one is the 베스트 VII as it is. */
 function bxFormationPreviews(app, view) {
   const out = {};
   for (const fid of FORMATION_IDS) {
@@ -33155,7 +33155,7 @@ async function bxFormationDialog(app, redraw) {
   });
   show();
   const v = await app.dialog({
-    title: '베스트 XI 포메이션',
+    title: '베스트 VII 포메이션',
     en: 'FORMATION',
     body: node,
     wide: true,
@@ -33185,7 +33185,7 @@ async function bxFormationDialog(app, redraw) {
   sfx(app, to > from ? 'record' : 'place');
   app.commit();
   redraw();
-  app.toast(`베스트 XI 포메이션 ${FORMATIONS[fid].name} · 평점 ${from} → ${to}`, { kind: to >= from ? 'good' : 'info', icon: ico('formation', 20) });
+  app.toast(`베스트 VII 포메이션 ${FORMATIONS[fid].name} · 평점 ${from} → ${to}`, { kind: to >= from ? 'good' : 'info', icon: ico('formation', 20) });
   const again = document.querySelector('.mt-bx #bx-form');
   const ae = document.activeElement;
   if (again && (!ae || ae === document.body || !ae.isConnected)) {
@@ -33244,7 +33244,7 @@ async function bestXISwap(app, slotIdx, redraw) {
     ? [{ label: '닫기', kind: 'ghost', value: null }]
     : [{ label: '상점 가기', kind: 'primary', value: 'shop' }, { label: '닫기', kind: 'ghost', value: null }];
   const v = await app.dialog({
-    title: '베스트 XI 교체', en: 'BEST XI', body: node, wide: true, actions,
+    title: '베스트 VII 교체', en: 'BEST VII', body: node, wide: true, actions,
     onOpen: (d, close) => d.addEventListener('click', (e) => {
       const b = e.target.closest('[data-bx-pick]');
       if (b) { close(`pick:${b.dataset.bxPick}`); return; }
@@ -33276,7 +33276,7 @@ async function bestXISwap(app, slotIdx, redraw) {
   sfx(app, 'place');
   app.commit();
   redraw();
-  app.toast(`베스트 XI 팀 평점 ${res.before} → ${res.after}`, { kind: res.after >= res.before ? 'good' : 'info' });
+  app.toast(`베스트 VII 팀 평점 ${res.before} → ${res.after}`, { kind: res.after >= res.before ? 'good' : 'info' });
 }
 
 function emptyRecordsHTML(app) {
@@ -33465,10 +33465,10 @@ function playtestHTML(app) {
       note: '한 판 동안 레전드 카드를 한 번이라도 본 비율이에요. 루키가 흔한 확률에서도 설레는 순간이 있는지 봐요.',
     },
     {
-      h: 'H5', k: '베스트 XI 교체 횟수 · 플레이한 날',
+      h: 'H5', k: '베스트 VII 교체 횟수 · 플레이한 날',
       v: `${fig(fmt(n('bestXISwaps')), '번')}<i>·</i>${fig(fmt(n('activeDays')), '일')}`,
       sub: '플레이한 날은 드래프트나 팩을 연 날이에요',
-      note: '베스트 XI를 키우는 재미가 다시 들어올 이유가 되는지 봐요.',
+      note: '베스트 VII를 키우는 재미가 다시 들어올 이유가 되는지 봐요.',
     },
     {
       h: 'H6', k: '팩 구매 (등급별)',
@@ -33563,7 +33563,7 @@ function recordsRender(root, params, app) {
   bind(root, el, {
     app,
     click(e) {
-      // 베스트 XI: a player on its pitch opens the swap dialog
+      // 베스트 VII: a player on its pitch opens the swap dialog
       const bxSlot = e.target.closest('.mt-bx [data-slot]');
       if (bxSlot) {
         sfx(app, 'click');
@@ -33625,7 +33625,7 @@ function misRowHTML(m, kind) {
   const attr = kind === 'm' ? 'data-claim-m' : 'data-claim-a';
   const state = m.claimed ? 'is-claimed' : m.done ? 'is-done' : '';
   const label = m.claimed ? '받음' : m.done ? '받기' : '진행 중';
-  // an achievement may give items and a 칭호 instead of coins (DEC-0014: the 베스트 XI goals past 95)
+  // an achievement may give items and a 칭호 instead of coins (DEC-0014: the 베스트 VII goals past 95)
   const r = rewardOf(m, kind !== 'm');
   const items = !!(r.mom || r.pick || r.title);
   const words = kind === 'm' ? `${fmt(r.coins)} 코인` : rewardText(m).replace(/^\+/, '');
@@ -34003,7 +34003,7 @@ function packOddsModal(app, grade = 1) {
 }
 
 // ---------------------------------------------------------------------------
-// 베스트 XI (its own screen, from the lobby tile): the band with the swap dialog, then the 도감 that
+// 베스트 VII (its own screen, from the lobby tile): the band with the swap dialog, then the 도감 that
 // feeds it (the 도감 is the permanent collection: counts by position, how many slots a 도감 card
 // could raise right now, and the way to the 도감 and the shop).
 // ---------------------------------------------------------------------------
@@ -34022,14 +34022,14 @@ function bxCollectionHTML(app, view) {
     if (c && c.pos in byPos) byPos[c.pos] += 1;
   }
   const tip = view
-    ? `<p class="mt-bxc-tip">${ico('check', 18)}<span>베스트 XI는 지금 도감에서 가장 강한 카드로 자동으로 정해져 있어요. 드래프트와 카드 팩으로 더 좋은 카드를 모으면 바로 들어가요.</span></p>`
+    ? `<p class="mt-bxc-tip">${ico('check', 18)}<span>베스트 VII는 지금 도감에서 가장 강한 카드로 자동으로 정해져 있어요. 드래프트와 카드 팩으로 더 좋은 카드를 모으면 바로 들어가요.</span></p>`
     : '';
   return `<div class="mt-bxc">
     <p class="mt-bxc-fig"><span>수집 <b>${fmt(owned)}</b>/${db.total}</span><i aria-hidden="true">/</i><span>카드 총 <b>${fmt(all)}</b>장</span></p>
     <ul class="mt-bxc-pos" aria-label="포지션별 도감 카드">${['FW', 'MF', 'DF', 'GK'].map((p) => `<li><b class="mt-pos">${p}</b><span>${esc(POS_NAME[p] || '')}</span><em>${fmt(byPos[p])}<small>장</small></em></li>`).join('')}</ul>
     ${tip}
     <p class="mt-sub">${esc(ALBUM_HOW)}</p>
-    <p class="mt-bxc-enh">${ico('star', 18)}<span>같은 카드 사본이 모이면 <b>강화</b>할 수 있어요. 별 하나마다 등급만큼 OVR이 올라 베스트 XI 평점이 99를 넘을 수도 있어요. 선수를 누른 뒤 <b>강화</b>, 또는 도감에서 카드를 눌러 보세요.</span></p>
+    <p class="mt-bxc-enh">${ico('star', 18)}<span>같은 카드 사본이 모이면 <b>강화</b>할 수 있어요. 별 하나마다 등급만큼 OVR이 올라 베스트 VII 평점이 99를 넘을 수도 있어요. 선수를 누른 뒤 <b>강화</b>, 또는 도감에서 카드를 눌러 보세요.</span></p>
     <div class="mt-bxc-acts">
       <button type="button" class="btn btn-primary" data-act="album">${ico('album', 20)}<span>도감 보기</span></button>
       <button type="button" class="btn btn-ghost" data-act="shop">${ico('shop', 20)}<span>상점 가기</span></button>
@@ -34042,9 +34042,9 @@ function bestxiRender(root, params, app) {
   let bx = null;
   try { bx = typeof logic.bestXIView === 'function' ? logic.bestXIView(save) : null; } catch (err) { console.error(err); }
   const best = save.best && Array.isArray(save.best.ids) ? save.best : null;
-  const top = bx ? bestXIHTML(app, bx, best) : emptyRecordsHTML(app).replace('/// NO RECORD YET', '/// BEST XI').replace('첫 드래프트를 마치면 최고 팀과 평점, 케미가 이 자리에 남아요.', '첫 드래프트를 마치면 그 팀이 베스트 XI가 되고, 더 높은 평점 팀을 뽑을 때마다 바뀌어요.');
+  const top = bx ? bestXIHTML(app, bx, best) : emptyRecordsHTML(app).replace('/// NO RECORD YET', '/// BEST VII').replace('첫 드래프트를 마치면 최고 팀과 평점, 케미가 이 자리에 남아요.', '첫 드래프트를 마치면 그 팀이 베스트 VII가 되고, 더 높은 평점 팀을 뽑을 때마다 바뀌어요.');
   const el = mount(root, 'mt-bestxi', `
-    ${headHTML('베스트 XI', 'BEST XI')}
+    ${headHTML('베스트 VII', 'BEST VII')}
     ${top}
     <section class="mt-sec" aria-labelledby="mt-bxc-h">
       ${secHead('도감 카드', 'COLLECTION', 'mt-bxc-h')}
@@ -34140,7 +34140,7 @@ const db = () => cardDB || (cardDB = buildDB());
 const two = (n) => String(n).padStart(2, '0');
 
 /**
- * What the picture shows, or null without a 베스트 XI:
+ * What the picture shows, or null without a 베스트 VII:
  * { rating, avg, chem, chemBonus, formation, title, date, stamp, edges: [[a, b]],
  *   slots: [{ x, y, name, pos, ovr, level, tier, lab, mark, labColor, mom }] } (x, y in % of the pitch).
  */
@@ -34315,7 +34315,7 @@ function drawBestXI(ctx, m) {
   ctx.fillText('연구실 드림팀', 60, 124);
   ctx.fillStyle = WHITE;
   ctx.font = `900 88px ${F_KO}`;
-  ctx.fillText('베스트 XI', 56, 214);
+  ctx.fillText('베스트 VII', 56, 214);
   ctx.textAlign = 'right';
   ctx.fillStyle = WHITE;
   ctx.font = `900 170px ${F_NUM}`;
@@ -34410,7 +34410,7 @@ function saveBestXIImage(app, o = {}) {
   const win = o.win || (typeof window !== 'undefined' ? window : null);
   const doc = o.doc || (typeof document !== 'undefined' ? document : null);
   const model = bestXIPicture(app.save, typeof app.now === 'function' ? app.now() : Date.now());
-  if (!model) { app.toast('아직 베스트 XI가 없어요', { kind: 'bad' }); return 'none'; }
+  if (!model) { app.toast('아직 베스트 VII가 없어요', { kind: 'bad' }); return 'none'; }
   let url = '';
   try {
     const canvas = doc.createElement('canvas');
@@ -34429,9 +34429,9 @@ function saveBestXIImage(app, o = {}) {
   const filename = `lab-dreamteam-best-xi-${model.stamp}.png`;
   const show = () => {
     app.dialog({
-      title: '베스트 XI 이미지',
-      en: 'BEST XI',
-      body: `<img class="bx-shot" src="${url}" alt="베스트 XI 평점 ${model.rating}" width="${SHOT_W}" height="${SHOT_H}"><p class="dlg-text">그림을 길게 누르거나 마우스 오른쪽 버튼으로 눌러 저장해 주세요.</p>`,
+      title: '베스트 VII 이미지',
+      en: 'BEST VII',
+      body: `<img class="bx-shot" src="${url}" alt="베스트 VII 평점 ${model.rating}" width="${SHOT_W}" height="${SHOT_H}"><p class="dlg-text">그림을 길게 누르거나 마우스 오른쪽 버튼으로 눌러 저장해 주세요.</p>`,
       actions: [{ label: '닫기', kind: 'primary', value: 'ok' }],
     });
   };
@@ -34542,7 +34542,7 @@ function dtEmblem(size) {
     + ' font-size="15" fill="#121212" textLength="25" lengthAdjust="spacingAndGlyphs">드림</text></svg>';
 }
 
-/** Dark badge with "상대": another account's 베스트 XI has no lab emblem either. */
+/** Dark badge with "상대": another account's 베스트 VII has no lab emblem either. */
 function rivalEmblem(size) {
   return `<svg class="st-dt st-rival" xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 40 40" aria-hidden="true" focusable="false">`
     + '<circle cx="20" cy="20" r="18" fill="#121212" stroke="#ffffff" stroke-width="2.5"/>'
@@ -34570,7 +34570,7 @@ function leagueHTML(info) {
   </section>`;
 }
 
-/** teams = league.entryTeams: the drafted teams that have not played yet, then the 베스트 XI (half rewards). */
+/** teams = league.entryTeams: the drafted teams that have not played yet, then the 베스트 VII (half rewards). */
 function teamHTML(teams, at, run) {
   if (!teams.length) {
     return `<section class="st-team is-empty" aria-label="출전할 팀">
@@ -34599,7 +34599,7 @@ function teamHTML(teams, at, run) {
   </section>`;
 }
 
-/** The prize of a stadium / special as the chosen team gets it (half = the 베스트 XI plays). */
+/** The prize of a stadium / special as the chosen team gets it (half = the 베스트 VII plays). */
 function prizeLine(def, half = false) {
   const coins = half ? G.halfPrize(def.coins) : def.coins;
   const trophies = half ? G.halfPrize(def.trophies) : def.trophies;
@@ -34726,7 +34726,7 @@ function runHTML(run, byId) {
     <div class="sec-head"><h2>${esc(run.def.name)}</h2><span class="en" aria-hidden="true">IN PROGRESS</span></div>
     <ol class="st-run-steps">${steps}</ol>
     ${offersHTML(run.offers, run.won, byId)}
-    <p class="st-hint">${run.bx ? '베스트 XI로 참가해서 입장료와 보상, 트로피가 절반이에요. ' : ''}같은 팀(경기력 <b class="num">${esc(run.power)}</b>)으로 끝까지 가요. 지면 여기서 끝나지만 받은 보상과 트로피는 그대로예요.</p>
+    <p class="st-hint">${run.bx ? '베스트 VII로 참가해서 입장료와 보상, 트로피가 절반이에요. ' : ''}같은 팀(경기력 <b class="num">${esc(run.power)}</b>)으로 끝까지 가요. 지면 여기서 끝나지만 받은 보상과 트로피는 그대로예요.</p>
     <button type="button" id="st-cup-next" class="btn btn-primary btn-lg btn-block" data-act="round">${ic('play', 20)}<span>${esc(run.roundName)} 경기 시작</span></button>
   </section>`;
 }
@@ -34743,7 +34743,7 @@ function onPrizesHTML(prizes, won = -1) {
 /** How many accounts the 대전's 상대 고르기 lists at most (the nearest by 경기력). */
 const RIVALS_SHOWN = 12;
 
-/** 온라인 대전: one match against another account's 베스트 XI. offer = G.duelOffer(half); `loading` = a rival is being looked for. */
+/** 온라인 대전: one match against another account's 베스트 VII. offer = G.duelOffer(half); `loading` = a rival is being looked for. */
 function duelHTML(offer, hasTeam, half, loading, canPractice) {
   let go;
   if (loading) go = '<button type="button" id="st-duel-go" class="btn btn-primary st-go" disabled><span>상대를 찾는 중</span></button>';
@@ -34751,7 +34751,7 @@ function duelHTML(offer, hasTeam, half, loading, canPractice) {
   else go = `<button type="button" id="st-duel-go" class="btn btn-primary st-go" data-act="duel">${ic('play', 18)}<span>상대 찾기</span></button>`;
   return `<article class="st-cup st-on st-duel" aria-label="온라인 대전">
     <header class="st-cup-head"><span aria-hidden="true">${ic('ball', 30)}</span><h3>온라인 대전</h3><span class="st-cup-fee">입장료 없음</span></header>
-    <p class="st-card-lg">지금 접속 중인 플레이어 가운데 내 경기력과 비슷한 상대와 한 경기 · 두 사람이 선수를 직접 조작하는 실시간 경기${half ? ' · 베스트 XI라서 보상과 트로피가 절반' : ''}</p>
+    <p class="st-card-lg">지금 접속 중인 플레이어 가운데 내 경기력과 비슷한 상대와 한 경기 · 두 사람이 선수를 직접 조작하는 실시간 경기${half ? ' · 베스트 VII라서 보상과 트로피가 절반' : ''}</p>
     <dl class="st-kv">
       <div><dt>승리</dt><dd>${coinHTML(offer.coins)}<i class="st-plus" aria-hidden="true">+</i>${trophyHTML(offer.trophies)}</dd></div>
       <div><dt>무승부</dt><dd>그대로</dd></div>
@@ -34772,7 +34772,7 @@ function onlineIntroHTML(offer, hasTeam, half, loading) {
   else go = `<button type="button" id="st-on-go" class="btn btn-primary st-go" data-act="online"><span>참가</span><i aria-hidden="true">·</i>${coinHTML(offer.fee)}</button>`;
   return `<article class="st-cup st-on" aria-label="온라인 토너먼트">
     <header class="st-cup-head"><span aria-hidden="true">${ic('bracket', 30)}</span><h3>온라인 토너먼트</h3><span class="st-cup-fee">입장료 ${coinHTML(offer.fee)}</span></header>
-    <p class="st-card-lg">다른 플레이어 7명의 베스트 XI와 8강 → 4강 → 결승</p>
+    <p class="st-card-lg">다른 플레이어 7명의 베스트 VII와 8강 → 4강 → 결승</p>
     ${onPrizesHTML(offer.prizes)}
     ${go}
   </article>`;
@@ -34807,7 +34807,7 @@ function onlineRunHTML(run) {
     <ol class="st-run-steps">${steps}</ol>
     ${bracketHTML(run)}
     ${onPrizesHTML(run.prizes, run.won)}
-    <p class="st-hint">${run.bx ? '베스트 XI로 참가해서 입장료와 보상이 절반이에요. ' : ''}플레이어 <b class="num">${esc(players)}</b>명${players < run.seats.length ? `, 연구실 팀 <b class="num">${esc(run.seats.length - players)}</b>팀` : ''}과 겨뤄요. 같은 팀(경기력 <b class="num">${esc(run.power)}</b>)으로 끝까지 가요. 다음 상대는 <b>${esc(run.next.name)}</b>(경기력 <b class="num">${esc(run.next.power)}</b>)이에요.</p>
+    <p class="st-hint">${run.bx ? '베스트 VII로 참가해서 입장료와 보상이 절반이에요. ' : ''}플레이어 <b class="num">${esc(players)}</b>명${players < run.seats.length ? `, 연구실 팀 <b class="num">${esc(run.seats.length - players)}</b>팀` : ''}과 겨뤄요. 같은 팀(경기력 <b class="num">${esc(run.power)}</b>)으로 끝까지 가요. 다음 상대는 <b>${esc(run.next.name)}</b>(경기력 <b class="num">${esc(run.next.power)}</b>)이에요.</p>
     <button type="button" id="st-on-next" class="btn btn-primary btn-lg btn-block" data-act="oround">${ic('play', 20)}<span>${esc(run.roundName)} 경기 시작</span></button>
   </section>`;
 }
@@ -34819,7 +34819,7 @@ function friendlyHTML(save, fr, hasTeam, only = '') {
   const all = L.friendList(save);
   const friends = only && all.some((f) => f.id === only) ? all.filter((f) => f.id === only) : all;
   if (!friends.length) {
-    return `<div class="st-fr-empty"><p><b>아직 친구가 없어요</b><span>친구를 추가하면 친구의 베스트 XI와 친선 경기를 할 수 있어요.</span></p>
+    return `<div class="st-fr-empty"><p><b>아직 친구가 없어요</b><span>친구를 추가하면 친구의 베스트 VII와 친선 경기를 할 수 있어요.</span></p>
       <button type="button" id="st-fr-add" class="btn btn-primary" data-act="friends">${ic('plus', 18)}<span>친구 추가하러 가기</span></button></div>`;
   }
   const rows = friends.map((f) => {
@@ -34830,8 +34830,8 @@ function friendlyHTML(save, fr, hasTeam, only = '') {
     if (p) {
       const lg = LEAGUES[Math.max(1, Math.min(LEAGUES.length, p.lv)) - 1];
       const x = p.xi ? G.xiTeam(p.xi) : null;
-      line = `<span>${esc(lg.name)}</span><span>트로피 <b class="num">${esc(fmt(p.trophies))}</b></span>${x ? `<span>베스트 XI 평점 <b class="num">${esc(p.xi.rating)}</b></span><span>경기력 <b class="num">${esc(x.power)}</b></span>` : ''}`;
-      if (!x) go = '<span class="st-fr-why">베스트 XI가 아직 없어요</span>';
+      line = `<span>${esc(lg.name)}</span><span>트로피 <b class="num">${esc(fmt(p.trophies))}</b></span>${x ? `<span>베스트 VII 평점 <b class="num">${esc(p.xi.rating)}</b></span><span>경기력 <b class="num">${esc(x.power)}</b></span>` : ''}`;
+      if (!x) go = '<span class="st-fr-why">베스트 VII가 아직 없어요</span>';
       else if (!hasTeam) go = `<button type="button" class="btn btn-primary btn-sm" disabled aria-describedby="st-team-note"><span>친선 경기</span></button>`;
       else go = `<button type="button" class="btn btn-primary btn-sm" data-act="friendly" data-id="${esc(f.id)}">${ic('play', 16)}<span>친선 경기</span></button>`;
     } else {
@@ -34841,7 +34841,7 @@ function friendlyHTML(save, fr, hasTeam, only = '') {
     return `<li class="st-fr-row" data-id="${esc(f.id)}"><div class="st-fr-tx"><b>${esc(name)}</b><p class="st-fr-line">${line}</p></div>${go}</li>`;
   }).join('');
   return `<ul class="st-fr-list" id="st-fr-list" aria-label="친구">${rows}</ul>
-    <div class="st-fr-foot"><p class="st-hint">친선 경기는 코인도 트로피도 걸지 않고, 고른 팀의 출전으로도 치지 않아요. 친구가 접속 중이면 두 사람이 직접 조작하는 1대1 경기를 바로 신청하고, 접속해 있지 않으면 친구의 베스트 XI와 자동으로 겨뤄요.</p>
+    <div class="st-fr-foot"><p class="st-hint">친선 경기는 코인도 트로피도 걸지 않고, 고른 팀의 출전으로도 치지 않아요. 친구가 접속 중이면 두 사람이 직접 조작하는 1대1 경기를 바로 신청하고, 접속해 있지 않으면 친구의 베스트 VII와 자동으로 겨뤄요.</p>
     <button type="button" id="st-fr-reload" class="btn btn-ghost btn-sm" data-act="fr-reload"${fr.state === 'loading' ? ' disabled' : ''}>${ic('reroll', 16)}<span>새로 고침</span></button></div>`;
 }
 
@@ -34998,13 +34998,13 @@ class Screen {
     const hasTeam = !!cur;
     const byId = app.db ? app.db.byId : null;
     const half = !!cur && !!cur.bestxi;
-    const halfHint = half ? ' 베스트 XI로 나가면 입장료도 상금도 트로피도 절반이에요.' : '';
+    const halfHint = half ? ' 베스트 VII로 나가면 입장료도 상금도 트로피도 절반이에요.' : '';
     const onRun = G.onlineRun(save);
     let body;
     if (this.tab === 'online') {
       body = `<div class="st-cups st-online">${duelHTML(G.duelOffer(half), hasTeam, half, this.duelLoading, G.practiceTeam(save, this.team().cur ? this.team().cur.at : G.BESTXI_AT).ok)}${onRun ? '' : onlineIntroHTML(G.onlineOffer(save, half), hasTeam, half, this.onLoading)}</div>
         ${onRun ? onlineRunHTML(onRun) : ''}
-        <p class="st-hint">온라인 대전과 온라인 토너먼트의 상대는 다른 플레이어가 만든 베스트 XI예요. 상대가 접속해 있지 않아도 되고, 경기는 내 화면에서 진행돼요. 온라인 토너먼트는 참가할 때 대진표를 만들고, 플레이어가 모자란 자리는 연구실 팀이 채워요. 이길 때마다 코인과 트로피를 받고, 지면 거기서 끝나요. 비기면 승부차기로 가요.</p>`;
+        <p class="st-hint">온라인 대전과 온라인 토너먼트의 상대는 다른 플레이어가 만든 베스트 VII예요. 상대가 접속해 있지 않아도 되고, 경기는 내 화면에서 진행돼요. 온라인 토너먼트는 참가할 때 대진표를 만들고, 플레이어가 모자란 자리는 연구실 팀이 채워요. 이길 때마다 코인과 트로피를 받고, 지면 거기서 끝나요. 비기면 승부차기로 가요.</p>`;
     } else if (this.tab === 'friendly') {
       if (this.fr.state === 'idle') this.loadFriends(false);
       body = `<div class="sec-head"><h2>친선 경기</h2><span class="en" aria-hidden="true">FRIENDLY</span></div>${friendlyHTML(save, this.fr, hasTeam, this.only)}`;
@@ -35013,7 +35013,7 @@ class Screen {
     } else if (this.tab === 'cup') {
       const cups = G.cupList(save, app.now(), half);
       body = `${run ? runHTML(run, byId) : ''}<div class="st-cups">${cups.map((c) => cupCardHTML(c, hasTeam, !!run, byId, cur ? cur.power : null)).join('')}</div>
-        <p class="st-hint">토너먼트는 코인 상금 대신 보상과 트로피를 줘요. 라운드를 이길 때마다 그 줄의 보상을 받고, 트로피가 그 수만큼 올라가요. 비기면 승부차기로 가요.${half ? ' 베스트 XI로 참가하면 보상 개수와 트로피가 절반이에요.' : ''}</p>`;
+        <p class="st-hint">토너먼트는 코인 상금 대신 보상과 트로피를 줘요. 라운드를 이길 때마다 그 줄의 보상을 받고, 트로피가 그 수만큼 올라가요. 비기면 승부차기로 가요.${half ? ' 베스트 VII로 참가하면 보상 개수와 트로피가 절반이에요.' : ''}</p>`;
     } else {
       const list = G.stadiumList(save, half);
       body = `<div class="st-list">${list.map((s) => stadiumCardHTML(s, hasTeam, half, cur ? cur.power : null)).join('')}</div>
@@ -35085,7 +35085,7 @@ class Screen {
     if (this.busy) return;
     const app = this.app;
     const { cur } = this.team();
-    const bx = !!(cur && cur.bestxi); // the 베스트 XI pays half the fee and wins half the prize
+    const bx = !!(cur && cur.bestxi); // the 베스트 VII pays half the fee and wins half the prize
     const s = [...G.stadiumList(app.save, bx), G.specialNow(app.save, app.now(), bx)].find((x) => x.id === id);
     if (!s || !cur) return;
     this.busy = true;
@@ -35099,7 +35099,7 @@ class Screen {
       const draw = s.twist === 'nodraw' ? '비기면 승부차기로 가요' : '비기면 입장료를 돌려받아요';
       const ok = await app.confirm({
         title: `${s.name}에 출전할까요?`,
-        text: `입장료 ${s.free ? '무료' : `${fmt(s.fee)}코인`}. ${win}, ${draw}. ${lose}. ${half ? '베스트 XI라서 입장료와 보상이 절반이에요.' : '이 팀의 출전은 한 번이에요.'}`,
+        text: `입장료 ${s.free ? '무료' : `${fmt(s.fee)}코인`}. ${win}, ${draw}. ${lose}. ${half ? '베스트 VII라서 입장료와 보상이 절반이에요.' : '이 팀의 출전은 한 번이에요.'}`,
         ok: '출전', cancel: '취소',
       });
       if (!ok || !this.root.isConnected) return;
@@ -35122,7 +35122,7 @@ class Screen {
       this.sfx('click');
       const ok = await app.confirm({
         title: `${c.name}에 참가할까요?`,
-        text: `입장료 ${fmt(c.fee)}코인. 같은 팀으로 8강, 4강, 결승을 치러요. 이길 때마다 보상과 트로피를 받고, 지면 거기서 끝나요. 입장료는 돌아오지 않아요.${cur.bestxi ? ' 베스트 XI라서 입장료와 보상 개수, 트로피가 절반이에요.' : ''}`,
+        text: `입장료 ${fmt(c.fee)}코인. 같은 팀으로 8강, 4강, 결승을 치러요. 이길 때마다 보상과 트로피를 받고, 지면 거기서 끝나요. 입장료는 돌아오지 않아요.${cur.bestxi ? ' 베스트 VII라서 입장료와 보상 개수, 트로피가 절반이에요.' : ''}`,
         ok: '참가', cancel: '취소',
       });
       if (!ok || !this.root.isConnected) return;
@@ -35197,7 +35197,7 @@ class Screen {
       const offer = G.onlineOffer(app.save, !!cur.bestxi);
       const ok = await app.confirm({
         title: '온라인 토너먼트에 참가할까요?',
-        text: `입장료 ${fmt(offer.fee)}코인. 다른 플레이어들의 베스트 XI와 8강, 4강, 결승을 치러요. 이길 때마다 코인과 트로피를 받고, 지면 거기서 끝나요. 입장료는 돌아오지 않아요.${cur.bestxi ? ' 베스트 XI라서 입장료와 보상이 절반이에요.' : ' 이 팀의 출전은 이번 한 번이에요.'}`,
+        text: `입장료 ${fmt(offer.fee)}코인. 다른 플레이어들의 베스트 VII와 8강, 4강, 결승을 치러요. 이길 때마다 코인과 트로피를 받고, 지면 거기서 끝나요. 입장료는 돌아오지 않아요.${cur.bestxi ? ' 베스트 VII라서 입장료와 보상이 절반이에요.' : ' 이 팀의 출전은 이번 한 번이에요.'}`,
         ok: '참가', cancel: '취소',
       });
       if (!ok || !this.root.isConnected || this.dead) return;
@@ -35272,7 +35272,7 @@ class Screen {
       const offer = G.duelOffer(!!cur.bestxi);
       const ok = await app.confirm({
         title: `${rival.name} 님과 대전할까요?`,
-        text: `두 사람이 선수를 직접 조작하는 실시간 경기예요. 지금 접속 중인 상대에게 신청을 보내고, 상대가 수락하면 시작해요. 상대 경기력 ${fmt(rival.power)}, 내 팀 경기력 ${fmt(cur.power)}. 이기면 코인 ${fmt(offer.coins)}과 트로피 ${fmt(offer.trophies)}, 지면 트로피 ${fmt(offer.lose)}을 잃어요. 경기 중에 나가면 패배예요. ${cur.bestxi ? '베스트 XI라서 보상과 트로피가 절반이에요.' : '이 팀의 출전은 한 번이에요.'}`,
+        text: `두 사람이 선수를 직접 조작하는 실시간 경기예요. 지금 접속 중인 상대에게 신청을 보내고, 상대가 수락하면 시작해요. 상대 경기력 ${fmt(rival.power)}, 내 팀 경기력 ${fmt(cur.power)}. 이기면 코인 ${fmt(offer.coins)}과 트로피 ${fmt(offer.trophies)}, 지면 트로피 ${fmt(offer.lose)}을 잃어요. 경기 중에 나가면 패배예요. ${cur.bestxi ? '베스트 VII라서 보상과 트로피가 절반이에요.' : '이 팀의 출전은 한 번이에요.'}`,
         ok: '신청', cancel: '취소',
       });
       if (!ok || !this.root.isConnected || this.dead) return;
@@ -35282,7 +35282,7 @@ class Screen {
       if (live.ok || !this.root.isConnected || this.dead) return;
       if (live.reason !== 'nolink') { if (!this.res) this.draw(); return; }
       // no direct line between the two browsers (a network that does not let one through): the match can still
-      // be played the old way, by the game itself against the rival's 베스트 XI
+      // be played the old way, by the game itself against the rival's 베스트 VII
       const w = linkFailText(live.why);
       const auto = await app.confirm({
         title: '직접 연결하지 못했어요',
@@ -35366,7 +35366,7 @@ class Screen {
   /**
    * 친선 경기 with a friend. When the friend is in the game right now it is the hand-played 1대1 match, asked at once
    * (the user's "친선 경기도 자동으로 1대1로 하게", 2026-12-20); when he is not, or the two browsers cannot be
-   * connected, or he does not answer, it is the automatic match against his 베스트 XI as before.
+   * connected, or he does not answer, it is the automatic match against his 베스트 VII as before.
    */
   async friendly(uid) {
     if (this.busy) return;
@@ -35667,7 +35667,7 @@ class Screen {
       // 온라인 토너먼트: coins and 트로피 for the round that was won
       rows.push(`<li><span>코인</span><b class="num ${r.coins > 0 ? 'is-up' : ''}">${esc(signed(r.coins))}</b></li>`);
       rows.push(`<li><span>트로피</span><b class="num ${r.trophies > 0 ? 'is-up' : ''}">${esc(signed(r.trophies))}</b></li>`);
-      if (r.half && r.won) rows.push('<li class="is-note"><span>베스트 XI로 참가해서 보상이 절반이에요</span></li>');
+      if (r.half && r.won) rows.push('<li class="is-note"><span>베스트 VII로 참가해서 보상이 절반이에요</span></li>');
       if (!r.won) rows.push('<li class="is-note"><span>여기서 끝났어요. 받은 보상과 트로피는 그대로예요</span></li>');
     } else if (r.friendly) {
       rows.push('<li class="is-note"><span>친선 경기라서 코인과 트로피는 그대로예요</span></li>');
@@ -35684,7 +35684,7 @@ class Screen {
         }
       }
       rows.push(`<li><span>트로피</span><b class="num">${esc(signed(r.trophies))}</b></li>`);
-      if (r.half && r.won) rows.push('<li class="is-note"><span>베스트 XI로 참가해서 보상과 트로피가 절반이에요</span></li>');
+      if (r.half && r.won) rows.push('<li class="is-note"><span>베스트 VII로 참가해서 보상과 트로피가 절반이에요</span></li>');
     } else {
       rows.push(`<li><span>코인</span><b class="num ${r.coins > 0 ? 'is-up' : r.coins < 0 ? 'is-down' : ''}">${esc(signed(r.coins))}</b></li>`);
       rows.push(`<li><span>트로피</span><b class="num ${r.trophies > 0 ? 'is-up' : r.trophies < 0 ? 'is-down' : ''}">${esc(signed(r.trophies))}</b></li>`);
@@ -35692,7 +35692,7 @@ class Screen {
       if (r.result === 'D' && r.duel) rows.push('<li class="is-note"><span>비겨서 코인과 트로피는 그대로예요</span></li>');
       if (r.forfeit === 'win') rows.push('<li class="is-note"><span>상대가 경기를 나가서 승리로 기록됐어요</span></li>');
       if (r.forfeit === 'loss') rows.push('<li class="is-note"><span>경기를 중간에 나가서 패배로 기록됐어요</span></li>');
-      if (r.half && r.result === 'W') rows.push('<li class="is-note"><span>베스트 XI로 출전해서 상금과 트로피를 절반만 받았어요</span></li>');
+      if (r.half && r.result === 'W') rows.push('<li class="is-note"><span>베스트 VII로 출전해서 상금과 트로피를 절반만 받았어요</span></li>');
       if (r.pack && r.pack.got) rows.push(`<li><span>승리 팩</span><b>${esc(r.pack.name)} <small class="st-pack-wait">${esc(r.pack.wait)} 뒤에 열려요</small></b></li>`);
       else if (r.pack && r.pack.full) rows.push('<li class="is-note"><span>팩 보관함이 꽉 차서 승리 팩을 받지 못했어요. 로비에서 팩을 열어 칸을 비워 주세요</span></li>');
     }
@@ -37026,7 +37026,7 @@ function rulesHTML() {
   const days = Math.round(OFFER_TTL_MS / 86400000);
   return `<p class="trd-rules">판매는 카드 한 장에 요구 금액을 정해 올려요. 요구 금액은 카드마다 하한선과 상한선이 있어서 그 사이에서만 정할 수 있어요(카드 등급과 별이 높을수록 높아요). 한 사람당 ${MAX_OPEN}개까지, ${days}일 동안 열려 있어요.
     강화 카드를 팔면 별도 함께 넘어가고, 일반 사본을 팔면 내 별은 그대로예요. 산 사람의 별은 자기 별과 받은 별 중 높은 쪽이 돼요.
-    베스트 XI나 드래프트 중인 팀에 있는 카드의 마지막 한 장은 팔 수 없어요. 올린 카드와 별은 판매에 보관되고, 거두거나 기한이 지나면 돌아와요. 거래 수수료는 없어요.</p>`;
+    베스트 VII나 드래프트 중인 팀에 있는 카드의 마지막 한 장은 팔 수 없어요. 올린 카드와 별은 판매에 보관되고, 거두거나 기한이 지나면 돌아와요. 거래 수수료는 없어요.</p>`;
 }
 
 /** Phones: 내 판매, 시장, 최근 거래 in one column; desktop: 시장 on the left, the other two on the right. */
@@ -37503,7 +37503,7 @@ function formHTML(app, st) {
   const days = Math.round(OFFER_TTL_MS / 86400000);
   const have = Math.max(0, Number(app.save.coins) || 0);
   const range = rangeOf(app, st);
-  const warn = enh && card && inBestXI(app, card.id) ? '베스트 XI에 있는 카드예요. 별이 함께 넘어가서 베스트 XI에서는 ★0이 돼요.' : '';
+  const warn = enh && card && inBestXI(app, card.id) ? '베스트 VII에 있는 카드예요. 별이 함께 넘어가서 베스트 VII에서는 ★0이 돼요.' : '';
   const item = card
     ? `<div class="trd-item${enh ? ' is-enh' : ''}">
         <span class="trd-item-card" aria-hidden="true">${cardArt(card, stars, 'sm')}</span>

@@ -1,9 +1,9 @@
 // node tests/logic.test.js - game/logic.js and game/store.js (SPEC 3.6-3.19, 4.4, 4.5, 7).
 // Also the user's rules of 2026-12-18: the 도감 is the permanent collection (every drafted / pack /
-// 오늘의 스카우트 card kept, duplicates as copies, any 도감 card in the 베스트 XI), the 5 graded packs
-// and their exact odds (packOdds), the 베스트 XI (goals, bestXIFrom, share text) and the playtest data;
-// and the 정점 재조정 of DEC-0014 ("1·2·3·5 적용"): 베스트 XI goals up to 119 paid with items and a title,
-// the 카드 선택권 (usePick), the MOM 티켓 at 1,500 and the 베스트 XI's formation change
+// 오늘의 스카우트 card kept, duplicates as copies, any 도감 card in the 베스트 VII), the 5 graded packs
+// and their exact odds (packOdds), the 베스트 VII (goals, bestXIFrom, share text) and the playtest data;
+// and the 정점 재조정 of DEC-0014 ("1·2·3·5 적용"): 베스트 VII goals up to 119 paid with items and a title,
+// the 카드 선택권 (usePick), the MOM 티켓 at 1,500 and the 베스트 VII's formation change
 // (bestXIFormationPreview / setBestXIFormation); its 사본 교환 was removed by the user's decision of
 // 2026-12-19 (spare copies are sold in the 거래소 instead): no exchange API, an older save's exch dropped.
 // Ratings are never typed in: expected values always come from data.js (the user keeps tuning them).
@@ -847,7 +847,7 @@ test('3,000 bot drafts over all formations and modes: valid rolls, no soft-lock,
       // ... and one copy per slot: the 7 picks added 7 copies, finishDraft added none
       for (const id of new Set(ids)) assert.equal(L.copiesOf(save, id), before.copies[id] + ids.filter((x) => x === id).length, id);
       assert.equal(L.totalCopies(save), before.total + 7);
-      // 베스트 XI: replaced only by a strictly better team; bestXIFrom = the rating it replaced (0 = none)
+      // 베스트 VII: replaced only by a strictly better team; bestXIFrom = the rating it replaced (0 = none)
       const becameXI = before.bxRating === null || exp.rating > before.bxRating;
       assert.equal(result.bestXI, becameXI);
       if (becameXI) {
@@ -1106,7 +1106,7 @@ test('the same card several times in one team (SPEC 3.6): pick, score, rewards, 
   assert.equal(r.total, 40 + Math.max(0, exp.rating - 72) * 6 + exp.chemBonus * 10 + 30 + 100);
   assert.deepEqual(s.history[0].ids, TEAM_REPEAT_321);
   assert.deepEqual(s.best.ids, TEAM_REPEAT_321);
-  assert.deepEqual(s.bestXI, { formation: '321', slots: TEAM_REPEAT_321, at: TODAY.getTime() }, 'and the 베스트 XI');
+  assert.deepEqual(s.bestXI, { formation: '321', slots: TEAM_REPEAT_321, at: TODAY.getTime() }, 'and the 베스트 VII');
   // a finished team with repeats is a valid record: reload, backup code
   assert.deepEqual(L.migrate(clone(s)), s);
   assert.deepEqual(L.importCode(L.exportCode(s)), s);
@@ -1418,7 +1418,7 @@ test('도감 migrate: owned + 영구 소유 (vault) of older saves become copies
   // idempotent, byte-identical from then on (reload, backup code) - nothing is counted twice
   byteSame(L.migrate(clone(m)), m, 'migrate twice');
   byteSame(L.importCode(L.exportCode(m)), m, 'backup code');
-  // the vault cards are 도감 cards: usable in the 베스트 XI, never paid back
+  // the vault cards are 도감 cards: usable in the 베스트 VII, never paid back
   for (const id of ['KHB-1', 'KHB-2', 'SY02-1']) assert.equal(L.isOwned(m, id), true, id);
   // finishing the migrated draft pays fresh for the cards new to the 도감 in it, once
   for (const [i, id] of [[1, 'KH01-1'], [2, 'KH01-4'], [5, 'KH01-5'], [6, 'KH01-2']]) placeCard(m, id, i);
@@ -1721,7 +1721,7 @@ test('mission s2 (스타 등급 이상 카드 2장) counts 스타 / 레전드 ca
 test('achievements: computed from best / stats / 도감, claim once', () => {
   const s = L.newSave();
   let list = L.achievementList(s);
-  // SPEC 3.14 + cupWin + the 베스트 XI goals; DEC-0014 (2026-12-18) added bx97 ... bx119, rewarded with items
+  // SPEC 3.14 + cupWin + the 베스트 VII goals; DEC-0014 (2026-12-18) added bx97 ... bx119, rewarded with items
   assert.deepEqual(list.map((a) => a.id), ['first', 'r82', 'r86', 'r90', 'chem100', 'alb30', 'alb60', 'albAll', 'mom4', 'squad7', 'cupWin', 'lgWin', 'lgReg', 'lgAce', 'lgStar', 'lgLeg', 'bx85', 'bx90', 'bx95',
     ...BX_NEW.map(([id]) => id)]);
   assert.deepEqual(list.map((a) => a.reward), [100, 200, 500, 1000, 500, 200, 500, 1500, 800, 300, 300, 100, 300, 1000, 3000, 10000, 300, 800, 2000, ...BX_NEW.map(() => 0)]);
@@ -2043,7 +2043,7 @@ test('오늘의 스카우트: stable per local date, OVR >= 85, 3 persons, price
   // not featured today
   const notFeatured = db.cards.find((c) => !f.some((x) => x.id === c.id)).id;
   assert.deepEqual(L.buyFeatured(s, notFeatured, TODAY), { ok: false, reason: '오늘의 스카우트 카드가 아니에요' });
-  // the 오늘의 스카우트 card can go into the 베스트 XI right away (any 도감 card can)
+  // the 오늘의 스카우트 card can go into the 베스트 VII right away (any 도감 card can)
   finishFixed(s, '321', TEAM_KH01_321, TODAY);
   const slot = D.FORMATIONS['321'].slots.findIndex((x, i) => x.pos === card(b.id).pos && TEAM_KH01_321[i] !== b.id);
   if (slot >= 0) { // (none when b is the very card in the only slot of its position)
@@ -2289,7 +2289,7 @@ test('claimableCount: daily + finished missions + achievements', () => {
 });
 
 // ---------------------------------------------------------------------------
-// 베스트 XI (SPEC 3.12b): replaced only by a strictly better draft, swaps from any 도감 card, goals,
+// 베스트 VII (SPEC 3.12b): replaced only by a strictly better draft, swaps from any 도감 card, goals,
 // share text
 // ---------------------------------------------------------------------------
 
@@ -2300,7 +2300,7 @@ function teamsByRating() {
     .sort((a, b) => a.rating - b.rating);
 }
 
-/** Swaps the best candidate into every slot until nothing improves (the strongest 베스트 XI the 도감 allows). */
+/** Swaps the best candidate into every slot until nothing improves (the strongest 베스트 VII the 도감 allows). */
 function climbBestXI(save, dir = 1) {
   for (let round = 0; round < 30; round++) {
     let changed = false;
@@ -2317,15 +2317,15 @@ function climbBestXI(save, dir = 1) {
   throw new Error('climbBestXI did not settle');
 }
 
-test('베스트 XI: replaced only by a strictly better draft (bestXIFrom), compared with its current rating after swaps', () => {
+test('베스트 VII: replaced only by a strictly better draft (bestXIFrom), compared with its current rating after swaps', () => {
   const s = L.newSave();
   assert.equal(L.bestXIView(s), null);
   assert.deepEqual(L.bestXICandidates(s, 0), []);
-  assert.deepEqual(L.replaceBestXI(s, 0, 'KHB-0'), { ok: false, reason: '아직 베스트 XI가 없어요. 드래프트를 먼저 완성해 주세요.' });
+  assert.deepEqual(L.replaceBestXI(s, 0, 'KHB-0'), { ok: false, reason: '아직 베스트 VII가 없어요. 드래프트를 먼저 완성해 주세요.' });
   const teams = teamsByRating();
   const low = teams[0], high = teams[teams.length - 1];
   assert.ok(low.rating < high.rating, `${low.rating} < ${high.rating}`);
-  // the first draft is the 베스트 XI (there was none: bestXIFrom 0)
+  // the first draft is the 베스트 VII (there was none: bestXIFrom 0)
   const r1 = finishFixed(s, low.f, low.ids, day(2026, 12, 17, 9));
   assert.deepEqual([r1.bestXI, r1.bestXIFrom], [true, 0]);
   assert.deepEqual(s.bestXI, { formation: low.f, slots: low.ids, at: r1.at });
@@ -2350,12 +2350,12 @@ test('베스트 XI: replaced only by a strictly better draft (bestXIFrom), compa
   // replaces it, and bestXIFrom tells the weakened rating
   db.cards.forEach((c) => L.addCopy(s, c.id));
   const weak = climbBestXI(s, -1);
-  assert.ok(weak < low.rating, `the 베스트 XI swapped down to ${weak}`);
+  assert.ok(weak < low.rating, `the 베스트 VII swapped down to ${weak}`);
   const r5 = finishFixed(s, low.f, low.ids, day(2026, 12, 17, 13));
   assert.deepEqual([r5.bestXI, r5.bestXIFrom], [true, weak]);
   // strengthened by swaps above `high`, even a `high` draft no longer replaces it
   const strong = climbBestXI(s, 1);
-  assert.ok(strong > high.rating, `the 베스트 XI swapped up to ${strong}`);
+  assert.ok(strong > high.rating, `the 베스트 VII swapped up to ${strong}`);
   const r6 = finishFixed(s, high.f, high.ids, day(2026, 12, 17, 14));
   assert.equal(r6.bestXI, false);
   assert.equal(L.bestXIView(s).stats.rating, strong);
@@ -2368,7 +2368,7 @@ test('베스트 XI: replaced only by a strictly better draft (bestXIFrom), compa
   assert.deepEqual([r7s.lastResult.bestXI, r7s.lastResult.bestXIFrom], [true, low.rating]);
 });
 
-test('베스트 XI: candidates are every 도감 card of the slot position (any source), copies never limit a swap', () => {
+test('베스트 VII: candidates are every 도감 card of the slot position (any source), copies never limit a swap', () => {
   const s = L.newSave();
   finishFixed(s, '321', TEAM_KH01_321, TODAY);
   // a card pack card and a 오늘의 스카우트-like card, plus the drafted ones
@@ -2412,15 +2412,15 @@ test('베스트 XI: candidates are every 도감 card of the slot position (any s
   // the card already in the slot: an ok no-op, not counted
   const same = L.replaceBestXI(s, 3, 'SY02-1');
   assert.deepEqual([same.ok, same.before === same.after, s.metrics.bestXISwaps], [true, true, 3]);
-  // a reload keeps the swapped 베스트 XI
+  // a reload keeps the swapped 베스트 VII
   assert.deepEqual(L.migrate(clone(s)).bestXI, s.bestXI);
 });
 
-test('베스트 XI: migrate keeps a valid one, starts older saves from best, drops a broken one', () => {
+test('베스트 VII: migrate keeps a valid one, starts older saves from best, drops a broken one', () => {
   const s = L.newSave();
   finishFixed(s, '321', TEAM_REPEAT_321, TODAY);
   assert.deepEqual(L.migrate(clone(s)).bestXI, s.bestXI);
-  // a save from before the 베스트 XI: it starts as the best team
+  // a save from before the 베스트 VII: it starts as the best team
   const old = clone(s);
   delete old.bestXI;
   assert.deepEqual(L.migrate(old).bestXI, { formation: '321', slots: TEAM_REPEAT_321, at: s.best.at });
@@ -2432,25 +2432,25 @@ test('베스트 XI: migrate keeps a valid one, starts older saves from best, dro
   }
   assert.equal(L.migrate({ bestXI: s.bestXI }).bestXI !== null, true, 'a valid one stays without best');
   assert.equal(L.migrate({ bestXI: 'x' }).bestXI, null);
-  // a 베스트 XI swapped to a card that no longer fits its slot (positions in data.js can change) is a
+  // a 베스트 VII swapped to a card that no longer fits its slot (positions in data.js can change) is a
   // record like best: kept
   const misfit = clone(s);
   misfit.bestXI.slots[0] = 'KHB-3'; // a DF in the FW slot
   assert.deepEqual(L.migrate(misfit).bestXI.slots[0], 'KHB-3');
-  // in memory, a broken 베스트 XI reads as none
+  // in memory, a broken 베스트 VII reads as none
   const t = clone(s);
   t.bestXI.formation = '433';
   assert.equal(L.bestXIView(t), null);
   assert.deepEqual(L.bestXIGoals(t).rating, 0);
 });
 
-test('베스트 XI goals: bx85 ... bx119 from the current rating, claim once, bestXIGoals next', () => {
+test('베스트 VII goals: bx85 ... bx119 from the current rating, claim once, bestXIGoals next', () => {
   const s = L.newSave();
   let g = L.bestXIGoals(s);
   assert.deepEqual([g.rating, g.goals.map((x) => x.id), g.next && g.next.id], [0, L.BEST_XI_GOAL_IDS, 'bx85']);
   assert.deepEqual(g.goals.map((x) => [x.target, x.reward, x.rewardText]),
     [[85, 300, '+300 코인'], [90, 800, '+800 코인'], [95, 2000, '+2,000 코인'], ...BX_NEW.map(([, target, , , text]) => [target, 0, text])]);
-  // own every card, draft a team, then swap the 베스트 XI as high as the 도감 allows
+  // own every card, draft a team, then swap the 베스트 VII as high as the 도감 allows
   db.cards.forEach((c) => L.addCopy(s, c.id));
   finishFixed(s, '321', TEAM_KH01_321, TODAY);
   const top = climbBestXI(s, 1);
@@ -2463,7 +2463,7 @@ test('베스트 XI goals: bx85 ... bx119 from the current rating, claim once, be
   assert.equal(g.next, g.goals.find((x) => !x.done) || null);
   // claim the reached ones once each
   const reached = g.goals.filter((x) => x.done);
-  assert.ok(reached.length >= 1, `the strongest 베스트 XI reaches ${top}`);
+  assert.ok(reached.length >= 1, `the strongest 베스트 VII reaches ${top}`);
   for (const x of reached) {
     const coins = s.coins;
     const inv = { ...s.inv };
@@ -2487,7 +2487,7 @@ test('베스트 XI goals: bx85 ... bx119 from the current rating, claim once, be
   const reachedBefore = L.bestXIGoals(t).goals.filter((x) => x.done).length;
   climbBestXI(t, 1);
   const up = L.claimableBreakdown(t, TODAY).achievements;
-  assert.equal(up, before - reachedBefore + reached.length, 'the 베스트 XI goals are claimable');
+  assert.equal(up, before - reachedBefore + reached.length, 'the 베스트 VII goals are claimable');
   climbBestXI(t, -1);
   assert.equal(L.claimableBreakdown(t, TODAY).achievements, up - reached.length);
   assert.deepEqual(L.claimAchievement(t, 'bx85'), { ok: false, reward: 0, reason: '아직 달성하지 않았어요' });
@@ -2495,14 +2495,14 @@ test('베스트 XI goals: bx85 ... bx119 from the current rating, claim once, be
   assert.deepEqual(L.migrate(clone(s)).ach.claimed, s.ach.claimed);
 });
 
-test('shareBestXIText (SPEC 3.12b): the 베스트 XI as plain text next to an unchanged shareText', () => {
+test('shareBestXIText (SPEC 3.12b): the 베스트 VII as plain text next to an unchanged shareText', () => {
   const s = L.newSave();
   assert.equal(L.shareBestXIText(s), '');
   const r = finishFixed(s, '231', TEAM_231);
   const ts = expectedStats('231', TEAM_231);
   const text = L.shareBestXIText(s);
   const lines = text.split('\n');
-  assert.equal(lines[0], `[연구실 드림팀] 베스트 XI 팀 평점 ${ts.rating} · 평균 ${Math.round(ts.avg)} · 케미 ${ts.chem} (+${ts.chemBonus}) · 2-3-1`);
+  assert.equal(lines[0], `[연구실 드림팀] 베스트 VII 팀 평점 ${ts.rating} · 평균 ${Math.round(ts.avg)} · 케미 ${ts.chem} (+${ts.chemBonus}) · 2-3-1`);
   assert.deepEqual(lines.slice(1), L.shareText(r).split('\n').slice(1), 'the same lineup lines and closing line as shareText');
   assert.equal(lines[lines.length - 1], '/// LAB FOOTBALL CUP');
   assert.equal(L.shareText(r).split('\n')[0], `[연구실 드림팀] 팀 평점 ${r.rating} · 평균 ${Math.round(r.avg)} · 케미 ${r.chem} (+${r.chemBonus})`, 'shareText unchanged');
@@ -2513,7 +2513,7 @@ test('shareBestXIText (SPEC 3.12b): the 베스트 XI as plain text next to an un
   const n = (id) => `${card(id).name} ${card(id).ovr}${card(id).mom ? ` (${card(id).label} MOM)` : ''}`;
   const after = L.shareBestXIText(s).split('\n');
   const ts2 = expectedStats('231', s.bestXI.slots);
-  assert.equal(after[0], `[연구실 드림팀] 베스트 XI 팀 평점 ${ts2.rating} · 평균 ${Math.round(ts2.avg)} · 케미 ${ts2.chem} (+${ts2.chemBonus}) · 2-3-1`);
+  assert.equal(after[0], `[연구실 드림팀] 베스트 VII 팀 평점 ${ts2.rating} · 평균 ${Math.round(ts2.avg)} · 케미 ${ts2.chem} (+${ts2.chemBonus}) · 2-3-1`);
   assert.equal(after[3], `DF ${n('SY02-1')} · ${n('SY02-1')}`);
   assert.equal(after.length, 6);
   assert.ok(!/undefined|NaN/.test(L.shareBestXIText(s)));
@@ -2549,7 +2549,7 @@ function enhanceTo(s, id, stars) {
     assert.equal(r.ok && r.success, true, `enhance ${id} ${n} -> ${n + 1}: ${r.reason || ''}`);
   }
 }
-/** Independent 베스트 XI numbers (SPEC 3.12c): each slot's OVR + stars × gain, chemistry by SPEC 3.7, no 99 cap. */
+/** Independent 베스트 VII numbers (SPEC 3.12c): each slot's OVR + stars × gain, chemistry by SPEC 3.7, no 99 cap. */
 function expectedXI(save, formation, ids) {
   const e = expectedStats(formation, ids);
   const avg = sum(ids.map((id) => card(id).ovr + L.enhLevel(save, id) * starGain(id))) / ids.length;
@@ -2718,7 +2718,7 @@ test('강화 OVR by grade: one card of every tier gains ENH_OVR_BY_TIER a star (
   assert.equal(L.enhLevel(s, 'KL04-1'), L.ENH_MAX, 'clamped to ENH_MAX');
 });
 
-test('강화 in the 베스트 XI: rating / avg with enhanced OVRs (a card used twice counts twice, past 99), candidates, swaps, goals reached by 강화, share text; drafts keep base OVRs', () => {
+test('강화 in the 베스트 VII: rating / avg with enhanced OVRs (a card used twice counts twice, past 99), candidates, swaps, goals reached by 강화, share text; drafts keep base OVRs', () => {
   const s = L.newSave();
   db.cards.forEach((c) => L.addCopy(s, c.id));
   const r0 = finishFixed(s, '321', TEAM_REPEAT_321, day(2026, 12, 18, 9));
@@ -2743,10 +2743,10 @@ test('강화 in the 베스트 XI: rating / avg with enhanced OVRs (a card used t
     }
   }
   const top = L.bestXIView(s).stats.rating;
-  assert.ok(top > 99, `the 베스트 XI rating passes 99: ${top}`);
+  assert.ok(top > 99, `the 베스트 VII rating passes 99: ${top}`);
   ENH_REPORT.bestXI = { base: L.teamStats('321', ids).rating, top };
 
-  // the bx goals are reached by 강화 alone (no draft, no swap): a 베스트 XI below 90 / 95 whose cards
+  // the bx goals are reached by 강화 alone (no draft, no swap): a 베스트 VII below 90 / 95 whose cards
   // at ★5 pass 95 (found from data.js among the fixture teams), raised star by star
   const gs = L.newSave();
   db.cards.forEach((c) => L.addCopy(gs, c.id));
@@ -2799,21 +2799,21 @@ test('강화 in the 베스트 XI: rating / avg with enhanced OVRs (a card used t
     }
     for (let k = 1; k < list.length; k++) assert.ok(list[k - 1].rating > list[k].rating || (list[k - 1].rating === list[k].rating && list[k - 1].ovr >= list[k].ovr));
   }
-  // a swap reports the 베스트 XI ratings before / after
+  // a swap reports the 베스트 VII ratings before / after
   const pick = L.bestXICandidates(s, 6)[0];
   const sw = L.replaceBestXI(s, 6, pick.id);
   assert.deepEqual(sw, { ok: true, before: v.stats.rating, after: pick.rating });
   L.replaceBestXI(s, 6, ids[6]);
-  // share text: the 베스트 XI's numbers, a starred card reads "name OVR ★n"
+  // share text: the 베스트 VII's numbers, a starred card reads "name OVR ★n"
   const lines = L.shareBestXIText(s).split('\n');
   const want = expectedXI(s, '321', ids);
-  assert.equal(lines[0], `[연구실 드림팀] 베스트 XI 팀 평점 ${want.rating} · 평균 ${Math.round(want.avg)} · 케미 ${want.chem} (+${want.chemBonus}) · 3-2-1`);
+  assert.equal(lines[0], `[연구실 드림팀] 베스트 VII 팀 평점 ${want.rating} · 평균 ${Math.round(want.avg)} · 케미 ${want.chem} (+${want.chemBonus}) · 3-2-1`);
   const txt = (id) => `${card(id).name} ${L.enhancedOvr(s, id)} ★${L.enhLevel(s, id)}${card(id).mom ? ` (${card(id).label} MOM)` : ''}`;
   assert.equal(lines[1], `FW ${txt(ids[0])}`);
   assert.equal(lines[3], `DF ${txt(ids[3])} · ${txt(ids[4])} · ${txt(ids[5])}`);
   assert.ok(!/undefined|NaN/.test(lines.join('\n')));
   // drafts keep their base OVRs: the same cards drafted again rate as teamStats says, share text plain,
-  // and the plain draft rating does not beat the 베스트 XI with its stars
+  // and the plain draft rating does not beat the 베스트 VII with its stars
   const r1 = finishFixed(s, '321', ids, day(2026, 12, 18, 10));
   const plain = expectedStats('321', ids);
   assert.deepEqual([r1.rating, r1.avg, r1.chem], [plain.rating, Math.round(plain.avg * 10) / 10, plain.chem]);
@@ -2822,7 +2822,7 @@ test('강화 in the 베스트 XI: rating / avg with enhanced OVRs (a card used t
   assert.deepEqual([r1.bestXI, 'bestXIFrom' in r1], [false, false]);
   assert.equal(L.bestXIView(s).stats.rating, top);
   assert.deepEqual([s.history[0].rating, s.best.rating], [plain.rating, plain.rating]);
-  // ... while a draft that beats the 베스트 XI's rating with its stars replaces it (bestXIFrom = that rating)
+  // ... while a draft that beats the 베스트 VII's rating with its stars replaces it (bestXIFrom = that rating)
   const t = L.newSave();
   const teams = teamsByRating();
   const low = teams[0], high = teams[teams.length - 1];
@@ -2877,7 +2877,7 @@ test('강화 save: newSave enh {}; migrate keeps stars byte for byte, clamps jun
   const gm = L.migrate(gone);
   assert.deepEqual([L.isOwned(gm, 'PP04-2'), 'PP04-2' in gm.enh, gm.enh['KHB-0']], [false, false, L.ENH_MAX]);
   assert.equal(L.enhLevel(gone, 'PP04-2'), 0, 'in memory too');
-  // the 베스트 XI with stars survives a reload with the same rating
+  // the 베스트 VII with stars survives a reload with the same rating
   const t = L.newSave();
   for (const c of db.cards) L.addCopy(t, c.id);
   finishFixed(t, '321', TEAM_321, TODAY);
@@ -2890,8 +2890,8 @@ test('강화 save: newSave enh {}; migrate keeps stars byte for byte, clamps jun
 });
 
 // ---------------------------------------------------------------------------
-// 정점 재조정 (DEC-0014, the user's decision of 2026-12-18 "1·2·3·5 적용"): the 베스트 XI goals up to 119 paid
-// with items and a title, the 카드 선택권 (usePick), the MOM 티켓 at 1,500 (the shop test) and the 베스트 XI's
+// 정점 재조정 (DEC-0014, the user's decision of 2026-12-18 "1·2·3·5 적용"): the 베스트 VII goals up to 119 paid
+// with items and a title, the 카드 선택권 (usePick), the MOM 티켓 at 1,500 (the shop test) and the 베스트 VII's
 // formation change. Only the decided numbers are pinned (the goal targets and rewards); every rating comes
 // from data.js. DEC-0014's 사본 교환 was removed by the user's decision of 2026-12-19 ("아니 카드 교환 말고
 // 카드를 코인 가격에 파는걸로" -> "거래소에 팔기"): logic exports no exchange API and drops an older save's exch.
@@ -2904,12 +2904,12 @@ const GOAL_PAY = { coins: 300 + 800 + 2000, mom: 1 + 2 + 3, pick: 1 + 2 + 3, tit
 const LEG_TIER = D.TIERS[D.TIERS.length - 1].id;
 /** Card ids of one grade (base tier), in canonical card order. */
 const cardsOfTier = (tier) => db.cards.filter((c) => c.tier === tier).map((c) => c.id);
-const NO_BX = '아직 베스트 XI가 없어요. 드래프트를 먼저 완성해 주세요.';
+const NO_BX = '아직 베스트 VII가 없어요. 드래프트를 먼저 완성해 주세요.';
 const FULL_MSG = `이 카드는 더 모을 수 없어요 (최대 ${L.COPIES_MAX}장)`;
 /** What the DEC-0014 tests measured (printed at the end). */
 const DEC14 = {};
 
-/** The 베스트 XI rating of `ids` in `formation` with stars { [id]: n } (SPEC 3.12c; independent of logic.js). */
+/** The 베스트 VII rating of `ids` in `formation` with stars { [id]: n } (SPEC 3.12c; independent of logic.js). */
 function starRating(formation, ids, stars = {}) {
   const avg = sum(ids.map((id) => card(id).ovr + (stars[id] || 0) * starGain(id))) / ids.length;
   return Math.round(avg) + expectedStats(formation, ids).chemBonus;
@@ -2918,7 +2918,7 @@ function starRating(formation, ids, stars = {}) {
 /** Every card of `ids` at ★5: { [id]: ENH_MAX }. */
 const allStars = (ids) => Object.fromEntries(ids.map((id) => [id, L.ENH_MAX]));
 
-/** A save holding one copy of every card, `ids` drafted as its 베스트 XI in `formation` (the real path), then `stars`. */
+/** A save holding one copy of every card, `ids` drafted as its 베스트 VII in `formation` (the real path), then `stars`. */
 function xiSave(formation, ids, stars = {}) {
   const s = L.newSave();
   db.cards.forEach((c) => L.addCopy(s, c.id));
@@ -2957,7 +2957,7 @@ function seededShuffle(arr, rng) {
 
 let LADDER = null;
 /**
- * A 베스트 XI with stars for every rating 강화 can give: { byRating: Map rating -> { f, ids, stars }, peak }. All
+ * A 베스트 VII with stars for every rating 강화 can give: { byRating: Map rating -> { f, ids, stars }, peak }. All
  * found from data.js, never typed in: the strongest lineup at ★5 (peak = { f, ids, r }: per slot one of the 3
  * cards of its position best at ★5, every formation) with every combination of its cards' stars, and 400
  * seeded random lineups raised one star at a time.
@@ -3020,10 +3020,10 @@ function ratingLadder() {
 }
 
 /**
- * Independent model of the 베스트 XI formation change (DEC-0014): { slots, tieBroken } | { reason }.
+ * Independent model of the 베스트 VII formation change (DEC-0014): { slots, tieBroken } | { reason }.
  * Keep: the current cards of each position (their own position) go to the new formation's slots of it - the best
- * 베스트 XI OVR (stars included) first, ties by the earlier slot - in their old slot order. Fill: every open slot
- * gets the 도감 card of its position with the best 베스트 XI OVR (one card may fill several); between equal OVRs
+ * 베스트 VII OVR (stars included) first, ties by the earlier slot - in their old slot order. Fill: every open slot
+ * gets the 도감 card of its position with the best 베스트 VII OVR (one card may fill several); between equal OVRs
  * the best team rating, then chemistry, then card order (the open slots in slot order, each tried against the
  * others' first choice). An open slot whose position the 도감 lacks: "도감에 <포지션> 카드가 없어요".
  * tieBroken = a tie went to a card other than the first in card order (the team rating decided).
@@ -3069,15 +3069,15 @@ function formationModel(save, formation) {
   return { slots, tieBroken };
 }
 
-test('DEC-0014 베스트 XI goals 97 · 100 · 105 · 110 · 115 · 119: the decided item / title rewards, exact thresholds (stars count), claimed once into inv / titles, titleOf, the next-goal row', () => {
+test('DEC-0014 베스트 VII goals 97 · 100 · 105 · 110 · 115 · 119: the decided item / title rewards, exact thresholds (stars count), claimed once into inv / titles, titleOf, the next-goal row', () => {
   assert.deepEqual(L.BEST_XI_GOAL_IDS.map((id) => GOAL_TARGET[id]), [85, 90, 95, 97, 100, 105, 110, 115, 117]);
   // the rows as decided: coins up to 95 (unchanged), then MOM 티켓 / 카드 선택권, and the title 정점의 감독 at 119
   const rows = L.bestXIGoals(L.newSave()).goals;
   assert.deepEqual(rows.map((x) => [x.id, x.text, x.target, x.reward, x.rewardItems, x.rewardTitle, x.rewardText]), [
-    ['bx85', '베스트 XI 평점 85 달성', 85, 300, { mom: 0, pick: 0 }, '', '+300 코인'],
-    ['bx90', '베스트 XI 평점 90 달성', 90, 800, { mom: 0, pick: 0 }, '', '+800 코인'],
-    ['bx95', '베스트 XI 평점 95 달성', 95, 2000, { mom: 0, pick: 0 }, '', '+2,000 코인'],
-    ...BX_NEW.map(([id, target, items, title, text]) => [id, `베스트 XI 평점 ${target} 달성`, target, 0, items, title, text]),
+    ['bx85', '베스트 VII 평점 85 달성', 85, 300, { mom: 0, pick: 0 }, '', '+300 코인'],
+    ['bx90', '베스트 VII 평점 90 달성', 90, 800, { mom: 0, pick: 0 }, '', '+800 코인'],
+    ['bx95', '베스트 VII 평점 95 달성', 95, 2000, { mom: 0, pick: 0 }, '', '+2,000 코인'],
+    ...BX_NEW.map(([id, target, items, title, text]) => [id, `베스트 VII 평점 ${target} 달성`, target, 0, items, title, text]),
   ]);
   assert.deepEqual(L.ACHIEVEMENT_DEFS.filter((a) => a.rewardTitle).map((a) => [a.id, a.rewardTitle]), [['bx119', '정점의 감독']], 'one title');
   assert.equal(L.titleOf(L.newSave()), '');
@@ -3085,13 +3085,13 @@ test('DEC-0014 베스트 XI goals 97 · 100 · 105 · 110 · 115 · 119: the dec
 
   const { byRating, peak } = ratingLadder();
   DEC14.peak = peak;
-  assert.ok(peak.r >= 119, `the strongest 베스트 XI at ★5 rates ${peak.r}: every goal can be reached`);
-  // exact thresholds: a 베스트 XI of rating T - 1 has not reached goal T, one of rating T has (and every lower one)
+  assert.ok(peak.r >= 119, `the strongest 베스트 VII at ★5 rates ${peak.r}: every goal can be reached`);
+  // exact thresholds: a 베스트 VII of rating T - 1 has not reached goal T, one of rating T has (and every lower one)
   for (const id of L.BEST_XI_GOAL_IDS) {
     const T = GOAL_TARGET[id];
     for (const r of [T - 1, T]) {
       const cfg = byRating.get(r);
-      assert.ok(cfg, `a 베스트 XI of rating ${r} (through stars)`);
+      assert.ok(cfg, `a 베스트 VII of rating ${r} (through stars)`);
       const s = xiSave(cfg.f, cfg.ids, cfg.stars);
       const where = `${id} at ${r}: ${cfg.f} ${cfg.ids.join(' ')} ${JSON.stringify(cfg.stars)}`;
       const g = L.bestXIGoals(s);
@@ -3139,7 +3139,7 @@ test('DEC-0014 베스트 XI goals 97 · 100 · 105 · 110 · 115 · 119: the dec
     assert.deepEqual(L.usePick(top, id), { ok: true, isNew: false, copies: n + 1, reason: '' });
   }
   assert.deepEqual([top.inv.pick, L.usePick(top, legs[0]).reason], [0, '카드 선택권이 없어요']);
-  // the stars taken away (a lower 베스트 XI): the claims, the items and the title stay, nothing to claim again
+  // the stars taken away (a lower 베스트 VII): the claims, the items and the title stay, nothing to claim again
   top.enh = {};
   g = L.bestXIGoals(top);
   assert.equal(g.rating, starRating(peak.f, peak.ids));
@@ -3156,7 +3156,7 @@ test('DEC-0014 베스트 XI goals 97 · 100 · 105 · 110 · 115 · 119: the dec
 
 test('DEC-0014 goals in older saves: every claim kept (bx85 - bx95 too), the new goals join unclaimed and are claimable when reached; a claimed bx119 always leaves its title', () => {
   const cfg = ratingLadder().byRating.get(105);
-  assert.ok(cfg, 'a 베스트 XI of rating 105');
+  assert.ok(cfg, 'a 베스트 VII of rating 105');
   const s = xiSave(cfg.f, cfg.ids, cfg.stars);
   for (const id of ['first', 'bx85', 'bx90', 'bx95']) assert.equal(L.claimAchievement(s, id).ok, true, id);
   // the same save as the build before DEC-0014 stored it: no inv.pick or titles; ids it does not know are dropped
@@ -3200,7 +3200,7 @@ test('DEC-0014 카드 선택권 (usePick): one ticket = one copy of any of the 8
   let snap = clone(s);
   assert.deepEqual(L.usePick(s, cardsOfTier(LEG_TIER)[0]), { ok: false, isNew: false, copies: 0, reason: '카드 선택권이 없어요' });
   assert.deepEqual(s, snap);
-  assert.equal(L.SHOP_ITEMS.some((i) => /pick|선택권/.test(i.id + i.name)), false, 'never sold: the 베스트 XI goals give it');
+  assert.equal(L.SHOP_ITEMS.some((i) => /pick|선택권/.test(i.id + i.name)), false, 'never sold: the 베스트 VII goals give it');
   // one ticket a card: all 84 come in, 레전드 too
   s.inv.pick = db.cards.length + 2;
   for (const c of db.cards) {
@@ -3244,8 +3244,8 @@ test('DEC-0014 카드 선택권 (usePick): one ticket = one copy of any of the 8
   assert.deepEqual([L.usePick(t, 'KHB-1').ok, t.inv.pick, L.copiesOf(t, 'KHB-1')], [true, 1, 1]);
 });
 
-test('DEC-0014 베스트 XI formation change, all 4 formations: the current cards stay where their position fits (best 베스트 XI OVR first, stars count), open slots get the best 도감 cards; preview first, then set (at, stars, the 도감 unchanged); the auto-replace is unchanged', () => {
-  // no 베스트 XI yet: nothing to change
+test('DEC-0014 베스트 VII formation change, all 4 formations: the current cards stay where their position fits (best 베스트 VII OVR first, stars count), open slots get the best 도감 cards; preview first, then set (at, stars, the 도감 unchanged); the auto-replace is unchanged', () => {
+  // no 베스트 VII yet: nothing to change
   const e = L.newSave();
   for (const f of D.FORMATION_IDS) {
     assert.deepEqual(L.bestXIFormationPreview(e, f), { ok: false, formation: f, slots: null, stats: null, reason: NO_BX });
@@ -3281,7 +3281,7 @@ test('DEC-0014 베스트 XI formation change, all 4 formations: the current card
     assert.equal(p.stats.rating, starRating(f, want[f]));
   }
   assert.deepEqual(L.bestXIView(s), v0, 'previews change nothing');
-  // set: the previewed lineup becomes the 베스트 XI - formation and slots change, `at` stays, and so do the 도감,
+  // set: the previewed lineup becomes the 베스트 VII - formation and slots change, `at` stays, and so do the 도감,
   // stars, coins, settings (the draft formation) and metrics; the formation it has already is an ok no-op
   for (const f of ['312', '231', '222', '321', '321', '231']) {
     const v = L.bestXIView(s);
@@ -3289,13 +3289,13 @@ test('DEC-0014 베스트 XI formation change, all 4 formations: the current card
     const m = f === v.formation ? v.slots : formationModel(s, f).slots;
     const snap = clone(s);
     assert.deepEqual(L.setBestXIFormation(s, f), { ok: true, before: v.stats.rating, after: p.stats.rating, reason: '' }, f);
-    assert.deepEqual(s, { ...snap, bestXI: { formation: f, slots: m, at: r0.at } }, `only the 베스트 XI changed (${f})`);
+    assert.deepEqual(s, { ...snap, bestXI: { formation: f, slots: m, at: r0.at } }, `only the 베스트 VII changed (${f})`);
     assert.deepEqual([p.slots, L.bestXIGoals(s).rating], [m, p.stats.rating]);
   }
   assert.deepEqual([s.settings.formation, s.metrics.bestXISwaps], ['321', 0]);
   byteSame(L.migrate(clone(s)), s, 'a reload keeps the new formation');
 
-  // keep: with fewer slots of a position, the best 베스트 XI OVR stays - stars count (TEAM_231 has 3 MF, 3-1-2 one)
+  // keep: with fewer slots of a position, the best 베스트 VII OVR stays - stars count (TEAM_231 has 3 MF, 3-1-2 one)
   const t = L.newSave();
   finishFixed(t, '231', TEAM_231, TODAY);
   const mfs = TEAM_231.slice(1, 4);
@@ -3308,7 +3308,7 @@ test('DEC-0014 베스트 XI formation change, all 4 formations: the current card
     assert.equal(p.slots[2], lo, `${lo} ★${n} passes ${hi}`);
     assert.equal(p.stats.rating, starRating('312', p.slots, { [lo]: n }));
   } else PENDING_ENH.push(`no MF of TEAM_231 passes ${hi} with stars`);
-  // fill: the open slot takes the 도감 card with the best 베스트 XI OVR - stars count - and the kept card stays even
+  // fill: the open slot takes the 도감 card with the best 베스트 VII OVR - stars count - and the kept card stays even
   // when the 도감 has a better one now
   const u = L.newSave();
   finishFixed(u, '321', TEAM_321, TODAY);
@@ -3321,7 +3321,7 @@ test('DEC-0014 베스트 XI formation change, all 4 formations: the current card
     assert.deepEqual(L.bestXIFormationPreview(u, '312').slots.slice(0, 2), [fw, rival.id], `${rival.id} ★${k} fills the open FW slot; ${fw} stays`);
   } else PENDING_ENH.push(`no FW passes ${fw} with stars`);
 
-  // the 베스트 XI keeps its stars: the peak lineup at ★5 changes formation and back, every rating with stars (past 99)
+  // the 베스트 VII keeps its stars: the peak lineup at ★5 changes formation and back, every rating with stars (past 99)
   const { peak } = ratingLadder();
   const w = xiSave(peak.f, peak.ids, allStars(peak.ids));
   const enh0 = clone(w.enh);
@@ -3334,8 +3334,8 @@ test('DEC-0014 베스트 XI formation change, all 4 formations: the current card
     assert.deepEqual(w.enh, enh0, 'the stars stay');
   }
 
-  // the auto-replace by a better draft is unchanged: a draft replaces the 베스트 XI only when it rates higher than
-  // the 베스트 XI after the change (bestXIFrom = that rating)
+  // the auto-replace by a better draft is unchanged: a draft replaces the 베스트 VII only when it rates higher than
+  // the 베스트 VII after the change (bestXIFrom = that rating)
   const teams = teamsByRating();
   const low = teams[0], high = teams[teams.length - 1];
   for (const full of [false, true]) {
@@ -3345,13 +3345,13 @@ test('DEC-0014 베스트 XI formation change, all 4 formations: the current card
     const ch = L.setBestXIFormation(x, D.FORMATION_IDS.find((f) => f !== low.f));
     assert.equal(ch.ok, true, ch.reason);
     const r = finishFixed(x, high.f, high.ids, day(2026, 12, 18, 10));
-    assert.equal(r.bestXI, high.rating > ch.after, `draft ${high.rating} vs 베스트 XI ${ch.after}`);
+    assert.equal(r.bestXI, high.rating > ch.after, `draft ${high.rating} vs 베스트 VII ${ch.after}`);
     if (r.bestXI) assert.deepEqual([r.bestXIFrom, x.bestXI.formation], [ch.after, high.f]);
   }
 });
 
 test('DEC-0014 formation change refused when the 도감 lacks a position ("도감에 미드필더 카드가 없어요" and the others), changing nothing; a record lineup from before the position change comes back fitting', () => {
-  // [the 베스트 XI's formation, its team, the position taken out of the 도감]: the formations with more slots of it
+  // [the 베스트 VII's formation, its team, the position taken out of the 도감]: the formations with more slots of it
   // than the team has cards of it are refused, the others are fine
   for (const [f0, team, pos] of [['312', TEAM_SY_312, 'MF'], ['321', TEAM_321, 'FW'], ['222', TEAM_B_222, 'DF']]) {
     const s = L.newSave();
@@ -3664,7 +3664,7 @@ test('metrics: picks / nonTopPicks, sawLegend, timed drafts, activeDays, packsBy
   s.coins = 0;
   L.buy(s, 'pack5', seeded(1), TODAY);
   assert.deepEqual(s.metrics.packsByGrade, [1, 0, 2, 0, 0]);
-  // H5: 베스트 XI swaps (ok ones only)
+  // H5: 베스트 VII swaps (ok ones only)
   L.addCopy(h, 'SY02-1');
   assert.equal(h.metrics.bestXISwaps, 0);
   L.replaceBestXI(h, 3, 'XX-1');
@@ -3771,7 +3771,7 @@ test('metricsText: the 기록실 플레이 데이터 as plain text (same numbers
     'H1 고민한 픽 비율: – (아직 고른 카드가 없어요)',
     'H3 평균 한 판 시간: – (아직 시간을 잰 판이 없어요)',
     'H4 레전드를 본 판 비율: – (아직 마친 판이 없어요)',
-    'H5 베스트 XI 교체 횟수 · 플레이한 날: 0번 · 0일',
+    'H5 베스트 VII 교체 횟수 · 플레이한 날: 0번 · 0일',
     'H6 팩 구매 (등급별): 0팩 (루키 0 · 주전 0 · 에이스 0 · 스타 0 · 레전드 0)',
     'H7 경기장 경기 (출전/승리): 출전 0번 · 승리 0번',
     '/// 연구실 드림팀 플레이 데이터',
@@ -3791,7 +3791,7 @@ test('metricsText: the 기록실 플레이 데이터 as plain text (same numbers
     'H1 고민한 픽 비율: 12% (픽 49번 중 6번 · 리롤 판당 0.4회)',
     'H3 평균 한 판 시간: 3분 12초 (시간을 잰 판 7번)',
     'H4 레전드를 본 판 비율: 29% (7판 중 2판)',
-    'H5 베스트 XI 교체 횟수 · 플레이한 날: 2번 · 3일',
+    'H5 베스트 VII 교체 횟수 · 플레이한 날: 2번 · 3일',
     'H6 팩 구매 (등급별): 4팩 (루키 2 · 주전 1 · 에이스 1 · 스타 0 · 레전드 0)',
     'H7 경기장 경기 (출전/승리): 출전 4번 · 승리 3번',
     '/// 연구실 드림팀 플레이 데이터',
@@ -3834,7 +3834,7 @@ test('metricsText: the 기록실 플레이 데이터 as plain text (same numbers
 
 /**
  * A save after real play: 4 drafts, a penalty, a 루키 팩 and a 주전 팩, a 오늘의 스카우트 card, a
- * 베스트 XI swap - every part of the save holds data (도감 copies, scout, metrics, 베스트 XI).
+ * 베스트 VII swap - every part of the save holds data (도감 copies, scout, metrics, 베스트 VII).
  */
 function playedSave(seed = 3) {
   const rng = seeded(seed);
@@ -4652,7 +4652,7 @@ test('store: a failed write -> status local, retried with the next save', async 
 
 const tradeNet = () => import('../game/trade-net.js');
 
-test('거래소 bank: has / take / give over the 도감 copies and coins; the 베스트 XI, draft and 강화 last-copy rules; NEW badge; all-or-nothing; give throws instead of paying part', () => {
+test('거래소 bank: has / take / give over the 도감 copies and coins; the 베스트 VII, draft and 강화 last-copy rules; NEW badge; all-or-nothing; give throws instead of paying part', () => {
   const B = L.tradeBank;
   assert.ok(Object.isFrozen(B));
   const [X, Y] = ['KH01-0', 'SY02-1'];
@@ -4710,16 +4710,16 @@ test('거래소 bank: has / take / give over the 도감 copies and coins; the �
   B.give(u, { card: Y, coins: 0 });
   assert.deepEqual(u, noBadge, 'no badge it did not have');
 
-  // the last copy stays: in the 베스트 XI (the documented rule), in the draft in progress, 강화-ed
+  // the last copy stays: in the 베스트 VII (the documented rule), in the draft in progress, 강화-ed
   const p = L.newSave();
-  finishFixed(p, '321', TEAM_321); // the first draft: the 베스트 XI, one copy of each card
+  finishFixed(p, '321', TEAM_321); // the first draft: the 베스트 VII, one copy of each card
   p.coins = 100000;
   const bx = TEAM_321[0];
   assert.deepEqual([L.copiesOf(p, bx), L.bestXIView(p).slots.includes(bx)], [1, true]);
-  const lastBx = { ok: false, reason: '베스트 XI에 있는 카드의 마지막 한 장은 거래할 수 없어요' };
+  const lastBx = { ok: false, reason: '베스트 VII에 있는 카드의 마지막 한 장은 거래할 수 없어요' };
   assert.deepEqual(B.has(p, { card: bx, coins: 0 }), lastBx);
   assert.deepEqual(B.has(p, { card: bx, coins: 999999 }), { ok: false, reason: '코인이 부족해요' }, 'coins are checked first');
-  assert.throws(() => B.take(p, { card: bx, coins: 0 }), /베스트 XI/);
+  assert.throws(() => B.take(p, { card: bx, coins: 0 }), /베스트 VII/);
   B.give(p, { card: bx, coins: 0 });
   assert.deepEqual(B.has(p, { card: bx, coins: 0 }), { ok: true }, 'a second copy may go');
   B.take(p, { card: bx, coins: 0 });
@@ -4771,7 +4771,7 @@ test('거래소 bank: has / take / give over the 도감 copies and coins; the �
   for (const broken of [{ trade: 'x' }, { trade: { entries: 'x' } }, { trade: [] }, null, 7]) assert.equal(L.tradeLedger(broken), null, JSON.stringify(broken));
 });
 
-test('거래소 bank, 강화 stars ("이것도 거래에 보이게 즉(강화 등급도 보이게)", "별도 함께 넘어감"): 강화째 팔기 needs exactly ★L and leaves ★0, 사본만 팔기 keeps the stars, the buyer gets the higher level, a refund restores max(now, L); 베스트 XI / draft last copies with and without stars; exact undo; all-or-nothing', async () => {
+test('거래소 bank, 강화 stars ("이것도 거래에 보이게 즉(강화 등급도 보이게)", "별도 함께 넘어감"): 강화째 팔기 needs exactly ★L and leaves ★0, 사본만 팔기 keeps the stars, the buyer gets the higher level, a refund restores max(now, L); 베스트 VII / draft last copies with and without stars; exact undo; all-or-nothing', async () => {
   const T = await tradeNet();
   const B = L.tradeBank;
   const [A, C] = ['KH01-0', 'SY02-1'];
@@ -4865,7 +4865,7 @@ test('거래소 bank, 강화 stars ("이것도 거래에 보이게 즉(강화 �
     assert.deepEqual([L.copiesOf(b, C), stars(b, C)], [2, want], `★${own} + ★${got}`);
     byteSame(L.migrate(clone(b)), b);
   }
-  // new to the 도감: NEW, exactly the stars that came, and the 베스트 XI OVR with them
+  // new to the 도감: NEW, exactly the stars that came, and the 베스트 VII OVR with them
   const n = L.newSave();
   B.give(n, { card: C, coins: 0, enh: 3 });
   assert.deepEqual([L.copiesOf(n, C), stars(n, C), n.newIds, n.enh], [1, 3, [C], { [C]: 3 }]);
@@ -4912,18 +4912,18 @@ test('거래소 bank, 강화 stars ("이것도 거래에 보이게 즉(강화 �
   assert.throws(() => u3(), /changed after this move/);
   byteSame(g, later);
 
-  // the 베스트 XI and the draft in progress: their last copy never goes, stars or not; a spare copy may
+  // the 베스트 VII and the draft in progress: their last copy never goes, stars or not; a spare copy may
   const p = L.newSave();
   finishFixed(p, '321', TEAM_321);
   p.coins = 100000;
   const bx = TEAM_321[0];
   p.enh[bx] = 2;
-  const lastBx = { ok: false, reason: '베스트 XI에 있는 카드의 마지막 한 장은 거래할 수 없어요' };
+  const lastBx = { ok: false, reason: '베스트 VII에 있는 카드의 마지막 한 장은 거래할 수 없어요' };
   assert.deepEqual([B.has(p, { card: bx, coins: 0, enh: 2 }), B.has(p, { card: bx, coins: 0 })], [lastBx, lastBx]);
   assert.deepEqual(B.has(p, { card: bx, coins: 0, enh: 1 }), { ok: false, reason: level[1] }, 'a wrong level is said first');
   B.give(p, { card: bx, coins: 0 });
   assert.deepEqual([B.has(p, { card: bx, coins: 0, enh: 2 }), B.has(p, { card: bx, coins: 0 })], [{ ok: true }, { ok: true }]);
-  B.take(p, { card: bx, coins: 0, enh: 2 }); // the stars go with the spare copy: the 베스트 XI keeps the card at ★0
+  B.take(p, { card: bx, coins: 0, enh: 2 }); // the stars go with the spare copy: the 베스트 VII keeps the card at ★0
   assert.deepEqual([L.copiesOf(p, bx), stars(p, bx), L.bestXIView(p).slots.includes(bx), L.enhancedOvr(p, bx)], [1, 0, true, card(bx).ovr]);
   assert.deepEqual(B.has(p, { card: bx, coins: 0 }), lastBx);
   const free = TEAM_KH01_321.find((id) => !TEAM_321.includes(id) && L.copiesOf(p, id) === 0);
@@ -4959,7 +4959,7 @@ test('거래소 bank, 강화 stars ("이것도 거래에 보이게 즉(강화 �
   assert.deepEqual([z.coins, z.owned, z.copies, z.newIds, z.enh], [300, {}, {}, [], {}]);
 });
 
-test('거래소 bank fuzz: 2,000 seeded random has / take / give / undo steps - stars, coins, a 베스트 XI card and a card of the draft in progress, levels changing outside the 거래소 - match a plain model of the rules; the save always migrates to itself', () => {
+test('거래소 bank fuzz: 2,000 seeded random has / take / give / undo steps - stars, coins, a 베스트 VII card and a card of the draft in progress, levels changing outside the 거래소 - match a plain model of the rules; the save always migrates to itself', () => {
   const B = L.tradeBank;
   const rng = seeded(20261218);
   const R = (n) => Math.floor(rng() * n);
@@ -4986,7 +4986,7 @@ test('거래소 bank fuzz: 2,000 seeded random has / take / give / undo steps - 
     const e = it.enh || 0;
     if (n < 1 || (e > 0 && lv !== e)) return false; // 강화째: exactly the stars it has
     if (n > 1) return true;
-    if (it.card === bx || it.card === free) return false; // the last copy in the 베스트 XI / the draft
+    if (it.card === bx || it.card === free) return false; // the last copy in the 베스트 VII / the draft
     return !(lv > 0 && e === 0); // the 강화 카드's last copy only goes with its stars
   };
   const same = (label) => {
@@ -5076,7 +5076,7 @@ test('거래소 screen helpers: tradeSellInfo splits a 도감 card into the 강�
   assert.deepEqual([L.copiesOf(s, A), L.enhLevel(s, A)], [0, 0], 'the items are exactly what the bank takes');
   const gone = L.tradeSellInfo(s, A);
   assert.deepEqual([gone.level, gone.copies, gone.starred, gone.plain.ok, gone.plain.reason, gone.plain.count], [0, 0, null, false, '도감에 없는 카드예요', 0]);
-  // ★0: no 강화 카드, every copy is an 일반 사본; the 베스트 XI's last copy says the bank's reason both ways
+  // ★0: no 강화 카드, every copy is an 일반 사본; the 베스트 VII's last copy says the bank's reason both ways
   L.addCopy(s, C);
   const c0 = L.tradeSellInfo(s, C);
   assert.deepEqual([c0.starred, c0.plain.count, c0.plain.ok], [null, 1, true]);
@@ -5084,7 +5084,7 @@ test('거래소 screen helpers: tradeSellInfo splits a 도감 card into the 강�
   finishFixed(p, '321', TEAM_321);
   p.enh[TEAM_321[0]] = 1;
   const bx = L.tradeSellInfo(p, TEAM_321[0]);
-  assert.deepEqual([bx.starred.reason, bx.plain.reason], Array(2).fill('베스트 XI에 있는 카드의 마지막 한 장은 거래할 수 없어요'));
+  assert.deepEqual([bx.starred.reason, bx.plain.reason], Array(2).fill('베스트 VII에 있는 카드의 마지막 한 장은 거래할 수 없어요'));
   assert.equal(L.tradeSellInfo(s, 'XX99-9'), null);
   for (const junk of [null, undefined, 7, 'x']) assert.doesNotThrow(() => L.tradeSellInfo(junk, A));
   assert.equal(L.tradeSellInfo(null, A).plain.ok, false);
@@ -5255,13 +5255,13 @@ test('거래소 end to end: trade-net on logic.tradeBank / tradeLedger and store
     assert.deepEqual(count(), total, 'every card and coin exists exactly once');
     for (const p of players) byteSame(p.reload(), p.save, `${p.uid}: the save after trading reloads byte for byte`);
 
-    // the 베스트 XI's last copy: refused with the bank's reason, no document, nothing moves
+    // the 베스트 VII's last copy: refused with the bank's reason, no document, nothing moves
     bob.save.bestXI = { formation: '321', slots: TEAM_KH01_321.slice(), at: 1 };
     assert.equal(TEAM_KH01_321[0], A);
     const snapBob = clone(bob.save);
     const docs = fake.paths('market/').length;
     const bx = await bob.net.postOffer(bob.save, { card: A, coins: 0 }, { card: null, coins: 10 });
-    assert.deepEqual([bx.ok, bx.reason], [false, '베스트 XI에 있는 카드의 마지막 한 장은 거래할 수 없어요']);
+    assert.deepEqual([bx.ok, bx.reason], [false, '베스트 VII에 있는 카드의 마지막 한 장은 거래할 수 없어요']);
     assert.deepEqual(bob.save, snapBob);
     assert.equal(fake.paths('market/').length, docs);
 
@@ -5706,7 +5706,7 @@ test('선물 (2026-12-20): the owner\'s gifts reach only the account with that f
   assert.deepEqual(L.newSave().gifts, []);
 });
 
-test('베스트 XI by hand (2026-12-20): a slot may be changed under the copies rule; the lineup then stays until 자동 편성, a formation change, or a card leaving the 도감', () => {
+test('베스트 VII by hand (2026-12-20): a slot may be changed under the copies rule; the lineup then stays until 자동 편성, a formation change, or a card leaving the 도감', () => {
   const s = L.newSave();
   for (const c of db.cards) L.addCopy(s, c.id);
   s.bestXI = { formation: '321', slots: L.autoBestXISlots(s, '321'), at: 5, auto: true };
@@ -5795,7 +5795,7 @@ test('베스트 XI by hand (2026-12-20): a slot may be changed under the copies 
   assert.deepEqual(L.resetBestXIAuto(L.newSave()), { ok: false, before: 0, after: 0 });
 });
 
-test('자동 베스트 XI: the strongest lineup of the 도감, a card id once per copy with its stars on one slot, kept there by syncBestXI', () => {
+test('자동 베스트 VII: the strongest lineup of the 도감, a card id once per copy with its stars on one slot, kept there by syncBestXI', () => {
   const s0 = L.newSave();
   assert.deepEqual(L.syncBestXI(s0), { changed: false, before: 0, after: 0 });
   assert.equal(L.autoBestXISlots(s0, '321'), null, 'an empty 도감 fills nothing');
@@ -5926,14 +5926,14 @@ test('자동 베스트 XI: the strongest lineup of the 도감, a card id once pe
   assert.deepEqual(all.bestXI, { formation: '231', slots: pv.slots, at: 5, auto: true });
   assert.equal(L.syncBestXI(all).changed, false);
   assert.deepEqual(L.autoBestXIPreview(all, 'zz'), { ok: false, formation: null, slots: null, stats: null, reason: '없는 포메이션이에요' });
-  assert.equal(L.autoBestXIPreview(s0, '231').reason, '아직 베스트 XI가 없어요. 드래프트를 먼저 완성해 주세요.');
+  assert.equal(L.autoBestXIPreview(s0, '231').reason, '아직 베스트 VII가 없어요. 드래프트를 먼저 완성해 주세요.');
   // the last goal (117 since 2026-12-20) can be reached under this rule: every card at ★5, copies to spare
   const full = L.newSave();
   for (const c of db.cards) { L.addCopy(full, c.id); full.copies[c.id] = 7; full.enh[c.id] = L.ENH_MAX; }
   const peak = Math.max(...D.FORMATION_IDS.map((fid) => L.autoXIStats(full, fid, L.autoBestXISlots(full, fid)).rating));
   const lastGoal = L.ACHIEVEMENT_DEFS.find((x) => x.id === 'bx119');
-  assert.equal(lastGoal.target, 117); assert.equal(lastGoal.text, '베스트 XI 평점 117 달성');
-  assert.ok(peak >= lastGoal.target, `the strongest automatic 베스트 XI rates ${peak}`);
+  assert.equal(lastGoal.target, 117); assert.equal(lastGoal.text, '베스트 VII 평점 117 달성');
+  assert.ok(peak >= lastGoal.target, `the strongest automatic 베스트 VII rates ${peak}`);
   assert.equal(Math.max(...L.ACHIEVEMENT_DEFS.filter((x) => L.BEST_XI_GOAL_IDS.includes(x.id)).map((x) => x.target)), 117, 'no goal above the peak');
   // a synced save round-trips byte for byte, with its mark; a save without the mark gets none
   const stored = JSON.stringify(all);
@@ -6058,15 +6058,15 @@ if (ENH_REPORT.shares) {
   const copies = L.ENH_COPIES.reduce((a, c, n) => a + c / L.ENH_RATE[n], 0);
   const coins = L.ENH_COINS.reduce((a, c, n) => a + c / L.ENH_RATE[n], 0);
   console.log(`  ★0 -> ★${L.ENH_MAX} on average: ${copies.toFixed(1)} copies + ${Math.round(coins)} coins; OVR a star ${D.TIERS.map((t) => `${t.name} +${L.ENH_OVR_BY_TIER[t.id]}`).join(' · ')}`);
-  if (ENH_REPORT.bestXI) console.log(`  베스트 XI (TEAM_REPEAT_321) ${ENH_REPORT.bestXI.base} -> ${ENH_REPORT.bestXI.top} with every card at ★${L.ENH_MAX} (no 99 cap in the 베스트 XI)`);
-  if (ENH_REPORT.goals) console.log(`  goals by 강화 alone: a 베스트 XI of ${ENH_REPORT.goals.team} reaches ${ENH_REPORT.goals.top} (${ENH_REPORT.goals.ids.join(', ')} done)`);
+  if (ENH_REPORT.bestXI) console.log(`  베스트 VII (TEAM_REPEAT_321) ${ENH_REPORT.bestXI.base} -> ${ENH_REPORT.bestXI.top} with every card at ★${L.ENH_MAX} (no 99 cap in the 베스트 VII)`);
+  if (ENH_REPORT.goals) console.log(`  goals by 강화 alone: a 베스트 VII of ${ENH_REPORT.goals.team} reaches ${ENH_REPORT.goals.top} (${ENH_REPORT.goals.ids.join(', ')} done)`);
 }
 if (DEC14.peak) {
   // 정점 재조정 (DEC-0014): the goal ladder and the formation change as measured above (its 사본 교환 was
   // removed on 2026-12-19: spare copies are sold in the 거래소)
   const P = DEC14.peak;
-  console.log(`정점 재조정 (DEC-0014): 베스트 XI goals ${L.BEST_XI_GOAL_IDS.map((id) => GOAL_TARGET[id]).join(' · ')};`
-    + ` the strongest 베스트 XI at ★${L.ENH_MAX} rates ${P.r} (${D.FORMATIONS[P.f].name}: ${P.ids.map((id) => card(id).name).join(' · ')})`);
+  console.log(`정점 재조정 (DEC-0014): 베스트 VII goals ${L.BEST_XI_GOAL_IDS.map((id) => GOAL_TARGET[id]).join(' · ')};`
+    + ` the strongest 베스트 VII at ★${L.ENH_MAX} rates ${P.r} (${D.FORMATIONS[P.f].name}: ${P.ids.map((id) => card(id).name).join(' · ')})`);
   console.log(`  goal rewards together: ${GOAL_PAY.coins} coins (85-95) · MOM 티켓 ${GOAL_PAY.mom} · 카드 선택권 ${GOAL_PAY.pick} · 칭호 ${GOAL_PAY.titles.join(', ')}; MOM 티켓 ${priceOf('mom')} coins`);
 }
 if (DEC14.formation) {

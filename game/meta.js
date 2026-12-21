@@ -1,5 +1,5 @@
 // meta.js - the meta screens: 도감 (album), 상점 (shop), 기록실 (records), 미션 (missions),
-// 베스트 XI and the daily / codes / odds / pack odds / card modals (meta agent, SPEC 3.11-3.18, 4.8).
+// 베스트 VII and the daily / codes / odds / pack odds / card modals (meta agent, SPEC 3.11-3.18, 4.8).
 //
 // Views render into the shell's #view root and bind events by assigning root.onclick /
 // oninput / onchange (delegation with data-* attributes). Every handler is guarded so a
@@ -11,13 +11,13 @@
 // pick, a card pack card, a 오늘의 스카우트 purchase - is kept, and the same card again is one more
 // copy. The 도감 grid says under every card how many it holds ("보유 3장" / "미보유", the user's
 // request of 2026-12-18); the card detail and the pack reveal show the "×3" sticker. Any 도감 card
-// can go into the 베스트 XI; copies never limit it.
+// can go into the 베스트 VII; copies never limit it.
 // 선수 강화 (the user's request of 2026-12-18): the card detail has a 강화 panel (copies of the card +
 // coins for a chance at one more star, logic.enhance); a card with stars shows them and its enhanced
-// OVR in the 도감 grid, the card detail, the 베스트 XI pitch / lineup and the swap dialog (enhOf).
+// OVR in the 도감 grid, the card detail, the 베스트 VII pitch / lineup and the swap dialog (enhOf).
 // 정점 재조정 (DEC-0014, the user's "1·2·3·5 적용" of 2026-12-18): 베스트 XI goals up to 평점 119 whose
 // rewards are items (MOM 티켓, 카드 선택권) and the 칭호 "정점의 감독" (a goal ladder on the band, reward
-// text everywhere a reward shows); 카드 선택권 (one copy of any card) in the card detail; the 베스트 XI
+// text everywhere a reward shows); 카드 선택권 (one copy of any card) in the card detail; the 베스트 VII
 // 포메이션 바꾸기 dialog (logic's rebuild previewed, then applied); the MOM 티켓 odds link in the shop.
 // 거래소에 팔기 (the user's decision of 2026-12-19, "아니 카드 교환 말고 카드를 코인 가격에 파는걸로", replacing
 // DEC-0014's 사본 교환): an owned card's detail shows what the 거래소 would take - the 강화 카드 with its stars
@@ -36,7 +36,7 @@ import * as league from './league.js'; // 경기장 리그: which finished teams
 const FUN_LINE = '포지션과 능력치는 대회 기록(골·MOM·결과)을 바탕으로 재미로 정한 값이에요.';
 const ODDS_NOTE = '카드 4장은 뽑힌 스쿼드 7명 중에서 나오고, 등급이 높을수록 덜 나와요. 한 번에 같은 카드가 두 장 나오지는 않아요.';
 const ODDS_FIRST = '첫 스핀 기준이에요. 진행 보장 때문에 마지막 한두 픽은 높은 등급이 조금 더 나올 수 있어요.';
-const ALBUM_HOW = '드래프트에서 뽑은 카드, 카드 팩, 오늘의 스카우트 카드가 모두 도감에 쌓이고, 강한 카드는 베스트 XI에 자동으로 들어가요.';
+const ALBUM_HOW = '드래프트에서 뽑은 카드, 카드 팩, 오늘의 스카우트 카드가 모두 도감에 쌓이고, 강한 카드는 베스트 VII에 자동으로 들어가요.';
 const PER_PAGE = 48;
 
 // ---------------------------------------------------------------------------
@@ -136,7 +136,7 @@ function copiesOf(app, cardId) {
 
 /**
  * A 도감 card's 선수 강화 for the card builders (components cardHTML / pitchHTML `enh`): { level, ovr,
- * base } with ovr = its 베스트 XI OVR, or null without stars - unless `always` (the card detail shows
+ * base } with ovr = its 베스트 VII OVR, or null without stars - unless `always` (the card detail shows
  * the empty star slots too). Never throws.
  */
 function enhOf(app, cardId, always = false) {
@@ -724,7 +724,7 @@ function cardDetailHTML(app, id, o = {}) {
     </div>`;
   }
   const copies = Math.max(1, copiesOf(app, c.id));
-  // 선수 강화: the big card shows its star slots (empty ones too) and its 베스트 XI OVR
+  // 선수 강화: the big card shows its star slots (empty ones too) and its 베스트 VII OVR
   const enh = enhOf(app, c.id, true) || { level: 0, ovr: c.ovr, base: c.ovr, always: true };
   const plus = Math.max(0, num(enh.ovr) - c.ovr);
 
@@ -740,7 +740,7 @@ function cardDetailHTML(app, id, o = {}) {
     });
     return `<div class="mt-cd-ed${cur ? ' is-cur' : ''}">${has ? withCopies(inner, copiesOf(app, x.id)) : inner}</div>`;
   }).join('');
-  const copyNote = copies >= 2 ? '같은 카드 사본 포함 · 강하면 베스트 XI에 자동으로 들어가요' : '강하면 베스트 XI에 자동으로 들어가요';
+  const copyNote = copies >= 2 ? '같은 카드 사본 포함 · 강하면 베스트 VII에 자동으로 들어가요' : '강하면 베스트 VII에 자동으로 들어가요';
   // a card that just came in through 카드 선택권 wears NEW in its detail (o.fresh)
   const fresh = !!o.fresh;
 
@@ -822,18 +822,18 @@ function enhPanelHTML(app, c) {
     <p class="mt-enh-ovr">${ovrLine}</p>
     <p class="mt-enh-gain">${esc(tier.name)} 카드는 별 하나에 OVR <b>+${num(info.gain)}</b> · 99를 넘어도 돼요</p>
     ${body}
-    <p class="mt-enh-note">실패해도 별은 그대로예요. 대신 쓴 사본과 코인은 돌아오지 않아요. 카드 1장은 늘 남아요. 강화한 OVR은 베스트 XI와 경기장 경기에서 쓰여요.</p>
+    <p class="mt-enh-note">실패해도 별은 그대로예요. 대신 쓴 사본과 코인은 돌아오지 않아요. 카드 1장은 늘 남아요. 강화한 OVR은 베스트 VII와 경기장 경기에서 쓰여요.</p>
   </section>`;
 }
 
 // ---------------------------------------------------------------------------
 // 카드 선택권 (DEC-0014) and 거래소에 팔기 (the user's decision of 2026-12-19) in the card detail.
-// 카드 선택권 (from the 베스트 XI goals): one ticket = one copy of any of the 84 cards, 레전드 included.
+// 카드 선택권 (from the 베스트 VII goals): one ticket = one copy of any of the 84 cards, 레전드 included.
 // 거래소에 팔기 ("아니 카드 교환 말고 카드를 코인 가격에 파는걸로", then "거래소에 팔기"; it replaces DEC-0014's
 // 사본 교환): an owned card's detail shows what the 거래소 would take, classified as logic.tradeSellInfo does
 // ("강화한 카드는 다르게 분류해서 해결해"): the 강화 카드 - one copy carrying the card's stars, which go with it -
 // and the 일반 사본 - the other copies, sold without stars (the player keeps them). A button the bank refuses
-// is disabled with its reason under it (the last copy of a 베스트 XI card, ...). A button closes the detail and
+// is disabled with its reason under it (the last copy of a 베스트 VII card, ...). A button closes the detail and
 // opens the 거래소 with that item: app.go('trade', { sell: { card, enh } }) (enh = the stars that go with it,
 // 0 = a 일반 사본) - the contract with trade.js, which opens its sell dialog with that item chosen; the asking
 // price (요구 금액) is set there, and the coins come in when another player buys at that price.
@@ -1227,7 +1227,7 @@ function shopRender(root, params, app) {
   const feats = scoutStatus(app);
   const inv = save.inv || {};
   const invChip = (k, ic) => `<li class="${num(inv[k]) ? '' : 'is-zero'}">${ico(ic, 20)}<span>${INV_NAME[k]}</span><b>${fmt(num(inv[k]))}</b></li>`;
-  // 카드 선택권 (DEC-0014: from the 베스트 XI goals, used in the 도감 card detail) once the save knows it
+  // 카드 선택권 (DEC-0014: from the 베스트 VII goals, used in the 도감 card detail) once the save knows it
   const pickChip = inv.pick != null || pickCount(app) > 0 ? invChip('pick', 'pick') : '';
   const el = mount(root, 'mt-shop', `
     ${headHTML('상점', 'SHOP')}
@@ -1338,7 +1338,7 @@ async function buyFeat(app, cardId, redraw) {
     en: "TODAY'S SCOUT",
     items: [{ id: cardId, isNew, copies, note: isNew ? '새 카드 · 도감에 들어갔어요' : `도감 ×${fmt(copies)} · 한 장 더` }],
     summary: isNew
-      ? `${c.name} 카드를 영입했어요. 강하면 베스트 XI에 자동으로 들어가요.`
+      ? `${c.name} 카드를 영입했어요. 강하면 베스트 VII에 자동으로 들어가요.`
       : `${c.name} 카드를 영입했어요. 도감에 한 장 더 쌓였어요 (${fmt(copies)}장).`,
     actions: [{ label: '확인', kind: 'primary', value: 'ok' }],
   });
@@ -1465,11 +1465,11 @@ function safeStats(formation, ids) {
 }
 
 /**
- * The lineup as a list (FW, MF, DF, GK). withStars: the 베스트 XI's numbers (선수 강화: each card's
+ * The lineup as a list (FW, MF, DF, GK). withStars: the 베스트 VII's numbers (선수 강화: each card's
  * enhanced OVR and "★n"); drafted teams keep their base OVRs.
  */
 /**
- * The 강화 of each slot of a 베스트 XI lineup (DEC-0018): a card's stars stand on ONE slot (logic.slotStars),
+ * The 강화 of each slot of a 베스트 VII lineup (DEC-0018): a card's stars stand on ONE slot (logic.slotStars),
  * every other slot with that card is a plain copy: [enhOf | null].
  */
 function slotEnh(app, ids) {
@@ -1528,9 +1528,9 @@ function bestHTML(app, best) {
 }
 
 /**
- * 베스트 XI band: since 2026-12-20 the lineup is automatic (logic.syncBestXI: the strongest cards of the
- * 도감, each in one slot); tap a player to open its card detail with the 강화 panel. The 베스트 XI plays in the
- * 경기장 리그 too, for half the rewards. Every number is the 베스트 XI's (logic.bestXIView: enhanced OVRs, no 99 cap); the
+ * 베스트 VII band: since 2026-12-20 the lineup is automatic (logic.syncBestXI: the strongest cards of the
+ * 도감, each in one slot); tap a player to open its card detail with the 강화 panel. The 베스트 VII plays in the
+ * 경기장 리그 too, for half the rewards. Every number is the 베스트 VII's (logic.bestXIView: enhanced OVRs, no 99 cap); the
  * players show their stars.
  */
 function bestXIHTML(app, view, best) {
@@ -1546,14 +1546,14 @@ function bestXIHTML(app, view, best) {
   // the 칭호 of the last goal (DEC-0014) and the 포메이션 바꾸기 control (logic's rebuild, previewed first)
   const title = titleOf(app);
   const formBtn = canChangeFormation()
-    ? `<button type="button" class="btn btn-dark btn-sm mt-bx-form" id="bx-form" data-act="bx-form" aria-haspopup="dialog" aria-label="베스트 XI 포메이션 바꾸기, 지금 ${esc(f.name)}">${ico('formation', 18)}<span>포메이션 바꾸기</span></button>`
+    ? `<button type="button" class="btn btn-dark btn-sm mt-bx-form" id="bx-form" data-act="bx-form" aria-haspopup="dialog" aria-label="베스트 VII 포메이션 바꾸기, 지금 ${esc(f.name)}">${ico('formation', 18)}<span>포메이션 바꾸기</span></button>`
     : '';
   try { warmDownloads(); } catch (err) { /* the save button then asks when pressed */ }
-  return `<section class="mt-band on-green mt-best mt-bx" aria-label="베스트 XI">
+  return `<section class="mt-band on-green mt-best mt-bx" aria-label="베스트 VII">
     ${brush()}
     <div class="mt-best-txt">
-      <div class="mt-bx-top"><p class="mt-kicker">/// BEST XI</p>${titleBadge(title, 'mt-bx-title')}</div>
-      <p class="mt-fig"><b class="mt-big">${num(ts.rating)}</b><span class="mt-fig-l">팀 평점<br><small>베스트 XI</small></span></p>
+      <div class="mt-bx-top"><p class="mt-kicker">/// BEST VII</p>${titleBadge(title, 'mt-bx-title')}</div>
+      <p class="mt-fig"><b class="mt-big">${num(ts.rating)}</b><span class="mt-fig-l">팀 평점<br><small>베스트 VII</small></span></p>
       <div class="mt-bx-line"><p class="mt-slant"><span>평균 ${Math.round(num(ts.avg))}</span><i>/</i><span>케미 ${num(ts.chem)} (+${num(ts.chemBonus)})</span><i>/</i><span>${esc(f.name)}</span></p>${formBtn}</div>
       ${bxGoalHTML(app)}
       ${lineupHTML(app, f.id, ids, true)}
@@ -1564,14 +1564,14 @@ function bestXIHTML(app, view, best) {
         <button type="button" class="btn btn-dark mt-cup-go" data-act="stadium">${ico('stadium', 20)}<span>경기장 리그</span></button>
         <button type="button" id="bx-save" class="btn btn-ghost mt-bx-copy" data-act="bx-save">${ico('image', 20)}<span>이미지로 저장</span></button>
       </div>
-      <p class="mt-bx-sub"><span class="mt-bx-prac">경기장에는 드래프트한 팀과 베스트 XI가 나가요. 베스트 XI로 나가면 입장료와 보상은 절반이에요</span>${bestLine}</p>
+      <p class="mt-bx-sub"><span class="mt-bx-prac">경기장에는 드래프트한 팀과 베스트 VII가 나가요. 베스트 VII로 나가면 입장료와 보상은 절반이에요</span>${bestLine}</p>
     </div>
     <div class="mt-best-pitch">${ui.pitchHTML(f.id, ids, { db: app.db, links: ts.links, interactive: true, enh })}</div>
   </section>`;
 }
 
 /**
- * "다음 목표" on the 베스트 XI band (SPEC 3.12b, DEC-0014): the next goal not reached yet with what it
+ * "다음 목표" on the 베스트 VII band (SPEC 3.12b, DEC-0014): the next goal not reached yet with what it
  * gives ("다음 목표: 평점 100 · MOM 티켓 2장") and a meter from the previous one, or "모든 목표 달성";
  * then the whole ladder (평점 85 … 119, each received / ready / next / locked with its reward) and one
  * "달성 보상 받기" for every reached goal not claimed yet (they are also in 미션 > 업적).
@@ -1589,11 +1589,11 @@ function bxGoalHTML(app) {
   const ready = goals.filter((x) => x.done && !x.claimed);
   const sum = rewardSum(ready);
   const claim = ready.length
-    ? `<button type="button" class="btn btn-dark btn-sm mt-bx-claim" data-act="bx-claim" aria-label="베스트 XI 목표 ${ready.length}개 달성 보상 받기: ${esc(rewardWords(sum, false))}">${ico('trophy', 18)}<span>달성 보상 받기</span><span class="mt-bx-claim-r">${rewardHTML(sum, true)}</span></button>`
+    ? `<button type="button" class="btn btn-dark btn-sm mt-bx-claim" data-act="bx-claim" aria-label="베스트 VII 목표 ${ready.length}개 달성 보상 받기: ${esc(rewardWords(sum, false))}">${ico('trophy', 18)}<span>달성 보상 받기</span><span class="mt-bx-claim-r">${rewardHTML(sum, true)}</span></button>`
     : '';
   const reached = goals.filter((x) => x.done || x.claimed).length;
   const nextId = g.next && g.next.id;
-  const ladder = `<ol class="mt-bxl" aria-label="베스트 XI 목표 ${goals.length}개 중 ${reached}개 달성">${goals.map((x) => {
+  const ladder = `<ol class="mt-bxl" aria-label="베스트 VII 목표 ${goals.length}개 중 ${reached}개 달성">${goals.map((x) => {
     const to = num(x.target);
     const state = x.claimed ? 'is-got' : x.done ? 'is-ready' : x.id === nextId ? 'is-next' : 'is-locked';
     const say = x.claimed ? '받음' : x.done ? '달성, 보상을 받을 수 있어요' : x.id === nextId ? `다음 목표, ${Math.max(0, to - rating)}점 남음` : '아직';
@@ -1628,7 +1628,7 @@ function bxGoalHTML(app) {
   </div>`;
 }
 
-/** Claims every reached, unclaimed 베스트 XI goal: coins, MOM 티켓, 카드 선택권 and the 칭호. */
+/** Claims every reached, unclaimed 베스트 VII goal: coins, MOM 티켓, 카드 선택권 and the 칭호. */
 function claimBxGoals(app) {
   let goals = [];
   try { goals = logic.bestXIGoals(app.save).goals || []; } catch (err) { console.error(err); }
@@ -1642,13 +1642,13 @@ function claimBxGoals(app) {
     const sum = rewardSum(got);
     sfx(app, sum.coins ? 'coin' : 'buy');
     app.commit();
-    rewardToasts(app, '베스트 XI 목표 보상', sum);
+    rewardToasts(app, '베스트 VII 목표 보상', sum);
   } else {
     sfx(app, 'error');
   }
 }
 
-/** Clicks on the 베스트 XI band shared by 기록실 and the 베스트 XI screen; true when handled. */
+/** Clicks on the 베스트 VII band shared by 기록실 and the 베스트 VII screen; true when handled. */
 function bxBandClick(app, e, redraw) {
   const act = e.target.closest('[data-act]');
   if (!act) return false;
@@ -1683,7 +1683,7 @@ function bxBandClick(app, e, redraw) {
 }
 
 // ---------------------------------------------------------------------------
-// 베스트 XI 포메이션 바꾸기 (DEC-0014): the 4 formations, each with the team rating logic's rebuild would
+// 베스트 VII 포메이션 바꾸기 (DEC-0014): the 4 formations, each with the team rating logic's rebuild would
 // give (current cards stay where the position fits, the open slots get the best 도감 cards); the chosen
 // one is previewed - lineup on a pitch, the rating before -> after, which cards come in - and applied
 // only on confirm. A formation the 도감 cannot fill shows logic's reason ("도감에 미드필더 카드가 없어요").
@@ -1700,7 +1700,7 @@ function formationLine(fid) {
   return ['FW', 'MF', 'DF'].filter((p) => n[p]).map((p) => `${p} ${n[p]}`).join(' · ');
 }
 
-/** logic's preview for each formation; the current one is the 베스트 XI as it is. */
+/** logic's preview for each formation; the current one is the 베스트 VII as it is. */
 function bxFormationPreviews(app, view) {
   const out = {};
   for (const fid of FORMATION_IDS) {
@@ -1821,7 +1821,7 @@ async function bxFormationDialog(app, redraw) {
   });
   show();
   const v = await app.dialog({
-    title: '베스트 XI 포메이션',
+    title: '베스트 VII 포메이션',
     en: 'FORMATION',
     body: node,
     wide: true,
@@ -1851,7 +1851,7 @@ async function bxFormationDialog(app, redraw) {
   sfx(app, to > from ? 'record' : 'place');
   app.commit();
   redraw();
-  app.toast(`베스트 XI 포메이션 ${FORMATIONS[fid].name} · 평점 ${from} → ${to}`, { kind: to >= from ? 'good' : 'info', icon: ico('formation', 20) });
+  app.toast(`베스트 VII 포메이션 ${FORMATIONS[fid].name} · 평점 ${from} → ${to}`, { kind: to >= from ? 'good' : 'info', icon: ico('formation', 20) });
   const again = document.querySelector('.mt-bx #bx-form');
   const ae = document.activeElement;
   if (again && (!ae || ae === document.body || !ae.isConnected)) {
@@ -1910,7 +1910,7 @@ async function bestXISwap(app, slotIdx, redraw) {
     ? [{ label: '닫기', kind: 'ghost', value: null }]
     : [{ label: '상점 가기', kind: 'primary', value: 'shop' }, { label: '닫기', kind: 'ghost', value: null }];
   const v = await app.dialog({
-    title: '베스트 XI 교체', en: 'BEST XI', body: node, wide: true, actions,
+    title: '베스트 VII 교체', en: 'BEST VII', body: node, wide: true, actions,
     onOpen: (d, close) => d.addEventListener('click', (e) => {
       const b = e.target.closest('[data-bx-pick]');
       if (b) { close(`pick:${b.dataset.bxPick}`); return; }
@@ -1942,7 +1942,7 @@ async function bestXISwap(app, slotIdx, redraw) {
   sfx(app, 'place');
   app.commit();
   redraw();
-  app.toast(`베스트 XI 팀 평점 ${res.before} → ${res.after}`, { kind: res.after >= res.before ? 'good' : 'info' });
+  app.toast(`베스트 VII 팀 평점 ${res.before} → ${res.after}`, { kind: res.after >= res.before ? 'good' : 'info' });
 }
 
 function emptyRecordsHTML(app) {
@@ -2131,10 +2131,10 @@ function playtestHTML(app) {
       note: '한 판 동안 레전드 카드를 한 번이라도 본 비율이에요. 루키가 흔한 확률에서도 설레는 순간이 있는지 봐요.',
     },
     {
-      h: 'H5', k: '베스트 XI 교체 횟수 · 플레이한 날',
+      h: 'H5', k: '베스트 VII 교체 횟수 · 플레이한 날',
       v: `${fig(fmt(n('bestXISwaps')), '번')}<i>·</i>${fig(fmt(n('activeDays')), '일')}`,
       sub: '플레이한 날은 드래프트나 팩을 연 날이에요',
-      note: '베스트 XI를 키우는 재미가 다시 들어올 이유가 되는지 봐요.',
+      note: '베스트 VII를 키우는 재미가 다시 들어올 이유가 되는지 봐요.',
     },
     {
       h: 'H6', k: '팩 구매 (등급별)',
@@ -2229,7 +2229,7 @@ function recordsRender(root, params, app) {
   bind(root, el, {
     app,
     click(e) {
-      // 베스트 XI: a player on its pitch opens the swap dialog
+      // 베스트 VII: a player on its pitch opens the swap dialog
       const bxSlot = e.target.closest('.mt-bx [data-slot]');
       if (bxSlot) {
         sfx(app, 'click');
@@ -2291,7 +2291,7 @@ function misRowHTML(m, kind) {
   const attr = kind === 'm' ? 'data-claim-m' : 'data-claim-a';
   const state = m.claimed ? 'is-claimed' : m.done ? 'is-done' : '';
   const label = m.claimed ? '받음' : m.done ? '받기' : '진행 중';
-  // an achievement may give items and a 칭호 instead of coins (DEC-0014: the 베스트 XI goals past 95)
+  // an achievement may give items and a 칭호 instead of coins (DEC-0014: the 베스트 VII goals past 95)
   const r = rewardOf(m, kind !== 'm');
   const items = !!(r.mom || r.pick || r.title);
   const words = kind === 'm' ? `${fmt(r.coins)} 코인` : rewardText(m).replace(/^\+/, '');
@@ -2669,7 +2669,7 @@ function packOddsModal(app, grade = 1) {
 }
 
 // ---------------------------------------------------------------------------
-// 베스트 XI (its own screen, from the lobby tile): the band with the swap dialog, then the 도감 that
+// 베스트 VII (its own screen, from the lobby tile): the band with the swap dialog, then the 도감 that
 // feeds it (the 도감 is the permanent collection: counts by position, how many slots a 도감 card
 // could raise right now, and the way to the 도감 and the shop).
 // ---------------------------------------------------------------------------
@@ -2688,14 +2688,14 @@ function bxCollectionHTML(app, view) {
     if (c && c.pos in byPos) byPos[c.pos] += 1;
   }
   const tip = view
-    ? `<p class="mt-bxc-tip">${ico('check', 18)}<span>베스트 XI는 지금 도감에서 가장 강한 카드로 자동으로 정해져 있어요. 드래프트와 카드 팩으로 더 좋은 카드를 모으면 바로 들어가요.</span></p>`
+    ? `<p class="mt-bxc-tip">${ico('check', 18)}<span>베스트 VII는 지금 도감에서 가장 강한 카드로 자동으로 정해져 있어요. 드래프트와 카드 팩으로 더 좋은 카드를 모으면 바로 들어가요.</span></p>`
     : '';
   return `<div class="mt-bxc">
     <p class="mt-bxc-fig"><span>수집 <b>${fmt(owned)}</b>/${db.total}</span><i aria-hidden="true">/</i><span>카드 총 <b>${fmt(all)}</b>장</span></p>
     <ul class="mt-bxc-pos" aria-label="포지션별 도감 카드">${['FW', 'MF', 'DF', 'GK'].map((p) => `<li><b class="mt-pos">${p}</b><span>${esc(POS_NAME[p] || '')}</span><em>${fmt(byPos[p])}<small>장</small></em></li>`).join('')}</ul>
     ${tip}
     <p class="mt-sub">${esc(ALBUM_HOW)}</p>
-    <p class="mt-bxc-enh">${ico('star', 18)}<span>같은 카드 사본이 모이면 <b>강화</b>할 수 있어요. 별 하나마다 등급만큼 OVR이 올라 베스트 XI 평점이 99를 넘을 수도 있어요. 선수를 누른 뒤 <b>강화</b>, 또는 도감에서 카드를 눌러 보세요.</span></p>
+    <p class="mt-bxc-enh">${ico('star', 18)}<span>같은 카드 사본이 모이면 <b>강화</b>할 수 있어요. 별 하나마다 등급만큼 OVR이 올라 베스트 VII 평점이 99를 넘을 수도 있어요. 선수를 누른 뒤 <b>강화</b>, 또는 도감에서 카드를 눌러 보세요.</span></p>
     <div class="mt-bxc-acts">
       <button type="button" class="btn btn-primary" data-act="album">${ico('album', 20)}<span>도감 보기</span></button>
       <button type="button" class="btn btn-ghost" data-act="shop">${ico('shop', 20)}<span>상점 가기</span></button>
@@ -2708,9 +2708,9 @@ function bestxiRender(root, params, app) {
   let bx = null;
   try { bx = typeof logic.bestXIView === 'function' ? logic.bestXIView(save) : null; } catch (err) { console.error(err); }
   const best = save.best && Array.isArray(save.best.ids) ? save.best : null;
-  const top = bx ? bestXIHTML(app, bx, best) : emptyRecordsHTML(app).replace('/// NO RECORD YET', '/// BEST XI').replace('첫 드래프트를 마치면 최고 팀과 평점, 케미가 이 자리에 남아요.', '첫 드래프트를 마치면 그 팀이 베스트 XI가 되고, 더 높은 평점 팀을 뽑을 때마다 바뀌어요.');
+  const top = bx ? bestXIHTML(app, bx, best) : emptyRecordsHTML(app).replace('/// NO RECORD YET', '/// BEST VII').replace('첫 드래프트를 마치면 최고 팀과 평점, 케미가 이 자리에 남아요.', '첫 드래프트를 마치면 그 팀이 베스트 VII가 되고, 더 높은 평점 팀을 뽑을 때마다 바뀌어요.');
   const el = mount(root, 'mt-bestxi', `
-    ${headHTML('베스트 XI', 'BEST XI')}
+    ${headHTML('베스트 VII', 'BEST VII')}
     ${top}
     <section class="mt-sec" aria-labelledby="mt-bxc-h">
       ${secHead('도감 카드', 'COLLECTION', 'mt-bxc-h')}

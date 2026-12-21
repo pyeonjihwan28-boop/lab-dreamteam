@@ -10,16 +10,16 @@
 // where the events happen, through guarded helpers that can never break the game.
 // 도감 = the permanent card collection (the user's rule, 2026-12-18): every card the player gets -
 // a draft pick, a card pack card, a 오늘의 스카우트 purchase - is kept, duplicates as extra copies,
-// and any 도감 card can go into the 베스트 XI (there is no separate 영구 소유 vault any more).
+// and any 도감 card can go into the 베스트 VII (there is no separate 영구 소유 vault any more).
 // Spins cost coins (the user's rule, 2026-12-18: "스핀한번 하는데도 코인들게"): SPIN_COST per spin
 // of the reel, MOM-ticket spins included; rerolls stay free. Since the user's "스핀할떄 돈 안들게"
 // (2026-12-20) SPIN_COST is 0: a spin costs nothing. current.spinSpent / result.spinSpent hold what
 // was paid (drafts from before that day).
 // 선수 강화 (the user's rule, 2026-12-18): up to ENH_MAX stars per 도감 card (save.enh), paid with
-// copies of that card and coins, each attempt a chance; the stars' OVR counts only in the 베스트 XI.
-// 정점 재조정 (DEC-0014, the user's decision of 2026-12-18 "1·2·3·5 적용"): 베스트 XI goals up to 119
+// copies of that card and coins, each attempt a chance; the stars' OVR counts only in the 베스트 VII.
+// 정점 재조정 (DEC-0014, the user's decision of 2026-12-18 "1·2·3·5 적용"): 베스트 VII goals up to 119
 // rewarded with items (MOM 티켓, 카드 선택권 = save.inv.pick) and a title (save.titles, titleOf), the
-// 카드 선택권 (usePick), the MOM 티켓 at 1,500 coins, and the 베스트 XI's formation change
+// 카드 선택권 (usePick), the MOM 티켓 at 1,500 coins, and the 베스트 VII's formation change
 // (bestXIFormationPreview / setBestXIFormation). The numbers are balance constants of this module.
 // DEC-0014's 사본 교환 was removed by the user's decision of 2026-12-19 ("아니 카드 교환 말고 카드를 코인
 // 가격에 파는걸로" -> "거래소에 팔기"): spare copies are sold for coins in the 거래소 (tradeSellInfo below);
@@ -199,7 +199,7 @@ export function newSave(now) { // eslint-disable-line no-unused-vars -- signatur
     current: null,
     lastResult: null,
     best: null,
-    bestXI: null,       // { formation, slots:[7], at } - see "베스트 XI" below
+    bestXI: null,       // { formation, slots:[7], at } - see "베스트 VII" below
     history: [],
     stats: { drafts: 0, ratingSum: 0, moms: 0, coinsEarned: 0, penTaken: 0, penGoals: 0, packs: 0, rerolls: 0, bestChem: 0, cups: 0, cupWins: 0 },
     daily: { last: null, streak: 0 },
@@ -461,7 +461,7 @@ function newMetrics() {
     picks: 0, nonTopPicks: 0,                          // H1 picks, and those below the top OVR on offer
     drafts: 0, timedDrafts: 0, draftMs: 0,             // H3 finished drafts; the timed ones and their total ms
     draftsSawLegend: 0,                                // H4 drafts in which a shown pack had a 레전드 card
-    bestXISwaps: 0, activeDays: 0, lastDay: null,      // H5 베스트 XI swaps; distinct local dates with a draft / pack
+    bestXISwaps: 0, activeDays: 0, lastDay: null,      // H5 베스트 VII swaps; distinct local dates with a draft / pack
     packsByGrade: Array(PACK_GRADES).fill(0),          // H6 packs bought, 루키 팩 … 레전드 팩
     cupOfficial: 0, cupPractice: 0,                    // H7 9경기 runs, reported by cup.js through noteCupRun
     spinCoins: 0,                                      // coins paid for spins (SPIN_COST each)
@@ -513,7 +513,7 @@ function notePack(save, grade) {
 /**
  * Playtest data (H7): cup.js reports every new 9경기 run it starts, once. official = the paid first
  * run of a drafted team (sim.cupOfficial with stored false); false = every other new run (real-lab
- * modes, the 베스트 XI, 다시 시뮬레이션). Replaying a stored official cup is not reported (SPEC 3.13b).
+ * modes, the 베스트 VII, 다시 시뮬레이션). Replaying a stored official cup is not reported (SPEC 3.13b).
  */
 export function noteCupRun(save, official) {
   if (!save || typeof save !== 'object') return;
@@ -566,7 +566,7 @@ export function metricsText(save, now) {
       timed ? `시간을 잰 판 ${fmtKo(timed)}번` : '아직 시간을 잰 판이 없어요'),
     line('H4', '레전드를 본 판 비율', drafts ? `${pct(sawLeg, drafts)}%` : '–',
       drafts ? `${fmtKo(drafts)}판 중 ${fmtKo(sawLeg)}판` : '아직 마친 판이 없어요'),
-    line('H5', '베스트 XI 교체 횟수 · 플레이한 날', `${fmtKo(n(m, 'bestXISwaps'))}번 · ${fmtKo(n(m, 'activeDays'))}일`, ''),
+    line('H5', '베스트 VII 교체 횟수 · 플레이한 날', `${fmtKo(n(m, 'bestXISwaps'))}번 · ${fmtKo(n(m, 'activeDays'))}일`, ''),
     line('H6', '팩 구매 (등급별)', `${fmtKo(packTotal)}팩`, packs.map((p) => `${p.name} ${fmtKo(p.n)}`).join(' · ')),
     line('H7', '경기장 경기 (출전/승리)', `출전 ${fmtKo(lgP)}번 · 승리 ${fmtKo(lgW)}번`, ''),
     '/// 연구실 드림팀 플레이 데이터',
@@ -666,7 +666,7 @@ export function ownedIds(save) {
 // stays, so it needs ENH_COPIES[n] + 1 copies - and ENH_COINS[n] coins, and succeeds with ENH_RATE[n]
 // (the injectable rng). A failure spends the same and keeps the stars: no downgrade, the card is never
 // lost. Each star adds ENH_OVR_BY_TIER[grade] OVR, the grade being the card's base tier (it never
-// changes); the enhanced OVR may pass 99. It counts ONLY in the 베스트 XI - its rating (no 99 cap there),
+// changes); the enhanced OVR may pass 99. It counts ONLY in the 베스트 VII - its rating (no 99 cap there),
 // goals, candidates, share text and its 9경기 (sim.js) -: drafts, results, records, odds, packs and tiers
 // keep the base OVR.
 // ---------------------------------------------------------------------------
@@ -710,7 +710,7 @@ export function enhBonus(save, cardId) {
   return enhLevel(save, cardId) * enhGain(cardId);
 }
 
-/** The card's OVR in the 베스트 XI: base OVR + its stars' bonus (may pass 99); 0 for an unknown id. */
+/** The card's OVR in the 베스트 VII: base OVR + its stars' bonus (may pass 99); 0 for an unknown id. */
 export function enhancedOvr(save, cardId) {
   const c = cardOf(cardId);
   return c ? c.ovr + enhBonus(save, c.id) : 0;
@@ -728,7 +728,7 @@ function coinsOf(save) {
  * (null at ENH_MAX), next = that attempt's cost { copies, coins } (null at ENH_MAX), have = { copies,
  * coins } the player holds, can = the attempt can be made now, reason = why not ('' when it can:
  * '도감에 없는 카드예요' · '최대 강화예요' · '강화할 사본이 부족해요 (n장 더 필요)' · '코인이 부족해요'),
- * base = the card's OVR, ovr = its 베스트 XI OVR now, nextOvr = after one more star (null at ENH_MAX).
+ * base = the card's OVR, ovr = its 베스트 VII OVR now, nextOvr = after one more star (null at ENH_MAX).
  */
 export function enhanceInfo(save, cardId) {
   const c = cardOf(cardId);
@@ -781,7 +781,7 @@ export function enhance(save, cardId, rng = Math.random, now) { // eslint-disabl
 
 // ---------------------------------------------------------------------------
 // 카드 선택권 (DEC-0014, the user's decision of 2026-12-18): the way to the card the player wants, so a
-// 레전드 no longer comes only through MOM 티켓. save.inv.pick comes from the 베스트 XI goals bx105 / bx115 /
+// 레전드 no longer comes only through MOM 티켓. save.inv.pick comes from the 베스트 VII goals bx105 / bx115 /
 // bx119; usePick spends one for one copy of ANY card the player chooses - all 84, 레전드 included - added
 // like any other source (addCopy: the NEW badge for a card new to the 도감). It refuses a card already at
 // COPIES_MAX (the copy would be lost); a refusal changes nothing.
@@ -827,18 +827,18 @@ export function usePick(save, cardId) {
 }
 
 // ---------------------------------------------------------------------------
-// 베스트 XI: the highest-rated team among every draft so far (any formation); it is replaced
+// 베스트 VII: the highest-rated team among every draft so far (any formation); it is replaced
 // automatically when a draft rates higher, and any slot can be swapped for any 도감 card that
 // fits its position (the user's rules, 2026-12-18). Copies never limit it: like a draft, the
-// 베스트 XI may use the same card in several slots.
-// 강화 (2026-12-18): every 베스트 XI number uses each card's enhanced OVR (enhancedOvr; a card used
-// twice gets its stars in both slots) and the 베스트 XI rating has no 99 cap (bestXIStats). A draft
-// still rates with base OVRs capped at 99 (teamStats), and it replaces the 베스트 XI only when that
-// draft rating beats the 베스트 XI's rating as shown - with its stars - (offerBestXI).
+// 베스트 VII may use the same card in several slots.
+// 강화 (2026-12-18): every 베스트 VII number uses each card's enhanced OVR (enhancedOvr; a card used
+// twice gets its stars in both slots) and the 베스트 VII rating has no 99 cap (bestXIStats). A draft
+// still rates with base OVRs capped at 99 (teamStats), and it replaces the 베스트 VII only when that
+// draft rating beats the 베스트 VII's rating as shown - with its stars - (offerBestXI).
 // ---------------------------------------------------------------------------
 
 /**
- * teamStats for the 베스트 XI with this save's stars: the same object ({ filled, avg, avgRounded, chem,
+ * teamStats for the 베스트 VII with this save's stars: the same object ({ filled, avg, avgRounded, chem,
  * chemBonus, rating, links }), with each card's enhanced OVR in avg and a rating without the 99 cap
  * (round(avg) + chemBonus). The chemistry is the lineup's own, as in teamStats.
  */
@@ -847,7 +847,7 @@ export function bestXIStats(save, formationId, slotIds) {
 }
 
 /**
- * bestXIStats under the copies rule of the automatic 베스트 XI (DEC-0018): a card's stars count in ONE slot
+ * bestXIStats under the copies rule of the automatic 베스트 VII (DEC-0018): a card's stars count in ONE slot
  * (slotStars), every other slot with that card is a plain copy with its base OVR. bestXIView uses it for a
  * lineup marked `auto` - every lineup the game keeps; bestXIStats is the older rule (stars in every slot).
  */
@@ -872,7 +872,7 @@ export function slotStars(save, slotIds) {
   });
 }
 
-/** { formation, slots, at, stats } for the current 베스트 XI, or null before the first draft. stats = bestXIStats, or for an
+/** { formation, slots, at, stats } for the current 베스트 VII, or null before the first draft. stats = bestXIStats, or for an
  * automatic lineup (save.bestXI.auto, set by syncBestXI: then `auto: true` here too) autoXIStats. */
 export function bestXIView(save) {
   const b = save && save.bestXI;
@@ -886,8 +886,8 @@ export function bestXIView(save) {
 }
 
 /**
- * 도감 cards that fit `slotIndex` of the 베스트 XI (any source; the card already in that slot
- * left out), best first: [{ id, ovr, rating, delta, copies }]. ovr = the card's 베스트 XI OVR (with
+ * 도감 cards that fit `slotIndex` of the 베스트 VII (any source; the card already in that slot
+ * left out), best first: [{ id, ovr, rating, delta, copies }]. ovr = the card's 베스트 VII OVR (with
  * its stars), rating = the team rating with that card in the slot, delta = rating - the current
  * rating, copies = its copies in the 도감. A card that stands in another slot is listed too (the
  * same card may be used several times).
@@ -911,12 +911,12 @@ export function bestXICandidates(save, slotIndex) {
 }
 
 /**
- * Puts a 도감 card into a 베스트 XI slot: { ok, reason?, before, after } (team ratings). Copies do
+ * Puts a 도감 card into a 베스트 VII slot: { ok, reason?, before, after } (team ratings). Copies do
  * not limit it. The card that is already in the slot is an ok no-op (not counted as a swap).
  */
 export function replaceBestXI(save, slotIndex, cardId) {
   const v = bestXIView(save);
-  if (!v) return { ok: false, reason: '아직 베스트 XI가 없어요. 드래프트를 먼저 완성해 주세요.' };
+  if (!v) return { ok: false, reason: '아직 베스트 VII가 없어요. 드래프트를 먼저 완성해 주세요.' };
   const i = Number(slotIndex);
   if (!Number.isInteger(i) || i < 0 || i > 6) return { ok: false, reason: '없는 자리예요' };
   const c = cardOf(cardId);
@@ -985,13 +985,13 @@ export function bestXISwapList(save, slotIndex) {
 }
 
 /**
- * Puts a 도감 card into a 베스트 XI slot by hand: { ok, reason?, before, after } (team ratings). From then on
+ * Puts a 도감 card into a 베스트 VII slot by hand: { ok, reason?, before, after } (team ratings). From then on
  * the lineup is the player's own (save.bestXI.manual): syncBestXI leaves it alone until resetBestXIAuto, a
  * formation change, or a card of it leaving the 도감. The card that is already in the slot is an ok no-op.
  */
 export function swapBestXI(save, slotIndex, cardId) {
   const v = bestXIView(save);
-  if (!v) return { ok: false, reason: '아직 베스트 XI가 없어요. 드래프트를 먼저 완성해 주세요.' };
+  if (!v) return { ok: false, reason: '아직 베스트 VII가 없어요. 드래프트를 먼저 완성해 주세요.' };
   const i = Number(slotIndex);
   if (!Number.isInteger(i) || i < 0 || i > 6) return { ok: false, reason: '없는 자리예요' };
   const c = cardOf(cardId);
@@ -1019,25 +1019,25 @@ export function resetBestXIAuto(save) {
   return { ok: true, before, after: autoXIStats(save, v.formation, slots).rating };
 }
 
-// 베스트 XI formation change (DEC-0014: the peaks of the formations differ, and a 베스트 XI used to keep the
+// 베스트 VII formation change (DEC-0014: the peaks of the formations differ, and a 베스트 VII used to keep the
 // formation of its draft for good). Any of the 4 formations; the lineup is rebuilt:
 //   1. keep: the current cards (by their own position) go into the new formation's slots of that position -
-//      when there are more of them than slots, the best 베스트 XI OVR (with stars) stay, ties by the earlier
+//      when there are more of them than slots, the best 베스트 VII OVR (with stars) stay, ties by the earlier
 //      slot -, in their old slot order;
-//   2. fill: every slot still open gets the 도감 card of its position with the best 베스트 XI OVR; between cards
+//   2. fill: every slot still open gets the 도감 card of its position with the best 베스트 VII OVR; between cards
 //      with the same OVR the one that gives the whole team the best rating (then chemistry) wins, then card
 //      order. Copies never limit it (the same card may fill several slots, SPEC 3.6);
 //   3. refuse when a slot cannot be filled: "도감에 미드필더 카드가 없어요".
-// Stars belong to the cards (save.enh), so the 베스트 XI keeps its 강화; `at` stays; the auto-replace by a
+// Stars belong to the cards (save.enh), so the 베스트 VII keeps its 강화; `at` stays; the auto-replace by a
 // better draft (offerBestXI) is unchanged. Choosing the formation it has already changes nothing.
 
 const BX_MSG = {
-  none: '아직 베스트 XI가 없어요. 드래프트를 먼저 완성해 주세요.',
+  none: '아직 베스트 VII가 없어요. 드래프트를 먼저 완성해 주세요.',
   formation: '없는 포메이션이에요',
   missing: (pos) => `도감에 ${POS_NAME[pos] || pos} 카드가 없어요`,
 };
 
-/** The rebuilt lineup of the 베스트 XI view `v` in `formation` (see above): { slots } | { reason }. */
+/** The rebuilt lineup of the 베스트 VII view `v` in `formation` (see above): { slots } | { reason }. */
 function rebuildBestXI(save, v, formation) {
   const f = FORMATIONS[formation];
   const slots = Array(7).fill(null);
@@ -1081,10 +1081,10 @@ function rebuildBestXI(save, v, formation) {
 }
 
 /**
- * What the 베스트 XI would be in another formation, without changing anything (the preview the player
+ * What the 베스트 VII would be in another formation, without changing anything (the preview the player
  * confirms): { ok: true, formation, slots, stats, reason: '' } (stats = bestXIStats: 강화 included, no 99
  * cap; the formation it has already: its lineup as it is) | { ok: false, formation, slots: null, stats: null,
- * reason } - '아직 베스트 XI가 없어요. 드래프트를 먼저 완성해 주세요.' · '없는 포메이션이에요' (formation null) ·
+ * reason } - '아직 베스트 VII가 없어요. 드래프트를 먼저 완성해 주세요.' · '없는 포메이션이에요' (formation null) ·
  * '도감에 <포지션> 카드가 없어요'.
  */
 export function bestXIFormationPreview(save, formationId) {
@@ -1100,8 +1100,8 @@ export function bestXIFormationPreview(save, formationId) {
 }
 
 /**
- * Switches the 베스트 XI to another formation with the lineup bestXIFormationPreview shows:
- * { ok, before, after, reason } (the 베스트 XI ratings; reason '' when ok). The formation it has already is
+ * Switches the 베스트 VII to another formation with the lineup bestXIFormationPreview shows:
+ * { ok, before, after, reason } (the 베스트 VII ratings; reason '' when ok). The formation it has already is
  * an ok no-op; a refusal (the preview's reasons) changes nothing and has after = before.
  */
 export function setBestXIFormation(save, formationId) {
@@ -1116,7 +1116,7 @@ export function setBestXIFormation(save, formationId) {
 // ---------------------------------------------------------------------------
 // 자동 베스트 XI (the user's requests of 2026-12-20: "베스트 11은 자동으로 정해지게", and one 강화한 card standing in
 // two slots was "문제"; DEC-0018). The lineup is no longer the player's to arrange: for the formation the
-// 베스트 XI has, it is the strongest lineup the 도감 gives, each COPY in one slot ("일반 사본도 넣기", the user's
+// 베스트 VII has, it is the strongest lineup the 도감 gives, each COPY in one slot ("일반 사본도 넣기", the user's
 // answer of 2026-12-20): a card id stands in as many slots as the 도감 has copies of it, the 강화한 one with its
 // stars and the others plain (slotStars). A card stands more often than that only when the 도감 has too few
 // cards of a position. The game keeps
@@ -1126,7 +1126,7 @@ export function setBestXIFormation(save, formationId) {
 // game no longer calls them. Since the user's "원하면 선수 바꿀수 있게" (2026-12-20) the player may change a slot by
 // hand again (bestXISwapList / swapBestXI, under the same copies rule): the lineup is then marked `manual` and stays until 자동 편성 (resetBestXIAuto), a
 // formation change, or a card of it leaving the 도감.
-// "Strongest": the best cards of each position by 베스트 XI OVR (stars included), then single changes -
+// "Strongest": the best cards of each position by 베스트 VII OVR (stars included), then single changes -
 // another 도감 card into a slot, or two players of one position changing places - as long as one makes the
 // team better: a higher rating, then a higher average OVR + chemistry bonus (what it plays with), then more chemistry. The same 도감, stars and
 // formation always give the same lineup.
@@ -1158,7 +1158,7 @@ function autoPools(save, f) {
 }
 
 /**
- * The automatic 베스트 XI lineup of this 도감 in `formationId` (see above): [7 card ids], or null when the
+ * The automatic 베스트 VII lineup of this 도감 in `formationId` (see above): [7 card ids], or null when the
  * formation is unknown or the 도감 has no card at all for one of its positions.
  */
 export function autoBestXISlots(save, formationId) {
@@ -1203,7 +1203,7 @@ export function autoBestXISlots(save, formationId) {
 }
 
 /**
- * Puts the 베스트 XI at its automatic lineup: { changed, before, after } (the 베스트 XI ratings; all 0 before
+ * Puts the 베스트 VII at its automatic lineup: { changed, before, after } (the 베스트 VII ratings; all 0 before
  * the first draft). Nothing changes when it already stands there, or when the 도감 cannot fill the formation.
  */
 export function syncBestXI(save) {
@@ -1219,7 +1219,7 @@ export function syncBestXI(save) {
 }
 
 /**
- * The automatic 베스트 XI in another formation, without changing anything: the shape and the reasons of
+ * The automatic 베스트 VII in another formation, without changing anything: the shape and the reasons of
  * bestXIFormationPreview, with autoBestXISlots as the lineup (the current formation: its lineup as it is).
  */
 export function autoBestXIPreview(save, formationId) {
@@ -1238,7 +1238,7 @@ export function autoBestXIPreview(save, formationId) {
   return { ok: true, formation, slots, stats: autoXIStats(save, formation, slots), reason: '' };
 }
 
-/** Switches the 베스트 XI to another formation with the lineup autoBestXIPreview shows: setBestXIFormation's result. */
+/** Switches the 베스트 VII to another formation with the lineup autoBestXIPreview shows: setBestXIFormation's result. */
 export function setAutoBestXIFormation(save, formationId) {
   const v = bestXIView(save);
   const before = v ? v.stats.rating : 0;
@@ -1249,13 +1249,13 @@ export function setAutoBestXIFormation(save, formationId) {
 }
 
 /**
- * The 베스트 XI milestones (SPEC 3.12b; DEC-0014 added 97 · 100 · 105 · 110 · 115 · 119): achievements
- * computed from the current 베스트 XI rating, 강화 included.
+ * The 베스트 VII milestones (SPEC 3.12b; DEC-0014 added 97 · 100 · 105 · 110 · 115 · 119): achievements
+ * computed from the current 베스트 VII rating, 강화 included.
  */
 export const BEST_XI_GOAL_IDS = ['bx85', 'bx90', 'bx95', 'bx97', 'bx100', 'bx105', 'bx110', 'bx115', 'bx119'];
 
 /**
- * { rating, goals, next }: rating = the current 베스트 XI team rating (0 before the first draft),
+ * { rating, goals, next }: rating = the current 베스트 VII team rating (0 before the first draft),
  * goals = the rows of achievementList for BEST_XI_GOAL_IDS (in that order; each with its rewardText),
  * next = the first one not reached yet or null.
  */
@@ -1268,15 +1268,15 @@ export function bestXIGoals(save) {
 }
 
 /**
- * Plain text for "베스트 XI 복사" (SPEC 3.12b), like shareText for a draft result; '' without a 베스트 XI.
- * Every number is the 베스트 XI's (enhanced OVRs; a card with stars reads "천서준 108 ★3").
+ * Plain text for "베스트 VII 복사" (SPEC 3.12b), like shareText for a draft result; '' without a 베스트 VII.
+ * Every number is the 베스트 VII's (enhanced OVRs; a card with stars reads "천서준 108 ★3").
  */
 export function shareBestXIText(save) {
   const v = bestXIView(save);
   if (!v) return '';
   const ts = v.stats;
   return [
-    `[연구실 드림팀] 베스트 XI 팀 평점 ${ts.rating} · 평균 ${Math.round(ts.avg)} · 케미 ${ts.chem} (+${ts.chemBonus}) · ${FORMATIONS[v.formation].name}`,
+    `[연구실 드림팀] 베스트 VII 팀 평점 ${ts.rating} · 평균 ${Math.round(ts.avg)} · 케미 ${ts.chem} (+${ts.chemBonus}) · ${FORMATIONS[v.formation].name}`,
     // an automatic lineup: the stars stand on one slot per card, a repeat is a plain copy (slotStars)
     ...lineupLines(v.formation, v.slots, v.auto
       ? ((stars) => (c, i) => ({ ovr: c.ovr + stars[i] * enhGain(c.id), level: stars[i] }))(slotStars(save, v.slots))
@@ -1286,11 +1286,11 @@ export function shareBestXIText(save) {
 }
 
 /**
- * After a draft: it becomes the new 베스트 XI when it rates strictly higher than the current one
- * (with its swaps and its stars: the 베스트 XI rating as shown). The draft's own rating is the plain
- * one (base OVRs, cap 99) - the rating its result shows -, so "베스트 XI 갱신! 평점 A → B" always rises,
- * and a 베스트 XI that 강화 lifted above 99 is kept until the player swaps it.
- * Returns { replaced, from } - from = the 베스트 XI rating it replaced, 0 if none.
+ * After a draft: it becomes the new 베스트 VII when it rates strictly higher than the current one
+ * (with its swaps and its stars: the 베스트 VII rating as shown). The draft's own rating is the plain
+ * one (base OVRs, cap 99) - the rating its result shows -, so "베스트 VII 갱신! 평점 A → B" always rises,
+ * and a 베스트 VII that 강화 lifted above 99 is kept until the player swaps it.
+ * Returns { replaced, from } - from = the 베스트 VII rating it replaced, 0 if none.
  */
 function offerBestXI(save, formation, ids, rating, at) {
   const v = bestXIView(save);
@@ -1308,7 +1308,7 @@ function offerBestXI(save, formation, ids, rating, at) {
 // runs signed in (hub.js), once (save.gifts keeps the ids). The card joins the 도감 when it is not there, and
 // its stars go up to the gift's (never down), unless the gift says `set: true`: then the card has exactly that
 // many stars afterwards (how the owner takes stars back). A gift with `reset: true` names no card: the account
-// starts again from a new save - cards, stars, coins, items, drafts, 베스트 XI, records, missions, the league and
+// starts again from a new save - cards, stars, coins, items, drafts, 베스트 VII, records, missions, the league and
 // its 트로피 all go -, keeping only who the player is and what belongs to others too: the name and the friends
 // (social), the settings, the 거래소 journal (cards on sale stay on sale) and the gifts already taken, so that
 // nothing before the reset is given again. Gifts are taken in the order of the list.
@@ -1631,7 +1631,7 @@ function linkScore(a, b) {
  * { filled, avg, avgRounded, chem, chemBonus, rating, links:[{a,b,score}] }
  * avg is exact; rating = min(OVR_MAX, round(avg) + chemBonus) (0 when empty; OVR_MAX = 124 since 2026-12-20, 99 before);
  * links lists only edges with both ends filled and score > 0.
- * The 베스트 XI's numbers come from bestXIStats (enhanced OVRs, no cap); drafts always use this.
+ * The 베스트 VII's numbers come from bestXIStats (enhanced OVRs, no cap); drafts always use this.
  */
 export function teamStats(formationId, slotIds) {
   return statsOf(formationId, slotIds, (c) => c.ovr, OVR_MAX);   // 124 since 2026-12-20 (99 before): data.OVR_MAX
@@ -1670,8 +1670,8 @@ function statsOf(formationId, slotIds, ovrOf, cap) {
  * The picks already put their cards into the 도감 (pick); 'fresh' pays the cards that were new to
  * the 도감 in this draft (current.freshIds), once each, listed in slot order in result.newIds.
  * A card on the team that is somehow still missing from the 도감 (a draft object filled without
- * pick) gets its copy here and counts as fresh. result.bestXI: this team became the 베스트 XI;
- * then result.bestXIFrom = the 베스트 XI rating it replaced (0 when there was none).
+ * pick) gets its copy here and counts as fresh. result.bestXI: this team became the 베스트 VII;
+ * then result.bestXIFrom = the 베스트 VII rating it replaced (0 when there was none).
  * result.spinSpent = the coins this draft's spins cost (current.spinSpent), for the result screen;
  * coins / total stay the reward alone (the penalty bonus and stats.coinsEarned are computed from it).
  */
@@ -1743,7 +1743,7 @@ export function finishDraft(save, now) {
     formation, ids, rating, avg, chem, chemBonus: ts.chemBonus,
     coins, total, newIds, isBest, prevBest, moms, at, penalty: null, bestXI: offer.replaced,
   };
-  if (offer.replaced) result.bestXIFrom = offer.from; // the update notice: "베스트 XI 86 → 88" (P4)
+  if (offer.replaced) result.bestXIFrom = offer.from; // the update notice: "베스트 VII 86 → 88" (P4)
   result.spinSpent = spentOf(cur); // coins paid for the spins (the net is total - spinSpent)
   save.lastResult = result;
   save.current = null;
@@ -1793,7 +1793,7 @@ export function clearResult(save) {
 
 /**
  * One line per line of the formation (FW, MF, DF, GK), grouped by the slot each card stands in.
- * enhOf(card) -> { ovr, level } gives the 베스트 XI's numbers (stars as " ★3"); without it, base OVRs.
+ * enhOf(card) -> { ovr, level } gives the 베스트 VII's numbers (stars as " ★3"); without it, base OVRs.
  */
 function lineupLines(formationId, ids, enhOf = null) {
   const f = FORMATIONS[formationOf(formationId) || '321'];
@@ -2153,7 +2153,7 @@ export function claimMission(save, id, now) {
 
 // ---------------------------------------------------------------------------
 // Achievements (claim once; done-ness computed from best/history/stats/도감)
-// A def pays `reward` coins, or (DEC-0014, the 베스트 XI goals from 97 on) `rewardItems` { mom?, pick? }
+// A def pays `reward` coins, or (DEC-0014, the 베스트 VII goals from 97 on) `rewardItems` { mom?, pick? }
 // (MOM 티켓 / 카드 선택권 into save.inv) and a `rewardTitle` (a 칭호 into save.titles). Every row of
 // achievementList (and bestXIGoals) carries the same reward fields - reward (coins, 0 for none),
 // rewardItems { mom, pick }, rewardTitle ('' for none) - and rewardText, the Korean line to show
@@ -2179,19 +2179,19 @@ export const ACHIEVEMENT_DEFS = [
   { id: 'lgAce', text: '에이스 리그 승격', target: 3, reward: 1000 },
   { id: 'lgStar', text: '스타 리그 승격', target: 4, reward: 3000 },
   { id: 'lgLeg', text: '레전드 리그 승격', target: 5, reward: 10000 },
-  // 베스트 XI milestones (SPEC 3.12b): from the CURRENT 베스트 XI team rating (bestXIView)
-  { id: 'bx85', text: '베스트 XI 평점 85 달성', target: 85, reward: 300 },
-  { id: 'bx90', text: '베스트 XI 평점 90 달성', target: 90, reward: 800 },
-  { id: 'bx95', text: '베스트 XI 평점 95 달성', target: 95, reward: 2000 },
+  // 베스트 VII milestones (SPEC 3.12b): from the CURRENT 베스트 VII team rating (bestXIView)
+  { id: 'bx85', text: '베스트 VII 평점 85 달성', target: 85, reward: 300 },
+  { id: 'bx90', text: '베스트 VII 평점 90 달성', target: 90, reward: 800 },
+  { id: 'bx95', text: '베스트 VII 평점 95 달성', target: 95, reward: 2000 },
   // ... up to the peak (DEC-0014, 2026-12-18): items, not coins (coins already pile up), and a title at 119
-  { id: 'bx97', text: '베스트 XI 평점 97 달성', target: 97, rewardItems: { mom: 1 } },
-  { id: 'bx100', text: '베스트 XI 평점 100 달성', target: 100, rewardItems: { mom: 2 } },
-  { id: 'bx105', text: '베스트 XI 평점 105 달성', target: 105, rewardItems: { pick: 1 } },
-  { id: 'bx110', text: '베스트 XI 평점 110 달성', target: 110, rewardItems: { mom: 3 } },
-  { id: 'bx115', text: '베스트 XI 평점 115 달성', target: 115, rewardItems: { pick: 2 } },
-  // the last goal was 119 until 2026-12-20: with the stars on one copy only (DEC-0018) the strongest 베스트 XI is 117,
+  { id: 'bx97', text: '베스트 VII 평점 97 달성', target: 97, rewardItems: { mom: 1 } },
+  { id: 'bx100', text: '베스트 VII 평점 100 달성', target: 100, rewardItems: { mom: 2 } },
+  { id: 'bx105', text: '베스트 VII 평점 105 달성', target: 105, rewardItems: { pick: 1 } },
+  { id: 'bx110', text: '베스트 VII 평점 110 달성', target: 110, rewardItems: { mom: 3 } },
+  { id: 'bx115', text: '베스트 VII 평점 115 달성', target: 115, rewardItems: { pick: 2 } },
+  // the last goal was 119 until 2026-12-20: with the stars on one copy only (DEC-0018) the strongest 베스트 VII is 117,
   // and the user chose "117로 낮추기". The id stays bx119, so a claim in an older save is still this goal's.
-  { id: 'bx119', text: '베스트 XI 평점 117 달성', target: 117, rewardItems: { pick: 3 }, rewardTitle: '정점의 감독' },
+  { id: 'bx119', text: '베스트 VII 평점 117 달성', target: 117, rewardItems: { pick: 3 }, rewardTitle: '정점의 감독' },
 ];
 
 /** The reward fields of a def: { reward (coins), rewardItems: { mom, pick }, rewardTitle, rewardText }. */
@@ -2248,7 +2248,7 @@ function achievementProgress(save) {
     alb30: owned, alb60: owned, albAll: owned, mom4: moms, squad7: squadMax, cupWin: cupWins,
     lgWin: lgWins, lgReg: lgPeak, lgAce: lgPeak, lgStar: lgPeak, lgLeg: lgPeak,
   };
-  for (const id of BEST_XI_GOAL_IDS) prog[id] = bxRating; // the 베스트 XI goals, 강화 included
+  for (const id of BEST_XI_GOAL_IDS) prog[id] = bxRating; // the 베스트 VII goals, 강화 included
   return prog;
 }
 
@@ -2726,7 +2726,7 @@ export function migrate(raw) {
     });
 
     attempt(() => {
-      // 베스트 XI: 7 known cards in a known formation; saves from before it existed start from best
+      // 베스트 VII: 7 known cards in a known formation; saves from before it existed start from best
       const b = get(raw, 'bestXI');
       const formation = isObj(b) ? formationOf(get(b, 'formation')) : null;
       const slots = formation ? validTeam(formation, get(b, 'slots')) : null;
@@ -2914,8 +2914,8 @@ function migrateResult(lr) {
     at: int(get(lr, 'at'), 0, 0, MAX),
     penalty: pen,
   };
-  // result.bestXI (this team became the 베스트 XI): kept when stored; results saved before the
-  // 베스트 XI existed have no such key and keep none. bestXIFrom (the 베스트 XI rating it replaced,
+  // result.bestXI (this team became the 베스트 VII): kept when stored; results saved before the
+  // 베스트 VII existed have no such key and keep none. bestXIFrom (the 베스트 VII rating it replaced,
   // 0 = none) only goes with bestXI true; results saved before it keep none.
   const bx = get(lr, 'bestXI');
   if (typeof bx === 'boolean') out.bestXI = bx;
@@ -2956,7 +2956,7 @@ function migrateResult(lr) {
 //   enh = 0 (사본만 팔기): a plain copy leaves, the stars stay - so the last copy of a 강화-ed card stays.
 //   give with enh = L: one more copy, and the level becomes the higher of the save's and L - the buyer
 //     ("받으면 ★3이 돼요" / "내 ★4가 더 높아서 그대로예요") and the refund of a cancelled or expired listing.
-// The last copy of a card never leaves while it is in the 베스트 XI (the documented rule) or in the draft
+// The last copy of a card never leaves while it is in the 베스트 VII (the documented rule) or in the draft
 // in progress (a placed card is always in the 도감 - migrate would add it back), stars or not.
 // tradeSellInfo / tradeReceiveInfo (after tradeBank) put the same rules in the screen's terms.
 // ---------------------------------------------------------------------------
@@ -2974,7 +2974,7 @@ const TRADE_MSG = {
   coins: '코인이 부족해요',
   none: '도감에 없는 카드예요',
   level: (n) => `★${n}${starJosa(n, '을', '를')} 함께 팔려면 지금 강화 단계가 ★${n}${starJosa(n, '이어야', '여야')} 해요`,
-  bestXI: '베스트 XI에 있는 카드의 마지막 한 장은 거래할 수 없어요',
+  bestXI: '베스트 VII에 있는 카드의 마지막 한 장은 거래할 수 없어요',
   draft: '드래프트 중인 팀에 있는 카드의 마지막 한 장은 거래할 수 없어요',
   enh: '강화한 카드의 마지막 한 장은 사본만 팔 수 없어요',
   full: `이 카드는 더 모을 수 없어요 (최대 ${COPIES_MAX}장)`,
@@ -3227,7 +3227,7 @@ export function autoSellPrice(cardId, enh = 0) {
 /**
  * 자동 판매: sells one copy to the game at once - `items` as the 거래소 gives them ({ card } for a 일반 사본,
  * { card, enh } for the 강화 카드 with its stars). The same rules as a 판매 decide whether the copy may leave
- * (tradeBank.has: the last copy in the 베스트 XI or in a draft stays, a 강화 카드 goes only with its stars).
+ * (tradeBank.has: the last copy in the 베스트 VII or in a draft stays, a 강화 카드 goes only with its stars).
  * { ok: false, reason } | { ok: true, card, enh, coins }. All or nothing; never throws.
  */
 export function autoSell(save, items) {
@@ -3286,7 +3286,7 @@ export function tradeSellInfo(save, cardId) {
  * save - a listing's preview (never throws). null when the items hold no card or are not valid, else
  * { card, stars, base, gain, listedOvr, level, after, ovr, afterOvr, copies, afterCopies, isNew, full, next, note }
  *   stars = the stars that come with it (0 = a plain copy); listedOvr = base + stars × gain (the card as listed)
- *   level / ovr = this save's stars and 베스트 XI OVR of the card now; after / afterOvr = once received (the
+ *   level / ovr = this save's stars and 베스트 VII OVR of the card now; after / afterOvr = once received (the
  *     higher level wins); copies / afterCopies the same for its copies; isNew = not in the 도감 yet
  *   full = the 도감 already holds COPIES_MAX copies: nothing would come in (the payout would wait)
  *   next = the 강화 attempt after that: { level: after + 1, copies, coins, more } (copies / coins = what it

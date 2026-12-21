@@ -41,7 +41,7 @@ function mulberry32(seed) {
 }
 
 // ---------------------------------------------------------------------------
-// The test bank: the save-side moves logic.js will provide (도감 copies + coins, 베스트 XI guard) and
+// The test bank: the save-side moves logic.js will provide (도감 copies + coins, 베스트 VII guard) and
 // the 강화 stars that travel with a card (the user's decisions of 2026-12-18: "이것도 거래에 보이게 즉(강화
 // 등급도 보이게)", "별도 함께 넘어감"). save.enh = { [card]: 1..5 } (absent = ★0); items may carry enh:
 // - enh = L > 0 ("강화째 팔기 ★L 함께"): the card goes WITH its stars. The save must hold it at exactly ★L
@@ -49,7 +49,7 @@ function mulberry32(seed) {
 // - no enh ("사본만 팔기"): a plain copy; the stars stay - so the last copy of a starred card may not go.
 // - give: one more copy, and the level becomes the higher of the save's and L ("받으면 ★3이 돼요" /
 //   "내 ★4가 더 높아서 그대로예요").
-// - the last copy of a 베스트 XI card never goes, stars or not.
+// - the last copy of a 베스트 VII card never goes, stars or not.
 // take / give return an exact undo (the "higher level" give has no exact inverse move); inverseBank is
 // the same bank without one, so the protocol undoes with the inverse move.
 // ---------------------------------------------------------------------------
@@ -82,7 +82,7 @@ const bank = {
       const L = it.enh || 0;
       if (n < 1) return { ok: false, reason: '카드가 없어요' };
       if (L > 0 && lvl(save, it.card) !== L) return { ok: false, reason: '강화 단계가 바뀌었어요' };
-      if (n === 1 && save.bestXI.includes(it.card)) return { ok: false, reason: '베스트 XI 카드의 마지막 한 장은 줄 수 없어요' };
+      if (n === 1 && save.bestXI.includes(it.card)) return { ok: false, reason: '베스트 VII 카드의 마지막 한 장은 줄 수 없어요' };
       if (n === 1 && L === 0 && lvl(save, it.card) > 0) return { ok: false, reason: '강화한 카드의 마지막 한 장은 별과 함께만 줄 수 있어요' };
     }
     return { ok: true };
@@ -125,7 +125,7 @@ const inverseBank = {
 
 const A = 'KH01-0';   // alice's card
 const B = 'SY02-1';   // bob's / carol's card
-const X = 'KHB-3';    // alice's 베스트 XI card (one copy)
+const X = 'KHB-3';    // alice's 베스트 VII card (one copy)
 let seedN = 1;
 
 function world() {
@@ -397,7 +397,7 @@ await test('post: a sale outside the card\'s price range is refused before anyth
   assert.equal(docOf(w, ok.offer.id).want.coins, 2000);
 });
 
-await test('post: validation (cards, coins, sides, 5 open offers, funds) and the 베스트 XI last copy', async () => {
+await test('post: validation (cards, coins, sides, 5 open offers, funds) and the 베스트 VII last copy', async () => {
   const w = world();
   const alice = w.add('alice', { coins: 3000, cards: { [A]: 9, [X]: 1 }, bestXI: [X] });
   const before = clone(alice.save);
@@ -414,7 +414,7 @@ await test('post: validation (cards, coins, sides, 5 open offers, funds) and the
     [null, { card: B, coins: 0 }, T.REASONS.emptySide],
     [{ card: A, coins: 5000 }, { card: B, coins: 0 }, '코인이 부족해요'],
     [{ card: B, coins: 0 }, { card: A, coins: 0 }, '카드가 없어요'],
-    [{ card: X, coins: 0 }, { card: B, coins: 0 }, '베스트 XI 카드의 마지막 한 장은 줄 수 없어요'],
+    [{ card: X, coins: 0 }, { card: B, coins: 0 }, '베스트 VII 카드의 마지막 한 장은 줄 수 없어요'],
   ];
   for (const [give, want, reason] of cases) {
     const r = await alice.net.postOffer(alice.save, give, want);
@@ -423,7 +423,7 @@ await test('post: validation (cards, coins, sides, 5 open offers, funds) and the
     assert.deepEqual(alice.save, before);
   }
   assert.equal(w.fake.paths('market/').length, 0);
-  // coin caps are inclusive; a second copy of a 베스트 XI card may go
+  // coin caps are inclusive; a second copy of a 베스트 VII card may go
   alice.save.cards[X] = 2;
   assert.equal((await alice.net.postOffer(alice.save, { card: X, coins: 0 }, { card: B, coins: T.COIN_CAP })).ok, true);
   for (let i = 0; i < T.MAX_OPEN - 1; i++) {
@@ -434,12 +434,12 @@ await test('post: validation (cards, coins, sides, 5 open offers, funds) and the
   assert.deepEqual([sixth.ok, sixth.reason], [false, T.REASONS.maxOpen]);
   assert.equal(openDocs(w).length, T.MAX_OPEN);
   assert.equal(alice.save.cards[X], 1);
-  // with room again, the last copy left of the 베스트 XI card is still protected
+  // with room again, the last copy left of the 베스트 VII card is still protected
   const id = openDocs(w).find((o) => o.give.card === A).id;
   assert.equal((await alice.net.cancelOffer(alice.save, id)).ok, true);
   const snap = clone(alice.save);
   const again = await alice.net.postOffer(alice.save, { card: X, coins: 0 }, { card: B, coins: 1 });
-  assert.deepEqual([again.ok, again.reason], [false, '베스트 XI 카드의 마지막 한 장은 줄 수 없어요']);
+  assert.deepEqual([again.ok, again.reason], [false, '베스트 VII 카드의 마지막 한 장은 줄 수 없어요']);
   assert.deepEqual(alice.save, snap);
 });
 
@@ -483,13 +483,13 @@ await test('accept: the buyer gets the card at once; the seller gets paid exactl
   }
   assert.deepEqual({ coins: alice.save.coins, cards: alice.save.cards }, { coins: 6000, cards: { [A]: 1, [B]: 1 } });
   assert.deepEqual(inventory(w), total);
-  // the received card is an ordinary 도감 copy: it can go into the 베스트 XI, and then its last copy is protected
+  // the received card is an ordinary 도감 copy: it can go into the 베스트 VII, and then its last copy is protected
   bob.save.bestXI.push(A);
   const post = await bob.net.postOffer(bob.save, { card: A, coins: 0 }, { card: null, coins: 10 });
-  assert.deepEqual([post.ok, post.reason], [false, '베스트 XI 카드의 마지막 한 장은 줄 수 없어요']);
+  assert.deepEqual([post.ok, post.reason], [false, '베스트 VII 카드의 마지막 한 장은 줄 수 없어요']);
 });
 
-await test('accept: own offers, missing offers, unaffordable wants and the 베스트 XI last copy are refused, nothing moves', async () => {
+await test('accept: own offers, missing offers, unaffordable wants and the 베스트 VII last copy are refused, nothing moves', async () => {
   const w = world();
   const alice = w.add('alice', { coins: 1000, cards: { [A]: 1 } });
   const bob = w.add('bob', { coins: 100, cards: { [B]: 1 }, bestXI: [B] });
@@ -502,7 +502,7 @@ await test('accept: own offers, missing offers, unaffordable wants and the 베�
   assert.deepEqual(await bob.net.acceptOffer(bob.save, id).then((r) => [r.ok, r.reason]), [false, '코인이 부족해요']);
   bob.save.coins = 9000;
   snapB.coins = 9000;
-  assert.deepEqual(await bob.net.acceptOffer(bob.save, id).then((r) => [r.ok, r.reason]), [false, '베스트 XI 카드의 마지막 한 장은 줄 수 없어요']);
+  assert.deepEqual(await bob.net.acceptOffer(bob.save, id).then((r) => [r.ok, r.reason]), [false, '베스트 VII 카드의 마지막 한 장은 줄 수 없어요']);
   assert.deepEqual(alice.save, snapA);
   assert.deepEqual(bob.save, snapB);
   assert.equal(docOf(w, id).status, 'open');
@@ -2210,7 +2210,7 @@ async function chaos(seed, { steps = 30 } = {}) {
     return d;
   }
   const S = (coins, cards, bestXI = [], enh = {}) => ({ coins, cards, bestXI, enh, trade: T.emptyLedger() });
-  // stars: PP04-3 ★2 (apc's only copy: it goes only with them), KH01-1 ★4 (apc's 베스트 XI card: never goes),
+  // stars: PP04-3 ★2 (apc's only copy: it goes only with them), KH01-1 ★4 (apc's 베스트 VII card: never goes),
   // B ★3 (bob's browser, two copies: a plain copy or one with the stars); nobody else has stars on these
   const devices = [
     device('apc', ['alice'], S(20000, { [A]: 2, 'KH01-1': 1, 'PP04-3': 1 }, ['KH01-1'], { 'PP04-3': 2, 'KH01-1': 4 })),
@@ -2596,7 +2596,7 @@ await test('강화째 팔기: the card leaves with its stars (escrowed: ★ -> 0
   const cases = [
     [{ card: A, coins: 0 }, '강화한 카드의 마지막 한 장은 별과 함께만 줄 수 있어요'], // 사본만 on the last copy
     [{ card: A, coins: 0, enh: 2 }, '강화 단계가 바뀌었어요'],                       // not the stars she has (a stale listing)
-    [{ card: X, coins: 0, enh: 4 }, '베스트 XI 카드의 마지막 한 장은 줄 수 없어요'],   // the 베스트 XI's last copy, even with its stars
+    [{ card: X, coins: 0, enh: 4 }, '베스트 VII 카드의 마지막 한 장은 줄 수 없어요'],   // the 베스트 VII's last copy, even with its stars
     [{ card: A, coins: 0, enh: 6 }, T.REASONS.badEnh], [{ card: A, coins: 0, enh: -1 }, T.REASONS.badEnh],
     [{ card: A, coins: 0, enh: 1.5 }, T.REASONS.badEnh], [{ card: A, coins: 0, enh: '3' }, T.REASONS.badEnh],
     [{ card: A, coins: 0, enh: true }, T.REASONS.badEnh], [{ card: null, coins: 10, enh: 1 }, T.REASONS.badEnh],
@@ -2638,7 +2638,7 @@ await test('강화째 팔기: the card leaves with its stars (escrowed: ★ -> 0
   const r4 = await alice.net.postOffer(alice.save, { card: B, coins: 0, enh: 2 }, { card: null, coins: 900 });
   assert.equal(r4.ok, true, r4.reason);
   assert.deepEqual([alice.save.cards[B], lvl(alice.save, B), r4.offer.give], [undefined, 0, { card: B, coins: 0, enh: 2 }]);
-  assert.deepEqual(alice.save.enh, { [X]: 4 }, 'only the 베스트 XI card keeps its stars');
+  assert.deepEqual(alice.save.enh, { [X]: 4 }, 'only the 베스트 VII card keeps its stars');
   assert.deepEqual(inventory(w).stars, { [A]: 3, [B]: 2, [X]: 4 }, 'every star still exists once: in a save or in escrow');
 });
 

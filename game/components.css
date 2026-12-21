@@ -677,7 +677,7 @@ button.slot { cursor: pointer; }
 .lab-chip-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 
 /* ---------- 칭호 (DEC-0014): a black slanted tab with a gold crown and gold type, like the poster's
-   black "MOM" boxes; the same badge on the 베스트 XI band, the lobby tile and 미션 ---------- */
+   black "MOM" boxes; the same badge on the 베스트 VII band, the lobby tile and 미션 ---------- */
 .title-badge {
   display: inline-flex;
   align-items: center;
@@ -702,7 +702,7 @@ button.slot { cursor: pointer; }
   transform: none;
 }
 .title-badge-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-family: var(--cmp-ko); font-weight: 900; font-size: 16px; letter-spacing: .01em; }
-/* the lobby's 베스트 XI tile: its own row under the name, left aligned */
+/* the lobby's 베스트 VII tile: its own row under the name, left aligned */
 .lb-tile-wide > .title-badge { grid-column: 1 / -1; grid-row: 3; justify-self: start; margin-top: 12px; }
 
 /* ---------- penalty scene (art.goalSceneSVG) ----------

@@ -1,5 +1,5 @@
 // social.js - 계정: the profile screen and the friends screen (the user's "왼쪽 남는 공간에 계정 표시 넣어(계정에
-// 들어가는 정보는 계정 이름, 베스트 XI, 계정 도감, 계정 거래소 매물 같은거), 즉 친추되게 하고 계정 끼리 거래소에도 계정
+// 들어가는 정보는 계정 이름, 베스트 VII, 계정 도감, 계정 거래소 매물 같은거), 즉 친추되게 하고 계정 끼리 거래소에도 계정
 // 프로필 뜨게", and "거래소를 한칸 위로 올리고 그 밑에 친구 버튼 추가", 2026-12-20).
 //
 //   profileView  go('profile', { uid?, from? })   uid missing = my own account; from = the screen 뒤로 returns to
@@ -9,7 +9,7 @@
 //   so it works without the shared store; another account's is read from `profiles/<id>` (profile.js).
 // - A friend is made by a request the other accepts (hub.js; the user's "바로 친추 요청 보낼수 있게"): 친구 요청 on a
 //   profile, on a 순위표 row, or by friend code; the request waits in the other's 우편함. Friends chat.
-//   rankView    go('rank')               플레이어 순위표: the top accounts by 트로피, 베스트 XI 평점 or 도감
+//   rankView    go('rank')               플레이어 순위표: the top accounts by 트로피, 베스트 VII 평점 or 도감
 //   mailView    go('mail')               우편함: friend requests, chats with something new, 공지
 //   chatView    go('chat', { uid, from }) one friend's chat
 // - 거래소 매물 = that account's open 판매, read from the market (app.salesOf, trade.js).
@@ -127,7 +127,7 @@ export async function renameMe(app, { first = false } = {}) {
 const P = { gen: 0, root: null, app: null, uid: null, from: 'lobby', me: true, myId: null, p: null, state: 'ready', sales: undefined };
 
 function xiHTML(app, p) {
-  if (!p.xi) return '<p class="so-none">아직 베스트 XI가 없어요. 첫 드래프트를 마치면 생겨요.</p>';
+  if (!p.xi) return '<p class="so-none">아직 베스트 VII가 없어요. 첫 드래프트를 마치면 생겨요.</p>';
   return `<div class="so-xi-box">
     <div class="so-xi">${pitchHTML(p.xi.formation, p.xi.ids, { db: app.db, enh: xiEnh(p.xi, app.db) })}</div>
     <p class="so-xi-r"><span>평점</span> <b class="num">${esc(p.xi.rating)}</b></p>
@@ -200,7 +200,7 @@ function profileHTML(app) {
     </section>
     <div class="so-cols">
       <section class="mt-sec" aria-labelledby="so-xi-h">
-        ${secHead('베스트 XI', 'BEST XI', 'so-xi-h')}
+        ${secHead('베스트 VII', 'BEST VII', 'so-xi-h')}
         ${xiHTML(app, p)}
       </section>
       <section class="mt-sec" aria-labelledby="so-sale-h">
@@ -555,7 +555,7 @@ export const friendsView = {
 
 const RANK_TABS = [
   { id: 'tr', name: '트로피', value: (p) => `${fmt(p.trophies)}`, unit: '트로피' },
-  { id: 'r', name: '베스트 XI 평점', value: (p) => (p.xi ? String(p.xi.rating) : '-'), unit: '평점' },
+  { id: 'r', name: '베스트 VII 평점', value: (p) => (p.xi ? String(p.xi.rating) : '-'), unit: '평점' },
   { id: 'n', name: '도감', value: (p) => `${p.dexCount}/${p.dexTotal}`, unit: '도감' },
 ];
 const R = { gen: 0, root: null, app: null, by: 'tr', list: null, state: 'loading', myId: undefined, off: null };

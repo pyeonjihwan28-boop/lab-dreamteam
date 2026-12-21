@@ -4,7 +4,7 @@
 //
 // One 출전 per finished draft: a team that is still in save.history (found by its `at`) plays once - one
 // stadium match, one 스페셜 경기장 match, or one 토너먼트 run of up to three rounds - and is then marked in
-// save.league.used. The team plays with the player's 강화 stars for each card (like the 베스트 XI), so its
+// save.league.used. The team plays with the player's 강화 stars for each card (like the 베스트 VII), so its
 // 경기력 may pass 99. Opponents are the real labs' squads, scaled to the stadium's strength.
 // Every function that changes the game settles the whole result in the save BEFORE it returns (fee,
 // prize, 트로피, league, log): the screen commits first and only then shows the match, so closing or
@@ -140,7 +140,7 @@ export function finishedTeams(save) {
 // The 베스트 XI plays too (the user's request of 2026-12-20: "요거 베스트 XI도 되게", "단 보상은 반으로 줄어듬"):
 // any number of times, for half of what a win gives (prize coins, 트로피, a cup's milestones and prize counts).
 // A loss costs what it always costs, and a won stadium match still brings its one 승리 팩.
-/** The 베스트 XI's `at` among the teams that can play: never a drafted team's (those are times). */
+/** The 베스트 VII's `at` among the teams that can play: never a drafted team's (those are times). */
 export const BESTXI_AT = -1;
 /** Half of a prize, rounded up (a prize of 0 stays 0). */
 export function halfPrize(n) {
@@ -149,7 +149,7 @@ export function halfPrize(n) {
 /** Half of a prize count, at least one. */
 const halfCount = (n) => Math.max(1, Math.floor((Number(n) || 0) / 2));
 
-/** The 베스트 XI as a team that can play: { at: BESTXI_AT, formation, ids, rating, power, used: false, bestxi: true, label } or null. */
+/** The 베스트 VII as a team that can play: { at: BESTXI_AT, formation, ids, rating, power, used: false, bestxi: true, label } or null. */
 export function bestXITeam(save) {
   let v = null;
   try { v = isObj(save) ? L.bestXIView(save) : null; } catch { v = null; }
@@ -157,11 +157,11 @@ export function bestXITeam(save) {
   const rating = Number(v.stats && v.stats.rating) || 0;
   return {
     at: BESTXI_AT, formation: v.formation, ids: v.slots.slice(), rating,
-    power: teamPower(save, v.formation, v.slots).power, used: false, bestxi: true, label: `베스트 XI · 평점 ${rating}`,
+    power: teamPower(save, v.formation, v.slots).power, used: false, bestxi: true, label: `베스트 VII · 평점 ${rating}`,
   };
 }
 
-/** Every team that can play now: the drafted teams that have not played yet (newest first), then the 베스트 XI. */
+/** Every team that can play now: the drafted teams that have not played yet (newest first), then the 베스트 VII. */
 export function entryTeams(save) {
   const out = finishedTeams(save).filter((t) => !t.used);
   const bx = bestXITeam(save);
@@ -229,7 +229,7 @@ function lockText(save, def) {
   if (g.lv < def.lv) return `${leagueDef(def.lv).name}부터 열려요`;
   if (def.bx > 0) {
     const r = bestXIRating(save);
-    if (r < def.bx) return `베스트 XI 평점 ${def.bx}부터 열려요 (지금 ${r})`;
+    if (r < def.bx) return `베스트 VII 평점 ${def.bx}부터 열려요 (지금 ${r})`;
   }
   return '';
 }
@@ -325,7 +325,7 @@ const publicMatch = (m) => ({ gf: m.goals.DT, ga: m.goals.OP, pk: m.pk ? [m.pk.D
 
 /**
  * One match at a stadium ('s1'..'s9') or at the special open now ('x1'..'x4') with the finished team `at`
- * (BESTXI_AT = the 베스트 XI: it is not used up, and a win gives half the prize coins and half the 트로피; `half` says so).
+ * (BESTXI_AT = the 베스트 VII: it is not used up, and a win gives half the prize coins and half the 트로피; `half` says so).
  * Refusals { ok: false, reason }: '없는 경기장이에요' · '지금 열린 스페셜 경기장이 아니에요' · '출전할 팀이 없어요. 드래프트를
  * 먼저 마쳐 주세요' · '이 팀은 이미 출전했어요' · the lock text · '코인이 부족해요'. Nothing changes on a refusal.
  * Else the whole result is settled in the save and returned:
@@ -692,7 +692,7 @@ const cupDef = (id) => CUPS.find((c) => c.id === id) || null;
 /**
  * The three prizes a cup offers at offer number `n` (0, 1, 2, ...: a 갱신 or a finished run moves to the next):
  * [{ kind: 'card', cardId, name, tier, n, text } · { kind: 'pack', grade, n, text } · { kind: 'item', key, n, text }]
- * in round order, with its 트로피 milestone in `mile`. Deterministic in (cup id, n). half = as the 베스트 XI gets them:
+ * in round order, with its 트로피 milestone in `mile`. Deterministic in (cup id, n). half = as the 베스트 VII gets them:
  * the same prizes with half the count (at least one) and half the milestone.
  */
 export function cupOffers(cupId, n = 0, half = false) {
@@ -715,7 +715,7 @@ export function cupOffers(cupId, n = 0, half = false) {
 
 const offerNo = (g, cupId) => Math.max(0, Math.trunc(Number(g.cups[cupId])) || 0);
 
-/** The tournament in progress: { def, at, bx (the 베스트 XI's run: half prizes), formation, ids, won, round (1..3, the next one), roundName, offers, power } or null. */
+/** The tournament in progress: { def, at, bx (the 베스트 VII's run: half prizes), formation, ids, won, round (1..3, the next one), roundName, offers, power } or null. */
 export function cupRun(save) {
   const g = isObj(save) && isObj(save.league) ? save.league : null;
   const run = g && isObj(g.run) ? g.run : null;
@@ -789,7 +789,7 @@ export function startCup(save, at, cupId, rng = Math.random, now) { // eslint-di
   if (t.used) return { ok: false, reason: '이 팀은 이미 출전했어요' };
   const lock = lockText(save, def);
   if (lock) return { ok: false, reason: lock };
-  const fee = feeOf(def, !!t.bestxi); // the 베스트 XI pays half, as it wins half
+  const fee = feeOf(def, !!t.bestxi); // the 베스트 VII pays half, as it wins half
   if ((Number(save.coins) || 0) < fee) return { ok: false, reason: '코인이 부족해요' };
   addCoins(save, -fee);
   g.stat.paid += fee;
@@ -898,13 +898,13 @@ function settleCup(save, c, now) {
 
 // ---------------------------------------------------------------------------
 // 친선 경기 · 온라인 토너먼트 (the user's "여기에 온라인 토너먼트 하고 친선 경기도 추가해" on the 경기장 tabs, 2026-12-20).
-// Both play against other accounts' 베스트 XI as their profiles show it (profile.js readProfile: { formation, ids,
+// Both play against other accounts' 베스트 VII as their profiles show it (profile.js readProfile: { formation, ids,
 // stars }): the opponent's team is built here from those cards, never from numbers the other account wrote, and the
 // match is simulated on this device like every other match. There is no live two-player match.
-// - 친선 경기: one match of a team that can play against a friend's 베스트 XI. Nothing is paid, won, lost, used up or
+// - 친선 경기: one match of a team that can play against a friend's 베스트 VII. Nothing is paid, won, lost, used up or
 //   written: the save stays as it is.
 // - 온라인 토너먼트: eight teams, the three knockout rounds. The seven others are taken when the run starts and kept in
-//   save.league.on (ONLINE_SEATS seats: an account's 베스트 XI as it was then, or a lab squad where no account fills
+//   save.league.on (ONLINE_SEATS seats: an account's 베스트 VII as it was then, or a lab squad where no account fills
 //   the seat), so the bracket never changes under the player and later rounds need no network. The other ties are
 //   decided by the run's seed. A level match is the player's own 승부차기, like every knockout match.
 // ---------------------------------------------------------------------------
@@ -915,7 +915,7 @@ const ONLINE_NEAR = 14;
 /** A lab squad that fills a seat is this many OVR around the player's 경기력. */
 const ONLINE_BOT_SPREAD = 3;
 
-/** What the screens get of an opponent: a lab squad, or (player: true, uid) another account's 베스트 XI. */
+/** What the screens get of an opponent: a lab squad, or (player: true, uid) another account's 베스트 VII. */
 function oppOut(o) {
   const out = { squad: o.squad, lab: o.lab, short: o.short, label: o.label, power: o.power, players: o.team.players };
   if (o.player) { out.player = true; out.uid = o.uid; }
@@ -923,7 +923,7 @@ function oppOut(o) {
 }
 
 /**
- * A profile's 베스트 XI ({ formation, ids: [7], stars: [7] }) as a team that plays: { team, power } or null when it is
+ * A profile's 베스트 VII ({ formation, ids: [7], stars: [7] }) as a team that plays: { team, power } or null when it is
  * not one. Each card plays with OVR + the team's chemistry bonus (cap 99) + its stars' bonus, as the owner's does.
  */
 export function xiTeam(xi) {
@@ -940,11 +940,11 @@ export function xiTeam(xi) {
 }
 
 /**
- * 친선 경기: the team `at` (any team that can play; it is not used up) against a friend's 베스트 XI.
+ * 친선 경기: the team `at` (any team that can play; it is not used up) against a friend's 베스트 VII.
  * friend = { uid, name, xi } (a profile). A draw stays a draw. Nothing in the save changes.
- * { ok: false, reason }: '출전할 팀이 없어요. 드래프트를 먼저 마쳐 주세요' · '이 팀은 이미 출전했어요' · '상대의 베스트 XI가 아직 없어요'.
+ * { ok: false, reason }: '출전할 팀이 없어요. 드래프트를 먼저 마쳐 주세요' · '이 팀은 이미 출전했어요' · '상대의 베스트 VII가 아직 없어요'.
  * Else playStadium's shape: { ok: true, kind: 'f', friendly: true, def: { id: 'friendly', name: '친선 경기' }, twist: '',
- *   team, opp: { player: true, uid, squad: '', lab: '', short (their name), label: '베스트 XI', power, players },
+ *   team, opp: { player: true, uid, squad: '', lab: '', short (their name), label: '베스트 VII', power, players },
  *   match, result, fee: 0, coins: 0, trophies: 0, half: false, prize: 0, before, after (the same leagueInfo), ... }
  */
 export function playFriendly(save, at, friend, rng = Math.random) {
@@ -953,7 +953,7 @@ export function playFriendly(save, at, friend, rng = Math.random) {
   if (!t) return { ok: false, reason: '출전할 팀이 없어요. 드래프트를 먼저 마쳐 주세요' };
   if (t.used) return { ok: false, reason: '이 팀은 이미 출전했어요' };
   const x = isObj(friend) ? xiTeam(friend.xi) : null;
-  if (!x) return { ok: false, reason: '상대의 베스트 XI가 아직 없어요' };
+  if (!x) return { ok: false, reason: '상대의 베스트 VII가 아직 없어요' };
   const mine = teamPower(save, t.formation, t.ids);
   const m = simulateMatch(mine.team, x.team, newSeed(rng), { ko: false });
   const info = leagueInfo(save);
@@ -961,7 +961,7 @@ export function playFriendly(save, at, friend, rng = Math.random) {
   return {
     ok: true, kind: 'f', friendly: true, def: { id: 'friendly', name: '친선 경기' }, twist: '',
     team: { at: t.at, formation: t.formation, ids: t.ids.slice(), power: mine.power, stars: mine.stars, players: mine.team.players },
-    opp: oppOut({ team: x.team, player: true, uid: typeof friend.uid === 'string' ? friend.uid : '', squad: '', lab: '', short: name, label: '베스트 XI', power: x.power }),
+    opp: oppOut({ team: x.team, player: true, uid: typeof friend.uid === 'string' ? friend.uid : '', squad: '', lab: '', short: name, label: '베스트 VII', power: x.power }),
     match: publicMatch(m), result: m.winner === 'DT' ? 'W' : m.winner === 'OP' ? 'L' : 'D',
     fee: 0, coins: 0, trophies: 0, half: false, prize: 0,
     before: info, after: info, promoted: 0, relegated: false, shieldUsed: false, pack: null,
@@ -1023,8 +1023,8 @@ export function cupRec(def) {
 /** How many of the nearest accounts (by 경기력) an 온라인 대전 picks its rival from. */
 const DUEL_NEAR = 5;
 /**
- * The rival of an 온라인 대전: one of the DUEL_NEAR accounts of `pool` (other accounts' profiles) whose 베스트 XI is
- * nearest to `myPower`, drawn by rng. { uid, name, xi, power } or null when no account has a 베스트 XI that plays.
+ * The rival of an 온라인 대전: one of the DUEL_NEAR accounts of `pool` (other accounts' profiles) whose 베스트 VII is
+ * nearest to `myPower`, drawn by rng. { uid, name, xi, power } or null when no account has a 베스트 VII that plays.
  */
 /** The accounts of `pool` that can be an 온라인 대전's rival, nearest 경기력 first: [{ uid, name, xi, power }]. */
 export function duelRivals(pool, myPower) {
@@ -1052,16 +1052,16 @@ export function duelRival(pool, myPower, rng = Math.random) {
   return near[Math.min(near.length - 1, Math.floor(rand(rng) * near.length))];
 }
 
-/** What an 온라인 대전 gives the team that plays it: { coins, trophies, lose } (half for the 베스트 XI). */
+/** What an 온라인 대전 gives the team that plays it: { coins, trophies, lose } (half for the 베스트 VII). */
 export function duelOffer(half = false) {
   return { coins: half ? halfPrize(DUEL.coins) : DUEL.coins, trophies: half ? halfPrize(DUEL.trophies) : DUEL.trophies, lose: half ? halfPrize(DUEL.lose) : DUEL.lose };
 }
 
 /**
  * 온라인 대전: the team `at` against `rival` ({ uid, name, xi }: duelRival's pick). A drafted team is used up (one 출전),
- * the 베스트 XI plays any number of times for half. Settled in the save before it returns, like playStadium.
+ * the 베스트 VII plays any number of times for half. Settled in the save before it returns, like playStadium.
  * { ok: false, reason }: the waiting shootout · '출전할 팀이 없어요. 드래프트를 먼저 마쳐 주세요' · '이 팀은 이미 출전했어요' ·
- * '상대의 베스트 XI가 아직 없어요'. Else playStadium's shape with kind 'd', duel: true, def DUEL, a player opponent.
+ * '상대의 베스트 VII가 아직 없어요'. Else playStadium's shape with kind 'd', duel: true, def DUEL, a player opponent.
  */
 export function playDuel(save, at, rival, rng = Math.random, now) {
   if (!isObj(save)) return { ok: false, reason: '저장 데이터가 없어요' };
@@ -1070,7 +1070,7 @@ export function playDuel(save, at, rival, rng = Math.random, now) {
   if (!t) return { ok: false, reason: '출전할 팀이 없어요. 드래프트를 먼저 마쳐 주세요' };
   if (t.used) return { ok: false, reason: '이 팀은 이미 출전했어요' };
   const x = isObj(rival) ? xiTeam(rival.xi) : null;
-  if (!x) return { ok: false, reason: '상대의 베스트 XI가 아직 없어요' };
+  if (!x) return { ok: false, reason: '상대의 베스트 VII가 아직 없어요' };
   const mine = teamPower(save, t.formation, t.ids);
   const m = simulateMatch(mine.team, x.team, newSeed(rng), { ko: false });
   return settleDuel(save, { t, mine, pm: publicMatch(m), rival, oppPlayers: x.team.players, oppPower: x.power }, now);
@@ -1108,7 +1108,7 @@ function settleDuel(save, { t, mine, pm, rival, oppPlayers, oppPower }, now) {
   return {
     ok: true, kind: 'd', duel: true, def: DUEL, twist: '',
     team: { at: t.at, formation: t.formation, ids: t.ids.slice(), power: mine.power, stars: mine.stars, players: mine.team.players },
-    opp: oppOut({ team: { players: oppPlayers }, player: true, uid: typeof rival.uid === 'string' ? rival.uid : '', squad: '', lab: '', short: name, label: '베스트 XI', power: oppPower }),
+    opp: oppOut({ team: { players: oppPlayers }, player: true, uid: typeof rival.uid === 'string' ? rival.uid : '', squad: '', lab: '', short: name, label: '베스트 VII', power: oppPower }),
     match: pm, result, fee: 0, coins, trophies, half, prize: offer.coins,
     before, after: leagueInfo(save), promoted, relegated: false, shieldUsed: false, pack: null,
   };
@@ -1136,7 +1136,7 @@ export function liveDuelTeam(save, at) {
 
 /**
  * The team for a 연습 against the computer (the user's "다른 플레이어가 없으면 컴퓨터랑 연습하기도 지원하게", 2026-12-20): the
- * team `at` whether it already played or not, else the 베스트 XI. Nothing changes, nothing is used up.
+ * team `at` whether it already played or not, else the 베스트 VII. Nothing changes, nothing is used up.
  * { ok: true, team: { at, formation, ids, power, players } } or { ok: false, reason }.
  */
 export function practiceTeam(save, at) {
@@ -1226,12 +1226,12 @@ function seatTeam(seat) {
   const x = xiTeam({ formation: seat.f, ids: seat.ids, stars: seat.st });
   if (!x) return null;
   const name = L.cleanName(seat.n) || '플레이어';
-  return { team: x.team, player: true, uid: seat.u, squad: '', lab: '', short: name, label: '베스트 XI', name, power: x.power };
+  return { team: x.team, player: true, uid: seat.u, squad: '', lab: '', short: name, label: '베스트 VII', name, power: x.power };
 }
 
 /**
  * The seven seats of a new 온라인 토너먼트. pool = other accounts' profiles (profile.js readProfile); those with a
- * 베스트 XI that plays are sorted by how near their 경기력 is to `myPower`, the seats are drawn from the ONLINE_NEAR
+ * 베스트 VII that plays are sorted by how near their 경기력 is to `myPower`, the seats are drawn from the ONLINE_NEAR
  * nearest, and lab squads shifted to about `myPower` take what is left. The order (the bracket) is shuffled.
  */
 export function onlineSeats(pool, myPower, rng = Math.random) {
@@ -1310,7 +1310,7 @@ export function onlineRun(save) {
   };
 }
 
-/** What entering costs and gives: { fee, prizes: [{ coins, trophies }], canPay } for the chosen team (half = the 베스트 XI). */
+/** What entering costs and gives: { fee, prizes: [{ coins, trophies }], canPay } for the chosen team (half = the 베스트 VII). */
 export function onlineOffer(save, half = false) {
   const fee = feeOf(ONLINE, half);
   return {
@@ -1334,7 +1334,7 @@ export function startOnline(save, at, pool, rng = Math.random, now) { // eslint-
   if (!t) return { ok: false, reason: '출전할 팀이 없어요. 드래프트를 먼저 마쳐 주세요' };
   if (t.used) return { ok: false, reason: '이 팀은 이미 출전했어요' };
   const bx = !!t.bestxi;
-  const fee = feeOf(ONLINE, bx); // the 베스트 XI pays half, as it wins half
+  const fee = feeOf(ONLINE, bx); // the 베스트 VII pays half, as it wins half
   if ((Number(save.coins) || 0) < fee) return { ok: false, reason: '코인이 부족해요' };
   const opps = onlineSeats(pool, teamPower(save, t.formation, t.ids).power, rng);
   addCoins(save, -fee);

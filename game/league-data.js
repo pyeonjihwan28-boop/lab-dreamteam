@@ -45,7 +45,7 @@ export const WIN_CURVES = freeze({
 
 /**
  * The nine stadiums. fee -> prize coins + prize trophies are the user's amounts (2026-12-19).
- * lv = the league that opens it; bx = the 베스트 XI rating it also asks for (0 = none; our stand-in for
+ * lv = the league that opens it; bx = the 베스트 VII rating it also asks for (0 = none; our stand-in for
  * the reference's player level); opp = the opponent's mean OVR (league.js scales a lab squad to it).
  * opp was set with the real match engine (2026-12-19, 4,000 matches each, drafted teams rated 82-86): a team
  * without 강화 stars wins / draws / loses about 59/17/24 % at s1, 47/18/34 at s2, 40/18/41 at s3, 32/19/50 at s5,
@@ -103,16 +103,16 @@ export const CUP_ROUNDS = freeze(['8강', '4강', '결승']);
 
 /**
  * 온라인 토너먼트 (the user's "여기에 온라인 토너먼트 하고 친선 경기도 추가해" on the 경기장 tabs, 2026-12-20): eight teams,
- * the three CUP_ROUNDS with the same team. The seven others are other accounts' 베스트 XI as their profiles show
+ * the three CUP_ROUNDS with the same team. The seven others are other accounts' 베스트 VII as their profiles show
  * them when the run starts (a lab squad takes a seat no account fills). fee is paid once; winning round k+1
- * gives coins[k] and trophies[k]; a loss ends the run and costs no 트로피. The 베스트 XI pays and wins half, as
+ * gives coins[k] and trophies[k]; a loss ends the run and costs no 트로피. The 베스트 VII pays and wins half, as
  * everywhere. The amounts are ours (the user gave none).
  */
 export const ONLINE = freeze({ id: 'online', name: '온라인 토너먼트', fee: 100, coins: [100, 200, 400], trophies: [10, 20, 40] });
 /**
  * 온라인 대전 (the user's "온라인 대전, 온라인 토너먼트 만들고", 2026-12-20): one match against another account's 베스트 XI,
  * found near the player's own 경기력. No fee. A win gives `coins` and `trophies`, a draw nothing, a loss costs `lose`
- * 트로피 (never under 0, and it never relegates). The 베스트 XI wins and loses half.
+ * 트로피 (never under 0, and it never relegates). The 베스트 VII wins and loses half.
  */
 export const DUEL = freeze({ id: 'duel', name: '온라인 대전', coins: 100, trophies: 15, lose: 10 });
 /** The other teams of an 온라인 토너먼트. */
@@ -190,7 +190,7 @@ function normLog(raw) {
 }
 
 /**
- * The tournament in progress: { cup, at, n, formation, ids, won, seed } (+ bx: true when the 베스트 XI plays it) or null. formation / ids are checked
+ * The tournament in progress: { cup, at, n, formation, ids, won, seed } (+ bx: true when the 베스트 VII plays it) or null. formation / ids are checked
  * by the caller's `teamOk(formation, ids)` (logic.js knows the cards), which returns the clean ids or null.
  */
 function normRun(raw, teamOk) {
@@ -216,7 +216,7 @@ const SEAT_STARS_MAX = 10;   // league.js caps a seat's stars at logic.ENH_MAX w
 const SEAT_SHIFT_MAX = 60;
 
 /**
- * One of the seven other teams of an 온라인 토너먼트: an account's 베스트 XI as it was when the run started
+ * One of the seven other teams of an 온라인 토너먼트: an account's 베스트 VII as it was when the run started
  * { u: account id, n: name, f: formation, ids: [7], st: [7 stars] }, or a lab squad { b: squad id, sh: OVR shift }.
  */
 function normSeat(raw, teamOk) {
@@ -240,7 +240,7 @@ function normSeat(raw, teamOk) {
 
 /**
  * The 온라인 토너먼트 in progress: { at, formation, ids, won, seed, fee, opps: [ONLINE_SEATS seats] } (+ bx: true when the
- * 베스트 XI plays it) or null. A run with a broken seat is dropped whole: its bracket would not be the one that was shown.
+ * 베스트 VII plays it) or null. A run with a broken seat is dropped whole: its bracket would not be the one that was shown.
  */
 function normOnline(raw, teamOk) {
   if (!isObj(raw)) return null;
@@ -267,7 +267,7 @@ function normOnline(raw, teamOk) {
 
 /**
  * The shootout that waits: { k: 's' | 'x' | 'c' | 'o', id, at, formation, ids, seed, opp, gf, ga, fee, my: [0 | 1], op: [0 | 1] }
- * (+ bx: true for the 베스트 XI) or null. gf = ga (it was level); `my` and `op` are equally long (kicks are stored
+ * (+ bx: true for the 베스트 VII) or null. gf = ga (it was level); `my` and `op` are equally long (kicks are stored
  * in pairs). A tournament's shootout needs its run (`run`: the normalized run), an 온라인 토너먼트's its run (`on`).
  */
 const PK_KICKS_MAX = 30;

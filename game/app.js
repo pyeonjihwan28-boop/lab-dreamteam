@@ -63,7 +63,7 @@ const INV = [
   { key: 'reroll', name: '리롤 티켓', shopId: 'reroll1', icon: 'ticket' },
   { key: 'charm', name: '행운 부적', shopId: 'charm', icon: 'charm' },
   { key: 'mom', name: 'MOM 티켓', shopId: 'mom', icon: 'mom' },
-  // DEC-0014: from the 베스트 XI goals (not sold); one gives a copy of any card in the 도감 card detail
+  // DEC-0014: from the 베스트 VII goals (not sold); one gives a copy of any card in the 도감 card detail
   { key: 'pick', name: '카드 선택권', shopId: null, icon: 'pick' },
 ];
 
@@ -770,7 +770,7 @@ function announce(fresh) {
   }
 }
 
-// The 베스트 XI is always the strongest lineup of the 도감 (logic.syncBestXI, 2026-12-20): put it there whenever
+// The 베스트 VII is always the strongest lineup of the 도감 (logic.syncBestXI, 2026-12-20): put it there whenever
 // the save may have changed - before every commit and before every screen. true = the lineup changed.
 function syncBestXI() {
   try { return !!L.syncBestXI(save).changed; } catch (err) { console.error('[shell] syncBestXI', err); return false; }

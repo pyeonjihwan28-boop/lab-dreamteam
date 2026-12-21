@@ -15,9 +15,9 @@
 //        then up to PK_SUDDEN_MAX sudden-death rounds of two kicks, then one coin-flip draw)
 //   after the 6th group match: one tiebreak draw per team, in team order, always.
 //
-// The 베스트 XI (DEC-0009) plays too: finishedTeams lists it as the team with at -1 (key 'bestxi'),
+// The 베스트 VII (DEC-0009) plays too: finishedTeams lists it as the team with at -1 (key 'bestxi'),
 // with its current lineup (every swap included). It only ever plays practice runs.
-// 선수 강화 (2026-12-18): the 베스트 XI plays with its stars - each player's OVR is the drafted-team OVR
+// 선수 강화 (2026-12-18): the 베스트 VII plays with its stars - each player's OVR is the drafted-team OVR
 // (card OVR + the team's chemBonus, cap 99) plus that card's star bonus (logic.enhBonus), which may
 // take it past 99; drafted teams and the labs never have stars. Every strength formula below takes
 // any OVR (weighted means; lambda, the PK chance and the scorer weights are clamped).
@@ -99,11 +99,11 @@ export const CUP_MODES = deepFreeze([
 const KO_NO = ['34', '23', 'F'];
 const MODE_IDS = CUP_MODES.map((m) => m.id);
 const DREAM = { code: 'DT', name: '드림팀', short: '드림팀', mark: '드림', color: '#ffffff' };
-// The 베스트 XI's place in finishedTeams (the shared contract): `at` -1 is never a drafted team's
+// The 베스트 VII's place in finishedTeams (the shared contract): `at` -1 is never a drafted team's
 // (finishDraft stamps a time, migrate keeps at >= 0), so it can never be official.
 const BEST_XI_AT = -1;
 const BEST_XI_KEY = 'bestxi';
-const BEST_XI_NAME = '베스트 XI';
+const BEST_XI_NAME = '베스트 VII';
 
 // ---------------------------------------------------------------------------
 // Small helpers
@@ -153,7 +153,7 @@ function player(card, bonus = 0, boost = 0) {
   return { id: card.id, person: card.person, name: card.name, pos: card.pos, ovr: Math.min(OVR_MAX, card.ovr + bonus + boost), lab: card.lab };
 }
 
-/** Per-slot star bonuses (the 베스트 XI's 강화): 7 whole numbers >= 0; anything else counts as 0. */
+/** Per-slot star bonuses (the 베스트 VII's 강화): 7 whole numbers >= 0; anything else counts as 0. */
 function boostsOf(raw) {
   const arr = Array.isArray(raw) ? raw : [];
   return Array.from({ length: 7 }, (_, i) => {
@@ -180,7 +180,7 @@ export function labTeam(labCode, db = buildDB()) {
 
 /**
  * The drafted team (code 'DT'): its 7 cards with OVR + the team's chemBonus (cap 99). boosts: the
- * 베스트 XI's star bonus per slot (logic.enhBonus), added after the cap, so a player may pass 99.
+ * 베스트 VII's star bonus per slot (logic.enhBonus), added after the cap, so a player may pass 99.
  */
 export function dreamTeam(cardIds, db = buildDB(), { chemBonus = 0, boosts = null } = {}) {
   const ids = teamIds(db, cardIds);
@@ -396,7 +396,7 @@ function groupTable(codes, group, tb) {
 /**
  * Simulates the whole cup. mode 'rest' | 'all' | 'dream'.
  * dream: the 7 card ids (or { ids, chemBonus, boosts }), required in mode 'dream'; chemBonus: the
- * dream team's chemistry bonus from the caller (logic.teamStats); boosts: the 베스트 XI's star bonus
+ * dream team's chemistry bonus from the caller (logic.teamStats); boosts: the 베스트 VII's star bonus
  * per slot (dreamTeam; none for a drafted team); replaced: the lab the dream team replaces (required
  * in mode 'dream', ignored otherwise); seed: a 32-bit integer.
  * Throws on invalid input (the save-level functions validate first).
@@ -528,8 +528,8 @@ function historyOf(save) {
 }
 
 /**
- * The 베스트 XI as a cup team (DEC-0009), or null without a complete 7-card 베스트 XI: its current
- * lineup with every swap, rated now as the 베스트 XI is (logic.bestXIView: with its stars, no 99 cap).
+ * The 베스트 VII as a cup team (DEC-0009), or null without a complete 7-card 베스트 VII: its current
+ * lineup with every swap, rated now as the 베스트 VII is (logic.bestXIView: with its stars, no 99 cap).
  * Practice runs only (inHistory false, no cup).
  */
 function bestXITeam(save, db) {
@@ -546,9 +546,9 @@ function bestXITeam(save, db) {
 
 /**
  * Finished teams for the cup setup: [{ key, label, at, formation, ids, rating, inHistory, cup, bestXI }],
- * the latest result first, then the best team, then the 베스트 XI (key 'bestxi', at -1, its current
+ * the latest result first, then the best team, then the 베스트 VII (key 'bestxi', at -1, its current
  * lineup with swaps, practice only), then the history (deduped by `at`).
- * cup = the stored official cup { seed, replaced, place } or null; bestXI = true only for the 베스트 XI.
+ * cup = the stored official cup { seed, replaced, place } or null; bestXI = true only for the 베스트 VII.
  */
 export function finishedTeams(save) {
   const db = buildDB();
@@ -556,7 +556,7 @@ export function finishedTeams(save) {
   const best = save && isObj(save.best) ? save.best : null;
   const last = save && isObj(save.lastResult) ? save.lastResult : null;
   const out = [];
-  const seen = new Set([BEST_XI_AT]);   // at -1 belongs to the 베스트 XI, never to a drafted team
+  const seen = new Set([BEST_XI_AT]);   // at -1 belongs to the 베스트 VII, never to a drafted team
   const add = (src, kind) => {
     if (!isObj(src)) return;
     const ids = teamIds(db, src.ids);
@@ -588,7 +588,7 @@ export function finishedTeams(save) {
  * on save.best when it has the same `at`), pay CUP_PRIZES[place] coins, count stats.cups (and
  * stats.cupWins on a win) -> { cup, coins, stored: false }.
  * Later calls replay the stored cup (its seed and lab, whatever `replaced` says) -> { cup, coins: 0, stored: true }.
- * null when `at` is not in the history, and always for the 베스트 XI (at -1: practice only, DEC-0009).
+ * null when `at` is not in the history, and always for the 베스트 VII (at -1: practice only, DEC-0009).
  */
 export function cupOfficial(save, at, replaced, rng = Math.random) {
   const db = buildDB();
@@ -626,7 +626,7 @@ export function cupOfficial(save, at, replaced, rng = Math.random) {
 
 /**
  * A practice run: new seed, nothing stored, no coins. mode 'rest' | 'all', or 'dream' with the
- * `at` of a finished team (finishedTeams; -1 = the 베스트 XI with its swaps, its own chemBonus and
+ * `at` of a finished team (finishedTeams; -1 = the 베스트 VII with its swaps, its own chemBonus and
  * its stars: each slot + logic.enhBonus, past 99 if need be) and the lab it replaces (default:
  * defaultReplaced). { cup } or null when the mode or team is unknown.
  */
@@ -667,7 +667,7 @@ function shareableCup(cup) {
 
 /**
  * Plain text (no HTML) for the cup screen's "결과 복사"; '' when `cup` is not a CupResult.
- * info: { kind: 'official' | 'replay' | 'practice' (dream mode, default practice), bestXI: the 베스트 XI
+ * info: { kind: 'official' | 'replay' | 'practice' (dream mode, default practice), bestXI: the 베스트 VII
  * played (always practice), record: the stored official cup { place } of a replay }. Example:
  *   [연구실 드림팀] 9경기 시뮬레이션 · 드림팀 우승 (강승환·현지우 자리) · 공식 기록
  *   최종 순위 1위 드림팀 · 2위 신동호·육민정 · 3위 박재현·박남규 · 4위 김광호·이상문

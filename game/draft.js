@@ -12,7 +12,7 @@
 //     trembles face down first); static label only under reduced motion or 빠른 공개.
 //  P4 "계속 강해지는 내 팀" — a picked card goes into the 도감 at once (one more copy; the 도감 is the
 //     permanent collection), a card new to it wears a small NEW tab on the pitch, and the result
-//     says when the team became the 베스트 XI ("베스트 XI 갱신! 평점 86 → 91" + "베스트 XI 보기").
+//     says when the team became the 베스트 VII ("베스트 VII 갱신! 평점 86 → 91" + "베스트 VII 보기").
 // Spins cost coins (the user's rule of 2026-12-18, logic.SPIN_COST / spinCost): the spin and MOM
 // buttons show the price ("스핀 · 10"), "무료 스핀" + a line when the player has fewer coins than it
 // (never a dead end), rerolls show none; the picker says the rule once and the result's coin ledger
@@ -202,8 +202,8 @@ export const DRAFT_TIPS = Object.freeze([
   '도감에 없던 새 카드를 고르면 코인 보너스를 받아요.',
   '드래프트가 끝나면 보너스 페널티킥을 찰 수 있어요. 골이면 코인 2배, 실패하면 절반이에요.',
   '같은 카드가 여러 장 모이면 도감에서 강화에 쓸 수 있어요. 강화는 별 다섯 개까지예요.',
-  '강화한 별의 능력치는 베스트 XI에서 적용돼요.',
-  '가장 강한 팀은 베스트 XI로 저장되고, 온라인 대전과 친선 경기는 베스트 XI로 나가요.',
+  '강화한 별의 능력치는 베스트 VII에서 적용돼요.',
+  '가장 강한 팀은 베스트 VII로 저장되고, 온라인 대전과 친선 경기는 베스트 VII로 나가요.',
   '드래프트를 마치면 그 팀으로 경기장 리그에 출전할 수 있어요.',
   '경기에서 이기면 승리 팩을 받아요. 등급이 높은 팩일수록 여는 데 오래 걸려요.',
   '카드의 작은 로고는 플레이스타일이에요. 직접 조작하는 경기에서 효과가 나와요.',
@@ -1330,7 +1330,7 @@ class DraftScreen {
     this.sel = null;
     if (this.ro) { try { this.ro.disconnect(); } catch (err) { /* ignore */ } this.ro = null; }
     const animate = fresh && !this.app.reducedMotion;
-    this.bxIntro = animate; // the 베스트 XI notice slides in once, after the rating count-up
+    this.bxIntro = animate; // the 베스트 VII notice slides in once, after the rating count-up
     this.root.innerHTML = `
       <div class="dr-hero" id="dr-hero">${this.heroHTML(res, animate)}</div>
       <div class="dr-main">
@@ -1363,16 +1363,16 @@ class DraftScreen {
       </div>`;
   }
 
-  // P4: this team became the 베스트 XI. "베스트 XI 갱신! 평점 86 → 91" (bestXIFrom → rating), "새 베스트
+  // P4: this team became the 베스트 VII. "베스트 VII 갱신! 평점 86 → 91" (bestXIFrom → rating), "새 베스트
   // XI! 평점 84" for the first one (bestXIFrom 0); a result saved before bestXIFrom existed shows the
-  // rating alone. One compact band at the top of the panel with a "베스트 XI 보기" button.
+  // rating alone. One compact band at the top of the panel with a "베스트 VII 보기" button.
   bestXINoticeHTML(res) {
     if (!res || res.bestXI !== true) return '';
     const rating = Number(res.rating) || 0;
     const from = Number(res.bestXIFrom);
     const known = Number.isFinite(from) && from >= 0 && res.bestXIFrom != null;
     const first = known && from === 0;
-    const title = first ? '새 베스트 XI!' : '베스트 XI 갱신!';
+    const title = first ? '새 베스트 VII!' : '베스트 VII 갱신!';
     const fig = known && !first && from !== rating
       ? `평점 <i>${esc(from)}</i><em aria-hidden="true">→</em><span class="dr-sr">에서</span><b>${esc(rating)}</b>`
       : `평점 <b>${esc(rating)}</b>`;
@@ -1381,7 +1381,7 @@ class DraftScreen {
     return `<div class="dr-bx${anim}" id="dr-bx">
         <span class="dr-bx-ic" aria-hidden="true">${ic('star', 22)}</span>
         <p class="dr-bx-t"><b class="dr-bx-h">${esc(title)}</b><span class="dr-bx-r">${fig}</span></p>
-        <button type="button" id="dr-bestxi" class="btn btn-dark btn-sm dr-bx-go" data-act="bestxi"><span>베스트 XI 보기</span>${ic('chev-right', 18)}</button>
+        <button type="button" id="dr-bestxi" class="btn btn-dark btn-sm dr-bx-go" data-act="bestxi"><span>베스트 VII 보기</span>${ic('chev-right', 18)}</button>
       </div>`;
   }
 

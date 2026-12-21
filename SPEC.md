@@ -1406,6 +1406,10 @@ restate them differently here), DEC-0011 and DEC-0015; this section says how the
   shown escaped. The talk is kept only while the page is open (`LAB_LOG_MAX` lines). It is not a language model
   and says so when asked. 공지 `n-20261221-lab` tells of it (the user's "이메일 공지로 업데이트 (랩 AI) 한것도 보내"), with
   a "랩에게 물어보기" button (`act: 'lab'`).
+- **베스트 VII** (the user's "베스트 XI를 베스트 VII로", 2026-12-21): the team of seven is called 베스트 VII (BEST VII)
+  on every screen, in 랩's answers, the tutorial and the share image. Only the name changed: ids, file and
+  function names keep `bestxi` / `bestXI`, and this document's older paragraphs still say 베스트 XI. A label saved
+  in an old match record keeps the old name.
 - **전체 채팅** (the user's "여기 위 빈공간에 전체 실시간 채팅도", 2026-12-21). `game/world.js`. In the lobby's hero,
   above the 순위표 button: a bar (`#lob-chat-bar`) with the newest line; pressed, the talk opens in its place
   (`#lob-chat-panel`: `#lob-chat-log`, `#lob-chat-in` of at most `WORLD_TEXT_MAX` = 80 letters, 보내기, 접기), and

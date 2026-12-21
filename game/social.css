@@ -53,7 +53,7 @@
   .so-cols { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
 }
 
-/* 베스트 XI */
+/* 베스트 VII */
 .so-xi-box { display: grid; justify-items: center; gap: 8px; margin-top: 10px; }
 .so-xi { width: min(100%, 360px); }
 .so-xi-r { margin: 0; color: var(--muted); font: 700 14px/1.2 var(--f-body); }

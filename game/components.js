@@ -31,7 +31,7 @@ export function coinHTML(amount) {
 
 // Glyphs art.js does not draw (DEC-0014, 2026-12-18), in art.icon's style (24 grid, currentColor, 2.2
 // stroke): 'pick' = 카드 선택권 (a card picked from a stack, with a check), 'crown' = a 칭호, 'formation' =
-// seven players on a tactics board (the 베스트 XI 포메이션 바꾸기).
+// seven players on a tactics board (the 베스트 VII 포메이션 바꾸기).
 const EXTRA_ICONS = {
   pick: '<path d="M4.6 16.6V5.4a2 2 0 0 1 2-2h7.6"/><rect x="8" y="6.6" width="11.6" height="14.4" rx="2" fill="currentColor" fill-opacity=".18"/><path d="M10.9 13.9l2.2 2.3 3.7-4.4" stroke-width="2"/>',
   crown: '<path d="M3.6 8.4l4.4 3.8L12 5l4 7.2 4.4-3.8-1.7 9.4H5.3z" fill="currentColor" fill-opacity=".25"/><path d="M5.4 21h13.2"/>',
@@ -55,8 +55,8 @@ export function iconHTML(name, o = {}) {
 }
 
 /**
- * An earned 칭호 (DEC-0014: "정점의 감독" for 베스트 XI 평점 119) as a badge: a black slanted tab, gold
- * crown and type ("칭호 정점의 감독"). '' without a title. o.cls extra classes (the 베스트 XI band, the
+ * An earned 칭호 (DEC-0014: "정점의 감독" for 베스트 VII 평점 119) as a badge: a black slanted tab, gold
+ * crown and type ("칭호 정점의 감독"). '' without a title. o.cls extra classes (the 베스트 VII band, the
  * lobby tile, 미션).
  */
 export function titleBadgeHTML(title, o = {}) {
@@ -278,7 +278,7 @@ const vb = (s) => [s.x, s.y * 1.2];
 /**
  * The tactics-board pitch with 7 slots (SPEC 4.3).
  * slotIds (cardId|null)[7]; o.db, o.interactive, o.highlight [indices], o.links, o.compact.
- * o.enh: 7 × ({ level, ovr, base } | null), the 베스트 XI's stars per slot (선수 강화; miniCardHTML).
+ * o.enh: 7 × ({ level, ovr, base } | null), the 베스트 VII's stars per slot (선수 강화; miniCardHTML).
  */
 export function pitchHTML(formationId, slotIds, o = {}) {
   o = o || {};
