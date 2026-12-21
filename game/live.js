@@ -29,7 +29,7 @@ import { playerSVG, trimOf } from './highlight.js';
 import { onDuelLine, sendDuelLine } from './hub.js';
 import { createCalls, createSession, createPractice } from './live-net.js';
 import { STYLE_IDS, styleLogoSVG } from './playstyle.js';
-import { FIELD, N, TICK_HZ, SNAP_K, DRIBBLE_CD, mixSnap, minuteOf, liveResult, cleanLabel } from './live-sim.js';
+import { FIELD, N, TICK_HZ, SNAP_K, DRIBBLE_CD, TACKLE_R, CATCH_R, mixSnap, minuteOf, liveResult, cleanLabel } from './live-sim.js';
 
 const ic = (name, size = 20) => icon(name, { size });
 // 마이크 (2026-12-21): the two small pictures of the voice buttons, drawn here
@@ -139,6 +139,7 @@ function howHTML() {
             ${row(`${k('스페이스')} 길게`, '<b>슛</b> · 오래 누를수록 강함')}
             ${row(`공이 없을 때 ${k('스페이스')}`, '<b>태클</b>')}
             ${row(k('Shift'), '<b>드리블</b> · 수비수 돌파, 게이지가 차야 다시 사용')}
+            ${row('노란 원', '상대가 공을 가졌을 때 <b>태클 범위</b> · 공이 흐를 때 <b>공 잡는 범위</b>')}
           </ul>
           <p class="lv-how-touch">터치 화면: 왼쪽 스틱 이동 · 오른쪽 버튼 패스, 슛, 드리블</p>
           <div class="lv-how-wait" id="lv-how-wait" role="status" aria-live="polite" hidden></div>
@@ -286,6 +287,8 @@ export function pitchSVG() {
     ${goal(0, -1, 0)}${goal(W, 1, 1)}
     <rect x="${V.x}" y="${V.y}" width="${V.w}" height="${V.h}" fill="url(#lv-vig)" pointer-events="none"/>
   </svg><svg class="lv-actors" xmlns="http://www.w3.org/2000/svg" viewBox="${V.x} ${V.y} ${V.w} ${V.h}" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false">
+    <circle class="lv-reach lv-reach-t" r="${TACKLE_R}" fill="#ffd23f" fill-opacity=".16" stroke="#ffd23f" stroke-width=".28" opacity="0"/>
+    <circle class="lv-reach lv-reach-c" r="${CATCH_R}" fill="#ffd23f" fill-opacity=".1" stroke="#ffd23f" stroke-width=".28" stroke-dasharray=".7 .5" opacity="0"/>
     <circle class="lv-ring" r="3" fill="none" stroke="#ffd23f" stroke-width=".5" stroke-dasharray="1.6 1" opacity="0"/>
     <g class="lv-players">${players.join('')}</g>
     <line class="lv-trail" x1="0" y1="0" x2="0" y2="0" stroke="#fff" stroke-width=".85" stroke-linecap="round" opacity="0"/>
@@ -586,7 +589,7 @@ class LiveScreen {
           <button type="button" class="lv-btn is-b" id="lv-b">슛<small>태클</small></button>
         </div>
       </div>
-      <p class="lv-help" id="lv-help">이동 <b>방향키</b> 또는 <b>W A S D</b> · <b>스페이스</b> 짧게 누르면 패스, 길게 누르면 슛, 공이 없을 때는 태클. 오래 누를수록 선수 아래의 슛 게이지가 차서 더 세게 차요. 앞에 있는 동료 쪽으로 방향을 누른 채 패스하면 스루 패스. 공을 가지고 <b>Shift</b>(또는 <b>C</b>)를 누르면 드리블로 수비수를 뚫고 나가요. 플레이스타일이 있는 선수는 이름 옆에 로고가 보이고, 발동되면 그 선수 옆에 로고가 떠요. 공을 가진 선수, 공에 가장 가까운 선수를 내가 움직여요${this.practice ? '. 연습이라 보상과 기록은 없어요' : this.friendly ? '. 친선 경기라서 코인과 트로피는 그대로예요' : half ? '. 베스트 VII라서 보상과 트로피가 절반이에요' : ''}.</p>
+      <p class="lv-help" id="lv-help">이동 <b>방향키</b> 또는 <b>W A S D</b> · <b>스페이스</b> 짧게 누르면 패스, 길게 누르면 슛, 공이 없을 때는 태클. 오래 누를수록 선수 아래의 슛 게이지가 차서 더 세게 차요. 앞에 있는 동료 쪽으로 방향을 누른 채 패스하면 스루 패스. 공을 가지고 <b>Shift</b>(또는 <b>C</b>)를 누르면 드리블로 수비수를 뚫고 나가요. 플레이스타일이 있는 선수는 이름 옆에 로고가 보이고, 발동되면 그 선수 옆에 로고가 떠요. 공을 가진 선수, 공에 가장 가까운 선수를 내가 움직여요${this.practice ? '. 연습이라 보상과 기록은 없어요' : this.friendly ? '. 친선 경기라서 코인과 트로피는 그대로예요' : half && G.BESTXI_HALF ? '. 베스트 VII라서 보상과 트로피가 절반이에요' : ''}.</p>
     </div>`;
     this.showHow(true, this.hold ? 0 : howSeen() < HOW_FIRST_N ? HOW_FIRST_MS : HOW_LATER_MS);
     this.drawHow();
@@ -597,6 +600,8 @@ class LiveScreen {
     this.ballEl = svg.querySelector('.lv-ball');
     this.ballSh = svg.querySelector('.lv-ball-sh');
     this.ring = svg.querySelector('.lv-ring');
+    this.reachT = svg.querySelector('.lv-reach-t');
+    this.reachC = svg.querySelector('.lv-reach-c');
     this.ballIn = svg.querySelector('.lv-ball-in');
     this.trail = svg.querySelector('.lv-trail');
     this.flash = svg.querySelector('.lv-flash');
@@ -1006,6 +1011,18 @@ class LiveScreen {
     this.ring.setAttribute('cx', cx.toFixed(2));
     this.ring.setAttribute('cy', cy.toFixed(2));
     this.ring.setAttribute('opacity', s.ph === 'over' ? '0' : '.95');
+    // the yellow circles round my player: how far his tackle reaches while the other side has the ball, and from
+    // how far he gets a ball that nobody has (live-sim TACKLE_R, CATCH_R)
+    if (this.reachT && this.reachC) {
+      const own = s.b[2];
+      const play = s.ph === 'play';
+      const theirs = own >= 0 && Math.floor(own / N) !== this.me;
+      for (const [el, on] of [[this.reachT, play && theirs], [this.reachC, play && own < 0]]) {
+        el.setAttribute('cx', cx.toFixed(2));
+        el.setAttribute('cy', cy.toFixed(2));
+        el.setAttribute('opacity', on ? '1' : '0');
+      }
+    }
     const tag = this.$('#lv-tag');
     if (tag && this.teams) {
       const pl = this.teams[this.me].players[c - this.me * N];

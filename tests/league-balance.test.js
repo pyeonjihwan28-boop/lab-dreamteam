@@ -86,7 +86,11 @@ test('온라인 대전 and 온라인 토너먼트 pay by the league, on the scal
   assert.equal(T.onlineDef(9), T.ONLINE);
   const s = L.newSave();
   assert.deepEqual(G.duelOffer(false, s), { coins: 5000, trophies: 5000, lose: 1250 });
-  assert.deepEqual(G.duelOffer(true, s), { coins: 2500, trophies: 2500, lose: 625 });
+  // the 베스트 VII pays and wins in full (the user's "이거 삭제, 즉 반으로 하지마", 2026-12-21)
+  assert.equal(T.BESTXI_HALF, false);
+  assert.deepEqual(G.duelOffer(true, s), { coins: 5000, trophies: 5000, lose: 1250 });
+  assert.deepEqual(G.stadiumList(s, true).map((x) => [x.fee, x.coins, x.trophies]), G.stadiumList(s, false).map((x) => [x.fee, x.coins, x.trophies]));
+  assert.equal(G.halfPrize(777), 777);
   s.league.lv = 4; s.league.tr = 700000;
   assert.deepEqual(G.duelOffer(false, s), { coins: 500000, trophies: 500000, lose: 125000 });
   const off = G.onlineOffer(s, false);

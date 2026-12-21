@@ -1880,6 +1880,13 @@
 .mt-mat-list button span { color: var(--mt-muted); font: 700 13px/1.2 var(--mt-fb); }
 .mt-mat-list button em { margin-left: auto; color: var(--mt-muted); font: 700 13px/1.2 var(--mt-fb); font-style: normal; }
 .mt-mat-t { width: 8px; height: 8px; border-radius: 50%; background: var(--mt-muted); }
+/* the cards to put in, as cards (2026-12-21): a grid of card pictures, the gauge share and the spare copies under each */
+.mt-mat-win-box:has(.mt-mat-list.is-cards) { width: min(640px, 100%); }
+.mt-mat-list.is-cards { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 10px; padding: 2px; }
+.mt-mat-list.is-cards button { display: grid; justify-items: center; gap: 4px; padding: 8px 8px 10px; text-align: center; }
+.mt-mat-list.is-cards button > .card { width: 100%; pointer-events: none; }
+.mt-mat-list.is-cards button em { margin-left: 0; }
+.mt-mat-list.is-cards button:hover, .mt-mat-list.is-cards button:focus-visible { border-color: var(--mt-green); background: rgba(30, 215, 96, .1); }
 .mt-mat-t.is-ace { background: #5cc8ff; }
 .mt-mat-t.is-star { background: var(--mt-green); }
 .mt-mat-t.is-leg { background: var(--mt-gold); }

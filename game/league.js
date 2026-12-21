@@ -13,7 +13,7 @@
 import { LAB, FORMATIONS, buildDB, hashStr, mulberry32, OVR_MAX } from './data.js';
 import * as L from './logic.js';
 import { dreamTeam, squadTeam, simulateMatch } from './sim.js';
-import { LEAGUES, LEAGUE_MAX, RELEGATION_SHARE, PROMO_SHIELD, STADIUMS, SPECIALS, SPECIAL_DAYS, CUPS, CUP_ROUNDS, CUP_REFRESH_SHARE, LOG_MAX, USED_MAX, newLeague, PACK_SLOTS, PACK_WAIT_MIN, ONLINE, duelDef, onlineDef, BESTXI_DAY_MAX, DUEL, ONLINE_SEATS, WIN_CURVES, WIN_CURVE_FROM } from './league-data.js';
+import { BESTXI_HALF, LEAGUES, LEAGUE_MAX, RELEGATION_SHARE, PROMO_SHIELD, STADIUMS, SPECIALS, SPECIAL_DAYS, CUPS, CUP_ROUNDS, CUP_REFRESH_SHARE, LOG_MAX, USED_MAX, newLeague, PACK_SLOTS, PACK_WAIT_MIN, ONLINE, duelDef, onlineDef, BESTXI_DAY_MAX, DUEL, ONLINE_SEATS, WIN_CURVES, WIN_CURVE_FROM } from './league-data.js';
 
 const DB = buildDB();
 const isObj = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
@@ -144,10 +144,12 @@ export function finishedTeams(save) {
 export const BESTXI_AT = -1;
 /** Half of a prize, rounded up (a prize of 0 stays 0). */
 export function halfPrize(n) {
-  return Math.ceil(Math.max(0, Number(n) || 0) / 2);
+  const v = Math.max(0, Number(n) || 0);
+  return BESTXI_HALF ? Math.ceil(v / 2) : v;   // in full since 2026-12-21 (league-data.js BESTXI_HALF)
 }
+export { BESTXI_HALF };
 /** Half of a prize count, at least one. */
-const halfCount = (n) => Math.max(1, Math.floor((Number(n) || 0) / 2));
+const halfCount = (n) => (BESTXI_HALF ? Math.max(1, Math.floor((Number(n) || 0) / 2)) : n);
 
 /** The 베스트 VII as a team that can play: { at: BESTXI_AT, formation, ids, rating, power, used: false, bestxi: true, label } or null. */
 export function bestXITeam(save) {

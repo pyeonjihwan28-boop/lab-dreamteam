@@ -159,6 +159,10 @@ const ONLINE_BASE = freeze([5000, 40000, 160000, 500000, 640000]); // the last s
  * first tables without the limit.
  */
 export const BESTXI_DAY_MAX = LEGACY ? Infinity : 10;
+// The 베스트 VII played for half the fee and half the prizes until 2026-12-21 (the user, under the badge "입장료와
+// 보상은 절반": "이거 삭제, 즉 반으로 하지마"): now it pays and wins in full, like a drafted team. The tests of the
+// first rules keep the half.
+export const BESTXI_HALF = LEGACY;
 const DUEL_LV = LEGACY ? null : freeze(ONLINE_BASE.map((n) => freeze({ ...DUEL, coins: n, trophies: n, lose: n / 4 })));
 const ONLINE_LV = LEGACY ? null : freeze(ONLINE_BASE.map((n) => {
   const fee = n / 5;

@@ -89,6 +89,10 @@
      포메이션이랑 위에쪽 높에 맞춰", 2026-12-20: it used to sit in the middle of the column) */
   .dr-pcol { container-type: size; align-items: flex-start; padding-top: 2px; }
   .dr-pbox { width: min(100cqw, 100cqh / 1.2); }
+  /* the 팁 under the pitch (draft.js placeTip, 2026-12-21): the column stacks the two, the pitch leaves it room */
+  .dr-pcol.has-tip { flex-direction: column; justify-content: flex-start; align-items: center; gap: 14px; }
+  .dr-pcol.has-tip > .dr-pbox,
+  .dr-pcol.has-tip > .dr-tip { flex: none; width: min(100cqw, (100cqh - 112px) / 1.2); }
   .dr-panel {
     overflow-y: auto;
     overscroll-behavior: contain;

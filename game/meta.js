@@ -809,9 +809,12 @@ function enhMatsHTML(app, c, mats, open) {
   try { min = num(logic.enhMatMinOvr(app.save, c.id)); } catch (err) { min = 0; }
   const listHTML = !list.length
     ? `<p class="mt-mat-none">${mats.length ? '더 넣을 카드 없음' : `OVR ${min} 이상인 남는 카드 없음`}</p>`
-    : `<ul class="mt-mat-list">${list.map((x) => {
+    : `<ul class="mt-mat-list is-cards">${list.map((x) => {
       const m = db.byId[x.id];
-      return m ? `<li><button type="button" data-act="mat-in" data-id="${esc(m.id)}"><span class="mt-mat-t is-${esc(m.tier)}" aria-hidden="true"></span><b>${esc(m.name)}</b><span>${esc(m.label)} · OVR ${m.ovr}</span><strong class="mt-mat-pts">+${num(x.points)}%</strong><em>남는 사본 ${fmt(x.left)}장</em></button></li>` : '';
+      if (!m) return '';
+      // the card itself, not a line of words (the user's "이렇게 텍스트 말고 카드 사진 나오게", 2026-12-21); a span, as it stands in a button
+      const pic = ui.cardHTML(m, { size: 'sm' }).replace(/^<div /, '<span ').replace(/<\/div>$/, '</span>');
+      return `<li><button type="button" data-act="mat-in" data-id="${esc(m.id)}" aria-label="${esc(`${m.name} ${m.label} OVR ${m.ovr} 넣기, 게이지 ${num(x.points)}%, 남는 사본 ${fmt(x.left)}장`)}">${pic}<strong class="mt-mat-pts">+${num(x.points)}%</strong><em>남는 사본 ${fmt(x.left)}장</em></button></li>`;
     }).join('')}</ul>`;
   const pick = !open || full ? '' : `<div class="mt-mat-win" id="enh-mat-win" role="dialog" aria-modal="true" aria-label="강화 재료 넣기">
         <div class="mt-mat-win-box">
@@ -1651,7 +1654,7 @@ function bestXIHTML(app, view, best) {
         <button type="button" class="btn btn-dark mt-cup-go" data-act="stadium">${ico('stadium', 20)}<span>경기장 리그</span></button>
         <button type="button" id="bx-save" class="btn btn-ghost mt-bx-copy" data-act="bx-save">${ico('image', 20)}<span>이미지로 저장</span></button>
       </div>
-      <p class="mt-bx-sub"><span class="mt-bx-prac">경기장 출전: 드래프트 팀 또는 베스트 VII (입장료와 보상 절반)</span>${bestLine}</p>
+      <p class="mt-bx-sub"><span class="mt-bx-prac">경기장 출전: 드래프트 팀 또는 베스트 VII (하루 10경기)</span>${bestLine}</p>
     </div>
     <div class="mt-best-pitch">${ui.pitchHTML(f.id, ids, { db: app.db, links: ts.links, interactive: true, enh })}</div>
   </section>`;

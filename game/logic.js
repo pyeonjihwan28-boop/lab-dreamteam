@@ -2141,13 +2141,14 @@ function computePackOdds(g) {
 /**
  * 팩의 강화 카드 (the user's "팩깡할떄 낮은 확률로 강화 카드도 최대 5성까지 뜨는데 확률 매우 낮게 5성은", 2026-12-21): each
  * card of an opened pack - a shop pack, a 승리 팩, a tournament's pack - comes with stars with the chance
- * PACK_STAR_ODDS[stars - 1] (ours: ★1 3%, ★2 1%, ★3 0.4%, ★4 0.1%, ★5 0.02%; 4.52% together). It joins the 도감 as
+ * PACK_STAR_ODDS[stars - 1] (ours: ★1 8%, ★2 3%, ★3 1%, ★4 0.3%, ★5 0.05%; 12.35% together - raised the same day from
+ * 3 / 1 / 0.4 / 0.1 / 0.02 on the user's "이거 확률 올려"). It joins the 도감 as
  * a 강화 카드 from the 거래소 does: one more copy, and the card's stars become the higher of what it had and what
  * came (tradeGive's rule). packStars(rng) rolls one card (one rng call); addPackCard(save, id, rng) adds a card and
  * says { id, isNew, copies } with stars (what it came with) and raised (the 도감's stars went up) when it came
  * with any. The rule tests, on the first amounts (COIN_LEGACY), open packs without it.
  */
-export const PACK_STAR_ODDS = Object.freeze(COIN_LEGACY ? [] : [0.03, 0.01, 0.004, 0.001, 0.0002]);
+export const PACK_STAR_ODDS = Object.freeze(COIN_LEGACY ? [] : [0.08, 0.03, 0.01, 0.003, 0.0005]);
 export function packStars(rng = Math.random) {
   if (!PACK_STAR_ODDS.length) return 0;
   let x = rand(rng);

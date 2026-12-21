@@ -42,6 +42,11 @@ const hyp = Math.hypot;
 const TURN = 0.42;
 // shots (2026-12-20): on target for sure from inside AIM_RANGE metres; opponents within PIERCE_R metres of the shooter
 // cannot stop the ball for PIERCE_S seconds
+// how near the ball a tackle reaches, and from how far an outfield player gets a ball that rolls slowly or is meant for
+// him; live.js draws both as yellow circles round the steered player (the user's "수비 태클 범위 노란색 원으로하고,
+// 공잡는 범위도 노란색 원", 2026-12-21)
+export const TACKLE_R = 2.3;
+export const CATCH_R = 1.7;
 export const AIM_RANGE = 30;
 export const PIERCE_R = 2.6;
 export const PIERCE_S = 0.45;
@@ -452,7 +457,7 @@ function tackle(st, idx, auto = false) {
   const b = st.ball;
   const d = hyp(b.x - p.x, b.y - p.y);
   const o = b.owner;
-  if (o >= 0 && st.players[o].side !== p.side && d < 2.3 && b.safe <= 0) {
+  if (o >= 0 && st.players[o].side !== p.side && d < TACKLE_R && b.safe <= 0) {
     const q = st.players[o];
     // he is dribbling: an outfield player's tackle goes into nothing
     const miss = 0.45 * (has(p, 'jockey') ? PS.jockeyMiss : 1);
@@ -804,7 +809,7 @@ function moveBall(st) {
     // 범위 더 넓히고", 2026-12-20: 1.05 m for everything before); a hard ball meant for somebody else he must be on
     // 가로채기: a pass of the other side (not a shot) he reaches from further away
     const cutting = has(p, 'cut') && b.shot < 0 && b.last >= 0 && st.players[b.last].side !== p.side;
-    const reach = p.pos === 'GK' ? (speed > 10 ? 1.9 : 1.7) - (b.shot >= 0 ? b.kr || 0 : 0) : cutting ? PS.cutReach : (b.to === i || speed <= 15 ? 1.7 : 1.1);
+    const reach = p.pos === 'GK' ? (speed > 10 ? 1.9 : 1.7) - (b.shot >= 0 ? b.kr || 0 : 0) : cutting ? PS.cutReach : (b.to === i || speed <= 15 ? CATCH_R : 1.1);
     const sd = segDist(p.x, p.y, px, py, b.x, b.y);
     if (sd.d < reach && sd.u < hitU) { hitU = sd.u; hit = i; }
   }

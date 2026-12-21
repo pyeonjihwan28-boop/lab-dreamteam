@@ -326,6 +326,7 @@ class DraftScreen {
   }
 
   destroy() {
+    if (this.tipMq && this.tipMqFn) { try { this.tipMq.removeEventListener('change', this.tipMqFn); } catch (err) { /* ignore */ } this.tipMq = null; }
     if (!this.alive) return;
     this.alive = false;
     this.run = null;
@@ -465,7 +466,32 @@ class DraftScreen {
     this.renderActs();
     this.renderHint();
     this.observeCards();
+    this.placeTip();
     this.startTips();
+  }
+
+  /**
+   * Where the 팁 stands (the user's "이걸 두 번쨰 이미지의 밑에 빈공간으로 이동", 2026-12-21, with pictures of the 팁 and of
+   * the empty space under the pitch): on a wide screen (the two-column layout, 600 px and more) under the pitch, in
+   * the pitch's column; on a phone it stays at the end of the panel, where it does not push the cards down.
+   */
+  placeTip() {
+    const tip = this.$('#dr-tip');
+    const col = this.$('.dr-pcol');
+    const panel = this.$('#dr-panel');
+    if (!tip || !col || !panel) return;
+    let wide = false;
+    try {
+      if (!this.tipMq && typeof window.matchMedia === 'function') {
+        this.tipMq = window.matchMedia('(min-width: 600px)');
+        this.tipMqFn = () => this.placeTip();
+        if (typeof this.tipMq.addEventListener === 'function') this.tipMq.addEventListener('change', this.tipMqFn);
+      }
+      wide = !!(this.tipMq && this.tipMq.matches);
+    } catch (err) { wide = false; }
+    const to = wide ? col : panel;
+    if (tip.parentNode !== to) to.appendChild(tip);
+    col.classList.toggle('has-tip', wide);
   }
 
   // 팁: starts at a random one, then the next every DRAFT_TIP_MS (and at a press of the box)
