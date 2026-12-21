@@ -118,24 +118,24 @@ test('리그 보너스: a higher league shows 에이스 or better a little more 
 });
 
 test('팩의 강화 카드: a pack card comes with stars now and then, ★5 very seldom, and joins the 도감 as a 강화 카드 does', () => {
-  assert.deepEqual([...L.PACK_STAR_ODDS], [0.08, 0.03, 0.01, 0.003, 0.0005]);
+  assert.deepEqual([...L.PACK_STAR_ODDS], [0.2, 0.08, 0.035, 0.012, 0.003]);
   for (let i = 1; i < L.PACK_STAR_ODDS.length; i++) assert.ok(L.PACK_STAR_ODDS[i] < L.PACK_STAR_ODDS[i - 1], 'more stars are rarer');
   // the roll: the top of the range is ★5, then ★4 ... and most of it no stars
   const at = (x) => L.packStars(() => x);
-  assert.deepEqual([at(0), at(0.0003), at(0.002), at(0.01), at(0.03), at(0.1), at(0.2), at(0.5), at(0.999)], [5, 5, 4, 3, 2, 1, 0, 0, 0]);
+  assert.deepEqual([at(0), at(0.001), at(0.005), at(0.02), at(0.06), at(0.2), at(0.4), at(0.5), at(0.999)], [5, 5, 4, 3, 2, 1, 0, 0, 0]);
   // 200,000 rolls follow the odds
   let seed = 12345;
   const rng = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
   const n = [0, 0, 0, 0, 0, 0];
   for (let k = 0; k < 200000; k++) n[L.packStars(rng)] += 1;
-  assert.ok(Math.abs(n[1] / 200000 - 0.08) < 0.004 && Math.abs(n[2] / 200000 - 0.03) < 0.003 && n[5] < 200, JSON.stringify(n));
+  assert.ok(Math.abs(n[1] / 200000 - 0.2) < 0.006 && Math.abs(n[2] / 200000 - 0.08) < 0.004 && n[5] < 800, JSON.stringify(n));
   // a card with stars: one more copy, and the higher stars stay
   const s = L.newSave();
   const id = L.featured(new Date(2026, 11, 21))[0].id;
-  const a = L.addPackCard(s, id, () => 0.002); // ★4
+  const a = L.addPackCard(s, id, () => 0.005); // ★4
   assert.deepEqual(a, { id, isNew: true, copies: 1, stars: 4, raised: true });
   assert.equal(L.enhLevel(s, id), 4);
-  const b = L.addPackCard(s, id, () => 0.03); // ★2 on a ★4 card: a copy, the stars stay
+  const b = L.addPackCard(s, id, () => 0.06); // ★2 on a ★4 card: a copy, the stars stay
   assert.deepEqual(b, { id, isNew: false, copies: 2, stars: 2, raised: false });
   assert.equal(L.enhLevel(s, id), 4);
   const c = L.addPackCard(s, id, () => 0.9);
