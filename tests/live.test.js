@@ -1167,6 +1167,24 @@ await test('마이크: the line carries a sound line that sends nothing until it
   const E = createPeer({ RTC: VoicePC, media: mkMedia('NotFoundError'), iceWaitMs: 5, iceMoreMs: 0 });
   await E.offer();
   assert.deepEqual(await E.link.voice.on(), { ok: false, why: 'nomic' });
+  // a page that is not allowed the microphone (a frame without that permission): said so, and nothing is asked
+  {
+    const keep = { nav: Object.getOwnPropertyDescriptor(globalThis, 'navigator'), doc: Object.getOwnPropertyDescriptor(globalThis, 'document') };
+    const real = mkMedia();
+    Object.defineProperty(globalThis, 'navigator', { value: { mediaDevices: real }, configurable: true, writable: true });
+    Object.defineProperty(globalThis, 'document', { value: { featurePolicy: { allowsFeature: (f) => f !== 'microphone' } }, configurable: true, writable: true });
+    try {
+      const F = createPeer({ RTC: VoicePC, iceWaitMs: 5, iceMoreMs: 0 });
+      await F.offer();
+      assert.equal(F.link.voice.blocked, true);
+      assert.deepEqual(await F.link.voice.on(), { ok: false, why: 'blocked' });
+      assert.equal(real.asked, 0);
+      F.close();
+    } finally {
+      if (keep.nav) Object.defineProperty(globalThis, 'navigator', keep.nav); else delete globalThis.navigator;
+      if (keep.doc) Object.defineProperty(globalThis, 'document', keep.doc); else delete globalThis.document;
+    }
+  }
   // closing the line lets a live microphone go
   assert.deepEqual(await B.link.voice.on(), { ok: true });
   B.close();

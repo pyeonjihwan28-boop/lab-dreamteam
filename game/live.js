@@ -35,7 +35,7 @@ const ic = (name, size = 20) => icon(name, { size });
 // 마이크 (2026-12-21): the two small pictures of the voice buttons, drawn here
 const MIC_SVG = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor" fill-opacity=".25"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3M8.5 21h7"/><path class="lv-voff" d="M4 4l16 16"/></svg>';
 const SPK_SVG = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 9.5h3.2L12 5.5v13l-4.8-4H4z" fill="currentColor" fill-opacity=".25"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.6 7.6 0 0 1 0 11"/><path class="lv-voff" d="M4 4l16 16"/></svg>';
-const MIC_WHY = { denied: '브라우저에서 마이크 사용을 허용해 주세요', nomic: '마이크를 찾지 못했어요', none: '이 연결에서는 마이크를 쓸 수 없어요', error: '마이크를 켜지 못했어요' };
+const MIC_WHY = { denied: '브라우저에서 마이크 사용을 허용해 주세요', blocked: '이 페이지 안에서는 마이크가 막혀 있어요. GitHub 주소로 열어 주세요', nomic: '마이크를 찾지 못했어요', none: '이 연결에서는 마이크를 쓸 수 없어요', error: '마이크를 켜지 못했어요' };
 const KITS = ['#ffffff', '#ff5a36'];
 const VIEW = { x: -5, y: -3, w: 115, h: 74 };
 const SPRITE = 0.85;                // the highlight's player drawing, at this size on the whole pitch
@@ -334,9 +334,15 @@ class LiveScreen {
     const play = (stream) => {
       try {
         if (!this.voiceEl) {
-          this.voiceEl = new this.win.Audio();
-          this.voiceEl.autoplay = true;
+          // in the page, not a loose object: some browsers only play a call's sound from an element that is in the document
+          const el = this.win.document.createElement('audio');
+          el.autoplay = true;
+          el.setAttribute('playsinline', '');
+          el.hidden = true;
+          this.root.appendChild(el);
+          this.voiceEl = el;
         }
+        this.voiceEl.volume = 1;
         this.voiceEl.srcObject = stream;
         this.voiceEl.muted = !this.spkOn;
         const p = this.voiceEl.play();
@@ -346,6 +352,16 @@ class LiveScreen {
     v.onremote = play;
     if (v.remote) play(v.remote);
     this.drawVoice();
+  }
+
+  /** Starts the other's sound again where the browser held it back until a press. */
+  voiceKick() {
+    try {
+      const el = this.voiceEl;
+      if (!el || !el.srcObject || !el.paused) return;
+      const p = el.play();
+      if (p && typeof p.catch === 'function') p.catch(() => { /* at the next press */ });
+    } catch (err) { /* no sound here */ }
   }
 
   drawVoice(say) {
@@ -363,7 +379,8 @@ class LiveScreen {
       const t = spk.querySelector('span');
       if (t) t.textContent = this.spkOn ? '상대 소리 켜짐' : '상대 소리 꺼짐';
     }
-    if (line) line.textContent = say !== undefined ? say : this.theirMicOn ? '상대가 마이크를 켰어요' : this.micOn ? '말하면 상대에게 들려요' : '마이크는 눌러야 켜져요 (M)';
+    const shut = !!(this.voice && this.voice.blocked);
+    if (line) line.textContent = say !== undefined ? say : this.theirMicOn ? '상대가 마이크를 켰어요' : this.micOn ? '말하면 상대에게 들려요' : shut ? '여기서는 듣기만 돼요' : '마이크는 눌러야 켜져요 (M)';
   }
 
   async toggleMic() {
@@ -396,12 +413,14 @@ class LiveScreen {
   toggleSpk() {
     this.spkOn = !this.spkOn;
     try { if (this.voiceEl) this.voiceEl.muted = !this.spkOn; } catch (err) { /* ignore */ }
+    this.voiceKick();
     this.drawVoice();
   }
 
   theirMic(on) {
     const was = this.theirMicOn;
     this.theirMicOn = !!on;
+    if (on) this.voiceKick();
     this.drawVoice();
     if (on && !was) this.app.toast(`${this.rival.name}님이 마이크를 켰어요${this.spkOn ? '' : '. 상대 소리가 꺼져 있어요'}`, { kind: 'info' });
   }
@@ -412,7 +431,7 @@ class LiveScreen {
     if (this.micOn) { try { this.session.mic(false); } catch (err) { /* gone */ } }
     this.micOn = false;
     try { if (v) { v.onremote = () => {}; const p = v.off(); if (p && typeof p.catch === 'function') p.catch(() => {}); } } catch (err) { /* gone */ }
-    try { if (this.voiceEl) { this.voiceEl.pause(); this.voiceEl.srcObject = null; } } catch (err) { /* ignore */ }
+    try { if (this.voiceEl) { this.voiceEl.pause(); this.voiceEl.srcObject = null; this.voiceEl.remove(); } } catch (err) { /* ignore */ }
     this.voiceEl = null;
     const bar = this.$('#lv-voice');
     if (bar) bar.hidden = true;
@@ -486,6 +505,7 @@ class LiveScreen {
       const t = e.target;
       if (t && t.closest && t.closest('input, textarea, select, dialog')) return;
       const down = e.type === 'keydown';
+      if (down && !e.repeat) this.voiceKick();
       if (KEY_DIR[e.code]) { if (down) this.keys.add(e.code); else this.keys.delete(e.code); e.preventDefault(); this.push(); return; }
       if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) { this.keySig('space', down); this.space(down); } return; }
       if (KEY_B.includes(e.code)) { e.preventDefault(); if (down && !e.repeat) this.chargeStart(true); else if (!down) this.chargeEnd(); return; }

@@ -2811,3 +2811,10 @@ MOM 티켓 1,500 in its DEC-0014 section).
   and the lock line on the 스페셜 tile; in the stadium screen the closing hint of the 경기장, 토너먼트, 온라인 and 스페셜
   tabs, the twist's sentence under its name, and the note under 컴퓨터와 연습; the offline line at the top of the 우편함.
   Locks, prices and halved rewards are still shown by the cards themselves.
+
+- **마이크: why it fails, and the other's sound (2026-12-21, the user's "1대1에서 마이크 안되는 문제").** A page that is
+  not allowed the microphone (a frame without that permission, read from the document's permissions policy, or a
+  refusal inside a frame where no policy can be read) answers `why: 'blocked'` without asking the browser; the toast says
+  "이 페이지 안에서는 마이크가 막혀 있어요. GitHub 주소로 열어 주세요" and the voice line reads "여기서는 듣기만 돼요".
+  `voice.blocked` tells it beforehand. The other player's sound plays from an `<audio>` element that is in the page,
+  and a held-back start is tried again on the next key press, on 상대 소리 and when the other switches the microphone on.

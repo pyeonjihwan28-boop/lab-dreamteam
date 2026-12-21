@@ -110,6 +110,8 @@ export function createPeer({ RTC = globalThis.RTCPeerConnection, iceWaitMs = 250
     /** Whether this line can carry voices at all (the browser has the pieces and a microphone API). */
     get can() { return !!audioTx && !closed && !!mediaOf(); },
     get sending() { return !!micStream; },
+    /** Whether the page this runs in is not allowed the microphone at all (a frame without that permission). */
+    get blocked() { return !media && micBlocked(); },
     remote: null,
     onremote: noop,
     /** Turns my microphone on: { ok: true } | { ok: false, why: 'none' | 'denied' | 'nomic' | 'error' }. */
@@ -117,12 +119,15 @@ export function createPeer({ RTC = globalThis.RTCPeerConnection, iceWaitMs = 250
       if (micStream) return { ok: true };
       const md = mediaOf();
       if (!audioTx || closed || !md) return { ok: false, why: 'none' };
+      if (voice.blocked) return { ok: false, why: 'blocked' };
       let stream = null;
       try {
         stream = await md.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false });
       } catch (err) {
         const n = err && err.name ? String(err.name) : '';
-        return { ok: false, why: n === 'NotAllowedError' || n === 'SecurityError' ? 'denied' : n === 'NotFoundError' || n === 'OverconstrainedError' ? 'nomic' : 'error' };
+        // inside a frame a refusal that no policy API explains is nearly always the frame's, not the player's
+        const no = n === 'NotAllowedError' || n === 'SecurityError';
+        return { ok: false, why: no ? (!media && framed() && !policyOf() ? 'blocked' : 'denied') : n === 'NotFoundError' || n === 'OverconstrainedError' ? 'nomic' : 'error' };
       }
       const track = stream && typeof stream.getAudioTracks === 'function' ? stream.getAudioTracks()[0] : null;
       if (!track || closed) { stopStream(stream); return { ok: false, why: closed ? 'none' : 'nomic' }; }
@@ -142,6 +147,19 @@ export function createPeer({ RTC = globalThis.RTCPeerConnection, iceWaitMs = 250
   function mediaOf() {
     if (media) return typeof media.getUserMedia === 'function' ? media : null;
     try { const m = globalThis.navigator && globalThis.navigator.mediaDevices; return m && typeof m.getUserMedia === 'function' ? m : null; } catch { return null; }
+  }
+  function policyOf() {
+    try {
+      const d = globalThis.document;
+      const p = d && (d.permissionsPolicy || d.featurePolicy);
+      return p && typeof p.allowsFeature === 'function' ? p : null;
+    } catch { return null; }
+  }
+  function micBlocked() {
+    try { const p = policyOf(); return p ? !p.allowsFeature('microphone') : false; } catch { return false; }
+  }
+  function framed() {
+    try { return !!globalThis.self && globalThis.self !== globalThis.top; } catch { return true; }
   }
   function stopStream(st) {
     try { if (st && typeof st.getTracks === 'function') for (const t of st.getTracks()) t.stop(); } catch { /* gone */ }
