@@ -167,7 +167,6 @@ function stadiumCardHTML(s, hasTeam, half = false, power = null) {
       <dl class="st-kv">
         <div><dt>상금</dt><dd>${prizeLine(s, half)}</dd></div>
         <div><dt>입장료</dt><dd>${coinHTML(s.baseFee)}</dd></div>
-        ${s.loss > 1 ? `<div class="st-kv-loss"><dt>패배</dt><dd>입장료의 ${s.loss}배 손실 ${coinHTML(s.baseFee * s.loss)}</dd></div>` : ''}
         ${oppHTML(s, power)}
         ${recHTML(s, power)}
       </dl>
@@ -640,7 +639,7 @@ class Screen {
     this.busy = true;
     try {
       this.sfx('click');
-      const lose = s.free ? '져도 코인 손실 없음' : s.loss > 1 ? `지면 입장료의 ${s.loss}배인 코인 ${fmt(s.fee * s.loss)}과 트로피 ${fmt(s.baseFee)} 손실` : `지면 입장료와 트로피 ${fmt(s.baseFee)} 손실`;
+      const lose = s.free ? '져도 코인 손실 없음' : `지면 입장료와 트로피 ${fmt(s.baseFee)} 손실`;
       const half = !!cur.bestxi;
       const pc = half ? G.halfPrize(s.coins) : s.coins;
       const pt = half ? G.halfPrize(s.trophies) : s.trophies;

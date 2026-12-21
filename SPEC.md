@@ -2970,10 +2970,8 @@ MOM 티켓 1,500 in its DEC-0014 section).
   cards: the four-player tournament is called 온라인 토너먼트 everywhere the player reads it (card, room, invitations,
   match title, 랩), and the automatic 온라인 토너먼트's card (`onlineIntroHTML`, `#st-on-go`) is no longer drawn. A run
   entered before can still be played to its end (its section is headed "이전 토너먼트 (자동 경기)"); league.js keeps
-  the rules. "경기장 1~3은 패배시 건거의 1배, 4~6은 건거의 2배, 7~9는 건거의 3배 잃게 돈": a stadium's `loss`
-  (`league-data.LOSS_FEES`) = how many fees a defeat costs in coins: 1 / 2 / 3. The fee is paid as before; the rest is
-  taken from what the player has left (never under 0). 트로피 lost stay the fee's number; the 스페셜 경기장, the
-  tournaments and a free entry are as before. The card shows "패배 · 입장료의 n배 손실" where n > 1, the confirm says it.
+  the rules. "경기장 1~3은 패배시 건거의 1배, 4~6은 건거의 2배, 7~9는 건거의 3배 잃게 돈" was built the same day and
+  taken out again an hour later on the user's "아 그냥 1,2,3 배 하지마": a defeat costs the fee, as before.
 - 2026-12-21 온라인 4강 토너먼트 (the user's "4명이서 온라인으로 4강 토너먼트도 할수 있게"): four people in the game
   right now play 준결승 1, 준결승 2 and the 결승, every match a hand-played live match that must have a winner
   (`createSession({ decide: true })`: 연장전, 승부차기). `game/cup4-net.js` (no DOM): the lines `{ y: 'inv' | 'yes' |

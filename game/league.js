@@ -488,10 +488,7 @@ function settleStadium(save, c, now) {
     coins = prize - fee;
     trophies = half ? halfPrize(def.trophies) : def.trophies;
   } else if (result === 'L') {
-    // a defeat costs def.loss fees (league-data LOSS_FEES): the fee, and the rest from what the player has left
-    const left = Math.max(0, Math.floor(Number(save.coins) || 0) - (c.feePaid ? 0 : fee));
-    const more = Math.min(left, fee * (Math.max(1, Math.trunc(Number(def.loss)) || 1) - 1));
-    coins = -fee - more;
+    coins = -fee;
     trophies = -Math.min(g.tr, feeOf(def, half));
   }
   addCoins(save, c.feePaid ? coins + fee : coins);   // a shootout's fee was paid at kick-off
@@ -499,7 +496,7 @@ function settleStadium(save, c, now) {
   g.tr = Math.max(0, g.tr + trophies);
   g.stat.p += 1;
   if (result === 'W') { g.stat.w += 1; g.stat.won += prize; g.stat.paid += fee; }
-  else if (result === 'L') { g.stat.l += 1; g.stat.paid += -coins; }
+  else if (result === 'L') { g.stat.l += 1; g.stat.paid += fee; }
   else g.stat.d += 1;
 
   // league: a promotion gives PROMO_SHIELD protected matches; else a protected match uses one up; else a loss
