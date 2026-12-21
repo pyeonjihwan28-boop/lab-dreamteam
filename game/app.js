@@ -22,6 +22,7 @@ import { startUpdates } from './update.js';
 import { profileView, friendsView, rankView, mailView, chatView, renameMe } from './social.js';
 import { openTutorial, tutorialDue } from './tutorial.js';
 import { mountLab, openLab } from './lab.js';
+import { mountWorld } from './world.js';
 import { startCoach, resumeCoach, coachActive } from './coach.js';
 import { startHub } from './hub.js';
 import { liveView, startLive } from './live.js';
@@ -1140,6 +1141,7 @@ async function greet() {
   }
 }
 
+let worldStop = () => {};   // stops the lobby's 전체 채팅 watch
 const lobbyView = {
   id: 'lobby',
   render(root) {
@@ -1148,6 +1150,8 @@ const lobbyView = {
     $('#hdr')?.classList.add('is-lobby');
     root.innerHTML = LB.lobbyHTML(app, lobbyCtx());
     paintLobbyOnline();
+    try { worldStop(); } catch (err) { /* ignore */ }
+    try { worldStop = mountWorld(app, root); } catch (err) { worldStop = () => {}; console.error('[shell] world chat', err); }   // 전체 채팅 (world.js)
     root.onclick = (e) => {
       if (e.target && e.target.closest && e.target.closest('#lob-online-off')) { showFirebaseHelp(); return; }
       LB.onLobbyClick(e, app, lobbyCtx());
@@ -1162,6 +1166,8 @@ const lobbyView = {
   leave() {
     clearInterval(lobbyTick);
     lobbyTick = 0;
+    try { worldStop(); } catch (err) { /* ignore */ }
+    worldStop = () => {};
     $('#hdr')?.classList.remove('is-lobby');
   },
 };

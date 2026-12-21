@@ -279,6 +279,48 @@ claude-header.is-lobby { display: none; }
   font: 800 14px/1.1 var(--f-body);
   white-space: nowrap;
 }
+/* 전체 채팅 (world.js): a bar above the 순위표 button with the newest line; pressed, the talk opens in its place */
+.lob-chat { position: relative; z-index: 2; align-self: flex-end; max-width: calc(100% - 12px); margin: auto 6px 0; color: var(--paper); }
+.lob .lob-chat + .lob-rank { margin-top: 0; }
+.lob .lob-chat-bar {
+  display: inline-flex; align-items: center; gap: 8px; min-height: 44px; width: min(300px, 100%); padding: 6px 12px;
+  border: 0; border-radius: 8px; background: rgba(18, 18, 18, .92); color: var(--paper); text-align: left;
+}
+.lob .lob-chat-bar[hidden] { display: none; }
+.lob .lob-chat-bar:hover { background: #2a2a2a; }
+.lob-chat-bar svg { flex: none; color: var(--green); }
+.lob-chat-bar-tx { display: grid; min-width: 0; }
+.lob-chat-bar-tx b { font: 800 14px/1.25 var(--f-body); }
+.lob-chat-bar-tx span { overflow: hidden; color: #cfcfcf; font: 400 13px/1.3 var(--f-body); text-overflow: ellipsis; white-space: nowrap; }
+.lob-chat-panel {
+  display: flex; flex-direction: column; width: min(340px, calc(100cqw - 12px)); height: clamp(190px, calc(100cqh - 290px), 420px);
+  border-radius: 10px; background: rgba(18, 18, 18, .96); box-shadow: 0 12px 32px rgba(0, 0, 0, .5); overflow: hidden;
+}
+.lob-chat-panel[hidden] { display: none; }
+.lob-chat-head { flex: none; display: flex; align-items: baseline; gap: 8px; padding: 0 4px 0 12px; background: #1f1f1f; }
+.lob-chat-head b { font: 800 15px/44px var(--f-body); }
+.lob-chat-head small { flex: 1 1 auto; min-width: 0; overflow: hidden; color: var(--muted); font: 400 13px/1.3 var(--f-body); text-overflow: ellipsis; white-space: nowrap; }
+.lob .lob-chat-x { flex: none; align-self: center; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--paper); }
+.lob .lob-chat-x:hover { background: #2a2a2a; }
+.lob-chat-log { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 2px; padding: 8px; scrollbar-width: thin; scrollbar-color: #343434 transparent; }
+.lob-chat-note { margin: 0 4px 6px; color: var(--muted); font: 400 13px/1.45 var(--f-body); }
+.lob-chat-note.is-off { color: #f5a524; }
+.lob .lob-chat-line {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; align-items: baseline; min-height: 44px; padding: 5px 8px;
+  border: 0; border-radius: 8px; background: transparent; color: var(--paper); text-align: left;
+}
+.lob .lob-chat-line:hover { background: #2a2a2a; }
+.lob-chat-line b { grid-column: 1; overflow: hidden; color: var(--green); font: 800 13px/1.3 var(--f-body); text-overflow: ellipsis; white-space: nowrap; }
+.lob-chat-line.is-me b { color: #ffd23f; }
+.lob-chat-line small { grid-column: 2; grid-row: 1; color: var(--muted); font: 400 13px/1.3 var(--f-label); }
+.lob-chat-line span { grid-column: 1 / -1; font: 400 14px/1.4 var(--f-body); overflow-wrap: anywhere; }
+.lob-chat-form { flex: none; display: flex; gap: 6px; padding: 8px; border-top: 1px solid #2a2a2a; }
+.lob-chat-in { flex: 1 1 auto; min-width: 0; height: 44px; padding: 0 12px; border: 1px solid #535353; border-radius: 9999px; background: #121212; color: var(--paper); font: 400 16px/1 var(--f-body); }
+.lob-chat-in:focus { outline: 2px solid var(--green); outline-offset: 0; border-color: transparent; }
+.lob-chat-in:disabled { opacity: .5; }
+.lob .lob-chat-send { flex: none; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: var(--green); color: #121212; }
+.lob .lob-chat-send:disabled { opacity: .5; cursor: default; }
+.lob .lob-chat-bar:focus-visible, .lob .lob-chat-x:focus-visible, .lob .lob-chat-line:focus-visible, .lob .lob-chat-send:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .lob .lob-rank svg { color: var(--gold); flex: none; }
 .lob .lob-rank:hover { background: #2a2a2a; }
 .lob .lob-rank:active { transform: translateY(1px); }

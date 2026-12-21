@@ -1,5 +1,5 @@
 {
- "v": "1a741f9e0276",
+ "v": "356d32aef601",
  "files": [
   "app.js",
   "art.js",
@@ -50,6 +50,7 @@
   "tutorial.js",
   "ui-sound.js",
   "update.js",
-  "version.js"
+  "version.js",
+  "world.js"
  ]
 }

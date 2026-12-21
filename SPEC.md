@@ -1406,6 +1406,18 @@ restate them differently here), DEC-0011 and DEC-0015; this section says how the
   shown escaped. The talk is kept only while the page is open (`LAB_LOG_MAX` lines). It is not a language model
   and says so when asked. 공지 `n-20261221-lab` tells of it (the user's "이메일 공지로 업데이트 (랩 AI) 한것도 보내"), with
   a "랩에게 물어보기" button (`act: 'lab'`).
+- **전체 채팅** (the user's "여기 위 빈공간에 전체 실시간 채팅도", 2026-12-21). `game/world.js`. In the lobby's hero,
+  above the 순위표 button: a bar (`#lob-chat-bar`) with the newest line; pressed, the talk opens in its place
+  (`#lob-chat-panel`: `#lob-chat-log`, `#lob-chat-in` of at most `WORLD_TEXT_MAX` = 80 letters, 보내기, 접기), and
+  stays open across screens until it is folded. The store: one document per account, `chat/<uid>` = `{ name, t,
+  lines }` with that account's last `WORLD_LINES` (5) lines, written only by its owner (claude.ai: `chat` +
+  `chat/{self}`; Firebase: the `chat` rule in docs/02-systems/firebase.md, which the project's owner adds), so
+  nobody writes in another's name. The talk is the lines of the `WORLD_SPEAKERS` (30) accounts that spoke last,
+  merged by time, the newest `WORLD_SHOWN` (40), watched live only while the lobby is up. One line per
+  `WORLD_GAP_MS` (3 s) from a browser. Lines are plain text, shown escaped, never links. A press on my own line
+  asks to take it back; on another's: 프로필 보기 or 이 사람 숨기기 (kept in this browser, `lab-dreamteam:world-hide`).
+  The talk says at its top that everybody in the game reads it and that private details do not belong there.
+  With no store, or a store that refuses the path, the bar says "아직 연결되지 않았어요" and the box is closed.
 - **The keys show above the pitch** (the user's "경기에서 스페이스나 shift누르면 뜨게위에 표시", 2026-12-21): in the
   hand-played match a tag at the top centre of the pitch (`#lv-keysig`, live.js `keySig`) shows 스페이스 with what
   it does now ("패스 · 길게 누르면 슛", then "슛 모으는 중" from `HOLD_MS` on, "태클" without the ball; let go: "패스" or
@@ -2753,6 +2765,8 @@ MOM 티켓 1,500 in its DEC-0014 section).
     (band top row / line / goals, the formation dialog, the 카드 선택권 panel and 거래소에 팔기, the MOM odds link, 칭호 badges,
     the 베스트 XI tile, 미션 item rows) for text under 13 px, controls under 44 px and, under reduced motion, running
     animations.
+- `node tests/world.test.js` (3 tests, with `tests/fake-db.js`): 전체 채팅's documents and merge, two accounts
+  talking live, lines taken back, a viewer who may not write, no store.
 - `node tests/lab.test.js` (6 tests): 랩's answers: every topic by its own question and by everyday wordings,
   every playstyle and player by name, numbers from the save, unknown questions, odd input.
 - `node tests/trade.test.js` (63 tests, with `tests/fake-db.js`): the 거래소 protocol alone (`game/trade-net.js`):

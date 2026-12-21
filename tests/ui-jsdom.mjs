@@ -1974,6 +1974,93 @@ check('랩: the helper at the lower right opens a panel, answers a typed questio
   t.close();
 });
 
+check('전체 채팅: a bar in the lobby shows the newest line; opened, a line typed here shows on another account at once; my line can be taken back, another account hidden', async () => {
+  const { createFakeDb } = await import(join(ROOT, 'tests/fake-db.js'));
+  const fake = createFakeDb({ start: Date.now() });
+  const claudeFor = (uid) => {
+    const db = fake.forViewer(uid, { level: 'interact' });
+    const user = { id: async () => uid, can: async () => true, profiles: async () => ({}) };
+    return { use: async (n) => (n === 'db' ? db : n === 'user' ? user : null) };
+  };
+  const sa = L.newSave(0); L.setProfileName(sa, '편지환');
+  const sb = L.newSave(0); L.setProfileName(sb, '가람');
+  // somebody spoke before: their document, as their game writes it (with markup in it)
+  await fake.forViewer('acct-old', { level: 'interact' }).doc('chat/acct-old').set({ name: '<i>옛날</i>', t: Date.now() - 60000, lines: [{ t: Date.now() - 60000, text: '<b id="wx">하이</b>' }] });
+  const a = await boot(sa, { claude: claudeFor('acct-a'), width: 1280 });
+  const b = await boot(sb, { claude: claudeFor('acct-b'), width: 1280 });
+  await sleep(500);
+  for (const t of [a, b]) {
+    assert.ok(t.$('#lob-chat-bar'), 'the bar is in the lobby');
+    assert.equal(t.$('#lob-chat-panel').hidden, true);
+    assert.match(t.$('#lob-chat-last').textContent, /옛날.*: .*하이/);
+    assert.equal(t.d.getElementById('wx'), null, 'a stored line is never markup');
+  }
+  // the bar is above the 순위표 button, in the hero
+  assert.ok(a.$('.lob-center > #lob-chat + #lob-rank'));
+  a.click('#lob-chat-bar'); await sleep(30);
+  assert.equal(a.$('#lob-chat-panel').hidden, false);
+  assert.equal(a.$('#lob-chat-bar').hidden, true);
+  assert.match(a.$('#lob-chat-log').textContent, /개인 정보는 쓰지 마세요/);
+  assert.equal(a.d.querySelectorAll('#lob-chat-log .lob-chat-line').length, 1);
+  assert.equal(a.$('#lob-chat-in').getAttribute('maxlength'), '80');
+  // a line from a
+  a.$('#lob-chat-in').value = '오늘 대전 할 사람?';
+  a.$('#lob-chat-form').dispatchEvent(new a.w.Event('submit', { bubbles: true, cancelable: true }));
+  await sleep(300);
+  assert.equal(a.$('#lob-chat-in').value, '');
+  assert.equal(a.view(), 'lobby');
+  const mine = [...a.d.querySelectorAll('#lob-chat-log .lob-chat-line')].pop();
+  assert.ok(mine.classList.contains('is-me'));
+  assert.match(mine.textContent, /편지환오늘 대전 할 사람\?/);
+  assert.match(b.$('#lob-chat-last').textContent, /편지환: 오늘 대전 할 사람\?/, 'the other account sees it without doing anything');
+  // too fast
+  a.$('#lob-chat-in').value = '바로 또';
+  a.$('#lob-chat-form').dispatchEvent(new a.w.Event('submit', { bubbles: true, cancelable: true }));
+  await sleep(150);
+  assert.match(a.$('#toasts').textContent, /조금 천천히/);
+  assert.equal(a.$('#lob-chat-in').value, '바로 또', 'what was typed stays');
+  // b answers; a sees it in the open talk
+  b.click('#lob-chat-bar'); await sleep(30);
+  b.$('#lob-chat-in').value = '나!';
+  b.$('#lob-chat-form').dispatchEvent(new b.w.Event('submit', { bubbles: true, cancelable: true }));
+  await sleep(300);
+  assert.match([...a.d.querySelectorAll('#lob-chat-log .lob-chat-line')].pop().textContent, /가람나!/);
+  assert.equal(fake.paths('chat/').length, 3, 'one document per account');
+  // b hides the old account for itself
+  b.d.querySelector('#lob-chat-log .lob-chat-line').click(); await sleep(60);
+  {
+    const dl = [...b.d.querySelectorAll('dialog[open]')].pop();
+    assert.ok(dl, 'a line of another account opens its choices');
+    const hide = [...dl.querySelectorAll('.dlg-actions .btn')].find((x) => /숨기기/.test(x.textContent));
+    hide.click(); await sleep(80);
+  }
+  assert.doesNotMatch(b.$('#lob-chat-log').textContent, /하이/);
+  assert.match(a.$('#lob-chat-log').textContent, /하이/, 'only on that browser');
+  // a takes its own line back
+  a.d.querySelector('#lob-chat-log .lob-chat-line.is-me').click();
+  await a.dialogOk(); await sleep(300);
+  assert.doesNotMatch(a.$('#lob-chat-log').textContent, /오늘 대전 할 사람/);
+  assert.doesNotMatch(b.$('#lob-chat-log').textContent, /오늘 대전 할 사람/);
+  // leaving the lobby and coming back keeps the talk open and current
+  a.click('#tile-album'); await sleep(60);
+  a.click('#btn-home'); await sleep(200);
+  assert.equal(a.$('#lob-chat-panel').hidden, false);
+  assert.match(a.$('#lob-chat-log').textContent, /가람나!/);
+  a.click('#lob-chat-x'); await sleep(20);
+  assert.equal(a.$('#lob-chat-bar').hidden, false);
+  noBad(a.$('#lob-chat').textContent, 'world chat');
+  assert.deepEqual(a.errors, []);
+  assert.deepEqual(b.errors, []);
+  a.close(); b.close();
+  // without a store the bar says so and the box is closed
+  const lone = await boot(null);
+  await sleep(300);
+  assert.match(lone.$('#lob-chat-last').textContent, /아직 연결되지 않았어요/);
+  lone.click('#lob-chat-bar'); await sleep(20);
+  assert.equal(lone.$('#lob-chat-in').disabled, true);
+  lone.close();
+});
+
 let failed = 0;
 for (const [name, fn] of checks) {
   try { await fn(); console.log('ok   ' + name); } catch (e) { failed += 1; console.log('FAIL ' + name + '\n' + (e && e.stack ? e.stack.split('\n').slice(0, 8).join('\n') : e)); }

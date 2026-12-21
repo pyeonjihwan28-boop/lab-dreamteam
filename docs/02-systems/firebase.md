@@ -26,6 +26,7 @@ service cloud.firestore {
     match /presence/{id} { allow read, write: if signedIn(); }
     match /clocks/{uid} { allow read, write: if signedIn() && request.auth.uid == uid; }
     match /profiles/{uid} { allow read: if signedIn(); allow write: if signedIn() && request.auth.uid == uid; }
+    match /chat/{uid} { allow read: if signedIn(); allow write: if signedIn() && request.auth.uid == uid; }
     match /inbox/{uid}/items/{id} {
       allow create: if signedIn() && request.resource.data.from == request.auth.uid;
       allow read, update, delete: if signedIn() && request.auth.uid == uid;
@@ -37,6 +38,12 @@ service cloud.firestore {
 The `profiles` line came with the accounts (계정, 2026-12-20): a project set up before that needs it added and
 published, else names, friends and other accounts' profiles stay closed on the GitHub Pages copy (the rest
 works as before).
+
+The `chat` line came with the lobby's 전체 채팅 (2026-12-21): one document per account, `chat/<uid>` =
+`{ name, t, lines: [{ t, text }] }` (that account's last five lines), which only its owner may write. Without the
+line the lobby's bar says "아직 연결되지 않았어요" and nothing else changes. To take somebody's lines away, delete
+their document in the console (Firestore Database > chat). On claude.ai the same path is declared as `chat`
+(read view / write owner) with `chat/{self}` (read view / write interact).
 
 The `inbox` block came with the 우편함 (friend requests and chat, 2026-12-20): without it requests and chat stay
 closed on the GitHub Pages copy (the 순위표, 공지 and everything else work). It lets a signed-in browser drop an

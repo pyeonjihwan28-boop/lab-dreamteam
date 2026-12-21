@@ -22,6 +22,7 @@ import { leagueBadgeSVG, stadiumArtSVG, menuArtSVG, packArtSVG } from './art.js'
 import { LEAGUES } from './league-data.js';
 import { meChipHTML } from './social.js';
 import { hubState } from './hub.js';
+import { worldHTML } from './world.js';
 
 const db = buildDB();
 
@@ -212,6 +213,7 @@ export function lobbyHTML(app, x) {
         <h1 class="lob-title sr-only" id="lb-title"><span>연구실</span> <span>드림팀</span></h1>
       </div>
       <div class="lob-xi" id="lob-xi" title="베스트 XI"${p['lob-xi'] ? '' : ' hidden'}>${p['lob-xi']}</div>
+      ${worldHTML()}
       ${b('lob-rank', 'lob-rank', ' title="플레이어 순위표"')}
       ${b('lob-star', 'lob-star')}
     </section>
