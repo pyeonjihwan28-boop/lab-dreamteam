@@ -1606,6 +1606,24 @@ function drawCards(squad, open, rng, guaranteeId) {
 function momCardOf(squad) {
   return squad.cardIds.find((id) => DB.byId[id].mom) || null;
 }
+// Which MOM squad a MOM 티켓 shows (the user's "이거 레전드를 20%로 나머지는 주전 남경모", 2026-12-21, under the table that
+// said 레전드 75% / 주전 25%: three of the four MOM cards are 레전드): the squads whose MOM card is a 레전드 share
+// MOM_LEG_SHARE between them, the others (today 남경모's alone) share the rest. Alike for every squad in the rule tests.
+export const MOM_LEG_SHARE = COIN_LEGACY ? null : 0.2;
+function momWeights(squads) {
+  if (MOM_LEG_SHARE === null) return squads.map(() => 1);
+  const isLeg = squads.map((s) => { const id = momCardOf(s); return !!id && DB.byId[id].tier === 'leg'; });
+  const nLeg = isLeg.filter(Boolean).length, nOther = squads.length - nLeg;
+  if (!nLeg || !nOther) return squads.map(() => 1);
+  return isLeg.map((leg) => (leg ? MOM_LEG_SHARE / nLeg : (1 - MOM_LEG_SHARE) / nOther));
+}
+/** The squads in the order they are tried: drawn one after the other by momWeights. */
+function momOrder(squads, rng) {
+  if (MOM_LEG_SHARE === null) return shuffle(squads.slice(), rng);
+  const pool = squads.slice(), out = [];
+  while (pool.length) out.push(pool.splice(weightedIndex(rng, momWeights(pool)), 1)[0]);
+  return out;
+}
 
 function doSpin(save, mode, rng) {
   return withLuck(draftLuck(save), () => doSpinNow(save, mode, rng));
@@ -1620,7 +1638,7 @@ function doSpinNow(save, mode, rng) {
     // Prefer MOM squads whose MOM card can actually be placed, so a ticket is never wasted.
     const useful = MOM_SQUADS.filter((s) => open.has(DB.personById[s.mom].pos));
     const first = useful.length ? useful : MOM_SQUADS;
-    const order = [...shuffle(first.slice(), rng), ...shuffle(MOM_SQUADS.filter((s) => !first.includes(s)), rng)];
+    const order = [...momOrder(first, rng), ...momOrder(MOM_SQUADS.filter((s) => !first.includes(s)), rng)];
     for (const s of order) {
       cards = drawCards(s, open, rng, momCardOf(s));
       if (cards) { squad = s; break; }
@@ -2534,7 +2552,7 @@ function inclusionProbs(ids, k) {
 /**
  * 'base' | 'charm' | 'mom' | 'momRest' -> [{ tier, name, p (0..1), pct (one decimal %) }] rook -> leg.
  * 'momCard' and 'momRest' (2026-12-21, the user's "루키 MOM이 없어서 다른 높은 등급이 저것보다 훨씬 자주 나오는 문제"):
- * the grade of the MOM card a MOM 티켓 spin always shows (every MOM squad alike), and the grades of the three
+ * the grade of the MOM card a MOM 티켓 spin always shows (the squads by momWeights), and the grades of the three
  * cards beside it. 'mom' mixes the four cards, which reads as if the ticket gave a 루키 half the time.
  * Per-card grade odds of a spin (SPEC 3.17): squad weights × the exact chance each card of the
  * squad is among the 4 shown (weighted by grade, see drawCards). Ignores the rare fit-guarantee swap.
@@ -2546,7 +2564,7 @@ function oddsTableNow(mode) {
   let squads = SQUADS;
   let weights = SQUADS.map(() => 1);
   if (mode === 'charm') weights = CHARM_WEIGHTS.slice();
-  else if (mode === 'mom' || mode === 'momRest' || mode === 'momCard') { squads = MOM_SQUADS; weights = MOM_SQUADS.map(() => 1); }
+  else if (mode === 'mom' || mode === 'momRest' || mode === 'momCard') { squads = MOM_SQUADS; weights = momWeights(MOM_SQUADS); }
   const W = weights.reduce((a, b) => a + b, 0);
   const acc = Object.fromEntries(TIERS.map((t) => [t.id, 0]));
   squads.forEach((s, i) => {

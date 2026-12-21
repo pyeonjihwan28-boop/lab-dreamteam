@@ -67,7 +67,27 @@ test('MOM 티켓 확률: the grades beside the certain MOM card sum to 1 and hol
   const card = L.oddsTable('momCard');
   assert.ok(Math.abs(card.reduce((x, y) => x + y.p, 0) - 1) < 1e-9);
   assert.equal(card.find((x) => x.tier === 'rook').p, 0, 'no 루키 MOM card: the table says so');
-  assert.ok(card.find((x) => x.tier === 'leg').p > 0.5);
+  // the user's "이거 레전드를 20%로 나머지는 주전 남경모" (2026-12-21)
+  assert.ok(Math.abs(card.find((x) => x.tier === 'leg').p - 0.2) < 1e-9, '레전드 20%');
+  assert.ok(Math.abs(card.find((x) => x.tier === 'reg').p - 0.8) < 1e-9, '주전 (남경모) 80%');
+  assert.equal(L.MOM_LEG_SHARE, 0.2);
+  // and the spins follow the table: the MOM card of 4,000 first spins of a draft
+  let x = 12345;
+  const rng = () => { x = (x * 1664525 + 1013904223) >>> 0; return x / 4294967296; };
+  const seen = { leg: 0, nam: 0, other: 0 };
+  const N = 4000;
+  for (let k = 0; k < N; k++) {
+    const s = L.newSave();
+    s.inv.mom = 1;
+    assert.ok(L.startDraft(s, '321'));
+    const roll = L.spin(s, { mom: true }, rng);
+    assert.ok(roll, 'a MOM spin');
+    const ids = s.current.roll.cards.map((c) => (typeof c === 'string' ? c : c.id));
+    assert.ok(ids.includes('KH03-5') || ids.some((id) => ['KH01-0', 'SY02-1', 'KL04-1'].includes(id)), 'a MOM card is among the four');
+    if (ids.includes('KH03-5')) seen.nam += 1;
+    else seen.leg += 1;
+  }
+  assert.ok(Math.abs(seen.nam / N - 0.8) < 0.03, `남경모's MOM card in about 80% of the spins (${seen.nam / N})`);
   const all = L.oddsTable('mom');
   assert.ok(Math.abs(all.reduce((a, x) => a + x.p, 0) - 1) < 1e-9);
 });
