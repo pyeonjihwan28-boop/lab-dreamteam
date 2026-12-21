@@ -965,6 +965,24 @@ class LiveScreen {
     }
   }
 
+  /**
+   * The crowd (app.crowd; the user's "응원 효과음도(골대 가까이 하면 관중 소리 커지게)", 2026-12-21): a murmur through the
+   * match that grows as the ball comes near a goal and is loudest at a goal. Told to the sound a few times a second.
+   */
+  crowdAt(s, bx, by, tNow) {
+    if (typeof this.app.crowd !== 'function' || this.app.fast === true) return;
+    if (this.crowdT && tNow - this.crowdT < 180) return;
+    this.crowdT = tNow;
+    let lv = 0;
+    if (s.ph === 'goal') lv = 1;
+    else if (s.ph === 'play' || s.ph === 'ready') {
+      const d = Math.hypot((bx < FIELD.w / 2 ? 0 : FIELD.w) - bx, FIELD.h / 2 - by);
+      const near = 1 - Math.max(0, Math.min(1, (d - 10) / (FIELD.w / 2 - 10)));
+      lv = 0.12 + 0.78 * near * near;
+    }
+    try { this.app.crowd(lv); } catch (err) { /* no sound */ }
+  }
+
   /** Puts the world layer so that the stage shows `cam` ({ x, y, w, h } in metres). */
   camMove(cam) {
     this.cam = cam;
@@ -1110,6 +1128,7 @@ class LiveScreen {
     this.ballSh.setAttribute('cy', (by + 0.45 + air * 0.8).toFixed(2));
     this.camFollow(s, bx, by, tNow);
     this.paintOffs(s);
+    this.crowdAt(s, bx, by, tNow);
     const c = s.ctl[this.me];
     const cx = s.p[c * 2] / SNAP_K, cy = s.p[c * 2 + 1] / SNAP_K;
     this.ring.setAttribute('cx', cx.toFixed(2));
@@ -1274,6 +1293,7 @@ class LiveScreen {
     const doc = this.root.ownerDocument;
     try { if (this.raf) this.win.cancelAnimationFrame(this.raf); } catch (err) { /* ignore */ }
     this.raf = 0;
+    try { if (typeof this.app.crowd === 'function') this.app.crowd(0); } catch (err) { /* no sound */ }
     for (const t of this.timers) clearTimeout(t);
     this.timers = [];
     this.chargeDrop();
