@@ -2860,3 +2860,14 @@ MOM 티켓 1,500 in its DEC-0014 section).
   match's strength reads as stars at the card's own gain per star, up to `RIVAL_STARS` of the match's league (주전 1,
   에이스 2, 스타 3, 레전드 4; none in the 루키 리그) and up to five when the opponent was raised to keep up with a
   strong team. The OVR is the same as before; the result screen's lineup shows "★n" beside the name.
+
+- **강화 재료 (2026-12-21, the user's "강화할떄 강화 재료 넣어서 강화 확률 올려주는 것도(최대 20% 상승)", "5명").** Up to
+  `logic.ENH_MAT_MAX` (5) other cards go into one 강화 attempt; each adds `ENH_MAT_RATE` (4 points) to its success
+  chance, never past 100 % (`enhRateWith(level, n)`). A material is one spare copy of another 도감 card: the card's
+  last copy always stays, and the copy must be free to leave by the 거래소's rules (`enhMaterialList(save, cardId,
+  chosen)` lists what can still go in, weakest first). `enhance(save, cardId, rng, now, mats)` takes the materials
+  first, all or none ('강화 재료는 5장까지예요', '재료로 쓸 수 없는 카드가 있어요'), and uses them up whether the attempt
+  succeeds or fails; with materials its answer also carries `rate` and `spent.mats`. In the card detail's 선수 강화
+  panel (`#enh-mat`, not shown for the first star, which is certain): five places, a card in a place comes out on a
+  press (`data-act="mat-out"`), "재료 넣기" opens the list (`data-act="mat-in"`), the 성공률 shows the raised chance
+  and "재료 +n%". The places are empty again after an attempt and when another edition is opened.

@@ -766,7 +766,7 @@ function cardDetailHTML(app, id, o = {}) {
         ${factRow('대회 기록', personRecordHTML(app, person || { id: c.person, lab: c.lab, goals: 0, moms: 0 }))}
         ${factRow('도감', `<b class="mt-cd-copies">${fmt(copies)}장</b> <span class="mt-dim">${esc(copyNote)}</span>`)}
       </dl>
-      ${enhPanelHTML(app, c)}
+      ${enhPanelHTML(app, c, o)}
       ${pickHTML(app, c)}
       ${sellPanelHTML(app, c)}
       <div class="mt-cd-eds">
@@ -783,7 +783,35 @@ function cardDetailHTML(app, id, o = {}) {
  * what the player holds) and its success chance, "강화하기 ★n → ★n+1" (disabled with the reason when it
  * cannot be done), "최대 강화" at ENH_MAX, and what a failure costs. Numbers from logic.enhanceInfo.
  */
-function enhPanelHTML(app, c) {
+/** 강화 재료 of the 선수 강화 panel: the five places, the cards in them (a press takes one out), and the list to add from. */
+function enhMatsHTML(app, c, mats, open) {
+  const db = app.db;
+  const max = num(logic.ENH_MAT_MAX, 5);
+  const each = Math.round(num(logic.ENH_MAT_RATE, 0.04) * 100);
+  let list = [];
+  try { list = logic.enhMaterialList(app.save, c.id, mats) || []; } catch (err) { console.error(err); list = []; }
+  const inHTML = Array.from({ length: max }, (_, i) => {
+    const m = db.byId[mats[i]];
+    if (!m) return '<li class="mt-mat-slot is-empty" aria-hidden="true"></li>';
+    return `<li class="mt-mat-slot"><button type="button" data-act="mat-out" data-i="${i}" aria-label="${esc(`${m.name} ${m.label} 빼기`)}"><b>${esc(m.name)}</b><span>${esc(m.label)} · ${m.ovr}</span><i aria-hidden="true">×</i></button></li>`;
+  }).join('');
+  const full = mats.length >= max;
+  const pick = full ? '' : !list.length
+    ? `<p class="mt-mat-none">${mats.length ? '더 넣을 카드 없음' : '재료로 쓸 남는 카드 없음'}</p>`
+    : `<details class="mt-mat-pick" id="enh-mat-pick"${open ? ' open' : ''}><summary>재료 넣기</summary>
+        <ul class="mt-mat-list">${list.map((x) => {
+    const m = db.byId[x.id];
+    return m ? `<li><button type="button" data-act="mat-in" data-id="${esc(m.id)}"><span class="mt-mat-t is-${esc(m.tier)}" aria-hidden="true"></span><b>${esc(m.name)}</b><span>${esc(m.label)} · OVR ${m.ovr}</span><em>남는 사본 ${fmt(x.left)}장</em></button></li>` : '';
+  }).join('')}</ul></details>`;
+  return `<div class="mt-mat" id="enh-mat">
+      <p class="mt-mat-head"><b>강화 재료</b><span>${mats.length} / ${max} · 한 장에 성공률 +${each}%</span></p>
+      <ul class="mt-mat-in">${inHTML}</ul>
+      ${pick}
+      <p class="mt-mat-note">재료는 성공해도 실패해도 사라짐 · 카드의 마지막 한 장은 남음</p>
+    </div>`;
+}
+
+function enhPanelHTML(app, c, o = {}) {
   let info = null;
   try { info = logic.enhanceInfo(app.save, c.id); } catch (err) { console.error(err); }
   if (!info) return '';
@@ -804,14 +832,20 @@ function enhPanelHTML(app, c) {
     const coins = num(info.next.coins);
     const haveC = num(info.have && info.have.copies);
     const haveK = num(info.have && info.have.coins);
-    const rate = Math.round(num(info.rate) * 100);
+    const base = Math.round(num(info.rate) * 100);
+    // 강화 재료 (2026-12-21): up to five other cards, each +4 points; chosen in the panel under the cost
+    const mats = (Array.isArray(o.mats) ? o.mats : []).filter((id) => app.db.byId[id]);
+    let rate = base;
+    try { rate = Math.round(logic.enhRateWith(lv, mats.length) * 100); } catch (err) { rate = base; }
+    const matHTML = base >= 100 ? '' : enhMatsHTML(app, c, mats, !!o.matOpen);
     const lack = (bad) => (bad ? ' class="is-lack"' : '');
     body = `<p class="mt-enh-next">다음 <b>★${lv + 1}</b> · OVR <b>${num(info.nextOvr)}</b> <em>+${num(info.gain)}</em></p>
       <dl class="mt-enh-cost">
         <div class="mt-enh-row"><dt>비용</dt><dd><b>사본 ${fmt(cost)}장 + ${fmt(coins)} 코인</b>
           <span class="mt-enh-have">보유 <span${lack(haveC < cost + 1)}>사본 ${fmt(haveC)}장</span> · <span${lack(haveK < coins)}>${fmt(haveK)} 코인</span></span></dd></div>
-        <div class="mt-enh-row"><dt>성공률</dt><dd><b class="mt-enh-rate">${rate}%</b><span class="mt-meter mt-enh-meter" aria-hidden="true"><i style="width:${clamp(rate, 0, 100)}%"></i></span></dd></div>
+        <div class="mt-enh-row"><dt>성공률</dt><dd><b class="mt-enh-rate">${rate}%</b>${rate > base ? `<small class="mt-enh-plus">재료 +${rate - base}%</small>` : ''}<span class="mt-meter mt-enh-meter" aria-hidden="true"><i style="width:${clamp(rate, 0, 100)}%"></i></span></dd></div>
       </dl>
+      ${matHTML}
       <button type="button" class="btn btn-primary btn-block mt-enh-go" id="enh-go" data-act="enhance"${info.can ? '' : ' disabled aria-describedby="enh-why"'}>${ico('star', 20)}<span>강화하기 ★${lv} → ★${lv + 1}</span></button>
       ${info.can ? '' : `<p class="mt-enh-why" id="enh-why">${esc(info.reason)}</p>`}`;
   }
@@ -932,11 +966,13 @@ function openCardModal(app, cardId) {
   let fresh = null; // a card that just came in new through 카드 선택권: its detail wears NEW
   let closeDlg = null; // the dialog's close(value) (app.dialog's onOpen)
   let sellTo = null; // 거래소에 팔기: the 거래소's params, used once the dialog has closed for it
+  let mats = [];      // 강화 재료 chosen for the next attempt (card ids, one per copy)
+  let matOpen = false; // the list to add from is open
   const node = document.createElement('div');
   node.className = 'mt-dlg mt-cd-wrap';
   const draw = () => {
     if (clearNew(app, id)) app.commit();
-    node.innerHTML = id ? cardDetailHTML(app, id, { fresh: fresh === id }) : '<p class="mt-empty-d">카드를 찾을 수 없어요.</p>';
+    node.innerHTML = id ? cardDetailHTML(app, id, { fresh: fresh === id, mats, matOpen }) : '<p class="mt-empty-d">카드를 찾을 수 없어요.</p>';
     // the title follows the card: an unowned card can come in through 카드 선택권 (then its 상점 가기
     // action has nothing left to do)
     const dlg = node.closest('dialog');
@@ -1026,7 +1062,9 @@ function openCardModal(app, cardId) {
     busy = true;
     setTimeout(() => { busy = false; }, 450);
     let res = null;
-    try { res = logic.enhance(app.save, c.id, Math.random, app.now()); } catch (err) { console.error(err); }
+    const used = mats.slice();
+    mats = [];
+    try { res = logic.enhance(app.save, c.id, Math.random, app.now(), used); } catch (err) { console.error(err); }
     if (!res || !res.ok) {
       sfx(app, 'error');
       app.toast((res && res.reason) || '강화할 수 없어요', { kind: 'bad' });
@@ -1046,7 +1084,7 @@ function openCardModal(app, cardId) {
     } else {
       sfx(app, 'miss');
       for (const row of rows) row.classList.add('is-shake');
-      app.toast(`강화 실패 · 사본 ${fmt(res.spent.copies)}장과 ${fmt(res.spent.coins)} 코인을 썼어요 (${res.level ? `★${res.level}` : '별 없음'} 유지)`, { kind: 'bad' });
+      app.toast(`강화 실패 · 사본 ${fmt(res.spent.copies)}장과 ${fmt(res.spent.coins)} 코인${res.spent.mats ? `, 재료 ${fmt(res.spent.mats)}장` : ''}을 썼어요 (${res.level ? `★${res.level}` : '별 없음'} 유지)`, { kind: 'bad' });
     }
     const next = node.querySelector('#enh-go:not([disabled])') || node.querySelector('.mt-enh');
     if (next) { try { next.focus({ preventScroll: true }); } catch (err) { /* ignore */ } }
@@ -1056,6 +1094,17 @@ function openCardModal(app, cardId) {
     const go = e.target.closest('[data-act="enhance"]');
     if (go) {
       if (!go.disabled) enhanceNow();
+      return;
+    }
+    const matIn = e.target.closest('[data-act="mat-in"]');
+    if (matIn) {
+      if (db.byId[matIn.dataset.id] && mats.length < num(logic.ENH_MAT_MAX, 5)) { mats.push(matIn.dataset.id); matOpen = true; sfx(app, 'place'); draw(); }
+      return;
+    }
+    const matOut = e.target.closest('[data-act="mat-out"]');
+    if (matOut) {
+      const i = whole(matOut.dataset.i);
+      if (i >= 0 && i < mats.length) { mats.splice(i, 1); sfx(app, 'click'); draw(); }
       return;
     }
     const pk = e.target.closest('[data-act="use-pick"]');
@@ -1071,6 +1120,8 @@ function openCardModal(app, cardId) {
     const b = e.target.closest('.mt-cd-ed button[data-id]');
     if (!b || !db.byId[b.dataset.id]) return;
     id = b.dataset.id;
+    mats = [];
+    matOpen = false;
     sfx(app, 'click');
     draw();
     const cur = node.querySelector('.mt-cd-card');

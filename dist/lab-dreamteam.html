@@ -5636,6 +5636,44 @@ dialog.dlg:has(> .dlg-body > .dr-fpick) { width: min(640px, calc(100% - 32px)); 
 .mt-alb-n { font-weight: 700; font-size: 13px; color: var(--mt-paper, #ffffff); }
 .mt-alb-own.is-zero { color: #8f8f8f; font-weight: 700; background: none; box-shadow: none; }
 
+/* 강화 재료 (logic.enhMaterialList): the five places and the list to add from, in the 선수 강화 panel */
+.mt-enh-plus { color: var(--mt-green); font: 800 13px/1.2 var(--mt-fb); }
+.mt-mat { display: grid; gap: 8px; padding: 12px 0 4px; }
+.mt-mat-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 10px; margin: 0; }
+.mt-mat-head b { font: 900 15px/1.3 var(--mt-fb); }
+.mt-mat-head span { color: var(--mt-muted); font: 700 13px/1.3 var(--mt-fb); }
+.mt-mat-in { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; margin: 0; padding: 0; list-style: none; }
+.mt-mat-slot { min-height: 56px; border-radius: 10px; border: 1px dashed var(--mt-sep); }
+.mt-mat-slot:not(.is-empty) { border: 1px solid var(--mt-green); }
+.mt-mat-slot button {
+  position: relative; display: grid; align-content: center; gap: 2px; width: 100%; min-height: 56px; padding: 6px 18px 6px 8px;
+  border: 0; border-radius: 10px; background: transparent; color: inherit; text-align: left; cursor: pointer;
+}
+.mt-mat-slot button b { overflow: hidden; font: 800 13px/1.2 var(--mt-fb); text-overflow: ellipsis; white-space: nowrap; }
+.mt-mat-slot button span { overflow: hidden; color: var(--mt-muted); font: 700 13px/1.2 var(--mt-fb); text-overflow: ellipsis; white-space: nowrap; }
+.mt-mat-slot button i { position: absolute; top: 4px; right: 6px; color: var(--mt-muted); font: 900 14px/1 var(--mt-fb); }
+.mt-mat-pick summary {
+  display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--mt-sep);
+  font: 800 14px/1 var(--mt-fb); cursor: pointer; list-style: none;
+}
+.mt-mat-pick summary::-webkit-details-marker { display: none; }
+.mt-mat-pick[open] summary { border-color: var(--mt-green); color: var(--mt-green); }
+.mt-mat-list { display: grid; gap: 4px; max-height: 232px; margin: 8px 0 0; padding: 0; overflow: auto; list-style: none; }
+.mt-mat-list button {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; width: 100%; min-height: 44px; padding: 6px 10px;
+  border: 1px solid var(--mt-sep); border-radius: 10px; background: transparent; color: inherit; text-align: left; cursor: pointer;
+}
+.mt-mat-list button:hover { border-color: var(--mt-green); }
+.mt-mat-list button b { font: 800 14px/1.2 var(--mt-fb); }
+.mt-mat-list button span { color: var(--mt-muted); font: 700 13px/1.2 var(--mt-fb); }
+.mt-mat-list button em { margin-left: auto; color: var(--mt-muted); font: 700 13px/1.2 var(--mt-fb); font-style: normal; }
+.mt-mat-t { width: 8px; height: 8px; border-radius: 50%; background: var(--mt-muted); }
+.mt-mat-t.is-ace { background: #5cc8ff; }
+.mt-mat-t.is-star { background: var(--mt-green); }
+.mt-mat-t.is-leg { background: var(--mt-gold); }
+.mt-mat-none, .mt-mat-note { margin: 0; color: var(--mt-muted); font: 700 13px/1.4 var(--mt-fb); }
+@media (max-width: 520px) { .mt-mat-in { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+
 
 /* ---- stadium.css ---- */
 /* stadium.css - the 경기장 리그 screen (stadium.js; SPEC 3.19, 4.10). Classes are prefixed st-.
@@ -11082,6 +11120,8 @@ const ENH_OVR_BY_TIER = Object.freeze({ rook: 1, reg: 2, ace: 3, star: 4, leg: 5
 const ENH_MSG = {
   notOwned: '도감에 없는 카드예요',
   max: '최대 강화예요',
+  matMax: '강화 재료는 5장까지예요',
+  mat: '재료로 쓸 수 없는 카드가 있어요',
   copies: (n) => `강화할 사본이 부족해요 (${n}장 더 필요)`,
   coins: '코인이 부족해요',
 };
@@ -11156,16 +11196,33 @@ function enhanceInfo(save, cardId) {
  * ovr, reason } when the attempt cannot be made (nothing changes; the reasons of enhanceInfo).
  * `now` is part of the signature for later (missions); the attempt does not use it.
  */
-function enhance(save, cardId, rng = Math.random, now) { // eslint-disable-line no-unused-vars -- now: SPEC 4.4 signature
+function enhance(save, cardId, rng = Math.random, now, mats = []) { // eslint-disable-line no-unused-vars -- now: SPEC 4.4 signature
   const info = enhanceInfo(save, cardId);
   if (!info.can) return { ok: false, success: false, level: info.level, ovr: info.ovr, reason: info.reason };
   const c = cardOf(cardId);
   const from = info.level;
+  // 강화 재료: taken first, all or none (a list that cannot be taken changes nothing)
+  const list = Array.isArray(mats) ? mats : [];
+  if (list.length > ENH_MAT_MAX) return { ok: false, success: false, level: info.level, ovr: info.ovr, reason: ENH_MSG.matMax };
+  const undo = [];
+  for (const id of list) {
+    const m = cardOf(id);
+    let took = false;
+    if (m && m.id !== c.id && matFree(save, m.id)) {
+      try { undo.push(tradeTake(save, { card: m.id, coins: 0 })); took = true; } catch { took = false; }
+    }
+    if (!took) {
+      for (const u of undo.reverse()) u();
+      return { ok: false, success: false, level: info.level, ovr: info.ovr, reason: ENH_MSG.mat };
+    }
+  }
   const spent = { copies: info.next.copies, coins: info.next.coins };
+  if (list.length) spent.mats = list.length; // only with materials: an attempt without them answers as it always did
   save.coins -= spent.coins;
   if (!isObj(save.copies)) save.copies = {};
   save.copies[c.id] = info.have.copies - spent.copies; // >= 1: the card stays in the 도감
-  const success = rand(rng) < ENH_RATE[from];
+  const rate = enhRateWith(from, list.length);
+  const success = rand(rng) < rate;
   if (!isObj(save.enh)) save.enh = {};
   if (success) save.enh[c.id] = from + 1;
   bump(save, 'enhTries'); // playtest data
@@ -11173,7 +11230,59 @@ function enhance(save, cardId, rng = Math.random, now) { // eslint-disable-line 
   const level = success ? from + 1 : from;
   return {
     ok: true, success, level, ovr: info.base + level * info.gain, from, before: info.ovr, spent, copies: copiesOf(save, c.id),
+    ...(list.length ? { rate } : {}),
   };
+}
+
+/**
+ * 강화 재료 (2026-12-21, the user's "강화할떄 강화 재료 넣어서 강화 확률 올려주는 것도(최대 20% 상승)", "5명"): up to
+ * ENH_MAT_MAX other cards go into one attempt, each adds ENH_MAT_RATE to its success chance (five = 20 points, never
+ * past 100 %). A material is one spare copy of another 도감 card: the card's last copy always stays, and the copy
+ * must be free to leave by the 거래소's rules (not the last one a 베스트 VII or a running draft needs; a card's
+ * stars stay with its last copy). Materials are used up whether the attempt succeeds or fails.
+ */
+const ENH_MAT_MAX = 5;
+const ENH_MAT_RATE = 0.04;
+/** The success chance of the attempt from `level` stars with `n` materials (0..1). */
+function enhRateWith(level, n = 0) {
+  const base = ENH_RATE[level];
+  if (!(base >= 0)) return 0;
+  const k = Math.max(0, Math.min(ENH_MAT_MAX, Math.floor(Number(n) || 0)));
+  return Math.min(1, Math.round((base + ENH_MAT_RATE * k) * 100) / 100);
+}
+/** Whether one copy of the card can go in as a material now (a spare copy that may leave). */
+function matFree(save, id) {
+  try { return copiesOf(save, id) >= 2 && tradeHas(save, { card: id, coins: 0 }).ok; } catch { return false; }
+}
+/**
+ * The cards that can still go in as materials for `cardId`, with `chosen` (ids already picked, one per copy) taken
+ * into account: [{ id, left }] (left = copies that may still go in, at most ENH_MAT_MAX), weakest first. Never throws.
+ */
+function enhMaterialList(save, cardId, chosen = []) {
+  const out = [];
+  try {
+    const target = cardOf(cardId);
+    if (!target || !isObj(save)) return out;
+    const sim = JSON.parse(JSON.stringify(save));
+    const picked = Array.isArray(chosen) ? chosen : [];
+    for (const id of picked) {
+      if (cardOf(id) && id !== target.id && matFree(sim, id)) tradeTake(sim, { card: id, coins: 0 });
+    }
+    const ids = isObj(sim.copies) ? Object.keys(sim.copies) : [];
+    for (const id of ids) {
+      const m = cardOf(id);
+      if (!m || m.id === target.id) continue;
+      let left = 0;
+      const undo = [];
+      while (left < ENH_MAT_MAX && matFree(sim, m.id)) { undo.push(tradeTake(sim, { card: m.id, coins: 0 })); left += 1; }
+      for (const u of undo.reverse()) u();
+      if (left > 0) out.push({ id: m.id, left, ovr: m.ovr });
+    }
+    out.sort((a, b) => (a.ovr - b.ovr) || (a.id < b.id ? -1 : 1));
+    return out.map(({ id, left }) => ({ id, left }));
+  } catch {
+    return [];
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -13745,7 +13854,7 @@ function tradeLedger(save) {
 }
 
 
-return { SAVE_VERSION, COPIES_MAX, SPIN_COST, todayKey, yesterdayKey, START_COINS, newSave, NAME_MAX, FRIENDS_MAX, cleanName, normalizeSocial, profileName, setProfileName, friendList, isFriend, addFriend, noteRequestSent, isRequested, clearRequest, chatSeenAt, markChatSeen, isNoticeSeen, markNoticesSeen, removeFriend, setFriendAlias, friendAlias, noteFriendName, isTitle, noteCupRun, metricsText, isOwned, has, copiesOf, totalCopies, addCopy, addOwned, squadOwnedCount, ownedCount, ownedIds, ENH_MAX, ENH_COPIES, ENH_COINS, ENH_RATE, ENH_OVR_BY_TIER, enhLevel, enhGain, enhBonus, enhancedOvr, enhanceInfo, enhance, usePick, bestXIStats, autoXIStats, slotStars, bestXIView, bestXICandidates, replaceBestXI, bestXILineupOk, bestXISwapList, swapBestXI, resetBestXIAuto, bestXIFormationPreview, setBestXIFormation, autoBestXISlots, syncBestXI, autoBestXIPreview, setAutoBestXIFormation, BEST_XI_GOAL_IDS, bestXIGoals, shareBestXIText, GIFTS, takeGifts, clearNewIds, setSetting, startDraft, spinCost, spin, canReroll, reroll, openSlotsFor, pick, teamStats, finishDraft, abandonDraft, penalty, clearResult, shareText, SHOP_ITEMS, drawPack, packOdds, buy, featured, featuredStatus, buyFeatured, DAILY_REWARDS, dailyStatus, claimDaily, MISSION_DEFS, missionsToday, claimMission, ACHIEVEMENT_DEFS, titleOf, achievementList, claimAchievement, noteLeagueMatch, claimableBreakdown, claimableCount, redeemCode, oddsTable, albumBestTeam, exportCode, importCode, migrate, tradeBank, TRADE_PRICE, tradePriceRange, autoSellPrice, autoSell, tradeSellInfo, tradeReceiveInfo, tradeLedger };
+return { SAVE_VERSION, COPIES_MAX, SPIN_COST, todayKey, yesterdayKey, START_COINS, newSave, NAME_MAX, FRIENDS_MAX, cleanName, normalizeSocial, profileName, setProfileName, friendList, isFriend, addFriend, noteRequestSent, isRequested, clearRequest, chatSeenAt, markChatSeen, isNoticeSeen, markNoticesSeen, removeFriend, setFriendAlias, friendAlias, noteFriendName, isTitle, noteCupRun, metricsText, isOwned, has, copiesOf, totalCopies, addCopy, addOwned, squadOwnedCount, ownedCount, ownedIds, ENH_MAX, ENH_COPIES, ENH_COINS, ENH_RATE, ENH_OVR_BY_TIER, enhLevel, enhGain, enhBonus, enhancedOvr, enhanceInfo, enhance, ENH_MAT_MAX, ENH_MAT_RATE, enhRateWith, enhMaterialList, usePick, bestXIStats, autoXIStats, slotStars, bestXIView, bestXICandidates, replaceBestXI, bestXILineupOk, bestXISwapList, swapBestXI, resetBestXIAuto, bestXIFormationPreview, setBestXIFormation, autoBestXISlots, syncBestXI, autoBestXIPreview, setAutoBestXIFormation, BEST_XI_GOAL_IDS, bestXIGoals, shareBestXIText, GIFTS, takeGifts, clearNewIds, setSetting, startDraft, spinCost, spin, canReroll, reroll, openSlotsFor, pick, teamStats, finishDraft, abandonDraft, penalty, clearResult, shareText, SHOP_ITEMS, drawPack, packOdds, buy, featured, featuredStatus, buyFeatured, DAILY_REWARDS, dailyStatus, claimDaily, MISSION_DEFS, missionsToday, claimMission, ACHIEVEMENT_DEFS, titleOf, achievementList, claimAchievement, noteLeagueMatch, claimableBreakdown, claimableCount, redeemCode, oddsTable, albumBestTeam, exportCode, importCode, migrate, tradeBank, TRADE_PRICE, tradePriceRange, autoSellPrice, autoSell, tradeSellInfo, tradeReceiveInfo, tradeLedger };
 });
 
 // ---- ./trade-net.js ----
@@ -24756,7 +24865,7 @@ __def("./version.js", function () {
 'use strict';
 // version.js - written by tools/stamp-version.mjs; do not edit by hand. The version of the files in game/
 // (update.js compares it with version.json on the server).
-const VERSION = '65364c8c7d7d';
+const VERSION = '785f8e640f34';
 
 return { VERSION };
 });
@@ -32806,7 +32915,7 @@ function cardDetailHTML(app, id, o = {}) {
         ${factRow('대회 기록', personRecordHTML(app, person || { id: c.person, lab: c.lab, goals: 0, moms: 0 }))}
         ${factRow('도감', `<b class="mt-cd-copies">${fmt(copies)}장</b> <span class="mt-dim">${esc(copyNote)}</span>`)}
       </dl>
-      ${enhPanelHTML(app, c)}
+      ${enhPanelHTML(app, c, o)}
       ${pickHTML(app, c)}
       ${sellPanelHTML(app, c)}
       <div class="mt-cd-eds">
@@ -32823,7 +32932,35 @@ function cardDetailHTML(app, id, o = {}) {
  * what the player holds) and its success chance, "강화하기 ★n → ★n+1" (disabled with the reason when it
  * cannot be done), "최대 강화" at ENH_MAX, and what a failure costs. Numbers from logic.enhanceInfo.
  */
-function enhPanelHTML(app, c) {
+/** 강화 재료 of the 선수 강화 panel: the five places, the cards in them (a press takes one out), and the list to add from. */
+function enhMatsHTML(app, c, mats, open) {
+  const db = app.db;
+  const max = num(logic.ENH_MAT_MAX, 5);
+  const each = Math.round(num(logic.ENH_MAT_RATE, 0.04) * 100);
+  let list = [];
+  try { list = logic.enhMaterialList(app.save, c.id, mats) || []; } catch (err) { console.error(err); list = []; }
+  const inHTML = Array.from({ length: max }, (_, i) => {
+    const m = db.byId[mats[i]];
+    if (!m) return '<li class="mt-mat-slot is-empty" aria-hidden="true"></li>';
+    return `<li class="mt-mat-slot"><button type="button" data-act="mat-out" data-i="${i}" aria-label="${esc(`${m.name} ${m.label} 빼기`)}"><b>${esc(m.name)}</b><span>${esc(m.label)} · ${m.ovr}</span><i aria-hidden="true">×</i></button></li>`;
+  }).join('');
+  const full = mats.length >= max;
+  const pick = full ? '' : !list.length
+    ? `<p class="mt-mat-none">${mats.length ? '더 넣을 카드 없음' : '재료로 쓸 남는 카드 없음'}</p>`
+    : `<details class="mt-mat-pick" id="enh-mat-pick"${open ? ' open' : ''}><summary>재료 넣기</summary>
+        <ul class="mt-mat-list">${list.map((x) => {
+    const m = db.byId[x.id];
+    return m ? `<li><button type="button" data-act="mat-in" data-id="${esc(m.id)}"><span class="mt-mat-t is-${esc(m.tier)}" aria-hidden="true"></span><b>${esc(m.name)}</b><span>${esc(m.label)} · OVR ${m.ovr}</span><em>남는 사본 ${fmt(x.left)}장</em></button></li>` : '';
+  }).join('')}</ul></details>`;
+  return `<div class="mt-mat" id="enh-mat">
+      <p class="mt-mat-head"><b>강화 재료</b><span>${mats.length} / ${max} · 한 장에 성공률 +${each}%</span></p>
+      <ul class="mt-mat-in">${inHTML}</ul>
+      ${pick}
+      <p class="mt-mat-note">재료는 성공해도 실패해도 사라짐 · 카드의 마지막 한 장은 남음</p>
+    </div>`;
+}
+
+function enhPanelHTML(app, c, o = {}) {
   let info = null;
   try { info = logic.enhanceInfo(app.save, c.id); } catch (err) { console.error(err); }
   if (!info) return '';
@@ -32844,14 +32981,20 @@ function enhPanelHTML(app, c) {
     const coins = num(info.next.coins);
     const haveC = num(info.have && info.have.copies);
     const haveK = num(info.have && info.have.coins);
-    const rate = Math.round(num(info.rate) * 100);
+    const base = Math.round(num(info.rate) * 100);
+    // 강화 재료 (2026-12-21): up to five other cards, each +4 points; chosen in the panel under the cost
+    const mats = (Array.isArray(o.mats) ? o.mats : []).filter((id) => app.db.byId[id]);
+    let rate = base;
+    try { rate = Math.round(logic.enhRateWith(lv, mats.length) * 100); } catch (err) { rate = base; }
+    const matHTML = base >= 100 ? '' : enhMatsHTML(app, c, mats, !!o.matOpen);
     const lack = (bad) => (bad ? ' class="is-lack"' : '');
     body = `<p class="mt-enh-next">다음 <b>★${lv + 1}</b> · OVR <b>${num(info.nextOvr)}</b> <em>+${num(info.gain)}</em></p>
       <dl class="mt-enh-cost">
         <div class="mt-enh-row"><dt>비용</dt><dd><b>사본 ${fmt(cost)}장 + ${fmt(coins)} 코인</b>
           <span class="mt-enh-have">보유 <span${lack(haveC < cost + 1)}>사본 ${fmt(haveC)}장</span> · <span${lack(haveK < coins)}>${fmt(haveK)} 코인</span></span></dd></div>
-        <div class="mt-enh-row"><dt>성공률</dt><dd><b class="mt-enh-rate">${rate}%</b><span class="mt-meter mt-enh-meter" aria-hidden="true"><i style="width:${clamp(rate, 0, 100)}%"></i></span></dd></div>
+        <div class="mt-enh-row"><dt>성공률</dt><dd><b class="mt-enh-rate">${rate}%</b>${rate > base ? `<small class="mt-enh-plus">재료 +${rate - base}%</small>` : ''}<span class="mt-meter mt-enh-meter" aria-hidden="true"><i style="width:${clamp(rate, 0, 100)}%"></i></span></dd></div>
       </dl>
+      ${matHTML}
       <button type="button" class="btn btn-primary btn-block mt-enh-go" id="enh-go" data-act="enhance"${info.can ? '' : ' disabled aria-describedby="enh-why"'}>${ico('star', 20)}<span>강화하기 ★${lv} → ★${lv + 1}</span></button>
       ${info.can ? '' : `<p class="mt-enh-why" id="enh-why">${esc(info.reason)}</p>`}`;
   }
@@ -32972,11 +33115,13 @@ function openCardModal(app, cardId) {
   let fresh = null; // a card that just came in new through 카드 선택권: its detail wears NEW
   let closeDlg = null; // the dialog's close(value) (app.dialog's onOpen)
   let sellTo = null; // 거래소에 팔기: the 거래소's params, used once the dialog has closed for it
+  let mats = [];      // 강화 재료 chosen for the next attempt (card ids, one per copy)
+  let matOpen = false; // the list to add from is open
   const node = document.createElement('div');
   node.className = 'mt-dlg mt-cd-wrap';
   const draw = () => {
     if (clearNew(app, id)) app.commit();
-    node.innerHTML = id ? cardDetailHTML(app, id, { fresh: fresh === id }) : '<p class="mt-empty-d">카드를 찾을 수 없어요.</p>';
+    node.innerHTML = id ? cardDetailHTML(app, id, { fresh: fresh === id, mats, matOpen }) : '<p class="mt-empty-d">카드를 찾을 수 없어요.</p>';
     // the title follows the card: an unowned card can come in through 카드 선택권 (then its 상점 가기
     // action has nothing left to do)
     const dlg = node.closest('dialog');
@@ -33066,7 +33211,9 @@ function openCardModal(app, cardId) {
     busy = true;
     setTimeout(() => { busy = false; }, 450);
     let res = null;
-    try { res = logic.enhance(app.save, c.id, Math.random, app.now()); } catch (err) { console.error(err); }
+    const used = mats.slice();
+    mats = [];
+    try { res = logic.enhance(app.save, c.id, Math.random, app.now(), used); } catch (err) { console.error(err); }
     if (!res || !res.ok) {
       sfx(app, 'error');
       app.toast((res && res.reason) || '강화할 수 없어요', { kind: 'bad' });
@@ -33086,7 +33233,7 @@ function openCardModal(app, cardId) {
     } else {
       sfx(app, 'miss');
       for (const row of rows) row.classList.add('is-shake');
-      app.toast(`강화 실패 · 사본 ${fmt(res.spent.copies)}장과 ${fmt(res.spent.coins)} 코인을 썼어요 (${res.level ? `★${res.level}` : '별 없음'} 유지)`, { kind: 'bad' });
+      app.toast(`강화 실패 · 사본 ${fmt(res.spent.copies)}장과 ${fmt(res.spent.coins)} 코인${res.spent.mats ? `, 재료 ${fmt(res.spent.mats)}장` : ''}을 썼어요 (${res.level ? `★${res.level}` : '별 없음'} 유지)`, { kind: 'bad' });
     }
     const next = node.querySelector('#enh-go:not([disabled])') || node.querySelector('.mt-enh');
     if (next) { try { next.focus({ preventScroll: true }); } catch (err) { /* ignore */ } }
@@ -33096,6 +33243,17 @@ function openCardModal(app, cardId) {
     const go = e.target.closest('[data-act="enhance"]');
     if (go) {
       if (!go.disabled) enhanceNow();
+      return;
+    }
+    const matIn = e.target.closest('[data-act="mat-in"]');
+    if (matIn) {
+      if (db.byId[matIn.dataset.id] && mats.length < num(logic.ENH_MAT_MAX, 5)) { mats.push(matIn.dataset.id); matOpen = true; sfx(app, 'place'); draw(); }
+      return;
+    }
+    const matOut = e.target.closest('[data-act="mat-out"]');
+    if (matOut) {
+      const i = whole(matOut.dataset.i);
+      if (i >= 0 && i < mats.length) { mats.splice(i, 1); sfx(app, 'click'); draw(); }
       return;
     }
     const pk = e.target.closest('[data-act="use-pick"]');
@@ -33111,6 +33269,8 @@ function openCardModal(app, cardId) {
     const b = e.target.closest('.mt-cd-ed button[data-id]');
     if (!b || !db.byId[b.dataset.id]) return;
     id = b.dataset.id;
+    mats = [];
+    matOpen = false;
     sfx(app, 'click');
     draw();
     const cur = node.querySelector('.mt-cd-card');

@@ -2688,6 +2688,45 @@ test('강화 chance: a forced roll below ENH_RATE[n] adds a star, at or above it
   ENH_REPORT.shares = shares;
 });
 
+test('강화 재료 (2026-12-21): up to five other cards, +4 points each, never past 100 %; spare copies only; used up win or lose; all or none', () => {
+  assert.equal(L.ENH_MAT_MAX, 5);
+  assert.equal(L.ENH_MAT_RATE, 0.04);
+  assert.deepEqual([0, 1, 2, 3, 4].map((n) => L.enhRateWith(n, 0)), [1, 0.8, 0.6, 0.4, 0.2]);
+  assert.deepEqual([0, 1, 2, 3, 4].map((n) => L.enhRateWith(n, 5)), [1, 1, 0.8, 0.6, 0.4]);
+  assert.deepEqual([L.enhRateWith(4, 1), L.enhRateWith(4, 2), L.enhRateWith(4, 99), L.enhRateWith(4, -3), L.enhRateWith(9, 5)], [0.24, 0.28, 0.4, 0.2, 0]);
+  const cards = D.buildDB().cards;
+  const id = cards[0].id, m1 = cards[1].id, m2 = cards[2].id, m3 = cards[3].id;
+  const s = enhSave(id, { copies: 20, stars: 4, coins: 100000 });
+  for (let i = 0; i < 4; i++) L.addCopy(s, m1);   // three spare
+  L.addCopy(s, m2);                               // its only copy: not a material
+  for (let i = 0; i < 9; i++) L.addCopy(s, m3);   // eight spare, five at most go in
+  s.coins = 100000;
+  assert.deepEqual(L.enhMaterialList(s, id).map((x) => [x.id, x.left]).sort(), [[m1, 3], [m3, 5]].sort());
+  assert.deepEqual(L.enhMaterialList(s, id, [m1, m1]).find((x) => x.id === m1), { id: m1, left: 1 });
+  assert.equal(L.enhMaterialList(s, id, [m1, m1, m1]).some((x) => x.id === m1), false);
+  assert.equal(L.enhMaterialList(s, id).some((x) => x.id === id), false, 'the card itself is not a material');
+  assert.deepEqual(L.enhMaterialList(null, id), []);
+  // refusals change nothing
+  const before = JSON.stringify(s);
+  assert.equal(L.enhance(s, id, () => 0, 0, [m1, m1, m1, m3, m3, m3]).reason, '강화 재료는 5장까지예요');
+  assert.equal(L.enhance(s, id, () => 0, 0, [m1, m2]).reason, '재료로 쓸 수 없는 카드가 있어요', 'the last copy of a card stays');
+  assert.equal(L.enhance(s, id, () => 0, 0, [m1, m1, m1, m1]).reason, '재료로 쓸 수 없는 카드가 있어요', 'more copies than are spare');
+  assert.equal(L.enhance(s, id, () => 0, 0, [id]).reason, '재료로 쓸 수 없는 카드가 있어요');
+  assert.equal(L.enhance(s, id, () => 0, 0, ['nope']).reason, '재료로 쓸 수 없는 카드가 있어요');
+  assert.equal(JSON.stringify(s), before);
+  // a roll of 0.3 fails at 20 % and at 28 %, and succeeds at 40 % (five materials)
+  const fail = L.enhance(s, id, () => 0.3, 0, [m1, m3]);
+  assert.deepEqual([fail.ok, fail.success, fail.rate, fail.spent.mats], [true, false, 0.28, 2]);
+  assert.deepEqual([L.copiesOf(s, m1), L.copiesOf(s, m3)], [3, 8], 'a failed attempt uses the materials up');
+  const win = L.enhance(s, id, () => 0.3, 0, [m1, m1, m3, m3, m3]);
+  assert.deepEqual([win.ok, win.success, win.rate, win.level, win.spent.mats], [true, true, 0.4, 5, 5]);
+  assert.deepEqual([L.copiesOf(s, m1), L.copiesOf(s, m3), L.copiesOf(s, m2)], [1, 5, 1]);
+  // without materials the attempt is what it was
+  const t = enhSave(id, { copies: 9, stars: 1, coins: 9999 });
+  const plain = L.enhance(t, id, () => 0.79);
+  assert.deepEqual([plain.success, plain.rate, plain.spent.mats], [true, undefined, undefined], 'an attempt without materials answers as it always did');
+});
+
 test('강화 OVR by grade: one card of every tier gains ENH_OVR_BY_TIER a star (레전드 +5), past 99; the grade stays the base one', () => {
   for (const t of D.TIERS) {
     const c = db.cards.find((x) => x.tier === t.id);

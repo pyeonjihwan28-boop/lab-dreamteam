@@ -384,6 +384,56 @@ check('lobby with waiting teams, league movement on screen, records, tournament 
   t.close();
 });
 
+check('강화 재료: cards go into the five places and come out, the chance rises 4 points each, an attempt uses them up (2026-12-21)', async () => {
+  const save = L.newSave();
+  finish(save, 'KH01', new Date(Date.now() - 86400000));
+  const all = D.buildDB().cards;
+  for (const c of all) for (let i = 0; i < 4; i++) L.addCopy(save, c.id);
+  save.coins = 50000;
+  const t = await boot(JSON.parse(JSON.stringify(save)));
+  t.click('#tile-bestxi'); await sleep(30);
+  t.click('.mt-bx [data-slot="1"]'); await sleep(60);
+  const cardId = t.d.querySelector('dialog[open] [data-bx-enh]').dataset.bxEnh;
+  t.click('dialog[open] [data-bx-enh]'); await sleep(120);
+  const dlg = () => [...t.d.querySelectorAll('dialog[open]')].pop();
+  assert.ok(dlg().querySelector('.mt-cd'), 'the card detail');
+  assert.equal(dlg().querySelector('#enh-mat'), null, 'the first star is certain: no materials offered');
+  t.click(dlg().querySelector('#enh-go')); await sleep(520);
+  assert.equal(t.stored().enh[cardId], 1);
+  // ★1 -> ★2 is 80 %: materials are offered
+  assert.match(dlg().querySelector('.mt-mat-head').textContent, /강화 재료0 \/ 5 · 한 장에 성공률 \+4%/);
+  assert.equal(dlg().querySelector('.mt-enh-rate').textContent, '80%');
+  assert.equal(dlg().querySelectorAll('.mt-mat-slot.is-empty').length, 5);
+  const first = dlg().querySelector('[data-act="mat-in"]');
+  assert.ok(first && first.dataset.id !== cardId, 'the card itself is not offered');
+  const matId = first.dataset.id;
+  t.click(first); await sleep(30);
+  t.click(dlg().querySelector(`[data-act="mat-in"][data-id="${matId}"]`)); await sleep(30);
+  assert.match(dlg().querySelector('.mt-mat-head').textContent, /2 \/ 5/);
+  assert.equal(dlg().querySelector('.mt-enh-rate').textContent, '88%');
+  assert.match(dlg().querySelector('.mt-enh-plus').textContent, /재료 \+8%/);
+  assert.equal(dlg().querySelector('#enh-mat-pick').open, true, 'the list stays open while adding');
+  t.click(dlg().querySelector('[data-act="mat-out"]')); await sleep(30);
+  assert.match(dlg().querySelector('.mt-mat-head').textContent, /1 \/ 5/);
+  assert.equal(dlg().querySelector('.mt-enh-rate').textContent, '84%');
+  // five at most: the list goes away when the places are full, and the chance stops at 100 %
+  for (let i = 0; i < 4; i++) { t.click(dlg().querySelector('[data-act="mat-in"]')); await sleep(20); }
+  assert.match(dlg().querySelector('.mt-mat-head').textContent, /5 \/ 5/);
+  assert.equal(dlg().querySelector('[data-act="mat-in"]'), null);
+  assert.equal(dlg().querySelector('.mt-enh-rate').textContent, '100%');
+  noBad(dlg().textContent, '강화 재료');
+  const before = t.stored();
+  const total = (s) => Object.values(s.copies).reduce((a, b) => a + b, 0);
+  t.click(dlg().querySelector('#enh-go')); await sleep(520);
+  const after = t.stored();
+  assert.equal(after.enh[cardId], 2, 'at 100 % the star is sure');
+  assert.equal(total(before) - total(after), L.ENH_COPIES[1] + 5, 'the copies of the card and five materials are gone');
+  assert.ok(Object.values(after.copies).every((n) => n >= 1), 'no card left the 도감');
+  assert.match(dlg().querySelector('.mt-mat-head').textContent, /0 \/ 5/, 'the places are empty again');
+  assert.deepEqual(t.errors, []);
+  t.close();
+});
+
 check('자동 베스트 VII: a save with one card in two slots is put right at boot; a player opens the 교체 list, a pick makes the lineup the player\'s own, 자동 편성 puts it back', async () => {
   const save = L.newSave();
   finish(save, 'KH01', new Date(Date.now() - 86400000));
