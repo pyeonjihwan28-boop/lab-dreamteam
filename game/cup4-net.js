@@ -5,15 +5,16 @@
 //
 // The lines travel as the 온라인 대전's handshake lines do (the 우편함, kind 'duel'): { y: 'cup', m: t, c: body },
 // t = the tournament's id. body:
-//   host -> each of the three:   { y: 'inv', name }                 "come and play"
+//   host -> each of the three:   { y: 'inv', name, b }              "come and play" (b = the 참가비, 0 = none)
 //   invited -> host:             { y: 'yes', name, pw } | { y: 'no', why }
-//   host -> each of the three:   { y: 'go', ps: [{ id, name, pw } x4] }   the bracket: ps[0] v ps[1], ps[2] v ps[3]
+//   host -> each of the three:   { y: 'go', ps: [{ id, name, pw } x4], b }   the bracket: ps[0] v ps[1], ps[2] v ps[3]
 //                                { y: 'off' }                       it does not take place
 //   a player of a match -> the other three:
 //                                { y: 'res', r, w, s: [a, b], x }   match r (0, 1 = 준결승, 2 = 결승) was won by ps[w];
 //                                                                   s = the score in the pair's order; x = 1 부전승
 // Nobody runs the tournament: every browser keeps the bracket and takes a result from one of that match's two
-// players, the first one it hears. Nothing is at stake (no coins, no 트로피), so a made-up line wins nothing.
+// players, the first one it hears. 참가비 (the user's "우승 보상 넣기", 2026-12-21): the host may set a fee in game
+// coins; each of the four pays it when the bracket is told and the champion takes all four. No 트로피 move.
 // A match that cannot be played is decided: a player who is not there loses (부전승), two players whose browsers
 // cannot be connected draw lots (tossWinner: the same on both sides).
 // No DOM.
@@ -29,6 +30,9 @@ export const CUP_RIVAL_MS = 90000;
 /** The caller waits this long before calling, so the rival's room is up (ms). */
 export const CUP_CALL_DELAY_MS = 2500;
 export const ROUND_NAMES = Object.freeze(['준결승 1', '준결승 2', '결승']);
+/** 참가비 the host can choose (game coins; 0 = none), and the most a line may name. */
+export const CUP_FEES = Object.freeze([0, 1000, 5000, 10000, 50000, 100000]);
+export const CUP_FEE_MAX = 1000000;
 
 const ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
 const T_RE = /^[a-z0-9]{8,24}$/;
@@ -37,6 +41,17 @@ const int = (x, lo, hi) => {
   const n = Math.round(Number(x));
   return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : lo;
 };
+
+/** A 참가비 as a whole number of coins, 0 (none) .. CUP_FEE_MAX. */
+export function cleanFee(v) {
+  const n = Math.floor(Number(v));
+  return Number.isFinite(n) && n > 0 ? Math.min(CUP_FEE_MAX, n) : 0;
+}
+
+/** What the champion takes: the four fees. */
+export function cupPrize(fee) {
+  return cleanFee(fee) * CUP_SIZE;
+}
 
 /** Whether `t` can be a tournament's id. */
 export function isCupId(t) {
@@ -47,9 +62,9 @@ export function isCupId(t) {
 export function cleanCup(raw) {
   if (!isObj(raw) || !CUP_YS.includes(raw.y)) return null;
   const out = { y: raw.y };
-  if (raw.y === 'inv') out.name = cleanLabel(raw.name, 16);
+  if (raw.y === 'inv') { out.name = cleanLabel(raw.name, 16); out.b = cleanFee(raw.b); }
   if (raw.y === 'yes') { out.name = cleanLabel(raw.name, 16); out.pw = int(raw.pw, 0, 999); }
-  if (raw.y === 'no') out.why = raw.why === 'busy' ? 'busy' : '';
+  if (raw.y === 'no') out.why = raw.why === 'busy' || raw.why === 'poor' ? raw.why : '';
   if (raw.y === 'go') {
     if (!Array.isArray(raw.ps) || raw.ps.length !== CUP_SIZE) return null;
     const ps = [];
@@ -58,6 +73,7 @@ export function cleanCup(raw) {
       ps.push({ id: p.id, name: cleanLabel(p.name, 16) || '플레이어', pw: int(p.pw, 0, 999) });
     }
     out.ps = ps;
+    out.b = cleanFee(raw.b);
   }
   if (raw.y === 'res') {
     if (![0, 1, 2].includes(raw.r) || ![0, 1, 2, 3].includes(raw.w)) return null;
@@ -87,10 +103,10 @@ export function drawBracket(ps, rng = Math.random) {
   return a;
 }
 
-/** A tournament as one browser keeps it: { t, ps, me (my place in ps), res: [r0, r1, r2] (null | { w, s, x }), wait: [] }. */
-export function createCup(t, ps, myId) {
+/** A tournament as one browser keeps it: { t, ps, me (my place in ps), fee, res: [r0, r1, r2] (null | { w, s, x }), wait: [] }. */
+export function createCup(t, ps, myId, fee = 0) {
   const me = ps.findIndex((p) => p.id === myId);
-  return { t, ps: ps.map((p) => ({ id: p.id, name: p.name, pw: p.pw })), me, res: [null, null, null], wait: [] };
+  return { t, ps: ps.map((p) => ({ id: p.id, name: p.name, pw: p.pw })), me, fee: cleanFee(fee), res: [null, null, null], wait: [] };
 }
 
 /** The two places that play match r, or null while the 결승's are not known. */

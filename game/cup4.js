@@ -1,4 +1,5 @@
-// 온라인 4강 토너먼트 (the user's "4명이서 온라인으로 4강 토너먼트도 할수 있게", 2026-12-21): the screen and the
+// 온라인 토너먼트 (the user's "4명이서 온라인으로 4강 토너먼트도 할수 있게", 2026-12-21; called 온라인 4강 토너먼트 until the
+// user's "왼쪽 이름을 오른쪽으로 바꾸고 오른쪽은 제거" the same day, when the automatic one left the screen): the screen and the
 // flow. cup4-net.js says what the lines and the bracket are; the matches are live.js's hand-played matches.
 //
 //   the host picks three accounts that are in the game now (openCup4, from the 경기장's 온라인 대전 tab) -> each is
@@ -6,15 +7,17 @@
 //   'cup4') -> in every pair the first one calls the other (cupCall), the room answers by itself -> the match ->
 //   both tell its result to the others -> the two winners play the 결승 the same way.
 //
-// Nothing is at stake: no coins, no 트로피, no record. The tournament lives in this page only: a reload or leaving
-// the room means leaving the tournament (the rival goes through by 부전승).
+// 참가비 (the user's "우승 보상 넣기", 2026-12-21): the host may set a fee in game coins (CUP_FEES; 0 = none). Each of
+// the four pays it on entering the room and the champion takes all four (cupPrize). No 트로피 and no record move.
+// The tournament lives in this page only: a reload or leaving the room means leaving the tournament (the rival
+// goes through by 부전승, the fee is not given back).
 
 import * as L from './logic.js';
 import * as G from './league.js';
 import { esc, fmt } from './components.js';
 import { icon } from './art.js';
 import { onCup, sendCup, cupCall, liveBusy, ring, RING_MS } from './live.js';
-import { CUP_JOIN_MS, CUP_RIVAL_MS, CUP_CALL_DELAY_MS, ROUND_NAMES, newCupId, drawBracket, createCup, pairOf, applyRes, champion, myNext, matchOutcome, tossWinner } from './cup4-net.js';
+import { CUP_JOIN_MS, CUP_RIVAL_MS, CUP_CALL_DELAY_MS, ROUND_NAMES, CUP_FEES, cleanFee, cupPrize, newCupId, drawBracket, createCup, pairOf, applyRes, champion, myNext, matchOutcome, tossWinner } from './cup4-net.js';
 
 /** The caller tries again this often while the rival's browser is still busy (the last match's screen), for this long. */
 export const CUP_RETRY_MS = 3000;
@@ -38,6 +41,11 @@ function myTeam(app) {
   const t = G.practiceTeam(app.save, G.BESTXI_AT);
   return t.ok ? t.team : null;
 }
+const coinsOf = (app) => Math.max(0, Math.floor(Number(app.save && app.save.coins) || 0));
+/** "참가비 1,000 코인 · 우승 상금 4,000 코인" or the words for none. */
+function feeText(fee) {
+  return fee > 0 ? `참가비 ${fmt(fee)} 코인 · 우승 상금 ${fmt(cupPrize(fee))} 코인 (네 명의 참가비)` : '참가비 없음 · 코인 변동 없음';
+}
 function clearTimers() {
   if (!S) return;
   clearTimeout(S.callT);
@@ -55,7 +63,7 @@ export function cup4Busy() {
 
 function wantHTML() {
   const yes = J.want.filter((w) => w.state === 'yes').length;
-  return `<p class="dlg-text">${esc(`세 명 모두 수락하면 대진 추첨 후 바로 시작 · 수락 ${yes} / ${J.want.length}`)}</p>
+  return `<p class="dlg-text">${esc(`세 명 모두 수락하면 대진 추첨 후 바로 시작 · 수락 ${yes} / ${J.want.length}`)}</p><p class="dlg-text">${esc(feeText(J.fee))}</p>
     <ul class="c4-want">${J.want.map((w) => `<li class="${w.state === 'yes' ? 'is-yes' : ''}"><b>${esc(w.name)}</b><span>${w.state === 'yes' ? '수락' : '기다리는 중'}</span></li>`).join('')}</ul>`;
 }
 
@@ -75,21 +83,29 @@ async function hostBegin(app) {
   clearTimeout(j.timer);
   const team = myTeam(app);
   const me = { id: j.myId, name: L.profileName(app.save) || '플레이어', pw: team ? team.power : 0 };
+  // my own fee went meanwhile: it does not take place
+  if (j.fee > coinsOf(app)) {
+    for (const w of j.want) sendCup(app, w.uid, j.t, { y: 'off' });
+    try { j.dlg.close(null); } catch (err) { /* closed */ }
+    app.toast('코인이 부족해서 온라인 토너먼트를 시작하지 못함', { kind: 'bad' });
+    return;
+  }
   const ps = drawBracket([me, ...j.want.map((w) => ({ id: w.uid, name: w.name, pw: w.power }))]);
-  for (const w of j.want) sendCup(app, w.uid, j.t, { y: 'go', ps });
+  for (const w of j.want) sendCup(app, w.uid, j.t, { y: 'go', ps, b: j.fee });
   try { j.dlg.close(null); } catch (err) { /* closed */ }
-  enter(app, createCup(j.t, ps, j.myId), j.myId);
+  enter(app, createCup(j.t, ps, j.myId, j.fee), j.myId);
 }
 
 /**
- * The host's part: picks = three accounts ({ uid, name, power }). Asks them and, when all three said yes, starts.
+ * The host's part: picks = three accounts ({ uid, name, power }), fee = the 참가비. Asks them and, when all three
+ * said yes, starts.
  */
-async function host(app, picks) {
+async function host(app, picks, fee = 0) {
   const myId = await myIdOf(app);
   if (!myId) { app.toast('온라인에 연결된 뒤에 다시', { kind: 'bad' }); return; }
   if (cup4Busy() || liveBusy(app)) { app.toast('다른 대전이 진행 중', { kind: 'bad' }); return; }
   const t = newCupId();
-  J = { t, role: 'host', myId, want: picks.map((p) => ({ uid: p.uid, name: p.name, power: p.power, state: 'wait' })), dlg: null, timer: 0 };
+  J = { t, role: 'host', myId, fee: cleanFee(fee), want: picks.map((p) => ({ uid: p.uid, name: p.name, power: p.power, state: 'wait' })), dlg: null, timer: 0 };
   const j = J;
   const body = document.createElement('div');
   body.id = 'c4-want-box';
@@ -99,14 +115,14 @@ async function host(app, picks) {
   j.dlg.then(() => { if (J === j) hostCancel(app, ''); });
   j.timer = setTimeout(() => { if (J === j) hostCancel(app, '시간 안에 모두 수락하지 않아 시작하지 못함'); }, CUP_JOIN_MS);
   const name = L.profileName(app.save);
-  const sent = await Promise.all(j.want.map((w) => sendCup(app, w.uid, t, { y: 'inv', name })));
+  const sent = await Promise.all(j.want.map((w) => sendCup(app, w.uid, t, { y: 'inv', name, b: j.fee })));
   if (J === j && sent.some((ok) => !ok)) hostCancel(app, '초대를 보내지 못함 · 잠시 뒤에 다시');
 }
 
 function hostAnswer(app, from, c) {
   const w = J.want.find((x) => x.uid === from);
   if (!w || w.state !== 'wait') return;
-  if (c.y === 'no') { hostCancel(app, c.why === 'busy' ? `${w.name} 님이 지금은 참가할 수 없어 취소` : `${w.name} 님이 참가하지 않아 취소`); return; }
+  if (c.y === 'no') { hostCancel(app, c.why === 'busy' ? `${w.name} 님이 지금은 참가할 수 없어 취소` : c.why === 'poor' ? `${w.name} 님의 코인이 부족해 취소` : `${w.name} 님이 참가하지 않아 취소`); return; }
   w.state = 'yes';
   if (c.pw) w.power = c.pw;
   if (c.name) w.name = c.name;
@@ -118,17 +134,24 @@ async function invited(app, from, t, c) {
   const team = myTeam(app);
   if (cup4Busy() || liveBusy(app) || !team) { sendCup(app, from, t, { y: 'no', why: 'busy' }); return; }
   const name = c.name || '플레이어';
+  const fee = cleanFee(c.b);
+  // a fee I cannot pay: the host is told, and so am I
+  if (fee > coinsOf(app)) {
+    sendCup(app, from, t, { y: 'no', why: 'poor' });
+    app.toast(`${name} 님의 온라인 토너먼트 초대 (참가비 ${fmt(fee)} 코인) · 코인이 부족해서 참가할 수 없음`, { kind: 'info', icon: 'info' });
+    return;
+  }
   // held while the question stands: a second invitation is told 'busy'
-  J = { t, role: 'guest', host: from, timer: 0, asking: true };
+  J = { t, role: 'guest', host: from, fee, timer: 0, asking: true };
   const j = J;
   const dlg = app.dialog({
-    title: `${name} 님의 4강 토너먼트 초대`,
+    title: `${name} 님의 온라인 토너먼트 초대`,
     en: 'CUP',
-    body: `<p class="dlg-text">${esc(`네 명이 준결승과 결승을 직접 조작해서 겨루는 실시간 토너먼트 · 내 베스트 VII (경기력 ${fmt(team.power)}) 출전 · 동점이면 연장전과 승부차기 · 코인과 트로피 변동 없음`)}</p>`,
+    body: `<p class="dlg-text">${esc(`네 명이 준결승과 결승을 직접 조작해서 겨루는 실시간 토너먼트 · 내 베스트 VII (경기력 ${fmt(team.power)}) 출전 · 동점이면 연장전과 승부차기 · 트로피 변동 없음`)}</p><p class="dlg-text" id="c4-inv-fee">${esc(feeText(fee))}</p>`,
     actions: [{ label: '거절', kind: 'ghost', value: false }, { label: '참가', kind: 'primary', value: true }],
   });
   const timer = setTimeout(() => { try { dlg.close(null); } catch (err) { /* closed */ } }, RING_MS);
-  const quiet = ring(app, `4강 토너먼트 초대 · ${name}`);
+  const quiet = ring(app, `온라인 토너먼트 초대 · ${name}`);
   j.close = () => { try { dlg.close(null); } catch (err) { /* closed */ } };
   const yes = await dlg;
   clearTimeout(timer);
@@ -145,7 +168,7 @@ async function invited(app, from, t, c) {
   }
   if (J !== j) return;
   app.toast('참가 완료 · 다른 참가자를 기다리는 중', { kind: 'info', icon: 'info' });
-  j.timer = setTimeout(() => { if (J === j) { J = null; app.toast('4강 토너먼트가 시작되지 않음', { kind: 'bad' }); } }, CUP_JOIN_MS + 15000);
+  j.timer = setTimeout(() => { if (J === j) { J = null; app.toast('온라인 토너먼트가 시작되지 않음', { kind: 'bad' }); } }, CUP_JOIN_MS + 15000);
 }
 
 /** A tournament line arrived (live.js hands them over). */
@@ -159,16 +182,18 @@ function line(app, from, t, c) {
       J = null;
       clearTimeout(j.timer);
       if (j.close) j.close();
-      app.toast('4강 토너먼트가 취소됨', { kind: 'info', icon: 'info' });
+      app.toast('온라인 토너먼트가 취소됨', { kind: 'info', icon: 'info' });
     }
     return;
   }
   if (c.y === 'go') {
-    if (J && J.role === 'guest' && !J.asking && J.t === t && J.host === from && c.ps.some((p) => p.id === J.myId) && c.ps.some((p) => p.id === from)) {
+    if (J && J.role === 'guest' && !J.asking && J.t === t && J.host === from && c.b === J.fee && c.ps.some((p) => p.id === J.myId) && c.ps.some((p) => p.id === from)) {
       const j = J;
       J = null;
       clearTimeout(j.timer);
-      enter(app, createCup(t, c.ps, j.myId), j.myId);
+      // the fee I said yes to went meanwhile: I am not in it (the others go on; my rival goes through)
+      if (j.fee > coinsOf(app)) { app.toast('코인이 부족해서 온라인 토너먼트에 들어가지 못함', { kind: 'bad' }); return; }
+      enter(app, createCup(t, c.ps, j.myId, j.fee), j.myId);
     }
     return;
   }
@@ -181,6 +206,8 @@ function line(app, from, t, c) {
 
 function enter(app, cup, myId) {
   S = { cup, myId, busy: false, due: -1, callT: 0, rivalT: 0, since: 0, told: false, soft: [0, 0, 0] };
+  // the 참가비 is paid here, once; the champion's browser pays the four out at the end (step)
+  if (cup.fee > 0) { app.save.coins = coinsOf(app) - cup.fee; app.commit(); }
   try { app.sfx('open'); } catch (err) { /* no sound */ }
   app.go('cup4');
 }
@@ -188,7 +215,7 @@ function enter(app, cup, myId) {
 function cupParams(app, r) {
   return {
     t: S.cup.t, r,
-    title: `4강 토너먼트 · ${r === 2 ? '결승' : '준결승'}`,
+    title: `온라인 토너먼트 · ${r === 2 ? '결승' : '준결승'}`,
     done: (end, started) => matchDone(app, r, end, started),
     fail: () => { if (S) { S.busy = false; S.due = -1; step(app); } },
   };
@@ -266,8 +293,13 @@ function step(app) {
     if (!S.told) {
       S.told = true;
       const w = champion(S.cup);
-      if (w === S.cup.me) { try { app.sfx('fanfare'); } catch (err) { /* no sound */ } app.toast('4강 토너먼트 우승!', { kind: 'good', icon: 'trophy' }); }
-      else app.toast(`4강 토너먼트 종료 · ${S.cup.ps[w].name} 님 우승`, { kind: 'info', icon: 'trophy' });
+      if (w === S.cup.me) {
+        const prize = cupPrize(S.cup.fee);
+        if (prize > 0) { app.save.coins = coinsOf(app) + prize; app.commit(); }
+        try { app.sfx('fanfare'); } catch (err) { /* no sound */ }
+        app.toast(prize > 0 ? `온라인 토너먼트 우승! 코인 +${fmt(prize)}` : '온라인 토너먼트 우승!', { kind: 'good', icon: 'trophy' });
+      }
+      else app.toast(`온라인 토너먼트 종료 · ${S.cup.ps[w].name} 님 우승`, { kind: 'info', icon: 'trophy' });
     }
     return;
   }
@@ -305,7 +337,7 @@ function quit(app, { toast = true } = {}) {
   }
   clearTimers();
   S = null;
-  if (toast && !next.done && !next.out) app.toast('4강 토너먼트에서 나감', { kind: 'info', icon: 'info' });
+  if (toast && !next.done && !next.out) app.toast('온라인 토너먼트에서 나감', { kind: 'info', icon: 'info' });
 }
 
 /* ------------------------------------------------------------------ the room */
@@ -335,7 +367,7 @@ function tieHTML(cup, r) {
 function sayText() {
   const cup = S.cup;
   const next = myNext(cup);
-  if (next.done) { const w = champion(cup); return w === cup.me ? '우승! 축하해요' : `${cup.ps[w].name} 님 우승`; }
+  if (next.done) { const w = champion(cup); return w === cup.me ? (cup.fee > 0 ? `우승! 축하해요 · 코인 +${fmt(cupPrize(cup.fee))}` : '우승! 축하해요') : `${cup.ps[w].name} 님 우승`; }
   if (next.out) return '탈락 · 남은 경기 결과는 여기에 표시';
   if (next.wait) return '결승 진출 · 다른 준결승이 끝나기를 기다리는 중';
   const who = cup.ps[next.rival].name;
@@ -360,23 +392,24 @@ export const cup4View = {
   render(root, params, app) {
     room = { root, app };
     if (!S) {
-      root.innerHTML = `<div class="wrap c4"><header class="view-head"><button type="button" data-act="home" aria-label="온라인 대전으로">${ic('back', 22)}</button><h1>온라인 4강 토너먼트</h1><span class="en" aria-hidden="true">CUP</span></header>
-        <p class="c4-say" role="status">진행 중인 4강 토너먼트 없음</p></div>`;
+      root.innerHTML = `<div class="wrap c4"><header class="view-head"><button type="button" data-act="home" aria-label="온라인 대전으로">${ic('back', 22)}</button><h1>온라인 토너먼트</h1><span class="en" aria-hidden="true">CUP</span></header>
+        <p class="c4-say" role="status">진행 중인 온라인 토너먼트 없음</p></div>`;
       root.querySelector('[data-act="home"]').addEventListener('click', () => { app.sfx('click'); app.go('stadium', { tab: 'online' }); });
       return;
     }
     root.innerHTML = `<div class="wrap c4">
-      <header class="view-head"><button type="button" data-act="home" aria-label="토너먼트 나가기">${ic('back', 22)}</button><h1>온라인 4강 토너먼트</h1><span class="en" aria-hidden="true">CUP</span></header>
+      <header class="view-head"><button type="button" data-act="home" aria-label="토너먼트 나가기">${ic('back', 22)}</button><h1>온라인 토너먼트</h1><span class="en" aria-hidden="true">CUP</span></header>
       <p class="c4-say" id="c4-say" role="status" aria-live="polite"></p>
       <div class="c4-bracket" id="c4-bracket"></div>
-      <p class="c4-note">모든 경기 직접 조작 · 동점이면 연장전과 승부차기 · 코인과 트로피 변동 없음 · 이 화면을 나가면 탈락</p>
+      <p class="c4-prize" id="c4-prize">${esc(feeText(S.cup.fee))}</p>
+      <p class="c4-note">모든 경기 직접 조작 · 동점이면 연장전과 승부차기 · 트로피 변동 없음 · 이 화면을 나가면 탈락</p>
       <p class="c4-acts"><button type="button" class="btn btn-ghost" data-act="leave">${ic('back', 18)}<span>토너먼트 나가기</span></button></p>
     </div>`;
     const leave = async () => {
       app.sfx('click');
       const next = S ? myNext(S.cup) : { done: true };
       if (S && !next.done && !next.out) {
-        const ok = await app.confirm({ title: '토너먼트를 나갈까요?', text: '지금 나가면 탈락 · 상대는 부전승', ok: '나가기', cancel: '계속하기' });
+        const ok = await app.confirm({ title: '토너먼트를 나갈까요?', text: S.cup.fee > 0 ? '지금 나가면 탈락 · 상대는 부전승 · 참가비는 돌아오지 않음' : '지금 나가면 탈락 · 상대는 부전승', ok: '나가기', cancel: '계속하기' });
         if (!ok) return;
       }
       quit(app);
@@ -401,32 +434,46 @@ export const cup4View = {
  * and they are asked.
  */
 export async function openCup4(app, list) {
-  if (cup4Busy()) { if (S) app.go('cup4'); else app.toast('4강 토너먼트를 준비하는 중', { kind: 'info', icon: 'info' }); return; }
+  if (cup4Busy()) { if (S) app.go('cup4'); else app.toast('온라인 토너먼트를 준비하는 중', { kind: 'info', icon: 'info' }); return; }
   if (!myTeam(app)) { app.toast('베스트 VII이 있어야 참가 가능', { kind: 'bad' }); return; }
   const all = Array.isArray(list) ? list : [];
   if (all.length < 3) {
     app.dialog({
       title: '참가자가 부족해요',
-      body: `<p class="dlg-text">${esc(`4강 토너먼트는 나 말고 접속 중인 플레이어가 3명 이상일 때 가능 · 지금 ${all.length}명`)}</p>`,
+      body: `<p class="dlg-text">${esc(`온라인 토너먼트는 나 말고 접속 중인 플레이어가 3명 이상일 때 가능 · 지금 ${all.length}명`)}</p>`,
       actions: [{ label: '확인', kind: 'primary', value: true }],
     });
     return;
   }
   const shown = all.slice(0, SHOWN);
   const picked = new Set();
+  const coins = coinsOf(app);
+  let fee = 0;
   const body = document.createElement('div');
   body.className = 'c4-pick';
   body.innerHTML = `<p class="dlg-text" id="c4-pick-say">초대할 3명 고르기 · 접속 중 ${fmt(all.length)}명</p>
     <div class="c4-pick-list" role="group" aria-label="접속 중인 플레이어">
       ${shown.map((r, i) => `<button type="button" class="c4-pk" data-pk="${i}" aria-pressed="false"><b>${esc(r.name)}</b><span>경기력 <i class="num">${fmt(r.power)}</i></span></button>`).join('')}
     </div>
+    <p class="lv-bet-h">참가비 <span>내 코인 ${esc(fmt(coins))}</span></p>
+    <div class="lv-bet-chips" role="group" aria-label="참가비">${CUP_FEES.map((n) => `<button type="button" class="lv-bet-chip${n === 0 ? ' is-on' : ''}" data-fee="${n}" aria-pressed="${n === 0 ? 'true' : 'false'}"${n > coins ? ' disabled' : ''}>${n ? esc(fmt(n)) : '참가비 없음'}</button>`).join('')}</div>
+    <p class="dlg-text" id="c4-fee-say" role="status">${esc(feeText(0))}</p>
     <p class="c4-pick-go"><button type="button" class="btn btn-primary" id="c4-pick-go" disabled>${ic('play', 18)}<span>초대 보내기 (0 / 3)</span></button></p>`;
-  const p = app.dialog({ title: '온라인 4강 토너먼트', en: 'CUP', body, actions: [{ label: '취소', kind: 'ghost', value: null }] });
+  const p = app.dialog({ title: '온라인 토너먼트', en: 'CUP', body, actions: [{ label: '취소', kind: 'ghost', value: null }] });
   let go = false;
   body.addEventListener('click', (ev) => {
     const el = ev.target instanceof Element ? ev.target : null;
     const b = el ? el.closest('.c4-pk[data-pk]') : null;
     const send = body.querySelector('#c4-pick-go');
+    const chip = el ? el.closest('[data-fee]') : null;
+    if (chip) {
+      if (chip.disabled) return;
+      fee = cleanFee(chip.dataset.fee);
+      for (const x of body.querySelectorAll('[data-fee]')) { const on = x === chip; x.classList.toggle('is-on', on); x.setAttribute('aria-pressed', on ? 'true' : 'false'); }
+      body.querySelector('#c4-fee-say').textContent = feeText(fee);
+      try { app.sfx('click'); } catch (err) { /* no sound */ }
+      return;
+    }
     if (b) {
       const i = Number(b.dataset.pk);
       if (picked.has(i)) picked.delete(i);
@@ -445,7 +492,7 @@ export async function openCup4(app, list) {
   });
   await p;
   if (!go) return;
-  await host(app, [...picked].map((i) => shown[i]));
+  await host(app, [...picked].map((i) => shown[i]), fee <= coinsOf(app) ? fee : 0);
 }
 
 /** Once, when the game starts: the tournament's lines and matches come from live.js. */

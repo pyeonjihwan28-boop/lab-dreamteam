@@ -1425,43 +1425,13 @@ check('온라인 대전, 온라인 토너먼트와 친선 경기: the lobby tile
   const onCoins0 = t.stored().coins;
   const onTr0 = t.stored().league.tr;
 
-  // 온라인 토너먼트: entering reads the other accounts and stores the seven seats
-  assert.match(t.$('.st-on:not(.st-duel)').textContent, /다른 플레이어 7명의 베스트 VII/);
-  assert.equal(t.d.querySelectorAll('.st-on-prizes li').length, 3);
-  assert.match(t.$('#st-on-go').textContent, /참가/);
-  t.click('#st-on-go'); await t.dialogOk(); await sleep(500);
-  const st = t.stored();
-  assert.ok(st.league.on, 'the run is stored');
-  assert.deepEqual(st.league.on.opps.filter((o) => o.u).map((o) => o.u).sort(), ['acct-0', 'acct-1', 'acct-2'], 'the three accounts sit; my own profile does not');
-  assert.equal(st.league.on.opps.filter((o) => o.b).length, 4, 'lab squads fill the other seats');
-  assert.equal(st.coins, onCoins0 - 50, 'the 베스트 VII pays half the fee');
-  assert.equal(t.$('#st-tab-online').getAttribute('aria-selected'), 'true');
-  assert.match(t.$('#st-tab-online').textContent, /진행 중/);
-  assert.equal(t.d.querySelectorAll('.st-br-tie').length, 4, 'the four quarter-finals');
-  assert.match(t.$('.st-br').textContent, /드림팀 \(나\)/);
-  assert.match(t.$('.st-br').textContent, /선수[012]/);
-  assert.match(t.$('.st-br').textContent, /연구실 팀/);
-  assert.match(t.$('.st-on-run').textContent, /플레이어 3명, 연구실 팀 4팀/);
-  assert.match(t.$('#st-on-next').textContent, /8강 경기 시작/);
-  noBad(t.$('#view').textContent, 'online run');
-  // the first round: its result, or the player's shootout when it ended level
-  t.click('#st-on-next'); await sleep(250);
-  assert.match(t.$('.view-head h1').textContent, /온라인 토너먼트/);
-  assert.match(t.$('.st-m-where').textContent, /온라인 토너먼트 · 8강/);
-  if (t.$('#st-pk-box')) {
-    assert.equal(t.stored().league.pk.k, 'o');
-  } else {
-    const word = t.$('#st-result .st-res-word').textContent;
-    assert.match(word, /8강 (승리|탈락)/);
-    const end = t.stored();
-    if (/승리/.test(word)) {
-      assert.equal(end.league.on.won, 1); assert.equal(end.coins, onCoins0, 'half the fee back as half the prize'); assert.equal(end.league.tr, onTr0 + 5);
-      assert.match(t.$('#st-on-next').textContent, /4강 경기 시작/);
-    } else {
-      assert.equal(end.league.on, null); assert.equal(end.coins, onCoins0 - 50);
-    }
-    assert.equal(end.league.log[0].k, 'o');
-  }
+  // the automatic 온라인 토너먼트's card is gone (the user's "오른쪽은 제거", 2026-12-21): the name is the four-player one's
+  assert.equal(t.$('#st-on-go'), null);
+  assert.equal(t.d.querySelectorAll('.st-on-prizes li').length, 0);
+  assert.equal(t.$('.st-cup4 h3').textContent, '온라인 토너먼트');
+  assert.doesNotMatch(t.$('.st-online').textContent, /다른 플레이어 7명의 베스트 VII|4강 토너먼트/);
+  assert.equal(t.stored().league.on, null);
+  assert.deepEqual([t.stored().coins, t.stored().league.tr], [onCoins0, onTr0]);
   noBad(t.$('#view').textContent, 'online round');
   assert.deepEqual(t.errors, []);
   t.close();
@@ -1482,11 +1452,9 @@ check('온라인 대전, 온라인 토너먼트와 친선 경기: the lobby tile
   t2.click('#st-duel-go'); await sleep(400);
   assert.equal(t2.stored().league.log.length, 0, 'no 대전 without other players to read');
   assert.match(t2.d.body.textContent, /지금은 다른 플레이어를 불러올 수 없어요/);
-  t2.click('#st-on-go'); await t2.dialogOk(); await sleep(400);
-  assert.equal(t2.stored().league.on, null, 'nothing starts without other players to read');
+  assert.equal(t2.$('#st-on-go'), null);
+  assert.equal(t2.stored().league.on, null);
   assert.equal(t2.stored().coins, 500);
-  assert.match(t2.d.body.textContent, /지금은 다른 플레이어를 불러올 수 없어요/);
-  assert.match(t2.$('#st-on-go').textContent, /참가/, 'the button is back');
   assert.deepEqual(t2.errors, []);
   t2.close();
   // a new player: no team yet
@@ -1494,7 +1462,7 @@ check('온라인 대전, 온라인 토너먼트와 친선 경기: the lobby tile
   t3.click('#tile-online'); await sleep(120);
   assert.equal(t3.view(), 'stadium');
   assert.equal(t3.$('#st-duel-go').disabled, true, 'no team yet: 온라인 대전 waits for a draft');
-  assert.equal(t3.$('#st-on-go').disabled, true);
+  assert.equal(t3.$('#st-cup4-go').disabled, true, 'nor the 온라인 토너먼트');
   assert.deepEqual(t3.errors, []);
   t3.close();
 });
@@ -2054,7 +2022,7 @@ check('직접 조작 온라인 대전: an invitation is declined, then accepted;
   a.close(); b.close();
 });
 
-check('온라인 4강 토너먼트: the host picks three, all accept, the bracket is drawn; both 준결승 and the 결승 are live matches the room starts by itself; the one who leaves is out; nothing is won or lost', async () => {
+check('온라인 토너먼트 (네 명): the host picks three, all accept, the bracket is drawn; both 준결승 and the 결승 are live matches the room starts by itself; the one who leaves is out; the champion takes the four 참가비, no 트로피 move', async () => {
   const { createFakeDb } = await import(join(ROOT, 'tests/fake-db.js'));
   const P = await import(join(ROOT, 'game/profile.js'));
   const fake = createFakeDb({ start: Date.now() });
@@ -2080,6 +2048,7 @@ check('온라인 4강 토너먼트: the host picks three, all accept, the bracke
   const mkSave = (squad, at, name) => { const s = L.newSave(0); finish(s, squad, at); L.setProfileName(s, name); return s; };
   const who = [['acct-me', 'KH01', '지환'], ['acct-b', 'KLB', '상대B'], ['acct-c', 'KH01', '상대C'], ['acct-d', 'KLB', '상대D']];
   const saves = who.map(([, squad, name], i) => mkSave(squad, 1000 + i * 500, name));
+  for (const s of saves) s.coins = 5000;
   who.forEach(([uid], i) => { if (i) fake.put(`profiles/${uid}`, P.buildProfile(saves[i], uid, Date.now())); });
   const claudeFor = (uid) => { const db = fake.forViewer(uid, { level: 'interact' }); const user = { id: async () => uid, can: async () => true, profiles: async () => ({}) }; return { use: async (n) => (n === 'db' ? db : n === 'user' ? user : null) }; };
   const ts = [];
@@ -2090,12 +2059,15 @@ check('온라인 4강 토너먼트: the host picks three, all accept, the bracke
   await sleep(400);
   const openDlg = (t) => [...t.d.querySelectorAll('dialog[open]')].pop() || null;
   const until = async (fn, ms, what) => { const end = Date.now() + ms; while (Date.now() < end) { if (fn()) return; await sleep(50); } assert.fail(`timed out: ${what} (views ${ts.map((t) => t.view()).join(', ')})`); };
-  const before = ts.map((t) => JSON.stringify([t.stored().league, t.stored().coins]));
+  const before = ts.map((t) => JSON.stringify(t.stored().league));
+  for (const t of ts) assert.equal(t.stored().coins, 5000);
 
   // the card in the 온라인 대전 tab; the chooser wants exactly three
   a.click('#btn-home'); await sleep(60); a.click('#tile-online'); await sleep(150);
-  assert.ok(a.$('.st-cup4') && a.$('#st-cup4-go'), 'the 온라인 4강 토너먼트 card');
+  assert.ok(a.$('.st-cup4') && a.$('#st-cup4-go'), 'the 온라인 토너먼트 card');
+  assert.equal(a.$('.st-cup4 h3').textContent, '온라인 토너먼트');
   assert.match(a.$('.st-cup4').textContent, /준결승 2경기와 결승/);
+  assert.match(a.$('.st-cup4').textContent, /네 명의 참가비를 모두 가져감/);
   noBad(a.$('.st-cup4').textContent, 'cup4 card');
   a.click('#st-cup4-go');
   await until(() => openDlg(a) && openDlg(a).querySelectorAll('.c4-pk').length === 3, 3000, 'the three accounts in the game are offered');
@@ -2107,12 +2079,20 @@ check('온라인 4강 토너먼트: the host picks three, all accept, the bracke
   assert.match(go.textContent, /2 \/ 3/);
   pks[2].click();
   assert.equal(go.disabled, false);
+  // the 참가비: only what I can pay; none until I choose
+  const fees = [...openDlg(a).querySelectorAll('[data-fee]')];
+  assert.deepEqual(fees.map((x) => Number(x.dataset.fee)), [0, 1000, 5000, 10000, 50000, 100000]);
+  for (const x of fees) assert.equal(x.disabled, Number(x.dataset.fee) > 5000, `fee ${x.dataset.fee}`);
+  assert.match(openDlg(a).querySelector('#c4-fee-say').textContent, /참가비 없음 · 코인 변동 없음/);
+  fees[1].click();
+  assert.match(openDlg(a).querySelector('#c4-fee-say').textContent, /참가비 1,000 코인 · 우승 상금 4,000 코인/);
   noBad(openDlg(a).textContent, 'cup4 chooser');
   go.click();
   await until(() => openDlg(a) && /참가자의 응답을 기다리는 중/.test(openDlg(a).textContent), 3000, 'the host waits');
   for (const t of [b, c, d]) {
-    await until(() => openDlg(t) && /지환 님의 4강 토너먼트 초대/.test(openDlg(t).textContent), 4000, 'the invitation shows');
-    assert.match(openDlg(t).textContent, /코인과 트로피 변동 없음/);
+    await until(() => openDlg(t) && /지환 님의 온라인 토너먼트 초대/.test(openDlg(t).textContent), 4000, 'the invitation shows');
+    assert.match(openDlg(t).querySelector('#c4-inv-fee').textContent, /참가비 1,000 코인 · 우승 상금 4,000 코인/);
+    assert.equal(t.stored().coins, 5000, 'nothing is paid for being asked');
   }
   await b.dialogOk();
   await until(() => /수락 1 \/ 3/.test(openDlg(a).textContent), 3000, 'the host sees the first yes');
@@ -2121,6 +2101,8 @@ check('온라인 4강 토너먼트: the host picks three, all accept, the bracke
   await until(() => ts.every((t) => t.view() === 'cup4'), 6000, 'all four are in the room');
   assert.equal(openDlg(a), null);
   for (const t of ts) {
+    assert.equal(t.stored().coins, 4000, 'the 참가비 is paid on entering');
+    assert.match(t.$('#c4-prize').textContent, /참가비 1,000 코인 · 우승 상금 4,000 코인/);
     assert.equal(t.d.querySelectorAll('.c4-tie').length, 3, '준결승 1, 준결승 2, 결승');
     assert.deepEqual([...t.d.querySelectorAll('.c4-tie[data-r="0"] .c4-side b, .c4-tie[data-r="1"] .c4-side b')].map((x) => x.textContent).sort(), who.map((w) => w[2]).sort(), 'the same four everywhere');
     assert.equal(t.d.querySelectorAll('.c4-side.is-me').length, 1);
@@ -2132,7 +2114,7 @@ check('온라인 4강 토너먼트: the host picks three, all accept, the bracke
 
   // the room starts both 준결승 by itself
   await until(() => ts.every((t) => t.view() === 'live'), 12000, 'both 준결승 are on');
-  for (const t of ts) assert.match(t.$('.view-head h1').textContent, /4강 토너먼트 · 준결승/);
+  for (const t of ts) assert.match(t.$('.view-head h1').textContent, /온라인 토너먼트 · 준결승/);
   const leave = async (t) => {
     t.click('[data-act="quit"]'); await sleep(80);
     if (openDlg(t)) { assert.match(openDlg(t).textContent, /지금 나가면 탈락/); openDlg(t).querySelector('.dlg-actions .btn-danger, .dlg-actions .btn-primary').dispatchEvent(new t.w.MouseEvent('click', { bubbles: true })); }
@@ -2145,19 +2127,20 @@ check('온라인 4강 토너먼트: the host picks three, all accept, the bracke
   await until(() => outs.every((t) => t.view() === 'cup4' && /탈락/.test(t.$('#c4-say').textContent)), 6000, 'the two who left are out, back in the room');
   for (const t of outs) assert.equal(t.d.querySelectorAll('.c4-tie.is-over').length, 2, 'both 준결승 decided on the loser\'s screen too');
   // the two winners play the 결승, again by itself
-  await until(() => fin.every((t) => t.view() === 'live' && /4강 토너먼트 · 결승/.test(t.$('.view-head h1').textContent)), 15000, 'the 결승 is on');
+  await until(() => fin.every((t) => t.view() === 'live' && /온라인 토너먼트 · 결승/.test(t.$('.view-head h1').textContent)), 15000, 'the 결승 is on');
   assert.ok(outs.every((t) => t.view() === 'cup4'), 'the losers stay in the room');
   await leave(fin[0]);
   await until(() => ts.every((t) => t.view() === 'cup4' && t.d.querySelectorAll('.c4-tie.is-over').length === 3), 8000, 'the 결승 is decided on all four');
-  assert.match(fin[1].$('#c4-say').textContent, /우승! 축하해요/);
+  assert.match(fin[1].$('#c4-say').textContent, /우승! 축하해요 · 코인 \+4,000/);
   const champ = semis[1][0];
   for (const t of [fin[0], ...outs]) assert.match(t.$('#c4-say').textContent, new RegExp(`${champ} 님 우승`));
   for (const t of ts) {
     assert.match(t.$('.c4-tie[data-r="2"] .c4-side.is-win b').textContent, new RegExp(champ));
     noBad(t.$('#view').textContent, 'cup4 over');
   }
-  // nothing was won or lost
-  ts.forEach((t, i) => assert.equal(JSON.stringify([t.stored().league, t.stored().coins]), before[i], `account ${i}: league and coins as before`));
+  // the champion has the four fees, the others paid theirs; no 트로피 moved
+  ts.forEach((t, i) => assert.equal(JSON.stringify(t.stored().league), before[i], `account ${i}: the league as before`));
+  for (const t of ts) assert.equal(t.stored().coins, t === fin[1] ? 8000 : 4000);
   // out of the room: back to the 온라인 대전 tab, no question once it is over
   fin[1].click('[data-act="leave"]'); await sleep(150);
   assert.equal(fin[1].view(), 'stadium');

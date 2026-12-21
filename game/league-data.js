@@ -31,7 +31,13 @@ const OPP_LEGACY = {
   s1: 79, s2: 82, s3: 84, s4: 85, s5: 86, s6: 88, s7: 89, s8: 90, s9: 92, x1: 89, x2: 89, x3: 91, x4: 92,
   t1: [80, 82, 84], t2: [83, 84, 86], t3: [85, 86, 88], t4: [87, 88, 90], t5: [88, 90, 92], t6: [89, 91, 93],
 };
-const tuneMatch = (d) => ({ ...d, fee: d.fee * K, coins: d.coins * K, trophies: d.trophies * K, opp: LEGACY ? OPP_LEGACY[d.id] : d.opp });
+/**
+ * What a defeat costs in coins, in fees (the user's "경기장 1~3은 패배시 건거의 1배, 4~6은 건거의 2배, 7~9는 건거의 3배
+ * 잃게 돈", 2026-12-21): the fee itself in stadiums 1-3, twice the fee in 4-6, three times in 7-9. The 스페셜 경기장
+ * keep 1. The 트로피 a defeat takes stay the fee's number.
+ */
+export const LOSS_FEES = freeze({ s1: 1, s2: 1, s3: 1, s4: 2, s5: 2, s6: 2, s7: 3, s8: 3, s9: 3 });
+const tuneMatch = (d) => ({ ...d, fee: d.fee * K, coins: d.coins * K, trophies: d.trophies * K, loss: LEGACY ? 1 : LOSS_FEES[d.id] || 1, opp: LEGACY ? OPP_LEGACY[d.id] : d.opp });
 const tuneCup = (d) => ({ ...d, fee: d.fee * K, miles: d.miles.map((m) => m * K), opp: LEGACY ? OPP_LEGACY[d.id] : d.opp });
 
 /** Leagues 1-5, named after the card grades. min = 트로피 to be promoted into it. */

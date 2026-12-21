@@ -2,7 +2,7 @@
 // Run: node tests/cup4.test.js
 import assert from 'node:assert/strict';
 import {
-  CUP_YS, CUP_SIZE, CUP_JOIN_MS, CUP_RIVAL_MS, ROUND_NAMES, isCupId, cleanCup, newCupId, drawBracket, createCup, pairOf,
+  CUP_YS, CUP_SIZE, CUP_JOIN_MS, CUP_RIVAL_MS, ROUND_NAMES, CUP_FEES, CUP_FEE_MAX, cleanFee, cupPrize, isCupId, cleanCup, newCupId, drawBracket, createCup, pairOf,
   applyRes, champion, myNext, tossWinner, matchOutcome,
 } from '../game/cup4-net.js';
 import { cleanCall, createCalls, CALL_WAIT_MS } from '../game/live-net.js';
@@ -24,12 +24,19 @@ await test('the lines: only known shapes, sizes capped', () => {
     { y: 'go', ps: [...PS.slice(0, 3), { id: 'bad id!', name: 'x' }] }, { y: 'res', r: 3, w: 0 }, { y: 'res', r: 0, w: 4 }, { y: 'res', r: '0', w: 0 }]) {
     assert.equal(cleanCup(junk), null, JSON.stringify(junk));
   }
-  assert.deepEqual(cleanCup({ y: 'inv', name: '  지환  ', extra: 1 }), { y: 'inv', name: '지환' });
+  assert.deepEqual(cleanCup({ y: 'inv', name: '  지환  ', extra: 1 }), { y: 'inv', name: '지환', b: 0 });
+  assert.deepEqual(cleanCup({ y: 'inv', name: '지환', b: 5000.9 }), { y: 'inv', name: '지환', b: 5000 });
+  assert.deepEqual(cleanCup({ y: 'no', why: 'poor' }), { y: 'no', why: 'poor' });
+  // 참가비: whole coins, never under 0, capped; the champion takes the four
+  assert.deepEqual([...CUP_FEES], [0, 1000, 5000, 10000, 50000, 100000]);
+  assert.deepEqual([0, 1000, 999.9, -1, 'a', 9e9].map(cleanFee), [0, 1000, 999, 0, 0, CUP_FEE_MAX]);
+  assert.deepEqual([cupPrize(0), cupPrize(1000), cupPrize(-5)], [0, 4000, 0]);
   assert.deepEqual(cleanCup({ y: 'yes', name: '상대', pw: 1234.4 }), { y: 'yes', name: '상대', pw: 999 });
   assert.deepEqual(cleanCup({ y: 'no', why: 'busy' }), { y: 'no', why: 'busy' });
   assert.deepEqual(cleanCup({ y: 'no', why: 'anything' }), { y: 'no', why: '' });
   assert.deepEqual(cleanCup({ y: 'off', x: 1 }), { y: 'off' });
-  assert.deepEqual(cleanCup({ y: 'go', ps: PS.map((p) => ({ ...p, more: 1 })) }), { y: 'go', ps: PS });
+  assert.deepEqual(cleanCup({ y: 'go', ps: PS.map((p) => ({ ...p, more: 1 })) }), { y: 'go', ps: PS, b: 0 });
+  assert.equal(cleanCup({ y: 'go', ps: PS, b: 10000 }).b, 10000);
   assert.equal(cleanCup({ y: 'go', ps: [{ id: 'acct-a', name: '', pw: -3 }, ...PS.slice(1)] }).ps[0].name, '플레이어');
   assert.deepEqual(cleanCup({ y: 'res', r: 2, w: 3, s: [120, -1], x: true }), { y: 'res', r: 2, w: 3, s: [99, 0], x: 1 });
   assert.deepEqual(cleanCup({ y: 'res', r: 0, w: 1 }), { y: 'res', r: 0, w: 1, s: [0, 0], x: 0 });
@@ -38,7 +45,7 @@ await test('the lines: only known shapes, sizes capped', () => {
 });
 
 await test('the lines travel as call lines: cleanCall keeps a tournament line and a call\'s tournament id', () => {
-  assert.deepEqual(cleanCall({ y: 'cup', m: T, c: { y: 'inv', name: '지환' } }), { y: 'cup', m: T, c: { y: 'inv', name: '지환' } });
+  assert.deepEqual(cleanCall({ y: 'cup', m: T, c: { y: 'inv', name: '지환' } }), { y: 'cup', m: T, c: { y: 'inv', name: '지환', b: 0 } });
   assert.equal(cleanCall({ y: 'cup', m: T, c: { y: 'nope' } }), null);
   assert.equal(cleanCall({ y: 'cup', m: T }), null);
   assert.equal(cleanCall({ y: 'inv', m: T, name: 'x', pw: 80, t: T }).t, T);
@@ -76,7 +83,8 @@ await test('the bracket: the draw keeps the four, the pairs, what each one does 
   assert.deepEqual(drawn.map((p) => p.id).sort(), PS.map((p) => p.id).sort());
   assert.notEqual(drawn, PS);
   const cup = createCup(T, PS, 'acct-c');
-  assert.deepEqual([cup.t, cup.me, cup.res], [T, 2, [null, null, null]]);
+  assert.deepEqual([cup.t, cup.me, cup.fee, cup.res], [T, 2, 0, [null, null, null]]);
+  assert.equal(createCup(T, PS, 'acct-c', 5000).fee, 5000);
   assert.deepEqual([pairOf(cup, 0), pairOf(cup, 1), pairOf(cup, 2)], [[0, 1], [2, 3], null]);
   // who calls: the first of the pair
   assert.deepEqual(myNext(createCup(T, PS, 'acct-a')), { r: 0, rival: 1, caller: true });

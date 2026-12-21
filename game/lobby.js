@@ -146,7 +146,7 @@ function parts(app, x) {
   out['tile-tour'] = picInner(pic('tour'), '토너먼트', run ? `${esc(run.def.name)} ${esc(run.roundName)}` : '', run ? '<span class="lob-badge"><span class="badge">진행 중</span></span>' : '');
   // 온라인 대전 (2026-12-20): one match or the 온라인 토너먼트, against other accounts' 베스트 VII
   const onRun = safe(() => G.onlineRun(save), null);
-  out['tile-online'] = picInner(pic('online'), '온라인 대전', onRun ? `온라인 토너먼트 ${esc(onRun.roundName)}` : '', onRun ? '<span class="lob-badge"><span class="badge">진행 중</span></span>' : '');
+  out['tile-online'] = picInner(pic('online'), '온라인 대전', onRun ? `이전 토너먼트 ${esc(onRun.roundName)}` : '', onRun ? '<span class="lob-badge"><span class="badge">진행 중</span></span>' : '');
   out['tile-stadium'] = picInner(safe(() => stadiumArtSVG('bowl'), ''), '경기장', waiting ? `출전 대기 ${esc(waiting)}팀` : '입장료 · 상금 · 트로피', badge(waiting, `출전을 기다리는 팀 ${waiting}팀`));
 
   // bottom

@@ -167,6 +167,7 @@ function stadiumCardHTML(s, hasTeam, half = false, power = null) {
       <dl class="st-kv">
         <div><dt>상금</dt><dd>${prizeLine(s, half)}</dd></div>
         <div><dt>입장료</dt><dd>${coinHTML(s.baseFee)}</dd></div>
+        ${s.loss > 1 ? `<div class="st-kv-loss"><dt>패배</dt><dd>입장료의 ${s.loss}배 손실 ${coinHTML(s.baseFee * s.loss)}</dd></div>` : ''}
         ${oppHTML(s, power)}
         ${recHTML(s, power)}
       </dl>
@@ -292,13 +293,15 @@ function cup4HTML(hasTeam, loading) {
   const go = loading ? '<button type="button" id="st-cup4-go" class="btn btn-primary st-go" disabled><span>접속 중인 플레이어 확인 중</span></button>'
     : !hasTeam ? '<button type="button" id="st-cup4-go" class="btn btn-primary st-go" disabled aria-describedby="st-team-note"><span>참가자 3명 초대</span></button>'
       : `<button type="button" id="st-cup4-go" class="btn btn-primary st-go" data-act="cup4">${ic('bracket', 18)}<span>참가자 3명 초대</span></button>`;
-  return `<article class="st-cup st-cup4" aria-label="온라인 4강 토너먼트">
-    <header class="st-cup-head"><span aria-hidden="true">${ic('bracket', 30)}</span><h3>온라인 4강 토너먼트</h3><span class="st-cup-fee">입장료 없음</span></header>
+  return `<article class="st-cup st-cup4" aria-label="온라인 토너먼트">
+    <header class="st-cup-head"><span aria-hidden="true">${ic('bracket', 30)}</span><h3>온라인 토너먼트</h3><span class="st-cup-fee">참가비 선택</span></header>
     <p class="st-card-lg">접속 중인 플레이어 3명을 초대해 네 명이 겨루는 실시간 토너먼트 · 준결승 2경기와 결승 · 모든 경기 직접 조작</p>
     <dl class="st-kv">
       <div><dt>대진</dt><dd>모두 수락하면 추첨</dd></div>
       <div><dt>동점</dt><dd>연장전, 그래도 동점이면 승부차기</dd></div>
-      <div><dt>코인 · 트로피</dt><dd>변동 없음</dd></div>
+      <div><dt>참가비</dt><dd>방장이 선택 · 없음 가능</dd></div>
+      <div><dt>우승</dt><dd>네 명의 참가비를 모두 가져감</dd></div>
+      <div><dt>트로피</dt><dd>변동 없음</dd></div>
     </dl>
     ${go}
   </article>`;
@@ -343,8 +346,8 @@ function bracketHTML(run) {
 function onlineRunHTML(run) {
   const steps = CUP_ROUNDS.map((r, i) => `<li class="${i < run.won ? 'is-done' : i === run.won ? 'is-now' : ''}"><span>${esc(r)}</span></li>`).join('');
   const players = run.seats.filter((x) => x.player).length;
-  return `<section class="st-run st-on-run" aria-label="진행 중인 온라인 토너먼트">
-    <div class="sec-head"><h2>온라인 토너먼트</h2><span class="en" aria-hidden="true">IN PROGRESS</span></div>
+  return `<section class="st-run st-on-run" aria-label="진행 중인 이전 토너먼트">
+    <div class="sec-head"><h2>이전 토너먼트 (자동 경기)</h2><span class="en" aria-hidden="true">IN PROGRESS</span></div>
     <ol class="st-run-steps">${steps}</ol>
     ${bracketHTML(run)}
     ${onPrizesHTML(run.prizes, run.won)}
@@ -543,7 +546,7 @@ class Screen {
     const onRun = G.onlineRun(save);
     let body;
     if (this.tab === 'online') {
-      body = `<div class="st-cups st-online">${duelHTML(G.duelOffer(half, save), hasTeam, half, this.duelLoading, G.practiceTeam(save, this.team().cur ? this.team().cur.at : G.BESTXI_AT).ok)}${cup4HTML(G.practiceTeam(save, G.BESTXI_AT).ok, this.cup4Loading)}${onRun ? '' : onlineIntroHTML(G.onlineOffer(save, half), hasTeam, half, this.onLoading)}</div>
+      body = `<div class="st-cups st-online">${duelHTML(G.duelOffer(half, save), hasTeam, half, this.duelLoading, G.practiceTeam(save, this.team().cur ? this.team().cur.at : G.BESTXI_AT).ok)}${cup4HTML(G.practiceTeam(save, G.BESTXI_AT).ok, this.cup4Loading)}</div>
         ${onRun ? onlineRunHTML(onRun) : ''}`;
     } else if (this.tab === 'friendly') {
       if (this.fr.state === 'idle') this.loadFriends(false);
@@ -637,7 +640,7 @@ class Screen {
     this.busy = true;
     try {
       this.sfx('click');
-      const lose = s.free ? '져도 코인 손실 없음' : `지면 입장료와 트로피 ${fmt(s.baseFee)} 손실`;
+      const lose = s.free ? '져도 코인 손실 없음' : s.loss > 1 ? `지면 입장료의 ${s.loss}배인 코인 ${fmt(s.fee * s.loss)}과 트로피 ${fmt(s.baseFee)} 손실` : `지면 입장료와 트로피 ${fmt(s.baseFee)} 손실`;
       const half = !!cur.bestxi;
       const pc = half ? G.halfPrize(s.coins) : s.coins;
       const pt = half ? G.halfPrize(s.trophies) : s.trophies;

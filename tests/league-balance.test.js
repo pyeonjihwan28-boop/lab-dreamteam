@@ -98,6 +98,52 @@ test('온라인 대전 and 온라인 토너먼트 pay by the league, on the scal
   assert.deepEqual(off.prizes, [{ coins: 100000, trophies: 50000 }, { coins: 200000, trophies: 100000 }, { coins: 400000, trophies: 200000 }]);
 });
 
+test('a defeat costs the fee in stadiums 1-3, twice the fee in 4-6, three times in 7-9 ("패배시 건거의 1배 … 2배 … 3배 잃게 돈"); never more than the player has', () => {
+  assert.deepEqual(T.STADIUMS.map((d) => d.loss), [1, 1, 1, 2, 2, 2, 3, 3, 3]);
+  assert.ok(T.SPECIALS.every((d) => d.loss === 1), 'the 스페셜 경기장 as before');
+  const mk = () => {
+    const s = L.newSave();
+    assert.ok(L.startDraft(s, '321'));
+    for (let guard = 0; guard < 60 && s.current && s.current.slots.some((x) => x === null); guard++) {
+      if (!s.current.roll) L.spin(s, {}, Math.random);
+      let placed = false;
+      for (const id of s.current.roll.cards) { for (let i = 0; i < 7 && !placed; i++) { const r = L.pick(s, id, i); if (r && r.ok) placed = true; } if (placed) break; }
+      assert.ok(placed);
+    }
+    assert.ok(L.finishDraft(s, new Date(2026, 11, 1, 12, 0, 0)));
+    s.league.lv = 5; s.league.peak = 5; s.league.tr = 5e6; s.league.shield = 0;
+    return s;
+  };
+  // the first defeat found at a stadium: { fee, coins (net), tr (change), paid (stat) }
+  const lose = (id, coins) => {
+    for (let day = 1; day < 60; day++) {
+      const s = mk();
+      const now = new Date(2026, 11, 1 + day, 12, 0, 0);
+      for (let k = 0; k < 15; k++) {
+        s.coins = coins;
+        const paid0 = s.league.stat.paid;
+        const tr0 = s.league.tr;
+        const r = G.playStadium(s, G.BESTXI_AT, id, Math.random, now);
+        if (!r.ok || r.match.pk) break;
+        if (r.result === 'L') return { fee: r.fee, coins: r.coins, left: s.coins, tr: s.league.tr - tr0, paid: s.league.stat.paid - paid0 };
+      }
+    }
+    return null;
+  };
+  for (const [id, n] of [['s3', 1], ['s4', 2], ['s6', 2], ['s7', 3]]) {   // a drafted team does not lose at s1
+    const x = lose(id, 1e8);
+    assert.ok(x, `a defeat at ${id}`);
+    assert.ok(x.fee > 0);
+    assert.deepEqual([x.coins, x.left, x.paid], [-x.fee * n, 1e8 - x.fee * n, x.fee * n], `${id}: ${n} fees`);
+    assert.equal(x.tr, -x.fee, `${id}: the 트로피 as before`);
+  }
+  // only a little more than the fee: all of it goes, never under 0
+  const fee7 = G.stadiumList(mk(), true).find((d) => d.id === 's7').baseFee;
+  const poor = lose('s7', fee7 + 10);
+  assert.ok(poor);
+  assert.deepEqual([poor.fee, poor.coins, poor.left], [fee7, -(fee7 + 10), 0]);
+});
+
 test('베스트 VII: fifteen stadium matches a day, counted with the day; a drafted team is not counted', () => {
   assert.equal(T.BESTXI_DAY_MAX, 15);
   const day1 = new Date(2026, 11, 21, 12, 0, 0);

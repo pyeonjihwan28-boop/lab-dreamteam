@@ -421,6 +421,7 @@ small.st-half { margin-left: 6px; padding: 1px 7px; border: 1px solid currentCol
 .c4-side.is-lose { opacity: .55; }
 .c4-side.is-none { color: var(--muted); }
 .c4-me { flex: none; padding: 1px 7px; border-radius: 999px; background: var(--green); color: #0b0b0b; font-size: 13px; font-weight: 900; }
+.c4-prize { margin: 0; color: var(--gold); font: 800 16px/1.4 var(--f-body); }
 .c4-note { margin: 0; color: var(--muted); font: 700 14px/1.5 var(--f-body); }
 .c4-acts { margin: 0; }
 .c4-acts .btn { min-height: 44px; }

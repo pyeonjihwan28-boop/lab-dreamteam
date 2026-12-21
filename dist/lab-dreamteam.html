@@ -6165,6 +6165,7 @@ small.st-half { margin-left: 6px; padding: 1px 7px; border: 1px solid currentCol
 .c4-side.is-lose { opacity: .55; }
 .c4-side.is-none { color: var(--muted); }
 .c4-me { flex: none; padding: 1px 7px; border-radius: 999px; background: var(--green); color: #0b0b0b; font-size: 13px; font-weight: 900; }
+.c4-prize { margin: 0; color: var(--gold); font: 800 16px/1.4 var(--f-body); }
 .c4-note { margin: 0; color: var(--muted); font: 700 14px/1.5 var(--f-body); }
 .c4-acts { margin: 0; }
 .c4-acts .btn { min-height: 44px; }
@@ -15698,7 +15699,13 @@ const OPP_LEGACY = {
   s1: 79, s2: 82, s3: 84, s4: 85, s5: 86, s6: 88, s7: 89, s8: 90, s9: 92, x1: 89, x2: 89, x3: 91, x4: 92,
   t1: [80, 82, 84], t2: [83, 84, 86], t3: [85, 86, 88], t4: [87, 88, 90], t5: [88, 90, 92], t6: [89, 91, 93],
 };
-const tuneMatch = (d) => ({ ...d, fee: d.fee * K, coins: d.coins * K, trophies: d.trophies * K, opp: LEGACY ? OPP_LEGACY[d.id] : d.opp });
+/**
+ * What a defeat costs in coins, in fees (the user's "경기장 1~3은 패배시 건거의 1배, 4~6은 건거의 2배, 7~9는 건거의 3배
+ * 잃게 돈", 2026-12-21): the fee itself in stadiums 1-3, twice the fee in 4-6, three times in 7-9. The 스페셜 경기장
+ * keep 1. The 트로피 a defeat takes stay the fee's number.
+ */
+const LOSS_FEES = freeze({ s1: 1, s2: 1, s3: 1, s4: 2, s5: 2, s6: 2, s7: 3, s8: 3, s9: 3 });
+const tuneMatch = (d) => ({ ...d, fee: d.fee * K, coins: d.coins * K, trophies: d.trophies * K, loss: LEGACY ? 1 : LOSS_FEES[d.id] || 1, opp: LEGACY ? OPP_LEGACY[d.id] : d.opp });
 const tuneCup = (d) => ({ ...d, fee: d.fee * K, miles: d.miles.map((m) => m * K), opp: LEGACY ? OPP_LEGACY[d.id] : d.opp });
 
 /** Leagues 1-5, named after the card grades. min = 트로피 to be promoted into it. */
@@ -16106,7 +16113,7 @@ function normalizeLeague(raw, teamOk) {
   return out;
 }
 
-return { AMOUNT_SCALE, LEAGUES, LEAGUE_MAX, RELEGATION_SHARE, PROMO_SHIELD, WIN_CURVE_FROM, WIN_CURVES, STADIUMS, SPECIALS, SPECIAL_DAYS, CUPS, CUP_ROUNDS, ONLINE, DUEL, BESTXI_DAY_MAX, BESTXI_HALF, duelDef, onlineDef, ONLINE_SEATS, CUP_REFRESH_SHARE, PACK_SLOTS, PACK_WAIT_MIN, LOG_MAX, USED_MAX, newLeague, normalizeLeague };
+return { AMOUNT_SCALE, LOSS_FEES, LEAGUES, LEAGUE_MAX, RELEGATION_SHARE, PROMO_SHIELD, WIN_CURVE_FROM, WIN_CURVES, STADIUMS, SPECIALS, SPECIAL_DAYS, CUPS, CUP_ROUNDS, ONLINE, DUEL, BESTXI_DAY_MAX, BESTXI_HALF, duelDef, onlineDef, ONLINE_SEATS, CUP_REFRESH_SHARE, PACK_SLOTS, PACK_WAIT_MIN, LOG_MAX, USED_MAX, newLeague, normalizeLeague };
 });
 
 // ---- ./store.js ----
@@ -18122,7 +18129,7 @@ function parts(app, x) {
   out['tile-tour'] = picInner(pic('tour'), '토너먼트', run ? `${esc(run.def.name)} ${esc(run.roundName)}` : '', run ? '<span class="lob-badge"><span class="badge">진행 중</span></span>' : '');
   // 온라인 대전 (2026-12-20): one match or the 온라인 토너먼트, against other accounts' 베스트 VII
   const onRun = safe(() => G.onlineRun(save), null);
-  out['tile-online'] = picInner(pic('online'), '온라인 대전', onRun ? `온라인 토너먼트 ${esc(onRun.roundName)}` : '', onRun ? '<span class="lob-badge"><span class="badge">진행 중</span></span>' : '');
+  out['tile-online'] = picInner(pic('online'), '온라인 대전', onRun ? `이전 토너먼트 ${esc(onRun.roundName)}` : '', onRun ? '<span class="lob-badge"><span class="badge">진행 중</span></span>' : '');
   out['tile-stadium'] = picInner(safe(() => stadiumArtSVG('bowl'), ''), '경기장', waiting ? `출전 대기 ${esc(waiting)}팀` : '입장료 · 상금 · 트로피', badge(waiting, `출전을 기다리는 팀 ${waiting}팀`));
 
   // bottom
@@ -18834,7 +18841,10 @@ function settleStadium(save, c, now) {
     coins = prize - fee;
     trophies = half ? halfPrize(def.trophies) : def.trophies;
   } else if (result === 'L') {
-    coins = -fee;
+    // a defeat costs def.loss fees (league-data LOSS_FEES): the fee, and the rest from what the player has left
+    const left = Math.max(0, Math.floor(Number(save.coins) || 0) - (c.feePaid ? 0 : fee));
+    const more = Math.min(left, fee * (Math.max(1, Math.trunc(Number(def.loss)) || 1) - 1));
+    coins = -fee - more;
     trophies = -Math.min(g.tr, feeOf(def, half));
   }
   addCoins(save, c.feePaid ? coins + fee : coins);   // a shootout's fee was paid at kick-off
@@ -18842,7 +18852,7 @@ function settleStadium(save, c, now) {
   g.tr = Math.max(0, g.tr + trophies);
   g.stat.p += 1;
   if (result === 'W') { g.stat.w += 1; g.stat.won += prize; g.stat.paid += fee; }
-  else if (result === 'L') { g.stat.l += 1; g.stat.paid += fee; }
+  else if (result === 'L') { g.stat.l += 1; g.stat.paid += -coins; }
   else g.stat.d += 1;
 
   // league: a promotion gives PROMO_SHIELD protected matches; else a protected match uses one up; else a loss
@@ -24535,15 +24545,16 @@ __def("./cup4-net.js", function () {
 //
 // The lines travel as the 온라인 대전's handshake lines do (the 우편함, kind 'duel'): { y: 'cup', m: t, c: body },
 // t = the tournament's id. body:
-//   host -> each of the three:   { y: 'inv', name }                 "come and play"
+//   host -> each of the three:   { y: 'inv', name, b }              "come and play" (b = the 참가비, 0 = none)
 //   invited -> host:             { y: 'yes', name, pw } | { y: 'no', why }
-//   host -> each of the three:   { y: 'go', ps: [{ id, name, pw } x4] }   the bracket: ps[0] v ps[1], ps[2] v ps[3]
+//   host -> each of the three:   { y: 'go', ps: [{ id, name, pw } x4], b }   the bracket: ps[0] v ps[1], ps[2] v ps[3]
 //                                { y: 'off' }                       it does not take place
 //   a player of a match -> the other three:
 //                                { y: 'res', r, w, s: [a, b], x }   match r (0, 1 = 준결승, 2 = 결승) was won by ps[w];
 //                                                                   s = the score in the pair's order; x = 1 부전승
 // Nobody runs the tournament: every browser keeps the bracket and takes a result from one of that match's two
-// players, the first one it hears. Nothing is at stake (no coins, no 트로피), so a made-up line wins nothing.
+// players, the first one it hears. 참가비 (the user's "우승 보상 넣기", 2026-12-21): the host may set a fee in game
+// coins; each of the four pays it when the bracket is told and the champion takes all four. No 트로피 move.
 // A match that cannot be played is decided: a player who is not there loses (부전승), two players whose browsers
 // cannot be connected draw lots (tossWinner: the same on both sides).
 // No DOM.
@@ -24559,6 +24570,9 @@ const CUP_RIVAL_MS = 90000;
 /** The caller waits this long before calling, so the rival's room is up (ms). */
 const CUP_CALL_DELAY_MS = 2500;
 const ROUND_NAMES = Object.freeze(['준결승 1', '준결승 2', '결승']);
+/** 참가비 the host can choose (game coins; 0 = none), and the most a line may name. */
+const CUP_FEES = Object.freeze([0, 1000, 5000, 10000, 50000, 100000]);
+const CUP_FEE_MAX = 1000000;
 
 const ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
 const T_RE = /^[a-z0-9]{8,24}$/;
@@ -24567,6 +24581,17 @@ const int = (x, lo, hi) => {
   const n = Math.round(Number(x));
   return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : lo;
 };
+
+/** A 참가비 as a whole number of coins, 0 (none) .. CUP_FEE_MAX. */
+function cleanFee(v) {
+  const n = Math.floor(Number(v));
+  return Number.isFinite(n) && n > 0 ? Math.min(CUP_FEE_MAX, n) : 0;
+}
+
+/** What the champion takes: the four fees. */
+function cupPrize(fee) {
+  return cleanFee(fee) * CUP_SIZE;
+}
 
 /** Whether `t` can be a tournament's id. */
 function isCupId(t) {
@@ -24577,9 +24602,9 @@ function isCupId(t) {
 function cleanCup(raw) {
   if (!isObj(raw) || !CUP_YS.includes(raw.y)) return null;
   const out = { y: raw.y };
-  if (raw.y === 'inv') out.name = cleanLabel(raw.name, 16);
+  if (raw.y === 'inv') { out.name = cleanLabel(raw.name, 16); out.b = cleanFee(raw.b); }
   if (raw.y === 'yes') { out.name = cleanLabel(raw.name, 16); out.pw = int(raw.pw, 0, 999); }
-  if (raw.y === 'no') out.why = raw.why === 'busy' ? 'busy' : '';
+  if (raw.y === 'no') out.why = raw.why === 'busy' || raw.why === 'poor' ? raw.why : '';
   if (raw.y === 'go') {
     if (!Array.isArray(raw.ps) || raw.ps.length !== CUP_SIZE) return null;
     const ps = [];
@@ -24588,6 +24613,7 @@ function cleanCup(raw) {
       ps.push({ id: p.id, name: cleanLabel(p.name, 16) || '플레이어', pw: int(p.pw, 0, 999) });
     }
     out.ps = ps;
+    out.b = cleanFee(raw.b);
   }
   if (raw.y === 'res') {
     if (![0, 1, 2].includes(raw.r) || ![0, 1, 2, 3].includes(raw.w)) return null;
@@ -24617,10 +24643,10 @@ function drawBracket(ps, rng = Math.random) {
   return a;
 }
 
-/** A tournament as one browser keeps it: { t, ps, me (my place in ps), res: [r0, r1, r2] (null | { w, s, x }), wait: [] }. */
-function createCup(t, ps, myId) {
+/** A tournament as one browser keeps it: { t, ps, me (my place in ps), fee, res: [r0, r1, r2] (null | { w, s, x }), wait: [] }. */
+function createCup(t, ps, myId, fee = 0) {
   const me = ps.findIndex((p) => p.id === myId);
-  return { t, ps: ps.map((p) => ({ id: p.id, name: p.name, pw: p.pw })), me, res: [null, null, null], wait: [] };
+  return { t, ps: ps.map((p) => ({ id: p.id, name: p.name, pw: p.pw })), me, fee: cleanFee(fee), res: [null, null, null], wait: [] };
 }
 
 /** The two places that play match r, or null while the 결승's are not known. */
@@ -24704,7 +24730,7 @@ function matchOutcome(t, r, mine, end, started) {
   return { w: tossWinner(t, r), s, x: 1 };
 }
 
-return { CUP_YS, CUP_SIZE, CUP_JOIN_MS, CUP_RIVAL_MS, CUP_CALL_DELAY_MS, ROUND_NAMES, isCupId, cleanCup, newCupId, drawBracket, createCup, pairOf, applyRes, champion, myNext, tossWinner, matchOutcome };
+return { CUP_YS, CUP_SIZE, CUP_JOIN_MS, CUP_RIVAL_MS, CUP_CALL_DELAY_MS, ROUND_NAMES, CUP_FEES, CUP_FEE_MAX, cleanFee, cupPrize, isCupId, cleanCup, newCupId, drawBracket, createCup, pairOf, applyRes, champion, myNext, tossWinner, matchOutcome };
 });
 
 // ---- ./hub.js ----
@@ -26140,7 +26166,7 @@ __def("./version.js", function () {
 'use strict';
 // version.js - written by tools/stamp-version.mjs; do not edit by hand. The version of the files in game/
 // (update.js compares it with version.json on the server).
-const VERSION = 'c925e2f837dc';
+const VERSION = 'abcbe2c1f811';
 
 return { VERSION };
 });
@@ -26531,7 +26557,7 @@ const LAB_TOPICS = Object.freeze([
     a: (save) => `얻는 곳: 드래프트 보상, 경기장 상금, 거래소 판매, 새 카드 보너스 · 쓰는 곳: 상점, 경기장 입장료 · 지금 ${num(save && save.coins)} 코인` },
   { id: 'stadium', q: '경기장은 어떻게 나가요?',
     keys: ['경기장', '출전', '입장료', '상금', '리그전'],
-    a: '드래프트 팀은 경기장 1회 출전 · 승리: 상금, 트로피, 승리 팩 · 패배: 입장료와 트로피 손실 · 베스트 VII는 경기장에서 하루 15경기',
+    a: '드래프트 팀은 경기장 1회 출전 · 승리: 상금, 트로피, 승리 팩 · 패배: 입장료와 트로피 손실 (경기장 4~6은 입장료의 2배, 7~9는 3배 코인 손실) · 베스트 VII는 경기장에서 하루 15경기',
     go: { label: '경기장 열기', view: 'stadium', params: { tab: 'stadium' } } },
   { id: 'rec', q: '추천 오버롤이 뭐예요?',
     keys: ['추천오버롤', '추천', '승률', '이길확률'],
@@ -26561,9 +26587,9 @@ const LAB_TOPICS = Object.freeze([
     keys: ['온라인대전', '대전', '1대1', '일대일', '상대찾기', '매칭', 'pvp'],
     a: () => '온라인 대전 = 접속 중인 상대와 직접 조작하는 경기 · 신청하는 사람이 코인 내기 금액 선택 (내기 없음 가능) · 이긴 쪽이 건 코인을 모두 가져감 · 트로피 변동 없음 · 동점이면 연장전, 그래도 동점이면 승부차기 · 상대가 없으면 컴퓨터와 연습',
     go: { label: '온라인 탭 열기', view: 'stadium', params: { tab: 'online' } } },
-  { id: 'cup4', q: '온라인 4강 토너먼트는 어떻게 해요?',
-    keys: ['4강', '사강', '4명', '네명', '준결승', '결승'],
-    a: '온라인 4강 토너먼트 = 접속 중인 플레이어 3명을 초대해 네 명이 겨루는 실시간 토너먼트 · 모두 수락하면 대진 추첨 · 준결승 2경기와 결승, 모든 경기 직접 조작 · 동점이면 연장전과 승부차기 · 코인과 트로피 변동 없음 · 대진표 화면을 나가면 탈락',
+  { id: 'cup4', q: '온라인 토너먼트는 어떻게 해요?',
+    keys: ['온라인토너먼트', '4명', '네명', '4인', '네사람'],
+    a: '온라인 토너먼트 = 접속 중인 플레이어 3명을 초대해 네 명이 겨루는 실시간 토너먼트 · 모두 수락하면 대진 추첨 · 준결승 2경기와 결승, 모든 경기 직접 조작 · 동점이면 연장전과 승부차기 · 방장이 참가비 선택 (없음 가능), 우승하면 네 명의 참가비를 모두 가져감 · 트로피 변동 없음 · 대진표 화면을 나가면 탈락',
     go: { label: '온라인 탭 열기', view: 'stadium', params: { tab: 'online' } } },
   { id: 'controls', q: '조작은 어떻게 해요?', chip: true,
     keys: ['조작', '방향키', '스페이스', '키보드', '단축키', '슛', '슛은', '슛을', '슛이', '슛하', '슈팅', '패스', '태클', '드리블', 'shift', '쉬프트', 'wasd', '게이지'],
@@ -26577,7 +26603,7 @@ const LAB_TOPICS = Object.freeze([
     a: '2인 대전에서 마이크 버튼 또는 M 키로 켜기 · 처음엔 꺼짐, 경기가 끝나면 꺼짐 · 상대 소리 버튼으로 상대 목소리 끄기' },
   { id: 'cup', q: '토너먼트는 어떻게 해요?',
     keys: ['토너먼트', '8강', '4강', '결승', '우승'],
-    a: '토너먼트 = 8강, 4강, 결승 차례로 승리 · 비기면 승부차기 · 온라인 토너먼트는 다른 계정의 팀과 대결',
+    a: '토너먼트 = 8강, 4강, 결승 차례로 승리 · 비기면 승부차기 · 온라인 토너먼트는 네 명이 직접 조작하는 실시간 경기',
     go: { label: '토너먼트 열기', view: 'stadium', params: { tab: 'cup' } } },
   { id: 'friendly', q: '친선 경기는 어떻게 해요?',
     keys: ['친선'],
@@ -28568,7 +28594,7 @@ class LiveScreen {
   draw() {
     const half = this.mine.half;
     this.root.innerHTML = `<div class="wrap lv">
-      <header class="view-head"><button type="button" data-act="quit" aria-label="경기 나가기">${ic('back', 22)}</button><h1>${this.practice ? '컴퓨터와 연습' : this.cup ? esc(this.cup.title || '4강 토너먼트') : this.bet > 0 ? `코인 내기 ${fmt(this.bet)}` : this.fromFriends ? '친선 경기' : '온라인 대전'}</h1><span class="lv-keys" id="lv-keys" aria-hidden="true"><b>방향키</b>·<b>WASD</b> 이동 · <b>스페이스</b> 패스, 길게 슛 · <b>Shift</b> 드리블${this.practice ? '' : ' · <b>M</b> 마이크'}</span>
+      <header class="view-head"><button type="button" data-act="quit" aria-label="경기 나가기">${ic('back', 22)}</button><h1>${this.practice ? '컴퓨터와 연습' : this.cup ? esc(this.cup.title || '온라인 토너먼트') : this.bet > 0 ? `코인 내기 ${fmt(this.bet)}` : this.fromFriends ? '친선 경기' : '온라인 대전'}</h1><span class="lv-keys" id="lv-keys" aria-hidden="true"><b>방향키</b>·<b>WASD</b> 이동 · <b>스페이스</b> 패스, 길게 슛 · <b>Shift</b> 드리블${this.practice ? '' : ' · <b>M</b> 마이크'}</span>
         ${this.practice ? '' : `<div class="lv-voice" id="lv-voice" hidden>
         <button type="button" class="lv-vbtn" id="lv-mic" data-act="mic" aria-pressed="false">${MIC_SVG}<span>마이크 켜기</span><i class="lv-vlv" id="lv-mic-lv" aria-hidden="true"><b></b></i></button>
         <button type="button" class="lv-vbtn is-on" id="lv-spk" data-act="spk" aria-pressed="true">${SPK_SVG}<span>상대 소리 켜짐</span><i class="lv-vlv" id="lv-spk-lv" aria-hidden="true"><b></b></i></button>
@@ -29252,7 +29278,7 @@ class LiveScreen {
 
   async quit() {
     if (this.ended) return;
-    const ok = this.practice || !this.started || await this.app.confirm({ title: '경기를 나갈까요?', text: this.cup ? '4강 토너먼트 · 지금 나가면 탈락' : this.bet > 0 ? `코인 내기 ${fmt(this.bet)} · 지금 나가면 패배 · 건 코인을 잃음` : this.fromFriends ? '친선 경기 · 기록 없음. 친구의 경기도 함께 종료' : '온라인 대전 · 기록 없음. 상대의 경기도 함께 종료', ok: '나가기', cancel: '계속하기', danger: true });
+    const ok = this.practice || !this.started || await this.app.confirm({ title: '경기를 나갈까요?', text: this.cup ? '온라인 토너먼트 · 지금 나가면 탈락' : this.bet > 0 ? `코인 내기 ${fmt(this.bet)} · 지금 나가면 패배 · 건 코인을 잃음` : this.fromFriends ? '친선 경기 · 기록 없음. 친구의 경기도 함께 종료' : '온라인 대전 · 기록 없음. 상대의 경기도 함께 종료', ok: '나가기', cancel: '계속하기', danger: true });
     if (!ok || this.ended) return;
     this.session.leave();
   }
@@ -30700,7 +30726,8 @@ return { SCENE_MS, PITCH, SCENE_TYPES, sceneAt, sceneDuration, buildScenes, kitC
 // ---- ./cup4.js ----
 __def("./cup4.js", function () {
 'use strict';
-// 온라인 4강 토너먼트 (the user's "4명이서 온라인으로 4강 토너먼트도 할수 있게", 2026-12-21): the screen and the
+// 온라인 토너먼트 (the user's "4명이서 온라인으로 4강 토너먼트도 할수 있게", 2026-12-21; called 온라인 4강 토너먼트 until the
+// user's "왼쪽 이름을 오른쪽으로 바꾸고 오른쪽은 제거" the same day, when the automatic one left the screen): the screen and the
 // flow. cup4-net.js says what the lines and the bracket are; the matches are live.js's hand-played matches.
 //
 //   the host picks three accounts that are in the game now (openCup4, from the 경기장's 온라인 대전 tab) -> each is
@@ -30708,15 +30735,17 @@ __def("./cup4.js", function () {
 //   'cup4') -> in every pair the first one calls the other (cupCall), the room answers by itself -> the match ->
 //   both tell its result to the others -> the two winners play the 결승 the same way.
 //
-// Nothing is at stake: no coins, no 트로피, no record. The tournament lives in this page only: a reload or leaving
-// the room means leaving the tournament (the rival goes through by 부전승).
+// 참가비 (the user's "우승 보상 넣기", 2026-12-21): the host may set a fee in game coins (CUP_FEES; 0 = none). Each of
+// the four pays it on entering the room and the champion takes all four (cupPrize). No 트로피 and no record move.
+// The tournament lives in this page only: a reload or leaving the room means leaving the tournament (the rival
+// goes through by 부전승, the fee is not given back).
 
 const L = __req("./logic.js");
 const G = __req("./league.js");
 const { esc, fmt } = __req("./components.js");
 const { icon } = __req("./art.js");
 const { onCup, sendCup, cupCall, liveBusy, ring, RING_MS } = __req("./live.js");
-const { CUP_JOIN_MS, CUP_RIVAL_MS, CUP_CALL_DELAY_MS, ROUND_NAMES, newCupId, drawBracket, createCup, pairOf, applyRes, champion, myNext, matchOutcome, tossWinner } = __req("./cup4-net.js");
+const { CUP_JOIN_MS, CUP_RIVAL_MS, CUP_CALL_DELAY_MS, ROUND_NAMES, CUP_FEES, cleanFee, cupPrize, newCupId, drawBracket, createCup, pairOf, applyRes, champion, myNext, matchOutcome, tossWinner } = __req("./cup4-net.js");
 
 /** The caller tries again this often while the rival's browser is still busy (the last match's screen), for this long. */
 const CUP_RETRY_MS = 3000;
@@ -30740,6 +30769,11 @@ function myTeam(app) {
   const t = G.practiceTeam(app.save, G.BESTXI_AT);
   return t.ok ? t.team : null;
 }
+const coinsOf = (app) => Math.max(0, Math.floor(Number(app.save && app.save.coins) || 0));
+/** "참가비 1,000 코인 · 우승 상금 4,000 코인" or the words for none. */
+function feeText(fee) {
+  return fee > 0 ? `참가비 ${fmt(fee)} 코인 · 우승 상금 ${fmt(cupPrize(fee))} 코인 (네 명의 참가비)` : '참가비 없음 · 코인 변동 없음';
+}
 function clearTimers() {
   if (!S) return;
   clearTimeout(S.callT);
@@ -30757,7 +30791,7 @@ function cup4Busy() {
 
 function wantHTML() {
   const yes = J.want.filter((w) => w.state === 'yes').length;
-  return `<p class="dlg-text">${esc(`세 명 모두 수락하면 대진 추첨 후 바로 시작 · 수락 ${yes} / ${J.want.length}`)}</p>
+  return `<p class="dlg-text">${esc(`세 명 모두 수락하면 대진 추첨 후 바로 시작 · 수락 ${yes} / ${J.want.length}`)}</p><p class="dlg-text">${esc(feeText(J.fee))}</p>
     <ul class="c4-want">${J.want.map((w) => `<li class="${w.state === 'yes' ? 'is-yes' : ''}"><b>${esc(w.name)}</b><span>${w.state === 'yes' ? '수락' : '기다리는 중'}</span></li>`).join('')}</ul>`;
 }
 
@@ -30777,21 +30811,29 @@ async function hostBegin(app) {
   clearTimeout(j.timer);
   const team = myTeam(app);
   const me = { id: j.myId, name: L.profileName(app.save) || '플레이어', pw: team ? team.power : 0 };
+  // my own fee went meanwhile: it does not take place
+  if (j.fee > coinsOf(app)) {
+    for (const w of j.want) sendCup(app, w.uid, j.t, { y: 'off' });
+    try { j.dlg.close(null); } catch (err) { /* closed */ }
+    app.toast('코인이 부족해서 온라인 토너먼트를 시작하지 못함', { kind: 'bad' });
+    return;
+  }
   const ps = drawBracket([me, ...j.want.map((w) => ({ id: w.uid, name: w.name, pw: w.power }))]);
-  for (const w of j.want) sendCup(app, w.uid, j.t, { y: 'go', ps });
+  for (const w of j.want) sendCup(app, w.uid, j.t, { y: 'go', ps, b: j.fee });
   try { j.dlg.close(null); } catch (err) { /* closed */ }
-  enter(app, createCup(j.t, ps, j.myId), j.myId);
+  enter(app, createCup(j.t, ps, j.myId, j.fee), j.myId);
 }
 
 /**
- * The host's part: picks = three accounts ({ uid, name, power }). Asks them and, when all three said yes, starts.
+ * The host's part: picks = three accounts ({ uid, name, power }), fee = the 참가비. Asks them and, when all three
+ * said yes, starts.
  */
-async function host(app, picks) {
+async function host(app, picks, fee = 0) {
   const myId = await myIdOf(app);
   if (!myId) { app.toast('온라인에 연결된 뒤에 다시', { kind: 'bad' }); return; }
   if (cup4Busy() || liveBusy(app)) { app.toast('다른 대전이 진행 중', { kind: 'bad' }); return; }
   const t = newCupId();
-  J = { t, role: 'host', myId, want: picks.map((p) => ({ uid: p.uid, name: p.name, power: p.power, state: 'wait' })), dlg: null, timer: 0 };
+  J = { t, role: 'host', myId, fee: cleanFee(fee), want: picks.map((p) => ({ uid: p.uid, name: p.name, power: p.power, state: 'wait' })), dlg: null, timer: 0 };
   const j = J;
   const body = document.createElement('div');
   body.id = 'c4-want-box';
@@ -30801,14 +30843,14 @@ async function host(app, picks) {
   j.dlg.then(() => { if (J === j) hostCancel(app, ''); });
   j.timer = setTimeout(() => { if (J === j) hostCancel(app, '시간 안에 모두 수락하지 않아 시작하지 못함'); }, CUP_JOIN_MS);
   const name = L.profileName(app.save);
-  const sent = await Promise.all(j.want.map((w) => sendCup(app, w.uid, t, { y: 'inv', name })));
+  const sent = await Promise.all(j.want.map((w) => sendCup(app, w.uid, t, { y: 'inv', name, b: j.fee })));
   if (J === j && sent.some((ok) => !ok)) hostCancel(app, '초대를 보내지 못함 · 잠시 뒤에 다시');
 }
 
 function hostAnswer(app, from, c) {
   const w = J.want.find((x) => x.uid === from);
   if (!w || w.state !== 'wait') return;
-  if (c.y === 'no') { hostCancel(app, c.why === 'busy' ? `${w.name} 님이 지금은 참가할 수 없어 취소` : `${w.name} 님이 참가하지 않아 취소`); return; }
+  if (c.y === 'no') { hostCancel(app, c.why === 'busy' ? `${w.name} 님이 지금은 참가할 수 없어 취소` : c.why === 'poor' ? `${w.name} 님의 코인이 부족해 취소` : `${w.name} 님이 참가하지 않아 취소`); return; }
   w.state = 'yes';
   if (c.pw) w.power = c.pw;
   if (c.name) w.name = c.name;
@@ -30820,17 +30862,24 @@ async function invited(app, from, t, c) {
   const team = myTeam(app);
   if (cup4Busy() || liveBusy(app) || !team) { sendCup(app, from, t, { y: 'no', why: 'busy' }); return; }
   const name = c.name || '플레이어';
+  const fee = cleanFee(c.b);
+  // a fee I cannot pay: the host is told, and so am I
+  if (fee > coinsOf(app)) {
+    sendCup(app, from, t, { y: 'no', why: 'poor' });
+    app.toast(`${name} 님의 온라인 토너먼트 초대 (참가비 ${fmt(fee)} 코인) · 코인이 부족해서 참가할 수 없음`, { kind: 'info', icon: 'info' });
+    return;
+  }
   // held while the question stands: a second invitation is told 'busy'
-  J = { t, role: 'guest', host: from, timer: 0, asking: true };
+  J = { t, role: 'guest', host: from, fee, timer: 0, asking: true };
   const j = J;
   const dlg = app.dialog({
-    title: `${name} 님의 4강 토너먼트 초대`,
+    title: `${name} 님의 온라인 토너먼트 초대`,
     en: 'CUP',
-    body: `<p class="dlg-text">${esc(`네 명이 준결승과 결승을 직접 조작해서 겨루는 실시간 토너먼트 · 내 베스트 VII (경기력 ${fmt(team.power)}) 출전 · 동점이면 연장전과 승부차기 · 코인과 트로피 변동 없음`)}</p>`,
+    body: `<p class="dlg-text">${esc(`네 명이 준결승과 결승을 직접 조작해서 겨루는 실시간 토너먼트 · 내 베스트 VII (경기력 ${fmt(team.power)}) 출전 · 동점이면 연장전과 승부차기 · 트로피 변동 없음`)}</p><p class="dlg-text" id="c4-inv-fee">${esc(feeText(fee))}</p>`,
     actions: [{ label: '거절', kind: 'ghost', value: false }, { label: '참가', kind: 'primary', value: true }],
   });
   const timer = setTimeout(() => { try { dlg.close(null); } catch (err) { /* closed */ } }, RING_MS);
-  const quiet = ring(app, `4강 토너먼트 초대 · ${name}`);
+  const quiet = ring(app, `온라인 토너먼트 초대 · ${name}`);
   j.close = () => { try { dlg.close(null); } catch (err) { /* closed */ } };
   const yes = await dlg;
   clearTimeout(timer);
@@ -30847,7 +30896,7 @@ async function invited(app, from, t, c) {
   }
   if (J !== j) return;
   app.toast('참가 완료 · 다른 참가자를 기다리는 중', { kind: 'info', icon: 'info' });
-  j.timer = setTimeout(() => { if (J === j) { J = null; app.toast('4강 토너먼트가 시작되지 않음', { kind: 'bad' }); } }, CUP_JOIN_MS + 15000);
+  j.timer = setTimeout(() => { if (J === j) { J = null; app.toast('온라인 토너먼트가 시작되지 않음', { kind: 'bad' }); } }, CUP_JOIN_MS + 15000);
 }
 
 /** A tournament line arrived (live.js hands them over). */
@@ -30861,16 +30910,18 @@ function line(app, from, t, c) {
       J = null;
       clearTimeout(j.timer);
       if (j.close) j.close();
-      app.toast('4강 토너먼트가 취소됨', { kind: 'info', icon: 'info' });
+      app.toast('온라인 토너먼트가 취소됨', { kind: 'info', icon: 'info' });
     }
     return;
   }
   if (c.y === 'go') {
-    if (J && J.role === 'guest' && !J.asking && J.t === t && J.host === from && c.ps.some((p) => p.id === J.myId) && c.ps.some((p) => p.id === from)) {
+    if (J && J.role === 'guest' && !J.asking && J.t === t && J.host === from && c.b === J.fee && c.ps.some((p) => p.id === J.myId) && c.ps.some((p) => p.id === from)) {
       const j = J;
       J = null;
       clearTimeout(j.timer);
-      enter(app, createCup(t, c.ps, j.myId), j.myId);
+      // the fee I said yes to went meanwhile: I am not in it (the others go on; my rival goes through)
+      if (j.fee > coinsOf(app)) { app.toast('코인이 부족해서 온라인 토너먼트에 들어가지 못함', { kind: 'bad' }); return; }
+      enter(app, createCup(t, c.ps, j.myId, j.fee), j.myId);
     }
     return;
   }
@@ -30883,6 +30934,8 @@ function line(app, from, t, c) {
 
 function enter(app, cup, myId) {
   S = { cup, myId, busy: false, due: -1, callT: 0, rivalT: 0, since: 0, told: false, soft: [0, 0, 0] };
+  // the 참가비 is paid here, once; the champion's browser pays the four out at the end (step)
+  if (cup.fee > 0) { app.save.coins = coinsOf(app) - cup.fee; app.commit(); }
   try { app.sfx('open'); } catch (err) { /* no sound */ }
   app.go('cup4');
 }
@@ -30890,7 +30943,7 @@ function enter(app, cup, myId) {
 function cupParams(app, r) {
   return {
     t: S.cup.t, r,
-    title: `4강 토너먼트 · ${r === 2 ? '결승' : '준결승'}`,
+    title: `온라인 토너먼트 · ${r === 2 ? '결승' : '준결승'}`,
     done: (end, started) => matchDone(app, r, end, started),
     fail: () => { if (S) { S.busy = false; S.due = -1; step(app); } },
   };
@@ -30968,8 +31021,13 @@ function step(app) {
     if (!S.told) {
       S.told = true;
       const w = champion(S.cup);
-      if (w === S.cup.me) { try { app.sfx('fanfare'); } catch (err) { /* no sound */ } app.toast('4강 토너먼트 우승!', { kind: 'good', icon: 'trophy' }); }
-      else app.toast(`4강 토너먼트 종료 · ${S.cup.ps[w].name} 님 우승`, { kind: 'info', icon: 'trophy' });
+      if (w === S.cup.me) {
+        const prize = cupPrize(S.cup.fee);
+        if (prize > 0) { app.save.coins = coinsOf(app) + prize; app.commit(); }
+        try { app.sfx('fanfare'); } catch (err) { /* no sound */ }
+        app.toast(prize > 0 ? `온라인 토너먼트 우승! 코인 +${fmt(prize)}` : '온라인 토너먼트 우승!', { kind: 'good', icon: 'trophy' });
+      }
+      else app.toast(`온라인 토너먼트 종료 · ${S.cup.ps[w].name} 님 우승`, { kind: 'info', icon: 'trophy' });
     }
     return;
   }
@@ -31007,7 +31065,7 @@ function quit(app, { toast = true } = {}) {
   }
   clearTimers();
   S = null;
-  if (toast && !next.done && !next.out) app.toast('4강 토너먼트에서 나감', { kind: 'info', icon: 'info' });
+  if (toast && !next.done && !next.out) app.toast('온라인 토너먼트에서 나감', { kind: 'info', icon: 'info' });
 }
 
 /* ------------------------------------------------------------------ the room */
@@ -31037,7 +31095,7 @@ function tieHTML(cup, r) {
 function sayText() {
   const cup = S.cup;
   const next = myNext(cup);
-  if (next.done) { const w = champion(cup); return w === cup.me ? '우승! 축하해요' : `${cup.ps[w].name} 님 우승`; }
+  if (next.done) { const w = champion(cup); return w === cup.me ? (cup.fee > 0 ? `우승! 축하해요 · 코인 +${fmt(cupPrize(cup.fee))}` : '우승! 축하해요') : `${cup.ps[w].name} 님 우승`; }
   if (next.out) return '탈락 · 남은 경기 결과는 여기에 표시';
   if (next.wait) return '결승 진출 · 다른 준결승이 끝나기를 기다리는 중';
   const who = cup.ps[next.rival].name;
@@ -31062,23 +31120,24 @@ const cup4View = {
   render(root, params, app) {
     room = { root, app };
     if (!S) {
-      root.innerHTML = `<div class="wrap c4"><header class="view-head"><button type="button" data-act="home" aria-label="온라인 대전으로">${ic('back', 22)}</button><h1>온라인 4강 토너먼트</h1><span class="en" aria-hidden="true">CUP</span></header>
-        <p class="c4-say" role="status">진행 중인 4강 토너먼트 없음</p></div>`;
+      root.innerHTML = `<div class="wrap c4"><header class="view-head"><button type="button" data-act="home" aria-label="온라인 대전으로">${ic('back', 22)}</button><h1>온라인 토너먼트</h1><span class="en" aria-hidden="true">CUP</span></header>
+        <p class="c4-say" role="status">진행 중인 온라인 토너먼트 없음</p></div>`;
       root.querySelector('[data-act="home"]').addEventListener('click', () => { app.sfx('click'); app.go('stadium', { tab: 'online' }); });
       return;
     }
     root.innerHTML = `<div class="wrap c4">
-      <header class="view-head"><button type="button" data-act="home" aria-label="토너먼트 나가기">${ic('back', 22)}</button><h1>온라인 4강 토너먼트</h1><span class="en" aria-hidden="true">CUP</span></header>
+      <header class="view-head"><button type="button" data-act="home" aria-label="토너먼트 나가기">${ic('back', 22)}</button><h1>온라인 토너먼트</h1><span class="en" aria-hidden="true">CUP</span></header>
       <p class="c4-say" id="c4-say" role="status" aria-live="polite"></p>
       <div class="c4-bracket" id="c4-bracket"></div>
-      <p class="c4-note">모든 경기 직접 조작 · 동점이면 연장전과 승부차기 · 코인과 트로피 변동 없음 · 이 화면을 나가면 탈락</p>
+      <p class="c4-prize" id="c4-prize">${esc(feeText(S.cup.fee))}</p>
+      <p class="c4-note">모든 경기 직접 조작 · 동점이면 연장전과 승부차기 · 트로피 변동 없음 · 이 화면을 나가면 탈락</p>
       <p class="c4-acts"><button type="button" class="btn btn-ghost" data-act="leave">${ic('back', 18)}<span>토너먼트 나가기</span></button></p>
     </div>`;
     const leave = async () => {
       app.sfx('click');
       const next = S ? myNext(S.cup) : { done: true };
       if (S && !next.done && !next.out) {
-        const ok = await app.confirm({ title: '토너먼트를 나갈까요?', text: '지금 나가면 탈락 · 상대는 부전승', ok: '나가기', cancel: '계속하기' });
+        const ok = await app.confirm({ title: '토너먼트를 나갈까요?', text: S.cup.fee > 0 ? '지금 나가면 탈락 · 상대는 부전승 · 참가비는 돌아오지 않음' : '지금 나가면 탈락 · 상대는 부전승', ok: '나가기', cancel: '계속하기' });
         if (!ok) return;
       }
       quit(app);
@@ -31103,32 +31162,46 @@ const cup4View = {
  * and they are asked.
  */
 async function openCup4(app, list) {
-  if (cup4Busy()) { if (S) app.go('cup4'); else app.toast('4강 토너먼트를 준비하는 중', { kind: 'info', icon: 'info' }); return; }
+  if (cup4Busy()) { if (S) app.go('cup4'); else app.toast('온라인 토너먼트를 준비하는 중', { kind: 'info', icon: 'info' }); return; }
   if (!myTeam(app)) { app.toast('베스트 VII이 있어야 참가 가능', { kind: 'bad' }); return; }
   const all = Array.isArray(list) ? list : [];
   if (all.length < 3) {
     app.dialog({
       title: '참가자가 부족해요',
-      body: `<p class="dlg-text">${esc(`4강 토너먼트는 나 말고 접속 중인 플레이어가 3명 이상일 때 가능 · 지금 ${all.length}명`)}</p>`,
+      body: `<p class="dlg-text">${esc(`온라인 토너먼트는 나 말고 접속 중인 플레이어가 3명 이상일 때 가능 · 지금 ${all.length}명`)}</p>`,
       actions: [{ label: '확인', kind: 'primary', value: true }],
     });
     return;
   }
   const shown = all.slice(0, SHOWN);
   const picked = new Set();
+  const coins = coinsOf(app);
+  let fee = 0;
   const body = document.createElement('div');
   body.className = 'c4-pick';
   body.innerHTML = `<p class="dlg-text" id="c4-pick-say">초대할 3명 고르기 · 접속 중 ${fmt(all.length)}명</p>
     <div class="c4-pick-list" role="group" aria-label="접속 중인 플레이어">
       ${shown.map((r, i) => `<button type="button" class="c4-pk" data-pk="${i}" aria-pressed="false"><b>${esc(r.name)}</b><span>경기력 <i class="num">${fmt(r.power)}</i></span></button>`).join('')}
     </div>
+    <p class="lv-bet-h">참가비 <span>내 코인 ${esc(fmt(coins))}</span></p>
+    <div class="lv-bet-chips" role="group" aria-label="참가비">${CUP_FEES.map((n) => `<button type="button" class="lv-bet-chip${n === 0 ? ' is-on' : ''}" data-fee="${n}" aria-pressed="${n === 0 ? 'true' : 'false'}"${n > coins ? ' disabled' : ''}>${n ? esc(fmt(n)) : '참가비 없음'}</button>`).join('')}</div>
+    <p class="dlg-text" id="c4-fee-say" role="status">${esc(feeText(0))}</p>
     <p class="c4-pick-go"><button type="button" class="btn btn-primary" id="c4-pick-go" disabled>${ic('play', 18)}<span>초대 보내기 (0 / 3)</span></button></p>`;
-  const p = app.dialog({ title: '온라인 4강 토너먼트', en: 'CUP', body, actions: [{ label: '취소', kind: 'ghost', value: null }] });
+  const p = app.dialog({ title: '온라인 토너먼트', en: 'CUP', body, actions: [{ label: '취소', kind: 'ghost', value: null }] });
   let go = false;
   body.addEventListener('click', (ev) => {
     const el = ev.target instanceof Element ? ev.target : null;
     const b = el ? el.closest('.c4-pk[data-pk]') : null;
     const send = body.querySelector('#c4-pick-go');
+    const chip = el ? el.closest('[data-fee]') : null;
+    if (chip) {
+      if (chip.disabled) return;
+      fee = cleanFee(chip.dataset.fee);
+      for (const x of body.querySelectorAll('[data-fee]')) { const on = x === chip; x.classList.toggle('is-on', on); x.setAttribute('aria-pressed', on ? 'true' : 'false'); }
+      body.querySelector('#c4-fee-say').textContent = feeText(fee);
+      try { app.sfx('click'); } catch (err) { /* no sound */ }
+      return;
+    }
     if (b) {
       const i = Number(b.dataset.pk);
       if (picked.has(i)) picked.delete(i);
@@ -31147,7 +31220,7 @@ async function openCup4(app, list) {
   });
   await p;
   if (!go) return;
-  await host(app, [...picked].map((i) => shown[i]));
+  await host(app, [...picked].map((i) => shown[i]), fee <= coinsOf(app) ? fee : 0);
 }
 
 /** Once, when the game starts: the tournament's lines and matches come from live.js. */
@@ -38218,6 +38291,7 @@ function stadiumCardHTML(s, hasTeam, half = false, power = null) {
       <dl class="st-kv">
         <div><dt>상금</dt><dd>${prizeLine(s, half)}</dd></div>
         <div><dt>입장료</dt><dd>${coinHTML(s.baseFee)}</dd></div>
+        ${s.loss > 1 ? `<div class="st-kv-loss"><dt>패배</dt><dd>입장료의 ${s.loss}배 손실 ${coinHTML(s.baseFee * s.loss)}</dd></div>` : ''}
         ${oppHTML(s, power)}
         ${recHTML(s, power)}
       </dl>
@@ -38343,13 +38417,15 @@ function cup4HTML(hasTeam, loading) {
   const go = loading ? '<button type="button" id="st-cup4-go" class="btn btn-primary st-go" disabled><span>접속 중인 플레이어 확인 중</span></button>'
     : !hasTeam ? '<button type="button" id="st-cup4-go" class="btn btn-primary st-go" disabled aria-describedby="st-team-note"><span>참가자 3명 초대</span></button>'
       : `<button type="button" id="st-cup4-go" class="btn btn-primary st-go" data-act="cup4">${ic('bracket', 18)}<span>참가자 3명 초대</span></button>`;
-  return `<article class="st-cup st-cup4" aria-label="온라인 4강 토너먼트">
-    <header class="st-cup-head"><span aria-hidden="true">${ic('bracket', 30)}</span><h3>온라인 4강 토너먼트</h3><span class="st-cup-fee">입장료 없음</span></header>
+  return `<article class="st-cup st-cup4" aria-label="온라인 토너먼트">
+    <header class="st-cup-head"><span aria-hidden="true">${ic('bracket', 30)}</span><h3>온라인 토너먼트</h3><span class="st-cup-fee">참가비 선택</span></header>
     <p class="st-card-lg">접속 중인 플레이어 3명을 초대해 네 명이 겨루는 실시간 토너먼트 · 준결승 2경기와 결승 · 모든 경기 직접 조작</p>
     <dl class="st-kv">
       <div><dt>대진</dt><dd>모두 수락하면 추첨</dd></div>
       <div><dt>동점</dt><dd>연장전, 그래도 동점이면 승부차기</dd></div>
-      <div><dt>코인 · 트로피</dt><dd>변동 없음</dd></div>
+      <div><dt>참가비</dt><dd>방장이 선택 · 없음 가능</dd></div>
+      <div><dt>우승</dt><dd>네 명의 참가비를 모두 가져감</dd></div>
+      <div><dt>트로피</dt><dd>변동 없음</dd></div>
     </dl>
     ${go}
   </article>`;
@@ -38394,8 +38470,8 @@ function bracketHTML(run) {
 function onlineRunHTML(run) {
   const steps = CUP_ROUNDS.map((r, i) => `<li class="${i < run.won ? 'is-done' : i === run.won ? 'is-now' : ''}"><span>${esc(r)}</span></li>`).join('');
   const players = run.seats.filter((x) => x.player).length;
-  return `<section class="st-run st-on-run" aria-label="진행 중인 온라인 토너먼트">
-    <div class="sec-head"><h2>온라인 토너먼트</h2><span class="en" aria-hidden="true">IN PROGRESS</span></div>
+  return `<section class="st-run st-on-run" aria-label="진행 중인 이전 토너먼트">
+    <div class="sec-head"><h2>이전 토너먼트 (자동 경기)</h2><span class="en" aria-hidden="true">IN PROGRESS</span></div>
     <ol class="st-run-steps">${steps}</ol>
     ${bracketHTML(run)}
     ${onPrizesHTML(run.prizes, run.won)}
@@ -38594,7 +38670,7 @@ class Screen {
     const onRun = G.onlineRun(save);
     let body;
     if (this.tab === 'online') {
-      body = `<div class="st-cups st-online">${duelHTML(G.duelOffer(half, save), hasTeam, half, this.duelLoading, G.practiceTeam(save, this.team().cur ? this.team().cur.at : G.BESTXI_AT).ok)}${cup4HTML(G.practiceTeam(save, G.BESTXI_AT).ok, this.cup4Loading)}${onRun ? '' : onlineIntroHTML(G.onlineOffer(save, half), hasTeam, half, this.onLoading)}</div>
+      body = `<div class="st-cups st-online">${duelHTML(G.duelOffer(half, save), hasTeam, half, this.duelLoading, G.practiceTeam(save, this.team().cur ? this.team().cur.at : G.BESTXI_AT).ok)}${cup4HTML(G.practiceTeam(save, G.BESTXI_AT).ok, this.cup4Loading)}</div>
         ${onRun ? onlineRunHTML(onRun) : ''}`;
     } else if (this.tab === 'friendly') {
       if (this.fr.state === 'idle') this.loadFriends(false);
@@ -38688,7 +38764,7 @@ class Screen {
     this.busy = true;
     try {
       this.sfx('click');
-      const lose = s.free ? '져도 코인 손실 없음' : `지면 입장료와 트로피 ${fmt(s.baseFee)} 손실`;
+      const lose = s.free ? '져도 코인 손실 없음' : s.loss > 1 ? `지면 입장료의 ${s.loss}배인 코인 ${fmt(s.fee * s.loss)}과 트로피 ${fmt(s.baseFee)} 손실` : `지면 입장료와 트로피 ${fmt(s.baseFee)} 손실`;
       const half = !!cur.bestxi;
       const pc = half ? G.halfPrize(s.coins) : s.coins;
       const pt = half ? G.halfPrize(s.trophies) : s.trophies;
