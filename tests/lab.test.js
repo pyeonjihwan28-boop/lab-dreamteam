@@ -65,7 +65,7 @@ test('answers read the save and the game\'s numbers, so they stay true', () => {
   assert.match(B.answer('리그', s).text, /지금 주전 리그 · 트로피 1,500개/);
   assert.match(B.answer('강화', s).text, new RegExp(`최대 ${OVR_MAX}`));
   assert.match(B.answer('팩', s).text, /4칸/);
-  assert.match(B.answer('팩', s).text, /10분, 30분, 2시간, 6시간, 12시간/);
+  assert.match(B.answer('팩', s).text, /1분, 5분, 15분, 30분, 1시간/);
   // a broken save does not break an answer
   for (const bad of [null, undefined, {}, { coins: 'x', league: 7 }]) assert.ok(B.answer('내 상태', bad).text.length > 10);
 });

@@ -176,7 +176,9 @@ export const CUP_REFRESH_SHARE = 0.1;
 // after its grade's wait; with every slot taken a win brings no pack.
 export const PACK_SLOTS = 4;
 /** Minutes to wait, by pack grade 1..5 (루키 … 레전드): a higher grade waits longer. */
-export const PACK_WAIT_MIN = freeze([10, 30, 120, 360, 720]);
+// 1 분 ~ 1 시간 since 2026-12-21 (the user's "팩 시간 훨씬 짧게"; 10 분, 30 분, 2, 6 and 12 시간 before). The numbers are ours.
+// A pack already waiting is shortened too: normalizeLeague never lets a pack wait longer than its grade's time.
+export const PACK_WAIT_MIN = freeze([1, 5, 15, 30, 60]);
 export const LOG_MAX = 20;
 export const USED_MAX = 40;
 const TROPHY_MAX = 1e12;
