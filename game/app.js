@@ -1132,12 +1132,19 @@ async function greet() {
   const quiet = () => app.viewId === 'lobby' && !document.querySelector('dialog[open]');
   if (!quiet()) { greeted = false; return; } // something else is up: the next time the lobby shows
   try { window.sessionStorage.setItem(GREET_KEY, '1'); } catch (err) { /* asks again after a reload */ }
-  if (tutorialDue(save)) await openTutorial(app);
+  const first = tutorialDue(save);
   if (!L.profileName(save) && quiet()) {
     if (await renameMe(app, { first: true })) {
       app.refreshLobby();
       if (app.profiles) app.profiles.publish(save, { force: true }).catch(() => {});
     }
+  }
+  // a new player: the hands-on tutorial (coach.js) starts by itself, after the name request so that no dialog
+  // comes up in the middle of it (the user's "처음 사용자한테는 그 화면 튜토리얼 자동으로 하게", 2026-12-21). 끝내기
+  // ends it; the explanation in ten scenes stays in 설정 and in the 우편함's 공지.
+  if (first && quiet() && !coachActive()) {
+    try { if (L.setSetting(save, 'tutorial', true)) commit(); } catch (err) { /* asked again next time */ }
+    startCoach(app);
   }
 }
 

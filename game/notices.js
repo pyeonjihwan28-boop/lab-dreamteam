@@ -16,7 +16,7 @@ export const NOTICES = Object.freeze([
     id: 'n-20261220-tutorial',
     t: Date.UTC(2026, 11, 20, 3, 40, 0),
     title: '튜토리얼이 생겼어요',
-    text: '게임 방법을 여섯 단계로 알려 드려요. 새로 온 사람에게는 처음에 한 번 나오고, 여기서는 언제든 다시 볼 수 있어요.',
+    text: '게임 방법을 열 장면으로 알려 드려요. 여기서 언제든 다시 볼 수 있고, 실제 화면을 직접 눌러 보며 배울 수도 있어요.',
     act: 'tutorial',
   }),
   Object.freeze({

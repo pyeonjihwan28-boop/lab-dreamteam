@@ -925,11 +925,9 @@ check('직접 해 보는 튜토리얼: the coach walks a whole draft and a 베�
   const s0 = L.newSave(0);
   s0.social.name = '새내기';
   const t = await boot(s0, { greet: true });
-  await sleep(700);
-  assert.ok(dl(t) && dl(t).classList.contains('tut-dlg'), 'the tutorial opens for a new player');
-  assert.match(dl(t).querySelector('.tut-try').textContent, /직접 해 보며 배울 수 있어요/);
-  t.click(dl(t).querySelector('#tut-coach')); await sleep(120);
-  assert.equal(dl(t), null, 'the dialog is gone');
+  await sleep(900);
+  assert.equal(dl(t), null, 'no dialog for a new player with a name: the hands-on tutorial starts by itself');
+  assert.equal(t.stored().settings.tutorial, true, 'and it is not started again the next time');
   const step = () => (t.$('#coach') ? t.$('#coach').dataset.step : '');
   const at = async (id) => { assert.ok(await until(() => step() === id), `the coach reaches "${id}" (it is at "${step()}")`); noBad(t.$('#coach-card').textContent, `coach ${id}`); };
   await at('play');
@@ -1058,12 +1056,29 @@ check('직접 해 보는 튜토리얼: the coach walks a whole draft and a 베�
   t3.close();
 });
 
-check('튜토리얼과 이름: a new player sees the tutorial once, then the name request; an old player is only asked for a name and finds the tutorial in the 우편함 and in 설정', async () => {
+check('튜토리얼과 이름: a new player is asked for a name, then the hands-on tutorial starts by itself, once; an old player is only asked for a name and finds the tutorial in the 우편함 and in 설정', async () => {
   const dl = (t) => [...t.d.querySelectorAll('dialog[open]')].pop() || null;
   // a new player
   const t = await boot(null, { greet: true });
   await sleep(700);
-  assert.ok(dl(t) && dl(t).classList.contains('tut-dlg'), 'the tutorial opens by itself');
+  // the name request first, then the hands-on tutorial by itself (2026-12-21)
+  assert.ok(dl(t) && dl(t).querySelector('#so-name-in') && !dl(t).classList.contains('tut-dlg'), 'the name request first');
+  assert.match(dl(t).textContent, /이름을 정해 주세요/);
+  assert.equal(t.$('#coach'), null, 'the tutorial waits for the name');
+  dl(t).querySelector('#so-name-in').value = '새내기';
+  dl(t).querySelector('#so-name-in').dispatchEvent(new t.w.Event('input', { bubbles: true }));
+  await t.dialogOk(); await sleep(200);
+  assert.equal(t.stored().social.name, '새내기');
+  assert.ok(t.$('#coach') && t.$('#coach').dataset.step === 'play', 'the hands-on tutorial starts by itself');
+  assert.equal(t.stored().settings.tutorial, true, 'seen');
+  assert.equal(dl(t), null);
+  t.click('#coach-quit'); await sleep(40);
+  assert.equal(t.$('#coach'), null, '끝내기 takes it away');
+  // the explanation in ten scenes is in the 우편함's 공지 (and in 설정)
+  t.click('#lob-mail'); await sleep(80);
+  t.click('.so-notice [data-act="tutorial"]'); await sleep(80);
+  assert.ok(dl(t) && dl(t).classList.contains('tut-dlg'), 'the tutorial from the 공지');
+  assert.match(dl(t).querySelector('.tut-try').textContent, /직접 해 보며 배울 수 있어요/);
   const steps = [];
   for (let k = 0; k < 14 && dl(t) && dl(t).classList.contains('tut-dlg'); k++) {
     steps.push(dl(t).querySelector('.tut').dataset.step);
@@ -1105,11 +1120,7 @@ check('튜토리얼과 이름: a new player sees the tutorial once, then the nam
   t.click('#coach-quit'); await sleep(40);
   assert.equal(t.$('#coach'), null, '끝내기 takes the coach away');
   assert.equal(t.w.sessionStorage.getItem('lab-dreamteam.coach'), null);
-  assert.ok(dl(t) && dl(t).querySelector('#so-name-in'), 'then the name request');
-  assert.match(dl(t).textContent, /이름을 정해 주세요/);
-  dl(t).querySelector('#so-name-in').value = '새내기';
-  dl(t).querySelector('#so-name-in').dispatchEvent(new t.w.Event('input', { bubbles: true }));
-  await t.dialogOk(); await sleep(80);
+  t.click('#btn-home'); await sleep(60);
   assert.equal(t.stored().social.name, '새내기');
   assert.match(t.$('#lob-me').textContent, /새내기/);
   assert.equal(dl(t), null);

@@ -1406,6 +1406,12 @@ restate them differently here), DEC-0011 and DEC-0015; this section says how the
   shown escaped. The talk is kept only while the page is open (`LAB_LOG_MAX` lines). It is not a language model
   and says so when asked. 공지 `n-20261221-lab` tells of it (the user's "이메일 공지로 업데이트 (랩 AI) 한것도 보내"), with
   a "랩에게 물어보기" button (`act: 'lab'`).
+- **A new player's tutorial is the hands-on one** (the user's "처음 사용자한테는 그 화면 튜토리얼 자동으로 하게",
+  2026-12-21; this stands over "the tutorial dialog opens once for a new player"). In the lobby's greeting
+  (`app.js greet`) a new player (`tutorialDue`: never seen, no draft yet) is first asked for a name, then the
+  coach (`coach.js`) starts by itself at its first step and the save remembers the tutorial as seen. 끝내기 ends
+  it. The ten-scene explanation is no longer shown unasked; it stays in 설정 and in the 우편함's 공지, with its
+  직접 해 보기 buttons.
 - **베스트 VII** (the user's "베스트 XI를 베스트 VII로", 2026-12-21): the team of seven is called 베스트 VII (BEST VII)
   on every screen, in 랩's answers, the tutorial and the share image. Only the name changed: ids, file and
   function names keep `bestxi` / `bestXI`, and this document's older paragraphs still say 베스트 XI. A label saved

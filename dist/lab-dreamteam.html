@@ -9464,12 +9464,19 @@ async function greet() {
   const quiet = () => app.viewId === 'lobby' && !document.querySelector('dialog[open]');
   if (!quiet()) { greeted = false; return; } // something else is up: the next time the lobby shows
   try { window.sessionStorage.setItem(GREET_KEY, '1'); } catch (err) { /* asks again after a reload */ }
-  if (tutorialDue(save)) await openTutorial(app);
+  const first = tutorialDue(save);
   if (!L.profileName(save) && quiet()) {
     if (await renameMe(app, { first: true })) {
       app.refreshLobby();
       if (app.profiles) app.profiles.publish(save, { force: true }).catch(() => {});
     }
+  }
+  // a new player: the hands-on tutorial (coach.js) starts by itself, after the name request so that no dialog
+  // comes up in the middle of it (the user's "처음 사용자한테는 그 화면 튜토리얼 자동으로 하게", 2026-12-21). 끝내기
+  // ends it; the explanation in ten scenes stays in 설정 and in the 우편함's 공지.
+  if (first && quiet() && !coachActive()) {
+    try { if (L.setSetting(save, 'tutorial', true)) commit(); } catch (err) { /* asked again next time */ }
+    startCoach(app);
   }
 }
 
@@ -23562,7 +23569,7 @@ const NOTICES = Object.freeze([
     id: 'n-20261220-tutorial',
     t: Date.UTC(2026, 11, 20, 3, 40, 0),
     title: '튜토리얼이 생겼어요',
-    text: '게임 방법을 여섯 단계로 알려 드려요. 새로 온 사람에게는 처음에 한 번 나오고, 여기서는 언제든 다시 볼 수 있어요.',
+    text: '게임 방법을 열 장면으로 알려 드려요. 여기서 언제든 다시 볼 수 있고, 실제 화면을 직접 눌러 보며 배울 수도 있어요.',
     act: 'tutorial',
   }),
   Object.freeze({
@@ -24290,7 +24297,7 @@ __def("./version.js", function () {
 'use strict';
 // version.js - written by tools/stamp-version.mjs; do not edit by hand. The version of the files in game/
 // (update.js compares it with version.json on the server).
-const VERSION = '0952e24cb89d';
+const VERSION = 'bd3363b8e67f';
 
 return { VERSION };
 });
