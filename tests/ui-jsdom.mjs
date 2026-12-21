@@ -2054,6 +2054,117 @@ check('직접 조작 온라인 대전: an invitation is declined, then accepted;
   a.close(); b.close();
 });
 
+check('온라인 4강 토너먼트: the host picks three, all accept, the bracket is drawn; both 준결승 and the 결승 are live matches the room starts by itself; the one who leaves is out; nothing is won or lost', async () => {
+  const { createFakeDb } = await import(join(ROOT, 'tests/fake-db.js'));
+  const P = await import(join(ROOT, 'game/profile.js'));
+  const fake = createFakeDb({ start: Date.now() });
+  const pcs = new Map(); let pcSeq = 0; let deaf = false;   // deaf: the answer arrives and the channel never opens
+  class FakePC {
+    constructor() { this.id = `pc${++pcSeq}`; pcs.set(this.id, this); this.iceGatheringState = 'new'; this.connectionState = 'new'; this.localDescription = null; this.ch = null; this.dead = false; }
+    mk() { return { send: (text) => { const o = this.remote; setTimeout(() => { if (!o.dead && o.ch && o.ch.onmessage) o.ch.onmessage({ data: text }); }, 1); }, close: () => { if (this.dead) return; this.dead = true; const o = this.remote; setTimeout(() => { if (o && !o.dead && o.ch && o.ch.onclose) { o.dead = true; o.ch.onclose(); } }, 1); } }; }
+    createDataChannel() { this.ch = this.mk(); return this.ch; }
+    async createOffer() { return { type: 'offer', sdp: `offer:${this.id}` }; }
+    async createAnswer() { return { type: 'answer', sdp: `answer:${this.id}` }; }
+    async setLocalDescription(x) { this.localDescription = x; this.iceGatheringState = 'complete'; }
+    async setRemoteDescription(x) {
+      this.remote = pcs.get(String(x.sdp).split(':')[1]);
+      if (x.type === 'offer') { this.ch = this.mk(); setTimeout(() => this.ondatachannel && this.ondatachannel({ channel: this.ch }), 1); }
+      else if (!deaf) setTimeout(() => { this.remote.ch.onopen && this.remote.ch.onopen(); this.ch.onopen && this.ch.onopen(); }, 3);
+    }
+    close() { this.connectionState = 'closed'; }
+    // the sound line (마이크, 2026-12-21): a track put on it reaches the other end as a stream
+    mkTx(direction) { const self = this; return { direction, receiver: { track: { kind: 'audio' } }, sender: { track: null, async replaceTrack(t) { this.track = t; const o = self.remote; if (t && o && o.ontrack) setTimeout(() => o.ontrack({ track: { kind: 'audio' }, streams: [{ voiceOf: self.id }] }), 1); } } }; }
+    addTransceiver(kind, init) { this.tx = this.mkTx(init && init.direction); return this.tx; }
+    getTransceivers() { if (!this.tx) this.tx = this.mkTx('recvonly'); return [this.tx]; }
+  }
+  const mkSave = (squad, at, name) => { const s = L.newSave(0); finish(s, squad, at); L.setProfileName(s, name); return s; };
+  const who = [['acct-me', 'KH01', '지환'], ['acct-b', 'KLB', '상대B'], ['acct-c', 'KH01', '상대C'], ['acct-d', 'KLB', '상대D']];
+  const saves = who.map(([, squad, name], i) => mkSave(squad, 1000 + i * 500, name));
+  who.forEach(([uid], i) => { if (i) fake.put(`profiles/${uid}`, P.buildProfile(saves[i], uid, Date.now())); });
+  const claudeFor = (uid) => { const db = fake.forViewer(uid, { level: 'interact' }); const user = { id: async () => uid, can: async () => true, profiles: async () => ({}) }; return { use: async (n) => (n === 'db' ? db : n === 'user' ? user : null) }; };
+  const ts = [];
+  for (let i = 0; i < 4; i++) ts.push(await boot(saves[i], { claude: claudeFor(who[i][0]), width: i ? 390 : 1100 }));
+  for (const t of ts) t.w.RTCPeerConnection = FakePC;
+  const [a, b, c, d] = ts;
+  const byName = new Map(who.map(([, , name], i) => [name, ts[i]]));
+  await sleep(400);
+  const openDlg = (t) => [...t.d.querySelectorAll('dialog[open]')].pop() || null;
+  const until = async (fn, ms, what) => { const end = Date.now() + ms; while (Date.now() < end) { if (fn()) return; await sleep(50); } assert.fail(`timed out: ${what} (views ${ts.map((t) => t.view()).join(', ')})`); };
+  const before = ts.map((t) => JSON.stringify([t.stored().league, t.stored().coins]));
+
+  // the card in the 온라인 대전 tab; the chooser wants exactly three
+  a.click('#btn-home'); await sleep(60); a.click('#tile-online'); await sleep(150);
+  assert.ok(a.$('.st-cup4') && a.$('#st-cup4-go'), 'the 온라인 4강 토너먼트 card');
+  assert.match(a.$('.st-cup4').textContent, /준결승 2경기와 결승/);
+  noBad(a.$('.st-cup4').textContent, 'cup4 card');
+  a.click('#st-cup4-go');
+  await until(() => openDlg(a) && openDlg(a).querySelectorAll('.c4-pk').length === 3, 3000, 'the three accounts in the game are offered');
+  const go = openDlg(a).querySelector('#c4-pick-go');
+  assert.equal(go.disabled, true);
+  const pks = [...openDlg(a).querySelectorAll('.c4-pk')];
+  pks[0].click(); pks[1].click();
+  assert.equal(go.disabled, true, 'two are not enough');
+  assert.match(go.textContent, /2 \/ 3/);
+  pks[2].click();
+  assert.equal(go.disabled, false);
+  noBad(openDlg(a).textContent, 'cup4 chooser');
+  go.click();
+  await until(() => openDlg(a) && /참가자의 응답을 기다리는 중/.test(openDlg(a).textContent), 3000, 'the host waits');
+  for (const t of [b, c, d]) {
+    await until(() => openDlg(t) && /지환 님의 4강 토너먼트 초대/.test(openDlg(t).textContent), 4000, 'the invitation shows');
+    assert.match(openDlg(t).textContent, /코인과 트로피 변동 없음/);
+  }
+  await b.dialogOk();
+  await until(() => /수락 1 \/ 3/.test(openDlg(a).textContent), 3000, 'the host sees the first yes');
+  assert.equal(a.view(), 'stadium', 'not before all three said yes');
+  await c.dialogOk(); await d.dialogOk();
+  await until(() => ts.every((t) => t.view() === 'cup4'), 6000, 'all four are in the room');
+  assert.equal(openDlg(a), null);
+  for (const t of ts) {
+    assert.equal(t.d.querySelectorAll('.c4-tie').length, 3, '준결승 1, 준결승 2, 결승');
+    assert.deepEqual([...t.d.querySelectorAll('.c4-tie[data-r="0"] .c4-side b, .c4-tie[data-r="1"] .c4-side b')].map((x) => x.textContent).sort(), who.map((w) => w[2]).sort(), 'the same four everywhere');
+    assert.equal(t.d.querySelectorAll('.c4-side.is-me').length, 1);
+    noBad(t.$('#view').textContent, 'cup4 room');
+  }
+  const pairNames = (r) => [...a.d.querySelectorAll(`.c4-tie[data-r="${r}"] .c4-side b`)].map((x) => x.textContent);
+  for (const t of ts) assert.deepEqual([...t.d.querySelectorAll('.c4-tie[data-r="0"] .c4-side b')].map((x) => x.textContent), pairNames(0), 'the same bracket everywhere');
+  const semis = [pairNames(0), pairNames(1)];
+
+  // the room starts both 준결승 by itself
+  await until(() => ts.every((t) => t.view() === 'live'), 12000, 'both 준결승 are on');
+  for (const t of ts) assert.match(t.$('.view-head h1').textContent, /4강 토너먼트 · 준결승/);
+  const leave = async (t) => {
+    t.click('[data-act="quit"]'); await sleep(80);
+    if (openDlg(t)) { assert.match(openDlg(t).textContent, /지금 나가면 탈락/); openDlg(t).querySelector('.dlg-actions .btn-danger, .dlg-actions .btn-primary').dispatchEvent(new t.w.MouseEvent('click', { bubbles: true })); }
+  };
+  // in each 준결승 the second one leaves: the first goes through
+  await leave(byName.get(semis[0][1]));
+  await leave(byName.get(semis[1][1]));
+  const fin = [byName.get(semis[0][0]), byName.get(semis[1][0])];
+  const outs = [byName.get(semis[0][1]), byName.get(semis[1][1])];
+  await until(() => outs.every((t) => t.view() === 'cup4' && /탈락/.test(t.$('#c4-say').textContent)), 6000, 'the two who left are out, back in the room');
+  for (const t of outs) assert.equal(t.d.querySelectorAll('.c4-tie.is-over').length, 2, 'both 준결승 decided on the loser\'s screen too');
+  // the two winners play the 결승, again by itself
+  await until(() => fin.every((t) => t.view() === 'live' && /4강 토너먼트 · 결승/.test(t.$('.view-head h1').textContent)), 15000, 'the 결승 is on');
+  assert.ok(outs.every((t) => t.view() === 'cup4'), 'the losers stay in the room');
+  await leave(fin[0]);
+  await until(() => ts.every((t) => t.view() === 'cup4' && t.d.querySelectorAll('.c4-tie.is-over').length === 3), 8000, 'the 결승 is decided on all four');
+  assert.match(fin[1].$('#c4-say').textContent, /우승! 축하해요/);
+  const champ = semis[1][0];
+  for (const t of [fin[0], ...outs]) assert.match(t.$('#c4-say').textContent, new RegExp(`${champ} 님 우승`));
+  for (const t of ts) {
+    assert.match(t.$('.c4-tie[data-r="2"] .c4-side.is-win b').textContent, new RegExp(champ));
+    noBad(t.$('#view').textContent, 'cup4 over');
+  }
+  // nothing was won or lost
+  ts.forEach((t, i) => assert.equal(JSON.stringify([t.stored().league, t.stored().coins]), before[i], `account ${i}: league and coins as before`));
+  // out of the room: back to the 온라인 대전 tab, no question once it is over
+  fin[1].click('[data-act="leave"]'); await sleep(150);
+  assert.equal(fin[1].view(), 'stadium');
+  assert.equal(openDlg(fin[1]), null);
+  for (const t of ts) { assert.deepEqual(t.errors, []); t.close(); }
+});
+
 check('선물과 초기화: the account with the gifts\' friend code is started again at a signed-in start, once (name and friends kept); another account keeps everything', async () => {
   const { createFakeDb } = await import(join(ROOT, 'tests/fake-db.js'));
   const P = await import(join(ROOT, 'game/profile.js'));
@@ -2337,8 +2448,11 @@ check('인트로: a very first visit opens with the intro; presses and keys go t
 });
 
 let failed = 0;
-for (const [name, fn] of checks) {
+// UI_ONLY=words runs only the checks whose name has them (while working on one)
+const ONLY = process.env.UI_ONLY || '';
+const todo = ONLY ? checks.filter(([n]) => n.includes(ONLY)) : checks;
+for (const [name, fn] of todo) {
   try { await fn(); console.log('ok   ' + name); } catch (e) { failed += 1; console.log('FAIL ' + name + '\n' + (e && e.stack ? e.stack.split('\n').slice(0, 8).join('\n') : e)); }
 }
-console.log(`\nui.test: ${checks.length - failed}/${checks.length} passed`);
+console.log(`\nui.test: ${todo.length - failed}/${todo.length} passed`);
 process.exit(failed ? 1 : 0);

@@ -27,6 +27,7 @@ import { esc, fmt, coinHTML, miniCardHTML } from './components.js';
 import { emblemSVG, icon, leagueBadgeSVG, stadiumArtSVG, goalSceneSVG, GOAL_GEOM, packArtSVG } from './art.js';
 import { buildScenes, mountHighlight } from './highlight.js';
 import { inviteDuel, askBet, linkFailText } from './live.js';
+import { openCup4 } from './cup4.js';
 
 const TABS = [
   { id: 'stadium', name: '경기장' },
@@ -286,6 +287,23 @@ function duelHTML(offer, hasTeam, half, loading, canPractice) {
   </article>`;
 }
 
+/** 온라인 4강 토너먼트 (cup4.js; the user's "4명이서 온라인으로 4강 토너먼트도 할수 있게", 2026-12-21): four people, live matches. */
+function cup4HTML(hasTeam, loading) {
+  const go = loading ? '<button type="button" id="st-cup4-go" class="btn btn-primary st-go" disabled><span>접속 중인 플레이어 확인 중</span></button>'
+    : !hasTeam ? '<button type="button" id="st-cup4-go" class="btn btn-primary st-go" disabled aria-describedby="st-team-note"><span>참가자 3명 초대</span></button>'
+      : `<button type="button" id="st-cup4-go" class="btn btn-primary st-go" data-act="cup4">${ic('bracket', 18)}<span>참가자 3명 초대</span></button>`;
+  return `<article class="st-cup st-cup4" aria-label="온라인 4강 토너먼트">
+    <header class="st-cup-head"><span aria-hidden="true">${ic('bracket', 30)}</span><h3>온라인 4강 토너먼트</h3><span class="st-cup-fee">입장료 없음</span></header>
+    <p class="st-card-lg">접속 중인 플레이어 3명을 초대해 네 명이 겨루는 실시간 토너먼트 · 준결승 2경기와 결승 · 모든 경기 직접 조작</p>
+    <dl class="st-kv">
+      <div><dt>대진</dt><dd>모두 수락하면 추첨</dd></div>
+      <div><dt>동점</dt><dd>연장전, 그래도 동점이면 승부차기</dd></div>
+      <div><dt>코인 · 트로피</dt><dd>변동 없음</dd></div>
+    </dl>
+    ${go}
+  </article>`;
+}
+
 /** The card of the tab while no run is in progress. `loading` = the other players are being read. */
 function onlineIntroHTML(offer, hasTeam, half, loading) {
   let go;
@@ -525,7 +543,7 @@ class Screen {
     const onRun = G.onlineRun(save);
     let body;
     if (this.tab === 'online') {
-      body = `<div class="st-cups st-online">${duelHTML(G.duelOffer(half, save), hasTeam, half, this.duelLoading, G.practiceTeam(save, this.team().cur ? this.team().cur.at : G.BESTXI_AT).ok)}${onRun ? '' : onlineIntroHTML(G.onlineOffer(save, half), hasTeam, half, this.onLoading)}</div>
+      body = `<div class="st-cups st-online">${duelHTML(G.duelOffer(half, save), hasTeam, half, this.duelLoading, G.practiceTeam(save, this.team().cur ? this.team().cur.at : G.BESTXI_AT).ok)}${cup4HTML(G.practiceTeam(save, G.BESTXI_AT).ok, this.cup4Loading)}${onRun ? '' : onlineIntroHTML(G.onlineOffer(save, half), hasTeam, half, this.onLoading)}</div>
         ${onRun ? onlineRunHTML(onRun) : ''}`;
     } else if (this.tab === 'friendly') {
       if (this.fr.state === 'idle') this.loadFriends(false);
@@ -579,6 +597,7 @@ class Screen {
       case 'round': this.round(); return;
       case 'online': this.enterOnline(); return;
       case 'duel': this.duel(); return;
+      case 'cup4': this.cup4(); return;
       case 'practice': this.practice(); return;
       case 'oround': this.onlineRound(); return;
       case 'friendly': this.friendly(b.dataset.id); return;
@@ -816,6 +835,32 @@ class Screen {
         actions: [{ label: '확인', kind: 'primary', value: true }],
       });
       if (this.root.isConnected && !this.dead && !this.res) this.draw();
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  /** 온라인 4강 토너먼트: the accounts in the game now are read, the host picks three (cup4.js asks them). */
+  async cup4() {
+    if (this.busy) return;
+    const app = this.app;
+    this.busy = true;
+    try {
+      this.sfx('click');
+      this.cup4Loading = true;
+      if (!this.res && this.tab === 'online') this.draw();
+      let pool = null;
+      try { pool = await this.loadPool(); } finally { this.cup4Loading = false; }
+      if (!this.root.isConnected || this.dead) return;
+      if (!this.res) this.draw();
+      if (!pool) {
+        this.sfx('error');
+        app.toast('지금은 다른 플레이어를 불러올 수 없어요. 잠시 뒤에 다시 해 주세요', { kind: 'bad' });
+        return;
+      }
+      const mine = G.practiceTeam(app.save, G.BESTXI_AT);
+      const online = pool.filter((p) => onlineState(p, Date.now()).online);
+      await openCup4(app, G.duelRivals(online, mine.ok ? mine.team.power : 0));
     } finally {
       this.busy = false;
     }

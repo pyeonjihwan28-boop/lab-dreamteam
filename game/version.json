@@ -1,5 +1,5 @@
 {
- "v": "7f1c1dfd57e0",
+ "v": "c925e2f837dc",
  "files": [
   "app.js",
   "art.js",
@@ -9,6 +9,8 @@
   "coach.js",
   "components.css",
   "components.js",
+  "cup4-net.js",
+  "cup4.js",
   "data.js",
   "draft.css",
   "draft.js",

@@ -2966,6 +2966,24 @@ MOM 티켓 1,500 in its DEC-0014 section).
   share image, the published profile) shows that. 내 프로필 has "칭호 고르기" (`[data-act="title"]`, social.js
   `chooseTitle`: rows `.so-ttl[data-ttl]`, the ones not earned locked with their achievement's text). The names and
   the choice of achievements are mine; the user has not confirmed them.
+- 2026-12-21 온라인 4강 토너먼트 (the user's "4명이서 온라인으로 4강 토너먼트도 할수 있게"): four people in the game
+  right now play 준결승 1, 준결승 2 and the 결승, every match a hand-played live match that must have a winner
+  (`createSession({ decide: true })`: 연장전, 승부차기). `game/cup4-net.js` (no DOM): the lines `{ y: 'inv' | 'yes' |
+  'no' | 'go' | 'off' | 'res' }` (`cleanCup`), the bracket (`createCup`, `pairOf`, `applyRes`, `myNext`, `champion`),
+  `tossWinner`, `matchOutcome`. The lines travel as call lines through the 우편함 (kind 'duel', `{ y: 'cup', m: t, c }`;
+  `cleanCall` keeps them, `createCalls` hands them to `onCup` and sends them with `sendCup`); a tournament match's
+  call carries the tournament id (`t`) and is answered by the room without a question. `game/cup4.js`: the
+  경기장's 온라인 대전 tab has the card `.st-cup4` / `#st-cup4-go` → the host ticks three of the accounts in the game
+  (`.c4-pk`, `#c4-pick-go`) → each is asked (rings like a 대전 신청) → all three yes within `CUP_JOIN_MS`: the host
+  draws the bracket and sends it → view `cup4` (the room: `#c4-say`, `.c4-tie[data-r]`, `.c4-side`) → in every pair
+  the first one calls after `CUP_CALL_DELAY_MS` (`cupCall`), tries again for `CUP_RETRY_FOR_MS` while the rival's
+  last match is still on the screen → both tell the result to the other three (a result is taken from one of that
+  match's two players, the first one heard) → the two winners play the 결승. Leaving the match or the room = out
+  (the rival goes through, 부전승); a rival who does not come within `CUP_RIVAL_MS` loses; two browsers that cannot
+  be connected draw lots (the same on both sides); a match that never began is set up again `CUP_REPLAYS` times.
+  Nothing is at stake: no coins, no 트로피, no record, no fee (my choice; the user has not said). The tournament
+  lives in the page: a reload leaves it. In a tournament no other invitation is taken. 랩 answers "4강". Tests:
+  `tests/cup4.test.js`, the four-browser check in the play-through, a `decide` session in live.test.js.
 - 2026-12-21 온라인 대전은 트로피가 걸리지 않는다 (the user's "그리고 코인을 내기한는거지 트로피 내기 아니야", 승리 코인 +500,000 · 트로피 +500,000 이 보이는 화면과 함께 "만 코인 걸었는데 왜 이래" → "천코인"): 직접 조작하는 1대1 은 내기 금액이 0 이어도 리그에 기록되지 않고 코인 보상과 트로피 변동이 없다 (`live.js`: 사람끼리의 모든 경기가 `friendly`, `fromFriends` 가 어느 화면에서 왔는지 말한다; `G.startLiveDuel` / `finishLiveDuel` 은 더 불리지 않는다). 오가는 것은 건 코인뿐이다. 위 코인 내기 항목의 "내기 0 은 지금까지와 같다 (온라인 대전: 코인과 트로피 보상)" 은 이것으로 바뀌었다. 온라인 대전 카드는 "코인 내기: 신청할 때 금액 선택 · 내기 없음 가능 / 승리: 건 코인을 모두 가져감 / 트로피: 변동 없음" 을 보여 준다. 직접 연결이 안 될 때 대신 하던 자동 경기 (`G.playDuel`, 코인과 트로피 보상)는 화면에서 뺐다: 이유와 오류 코드만 알린다. 경기가 끝나면 점수는 경기 화면에 남고 "온라인 대전으로" 로 돌아간다. 온라인 토너먼트는 그대로다.
 - 2026-12-21 관중 소리: 같은 날 합성음으로 넣었다가 ("응원 효과음도"), 주인이 넣는 파일 재생으로 바꿨다가 ("관중 소리 뺴", "내가 넣게"), 사용자의 "그냥 관중 소리 기능 뺴"로 기능을 모두 뺐다. 게임에 관중 소리는 없다. 다시 넣지 않는다. (사용자가 올린 `game/sfx/crowd.mp3`는 쓰이지 않는 채 저장소에 남아 있다: 사용자의 파일이라 지우지 않았다.)
 - 2026-12-21 베스트 VII의 절반 규칙 삭제 (the user's "이거 삭제, 즉 반으로 하지마", "입장료와 보상은 절반" 배지 아래): 베스트 VII도 입장료를 전부 내고 상금, 트로피, 컵 보상을 전부 받는다 (`league-data.js BESTXI_HALF` false, `league.js halfPrize / halfCount`가 그대로 돌려준다). 경기장, 스페셜, 토너먼트, 온라인 대전, 온라인 토너먼트 모두. 절반을 말하던 배지와 문구는 사라졌다. 하루 10경기 제한 (경기장, 스페셜)은 그대로. 규칙 테스트는 옛 절반 규칙으로 돈다 (`__LAB_LEAGUE_LEGACY__`).

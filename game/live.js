@@ -157,6 +157,42 @@ export function startLive(app) {
   calls = createCalls({ send: (to, body) => sendDuelLine(to, body) });
   onDuelLine((from, body) => calls.receive(from, body));
   calls.onInvite = (inv) => { incoming(app, inv).catch((err) => { console.error('[live] invitation', err); try { inv.decline('busy'); } catch (e) { /* gone */ } }); };
+  calls.onCup = (from, t, c) => { if (cupLine) cupLine(from, t, c); };
+}
+
+/* ---- 온라인 4강 토너먼트 (cup4.js): its lines travel with the calls', its matches are calls the room answers itself */
+let cupLine = null;    // fn(from, t, body): a tournament line arrived
+let cupMatch = null;   // fn(inv) -> params.cup for the live screen when this call is my tournament match, else null
+let cupBusy = null;    // fn() -> I am in a tournament (or one is being put together): no other match is taken
+/** cup4.js listens: onLine(from, t, body) for the tournament's lines, match(inv) for a call that carries a tournament id. */
+export function onCup({ onLine = null, match = null, busy = null } = {}) {
+  cupLine = typeof onLine === 'function' ? onLine : null;
+  cupMatch = typeof match === 'function' ? match : null;
+  cupBusy = typeof busy === 'function' ? busy : null;
+}
+/** Sends a tournament line: true when it was stored. */
+export function sendCup(app, to, t, body) {
+  if (!calls) startLive(app);
+  return calls.sendCup(to, t, body);
+}
+/** Whether a call is being made or answered, or a match is on the screen. */
+export function liveBusy(app) {
+  return !!(calls && calls.busy()) || app.viewId === 'live';
+}
+/**
+ * Calls `rival` for a tournament match (no dialog: the room shows what happens). { ok: true } once the match is on
+ * the screen, else { ok: false, reason: 'nolink' | 'send' | 'declined' | 'busy' | 'timeout' | 'cancel' | 'team' }.
+ */
+export async function cupCall(app, { rival, t, cup } = {}) {
+  if (typeof globalThis.RTCPeerConnection !== 'function') return { ok: false, reason: 'nolink' };
+  if (!calls) startLive(app);
+  const mine = G.practiceTeam(app.save, G.BESTXI_AT);
+  if (!mine.ok) return { ok: false, reason: 'team' };
+  if (calls.busy()) return { ok: false, reason: 'busy' };
+  const r = await calls.invite(rival.uid, { name: L.profileName(app.save), pw: mine.team.power, f: 0, b: 0, t }).done;
+  if (!r.ok) return { ok: false, reason: r.reason || 'nolink' };
+  app.go('live', { link: r.link, role: 'host', at: G.BESTXI_AT, rival: { uid: rival.uid, name: rival.name, power: rival.power }, friendly: false, bet: 0, cup });
+  return { ok: true };
 }
 
 /** How long the invitation stays on the invited player's screen (the caller waits CALL_WAIT_MS, a little longer). */
@@ -167,7 +203,7 @@ export const RING_MS = 40000;
  * title changing with the caller's name, so a player who is at another window or tab notices (the user's "다른 창에
  * 있기만 해도 ... 대전 신청 안되는 문제", 2026-12-21). Returns the function that ends it and puts the title back.
  */
-function ring(app, label) {
+export function ring(app, label) {
   const doc = typeof document !== 'undefined' ? document : null;
   const old = doc ? doc.title : '';
   let n = 0;
@@ -219,6 +255,17 @@ async function incoming(app, inv) {
   const mine = G.practiceTeam(app.save, G.BESTXI_AT);
   // a tab behind another window still gets the invitation (it rings); only a match under way or no team refuses
   if (app.viewId === 'live' || !mine.ok) { inv.decline('busy'); return; }
+  // a match of the 온라인 4강 토너먼트 I am in: answered without a question (the room is waiting for it)
+  if (inv.t) {
+    const cup = cupMatch ? cupMatch(inv) : null;
+    if (!cup) { inv.decline('busy'); return; }
+    const got = await inv.accept();
+    if (!got.ok) { if (typeof cup.fail === 'function') cup.fail(got); return; }
+    app.go('live', { link: got.link, role: 'guest', at: G.BESTXI_AT, rival: { uid: inv.from, name: inv.name || '플레이어', power: inv.pw }, friendly: false, bet: 0, cup });
+    return;
+  }
+  // in a tournament no other match is taken
+  if (cupBusy && cupBusy()) { inv.decline('busy'); return; }
   const name = inv.name || '플레이어';
   // a stake I cannot pay: the asker is told, and so am I
   if (bet > (Number(app.save.coins) || 0)) { inv.decline('poor'); app.toast(`${name} 님의 코인 내기 신청 (${fmt(bet)} 코인) · 코인이 부족해서 받을 수 없음`, { kind: 'info', icon: 'info' }); return; }
@@ -407,6 +454,9 @@ class LiveScreen {
     // 코인 내기: this many coins from each, taken at the kick-off; the winner gets both back at the end. Such a
     // match is played like a 친선 경기 otherwise (no trophies, no record: the user's "트로피는 안걸게", 2026-12-21)
     this.bet = this.practice ? 0 : cleanBet(params.bet);
+    // a match of an 온라인 4강 토너먼트 (cup4.js): { title, done(end, started) }. It must have a winner and nothing is staked
+    this.cup = !this.practice && params.cup && typeof params.cup.done === 'function' ? params.cup : null;
+    if (this.cup) this.bet = 0;
     this.betTaken = false;
     this.betDone = false;
     this.fromFriends = !this.practice && !!params.friendly;
@@ -455,7 +505,8 @@ class LiveScreen {
     const common = {
       name: L.profileName(app.save), team,
       seconds: app.fast === true ? 4 : undefined,   // the play-through tests play a few seconds
-      wait: this.hold, onReady: (r) => this.onReady(r), onPause: (r) => this.onPause(r), bet: this.bet,
+      extra: app.fast === true ? 2 : undefined,
+      wait: this.hold, onReady: (r) => this.onReady(r), onPause: (r) => this.onPause(r), bet: this.bet, decide: !!this.cup,
       onStart: (x) => this.onStart(x), onSnap: (s) => this.onSnap(s), onEnd: (r) => this.onEnd(r),
     };
     if (this.practice) {
@@ -822,7 +873,7 @@ class LiveScreen {
   draw() {
     const half = this.mine.half;
     this.root.innerHTML = `<div class="wrap lv">
-      <header class="view-head"><button type="button" data-act="quit" aria-label="경기 나가기">${ic('back', 22)}</button><h1>${this.practice ? '컴퓨터와 연습' : this.bet > 0 ? `코인 내기 ${fmt(this.bet)}` : this.fromFriends ? '친선 경기' : '온라인 대전'}</h1><span class="lv-keys" id="lv-keys" aria-hidden="true"><b>방향키</b>·<b>WASD</b> 이동 · <b>스페이스</b> 패스, 길게 슛 · <b>Shift</b> 드리블${this.practice ? '' : ' · <b>M</b> 마이크'}</span>
+      <header class="view-head"><button type="button" data-act="quit" aria-label="경기 나가기">${ic('back', 22)}</button><h1>${this.practice ? '컴퓨터와 연습' : this.cup ? esc(this.cup.title || '4강 토너먼트') : this.bet > 0 ? `코인 내기 ${fmt(this.bet)}` : this.fromFriends ? '친선 경기' : '온라인 대전'}</h1><span class="lv-keys" id="lv-keys" aria-hidden="true"><b>방향키</b>·<b>WASD</b> 이동 · <b>스페이스</b> 패스, 길게 슛 · <b>Shift</b> 드리블${this.practice ? '' : ' · <b>M</b> 마이크'}</span>
         ${this.practice ? '' : `<div class="lv-voice" id="lv-voice" hidden>
         <button type="button" class="lv-vbtn" id="lv-mic" data-act="mic" aria-pressed="false">${MIC_SVG}<span>마이크 켜기</span><i class="lv-vlv" id="lv-mic-lv" aria-hidden="true"><b></b></i></button>
         <button type="button" class="lv-vbtn is-on" id="lv-spk" data-act="spk" aria-pressed="true">${SPK_SVG}<span>상대 소리 켜짐</span><i class="lv-vlv" id="lv-spk-lv" aria-hidden="true"><b></b></i></button>
@@ -830,7 +881,7 @@ class LiveScreen {
       </div>`}
         <button type="button" class="lv-vbtn lv-pausebtn" id="lv-pause" data-act="pause" aria-pressed="false"><span>일시정지</span></button>
         <button type="button" class="lv-vbtn lv-howbtn" id="lv-howbtn" data-act="how" aria-expanded="false" aria-controls="lv-how"><span>조작법</span></button>
-        <span class="en" aria-hidden="true">${this.practice ? 'PRACTICE' : this.bet > 0 ? 'BET' : this.fromFriends ? 'FRIENDLY' : 'LIVE'}</span></header>
+        <span class="en" aria-hidden="true">${this.practice ? 'PRACTICE' : this.cup ? 'CUP' : this.bet > 0 ? 'BET' : this.fromFriends ? 'FRIENDLY' : 'LIVE'}</span></header>
       <div class="lv-board" role="status" aria-live="polite">
         <span class="lv-team is-home"><i class="lv-kit" style="background:${KITS[0]}" aria-hidden="true"></i><b id="lv-n0"></b></span>
         <span class="lv-score"><b class="num" id="lv-s0">0</b><i aria-hidden="true">:</i><b class="num" id="lv-s1">0</b></span>
@@ -1506,7 +1557,7 @@ class LiveScreen {
 
   async quit() {
     if (this.ended) return;
-    const ok = this.practice || !this.started || await this.app.confirm({ title: '경기를 나갈까요?', text: this.bet > 0 ? `코인 내기 ${fmt(this.bet)} · 지금 나가면 패배 · 건 코인을 잃음` : this.fromFriends ? '친선 경기 · 기록 없음. 친구의 경기도 함께 종료' : '온라인 대전 · 기록 없음. 상대의 경기도 함께 종료', ok: '나가기', cancel: '계속하기', danger: true });
+    const ok = this.practice || !this.started || await this.app.confirm({ title: '경기를 나갈까요?', text: this.cup ? '4강 토너먼트 · 지금 나가면 탈락' : this.bet > 0 ? `코인 내기 ${fmt(this.bet)} · 지금 나가면 패배 · 건 코인을 잃음` : this.fromFriends ? '친선 경기 · 기록 없음. 친구의 경기도 함께 종료' : '온라인 대전 · 기록 없음. 상대의 경기도 함께 종료', ok: '나가기', cancel: '계속하기', danger: true });
     if (!ok || this.ended) return;
     this.session.leave();
   }
@@ -1532,6 +1583,14 @@ class LiveScreen {
       this.sfx(mine > theirs ? 'record' : 'stop');
       const first = this.$('#lv-end .btn');
       if (first) { try { first.focus({ preventScroll: true }); } catch (err) { /* ignore */ } }
+      return;
+    }
+    if (this.cup) {
+      // a tournament match: the room (cup4.js) counts it and comes back to the screen
+      const banner = this.$('#lv-banner');
+      if (banner) { banner.hidden = false; banner.textContent = '경기 종료'; banner.dataset.kind = 'over'; }
+      this.pkPaint(null);
+      try { this.cup.done(r, this.started); } catch (err) { console.error('[live] cup', err); }
       return;
     }
     if (this.friendly) {

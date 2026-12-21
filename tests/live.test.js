@@ -1601,6 +1601,18 @@ await test('코인 내기 over the line: both must name the same stake; a level 
   await timers.advance(100);
   for (let i = 0; i < 200 && !s.host.end; i++) await timers.advance(500, 20);
   assert.deepEqual([s.host.end.reason, s.host.end.win, s.host.end.pk, s.guest.end.win, s.guest.end.pk], ['full', -1, null, -1, null]);
+  // a match of the 온라인 4강 토너먼트 (2026-12-21): no stake, and still it must have a winner (the host's decide)
+  timers = fakeTimers();
+  s = mk(timers, 0, 0, { decide: true });
+  await timers.advance(100);
+  for (let i = 0; i < 600 && !s.host.end; i++) {
+    const pk = s.guest.last && s.guest.last.pk ? readPk(s.guest.last.pk) : null;
+    if (pk) s.g.setInput({ k: pk.side === 1 ? 1 : 2, kn: pk.n });
+    await timers.advance(500, 20);
+  }
+  assert.deepEqual([s.host.end.reason, s.guest.end.reason], ['full', 'full']);
+  assert.deepEqual([s.host.end.win, s.guest.end.win], [1, 1], 'a winner without a stake');
+  assert.deepEqual(s.host.end.pk, s.guest.end.pk);
 });
 
 console.log(`\n${passed} passed, ${failed} failed`);

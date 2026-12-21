@@ -31,6 +31,7 @@
 // No DOM. RTCPeerConnection and the timers can be handed in (tests use a pair of fakes).
 
 import { createMatch, step, snapOf, readSnap, liveTeam, cleanLabel, TICK_HZ, SHOT_POWER } from './live-sim.js';
+import { cleanCup, isCupId } from './cup4-net.js';
 
 /** The two browsers must speak the same version (2: centimetres and headings in the picture; 3: own goals, new events). */
 export const LIVE_VERSION = 12;
@@ -334,7 +335,7 @@ export function createPeer({ RTC = globalThis.RTCPeerConnection, iceWaitMs = 250
 /* ------------------------------------------------------------------ the call (over the 우편함) */
 
 const CALL_ID_RE = /^[a-z0-9]{8,24}$/;
-const YS = ['inv', 'acc', 'ans', 'no', 'bye'];
+const YS = ['inv', 'acc', 'ans', 'no', 'bye', 'cup'];
 
 // 코인 내기 (the user's "동일한 코인 내기도 할수 있게", "돈은 선택해서 걸게 요청한 사람이", "안거는거 0원도 지원하게",
 // 2026-12-21): the one who asks chooses an amount, both stake it, the winner takes both. Game coins only.
@@ -356,6 +357,13 @@ export function cleanCall(raw) {
     out.pw = Number.isFinite(pw) ? Math.max(0, Math.min(999, pw)) : 0;
     out.f = raw.f === 1 || raw.f === true ? 1 : 0;   // a 친선 경기: nothing is at stake
     out.b = cleanBet(raw.b);                         // a 코인 내기: this many coins from each
+    if (isCupId(raw.t)) out.t = raw.t;               // a match of an 온라인 4강 토너먼트 (cup4-net.js): its id
+  }
+  // a line of an 온라인 4강 토너먼트 (cup4-net.js): m = the tournament's id, c = the line
+  if (raw.y === 'cup') {
+    const c = cleanCup(raw.c);
+    if (!c) return null;
+    out.c = c;
   }
   if (raw.y === 'acc' || raw.y === 'ans') {
     if (typeof raw.sdp !== 'string' || !raw.sdp || raw.sdp.length > SDP_MAX) return null;
@@ -388,7 +396,7 @@ export function createCalls(o = {}) {
   const makePeer = typeof o.makePeer === 'function' ? o.makePeer : () => createPeer({ timers });
   const send = async (to, body) => { try { return (await o.send(to, body)) === true; } catch { return false; } };
   let cur = null;    // { m, peer (its id), q (messages not asked for yet), wake() }
-  const api = { onInvite: null, invite, receive, busy: () => !!cur };
+  const api = { onInvite: null, onCup: null, invite, receive, busy: () => !!cur, sendCup: (to, t, c) => send(to, { y: 'cup', m: t, c }) };
 
   /**
    * Resolves with the first message `pick` accepts, or null after ms. Messages wait in the call's queue until
@@ -420,13 +428,15 @@ export function createCalls(o = {}) {
     });
   }
 
-  function invite(to, { name = '', pw = 0, f = 0, b = 0 } = {}) {
+  function invite(to, { name = '', pw = 0, f = 0, b = 0, t = '' } = {}) {
     if (cur) return { done: Promise.resolve({ ok: false, reason: 'busy' }), cancel: noop };
     const call = { m: newCallId(rng), peer: to, q: [], wake: noop, stop: noop, cancelled: false, peerObj: null };
     cur = call;
     const end = (r) => { if (cur === call) cur = null; if (!r.ok && call.peerObj) { try { call.peerObj.close(); } catch { /* gone */ } } return r; };
     const done = (async () => {
-      if (!(await send(to, { y: 'inv', m: call.m, name, pw, f: f ? 1 : 0, b: cleanBet(b) }))) return end({ ok: false, reason: 'send' });
+      const first0 = { y: 'inv', m: call.m, name, pw, f: f ? 1 : 0, b: cleanBet(b) };
+      if (isCupId(t)) first0.t = t;
+      if (!(await send(to, first0))) return end({ ok: false, reason: 'send' });
       if (call.cancelled) return end({ ok: false, reason: 'cancel' });
       const first = await waitFor(call, (b) => (b.y === 'acc' || b.y === 'no' ? b : undefined), CALL_WAIT_MS);
       if (call.cancelled) return end({ ok: false, reason: 'cancel' });
@@ -459,6 +469,11 @@ export function createCalls(o = {}) {
   function receive(from, raw) {
     const body = cleanCall(raw);
     if (!body || typeof from !== 'string') return;
+    if (body.y === 'cup') {
+      // not a call: the tournament's own lines (cup4.js listens)
+      if (typeof api.onCup === 'function') { try { api.onCup(from, body.m, body.c); } catch (err) { console.error('[live-net] onCup', err); } }
+      return;
+    }
     if (body.y === 'inv') {
       if (cur || typeof api.onInvite !== 'function') { send(from, { y: 'no', m: body.m, why: 'busy' }); return; }
       const call = { m: body.m, peer: from, q: [], wake: noop, stop: noop, gone: noop, answered: false, peerObj: null };
@@ -471,7 +486,7 @@ export function createCalls(o = {}) {
         if (bye && !call.answered) { call.answered = true; end({ ok: false }); try { call.gone(); } catch { /* ignore */ } }
       };
       const inv = {
-        from, name: body.name, pw: body.pw, f: body.f, b: cleanBet(body.b), m: body.m,
+        from, name: body.name, pw: body.pw, f: body.f, b: cleanBet(body.b), m: body.m, t: body.t || '',
         onGone(fn) { call.gone = typeof fn === 'function' ? fn : noop; },
         decline(why = '') {
           if (call.answered) return;
@@ -679,7 +694,7 @@ export function createSession(o = {}) {
       teams = [myTeam, liveTeam(m.team)];
       names = [myName, cleanLabel(m.name, 16) || '플레이어'];
       const seed = Number.isFinite(Number(o.seed)) ? Number(o.seed) : Math.floor(Math.random() * 2 ** 31);
-      st = createMatch({ home: teams[0], away: teams[1], seed, kick: kickSide(o.kick), seconds: o.seconds, decide: bet > 0, extra: o.extra });
+      st = createMatch({ home: teams[0], away: teams[1], seed, kick: kickSide(o.kick), seconds: o.seconds, decide: bet > 0 || o.decide === true, extra: o.extra });
       len = st.len;
       hold = o.wait === true;
       tx({ y: 'go', v: LIVE_VERSION, teams, names, len, w: hold ? 1 : 0, b: bet });
