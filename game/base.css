@@ -770,6 +770,51 @@ dialog.dlg::backdrop { background: rgba(4, 5, 4, .74); }
 @media (prefers-reduced-motion: no-preference) { .bgm-now.is-new { animation: bgm-new 1.2s ease both; } }
 @keyframes bgm-new { 0% { box-shadow: 0 8px 24px rgba(0, 0, 0, .5), inset 3px 0 0 var(--green), 0 0 0 0 rgba(30, 215, 96, .7); } 100% { box-shadow: 0 8px 24px rgba(0, 0, 0, .5), inset 3px 0 0 var(--green), 0 0 0 14px rgba(30, 215, 96, 0); } }
 @media (prefers-reduced-motion: reduce) { .bgm-now { translate: none; transition: none; } }
+/* 랩 (lab.js): the helper's button at the lower right of every screen but the hand-played match, and its panel */
+.lab-fab {
+  position: fixed; right: 16px; bottom: 16px; z-index: 2800;
+  display: inline-flex; align-items: center; gap: 6px; height: 52px; padding: 0 18px 0 14px;
+  border: 0; border-radius: 9999px; background: var(--green, #1ed760); color: #121212; --lab-eye: #1ed760;
+  font: 900 17px/1 var(--f-body); cursor: pointer; box-shadow: 0 8px 24px rgba(0, 0, 0, .5);
+  transition: transform .15s ease, background .15s ease;
+}
+.lab-fab:hover { background: #3be477; transform: translateY(-1px); }
+.lab-fab:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+.lab-fab.is-open { background: #fff; --lab-eye: #fff; }
+.lab-panel {
+  position: fixed; right: 16px; bottom: 80px; z-index: 2800;
+  display: flex; flex-direction: column; width: min(380px, calc(100% - 24px)); height: min(540px, calc(100% - 150px));
+  border-radius: 14px; border: 1px solid var(--line); background: #181818; color: var(--paper);
+  box-shadow: 0 16px 48px rgba(0, 0, 0, .65); overflow: hidden;
+}
+.lab-panel[hidden] { display: none; }
+.lab-head { flex: none; display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 14px; background: #1f1f1f; }
+.lab-face { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: var(--green, #1ed760); color: #121212; --lab-eye: #1ed760; }
+.lab-title { display: grid; flex: 1 1 auto; }
+.lab-title b { font: 900 17px/1.2 var(--f-body); }
+.lab-title small { color: var(--muted); font: 700 13px/1.3 var(--f-body); }
+.lab-x { flex: none; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--ink); cursor: pointer; }
+.lab-x:hover { background: var(--line); }
+.lab-log { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 8px; padding: 12px; scrollbar-width: thin; scrollbar-color: #343434 transparent; }
+.lab-log:focus-visible { outline: 2px solid var(--green, #1ed760); outline-offset: -2px; }
+.lab-msg { max-width: 88%; margin: 0; padding: 9px 12px; border-radius: 14px; font: 400 15px/1.5 var(--f-body); overflow-wrap: anywhere; }
+.lab-msg p { margin: 0; }
+.lab-msg.is-me { align-self: flex-end; background: var(--green, #1ed760); color: #121212; font-weight: 700; border-bottom-right-radius: 4px; }
+.lab-msg.is-lab { align-self: flex-start; display: grid; gap: 8px; justify-items: start; background: #2a2a2a; border-bottom-left-radius: 4px; }
+.lab-more { display: flex; flex-wrap: wrap; gap: 6px; }
+.lab-chip { min-height: 44px; padding: 0 14px; border: 1px solid #535353; border-radius: 9999px; background: transparent; color: var(--paper); font: 700 14px/1.2 var(--f-body); text-align: left; cursor: pointer; }
+.lab-chip:hover { border-color: var(--green, #1ed760); color: var(--green, #1ed760); }
+.lab-go { min-height: 44px; }
+.lab-form { flex: none; display: flex; gap: 8px; padding: 10px; border-top: 1px solid var(--line); background: #1f1f1f; }
+.lab-in { flex: 1 1 auto; min-width: 0; height: 44px; padding: 0 14px; border: 1px solid #535353; border-radius: 9999px; background: #121212; color: var(--paper); font: 400 16px/1 var(--f-body); }
+.lab-in:focus { outline: 2px solid var(--green, #1ed760); outline-offset: 0; border-color: transparent; }
+.lab-send { flex: none; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: var(--green, #1ed760); color: #121212; cursor: pointer; }
+.lab-fab:focus-visible, .lab-x:focus-visible, .lab-chip:focus-visible, .lab-send:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+@media (max-width: 560px) { .lab-fab { bottom: 76px; } .lab-panel { right: 12px; bottom: 136px; height: min(520px, calc(100% - 200px)); } }
+/* a hand-played match needs the whole pitch and its own keys; the tutorial's card has that corner too */
+body[data-view="live"] .lab-fab, body[data-view="live"] .lab-panel { display: none; }
+body:has(#coach) .lab-fab, body:has(#coach) .lab-panel { display: none; }
+@media (prefers-reduced-motion: reduce) { .lab-fab { transition: none; } }
 .set-status { display: inline-flex; align-items: center; gap: 8px; font-weight: 800; }
 .set-status.is-cloud { color: var(--green); }
 .set-status.is-local .dot { background: var(--gold); }

@@ -812,7 +812,7 @@ check('계정: my name and profile, a friend request by code and its answer, cha
   await theirs.doc('inbox/acct-me/items/msg0000000002').set({ k: 'msg', from: 'acct-friend', peer: 'acct-me', text: '거래소 봤어?', t: Date.now() + 50 });
   await fake.forViewer('acct-third', { level: 'interact' }).doc('inbox/acct-me/items/req0000000001').set({ k: 'req', from: 'acct-third', name: '셋째', t: Date.now() + 60 });
   await sleep(300);
-  assert.match(t.$('#lob-mail').textContent, /새 소식 4개/, 'one message, one request, two 공지');
+  assert.match(t.$('#lob-mail').textContent, /새 소식 5개/, 'one message, one request, three 공지');
   t.click('#lob-mail'); await sleep(80);
   assert.equal(t.view(), 'mail');
   assert.match(t.$('#view').textContent, /셋째/);
@@ -1891,6 +1891,60 @@ check('선물과 초기화: the account with the gifts\' friend code is started 
   assert.doesNotMatch(t2.$('#toasts').textContent, /초기화|선물이 도착했어요/);
   assert.deepEqual(t2.errors, []);
   t2.close();
+});
+
+check('랩: the helper at the lower right opens a panel, answers a typed question and a pressed one, its button opens the screen, the 공지 opens it', async () => {
+  const t = await boot(null);
+  const fab = t.$('#lab-fab');
+  assert.ok(fab, 'the button is on the page');
+  assert.match(fab.textContent, /랩/);
+  assert.equal(t.$('#lab-panel').hidden, true);
+  t.click('#lab-fab'); await sleep(20);
+  assert.equal(t.$('#lab-panel').hidden, false);
+  assert.equal(fab.getAttribute('aria-expanded'), 'true');
+  assert.match(t.$('#lab-log').textContent, /안녕하세요, 랩이에요/);
+  const chips = [...t.d.querySelectorAll('#lab-log .lab-chip')];
+  assert.ok(chips.length >= 4, 'questions to press');
+  // a typed question
+  t.$('#lab-in').value = '강화는 어떻게 해?';
+  t.$('#lab-form').dispatchEvent(new t.w.Event('submit', { bubbles: true, cancelable: true })); await sleep(20);
+  assert.equal(t.$('#lab-in').value, '');
+  assert.match(t.$('#lab-log .lab-msg.is-me:last-of-type, #lab-log .lab-msg.is-me').textContent, /강화/);
+  assert.match(t.$('#lab-log').textContent, /별은 다섯 개까지/);
+  noBad(t.$('#lab-log').textContent, 'lab');
+  // what is typed is shown as text
+  t.$('#lab-in').value = '<b id="x1">편지환</b>';
+  t.$('#lab-form').dispatchEvent(new t.w.Event('submit', { bubbles: true, cancelable: true })); await sleep(20);
+  assert.equal(t.d.getElementById('x1'), null);
+  assert.match(t.$('#lab-log').textContent, /편지환: .*공격수예요/);
+  // a pressed question, then its button
+  const chip = t.d.querySelector('#lab-log .lab-chip');   // the talk is drawn again with every line
+  const chipText = chip.textContent;
+  chip.click(); await sleep(20);
+  const asked = [...t.d.querySelectorAll('#lab-log .lab-msg.is-me')].pop().textContent;
+  assert.equal(asked, chipText);
+  t.$('#lab-in').value = '도감이 뭐야';
+  t.$('#lab-form').dispatchEvent(new t.w.Event('submit', { bubbles: true, cancelable: true })); await sleep(20);
+  const go = [...t.d.querySelectorAll('#lab-log .lab-go')].pop();
+  assert.match(go.textContent, /도감 열기/);
+  go.click(); await sleep(60);
+  assert.equal(t.view(), 'album');
+  assert.equal(t.$('#lab-panel').hidden, true, 'the panel closes as the screen opens');
+  // an unknown question offers topics; Escape closes
+  t.click('#lab-fab'); await sleep(20);
+  t.$('#lab-in').value = '오늘 급식 뭐야';
+  t.$('#lab-form').dispatchEvent(new t.w.Event('submit', { bubbles: true, cancelable: true })); await sleep(20);
+  assert.match(t.$('#lab-log').textContent, /잘 모르겠어요/);
+  t.$('#lab-in').dispatchEvent(new t.w.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); await sleep(20);
+  assert.equal(t.$('#lab-panel').hidden, true);
+  // the 공지 has 랩's button
+  t.click('#btn-home'); await sleep(30);
+  t.click('#lob-mail'); await sleep(60);
+  assert.match(t.$('.so-notice').textContent, /도우미 랩이 생겼어요/);
+  t.click('.so-notice [data-act="lab"]'); await sleep(30);
+  assert.equal(t.$('#lab-panel').hidden, false, 'the 공지 opens 랩');
+  assert.deepEqual(t.errors, []);
+  t.close();
 });
 
 let failed = 0;

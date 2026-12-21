@@ -63,7 +63,7 @@ test('countOnline: fresh heartbeats, this browser always once, junk and stale on
   assert.equal(P.countOnline([{ id: 'a', t: 'x' }, { id: 7, t: now }, null, { id: 'a', t: now }, { id: 'a', t: now }], now, 'me'), 2, 'junk skipped, an id once');
 });
 
-test('a round writes this browser\'s heartbeat and tells the count; hidden tabs and viewers who may not write only read', async () => {
+test('a round writes this browser\'s heartbeat and tells the count; a tab hidden for long and viewers who may not write only read', async () => {
   const db = fakeDb();
   let t = 1e12;
   const counts = [];
@@ -74,17 +74,27 @@ test('a round writes this browser\'s heartbeat and tells the count; hidden tabs 
   await new Promise((r) => setTimeout(r, 20));
   assert.deepEqual(counts, [2], 'me and the other fresh browser');
   assert.equal(db.rows.get(p.id).t, t);
-  // hidden: no write, still a count
+  // hidden for a moment: still there (it writes, and is counted)
   doc.visibilityState = 'hidden';
   t += 60000;
   const sets = db.log.filter((x) => x[0] === 'set').length;
   await p.beat();
-  assert.equal(db.log.filter((x) => x[0] === 'set').length, sets, 'a hidden tab writes nothing');
-  assert.deepEqual(counts, [2, 2]);
+  assert.equal(db.log.filter((x) => x[0] === 'set').length, sets + 1, 'a tab hidden for a moment keeps its heartbeat');
+  assert.equal(db.rows.get(p.id).t, t);
+  // hidden for longer than the grace: no write, the heartbeat goes, the count is still told
+  t += P.PRESENCE_HIDDEN_MS;
+  await p.beat();
+  assert.equal(db.log.filter((x) => x[0] === 'set').length, sets + 1, 'a tab hidden for long writes nothing');
+  assert.equal(db.rows.has(p.id), false, 'and its heartbeat is taken away');
+  assert.equal(counts.length, 3);
+  // shown again: back with the next round
+  doc.visibilityState = 'visible';
+  await p.beat();
+  assert.equal(db.rows.get(p.id).t, t);
   p.stop();
   assert.equal(db.rows.has(p.id), false, 'leaving removes the heartbeat');
   await p.beat();
-  assert.equal(counts.length, 2, 'stopped');
+  assert.equal(counts.length, 4, 'stopped');
 
   // a viewer who may not write: counted by itself, never writes or deletes
   const db2 = fakeDb();
@@ -129,7 +139,7 @@ test('no cloud hides the count; a store without where() still counts; old heartb
   q.stop();
 });
 
-test('정확한 인원수 (2026-12-20): 30 s beats counted for 75 s; the store\'s own clock stamps and compares; a hidden tab leaves at once', async () => {
+test('정확한 인원수 (2026-12-20): 30 s beats counted for 75 s; the store\'s own clock stamps and compares; a hidden tab leaves after the grace', async () => {
   assert.equal(P.PRESENCE_BEAT_MS, 30000);
   assert.equal(P.PRESENCE_FRESH_MS, 75000);
   // this device's clock is ten minutes behind; the store's clock (db.now) is right
@@ -141,22 +151,92 @@ test('정확한 인원수 (2026-12-20): 30 s beats counted for 75 s; the store\'
   const counts = [];
   const listeners = {};
   const doc = { visibilityState: 'visible', addEventListener: (t, fn) => { listeners[t] = fn; }, removeEventListener() {} };
-  const p = P.startPresence({ cloud: async () => ({ db, canWrite: true }), onCount: (n) => counts.push(n), storage: memStorage(), now: () => real - 600000, doc, beatMs: 1e9 });
+  let dev = real - 600000;
+  const p = P.startPresence({ cloud: async () => ({ db, canWrite: true }), onCount: (n) => counts.push(n), storage: memStorage(), now: () => dev, doc, beatMs: 1e9 });
   await p.beat();
   await new Promise((r) => setTimeout(r, 20));
   assert.equal(db.rows.get(p.id).t, real, 'stamped with the store\'s clock, not the wrong device clock');
   assert.equal(counts[counts.length - 1], 2, 'me and the one fresh browser; with the device clock both others would count');
-  // the tab is hidden: the heartbeat is taken away at once
+  // the tab is hidden: still counted for PRESENCE_HIDDEN_MS (더 감지잘하게, 2026-12-21), then the heartbeat goes
+  assert.equal(P.PRESENCE_HIDDEN_MS, 180000);
   doc.visibilityState = 'hidden';
   listeners.visibilitychange();
   await new Promise((r) => setTimeout(r, 20));
-  assert.equal(db.rows.has(p.id), false, 'gone the moment the tab is hidden');
+  assert.equal(db.rows.has(p.id), true, 'a look at another window is not leaving');
+  dev += P.PRESENCE_HIDDEN_MS - 1000;
+  await p.beat();
+  assert.equal(db.rows.has(p.id), true);
+  dev += 1000;
+  await p.beat();
+  assert.equal(db.rows.has(p.id), false, 'gone once it has been hidden for the whole grace');
   // shown again: back at once
   doc.visibilityState = 'visible';
   listeners.visibilitychange();
   await new Promise((r) => setTimeout(r, 20));
   assert.equal(db.rows.has(p.id), true);
   p.stop();
+});
+
+test('더 감지잘하게 (2026-12-21): between heartbeats the count alone is asked where the store counts by itself; a round runs as the window comes back', async () => {
+  assert.equal(P.PRESENCE_LOOK_MS, 10000);
+  const base = fakeDb();
+  let asks = 0;
+  // a store that counts by itself (the Firebase store): where(...).count()
+  const db = { ...base, collection(name) {
+    const c = base.collection(name);
+    const wrap = (q) => ({ ...q, where: (...a) => wrap(q.where(...a)), limit: (n) => wrap(q.limit(n)), async count() { asks += 1; return (await q.get()).docs.length; } });
+    return wrap(c);
+  } };
+  let t = 2e12;
+  const counts = [];
+  const winL = {};
+  const doc = { visibilityState: 'visible', addEventListener() {}, removeEventListener() {} };
+  const win = { addEventListener: (k, fn) => { winL[k] = fn; }, removeEventListener() {} };
+  const p = P.startPresence({ cloud: async () => ({ db, canWrite: true }), onCount: (n) => counts.push(n), storage: memStorage(), now: () => t, doc, win, beatMs: 1e9 });
+  await new Promise((r) => setTimeout(r, 20));
+  assert.deepEqual(counts, [1]);
+  const sets = () => base.log.filter((x) => x[0] === 'set').length;
+  const wrote = sets();
+  // somebody comes: the next look sees them, with one count and no write
+  base.rows.set('pnew0000000000', { t });
+  t += 10000;
+  const before = asks;
+  await p.look();
+  assert.deepEqual(counts, [1, 2]);
+  assert.equal(asks, before + 1);
+  assert.equal(sets(), wrote, 'a look writes nothing');
+  // a look right after a round is skipped; a hidden tab does not look
+  await p.look();
+  assert.equal(asks, before + 1);
+  t += 10000; doc.visibilityState = 'hidden';
+  await p.look();
+  assert.equal(asks, before + 1);
+  doc.visibilityState = 'visible';
+  // this browser's own heartbeat grown old (a failed write): it still counts itself
+  t += P.PRESENCE_FRESH_MS;
+  base.rows.set('pnew0000000000', { t });
+  await p.look();
+  assert.equal(counts[counts.length - 1], 2, 'the newcomer and me');
+  // the window comes back, the network comes back: a whole round (a write) at once
+  assert.equal(typeof winL.focus, 'function');
+  assert.equal(typeof winL.online, 'function');
+  t += 6000;
+  winL.focus();
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(sets(), wrote + 1);
+  winL.online();
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(sets(), wrote + 1, 'not again within five seconds');
+  p.stop();
+  // a store that does not count by itself is not asked between heartbeats
+  const plain = fakeDb();
+  const c2 = [];
+  const q = P.startPresence({ cloud: async () => ({ db: plain, canWrite: true }), onCount: (n) => c2.push(n), storage: memStorage(), now: () => t, beatMs: 1e9 });
+  await new Promise((r) => setTimeout(r, 20));
+  t += 20000;
+  await q.look();
+  assert.deepEqual(c2, [1]);
+  q.stop();
 });
 
 let failed = 0;

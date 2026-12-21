@@ -1,5 +1,5 @@
 {
- "v": "2fbc9603adcf",
+ "v": "532a6539e6c9",
  "files": [
   "app.js",
   "art.js",
@@ -20,6 +20,7 @@
   "hub.js",
   "inbox.js",
   "index.html",
+  "lab.js",
   "league-data.js",
   "league.js",
   "live-net.js",

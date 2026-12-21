@@ -2,9 +2,16 @@
 // They arrive in everyone's 우편함 with the game itself: add an entry here (newest first) and ship it; an open
 // game picks it up with its next automatic update (update.js). id: lower-case letters, digits and "-", never
 // reused; t: when it was posted (ms); title and text: plain words, shown escaped. act: 'tutorial' puts a
-// "튜토리얼 보기" button under the notice (the user's "메일에서 기존 플레이어도 튜토리얼 다시보게", 2026-12-20).
+// "튜토리얼 보기" button under the notice; act: 'lab' puts "랩에게 물어보기" there (lab.js); (the user's "메일에서 기존 플레이어도 튜토리얼 다시보게", 2026-12-20).
 
 export const NOTICES = Object.freeze([
+  Object.freeze({
+    id: 'n-20261221-lab',
+    t: Date.UTC(2026, 11, 21, 0, 30, 0),
+    title: '도우미 랩이 생겼어요',
+    text: '화면 오른쪽 아래의 랩 버튼을 누르고 궁금한 걸 물어보세요. 게임 방법, 조작, 강화, 리그, 플레이스타일, 선수 이름까지 알려 드려요. 이번 업데이트로 직접 조작하는 경기 화면이 화면에 꽉 차게 커졌고, 다른 탭으로 바꿔도 음악이 계속 나와요.',
+    act: 'lab',
+  }),
   Object.freeze({
     id: 'n-20261220-tutorial',
     t: Date.UTC(2026, 11, 20, 3, 40, 0),

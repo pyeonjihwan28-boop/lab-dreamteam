@@ -1393,6 +1393,26 @@ restate them differently here), DEC-0011 and DEC-0015; this section says how the
   (`resumeCoach` at boot). It starts from the 튜토리얼 dialog: its first step has the box "직접 해 보며 배울 수
   있어요" with 직접 해 보기 (`#tut-coach`), and the last step's button is 직접 해 보기 too (닫기 beside it);
   `openTutorial` then resolves 'coach' and calls `app.startCoach()`.
+- **랩, the helper** (the user's "랩 이라는 AI를 만들어서 사용자가 궁금한게 잇으면 알려주게", "크레딧 사용은 최소로", "오른쪽
+  아래에 뜨게 랩 AI", 2026-12-21). `game/lab.js`. A button at the lower right of every screen (`#lab-fab`; away in the
+  hand-played match and while the hands-on tutorial runs) opens a panel (`#lab-panel`: the talk `#lab-log`, a box
+  `#lab-in` of at most `LAB_INPUT_MAX` letters, 보내기). 랩 answers from the game itself, so a question costs no
+  credit, is sent nowhere and works on every copy: `answer(text, save)` compares the question (lower case, no
+  spaces or marks) with each topic's key words (`LAB_TOPICS`, the longer the word the more it counts; a
+  one-letter key only as the whole question), and before those with every playstyle's and every player's name,
+  which are answered from `playstyle.js` and `data.js`. Numbers in answers are read from the game's constants
+  and the save (coins, league, trophies, 베스트 XI power). An answer may carry one button that opens the screen it
+  speaks of (`go`). What 랩 does not know it says, with the three nearest topics to press. Typed text is always
+  shown escaped. The talk is kept only while the page is open (`LAB_LOG_MAX` lines). It is not a language model
+  and says so when asked. 공지 `n-20261221-lab` tells of it (the user's "이메일 공지로 업데이트 (랩 AI) 한것도 보내"), with
+  a "랩에게 물어보기" button (`act: 'lab'`).
+- **접속자 수, 더 감지잘하게** (the user's "실시간 인원수 ... 더 감지잘하게", 2026-12-21; this stands over "a hidden tab
+  leaves at once" of 2026-12-20). `presence.js`: a tab that is hidden keeps its heartbeat for `PRESENCE_HIDDEN_MS`
+  (3 minutes: a look at another window is not leaving), then its heartbeat goes and it comes back the moment the
+  tab is shown. Between the 30 s heartbeats the count alone is asked every `PRESENCE_LOOK_MS` (10 s) where the
+  store counts by itself (the Firebase copy: one aggregate read, nothing written; never from a hidden tab), and a
+  whole round runs at once when the tab is shown, the window gets the keyboard or the network comes back. So a
+  player who has just come shows within about ten seconds instead of thirty.
 - **Music plays on in a hidden tab** (the user's "탭을 다른 창으로 바꿔도 음악 계속 나오게", 2026-12-21): `bgm.js` no
   longer pauses when the page is hidden; only 설정 > 배경음 and the sound switch stop it.
 - **The hand-played match fills the screen** (the user's "요거 경기화면 거의 화면 꽉차게 해줘", 2026-12-21): the pitch's
@@ -2725,6 +2745,8 @@ MOM 티켓 1,500 in its DEC-0014 section).
     (band top row / line / goals, the formation dialog, the 카드 선택권 panel and 거래소에 팔기, the MOM odds link, 칭호 badges,
     the 베스트 XI tile, 미션 item rows) for text under 13 px, controls under 44 px and, under reduced motion, running
     animations.
+- `node tests/lab.test.js` (6 tests): 랩's answers: every topic by its own question and by everyday wordings,
+  every playstyle and player by name, numbers from the save, unknown questions, odd input.
 - `node tests/trade.test.js` (63 tests, with `tests/fake-db.js`): the 거래소 protocol alone (`game/trade-net.js`):
   every operation and refusal, validOffer on hostile documents (ids only; an old `sellerName` is never passed on),
   races of two buyers, crashes and lost answers at every step finished by reconcile, exactly-once settle and refund

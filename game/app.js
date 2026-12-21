@@ -21,6 +21,7 @@ import { createProfiles, SEEN_BEAT_MS } from './profile.js';
 import { startUpdates } from './update.js';
 import { profileView, friendsView, rankView, mailView, chatView, renameMe } from './social.js';
 import { openTutorial, tutorialDue } from './tutorial.js';
+import { mountLab, openLab } from './lab.js';
 import { startCoach, resumeCoach, coachActive } from './coach.js';
 import { startHub } from './hub.js';
 import { liveView, startLive } from './live.js';
@@ -1171,6 +1172,7 @@ views.lobby = lobbyView;
 const app = {
   db,
   get save() { return save; },
+  openLab() { openLab(); },   // 랩's panel (lab.js): the 공지's "랩에게 물어보기"
   setSave,
   commit,
   go,
@@ -1325,6 +1327,7 @@ async function boot(d) {
   try { window.__ldtBooted = true; } catch (err) { /* ignore */ }
   // a coach that was running before a reload inside this tab goes on
   try { resumeCoach(app); } catch (err) { console.error('[shell] coach', err); }
+  try { mountLab(app); } catch (err) { console.error('[shell] lab', err); }   // 랩, the helper at the lower right (lab.js)
   try { bgm = startBgm({ win: window, wanted: () => !!(save && save.settings && save.settings.music !== false), onTrack: showTrack }); } catch (err) { console.warn('[shell] bgm', err); }
   try {
     const updates = startUpdates({

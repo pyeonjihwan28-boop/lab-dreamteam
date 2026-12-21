@@ -689,7 +689,7 @@ function mailHTML(app) {
     ? `<ul class="so-notices">${st.notices.map((n) => `<li class="so-notice${M.fresh.has(n.id) ? ' is-new' : ''}">
         <p class="so-notice-h"><b>${esc(n.title)}</b>${M.fresh.has(n.id) ? '<span class="so-tag">NEW</span>' : ''}<small>${esc(dayText(n.t))}</small></p>
         <p class="so-notice-t">${esc(n.text)}</p>
-        ${n.act === 'tutorial' ? `<p class="so-notice-acts"><button type="button" class="btn btn-primary btn-sm" data-act="tutorial">${ico('info', 18)}<span>튜토리얼 보기</span></button></p>` : ''}
+        ${n.act === 'tutorial' ? `<p class="so-notice-acts"><button type="button" class="btn btn-primary btn-sm" data-act="tutorial">${ico('info', 18)}<span>튜토리얼 보기</span></button></p>` : n.act === 'lab' ? `<p class="so-notice-acts"><button type="button" class="btn btn-primary btn-sm" data-act="lab">${ico('info', 18)}<span>랩에게 물어보기</span></button></p>` : ''}
       </li>`).join('')}</ul>`
     : '<p class="so-none">공지가 없어요.</p>';
   const offline = st.ok ? '' : '<p class="so-none" role="status">연결되면 친구 요청과 채팅이 여기로 와요. 공지는 지금도 볼 수 있어요.</p>';
@@ -725,6 +725,7 @@ async function onMailClick(e, app) {
   if (act === 'open') { app.sfx('click'); app.go('profile', { uid, from: 'mail' }); return; }
   if (act === 'chat') { app.sfx('click'); app.go('chat', { uid, from: 'mail' }); return; }
   if (act === 'tutorial') { app.sfx('click'); app.openModal('tutorial'); return; }
+  if (act === 'lab') { app.sfx('click'); if (typeof app.openLab === 'function') app.openLab(); return; }
   if (act === 'clear') { await clearChat(app, uid); return; }
   if (act === 'accept' || act === 'decline') {
     b.disabled = true;

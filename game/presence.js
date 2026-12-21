@@ -5,8 +5,12 @@
 // - The document id is a random id kept in this browser's localStorage, not the viewer's account id: the
 //   count says how many browsers are open, and a heartbeat does not say whose it is.
 // - A viewer who may not write (canWrite false) is still counted by itself: others + 1.
-// - A hidden tab stops writing (after PRESENCE_FRESH_MS it is no longer counted) and writes again when shown;
+// - A hidden tab keeps its heartbeat for PRESENCE_HIDDEN_MS (the user's "더 감지잘하게", 2026-12-21: a player who
+//   looks at another window for a moment is still there), then it goes and comes back the moment the tab is shown;
 //   leaving the page removes the heartbeat (best effort).
+// - Between heartbeats the count alone is asked again every PRESENCE_LOOK_MS where the store counts by itself, and
+//   a round runs at once when the tab is shown, the window gets the keyboard or the network comes back, so a
+//   player who has just come is seen within seconds.
 // - Old heartbeats (an hour and more) are removed a few at a time by whoever may write.
 // Clocks: with a store that has its own time (db.now()) all devices use it; else freshness compares client clocks,
 // and a browser whose clock is minutes off is miscounted.
@@ -20,6 +24,10 @@ export const PRESENCE_COLLECTION = 'presence';
 export const PRESENCE_BEAT_MS = 30000;
 export const PRESENCE_FRESH_MS = 75000;
 export const PRESENCE_STALE_MS = 3600000;
+/** Between heartbeats the count alone is asked again this often, where the store counts by itself (one read). */
+export const PRESENCE_LOOK_MS = 10000;
+/** A hidden tab stays counted this long (a look at another window is not leaving); then its heartbeat goes. */
+export const PRESENCE_HIDDEN_MS = 180000;
 const ID_KEY = 'lab-dreamteam.presence';
 const ID_RE = /^p[a-z0-9]{12,40}$/;
 
@@ -62,7 +70,7 @@ export function countOnline(docs, now, selfId) {
 
 /**
  * Starts the heartbeat and the count. o = { cloud: () => Promise<{ db, canWrite } | null>, onCount(n | null),
- * storage?, now?: () => ms, doc?: document, win?: window, beatMs? }. onCount(null) = no cloud (hide the count).
+ * storage?, now?: () => ms, doc?: document, win?: window, beatMs?, lookMs? }. onCount(null) = no cloud (hide the count).
  * Returns { beat(): Promise (one round now), stop() }.
  */
 export function startPresence(o = {}) {
@@ -70,15 +78,31 @@ export function startPresence(o = {}) {
   const doc = o.doc || null;
   const win = o.win || null;
   const beatMs = Math.max(5000, Number(o.beatMs) || PRESENCE_BEAT_MS);
+  const lookMs = Math.max(1000, Number(o.lookMs) || PRESENCE_LOOK_MS);
   const id = presenceId(o.storage || null);
   let stopped = false;
   let busy = false;
   let rounds = 0;
   let timer = null;
+  let lookTimer = null;
   let lastDb = null;
+  let countDb = null;         // the store, while it counts by itself (look())
+  let hiddenAt = null;        // when the tab was first seen hidden (ms, this device's clock)
+  let lastRoundAt = -Infinity;
   let lastBeatAt = -Infinity; // when this browser's heartbeat was last written (ms, this device's clock)
   const tell = (n) => { try { if (typeof o.onCount === 'function') o.onCount(n); } catch { /* ignore */ } };
   const hidden = () => !!doc && doc.visibilityState === 'hidden';
+  /** Hidden for longer than the grace: this browser is no longer counted. */
+  const away = () => {
+    if (!hidden()) { hiddenAt = null; return false; }
+    if (hiddenAt === null) hiddenAt = now();
+    return now() - hiddenAt >= PRESENCE_HIDDEN_MS;
+  };
+  const storeTime = (db) => {
+    let t = NaN;
+    try { t = typeof db.now === 'function' ? Number(db.now()) : NaN; } catch { t = NaN; }
+    return Number.isFinite(t) ? t : now();
+  };
 
   async function readDocs(db, t) {
     const rows = (snap) => (snap && Array.isArray(snap.docs) ? snap.docs : []).map((d) => {
@@ -123,15 +147,18 @@ export function startPresence(o = {}) {
       if (stopped) return;
       if (!h || !h.db || typeof h.db.doc !== 'function' || typeof h.db.collection !== 'function') { lastDb = null; tell(null); return; }
       lastDb = h.canWrite === false ? null : h.db;
+      lastRoundAt = now();
       // the store's clock where it has one, so that every device stamps and compares alike
-      let t = NaN;
-      try { t = typeof h.db.now === 'function' ? Number(h.db.now()) : NaN; } catch { t = NaN; }
-      if (!Number.isFinite(t)) t = now();
-      if (h.canWrite !== false && !hidden()) {
+      const t = storeTime(h.db);
+      const gone = away();
+      if (h.canWrite !== false && !gone) {
         try { await h.db.doc(`${PRESENCE_COLLECTION}/${id}`).set({ t }); lastBeatAt = t; } catch { /* counted by itself below */ }
+      } else if (gone && lastBeatAt > -Infinity) {
+        leave();
       }
       let n = null;
       try { n = await countFresh(h.db, t); } catch { n = null; }
+      countDb = n !== null ? h.db : null;
       if (n !== null) {
         // the store's own count: this browser is in it while its last heartbeat is fresh, else it counts itself
         n += lastBeatAt > t - PRESENCE_FRESH_MS ? 0 : 1;
@@ -149,6 +176,24 @@ export function startPresence(o = {}) {
     }
   }
 
+  /** The count alone, between heartbeats: only where the store counts by itself and somebody is looking. */
+  async function look() {
+    if (stopped || busy || !countDb || hidden()) return;
+    if (now() - lastRoundAt < lookMs / 2) return;
+    busy = true;
+    try {
+      const db = countDb;
+      const t = storeTime(db);
+      let n = null;
+      try { n = await countFresh(db, t); } catch { n = null; }
+      if (stopped || n === null) return;
+      lastRoundAt = now();
+      tell(n + (lastBeatAt > t - PRESENCE_FRESH_MS ? 0 : 1));
+    } finally {
+      busy = false;
+    }
+  }
+
   function leave() {
     const db = lastDb;
     lastBeatAt = -Infinity;
@@ -158,22 +203,27 @@ export function startPresence(o = {}) {
       if (p && typeof p.catch === 'function') p.catch(() => {});
     } catch { /* ignore */ }
   }
-  // a hidden tab is not playing: its heartbeat goes at once (not only after it grows old), and comes back when shown
-  const onVisible = () => { if (hidden()) leave(); else beat(); };
+  // a tab that is hidden keeps its heartbeat for the grace (away()); shown again it writes and counts at once
+  const onVisible = () => { if (hidden()) { if (hiddenAt === null) hiddenAt = now(); } else { hiddenAt = null; beat(); } };
+  // back at the window, or back on the network: a round now, unless one has just run
+  const onBack = () => { if (!hidden() && now() - lastRoundAt >= 5000) beat(); };
 
   try { timer = setInterval(beat, beatMs); } catch { timer = null; }
+  try { lookTimer = setInterval(look, lookMs); } catch { lookTimer = null; }
   try { if (doc) doc.addEventListener('visibilitychange', onVisible); } catch { /* ignore */ }
-  try { if (win) win.addEventListener('pagehide', leave); } catch { /* ignore */ }
+  try { if (win) { win.addEventListener('pagehide', leave); win.addEventListener('focus', onBack); win.addEventListener('online', onBack); } } catch { /* ignore */ }
   beat();
 
   return {
     id,
     beat,
+    look,
     stop() {
       stopped = true;
       try { if (timer !== null) clearInterval(timer); } catch { /* ignore */ }
+      try { if (lookTimer !== null) clearInterval(lookTimer); } catch { /* ignore */ }
       try { if (doc) doc.removeEventListener('visibilitychange', onVisible); } catch { /* ignore */ }
-      try { if (win) win.removeEventListener('pagehide', leave); } catch { /* ignore */ }
+      try { if (win) { win.removeEventListener('pagehide', leave); win.removeEventListener('focus', onBack); win.removeEventListener('online', onBack); } } catch { /* ignore */ }
       leave();
     },
   };
