@@ -259,6 +259,7 @@ function build() {
       setTimeout(tick, 60);
     }
   });
+  wireDrag(root.querySelector('#coach-card'));
   let popover = false;
   try {
     if (typeof root.showPopover === 'function') { root.setAttribute('popover', 'manual'); root.showPopover(); popover = true; }
@@ -317,6 +318,79 @@ function targetOf(step, app) {
     if (r && r.width > 1 && r.height > 1) return el;
   }
   return first;
+}
+
+/** The card is dragged this far (px) before it starts to follow: a plain click on it moves nothing. */
+export const COACH_DRAG_START = 4;
+/** The card keeps this far (px) inside the edges of the window. */
+export const COACH_DRAG_EDGE = 6;
+
+/**
+ * Where a dragged card goes: its left and top, kept inside the window.
+ * @param {{ left: number, top: number, width: number, height: number }} box  the card when the drag began
+ * @param {number} dx  the pointer's way since then
+ * @param {number} dy
+ * @param {number} vw  the window
+ * @param {number} vh
+ */
+export function coachDragPos(box, dx, dy, vw, vh) {
+  const fit = (v, size, room) => {
+    const max = Math.max(COACH_DRAG_EDGE, room - size - COACH_DRAG_EDGE);
+    return Math.round(Math.min(max, Math.max(COACH_DRAG_EDGE, v)));
+  };
+  return { left: fit(box.left + dx, box.width, vw), top: fit(box.top + dy, box.height, vh) };
+}
+
+/** The card follows the mouse (or a finger) when it is held anywhere but on its buttons, and stays where it is let go. */
+function wireDrag(card) {
+  if (!card) return;
+  let d = null; // { id, x, y, box, on }
+  const put = (pos) => {
+    card.classList.add('is-moved');
+    card.style.left = `${pos.left}px`;
+    card.style.top = `${pos.top}px`;
+    card.style.right = 'auto';
+    card.style.bottom = 'auto';
+    card.style.margin = '0';
+  };
+  const rect = () => {
+    let r = null;
+    try { r = card.getBoundingClientRect(); } catch (err) { r = null; }
+    return { left: r ? r.left : 0, top: r ? r.top : 0, width: r ? r.width : 0, height: r ? r.height : 0 };
+  };
+  const down = (e) => {
+    if (e.button) return; // the main button only
+    const t = e.target;
+    if (t && t.closest && t.closest('button, a, input, textarea, select')) return;
+    d = { id: e.pointerId, x: e.clientX || 0, y: e.clientY || 0, box: rect(), on: false };
+  };
+  const moveTo = (e) => {
+    if (!d || (d.id !== undefined && e.pointerId !== undefined && e.pointerId !== d.id)) return;
+    const dx = (e.clientX || 0) - d.x;
+    const dy = (e.clientY || 0) - d.y;
+    if (!d.on) {
+      if (Math.abs(dx) < COACH_DRAG_START && Math.abs(dy) < COACH_DRAG_START) return;
+      d.on = true;
+      card.classList.add('is-drag');
+      try { if (d.id !== undefined && card.setPointerCapture) card.setPointerCapture(d.id); } catch (err) { /* it follows without */ }
+    }
+    if (e.cancelable) e.preventDefault();
+    put(coachDragPos(d.box, dx, dy, window.innerWidth || 0, window.innerHeight || 0));
+  };
+  const up = () => {
+    if (d && d.on) card.classList.remove('is-drag');
+    d = null;
+  };
+  card.addEventListener('pointerdown', down);
+  card.addEventListener('pointermove', moveTo);
+  card.addEventListener('pointerup', up);
+  card.addEventListener('pointercancel', up);
+  // a window made smaller does not leave a moved card outside it (the listener goes with the card)
+  const fit = () => {
+    if (!card.isConnected) { window.removeEventListener('resize', fit); return; }
+    if (card.classList.contains('is-moved')) put(coachDragPos(rect(), 0, 0, window.innerWidth || 0, window.innerHeight || 0));
+  };
+  window.addEventListener('resize', fit);
 }
 
 function place(el, step) {

@@ -1643,6 +1643,10 @@ dialog.dlg.tut-dlg { width: min(620px, calc(100% - 24px)); }
   pointer-events: auto;
 }
 .coach-card.is-top { top: 72px; bottom: auto; }
+/* the card can be dragged (anywhere but its buttons) and stays where it is put: coach.js sets its left and top */
+.coach-card { cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
+.coach-card.is-drag { cursor: grabbing; box-shadow: 0 18px 48px rgba(0, 0, 0, .7), inset 0 0 0 2px var(--green); }
+.coach-card .btn { cursor: pointer; }
 /* in the hand-played match the card keeps to the lower right corner, small, so the pitch stays free (the lower
    left is the song tag's); on a narrow (touch) screen, where the pad is below, to the top */
 .coach-card.is-corner { left: auto; right: 12px; top: auto; bottom: 12px; margin: 0; width: min(330px, calc(100% - 24px)); padding: 10px 12px; gap: 4px; }
@@ -25762,7 +25766,7 @@ __def("./version.js", function () {
 'use strict';
 // version.js - written by tools/stamp-version.mjs; do not edit by hand. The version of the files in game/
 // (update.js compares it with version.json on the server).
-const VERSION = 'a5dbc2ee6325';
+const VERSION = '55f6dadffacc';
 
 return { VERSION };
 });
@@ -27014,6 +27018,7 @@ function build() {
       setTimeout(tick, 60);
     }
   });
+  wireDrag(root.querySelector('#coach-card'));
   let popover = false;
   try {
     if (typeof root.showPopover === 'function') { root.setAttribute('popover', 'manual'); root.showPopover(); popover = true; }
@@ -27072,6 +27077,79 @@ function targetOf(step, app) {
     if (r && r.width > 1 && r.height > 1) return el;
   }
   return first;
+}
+
+/** The card is dragged this far (px) before it starts to follow: a plain click on it moves nothing. */
+const COACH_DRAG_START = 4;
+/** The card keeps this far (px) inside the edges of the window. */
+const COACH_DRAG_EDGE = 6;
+
+/**
+ * Where a dragged card goes: its left and top, kept inside the window.
+ * @param {{ left: number, top: number, width: number, height: number }} box  the card when the drag began
+ * @param {number} dx  the pointer's way since then
+ * @param {number} dy
+ * @param {number} vw  the window
+ * @param {number} vh
+ */
+function coachDragPos(box, dx, dy, vw, vh) {
+  const fit = (v, size, room) => {
+    const max = Math.max(COACH_DRAG_EDGE, room - size - COACH_DRAG_EDGE);
+    return Math.round(Math.min(max, Math.max(COACH_DRAG_EDGE, v)));
+  };
+  return { left: fit(box.left + dx, box.width, vw), top: fit(box.top + dy, box.height, vh) };
+}
+
+/** The card follows the mouse (or a finger) when it is held anywhere but on its buttons, and stays where it is let go. */
+function wireDrag(card) {
+  if (!card) return;
+  let d = null; // { id, x, y, box, on }
+  const put = (pos) => {
+    card.classList.add('is-moved');
+    card.style.left = `${pos.left}px`;
+    card.style.top = `${pos.top}px`;
+    card.style.right = 'auto';
+    card.style.bottom = 'auto';
+    card.style.margin = '0';
+  };
+  const rect = () => {
+    let r = null;
+    try { r = card.getBoundingClientRect(); } catch (err) { r = null; }
+    return { left: r ? r.left : 0, top: r ? r.top : 0, width: r ? r.width : 0, height: r ? r.height : 0 };
+  };
+  const down = (e) => {
+    if (e.button) return; // the main button only
+    const t = e.target;
+    if (t && t.closest && t.closest('button, a, input, textarea, select')) return;
+    d = { id: e.pointerId, x: e.clientX || 0, y: e.clientY || 0, box: rect(), on: false };
+  };
+  const moveTo = (e) => {
+    if (!d || (d.id !== undefined && e.pointerId !== undefined && e.pointerId !== d.id)) return;
+    const dx = (e.clientX || 0) - d.x;
+    const dy = (e.clientY || 0) - d.y;
+    if (!d.on) {
+      if (Math.abs(dx) < COACH_DRAG_START && Math.abs(dy) < COACH_DRAG_START) return;
+      d.on = true;
+      card.classList.add('is-drag');
+      try { if (d.id !== undefined && card.setPointerCapture) card.setPointerCapture(d.id); } catch (err) { /* it follows without */ }
+    }
+    if (e.cancelable) e.preventDefault();
+    put(coachDragPos(d.box, dx, dy, window.innerWidth || 0, window.innerHeight || 0));
+  };
+  const up = () => {
+    if (d && d.on) card.classList.remove('is-drag');
+    d = null;
+  };
+  card.addEventListener('pointerdown', down);
+  card.addEventListener('pointermove', moveTo);
+  card.addEventListener('pointerup', up);
+  card.addEventListener('pointercancel', up);
+  // a window made smaller does not leave a moved card outside it (the listener goes with the card)
+  const fit = () => {
+    if (!card.isConnected) { window.removeEventListener('resize', fit); return; }
+    if (card.classList.contains('is-moved')) put(coachDragPos(rect(), 0, 0, window.innerWidth || 0, window.innerHeight || 0));
+  };
+  window.addEventListener('resize', fit);
 }
 
 function place(el, step) {
@@ -27231,7 +27309,7 @@ function resumeCoach(app) {
   return startCoach(app, { at: kept.at, base: Number.isFinite(kept.base) ? kept.base : undefined });
 }
 
-return { COACH_TICK_MS, COACH_STEPS, coachActive, coachStep, startCoach, stopCoach, resumeCoach };
+return { COACH_TICK_MS, COACH_STEPS, coachActive, coachStep, COACH_DRAG_START, COACH_DRAG_EDGE, coachDragPos, startCoach, stopCoach, resumeCoach };
 });
 
 // ---- ./live.js ----
@@ -29839,6 +29917,9 @@ function pitchSVG(uid) {
  * the shoulders in the kit's colour with a hand at each side, and the head, whose face shows at the front.
  * The goalkeeper wears black with his team's trim and big white gloves held forward.
  */
+/** A diving keeper's gloves: this far in towards each other and this far ahead of him (in the drawing's units). */
+const GK_REACH_X = 1.15;
+const GK_REACH_Y = 1.25;
 function playerSVG(a, kit, trim) {
   const gk = a.key === 'gk';
   const SKIN = '#e9bd95';
@@ -30026,12 +30107,13 @@ function mountHighlight(box, o = {}) {
       }
       let sx = 1;
       let sy = 1;
+      let reach = 0;   // the keeper's gloves: 0 at his sides, 1 stretched out ahead of him
       const dive = a.key === 'gk' ? scene.steps.find((s) => s.who === 'gk' && s.dive && t >= s.t0) : null;
       if (dive) {
-        // at full stretch along the dive, and he stays down
+        // he reaches along the dive with both gloves and stays down. His body keeps its shape: it was drawn 1.6
+        // times as long at first, which read as the keeper growing (the user's "왜 이렇게 골키퍼가 길어져", 2026-12-21)
         const u = EASE.out(clamp((t - dive.t0) / Math.max(1, dive.t1 - dive.t0), 0, 1));
-        sx = 1 - 0.12 * u;
-        sy = 1 + 0.6 * u;
+        reach = u;
         if (Math.hypot(dive.x - dive.fx, dive.y - dive.fy) > 0.05) want = (Math.atan2(dive.x - dive.fx, -(dive.y - dive.fy)) * 180) / Math.PI;
       }
       const d = ((want - n.ang + 540) % 360) - 180;
@@ -30048,6 +30130,12 @@ function mountHighlight(box, o = {}) {
       if (a.key !== 'gk') {   // the arms swing against the legs
         set(n.h1, 'cy', (sw * 0.55).toFixed(2));
         set(n.h2, 'cy', (-sw * 0.55).toFixed(2));
+      } else {
+        // the keeper's gloves: beside his shoulders, and together in front of him in a dive
+        set(n.h1, 'cx', (-2.2 + GK_REACH_X * reach).toFixed(2));
+        set(n.h2, 'cx', (2.2 - GK_REACH_X * reach).toFixed(2));
+        set(n.h1, 'cy', (-1.15 - GK_REACH_Y * reach).toFixed(2));
+        set(n.h2, 'cy', (-1.15 - GK_REACH_Y * reach).toFixed(2));
       }
     }
     // the ball: it grows and leaves its shadow as it rises
@@ -30169,7 +30257,7 @@ function mountHighlight(box, o = {}) {
   return { play, skip, destroy, el };
 }
 
-return { SCENE_MS, PITCH, SCENE_TYPES, sceneAt, sceneDuration, buildScenes, kitColor, trimOf, playerSVG, mountHighlight };
+return { SCENE_MS, PITCH, SCENE_TYPES, sceneAt, sceneDuration, buildScenes, kitColor, trimOf, GK_REACH_X, GK_REACH_Y, playerSVG, mountHighlight };
 });
 
 // ---- ./bgm.js ----

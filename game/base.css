@@ -1632,6 +1632,10 @@ dialog.dlg.tut-dlg { width: min(620px, calc(100% - 24px)); }
   pointer-events: auto;
 }
 .coach-card.is-top { top: 72px; bottom: auto; }
+/* the card can be dragged (anywhere but its buttons) and stays where it is put: coach.js sets its left and top */
+.coach-card { cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
+.coach-card.is-drag { cursor: grabbing; box-shadow: 0 18px 48px rgba(0, 0, 0, .7), inset 0 0 0 2px var(--green); }
+.coach-card .btn { cursor: pointer; }
 /* in the hand-played match the card keeps to the lower right corner, small, so the pitch stays free (the lower
    left is the song tag's); on a narrow (touch) screen, where the pad is below, to the top */
 .coach-card.is-corner { left: auto; right: 12px; top: auto; bottom: 12px; margin: 0; width: min(330px, calc(100% - 24px)); padding: 10px 12px; gap: 4px; }

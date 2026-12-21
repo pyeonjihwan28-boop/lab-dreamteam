@@ -1163,6 +1163,24 @@ check('튜토리얼과 이름: a new player is asked for a name, then the hands-
   assert.ok(t.$('#coach') && t.$('#coach').dataset.step === 'play', 'the hands-on tutorial starts by itself');
   assert.equal(t.stored().settings.tutorial, true, 'seen');
   assert.equal(dl(t), null);
+  // the card can be dragged with the mouse (not by its buttons) and stays inside the window
+  {
+    const card = t.$('#coach-card');
+    const ev = (el, type, x, y) => { const e = new t.w.Event(type, { bubbles: true, cancelable: true }); Object.assign(e, { clientX: x, clientY: y, pointerId: 1, button: 0 }); el.dispatchEvent(e); };
+    ev(card, 'pointerdown', 300, 300); ev(card, 'pointerup', 300, 300);
+    assert.ok(!card.classList.contains('is-moved'), 'a plain click moves nothing');
+    ev(t.$('#coach-quit'), 'pointerdown', 300, 300); ev(card, 'pointermove', 500, 500); ev(card, 'pointerup', 500, 500);
+    assert.ok(!card.classList.contains('is-moved'), 'held by a button it does not move');
+    ev(card, 'pointerdown', 300, 300); ev(card, 'pointermove', 420, 380);
+    assert.ok(card.classList.contains('is-moved') && card.classList.contains('is-drag'), 'it follows the mouse');
+    assert.equal(card.style.left, '120px'); assert.equal(card.style.top, '80px');
+    ev(card, 'pointermove', 99999, -99999); ev(card, 'pointerup', 99999, -99999);
+    assert.equal(card.style.top, '6px', 'not above the window');
+    assert.ok(parseInt(card.style.left, 10) <= t.w.innerWidth - 6, 'not past the right edge');
+    assert.ok(!card.classList.contains('is-drag'), 'let go');
+    ev(card, 'pointermove', 10, 10);
+    assert.equal(card.style.top, '6px', 'after it is let go it stays');
+  }
   t.click('#coach-quit'); await sleep(40);
   assert.equal(t.$('#coach'), null, '끝내기 takes it away');
   // the explanation in ten scenes is in the 우편함's 공지 (and in 설정)

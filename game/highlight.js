@@ -920,6 +920,9 @@ function pitchSVG(uid) {
  * the shoulders in the kit's colour with a hand at each side, and the head, whose face shows at the front.
  * The goalkeeper wears black with his team's trim and big white gloves held forward.
  */
+/** A diving keeper's gloves: this far in towards each other and this far ahead of him (in the drawing's units). */
+export const GK_REACH_X = 1.15;
+export const GK_REACH_Y = 1.25;
 export function playerSVG(a, kit, trim) {
   const gk = a.key === 'gk';
   const SKIN = '#e9bd95';
@@ -1107,12 +1110,13 @@ export function mountHighlight(box, o = {}) {
       }
       let sx = 1;
       let sy = 1;
+      let reach = 0;   // the keeper's gloves: 0 at his sides, 1 stretched out ahead of him
       const dive = a.key === 'gk' ? scene.steps.find((s) => s.who === 'gk' && s.dive && t >= s.t0) : null;
       if (dive) {
-        // at full stretch along the dive, and he stays down
+        // he reaches along the dive with both gloves and stays down. His body keeps its shape: it was drawn 1.6
+        // times as long at first, which read as the keeper growing (the user's "왜 이렇게 골키퍼가 길어져", 2026-12-21)
         const u = EASE.out(clamp((t - dive.t0) / Math.max(1, dive.t1 - dive.t0), 0, 1));
-        sx = 1 - 0.12 * u;
-        sy = 1 + 0.6 * u;
+        reach = u;
         if (Math.hypot(dive.x - dive.fx, dive.y - dive.fy) > 0.05) want = (Math.atan2(dive.x - dive.fx, -(dive.y - dive.fy)) * 180) / Math.PI;
       }
       const d = ((want - n.ang + 540) % 360) - 180;
@@ -1129,6 +1133,12 @@ export function mountHighlight(box, o = {}) {
       if (a.key !== 'gk') {   // the arms swing against the legs
         set(n.h1, 'cy', (sw * 0.55).toFixed(2));
         set(n.h2, 'cy', (-sw * 0.55).toFixed(2));
+      } else {
+        // the keeper's gloves: beside his shoulders, and together in front of him in a dive
+        set(n.h1, 'cx', (-2.2 + GK_REACH_X * reach).toFixed(2));
+        set(n.h2, 'cx', (2.2 - GK_REACH_X * reach).toFixed(2));
+        set(n.h1, 'cy', (-1.15 - GK_REACH_Y * reach).toFixed(2));
+        set(n.h2, 'cy', (-1.15 - GK_REACH_Y * reach).toFixed(2));
       }
     }
     // the ball: it grows and leaves its shadow as it rises
