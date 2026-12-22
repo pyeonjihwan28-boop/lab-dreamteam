@@ -43,18 +43,29 @@ export function say(g, k, text, x, y, size, face, ink, space = 0, paint = true, 
   g.restore();
   return wide;
 }
-/** A run of boards along the far touchline from x0 to x1; words only where a letter is 13 pixels of the screen high. */
-function boardsFar(g, x0, x1, y, h, { k, dpr, from = 0, first = 0 }) {
-  const fs = h * 0.6, words = (fs * k) / dpr >= 12.6;
+/**
+ * The boards along the far touchline from x0 to x1: as many whole ones as go in, the rest of the room shared out among them.
+ * Words only where a letter is 13 pixels of the screen high; else the marks alone.
+ */
+function boardsFar(g, x0, x1, y, h, { k, dpr }) {
+  const fs = h * 0.6, words = (fs * k) / dpr >= 12.6, list = [];
+  let long = 0;
+  for (let i = 0; ; i++) {
+    const [who, name] = BOARDS[i % 6], cup = who === 'cup', mark = cup || who === 'dt', pad = mark ? h * 1.75 : h * 1.62, text = [name, y - h * 0.47, cup ? fs * 1.2 : fs, cup ? LETTERS : HANGUL, INK, cup ? 0.02 : -0.05];
+    const wide = pad + (words ? say(g, k, text[0], x0, ...text.slice(1), false) + h * 0.5 : h * 1.9);
+    if (long + wide > x1 - x0 || wide <= 0) break;
+    list.push({ who, mark, pad, text, wide }); long += wide;
+  }
+  const more = (x1 - x0 - long) / (list.length || 1);
   inside(g, x0, y - h, x1 - x0, h, () => {
     box(g, x0, y - h, x1 - x0, h, INK);
-    for (let x = x0 - from, i = first; x < x1; i++) {
-      const [who, name] = BOARDS[i % 6], cup = who === 'cup', mark = cup || who === 'dt', pad = mark ? h * 1.75 : h * 1.62, text = [k, name, x + pad, y - h * 0.47, cup ? fs * 1.2 : fs, cup ? LETTERS : HANGUL, INK, cup ? 0.02 : -0.05];
-      const wide = pad + (words ? say(g, ...text, false) + h * 0.55 : h * 1.9);
-      box(g, x, y - h, wide - 0.22, h, boardInk(who));
-      if (mark) slashes(g, x + h * 0.42, y - h * 0.78, h * 0.56, INK); else inside(g, x, y - h, h * 1.4, h, () => PATTERN[who](g, x, y - h, h * 1.4, h));
-      if (words) say(g, ...text);
-      x += wide;
+    let x = x0;
+    for (const b of list) {
+      const w = b.wide + more, at = x + (words ? more / 2 : 0);
+      box(g, x, y - h, w - 0.22, h, boardInk(b.who));
+      if (b.mark) slashes(g, at + h * 0.42, y - h * 0.78, h * 0.56, INK); else inside(g, x, y - h, h * 1.4 + (at - x) * 0.6, h, () => PATTERN[b.who](g, x, y - h, h * 1.4 + (at - x) * 0.6, h));
+      if (words) say(g, k, b.text[0], at + b.pad, ...b.text.slice(1));
+      x += w;
     }
     box(g, x0, y - h, x1 - x0, 0.16, mix(PAPER, INK, 0.25));
   });
@@ -86,11 +97,13 @@ export function boards(g, o) {
     box(g, l, to - high, w, high, COAL); box(g, l, to - high, w, 0.16, edge);
     boardsSide(g, x, to, near, out, out > 0 ? ['cup', 'PP', 'KL', 'dt', 'KH', 'SY'] : ['cup', 'KH', 'SY', 'dt', 'PP', 'KL']);
   }
-  boardsFar(g, -side, W + side, far, high, { ...o, from: 6 });
+  boardsFar(g, -side, W + side, far, high, o);
   // the near side shows its back: struts, and the light on its upper edge
   box(g, -side - 1.4, near - high, W + 2 * side + 2.8, high, COAL);
   for (let x = 0; x < W; x += 5.25) box(g, x, near - high, 0.28, high, COAL2);
-  box(g, -side - 1.4, near - high, W + 2 * side + 2.8, 0.16, mix(PAPER, INK, 0.35));
+  // ... on which each board's ink still shows
+  const l = -side - 1.4, n = 18, w = (W + 2 * side + 2.8) / n;
+  for (let i = 0; i < n; i++) box(g, l + i * w, near - high, w - 0.2, 0.42, mix(boardInk(BOARDS[(i + 2) % 6][0]), INK, 0.12));
 }
 
 // ---- people ---------------------------------------------------------------------------------------------------------------
@@ -117,9 +130,9 @@ export function person(g, x, y, u, p, b, c, q) {
   if (p === 'clap') { g.fillStyle = c.hand; for (const s of [-1, 1]) { g.beginPath(); g.arc(cx + s * u * (b ? 0.05 : 0.2), cy + u * (b ? 0.1 : 0.14), u * 0.09, 0, 6.2832); g.fill(); } }
 }
 /** Who sits where in a block of w x h m: rows of people a step apart, every other row half a place aside, the front row last. */
-function seats(kind, w, rows, step, wide) {
-  const l = [];
-  if (kind === 'side') { for (let j = 0; j * wide < w; j++) for (let i = rows - 1; i >= 0; i--) l.push({ x: (i + 0.5) * step, y: (j + 0.7 + (i % 2) * 0.5) * wide, row: i }); } else for (let j = rows - 1; j >= 0; j--) for (let i = 0; (i + 1) * wide <= w + 0.01; i++) l.push({ x: (i + 0.5 + (j % 2 ? 0.22 : -0.22)) * wide, y: -j * step, row: j });
+function seats(kind, w, rows, step, wide, legs) {
+  const l = [], each = legs ? 2 * wide : wide;
+  if (kind === 'side') { for (let j = 0; (j + 1.2) * each <= w; j++) for (let i = rows - 1; i >= 0; i--) l.push({ x: (i + 0.5) * step, y: (j + 0.7 + (i % 2) * 0.5) * each, row: i }); } else for (let j = rows - 1; j >= 0; j--) for (let i = 0; (i + 1) * wide <= w + 0.01; i++) l.push({ x: (i + 0.5 + (j % 2 ? 0.22 : -0.22)) * wide, y: -j * step, row: j });
   return l;
 }
 /** The shelter of a bench, its floor hidden by the boards: how = 'dugout' (glass and a roof) or 'tent' (a school's white cloth). x..x + 12.4, y = the boards' upper edge. */
@@ -172,7 +185,7 @@ export class Crowd {
     const k = this.k, r = seeded(100 + look), [h, a] = FANS[look], b = pose.endsWith('2'), kind = pose.replace(/2$|[HA]2?$/, ''), whose = pose.startsWith('joyH') ? 0 : pose.startsWith('joyA') ? 1 : -1;
     g.save(); g.setTransform(k, 0, 0, k, px, py); g.beginPath(); g.rect(0, 0, s.tw, s.th); g.clip();
     if (s.kind === 'bench') { this.bench(g, s, look ? 1 : 0, kind, whose, b); g.restore(); return; }
-    for (const q of seats(s.kind, s.w, s.rows, s.step, s.wide)) {
+    for (const q of seats(s.kind, s.w, s.rows, s.step, s.wide, s.legs)) {
       const seat = r(), lab = r(), of = r(), pick = r(), own = r(), jx = (r() - 0.5) * 0.24, jy = (r() - 0.5) * 0.14;
       if (seat > (s.fill ?? this.v.crowd * 0.62 + 0.4)) continue;
       const fan = lab < 0.34 + this.v.crowd * 0.3 ? (of < h ? 0 : of < h + a ? 1 : -1) : -1;

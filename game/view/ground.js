@@ -171,6 +171,12 @@ function scrapes(g, r, n, ink, k, alpha = 0.5) {
   for (let i = 0; i < n; i++) { const x = 6 + r() * (FIELD.w - 12), y = 4 + r() * (FIELD.h - 8), a = r() * 6.2832, l = 0.4 + r() * 1.1; for (let j = 0; j < 3; j++) { const o = (j - 1) * 0.16, b = r() * 0.4; g.moveTo(x - Math.sin(a) * o + Math.cos(a) * b, y + Math.cos(a) * o + Math.sin(a) * b); g.lineTo(x - Math.sin(a) * o + Math.cos(a) * (b + l), y + Math.cos(a) * o + Math.sin(a) * (b + l)); } }
   g.stroke(); g.globalAlpha = 1;
 }
+/** Black bows that rubber soles leave on a hard floor. */
+function skids(g, r, n, ink, k, alpha) {
+  g.strokeStyle = ink; g.lineCap = 'round';
+  for (let i = 0; i < n; i++) { const x = 5 + r() * (FIELD.w - 10), y = 3 + r() * (FIELD.h - 6), a = r() * 6.2832, l = 1 + r() * 2.6, b = (r() - 0.5) * 1.6, c = Math.cos(a), d = Math.sin(a) * 0.8; g.globalAlpha = alpha * (0.4 + r() * 0.6); g.lineWidth = Math.max(1 / k, 0.1 + r() * 0.12); g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + (c * l) / 2 - d * b, y + (d * l) / 2 + c * b, x + c * l, y + d * l); g.stroke(); }
+  g.globalAlpha = 1;
+}
 /** The markings; `line` = how wide, m. */
 export function drawLines(g, ink, line) {
   g.strokeStyle = g.fillStyle = ink; g.lineWidth = line; g.lineCap = 'square'; g.lineJoin = 'miter';
@@ -263,7 +269,7 @@ const KINDS = {
       () => lay(g, t.a),
       () => { t.b = grains(make, 397, 353, 26, { a: 0, rare: 0.004, rareA: 0.4, size: Math.max(1, Math.round(k * 0.11)), dark: 0.86 }); },
       () => lay(g, t.b, 9, 71),
-      () => { worn(g, r, spotsOf(0.8), [[mix(v.shade, '#0b1a12', 0.35), 0.9, 0.085], [mix(v.a, '#9fc0a0', 0.26), 1.2, 0.1]], k); g.globalAlpha = 0.5; worn(g, r, [[FIELD.w * 0.3, 1.2, 34, 1.4, 0.5], [FIELD.w * 0.72, FIELD.h - 1.2, 30, 1.4, 0.5]], [['#0b1a12', 1.2, 0.12]], k); g.globalAlpha = 1; },
+      () => { worn(g, r, spotsOf(0.8), [[mix(v.shade, '#0b1a12', 0.35), 0.9, 0.085], [mix(v.a, '#9fc0a0', 0.26), 1.2, 0.1]], k); g.globalAlpha = 0.4; worn(g, r, [[FIELD.w * 0.3, 1.2, 34, 1.4, 0.24], [FIELD.w * 0.72, FIELD.h - 1.2, 30, 1.4, 0.24]], [['#0b1a12', 1.2, 0.1]], k); g.globalAlpha = 1; },
       () => drawLines(g, v.line, line),
       () => eaten(g, r, [v.b], 0.8, line, k, 0.08, 0.48),
     ];
@@ -286,7 +292,7 @@ const KINDS = {
         for (const [ink, d, w, a] of [[v.shade, 0, 0.24, 0.9], ['#3c8f66', 0.17, 0.09, 0.55]]) { g.globalAlpha = a; g.fillStyle = ink; for (let i = -1; i < 14; i++) g.fillRect(i * px + d, TOP, w, WORLD.h); for (let j = -1; j < 10; j++) g.fillRect(LEFT, j * py + d, WORLD.w, w); }
         g.globalAlpha = 1;
       },
-      () => { scrapes(g, r, 150, v.shade, k, 0.4); worn(g, r, spotsOf(0.55), [[v.shade, 1, 0.16], [mix(v.a, '#8fb8a0', 0.3), 0.8, 0.14]], k, 9, true); },
+      () => { skids(g, r, 90, v.shade, k, 0.6); worn(g, r, spotsOf(0.5), [[v.shade, 1, 0.16], [mix(v.a, '#8fb8a0', 0.3), 0.8, 0.14]], k, 9, true); },
       () => drawLines(g, v.line, line),
       () => eaten(g, r, [v.a], 1, line, k, 0.13, 0.36),
     ];
@@ -304,7 +310,7 @@ const KINDS = {
         const s = 1.05; g.fillStyle = INK; g.globalAlpha = 0.3; for (let x = 0; x < W; x += s) g.fillRect(x, 0, 0.07, FIELD.h); for (let y = 0; y < FIELD.h; y += s) g.fillRect(0, y, W, 0.07);
         g.fillStyle = PAPER; g.globalAlpha = 0.022; for (let i = 0; i < 900; i++) g.fillRect(Math.floor(r() * 150) * s + 0.07, Math.floor(r() * 97) * s + 0.07, s - 0.07, s - 0.07); g.globalAlpha = 1;
       },
-      () => { scrapes(g, r, 210, INK, k, 0.5); worn(g, r, spotsOf(0.5), [[INK, 0.9, 0.12], [mix(v.a, PAPER, 0.16), 0.8, 0.12]], k, 9, true); },
+      () => { skids(g, r, 130, INK, k, 0.42); worn(g, r, spotsOf(0.4), [[INK, 0.7, 0.12], [mix(v.a, PAPER, 0.16), 0.8, 0.12]], k, 9, true); },
       () => beams(g, [[-30, 9, 0.05], [-16, 3, 0.05], [38, 12, 0.05], [58, 3.4, 0.045], [104, 8, 0.05], [119, 2.6, 0.045]], '#bfe6ff'),
       () => drawLines(g, v.line, line),
       () => eaten(g, r, [v.a], 0.7, line, k, 0.1, 0.42),
@@ -322,7 +328,7 @@ const KINDS = {
       () => { const p = t.a && g.createPattern(t.a, 'repeat'); if (p) { g.save(); g.setTransform(0, 1, 1, 0, 0, 0); g.fillStyle = p; g.fillRect(0, 0, g.canvas.height, g.canvas.width); g.restore(); } },
       () => { t.p = patches(make, v.seed, 0.1, 20); if (t.p) { g.imageSmoothingEnabled = true; g.drawImage(t.p, LEFT, TOP, WORLD.w, WORLD.h); } },
       () => { g.fillStyle = v.line; g.globalAlpha = 0.09; g.beginPath(); g.arc(FIELD.w / 2, MY, 9.15 * LINE_K, 0, 6.2832); g.fill(); g.globalAlpha = 0.5; g.strokeStyle = v.line; g.lineWidth = Math.max(1 / k, 0.12); for (const q of [12.4, 7.2]) { g.beginPath(); g.arc(FIELD.w / 2, MY, q, 0, 6.2832); g.stroke(); } g.beginPath(); for (let i = 0; i < 24; i++) { const a = (i * Math.PI) / 12; g.moveTo(FIELD.w / 2 + Math.cos(a) * 7.2, MY + Math.sin(a) * 7.2); g.lineTo(FIELD.w / 2 + Math.cos(a) * 12.4, MY + Math.sin(a) * 12.4); } g.stroke(); g.globalAlpha = 1; },
-      () => { scrapes(g, r, 60, v.shade, k, 0.5); },
+      () => { skids(g, r, 70, INK, k, 0.3); },
       () => drawLines(g, v.line, line),
     ];
   },
