@@ -9,14 +9,15 @@
 | Part | Now | Waits for |
 |---|---|---|
 | 60 steps a second, wind-up of kicks, film on both screens | works | |
-| `ball.z`, `vz`, `spin` | in every shape, travel; `z` only draws today's arc, no rule reads it, spin is 0 | physics |
-| 스루 패스 `g`, 로브 `l` | understood and on keys, buttons and pad; play the ordinary pass | physics |
+| The ball: height, spin, bounce, round posts and bar, net, boards; swept, so nothing is passed through (5) | works | |
+| Shots by power, corner and bend, chip, volley, header; passes to feet, into space, high, crosses (5) | works | brain: the computer shoots plain and into the corner, plays short |
+| The keeper: place, reading, dive, hands, coming for the ball, throw and punt (5) | works | brain: whom he gives it to |
 | Hands: keyboard, touch, gamepad, one scheme (8) | works | UI: the touch controls, the words, the plate of `host.plate()` |
 | Bodies: start, brake, turn, 전력 질주 `s` `r`, `sta`, shoulders, lunge | works (5) | brain: `sprint` in `targetOf`, `s` in `botInput` (stand-ins in `live-move.js` until then) |
 | 선수 바꾸기 `w` | works | |
 | Plans, moods, levels | chosen, stored, sent, shown in the frame; change nothing in play | brain |
-| Acts nobody begins yet | `long` (only by `l`), `volley header slide block fall getup punch punt` | physics, movement, brain |
-| Events nobody says yet | `lob volley header punt bar slide` | physics, movement |
+| Acts nobody begins yet | `slide fall` | movement, brain |
+| Events nobody says yet | `slide` | movement |
 | Picture | today's SVG behind the interface of 11 | figures |
 | Scenery on a canvas (12) | plain ground and goals, used by nobody yet | stadium, then figures |
 | Stories (13) | none: the match is drawn as it is; 건너뛰기 works | show |
@@ -52,13 +53,15 @@ Work alone in your files. What you need elsewhere goes into your report as a req
 - Guest: a picture at every step. `GuestFilm` draws the others `GUEST_BEHIND` 20 to 80 ms behind the newest picture (one step, and as much as one picture in twenty is late on this line) and carries them on for 0.1 s when one is missing. **The man he steers, and the ball at his foot, are drawn where his hand has them now:** `replay` runs him on from the newest picture with every press the picture does not have yet, by the engine's own functions (`led`, `drive`, `breathe`, `look` in `live-move.js`): change how a hand moves a man there, and both screens have it. His leg goes back at the press; the act of a kick waits short of its contact until the line says that the ball has left. What was guessed wrong is eased out, never jumped.
 - After a hitch or in a hidden tab at most `CATCH_UP_S` = 0.25 s is made up for; for the rest the match stood still.
 - Goals: from a key to the first visible movement under 45 ms, to the visible answer of a kick under 70 ms. Measured now (headless Chrome, 60 pictures a second, median of 30 presses): movement 35 ms (one in ten over 46), leg of a pass 14. The guest's own man answers two pictures after the press on any line; from a new direction to 0.1 m of it 67 ms on a line of 20 ms each way (200 before), the others 33 ms late (95 before).
-- A step costs 5 µs with two computer sides (Node, this PC). Stay under 40.
+- A step costs 15 µs with two computer sides (Node, this PC). Stay under 40.
 
-**The order of a tick** (`step`): acts grow older → what is pressed is read, a new plan holds at once → `control` (who is steered, `next`) → `receive` → `presses` → `strikes` (kicks whose moment has come) → `movePlayers` → `moveBall` with `keeperHands` → danger, last seconds → statistics → clock.
+**The order of a tick** (`step`): acts grow older → what is pressed is read, a new plan holds at once → `control` (who is steered, `next`) → `receive` → `presses` → `bend` (the stick still bends a shot) → `strikes` (kicks whose moment has come) → `guard` (what the keepers begin) → `movePlayers` → `moveBall` with `PLAYED` (a keeper's hands, a man's head) → danger, last seconds → statistics → clock.
 
 ## 4. The pitch, and heights in the picture
 
 `FIELD` = { w 157.5, h 102, gy0 42, gy1 60 (the goal's posts), bar 2.44, net 2.8, boxX 24.75, boxY0 20.775, boxY1 81.225 }. Lengths and widths are 1.5 times a real pitch; **heights, balls, bodies and gravity are as in life**.
+
+The ball has the radius `BALL_R` 0.11. The goal's frame is round and as thick as it is drawn: `FRAME_R` 0.34, right outside the mouth, so the posts' middles are at `gy0 - 0.34` and `gy1 + 0.34`, the bar's 0.34 over `bar`. The boards stand `BOARD_IN` 0.3 inside the lines and are `BOARD_H` 1 high; above them hangs a slack net, nothing leaves the pitch. The cords of the goals hang 2.05 behind the line and give way 0.7.
 
 The picture is a plan: `(x, y)` is where the feet are. A height goes up the picture by one rule, for the ball, the goals and everything that flies:
 
@@ -76,14 +79,27 @@ st.players[i] = { side: 0, slot: 2, pos: 'MF', ovr: 70, bfx, bfy,      // his pl
   dx: 0.999, dy: -0.036,                                               // where he LOOKS (unit): free of vx, vy; he may side-step and run backwards
   run: 0, sta: 1,                                                      // sprinting now; stamina 0..1 (every man has one)
   act: { kind: 'pass', t: 4, len: 20, hit: 4, dir: 0, v: 0, job: null, hold: 0 },   // or null; times in ticks here
-  stun: 0, cd: 0, drb: 0, drbCd: 0, qs: 0, ps: ['long'],               // off his feet, waits (ticks), 플레이스타일
+  stun: 0, cd: 0, drb: 0, drbCd: 0, qs: 0, come: 0, ps: ['long'],      // off his feet, waits (ticks), 플레이스타일
   gear: 0, spent: 0, plant: 0, rest: 0, lunge: 0, clash: 0 }           // live-move.js: how far into a sprint 0..1, out of breath, braking for a turn, at his place, lunging, just bumped
-st.ball = { x: 88.2, y: 40.1, z: 1.3, vx: 17, vy: -4, vz: 2.1, spin: { side: 0, back: 0.4 }, owner: -1, to: 3, last: 0, kick: 0, shot: -1, ... }
+st.ball = { x: 88.2, y: 40.1, z: 1.3, vx: 17, vy: -4, vz: 2.1, spin: { side: 0, back: 0.4 }, owner: -1, to: 3, last: 0, kick: 0, born: 460, eye: 0.1, shot: -1, ... }
 ```
 
 - `z` = height of the ball's **underside**. `spin.side` -1..1: + bends to the kicker's right (to larger `y` when it flies to larger `x`); `spin.back` + carries and checks on the bounce, - dips. 1 = the most a kick can give.
-- `owner` who controls it · `to` whom a kick is meant for · `last` who touched it last · `kick` who played it on purpose last (the scorer) · `shot`, `shotT` whose shot is on its way and how long it counts as one · `no`, `noT` a man who may not take it for a while · `safe` nobody may take it off its owner · `thru`, `thruT` the men it passes (bits: the owner's 2.6 m rule) · `rcv` the way to the pass goes by itself · `into` played into space · `dead`, `deadBy` a dead ball for 데드 볼. `air airN chip kr` are today's flight without height: physics may take them away.
-- Whoever gives the ball away or to somebody sets all of these (`release`, `take` show how).
+- `owner` who controls it · `to` whom a kick is meant for · `last` who touched it last · `kick` who played it on purpose last (the scorer) · `born` the tick its way last changed (a foot, a hand, a body, the frame): eyes need a moment from there · `eye` -.5 .. .5, how much later a keeper reads this one · `shot`, `shotT` whose shot is on its way and how long it counts as one · `no`, `noT` a man who may not take it for a while · `safe` nobody may take it off its owner · `held` in a keeper's hands, for so many ticks more · `thru`, `thruT` the men it passes (bits: the owner's 2.6 m rule) · `spot` `{ x, y }` where a ball into space is meant to be met · `rcv` the way to the pass goes by itself · `dead`, `deadBy` a dead ball for 데드 볼. (Of a man: `come` a keeper is still on his way out to a ball.)
+- Whoever gives the ball away or to somebody does it with `release` or `takeBall`; nothing else sets these.
+
+**The ball** (`live-ball.js`; the only place where it moves)
+- Gravity 9.81, air drag with the square of the speed (0.47 up to 10 m/s, 0.22 from 16), side and back spin bend and carry it, the grass takes 1 m/s² off a rolling ball and lets it bounce to about .7 m from 2 m. `wayOf(st)` is its way from now on, for anybody: `const j = way.at(k)`, `way.x[j] y z vx vy vz` in `k` ticks (at most 2.5 s; worked out once, cheap to ask again). `meeting(st, i)` where man `i` first gets to it, `comesIn(st, i)` in how many ticks it is at his foot, `crossing scores landing rollFor` try out a kick.
+- It is drawn to a foot at 7.8 m/s, never put there, and runs 0.95 m in front of him; round other men, not through them. In a keeper's hands it is at `z` 1.05.
+- A body in its way stops it. Whom a ball is not meant for needs 0.2 s to see it; then his leg goes out to a shot (0.6 m at most), and to a pass he steps at 4.5 m/s, up to the yellow circle.
+
+**Kicks** (`live-kick.js`)
+- A pass arrives at 8 to 10.5 m/s, along the grass up to 34 m, through the air up to 60. With the stick forward at a man ahead of me who has space it goes 4 to 7 m in front of him (4 to 10 when he runs); `through` 3 to 14; `lob` is lifted over people; a ball in the air from the wing into the box comes at the height of a head.
+- A shot has 0.66 of a man's strength at a tap, 1.04 at a full gauge (an 85: 22 and 35 m/s; 1.2 m/s for ten points of OVR), and is as high as it is hard. From inside `AIM_RANGE` 30 it is on target always: `poor` (an opponent within 2 m, turned away, at a run, first time, out of the air, all his might) costs part of the corner, precision and up to a quarter of the speed. The stick held right across the way to the goal bends it, for everybody, and still does for 0.33 s after the kick (`bend`); 감아차기 bends it round the keeper by itself. A tap (gauge under 25) at a keeper who has come out goes over him, 칩 슛 at any strength.
+
+**The keeper** (`live-keeper.js`)
+- On the line that halves the angle between ball and posts, 3 to 9.5 m off his line, further the nearer the ball. He sees a kick after 0.21 to 0.13 s (OVR 60 to 124), a chip 0.2 s later, and a third of its bend. He dives at 10.4 to 14.2 m/s, reaches 2.1 to 2.6 m; how sure his hands are goes by how hard the ball comes and how far out he meets it: held, pushed wide, or only touched. No dice but where he throws his hands.
+- He comes for a loose ball he gets to first, throws himself at one at an opponent's foot (`smother`, said as `steal`), and has it `held` for 4 s at most: `pass` = a throw to a man (up to 36 m), `lob` or a shot = a punt.
 
 **The body** (`live-move.js drive`, `breathe`, `shoulders`; the only place where a man's speed changes by himself)
 - From a stand nine tenths of his speed after 0.26 s, the push-off never over 66 m/s², braking and turning never over 42; at full speed a corner is 1.2 m wide, right round takes 0.42 s, a stick let go 0.25 s and 1 m. A man the game leads is softer (36, and 18 below 2.2 m/s): he needs longer than 0.2 s to go the other way.
@@ -100,7 +116,7 @@ Helpers of `live-base.js`: `event`, `startAct`, `busy(p)` (can do nothing now), 
 - `targetOf(st, i, help)` (brain) → `{ x, y, run: 0.8 }` (`run` = share of his top speed), if it likes with `sprint: true` and `face: 1.57` (where he looks on his way). `live-move.js` moves him; it alone knows acceleration, turning and stamina.
 - `botInput(st, side)` (brain) → any fields of the input message (8). The computer plays through the same door as a hand. It looks up 30 times a second (`LOOK_S`), at once when the ball changes hands, the two sides in turns: how fast it reacts is a number of its own, never the step's.
 - `aimOf(st, i, mx, my)` (physics) → whom a pass finds with that stick, or -1 (into space). No dice in it: `st.next` marks this man before the press, and the pass goes to him.
-- `keeperPlace`, `keeperHands` (physics): where the keeper wants to be, and what he does with a ball in his reach.
+- `keeperPlace`, `guard`, `PLAYED` = { reach, save, smother, heads, head } (physics): where the keeper wants to be, when he dives, what hands and heads do with a ball in reach.
 - `startAct(st, i, 'dive', { dir, v, hold: true })`: the act has his body. Until it is over he goes on the way he went, slower and slower, whoever steers him. Set `p.vx`, `p.vy` when you begin it.
 
 ## 6. Contact and acts
@@ -113,7 +129,7 @@ An act = `{ kind, t (since it began), len, hit (contact, -1: none), dir (where i
 |---|---|---|---|
 | `charge` | .9 / - | | the leg goes back and stays there while the key is held |
 | `pass` | .33 / .067 | | a pass along the ground |
-| `long` | .45 / .083 | | a long or high pass (today only 로브) |
+| `long` | .45 / .083 | | 로브 |
 | `shot` `finesse` | .45 / .083 | | a shot, a curled one |
 | `volley` `header` | .45 / .1, .5 / .12 | height | a shot or a pass out of the air: the event says which |
 | `trap` | .25 / 0 | height | first touch: foot under .5 m, thigh to 1.1, chest above |
@@ -123,12 +139,12 @@ An act = `{ kind, t (since it began), len, hit (contact, -1: none), dir (where i
 | `block` | .35 / 0 | height | the ball hits a body that stands in its way |
 | `stumble` | .55 / - | | off balance (`stun`) |
 | `fall` `getup` | .4, .45 / - | | on the ground, up again, both `hold` |
-| `dive` | .8 / .25 | height | keeper, `dir` to the side he goes, `hold` |
+| `dive` | .8 / .25 | height | keeper, `dir` the way he goes, `hold`; his `hit` is when he expects the ball (.03 to .6), `len` .5 more, and becomes the tick in which his hands meet it |
 | `catch` `parry` `punch` | .4 / 0, .4 / 0, .45 / .1 | height | keeper, standing or jumping |
 | `throw` `punt` | .5 / .2, .55 / .2 | | keeper gives the ball on |
 | `cheer` `sad` | 2.4 / - | 0 the scorer, 1.. the others | after a goal |
 
-An act that ends early is simply replaced. What stands at its contact at once (today's keeper) begins with `t: ACTS.dive.hit`.
+An act that ends early is simply replaced. What stands at its contact at once begins with `t: ACTS[kind].hit` (a header, a punch, a keeper who spreads himself).
 
 ## 7. Events
 

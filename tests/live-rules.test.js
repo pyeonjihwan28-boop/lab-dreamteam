@@ -56,7 +56,7 @@ test('a kick that has begun is played: no foot and no tackle takes the ball off 
     if (st.ball.owner !== 0) continue;   // (lost before he could press)
     st.ctl[1] = N;
     for (let i = 0; i < T(0.2) && st.ball.owner === 0; i++) step(st, [{ mx: 0, my: 1, b: 1, p: 50 }, { mx: -1, my: 0, a: i }]);   // (he presses from the next tick on)
-    if (!st.ev.list.some((e) => e.name === 'shot')) lost += 1;
+    if (!st.ev.list.some((e) => SHOTS.includes(e.name))) lost += 1;
     const o = setup(seed, { near: [1.4, 0.2] }).st;
     o.ctl[1] = N;
     for (let i = 0; i < T(0.2) && o.ball.owner === 0; i++) step(o, [{ mx: 0, my: 1 }, { mx: -1, my: 0, a: i }]);
@@ -151,7 +151,7 @@ test('what the bodies do: a touch, a dribble, a tackle won and lost, a save besi
         const a = e.actor >= 0 ? st.players[e.actor].act : null;
         if (e.name === 'catch' || e.name === 'parry') { const p = st.players[e.actor], far = Math.hypot(e.x - p.x, e.y - p.y) > 1.25; ok.push(a.t === a.hit); if (far) dives.push(a.kind); }
         if (e.name === 'steal') assert.equal(st.players[e.other].side, 1 - st.players[e.actor].side);
-        if (e.name === 'touch' && e.extra !== 2 && a) assert.ok(['trap', 'catch', 'pass', 'shot', 'tackle'].includes(a.kind), a.kind);
+        if (e.name === 'touch' && e.extra !== 2 && a) assert.ok(['trap', 'catch', 'dive', 'pass', 'shot', 'finesse', 'volley', 'header', 'tackle'].includes(a.kind), a.kind);
         if (e.name === 'goal') { assert.equal(a.kind, 'cheer'); assert.equal(a.v, 0); assert.ok(st.players.every((p) => p.act.kind === (p.side === e.extra ? 'cheer' : 'sad'))); }
       }
     }
@@ -340,7 +340,7 @@ test('the counting after the match: it adds up with the score and the events, tr
     const best = bestPlayer(s);
     assert.ok(best >= 0 && best < 14 && Number.isInteger(best));
   }
-  assert.ok(assists > 5 && all > 50 && saves > 0, `${assists} assists, ${all} goals, ${saves} saves`);   // (a computer mostly plays the ball on to itself)
+  assert.ok(assists > 0 && all > 10 && saves > 15, `${assists} assists, ${all} goals, ${saves} saves`);   // (a computer mostly plays the ball on to itself)
   // the best man: the one with the goals; of two alike the winner's
   const men = Array.from({ length: 14 }, () => Object.fromEntries(COUNTS.map((w) => [w, 0])));
   men[9].goals = 2; men[9].on = 2; men[1].goals = 1; men[1].on = 1; men[1].done = 6; men[1].passes = 7;

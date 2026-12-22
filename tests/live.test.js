@@ -1,7 +1,7 @@
 // live.test.js - the hand-played 온라인 대전: the simulation (live-sim.js) and the two browsers' talk (live-net.js).
 // Run: node tests/live.test.js
 import assert from 'node:assert/strict';
-import { POST_R, POST_BOUNCE, postAt, createMatch as createMatchKo, step, snapOf, readSnap, mixFrames, PASSES, SHOTS, PHASES, liveTeam, liveResult, minuteOf, cleanLabel, FIELD, MATCH_TICKS, TICK_HZ, N, AIM_RANGE, PIERCE_R, DRIBBLE_S, DRIBBLE_CD, SHOT_POWER, PS, OVR_FX, ET_SECONDS, PK_PICK_S, PK_LEAD_S, PK_SHOW_S, PK_KICKS, PK_MAX, pensWinner, ROLE_KEEP, keepRole, FIRST_TIME_S, RECEIVE_S } from '../game/live-sim.js';
+import { FRAME_R, createMatch as createMatchKo, step, snapOf, readSnap, mixFrames, PASSES, SHOTS, PHASES, liveTeam, liveResult, minuteOf, cleanLabel, FIELD, MATCH_TICKS, TICK_HZ, N, AIM_RANGE, PIERCE_R, DRIBBLE_S, DRIBBLE_CD, SHOT_POWER, PS, OVR_FX, ET_SECONDS, PK_PICK_S, PK_LEAD_S, PK_SHOW_S, PK_KICKS, PK_MAX, pensWinner, ROLE_KEEP, keepRole, FIRST_TIME_S, RECEIVE_S } from '../game/live-sim.js';
 import { PLAYSTYLES, STYLE_IDS, BY_PERSON, STYLES_MAX, stylesOf, cleanStyles, styleInfo, stylesOfCard, styleLogoSVG, styleLogosHTML } from '../game/playstyle.js';
 import { cardHTML } from '../game/components.js';
 import { buildDB } from '../game/data.js';
@@ -150,7 +150,7 @@ await test('the stick moves only my player; a pass goes to a team-mate; a shot l
   press(st, [{ mx: 1, my: 0, a: 1, b: 1 }, {}]);
   assert.equal(lastEv(st), 'shot');
   assert.ok(st.ball.vx > 20, 'towards the goal on the right');
-  assert.ok(Math.hypot(st.ball.vx, st.ball.vy) >= 30, 'a hard shot');
+  assert.ok(Math.hypot(st.ball.vx, st.ball.vy) >= 26, 'a hard shot');
   assert.ok(others.length === N - 1);
 });
 
@@ -170,9 +170,9 @@ await test('스루 패스: the stick forward at a team-mate ahead with space in 
   assert.equal(lastEv(st), 'through');
   assert.equal(st.ball.to, fw);
   assert.equal(st.ctl[0], fw, 'I steer the runner now');
-  // the ball is aimed in front of the forward, not at his feet: at a place 10.75 m ahead of him, a little to the middle
-  const t = (65.75 - st.ball.x) / st.ball.vx, at = st.ball.y + st.ball.vy * t;
-  assert.ok(t > 0 && Math.abs(at - 32.5) < 2, `towards the space ahead of him (${at.toFixed(2)})`);
+  // the ball is aimed in front of the forward, not at his feet: he stands, so it is some 7 m, a little to the middle
+  const t = (61.9 - st.ball.x) / st.ball.vx, at = st.ball.y + st.ball.vy * t;
+  assert.ok(t > 0 && Math.abs(at - 31.4) < 2, `towards the space ahead of him (${at.toFixed(2)})`);
   run(st, TICK_HZ * 2, [{ mx: 0, my: 0, a: 1, b: 0 }, {}]);
   assert.equal(st.ball.owner, fw, 'he ran onto it');
   assert.ok(st.players[fw].x > 55.5, `further up the pitch than he stood (${st.players[fw].x.toFixed(1)})`);
@@ -205,15 +205,13 @@ await test('a ball over the goal line between the posts is a goal; the other sid
   assert.deepEqual(st.score, [1, 0]);
   assert.ok(st.ball.x > 0 && st.ball.vx > 0, 'bounced');
   assert.equal(lastEv(st), 'miss', 'a shot past the goal is a miss');
-  // 골대 (2026-12-22): just outside a post it is the post, and it comes back livelier and away from the goal mouth
-  assert.equal(postAt(FIELD.gy0 - POST_R / 2), -1); assert.equal(postAt(FIELD.gy1 + POST_R / 2), 1);
-  assert.equal(postAt(FIELD.gy0 + 1), 0, 'inside the goal is a goal, not the post'); assert.equal(postAt(FIELD.gy0 - POST_R - 0.1), 0); assert.equal(postAt(NaN), 0);
+  // 골대 (2026-12-22, round since 2026-12-23: tests/live-ball.test.js): full on the post it comes straight back
   for (const p of st.players) { p.x = 50; p.y = 60; }
-  Object.assign(st.ball, { x: 1, y: FIELD.gy0 - POST_R / 2, vx: -20, vy: 0, owner: -1, to: -1, last: N, kick: N, shot: N, shotT: 60, no: -1 });
+  Object.assign(st.ball, { x: 1, y: FIELD.gy0 - FRAME_R, vx: -20, vy: 0, owner: -1, to: -1, last: N, kick: N, shot: N, shotT: 60, no: -1 });
   run(st, S30(6));
   assert.deepEqual(st.score, [1, 0], 'the post is no goal');
   assert.equal(lastEv(st), 'post');
-  assert.ok(st.ball.vx > 20 * 0.6 * 0.8 && st.ball.vy < 0, 'back into play, away from the goal mouth');
+  assert.ok(st.ball.vx > 20 * 0.6 && Math.abs(st.ball.vy) < 0.5, 'back into play');
   assert.ok(SHAKE.post > 0 && SHAKE.post < SHAKE.goal);
   // an own goal: a home player (slot 3) plays it into his own net; it counts for the away side and names him
   for (const p of st.players) { p.x = 50; p.y = 60; }
@@ -885,16 +883,16 @@ function shotSetup(seed, x, y, ovr = 85) {
 await test('the aim is corrected: from inside AIM_RANGE every shot is on target', () => {
   let n = 0;
   for (let seed = 1; seed <= 120; seed++) {
-    const x = FIELD.w - 8 - (seed % 5) * 4.5, y = MY - 22 + (seed % 9) * 5.5, my = (seed % 3) - 1;
-    const { st, me } = shotSetup(seed, x, y, 60);
-    if (Math.hypot(FIELD.w - x, MY - y) > AIM_RANGE - 6) continue;
-    press(st, [{ mx: 0, my, a: 0, b: 1 }, {}]);
-    assert.equal(lastEv(st), 'shot');
-    const b = st.ball;
-    assert.ok(b.vx > 0, 'towards the goal');
-    // where the line of the shot crosses the goal line (from the shooter's spot)
-    const yc = me.y + (b.vy / b.vx) * (FIELD.w - me.x);
-    assert.ok(yc > FIELD.gy0 && yc < FIELD.gy1, `seed ${seed} from (${x}, ${y}): crosses at ${yc.toFixed(2)}`);
+    const x = FIELD.w - 6 - (seed % 5) * 5, y = MY - 24 + (seed % 9) * 6, my = (seed % 3) - 1;
+    if (Math.hypot(FIELD.w - x, MY - y) > AIM_RANGE - 1) continue;
+    const { st } = shotSetup(seed, x, y, 60);
+    // with nobody there it goes in: between the posts, under the bar, however hard and however it bends
+    st.players.forEach((p, i) => { if (i) { p.x = 10 + i; p.y = 3; p.stun = 1e6; } });
+    press(st, [{ mx: seed % 2, my, a: 0, b: 1, p: (seed * 37) % 101 }, {}]);
+    assert.ok(SHOTS.includes(lastEv(st)), lastEv(st));
+    assert.ok(st.ball.vx > 0, 'towards the goal');
+    run(st, TICK_HZ * 3, [{}, {}]);
+    assert.deepEqual(st.score, [1, 0], `seed ${seed} from (${x}, ${y})`);
     n += 1;
   }
   assert.ok(n >= 60, `${n} shots looked at`);
@@ -902,13 +900,13 @@ await test('the aim is corrected: from inside AIM_RANGE every shot is on target'
 
 await test('a shot from right in front of a defender goes through him; one further away can still stop it', () => {
   const lane = (dist, seed) => {
-    const { st, me, def } = shotSetup(seed, 82, MY);
-    // on the line to the corner the stick asks for (my = 1)
-    const tx = FIELD.w, ty = MY + (FIELD.gy1 - FIELD.gy0) / 2 - 1.3, d = Math.hypot(tx - me.x, ty - me.y);
+    const { st, me, def } = shotSetup(seed, FIELD.w - 28, MY);
+    // on the line to the corner the stick asks for
+    const tx = FIELD.w, ty = FIELD.gy1 - 0.8, d = Math.hypot(tx - me.x, ty - me.y);
     const q = st.players[def];
     Object.assign(q, { x: me.x + ((tx - me.x) / d) * dist, y: me.y + ((ty - me.y) / d) * dist, vx: 0, vy: 0, cd: 99 });
     const qx = q.x;
-    press(st, [{ mx: 0, my: 1, a: 0, b: 1 }, {}]);
+    press(st, [{ mx: 0.7, my: 0.7, a: 0, b: 1 }, {}]);
     assert.equal(lastEv(st), 'shot');
     let touched = false;
     for (let i = 0; i < S30(12) && st.ball.x < qx + 4; i++) { run(st, 1, [{}, {}]); if (st.ball.last === def || st.ball.owner === def) touched = true; }
@@ -972,12 +970,12 @@ await test('the gauges: a shot is as hard as its power says; the picture tells w
     const { st } = shotSetup(5, 80, MY);
     press(st, [p === undefined ? { mx: 0, my: 0, a: 0, b: 1 } : { mx: 0, my: 0, a: 0, b: 1, p }, {}]);
     assert.equal(lastEv(st), 'shot');
-    return Math.hypot(st.ball.vx, st.ball.vy);
+    return Math.hypot(st.ball.vx, st.ball.vy, st.ball.vz);
   };
   const lo = speedAt(0), mid = speedAt(SHOT_POWER), hi = speedAt(100), none = speedAt(undefined);
   assert.ok(lo < mid && mid < hi, `${lo.toFixed(1)} < ${mid.toFixed(1)} < ${hi.toFixed(1)}`);
   assert.ok(Math.abs(none - mid) < 0.01, 'a shot without a power is the shot of before');
-  assert.ok(hi / lo > 1.15 && hi / lo < 1.25);
+  assert.ok(hi / lo > 1.45 && hi / lo < 1.7, `all of it is ${(hi / lo).toFixed(2)} times a tap: that is felt`);
   assert.ok(Math.abs(speedAt(999) - hi) < 0.01 && Math.abs(speedAt(-5) - lo) < 0.01, 'a power out of range is cut');
   // the dribble's wait in the picture
   const { st } = shotSetup(6, 40, 20);
@@ -1043,25 +1041,29 @@ await test('플레이스타일: fourteen in six groups; who has which is the use
 });
 
 await test('플레이스타일 in the match: shots and passes', () => {
-  const shot = (ps, x = FIELD.w - 30) => {
-    const { st } = shotSetup(5, x, MY);
+  // the keeper has come out to him, as he does
+  const cameOut = (st) => Object.assign(st.players.find((p) => p.side === 1 && p.pos === 'GK'), { x: FIELD.w - 10, y: MY, vx: 0, vy: 0 });
+  const shot = (ps, x = FIELD.w - 30, y = MY) => {
+    const { st } = shotSetup(5, x, y);
     st.players[0].ps = ps ? [ps] : [];
+    if (ps === 'chip' && FIELD.w - x < 21) cameOut(st);
     press(st, [{ mx: 0, my: 0, a: 0, b: 1 }, {}]);
     return st;
   };
-  const v = (st) => Math.hypot(st.ball.vx, st.ball.vy);
+  const v = (st) => Math.hypot(st.ball.vx, st.ball.vy, st.ball.vz);
   const plain = shot('');
   // 파워 슛
   const power = shot('power');
   assert.equal(lastEv(power), 'power');
   assert.ok(Math.abs(v(power) / v(plain) - PS.powerSpeed) < 0.001, 'from outside the box');
   assert.ok(Math.abs(v(shot('power', FIELD.w - 10)) / v(shot('', FIELD.w - 10)) - PS.powerIn) < 0.001, 'inside it only a little');
-  // 감아차기: nearer the post, and the keeper reaches less far
+  // 감아차기: into the corner by itself, round the keeper: it starts out wide and comes back in
   const fin = shot('finesse');
   assert.equal(lastEv(fin), 'finesse');
-  assert.equal(fin.ball.kr, PS.finesseReach);
-  const cross = (st) => st.players[0].y + (st.ball.vy / st.ball.vx) * (FIELD.w - st.players[0].x);
-  assert.ok(Math.abs(cross(fin) - MY) > Math.abs(cross(plain) - MY) + 0.3, `further into the corner (${cross(fin).toFixed(2)} against ${cross(plain).toFixed(2)})`);
+  const cross = (st) => { const b = st.ball, y0 = st.players[0].y, line = y0 + (b.vy / b.vx) * (FIELD.w - b.x); st.players.forEach((p, i) => { p.x = 10 + i; p.y = 3; }); while (st.ball.x < FIELD.w - 0.5) run(st, 1); return { at: Math.abs(st.ball.y - MY), line: Math.abs(line - MY) }; };
+  const cf = cross(fin), cp = cross(plain);
+  assert.ok(cf.at > cp.at + 1, `further into the corner (${cf.at.toFixed(2)} against ${cp.at.toFixed(2)})`);
+  assert.ok(cf.line > cf.at + 1.5, `it set out ${cf.line.toFixed(1)} m from the middle and came in at ${cf.at.toFixed(1)}`);
   let gFin = 0, gPl = 0;
   for (let seed = 1; seed <= 80; seed++) {
     for (const ps of ['finesse', '']) {
@@ -1074,21 +1076,21 @@ await test('플레이스타일 in the match: shots and passes', () => {
     }
   }
   assert.ok(gFin > gPl + 5, `the curled shot beats the keeper more often (${gFin} to ${gPl} of 80)`);
-  // 칩 슛: close to the keeper the ball is lifted; from far it is a shot like any other
-  const chip = shot('chip', GX(94));
+  // 칩 슛: a keeper who has come out near him is lobbed; from far it is a shot like any other
+  const chip = shot('chip', GX(85), MY);
   assert.equal(lastEv(chip), 'chip');
-  assert.equal(chip.ball.chip, 1);
   run(chip, 3);
   assert.ok(chip.ball.z > 0 && snapOf(chip).b[2] > 0, 'in the air');
   assert.equal(lastEv(shot('chip', GX(70))), 'shot');
   let gChip = 0, gPlain = 0;
   for (let seed = 1; seed <= 60; seed++) {
     for (const ps of ['chip', '']) {
-      const { st } = shotSetup(seed, GX(93), MY - 4 + (seed % 5) * 2);
+      const { st } = shotSetup(seed, GX(85), MY - 8 + (seed % 5) * 4);
+      cameOut(st);
       st.players[0].ps = ps ? [ps] : [];
       st.ai = [false, false];
       press(st, [{ mx: 0, my: 0, a: 0, b: 1 }, {}]);
-      run(st, S30(25), [{}, {}]);
+      run(st, S30(75), [{}, {}]);
       if (st.score[0] > 0) { if (ps) gChip += 1; else gPlain += 1; }
     }
   }
@@ -1104,7 +1106,7 @@ await test('플레이스타일 in the match: shots and passes', () => {
     press(st, [{ mx: 1, my: 0, a: 1, b: 0 }, {}]);
     const first = { k: lastEv(st), v: v(st) };
     let got = -1;
-    for (let i = 0; i < S30(60) && got < 0; i++) { run(st, 1, [{}, {}]); if (st.ball.owner >= 0) got = st.ball.owner; else if (st.ball.last !== 0) got = st.ball.last; }
+    for (let i = 0; i < S30(90) && got < 0; i++) { run(st, 1, [{}, {}]); if (st.ball.owner >= 0) got = st.ball.owner; else if (st.ball.last !== 0) got = st.ball.last; }
     return { first, got, def };
   };
   let longOk = 0, plainOk = 0;
@@ -1133,11 +1135,11 @@ await test('플레이스타일 in the match: shots and passes', () => {
     const gk = st.players.findIndex((p, i) => i < N && p.pos === 'GK');
     st.players[gk].ps = ['gkthrow'];
     Object.assign(st.players[1], { x: 45, y: MY, vx: 0, vy: 0 });
-    Object.assign(st.ball, { owner: gk, x: st.players[gk].x, y: st.players[gk].y });
+    Object.assign(st.ball, { owner: gk, held: TICK_HZ * 4, x: st.players[gk].x, y: st.players[gk].y });   // (in his hands)
     st.ctl[0] = gk;
-    press(st, [{ mx: 1, my: 0, a: 1, b: 0 }, {}]);
+    for (let i = 0; i < 2; i++) press(st, [{ mx: 1, my: 0, a: 1, b: 0 }, {}]);   // (his arm takes a moment longer)
     assert.equal(lastEv(st), 'throw');
-    assert.ok(st.ball.air > 0 && (st.ball.to === 0 || st.ball.to === 1), 'through the air to a team-mate far up the pitch');
+    assert.ok(st.ball.vz > 3 && (st.ball.to === 0 || st.ball.to === 1), 'through the air to a team-mate far up the pitch');
   }
 });
 
@@ -1192,7 +1194,7 @@ await test('플레이스타일 in the match: the ball at the feet, defending, th
     };
     const d = kick('deadball', 0);
     assert.equal(lastEv(d), 'long');
-    assert.ok(d.ball.air > 0);
+    assert.ok(d.ball.vz > 3, 'through the air');
     assert.equal(lastEv(kick('', 0)), 'pass');
     assert.equal(lastEv(kick('deadball', Math.round(PS.deadS * TICK_HZ) + 2)), 'pass', 'the dead ball is over after a while');
   }

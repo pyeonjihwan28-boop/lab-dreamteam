@@ -28,8 +28,8 @@ import { FORMATIONS, OVR_MAX } from './data.js';
 import { cleanStyles, stylesOf } from './playstyle.js';
 import { FIELD, HARD, MATCH_SECONDS, MATCH_TICKS, MID_X, MID_Y, N, PS, T, TICK_HZ, age, baseOf, clamp, dangerOf, event, hasOwn, hyp, isObj, nearestOutfield, sgnOf, startAct, worldX, worldY } from './live-base.js';
 import { moveBall, moveBallFree } from './live-ball.js';
-import { SHOT_POWER, WINDUP, kickBack, strikes } from './live-kick.js';
-import { keeperHands } from './live-keeper.js';
+import { SHOT_POWER, WINDUP, bend, head, heads, kickBack, strikes } from './live-kick.js';
+import { guard, reach, save, smother } from './live-keeper.js';
 import { control, movePlayers, newHand, noted, presses, receive } from './live-move.js';
 import { botInput } from './live-ai.js';
 import { startPens, stepPens } from './live-pens.js';
@@ -38,7 +38,7 @@ import { LEVELS, PLAN_CODES, PLAN_EVEN } from './live-tactics.js';
 
 export { ACTS, ACT_KINDS, EVENTS, PASSES, PHASES, SHOTS } from './live-words.js';
 export { EV_KEEP, FIELD, FIELD_K, HARD, MATCH_SECONDS, MATCH_TICKS, N, OVR_FX, PS, TICK_HZ, dangerOf } from './live-base.js';
-export { ARC_H, CATCH_R, POST_BOUNCE, POST_R, postAt } from './live-ball.js';
+export { ARC_H, BALL_R, BOARD_H, BOARD_IN, CATCH_R, FRAME_R } from './live-ball.js';
 export { AIM_RANGE, PIERCE_R, PIERCE_S, RECEIVE_S, SHOT_POWER, WINDUP } from './live-kick.js';
 export { DRIBBLE_CD, DRIBBLE_K, DRIBBLE_S, FIRST_TIME_S, SPRINT_K, SPRINT_S, TACKLE_R } from './live-move.js';
 export { ROLE_KEEP, keepRole } from './live-ai.js';
@@ -107,12 +107,12 @@ export function createMatch({ home, away, seed = 1, ai = [false, false], kick = 
     for (let i = 0; i < N; i++) {
       const b = baseOf(slots[i]);
       const tp = teams[side].players[i];
-      players.push({ side, slot: i, pos: slots[i].pos, ovr: tp.ovr, bfx: b.fx, bfy: b.fy, x: 0, y: 0, vx: 0, vy: 0, dx: sgnOf(side), dy: 0, stun: 0, cd: 0, drb: 0, drbCd: 0, qs: 0, run: 0, sta: 1, act: null, gear: 0, spent: 0, plant: 0, rest: 0, lunge: 0, clash: 0, ps: Array.isArray(tp.ps) ? tp.ps.slice() : [] });
+      players.push({ side, slot: i, pos: slots[i].pos, ovr: tp.ovr, bfx: b.fx, bfy: b.fy, x: 0, y: 0, vx: 0, vy: 0, dx: sgnOf(side), dy: 0, stun: 0, cd: 0, drb: 0, drbCd: 0, qs: 0, run: 0, sta: 1, act: null, come: 0, gear: 0, spent: 0, plant: 0, rest: 0, lunge: 0, clash: 0, ps: Array.isArray(tp.ps) ? tp.ps.slice() : [] });
     }
   }
   const st = {
     v: 1, tick: 0, clock: 0, len: T(clamp(Number(seconds) || MATCH_SECONDS, 2, 600)), phase: 'ready', phaseT: T(STOPS.start), score: [0, 0], goals: [],
-    teams, players, ball: { x: MID_X, y: MID_Y, z: 0, vx: 0, vy: 0, vz: 0, spin: { side: 0, back: 0 }, owner: -1, to: -1, last: -1, kick: -1, shot: -1, shotT: 0, thru: 0, thruT: 0, air: 0, airN: 0, chip: 0, kr: 0, dead: 0, deadBy: -1, no: -1, noT: 0, safe: 0, into: 0, rcv: null },
+    teams, players, ball: { x: MID_X, y: MID_Y, z: 0, vx: 0, vy: 0, vz: 0, spin: { side: 0, back: 0 }, owner: -1, to: -1, last: -1, kick: -1, born: 0, eye: 0, shot: -1, shotT: 0, thru: 0, thruT: 0, dead: 0, deadBy: -1, no: -1, noT: 0, safe: 0, held: 0, spot: null, rcv: null },
     ctl: [0, N], next: [-1, -1], swT: [0, 0], seen: [null, null], ai: [!!ai[0], !!ai[1]], bot: [0, 1].map(() => ({ mx: 0, my: 0, a: 0, b: 0, c: 0, wait: 0, saw: -99 })),
     // plan: each side's (a code of live-tactics.js); lv: how strong the computer plays (a place in LEVELS)
     plan: [0, 1].map((side) => (isPlan(plans[side]) ? plans[side] : PLAN_EVEN)), lv: Math.max(0, LEVELS.findIndex((l) => l.id === level)),
@@ -156,7 +156,7 @@ function kickoff(st, side) {
   const kp = st.players[k];
   kp.x = MID_X - sgnOf(side) * 0.9;
   kp.y = MID_Y;
-  Object.assign(b, { x: MID_X, y: MID_Y, z: 0, vx: 0, vy: 0, vz: 0, spin: { side: 0, back: 0 }, owner: k, to: -1, last: k, kick: k, shot: -1, shotT: 0, thru: 0, thruT: 0, air: 0, airN: 0, chip: 0, kr: 0, no: -1, noT: 0, safe: 0, into: 0, rcv: null });
+  Object.assign(b, { x: MID_X, y: MID_Y, z: 0, vx: 0, vy: 0, vz: 0, spin: { side: 0, back: 0 }, owner: k, to: -1, last: k, kick: k, born: st.tick, eye: 0, shot: -1, shotT: 0, thru: 0, thruT: 0, no: -1, noT: 0, safe: 0, held: 0, spot: null, rcv: null });
   // a dead ball: a 데드 볼 player's first kick from here is special
   b.dead = T(PS.deadS); b.deadBy = k;
   st.ko = KO_BACK_T; st.koTo = -1;   // the kick-off itself: the ball goes back to a team-mate by itself (kickBack)
@@ -185,14 +185,16 @@ function goal(st, side) {
   const said = { actor: k, power: hyp(b.vx, b.vy) / HARD, extra: side };
   event(st, own ? 'own' : 'goal', { ...said, other: own ? -1 : assistOf(st, k) });
   event(st, 'net', said);
-  b.vx *= 0.3; b.vy *= 0.3; b.owner = -1; b.to = -1; b.shot = -1;
+  b.owner = -1; b.to = -1; b.shot = -1; b.held = 0;
   // everybody stands where he is until the kick-off: the scorer's side is glad, the other is not
   st.players.forEach((p, i) => { p.vx = 0; p.vy = 0; startAct(st, i, p.side === side ? 'cheer' : 'sad', { v: i === k ? 0 : 1 }); });
 }
 
+/** What a keeper's hands and a man's head do with the ball (live-ball.js moveBall asks). */
+const PLAYED = Object.freeze({ reach, save, smother, heads, head });
 /** The ball's part of a tick, and the goal it may bring. */
 function roll(st) {
-  const side = moveBall(st, keeperHands);
+  const side = moveBall(st, PLAYED);
   if (side >= 0) goal(st, side);
 }
 
@@ -305,7 +307,9 @@ export function step(st, inputs = []) {
     control(st, 1, ins[1]);
     for (let side = 0; side < 2; side++) receive(st, side, ins[side]);
     presses(st, ins);
+    bend(st, ins);
     strikes(st);
+    guard(st);
     movePlayers(st, ins);
   }
   roll(st);
