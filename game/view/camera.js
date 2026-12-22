@@ -14,9 +14,16 @@ const CAM_NEAR = 34;        // metres from a goal's middle within which the came
 /**
  * How far up the picture a height goes: a metre above the grass is drawn UP metres of the pitch higher. (The pitch is a plan
  * and the men on it are drawn over three times life size; with this a ball at 2.3 m is at a standing man's head, and the
- * goals are a third as high as wide.) For everything that will be drawn with a height; today's drawing has its own arc.
+ * goals are a third as high as wide.) Towards the goal lines heights also lean outwards, there by LEAN of their way up, so
+ * that a goal shows its mouth.
  */
 export const UP = 2.6;
+export const LEAN = 0.22;
+/**
+ * Where a point z metres above (x, y) is drawn, on the plan: [x, y]. The one rule for the ball, the goals and whatever flies,
+ * so that a ball that meets the bar is drawn at the bar. (Today's drawing has its own arc for the ball.)
+ */
+export const raised = (x, y, z) => [x + (UP * z * LEAN * (x - FIELD.w / 2)) / (FIELD.w / 2), y - UP * z];
 /** What the camera wants to show for a ball at (bx, by): { x, y, w, h } inside WORLD. zoom 1 = CAM, less = closer. */
 export function camFor(bx, by, zoom = 1) {
   const w = CAM.w * zoom, h = CAM.h * zoom;

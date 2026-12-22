@@ -3,12 +3,18 @@
 
 import { N, PASSES, SHOTS } from '../live-sim.js';
 
+/** What scene() is told of a frame: me = my side (-1: nobody's), left = seconds to play, venue = where it is played. */
+export function sceneOf(f, { me, left, venue }) {
+  const k = f.ball.owner, mine = me >= 0 ? f.players[f.ctl[me]] : null;
+  return { phase: f.phase, danger: f.danger, possession: k < 0 ? -1 : Math.floor(k / N), score: f.score, time: f.clock, left, pace: mine ? Math.hypot(mine.vx, mine.vy) : 0, run: !!mine && !!mine.run, venue };
+}
+
 /**
  * o = { sfx(name) (one of app.js' effects), me (my side 0 | 1) }. What it can do:
  *   event(ev)       something happened, at the moment it is drawn (an event of a frame, told once)
- *   scene(s)        how the match stands, before every picture: { phase, danger -1..1 (+ the home side attacks), possession
- *                   0 | 1 | -1, score [home, away], time (s played), left (s to play), pace, run (how fast my man runs, m/s, and
- *                   whether he sprints: his steps), venue }
+ *   scene(s)        how the match stands (sceneOf), before every picture: { phase, danger -1..1 (+ the home side attacks),
+ *                   possession 0 | 1 | -1, score [home, away], time (s played), left (s to play), pace, run (how fast my man
+ *                   runs, m/s, and whether he sprints: his steps), venue }
  *   stop()          the match is over or left: nothing goes on sounding
  */
 export function createMatchSound({ sfx, me = 0 }) {

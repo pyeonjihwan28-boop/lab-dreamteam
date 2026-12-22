@@ -28,7 +28,7 @@
 <script type="module">
 import { demoFeed } from './demo-feed.mjs';
 import { createMatchView } from '../../game/view/match-view.js';
-import { createMatchSound } from '../../game/snd/match-sound.js';
+import { createMatchSound, sceneOf } from '../../game/snd/match-sound.js';
 
 const q = new URLSearchParams(location.search), feed = demoFeed(), { frames, hz, scenes } = feed;
 const $ = (s) => document.querySelector(s), flag = (k) => q.get(k) === '1';
@@ -48,8 +48,7 @@ function show(n) {
   const f = frames[n];
   for (const ev of f.events) if (ev.n > told) { view.cue(ev); sound.event(ev); }
   told = Math.max(told, f.events.length ? f.events.at(-1).n : 0);
-  const k = f.ball.owner;
-  sound.scene({ danger: f.danger, possession: k < 0 ? -1 : k < 7 ? 0 : 1, score: f.score, time: f.clock, venue: q.get('venue') || 'night' });
+  sound.scene(sceneOf(f, { me, left: Math.max(0, 150 + (f.et ? 90 : 0) - f.clock), venue: q.get('venue') || 'night' }));
   view.setFrame(f); view.draw(clock);
   at = n;
 }

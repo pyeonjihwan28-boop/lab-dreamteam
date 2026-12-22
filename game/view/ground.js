@@ -1,7 +1,9 @@
 // view/ground.js - the ground of a match from above: the grass, the markings, the boards and the two goals with their nets,
-// all in metres. It never changes during a match except for a net that bulges (netPath).
+// all in metres. It never changes during a match except for a net that bulges (netPath). pitchSVG is what the match shows today;
+// drawGround is the same ground for a canvas, plain so far (scenery.js).
 
 import { FIELD } from '../live-sim.js';
+import { venueOf } from './venues.js';
 
 /** Everything that can be shown: the pitch and its edge (m). */
 export const WORLD = Object.freeze({ x: -5, y: -3, w: FIELD.w + 10, h: FIELD.h + 6 });
@@ -84,4 +86,22 @@ export function pitchLines() {
     corner_arcs: [arc(0, 0, 1.6, 0, Q), arc(W, 0, 1.6, Q, 2 * Q), arc(W, H, 1.6, 2 * Q, 3 * Q), arc(0, H, 1.6, 3 * Q, 4 * Q)],
     goals: both((x) => line([x, FIELD.gy0], [x, FIELD.gy1])), nets: both((x, dir) => line([x, FIELD.gy0], [x - dir * NET_D, FIELD.gy0], [x - dir * NET_D, FIELD.gy1], [x, FIELD.gy1])),
   };
+}
+
+/** The ground of a venue, painted once into a picture of the WORLD: ctx takes metres of the pitch, k = pixels a metre. */
+export function drawGround(ctx, { venue, k }) {
+  const v = venueOf(venue), mark = (l) => l[0].length === 3;
+  ctx.fillStyle = v.shade;
+  ctx.fillRect(WORLD.x, WORLD.y, WORLD.w, WORLD.h);
+  for (let i = 0; i * 10.5 < FIELD.w; i++) { ctx.fillStyle = i % 2 ? v.b : v.a; ctx.fillRect(i * 10.5, 0, 10.5, FIELD.h); }
+  ctx.strokeStyle = ctx.fillStyle = v.line;
+  ctx.lineWidth = Math.max(0.3, 2.4 / k);
+  ctx.lineCap = 'round';
+  for (const [name, lines] of Object.entries(pitchLines())) {
+    if (name === 'nets' || name === 'goals') continue;   // (goal.js)
+    for (const l of lines) {
+      ctx.beginPath();
+      if (mark(l)) { ctx.arc(l[0][0], l[0][1], l[0][2], 0, 2 * Math.PI); ctx.fill(); } else { l.forEach((p) => ctx.lineTo(p[0], p[1])); ctx.stroke(); }
+    }
+  }
 }

@@ -32,7 +32,7 @@ import { MatchInput, HOLD_MS } from './live-input.js';
 import { Film } from './live-loop.js';
 import { KITS, createMatchView } from './view/match-view.js';
 import { createShow } from './view/show.js';
-import { createMatchSound } from './snd/match-sound.js';
+import { createMatchSound, sceneOf } from './snd/match-sound.js';
 
 const ic = (name, size = 20) => icon(name, { size });
 // 마이크 (2026-12-21): the two small pictures of the voice buttons, drawn here
@@ -1116,8 +1116,7 @@ class LiveScreen {
       this.sound.event(ev);
       if (POP[ev.name]) this.pop(POP[ev.name], ev.name);
     }
-    const k = f.ball.owner, mine = f.players[f.ctl[this.me]];
-    this.sound.scene({ phase: f.phase, danger: f.danger, possession: k < 0 ? -1 : k < f.players.length / 2 ? 0 : 1, score: f.score, time: f.clock, left: this.left(f), pace: Math.hypot(mine.vx, mine.vy), run: !!mine.run, venue: VENUE });
+    this.sound.scene(sceneOf(f, { me: this.me, left: this.left(f), venue: VENUE }));
     this.view.setFrame(this.story.frame(f, now));
     this.view.draw(now);
     this.words(f);
