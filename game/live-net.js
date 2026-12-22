@@ -10,9 +10,9 @@
 //   A answers:   { y: 'ans', m, sdp }                 A's WebRTC answer; the channel opens
 //   either:      { y: 'bye', m }                      "I took it back" before the channel opened
 //
-// A (who asked) is the HOST: its browser runs the simulation and sends a picture of it (live-sim snapOf) 30
-// times a second; B (the guest) sends what its player presses. Over the channel, as JSON lines:
-//   { y: 'hi', v, name, team }        guest: who it is (again and again until the match starts)
+// A (who asked) is the HOST: its browser runs the simulation (TICK_HZ steps a second) and sends a picture of it (live-sim
+// snapOf) at every PICTURE_EVERY-th step; B (the guest) sends what its player presses. Over the channel, as JSON lines:
+//   { y: 'hi', v, name, team, t }     guest: who it is, t = its plan (again and again until the match starts)
 //   { y: 'go', teams, names, len, w } host: the match starts (teams = [home, away], len = its length in ticks;
 //                                     w: 1 = it kicks off only when both players have pressed 확인)
 //   { y: 'ok' }                       guest: I pressed 확인        { y: 'w', ok: [host, guest] }  host: who has, while it waits
@@ -20,7 +20,8 @@
 //   { y: 'pz', on }                   guest: stop the match / go on        { y: 'pz', on, by, left: [host, guest], ms }
 //                                     host: the match stands still (by = the side that stopped it, ms = how long at most)
 //   { y: 's', s }                     host: a picture            { y: 'in', i }   guest: its input
-//   { y: 'end', sc, g }               host: full time            { y: 'bye' }     either: "I am leaving"
+//   { y: 'end', g, st }               host: full time, after the last picture (g = every goal, st = the statistics)
+//   { y: 'bye' }                      either: "I am leaving"
 //   { y: 'team' }                     host, before 'bye': the guest's team is none that can be played with (checkTeam)
 //
 // - WebRTC needs a STUN server to find a way between two networks (ICE_SERVERS: Google's public one). The two
@@ -32,11 +33,14 @@
 //   there too (END_EARLY_MS). A browser that stops answering for LOST_MS ends the match at the score so far.
 // No DOM. RTCPeerConnection and the timers can be handed in (tests use a pair of fakes).
 
-import { createMatch, step, snapOf, readSnap, liveTeam, cleanLabel, TICK_HZ, MATCH_SECONDS, SHOT_POWER } from './live-sim.js';
+import { createMatch, step, frameOf, snapOf, readSnap, readInput, liveTeam, cleanLabel, statsOf, packStats, readStats, N, TICK_HZ, MATCH_SECONDS } from './live-sim.js';
+import { Ticker } from './live-loop.js';
 import { cleanCup, isCupId } from './cup4-net.js';
 
-/** The two browsers must speak the same version (2: centimetres and headings in the picture; 3: own goals, new events). */
-export const LIVE_VERSION = 12;
+/** The two browsers must speak the same version (13: 60 steps a second, acts, the event ring, plans, statistics). */
+export const LIVE_VERSION = 13;
+/** A picture goes out at every so many steps: 30 a second. */
+const PICTURE_EVERY = 2;
 // more than one public STUN server (2026-12-20, "연결 안되는 문제"): a network that cannot reach one may reach another
 export const ICE_SERVERS = Object.freeze([
   Object.freeze({ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }),
@@ -63,7 +67,9 @@ const isObj = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
 const noop = () => {};
 const realTimers = () => ({
   setTimeout: (fn, ms) => setTimeout(fn, ms), clearTimeout: (t) => clearTimeout(t),
-  setInterval: (fn, ms) => setInterval(fn, ms), clearInterval: (t) => clearInterval(t), now: () => Date.now(),
+  setInterval: (fn, ms) => setInterval(fn, ms), clearInterval: (t) => clearInterval(t),
+  // the clock the screen draws by, where there is one
+  now: () => (typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now()),
 });
 
 /* ------------------------------------------------------------------ the channel */
@@ -548,24 +554,29 @@ export function kickSide(given) {
   return Math.random() < 0.5 ? 0 : 1;
 }
 
-function readInputMsg(i) {
-  const r = isObj(i) ? i : {};
-  const n = (v, lo, hi) => { const x = Number(v); return Number.isFinite(x) ? Math.max(lo, Math.min(hi, x)) : 0; };
-  return { mx: n(r.mx, -1, 1), my: n(r.my, -1, 1), a: Math.floor(n(r.a, 0, 1e9)), b: Math.floor(n(r.b, 0, 1e9)), c: Math.floor(n(r.c, 0, 1e9)), p: r.p === undefined || r.p === null ? SHOT_POWER : Math.floor(n(r.p, 0, 100)), k: Math.floor(n(r.k, 0, 3)), kn: r.kn === undefined || r.kn === null ? -1 : Math.floor(n(r.kn, -1, 99)) };
+/** The goals of an 'end': [[side, slot, minute], ...] -> [{ side, slot, minute }], or null. */
+function readGoals(raw) {
+  if (!Array.isArray(raw) || raw.length > 198) return null;
+  const ok = raw.every((g) => Array.isArray(g) && (g[0] === 0 || g[0] === 1) && Number.isInteger(g[1]) && g[1] >= -N && g[1] < N && Number.isInteger(g[2]) && g[2] >= 1 && g[2] <= 90);
+  return ok ? raw.map((g) => ({ side: g[0], slot: g[1], minute: g[2] })) : null;
 }
 
 /**
  * One side of a match over an open link. o = { role: 'host' | 'guest', link, team (liveTeam shape), name, seed?,
- *   seconds? (a shorter match, for tests; the same on both sides), timers?, onStart({ teams, names, me, len }), onSnap(snap), onEnd(result),
+ *   seconds? (a shorter match, for tests; the same on both sides), plan? (my plan, a code of live-tactics.js), timers?,
+ *   onStart({ teams, names, me, seconds }), onFrame(frame, at) (the newest moment, live-sim frameOf; at = the time on `timers`'
+ *   clock it stands for or arrived at: live-loop.js Film), onEnd(result),
  *   onMic(on) (the other side's microphone went on or off), checkTeam(team) (host: the guest's team as it may play, or
  *   null = no match with it) }.
- *   setInput({ mx, my, a, b })   what this side's player presses now (a / b = press counters)
+ *   setInput(input)              what this side's player presses now (live-sim.js readInput)
+ *   pump()                       the screen is about to draw: the steps that are due are made now
  *   leave()                      "I am leaving": the other side is told, onEnd({ reason: 'quit' })
  *   destroy()                    ends without a result (the page goes away)
  * onEnd is called once: { started, reason: 'full' | 'left' (the other left) | 'lost' (the line broke) | 'quit' (I left)
  *   | 'nostart' (the match never began) | 'version' (the two games are not the same version) | 'team' (checkTeam said no),
- *   me (0 | 1), teams, names, score [home, away], goals [[side, slot, minute]], void: true = the other side broke the match
- *   off where it could not be over: its score counts for nothing }.
+ *   me (0 | 1), teams, names, score [home, away], goals [{ side, slot, minute }], win, pk, stats (live-stats.js statsOf, or
+ *   null when the match broke off on the guest's side), void: true = the other side broke the match off where it could
+ *   not be over: its score counts for nothing }.
  */
 export function createSession(o = {}) {
   const timers = o.timers || realTimers();
@@ -578,13 +589,14 @@ export function createSession(o = {}) {
   let teams = null, names = ['', ''], len = 0;
   const bet = cleanBet(o.bet);   // 코인 내기: both sides must name the same stake, and the match must have a winner
   let st = null;                 // host: the match
-  let last = null;               // the newest picture (both)
-  let input = { mx: 0, my: 0, a: 0, b: 0, c: 0 };
-  let remote = { mx: 0, my: 0, a: 0, b: 0, c: 0 };
+  let last = null;               // the newest frame (both)
+  let goals = [];                // guest: every goal so far (a picture only names the last ones)
+  let input = readInput(null), remote = readInput(null);
+  const clock = new Ticker();    // host: when the steps are due
   let started = false, over = false;
   let loop = 0, dog = 0, startT = 0, hiT = 0;
   let heard = timers.now();
-  let acc = 0, lastTime = 0, sentAt = 0, sentIn = 0;
+  let sentIn = 0;
   // wait: true (the host's word, sent in 'go') - the match is on both screens but stands still until both players
   // have pressed 확인 on the 조작법 card (the user's "두다 확인 누르면 시작", 2026-12-21), OK_WAIT_MS at the longest
   let hold = false, okMine = false, okTheirs = false, holdAt = 0, beatAt = 0;
@@ -599,23 +611,23 @@ export function createSession(o = {}) {
   function kickOff() {
     if (!hold) return;
     hold = false;
-    if (role === 'host') { tx({ y: 'k', ok: [okMine ? 1 : 0, okTheirs ? 1 : 0] }); lastTime = timers.now(); acc = 0; }
+    if (role === 'host') { tx({ y: 'k', ok: [okMine ? 1 : 0, okTheirs ? 1 : 0] }); clock.reset(timers.now()); }
     else guestClock(!pzGuest);
     tellReady(true);
   }
 
-  function finish(reason, score, goals, isVoid = false) {
+  function finish(reason, isVoid = false, stats = null) {
     if (over) return;
     over = true;
     if (loop) timers.clearInterval(loop);
     if (dog) timers.clearInterval(dog);
     if (startT) timers.clearTimeout(startT);
     if (hiT) timers.clearInterval(hiT);
-    const sc = score || (last ? last.sc : [0, 0]);
-    const g = goals || (last ? last.g : []);
     // win: the winner's side where the match itself named one (-1: by the score); pk: the 승부차기's score or null
-    const pk = last && Array.isArray(last.pk) ? [last.pk[2] | 0, last.pk[3] | 0] : null;
-    call(o.onEnd, { started, reason: started ? reason : (['quit', 'version', 'bet', 'team'].includes(reason) ? reason : 'nostart'), me, teams, names, score: [sc[0] | 0, sc[1] | 0], goals: g, win: last && (last.w === 0 || last.w === 1) ? last.w : -1, pk, void: isVoid });
+    call(o.onEnd, {
+      started, reason: started ? reason : (['quit', 'version', 'bet', 'team'].includes(reason) ? reason : 'nostart'), me, teams, names, score: last ? last.score.slice() : [0, 0], goals: role === 'host' ? (last ? last.goals : []) : goals,
+      win: last ? last.win : -1, pk: last && last.pk ? last.pk.sc.slice() : null, stats: st ? statsOf(st) : stats, void: isVoid,
+    });
     // the last words get a moment to leave before the channel closes
     timers.setTimeout(() => { try { link.close(); } catch { /* gone */ } }, 300);
   }
@@ -630,7 +642,7 @@ export function createSession(o = {}) {
       pz = { by: side, until: timers.now() + PAUSE_MS };
     } else {
       if (!pz || pz.by !== side) return;
-      pz = null; lastTime = timers.now(); acc = 0;
+      pz = null; clock.reset(timers.now());
     }
     const m = pzMsg();
     tx(m); tellPause(m);
@@ -638,7 +650,7 @@ export function createSession(o = {}) {
   function hostTick() {
     const now = timers.now();
     if (pz) {
-      if (now >= pz.until) { pz = null; lastTime = now; acc = 0; const m = pzMsg(); tx(m); tellPause(m); }
+      if (now >= pz.until) { pz = null; clock.reset(now); const m = pzMsg(); tx(m); tellPause(m); }
       else {
         // said again and again: the guest hears that the line is alive, and both see the time run down
         if (now - beatAt >= 500) { beatAt = now; const m = pzMsg(); tx(m); tellPause(m); }
@@ -653,24 +665,17 @@ export function createSession(o = {}) {
         return;
       }
     }
-    acc += Math.min(250, now - lastTime);
-    lastTime = now;
-    const dt = 1000 / TICK_HZ;
-    let n = 0;
-    while (acc >= dt && n < 5 && st.phase !== 'over') {
-      acc -= dt; n += 1;
-      step(st, [input, remote]);
-    }
-    if (acc > dt * 5) acc = 0;
+    let n = clock.due(now);
     if (!n) return;
-    last = snapOf(st);
-    call(o.onSnap, last);
-    // every tick since 2026-12-20 (every second one at first: the guest's screen ran too far behind)
-    if (st.tick - sentAt >= 1 || st.phase === 'over') { sentAt = st.tick; tx({ y: 's', s: last }); }
-    if (st.phase === 'over') {
-      tx({ y: 'end', sc: last.sc, g: last.g, w: last.w, pk: last.pk });
-      finish('full', last.sc, last.g);
+    for (; n > 0 && st.phase !== 'over'; n--) {
+      step(st, [input, remote]);
+      if (st.tick % PICTURE_EVERY === 0 || st.phase === 'over') tx({ y: 's', s: snapOf(st) });
     }
+    last = frameOf(st);
+    call(o.onFrame, last, clock.at);
+    if (st.phase !== 'over') return;
+    tx({ y: 'end', g: st.goals.map((g) => [g.side, g.slot, g.minute]), st: packStats(statsOf(st)) });
+    finish('full');
   }
 
   function begin() {
@@ -678,7 +683,7 @@ export function createSession(o = {}) {
     if (hiT) { timers.clearInterval(hiT); hiT = 0; }
     heard = timers.now();
     if (role === 'guest' && !hold) guestClock(true);
-    call(o.onStart, { teams, names, me, len });
+    call(o.onStart, { teams, names, me, seconds: len / TICK_HZ });
     if (over) return;   // the screen left at once (a stake that is not there any more): no loop is started
     if (hold) {
       holdAt = timers.now();
@@ -686,8 +691,9 @@ export function createSession(o = {}) {
       tellReady(false);
     }
     if (role === 'host') {
-      lastTime = timers.now();
-      // asked twice as often as it steps: a tick then happens close to its time, whatever the timer's jitter
+      clock.reset(timers.now());
+      // asked twice as often as it steps: a tick then happens close to its time, whatever the timer's jitter (a screen that
+      // draws asks once more before every picture: pump)
       loop = timers.setInterval(hostTick, Math.round(500 / TICK_HZ));
     } else {
       loop = timers.setInterval(() => { sentIn = timers.now(); tx({ y: 'in', i: input }); }, 50);
@@ -710,7 +716,7 @@ export function createSession(o = {}) {
       teams = [myTeam, liveTeam(theirs)];
       names = [myName, cleanLabel(m.name, 16) || '플레이어'];
       const seed = Number.isFinite(Number(o.seed)) ? Number(o.seed) : Math.floor(Math.random() * 2 ** 31);
-      st = createMatch({ home: teams[0], away: teams[1], seed, kick: kickSide(o.kick), seconds: o.seconds, decide: bet > 0 || o.decide === true, extra: o.extra });
+      st = createMatch({ home: teams[0], away: teams[1], seed, kick: kickSide(o.kick), seconds: o.seconds, decide: bet > 0 || o.decide === true, extra: o.extra, plans: [o.plan, m.t] });
       len = st.len;
       hold = o.wait === true;
       tx({ y: 'go', v: LIVE_VERSION, teams, names, len, w: hold ? 1 : 0, b: bet });
@@ -749,18 +755,23 @@ export function createSession(o = {}) {
     } else if (m.y === 's' && role === 'guest' && started) {
       if (hold) kickOff();   // the kick-off word was lost: the first picture says the same
       const s = readSnap(m.s);
-      if (s && (!last || s.n >= last.n)) { last = s; call(o.onSnap, s); }
+      if (s && (!last || s.tick >= last.tick)) {
+        const more = s.score[0] + s.score[1] - goals.length;
+        if (more > 0) goals = goals.concat(s.goals.slice(-more));
+        last = s;
+        call(o.onFrame, s, timers.now());
+      }
     } else if (m.y === 'in' && role === 'host' && started) {
-      remote = readInputMsg(m.i);
+      remote = readInput(m.i);
     } else if (m.y === 'end' && role === 'guest' && started) {
       // full time comes after its last picture ('over') and never before the clock has run out. Anything else is a
       // match that was broken off
       guestClock(false);
       const whole = Math.max((len * 1000) / TICK_HZ, (Number(o.seconds) || MATCH_SECONDS) * 1000);   // the host only says `len`
-      if (!last || last.ph !== 'over' || playMs + END_EARLY_MS < whole) { finish('lost', undefined, undefined, true); return; }
-      const s = readSnap({ ...last, sc: m.sc, g: m.g, w: m.w, pk: m.pk });
-      if (s) last = s;
-      finish('full', s ? s.sc : undefined, s ? s.g : undefined);
+      if (!last || last.phase !== 'over' || playMs + END_EARLY_MS < whole) { finish('lost', true); return; }
+      // the last picture has said the score and the winner already; the end adds the whole list of goals and who did what
+      goals = readGoals(m.g) || goals;
+      finish('full', false, readStats(m.st, last.score));
     } else if (m.y === 'mic') {
       // the other side says whether its microphone is on (shown on my screen; the sound itself comes on the line)
       call(o.onMic, m.on === 1 || m.on === true);
@@ -774,7 +785,7 @@ export function createSession(o = {}) {
   startT = timers.setTimeout(() => { if (!started) finish('nostart'); }, 12000);
   // the guest says who it is until the host starts the match (the host's page may still be opening its screen)
   if (role === 'guest') {
-    const hi = () => tx({ y: 'hi', v: LIVE_VERSION, name: myName, team: myTeam, b: bet });
+    const hi = () => tx({ y: 'hi', v: LIVE_VERSION, name: myName, team: myTeam, b: bet, t: Number.isInteger(o.plan) ? o.plan : -1 });
     hi();
     hiT = timers.setInterval(() => { if (!started && !over) hi(); }, 500);
   }
@@ -782,14 +793,15 @@ export function createSession(o = {}) {
   return {
     role, me,
     setInput(i) {
-      const next = readInputMsg(i);
-      const press = next.a !== input.a || next.b !== input.b || next.c !== input.c || next.k !== input.k || next.kn !== input.kn;
+      const next = readInput(i);
+      const press = Object.keys(next).some((k) => k !== 'mx' && k !== 'my' && next[k] !== input[k]);
       const turned = Math.abs(next.mx - input.mx) + Math.abs(next.my - input.my) > 0.05;
       input = next;
       if (role !== 'guest' || !started || over) return;
       // a press goes at once; so does a new direction, but not more often than every 25 ms (a stick moves all the time)
       if (press || (turned && timers.now() - sentIn >= 25)) { sentIn = timers.now(); tx({ y: 'in', i: input }); }
     },
+    pump() { if (role === 'host' && started && !over) hostTick(); },
     /** I pressed 확인 (wait: true): the match kicks off once the other side has too. Before the start it is kept. */
     ready() {
       if (over || okMine) return;
@@ -817,8 +829,8 @@ export function createSession(o = {}) {
 
 /**
  * 연습: the same match in one browser, the away side played by the computer (live-sim's own player). Nothing
- * travels anywhere. o = { team, name, rival (the computer's team), rivalName, seed?, seconds?, timers?,
- * onStart, onSnap, onEnd }: the same calls as createSession's host (onEnd reason 'full' | 'quit').
+ * travels anywhere. o = { team, name, rival (the computer's team), rivalName, plan?, level? (live-tactics.js LEVELS), seed?,
+ * seconds?, timers?, onStart, onFrame, onEnd }: the same calls as createSession's host (onEnd reason 'full' | 'quit').
  */
 export function createPractice(o = {}) {
   const timers = o.timers || realTimers();
@@ -826,9 +838,10 @@ export function createPractice(o = {}) {
   const names = [cleanLabel(o.name, 16) || '플레이어', cleanLabel(o.rivalName, 16) || '컴퓨터'];
   const call = (fn, ...args) => { if (typeof fn === 'function') { try { fn(...args); } catch (err) { console.error('[live-net] practice', err); } } };
   const seed = Number.isFinite(Number(o.seed)) ? Number(o.seed) : Math.floor(Math.random() * 2 ** 31);
-  const st = createMatch({ home: teams[0], away: teams[1], seed, ai: [false, true], kick: kickSide(o.kick), seconds: o.seconds });
-  let input = { mx: 0, my: 0, a: 0, b: 0, c: 0 };
-  let over = false, loop = 0, startT = 0, acc = 0, lastTime = 0, last = null;
+  const st = createMatch({ home: teams[0], away: teams[1], seed, ai: [false, true], kick: kickSide(o.kick), seconds: o.seconds, plans: [o.plan], level: o.level });
+  const clock = new Ticker();
+  let input = readInput(null);
+  let over = false, loop = 0, startT = 0, last = null;
   // wait: true - the match stands still until the player has pressed 확인 (OK_WAIT_MS at the longest), as in a session
   let hold = o.wait === true, okMine = false, holdAt = 0;
   let pz = false;   // 일시정지: as long as the player wants
@@ -838,42 +851,38 @@ export function createPractice(o = {}) {
     over = true;
     if (loop) timers.clearInterval(loop);
     if (startT) timers.clearTimeout(startT);
-    const sc = last ? last.sc : [0, 0];
-    call(o.onEnd, { started: true, reason, me: 0, teams, names, score: [sc[0] | 0, sc[1] | 0], goals: last ? last.g : [] });
+    call(o.onEnd, { started: true, reason, me: 0, teams, names, score: st.score.slice(), goals: last ? last.goals : [], win: st.win, pk: null, stats: statsOf(st), void: false });
   }
   function tick() {
     const now = timers.now();
-    if (pz) { lastTime = now; acc = 0; return; }
+    if (pz) { clock.reset(now); return; }
     if (hold) {
       if (!okMine && now - holdAt < OK_WAIT_MS) return;
-      hold = false; lastTime = now; acc = 0;
+      hold = false; clock.reset(now);
       call(o.onReady, { mine: okMine, theirs: true, go: true });
     }
-    acc += Math.min(250, now - lastTime);
-    lastTime = now;
-    const dt = 1000 / TICK_HZ;
-    let n = 0;
-    while (acc >= dt && n < 5 && st.phase !== 'over') { acc -= dt; n += 1; step(st, [input, null]); }
-    if (acc > dt * 5) acc = 0;
+    let n = clock.due(now);
     if (!n) return;
-    last = snapOf(st);
-    call(o.onSnap, last);
+    for (; n > 0 && st.phase !== 'over'; n--) step(st, [input, null]);
+    last = frameOf(st);
+    call(o.onFrame, last, clock.at);
     if (st.phase === 'over') finish('full');
   }
   // the caller gets its handle first, then the match begins
   startT = timers.setTimeout(() => {
     startT = 0;
     if (over) return;
-    call(o.onStart, { teams, names, me: 0, len: st.len });
-    lastTime = timers.now();
-    holdAt = lastTime;
+    call(o.onStart, { teams, names, me: 0, seconds: st.len / TICK_HZ });
+    holdAt = timers.now();
+    clock.reset(holdAt);
     if (hold) call(o.onReady, { mine: okMine, theirs: true, go: false });
     loop = timers.setInterval(tick, Math.round(500 / TICK_HZ));
   }, 0);
 
   return {
     role: 'host', me: 0,
-    setInput(i) { input = readInputMsg(i); },
+    setInput(i) { input = readInput(i); },
+    pump() { if (loop && !over) tick(); },
     ready() { okMine = true; },
     get waiting() { return hold; },
     pause(on) {

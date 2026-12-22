@@ -28,6 +28,7 @@
 import { FORMATIONS, FORMATION_IDS, TIERS, TIER_WEIGHT, LAB, POS_NAME, fits, buildDB, hashStr, mulberry32, OVR_MAX } from './data.js';
 import { emptyLedger, normalizeLedger } from './trade-net.js'; // 거래소: the save's trade ledger (no DOM, no imports)
 import { newLeague, normalizeLeague, addGiftTrophies, SEASON, LEAGUES, RANK_BASIS } from './league-data.js'; // 경기장 리그: the save's league state (no DOM, no imports)
+import { LEVEL_EVEN, PLAN_CODES, PLAN_EVEN, isLevel } from './live-tactics.js'; // 직접 조작 경기: the plan and the 연습 level (no DOM, no imports)
 
 export const SAVE_VERSION = 1;
 
@@ -222,6 +223,7 @@ export function newSave(now) { // eslint-disable-line no-unused-vars -- signatur
     gifts: [],          // 선물 already received (GIFTS ids), see "선물" below
     titles: [],         // 칭호 earned from achievement rewards (titleOf: the best one)
     // music: 배경음 (bgm.js), on unless turned off; tutorial: the 튜토리얼 was seen (tutorial.js)
+    // (and, only while they are not the usual ones: shake false, plan and level of the 직접 조작 경기 - see setSetting)
     settings: { sound: true, fast: false, formation: '321', music: true, tutorial: false },
     metrics: newMetrics(),
     trade: emptyLedger(), // 거래소 journal { v: 1, entries: [] } of trade-net.js, see "거래소" at the end
@@ -1548,12 +1550,22 @@ export function clearNewIds(save, cardId) {
   save.newIds = cardId === undefined || cardId === null ? [] : save.newIds.filter((id) => id !== cardId);
 }
 
-/** Extra: validated settings change ('sound' | 'fast' booleans, 'formation' id). Returns true if applied. */
+/** The plan my team begins a 직접 조작 경기 with (a code of live-tactics.js), and how strong the computer plays in 연습 (a LEVELS id). */
+export const settingPlan = (save) => (save && isObj(save.settings) && isPlan(save.settings.plan) ? save.settings.plan : PLAN_EVEN);
+export const settingLevel = (save) => (save && isObj(save.settings) && isLevel(save.settings.level) ? save.settings.level : LEVEL_EVEN);
+const isPlan = (v) => Number.isInteger(v) && v >= 0 && v < PLAN_CODES;
+
+/** Extra: validated settings change ('sound' | 'fast' booleans, 'formation' id, 'plan' code, 'level' id). Returns true if applied. */
 export function setSetting(save, key, value) {
   if (!save || !isObj(save.settings)) return false;
   // 'shake' (화면 흔들림과 번쩍임, 2026-12-22) is kept only while it is off, so older saves and their checks stay as they are
   if (key === 'shake' && typeof value === 'boolean') {
     if (value) delete save.settings.shake; else save.settings.shake = false;
+    return true;
+  }
+  // ... and so are the plan and the 연습 level (2026-12-23): only while they are not the usual ones
+  if ((key === 'plan' && isPlan(value)) || (key === 'level' && isLevel(value))) {
+    if (value === (key === 'plan' ? PLAN_EVEN : LEVEL_EVEN)) delete save.settings[key]; else save.settings[key] = value;
     return true;
   }
   if ((key === 'sound' || key === 'fast' || key === 'music' || key === 'tutorial') && typeof value === 'boolean') {
@@ -3025,6 +3037,8 @@ export function migrate(raw) {
         s.settings.music = bool(get(st, 'music'), true);
         s.settings.tutorial = bool(get(st, 'tutorial'), false);
         if (get(st, 'shake') === false) s.settings.shake = false;
+        setSetting(s, 'plan', get(st, 'plan'));
+        setSetting(s, 'level', get(st, 'level'));
       }
     });
 

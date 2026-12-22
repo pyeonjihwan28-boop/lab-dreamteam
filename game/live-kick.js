@@ -1,8 +1,9 @@
-// live-kick.js - what a kick does: whom a pass finds and how, where a shot goes and how hard, and the kick-off.
-// The ball's way from there on is live-ball.js.
+// live-kick.js - what a kick does: the wind-up of the leg and the moment it meets the ball, whom a pass finds and how,
+// where a shot goes and how hard, and the kick-off. The ball's way from there on is live-ball.js.
 
-import { FIELD, GOAL_HALF, MID_Y, N, OVR_FX, PS, T, clamp, event, fwdOf, gauss, goalXOf, has, hyp, keeperOf, psFx, rnd, segDist, sgnOf, worldX } from './live-base.js';
+import { FIELD, GOAL_HALF, HARD, MID_Y, N, OVR_FX, PS, T, clamp, event, fwdOf, gauss, goalXOf, has, hyp, keeperOf, kicking, psFx, rnd, segDist, sgnOf, startAct, worldX } from './live-base.js';
 import { fly, meeting } from './live-ball.js';
+import { ACTS } from './live-words.js';
 
 // shots (2026-12-20): on target for sure from inside AIM_RANGE metres; opponents within PIERCE_R metres of the shooter
 // cannot stop the ball for PIERCE_S seconds
@@ -23,6 +24,53 @@ export const SHOT_POWER = 70;
 export const RECEIVE_S = 0.9;
 const powerK = (pw) => 0.88 + 0.17 * (clamp(Number.isFinite(pw) ? pw : SHOT_POWER, 0, 100) / 100);
 
+/* ------------------------------------------------------------------ the leg and the moment it meets the ball */
+
+/**
+ * From the press to the ball leaving the foot (s, 2026-12-23; at once before). The act begins in the tick of the press,
+ * so the player sees his man answer; the ball leaves when the boot is there, and the sound comes with it. A kick that has
+ * begun is played: nobody takes the ball off him meanwhile, so a press right in front of a defender is worth what it was.
+ */
+export const WINDUP = Object.freeze({ pass: 0.067, shot: 0.083 });
+
+/**
+ * Player i begins a kick. job = { how: 'pass' | 'through' | 'lob' | 'shot', mx, my (the stick), p (a shot's power 0..100),
+ * wait (ticks he may still wait for a ball on its way: a first-time kick) }. The target is found when the ball leaves,
+ * the direction is the stick's at the press. A leg that is drawn back already ('charge': the key was held) saves a
+ * pass its wind-up, so a short press of the one kick key passes when it is let go, as before.
+ */
+export function startKick(st, i, job) {
+  const me = st.players[i], was = me.act;
+  if (kicking(st, i)) return;   // one kick at a time
+  const shot = job.how === 'shot';
+  const back = was && was.kind === 'charge' && !shot ? was.t : 0;
+  const hit = Math.max(0, T(shot ? WINDUP.shot : WINDUP.pass) - back);
+  const dir = hyp(job.mx, job.my) > 0.3 ? Math.atan2(job.my, job.mx) : shot ? Math.atan2(MID_Y - me.y, goalXOf(me.side) - me.x) : undefined;
+  const a = startAct(st, i, shot ? (has(me, 'finesse') ? 'finesse' : 'shot') : job.how === 'lob' ? 'long' : 'pass', { dir, job });
+  a.len += hit - a.hit; a.hit = hit;
+}
+
+/** The kicks whose moment has come: the ball leaves the foot. */
+export function strikes(st) {
+  const b = st.ball;
+  for (let i = 0; i < st.players.length; i++) {
+    const a = st.players[i].act, job = a && a.job;
+    if (!job) continue;
+    if (b.owner !== i) {
+      // the ball of a first-time kick may still be on its way to him; if it went elsewhere there is nothing to kick
+      if (job.wait > 0 && b.owner < 0 && b.to === i) job.wait -= 1; else a.job = null;
+      continue;
+    }
+    if (a.t < a.hit) { b.safe = Math.max(b.safe, 2); continue; }   // (until the next tick's turn, whoever is first in it)
+    a.job = null;
+    // (one pass so far: 'through' and 'lob' play it too)
+    if (job.how === 'shot') shoot(st, i, job.mx, job.my, job.p); else pass(st, i, job.mx, job.my);
+    st.players[i].act.dir = Math.atan2(b.vy, b.vx);
+  }
+}
+
+/* ------------------------------------------------------------------ the kicks */
+
 /**
  * The kick-off (the user's "킥오프시 무조건 뒤로 보내게", 2026-12-20): the kicker does not choose, the ball always goes
  * back to a team-mate behind him - a midfielder about ten metres away when there is one -, who is the player his
@@ -42,20 +90,26 @@ export function kickBack(st) {
     const sc = Math.abs(hyp(m.x - me.x, m.y - me.y) - 11) + (m.pos === 'MF' ? 0 : 3);
     if (sc < bestS) { bestS = sc; best = j; }
   }
-  if (best < 0) { release(st, k, -sgn * 14, 0, -1); event(st, 'pass'); return; }   // nobody there: straight back
+  if (best < 0) { release(st, k, -sgn * 14, 0, -1); kicked(st, 'pass', 1); return; }   // nobody there: straight back
   const m = st.players[best];
   const d = hyp(m.x - me.x, m.y - me.y);
   const v = clamp(9 + d * 0.72, 12, 25);
   release(st, k, ((m.x - me.x) / d) * v, ((m.y - me.y) / d) * v, best);
   st.ctl[me.side] = best;
   st.koTo = best;
-  event(st, 'pass');
+  kicked(st, 'pass', 1);
+}
+
+/** The ball has left the foot of the man who kicked it: said with whom it is meant for. extra 1 = a kick-off. */
+function kicked(st, name, extra = 0) {
+  const b = st.ball;
+  event(st, name, { actor: b.kick, other: b.to, power: hyp(b.vx, b.vy) / HARD, extra });
 }
 
 export function release(st, idx, vx, vy, to) {
   const b = st.ball;
   const p = st.players[idx];
-  b.owner = -1; b.vx = vx; b.vy = vy; b.to = to; b.last = idx; b.kick = idx; b.shot = -1; b.shotT = 0; b.thru = 0; b.thruT = 0; b.air = 0; b.airN = 0; b.chip = 0; b.kr = 0; b.dead = 0; b.deadBy = -1; b.no = idx; b.noT = T(0.4); b.safe = 0; b.into = 0;
+  b.owner = -1; b.vx = vx; b.vy = vy; b.to = to; b.last = idx; b.kick = idx; b.shot = -1; b.shotT = 0; b.thru = 0; b.thruT = 0; b.air = 0; b.airN = 0; b.chip = 0; b.kr = 0; b.dead = 0; b.deadBy = -1; b.no = idx; b.noT = T(0.4); b.safe = 0; b.into = 0; b.z = 0; b.vz = 0; b.spin.side = 0; b.spin.back = 0;
   const l = hyp(vx, vy) || 1;
   p.dx = vx / l; p.dy = vy / l;
   b.x = clamp(p.x + p.dx * 1.0, 0.4, FIELD.w - 0.4);
@@ -103,7 +157,7 @@ export function pass(st, idx, mx, my) {
     // nobody that way: the ball is played into the space the stick points at (or ahead)
     const ux = aimed ? mx / len : sgn, uy = aimed ? my / len : 0;
     release(st, idx, ux * 17, uy * 17, -1);
-    event(st, 'pass');
+    kicked(st, 'pass');
     return;
   }
   const m = st.players[best];
@@ -128,7 +182,7 @@ export function pass(st, idx, mx, my) {
       release(st, idx, Math.cos(ang) * v, Math.sin(ang) * v, best);
       st.ball.into = 1;
       st.ctl[me.side] = best;
-      event(st, 'through');
+      kicked(st, 'through');
       psFx(st, idx, 'sharp');
       return;
     }
@@ -144,7 +198,8 @@ export function pass(st, idx, mx, my) {
   release(st, idx, Math.cos(ang) * speed, Math.sin(ang) * speed, best);
   if (lofted) fly(st, d0, speed, 0.8, best);
   st.ctl[me.side] = best;
-  event(st, lofted ? (thrown && me.pos === 'GK' ? 'lthrow' : 'long') : 'pass');
+  if (lofted && thrown && me.pos === 'GK') startAct(st, idx, 'throw', { t: ACTS.throw.hit });
+  kicked(st, lofted ? (thrown && me.pos === 'GK' ? 'throw' : 'long') : 'pass');
   if (lofted) psFx(st, idx, thrown ? (me.pos === 'GK' && has(me, 'gkthrow') ? 'gkthrow' : 'deadball') : 'long');
   else psFx(st, idx, 'sharp');
 }
@@ -188,12 +243,12 @@ export function shoot(st, idx, mx, my, pw = SHOT_POWER) {
   st.ball.shot = idx; st.ball.shotT = T(2.5);
   if (chip) {
     const b = st.ball;
-    b.chip = 1; b.air = b.airN = Math.max(3, T((dk + 2) / speed));
+    b.chip = 1; b.air = b.airN = Math.max(T(0.1), T((dk + 2) / speed));
     // over the keeper: once it has cleared him he does not get it back before the line
-    if (rnd(st) < PS.chipOver) { b.thru |= 1 << keeperOf(st, 1 - me.side); b.thruT = Math.max(b.thruT, T(d / (speed * 0.85)) + 2); }
+    if (rnd(st) < PS.chipOver) { b.thru |= 1 << keeperOf(st, 1 - me.side); b.thruT = Math.max(b.thruT, T(d / (speed * 0.85) + 0.067)); }
   }
   // the keeper gets less far to a curled ball
   st.ball.kr = finesse ? PS.finesseReach : 0;
-  event(st, chip ? 'chip' : finesse ? 'finesse' : has(me, 'power') && outside ? 'power' : 'shot');
+  kicked(st, chip ? 'chip' : finesse ? 'finesse' : has(me, 'power') && outside ? 'power' : 'shot');
   psFx(st, idx, chip && 'chip', finesse && 'finesse', outside && 'power', dead && 'deadball');
 }

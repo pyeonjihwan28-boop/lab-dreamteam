@@ -10,10 +10,10 @@
 //                                  screen, the away side played by the game, nothing counted (live-net createPractice)
 //   liveBusy(), askLeave()         for every other way out of a match (the logo): is something at stake, and the question
 //
-// The match itself is live-sim.js; who runs it and how it travels is live-net.js; the keys and the touch controls are
-// live-input.js; the pitch, the players and the camera are live-view.js. This file is the screen round them: it shows the
-// newest pictures (a little behind, sliding from one to the next, so the screen is smooth although pictures come 15 or
-// 30 times a second), the words of the match, its dialogs, the voices, and settles the result.
+// The match itself is live-sim.js; who runs it and how it travels is live-net.js; which moment of it is drawn when is
+// live-loop.js; the keys and the touch controls are live-input.js; the picture is view/match-view.js and the sound
+// snd/match-sound.js. This file is the screen round them: for every picture of the display it lets the match go on to this
+// moment and shows it (frame), and it has the words of the match, its dialogs, the voices, and settles the result.
 // What is at stake (a 코인 내기, a place in an 온라인 토너먼트) counts from the kick-off. Leaving in the middle by any way -
 // the back button and the logo ask first (quit), another screen, a closed page - is a defeat; the other player leaving
 // is a win; a line that breaks ends the match at the score so far. While a match runs its tab says so in localStorage
@@ -27,20 +27,19 @@ import { icon } from './art.js';
 import { onDuelLine, sendDuelLine } from './hub.js';
 import { BET_CHOICES, cleanBet, createCalls, createSession, createPractice } from './live-net.js';
 import { tabler } from './tabler.js';
-import { TICK_HZ, PK_PICK_S, mixSnap, minuteOf, liveResult, liveTeam, cleanLabel, readPk } from './live-sim.js';
+import { PK_PICK_S, minuteOf, liveResult, liveTeam, cleanLabel } from './live-sim.js';
 import { MatchInput, HOLD_MS } from './live-input.js';
-import { KITS, worldHTML, MatchDrawing } from './live-view.js';
+import { Film } from './live-loop.js';
+import { KITS, createMatchView } from './view/match-view.js';
+import { createMatchSound } from './snd/match-sound.js';
 
 const ic = (name, size = 20) => icon(name, { size });
 // 마이크 (2026-12-21): the two small pictures of the voice buttons, drawn here
 const MIC_SVG = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor" fill-opacity=".25"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3M8.5 21h7"/><path class="lv-voff" d="M4 4l16 16"/></svg>';
 const SPK_SVG = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 9.5h3.2L12 5.5v13l-4.8-4H4z" fill="currentColor" fill-opacity=".25"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.6 7.6 0 0 1 0 11"/><path class="lv-voff" d="M4 4l16 16"/></svg>';
 const MIC_WHY = { denied: '브라우저에서 마이크 사용을 허용해 주세요', blocked: 'claude.ai 페이지 안에서는 브라우저가 마이크를 막아요 · GitHub 주소로 연 게임에서 사용', nomic: '마이크를 찾지 못했어요', none: '이 연결에서는 마이크를 쓸 수 없어요', error: '마이크를 켜지 못했어요' };
-// How far behind the newest picture the screen runs (ms). Far enough that the next picture is nearly always there:
-// a screen that has to guess ahead and is then put right makes the players tremble (40 / 70 did, 2026-12-20).
-const DELAY = { host: 60, guest: 95 };
-/** The words that show for a moment when something happens (English, like the user's example "Miss"). */
-const POP = { finesse: 'Finesse shot!', chip: 'Chip shot!', power: 'Power shot!', long: 'Long pass', lthrow: 'Long throw', dribble: 'Dribble!', through: 'Through pass', shot: 'Shoot!', save: 'Save!', miss: 'Miss', post: 'Post!', tackle: 'Tackle!', goal: 'Goal!', own: 'Own goal' };
+/** The words that show for a moment when something happens (English, like the user's example "Miss"), by the event. */
+const POP = { finesse: 'Finesse shot!', chip: 'Chip shot!', power: 'Power shot!', long: 'Long pass', throw: 'Long throw', dribble: 'Dribble!', through: 'Through pass', shot: 'Shoot!', catch: 'Save!', parry: 'Save!', miss: 'Miss', post: 'Post!', steal: 'Tackle!', goal: 'Goal!', own: 'Own goal' };
 POP.extra = '연장전 · 먼저 넣으면 승리';
 POP.pens = '승부차기';
 POP.pkin = 'GOAL!';
@@ -49,7 +48,8 @@ const POP_MS = 1100;
 // 상대 소리 (voiceGraph): turned up towards this peak (0..1), at most this many times
 const VOICE_PEAK = 0.35;
 const VOICE_GAIN_MAX = 12;
-const AHEAD = 1.2;                      // a late picture: the movement is carried on this far past the newest one
+/** Where a hand-played match is played (a key of the venue table, MATCH_CONTRACT.md "View"). */
+const VENUE = 'night';
 
 let calls = null;
 
@@ -445,9 +445,7 @@ class LiveScreen {
     this.me = this.role === 'host' ? 0 : 1;
     this.at = params.at;
     this.rival = this.practice ? { uid: '', name: '컴퓨터', power: 0 } : { uid: String(params.rival.uid || ''), name: cleanLabel(params.rival.name, 16) || '플레이어', power: Number(params.rival.power) || 0 };
-    this.snaps = [];          // [{ s, at }] the newest pictures
-    this.off = null;          // my clock minus the match's clock (ms), from the quickest arrivals
-    this.shown = null;
+    this.film = new Film(this.role);   // the newest frames of the match
     this.raf = 0;
     this.timers = [];
     this.popT = 0;
@@ -466,7 +464,7 @@ class LiveScreen {
     this.okTheirs = false;
     this.teams = null;
     this.names = ['', ''];
-    this.lastEv = 0;
+    this.sound = createMatchSound({ sfx: (name) => this.sfx(name), me: this.me });
     this.win = root.ownerDocument.defaultView || globalThis;
     root.classList.add('lv-view');
     const mine = this.free ? G.practiceTeam(app.save, this.at) : G.liveDuelTeam(app.save, this.at);
@@ -478,13 +476,13 @@ class LiveScreen {
       name: L.profileName(app.save), team,
       seconds: app.fast === true ? 4 : undefined,   // the play-through tests play a few seconds
       extra: app.fast === true ? 2 : undefined,
-      wait: this.hold, onReady: (r) => this.onReady(r), onPause: (r) => this.onPause(r), bet: this.bet, decide: !!this.cup,
-      onStart: (x) => this.onStart(x), onSnap: (s) => this.onSnap(s), onEnd: (r) => this.onEnd(r),
+      wait: this.hold, onReady: (r) => this.onReady(r), onPause: (r) => this.onPause(r), bet: this.bet, decide: !!this.cup, plan: L.settingPlan(app.save),
+      onStart: (x) => this.onStart(x), onFrame: (f, at) => this.onFrame(f, at), onEnd: (r) => this.onEnd(r),
     };
     if (this.practice) {
       // the computer's team: my own formation, strength and 플레이스타일, so the match is level
       const rival = { name: '컴퓨터', formation: team.formation, players: team.players.map((p, i) => ({ id: `cpu${i}`, person: p.person, name: `컴퓨터 ${i + 1}`, pos: p.pos, ovr: p.ovr })) };
-      this.session = createPractice({ ...common, rival, rivalName: '컴퓨터' });
+      this.session = createPractice({ ...common, rival, rivalName: '컴퓨터', level: L.settingLevel(app.save) });
     } else {
       this.session = createSession({ ...common, role: this.role, link: params.link, onMic: (on) => this.theirMic(on), checkTeam: (x) => fairTeam(x, this.rival.power) });
       this.voiceUp(params.link);
@@ -878,12 +876,12 @@ class LiveScreen {
         <button type="button" class="lv-vbtn lv-howbtn" id="lv-howbtn" data-act="how" aria-expanded="false" aria-controls="lv-how" title="조작법" aria-label="조작법">${tabler('device-gamepad-2', 18)}<span>조작법</span></button>
         <span class="en" aria-hidden="true">${this.practice ? 'PRACTICE' : this.cup ? 'CUP' : this.bet > 0 ? 'BET' : this.fromFriends ? 'FRIENDLY' : 'LIVE'}</span></header>
       <div class="lv-board" role="status" aria-live="polite">
-        <span class="lv-team is-home"><i class="lv-kit" style="background:${KITS[0]}" aria-hidden="true"></i><b id="lv-n0"></b></span>
+        <span class="lv-team is-home"><i class="lv-kit" style="background:${KITS[0].shirt}" aria-hidden="true"></i><b id="lv-n0"></b></span>
         <span class="lv-score"><b class="num" id="lv-s0">0</b><i aria-hidden="true">:</i><b class="num" id="lv-s1">0</b></span>
-        <span class="lv-team is-away"><b id="lv-n1"></b><i class="lv-kit" style="background:${KITS[1]}" aria-hidden="true"></i></span>
+        <span class="lv-team is-away"><b id="lv-n1"></b><i class="lv-kit" style="background:${KITS[1].shirt}" aria-hidden="true"></i></span>
         <span class="lv-clockbox">${tabler('stopwatch', 16)}<span class="lv-clock num" id="lv-clock">1'</span></span>
       </div>
-      <div class="lv-stage" id="lv-stage">${worldHTML()}
+      <div class="lv-stage" id="lv-stage">
         <p class="lv-pop" id="lv-pop" aria-hidden="true" hidden></p>
         <div class="lv-pk" id="lv-pk" hidden>
           <p class="lv-pk-h"><b>승부차기</b><span class="num" id="lv-pk-sc"></span></p>
@@ -914,15 +912,15 @@ class LiveScreen {
     this.showHow(true, this.hold ? 0 : howSeen() < HOW_FIRST_N ? HOW_FIRST_MS : HOW_LATER_MS);
     this.drawHow();
     howCount();
-    this.view = new MatchDrawing({ root: this.root, me: this.me, fxOn: () => this.fxOn(), reduced: () => !!this.app.reducedMotion });
+    this.view = createMatchView(this.$('#lv-stage'), { me: this.me, kits: KITS, venue: VENUE, quality: 'auto', reduced: () => !!this.app.reducedMotion, fx: () => this.fxOn() });
   }
 
   bind() {
     this.input = new MatchInput(this.root, this.win, {
       on: () => !this.ended,
-      ball: () => { const head = this.head(); return !!head && head.b[2] === head.ctl[this.me]; },
+      ball: () => this.onBall(),
       send: (m) => { if (this.session) this.session.setInput(m); },
-      gauge: () => this.gauges(),
+      gauge: () => { if (!this.raf) this.frame(); },   // (a page that draws no frames)
       sig: (kind, down) => this.keySig(kind, down),
       first: () => this.voiceKick(),
       pkOpen: () => this.pkOpen,
@@ -942,6 +940,7 @@ class LiveScreen {
       if (b.dataset.act === 'spk') { try { b.blur(); } catch (err) { /* ignore */ } this.toggleSpk(); return; }
       if (b.dataset.act === 'how') { try { b.blur(); } catch (err) { /* ignore */ } this.showHow(this.hold || this.$('#lv-how').hidden, 0); return; }
       if (b.dataset.act === 'fx') { this.setFx(!this.fxWanted()); return; }
+      if (b.dataset.act === 'plan') { this.setPlan(Number(b.dataset.code)); return; }
       if (b.dataset.act === 'how-close') {
         if (!this.hold) { this.showHow(false); return; }
         // before kick-off the press is my 확인: the card stays and shows who the match waits for
@@ -975,8 +974,7 @@ class LiveScreen {
     clearTimeout(this.sig.t[kind]);
     if (down) {
       if (kind === 'space') {
-        const head = this.head();
-        this.sig.mine = !!head && head.b[2] === head.ctl[this.me];
+        this.sig.mine = this.onBall();
         this.sig.at = this.clock();
         lab.textContent = this.sig.mine ? '패스 · 길게 누르면 슛' : '태클';
         clearTimeout(this.sig.hold);
@@ -997,9 +995,14 @@ class LiveScreen {
 
   clock() { return this.win.performance && typeof this.win.performance.now === 'function' ? this.win.performance.now() : Date.now(); }
 
-  /** The newest picture, or null before the first. */
-  head() { return this.snaps.length ? this.snaps[this.snaps.length - 1].s : null; }
-  gauges() { this.view.gauges(this.head(), this.clock(), this.input ? this.input.charge : null); }
+  /** The man I steer has the ball. */
+  onBall() { const f = this.film.newest; return !!f && f.ball.owner === f.ctl[this.me]; }
+
+  /** 전술: another plan from now on (a code of live-tactics.js), kept for the next match too. */
+  setPlan(code) {
+    this.input.setPlan(code);
+    if (L.setSetting(this.app.save, 'plan', code)) { try { this.app.commit(); } catch (err) { /* it still holds for this match */ } }
+  }
 
   /** 승부차기: my direction for the kick on the screen (1 위 · 2 가운데 · 3 아래), once. */
   pkChoose(k) {
@@ -1018,7 +1021,7 @@ class LiveScreen {
     if (!pk) { this.pkOpen = false; if (!box.hidden) box.hidden = true; return; }
     const me = this.me;
     const kicking = pk.side === me;
-    const open = pk.stage === 0 && pk.t <= PK_PICK_S * TICK_HZ;
+    const open = pk.stage === 0 && pk.t <= PK_PICK_S;
     const chosen = this.input.pkN === pk.n;
     this.pkOpen = open && !chosen && !this.ended;
     const set = (id, v) => { const el = this.$(id); if (el && el.textContent !== v) el.textContent = v; };
@@ -1029,10 +1032,10 @@ class LiveScreen {
     let say = '';
     if (pk.stage === 1) {
       const out = pk.goal ? (kicking ? '골!' : '실점') : (kicking ? '막혔어요' : '막았어요!');
-      say = pk.t < 40 ? `${out} · 킥 ${DIR[pk.kd]} · 키퍼 ${DIR[pk.gd]}` : `킥 ${DIR[pk.kd]} · 키퍼 ${DIR[pk.gd]}`;
+      say = pk.t < 1.33 ? `${out} · 킥 ${DIR[pk.kd]} · 키퍼 ${DIR[pk.gd]}` : `킥 ${DIR[pk.kd]} · 키퍼 ${DIR[pk.gd]}`;
     } else if (!open) say = kicking ? '내가 찰 차례 · 곧 방향 선택' : '상대가 찰 차례 · 곧 막을 방향 선택';
     else {
-      const sec = Math.max(1, Math.ceil(pk.t / TICK_HZ));
+      const sec = Math.max(1, Math.ceil(pk.t));
       say = chosen ? `${DIR[this.input.pkK - 1]} 선택 · 상대를 기다리는 중` : `${kicking ? '찰 방향 선택' : '막을 방향 선택'} · ${sec}초 · 안 고르면 가운데`;
     }
     set('#lv-pk-say', say);
@@ -1045,8 +1048,8 @@ class LiveScreen {
     if (box.hidden) box.hidden = false;
   }
 
-  onStart({ teams, names, len }) {
-    this.len = len;
+  onStart({ teams, names, seconds }) {
+    this.seconds = seconds;
     const app = this.app;
     if (this.bet > 0 && !this.betTaken) {
       // the stake leaves the purse now: a game that is closed in the middle has lost it
@@ -1063,7 +1066,7 @@ class LiveScreen {
     if (!this.practice) { this.beat(); this.beatT = setInterval(() => this.beat(), BEAT_MS); }
     this.teams = teams;
     this.names = names;
-    this.view.start(teams);
+    this.view.setTeams(teams);
     for (const side of [0, 1]) {
       const el = this.$(`#lv-n${side}`);
       if (el) el.textContent = side === this.me ? `${names[side]} (나)` : names[side];
@@ -1085,41 +1088,34 @@ class LiveScreen {
     if (this.closing && k) noteLeft(k, n); else writeBeat(null);
   }
 
-  onSnap(s) {
-    // When a picture is shown is decided by its tick, not by the moment it arrived: ticks are exactly 1 / TICK_HZ
-    // apart, arrivals are not (a timer that fires late, two ticks in one turn, the network). `off` follows the
-    // quickest arrivals, so the players move evenly (the user's "움직임 더 부드럽게", 2026-12-20).
-    const arrive = this.win.performance && typeof this.win.performance.now === 'function' ? this.win.performance.now() : Date.now();
-    const ideal = (s.n * 1000) / TICK_HZ;
-    const cand = arrive - ideal;
-    this.off = this.off === null || Math.abs(cand - this.off) > 400 ? cand : Math.min(cand, this.off + 0.4);
-    const at = ideal + this.off;
-    if (this.snaps.length && at <= this.snaps[this.snaps.length - 1].at) return;   // an old picture
-    this.snaps.push({ s, at });
-    if (this.snaps.length > 6) this.snaps.shift();
-    if (s.e[0] !== this.lastEv) {
-      this.lastEv = s.e[0];
-      const k = s.e[1];
-      // the kick, the net and the whistle are recorded effects (app.js SAMPLES, 2026-12-22); a pass is the same kick, softer
-      if (k === 'shot' || k === 'chip' || k === 'power' || k === 'finesse') this.sfx('kick');
-      else if (k === 'pass' || k === 'through' || k === 'long') this.sfx('kickSoft');
-      else if (k === 'save') this.sfx('save');
-      else if (k === 'miss') this.sfx('miss');
-      else if (k === 'post') this.sfx('post');
-      else if (k === 'whistle' || k === 'end') this.sfx('whistle');
-      else if (k === 'extra' || k === 'pens') this.sfx('spin');
-      else if (k === 'pkin' || k === 'pkno') { const pk = readPk(s.pk); const mineKick = pk && pk.side === this.me; this.sfx(k === 'pkin' ? (mineKick ? 'goal' : 'miss') : (mineKick ? 'miss' : 'save')); }
-      else if (k === 'goal' || k === 'own') {
-        const g = s.g[s.g.length - 1];
-        this.sfx(g && g[0] === this.me ? 'goal' : 'miss');
-        this.sfx('net');
-        if (g && g[0] === this.me) this.sfx('cheer');
-        this.view.goal(s, this.clock());
-      }
-      if (POP[k]) this.pop(POP[k], k);
-      this.view.shakeBy(k, this.clock());
+  /** The newest moment of the match (live-net): kept for the picture, which follows at its own pace (frame). */
+  onFrame(f, at) {
+    this.film.push(f, at);
+    if (!this.raf) this.frame();   // a page that draws no frames (a test) still shows the newest one
+  }
+
+  /** One picture of the display: the match goes on to this moment, with what is pressed now, and this moment is shown. */
+  frame() {
+    if (!this.session || !this.root.isConnected) return;
+    this.session.pump();
+    if (this.ended) return;   // that was its last step (onEnd has shown it)
+    const now = this.clock(), f = this.film.frame(now);
+    if (f) this.show(f, now);
+  }
+
+  /** A moment of the match: what has happened up to it - told once to the picture, the sound and the words -, and how it looks. */
+  show(f, now) {
+    f.hand = this.input.hand(now);
+    for (const ev of this.film.news(f)) {
+      this.view.cue(ev);
+      this.sound.event(ev);
+      if (POP[ev.name]) this.pop(POP[ev.name], ev.name);
     }
-    if (!this.raf) this.frame();   // a page that draws no frames (a test) still shows the newest picture
+    const k = f.ball.owner;
+    this.sound.scene({ danger: f.danger, possession: k < 0 ? -1 : k < f.players.length / 2 ? 0 : 1, score: f.score, time: f.clock, venue: VENUE });
+    this.view.setFrame(f);
+    this.view.draw(now);
+    this.words(f);
   }
 
   /** A word for what just happened, over the pitch for a moment (the user's "상황별 글자도 뜨게 (예 : Miss)", 2026-12-20). */
@@ -1136,63 +1132,35 @@ class LiveScreen {
     this.popT = setTimeout(() => { this.popT = 0; el.hidden = true; }, POP_MS);
   }
 
-  /** The match is over: its last moment is painted, whatever still moved in it at rest, and the frame loop ends. */
+  /** The match is over: its last moment is shown at rest, and the frame loop ends. */
   freeze() {
     try { if (this.raf) this.win.cancelAnimationFrame(this.raf); } catch (err) { /* ignore */ }
     this.raf = 0;
-    this.view.rest();
-    const last = this.snaps[this.snaps.length - 1];
-    if (!last || !this.root.isConnected) return;
-    this.snaps = [last];
-    this.paint({ ...last.s, x: [] });
+    const last = this.film.still();
+    if (last && this.root.isConnected) this.show({ ...last, phase: 'over' }, this.clock());
+    this.sound.stop();
   }
 
-  /** Draws the moment a little behind the newest picture. */
-  frame() {
-    if (!this.snaps.length || !this.root.isConnected) return;
-    const now = (this.win.performance && typeof this.win.performance.now === 'function' ? this.win.performance.now() : Date.now()) - DELAY[this.role];
-    const n = this.snaps.length;
-    let a = this.snaps[0], b = this.snaps[n - 1];
-    for (let i = 0; i < n - 1; i++) {
-      if (this.snaps[i].at <= now && this.snaps[i + 1].at >= now) { a = this.snaps[i]; b = this.snaps[i + 1]; break; }
-    }
-    let s;
-    if (!this.raf || n < 2) s = b.s;
-    else if (now >= b.at) {
-      // the next picture is late: go on a little along the last movement instead of standing still
-      a = this.snaps[n - 2];
-      s = b.s.ph === 'play' ? mixSnap(a.s, b.s, Math.min(AHEAD, (now - a.at) / Math.max(1, b.at - a.at)), AHEAD) : b.s;
-    } else if (now <= a.at) s = a.s;
-    else s = mixSnap(a.s, b.s, (now - a.at) / Math.max(1, b.at - a.at));
-    this.paint(s);
-  }
-
-  paint(s) {
-    this.view.paint(s, this.clock(), this.input.charge);
-    const head = this.snaps[this.snaps.length - 1].s;
-    if (this.shown && this.shown.n === head.n) return;
-    // the words follow the newest picture, not the one being slid to
+  /** The words over the picture: the score, the clock, the 승부차기 panel, the banner. */
+  words(f) {
     const set = (id, v) => { const el = this.$(id); if (el && el.textContent !== v) el.textContent = v; };
-    set('#lv-s0', String(head.sc[0]));
-    set('#lv-s1', String(head.sc[1]));
-    set('#lv-clock', head.ph === 'pens' || head.pk ? 'PK' : head.et ? '연장' : `${minuteOf(head.c, this.len)}'`);
-    this.pkPaint(head.ph === 'pens' ? readPk(head.pk) : null);
+    set('#lv-s0', String(f.score[0]));
+    set('#lv-s1', String(f.score[1]));
+    set('#lv-clock', f.pk ? 'PK' : f.et ? '연장' : `${minuteOf(f.clock, this.seconds)}'`);
+    this.pkPaint(f.phase === 'pens' ? f.pk : null);
     const banner = this.$('#lv-banner');
-    if (banner) {
-      let text = '';
-      if (head.ph === 'ready') text = head.et ? '연장전 · 먼저 넣으면 승리' : '준비';
-      else if (head.ph === 'goal') {
-        const g = head.g[head.g.length - 1];
-        const pl = g && g[1] >= 0 && this.teams ? this.teams[g[0]].players[g[1]] : null;
-        // an own goal: the one who put it in plays for the other side
-        const og = g && g[1] < 0 && this.teams ? this.teams[1 - g[0]].players[-g[1] - 1] : null;
-        text = (g && g[1] < 0 ? `자책골 ${og ? og.name : ''}` : `골! ${pl ? pl.name : ''}`).trim();
-      } else if (head.ph === 'over') text = '경기 종료';
-      if (banner.textContent !== text) banner.textContent = text;
-      banner.hidden = !text;
-      banner.dataset.kind = head.ph;
-    }
-    this.shown = head;
+    if (!banner) return;
+    let text = '';
+    if (f.phase === 'ready') text = f.et ? '연장전 · 먼저 넣으면 승리' : '준비';
+    else if (f.phase === 'goal' && f.goals.length && this.teams) {
+      const g = f.goals[f.goals.length - 1], own = g.slot < 0;
+      // an own goal: the one who put it in plays for the other side
+      const pl = own ? this.teams[1 - g.side].players[-g.slot - 1] : this.teams[g.side].players[g.slot];
+      text = `${own ? '자책골' : '골!'} ${pl.name}`;
+    } else if (f.phase === 'over') text = '경기 종료';
+    if (banner.textContent !== text) banner.textContent = text;
+    if (banner.hidden !== !text) banner.hidden = !text;
+    if (banner.dataset.kind !== f.phase) banner.dataset.kind = f.phase;
   }
 
   /** The tournament of this match goes on for me (cup4.js). */
@@ -1346,8 +1314,7 @@ class LiveScreen {
     this.settled = true;
     const app = this.app;
     const teams = r.teams || this.teams;
-    const head = this.snaps.length ? this.snaps[this.snaps.length - 1].s : null;
-    const live = liveResult(teams, r.score || (head ? head.sc : [0, 0]), r.goals || (head ? head.g : []), this.me);
+    const live = liveResult(teams, r.score, r.goals, this.me);
     const theirs = teams ? teams[1 - this.me] : { players: [] };
     const res = G.finishLiveDuel(app.save, { uid: this.rival.uid, name: this.rival.name, players: theirs.players }, live, forfeit, app.now());
     try { app.store.save(app.save); } catch (err) { console.error('[live] store.save', err); }
@@ -1364,6 +1331,7 @@ class LiveScreen {
     for (const t of this.timers) clearTimeout(t);
     this.timers = [];
     this.input.destroy();
+    this.view.destroy();
     if (this.popT) { clearTimeout(this.popT); this.popT = 0; }
     this.win.removeEventListener('pagehide', this.onHide);
     this.root.onclick = null;

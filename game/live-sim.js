@@ -4,41 +4,47 @@
 // A small 7-a-side football game seen from above. One browser (the host: the one who asked for the match) runs
 // this simulation; the other sends what its player presses and draws what the host sends back (live-net.js).
 // Nothing here knows about the page or the network: createMatch() makes a state, step() moves it one tick on,
-// snapOf() is the small picture of a state that travels to the other browser and that live.js draws.
+// frameOf() is what the screen needs of a state and snapOf() the same as a small picture for the other browser.
+// MATCH_CONTRACT.md (beside the game folder) has every shape with an example, and who works on which file.
 //
 // The pitch is FIELD.w x FIELD.h (metres), the home team (side 0, the host) plays to the right, the away team
 // (side 1) to the left. Each side moves ONE player at a time: the one with the ball, else the one nearest to it
 // (changed by the game). The other six keep their places in the formation, follow the ball as a block, and one
 // of them closes the player with the ball down; the goalkeeper keeps his goal by himself.
-//   input of a side = { mx, my, a, b, c } (c = how many times 드리블 was pressed, since 2026-12-20): mx / my = the stick (-1..1), a / b = how many times 패스 and 슛 were
-//   pressed so far (counters, so a press that travels twice is still one press). With the ball: a = pass to the
-//   team-mate the stick points at, b = shot at the goal (the stick picks the corner). Without it: both = tackle.
+// What a side presses comes as one small message, readInput(): the stick, and counters of the presses, so a press that
+// travels twice is still one press. With the ball: a pass to the team-mate the stick points at, a shot at the goal (the
+// stick picks the corner). Without it: a tackle.
 // There are no throw-ins and no corners: the ball comes back off the boards around the pitch, as in a hall.
 // A card's OVR makes its player a little faster, his shot harder and truer, his tackle and (in goal) his hands
 // surer. Everything random comes from the state's own seed: the same inputs give the same match.
 // No DOM. step() never throws on a state it made itself.
 //
-// The parts of the engine, one file each: live-base.js (pitch, sides, dice, tables), live-ball.js, live-kick.js,
-// live-keeper.js, live-move.js, live-ai.js, live-pens.js, live-snap.js. This file holds the state, the order of a tick,
-// the phases and the clock, and it is the door: whatever the screen, the network and the tests need is exported here.
+// The parts of the engine, one file each: live-words.js (acts, events, phases), live-base.js (pitch, sides, dice, tables),
+// live-ball.js, live-kick.js, live-keeper.js, live-move.js, live-ai.js, live-tactics.js, live-stats.js, live-pens.js,
+// live-snap.js. This file holds the state, the order of a tick, the phases and the clock, and it is the door: whatever the
+// screen, the network and the tests need is exported here.
 
 import { FORMATIONS, OVR_MAX } from './data.js';
 import { cleanStyles, stylesOf } from './playstyle.js';
-import { FIELD, MATCH_SECONDS, MATCH_TICKS, MID_X, MID_Y, N, PS, T, baseOf, clamp, event, hasOwn, isObj, nearestOutfield, sgnOf, worldX, worldY } from './live-base.js';
+import { FIELD, HARD, MATCH_SECONDS, MATCH_TICKS, MID_X, MID_Y, N, PS, T, TICK_HZ, age, baseOf, clamp, dangerOf, event, hasOwn, hyp, isObj, nearestOutfield, sgnOf, startAct, worldX, worldY } from './live-base.js';
 import { moveBall, moveBallFree } from './live-ball.js';
-import { SHOT_POWER, kickBack } from './live-kick.js';
+import { SHOT_POWER, WINDUP, kickBack, strikes } from './live-kick.js';
 import { keeperHands } from './live-keeper.js';
-import { control, movePlayers, presses, receive } from './live-move.js';
+import { control, movePlayers, noted, presses, receive } from './live-move.js';
 import { botInput } from './live-ai.js';
 import { startPens, stepPens } from './live-pens.js';
+import { assistOf, newTally, tally } from './live-stats.js';
+import { LEVELS, PLAN_CODES, PLAN_EVEN } from './live-tactics.js';
 
-export { FIELD, FIELD_K, MATCH_SECONDS, MATCH_TICKS, N, OVR_FX, PS, TICK_HZ } from './live-base.js';
-export { CATCH_R, POST_BOUNCE, POST_R, postAt } from './live-ball.js';
-export { AIM_RANGE, PIERCE_R, PIERCE_S, RECEIVE_S, SHOT_POWER } from './live-kick.js';
+export { ACTS, ACT_KINDS, EVENTS, PASSES, PHASES, SHOTS } from './live-words.js';
+export { EV_KEEP, FIELD, FIELD_K, HARD, MATCH_SECONDS, MATCH_TICKS, N, OVR_FX, PS, TICK_HZ, dangerOf } from './live-base.js';
+export { ARC_H, CATCH_R, POST_BOUNCE, POST_R, postAt } from './live-ball.js';
+export { AIM_RANGE, PIERCE_R, PIERCE_S, RECEIVE_S, SHOT_POWER, WINDUP } from './live-kick.js';
 export { DRIBBLE_CD, DRIBBLE_K, DRIBBLE_S, FIRST_TIME_S, TACKLE_R } from './live-move.js';
 export { ROLE_KEEP, keepRole } from './live-ai.js';
 export { PK_KICKS, PK_LEAD_S, PK_MAX, PK_PICK_S, PK_SHOW_S, pensWinner } from './live-pens.js';
-export { SNAP_K, mixSnap, readPk, readSnap, snapOf } from './live-snap.js';
+export { COUNTS, bestPlayer, packStats, readStats, statsOf } from './live-stats.js';
+export { PICTURE_MAX, aheadOf, frameOf, mixFrames, readSnap, snapOf } from './live-snap.js';
 
 // The user's words of 2026-12-21: "코인 내기시 안끝나면 연장전".
 /** The 연장전: this long, and its first goal wins. */
@@ -78,10 +84,11 @@ export function liveTeam(raw) {
 
 /**
  * A new match: { home, away } = liveTeam() shapes, seed = any number, ai = [bool, bool] (a side the computer
- * plays, for tests), kick = the side that kicks off (0), seconds = the length on the clock (MATCH_SECONDS; tests play
- * shorter ones). The state is plain data (JSON-safe).
+ * plays), kick = the side that kicks off (0), seconds = the length on the clock (MATCH_SECONDS; tests play
+ * shorter ones), plans = [home's, away's] plan code (live-tactics.js), level = how strong the computer plays (a LEVELS
+ * id). The state is plain data (JSON-safe).
  */
-export function createMatch({ home, away, seed = 1, ai = [false, false], kick = 0, seconds = MATCH_SECONDS, decide = false, extra } = {}) {
+export function createMatch({ home, away, seed = 1, ai = [false, false], kick = 0, seconds = MATCH_SECONDS, decide = false, extra, plans = [], level = 'normal' } = {}) {
   const teams = [liveTeam(home), liveTeam(away)];
   const players = [];
   for (let side = 0; side < 2; side++) {
@@ -89,14 +96,17 @@ export function createMatch({ home, away, seed = 1, ai = [false, false], kick = 
     for (let i = 0; i < N; i++) {
       const b = baseOf(slots[i]);
       const tp = teams[side].players[i];
-      players.push({ side, slot: i, pos: slots[i].pos, ovr: tp.ovr, bfx: b.fx, bfy: b.fy, x: 0, y: 0, vx: 0, vy: 0, dx: sgnOf(side), dy: 0, stun: 0, cd: 0, drb: 0, drbCd: 0, qs: 0, ps: Array.isArray(tp.ps) ? tp.ps.slice() : [] });
+      players.push({ side, slot: i, pos: slots[i].pos, ovr: tp.ovr, bfx: b.fx, bfy: b.fy, x: 0, y: 0, vx: 0, vy: 0, dx: sgnOf(side), dy: 0, stun: 0, cd: 0, drb: 0, drbCd: 0, qs: 0, run: 0, sta: 1, act: null, ps: Array.isArray(tp.ps) ? tp.ps.slice() : [] });
     }
   }
   const st = {
     v: 1, tick: 0, clock: 0, len: T(clamp(Number(seconds) || MATCH_SECONDS, 2, 600)), phase: 'ready', phaseT: T(1.6), score: [0, 0], goals: [],
-    teams, players, ball: { x: MID_X, y: MID_Y, vx: 0, vy: 0, owner: -1, to: -1, last: -1, kick: -1, shot: -1, shotT: 0, thru: 0, thruT: 0, air: 0, airN: 0, chip: 0, kr: 0, dead: 0, deadBy: -1, no: -1, noT: 0, safe: 0, into: 0, rcv: null },
-    ctl: [0, N], swT: [0, 0], seen: [null, null], ai: [!!ai[0], !!ai[1]], bot: [{ mx: 0, my: 0, a: 0, b: 0, c: 0, t: 0 }, { mx: 0, my: 0, a: 0, b: 0, c: 0, t: 0 }],
-    ev: { n: 0, k: '' }, px: { n: 0, list: [] }, rs: (Math.floor(Number(seed)) || 1) >>> 0, kick: kick === 1 ? 1 : 0,
+    teams, players, ball: { x: MID_X, y: MID_Y, z: 0, vx: 0, vy: 0, vz: 0, spin: { side: 0, back: 0 }, owner: -1, to: -1, last: -1, kick: -1, shot: -1, shotT: 0, thru: 0, thruT: 0, air: 0, airN: 0, chip: 0, kr: 0, dead: 0, deadBy: -1, no: -1, noT: 0, safe: 0, into: 0, rcv: null },
+    ctl: [0, N], next: [-1, -1], swT: [0, 0], seen: [null, null], ai: [!!ai[0], !!ai[1]], bot: [{ mx: 0, my: 0, a: 0, b: 0, c: 0, wait: 0 }, { mx: 0, my: 0, a: 0, b: 0, c: 0, wait: 0 }],
+    // plan: each side's (a code of live-tactics.js); lv: how strong the computer plays (a place in LEVELS)
+    plan: [0, 1].map((side) => (isPlan(plans[side]) ? plans[side] : PLAN_EVEN)), lv: Math.max(0, LEVELS.findIndex((l) => l.id === level)),
+    // ev: what happened lately (event()); tal: who did what (live-stats.js); hot: danger was said; late: the last seconds too
+    ev: { n: 0, list: [] }, tal: newTally(), hot: 0, late: 0, rs: (Math.floor(Number(seed)) || 1) >>> 0, kick: kick === 1 ? 1 : 0,
     // decide: the match must have a winner (a 코인 내기): 연장전 (et), then the 승부차기 (pk); win = its winner's side
     dec: decide === true, et: 0, pk: null, win: -1,
     // hp: who held each helper role last tick (ROLE_KEEP); buf: a press kept for a pass on its way (FIRST_TIME_S)
@@ -109,6 +119,8 @@ export function createMatch({ home, away, seed = 1, ai = [false, false], kick = 
   return st;
 }
 
+const isPlan = (v) => Number.isInteger(v) && v >= 0 && v < PLAN_CODES;
+
 /** Ticks between the kick-off whistle and the kick-off pass. */
 const KO_BACK_T = T(0.2);
 
@@ -119,7 +131,7 @@ function kickoff(st, side) {
     if (p.side !== side && p.pos === 'FW') fx = Math.min(fx, MID_X - 11);
     p.x = worldX(p.side, fx);
     p.y = worldY(p.side, p.bfy);
-    p.vx = 0; p.vy = 0; p.stun = 0; p.cd = 0;
+    p.vx = 0; p.vy = 0; p.stun = 0; p.cd = 0; p.act = null;
     p.dx = sgnOf(p.side); p.dy = 0;
   }
   // the kicker: the first forward of the side (slot 0 is a forward in every formation)
@@ -127,13 +139,15 @@ function kickoff(st, side) {
   const kp = st.players[k];
   kp.x = MID_X - sgnOf(side) * 0.9;
   kp.y = MID_Y;
-  Object.assign(b, { x: MID_X, y: MID_Y, vx: 0, vy: 0, owner: k, to: -1, last: k, kick: k, shot: -1, shotT: 0, thru: 0, thruT: 0, air: 0, airN: 0, chip: 0, kr: 0, no: -1, noT: 0, safe: 0, into: 0, rcv: null });
+  Object.assign(b, { x: MID_X, y: MID_Y, z: 0, vx: 0, vy: 0, vz: 0, spin: { side: 0, back: 0 }, owner: k, to: -1, last: k, kick: k, shot: -1, shotT: 0, thru: 0, thruT: 0, air: 0, airN: 0, chip: 0, kr: 0, no: -1, noT: 0, safe: 0, into: 0, rcv: null });
   // a dead ball: a 데드 볼 player's first kick from here is special
   b.dead = T(PS.deadS); b.deadBy = k;
   st.ko = KO_BACK_T; st.koTo = -1;   // the kick-off itself: the ball goes back to a team-mate by itself (kickBack)
   st.ctl[side] = k;
   st.ctl[1 - side] = nearestOutfield(st, 1 - side, MID_X, MID_Y, -1);
   st.swT = [0, 0];
+  st.next = [-1, -1];
+  st.hot = 0;
 }
 
 /**
@@ -150,8 +164,12 @@ function goal(st, side) {
   st.phase = 'goal';
   st.phaseT = T(2.4);
   st.kick = 1 - side;
+  const said = { actor: k, power: hyp(b.vx, b.vy) / HARD, extra: side };
+  event(st, own ? 'own' : 'goal', { ...said, other: own ? -1 : assistOf(st, k) });
+  event(st, 'net', said);
   b.vx *= 0.3; b.vy *= 0.3; b.owner = -1; b.to = -1; b.shot = -1;
-  event(st, own ? 'own' : 'goal');
+  // everybody stands where he is until the kick-off: the scorer's side is glad, the other is not
+  st.players.forEach((p, i) => { p.vx = 0; p.vy = 0; startAct(st, i, p.side === side ? 'cheer' : 'sad', { v: i === k ? 0 : 1 }); });
 }
 
 /** The ball's part of a tick, and the goal it may bring. */
@@ -184,24 +202,55 @@ function timeUp(st) {
 
 /* ------------------------------------------------------------------ one tick */
 
-const NO_INPUT = Object.freeze({ mx: 0, my: 0, a: 0, b: 0, c: 0, p: SHOT_POWER, k: 0, kn: -1 });
-function readInput(raw) {
-  if (!isObj(raw)) return NO_INPUT;
-  const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
-  return { mx: clamp(num(raw.mx), -1, 1), my: clamp(num(raw.my), -1, 1), a: Math.floor(num(raw.a)), b: Math.floor(num(raw.b)), c: Math.floor(num(raw.c)), p: raw.p === undefined || raw.p === null ? SHOT_POWER : clamp(Math.floor(num(raw.p)), 0, 100), k: clamp(Math.floor(num(raw.k)), 0, 3), kn: Math.floor(num(raw.kn === undefined ? -1 : raw.kn)) };
+/**
+ * What a side presses, checked (it may come from the other browser). Everything but the stick may be missing:
+ *   mx, my  the stick, -1..1
+ *   a, b, c, g, l, w   how often 패스, 슛, 드리블, 스루 패스, 로브 and 선수 바꾸기 were pressed so far
+ *   p       the power of the last shot, 0..100 (SHOT_POWER)      h   1 while a kick key is held at the ball
+ *   s       1 while 전력 질주 is held                              t   my plan, a code of live-tactics.js (-1: as it is)
+ *   k, kn   승부차기: the way 1..3 chosen, and the number of the kick it is for
+ */
+export function readInput(raw) {
+  const r = isObj(raw) ? raw : {};
+  const num = (v, lo, hi, none = 0) => { const x = v === undefined || v === null ? none : Number(v); return Number.isFinite(x) ? clamp(x, lo, hi) : none; };
+  const int = (v, lo, hi, none) => Math.floor(num(v, lo, hi, none));
+  return {
+    mx: num(r.mx, -1, 1), my: num(r.my, -1, 1), a: int(r.a, 0, 1e9), b: int(r.b, 0, 1e9), c: int(r.c, 0, 1e9), g: int(r.g, 0, 1e9), l: int(r.l, 0, 1e9), w: int(r.w, 0, 1e9),
+    p: int(r.p, 0, 100, SHOT_POWER), h: int(r.h, 0, 1), s: int(r.s, 0, 1), t: int(r.t, -1, PLAN_CODES - 1, -1), k: int(r.k, 0, 3), kn: int(r.kn, -1, 99, -1),
+  };
+}
+
+/** So many seconds before the end the last stretch is said ('late'). */
+export const LATE_S = 15;
+/** Danger is said when it rises over the first, and again only after it fell under the second (0..1: dangerOf). */
+const HOT = [0.6, 0.35];
+
+/** What a tick of play leaves to say: the danger at a goal, the last seconds. */
+function moments(st) {
+  const d = dangerOf(st), v = Math.abs(d);
+  if (st.hot && v < HOT[1]) st.hot = 0;
+  else if (!st.hot && v > HOT[0]) { st.hot = 1; event(st, 'danger', { power: v, extra: d > 0 ? 0 : 1 }); }
+  if (!st.late && st.len - st.clock <= T(LATE_S) && st.len > T(LATE_S) * 2) { st.late = 1; event(st, 'late', { extra: LATE_S }); }
 }
 
 /**
- * Moves the match one tick (1 / TICK_HZ s) on. inputs = [home, away], each { mx, my, a, b } (a side the computer
+ * Moves the match one tick (1 / TICK_HZ s) on. inputs = [home, away], each as readInput() takes it (a side the computer
  * plays ignores its entry). Returns the same state object.
+ *
+ * The order: the acts grow older · what is pressed is read · in play: who is steered, the pass on its way (receive), the
+ * presses, the kicks whose moment has come, the bodies, the ball (and a goal) · what there is to say · the counting ·
+ * the clock.
  */
 export function step(st, inputs = []) {
   st.tick += 1;
   if (st.phase === 'over') return st;
-  if (st.phase === 'pens') { stepPens(st, [readInput(inputs[0]), readInput(inputs[1])]); return st; }
+  age(st);
+  const hands = [0, 1].map((side) => (st.ai[side] ? null : readInput(inputs[side])));
+  hands.forEach((h, side) => { if (h && h.t >= 0) st.plan[side] = h.t; });
+  if (st.phase === 'pens') { stepPens(st, hands.map((h) => h || readInput(null))); return st; }
   if (st.phase === 'ready') {
     st.phaseT -= 1;
-    if (st.phaseT <= 0) { st.phase = 'play'; event(st, 'whistle'); }
+    if (st.phaseT <= 0) { st.phase = 'play'; event(st, 'whistle', { extra: st.clock ? 0 : 1 }); }   // (1: the match begins)
     return st;
   }
   if (st.phase === 'goal') {
@@ -216,28 +265,29 @@ export function step(st, inputs = []) {
     }
     return st;
   }
-  const ins = [0, 1].map((side) => (st.ai[side] ? botInput(st, side) : readInput(inputs[side])));
+  const ins = hands.map((h, side) => h || botInput(st, side));
   if (st.ko > 0) {
     // the kick-off: nobody plays the ball before it has gone back; what is pressed meanwhile is only noted
     st.ko -= 1;
-    for (let side = 0; side < 2; side++) st.seen[side] = { a: ins[side].a, b: ins[side].b, c: ins[side].c || 0 };
+    for (let side = 0; side < 2; side++) st.seen[side] = noted(ins[side]);
+    if (st.ko === T(WINDUP.pass)) startAct(st, st.ball.owner, 'pass', { hit: WINDUP.pass, dir: st.ball.owner < N ? Math.PI : 0 });
     if (st.ko <= 0) kickBack(st);
-    roll(st);
-    st.clock += 1;
-    if (st.clock >= st.len) timeUp(st);
-    return st;
+  } else {
+    // the one the kick-off went to: a 데드 볼 player's first kick from there is special
+    if (st.koTo >= 0 && st.ball.owner >= 0) {
+      if (st.ball.owner === st.koTo) { st.ball.dead = T(PS.deadS); st.ball.deadBy = st.koTo; }
+      st.koTo = -1;
+    }
+    control(st, 0);
+    control(st, 1);
+    for (let side = 0; side < 2; side++) receive(st, side, ins[side]);
+    presses(st, ins);
+    strikes(st);
+    movePlayers(st, ins);
   }
-  // the one the kick-off went to: a 데드 볼 player's first kick from there is special
-  if (st.koTo >= 0 && st.ball.owner >= 0) {
-    if (st.ball.owner === st.koTo) { st.ball.dead = T(PS.deadS); st.ball.deadBy = st.koTo; }
-    st.koTo = -1;
-  }
-  control(st, 0);
-  control(st, 1);
-  for (let side = 0; side < 2; side++) receive(st, side, ins[side]);
-  presses(st, ins);
-  movePlayers(st, ins);
   roll(st);
+  if (st.phase === 'play') moments(st);
+  tally(st);
   if (st.phase === 'play') {
     st.clock += 1;
     if (st.clock >= st.len) timeUp(st);
@@ -245,25 +295,7 @@ export function step(st, inputs = []) {
   return st;
 }
 
-/* ------------------------------------------------------------------ the picture's shake (the screen reads it; no DOM here) */
-
-/**
- * The picture shakes a little at the big moments (2026-12-22, from the game-feel notes the user sent): how hard by
- * the event (0..1), for SHAKE_MS, at most SHAKE_M metres of the pitch. It fades by the square of what is left, moves
- * only the camera (never a player), and is off with motion reduced.
- */
-export const SHAKE = Object.freeze({ goal: 1, own: 1, pkin: 0.7, save: 0.45, pkno: 0.45, power: 0.35, post: 0.5 });
-export const SHAKE_MS = 420;
-export const SHAKE_M = 0.9;
-/** The camera's shift (m) `ms` after a shake of strength k began: { x, y }, both 0 once it is over. */
-export function shakeAt(k, ms) {
-  if (!(k > 0) || !(ms >= 0) || ms >= SHAKE_MS) return { x: 0, y: 0 };
-  const left = 1 - ms / SHAKE_MS;
-  const a = Math.min(1, k) * left * left * SHAKE_M;
-  return { x: a * Math.sin(ms * 0.093), y: a * 0.7 * Math.sin(ms * 0.127 + 1.3) };
-}
-
-/** The minute on the scoreboard (1..90) for a clock in ticks of a match that is `len` ticks long. */
+/** The minute on the scoreboard (1..90) for a clock of a match that is `len` long (both in ticks, or both in seconds). */
 export function minuteOf(clock, len = MATCH_TICKS) {
   const l = Number(len) > 0 ? Number(len) : MATCH_TICKS;
   return clamp(Math.floor((Math.max(0, Number(clock) || 0) / l) * 90) + 1, 1, 90);

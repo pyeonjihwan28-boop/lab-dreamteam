@@ -6253,3 +6253,20 @@ if (failed) process.exitCode = 1;
   assert.equal(L.setSetting(s, 'shake', 'no'), false);
   assert.ok(!('shake' in L.migrate({ settings: { shake: 'false' } }).settings), 'only a real false is kept');
 }
+
+// 전술과 연습 난이도 (2026-12-23): kept only while they are not the usual ones, so a save of before stays letter by letter as it was
+{
+  const s = L.newSave(1);
+  assert.ok(!('plan' in s.settings) && !('level' in s.settings), 'a new save says nothing of them');
+  assert.deepEqual([L.settingPlan(s), L.settingLevel(s)], [121, 'normal'], 'an even plan against an ordinary computer');
+  for (const x of [undefined, null, {}, { settings: null }]) assert.deepEqual([L.settingPlan(x), L.settingLevel(x)], [121, 'normal']);
+  const old = JSON.stringify(L.migrate(JSON.parse(JSON.stringify(s))));
+  assert.ok(L.setSetting(s, 'plan', 190) && L.setSetting(s, 'level', 'hard'));
+  const back = L.migrate(JSON.parse(JSON.stringify(s)));
+  assert.deepEqual([L.settingPlan(back), L.settingLevel(back)], [190, 'hard'], 'the same after a reload');
+  for (const [k, v] of [['plan', -1], ['plan', 243], ['plan', 1.5], ['plan', '7'], ['plan', true], ['level', 'x'], ['level', 1], ['level', '__proto__']]) assert.equal(L.setSetting(s, k, v), false, `${k} ${v}`);
+  assert.deepEqual([L.settingPlan(s), L.settingLevel(s)], [190, 'hard']);
+  assert.ok(L.setSetting(s, 'plan', 121) && L.setSetting(s, 'level', 'normal'));
+  assert.equal(JSON.stringify(L.migrate(JSON.parse(JSON.stringify(s)))), old, 'back to the usual ones: nothing is left of them');
+  for (const bad of [{ plan: '190', level: 'boss' }, { plan: 999, level: {} }, { plan: null, level: null }]) { const m = L.migrate({ settings: bad }); assert.ok(!('plan' in m.settings) && !('level' in m.settings)); }
+}

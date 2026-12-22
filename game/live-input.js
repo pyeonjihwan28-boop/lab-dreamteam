@@ -1,5 +1,6 @@
 // live-input.js - the hands of a hand-played match (live.js): the keyboard and the touch controls, as one message
-//   { mx, my, a, b, c, p, k, kn }   (live-sim.js step says what each field does)
+//   { mx, my, a, b, c, p, h, k, kn, t }   (live-sim.js readInput says what each field does; s sprint, w switch, g through
+//   and l lob are understood by the match and wait for their keys)
 // that goes out whenever something changes. What the keys mean:
 //   move   방향키 or W A S D / the stick
 //   space  everything else (the user's "패스 슈팅 다 스페이스로", "그리고 수비도 스페이스", 2026-12-20): with the ball a short
@@ -23,7 +24,7 @@ export class MatchInput {
   /**
    * root = the match screen (it has the stick and the buttons), win its window. What it needs from the screen:
    *   on()          the match takes keys (false after full time: they are the page's again)
-   *   ball()        my player has the ball in the newest picture
+   *   ball()        my player has the ball in the newest frame
    *   send(msg)     what I press now, to the match
    *   gauge()       the shot being gathered (`charge`) began, ended or was dropped
    *   sig(kind, down) a shown key ('space' | 'shift') went down or up, for its tag above the pitch
@@ -43,6 +44,7 @@ export class MatchInput {
     this.spaceDown = false;
     this.pkK = 0;             // 승부차기: the way chosen, and the kick it is for
     this.pkN = -1;
+    this.plan = -1;           // a plan chosen during the match (live-tactics.js), -1: the one it began with
     this.bind();
   }
 
@@ -120,10 +122,9 @@ export class MatchInput {
     this.stick.mx = 0; this.stick.my = 0; this.stick.id = null;
     const knob = this.$('#lv-knob');
     if (knob) knob.style.transform = '';
-    this.chargeDrop();
     this.spaceDown = false;
     this.host.sig('', false);
-    this.push();
+    this.chargeDrop();
   }
 
   /**
@@ -149,7 +150,15 @@ export class MatchInput {
     if (!this.host.ball()) { this.press[shotOnly ? 'b' : 'a'] += 1; this.push(); return; }
     const lead = shotOnly ? HOLD_MS : 0;
     this.charge = { t0: this.clock() - lead, timer: setTimeout(() => this.chargeEnd(true), CHARGE_MS - lead) };
+    this.push();   // the leg goes back at once
     this.host.gauge();
+  }
+
+  /** The kick being gathered, for the picture: { power (how full the gauge is, 0..1), shot (let go now it is a shot) }, or null. */
+  hand(now) {
+    if (!this.charge) return null;
+    const ms = Math.max(0, now - this.charge.t0);
+    return { power: Math.min(1, ms / CHARGE_MS), shot: ms >= HOLD_MS };
   }
 
   chargeEnd(full = false) {
@@ -167,7 +176,14 @@ export class MatchInput {
   /** Lets go of the gauge without a kick (the window lost the keyboard, the screen closes). */
   chargeDrop() {
     if (this.charge) { clearTimeout(this.charge.timer); this.charge = null; }
+    this.push();
     this.host.gauge();
+  }
+
+  /** Another plan from now on (a code of live-tactics.js). */
+  setPlan(code) {
+    this.plan = code;
+    this.push();
   }
 
   /** 승부차기: the way for the kick number `n`. */
@@ -185,7 +201,7 @@ export class MatchInput {
       const l = Math.hypot(mx, my);
       if (l > 1) { mx /= l; my /= l; }
     }
-    this.host.send({ mx, my, a: this.press.a, b: this.press.b, c: this.press.c, p: this.power, k: this.pkK, kn: this.pkN });
+    this.host.send({ mx, my, a: this.press.a, b: this.press.b, c: this.press.c, p: this.power, h: this.charge ? 1 : 0, k: this.pkK, kn: this.pkN, t: this.plan });
   }
 
   destroy() {

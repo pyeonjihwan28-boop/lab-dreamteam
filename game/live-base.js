@@ -1,7 +1,9 @@
 // live-base.js - what every part of the hand-played match stands on: the pitch and the clock, the two sides, the
-// state's own dice, the tables of the 플레이스타일 and of the ratings, and the notes a tick leaves for the screen.
-// It imports nothing of the match, so every other live-*.js may import it (the one-file build takes no circles).
+// state's own dice, the tables of the 플레이스타일 and of the ratings, the acts of the bodies and the notes a tick leaves
+// for the screen. Of the match it imports only its words, so every other live-*.js may import it (the one-file build
+// takes no circles).
 
+import { ACTS } from './live-words.js';
 import { STYLE_IDS } from './playstyle.js';
 
 // One and a half times as long and as wide as it was, the goals one and a half times as wide (the user's "필드 가로,
@@ -9,7 +11,12 @@ import { STYLE_IDS } from './playstyle.js';
 // longer fits the screen: live.js shows the part round the ball.
 export const FIELD_K = 1.5;
 export const FIELD = Object.freeze({ w: 105 * FIELD_K, h: 68 * FIELD_K, gy0: (34 - 6) * FIELD_K, gy1: (34 + 6) * FIELD_K, boxX: 16.5 * FIELD_K, boxY0: 13.85 * FIELD_K, boxY1: 54.15 * FIELD_K });
-export const TICK_HZ = 30;
+/**
+ * Steps a second (2026-12-23; 30 before): half the wait between a press and its step, and a hard shot moves half as far in
+ * one. Nothing may count in ticks: a time is T(seconds), a speed is per second (times DT), and a chance or a share per
+ * tick is made of one per time with inTick().
+ */
+export const TICK_HZ = 60;
 /** A match lasts this long on the clock on the wall (the stops after a goal are not counted). The guest counts on it too (live-net.js END_EARLY_MS): a change needs a new LIVE_VERSION. */
 export const MATCH_SECONDS = 150;
 export const MATCH_TICKS = TICK_HZ * MATCH_SECONDS;
@@ -18,6 +25,11 @@ export const N = 7;
 
 export const DT = 1 / TICK_HZ;
 export const T = (seconds) => Math.round(seconds * TICK_HZ);
+/**
+ * What happens with chance p (or closes the share p of a gap) in every `s` seconds, as its part in one tick: exactly the
+ * same over any stretch of time, whatever TICK_HZ is.
+ */
+export const inTick = (p, s) => 1 - (1 - p) ** (DT / s);
 export const MID_Y = FIELD.h / 2;
 export const MID_X = FIELD.w / 2;
 export const GOAL_HALF = (FIELD.gy1 - FIELD.gy0) / 2;
@@ -35,7 +47,7 @@ export const PS = Object.freeze({
   powerSpeed: 1.15, powerIn: 1.04,                    // 파워 슛: from outside the box (inside it only a little)
   finesseErr: 0.3, finessePost: 0.9, finesseSpeed: 0.96, finesseReach: 0.45,   // 감아차기: into the corner; the keeper's reach is cut
   deadS: 6, deadSpeed: 1.1,                           // 데드 볼: for deadS after a kick-off his pass flies, his shot is harder
-  quickAccel: 0.55, quickTop: 1.03,                   // 퀵 스텝: he is at speed at once (others close 0.3 of the gap a tick)
+  quickLag: 0.027, quickTop: 1.03,                    // 퀵 스텝: he is at speed at once (how long he lags behind the speed he wants, s; 0.078 for others)
   gritRun: 1.07,                                      // 끈기와 인내: quicker without the ball
   longMin: 18, longMax: 58,                           // 긴 패스: from longMin on the pass flies (nobody but the receiver touches it)
   sharpSpeed: 1.15, sharpErr: 0.4, sharpGap: 2.4,     // 예리한 패스 (a through ball needs 3.5 m of free space otherwise)
@@ -51,18 +63,19 @@ export const PS = Object.freeze({
 export const has = (p, id) => p.ps.includes(id);
 /**
  * A style of player i is at work right now: the screen shows its logo beside him (the user's "경기 내에서 플레이스타일
- * 발동시 그 선수 옆에 뜨게"). Only the styles he really has are noted; the last PX_KEEP notes travel in the picture.
+ * 발동시 그 선수 옆에 뜨게"). Only the styles he really has are noted, as bits by their place in STYLE_IDS.
  */
-export const PX_KEEP = 3;
 export function psFx(st, i, ...ids) {
   const p = st.players[i];
-  const got = ids.filter((id) => id && has(p, id));
-  if (!got.length) return;
-  st.px.n += 1;
-  st.px.list.push([st.px.n, i, got.map((id) => STYLE_IDS.indexOf(id))]);
-  if (st.px.list.length > PX_KEEP) st.px.list.shift();
+  const bits = ids.reduce((n, id) => (id && has(p, id) ? n | (1 << STYLE_IDS.indexOf(id)) : n), 0);
+  if (bits) event(st, 'style', { actor: i, x: p.x, y: p.y, extra: bits });
 }
-export const stunT = (p, seconds) => T(seconds * (has(p, 'grit') ? PS.gritStun : 1));
+/** Player i is off his feet for `seconds` (half as long with 끈기와 인내). Whatever he was doing ends. */
+export function stun(st, i, seconds) {
+  const p = st.players[i], s = seconds * (has(p, 'grit') ? PS.gritStun : 1);
+  p.stun = T(s);
+  startAct(st, i, 'stumble', { len: s });
+}
 
 export function rnd(st) {
   // mulberry32 on the state's own number
@@ -92,7 +105,7 @@ export const ownGoalX = (side) => (side === 0 ? 0 : FIELD.w);
  *   thruErr/passErr/shotErr  aiming error in rad per OVR point under `top`   (.0006 / .0008 / .00055 before)
  *   shotSpeed       m/s of a shot per OVR point around 80           (.07)
  *   tackle          chance of a tackle per point of OVR difference  (.006)
- *   steal           chance per tick of a foot nick per point of OVR difference (.0006)
+ *   steal           chance in 1/30 s of a foot nick per point of OVR difference (.0006)
  *   save            a keeper's chance to hold a shot per OVR point around 80 (.005)
  *   touch           the chance to take a fast ball per OVR point around 80 (.006)
  */
@@ -106,8 +119,45 @@ export function maxSpeed(p) {
   return OVR_FX.runMin + clamp((p.ovr - 60) / 64, 0, 1) * OVR_FX.runSpan;
 }
 
-/** What happened, for the screen and the loudspeaker: the last one, with a running number. */
-export const event = (st, k) => { st.ev = { n: st.ev.n + 1, k }; };
+/* ------------------------------------------------------------------ what the screen is told */
+
+/** A ball this fast (m/s) counts as power 1 in an event. */
+export const HARD = 45;
+/** So many events the state remembers: more than can happen between two pictures. */
+export const EV_KEEP = 12;
+/**
+ * Something happened (a word of live-words.js EVENTS): st.ev.list holds the last EV_KEEP, each with a running number, so
+ * none is lost when two fall into one tick. o = { actor, other (players, -1: nobody), x, y, z (where; the ball unless
+ * said), power (0..1), extra (a whole number, its meaning by the word: MATCH_CONTRACT.md) }.
+ */
+export function event(st, name, o = {}) {
+  const b = st.ball, ev = st.ev;
+  ev.n += 1;
+  ev.list.push({ n: ev.n, tick: st.tick, name, actor: o.actor ?? -1, other: o.other ?? -1, x: o.x ?? b.x, y: o.y ?? b.y, z: o.z ?? b.z, power: clamp(o.power ?? 0, 0, 1), extra: o.extra ?? 0 });
+  if (ev.list.length > EV_KEEP) ev.list.shift();
+}
+
+/**
+ * Player i begins an act (live-words.js ACTS); what he was doing ends. o = { len, hit (s, else the word's own), t (s that
+ * are over already), dir (the way it goes, rad; else where he looks), v (height or variant), job (a kick to come:
+ * live-kick.js) }. Inside the state the times are ticks.
+ */
+export function startAct(st, i, kind, o = {}) {
+  const p = st.players[i], a = ACTS[kind], hit = o.hit ?? a.hit;
+  p.act = { kind, t: T(o.t ?? 0), len: Math.max(1, T(o.len ?? a.len)), hit: hit < 0 ? -1 : T(hit), dir: o.dir ?? Math.atan2(p.dy, p.dx), v: o.v ?? 0, job: o.job ?? null };
+  return p.act;
+}
+/** A kick of player i has begun and not left his foot yet (live-kick.js). */
+export const kicking = (st, i) => i >= 0 && !!(st.players[i].act && st.players[i].act.job);
+/** Every act grows one tick older; a finished one is gone. A leg drawn back waits for its key, a kick for its ball. */
+export function age(st) {
+  for (const p of st.players) {
+    const a = p.act;
+    if (!a || (a.job && a.t >= a.hit)) continue;
+    a.t += 1;
+    if (a.t >= a.len) { if (a.kind === 'charge') a.t = a.len - 1; else p.act = null; }
+  }
+}
 
 export function nearestOutfield(st, side, x, y, skip) {
   let best = -1, bd = Infinity;
@@ -123,6 +173,19 @@ export const keeperOf = (st, side) => {
   for (let i = side * N; i < side * N + N; i++) if (st.players[i].pos === 'GK') return i;
   return side * N + N - 1;
 };
+
+/**
+ * How near a goal is to falling: 0 .. 1 by the ball's way to it (60 m and more .. 15 m), a shot on its way 1; + when
+ * the home side attacks, - when the away side does. Whoever has the ball, or whom it is meant for, attacks; a ball that is
+ * nobody's threatens the nearer goal.
+ */
+export function dangerOf(st) {
+  const b = st.ball, k = b.shot >= 0 ? b.shot : b.owner >= 0 ? b.owner : b.to;
+  if (st.phase !== 'play') return 0;
+  const side = k >= 0 ? st.players[k].side : b.x > MID_X ? 0 : 1;
+  const v = b.shot >= 0 && b.shotT > 0 ? 1 : clamp((60 - hyp(goalXOf(side) - b.x, MID_Y - b.y)) / 45, 0, 1);
+  return v > 0 ? sgnOf(side) * v : 0;
+}
 
 /** Distance from point p to the segment a-b, and how far along it (0..1) the nearest point lies. */
 export function segDist(px, py, ax, ay, bx, by) {

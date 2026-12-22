@@ -1,13 +1,18 @@
 // live-move.js - the players' bodies: who is steered and what his presses do, the way to a pass, running and turning,
 // the dribble, the tackle, and that nobody stands inside somebody else.
 
-import { DT, FIELD, OVR_FX, PS, T, clamp, event, has, hyp, maxSpeed, nearestOutfield, psFx, rnd, stunT } from './live-base.js';
-import { meeting } from './live-ball.js';
-import { pass, shoot } from './live-kick.js';
+import { DT, FIELD, OVR_FX, PS, T, clamp, event, has, hyp, kicking, maxSpeed, nearestOutfield, psFx, rnd, startAct, stun } from './live-base.js';
+import { comesIn, meeting } from './live-ball.js';
+import { WINDUP, startKick } from './live-kick.js';
 import { helpers, targetOf } from './live-ai.js';
 
-/** The most a player turns in one tick (radians): half a turn takes a quarter of a second. */
-const TURN = 0.42;
+/** The most a player turns (radians a second): half a turn takes a quarter of a second. */
+const TURN = 12.6;
+/**
+ * How long a body lags behind the speed it wants (s, a first-order lag: two thirds of the change after this long, nine
+ * tenths after 0.2 s). A runner from a stand is this much of his top speed behind one who was running already.
+ */
+const LAG_S = 0.078;
 // how near the ball a tackle reaches; live.js draws it as a yellow circle round the steered player (the user's "수비
 // 태클 범위 노란색 원으로", 2026-12-21)
 export const TACKLE_R = 2.3;
@@ -23,8 +28,16 @@ export const DRIBBLE_CD = 2.5;
  * press should not be lost). Only for a ball meant for him: any other press without the ball is a tackle.
  */
 export const FIRST_TIME_S = 0.5;
+/** After a press of the switch key the game leaves the choice alone for this long (s). */
+const SWITCH_S = 1;
 
+/** Whom a side steers (st.ctl), and whom its switch key would give it now (st.next, -1: nobody, it has the ball or it is on its way). */
 export function control(st, side) {
+  steer(st, side);
+  const b = st.ball, k = b.owner >= 0 ? b.owner : b.to;
+  st.next[side] = k >= 0 && st.players[k].side === side ? -1 : nearestOutfield(st, side, b.x + b.vx * 0.25, b.y + b.vy * 0.25, st.ctl[side]);
+}
+function steer(st, side) {
   const b = st.ball;
   if (b.owner >= 0 && st.players[b.owner].side === side) { st.ctl[side] = b.owner; return; }
   if (st.swT[side] > 0) st.swT[side] -= 1;
@@ -35,7 +48,7 @@ export function control(st, side) {
   if (best < 0 || best === cur) return;
   const pc = st.players[cur], pb = st.players[best];
   const gain = hyp(pc.x - tx, pc.y - ty) - hyp(pb.x - tx, pb.y - ty);
-  if (pc.pos === 'GK' || (st.swT[side] <= 0 && gain > 2.5) || pc.stun > 0) { st.ctl[side] = best; st.swT[side] = T(0.45); }
+  if (pc.pos === 'GK' || (st.swT[side] <= 0 && gain > 2.5) || pc.stun > 0) { st.ctl[side] = best; st.swT[side] = T(0.467); }
 }
 
 /** The receive assist of one side for this tick (RECEIVE_S): it runs out, or the stick calls it off. */
@@ -55,52 +68,68 @@ export function receive(st, side, inp) {
 /** Whether the pass on its way to player i takes him to the ball whatever the stick says. */
 export const receives = (st, i) => st.ball.owner < 0 && st.ball.to === i && !!st.ball.rcv && st.ball.rcv.t > 0;
 
+/** The press counters of an input (live-sim.js readInput): 패스, 슛, 드리블, 스루 패스, 로브, 선수 바꾸기. */
+const COUNTERS = ['a', 'b', 'c', 'g', 'l', 'w'];
+/** What of an input is only noted, not played: the counters as they stand. */
+export const noted = (inp) => { const o = {}; for (const k of COUNTERS) o[k] = inp[k] || 0; return o; };
+
 /**
  * What both sides pressed since the last tick, turned into play. The two sides take turns at going first, so neither
  * is a tick ahead with its pass or its tackle.
  */
 export function presses(st, ins) {
+  const b = st.ball;
   for (let k = 0; k < 2; k++) {
     const side = (k + st.tick) & 1;
     const inp = ins[side];
-    const seen = st.seen[side];
-    if (!seen) { st.seen[side] = { a: inp.a, b: inp.b, c: inp.c || 0 }; continue; }
-    const pa = inp.a !== seen.a, pb = inp.b !== seen.b, pc = (inp.c || 0) !== seen.c;
-    seen.a = inp.a; seen.b = inp.b; seen.c = inp.c || 0;
-    const c = st.ctl[side];
-    // a press kept from before the ball arrived: played now that he has it, dropped when the pass went elsewhere
+    const now = noted(inp), was = st.seen[side];
+    st.seen[side] = now;
+    if (!was) continue;
+    const hit = (x) => now[x] !== (was[x] || 0);
+    // another player: only while the ball is not ours
+    if (hit('w') && st.next[side] >= 0) { st.ctl[side] = st.next[side]; st.swT[side] = T(SWITCH_S); }
+    const c = st.ctl[side], me = st.players[c];
+    const how = hit('b') ? 'shot' : hit('g') ? 'through' : hit('l') ? 'lob' : hit('a') ? 'pass' : '';
+    // a press kept from before the ball arrived: the leg goes back in time for it, and it is played now that he has
+    // it; dropped when the pass went elsewhere
     const buf = st.buf ? st.buf[side] : null;
     if (buf) {
       buf.t -= 1;
-      if (st.ball.owner === c && st.players[c].stun <= 0) {
-        st.buf[side] = null;
-        if (!pa && !pb) { if (buf.b) shoot(st, c, inp.mx, inp.my, buf.p); else pass(st, c, inp.mx, inp.my); }
-      } else if (buf.t <= 0 || st.ball.owner >= 0 || st.ball.to !== c) st.buf[side] = null;
+      const early = me.act && me.act.job;   // the leg is on its way already: it goes where the stick points now
+      if (early) { early.mx = inp.mx; early.my = inp.my; if (how) me.act = null; }
+      const first = () => startKick(st, c, { how: buf.how, mx: inp.mx, my: inp.my, p: buf.p, wait: buf.t });
+      if (b.owner === c && me.stun <= 0) { st.buf[side] = null; if (!how) first(); }
+      else if (buf.t <= 0 || b.owner >= 0 || b.to !== c) st.buf[side] = null;
+      else if (me.stun <= 0 && comesIn(st, c) <= T(buf.how === 'shot' ? WINDUP.shot : WINDUP.pass)) first();
     }
-    if (!pa && !pb && !pc) continue;
-    if (st.players[c].stun > 0) continue;
-    if (pc) dribble(st, c);
-    if (!pa && !pb) continue;
-    if (st.ball.owner === c) {
-      if (pb) shoot(st, c, inp.mx, inp.my, inp.p);
-      else pass(st, c, inp.mx, inp.my);
-    } else {
+    if (me.stun > 0) continue;
+    // the kick key is held down at the ball: the leg goes back; let go without a kick it comes down again
+    if (inp.h && b.owner === c && (!me.act || me.act.kind === 'trap')) startAct(st, c, 'charge');
+    else if (!inp.h && !how && me.act && me.act.kind === 'charge') me.act = null;
+    if (hit('c')) dribble(st, c);
+    if (!how) continue;
+    if (b.owner === c) startKick(st, c, { how, mx: inp.mx, my: inp.my, p: inp.p, wait: 0 });
+    else {
       // a pass on its way to him: the press is kept and played first time (FIRST_TIME_S); he still goes at the ball
-      if (st.buf && st.ball.owner < 0 && st.ball.to === c) st.buf[side] = { b: pb, p: inp.p, t: T(FIRST_TIME_S) };
+      if (st.buf && b.owner < 0 && b.to === c) st.buf[side] = { how, p: inp.p, t: T(FIRST_TIME_S) };
       tackle(st, c);
     }
   }
 }
 
-/** The dribble: only with the ball, never the keeper, and not again before DRIBBLE_CD is over. */
+/** The dribble: only with the ball, never the keeper, not in the middle of a kick, and not again before DRIBBLE_CD is over. */
 export function dribble(st, idx) {
   const p = st.players[idx];
-  if (st.ball.owner !== idx || p.pos === 'GK' || p.drbCd > 0 || p.stun > 0) return;
-  p.drb = T(has(p, 'tech') ? PS.techS : DRIBBLE_S);
-  p.drbCd = T(has(p, 'tech') ? PS.techCd : DRIBBLE_CD);
-  event(st, 'dribble');
+  if (st.ball.owner !== idx || p.pos === 'GK' || p.drbCd > 0 || p.stun > 0 || kicking(st, idx)) return;
+  const s = has(p, 'tech') ? PS.techS : DRIBBLE_S;
+  p.drb = T(s);
+  p.drbCd = T(dribbleWait(p));
+  startAct(st, idx, 'skill', { len: s });
+  event(st, 'dribble', { actor: idx, x: p.x, y: p.y, power: 0.5 });
   psFx(st, idx, 'rapid', 'tech');
 }
+/** How long player p waits for his next dribble (s). */
+export const dribbleWait = (p) => (has(p, 'tech') ? PS.techCd : DRIBBLE_CD);
 
 export function tackle(st, idx, auto = false) {
   const p = st.players[idx];
@@ -108,23 +137,24 @@ export function tackle(st, idx, auto = false) {
   p.cd = T((auto ? 1.2 : 0.7) * (has(p, 'grit') ? PS.gritCd : 1));
   const b = st.ball;
   const d = hyp(b.x - p.x, b.y - p.y);
-  const o = b.owner;
-  if (o >= 0 && st.players[o].side !== p.side && d < TACKLE_R && b.safe <= 0) {
+  const o = b.owner, foe = o >= 0 && st.players[o].side !== p.side;
+  if (foe && d < 6) startAct(st, idx, 'tackle', { dir: Math.atan2(b.y - p.y, b.x - p.x) });
+  if (foe && d < TACKLE_R && b.safe <= 0) {
     const q = st.players[o];
     // he is dribbling: an outfield player's tackle goes into nothing
-    const miss = 0.45 * (has(p, 'jockey') ? PS.jockeyMiss : 1);
-    if (q.drb > 0 && p.pos !== 'GK') { p.stun = stunT(p, miss); psFx(st, idx, 'grit'); return; }
+    const miss = 0.467 * (has(p, 'jockey') ? PS.jockeyMiss : 1);
+    if (q.drb > 0 && p.pos !== 'GK') { stun(st, idx, miss); psFx(st, idx, 'grit'); return; }
     const style = (has(p, 'jockey') ? PS.jockeyTackle : 0) + (has(p, 'bruiser') ? PS.bruiserTackle : 0) + (has(q, 'tech') ? PS.techTackle : 0) + (has(q, 'bruiser') ? PS.bruiserHold : 0);
     const chance = clamp(0.62 + (p.ovr - q.ovr) * OVR_FX.tackle - Math.max(0, d - 1) * 0.16 + style, 0.12, 0.93) * (auto ? 0.7 : 1);
     if (rnd(st) < chance) {
-      q.stun = stunT(q, has(p, 'bruiser') ? PS.bruiserStun : 0.55);
+      stun(st, o, has(p, 'bruiser') ? PS.bruiserStun : 0.567);
       psFx(st, idx, 'jockey', 'bruiser');
       psFx(st, o, 'grit');
       b.owner = idx; b.to = -1; b.last = idx; b.kick = idx; b.shot = -1; b.no = o; b.noT = T(0.6);
       st.ctl[p.side] = idx;
-      event(st, 'tackle');
+      event(st, 'steal', { actor: idx, other: o, power: 0.6, extra: 1 });
     } else {
-      p.stun = stunT(p, miss);
+      stun(st, idx, miss);
       // he kept it: by his feet or by his body
       psFx(st, o, 'tech', 'bruiser');
       psFx(st, idx, 'grit');
@@ -138,12 +168,12 @@ export function tackle(st, idx, auto = false) {
 export function movePlayers(st, inputs) {
   const b = st.ball;
   const help = helpers(st);
-  // the presser tackles by himself when he is on the ball
+  // the presser tackles by himself when he is on the ball (one who is kicking it is too late to tackle)
   for (let side = 0; side < 2; side++) {
     const pr = help[side][0];
     if (pr < 0) continue;
     const q = st.players[pr];
-    if (q.cd <= 0 && q.stun <= 0 && hyp(b.x - q.x, b.y - q.y) < 1.9) tackle(st, pr, true);
+    if (q.cd <= 0 && q.stun <= 0 && hyp(b.x - q.x, b.y - q.y) < 1.9 && !kicking(st, b.owner)) tackle(st, pr, true);
   }
   for (let i = 0; i < st.players.length; i++) {
     const p = st.players[i];
@@ -153,6 +183,7 @@ export function movePlayers(st, inputs) {
     const sp = maxSpeed(p) * (rapid && b.owner === i ? PS.rapidBall : 1) * (p.drb > 0 ? (rapid ? PS.rapidDribble : DRIBBLE_K) : 1)
       * (has(p, 'quickstep') ? PS.quickTop : 1) * (has(p, 'grit') && b.owner !== i ? PS.gritRun : 1);   // the same with the ball (the user's "공 잡았을떄도 속도 똑같게", 2026-12-20: nine tenths before)
     if (p.cd > 0) p.cd -= 1;
+    p.run = 0;
     let tvx = 0, tvy = 0;
     if (p.stun > 0) {
       p.stun -= 1;
@@ -160,6 +191,7 @@ export function movePlayers(st, inputs) {
       const inp = inputs[p.side];
       const steered = st.ctl[p.side] === i;
       const len = steered ? hyp(inp.mx, inp.my) : 0;
+      if (steered && inp.s && len > 0.15) p.run = 1;   // (he asks for a sprint; it is no faster yet, and p.sta stays full)
       if (steered && len > 0.15 && !receives(st, i)) {
         const s = Math.min(1, len);
         tvx = (inp.mx / len) * s * sp; tvy = (inp.my / len) * s * sp;
@@ -178,9 +210,10 @@ export function movePlayers(st, inputs) {
         }
       }
     }
-    const acc = has(p, 'quickstep') ? PS.quickAccel : 0.3;
+    const quick = has(p, 'quickstep');
+    const acc = DT / ((quick ? PS.quickLag : LAG_S) + DT);
     if (p.qs > 0) p.qs -= 1;
-    else if (acc !== 0.3 && st.ctl[p.side] === i && hyp(p.vx, p.vy) < 2.5 && hyp(tvx, tvy) > 6) { p.qs = T(4); psFx(st, i, 'quickstep'); }
+    else if (quick && st.ctl[p.side] === i && hyp(p.vx, p.vy) < 2.5 && hyp(tvx, tvy) > 6) { p.qs = T(4); psFx(st, i, 'quickstep'); }
     p.vx += (tvx - p.vx) * acc;
     p.vy += (tvy - p.vy) * acc;
     p.x = clamp(p.x + p.vx * DT, 0.6, FIELD.w - 0.6);
@@ -199,7 +232,7 @@ export function movePlayers(st, inputs) {
       let d = Math.atan2(wy, wx) - cur;
       while (d > Math.PI) d -= 2 * Math.PI;
       while (d < -Math.PI) d += 2 * Math.PI;
-      const a = cur + clamp(d, -TURN, TURN);
+      const a = cur + clamp(d, -TURN * DT, TURN * DT);
       p.dx = Math.cos(a); p.dy = Math.sin(a);
     }
   }

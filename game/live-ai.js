@@ -1,7 +1,7 @@
 // live-ai.js - the heads of the players nobody steers: who presses, who covers, where everybody else wants to be; and
 // the computer's player (a side nobody steers). It decides, live-move.js moves.
 
-import { FIELD, FIELD_K, MID_X, MID_Y, N, T, clamp, fwdOf, goalXOf, hyp, nearestOutfield, ownGoalX, rnd, sgnOf, worldX, worldY } from './live-base.js';
+import { FIELD, FIELD_K, MID_X, MID_Y, N, T, clamp, fwdOf, goalXOf, hyp, kicking, nearestOutfield, ownGoalX, rnd, sgnOf, worldX, worldY } from './live-base.js';
 import { meeting } from './live-ball.js';
 import { keeperPlace } from './live-keeper.js';
 
@@ -12,7 +12,7 @@ export function botInput(st, side) {
   const c = st.players[st.ctl[side]];
   const b = st.ball;
   const sgn = sgnOf(side);
-  if (out.t > 0) out.t -= 1;
+  if (out.wait > 0) out.wait -= 1;
   if (b.owner === st.ctl[side]) {
     const gx = goalXOf(side);
     const dGoal = hyp(gx - c.x, MID_Y - c.y);
@@ -26,17 +26,19 @@ export function botInput(st, side) {
     const aimX = gx - sgn * 9, aimY = MID_Y + (c.y > MID_Y ? 1 : -1) * 2;
     const l = hyp(aimX - c.x, aimY - c.y) || 1;
     out.mx = (aimX - c.x) / l; out.my = (aimY - c.y) / l;
-    if (out.t <= 0) {
-      if (c.pos === 'GK') { out.a += 1; out.t = T(0.5); out.mx = sgn; out.my = 0; }
-      else if (dGoal < 19 && Math.abs(c.y - MID_Y) < 15) { out.b += 1; out.t = T(0.5); out.my = rnd(st) < 0.5 ? -1 : 1; }
-      else if (near < 2.8 && c.drbCd <= 0 && rnd(st) < 0.25) { out.c += 1; out.t = T(0.7); }
-      else if (near < 3.2 && !(c.drb > 0)) { out.a += 1; out.t = T(0.6); out.mx = sgn; out.my = 0; }
+    if (out.wait <= 0) {
+      // (one roll for a decision, not one per tick: what does not become a dribble is a pass at once. 0.28 since 2026-12-23,
+      // 0.25 before: at 60 looks a second he sees an opponent a little further off, where he passes)
+      if (c.pos === 'GK') { out.a += 1; out.wait = T(0.5); out.mx = sgn; out.my = 0; }
+      else if (dGoal < 19 && Math.abs(c.y - MID_Y) < 15) { out.b += 1; out.wait = T(0.5); out.my = rnd(st) < 0.5 ? -1 : 1; }
+      else if (near < 2.8 && c.drbCd <= 0 && rnd(st) < 0.28) { out.c += 1; out.wait = T(0.7); }
+      else if (near < 3.2 && !(c.drb > 0)) { out.a += 1; out.wait = T(0.6); out.mx = sgn; out.my = 0; }
     }
   } else {
     const tx = b.x + b.vx * 0.2, ty = b.y + b.vy * 0.2;
     const l = hyp(tx - c.x, ty - c.y) || 1;
     out.mx = (tx - c.x) / l; out.my = (ty - c.y) / l;
-    if (out.t <= 0 && b.owner >= 0 && st.players[b.owner].side !== side && l < 1.9) { out.a += 1; out.t = T(0.3); }
+    if (out.wait <= 0 && b.owner >= 0 && st.players[b.owner].side !== side && l < 1.9 && !kicking(st, b.owner)) { out.a += 1; out.wait = T(0.3); }
   }
   return out;
 }

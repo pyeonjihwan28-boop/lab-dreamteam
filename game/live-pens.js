@@ -1,6 +1,7 @@
 // live-pens.js - the 승부차기: kicker and keeper choose 위 / 가운데 / 아래 at once, the kick is shown, the next one steps up.
 
-import { DT, FIELD, FIELD_K, MID_Y, N, T, clamp, event, keeperOf, rnd, sgnOf } from './live-base.js';
+import { DT, FIELD, FIELD_K, HARD, MID_Y, N, T, clamp, event, hyp, keeperOf, rnd, sgnOf, startAct } from './live-base.js';
+import { ACTS } from './live-words.js';
 
 // The user's words of 2026-12-21: "연장전 끝나면 페널티킥 하는데 막는것도 할수 잇게 방향 선택해서 시간 준다음에", "3초정도 둘중에
 // 한명 선택못하면 무조건 가운데로 날라가거나 서잇게".
@@ -14,6 +15,8 @@ export const PK_KICKS = 5;
 export const PK_MAX = 10;
 const PK_FLY_T = T(0.45);
 const PK_SPOT = 11 * FIELD_K;
+/** How fast the keeper goes his way (m/s). */
+const PK_DIVE = 22.5;
 const pkY = (dir) => MID_Y + (dir - 1) * (FIELD.gy1 - FIELD.gy0) * 0.36;
 
 export function startPens(st) {
@@ -34,7 +37,7 @@ function setPen(st) {
   let row = 0;
   for (let i = 0; i < st.players.length; i++) {
     const p = st.players[i];
-    p.vx = 0; p.vy = 0; p.stun = 0; p.cd = 0; p.drb = 0;
+    p.vx = 0; p.vy = 0; p.stun = 0; p.cd = 0; p.drb = 0; p.act = null;
     if (i === kicker) { p.x = gx - sg * (PK_SPOT + 2.4); p.y = MID_Y; p.dx = sg; p.dy = 0; continue; }
     if (i === keeper) { p.x = gx - sg * 0.9; p.y = MID_Y; p.dx = -sg; p.dy = 0; continue; }
     // the others watch from the edge of the box, a row of each side
@@ -43,7 +46,7 @@ function setPen(st) {
     p.dx = sg; p.dy = 0;
     row += 1;
   }
-  Object.assign(st.ball, { x: gx - sg * PK_SPOT, y: MID_Y, vx: 0, vy: 0, owner: -1, to: -1, last: kicker, kick: kicker, shot: -1, shotT: 0, thru: 0, thruT: 0, air: 0, airN: 0, chip: 0, kr: 0, dead: 0, deadBy: -1, no: -1, noT: 0, safe: 0, into: 0, rcv: null });
+  Object.assign(st.ball, { x: gx - sg * PK_SPOT, y: MID_Y, z: 0, vx: 0, vy: 0, vz: 0, spin: { side: 0, back: 0 }, owner: -1, to: -1, last: kicker, kick: kicker, shot: -1, shotT: 0, thru: 0, thruT: 0, air: 0, airN: 0, chip: 0, kr: 0, dead: 0, deadBy: -1, no: -1, noT: 0, safe: 0, into: 0, rcv: null });
   st.ctl[side] = kicker;
   st.ctl[1 - side] = keeper;
   pk.kicker = kicker;
@@ -90,9 +93,11 @@ export function stepPens(st, ins) {
     const tx = pk.goal ? gx + sg * 1.6 : gx - sg * 1.3;
     b.vx = (tx - b.x) / (PK_FLY_T * DT);
     b.vy = (pkY(pk.kd) - b.y) / (PK_FLY_T * DT);
-    const kp = st.players[pk.kicker];
+    const kp = st.players[pk.kicker], gk = st.players[pk.keeper];
     kp.x = b.x - sg * 0.8;
-    event(st, 'shot');
+    startAct(st, pk.kicker, 'shot', { t: ACTS.shot.hit, dir: Math.atan2(b.vy, b.vx) });
+    if (pk.gd !== 1) startAct(st, pk.keeper, 'dive', { t: ACTS.dive.hit, dir: Math.atan2(pkY(pk.gd) - gk.y, 0) });
+    event(st, 'shot', { actor: pk.kicker, other: pk.keeper, power: hyp(b.vx, b.vy) / HARD, extra: 1 });
     return;
   }
   // the kick is shown: the ball flies, the keeper goes his way
@@ -100,7 +105,7 @@ export function stepPens(st, ins) {
   const flown = T(PK_SHOW_S) - pk.t;
   const kp = st.players[pk.keeper];
   const ky = pkY(pk.gd);
-  kp.y += clamp(ky - kp.y, -0.75, 0.75);
+  kp.y += clamp(ky - kp.y, -PK_DIVE * DT, PK_DIVE * DT);
   kp.dy = Math.sign(ky - MID_Y); kp.dx = kp.dy ? 0 : kp.dx;
   if (flown <= PK_FLY_T) { b.x += b.vx * DT; b.y += b.vy * DT; }
   if (flown === PK_FLY_T && !pk.done) {
@@ -108,7 +113,7 @@ export function stepPens(st, ins) {
     b.vx = 0; b.vy = 0;
     pk.sc[pk.side] += pk.goal;
     pk.log[pk.side].push(pk.goal);
-    event(st, pk.goal ? 'pkin' : 'pkno');
+    event(st, pk.goal ? 'pkin' : 'pkno', { actor: pk.kicker, other: pk.keeper, power: 1 });
   }
   if (pk.t > 0) return;
   let win = pensWinner(pk);

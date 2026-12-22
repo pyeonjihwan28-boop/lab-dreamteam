@@ -1,13 +1,14 @@
 // live.test.js - the hand-played 온라인 대전: the simulation (live-sim.js) and the two browsers' talk (live-net.js).
 // Run: node tests/live.test.js
 import assert from 'node:assert/strict';
-import { POST_R, POST_BOUNCE, postAt, createMatch as createMatchKo, step, snapOf, readSnap, mixSnap, liveTeam, liveResult, minuteOf, cleanLabel, FIELD, MATCH_TICKS, TICK_HZ, N, AIM_RANGE, PIERCE_R, DRIBBLE_S, DRIBBLE_CD, SHOT_POWER, PS, OVR_FX, ET_SECONDS, PK_PICK_S, PK_LEAD_S, PK_SHOW_S, PK_KICKS, PK_MAX, pensWinner, readPk, ROLE_KEEP, keepRole, FIRST_TIME_S, RECEIVE_S, SHAKE, SHAKE_MS, SHAKE_M, shakeAt } from '../game/live-sim.js';
+import { POST_R, POST_BOUNCE, postAt, createMatch as createMatchKo, step, snapOf, readSnap, mixFrames, PASSES, SHOTS, PHASES, liveTeam, liveResult, minuteOf, cleanLabel, FIELD, MATCH_TICKS, TICK_HZ, N, AIM_RANGE, PIERCE_R, DRIBBLE_S, DRIBBLE_CD, SHOT_POWER, PS, OVR_FX, ET_SECONDS, PK_PICK_S, PK_LEAD_S, PK_SHOW_S, PK_KICKS, PK_MAX, pensWinner, ROLE_KEEP, keepRole, FIRST_TIME_S, RECEIVE_S } from '../game/live-sim.js';
 import { PLAYSTYLES, STYLE_IDS, BY_PERSON, STYLES_MAX, stylesOf, cleanStyles, styleInfo, stylesOfCard, styleLogoSVG, styleLogosHTML } from '../game/playstyle.js';
 import { cardHTML } from '../game/components.js';
 import { buildDB } from '../game/data.js';
 import { createPeer, createCalls, createSession, createPractice, cleanCall, candidatesOf, linkWhy, kickSide, ICE_SERVERS, SDP_MAX, CALL_WAIT_MS, LINK_WAIT_MS, LOST_MS, OK_WAIT_MS, LIVE_VERSION, PAUSE_MAX, PAUSE_MS, BET_CHOICES, BET_MAX, cleanBet, END_EARLY_MS } from '../game/live-net.js';
 import { fairTeam, startLive, resetLive, noteLeft, BEAT_FRESH_MS } from '../game/live.js';
-import { faceDeg } from '../game/live-view.js';
+import { faceDeg } from '../game/view/match-view.js';
+import { SHAKE, SHAKE_MS, SHAKE_M, shakeAt } from '../game/view/camera.js';
 import { playerSVG } from '../game/highlight.js';
 import * as L from '../game/logic.js';
 import * as G from '../game/league.js';
@@ -23,6 +24,18 @@ async function test(name, fn) {
 }
 const team = (ovr = 85, formation = '231', name = '팀') => ({ name, formation, players: Array.from({ length: 7 }, (_, i) => ({ id: `c${i}`, name: `선수${i}`, pos: 'MF', ovr })) });
 const run = (st, n, inputs = []) => { for (let i = 0; i < n; i++) step(st, inputs); return st; };
+/** A stretch of time given in the steps of 1/30 s that a match had until 2026-12-23. */
+const S30 = (n) => Math.round((n * TICK_HZ) / 30);
+/** What happened, without what is only for the ear and the counting; and the name of the last of it. */
+const NOTES = ['touch', 'bounce', 'board', 'net', 'style', 'danger', 'late'];
+const told = (st) => st.ev.list.filter((e) => !NOTES.includes(e.name));
+const lastEv = (st) => { const l = told(st); return l.length ? l[l.length - 1].name : ''; };
+/** A press and the steps until something comes of it: a kick leaves the foot a moment after it (WINDUP). */
+const press = (st, inputs) => {
+  const n = st.ev.n, done = () => st.ev.list.some((e) => e.n > n && (e.name === 'dribble' || PASSES.includes(e.name) || SHOTS.includes(e.name)));
+  for (let i = 0; i < 8 && !done(); i++) step(st, inputs);
+  return st;
+};
 // the middle of the pitch, and a place as far from the right goal as x was on the 105 m pitch (FIELD grew on 2026-12-21)
 const MY = FIELD.h / 2;
 const GX = (x) => x + (FIELD.w - 105);
@@ -117,25 +130,25 @@ await test('the stick moves only my player; a pass goes to a team-mate; a shot l
   run(st, TICK_HZ * 2);
   const x0 = st.players[0].x;
   const others = st.players.slice(1, N).map((p) => [p.x, p.y]);
-  run(st, 15, [{ mx: 1, my: 0, a: 0, b: 0 }, {}]);
+  run(st, S30(15), [{ mx: 1, my: 0, a: 0, b: 0 }, {}]);
   assert.ok(st.players[0].x > x0 + 1, 'my player ran to the right');
   assert.equal(st.ball.owner, 0, 'and kept the ball');
   // a pass backwards (the stick points at my own goal)
-  run(st, 1, [{ mx: -1, my: 0, a: 1, b: 0 }, {}]);
+  press(st, [{ mx: -1, my: 0, a: 1, b: 0 }, {}]);
   assert.equal(st.ball.owner, -1);
   assert.ok(st.ball.to > 0 && st.ball.to < N, 'meant for a team-mate');
   assert.equal(st.ctl[0], st.ball.to, 'whom I now steer');
-  assert.equal(st.ev.k, 'pass');
+  assert.equal(lastEv(st), 'pass');
   const to = st.ball.to;
   run(st, TICK_HZ * 2, [{ mx: 0, my: 0, a: 1, b: 0 }, {}]);
   assert.equal(st.ball.owner, to, 'he ran to it and took it');
   // the same counter again is no new press
   const before = st.ev.n;
-  run(st, 5, [{ mx: 0, my: 0, a: 1, b: 0 }, {}]);
+  run(st, S30(5), [{ mx: 0, my: 0, a: 1, b: 0 }, {}]);
   assert.equal(st.ev.n, before);
   // a shot
-  run(st, 1, [{ mx: 1, my: 0, a: 1, b: 1 }, {}]);
-  assert.equal(st.ev.k, 'shot');
+  press(st, [{ mx: 1, my: 0, a: 1, b: 1 }, {}]);
+  assert.equal(lastEv(st), 'shot');
   assert.ok(st.ball.vx > 20, 'towards the goal on the right');
   assert.ok(Math.hypot(st.ball.vx, st.ball.vy) >= 30, 'a hard shot');
   assert.ok(others.length === N - 1);
@@ -153,22 +166,22 @@ await test('스루 패스: the stick forward at a team-mate ahead with space in 
   Object.assign(st.ball, { owner: mid, x: 41, y: MY });
   st.ctl[0] = mid;
   step(st, [{ mx: 1, my: -0.2, a: 0, b: 0 }, {}]);
-  step(st, [{ mx: 1, my: -0.2, a: 1, b: 0 }, {}]);
-  assert.equal(st.ev.k, 'through');
+  press(st, [{ mx: 1, my: -0.2, a: 1, b: 0 }, {}]);
+  assert.equal(lastEv(st), 'through');
   assert.equal(st.ball.to, fw);
   assert.equal(st.ctl[0], fw, 'I steer the runner now');
-  // the ball is aimed in front of the forward, not at his feet
-  const t = (55 + 5 - st.ball.x) / st.ball.vx;
-  assert.ok(t > 0 && Math.abs(st.ball.y + st.ball.vy * t - 30) < 6, 'towards the space ahead of him');
+  // the ball is aimed in front of the forward, not at his feet: at a place 10.75 m ahead of him, a little to the middle
+  const t = (65.75 - st.ball.x) / st.ball.vx, at = st.ball.y + st.ball.vy * t;
+  assert.ok(t > 0 && Math.abs(at - 32.5) < 2, `towards the space ahead of him (${at.toFixed(2)})`);
   run(st, TICK_HZ * 2, [{ mx: 0, my: 0, a: 1, b: 0 }, {}]);
   assert.equal(st.ball.owner, fw, 'he ran onto it');
   assert.ok(st.players[fw].x > 55.5, `further up the pitch than he stood (${st.players[fw].x.toFixed(1)})`);
   // backwards it is an ordinary pass
   const st2 = createMatch({ home: team(), away: team(), seed: 12 });
   run(st2, TICK_HZ * 2);
-  run(st2, 2, [{ mx: -1, my: 0, a: 0, b: 0 }, {}]);
-  step(st2, [{ mx: -1, my: 0, a: 1, b: 0 }, {}]);
-  assert.equal(st2.ev.k, 'pass');
+  run(st2, S30(2), [{ mx: -1, my: 0, a: 0, b: 0 }, {}]);
+  press(st2, [{ mx: -1, my: 0, a: 1, b: 0 }, {}]);
+  assert.equal(lastEv(st2), 'pass');
 });
 
 await test('a ball over the goal line between the posts is a goal; the other side kicks off; the boards send it back', () => {
@@ -177,7 +190,7 @@ await test('a ball over the goal line between the posts is a goal; the other sid
   // put the ball in front of the away goal, nobody near, rolling in
   for (const p of st.players) { p.x = p.side === 0 ? 20 : 30; p.y = 5 + p.slot * 2; }
   Object.assign(st.ball, { x: FIELD.w - 1, y: MY, vx: 20, vy: 0, owner: -1, to: -1, last: 2, kick: 2, no: -1 });
-  run(st, 5);
+  run(st, S30(5));
   assert.deepEqual(st.score, [1, 0]);
   assert.equal(st.phase, 'goal');
   assert.deepEqual(st.goals[0], { side: 0, slot: 2, minute: minuteOf(st.clock) });
@@ -188,33 +201,33 @@ await test('a ball over the goal line between the posts is a goal; the other sid
   // beside the goal: it comes back
   for (const p of st.players) { p.x = 50; p.y = 60; }
   Object.assign(st.ball, { x: 1, y: 10, vx: -20, vy: 0, owner: -1, to: -1, last: N, kick: N, shot: N, shotT: 60, no: -1 });
-  run(st, 6);
+  run(st, S30(6));
   assert.deepEqual(st.score, [1, 0]);
   assert.ok(st.ball.x > 0 && st.ball.vx > 0, 'bounced');
-  assert.equal(st.ev.k, 'miss', 'a shot past the goal is a miss');
+  assert.equal(lastEv(st), 'miss', 'a shot past the goal is a miss');
   // 골대 (2026-12-22): just outside a post it is the post, and it comes back livelier and away from the goal mouth
   assert.equal(postAt(FIELD.gy0 - POST_R / 2), -1); assert.equal(postAt(FIELD.gy1 + POST_R / 2), 1);
   assert.equal(postAt(FIELD.gy0 + 1), 0, 'inside the goal is a goal, not the post'); assert.equal(postAt(FIELD.gy0 - POST_R - 0.1), 0); assert.equal(postAt(NaN), 0);
   for (const p of st.players) { p.x = 50; p.y = 60; }
   Object.assign(st.ball, { x: 1, y: FIELD.gy0 - POST_R / 2, vx: -20, vy: 0, owner: -1, to: -1, last: N, kick: N, shot: N, shotT: 60, no: -1 });
-  run(st, 6);
+  run(st, S30(6));
   assert.deepEqual(st.score, [1, 0], 'the post is no goal');
-  assert.equal(st.ev.k, 'post');
+  assert.equal(lastEv(st), 'post');
   assert.ok(st.ball.vx > 20 * 0.6 * 0.8 && st.ball.vy < 0, 'back into play, away from the goal mouth');
   assert.ok(SHAKE.post > 0 && SHAKE.post < SHAKE.goal);
   // an own goal: a home player (slot 3) plays it into his own net; it counts for the away side and names him
   for (const p of st.players) { p.x = 50; p.y = 60; }
   Object.assign(st.ball, { x: 1, y: MY, vx: -20, vy: 0, owner: -1, to: -1, last: 3, kick: 3, shot: -1, no: -1 });
-  run(st, 6);
+  run(st, S30(6));
   assert.deepEqual(st.score, [1, 1]);
   assert.equal(st.goals[1].side, 1);
   assert.equal(st.goals[1].slot, -4);
-  assert.equal(st.ev.k, 'own');
+  assert.equal(lastEv(st), 'own');
   // a shot that comes off a defender on its way in is still the shooter's goal
   run(st, TICK_HZ * 5);
   for (const p of st.players) { p.x = 50; p.y = 60; }
   Object.assign(st.ball, { x: FIELD.w - 1, y: MY, vx: 20, vy: 0, owner: -1, to: -1, last: N + 4, kick: 1, shot: 1, shotT: 60, no: -1 });
-  run(st, 5);
+  run(st, S30(5));
   assert.deepEqual(st.score, [2, 1]);
   assert.equal(st.goals[2].slot, 1);
 });
@@ -233,17 +246,17 @@ await test('a tackle can win the ball; the same seed and inputs give the same ma
     if (st.ball.owner === c) won += 1;
   }
   assert.ok(won >= 10 && won <= 27, `some tackles win, some do not (${won}/30)`);
-  const play = () => { const st = createMatch({ home: team(90), away: team(80, '312'), seed: 77, ai: [true, true] }); run(st, 2000); return JSON.stringify(snapOf(st)); };
+  const play = () => { const st = createMatch({ home: team(90), away: team(80, '312'), seed: 77, ai: [true, true] }); run(st, S30(2000)); return JSON.stringify(snapOf(st)); };
   assert.equal(play(), play());
 });
 
 await test('players do not flick round: nobody turns more than a little in one tick unless he kicks the ball', () => {
   const st = createMatch({ home: team(85), away: team(85, '312'), seed: 99, ai: [true, true] });
-  let flips = 0, kicks = 0, lastEv = 0;
+  let flips = 0, kicks = 0, n = 0;
   let prev = st.players.map((p) => [p.dx, p.dy]);
-  for (let t = 0; t < 2400; t++) {
+  for (let t = 0; t < S30(2400); t++) {
     step(st);
-    if (st.ev.n !== lastEv) { lastEv = st.ev.n; if (st.ev.k === 'pass' || st.ev.k === 'shot') kicks += 1; }
+    for (const e of st.ev.list) if (e.n > n) { n = e.n; if (PASSES.includes(e.name) || SHOTS.includes(e.name)) kicks += 1; }
     if (st.phase === 'play') st.players.forEach((p, i) => { if (p.dx * prev[i][0] + p.dy * prev[i][1] < 0.5) flips += 1; });
     prev = st.players.map((p) => [p.dx, p.dy]);
   }
@@ -255,7 +268,7 @@ await test('defence: the line stays behind the ball, a team-mate presses and tac
   let open = 0, seen = 0;
   for (const seed of [3, 17, 91]) {
     const st = createMatch({ home: team(85), away: team(85), seed, ai: [true, true] });
-    for (let t = 0; t < 3000; t++) {
+    for (let t = 0; t < S30(3000); t++) {
       step(st);
       if (st.phase !== 'play' || st.ball.owner < 0) continue;
       const side = 1 - st.players[st.ball.owner].side;
@@ -275,12 +288,11 @@ await test('defence: the line stays behind the ball, a team-mate presses and tac
   let won = 0;
   for (const seed of [8, 21, 55, 89]) {
     const st = createMatch({ home: team(85), away: team(85), seed, ai: [true, true] });
-    let lastEv = 0;
-    for (let t = 0; t < 3000; t++) {
+    let n = 0;
+    for (let t = 0; t < S30(3000); t++) {
       const ctl = st.ctl.slice();
       step(st);
-      const o = st.ball.owner;
-      if (st.ev.n !== lastEv) { lastEv = st.ev.n; if (st.ev.k === 'tackle' && o >= 0 && o !== ctl[o < N ? 0 : 1]) won += 1; }
+      for (const e of st.ev.list) if (e.n > n) { n = e.n; if (e.name === 'steal' && e.actor !== ctl[e.actor < N ? 0 : 1]) won += 1; }
     }
   }
   assert.ok(won >= 4, `team-mates won the ball by themselves (${won} times in four matches)`);
@@ -313,24 +325,21 @@ await test('computer against computer: matches end, goals happen, the better tea
 
 await test('the picture of a state: small, checked on arrival, mixed for the screen, turned into a result', () => {
   const st = createMatch({ home: team(), away: team(), seed: 4, ai: [true, true] });
-  run(st, 600);
-  const s = snapOf(st);
-  const text = JSON.stringify(s);
-  assert.ok(text.length < 500, `small (${text.length} letters)`);
-  assert.deepEqual(readSnap(JSON.parse(text)), s);
+  run(st, S30(600));
+  const s = snapOf(st), f = readSnap(JSON.parse(JSON.stringify(s)));
+  assert.ok(JSON.stringify(s).length < 400, `small (${JSON.stringify(s).length} letters)`);
+  assert.deepEqual(f.players.map((p) => [Math.round(p.x * 100), Math.round(p.y * 100)]), st.players.map((p) => [Math.round(p.x * 100), Math.round(p.y * 100)]), 'to the centimetre');
   assert.equal(readSnap({ ...s, p: s.p.slice(2) }), null);
   assert.equal(readSnap({ ...s, b: ['x', 0, 0] }), null);
   assert.equal(readSnap(null), null);
-  assert.equal(readSnap({ ...s, ph: 'weird' }).ph, 'play');
-  const s2 = { ...s, p: s.p.map((v) => v + 10), b: [s.b[0] + 10, s.b[1], s.b[2]] };
-  const m = mixSnap(s, s2, 0.5);
-  assert.equal(m.p[0], s.p[0] + 5);
-  assert.equal(mixSnap(s, { ...s2, b: [s.b[0] + 5000, s.b[1], -1] }, 0.5).b[0], s.b[0] + 5000, 'a jump is not slid through');
-  assert.equal(s.h.length, N * 2);
-  assert.ok(s.h.every((v) => Number.isInteger(v) && v >= 0 && v < 180), 'where each player looks, in steps of 2 degrees');
+  assert.equal(readSnap({ ...s, ph: 'weird' }), null);
   assert.equal(readSnap({ ...s, h: s.h.slice(1) }), null);
-  assert.equal(mixSnap(s, s2, 1.3).p[0], s.p[0] + 10, 'never past the later picture unless asked');
-  assert.equal(mixSnap(s, s2, 1.3, 1.35).p[0], s.p[0] + 13, 'a late picture: the movement is carried on a little');
+  const later = { ...f, tick: f.tick + 2, players: f.players.map((p) => ({ ...p, x: p.x + 0.1 })), ball: { ...f.ball, x: f.ball.x + 0.1 } };
+  const near = (a, b, why) => assert.ok(Math.abs(a - b) < 1e-9, `${why || ''} ${a} ${b}`);
+  near(mixFrames(f, later, 0.5).players[0].x, f.players[0].x + 0.05);
+  assert.equal(mixFrames(f, { ...later, ball: { ...f.ball, x: f.ball.x + 50 } }, 0.5).ball.x, f.ball.x + 50, 'a jump is not slid through');
+  near(mixFrames(f, later, 1.3).players[0].x, f.players[0].x + 0.1, 'never past the later picture unless asked');
+  near(mixFrames(f, later, 1.3, 1.35).players[0].x, f.players[0].x + 0.13, 'a late picture: the movement is carried on a little');
   const r = liveResult([team(85, '231', '가'), team(85, '231', '나')], [2, 1], [[0, 0, 12], [1, 3, 40], [0, -3, 88]], 1);
   assert.deepEqual([r.gf, r.ga], [1, 2]);
   assert.deepEqual(r.scorers.map((g) => [g.team, g.name, g.minute]), [['OP', '선수0', 12], ['DT', '선수3', 40], ['OP', '자책골 선수2', 88]]);
@@ -475,9 +484,9 @@ await test('the kick-off always goes back (2026-12-20, "킥오프시 무조건 �
       assert.notEqual(st.players[to].pos, 'GK');
       assert.ok(sgn * (st.players[to].x - st.players[k].x) < -2, 'who stands behind the kicker');
       assert.equal(st.ctl[kick], to, 'he is the one I steer now');
-      assert.equal(st.ev.k, 'pass');
+      assert.equal(lastEv(st), 'pass');
       let m = 0;
-      while (st.ball.owner < 0 && m++ < 90) step(st, [{}, {}]);
+      while (st.ball.owner < 0 && m++ < S30(90)) step(st, [{}, {}]);
       assert.equal(st.ball.owner, to, 'and it reaches him');
       assert.equal(st.score[0] + st.score[1], 0);
     }
@@ -485,14 +494,14 @@ await test('the kick-off always goes back (2026-12-20, "킥오프시 무조건 �
   // after a goal too
   const st = createMatchKo({ home: team(85), away: team(85), seed: 4, ai: [true, true] });
   let backs = 0, kos = 0;
-  for (let t = 0; t < 6000 && st.phase !== 'over'; t++) {
+  for (let t = 0; t < S30(6000) && st.phase !== 'over'; t++) {
     const was = st.phase;
     step(st);
     if (was === 'ready' && st.phase === 'play') {
       kos += 1;
       const k = st.ball.owner;
       const sgn = k < N ? 1 : -1;
-      for (let i = 0; i < 12 && st.ball.owner === k; i++) step(st);
+      for (let i = 0; i < S30(12) && st.ball.owner === k; i++) step(st);
       if (st.ball.owner === -1 && sgn * st.ball.vx < 0) backs += 1;
     }
   }
@@ -513,7 +522,7 @@ await test('the side that kicks off at the start is a coin toss (2026-12-20, "�
     const s = twoSessions(timers, { seed: 50 + i });
     await timers.advance(400);
     assert.ok(s.guest.last, 'the guest has a picture');
-    const o = s.guest.last.b[2];
+    const o = s.guest.last.ball.owner;
     assert.ok(o === 0 || o === N, `a forward stands on the ball (${o})`);
     seen.add(o);
     s.h.leave();
@@ -614,9 +623,9 @@ function twoSessions(timers, { seed = 11 } = {}) {
   const [la, lb] = linkPair();
   const out = { host: { snaps: 0, start: null, end: null }, guest: { snaps: 0, start: null, end: null, last: null }, la, lb };
   out.h = createSession({ role: 'host', link: la, team: team(90, '231', '홈'), name: '호스트', seed, timers,
-    onStart: (x) => { out.host.start = x; }, onSnap: () => { out.host.snaps += 1; }, onEnd: (r) => { out.host.end = r; } });
+    onStart: (x) => { out.host.start = x; }, onFrame: () => { out.host.snaps += 1; }, onEnd: (r) => { out.host.end = r; } });
   out.g = createSession({ role: 'guest', link: lb, team: team(88, '312', '원정'), name: '게스트', timers,
-    onStart: (x) => { out.guest.start = x; }, onSnap: (s) => { out.guest.snaps += 1; out.guest.last = s; }, onEnd: (r) => { out.guest.end = r; } });
+    onStart: (x) => { out.guest.start = x; }, onFrame: (s) => { out.guest.snaps += 1; out.guest.last = s; }, onEnd: (r) => { out.guest.end = r; } });
   return out;
 }
 
@@ -631,15 +640,16 @@ await test('a match over the line: both start, the guest sees pictures, its pres
   assert.equal(s.guest.start.teams[1].formation, '312');
   await timers.advance(3000, 11);
   assert.ok(s.host.snaps > 60, `the host draws every tick (${s.host.snaps})`);
-  assert.ok(s.guest.snaps > s.host.snaps * 0.8 && s.guest.snaps <= s.host.snaps, `the guest gets nearly every one (${s.guest.snaps} of ${s.host.snaps})`);
-  assert.equal(s.guest.last.ph, 'play');
+  assert.ok(s.host.snaps > 2.7 * TICK_HZ * 0.9, `sixty steps a second (${s.host.snaps} in about 3 s)`);
+  assert.ok(s.guest.snaps > s.host.snaps * 0.4 && s.guest.snaps < s.host.snaps * 0.6, `the guest gets every second one (${s.guest.snaps} of ${s.host.snaps})`);
+  assert.equal(s.guest.last.phase, 'play');
   // the guest runs to the left: its steered player moves left on the host's pitch
   const c = s.guest.last.ctl[1];
-  const x0 = s.guest.last.p[c * 2];
+  const x0 = s.guest.last.players[c].x;
   s.g.setInput({ mx: -1, my: 0, a: 0, b: 0 });
   await timers.advance(1500, 11);
   const c2 = s.guest.last.ctl[1];
-  assert.ok(c2 !== c || s.guest.last.p[c * 2] < x0 - 20, 'moved');
+  assert.ok(c2 !== c || s.guest.last.players[c].x < x0 - 0.2, 'moved');
 });
 
 await test('a match over the line: full time gives both the same score; leaving and a broken line are told apart', async () => {
@@ -701,9 +711,9 @@ await test('wait: the match kicks off only when both players have pressed 확인
     const [la, lb] = linkPair();
     const o = { host: { snaps: 0, ready: [], start: null, end: null }, guest: { snaps: 0, ready: [], start: null, end: null } };
     o.h = createSession({ role: 'host', link: la, team: team(90, '231', '홈'), name: '호스트', seed: 5, timers, wait: true,
-      onStart: (x) => { o.host.start = x; }, onReady: (r) => o.host.ready.push(r), onSnap: () => { o.host.snaps += 1; }, onEnd: (r) => { o.host.end = r; } });
+      onStart: (x) => { o.host.start = x; }, onReady: (r) => o.host.ready.push(r), onFrame: () => { o.host.snaps += 1; }, onEnd: (r) => { o.host.end = r; } });
     o.g = createSession({ role: 'guest', link: lb, team: team(88, '312', '원정'), name: '게스트', timers,
-      onStart: (x) => { o.guest.start = x; }, onReady: (r) => o.guest.ready.push(r), onSnap: () => { o.guest.snaps += 1; }, onEnd: (r) => { o.guest.end = r; } });
+      onStart: (x) => { o.guest.start = x; }, onReady: (r) => o.guest.ready.push(r), onFrame: () => { o.guest.snaps += 1; }, onEnd: (r) => { o.guest.end = r; } });
     return o;
   };
   const lastOf = (a) => a[a.length - 1];
@@ -769,7 +779,7 @@ await test('wait: the match kicks off only when both players have pressed 확인
   // 연습: the player's own press, or the same longest wait
   timers = fakeTimers();
   let snaps = 0; const ready = [];
-  let pr = createPractice({ team: team(), rival: team(), timers, wait: true, onReady: (r) => ready.push(r), onSnap: () => { snaps += 1; } });
+  let pr = createPractice({ team: team(), rival: team(), timers, wait: true, onReady: (r) => ready.push(r), onFrame: () => { snaps += 1; } });
   await timers.advance(3000, 20);
   assert.equal(snaps, 0);
   assert.deepEqual(ready, [{ mine: false, theirs: true, go: false }]);
@@ -780,7 +790,7 @@ await test('wait: the match kicks off only when both players have pressed 확인
   pr.destroy();
   timers = fakeTimers();
   snaps = 0;
-  pr = createPractice({ team: team(), rival: team(), timers, wait: true, onSnap: () => { snaps += 1; } });
+  pr = createPractice({ team: team(), rival: team(), timers, wait: true, onFrame: () => { snaps += 1; } });
   await timers.advance(OK_WAIT_MS + 1500, 50);
   assert.ok(snaps > 5, 'starts by itself');
   pr.destroy();
@@ -791,9 +801,9 @@ await test('일시정지: either player stops the match for both; the one who st
   const [la, lb] = linkPair();
   const o = { host: { snaps: 0, pz: [], end: null }, guest: { snaps: 0, pz: [], end: null } };
   const h = createSession({ role: 'host', link: la, team: team(90, '231', '홈'), name: '호스트', seed: 5, timers,
-    onPause: (r) => o.host.pz.push(r), onSnap: () => { o.host.snaps += 1; }, onEnd: (r) => { o.host.end = r; } });
+    onPause: (r) => o.host.pz.push(r), onFrame: () => { o.host.snaps += 1; }, onEnd: (r) => { o.host.end = r; } });
   const g = createSession({ role: 'guest', link: lb, team: team(88, '312', '원정'), name: '게스트', timers,
-    onPause: (r) => o.guest.pz.push(r), onSnap: () => { o.guest.snaps += 1; }, onEnd: (r) => { o.guest.end = r; } });
+    onPause: (r) => o.guest.pz.push(r), onFrame: () => { o.guest.snaps += 1; }, onEnd: (r) => { o.guest.end = r; } });
   const lastOf = (a) => a[a.length - 1];
   await timers.advance(1000, 11);
   assert.ok(o.host.snaps > 5);
@@ -839,7 +849,7 @@ await test('일시정지: either player stops the match for both; the one who st
   // 연습: as long as the player wants
   timers = fakeTimers();
   let snaps = 0; const pz = [];
-  const pr = createPractice({ team: team(), rival: team(), timers, onPause: (r) => pz.push(r), onSnap: () => { snaps += 1; } });
+  const pr = createPractice({ team: team(), rival: team(), timers, onPause: (r) => pz.push(r), onFrame: () => { snaps += 1; } });
   await timers.advance(1000, 11);
   pr.pause(true);
   const s0 = snaps;
@@ -872,8 +882,8 @@ await test('the aim is corrected: from inside AIM_RANGE every shot is on target'
     const x = FIELD.w - 8 - (seed % 5) * 4.5, y = MY - 22 + (seed % 9) * 5.5, my = (seed % 3) - 1;
     const { st, me } = shotSetup(seed, x, y, 60);
     if (Math.hypot(FIELD.w - x, MY - y) > AIM_RANGE - 6) continue;
-    run(st, 1, [{ mx: 0, my, a: 0, b: 1 }, {}]);
-    assert.equal(st.ev.k, 'shot');
+    press(st, [{ mx: 0, my, a: 0, b: 1 }, {}]);
+    assert.equal(lastEv(st), 'shot');
     const b = st.ball;
     assert.ok(b.vx > 0, 'towards the goal');
     // where the line of the shot crosses the goal line (from the shooter's spot)
@@ -892,10 +902,10 @@ await test('a shot from right in front of a defender goes through him; one furth
     const q = st.players[def];
     Object.assign(q, { x: me.x + ((tx - me.x) / d) * dist, y: me.y + ((ty - me.y) / d) * dist, vx: 0, vy: 0, cd: 99 });
     const qx = q.x;
-    run(st, 1, [{ mx: 0, my: 1, a: 0, b: 1 }, {}]);
-    assert.equal(st.ev.k, 'shot');
+    press(st, [{ mx: 0, my: 1, a: 0, b: 1 }, {}]);
+    assert.equal(lastEv(st), 'shot');
     let touched = false;
-    for (let i = 0; i < 12 && st.ball.x < qx + 4; i++) { run(st, 1, [{}, {}]); if (st.ball.last === def || st.ball.owner === def) touched = true; }
+    for (let i = 0; i < S30(12) && st.ball.x < qx + 4; i++) { run(st, 1, [{}, {}]); if (st.ball.last === def || st.ball.owner === def) touched = true; }
     return touched;
   };
   let near = 0, far = 0;
@@ -932,16 +942,16 @@ await test('the dribble: a burst through a defender who cannot take the ball; th
   // the word of the moment, the speed and the wait
   const { st, me } = shotSetup(3, 40, 20);
   st.ai = [false, false];
-  run(st, 1, [{ mx: 1, my: 0, a: 0, b: 0, c: 1 }, {}]);
-  assert.equal(st.ev.k, 'dribble');
+  press(st, [{ mx: 1, my: 0, a: 0, b: 0, c: 1 }, {}]);
+  assert.equal(lastEv(st), 'dribble');
   assert.ok(me.drb > 0 && me.drbCd > 0);
-  const n0 = st.ev.n;
+  const n0 = told(st).length;
   run(st, Math.round(DRIBBLE_S * TICK_HZ) + 2, [{ mx: 1, my: 0, a: 0, b: 0, c: 2 }, {}]);
-  assert.equal(st.ev.n, n0, 'a second press during the wait does nothing');
+  assert.equal(told(st).length, n0, 'a second press during the wait does nothing');
   assert.equal(me.drb, 0);
   run(st, Math.round(DRIBBLE_CD * TICK_HZ), [{ mx: 1, my: 0, a: 0, b: 0, c: 2 }, {}]);
-  run(st, 1, [{ mx: 1, my: 0, a: 0, b: 0, c: 3 }, {}]);
-  assert.equal(st.ev.k, 'dribble', 'and after the wait he can again');
+  press(st, [{ mx: 1, my: 0, a: 0, b: 0, c: 3 }, {}]);
+  assert.equal(lastEv(st), 'dribble', 'and after the wait he can again');
   // without the ball it is nothing
   const s2 = shotSetup(4, 40, 20).st;
   s2.ai = [false, false];
@@ -954,8 +964,8 @@ await test('the dribble: a burst through a defender who cannot take the ball; th
 await test('the gauges: a shot is as hard as its power says; the picture tells when the next dribble is ready', () => {
   const speedAt = (p) => {
     const { st } = shotSetup(5, 80, MY);
-    run(st, 1, [p === undefined ? { mx: 0, my: 0, a: 0, b: 1 } : { mx: 0, my: 0, a: 0, b: 1, p }, {}]);
-    assert.equal(st.ev.k, 'shot');
+    press(st, [p === undefined ? { mx: 0, my: 0, a: 0, b: 1 } : { mx: 0, my: 0, a: 0, b: 1, p }, {}]);
+    assert.equal(lastEv(st), 'shot');
     return Math.hypot(st.ball.vx, st.ball.vy);
   };
   const lo = speedAt(0), mid = speedAt(SHOT_POWER), hi = speedAt(100), none = speedAt(undefined);
@@ -966,13 +976,14 @@ await test('the gauges: a shot is as hard as its power says; the picture tells w
   // the dribble's wait in the picture
   const { st } = shotSetup(6, 40, 20);
   st.ai = [false, false];
-  assert.deepEqual(readSnap(JSON.parse(JSON.stringify(snapOf(st)))).d, [0, 0]);
-  run(st, 1, [{ mx: 1, my: 0, a: 0, b: 0, c: 1 }, {}]);
-  const d1 = readSnap(JSON.parse(JSON.stringify(snapOf(st)))).d;
-  assert.ok(d1[0] > DRIBBLE_CD * TICK_HZ - 3 && d1[1] === 0, `the wait starts (${d1})`);
-  run(st, Math.round(DRIBBLE_CD * TICK_HZ) + 1, [{ mx: 1, my: 0, a: 0, b: 0, c: 1 }, {}]);
-  assert.equal(readSnap(JSON.parse(JSON.stringify(snapOf(st)))).d[0], 0, 'and ends');
-  assert.deepEqual(readSnap({ ...snapOf(st), d: undefined }).d, [0, 0], 'a picture without it is read as ready');
+  const ready = () => readSnap(JSON.parse(JSON.stringify(snapOf(st)))).drb;
+  assert.deepEqual(ready(), [1, 1]);
+  press(st, [{ mx: 1, my: 0, a: 0, b: 0, c: 1 }, {}]);
+  assert.ok(ready()[0] < 0.03 && ready()[1] === 1, `the wait starts (${ready()})`);
+  run(st, Math.round((DRIBBLE_CD / 2) * TICK_HZ), [{ mx: 1, my: 0, a: 0, b: 0, c: 1 }, {}]);
+  assert.ok(Math.abs(ready()[0] - 0.5) < 0.03, `half way (${ready()})`);
+  run(st, Math.round((DRIBBLE_CD / 2) * TICK_HZ) + 1, [{ mx: 1, my: 0, a: 0, b: 0, c: 1 }, {}]);
+  assert.equal(ready()[0], 1, 'and ends');
 });
 
 await test('플레이스타일: fourteen in six groups; who has which is the user\'s list (several for some, none for most)', () => {
@@ -1029,19 +1040,19 @@ await test('플레이스타일 in the match: shots and passes', () => {
   const shot = (ps, x = FIELD.w - 30) => {
     const { st } = shotSetup(5, x, MY);
     st.players[0].ps = ps ? [ps] : [];
-    run(st, 1, [{ mx: 0, my: 0, a: 0, b: 1 }, {}]);
+    press(st, [{ mx: 0, my: 0, a: 0, b: 1 }, {}]);
     return st;
   };
   const v = (st) => Math.hypot(st.ball.vx, st.ball.vy);
   const plain = shot('');
   // 파워 슛
   const power = shot('power');
-  assert.equal(power.ev.k, 'power');
+  assert.equal(lastEv(power), 'power');
   assert.ok(Math.abs(v(power) / v(plain) - PS.powerSpeed) < 0.001, 'from outside the box');
   assert.ok(Math.abs(v(shot('power', FIELD.w - 10)) / v(shot('', FIELD.w - 10)) - PS.powerIn) < 0.001, 'inside it only a little');
   // 감아차기: nearer the post, and the keeper reaches less far
   const fin = shot('finesse');
-  assert.equal(fin.ev.k, 'finesse');
+  assert.equal(lastEv(fin), 'finesse');
   assert.equal(fin.ball.kr, PS.finesseReach);
   const cross = (st) => st.players[0].y + (st.ball.vy / st.ball.vx) * (FIELD.w - st.players[0].x);
   assert.ok(Math.abs(cross(fin) - MY) > Math.abs(cross(plain) - MY) + 0.3, `further into the corner (${cross(fin).toFixed(2)} against ${cross(plain).toFixed(2)})`);
@@ -1051,26 +1062,27 @@ await test('플레이스타일 in the match: shots and passes', () => {
       const { st } = shotSetup(seed, GX(86), MY - 8 + (seed % 5) * 4);
       st.players[0].ps = ps ? [ps] : [];
       st.ai = [false, false];
-      run(st, 1, [{ mx: 0, my: 0, a: 0, b: 1 }, {}]);
-      run(st, 30, [{}, {}]);
+      press(st, [{ mx: 0, my: 0, a: 0, b: 1 }, {}]);
+      run(st, S30(30), [{}, {}]);
       if (st.score[0] > 0) { if (ps) gFin += 1; else gPl += 1; }
     }
   }
   assert.ok(gFin > gPl + 5, `the curled shot beats the keeper more often (${gFin} to ${gPl} of 80)`);
   // 칩 슛: close to the keeper the ball is lifted; from far it is a shot like any other
   const chip = shot('chip', GX(94));
-  assert.equal(chip.ev.k, 'chip');
+  assert.equal(lastEv(chip), 'chip');
   assert.equal(chip.ball.chip, 1);
-  assert.ok(snapOf(chip).a > 0 || chip.ball.air > 0, 'in the air');
-  assert.equal(shot('chip', GX(70)).ev.k, 'shot');
+  run(chip, 3);
+  assert.ok(chip.ball.z > 0 && snapOf(chip).b[2] > 0, 'in the air');
+  assert.equal(lastEv(shot('chip', GX(70))), 'shot');
   let gChip = 0, gPlain = 0;
   for (let seed = 1; seed <= 60; seed++) {
     for (const ps of ['chip', '']) {
       const { st } = shotSetup(seed, GX(93), MY - 4 + (seed % 5) * 2);
       st.players[0].ps = ps ? [ps] : [];
       st.ai = [false, false];
-      run(st, 1, [{ mx: 0, my: 0, a: 0, b: 1 }, {}]);
-      run(st, 25, [{}, {}]);
+      press(st, [{ mx: 0, my: 0, a: 0, b: 1 }, {}]);
+      run(st, S30(25), [{}, {}]);
       if (st.score[0] > 0) { if (ps) gChip += 1; else gPlain += 1; }
     }
   }
@@ -1083,10 +1095,10 @@ await test('플레이스타일 in the match: shots and passes', () => {
     const mate = st.players[1];
     Object.assign(mate, { x: 70, y: MY, vx: 0, vy: 0 });
     if (blocker) Object.assign(st.players[def], { x: 55, y: MY, vx: 0, vy: 0, cd: 99 });
-    run(st, 1, [{ mx: 1, my: 0, a: 1, b: 0 }, {}]);
-    const first = { k: st.ev.k, v: v(st) };
+    press(st, [{ mx: 1, my: 0, a: 1, b: 0 }, {}]);
+    const first = { k: lastEv(st), v: v(st) };
     let got = -1;
-    for (let i = 0; i < 60 && got < 0; i++) { run(st, 1, [{}, {}]); if (st.ball.owner >= 0) got = st.ball.owner; else if (st.ball.last !== 0) got = st.ball.last; }
+    for (let i = 0; i < S30(60) && got < 0; i++) { run(st, 1, [{}, {}]); if (st.ball.owner >= 0) got = st.ball.owner; else if (st.ball.last !== 0) got = st.ball.last; }
     return { first, got, def };
   };
   let longOk = 0, plainOk = 0;
@@ -1106,8 +1118,8 @@ await test('플레이스타일 in the match: shots and passes', () => {
     const { st, me } = shotSetup(4, 40, MY);
     me.ps = ['long'];
     Object.assign(st.players[1], { x: 40, y: MY - 12, vx: 0, vy: 0 });
-    run(st, 1, [{ mx: 0, my: -1, a: 1, b: 0 }, {}]);
-    assert.equal(st.ev.k, 'pass');
+    press(st, [{ mx: 0, my: -1, a: 1, b: 0 }, {}]);
+    assert.equal(lastEv(st), 'pass');
   }
   // 긴 스로우: the keeper's pass flies
   {
@@ -1117,8 +1129,8 @@ await test('플레이스타일 in the match: shots and passes', () => {
     Object.assign(st.players[1], { x: 45, y: MY, vx: 0, vy: 0 });
     Object.assign(st.ball, { owner: gk, x: st.players[gk].x, y: st.players[gk].y });
     st.ctl[0] = gk;
-    run(st, 1, [{ mx: 1, my: 0, a: 1, b: 0 }, {}]);
-    assert.equal(st.ev.k, 'lthrow');
+    press(st, [{ mx: 1, my: 0, a: 1, b: 0 }, {}]);
+    assert.equal(lastEv(st), 'throw');
     assert.ok(st.ball.air > 0 && (st.ball.to === 0 || st.ball.to === 1), 'through the air to a team-mate far up the pitch');
   }
 });
@@ -1129,7 +1141,7 @@ await test('플레이스타일 in the match: the ball at the feet, defending, th
     const { st, me } = shotSetup(2, 30, MY);
     me.ps = ps ? [ps] : [];
     st.ai = [false, false];
-    run(st, 20, [{ mx: 1, my: 0, a: 0, b: 0, c }, {}]);
+    run(st, S30(20), [{ mx: 1, my: 0, a: 0, b: 0, c }, {}]);
     return { x: me.x, me };
   };
   assert.ok(runWith('rapid', 0).x > runWith('', 0).x + 0.15, 'quicker with the ball');
@@ -1138,7 +1150,7 @@ await test('플레이스타일 in the match: the ball at the feet, defending, th
     const { st, me } = shotSetup(2, 30, MY);
     me.ps = ['tech'];
     st.ai = [false, false];
-    run(st, 1, [{ mx: 1, my: 0, a: 0, b: 0, c: 1 }, {}]);
+    press(st, [{ mx: 1, my: 0, a: 0, b: 0, c: 1 }, {}]);
     assert.ok(me.drb > DRIBBLE_S * TICK_HZ && me.drbCd < DRIBBLE_CD * TICK_HZ, `${me.drb} ticks, ${me.drbCd} to wait`);
   }
   // 퀵 스텝 is at speed at once; 끈기와 인내 runs faster without the ball
@@ -1149,9 +1161,9 @@ await test('플레이스타일 in the match: the ball at the feet, defending, th
       st.ai = [false, false];
       if (!ball) Object.assign(st.ball, { owner: -1, x: 90, y: 60, vx: 0, vy: 0 });
       st.ctl[0] = 0;
-      run(st, 4, [{ mx: 1, my: 0, a: 0, b: 0 }, {}]);
+      run(st, S30(4), [{ mx: 1, my: 0, a: 0, b: 0 }, {}]);
       const early = me.x;
-      run(st, 26, [{ mx: 1, my: 0, a: 0, b: 0 }, {}]);
+      run(st, S30(26), [{ mx: 1, my: 0, a: 0, b: 0 }, {}]);
       return { early, late: me.x };
     };
     assert.ok(go('quickstep', true).early > go('', true).early + 0.25, 'off the mark with the ball');
@@ -1169,23 +1181,23 @@ await test('플레이스타일 in the match: the ball at the feet, defending, th
       step(st, [{}, {}]);   // the first tick only notes what is pressed
       for (let i = 0; i < wait; i++) { st.ball.safe = 9; step(st, [{}, {}]); }
       assert.equal(st.ball.owner, 0);
-      run(st, 1, [{ mx: -1, my: 0, a: 1, b: 0 }, {}]);
+      press(st, [{ mx: -1, my: 0, a: 1, b: 0 }, {}]);
       return st;
     };
     const d = kick('deadball', 0);
-    assert.equal(d.ev.k, 'long');
+    assert.equal(lastEv(d), 'long');
     assert.ok(d.ball.air > 0);
-    assert.equal(kick('', 0).ev.k, 'pass');
-    assert.equal(kick('deadball', Math.round(PS.deadS * TICK_HZ) + 2).ev.k, 'pass', 'the dead ball is over after a while');
+    assert.equal(lastEv(kick('', 0)), 'pass');
+    assert.equal(lastEv(kick('deadball', Math.round(PS.deadS * TICK_HZ) + 2)), 'pass', 'the dead ball is over after a while');
   }
   // two styles on one player both count (민길현: 파워 슛, 래피드; 편지환: 감아차기, 칩 슛, 테크니컬)
   {
     const { st, me } = shotSetup(2, 30, MY);
     me.ps = ['rapid', 'tech'];
     st.ai = [false, false];
-    run(st, 1, [{ mx: 1, my: 0, a: 0, b: 0, c: 1 }, {}]);
+    press(st, [{ mx: 1, my: 0, a: 0, b: 0, c: 1 }, {}]);
     assert.ok(me.drb > DRIBBLE_S * TICK_HZ, 'the longer dribble of 테크니컬');
-    run(st, 10, [{ mx: 1, my: 0, a: 0, b: 0, c: 1 }, {}]);
+    run(st, S30(10), [{ mx: 1, my: 0, a: 0, b: 0, c: 1 }, {}]);
     assert.ok(Math.hypot(me.vx, me.vy) > 11.5, `at the speed of 래피드 (${Math.hypot(me.vx, me.vy).toFixed(1)})`);
   }
   // tackles: how often the tackler wins the ball in 12 ticks of trying
@@ -1220,8 +1232,8 @@ await test('플레이스타일 in the match: the ball at the feet, defending, th
       Object.assign(q, { x: 52, y: MY + 1.6, vx: 0, vy: 0, cd: 99 });
       Object.assign(st.players[1], { x: 66, y: MY, vx: 0, vy: 0 });
       st.ctl[1] = st.players.findIndex((p, i) => i > def && p.pos !== 'GK');
-      run(st, 1, [{ mx: 1, my: 0, a: 1, b: 0 }, {}]);
-      for (let i = 0; i < 20; i++) { q.x = 52; q.y = MY + 1.6; q.vx = 0; q.vy = 0; run(st, 1, [{}, {}]); if (st.ball.owner === def) { n += 1; break; } }
+      press(st, [{ mx: 1, my: 0, a: 1, b: 0 }, {}]);
+      for (let i = 0; i < S30(20); i++) { q.x = 52; q.y = MY + 1.6; q.vx = 0; q.vy = 0; run(st, 1, [{}, {}]); if (st.ball.owner === def) { n += 1; break; } }
     }
     return n;
   };
@@ -1231,7 +1243,7 @@ await test('플레이스타일 in the match: the ball at the feet, defending, th
 await test('a ball over the touchline comes back off the boards (no throw-ins)', () => {
   const { st } = shotSetup(3, 50, 30);
   Object.assign(st.ball, { owner: -1, x: 50, y: 2, vx: 0, vy: -20, last: 0, kick: 0, no: -1 });
-  run(st, 8, [{}, {}]);
+  run(st, S30(8), [{}, {}]);
   assert.ok(st.ball.vy > 0 || st.ball.owner >= 0, 'it is coming back');
   assert.ok(st.ball.y > 0 && st.ball.y < FIELD.h);
 });
@@ -1263,25 +1275,19 @@ await test('플레이스타일 logos: one for every style, on the card, and besi
   const { st, me } = shotSetup(2, 30, MY);
   me.ps = ['rapid', 'tech', 'power'];
   st.ai = [false, false];
-  assert.deepEqual(readSnap(JSON.parse(JSON.stringify(snapOf(st)))).x, []);
-  run(st, 1, [{ mx: 1, my: 0, a: 0, b: 0, c: 1 }, {}]);
-  const x = readSnap(JSON.parse(JSON.stringify(snapOf(st)))).x;
-  assert.equal(x.length, 1);
-  assert.equal(x[0][1], 0, 'the dribbler');
-  assert.deepEqual(x[0][2].map((k) => STYLE_IDS[k]), ['rapid', 'tech']);
+  const notes = (m) => readSnap(JSON.parse(JSON.stringify(snapOf(m)))).events.filter((e) => e.name === 'style');
+  const styles = (e) => STYLE_IDS.filter((id, k) => (e.extra >> k) & 1);
+  assert.deepEqual(notes(st), []);
+  press(st, [{ mx: 1, my: 0, a: 0, b: 0, c: 1 }, {}]);
+  assert.equal(notes(st).length, 1);
+  assert.equal(notes(st)[0].actor, 0, 'the dribbler');
+  assert.deepEqual(styles(notes(st)[0]), ['rapid', 'tech']);
   // a shot from outside the box by a 파워 슛 player; a player without styles leaves no note
-  run(st, 1, [{ mx: 1, my: 0, a: 0, b: 1, c: 1 }, {}]);
-  const x2 = readSnap(JSON.parse(JSON.stringify(snapOf(st)))).x;
-  assert.equal(x2.length, 2);
-  assert.ok(x2[1][0] > x2[0][0]);
-  assert.deepEqual(x2[1][2].map((k) => STYLE_IDS[k]), ['power']);
+  press(st, [{ mx: 1, my: 0, a: 0, b: 1, c: 1 }, {}]);
+  assert.deepEqual(styles(notes(st).pop()), ['power']);
   const plain = shotSetup(2, 30, MY).st;
-  run(plain, 1, [{ mx: 1, my: 0, a: 0, b: 1, c: 1 }, {}]);
-  assert.deepEqual(snapOf(plain).x, []);
-  // rubbish in the picture is dropped
-  const dirty = readSnap({ ...snapOf(st), x: [[1, 99, [0]], 'x', [2, 0, [999]], [3, 1, [1, 2]]] }).x;
-  assert.ok(dirty.length <= 3);
-  for (const v of dirty) { assert.ok(v[1] >= 0 && v[1] < N * 2); assert.ok(v[2].length > 0); for (const k of v[2]) assert.ok(k >= 0 && k < STYLE_IDS.length); }
+  press(plain, [{ mx: 1, my: 0, a: 0, b: 1, c: 1 }, {}]);
+  assert.deepEqual(notes(plain), []);
 });
 
 await test('마이크: the line carries a sound line that sends nothing until its owner switches the microphone on (2026-12-21)', async () => {
@@ -1461,7 +1467,7 @@ await test('a match that must have a winner: 연장전 at a level score, its fir
   // the same with decide: the clock goes on for ET_SECONDS, the other side kicks off
   const st = createMatchKo({ home: team(), away: team(), seed: 3, seconds: 3, decide: true });
   for (let i = 0; i < T(10) && !st.et; i++) step(st, []);
-  assert.deepEqual([st.phase, st.et, st.len, st.ev.k, st.kick], ['ready', 1, T(3) + T(ET_SECONDS), 'extra', 1 - st.kick0]);
+  assert.deepEqual([st.phase, st.et, st.len, lastEv(st), st.kick], ['ready', 1, T(3) + T(ET_SECONDS), 'extra', 1 - st.kick0]);
   assert.equal(readSnap(snapOf(st)).et, 1);
   // a goal in the 연장전 ends the match: the ball is put over the away line
   run(st, T(4));
@@ -1470,7 +1476,7 @@ await test('a match that must have a winner: 연장전 at a level score, its fir
   run(st, T(4));
   assert.deepEqual([st.phase, st.score, st.win], ['over', [1, 0], 0]);
   assert.equal(st.goals[0].minute, 90, 'a goal after the ninety minutes reads 90');
-  assert.equal(readSnap(snapOf(st)).w, 0);
+  assert.equal(readSnap(snapOf(st)).win, 0);
   // a decided match that is not level at full time has no 연장전
   const lead = createMatchKo({ home: team(), away: team(), seed: 3, seconds: 4, decide: true });
   run(lead, T(2.5));
@@ -1488,7 +1494,7 @@ await test('승부차기: both choose a way within three seconds; the same way i
     return st;
   };
   const st = start();
-  assert.deepEqual([st.pk.n, st.pk.sc, st.pk.stage, st.ev.k], [0, [0, 0], 0, 'pens']);
+  assert.deepEqual([st.pk.n, st.pk.sc, st.pk.stage, lastEv(st)], [0, [0, 0], 0, 'pens']);
   // the kicker stands behind the ball at the spot, the other keeper on his line, between the posts
   const kicker = st.players[st.pk.kicker], keeper = st.players[st.pk.keeper];
   assert.equal(kicker.side, st.pk.side); assert.equal(keeper.side, 1 - st.pk.side);
@@ -1539,14 +1545,13 @@ await test('승부차기: both choose a way within three seconds; the same way i
   const inp3 = [null, null];
   inp3[s3] = { k: 3, kn: 0 };
   for (let i = 0; i < T(PK_LEAD_S) + 6; i++) step(m3, inp3);
-  let pic = readPk(readSnap(JSON.parse(JSON.stringify(snapOf(m3)))).pk);
+  let pic = readSnap(JSON.parse(JSON.stringify(snapOf(m3)))).pk;
   assert.deepEqual([pic.stage, pic.picked[s3], pic.picked[1 - s3], pic.kd, pic.gd], [0, true, false, 1, 1], 'chosen, but not which way');
   while (m3.pk.stage === 0) step(m3, inp3);
   for (let i = 0; i < T(1); i++) step(m3, inp3);
-  pic = readPk(readSnap(snapOf(m3)).pk);
+  pic = readSnap(snapOf(m3)).pk;
   assert.deepEqual([pic.stage, pic.kd, pic.gd, pic.goal, pic.sc[s3], pic.log[s3]], [1, 2, 1, 1, 1, [1]]);
-  assert.equal(readPk([1, 2]), null); assert.equal(readPk('x'), null);
-  assert.equal(readSnap({ ...snapOf(m3), pk: [1, 'x'] }).pk, null);
+  assert.equal(readSnap({ ...snapOf(m3), pk: [1, 'x'] }), null);
   // who has won: ahead by more than the other can still score in the first five, then one each until one is ahead
   const W = (a, b) => pensWinner({ sc: [a.filter(Boolean).length, b.filter(Boolean).length], log: [a, b] });
   assert.equal(W([1, 1, 1], [0, 0, 0]), 0);
@@ -1582,7 +1587,7 @@ await test('코인 내기 over the line: both must name the same stake; a level 
     out.h = createSession({ role: 'host', link: la, team: team(85, '231', '홈'), name: '호스트', seed: 7, timers, bet: hb, seconds: 2, extra: 1, ...extra,
       onStart: (x) => { out.host.start = x; }, onEnd: (r) => { out.host.end = r; } });
     out.g = createSession({ role: 'guest', link: lb, team: team(85, '231', '원정'), name: '게스트', timers, bet: gb, seconds: 2,
-      onStart: (x) => { out.guest.start = x; }, onSnap: (s) => { out.guest.last = s; }, onEnd: (r) => { out.guest.end = r; } });
+      onStart: (x) => { out.guest.start = x; }, onFrame: (s) => { out.guest.last = s; }, onEnd: (r) => { out.guest.end = r; } });
     return out;
   };
   // different stakes: no match on either side
@@ -1599,7 +1604,7 @@ await test('코인 내기 over the line: both must name the same stake; a level 
   await timers.advance(100);
   assert.ok(s.host.start && s.guest.start);
   for (let i = 0; i < 600 && !s.host.end; i++) {
-    const pk = s.guest.last && s.guest.last.pk ? readPk(s.guest.last.pk) : null;
+    const pk = s.guest.last ? s.guest.last.pk : null;
     // the guest: 위 when it kicks, 가운데 when it keeps (where the host's unchosen kicks go)
     if (pk) s.g.setInput({ k: pk.side === 1 ? 1 : 2, kn: pk.n });
     await timers.advance(500, 20);
@@ -1622,7 +1627,7 @@ await test('코인 내기 over the line: both must name the same stake; a level 
   s = mk(timers, 0, 0, { decide: true });
   await timers.advance(100);
   for (let i = 0; i < 600 && !s.host.end; i++) {
-    const pk = s.guest.last && s.guest.last.pk ? readPk(s.guest.last.pk) : null;
+    const pk = s.guest.last ? s.guest.last.pk : null;
     if (pk) s.g.setInput({ k: pk.side === 1 ? 1 : 2, kn: pk.n });
     await timers.advance(500, 20);
   }
@@ -1658,7 +1663,7 @@ await test('a helper role stays with its player until another is clearly nearer 
   for (const seed of [5, 23]) {
     const m = createMatch({ home: team(85), away: team(85), seed, ai: [true, true] });
     let last = [-1, -1];
-    for (let t = 0; t < 2400; t++) {
+    for (let t = 0; t < S30(2400); t++) {
       step(m);
       if (m.phase !== 'play') { last = [-1, -1]; continue; }
       for (let side = 0; side < 2; side++) {
@@ -1678,7 +1683,7 @@ await test('a pass pressed while a pass is on its way to my player is played fir
     const st = createMatch({ home: team(), away: team(), seed: 9 });
     run(st, TICK_HZ * 2);
     for (const p of st.players) if (p.side === 1) { p.x = FIELD.w - 6; p.y = 4 + p.slot * 3; }   // nobody of the other side near
-    run(st, 1, [{ mx: -1, my: 0, a: 1, b: 0 }, {}]);
+    press(st, [{ mx: -1, my: 0, a: 1, b: 0 }, {}]);
     assert.ok(st.ball.owner === -1 && st.ball.to > 0, 'a pass back is on its way');
     return st;
   };
@@ -1688,7 +1693,7 @@ await test('a pass pressed while a pass is on its way to my player is played fir
   let n0 = st.ev.n;
   run(st, TICK_HZ * 2, [{ mx: 0, my: 0, a: 1, b: 0 }, {}]);
   assert.equal(st.ball.owner, to);
-  assert.equal(st.ev.n, n0);
+  assert.deepEqual(told(st).filter((e) => e.n > n0), []);
   // pressed again just before it arrives: kept (st.buf), and played the tick he has it
   st = start();
   n0 = st.ev.n;
@@ -1698,13 +1703,18 @@ await test('a pass pressed while a pass is on its way to my player is played fir
     if (!pressed && st.ball.owner < 0 && st.ball.to >= 0 && d < 6) pressed = true;
     step(st, [{ mx: 1, my: 0, a: pressed ? 2 : 1, b: 0 }, {}]);
     if (pressed && st.buf[0]) held += 1;
-    if (pressed && st.ev.n > n0 && st.ev.k !== 'tackle') passed2 = true;
+    if (pressed && st.ev.list.some((e) => e.n > n0 && PASSES.includes(e.name))) passed2 = true;
   }
   assert.ok(pressed, 'the press came while the pass was on its way');
   assert.ok(held >= 1, 'it was kept');
   assert.ok(passed2, 'and the ball was played on without another press');
   assert.equal(st.buf[0], null);
   assert.notEqual(st.ball.owner, to, 'he did not keep it');
+  // the leg went back while the ball was still on its way: it left again next to at once
+  {
+    const l = st.ev.list, got = l.findIndex((e) => e.n > n0 && e.name === 'touch'), on = l.findIndex((e) => e.n > n0 && PASSES.includes(e.name));
+    assert.ok(got >= 0 && on > got && l[on].tick - l[got].tick <= 2, `touched and played on in ${got >= 0 && on > got ? l[on].tick - l[got].tick : '?'} ticks`);
+  }
   // pressed, and the ball never comes (it lies still far away): forgotten after FIRST_TIME_S
   st = start();
   Object.assign(st.ball, { vx: 0, vy: 0, x: 5, y: 5 });
@@ -1745,12 +1755,12 @@ await test('a ball that is over the goal line is a goal even when a keeper stand
   Object.assign(st2.ball, { x: FIELD.w - 3, y: MY, vx: 60, vy: 0, owner: -1, to: -1, last: 2, kick: 2, no: -1, shot: -1 });
   step(st2);
   assert.deepEqual(st2.score, [0, 0], 'saved or pushed away, not through him');
-  assert.equal(st2.ev.k, 'save');
+  assert.ok(['catch', 'parry'].includes(lastEv(st2)));
 });
 
 await test('the picture\'s shake: strongest at a goal, gone after SHAKE_MS, never more than SHAKE_M (2026-12-22)', () => {
-  assert.ok(SHAKE.goal === 1 && SHAKE.own === 1 && SHAKE.save < SHAKE.goal && SHAKE.power < SHAKE.save);
-  assert.ok(!('pass' in SHAKE) && !('shot' in SHAKE) && !('tackle' in SHAKE), 'only the big moments');
+  assert.ok(SHAKE.goal === 1 && SHAKE.own === 1 && SHAKE.catch < SHAKE.goal && SHAKE.parry === SHAKE.catch && SHAKE.power < SHAKE.catch);
+  assert.ok(!('pass' in SHAKE) && !('shot' in SHAKE) && !('steal' in SHAKE), 'only the big moments');
   assert.ok(SHAKE_MS <= 500 && SHAKE_M <= 1);
   assert.deepEqual(shakeAt(1, SHAKE_MS), { x: 0, y: 0 });
   assert.deepEqual(shakeAt(1, 9999), { x: 0, y: 0 });
@@ -1775,8 +1785,8 @@ await test('every player is drawn facing the way he runs (2026-12-22: all fourte
   // the drawing itself looks up: a keeper holds his gloves out in front of him
   const glove = /hl-p-h1" cx="[-\d.]+" cy="([-\d.]+)"/.exec(playerSVG({ key: 'gk', team: 'att', role: '' }, '#ffffff', '#121212'));
   assert.ok(Number(glove[1]) < -0.5, 'drawn facing up');
-  // up (0, -1), turned clockwise by what live.js puts into the sprite's rotate()
-  const front = (h) => { const a = (faceDeg(h) * Math.PI) / 180; return [Math.sin(a), -Math.cos(a)]; };
+  // up (0, -1), turned clockwise by what the view puts into the sprite's rotate(); the picture says the way in radians
+  const front = (m, i) => { const a = (faceDeg(readSnap(snapOf(m)).players[i].dir) * Math.PI) / 180; return [Math.sin(a), -Math.cos(a)]; };
   // a steered player holds one of the four arrows
   for (const [mx, my] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
     const st = createMatch({ home: team(), away: team(), seed: 21 });
@@ -1786,17 +1796,16 @@ await test('every player is drawn facing the way he runs (2026-12-22: all fourte
     run(st, TICK_HZ, [{ mx, my }, {}]);
     const p = st.players[st.ctl[0]];
     assert.ok(p.vx * mx + p.vy * my > 6, 'he runs that way');
-    const f = front(snapOf(st).h[st.ctl[0]]);
+    const f = front(st, st.ctl[0]);
     assert.ok(f[0] * mx + f[1] * my > 0.99, `running (${mx}, ${my}) he looks (${f.map((v) => v.toFixed(2))})`);
   }
   // in a match: everybody who runs, not in the middle of a turn
   const st = createMatch({ home: team(), away: team(90, '312'), seed: 8, ai: [true, true] });
   const off = [];
-  for (let t = 0; t < 2400; t++) {
+  for (let t = 0; t < S30(2400); t++) {
     step(st);
     if (st.phase !== 'play' || t % 5) continue;
-    const s = snapOf(st);
-    st.players.forEach((p, i) => { const v = Math.hypot(p.vx, p.vy); if (v < 5) return; const f = front(s.h[i]); off.push((Math.acos(Math.max(-1, Math.min(1, (f[0] * p.vx + f[1] * p.vy) / v))) * 180) / Math.PI); });
+    st.players.forEach((p, i) => { const v = Math.hypot(p.vx, p.vy); if (v < 5) return; const f = front(st, i); off.push((Math.acos(Math.max(-1, Math.min(1, (f[0] * p.vx + f[1] * p.vy) / v))) * 180) / Math.PI); });
   }
   off.sort((a, b) => a - b);
   assert.ok(off.length > 1000, `enough runs (${off.length})`);
@@ -1815,7 +1824,7 @@ function passSetup(seed, mx, my, d, aside = d * 0.3) {
   Object.assign(st.ball, { x: 76, y: 45, vx: 0, vy: 0, owner: 1, to: -1, no: -1, noT: 0, safe: 0, dead: 0, deadBy: -1 });
   st.ctl[0] = 1;
   step(st, [{ mx, my }, {}]);
-  step(st, [{ mx, my, a: 1 }, {}]);
+  press(st, [{ mx, my, a: 1 }, {}]);
   assert.equal(st.ball.to, 2, 'the pass is meant for him');
   assert.equal(st.ctl[0], 2, 'whom I steer now');
   return st;
@@ -1834,7 +1843,7 @@ await test('a pass reaches its man although the arrow is still held (2026-12-22:
     const st = createMatchKo({ home: team(85, formation), away: team(85, formation), seed: 60, kick, ai: [kick === 1, kick === 0] });
     const ins = kick ? [{}, { mx, my }] : [{ mx, my }, {}];
     let t = 0;
-    while (t++ < 300 && !(st.phase === 'play' && st.ko <= 0 && st.ball.owner >= 0)) step(st, ins);
+    while (t++ < S30(300) && !(st.phase === 'play' && st.ko <= 0 && st.ball.owner >= 0)) step(st, ins);
     assert.equal(Math.floor(st.ball.owner / N), kick, `${formation}, (${mx}, ${my}) held at my kick-off`);
   }
 });
@@ -1857,7 +1866,7 @@ await test('receive assist: the hand has the player back at his first touch, whe
   for (let t = 1; t <= TICK_HZ * 3 && !back; t++) {
     Object.assign(st.ball, still);
     const p = st.players[2], vy = p.vy;
-    if (t === 10) assert.equal(st.hp[0][2], -1, 'while the pass is his nobody else runs for it');
+    if (t === S30(10)) assert.equal(st.hp[0][2], -1, 'while the pass is his nobody else runs for it');
     step(st, [{ mx: 0, my: 1, a: 1 }, {}]);
     if (p.vy > vy && p.vy > 0) back = t;
   }
@@ -1868,9 +1877,9 @@ await test('receive assist: the hand has the player back at his first touch, whe
   // called off: the arrow is turned right round, and that way is not where the ball is: his at once
   st = passSetup(3, 0, 1, 14);
   Object.assign(st.ball, { x: 75, y: 90, vx: 0, vy: 0 });
-  run(st, 4, [{ mx: 0, my: 1, a: 1 }, {}]);
+  run(st, S30(4), [{ mx: 0, my: 1, a: 1 }, {}]);
   assert.ok(st.ball.rcv.t > 0);
-  run(st, 12, [{ mx: 0, my: -1, a: 1 }, {}]);
+  run(st, S30(12), [{ mx: 0, my: -1, a: 1 }, {}]);
   assert.equal(st.ball.rcv.t, 0);
   assert.ok(st.players[2].vy < -4, 'he runs the way the stick says');
   // all of it is plain data: a copy of the state in the middle of a pass plays on the same
@@ -1890,45 +1899,47 @@ await test('the guest believes an "end" only when its own clock is at the end (2
     return out;
   };
   const m = createMatch({ home: team(), away: team(), seed: 1 });
-  run(m, 60);
+  run(m, S30(60));
   const pic = (o) => ({ y: 's', s: { ...snapOf(m), ...o } });
+  const OVER = PHASES.indexOf('over'), end = { y: 'end', g: [], st: null };
   let timers = fakeTimers();
   let s = mk(timers);
   await timers.advance(1000, 50);
   s.say(pic({}));
-  s.say({ y: 'end', sc: [9, 0], g: [], w: 0, pk: null });
+  s.say({ ...end, sc: [9, 0], w: 0 });
   await timers.advance(100);
   assert.deepEqual([s.end.reason, s.end.void, s.end.score, s.end.win], ['lost', true, [0, 0], -1], 'a match broken off, its score is nothing');
   // the same with a last picture that says "over", and with a match that is said to be two seconds long
   for (const len of [MATCH_TICKS, TICK_HZ * 2]) {
     timers = fakeTimers();
     s = mk(timers, { len });
-    for (let k = 0; k < 10; k++) { await timers.advance(1000, 100); s.say(pic({ n: 100 + k })); }
-    s.say(pic({ n: 500, ph: 'over', c: len, sc: [9, 0], w: 0 }));
-    s.say({ y: 'end', sc: [9, 0], g: [], w: 0, pk: null });
+    for (let k = 0; k < 10; k++) { await timers.advance(1000, 100); s.say(pic({ n: 200 + k })); }
+    s.say(pic({ n: 500, ph: [OVER, 0, 0], c: len, sc: [9, 0] }));
+    s.say(end);
     await timers.advance(100);
     assert.deepEqual([s.end.reason, s.end.void], ['lost', true], `said to last ${len} ticks`);
   }
   // no "over" picture before it: broken off too, however late
   timers = fakeTimers();
   s = mk(timers);
-  for (let k = 0; k < 155; k++) { await timers.advance(1000, 250); s.say(pic({ n: 100 + k })); }
-  s.say({ y: 'end', sc: [1, 0], g: [], w: 0, pk: null });
+  for (let k = 0; k < 155; k++) { await timers.advance(1000, 250); s.say(pic({ n: 200 + k })); }
+  s.say(end);
   await timers.advance(100);
   assert.deepEqual([s.end.reason, s.end.void], ['lost', true]);
   // the real thing: a whole match on the guest's clock; the wait for 확인 and a stop do not count towards it
   for (const cheat of [true, false]) {
     timers = fakeTimers();
     s = mk(timers, { w: 1 });
-    const play = async (sec, ph) => { for (let k = 0; k < sec; k++) { await timers.advance(1000, 250); s.say(ph === 'wait' ? { y: 'w', ok: [0, 0] } : ph === 'stop' ? { y: 'pz', on: 1, by: 0, left: [2, 3], ms: 9000 } : pic({ n: 1000 + timers.now() / 100 })); } };
+    let n = 1000;
+    const play = async (sec, ph) => { for (let k = 0; k < sec; k++) { await timers.advance(1000, 250); s.say(ph === 'wait' ? { y: 'w', ok: [0, 0] } : ph === 'stop' ? { y: 'pz', on: 1, by: 0, left: [2, 3], ms: 9000 } : pic({ n: (n += 2) })); } };
     await play(20, 'wait');
     s.say({ y: 'k', ok: [1, 1] });
     await play(60);
     await play(25, 'stop');
     s.say({ y: 'pz', on: 0, by: 0, left: [2, 3], ms: 0 });
     await play(cheat ? 80 : 90);
-    s.say(pic({ n: 1e6, ph: 'over', c: MATCH_TICKS, sc: [2, 1], w: 0 }));
-    s.say({ y: 'end', sc: [2, 1], g: [], w: 0, pk: null });
+    s.say(pic({ n: 1e6, ph: [OVER, 0, 0], c: MATCH_TICKS, sc: [2, 1] }));
+    s.say(end);
     await timers.advance(100);
     if (cheat) assert.deepEqual([s.end.reason, s.end.void], ['lost', true], `140 of 150 s, ${END_EARLY_MS} ms are let pass`);
     else assert.deepEqual([s.end.reason, s.end.void, s.end.score, s.end.win], ['full', false, [2, 1], 0]);
@@ -1992,7 +2003,7 @@ await test('a screen that leaves in the moment of the kick-off (the stake is gon
   const timers = fakeTimers();
   const [la, lb] = linkPair();
   let snaps = 0, hostEnd = null, guestEnd = null;
-  const h = createSession({ role: 'host', link: la, team: team(), name: '호스트', timers, onStart: () => h.leave(), onSnap: () => { snaps += 1; }, onEnd: (r) => { hostEnd = r; } });
+  const h = createSession({ role: 'host', link: la, team: team(), name: '호스트', timers, onStart: () => h.leave(), onFrame: () => { snaps += 1; }, onEnd: (r) => { hostEnd = r; } });
   createSession({ role: 'guest', link: lb, team: team(), name: '게스트', timers, onEnd: (r) => { guestEnd = r; } });
   await timers.advance(3000, 20);
   assert.deepEqual([hostEnd.reason, guestEnd.reason, snaps, timers.running()], ['quit', 'left', 0, 0]);

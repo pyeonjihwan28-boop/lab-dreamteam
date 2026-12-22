@@ -8,7 +8,7 @@ import * as H from '../game/hub.js';
 import { NOTICES } from '../game/notices.js';
 import { startBgm, BGM_VOLUME, cleanFile, trackOf, cleanTracks, repoOf, tracksFromTree, findTracks, fileUrl, LIST_EVERY_MS } from '../game/bgm.js';
 import { playlistOf, id3Of } from '../tools/make-playlist.mjs';
-import { mkdtempSync, mkdirSync, writeFileSync as writeFile, readFileSync, readdirSync, copyFileSync, rmSync } from 'node:fs';
+import { cpSync, mkdtempSync, mkdirSync, writeFileSync as writeFile, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join as joinPath, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -931,10 +931,8 @@ test('한 파일 빌드: the Firebase project stays out of it unless --with-fire
   const build = (config, ...args) => {
     const dir = mkdtempSync(joinPath(tmpdir(), 'ldt-one-'));
     try {
-      for (const d of ['game', 'tools']) {
-        mkdirSync(joinPath(dir, d));
-        for (const f of readdirSync(joinPath(root, d), { withFileTypes: true })) if (f.isFile()) copyFileSync(joinPath(root, d, f.name), joinPath(dir, d, f.name));
-      }
+      // (with the folders of the match's view and sound; the songs are not read by the build)
+      for (const d of ['game', 'tools']) cpSync(joinPath(root, d), joinPath(dir, d), { recursive: true, filter: (f) => !/[\\/]music$/.test(f) });
       const cfg = joinPath(dir, 'game', 'firebase-config.js');
       writeFile(cfg, config(readFileSync(cfg, 'utf8')));
       const r = spawnSync(process.execPath, [joinPath(dir, 'tools', 'build-single.mjs'), ...args], { encoding: 'utf8' });
