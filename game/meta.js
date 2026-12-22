@@ -1,29 +1,14 @@
-// meta.js - the meta screens: 도감 (album), 상점 (shop), 기록실 (records), 미션 (missions),
-// 베스트 VII and the daily / codes / odds / pack odds / card modals (meta agent, SPEC 3.11-3.18, 4.8).
+// meta.js - what the screens around the draft share: small helpers, reward words, the head of a screen, mounting and
+// events, and the table of their dialogs. The screens themselves (2026-12-23, until then all in this file):
+//   album.js 도감 and the card detail · bestxi.js 베스트 VII · shop.js 상점, card packs, 쿠폰, 확률표 ·
+//   goals.js 미션, 업적, 출석 보상 · records.js 기록실
+// They import this file, never the other way round (the one-file builder takes no circles), and each is loaded on its own
+// by app.js: one that fails takes no other screen with it.
 //
-// Views render into the shell's #view root and bind events by assigning root.onclick /
-// oninput / onchange (delegation with data-* attributes). Every handler is guarded so a
-// stale one never acts on another view. The save is changed only through logic.js and then
-// app.commit(); the single exception is clearing save.newIds (NEW badges), which SPEC 3.12 /
-// 4.8 gives to this module and for which logic.js has no function.
-//
-// 도감 = the permanent card collection (the user's rule, 2026-12-18): every card drawn - a draft
-// pick, a card pack card, a 오늘의 스카우트 purchase - is kept, and the same card again is one more
-// copy. The 도감 grid says under every card how many it holds ("보유 3장" / "미보유", the user's
-// request of 2026-12-18); the card detail and the pack reveal show the "×3" sticker. Any 도감 card
-// can go into the 베스트 VII; copies never limit it.
-// 선수 강화 (the user's request of 2026-12-18): the card detail has a 강화 panel (copies of the card +
-// coins for a chance at one more star, logic.enhance); a card with stars shows them and its enhanced
-// OVR in the 도감 grid, the card detail, the 베스트 VII pitch / lineup and the swap dialog (enhOf).
-// 정점 재조정 (DEC-0014, the user's "1·2·3·5 적용" of 2026-12-18): 베스트 XI goals up to 평점 119 whose
-// rewards are items (MOM 티켓, 카드 선택권) and the 칭호 "정점의 감독" (a goal ladder on the band, reward
-// text everywhere a reward shows); 카드 선택권 (one copy of any card) in the card detail; the 베스트 VII
-// 포메이션 바꾸기 dialog (logic's rebuild previewed, then applied); the MOM 티켓 odds link in the shop.
-// 거래소에 팔기 (the user's decision of 2026-12-19, "아니 카드 교환 말고 카드를 코인 가격에 파는걸로", replacing
-// DEC-0014's 사본 교환): an owned card's detail shows what the 거래소 would take - the 강화 카드 with its stars
-// and the 일반 사본 (logic.tradeSellInfo) - and each button opens the 거래소 with that item:
-// app.go('trade', { sell: { card, enh } }). Every new logic call is guarded (typeof), so a logic.js
-// without them simply hides those controls.
+// Views render into the shell's #view root and bind events by assigning root.onclick / oninput / onchange (delegation with
+// data-* attributes). Every handler is guarded so a stale one never acts on another view. The save is changed only through
+// logic.js and then app.commit(); the single exception is clearing save.newIds (NEW badges), which SPEC 3.12 / 4.8 gives to
+// these screens and for which logic.js has no function.
 
 import { POS_NAME, FORMATIONS, FORMATION_IDS, TIERS, LABS, LAB, MATCHES, SCORERS, standings } from './data.js';
 import { stylesOfCard, styleLogoSVG } from './playstyle.js';
@@ -31,7 +16,7 @@ import * as logic from './logic.js';
 import * as art from './art.js';
 import * as ui from './components.js';
 import { saveBestXIImage, warmDownloads } from './share-image.js';
-import * as league from './league.js'; // 경기장 리그: which finished teams may still play, the records
+import * as league from './league.js';
 import { LEAGUES as LEAGUE_LIST, trophyText, trophyChange } from './league-data.js';
 import { playWalkout, walkoutPick } from './walkout.js';
 
@@ -39,15 +24,11 @@ const FUN_LINE = '포지션과 능력치는 대회 기록(골·MOM·결과)으�
 const ALBUM_HOW = '드래프트, 카드 팩, 오늘의 스카우트로 얻은 카드는 모두 도감에 · 강한 카드는 베스트 VII에 자동 편성';
 const PER_PAGE = 48;
 
-// ---------------------------------------------------------------------------
-// Small helpers
-// ---------------------------------------------------------------------------
+export const esc = (s) => ui.esc(s);
+export const fmt = (n) => ui.fmt(n);
+export const coin = (n) => ui.coinHTML(n);
 
-const esc = (s) => ui.esc(s);
-const fmt = (n) => ui.fmt(n);
-const coin = (n) => ui.coinHTML(n);
-
-function ico(name, size = 20) {
+export function ico(name, size = 20) {
   try {
     // components.iconHTML = art.icon plus 'pick' (카드 선택권) and 'crown' (칭호)
     return typeof ui.iconHTML === 'function' ? ui.iconHTML(name, { size }) : art.icon(name, { size });
@@ -59,14 +40,16 @@ function ico(name, size = 20) {
 
 const LAB_ORDER = Object.fromEntries(LABS.map((l, i) => [l.code, i]));
 const edRank = (ed) => (ed === 'B' ? 0 : Number(ed) || 99);
+
 const idxOf = (card) => {
   const n = Number(String(card.id).split('-').pop());
   return Number.isFinite(n) ? n : 0;
 };
-const pct = (n, d) => (d > 0 ? Math.round((n / d) * 100) : 0);
-const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+
+export const pct = (n, d) => (d > 0 ? Math.round((n / d) * 100) : 0);
+export const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const two = (n) => String(n).padStart(2, '0');
-const num = (v, d = 0) => (Number.isFinite(Number(v)) ? Number(v) : d);
+export const num = (v, d = 0) => (Number.isFinite(Number(v)) ? Number(v) : d);
 
 function fmtAt(at) {
   const t = typeof at === 'number' ? at : Date.parse(at);
@@ -76,7 +59,7 @@ function fmtAt(at) {
 }
 
 /** "6시간 12분" until the next local midnight (daily missions / featured roll over then). */
-function untilMidnight(now) {
+export function untilMidnight(now) {
   const t = new Date(now);
   const next = new Date(t.getFullYear(), t.getMonth(), t.getDate() + 1);
   const mins = Math.max(1, Math.ceil((next - t) / 60000));
@@ -89,7 +72,7 @@ function isFast(app) {
   return !!(app.reducedMotion || app.fast === true);
 }
 
-function sfx(app, name) {
+export function sfx(app, name) {
   try {
     app.sfx(name);
   } catch (err) {
@@ -103,6 +86,7 @@ function sfx(app, name) {
 // the shell's clock), does nothing. A script's click (isTrusted false: the play-through tests) is no slip of the hand.
 const PRESS_GAP_MS = 450;
 let paidAt = -Infinity; // performance.now() of the last purchase
+
 const pressHeld = (app, e) => e.isTrusted && (performance.now() - paidAt < PRESS_GAP_MS
   || (typeof app.recentlyClosed === 'function' && !!app.recentlyClosed()));
 
@@ -194,13 +178,7 @@ function withCopies(cardHtml, n) {
   return html + tag;
 }
 
-// ---------------------------------------------------------------------------
-// Rewards (DEC-0014): an achievement gives coins (`reward`) or items (`rewardItems` { mom, pick }) and
-// maybe a 칭호 (`rewardTitle`); logic's rows also say it in Korean (`rewardText`: "+300 코인", "MOM 티켓
-// 2장", "카드 선택권 3장 · 칭호 정점의 감독"). Missions give coins only. Never throw.
-// ---------------------------------------------------------------------------
-
-const whole = (v) => Math.max(0, Math.floor(num(v)));
+export const whole = (v) => Math.max(0, Math.floor(num(v)));
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 
 /**
@@ -208,7 +186,7 @@ const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
  * bestXIGoals rows: reward, rewardItems, rewardTitle). isAch false: a mission row (its ids overlap the
  * achievements': r82) gives its coins only.
  */
-function rewardOf(row, isAch = true) {
+export function rewardOf(row, isAch = true) {
   const r = isObj(row) ? row : {};
   const items = isObj(r.rewardItems) ? r.rewardItems : {};
   // the row's own reward title, or the 칭호 its achievement leaves (logic.TITLE_DEFS, 2026-12-21)
@@ -223,7 +201,7 @@ function rewardOf(row, isAch = true) {
 }
 
 /** "+300 코인 · MOM 티켓 2장 · 카드 선택권 3장 · 칭호 정점의 감독" from { coins, mom, pick, title(s) }. */
-function rewardWords(r, plusCoins = true) {
+export function rewardWords(r, plusCoins = true) {
   const parts = [];
   if (r.coins) parts.push(`${plusCoins ? '+' : ''}${fmt(r.coins)} 코인`);
   if (r.mom) parts.push(`MOM 티켓 ${fmt(r.mom)}장`);
@@ -233,13 +211,13 @@ function rewardWords(r, plusCoins = true) {
 }
 
 /** A row's reward in words: logic's rewardText, or the same words built from its reward fields. */
-function rewardText(row, isAch = true) {
+export function rewardText(row, isAch = true) {
   if (isAch && isObj(row) && typeof row.rewardText === 'string' && row.rewardText.trim()) return row.rewardText.trim();
   return rewardWords(rewardOf(row, isAch)) || '보상 없음';
 }
 
 /** Several rows together (claim-all buttons and toasts): { coins, mom, pick, titles, n }. */
-function rewardSum(rows, isAch = true) {
+export function rewardSum(rows, isAch = true) {
   const sum = { coins: 0, mom: 0, pick: 0, titles: [], n: 0 };
   for (const row of rows || []) {
     const r = rewardOf(row, isAch);
@@ -256,7 +234,7 @@ function rewardSum(rows, isAch = true) {
  * The reward with icons: the coin amount, MOM 티켓 / 카드 선택권 counts, the 칭호. compact: short words
  * (the goal ladder, claim buttons); the full words go in an aria-label next to it.
  */
-function rewardHTML(r, compact = false) {
+export function rewardHTML(r, compact = false) {
   const out = [];
   if (r.coins) out.push(`<span class="mt-rw is-coin">${coin(r.coins)}</span>`);
   if (r.mom) out.push(`<span class="mt-rw is-mom">${ico('mom', 16)}<span>${compact ? 'MOM' : 'MOM 티켓'} <b>${fmt(r.mom)}</b>장</span></span>`);
@@ -267,7 +245,7 @@ function rewardHTML(r, compact = false) {
 }
 
 /** The earned 칭호 (logic.titleOf: the best one, '' for none); never throws. */
-function titleOf(app) {
+export function titleOf(app) {
   try {
     if (typeof logic.titleOf === 'function') return String(logic.titleOf(app.save) || '').trim();
     const ts = app.save && Array.isArray(app.save.titles) ? app.save.titles.filter((t) => typeof t === 'string' && t.trim()) : [];
@@ -278,14 +256,14 @@ function titleOf(app) {
   }
 }
 
-function titleBadge(title, cls = '') {
+export function titleBadge(title, cls = '') {
   if (!title) return '';
   if (typeof ui.titleBadgeHTML === 'function') return ui.titleBadgeHTML(title, { cls });
   return `<span class="title-badge ${esc(cls)}"><span class="title-badge-k">칭호</span><span class="title-badge-t">${esc(title)}</span></span>`;
 }
 
 /** Toasts for one claim or a claim-all: the reward, then "칭호 획득!" with the fanfare for a new 칭호. */
-function rewardToasts(app, lead, sum) {
+export function rewardToasts(app, lead, sum) {
   const words = rewardWords(Object.assign({}, sum, { titles: [] }));
   app.toast(words ? `${lead} ${words}` : lead, { kind: 'good', icon: sum.coins ? 'coin' : sum.pick ? 'pick' : sum.mom ? 'mom' : 'trophy' });
   for (const t of sum.titles || []) {
@@ -311,11 +289,7 @@ function ownLineHTML(n, level = 0) {
     + `<p class="mt-alb-own${plain >= 2 ? ' is-multi' : ''}${plain ? '' : ' is-zero'}">일반 <b>${fmt(plain)}</b>장</p>`;
 }
 
-// ---------------------------------------------------------------------------
-// View scaffolding
-// ---------------------------------------------------------------------------
-
-function headHTML(title, eng) {
+export function headHTML(title, eng) {
   return `<header class="view-head mt-head">
     <button type="button" data-act="home" aria-label="로비로">${ico('back', 22)}</button>
     <h1>${esc(title)}</h1>
@@ -323,7 +297,7 @@ function headHTML(title, eng) {
   </header>`;
 }
 
-function secHead(title, eng, id = '') {
+export function secHead(title, eng, id = '') {
   return `<div class="sec-head mt-sec-head"><h2${id ? ` id="${id}"` : ''}>${esc(title)}</h2><span class="en">${esc(eng)}</span></div>`;
 }
 
@@ -332,7 +306,7 @@ function secHead(title, eng, id = '') {
  * scroll container) and return the element holding this view. Re-rendering the same view keeps
  * its scroll offset. A host that is not a .view gets one inside it.
  */
-function mount(root, cls, html) {
+export function mount(root, cls, html) {
   let el = root;
   if (!root.classList.contains('view')) {
     el = root.querySelector(':scope > .view.mt-view');
@@ -356,7 +330,7 @@ function mount(root, cls, html) {
  * Re-render a view in place if it is still the one on screen; when focus was inside it (a
  * claim / buy button that the re-render replaces), keep it in the view instead of <body>.
  */
-function rerender(root, el, render) {
+export function rerender(root, el, render) {
   if (!el.isConnected) return;
   const hadFocus = el.contains(document.activeElement);
   render();
@@ -371,7 +345,7 @@ function rerender(root, el, render) {
 }
 
 /** Delegated handlers on the root; inert once this view's element is gone or shows another view. */
-function bind(root, el, h) {
+export function bind(root, el, h) {
   const cls = el.dataset.mt;
   const guard = (fn) => (fn ? (e) => {
     if (el.isConnected && root.contains(el) && el.dataset.mt === cls) fn(e);
@@ -398,11 +372,8 @@ function brush(cls = '') {
   return `<div class="mt-brush ${cls}" aria-hidden="true">${svg}</div>`;
 }
 
-// ---------------------------------------------------------------------------
-// 도감 (album)
-// ---------------------------------------------------------------------------
-
 const alb = { lab: '', edition: '', pos: '', tier: '', q: '', owned: false, enh: false, sort: 'ovr', page: 0 };
+
 const SORTS = [
   { id: 'ovr', name: 'OVR 높은 순' },
   { id: 'lab', name: '연구실 순' },
@@ -671,10 +642,6 @@ export const albumView = {
   },
 };
 
-// ---------------------------------------------------------------------------
-// Card detail modal
-// ---------------------------------------------------------------------------
-
 /** The 플레이스타일 row of a card's detail: each style's name, its group and what it does in a hand-played match. Nothing for a player without. */
 function styleRow(c) {
   const list = stylesOfCard(c);
@@ -888,19 +855,6 @@ function enhPanelHTML(app, c, o = {}) {
     ${body}
   </section>`;
 }
-
-// ---------------------------------------------------------------------------
-// 카드 선택권 (DEC-0014) and 거래소에 팔기 (the user's decision of 2026-12-19) in the card detail.
-// 카드 선택권 (from the 베스트 VII goals): one ticket = one copy of any of the 84 cards, 레전드 included.
-// 거래소에 팔기 ("아니 카드 교환 말고 카드를 코인 가격에 파는걸로", then "거래소에 팔기"; it replaces DEC-0014's
-// 사본 교환): an owned card's detail shows what the 거래소 would take, classified as logic.tradeSellInfo does
-// ("강화한 카드는 다르게 분류해서 해결해"): the 강화 카드 - one copy carrying the card's stars, which go with it -
-// and the 일반 사본 - the other copies, sold without stars (the player keeps them). A button the bank refuses
-// is disabled with its reason under it (the last copy of a 베스트 VII card, ...). A button closes the detail and
-// opens the 거래소 with that item: app.go('trade', { sell: { card, enh } }) (enh = the stars that go with it,
-// 0 = a 일반 사본) - the contract with trade.js, which opens its sell dialog with that item chosen; the asking
-// price (요구 금액) is set there, and the coins come in when another player buys at that price.
-// ---------------------------------------------------------------------------
 
 const pickReady = () => typeof logic.usePick === 'function';
 const sellReady = () => typeof logic.tradeSellInfo === 'function';
@@ -1192,10 +1146,6 @@ function openCardModal(app, cardId) {
   });
 }
 
-// ---------------------------------------------------------------------------
-// 상점 (shop)
-// ---------------------------------------------------------------------------
-
 const INV_OF = (itemId) => (String(itemId).startsWith('reroll') ? 'reroll' : itemId === 'charm' ? 'charm' : itemId === 'mom' ? 'mom' : null);
 const INV_NAME = { reroll: '리롤 티켓', charm: '행운 부적', mom: 'MOM 티켓', pick: '카드 선택권' };
 
@@ -1223,6 +1173,7 @@ function itemHTML(app, it) {
 }
 
 const PACK_EN = { rook: 'ROOKIE', reg: 'REGULAR', ace: 'ACE', star: 'STAR', leg: 'LEGEND' };
+
 // Crimped foil-packet edges (zigzag top and bottom) as a clip-path polygon.
 const PACK_CRIMP = (() => {
   const n = 18;
@@ -1563,10 +1514,6 @@ function packReveal(app, res, itemId) {
   return playWalkout(app, best).then(open, open);
 }
 
-// ---------------------------------------------------------------------------
-// 기록실 (records)
-// ---------------------------------------------------------------------------
-
 function safeStats(formation, ids) {
   try {
     return logic.teamStats(formation, ids) || { links: [], chemBonus: 0 };
@@ -1793,13 +1740,6 @@ function bxBandClick(app, e, redraw) {
   }
   return false;
 }
-
-// ---------------------------------------------------------------------------
-// 베스트 VII 포메이션 바꾸기 (DEC-0014): the 4 formations, each with the team rating logic's rebuild would
-// give (current cards stay where the position fits, the open slots get the best 도감 cards); the chosen
-// one is previewed - lineup on a pitch, the rating before -> after, which cards come in - and applied
-// only on confirm. A formation the 도감 cannot fill shows logic's reason ("도감에 미드필더 카드가 없어요").
-// ---------------------------------------------------------------------------
 
 const canChangeFormation = () => typeof logic.autoBestXIPreview === 'function' && typeof logic.setAutoBestXIFormation === 'function';
 
@@ -2400,206 +2340,6 @@ function recordsRender(root, params, app) {
   });
 }
 
-// ---------------------------------------------------------------------------
-// 미션 (missions + achievements)
-// ---------------------------------------------------------------------------
-
-function misRowHTML(m, kind) {
-  const target = Math.max(1, num(m.target, 1));
-  const prog = clamp(num(m.prog), 0, target);
-  const p = pct(prog, target);
-  const can = !!m.done && !m.claimed;
-  const attr = kind === 'm' ? 'data-claim-m' : 'data-claim-a';
-  const state = m.claimed ? 'is-claimed' : m.done ? 'is-done' : '';
-  const label = m.claimed ? '받음' : m.done ? '받기' : '진행 중';
-  // an achievement may give items and a 칭호 instead of coins (DEC-0014: the 베스트 VII goals past 95)
-  const r = rewardOf(m, kind !== 'm');
-  const items = !!(r.mom || r.pick || r.title);
-  const words = kind === 'm' ? `${fmt(r.coins)} 코인` : rewardText(m).replace(/^\+/, '');
-  return `<li class="mt-mis ${state}${items ? ' has-items' : ''}">
-    <span class="mt-mis-ic" aria-hidden="true">${ico(m.claimed ? 'check' : kind === 'm' ? 'mission' : 'trophy', 22)}</span>
-    <div class="mt-mis-body">
-      <p class="mt-mis-text">${esc(m.text)}</p>
-      <div class="mt-mis-prog"><span class="mt-meter" aria-hidden="true"><i style="width:${p}%"></i></span><span class="mt-mis-n">${fmt(prog)} / ${fmt(target)}</span></div>
-    </div>
-    <div class="mt-mis-side">
-      <span class="mt-mis-rw">${items || !r.coins ? rewardHTML(r) || esc(rewardText(m, kind !== 'm')) : coin(r.coins)}</span>
-      <button type="button" class="btn ${can ? 'btn-primary' : 'btn-ghost'} btn-sm mt-claim" ${attr}="${esc(m.id)}"${can ? '' : ' disabled'} aria-label="${esc(m.text)} 보상 ${esc(words)} ${label}">${m.claimed ? ico('check', 16) : ''}<span>${label}</span></button>
-    </div>
-  </li>`;
-}
-
-function claimAll(app) {
-  const got = [];
-  const gotM = [];
-  for (const m of logic.missionsToday(app.save, app.now()) || []) {
-    if (m.done && !m.claimed) {
-      const r = logic.claimMission(app.save, m.id, app.now());
-      if (r && r.ok) gotM.push(m);
-    }
-  }
-  for (const a of logic.achievementList(app.save) || []) {
-    if (a.done && !a.claimed) {
-      const r = logic.claimAchievement(app.save, a.id);
-      if (r && r.ok) got.push(a);
-    }
-  }
-  const n = got.length + gotM.length;
-  if (n) {
-    const sum = rewardSum(got);
-    sum.coins += rewardSum(gotM, false).coins;
-    sfx(app, sum.coins ? 'coin' : 'buy');
-    app.commit();
-    const words = rewardWords(Object.assign({}, sum, { titles: [] }), false);
-    app.toast(words ? `보상 ${n}개 · ${words}을 받았어요` : `보상 ${n}개를 받았어요`, { kind: 'good', icon: sum.coins ? 'coin' : 'trophy' });
-    for (const t of sum.titles) {
-      sfx(app, 'fanfare');
-      app.toast(`칭호 획득! ${t}`, { kind: 'good', icon: ico('crown', 20) });
-    }
-  }
-}
-
-function missionsRender(root, params, app) {
-  const now = app.now();
-  const ms = logic.missionsToday(app.save, now) || [];
-  const ach = logic.achievementList(app.save) || [];
-  const ds = logic.dailyStatus(app.save, now) || {};
-  const readyM = ms.filter((m) => m.done && !m.claimed);
-  const readyA = ach.filter((a) => a.done && !a.claimed);
-  const ready = [...readyM, ...readyA];
-  const readySum = rewardSum(readyA);
-  readySum.coins += rewardSum(readyM, false).coins;
-  const msDone = ms.filter((m) => m.done).length;
-  const achDone = ach.filter((a) => a.done || a.claimed).length; // reached, its reward taken or not
-  const title = titleOf(app);
-
-  const el = mount(root, 'mt-missions', `
-    ${headHTML('미션', 'MISSIONS')}
-    <section class="mt-paper mt-mis-band" aria-label="받을 보상">
-      <span class="mt-paper-tag">받을 보상</span>
-      <div class="mt-paper-body">
-        ${ready.length ? `<p class="mt-ready"><b class="mt-ready-n">${ready.length}</b><span>개</span><span class="mt-ready-c">${rewardHTML(readySum, true)}</span></p>
-          <button type="button" class="btn btn-dark mt-claim-all" data-act="claim-all">${ico('check', 18)}<span>모두 받기</span></button>`
-        : `<p class="mt-ready is-none">지금 받을 보상은 없어요 <span class="mt-dim-ink">미션을 깨면 여기서 받아요</span></p>`}
-      </div>
-    </section>
-    <div class="mt-daily-row${ds.canClaim ? ' is-ready' : ''}">
-      <span class="mt-daily-ic" aria-hidden="true">${ico('calendar', 24)}</span>
-      <p class="mt-daily-t">${ds.canClaim ? `<b>출석 보상 ${num(ds.day, 1)}일째</b> <span class="mt-daily-c">${coin(num(ds.reward))}</span>` : `<b>오늘 출석 완료</b> <span class="mt-dim">연속 ${num(ds.streak)}일</span>`}</p>
-      <button type="button" class="btn ${ds.canClaim ? 'btn-primary' : 'btn-ghost'} btn-sm" data-act="daily">${ds.canClaim ? '받으러 가기' : '출석 보기'}</button>
-    </div>
-    <div class="mt-mis-cols">
-      <section class="mt-sec" aria-labelledby="mt-daily-h">
-        ${secHead('오늘의 미션', 'DAILY', 'mt-daily-h')}
-        <p class="mt-sub"><span class="mt-slant mt-slant-sm"><span>${msDone} / ${ms.length} 완료</span></span> <span class="mt-dim">새 미션까지 ${esc(untilMidnight(now))}</span></p>
-        <ul class="mt-mis-list">${ms.map((m) => misRowHTML(m, 'm')).join('')}</ul>
-      </section>
-      <section class="mt-sec" aria-labelledby="mt-ach-h">
-        ${secHead('업적', 'ACHIEVEMENTS', 'mt-ach-h')}
-        <p class="mt-sub"><span class="mt-slant mt-slant-sm"><span>${achDone} / ${ach.length} 달성</span></span> <span class="mt-dim">업적 보상은 한 번씩 받아요</span>${titleBadge(title, 'mt-mis-title')}</p>
-        <ul class="mt-mis-list">${ach.map((a) => misRowHTML(a, 'a')).join('')}</ul>
-      </section>
-    </div>`);
-
-  const redraw = () => rerender(root, el, () => missionsRender(root, params, app));
-  bind(root, el, {
-    app,
-    click(e) {
-      const m = e.target.closest('[data-claim-m]');
-      if (m && !m.disabled) {
-        const r = logic.claimMission(app.save, m.dataset.claimM, app.now());
-        if (r && r.ok) {
-          sfx(app, 'coin');
-          app.commit();
-          app.toast(`미션 보상 +${fmt(num(r.reward))} 코인`, { kind: 'good', icon: 'coin' });
-        } else {
-          sfx(app, 'error');
-          app.toast(r?.reason || '아직 받을 수 없어요', { kind: 'bad' });
-        }
-        redraw();
-        return;
-      }
-      const a = e.target.closest('[data-claim-a]');
-      if (a && !a.disabled) {
-        const row = (logic.achievementList(app.save) || []).find((x) => x && x.id === a.dataset.claimA);
-        const r = logic.claimAchievement(app.save, a.dataset.claimA);
-        if (r && r.ok) {
-          // coins, MOM 티켓 / 카드 선택권 and a 칭호 (DEC-0014): the row says what it gave
-          const sum = rewardSum(row ? [row] : []);
-          if (!row) sum.coins = whole(r.reward);
-          sfx(app, sum.coins ? 'coin' : 'buy');
-          app.commit();
-          rewardToasts(app, '업적 보상', sum);
-        } else {
-          sfx(app, 'error');
-          app.toast(r?.reason || '아직 받을 수 없어요', { kind: 'bad' });
-        }
-        redraw();
-        return;
-      }
-      const act = e.target.closest('[data-act]');
-      if (!act) return;
-      if (act.dataset.act === 'claim-all') {
-        claimAll(app);
-        redraw();
-      } else if (act.dataset.act === 'daily') {
-        sfx(app, 'click');
-        Promise.resolve(modals.daily(app)).finally(redraw);
-      }
-    },
-  });
-}
-
-// ---------------------------------------------------------------------------
-// Modals
-// ---------------------------------------------------------------------------
-
-function dailyModal(app) {
-  const node = document.createElement('div');
-  node.className = 'mt-dlg mt-daily';
-  const draw = () => {
-    const st = logic.dailyStatus(app.save, app.now()) || {};
-    const rewards = Array.isArray(logic.DAILY_REWARDS) ? logic.DAILY_REWARDS : [];
-    const day = clamp(num(st.day, 1), 1, rewards.length || 7);
-    const doneUpTo = st.canClaim ? day - 1 : day;
-    node.innerHTML = `
-      <p class="mt-daily-lead">${st.canClaim
-    ? `<b class="mt-green">${day}일째</b> 출석 보상을 받을 수 있어요`
-    : '오늘 출석 보상을 받았어요. 내일 또 만나요'}</p>
-      <ol class="mt-strip" aria-label="7일 출석 보상">${rewards.map((r, i) => {
-    const d = i + 1;
-    const state = d <= doneUpTo ? (d === day && !st.canClaim ? 'is-today is-done' : 'is-done') : (d === day && st.canClaim ? 'is-today' : '');
-    const label = `${d}일째 ${fmt(r)} 코인${d <= doneUpTo ? ' 받음' : d === day && st.canClaim ? ' 오늘' : ''}`;
-    return `<li class="mt-day ${state}${d === rewards.length ? ' is-big' : ''}" aria-label="${esc(label)}">
-          <span class="mt-day-d">DAY ${d}</span>
-          <span class="mt-day-ic">${ico(d <= doneUpTo ? 'check' : 'coin', d === rewards.length ? 30 : 24)}</span>
-          <b class="mt-day-r">${fmt(r)}</b>
-        </li>`;
-  }).join('')}</ol>
-      <p class="mt-daily-streak"><span class="mt-slant mt-slant-sm"><span>연속 ${num(st.streak)}일째</span></span> <span class="mt-dim">7일을 채우면 다시 1일째 · 하루를 거르면 1일째로</span></p>
-      <button type="button" id="daily-claim" class="btn ${st.canClaim ? 'btn-primary' : 'btn-ghost'} btn-lg btn-block"${st.canClaim ? '' : ' disabled'}>
-        ${st.canClaim ? `<span>받기</span> ${coin(num(st.reward))}` : '<span>내일 다시 받을 수 있어요</span>'}
-      </button>`;
-  };
-  draw();
-  node.onclick = (e) => {
-    const b = e.target.closest('#daily-claim');
-    if (!b || b.disabled) return;
-    const r = logic.claimDaily(app.save, app.now());
-    if (r && r.ok) {
-      sfx(app, 'coin');
-      app.commit();
-      app.toast(`출석 보상 ${num(r.day, 1)}일째 · ${fmt(num(r.reward))} 코인`, { kind: 'good', icon: 'coin' });
-    } else {
-      sfx(app, 'error');
-    }
-    draw();
-    const nb = node.querySelector('#daily-claim');
-    if (nb) nb.focus({ preventScroll: true });
-  };
-  return app.dialog({ title: '출석 보상', en: 'DAILY', body: node, actions: [{ label: '닫기', kind: 'ghost', value: 'close' }] });
-}
-
 function codesModal(app) {
   const node = document.createElement('div');
   node.className = 'mt-dlg mt-codes';
@@ -2838,12 +2578,6 @@ function packOddsModal(app, grade = 1) {
   return app.dialog({ title: '카드 팩 확률', en: 'PACK ODDS', body: node, actions: [{ label: '닫기', kind: 'ghost', value: 'close' }] });
 }
 
-// ---------------------------------------------------------------------------
-// 베스트 VII (its own screen, from the lobby tile): the band with the swap dialog, then the 도감 that
-// feeds it (the 도감 is the permanent collection: counts by position, how many slots a 도감 card
-// could raise right now, and the way to the 도감 and the shop).
-// ---------------------------------------------------------------------------
-
 function bxCollectionHTML(app, view) {
   const save = app.save;
   const db = app.db;
@@ -2924,12 +2658,13 @@ function bestxiRender(root, params, app) {
 
 export const shopView = { id: 'shop', render: shopRender };
 export const recordsView = { id: 'records', render: recordsRender };
-export const missionsView = { id: 'missions', render: missionsRender };
+
 export const bestxiView = { id: 'bestxi', render: bestxiRender };
 
+/** The dialogs of these screens by name, for app.openModal(name). Each file adds its own: Object.assign(modals, { … }). */
 export const modals = {
-  daily(app) {
-    return dailyModal(app);
+  card(app, cardId) {
+    return openCardModal(app, cardId);
   },
   codes(app) {
     return codesModal(app);
@@ -2940,8 +2675,5 @@ export const modals = {
   /** 카드 팩 확률 for grade 1..5 (루키 팩 … 레전드 팩). */
   packOdds(app, grade = 1) {
     return packOddsModal(app, grade);
-  },
-  card(app, cardId) {
-    return openCardModal(app, cardId);
   },
 };

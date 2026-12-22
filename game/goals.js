@@ -1,0 +1,204 @@
+// goals.js - 미션, 업적 and 출석 보상 (SPEC 3.15). Was part of meta.js until 2026-12-23.
+
+import * as logic from './logic.js';
+import { esc, fmt, coin, ico, pct, clamp, num, untilMidnight, sfx, whole, rewardOf, rewardWords, rewardText, rewardSum, rewardHTML, titleOf, titleBadge, rewardToasts, headHTML, secHead, mount, rerender, bind, modals } from './meta.js';
+
+function misRowHTML(m, kind) {
+  const target = Math.max(1, num(m.target, 1));
+  const prog = clamp(num(m.prog), 0, target);
+  const p = pct(prog, target);
+  const can = !!m.done && !m.claimed;
+  const attr = kind === 'm' ? 'data-claim-m' : 'data-claim-a';
+  const state = m.claimed ? 'is-claimed' : m.done ? 'is-done' : '';
+  const label = m.claimed ? '받음' : m.done ? '받기' : '진행 중';
+  // an achievement may give items and a 칭호 instead of coins (DEC-0014: the 베스트 VII goals past 95)
+  const r = rewardOf(m, kind !== 'm');
+  const items = !!(r.mom || r.pick || r.title);
+  const words = kind === 'm' ? `${fmt(r.coins)} 코인` : rewardText(m).replace(/^\+/, '');
+  return `<li class="mt-mis ${state}${items ? ' has-items' : ''}">
+    <span class="mt-mis-ic" aria-hidden="true">${ico(m.claimed ? 'check' : kind === 'm' ? 'mission' : 'trophy', 22)}</span>
+    <div class="mt-mis-body">
+      <p class="mt-mis-text">${esc(m.text)}</p>
+      <div class="mt-mis-prog"><span class="mt-meter" aria-hidden="true"><i style="width:${p}%"></i></span><span class="mt-mis-n">${fmt(prog)} / ${fmt(target)}</span></div>
+    </div>
+    <div class="mt-mis-side">
+      <span class="mt-mis-rw">${items || !r.coins ? rewardHTML(r) || esc(rewardText(m, kind !== 'm')) : coin(r.coins)}</span>
+      <button type="button" class="btn ${can ? 'btn-primary' : 'btn-ghost'} btn-sm mt-claim" ${attr}="${esc(m.id)}"${can ? '' : ' disabled'} aria-label="${esc(m.text)} 보상 ${esc(words)} ${label}">${m.claimed ? ico('check', 16) : ''}<span>${label}</span></button>
+    </div>
+  </li>`;
+}
+
+function claimAll(app) {
+  const got = [];
+  const gotM = [];
+  for (const m of logic.missionsToday(app.save, app.now()) || []) {
+    if (m.done && !m.claimed) {
+      const r = logic.claimMission(app.save, m.id, app.now());
+      if (r && r.ok) gotM.push(m);
+    }
+  }
+  for (const a of logic.achievementList(app.save) || []) {
+    if (a.done && !a.claimed) {
+      const r = logic.claimAchievement(app.save, a.id);
+      if (r && r.ok) got.push(a);
+    }
+  }
+  const n = got.length + gotM.length;
+  if (n) {
+    const sum = rewardSum(got);
+    sum.coins += rewardSum(gotM, false).coins;
+    sfx(app, sum.coins ? 'coin' : 'buy');
+    app.commit();
+    const words = rewardWords(Object.assign({}, sum, { titles: [] }), false);
+    app.toast(words ? `보상 ${n}개 · ${words}을 받았어요` : `보상 ${n}개를 받았어요`, { kind: 'good', icon: sum.coins ? 'coin' : 'trophy' });
+    for (const t of sum.titles) {
+      sfx(app, 'fanfare');
+      app.toast(`칭호 획득! ${t}`, { kind: 'good', icon: ico('crown', 20) });
+    }
+  }
+}
+
+function missionsRender(root, params, app) {
+  const now = app.now();
+  const ms = logic.missionsToday(app.save, now) || [];
+  const ach = logic.achievementList(app.save) || [];
+  const ds = logic.dailyStatus(app.save, now) || {};
+  const readyM = ms.filter((m) => m.done && !m.claimed);
+  const readyA = ach.filter((a) => a.done && !a.claimed);
+  const ready = [...readyM, ...readyA];
+  const readySum = rewardSum(readyA);
+  readySum.coins += rewardSum(readyM, false).coins;
+  const msDone = ms.filter((m) => m.done).length;
+  const achDone = ach.filter((a) => a.done || a.claimed).length; // reached, its reward taken or not
+  const title = titleOf(app);
+
+  const el = mount(root, 'mt-missions', `
+    ${headHTML('미션', 'MISSIONS')}
+    <section class="mt-paper mt-mis-band" aria-label="받을 보상">
+      <span class="mt-paper-tag">받을 보상</span>
+      <div class="mt-paper-body">
+        ${ready.length ? `<p class="mt-ready"><b class="mt-ready-n">${ready.length}</b><span>개</span><span class="mt-ready-c">${rewardHTML(readySum, true)}</span></p>
+          <button type="button" class="btn btn-dark mt-claim-all" data-act="claim-all">${ico('check', 18)}<span>모두 받기</span></button>`
+        : `<p class="mt-ready is-none">지금 받을 보상은 없어요 <span class="mt-dim-ink">미션을 깨면 여기서 받아요</span></p>`}
+      </div>
+    </section>
+    <div class="mt-daily-row${ds.canClaim ? ' is-ready' : ''}">
+      <span class="mt-daily-ic" aria-hidden="true">${ico('calendar', 24)}</span>
+      <p class="mt-daily-t">${ds.canClaim ? `<b>출석 보상 ${num(ds.day, 1)}일째</b> <span class="mt-daily-c">${coin(num(ds.reward))}</span>` : `<b>오늘 출석 완료</b> <span class="mt-dim">연속 ${num(ds.streak)}일</span>`}</p>
+      <button type="button" class="btn ${ds.canClaim ? 'btn-primary' : 'btn-ghost'} btn-sm" data-act="daily">${ds.canClaim ? '받으러 가기' : '출석 보기'}</button>
+    </div>
+    <div class="mt-mis-cols">
+      <section class="mt-sec" aria-labelledby="mt-daily-h">
+        ${secHead('오늘의 미션', 'DAILY', 'mt-daily-h')}
+        <p class="mt-sub"><span class="mt-slant mt-slant-sm"><span>${msDone} / ${ms.length} 완료</span></span> <span class="mt-dim">새 미션까지 ${esc(untilMidnight(now))}</span></p>
+        <ul class="mt-mis-list">${ms.map((m) => misRowHTML(m, 'm')).join('')}</ul>
+      </section>
+      <section class="mt-sec" aria-labelledby="mt-ach-h">
+        ${secHead('업적', 'ACHIEVEMENTS', 'mt-ach-h')}
+        <p class="mt-sub"><span class="mt-slant mt-slant-sm"><span>${achDone} / ${ach.length} 달성</span></span> <span class="mt-dim">업적 보상은 한 번씩 받아요</span>${titleBadge(title, 'mt-mis-title')}</p>
+        <ul class="mt-mis-list">${ach.map((a) => misRowHTML(a, 'a')).join('')}</ul>
+      </section>
+    </div>`);
+
+  const redraw = () => rerender(root, el, () => missionsRender(root, params, app));
+  bind(root, el, {
+    app,
+    click(e) {
+      const m = e.target.closest('[data-claim-m]');
+      if (m && !m.disabled) {
+        const r = logic.claimMission(app.save, m.dataset.claimM, app.now());
+        if (r && r.ok) {
+          sfx(app, 'coin');
+          app.commit();
+          app.toast(`미션 보상 +${fmt(num(r.reward))} 코인`, { kind: 'good', icon: 'coin' });
+        } else {
+          sfx(app, 'error');
+          app.toast(r?.reason || '아직 받을 수 없어요', { kind: 'bad' });
+        }
+        redraw();
+        return;
+      }
+      const a = e.target.closest('[data-claim-a]');
+      if (a && !a.disabled) {
+        const row = (logic.achievementList(app.save) || []).find((x) => x && x.id === a.dataset.claimA);
+        const r = logic.claimAchievement(app.save, a.dataset.claimA);
+        if (r && r.ok) {
+          // coins, MOM 티켓 / 카드 선택권 and a 칭호 (DEC-0014): the row says what it gave
+          const sum = rewardSum(row ? [row] : []);
+          if (!row) sum.coins = whole(r.reward);
+          sfx(app, sum.coins ? 'coin' : 'buy');
+          app.commit();
+          rewardToasts(app, '업적 보상', sum);
+        } else {
+          sfx(app, 'error');
+          app.toast(r?.reason || '아직 받을 수 없어요', { kind: 'bad' });
+        }
+        redraw();
+        return;
+      }
+      const act = e.target.closest('[data-act]');
+      if (!act) return;
+      if (act.dataset.act === 'claim-all') {
+        claimAll(app);
+        redraw();
+      } else if (act.dataset.act === 'daily') {
+        sfx(app, 'click');
+        Promise.resolve(modals.daily(app)).finally(redraw);
+      }
+    },
+  });
+}
+
+function dailyModal(app) {
+  const node = document.createElement('div');
+  node.className = 'mt-dlg mt-daily';
+  const draw = () => {
+    const st = logic.dailyStatus(app.save, app.now()) || {};
+    const rewards = Array.isArray(logic.DAILY_REWARDS) ? logic.DAILY_REWARDS : [];
+    const day = clamp(num(st.day, 1), 1, rewards.length || 7);
+    const doneUpTo = st.canClaim ? day - 1 : day;
+    node.innerHTML = `
+      <p class="mt-daily-lead">${st.canClaim
+    ? `<b class="mt-green">${day}일째</b> 출석 보상을 받을 수 있어요`
+    : '오늘 출석 보상을 받았어요. 내일 또 만나요'}</p>
+      <ol class="mt-strip" aria-label="7일 출석 보상">${rewards.map((r, i) => {
+    const d = i + 1;
+    const state = d <= doneUpTo ? (d === day && !st.canClaim ? 'is-today is-done' : 'is-done') : (d === day && st.canClaim ? 'is-today' : '');
+    const label = `${d}일째 ${fmt(r)} 코인${d <= doneUpTo ? ' 받음' : d === day && st.canClaim ? ' 오늘' : ''}`;
+    return `<li class="mt-day ${state}${d === rewards.length ? ' is-big' : ''}" aria-label="${esc(label)}">
+          <span class="mt-day-d">DAY ${d}</span>
+          <span class="mt-day-ic">${ico(d <= doneUpTo ? 'check' : 'coin', d === rewards.length ? 30 : 24)}</span>
+          <b class="mt-day-r">${fmt(r)}</b>
+        </li>`;
+  }).join('')}</ol>
+      <p class="mt-daily-streak"><span class="mt-slant mt-slant-sm"><span>연속 ${num(st.streak)}일째</span></span> <span class="mt-dim">7일을 채우면 다시 1일째 · 하루를 거르면 1일째로</span></p>
+      <button type="button" id="daily-claim" class="btn ${st.canClaim ? 'btn-primary' : 'btn-ghost'} btn-lg btn-block"${st.canClaim ? '' : ' disabled'}>
+        ${st.canClaim ? `<span>받기</span> ${coin(num(st.reward))}` : '<span>내일 다시 받을 수 있어요</span>'}
+      </button>`;
+  };
+  draw();
+  node.onclick = (e) => {
+    const b = e.target.closest('#daily-claim');
+    if (!b || b.disabled) return;
+    const r = logic.claimDaily(app.save, app.now());
+    if (r && r.ok) {
+      sfx(app, 'coin');
+      app.commit();
+      app.toast(`출석 보상 ${num(r.day, 1)}일째 · ${fmt(num(r.reward))} 코인`, { kind: 'good', icon: 'coin' });
+    } else {
+      sfx(app, 'error');
+    }
+    draw();
+    const nb = node.querySelector('#daily-claim');
+    if (nb) nb.focus({ preventScroll: true });
+  };
+  return app.dialog({ title: '출석 보상', en: 'DAILY', body: node, actions: [{ label: '닫기', kind: 'ghost', value: 'close' }] });
+}
+
+export const missionsView = { id: 'missions', render: missionsRender };
+
+Object.assign(modals, {
+  daily(app) {
+    return dailyModal(app);
+  },
+});

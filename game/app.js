@@ -5,7 +5,7 @@
 // status is one of its dialogs) and boot
 // (hot-reload snapshot, store wiring, visibilitychange: flush when hidden, adopt another tab's newer save when shown).
 //
-// draft.js, meta.js, stadium.js (the 경기장 리그, SPEC 3.19 / 4.10; it replaced cup.js on 2026-12-19) and trade.js (the 거래소, card trading:
+// draft.js, the screens around it (album.js bestxi.js shop.js goals.js records.js over meta.js), stadium.js (the 경기장 리그, SPEC 3.19 / 4.10; it replaced cup.js on 2026-12-19) and trade.js (the 거래소, card trading:
 // docs/02-systems/card-trading.md) are loaded with dynamic import() so a failure in one of them shows an
 // error panel for that view instead of blanking the whole app. trade.js also gets app.store (cloud handles,
 // the one-tab trade lock, tradeCommit) and runs a background reconcile + settle after boot (bootTrade).
@@ -79,9 +79,7 @@ let save = loadLocal();
 let current = null;            // active view module
 let currentParams = {};
 let announced = new Set();     // done-but-unclaimed mission/achievement keys already toasted
-let draftMod = null;
-let metaMod = null;
-let tradeMod = null;
+const mods = {};   // the screens' modules by file name, once they are loaded (modulesReady)
 const views = {};
 const rmq = typeof window.matchMedia === 'function' ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
 
@@ -813,10 +811,10 @@ async function openModal(name, ...args) {
     if (name === 'settings') return await openSettings();
     if (name === 'tutorial') return await openTutorial(app);
     if (name === 'formation') {
-      if (!draftMod || typeof draftMod.openFormationPicker !== 'function') throw new Error('draft.js is not available');
-      return await draftMod.openFormationPicker(app, ...args);
+      if (!mods.draft || typeof mods.draft.openFormationPicker !== 'function') throw new Error('draft.js is not available');
+      return await mods.draft.openFormationPicker(app, ...args);
     }
-    const modals = metaMod?.modals;
+    const modals = mods.meta?.modals;
     if (!modals || typeof modals[name] !== 'function') throw new Error(`modal "${name}" is not available`);
     return await modals[name](app, ...args);
   } catch (err) {
@@ -1293,7 +1291,7 @@ function statusHTML() {
 // What lobby.js needs from the shell: the 거래소 tile (trade.js), the 대회 현황 panel, the 플레이 button's state.
 function lobbyCtx() {
   return {
-    tradeTile: () => (tradeMod && typeof tradeMod.tradeTile === 'function' ? tradeMod.tradeTile(app) : null),
+    tradeTile: () => (mods.trade && typeof mods.trade.tradeTile === 'function' ? mods.trade.tradeTile(app) : null),
     statusHTML,
     cta: ctaState(),
     start() {
@@ -1404,7 +1402,7 @@ const app = {
   viewId: null,
   // 계정: the profiles of the shared store (profile.js) and an account's open 판매 (trade.js)
   profiles: createProfiles({ cloud: () => store.cloud(), db }),
-  salesOf: (uid) => (tradeMod && typeof tradeMod.salesOf === 'function' ? tradeMod.salesOf(app, uid) : Promise.resolve(null)),
+  salesOf: (uid) => (mods.trade && typeof mods.trade.salesOf === 'function' ? mods.trade.salesOf(app, uid) : Promise.resolve(null)),
   openModal,
   // 직접 해 보는 튜토리얼 (coach.js): the coach beside the real screens
   startCoach: () => startCoach(app),
@@ -1436,38 +1434,26 @@ views.chat = chatView;
 views.live = liveView;   // the hand-played 온라인 대전 (live.js)
 views.cup4 = cup4View;   // the room of an 온라인 4강 토너먼트 (cup4.js)
 
-const modulesReady = Promise.allSettled([import('./draft.js'), import('./meta.js'), import('./stadium.js'), import('./trade.js')]).then(([dr, mt, sd, tr]) => {
-  if (tr.status === 'fulfilled') {
-    tradeMod = tr.value;
-    if (tradeMod.tradeView && typeof tradeMod.tradeView.render === 'function') views.trade = tradeMod.tradeView;
-    else console.error('[shell] trade.js does not export tradeView');
-  } else {
-    console.error('[shell] trade.js failed to load', tr.reason);
-  }
-  if (sd.status === 'fulfilled') {
-    const { stadiumView } = sd.value;
-    if (stadiumView && typeof stadiumView.render === 'function') views.stadium = stadiumView;
-    else console.error('[shell] stadium.js does not export stadiumView');
-  } else {
-    console.error('[shell] stadium.js failed to load', sd.reason);
-  }
-  if (dr.status === 'fulfilled') {
-    draftMod = dr.value;
-    if (draftMod.draftView && typeof draftMod.draftView.render === 'function') views.draft = draftMod.draftView;
-    else console.error('[shell] draft.js does not export draftView');
-  } else {
-    console.error('[shell] draft.js failed to load', dr.reason);
-  }
-  if (mt.status === 'fulfilled') {
-    metaMod = mt.value;
-    for (const [id, key] of [['album', 'albumView'], ['shop', 'shopView'], ['records', 'recordsView'], ['missions', 'missionsView'], ['bestxi', 'bestxiView']]) {
-      if (metaMod[key] && typeof metaMod[key].render === 'function') views[id] = metaMod[key];
-      else console.error(`[shell] meta.js does not export ${key}`);
+// The screens the lobby can do without, by file: { view id: exported name }. Each is loaded on its own, so one that fails
+// takes no other with it (go() then says that the screen is not there).
+const modulesReady = Promise.all([
+  ['draft', import('./draft.js'), { draft: 'draftView' }],
+  ['meta', import('./meta.js'), { album: 'albumView', bestxi: 'bestxiView', shop: 'shopView', records: 'recordsView' }],
+  ['goals', import('./goals.js'), { missions: 'missionsView' }],
+  ['stadium', import('./stadium.js'), { stadium: 'stadiumView' }],
+  ['trade', import('./trade.js'), { trade: 'tradeView' }],
+].map(async ([file, load, shown]) => {
+  try {
+    const m = await load;
+    mods[file] = m;
+    for (const [id, key] of Object.entries(shown)) {
+      if (m[key] && typeof m[key].render === 'function') views[id] = m[key];
+      else console.error(`[shell] ${file}.js does not export ${key}`);
     }
-  } else {
-    console.error('[shell] meta.js failed to load', mt.reason);
+  } catch (err) {
+    console.error(`[shell] ${file}.js failed to load`, err);
   }
-});
+}));
 
 function flushStore() {
   try { store.flush(); } catch (err) { /* ignore */ }
@@ -1681,7 +1667,7 @@ async function boot(d) {
   // 거래소: reconcile + settle in the background once the game is up (a seller is paid without opening the
   // 거래소). bootTrade waits a moment and store.cloud() waits for the first cloud read: the first paint is done.
   try {
-    if (tradeMod && typeof tradeMod.bootTrade === 'function') tradeMod.bootTrade(app);
+    if (mods.trade && typeof mods.trade.bootTrade === 'function') mods.trade.bootTrade(app);
   } catch (err) {
     console.error('[shell] bootTrade', err);
   }
