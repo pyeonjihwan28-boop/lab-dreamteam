@@ -14,6 +14,15 @@ const CORD = 0.75;                               // a mesh, m
 const SHADE = mix(PAPER, INK, 0.22);             // the side of a post the light does not reach
 const NU = Math.round((Y1 - Y0) / CORD), NR = 3, NB = 4;     // cords: along the mouth, over the roof, down the back
 
+/**
+ * Where a ball that has crossed the line meets the net: { on 'back' | 'side' | 'roof', y, z, deep }. at = where it is (m), v = how
+ * it flies (m/s). A hard shot straight on reaches the back, one from the wing the far side, a rising one the roof.
+ */
+export function netHit(at, v) {
+  const right = at.x > FIELD.w / 2, x0 = right ? FIELD.w : 0, out = right ? 1 : -1, vx = Math.max(2, (v.vx || 0) * out), vy = v.vy || 0, vz = v.vz || 0, deep = Math.max(0, (at.x - x0) * out);
+  const back = (DEEP - 0.3 - deep) / vx, side = vy > 1 ? (Y1 - at.y) / vy : vy < -1 ? (Y0 - at.y) / vy : 9, roof = vz > 1 ? (BAR - at.z) / vz : 9, t = Math.max(0, Math.min(back, side, roof));
+  return { on: t === side ? 'side' : t === roof ? 'roof' : 'back', y: Math.max(Y0, Math.min(Y1, at.y + vy * t)), z: Math.max(0, Math.min(BAR, at.z + vz * t)), deep: Math.min(DEEP, deep + vx * t) };
+}
 /** How far the net is pushed at a place that is d metres from the hit: { power 0..1, t (s ago) }. It stretches, swings, rests. */
 export function netPush(h, d) {
   if (!h || !(h.t >= 0) || h.t > 2.6) return 0;
@@ -26,7 +35,7 @@ export const ring = (h) => (h && h.t >= 0 && h.t < 0.9 ? 0.24 * (0.5 + h.power /
 /**
  * Paints the goal of `side` (0 at x = 0, 1 at x = FIELD.w); ctx takes metres. part 'back' = what is behind the ball, 'front' =
  * what is in front of it. o = { k (pixels a metre), net, frame, ball }: the last ball in this net, { y, z, power 0..1, t (s
- * ago), on: 'back' | 'side' | 'roof' }, the last one off its frame, { y, z, power, t, which: 0 upper post, 1 lower post, 2 bar }
+ * ago), on: 'back' | 'side' | 'roof', deep }, the last one off its frame, { y, z, power, t, which: 0 upper post, 1 lower post, 2 bar }
  * (or null), and the ball as it is now.
  */
 export function drawGoal(ctx, side, part, { k, net = null, frame = null, ball = null }) {
@@ -36,7 +45,7 @@ export function drawGoal(ctx, side, part, { k, net = null, frame = null, ball = 
   const at = (deep, y, z) => {
     let dx = 0, dy = 0, dz = 0;
     if (net) {
-      const on = net.on || 'back', d = on === 'side' ? Math.hypot(deep - 1.4, (z - net.z) * 1.3) + Math.abs(y - (net.y < 51 ? Y0 : Y1)) * 1.5 : Math.hypot(y - net.y, (z - net.z) * 0.9) + (on === 'back' ? Math.max(0, ROOF - deep) * 0.8 : 0), p = netPush(net, d);
+      const on = net.on || 'back', d = on === 'side' ? Math.hypot(deep - (net.deep ?? 1.4), (z - net.z) * 1.3) + Math.abs(y - (net.y < 51 ? Y0 : Y1)) * 1.5 : Math.hypot(y - net.y, (z - net.z) * 0.9) + (on === 'back' ? Math.max(0, ROOF - deep) * 0.8 : 0), p = netPush(net, d);
       if (on === 'side') dy = (net.y < 51 ? -1 : 1) * p * 0.7; else if (on === 'roof') dz = p * 0.5; else dx = p * Math.min(1, deep / ROOF);
     }
     if (inside) {

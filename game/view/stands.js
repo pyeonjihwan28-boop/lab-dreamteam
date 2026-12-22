@@ -133,6 +133,8 @@ function shelter(g, x, y, how, ink) {
   box(g, x, y - 4.9, 12.4, 4.9, mix(COAL, INK, 0.35)); shape(g, [[x + 2.6, y - 4.6], [x + 5, y - 4.6], [x + 3.3, y], [x + 0.9, y]], COAL2); shape(g, [[x + 8.6, y - 4.6], [x + 9.6, y - 4.6], [x + 7.9, y], [x + 6.9, y]], COAL2);
   box(g, x - 0.35, y - 5.5, 13.1, 0.9, ink); box(g, x - 0.35, y - 5.65, 13.1, 0.2, PAPER); box(g, x - 0.1, y - 4.6, 0.32, 4.6, ASH); box(g, x + 12.2, y - 4.6, 0.32, 4.6, ASH);
 }
+/** How long a mood lasts (ms), and which one gives way to which. */
+const SPELL = { joy: 5200, groan: 1700, clap: 1500, rise: 900 }, RANK = { rise: 0, clap: 1, groan: 2, joy: 3 };
 /** How a block's people are dressed: who = 0 home, 1 both, 2 away. */
 const FANS = [[0.88, 0.06], [0.88, 0.06], [0.46, 0.46], [0.46, 0.46], [0.06, 0.88], [0.06, 0.88]];
 const PLAIN = [RULE, '#4b534c', '#59625a', COAL2, '#2d3a40', '#4a4038', ASH, PAPER2];
@@ -148,6 +150,7 @@ export class Crowd {
     this.k = Math.min(k, 12);
     this.mood = null;                         // { kind 'joy' | 'groan' | 'clap', side (whose people), x, y, t0 }
     this.rise = [0, 0];                       // how close an attack is to the left and the right goal, 0..1, easing
+    this.late = false;                        // the last seconds of a close match: hardly anybody sits
     this.last = 0;
     let n = 0; const r = seeded(9);
     for (const s of sets) {
@@ -189,15 +192,22 @@ export class Crowd {
     person(g, side ? 2.2 : x0 + 14.6, y - 2.1, 2.05, p === 'calm' ? 'calm' : p, b, { shirt: '#262c31', head: '#93806b', hand: SKIN }, 0.9);
     box(g, side ? 2.2 - 0.28 : x0 + 14.6 - 0.28, y - 2.2, 0.56, 1.1, PAPER);
   }
-  /** Something happened. side = whose people have reason to be glad (0 home, 1 away). */
-  cue(kind, side, x, y, now) { this.mood = { kind, side, x, y, t0: now }; }
+  /**
+   * Something happened at (x, y). kind = 'joy' 'groan' 'clap' 'rise', side = whose people have reason to be glad (0 home, 1 away,
+   * -1 all), ms = how long, reach = how far off anybody cares (m). A small thing does not end a great one.
+   */
+  cue(kind, side, x, y, now, { ms = SPELL[kind], reach = 999 } = {}) {
+    const m = this.mood;
+    if (m && now - m.t0 < m.ms && RANK[m.kind] > RANK[kind]) return;
+    this.mood = { kind, side, x, y, t0: now, ms, reach };
+  }
   /** Copies the people who show. d = danger -1..1, still = nobody moves by himself. */
   draw(ctx, cam, d, now, still) {
     const dt = Math.min(200, Math.max(0, now - this.last)), m = this.mood, k = this.k; this.last = now;
     const near = [Math.max(0, -d), Math.max(0, d)];
     for (const i of [0, 1]) this.rise[i] += (near[i] - this.rise[i]) * (1 - Math.exp(-dt / (near[i] > this.rise[i] ? 260 : 900)));
-    const len = m ? { joy: 5200, groan: 1700, clap: 1500 }[m.kind] : 0;
-    if (m && now - m.t0 > len + 600) this.mood = null;
+    const len = m ? m.ms : 0;
+    if (m && now - m.t0 > len + 900) this.mood = null;
     for (const s of this.sets) {
       if (!s.pic) continue;
       for (const b of s.blocks) {
@@ -205,16 +215,17 @@ export class Crowd {
         if (b.x > cam.x + cam.w || b.x + w < cam.x || b.y > cam.y + cam.h || b.y + h < cam.y) continue;
         const cx = b.x + w / 2, cy = b.y + h / 2, home = s.kind === 'bench' ? (b.look ? 1 : 0) : b.look < 2 ? 0 : b.look > 3 ? 1 : -1;
         let pose = '', bob = 0;
-        const t = m ? now - m.t0 - Math.hypot(cx - m.x, cy - m.y) * 9 - b.ph * 160 : -1;       // it runs round the ground like a wave
+        const far = m ? Math.hypot(cx - m.x, cy - m.y) : 0, t = m && far < m.reach ? now - m.t0 - far * 9 - b.ph * 160 : -1;       // it runs round the ground like a wave
         if (m && t > 0 && t < len) {
           const beat = (now / 1000) * 3 + b.ph;
           if (m.kind === 'joy') {
             if (home < 0 || home === m.side) { pose = (m.side ? 'joyA' : 'joyH') + (!still && Math.floor(beat * 2) % 2 ? '2' : ''); bob = still ? 0 : Math.abs(Math.sin(beat * Math.PI)) * 0.42 * Math.min(1, (len - t) / 900); } else pose = 'groan';
           } else if (m.kind === 'groan') pose = home >= 0 && home !== m.side ? (t > 300 ? `clap${!still && Math.floor(beat * 2.4) % 2 ? '2' : ''}` : 'up') : t < 320 ? 'up' : 'groan';
-          else if (home < 0 || home === m.side) pose = `clap${!still && Math.floor(beat * 2.4) % 2 ? '2' : ''}`;
+          else if (m.kind === 'rise') pose = 'up';
+          else if (home < 0 || m.side < 0 || home === m.side) pose = `clap${!still && Math.floor(beat * 2.4) % 2 ? '2' : ''}`;
         }
         if (!pose) {
-          const end = Math.max(this.rise[0] * (1 - cx / W), this.rise[1] * (cx / W)) + (s.kind === 'side' ? 0.12 * Math.sign(this.rise[cx > MX ? 1 : 0] > 0.3) : 0), want = end > 0.42 + b.ph * 0.2 - (b.up ? 0.14 : 0);
+          const end = Math.max(this.rise[0] * (1 - cx / W), this.rise[1] * (cx / W)) + (s.kind === 'side' ? 0.12 * Math.sign(this.rise[cx > MX ? 1 : 0] > 0.3) : 0), want = end + (this.late ? 0.34 : 0) > 0.42 + b.ph * 0.2 - (b.up ? 0.14 : 0);
           if (want !== b.up && now - b.since > 420) { b.up = want; b.since = now; }
           const slow = !still && ((now / 1000) * (b.up ? 0.9 : 0.27) + b.ph * 9) % 1 < 0.5;
           pose = b.up ? (slow ? 'up2' : 'up') : slow ? 'calm2' : 'calm';

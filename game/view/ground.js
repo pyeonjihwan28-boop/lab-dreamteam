@@ -94,6 +94,7 @@ export function pitchLines() {
 
 const STRIPE = 10.5;                                          // a mown stripe, m: fifteen of them make the pitch
 const EARTH = '#7d683c', CLAY = '#453d22', STRAW = '#8d8a4a';
+const SUNNY = 0xb4e4ff, UMBER = 0x06121f;                    // light and shade on earth (pixels: blue, green, red)
 /** A pixel of shade or of light, a = -1..1 how strong. */
 const tint = (a, dark = 0x000a05, light = 0xc8fff0) => (((Math.round(Math.min(1, Math.abs(a)) * 255) << 24) >>> 0) + (a < 0 ? dark : light)) >>> 0;
 /** An empty tile and its pixels, or null. */
@@ -129,11 +130,11 @@ function grains(make, w, h, seed, { a = 0.05, rare = 0.01, rareA = 0.3, size = 1
   return t.done();
 }
 /** Broad patches where the ground is a little lighter or darker, over the whole WORLD, one pixel a metre: painted large, soft. */
-function patches(make, seed, a, wide) {
+function patches(make, seed, a, wide, dark, light) {
   const w = Math.ceil(WORLD.w), h = Math.ceil(WORLD.h), t = tile(make, w, h);
   if (!t) return null;
   const A = hills(seed), B = hills(seed + 7), C = hills(seed + 13);
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) t.px[y * w + x] = tint((A(x / wide, y / wide) * 0.5 + B((x / wide) * 2.3, (y / wide) * 2.3) * 0.32 + C((x / wide) * 5, (y / wide) * 5) * 0.18 - 0.5) * a * 2);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) t.px[y * w + x] = tint((A(x / wide, y / wide) * 0.5 + B((x / wide) * 2.3, (y / wide) * 2.3) * 0.32 + C((x / wide) * 5, (y / wide) * 5) * 0.18 - 0.5) * a * 2, dark, light);
   return t.done();
 }
 /** Lays a tile over everything, pixel for pixel. */
@@ -148,16 +149,16 @@ const TOP = WORLD.y, LOW = WORLD.y + WORLD.h, LEFT = WORLD.x, RIGHT = WORLD.x + 
 
 /**
  * Bare spots: short strokes of earth, many in the middle of a spot and few at its edge, in patches as grass dies in patches.
- * spots = [x, y, rx, ry, how bare 0..1]; inks = [[ink, share, width m]].
+ * spots = [x, y, rx, ry, how bare 0..1]; inks = [[ink, share, width m]]; loose = they lie every way, not along the blades.
  */
-function worn(g, r, spots, inks, k, per = 9) {
+function worn(g, r, spots, inks, k, per = 9, loose = false) {
   const hill = hills(41);
   for (const [ink, share, wide] of inks) {
     g.strokeStyle = ink; g.lineWidth = Math.max(1.1 / k, wide); g.lineCap = 'butt'; g.beginPath();
     for (const [x, y, rx, ry, bare] of spots) for (let i = Math.round(rx * ry * per * share); i > 0; i--) {
       const a = r() * 6.2832, d = Math.sqrt(r()), px = x + Math.cos(a) * d * rx, py = y + Math.sin(a) * d * ry;
       if (r() > (1 - d * d) * bare * (0.35 + 1.5 * hill(px * 0.55, py * 0.4))) continue;
-      const l = 0.16 + r() * 0.42; g.moveTo(px, py); g.lineTo(px + (r() - 0.5) * 0.1, py + l);
+      const l = 0.16 + r() * 0.42, w = loose ? r() * 6.2832 : 0; g.moveTo(px, py); if (loose) g.lineTo(px + Math.cos(w) * l, py + Math.sin(w) * l * 0.6); else g.lineTo(px + (r() - 0.5) * 0.1, py + l);
     }
     g.stroke();
   }
@@ -230,7 +231,7 @@ const KINDS = {
     const { k, make, line } = o, r = seeded(v.seed), t = {};
     return [
       () => { g.fillStyle = v.a; g.fillRect(LEFT, TOP, WORLD.w, WORLD.h); },
-      () => { t.p = patches(make, v.seed, 0.34, 17); t.q = patches(make, v.seed + 3, 0.2, 5); },
+      () => { t.p = patches(make, v.seed, 0.34, 17, UMBER, SUNNY); t.q = patches(make, v.seed + 3, 0.2, 5, UMBER, SUNNY); },
       () => { g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; for (const p of [t.p, t.q]) if (p) g.drawImage(p, LEFT, TOP, WORLD.w, WORLD.h); },
       () => {                                                    // the drag mat went round and round
         for (const [ink, a] of [[v.shade, 0.26], ['#b08f5e', 0.12]]) {
@@ -245,7 +246,7 @@ const KINDS = {
       () => lay(g, t.a),
       () => { t.b = grains(make, 331, 283, 32, { a: 0.02, rare: 0.0025, rareA: 0.5, size: Math.max(2, Math.round(k * 0.2)), dark: 0.5 }); },
       () => lay(g, t.b, 17, 40),
-      () => { worn(g, r, spotsOf(1), [[v.shade, 1.1, 0.24], ['#8f7348', 0.9, 0.2]], k); scrapes(g, r, 240, v.shade, k, 0.42); scrapes(g, r, 150, '#94794d', k, 0.4); },
+      () => { worn(g, r, spotsOf(1), [[mix(v.shade, v.b, 0.3), 1.1, 0.26], ['#8f7348', 0.9, 0.2]], k, 9, true); scrapes(g, r, 240, v.shade, k, 0.42); scrapes(g, r, 150, '#94794d', k, 0.4); },
       () => drawLines(g, mix(v.line, v.a, 0.08), line),
       () => { eaten(g, r, [v.a, v.b, mix(v.a, v.shade, 0.4)], 1.5, line, k, 0.16, 0.3); g.globalAlpha = 0.45; eaten(g, r, [v.line], 3, line, k, 0.11, 0.7); g.globalAlpha = 1; },
     ];
@@ -285,7 +286,7 @@ const KINDS = {
         for (const [ink, d, w, a] of [[v.shade, 0, 0.24, 0.9], ['#3c8f66', 0.17, 0.09, 0.55]]) { g.globalAlpha = a; g.fillStyle = ink; for (let i = -1; i < 14; i++) g.fillRect(i * px + d, TOP, w, WORLD.h); for (let j = -1; j < 10; j++) g.fillRect(LEFT, j * py + d, WORLD.w, w); }
         g.globalAlpha = 1;
       },
-      () => { scrapes(g, r, 150, v.shade, k, 0.4); worn(g, r, spotsOf(0.55), [[v.shade, 1, 0.16], [mix(v.a, '#8fb8a0', 0.3), 0.8, 0.14]], k); },
+      () => { scrapes(g, r, 150, v.shade, k, 0.4); worn(g, r, spotsOf(0.55), [[v.shade, 1, 0.16], [mix(v.a, '#8fb8a0', 0.3), 0.8, 0.14]], k, 9, true); },
       () => drawLines(g, v.line, line),
       () => eaten(g, r, [v.a], 1, line, k, 0.13, 0.36),
     ];
@@ -303,7 +304,7 @@ const KINDS = {
         const s = 1.05; g.fillStyle = INK; g.globalAlpha = 0.3; for (let x = 0; x < W; x += s) g.fillRect(x, 0, 0.07, FIELD.h); for (let y = 0; y < FIELD.h; y += s) g.fillRect(0, y, W, 0.07);
         g.fillStyle = PAPER; g.globalAlpha = 0.022; for (let i = 0; i < 900; i++) g.fillRect(Math.floor(r() * 150) * s + 0.07, Math.floor(r() * 97) * s + 0.07, s - 0.07, s - 0.07); g.globalAlpha = 1;
       },
-      () => { scrapes(g, r, 210, INK, k, 0.5); worn(g, r, spotsOf(0.5), [[INK, 0.9, 0.12], [mix(v.a, PAPER, 0.16), 0.8, 0.12]], k); },
+      () => { scrapes(g, r, 210, INK, k, 0.5); worn(g, r, spotsOf(0.5), [[INK, 0.9, 0.12], [mix(v.a, PAPER, 0.16), 0.8, 0.12]], k, 9, true); },
       () => beams(g, [[-30, 9, 0.05], [-16, 3, 0.05], [38, 12, 0.05], [58, 3.4, 0.045], [104, 8, 0.05], [119, 2.6, 0.045]], '#bfe6ff'),
       () => drawLines(g, v.line, line),
       () => eaten(g, r, [v.a], 0.7, line, k, 0.1, 0.42),

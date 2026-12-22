@@ -2,71 +2,115 @@
 // men, and what stands in front of them. How it is made of ground, stands, goals, crowd and dust, and what of it is kept as
 // pictures, is known in here only. MATCH_CONTRACT.md "Scenery" is the agreement.
 
+import { LAB } from '../data.js';
 import { FIELD } from '../live-sim.js';
 import { WORLD, groundJobs } from './ground.js';
-import { drawFlag, drawGoal, goalShade } from './goal.js';
+import { Fx } from './fx.js';
+import { drawFlag, drawGoal, goalShade, netHit } from './goal.js';
 import { FIELD as GREEN } from '../palette.js';
 import { placeOf } from './places.js';
 import { Crowd } from './stands.js';
 import { venueOf } from './venues.js';
 
-const K_MAX = 16;             // the still picture has at most so many pixels a metre: 25 MB
+const K_MAX = 16, K_LOW = 9;   // the still picture has at most so many pixels a metre: 25 MB; on a weak machine 8 MB
 const SLICE = 4;              // ms of painting a frame, until the place is finished
 
 /**
- * o = { venue (venues.js), inks [home, away] (the shirts' colours, for the crowd), quality 'auto' | 'high' | 'low', reduced(),
- * canvas(w, h) -> an empty canvas of that many pixels, or null where nothing can be drawn }. What it can do:
+ * The letters of the boards and signs are fonts of the page. If they have not arrived yet: a promise of them, else null. (The
+ * place is painted with the letters there are, and once more when the right ones have come.)
+ */
+function lettersToCome() {
+  const f = globalThis.document && document.fonts, all = `LAB FOOTBALL CUP 0123456789 연구실드림팀동기숙사체육관학생회본공종합운장보조개교념더비명예의전당 ${Object.values(LAB).map((l) => l.short).join('')}`;
+  if (!f || !f.check || !f.load) return null;
+  const miss = ['900 20px "Barlow Condensed"', '900 20px "Gothic A1"'].filter((face) => !f.check(face, all));
+  return miss.length ? Promise.all(miss.map((face) => f.load(face, all))) : null;
+}
+/** What an event is for the people round the pitch: [mood, whose people are glad (0, 1, -1 all), its length and reach], or null. */
+function moodOf(ev, f) {
+  const by = ev.actor >= 0 && ev.actor < 7 ? 0 : 1, right = ev.x > FIELD.w / 2 ? 1 : 0;
+  switch (ev.name) {
+    case 'goal': case 'own': return ['joy', ev.extra ? 1 : 0];
+    case 'pkin': return ['joy', by, { ms: 2600 }];
+    case 'pkno': return ['joy', 1 - by, { ms: 2600 }];
+    case 'miss': case 'post': case 'bar': return ['groan', right ? 0 : 1];
+    case 'parry': case 'catch': return ev.extra ? ['clap', by] : null;
+    case 'shot': case 'power': case 'finesse': case 'volley': case 'chip': return ['rise', -1, { reach: 90 }];
+    case 'dribble': return ['clap', by, { ms: 800, reach: 45 }];
+    case 'slide': case 'steal': return ev.extra ? ['clap', by, { ms: 1000, reach: 60 }] : null;
+    case 'whistle': return ev.extra ? ['clap', -1] : null;
+    case 'end': { const w = !f ? -1 : f.win >= 0 ? f.win : f.score[0] === f.score[1] ? -1 : f.score[1] > f.score[0] ? 1 : 0; return w < 0 ? ['clap', -1, { ms: 4000 }] : ['joy', w, { ms: 9000 }]; }
+    default: return null;
+  }
+}
+
+/**
+ * o = { venue (venues.js), inks [home, away] (the shirts' colours, for the crowd and the boards of light), me (whose screen it is, -1 a
+ * scene), cup (a won match ends in paper from the roof), quality 'auto' | 'high' | 'low', reduced(), canvas(w, h) -> an empty
+ * canvas of that many pixels, or null where nothing can be drawn }. What it can do:
  *   fit(k, dpr)                     the picture shows k pixels a metre from now on, dpr of them to a pixel of the screen
+ *   busy                            it is still being painted, a little in every picture; the old size stands there meanwhile
  *   cue(ev, frame, now)             something happened, at the moment it is drawn
  *   under(ctx, cam, frame, now)     paints what is behind the men       ctx takes metres of the pitch, cam = { x, y, w, h } is
  *   over(ctx, cam, frame, now)      ... and what is in front of them    the part that shows, now is in ms
  *   destroy()                       lets the pictures go
  */
-export function createScenery({ venue = 'night', inks = ['#fbf8ee', '#ff7a3d'], reduced = () => false, canvas }) {
-  let still = null, k = 1, dots = 1, jobs = [], crowd = null, life = null, joy = null;
-  const v = venueOf(venue), make = (w, h) => canvas(Math.max(1, Math.ceil(w)), Math.max(1, Math.ceil(h)));
-  const hit = [{ net: null, frame: null }, { net: null, frame: null }];
+export function createScenery({ venue = 'night', inks = ['#fbf8ee', '#ff7a3d'], me = -1, cup = venue === 'final', quality = 'auto', reduced = () => false, canvas }) {
+  let still = null, size = 1, k = 1, dots = 1, jobs = [], crowd = null, life = null, joy = null, over = 0, fits = 0, fly = { vx: 0, vy: 0, vz: 0 };
+  const v = venueOf(venue), low = quality === 'low', make = (w, h) => canvas(Math.max(1, Math.ceil(w)), Math.max(1, Math.ceil(h)));
+  const hit = [{ net: null, frame: null }, { net: null, frame: null }], fx = new Fx({ v, inks, me, cup, low });
   const since = (h, now) => (h ? { ...h, t: Math.max(0, now - h.t0) / 1000 } : null);
+  /** The match is over: its last picture may move for a while, then it stands. */
+  const clock = (f, now) => { if (!f || f.phase !== 'over') { over = 0; return now; } over = over || now; return Math.min(now, over + 9000); };
   const goal = (ctx, part, cam, frame, now) => {
     for (const side of [0, 1]) {
       const x = side ? FIELD.w : 0;
       if (x < cam.x - 5 || x > cam.x + cam.w + 5) continue;
       drawGoal(ctx, side, part, { k, net: since(hit[side].net, now), frame: since(hit[side].frame, now), ball: frame && frame.ball });
-      if (cam.y < 2 && part === 'back') drawFlag(ctx, x, 0, 'cloth', { k, t: now / 1000, ink: GREEN });
-      if (cam.y + cam.h > FIELD.h - 6 && part === 'front') drawFlag(ctx, x, FIELD.h, 'cloth', { k, t: now / 1000, ink: GREEN });
+      const t = reduced() ? 0.3 : now / 1000;
+      if (cam.y < 2 && part === 'back') drawFlag(ctx, x, 0, 'cloth', { k, t, ink: GREEN });
+      if (cam.y + cam.h > FIELD.h - 6 && part === 'front') drawFlag(ctx, x, FIELD.h, 'cloth', { k, t, ink: GREEN });
     }
   };
   const work = (ms) => { const t0 = performance.now(); while (jobs.length && performance.now() - t0 < ms) jobs.shift()(); };
+  const paint = () => {
+    const pic = make(WORLD.w * k, WORLD.h * k), g = pic && pic.getContext('2d');
+    if (!g) { still = null; jobs = []; return; }
+    g.setTransform(k, 0, 0, k, -WORLD.x * k, -WORLD.y * k);
+    const o = { venue, k, dpr: dots, make, line: Math.max(0.3, (2 * dots) / k) }, place = placeOf(g, o), people = new Crowd({ v, inks, k, make, sets: place.sets });
+    jobs = [...groundJobs(g, o), () => { goalShade(g, v.shade); for (const x of [0, FIELD.w]) for (const y of [0, FIELD.h]) drawFlag(g, x, y, 'shade', { ink: v.shade }); }, ...place.jobs, () => { still = pic; size = k; fx.fit(g); }, ...people.jobs(), () => { crowd = people; life = place.life; }];
+  };
   return {
     fit(pxPerMetre, dpr = globalThis.devicePixelRatio || 1) {
-      k = Math.min(K_MAX, pxPerMetre); dots = dpr;
-      const pic = make(WORLD.w * k, WORLD.h * k), g = pic && pic.getContext('2d');
-      if (!g) { still = null; jobs = []; return; }
-      g.setTransform(k, 0, 0, k, -WORLD.x * k, -WORLD.y * k);
-      const o = { venue, k, dpr, make, line: Math.max(0.3, (2 * dpr) / k) }, place = placeOf(g, o), people = new Crowd({ v, inks, k, make, sets: place.sets });
-      jobs = [...groundJobs(g, o), () => { goalShade(g, v.shade); for (const x of [0, FIELD.w]) for (const y of [0, FIELD.h]) drawFlag(g, x, y, 'shade', { ink: v.shade }); }, ...place.jobs, () => { still = pic; }, ...people.jobs(), () => { crowd = people; life = place.life; }];
+      const n = (fits += 1), late = lettersToCome();
+      k = Math.min(low ? K_LOW : K_MAX, pxPerMetre); dots = dpr * (k / pxPerMetre);
+      paint();
+      if (late) late.then(() => { if (n === fits) paint(); }, () => {});
     },
     get busy() { return jobs.length > 0; },
     cue(ev, frame, now) {
-      const at = { y: ev.y, z: ev.z, power: ev.power, t0: now }, h = hit[ev.x > FIELD.w / 2 ? 1 : 0];
-      if (ev.name === 'net') h.net = at;
+      const at = { y: ev.y, z: ev.z, power: ev.power, t0: now }, h = hit[ev.x > FIELD.w / 2 ? 1 : 0], m = moodOf(ev, frame);
+      if (ev.name === 'net') h.net = { ...at, ...netHit(ev, fly) };
       if (ev.name === 'post' || ev.name === 'bar') h.frame = { ...at, which: ev.name === 'bar' ? 2 : ev.extra ? 1 : 0 };
       if (ev.name === 'goal' || ev.name === 'own') joy = { side: ev.extra ? 1 : 0, t0: now };
+      fx.cue(ev, frame, now, reduced());
       if (!crowd) return;
-      if (ev.name === 'goal' || ev.name === 'own' || ev.name === 'pkin') crowd.cue('joy', ev.extra, ev.x, ev.y, now);
-      if (ev.name === 'miss' || ev.name === 'post' || ev.name === 'bar') crowd.cue('groan', ev.x > FIELD.w / 2 ? 0 : 1, ev.x, ev.y, now);
-      if (ev.name === 'parry' || ev.name === 'catch') crowd.cue('clap', ev.x > FIELD.w / 2 ? 1 : 0, ev.x, ev.y, now);
+      if (m) crowd.cue(m[0], m[1], ev.x, ev.y, now, m[2]);
+      if (ev.name === 'late') crowd.late = !frame || Math.abs(frame.score[0] - frame.score[1]) < 2;
+      if (ev.name === 'end' || (ev.name === 'whistle' && ev.extra)) crowd.late = false;
     },
-    under(ctx, cam, frame, now) {
+    under(ctx, cam, frame, t) {
       work(SLICE);
-      if (still) ctx.drawImage(still, WORLD.x, WORLD.y, still.width / k, still.height / k);
-      const calm = reduced();
+      const calm = reduced(), now = clock(frame, t), b = frame && frame.ball;
+      if (b && b.vx * b.vx + b.vy * b.vy > 36) fly = { vx: b.vx, vy: b.vy, vz: b.vz || 0 };        // how it came, for the net it goes into
+      if (still) ctx.drawImage(still, WORLD.x, WORLD.y, still.width / size, still.height / size);
+      fx.ground(ctx, cam, frame, now, calm, still, WORLD, size);
       if (crowd) crowd.draw(ctx, cam, frame ? frame.danger : 0, now, calm);
       // what moves by itself stands along the edges only
       if (life && (cam.y < 0 || cam.x < 0 || cam.x + cam.w > FIELD.w)) life(ctx, cam, { t: now / 1000, still: calm, joy: joy && { side: joy.side, t: (now - joy.t0) / 1000 }, score: frame ? frame.score : [0, 0], inks, k: ctx.getTransform ? ctx.getTransform().a || k : k, dpr: dots });
+      fx.air(ctx, cam, frame, now, calm);
       goal(ctx, 'back', cam, frame, now);
     },
-    over(ctx, cam, frame, now) { goal(ctx, 'front', cam, frame, now); },
-    destroy() { still = null; crowd = null; life = null; jobs = []; },
+    over(ctx, cam, frame, t) { const now = clock(frame, t); goal(ctx, 'front', cam, frame, now); fx.front(ctx, cam, frame, now, reduced()); },
+    destroy() { still = null; crowd = null; life = null; jobs = []; fits += 1; },
   };
 }
