@@ -278,11 +278,11 @@ test('match facts: each one is true of the two teams, the good ones first after 
     n[out] += 1;
     assert.ok(facts.length >= 1 && facts.length <= 3 && new Set(facts.map((f) => f.id + f.good)).size === facts.length);
     if (out === 'W') assert.ok(facts[0].good && facts.every((f, i) => f.good || i === facts.length - 1));
-    if (out === 'L') assert.ok(!facts[0].good || facts.every((f) => f.good), 'what was missing comes first');
+    if (out === 'L') assert.ok(!facts[0].good, 'what was missing comes first');
     const odds = matchOdds(strength({ players: me }), strength({ players: op })), ko = Array.isArray(res.match.pk) || typeof res.round === 'number', win = Math.round(100 * (ko ? odds.win + odds.draw / 2 : odds.win));
     for (const f of facts) {
       ids.add(f.id);
-      assert.ok([...f.text].length <= 20 && f.text.includes(f.name) && f.text.includes(f.value) && !/[.!?]|NaN|undefined/.test(f.text), f.text);
+      assert.ok([...f.text].length <= 21 && f.text.includes(f.name) && f.text.includes(f.value) && !/[.!?]|NaN|undefined/.test(f.text), f.text);
       const [a, b] = (f.value.match(/\d+/g) || []).map(Number), line = (row, pos) => mean(row.filter((p) => p.pos === pos).map((p) => p.ovr));
       if (f.id === 'power') assert.ok(a === Math.round(res.team.power) && b === Math.round(res.opp.power) && f.good === a > b);
       if (f.id === 'line') { const pos = Object.keys(POS_NAME).find((k) => POS_NAME[k] === f.name); assert.ok(a === Math.round(line(me, pos)) && b === Math.round(line(op, pos)) && f.good === a > b && Math.abs(a - b) >= 3); }
@@ -290,7 +290,7 @@ test('match facts: each one is true of the two teams, the good ones first after 
       if (f.id === 'scorer') assert.equal(a, res.match.scorers.filter((g) => g.team === 'DT' && g.name === f.name).length);
       if (f.id === 'nil') assert.equal(res.match.ga, 0);
       if (f.id === 'pk') assert.deepEqual([a, b], res.match.pk);
-      if (f.id === 'luck') assert.ok(/^승리/.test(f.value) ? a === Math.min(99, Math.max(1, win)) : a === Math.min(99, Math.round(100 * odds.loss)), `${f.text} ${win}`);
+      if (f.id === 'luck') { assert.equal(f.value, `이 상대 승률 ${Math.min(99, Math.max(1, win))}%`); assert.ok({ 이변: out === 'W' && win < 40, '아쉬운 패배': out === 'L' && win >= 50, '아쉬운 무승부': out === 'D' && win >= 50, '값진 무승부': out === 'D' && odds.loss >= 0.495, '팽팽한 승부': true }[f.name], f.text); }
       if (f.id === 'formation') { const count = FORMATIONS[res.team.formation].slots.filter((x) => f.value.includes(POS_NAME[x.pos])).length; assert.ok(f.name === FORMATIONS[res.team.formation].name && count === { 셋: 3, 둘: 2, 명: 1 }[f.value.slice(-1)]); }
     }
   };

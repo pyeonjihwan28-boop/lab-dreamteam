@@ -107,14 +107,18 @@ const STAR_ROW = { id: 'stars', group: 'team', name: '별 도감', how: '도감 
 const RATE_ROW = { id: 'rating', group: 'team', name: '베스트 VII', how: '팀 평점', unit: '점', steps: targets(/^bx/) };
 const WINS_ROW = { id: 'wins', group: 'career', name: '통산 승리', how: '경기장 · 토너먼트', unit: '승', steps: [10, 100, 500, 1500, 3000] };
 const statOf = (save, k) => { const g = isObj(save) && isObj(save.league) ? save.league.stat : null; return whole(isObj(g) ? g[k] : 0); };
+/** The highest target of these achievements whose reward was taken: a step that was reached stays, whatever the team is today. */
+function taken(save, ids) {
+  try { return Math.max(0, ...L.achievementList(save).filter((a) => a.claimed && ids.test(a.id)).map((a) => a.target)); } catch { return 0; }
+}
 /** How far a row with five steps is, counted or known. */
-const standOf = (save, id) => (id === 'cups' ? statOf(save, 'cw') : id === 'wins' ? statOf(save, 'w') : id === 'stars' ? L.totalStars(save) : goalValue(isObj(save) ? save.goals : null, id));
+const standOf = (save, id) => (id === 'cups' ? statOf(save, 'cw') : id === 'wins' ? statOf(save, 'w') : id === 'stars' ? Math.max(L.totalStars(save), taken(save, /^st/)) : goalValue(isObj(save) ? save.goals : null, id));
 
 function knownRows(save, now) {
   const row = (r, place, more) => rowOf(r, standOf(save, r.id), { action: placeOf(save, place), ...more });
   const out = [row(WINS_ROW, 'stadium'), row(CUPS_ROW, 'cup'), row(STAR_ROW, 'album')];
   const xi = G.bestXITeam(save);
-  if (xi) out.push(rowOf(RATE_ROW, xi.rating, { span: true, action: placeOf(save, 'bestxi') }));
+  if (xi) out.push(rowOf(RATE_ROW, Math.max(xi.rating, taken(save, /^bx/)), { span: true, action: placeOf(save, 'bestxi') }));
   const s = G.seasonInfo(save, now);
   if (s) {
     const min = SEASON.ranks.map((r) => r.min), r = { id: 'season', group: 'career', name: '레전드 시즌', how: `${s.end}까지`, unit: '', steps: min.map((m) => Math.max(1, m)) };
@@ -192,6 +196,8 @@ export function readBadge(code) {
 const rankOf = (level) => LEVELS.findIndex((l) => l.id === level);
 const levelName = (level) => (LEVELS[rankOf(level)] || LEVELS[1]).name;
 
+/** The matches already booked in this session (by their stats): a screen that is drawn again books nothing twice. */
+const BOOKED = new WeakSet();
 /** The numbers of a finished match for my side, from what live-net's onEnd gives (score, me, stats). */
 function handFacts(end) {
   const me = end.me === 1 ? 1 : 0, score = Array.isArray(end.score) ? end.score : [0, 0];
@@ -203,11 +209,12 @@ function handFacts(end) {
 
 /**
  * Books a match by hand at its end (live.js onEnd; before app.commit()). end = { level: the 연습 level it was played on ('' against a person), reason, me, score, stats }
- * as onEnd gives them. Only a match that was played to its end counts ('full'): one that was left is neither a win nor a loss.
+ * as onEnd gives them. Only a match that was played to its end counts ('full'): one that was left is neither a win nor a loss. The same `end` counts once.
  * { counted, news: [{ kind, id, text }] (what it reached, the best first), advice: practiceAdvice after it, task: the next 연습 과제 | null }.
  */
 export function noteHand(save, end, now) {
-  const e = isObj(end) ? end : {}, rank = rankOf(e.level), counted = isObj(save) && e.reason === 'full' && Array.isArray(e.score);
+  const e = isObj(end) ? end : {}, rank = rankOf(e.level), counted = isObj(save) && e.reason === 'full' && Array.isArray(e.score) && !BOOKED.has(e.stats || e);
+  if (counted) BOOKED.add(isObj(e.stats) ? e.stats : e);
   const news = counted ? L.noteHandMatch(save, { ...handFacts(e), rank, level: rank >= 0 ? e.level : '' }, now) : [];
   return { counted, news, advice: practiceAdvice(save), task: practiceTask(save) };
 }

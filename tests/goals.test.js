@@ -292,6 +292,17 @@ test('the badge others see: the furthest step, a short code, and nothing but a b
   for (const bad of ['', 'x.1', 'lab-KH.6', 'lab-KH.0', 'lab-KH', 'constructor.1', '__proto__.1', 'lab-KH.1<b>', 5, null, undefined, {}, ['lab-KH.1'], 'week.99']) assert.equal(R.readBadge(bad), null, String(bad));
 });
 
+test('감독 수첩: a step that was reached stays, also when the 베스트 VII is a weaker one today', () => {
+  const s = player(), row = (id) => R.monthGoals(s, WED).groups.flatMap((g) => g.rows).find((r) => r.id === id);
+  for (const id of s.bestXI.slots) s.enh[id] = 5;
+  for (const a of L.achievementList(s)) if (a.done && !a.claimed) L.claimAchievement(s, a.id);
+  const was = [row('rating'), row('stars')];
+  assert.ok(was[0].step >= 3 && was[1].n > 0);
+  s.enh = {}; s.bestXI.slots = seven('321', ['KH', 'SY', 'KL', 'PP', 'KH', 'SY', 'KL']); s.bestXI.manual = true;
+  assert.ok(row('rating').step >= was[0].step && row('stars').step >= was[1].step, `${was[0].step} -> ${row('rating').step}`);
+  assert.ok(row('rating').n <= was[0].n && row('rating').n >= row('rating').from);
+});
+
 /** What live-net gives at the end of a match by hand. */
 const end = (level, gf, ga, more = {}) => ({ started: true, reason: 'full', me: 0, score: [gf, ga], level, stats: { men: Array.from({ length: 14 }, (_, i) => ({ goals: i === 0 ? gf : i === 7 ? ga : 0, assists: i === 1 ? 1 : 0, passes: 4, done: i < 7 ? 3 : 4, steals: 1, saves: 0 })) }, ...more });
 
@@ -301,6 +312,9 @@ test('연습: a match that was played to its end counts, one that was left does 
   const r = R.noteHand(s, end('easy', 2, 1), WED);
   assert.deepEqual([r.counted, s.goals.hand.w, s.goals.hand.last, r.news.map((n) => n.text)], [true, { easy: 1 }, 'ek', ['연습 과제 2개', '연습 경기 승리', '도움 받은 골로 승리']]);
   assert.deepEqual(r.task, { id: 'mid', text: '보통 승리', no: 3, of: 12, done: 2 });
+  // the same result handed in again (a screen that is drawn twice) books nothing
+  const same = end('hard', 1, 0), t = player();
+  assert.deepEqual([R.noteHand(t, same, WED).counted, R.noteHand(t, same, WED).counted, R.noteHand(t, { ...same }, WED).counted, t.goals.hand.w], [true, false, false, { hard: 1 }]);
   R.noteHand(s, end('easy', 0, 0), WED); R.noteHand(s, end('hard', 0, 12), WED);
   assert.deepEqual(D.lastByHand(s.goals), [{ level: 'hard', by: -9 }, { level: 'easy', by: 0 }, { level: 'easy', by: 1 }]);
   assert.deepEqual(R.practiceRecord(s).map((x) => [x.name, x.wins, x.text]), [['쉬움', 1, '최근 1승 1무'], ['보통', 0, ''], ['어려움', 0, '최근 1패']]);

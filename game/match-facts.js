@@ -35,10 +35,12 @@ export function matchFacts(res) {
 
     // the chances of these two teams. In a knockout a level match is an even shootout
     const o = matchOdds(a, b), ko = Array.isArray(m.pk) || typeof res.round === 'number', win = Math.round(100 * (ko ? o.win + o.draw / 2 : o.win)), loss = Math.round(100 * o.loss);
-    if (out === 'W' && win < 40) add('luck', true, 100 - win, '이변', `승리 확률 ${Math.max(1, win)}%`);
-    if (out === 'L' && win >= 50) add('luck', false, win, '아쉬운 패배', `승리 확률 ${Math.min(99, win)}%`);
-    if (out === 'D' && win >= 50) add('luck', false, win, '아쉬운 무승부', `승리 확률 ${Math.min(99, win)}%`);
-    if (out === 'D' && loss >= 50) add('luck', true, loss, '값진 무승부', `패배 확률 ${Math.min(99, loss)}%`);
+    // (these two: the number before kick-off is a mean over all the opponents that may come)
+    const luck = (good, weight, name) => add('luck', good, weight, name, `이 상대 승률 ${Math.max(1, Math.min(99, win))}%`);
+    if (out === 'W' && win < 40) luck(true, 100 - win, '이변');
+    if (out === 'L' && win >= 50) luck(false, win, '아쉬운 패배');
+    if (out === 'D' && win >= 50) luck(false, win, '아쉬운 무승부');
+    if (out === 'D' && loss >= 50) luck(true, loss, '값진 무승부');
     if (Array.isArray(m.pk)) add('pk', out === 'W', 9, '승부차기', `${m.pk[0]} 대 ${m.pk[1]}`);
 
     const ahead = Math.round(res.team.power) - Math.round(res.opp.power);
@@ -74,6 +76,9 @@ export function matchFacts(res) {
     if (best && goals[best] >= 2) add('scorer', true, 3.5 * goals[best] - 3, best, `${goals[best]}골`);
     const keeper = mine.find((p) => p.pos === 'GK');
     if (m.ga === 0 && keeper && keeper.name) add('nil', true, 7, keeper.name, '무실점');
+
+    // two teams that were level in everything
+    if (!facts.some((x) => out === 'D' || x.good === (out === 'W'))) luck(out !== 'L', 1, '팽팽한 승부');
 
     const by = (good) => facts.filter((x) => x.good === good).sort((x, y) => y.weight - x.weight);
     const list = out === 'L' ? [...by(false).slice(0, 2), ...by(true).slice(0, 1)] : out === 'W' ? [...by(true), ...by(false).filter((x) => x.weight >= 4).slice(0, 1)] : [...facts].sort((x, y) => y.weight - x.weight);
