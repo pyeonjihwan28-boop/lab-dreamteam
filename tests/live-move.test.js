@@ -113,7 +113,7 @@ test('what the game leads never twitches: no change of direction by more than 12
       step(st, []);
       if (st.phase !== 'play') { old = null; was = null; continue; }
       const led = (p, i) => p.pos !== 'GK' && i !== st.ball.owner && st.ctl[p.side] !== i && p.stun <= 0;
-      if (was) st.players.forEach((p, i) => { if (led(p, i) && !st.players.some((q, j) => j !== i && hyp(q.x - p.x, q.y - p.y) < 1.2)) hard = Math.max(hard, hyp(p.vx - was[i][0], p.vy - was[i][1]) * TICK_HZ); });
+      if (was) st.players.forEach((p, i) => { if (led(p, i) && !st.players.some((q, j) => j !== i && hyp(q.x - p.x, q.y - p.y) < 1.5)) hard = Math.max(hard, hyp(p.vx - was[i][0], p.vy - was[i][1]) * TICK_HZ); });
       was = st.players.map((p) => [p.vx, p.vy]);
       if (st.tick % T(0.2)) continue;
       if (old) st.players.forEach((p, i) => {
@@ -144,6 +144,25 @@ test('bodies do not overlap, and shoulders push: the stronger one shoves the oth
   assert.ok(strong.way > even.way + 0.1 && heavy.way > even.way + 0.1, `${even.way.toFixed(2)}, ${strong.way.toFixed(2)}, ${heavy.way.toFixed(2)} m`);
   assert.equal(even.said.length, 1, 'one clash');
   assert.ok(even.said[0].actor >= 0 && even.said[0].other >= 0 && even.said[0].power > 0.3);
+});
+
+test('a dribbler goes past his man, shoulder to shoulder: not through his middle, and nothing slows him down', () => {
+  for (const [off, foeRuns] of [[0, 0], [0.1, 0], [-0.4, 0], [0, -8], [0.2, -8], [0.9, 0]]) {
+    const { st, me } = lab({ keep: [N] });
+    const q = st.players[N];
+    Object.assign(q, { x: 63.5 - foeRuns * 0.25, y: MY + off, vx: foeRuns, vy: 0, stun: 1e6 });
+    go(st, 0.1, { mx: 1, my: 0 });
+    let least = 9, slow = 99, side = 0;
+    step(st, [{ mx: 1, my: 0, c: 1 }, {}]);
+    for (let i = 0; i < T(DRIBBLE_S) - 2; i++) {
+      step(st, [{ mx: 1, my: 0, c: 1 }, {}]);
+      least = Math.min(least, hyp(q.x - me.x, q.y - me.y)); side = Math.max(side, Math.abs(me.y - MY));
+      if (i > T(0.25)) slow = Math.min(slow, me.vx);
+    }
+    assert.ok(me.x > q.x + 1, `${off}, ${foeRuns}: past him`);
+    assert.ok(least > 0.85, `${off}, ${foeRuns}: ${least.toFixed(2)} m from middle to middle`);
+    assert.ok(slow > TOP * 1.2 && side < 0.6, `${off}, ${foeRuns}: never slower than ${slow.toFixed(1)} m/s, ${side.toFixed(2)} m off his line`);
+  }
 });
 
 test('a tackle pressed a step too early is a lunge at the ball, not a waste', () => {

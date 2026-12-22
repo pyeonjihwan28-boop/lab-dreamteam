@@ -44,7 +44,12 @@ export const SPRINT_S = 8;
 const GEAR_UP = 0.35, GEAR_DOWN = 0.25, JOG_S = 14, REST_S = 8, BACK = 0.2, TIRED = 0.3, TIRED_GO = 0.45;
 
 /** Two bodies this near (m, from middle to middle) touch: shoulders push. */
-const BODY = 1.0;
+const BODY = 1.2;
+/**
+ * A man whom a dribbler runs at from this near (m) is wrong-footed: he goes a step to the side (at most so fast, m/s) and the
+ * two pass shoulder to shoulder. (Until 2026-12-23 they went through each other's middle.)
+ */
+const SLIP_R = 3, SLIP_V = 6.5;
 /** The fastest that two who stand in each other are moved apart (m/s each): a dribble may end inside a defender. */
 const PART_V = 15;
 /** Two opponents who run into each other faster than this (m/s) are heard: `clash`; neither of them again for CLASH_S. */
@@ -445,6 +450,7 @@ export function movePlayers(st, inputs) {
     if (p.y !== y) p.vy = 0;
     if (!held) look(st, i, tvx, tvy, face, led);
   }
+  st.players.forEach((p, i) => { if (p.drb > 0) slips(st, i); });
   shoulders(st);
 }
 
@@ -488,6 +494,21 @@ function weight(st, i, o) {
   // a 브루저 holds his ground against a player of the other side who is none; a team-mate makes way for the man who is steered
   return (1 + (p.ovr - 80) * 0.006) * (foe && has(p, 'bruiser') && !has(q, 'bruiser') ? PS.bruiserWeight : 1)
     * (!foe && st.ctl[p.side] === o ? 0.25 : 1) * (p.stun > 0 ? 0.6 : 1) * (p.pos === 'GK' ? 1.5 : 1);
+}
+/** A dribbler and the outfield opponents in his way make room for each other: he a little, they the rest. */
+function slips(st, i) {
+  const p = st.players[i], v = hyp(p.vx, p.vy);
+  if (v < 2) return;
+  const ux = p.vx / v, uy = p.vy / v;
+  for (let o = (1 - p.side) * N; o < (1 - p.side) * N + N; o++) {
+    const q = st.players[o], dx = q.x - p.x, dy = q.y - p.y, on = dx * ux + dy * uy, off = dy * ux - dx * uy;
+    if (q.pos === 'GK' || on > SLIP_R || on < -BODY || Math.abs(off) >= BODY) continue;
+    // to the side he is on already; from the very middle to the one that has more grass
+    const s = Math.abs(off) > 0.05 ? Math.sign(off) : Math.sign((FIELD.h / 2 - p.y) * ux - (FIELD.w / 2 - p.x) * uy) || 1;
+    const near = Math.max(2 * DT, Math.max(0, on) / Math.max(v, 1)), go = s * Math.min(SLIP_V, (BODY - Math.abs(off)) / near) * DT;
+    q.x -= uy * go * 0.75; q.y += ux * go * 0.75;
+    p.x += uy * go * 0.25; p.y -= ux * go * 0.25;
+  }
 }
 /**
  * Nobody stands inside somebody else, and shoulders push: two who touch are moved apart, and the speed with which they run

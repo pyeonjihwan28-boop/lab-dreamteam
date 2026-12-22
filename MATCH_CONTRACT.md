@@ -89,7 +89,7 @@ st.ball = { x: 88.2, y: 40.1, z: 1.3, vx: 17, vy: -4, vz: 2.1, spin: { side: 0, 
 - From a stand nine tenths of his speed after 0.26 s, the push-off never over 66 m/s², braking and turning never over 42; at full speed a corner is 1.2 m wide, right round takes 0.42 s, a stick let go 0.25 s and 1 m. A man the game leads is softer (36, and 18 below 2.2 m/s): he needs longer than 0.2 s to go the other way.
 - A sprint is `SPRINT_K` 1.3 times his speed, with and without the ball, there after 0.35 s; a full breath lasts `SPRINT_S` 8 s, is back after 14 s of running or 8 s of standing, `KO_BREATH` 0.4 more at a kick-off. Out of breath he runs on as always; under 0.3 he sets off up to 45 % more slowly. A dribble and a sprint do not add up.
 - He looks where he wants to go (a stick turns him at once, his feet follow), a keeper without the ball always at the ball.
-- Two men nearer than 1 m push: they are moved apart and share the speed with which they met, by weight (OVR, 브루저 double). A dribbler goes through.
+- Two men nearer than 1.2 m push: they are moved apart and share the speed with which they met, by weight (OVR, 브루저 double). Nobody can stop a dribbler; the man in his way steps aside and they pass shoulder to shoulder.
 - A tackle pressed 2.3 to 6 m from the ball is a lunge of 0.25 s: it is decided when the foot is there.
 
 `st.hand[side]` = what the choice of the steered man goes by (`newHand`); `st.swT[side]` > 0 = the game changes nobody.
