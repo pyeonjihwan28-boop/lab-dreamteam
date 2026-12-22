@@ -1,7 +1,7 @@
 // The rules of the hand-played match that came with MATCH_CONTRACT.md (2026-12-23): the wind-up and the contact, the acts,
 // the events, what is pressed, the plans, the counting. node tests/live-rules.test.js
 import assert from 'node:assert/strict';
-import { ACTS, ACT_KINDS, COUNTS, DRIBBLE_S, EVENTS, EV_KEEP, FIELD, LATE_S, N, PASSES, PHASES, SHOTS, TICK_HZ, WINDUP, bestPlayer, createMatch, frameOf, packStats, readInput, readStats, statsOf, step } from '../game/live-sim.js';
+import { ACTS, ACT_KINDS, COUNTS, DRIBBLE_S, EVENTS, EV_KEEP, FIELD, LATE_S, N, PASSES, PHASES, SHOTS, STOPS, TICK_HZ, WINDUP, bestPlayer, createMatch, frameOf, packStats, readInput, readStats, statsOf, step } from '../game/live-sim.js';
 import { startAct } from '../game/live-base.js';
 import { AXES, LEVELS, LEVEL_EVEN, MOODS, MOOD_NAMES, MOOD_S, PLANS, PLAN_CODES, PLAN_EVEN, isLevel, moodOf, planCode, planOf, planSay, presetOf } from '../game/live-tactics.js';
 
@@ -139,11 +139,35 @@ test('danger rises towards a goal and is said once for each attack; the last sec
 
 test('what is pressed is read strictly; everything but the stick may be missing', () => {
   const none = readInput(null);
-  assert.deepEqual(none, { mx: 0, my: 0, a: 0, b: 0, c: 0, g: 0, l: 0, w: 0, p: 70, h: 0, s: 0, t: -1, k: 0, kn: -1 });
+  assert.deepEqual(none, { mx: 0, my: 0, a: 0, b: 0, c: 0, g: 0, l: 0, w: 0, x: 0, p: 70, h: 0, s: 0, t: -1, k: 0, kn: -1 });
   for (const x of [undefined, 5, 'x', [], {}, { mx: NaN, my: 'x', a: {}, p: null, t: undefined }]) assert.deepEqual(readInput(x), none);
-  const r = readInput({ mx: 9, my: -9, a: 3.7, b: -4, c: 1e99, g: 2, l: 1, w: 5, p: 900, h: 5, s: 1, t: 999, k: 9, kn: 500, evil: 1 });
-  assert.deepEqual(r, { mx: 1, my: -1, a: 3, b: 0, c: 1e9, g: 2, l: 1, w: 5, p: 100, h: 1, s: 1, t: PLAN_CODES - 1, k: 3, kn: 99 });
-  assert.equal(Object.keys(readInput({ __proto__: { mx: 1 } })).length, 14);
+  const r = readInput({ mx: 9, my: -9, a: 3.7, b: -4, c: 1e99, g: 2, l: 1, w: 5, x: -1, p: 900, h: 5, s: 1, t: 999, k: 9, kn: 500, evil: 1 });
+  assert.deepEqual(r, { mx: 1, my: -1, a: 3, b: 0, c: 1e9, g: 2, l: 1, w: 5, x: 0, p: 100, h: 1, s: 1, t: PLAN_CODES - 1, k: 3, kn: 99 });
+  assert.equal(Object.keys(readInput({ __proto__: { mx: 1 } })).length, 15);
+});
+
+test('건너뛰기: the start and a goal are cut short once everybody who plays by hand has asked, never by one of two', () => {
+  const until = (st, ins, end, max = T(6)) => { let k = 0; while (!end(st) && k < max) { step(st, ins); k += 1; } return k; };
+  const started = (st) => st.phase === 'play';
+  // before the first whistle: against the computer my press is enough; of two people both must
+  const alone = { ai: [false, true], seed: 9 }, two = { seed: 9 }, ask = [{ x: 1 }, { x: 1 }];
+  assert.equal(until(createMatch(alone), [{}, {}], started), T(STOPS.start));
+  assert.ok(until(createMatch(alone), [{ x: 1 }], started) <= T(0.4));
+  assert.equal(until(createMatch(two), [{ x: 1 }, {}], started), T(STOPS.start), 'one of two waits');
+  assert.ok(until(createMatch(two), ask, started) <= T(0.4));
+  assert.equal(until(createMatch({ ...two, ai: [true, true] }), ask, started), T(STOPS.start), 'nobody plays by hand: nobody asks');
+  // after a goal: what was pressed before it does not count
+  const goal = (ins) => {
+    const { st } = setup(12);
+    step(st, [{ x: 3 }, { x: 3 }]);
+    Object.assign(st.ball, { owner: -1, x: FIELD.w - 1, y: MY, vx: 30, vy: 0, kick: 0, last: 0 });
+    Object.assign(st.players[N + 6], { x: 100, y: 10 });
+    until(st, [{ x: 3 }, { x: 3 }], (s) => s.phase === 'goal');
+    return until(st, ins, (s) => s.phase !== 'goal');
+  };
+  assert.equal(goal([{ x: 3 }, { x: 3 }]), T(STOPS.goal));
+  assert.equal(goal([{ x: 4 }, { x: 3 }]), T(STOPS.goal));
+  assert.ok(goal([{ x: 4 }, { x: 4 }]) <= T(0.4));
 });
 
 test('the switch key gives the next man, only without the ball, and he stays the one steered for a while', () => {

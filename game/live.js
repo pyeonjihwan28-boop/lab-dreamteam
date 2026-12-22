@@ -31,6 +31,7 @@ import { ET_SECONDS, PK_PICK_S, minuteOf, liveResult, liveTeam, cleanLabel } fro
 import { MatchInput, HOLD_MS } from './live-input.js';
 import { Film } from './live-loop.js';
 import { KITS, createMatchView } from './view/match-view.js';
+import { createShow } from './view/show.js';
 import { createMatchSound } from './snd/match-sound.js';
 
 const ic = (name, size = 20) => icon(name, { size });
@@ -912,7 +913,9 @@ class LiveScreen {
     this.showHow(true, this.hold ? 0 : howSeen() < HOW_FIRST_N ? HOW_FIRST_MS : HOW_LATER_MS);
     this.drawHow();
     howCount();
-    this.view = createMatchView(this.$('#lv-stage'), { me: this.me, kits: KITS, venue: VENUE, quality: 'auto', reduced: () => !!this.app.reducedMotion, fx: () => this.fxOn() });
+    const box = this.$('#lv-stage'), reduced = () => !!this.app.reducedMotion;
+    this.view = createMatchView(box, { me: this.me, kits: KITS, venue: VENUE, quality: 'auto', reduced, fx: () => this.fxOn() });
+    this.story = createShow({ box, view: this.view, sound: this.sound, me: this.me, reduced });
   }
 
   bind() {
@@ -927,6 +930,7 @@ class LiveScreen {
       pkChoose: (k) => this.pkChoose(k),
       pause: () => this.togglePause(),
       mic: () => { if (!this.voice) return false; this.toggleMic(); return true; },
+      story: () => this.story.skippable,
     });
     // the page goes away (closed, reloaded): that is leaving the match. The other player hears it at once - and has his
     // win, not "the line broke at 0 : 0" -, and what it cost me is told at the next start (noteLeft)
@@ -1067,6 +1071,7 @@ class LiveScreen {
     this.teams = teams;
     this.names = names;
     this.view.setTeams(teams);
+    this.story.setTeams(teams, names);
     for (const side of [0, 1]) {
       const el = this.$(`#lv-n${side}`);
       if (el) el.textContent = side === this.me ? `${names[side]} (나)` : names[side];
@@ -1113,7 +1118,7 @@ class LiveScreen {
     }
     const k = f.ball.owner, mine = f.players[f.ctl[this.me]];
     this.sound.scene({ phase: f.phase, danger: f.danger, possession: k < 0 ? -1 : k < f.players.length / 2 ? 0 : 1, score: f.score, time: f.clock, left: this.left(f), pace: Math.hypot(mine.vx, mine.vy), run: !!mine.run, venue: VENUE });
-    this.view.setFrame(f);
+    this.view.setFrame(this.story.frame(f, now));
     this.view.draw(now);
     this.words(f);
   }
@@ -1334,6 +1339,7 @@ class LiveScreen {
     for (const t of this.timers) clearTimeout(t);
     this.timers = [];
     this.input.destroy();
+    this.story.destroy();
     this.view.destroy();
     if (this.popT) { clearTimeout(this.popT); this.popT = 0; }
     this.win.removeEventListener('pagehide', this.onHide);

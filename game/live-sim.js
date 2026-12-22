@@ -46,6 +46,11 @@ export { PK_KICKS, PK_LEAD_S, PK_MAX, PK_PICK_S, PK_SHOW_S, pensWinner } from '.
 export { COUNTS, bestPlayer, packStats, readStats, statsOf } from './live-stats.js';
 export { PICTURE_MAX, aheadOf, frameOf, mixFrames, readSnap, snapOf } from './live-snap.js';
 
+/** How long the match stands before the first whistle, after a goal, before the kick-off that follows it, before the 연장전 (s). */
+export const STOPS = Object.freeze({ start: 1.6, goal: 2.4, again: 1.2, extra: 2.2 });
+/** 건너뛰기: this much (s) is left of the start or of a goal once everybody who plays by hand has asked for it. */
+const CUT_S = 0.4;
+
 // The user's words of 2026-12-21: "코인 내기시 안끝나면 연장전".
 /** The 연장전: this long, and its first goal wins. */
 export const ET_SECONDS = 90;
@@ -100,7 +105,7 @@ export function createMatch({ home, away, seed = 1, ai = [false, false], kick = 
     }
   }
   const st = {
-    v: 1, tick: 0, clock: 0, len: T(clamp(Number(seconds) || MATCH_SECONDS, 2, 600)), phase: 'ready', phaseT: T(1.6), score: [0, 0], goals: [],
+    v: 1, tick: 0, clock: 0, len: T(clamp(Number(seconds) || MATCH_SECONDS, 2, 600)), phase: 'ready', phaseT: T(STOPS.start), score: [0, 0], goals: [],
     teams, players, ball: { x: MID_X, y: MID_Y, z: 0, vx: 0, vy: 0, vz: 0, spin: { side: 0, back: 0 }, owner: -1, to: -1, last: -1, kick: -1, shot: -1, shotT: 0, thru: 0, thruT: 0, air: 0, airN: 0, chip: 0, kr: 0, dead: 0, deadBy: -1, no: -1, noT: 0, safe: 0, into: 0, rcv: null },
     ctl: [0, N], next: [-1, -1], swT: [0, 0], seen: [null, null], ai: [!!ai[0], !!ai[1]], bot: [{ mx: 0, my: 0, a: 0, b: 0, c: 0, wait: 0 }, { mx: 0, my: 0, a: 0, b: 0, c: 0, wait: 0 }],
     // plan: each side's (a code of live-tactics.js); lv: how strong the computer plays (a place in LEVELS)
@@ -162,7 +167,7 @@ function goal(st, side) {
   const own = k < 0 || st.players[k].side !== side;
   st.goals.push({ side, slot: own ? -((k < 0 ? 0 : st.players[k].slot) + 1) : st.players[k].slot, minute: minuteOf(st.clock, st.len0 || st.len) });
   st.phase = 'goal';
-  st.phaseT = T(2.4);
+  st.phaseT = T(STOPS.goal);
   st.kick = 1 - side;
   const said = { actor: k, power: hyp(b.vx, b.vy) / HARD, extra: side };
   event(st, own ? 'own' : 'goal', { ...said, other: own ? -1 : assistOf(st, k) });
@@ -187,7 +192,7 @@ function timeUp(st) {
       st.kick = 1 - st.kick0;
       kickoff(st, st.kick);
       st.phase = 'ready';
-      st.phaseT = T(2.2);
+      st.phaseT = T(STOPS.extra);
       event(st, 'extra');
       return false;
     }
@@ -205,7 +210,7 @@ function timeUp(st) {
 /**
  * What a side presses, checked (it may come from the other browser). Everything but the stick may be missing:
  *   mx, my  the stick, -1..1
- *   a, b, c, g, l, w   how often 패스, 슛, 드리블, 스루 패스, 로브 and 선수 바꾸기 were pressed so far
+ *   a, b, c, g, l, w, x   how often 패스, 슛, 드리블, 스루 패스, 로브, 선수 바꾸기 and 건너뛰기 were pressed so far
  *   p       the power of the last shot, 0..100 (SHOT_POWER)      h   1 while a kick key is held at the ball
  *   s       1 while 전력 질주 is held                              t   my plan, a code of live-tactics.js (-1: as it is)
  *   k, kn   승부차기: the way 1..3 chosen, and the number of the kick it is for
@@ -215,7 +220,7 @@ export function readInput(raw) {
   const num = (v, lo, hi, none = 0) => { const x = v === undefined || v === null ? none : Number(v); return Number.isFinite(x) ? clamp(x, lo, hi) : none; };
   const int = (v, lo, hi, none) => Math.floor(num(v, lo, hi, none));
   return {
-    mx: num(r.mx, -1, 1), my: num(r.my, -1, 1), a: int(r.a, 0, 1e9), b: int(r.b, 0, 1e9), c: int(r.c, 0, 1e9), g: int(r.g, 0, 1e9), l: int(r.l, 0, 1e9), w: int(r.w, 0, 1e9),
+    mx: num(r.mx, -1, 1), my: num(r.my, -1, 1), a: int(r.a, 0, 1e9), b: int(r.b, 0, 1e9), c: int(r.c, 0, 1e9), g: int(r.g, 0, 1e9), l: int(r.l, 0, 1e9), w: int(r.w, 0, 1e9), x: int(r.x, 0, 1e9),
     p: int(r.p, 0, 100, SHOT_POWER), h: int(r.h, 0, 1), s: int(r.s, 0, 1), t: int(r.t, -1, PLAN_CODES - 1, -1), k: int(r.k, 0, 3), kn: int(r.kn, -1, 99, -1),
   };
 }
@@ -233,6 +238,9 @@ function moments(st) {
   if (!st.late && st.len - st.clock <= T(LATE_S) && st.len > T(LATE_S) * 2) { st.late = 1; event(st, 'late', { extra: LATE_S }); }
 }
 
+/** Has everybody who plays by hand pressed 건너뛰기 since the ball was last in play? */
+const skips = (st, hands) => hands.some((h) => h) && hands.every((h, side) => !h || h.x !== (st.seen[side] ? st.seen[side].x : 0));
+
 /**
  * Moves the match one tick (1 / TICK_HZ s) on. inputs = [home, away], each as readInput() takes it (a side the computer
  * plays ignores its entry). Returns the same state object.
@@ -248,6 +256,7 @@ export function step(st, inputs = []) {
   const hands = [0, 1].map((side) => (st.ai[side] ? null : readInput(inputs[side])));
   hands.forEach((h, side) => { if (h && h.t >= 0) st.plan[side] = h.t; });
   if (st.phase === 'pens') { stepPens(st, hands.map((h) => h || readInput(null))); return st; }
+  if ((st.phase === 'goal' || (st.phase === 'ready' && !st.clock)) && skips(st, hands)) st.phaseT = Math.min(st.phaseT, T(CUT_S));
   if (st.phase === 'ready') {
     st.phaseT -= 1;
     if (st.phaseT <= 0) { st.phase = 'play'; event(st, 'whistle', { extra: st.clock ? 0 : 1 }); }   // (1: the match begins)
@@ -261,7 +270,7 @@ export function step(st, inputs = []) {
       if (st.clock >= st.len || st.et) { timeUp(st); return st; }
       kickoff(st, st.kick);
       st.phase = 'ready';
-      st.phaseT = T(1.2);
+      st.phaseT = T(STOPS.again);
     }
     return st;
   }

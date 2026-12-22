@@ -75,8 +75,8 @@ export function receive(st, side, inp) {
 /** Whether the pass on its way to player i takes him to the ball whatever the stick says. */
 export const receives = (st, i) => st.ball.owner < 0 && st.ball.to === i && !!st.ball.rcv && st.ball.rcv.t > 0;
 
-/** The press counters of an input (live-sim.js readInput): 패스, 슛, 드리블, 스루 패스, 로브, 선수 바꾸기. */
-const COUNTERS = ['a', 'b', 'c', 'g', 'l', 'w'];
+/** The press counters of an input (live-sim.js readInput): 패스, 슛, 드리블, 스루 패스, 로브, 선수 바꾸기, 건너뛰기. */
+const COUNTERS = ['a', 'b', 'c', 'g', 'l', 'w', 'x'];
 /** What of an input is only noted, not played: the counters as they stand. */
 export const noted = (inp) => { const o = {}; for (const k of COUNTERS) o[k] = inp[k] || 0; return o; };
 

@@ -1,5 +1,5 @@
 // live-input.js - the hands of a hand-played match (live.js): the keyboard and the touch controls, as one message
-//   { mx, my, a, b, c, p, h, k, kn, t }   (live-sim.js readInput says what each field does; s sprint, w switch, g through
+//   { mx, my, a, b, c, x, p, h, k, kn, t }   (live-sim.js readInput says what each field does; s sprint, w switch, g through
 //   and l lob are understood by the match and wait for their keys)
 // that goes out whenever something changes. What the keys mean:
 //   move   방향키 or W A S D / the stick
@@ -31,6 +31,7 @@ export class MatchInput {
    *   first()       any key went down (a browser starts held-back sound only then)
    *   pkOpen(), pkChoose(1..3)   승부차기: a way can be chosen now; this one was
    *   pause(), mic()             P and M; mic is null where there is no microphone
+   *   story()                    something is told that any key or touch may cut short (view/show.js): it is 건너뛰기 then
    */
   constructor(root, win, host) {
     this.root = root;
@@ -38,7 +39,7 @@ export class MatchInput {
     this.host = host;
     this.keys = new Set();
     this.stick = { mx: 0, my: 0, id: null };
-    this.press = { a: 0, b: 0, c: 0 };
+    this.press = { a: 0, b: 0, c: 0, x: 0 };
     this.power = 70;
     this.charge = null;       // the shot being gathered: { t0, timer }
     this.spaceDown = false;
@@ -64,7 +65,7 @@ export class MatchInput {
         if (!down) { if (this.keys.delete(e.code)) this.push(); if (e.code === 'Space') this.spaceDown = false; }
         return;
       }
-      if (down && !e.repeat) host.first();
+      if (down && !e.repeat) { host.first(); if (e.code !== 'KeyP' && e.code !== 'KeyM') this.skip(); }
       if (host.pkOpen()) {
         const k = e.code === 'KeyW' || e.code === 'ArrowUp' ? 1 : e.code === 'Space' ? 2 : e.code === 'KeyS' || e.code === 'ArrowDown' ? 3 : 0;
         if (k) { e.preventDefault(); if (down && !e.repeat) host.pkChoose(k); return; }
@@ -84,6 +85,8 @@ export class MatchInput {
     doc.addEventListener('keydown', this.onKey);
     doc.addEventListener('keyup', this.onKey);
     this.win.addEventListener('blur', this.onBlur);
+    this.onTouch = () => { if (host.on()) this.skip(); };
+    this.root.addEventListener('pointerdown', this.onTouch);
     const stick = this.$('#lv-stick');
     const knob = this.$('#lv-knob');
     const move = (e) => {
@@ -180,6 +183,9 @@ export class MatchInput {
     this.host.gauge();
   }
 
+  /** 건너뛰기, while there is something to cut short. */
+  skip() { if (this.host.story()) { this.press.x += 1; this.push(); } }
+
   /** Another plan from now on (a code of live-tactics.js). */
   setPlan(code) {
     this.plan = code;
@@ -201,7 +207,7 @@ export class MatchInput {
       const l = Math.hypot(mx, my);
       if (l > 1) { mx /= l; my /= l; }
     }
-    this.host.send({ mx, my, a: this.press.a, b: this.press.b, c: this.press.c, p: this.power, h: this.charge ? 1 : 0, k: this.pkK, kn: this.pkN, t: this.plan });
+    this.host.send({ mx, my, a: this.press.a, b: this.press.b, c: this.press.c, x: this.press.x, p: this.power, h: this.charge ? 1 : 0, k: this.pkK, kn: this.pkN, t: this.plan });
   }
 
   destroy() {
@@ -210,5 +216,6 @@ export class MatchInput {
     doc.removeEventListener('keydown', this.onKey);
     doc.removeEventListener('keyup', this.onKey);
     this.win.removeEventListener('blur', this.onBlur);
+    this.root.removeEventListener('pointerdown', this.onTouch);
   }
 }
