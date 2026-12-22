@@ -51,9 +51,9 @@ function sparks(ctx, p, out, h, k) {
  */
 export function drawGoal(ctx, side, part, { k, net = null, frame = null, ball = null }) {
   const x0 = side ? FIELD.w : 0, out = side ? 1 : -1, tr = frame && frame.calm ? 0 : ring(frame), which = frame ? frame.which : -1;
-  const inside = ball && (ball.x - x0) * out > 0.2 && ball.y > Y0 - 0.5 && ball.y < Y1 + 0.5 && ball.z < BAR + 0.4;
-  // a ball that has just gone in and leans on a side of the net (one that rolls past the post is not in it)
-  const lean = !ball || !net || !(net.t < 4) || (ball.x - x0) * out < 0.2 || (ball.x - x0) * out > DEEP + 1 ? 0 : ball.y < Y0 + 0.8 && ball.y > Y0 - 1.6 ? ball.y - 0.8 - Y0 : ball.y > Y1 - 0.8 && ball.y < Y1 + 1.6 ? ball.y + 0.8 - Y1 : 0;
+  // the ball lies in the net or leans on one of its sides; one that has not just gone in and rolls past the post does neither
+  const in0 = !!(net && net.t < 4), far = ball ? (ball.x - x0) * out : 0, near = !!ball && far > 0.2 && far < DEEP + 1 && ball.z < BAR + 0.4 && ball.y > Y0 - (in0 ? 1.6 : 0) && ball.y < Y1 + (in0 ? 1.6 : 0);
+  const lean = !near || !in0 ? 0 : ball.y < Y0 + 0.8 ? ball.y - 0.8 - Y0 : ball.y > Y1 - 0.8 ? ball.y + 0.8 - Y1 : 0;
   // a point of the net: how deep it is, along the mouth, how high; and where the ball pushes it to
   const at = (deep, y, z) => {
     let dx = 0, dy = 0, dz = 0;
@@ -61,12 +61,12 @@ export function drawGoal(ctx, side, part, { k, net = null, frame = null, ball = 
       const on = net.on || 'back', d = on === 'side' ? Math.hypot(deep - (net.deep ?? 1.4), (z - net.z) * 1.3) + Math.abs(y - (net.y < 51 ? Y0 : Y1)) * 1.5 : Math.hypot(y - net.y, (z - net.z) * 0.9) + (on === 'back' ? Math.max(0, ROOF - deep) * 0.8 : 0), p = netPush(net, d);
       if (on === 'side') dy = (net.y < 51 ? -1 : 1) * p * 1.15; else if (on === 'roof') dz = p * 0.5; else dx = p * Math.min(1, deep / ROOF);
     }
-    if (inside) {
-      const rest = z > BACK ? ROOF : DEEP + (ROOF - DEEP) * (z / BACK), over = (ball.x - x0) * out + 0.95 - rest;
+    if (near) {
+      const rest = z > BACK ? ROOF : DEEP + (ROOF - DEEP) * (z / BACK), over = far + 0.95 - rest;
       if (over > 0) dx = Math.max(dx, over * Math.exp(-(((y - ball.y) / 1.5) ** 2) - ((z - ball.z) / 1.6) ** 2) * Math.min(1, deep / ROOF));
     }
     if (lean) {
-      const q = lean * Math.exp(-(((deep - (ball.x - x0) * out) / 1.3) ** 2) - ((z - ball.z) / 1.7) ** 2 - Math.abs(y - (lean < 0 ? Y0 : Y1)) * 1.3);
+      const q = lean * Math.exp(-(((deep - far) / 1.3) ** 2) - ((z - ball.z) / 1.7) ** 2 - Math.abs(y - (lean < 0 ? Y0 : Y1)) * 1.3);
       if (Math.abs(q) > Math.abs(dy)) dy = q;
     }
     if (tr) dx += tr * 0.5 * Math.sin(y * 1.7 + deep * 2);

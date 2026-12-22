@@ -84,7 +84,7 @@ test('each side of the net has its own answer; a post or the bar that is hit tre
   assert.ok(max(moved(hit('side', FIELD.gy1)), 1, 1) > 0.5 && max(moved(hit('side', FIELD.gy1)), 0, 1) < 0.2, 'the side goes aside');
   assert.ok(max(moved(hit('roof')), 1, -1) > 0.3, 'the roof goes up');
   const beside = { x: FIELD.w + 1.5, y: FIELD.gy1 + 0.4, z: 0 }, lies = moved(pts({ ball: beside, net: { on: 'side', y: FIELD.gy1, z: 0, power: 0.6, t: 2.5, deep: 1.5 } }));
-  assert.ok(max(lies, 1, 1) > 0.5, 'a ball that lies at the side keeps it out'); assert.deepEqual(pts({ ball: beside }), rest, 'one that rolls past the post does not touch it');
+  assert.ok(max(lies, 1, 1) > 0.5, 'a ball that lies at the side keeps it out'); assert.ok(moved(pts({ ball: beside })).every(([x, y]) => x === 0 && y === 0), 'one that rolls past the post does not touch it');
   const off = (which, t, o = {}) => { const l = pts({ frame: { which, power: 1, t, y: 51, z: 1.2, ...o } }); return { frame: moved(l.slice(0, rest.length)), strokes: l.slice(rest.length) }; };
   const bar = off(2, 0.03).frame.map((p) => Math.abs(p[1])); assert.ok(Math.max(...bar) > 0.08 && Math.max(...bar) < 0.7, `${Math.max(...bar)} m`);
   assert.ok(off(1, 0.1).strokes.length > 0 && off(1, 0.1).strokes.every(([x]) => x < FIELD.w), 'back to where the ball came from');
