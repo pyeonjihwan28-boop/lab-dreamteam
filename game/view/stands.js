@@ -158,22 +158,26 @@ const PLAIN = [RULE, '#4b534c', '#59625a', COAL2, '#2d3a40', '#4a4038', ASH, PAP
  * jobs() paints the tiles (a list of small jobs), cue() tells what happened, draw() copies the tile every block shows now.
  */
 export class Crowd {
-  constructor({ v, inks, k, make, sets }) {
+  /** room = how many pixels all the tiles may have together: they get smaller (and softer) rather than more. */
+  constructor({ v, inks, k, make, sets, room = Infinity }) {
     Object.assign(this, { v, inks, make, sets });
-    this.k = Math.min(k, 12);
     this.mood = null;                         // { kind 'joy' | 'groan' | 'clap', side (whose people), x, y, t0 }
     this.rise = [0, 0];                       // how close an attack is to the left and the right goal, 0..1, easing
     this.late = false;                        // the last seconds of a close match: hardly anybody sits
     this.last = 0;
-    let n = 0; const r = seeded(9);
+    let n = 0, area = 0; const r = seeded(9);
     for (const s of sets) {
       s.pad = 0.9; s.tw = (s.kind === 'side' ? s.rows * s.step : s.w) + 2 * s.pad; s.th = s.kind === 'bench' ? 7.6 : (s.kind === 'side' ? s.w : (s.rows - 1) * s.step + 1) + 2.6 + (s.legs ? 2.2 : 0);
       s.blocks = s.at.map(([x, y, look, flip]) => ({ x, y, look, flip: !!flip, ph: r(), up: false, since: -1e9, n: n++ }));
+      s.looks = [...new Set(s.at.map((a) => a[2]))]; s.list = s.kind === 'near' ? ['calm', 'calm2', 'up', 'joyH', 'joyA'] : POSES;
+      area += s.tw * s.th * s.looks.length * s.list.length;
     }
+    this.k = Math.min(k, 16, Math.sqrt(room / area));
   }
   jobs() {
     return this.sets.flatMap((s) => {
-      const looks = [...new Set(s.at.map((a) => a[2]))], list = s.kind === 'near' ? ['calm', 'calm2', 'up', 'joyH', 'joyA'] : POSES, w = Math.ceil(s.tw * this.k), h = Math.ceil(s.th * this.k);
+      // (a row of empty pixels under every tile: a scaled copy takes in half a pixel of its neighbour)
+      const { looks, list } = s, w = Math.ceil(s.tw * this.k), h = Math.ceil(s.th * this.k) + 2;
       s.w0 = w; s.h0 = h; s.col = Object.fromEntries(looks.map((l, i) => [l, i])); s.row = Object.fromEntries(POSES.map((p) => [p, Math.max(0, list.indexOf(p))]));
       let g = null;
       return [() => { s.pic = this.make(w * looks.length, h * list.length); g = s.pic && s.pic.getContext('2d'); if (!g) s.pic = null; },

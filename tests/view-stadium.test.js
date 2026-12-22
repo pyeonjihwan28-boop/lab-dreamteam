@@ -179,12 +179,12 @@ test('after my goal the light goes to the scorer, after theirs mine go down; by 
 
 test('every place can be painted, has people and boards, and its pictures stay under 60 MB on a phone', () => {
   for (const venue of Object.keys(VENUES)) {
-    for (const [k, dpr, quality, most] of [[20, 3, 'auto', 60], [30, 3, 'auto', 60], [20, 3, 'low', 22]]) {
+    for (const [k, dpr, quality, most] of [[14.4, 2, 'auto', 46], [17.6, 2, 'auto', 60], [40, 3, 'auto', 60], [20, 3, 'low', 22]]) {
       const { made, canvas } = canvases(), s = createScenery({ venue, canvas, quality }), p = paper();
       s.fit(k, dpr);
       let i = 0; while (s.busy && i < 4000) s.under(p.ctx, CAM, null, (i += 1) * 16);
       assert.ok(!s.busy, venue);
-      assert.ok(made[0].width <= Math.ceil(WORLD.w * 16), 'the still picture has its limit');
+      assert.ok(made[0].width <= Math.ceil(WORLD.w * 20), 'the still picture has its limit');
       const mb = made.reduce((q, c) => q + c.width * c.height * 4, 0) / 1e6;
       assert.ok(mb < most, `${venue} at ${k}: ${mb.toFixed(1)} MB`);
       assert.ok(made.length > 2, 'the ground and tiles of people');

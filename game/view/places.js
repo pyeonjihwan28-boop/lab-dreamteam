@@ -109,9 +109,15 @@ function ringRoof(g, ink = PAPER) {
   g.strokeStyle = ink; g.lineWidth = 0.4; trace(g, l); g.stroke();
   for (let x = X0 + 2, i = 0; x < X1; x += 4.4, i++) box(g, x, at(x + 1.1) + 0.3, 2.2, 0.55, i % 2 ? PAPER : ASH);
 }
-/** The end of the stands behind a goal: the edge of the roof over the last rows. */
-function sideRoof(g, ink = PAPER) {
-  both((out, at) => { const l = [], e = (y) => 15.4 + ((y - MY) / 66) ** 2 * 1.1; for (let y = Y0; y <= Y1 + 4; y += 4) l.push([at(e(y)), y]); shape(g, [...l, [at(17.2), Y1 + 4], [at(17.2), Y0]], COAL2); g.strokeStyle = ink; g.lineWidth = 0.34; trace(g, l); g.stroke(); });
+/** The end of the stands behind a goal: the edge of the roof, which hides half of the last row (so it is drawn after the people, by life). */
+const ROOF_X = (y) => 14.9 + ((y - MY) / 66) ** 2 * 1.1;
+function sideRoof(ctx, cam, ink = PAPER) {
+  both((out, at) => {
+    if (out > 0 ? cam.x + cam.w < W + 14.6 : cam.x > -14.6) return;
+    const l = []; for (let y = Math.floor(cam.y / 4) * 4; y <= cam.y + cam.h + 4; y += 4) l.push([at(ROOF_X(y)), y]);
+    ctx.globalAlpha = 0.45; shape(ctx, [...l, ...l.map(([x, y]) => [x - out * 1.1, y]).reverse()], INK); ctx.globalAlpha = 1;      // its shade on the people under it
+    shape(ctx, [...l, [at(17.4), l[l.length - 1][1]], [at(17.4), l[0][1]]], COAL2); ctx.strokeStyle = ink; ctx.lineWidth = 0.34; trace(ctx, l); ctx.stroke();
+  });
 }
 
 /** A bicycle that leans in its stand, wheels on the line y, 2.6 m long. */
@@ -185,7 +191,7 @@ const PLACES = {
         for (const [x, y, w] of [[-6, -14.2, 16], [88, -13.4, 24], [126, -14.6, 17]]) { g.globalAlpha = 0.5; box(g, x, y, w, 0.8, PAPER); box(g, x + 3, y - 0.7, w * 0.55, 0.8, PAPER); g.globalAlpha = 1; }
         house(g, 16, -6.2, 82, 7.6, { wall: '#c3bda9', edge: '#e8e2cf', glass: '#3d5a63', lit: 0.12, warm: 0, cw: 2.1, ch: 2.2, seed: 3, top: PAPER, foot: 0.4 });
         house(g, 70.7, -6.2, 16, 9.4, { wall: '#aea893', edge: '#d8d2be', glass: '#35505a', lit: 0.1, warm: 0, cw: 2.1, ch: 2.2, seed: 5, top: PAPER, foot: 3 });
-        box(g, 74.2, -9, 9, 2.8, '#2f454d'); box(g, 73.2, -9.4, 11, 0.5, PAPER); sign(g, o, '연구동', 78.7, -11.4, 1.7, INK, PAPER);
+        box(g, 74.2, -9, 9, 2.8, '#2f454d'); box(g, 73.2, -9.4, 11, 0.5, PAPER); box(g, 73.4, -13.1, 10.6, 3.6, '#aea893'); sign(g, o, '연구동', 78.7, -11.3, 1.7, INK, PAPER);
       },
       () => { box(g, X0, -6.7, WIDE, 3.3, bank); box(g, X0, -6.9, WIDE, 0.7, path); for (const [x, q] of far) tree(g, x, -6.2, q, leaf, lit); },
       () => { yard(g, bank, 0.55); both((out, at) => box(g, Math.min(at(6.2), at(8)), BT, 1.8, Y1 - BT, path)); box(g, X0, 107, WIDE, 1.6, path); },
@@ -334,9 +340,9 @@ const PLACES = {
     },
   ] }),
   /** 종합운동장 주경기장: rows all round under one long curve. */
-  bowl: (g, o, v) => ({ sets: [farSet(6, -4.7, MIXED), sideSet(6, 6.7, AWAY9, HOME9), nearSet(MIXED)], life: (ctx, cam, e) => screen(ctx, cam, e, MX - 12.5, -15.2), jobs: [() => terraces(g, { rows: 6 }), () => { ringRoof(g); sideRoof(g); }] }),
+  bowl: (g, o, v) => ({ sets: [farSet(6, -4.7, MIXED), sideSet(6, 6.7, AWAY9, HOME9), nearSet(MIXED)], life: (ctx, cam, e) => { sideRoof(ctx, cam); screen(ctx, cam, e, MX - 12.5, -15.2); }, jobs: [() => terraces(g, { rows: 6 }), () => ringRoof(g)] }),
   /** 대학 연합 결승 경기장: the same kind of ground on its great evening, in gold, the labs' cloths from the roof, the cup itself at the halfway line. */
-  final: (g, o, v) => ({ sets: [farSet(6, -4.7, MIXED), sideSet(6, 6.7, AWAY9, HOME9), nearSet(MIXED)], life: (ctx, cam, e) => { LABS4.forEach((l, i) => { const x = [12, 39, 113.5, 140][i] + (e.still ? 0 : Math.sin(e.t * 0.9 + i) * 0.12); if (seen(cam, x, 6)) { box(ctx, x - 0.3, -15.1, 6.6, 0.4, GOLD); cloth(ctx, l, x, -14.7, 6, 6.2); } }); cup(ctx, MX, BT); }, jobs: [() => terraces(g, { rows: 6, ink: '#100d08' }), () => { ringRoof(g, GOLD); sideRoof(g, GOLD); }] }),
+  final: (g, o, v) => ({ sets: [farSet(6, -4.7, MIXED), sideSet(6, 6.7, AWAY9, HOME9), nearSet(MIXED)], life: (ctx, cam, e) => { LABS4.forEach((l, i) => { const x = [12, 39, 113.5, 140][i] + (e.still ? 0 : Math.sin(e.t * 0.9 + i) * 0.12); if (seen(cam, x, 6)) { box(ctx, x - 0.3, -15.1, 6.6, 0.4, GOLD); cloth(ctx, l, x, -14.7, 6, 6.2); } }); cup(ctx, MX, BT); sideRoof(ctx, cam, GOLD); }, jobs: [() => terraces(g, { rows: 6, ink: '#100d08' }), () => ringRoof(g, GOLD)] }),
   /** 옥상 풋살 코트: a small court high over the lights, strings of lamps, the signs of the neighbours. */
   court: (g, o, v) => {
     const deck = '#23292f';
@@ -359,19 +365,20 @@ const PLACES = {
   night: (g, o, v) => ({ life: (ctx, cam, e) => {
     // telephones held up in the dark: some go on, some go off
     ctx.fillStyle = '#dfeeff'; for (let i = 0; i < 150; i++) { const a = (i * 0.61803) % 1, b = (i * 0.75487) % 1, x = X0 + a * WIDE, y = -5.2 - b * 6.6, on = e.still ? (i * 7) % 3 : Math.sin(e.t * (0.5 + b) + i * 2.4); if (on > 0.35 && x > cam.x && x < cam.x + cam.w) ctx.fillRect(x, y, 0.34, 0.44); }
-    airBeams(ctx, [[21, 13, 0.1], [60, 15, 0.08], [98, 13, 0.11], [137, 15, 0.09]], -13.4, BT); screen(ctx, cam, e, MX - 12.5, -15.6);
-  }, sets: [farSet(5, -4.7, MIXED), sideSet(6, 6.7, AWAY9, HOME9), nearSet(MIXED)], jobs: [() => terraces(g, { rows: 5 }), () => { sideRoof(g, RULE); box(g, X0, Y0, WIDE, 3.2, INK); g.fillStyle = COAL2; for (let q = Y0 + 0.3, j = 0; q < -12.9; q += 0.95, j++) for (let x = X0 + (j % 2) * 0.48; x < X1; x += 0.95) g.fillRect(x, q, 0.27, 0.27); box(g, X0, -13, WIDE, 0.3, RULE); for (const x of [21, 60, 98, 137]) mast(g, x, -4, -15.6); }] }),
+    airBeams(ctx, [[21, 13, 0.1], [60, 15, 0.08], [98, 13, 0.11], [137, 15, 0.09]], -13.4, BT); screen(ctx, cam, e, MX - 12.5, -15.6); sideRoof(ctx, cam, RULE);
+  }, sets: [farSet(5, -4.7, MIXED), sideSet(6, 6.7, AWAY9, HOME9), nearSet(MIXED)], jobs: [() => terraces(g, { rows: 5 }), () => { box(g, X0, Y0, WIDE, 3.2, INK); g.fillStyle = COAL2; for (let q = Y0 + 0.3, j = 0; q < -12.9; q += 0.95, j++) for (let x = X0 + (j % 2) * 0.48; x < X1; x += 0.95) g.fillRect(x, q, 0.27, 0.27); box(g, X0, -13, WIDE, 0.3, RULE); for (const x of [21, 60, 98, 137]) mast(g, x, -4, -15.6); }] }),
   /** 개교기념 더비: one half in one colour, one half in the other, cloths over the front, flags; the sun just gone. */
   derby: (g, o, v) => ({ life: (ctx, cam, e) => {
+    sideRoof(ctx, cam, ASH);
     for (let i = 0; i < 10; i++) { const x = 9 + i * 15.6, a = x < MX ? 0 : 1, d = Math.abs(x - 3 - MX) < 21 ? 0 : (i * 7) % 3;   // none before the cloth with the name
       if (seen(cam, x - 7, 8)) flag(ctx, x, -5.4 - d * 1.6, 4.6 + d * 0.5, 5.6, 3.1, flagInks(e.inks[a]), e.t + (e.joy && e.joy.side === a ? e.t : 0), i * 1.9, e.still); }
     for (const [d, y] of [[9.4, 6], [11.6, 27], [10, 74], [12, 97]]) for (const a of [0, 1]) { const x = a ? W + d + 2 : -d + 3; if (seen(cam, x - 7, 8)) flag(ctx, x, y, 5, 5, 2.9, flagInks(e.inks[a]), e.t, y, e.still); }
-  }, sets: [farSet(5, -4.7, [0, 1, 0, 1, 0, 1, 4, 5, 4, 5, 4, 5], 0.96), sideSet(6, 6.7, [4, 5, 4, 5, 4, 5, 4, 5, 4], [0, 1, 0, 1, 0, 1, 0, 1, 0], 0.96), nearSet([0, 1, 0, 1, 0, 1, 4, 5, 4, 5, 4, 5], 0.96)], jobs: [() => terraces(g, { rows: 5, ink: '#17121a' }), () => { box(g, X0, Y0, WIDE, 3.6, v.sky[1]); box(g, X0, Y0, WIDE, 1.2, v.sky[0]); box(g, X0, -13.2, WIDE, 0.9, v.sky[2]); sideRoof(g, ASH); box(g, MX - 17, -15.8, 34, 3, PAPER); for (const x of [MX - 15.6, MX + 12.6]) slashes(g, x, -15.2, 1.8, INK); sign(g, o, '개교기념 더비', MX, -14.3, 1.9, INK); },
+  }, sets: [farSet(5, -4.7, [0, 1, 0, 1, 0, 1, 4, 5, 4, 5, 4, 5], 0.96), sideSet(6, 6.7, [4, 5, 4, 5, 4, 5, 4, 5, 4], [0, 1, 0, 1, 0, 1, 0, 1, 0], 0.96), nearSet([0, 1, 0, 1, 0, 1, 4, 5, 4, 5, 4, 5], 0.96)], jobs: [() => terraces(g, { rows: 5, ink: '#17121a' }), () => { box(g, X0, Y0, WIDE, 3.6, v.sky[1]); box(g, X0, Y0, WIDE, 1.2, v.sky[0]); box(g, X0, -13.2, WIDE, 0.9, v.sky[2]); box(g, MX - 17, -15.8, 34, 3, PAPER); for (const x of [MX - 15.6, MX + 12.6]) slashes(g, x, -15.2, 1.8, INK); sign(g, o, '개교기념 더비', MX, -14.3, 1.9, INK); },
     // the stands' long shadow, and the last sun between
     () => inside(g, -1, -1, W + 2, 104, () => { shadow(g, [[-1, -1], [W + 2, -1], [W + 2, 104], [W - 15, 104], [W - 15, 11], [-1, 11]], 0.27, '#1c0f1e'); g.globalAlpha = 0.06; shape(g, [[-1, 11], [W - 15, 11], [W - 15, 104], [-1, 104]], '#ff9a50'); g.globalAlpha = 1; }),
   ] }),
   /** 명예의 전당 초청전: columns, the cups in their niches, a carpet; people in their good clothes. */
-  hall: (g, o, v) => ({ sets: [farSet(2, -4.9, MIXED, 0.8), sideSet(3, 6.7, AWAY9, HOME9, 0.8)], jobs: [
+  hall: (g, o, v) => ({ sets: [farSet(2, -4.9, MIXED, 0.8), sideSet(3, 6.7, [...AWAY9.slice(0, 8), -1], [...HOME9.slice(0, 8), -1], 0.8)], jobs: [
     () => {
       const wall = '#1a211e', stone = '#e6dfcc', dim = '#b9b19b';
       box(g, X0, Y0, WIDE, BT - Y0 + 0.2, wall); box(g, X0, Y0, WIDE, 2.5, stone); box(g, X0, -13.6, WIDE, 0.5, dim); sign(g, o, '명예의 전당', MX, -14.8, 1.5, INK);

@@ -12,7 +12,8 @@ import { placeOf } from './places.js';
 import { Crowd } from './stands.js';
 import { venueOf } from './venues.js';
 
-const K_MAX = 16, K_LOW = 9;   // the still picture has at most so many pixels a metre: 25 MB; on a weak machine 8 MB
+const K_MAX = 20, K_LOW = 9;   // the still picture has at most so many pixels a metre: 39 MB, on a phone 21 to 30, on a weak machine 8
+const ROOM = 57e6 / 4;         // pixels of all pictures together, 4 bytes each: what the still one leaves is for the people
 const SLICE = 4, FIRST = 14;  // ms of painting in a picture: while an older one still stands there, and when there is none yet
 
 /**
@@ -77,7 +78,7 @@ export function createScenery({ venue = 'night', inks = ['#fbf8ee', '#ff7a3d'], 
     const pic = make(WORLD.w * k, WORLD.h * k), g = pic && pic.getContext('2d');
     if (!g) { still = null; jobs = []; return; }
     g.setTransform(k, 0, 0, k, -WORLD.x * k, -WORLD.y * k);
-    const o = { venue, k, dpr: dots, make, line: Math.max(0.3, (2 * dots) / k) }, place = placeOf(g, o), people = anew || !crowd ? new Crowd({ v, inks, k, make, sets: place.sets }) : null;
+    const o = { venue, k, dpr: dots, make, line: Math.max(0.3, (2 * dots) / k) }, place = placeOf(g, o), people = anew || !crowd ? new Crowd({ v, inks, k, make, sets: place.sets, room: ROOM - WORLD.w * WORLD.h * k * k }) : null;
     jobs = [...groundJobs(g, o), () => { goalShade(g, v.shade); for (const x of [0, FIELD.w]) for (const y of [0, FIELD.h]) drawFlag(g, x, y, 'shade', { ink: v.shade }); }, ...place.jobs, () => { still = pic; size = k; fx.fit(g); life = place.life; }, ...(people ? [...people.jobs(), () => { crowd = people; }] : [])];
   };
   return {
