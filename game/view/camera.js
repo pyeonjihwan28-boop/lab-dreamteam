@@ -11,6 +11,12 @@ import { WORLD } from './ground.js';
 export const CAM = Object.freeze({ w: 115, h: 74 });
 export const CAM_ZOOM = 0.84;
 const CAM_NEAR = 34;        // metres from a goal's middle within which the camera closes in
+/**
+ * How far up the picture a height goes: a metre above the grass is drawn UP metres of the pitch higher. (The pitch is a plan
+ * and the men on it are drawn over three times life size; with this a ball at 2.3 m is at a standing man's head, and the
+ * goals are a third as high as wide.) For everything that will be drawn with a height; today's drawing has its own arc.
+ */
+export const UP = 2.6;
 /** What the camera wants to show for a ball at (bx, by): { x, y, w, h } inside WORLD. zoom 1 = CAM, less = closer. */
 export function camFor(bx, by, zoom = 1) {
   const w = CAM.w * zoom, h = CAM.h * zoom;

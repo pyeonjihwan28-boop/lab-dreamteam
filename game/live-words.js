@@ -8,6 +8,7 @@
 /**
  * The acts of a body: how long each takes and when it meets the ball, in seconds (hit -1: it never does). These are the
  * ordinary lengths; the engine may give an act its own. The place in this list is what travels: at most 36 of them.
+ * An act has one number of its own, v (0 .. 35): where "height" stands, the ball's at the contact in tenths of a metre.
  */
 export const ACTS = Object.freeze({
   charge: { len: 0.9, hit: -1 },        // the leg goes back while the kick key is held; stays so until it is let go

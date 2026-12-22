@@ -350,6 +350,7 @@ class MatchView {
       sizes: () => ({ ball: 1.11, body: 2.6 }),
       pose: (i) => { const m = this.men[i]; return m.kick ? `${m.act} ${m.kick.toFixed(1)}` : m.act === 'stumble' ? m.act : ''; },
       feet: (i) => { const m = this.men[i]; return [boot(m, -0.85, m.f1 || 0), boot(m, 0.85, m.f2 || 0)]; },
+      me: () => (this.f && this.me >= 0 ? this.f.ctl[this.me] : -1),
       hideActors: (on) => { this.$('.lv-actors').style.visibility = on ? 'hidden' : ''; return true; },
       pitchLines, hud: () => [],
     };

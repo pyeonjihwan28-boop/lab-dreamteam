@@ -278,8 +278,8 @@ export function step(st, inputs = []) {
       if (st.ball.owner === st.koTo) { st.ball.dead = T(PS.deadS); st.ball.deadBy = st.koTo; }
       st.koTo = -1;
     }
-    control(st, 0);
-    control(st, 1);
+    control(st, 0, ins[0]);
+    control(st, 1, ins[1]);
     for (let side = 0; side < 2; side++) receive(st, side, ins[side]);
     presses(st, ins);
     strikes(st);

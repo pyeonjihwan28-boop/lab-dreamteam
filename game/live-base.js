@@ -8,9 +8,10 @@ import { STYLE_IDS } from './playstyle.js';
 
 // One and a half times as long and as wide as it was, the goals one and a half times as wide (the user's "필드 가로,
 // 세로 1.5배, 골대 세로 1.5배로", 2026-12-21; 105 x 68 with goals of 12 m before). The boxes grew with it. The pitch no
-// longer fits the screen: live.js shows the part round the ball.
+// longer fits the screen: live.js shows the part round the ball. Heights did not grow (bar = the crossbar's underside: men,
+// balls and gravity are as large as in life; no rule asks for it yet); net = how deep the nets are.
 export const FIELD_K = 1.5;
-export const FIELD = Object.freeze({ w: 105 * FIELD_K, h: 68 * FIELD_K, gy0: (34 - 6) * FIELD_K, gy1: (34 + 6) * FIELD_K, boxX: 16.5 * FIELD_K, boxY0: 13.85 * FIELD_K, boxY1: 54.15 * FIELD_K });
+export const FIELD = Object.freeze({ w: 105 * FIELD_K, h: 68 * FIELD_K, gy0: (34 - 6) * FIELD_K, gy1: (34 + 6) * FIELD_K, bar: 2.44, net: 2.8, boxX: 16.5 * FIELD_K, boxY0: 13.85 * FIELD_K, boxY1: 54.15 * FIELD_K });
 /**
  * Steps a second (2026-12-23; 30 before): half the wait between a press and its step, and a hard shot moves half as far in
  * one. Nothing may count in ticks: a time is T(seconds), a speed is per second (times DT), and a chance or a share per
@@ -139,14 +140,17 @@ export function event(st, name, o = {}) {
 
 /**
  * Player i begins an act (live-words.js ACTS); what he was doing ends. o = { len, hit (s, else the word's own), t (s that
- * are over already), dir (the way it goes, rad; else where he looks), v (height or variant), job (a kick to come:
- * live-kick.js) }. Inside the state the times are ticks.
+ * are over already), dir (the way it goes, rad; else where he looks), v (live-words.js), job (a kick to come: live-kick.js),
+ * hold (true: the act has his body - a dive, a slide, a fall. Until it is over he goes on the way he went when it began,
+ * slower and slower, whoever steers him; who begins it sets p.vx, p.vy) }. Inside the state the times are ticks.
  */
 export function startAct(st, i, kind, o = {}) {
   const p = st.players[i], a = ACTS[kind], hit = o.hit ?? a.hit;
-  p.act = { kind, t: T(o.t ?? 0), len: Math.max(1, T(o.len ?? a.len)), hit: hit < 0 ? -1 : T(hit), dir: o.dir ?? Math.atan2(p.dy, p.dx), v: o.v ?? 0, job: o.job ?? null };
+  p.act = { kind, t: T(o.t ?? 0), len: Math.max(1, T(o.len ?? a.len)), hit: hit < 0 ? -1 : T(hit), dir: o.dir ?? Math.atan2(p.dy, p.dx), v: o.v ?? 0, job: o.job ?? null, hold: o.hold ? 1 : 0 };
   return p.act;
 }
+/** Man p can do nothing right now: he is off his feet, or an act has his body. */
+export const busy = (p) => p.stun > 0 || !!(p.act && p.act.hold);
 /** A kick of player i has begun and not left his foot yet (live-kick.js). */
 export const kicking = (st, i) => i >= 0 && !!(st.players[i].act && st.players[i].act.job);
 /** Every act grows one tick older; a finished one is gone. A leg drawn back waits for its key, a kick for its ball. */

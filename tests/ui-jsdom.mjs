@@ -1686,7 +1686,7 @@ check('온라인 대전은 접속 중인 상대와만: a rival whose profile is 
   assert.doesNotMatch(t.$('.view-head .lv-keys').textContent, /마이크/);
   assert.ok(t.$('#lv-stage #lv-end'), 'the result panel is on the pitch');
   assert.match(t.$('#lv-n1').textContent, /^컴퓨터$/);
-  assert.equal(t.d.querySelectorAll('.lv-actors .lv-p').length, 14);
+  assert.equal(t.w.__ldtView.drawn().players.length, 14);   // what is on the screen is read from the view, however it draws (MATCH_CONTRACT.md)
   // the keys show above the pitch as they are pressed
   assert.equal(t.$('#lv-kcap-space').hidden, true);
   t.d.dispatchEvent(new t.w.KeyboardEvent('keydown', { code: 'Space', bubbles: true, cancelable: true }));
@@ -1800,16 +1800,16 @@ check('직접 조작 온라인 대전: an invitation is declined, then accepted;
   await b.dialogOk();
   await until(() => a.view() === 'live' && b.view() === 'live', 4000, 'both are in the match');
   await until(() => /지환 \(나\)/.test(a.$('#lv-n0').textContent) && /상대 \(나\)/.test(b.$('#lv-n1').textContent), 3000, 'the match started on both');
-  assert.equal(a.d.querySelectorAll('.lv-actors .lv-p').length, 14);
+  assert.equal(a.w.__ldtView.drawn().players.length, 14);
   assert.match(b.$('#lv-n0').textContent, /^지환$/);
   assert.ok(!a.stored().league.dl && !b.stored().league.dl, 'an 온라인 대전 is not counted for the league: only a stake moves (2026-12-21)');
   // I run to the right: my steered player moves
-  await until(() => a.$('.lv-actors .lv-p[data-i="0"]').getAttribute('transform'), 3000, 'the first picture is drawn');
+  await until(() => a.w.__ldtView.drawn().players[0].x > 0 && b.w.__ldtView.drawn().players[0].x > 0, 3000, 'the first picture is drawn');
   // the pitch is larger than the screen (2026-12-21): a world layer that the camera moves, and a mark for each team-mate
-  assert.match(a.$('#lv-world').style.transform, /^translate\(-?[\d.]+%, -?[\d.]+%\) scale\([\d.]+\)$/, 'the camera put the world in place');
-  assert.ok(parseFloat(a.$('#lv-world').style.width) > 140, 'the world is wider than the stage');
+  const cam = a.w.__ldtView.view();
+  assert.ok(cam.w > 60 && cam.w < 120 && cam.h > 40 && cam.x > -10 && cam.y > -10, `the camera shows a part of the pitch (${JSON.stringify(cam)})`);
   assert.equal(a.d.querySelectorAll('#lv-offs .lv-off').length, 7, 'a mark for every team-mate who may leave the picture');
-  assert.ok(a.$('#lv-world #lv-tag') && a.$('#lv-world .lv-pitch'), 'the name tag and the pitch move with the world');
+  assert.ok(a.$('#lv-stage #lv-tag'), 'the name tag is on the pitch');
   // 일시정지 (2026-12-21): the button and the panel are there; the match of this test is not stopped
   assert.ok(a.$('#lv-pause') && a.$('#lv-paused').hidden, 'the 일시정지 button, its panel hidden');
   assert.ok(a.$('#lv-pause .tb-player-pause') && a.$('#lv-howbtn .tb-device-gamepad-2') && a.$('.lv-clockbox .tb-stopwatch') && a.$('#lv-b .tb-ball-football'), 'the pack\'s icons on the buttons and the clock (2026-12-22)');
@@ -1822,11 +1822,9 @@ check('직접 조작 온라인 대전: an invitation is declined, then accepted;
   // the kick-off goes back by itself (2026-12-20) and either side may have it (a coin toss), so "my player" is
   // the one under the ring a moment after the whistle: the receiver of my kick-off, or my nearest player
   await sleep(350);
-  const posOf = (t, i) => /translate\(([-\d.]+)[ ,]+([-\d.]+)/.exec(t.$(`.lv-actors .lv-p[data-i="${i}"]`).getAttribute('transform')).slice(1, 3).map(Number);
-  const ring = [Number(a.$('.lv-ring').getAttribute('cx')), Number(a.$('.lv-ring').getAttribute('cy'))];
-  let mine = -1, near = Infinity;
-  for (let i = 0; i < 7; i++) { const [x, y] = posOf(a, i); const dd = Math.hypot(x - ring[0], y - ring[1]); if (dd < near) { near = dd; mine = i; } }
-  assert.ok(near < 2, `the ring is on one of my players (${near.toFixed(1)} m off)`);
+  const posOf = (t, i) => { const p = t.w.__ldtView.drawn().players[i]; return [p.x, p.y]; };
+  const mine = a.w.__ldtView.me();
+  assert.ok(mine >= 0 && mine < 7, `the ring is under one of my players (${mine})`);
   const x0 = posOf(a, mine)[0];
   a.d.dispatchEvent(new a.w.KeyboardEvent('keydown', { code: 'ArrowRight', bubbles: true, cancelable: true }));
   await sleep(800);

@@ -53,7 +53,7 @@ function count(t, e) {
     m.passes += 1; t.pass = e.actor;
   } else if (SHOTS.includes(e.name)) { m.shots += 1; t.shot = [e.actor, 0, 0]; t.pass = -1; }
   else if (e.name === 'touch') { if (e.extra !== 2) { got(t, e.actor); t.shot = null; } }
-  else if (e.name === 'steal' || e.name === 'slide') { m.steals += 1; t.pass = -1; t.fed = null; t.shot = null; }
+  else if (e.name === 'steal' || (e.name === 'slide' && e.extra === 1)) { m.steals += 1; t.pass = -1; t.fed = null; t.shot = null; }
   else if (e.name === 'catch' || e.name === 'parry') {
     const s = t.shot;
     if (s && sideOf(s[0]) !== sideOf(e.actor)) {

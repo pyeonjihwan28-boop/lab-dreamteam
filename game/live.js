@@ -27,7 +27,7 @@ import { icon } from './art.js';
 import { onDuelLine, sendDuelLine } from './hub.js';
 import { BET_CHOICES, cleanBet, createCalls, createSession, createPractice } from './live-net.js';
 import { tabler } from './tabler.js';
-import { PK_PICK_S, minuteOf, liveResult, liveTeam, cleanLabel } from './live-sim.js';
+import { ET_SECONDS, PK_PICK_S, minuteOf, liveResult, liveTeam, cleanLabel } from './live-sim.js';
 import { MatchInput, HOLD_MS } from './live-input.js';
 import { Film } from './live-loop.js';
 import { KITS, createMatchView } from './view/match-view.js';
@@ -1111,12 +1111,15 @@ class LiveScreen {
       this.sound.event(ev);
       if (POP[ev.name]) this.pop(POP[ev.name], ev.name);
     }
-    const k = f.ball.owner;
-    this.sound.scene({ danger: f.danger, possession: k < 0 ? -1 : k < f.players.length / 2 ? 0 : 1, score: f.score, time: f.clock, venue: VENUE });
+    const k = f.ball.owner, mine = f.players[f.ctl[this.me]];
+    this.sound.scene({ phase: f.phase, danger: f.danger, possession: k < 0 ? -1 : k < f.players.length / 2 ? 0 : 1, score: f.score, time: f.clock, left: this.left(f), pace: Math.hypot(mine.vx, mine.vy), run: !!mine.run, venue: VENUE });
     this.view.setFrame(f);
     this.view.draw(now);
     this.words(f);
   }
+
+  /** So many seconds of the match are still to be played at the frame f. */
+  left(f) { return Math.max(0, this.seconds + (f.et ? ET_SECONDS : 0) - f.clock); }
 
   /** A word for what just happened, over the pitch for a moment (the user's "상황별 글자도 뜨게 (예 : Miss)", 2026-12-20). */
   pop(text, kind) {

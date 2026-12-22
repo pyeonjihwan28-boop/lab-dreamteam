@@ -2,6 +2,7 @@
 // the events, what is pressed, the plans, the counting. node tests/live-rules.test.js
 import assert from 'node:assert/strict';
 import { ACTS, ACT_KINDS, COUNTS, DRIBBLE_S, EVENTS, EV_KEEP, FIELD, LATE_S, N, PASSES, PHASES, SHOTS, TICK_HZ, WINDUP, bestPlayer, createMatch, frameOf, packStats, readInput, readStats, statsOf, step } from '../game/live-sim.js';
+import { startAct } from '../game/live-base.js';
 import { AXES, LEVELS, LEVEL_EVEN, MOODS, MOOD_NAMES, MOOD_S, PLANS, PLAN_CODES, PLAN_EVEN, isLevel, moodOf, planCode, planOf, planSay, presetOf } from '../game/live-tactics.js';
 
 let n = 0, bad = 0;
@@ -158,11 +159,44 @@ test('the switch key gives the next man, only without the ball, and he stays the
   step(st, [{ w: 1 }, {}]);
   assert.equal(st.ctl[0], next);
   for (let i = 0; i < T(0.6); i++) { Object.assign(st.ball, { owner: N + 2 }); step(st, [{ w: 1 }, {}]); assert.equal(st.ctl[0], next); }
-  // with the ball the key does nothing
+  // with the ball the key does nothing, though the next man is known: he is whom a pass finds
   const own = setup(4).st;
-  assert.equal(own.next[0], -1);
-  step(own, [{ w: 1 }, {}]);
+  Object.assign(own.players[2], { x: 95, y: MY + 6 });
+  step(own, [{ mx: 1, my: 0 }, {}]);
+  assert.equal(own.next[0], 2);
+  step(own, [{ mx: 1, my: 0, w: 1 }, {}]);
   assert.equal(own.ctl[0], 0);
+});
+
+test('the man who is marked is the man the pass goes to, wherever the stick points', () => {
+  let marked = 0, space = 0;
+  for (let k = 0; k < 120; k++) {
+    const { st } = setup(100 + k);
+    const d = (i) => ((k * 7919 + i * 104729) % 1000) / 1000;
+    for (let i = 1; i < 6; i++) Object.assign(st.players[i], { x: 45 + d(i) * 70, y: 15 + d(i + 9) * 72 });
+    const a = d(20) * 2 * Math.PI, stick = k % 5 ? { mx: Math.cos(a), my: Math.sin(a) } : {};
+    step(st, [stick, {}]);
+    // (nobody is far enough on after the leg's four ticks to change the choice, unless two were as good)
+    const said = [st.next[0]];
+    let left = false;
+    for (let i = 0; i < T(0.2) && !left; i++) { step(st, [{ ...stick, a: 1 }, {}]); left = st.ball.owner < 0; if (!left) said.push(st.next[0]); }
+    assert.ok(left && said.includes(st.ball.to), `${k}: marked ${said}, played to ${st.ball.to}`);
+    if (st.ball.to >= 0) marked += 1; else space += 1;
+  }
+  assert.ok(marked > 80 && space > 0, `${marked} to a man, ${space} into space`);
+});
+
+test('an act that has the body: he goes on the way he went, slower and slower, and does nothing else until it is over', () => {
+  const { st, me } = setup(6);
+  Object.assign(st.ball, { owner: -1, x: 20, y: 20 });
+  Object.assign(me, { vx: 0, vy: 7, dx: 1, dy: 0 });
+  startAct(st, 0, 'slide', { dir: Math.PI / 2, hold: true });
+  const y0 = me.y, w = ACTS.slide.len;
+  for (let i = 0; i < T(w) - 1; i++) { st.ctl[0] = 0; step(st, [{ mx: 1, my: -1, a: i, c: i }, {}]); assert.equal(me.act.kind, 'slide'); assert.ok(me.vx === 0 && me.dx === 1); }
+  const way = me.y - y0;
+  assert.ok(way > 1.8 && way < 7 * w && me.vy > 0.5 && me.vy < 2, `${way.toFixed(2)} m, ${me.vy.toFixed(1)} m/s at the end`);
+  for (let i = 0; i < T(0.4); i++) { st.ctl[0] = 0; step(st, [{ mx: 1, my: 0 }, {}]); }
+  assert.ok(!me.act && me.vx > 6, 'he is free again');
 });
 
 test('plans: five parts of three steps in one number, five with a name, and what each gives and costs in a few words', () => {

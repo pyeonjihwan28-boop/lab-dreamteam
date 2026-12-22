@@ -1,9 +1,9 @@
 // live-move.js - the players' bodies: who is steered and what his presses do, the way to a pass, running and turning,
 // the dribble, the tackle, and that nobody stands inside somebody else.
 
-import { DT, FIELD, OVR_FX, PS, T, clamp, event, has, hyp, kicking, maxSpeed, nearestOutfield, psFx, rnd, startAct, stun } from './live-base.js';
+import { DT, FIELD, OVR_FX, PS, T, busy, clamp, event, has, hyp, kicking, maxSpeed, nearestOutfield, psFx, rnd, startAct, stun } from './live-base.js';
 import { comesIn, meeting } from './live-ball.js';
-import { WINDUP, startKick } from './live-kick.js';
+import { WINDUP, aimOf, startKick } from './live-kick.js';
 import { helpers, targetOf } from './live-ai.js';
 
 /** The most a player turns (radians a second): half a turn takes a quarter of a second. */
@@ -13,6 +13,8 @@ const TURN = 12.6;
  * tenths after 0.2 s). A runner from a stand is this much of his top speed behind one who was running already.
  */
 const LAG_S = 0.078;
+/** How fast a body that an act has (startAct's hold) comes to rest on the grass: the speed falls as e^(-GLIDE t). */
+const GLIDE = 3;
 // how near the ball a tackle reaches; live.js draws it as a yellow circle round the steered player (the user's "수비
 // 태클 범위 노란색 원으로", 2026-12-21)
 export const TACKLE_R = 2.3;
@@ -31,11 +33,16 @@ export const FIRST_TIME_S = 0.5;
 /** After a press of the switch key the game leaves the choice alone for this long (s). */
 const SWITCH_S = 1;
 
-/** Whom a side steers (st.ctl), and whom its switch key would give it now (st.next, -1: nobody, it has the ball or it is on its way). */
-export function control(st, side) {
+/** The man of `side` who has the ball or whom it is on its way to, or -1. */
+const ours = (st, side) => { const b = st.ball, k = b.owner >= 0 ? b.owner : b.to; return k >= 0 && st.players[k].side === side ? k : -1; };
+/**
+ * Whom a side steers (st.ctl), and whom its next press would choose (st.next, -1: nobody): with the ball the man a pass finds
+ * who points the stick there now, without it the man the switch key gives.
+ */
+export function control(st, side, inp) {
   steer(st, side);
-  const b = st.ball, k = b.owner >= 0 ? b.owner : b.to;
-  st.next[side] = k >= 0 && st.players[k].side === side ? -1 : nearestOutfield(st, side, b.x + b.vx * 0.25, b.y + b.vy * 0.25, st.ctl[side]);
+  const b = st.ball, k = ours(st, side);
+  st.next[side] = k >= 0 ? aimOf(st, k, inp.mx, inp.my) : nearestOutfield(st, side, b.x + b.vx * 0.25, b.y + b.vy * 0.25, st.ctl[side]);
 }
 function steer(st, side) {
   const b = st.ball;
@@ -78,7 +85,7 @@ export const noted = (inp) => { const o = {}; for (const k of COUNTERS) o[k] = i
  * is a tick ahead with its pass or its tackle.
  */
 export function presses(st, ins) {
-  const b = st.ball;
+  const b = st.ball, had = [ours(st, 0) >= 0, ours(st, 1) >= 0];   // (as the players saw it when they pressed)
   for (let k = 0; k < 2; k++) {
     const side = (k + st.tick) & 1;
     const inp = ins[side];
@@ -87,7 +94,7 @@ export function presses(st, ins) {
     if (!was) continue;
     const hit = (x) => now[x] !== (was[x] || 0);
     // another player: only while the ball is not ours
-    if (hit('w') && st.next[side] >= 0) { st.ctl[side] = st.next[side]; st.swT[side] = T(SWITCH_S); }
+    if (hit('w') && st.next[side] >= 0 && !had[side]) { st.ctl[side] = st.next[side]; st.swT[side] = T(SWITCH_S); }
     const c = st.ctl[side], me = st.players[c];
     const how = hit('b') ? 'shot' : hit('g') ? 'through' : hit('l') ? 'lob' : hit('a') ? 'pass' : '';
     // a press kept from before the ball arrived: the leg goes back in time for it, and it is played now that he has
@@ -98,11 +105,11 @@ export function presses(st, ins) {
       const early = me.act && me.act.job;   // the leg is on its way already: it goes where the stick points now
       if (early) { early.mx = inp.mx; early.my = inp.my; if (how) me.act = null; }
       const first = () => startKick(st, c, { how: buf.how, mx: inp.mx, my: inp.my, p: buf.p, wait: buf.t });
-      if (b.owner === c && me.stun <= 0) { st.buf[side] = null; if (!how) first(); }
+      if (b.owner === c && !busy(me)) { st.buf[side] = null; if (!how) first(); }
       else if (buf.t <= 0 || b.owner >= 0 || b.to !== c) st.buf[side] = null;
-      else if (me.stun <= 0 && comesIn(st, c) <= T(buf.how === 'shot' ? WINDUP.shot : WINDUP.pass)) first();
+      else if (!busy(me) && comesIn(st, c) <= T(buf.how === 'shot' ? WINDUP.shot : WINDUP.pass)) first();
     }
-    if (me.stun > 0) continue;
+    if (busy(me)) continue;
     // the kick key is held down at the ball: the leg goes back; let go without a kick it comes down again
     if (inp.h && b.owner === c && (!me.act || me.act.kind === 'trap')) startAct(st, c, 'charge');
     else if (!inp.h && !how && me.act && me.act.kind === 'charge') me.act = null;
@@ -120,7 +127,7 @@ export function presses(st, ins) {
 /** The dribble: only with the ball, never the keeper, not in the middle of a kick, and not again before DRIBBLE_CD is over. */
 export function dribble(st, idx) {
   const p = st.players[idx];
-  if (st.ball.owner !== idx || p.pos === 'GK' || p.drbCd > 0 || p.stun > 0 || kicking(st, idx)) return;
+  if (st.ball.owner !== idx || p.pos === 'GK' || p.drbCd > 0 || busy(p) || kicking(st, idx)) return;
   const s = has(p, 'tech') ? PS.techS : DRIBBLE_S;
   p.drb = T(s);
   p.drbCd = T(dribbleWait(p));
@@ -133,7 +140,7 @@ export const dribbleWait = (p) => (has(p, 'tech') ? PS.techCd : DRIBBLE_CD);
 
 export function tackle(st, idx, auto = false) {
   const p = st.players[idx];
-  if (p.cd > 0 || p.stun > 0) return;
+  if (p.cd > 0 || busy(p)) return;
   p.cd = T((auto ? 1.2 : 0.7) * (has(p, 'grit') ? PS.gritCd : 1));
   const b = st.ball;
   const d = hyp(b.x - p.x, b.y - p.y);
@@ -184,10 +191,11 @@ export function movePlayers(st, inputs) {
       * (has(p, 'quickstep') ? PS.quickTop : 1) * (has(p, 'grit') && b.owner !== i ? PS.gritRun : 1);   // the same with the ball (the user's "공 잡았을떄도 속도 똑같게", 2026-12-20: nine tenths before)
     if (p.cd > 0) p.cd -= 1;
     p.run = 0;
-    let tvx = 0, tvy = 0;
+    let tvx = 0, tvy = 0, face = null;
+    const held = !!(p.act && p.act.hold);
     if (p.stun > 0) {
       p.stun -= 1;
-    } else {
+    } else if (!held) {
       const inp = inputs[p.side];
       const steered = st.ctl[p.side] === i;
       const len = steered ? hyp(inp.mx, inp.my) : 0;
@@ -199,8 +207,11 @@ export function movePlayers(st, inputs) {
         // a dribble without a direction goes the way he looks
         tvx = p.dx * sp; tvy = p.dy * sp;
       } else if (!steered || (b.owner < 0 && b.to === i) || p.pos === 'GK') {
-        // moved by the game (a steered player a pass is meant for runs to it by himself: RECEIVE_S)
+        // moved by the game (a steered player a pass is meant for runs to it by himself: RECEIVE_S). What live-ai.js may
+        // ask for: { x, y, run (the share of his speed) } and, if it likes, sprint and face (rad: where he looks on his way)
         const t = targetOf(st, i, help[p.side]);
+        if (t.sprint) p.run = 1;
+        if (t.face !== undefined) face = t.face;
         const dx = t.x - p.x, dy = t.y - p.y;
         const d = hyp(dx, dy);
         // close enough is there: he does not shuffle about his spot
@@ -214,15 +225,15 @@ export function movePlayers(st, inputs) {
     const acc = DT / ((quick ? PS.quickLag : LAG_S) + DT);
     if (p.qs > 0) p.qs -= 1;
     else if (quick && st.ctl[p.side] === i && hyp(p.vx, p.vy) < 2.5 && hyp(tvx, tvy) > 6) { p.qs = T(4); psFx(st, i, 'quickstep'); }
-    p.vx += (tvx - p.vx) * acc;
-    p.vy += (tvy - p.vy) * acc;
+    if (held) { const k = Math.exp(-GLIDE * DT); p.vx *= k; p.vy *= k; } else { p.vx += (tvx - p.vx) * acc; p.vy += (tvy - p.vy) * acc; }
     p.x = clamp(p.x + p.vx * DT, 0.6, FIELD.w - 0.6);
     p.y = clamp(p.y + p.vy * DT, 0.6, FIELD.h - 0.6);
     // Where he looks: the way he runs; standing or strolling, at the ball. He turns at a limited rate, so a small
     // change of mind does not flick him round (the user's "선수 자체가 흔들리네", 2026-12-20).
     const v = hyp(p.vx, p.vy);
     let wx = 0, wy = 0;
-    if (v > 1.4 || (b.owner === i && v > 0.5)) { wx = p.vx / v; wy = p.vy / v; }
+    if (held) { /* the act keeps his head where it was */ } else if (face !== null) { wx = Math.cos(face); wy = Math.sin(face); }
+    else if (v > 1.4 || (b.owner === i && v > 0.5)) { wx = p.vx / v; wy = p.vy / v; }
     else if (b.owner !== i) {
       const bd = hyp(b.x - p.x, b.y - p.y);
       if (bd > 1.5) { wx = (b.x - p.x) / bd; wy = (b.y - p.y) / bd; }

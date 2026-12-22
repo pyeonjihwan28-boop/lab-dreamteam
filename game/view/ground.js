@@ -8,8 +8,8 @@ export const WORLD = Object.freeze({ x: -5, y: -3, w: FIELD.w + 10, h: FIELD.h +
 const LINE_K = FIELD.boxX / 16.5;   // the pitch's markings grew with it
 const MY = FIELD.h / 2;
 
-/** How deep a goal's net is drawn (m), and its frame: straight, or bulging by `env` where the ball went in. */
-const NET_D = 2.8;
+/** The frame of a goal's net: straight, or bulging by `env` where the ball went in. */
+const NET_D = FIELD.net;
 export function netPath(x, dir, env, y) {
   const far = x + dir * NET_D;
   return `M${x} ${FIELD.gy0}H${far}Q${(far + dir * 3.4 * env).toFixed(2)} ${y.toFixed(1)} ${far} ${FIELD.gy1}H${x}`;

@@ -6,8 +6,9 @@ import { N, PASSES, SHOTS } from '../live-sim.js';
 /**
  * o = { sfx(name) (one of app.js' effects), me (my side 0 | 1) }. What it can do:
  *   event(ev)       something happened, at the moment it is drawn (an event of a frame, told once)
- *   scene(s)        how the match stands, before every picture: { danger -1..1 (+ the home side attacks), possession 0 | 1 | -1,
- *                   score [home, away], time (s played), venue }
+ *   scene(s)        how the match stands, before every picture: { phase, danger -1..1 (+ the home side attacks), possession
+ *                   0 | 1 | -1, score [home, away], time (s played), left (s to play), pace, run (how fast my man runs, m/s, and
+ *                   whether he sprints: his steps), venue }
  *   stop()          the match is over or left: nothing goes on sounding
  */
 export function createMatchSound({ sfx, me = 0 }) {

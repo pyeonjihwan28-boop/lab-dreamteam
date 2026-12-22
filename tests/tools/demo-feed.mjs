@@ -81,7 +81,7 @@ function write() {
   s.scene('duel', 7.6, '드리블과 속은 태클, 슬라이딩에 넘어지고 일어남, 몸싸움, 몸으로 막기, 뺏기', (k) => {
     k.act(3, 0.4, 'skill', { v: 0 }); k.say(0.4, 'dribble', { actor: 3, power: 0.5 }); k.set(0.4, { drb: 0 }); k.go(3, 0.1, 1.5, 105, 81, { run: 1 });
     k.go(AWAY + 1, 0.05, 0.75, 97.6, 80.6, { run: 1 }); k.act(AWAY + 1, 0.75, 'tackle', { dir: 0.6 }); k.act(AWAY + 1, 1.05, 'stumble');
-    k.go(AWAY + 4, 0.5, 1.75, 106, 78.8, { run: 1 }); k.act(AWAY + 4, 1.75, 'slide', { dir: 1.9 }); k.say(1.75, 'slide', { actor: AWAY + 4, other: 3, power: 0.85 });
+    k.go(AWAY + 4, 0.5, 1.75, 106, 78.8, { run: 1 }); k.act(AWAY + 4, 1.75, 'slide', { dir: 1.9 }); k.say(1.75, 'slide', { actor: AWAY + 4, other: 3, power: 0.85, extra: 1 });
     k.act(3, 1.8, 'fall', { dir: 0.3 }); k.act(3, 2.7, 'getup'); k.act(AWAY + 4, 2.7, 'getup');
     k.ball(1.75, 2.6, 99, 71, { low: 1 }); k.go(0, 0.9, 2.65, 98, 69.8); k.go(AWAY + 2, 1.2, 2.65, 99.6, 69.2);
     k.say(2.65, 'clash', { actor: 0, other: AWAY + 2, power: 0.6 }); k.act(0, 2.65, 'stumble', { dir: 2.6 }); k.act(AWAY + 2, 2.65, 'stumble', { len: 0.3 });
@@ -269,7 +269,8 @@ export function demoFeed(note) {
       if (ring.length > 12) ring.shift();
     }
     const left = LEN - m.clock, lead = m.score[0] - m.score[1], c = men[m.ctl[0]];
-    const next = m.ctl.map((i, sd) => (ball.owner >= 0 && side(ball.owner) === sd) || (ball.to >= 0 && side(ball.to) === sd) ? -1 : nearest(men, sd, ball, i));
+    // (whom a pass finds: the nearest to a spot 15 m on in the way the man on the ball looks; else who is nearest to the ball)
+    const next = m.ctl.map((i, sd) => { const k = ball.owner >= 0 ? ball.owner : ball.to, on = k >= 0 && side(k) === sd ? men[k] : null; return on ? nearest(men, sd, { x: on.x + Math.cos(on.dir) * 15, y: on.y + Math.sin(on.dir) * 15 }, k) : nearest(men, sd, ball, i); });
     const act = (p) => (p.act ? { kind: p.act.kind, t: Math.round((t - p.act.t0) * TICK_HZ) * STEP, len: p.act.len, hit: p.act.hit, dir: p.act.dir ?? p.dir, v: p.act.v } : null);
     frames.push({
       tick: f, clock: m.clock, phase: m.phase, score: m.score.slice(), et: m.et, win: m.win,

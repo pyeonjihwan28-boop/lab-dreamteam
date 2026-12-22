@@ -118,15 +118,22 @@ export function release(st, idx, vx, vy, to) {
   b.rcv = to >= 0 ? { t: Math.max(T(RECEIVE_S), meeting(st, to).t + T(0.3)), x: 0, y: 0 } : null;
 }
 
-export function pass(st, idx, mx, my) {
+/** A throw: the keeper's 긴 스로우, or the first pass of a 데드 볼 player after a kick-off. */
+const throws = (st, idx) => {
+  const me = st.players[idx];
+  return (me.pos === 'GK' && has(me, 'gkthrow')) || (st.ball.dead > 0 && st.ball.deadBy === idx && has(me, 'deadball'));
+};
+
+/**
+ * Whom a pass of man idx finds with the stick at (mx, my), or -1: into space. The screen marks him before the press (st.next),
+ * so nothing here may be left to chance.
+ */
+export function aimOf(st, idx, mx, my) {
   const me = st.players[idx];
   const sgn = sgnOf(me.side);
   const len = hyp(mx, my);
   const aimed = len > 0.3;
-  // a throw: the keeper's 긴 스로우
-  // ... or the first pass of a 데드 볼 player after a kick-off or a throw-in
-  const thrown = (me.pos === 'GK' && has(me, 'gkthrow')) || (st.ball.dead > 0 && st.ball.deadBy === idx && has(me, 'deadball'));
-  const sharp = has(me, 'sharp');
+  const thrown = throws(st, idx);
   const far = thrown ? PS.throwMax : has(me, 'long') ? PS.longMax : 46;
   let best = -1, bestS = -Infinity;
   for (let j = me.side * N; j < me.side * N + N; j++) {
@@ -153,6 +160,17 @@ export function pass(st, idx, mx, my) {
     }
     if (s > bestS) { bestS = s; best = j; }
   }
+  return best;
+}
+
+export function pass(st, idx, mx, my) {
+  const me = st.players[idx];
+  const sgn = sgnOf(me.side);
+  const len = hyp(mx, my);
+  const aimed = len > 0.3;
+  const thrown = throws(st, idx);
+  const sharp = has(me, 'sharp');
+  const best = aimOf(st, idx, mx, my);
   if (best < 0) {
     // nobody that way: the ball is played into the space the stick points at (or ahead)
     const ux = aimed ? mx / len : sgn, uy = aimed ? my / len : 0;
