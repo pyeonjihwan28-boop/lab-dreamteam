@@ -6,7 +6,8 @@ import { PLAYSTYLES, STYLE_IDS, BY_PERSON, STYLES_MAX, stylesOf, cleanStyles, st
 import { cardHTML } from '../game/components.js';
 import { buildDB } from '../game/data.js';
 import { createPeer, createCalls, createSession, createPractice, cleanCall, candidatesOf, linkWhy, kickSide, ICE_SERVERS, SDP_MAX, CALL_WAIT_MS, LINK_WAIT_MS, LOST_MS, OK_WAIT_MS, LIVE_VERSION, PAUSE_MAX, PAUSE_MS, BET_CHOICES, BET_MAX, cleanBet, END_EARLY_MS } from '../game/live-net.js';
-import { faceDeg, fairTeam, startLive, resetLive, noteLeft, BEAT_FRESH_MS } from '../game/live.js';
+import { fairTeam, startLive, resetLive, noteLeft, BEAT_FRESH_MS } from '../game/live.js';
+import { faceDeg } from '../game/live-view.js';
 import { playerSVG } from '../game/highlight.js';
 import * as L from '../game/logic.js';
 import * as G from '../game/league.js';

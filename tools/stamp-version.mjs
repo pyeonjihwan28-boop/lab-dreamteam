@@ -5,8 +5,9 @@
 //   node tools/stamp-version.mjs          writes game/version.js and game/version.json
 //   node tools/stamp-version.mjs --check  exits 1 when they are not the stamp of the files as they are
 //
-// The version is a hash of every file in game/ (names and contents) except the two stamp files. Run it after the
-// last change to game/ and before the commit; tests/update.test.js fails on a stale stamp.
+// The version is a hash of every file in game/ (names and contents) except the two stamp files, and of the code in its
+// folders (view/, snd/: listed as "view/figure.js"). Run it after the last change to game/ and before the commit;
+// tests/update.test.js fails on a stale stamp.
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync, writeFileSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -18,10 +19,15 @@ const NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/;
 const MEDIA_RE = /\.(mp3|m4a|aac|ogg|oga|opus|wav|flac|mp4|webm|mov)$/i;
 // the list of those songs (tools/make-playlist.mjs) is not part of it either: the game reads it fresh at every start
 const LISTS = ['playlist.json'];
+// of a folder in game/ only the code counts: the songs and the recorded sounds lie in folders too
+const CODE_RE = /\.(js|css)$/i;
 
 /** { v, files } of a game directory: files = every plain file (the stamp files left out of the hash, version.js listed). */
 export function computeVersion(dir) {
-  const names = readdirSync(dir).filter((n) => statSync(join(dir, n)).isFile() && NAME_RE.test(n) && !MEDIA_RE.test(n) && !LISTS.includes(n)).sort();
+  const all = readdirSync(dir).filter((n) => NAME_RE.test(n));
+  const isFile = (n) => statSync(join(dir, n)).isFile();
+  const inFolders = all.filter((n) => !isFile(n)).flatMap((d) => readdirSync(join(dir, d)).filter((n) => NAME_RE.test(n) && CODE_RE.test(n)).map((n) => `${d}/${n}`)).filter(isFile);
+  const names = [...all.filter((n) => isFile(n) && !MEDIA_RE.test(n) && !LISTS.includes(n)), ...inFolders].sort();
   const h = createHash('sha256');
   for (const n of names) {
     if (STAMPS.includes(n)) continue;

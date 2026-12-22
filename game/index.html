@@ -58,7 +58,7 @@
           sessionStorage.setItem(K, '1');
           if (sessionStorage.getItem(K) !== '1') return;
           fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
-            var files = j && Array.isArray(j.files) ? j.files.filter(function (f) { return typeof f === 'string' && /^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/.test(f); }).slice(0, 100) : [];
+            var files = j && Array.isArray(j.files) ? j.files.filter(function (f) { return typeof f === 'string' && /^(?:[A-Za-z0-9][A-Za-z0-9_-]{0,39}\/)?[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/.test(f); }).slice(0, 200) : [];
             if (!files.length) return;
             return Promise.all(['./'].concat(files).map(function (f) { return fetch(f, { cache: 'reload' }).catch(function () {}); })).then(function () { if (!window.__ldtBooted) location.reload(); });
           }).catch(function () {});

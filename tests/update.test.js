@@ -63,11 +63,11 @@ test('the same version: nothing happens; version.json is never taken from the br
 });
 
 test('a newer version at the start: every file is fetched fresh, then one reload', async () => {
-  const x = world({ server: { v: 'bbbbbbbbbbbb', files: ['app.js', 'logic.js', 'version.js', '../evil.js', 'https://x/y.js', 7] } });
+  const x = world({ server: { v: 'bbbbbbbbbbbb', files: ['app.js', 'logic.js', 'version.js', 'view/figure.js', '../evil.js', 'view/../../evil.js', 'a/b/c.js', 'https://x/y.js', 7] } });
   const said = [];
   const u = start(x, { onNotice: (t) => said.push(t) });
   assert.equal(await u.check({ boot: true }), 'reload');
-  assert.deepEqual(x.w.log.slice(1), [['./', 'reload'], ['app.js', 'reload'], ['logic.js', 'reload'], ['version.js', 'reload']], 'only plain file names of the game');
+  assert.deepEqual(x.w.log.slice(1), [['./', 'reload'], ['app.js', 'reload'], ['logic.js', 'reload'], ['version.js', 'reload'], ['view/figure.js', 'reload']], 'only files of the game and of its folders');
   assert.equal(x.w.reloads, 1);
   assert.deepEqual(said, ['새 버전으로 바꾸는 중이에요']);
   assert.equal(x.store.get(U.UPDATE_KEY), 'bbbbbbbbbbbb');
@@ -171,7 +171,7 @@ test('the rescue in index.html reloads a game that did not start, once per tab, 
     const fetchFn = async (url) => {
       page.fetched.push(url.replace(/\?t=\d+$/, ''));
       if (startsAt === 'while' && url === 'app.js') win.__ldtBooted = true;
-      return { ok: true, json: async () => ({ v: 'aaaaaaaaaaaa', files: ['app.js', 'draft.js', '../evil.js'] }) };
+      return { ok: true, json: async () => ({ v: 'aaaaaaaaaaaa', files: ['app.js', 'view/figure.js', '../evil.js'] }) };
     };
     new Function('window', 'location', 'sessionStorage', 'fetch', 'setTimeout', code)(win, { protocol: 'https:', reload: () => { page.reloads += 1; } }, session, fetchFn, (fn, ms) => { page.late = fn; page.ms = ms; });
     page.load();
@@ -182,7 +182,7 @@ test('the rescue in index.html reloads a game that did not start, once per tab, 
   };
   const kept = new Map();
   const dead = await run(null, kept);
-  assert.deepEqual([dead.ms, dead.reloads, dead.fetched], [4000, 1, ['version.json', './', 'app.js', 'draft.js']]);
+  assert.deepEqual([dead.ms, dead.reloads, dead.fetched], [4000, 1, ['version.json', './', 'app.js', 'view/figure.js']]);
   assert.equal((await run(null, kept)).reloads, 0, 'once per tab');
   const slow = await run('while');
   assert.deepEqual([slow.reloads, slow.fetched.length], [0, 4], 'a file that was only late: what the player has begun stays');

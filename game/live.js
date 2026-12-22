@@ -10,13 +10,10 @@
 //                                  screen, the away side played by the game, nothing counted (live-net createPractice)
 //   liveBusy(), askLeave()         for every other way out of a match (the logo): is something at stake, and the question
 //
-// The match itself is live-sim.js; who runs it and how it travels is live-net.js. This file draws the newest
-// pictures (a little behind, sliding from one to the next, so the screen is smooth although pictures come 15 or
-// 30 times a second) and reads the keyboard and the touch controls:
-//   move  방향키 or W A S D / the stick
-//   space  everything else (the user's "패스 슈팅 다 스페이스로", "그리고 수비도 스페이스", 2026-12-20): with the ball a short
-//          press passes and a press held for HOLD_MS shoots; without the ball a press tackles
-//   (J or Z still pass / tackle and K or X still shoot / tackle; a touch screen has the 패스 and 슛 buttons)
+// The match itself is live-sim.js; who runs it and how it travels is live-net.js; the keys and the touch controls are
+// live-input.js; the pitch, the players and the camera are live-view.js. This file is the screen round them: it shows the
+// newest pictures (a little behind, sliding from one to the next, so the screen is smooth although pictures come 15 or
+// 30 times a second), the words of the match, its dialogs, the voices, and settles the result.
 // What is at stake (a 코인 내기, a place in an 온라인 토너먼트) counts from the kick-off. Leaving in the middle by any way -
 // the back button and the logo ask first (quit), another screen, a closed page - is a defeat; the other player leaving
 // is a win; a line that breaks ends the match at the score so far. While a match runs its tab says so in localStorage
@@ -27,56 +24,18 @@ import * as L from './logic.js';
 import * as G from './league.js';
 import { esc, fmt } from './components.js';
 import { icon } from './art.js';
-import { playerSVG, trimOf } from './highlight.js';
 import { onDuelLine, sendDuelLine } from './hub.js';
 import { BET_CHOICES, cleanBet, createCalls, createSession, createPractice } from './live-net.js';
-import { STYLE_IDS, styleLogoSVG } from './playstyle.js';
 import { tabler } from './tabler.js';
-import { FIELD, N, TICK_HZ, SNAP_K, DRIBBLE_CD, TACKLE_R, CATCH_R, PK_PICK_S, SHAKE, SHAKE_MS, shakeAt, mixSnap, minuteOf, liveResult, liveTeam, cleanLabel, readPk } from './live-sim.js';
+import { TICK_HZ, PK_PICK_S, mixSnap, minuteOf, liveResult, liveTeam, cleanLabel, readPk } from './live-sim.js';
+import { MatchInput, HOLD_MS } from './live-input.js';
+import { KITS, worldHTML, MatchDrawing } from './live-view.js';
 
 const ic = (name, size = 20) => icon(name, { size });
 // 마이크 (2026-12-21): the two small pictures of the voice buttons, drawn here
 const MIC_SVG = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor" fill-opacity=".25"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3M8.5 21h7"/><path class="lv-voff" d="M4 4l16 16"/></svg>';
 const SPK_SVG = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 9.5h3.2L12 5.5v13l-4.8-4H4z" fill="currentColor" fill-opacity=".25"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.6 7.6 0 0 1 0 11"/><path class="lv-voff" d="M4 4l16 16"/></svg>';
 const MIC_WHY = { denied: '브라우저에서 마이크 사용을 허용해 주세요', blocked: 'claude.ai 페이지 안에서는 브라우저가 마이크를 막아요 · GitHub 주소로 연 게임에서 사용', nomic: '마이크를 찾지 못했어요', none: '이 연결에서는 마이크를 쓸 수 없어요', error: '마이크를 켜지 못했어요' };
-const KITS = ['#ffffff', '#ff5a36'];
-// The pitch is larger than the screen since 2026-12-21 (the user's "필드 크기를 ... 늘려, 근데 그러면 필드가 한 화면에 다
-// 안담기는데 그게 맞아"): VIEW is the whole world (the pitch and its edge), CAM what the screen shows of it - as many
-// metres as it showed of the smaller pitch, so the players are as large as they were. The camera follows the ball
-// and closes in near a goal (CAM_ZOOM of the view, as the scenes of the other matches do at a shot: the user's "경기시
-// 사용하는 카메라 클로즈업도 여기에 긁어와서 사용").
-const VIEW = { x: -5, y: -3, w: FIELD.w + 10, h: FIELD.h + 6 };
-const CAM = { w: 115, h: 74 };
-export const CAM_ZOOM = 0.84;
-const CAM_NEAR = 34;        // metres from a goal's middle within which the camera closes in
-const LINE_K = FIELD.boxX / 16.5;   // the pitch's markings grew with it
-/** What the camera wants to show for a ball at (bx, by): { x, y, w, h } inside VIEW. zoom 1 = CAM, less = closer. */
-export function camFor(bx, by, zoom = 1) {
-  const w = CAM.w * zoom, h = CAM.h * zoom;
-  const cl = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
-  return { x: cl(bx - w / 2, VIEW.x, VIEW.x + VIEW.w - w), y: cl(by - h / 2, VIEW.y, VIEW.y + VIEW.h - h), w, h };
-}
-/**
- * Where the mark for a player outside the picture stands: null when (x, y) is inside `cam`, else { u, v (0..1 of the
- * picture, kept off its edge), deg (the way from the mark to him, 0 = to the right, clockwise) }.
- */
-export function offMark(cam, x, y) {
-  const u = (x - cam.x) / cam.w, v = (y - cam.y) / cam.h;
-  if (u >= 0 && u <= 1 && v >= 0 && v <= 1) return null;
-  const cu = Math.max(0.05, Math.min(0.95, u)), cv = Math.max(0.09, Math.min(0.91, v));
-  const deg = (Math.atan2((v - cv) * cam.h, (u - cu) * cam.w) * 180) / Math.PI;
-  return { u: cu, v: cv, deg };
-}
-const SPRITE = 0.85;                // the highlight's player drawing, at this size on the whole pitch
-/** How far the player drawing is turned (degrees) for a picture's heading h (snapOf: steps of 2 degrees, 0 = to the right, clockwise): it is drawn facing up. */
-export const faceDeg = (h) => h * 2 + 90;
-/**
- * At a player's feet the ball is drawn this much further ahead of him (m) than the match has it (.95 m), or it would lie
- * on his face now that he looks where he runs. The step comes and goes within a tenth of a second: no touch and no kick
- * makes the ball jump. (Drawing only; a keeper holds it in his gloves.)
- */
-const BALL_AHEAD = 0.85;
-const TAG_UP = 1.1;                 // the name tags stand this much higher (m): clear of a ball that is carried upwards
 // How far behind the newest picture the screen runs (ms). Far enough that the next picture is nearly always there:
 // a screen that has to guess ahead and is then put right makes the players tremble (40 / 70 did, 2026-12-20).
 const DELAY = { host: 60, guest: 95 };
@@ -457,102 +416,10 @@ export function fairTeam(raw, power = 0) {
   } catch (err) { return null; }
 }
 
-/* ------------------------------------------------------------------ the pitch */
-
-/**
- * Two drawings over each other: the pitch, which never changes (the browser keeps it as a picture), and the
- * players, the ball and my ring, which move every frame. One drawing for both made the whole pitch be painted
- * again 60 times a second (the user's "렉이 좀 걸림", 2026-12-20).
- */
-/** How deep a goal's net is drawn (m), and its frame: straight, or bulging by `env` where the ball went in. */
-const NET_D = 2.8;
-function netPath(x, dir, env, y) {
-  const far = x + dir * NET_D;
-  return `M${x} ${FIELD.gy0}H${far}Q${(far + dir * 3.4 * env).toFixed(2)} ${y.toFixed(1)} ${far} ${FIELD.gy1}H${x}`;
-}
-
-export function pitchSVG() {
-  const W = FIELD.w, H = FIELD.h, V = VIEW, MY = H / 2;
-  const stripes = [];
-  const STRIPES = Math.round(W / 10.5);
-  for (let i = 0; i < STRIPES; i++) stripes.push(`<rect x="${i * 10.5}" y="0" width="10.5" height="${H}" fill="${i % 2 ? '#2b8e45' : '#25803d'}"/>`);
-  // the goals as in the scenes of the other matches: a dark mouth, a mesh, the frame (which bulges on a goal) and two posts
-  const goal = (x, dir, side) => {
-    const far = x + dir * NET_D;
-    const mesh = [];
-    for (let y = FIELD.gy0 + 1.5; y < FIELD.gy1 - 0.5; y += 1.5) mesh.push(`<line x1="${x}" y1="${y}" x2="${far}" y2="${y}"/>`);
-    for (let d = 0.9; d < NET_D; d += 0.9) mesh.push(`<line x1="${(x + dir * d).toFixed(2)}" y1="${FIELD.gy0}" x2="${(x + dir * d).toFixed(2)}" y2="${FIELD.gy1}"/>`);
-    return `<g class="lv-goal">
-      <path d="M${x} ${FIELD.gy0}H${far}V${FIELD.gy1}H${x}Z" fill="#0b1f12" fill-opacity=".55"/>
-      <g stroke="#fff" stroke-opacity=".34" stroke-width=".16">${mesh.join('')}</g>
-      <path class="lv-net" data-side="${side}" d="${netPath(x, dir, 0, MY)}" fill="none" stroke="#fff" stroke-opacity=".9" stroke-width=".42" stroke-linejoin="round"/>
-      <path d="M${x} ${FIELD.gy0}V${FIELD.gy1}" stroke="#fff" stroke-width=".9" stroke-linecap="round"/>
-      <circle cx="${x}" cy="${FIELD.gy0}" r=".8" fill="#fff"/><circle cx="${x}" cy="${FIELD.gy1}" r=".8" fill="#fff"/>
-    </g>`;
-  };
-  const box = (x, dir) => `<path d="M${x} ${FIELD.boxY0}H${x + dir * FIELD.boxX}V${FIELD.boxY1}H${x}"/><path d="M${x} ${(MY - 9.16 * LINE_K).toFixed(2)}H${x + dir * 5.5 * LINE_K}V${(MY + 9.16 * LINE_K).toFixed(2)}H${x}"/>`;
-  // the boards along both touchlines
-  const boards = [];
-  for (let i = 0; i < STRIPES; i++) {
-    for (const y of [-2.5, H + 0.8]) boards.push(`<rect x="${(i * 10.5 + 0.25).toFixed(2)}" y="${y}" width="10" height="1.7" rx=".3" fill="${i % 2 ? '#181818' : '#232323'}"/><rect x="${(i * 10.5 + 1.6).toFixed(2)}" y="${(y + 0.62).toFixed(2)}" width="${i % 3 ? 4.4 : 6.8}" height=".46" rx=".23" fill="${i % 2 ? '#1ed760' : '#ffffff'}" fill-opacity="${i % 2 ? '.75' : '.5'}"/>`);
-  }
-  const players = [];
-  for (let i = 0; i < N * 2; i++) {
-    const side = i < N ? 0 : 1;
-    const kit = KITS[side];
-    // the outer group is moved, the inner one turned: the shadow stays where the light puts it
-    players.push(`<g class="lv-p" data-i="${i}"><ellipse class="lv-p-sh" cx=".4" cy=".7" rx="${(2.6 * SPRITE).toFixed(2)}" ry="${(1.9 * SPRITE).toFixed(2)}" fill="#000" opacity=".3"/><g class="lv-p-in" transform="scale(${SPRITE})">${playerSVG({ key: `p${i}`, team: side ? 'def' : 'att', role: '' }, kit, trimOf(kit))}</g></g>`);
-  }
-  return `<svg class="lv-pitch" xmlns="http://www.w3.org/2000/svg" viewBox="${V.x} ${V.y} ${V.w} ${V.h}" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false">
-    <defs>
-      <radialGradient id="lv-vig" cx="50%" cy="46%" r="78%"><stop offset="55%" stop-color="#000" stop-opacity="0"/><stop offset="100%" stop-color="#000" stop-opacity=".42"/></radialGradient>
-      <linearGradient id="lv-sun" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".08"/><stop offset=".6" stop-color="#fff" stop-opacity="0"/></linearGradient>
-    </defs>
-    <rect x="${V.x}" y="${V.y}" width="${V.w}" height="${V.h}" fill="#1b6a31"/>
-    <g>${boards.join('')}</g>
-    <g class="lv-grass">${stripes.join('')}</g>
-    <rect x="0" y="0" width="${W}" height="${H}" fill="url(#lv-sun)"/>
-    <g fill="none" stroke="#f4fff6" stroke-opacity=".88" stroke-width=".45" stroke-linecap="round" stroke-linejoin="round">
-      <rect x="0" y="0" width="${W}" height="${H}"/>
-      <path d="M${W / 2} 0V${H}"/>
-      <circle cx="${W / 2}" cy="${MY}" r="${(9.15 * LINE_K).toFixed(2)}"/>
-      ${box(0, 1)}${box(W, -1)}
-      <path d="M${FIELD.boxX} ${(MY - 7.31 * LINE_K).toFixed(2)}A${(9.15 * LINE_K).toFixed(2)} ${(9.15 * LINE_K).toFixed(2)} 0 0 1 ${FIELD.boxX} ${(MY + 7.31 * LINE_K).toFixed(2)}"/>
-      <path d="M${W - FIELD.boxX} ${(MY - 7.31 * LINE_K).toFixed(2)}A${(9.15 * LINE_K).toFixed(2)} ${(9.15 * LINE_K).toFixed(2)} 0 0 0 ${W - FIELD.boxX} ${(MY + 7.31 * LINE_K).toFixed(2)}"/>
-      <path d="M0 1.6A1.6 1.6 0 0 0 1.6 0M${W - 1.6} 0A1.6 1.6 0 0 0 ${W} 1.6M${W} ${H - 1.6}A1.6 1.6 0 0 0 ${W - 1.6} ${H}M1.6 ${H}A1.6 1.6 0 0 0 0 ${H - 1.6}"/>
-    </g>
-    <circle cx="${W / 2}" cy="${MY}" r=".7" fill="#f4fff6"/><circle cx="${11 * LINE_K}" cy="${MY}" r=".6" fill="#f4fff6"/><circle cx="${W - 11 * LINE_K}" cy="${MY}" r=".6" fill="#f4fff6"/>
-    ${goal(0, -1, 0)}${goal(W, 1, 1)}
-    <rect x="${V.x}" y="${V.y}" width="${V.w}" height="${V.h}" fill="url(#lv-vig)" pointer-events="none"/>
-  </svg><svg class="lv-actors" xmlns="http://www.w3.org/2000/svg" viewBox="${V.x} ${V.y} ${V.w} ${V.h}" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false">
-    <circle class="lv-reach lv-reach-t" r="${TACKLE_R}" fill="#ffd23f" fill-opacity=".16" stroke="#ffd23f" stroke-width=".28" opacity="0"/>
-    <circle class="lv-reach lv-reach-c" r="${CATCH_R}" fill="#ffd23f" fill-opacity=".1" stroke="#ffd23f" stroke-width=".28" stroke-dasharray=".7 .5" opacity="0"/>
-    <circle class="lv-ring" r="3" fill="none" stroke="#ffd23f" stroke-width=".5" stroke-dasharray="1.6 1" opacity="0"/>
-    <g class="lv-players">${players.join('')}</g>
-    <line class="lv-trail" x1="0" y1="0" x2="0" y2="0" stroke="#fff" stroke-width=".85" stroke-linecap="round" opacity="0"/>
-    <ellipse class="lv-ball-sh" rx="1" ry=".65" fill="#000" opacity=".4"/>
-    <g class="lv-ball"><g class="lv-ball-in"><circle r="1" fill="#fff" stroke="#121212" stroke-width=".22"/><path d="M0 -.53L.5 -.16L.31 .43H-.31L-.5 -.16Z" fill="#121212"/><path d="M0 -.53V-1M.5 -.16L.95 -.31M.31 .43L.59 .81M-.31 .43L-.59 .81M-.5 -.16L-.95 -.31" stroke="#121212" stroke-width=".15"/></g></g>
-    <rect class="lv-flash" x="${V.x}" y="${V.y}" width="${V.w}" height="${V.h}" fill="#fff" opacity="0" pointer-events="none"/>
-  </svg>`;
-}
-
 /* ------------------------------------------------------------------ the screen */
 
-const KEY_DIR = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1], KeyA: [-1, 0], KeyD: [1, 0], KeyW: [0, -1], KeyS: [0, 1] };
-const KEY_A = ['KeyJ', 'KeyZ'];
-const KEY_B = ['KeyK', 'KeyX'];
-/** 드리블 (2026-12-20): Shift, or L / C. */
-const KEY_C = ['ShiftLeft', 'ShiftRight', 'KeyL', 'KeyC'];
-/** Space held this long with the ball is a shot; let go sooner it is a pass (ms). */
-/** The keys shown above the pitch as they are pressed (the user's "스페이스나 shift누르면 뜨게위에 표시", 2026-12-21). */
-const SHIFT_KEYS = ['ShiftLeft', 'ShiftRight'];
 /** How long a key's tag stays after the key is let go (ms). */
 export const KEY_SIG_MS = 900;
-export const HOLD_MS = 220;
-/** The shot gauge is full after this long (ms); the shot then goes by itself. Its power grows from HOLD_MS on. */
-export const CHARGE_MS = 900;
-/** How long the logo of a style at work stays beside its player (ms). */
-const FX_MS = 1500;
 
 class LiveScreen {
   constructor(root, params, app) {
@@ -574,26 +441,15 @@ class LiveScreen {
     // 2026-12-21): only a stake moves. `friendly` = such a match; fromFriends says which screen asked for it.
     this.friendly = !this.practice;
     this.free = this.practice || this.friendly;
-    this.pkK = 0;
-    this.pkN = -1;
     this.role = this.practice || params.role === 'host' ? 'host' : 'guest';
     this.me = this.role === 'host' ? 0 : 1;
     this.at = params.at;
     this.rival = this.practice ? { uid: '', name: '컴퓨터', power: 0 } : { uid: String(params.rival.uid || ''), name: cleanLabel(params.rival.name, 16) || '플레이어', power: Number(params.rival.power) || 0 };
-    this.keys = new Set();
-    this.stick = { mx: 0, my: 0, id: null };
-    this.press = { a: 0, b: 0, c: 0 };
-    this.power = 70;
-    this.charge = null;
     this.snaps = [];          // [{ s, at }] the newest pictures
     this.off = null;          // my clock minus the match's clock (ms), from the quickest arrivals
     this.shown = null;
-    this.ang = new Array(N * 2).fill(0);
-    this.lead = { x: 0, y: 0, m: 0, t: 0 };   // how far ahead of the picture's place the ball is drawn (BALL_AHEAD)
-    this.prev = null;
     this.raf = 0;
     this.timers = [];
-    this.spaceDown = false;
     this.popT = 0;
     this.started = false;
     this.ended = false;
@@ -1027,14 +883,7 @@ class LiveScreen {
         <span class="lv-team is-away"><b id="lv-n1"></b><i class="lv-kit" style="background:${KITS[1]}" aria-hidden="true"></i></span>
         <span class="lv-clockbox">${tabler('stopwatch', 16)}<span class="lv-clock num" id="lv-clock">1'</span></span>
       </div>
-      <div class="lv-stage" id="lv-stage"><div class="lv-world" id="lv-world" style="width:${((VIEW.w / CAM.w) * 100).toFixed(3)}%;height:${((VIEW.h / CAM.h) * 100).toFixed(3)}%">${pitchSVG()}
-        <span class="lv-tag" id="lv-tag" hidden></span>
-        <span class="lv-tag is-opp" id="lv-tag-opp" hidden></span>
-        <div class="lv-gauges" id="lv-gauges" aria-hidden="true" hidden>
-          <div class="lv-gauge is-shot" id="lv-gauge-shot"><i><b id="lv-g-shot"></b><u></u></i></div>
-          <div class="lv-gauge is-drb" id="lv-gauge-drb"><i><b id="lv-g-drb"></b></i></div>
-        </div></div>
-        <div class="lv-offs" id="lv-offs" aria-hidden="true">${Array.from({ length: N }, () => '<span class="lv-off" hidden><i></i><b></b></span>').join('')}</div>
+      <div class="lv-stage" id="lv-stage">${worldHTML()}
         <p class="lv-pop" id="lv-pop" aria-hidden="true" hidden></p>
         <div class="lv-pk" id="lv-pk" hidden>
           <p class="lv-pk-h"><b>승부차기</b><span class="num" id="lv-pk-sc"></span></p>
@@ -1065,98 +914,26 @@ class LiveScreen {
     this.showHow(true, this.hold ? 0 : howSeen() < HOW_FIRST_N ? HOW_FIRST_MS : HOW_LATER_MS);
     this.drawHow();
     howCount();
-    const svg = this.$('.lv-actors');
-    this.nodes = Array.from(svg.querySelectorAll('.lv-p'));
-    this.inner = this.nodes.map((g) => g.querySelector('.lv-p-in'));
-    this.ballEl = svg.querySelector('.lv-ball');
-    this.ballSh = svg.querySelector('.lv-ball-sh');
-    this.ring = svg.querySelector('.lv-ring');
-    this.world = this.$('#lv-world');
-    this.offEls = Array.from(this.root.querySelectorAll('#lv-offs .lv-off'));
-    this.cam = null;
-    this.camMove(camFor(FIELD.w / 2, FIELD.h / 2), 0);
-    this.reachT = svg.querySelector('.lv-reach-t');
-    this.reachC = svg.querySelector('.lv-reach-c');
-    this.ballIn = svg.querySelector('.lv-ball-in');
-    this.trail = svg.querySelector('.lv-trail');
-    this.flash = svg.querySelector('.lv-flash');
-    this.nets = [0, 1].map((side) => this.root.querySelector(`.lv-net[data-side="${side}"]`));
-    this.limb = this.inner.map((g) => this.limbsOf(g));
-    this.spin = 0;
-    this.hist = [];
-    this.goalFx = null;
-    // my own players stand out a little: the others' are drawn first
-    const box = svg.querySelector('.lv-players');
-    for (const g of this.nodes) if ((Number(g.dataset.i) < N ? 0 : 1) === this.me) box.appendChild(g);
+    this.view = new MatchDrawing({ root: this.root, me: this.me, fxOn: () => this.fxOn(), reduced: () => !!this.app.reducedMotion });
   }
 
   bind() {
-    const doc = this.root.ownerDocument;
-    this.onKey = (e) => {
-      // after full time the keys are the page's again: Space presses the button that has the focus
-      if (this.ended) return;
-      const down = e.type === 'keydown';
-      if (down && (e.altKey || e.ctrlKey || e.metaKey)) return;
-      const t = e.target;
-      if (t && t.closest && t.closest('input, textarea, select, dialog')) {
-        // a key let go in a dialog is let go (nothing is kicked with it): else the player would run on afterwards
-        if (!down) { if (this.keys.delete(e.code)) this.push(); if (e.code === 'Space') this.spaceDown = false; }
-        return;
-      }
-      if (down && !e.repeat) this.voiceKick();
-      if (this.pkOpen) {
-        const k = e.code === 'KeyW' || e.code === 'ArrowUp' ? 1 : e.code === 'Space' ? 2 : e.code === 'KeyS' || e.code === 'ArrowDown' ? 3 : 0;
-        if (k) { e.preventDefault(); if (down && !e.repeat) this.pkChoose(k); return; }
-      }
-      if (KEY_DIR[e.code]) { if (down) this.keys.add(e.code); else this.keys.delete(e.code); e.preventDefault(); this.push(); return; }
-      if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) { this.keySig('space', down); this.space(down); } return; }
-      if (KEY_B.includes(e.code)) { e.preventDefault(); if (down && !e.repeat) this.chargeStart(true); else if (!down) this.chargeEnd(); return; }
-      // M: my microphone on and off (a match between two people)
-      if (e.code === 'KeyP') { if (down && !e.repeat) { e.preventDefault(); this.togglePause(); } return; }
-      if (e.code === 'KeyM') { if (down && !e.repeat && this.voice) { e.preventDefault(); this.toggleMic(); } return; }
-      if (SHIFT_KEYS.includes(e.code) && !e.repeat) this.keySig('shift', down);
-      if (!down || e.repeat) { if (KEY_A.includes(e.code) || KEY_C.includes(e.code)) e.preventDefault(); return; }
-      if (KEY_A.includes(e.code)) { this.press.a += 1; e.preventDefault(); this.push(); }
-      else if (KEY_C.includes(e.code)) { this.press.c += 1; e.preventDefault(); this.push(); }
-    };
-    this.onBlur = () => this.letGo();
+    this.input = new MatchInput(this.root, this.win, {
+      on: () => !this.ended,
+      ball: () => { const head = this.head(); return !!head && head.b[2] === head.ctl[this.me]; },
+      send: (m) => { if (this.session) this.session.setInput(m); },
+      gauge: () => this.gauges(),
+      sig: (kind, down) => this.keySig(kind, down),
+      first: () => this.voiceKick(),
+      pkOpen: () => this.pkOpen,
+      pkChoose: (k) => this.pkChoose(k),
+      pause: () => this.togglePause(),
+      mic: () => { if (!this.voice) return false; this.toggleMic(); return true; },
+    });
     // the page goes away (closed, reloaded): that is leaving the match. The other player hears it at once - and has his
     // win, not "the line broke at 0 : 0" -, and what it cost me is told at the next start (noteLeft)
     this.onHide = () => { if (this.practice || this.ended) return; this.closing = true; try { this.session.leave(); } catch (err) { /* gone */ } };
-    doc.addEventListener('keydown', this.onKey);
-    doc.addEventListener('keyup', this.onKey);
-    this.win.addEventListener('blur', this.onBlur);
     this.win.addEventListener('pagehide', this.onHide);
-    const stick = this.$('#lv-stick');
-    const knob = this.$('#lv-knob');
-    const move = (e) => {
-      const r = stick.getBoundingClientRect();
-      const rad = Math.max(1, r.width / 2);
-      let x = (e.clientX - (r.left + rad)) / rad, y = (e.clientY - (r.top + r.height / 2)) / rad;
-      const l = Math.hypot(x, y);
-      if (l > 1) { x /= l; y /= l; }
-      this.stick.mx = Math.abs(x) < 0.12 && Math.abs(y) < 0.12 ? 0 : x;
-      this.stick.my = Math.abs(x) < 0.12 && Math.abs(y) < 0.12 ? 0 : y;
-      knob.style.transform = `translate(${(x * rad * 0.55).toFixed(1)}px, ${(y * rad * 0.55).toFixed(1)}px)`;
-      this.push();
-    };
-    stick.onpointerdown = (e) => { this.stick.id = e.pointerId; try { stick.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ } move(e); e.preventDefault(); };
-    stick.onpointermove = (e) => { if (this.stick.id === e.pointerId) { move(e); e.preventDefault(); } };
-    const up = (e) => {
-      if (this.stick.id !== e.pointerId) return;
-      this.stick.id = null; this.stick.mx = 0; this.stick.my = 0;
-      knob.style.transform = '';
-      this.push();
-    };
-    stick.onpointerup = up;
-    stick.onpointercancel = up;
-    this.$('#lv-a').onpointerdown = (e) => { this.press.a += 1; e.preventDefault(); this.push(); };
-    const bBtn = this.$('#lv-b');
-    bBtn.onpointerdown = (e) => { e.preventDefault(); this.chargeStart(true); };
-    bBtn.onpointerup = () => this.chargeEnd();
-    bBtn.onpointercancel = () => this.chargeEnd();
-    bBtn.onpointerleave = () => this.chargeEnd();
-    this.$('#lv-c').onpointerdown = (e) => { this.press.c += 1; e.preventDefault(); this.push(); };
     this.root.onclick = (e) => {
       const b = e.target.closest('[data-act]');
       if (!b) return;
@@ -1181,41 +958,16 @@ class LiveScreen {
     };
   }
 
-  /** Nothing is pressed any more (the window lost the keyboard, a question stands over the match). No kick comes of it. */
-  letGo() {
-    this.keys.clear();
-    this.stick.mx = 0; this.stick.my = 0; this.stick.id = null;
-    const knob = this.$('#lv-knob');
-    if (knob) knob.style.transform = '';
-    this.chargeDrop();
-    this.spaceDown = false;
-    if (this.sig) { clearTimeout(this.sig.hold); clearTimeout(this.sig.t.space); clearTimeout(this.sig.t.shift); }
-    for (const kind of ['space', 'shift']) { const el = this.$(`#lv-kcap-${kind}`); if (el) { el.hidden = true; el.classList.remove('is-down'); } }
-    this.push();
-  }
-
-  /**
-   * The space key does everything but running. Without the ball: a tackle at once. With the ball the shot gauge
-   * starts to fill: let go within HOLD_MS it is a pass, later it is a shot whose power is how full the gauge was
-   * (full after CHARGE_MS, and then the shot goes by itself).
-   */
-  space(down) {
-    if (down) {
-      if (this.spaceDown) return;
-      this.spaceDown = true;
-      this.chargeStart(false);
-      return;
-    }
-    if (!this.spaceDown) return;
-    this.spaceDown = false;
-    this.chargeEnd();
-  }
-
   /**
    * The key tag above the pitch: 스페이스 with what it does now (패스, 길게 누르면 슛 / 슛 모으는 중 / 태클) and Shift
-   * with 드리블. Up while the key is down, and for KEY_SIG_MS after.
+   * with 드리블. Up while the key is down, and for KEY_SIG_MS after. Without a `kind` both tags go at once.
    */
   keySig(kind, down) {
+    if (!kind) {
+      if (this.sig) { clearTimeout(this.sig.hold); clearTimeout(this.sig.t.space); clearTimeout(this.sig.t.shift); }
+      for (const k of ['space', 'shift']) { const el = this.$(`#lv-kcap-${k}`); if (el) { el.hidden = true; el.classList.remove('is-down'); } }
+      return;
+    }
     const el = this.$(`#lv-kcap-${kind}`);
     if (!el) return;
     const lab = el.querySelector('b');
@@ -1223,12 +975,12 @@ class LiveScreen {
     clearTimeout(this.sig.t[kind]);
     if (down) {
       if (kind === 'space') {
-        const head = this.snaps.length ? this.snaps[this.snaps.length - 1].s : null;
+        const head = this.head();
         this.sig.mine = !!head && head.b[2] === head.ctl[this.me];
         this.sig.at = this.clock();
         lab.textContent = this.sig.mine ? '패스 · 길게 누르면 슛' : '태클';
         clearTimeout(this.sig.hold);
-        if (this.sig.mine) this.sig.hold = setTimeout(() => { if (this.spaceDown && el.isConnected) lab.textContent = '슛 모으는 중'; }, HOLD_MS);
+        if (this.sig.mine) this.sig.hold = setTimeout(() => { if (this.input.spaceDown && el.isConnected) lab.textContent = '슛 모으는 중'; }, HOLD_MS);
       }
       el.hidden = false;
       el.classList.add('is-down');
@@ -1245,83 +997,16 @@ class LiveScreen {
 
   clock() { return this.win.performance && typeof this.win.performance.now === 'function' ? this.win.performance.now() : Date.now(); }
 
-  /** shotOnly (the 슛 key or button): there is no pass in it, so the gauge starts where the shot starts. */
-  chargeStart(shotOnly) {
-    if (this.charge) return;
-    const head = this.snaps.length ? this.snaps[this.snaps.length - 1].s : null;
-    const mine = !!head && head.b[2] === head.ctl[this.me];
-    if (!mine) { this.press[shotOnly ? 'b' : 'a'] += 1; this.push(); return; }
-    const lead = shotOnly ? HOLD_MS : 0;
-    this.charge = { t0: this.clock() - lead, timer: setTimeout(() => this.chargeEnd(true), CHARGE_MS - lead) };
-    this.gauges();
-  }
-
-  chargeEnd(full = false) {
-    const ch = this.charge;
-    if (!ch) return;
-    clearTimeout(ch.timer);
-    this.charge = null;
-    const dt = full ? CHARGE_MS : this.clock() - ch.t0;
-    if (dt < HOLD_MS) this.press.a += 1;
-    else { this.power = Math.round(Math.max(0, Math.min(1, (dt - HOLD_MS) / (CHARGE_MS - HOLD_MS))) * 100); this.press.b += 1; }
-    this.push();
-    this.gauges();
-  }
-
-  /** Lets go of the gauge without a kick (the window lost the keyboard, the screen closes). */
-  chargeDrop() {
-    if (this.charge) { clearTimeout(this.charge.timer); this.charge = null; }
-    this.gauges();
-  }
-
-  /**
-   * The two gauges: the shot while the key is held, and the wait for the next dribble (full = ready). They sit
-   * right under my player who has the ball and go with him (the user's "게이지 소유 선수 에 뜨게", 2026-12-20: in a
-   * corner of the pitch before); without the ball there is nothing to show.
-   */
-  gauges(snap) {
-    const shot = this.$('#lv-g-shot'), drb = this.$('#lv-g-drb'), box = this.$('#lv-gauges');
-    if (!shot || !drb || !box) return;
-    {
-      const s0 = snap || (this.snaps.length ? this.snaps[this.snaps.length - 1].s : null);
-      const c = s0 ? s0.ctl[this.me] : -1;
-      const mine = !!s0 && s0.ph !== 'over' && s0.b[2] === c;
-      if (box.hidden === mine) box.hidden = !mine;
-      if (mine) {
-        box.style.left = `${((((s0.p[c * 2] / SNAP_K) - VIEW.x) / VIEW.w) * 100).toFixed(2)}%`;
-        box.style.top = `${((((s0.p[c * 2 + 1] / SNAP_K) + 3.1 - VIEW.y) / VIEW.h) * 100).toFixed(2)}%`;
-      }
-    }
-    const r = this.charge ? Math.max(0, Math.min(1, (this.clock() - this.charge.t0) / CHARGE_MS)) : 0;
-    shot.style.width = `${(r * 100).toFixed(1)}%`;
-    shot.parentNode.parentNode.classList.toggle('is-on', !!this.charge);
-    shot.parentNode.parentNode.classList.toggle('is-shot-now', !!this.charge && r >= HOLD_MS / CHARGE_MS);
-    const s = snap || (this.snaps.length ? this.snaps[this.snaps.length - 1].s : null);
-    const cd = s && Array.isArray(s.d) ? s.d[this.me] || 0 : 0;
-    const full = Math.round(DRIBBLE_CD * TICK_HZ);
-    drb.style.width = `${(Math.max(0, Math.min(1, 1 - cd / full)) * 100).toFixed(1)}%`;
-    drb.parentNode.parentNode.classList.toggle('is-ready', cd <= 0);
-  }
-
-  /** What I press right now, to the match. */
-  push() {
-    let mx = this.stick.mx, my = this.stick.my;
-    if (!mx && !my) {
-      for (const k of this.keys) { mx += KEY_DIR[k][0]; my += KEY_DIR[k][1]; }
-      const l = Math.hypot(mx, my);
-      if (l > 1) { mx /= l; my /= l; }
-    }
-    if (this.session) this.session.setInput({ mx, my, a: this.press.a, b: this.press.b, c: this.press.c, p: this.power, k: this.pkK, kn: this.pkN });
-  }
+  /** The newest picture, or null before the first. */
+  head() { return this.snaps.length ? this.snaps[this.snaps.length - 1].s : null; }
+  gauges() { this.view.gauges(this.head(), this.clock(), this.input ? this.input.charge : null); }
 
   /** 승부차기: my direction for the kick on the screen (1 위 · 2 가운데 · 3 아래), once. */
   pkChoose(k) {
     const pk = this.pkNow;
-    if (!this.pkOpen || !pk || !(k >= 1 && k <= 3) || this.pkN === pk.n) return;
-    this.pkK = k;
-    this.pkN = pk.n;
+    if (!this.pkOpen || !pk || !(k >= 1 && k <= 3) || this.input.pkN === pk.n) return;
     this.sfx('click');
-    this.push();
+    this.input.pick(k, pk.n);
     this.pkPaint(pk);
   }
 
@@ -1334,7 +1019,7 @@ class LiveScreen {
     const me = this.me;
     const kicking = pk.side === me;
     const open = pk.stage === 0 && pk.t <= PK_PICK_S * TICK_HZ;
-    const chosen = this.pkN === pk.n;
+    const chosen = this.input.pkN === pk.n;
     this.pkOpen = open && !chosen && !this.ended;
     const set = (id, v) => { const el = this.$(id); if (el && el.textContent !== v) el.textContent = v; };
     set('#lv-pk-sc', `나 ${pk.sc[me]} : ${pk.sc[1 - me]} 상대`);
@@ -1348,14 +1033,14 @@ class LiveScreen {
     } else if (!open) say = kicking ? '내가 찰 차례 · 곧 방향 선택' : '상대가 찰 차례 · 곧 막을 방향 선택';
     else {
       const sec = Math.max(1, Math.ceil(pk.t / TICK_HZ));
-      say = chosen ? `${DIR[this.pkK - 1]} 선택 · 상대를 기다리는 중` : `${kicking ? '찰 방향 선택' : '막을 방향 선택'} · ${sec}초 · 안 고르면 가운데`;
+      say = chosen ? `${DIR[this.input.pkK - 1]} 선택 · 상대를 기다리는 중` : `${kicking ? '찰 방향 선택' : '막을 방향 선택'} · ${sec}초 · 안 고르면 가운데`;
     }
     set('#lv-pk-say', say);
     box.dataset.turn = kicking ? 'kick' : 'keep';
     for (const b of box.querySelectorAll('.lv-pk-b')) {
       const k = Number(b.dataset.k);
       b.disabled = !this.pkOpen;
-      b.classList.toggle('is-on', chosen && pk.stage === 0 && this.pkK === k);
+      b.classList.toggle('is-on', chosen && pk.stage === 0 && this.input.pkK === k);
     }
     if (box.hidden) box.hidden = false;
   }
@@ -1378,17 +1063,7 @@ class LiveScreen {
     if (!this.practice) { this.beat(); this.beatT = setInterval(() => this.beat(), BEAT_MS); }
     this.teams = teams;
     this.names = names;
-    // the keepers wear black and gloves, as in the scenes of the other matches
-    for (const side of [0, 1]) {
-      teams[side].players.forEach((pl, k) => {
-        const i = side * N + k, g = this.inner[i];
-        if (!pl || pl.pos !== 'GK' || !g) return;
-        try {
-          g.innerHTML = playerSVG({ key: 'gk', team: side ? 'def' : 'att', role: '' }, KITS[side], trimOf(KITS[side]));
-          this.limb[i] = this.limbsOf(g, true);
-        } catch (err) { /* he keeps the outfield drawing */ }
-      });
-    }
+    this.view.start(teams);
     for (const side of [0, 1]) {
       const el = this.$(`#lv-n${side}`);
       if (el) el.textContent = side === this.me ? `${names[side]} (나)` : names[side];
@@ -1439,11 +1114,10 @@ class LiveScreen {
         this.sfx(g && g[0] === this.me ? 'goal' : 'miss');
         this.sfx('net');
         if (g && g[0] === this.me) this.sfx('cheer');
-        // which net: the one the ball is at (side 1 = the right one)
-        this.goalFx = { t0: this.clock(), side: s.b[0] / SNAP_K > FIELD.w / 2 ? 1 : 0, y: Math.max(FIELD.gy0 + 1, Math.min(FIELD.gy1 - 1, s.b[1] / SNAP_K)) };
+        this.view.goal(s, this.clock());
       }
       if (POP[k]) this.pop(POP[k], k);
-      if (SHAKE[k] && this.fxOn()) this.shake = { k: SHAKE[k], t0: this.clock() };
+      this.view.shakeBy(k, this.clock());
     }
     if (!this.raf) this.frame();   // a page that draws no frames (a test) still shows the newest picture
   }
@@ -1466,10 +1140,7 @@ class LiveScreen {
   freeze() {
     try { if (this.raf) this.win.cancelAnimationFrame(this.raf); } catch (err) { /* ignore */ }
     this.raf = 0;
-    this.shake = null;
-    if (this.goalFx) this.goalFx.t0 = -1e9;   // the net hangs still, the flash is out
-    for (const f of this.fx || []) f.el.remove();
-    this.fx = null;
+    this.view.rest();
     const last = this.snaps[this.snaps.length - 1];
     if (!last || !this.root.isConnected) return;
     this.snaps = [last];
@@ -1496,246 +1167,8 @@ class LiveScreen {
     this.paint(s);
   }
 
-  /**
-   * A 플레이스타일 at work: its logo pops up beside that player (mine or the other side's) and goes with him for
-   * FX_MS. The picture carries the last few; each is shown once (by its counter).
-   */
-  styleFx(s, tNow) {
-    const stage = this.world || this.$('#lv-stage');
-    if (!stage) return;
-    if (!this.fx) { this.fx = []; this.fxSeen = 0; }
-    for (const v of Array.isArray(s.x) ? s.x : []) {
-      if (v[0] <= this.fxSeen) continue;
-      this.fxSeen = v[0];
-      const logos = v[2].map((k) => styleLogoSVG(STYLE_IDS[k])).join('');
-      if (!logos) continue;
-      const el = this.win.document.createElement('span');
-      el.className = 'lv-fx';
-      el.innerHTML = logos;
-      stage.appendChild(el);
-      this.fx.push({ i: v[1], t0: tNow, el });
-      while (this.fx.length > 6) this.fx.shift().el.remove();
-    }
-    for (let k = this.fx.length - 1; k >= 0; k--) {
-      const f = this.fx[k];
-      if (tNow - f.t0 > FX_MS) { f.el.remove(); this.fx.splice(k, 1); continue; }
-      const x = s.p[f.i * 2] / SNAP_K, y = s.p[f.i * 2 + 1] / SNAP_K;
-      f.el.style.left = `${(((x + 2.7 - VIEW.x) / VIEW.w) * 100).toFixed(2)}%`;
-      f.el.style.top = `${(((y - 1.4 - VIEW.y) / VIEW.h) * 100).toFixed(2)}%`;
-    }
-  }
-
-  /** Puts the world layer so that the stage shows `cam` ({ x, y, w, h } in metres). */
-  camMove(cam) {
-    this.cam = cam;
-    if (!this.world) return;
-    const k = CAM.w / cam.w;
-    const tx = (-k * (cam.x - VIEW.x) / VIEW.w) * 100, ty = (-k * (cam.y - VIEW.y) / VIEW.h) * 100;
-    const key = `${tx.toFixed(3)}|${ty.toFixed(3)}|${k.toFixed(4)}`;
-    if (this.world._cam === key) return;
-    this.world._cam = key;
-    this.world.style.transform = `translate(${tx.toFixed(3)}%, ${ty.toFixed(3)}%) scale(${k.toFixed(4)})`;
-  }
-
-  /**
-   * The camera of this picture: it goes after the ball (a little ahead of it), and near a goal it closes in, as the
-   * scenes of the other matches do at a shot. It eases; at the kick-off and after a jump of the ball it is there
-   * at once. With motion reduced it keeps its distance.
-   */
-  camFollow(s, bx, by, tNow) {
-    const last = this.hist.length > 1 ? this.hist[0] : null;
-    const dtAll = last ? Math.max(1, tNow - last.t) : 0;
-    // where the ball goes: half a second ahead, a few metres at the most
-    let lx = 0, ly = 0;
-    if (last && s.ph === 'play') {
-      lx = Math.max(-9, Math.min(9, ((bx - last.x) / dtAll) * 500));
-      ly = Math.max(-6, Math.min(6, ((by - last.y) / dtAll) * 500));
-    }
-    const gx = bx < FIELD.w / 2 ? 0 : FIELD.w;
-    const near = Math.hypot(gx - bx, FIELD.h / 2 - by) < CAM_NEAR && (s.ph === 'play' || s.ph === 'goal');
-    const zWant = near && !this.app.reducedMotion ? CAM_ZOOM : 1;
-    const c = this.camC;
-    const dt = c ? Math.min(100, Math.max(0, tNow - c.t)) : 0;
-    if (!c || s.ph === 'ready' || Math.hypot(bx - c.bx, by - c.by) > 30) {
-      this.camC = { x: bx, y: by, z: s.ph === 'ready' ? 1 : zWant, lx: 0, ly: 0, bx, by, t: tNow };
-    } else {
-      const kp = 1 - Math.exp(-dt / 160), kl = 1 - Math.exp(-dt / 420), kz = 1 - Math.exp(-dt / 380);
-      c.lx += (lx - c.lx) * kl; c.ly += (ly - c.ly) * kl;
-      c.x += (bx + c.lx - c.x) * kp; c.y += (by + c.ly - c.y) * kp;
-      c.z += (zWant - c.z) * kz;
-      c.bx = bx; c.by = by; c.t = tNow;
-    }
-    const cam = camFor(this.camC.x, this.camC.y, this.camC.z);
-    if (this.shake) {
-      const ms = tNow - this.shake.t0;
-      if (ms >= SHAKE_MS || !this.fxOn()) this.shake = null;
-      else { const o = shakeAt(this.shake.k, Math.max(0, ms)); cam.x += o.x; cam.y += o.y; }
-    }
-    this.camMove(cam);
-  }
-
-  /**
-   * My team-mates outside the picture: an arrow at the edge that points to each, with his name (the user's "화면 내에
-   * 없는 우리팀 선수는 화살표로 표시 이름이랑 같이", 2026-12-21).
-   */
-  paintOffs(s) {
-    const els = this.offEls;
-    if (!els || !els.length || !this.cam) return;
-    const show = s.ph === 'play' && !!this.teams;
-    for (let k = 0; k < N; k++) {
-      const el = els[k];
-      if (!el) continue;
-      const i = this.me * N + k;
-      const m = show ? offMark(this.cam, s.p[i * 2] / SNAP_K, s.p[i * 2 + 1] / SNAP_K) : null;
-      if (!m) { if (!el.hidden) el.hidden = true; continue; }
-      if (el._k !== k || !el._named) {
-        const pl = this.teams[this.me].players[k];
-        el.lastChild.textContent = pl ? pl.name : '';
-        el._k = k; el._named = true;
-      }
-      el.style.left = `${(m.u * 100).toFixed(1)}%`;
-      el.style.top = `${(m.v * 100).toFixed(1)}%`;
-      el.firstChild.style.transform = `rotate(${m.deg.toFixed(0)}deg)`;
-      if (el.hidden) el.hidden = false;
-    }
-  }
-
-  limbsOf(g, gk = false) {
-    const q = (sel) => (g ? g.querySelector(sel) : null);
-    return { f1: q('.hl-p-f1'), f2: q('.hl-p-f2'), h1: q('.hl-p-h1'), h2: q('.hl-p-h2'), gk, ph: 0, k: '', px: 0, py: 0 };
-  }
-
   paint(s) {
-    const tNow = this.clock();
-    const prev = this.prev;
-    for (let i = 0; i < N * 2; i++) {
-      const x = s.p[i * 2] / SNAP_K, y = s.p[i * 2 + 1] / SNAP_K;
-      // where he looks comes from the match itself (the sprite is drawn facing up); the screen only eases into it
-      const want = faceDeg(s.h[i]);
-      if (prev) {
-        const d = ((((want - this.ang[i]) % 360) + 540) % 360) - 180;
-        this.ang[i] += d * 0.4;
-      } else {
-        this.ang[i] = want;
-      }
-      const g = this.nodes[i];
-      if (g) {
-        g.setAttribute('transform', `translate(${x.toFixed(2)} ${y.toFixed(2)})`);
-        if (this.inner[i]) this.inner[i].setAttribute('transform', `rotate(${this.ang[i].toFixed(1)}) scale(${SPRITE})`);
-        const stun = (s.s >> i) & 1;
-        if (g._stun !== stun) { g._stun = stun; g.classList.toggle('is-stun', !!stun); }
-      }
-      // boots and hands swing with the ground he covers (about a stride every 2.4 m), and rest when he stands
-      const lb = this.limb[i];
-      if (lb && lb.f1) {
-        const mv = prev ? Math.hypot(x - lb.px, y - lb.py) : 0;
-        lb.px = x; lb.py = y;
-        let sw = 0;
-        if (mv > 0.012 && mv < 3) { lb.ph += mv * 2.6; sw = Math.sin(lb.ph) * Math.min(1.75, 0.5 + mv * 10); }
-        const k = sw.toFixed(1);
-        if (lb.k !== k) {
-          lb.k = k;
-          lb.f1.setAttribute('cy', (-sw).toFixed(2));
-          lb.f2.setAttribute('cy', sw.toFixed(2));
-          if (!lb.gk && lb.h1 && lb.h2) { lb.h1.setAttribute('cy', (sw * 0.55).toFixed(2)); lb.h2.setAttribute('cy', (-sw * 0.55).toFixed(2)); }
-        }
-      }
-    }
-    const bx = s.b[0] / SNAP_K, by = s.b[1] / SNAP_K;
-    const o = s.b[2], ld = this.lead;
-    const feet = o >= 0 && s.ph === 'play' && !(this.limb[o] && this.limb[o].gk);
-    if (feet) { const dx = bx - s.p[o * 2] / SNAP_K, dy = by - s.p[o * 2 + 1] / SNAP_K, l = Math.hypot(dx, dy); if (l > 0.3) { ld.x = dx / l; ld.y = dy / l; } }
-    ld.m += ((feet ? BALL_AHEAD : 0) - ld.m) * (1 - Math.exp(-Math.min(200, tNow - ld.t) / 40));
-    ld.t = tNow;
-    const ballX = bx + ld.x * ld.m, ballY = by + ld.y * ld.m;
-    // in the air (a 긴 패스, a throw, a 칩 슛) the ball is bigger and leaves its shadow
-    const air = (s.a || 0) / 100;
-    this.ballEl.setAttribute('transform', air > 0.01 ? `translate(${ballX.toFixed(2)} ${(ballY - air * 1.6).toFixed(2)}) scale(${(1 + air * 0.55).toFixed(3)})` : `translate(${ballX.toFixed(2)} ${ballY.toFixed(2)})`);
-    // the ball rolls, and a hard one leaves a streak
-    const last = this.hist.length ? this.hist[this.hist.length - 1] : null;
-    const moved = last ? Math.hypot(bx - last.x, by - last.y) : 0;
-    if (moved > 0.005 && this.ballIn) { this.spin = (this.spin + moved * 28) % 360; this.ballIn.setAttribute('transform', `rotate(${this.spin.toFixed(0)})`); }
-    const speed = last && tNow > last.t ? (moved / (tNow - last.t)) * 1000 : 0;
-    this.hist.push({ x: bx, y: by, t: tNow });
-    while (this.hist.length > 2 && tNow - this.hist[0].t > 90) this.hist.shift();
-    if (this.trail) {
-      const from = this.hist[0];
-      const on = s.b[2] < 0 && s.ph === 'play' && speed > 15 && moved < 6 && Math.hypot(bx - from.x, by - from.y) < 8;
-      if (on) {
-        this.trail.setAttribute('x1', from.x.toFixed(2)); this.trail.setAttribute('y1', from.y.toFixed(2));
-        this.trail.setAttribute('x2', bx.toFixed(2)); this.trail.setAttribute('y2', by.toFixed(2));
-      }
-      const op = on ? (speed > 26 ? '.55' : '.28') : '0';
-      if (this.trail._op !== op) { this.trail._op = op; this.trail.setAttribute('opacity', op); }
-    }
-    // a goal: the net bulges where the ball went in and swings back, and the pitch flashes once
-    const fx = this.goalFx;
-    if (fx) {
-      const tau = tNow - fx.t0, net = this.nets[fx.side];
-      const done = tau > 1500;
-      const env = done ? 0 : Math.exp(-tau / 380) * (0.62 + 0.38 * Math.cos(tau / 75));
-      if (net) net.setAttribute('d', netPath(fx.side ? FIELD.w : 0, fx.side ? 1 : -1, env, fx.y));
-      if (this.flash) this.flash.setAttribute('opacity', done || !this.fxOn() ? '0' : (0.3 * Math.exp(-tau / 150)).toFixed(3));
-      if (done) this.goalFx = null;
-    }
-    this.ballSh.setAttribute('cx', (ballX + 0.3 + air * 1.1).toFixed(2));
-    this.ballSh.setAttribute('cy', (ballY + 0.45 + air * 0.8).toFixed(2));
-    this.camFollow(s, bx, by, tNow);
-    this.paintOffs(s);
-    const c = s.ctl[this.me];
-    const cx = s.p[c * 2] / SNAP_K, cy = s.p[c * 2 + 1] / SNAP_K;
-    this.ring.setAttribute('cx', cx.toFixed(2));
-    this.ring.setAttribute('cy', cy.toFixed(2));
-    this.ring.setAttribute('opacity', s.ph === 'over' ? '0' : '.95');
-    // the yellow circles round my player: how far his tackle reaches while the other side has the ball, and from
-    // how far he gets a ball that nobody has (live-sim TACKLE_R, CATCH_R)
-    if (this.reachT && this.reachC) {
-      const own = s.b[2];
-      const play = s.ph === 'play';
-      const theirs = own >= 0 && Math.floor(own / N) !== this.me;
-      for (const [el, on] of [[this.reachT, play && theirs], [this.reachC, play && own < 0]]) {
-        el.setAttribute('cx', cx.toFixed(2));
-        el.setAttribute('cy', cy.toFixed(2));
-        el.setAttribute('opacity', on ? '1' : '0');
-      }
-    }
-    const tag = this.$('#lv-tag');
-    if (tag && this.teams) {
-      const pl = this.teams[this.me].players[c - this.me * N];
-      // his name and his 플레이스타일
-      // his name and the logos of his 플레이스타일 (logos, not names: the user's "이름 말고 로고")
-      const name = pl ? pl.name : '';
-      const key = pl ? `${c}|${name}` : '';
-      if (tag._key !== key) {
-        tag._key = key;
-        tag.innerHTML = `<b>${esc(name)}</b>${pl && Array.isArray(pl.ps) ? pl.ps.map((id) => styleLogoSVG(id)).join('') : ''}`;
-      }
-      tag.hidden = !name || s.ph === 'over';
-      tag.style.left = `${(((cx - VIEW.x) / VIEW.w) * 100).toFixed(2)}%`;
-      tag.style.top = `${(((cy - TAG_UP - VIEW.y) / VIEW.h) * 100).toFixed(2)}%`;
-    }
-    // the opponent who has the ball: his name over him too (the user's "상대가 볼 잡으면 볼 잡은 상대 선수 이름 뜨게", 2026-12-20)
-    const otag = this.$('#lv-tag-opp');
-    if (otag && this.teams) {
-      const o = Array.isArray(s.b) ? s.b[2] : -1;
-      const opp = 1 - this.me;
-      const theirs = Number.isInteger(o) && o >= opp * N && o < (opp + 1) * N;
-      const pl = theirs ? this.teams[opp].players[o - opp * N] : null;
-      const name = pl ? pl.name : '';
-      const key = pl ? `${o}|${name}` : '';
-      if (otag._key !== key) {
-        otag._key = key;
-        otag.innerHTML = pl ? `<b>${esc(name)}</b>${Array.isArray(pl.ps) ? pl.ps.map((id) => styleLogoSVG(id)).join('') : ''}` : '';
-      }
-      otag.hidden = !name || s.ph === 'over';
-      if (pl) {
-        otag.style.left = `${(((s.p[o * 2] / SNAP_K - VIEW.x) / VIEW.w) * 100).toFixed(2)}%`;
-        otag.style.top = `${(((s.p[o * 2 + 1] / SNAP_K - TAG_UP - VIEW.y) / VIEW.h) * 100).toFixed(2)}%`;
-      }
-    }
-    this.styleFx(s, tNow);
-    this.gauges(s);
-    this.prev = s;
+    this.view.paint(s, this.clock(), this.input.charge);
     const head = this.snaps[this.snaps.length - 1].s;
     if (this.shown && this.shown.n === head.n) return;
     // the words follow the newest picture, not the one being slid to
@@ -1782,7 +1215,7 @@ class LiveScreen {
     }
     if (this.leaveDlg) return false;
     if (!this.practice && (this.started || this.cup)) {
-      this.letGo();   // what is held now is let go over the question
+      this.input.letGo();   // what is held now is let go over the question
       const fee = this.cup ? this.stake()[1] : 0;
       const text = this.cup ? `온라인 토너먼트 · 지금 나가면 탈락${fee ? ' · 참가비는 돌아오지 않음' : ''}` : this.bet > 0 ? `코인 내기 ${fmt(this.bet)} · 지금 나가면 패배 · 건 코인을 잃음` : this.fromFriends ? '친선 경기 · 기록 없음. 친구의 경기도 함께 종료' : '온라인 대전 · 기록 없음. 상대의 경기도 함께 종료';
       const dlg = this.app.dialog({
@@ -1805,7 +1238,7 @@ class LiveScreen {
     this.ended = true;
     // the match is over: the question before leaving, the keys, the picture and the microphone go off with it
     if (this.leaveDlg) { const dlg = this.leaveDlg; this.leaveDlg = null; try { dlg.close(false); } catch (err) { /* closed */ } }
-    this.letGo();
+    this.input.letGo();
     this.beatOff();
     this.voiceDown();
     this.hold = false;   // nothing waits for a 확인 any more
@@ -1922,7 +1355,6 @@ class LiveScreen {
   }
 
   destroy() {
-    const doc = this.root.ownerDocument;
     // the screen is left in the middle of the match by another way than its own buttons: that is leaving it too. onEnd
     // settles it, tells the tournament's room and says what it cost (its own way on ends with the timers below)
     if (!this.ended) { try { this.session.leave(); } catch (err) { console.error('[live] leave', err); } }
@@ -1931,11 +1363,8 @@ class LiveScreen {
     this.raf = 0;
     for (const t of this.timers) clearTimeout(t);
     this.timers = [];
-    this.chargeDrop();
+    this.input.destroy();
     if (this.popT) { clearTimeout(this.popT); this.popT = 0; }
-    doc.removeEventListener('keydown', this.onKey);
-    doc.removeEventListener('keyup', this.onKey);
-    this.win.removeEventListener('blur', this.onBlur);
     this.win.removeEventListener('pagehide', this.onHide);
     this.root.onclick = null;
     this.voiceDown();

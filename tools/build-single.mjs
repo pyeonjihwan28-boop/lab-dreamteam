@@ -6,14 +6,16 @@
 //
 // How: every local stylesheet is inlined into one <style>; every ES module becomes a factory
 // function in one classic <script> (imports -> lazy requires, exports -> a returned object,
-// import('./x.js') -> a promise of the same module); hero.webp becomes a data: URI. The Google
+// export { a } from './x.js' -> the same thing passed on, import('./x.js') -> a promise of the same
+// module); hero.webp becomes a data: URI. A module may lie in a folder of game/ (view/figure.js) and is
+// known by its path from game/. Every import and export stands on ONE line. The Google
 // Fonts stylesheet stays a link (works online; offline the system fonts are used). Outside
 // claude.ai there is no cloud: the game saves to this browser's localStorage only, and the project
 // pasted into game/firebase-config.js is left out unless --with-firebase asks for it.
 // game/ stays the source of truth: rebuild after every change.
 
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
-import { join, dirname } from 'node:path';
+import { join, dirname, posix, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -21,7 +23,7 @@ const GAME = join(ROOT, 'game');
 const OUT = join(ROOT, 'dist', 'lab-dreamteam.html');
 const WITH_FIREBASE = process.argv.includes('--with-firebase');
 
-const read = (name) => readFileSync(join(GAME, name), 'utf8').replace(/^﻿/, '');
+const read = (name, dir = GAME) => readFileSync(join(dir, name), 'utf8').replace(/^﻿/, '');
 const fail = (msg) => { throw new Error(`build-single: ${msg}`); };
 
 // --- assets -------------------------------------------------------------------------------
@@ -38,38 +40,53 @@ function inlineAssets(text) {
 }
 
 // --- modules ------------------------------------------------------------------------------
-const SPEC = String.raw`'(\.\/[\w.-]+\.js)'`;
+const SPEC = String.raw`'(\.{1,2}\/(?:[\w.-]+\/)*[\w.-]+\.js)'`;
 // A trailing "// comment" after the import is allowed (the comment is dropped).
 const RE_IMPORT_NAMED = new RegExp(String.raw`^import\s*\{([^}]*)\}\s*from\s*${SPEC}\s*;?\s*(?:\/\/.*)?$`);
 const RE_IMPORT_NS = new RegExp(String.raw`^import\s*\*\s*as\s+([A-Za-z_$][\w$]*)\s+from\s*${SPEC}\s*;?\s*(?:\/\/.*)?$`);
 const RE_DYNAMIC = new RegExp(String.raw`\bimport\(\s*${SPEC}\s*\)`, 'g');
 const RE_EXPORT = /^export\s+(async\s+function\*?|function\*?|const|let|class)\s+([A-Za-z_$][\w$]*)/;
+const RE_REEXPORT = new RegExp(String.raw`^export\s*\{([^}]*)\}\s*from\s*${SPEC}\s*;?\s*(?:\/\/.*)?$`);
 
-/** One module's source -> { id, deps, code } where code is a factory body. */
-function transform(id, src) {
+/** What `spec` means inside the module `from`: its path from game/, './view/figure.js'. */
+export function idOf(from, spec) {
+  const p = posix.normalize(posix.join(posix.dirname(from), spec));
+  if (p.startsWith('..')) fail(`${spec} in ${from} lies outside game/`);
+  return `./${p}`;
+}
+
+/** One module's source -> { id, deps, names, code }: code is a factory body, names what it returns. */
+export function transform(id, src) {
   const deps = new Set();
+  const dep = (spec) => { const d = idOf(id, spec); deps.add(d); return JSON.stringify(d); };
   const names = [];
   const lines = src.split(/\r?\n/).map((line, i) => {
     const where = `${id}:${i + 1}`;
     if (/^import[\s{*]/.test(line)) {
       let m = RE_IMPORT_NAMED.exec(line);
       if (m) {
-        deps.add(m[2]);
         const parts = m[1].split(',').map((s) => s.trim()).filter(Boolean).map((s) => {
           const a = /^([A-Za-z_$][\w$]*)(?:\s+as\s+([A-Za-z_$][\w$]*))?$/.exec(s);
           if (!a) fail(`unsupported import binding "${s}" at ${where}`);
           return a[2] ? `${a[1]}: ${a[2]}` : a[1];
         });
-        return `const { ${parts.join(', ')} } = __req(${JSON.stringify(m[2])});`;
+        return `const { ${parts.join(', ')} } = __req(${dep(m[2])});`;
       }
       m = RE_IMPORT_NS.exec(line);
-      if (m) {
-        deps.add(m[2]);
-        return `const ${m[1]} = __req(${JSON.stringify(m[2])});`;
-      }
+      if (m) return `const ${m[1]} = __req(${dep(m[2])});`;
       fail(`unsupported import at ${where}: ${line.trim()}`);
     }
     if (/^export\b/.test(line)) {
+      const passed = RE_REEXPORT.exec(line);
+      if (passed) {
+        const d = dep(passed[2]);
+        for (const s of passed[1].split(',').map((x) => x.trim()).filter(Boolean)) {
+          const a = /^([A-Za-z_$][\w$]*)(?:\s+as\s+([A-Za-z_$][\w$]*))?$/.exec(s);
+          if (!a) fail(`unsupported export binding "${s}" at ${where}`);
+          names.push(`${a[2] || a[1]}: __req(${d}).${a[1]}`);
+        }
+        return `__req(${d});`;
+      }
       const m = RE_EXPORT.exec(line);
       if (!m) fail(`unsupported export at ${where}: ${line.trim()}`);
       if (m[1] === 'let') fail(`"export let" would lose its live binding at ${where}`);
@@ -79,7 +96,7 @@ function transform(id, src) {
     if (/\bimport\.meta\b/.test(line)) fail(`import.meta is not supported (${where})`);
     return line;
   });
-  let code = lines.join('\n').replace(RE_DYNAMIC, (_, dep) => { deps.add(dep); return `__import(${JSON.stringify(dep)})`; });
+  let code = lines.join('\n').replace(RE_DYNAMIC, (_, spec) => `__import(${dep(spec)})`);
   code = inlineAssets(code);
   return { id, deps: [...deps], names, code };
 }
@@ -96,13 +113,13 @@ function withoutFirebase(src) {
 
 let firebase = false; // whether this build holds the owner's project
 
-function collect(entry) {
+function collect(entry, dir) {
   const mods = new Map();
   const visit = (id) => {
     if (mods.has(id)) return;
     const file = id.replace(/^\.\//, '');
-    if (!existsSync(join(GAME, file))) fail(`missing module ${id}`);
-    let src = read(file);
+    if (!existsSync(join(dir, file))) fail(`missing module ${id}`);
+    let src = read(file, dir);
     if (file === 'firebase-config.js') {
       if (!WITH_FIREBASE) src = withoutFirebase(src);
       firebase = holdsProject(src);
@@ -129,10 +146,11 @@ function __req(id) {
 // Like import(): the module runs later (after the current script), and a failure rejects.
 function __import(id) { return Promise.resolve().then(function () { return __req(id); }); }`;
 
-function bundle(entry) {
-  const mods = collect(entry);
+/** The script that runs `entry` (a module of `dir`) and all it needs. `last` = what the script does with it. */
+export function bundle(entry, dir = GAME, last = '') {
+  const mods = collect(entry, dir);
   const parts = mods.map((m) => `// ---- ${m.id} ----\n__def(${JSON.stringify(m.id)}, function () {\n'use strict';\n${m.code}\nreturn { ${m.names.join(', ')} };\n});`);
-  const js = `(function () {\n'use strict';\n${RUNTIME}\n\n${parts.join('\n\n')}\n\n__req(${JSON.stringify(entry)});\n})();\n`;
+  const js = `(function () {\n'use strict';\n${RUNTIME}\n\n${parts.join('\n\n')}\n\n${last}__req(${JSON.stringify(entry)});\n})();\n`;
   // Keep the HTML parser out of the script: "</script" and "<!--" may appear inside strings.
   return { js: js.replace(/<\/script/gi, '<\\/script').replace(/<!--/g, '<\\!--'), mods };
 }
@@ -174,9 +192,11 @@ function build() {
   return { out: OUT, bytes: Buffer.byteLength(html), modules: mods.map((x) => x.id), sheets, js };
 }
 
-const res = build();
-if (process.argv.includes('--js')) writeFileSync(process.argv[process.argv.indexOf('--js') + 1], res.js);
-console.log(`wrote ${res.out} (${(res.bytes / 1024).toFixed(0)} KB) · modules: ${res.modules.join(' ')} · styles: ${res.sheets.join(' ')}`);
-console.log(firebase
-  ? 'firebase: IN - this file connects to the live project and its players'
-  : `firebase: not in this file, it talks to no server (${WITH_FIREBASE ? 'game/firebase-config.js holds no project' : '--with-firebase puts the project in'})`);
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const res = build();
+  if (process.argv.includes('--js')) writeFileSync(process.argv[process.argv.indexOf('--js') + 1], res.js);
+  console.log(`wrote ${res.out} (${(res.bytes / 1024).toFixed(0)} KB) · modules: ${res.modules.join(' ')} · styles: ${res.sheets.join(' ')}`);
+  console.log(firebase
+    ? 'firebase: IN - this file connects to the live project and its players'
+    : `firebase: not in this file, it talks to no server (${WITH_FIREBASE ? 'game/firebase-config.js holds no project' : '--with-firebase puts the project in'})`);
+}

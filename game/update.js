@@ -18,7 +18,8 @@
 import { VERSION } from './version.js';
 
 export const UPDATE_KEY = 'lab-dreamteam.update';
-const NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/;
+// a file of the game, or one in a folder of it ("view/figure.js"); never a way out of it
+const NAME_RE = /^(?:[A-Za-z0-9][A-Za-z0-9_-]{0,39}\/)?[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/;
 const VERSION_RE = /^[a-f0-9]{6,64}$/;
 
 /** Whether this page should look for a newer version: http(s), and not served by the claude.ai platform. */
@@ -39,7 +40,7 @@ export async function latestVersion(fetchFn, now = Date.now()) {
     if (!r || !r.ok) return null;
     const j = await r.json();
     if (!j || typeof j.v !== 'string' || !VERSION_RE.test(j.v)) return null;
-    const files = Array.isArray(j.files) ? j.files.filter((f) => typeof f === 'string' && NAME_RE.test(f)).slice(0, 100) : [];
+    const files = Array.isArray(j.files) ? j.files.filter((f) => typeof f === 'string' && NAME_RE.test(f)).slice(0, 200) : [];
     return { v: j.v, files };
   } catch {
     return null;
