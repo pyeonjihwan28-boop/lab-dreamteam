@@ -30,7 +30,7 @@ import { FIELD, HARD, MATCH_SECONDS, MATCH_TICKS, MID_X, MID_Y, N, PS, T, TICK_H
 import { moveBall, moveBallFree } from './live-ball.js';
 import { SHOT_POWER, WINDUP, kickBack, strikes } from './live-kick.js';
 import { keeperHands } from './live-keeper.js';
-import { control, movePlayers, noted, presses, receive } from './live-move.js';
+import { control, movePlayers, newHand, noted, presses, receive } from './live-move.js';
 import { botInput } from './live-ai.js';
 import { startPens, stepPens } from './live-pens.js';
 import { assistOf, newTally, tally } from './live-stats.js';
@@ -40,7 +40,7 @@ export { ACTS, ACT_KINDS, EVENTS, PASSES, PHASES, SHOTS } from './live-words.js'
 export { EV_KEEP, FIELD, FIELD_K, HARD, MATCH_SECONDS, MATCH_TICKS, N, OVR_FX, PS, TICK_HZ, dangerOf } from './live-base.js';
 export { ARC_H, CATCH_R, POST_BOUNCE, POST_R, postAt } from './live-ball.js';
 export { AIM_RANGE, PIERCE_R, PIERCE_S, RECEIVE_S, SHOT_POWER, WINDUP } from './live-kick.js';
-export { DRIBBLE_CD, DRIBBLE_K, DRIBBLE_S, FIRST_TIME_S, TACKLE_R } from './live-move.js';
+export { DRIBBLE_CD, DRIBBLE_K, DRIBBLE_S, FIRST_TIME_S, SPRINT_K, SPRINT_S, TACKLE_R } from './live-move.js';
 export { ROLE_KEEP, keepRole } from './live-ai.js';
 export { PK_KICKS, PK_LEAD_S, PK_MAX, PK_PICK_S, PK_SHOW_S, pensWinner } from './live-pens.js';
 export { COUNTS, bestPlayer, packStats, readStats, statsOf } from './live-stats.js';
@@ -107,7 +107,7 @@ export function createMatch({ home, away, seed = 1, ai = [false, false], kick = 
     for (let i = 0; i < N; i++) {
       const b = baseOf(slots[i]);
       const tp = teams[side].players[i];
-      players.push({ side, slot: i, pos: slots[i].pos, ovr: tp.ovr, bfx: b.fx, bfy: b.fy, x: 0, y: 0, vx: 0, vy: 0, dx: sgnOf(side), dy: 0, stun: 0, cd: 0, drb: 0, drbCd: 0, qs: 0, run: 0, sta: 1, act: null, ps: Array.isArray(tp.ps) ? tp.ps.slice() : [] });
+      players.push({ side, slot: i, pos: slots[i].pos, ovr: tp.ovr, bfx: b.fx, bfy: b.fy, x: 0, y: 0, vx: 0, vy: 0, dx: sgnOf(side), dy: 0, stun: 0, cd: 0, drb: 0, drbCd: 0, qs: 0, run: 0, sta: 1, act: null, gear: 0, spent: 0, plant: 0, rest: 0, lunge: 0, clash: 0, ps: Array.isArray(tp.ps) ? tp.ps.slice() : [] });
     }
   }
   const st = {
@@ -122,6 +122,8 @@ export function createMatch({ home, away, seed = 1, ai = [false, false], kick = 
     dec: decide === true, et: 0, pk: null, win: -1,
     // hp: who held each helper role last tick (ROLE_KEEP); buf: a press kept for a pass on its way (FIRST_TIME_S)
     hp: [[-1, -1, -1], [-1, -1, -1]], buf: [null, null],
+    // hand: what the choice of the man each side steers goes by (live-move.js newHand)
+    hand: [newHand(), newHand()],
   };
   st.len0 = st.len;
   st.etLen = T(clamp(Number(extra) || ET_SECONDS, 1, 600));   // tests play a shorter 연장전
@@ -134,6 +136,8 @@ const isPlan = (v) => Number.isInteger(v) && v >= 0 && v < PLAN_CODES;
 
 /** Ticks between the kick-off whistle and the kick-off pass. */
 const KO_BACK_T = T(0.2);
+/** ... and so much of his breath a man gets back while the ball is brought to the middle. */
+const KO_BREATH = 0.4;
 
 function kickoff(st, side) {
   const b = st.ball;
@@ -144,6 +148,8 @@ function kickoff(st, side) {
     p.y = worldY(p.side, p.bfy);
     p.vx = 0; p.vy = 0; p.stun = 0; p.cd = 0; p.act = null;
     p.dx = sgnOf(p.side); p.dy = 0;
+    p.run = 0; p.gear = 0; p.spent = 0; p.plant = 0; p.rest = 0; p.lunge = 0; p.clash = 0;
+    p.sta = Math.min(1, p.sta + KO_BREATH);
   }
   // the kicker: the first forward of the side (slot 0 is a forward in every formation)
   const k = side * N;
@@ -158,6 +164,7 @@ function kickoff(st, side) {
   st.ctl[1 - side] = nearestOutfield(st, 1 - side, MID_X, MID_Y, -1);
   st.swT = [0, 0];
   st.next = [-1, -1];
+  st.hand = [newHand(), newHand()];
   st.hot = 0;
 }
 
@@ -217,6 +224,7 @@ function timeUp(st) {
  * What a side presses, checked (it may come from the other browser). Everything but the stick may be missing:
  *   mx, my  the stick, -1..1
  *   a, b, c, g, l, w, x   how often 패스, 슛, 드리블, 스루 패스, 로브, 선수 바꾸기 and 건너뛰기 were pressed so far
+ *   r       how often the key one runs with was pressed: with an opponent there it is the 드리블 (live-move.js beside)
  *   p       the power of the last shot, 0..100 (SHOT_POWER)      h   1 while a kick key is held at the ball
  *   s       1 while 전력 질주 is held                              t   my plan, a code of live-tactics.js (-1: as it is)
  *   k, kn   승부차기: the way 1..3 chosen, and the number of the kick it is for
@@ -226,7 +234,7 @@ export function readInput(raw) {
   const num = (v, lo, hi, none = 0) => { const x = v === undefined || v === null ? none : Number(v); return Number.isFinite(x) ? clamp(x, lo, hi) : none; };
   const int = (v, lo, hi, none) => Math.floor(num(v, lo, hi, none));
   return {
-    mx: num(r.mx, -1, 1), my: num(r.my, -1, 1), a: int(r.a, 0, 1e9), b: int(r.b, 0, 1e9), c: int(r.c, 0, 1e9), g: int(r.g, 0, 1e9), l: int(r.l, 0, 1e9), w: int(r.w, 0, 1e9), x: int(r.x, 0, 1e9),
+    mx: num(r.mx, -1, 1), my: num(r.my, -1, 1), a: int(r.a, 0, 1e9), b: int(r.b, 0, 1e9), c: int(r.c, 0, 1e9), g: int(r.g, 0, 1e9), l: int(r.l, 0, 1e9), w: int(r.w, 0, 1e9), x: int(r.x, 0, 1e9), r: int(r.r, 0, 1e9),
     p: int(r.p, 0, 100, SHOT_POWER), h: int(r.h, 0, 1), s: int(r.s, 0, 1), t: int(r.t, -1, PLAN_CODES - 1, -1), k: int(r.k, 0, 3), kn: int(r.kn, -1, 99, -1),
   };
 }

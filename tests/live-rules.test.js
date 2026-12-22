@@ -194,11 +194,11 @@ test('danger rises towards a goal and is said once for each attack; the last sec
 
 test('what is pressed is read strictly; everything but the stick may be missing', () => {
   const none = readInput(null);
-  assert.deepEqual(none, { mx: 0, my: 0, a: 0, b: 0, c: 0, g: 0, l: 0, w: 0, x: 0, p: 70, h: 0, s: 0, t: -1, k: 0, kn: -1 });
+  assert.deepEqual(none, { mx: 0, my: 0, a: 0, b: 0, c: 0, g: 0, l: 0, w: 0, x: 0, r: 0, p: 70, h: 0, s: 0, t: -1, k: 0, kn: -1 });
   for (const x of [undefined, 5, 'x', [], {}, { mx: NaN, my: 'x', a: {}, p: null, t: undefined }]) assert.deepEqual(readInput(x), none);
-  const r = readInput({ mx: 9, my: -9, a: 3.7, b: -4, c: 1e99, g: 2, l: 1, w: 5, x: -1, p: 900, h: 5, s: 1, t: 999, k: 9, kn: 500, evil: 1 });
-  assert.deepEqual(r, { mx: 1, my: -1, a: 3, b: 0, c: 1e9, g: 2, l: 1, w: 5, x: 0, p: 100, h: 1, s: 1, t: PLAN_CODES - 1, k: 3, kn: 99 });
-  assert.equal(Object.keys(readInput({ __proto__: { mx: 1 } })).length, 15);
+  const r = readInput({ mx: 9, my: -9, a: 3.7, b: -4, c: 1e99, g: 2, l: 1, w: 5, x: -1, r: 4, p: 900, h: 5, s: 1, t: 999, k: 9, kn: 500, evil: 1 });
+  assert.deepEqual(r, { mx: 1, my: -1, a: 3, b: 0, c: 1e9, g: 2, l: 1, w: 5, x: 0, r: 4, p: 100, h: 1, s: 1, t: PLAN_CODES - 1, k: 3, kn: 99 });
+  assert.equal(Object.keys(readInput({ __proto__: { mx: 1 } })).length, 16);
 });
 
 test('the number on a back: one to a man, the keeper has the 1', () => {

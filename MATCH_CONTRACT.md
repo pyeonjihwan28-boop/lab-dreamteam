@@ -11,11 +11,11 @@
 | 60 steps a second, wind-up of kicks, film on both screens | works | |
 | `ball.z`, `vz`, `spin` | in every shape, travel; `z` only draws today's arc, no rule reads it, spin is 0 | physics |
 | 스루 패스 `g`, 로브 `l` | understood, play the ordinary pass | physics; keys: movement |
-| 전력 질주 `s`, `sta` | `run` is noted, nobody is faster, `sta` stays 1 | movement |
-| 선수 바꾸기 `w` | works, has no key | movement |
+| Bodies: start, brake, turn, 전력 질주 `s` `r`, `sta`, shoulders, lunge | works (5) | brain: `sprint` in `targetOf`, `s` in `botInput` (stand-ins in `live-move.js` until then) |
+| 선수 바꾸기 `w` | works | |
 | Plans, moods, levels | chosen, stored, sent, shown in the frame; change nothing in play | brain |
 | Acts nobody begins yet | `long` (only by `l`), `volley header slide block fall getup punch punt` | physics, movement, brain |
-| Events nobody says yet | `lob volley header punt bar slide clash` | physics, movement |
+| Events nobody says yet | `lob volley header punt bar slide` | physics, movement |
 | Picture | today's SVG behind the interface of 11 | figures |
 | Scenery on a canvas (12) | plain ground and goals, used by nobody yet | stadium, then figures |
 | Stories (13) | none: the match is drawn as it is; 건너뛰기 works | show |
@@ -75,13 +75,23 @@ st.players[i] = { side: 0, slot: 2, pos: 'MF', ovr: 70, bfx, bfy,      // his pl
   dx: 0.999, dy: -0.036,                                               // where he LOOKS (unit): free of vx, vy; he may side-step and run backwards
   run: 0, sta: 1,                                                      // sprinting now; stamina 0..1 (every man has one)
   act: { kind: 'pass', t: 4, len: 20, hit: 4, dir: 0, v: 0, job: null, hold: 0 },   // or null; times in ticks here
-  stun: 0, cd: 0, drb: 0, drbCd: 0, qs: 0, ps: ['long'] }              // off his feet, waits (ticks), 플레이스타일
+  stun: 0, cd: 0, drb: 0, drbCd: 0, qs: 0, ps: ['long'],               // off his feet, waits (ticks), 플레이스타일
+  gear: 0, spent: 0, plant: 0, rest: 0, lunge: 0, clash: 0 }           // live-move.js: how far into a sprint 0..1, out of breath, braking for a turn, at his place, lunging, just bumped
 st.ball = { x: 88.2, y: 40.1, z: 1.3, vx: 17, vy: -4, vz: 2.1, spin: { side: 0, back: 0.4 }, owner: -1, to: 3, last: 0, kick: 0, shot: -1, ... }
 ```
 
 - `z` = height of the ball's **underside**. `spin.side` -1..1: + bends to the kicker's right (to larger `y` when it flies to larger `x`); `spin.back` + carries and checks on the bounce, - dips. 1 = the most a kick can give.
 - `owner` who controls it · `to` whom a kick is meant for · `last` who touched it last · `kick` who played it on purpose last (the scorer) · `shot`, `shotT` whose shot is on its way and how long it counts as one · `no`, `noT` a man who may not take it for a while · `safe` nobody may take it off its owner · `thru`, `thruT` the men it passes (bits: the owner's 2.6 m rule) · `rcv` the way to the pass goes by itself · `into` played into space · `dead`, `deadBy` a dead ball for 데드 볼. `air airN chip kr` are today's flight without height: physics may take them away.
 - Whoever gives the ball away or to somebody sets all of these (`release`, `take` show how).
+
+**The body** (`live-move.js drive`, `breathe`, `shoulders`; the only place where a man's speed changes by himself)
+- From a stand nine tenths of his speed after 0.26 s, the push-off never over 66 m/s², braking and turning never over 42; at full speed a corner is 1.2 m wide, right round takes 0.42 s, a stick let go 0.25 s and 1 m. A man the game leads is softer (36, and 18 below 2.2 m/s): he needs longer than 0.2 s to go the other way.
+- A sprint is `SPRINT_K` 1.3 times his speed, with and without the ball, there after 0.35 s; a full breath lasts `SPRINT_S` 8 s, is back after 14 s of running or 8 s of standing, `KO_BREATH` 0.4 more at a kick-off. Out of breath he runs on as always; under 0.3 he sets off up to 45 % more slowly. A dribble and a sprint do not add up.
+- He looks where he wants to go (a stick turns him at once, his feet follow), a keeper without the ball always at the ball.
+- Two men nearer than 1 m push: they are moved apart and share the speed with which they met, by weight (OVR, 브루저 double). A dribbler goes through.
+- A tackle pressed 2.3 to 6 m from the ball is a lunge of 0.25 s: it is decided when the foot is there.
+
+`st.hand[side]` = what the choice of the steered man goes by (`newHand`); `st.swT[side]` > 0 = the game changes nobody.
 
 Helpers of `live-base.js`: `event`, `startAct`, `busy(p)` (can do nothing now), `kicking(st, i)`, `stun(st, i, s)`, `dangerOf(st)`, `rnd(st)`, `gauss(st)`.
 
@@ -141,7 +151,7 @@ An act that ends early is simply replaced. What stands at its contact at once (t
 | `catch` `parry` | keeper, shooter or kicker | 1 = it was a shot |
 | `steal` | winner, who lost it | 0 off the foot, 1 by a tackle |
 | `slide` | who slides, whom he meets | 1 = he won the ball (counts as won) |
-| `clash` | two bodies | |
+| `clash` | the heavier, the other | power = how fast they met / 18 m/s; about 35 a match |
 | `dribble` | dribbler | |
 | `style` | whose 플레이스타일 works | bits by place in `STYLE_IDS` |
 | `miss` | shooter | how far past the frame, tenths of a metre |
@@ -160,7 +170,7 @@ A shot off a post says `shot`, then `post`; a goal says `goal` (or `own`), then 
 One message per side, whole every time, read by `readInput()` (strict, bounded; every field but the stick may be missing):
 
 ```js
-{ mx: 0.71, my: -0.71, a: 3, b: 1, c: 0, g: 0, l: 0, w: 0, x: 0, p: 64, h: 0, s: 1, t: 134, k: 0, kn: -1 }
+{ mx: 0.71, my: -0.71, a: 3, b: 1, c: 0, g: 0, l: 0, w: 0, x: 0, r: 2, p: 64, h: 0, s: 1, t: 134, k: 0, kn: -1 }
 ```
 
 | Field | Means | Field | Means |
@@ -171,8 +181,9 @@ One message per side, whole every time, read by `readInput()` (strict, bounded; 
 | `c` | 드리블 | `t` | my plan 0..242, -1 = as it is |
 | `g` `l` | 스루 패스, 로브 | `k kn` | 승부차기: way 1..3, for kick number `kn` |
 | `w` | 선수 바꾸기 (only without the ball) | `x` | 건너뛰기 |
+| `r` | the key one runs with went down: with an opponent there (`beside`) a 드리블, else nothing but the sprint of `s` | | |
 
-`a b c g l w x` **count presses**: a message that comes twice is one press, a lost one loses none. A press is played once; early kicks wait in `st.buf`, counted in match time.
+`a b c g l w x r` **count presses**: a message that comes twice is one press, a lost one loses none. A press is played once; early kicks wait in `st.buf`, counted in match time.
 
 Keys taken: arrows and WASD, Space, J Z (패스), K X (슛), Shift L C (드리블), P (일시정지), M (마이크), in the 승부차기 up / Space / down. Kept free for the plans: **1..5** = the five of `PLANS`, **T** opens the plate that shows them. Movement binds them as two calls to the screen, `host.plan(0..4)` and `host.plate()`; `live.js` answers the first with `setPlan(PLANS[n].code)`, the plate is the UI's. Space keeps both meanings: let go within `HOLD_MS` 220 = pass, held = shot, full at `CHARGE_MS` 900. (`coach.js` has its own copy of `HOLD_MS`.) What movement adds must not be needed to win.
 
