@@ -4,6 +4,7 @@
 import { buildDB } from '../game/data.js';
 import * as L from '../game/logic.js';
 import * as G from '../game/league.js';
+import { WEEK_REWARD } from '../game/goal-data.js';
 
 const DB = buildDB();
 const rngOf = (seed) => () => { seed = (seed + 0x6d2b79f5) >>> 0; let t = seed; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
@@ -83,6 +84,8 @@ export function playDays(plan, days, seed, start = new Date(2027, 0, 4)) {
       }
       for (const m of L.missionsToday(save, now())) if (m.done && !m.claimed) L.claimMission(save, m.id, now());
       for (const a of L.achievementList(save)) if (a.done && !a.claimed) L.claimAchievement(save, a.id);
+      // 이번 주 도전 (2026-12-23): its ticket every single week, the most it can pay; this player aims at no goal and may not have earned it
+      if (ses === 2 && day % 7 === 0) for (const [item, n] of Object.entries(WEEK_REWARD)) save.inv[item] += n;
       if (save.bestXI) spend(now());
     }
     sync();

@@ -714,14 +714,14 @@ function settleStadium(save, c, now) {
   if (!half) markUsed(g, c.at);
   const m = c.match;
   pushLog(g, { t: toDate(now).getTime(), k: kind, id: def.id, opp: c.opp.squad, r: result, gf: m.gf, ga: m.ga, pk: m.pk, dc: coins, dt: trophies });
-  L.noteLeagueMatch(save, result === 'W', now);
+  const goals = L.noteLeagueMatch(save, result === 'W', now, { kind, id: def.id, formation: c.formation, ids: c.ids, gf: m.gf, drafted: !half });
 
   return {
     ok: true, kind, def, twist: def.twist || '',
     team: { at: c.at, formation: c.formation, ids: c.ids.slice(), power: c.mine.power, stars: c.mine.stars, players: c.mine.team.players },
     opp: { squad: c.opp.squad, lab: c.opp.lab, short: c.opp.short, label: c.opp.label, power: c.opp.power, players: c.opp.team.players },
     match: m, result, fee, coins, trophies, half, prize,
-    before, after: leagueInfo(save), promoted, relegated, shieldUsed, pack, season, seasonEnd,
+    before, after: leagueInfo(save), promoted, relegated, shieldUsed, pack, season, seasonEnd, goals,
   };
 }
 
@@ -1196,14 +1196,14 @@ function settleCup(save, c, now) {
   }
   pushLog(g, { t: toDate(now).getTime(), k: 'c', id: def.id, opp: opp.squad, r: won ? 'W' : 'L', gf: m.gf, ga: m.ga, pk: m.pk, dc: k === 0 ? -feeOf(def, !!run.bx) : 0, dt: trophies, rd: k + 1 });
   const season = noteSeason(save, now);
-  L.noteLeagueMatch(save, won, now);
+  const goals = L.noteLeagueMatch(save, won, now, { kind: 'c', id: def.id, formation: run.formation, ids: run.ids, gf: m.gf, drafted: !run.bx, champion });
 
   return {
     ok: true, def, round: k + 1, roundName: CUP_ROUNDS[k],
     team: { at: run.at, formation: run.formation, ids: run.ids.slice(), power: mine.power, stars: mine.stars, players: mine.team.players },
     opp: { squad: opp.squad, lab: opp.lab, short: opp.short, label: opp.label, power: opp.power, players: opp.team.players },
     match: m, won, prize, trophies, half: run.bx, done, champion,
-    before, after: leagueInfo(save), promoted, season, seasonEnd,
+    before, after: leagueInfo(save), promoted, season, seasonEnd, goals,
   };
 }
 
@@ -1483,14 +1483,14 @@ function settleDuel(save, { t, mine, pm, rival, oppPlayers, oppPower }, now) {
   }
   if (!half) markUsed(g, t.at);
   pushLog(g, { t: toDate(now).getTime(), k: 'd', id: DUEL.id, opp: '', r: result, gf: pm.gf, ga: pm.ga, pk: null, dc: coins, dt: trophies });
-  L.noteLeagueMatch(save, result === 'W', now);
+  const goals = L.noteLeagueMatch(save, result === 'W', now, { kind: 'd', id: DUEL.id, formation: t.formation, ids: t.ids, gf: pm.gf, drafted: !half });
   const name = L.cleanName(rival.name) || '플레이어';
   return {
     ok: true, kind: 'd', duel: true, def: DUEL, twist: '',
     team: { at: t.at, formation: t.formation, ids: t.ids.slice(), power: mine.power, stars: mine.stars, players: mine.team.players },
     opp: oppOut({ team: { players: oppPlayers }, player: true, uid: typeof rival.uid === 'string' ? rival.uid : '', squad: '', lab: '', short: name, label: '베스트 VII', power: oppPower }),
     match: pm, result, fee: 0, coins, trophies, half, prize: offer.coins,
-    before, after: leagueInfo(save), promoted, relegated: false, shieldUsed: false, pack: null,
+    before, after: leagueInfo(save), promoted, relegated: false, shieldUsed: false, pack: null, goals,
   };
 }
 
@@ -1788,12 +1788,12 @@ function settleOnline(save, c, now) {
   if (done) g.on = null;
   else g.on.won = k + 1;
   pushLog(g, { t: toDate(now).getTime(), k: 'o', id: ONLINE.id, opp: opp.squad || '', r: won ? 'W' : 'L', gf: m.gf, ga: m.ga, pk: m.pk, dc: coins - (k === 0 ? run.fee : 0), dt: trophies, rd: k + 1 });
-  L.noteLeagueMatch(save, won, now);
+  const goals = L.noteLeagueMatch(save, won, now, { kind: 'o', id: ONLINE.id, formation: run.on.formation, ids: run.on.ids, gf: m.gf, drafted: !run.bx, champion });
   return {
     ok: true, online: true, def: ONLINE, round: k + 1, roundName: CUP_ROUNDS[k],
     team: { at: run.on.at, formation: run.on.formation, ids: run.on.ids.slice(), power: mine.power, stars: mine.stars, players: mine.team.players },
     opp: oppOut(opp), match: m, won, prize: null, coins, trophies, half: run.bx, done, champion,
-    before, after: leagueInfo(save), promoted, seasonEnd,
+    before, after: leagueInfo(save), promoted, seasonEnd, goals,
   };
 }
 

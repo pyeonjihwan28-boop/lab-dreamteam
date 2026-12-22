@@ -25,10 +25,11 @@
 // 가격에 파는걸로" -> "거래소에 팔기"): spare copies are sold for coins in the 거래소 (tradeSellInfo below);
 // an older save's `exch` key is dropped by migrate.
 
-import { FORMATIONS, FORMATION_IDS, TIERS, TIER_WEIGHT, LAB, POS_NAME, fits, buildDB, hashStr, mulberry32, OVR_MAX } from './data.js';
+import { FORMATIONS, FORMATION_IDS, TIERS, TIER_WEIGHT, LABS, LAB, POS_NAME, fits, buildDB, hashStr, mulberry32, OVR_MAX } from './data.js';
 import { emptyLedger, normalizeLedger } from './trade-net.js'; // 거래소: the save's trade ledger (no DOM, no imports)
 import { newLeague, normalizeLeague, addGiftTrophies, SEASON, LEAGUES, RANK_BASIS } from './league-data.js'; // 경기장 리그: the save's league state (no DOM, no imports)
 import { LEVEL_EVEN, PLAN_CODES, PLAN_EVEN, isLevel } from './live-tactics.js'; // 직접 조작 경기: the plan and the 연습 level (no DOM, no imports)
+import { COUNT_ROWS, GOAL_GROUNDS, LAB_MEN, WEEK_DEFS, WEEK_REWARD, countHand, countWeek, countWin, goalNotes, goalValue, isGoalNote, newGoals, normalizeGoals, provenGoals, readGoalNotes, stampsOf, stepOf, turnWeek } from './goal-data.js'; // 감독 수첩, 이번 주 도전: what counts (no DOM)
 
 export const SAVE_VERSION = 1;
 
@@ -229,6 +230,7 @@ export function newSave(now) { // eslint-disable-line no-unused-vars -- signatur
     trade: emptyLedger(), // 거래소 journal { v: 1, entries: [] } of trade-net.js, see "거래소" at the end
     league: newLeague(),  // 경기장 리그 (league-data.js): league, 트로피, used teams, the tournament in progress
     social: newSocial(),  // 계정: { name, friends: [{ id, name, at }] }, see "계정" below
+    goals: newGoals(),    // 감독 수첩 and 이번 주 도전 (goal-data.js): wins per lab and formation, stamps, matches by hand, the week's set
   };
 }
 
@@ -315,6 +317,7 @@ export function normalizeSocial(raw) {
  * get lost that way also stands where every build since 2026-12-20 keeps it, as one more id among the read 공지:
  * "ln22-l<the league>-p<the highest one>-s<the highest season rank>-g<the 별 도감 goals taken, as bits>". Nothing is
  * noted while the 트로피 stand where the lines did not move; a save that never sees an older build never needs it.
+ * Since 2026-12-23 the goals of a week and of months stand beside it in the same way (goal-data.js goalNotes).
  */
 const NOTE_RE = /^ln22-l([1-5])-p([1-5])-s([0-5])-g(\d{1,2})$/;
 const NOTE_GOALS = ['st100', 'st200', 'st300', 'st360', 'stAll'];
@@ -334,10 +337,9 @@ function writeNote(save) {
   const best = int(get(get(g, 'sn'), 'best'), 0, 0, SEASON.ranks.length);
   const bits = NOTE_GOALS.reduce((n, id, i) => n + (claimed.includes(id) ? 1 << i : 0), 0);
   const note = peak > 1 || int(get(g, 'tr'), 0, 0, MAX) > LEAGUES[1].min || best || bits ? `ln22-l${lv}-p${peak}-s${best}-g${bits}` : '';
-  const seen = socialOf(save).noticeSeen, at = seen.findIndex((id) => NOTE_RE.test(id));
-  if ((at < 0 ? '' : seen[at]) === note) return;
-  if (at >= 0) seen.splice(at, 1);
-  if (note) seen.push(note);
+  const want = [note, ...goalNotes(goalsOf(save), get(get(save, 'daily'), 'streak'))].filter(Boolean);
+  const so = socialOf(save), mine = (id) => NOTE_RE.test(id) || isGoalNote(id);
+  if (so.noticeSeen.filter(mine).join() !== want.join()) so.noticeSeen = [...so.noticeSeen.filter((id) => !mine(id)), ...want].slice(-NOTICES_SEEN_MAX);
 }
 
 function socialOf(save) {
@@ -864,7 +866,7 @@ export function enhance(save, cardId, rng = Math.random, now, mats = []) { // es
   if (!isObj(save.enh)) save.enh = {};
   if (success) save.enh[c.id] = from + 1;
   bump(save, 'enhTries'); // playtest data
-  if (success) bump(save, 'enhWins');
+  if (success) { bump(save, 'enhWins'); noteGoals(save, { k: 'star' }, now); }
   const level = success ? from + 1 : from;
   return {
     ok: true, success, level, ovr: info.base + level * info.gain, from, before: info.ovr, spent, copies: copiesOf(save, c.id),
@@ -1985,9 +1987,9 @@ export function finishDraft(save, now) {
   const stars = cards.filter((c) => TIER_INDEX[c.tier] >= STAR_TIER).length;
   if (stars) track(save, 's2', stars, now);
   if (moms) track(save, 'm1', moms, now);
-  const perLab = {};
-  for (const c of cards) perLab[c.lab] = (perLab[c.lab] || 0) + 1;
-  if (Object.values(perLab).some((n) => n >= 4)) track(save, 'l4', 1, now);
+  const { lab } = teamLabs(ids);
+  if (lab) track(save, 'l4', 1, now);
+  noteGoals(save, { k: 'draft', lab, rating, chem }, now);
 
   const result = {
     formation, ids, rating, avg, chem, chemBonus: ts.chemBonus,
@@ -2378,6 +2380,7 @@ export function claimDaily(save, now) {
   if (!st.canClaim) return { ok: false, reward: 0, day: st.day, reason: '오늘은 이미 받았어요' };
   save.daily = { last: todayKey(now), streak: st.streak };
   earn(save, st.reward);
+  writeNote(save);
   return { ok: true, reward: st.reward, day: st.day };
 }
 
@@ -2532,8 +2535,18 @@ export const TITLE_DEFS = [
   { name: '에이스 감독', ach: 'lgAce' },
   { name: 'MOM 수집가', ach: 'mom4' },
   { name: '도감 박사', ach: 'albAll' },
+  // 감독 수첩 (goal-data.js COUNT_ROWS; 'lab' and 'fm' alone: all four): had as long as the count stands there, and a count
+  // never gets smaller. Like the season's they are read from the save and not stored, so an older build cannot drop them
+  { name: '도전하는 감독', goal: 'week', n: 8 },
+  { name: '직접 뛰는 감독', goal: 'hard', n: 20 },
   { name: '스타 감독', ach: 'lgStar' },
+  ...LABS.map((l) => ({ name: `${l.mark} 연구실 감독`, goal: `lab-${l.code}`, n: 200 })),
+  { name: '전술가', goal: 'fm', n: 200 },
   { name: '레전드 감독', ach: 'lgLeg' },
+  { name: '만능 감독', goal: 'task', n: 12 },
+  { name: '연구실 총감독', goal: 'lab', n: 200 },
+  { name: '원정 감독', goal: 'ground', n: 52 },
+  { name: '우승 수집가', goal: 'cup', n: 17 },
   // 레전드 시즌 (league-data.js SEASON): had for good once the season rank was reached (save.league.sn.best)
   { name: '골드 시즌 감독', season: 3 },
   { name: '다이아 시즌 감독', season: 4 },
@@ -2558,7 +2571,8 @@ export function titlesOf(save) {
   const claimed = list(isObj(ach) ? get(ach, 'claimed') : null);
   const sn = get(get(save, 'league'), 'sn');
   const season = isObj(sn) ? int(get(sn, 'best'), 0, 0, SEASON.ranks.length) : 0;
-  return TITLE_DEFS.filter((t) => have.includes(t.name) || (t.ach ? claimed.includes(t.ach) : season >= t.season)).map((t) => t.name);
+  const goals = get(save, 'goals');
+  return TITLE_DEFS.filter((t) => have.includes(t.name) || (t.ach ? claimed.includes(t.ach) : t.goal ? goalValue(goals, t.goal) >= t.n : season >= t.season)).map((t) => t.name);
 }
 
 /** What the player chose to wear: a title, TITLE_NONE, or '' (the best one they have). */
@@ -2577,15 +2591,19 @@ export function titleOf(save) {
   return mine.length ? mine[mine.length - 1] : '';
 }
 
-/** Every 칭호 for the chooser: [{ name, how (its achievement's text, or the season rank), have, on (worn now) }], lowest first. */
+/** What a title asks for, in words. */
+function titleHow(t) {
+  if (t.season) return `레전드 시즌 · ${SEASON.ranks[t.season - 1].name} 달성`;
+  if (t.ach) { const a = ACHIEVEMENT_DEFS.find((x) => x.id === t.ach); return a ? `업적 · ${a.text}` : ''; }
+  const all = { lab: '네 연구실 모두', fm: '네 포메이션 모두' }[t.goal], row = COUNT_ROWS.find((r) => r.id === t.goal || r.group === t.goal);
+  return `감독 수첩 · ${all || row.name} ${fmtKo(t.n)}${row.unit}`;
+}
+
+/** Every 칭호 for the chooser: [{ name, how (its achievement's text, the season rank or the row of the 감독 수첩), have, on (worn now) }], lowest first. */
 export function titleList(save) {
   const mine = titlesOf(save);
   const on = titleOf(save);
-  return TITLE_DEFS.map((t) => {
-    const a = t.ach ? ACHIEVEMENT_DEFS.find((x) => x.id === t.ach) : null;
-    const how = a ? `업적 · ${a.text}` : t.season ? `레전드 시즌 · ${SEASON.ranks[t.season - 1].name} 달성` : '';
-    return { name: t.name, how, have: mine.includes(t.name), on: t.name === on };
-  });
+  return TITLE_DEFS.map((t) => ({ name: t.name, how: titleHow(t), have: mine.includes(t.name), on: t.name === on }));
 }
 
 /**
@@ -2671,27 +2689,127 @@ export function claimAchievement(save, id) {
 }
 
 /**
- * 경기장 리그 (league.js calls it once per stadium / special / tournament match, booked by then): today's missions st1
- * (a match played) and sw1 (a match won), and the save's note (writeNote).
+ * 경기장 리그 (league.js calls it once per match that counts, booked by then): today's missions st1 (a match played) and
+ * sw1 (a match won), the save's note, and with `m` = { kind, id, formation, ids, gf, drafted, champion } the goals of the week
+ * and of months. Returns what the match reached there (noteGoals), [] without anything.
  */
-export function noteLeagueMatch(save, won, now) {
-  if (!save || typeof save !== 'object') return;
+export function noteLeagueMatch(save, won, now, m = null) {
+  if (!save || typeof save !== 'object') return [];
   try {
     track(save, 'st1', 1, now);
     if (won === true) track(save, 'sw1', 1, now);
     writeNote(save);
   } catch { /* missions must never break a match */ }
+  return m ? noteGoals(save, { ...m, k: 'match', won: won === true, ...teamLabs(m.ids) }, now) : [];
 }
 
-/** Things to claim now: { daily (0|1), missions, achievements, total }. */
+// ---------------------------------------------------------------------------
+// 감독 수첩 and 이번 주 도전 (2026-12-23): goal-data.js says what counts and how it is kept, goal-rules.js reads it for the
+// screens. Honours, and one MOM 티켓 for a finished week.
+// ---------------------------------------------------------------------------
+
+function goalsOf(save) {
+  const g = save.goals;
+  if (!isObj(g) || ![g.lab, g.fm, g.gr, g.cup, get(g.hand, 'w')].every(isObj) || typeof g.hand.last !== 'string') save.goals = normalizeGoals(g) || newGoals();
+  return save.goals;
+}
+
+/** The lab with LAB_MEN or more of a team's seven ('' for none) and how many labs are in it. */
+function teamLabs(ids) {
+  const n = {};
+  for (const id of list(ids)) { const c = cardOf(id); if (c) n[c.lab] = (n[c.lab] | 0) + 1; }
+  return { lab: Object.keys(n).find((k) => n[k] >= LAB_MEN) || '', labs: Object.keys(n).length };
+}
+
+/** From so many of a lab's 21 cards on a 베스트 VII with four of its players is no weak one. */
+const LAB_CARDS = 8;
+/** What the goals of a week are chosen by (goal-data.js WEEK_DEFS fits), so that nobody is asked for what is out of reach. */
+function whoPlays(save) {
+  const g = goalsOf(save), league = isObj(save.league) ? save.league : {}, stat = get(league, 'stat');
+  const mine = ownedIds(save), cards = (lab) => mine.filter((id) => cardOf(id).lab === lab).length;
+  const lv = int(get(league, 'lv'), 1, 1, LEAGUES.length), count = (o, k) => int(get(o, k), 0, 0, MAX);
+  let rating = 0;
+  try { rating = bestXIView(save).stats.rating; } catch { /* no 베스트 VII yet */ }
+  return {
+    lv, wins: count(stat, 'w'), cups: count(stat, 'cw'), drafts: count(save.stats, 'drafts'),
+    ratings: list(save.history).map((h) => toNum(get(h, 'rating'))),
+    usual: [get(save.settings, 'formation'), get(save.bestXI, 'formation')],
+    fm: g.fm, lab: g.lab, canLab: LABS.map((l) => l.code).filter((l) => cards(l) >= LAB_CARDS),
+    stars: mine.filter((id) => enhanceInfo(save, id).can).length,
+    newGround: GOAL_GROUNDS.some((d) => !d.special && d.lv <= lv && d.bx <= rating && !g.gr[d.id]),
+    hand: g.hand.last.length, handWins: count(g.hand.w, 'easy') + count(g.hand.w, 'normal') + count(g.hand.w, 'hard'),
+    midWins: count(g.hand.w, 'normal'), hardWins: count(g.hand.w, 'hard'),
+  };
+}
+
+/** The most important news first. */
+const NEWS = ['title', 'set', 'step', 'week', 'task', 'stamp'];
+/**
+ * Books an event for the goals (goal-data.js) and says what it reached, for the screen that shows the event, the best first:
+ * [{ kind: 'title' | 'set' | 'step' | 'week' | 'task' | 'stamp', id, text }]. A goal must never break a match: [] then.
+ */
+function noteGoals(save, ev, now) {
+  const out = [], tell = (kind, id, text) => out.push({ kind, id, text });
+  try {
+    const g = goalsOf(save), had = titlesOf(save), was = COUNT_ROWS.map((r) => stepOf(r, goalValue(g, r.id)));
+    const week = turnWeek(g, now, () => whoPlays(save));
+    const stamps = () => stampsOf(g, ev.id).filter((s) => s.have);
+    const before = ev.k === 'match' ? stamps() : [];
+    ev.first = (ev.kind === 's' || ev.kind === 'x') && !before.length;
+    for (const id of countWeek(week, ev, now)) tell('week', id, WEEK_DEFS.find((d) => d.id === id).text);
+    if (out.length && week.end !== null) tell('set', 'week', '이번 주 도전 달성');
+    if (ev.k === 'match' && ev.won) {
+      countWin(g, ev);
+      if (stamps().length > before.length) tell('stamp', ev.id, ev.champion && ev.kind === 'c' ? `${LAB[ev.lab].mark} 연구실로 우승` : `${FORMATIONS[ev.formation].name}로 첫 승`);
+    }
+    if (ev.k === 'hand' && ev.level) for (const t of countHand(g, ev.level, ev)) tell('task', t.id, t.text);
+    COUNT_ROWS.forEach((r, i) => { const s = stepOf(r, goalValue(g, r.id)); if (s > was[i]) tell('step', r.id, `${r.name} ${fmtKo(r.steps[s - 1])}${r.unit}`); });
+    for (const t of titlesOf(save)) if (!had.includes(t)) tell('title', t, `칭호 ${t}`);
+    writeNote(save);
+  } catch { return []; }
+  return out.sort((a, b) => NEWS.indexOf(a.kind) - NEWS.indexOf(b.kind));
+}
+
+/**
+ * A match by hand that was played to its end (goal-rules.js noteHand makes `r` from what live.js gets): counted for the 감독 수첩 and the
+ * week, nothing else changes. Returns what it reached, as noteGoals.
+ */
+export function noteHandMatch(save, r, now) {
+  return isObj(save) && isObj(r) ? noteGoals(save, { ...r, k: 'hand' }, now) : [];
+}
+
+/** The set of the week as it stands in the save, made or turned over when it is time. For the screens: goal-rules.js weekStatus. */
+export function weekSet(save, now) {
+  return turnWeek(goalsOf(save), now, () => whoPlays(save));
+}
+
+/**
+ * Takes the ticket of a finished set, once: { ok: true, reward: 0, rewardItems, rewardTitle, rewardText, n (sets finished) } as
+ * claimAchievement | { ok: false, reward: 0, reason }.
+ */
+export function claimWeek(save, now) {
+  if (!isObj(save)) return { ok: false, reward: 0, reason: '저장 데이터가 없어요' };
+  const w = weekSet(save, now);
+  if (w.got) return { ok: false, reward: 0, reason: '이미 받았어요' };
+  if (w.end === null) return { ok: false, reward: 0, reason: '아직 달성하지 않았어요' };
+  const had = titlesOf(save);
+  w.got = true;
+  w.n += 1;
+  for (const [key, n] of Object.entries(WEEK_REWARD)) invAdd(save, key, n);
+  writeNote(save);
+  return { ok: true, ...rewardOf({ rewardItems: WEEK_REWARD, rewardTitle: titlesOf(save).find((t) => !had.includes(t)) }), n: w.n };
+}
+
+/** Things to claim now: { daily (0|1), missions, achievements, week (0|1), total }. */
 export function claimableBreakdown(save, now) {
   const daily = dailyStatus(save, now).canClaim ? 1 : 0;
   const missions = missionsToday(save, now).filter((m) => m.done && !m.claimed).length;
   const achievements = achievementList(save).filter((a) => a.done && !a.claimed).length;
-  return { daily, missions, achievements, total: daily + missions + achievements };
+  const w = weekSet(save, now), week = w.end !== null && !w.got ? 1 : 0;
+  return { daily, missions, achievements, week, total: daily + missions + achievements + week };
 }
 
-/** Daily reward (if claimable) + finished unclaimed missions + achievements. */
+/** Daily reward (if claimable) + finished unclaimed missions + achievements + the week's ticket. */
 export function claimableCount(save, now) {
   return claimableBreakdown(save, now).total;
 }
@@ -3200,8 +3318,17 @@ export function migrate(raw) {
     attempt(() => {
       // 계정: the name and the friend list (normalizeSocial: strict, idempotent); older saves start empty
       s.social = normalizeSocial(get(raw, 'social'));
-      writeNote(s);
     });
+
+    attempt(() => {
+      // 감독 수첩, 이번 주 도전 (normalizeGoals: strict, idempotent). A save without them was written by an older build: it
+      // gets back what its notes hold and what its last matches prove, and the days of 출석 that build may have begun anew
+      const kept = normalizeGoals(get(raw, 'goals')), back = kept ? null : readGoalNotes(s.social.noticeSeen);
+      s.goals = kept || provenGoals(back ? back.goals : newGoals(), s.league.log, s.settings.formation);
+      if (back && s.daily.last) s.daily.streak = Math.max(s.daily.streak, back.days);
+    });
+
+    attempt(() => { writeNote(s); });
 
     // finishDraft clears current and startDraft clears lastResult: both at once is inconsistent.
     if (s.current && s.lastResult) s.lastResult = null;

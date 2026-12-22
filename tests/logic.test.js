@@ -223,10 +223,11 @@ test('newSave is the SPEC starting save', () => {
       stat: { p: 0, w: 0, d: 0, l: 0, up: 0, down: 0, cp: 0, cw: 0, won: 0, paid: 0 },
       log: [], run: null, cups: {}, freeRefresh: null, packs: [], pk: null, on: null, dl: null, rb: 10, ln: 22,
     },
-    social: { name: '', friends: [], sent: [], chatSeen: {}, noticeSeen: [] }, // 계정 (2026-12-20): the player's name and friend list, the last key
+    social: { name: '', friends: [], sent: [], chatSeen: {}, noticeSeen: [] }, // 계정 (2026-12-20): the player's name and friend list
+    goals: { lab: {}, fm: {}, gr: {}, cup: {}, hand: { w: {}, last: '', done: 0 }, week: null }, // 감독 수첩, 이번 주 도전 (2026-12-23; tests/goals.test.js), the last key
   });
   assert.deepEqual(Object.keys(s), ['v', 'rev', 'savedAt', 'coins', 'inv', 'owned', 'copies', 'enh', 'newIds', 'current', 'lastResult', 'best', 'bestXI',
-    'history', 'stats', 'daily', 'missions', 'scout', 'ach', 'codes', 'gifts', 'titles', 'settings', 'metrics', 'trade', 'league', 'social'], 'key order (byte-identical round trips)');
+    'history', 'stats', 'daily', 'missions', 'scout', 'ach', 'codes', 'gifts', 'titles', 'settings', 'metrics', 'trade', 'league', 'social', 'goals'], 'key order (byte-identical round trips)');
   assert.deepEqual(Object.keys(s.inv), ['reroll', 'charm', 'mom', 'pick']);
   assert.equal('vault' in s, false, 'the 영구 소유 vault is gone: the 도감 is the permanent collection');
   assert.equal(L.newSave().settings.formation, D.DEFAULT_FORMATION);
@@ -3578,11 +3579,12 @@ test('DEC-0014 formation change on 600 random 도감s with stars: every preview 
 });
 
 test('칭호 (2026-12-21): a title for each of these achievements once its reward was taken, the one worn can be chosen', () => {
-  assert.deepEqual(L.TITLE_DEFS.map((d) => d.ach || d.season), ['first', 'alb30', 'chem100', 'cupWin', 'lgReg', 'lgAce', 'mom4', 'albAll', 'lgStar', 'lgLeg', 3, 4, 5, 'stAll', 'bx119']);
+  assert.deepEqual(L.TITLE_DEFS.map((d) => d.ach || d.season || d.goal), ['first', 'alb30', 'chem100', 'cupWin', 'lgReg', 'lgAce', 'mom4', 'albAll', 'week', 'hard', 'lgStar',
+    'lab-KH', 'lab-SY', 'lab-KL', 'lab-PP', 'fm', 'lgLeg', 'task', 'lab', 'ground', 'cup', 3, 4, 5, 'stAll', 'bx119']);
   assert.equal(new Set(L.TITLE_DEFS.map((d) => d.name)).size, L.TITLE_DEFS.length, 'every name once');
   for (const d of L.TITLE_DEFS) {
     assert.ok(L.isTitle(d.name));
-    if (d.season) continue; // had with a rank of the 레전드 시즌 (tests/season.test.js)
+    if (d.season || d.goal) continue; // had with a rank of the 레전드 시즌 (tests/season.test.js) or a row of the 감독 수첩 (tests/goals.test.js)
     assert.ok(L.ACHIEVEMENT_DEFS.some((a) => a.id === d.ach), d.ach);
     assert.equal(L.achTitle(d.ach), d.name);
   }
@@ -4079,6 +4081,7 @@ test('migrate: garbage and partial saves', () => {
     trade: { v: 1, entries: [] },
     league: L.newSave().league, // 경기장 리그: a save without it starts a fresh league
     social: { name: '', friends: [], sent: [], chatSeen: {}, noticeSeen: [] }, // 계정: a save without it starts with no name and no friends
+    goals: L.newSave().goals, // 감독 수첩: a save without it starts counting now
   });
   byteSame(L.migrate(clone(m)), m, 'a migrated save migrates to itself, byte for byte');
   assert.deepEqual(Object.keys(m), Object.keys(L.newSave()), 'the same key order as newSave');
