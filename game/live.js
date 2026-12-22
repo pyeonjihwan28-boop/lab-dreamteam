@@ -31,7 +31,7 @@ import { ET_SECONDS, PK_PICK_S, minuteOf, liveResult, liveTeam, cleanLabel } fro
 import { MatchInput, HOLD_MS } from './live-input.js';
 import { feltOf, padMenus, rumble } from './live-pad.js';
 import { PLANS, planSay } from './live-tactics.js';
-import { Film } from './live-loop.js';
+import { Film, GuestFilm } from './live-loop.js';
 import { KITS, createMatchView } from './view/match-view.js';
 import { createShow } from './view/show.js';
 import { createMatchSound, sceneOf } from './snd/match-sound.js';
@@ -183,7 +183,7 @@ export function startLive(app) {
   calls.onInvite = (inv) => { incoming(app, inv).catch((err) => { console.error('[live] invitation', err); try { inv.decline('busy'); } catch (e) { /* gone */ } }); };
   calls.onCup = (from, t, c) => { if (cupLine) cupLine(from, t, c); };
   // a gamepad goes over every screen of the game, and is the match's own while one is played
-  padMenus(window, { taken: () => !!screen && screen.padIsMine(), back: () => !!screen && screen.unpause(), start: () => !!screen && screen.unpause() });
+  padMenus(globalThis.window || globalThis, { taken: () => !!screen && screen.padIsMine(), back: () => !!screen && screen.unpause(), start: () => !!screen && screen.unpause() });
 }
 
 /* ---- 온라인 4강 토너먼트 (cup4.js): its lines travel with the calls', its matches are calls the room answers itself */
@@ -450,7 +450,7 @@ class LiveScreen {
     this.me = this.role === 'host' ? 0 : 1;
     this.at = params.at;
     this.rival = this.practice ? { uid: '', name: '컴퓨터', power: 0 } : { uid: String(params.rival.uid || ''), name: cleanLabel(params.rival.name, 16) || '플레이어', power: Number(params.rival.power) || 0 };
-    this.film = new Film(this.role);   // the newest frames of the match
+    this.film = this.role === 'host' ? new Film() : new GuestFilm(this.me);   // the newest frames of the match
     this.raf = 0;
     this.timers = [];
     this.popT = 0;
@@ -481,8 +481,9 @@ class LiveScreen {
       name: L.profileName(app.save), team,
       seconds: app.fast === true ? 4 : undefined,   // the play-through tests play a few seconds
       extra: app.fast === true ? 2 : undefined,
-      wait: this.hold, onReady: (r) => this.onReady(r), onPause: (r) => this.onPause(r), bet: this.bet, decide: !!this.cup, plan: L.settingPlan(app.save),
-      onStart: (x) => this.onStart(x), onFrame: (f, at) => this.onFrame(f, at), onEnd: (r) => this.onEnd(r),
+      wait: this.hold, onReady: (r) => this.onReady(r), onPause: (r) => { this.film.rest(!!r.on, this.clock()); this.onPause(r); }, bet: this.bet, decide: !!this.cup, plan: L.settingPlan(app.save),
+      onStart: (x) => { this.film.start(x.teams); this.onStart(x); }, onFrame: (f, at) => this.onFrame(f, at), onEnd: (r) => this.onEnd(r),
+      onSent: (n, i, at) => this.film.sent(n, i, at),
     };
     if (this.practice) {
       // the computer's team: my own formation, strength and 플레이스타일, so the match is level

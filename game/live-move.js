@@ -64,7 +64,8 @@ export const TACKLE_R = 2.3;
  * Pressed out of reach, but not further than LUNGE_R (m), he lunges at the ball for so long (s). The tackle comes when his foot
  * is there (FOOT_R), at the latest when the lunge is over and the ball in reach.
  */
-const LUNGE_R = 6, LUNGE_S = 0.25, FOOT_R = 1.4;
+export const LUNGE_R = 6;
+const LUNGE_S = 0.25, FOOT_R = 1.4;
 // the dribble (the user's "드리블도 존재해서 관통할수 있게 수비수", 2026-12-20): for DRIBBLE_S seconds the player with the
 // ball runs DRIBBLE_K times as fast, outfield opponents cannot take the ball off him and do not stand in his way;
 // then he must wait DRIBBLE_CD seconds for the next one
@@ -278,13 +279,15 @@ export function beside(st, i) {
 export function dribble(st, idx) {
   const p = st.players[idx];
   if (st.ball.owner !== idx || p.pos === 'GK' || p.drbCd > 0 || busy(p) || kicking(st, idx)) return;
-  const s = has(p, 'tech') ? PS.techS : DRIBBLE_S;
+  const s = dribbleFor(p);
   p.drb = T(s);
   p.drbCd = T(dribbleWait(p));
   startAct(st, idx, 'skill', { len: s });
   event(st, 'dribble', { actor: idx, x: p.x, y: p.y, power: 0.5 });
   psFx(st, idx, 'rapid', 'tech');
 }
+/** How long player p's dribble lasts (s). */
+export const dribbleFor = (p) => (has(p, 'tech') ? PS.techS : DRIBBLE_S);
 /** How long player p waits for his next dribble (s). */
 export const dribbleWait = (p) => (has(p, 'tech') ? PS.techCd : DRIBBLE_CD);
 
@@ -328,21 +331,21 @@ function duel(st, idx, d, auto = false) {
 /* ------------------------------------------------------------------ the body */
 
 /**
- * One tick of a body that wants to go at (wx, wy) m/s. The only place where a man's speed changes by himself; the guest's
- * screen runs his own man with it too (live-loop.js). led = the game moves him.
+ * One tick of a body that wants to go at (wx, wy) m/s. The only place where a man's speed changes by himself. soft = the game
+ * leads him.
  */
-export function drive(p, wx, wy, led = false) {
+export function drive(p, wx, wy, soft = false) {
   const v = hyp(p.vx, p.vy), want = hyp(wx, wy), ex = wx - p.vx, ey = wy - p.vy, e = hyp(ex, ey);
   if (v > 2 && want > 0.5 && p.vx * wx + p.vy * wy < 0.5 * v * want) p.plant = T(PLANT_S);
   else if (p.plant > 0) p.plant -= 1;
   if (e < 1e-6) return;
   const quick = has(p, 'quickstep');
   let a;
-  if (want < 0.1) a = Math.min(led ? LED : STOP, e * 10 + 12);
+  if (want < 0.1) a = Math.min(soft ? LED : STOP, e * 10 + 12);
   else {
     const tired = 1 + TIRED_GO * clamp(1 - p.sta / TIRED, 0, 1);
     a = e / ((v < STEP ? STEP_S : GO_S) * tired * (quick ? PS.quickGo : 1) * (p.drb > 0 ? 0.5 : 1)) + GO_A;   // (a dribble is a burst)
-    a = Math.min(a, led ? (v < WALK ? LED_WALK : LED) : p.plant > 0 ? HOLD : quick ? START * PS.quickKick : v < STEP ? START : HOLD);
+    a = Math.min(a, soft ? (v < WALK ? LED_WALK : LED) : p.plant > 0 ? HOLD : quick ? START * PS.quickKick : v < STEP ? START : HOLD);
   }
   const k = Math.min(1, (a * DT) / e);
   p.vx += ex * k; p.vy += ey * k;
@@ -361,6 +364,57 @@ export function breathe(p, wants) {
   }
   p.run = on ? 1 : 0;
   return 1 + (SPRINT_K - 1) * p.gear;
+}
+
+/** How fast man p runs (m/s): the same with the ball (the user's "공 잡았을떄도 속도 똑같게", 2026-12-20: nine tenths before). */
+const topOf = (p, own) => maxSpeed(p) * (has(p, 'rapid') && own ? PS.rapidBall : 1) * (has(p, 'quickstep') ? PS.quickTop : 1) * (has(p, 'grit') && !own ? PS.gritRun : 1);
+/** ... and how fast he may now: as in a sprint, or as in a dribble, not both at once. */
+const pace = (p, sprints, own) => topOf(p, own) * Math.max(breathe(p, sprints), p.drb > 0 ? (has(p, 'rapid') ? PS.rapidDribble : DRIBBLE_K) : 1);
+/** Where a hand wants its man to go: [x, y] in m/s. A dribble without a direction goes the way he looks. */
+function led(p, mx, my, runs, own) {
+  const len = hyp(mx, my);
+  if (len > 0.15) { const s = Math.min(1, len), v = s * pace(p, runs && s > 0.6, own); return [(mx / len) * v, (my / len) * v]; }
+  if (p.drb > 0) { const v = pace(p, false, own); return [p.dx * v, p.dy * v]; }
+  breathe(p, false);
+  return [0, 0];
+}
+/** He goes on for a tick; at the boards he stands: the speed he had is gone, or the picture would carry him on into them. */
+function goes(p) {
+  const x = p.x + p.vx * DT, y = p.y + p.vy * DT;
+  p.x = clamp(x, 0.6, FIELD.w - 0.6);
+  p.y = clamp(y, 0.6, FIELD.h - 0.6);
+  if (p.x !== x) p.vx = 0;
+  if (p.y !== y) p.vy = 0;
+}
+
+/**
+ * What the other browser must know of the man it steers to run him by itself (live-loop.js GuestFilm), beside what is in the
+ * picture: [what moves him, vx, vy (cm/s), braking for a turn, how far into a sprint (%), out of breath, dribbling for, no tackle for (ticks)].
+ */
+export function bodyOf(st, side) {
+  const i = st.ctl[side], p = st.players[i];
+  const by = st.phase !== 'play' || st.ko > 0 ? BY.nobody : p.stun > 0 ? BY.brake : p.act && p.act.hold ? BY.act : p.lunge > 0 || receives(st, i) ? BY.game : BY.hand;
+  return [by, Math.round(p.vx * 100), Math.round(p.vy * 100), p.plant, Math.round(p.gear * 100), p.spent, p.drb, Math.max(0, p.cd)];
+}
+/** What moves him: nobody (the match stands still), his hand, the game, his feet that brake (off balance), an act that has his body. */
+export const BY = Object.freeze({ nobody: 0, hand: 1, game: 2, brake: 3, act: 4 });
+/** ... read strictly at the other end: { by, vx, vy, plant, gear, spent, drb, cd }, or null. */
+export function readBody(raw) {
+  const top = [4, 4000, 4000, 99, 100, 1, 600, 600];
+  if (!Array.isArray(raw) || raw.length !== top.length || !raw.every((v, k) => Number.isInteger(v) && v <= top[k] && v >= (k === 1 || k === 2 ? -top[k] : 0))) return null;
+  return { by: raw[0], vx: raw[1] / 100, vy: raw[2] / 100, plant: raw[3], gear: raw[4] / 100, spent: raw[5], drb: raw[6], cd: raw[7] };
+}
+/** One tick of that man on the other screen, by the rules of movePlayers(). b = the ball, own = he has it. */
+export function replay(p, by, inp, b, own) {
+  if (p.drb > 0) p.drb -= 1;
+  let x = 0, y = 0;
+  if (by === BY.act) { const k = Math.exp(-GLIDE * DT); p.vx *= k; p.vy *= k; }
+  else if (by === BY.hand || by === BY.brake) {
+    if (by === BY.hand) [x, y] = led(p, inp.mx, inp.my, !!inp.s, own); else breathe(p, false);
+    drive(p, x, y);
+  }
+  goes(p);
+  if (by !== BY.act) look(p, b, own, x, y, null, false);
 }
 
 /**
@@ -396,12 +450,8 @@ export function movePlayers(st, inputs) {
     if (p.drb > 0) { p.drb -= 1; if (b.owner !== i) p.drb = 0; }
     if (p.cd > 0) p.cd -= 1;
     if (p.clash > 0) p.clash -= 1;
-    const rapid = has(p, 'rapid'), own = b.owner === i;
-    const sp = maxSpeed(p) * (rapid && own ? PS.rapidBall : 1)
-      * (has(p, 'quickstep') ? PS.quickTop : 1) * (has(p, 'grit') && !own ? PS.gritRun : 1);   // the same with the ball (the user's "공 잡았을떄도 속도 똑같게", 2026-12-20: nine tenths before)
-    // (as fast as a sprint, or as a dribble: not both at once)
-    const pace = (sprints) => sp * Math.max(breathe(p, sprints), p.drb > 0 ? (rapid ? PS.rapidDribble : DRIBBLE_K) : 1);
-    let tvx = 0, tvy = 0, face = null, led = false;
+    const own = b.owner === i;
+    let tvx = 0, tvy = 0, face = null, soft = false;
     const held = !!(p.act && p.act.hold);
     if (p.stun > 0 || held) {
       if (p.stun > 0) p.stun -= 1;
@@ -413,24 +463,19 @@ export function movePlayers(st, inputs) {
       const len = steered ? hyp(inp.mx, inp.my) : 0;
       const runs = steered && (inp.s === undefined ? botHurries(st, i) : !!inp.s);
       if (p.lunge > 0 && lunges(st, i, inp, steered)) {
-        const x = b.x + b.vx * 0.1 - p.x, y = b.y + b.vy * 0.1 - p.y, l = hyp(x, y) || 1, v = sp * SPRINT_K;
+        const x = b.x + b.vx * 0.1 - p.x, y = b.y + b.vy * 0.1 - p.y, l = hyp(x, y) || 1, v = topOf(p, own) * SPRINT_K;
         breathe(p, false);
         tvx = (x / l) * v; tvy = (y / l) * v;
-      } else if (steered && len > 0.15 && !receives(st, i)) {
-        const s = Math.min(1, len), v = s * pace(runs && s > 0.6);
-        tvx = (inp.mx / len) * v; tvy = (inp.my / len) * v;
-      } else if (steered && p.drb > 0) {
-        // a dribble without a direction goes the way he looks
-        const v = pace(false);
-        tvx = p.dx * v; tvy = p.dy * v;
+      } else if (steered && ((len > 0.15 && !receives(st, i)) || p.drb > 0)) {
+        [tvx, tvy] = led(p, inp.mx, inp.my, runs, own);
       } else if (!steered || (b.owner < 0 && b.to === i) || gk) {
         // moved by the game (a steered player a pass is meant for runs to it by himself: RECEIVE_S). What live-ai.js may
         // ask for: { x, y, run (the share of his speed) } and, if it likes, sprint and face (rad: where he looks on his way)
         const h = help[p.side], t = targetOf(st, i, h);
-        led = !steered && !gk;
+        soft = !steered && !gk;
         if (t.face !== undefined) face = t.face;
         const dx = t.x - p.x, dy = t.y - p.y, d = hyp(dx, dy), chases = steered || h[0] === i || h[2] === i;
-        const v0 = pace(hurries(p, t, d, chases) || (runs && d > 1));
+        const v0 = pace(p, hurries(p, t, d, chases) || (runs && d > 1), own);
         // close enough is there: he does not shuffle about his spot, and leaves it again only when it has moved on a little
         p.rest = d < 0.45 || (p.rest && !chases && !gk && d < 1.1) ? 1 : 0;
         if (!p.rest) {
@@ -441,14 +486,9 @@ export function movePlayers(st, inputs) {
     }
     if (p.qs > 0) p.qs -= 1;
     else if (has(p, 'quickstep') && st.ctl[p.side] === i && hyp(p.vx, p.vy) < 2.5 && hyp(tvx, tvy) > 6) { p.qs = T(4); psFx(st, i, 'quickstep'); }
-    if (held) { const k = Math.exp(-GLIDE * DT); p.vx *= k; p.vy *= k; } else drive(p, tvx, tvy, led);
-    const x = p.x + p.vx * DT, y = p.y + p.vy * DT;
-    p.x = clamp(x, 0.6, FIELD.w - 0.6);
-    p.y = clamp(y, 0.6, FIELD.h - 0.6);
-    // (at the boards he stands: the speed he had is gone, or the picture would carry him on into them)
-    if (p.x !== x) p.vx = 0;
-    if (p.y !== y) p.vy = 0;
-    if (!held) look(st, i, tvx, tvy, face, led);
+    if (held) { const k = Math.exp(-GLIDE * DT); p.vx *= k; p.vy *= k; } else drive(p, tvx, tvy, soft);
+    goes(p);
+    if (!held) look(p, b, own, tvx, tvy, face, soft);
   }
   st.players.forEach((p, i) => { if (p.drb > 0) slips(st, i); });
   shoulders(st);
@@ -469,18 +509,18 @@ function lunges(st, i, inp, steered) {
  * the way he ran before); standing or strolling, and a keeper always, at the ball. He turns at a limited rate, so a small
  * change of mind does not flick him round (the user's "선수 자체가 흔들리네", 2026-12-20).
  */
-function look(st, i, tvx, tvy, face, led) {
-  const p = st.players[i], b = st.ball, v = hyp(p.vx, p.vy), want = hyp(tvx, tvy), own = b.owner === i, gk = p.pos === 'GK' && !own;
+function look(p, b, own, tvx, tvy, face, soft) {
+  const v = hyp(p.vx, p.vy), want = hyp(tvx, tvy), gk = p.pos === 'GK' && !own;
   let wx = 0, wy = 0;
   if (face !== null) { wx = Math.cos(face); wy = Math.sin(face); }
-  else if (!gk && want > (led ? 1.4 : 0.1)) { wx = tvx / want; wy = tvy / want; }
+  else if (!gk && want > (soft ? 1.4 : 0.1)) { wx = tvx / want; wy = tvy / want; }
   else if (!gk && (v > 1.4 || (own && v > 0.5))) { wx = p.vx / v; wy = p.vy / v; }
   else if (!own) {
     const bd = hyp(b.x - p.x, b.y - p.y);
     if (bd > 1.5) { wx = (b.x - p.x) / bd; wy = (b.y - p.y) / bd; }
   }
   if (!wx && !wy) return;
-  const cur = Math.atan2(p.dy, p.dx), most = (own ? Math.min(TURN, (TURN_PUSH + v) / 0.95) : led ? TURN_LED : TURN) * DT;
+  const cur = Math.atan2(p.dy, p.dx), most = (own ? Math.min(TURN, (TURN_PUSH + v) / 0.95) : soft ? TURN_LED : TURN) * DT;
   let d = Math.atan2(wy, wx) - cur;
   while (d > Math.PI) d -= 2 * Math.PI;
   while (d < -Math.PI) d += 2 * Math.PI;

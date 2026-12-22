@@ -647,7 +647,7 @@ await test('a match over the line: both start, the guest sees pictures, its pres
   await timers.advance(3000, 11);
   assert.ok(s.host.snaps > 60, `the host draws every tick (${s.host.snaps})`);
   assert.ok(s.host.snaps > 2.7 * TICK_HZ * 0.9, `sixty steps a second (${s.host.snaps} in about 3 s)`);
-  assert.ok(s.guest.snaps > s.host.snaps * 0.4 && s.guest.snaps < s.host.snaps * 0.6, `the guest gets every second one (${s.guest.snaps} of ${s.host.snaps})`);
+  assert.ok(s.guest.snaps > s.host.snaps * 0.95, `and the guest gets every one of them (${s.guest.snaps} of ${s.host.snaps})`);
   assert.equal(s.guest.last.phase, 'play');
   // the guest runs to the left: its steered player moves left on the host's pitch
   const c = s.guest.last.ctl[1];
