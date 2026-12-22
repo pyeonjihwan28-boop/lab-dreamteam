@@ -2039,6 +2039,22 @@ export function penalty(save, aim, rng = Math.random, now) {
   return { goal, dive, miss, bonus, loss };
 }
 
+/**
+ * The chance of a penalty in percent, before it is taken: for a way (0 left, 1 centre, 2 right) or without one for any of them. No way is better than another, so
+ * a screen says one number: 64. The kicks of a 승부차기 have the same (league.js shootoutOdds).
+ */
+export function pkChance(way) {
+  const goal = (a) => (1 - PK_DIVE[a]) * (a === 1 ? 1 : 1 - PK_WIDE);
+  return Math.round(100 * (way === 0 || way === 1 || way === 2 ? goal(way) : (goal(0) + goal(1) + goal(2)) / 3));
+}
+/** What the bonus penalty of the finished draft would do: { chance, miss (percent), win, lose (coins, both positive) }, or null when there is none to take (penalty books the same). */
+export function penaltyOffer(save) {
+  const r = isObj(save) ? save.lastResult : null;
+  if (!isObj(r) || r.penalty || !isObj(r.coins)) return null;
+  const stake = Math.max(0, toNum(r.total) - toNum(r.coins.record)), chance = pkChance();
+  return { chance, miss: 100 - chance, win: stake, lose: Math.max(0, Math.min(Math.floor(stake / 2), Math.floor(toNum(save.coins)))) };
+}
+
 export function clearResult(save) {
   if (save) save.lastResult = null;
 }

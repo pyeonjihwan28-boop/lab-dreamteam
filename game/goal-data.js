@@ -59,7 +59,7 @@ export const HAND_TASKS = freeze([
 const TASK_ALL = (1 << HAND_TASKS.length) - 1;
 
 // ---------------------------------------------------------------------------
-// 이번 주 도전: the goals a set is made of. id: three characters, for good (they stand in saves and notes) · n: how much ·
+// 이번 주 도전: the goals a set is made of. id: three characters, for good (they stand in saves and notes) · n: how much, unit ·
 // hit(ev): how much of it an event is worth · fits(who, not): whether this player can do it (who: logic.js whoPlays; not: the
 // goals of the last set).
 // ev = { k: 'match', won, kind, id, gf, lab, labs, formation, drafted, champion, first } · { k: 'draft', lab, rating, chem } ·
@@ -82,28 +82,28 @@ const newLab = (who, not) => rarest(who.canLab.filter((l) => !not.includes(labGo
 
 const WEEK_LIST = [
   // about matches
-  { id: 'w05', kind: 'match', text: '경기 5승', n: 5, go: 'stadium', hit: won(always), fits: (w) => w.wins < 20 },
-  { id: 'w10', kind: 'match', text: '경기 10승', n: 10, go: 'stadium', hit: won(always), fits: (w) => w.wins >= 10 && w.wins < 200 },
-  { id: 'w20', kind: 'match', text: '경기 20승', n: 20, go: 'stadium', hit: won(always), fits: (w) => w.wins >= 100 },
-  { id: 'g30', kind: 'match', text: '30골 넣기', n: 30, go: 'stadium', hit: (ev) => (ev.k === 'match' ? ev.gf : 0), fits: (w) => w.wins >= 5 },
-  { id: 'gd4', kind: 'match', text: '서로 다른 경기장 4곳에서 승리', n: 4, go: 'stadium', set: true, hit: (ev) => (ev.k === 'match' && ev.won ? 1 << GROUND_ROW.indexOf(ev.id) & 8191 : 0), fits: (w) => w.lv >= 2 },
-  { id: 'c03', kind: 'match', text: '토너먼트 경기 3승', n: 3, go: 'cup', hit: won((ev) => ev.kind === 'c' || ev.kind === 'o'), fits: (w) => w.wins >= 5 },
-  { id: 'cup', kind: 'match', text: '토너먼트 우승', n: 1, go: 'cup', hit: won((ev) => ev.champion), fits: (w) => w.cups >= 1 },
+  { id: 'w05', kind: 'match', text: '경기 5승', n: 5, unit: '승', go: 'stadium', hit: won(always), fits: (w) => w.wins < 20 },
+  { id: 'w10', kind: 'match', text: '경기 10승', n: 10, unit: '승', go: 'stadium', hit: won(always), fits: (w) => w.wins >= 10 && w.wins < 200 },
+  { id: 'w20', kind: 'match', text: '경기 20승', n: 20, unit: '승', go: 'stadium', hit: won(always), fits: (w) => w.wins >= 100 },
+  { id: 'g30', kind: 'match', text: '30골 넣기', n: 30, unit: '골', go: 'stadium', hit: (ev) => (ev.k === 'match' ? ev.gf : 0), fits: (w) => w.wins >= 5 },
+  { id: 'gd4', kind: 'match', text: '서로 다른 경기장 4곳에서 승리', n: 4, unit: '곳', go: 'stadium', set: true, hit: (ev) => (ev.k === 'match' && ev.won ? 1 << GROUND_ROW.indexOf(ev.id) & 8191 : 0), fits: (w) => w.lv >= 2 },
+  { id: 'c03', kind: 'match', text: '토너먼트 경기 3승', n: 3, unit: '승', go: 'cup', hit: won((ev) => ev.kind === 'c' || ev.kind === 'o'), fits: (w) => w.wins >= 5 },
+  { id: 'cup', kind: 'match', text: '토너먼트 우승', n: 1, unit: '번', go: 'cup', hit: won((ev) => ev.champion), fits: (w) => w.cups >= 1 },
   // about building the team
-  { id: 'lb2', kind: 'team', text: '한 연구실 4명 이상인 팀 2개', n: 2, go: 'draft', hit: made((ev) => !!ev.lab), fits: always },
-  { id: 'ch2', kind: 'team', text: '케미 50 이상인 팀 2개', n: 2, go: 'draft', hit: made((ev) => ev.chem >= 50), fits: (w) => w.drafts >= 5 },
-  ...RATINGS.map((r) => ({ id: `r${r}`, kind: 'team', text: `평점 ${r} 이상인 팀 2개`, n: 2, go: 'draft', hit: made((ev) => ev.rating >= r), fits: (w) => askFor(w) === r })),
-  { id: 'mx3', kind: 'team', text: '네 연구실이 모인 팀으로 3승', n: 3, go: 'draft', hit: won((ev) => ev.labs === LAB_ROW.length), fits: always },
-  { id: 'dr3', kind: 'team', text: '드래프트 팀으로 3승', n: 3, go: 'draft', hit: won((ev) => ev.drafted), fits: (w) => w.wins >= 5 },
-  { id: 'en3', kind: 'team', text: '선수 강화 3번 성공', n: 3, go: 'album', hit: (ev) => (ev.k === 'star' ? 1 : 0), fits: (w) => w.stars >= 3 },
+  { id: 'lb2', kind: 'team', text: '한 연구실 4명 이상인 팀 2개', n: 2, unit: '개', go: 'draft', hit: made((ev) => !!ev.lab), fits: always },
+  { id: 'ch2', kind: 'team', text: '케미 50 이상인 팀 2개', n: 2, unit: '개', go: 'draft', hit: made((ev) => ev.chem >= 50), fits: (w) => w.drafts >= 5 },
+  ...RATINGS.map((r) => ({ id: `r${r}`, kind: 'team', text: `평점 ${r} 이상인 팀 2개`, n: 2, unit: '개', go: 'draft', hit: made((ev) => ev.rating >= r), fits: (w) => askFor(w) === r })),
+  { id: 'mx3', kind: 'team', text: '네 연구실이 모인 팀으로 3승', n: 3, unit: '승', go: 'draft', hit: won((ev) => ev.labs === LAB_ROW.length), fits: always },
+  { id: 'dr3', kind: 'team', text: '드래프트 팀으로 3승', n: 3, unit: '승', go: 'draft', hit: won((ev) => ev.drafted), fits: (w) => w.wins >= 5 },
+  { id: 'en3', kind: 'team', text: '선수 강화 3번 성공', n: 3, unit: '번', go: 'album', hit: (ev) => (ev.k === 'star' ? 1 : 0), fits: (w) => w.stars >= 3 },
   // about playing differently than usual
-  ...FORM_ROW.map((f) => ({ id: formGoal(f), kind: 'other', text: `${FORMATIONS[f].name}로 3승`, n: 3, go: 'draft', formation: f, hit: won((ev) => ev.formation === f), fits: (w, not) => newForm(w, not) === f })),
-  ...LABS.map((l) => ({ id: labGoal(l.code), kind: 'other', text: `${l.mark} 4명 이상인 팀으로 3승`, n: 3, go: 'bestxi', lab: l.code, hit: won((ev) => ev.lab === l.code), fits: (w, not) => newLab(w, not) === l.code })),
-  { id: 'sp2', kind: 'other', text: '스페셜 경기장 2승', n: 2, go: 'special', hit: won((ev) => ev.kind === 'x'), fits: (w) => w.lv >= 4 },
-  { id: 'gnd', kind: 'other', text: '도장 없는 경기장에서 1승', n: 1, go: 'stadium', hit: won((ev) => ev.first), fits: (w) => w.newGround },
-  { id: 'hd1', kind: 'other', text: '직접 조작 연습 1경기', n: 1, go: 'practice', hit: hand(always), fits: (w) => w.hand === 0 },
-  { id: 'hw2', kind: 'other', text: '보통 이상 연습 2승', n: 2, go: 'practice', hit: hand((ev) => ev.win && ev.rank >= 1), fits: (w) => w.hand >= 1 && w.handWins >= 1 && w.hardWins < 1 },
-  { id: 'hh1', kind: 'other', text: '어려움 연습 1승', n: 1, go: 'practice', hit: hand((ev) => ev.win && ev.rank >= 2), fits: (w) => w.midWins >= 2 || w.hardWins >= 1 },
+  ...FORM_ROW.map((f) => ({ id: formGoal(f), kind: 'other', text: `${FORMATIONS[f].name}로 3승`, n: 3, unit: '승', go: 'draft', formation: f, hit: won((ev) => ev.formation === f), fits: (w, not) => newForm(w, not) === f })),
+  ...LABS.map((l) => ({ id: labGoal(l.code), kind: 'other', text: `${l.mark} 4명 이상인 팀으로 3승`, n: 3, unit: '승', go: 'bestxi', lab: l.code, hit: won((ev) => ev.lab === l.code), fits: (w, not) => newLab(w, not) === l.code })),
+  { id: 'sp2', kind: 'other', text: '스페셜 경기장 2승', n: 2, unit: '승', go: 'special', hit: won((ev) => ev.kind === 'x'), fits: (w) => w.lv >= 4 },
+  { id: 'gnd', kind: 'other', text: '도장 없는 경기장에서 1승', n: 1, unit: '승', go: 'stadium', hit: won((ev) => ev.first), fits: (w) => w.newGround },
+  { id: 'hd1', kind: 'other', text: '직접 조작 연습 1경기', n: 1, unit: '경기', go: 'practice', hit: hand(always), fits: (w) => w.hand === 0 },
+  { id: 'hw2', kind: 'other', text: '보통 이상 연습 2승', n: 2, unit: '승', go: 'practice', hit: hand((ev) => ev.win && ev.rank >= 1), fits: (w) => w.hand >= 1 && w.handWins >= 1 && w.hardWins < 1 },
+  { id: 'hh1', kind: 'other', text: '어려움 연습 1승', n: 1, unit: '승', go: 'practice', hit: hand((ev) => ev.win && ev.rank >= 2), fits: (w) => w.midWins >= 2 || w.hardWins >= 1 },
 ];
 export const WEEK_DEFS = freeze(WEEK_LIST);
 export const WEEK_KINDS = freeze([{ id: 'match', name: '경기' }, { id: 'team', name: '팀' }, { id: 'other', name: '색다르게' }]);

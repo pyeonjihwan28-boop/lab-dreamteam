@@ -8,7 +8,7 @@ import * as G from './league.js';
 import { TIERS, FORMATIONS, LAB } from './data.js';
 import { SEASON, trophyText } from './league-data.js';
 import { LEVELS } from './live-tactics.js';
-import { COUNT_ROWS, GOAL_CUPS, GOAL_GROUNDS, HAND_TASKS, WEEK_DEFS, WEEK_KINDS, goalValue, lastByHand, stampsOf, stepOf, weekCount } from './goal-data.js';
+import { COUNT_ROWS, GOAL_CUPS, HAND_TASKS, WEEK_DEFS, WEEK_KINDS, goalValue, lastByHand, stampsOf, stepOf, weekCount } from './goal-data.js';
 
 const isObj = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
 const fmt = (n) => Math.trunc(Number(n) || 0).toLocaleString('ko-KR');
@@ -40,6 +40,7 @@ export function placeOf(save, place, more = {}) {
   }
   if (place === 'card') return { label: '선수 강화', modal: 'card', args: [more.card] };
   if (place === 'album') return { label: '도감', view: 'album', params: {} };
+  if (place === 'shop') return { label: '상점', view: 'shop', params: {} };
   if (place === 'bestxi') return { label: '베스트 VII', view: 'bestxi', params: {} };
   if (place === 'daily') return { label: '출석 보상', modal: 'daily', args: [] };
   if (place === 'goals') return { label: '미션', view: 'missions', params: {} };
@@ -56,7 +57,7 @@ export function follow(app, action) {
 // ---------------------------------------------------------------------------
 
 /**
- * The set of the week: { name, goals: [{ id, kind, kindName, text, n, of, count, left, pct, done, action }] (always three), done, of, state:
+ * The set of the week: { name, goals: [{ id, kind, kindName, text, n, of, count ('2/3'), left, leftText ('1승 남음'), pct, done, action }] (always three), done, of, state:
  * 'open' | 'ready' (the ticket waits: L.claimWeek) | 'taken', reward, weeks (sets finished so far), say (one line for the head) }.
  * An open set has no end: it stays until it is done.
  */
@@ -65,7 +66,7 @@ export function weekStatus(save, now) {
   const goals = w.ids.map((id) => {
     const d = WEEK_DEFS.find((x) => x.id === id), n = weekCount(d, w.prog[id]);
     return {
-      id, kind: d.kind, kindName: WEEK_KINDS.find((k) => k.id === d.kind).name, text: d.text, n, of: d.n, count: `${n}/${d.n}`, left: d.n - n, pct: pctOf(n, d.n), done: n >= d.n,
+      id, kind: d.kind, kindName: WEEK_KINDS.find((k) => k.id === d.kind).name, text: d.text, n, of: d.n, count: `${n}/${d.n}`, left: d.n - n, leftText: n >= d.n ? '달성' : `${d.n - n}${d.unit} 남음`, pct: pctOf(n, d.n), done: n >= d.n,
       action: placeOf(save, d.go, { formation: d.formation }),
     };
   });
@@ -248,6 +249,3 @@ export function practiceTasks(save) {
   const done = whole(isObj(save) && isObj(save.goals) && isObj(save.goals.hand) ? save.goals.hand.done : 0);
   return HAND_TASKS.map((t, i) => ({ id: t.id, text: t.text, no: i + 1, done: ((done >> i) & 1) === 1 }));
 }
-
-/** Which grounds still give a first stamp to this formation, of those that are open: ids (for advice.js). */
-export const freshGrounds = (save, formation) => GOAL_GROUNDS.filter((d) => stampsOf(isObj(save) ? save.goals : null, d.id).some((s) => s.id === formation && !s.have)).map((d) => d.id);

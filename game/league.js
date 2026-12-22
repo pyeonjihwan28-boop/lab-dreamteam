@@ -390,7 +390,7 @@ function bestXIRating(save) {
 }
 
 /** Why a stadium / special / cup is closed for this save ('' = open). */
-function lockText(save, def) {
+export function lockText(save, def) {
   const g = lg(save);
   if (g.lv < def.lv) return `${leagueDef(def.lv).name}부터 열려요`;
   if (def.bx > 0) {
@@ -889,6 +889,28 @@ export function shootoutKick(save, aim, rng = Math.random, now) {
   if (res) out.final = settlePk(save, p, res, now);
   else out.state = shootout(save);
   return out;
+}
+/**
+ * The chances of the waiting shootout in percent, for the screen, or null without one: { kick (the player's next kick goes in, the same for every way:
+ * logic.js pkChance), theirs (one of the opponent's), win (the whole shootout, from the kicks so far) }.
+ */
+export function shootoutOdds(save) {
+  const p = pkOf(save);
+  if (!p) return null;
+  const goal = (aim) => (1 - PK_DIVE[aim]) * (aim === 1 ? 1 : 1 - PK_WIDE), mine = goal(1), theirs = PK_DIVE.reduce((n, d, aim) => n + d * goal(aim), 0);
+  // from `a` kicks each, m against o: the player kicks, then, unless that decided it, the opponent
+  const win = (a, m, o) => {
+    if (a >= PK_ROUNDS) return m !== o ? (m > o ? 1 : 0) : (mine * (1 - theirs)) / (mine * (1 - theirs) + theirs * (1 - mine));
+    const after = (x, y, b) => { const r = pkDecided({ my: ones(a + 1, x), op: ones(b, y) }); return r ? (r === 'W' ? 1 : 0) : null; };
+    let sum = 0;
+    for (const [x, p1] of [[m + 1, mine], [m, 1 - mine]]) {
+      const now = after(x, o, a);
+      sum += p1 * (now !== null ? now : [[o + 1, theirs], [o, 1 - theirs]].reduce((n, [y, p2]) => n + p2 * (after(x, y, a + 1) ?? win(a + 1, x, y)), 0));
+    }
+    return sum;
+  };
+  const ones = (n, k) => Array.from({ length: n }, (_, i) => (i < k ? 1 : 0)), n = Math.round(100 * win(p.pk.my.length, sum01(p.pk.my), sum01(p.pk.op)));
+  return { kick: Math.round(100 * mine), theirs: Math.round(100 * theirs), win: Math.max(1, Math.min(99, n)) };
 }
 /** Plays the waiting shootout to its end with random aims (tests, and a way out for a screen that cannot show it): the settled match or null. */
 export function autoShootout(save, rng = Math.random, now) {
