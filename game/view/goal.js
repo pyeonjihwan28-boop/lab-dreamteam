@@ -57,7 +57,7 @@ export function drawGoal(ctx, side, part, { k, net = null, frame = null, ball = 
     let dx = 0, dy = 0, dz = 0;
     if (net) {
       const on = net.on || 'back', d = on === 'side' ? Math.hypot(deep - (net.deep ?? 1.4), (z - net.z) * 1.3) + Math.abs(y - (net.y < 51 ? Y0 : Y1)) * 1.5 : Math.hypot(y - net.y, (z - net.z) * 0.9) + (on === 'back' ? Math.max(0, ROOF - deep) * 0.8 : 0), p = netPush(net, d);
-      if (on === 'side') dy = (net.y < 51 ? -1 : 1) * p * 0.7; else if (on === 'roof') dz = p * 0.5; else dx = p * Math.min(1, deep / ROOF);
+      if (on === 'side') dy = (net.y < 51 ? -1 : 1) * p * 1.15; else if (on === 'roof') dz = p * 0.5; else dx = p * Math.min(1, deep / ROOF);
     }
     if (inside) {
       const rest = z > BACK ? ROOF : DEEP + (ROOF - DEEP) * (z / BACK), over = (ball.x - x0) * out + 0.95 - rest;

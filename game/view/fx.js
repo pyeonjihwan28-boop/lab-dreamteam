@@ -18,8 +18,8 @@ const ease = (t) => 1 - (1 - Math.min(1, Math.max(0, t))) ** 3;
  * its cloud and in how many poses it goes, scar = [the ink of a mark, how strong, the ink of the scratches in it].
  */
 const STUFF = {
-  grass: (v) => ({ bits: [v.shade, mix(v.a, '#8fb552', 0.5), '#5b4a2b'], dust: mix(v.a, '#e6dcb4', 0.4), poses: 2, scar: [mix(v.shade, '#3b2f17', 0.55), 0.62, mix(v.a, '#a99f62', 0.5)] }),
-  dirt: (v) => ({ bits: [mix(v.a, '#c9a878', 0.5), v.shade], dust: mix(v.a, '#e2c79a', 0.55), poses: 4, scar: [v.shade, 0.5, mix(v.a, '#d2b283', 0.5)] }),
+  grass: (v) => ({ bits: [mix(v.a, '#a8cf6a', 0.55), '#6d5631', v.shade], dust: mix(v.a, '#e6dcb4', 0.4), poses: 2, scar: [mix(v.shade, '#3b2f17', 0.55), 0.62, mix(v.a, '#a99f62', 0.5)] }),
+  dirt: (v) => ({ bits: [mix(v.a, '#e0c391', 0.5), mix(v.a, '#c9a878', 0.3), v.shade], dust: mix(v.a, '#ecd5aa', 0.58), poses: 5, scar: [v.shade, 0.5, mix(v.a, '#d2b283', 0.5)] }),
   turf: (v) => ({ bits: ['#0b100d', '#0b100d', mix(v.a, '#8fd49a', 0.4)], dust: mix(v.a, PAPER, 0.3), poses: 2, scar: [mix(v.a, PAPER, 0.2), 0.34, '#0b100d'] }),
   paint: (v) => ({ bits: [], dust: mix(v.a, PAPER, 0.34), poses: 2, scar: [v.shade, 0.3, INK] }),
   court: (v) => ({ bits: [], dust: '', poses: 0, scar: [INK, 0.26, INK] }),
@@ -94,7 +94,7 @@ const MARKS = 40;                    // so many marks are kept for a new size of
 /** v = the venue, inks = the teams' colours, me = the side that watches (-1: nobody's), cup = a won match ends in paper, low = less of it. */
 export class Fx {
   constructor({ v, inks, me = -1, cup = false, low = false }) {
-    Object.assign(this, { v, inks, me, cup, low, out: STUFF[v.ground](v), g: null, marks: [], jolt: null, joy: null, party: null });
+    Object.assign(this, { v, inks, me, cup, low, out: STUFF[v.ground](v), g: null, marks: [], jolt: null, joy: null, party: null, kick: null });
     this.bits = pool(low ? 16 : 44, () => ({ t0: -1e9, end: 0, x: 0, y: 0, vx: 0, vy: 0, vz: 0, s: 0, ink: '', r: 0, w: 0 }));
     this.puffs = pool(low ? 6 : 18, () => ({ t0: -1e9, x: 0, y: 0, s: 0, n: 0 }));
     this.stroke = new Stroke(); this.on = new Map(); this.steps = new Float32Array(28).fill(-99);
@@ -103,13 +103,13 @@ export class Fx {
   /** The still picture was made anew: what lies on the ground goes on it again. g takes metres. */
   fit(g) { this.g = g; for (const m of this.marks) scar(g, m, this.out.scar); }
 
-  /** Bits fly from (x, y) along (dx, dy), n of them, power 0..1. */
+  /** n bits fly from (x, y) to both sides of the way (dx, dy), like water off a bow: straight on they would lie under the stroke. */
   spray(x, y, dx, dy, n, power, now) {
     const { bits } = this.out, d = Math.hypot(dx, dy) || 1, ux = dx / d, uy = dy / d;
     if (!bits.length) return;
     for (let i = 0; i < n; i++) {
-      const b = this.bits.next(), q = (this.seed += 1), f = (2.5 + luck(q, 1) * 8) * (0.5 + power * 0.7), a = (luck(q, 2) - 0.5) * 5;
-      b.t0 = now + luck(q, 8) * 30; b.x = x + (luck(q, 3) - 0.5) * 0.7; b.y = y + (luck(q, 4) - 0.5) * 0.4; b.vx = ux * f - uy * a; b.vy = uy * f + ux * a; b.vz = 2 + luck(q, 5) * 3.4 * (0.6 + power * 0.5);
+      const b = this.bits.next(), q = (this.seed += 1), f = (1.8 + luck(q, 1) * 6.5) * (0.6 + power * 0.6), a = (i % 2 ? 1 : -1) * (0.2 + luck(q, 2) * 0.95), c = Math.cos(a) * f, s = Math.sin(a) * f;
+      b.t0 = now + luck(q, 8) * 30; b.x = x + (luck(q, 3) - 0.5) * 0.7; b.y = y + (luck(q, 4) - 0.5) * 0.4; b.vx = ux * c - uy * s; b.vy = uy * c + ux * s; b.vz = 2 + luck(q, 5) * 3.4 * (0.6 + power * 0.5);
       b.s = 0.24 + luck(q, 6) ** 2 * 0.5; b.ink = bits[Math.floor(luck(q, 7) * bits.length)]; b.r = luck(q, 9) * PI2; b.w = (luck(q, 10) - 0.5) * 26; b.end = (2 * b.vz) / G + 0.25 + luck(q, 11) * 0.5;
     }
   }
@@ -124,22 +124,23 @@ export class Fx {
     if (SHOTS.has(name)) { const p = raised(ev.x, ev.y, ev.z || 0); st.begin(p[0], p[1], 0.62 + 0.4 * power, this.inks[side], (this.seed += 1) % 97); }
     if (name === 'end' && this.cup && f && (f.win >= 0 || f.score[0] !== f.score[1])) this.party = { side: f.win >= 0 ? f.win : f.score[1] > f.score[0] ? 1 : 0, t0: now };
     if (calm) return;
-    // the way the ball goes; if it does not go yet, the way he looks
-    const p = f && f.players && f.players[ev.actor], goes = ball && ball.vx * ball.vx + ball.vy * ball.vy > 9, vx = goes ? ball.vx : p ? Math.cos(p.dir) : 0, vy = goes ? ball.vy : p ? Math.sin(p.dir) : 0;
     const dirt = this.v.ground === 'dirt', few = this.low ? 0.5 : 1;
     if (KICKED.has(name) && !(ev.z > 0.5)) {
-      if (power > 0.42) this.spray(ev.x, ev.y, vx, vy, Math.round((3 + 9 * power) * few), power, now);
-      this.puff(ev.x, ev.y + 0.2, 0.7 + power * 0.8, now);
-    } else if (dirt && (name === 'pass' || name === 'through')) this.puff(ev.x, ev.y + 0.2, 0.6, now);
-    if (name === 'bounce' && power > 0.12) { this.puff(ev.x, ev.y, 0.5 + power * 1.3, now); if (power > 0.3) this.spray(ev.x, ev.y, vx, vy, Math.round(4 * few), power * 0.6, now); }
-    if (name === 'slide' || (name === 'steal' && ev.extra)) { if (p) this.spray(p.x, p.y, p.vx || vx, p.vy || vy, Math.round((name === 'slide' ? 10 : 5) * few), 0.6, now); this.puff(ev.x, ev.y, 1.1, now); }
+      if (power > 0.42) this.kick = { x: ev.x, y: ev.y, actor: ev.actor, n: Math.round((4 + 9 * power) * few), power, until: now + 90 };
+      this.puff(ev.x, ev.y + 0.2, dirt ? 1.2 + power : 0.7 + power * 0.8, now);
+    } else if (dirt && (name === 'pass' || name === 'through')) this.puff(ev.x, ev.y + 0.2, 0.9, now);
+    if (name === 'bounce' && power > 0.12) { this.puff(ev.x, ev.y, (dirt ? 0.9 : 0.5) + power * 1.3, now); if (power > 0.3 && ball) this.spray(ev.x, ev.y, ball.vx, ball.vy, Math.round(4 * few), power * 0.6, now); }
     if (name === 'board') this.jolt = { side: ev.extra, x: ev.x, y: ev.y, power: Math.max(0.25, power), t0: now };
   }
 
   /** The marks of those who slide just now, and dust at the feet of those who run fast over earth. */
   follow(f, now, calm) {
     if (!f || !f.players) return;
-    const st = this.stroke;
+    const st = this.stroke, few = this.low ? 0.5 : 1, dusty = this.v.ground === 'dirt', kick = this.kick;
+    if (kick) {                                                  // turf flies the way the ball goes: in the picture of the kick it does not go yet
+      const b = f.ball, p = f.players[kick.actor], goes = b.vx * b.vx + b.vy * b.vy > 80;
+      if (goes || now >= kick.until) { this.kick = null; this.spray(kick.x, kick.y, goes ? b.vx : p ? Math.cos(p.dir) : 0, goes ? b.vy : p ? Math.sin(p.dir) : 0, kick.n, kick.power, now); }
+    }
     if (st.live) { const b = f.ball, p = raised(b.x, b.y, b.z); if (b.owner >= 0) st.end(now, 200); else st.add(p[0], p[1]); }
     const j = this.joy, over = f.phase !== 'goal' && (!j || now - j.t0 > 300);          // the match goes on: stroke and light are done
     if (st.hold && over) { st.hold = false; st.gone = now; }
@@ -151,13 +152,14 @@ export class Fx {
         const goes = Math.hypot(p.vx, p.vy) > 1, ux = goes ? p.vx : Math.cos(a.dir), uy = goes ? p.vy : Math.sin(a.dir), d = Math.hypot(ux, uy) || 1, dive = a.kind === 'dive';
         if (!m) this.on.set(i, { ux: ux / d, uy: uy / d, x0: p.x - (ux / d) * (dive ? 0.8 : 1.5), y0: p.y - (uy / d) * (dive ? 0.8 : 1.5), x1: 0, y1: 0, ahead: dive ? 1.8 : 2.7, wide: dive ? 0.74 : 0.6, seed: (this.seed += 1) % 991, t0: now });
         const n = this.on.get(i), grown = calm ? 1 : ease((now - n.t0) / 160); n.x1 = p.x + n.ux * n.ahead * grown; n.y1 = p.y + n.uy * n.ahead * grown;
+        if (!calm && now - (n.fed || 0) > 70 && (dive ? !n.fed : a.t < 0.5)) { n.fed = now; this.spray(n.x1, n.y1, n.ux, n.uy, Math.round((dive ? 6 : 4) * few), 0.6, now); this.puff(n.x1, n.y1 + 0.2, dusty ? 1.6 : 0.8, now); }
       } else if (m) {
         this.on.delete(i);
         if (!f.story) { this.marks.push(m); if (this.marks.length > MARKS) this.marks.shift(); if (this.g) scar(this.g, m, this.out.scar); }
       }
-      if (this.v.ground !== 'dirt' || calm || a || Math.hypot(p.vx, p.vy) < 7.5) return;
+      if (!dusty || calm || a || Math.hypot(p.vx, p.vy) < 7.5) return;
       const far = Math.hypot(p.x - this.steps[2 * i], p.y - this.steps[2 * i + 1]);
-      if (far > 3.4) { if (far < 9) this.puff(p.x - p.vx * 0.04, p.y, 0.5 + luck(i, Math.round(p.x)) * 0.35, now); this.steps[2 * i] = p.x; this.steps[2 * i + 1] = p.y; }
+      if (far > 2.8) { if (far < 9) this.puff(p.x - p.vx * 0.05, p.y, 0.85 + luck(i, Math.round(p.x)) * 0.45, now); this.steps[2 * i] = p.x; this.steps[2 * i + 1] = p.y; }
     });
   }
 
@@ -186,7 +188,7 @@ export class Fx {
   /** How much of the light after a goal is on, 0..1. */
   glow(g, now, calm) { const on = calm ? 1 : Math.min(1, (now - g.t0) / 220), off = g.off ? 1 - (now - g.off) / (calm ? 1 : 320) : 1; if (off <= 0) this.joy = null; return Math.max(0, Math.min(on, off)); }
 
-  /** Over the ground and the people round it, behind the men: the light on the scorer, dust, the stroke. */
+  /** Over the ground and the people round it, behind the men: the light on the scorer, dust, bits, the stroke. */
   air(ctx, cam, f, now, calm) {
     const g = this.joy;
     if (g && this.v.light !== 'day' && (this.me < 0 || g.side === this.me)) {
@@ -197,30 +199,33 @@ export class Fx {
         ctx.globalAlpha = 0.13 * a; ctx.beginPath(); ctx.ellipse(x, y, 6.6, 3.5, 0, 0, PI2); ctx.fill(); ctx.globalAlpha = 1;
       }
     }
-    if (!calm) this.dust(ctx, now);
+    if (!calm) { this.dust(ctx, now); this.fly(ctx, now); }
     this.stroke.draw(ctx, now, calm);
   }
-  /** Flat clouds in two (on earth four) poses: they jump open, break up and are gone. */
-  dust(ctx, now) {
-    const { poses, dust } = this.out;
-    for (const p of this.puffs.l) {
-      const i = Math.floor((now - p.t0) / 75);
-      if (now < p.t0 || i >= poses) continue;
-      const u = (i + 1) / poses, n = 4 + (i % 2); ctx.fillStyle = dust; ctx.globalAlpha = poses > 2 ? 0.85 - 0.5 * u : 0.86 - 0.3 * u; ctx.beginPath();
-      for (let j = 0; j < n; j++) { const a = (j / n) * PI2 + luck(p.n, j) * 1.4, d = p.s * (0.35 + 1.5 * u) * (0.7 + luck(p.n, j + 9) * 0.6), q = p.s * (0.72 - 0.4 * u) * (0.6 + luck(p.n, j + 20) * 0.8), x = p.x + Math.cos(a) * d * 1.35, y = p.y + Math.sin(a) * d * 0.55 - u * p.s * 0.9; ctx.moveTo(x + q, y); ctx.ellipse(x, y, q, q * 0.78, 0, 0, PI2); }
-      ctx.fill();
-    }
-    ctx.globalAlpha = 1;
-  }
-
-  /** In front of the men: bits in the air, paper from the roof. */
-  front(ctx, cam, f, now, calm) {
-    if (!calm) for (const b of this.bits.l) {
+  /** Bits in the air. They pass behind the men and the ball: a clod must not hide the ball it was kicked up with. */
+  fly(ctx, now) {
+    for (const b of this.bits.l) {
       const t = (now - b.t0) / 1000;
       if (t < 0 || t > b.end) continue;
       const land = (2 * b.vz) / G, u = Math.min(t, land), p = raised(b.x + b.vx * u, b.y + b.vy * u, Math.max(0, b.vz * u - 0.5 * G * u * u)), a = b.r + b.w * u, s = b.s * Math.min(1, (b.end - t) * 6), c = Math.cos(a) * s, d = Math.sin(a) * s * 0.7;
       ctx.fillStyle = b.ink; ctx.beginPath(); ctx.moveTo(p[0] + c, p[1] + d); ctx.lineTo(p[0] - d, p[1] + c * 0.6); ctx.lineTo(p[0] - c, p[1] - d); ctx.lineTo(p[0] + d, p[1] - c * 0.6); ctx.fill();
     }
+  }
+  /** Flat clouds in two (on earth five) poses: they jump open, climb, break up and are gone. */
+  dust(ctx, now) {
+    const { poses, dust } = this.out;
+    for (const p of this.puffs.l) {
+      const i = Math.floor((now - p.t0) / 75);
+      if (now < p.t0 || i >= poses) continue;
+      const u = (i + 1) / poses, n = 5 + (i % 2); ctx.fillStyle = dust; ctx.globalAlpha = poses > 2 ? 0.9 - 0.45 * u : 0.86 - 0.3 * u; ctx.beginPath();
+      for (let j = 0; j < n; j++) { const a = (j / n) * PI2 + luck(p.n, j) * 1.4, d = p.s * (0.3 + 1.15 * Math.sqrt(u)) * (0.6 + luck(p.n, j + 9) * 0.6), q = p.s * (0.8 - 0.62 * u * u) * (0.55 + luck(p.n, j + 20) * 0.7), x = p.x + Math.cos(a) * d * 1.3, y = p.y + Math.sin(a) * d * 0.6 - u * p.s * (poses > 2 ? 1.5 : 0.9); ctx.moveTo(x + q, y); ctx.ellipse(x, y, q, q * 0.8, 0, 0, PI2); }
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  /** In front of the men: paper from the roof. */
+  front(ctx, cam, f, now, calm) {
     const q = this.party;
     if (!q || calm) return;
     const t = (now - q.t0) / 1000, inks = [this.inks[q.side], GOLD, PAPER, this.inks[q.side], GOLD];

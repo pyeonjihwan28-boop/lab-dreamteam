@@ -133,6 +133,17 @@ test('a hard shot throws turf and draws the brush stroke; both are gone within a
   fx.cue({ name: 'catch', actor: 13, extra: 1, x: 90, y: 50, z: 1, power: 0.8 }, flying(300), 1300, false);
   assert.equal(play(fx, 1300, 1700, flying(300)).count('fill'), 0, 'nothing is left');
 });
+test('turf flies the way the ball goes, to both sides of it and behind the men, though the picture of the kick does not know the way yet', () => {
+  const fx = new Fx({ v: VENUES.lawn, inks: [PAPER, LAB.KL] }), rests = frame({ ball: { x: 80, y: 50, z: 0, vx: 0, vy: 0, vz: 0, owner: 3 } }), goes = frame({ ball: { x: 79, y: 50, z: 0, vx: -28, vy: 0, vz: 0, owner: -1 } });
+  fx.cue(shot(), rests, 1000, false); play(fx, 1000, 16, rests);
+  assert.equal(fx.bits.l.filter((b) => b.t0 > 0).length, 0, 'it waits for the ball');
+  play(fx, 1032, 32, goes);
+  const out = fx.bits.l.filter((b) => b.t0 > 0);
+  assert.ok(out.length >= 8 && out.every((b) => b.vx < 0) && out.some((b) => b.vy > 0.3) && out.some((b) => b.vy < -0.3));
+  const p = paper(); fx.front(p.ctx, CAM, goes, 1080, false); assert.equal(p.count('fill'), 0, 'no clod hides the ball');
+  const never = new Fx({ v: VENUES.lawn, inks: [PAPER, LAB.KL] }); never.cue(shot(), rests, 1000, false); play(never, 1000, 200, rests);
+  assert.ok(never.bits.l.some((b) => b.t0 > 0), 'after a moment it flies the way he looks');
+});
 test('nothing flies on a hard floor, dust rises on earth; the pools do not grow', () => {
   const hall = new Fx({ v: VENUES.hall, inks: [PAPER, LAB.KL] }), dirt = new Fx({ v: VENUES.dirt, inks: [PAPER, LAB.KL] });
   for (const f of [hall, dirt]) for (let i = 0; i < 200; i++) f.cue(shot({ name: i % 2 ? 'long' : 'slide', extra: 1 }), kicked, 1000 + i, false);
