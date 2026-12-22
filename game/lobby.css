@@ -404,12 +404,6 @@ button.lob-slot.is-ready small { color: var(--green); font-weight: 800; font-siz
 .lob-slots-k b { color: var(--paper); }
 .lob-slots-k.is-full { color: var(--gold); }
 /* the opened pack's cards (dialog) */
-.lob-pk { list-style: none; margin: 0 0 12px; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
-.lob-pk-card { display: grid; justify-items: center; gap: 3px; text-align: center; min-width: 0; }
-.lob-pk-card > span { display: block; width: 100%; max-width: 120px; }
-.lob-pk-card b { font: 800 15px/1.2 var(--f-body); }
-.lob-pk-card small { font-size: 13px; color: var(--muted); }
-.lob-pk-card small.is-new { color: var(--green); font-weight: 800; }
 
 .lob-go { display: grid; gap: 6px; }
 .lob-track {
@@ -469,8 +463,6 @@ button.lob-slot.is-ready small { color: var(--green); font-weight: 800; font-siz
   font: 700 14px/1 var(--f-body) !important;
 }
 .lob-link svg { color: var(--muted); flex: none; }
-.lob-status { padding: 0; }
-.lob-status .lb-cup { gap: 18px; }
 
 /* ---------- wider screens ---------- */
 @container lobbox (min-width: 420px) {

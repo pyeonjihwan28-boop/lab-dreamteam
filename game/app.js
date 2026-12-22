@@ -51,12 +51,6 @@ function ic(name, size = 24) {
     return '';
   }
 }
-function emblem(code, size = 24) {
-  try { return A.emblemSVG(code, { size }) || ''; } catch (err) { console.error('[shell] emblemSVG()', err); return ''; }
-}
-function brush(w, h, color) {
-  try { return A.brushSVG({ w, h, color }) || ''; } catch (err) { console.error('[shell] brushSVG()', err); return ''; }
-}
 function safe(fn, fallback) {
   try { const v = fn(); return v === undefined ? fallback : v; } catch (err) { console.error('[shell]', err); return fallback; }
 }
@@ -1183,116 +1177,10 @@ function ctaSubText() {
   return p.short ? `스핀 1번에 ${fmt(cost)}코인 · 지금은 코인이 모자라요` : '';
 }
 
-function signed(n) {
-  const v = Number(n) || 0;
-  return v > 0 ? `+${v}` : v < 0 ? `−${Math.abs(v)}` : '0';
-}
-
-// 대회 현황: the real tournament's table, results, scorers and next matches (the lobby's dialog).
-function statusHTML() {
-  const T = D.TOURNAMENT || {};
-  const labShort = (code) => D.LAB?.[code]?.short || code;
-  const person = (pid) => db.personById?.[pid] || null;
-  const table = safe(() => D.standings(), []) || [];
-  const matches = Array.isArray(D.MATCHES) ? D.MATCHES : [];
-  const played = matches.filter((m) => m.played && m.goals);
-  const upcoming = matches.filter((m) => !m.played);
-
-  const rows = table
-    .map(
-      (r) =>
-        `<tr><td class="c-rk">${esc(r.rank)}</td>` +
-        `<td class="c-team"><span class="lb-team"><span aria-hidden="true">${emblem(r.code, 34)}</span><span>${esc(labShort(r.code))}</span></span></td>` +
-        `<td class="c-n">${esc(r.played)}</td><td class="c-n lb-wide">${esc(r.w)}</td><td class="c-n lb-wide">${esc(r.d)}</td>` +
-        `<td class="c-n lb-wide">${esc(r.l)}</td><td class="c-n">${esc(signed(r.gd))}</td><td class="c-pts">${esc(r.pts)}</td></tr>`,
-    )
-    .join('');
-
-  const results = played
-    .map((m) => {
-      const [a, b] = m.teams;
-      const mom = m.mom ? person(m.mom) : null;
-      return (
-        `<li class="lb-r"><span class="lb-r-no">${esc(m.no)}</span>` +
-        `<span class="lb-r-t lb-r-a">${esc(labShort(a))}</span>` +
-        `<span class="lb-r-sc">${esc(m.goals[a])}<i>:</i>${esc(m.goals[b])}</span>` +
-        `<span class="lb-r-t lb-r-b">${esc(labShort(b))}</span>` +
-        (mom ? `<span class="lb-r-mom"><span class="mom-box">MOM</span><b>${esc(mom.name)}</b></span>` : '') +
-        '</li>'
-      );
-    })
-    .join('');
-
-  const groups = [];
-  for (const s of Array.isArray(D.SCORERS) ? D.SCORERS : []) {
-    const g = groups.find((x) => x.goals === s.goals);
-    if (g) g.people.push(s.person);
-    else groups.push({ goals: s.goals, people: [s.person], rankText: s.rankText || '' });
-  }
-  groups.sort((x, y) => y.goals - x.goals);
-  const scorers = groups
-    .map(
-      (g, i) =>
-        `<li><span class="lb-s-rk">${esc(g.rankText || `${g.people.length > 1 ? '공동 ' : ''}${i + 1}위`)}</span>` +
-        `<span class="lb-s-nm">${g.people.map((p) => `<span>${esc(person(p)?.name || p)}</span>`).join('')}</span>` +
-        `<span class="lb-s-g"><b class="num">${esc(g.goals)}</b>골</span></li>`,
-    )
-    .join('');
-
-  const next = upcoming
-    .map((m) => {
-      const [a, b] = m.teams;
-      const when = [m.date || '미정', m.time || ''].filter(Boolean).join(' ');
-      return (
-        `<li><span class="lb-n-no">${esc(m.no)}</span><span class="lb-n-date">${esc(when)}</span>` +
-        `<span class="lb-n-vs"><span>${esc(labShort(a))}</span><i>VS</i><span>${esc(labShort(b))}</span></span></li>`
-      );
-    })
-    .join('');
-  const ko = (Array.isArray(D.KNOCKOUT) ? D.KNOCKOUT : [])
-    .map((k) => `<li${k.name === '결승전' ? ' class="is-final"' : ''}><span>${esc(k.name)}</span><span>${esc(k.date || '미정')}</span></li>`)
-    .join('');
-
-  return `<section class="lb-cup" aria-labelledby="lb-cup-h">
-  <div class="lb-cup-top">
-    <div class="sec-head"><h2 id="lb-cup-h">대회 현황</h2><span class="en" aria-hidden="true">TOURNAMENT</span></div>
-    <p class="lb-meta"><span><b>${esc(T.name || '')}</b> · ${esc(T.teams)}개 팀 / ${esc(T.players)}명 / ${esc(T.matches)}경기</span><span>${esc(T.asOf || '')}</span></p>
-  </div>
-  <div class="lb-block">
-    <div class="sec-head"><h3>리그 순위</h3><span class="en" aria-hidden="true">STANDINGS</span></div>
-    <div class="table-wrap"><table class="table lb-table">
-      <thead><tr><th scope="col">순위</th><th scope="col" class="c-team">팀</th><th scope="col">경기</th><th scope="col" class="lb-wide">승</th><th scope="col" class="lb-wide">무</th><th scope="col" class="lb-wide">패</th><th scope="col">득실</th><th scope="col">승점</th></tr></thead>
-      <tbody>${rows}</tbody>
-    </table></div>
-    <p class="lb-note">승 3점 · 무 1점 · 패 0점 · 동점 시 골득실 순</p>
-  </div>
-  <div class="lb-block lb-green on-green">
-    <span class="lb-brush" aria-hidden="true">${brush(520, 220, '#121212')}</span>
-    <div class="lb-res-grid">
-      <div class="lb-res">
-        <div class="sec-head"><h3>경기 결과</h3><span class="en" aria-hidden="true">RESULTS</span></div>
-        <ol class="lb-results">${results}</ol>
-      </div>
-      <div class="lb-sc">
-        <div class="sec-head"><h3>득점 순위</h3><span class="en" aria-hidden="true">TOP SCORERS</span></div>
-        <ol class="lb-scorers">${scorers}</ol>
-      </div>
-    </div>
-  </div>
-  <div class="lb-block">
-    <div class="sec-head"><h3>다음 경기</h3><span class="en" aria-hidden="true">NEXT MATCHES</span></div>
-    <ul class="lb-next">${next}</ul>
-    <div class="sec-head lb-ko-head"><h4>토너먼트</h4><span class="en" aria-hidden="true">KNOCKOUT</span></div>
-    <ul class="lb-ko">${ko}</ul>
-  </div>
-</section>`;
-}
-
-// What lobby.js needs from the shell: the 거래소 tile (trade.js), the 대회 현황 panel, the 플레이 button's state.
+// What lobby.js needs from the shell: the 거래소 tile (trade.js) and the 플레이 button's state.
 function lobbyCtx() {
   return {
     tradeTile: () => (mods.trade && typeof mods.trade.tradeTile === 'function' ? mods.trade.tradeTile(app) : null),
-    statusHTML,
     cta: ctaState(),
     start() {
       if (save.lastResult || save.current) go('draft');

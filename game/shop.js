@@ -378,6 +378,28 @@ function packReveal(app, res, itemId) {
   return playWalkout(app, best).then(open, open);
 }
 
+/**
+ * What a 승리 팩 of the lobby's 보관함 held (res = league.openWinPack): the cards are in the 도감 already.
+ */
+function winPackModal(app, res) {
+  const cards = res.pack.map((p) => {
+    const c = app.db.byId[p.id];
+    if (!c) return '';
+    return `<li class="lob-pk-card"><span aria-hidden="true">${ui.cardHTML(c, { size: 'sm' })}</span><b>${esc(c.name)}</b>${p.stars ? `<em class="pk-stars">★${esc(p.stars)} 강화 카드</em>` : ''}<small class="${p.isNew ? 'is-new' : ''}">${p.isNew ? '새 카드' : `한 장 더 · ×${esc(fmt(p.copies))}`}</small></li>`;
+  }).join('');
+  const fresh = res.pack.filter((p) => p.isNew).length;
+  // a 스타 or 레전드 in the pack comes out first, alone, one clue at a time (walkout.js); then the whole pack
+  const best = walkoutPick(res.pack.map((p) => app.db.byId[p.id]));
+  const show = () => app.dialog({
+    title: res.name,
+    en: 'WIN PACK',
+    body: `<ul class="lob-pk">${cards}</ul><p class="dlg-text">${fresh ? `새 카드 ${esc(fresh)}장을 포함해 ` : ''}카드 ${esc(res.pack.length)}장이 도감에 들어갔어요.</p>`,
+    actions: [{ label: '확인', kind: 'primary', value: 'ok' }],
+  });
+  if (!best || isFast(app)) return show();
+  return playWalkout(app, best).then(show, show);
+}
+
 function codesModal(app) {
   const node = document.createElement('div');
   node.className = 'mt-dlg mt-codes';
@@ -621,6 +643,10 @@ export const shopView = { id: 'shop', render: shopRender };
 Object.assign(modals, {
   codes(app) {
     return codesModal(app);
+  },
+  /** An opened 승리 팩 (lobby.js openSlot). */
+  pack(app, res) {
+    return winPackModal(app, res);
   },
   odds(app, mode = 'base') {
     return oddsModal(app, mode);

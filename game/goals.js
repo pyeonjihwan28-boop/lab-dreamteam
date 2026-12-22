@@ -1,6 +1,7 @@
-// goals.js - 미션, 업적 and 출석 보상 (SPEC 3.15). Was part of meta.js until 2026-12-23.
+// goals.js - 미션, 업적, 출석 보상 and 칭호 고르기 (SPEC 3.15). Was part of meta.js until 2026-12-23.
 
 import * as logic from './logic.js';
+import { takeNewest } from './hub.js';
 import { esc, fmt, coin, ico, pct, clamp, num, untilMidnight, sfx, whole, rewardOf, rewardWords, rewardText, rewardSum, rewardHTML, titleOf, titleBadge, rewardToasts, headHTML, secHead, mount, rerender, bind, modals } from './meta.js';
 
 function misRowHTML(m, kind) {
@@ -171,7 +172,7 @@ function dailyModal(app) {
           <b class="mt-day-r">${fmt(r)}</b>
         </li>`;
   }).join('')}</ol>
-      <p class="mt-daily-streak"><span class="mt-slant mt-slant-sm"><span>연속 ${num(st.streak)}일째</span></span> <span class="mt-dim">7일을 채우면 다시 1일째 · 하루를 거르면 1일째로</span></p>
+      <p class="mt-daily-streak"><span class="mt-slant mt-slant-sm"><span>연속 ${num(st.streak)}일째</span></span> <span class="mt-dim">7일을 채우면 다시 1일째 · 하루 쉬어도 이어짐</span></p>
       <button type="button" id="daily-claim" class="btn ${st.canClaim ? 'btn-primary' : 'btn-ghost'} btn-lg btn-block"${st.canClaim ? '' : ' disabled'}>
         ${st.canClaim ? `<span>받기</span> ${coin(num(st.reward))}` : '<span>내일 다시 받을 수 있어요</span>'}
       </button>`;
@@ -195,10 +196,59 @@ function dailyModal(app) {
   return app.dialog({ title: '출석 보상', en: 'DAILY', body: node, actions: [{ label: '닫기', kind: 'ghost', value: 'close' }] });
 }
 
+const quiet = (fn, d) => { try { const v = fn(); return v === undefined ? d : v; } catch (err) { return d; } };
+
+/**
+ * 칭호 고르기 (the user's "칭호 시스템 활성화 시키기", 2026-12-21): every 칭호 with the achievement that leaves it; the
+ * ones I have can be worn, or the best one by itself (자동), or none. true when what I wear changed.
+ */
+async function titlesModal(app) {
+  const rows = quiet(() => logic.titleList(app.save), []);
+  const choice = quiet(() => logic.titleChoice(app.save), '');
+  const before = quiet(() => logic.titleOf(app.save), '');
+  const best = rows.filter((r) => r.have).pop();
+  const row = (val, name, sub, o = {}) => `<li><button type="button" class="so-ttl${o.on ? ' is-on' : ''}${o.lock ? ' is-lock' : ''}" data-ttl="${esc(val)}"${o.lock ? ' disabled' : ''} aria-pressed="${o.on ? 'true' : 'false'}">`
+    + `<span class="so-ttl-ic" aria-hidden="true">${ico(o.icon || (o.lock ? 'lock' : 'crown'), 20)}</span><span class="so-ttl-tx"><b>${esc(name)}</b><small>${esc(sub)}</small></span>`
+    + `<span class="so-ttl-st">${o.on ? '착용 중' : o.lock ? '잠김' : '달기'}</span></button></li>`;
+  let picked;
+  const ok = await app.dialog({
+    title: '칭호 고르기',
+    en: 'TITLE',
+    body: `<p class="so-ttl-lead">얻은 칭호 <b class="num">${rows.filter((r) => r.have).length} / ${rows.length}</b> · 업적 보상을 받으면 생김</p>
+      <ul class="so-ttls" id="so-ttls">
+        ${row('', '자동', best ? `가장 높은 칭호 · 지금 ${best.name}` : '가장 높은 칭호', { on: choice === '', icon: 'star' })}
+        ${row(logic.TITLE_NONE, '칭호 없음', '표시하지 않기', { on: choice === logic.TITLE_NONE, icon: 'close' })}
+        ${rows.map((r) => row(r.name, r.name, r.how, { on: choice === r.name && r.have, lock: !r.have })).join('')}
+      </ul>`,
+    actions: [{ label: '닫기', kind: 'ghost', value: false }],
+    onOpen(dlg, close) {
+      const box = dlg.querySelector('#so-ttls');
+      if (!box) return;
+      box.addEventListener('click', (e) => {
+        const b = e.target && e.target.closest ? e.target.closest('[data-ttl]') : null;
+        if (!b || b.disabled) return;
+        picked = b.getAttribute('data-ttl');
+        close(true);
+      });
+    },
+  });
+  if (ok !== true || picked === undefined) return false;
+  takeNewest(app);
+  const r = logic.setTitle(app.save, picked);
+  if (!r.ok) { app.toast(r.reason, { kind: 'bad', icon: 'info' }); return false; }
+  app.commit();
+  app.toast(picked === logic.TITLE_NONE ? '칭호 표시 끔' : r.title ? `칭호 ${r.title} 착용` : '아직 얻은 칭호 없음', { kind: 'good', icon: 'check' });
+  return r.title !== before || picked !== choice;
+}
+
 export const missionsView = { id: 'missions', render: missionsRender };
 
 Object.assign(modals, {
   daily(app) {
     return dailyModal(app);
+  },
+  /** 칭호 고르기 (the profile's button): true when what I wear changed. */
+  titles(app) {
+    return titlesModal(app);
   },
 });

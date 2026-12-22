@@ -152,49 +152,6 @@ export async function renameMe(app, { first = false } = {}) {
   return true;
 }
 
-/**
- * 칭호 고르기 (the user's "칭호 시스템 활성화 시키기", 2026-12-21): every 칭호 with the achievement that leaves it; the
- * ones I have can be worn, or the best one by itself (자동), or none. true when what I wear changed.
- */
-export async function chooseTitle(app) {
-  const rows = safe(() => L.titleList(app.save), []);
-  const choice = safe(() => L.titleChoice(app.save), '');
-  const before = safe(() => L.titleOf(app.save), '');
-  const best = rows.filter((r) => r.have).pop();
-  const row = (val, name, sub, o = {}) => `<li><button type="button" class="so-ttl${o.on ? ' is-on' : ''}${o.lock ? ' is-lock' : ''}" data-ttl="${esc(val)}"${o.lock ? ' disabled' : ''} aria-pressed="${o.on ? 'true' : 'false'}">`
-    + `<span class="so-ttl-ic" aria-hidden="true">${ico(o.icon || (o.lock ? 'lock' : 'crown'), 20)}</span><span class="so-ttl-tx"><b>${esc(name)}</b><small>${esc(sub)}</small></span>`
-    + `<span class="so-ttl-st">${o.on ? '착용 중' : o.lock ? '잠김' : '달기'}</span></button></li>`;
-  let picked;
-  const ok = await app.dialog({
-    title: '칭호 고르기',
-    en: 'TITLE',
-    body: `<p class="so-ttl-lead">얻은 칭호 <b class="num">${rows.filter((r) => r.have).length} / ${rows.length}</b> · 업적 보상을 받으면 생김</p>
-      <ul class="so-ttls" id="so-ttls">
-        ${row('', '자동', best ? `가장 높은 칭호 · 지금 ${best.name}` : '가장 높은 칭호', { on: choice === '', icon: 'star' })}
-        ${row(L.TITLE_NONE, '칭호 없음', '표시하지 않기', { on: choice === L.TITLE_NONE, icon: 'close' })}
-        ${rows.map((r) => row(r.name, r.name, r.how, { on: choice === r.name && r.have, lock: !r.have })).join('')}
-      </ul>`,
-    actions: [{ label: '닫기', kind: 'ghost', value: false }],
-    onOpen(dlg, close) {
-      const box = dlg.querySelector('#so-ttls');
-      if (!box) return;
-      box.addEventListener('click', (e) => {
-        const b = e.target && e.target.closest ? e.target.closest('[data-ttl]') : null;
-        if (!b || b.disabled) return;
-        picked = b.getAttribute('data-ttl');
-        close(true);
-      });
-    },
-  });
-  if (ok !== true || picked === undefined) return false;
-  takeNewest(app);
-  const r = L.setTitle(app.save, picked);
-  if (!r.ok) { app.toast(r.reason, { kind: 'bad', icon: 'info' }); return false; }
-  app.commit();
-  app.toast(picked === L.TITLE_NONE ? '칭호 표시 끔' : r.title ? `칭호 ${r.title} 착용` : '아직 얻은 칭호 없음', { kind: 'good', icon: 'check' });
-  return r.title !== before || picked !== choice;
-}
-
 // ---------------------------------------------------------------------------
 // the profile screen
 // ---------------------------------------------------------------------------
@@ -376,7 +333,7 @@ async function onProfileClick(e, app) {
   }
   if (act === 'title' && P.me) {
     app.sfx('click');
-    if (await chooseTitle(app)) { P.p = localMe(app); drawProfile(); if (app.profiles) app.profiles.publish(app.save, { force: true }).catch(() => {}); } // others see it at once
+    if (await app.openModal('titles')) { P.p = localMe(app); drawProfile(); if (app.profiles) app.profiles.publish(app.save, { force: true }).catch(() => {}); } // others see it at once
     return;
   }
   if (act === 'copy' && P.me && P.p) { app.sfx('click'); app.copy(P.p.code); return; }

@@ -1,6 +1,6 @@
 // lobby.js - the main screen as a game lobby (SPEC 4.6b; the user's request of 2026-12-19, "메인화면을
 // 이런식으로 디자인"). Classes are prefixed lob-. app.js owns the view (render / refresh / leave) and
-// passes `x`, the few things only the shell knows: { tradeTile(), statusHTML(), cta: { label, sub, glyph } }.
+// passes `x`, the few things only the shell knows: { tradeTile(), cta: { label, sub, glyph } }.
 //
 // Layout (the user's second request of 2026-12-19, "버튼 배치 이거랑 똑같게": the buttons sit where their
 // reference screenshot has them, with our own buttons and look):
@@ -23,7 +23,6 @@ import { LEAGUES, trophyText } from './league-data.js';
 import { meChipHTML } from './social.js';
 import { hubState } from './hub.js';
 import { worldHTML } from './world.js';
-import { playWalkout, walkoutPick } from './walkout.js';
 
 const db = buildDB();
 
@@ -300,22 +299,7 @@ function openSlot(app, x, k) {
   if (!res || !res.ok) { app.toast(res && res.reason ? res.reason : '팩을 열지 못했어요'); return; }
   app.commit();
   app.sfx('fanfare');
-  const cards = res.pack.map((p) => {
-    const c = db.byId[p.id];
-    if (!c) return '';
-    return `<li class="lob-pk-card"><span aria-hidden="true">${cardHTML(c, { size: 'sm' })}</span><b>${esc(c.name)}</b>${p.stars ? `<em class="pk-stars">★${esc(p.stars)} 강화 카드</em>` : ''}<small class="${p.isNew ? 'is-new' : ''}">${p.isNew ? '새 카드' : `한 장 더 · ×${esc(fmt(p.copies))}`}</small></li>`;
-  }).join('');
-  const fresh = res.pack.filter((p) => p.isNew).length;
-  // a 스타 or 레전드 in the pack comes out first, alone, one clue at a time (walkout.js); then the whole pack
-  const best = walkoutPick(res.pack.map((p) => db.byId[p.id]));
-  const show = () => app.dialog({
-    title: res.name,
-    en: 'WIN PACK',
-    body: `<ul class="lob-pk">${cards}</ul><p class="dlg-text">${fresh ? `새 카드 ${esc(fresh)}장을 포함해 ` : ''}카드 ${esc(res.pack.length)}장이 도감에 들어갔어요.</p>`,
-    actions: [{ label: '확인', kind: 'primary', value: 'ok' }],
-  });
-  if (!best || app.reducedMotion || app.fast === true) { show(); return; }
-  playWalkout(app, best).then(show, show);
+  app.openModal('pack', res); // shop.js: what was in it
 }
 
 /** The lobby's clicks. x.start() = the 플레이 button (a draft: new, continued, or its result). */
@@ -359,10 +343,7 @@ export function onLobbyClick(e, app, x) {
     case 'tile-daily': app.sfx('click'); app.openModal('daily'); break;
     case 'tile-codes': app.sfx('click'); app.openModal('codes'); break;
     case 'tile-odds': app.sfx('click'); app.openModal('odds'); break;
-    case 'tile-status':
-      app.sfx('click');
-      app.dialog({ title: '대회 현황', en: 'TOURNAMENT', body: `<div class="lb lob-status">${x.statusHTML()}</div>`, wide: true, actions: [{ label: '닫기', kind: 'primary', value: 'close' }] });
-      break;
+    case 'tile-status': app.sfx('click'); app.openModal('status'); break;
     default: break;
   }
 }
