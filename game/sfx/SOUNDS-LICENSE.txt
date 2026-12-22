@@ -1,0 +1,8 @@
+ball-kick.wav, net-swish.wav, whistle.wav
+
+Rendered with plinkfx by Maximilian Feix (https://github.com/maximilianfeix/plinkfx, commit 0ddad9d).
+The sounds of plinkfx are dedicated to the public domain under CC0 1.0 Universal
+(https://creativecommons.org/publicdomain/zero/1.0/): use them in any project, no credit needed.
+They came to this game in the pack "Claude-Web-Soccer-Plus" the owner sent on 2026-12-22.
+
+crowd.mp3 in this folder is the owner's own file and is not played by the game.

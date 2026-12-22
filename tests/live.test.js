@@ -1,7 +1,7 @@
 // live.test.js - the hand-played 온라인 대전: the simulation (live-sim.js) and the two browsers' talk (live-net.js).
 // Run: node tests/live.test.js
 import assert from 'node:assert/strict';
-import { createMatch as createMatchKo, step, snapOf, readSnap, mixSnap, liveTeam, liveResult, minuteOf, cleanLabel, FIELD, MATCH_TICKS, TICK_HZ, N, AIM_RANGE, PIERCE_R, DRIBBLE_S, DRIBBLE_CD, SHOT_POWER, PS, OVR_FX, ET_SECONDS, PK_PICK_S, PK_LEAD_S, PK_SHOW_S, PK_KICKS, PK_MAX, pensWinner, readPk } from '../game/live-sim.js';
+import { createMatch as createMatchKo, step, snapOf, readSnap, mixSnap, liveTeam, liveResult, minuteOf, cleanLabel, FIELD, MATCH_TICKS, TICK_HZ, N, AIM_RANGE, PIERCE_R, DRIBBLE_S, DRIBBLE_CD, SHOT_POWER, PS, OVR_FX, ET_SECONDS, PK_PICK_S, PK_LEAD_S, PK_SHOW_S, PK_KICKS, PK_MAX, pensWinner, readPk, ROLE_KEEP, keepRole, FIRST_TIME_S, SHAKE, SHAKE_MS, SHAKE_M, shakeAt } from '../game/live-sim.js';
 import { PLAYSTYLES, STYLE_IDS, BY_PERSON, STYLES_MAX, stylesOf, cleanStyles, styleInfo, stylesOfCard, styleLogoSVG, styleLogosHTML } from '../game/playstyle.js';
 import { cardHTML } from '../game/components.js';
 import { buildDB } from '../game/data.js';
@@ -1613,6 +1613,146 @@ await test('코인 내기 over the line: both must name the same stake; a level 
   assert.deepEqual([s.host.end.reason, s.guest.end.reason], ['full', 'full']);
   assert.deepEqual([s.host.end.win, s.guest.end.win], [1, 1], 'a winner without a stake');
   assert.deepEqual(s.host.end.pk, s.guest.end.pk);
+});
+
+await test('a helper role stays with its player until another is clearly nearer (2026-12-22): no swapping tick by tick', () => {
+  assert.equal(ROLE_KEEP, 2.5);
+  const mk = (ax, bx) => ({ ctl: [0, N], players: [{ side: 0, pos: 'MF', x: ax, y: 0, stun: 0 }, { side: 0, pos: 'MF', x: bx, y: 0, stun: 0 }, { side: 0, pos: 'GK', x: 1, y: 0, stun: 0 }, { side: 1, pos: 'MF', x: 0, y: 0, stun: 0 }] });
+  // the ball at 0: player 0 had the role; player 1 is nearer by less than ROLE_KEEP -> he keeps it; by more -> it goes over
+  let st = mk(10, 9); st.ctl = [3, N];
+  assert.equal(keepRole(st, 0, 0, 1, 0, 0), 0);
+  st = mk(10, 7.6); st.ctl = [3, N];
+  assert.equal(keepRole(st, 0, 0, 1, 0, 0), 0);
+  st = mk(10, 7.4); st.ctl = [3, N];
+  assert.equal(keepRole(st, 0, 0, 1, 0, 0), 1);
+  // nobody had it, or the same one: the nearest
+  st = mk(10, 9); st.ctl = [3, N];
+  assert.equal(keepRole(st, 0, -1, 1, 0, 0), 1);
+  assert.equal(keepRole(st, 0, 1, 1, 0, 0), 1);
+  assert.equal(keepRole(st, 0, 0, -1, 0, 0), -1);
+  // the one who had it cannot have it any more: steered now, stunned, a keeper, the other side
+  st = mk(10, 9); st.ctl = [0, N];
+  assert.equal(keepRole(st, 0, 0, 1, 0, 0), 1, 'the player a side steers has no role');
+  st = mk(10, 9); st.ctl = [3, N]; st.players[0].stun = 5;
+  assert.equal(keepRole(st, 0, 0, 1, 0, 0), 1);
+  assert.equal(keepRole(st, 0, 2, 1, 0, 0), 1, 'never the keeper');
+  assert.equal(keepRole(st, 0, 3, 1, 0, 0), 1, 'never the other side');
+  // in a match: over a long stretch of play a side's presser changes far less often than every tick
+  let swaps = 0, ticks = 0;
+  for (const seed of [5, 23]) {
+    const m = createMatch({ home: team(85), away: team(85), seed, ai: [true, true] });
+    let last = [-1, -1];
+    for (let t = 0; t < 2400; t++) {
+      step(m);
+      if (m.phase !== 'play') { last = [-1, -1]; continue; }
+      for (let side = 0; side < 2; side++) {
+        const pr = m.hp[side][0];
+        if (pr >= 0 && last[side] >= 0) { ticks += 1; if (pr !== last[side]) swaps += 1; }
+        last[side] = pr;
+      }
+    }
+  }
+  assert.ok(ticks > 500, `pressing happened (${ticks})`);
+  assert.ok(swaps / ticks < 0.05, `the presser changed on ${swaps} of ${ticks} ticks`);
+});
+
+await test('a pass pressed while a pass is on its way to my player is played first time; a press too early is forgotten (2026-12-22)', () => {
+  assert.equal(FIRST_TIME_S, 0.5);
+  const start = () => {
+    const st = createMatch({ home: team(), away: team(), seed: 9 });
+    run(st, TICK_HZ * 2);
+    for (const p of st.players) if (p.side === 1) { p.x = FIELD.w - 6; p.y = 4 + p.slot * 3; }   // nobody of the other side near
+    run(st, 1, [{ mx: -1, my: 0, a: 1, b: 0 }, {}]);
+    assert.ok(st.ball.owner === -1 && st.ball.to > 0, 'a pass back is on its way');
+    return st;
+  };
+  // without a second press he takes the ball and keeps it
+  let st = start();
+  const to = st.ball.to;
+  let n0 = st.ev.n;
+  run(st, TICK_HZ * 2, [{ mx: 0, my: 0, a: 1, b: 0 }, {}]);
+  assert.equal(st.ball.owner, to);
+  assert.equal(st.ev.n, n0);
+  // pressed again just before it arrives: kept (st.buf), and played the tick he has it
+  st = start();
+  n0 = st.ev.n;
+  let pressed = false, held = 0, passed2 = false;
+  for (let t = 0; t < TICK_HZ * 2 && !passed2; t++) {
+    const d = Math.hypot(st.ball.x - st.players[st.ball.to >= 0 ? st.ball.to : 0].x, st.ball.y - st.players[st.ball.to >= 0 ? st.ball.to : 0].y);
+    if (!pressed && st.ball.owner < 0 && st.ball.to >= 0 && d < 6) pressed = true;
+    step(st, [{ mx: 1, my: 0, a: pressed ? 2 : 1, b: 0 }, {}]);
+    if (pressed && st.buf[0]) held += 1;
+    if (pressed && st.ev.n > n0 && st.ev.k !== 'tackle') passed2 = true;
+  }
+  assert.ok(pressed, 'the press came while the pass was on its way');
+  assert.ok(held >= 1, 'it was kept');
+  assert.ok(passed2, 'and the ball was played on without another press');
+  assert.equal(st.buf[0], null);
+  assert.notEqual(st.ball.owner, to, 'he did not keep it');
+  // pressed, and the ball never comes (it lies still far away): forgotten after FIRST_TIME_S
+  st = start();
+  Object.assign(st.ball, { vx: 0, vy: 0, x: 5, y: 5 });
+  const rcv = st.players[st.ball.to];
+  rcv.x = 80; rcv.y = 80;
+  step(st, [{ mx: 0, my: 0, a: 2, b: 0 }, {}]);
+  assert.ok(st.buf[0], 'kept at first');
+  for (let t = 0; t < TICK_HZ * FIRST_TIME_S + 2; t++) { rcv.x = 80; rcv.y = 80; rcv.vx = 0; rcv.vy = 0; Object.assign(st.ball, { vx: 0, vy: 0, x: 5, y: 5 }); step(st, [{ mx: 0, my: 0, a: 2, b: 0 }, {}]); }
+  assert.equal(st.buf[0], null, 'forgotten');
+  // a press without the ball that is not a pass to him is the tackle it always was: nothing is kept
+  st = createMatch({ home: team(), away: team(), seed: 9 });
+  run(st, TICK_HZ * 2);
+  step(st, [{}, { mx: 0, my: 0, a: 1, b: 0 }]);
+  step(st, [{}, { mx: 0, my: 0, a: 2, b: 0 }]);
+  assert.equal(st.buf[1], null);
+});
+
+await test('a ball that is over the goal line is a goal even when a keeper stands beside its way behind the line (2026-12-22)', () => {
+  const st = createMatch({ home: team(), away: team(), seed: 3 });
+  run(st, TICK_HZ * 2);
+  for (const p of st.players) { p.x = p.side === 0 ? 20 : 30; p.y = 5 + p.slot * 2; p.vx = 0; p.vy = 0; }
+  const gk = st.players.find((p) => p.side === 1 && p.pos === 'GK');
+  // the ball crosses the line 0.6 m beside the middle, steeply; the keeper stands 4.2 m to the side, right on his
+  // line: nearer than his reach to where the ball is after the tick (behind the line), further than it from the
+  // stretch up to the line
+  gk.x = FIELD.w - 0.05; gk.y = MY + 4.2;
+  Object.assign(st.ball, { x: FIELD.w - 0.3, y: MY, vx: 30, vy: 60, owner: -1, to: -1, last: 2, kick: 2, no: -1, shot: -1 });
+  st.ctl = [0, N];
+  step(st);
+  assert.deepEqual(st.score, [1, 0]);
+  assert.equal(st.phase, 'goal');
+  // a keeper in its way before the line still gets to it
+  const st2 = createMatch({ home: team(), away: team(), seed: 3 });
+  run(st2, TICK_HZ * 2);
+  for (const p of st2.players) { p.x = p.side === 0 ? 20 : 30; p.y = 5 + p.slot * 2; p.vx = 0; p.vy = 0; }
+  const gk2 = st2.players.find((p) => p.side === 1 && p.pos === 'GK');
+  gk2.x = FIELD.w - 1.5; gk2.y = MY;
+  Object.assign(st2.ball, { x: FIELD.w - 3, y: MY, vx: 60, vy: 0, owner: -1, to: -1, last: 2, kick: 2, no: -1, shot: -1 });
+  step(st2);
+  assert.deepEqual(st2.score, [0, 0], 'saved or pushed away, not through him');
+  assert.equal(st2.ev.k, 'save');
+});
+
+await test('the picture\'s shake: strongest at a goal, gone after SHAKE_MS, never more than SHAKE_M (2026-12-22)', () => {
+  assert.ok(SHAKE.goal === 1 && SHAKE.own === 1 && SHAKE.save < SHAKE.goal && SHAKE.power < SHAKE.save);
+  assert.ok(!('pass' in SHAKE) && !('shot' in SHAKE) && !('tackle' in SHAKE), 'only the big moments');
+  assert.ok(SHAKE_MS <= 500 && SHAKE_M <= 1);
+  assert.deepEqual(shakeAt(1, SHAKE_MS), { x: 0, y: 0 });
+  assert.deepEqual(shakeAt(1, 9999), { x: 0, y: 0 });
+  assert.deepEqual(shakeAt(0, 10), { x: 0, y: 0 });
+  assert.deepEqual(shakeAt(1, -5), { x: 0, y: 0 });
+  let top = 0, late = 0, moved = false;
+  for (let ms = 0; ms < SHAKE_MS; ms += 5) {
+    const o = shakeAt(1, ms);
+    const d = Math.hypot(o.x, o.y);
+    top = Math.max(top, d);
+    if (ms > SHAKE_MS * 0.8) late = Math.max(late, d);
+    if (d > 0.05) moved = true;
+    assert.ok(Math.abs(o.x) <= SHAKE_M && Math.abs(o.y) <= SHAKE_M);
+    const weak = shakeAt(SHAKE.power, ms);
+    assert.ok(Math.hypot(weak.x, weak.y) <= d + 1e-9, 'a weaker moment shakes less');
+  }
+  assert.ok(moved && top <= SHAKE_M * 1.25);
+  assert.ok(late < 0.06, `it fades out (${late})`);
 });
 
 console.log(`\n${passed} passed, ${failed} failed`);

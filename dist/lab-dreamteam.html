@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="ko">
-<!-- 연구실 드림팀 · 한 파일 버전 (2026-12-21 빌드, game/ 에서 tools/build-single.mjs 로 생성). 이 파일만 열면 실행돼요. 저장은 이 브라우저에만 남아요. -->
+<!-- 연구실 드림팀 · 한 파일 버전 (2026-12-22 빌드, game/ 에서 tools/build-single.mjs 로 생성). 이 파일만 열면 실행돼요. 저장은 이 브라우저에만 남아요. -->
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -9040,11 +9040,61 @@ const SFX = {
 // UI sounds the user asked for on 2026-12-18 ("사운드도"): hover / press / pay / open / toggle (ui-sound.js).
 Object.assign(SFX, uiVoices(tone, noise));
 
+/**
+ * 효과음 파일 (2026-12-22, the user's "이것도" on the pack of sounds they sent): three short recorded effects of the
+ * hand-played match beside the game (sfx/*.wav: CC0, made with plinkfx; sfx/SOUNDS-LICENSE.txt). vol is low on
+ * purpose (the user asked for quieter sound three times), and every one goes through the same master and the same
+ * 소리 switch as the other effects. A file that is not there (the one-file version) or not loaded yet: `else` plays
+ * in its place, or nothing. gap: the same sample not twice within this many seconds.
+ */
+const SAMPLES = {
+  kick: { file: 'sfx/ball-kick.wav', vol: 0.26, else: 'stop', gap: 0.06 },
+  kickSoft: { file: 'sfx/ball-kick.wav', vol: 0.11, else: '', gap: 0.12 },
+  net: { file: 'sfx/net-swish.wav', vol: 0.28, else: '', gap: 0.3 },
+  whistle: { file: 'sfx/whistle.wav', vol: 0.75, else: 'click', gap: 0.3 },
+};
+const sampleBuf = new Map();   // file -> AudioBuffer | null (asked for, not there yet or not there at all)
+const sampleAt = new Map();    // name -> when it last played
+function loadSample(file) {
+  if (sampleBuf.has(file) || !actx || typeof fetch !== 'function') return;
+  sampleBuf.set(file, null);
+  fetch(file)
+    .then((r) => (r && r.ok ? r.arrayBuffer() : null))
+    .then((raw) => (raw ? actx.decodeAudioData(raw) : null))
+    .then((buf) => { if (buf) sampleBuf.set(file, buf); })
+    .catch(() => { /* the effect it stands in for plays */ });
+}
+/** Loads the match's effect files ahead of the first kick (the live screen calls it). */
+function sfxWarm() {
+  try { for (const k of Object.keys(SAMPLES)) loadSample(SAMPLES[k].file); } catch (err) { /* sound is optional */ }
+}
+/** Plays a sample: true when it sounded (or was held back as a repeat), false when its file is not there. */
+function playSample(name, t) {
+  const d = SAMPLES[name];
+  const buf = sampleBuf.get(d.file);
+  if (!buf) { loadSample(d.file); return false; }
+  if (t - (sampleAt.get(name) || -9) < d.gap) return true;
+  sampleAt.set(name, t);
+  const src = actx.createBufferSource();
+  src.buffer = buf;
+  const g = actx.createGain();
+  g.gain.value = d.vol;
+  src.connect(g);
+  g.connect(master);
+  src.start(t);
+  return true;
+}
+
 function sfx(name) {
   try {
     markPlayed();
     if (!actx || !master || save?.settings?.sound === false) return;
     if (actx.state === 'suspended') actx.resume().catch(() => {});
+    const t0 = actx.currentTime + 0.005;
+    if (SAMPLES[name]) {
+      if (playSample(name, t0)) return;
+      name = SAMPLES[name].else;
+    }
     const play = SFX[name];
     if (!play) return;
     const t = actx.currentTime + 0.005;
@@ -10035,6 +10085,7 @@ const app = {
   confirm: confirmDialog,
   toast,
   sfx,
+  sfxWarm,
   /** The music is silent while `on` (live.js: my microphone is on), and comes back after. */
   holdMusic(on) { musicHold = !!on; try { if (bgm) bgm.sync(); } catch (err) { /* no music */ } },
   get reducedMotion() { return !!(rmq && rmq.matches); },
@@ -23353,6 +23404,12 @@ const DRIBBLE_CD = 2.5;
 // shot without a power (the computer's, an older page's) has SHOT_POWER, which is the speed shots had before.
 const SHOT_POWER = 70;
 /**
+ * A pass or shot pressed while a pass is still on its way to my player is played the instant he has the ball,
+ * when the press came at most this many seconds before (2026-12-22, from the input notes the user sent: an early
+ * press should not be lost). Only for a ball meant for him: any other press without the ball is a tackle.
+ */
+const FIRST_TIME_S = 0.5;
+/**
  * What the 플레이스타일 change (playstyle.js has the names; the user's list, 2026-12-20). One table, so the numbers
  * can be read and tuned in one place.
  */
@@ -23503,6 +23560,8 @@ function createMatch({ home, away, seed = 1, ai = [false, false], kick = 0, seco
     ev: { n: 0, k: '' }, px: { n: 0, list: [] }, rs: (Math.floor(Number(seed)) || 1) >>> 0, kick: kick === 1 ? 1 : 0,
     // decide: the match must have a winner (a 코인 내기): 연장전 (et), then the 승부차기 (pk); win = its winner's side
     dec: decide === true, et: 0, pk: null, win: -1,
+    // hp: who held each helper role last tick (ROLE_KEEP); buf: a press kept for a pass on its way (FIRST_TIME_S)
+    hp: [[-1, -1, -1], [-1, -1, -1]], buf: [null, null],
   };
   st.len0 = st.len;
   st.etLen = T(clamp(Number(extra) || ET_SECONDS, 1, 600));   // tests play a shorter 연장전
@@ -23840,6 +23899,21 @@ function defendingSide(st) {
 }
 
 /**
+ * A helper role (presser, cover, the one who goes for a loose ball) stays with the player who had it on the last
+ * tick until another one is nearer by ROLE_KEEP metres. Without it two players about as far away took the role in
+ * turns, tick by tick, and both ran to and fro (2026-12-22, from the game-AI notes the user sent: a choice needs
+ * some commitment). `best` = the nearest now; the one who had it must still be able to have it.
+ */
+const ROLE_KEEP = 2.5;
+function keepRole(st, side, prev, best, x, y) {
+  if (best < 0 || prev < 0 || prev === best) return best;
+  const pp = st.players[prev];
+  if (!pp || pp.side !== side || pp.pos === 'GK' || pp.stun > 0 || prev === st.ctl[side]) return best;
+  const pb = st.players[best];
+  return hyp(pp.x - x, pp.y - y) - hyp(pb.x - x, pb.y - y) < ROLE_KEEP ? prev : best;
+}
+
+/**
  * The defending side's two helpers among the players the game moves (the user's "수비 자동으로 압박하게(뒷공간이 텅빔)",
  * 2026-12-20): [presser, cover] per side, -1 where there is none. The presser goes at the player with the ball and
  * tackles by himself; the cover stands some metres behind him on the way to the goal. A third entry is the
@@ -23848,12 +23922,15 @@ function defendingSide(st) {
 function helpers(st) {
   const b = st.ball;
   const out = [[-1, -1, -1], [-1, -1, -1]];
+  // the roles of the last tick: a role stays with its player until another is clearly nearer (keepRole)
+  const was = Array.isArray(st.hp) ? st.hp : out;
+  st.hp = out;
   if (b.owner < 0) {
     // a loose ball that is not on its way to one of my own players: my nearest player of those the game moves goes for it
     const tx = b.x + b.vx * 0.3, ty = b.y + b.vy * 0.3;
     for (let side = 0; side < 2; side++) {
       if (b.to >= 0 && st.players[b.to].side === side) continue;
-      const i = nearestOutfield(st, side, tx, ty, st.ctl[side]);
+      const i = keepRole(st, side, was[side][2], nearestOutfield(st, side, tx, ty, st.ctl[side]), tx, ty);
       if (i >= 0 && hyp(st.players[i].x - tx, st.players[i].y - ty) < 24) out[side][2] = i;
     }
     return out;
@@ -23862,7 +23939,7 @@ function helpers(st) {
   if (fwdOf(side, b.x) > 78 * FIELD_K) return out;          // far up the pitch: the shape is enough
   // only players the game moves: the one a side steers is left to the hand that steers him (the user's "컨트롤 하는
   // 선수만 빼고 나머지 다 AI로직 적용", 2026-12-20)
-  const pr = nearestOutfield(st, side, b.x, b.y, st.ctl[side]);
+  const pr = keepRole(st, side, was[side][0], nearestOutfield(st, side, b.x, b.y, st.ctl[side]), b.x, b.y);
   out[side][0] = pr;
   const gx = ownGoalX(side);
   const l = hyp(gx - b.x, MID_Y - b.y) || 1;
@@ -23874,7 +23951,9 @@ function helpers(st) {
     const d = hyp(p.x - cx, p.y - cy);
     if (d < bd) { bd = d; best = i; }
   }
-  out[side][1] = best;
+  // the cover too: not the presser, not a forward
+  const keptCover = keepRole(st, side, was[side][1], best, cx, cy);
+  out[side][1] = keptCover !== pr && keptCover >= 0 && st.players[keptCover].pos !== 'FW' ? keptCover : best;
   return out;
 }
 
@@ -24101,6 +24180,14 @@ function moveBall(st) {
   const k = Math.exp(-0.62 * DT);
   b.vx *= k; b.vy *= k;
   if (hyp(b.vx, b.vy) < 0.25) { b.vx = 0; b.vy = 0; }
+  // the stretch the ball covered ends at a goal line: once over it nobody plays it any more (before 2026-12-22 a
+  // keeper whose nearest point lay behind the line still took it; from the physics notes the user sent)
+  let ex = b.x, ey = b.y;
+  if ((ex < 0 || ex > FIELD.w) && ex !== px) {
+    const lx = ex < 0 ? 0 : FIELD.w;
+    ey = py + (b.y - py) * clamp((lx - px) / (ex - px), 0, 1);
+    ex = lx;
+  }
   // who gets to it first on this stretch
   let hit = -1, hitU = 2;
   const speed = hyp(b.vx, b.vy);
@@ -24114,21 +24201,21 @@ function moveBall(st) {
     // 가로채기: a pass of the other side (not a shot) he reaches from further away
     const cutting = has(p, 'cut') && b.shot < 0 && b.last >= 0 && st.players[b.last].side !== p.side;
     const reach = p.pos === 'GK' ? (speed > 10 ? 1.9 : 1.7) * FIELD_K - (b.shot >= 0 ? b.kr || 0 : 0) : cutting ? PS.cutReach : (b.to === i || speed <= 15 ? CATCH_R : 1.1);
-    const sd = segDist(p.x, p.y, px, py, b.x, b.y);
+    const sd = segDist(p.x, p.y, px, py, ex, ey);
     if (sd.d < reach && sd.u < hitU) { hitU = sd.u; hit = i; }
   }
   if (hit >= 0) {
     const p = st.players[hit];
     const take = () => {
       b.owner = hit; b.to = -1; b.last = hit; b.kick = hit; b.shot = -1; b.thru = 0; b.thruT = 0; b.air = 0; b.chip = 0; b.kr = 0; b.vx = 0; b.vy = 0;
-      b.x = px + (b.x - px) * hitU; b.y = py + (b.y - py) * hitU;
+      b.x = px + (ex - px) * hitU; b.y = py + (ey - py) * hitU;
       st.ctl[p.side] = hit;
     };
     if (p.pos === 'GK' && speed > 10) {
       const chance = clamp(0.5 + (p.ovr - 80) * OVR_FX.save - (speed - 25) * 0.025, 0.1, 0.94);
       if (rnd(st) < chance) { take(); b.safe = T(1.2); event(st, 'save'); return; }
       // pushed away, back into play
-      b.x = px + (b.x - px) * hitU; b.y = py + (b.y - py) * hitU;
+      b.x = px + (ex - px) * hitU; b.y = py + (ey - py) * hitU;
       b.vx = -b.vx * 0.38 + sgnOf(p.side) * 3; b.vy = b.vy * 0.4 + (rnd(st) - 0.5) * 14;
       b.no = hit; b.noT = T(0.45); b.to = -1; b.last = hit; b.thru = 0; b.thruT = 0;
       event(st, 'save');
@@ -24140,7 +24227,7 @@ function moveBall(st) {
     if (rnd(st) < chance) { take(); if (p.pos === 'GK') b.safe = T(1.0); if (cut) psFx(st, hit, 'cut'); return; }
     // it comes off him
     const ang = Math.atan2(b.vy, b.vx) + Math.PI + (rnd(st) - 0.5) * 1.6;
-    b.x = px + (b.x - px) * hitU; b.y = py + (b.y - py) * hitU;
+    b.x = px + (ex - px) * hitU; b.y = py + (ey - py) * hitU;
     b.vx = Math.cos(ang) * speed * 0.35; b.vy = Math.sin(ang) * speed * 0.35;
     b.no = hit; b.noT = T(0.35); b.to = -1; b.last = hit;
     return;
@@ -24221,8 +24308,17 @@ function step(st, inputs = []) {
     if (!seen) { st.seen[side] = { a: inp.a, b: inp.b, c: inp.c || 0 }; continue; }
     const pa = inp.a !== seen.a, pb = inp.b !== seen.b, pc = (inp.c || 0) !== seen.c;
     seen.a = inp.a; seen.b = inp.b; seen.c = inp.c || 0;
-    if (!pa && !pb && !pc) continue;
     const c = st.ctl[side];
+    // a press kept from before the ball arrived: played now that he has it, dropped when the pass went elsewhere
+    const buf = st.buf ? st.buf[side] : null;
+    if (buf) {
+      buf.t -= 1;
+      if (st.ball.owner === c && st.players[c].stun <= 0) {
+        st.buf[side] = null;
+        if (!pa && !pb) { if (buf.b) shoot(st, c, inp.mx, inp.my, buf.p); else pass(st, c, inp.mx, inp.my); }
+      } else if (buf.t <= 0 || st.ball.owner >= 0 || st.ball.to !== c) st.buf[side] = null;
+    }
+    if (!pa && !pb && !pc) continue;
     if (st.players[c].stun > 0) continue;
     if (pc) dribble(st, c);
     if (!pa && !pb) continue;
@@ -24230,6 +24326,8 @@ function step(st, inputs = []) {
       if (pb) shoot(st, c, inp.mx, inp.my, inp.p);
       else pass(st, c, inp.mx, inp.my);
     } else {
+      // a pass on its way to him: the press is kept and played first time (FIRST_TIME_S); he still goes at the ball
+      if (st.buf && st.ball.owner < 0 && st.ball.to === c) st.buf[side] = { b: pb, p: inp.p, t: T(FIRST_TIME_S) };
       tackle(st, c);
     }
   }
@@ -24240,6 +24338,24 @@ function step(st, inputs = []) {
     if (st.clock >= st.len) timeUp(st);
   }
   return st;
+}
+
+/* ------------------------------------------------------------------ the picture's shake (the screen reads it; no DOM here) */
+
+/**
+ * The picture shakes a little at the big moments (2026-12-22, from the game-feel notes the user sent): how hard by
+ * the event (0..1), for SHAKE_MS, at most SHAKE_M metres of the pitch. It fades by the square of what is left, moves
+ * only the camera (never a player), and is off with motion reduced.
+ */
+const SHAKE = Object.freeze({ goal: 1, own: 1, pkin: 0.7, save: 0.45, pkno: 0.45, power: 0.35 });
+const SHAKE_MS = 420;
+const SHAKE_M = 0.9;
+/** The camera's shift (m) `ms` after a shake of strength k began: { x, y }, both 0 once it is over. */
+function shakeAt(k, ms) {
+  if (!(k > 0) || !(ms >= 0) || ms >= SHAKE_MS) return { x: 0, y: 0 };
+  const left = 1 - ms / SHAKE_MS;
+  const a = Math.min(1, k) * left * left * SHAKE_M;
+  return { x: a * Math.sin(ms * 0.093), y: a * 0.7 * Math.sin(ms * 0.127 + 1.3) };
 }
 
 /* ------------------------------------------------------------------ 연장전 and 승부차기 (a match that must have a winner) */
@@ -24523,7 +24639,7 @@ function liveResult(teams, score, goals, me) {
   return { gf: n(sc[side]), ga: n(sc[1 - side]), scorers };
 }
 
-return { FIELD_K, FIELD, TICK_HZ, MATCH_SECONDS, MATCH_TICKS, N, TACKLE_R, CATCH_R, AIM_RANGE, PIERCE_R, PIERCE_S, DRIBBLE_S, DRIBBLE_K, DRIBBLE_CD, SHOT_POWER, PS, cleanLabel, liveTeam, OVR_FX, createMatch, step, ET_SECONDS, PK_PICK_S, PK_LEAD_S, PK_SHOW_S, PK_KICKS, PK_MAX, pensWinner, minuteOf, SNAP_K, snapOf, readPk, readSnap, mixSnap, liveResult };
+return { FIELD_K, FIELD, TICK_HZ, MATCH_SECONDS, MATCH_TICKS, N, TACKLE_R, CATCH_R, AIM_RANGE, PIERCE_R, PIERCE_S, DRIBBLE_S, DRIBBLE_K, DRIBBLE_CD, SHOT_POWER, FIRST_TIME_S, PS, cleanLabel, liveTeam, OVR_FX, createMatch, ROLE_KEEP, keepRole, step, SHAKE, SHAKE_MS, SHAKE_M, shakeAt, ET_SECONDS, PK_PICK_S, PK_LEAD_S, PK_SHOW_S, PK_KICKS, PK_MAX, pensWinner, minuteOf, SNAP_K, snapOf, readPk, readSnap, mixSnap, liveResult };
 });
 
 // ---- ./cup4-net.js ----
@@ -26157,7 +26273,7 @@ __def("./version.js", function () {
 'use strict';
 // version.js - written by tools/stamp-version.mjs; do not edit by hand. The version of the files in game/
 // (update.js compares it with version.json on the server).
-const VERSION = 'cb87051afcaf';
+const VERSION = '84238de6fe6c';
 
 return { VERSION };
 });
@@ -27741,7 +27857,7 @@ const { playerSVG, trimOf } = __req("./highlight.js");
 const { onDuelLine, sendDuelLine } = __req("./hub.js");
 const { BET_CHOICES, cleanBet, createCalls, createSession, createPractice } = __req("./live-net.js");
 const { STYLE_IDS, styleLogoSVG } = __req("./playstyle.js");
-const { FIELD, N, TICK_HZ, SNAP_K, DRIBBLE_CD, TACKLE_R, CATCH_R, PK_PICK_S, mixSnap, minuteOf, liveResult, cleanLabel, readPk } = __req("./live-sim.js");
+const { FIELD, N, TICK_HZ, SNAP_K, DRIBBLE_CD, TACKLE_R, CATCH_R, PK_PICK_S, SHAKE, SHAKE_MS, shakeAt, mixSnap, minuteOf, liveResult, cleanLabel, readPk } = __req("./live-sim.js");
 
 const ic = (name, size = 20) => icon(name, { size });
 // 마이크 (2026-12-21): the two small pictures of the voice buttons, drawn here
@@ -28202,6 +28318,8 @@ class LiveScreen {
     // the match kicks off when both players have pressed 확인 on the 조작법 card (live-net wait; the user's "두다 확인
     // 누르면 시작하고 이 사실을 알게 표시", 2026-12-21); the play-through tests start at once
     this.hold = app.fast !== true;
+    // the recorded effects (kick, net, whistle) are fetched before the first kick
+    try { if (typeof app.sfxWarm === 'function') app.sfxWarm(); } catch (err) { /* sound is optional */ }
     this.okMine = false;
     this.okTheirs = false;
     this.teams = null;
@@ -28962,19 +29080,23 @@ class LiveScreen {
     if (s.e[0] !== this.lastEv) {
       this.lastEv = s.e[0];
       const k = s.e[1];
-      if (k === 'shot') this.sfx('stop');
+      // the kick, the net and the whistle are recorded effects (app.js SAMPLES, 2026-12-22); a pass is the same kick, softer
+      if (k === 'shot' || k === 'chip' || k === 'power' || k === 'finesse') this.sfx('kick');
+      else if (k === 'pass' || k === 'through' || k === 'long') this.sfx('kickSoft');
       else if (k === 'save') this.sfx('save');
       else if (k === 'miss') this.sfx('miss');
-      else if (k === 'whistle') this.sfx('click');
+      else if (k === 'whistle' || k === 'end') this.sfx('whistle');
       else if (k === 'extra' || k === 'pens') this.sfx('spin');
       else if (k === 'pkin' || k === 'pkno') { const pk = readPk(s.pk); const mineKick = pk && pk.side === this.me; this.sfx(k === 'pkin' ? (mineKick ? 'goal' : 'miss') : (mineKick ? 'miss' : 'save')); }
       else if (k === 'goal' || k === 'own') {
         const g = s.g[s.g.length - 1];
         this.sfx(g && g[0] === this.me ? 'goal' : 'miss');
+        this.sfx('net');
         // which net: the one the ball is at (side 1 = the right one)
         this.goalFx = { t0: this.clock(), side: s.b[0] / SNAP_K > FIELD.w / 2 ? 1 : 0, y: Math.max(FIELD.gy0 + 1, Math.min(FIELD.gy1 - 1, s.b[1] / SNAP_K)) };
       }
       if (POP[k]) this.pop(POP[k], k);
+      if (SHAKE[k] && !this.app.reducedMotion) this.shake = { k: SHAKE[k], t0: this.clock() };
     }
     if (!this.raf) this.frame();   // a page that draws no frames (a test) still shows the newest picture
   }
@@ -29082,7 +29204,13 @@ class LiveScreen {
       c.z += (zWant - c.z) * kz;
       c.bx = bx; c.by = by; c.t = tNow;
     }
-    this.camMove(camFor(this.camC.x, this.camC.y, this.camC.z));
+    const cam = camFor(this.camC.x, this.camC.y, this.camC.z);
+    if (this.shake) {
+      const ms = tNow - this.shake.t0;
+      if (ms >= SHAKE_MS || this.app.reducedMotion) this.shake = null;
+      else { const o = shakeAt(this.shake.k, Math.max(0, ms)); cam.x += o.x; cam.y += o.y; }
+    }
+    this.camMove(cam);
   }
 
   /**

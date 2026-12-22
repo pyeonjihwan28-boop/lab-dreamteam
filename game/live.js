@@ -29,7 +29,7 @@ import { playerSVG, trimOf } from './highlight.js';
 import { onDuelLine, sendDuelLine } from './hub.js';
 import { BET_CHOICES, cleanBet, createCalls, createSession, createPractice } from './live-net.js';
 import { STYLE_IDS, styleLogoSVG } from './playstyle.js';
-import { FIELD, N, TICK_HZ, SNAP_K, DRIBBLE_CD, TACKLE_R, CATCH_R, PK_PICK_S, mixSnap, minuteOf, liveResult, cleanLabel, readPk } from './live-sim.js';
+import { FIELD, N, TICK_HZ, SNAP_K, DRIBBLE_CD, TACKLE_R, CATCH_R, PK_PICK_S, SHAKE, SHAKE_MS, shakeAt, mixSnap, minuteOf, liveResult, cleanLabel, readPk } from './live-sim.js';
 
 const ic = (name, size = 20) => icon(name, { size });
 // 마이크 (2026-12-21): the two small pictures of the voice buttons, drawn here
@@ -490,6 +490,8 @@ class LiveScreen {
     // the match kicks off when both players have pressed 확인 on the 조작법 card (live-net wait; the user's "두다 확인
     // 누르면 시작하고 이 사실을 알게 표시", 2026-12-21); the play-through tests start at once
     this.hold = app.fast !== true;
+    // the recorded effects (kick, net, whistle) are fetched before the first kick
+    try { if (typeof app.sfxWarm === 'function') app.sfxWarm(); } catch (err) { /* sound is optional */ }
     this.okMine = false;
     this.okTheirs = false;
     this.teams = null;
@@ -1250,19 +1252,23 @@ class LiveScreen {
     if (s.e[0] !== this.lastEv) {
       this.lastEv = s.e[0];
       const k = s.e[1];
-      if (k === 'shot') this.sfx('stop');
+      // the kick, the net and the whistle are recorded effects (app.js SAMPLES, 2026-12-22); a pass is the same kick, softer
+      if (k === 'shot' || k === 'chip' || k === 'power' || k === 'finesse') this.sfx('kick');
+      else if (k === 'pass' || k === 'through' || k === 'long') this.sfx('kickSoft');
       else if (k === 'save') this.sfx('save');
       else if (k === 'miss') this.sfx('miss');
-      else if (k === 'whistle') this.sfx('click');
+      else if (k === 'whistle' || k === 'end') this.sfx('whistle');
       else if (k === 'extra' || k === 'pens') this.sfx('spin');
       else if (k === 'pkin' || k === 'pkno') { const pk = readPk(s.pk); const mineKick = pk && pk.side === this.me; this.sfx(k === 'pkin' ? (mineKick ? 'goal' : 'miss') : (mineKick ? 'miss' : 'save')); }
       else if (k === 'goal' || k === 'own') {
         const g = s.g[s.g.length - 1];
         this.sfx(g && g[0] === this.me ? 'goal' : 'miss');
+        this.sfx('net');
         // which net: the one the ball is at (side 1 = the right one)
         this.goalFx = { t0: this.clock(), side: s.b[0] / SNAP_K > FIELD.w / 2 ? 1 : 0, y: Math.max(FIELD.gy0 + 1, Math.min(FIELD.gy1 - 1, s.b[1] / SNAP_K)) };
       }
       if (POP[k]) this.pop(POP[k], k);
+      if (SHAKE[k] && !this.app.reducedMotion) this.shake = { k: SHAKE[k], t0: this.clock() };
     }
     if (!this.raf) this.frame();   // a page that draws no frames (a test) still shows the newest picture
   }
@@ -1370,7 +1376,13 @@ class LiveScreen {
       c.z += (zWant - c.z) * kz;
       c.bx = bx; c.by = by; c.t = tNow;
     }
-    this.camMove(camFor(this.camC.x, this.camC.y, this.camC.z));
+    const cam = camFor(this.camC.x, this.camC.y, this.camC.z);
+    if (this.shake) {
+      const ms = tNow - this.shake.t0;
+      if (ms >= SHAKE_MS || this.app.reducedMotion) this.shake = null;
+      else { const o = shakeAt(this.shake.k, Math.max(0, ms)); cam.x += o.x; cam.y += o.y; }
+    }
+    this.camMove(cam);
   }
 
   /**

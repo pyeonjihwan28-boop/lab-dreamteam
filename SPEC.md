@@ -2966,6 +2966,23 @@ MOM 티켓 1,500 in its DEC-0014 section).
   share image, the published profile) shows that. 내 프로필 has "칭호 고르기" (`[data-act="title"]`, social.js
   `chooseTitle`: rows `.so-ttl[data-ttl]`, the ones not earned locked with their achievement's text). The names and
   the choice of achievements are mine; the user has not confirmed them.
+- 2026-12-22 보내 준 스킬 묶음에서 적용 (the user sent two packs of Claude Code skills by other developers,
+  "저기서 적용할거 적용", "이것도"; the packs are reference only, kept outside the repo, nothing in them is run). Read
+  against the hand-played match: the fixed step, the swept ball, the eased camera with its look-ahead and bounds were
+  already as those notes ask. Changed: (1) helper roles keep their player (`live-sim.keepRole`, `ROLE_KEEP` 2.5 m,
+  `st.hp`): the presser, the cover and the one who goes for a loose ball no longer swap between two players about as
+  far away, tick by tick. (2) a press kept for a pass on its way (`FIRST_TIME_S` 0.5 s, `st.buf`): a pass or shot
+  pressed while a pass is still coming to my player is played the tick he has the ball; any other press without the
+  ball is the tackle it was. (3) the stretch the ball covers in a tick ends at a goal line: a keeper beside its way
+  behind the line no longer takes a ball that is already in. (4) the picture shakes a little at a goal, a save and a
+  power shot (`SHAKE`, `SHAKE_MS` 420, `SHAKE_M` 0.9 m, `shakeAt`; the camera only, off with motion reduced).
+  (5) three recorded effects from the second pack (`game/sfx/ball-kick.wav`, `net-swish.wav`, `whistle.wav`: CC0,
+  plinkfx; `sfx/SOUNDS-LICENSE.txt`): `app.js SAMPLES` plays `kick` (a shot), `kickSoft` (a pass), `net` (a goal, with
+  the old jingle), `whistle` (kick-off and full time) through the same master and 소리 switch, quietly; where the file
+  is not there (the one-file version) the old effect plays. `app.sfxWarm()` loads them when a match opens. These three
+  files are the only audio I have put into the repo and the pages, at the user's word; the pack's crowd cheer is not
+  used (the user took every crowd sound out on 2026-12-21), nor its other sounds or its icons (the game draws its
+  own). Never heard by me: the volumes are set low from the files' measured peaks.
 - 2026-12-21 이름과 패배 시 코인 (the user): "여기서 왼쪽 이름을 오른쪽으로 바꾸고 오른쪽은 제거" on a picture of the two
   cards: the four-player tournament is called 온라인 토너먼트 everywhere the player reads it (card, room, invitations,
   match title, 랩), and the automatic 온라인 토너먼트's card (`onlineIntroHTML`, `#st-on-go`) is no longer drawn. A run

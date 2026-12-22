@@ -227,11 +227,61 @@ const SFX = {
 // UI sounds the user asked for on 2026-12-18 ("사운드도"): hover / press / pay / open / toggle (ui-sound.js).
 Object.assign(SFX, uiVoices(tone, noise));
 
+/**
+ * 효과음 파일 (2026-12-22, the user's "이것도" on the pack of sounds they sent): three short recorded effects of the
+ * hand-played match beside the game (sfx/*.wav: CC0, made with plinkfx; sfx/SOUNDS-LICENSE.txt). vol is low on
+ * purpose (the user asked for quieter sound three times), and every one goes through the same master and the same
+ * 소리 switch as the other effects. A file that is not there (the one-file version) or not loaded yet: `else` plays
+ * in its place, or nothing. gap: the same sample not twice within this many seconds.
+ */
+const SAMPLES = {
+  kick: { file: 'sfx/ball-kick.wav', vol: 0.26, else: 'stop', gap: 0.06 },
+  kickSoft: { file: 'sfx/ball-kick.wav', vol: 0.11, else: '', gap: 0.12 },
+  net: { file: 'sfx/net-swish.wav', vol: 0.28, else: '', gap: 0.3 },
+  whistle: { file: 'sfx/whistle.wav', vol: 0.75, else: 'click', gap: 0.3 },
+};
+const sampleBuf = new Map();   // file -> AudioBuffer | null (asked for, not there yet or not there at all)
+const sampleAt = new Map();    // name -> when it last played
+function loadSample(file) {
+  if (sampleBuf.has(file) || !actx || typeof fetch !== 'function') return;
+  sampleBuf.set(file, null);
+  fetch(file)
+    .then((r) => (r && r.ok ? r.arrayBuffer() : null))
+    .then((raw) => (raw ? actx.decodeAudioData(raw) : null))
+    .then((buf) => { if (buf) sampleBuf.set(file, buf); })
+    .catch(() => { /* the effect it stands in for plays */ });
+}
+/** Loads the match's effect files ahead of the first kick (the live screen calls it). */
+function sfxWarm() {
+  try { for (const k of Object.keys(SAMPLES)) loadSample(SAMPLES[k].file); } catch (err) { /* sound is optional */ }
+}
+/** Plays a sample: true when it sounded (or was held back as a repeat), false when its file is not there. */
+function playSample(name, t) {
+  const d = SAMPLES[name];
+  const buf = sampleBuf.get(d.file);
+  if (!buf) { loadSample(d.file); return false; }
+  if (t - (sampleAt.get(name) || -9) < d.gap) return true;
+  sampleAt.set(name, t);
+  const src = actx.createBufferSource();
+  src.buffer = buf;
+  const g = actx.createGain();
+  g.gain.value = d.vol;
+  src.connect(g);
+  g.connect(master);
+  src.start(t);
+  return true;
+}
+
 function sfx(name) {
   try {
     markPlayed();
     if (!actx || !master || save?.settings?.sound === false) return;
     if (actx.state === 'suspended') actx.resume().catch(() => {});
+    const t0 = actx.currentTime + 0.005;
+    if (SAMPLES[name]) {
+      if (playSample(name, t0)) return;
+      name = SAMPLES[name].else;
+    }
     const play = SFX[name];
     if (!play) return;
     const t = actx.currentTime + 0.005;
@@ -1222,6 +1272,7 @@ const app = {
   confirm: confirmDialog,
   toast,
   sfx,
+  sfxWarm,
   /** The music is silent while `on` (live.js: my microphone is on), and comes back after. */
   holdMusic(on) { musicHold = !!on; try { if (bgm) bgm.sync(); } catch (err) { /* no music */ } },
   get reducedMotion() { return !!(rmq && rmq.matches); },
