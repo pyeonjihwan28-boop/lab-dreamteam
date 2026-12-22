@@ -15,6 +15,8 @@ const TURN = 12.6;
 const LAG_S = 0.078;
 /** How fast a body that an act has (startAct's hold) comes to rest on the grass: the speed falls as e^(-GLIDE t). */
 const GLIDE = 3;
+/** The fastest that two who stand in each other are moved apart (m/s each): a dribble may end inside a defender. */
+const PART_V = 15;
 // how near the ball a tackle reaches; live.js draws it as a yellow circle round the steered player (the user's "수비
 // 태클 범위 노란색 원으로", 2026-12-21)
 export const TACKLE_R = 2.3;
@@ -100,14 +102,15 @@ export function presses(st, ins) {
     // a press kept from before the ball arrived: the leg goes back in time for it, and it is played now that he has
     // it; dropped when the pass went elsewhere
     const buf = st.buf ? st.buf[side] : null;
+    const first = (kept) => startKick(st, c, { how: kept.how, mx: inp.mx, my: inp.my, p: kept.p, wait: kept.t });
+    const due = (kept) => !busy(me) && comesIn(st, c) <= T(kept.how === 'shot' ? WINDUP.shot : WINDUP.pass);
     if (buf) {
       buf.t -= 1;
       const early = me.act && me.act.job;   // the leg is on its way already: it goes where the stick points now
       if (early) { early.mx = inp.mx; early.my = inp.my; if (how) me.act = null; }
-      const first = () => startKick(st, c, { how: buf.how, mx: inp.mx, my: inp.my, p: buf.p, wait: buf.t });
-      if (b.owner === c && !busy(me)) { st.buf[side] = null; if (!how) first(); }
+      if (b.owner === c && !busy(me)) { st.buf[side] = null; if (!how) first(buf); }
       else if (buf.t <= 0 || b.owner >= 0 || b.to !== c) st.buf[side] = null;
-      else if (!busy(me) && comesIn(st, c) <= T(buf.how === 'shot' ? WINDUP.shot : WINDUP.pass)) first();
+      else if (due(buf)) first(buf);
     }
     if (busy(me)) continue;
     // the kick key is held down at the ball: the leg goes back; let go without a kick it comes down again
@@ -118,7 +121,7 @@ export function presses(st, ins) {
     if (b.owner === c) startKick(st, c, { how, mx: inp.mx, my: inp.my, p: inp.p, wait: 0 });
     else {
       // a pass on its way to him: the press is kept and played first time (FIRST_TIME_S); he still goes at the ball
-      if (st.buf && b.owner < 0 && b.to === c) st.buf[side] = { how, p: inp.p, t: T(FIRST_TIME_S) };
+      if (st.buf && b.owner < 0 && b.to === c) { const kept = st.buf[side] = { how, p: inp.p, t: T(FIRST_TIME_S) }; if (due(kept)) first(kept); }
       tackle(st, c);
     }
   }
@@ -258,10 +261,11 @@ export function movePlayers(st, inputs) {
       if (d < 1.0 && d > 0.001) {
         // a 브루저 holds his ground against a player of the other side who is none
         const ba = a.side !== c.side && has(a, 'bruiser') && !has(c, 'bruiser'), bc = a.side !== c.side && has(c, 'bruiser') && !has(a, 'bruiser');
-        const push = (1.0 - d) / 2;
+        const push = (1.0 - d) / 2, most = PART_V * DT;
         const ka = ba ? 0 : bc ? 2 : 1, kc = bc ? 0 : ba ? 2 : 1;
-        a.x -= (dx / d) * push * ka; a.y -= (dy / d) * push * ka;
-        c.x += (dx / d) * push * kc; c.y += (dy / d) * push * kc;
+        const pa = Math.min(push * ka, most), pc = Math.min(push * kc, most);
+        a.x -= (dx / d) * pa; a.y -= (dy / d) * pa;
+        c.x += (dx / d) * pc; c.y += (dy / d) * pc;
       }
     }
   }

@@ -4,8 +4,15 @@
 import { FIELD, FIELD_K, MID_X, MID_Y, N, T, clamp, fwdOf, goalXOf, hyp, kicking, nearestOutfield, ownGoalX, rnd, sgnOf, worldX, worldY } from './live-base.js';
 import { meeting } from './live-ball.js';
 import { keeperPlace } from './live-keeper.js';
+import { WINDUP } from './live-kick.js';
 
 /* ------------------------------------------------------------------ the computer's player (tests, and a side nobody steers) */
+
+/**
+ * How often he looks up and decides (s), whatever the rate of the steps; between two looks he goes on as he was. When the
+ * ball changes hands, or he has another man, he looks at once. The two sides look in turns: neither is always the first.
+ */
+const LOOK_S = 1 / 30;
 
 export function botInput(st, side) {
   const out = st.bot[side];
@@ -13,26 +20,29 @@ export function botInput(st, side) {
   const b = st.ball;
   const sgn = sgnOf(side);
   if (out.wait > 0) out.wait -= 1;
+  const seen = out.seen;
+  out.seen = b.owner * N * 2 + st.ctl[side];
+  if (seen === out.seen && (st.tick + side) % T(LOOK_S)) return out;
   if (b.owner === st.ctl[side]) {
     const gx = goalXOf(side);
     const dGoal = hyp(gx - c.x, MID_Y - c.y);
-    let near = Infinity;
+    // the opponent in front of him: how near he is now, and how near he will be when the boot meets the ball
+    let near = Infinity, then = Infinity;
     for (let o = (1 - side) * N; o < (1 - side) * N + N; o++) {
-      const q = st.players[o];
-      if (q.pos === 'GK') continue;
-      const ahead = sgn * (q.x - c.x) > -1;
-      if (ahead) near = Math.min(near, hyp(q.x - c.x, q.y - c.y));
+      const q = st.players[o], dx = q.x - c.x, dy = q.y - c.y;
+      if (q.pos === 'GK' || sgn * dx <= -1) continue;
+      near = Math.min(near, hyp(dx, dy));
+      then = Math.min(then, hyp(dx + (q.vx - c.vx) * WINDUP.pass, dy + (q.vy - c.vy) * WINDUP.pass));
     }
     const aimX = gx - sgn * 9, aimY = MID_Y + (c.y > MID_Y ? 1 : -1) * 2;
     const l = hyp(aimX - c.x, aimY - c.y) || 1;
     out.mx = (aimX - c.x) / l; out.my = (aimY - c.y) / l;
     if (out.wait <= 0) {
-      // (one roll for a decision, not one per tick: what does not become a dribble is a pass at once. 0.28 since 2026-12-23,
-      // 0.25 before: at 60 looks a second he sees an opponent a little further off, where he passes)
+      // (one roll for a decision, not one a look: what does not become a dribble is a pass at once)
       if (c.pos === 'GK') { out.a += 1; out.wait = T(0.5); out.mx = sgn; out.my = 0; }
       else if (dGoal < 19 && Math.abs(c.y - MID_Y) < 15) { out.b += 1; out.wait = T(0.5); out.my = rnd(st) < 0.5 ? -1 : 1; }
-      else if (near < 2.8 && c.drbCd <= 0 && rnd(st) < 0.28) { out.c += 1; out.wait = T(0.7); }
-      else if (near < 3.2 && !(c.drb > 0)) { out.a += 1; out.wait = T(0.6); out.mx = sgn; out.my = 0; }
+      else if (near < 2.8 && c.drbCd <= 0 && rnd(st) < 0.27) { out.c += 1; out.wait = T(0.7); }
+      else if (then < 3.2 && !(c.drb > 0)) { out.a += 1; out.wait = T(0.6); out.mx = sgn; out.my = 0; }
     }
   } else {
     const tx = b.x + b.vx * 0.2, ty = b.y + b.vy * 0.2;

@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { ACTS, ACT_KINDS, COUNTS, DRIBBLE_S, EVENTS, EV_KEEP, FIELD, LATE_S, N, PASSES, PHASES, SHOTS, STOPS, TICK_HZ, WINDUP, bestPlayer, createMatch, frameOf, packStats, readInput, readStats, shirtNo, statsOf, step } from '../game/live-sim.js';
 import { startAct } from '../game/live-base.js';
+import { botInput } from '../game/live-ai.js';
 import { AXES, LEVELS, LEVEL_EVEN, MOODS, MOOD_NAMES, MOOD_S, PLANS, PLAN_CODES, PLAN_EVEN, isLevel, moodOf, planCode, planOf, planSay, presetOf } from '../game/live-tactics.js';
 
 let n = 0, bad = 0;
@@ -79,6 +80,60 @@ test('the kick key held at the ball draws the leg back; a pass let go then leave
   assert.equal(s.me.act.kind, 'charge', 'it waits for the key');
   step(s.st, [{ h: 0 }, {}]);
   assert.equal(s.me.act, null);
+});
+
+test('pressed a moment before the ball is there: the leg goes in that very tick, and the ball leaves as soon as both are ready', () => {
+  for (const early of [1, 2, 3, 4, 8, 20]) for (const press of [{ a: 1 }, { b: 1, p: 60 }]) {
+    const at = (when) => {   // a pass to slot 1; his press comes `when` ticks after it was played (null: none)
+      const { st } = setup(11);
+      Object.assign(st.players[1], { x: 82, y: MY + 14, dx: 0, dy: -1 });
+      let seen = null;
+      for (let i = 0; i < T(2); i++) {
+        const on = when !== null && i >= when;
+        step(st, [{ mx: 0, my: i < 6 ? 1 : 0, a: 1 + (on && press.a ? 1 : 0), b: on && press.b ? 1 : 0, p: 60 }, {}]);
+        if (i === when) seen = { ...st.players[1].act, kicks: !!(st.players[1].act && st.players[1].act.job) };
+        if (st.ball.owner === 1 || (i > 10 && st.ball.last === 1)) return { got: i, st, act: seen };
+      }
+      return null;
+    };
+    const dry = at(null), r = at(dry.got - early), wind = T(press.b ? WINDUP.shot : WINDUP.pass);
+    assert.ok(r, 'he gets it');
+    if (early <= wind - 1) assert.ok(r.act.kicks && r.act.t === 0, `${early} ticks early: the leg starts with the press`);
+    let k = 0;
+    while (r.st.ball.owner === 1 && k < 12) { step(r.st, [{ mx: 0, my: 0, a: press.a ? 2 : 1, b: press.b ? 1 : 0, p: 60 }, {}]); k += 1; }
+    assert.ok(k <= Math.max(1, wind - early + 1), `${early} ticks early, he kicks ${k} ticks after his touch`);
+  }
+});
+
+test('two who end up in one another are moved apart quickly, never thrown apart in one step', () => {
+  const { st, me } = setup(4);
+  const q = st.players[N];
+  Object.assign(q, { x: me.x + 0.05, y: me.y + 0.05, vx: 0, vy: 0, stun: 60 });
+  Object.assign(me, { drb: 0 });
+  let most = 0, ticks = 0;
+  while (Math.hypot(q.x - me.x, q.y - me.y) < 0.99 && ticks < 30) {
+    const was = [me.x, me.y, q.x, q.y];
+    step(st, [{}, {}]); ticks += 1;
+    most = Math.max(most, Math.hypot(me.x - was[0], me.y - was[1]), Math.hypot(q.x - was[2], q.y - was[3]));
+  }
+  assert.ok(ticks >= 2 && ticks <= T(0.1), `${ticks} ticks`);
+  assert.ok(most < 0.3, `${most.toFixed(2)} m in one step`);
+});
+
+test("the computer's player looks 30 times a second whatever the steps, at once when the ball changes hands, the sides in turns", () => {
+  const { st } = setup(6);
+  st.ctl[1] = N; Object.assign(st.players[N], { x: 90, y: MY + 6 });
+  const looks = [[], []];
+  for (let i = 0; i < 12; i++) {
+    st.tick += 1;
+    // (his own stick is spoilt before each call: it is only put right when he looks)
+    for (const side of [0, 1]) { st.bot[side].mx = 9; botInput(st, side); looks[side].push(st.bot[side].mx !== 9); }
+  }
+  for (const side of [0, 1]) assert.equal(looks[side].slice(2).filter(Boolean).length, 5, `side ${side}: every second step`);
+  for (let i = 2; i < 12; i++) assert.notEqual(looks[0][i], looks[1][i], 'never both in one step');
+  const i = looks[0][11] ? 0 : 1;   // the side that has just looked would wait now
+  st.ball.owner = 3; st.tick += 1; st.bot[i].mx = 9; botInput(st, i);
+  assert.notEqual(st.bot[i].mx, 9, 'the ball has another owner: he looks at once');
 });
 
 test('what the bodies do: a touch, a dribble, a tackle won and lost, a save beside him and at his body, a goal', () => {
