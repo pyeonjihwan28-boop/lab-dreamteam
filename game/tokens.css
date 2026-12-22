@@ -1,0 +1,244 @@
+/* ==========================================================================================================
+   tokens.css - 연구실 드림팀, "야간 경기 포스터" (DEC-0020, 2026-12-23)
+   The cup's poster at night: three flat inks (black, field green, paper) and one floodlight. What the light hits
+   turns paper: the next move, the chosen thing, the number that matters.
+
+   HOW TO USE   Replaces the first :root block of game/base.css (lines 7-37) and its two @media gutter lines (40, 41).
+                Every new name starts with --k-, so nothing collides with the 101 names of today's code.
+                Section 9 keeps the old names alive as aliases until the last screen is converted; then delete it.
+   RULES        Only this file, palette.js and the card / venue art hold colours. No raw hex, px font size, shadow,
+                duration or spacing off this scale in any other stylesheet (tests/tokens.test.js).
+   THE THREE SELECTORS keep one palette whatever theme the claude.ai frame sets. Keep all three.
+   Ratios in comments are measured (WCAG 2.2). palette.js repeats the inks for everything drawn in code.
+   ========================================================================================================== */
+:root,
+:root[data-theme="light"],
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  /* ---------- 1. inks: the only colours of the interface ---------- */
+  --k-ink: #0e100f;         /* black: the ground of every screen; type on paper, green and lab inks */
+  --k-coal: #191d1a;        /* a plate on the ground: tiles, panels, dialogs */
+  --k-coal-2: #262c27;      /* a plate you can press; an empty meter; a locked plate */
+  --k-coal-3: #323a34;      /* the same plate under the pointer */
+  --k-rule: #3b423c;        /* rules between rows, quiet outlines; never text */
+  --k-paper: #fbf8ee;       /* lit: type (18.0 on ink, 13.4 on coal-2), the next move, the chosen thing */
+  --k-paper-2: #e4dfcf;     /* paper pressed down; a rule on paper */
+  --k-ash: #abb0a6;         /* second text: 8.6 on ink, 7.7 on coal, 6.5 on coal-2 */
+  --k-ash-paper: #565b53;   /* second text on paper: 6.6 */
+  --k-field: #1ed760;       /* the cup's green: the lobby field, my team, progress; ink on it 10.0 */
+  --k-field-lit: #47e27c;   /* the beam that falls across the field */
+  --k-field-2: #18b850;     /* a stripe or an empty meter on the field */
+  --k-field-ink: #0a3a1b;   /* second text on the field: 6.7 */
+
+  /* ---------- 2. states: always with a sign, an icon or a word ---------- */
+  --k-gold: #ffc82e;        /* earned: coins, a waiting reward, shot power; 12.3 on ink */
+  --k-gold-paper: #8a5a00;  /* the same on paper: 5.6 */
+  --k-up: #1ed760;          /* gain, win, done, connected: with + or a check */
+  --k-up-paper: #0a6b30;    /* the same on paper: 6.3 */
+  --k-down: #ff5a5f;        /* loss, danger, full: with a minus, 6.3 on ink, 5.6 on coal, 4.7 on coal-2 */
+  --k-down-paper: #b3261e;  /* the same on paper: 6.2 */
+  --k-wait: #ffc82e;        /* waiting, offline, about to end: gold with a clock or a word */
+
+  /* ---------- 3. who: ink + black pattern + badge shape (never the ink alone) ---------- */
+  --k-kh: #1bbd8a;          /* 강승환·현지우 강현: two stripes, shield   (7.9 on ink, 3.4 / 4.0 on turf) */
+  --k-sy: #ffe23d;          /* 신동호·육민정 신육: hoops,       roundel  (14.7,       6.2 / 7.5) */
+  --k-kl: #ff7a3d;          /* 김광호·이상문 김이: sash,        diamond  (7.4,        3.1 / 3.7) */
+  --k-pp: #5cc8ff;          /* 박재현·박남규 박박: halves,      hexagon  (10.2,       4.3 / 5.2) */
+  --k-dt: var(--k-paper);   /* 드림팀 (me): plain paper, the /// mark, square plate */
+  --k-pat-kh: repeating-linear-gradient(90deg, var(--k-ink) 0 6px, transparent 6px 16px);
+  --k-pat-sy: repeating-linear-gradient(0deg, var(--k-ink) 0 6px, transparent 6px 16px);
+  --k-pat-kl: repeating-linear-gradient(110.1deg, var(--k-ink) 0 9px, transparent 9px 30px);
+  --k-pat-pp: linear-gradient(90deg, var(--k-ink) 50%, transparent 50%);
+  --k-pat-dt: repeating-linear-gradient(110.1deg, var(--k-ink) 0 4px, transparent 4px 9px);
+
+  /* ---------- 4. the pitch (CSS side; venues live in palette.js) ---------- */
+  --k-turf-a: #0f5c30;      /* light mown stripe: every kit and the ball >= 3.1 */
+  --k-turf-b: #0c4f28;      /* dark mown stripe */
+  --k-turf-shade: #083a1d;  /* a hard shadow on the grass */
+
+  /* ---------- 5. type ---------- */
+  --k-f-ko: 'Gothic A1', system-ui, -apple-system, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;  /* 500 says, 700 can be pressed, 900 names */
+  --k-f-num: 'Barlow Condensed', 'Arial Narrow', 'Gothic A1', system-ui, sans-serif;                    /* 800; 500 for a second figure; 900 from --k-n-stat up; always tabular */
+  /* Hangul steps. The poster words (플레이, 승리, 골!) are drawn by lettering.js on the --k-w- steps. */
+  --k-fz: 1;                /* the player's text size: 1, 1.1, 1.2 (section 10). It moves the reading steps, not the display steps */
+  --k-t-note: calc(13px * var(--k-fz));    /* captions, units: the smallest text there is */
+  --k-t-label: calc(15px * var(--k-fz));   /* the name of a figure in a cell, a second line in a tight row (14 on phones) */
+  --k-t-text: calc(15px * var(--k-fz));    /* sentences, second lines, small buttons */
+  --k-t-name: calc(18px * var(--k-fz));    /* names, buttons, tiles, tabs */
+  --k-t-title: calc(24px * var(--k-fz));   /* the title of a screen or a dialog */
+  --k-t-head: 36px;         /* the one name a screen is about: the squad on the reel, the venue */
+  --k-t-hero: 54px;         /* the name that owns the moment: the scorer, the player of the match */
+  /* Number steps. A number beside Hangul is 1.25 x its size: then both are equally tall (measured .71 against .91 em).
+     The first four are made from the Hangul steps and are never set by hand, not even in a media query. */
+  --k-n-note: calc(var(--k-t-note) * 1.25);     /* 16 beside note */
+  --k-n-text: calc(var(--k-t-text) * 1.25);     /* 19 beside text; rows, tables */
+  --k-n-name: calc(var(--k-t-name) * 1.25);     /* 22.5 beside name; coins, minutes */
+  --k-n-title: calc(var(--k-t-title) * 1.25);   /* 30 a figure on a strap */
+  --k-n-head: 44px;         /* a figure that leads: rating, change of a card */
+  --k-n-stat: 64px;         /* the figure of a block; the live score */
+  --k-n-star: 96px;         /* the figure of a screen: team rating, star */
+  --k-n-giant: 136px;       /* the one figure a decision hangs on: the chance to win */
+  --k-n-full: 240px;        /* the full-time score, painted on the grass */
+  /* Poster words: cap height, drawn */
+  --k-w-key: 40px;          /* on a paper key: 출전, 스핀, 다시 드래프트 */
+  --k-w-verdict: 96px;      /* 승리, 무승부, 패배 */
+  --k-w-play: 104px;        /* 플레이 */
+  --k-lh-num: .74; --k-lh-name: 1.2; --k-lh-text: 1.5;
+  --k-tight: -.03em;        /* tracking of Hangul from 18 px up; numbers 0 */
+
+  /* ---------- 6. space, sizes, edges ---------- */
+  --k-1: 4px; --k-2: 8px; --k-3: 12px; --k-4: 16px; --k-5: 24px; --k-6: 32px; --k-7: 48px;
+  --k-hair: 2px;            /* the black seam between cells of one strap; every drawn line is 2 or 4 px */
+  --k-seam: 4px;            /* the black seam between blocks */
+  --k-edge: 20px;           /* inner margin: text never starts closer to a block's edge or the window */
+  --k-hit: 44px;            /* smallest pressable thing */
+  --k-h-bar: 56px;          /* the top strap of a screen */
+  --k-h-foot: 44px;         /* the bottom strap: song and 랩 */
+  --k-h-row: 56px;          /* a table row */
+  --k-h-btn: 48px;
+  --k-h-key: 96px;          /* the paper key */
+  --k-r-print: 0px;         /* everything printed: plates, tiles, buttons, tabs, fields, dialogs, toasts, badges */
+  --k-r-card: 6px;          /* the player card (and 3 px as a mini card): an object in the hand */
+  --k-r-round: 50%;         /* what is round: ball, coin, stick, touch buttons, play style marks */
+  --k-slash: 110.1deg;      /* the /// = 20.1 degrees off upright. Only the mark, meters and light lean */
+  --k-safe-t: env(safe-area-inset-top, 0px); --k-safe-r: env(safe-area-inset-right, 0px);
+  --k-safe-b: env(safe-area-inset-bottom, 0px); --k-safe-l: env(safe-area-inset-left, 0px);
+
+  /* ---------- 7. one light, from the upper right: hard shadows to the lower left, no blur ---------- */
+  --k-lit: inset -2px 2px 0 rgba(251, 248, 238, .16);        /* the lit edge = "you can press me" */
+  --k-lit-paper: inset 2px -3px 0 #cfc8b4;                   /* the shaded edge of a paper key */
+  --k-drop-1: -2px 4px 0 rgba(6, 8, 7, .55);                 /* a card on a board */
+  --k-drop-2: -5px 9px 0 rgba(6, 8, 7, .6);                  /* the card in the hand */
+  --k-drop-3: -12px 16px 0 rgba(6, 8, 7, .7);                /* a dialog, the 랩 panel */
+  --k-scrim: rgba(6, 8, 7, .78);
+
+  /* ---------- 8. motion and layers ---------- */
+  --k-m-press: 90ms;        /* press, hover, a number ticks */
+  --k-m-plate: 180ms;       /* a plate slides in, a tab changes, a card lifts */
+  --k-m-wipe: 320ms;        /* one screen to the next, a dialog (closing: 180) */
+  --k-m-turn: 520ms;        /* a card turns over */
+  --k-m-hold: 1200ms;       /* how long a goal, a win, a promotion stands. A hold, not a movement: reduced motion keeps it */
+  --k-e-in: cubic-bezier(.16, .84, .3, 1);
+  --k-e-out: cubic-bezier(.6, 0, .9, .4);
+  --k-z-bar: 20; --k-z-list: 2000; --k-z-fly: 2500; --k-z-lab: 2800; --k-z-coach: 2950; --k-z-toast: 3000;
+
+  /* ---------- roles on the black ground (the default). Components read these, never the inks ---------- */
+  --k-ground: var(--k-ink);
+  --k-text: var(--k-paper);
+  --k-text-2: var(--k-ash);
+  --k-line: var(--k-rule);
+  --k-key: var(--k-paper);           /* the main action = the solid opposite of its ground */
+  --k-key-text: var(--k-ink);
+  --k-key-hi: #ffffff;
+  --k-press: var(--k-coal-2);        /* a second action */
+  --k-press-hi: var(--k-coal-3);
+  --k-mark: var(--k-field);          /* the ///, a filled meter */
+  --k-off: var(--k-coal-2);          /* the part of a meter not reached yet */
+  --k-plus: var(--k-up);
+  --k-minus: var(--k-down);
+  --k-focus: var(--k-paper);
+  --k-focus-in: var(--k-ink);
+
+  background: var(--k-ink);
+}
+
+/* compact: phones both ways and a window beside a chat (up to 900 px wide or 500 px high). No orientation tests anywhere. */
+@media (max-width: 900px), (max-height: 500px) {
+  :root,
+  :root[data-theme="light"],
+  :root[data-theme="dark"] {
+    --k-t-label: calc(14px * var(--k-fz)); --k-t-name: calc(17px * var(--k-fz)); --k-t-title: calc(20px * var(--k-fz)); --k-t-head: 24px; --k-t-hero: 36px;
+    --k-n-head: 32px; --k-n-stat: 46px; --k-n-star: 72px; --k-n-giant: 46px; --k-n-full: 132px;
+    --k-w-key: 32px; --k-w-verdict: 58px; --k-w-play: 54px;
+    --k-edge: 12px; --k-h-bar: 48px; --k-h-foot: 44px; --k-h-row: 52px; --k-h-key: 84px;
+    --k-drop-3: -8px 10px 0 rgba(6, 8, 7, .7);
+  }
+}
+/* a phone held sideways, a very low window */
+@media (max-height: 500px) {
+  :root,
+  :root[data-theme="light"],
+  :root[data-theme="dark"] {
+    --k-h-bar: 44px; --k-h-foot: 0px; --k-h-row: 46px; --k-h-key: 64px;
+    --k-n-star: 60px; --k-n-full: 116px; --k-w-verdict: 42px; --k-w-play: 48px; --k-w-key: 28px;
+  }
+}
+/* a narrow window: the same layout as a desktop, the largest steps come down */
+@media (min-width: 901px) and (max-width: 1279px) and (min-height: 501px) {
+  :root,
+  :root[data-theme="light"],
+  :root[data-theme="dark"] { --k-t-head: 28px; --k-t-hero: 44px; --k-n-head: 36px; --k-n-star: 72px; --k-n-giant: 88px; --k-n-full: 176px; --k-w-verdict: 68px; --k-w-play: 84px; --k-w-key: 36px; }
+}
+/* large: a monitor read from further away */
+@media (min-width: 1600px) and (min-height: 860px) {
+  :root,
+  :root[data-theme="light"],
+  :root[data-theme="dark"] {
+    --k-t-note: calc(18px * var(--k-fz)); --k-t-label: calc(19px * var(--k-fz)); --k-t-text: calc(19px * var(--k-fz)); --k-t-name: calc(23px * var(--k-fz)); --k-t-title: calc(31px * var(--k-fz)); --k-t-head: 46px; --k-t-hero: 74px;
+    --k-n-head: 56px; --k-n-stat: 84px; --k-n-star: 140px; --k-n-giant: 190px; --k-n-full: 330px;
+    --k-w-key: 52px; --k-w-verdict: 128px; --k-w-play: 140px;
+    --k-edge: 28px; --k-h-bar: 72px; --k-h-foot: 52px; --k-h-row: 68px; --k-h-btn: 58px; --k-h-key: 124px;
+  }
+}
+/* ---------- 10. the player's text size: 보통, 크게, 더 크게 (settings; <html data-text="2">). Checked with src/audit.py on 18 mock pages at 11 window sizes each ---------- */
+:root[data-text="2"] { --k-fz: 1.1; }
+:root[data-text="3"] { --k-fz: 1.2; }
+/* reduced motion: nothing travels, everything still answers. --k-m-hold stays: a goal must stay readable. */
+@media (prefers-reduced-motion: reduce) {
+  :root,
+  :root[data-theme="light"],
+  :root[data-theme="dark"] { --k-m-press: 0ms; --k-m-plate: 0ms; --k-m-wipe: 0ms; --k-m-turn: 0ms; }
+}
+
+/* ---------- the other grounds: one class swaps text, second text, lines, key, press, meter, states and focus together ---------- */
+.on-green {
+  --k-ground: var(--k-field); --k-text: var(--k-ink); --k-text-2: var(--k-field-ink); --k-line: var(--k-field-2);
+  --k-press: var(--k-ink); --k-press-hi: var(--k-coal-2); --k-mark: var(--k-ink); --k-off: var(--k-field-2);
+  --k-plus: var(--k-ink); --k-minus: #7a0f12; --k-focus: var(--k-ink); --k-focus-in: var(--k-paper);
+}
+.on-paper {
+  --k-ground: var(--k-paper); --k-text: var(--k-ink); --k-text-2: var(--k-ash-paper); --k-line: var(--k-paper-2);
+  --k-key: var(--k-ink); --k-key-text: var(--k-paper); --k-key-hi: var(--k-coal-2); --k-press: var(--k-paper-2); --k-press-hi: #d6cfbb;
+  --k-mark: var(--k-ink); --k-off: var(--k-paper-2); --k-plus: var(--k-up-paper); --k-minus: var(--k-down-paper);
+  --k-focus: var(--k-ink); --k-focus-in: var(--k-paper);
+}
+/* a black plate that stands on another ground (a tile on the field, a strap on a lab's ink) takes all roles back */
+.on-ink {
+  --k-ground: var(--k-ink); --k-text: var(--k-paper); --k-text-2: var(--k-ash); --k-line: var(--k-rule);
+  --k-key: var(--k-paper); --k-key-text: var(--k-ink); --k-key-hi: #ffffff; --k-press: var(--k-coal-2); --k-press-hi: var(--k-coal-3);
+  --k-mark: var(--k-field); --k-off: var(--k-coal-2); --k-plus: var(--k-up); --k-minus: var(--k-down); --k-focus: var(--k-paper); --k-focus-in: var(--k-ink);
+}
+/* a block in a lab's ink: only while that lab has the moment. Set --k-lab and --k-lab-pat on it. */
+.on-lab {
+  --k-ground: var(--k-lab, var(--k-paper)); --k-text: var(--k-ink); --k-text-2: var(--k-ink); --k-line: var(--k-ink);
+  --k-key: var(--k-ink); --k-key-text: var(--k-paper); --k-key-hi: var(--k-coal-2); --k-press: var(--k-ink); --k-press-hi: var(--k-coal-2);
+  --k-mark: var(--k-ink); --k-off: rgba(14, 16, 15, .28); --k-plus: var(--k-ink); --k-minus: var(--k-ink);
+  --k-focus: var(--k-ink); --k-focus-in: var(--k-paper);
+}
+/* the grass: facts never lie on it, except the score (paper) and what belongs to the play */
+.on-turf { --k-ground: var(--k-turf-a); --k-text: var(--k-paper); --k-text-2: var(--k-paper); --k-line: var(--k-paper); --k-off: var(--k-turf-shade); --k-mark: var(--k-paper); }
+[data-lab="KH"] { --k-lab: var(--k-kh); --k-lab-pat: var(--k-pat-kh); }
+[data-lab="SY"] { --k-lab: var(--k-sy); --k-lab-pat: var(--k-pat-sy); }
+[data-lab="KL"] { --k-lab: var(--k-kl); --k-lab-pat: var(--k-pat-kl); }
+[data-lab="PP"] { --k-lab: var(--k-pp); --k-lab-pat: var(--k-pat-pp); }
+[data-lab="DT"] { --k-lab: var(--k-dt); --k-lab-pat: var(--k-pat-dt); }
+
+/* ==========================================================================================================
+   9. ROLLOUT ALIASES - the old names of base.css, so a screen that is not converted yet stays whole and readable.
+      Remove them in the order of the list when the last user is gone (tests/tokens.test.js prints the users):
+      first the names nobody should have used:  --text --surface --f-num --line-2 --edge-in --panel-2 --shadow-1
+      then the shapes:                          --pill --radius --shadow-2 --wrap-max
+      then the inks:                            --green-hi --danger --gold --muted --sep --line --panel --ink --paper --black --green
+      last, with the shell:                     --f-label --f-display --f-body --ease --gutter --hdr-h
+   ========================================================================================================== */
+:root,
+:root[data-theme="light"],
+:root[data-theme="dark"] {
+  --green: var(--k-field); --green-hi: var(--k-field-lit); --black: var(--k-ink); --paper: var(--k-paper); --ink: var(--k-paper);
+  --panel: var(--k-coal); --panel-2: var(--k-coal-2); --line: var(--k-coal-2); --sep: var(--k-coal-2); --line-2: var(--k-rule); --edge-in: var(--k-ash);
+  --muted: var(--k-ash); --gold: var(--k-gold); --danger: var(--k-down); --text: var(--k-paper); --surface: var(--k-coal);
+  --pill: 0px; --radius: 0px; --shadow-1: none; --shadow-2: var(--k-drop-3);
+  --f-display: var(--k-f-ko); --f-body: var(--k-f-ko); --f-label: var(--k-f-num); --f-num: var(--k-f-num);
+  --hdr-h: var(--k-h-bar); --gutter: var(--k-edge); --wrap-max: 1240px; --ease: var(--k-e-in);
+}
