@@ -1,7 +1,7 @@
 // live.test.js - the hand-played 온라인 대전: the simulation (live-sim.js) and the two browsers' talk (live-net.js).
 // Run: node tests/live.test.js
 import assert from 'node:assert/strict';
-import { createMatch as createMatchKo, step, snapOf, readSnap, mixSnap, liveTeam, liveResult, minuteOf, cleanLabel, FIELD, MATCH_TICKS, TICK_HZ, N, AIM_RANGE, PIERCE_R, DRIBBLE_S, DRIBBLE_CD, SHOT_POWER, PS, OVR_FX, ET_SECONDS, PK_PICK_S, PK_LEAD_S, PK_SHOW_S, PK_KICKS, PK_MAX, pensWinner, readPk, ROLE_KEEP, keepRole, FIRST_TIME_S, SHAKE, SHAKE_MS, SHAKE_M, shakeAt } from '../game/live-sim.js';
+import { POST_R, POST_BOUNCE, postAt, createMatch as createMatchKo, step, snapOf, readSnap, mixSnap, liveTeam, liveResult, minuteOf, cleanLabel, FIELD, MATCH_TICKS, TICK_HZ, N, AIM_RANGE, PIERCE_R, DRIBBLE_S, DRIBBLE_CD, SHOT_POWER, PS, OVR_FX, ET_SECONDS, PK_PICK_S, PK_LEAD_S, PK_SHOW_S, PK_KICKS, PK_MAX, pensWinner, readPk, ROLE_KEEP, keepRole, FIRST_TIME_S, SHAKE, SHAKE_MS, SHAKE_M, shakeAt } from '../game/live-sim.js';
 import { PLAYSTYLES, STYLE_IDS, BY_PERSON, STYLES_MAX, stylesOf, cleanStyles, styleInfo, stylesOfCard, styleLogoSVG, styleLogosHTML } from '../game/playstyle.js';
 import { cardHTML } from '../game/components.js';
 import { buildDB } from '../game/data.js';
@@ -186,6 +186,16 @@ await test('a ball over the goal line between the posts is a goal; the other sid
   assert.deepEqual(st.score, [1, 0]);
   assert.ok(st.ball.x > 0 && st.ball.vx > 0, 'bounced');
   assert.equal(st.ev.k, 'miss', 'a shot past the goal is a miss');
+  // 골대 (2026-12-22): just outside a post it is the post, and it comes back livelier and away from the goal mouth
+  assert.equal(postAt(FIELD.gy0 - POST_R / 2), -1); assert.equal(postAt(FIELD.gy1 + POST_R / 2), 1);
+  assert.equal(postAt(FIELD.gy0 + 1), 0, 'inside the goal is a goal, not the post'); assert.equal(postAt(FIELD.gy0 - POST_R - 0.1), 0); assert.equal(postAt(NaN), 0);
+  for (const p of st.players) { p.x = 50; p.y = 60; }
+  Object.assign(st.ball, { x: 1, y: FIELD.gy0 - POST_R / 2, vx: -20, vy: 0, owner: -1, to: -1, last: N, kick: N, shot: N, shotT: 60, no: -1 });
+  run(st, 6);
+  assert.deepEqual(st.score, [1, 0], 'the post is no goal');
+  assert.equal(st.ev.k, 'post');
+  assert.ok(st.ball.vx > 20 * 0.6 * 0.8 && st.ball.vy < 0, 'back into play, away from the goal mouth');
+  assert.ok(SHAKE.post > 0 && SHAKE.post < SHAKE.goal);
   // an own goal: a home player (slot 3) plays it into his own net; it counts for the away side and names him
   for (const p of st.players) { p.x = 50; p.y = 60; }
   Object.assign(st.ball, { x: 1, y: MY, vx: -20, vy: 0, owner: -1, to: -1, last: 3, kick: 3, shot: -1, no: -1 });

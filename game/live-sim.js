@@ -38,6 +38,16 @@ const T = (seconds) => Math.round(seconds * TICK_HZ);
 const MID_Y = FIELD.h / 2;
 const MID_X = FIELD.w / 2;
 const GOAL_HALF = (FIELD.gy1 - FIELD.gy0) / 2;
+// 골대 (2026-12-22): a shot that crosses the goal line this near outside a post hit the post
+export const POST_R = 0.6 * FIELD_K;
+export const POST_BOUNCE = 0.72;
+/** -1 = the upper post, 1 = the lower one, 0 = neither (y = where the ball crosses the goal line, outside the goal). */
+export function postAt(y) {
+  if (!Number.isFinite(y)) return 0;
+  if (y <= FIELD.gy0 && y >= FIELD.gy0 - POST_R) return -1;
+  if (y >= FIELD.gy1 && y <= FIELD.gy1 + POST_R) return 1;
+  return 0;
+}
 const hasOwn = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 const isObj = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
@@ -899,10 +909,16 @@ function moveBall(st) {
     const u = b.x !== px ? (lineX - px) / (b.x - px) : 0;
     const yc = py + (b.y - py) * clamp(u, 0, 1);
     if (yc > FIELD.gy0 && yc < FIELD.gy1) { goal(st, lineX === 0 ? 1 : 0); return; }
-    // a shot that went past the goal it was meant for
-    if (b.shot >= 0 && b.shotT > 0 && goalXOf(st.players[b.shot].side) === lineX) { b.shot = -1; event(st, 'miss'); }
+    // a shot that went past the goal it was meant for; within POST_R of a post it is the post (2026-12-22): its own
+    // event, and the ball comes back livelier and away from the goal mouth
+    let bounce = 0.55;
+    if (b.shot >= 0 && b.shotT > 0 && goalXOf(st.players[b.shot].side) === lineX) {
+      b.shot = -1;
+      const post = postAt(yc);
+      if (post) { bounce = POST_BOUNCE; b.vy += post * Math.abs(b.vx) * 0.3; event(st, 'post'); } else event(st, 'miss');
+    }
     b.x = lineX === 0 ? 0.3 : FIELD.w - 0.3;
-    b.vx = -b.vx * 0.55;
+    b.vx = -b.vx * bounce;
     b.to = -1;
   }
   // the side boards (for a while on 2026-12-20 a ball over a touchline was a throw-in, for the 플레이스타일 롱 스로; both
@@ -1008,7 +1024,7 @@ export function step(st, inputs = []) {
  * the event (0..1), for SHAKE_MS, at most SHAKE_M metres of the pitch. It fades by the square of what is left, moves
  * only the camera (never a player), and is off with motion reduced.
  */
-export const SHAKE = Object.freeze({ goal: 1, own: 1, pkin: 0.7, save: 0.45, pkno: 0.45, power: 0.35 });
+export const SHAKE = Object.freeze({ goal: 1, own: 1, pkin: 0.7, save: 0.45, pkno: 0.45, power: 0.35, post: 0.5 });
 export const SHAKE_MS = 420;
 export const SHAKE_M = 0.9;
 /** The camera's shift (m) `ms` after a shake of strength k began: { x, y }, both 0 once it is over. */
@@ -1231,7 +1247,7 @@ export function readPk(raw) {
 }
 
 const PHASES = ['ready', 'play', 'goal', 'over', 'pens'];
-const EVENTS = ['', 'pass', 'through', 'shot', 'tackle', 'save', 'miss', 'goal', 'own', 'whistle', 'end', 'dribble', 'chip', 'power', 'long', 'lthrow', 'finesse', 'extra', 'pens', 'pkin', 'pkno'];
+const EVENTS = ['', 'pass', 'through', 'shot', 'tackle', 'save', 'miss', 'goal', 'own', 'whistle', 'end', 'dribble', 'chip', 'power', 'long', 'lthrow', 'finesse', 'extra', 'pens', 'pkin', 'pkno', 'post'];
 
 /** A picture that came over the network, checked: the same shape or null. */
 export function readSnap(raw) {

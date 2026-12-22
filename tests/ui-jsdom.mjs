@@ -1787,6 +1787,9 @@ check('직접 조작 온라인 대전: an invitation is declined, then accepted;
   // 일시정지 (2026-12-21): the button and the panel are there; the match of this test is not stopped
   assert.ok(a.$('#lv-pause') && a.$('#lv-paused').hidden, 'the 일시정지 button, its panel hidden');
   assert.ok(a.$('#lv-pause .tb-player-pause') && a.$('#lv-howbtn .tb-device-gamepad-2') && a.$('.lv-clockbox .tb-stopwatch') && a.$('#lv-b .tb-ball-football'), 'the pack\'s icons on the buttons and the clock (2026-12-22)');
+  // 화면 흔들림과 번쩍임: the switch on the 조작법 card, kept only while it is off
+  assert.match(a.$('#lv-fx').textContent, /켜짐/); a.click('#lv-fx'); assert.match(a.$('#lv-fx').textContent, /꺼짐/); assert.equal(a.stored().settings.shake, false);
+  a.click('#lv-fx'); assert.match(a.$('#lv-fx').textContent, /켜짐/); assert.ok(!('shake' in a.stored().settings), 'on again: nothing kept');
   assert.ok(a.$('#lv-mic-lv') && a.$('#lv-spk-lv'), 'the level bars of the two voices');
   assert.equal(a.$('#lv-vnote'), null, 'no microphone note over the pitch (the user\'s "이거 안뜨게", 2026-12-21)');
   await until(() => a.$('#lv-banner').hidden, 5000, 'the kick-off whistle (nobody moves before it)');

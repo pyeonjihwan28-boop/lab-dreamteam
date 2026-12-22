@@ -325,6 +325,9 @@
   display: inline-block; min-width: 26px; margin: 0 1px; padding: 3px 7px; border: 1px solid #6a6a6a; border-bottom-width: 3px; border-radius: 7px;
   background: #242424; color: #fff; font: 800 13px/1.2 var(--f-body); text-align: center;
 }
+.lv-fxbtn { justify-self: start; min-height: 44px; padding: 0 14px; border: 1px solid #4d4d4d; border-radius: 99px; background: transparent; color: var(--paper, #fff); font: 700 14px/1 var(--f-body); cursor: pointer; }
+.lv-fxbtn.is-off { color: #b3b3b3; border-style: dashed; }
+.lv-fxbtn:focus-visible { outline: 2px solid var(--green, #1ed760); outline-offset: 2px; }
 .lv-how-touch { margin: 0; color: #b3b3b3; font: 700 13px/1.4 var(--f-body); }
 .lv-how .btn { justify-self: end; min-height: 44px; min-width: 88px; }
 .lv-how .btn:disabled { opacity: .7; cursor: default; }

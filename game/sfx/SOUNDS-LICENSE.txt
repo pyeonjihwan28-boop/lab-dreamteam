@@ -1,4 +1,4 @@
-ball-kick.wav, net-swish.wav, whistle.wav, crowd-cheer.wav
+ball-kick.wav, net-swish.wav, whistle.wav, crowd-cheer.wav, metal-clang.wav
 
 Rendered with plinkfx by Maximilian Feix (https://github.com/maximilianfeix/plinkfx, commit 0ddad9d).
 The sounds of plinkfx are dedicated to the public domain under CC0 1.0 Universal

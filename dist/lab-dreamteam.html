@@ -8287,6 +8287,9 @@ dialog.trd-dlg.is-pick { height: min(760px, calc(100% - 32px)); }
   display: inline-block; min-width: 26px; margin: 0 1px; padding: 3px 7px; border: 1px solid #6a6a6a; border-bottom-width: 3px; border-radius: 7px;
   background: #242424; color: #fff; font: 800 13px/1.2 var(--f-body); text-align: center;
 }
+.lv-fxbtn { justify-self: start; min-height: 44px; padding: 0 14px; border: 1px solid #4d4d4d; border-radius: 99px; background: transparent; color: var(--paper, #fff); font: 700 14px/1 var(--f-body); cursor: pointer; }
+.lv-fxbtn.is-off { color: #b3b3b3; border-style: dashed; }
+.lv-fxbtn:focus-visible { outline: 2px solid var(--green, #1ed760); outline-offset: 2px; }
 .lv-how-touch { margin: 0; color: #b3b3b3; font: 700 13px/1.4 var(--f-body); }
 .lv-how .btn { justify-self: end; min-height: 44px; min-width: 88px; }
 .lv-how .btn:disabled { opacity: .7; cursor: default; }
@@ -9059,6 +9062,7 @@ const SAMPLES = {
   whistle: { file: 'sfx/whistle.wav', vol: 0.75, else: 'click', gap: 0.3 },
   // the crowd at my goal (the owner's "관중 함성도 있으면 쓰고", 2026-12-22): one short cheer, never a running crowd noise
   cheer: { file: 'sfx/crowd-cheer.wav', vol: 0.5, else: '', gap: 1.5 },
+  post: { file: 'sfx/metal-clang.wav', vol: 0.2, else: 'miss', gap: 0.3 },
 };
 const sampleBuf = new Map();   // file -> AudioBuffer | null (asked for, not there yet or not there at all)
 const sampleAt = new Map();    // name -> when it last played
@@ -12218,6 +12222,11 @@ function clearNewIds(save, cardId) {
 /** Extra: validated settings change ('sound' | 'fast' booleans, 'formation' id). Returns true if applied. */
 function setSetting(save, key, value) {
   if (!save || !isObj(save.settings)) return false;
+  // 'shake' (화면 흔들림과 번쩍임, 2026-12-22) is kept only while it is off, so older saves and their checks stay as they are
+  if (key === 'shake' && typeof value === 'boolean') {
+    if (value) delete save.settings.shake; else save.settings.shake = false;
+    return true;
+  }
   if ((key === 'sound' || key === 'fast' || key === 'music' || key === 'tutorial') && typeof value === 'boolean') {
     save.settings[key] = value;
     return true;
@@ -13666,6 +13675,7 @@ function migrate(raw) {
         s.settings.formation = formationOf(get(st, 'formation')) || '321';
         s.settings.music = bool(get(st, 'music'), true);
         s.settings.tutorial = bool(get(st, 'tutorial'), false);
+        if (get(st, 'shake') === false) s.settings.shake = false;
       }
     });
 
@@ -23384,6 +23394,16 @@ const T = (seconds) => Math.round(seconds * TICK_HZ);
 const MID_Y = FIELD.h / 2;
 const MID_X = FIELD.w / 2;
 const GOAL_HALF = (FIELD.gy1 - FIELD.gy0) / 2;
+// 골대 (2026-12-22): a shot that crosses the goal line this near outside a post hit the post
+const POST_R = 0.6 * FIELD_K;
+const POST_BOUNCE = 0.72;
+/** -1 = the upper post, 1 = the lower one, 0 = neither (y = where the ball crosses the goal line, outside the goal). */
+function postAt(y) {
+  if (!Number.isFinite(y)) return 0;
+  if (y <= FIELD.gy0 && y >= FIELD.gy0 - POST_R) return -1;
+  if (y >= FIELD.gy1 && y <= FIELD.gy1 + POST_R) return 1;
+  return 0;
+}
 const hasOwn = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 const isObj = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
@@ -24245,10 +24265,16 @@ function moveBall(st) {
     const u = b.x !== px ? (lineX - px) / (b.x - px) : 0;
     const yc = py + (b.y - py) * clamp(u, 0, 1);
     if (yc > FIELD.gy0 && yc < FIELD.gy1) { goal(st, lineX === 0 ? 1 : 0); return; }
-    // a shot that went past the goal it was meant for
-    if (b.shot >= 0 && b.shotT > 0 && goalXOf(st.players[b.shot].side) === lineX) { b.shot = -1; event(st, 'miss'); }
+    // a shot that went past the goal it was meant for; within POST_R of a post it is the post (2026-12-22): its own
+    // event, and the ball comes back livelier and away from the goal mouth
+    let bounce = 0.55;
+    if (b.shot >= 0 && b.shotT > 0 && goalXOf(st.players[b.shot].side) === lineX) {
+      b.shot = -1;
+      const post = postAt(yc);
+      if (post) { bounce = POST_BOUNCE; b.vy += post * Math.abs(b.vx) * 0.3; event(st, 'post'); } else event(st, 'miss');
+    }
     b.x = lineX === 0 ? 0.3 : FIELD.w - 0.3;
-    b.vx = -b.vx * 0.55;
+    b.vx = -b.vx * bounce;
     b.to = -1;
   }
   // the side boards (for a while on 2026-12-20 a ball over a touchline was a throw-in, for the 플레이스타일 롱 스로; both
@@ -24354,7 +24380,7 @@ function step(st, inputs = []) {
  * the event (0..1), for SHAKE_MS, at most SHAKE_M metres of the pitch. It fades by the square of what is left, moves
  * only the camera (never a player), and is off with motion reduced.
  */
-const SHAKE = Object.freeze({ goal: 1, own: 1, pkin: 0.7, save: 0.45, pkno: 0.45, power: 0.35 });
+const SHAKE = Object.freeze({ goal: 1, own: 1, pkin: 0.7, save: 0.45, pkno: 0.45, power: 0.35, post: 0.5 });
 const SHAKE_MS = 420;
 const SHAKE_M = 0.9;
 /** The camera's shift (m) `ms` after a shake of strength k began: { x, y }, both 0 once it is over. */
@@ -24577,7 +24603,7 @@ function readPk(raw) {
 }
 
 const PHASES = ['ready', 'play', 'goal', 'over', 'pens'];
-const EVENTS = ['', 'pass', 'through', 'shot', 'tackle', 'save', 'miss', 'goal', 'own', 'whistle', 'end', 'dribble', 'chip', 'power', 'long', 'lthrow', 'finesse', 'extra', 'pens', 'pkin', 'pkno'];
+const EVENTS = ['', 'pass', 'through', 'shot', 'tackle', 'save', 'miss', 'goal', 'own', 'whistle', 'end', 'dribble', 'chip', 'power', 'long', 'lthrow', 'finesse', 'extra', 'pens', 'pkin', 'pkno', 'post'];
 
 /** A picture that came over the network, checked: the same shape or null. */
 function readSnap(raw) {
@@ -24646,7 +24672,7 @@ function liveResult(teams, score, goals, me) {
   return { gf: n(sc[side]), ga: n(sc[1 - side]), scorers };
 }
 
-return { FIELD_K, FIELD, TICK_HZ, MATCH_SECONDS, MATCH_TICKS, N, TACKLE_R, CATCH_R, AIM_RANGE, PIERCE_R, PIERCE_S, DRIBBLE_S, DRIBBLE_K, DRIBBLE_CD, SHOT_POWER, FIRST_TIME_S, PS, cleanLabel, liveTeam, OVR_FX, createMatch, ROLE_KEEP, keepRole, step, SHAKE, SHAKE_MS, SHAKE_M, shakeAt, ET_SECONDS, PK_PICK_S, PK_LEAD_S, PK_SHOW_S, PK_KICKS, PK_MAX, pensWinner, minuteOf, SNAP_K, snapOf, readPk, readSnap, mixSnap, liveResult };
+return { FIELD_K, FIELD, TICK_HZ, MATCH_SECONDS, MATCH_TICKS, N, POST_R, POST_BOUNCE, postAt, TACKLE_R, CATCH_R, AIM_RANGE, PIERCE_R, PIERCE_S, DRIBBLE_S, DRIBBLE_K, DRIBBLE_CD, SHOT_POWER, FIRST_TIME_S, PS, cleanLabel, liveTeam, OVR_FX, createMatch, ROLE_KEEP, keepRole, step, SHAKE, SHAKE_MS, SHAKE_M, shakeAt, ET_SECONDS, PK_PICK_S, PK_LEAD_S, PK_SHOW_S, PK_KICKS, PK_MAX, pensWinner, minuteOf, SNAP_K, snapOf, readPk, readSnap, mixSnap, liveResult };
 });
 
 // ---- ./cup4-net.js ----
@@ -26280,7 +26306,7 @@ __def("./version.js", function () {
 'use strict';
 // version.js - written by tools/stamp-version.mjs; do not edit by hand. The version of the files in game/
 // (update.js compares it with version.json on the server).
-const VERSION = '44b0d638a358';
+const VERSION = '9ff72d987794';
 
 return { VERSION };
 });
@@ -27905,7 +27931,7 @@ const SPRITE = 0.85;                // the highlight's player drawing, at this s
 // a screen that has to guess ahead and is then put right makes the players tremble (40 / 70 did, 2026-12-20).
 const DELAY = { host: 60, guest: 95 };
 /** The words that show for a moment when something happens (English, like the user's example "Miss"). */
-const POP = { finesse: 'Finesse shot!', chip: 'Chip shot!', power: 'Power shot!', long: 'Long pass', lthrow: 'Long throw', dribble: 'Dribble!', through: 'Through pass', shot: 'Shoot!', save: 'Save!', miss: 'Miss', tackle: 'Tackle!', goal: 'Goal!', own: 'Own goal' };
+const POP = { finesse: 'Finesse shot!', chip: 'Chip shot!', power: 'Power shot!', long: 'Long pass', lthrow: 'Long throw', dribble: 'Dribble!', through: 'Through pass', shot: 'Shoot!', save: 'Save!', miss: 'Miss', post: 'Post!', tackle: 'Tackle!', goal: 'Goal!', own: 'Own goal' };
 POP.extra = '연장전 · 먼저 넣으면 승리';
 POP.pens = '승부차기';
 POP.pkin = 'GOAL!';
@@ -28079,6 +28105,7 @@ function howHTML() {
             ${row('화면', '공을 따라 이동 · 화면 밖 우리 팀은 가장자리의 <b>화살표와 이름</b>')}
           </ul>
           <p class="lv-how-touch">터치 화면: 왼쪽 스틱 이동 · 오른쪽 버튼 패스, 슛, 드리블</p>
+          <button type="button" class="lv-fxbtn" id="lv-fx" data-act="fx" aria-pressed="true">화면 흔들림과 번쩍임 켜짐</button>
           <div class="lv-how-wait" id="lv-how-wait" role="status" aria-live="polite" hidden></div>
           <button type="button" class="btn btn-primary btn-sm" data-act="how-close" id="lv-how-ok">확인</button>
         </div>`;
@@ -28635,6 +28662,7 @@ class LiveScreen {
    * (ms 0). It covers the middle of the pitch only and takes no key, so the match goes on under it.
    */
   showHow(on, ms = 0) {
+    this.paintFx();
     const el = this.$('#lv-how');
     if (!el) return;
     if (this.howT) { clearTimeout(this.howT); this.howT = null; }
@@ -28659,6 +28687,22 @@ class LiveScreen {
     if (this.pz && this.pz.left <= 0) { this.app.toast('일시정지는 한 경기에 3번까지', { kind: 'info' }); return; }
     this.sfx('click');
     this.session.pause(true);
+  }
+
+  /** 화면 흔들림과 번쩍임 (2026-12-22): the player's own switch (settings.shake, on unless turned off) and the system's "reduce motion". */
+  fxWanted() { const s = this.app.save && this.app.save.settings; return !(s && s.shake === false); }
+  fxOn() { return !this.app.reducedMotion && this.fxWanted(); }
+  setFx(on) {
+    if (this.app.save) { L.setSetting(this.app.save, 'shake', !!on); try { this.app.commit(); } catch (err) { /* the switch still holds for this match */ } }
+    this.paintFx();
+  }
+  paintFx() {
+    const b = this.$('#lv-fx');
+    if (!b) return;
+    const on = this.fxWanted();
+    b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    b.classList.toggle('is-off', !on);
+    b.textContent = on ? '화면 흔들림과 번쩍임 켜짐' : '화면 흔들림과 번쩍임 꺼짐';
   }
 
   /** live-net's word on the 일시정지: { on, by, mine, left (how often I still may), ms (how long it lasts at most) }. */
@@ -28853,6 +28897,7 @@ class LiveScreen {
       if (b.dataset.act === 'mic') { try { b.blur(); } catch (err) { /* ignore */ } this.toggleMic(); return; }
       if (b.dataset.act === 'spk') { try { b.blur(); } catch (err) { /* ignore */ } this.toggleSpk(); return; }
       if (b.dataset.act === 'how') { try { b.blur(); } catch (err) { /* ignore */ } this.showHow(this.hold || this.$('#lv-how').hidden, 0); return; }
+      if (b.dataset.act === 'fx') { this.setFx(!this.fxWanted()); return; }
       if (b.dataset.act === 'how-close') {
         if (!this.hold) { this.showHow(false); return; }
         // before kick-off the press is my 확인: the card stays and shows who the match waits for
@@ -29093,6 +29138,7 @@ class LiveScreen {
       else if (k === 'pass' || k === 'through' || k === 'long') this.sfx('kickSoft');
       else if (k === 'save') this.sfx('save');
       else if (k === 'miss') this.sfx('miss');
+      else if (k === 'post') this.sfx('post');
       else if (k === 'whistle' || k === 'end') this.sfx('whistle');
       else if (k === 'extra' || k === 'pens') this.sfx('spin');
       else if (k === 'pkin' || k === 'pkno') { const pk = readPk(s.pk); const mineKick = pk && pk.side === this.me; this.sfx(k === 'pkin' ? (mineKick ? 'goal' : 'miss') : (mineKick ? 'miss' : 'save')); }
@@ -29105,7 +29151,7 @@ class LiveScreen {
         this.goalFx = { t0: this.clock(), side: s.b[0] / SNAP_K > FIELD.w / 2 ? 1 : 0, y: Math.max(FIELD.gy0 + 1, Math.min(FIELD.gy1 - 1, s.b[1] / SNAP_K)) };
       }
       if (POP[k]) this.pop(POP[k], k);
-      if (SHAKE[k] && !this.app.reducedMotion) this.shake = { k: SHAKE[k], t0: this.clock() };
+      if (SHAKE[k] && this.fxOn()) this.shake = { k: SHAKE[k], t0: this.clock() };
     }
     if (!this.raf) this.frame();   // a page that draws no frames (a test) still shows the newest picture
   }
@@ -29216,7 +29262,7 @@ class LiveScreen {
     const cam = camFor(this.camC.x, this.camC.y, this.camC.z);
     if (this.shake) {
       const ms = tNow - this.shake.t0;
-      if (ms >= SHAKE_MS || this.app.reducedMotion) this.shake = null;
+      if (ms >= SHAKE_MS || !this.fxOn()) this.shake = null;
       else { const o = shakeAt(this.shake.k, Math.max(0, ms)); cam.x += o.x; cam.y += o.y; }
     }
     this.camMove(cam);
@@ -29317,7 +29363,7 @@ class LiveScreen {
       const done = tau > 1500;
       const env = done ? 0 : Math.exp(-tau / 380) * (0.62 + 0.38 * Math.cos(tau / 75));
       if (net) net.setAttribute('d', netPath(fx.side ? FIELD.w : 0, fx.side ? 1 : -1, env, fx.y));
-      if (this.flash) this.flash.setAttribute('opacity', done || this.app.reducedMotion ? '0' : (0.3 * Math.exp(-tau / 150)).toFixed(3));
+      if (this.flash) this.flash.setAttribute('opacity', done || !this.fxOn() ? '0' : (0.3 * Math.exp(-tau / 150)).toFixed(3));
       if (done) this.goalFx = null;
     }
     this.ballSh.setAttribute('cx', (bx + 0.3 + air * 1.1).toFixed(2));

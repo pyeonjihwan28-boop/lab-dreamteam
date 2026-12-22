@@ -1488,6 +1488,11 @@ export function clearNewIds(save, cardId) {
 /** Extra: validated settings change ('sound' | 'fast' booleans, 'formation' id). Returns true if applied. */
 export function setSetting(save, key, value) {
   if (!save || !isObj(save.settings)) return false;
+  // 'shake' (화면 흔들림과 번쩍임, 2026-12-22) is kept only while it is off, so older saves and their checks stay as they are
+  if (key === 'shake' && typeof value === 'boolean') {
+    if (value) delete save.settings.shake; else save.settings.shake = false;
+    return true;
+  }
   if ((key === 'sound' || key === 'fast' || key === 'music' || key === 'tutorial') && typeof value === 'boolean') {
     save.settings[key] = value;
     return true;
@@ -2936,6 +2941,7 @@ export function migrate(raw) {
         s.settings.formation = formationOf(get(st, 'formation')) || '321';
         s.settings.music = bool(get(st, 'music'), true);
         s.settings.tutorial = bool(get(st, 'tutorial'), false);
+        if (get(st, 'shake') === false) s.settings.shake = false;
       }
     });
 

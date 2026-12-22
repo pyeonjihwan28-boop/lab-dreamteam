@@ -70,7 +70,7 @@ const SPRITE = 0.85;                // the highlight's player drawing, at this s
 // a screen that has to guess ahead and is then put right makes the players tremble (40 / 70 did, 2026-12-20).
 const DELAY = { host: 60, guest: 95 };
 /** The words that show for a moment when something happens (English, like the user's example "Miss"). */
-const POP = { finesse: 'Finesse shot!', chip: 'Chip shot!', power: 'Power shot!', long: 'Long pass', lthrow: 'Long throw', dribble: 'Dribble!', through: 'Through pass', shot: 'Shoot!', save: 'Save!', miss: 'Miss', tackle: 'Tackle!', goal: 'Goal!', own: 'Own goal' };
+const POP = { finesse: 'Finesse shot!', chip: 'Chip shot!', power: 'Power shot!', long: 'Long pass', lthrow: 'Long throw', dribble: 'Dribble!', through: 'Through pass', shot: 'Shoot!', save: 'Save!', miss: 'Miss', post: 'Post!', tackle: 'Tackle!', goal: 'Goal!', own: 'Own goal' };
 POP.extra = '연장전 · 먼저 넣으면 승리';
 POP.pens = '승부차기';
 POP.pkin = 'GOAL!';
@@ -244,6 +244,7 @@ function howHTML() {
             ${row('화면', '공을 따라 이동 · 화면 밖 우리 팀은 가장자리의 <b>화살표와 이름</b>')}
           </ul>
           <p class="lv-how-touch">터치 화면: 왼쪽 스틱 이동 · 오른쪽 버튼 패스, 슛, 드리블</p>
+          <button type="button" class="lv-fxbtn" id="lv-fx" data-act="fx" aria-pressed="true">화면 흔들림과 번쩍임 켜짐</button>
           <div class="lv-how-wait" id="lv-how-wait" role="status" aria-live="polite" hidden></div>
           <button type="button" class="btn btn-primary btn-sm" data-act="how-close" id="lv-how-ok">확인</button>
         </div>`;
@@ -800,6 +801,7 @@ class LiveScreen {
    * (ms 0). It covers the middle of the pitch only and takes no key, so the match goes on under it.
    */
   showHow(on, ms = 0) {
+    this.paintFx();
     const el = this.$('#lv-how');
     if (!el) return;
     if (this.howT) { clearTimeout(this.howT); this.howT = null; }
@@ -824,6 +826,22 @@ class LiveScreen {
     if (this.pz && this.pz.left <= 0) { this.app.toast('일시정지는 한 경기에 3번까지', { kind: 'info' }); return; }
     this.sfx('click');
     this.session.pause(true);
+  }
+
+  /** 화면 흔들림과 번쩍임 (2026-12-22): the player's own switch (settings.shake, on unless turned off) and the system's "reduce motion". */
+  fxWanted() { const s = this.app.save && this.app.save.settings; return !(s && s.shake === false); }
+  fxOn() { return !this.app.reducedMotion && this.fxWanted(); }
+  setFx(on) {
+    if (this.app.save) { L.setSetting(this.app.save, 'shake', !!on); try { this.app.commit(); } catch (err) { /* the switch still holds for this match */ } }
+    this.paintFx();
+  }
+  paintFx() {
+    const b = this.$('#lv-fx');
+    if (!b) return;
+    const on = this.fxWanted();
+    b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    b.classList.toggle('is-off', !on);
+    b.textContent = on ? '화면 흔들림과 번쩍임 켜짐' : '화면 흔들림과 번쩍임 꺼짐';
   }
 
   /** live-net's word on the 일시정지: { on, by, mine, left (how often I still may), ms (how long it lasts at most) }. */
@@ -1018,6 +1036,7 @@ class LiveScreen {
       if (b.dataset.act === 'mic') { try { b.blur(); } catch (err) { /* ignore */ } this.toggleMic(); return; }
       if (b.dataset.act === 'spk') { try { b.blur(); } catch (err) { /* ignore */ } this.toggleSpk(); return; }
       if (b.dataset.act === 'how') { try { b.blur(); } catch (err) { /* ignore */ } this.showHow(this.hold || this.$('#lv-how').hidden, 0); return; }
+      if (b.dataset.act === 'fx') { this.setFx(!this.fxWanted()); return; }
       if (b.dataset.act === 'how-close') {
         if (!this.hold) { this.showHow(false); return; }
         // before kick-off the press is my 확인: the card stays and shows who the match waits for
@@ -1258,6 +1277,7 @@ class LiveScreen {
       else if (k === 'pass' || k === 'through' || k === 'long') this.sfx('kickSoft');
       else if (k === 'save') this.sfx('save');
       else if (k === 'miss') this.sfx('miss');
+      else if (k === 'post') this.sfx('post');
       else if (k === 'whistle' || k === 'end') this.sfx('whistle');
       else if (k === 'extra' || k === 'pens') this.sfx('spin');
       else if (k === 'pkin' || k === 'pkno') { const pk = readPk(s.pk); const mineKick = pk && pk.side === this.me; this.sfx(k === 'pkin' ? (mineKick ? 'goal' : 'miss') : (mineKick ? 'miss' : 'save')); }
@@ -1270,7 +1290,7 @@ class LiveScreen {
         this.goalFx = { t0: this.clock(), side: s.b[0] / SNAP_K > FIELD.w / 2 ? 1 : 0, y: Math.max(FIELD.gy0 + 1, Math.min(FIELD.gy1 - 1, s.b[1] / SNAP_K)) };
       }
       if (POP[k]) this.pop(POP[k], k);
-      if (SHAKE[k] && !this.app.reducedMotion) this.shake = { k: SHAKE[k], t0: this.clock() };
+      if (SHAKE[k] && this.fxOn()) this.shake = { k: SHAKE[k], t0: this.clock() };
     }
     if (!this.raf) this.frame();   // a page that draws no frames (a test) still shows the newest picture
   }
@@ -1381,7 +1401,7 @@ class LiveScreen {
     const cam = camFor(this.camC.x, this.camC.y, this.camC.z);
     if (this.shake) {
       const ms = tNow - this.shake.t0;
-      if (ms >= SHAKE_MS || this.app.reducedMotion) this.shake = null;
+      if (ms >= SHAKE_MS || !this.fxOn()) this.shake = null;
       else { const o = shakeAt(this.shake.k, Math.max(0, ms)); cam.x += o.x; cam.y += o.y; }
     }
     this.camMove(cam);
@@ -1482,7 +1502,7 @@ class LiveScreen {
       const done = tau > 1500;
       const env = done ? 0 : Math.exp(-tau / 380) * (0.62 + 0.38 * Math.cos(tau / 75));
       if (net) net.setAttribute('d', netPath(fx.side ? FIELD.w : 0, fx.side ? 1 : -1, env, fx.y));
-      if (this.flash) this.flash.setAttribute('opacity', done || this.app.reducedMotion ? '0' : (0.3 * Math.exp(-tau / 150)).toFixed(3));
+      if (this.flash) this.flash.setAttribute('opacity', done || !this.fxOn() ? '0' : (0.3 * Math.exp(-tau / 150)).toFixed(3));
       if (done) this.goalFx = null;
     }
     this.ballSh.setAttribute('cx', (bx + 0.3 + air * 1.1).toFixed(2));

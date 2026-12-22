@@ -6206,3 +6206,14 @@ for (const p of PENDING_ENH) console.log(`PENDING ${p}`);
 
 console.log(`\nlogic.test.js: ${tests.length - failed}/${tests.length} tests passed`);
 if (failed) process.exitCode = 1;
+
+// 화면 흔들림과 번쩍임 (2026-12-22): kept only while it is off
+{
+  const s = L.newSave ? L.newSave() : L.migrate({});
+  assert.ok(!('shake' in s.settings));
+  assert.equal(L.setSetting(s, 'shake', false), true); assert.equal(s.settings.shake, false);
+  assert.equal(L.migrate(JSON.parse(JSON.stringify(s))).settings.shake, false, 'off stays off after a reload');
+  assert.equal(L.setSetting(s, 'shake', true), true); assert.ok(!('shake' in s.settings));
+  assert.equal(L.setSetting(s, 'shake', 'no'), false);
+  assert.ok(!('shake' in L.migrate({ settings: { shake: 'false' } }).settings), 'only a real false is kept');
+}
