@@ -29,17 +29,28 @@ export function netPush(h, d) {
   const wide = 1.5 + Math.min(3, h.t * 7), late = Math.max(0, h.t - d / 24);          // the wave needs its time to a far cord
   return (0.7 + 1.9 * h.power) * (1 - Math.exp(-h.t * 38)) * Math.exp(-late * 2.7) * Math.cos(late * 11.5) * Math.exp(-((d / wide) ** 2));
 }
-/** The tremble of a post or the bar, m: three quick swings (none before the hit, none a second after it). */
-export const ring = (h) => (h && h.t >= 0 && h.t < 0.9 ? 0.24 * (0.5 + h.power / 2) * Math.exp(-h.t * 5.5) * Math.sin(h.t * 58) : 0);
+/** The tremble of a post or the bar, m: a few quick swings (none before the hit, none a second after it). */
+export const ring = (h) => (h && h.t >= 0 && h.t < 0.9 ? 0.42 * (0.5 + h.power / 2) * Math.exp(-h.t * 4.6) * Math.sin(h.t * 46) : 0);
+/** Strokes fly off the place p (on the picture) where the frame was hit, on both sides of the way the ball takes back. */
+function sparks(ctx, p, out, h, k) {
+  if (!(h.t >= 0 && h.t < 0.28)) return;
+  const u = h.calm ? 0.3 : h.t / 0.28, way = out > 0 ? Math.PI : 0;
+  ctx.lineCap = 'round';
+  for (const [ink, w] of [[INK, 0.66], [PAPER, 0.32]]) {
+    ctx.strokeStyle = ink; ctx.lineWidth = Math.max(w, (w * 6) / k); ctx.beginPath();
+    for (const i of [-1.02, -0.56, 0.56, 1.02]) { const a = way + i, r = 1.35 + 2.1 * Math.sqrt(u), e = r + (Math.abs(i) > 1 ? 1.1 : 1.7) * (0.7 + h.power / 2) * (1 - u * u); ctx.moveTo(p[0] + Math.cos(a) * r, p[1] + Math.sin(a) * r); ctx.lineTo(p[0] + Math.cos(a) * e, p[1] + Math.sin(a) * e); }
+    ctx.stroke();
+  }
+}
 
 /**
  * Paints the goal of `side` (0 at x = 0, 1 at x = FIELD.w); ctx takes metres. part 'back' = what is behind the ball, 'front' =
  * what is in front of it. o = { k (pixels a metre), net, frame, ball }: the last ball in this net, { y, z, power 0..1, t (s
- * ago), on: 'back' | 'side' | 'roof', deep }, the last one off its frame, { y, z, power, t, which: 0 upper post, 1 lower post, 2 bar }
- * (or null), and the ball as it is now.
+ * ago), on: 'back' | 'side' | 'roof', deep }, the last one off its frame, { y, z, power, t, which: 0 upper post, 1 lower post, 2 bar,
+ * calm: it does not tremble } (or null), and the ball as it is now.
  */
 export function drawGoal(ctx, side, part, { k, net = null, frame = null, ball = null }) {
-  const x0 = side ? FIELD.w : 0, out = side ? 1 : -1, tr = ring(frame), which = frame ? frame.which : -1;
+  const x0 = side ? FIELD.w : 0, out = side ? 1 : -1, tr = frame && frame.calm ? 0 : ring(frame), which = frame ? frame.which : -1;
   const inside = ball && (ball.x - x0) * out > 0.2 && ball.y > Y0 - 0.5 && ball.y < Y1 + 0.5 && ball.z < BAR + 0.4;
   // a point of the net: how deep it is, along the mouth, how high; and where the ball pushes it to
   const at = (deep, y, z) => {
@@ -91,6 +102,7 @@ export function drawGoal(ctx, side, part, { k, net = null, frame = null, ball = 
   ctx.lineCap = 'butt';
   const off = (p, dx, dy) => [p[0] + dx, p[1] + dy];
   pole([off(a, -0.24, 0), off(A, -0.24, 0.1)], 0.22, SHADE); pole([off(b, -0.24, 0), off(B, -0.24, 0.1)], 0.22, SHADE); pole(bar.map((p) => off(p, -0.24, 0)), 0.22, SHADE);
+  if (frame) sparks(ctx, which === 2 ? raised(x0, frame.y, BAR) : raised(x0, which ? Y1 : Y0, Math.min(BAR, frame.z || 0)), out, frame, k);
 }
 /** The shadows of the goals, painted with the ground: the frame, and the net's roof as a faint mesh. All to the lower left. */
 export function goalShade(g, ink) {

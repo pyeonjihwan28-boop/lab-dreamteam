@@ -64,15 +64,16 @@ export function createScenery({ venue = 'night', inks = ['#fbf8ee', '#ff7a3d'], 
   /** Gives back the memory of every picture nobody looks at any more (a phone would keep it until its next great tidying). */
   const tidy = () => { const used = new Set([still, ...(crowd ? crowd.sets.map((s) => s.pic) : [])]); for (const c of made) if (!used.has(c)) { c.width = c.height = 0; made.delete(c); } };
   const hit = [{ net: null, frame: null }, { net: null, frame: null }], fx = new Fx({ v, inks, me, cup, low });
-  const since = (h, now) => (h ? { ...h, t: Math.max(0, now - h.t0) / 1000 } : null);
+  const since = (h, now, calm = false) => (h ? { ...h, calm, t: Math.max(0, now - h.t0) / 1000 } : null);
   /** The match is over: its last picture may move for a while, then it stands. */
   const clock = (f, now) => { if (!f || f.phase !== 'over') { over = 0; return now; } over = over || now; return Math.min(now, over + 9000); };
   const goal = (ctx, part, cam, frame, now) => {
+    const calm = reduced();
     for (const side of [0, 1]) {
       const x = side ? FIELD.w : 0;
       if (x < cam.x - 5 || x > cam.x + cam.w + 5) continue;
-      drawGoal(ctx, side, part, { k, net: since(hit[side].net, now), frame: since(hit[side].frame, now), ball: frame && frame.ball });
-      const t = reduced() ? 0.3 : now / 1000;
+      drawGoal(ctx, side, part, { k, net: since(hit[side].net, now), frame: since(hit[side].frame, now, calm), ball: frame && frame.ball });
+      const t = calm ? 0.3 : now / 1000;
       if (cam.y < 2 && part === 'back') drawFlag(ctx, x, 0, 'cloth', { k, t, ink: GREEN });
       if (cam.y + cam.h > FIELD.h - 6 && part === 'front') drawFlag(ctx, x, FIELD.h, 'cloth', { k, t, ink: GREEN });
     }

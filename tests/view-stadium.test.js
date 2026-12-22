@@ -76,15 +76,18 @@ test('the net is pushed out where it is hit, a wave runs from there, and it come
   assert.ok(Math.max(...Array.from({ length: 30 }, (_, i) => r(i / 200))) > 0.12 && r(0.9) < 1e-9 && r(3) === 0);
 });
 
-test('each side of the net has its own answer, and the bar moves alone', () => {
+test('each side of the net has its own answer; a post or the bar that is hit trembles alone, and strokes fly off the place', () => {
   const pts = (o) => { const p = paper(); drawGoal(p.ctx, 1, 'back', { k: 9, ...o }); drawGoal(p.ctx, 1, 'front', { k: 9, ...o }); return p.said.filter((c) => c[0] === 'lineTo').map((c) => [c[1], c[2]]); };
   const rest = pts({}), hit = (on, y = 51) => pts({ net: { on, y, z: 1, power: 0.9, t: 0.06, deep: 1.4 } });
   const moved = (a) => a.map((p, i) => [p[0] - rest[i][0], p[1] - rest[i][1]]), max = (l, j, s) => Math.max(...l.map((p) => p[j] * s));
   assert.ok(max(moved(hit('back')), 0, 1) > 1, 'the back goes out');
   assert.ok(max(moved(hit('side', FIELD.gy1)), 1, 1) > 0.5 && max(moved(hit('side', FIELD.gy1)), 0, 1) < 0.2, 'the side goes aside');
   assert.ok(max(moved(hit('roof')), 1, -1) > 0.3, 'the roof goes up');
-  const bar = moved(pts({ frame: { which: 2, power: 1, t: 0.03, y: 51, z: 2.44 } }));
-  assert.ok(Math.max(...bar.map((p) => Math.abs(p[1]))) > 0.08 && Math.max(...bar.map((p) => Math.abs(p[1]))) < 0.5);
+  const off = (which, t, o = {}) => { const l = pts({ frame: { which, power: 1, t, y: 51, z: 1.2, ...o } }); return { frame: moved(l.slice(0, rest.length)), strokes: l.slice(rest.length) }; };
+  const bar = off(2, 0.03).frame.map((p) => Math.abs(p[1])); assert.ok(Math.max(...bar) > 0.08 && Math.max(...bar) < 0.7, `${Math.max(...bar)} m`);
+  assert.ok(off(1, 0.1).strokes.length > 0 && off(1, 0.1).strokes.every(([x]) => x < FIELD.w), 'back to where the ball came from');
+  assert.equal(off(1, 0.3).strokes.length, 0, 'for a quarter of a second');
+  assert.ok(off(2, 0.03, { calm: true }).frame.every(([x, y]) => x === 0 && y === 0), 'with reduced motion it does not tremble');
 });
 
 /** A crowd with one block of home fans left, of away fans right, and what it shows (tile rows by state). */
