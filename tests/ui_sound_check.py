@@ -1407,7 +1407,7 @@ def game_checks(p, url, c, errors):
             log(0)
             pg.mouse.click(x, y)
 
-        tiles = pg.evaluate("[...document.querySelectorAll('.lb-tile')].map((e) => '#' + e.id)")
+        tiles = pg.evaluate("[...document.querySelectorAll('button[id^=\"tile-\"]')].map((e) => '#' + e.id)")
         for t in tiles:
             x, y = center(t)
             pg.mouse.move(x, y, steps=2)

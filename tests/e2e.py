@@ -931,7 +931,7 @@ JS_PEAK_SCREEN = """(reduced) => {
       if (!r.width || !r.height) continue;
       const own = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
       if (own && parseFloat(cs.fontSize) < 13) out.small.push((el.className || el.tagName) + ' ' + cs.fontSize + ' "' + el.textContent.trim().slice(0, 30) + '"');
-      if (el.matches('button, select, input:not([type=checkbox]):not([type=radio])') && r.height < 43.5 && !el.matches('.lb-tile')) {
+      if (el.matches('button, select, input:not([type=checkbox]):not([type=radio])') && r.height < 43.5) {
         out.tiny.push((el.id || el.className || el.tagName) + ' ' + Math.round(r.width) + 'x' + Math.round(r.height));
       }
     }
@@ -4554,7 +4554,7 @@ JS_TRADE_SCREEN = """(reduced) => {
       if (!r.width || !r.height || el.closest('.card, .sr-only, svg')) continue;
       const own = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
       if (own && parseFloat(cs.fontSize) < 13) out.small.push((el.className || el.tagName) + ' ' + cs.fontSize + ' "' + el.textContent.trim().slice(0, 30) + '"');
-      if (el.matches('button, select, input:not([type=checkbox])') && r.height < 43.5 && !el.matches('.lb-tile')) out.tiny.push((el.id || el.className || el.tagName) + ' ' + Math.round(r.width) + 'x' + Math.round(r.height));
+      if (el.matches('button, select, input:not([type=checkbox])') && r.height < 43.5) out.tiny.push((el.id || el.className || el.tagName) + ' ' + Math.round(r.width) + 'x' + Math.round(r.height));
     }
   }
   for (const a of document.getAnimations()) {

@@ -88,7 +88,6 @@
 }
 .title-badge-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-family: var(--cmp-ko); font-weight: 900; font-size: 16px; letter-spacing: .01em; }
 /* the lobby's 베스트 VII tile: its own row under the name, left aligned */
-.lb-tile-wide > .title-badge { grid-column: 1 / -1; grid-row: 3; justify-self: start; margin-top: 12px; }
 
 /* ---------- the game's own list under a <select> (select-menu.js, 2026-12-20) ---------- */
 .sel-menu {

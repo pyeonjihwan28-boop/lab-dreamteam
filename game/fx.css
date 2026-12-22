@@ -48,48 +48,25 @@
   .btn {
     transition: transform .12s var(--ease), scale var(--fx-t) var(--fx-ease), translate var(--fx-t) var(--fx-ease);
   }
-  .lb-tile {
-    transition: transform .15s var(--ease), scale var(--fx-t) var(--fx-ease);
-  }
+
   .card {
     transition: transform .18s ease, scale var(--fx-t) var(--fx-ease), translate var(--fx-t) var(--fx-ease);
   }
   .mini { transition: transform .15s ease, scale var(--fx-t) var(--fx-ease); }
   .dr-fopt { transition: transform .15s ease, scale var(--fx-t) var(--fx-ease); }
-  .lb-cta-ic { transition: transform .2s var(--ease), scale var(--fx-t) var(--fx-spring); }
+
   /* the knob's scale and its compensating translate (section 4) share one timing, so they cancel
      exactly at every frame */
   .switch input::before {
     transition: transform .18s var(--ease), scale var(--fx-t) var(--fx-spring), translate var(--fx-t) var(--fx-spring);
   }
 
-  .hdr-btn,
-  .hdr-brand,
-  .dlg-x,
-  .view-head > button:is([data-act="home"], [data-act="quit"]):not(.btn),
-  .mt-pack-odds,
-  .mt-hist-cup,
-  .cup-rep,
-  .seg > label,
-  .seg > button,
-  .slot-ring,
-  .mt-pack,
-  .mt-pack > :not(.btn, .mt-pk-wrap),
-  .mt-feat-card,
-  .mt-hist-r {
+  .hdr-btn, .hdr-brand, .dlg-x, .view-head > button:is([data-act="home"], [data-act="quit"]):not(.btn), .mt-pack-odds, .mt-hist-cup, .seg > label, .seg > button, .slot-ring, .mt-pack, .mt-pack > :not(.btn, .mt-pk-wrap), .mt-feat-card, .mt-hist-r {
     transition: scale var(--fx-t) var(--fx-ease), translate var(--fx-t) var(--fx-ease);
   }
 
   /* small icons pop with a little overshoot */
-  .hdr-ic,
-  .hdr-slash,
-  .dlg-x > svg,
-  .view-head > button:is([data-act="home"], [data-act="quit"]):not(.btn) > svg,
-  .lb-tile-ic,
-  .lb-sim-ic > svg,
-  .mt-item-ic,
-  .mt-swap-thumb,
-  .btn > svg {
+  .hdr-ic, .hdr-slash, .dlg-x > svg, .view-head > button:is([data-act="home"], [data-act="quit"]):not(.btn) > svg, .mt-item-ic, .mt-swap-thumb, .btn > svg {
     transition: scale var(--fx-t) var(--fx-spring), translate var(--fx-t) var(--fx-ease), rotate .32s var(--fx-ease);
   }
 }
@@ -106,15 +83,7 @@
 @media (max-width: 599.98px) {
   .btn { --fx-grow: 1.03; }
   .btn-sm { --fx-grow: 1.04; }
-  .btn-lg,
-  .lb-cta,
-  .dr-acts > .btn,
-  .dr-pkbox .btn,
-  .dlg-actions .btn,
-  .cup-acts .btn,
-  .mt-bx-acts .btn,
-  .mt-bxc-acts .btn,
-  .mt-play-copy { --fx-grow: 1.02; }
+  .btn-lg, .dr-acts > .btn, .dr-pkbox .btn, .dlg-actions .btn, .mt-bx-acts .btn, .mt-bxc-acts .btn { --fx-grow: 1.02; }
 }
 /* A slot's ring is centred with transform: translate(-50%, -50%). `scale` is applied after that
    translate, so growing it from its top-left corner (= its visual centre) keeps it on the spot. */
@@ -122,8 +91,7 @@
 /* Tiles grow from their bottom edge, so it stays exactly where the pointer found it. (None of these
    has a transform of its own besides the :active nudge, a plain translate, so the origin changes
    nothing else.) */
-.lb-tile,
-.cup-rep { transform-origin: 50% 100%; }
+
 /* Cards (components.css lifts a hovered card by 2.5 % of its height) and formation options
    (draft.css lifts them by 2 px) grow from 30 % of their height: 70 % of the growth goes down, so
    their bottom edge ends level with where it was (card: 4 % x 70 % = 2.8 % down, 2.5 % up). */
@@ -171,19 +139,12 @@ button.card,
     box-shadow: inset 0 0 0 1.5px var(--green), inset 0 -3px 0 rgba(30, 215, 96, .55),
       0 12px 26px -12px rgba(30, 215, 96, .6);
   }
-  .lb-cta.btn-dark:not(:disabled, [aria-disabled="true"]):is(:hover, :focus-visible) {
-    background: #1f1f1f;
-    box-shadow: inset 0 -4px 0 rgba(30, 215, 96, .62), 0 18px 32px -10px rgba(18, 18, 18, .5);
-  }
+
   .dr-res-acts #dr-again:not(:disabled):is(:hover, :focus-visible) {
     background: rgba(30, 215, 96, .08);
     box-shadow: inset 0 0 0 1.5px var(--green), var(--fx-halo);
   }
-  .cup-live-skip:not(:disabled):is(:hover, :focus-visible) {
-    background: rgba(30, 215, 96, .08);
-    color: var(--green);
-    box-shadow: inset 0 0 0 1.5px var(--green), var(--fx-halo);
-  }
+
   /* pressing keeps the pressed bevel (base.css) under the glow */
   .btn-primary:not(:disabled, [aria-disabled="true"]):active {
     box-shadow: inset 0 -1px 0 rgba(18, 18, 18, .5), 0 0 0 2px rgba(59, 228, 119, .3);
@@ -193,9 +154,6 @@ button.card,
   }
   .dr-mombtn.btn-dark:not(:disabled, [aria-disabled="true"]):active {
     box-shadow: inset 0 0 0 1.5px var(--green), inset 0 -1px 0 rgba(30, 215, 96, .45);
-  }
-  .lb-cta.btn-dark:not(:disabled, [aria-disabled="true"]):active {
-    box-shadow: inset 0 -1px 0 rgba(30, 215, 96, .5), 0 8px 16px -8px rgba(18, 18, 18, .5);
   }
 
   /* ---------- header, back buttons, dialog close ---------- */
@@ -208,15 +166,6 @@ button.card,
   .dlg-x:is(:hover, :focus-visible) { color: var(--green); background: var(--panel-2); }
 
   /* ---------- lobby: dark tiles lift onto a crisp green rule; the green strip brightens ---------- */
-  .lb-tile:is(:hover, :focus-visible) {
-    border-color: var(--green);
-    background: var(--panel-2);
-    box-shadow: 0 4px 0 -1px var(--green), 0 20px 32px -18px rgba(30, 215, 96, .6);
-  }
-  .lb-sim:is(:hover, :focus-visible) {
-    background: var(--green-hi);
-    box-shadow: 0 14px 30px -14px rgba(30, 215, 96, .9);
-  }
 
   /* ---------- cards (도감 grid, card-detail editions, draft result) ---------- */
   button.card:not(.dr-card, :disabled):is(:hover, :focus-visible) .card-face {
@@ -261,13 +210,6 @@ button.card,
   }
   .switch:hover input:not(:disabled, :checked) { box-shadow: inset 0 0 0 1.5px var(--green); }
   .switch:hover input:checked:not(:disabled) { box-shadow: 0 0 0 3px rgba(30, 215, 96, .25); }
-  .cup-rep:not(:has(input:disabled)):is(:hover, :has(input:focus-visible)) {
-    border-color: var(--green);
-    box-shadow: 0 16px 28px -18px rgba(30, 215, 96, .85);
-  }
-  .cup-rep:is(.is-on, :has(input:checked)):not(:has(input:disabled)):is(:hover, :has(input:focus-visible)) {
-    box-shadow: inset 0 0 0 1px var(--green), 0 16px 28px -18px rgba(30, 215, 96, .85);
-  }
 
   /* ---------- shop ---------- */
   .mt-pack:has(.mt-buy:not(:disabled)):is(:hover, :has(:focus-visible)) .mt-pack-name { color: var(--green); }
@@ -311,18 +253,7 @@ button.card,
      under the element's own content (each of these is a stacking context and the containing block
      while it is scaled or lifted), so a click still lands on the inner span or radio input it hit
      before. Not on the lobby tiles: their overflow: hidden (base.css) clips it (see lobby below). */
-  .btn:not(:disabled, [aria-disabled="true"]):hover::after,
-  .hdr-btn:hover::after,
-  .dlg-x:hover::after,
-  .view-head > button:is([data-act="home"], [data-act="quit"]):not(.btn):hover::after,
-  button.card:not(.dr-card, :disabled):hover::after,
-  .dr-cs.is-up:not(.is-dis, .is-out, .is-flying, .is-deal, .is-rarefx, .is-momfx, .is-charge) > .dr-cs-c > button.dr-card.is-revealed:not(:disabled):hover::after,
-  .dr-fopt:hover::after,
-  .seg > label:not(:has(input:checked, input:disabled)):hover::after,
-  .seg > button:not(:disabled, [aria-pressed="true"], [aria-selected="true"], [aria-checked="true"], .is-on):hover::after,
-  .mt-pack-odds:hover::after,
-  .mt-hist-cup:hover::after,
-  .cup-rep:not(:has(input:disabled)):hover::before {
+  .btn:not(:disabled, [aria-disabled="true"]):hover::after, .hdr-btn:hover::after, .dlg-x:hover::after, .view-head > button:is([data-act="home"], [data-act="quit"]):not(.btn):hover::after, button.card:not(.dr-card, :disabled):hover::after, .dr-cs.is-up:not(.is-dis, .is-out, .is-flying, .is-deal, .is-rarefx, .is-momfx, .is-charge) > .dr-cs-c > button.dr-card.is-revealed:not(:disabled):hover::after, .dr-fopt:hover::after, .seg > label:not(:has(input:checked, input:disabled)):hover::after, .seg > button:not(:disabled, [aria-pressed="true"], [aria-selected="true"], [aria-checked="true"], .is-on):hover::after, .mt-pack-odds:hover::after, .mt-hist-cup:hover::after {
     content: '';
     position: absolute;
     inset: -1px;
@@ -332,7 +263,6 @@ button.card,
   .dr-res-acts .btn:not(:disabled, [aria-disabled="true"]):hover::after { bottom: -4px; }
   /* the inset counts from the padding box: these two have a border (1 px; 1.5 px in cup.css) */
   .mt-hist-cup:hover::after { inset: -2px; }
-  .cup-rep:not(:has(input:disabled)):hover::before { inset: -2.5px; }
 
   /* ---------- header, back buttons, dialog close ---------- */
   .hdr-btn:is(:hover, :focus-visible) { scale: 1.06; }
@@ -352,12 +282,6 @@ button.card,
      once the scale starts, inside again ... a flicker loop; the margin above cannot help here
      because overflow: hidden clips it. With the resting scale that row is simply outside, at rest
      and hovered alike. Text stays as sharp (measured). */
-  .lb-tile { scale: 1.0001; }
-  .lb-tile:is(:hover, :focus-visible) { scale: 1.03; }
-  .lb-tile-wide:is(:hover, :focus-visible) { scale: 1.015; }
-  .lb-tile:is(:hover, :focus-visible) .lb-tile-ic { scale: 1.15; rotate: -6deg; }
-  .lb-cta:is(:hover, :focus-visible) .lb-cta-ic { scale: 1.1; }
-  .lb-sim:is(:hover, :focus-visible) .lb-sim-ic > svg { scale: 1.15; rotate: -6deg; }
 
   /* ---------- cards ---------- */
   /* (components.css already lifts a hovered card by 2.5 %; growing from 30 % of its height, section 2,
@@ -386,8 +310,6 @@ button.card,
   .switch:is(:hover, :has(input:focus-visible)) input:not(:disabled)::before { scale: 1.12; }
   .switch:is(:hover, :has(input:focus-visible)) input:checked:not(:disabled)::before { translate: -2.4px 0; }
   /* the lab picker grows from its bottom edge (section 2) */
-  .cup-rep:not(:has(input:disabled)):hover,
-  .cup-rep:not(:has(input:disabled)):has(input:focus-visible) { scale: 1.03; }
 
   /* ---------- shop ---------- */
   /* an affordable pack rises off the shelf. The tile moves up and its name, text and button move
@@ -415,7 +337,7 @@ button.card,
   .hdr-btn:active,
   .dlg-x:active,
   .view-head > button:is([data-act="home"], [data-act="quit"]):not(.btn):active { scale: .92; }
-  .lb-tile:active { scale: .98; }
+
   button.card:not(.dr-card, :disabled):active { scale: .97; }
   .dr-cs.is-up:not(.is-dis, .is-out, .is-flying, .is-deal, .is-rarefx, .is-momfx, .is-charge) > .dr-cs-c > button.dr-card.is-revealed:not(:disabled):active { scale: .97; }
   .pitch button.slot.is-hl:not(.is-filled):active .slot-ring { scale: .94; }
@@ -424,7 +346,7 @@ button.card,
   .seg > label:not(:has(input:checked, input:disabled)):active,
   .seg > label:has(input:checked):not(:has(input:disabled)):active,
   .seg > button:not(:disabled):active { scale: .96; }
-  .cup-rep:not(:has(input:disabled)):active { scale: .98; }
+
   .mt-pack-odds:active,
   .mt-hist-cup:active { scale: .94; }
 }
@@ -434,7 +356,7 @@ button.card,
    ====================================================================== */
 /* the dark tiles, list rows and picker options show the hover look under the green ring even
    where hover itself is off (touch screens with a keyboard) */
-.lb-tile:focus-visible { border-color: var(--green); }
+
 .mt-hist-row:focus-visible,
 .mt-swap-item:focus-visible { box-shadow: inset 3px 0 0 var(--green); }
 .dr-fopt:not([aria-pressed="true"]):focus-visible { box-shadow: inset 0 0 0 2px var(--green); }

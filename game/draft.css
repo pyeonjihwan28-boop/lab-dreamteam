@@ -732,21 +732,6 @@
 .dr-lg { display: block; width: 22px; height: 0; border-top: 3px solid var(--dr-green); }
 .dr-lg-2 { border-top: 2px solid var(--dr-paper); }
 .dr-lg-1 { border-top: 2px dashed var(--dr-paper); }
-.dr-keys { display: none; margin: 0; color: #7c7c7c; font: 700 13px/1.6 var(--dr-fb); }
-.dr-keys kbd {
-  display: inline-block;
-  min-width: 20px;
-  padding: 1px 5px;
-  border: 1px solid #3e3e3e;
-  border-bottom-width: 2px;
-  border-radius: 4px;
-  color: var(--dr-ink);
-  font: 800 13px/1.2 var(--dr-fn);
-  text-align: center;
-}
-@media (hover: hover) and (pointer: fine) {
-  .dr-keys { display: block; }
-}
 
 /* ---------- empty state ---------- */
 .dr-empty {

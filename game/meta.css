@@ -77,7 +77,7 @@
 .mt-fig-l small { font: 800 14px/1.3 var(--mt-fb); font-style: normal; opacity: .75; }
 
 .mt-note { margin: 0; font: 700 13px/1.55 var(--mt-fb); color: var(--mt-muted); }
-.mt-fun { margin: -6px 0 0; font: 700 13px/1.55 var(--mt-fb); color: var(--mt-muted); }
+
 .mt-sub {
   display: flex;
   flex-wrap: wrap;
@@ -277,8 +277,7 @@
 }
 .mt-alb-total b { font: 900 26px/1 var(--mt-fn); letter-spacing: -.01em; }
 .mt-alb-total small { font: 800 13px/1.35 var(--mt-fb); opacity: .78; }
-.mt-alb-how { margin: -2px 0 0; color: #dedede; font: 700 14px/1.6 var(--mt-fb); }
-.mt-alb-how-x { color: var(--mt-muted); font-size: 13px; }
+
 .mt-copies-inline {
   display: inline-block;
   padding: 1px 5px 0 4px;
@@ -461,17 +460,7 @@
 .mt-alb-enh.is-on { color: var(--mt-paper, #ffffff); font-weight: 800; }
 .mt-alb-enh.is-on b { color: var(--mt-gold, #ffd23f); font-size: 17px; }
 /* the same two looks, inline in the line under the band */
-.mt-own-inline {
-  display: inline-block;
-  padding: 0 7px;
-  border-radius: 99px;
-  background: rgba(30, 215, 96, .12);
-  box-shadow: inset 0 0 0 1.5px var(--mt-green);
-  color: var(--mt-green);
-  font: 800 13px/1.5 var(--mt-fb);
-  white-space: nowrap;
-}
-.mt-own-inline.is-none { padding: 0; background: none; box-shadow: none; color: #8f8f8f; font-weight: 700; }
+
 .mt-alb-grid > .mt-empty { grid-column: 1 / -1; }
 @media (min-width: 900px) {
   .mt-alb-grid {
@@ -570,9 +559,7 @@
 .mt-enh-ovr b { font: 900 26px/1 var(--mt-fn); }
 .mt-enh-ovr i { color: var(--mt-green); font-style: normal; font-weight: 900; }
 .mt-enh-ovr em { color: var(--mt-green); font: 900 18px/1 var(--mt-fn); }
-.mt-enh-gain,
 .mt-enh-next { margin: 0; color: #dedede; font: 700 13px/1.5 var(--mt-fb); }
-.mt-enh-gain b,
 .mt-enh-next b { color: var(--mt-ink); font-weight: 900; }
 .mt-enh-next em { color: var(--mt-green); font: 900 16px/1 var(--mt-fn); }
 .mt-enh-cost { display: grid; margin: 0; }
@@ -608,10 +595,9 @@
 }
 .mt-enh-maxed svg { flex: none; }
 .mt-enh-maxed b { font-weight: 900; }
-.mt-enh-note { margin: 0; color: var(--mt-muted); font: 700 13px/1.55 var(--mt-fb); }
+
 /* the big card's extra labels (tier name, Korean position) only when it is wide enough */
 @container card (max-width: 199px) {
-  .mt-cd-big .card-tiername,
   .mt-cd-big .card-posk { display: none; }
 }
 
@@ -830,7 +816,7 @@
 .mt-bx-goal-left { color: var(--mt-black); font: 900 17px/1 var(--mt-fx); white-space: nowrap; }
 .mt-bx-goal.is-all .mt-bx-goal-t svg { flex: none; }
 .mt-bx-claim { justify-self: start; gap: 6px; }
-.mt-bx-claim-c { display: inline-flex; align-items: center; font: 900 17px/1 var(--mt-fn); color: var(--mt-gold); }
+
 .mt-bx-acts .btn { gap: 8px; }
 .mt-bx-copy { min-height: 48px; }
 /* the saved picture, shown in a dialog when the page cannot save a file itself */
@@ -1212,12 +1198,9 @@
 .mt-play-bar { height: 6px; }
 .mt-play-sub { margin: 0; color: var(--mt-ink); font: 800 13px/1.45 var(--mt-fb); }
 .mt-play-note { margin: 0; color: var(--mt-muted); font: 700 13px/1.55 var(--mt-fb); }
-.mt-play-foot { margin: 0; }
+
 /* 플레이 데이터 복사 (playtesters send the text to the designer) */
-.mt-play-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-top: 2px; }
-.mt-play-copy { flex: 0 0 auto; gap: 8px; }
-.mt-play-acts .mt-play-foot { flex: 1 1 260px; }
-@media (max-width: 559.98px) { .mt-play-copy { flex: 1 1 100%; } }
+
 /* H6: 5 small bars, one per pack grade */
 .mt-play-packs {
   display: grid;
@@ -1902,7 +1885,7 @@
 .mt-mat-list button b { font: 800 14px/1.2 var(--mt-fb); }
 .mt-mat-list button span { color: var(--mt-muted); font: 700 13px/1.2 var(--mt-fb); }
 .mt-mat-list button em { margin-left: auto; color: var(--mt-muted); font: 700 13px/1.2 var(--mt-fb); font-style: normal; }
-.mt-mat-t { width: 8px; height: 8px; border-radius: 50%; background: var(--mt-muted); }
+
 /* the cards to put in, as cards (2026-12-21): a grid of card pictures, the gauge share and the spare copies under each */
 .mt-mat-win-box:has(.mt-mat-list.is-cards) { width: min(640px, 100%); }
 .mt-mat-list.is-cards { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 10px; padding: 2px; }
@@ -1910,8 +1893,6 @@
 .mt-mat-list.is-cards button > .card { width: 100%; pointer-events: none; }
 .mt-mat-list.is-cards button em { margin-left: 0; }
 .mt-mat-list.is-cards button:hover, .mt-mat-list.is-cards button:focus-visible { border-color: var(--mt-green); background: rgba(30, 215, 96, .1); }
-.mt-mat-t.is-ace { background: #5cc8ff; }
-.mt-mat-t.is-star { background: var(--mt-green); }
-.mt-mat-t.is-leg { background: var(--mt-gold); }
+
 .mt-mat-none, .mt-mat-note { margin: 0; color: var(--mt-muted); font: 700 13px/1.4 var(--mt-fb); }
 @media (max-width: 520px) { .mt-mat-in { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
