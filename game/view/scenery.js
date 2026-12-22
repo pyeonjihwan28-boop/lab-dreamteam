@@ -23,7 +23,7 @@ const SLICE = 4;              // ms of painting a frame, until the place is fini
  *   destroy()                       lets the pictures go
  */
 export function createScenery({ venue = 'night', inks = ['#fbf8ee', '#ff7a3d'], reduced = () => false, canvas }) {
-  let still = null, k = 1, jobs = [], crowd = null;
+  let still = null, k = 1, dots = 1, jobs = [], crowd = null, life = null, joy = null;
   const v = venueOf(venue), make = (w, h) => canvas(Math.max(1, Math.ceil(w)), Math.max(1, Math.ceil(h)));
   const hit = [{ net: null, frame: null }, { net: null, frame: null }];
   const since = (h, now) => (h ? { ...h, t: Math.max(0, now - h.t0) / 1000 } : null);
@@ -39,18 +39,19 @@ export function createScenery({ venue = 'night', inks = ['#fbf8ee', '#ff7a3d'], 
   const work = (ms) => { const t0 = performance.now(); while (jobs.length && performance.now() - t0 < ms) jobs.shift()(); };
   return {
     fit(pxPerMetre, dpr = globalThis.devicePixelRatio || 1) {
-      k = Math.min(K_MAX, pxPerMetre);
+      k = Math.min(K_MAX, pxPerMetre); dots = dpr;
       const pic = make(WORLD.w * k, WORLD.h * k), g = pic && pic.getContext('2d');
       if (!g) { still = null; jobs = []; return; }
       g.setTransform(k, 0, 0, k, -WORLD.x * k, -WORLD.y * k);
       const o = { venue, k, dpr, make, line: Math.max(0.3, (2 * dpr) / k) }, place = placeOf(g, o), people = new Crowd({ v, inks, k, make, sets: place.sets });
-      jobs = [...groundJobs(g, o), () => { goalShade(g, v.shade); for (const x of [0, FIELD.w]) for (const y of [0, FIELD.h]) drawFlag(g, x, y, 'shade', { ink: v.shade }); }, ...place.jobs, () => { still = pic; }, ...people.jobs(), () => { crowd = people; }];
+      jobs = [...groundJobs(g, o), () => { goalShade(g, v.shade); for (const x of [0, FIELD.w]) for (const y of [0, FIELD.h]) drawFlag(g, x, y, 'shade', { ink: v.shade }); }, ...place.jobs, () => { still = pic; }, ...people.jobs(), () => { crowd = people; life = place.life; }];
     },
     get busy() { return jobs.length > 0; },
     cue(ev, frame, now) {
       const at = { y: ev.y, z: ev.z, power: ev.power, t0: now }, h = hit[ev.x > FIELD.w / 2 ? 1 : 0];
       if (ev.name === 'net') h.net = at;
       if (ev.name === 'post' || ev.name === 'bar') h.frame = { ...at, which: ev.name === 'bar' ? 2 : ev.extra ? 1 : 0 };
+      if (ev.name === 'goal' || ev.name === 'own') joy = { side: ev.extra ? 1 : 0, t0: now };
       if (!crowd) return;
       if (ev.name === 'goal' || ev.name === 'own' || ev.name === 'pkin') crowd.cue('joy', ev.extra, ev.x, ev.y, now);
       if (ev.name === 'miss' || ev.name === 'post' || ev.name === 'bar') crowd.cue('groan', ev.x > FIELD.w / 2 ? 0 : 1, ev.x, ev.y, now);
@@ -59,10 +60,13 @@ export function createScenery({ venue = 'night', inks = ['#fbf8ee', '#ff7a3d'], 
     under(ctx, cam, frame, now) {
       work(SLICE);
       if (still) ctx.drawImage(still, WORLD.x, WORLD.y, still.width / k, still.height / k);
-      if (crowd) crowd.draw(ctx, cam, frame ? frame.danger : 0, now, reduced());
+      const calm = reduced();
+      if (crowd) crowd.draw(ctx, cam, frame ? frame.danger : 0, now, calm);
+      // what moves by itself stands along the edges only
+      if (life && (cam.y < 0 || cam.x < 0 || cam.x + cam.w > FIELD.w)) life(ctx, cam, { t: now / 1000, still: calm, joy: joy && { side: joy.side, t: (now - joy.t0) / 1000 }, score: frame ? frame.score : [0, 0], inks, k: ctx.getTransform ? ctx.getTransform().a || k : k, dpr: dots });
       goal(ctx, 'back', cam, frame, now);
     },
     over(ctx, cam, frame, now) { goal(ctx, 'front', cam, frame, now); },
-    destroy() { still = null; crowd = null; jobs = []; },
+    destroy() { still = null; crowd = null; life = null; jobs = []; },
   };
 }

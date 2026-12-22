@@ -6,24 +6,24 @@
 //   crowd    how full it is, 0..1          light  day | dusk | night | beams | final (indoors, or the evening of a final)
 //   sky      behind everything, from the top down
 //   ground   grass | dirt | turf | paint | court | floor        mow  how grass is cut: bands | check | rings | park
-//   wear     how trodden, 0..1             seed   the chance its ground is made with
+//   wear     how trodden, 0..1             bench  dugout | tent          seed   the chance its ground is made with
 // The brightest ink of a ground stays under a tenth of white's light: then every kit reads on it at 3:1 and the ball at 6:1.
 
 import { FIELD as GREEN, GOLD, INK, TURF } from '../palette.js';
 
-const place = (seed, over) => Object.freeze({ ...TURF, back: 'stand', far: 'stand', crowd: 0.5, light: 'night', sky: [INK], ground: 'grass', mow: 'bands', wear: 0.5, seed, ...over });
+const place = (seed, over) => Object.freeze({ ...TURF, back: 'stand', far: 'stand', crowd: 0.5, light: 'night', sky: [INK], ground: 'grass', mow: 'bands', wear: 0.5, bench: 'dugout', seed, ...over });
 /** By the venue's key: `art` of a stadium in league-data.js. */
 export const VENUES = Object.freeze({
-  lawn: place(3, { a: '#17653a', b: '#125430', shade: '#0a3f22', back: 'lab', far: 'trees', crowd: 0.2, light: 'day', sky: ['#4d7d8c', '#6b98a0', '#8fb3b0'], mow: 'park', wear: 0.45 }),
-  dirt: place(5, { a: '#664e31', b: '#5d472c', shade: '#3d2e1b', back: 'dorm', far: 'fence', crowd: 0.2, light: 'dusk', sky: ['#33304a', '#6a4552', '#b0654a'], ground: 'dirt' }),
+  lawn: place(3, { a: '#17653a', b: '#125430', shade: '#0a3f22', back: 'lab', far: 'trees', crowd: 0.2, light: 'day', sky: ['#4d7d8c', '#6b98a0', '#8fb3b0'], mow: 'park', wear: 0.45, bench: 'tent' }),
+  dirt: place(5, { a: '#664e31', b: '#5d472c', shade: '#3d2e1b', back: 'dorm', far: 'fence', crowd: 0.2, light: 'dusk', sky: ['#33304a', '#6a4552', '#b0654a'], ground: 'dirt', bench: 'tent' }),
   cage: place(7, { a: '#0d5b3c', b: '#0a4f34', shade: '#063522', back: 'gym', far: 'cage', crowd: 0.25, ground: 'turf' }),
   turf: place(11, { a: '#12602f', b: '#0e5328', shade: '#083a1d', back: 'hall', far: 'steps', crowd: 0.35, light: 'dusk', sky: ['#2c3150', '#5a4a66', '#a8694f'], ground: 'turf' }),
-  track: place(13, { a: '#1b5a2b', b: '#164d24', shade: '#0b381a', back: 'main', far: 'track', crowd: 0.42, wear: 0.6 }),
-  roof: place(17, { a: '#125a3a', b: '#0e4d31', shade: '#083a24', back: 'skyline', far: 'fence', crowd: 0.2, ground: 'paint' }),
+  track: place(13, { a: '#1b5a2b', b: '#164d24', shade: '#0b381a', back: 'main', far: 'track', crowd: 0.42, wear: 0.6, bench: 'tent' }),
+  roof: place(17, { a: '#125a3a', b: '#0e4d31', shade: '#083a24', back: 'skyline', far: 'fence', crowd: 0.2, ground: 'paint', bench: 'tent' }),
   stand: place(19, { a: '#2a5a29', b: '#244e22', shade: '#143717', wear: 1 }),
   bowl: place(23, { back: 'bowl', far: 'bowl', crowd: 0.7, mow: 'check', wear: 0.4 }),
   final: place(29, { a: '#0b5b37', b: '#084c2c', shade: '#05371f', back: 'bowl', far: 'bowl', crowd: 0.9, light: 'final', mow: 'rings', wear: 0.18 }),
-  court: place(31, { a: '#1d2b33', b: '#19252c', shade: '#0f171c', line: GREEN, two: '#1b3a3a', back: 'skyline', far: 'fence', crowd: 0.25, ground: 'court' }),
+  court: place(31, { a: '#1d2b33', b: '#19252c', shade: '#0f171c', line: GREEN, two: '#1b3a3a', back: 'skyline', far: 'fence', crowd: 0.25, ground: 'court', bench: 'tent' }),
   night: place(37, { a: '#0c4c29', b: '#0a4122', shade: '#062c16', back: 'bowl', far: 'bowl', crowd: 0.6, light: 'beams', wear: 0.6 }),
   derby: place(41, { a: '#205a2a', b: '#1a4d22', shade: '#0f381a', far: 'flags', crowd: 0.9, light: 'dusk', sky: ['#33304a', '#7a4452', '#c06a48'], wear: 0.9 }),
   hall: place(43, { a: '#33403a', b: '#2c3832', shade: '#1b231f', line: GOLD, back: 'columns', crowd: 0.7, light: 'final', ground: 'floor' }),

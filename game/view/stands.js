@@ -9,7 +9,7 @@ import { UP, raised } from './camera.js';
 import { WORLD } from './ground.js';
 import { mix, seeded, shape, trace } from './pen.js';
 
-const W = FIELD.w, MX = W / 2, X0 = WORLD.x, Y0 = WORLD.y;
+const W = FIELD.w, MX = W / 2;
 /**
  * Where the boards stand, m. The ball comes back at the lines themselves, so they stand right behind them; behind the goals they
  * step back and leave room for the net. `high` = how far up the picture a board goes.
@@ -34,9 +34,9 @@ export function slashes(g, x, y, s, ink) { for (let k = 0; k < 3; k++) { const q
 const BOARDS = [['cup', 'LAB FOOTBALL CUP'], ['KH', LABS.KH.short], ['SY', LABS.SY.short], ['dt', '연구실 드림팀'], ['KL', LABS.KL.short], ['PP', LABS.PP.short]];
 export const boardInk = (who) => (who === 'cup' ? GREEN : who === 'dt' ? PAPER : LAB[who]);
 export const LETTERS = '"Barlow Condensed", "Gothic A1", "Arial Narrow", sans-serif', HANGUL = '"Gothic A1", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif';
-/** Words painted in pixels at a place in metres, where the letters are drawn best; size in m. Gives how wide they are, m. */
-export function say(g, k, text, x, y, size, face, ink, space = 0, paint = true) {
-  g.save(); g.setTransform(1, 0, 0, 1, (x - X0) * k, (y - Y0) * k); g.font = `900 ${(size * k).toFixed(1)}px ${face}`; g.fillStyle = ink; g.textBaseline = 'middle';
+/** Words painted in pixels at a place in metres, where the letters are drawn best; size in m, cam = the corner the picture begins at. Gives how wide they are, m. */
+export function say(g, k, text, x, y, size, face, ink, space = 0, paint = true, cam = WORLD) {
+  g.save(); g.setTransform(1, 0, 0, 1, (x - cam.x) * k, (y - cam.y) * k); g.font = `900 ${(size * k).toFixed(1)}px ${face}`; g.fillStyle = ink; g.textBaseline = 'middle';
   if ('letterSpacing' in g) g.letterSpacing = `${(space * size * k).toFixed(2)}px`;
   const m = g.measureText(text), wide = m && m.width ? m.width / k : text.length * size * 0.8;
   if (paint) g.fillText(text, 0, 0);
@@ -98,9 +98,13 @@ export function boards(g, o) {
 const POSES = ['calm', 'calm2', 'up', 'up2', 'joyH', 'joyH2', 'joyA', 'joyA2', 'groan', 'clap', 'clap2'];
 /**
  * One of the crowd: a head and shoulders. (x, y) = the middle of the shoulders, u = how wide he is (m), p = pose, b = the second
- * picture of it, c = { shirt, head, hand } inks, q = 0..1, his own.
+ * picture of it, c = { shirt, head, hand, legs (then he stands on his feet, with a shadow) } inks, q = 0..1, his own.
  */
-function person(g, x, y, u, p, b, c, q) {
+export function person(g, x, y, u, p, b, c, q) {
+  if (c.legs) {
+    const f = y + u * 1.62; g.globalAlpha = 0.34; shape(g, [[x + u * 0.3, f - u * 0.05], [x + u * 0.2, f + u * 0.1], [x - u * 0.95, f + u * 0.52], [x - u * 1.25, f + u * 0.36], [x - u * 0.25, f - u * 0.08]], INK); g.globalAlpha = 1;
+    g.fillStyle = c.legs; g.fillRect(x - u * 0.34, y + u * 0.4, u * 0.3, u * 1.2); g.fillRect(x + u * 0.04, y + u * 0.4, u * 0.3, u * 1.16);
+  }
   const lift = p === 'up' ? 0.34 : p === 'joy' ? (b ? 0.52 : 0.36) + q * 0.12 : p === 'groan' ? -0.06 : p === 'clap' ? 0.2 : 0, sway = p === 'calm' ? (b ? 0.05 : -0.03) * (q < 0.5 ? 1 : -1) : p === 'up' ? (b ? 0.05 : -0.05) : 0;
   const cx = x + sway * u, cy = y - lift * u, hw = u * 0.41, low = y + u * 0.55;
   g.fillStyle = c.shirt; g.beginPath(); g.moveTo(cx - hw, low); g.lineTo(cx - hw, cy + u * 0.16); g.quadraticCurveTo(cx - hw, cy - u * 0.11, cx, cy - u * 0.11); g.quadraticCurveTo(cx + hw, cy - u * 0.11, cx + hw, cy + u * 0.16); g.lineTo(cx + hw, low); g.fill();
@@ -118,12 +122,24 @@ function seats(kind, w, rows, step, wide) {
   if (kind === 'side') { for (let j = 0; j * wide < w; j++) for (let i = rows - 1; i >= 0; i--) l.push({ x: (i + 0.5) * step, y: (j + 0.7 + (i % 2) * 0.5) * wide, row: i }); } else for (let j = rows - 1; j >= 0; j--) for (let i = 0; (i + 1) * wide <= w + 0.01; i++) l.push({ x: (i + 0.5 + (j % 2 ? 0.22 : -0.22)) * wide, y: -j * step, row: j });
   return l;
 }
+/** The shelter of a bench, its floor hidden by the boards: how = 'dugout' (glass and a roof) or 'tent' (a school's white cloth). x..x + 12.4, y = the boards' upper edge. */
+function shelter(g, x, y, how, ink) {
+  if (how === 'tent') {
+    for (const i of [0.3, 6, 11.8]) box(g, x + i, y - 5, 0.3, 5, ASH);
+    shape(g, [[x - 0.4, y - 4.6], [x + 1.6, y - 6.6], [x + 10.8, y - 6.6], [x + 12.8, y - 4.6]], PAPER); shape(g, [[x + 6.2, y - 4.6], [x + 6.2, y - 6.6], [x + 10.8, y - 6.6], [x + 12.8, y - 4.6]], PAPER2);
+    box(g, x - 0.4, y - 4.6, 13.2, 0.9, ink); for (let i = 0; i < 11; i++) box(g, x - 0.4 + i * 1.2 + 1.05, y - 4.6, 0.15, 0.9, mix(ink, INK, 0.35));
+    return;
+  }
+  box(g, x, y - 4.9, 12.4, 4.9, mix(COAL, INK, 0.35)); shape(g, [[x + 2.6, y - 4.6], [x + 5, y - 4.6], [x + 3.3, y], [x + 0.9, y]], COAL2); shape(g, [[x + 8.6, y - 4.6], [x + 9.6, y - 4.6], [x + 7.9, y], [x + 6.9, y]], COAL2);
+  box(g, x - 0.35, y - 5.5, 13.1, 0.9, ink); box(g, x - 0.35, y - 5.65, 13.1, 0.2, PAPER); box(g, x - 0.1, y - 4.6, 0.32, 4.6, ASH); box(g, x + 12.2, y - 4.6, 0.32, 4.6, ASH);
+}
 /** How a block's people are dressed: who = 0 home, 1 both, 2 away. */
 const FANS = [[0.88, 0.06], [0.88, 0.06], [0.46, 0.46], [0.46, 0.46], [0.06, 0.88], [0.06, 0.88]];
 const PLAIN = [RULE, '#4b534c', '#59625a', COAL2, '#2d3a40', '#4a4038', ASH, PAPER2];
 
 /**
- * The people of a place. sets = [{ kind 'far' | 'side' | 'near', w (m along the stand), rows, step, wide (m a person), at: [[x, y, look, flip]] }].
+ * The people of a place. sets = [{ kind 'far' | 'side' | 'near' | 'bench', w (m along the stand), rows, step, wide (m a person), fill (share
+ * of taken places), legs (they stand about), at: [[x, y, look, flip]] }]; (x, y) = the upper left corner of a block's tile, look = FANS.
  * jobs() paints the tiles (a list of small jobs), cue() tells what happened, draw() copies the tile every block shows now.
  */
 export class Crowd {
@@ -135,7 +151,7 @@ export class Crowd {
     this.last = 0;
     let n = 0; const r = seeded(9);
     for (const s of sets) {
-      s.pad = 0.9; s.tw = (s.kind === 'side' ? s.rows * s.step : s.w) + 2 * s.pad; s.th = (s.kind === 'side' ? s.w : (s.rows - 1) * s.step + 1) + 2.6;
+      s.pad = 0.9; s.tw = (s.kind === 'side' ? s.rows * s.step : s.w) + 2 * s.pad; s.th = s.kind === 'bench' ? 7.6 : (s.kind === 'side' ? s.w : (s.rows - 1) * s.step + 1) + 2.6 + (s.legs ? 2.2 : 0);
       s.blocks = s.at.map(([x, y, look, flip]) => ({ x, y, look, flip: !!flip, ph: r(), up: false, since: -1e9, n: n++ }));
     }
   }
@@ -152,17 +168,26 @@ export class Crowd {
   tile(g, s, look, pose, px, py) {
     const k = this.k, r = seeded(100 + look), [h, a] = FANS[look], b = pose.endsWith('2'), kind = pose.replace(/2$|[HA]2?$/, ''), whose = pose.startsWith('joyH') ? 0 : pose.startsWith('joyA') ? 1 : -1;
     g.save(); g.setTransform(k, 0, 0, k, px, py); g.beginPath(); g.rect(0, 0, s.tw, s.th); g.clip();
+    if (s.kind === 'bench') { this.bench(g, s, look ? 1 : 0, kind, whose, b); g.restore(); return; }
     for (const q of seats(s.kind, s.w, s.rows, s.step, s.wide)) {
       const seat = r(), lab = r(), of = r(), pick = r(), own = r(), jx = (r() - 0.5) * 0.24, jy = (r() - 0.5) * 0.14;
       if (seat > (s.fill ?? this.v.crowd * 0.62 + 0.4)) continue;
       const fan = lab < 0.34 + this.v.crowd * 0.3 ? (of < h ? 0 : of < h + a ? 1 : -1) : -1;
       const lit = s.kind === 'near' ? 0.3 : 1 - q.row / (s.rows + 0.6), dark = s.kind === 'near' ? 0.62 : (fan >= 0 ? 0.6 : 0.5) * (1 - lit) + 0.06;
-      const c = { shirt: mix(fan >= 0 ? this.inks[fan] : PLAIN[Math.floor(pick * PLAIN.length)], INK, dark), head: s.kind === 'near' ? '#141311' : mix(own < 0.5 ? '#8f7c68' : '#6f6052', INK, 0.62 * (1 - lit) + 0.08), hand: mix(SKIN, INK, 0.5 * (1 - lit) + 0.12) };
+      const c = { shirt: mix(fan >= 0 ? this.inks[fan] : PLAIN[Math.floor(pick * PLAIN.length)], INK, dark), head: s.kind === 'near' ? '#141311' : mix(own < 0.5 ? '#8f7c68' : '#6f6052', INK, 0.62 * (1 - lit) + 0.08), hand: mix(SKIN, INK, 0.5 * (1 - lit) + 0.12), legs: s.legs ? (pick < 0.5 ? '#1d2322' : '#2b3036') : '' };
       const x = s.pad + q.x + jx * s.wide, y = s.kind === 'side' ? 1.6 + q.y + jy : s.th - 1 + q.y + jy;
       const p = whose < 0 ? kind : fan === whose || (fan < 0 && own < 0.3 && this.v.crowd < 0.95) ? 'joy' : 'calm';
       person(g, x, y, s.wide * 1.04, p, b !== (own > 0.5 && p !== 'groan'), c, (own * 7) % 1);
     }
     g.restore();
+  }
+  /** A team's bench: the shelter, five men in it, the coach beside it at the edge of the boards. */
+  bench(g, s, side, kind, whose, b) {
+    const ink = this.inks[side], y = s.th - 0.05, r = seeded(300 + side), p = whose < 0 ? kind : whose === side ? 'joy' : 'groan', x0 = side ? 4.6 : 0.6;
+    shelter(g, x0, y, this.v.bench, ink);
+    for (let i = 0; i < 5; i++) { const staff = i === (side ? 0 : 4), q = r(); person(g, x0 + 1.75 + i * 2.2, y - 1.15 + (this.v.bench === 'tent' ? 0.1 : 0), 2.05, p, b !== (q > 0.5), { shirt: staff ? '#20262a' : mix(ink, INK, 0.16 + 0.12 * (i % 2)), head: mix(i % 2 ? '#7d6b5a' : '#93806b', INK, 0.12), hand: mix(SKIN, INK, 0.14) }, q); }
+    person(g, side ? 2.2 : x0 + 14.6, y - 2.1, 2.05, p === 'calm' ? 'calm' : p, b, { shirt: '#262c31', head: '#93806b', hand: SKIN }, 0.9);
+    box(g, side ? 2.2 - 0.28 : x0 + 14.6 - 0.28, y - 2.2, 0.56, 1.1, PAPER);
   }
   /** Something happened. side = whose people have reason to be glad (0 home, 1 away). */
   cue(kind, side, x, y, now) { this.mood = { kind, side, x, y, t0: now }; }
@@ -178,7 +203,7 @@ export class Crowd {
       for (const b of s.blocks) {
         const w = s.tw, h = s.th;
         if (b.x > cam.x + cam.w || b.x + w < cam.x || b.y > cam.y + cam.h || b.y + h < cam.y) continue;
-        const cx = b.x + w / 2, cy = b.y + h / 2, home = b.look < 2 ? 0 : b.look > 3 ? 1 : -1;
+        const cx = b.x + w / 2, cy = b.y + h / 2, home = s.kind === 'bench' ? (b.look ? 1 : 0) : b.look < 2 ? 0 : b.look > 3 ? 1 : -1;
         let pose = '', bob = 0;
         const t = m ? now - m.t0 - Math.hypot(cx - m.x, cy - m.y) * 9 - b.ph * 160 : -1;       // it runs round the ground like a wave
         if (m && t > 0 && t < len) {

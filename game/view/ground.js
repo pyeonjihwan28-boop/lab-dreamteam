@@ -262,7 +262,7 @@ const KINDS = {
       () => lay(g, t.a),
       () => { t.b = grains(make, 397, 353, 26, { a: 0, rare: 0.004, rareA: 0.4, size: Math.max(1, Math.round(k * 0.11)), dark: 0.86 }); },
       () => lay(g, t.b, 9, 71),
-      () => { worn(g, r, spotsOf(0.8), [[mix(v.shade, '#0b1a12', 0.5), 1.6, 0.09], [mix(v.a, '#9fc0a0', 0.26), 1.4, 0.1]], k); g.globalAlpha = 0.5; worn(g, r, [[FIELD.w * 0.3, 1.2, 34, 1.4, 0.5], [FIELD.w * 0.72, FIELD.h - 1.2, 30, 1.4, 0.5]], [['#0b1a12', 1.2, 0.12]], k); g.globalAlpha = 1; },
+      () => { worn(g, r, spotsOf(0.8), [[mix(v.shade, '#0b1a12', 0.35), 0.9, 0.085], [mix(v.a, '#9fc0a0', 0.26), 1.2, 0.1]], k); g.globalAlpha = 0.5; worn(g, r, [[FIELD.w * 0.3, 1.2, 34, 1.4, 0.5], [FIELD.w * 0.72, FIELD.h - 1.2, 30, 1.4, 0.5]], [['#0b1a12', 1.2, 0.12]], k); g.globalAlpha = 1; },
       () => drawLines(g, v.line, line),
       () => eaten(g, r, [v.b], 0.8, line, k, 0.08, 0.48),
     ];
@@ -279,8 +279,8 @@ const KINDS = {
       () => { t.a = grains(make, 384, 384, 27, { a: 0.045, rare: 0.004, rareA: 0.2, size: Math.max(1, Math.round(k * 0.08)) }); },
       () => lay(g, t.a),
       () => {                                                    // the way of the paint roller, then the joints with their light edge
-        g.globalAlpha = 0.1; g.strokeStyle = PAPER; g.lineWidth = Math.max(1 / k, 0.1); g.beginPath();
-        for (let i = 0; i < 520; i++) { const x = LEFT + r() * WORLD.w, y = TOP + r() * WORLD.h; g.moveTo(x, y); g.lineTo(x + (r() - 0.5) * 0.2, y + 1.5 + r() * 4); }
+        g.globalAlpha = 0.045; g.strokeStyle = PAPER; g.lineWidth = Math.max(1 / k, 0.1); g.beginPath();
+        for (let i = 0; i < 700; i++) { const x = LEFT + r() * WORLD.w, y = TOP + r() * WORLD.h; g.moveTo(x, y); g.lineTo(x + (r() - 0.5) * 0.2, y + 1.5 + r() * 4); }
         g.stroke(); g.globalAlpha = 1;
         for (const [ink, d, w, a] of [[v.shade, 0, 0.24, 0.9], ['#3c8f66', 0.17, 0.09, 0.55]]) { g.globalAlpha = a; g.fillStyle = ink; for (let i = -1; i < 14; i++) g.fillRect(i * px + d, TOP, w, WORLD.h); for (let j = -1; j < 10; j++) g.fillRect(LEFT, j * py + d, WORLD.w, w); }
         g.globalAlpha = 1;
