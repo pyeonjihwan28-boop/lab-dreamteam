@@ -49,12 +49,14 @@ test(`the longest picture there can be has at most ${PICTURE_MAX} letters`, () =
   st.ctl = [6, 13]; st.next = [6, 13]; st.plan = [242, 242];
   st.ev = { n: 123456, list: Array.from({ length: 12 }, (_, i) => ({ n: 123445 + i, tick: st.tick, name: EVENTS[EVENTS.length - 1], actor: 13, other: 12, x: 150, y: 100, z: 9, power: 1, extra: 40000 })) };
   st.goals = Array.from({ length: 49 }, () => ({ side: 1, slot: 6, minute: 90 }));
-  st.pk = { n: 19, side: 1, sc: [10, 10], stage: 1, t: 180, pick: [1, 1], kd: 2, gd: 2, done: true, goal: 1, log: [Array(10).fill(1), Array(10).fill(1)], toss: 1 };
-  const text = JSON.stringify(snapOf(st));
-  assert.ok(text.length <= PICTURE_MAX, `${text.length} letters`);
-  assert.ok(text.length > 480, `(it is a long one: ${text.length})`);
-  const f = readSnap(JSON.parse(text));
-  assert.ok(f && f.events.length === 5 && f.goals.length === 12 && f.pk.log[0].length === 10 && f.players.every((p) => p.act));
+  for (const pk of [null, { n: 19, side: 1, sc: [10, 10], stage: 1, t: 180, pick: [1, 1], kd: 2, gd: 2, done: true, goal: 1, log: [Array(10).fill(1), Array(10).fill(1)], toss: 1 }]) {
+    st.pk = pk;
+    const text = JSON.stringify(snapOf(st));
+    console.log(`     (${pk ? 'in a 승부차기' : 'in play'}: ${text.length} letters, room for ${PICTURE_MAX - text.length})`);
+    assert.ok(text.length <= PICTURE_MAX && text.length > 480, `${text.length} letters`);
+    const f = readSnap(JSON.parse(text));
+    assert.ok(f && f.events.length === (pk ? 3 : 5) && f.goals.length === 12 && (!pk || f.pk.log[0].length === 10) && f.players.every((p) => p.act));
+  }
   // an ordinary one is a good deal shorter
   let top = 0, sum = 0, many = 0;
   const m = match({ seed: 9 });

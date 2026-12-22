@@ -68,9 +68,9 @@ const cm = (v) => (v + EDGE) * 100;
 const DIRS = 1296;   // steps of a full turn (two letters)
 const turn = (rad) => ((Math.round((rad / (2 * Math.PI)) * DIRS) % DIRS) + DIRS) % DIRS;
 const rad = (n) => { const a = (n / DIRS) * 2 * Math.PI; return a > Math.PI ? a - 2 * Math.PI : a; };
-/** An event is repeated in the pictures of this long (s), the newest EV_MAX of them: a lost picture loses nothing. */
+/** An event is repeated in the pictures of this long (s), the newest EV_MAX of them (EV_PENS in a 승부차기): a lost picture loses nothing. */
 const EV_BACK_S = 0.25;
-const EV_MAX = 5;
+const EV_MAX = 5, EV_PENS = 3;
 const ACT_L = 11, EV_L = 18, GOAL_L = 3, GOALS_MAX = 12;
 const NOBODY = 35;
 
@@ -85,7 +85,7 @@ export function snapOf(st) {
     if (m.run) r |= 1 << i;
     if (m.act) a += put(i, 1) + put(ACT_KINDS.indexOf(m.act.kind), 1) + put(m.act.t, 2) + put(m.act.len, 2) + put(m.act.hit + 1, 2) + put(turn(m.act.dir), 2) + put(m.act.v, 1);
   });
-  const events = st.ev.list.filter((e) => st.tick - e.tick <= T(EV_BACK_S)).slice(-EV_MAX);
+  const events = st.ev.list.filter((e) => st.tick - e.tick <= T(EV_BACK_S)).slice(st.pk ? -EV_PENS : -EV_MAX);
   const o = {
     n: st.tick, c: st.clock, ph: [PHASES.indexOf(st.phase), st.et ? 1 : 0, st.win], sc: [st.score[0], st.score[1]],
     p, h, b: [Math.round(b.x * 100), Math.round(b.y * 100), Math.round(b.z * 100), b.owner, b.to, pct(b.spin.side), pct(b.spin.back)],
