@@ -72,9 +72,11 @@ export class Camera {
 
   /**
    * The part of the world for the frame `f` at `now` (ms): { x, y, w, h }. It goes after the ball (a little ahead of it) and
-   * eases; at the kick-off and after a jump of the ball it is there at once.
+   * eases; at the kick-off and after a jump of the ball it is there at once. A story says itself where the picture stands
+   * (f.cam = { x, y (its middle), zoom }); after it the camera is with the ball again at once, as after a cut.
    */
   follow(f, now) {
+    if (f.cam) { this.c = null; return camFor(f.cam.x, f.cam.y, f.cam.zoom); }
     const { x: bx, y: by } = f.ball, play = f.phase === 'play';
     // where the ball goes: half a second ahead, a few metres at the most
     const lx = play ? Math.max(-9, Math.min(9, f.ball.vx / 2)) : 0, ly = play ? Math.max(-6, Math.min(6, f.ball.vy / 2)) : 0;

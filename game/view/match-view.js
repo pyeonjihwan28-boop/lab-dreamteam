@@ -79,7 +79,9 @@ const worldHTML = (kits) => `<div class="lv-world" id="lv-world" style="width:${
  *   reduced() the system asks for less motion        fx()  shaking and flashing are wanted
  * What it can do:
  *   setTeams([home, away])  who plays (live-sim liveTeam): names, 플레이스타일, who is a keeper
- *   setFrame(frame)         the moment to draw next (frame.hand = the kick being gathered: { power 0..1, shot } or null)
+ *   setFrame(frame)         the moment to draw next. Beside what frameOf() gives, a frame may carry: hand = the kick being
+ *                           gathered { power 0..1, shot }, cam = where a story's picture stands { x, y, zoom }, story = 1:
+ *                           a story is told, nothing marks my men
  *   cue(event)              something happened at the moment that is drawn (an event of the frame, told once)
  *   draw(now)               paints it (now in ms); phase 'over' is painted at rest: nothing moves by itself any more
  *   resize()                the box has another size      destroy()  takes everything away again
@@ -266,7 +268,7 @@ class MatchView {
    * 없는 우리팀 선수는 화살표로 표시 이름이랑 같이", 2026-12-21).
    */
   paintOffs(f) {
-    const show = f.phase === 'play' && !!this.teams && this.me >= 0;
+    const show = f.phase === 'play' && !f.story && !!this.teams && this.me >= 0;
     this.offs.forEach((el, k) => {
       const p = f.players[this.me * N + k], m = show ? offMark(this.cam, p.x, p.y) : null;
       if (el.hidden !== !m) el.hidden = !m;
@@ -278,14 +280,15 @@ class MatchView {
     });
   }
 
-  /** What shows whom I steer: the ring, the reach circles, the names, the gauges. */
+  /** What shows whom I steer: the ring, the reach circles, the names, the gauges; none of it at the end and in a story. */
   mine(f) {
-    const me = this.me, over = f.phase === 'over';
+    const me = this.me;
     if (me < 0) return;
-    const c = f.ctl[me], p = f.players[c], own = f.ball.owner, play = f.phase === 'play';
+    const c = f.ctl[me], p = f.players[c], own = f.ball.owner, play = f.phase === 'play' && !f.story;
+    this.quiet = f.phase === 'over' || !!f.story;
     this.ring.setAttribute('cx', p.x.toFixed(2));
     this.ring.setAttribute('cy', p.y.toFixed(2));
-    this.ring.setAttribute('opacity', over ? '0' : '.95');
+    this.ring.setAttribute('opacity', this.quiet ? '0' : '.95');
     // the yellow circles round my player: how far his tackle reaches while the other side has the ball, and from
     // how far he gets a ball that nobody has (live-sim TACKLE_R, CATCH_R)
     const theirs = own >= 0 && Math.floor(own / N) !== me;
@@ -306,7 +309,7 @@ class MatchView {
       el._i = pl ? i : -1;
       el.innerHTML = pl ? `<b>${esc(pl.name)}</b>${(pl.ps || []).map((id) => styleLogoSVG(id)).join('')}` : '';
     }
-    el.hidden = !pl || f.phase === 'over';
+    el.hidden = !pl || this.quiet;
     if (pl) this.put(el, f.players[i].x, f.players[i].y - TAG_UP);
   }
   /**
@@ -316,7 +319,7 @@ class MatchView {
    */
   gauges(f, c) {
     const box = this.$('#lv-gauges'), shot = this.$('#lv-gauge-shot'), drb = this.$('#lv-gauge-drb');
-    const mine = f.phase !== 'over' && f.ball.owner === c;
+    const mine = !this.quiet && f.ball.owner === c;
     if (box.hidden === mine) box.hidden = !mine;
     if (mine) this.put(box, f.players[c].x, f.players[c].y + 3.1);
     const hand = f.hand || null, ready = f.drb[this.me];

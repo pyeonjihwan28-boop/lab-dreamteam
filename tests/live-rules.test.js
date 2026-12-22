@@ -1,7 +1,7 @@
 // The rules of the hand-played match that came with MATCH_CONTRACT.md (2026-12-23): the wind-up and the contact, the acts,
 // the events, what is pressed, the plans, the counting. node tests/live-rules.test.js
 import assert from 'node:assert/strict';
-import { ACTS, ACT_KINDS, COUNTS, DRIBBLE_S, EVENTS, EV_KEEP, FIELD, LATE_S, N, PASSES, PHASES, SHOTS, STOPS, TICK_HZ, WINDUP, bestPlayer, createMatch, frameOf, packStats, readInput, readStats, statsOf, step } from '../game/live-sim.js';
+import { ACTS, ACT_KINDS, COUNTS, DRIBBLE_S, EVENTS, EV_KEEP, FIELD, LATE_S, N, PASSES, PHASES, SHOTS, STOPS, TICK_HZ, WINDUP, bestPlayer, createMatch, frameOf, packStats, readInput, readStats, shirtNo, statsOf, step } from '../game/live-sim.js';
 import { startAct } from '../game/live-base.js';
 import { AXES, LEVELS, LEVEL_EVEN, MOODS, MOOD_NAMES, MOOD_S, PLANS, PLAN_CODES, PLAN_EVEN, isLevel, moodOf, planCode, planOf, planSay, presetOf } from '../game/live-tactics.js';
 
@@ -144,6 +144,14 @@ test('what is pressed is read strictly; everything but the stick may be missing'
   const r = readInput({ mx: 9, my: -9, a: 3.7, b: -4, c: 1e99, g: 2, l: 1, w: 5, x: -1, p: 900, h: 5, s: 1, t: 999, k: 9, kn: 500, evil: 1 });
   assert.deepEqual(r, { mx: 1, my: -1, a: 3, b: 0, c: 1e9, g: 2, l: 1, w: 5, x: 0, p: 100, h: 1, s: 1, t: PLAN_CODES - 1, k: 3, kn: 99 });
   assert.equal(Object.keys(readInput({ __proto__: { mx: 1 } })).length, 15);
+});
+
+test('the number on a back: one to a man, the keeper has the 1', () => {
+  for (const formation of ['222', '231', '312', '321']) {
+    const t = createMatch({ home: { formation } }).teams[0], all = t.players.map((p, i) => shirtNo(t, i));
+    assert.equal(new Set(all).size, N, `${formation}: ${all}`);
+    t.players.forEach((p, i) => assert.ok(p.pos === 'GK' ? all[i] === 1 : p.pos === 'DF' ? all[i] >= 2 && all[i] <= 5 : p.pos === 'MF' ? all[i] >= 6 && all[i] <= 8 : all[i] >= 9 && all[i] <= 11, `${formation} ${p.pos} ${all[i]}`));
+  }
 });
 
 test('건너뛰기: the start and a goal are cut short once everybody who plays by hand has asked, never by one of two', () => {

@@ -85,6 +85,12 @@ export function liveTeam(raw) {
   return { name: cleanLabel(r.name, 16), formation, players };
 }
 
+/** The number on a man's back (team = liveTeam()): 1 the keeper, from 2 on the defenders, from 6 the midfielders, from 9 the forwards. */
+export function shirtNo(team, slot) {
+  const { pos } = team.players[slot], from = { GK: 1, DF: 2, MF: 6, FW: 9 }[pos];
+  return from + team.players.slice(0, slot).filter((p) => p.pos === pos).length;
+}
+
 /* ------------------------------------------------------------------ the state */
 
 /**
