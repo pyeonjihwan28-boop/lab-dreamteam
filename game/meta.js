@@ -16,7 +16,6 @@ import * as art from './art.js';
 import * as ui from './components.js';
 import { saveBestXIImage, warmDownloads } from './share-image.js';
 import * as league from './league.js';
-import { trophyText, trophyChange } from './league-data.js';
 
 export const FUN_LINE = '포지션과 능력치는 대회 기록(골·MOM·결과)으로 재미 삼아 정한 값';
 const ALBUM_HOW = '드래프트, 카드 팩, 오늘의 스카우트로 얻은 카드는 모두 도감에 · 강한 카드는 베스트 VII에 자동 편성';
@@ -45,10 +44,10 @@ export const idxOf = (card) => {
 
 export const pct = (n, d) => (d > 0 ? Math.round((n / d) * 100) : 0);
 export const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
-const two = (n) => String(n).padStart(2, '0');
+export const two = (n) => String(n).padStart(2, '0');
 export const num = (v, d = 0) => (Number.isFinite(Number(v)) ? Number(v) : d);
 
-function fmtAt(at) {
+export function fmtAt(at) {
   const t = typeof at === 'number' ? at : Date.parse(at);
   if (!Number.isFinite(t)) return '';
   const d = new Date(t);
@@ -377,7 +376,7 @@ export function pickCount(app) {
   return whole(app.save && app.save.inv && app.save.inv.pick);
 }
 
-function safeStats(formation, ids) {
+export function safeStats(formation, ids) {
   try {
     return logic.teamStats(formation, ids) || { links: [], chemBonus: 0 };
   } catch (err) {
@@ -400,7 +399,7 @@ function slotEnh(app, ids) {
   return ids.map((id, i) => (id && (!stars || stars[i]) ? enhOf(app, id) : null));
 }
 
-function lineupHTML(app, formation, ids, withStars = false) {
+export function lineupHTML(app, formation, ids, withStars = false) {
   const f = FORMATIONS[formation];
   if (!f) return '';
   const order = ['FW', 'MF', 'DF', 'GK'];
@@ -420,14 +419,14 @@ function lineupHTML(app, formation, ids, withStars = false) {
 // 경기장 리그 (SPEC 3.19, DEC-0016; it replaced the 9경기 시뮬레이션 on 2026-12-19): a finished team that is
 // still in the history plays one 출전; league.finishedTeams says which ones have.
 /** 'open' (may still play), 'used' (has played) or '' (no longer on record). */
-function entryState(app, team) {
+export function entryState(app, team) {
   const at = num(team && team.at, NaN);
   let t = null;
   try { t = league.finishedTeams(app.save).find((x) => x.at === at) || null; } catch (err) { t = null; }
   return t ? (t.used ? 'used' : 'open') : '';
 }
 
-function bestHTML(app, best) {
+export function bestHTML(app, best) {
   const f = FORMATIONS[best.formation] || FORMATIONS['321'];
   const ids = Array.isArray(best.ids) ? best.ids : [];
   const ts = safeStats(f.id, ids);
@@ -455,7 +454,7 @@ function bestHTML(app, best) {
  * 경기장 리그 too, for half the rewards. Every number is the 베스트 VII's (logic.bestXIView: enhanced OVRs, no 99 cap); the
  * players show their stars.
  */
-function bestXIHTML(app, view, best) {
+export function bestXIHTML(app, view, best) {
   const f = FORMATIONS[view.formation] || FORMATIONS['321'];
   const ids = view.slots.slice(0, 7);
   const ts = view.stats || safeStats(f.id, ids);
@@ -571,7 +570,7 @@ function claimBxGoals(app) {
 }
 
 /** Clicks on the 베스트 VII band shared by 기록실 and the 베스트 VII screen; true when handled. */
-function bxBandClick(app, e, redraw) {
+export function bxBandClick(app, e, redraw) {
   const act = e.target.closest('[data-act]');
   if (!act) return false;
   if (act.dataset.act === 'bx-save') {
@@ -780,7 +779,7 @@ async function bxFormationDialog(app, redraw) {
  * there (logic.bestXISwapList: a card stands as often as the 도감 has copies), best team rating first. A pick
  * makes the lineup the player's own (logic.swapBestXI); 자동 편성 on the band puts the automatic one back.
  */
-async function bestXISwap(app, slotIdx, redraw) {
+export async function bestXISwap(app, slotIdx, redraw) {
   const view = logic.bestXIView(app.save);
   if (!view) return;
   const f = FORMATIONS[view.formation];
@@ -860,7 +859,7 @@ async function bestXISwap(app, slotIdx, redraw) {
   app.toast(`베스트 VII 팀 평점 ${res.before} → ${res.after}`, { kind: res.after >= res.before ? 'good' : 'info' });
 }
 
-function emptyRecordsHTML(app) {
+export function emptyRecordsHTML(app) {
   const db = app.db;
   const cur = app.save.current;
   const picked = cur && Array.isArray(cur.slots) ? cur.slots.filter(Boolean).length : 0;
@@ -875,332 +874,6 @@ function emptyRecordsHTML(app) {
     </div>
     <div class="mt-best-pitch is-ghost">${ui.pitchHTML('321', Array(7).fill(null), { db, compact: true })}</div>
   </section>`;
-}
-
-/** The 레전드 시즌 that are over (league.seasonLog), newest first: "2027년 1월 골드 1억 8,000만"; '' before the first one. */
-function seasonRecHTML(app) {
-  let log = [];
-  try { log = league.seasonLog(app.save); } catch (err) { console.error(err); }
-  if (!log.length) return '';
-  return `<p class="mt-slant mt-lg-ssn" id="mt-lg-ssn"><span>레전드 시즌</span>${log.slice(0, 12).map((e) => `<i>/</i><span>${esc(e.name)} ${esc(e.rank)} ${esc(trophyText(e.top))}</span>`).join('')}</p>`;
-}
-
-/**
- * 기록실 > 경기장 리그: the league and 트로피, matches won / drawn / lost, promotions, tournaments, coins,
- * and the last matches (league.leagueSummary).
- */
-function leagueRecHTML(app) {
-  let sum = null;
-  try { sum = league.leagueSummary(app.save); } catch (err) { console.error(err); }
-  if (!sum) return '';
-  const { info, stat, winRate, log } = sum;
-  const tiles = [
-    { k: '리그', v: esc(info.name) },
-    { k: '트로피', v: trophyText(info.trophies), long: true },
-    { k: '경기', v: fmt(num(stat.p)), u: '회' },
-    { k: '승 · 무 · 패', v: `${fmt(num(stat.w))} · ${fmt(num(stat.d))} · ${fmt(num(stat.l))}` },
-    { k: '승률', v: winRate === null ? '–' : `${winRate}`, u: winRate === null ? '' : '%' },
-    { k: '승격 · 강등', v: `${fmt(num(stat.up))} · ${fmt(num(stat.down))}` },
-    { k: '토너먼트 우승', v: `${fmt(num(stat.cw))}`, u: ` / ${fmt(num(stat.cp))}회` },
-    { k: '받은 상금', v: trophyText(num(stat.won)), long: true }, // coins, nine digits too
-  ];
-  const rows = log.length
-    ? `<ol class="mt-lg-log">${log.slice(0, 10).map((e) => `<li class="is-${esc(String(e.result).toLowerCase())}">
-        <span class="mt-lg-r">${esc(e.word)}</span>
-        <span class="mt-lg-n"><b>${esc(e.name)}${e.round ? ` ${esc(e.round)}` : ''}</b><small>${esc(e.opp)} · ${esc(e.when)}</small></span>
-        <b class="mt-lg-sc">${esc(e.score)}</b>
-        <span class="mt-lg-d">${e.kind === 'c' ? '' : `코인 ${e.coins > 0 ? '+' : e.coins < 0 ? '−' : ''}${fmt(Math.abs(e.coins))} · `}트로피 ${trophyChange(e.trophies)}</span>
-      </li>`).join('')}</ol>`
-    : `<div class="mt-empty mt-empty-sm"><p class="mt-empty-t">아직 경기장 경기가 없어요</p>
-      <p class="mt-empty-d">드래프트 팀으로 경기장에 출전하면 여기에 기록</p></div>`;
-  return `<div class="mt-lg">
-    <div class="mt-lg-top"><span aria-hidden="true">${art.leagueBadgeSVG(info.lv, { size: 56 })}</span>
-      <ul class="mt-stats mt-lg-stats">${tiles.map((t) => `<li class="mt-stat${t.long ? ' is-long' : ''}"><span class="mt-stat-k">${esc(t.k)}</span><span class="mt-stat-v"><b>${t.v}</b>${t.u ? `<small>${esc(t.u)}</small>` : ''}</span></li>`).join('')}</ul>
-    </div>
-    ${seasonRecHTML(app)}
-    ${rows}
-    <button type="button" class="btn btn-ghost" data-act="stadium">${ico('stadium', 20)}<span>경기장 리그로</span></button>
-  </div>`;
-}
-
-function histHTML(app, hist, best) {
-  if (!hist.length) {
-    return `<div class="mt-empty mt-empty-sm"><p class="mt-empty-t">최근 드래프트가 없어요</p>
-      <p class="mt-empty-d">최근 드래프트 12개까지 기록</p></div>`;
-  }
-  return `<ol class="mt-hist">${hist.map((h, i) => {
-    const isBest = !!best && h.at === best.at && h.rating === best.rating;
-    const f = FORMATIONS[h.formation];
-    const r = num(h.rating);
-    const entry = entryState(app, h);
-    // the row opens the team; the button next to it takes it to the 경기장 리그 (one 출전 per draft)
-    const entryBtn = entry === 'open'
-      ? `<button type="button" class="mt-hist-cup is-p1" data-stadium="${esc(num(h.at))}" aria-label="경기장 출전: ${i + 1}번째 최근 드래프트 팀">${ico('stadium', 20)}<span>출전</span></button>`
-      : `<span class="mt-hist-cup is-done" aria-label="${i + 1}번째 최근 드래프트 팀은 출전을 마쳤어요">${ico('check', 20)}<span>출전 완료</span></span>`;
-    return `<li class="mt-hist-item"><button type="button" class="mt-hist-row${isBest ? ' is-best' : ''}" data-hist="${i}" aria-label="${i + 1}번째 최근 드래프트, 팀 평점 ${r}${isBest ? ', 최고 기록' : ''}${entry === 'open' ? ', 출전 대기' : ''}">
-      <span class="mt-hist-no">${two(i + 1)}</span>
-      <b class="mt-hist-r">${r}</b>
-      <span class="mt-hist-bar" aria-hidden="true"><i style="width:${clamp(r, 0, 100)}%"></i></span>
-      <span class="mt-hist-meta">평균 ${Math.round(num(h.avg))} · 케미 ${num(h.chem)} · ${esc(f ? f.name : '')}${isBest ? ' <b class="mt-best-tag">BEST</b>' : ''}</span>
-      <span class="mt-hist-at">${esc(fmtAt(h.at))}</span>
-    </button>${entryBtn}</li>`;
-  }).join('')}</ol>`;
-}
-
-function statsHTML(app) {
-  const save = app.save;
-  const st = save.stats || {};
-  const drafts = num(st.drafts);
-  const owned = num(logic.ownedCount(save));
-  const total = app.db.total;
-  const penT = num(st.penTaken);
-  const penG = num(st.penGoals);
-  const tiles = [
-    { k: '드래프트', v: fmt(drafts), u: '회' },
-    { k: '평균 평점', v: drafts ? (num(st.ratingSum) / drafts).toFixed(1) : '–' },
-    { k: 'MOM 카드 영입', v: fmt(num(st.moms)), u: '장' },
-    { k: '도감 수집률', v: String(pct(owned, total)), u: '%', bar: pct(owned, total), sub: `${owned}/${total}` },
-    { k: '누적 코인', v: fmt(num(st.coinsEarned)), ic: 'coin' },
-    { k: '페널티 성공률', v: penT ? String(pct(penG, penT)) : '–', u: penT ? '%' : '', bar: penT ? pct(penG, penT) : null, sub: penT ? `${penG}/${penT}` : '아직 없음' },
-  ];
-  return `<ul class="mt-stats">${tiles.map((t) => `<li class="mt-stat">
-      <span class="mt-stat-k">${esc(t.k)}</span>
-      <span class="mt-stat-v">${t.ic ? ico(t.ic, 22) : ''}<b>${esc(t.v)}</b>${t.u ? `<small>${esc(t.u)}</small>` : ''}</span>
-      ${t.bar != null ? `<span class="mt-meter" aria-hidden="true"><i style="width:${t.bar}%"></i></span>` : ''}
-      ${t.sub ? `<span class="mt-stat-sub">${esc(t.sub)}</span>` : ''}
-    </li>`).join('')}</ul>`;
-}
-
-function albumBestHTML(app) {
-  let abt = null;
-  try {
-    abt = logic.albumBestTeam(app.save, '321');
-  } catch (err) {
-    console.error(err);
-  }
-  const slots = abt && Array.isArray(abt.slots) ? abt.slots.slice(0, 7) : Array(7).fill(null);
-  while (slots.length < 7) slots.push(null);
-  const filled = slots.filter(Boolean).length;
-  if (!filled) {
-    return `<div class="mt-empty mt-empty-sm"><p class="mt-empty-t">도감이 비어 있어요</p>
-      <p class="mt-empty-d">카드를 모으면 가장 강한 3-2-1 팀 자동 편성</p>
-      <button type="button" class="btn btn-primary" data-act="shop">${ico('shop', 18)}<span>상점 가기</span></button></div>`;
-  }
-  const ts = safeStats('321', slots);
-  if (abt && Array.isArray(abt.links)) ts.links = abt.links;
-  const full = filled === 7;
-  const rating = full ? num(abt.rating, ts.rating) : null;
-  return `<div class="mt-ab">
-    <div class="mt-ab-pitch">${ui.pitchHTML('321', slots, { db: app.db, links: ts.links })}</div>
-    <div class="mt-ab-txt">
-      <p class="mt-kicker mt-green">/// FORMATION 3-2-1</p>
-      <p class="mt-fig"><b class="mt-big mt-green">${full ? rating : `${filled}<small>/7</small>`}</b><span class="mt-fig-l">${full ? '팀 평점' : '명 채움'}</span></p>
-      <p class="mt-ab-meta">평균 <b>${Math.round(num(abt?.avg, ts.avg))}</b> · 케미 <b>${num(abt?.chem, ts.chem)}</b></p>
-      <p class="mt-dim mt-ab-note">${full ? '포지션별 최고 OVR 카드 · 같은 선수는 한 번만' : '빈 자리는 그 포지션 카드를 모으면 채움'}</p>
-    </div>
-  </div>`;
-}
-
-/** "3분 12초" (or "45초") from milliseconds. */
-function minSec(ms) {
-  const s = Math.max(0, Math.round(num(ms) / 1000));
-  const m = Math.floor(s / 60);
-  return m ? `${m}분 ${s % 60}초` : `${s}초`;
-}
-
-/**
- * 플레이 데이터 PLAYTEST (SPEC 3.13b): one row per hypothesis of the design docs that the game can
- * measure (H1, H3-H7; H2 and H8 need other sources), from save.metrics plus stats.rerolls /
- * stats.cups, each with a short note on what it tells the designer.
- */
-function playtestHTML(app) {
-  const save = app.save;
-  const m = save.metrics && typeof save.metrics === 'object' ? save.metrics : {};
-  const st = save.stats || {};
-  const n = (k) => Math.max(0, Math.floor(num(m[k])));
-  const picks = n('picks');
-  const nonTop = Math.min(n('nonTopPicks'), picks);
-  const drafts = n('drafts');
-  const timed = n('timedDrafts');
-  const sawLeg = Math.min(n('draftsSawLegend'), drafts);
-  const allDrafts = Math.max(0, num(st.drafts));
-  const rerolls = Math.max(0, num(st.rerolls));
-  const packs = TIERS.map((t, i) => ({ name: t.name, id: t.id, n: Math.max(0, Math.floor(num(Array.isArray(m.packsByGrade) ? m.packsByGrade[i] : 0))) }));
-  const packTotal = packs.reduce((s, p) => s + p.n, 0);
-  const packMax = Math.max(1, ...packs.map((p) => p.n));
-  // H7 (2026-12-19): the 경기장 리그's matches took the 9경기's place
-  const lgSt = league.leagueSummary(save).stat;
-  const lgP = Math.max(0, num(lgSt.p));
-  const lgW = Math.max(0, num(lgSt.w));
-  const fig = (v, u = '') => `<b>${esc(v)}</b>${u ? `<small>${esc(u)}</small>` : ''}`;
-  const rows = [
-    {
-      h: 'H1', k: '고민한 픽 비율',
-      v: picks ? fig(pct(nonTop, picks), '%') : fig('–'),
-      bar: picks ? pct(nonTop, picks) : null,
-      sub: picks ? `픽 ${fmt(picks)}번 중 ${fmt(nonTop)}번${allDrafts ? ` · 리롤 판당 ${(rerolls / allDrafts).toFixed(1)}회` : ''}` : '아직 고른 카드가 없어요',
-      note: '놓을 수 있는 카드 중 OVR이 가장 높은 카드를 두고 다른 카드를 고른 비율이에요. 높을수록 매 픽이 고민거리라는 뜻이에요.',
-    },
-    {
-      h: 'H3', k: '평균 한 판 시간',
-      v: timed ? fig(minSec(n('draftMs') / timed)) : fig('–'),
-      sub: timed ? `시간을 잰 판 ${fmt(timed)}번` : '아직 시간을 잰 판이 없어요',
-      note: '목표는 2~4분이에요. 길면 한 판이 무겁고, 너무 짧으면 고민할 거리가 적다는 신호예요.',
-    },
-    {
-      h: 'H4', k: '레전드를 본 판 비율',
-      v: drafts ? fig(pct(sawLeg, drafts), '%') : fig('–'),
-      bar: drafts ? pct(sawLeg, drafts) : null,
-      sub: drafts ? `${fmt(drafts)}판 중 ${fmt(sawLeg)}판` : '아직 마친 판이 없어요',
-      note: '한 판 동안 레전드 카드를 한 번이라도 본 비율이에요. 루키가 흔한 확률에서도 설레는 순간이 있는지 봐요.',
-    },
-    {
-      h: 'H5', k: '베스트 VII 교체 횟수 · 플레이한 날',
-      v: `${fig(fmt(n('bestXISwaps')), '번')}<i>·</i>${fig(fmt(n('activeDays')), '일')}`,
-      sub: '플레이한 날은 드래프트나 팩을 연 날이에요',
-      note: '베스트 VII를 키우는 재미가 다시 들어올 이유가 되는지 봐요.',
-    },
-    {
-      h: 'H6', k: '팩 구매 (등급별)',
-      v: fig(fmt(packTotal), '팩'),
-      packs: `<ul class="mt-play-packs" aria-label="등급별 팩 구매">${packs.map((p) => `<li class="pk--${esc(p.id)}"><span class="mt-play-pk-bar" aria-hidden="true"><i style="height:${pct(p.n, packMax)}%"></i></span><b>${fmt(p.n)}</b><small>${esc(p.name)}</small></li>`).join('')}</ul>`,
-      note: '어느 등급의 팩이 모을 만하다고 느껴지는지, 코인이 어디로 가는지 봐요.',
-    },
-    {
-      h: 'H7', k: '경기장 경기 (출전/승리)',
-      v: `${fig(fmt(lgP), '출전')}<i>/</i>${fig(fmt(lgW), '승')}`,
-      sub: `출전 ${fmt(lgP)}번 · 승리 ${fmt(lgW)}번`,
-      note: '드래프트한 팀을 경기장에 내보내는지, 드래프트에서 끝나는지 봐요.',
-    },
-  ];
-  return `<ol class="mt-play">${rows.map((r) => `<li class="mt-play-row">
-      <span class="mt-play-h">${esc(r.h)}</span>
-      <h3 class="mt-play-k">${esc(r.k)}</h3>
-      <p class="mt-play-v">${r.v}</p>
-      ${r.bar != null ? `<span class="mt-meter mt-play-bar" aria-hidden="true"><i style="width:${clamp(r.bar, 0, 100)}%"></i></span>` : ''}
-      ${r.packs || ''}
-      ${r.sub ? `<p class="mt-play-sub">${esc(r.sub)}</p>` : ''}
-      <p class="mt-play-note">${esc(r.note)}</p>
-    </li>`).join('')}</ol>`;   // the 플레이 데이터 복사 button and its line left on 2026-12-20 (the user's "이거 제거")
-}
-
-/** 플레이 데이터 복사 (inside the click handler: clipboard rule, SPEC 2). */
-function copyPlaytest(app) {
-  sfx(app, 'click');
-  let text = '';
-  try {
-    text = typeof logic.metricsText === 'function' ? logic.metricsText(app.save, app.now()) : '';
-  } catch (err) {
-    console.error(err);
-  }
-  if (text) app.copy(text);
-  else app.toast('플레이 데이터를 만들지 못했어요', { kind: 'bad' });
-}
-
-function teamDialog(app, h, i) {
-  const f = FORMATIONS[h.formation] || FORMATIONS['321'];
-  const ids = Array.isArray(h.ids) ? h.ids.slice(0, 7) : [];
-  const ts = safeStats(f.id, ids);
-  const node = document.createElement('div');
-  node.className = 'mt-dlg mt-team';
-  node.innerHTML = `<div class="mt-team-pitch">${ui.pitchHTML(f.id, ids, { db: app.db, links: ts.links, compact: true })}</div>
-    <div class="mt-team-txt">
-      <p class="mt-fig"><b class="mt-big mt-green">${num(h.rating)}</b><span class="mt-fig-l">팀 평점</span></p>
-      <p class="mt-ab-meta">평균 <b>${Math.round(num(h.avg))}</b> · 케미 <b>${num(h.chem)}</b> (+${num(ts.chemBonus)}) · ${esc(f.name)}</p>
-      ${lineupHTML(app, f.id, ids)}
-      ${h.at ? `<p class="mt-dim">${esc(fmtAt(h.at))}</p>` : ''}
-    </div>`;
-  return app.dialog({ title: `최근 드래프트 ${two(i + 1)}`, en: 'RECENT', body: node, actions: [{ label: '닫기', kind: 'primary', value: 'ok' }] });
-}
-
-function recordsRender(root, params, app) {
-  const save = app.save;
-  const hist = Array.isArray(save.history) ? save.history.filter((h) => h && Array.isArray(h.ids)) : [];
-  const best = save.best && Array.isArray(save.best.ids)
-    ? save.best
-    : hist.reduce((b, h) => (!b || num(h.rating) > num(b.rating) ? h : b), null);
-  let bx = null;
-  try { bx = logic.bestXIView(save); } catch (err) { console.error(err); }
-  const el = mount(root, 'mt-records', `
-    ${headHTML('기록실', 'RECORDS')}
-    ${bx ? bestXIHTML(app, bx, best) : best ? bestHTML(app, best) : emptyRecordsHTML(app)}
-    <section class="mt-sec mt-lg-sec" aria-labelledby="mt-lg-h">
-      ${secHead('경기장 리그', 'STADIUM LEAGUE', 'mt-lg-h')}
-      ${leagueRecHTML(app)}
-    </section>
-    <div class="mt-rec-cols">
-      <section class="mt-sec" aria-labelledby="mt-hist-h">
-        ${secHead('최근 드래프트', 'RECENT', 'mt-hist-h')}
-        ${histHTML(app, hist, best)}
-      </section>
-      <div class="mt-rec-side">
-        <section class="mt-sec" aria-labelledby="mt-stats-h">
-          ${secHead('통계', 'STATS', 'mt-stats-h')}
-          ${statsHTML(app)}
-        </section>
-        <section class="mt-sec" aria-labelledby="mt-ab-h">
-          ${secHead('도감 베스트 7', 'ALBUM BEST 7', 'mt-ab-h')}
-          ${albumBestHTML(app)}
-        </section>
-      </div>
-    </div>
-    <section class="mt-sec mt-play-sec" aria-labelledby="mt-playtest-h">
-      ${secHead('플레이 데이터', 'PLAYTEST', 'mt-playtest-h')}
-      ${playtestHTML(app)}
-    </section>`);
-
-  const redraw = () => rerender(root, el, () => recordsRender(root, params, app));
-  bind(root, el, {
-    app,
-    click(e) {
-      // 베스트 VII: a player on its pitch opens the swap dialog
-      const bxSlot = e.target.closest('.mt-bx [data-slot]');
-      if (bxSlot) {
-        sfx(app, 'click');
-        bestXISwap(app, Number(bxSlot.dataset.slot), redraw);
-        return;
-      }
-      if (bxBandClick(app, e, redraw)) return;
-      const act = e.target.closest('[data-act]');
-      if (act && act.dataset.act === 'play-copy') {
-        copyPlaytest(app);
-        return;
-      }
-      if (act && act.dataset.act === 'draft') {
-        sfx(app, 'click');
-        // like the lobby CTA: continue a draft in progress (or its result) instead of starting over
-        if (app.save.current || app.save.lastResult) app.go('draft');
-        else app.openModal('formation');
-        return;
-      }
-      if (act && act.dataset.act === 'shop') {
-        sfx(app, 'click');
-        app.go('shop');
-        return;
-      }
-      // 경기장 출전 with the best team or a recent draft (SPEC 4.8), or just the league screen
-      const stBtn = e.target.closest('[data-stadium]');
-      if (stBtn) {
-        sfx(app, 'click');
-        app.go('stadium', { at: Number(stBtn.dataset.stadium) });
-        return;
-      }
-      if (act && act.dataset.act === 'stadium') {
-        sfx(app, 'click');
-        app.go('stadium');
-        return;
-      }
-      const row = e.target.closest('[data-hist]');
-      if (row) {
-        const i = Number(row.dataset.hist);
-        const h = hist[i];
-        if (h) {
-          sfx(app, 'click');
-          teamDialog(app, h, i);
-        }
-      }
-    },
-  });
 }
 
 function bxCollectionHTML(app, view) {
@@ -1280,8 +953,6 @@ function bestxiRender(root, params, app) {
     },
   });
 }
-
-export const recordsView = { id: 'records', render: recordsRender };
 
 export const bestxiView = { id: 'bestxi', render: bestxiRender };
 
