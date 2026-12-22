@@ -52,6 +52,8 @@ function sparks(ctx, p, out, h, k) {
 export function drawGoal(ctx, side, part, { k, net = null, frame = null, ball = null }) {
   const x0 = side ? FIELD.w : 0, out = side ? 1 : -1, tr = frame && frame.calm ? 0 : ring(frame), which = frame ? frame.which : -1;
   const inside = ball && (ball.x - x0) * out > 0.2 && ball.y > Y0 - 0.5 && ball.y < Y1 + 0.5 && ball.z < BAR + 0.4;
+  // a ball that has just gone in and leans on a side of the net (one that rolls past the post is not in it)
+  const lean = !ball || !net || !(net.t < 4) || (ball.x - x0) * out < 0.2 || (ball.x - x0) * out > DEEP + 1 ? 0 : ball.y < Y0 + 0.8 && ball.y > Y0 - 1.6 ? ball.y - 0.8 - Y0 : ball.y > Y1 - 0.8 && ball.y < Y1 + 1.6 ? ball.y + 0.8 - Y1 : 0;
   // a point of the net: how deep it is, along the mouth, how high; and where the ball pushes it to
   const at = (deep, y, z) => {
     let dx = 0, dy = 0, dz = 0;
@@ -62,6 +64,10 @@ export function drawGoal(ctx, side, part, { k, net = null, frame = null, ball = 
     if (inside) {
       const rest = z > BACK ? ROOF : DEEP + (ROOF - DEEP) * (z / BACK), over = (ball.x - x0) * out + 0.95 - rest;
       if (over > 0) dx = Math.max(dx, over * Math.exp(-(((y - ball.y) / 1.5) ** 2) - ((z - ball.z) / 1.6) ** 2) * Math.min(1, deep / ROOF));
+    }
+    if (lean) {
+      const q = lean * Math.exp(-(((deep - (ball.x - x0) * out) / 1.3) ** 2) - ((z - ball.z) / 1.7) ** 2 - Math.abs(y - (lean < 0 ? Y0 : Y1)) * 1.3);
+      if (Math.abs(q) > Math.abs(dy)) dy = q;
     }
     if (tr) dx += tr * 0.5 * Math.sin(y * 1.7 + deep * 2);
     return raised(x0 + out * Math.max(0, deep + dx), y + dy, Math.max(0, z + dz));
