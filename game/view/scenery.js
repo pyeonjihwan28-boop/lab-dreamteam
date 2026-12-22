@@ -4,7 +4,7 @@
 
 import { LAB } from '../data.js';
 import { FIELD } from '../live-sim.js';
-import { WORLD, groundJobs } from './ground.js';
+import { WORLD, groundJobs, plainGround } from './ground.js';
 import { Fx } from './fx.js';
 import { drawFlag, drawGoal, goalShade, netHit } from './goal.js';
 import { FIELD as GREEN } from '../palette.js';
@@ -13,7 +13,7 @@ import { Crowd } from './stands.js';
 import { venueOf } from './venues.js';
 
 const K_MAX = 16, K_LOW = 9;   // the still picture has at most so many pixels a metre: 25 MB; on a weak machine 8 MB
-const SLICE = 4;              // ms of painting a frame, until the place is finished
+const SLICE = 4, FIRST = 14;  // ms of painting in a picture: while an older one still stands there, and when there is none yet
 
 /**
  * The letters of the boards and signs are fonts of the page. If they have not arrived yet: a promise of them, else null. (The
@@ -25,7 +25,7 @@ function lettersToCome() {
   const miss = ['900 20px "Barlow Condensed"', '900 20px "Gothic A1"'].filter((face) => !f.check(face, all));
   return miss.length ? Promise.all(miss.map((face) => f.load(face, all))) : null;
 }
-/** What an event is for the people round the pitch: [mood, whose people are glad (0, 1, -1 all), its length and reach], or null. */
+/** What an event is for the people round the pitch: [mood, whose people feel it (0, 1, -1 all), its length and reach], or null. */
 function moodOf(ev, f) {
   const by = ev.actor >= 0 && ev.actor < 7 ? 0 : 1, right = ev.x > FIELD.w / 2 ? 1 : 0;
   switch (ev.name) {
@@ -72,19 +72,20 @@ export function createScenery({ venue = 'night', inks = ['#fbf8ee', '#ff7a3d'], 
     }
   };
   const work = (ms) => { const t0 = performance.now(); while (jobs.length && performance.now() - t0 < ms) jobs.shift()(); };
-  const paint = () => {
+  /** Begins to paint the place anew. anew = the people too (else only what stands still: the letters have come). */
+  const paint = (anew) => {
     const pic = make(WORLD.w * k, WORLD.h * k), g = pic && pic.getContext('2d');
     if (!g) { still = null; jobs = []; return; }
     g.setTransform(k, 0, 0, k, -WORLD.x * k, -WORLD.y * k);
-    const o = { venue, k, dpr: dots, make, line: Math.max(0.3, (2 * dots) / k) }, place = placeOf(g, o), people = new Crowd({ v, inks, k, make, sets: place.sets });
-    jobs = [...groundJobs(g, o), () => { goalShade(g, v.shade); for (const x of [0, FIELD.w]) for (const y of [0, FIELD.h]) drawFlag(g, x, y, 'shade', { ink: v.shade }); }, ...place.jobs, () => { still = pic; size = k; fx.fit(g); }, ...people.jobs(), () => { crowd = people; life = place.life; }];
+    const o = { venue, k, dpr: dots, make, line: Math.max(0.3, (2 * dots) / k) }, place = placeOf(g, o), people = anew || !crowd ? new Crowd({ v, inks, k, make, sets: place.sets }) : null;
+    jobs = [...groundJobs(g, o), () => { goalShade(g, v.shade); for (const x of [0, FIELD.w]) for (const y of [0, FIELD.h]) drawFlag(g, x, y, 'shade', { ink: v.shade }); }, ...place.jobs, () => { still = pic; size = k; fx.fit(g); life = place.life; }, ...(people ? [...people.jobs(), () => { crowd = people; }] : [])];
   };
   return {
     fit(pxPerMetre, dpr = globalThis.devicePixelRatio || 1) {
       const n = (fits += 1), late = lettersToCome();
       k = Math.min(low ? K_LOW : K_MAX, pxPerMetre); dots = dpr * (k / pxPerMetre);
-      paint();
-      if (late) late.then(() => { if (n === fits) paint(); }, () => {});
+      paint(true);
+      if (late) late.then(() => { if (n === fits) paint(!!jobs.length); }, () => {});
     },
     get busy() { return jobs.length > 0; },
     cue(ev, frame, now) {
@@ -99,14 +100,17 @@ export function createScenery({ venue = 'night', inks = ['#fbf8ee', '#ff7a3d'], 
       if (ev.name === 'end' || (ev.name === 'whistle' && ev.extra)) crowd.late = false;
     },
     under(ctx, cam, frame, t) {
-      work(SLICE);
+      work(still ? SLICE : FIRST);
       const calm = reduced(), now = clock(frame, t), b = frame && frame.ball;
       if (b && b.vx * b.vx + b.vy * b.vy > 36) fly = { vx: b.vx, vy: b.vy, vz: b.vz || 0 };        // how it came, for the net it goes into
-      if (still) ctx.drawImage(still, WORLD.x, WORLD.y, still.width / size, still.height / size);
+      if (still) ctx.drawImage(still, WORLD.x, WORLD.y, still.width / size, still.height / size); else plainGround(ctx, { venue, line: Math.max(0.3, (2 * dots) / k) });
       fx.ground(ctx, cam, frame, now, calm, still, WORLD, size);
       if (crowd) crowd.draw(ctx, cam, frame ? frame.danger : 0, now, calm);
       // what moves by itself stands along the edges only
-      if (life && (cam.y < 0 || cam.x < 0 || cam.x + cam.w > FIELD.w)) life(ctx, cam, { t: now / 1000, still: calm, joy: joy && { side: joy.side, t: (now - joy.t0) / 1000 }, score: frame ? frame.score : [0, 0], inks, k: ctx.getTransform ? ctx.getTransform().a || k : k, dpr: dots });
+      if (life && (cam.y < 0 || cam.x < 0 || cam.x + cam.w > FIELD.w)) {
+        const m = ctx.getTransform && ctx.getTransform();
+        life(ctx, cam, { t: now / 1000, still: calm, joy: joy && { side: joy.side, t: (now - joy.t0) / 1000 }, score: frame ? frame.score : [0, 0], inks, k: (m && m.a) || k, dpr: dots });
+      }
       fx.air(ctx, cam, frame, now, calm);
       goal(ctx, 'back', cam, frame, now);
     },

@@ -1,6 +1,6 @@
 // view/ground.js - the ground of a match from above: the grass, the markings, the boards and the two goals with their nets,
-// all in metres. It never changes during a match except for a net that bulges (netPath). pitchSVG is what the match shows today;
-// drawGround is the same ground for a canvas, plain so far (scenery.js).
+// all in metres. It never changes during a match except for a net that bulges (netPath). pitchSVG is the old drawing; groundJobs
+// paints the ground of each venue (venues.js) for a canvas, once, for scenery.js.
 
 import { FIELD } from '../live-sim.js';
 import { INK, PAPER, SLASH } from '../palette.js';
@@ -61,7 +61,7 @@ export function pitchSVG() {
       ${box(0, 1)}${box(W, -1)}
       <path d="M${FIELD.boxX} ${(MY - 7.31 * LINE_K).toFixed(2)}A${(9.15 * LINE_K).toFixed(2)} ${(9.15 * LINE_K).toFixed(2)} 0 0 1 ${FIELD.boxX} ${(MY + 7.31 * LINE_K).toFixed(2)}"/>
       <path d="M${W - FIELD.boxX} ${(MY - 7.31 * LINE_K).toFixed(2)}A${(9.15 * LINE_K).toFixed(2)} ${(9.15 * LINE_K).toFixed(2)} 0 0 0 ${W - FIELD.boxX} ${(MY + 7.31 * LINE_K).toFixed(2)}"/>
-      <path d="M0 1.6A1.6 1.6 0 0 0 1.6 0M${W - 1.6} 0A1.6 1.6 0 0 0 ${W} 1.6M${W} ${H - 1.6}A1.6 1.6 0 0 0 ${W - 1.6} ${H}M1.6 ${H}A1.6 1.6 0 0 0 0 ${H - 1.6}"/>
+      <path d="M0 1.5A1.5 1.5 0 0 0 1.5 0M${W - 1.5} 0A1.5 1.5 0 0 0 ${W} 1.5M${W} ${H - 1.5}A1.5 1.5 0 0 0 ${W - 1.5} ${H}M1.5 ${H}A1.5 1.5 0 0 0 0 ${H - 1.5}"/>
     </g>
     <circle cx="${W / 2}" cy="${MY}" r=".7" fill="#f4fff6"/><circle cx="${11 * LINE_K}" cy="${MY}" r=".6" fill="#f4fff6"/><circle cx="${W - 11 * LINE_K}" cy="${MY}" r=".6" fill="#f4fff6"/>
     ${goal(0, -1, 0)}${goal(W, 1, 1)}
@@ -85,7 +85,7 @@ export function pitchLines() {
     centre_circle: [arc(W / 2, MY, r, 0, 4 * Q)], centre_mark: [[[W / 2, MY, 0.7]]],
     penalty_areas: box(FIELD.boxX, MY - FIELD.boxY0), goal_areas: box(5.5 * LINE_K, 9.16 * LINE_K), penalty_marks: both((x, dir) => [[x + dir * spot, MY, 0.6]]),
     penalty_arcs: [arc(spot, MY, r, -open, open), arc(W - spot, MY, r, 2 * Q - open, 2 * Q + open)],
-    corner_arcs: [arc(0, 0, 1.6, 0, Q), arc(W, 0, 1.6, Q, 2 * Q), arc(W, H, 1.6, 2 * Q, 3 * Q), arc(0, H, 1.6, 3 * Q, 4 * Q)],
+    corner_arcs: [arc(0, 0, LINE_K, 0, Q), arc(W, 0, LINE_K, Q, 2 * Q), arc(W, H, LINE_K, 2 * Q, 3 * Q), arc(0, H, LINE_K, 3 * Q, 4 * Q)],
     goals: both((x) => line([x, FIELD.gy0], [x, FIELD.gy1])), nets: both((x, dir) => line([x, FIELD.gy0], [x - dir * NET_D, FIELD.gy0], [x - dir * NET_D, FIELD.gy1], [x, FIELD.gy1])),
   };
 }
@@ -102,21 +102,25 @@ function tile(make, w, h) { const c = make(w, h), g = c && c.getContext('2d'), i
 
 /**
  * A tile of nap: every pixel belongs to a blade that lies the way it was mown, most of them nearly the ground's own ink, some
- * lighter or darker, in tufts. It repeats without a seam. o = { len, wide (m), a (strength), rare (share of strong blades), rareA
- * (their strength), tuft (m), clump (how much whole tufts differ) }.
+ * lighter or darker, in tufts. It repeats without a seam. Four small jobs, the last puts the tile into t[name]. o = { len, wide
+ * (m), a (strength), rare (share of strong blades), rareA (their strength), tuft (m), clump (how much whole tufts differ) }.
  */
-function nap(make, w, h, k, seed, { len = 0.5, wide = 0.1, a = 0.06, rare = 0.02, rareA = 0.12, tuft = 1.1, clump = 1.2 }) {
-  const t = tile(make, w, h);
-  if (!t) return null;
-  const { px } = t, r = seeded(seed), bw = Math.max(1, Math.round(wide * k)), long = Math.max(2, len * k);
+function napJobs(t, name, make, w, h, k, seed, { len = 0.5, wide = 0.1, a = 0.06, rare = 0.02, rareA = 0.12, tuft = 1.1, clump = 1.2 }) {
+  const r = seeded(seed), bw = Math.max(1, Math.round(wide * k)), long = Math.max(2, len * k);
   const nx = Math.max(2, Math.round(w / (tuft * k))), ny = Math.max(2, Math.round(h / (tuft * k * 1.5))), hill = hills(seed + 1, nx, ny);
-  for (let x = 0; x < w; x += bw) for (let y = -r() * long; y < h;) {
-    const n = Math.max(2, Math.round(long * (0.45 + r() * 1.1))), lift = hill((x * nx) / w, ((y + h) * ny) / h) - 0.5, q = r();
-    const ink = tint((r() + r() - 1) * a + lift * a * clump + (q < rare * 0.4 ? rareA * 0.75 : q < rare ? -rareA : 0));
-    for (let i = 0; i < n; i++) { const o = ((((Math.floor(y) + i) % h) + h) % h) * w; for (let b = 0; b < bw && x + b < w; b++) px[o + x + b] = ink; }
-    y += n;
-  }
-  return t.done();
+  let pic = null, x = 0;
+  return [1, 2, 3, 4].map((part) => () => {
+    if (part === 1) pic = tile(make, w, h);
+    if (!pic) return;
+    const { px } = pic;
+    for (; x < (w * part) / 4; x += bw) for (let y = -r() * long; y < h;) {
+      const n = Math.max(2, Math.round(long * (0.45 + r() * 1.1))), lift = hill((x * nx) / w, ((y + h) * ny) / h) - 0.5, q = r();
+      const ink = tint((r() + r() - 1) * a + lift * a * clump + (q < rare * 0.4 ? rareA * 0.75 : q < rare ? -rareA : 0));
+      for (let i = 0; i < n; i++) { const o = ((((Math.floor(y) + i) % h) + h) % h) * w; for (let b = 0; b < bw && x + b < w; b++) px[o + x + b] = ink; }
+      y += n;
+    }
+    if (part === 4) t[name] = pic.done();
+  });
 }
 /** A tile of grains without a direction: sand, rubber crumbs, rough paint. rare = share of strong grains, size in pixels. */
 function grains(make, w, h, seed, { a = 0.05, rare = 0.01, rareA = 0.3, size = 1, dark = 0.7 }) {
@@ -222,9 +226,9 @@ const KINDS = {
       },
       () => { t.p = patches(make, v.seed + 5, v.mow === 'park' ? 0.2 : 0.12, 10); },
       () => { if (t.p) { g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; g.drawImage(t.p, LEFT, TOP, WORLD.w, WORLD.h); } },
-      () => { t.a = nap(make, 512, 512, k, 21, {}); },
+      ...napJobs(t, 'a', make, 512, 512, k, 21, {}),
       () => lay(g, t.a),
-      () => { t.b = nap(make, 389, 443, k, 22, { len: 0.75, a: 0.03, rare: 0.008, rareA: 0.16, tuft: 2.6, clump: 1.8 }); },
+      ...napJobs(t, 'b', make, 389, 443, k, 22, { len: 0.75, a: 0.03, rare: 0.008, rareA: 0.16, tuft: 2.6, clump: 1.8 }),
       () => lay(g, t.b, 31, 57),
       () => worn(g, r, spotsOf(v.wear), [[mix(v.b, CLAY, 0.6), 1.2, 0.17], [mix(v.a, EARTH, 0.7), 1.7, 0.14], [mix(v.a, STRAW, 0.6), 0.8, 0.1]], k),
       () => { scrapes(g, r, Math.round(90 * v.wear), mix(v.a, EARTH, 0.5), k, 0.55); scrapes(g, r, Math.round(60 * v.wear), v.shade, k, 0.5); },
@@ -237,7 +241,7 @@ const KINDS = {
     const { k, make, line } = o, r = seeded(v.seed), t = {};
     return [
       () => { g.fillStyle = v.a; g.fillRect(LEFT, TOP, WORLD.w, WORLD.h); },
-      () => { t.p = patches(make, v.seed, 0.34, 17, UMBER, SUNNY); t.q = patches(make, v.seed + 3, 0.2, 5, UMBER, SUNNY); },
+      () => { t.p = patches(make, v.seed, 0.28, 17, UMBER, SUNNY); t.q = patches(make, v.seed + 3, 0.2, 5, UMBER, SUNNY); },
       () => { g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; for (const p of [t.p, t.q]) if (p) g.drawImage(p, LEFT, TOP, WORLD.w, WORLD.h); },
       () => {                                                    // the drag mat went round and round
         for (const [ink, a] of [[v.shade, 0.26], ['#b08f5e', 0.12]]) {
@@ -265,7 +269,7 @@ const KINDS = {
       () => { for (let x = -5 * roll, i = 0; x < RIGHT; x += roll, i++) { g.fillStyle = mix(v.a, i % 2 ? v.b : v.a, 0.55 + r() * 0.45); g.fillRect(x, TOP, roll + 0.05, WORLD.h); } g.globalAlpha = 0.55; g.fillStyle = v.shade; for (let x = -5 * roll; x < RIGHT; x += roll) g.fillRect(x - 0.05, TOP, 0.1, WORLD.h); for (const y of [17, 34, 51, 68, 85]) g.fillRect(LEFT, y - 0.04, WORLD.w, 0.08); g.globalAlpha = 1; },
       () => { t.p = patches(make, v.seed + 2, 0.08, 22); },
       () => { if (t.p) { g.imageSmoothingEnabled = true; g.drawImage(t.p, LEFT, TOP, WORLD.w, WORLD.h); } },
-      () => { t.a = nap(make, 448, 448, k, 25, { len: 0.22, wide: 0.08, a: 0.075, rare: 0.02, rareA: 0.1, tuft: 0.7, clump: 0.4 }); },
+      ...napJobs(t, 'a', make, 448, 448, k, 25, { len: 0.22, wide: 0.08, a: 0.075, rare: 0.02, rareA: 0.1, tuft: 0.7, clump: 0.4 }),
       () => lay(g, t.a),
       () => { t.b = grains(make, 397, 353, 26, { a: 0, rare: 0.004, rareA: 0.4, size: Math.max(1, Math.round(k * 0.11)), dark: 0.86 }); },
       () => lay(g, t.b, 9, 71),
@@ -323,7 +327,7 @@ const KINDS = {
       () => { g.fillStyle = v.a; g.fillRect(LEFT, TOP, WORLD.w, WORLD.h); },
       () => { for (let j = Math.floor(TOP / b); j * b < LOW; j++) for (let x = LEFT - r() * 12; x < RIGHT;) { const w = 9 + r() * 9; g.fillStyle = mix(v.b, v.a, r() * 1.35 > 1 ? 1 : r()); g.fillRect(x, j * b, w, b); x += w; } },
       () => { g.fillStyle = v.shade; g.globalAlpha = 0.75; for (let j = Math.floor(TOP / b); j * b < LOW; j++) g.fillRect(LEFT, j * b - 0.04, WORLD.w, 0.08); const q = seeded(v.seed + 1); for (let i = 0; i < 1100; i++) g.fillRect(LEFT + q() * WORLD.w, Math.floor(q() * 99 - 12) * b, 0.08, b); g.globalAlpha = 1; },
-      () => { t.a = nap(make, 440, 380, k, 29, { len: 2.4, wide: 0.09, a: 0.05, rare: 0.02, rareA: 0.1, tuft: 2.2, clump: 0.7 }); },
+      ...napJobs(t, 'a', make, 440, 380, k, 29, { len: 2.4, wide: 0.09, a: 0.05, rare: 0.02, rareA: 0.1, tuft: 2.2, clump: 0.7 }),
       // the grain of the wood runs along the boards: the tile lies on its side
       () => { const p = t.a && g.createPattern(t.a, 'repeat'); if (p) { g.save(); g.setTransform(0, 1, 1, 0, 0, 0); g.fillStyle = p; g.fillRect(0, 0, g.canvas.height, g.canvas.width); g.restore(); } },
       () => { t.p = patches(make, v.seed, 0.1, 20); if (t.p) { g.imageSmoothingEnabled = true; g.drawImage(t.p, LEFT, TOP, WORLD.w, WORLD.h); } },
@@ -350,5 +354,10 @@ export function groundJobs(g, o) {
   const v = venueOf(o.venue);
   return [...KINDS[v.ground](g, v, o), ...lightJobs(g, v)];
 }
-/** The same, all at once. */
-export function drawGround(ctx, o) { for (const job of groundJobs(ctx, { line: Math.max(0.3, 2.4 / o.k), make: () => null, ...o })) job(); }
+/** The ground in its plainest dress, straight onto the picture: for the few pictures until the painted one is there. */
+export function plainGround(ctx, { venue, line }) {
+  const v = venueOf(venue);
+  ctx.fillStyle = v.a; ctx.fillRect(WORLD.x, WORLD.y, WORLD.w, WORLD.h); ctx.fillStyle = v.b;
+  for (let i = 0; i * STRIPE < FIELD.w; i += 2) ctx.fillRect(i * STRIPE, 0, STRIPE, FIELD.h);
+  drawLines(ctx, v.line, line);
+}

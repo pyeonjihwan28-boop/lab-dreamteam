@@ -92,11 +92,15 @@ export function drawGoal(ctx, side, part, { k, net = null, frame = null, ball = 
   const off = (p, dx, dy) => [p[0] + dx, p[1] + dy];
   pole([off(a, -0.24, 0), off(A, -0.24, 0.1)], 0.22, SHADE); pole([off(b, -0.24, 0), off(B, -0.24, 0.1)], 0.22, SHADE); pole(bar.map((p) => off(p, -0.24, 0)), 0.22, SHADE);
 }
-/** The shadows of the goals and flags, painted with the ground: all to the lower left. */
+/** The shadows of the goals, painted with the ground: the frame, and the net's roof as a faint mesh. All to the lower left. */
 export function goalShade(g, ink) {
   g.lineCap = 'butt'; g.lineJoin = 'miter'; g.strokeStyle = ink;
   for (const x of [0, FIELD.w]) {
-    const s = (y, z, deep = 0) => [x + deep + SUN.x * z, y + SUN.y * z];
+    const out = x ? 1 : -1, s = (y, z, deep = 0) => [x + out * deep + SUN.x * z, y + SUN.y * z];
+    g.globalAlpha = 0.5; g.lineWidth = 0.09; g.beginPath();
+    for (let j = 1; j < NU; j++) { const y = Y0 + ((Y1 - Y0) * j) / NU, a = s(y, BAR), b = s(y, BACK, ROOF), c = [x + out * DEEP, y]; g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.lineTo(c[0], c[1]); }
+    for (const v of [0.33, 0.66, 1]) { const a = s(Y0, BAR + (BACK - BAR) * v, ROOF * v), b = s(Y1, BAR + (BACK - BAR) * v, ROOF * v); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); }
+    g.stroke(); g.globalAlpha = 1;
     g.lineWidth = 0.62; trace(g, [[x, Y0], s(Y0, BAR), s(Y1, BAR), [x, Y1]]); g.stroke();
   }
 }

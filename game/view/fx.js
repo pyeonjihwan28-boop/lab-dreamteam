@@ -166,11 +166,19 @@ export class Fx {
     this.follow(f, now, calm);
     for (const m of this.on.values()) scar(ctx, m, this.out.scar);
     const j = this.jolt, t = j ? (now - j.t0) / 1000 : 1;
-    if (j && t < 0.45 && still && !calm) {
-      // the piece of the picture round the hit is drawn again, pushed outwards: it swings back
-      const p = 0.42 * j.power * Math.exp(-t * 8) * Math.cos(t * 34), r = 3.4, up = j.side > 1, x = up ? j.x - r : j.side ? W + EDGE.side - 0.1 : -EDGE.side - 1.5, y = up ? (j.side === 2 ? EDGE.far - EDGE.high - 0.1 : EDGE.near - EDGE.high - 0.1) : j.y - r, w = up ? 2 * r : 1.6, h = up ? EDGE.high + 0.1 : 2 * r;
-      const dx = up ? 0 : j.side ? p : -p, dy = up ? (j.side === 2 ? -p : p) : 0;
-      ctx.drawImage(still, (x - origin.x) * k, (y - origin.y) * k, w * k, h * k, x + dx, y + dy, w, h);
+    if (j && t < 0.5 && still && !calm) {
+      // the pieces of the picture round the hit are drawn again, pushed outwards, the middle one most: the board bends and swings back
+      const p = (0.2 + 0.6 * j.power) * Math.exp(-t * 7) * Math.cos(t * 30), up = j.side > 1, out = j.side === 1 || j.side === 3 ? 1 : -1, n = 0.8;
+      for (let i = -4; i <= 4; i++) {
+        const d = out * p * Math.exp(-((i / 2.2) ** 2)), x = up ? j.x + (i - 0.5) * n : j.side ? W + EDGE.side - 0.1 : -EDGE.side - 1.5, y = up ? (j.side === 2 ? EDGE.far - EDGE.high - 0.1 : EDGE.near - EDGE.high - 0.1) : j.y + (i - 0.5) * n, w = up ? n + 0.1 : 1.6, h = up ? EDGE.high + 0.1 : n + 0.1;
+        ctx.drawImage(still, (x - origin.x) * k, (y - origin.y) * k, w * k, h * k, x + (up ? 0 : d), y + (up ? d : 0), w, h);
+      }
+      if (t < 0.13) {                                            // and three strokes fly off the place
+        const cx = up ? j.x : j.side ? W + EDGE.side : -EDGE.side, cy = up ? (j.side === 2 ? EDGE.far : EDGE.near - EDGE.high) : j.y, r0 = 0.7 + t * 9, r1 = r0 + 0.7 + j.power;
+        ctx.strokeStyle = PAPER; ctx.lineWidth = 0.22; ctx.lineCap = 'round'; ctx.beginPath();
+        for (const q of [-0.75, 0, 0.75]) { const a = (up ? (j.side === 2 ? 1 : -1) * Math.PI / 2 : j.side ? Math.PI : 0) + q; ctx.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0); ctx.lineTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1); }
+        ctx.stroke();
+      }
     }
     const g = this.joy;
     if (g && this.v.light !== 'day' && this.me >= 0 && g.side !== this.me) { const a = this.glow(g, now, calm); if (a > 0) { ctx.globalAlpha = 0.4 * a; ctx.fillStyle = INK; ctx.fillRect(cam.x, cam.y, cam.w, cam.h); ctx.globalAlpha = 1; } }
@@ -185,8 +193,8 @@ export class Fx {
       const p = f && !g.own && f.players[g.actor], a = this.glow(g, now, calm), t = calm ? 1 : ease((now - g.t0) / 650), px = p ? p.x : g.x, py = p ? p.y : g.y, x = g.x + (px - g.x) * t, y = g.y + (py - g.y) * t;
       if (a > 0) {                                                // one plane of light along the ///, and the round it makes on the grass
         const top = cam.y - 4, s = (y - top) * SLASH; ctx.fillStyle = '#fff3cf';
-        ctx.globalAlpha = 0.1 * a; shape(ctx, [[x + s - 1.6, top], [x + s + 2.4, top], [x + 6.6, y], [x - 6.6, y]], '#fff3cf');
-        ctx.globalAlpha = 0.17 * a; ctx.beginPath(); ctx.ellipse(x, y, 6.6, 3.5, 0, 0, PI2); ctx.fill(); ctx.globalAlpha = 1;
+        ctx.globalAlpha = 0.1 * a; ctx.beginPath(); ctx.moveTo(x + s - 2, top); ctx.lineTo(x + s + 2.4, top); ctx.lineTo(x + 6.6, y); ctx.ellipse(x, y, 6.6, 3.5, 0, 0, Math.PI); ctx.closePath(); ctx.fill();
+        ctx.globalAlpha = 0.13 * a; ctx.beginPath(); ctx.ellipse(x, y, 6.6, 3.5, 0, 0, PI2); ctx.fill(); ctx.globalAlpha = 1;
       }
     }
     if (!calm) this.dust(ctx, now);

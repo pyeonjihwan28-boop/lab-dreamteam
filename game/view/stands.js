@@ -206,8 +206,8 @@ export class Crowd {
     box(g, side ? 2.2 - 0.28 : x0 + 14.6 - 0.28, y - 2.2, 0.56, 1.1, PAPER);
   }
   /**
-   * Something happened at (x, y). kind = 'joy' 'groan' 'clap' 'rise', side = whose people have reason to be glad (0 home, 1 away,
-   * -1 all), ms = how long, reach = how far off anybody cares (m). A small thing does not end a great one.
+   * Something happened at (x, y). kind = 'joy' 'groan' 'clap' 'rise', side = whose people feel it (0 home, 1 away, -1 all; the
+   * others feel the opposite), ms = how long, reach = how far off anybody cares (m). A small thing does not end a great one.
    */
   cue(kind, side, x, y, now, { ms = SPELL[kind], reach = 999 } = {}) {
     const m = this.mood;
