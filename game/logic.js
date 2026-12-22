@@ -2358,12 +2358,17 @@ export function buyFeatured(save, cardId, now) {
 
 export const DAILY_REWARDS = [100, 150, 200, 250, 300, 400, 600].map((n) => n * COIN_SCALE);
 
-/** { canClaim, day, reward, streak } - day/streak are what a claim now would give (or gave today). */
+/**
+ * { canClaim, day, reward, streak } - the place in the row of 7 and how many days of 출석 there have been: what a claim
+ * now would give, or gave today. A day without a visit does not throw the row back, it waits (2026-12-23, decision 11
+ * of the rebuild: reasons to come back, not a punishment for staying away). Moving the clock pays what it always did,
+ * one place per date.
+ */
 export function dailyStatus(save, now) {
-  const today = todayKey(now);
   const d = isObj(save.daily) ? save.daily : { last: null, streak: 0 };
-  const canClaim = d.last !== today;
-  const streak = canClaim ? (d.last === yesterdayKey(now) ? (d.streak | 0) + 1 : 1) : Math.max(1, d.streak | 0);
+  const canClaim = d.last !== todayKey(now);
+  const had = Math.max(0, d.streak | 0);
+  const streak = canClaim ? had + 1 : Math.max(1, had);
   const day = ((streak - 1) % 7) + 1;
   return { canClaim, day, reward: DAILY_REWARDS[day - 1], streak };
 }

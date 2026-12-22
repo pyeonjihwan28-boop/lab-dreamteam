@@ -1560,7 +1560,7 @@ test('shareText format (SPEC 3.10)', () => {
 // Daily, missions, achievements, codes
 // ---------------------------------------------------------------------------
 
-test('daily reward: streak across dates, 7-day cycle, reset after a gap', () => {
+test('daily reward: 7-day cycle across dates, a day without a visit waits', () => {
   const s = L.newSave();
   assert.deepEqual(L.DAILY_REWARDS, [100, 150, 200, 250, 300, 400, 600]);
   assert.deepEqual(L.dailyStatus(s, day(2026, 12, 17)), { canClaim: true, day: 1, reward: 100, streak: 1 });
@@ -1577,12 +1577,25 @@ test('daily reward: streak across dates, 7-day cycle, reset after a gap', () => 
     assert.deepEqual(r, { ok: true, reward: expect[i], day: ((i + 1) % 7) + 1 });
     assert.equal(s.daily.streak, i + 2);
   }
-  // 2026-12-25 claimed last; 12-26 skipped -> back to day 1 on 12-27
+  // 2026-12-25 claimed last (day 2 of the second row); five days away: the row waits at day 3
   assert.equal(s.daily.last, '2026-12-25');
-  assert.deepEqual(L.dailyStatus(s, day(2026, 12, 27)), { canClaim: true, day: 1, reward: 100, streak: 1 });
-  L.claimDaily(s, day(2026, 12, 31));
-  assert.deepEqual(L.claimDaily(s, day(2027, 1, 1)), { ok: true, reward: 150, day: 2 }, 'year boundary');
-  assert.equal(s.stats.coinsEarned, sum([100, ...expect, 100, 150]));
+  for (const d of [26, 27, 31]) assert.deepEqual(L.dailyStatus(s, day(2026, 12, d)), { canClaim: true, day: 3, reward: 200, streak: 10 });
+  assert.deepEqual(L.claimDaily(s, day(2026, 12, 31)), { ok: true, reward: 200, day: 3 });
+  assert.deepEqual(L.claimDaily(s, day(2027, 1, 1)), { ok: true, reward: 250, day: 4 }, 'year boundary');
+  // half a year away, then once a week: every visit is one place further, the row of 7 pays the same as day after day
+  const got = [];
+  for (let i = 0; i < 7; i++) got.push(L.claimDaily(s, new Date(2027, 6, 1 + i * 7, 9)).reward);
+  assert.deepEqual(got, [300, 400, 600, 100, 150, 200, 250]);
+  assert.equal(sum(got), sum(L.DAILY_REWARDS));
+  assert.equal(s.stats.coinsEarned, sum([100, ...expect, 200, 250, ...got]));
+  // a clock set back a year and right again: one place per date, never a lock-out and never back to day 1
+  assert.deepEqual(L.claimDaily(s, day(2026, 1, 5)), { ok: true, reward: 300, day: 5 });
+  assert.deepEqual(L.claimDaily(s, new Date(2027, 7, 13, 9)), { ok: true, reward: 400, day: 6 });
+  // an older save goes on where its row stood; a damaged one starts at day 1
+  assert.deepEqual(L.dailyStatus({ daily: { last: '2026-12-01', streak: 27 } }, day(2026, 12, 23)), { canClaim: true, day: 7, reward: 600, streak: 28 });
+  for (const daily of [null, 'x', { last: 5, streak: -3 }, { last: null, streak: 'a' }]) {
+    assert.deepEqual(L.dailyStatus({ daily }, day(2026, 12, 23)), { canClaim: true, day: 1, reward: 100, streak: 1 });
+  }
 });
 
 test('missions: 3 per local date, deterministic, roll over, track and claim once', () => {
