@@ -86,7 +86,7 @@ st.ball = { x: 88.2, y: 40.1, z: 1.3, vx: 17, vy: -4, vz: 2.1, spin: { side: 0, 
 Helpers of `live-base.js`: `event`, `startAct`, `busy(p)` (can do nothing now), `kicking(st, i)`, `stun(st, i, s)`, `dangerOf(st)`, `rnd(st)`, `gauss(st)`.
 
 **Seams**
-- `targetOf(st, i, help)` (brain) → `{ x, y, run: 0.8 }`, if it likes with `sprint: true` and `face: 1.57` (where he looks on his way). `live-move.js` moves him; it alone knows acceleration, turning and stamina.
+- `targetOf(st, i, help)` (brain) → `{ x, y, run: 0.8 }` (`run` = share of his top speed), if it likes with `sprint: true` and `face: 1.57` (where he looks on his way). `live-move.js` moves him; it alone knows acceleration, turning and stamina.
 - `botInput(st, side)` (brain) → any fields of the input message (8). The computer plays through the same door as a hand.
 - `aimOf(st, i, mx, my)` (physics) → whom a pass finds with that stick, or -1 (into space). No dice in it: `st.next` marks this man before the press, and the pass goes to him.
 - `keeperPlace`, `keeperHands` (physics): where the keeper wants to be, and what he does with a ball in his reach.
@@ -174,7 +174,7 @@ One message per side, whole every time, read by `readInput()` (strict, bounded; 
 
 `a b c g l w x` **count presses**: a message that comes twice is one press, a lost one loses none. A press is played once; early kicks wait in `st.buf`, counted in match time.
 
-Keys taken: arrows and WASD, Space, J Z (패스), K X (슛), Shift L C (드리블), P (일시정지), M (마이크), in the 승부차기 up / Space / down. Kept free for the HUD: **1..5** = the five plans of `PLANS`, **T** opens the plan plate. Space keeps both meanings: let go within `HOLD_MS` 220 = pass, held = shot, full at `CHARGE_MS` 900. (`coach.js` has its own copy of `HOLD_MS`.) What movement adds must not be needed to win.
+Keys taken: arrows and WASD, Space, J Z (패스), K X (슛), Shift L C (드리블), P (일시정지), M (마이크), in the 승부차기 up / Space / down. Kept free for the plans: **1..5** = the five of `PLANS`, **T** opens the plate that shows them. Movement binds them as two calls to the screen, `host.plan(0..4)` and `host.plate()`; `live.js` answers the first with `setPlan(PLANS[n].code)`, the plate is the UI's. Space keeps both meanings: let go within `HOLD_MS` 220 = pass, held = shot, full at `CHARGE_MS` 900. (`coach.js` has its own copy of `HOLD_MS`.) What movement adds must not be needed to win.
 
 `MatchInput(root, win, host)`: what it asks of the screen stands at its constructor. `input.hand(now)` → `{ power: 0.4, shot: true }` or null; `input.setPlan(code)`.
 
@@ -198,7 +198,7 @@ Keys taken: arrows and WASD, Space, J Z (패스), K X (슛), Shift L C (드리�
 
 - Read only. The guest's newest frame has speeds 0; the drawn one has them.
 - A frame is drawn between ticks: `tick` and `act.t` are not whole. Interpolate nothing yourself.
-- `live.js` adds `hand` (the kick being gathered). A story may add `cam: { x, y, zoom }` (where the picture stands, 1 = the usual size) and `story: 1` (no ring, names, gauges, marks).
+- `live.js` adds `hand` (the kick being gathered). A story may add `cam: { x, y, zoom }` (the pitch's point in the middle of the picture; zoom 1 = the usual size, less = closer) and `story: 1` (no ring, names, gauges, marks).
 - Who makes frames himself (scenes of simulated matches) gives every field: `next [-1, -1]`, `drb [1, 1]`, `sta [1, 1]`, `plan [121, 121]`, `mood ['', '']`, `danger 0`, `et 0`, `win -1`, `goals []`, `events []`, `pk null`, `run 0`, `act null` where he knows nothing.
 
 ## 10. The picture: a frame on the line
