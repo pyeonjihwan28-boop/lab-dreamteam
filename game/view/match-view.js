@@ -167,16 +167,17 @@ class MatchView {
       for (const [dy, l] of [[-0.2, 0.5], [0, 0.72], [0.2, 0.5]]) { c.moveTo(sx - l * wide, sy + dy * wide); c.lineTo(sx + l * wide, sy + dy * wide); }
       c.stroke();
       this.ring(c, f, K);
-      // whoever stands further down is nearer to us. The ball is never lost: it lies over the feet of men who are only a step
-      // in front of it, and whoever else stands in the way is seen through
-      const list = this.order = this.order || [...A.men]; list.sort((a, b) => a.y - b.y);
-      const has = f.ball.owner, held = B.mode[0] === 'h', gone = !(B.fast > 0) && Math.hypot(f.ball.vx, f.ball.vy) < 14;
+      // whoever stands further down is nearer to us - but in a crowd the man with the ball and my own man are not lost behind
+      // someone who is only a step nearer. Nor is the ball: it lies over the feet of men a step in front of it, and who stands
+      // in its way for longer is seen through
+      const list = this.order = this.order || [...A.men], has = f.ball.owner; for (const m of list) m.near = m.y + (m.i === has ? 1.6 : this.me >= 0 && m.i === f.ctl[this.me] ? 1.2 : 0); list.sort((a, b) => a.near - b.near);
+      const held = B.mode[0] === 'h', gone = !(B.fast > 0) && Math.hypot(f.ball.vx, f.ball.vy) < 14;
       let done = false; const ball = () => { done = true; this.streak(c, B); drawBall(c, B.X, B.Y, Math.max(B.r, (BALL_PX * this.dpr) / K), B.m); };
       for (const m of list) {
         const his = m.i === has;
         if (!done && (his ? !A.before(m) : !held && B.y < m.y - 1.2)) ball();
         const hides = done && !his && Math.abs(B.X - m.x - m.shx) < 1.7 && B.Y > m.y - 6.8 && B.Y < m.y + 0.4;
-        m.hid = hides && gone ? (m.hid || 0) + this.dt : 0; m.clear = Math.max(0, Math.min(0.55, (m.clear || 0) + (m.hid > 110 ? 1 : -1) * (this.dt / 260)));
+        m.hid = hides && gone ? (m.hid || 0) + this.dt : 0; m.clear = Math.max(0, Math.min(0.5, (m.clear || 0) + (m.hid > 260 ? 1 : -1) * (this.dt / 300)));
         if (seen(m)) this.man(c, m, K);
         if (his && held && !done) ball();
       }
@@ -225,7 +226,7 @@ class MatchView {
         c.stroke();
       }
     }
-    const rx = 2.35, ry = rx * KY * 1.08, a = m.a, gap = 0.42, tx = m.x + Math.cos(a) * rx, ty = m.y + Math.sin(a) * ry, l = Math.hypot(Math.cos(a), KY * Math.sin(a)), ux = Math.cos(a) / l, uy = (KY * Math.sin(a)) / l;
+    const rx = 2.35, ry = rx * KY * 1.08, a = m.aim, gap = 0.42, tx = m.x + Math.cos(a) * rx, ty = m.y + Math.sin(a) * ry, l = Math.hypot(Math.cos(a), KY * Math.sin(a)), ux = Math.cos(a) / l, uy = (KY * Math.sin(a)) / l;
     for (const [w, ink, g, s] of [[edge, INK, 0.05, 0.28], [thin, PAPER, 0, 0]]) {
       c.strokeStyle = ink; c.lineWidth = w; c.beginPath(); c.ellipse(m.x, m.y, rx, ry, 0, a + gap - g, a + TAU - gap + g); c.stroke();
       const f0 = 0.95 + s * 1.6, b0 = 0.1 + s, h = 0.62 + s;
@@ -308,6 +309,7 @@ class MatchView {
 
   /** The name of man i near him. */
   strap(c, id, i, text, ink, paper, size, k, ball) {
+    const m = this.actors.men[i], g = this.see; if (m.x < g.x || m.x > g.x + g.w || m.y < g.y || m.y > g.y + g.h + 5) return;   // (outside the picture a tab at the edge says it)
     const s = this.word(text, ink, paper, size), [x, y, a] = this.beside(id, i, s.w, s.h, k, ball);
     if (a < 0.06) return;
     c.globalAlpha = a; c.drawImage(s.pic, x, y, s.w, s.h); c.globalAlpha = 1;
@@ -363,13 +365,18 @@ class MatchView {
       const s = this.word(who, PAPER, INK, size - 1), w = s.w + 13, h = s.h, px = this.px(x), py = this.py(y), left = px < 0, right = px > W, up = py < 0;
       tabs.push({ s, w, h, left, right, up, x: left ? 0 : right ? W - w : Math.max(4, Math.min(W - w - 4, px - w / 2)), y: left || right ? Math.max(4, Math.min(H - h - 4, py - h / 2)) : up ? 0 : H - h });
     }
-    tabs.sort((p, q) => p.y - q.y || p.x - q.x);
-    tabs.forEach((t, n) => {
-      for (let go = 0; go < 8; go++) {
-        const o = tabs.slice(0, n).find((b) => t.x < b.x + b.w + 2 && b.x < t.x + t.w + 2 && t.y < b.y + b.h + 2 && b.y < t.y + t.h + 2);
-        if (!o) break;
-        if (t.left || t.right || o.left || o.right) t.y = o.y + o.h + 3 + t.h < H ? o.y + o.h + 3 : o.y - t.h - 3; else t.x = o.x + o.w + 3 + t.w < W ? o.x + o.w + 3 : o.x - t.w - 3;
-      }
+    // one after the other along their edge, each as near to his place as there is room; those above and below stand between the ones at the sides
+    const side = (t) => t.left || t.right, line = (list, at, size, lo, hi) => {
+      list.sort((p, q) => p[at] - q[at]);
+      let from = lo, to = hi; for (const t of list) { t[at] = Math.max(t[at], from); from = t[at] + t[size] + 3; }
+      for (const t of list.reverse()) { t[at] = Math.min(t[at], to - t[size]); to = t[at] - 3; }
+    };
+    for (const q of ['left', 'right']) line(tabs.filter((t) => t[q]), 'y', 'h', 4, H - 4);
+    for (const up of [true, false]) {
+      const near = tabs.filter((t) => side(t) && (up ? t.y < t.h + 3 : t.y > H - 2 * t.h - 3));
+      line(tabs.filter((t) => !side(t) && t.up === up), 'x', 'w', Math.max(4, ...near.filter((t) => t.left).map((t) => t.w + 3)), Math.min(W - 4, ...near.filter((t) => t.right).map((t) => t.x - 3)));
+    }
+    tabs.forEach((t) => {
       if (t.x < ball[0] + ball[2] + 6 && ball[0] < t.x + t.w + 6 && t.y < ball[1] + ball[3] + 6 && ball[1] < t.y + t.h + 6) return;
       const dir = t.left ? Math.PI : t.right ? 0 : t.up ? -Math.PI / 2 : Math.PI / 2, ax = t.right ? t.x + t.w - 7 : t.x + 7, ay = t.y + t.h / 2;
       c.fillStyle = INK; c.fillRect(t.x, t.y, t.w, t.h); c.drawImage(t.s.pic, t.right ? t.x : t.x + 13, t.y, t.s.w, t.s.h);
@@ -406,7 +413,7 @@ class MatchView {
   publish() {
     const A = this.actors;
     this.said = this.win.__ldtView = {
-      drawn: () => ({ players: A.men.map((m) => ({ x: m.x + m.shx, y: m.y + m.shy, deg: faceDeg(Math.atan2(Math.sin(m.a) * KY, Math.cos(m.a))) })), ball: { x: A.ball.X, y: A.ball.Y } }),
+      drawn: () => ({ players: A.men.map((m) => ({ x: m.x + m.shx, y: m.y + m.shy, deg: faceDeg(Math.atan2(Math.sin(m.aim) * KY, Math.cos(m.aim))) })), ball: { x: A.ball.X, y: A.ball.Y } }),
       view: () => { const r = this.box.getBoundingClientRect(), v = this.see; return { stage: [r.left, r.top, r.width, r.height], x: v.x, y: v.y, w: v.w, h: v.h, k: r.width / v.w }; },
       sizes: () => ({ ball: Math.max(A.ball.r, this.W ? (BALL_PX * this.see.w) / this.W : 0), body: 2.6 }),
       body: (i) => { const j = A.men[i].j, l = Math.min(...j.x), r = Math.max(...j.x), t = Math.min(...j.y), b = Math.max(...j.y); return [(l + r) / 2, (t + b) / 2, Math.hypot(r - l, b - t) / 2 + 0.5]; },
