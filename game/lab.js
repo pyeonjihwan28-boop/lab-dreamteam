@@ -10,7 +10,7 @@
 // panel (#lab-panel) with the talk so far, a few questions to press and a box to type in.
 
 import { PLAYSTYLES, BY_PERSON, stylesOf } from './playstyle.js';
-import { LEAGUES, PACK_SLOTS, PACK_WAIT_MIN, DUEL } from './league-data.js';
+import { LEAGUES, PACK_SLOTS, PACK_WAIT_MIN, DUEL, SEASON, CUP_DAY_STEP, OPP_FORM, trophyText } from './league-data.js';
 import { buildDB, POS_NAME, OVR_MAX, TIERS, FORMATION_IDS, LAB } from './data.js';
 import * as L from './logic.js';
 import * as G from './league.js';
@@ -34,7 +34,7 @@ const db = () => { if (!dbMemo) { try { dbMemo = buildDB(); } catch { dbMemo = {
 function leagueLine(save) {
   try {
     const i = G.leagueInfo(save);
-    return `지금 ${i.name} · 트로피 ${num(i.trophies)}개${i.next ? ` · ${i.next.name}까지 ${num(i.toNext)}개` : ''}`;
+    return `지금 ${i.name} · 트로피 ${trophyText(i.trophies)}${i.next ? ` · ${i.next.name}까지 ${trophyText(i.toNext)}` : ''}`;
   } catch { return ''; }
 }
 function bestLine(save) {
@@ -81,10 +81,13 @@ export const LAB_TOPICS = Object.freeze([
     go: { label: '경기장 열기', view: 'stadium', params: { tab: 'stadium' } } },
   { id: 'rec', q: '추천 오버롤이 뭐예요?',
     keys: ['추천오버롤', '추천', '승률', '이길확률'],
-    a: '추천 오버롤 = 이길 가능성이 높은 팀 전력 · 옆에 내 팀 예상 승률 표시 · 추천 오버롤이 내 팀보다 낮은 경기장부터 출전' },
+    a: `추천 오버롤 = 이길 가능성이 높은 팀 전력 · 옆에 내 팀 예상 승률 표시 · 추천 오버롤이 내 팀보다 낮은 경기장부터 출전 · 추천 오버롤보다 강하면 상대도 조금 강해짐 · 상대 전력은 경기마다 ${OPP_FORM}까지 달라짐` },
   { id: 'league', q: '리그는 어떻게 올라가요?', chip: true,
     keys: ['리그', '트로피', '승격', '강등', '티어올'],
-    a: (save) => `트로피를 모으면 리그 상승 · ${LEAGUES.map((l) => `${l.name} ${num(l.min)}`).join(', ')}개부터 · ${leagueLine(save)}` },
+    a: (save) => `트로피를 모으면 리그 상승 · ${LEAGUES.filter((l) => l.min > 0).map((l) => `${l.name} ${trophyText(l.min)}`).join(', ')}부터 · ${leagueLine(save)}` },
+  { id: 'season', q: '레전드 시즌이 뭐예요?',
+    keys: ['시즌', '레전드시즌', '시즌등급', '시즌순위', '시즌칭호'],
+    a: () => `레전드 리그의 한 달 시즌 (매달 1일 시작) · 레전드 기준을 넘은 트로피로 등급: ${SEASON.ranks.map((r) => r.name).join(', ')} · 한 달에 ${SEASON.least}경기부터 등급 기록 · 시즌이 끝나면 넘은 트로피만 절반으로, 등급은 기록실에 남음 · 골드부터 칭호 · 쉬는 달은 아무것도 줄지 않음` },
   { id: 'pack', q: '팩은 언제 열려요?',
     keys: ['팩', '승리팩', '보관함', '팩이', '팩은', '팩을', '팩도', '팩언제', '카드팩', '팩열'],
     a: () => `이기면 승리 팩 획득 · 보관함 ${PACK_SLOTS}칸 · 등급이 높을수록 여는 데 오래 걸림 (${PACK_WAIT_MIN.map(waitText).join(', ')}) · 꽉 차면 이겨도 새 팩 없음` },
@@ -94,7 +97,7 @@ export const LAB_TOPICS = Object.freeze([
     go: { label: '도감 열기', view: 'album' } },
   { id: 'enhance', q: '강화는 어떻게 해요?', chip: true,
     keys: ['강화', '업그레이드', '별다섯', '별개수', '몇성', '5성', '최대오버롤'],
-    a: () => `같은 카드가 여러 장이면 도감에서 강화 · 별 5개까지 · 등급이 높을수록 별 하나에 오버롤이 더 많이 상승 · 강화 재료 ${L.ENH_MAT_MAX}장까지, 성공 확률 최대 +${L.ENH_MAT_BONUS_MAX}% (재료 OVR이 강화할 선수의 지금 OVR − ${L.ENH_MAT_GAP}보다 높아야 사용 가능) · 강화 능력치는 베스트 VII에 적용 · 오버롤 최대 ${OVR_MAX}`,
+    a: () => `같은 카드가 여러 장이면 도감에서 강화 · 별 5개까지, ★3부터 비용이 크게 늘어남 · 등급이 높을수록 별 하나에 오버롤이 더 많이 상승 · 강화 재료 ${L.ENH_MAT_MAX}장까지, 성공 확률 최대 +${L.ENH_MAT_BONUS_MAX}% (재료 OVR이 강화할 선수의 지금 OVR − ${L.ENH_MAT_GAP}보다 높아야 사용 가능) · 강화 능력치는 베스트 VII에 적용 · 오버롤 최대 ${OVR_MAX}`,
     go: { label: '도감 열기', view: 'album' } },
   { id: 'bestxi', q: '베스트 VII가 뭐예요?',
     keys: ['베스트vii', '베스트7', '베스트세븐', '베스트xi', '베스트11', '베스트일레븐', '베스트', '자동편성'],
@@ -123,7 +126,7 @@ export const LAB_TOPICS = Object.freeze([
     a: '2인 대전에서 마이크 버튼 또는 M 키로 켜기 · 처음엔 꺼짐, 경기가 끝나면 꺼짐 · 상대 소리 버튼으로 상대 목소리 끄기' },
   { id: 'cup', q: '토너먼트는 어떻게 해요?',
     keys: ['토너먼트', '8강', '4강', '결승', '우승'],
-    a: '토너먼트 = 8강, 4강, 결승 차례로 승리 · 비기면 승부차기 · 온라인 토너먼트는 네 명이 직접 조작하는 실시간 경기',
+    a: `토너먼트 = 8강, 4강, 결승 차례로 승리 · 비기면 승부차기 · 같은 토너먼트에 하루 여러 번 참가하면 상대 전력이 ${CUP_DAY_STEP}씩 상승, 다음 날 처음부터 · 온라인 토너먼트는 네 명이 직접 조작하는 실시간 경기`,
     go: { label: '토너먼트 열기', view: 'stadium', params: { tab: 'cup' } } },
   { id: 'friendly', q: '친선 경기는 어떻게 해요?',
     keys: ['친선'],

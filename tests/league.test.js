@@ -1121,9 +1121,9 @@ test('온라인 대전: a rival near my 경기력, coins and 트로피 for a win
     }
   }
   assert.deepEqual(G.winOdds({ opp: 80, twist: '' }, 60), { win: 0, draw: 0, loss: 100 });
-  // 따라오는 상대 (2026-12-21) was switched off the same day, when the user set the strengths himself: no league has
-  // a gap, so every opponent is the listed one, however strong the team; the rule itself still works for a gap
-  assert.deepEqual(G.RIVAL_GAP, {});
+  // 따라오는 상대 and 상대의 그날 전력 are rules of the tables the game plays with (tests/league-balance.test.js): on these
+  // first ones every opponent is the listed one, however strong the team
+  assert.deepEqual([T.RIVAL_FROM, T.OPP_FORM, T.CUP_DAY_STEP], [Infinity, 0, 0]);
   for (const d of [...T.STADIUMS, ...T.SPECIALS]) assert.equal(G.oppFor(d, 124), d.opp);
   for (const c of T.CUPS) assert.deepEqual(G.cupOppFor(c, 124), c.opp);
   assert.equal(G.oppFor({ opp: 80 }, 120), 80);

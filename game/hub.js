@@ -37,6 +37,7 @@ import { PRESENCE_HIDDEN_MS } from './presence.js';
 import { hiddenAccounts, hideAccount, HIDDEN_TEXT } from './world.js';
 import { CLOUD_EVENT } from './cloud-firebase.js';
 import { promoteNow } from './league.js';
+import { trophyText } from './league-data.js';
 import { NOTICES } from './notices.js';
 
 const H = {
@@ -577,7 +578,7 @@ function giveGifts(app) {
     return;
   }
   for (const g of got) {
-    if (g.trophies > 0) { try { app.toast(`선물이 도착했어요: 트로피 +${Number(g.trophies).toLocaleString('ko-KR')}`, { kind: 'good' }); } catch (err) { /* no toast */ } continue; }
+    if (g.trophies > 0) { try { app.toast(`선물이 도착했어요: 트로피 +${trophyText(g.trophies)}`, { kind: 'good' }); } catch (err) { /* no toast */ } continue; }
     const c = app.db && app.db.byId ? app.db.byId[g.card] : null;
     const what = c ? `${c.name} (${c.label})` : '카드';
     try { app.toast(g.set ? `${what} 카드의 강화가 ★${g.stars}로 바뀌었어요` : `선물이 도착했어요: ${what} ★${g.stars}`, { kind: g.set ? 'info' : 'good' }); } catch (err) { /* no toast */ }

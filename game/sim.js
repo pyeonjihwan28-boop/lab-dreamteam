@@ -241,6 +241,19 @@ function goalsFor(rng, lam) {
   return Math.min(GOAL_CAP, base + (u < lam - base ? 1 : 0));
 }
 
+/**
+ * The exact chances { win, draw, loss } (0..1, for the first side) of a match between two strengths ({ atk, def }: `strength`),
+ * from the same goals as playMatch: each side scores the whole part of its expected goals or one more.
+ */
+export function matchOdds(a, b) {
+  const x = lambda(a.atk, b.def), y = lambda(b.atk, a.def);
+  const i = Math.floor(x), j = Math.floor(y), p = x - i, q = y - j;   // i goals or i + 1 (p) against j or j + 1 (q)
+  const ahead = i - j;
+  const win = ahead > 1 ? 1 : ahead === 1 ? 1 - (1 - p) * q : ahead === 0 ? p * (1 - q) : 0;
+  const draw = ahead === 1 ? (1 - p) * q : ahead === 0 ? p * q + (1 - p) * (1 - q) : ahead === -1 ? p * (1 - q) : 0;
+  return { win, draw, loss: Math.max(0, 1 - win - draw) };
+}
+
 function pickScorer(rng, team) {
   const w = team.players.map((p) => (SCORER_W[p.pos] || 0) * Math.max(1, p.ovr - SCORER_FLOOR));
   const total = w.reduce((a, b) => a + b, 0);

@@ -221,7 +221,7 @@ test('newSave is the SPEC starting save', () => {
     league: {
       v: 1, lv: 1, peak: 1, tr: 0, shield: 0, used: [],
       stat: { p: 0, w: 0, d: 0, l: 0, up: 0, down: 0, cp: 0, cw: 0, won: 0, paid: 0 },
-      log: [], run: null, cups: {}, freeRefresh: null, packs: [], pk: null, on: null, dl: null, rb: 10,
+      log: [], run: null, cups: {}, freeRefresh: null, packs: [], pk: null, on: null, dl: null, rb: 10, ln: 22,
     },
     social: { name: '', friends: [], sent: [], chatSeen: {}, noticeSeen: [] }, // 계정 (2026-12-20): the player's name and friend list, the last key
   });
@@ -1743,10 +1743,11 @@ test('mission s2 (스타 등급 이상 카드 2장) counts 스타 / 레전드 ca
 test('achievements: computed from best / stats / 도감, claim once', () => {
   const s = L.newSave();
   let list = L.achievementList(s);
-  // SPEC 3.14 + cupWin + the 베스트 VII goals; DEC-0014 (2026-12-18) added bx97 ... bx119, rewarded with items
-  assert.deepEqual(list.map((a) => a.id), ['first', 'r82', 'r86', 'r90', 'chem100', 'alb30', 'alb60', 'albAll', 'mom4', 'squad7', 'cupWin', 'lgWin', 'lgReg', 'lgAce', 'lgStar', 'lgLeg', 'bx85', 'bx90', 'bx95',
+  // SPEC 3.14 + cupWin + the 베스트 VII goals; DEC-0014 (2026-12-18) added bx97 ... bx119, rewarded with items; the 별 도감
+  // goals st100 ... stAll came on 2026-12-22, items too
+  assert.deepEqual(list.map((a) => a.id), ['first', 'r82', 'r86', 'r90', 'chem100', 'alb30', 'alb60', 'albAll', 'mom4', 'squad7', 'st100', 'st200', 'st300', 'st360', 'stAll', 'cupWin', 'lgWin', 'lgReg', 'lgAce', 'lgStar', 'lgLeg', 'bx85', 'bx90', 'bx95',
     ...BX_NEW.map(([id]) => id)]);
-  assert.deepEqual(list.map((a) => a.reward), [100, 200, 500, 1000, 500, 200, 500, 1500, 800, 300, 300, 100, 300, 1000, 3000, 10000, 300, 800, 2000, ...BX_NEW.map(() => 0)]);
+  assert.deepEqual(list.map((a) => a.reward), [100, 200, 500, 1000, 500, 200, 500, 1500, 800, 300, 0, 0, 0, 0, 0, 300, 100, 300, 1000, 3000, 10000, 300, 800, 2000, ...BX_NEW.map(() => 0)]);
   assert.deepEqual(L.BEST_XI_GOAL_IDS, ['bx85', 'bx90', 'bx95', 'bx97', 'bx100', 'bx105', 'bx110', 'bx115', 'bx119']);
   // every row has the same reward fields; coin rewards read "+n 코인"
   for (const a of list) {
@@ -1793,6 +1794,18 @@ test('achievements: computed from best / stats / 도감, claim once', () => {
   list = L.achievementList(t);
   assert.ok(['alb60', 'albAll', 'squad7'].every((id) => list.find((a) => a.id === id).done));
   assert.equal(list.find((a) => a.id === 'albAll').target, 84);
+  // 별 도감: the stars of every 도감 card together; the last goal is every card at ★5 and leaves a 칭호
+  const star = (id) => L.achievementList(t).find((a) => a.id === id);
+  assert.deepEqual([L.totalStars(t), star('st100').prog, star('stAll').target], [0, 0, 84 * L.ENH_MAX]);
+  db.cards.slice(0, 25).forEach((c) => { t.enh[c.id] = 4; });
+  assert.deepEqual([L.totalStars(t), star('st100').done, star('st200').done], [100, true, false]);
+  const pick = t.inv.pick;
+  db.cards.forEach((c) => { t.enh[c.id] = L.ENH_MAX; });
+  assert.equal(L.totalStars(t), 420);
+  assert.deepEqual(L.claimAchievement(t, 'stAll'), { ok: true, reward: 0, rewardItems: { mom: 0, pick: 5 }, rewardTitle: '별 도감 박사', rewardText: '카드 선택권 5장 · 칭호 별 도감 박사' });
+  assert.deepEqual([t.inv.pick, L.titleOf(t), L.migrate(clone(t)).titles], [pick + 5, '별 도감 박사', ['별 도감 박사']]);
+  delete t.enh[db.cards[0].id];
+  assert.equal(star('stAll').claimed, true, 'a claimed goal stays claimed when a starred card is sold');
 });
 
 test('codes: trimmed, case-insensitive, once each', () => {
@@ -3173,7 +3186,7 @@ test('DEC-0014 베스트 VII goals 97 · 100 · 105 · 110 · 115 · 119: the de
     ['bx95', '베스트 VII 평점 95 달성', 95, 2000, { mom: 0, pick: 0 }, '', '+2,000 코인'],
     ...BX_NEW.map(([id, target, items, title, text]) => [id, `베스트 VII 평점 ${target} 달성`, target, 0, items, title, text]),
   ]);
-  assert.deepEqual(L.ACHIEVEMENT_DEFS.filter((a) => a.rewardTitle).map((a) => [a.id, a.rewardTitle]), [['bx119', '정점의 감독']], 'one title');
+  assert.deepEqual(L.ACHIEVEMENT_DEFS.filter((a) => a.rewardTitle).map((a) => [a.id, a.rewardTitle]), [['stAll', '별 도감 박사'], ['bx119', '정점의 감독']], 'two reward titles');
   assert.equal(L.titleOf(L.newSave()), '');
   for (const junk of [null, undefined, 5, 'x', { titles: 'x' }, { titles: ['nope', 7] }]) assert.equal(L.titleOf(junk), '', JSON.stringify(junk));
 
@@ -3552,11 +3565,12 @@ test('DEC-0014 formation change on 600 random 도감s with stars: every preview 
 });
 
 test('칭호 (2026-12-21): a title for each of these achievements once its reward was taken, the one worn can be chosen', () => {
-  assert.deepEqual(L.TITLE_DEFS.map((d) => d.ach), ['first', 'alb30', 'chem100', 'cupWin', 'lgReg', 'lgAce', 'mom4', 'albAll', 'lgStar', 'lgLeg', 'bx119']);
+  assert.deepEqual(L.TITLE_DEFS.map((d) => d.ach || d.season), ['first', 'alb30', 'chem100', 'cupWin', 'lgReg', 'lgAce', 'mom4', 'albAll', 'lgStar', 'lgLeg', 3, 4, 5, 'stAll', 'bx119']);
   assert.equal(new Set(L.TITLE_DEFS.map((d) => d.name)).size, L.TITLE_DEFS.length, 'every name once');
   for (const d of L.TITLE_DEFS) {
-    assert.ok(L.ACHIEVEMENT_DEFS.some((a) => a.id === d.ach), d.ach);
     assert.ok(L.isTitle(d.name));
+    if (d.season) continue; // had with a rank of the 레전드 시즌 (tests/season.test.js)
+    assert.ok(L.ACHIEVEMENT_DEFS.some((a) => a.id === d.ach), d.ach);
     assert.equal(L.achTitle(d.ach), d.name);
   }
   assert.equal(L.achTitle('r82'), '');
@@ -5781,22 +5795,23 @@ test('선물 (2026-12-20): the owner\'s gifts reach only the account with that f
   const [g1, g3] = L.GIFTS.filter((x) => x.code === 'TSPS2Y');
   assert.ok(g1 && g3 && L.GIFTS.filter((x) => x.code === 'TSPS2Y').length === 2, 'the two gifts for TSPS2Y');
   {
-    // 트로피 for J4Q622 (2026-12-21): 500,000 on top of what the account has, once, and for nobody else
+    // 트로피 for J4Q622 (2026-12-21): 500,000 of that day on top of what the account has, once, and for nobody else. On the
+    // league lines of 2026-12-22 they are worth what they were then: 350,000 + 500,000 was 850,000, in the 스타 리그
     const gt = L.GIFTS.filter((x) => x.code === 'J4Q622');
     assert.deepEqual(gt.map((x) => [x.id, x.trophies, x.card, x.reset]), [['gift-20261221-1', 500000, undefined, undefined]]);
     assert.equal(L.GIFTS.length, 3);
     const acc = L.newSave();
-    acc.league = { ...(acc.league || {}), tr: 600000 };
+    acc.league = { ...(acc.league || {}), tr: 15500000, lv: 3, peak: 3 };
     const coins = acc.coins;
-    assert.deepEqual(L.takeGifts(acc, 'J4Q622'), [{ id: 'gift-20261221-1', trophies: 500000 }]);
-    assert.deepEqual([acc.league.tr, acc.coins, acc.gifts], [1100000, coins, ['gift-20261221-1']]);
+    assert.deepEqual(L.takeGifts(acc, 'J4Q622'), [{ id: 'gift-20261221-1', trophies: 36868421 }]);
+    assert.deepEqual([acc.league.tr, acc.coins, acc.gifts], [52368421, coins, ['gift-20261221-1']]);
     assert.deepEqual(L.takeGifts(acc, 'J4Q622'), [], 'once');
-    assert.equal(acc.league.tr, 1100000);
+    assert.equal(acc.league.tr, 52368421);
     const other = L.newSave();
     assert.deepEqual(L.takeGifts(other, 'ABCDEF'), []);
     const bare = L.newSave(); delete bare.league;
-    assert.deepEqual(L.takeGifts(bare, 'J4Q622').map((x) => x.trophies), [500000]);
-    assert.equal(bare.league.tr, 500000);
+    assert.deepEqual(L.takeGifts(bare, 'J4Q622').map((x) => x.trophies), [24200000]);
+    assert.equal(bare.league.tr, 24200000, '500,000 of that day: eight tenths of the way through the 에이스 리그');
     assert.ok(L.migrate(JSON.parse(JSON.stringify(acc))), 'the save loads again');
   }
   const best = db.cards.filter((c) => c.name === '편지환').sort((a, b) => b.ovr - a.ovr)[0];

@@ -82,7 +82,7 @@ test('answers read the save and the game\'s numbers, so they stay true', () => {
   s.coins = 4321; s.league.tr = 1500; s.league.lv = 2;
   assert.match(B.answer('코인', s).text, /4,321/);
   assert.match(B.answer('내 상태', s).text, /4,321/);
-  assert.match(B.answer('리그', s).text, /지금 주전 리그 · 트로피 1,500개/);
+  assert.match(B.answer('리그', s).text, /주전 리그 1만, 에이스 리그 100만, 스타 리그 3,000만, 레전드 리그 2억부터 · 지금 주전 리그 · 트로피 1,500 · 에이스 리그까지 99만 8,500$/);
   assert.match(B.answer('강화', s).text, new RegExp(`최대 ${OVR_MAX}`));
   assert.match(B.answer('팩', s).text, /4칸/);
   assert.match(B.answer('팩', s).text, /1분, 5분, 15분, 30분, 1시간/);
@@ -106,9 +106,19 @@ test('what 랩 does not know it says, and offers the nearest topics; nothing typ
   }
 });
 
+test('랩 explains the growth curve of 2026-12-22 with the numbers the game plays with', () => {
+  const league = B.answer('리그는 어떻게 올라가요?', save);
+  for (const n of ['주전 리그 1만', '에이스 리그 100만', '스타 리그 3,000만', '레전드 리그 2억']) assert.ok(league.text.includes(n), `${n}: ${league.text}`);
+  const s = B.answer('시즌이 뭐예요?', save);
+  assert.equal(s.id, 'season');
+  assert.match(s.text, /브론즈, 실버, 골드, 다이아, 챔피언/);
+  assert.match(s.text, /한 달에 15경기부터/);
+  assert.match(B.answer('추천 오버롤이 뭐예요?', save).text, /추천 오버롤보다 강하면 상대도 조금 강해짐 · 상대 전력은 경기마다 5까지 달라짐/);
+  assert.match(B.answer('토너먼트는 어떻게 해요?', save).text, /상대 전력이 3씩/);
+});
+
 test('the 공지 tells of 랩 and carries its button', () => {
-  const n = NOTICES[0];
-  assert.equal(n.id, 'n-20261221-lab');
+  const n = NOTICES.find((x) => x.id === 'n-20261221-lab');
   assert.equal(n.act, 'lab');
   assert.match(n.title, /랩/);
   assert.ok(NOTICES.every((x, i) => i === 0 || NOTICES[i - 1].t >= x.t), 'newest first');

@@ -63,6 +63,7 @@ claude-header.is-lobby { display: none; }
 .lob-lg-tr svg { color: var(--gold); flex: none; }
 .lob-lg-tr b, .lob-lg-next b { color: var(--paper); font-size: 15px; }
 .lob-lg-next { display: none; overflow: hidden; text-overflow: ellipsis; }
+.lob-lg-of { display: none; }
 .lob-sq { flex: none; justify-content: center; width: 48px; padding: 0; color: var(--paper); }
 /* 계정: the account chip at the bar's left end (the user's "이거 옆으로 미루고 왼쪽 남는 공간에 계정 표시 넣어",
    2026-12-20). On a phone the bar has two rows: the chip, the visitor count and the coins, then the league with
@@ -485,6 +486,7 @@ button.lob-slot.is-ready small { color: var(--green); font-weight: 800; font-siz
   .lob-me-tx { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .lob-league { flex: 0 1 380px; }
   .lob-lg-guard, .lob-lg-next { display: block; }
+  .lob-lg-of { display: inline; white-space: pre; }
   .lob-lg-name { font-size: 22px; }
   .lob-sq { width: 56px; }
   .lob-top-gap { display: block; }
@@ -554,3 +556,9 @@ button.lob-slot.is-ready small { color: var(--green); font-weight: 800; font-siz
   .lob-btn, .lob-wide, .lob-league, .lob-coins, .lob-scout, .lob-sq, .lob-link, .lob-star, .lob-play, .lob-track, button.lob-slot { transition: transform .12s var(--ease); }
 }
 .is-reduced-motion .lob-btn, .is-reduced-motion .lob-wide, .is-reduced-motion .lob-play { transition: none; }
+
+/* nine-digit 트로피 ("1억 8,930만") on the narrowest phones: the words need the icon's room */
+@media (max-width: 379px) {
+  .lob-lg-tr svg { display: none; }
+  .lob-lg-tr b { font-size: 14px; letter-spacing: -.02em; }
+}

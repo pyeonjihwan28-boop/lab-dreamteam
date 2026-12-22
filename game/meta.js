@@ -32,7 +32,7 @@ import * as art from './art.js';
 import * as ui from './components.js';
 import { saveBestXIImage, warmDownloads } from './share-image.js';
 import * as league from './league.js'; // 경기장 리그: which finished teams may still play, the records
-import { LEAGUES as LEAGUE_LIST } from './league-data.js';
+import { LEAGUES as LEAGUE_LIST, trophyText, trophyChange } from './league-data.js';
 import { playWalkout, walkoutPick } from './walkout.js';
 
 const FUN_LINE = '포지션과 능력치는 대회 기록(골·MOM·결과)으로 재미 삼아 정한 값';
@@ -473,7 +473,7 @@ function albumBandHTML(app) {
       <p class="mt-fig"><span class="mt-alb-k">수집</span><b class="mt-big">${n}</b><span class="mt-of">/ ${total}</span><span class="mt-pct">${p}%</span></p>
       <span class="mt-meter mt-meter-ink mt-meter-lg" role="progressbar" aria-label="도감 수집" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${n}"><i style="width:${p}%"></i></span>
       <p class="mt-alb-total"><span>카드 총 <b>${fmt(all)}</b>장</span>${extra ? `<small>같은 카드 사본 ${fmt(extra)}장 포함</small>` : ''}</p>
-      <p class="mt-slant"><span>MOM ${momOwned}/${moms.length}</span><i>/</i><span>레전드 ${legOwned}/${legs.length}</span>${starred ? `<i>/</i><span>강화 ${starred}</span>` : ''}${fresh ? `<i>/</i><span>NEW ${fresh}</span>` : ''}</p>
+      <p class="mt-slant"><span>MOM ${momOwned}/${moms.length}</span><i>/</i><span>레전드 ${legOwned}/${legs.length}</span>${starred ? `<i>/</i><span>강화 ${starred}</span><i>/</i><span>별 ${fmt(logic.totalStars(save))}/${fmt(total * logic.ENH_MAX)}</span>` : ''}${fresh ? `<i>/</i><span>NEW ${fresh}</span>` : ''}</p>
     </div>
     <ul class="mt-alb-labs" aria-label="연구실별 수집">${labs}</ul>`;
 }
@@ -2074,6 +2074,14 @@ function emptyRecordsHTML(app) {
   </section>`;
 }
 
+/** The 레전드 시즌 that are over (league.seasonLog), newest first: "2027년 1월 골드 1억 8,000만"; '' before the first one. */
+function seasonRecHTML(app) {
+  let log = [];
+  try { log = league.seasonLog(app.save); } catch (err) { console.error(err); }
+  if (!log.length) return '';
+  return `<p class="mt-slant mt-lg-ssn" id="mt-lg-ssn"><span>레전드 시즌</span>${log.slice(0, 12).map((e) => `<i>/</i><span>${esc(e.name)} ${esc(e.rank)} ${esc(trophyText(e.top))}</span>`).join('')}</p>`;
+}
+
 /**
  * 기록실 > 경기장 리그: the league and 트로피, matches won / drawn / lost, promotions, tournaments, coins,
  * and the last matches (league.leagueSummary).
@@ -2085,27 +2093,28 @@ function leagueRecHTML(app) {
   const { info, stat, winRate, log } = sum;
   const tiles = [
     { k: '리그', v: esc(info.name) },
-    { k: '트로피', v: fmt(info.trophies) },
+    { k: '트로피', v: trophyText(info.trophies), long: true },
     { k: '경기', v: fmt(num(stat.p)), u: '회' },
     { k: '승 · 무 · 패', v: `${fmt(num(stat.w))} · ${fmt(num(stat.d))} · ${fmt(num(stat.l))}` },
     { k: '승률', v: winRate === null ? '–' : `${winRate}`, u: winRate === null ? '' : '%' },
     { k: '승격 · 강등', v: `${fmt(num(stat.up))} · ${fmt(num(stat.down))}` },
     { k: '토너먼트 우승', v: `${fmt(num(stat.cw))}`, u: ` / ${fmt(num(stat.cp))}회` },
-    { k: '받은 상금', v: fmt(num(stat.won)) },
+    { k: '받은 상금', v: trophyText(num(stat.won)), long: true }, // coins, nine digits too
   ];
   const rows = log.length
     ? `<ol class="mt-lg-log">${log.slice(0, 10).map((e) => `<li class="is-${esc(String(e.result).toLowerCase())}">
         <span class="mt-lg-r">${esc(e.word)}</span>
         <span class="mt-lg-n"><b>${esc(e.name)}${e.round ? ` ${esc(e.round)}` : ''}</b><small>${esc(e.opp)} · ${esc(e.when)}</small></span>
         <b class="mt-lg-sc">${esc(e.score)}</b>
-        <span class="mt-lg-d">${e.kind === 'c' ? '' : `코인 ${e.coins > 0 ? '+' : e.coins < 0 ? '−' : ''}${fmt(Math.abs(e.coins))} · `}트로피 ${e.trophies > 0 ? '+' : e.trophies < 0 ? '−' : ''}${fmt(Math.abs(e.trophies))}</span>
+        <span class="mt-lg-d">${e.kind === 'c' ? '' : `코인 ${e.coins > 0 ? '+' : e.coins < 0 ? '−' : ''}${fmt(Math.abs(e.coins))} · `}트로피 ${trophyChange(e.trophies)}</span>
       </li>`).join('')}</ol>`
     : `<div class="mt-empty mt-empty-sm"><p class="mt-empty-t">아직 경기장 경기가 없어요</p>
       <p class="mt-empty-d">드래프트 팀으로 경기장에 출전하면 여기에 기록</p></div>`;
   return `<div class="mt-lg">
     <div class="mt-lg-top"><span aria-hidden="true">${art.leagueBadgeSVG(info.lv, { size: 56 })}</span>
-      <ul class="mt-stats mt-lg-stats">${tiles.map((t) => `<li class="mt-stat"><span class="mt-stat-k">${esc(t.k)}</span><span class="mt-stat-v"><b>${t.v}</b>${t.u ? `<small>${esc(t.u)}</small>` : ''}</span></li>`).join('')}</ul>
+      <ul class="mt-stats mt-lg-stats">${tiles.map((t) => `<li class="mt-stat${t.long ? ' is-long' : ''}"><span class="mt-stat-k">${esc(t.k)}</span><span class="mt-stat-v"><b>${t.v}</b>${t.u ? `<small>${esc(t.u)}</small>` : ''}</span></li>`).join('')}</ul>
     </div>
+    ${seasonRecHTML(app)}
     ${rows}
     <button type="button" class="btn btn-ghost" data-act="stadium">${ico('stadium', 20)}<span>경기장 리그로</span></button>
   </div>`;

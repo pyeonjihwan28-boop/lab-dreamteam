@@ -1,6 +1,6 @@
 // tools/measure-rec.mjs - measures how often a team wins by how far its 경기력 is above the opponent's strength,
 // with the real match engine, as each kind of stadium plays (league.trialMatch): the plain match, the tournament
-// round (a draw goes to the shootout), 5 대 5 and 케미 2배. Prints the table league-data.js keeps as WIN_CURVES
+// round (a draw goes to the shootout), 5 대 5 and 케미 2배. Prints the table league-data.js keeps as WIN_CURVES (CURVES_FORM)
 // (the user's "경기장 별 추천 오버롤을 더 잘맞게", 2026-12-21).
 //
 //   node tools/measure-rec.mjs [matches per point, default 6000]
@@ -8,8 +8,8 @@ import { buildDB, FORMATIONS } from '../game/data.js';
 import { trialMatch } from '../game/league.js';
 
 const DB = buildDB();
-export const CURVE_FROM = -8;
-export const CURVE_TO = 12;
+export const CURVE_FROM = -14;
+export const CURVE_TO = 16;
 export const KINDS = [['plain', '', false], ['ko', '', true], ['five', 'five', false], ['chem2', 'chem2', false]];
 
 function rng(seed) {

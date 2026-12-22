@@ -34,35 +34,142 @@ const OPP_LEGACY = {
 const tuneMatch = (d) => ({ ...d, fee: d.fee * K, coins: d.coins * K, trophies: d.trophies * K, opp: LEGACY ? OPP_LEGACY[d.id] : d.opp });
 const tuneCup = (d) => ({ ...d, fee: d.fee * K, miles: d.miles.map((m) => m * K), opp: LEGACY ? OPP_LEGACY[d.id] : d.opp });
 
+/**
+ * The league lines (트로피 to be promoted into league 1..5) the game plays with since 2026-12-22 (the owner's "고점에
+ * 도달하기 너무 쉬워 어느 순간부터", then "6~8주로 해" for the way to the 레전드 리그): what a match pays stayed as it was, the way to
+ * the 에이스, 스타 and 레전드 리그 got longer. LINES_1221 are the lines of the day before (ten times the first ones): a save or
+ * a profile counted on them is moved over by `rebase`, so nobody loses a league or the way already made in it.
+ */
+export const LINES_1221 = freeze([0, 10000, 100000, 600000, 2500000]);
+const LINES = LEGACY ? [0, 1000, 10000, 60000, 250000] : [0, 10000, 1000000, 30000000, 200000000];
 /** Leagues 1-5, named after the card grades. min = 트로피 to be promoted into it. */
 export const LEAGUES = freeze([
-  { lv: 1, id: 'rook', name: '루키 리그', en: 'ROOKIE', min: 0 },
-  { lv: 2, id: 'reg', name: '주전 리그', en: 'REGULAR', min: 1000 },
-  { lv: 3, id: 'ace', name: '에이스 리그', en: 'ACE', min: 10000 },
-  { lv: 4, id: 'star', name: '스타 리그', en: 'STAR', min: 60000 },
-  { lv: 5, id: 'leg', name: '레전드 리그', en: 'LEGEND', min: 250000 },
-].map((d) => ({ ...d, min: d.min * K })));
+  { lv: 1, id: 'rook', name: '루키 리그', en: 'ROOKIE' },
+  { lv: 2, id: 'reg', name: '주전 리그', en: 'REGULAR' },
+  { lv: 3, id: 'ace', name: '에이스 리그', en: 'ACE' },
+  { lv: 4, id: 'star', name: '스타 리그', en: 'STAR' },
+  { lv: 5, id: 'leg', name: '레전드 리그', en: 'LEGEND' },
+].map((d) => ({ ...d, min: LINES[d.lv - 1] })));
 export const LEAGUE_MAX = LEAGUES.length;
+const NUM_KO = new Intl.NumberFormat('ko-KR');
+/**
+ * 트로피 as people say them, on every screen (the owner's "'1억 8,400만'처럼 표시", 2026-12-22): 184,123,456 is "1억 8,412만",
+ * 18,405,500 "1,840만", 23,000 "2만 3,000"; under 10,000 the number itself. From a million on what is under 만 is left out.
+ */
+export function trophyText(n) {
+  const v = Math.max(0, Math.trunc(Number(n) || 0));
+  const eok = Math.floor(v / 1e8), man = Math.floor((v % 1e8) / 1e4), rest = v < 1e6 ? v % 1e4 : 0;
+  return [eok ? `${NUM_KO.format(eok)}억` : '', man ? `${NUM_KO.format(man)}만` : '', rest ? NUM_KO.format(rest) : ''].filter(Boolean).join(' ') || '0';
+}
+/** What a match changed: "+50만", "−25만", "0". */
+export const trophyChange = (n) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${trophyText(Math.abs(n))}`;
 /** A league is lost when the 트로피 fall under this share of its `min` (the buffer against flip-flopping). */
 export const RELEGATION_SHARE = 0.8;
 /** Matches after a promotion during which the player cannot be relegated. */
 export const PROMO_SHIELD = 3;
 
 /**
- * How often a team wins (and loses) by how far its 경기력 is above the opponent's strength: percent at the margins
- * WIN_CURVE_FROM .. WIN_CURVE_FROM + 20, measured with the real match engine (tools/measure-rec.mjs, 6,000 matches
- * a point, teams as a draft makes them; 2026-12-21, the user's "경기장 별 추천 오버롤을 더 잘맞게"). One curve per
- * kind of match: plain (a stadium), ko (a tournament round or 무승부 없음: a draw goes to the shootout), five
- * (5 대 5) and chem2 (케미 2배). league.js reads the 추천 오버롤 and the chosen team's 예상 승률 from them. Measure
- * again when sim.js changes how goals fall (tests/league.test.js checks a few points).
+ * The lines a save's 트로피 are counted on: league.ln = 22 for today's (2026-12-22); without it league.rb = 10 says those of
+ * 2026-12-21 (the AMOUNT_SCALE of that day), and a save without either is older than both. `rb` stays in the save: an
+ * older build that opens it reads it and leaves the league alone. A profile in the shared store carries the 22 as `b`.
  */
-export const WIN_CURVE_FROM = -8;
-export const WIN_CURVES = freeze({
+export const RANK_BASIS = LEGACY ? K : 22;
+const leagueOn = (lines, tr) => { let lv = 1; lines.forEach((min, i) => { if (tr >= min) lv = i + 1; }); return lv; };
+/** 트로피 of league `lv` on the lines of 2026-12-21 as they stand on today's: the same league, the same share of the way on. */
+function moveTrophies(tr, lv) {
+  const A = LINES_1221, B = LINES, i = lv - 1;
+  if (tr < A[i]) return Math.floor((tr * B[i]) / A[i]);          // under the line of a league that is still held
+  if (lv === LEAGUE_MAX) return B[i] + (tr - A[i]);              // what stands above the 레전드 line stays the same number
+  return B[i] + Math.floor(((tr - A[i]) * (B[i + 1] - B[i])) / (A[i + 1] - A[i]));
+}
+/** { tr, lv } counted on the lines `basis` says (22, 10 or none: see RANK_BASIS), as they stand on today's lines. */
+export function rebase(tr, lv, basis) {
+  if (LEGACY || basis === RANK_BASIS) return { tr, lv };
+  const fair = leagueOn(LINES_1221, tr);
+  let l = lv;
+  // ranked again, once, when the lines went up ten times (2026-12-21, the user's "트로피 60만이면 레전드 리그는 아닌데 레전드
+  // 리그로 표시되는 문제"): a save from before that day has the league its 트로피 reached by those lines
+  if (basis !== K && l > fair) l = fair;
+  if (l === LEAGUE_MAX ? tr >= LINES[l - 1] * RELEGATION_SHARE : tr >= LINES_1221[l]) {
+    // more than this league held on the old lines: counted on today's already (an older build kept the number and lost the
+    // mark), or a gift that had not lifted the league yet
+    if (l === 1 || l === LEAGUE_MAX || tr >= LINES[l - 1] * RELEGATION_SHARE) return { tr, lv: l };
+    l = fair;
+  }
+  return { tr: moveTrophies(tr, l), lv: l };
+}
+/**
+ * The league of a save whose 트로피 are counted on today's lines but that an older build has played with since: at its next
+ * win that build's lower lines lift it, an 에이스 save into the 레전드 리그. It is in the league it had (`was`, from the note
+ * logic.js keeps) or in a higher one that its 트로피 reach on today's lines; one that was lost there is lost.
+ */
+const leagueBack = (tr, lv, was) => (lv < was ? lv : Math.max(was, leagueOn(LINES, tr)));
+/** 트로피 given in the amounts of 2026-12-21 (logic.GIFTS), added to a league's: they are worth on today's lines what they were then. */
+export function addGiftTrophies(league, n) {
+  const tr = int(get(league, 'tr'), 0, 0, TROPHY_MAX);
+  if (LEGACY) return tr + n;
+  const A = LINES_1221, B = LINES, lv = int(get(league, 'lv'), 1, 1, LEAGUE_MAX), i = lv - 1;
+  const was = tr < B[i] ? (tr * A[i]) / B[i] : lv === LEAGUE_MAX ? A[i] + (tr - B[i]) : A[i] + ((tr - B[i]) * (A[i + 1] - A[i])) / (B[i + 1] - B[i]);
+  const then = Math.floor(was + 1e-6) + n;
+  return Math.max(tr, moveTrophies(then, Math.max(lv, leagueOn(A, then))));
+}
+
+/**
+ * 레전드 시즌 (2026-12-22): a reason to go on after the last promotion. A season is a calendar month in Korean time. Its rank
+ * is the most 트로피 above the 레전드 line at any moment of it. When a season the player took part in is over, half of what
+ * stands above the line stays (never under it; coins, cards, stars and 칭호 are not touched), and the rank is kept in the
+ * save. A month counts from `least` matches on, one day of 베스트 VII matches: one with fewer leaves no rank and costs
+ * nothing, so looking in now and then is never worse than staying away. No server: every device does this for itself.
+ */
+export const SEASON = freeze({
+  first: 2027 * 12,   // January 2027 is the first one (year x 12 + month): what is played before it counts for it
+  keep: 0.5,
+  least: 15,
+  ranks: [
+    // simulated: somebody who plays much (20 drafts, 15 베스트 VII matches a day) comes back to 챔피언 about the 25th of a
+    // month from the fourth or fifth season on; 3 drafts and 10 matches a day come near 다이아
+    { r: 1, name: '브론즈', min: 0 }, { r: 2, name: '실버', min: 50000000 }, { r: 3, name: '골드', min: 120000000 },
+    { r: 4, name: '다이아', min: 220000000 }, { r: 5, name: '챔피언', min: 350000000 },
+  ],
+});
+export const SEASON_LOG_MAX = 24;
+
+/**
+ * How often a team wins (and loses) by how far its 경기력 is above the opponent's strength: percent at the margins from
+ * WIN_CURVE_FROM up, one step a point, measured with the real match engine (tools/measure-rec.mjs, teams as a draft
+ * makes them; 2026-12-21, the user's "경기장 별 추천 오버롤을 더 잘맞게"). One curve per kind of match: plain (a stadium), ko
+ * (a tournament round or 무승부 없음: a draw goes to the shootout), five (5 대 5) and chem2 (케미 2배). league.js reads the
+ * 추천 오버롤 from them; the 예상 승률 on a card is worked out for the very team (league.js teamOdds). CURVES_FORM (96,000
+ * matches a point) are those of the opponents with a form (OPP_FORM, 2026-12-22), CURVES_FIRST those before, for the
+ * rule tests. Measure again when sim.js changes how goals fall or OPP_FORM changes (tests/league-balance.test.js and
+ * league.test.js check points of both).
+ */
+const CURVES_FIRST = {
   plain: { win: [0, 0, 0, 0, 0.2, 2.3, 6.4, 12.2, 20.4, 31.3, 43.7, 57.3, 72.1, 85.2, 95, 98.3, 99.7, 100, 100, 100, 100], loss: [99.9, 99.3, 96.5, 89.8, 78.6, 64.6, 49.2, 36.4, 24.7, 15.7, 7.9, 3.2, 1, 0.1, 0, 0, 0, 0, 0, 0, 0] },
   ko: { win: [0, 0.3, 1.6, 4.1, 9.4, 17, 26.7, 37.5, 49.6, 58.6, 68.8, 79.3, 87.9, 94.1, 97.9, 99.3, 99.9, 100, 100, 100, 100], loss: [100, 99.7, 98.4, 95.9, 90.6, 83, 73.3, 62.5, 50.4, 41.4, 31.2, 20.7, 12.1, 5.9, 2.1, 0.7, 0.1, 0, 0, 0, 0] },
   five: { win: [0, 0, 0, 0.2, 0.6, 1.9, 5.3, 9.1, 17.6, 27.7, 39.8, 54, 67.8, 78.3, 88, 94.6, 97.9, 99.5, 99.9, 100, 100], loss: [99.5, 98.1, 94.6, 87.7, 79, 67.3, 52.3, 39, 27, 16.7, 10.2, 4.4, 1.7, 0.7, 0.2, 0, 0, 0, 0, 0, 0] },
   chem2: { win: [0, 0, 0.1, 0.7, 2.2, 6, 11.7, 19.7, 29.3, 42.4, 54.5, 69.4, 82.8, 92, 97, 99.4, 99.8, 100, 100, 100, 100], loss: [98.8, 96.3, 90, 79.4, 66.8, 52.6, 39.4, 27.7, 18.8, 9.9, 4.5, 1.7, 0.5, 0, 0, 0, 0, 0, 0, 0, 0] },
-});
+};
+const CURVES_FORM = {
+  plain: { win: [0, 0, 0, 0, 0, 0, 0.2, 0.6, 1.6, 3.3, 6, 10, 15, 21.7, 30.2, 39.1, 48.4, 58.1, 66.9, 75.3, 82.5, 88.5, 93.4, 96.7, 98.8, 99.6, 99.9, 100, 100, 100, 100], loss: [100, 100, 100, 99.7, 99, 97.3, 94.3, 89.8, 83.8, 76.9, 68.8, 60, 50.5, 40.9, 31.3, 23.5, 16.4, 10.9, 6.8, 3.8, 1.9, 0.8, 0.2, 0, 0, 0, 0, 0, 0, 0, 0] },
+  ko: { win: [0, 0, 0, 0.1, 0.5, 1.2, 2.5, 4.9, 8.3, 12.5, 18.1, 24.4, 31.9, 40.3, 48.9, 57.8, 66.4, 74.1, 80.6, 86.6, 91, 94.4, 97.1, 98.7, 99.5, 99.8, 100, 100, 100, 100, 100], loss: [100, 100, 100, 99.9, 99.6, 98.9, 97.5, 95.1, 91.8, 87.5, 81.9, 75.6, 68.1, 59.7, 51.1, 42.2, 33.6, 26, 19.4, 13.4, 9, 5.6, 2.9, 1.3, 0.5, 0.2, 0.1, 0, 0, 0, 0] },
+  five: { win: [0, 0, 0, 0, 0, 0.1, 0.2, 0.6, 1.3, 2.7, 5, 8.6, 13.3, 19.4, 27, 35.4, 44.6, 53.7, 62.8, 71.2, 78.8, 85.5, 90.8, 94.6, 97.1, 98.7, 99.5, 99.8, 100, 100, 100], loss: [100, 100, 99.9, 99.5, 98.6, 96.8, 93.8, 89.9, 84.3, 77.4, 69.5, 60.8, 51.4, 42.4, 33.3, 25.2, 17.7, 11.9, 7.5, 4.4, 2.3, 1, 0.4, 0.2, 0, 0, 0, 0, 0, 0, 0] },
+  chem2: { win: [0, 0, 0, 0, 0, 0.2, 0.6, 1.6, 3.1, 5.8, 9.5, 14.5, 20.7, 28.6, 37.3, 46.7, 56.1, 65.3, 73.6, 81, 87.4, 92.4, 95.9, 98.2, 99.3, 99.8, 100, 100, 100, 100, 100], loss: [100, 99.9, 99.7, 99, 97.4, 94.6, 90.4, 84.7, 77.9, 70, 61.4, 52.1, 43, 33.6, 25.3, 18.1, 12, 7.7, 4.4, 2.4, 1, 0.4, 0.1, 0, 0, 0, 0, 0, 0, 0, 0] },
+};
+export const WIN_CURVE_FROM = LEGACY ? -8 : -14;
+export const WIN_CURVES = freeze(LEGACY ? CURVES_FIRST : CURVES_FORM);
+/** How far a match's opponent may stand above or below the strength of its stadium (league.js opponent; the owner's "조금씩 달라지게"). */
+export const OPP_FORM = LEGACY ? 0 : 5;
+/**
+ * 추천 오버롤 (league.js recOvr) = the lowest 경기력 that wins there at least this often (percent), by the league of the
+ * stadium: seven matches in ten in the first two leagues, a real contest in the upper ones. The nine numbers the player
+ * reads are the owner's (75 ... 115); the opponents' strengths in the tables below are set so that they come out.
+ */
+export const REC_WINS = freeze(LEGACY ? {} : { 1: 70, 2: 70, 3: 60, 4: 55, 5: 55 });
+/** 따라오는 상대 (league.js oppFor): from this league's stadiums up ... */
+export const RIVAL_FROM = LEGACY ? Infinity : 2;
+/** ... the opponent takes back this share of what a team stands above the 추천 오버롤. */
+export const RIVAL_FOLLOW = 0.8;
 
 /**
  * The nine stadiums. fee -> prize coins + prize trophies are the user's amounts (2026-12-19).
@@ -74,19 +181,19 @@ export const WIN_CURVES = freeze({
  * 48/18/34 at s8 and 40/18/42 at s9 - the upper stadiums are for teams whose cards have stars.
  */
 // 2026-12-21, the user's balance ("경기장 9개니까 올라갈수록 … 추천 OVR 5씩 증가하게", "아 75"): the 추천 오버롤 of the
-// nine stadiums is 75, 80, 85, 90, 95, 100, 105, 110, 115 - the opponent's strength is 4 under it (71 ... 111, the
-// margin that wins seven matches in ten by WIN_CURVES.plain). The specials and the tournaments stand beside the
+// nine stadiums is 75, 80, 85, 90, 95, 100, 105, 110, 115. Since 2026-12-22 the opponent's strength is 5 under it in the
+// first two leagues, 4 in the 에이스 리그 and 3 above (REC_WINS; 4 everywhere before). The specials and the tournaments stand beside the
 // stadiums of their league. The win rates in the comment above were measured with the strengths before this.
 export const STADIUMS = freeze([
-  { id: 's1', lv: 1, name: '연구동 앞 잔디밭', fee: 25, coins: 50, trophies: 50, bx: 0, opp: 71, art: 'lawn' },
-  { id: 's2', lv: 1, name: '기숙사 뒤 흙운동장', fee: 250, coins: 500, trophies: 500, bx: 0, opp: 76, art: 'dirt' },
-  { id: 's3', lv: 2, name: '체육관 옆 풋살장', fee: 1000, coins: 2000, trophies: 2000, bx: 0, opp: 81, art: 'cage' },
-  { id: 's4', lv: 2, name: '학생회관 인조잔디 구장', fee: 2000, coins: 4000, trophies: 4000, bx: 0, opp: 86, art: 'turf' },
+  { id: 's1', lv: 1, name: '연구동 앞 잔디밭', fee: 25, coins: 50, trophies: 50, bx: 0, opp: 70, art: 'lawn' },
+  { id: 's2', lv: 1, name: '기숙사 뒤 흙운동장', fee: 250, coins: 500, trophies: 500, bx: 0, opp: 75, art: 'dirt' },
+  { id: 's3', lv: 2, name: '체육관 옆 풋살장', fee: 1000, coins: 2000, trophies: 2000, bx: 0, opp: 80, art: 'cage' },
+  { id: 's4', lv: 2, name: '학생회관 인조잔디 구장', fee: 2000, coins: 4000, trophies: 4000, bx: 0, opp: 85, art: 'turf' },
   { id: 's5', lv: 3, name: '본관 앞 중앙 운동장', fee: 4000, coins: 8000, trophies: 8000, bx: 0, opp: 91, art: 'track' },
   { id: 's6', lv: 3, name: '공학관 옥상 구장', fee: 8000, coins: 16000, trophies: 16000, bx: 0, opp: 96, art: 'roof' },
-  { id: 's7', lv: 4, name: '종합운동장 보조 구장', fee: 16000, coins: 32000, trophies: 32000, bx: 0, opp: 101, art: 'stand' },
-  { id: 's8', lv: 4, name: '종합운동장 주경기장', fee: 25000, coins: 50000, trophies: 50000, bx: 90, opp: 106, art: 'bowl' },
-  { id: 's9', lv: 5, name: '대학 연합 결승 경기장', fee: 32000, coins: 64000, trophies: 64000, bx: 95, opp: 111, art: 'final' },
+  { id: 's7', lv: 4, name: '종합운동장 보조 구장', fee: 16000, coins: 32000, trophies: 32000, bx: 0, opp: 102, art: 'stand' },
+  { id: 's8', lv: 4, name: '종합운동장 주경기장', fee: 25000, coins: 50000, trophies: 50000, bx: 90, opp: 107, art: 'bowl' },
+  { id: 's9', lv: 5, name: '대학 연합 결승 경기장', fee: 32000, coins: 64000, trophies: 64000, bx: 95, opp: 112, art: 'final' },
 ].map(tuneMatch));
 
 /**
@@ -95,10 +202,10 @@ export const STADIUMS = freeze([
  * 'chem2' (the chemistry bonus counts twice) · 'glory' (no prize coins, 트로피 only).
  */
 export const SPECIALS = freeze([
-  { id: 'x1', lv: 4, name: '옥상 풋살 코트', fee: 10000, coins: 20000, trophies: 20000, bx: 0, opp: 101, twist: 'five', twistName: '5 대 5', twistText: '골키퍼와 가장 강한 4명만 뛰어요', art: 'court' },
-  { id: 'x2', lv: 4, name: '야간 조명 경기', fee: 10000, coins: 20000, trophies: 20000, bx: 0, opp: 101, twist: 'nodraw', twistName: '무승부 없음', twistText: '비기면 승부차기로 끝까지 가요', art: 'night' },
-  { id: 'x3', lv: 5, name: '개교기념 더비', fee: 26000, coins: 52000, trophies: 52000, bx: 90, opp: 109, twist: 'chem2', twistName: '케미 2배', twistText: '케미 보너스가 두 배로 들어가요', art: 'derby' },
-  { id: 'x4', lv: 5, name: '명예의 전당 초청전', fee: 30000, coins: 0, trophies: 90000, bx: 95, opp: 111, twist: 'glory', twistName: '트로피만', twistText: '코인 상금 없이 트로피를 크게 걸어요', art: 'hall' },
+  { id: 'x1', lv: 4, name: '옥상 풋살 코트', fee: 10000, coins: 20000, trophies: 20000, bx: 0, opp: 102, twist: 'five', twistName: '5 대 5', twistText: '골키퍼와 가장 강한 4명만 뛰어요', art: 'court' },
+  { id: 'x2', lv: 4, name: '야간 조명 경기', fee: 10000, coins: 20000, trophies: 20000, bx: 0, opp: 103, twist: 'nodraw', twistName: '무승부 없음', twistText: '비기면 승부차기로 끝까지 가요', art: 'night' },
+  { id: 'x3', lv: 5, name: '개교기념 더비', fee: 26000, coins: 52000, trophies: 52000, bx: 90, opp: 111, twist: 'chem2', twistName: '케미 2배', twistText: '케미 보너스가 두 배로 들어가요', art: 'derby' },
+  { id: 'x4', lv: 5, name: '명예의 전당 초청전', fee: 30000, coins: 0, trophies: 90000, bx: 95, opp: 112, twist: 'glory', twistName: '트로피만', twistText: '코인 상금 없이 트로피를 크게 걸어요', art: 'hall' },
 ].map(tuneMatch));
 export const SPECIAL_DAYS = 2;
 
@@ -111,13 +218,13 @@ export const SPECIAL_DAYS = 2;
  * opp = the three rounds' opponent mean OVR.
  */
 export const CUPS = freeze([
-  { id: 't1', lv: 1, name: '새내기 컵', fee: 100, miles: [50, 75, 150], bx: 0, opp: [70, 73, 76],
+  { id: 't1', lv: 1, name: '새내기 컵', fee: 100, miles: [50, 75, 150], bx: 0, opp: [69, 72, 75],
     prizes: [{ kind: 'card', tier: 'reg', n: 1 }, { kind: 'pack', grade: 1, n: 1 }, { kind: 'item', pick: [['reroll', 2], ['charm', 3]] }] },
-  { id: 't2', lv: 2, name: '연구실 컵', fee: 2500, miles: [1250, 1875, 3750], bx: 0, opp: [80, 83, 86],
+  { id: 't2', lv: 2, name: '연구실 컵', fee: 2500, miles: [1250, 1875, 3750], bx: 0, opp: [79, 82, 85],
     prizes: [{ kind: 'card', tier: 'ace', n: 1 }, { kind: 'pack', grade: 3, n: 1 }, { kind: 'item', pick: [['mom', 2], ['reroll', 10]] }] },
-  { id: 't3', lv: 3, name: '단과대 컵', fee: 10000, miles: [5000, 7500, 15000], bx: 0, opp: [90, 93, 96],
+  { id: 't3', lv: 3, name: '단과대 컵', fee: 10000, miles: [5000, 7500, 15000], bx: 0, opp: [89, 92, 95],
     prizes: [{ kind: 'card', tier: 'star', n: 2 }, { kind: 'pack', grade: 4, n: 2 }, { kind: 'item', pick: [['pick', 1], ['mom', 6]] }] },
-  { id: 't4', lv: 4, name: '총장배', fee: 100000, miles: [50000, 75000, 150000], bx: 0, opp: [100, 103, 106],
+  { id: 't4', lv: 4, name: '총장배', fee: 100000, miles: [50000, 75000, 150000], bx: 0, opp: [99, 102, 105],
     prizes: [{ kind: 'card', tier: 'leg', n: 3 }, { kind: 'pack', grade: 5, n: 5 }, { kind: 'item', pick: [['pick', 5]] }] },
   { id: 't5', lv: 5, name: '연합 챔피언스 컵', fee: 150000, miles: [75000, 100000, 225000], bx: 95, opp: [106, 109, 111],
     prizes: [{ kind: 'card', tier: 'leg', n: 4 }, { kind: 'pack', grade: 5, n: 8 }, { kind: 'item', pick: [['pick', 8]] }] },
@@ -125,6 +232,19 @@ export const CUPS = freeze([
     prizes: [{ kind: 'card', tier: 'leg', n: 5 }, { kind: 'pack', grade: 5, n: 10 }, { kind: 'item', pick: [['pick', 10]] }] },
 ].map(tuneCup));
 export const CUP_ROUNDS = freeze(['8강', '4강', '결승']);
+/**
+ * 2026-12-22 (the owner's "강해지게"): every further run at the same cup on one day meets opponents this much stronger (the
+ * first run of a day the listed ones, the next day starts again). A tournament has no limit a day, costs no 트로피 when it
+ * is lost and could turn coins into 트로피 without end; now the first runs of a day are worth the most and nobody is ever
+ * turned away.
+ */
+export const CUP_DAY_STEP = LEGACY ? 0 : 3;
+const CUP_UP_MAX = 300;
+/**
+ * The opponents' strengths of 2026-12-21 where a shootout can wait: one that was kicked off before the strengths changed
+ * (2026-12-22) is finished against the team it began with (league.js pkCtx).
+ */
+export const OPP_1221 = freeze({ x2: 101, t1: [70, 73, 76], t2: [80, 83, 86], t3: [90, 93, 96], t4: [100, 103, 106], t5: [106, 109, 111], t6: [108, 111, 113] });
 
 /**
  * 온라인 토너먼트 (the user's "여기에 온라인 토너먼트 하고 친선 경기도 추가해" on the 경기장 tabs, 2026-12-20): eight teams,
@@ -210,9 +330,9 @@ export function newLeague() {
     pk: null,         // the 승부차기 that waits for the player (league.js), or null
     on: null,         // the 온라인 토너먼트 in progress (league.js), or null
     dl: null,         // the hand-played 온라인 대전 that has kicked off and is not settled yet: { t, at } (league.js), or null
-    // rb: the AMOUNT_SCALE this league was last ranked by (normalizeLeague). Only where the amounts were scaled,
-    // so a league of the first tables keeps the shape it always had.
-    ...(K > 1 ? { rb: K } : {}),
+    // rb, ln: the lines its 트로피 are counted on (RANK_BASIS). Only where the amounts were scaled, so a league of the
+    // first tables keeps the shape it always had.
+    ...(K > 1 ? { rb: K, ln: RANK_BASIS } : {}),
   };
 }
 
@@ -227,6 +347,8 @@ function int(x, def, lo, hi) {
 }
 const has = (list, id) => list.some((x) => x.id === id);
 const DATE_KEY_RE = /^\d{4}-\d{2}-\d{2}$/;
+/** Dates a day book keeps beside its own (league.js turnDay). */
+export const DAYS_KEPT = 40;
 
 function normLog(raw) {
   if (!isObj(raw)) return null;
@@ -269,6 +391,9 @@ function normRun(raw, teamOk) {
     formation: String(formation), ids, won, seed: int(get(raw, 'seed'), 0, 0, 0xffffffff),
   };
   if (get(raw, 'bx') === true) out.bx = true;
+  // how much stronger this run's opponents are (a further run on one day, CUP_DAY_STEP); absent for the first
+  const up = int(get(raw, 'up'), 0, 0, CUP_UP_MAX);
+  if (up > 0) out.up = up;
   return out;
 }
 
@@ -365,14 +490,49 @@ function normPk(raw, teamOk, run, on) {
     seed: int(get(raw, 'seed'), 0, 0, 0xffffffff), opp, gf, ga: gf, fee: int(get(raw, 'fee'), 0, 0, COUNT_MAX), my, op,
   };
   if (get(raw, 'bx') === true) out.bx = true;
+  if (get(raw, 'fm') === 1) out.fm = 1;   // kicked off since the opponents have a form (league.js opponent)
+  return out;
+}
+
+/** A day book: { d: date, n: what was counted on it, h: { [another date]: n } } (league.js bestXIDay, cupDay) or null. */
+function normDays(raw, countOf) {
+  const d = get(raw, 'd'), n = countOf(get(raw, 'n')), rest = get(raw, 'h');
+  if (typeof d !== 'string' || !DATE_KEY_RE.test(d) || n === null) return null;
+  const h = {};
+  if (isObj(rest)) for (const k of Object.keys(rest).filter((x) => x !== d && DATE_KEY_RE.test(x)).sort().slice(-DAYS_KEPT)) { const c = countOf(rest[k]); if (c !== null) h[k] = c; }
+  return Object.keys(h).length ? { d, n, h } : { d, n };
+}
+
+/**
+ * The season kept in the save: { s: its number, n: matches in it, top: the most 트로피 above the line, best: the highest rank
+ * ever, log: [{ s, r, top }] newest first, u: { s, n, top, cut } what the last close did (absent before the first) } or null.
+ * best = the highest rank a save's note tells of, when the season itself was lost (logic.js readNote).
+ */
+function normSeason(raw, best = 0) {
+  const no = (x) => int(x, -1, -1, 1200000);
+  const s = no(get(raw, 's'));
+  if (s < SEASON.first) return best > 0 ? { s: SEASON.first, n: 0, top: 0, best, log: [] } : null;
+  const R = SEASON.ranks.length;
+  const out = { s, n: int(get(raw, 'n'), 0, 0, COUNT_MAX), top: int(get(raw, 'top'), 0, 0, TROPHY_MAX), best: Math.max(best, int(get(raw, 'best'), 0, 0, R)), log: [] };
+  const log = get(raw, 'log');
+  for (const e of Array.isArray(log) ? log : []) {
+    if (!isObj(e) || out.log.length >= SEASON_LOG_MAX) continue;
+    const es = no(get(e, 's')), r = int(get(e, 'r'), 0, 0, R);
+    if (es < SEASON.first || r < 1) continue;
+    out.log.push({ s: es, r, top: int(get(e, 'top'), 0, 0, TROPHY_MAX) });
+    out.best = Math.max(out.best, r);
+  }
+  const u = get(raw, 'u'), us = no(get(u, 's'));
+  if (us >= SEASON.first && us < s) out.u = { s: us, n: int(get(u, 'n'), 0, 0, COUNT_MAX), top: int(get(u, 'top'), 0, 0, TROPHY_MAX), cut: int(get(u, 'cut'), 0, 0, TROPHY_MAX) };
   return out;
 }
 
 /**
  * Coerces any stored value into a valid save.league (never throws; a missing or broken one is a fresh
  * league). Idempotent, and a league written by the game comes back with the same keys in the same order.
+ * note = { lv, peak, best }: what the save noted for the case that an older build drops keys of the league (logic.js readNote).
  */
-export function normalizeLeague(raw, teamOk) {
+export function normalizeLeague(raw, teamOk, note = null) {
   const out = newLeague();
   try {
     if (!isObj(raw)) return out;
@@ -380,13 +540,14 @@ export function normalizeLeague(raw, teamOk) {
     out.lv = int(get(raw, 'lv'), 1, 1, LEAGUE_MAX);
     out.peak = Math.max(out.lv, int(get(raw, 'peak'), out.lv, 1, LEAGUE_MAX));
     out.shield = int(get(raw, 'shield'), 0, 0, PROMO_SHIELD);
-    // Ranked again, once, when the lines moved (2026-12-21: every line ten times, "단 기존 플레이어의 트로피는 그대로
-    // 유지"; the user's "트로피 60만이면 레전드 리그는 아닌데 레전드 리그로 표시되는 문제"): a save from before keeps its
-    // 트로피 and takes the league they reach by the new lines. The highest league it once reached (peak) stays.
-    if (K > 1 && get(raw, 'rb') !== K) {
-      let fair = 1;
-      for (const lg of LEAGUES) if (out.tr >= lg.min) fair = lg.lv;
-      if (out.lv > fair) { out.lv = fair; out.shield = 0; }
+    // the lines moved twice (2026-12-21 and -22): counted on today's, once
+    if (K > 1) {
+      const back = !!note && get(raw, 'ln') !== RANK_BASIS;   // it was counted on them before an older build had it
+      const now = back ? { tr: out.tr, lv: leagueBack(out.tr, out.lv, note.lv) } : rebase(out.tr, out.lv, get(raw, 'ln') === RANK_BASIS ? RANK_BASIS : get(raw, 'rb'));
+      if (now.lv < out.lv) out.shield = 0;
+      out.tr = Math.min(TROPHY_MAX, now.tr);
+      out.lv = now.lv;
+      out.peak = Math.max(back ? note.peak : out.peak, out.lv);
     }
     const used = get(raw, 'used');
     if (Array.isArray(used)) {
@@ -432,9 +593,22 @@ export function normalizeLeague(raw, teamOk) {
     try { out.pk = normPk(get(raw, 'pk'), teamOk, out.run, out.on); } catch { out.pk = null; }
     const dl = get(raw, 'dl');
     if (isObj(dl) && Number.isFinite(Number(get(dl, 'at')))) out.dl = { t: int(get(dl, 't'), 0, 0, COUNT_MAX), at: Number(get(dl, 'at')) };
-    // the 베스트 VII's stadium matches of one day: { d: 'YYYY-MM-DD', n } (league.js bestXIDay); absent until the first
-    const bxd = get(raw, 'bxd');
-    if (isObj(bxd) && typeof get(bxd, 'd') === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(get(bxd, 'd'))) out.bxd = { d: get(bxd, 'd'), n: int(get(bxd, 'n'), 0, 0, 9999) };
+    // what a league gets on the way, in the order it got it: bxd = the 베스트 VII's stadium matches of a day (n = how many),
+    // cd = the tournaments entered on it (n = { [cupId]: runs }), sn = the 레전드 시즌 (league.js syncSeason)
+    const later = {
+      bxd: (x) => normDays(x, (n) => int(n, 0, 0, 9999)),
+      cd: (x) => normDays(x, (runs) => {
+        if (!isObj(runs)) return null;
+        const n = {};
+        for (const k of Object.keys(runs)) { const c = has(CUPS, k) ? int(get(runs, k), 0, 0, 9999) : 0; if (c > 0) n[k] = c; }
+        return n;
+      }),
+      sn: (x) => normSeason(x, note ? note.best : 0),
+    };
+    for (const k of new Set([...Object.keys(raw).filter((x) => Object.prototype.hasOwnProperty.call(later, x)), 'sn'])) {
+      const v = later[k](get(raw, k));
+      if (v) out[k] = v;
+    }
   } catch { /* keep what was read */ }
   return out;
 }

@@ -12,8 +12,8 @@
 
 import { LAB, FORMATIONS, buildDB, hashStr, mulberry32, OVR_MAX } from './data.js';
 import * as L from './logic.js';
-import { dreamTeam, squadTeam, simulateMatch } from './sim.js';
-import { BESTXI_HALF, LEAGUES, LEAGUE_MAX, RELEGATION_SHARE, PROMO_SHIELD, STADIUMS, SPECIALS, SPECIAL_DAYS, CUPS, CUP_ROUNDS, CUP_REFRESH_SHARE, LOG_MAX, USED_MAX, newLeague, PACK_SLOTS, PACK_WAIT_MIN, ONLINE, duelDef, onlineDef, BESTXI_DAY_MAX, DUEL, ONLINE_SEATS, WIN_CURVES, WIN_CURVE_FROM } from './league-data.js';
+import { dreamTeam, squadTeam, simulateMatch, strength, matchOdds } from './sim.js';
+import { BESTXI_HALF, LEAGUES, LEAGUE_MAX, RELEGATION_SHARE, PROMO_SHIELD, STADIUMS, SPECIALS, SPECIAL_DAYS, CUPS, CUP_ROUNDS, CUP_REFRESH_SHARE, LOG_MAX, USED_MAX, newLeague, PACK_SLOTS, PACK_WAIT_MIN, ONLINE, duelDef, onlineDef, BESTXI_DAY_MAX, DUEL, ONLINE_SEATS, WIN_CURVES, WIN_CURVE_FROM, OPP_FORM, RIVAL_FROM, RIVAL_FOLLOW, REC_WINS, CUP_DAY_STEP, OPP_1221, SEASON, SEASON_LOG_MAX, DAYS_KEPT, trophyText, trophyChange } from './league-data.js';
 
 const DB = buildDB();
 const isObj = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
@@ -106,6 +106,133 @@ export function promoteNow(save) {
   g.tr = Math.max(0, Math.trunc(Number(g.tr)) || 0);
   g.lv = Math.max(1, Math.min(LEAGUE_MAX, Math.trunc(Number(g.lv)) || 1));
   return promote(g);
+}
+
+// ---------------------------------------------------------------------------
+// 레전드 시즌 (league-data.js SEASON; 2026-12-22): one calendar month in Korean time, whatever clock zone the device
+// has. save.league.sn = { s, n, top, best, log, u } (league-data.js normSeason) from the first match in the 레전드 리그 on.
+// syncSeason closes a season that is over (the screens call it, and every match before it is booked); noteSeason counts
+// a match.
+// ---------------------------------------------------------------------------
+
+const KST_MS = 9 * 3600000;
+/** The Korean month a clock shows: year x 12 + month (0..11). */
+function monthNo(now) {
+  const d = new Date(toDate(now).getTime() + KST_MS);
+  return d.getUTCFullYear() * 12 + d.getUTCMonth();
+}
+/** The season of a moment: its month, never before the first one. */
+export const seasonNo = (now) => Math.max(SEASON.first, monthNo(now));
+/** "1월 시즌" (with `year`: "2027년 1월"). */
+export const seasonName = (no, year = false) => (year ? `${Math.floor(no / 12)}년 ${(no % 12) + 1}월` : `${(no % 12) + 1}월 시즌`);
+const legendLine = () => LEAGUES[LEAGUE_MAX - 1].min;
+const overLine = (g) => Math.max(0, (Math.trunc(Number(g.tr)) || 0) - legendLine());
+/** The 트로피 a season that counted leaves of `tr`: SEASON.keep of what stands above the 레전드 line, never less than the line. */
+export const afterSeason = (tr) => Math.min(tr, legendLine() + Math.floor(Math.max(0, tr - legendLine()) * SEASON.keep));
+/** The rank { r, name, min } that `top` 트로피 above the line give. */
+export function seasonRank(top) {
+  let out = SEASON.ranks[0];
+  for (const k of SEASON.ranks) if ((Number(top) || 0) >= k.min) out = k;
+  return out;
+}
+
+/**
+ * Closes the season in the save when it is over: its rank goes into the log and, of the 트로피 above the 레전드 line,
+ * SEASON.keep stays (afterSeason). Once, however long the player was away: the months between do not count. A month with
+ * fewer than SEASON.least matches leaves no trace. { no, name, rank, top, cut } of the closed one (cut = the 트로피 it took), or null.
+ *
+ * A clock that is wrong for a moment costs nothing. One that has lost its time (an empty battery: a year before the game)
+ * says nothing at all. One that had run ahead closed a season too early: that close is taken back (sn.u is what it did)
+ * as long as the month after it does not count yet, or lies more than a month ahead.
+ */
+export function syncSeason(save, now) {
+  const g = isObj(save) && isObj(save.league) ? save.league : null;
+  const sn = g && isObj(g.sn) ? g.sn : null;
+  if (!sn) return null;
+  const cur = seasonNo(now);
+  if (sn.s === cur) return null;
+  if (sn.s > cur) {
+    if (monthNo(now) < SEASON.first - 1) return null;
+    const u = sn.u, far = sn.s > cur + 1;
+    if (isObj(u) && cur >= u.s && (far || sn.n < SEASON.least)) {
+      g.tr = Math.max(0, Math.trunc(Number(g.tr)) || 0) + u.cut;
+      sn.s = u.s; sn.n += u.n; sn.top = Math.max(sn.top, u.top);
+      sn.log = sn.log.filter((e) => e.s !== u.s);
+      delete sn.u;
+      return syncSeason(save, now);
+    }
+    if (far) { sn.s = cur; sn.n = 0; sn.top = 0; delete sn.u; }   // counted anew from here; nothing is halved for it
+    return null;
+  }
+  const no = sn.s, played = (Number(sn.n) || 0) >= SEASON.least, top = Math.max(0, Number(sn.top) || 0), rank = seasonRank(top);
+  let cut = 0;
+  if (played) {
+    if (!Array.isArray(sn.log)) sn.log = [];
+    const same = sn.log.find((e) => isObj(e) && e.s === no);
+    if (same) { same.top = Math.max(Number(same.top) || 0, top); same.r = Math.max(same.r | 0, rank.r); } else sn.log.unshift({ s: no, r: rank.r, top });
+    if (sn.log.length > SEASON_LOG_MAX) sn.log.length = SEASON_LOG_MAX;
+    sn.best = Math.max(sn.best | 0, rank.r);
+    const left = afterSeason(g.tr);
+    cut = g.tr - left;
+    sn.u = { s: no, n: sn.n, top, cut };
+    g.tr = left;
+  }
+  sn.s = cur;
+  sn.n = 0;
+  sn.top = 0;
+  return played ? { no, name: seasonName(no), rank, top, cut } : null;
+}
+/** The one line that tells of it (a toast, or the result of the match that found the month over). */
+export const seasonEndText = (e) => `${e.name} 끝 · ${e.rank.name}${e.cut > 0 ? ' · 넘은 트로피는 절반으로' : ''}`;
+
+/** Counts a booked match in the 레전드 리그 for the season: the rank it newly reached, or null (none before SEASON.least matches). */
+function noteSeason(save, now) {
+  const g = lg(save);
+  if (g.lv < LEAGUE_MAX) return null;
+  if (!isObj(g.sn)) g.sn = { s: seasonNo(now), n: 0, top: 0, best: 0, log: [] };
+  const sn = g.sn, was = (sn.n | 0) >= SEASON.least ? seasonRank(sn.top).r : 0;
+  sn.n = (sn.n | 0) + 1;
+  sn.top = Math.max(Number(sn.top) || 0, overLine(g));
+  if (sn.n < SEASON.least) return null;
+  const rank = seasonRank(sn.top);
+  sn.best = Math.max(sn.best | 0, rank.r);
+  return rank.r > was ? { r: rank.r, name: rank.name } : null;
+}
+
+/**
+ * The season for the screens of a player in the 레전드 리그 (null in a lower one):
+ * { no, name, played, more (matches until the season counts, 0 = it does), top (the most above the line this season, or what
+ *   stands there now), rank { r, name }, next { r, name, min } | null, toNext, progress 0..1 (to the next rank), end ("1월 31일"),
+ *   msLeft, best (the highest rank ever, 0 = none), record (the most above the line in a season that is over), log: [{ no, name, rank, top }] }.
+ */
+export function seasonInfo(save, now) {
+  const g = isObj(save) && isObj(save.league) ? save.league : null;
+  if (!g || (Math.trunc(Number(g.lv)) || 1) < LEAGUE_MAX) return null;
+  const no = seasonNo(now), sn = isObj(g.sn) ? g.sn : null;
+  const played = !!sn && sn.s >= no && (sn.n | 0) > 0;
+  const top = Math.max(overLine(g), played ? Number(sn.top) || 0 : 0);
+  const rank = seasonRank(top), next = SEASON.ranks[rank.r] || null;
+  const endsAt = Date.UTC(Math.floor((no + 1) / 12), (no + 1) % 12, 1) - KST_MS;
+  const last = new Date(endsAt + KST_MS - 86400000);
+  const log = seasonLog(save);
+  return {
+    no, name: seasonName(no), played, more: Math.max(0, SEASON.least - (played ? sn.n : 0)), top, rank: { r: rank.r, name: rank.name }, next: next ? { ...next } : null,
+    toNext: next ? next.min - top : 0, progress: next ? (top - rank.min) / (next.min - rank.min) : 1,
+    end: `${last.getUTCMonth() + 1}월 ${last.getUTCDate()}일`, msLeft: Math.max(0, endsAt - toDate(now).getTime()),
+    best: sn ? sn.best | 0 : 0, record: Math.max(0, ...log.map((e) => e.top)), log,
+  };
+}
+/** The season this save's 트로피 above the line are halved for when it is over, or 0 (profile.js: others see it before its owner is back). */
+export function seasonDue(save) {
+  const g = isObj(save) && isObj(save.league) ? save.league : null;
+  const sn = g && g.lv === LEAGUE_MAX && isObj(g.sn) ? g.sn : null;
+  return sn && sn.n >= SEASON.least && overLine(g) > 0 ? sn.s : 0;
+}
+/** The seasons that are over, newest first: [{ no, name ("2027년 1월"), rank, top }]. */
+export function seasonLog(save) {
+  const sn = isObj(save) && isObj(save.league) && isObj(save.league.sn) ? save.league.sn : null;
+  const R = SEASON.ranks;
+  return (sn && Array.isArray(sn.log) ? sn.log : []).filter(isObj).map((e) => ({ no: e.s, name: seasonName(e.s, true), rank: R[Math.max(1, Math.min(R.length, e.r | 0)) - 1].name, top: Number(e.top) || 0 }));
 }
 
 // ---------------------------------------------------------------------------
@@ -234,9 +361,14 @@ export function rivalStars(lift, cardId, lv, raised = false) {
   const g = L.enhGain(cardId) || 1;
   return Math.max(1, Math.min(cap, Math.round(k / g)));
 }
-function opponent(rng, target, twist, lv = 0, raised = false) {
+function opponent(rng, target, twist, lv = 0, raised = false, form = true) {
   const squad = DB.squads[Math.min(DB.squads.length - 1, Math.floor(rng() * DB.squads.length))];
-  const lift = Math.round(target - squad.strength);
+  // 상대의 그날 전력 (2026-12-22; the owner's "조금씩 달라지게"): every opponent stands up to OPP_FORM above or below the
+  // strength of its stadium, drawn with the match. How goals fall stays as it is (sim.goalsFor): who wins follows the
+  // two strengths, and the opponent's is not the same every time. (Not a whole number, so that a strength between two
+  // points comes out right on average.)
+  const day = form && OPP_FORM ? (rng() - 0.5) * 2 * OPP_FORM : 0;
+  const lift = Math.round(target + day - squad.strength);
   const team = squadTeam(squad.id, DB, { shift: lift });
   for (const p of team.players) {
     const st = rivalStars(lift, p.id, lv, raised);
@@ -350,6 +482,18 @@ export function specialNow(save, now, half = false) {
   return { ...cur.def, ...statusOf(save, cur.def, half), baseFee: feeOf(cur.def, half), endsAt: cur.endsAt, msLeft: cur.msLeft, left: countdownText(cur.msLeft), next: cur.next };
 }
 
+/** What a day book (save.league.bxd / cd, league-data.js normDays) holds for a date. */
+const dayOf = (book, d) => (!isObj(book) ? undefined : book.d === d ? book.n : isObj(book.h) ? book.h[d] : undefined);
+/** The book opened at date `d`. The other dates stay in it, so a clock moved to and fro starts no day anew (2026-12-22). */
+function turnDay(book, d, empty) {
+  if (isObj(book) && book.d === d) return book;
+  const h = isObj(book) ? { ...(isObj(book.h) ? book.h : {}), [book.d]: book.n } : {};
+  const n = d in h ? h[d] : empty;
+  delete h[d];
+  const keep = Object.keys(h).sort().slice(-DAYS_KEPT);
+  return keep.length ? { d, n, h: Object.fromEntries(keep.map((k) => [k, h[k]])) } : { d, n };
+}
+
 /**
  * The 베스트 VII's stadium matches today: { max, used, left } (max Infinity where there is no limit). The count is
  * kept with the day it belongs to (save.league.bxd) and starts again on the next local day.
@@ -358,16 +502,15 @@ export function bestXIDay(save, now) {
   const max = BESTXI_DAY_MAX;
   let used = 0;
   try {
-    const b = isObj(save) && isObj(save.league) ? save.league.bxd : null;
-    if (isObj(b) && b.d === L.todayKey(now)) used = Math.max(0, Math.trunc(Number(b.n)) || 0);
+    used = Math.max(0, Math.trunc(Number(dayOf(isObj(save) && isObj(save.league) ? save.league.bxd : null, L.todayKey(now)))) || 0);
   } catch { used = 0; }
   return { max, used, left: Math.max(0, max - used) };
 }
 export const BESTXI_DAY_MSG = '베스트 VII는 하루 15경기까지 · 내일 다시 출전 가능';
 function countBestXI(g, now) {
   if (!Number.isFinite(BESTXI_DAY_MAX)) return;
-  const d = L.todayKey(now);
-  g.bxd = isObj(g.bxd) && g.bxd.d === d ? { d, n: (Math.trunc(Number(g.bxd.n)) || 0) + 1 } : { d, n: 1 };
+  g.bxd = turnDay(g.bxd, L.todayKey(now), 0);
+  g.bxd.n = (Math.trunc(Number(g.bxd.n)) || 0) + 1;
 }
 
 function findTeam(save, at) {
@@ -400,7 +543,8 @@ const publicMatch = (m) => ({ gf: m.goals.DT, ga: m.goals.OP, pk: m.pk ? [m.pk.D
  * Else the whole result is settled in the save and returned:
  * { ok: true, kind: 's' | 'x', def, twist, team: { at, formation, ids, power, stars }, opp: { squad, lab, short, label, power, players },
  *   match: { gf, ga, pk, winner, scorers, mom }, result: 'W' | 'D' | 'L', fee, coins (net change), trophies (change),
- *   before, after (leagueInfo), promoted (leagues gained), relegated (boolean), shieldUsed (a loss the shield covered) }
+ *   before, after (leagueInfo), promoted (leagues gained), relegated (boolean), shieldUsed (a loss the shield covered),
+ *   season (the season rank it reached), seasonEnd (syncSeason: the season that was over when it was booked) }
  */
 export function playStadium(save, at, id, rng = Math.random, now) {
   if (!isObj(save)) return { ok: false, reason: '저장 데이터가 없어요' };
@@ -435,6 +579,7 @@ export function playStadium(save, at, id, rng = Math.random, now) {
     if (!half) markUsed(g, t.at);
     g.pk = { k: kind, id: def.id, at: half ? 0 : t.at, formation: t.formation, ids: t.ids.slice(), seed, opp: c.opp.squad, gf: c.m.goals.DT, ga: c.m.goals.OP, fee, my: [], op: [] };
     if (half) g.pk.bx = true;
+    if (OPP_FORM) g.pk.fm = 1; // the opponent was drawn with its form (opponent): the rebuilt match draws it too
     return pendingMatch(save);
   }
   const result = c.m.winner === 'DT' ? 'W' : c.m.winner === 'OP' ? 'L' : 'D';
@@ -442,51 +587,80 @@ export function playStadium(save, at, id, rng = Math.random, now) {
 }
 
 /**
- * 따라오는 상대 (2026-12-21, the user's "어느순간부터 레전드 리그까지 가는게 너무 쉬워지는 문제"): a 베스트 VII with 강화
- * stars stood far above every listed strength, won every match and walked up to the 레전드 리그. From the 에이스 리그
- * up, the opponent of a stadium, a special or a tournament round is therefore never more than RIVAL_GAP[league]
- * below the 경기력 of the team that comes: a team far above the listed strength meets a stronger side, and a team
- * at or under it meets the listed one as before. In a tournament the 8강 and 4강 stay 2 and 1 further below.
+ * 따라오는 상대. First built on 2026-12-21 (the user's "어느순간부터 레전드 리그까지 가는게 너무 쉬워지는 문제"), switched off the same
+ * day when the user set the 추천 오버롤 (75 ... 115) himself, and back since 2026-12-22 in a softer form (his "고점에
+ * 도달하기 너무 쉬워 어느 순간부터"): up to the 추천 오버롤 a team meets the listed strength, as before. Above it, from the 주전
+ * 리그's stadiums up, the opponent takes back RIVAL_FOLLOW of the lead. So a better team still wins a little more often,
+ * never nearly every time, and goes on to the next stadium for the bigger prize. Tournaments follow the same rule.
+ *
+ * What it follows is what the team is worth on the pitch (`worth`), not the mean of its cards: a star in goal and one in
+ * attack move a match differently, and in 5 대 5 only five play. So its chance hangs on its worth alone, and every star
+ * raises both (tests/league-balance.test.js). oppFor / cupOppFor say it for a typical team of a 경기력, targetFor /
+ * cupTargets for the very team.
  */
-// Switched off the same day: the user then set the strengths himself (league-data.js: 추천 오버롤 75 ... 115), so no
-// league has a gap and every opponent is the listed one. The rule stays for a league that is given a gap again.
-export const RIVAL_GAP = Object.freeze({});
+const raiseFor = (rec, power) => Math.max(0, (Number(power) || 0) - rec) * RIVAL_FOLLOW;
+/** The 경기력 of the typical team (WIN_CURVES) that wins as often as this one against opponents around `target`. */
+function worth(team, target, twist) {
+  const o = oddsAgainst(team, target, twist);
+  const w = 100 * (twist === 'nodraw' ? o.win + o.draw / 2 : o.win);
+  const c = WIN_CURVES[curveKind(twist)].win;
+  let i = 1;
+  while (i < c.length - 1 && c[i] < w) i += 1;
+  return target + WIN_CURVE_FROM + i - 1 + Math.max(0, Math.min(1, (w - c[i - 1]) / ((c[i] - c[i - 1]) || 1)));
+}
+/** The strength that keeps up with this team from `rec` on, `base` up to there (each step comes about ten times nearer). */
+function chase(team, base, rec, twist = '') {
+  const s = strength(team);
+  let t = base + raiseFor(rec, (s.atk + s.def) / 2);
+  for (let k = 0; k < 4; k++) t = base + raiseFor(rec, worth(team, t, twist));
+  return t;
+}
+const follows = (def) => def.lv >= RIVAL_FROM && !def.still;
+/** The strength this team (as it plays) meets at a stadium / special. */
+const targetFor = (def, team) => (follows(def) ? chase(team, Number(def.opp) || 0, recOvr(def), def.twist || '') : Number(def.opp) || 0);
+/** The strengths it meets in the three rounds of a tournament: raised together, by what the last one follows. */
+function cupTargets(def, team) {
+  const top = Math.max(...def.opp);
+  const more = (Number(def.up) || 0) + (follows(def) ? chase(team, top, cupRec({ opp: def.opp }), 'nodraw') - top : 0);
+  return def.opp.map((o) => o + more);
+}
 /** The strength of the opponent a team of 경기력 `power` meets at a stadium / special (def.opp without a league or a team). */
 export function oppFor(def, power) {
   const base = Number(def && def.opp) || 0;
-  const gap = def ? RIVAL_GAP[def.lv] : undefined;
-  const p = Math.round(Number(power) || 0);
-  return gap === undefined || p <= 0 ? base : Math.max(base, p - gap);
+  return def && follows(def) ? base + raiseFor(recOvr(def), power) : base;
 }
-/** The three strengths a team of 경기력 `power` meets in a tournament. */
+/** The three strengths a team of 경기력 `power` meets in a tournament (def.up: how much stronger today's further runs are, cupDay). */
 export function cupOppFor(def, power) {
-  const list = def && Array.isArray(def.opp) ? def.opp.map((o) => Number(o) || 0) : [];
-  const gap = def ? RIVAL_GAP[def.lv] : undefined;
-  const p = Math.round(Number(power) || 0);
-  if (gap === undefined || p <= 0) return list;
-  return list.map((o, k) => Math.max(o, p - gap - (list.length - 1 - k)));
+  const up = Math.max(0, Number(def && def.up) || 0);
+  const list = def && Array.isArray(def.opp) ? def.opp.map((o) => (Number(o) || 0) + up) : [];
+  // followed from the day's first 추천 오버롤, so that a further run is `up` stronger for every team
+  const raise = list.length && follows(def) ? raiseFor(cupRec({ opp: def.opp }), power) : 0;
+  return list.map((o) => o + raise);
 }
 
+/** Whether an opponent stands clearly above the listed strength: the card says so, and its players may show five stars. */
+const isRaised = (target, listed) => target - (Number(listed) || 0) >= 0.5;
+
 /** The two teams and the match of a stadium / special for a seed: always the same for the same save, team and seed. */
-function stadiumCtx(save, def, formation, ids, seed) {
+function stadiumCtx(save, def, formation, ids, seed, form = true) {
   const twist = def.twist || '';
   const r = mulberry32(seed);
   const mine = teamPower(save, formation, ids, twist);
-  const shown = twist ? teamPower(save, formation, ids).power : mine.power;
-  const target = oppFor(def, shown);
-  const opp = opponent(r, target, twist, def.lv, target > (Number(def.opp) || 0));
+  const target = targetFor(def, mine.team);
+  const opp = opponent(r, target, twist, def.lv, isRaised(target, def.opp), form);
   const m = simulateMatch(mine.team, opp.team, Math.floor(r() * 4294967296) >>> 0, { ko: twist === 'nodraw' });
   return { r, opp, mine, m };
 }
 
 /**
  * One match as a stadium / special plays it, with nothing booked (tools/measure-rec.mjs and the tests measure the
- * 추천 오버롤 with it): def = { opp, twist }, the team as drafted. { shown (the team's 경기력 as the stadium screen
- * shows it), result: 'W' | 'D' | 'L' }. ko true plays it as a tournament round (a draw goes to the shootout).
+ * 추천 오버롤 with it): def = { opp, twist, lv } (without lv the opponent never follows a strong team), the team as
+ * drafted. { shown (the team's 경기력 as the stadium screen shows it), result: 'W' | 'D' | 'L' }. ko true plays it as a
+ * tournament round (a draw goes to the shootout).
  */
 export function trialMatch(def, formation, ids, seed, save = null, ko = false) {
   const sv = isObj(save) ? save : {};
-  const d = { opp: Number(def && def.opp) || 0, twist: ko ? 'nodraw' : (def && def.twist) || '' };
+  const d = { opp: Number(def && def.opp) || 0, twist: ko ? 'nodraw' : (def && def.twist) || '', lv: Number(def && def.lv) || 0 };
   const c = stadiumCtx(sv, d, formation, ids, seed >>> 0);
   return { shown: teamPower(sv, formation, ids).power, result: c.m.winner === 'DT' ? 'W' : c.m.winner === 'OP' ? 'L' : 'D' };
 }
@@ -495,6 +669,7 @@ export function trialMatch(def, formation, ids, seed, save = null, ko = false) {
 function settleStadium(save, c, now) {
   const g = lg(save);
   const { def, kind, half, fee, result } = c;
+  const seasonEnd = syncSeason(save, now);
   const before = leagueInfo(save);
   const prize = half ? halfPrize(def.coins) : def.coins;
   let coins = 0;
@@ -532,6 +707,7 @@ function settleStadium(save, c, now) {
     }
   }
 
+  const season = noteSeason(save, now);
   // a win brings a pack of the stadium's league into the 보관함, if a slot is free
   const pack = result === 'W' ? addWinPack(save, def.lv, now) : null;
 
@@ -545,7 +721,7 @@ function settleStadium(save, c, now) {
     team: { at: c.at, formation: c.formation, ids: c.ids.slice(), power: c.mine.power, stars: c.mine.stars, players: c.mine.team.players },
     opp: { squad: c.opp.squad, lab: c.opp.lab, short: c.opp.short, label: c.opp.label, power: c.opp.power, players: c.opp.team.players },
     match: m, result, fee, coins, trophies, half, prize,
-    before, after: leagueInfo(save), promoted, relegated, shieldUsed, pack,
+    before, after: leagueInfo(save), promoted, relegated, shieldUsed, pack, season, seasonEnd,
   };
 }
 
@@ -609,16 +785,20 @@ function pkOf(save) {
 
 /** The teams and the normal-time match of the waiting shootout, rebuilt from its seed. */
 function pkCtx(save, p) {
-  const { pk, def } = p;
+  const { pk } = p;
+  // kicked off before the opponents changed (2026-12-22, no `fm`): the strength it was played with, and no form
+  const fresh = pk.fm === 1 || !OPP_FORM;
+  const as = (d) => (fresh ? d : { ...d, opp: OPP_1221[d.id] || d.opp, still: true });
+  const def = as(p.def);
   if (pk.k === 'c') {
     const run = cupRun(save);
-    return { ...cupCtx(save, run, pk.seed), run, k: run.won };
+    return { ...cupCtx(save, { ...run, def: as(run.def) }, pk.seed, fresh), run, k: run.won };
   }
   if (pk.k === 'o') {
     const st = onlineState(save);
     return { ...onlineCtx(save, st, pk.seed), run: st, k: st.won };
   }
-  return stadiumCtx(save, def, pk.formation, pk.ids, pk.seed);
+  return stadiumCtx(save, def, pk.formation, pk.ids, pk.seed, fresh);
 }
 /** The normal-time match of the waiting shootout for the screen: its goals as stored, scorers when the rebuilt match agrees. */
 function pkMatch(pk, c, done) {
@@ -826,14 +1006,31 @@ export function cupRun(save) {
   const won = Math.max(0, Math.min(CUP_ROUNDS.length - 1, Math.trunc(Number(run.won)) || 0));
   const bx = run.bx === true;
   return {
-    def, at: run.at, bx, formation: run.formation, ids: run.ids.slice(), won, round: won + 1, roundName: CUP_ROUNDS[won],
+    def: run.up > 0 ? { ...def, up: run.up } : def, at: run.at, bx, formation: run.formation, ids: run.ids.slice(), won, round: won + 1, roundName: CUP_ROUNDS[won],
     offers: cupOffers(def.id, run.n, bx), power: teamPower(save, run.formation, run.ids).power,
   };
 }
 
+/** Today's runs at one cup: { runs, up } (up = how much stronger the opponents of the next run are, league-data.js CUP_DAY_STEP). */
+export function cupDay(save, cupId, now) {
+  let runs = 0;
+  try {
+    const n = dayOf(isObj(save) && isObj(save.league) ? save.league.cd : null, L.todayKey(now));
+    runs = isObj(n) ? Math.max(0, Math.trunc(Number(n[cupId])) || 0) : 0;
+  } catch { runs = 0; }
+  return { runs, up: runs * CUP_DAY_STEP };
+}
+function countCup(g, cupId, now) {
+  if (!CUP_DAY_STEP) return;
+  g.cd = turnDay(g.cd, L.todayKey(now), {});
+  if (!isObj(g.cd.n)) g.cd.n = {};
+  g.cd.n[cupId] = (Math.trunc(Number(g.cd.n[cupId])) || 0) + 1;
+}
+
 /**
- * Every cup with its state: [{ ...def, open, lockText, canPay, running, offers, refreshCost, refreshFree }].
- * refreshFree = today's free 갱신 is still there; refreshCost = what a paid one costs.
+ * Every cup with its state: [{ ...def, up, today, open, lockText, canPay, running, offers, refreshCost, refreshFree }].
+ * refreshFree = today's free 갱신 is still there; refreshCost = what a paid one costs; up / today = cupDay (cupOdds and
+ * cupRec of this row count it).
  */
 export function cupList(save, now, half = false) {
   const g = lg(save);
@@ -843,8 +1040,9 @@ export function cupList(save, now, half = false) {
   return CUPS.map((def) => {
     const lock = lockText(save, def);
     const running = !!run && run.def.id === def.id;
+    const day = cupDay(save, def.id, now);
     return {
-      ...def, fee: feeOf(def, half), open: !lock, lockText: lock, canPay: coins >= feeOf(def, half), running,
+      ...def, up: running ? run.def.up || 0 : day.up, today: day.runs, fee: feeOf(def, half), open: !lock, lockText: lock, canPay: coins >= feeOf(def, half), running,
       offers: running ? run.offers : cupOffers(def.id, offerNo(g, def.id), half),
       refreshCost: Math.round(def.fee * CUP_REFRESH_SHARE), refreshFree: g.freeRefresh !== today,
     };
@@ -879,7 +1077,7 @@ export function refreshCup(save, cupId, now) {
  * { ok: true, run (cupRun) } | { ok: false, reason }: '없는 토너먼트예요' · '진행 중인 토너먼트를 먼저 끝내 주세요' ·
  * '출전할 팀이 없어요. 드래프트를 먼저 마쳐 주세요' · '이 팀은 이미 출전했어요' · the lock text · '코인이 부족해요'.
  */
-export function startCup(save, at, cupId, rng = Math.random, now) { // eslint-disable-line no-unused-vars -- now: like playStadium
+export function startCup(save, at, cupId, rng = Math.random, now) {
   if (!isObj(save)) return { ok: false, reason: '저장 데이터가 없어요' };
   const g = lg(save);
   const def = cupDef(cupId);
@@ -902,6 +1100,9 @@ export function startCup(save, at, cupId, rng = Math.random, now) { // eslint-di
     markUsed(g, t.at);
     g.run = { cup: def.id, at: t.at, n: offerNo(g, def.id), formation: t.formation, ids: t.ids.slice(), won: 0, seed: newSeed(rng) };
   }
+  const up = cupDay(save, def.id, now).up;
+  if (up) g.run.up = up;
+  countCup(g, def.id, now);
   return { ok: true, run: cupRun(save) };
 }
 
@@ -949,17 +1150,18 @@ export function playCupRound(save, rng = Math.random, now) {
     // level after normal time: the player takes the shootout (see 승부차기 above); nothing is booked yet
     g.pk = { k: 'c', id: def.id, at: run.at, formation: run.formation, ids: run.ids.slice(), seed, opp: c.opp.squad, gf: c.m.goals.DT, ga: c.m.goals.OP, fee: 0, my: [], op: [] };
     if (run.bx) g.pk.bx = true;
+    if (OPP_FORM) g.pk.fm = 1;
     return pendingMatch(save);
   }
   return settleCup(save, { run, def, k, r: c.r, opp: c.opp, mine: c.mine, match: publicMatch(c.m), won: c.m.winner === 'DT' }, now);
 }
 
 /** The two teams and the match of the run's next round for a seed (c.r = the stream the prize is drawn from). */
-function cupCtx(save, run, seed) {
+function cupCtx(save, run, seed, form = true) {
   const r = mulberry32(seed);
   const mine = teamPower(save, run.formation, run.ids);
-  const target = cupOppFor(run.def, mine.power)[run.won];
-  const opp = opponent(r, target, '', run.def.lv, target > (Number(run.def.opp[run.won]) || 0));
+  const target = cupTargets(run.def, mine.team)[run.won];
+  const opp = opponent(r, target, '', run.def.lv, isRaised(target, run.def.opp[run.won]), form);
   const m = simulateMatch(mine.team, opp.team, Math.floor(r() * 4294967296) >>> 0, { ko: true });
   return { r, opp, mine, m };
 }
@@ -969,6 +1171,7 @@ function settleCup(save, c, now) {
   const g = lg(save);
   const { run, def, k, r, opp, mine, won } = c;
   const m = c.match;
+  const seasonEnd = syncSeason(save, now);
   const before = leagueInfo(save);
 
   let prize = null, trophies = 0, promoted = 0;
@@ -992,6 +1195,7 @@ function settleCup(save, c, now) {
     g.run.won = k + 1;
   }
   pushLog(g, { t: toDate(now).getTime(), k: 'c', id: def.id, opp: opp.squad, r: won ? 'W' : 'L', gf: m.gf, ga: m.ga, pk: m.pk, dc: k === 0 ? -feeOf(def, !!run.bx) : 0, dt: trophies, rd: k + 1 });
+  const season = noteSeason(save, now);
   L.noteLeagueMatch(save, won, now);
 
   return {
@@ -999,7 +1203,7 @@ function settleCup(save, c, now) {
     team: { at: run.at, formation: run.formation, ids: run.ids.slice(), power: mine.power, stars: mine.stars, players: mine.team.players },
     opp: { squad: opp.squad, lab: opp.lab, short: opp.short, label: opp.label, power: opp.power, players: opp.team.players },
     match: m, won, prize, trophies, half: run.bx, done, champion,
-    before, after: leagueInfo(save), promoted,
+    before, after: leagueInfo(save), promoted, season, seasonEnd,
   };
 }
 
@@ -1081,7 +1285,8 @@ export function playFriendly(save, at, friend, rng = Math.random) {
  * for each kind of match, so they say what really happens there:
  * - winOdds(def, power): { win, draw, loss } in percent for a team of that 경기력 at a stadium / special
  *   (def = { opp, twist }; a number is a plain match against that strength).
- * - recOvr(def): the lowest 경기력 that wins there at least REC_WIN percent of the time (seven matches in ten).
+ * - recOvr(def): the lowest 경기력 that wins there at least REC_WINS[league] percent of the time (league-data.js; seven
+ *   matches in ten below, a closer contest in the upper leagues; REC_WIN where no league is given).
  *   Until 2026-12-21 it was the opponent's strength + 5 everywhere, which asked for more than a plain stadium
  *   needs (+4 wins 72 %, +5 85 %) and did not know 5 대 5, 케미 2배, 무승부 없음 or a tournament's three rounds.
  * - cupOdds(def, power): the chance in percent to win all three rounds of a tournament (def.opp = the three
@@ -1110,15 +1315,73 @@ export function winOdds(def, power) {
   const d = recDef(def);
   return oddsOf(curveKind(d.twist), (Number(power) || 0) - (isObj(def) ? oppFor(def, power) : d.opp));
 }
+/**
+ * The chances of this very team, exactly (2026-12-22): every lab squad that may come, with every strength it may have
+ * that day (opponent), by the goals' own odds (sim.matchOdds) - so the number on a card is the engine's, whatever the
+ * team's lines, chemistry or stars, and in 5 대 5 and 케미 2배 too. The curves above are for a typical team of a 경기력: the
+ * 추천 오버롤 comes from them. A knockout that is level is an even 승부차기.
+ * - teamOdds(save, def, team): { win, draw, loss } in percent at a stadium / special; team = { formation, ids }.
+ * - teamCupOdds(save, def, team): the chance in percent to win all three rounds of a tournament (def.up counted).
+ * - oppRange(save, def, team): the weakest and the strongest 상대 전력 that may come there.
+ */
+let squadsMemo = null;
+function squadStrengths() {
+  if (!squadsMemo) {
+    squadsMemo = DB.squads.map((q) => {
+      const seven = squadTeam(q.id, DB).players, five = fiveOf(seven);
+      return { mean: q.strength, all: strength({ players: seven }), five: strength({ players: five }), fiveMean: meanOvr(five) };
+    });
+  }
+  return squadsMemo;
+}
+function oddsAgainst(team, target, twist = '') {
+  const mine = strength(team), half = OPP_FORM;
+  let win = 0, draw = 0;
+  for (const q of squadStrengths()) {
+    const base = twist === 'five' ? q.five : q.all, from = target - q.mean;
+    for (let lift = Math.round(from - half); lift <= Math.round(from + half); lift++) {
+      // the share of the days whose strength rounds to this lift (without a form there is one day only)
+      const share = OPP_FORM ? Math.max(0, Math.min(from + half, lift + 0.5) - Math.max(from - half, lift - 0.5)) / (2 * half) : lift === Math.round(from) ? 1 : 0;
+      if (!share) continue;
+      const o = matchOdds(mine, { atk: base.atk + lift, def: base.def + lift });
+      win += share * o.win;
+      draw += share * o.draw;
+    }
+  }
+  const n = squadStrengths().length;
+  return { win: win / n, draw: draw / n };
+}
+export function teamOdds(save, def, team) {
+  const twist = def.twist || '', mine = teamPower(save, team.formation, team.ids, twist).team;
+  const o = oddsAgainst(mine, targetFor(def, mine), twist);
+  const w = twist === 'nodraw' ? o.win + o.draw / 2 : o.win, d = twist === 'nodraw' ? 0 : o.draw;
+  const win = Math.round(100 * w), loss = Math.min(100 - win, Math.round(100 * (1 - w - d)));
+  return { win, draw: 100 - win - loss, loss };
+}
+export function teamCupOdds(save, def, team) {
+  const mine = teamPower(save, team.formation, team.ids).team;
+  let p = 1;
+  for (const opp of cupTargets(def, mine)) { const o = oddsAgainst(mine, opp); p *= o.win + o.draw / 2; }
+  return Math.round(100 * p);
+}
+/** { lo, hi, up }: the 상대 전력 this team may meet at a stadium / special (null: any team up to the 추천 오버롤); up = raised to keep up with it. */
+export function oppRange(save, def, team = null) {
+  const twist = def.twist || '', target = team ? targetFor(def, teamPower(save, team.formation, team.ids, twist).team) : def.opp;
+  let lo = Infinity, hi = 0;
+  for (const q of squadStrengths()) {
+    const shown = (day) => Math.round((twist === 'five' ? q.fiveMean : q.mean) + Math.round(target + day - q.mean));
+    lo = Math.min(lo, shown(-OPP_FORM));
+    hi = Math.max(hi, shown(OPP_FORM));
+  }
+  return { lo, hi, up: isRaised(target, def.opp) };
+}
 export function recOvr(def) {
   const d = recDef(def);
   const c = (WIN_CURVES[curveKind(d.twist)] || WIN_CURVES.plain).win;
-  let m = c.findIndex((w) => w >= REC_WIN);
+  const goal = (isObj(def) && REC_WINS[def.lv]) || REC_WIN;
+  let m = c.findIndex((w) => w >= goal);
   if (m < 0) m = c.length - 1;
-  const rec = Math.round(d.opp) + WIN_CURVE_FROM + m;
-  // where the opponent keeps up (oppFor), no team gets further ahead than the gap: the 경기력 that reaches it
-  const gap = isObj(def) ? RIVAL_GAP[def.lv] : undefined;
-  return gap === undefined ? rec : Math.min(rec, Math.round(d.opp) + gap);
+  return Math.round(d.opp) + WIN_CURVE_FROM + m;
 }
 export function cupOdds(def, power) {
   const opp = cupOppFor(isObj(def) ? def : null, power);
@@ -1127,14 +1390,12 @@ export function cupOdds(def, power) {
   return Math.round(p * 100);
 }
 export function cupRec(def) {
-  const opp = isObj(def) && Array.isArray(def.opp) && def.opp.length ? def.opp.map((o) => Number(o) || 0) : [0];
+  const up = isObj(def) ? Math.max(0, Number(def.up) || 0) : 0;
+  const opp = isObj(def) && Array.isArray(def.opp) && def.opp.length ? def.opp.map((o) => (Number(o) || 0) + up) : [0];
   const top = Math.round(Math.max(...opp));
   let rec = top + 13;
   for (let p = top + WIN_CURVE_FROM; p <= top + 13; p++) if (cupOdds({ opp }, p) >= CUP_REC_WIN) { rec = p; break; }
-  // where the opponents keep up (cupOppFor), the 경기력 that is as far ahead of every round as a team can get
-  const gap = isObj(def) ? RIVAL_GAP[def.lv] : undefined;
-  if (gap === undefined) return rec;
-  return Math.min(rec, Math.round(Math.max(...opp.map((o, k) => o + gap + (opp.length - 1 - k)))));
+  return rec;
 }
 
 /** How many of the nearest accounts (by 경기력) an 온라인 대전 picks its rival from. */
@@ -1506,6 +1767,7 @@ function settleOnline(save, c, now) {
   const g = lg(save);
   const { run, k, opp, mine, won } = c;
   const m = c.match;
+  const seasonEnd = syncSeason(save, now);
   const before = leagueInfo(save);
   let coins = 0, trophies = 0, promoted = 0;
   g.stat.p += 1;
@@ -1531,7 +1793,7 @@ function settleOnline(save, c, now) {
     ok: true, online: true, def: ONLINE, round: k + 1, roundName: CUP_ROUNDS[k],
     team: { at: run.on.at, formation: run.on.formation, ids: run.on.ids.slice(), power: mine.power, stars: mine.stars, players: mine.team.players },
     opp: oppOut(opp), match: m, won, prize: null, coins, trophies, half: run.bx, done, champion,
-    before, after: leagueInfo(save), promoted,
+    before, after: leagueInfo(save), promoted, seasonEnd,
   };
 }
 
@@ -1588,9 +1850,9 @@ export function matchShareText(res) {
     const mom = isObj(m.mom) && typeof m.mom.name === 'string' && m.mom.name ? ` · MOM ${m.mom.name}` : '';
     const gains = [];
     if (res.friendly !== true && (!isCup || res.online === true)) gains.push(`코인 ${signed(res.coins)}`);
-    if (res.friendly !== true) gains.push(`트로피 ${signed(res.trophies)}`);
+    if (res.friendly !== true) gains.push(`트로피 ${trophyChange(res.trophies)}`);
     if (isCup && isObj(res.prize)) gains.push(`보상 ${res.prize.text}`);
-    gains.push(`${res.after.name} ${fmt(res.after.trophies)}`);
+    gains.push(`${res.after.name} ${trophyText(res.after.trophies)}`);
     return [
       `[연구실 드림팀] ${head} ${m.gf}:${m.ga}${pk} ${word}`,
       `상대 ${res.opp.short} ${res.opp.label}${mom}`,

@@ -109,7 +109,7 @@ test('profile document: what the game shows of an account, and nothing a strange
   L.setProfileName(s, '편지환');
   const xi = L.bestXIView(s);
   const body = P.buildProfile(s, 'me-1', 5000);
-  assert.deepEqual(Object.keys(body), ['v', 'name', 'title', 'lv', 'tr', 'xi', 'dex', 'code', 'r', 'n', 't']);
+  assert.deepEqual(Object.keys(body), ['v', 'name', 'title', 'lv', 'tr', 'xi', 'dex', 'code', 'r', 'n', 't', 'b', 's']);
   assert.deepEqual([body.r, body.n], [body.xi.r, L.ownedCount(s)], 'the fields the 순위표 orders by repeat xi and dex');
   assert.equal(body.name, '편지환');
   assert.deepEqual(body.xi.ids, xi.slots);
@@ -135,7 +135,11 @@ test('profile document: what the game shows of an account, and nothing a strange
   assert.equal(evil.lv, 1, 'never a league above the one the 트로피 reach');
   // a profile written before the league lines went up ten times: 698,050 트로피 is 스타 리그, whatever it says
   assert.deepEqual([P.readProfile({ lv: 5, tr: 698050 }, 'u1').lv, P.readProfile({ lv: 5, tr: 2500000 }, 'u1').lv, P.readProfile({ lv: 2, tr: 2500000 }, 'u1').lv], [4, 5, 2]);
-  assert.deepEqual([0, 9999, 10000, 600000, 2499999, 2500000].map(P.leagueByTrophies), [1, 1, 2, 4, 4, 5]);
+  assert.deepEqual([0, 9999, 10000, 1000000, 30000000, 199999999, 200000000].map(P.leagueByTrophies), [1, 1, 2, 3, 4, 4, 5]);
+  // and one from before the lines of 2026-12-22 (no `b`) is shown on today's lines, as its save will be moved; a document
+  // that says its lines is taken as it is
+  assert.deepEqual([[4, 1550000], [5, 10000000], [3, 350000], [2, 55000], [1, 9000]].map(([lv, tr]) => { const p = P.readProfile({ lv, tr }, 'u1'); return [p.lv, p.trophies]; }), [[4, 115000000], [5, 207500000], [3, 15500000], [2, 505000], [1, 9000]]);
+  assert.deepEqual([[4, 31000000], [5, 230000000], [2, 55000]].map(([lv, tr]) => { const p = P.readProfile({ lv, tr, b: body.b }, 'u1'); return [p.lv, p.trophies]; }), [[4, 31000000], [5, 230000000], [2, 55000]]);
   assert.equal(evil.trophies, 0);
   assert.equal(evil.xi, null, 'an unknown card: no 베스트 VII');
   assert.deepEqual(evil.dex, [{ id: db.cards[0].id, stars: L.ENH_MAX }]);

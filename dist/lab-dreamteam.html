@@ -4950,6 +4950,7 @@ dialog.dlg:has(> .dlg-body > .dr-fpick) { width: min(640px, calc(100% - 32px)); 
 .mt-lg-top > span svg { display: block; }
 .mt-lg-stats .mt-stat-v b { font-size: 28px; line-height: 1; }
 .mt-lg-stats .mt-stat-v small { font-size: 15px; }
+.mt-lg-stats .is-long .mt-stat-v b { font-size: clamp(15px, 4.4vw, 20px); white-space: nowrap; }
 @media (min-width: 560px) { .mt-lg-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 .mt-lg-log { list-style: none; margin: 0; padding: 0; display: grid; }
 .mt-lg-log li {
@@ -5788,8 +5789,8 @@ dialog.dlg:has(> .dlg-body > .dr-fpick) { width: min(640px, calc(100% - 32px)); 
 .st-lg-name b { font: 900 clamp(24px, 6.4vw, 34px)/1 var(--f-display); transform: none; transform-origin: 0 100%; display: inline-block; }
 .st-lg-name .en { font-size: 15px; opacity: .75; }
 .st-lg-tr { margin: 0; display: flex; align-items: center; gap: 6px; font-weight: 800; }
-.st-lg-tr b { font-size: 26px; line-height: 1; }
-.st-lg-tr span { font-size: 14px; }
+.st-lg-tr b { font-size: clamp(20px, 5.6vw, 26px); line-height: 1; white-space: nowrap; }
+.st-lg-tr span { font-size: 14px; white-space: nowrap; }
 .st-lg .bar { height: 10px; background: rgba(18, 18, 18, .22); }
 .st-lg .bar > i { background: var(--black); }
 .st-lg-note { margin: 0; font-size: 14px; font-weight: 700; line-height: 1.4; }
@@ -6262,6 +6263,7 @@ claude-header.is-lobby { display: none; }
 .lob-lg-tr svg { color: var(--gold); flex: none; }
 .lob-lg-tr b, .lob-lg-next b { color: var(--paper); font-size: 15px; }
 .lob-lg-next { display: none; overflow: hidden; text-overflow: ellipsis; }
+.lob-lg-of { display: none; }
 .lob-sq { flex: none; justify-content: center; width: 48px; padding: 0; color: var(--paper); }
 /* 계정: the account chip at the bar's left end (the user's "이거 옆으로 미루고 왼쪽 남는 공간에 계정 표시 넣어",
    2026-12-20). On a phone the bar has two rows: the chip, the visitor count and the coins, then the league with
@@ -6684,6 +6686,7 @@ button.lob-slot.is-ready small { color: var(--green); font-weight: 800; font-siz
   .lob-me-tx { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .lob-league { flex: 0 1 380px; }
   .lob-lg-guard, .lob-lg-next { display: block; }
+  .lob-lg-of { display: inline; white-space: pre; }
   .lob-lg-name { font-size: 22px; }
   .lob-sq { width: 56px; }
   .lob-top-gap { display: block; }
@@ -6753,6 +6756,12 @@ button.lob-slot.is-ready small { color: var(--green); font-weight: 800; font-siz
   .lob-btn, .lob-wide, .lob-league, .lob-coins, .lob-scout, .lob-sq, .lob-link, .lob-star, .lob-play, .lob-track, button.lob-slot { transition: transform .12s var(--ease); }
 }
 .is-reduced-motion .lob-btn, .is-reduced-motion .lob-wide, .is-reduced-motion .lob-play { transition: none; }
+
+/* nine-digit 트로피 ("1억 8,930만") on the narrowest phones: the words need the icon's room */
+@media (max-width: 379px) {
+  .lob-lg-tr svg { display: none; }
+  .lob-lg-tr b { font-size: 14px; letter-spacing: -.02em; }
+}
 
 
 /* ---- trade.css ---- */
@@ -8898,6 +8907,7 @@ const S = __req("./store.js");
 const A = __req("./art.js");
 const C = __req("./components.js");
 const LB = __req("./lobby.js");
+const { syncSeason, seasonEndText } = __req("./league.js");
 const { startPresence } = __req("./presence.js");
 const { createProfiles, SEEN_BEAT_MS } = __req("./profile.js");
 const { startUpdates } = __req("./update.js");
@@ -9631,7 +9641,8 @@ function go(viewId, params = {}) {
   try { closeSelectMenu(false); } catch (err) { /* ignore */ }
   clearTimeout(redrawT);
   staleView = false; // this draws the save as it is now
-  if (syncBestXI() && !adopting) {
+  const relined = syncBestXI();
+  if ((closeSeason() || relined) && !adopting) {
     try { store.save(save); } catch (err) { console.error('[shell] store.save', err); }
   }
   current = view;
@@ -9747,9 +9758,20 @@ function syncBestXI() {
   try { return !!L.syncBestXI(save).changed; } catch (err) { console.error('[shell] syncBestXI', err); return false; }
 }
 
+// 레전드 시즌 (league.js syncSeason, 2026-12-22): a month that is over is closed before a screen is drawn or a change is
+// stored; its rank is told once. true = the save changed.
+function closeSeason() {
+  try {
+    const r = syncSeason(save, app.now());
+    if (r) toast(seasonEndText(r), { kind: 'good', icon: 'trophy' });
+    return !!r;
+  } catch (err) { console.error('[shell] syncSeason', err); return false; }
+}
+
 function commit() {
   if (adopting) { refreshHeader(); return; } // only drawing what another tab stored: that writes nothing
   syncBestXI();
+  closeSeason();
   let fresh = [];
   try { fresh = takeNewCompletions(); } catch (err) { console.error('[shell] missions', err); }
   const mine = save;
@@ -11027,7 +11049,7 @@ __def("./logic.js", function () {
 
 const { FORMATIONS, FORMATION_IDS, TIERS, TIER_WEIGHT, LAB, POS_NAME, fits, buildDB, hashStr, mulberry32, OVR_MAX } = __req("./data.js");
 const { emptyLedger, normalizeLedger } = __req("./trade-net.js");
-const { newLeague, normalizeLeague } = __req("./league-data.js");
+const { newLeague, normalizeLeague, addGiftTrophies, SEASON, LEAGUES, RANK_BASIS } = __req("./league-data.js");
 
 const SAVE_VERSION = 1;
 
@@ -11304,6 +11326,38 @@ function normalizeSocial(raw) {
     if (tc === TITLE_NONE || isTitle(tc)) out.title = tc;
   } catch { /* what was read so far */ }
   return out;
+}
+
+/**
+ * The save's note to itself (2026-12-22). A tab that still runs an older build takes the newest save over, drops the keys
+ * it does not know and plays on by its own, lower league lines: league.ln and the 레전드 시즌 (league.sn) would be gone, the
+ * 별 도감 goals could be claimed again, and one win would lift an 에이스 save into the 레전드 리그 for good. So what must not
+ * get lost that way also stands where every build since 2026-12-20 keeps it, as one more id among the read 공지:
+ * "ln22-l<the league>-p<the highest one>-s<the highest season rank>-g<the 별 도감 goals taken, as bits>". Nothing is
+ * noted while the 트로피 stand where the lines did not move; a save that never sees an older build never needs it.
+ */
+const NOTE_RE = /^ln22-l([1-5])-p([1-5])-s([0-5])-g(\d{1,2})$/;
+const NOTE_GOALS = ['st100', 'st200', 'st300', 'st360', 'stAll'];
+/** { lv, peak, best, goals } of a stored save's note, or null. */
+function readNote(raw) {
+  for (const id of list(get(get(raw, 'social'), 'noticeSeen'))) {
+    const m = typeof id === 'string' ? NOTE_RE.exec(id) : null;
+    if (m) return { lv: Number(m[1]), peak: Number(m[2]), best: Number(m[3]), goals: NOTE_GOALS.filter((_, i) => (Number(m[4]) >> i) & 1) };
+  }
+  return null;
+}
+/** Writes the note when it says something else than before (after every match and claim, and on loading). */
+function writeNote(save) {
+  if (RANK_BASIS !== 22) return; // the first tables of the rule tests
+  const g = get(save, 'league'), claimed = list(get(get(save, 'ach'), 'claimed'));
+  const lv = int(get(g, 'lv'), 1, 1, LEAGUES.length), peak = Math.max(lv, int(get(g, 'peak'), lv, 1, LEAGUES.length));
+  const best = int(get(get(g, 'sn'), 'best'), 0, 0, SEASON.ranks.length);
+  const bits = NOTE_GOALS.reduce((n, id, i) => n + (claimed.includes(id) ? 1 << i : 0), 0);
+  const note = peak > 1 || int(get(g, 'tr'), 0, 0, MAX) > LEAGUES[1].min || best || bits ? `ln22-l${lv}-p${peak}-s${best}-g${bits}` : '';
+  const seen = socialOf(save).noticeSeen, at = seen.findIndex((id) => NOTE_RE.test(id));
+  if ((at < 0 ? '' : seen[at]) === note) return;
+  if (at >= 0) seen.splice(at, 1);
+  if (note) seen.push(note);
 }
 
 function socialOf(save) {
@@ -11694,6 +11748,20 @@ const ENH_COPIES = Object.freeze([1, 2, 3, 4, 5]);
 /** Coins the attempt from n to n+1 stars costs (index n). */
 // ten times with every other amount of coins since 2026-12-21 (COIN_SCALE)
 const ENH_COINS = Object.freeze([200, 400, 600, 800, 1000].map((n) => n * COIN_SCALE));
+/**
+ * What the attempts for ★3, ★4 and ★5 cost for every OVR point the star brings (2026-12-22, the owner's "고점에
+ * 도달하기 너무 쉬워 어느 순간부터"): the first two stars keep their price, and from the third on a star costs several times
+ * the one before, by what it is worth: 200,000 / 1,000,000 / 2,500,000 for a 레전드 (+5 a star), a fifth of that for a
+ * 루키 (+1). Coin for coin ★4 gives more than a 레전드 팩 from a 베스트 VII of about 110 on, ★5 from about 113 on. The
+ * copies and the chances (the owner's 100 % and 20 points less each step) stay as they were.
+ */
+const ENH_STEP_COINS = Object.freeze([0, 0, 40000, 200000, 500000]);
+/** Coins of the attempt that takes this card from `level` to `level + 1` stars. */
+function enhCoins(cardId, level) {
+  const n = Math.trunc(Number(level)) || 0;
+  if (n < 0 || n >= ENH_COINS.length) return 0;
+  return COIN_LEGACY || !ENH_STEP_COINS[n] ? ENH_COINS[n] : ENH_STEP_COINS[n] * Math.max(1, enhGain(cardId));
+}
 /** Success chance of the attempt from n to n+1 stars: 100 % first, 20 points less each step. */
 const ENH_RATE = Object.freeze([1, 0.8, 0.6, 0.4, 0.2]);
 /** OVR one star adds, by the card's grade (base tier). The user fixed 레전드 +5; the rest is the lead's ladder. */
@@ -11714,6 +11782,13 @@ function enhLevel(save, cardId) {
   if (!c || !save || !isObj(save.enh) || !isOwned(save, c.id)) return 0;
   const n = toNum(get(save.enh, c.id));
   return Number.isFinite(n) && n >= 1 ? Math.min(ENH_MAX, Math.floor(n)) : 0;
+}
+
+/** The stars of every 도감 card together (별 도감): 0 .. 84 x ENH_MAX. */
+function totalStars(save) {
+  let n = 0;
+  for (const c of CARDS) n += enhLevel(save, c.id);
+  return n;
 }
 
 /** OVR one star adds to this card: ENH_OVR_BY_TIER of its grade (its base tier); 0 for an unknown id. */
@@ -11756,7 +11831,7 @@ function enhanceInfo(save, cardId) {
   const base = c ? c.ovr : 0;
   const ovr = base + level * gain;
   const atMax = level >= ENH_MAX;
-  const next = atMax ? null : { copies: ENH_COPIES[level], coins: ENH_COINS[level] };
+  const next = atMax ? null : { copies: ENH_COPIES[level], coins: enhCoins(cardId, level) };
   const have = { copies: c ? copiesOf(save, c.id) : 0, coins: coinsOf(save) };
   let reason = '';
   if (!c || !isOwned(save, c.id)) reason = ENH_MSG.notOwned;
@@ -12331,6 +12406,10 @@ function syncBestXI(save) {
   if (v.manual && bestXILineupOk(save, v.formation, v.slots)) return { changed: false, before, after: before, manual: true };
   const slots = autoBestXISlots(save, v.formation);
   if (!slots || (v.auto && !v.manual && slots.every((id, i) => id === v.slots[i]))) return { changed: false, before, after: before };
+  // the search climbs from the strongest cards and can end a little under the automatic lineup that stands: that one
+  // stays then, so a new star never costs 평점 (2026-12-22)
+  if (v.auto && !v.manual && bestXILineupOk(save, v.formation, v.slots)
+    && !lineupBetter(autoXIStats(save, v.formation, slots), autoXIStats(save, v.formation, v.slots))) return { changed: false, before, after: before };
   save.bestXI = { formation: v.formation, slots, at: v.at, auto: true };
   return { changed: true, before, after: autoXIStats(save, v.formation, slots).rating };
 }
@@ -12454,16 +12533,19 @@ function takeGifts(save, code, gifts = GIFTS) {
       for (const k of Object.keys(save)) delete save[k];
       Object.assign(save, fresh);
       for (const k of Object.keys(keep)) if (keep[k] !== undefined && keep[k] !== null) save[k] = keep[k];
+      writeNote(save);
       out.push({ id: g.id, reset: true });
       continue;
     }
     if (Number(g.trophies) > 0 && g.card === undefined) {
-      // 트로피: added to the league's count (league.js reads the league from it)
+      // 트로피: added to the league's count (league.js reads the league from it), worth what they were on the lines of
+      // the day they were promised (2026-12-21); the answer says how many came
       const n = Math.min(100000000, Math.floor(Number(g.trophies)));
       if (!isObj(save.league)) save.league = {};
-      save.league.tr = Math.max(0, Math.floor(Number(save.league.tr) || 0)) + n;
+      const had = Math.max(0, Math.floor(Number(save.league.tr) || 0));
+      save.league.tr = addGiftTrophies(save.league, n);
       save.gifts.push(g.id);
-      out.push({ id: g.id, trophies: n });
+      out.push({ id: g.id, trophies: save.league.tr - had });
       continue;
     }
     const c = cardOf(g.card);
@@ -13389,6 +13471,13 @@ const ACHIEVEMENT_DEFS = [
   { id: 'albAll', text: '도감 완성', target: DB.total, reward: 1500 },
   { id: 'mom4', text: `MOM 카드 ${MOM_CARD_IDS.length}장 모두 수집`, target: MOM_CARD_IDS.length, reward: 800 },
   { id: 'squad7', text: '한 스쿼드 7장 모두 수집', target: 7, reward: 300 },
+  // 별 도감 (2026-12-22): the cards of the 도감 are found in days, their stars take months (84 cards x 5). Items, like the
+  // upper 베스트 VII goals; the last one leaves a 칭호
+  { id: 'st100', text: '도감 별 100개', target: 100, rewardItems: { mom: 1 } },
+  { id: 'st200', text: '도감 별 200개', target: 200, rewardItems: { pick: 1 } },
+  { id: 'st300', text: '도감 별 300개', target: 300, rewardItems: { pick: 2 } },
+  { id: 'st360', text: '도감 별 360개', target: 360, rewardItems: { pick: 3 } },
+  { id: 'stAll', text: `도감 별 ${DB.total * ENH_MAX}개 모두`, target: DB.total * ENH_MAX, rewardItems: { pick: 5 }, rewardTitle: '별 도감 박사' },
   // 토너먼트 우승 (the 9경기's 드림팀으로 우승 until 2026-12-19: the same id, so an old claim stays claimed)
   { id: 'cupWin', text: '토너먼트 우승', target: 1, reward: 300 },
   // 경기장 리그 (DEC-0016): the first win and the highest league reached (save.league.peak)
@@ -13430,7 +13519,7 @@ function rewardOf(def) {
   return out;
 }
 
-/** Every 칭호 an achievement can give, from the lowest to the highest (achievement order). */
+/** Every 칭호 an achievement can give (save.titles holds only these). */
 const TITLE_NAMES = ACHIEVEMENT_DEFS.map((a) => a.rewardTitle).filter((t) => typeof t === 'string' && t);
 
 /**
@@ -13450,6 +13539,11 @@ const TITLE_DEFS = [
   { name: '도감 박사', ach: 'albAll' },
   { name: '스타 감독', ach: 'lgStar' },
   { name: '레전드 감독', ach: 'lgLeg' },
+  // 레전드 시즌 (league-data.js SEASON): had for good once the season rank was reached (save.league.sn.best)
+  { name: '골드 시즌 감독', season: 3 },
+  { name: '다이아 시즌 감독', season: 4 },
+  { name: '챔피언 시즌 감독', season: 5 },
+  { name: '별 도감 박사', ach: 'stAll' },
   { name: '정점의 감독', ach: 'bx119' },
 ];
 /** save.social.title for "no title shown". */
@@ -13467,7 +13561,9 @@ function titlesOf(save) {
   const have = list(get(save, 'titles'));
   const ach = get(save, 'ach');
   const claimed = list(isObj(ach) ? get(ach, 'claimed') : null);
-  return TITLE_DEFS.filter((t) => have.includes(t.name) || claimed.includes(t.ach)).map((t) => t.name);
+  const sn = get(get(save, 'league'), 'sn');
+  const season = isObj(sn) ? int(get(sn, 'best'), 0, 0, SEASON.ranks.length) : 0;
+  return TITLE_DEFS.filter((t) => have.includes(t.name) || (t.ach ? claimed.includes(t.ach) : season >= t.season)).map((t) => t.name);
 }
 
 /** What the player chose to wear: a title, TITLE_NONE, or '' (the best one they have). */
@@ -13486,13 +13582,14 @@ function titleOf(save) {
   return mine.length ? mine[mine.length - 1] : '';
 }
 
-/** Every 칭호 for the chooser: [{ name, how (its achievement's text), have, on (worn now) }], lowest first. */
+/** Every 칭호 for the chooser: [{ name, how (its achievement's text, or the season rank), have, on (worn now) }], lowest first. */
 function titleList(save) {
   const mine = titlesOf(save);
   const on = titleOf(save);
   return TITLE_DEFS.map((t) => {
-    const a = ACHIEVEMENT_DEFS.find((x) => x.id === t.ach);
-    return { name: t.name, how: a ? a.text : '', have: mine.includes(t.name), on: t.name === on };
+    const a = t.ach ? ACHIEVEMENT_DEFS.find((x) => x.id === t.ach) : null;
+    const how = a ? `업적 · ${a.text}` : t.season ? `레전드 시즌 · ${SEASON.ranks[t.season - 1].name} 달성` : '';
+    return { name: t.name, how, have: mine.includes(t.name), on: t.name === on };
   });
 }
 
@@ -13517,6 +13614,7 @@ function achievementProgress(save) {
   const drafts = Math.max(save.stats.drafts | 0, hist.length, save.best ? 1 : 0);
   const owned = ownedCount(save);
   const moms = MOM_CARD_IDS.filter((id) => isOwned(save, id)).length;
+  const stars = totalStars(save);
   const squadMax = Math.max(0, ...SQUADS.map((s) => squadOwnedCount(save, s.id)));
   // an official cup won by a team still on record counts too (stats.cupWins is the main source)
   const wonOnRecord = [save.best, ...hist].some((h) => isObj(h) && isObj(h.cup) && h.cup.place === 1) ? 1 : 0;
@@ -13534,6 +13632,7 @@ function achievementProgress(save) {
   const prog = {
     first: drafts, r82: bestRating, r86: bestRating, r90: bestRating, chem100: bestChem,
     alb30: owned, alb60: owned, albAll: owned, mom4: moms, squad7: squadMax, cupWin: cupWins,
+    st100: stars, st200: stars, st300: stars, st360: stars, stAll: stars,
     lgWin: lgWins, lgReg: lgPeak, lgAce: lgPeak, lgStar: lgPeak, lgLeg: lgPeak,
   };
   for (const id of BEST_XI_GOAL_IDS) prog[id] = bxRating; // the 베스트 VII goals, 강화 included
@@ -13572,18 +13671,20 @@ function claimAchievement(save, id) {
     if (!Array.isArray(save.titles)) save.titles = [];
     if (!save.titles.includes(item.rewardTitle)) save.titles.push(item.rewardTitle);
   }
+  if (NOTE_GOALS.includes(id)) writeNote(save);
   return { ok: true, reward: item.reward, rewardItems: { ...item.rewardItems }, rewardTitle: item.rewardTitle, rewardText: item.rewardText };
 }
 
 /**
- * 경기장 리그 (league.js calls it once per stadium / special / tournament match): today's missions st1
- * (a match played) and sw1 (a match won).
+ * 경기장 리그 (league.js calls it once per stadium / special / tournament match, booked by then): today's missions st1
+ * (a match played) and sw1 (a match won), and the save's note (writeNote).
  */
 function noteLeagueMatch(save, won, now) {
   if (!save || typeof save !== 'object') return;
   try {
     track(save, 'st1', 1, now);
     if (won === true) track(save, 'sw1', 1, now);
+    writeNote(save);
   } catch { /* missions must never break a match */ }
 }
 
@@ -13855,6 +13956,7 @@ function migrate(raw) {
   }
   const s = newSave();
   try {
+    const note = readNote(raw);
     attempt(() => {
       s.rev = int(get(raw, 'rev'), 0, 0, MAX);
       s.savedAt = int(get(raw, 'savedAt'), 0, 0, MAX);
@@ -13997,7 +14099,7 @@ function migrate(raw) {
     // does not have, an older save's exch is dropped here
 
     attempt(() => {
-      s.ach.claimed = uniqueStrings(get(get(raw, 'ach'), 'claimed'), (id) => ACHIEVEMENT_DEFS.some((a) => a.id === id));
+      s.ach.claimed = uniqueStrings([...list(get(get(raw, 'ach'), 'claimed')), ...(note ? note.goals : [])], (id) => ACHIEVEMENT_DEFS.some((a) => a.id === id));
     });
 
     attempt(() => {
@@ -14095,12 +14197,13 @@ function migrate(raw) {
       s.league = normalizeLeague(get(raw, 'league'), (f, ids) => {
         const formation = formationOf(f);
         return formation ? validTeam(formation, ids) : null;
-      });
+      }, note);
     });
 
     attempt(() => {
       // 계정: the name and the friend list (normalizeSocial: strict, idempotent); older saves start empty
       s.social = normalizeSocial(get(raw, 'social'));
+      writeNote(s);
     });
 
     // finishDraft clears current and startDraft clears lastResult: both at once is inconsistent.
@@ -14611,7 +14714,7 @@ function tradeReceiveInfo(save, items) {
     const after = full ? level : Math.max(level, it.enh);
     const afterCopies = full ? copies : copies + 1;
     const next = after < ENH_MAX
-      ? { level: after + 1, copies: ENH_COPIES[after], coins: ENH_COINS[after], more: Math.max(0, ENH_COPIES[after] + 1 - afterCopies) }
+      ? { level: after + 1, copies: ENH_COPIES[after], coins: enhCoins(c.id, after), more: Math.max(0, ENH_COPIES[after] + 1 - afterCopies) }
       : null;
     const star = (n, withFinal, without) => `★${n}${starJosa(n, withFinal, without)}`;
     let note;
@@ -14652,7 +14755,7 @@ function tradeLedger(save) {
 }
 
 
-return { SAVE_VERSION, COIN_SCALE, COPIES_MAX, SPIN_COST, todayKey, yesterdayKey, START_COINS, newSave, NAME_MAX, FRIENDS_MAX, cleanName, normalizeSocial, profileName, setProfileName, friendList, isFriend, addFriend, noteRequestSent, isRequested, clearRequest, chatSeenAt, markChatSeen, isNoticeSeen, markNoticesSeen, removeFriend, setFriendAlias, friendAlias, noteFriendName, isTitle, noteCupRun, metricsText, isOwned, has, copiesOf, totalCopies, addCopy, addOwned, squadOwnedCount, ownedCount, ownedIds, ENH_MAX, ENH_COPIES, ENH_COINS, ENH_RATE, ENH_OVR_BY_TIER, enhLevel, enhGain, enhBonus, enhancedOvr, enhanceInfo, enhance, ENH_MAT_MAX, ENH_MAT_BONUS_MAX, ENH_MAT_GAP, enhMatPoints, enhMatMinOvr, enhMatBonus, enhRateWith, enhMaterialList, usePick, bestXIStats, autoXIStats, slotStars, bestXIView, bestXICandidates, replaceBestXI, bestXILineupOk, bestXISwapList, swapBestXI, resetBestXIAuto, bestXIFormationPreview, setBestXIFormation, autoBestXISlots, syncBestXI, autoBestXIPreview, setAutoBestXIFormation, BEST_XI_GOAL_IDS, bestXIGoals, shareBestXIText, GIFTS, takeGifts, clearNewIds, setSetting, startDraft, DRAFT_LUCK, draftLuck, MOM_LEG_SHARE, spinCost, spin, canReroll, reroll, openSlotsFor, pick, teamStats, finishDraft, abandonDraft, penalty, clearResult, shareText, SHOP_SCALE, ITEM_SCALE, PACK_SCALE, SHOP_ITEMS, drawPack, packOdds, PACK_STAR_ODDS, packStars, addPackCard, buy, featured, featuredStatus, buyFeatured, DAILY_REWARDS, dailyStatus, claimDaily, MISSION_DEFS, missionsToday, claimMission, ACHIEVEMENT_DEFS, TITLE_DEFS, TITLE_NONE, achTitle, titlesOf, titleChoice, titleOf, titleList, setTitle, achievementList, claimAchievement, noteLeagueMatch, claimableBreakdown, claimableCount, redeemCode, oddsTable, albumBestTeam, exportCode, importCode, migrate, tradeBank, TRADE_PRICE, tradePriceRange, autoSellPrice, autoSell, tradeSellInfo, tradeReceiveInfo, tradeLedger };
+return { SAVE_VERSION, COIN_SCALE, COPIES_MAX, SPIN_COST, todayKey, yesterdayKey, START_COINS, newSave, NAME_MAX, FRIENDS_MAX, cleanName, normalizeSocial, profileName, setProfileName, friendList, isFriend, addFriend, noteRequestSent, isRequested, clearRequest, chatSeenAt, markChatSeen, isNoticeSeen, markNoticesSeen, removeFriend, setFriendAlias, friendAlias, noteFriendName, isTitle, noteCupRun, metricsText, isOwned, has, copiesOf, totalCopies, addCopy, addOwned, squadOwnedCount, ownedCount, ownedIds, ENH_MAX, ENH_COPIES, ENH_COINS, ENH_STEP_COINS, enhCoins, ENH_RATE, ENH_OVR_BY_TIER, enhLevel, totalStars, enhGain, enhBonus, enhancedOvr, enhanceInfo, enhance, ENH_MAT_MAX, ENH_MAT_BONUS_MAX, ENH_MAT_GAP, enhMatPoints, enhMatMinOvr, enhMatBonus, enhRateWith, enhMaterialList, usePick, bestXIStats, autoXIStats, slotStars, bestXIView, bestXICandidates, replaceBestXI, bestXILineupOk, bestXISwapList, swapBestXI, resetBestXIAuto, bestXIFormationPreview, setBestXIFormation, autoBestXISlots, syncBestXI, autoBestXIPreview, setAutoBestXIFormation, BEST_XI_GOAL_IDS, bestXIGoals, shareBestXIText, GIFTS, takeGifts, clearNewIds, setSetting, startDraft, DRAFT_LUCK, draftLuck, MOM_LEG_SHARE, spinCost, spin, canReroll, reroll, openSlotsFor, pick, teamStats, finishDraft, abandonDraft, penalty, clearResult, shareText, SHOP_SCALE, ITEM_SCALE, PACK_SCALE, SHOP_ITEMS, drawPack, packOdds, PACK_STAR_ODDS, packStars, addPackCard, buy, featured, featuredStatus, buyFeatured, DAILY_REWARDS, dailyStatus, claimDaily, MISSION_DEFS, missionsToday, claimMission, ACHIEVEMENT_DEFS, TITLE_DEFS, TITLE_NONE, achTitle, titlesOf, titleChoice, titleOf, titleList, setTitle, achievementList, claimAchievement, noteLeagueMatch, claimableBreakdown, claimableCount, redeemCode, oddsTable, albumBestTeam, exportCode, importCode, migrate, tradeBank, TRADE_PRICE, tradePriceRange, autoSellPrice, autoSell, tradeSellInfo, tradeReceiveInfo, tradeLedger };
 });
 
 // ---- ./trade-net.js ----
@@ -16088,35 +16191,142 @@ const OPP_LEGACY = {
 const tuneMatch = (d) => ({ ...d, fee: d.fee * K, coins: d.coins * K, trophies: d.trophies * K, opp: LEGACY ? OPP_LEGACY[d.id] : d.opp });
 const tuneCup = (d) => ({ ...d, fee: d.fee * K, miles: d.miles.map((m) => m * K), opp: LEGACY ? OPP_LEGACY[d.id] : d.opp });
 
+/**
+ * The league lines (트로피 to be promoted into league 1..5) the game plays with since 2026-12-22 (the owner's "고점에
+ * 도달하기 너무 쉬워 어느 순간부터", then "6~8주로 해" for the way to the 레전드 리그): what a match pays stayed as it was, the way to
+ * the 에이스, 스타 and 레전드 리그 got longer. LINES_1221 are the lines of the day before (ten times the first ones): a save or
+ * a profile counted on them is moved over by `rebase`, so nobody loses a league or the way already made in it.
+ */
+const LINES_1221 = freeze([0, 10000, 100000, 600000, 2500000]);
+const LINES = LEGACY ? [0, 1000, 10000, 60000, 250000] : [0, 10000, 1000000, 30000000, 200000000];
 /** Leagues 1-5, named after the card grades. min = 트로피 to be promoted into it. */
 const LEAGUES = freeze([
-  { lv: 1, id: 'rook', name: '루키 리그', en: 'ROOKIE', min: 0 },
-  { lv: 2, id: 'reg', name: '주전 리그', en: 'REGULAR', min: 1000 },
-  { lv: 3, id: 'ace', name: '에이스 리그', en: 'ACE', min: 10000 },
-  { lv: 4, id: 'star', name: '스타 리그', en: 'STAR', min: 60000 },
-  { lv: 5, id: 'leg', name: '레전드 리그', en: 'LEGEND', min: 250000 },
-].map((d) => ({ ...d, min: d.min * K })));
+  { lv: 1, id: 'rook', name: '루키 리그', en: 'ROOKIE' },
+  { lv: 2, id: 'reg', name: '주전 리그', en: 'REGULAR' },
+  { lv: 3, id: 'ace', name: '에이스 리그', en: 'ACE' },
+  { lv: 4, id: 'star', name: '스타 리그', en: 'STAR' },
+  { lv: 5, id: 'leg', name: '레전드 리그', en: 'LEGEND' },
+].map((d) => ({ ...d, min: LINES[d.lv - 1] })));
 const LEAGUE_MAX = LEAGUES.length;
+const NUM_KO = new Intl.NumberFormat('ko-KR');
+/**
+ * 트로피 as people say them, on every screen (the owner's "'1억 8,400만'처럼 표시", 2026-12-22): 184,123,456 is "1억 8,412만",
+ * 18,405,500 "1,840만", 23,000 "2만 3,000"; under 10,000 the number itself. From a million on what is under 만 is left out.
+ */
+function trophyText(n) {
+  const v = Math.max(0, Math.trunc(Number(n) || 0));
+  const eok = Math.floor(v / 1e8), man = Math.floor((v % 1e8) / 1e4), rest = v < 1e6 ? v % 1e4 : 0;
+  return [eok ? `${NUM_KO.format(eok)}억` : '', man ? `${NUM_KO.format(man)}만` : '', rest ? NUM_KO.format(rest) : ''].filter(Boolean).join(' ') || '0';
+}
+/** What a match changed: "+50만", "−25만", "0". */
+const trophyChange = (n) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${trophyText(Math.abs(n))}`;
 /** A league is lost when the 트로피 fall under this share of its `min` (the buffer against flip-flopping). */
 const RELEGATION_SHARE = 0.8;
 /** Matches after a promotion during which the player cannot be relegated. */
 const PROMO_SHIELD = 3;
 
 /**
- * How often a team wins (and loses) by how far its 경기력 is above the opponent's strength: percent at the margins
- * WIN_CURVE_FROM .. WIN_CURVE_FROM + 20, measured with the real match engine (tools/measure-rec.mjs, 6,000 matches
- * a point, teams as a draft makes them; 2026-12-21, the user's "경기장 별 추천 오버롤을 더 잘맞게"). One curve per
- * kind of match: plain (a stadium), ko (a tournament round or 무승부 없음: a draw goes to the shootout), five
- * (5 대 5) and chem2 (케미 2배). league.js reads the 추천 오버롤 and the chosen team's 예상 승률 from them. Measure
- * again when sim.js changes how goals fall (tests/league.test.js checks a few points).
+ * The lines a save's 트로피 are counted on: league.ln = 22 for today's (2026-12-22); without it league.rb = 10 says those of
+ * 2026-12-21 (the AMOUNT_SCALE of that day), and a save without either is older than both. `rb` stays in the save: an
+ * older build that opens it reads it and leaves the league alone. A profile in the shared store carries the 22 as `b`.
  */
-const WIN_CURVE_FROM = -8;
-const WIN_CURVES = freeze({
+const RANK_BASIS = LEGACY ? K : 22;
+const leagueOn = (lines, tr) => { let lv = 1; lines.forEach((min, i) => { if (tr >= min) lv = i + 1; }); return lv; };
+/** 트로피 of league `lv` on the lines of 2026-12-21 as they stand on today's: the same league, the same share of the way on. */
+function moveTrophies(tr, lv) {
+  const A = LINES_1221, B = LINES, i = lv - 1;
+  if (tr < A[i]) return Math.floor((tr * B[i]) / A[i]);          // under the line of a league that is still held
+  if (lv === LEAGUE_MAX) return B[i] + (tr - A[i]);              // what stands above the 레전드 line stays the same number
+  return B[i] + Math.floor(((tr - A[i]) * (B[i + 1] - B[i])) / (A[i + 1] - A[i]));
+}
+/** { tr, lv } counted on the lines `basis` says (22, 10 or none: see RANK_BASIS), as they stand on today's lines. */
+function rebase(tr, lv, basis) {
+  if (LEGACY || basis === RANK_BASIS) return { tr, lv };
+  const fair = leagueOn(LINES_1221, tr);
+  let l = lv;
+  // ranked again, once, when the lines went up ten times (2026-12-21, the user's "트로피 60만이면 레전드 리그는 아닌데 레전드
+  // 리그로 표시되는 문제"): a save from before that day has the league its 트로피 reached by those lines
+  if (basis !== K && l > fair) l = fair;
+  if (l === LEAGUE_MAX ? tr >= LINES[l - 1] * RELEGATION_SHARE : tr >= LINES_1221[l]) {
+    // more than this league held on the old lines: counted on today's already (an older build kept the number and lost the
+    // mark), or a gift that had not lifted the league yet
+    if (l === 1 || l === LEAGUE_MAX || tr >= LINES[l - 1] * RELEGATION_SHARE) return { tr, lv: l };
+    l = fair;
+  }
+  return { tr: moveTrophies(tr, l), lv: l };
+}
+/**
+ * The league of a save whose 트로피 are counted on today's lines but that an older build has played with since: at its next
+ * win that build's lower lines lift it, an 에이스 save into the 레전드 리그. It is in the league it had (`was`, from the note
+ * logic.js keeps) or in a higher one that its 트로피 reach on today's lines; one that was lost there is lost.
+ */
+const leagueBack = (tr, lv, was) => (lv < was ? lv : Math.max(was, leagueOn(LINES, tr)));
+/** 트로피 given in the amounts of 2026-12-21 (logic.GIFTS), added to a league's: they are worth on today's lines what they were then. */
+function addGiftTrophies(league, n) {
+  const tr = int(get(league, 'tr'), 0, 0, TROPHY_MAX);
+  if (LEGACY) return tr + n;
+  const A = LINES_1221, B = LINES, lv = int(get(league, 'lv'), 1, 1, LEAGUE_MAX), i = lv - 1;
+  const was = tr < B[i] ? (tr * A[i]) / B[i] : lv === LEAGUE_MAX ? A[i] + (tr - B[i]) : A[i] + ((tr - B[i]) * (A[i + 1] - A[i])) / (B[i + 1] - B[i]);
+  const then = Math.floor(was + 1e-6) + n;
+  return Math.max(tr, moveTrophies(then, Math.max(lv, leagueOn(A, then))));
+}
+
+/**
+ * 레전드 시즌 (2026-12-22): a reason to go on after the last promotion. A season is a calendar month in Korean time. Its rank
+ * is the most 트로피 above the 레전드 line at any moment of it. When a season the player took part in is over, half of what
+ * stands above the line stays (never under it; coins, cards, stars and 칭호 are not touched), and the rank is kept in the
+ * save. A month counts from `least` matches on, one day of 베스트 VII matches: one with fewer leaves no rank and costs
+ * nothing, so looking in now and then is never worse than staying away. No server: every device does this for itself.
+ */
+const SEASON = freeze({
+  first: 2027 * 12,   // January 2027 is the first one (year x 12 + month): what is played before it counts for it
+  keep: 0.5,
+  least: 15,
+  ranks: [
+    // simulated: somebody who plays much (20 drafts, 15 베스트 VII matches a day) comes back to 챔피언 about the 25th of a
+    // month from the fourth or fifth season on; 3 drafts and 10 matches a day come near 다이아
+    { r: 1, name: '브론즈', min: 0 }, { r: 2, name: '실버', min: 50000000 }, { r: 3, name: '골드', min: 120000000 },
+    { r: 4, name: '다이아', min: 220000000 }, { r: 5, name: '챔피언', min: 350000000 },
+  ],
+});
+const SEASON_LOG_MAX = 24;
+
+/**
+ * How often a team wins (and loses) by how far its 경기력 is above the opponent's strength: percent at the margins from
+ * WIN_CURVE_FROM up, one step a point, measured with the real match engine (tools/measure-rec.mjs, teams as a draft
+ * makes them; 2026-12-21, the user's "경기장 별 추천 오버롤을 더 잘맞게"). One curve per kind of match: plain (a stadium), ko
+ * (a tournament round or 무승부 없음: a draw goes to the shootout), five (5 대 5) and chem2 (케미 2배). league.js reads the
+ * 추천 오버롤 from them; the 예상 승률 on a card is worked out for the very team (league.js teamOdds). CURVES_FORM (96,000
+ * matches a point) are those of the opponents with a form (OPP_FORM, 2026-12-22), CURVES_FIRST those before, for the
+ * rule tests. Measure again when sim.js changes how goals fall or OPP_FORM changes (tests/league-balance.test.js and
+ * league.test.js check points of both).
+ */
+const CURVES_FIRST = {
   plain: { win: [0, 0, 0, 0, 0.2, 2.3, 6.4, 12.2, 20.4, 31.3, 43.7, 57.3, 72.1, 85.2, 95, 98.3, 99.7, 100, 100, 100, 100], loss: [99.9, 99.3, 96.5, 89.8, 78.6, 64.6, 49.2, 36.4, 24.7, 15.7, 7.9, 3.2, 1, 0.1, 0, 0, 0, 0, 0, 0, 0] },
   ko: { win: [0, 0.3, 1.6, 4.1, 9.4, 17, 26.7, 37.5, 49.6, 58.6, 68.8, 79.3, 87.9, 94.1, 97.9, 99.3, 99.9, 100, 100, 100, 100], loss: [100, 99.7, 98.4, 95.9, 90.6, 83, 73.3, 62.5, 50.4, 41.4, 31.2, 20.7, 12.1, 5.9, 2.1, 0.7, 0.1, 0, 0, 0, 0] },
   five: { win: [0, 0, 0, 0.2, 0.6, 1.9, 5.3, 9.1, 17.6, 27.7, 39.8, 54, 67.8, 78.3, 88, 94.6, 97.9, 99.5, 99.9, 100, 100], loss: [99.5, 98.1, 94.6, 87.7, 79, 67.3, 52.3, 39, 27, 16.7, 10.2, 4.4, 1.7, 0.7, 0.2, 0, 0, 0, 0, 0, 0] },
   chem2: { win: [0, 0, 0.1, 0.7, 2.2, 6, 11.7, 19.7, 29.3, 42.4, 54.5, 69.4, 82.8, 92, 97, 99.4, 99.8, 100, 100, 100, 100], loss: [98.8, 96.3, 90, 79.4, 66.8, 52.6, 39.4, 27.7, 18.8, 9.9, 4.5, 1.7, 0.5, 0, 0, 0, 0, 0, 0, 0, 0] },
-});
+};
+const CURVES_FORM = {
+  plain: { win: [0, 0, 0, 0, 0, 0, 0.2, 0.6, 1.6, 3.3, 6, 10, 15, 21.7, 30.2, 39.1, 48.4, 58.1, 66.9, 75.3, 82.5, 88.5, 93.4, 96.7, 98.8, 99.6, 99.9, 100, 100, 100, 100], loss: [100, 100, 100, 99.7, 99, 97.3, 94.3, 89.8, 83.8, 76.9, 68.8, 60, 50.5, 40.9, 31.3, 23.5, 16.4, 10.9, 6.8, 3.8, 1.9, 0.8, 0.2, 0, 0, 0, 0, 0, 0, 0, 0] },
+  ko: { win: [0, 0, 0, 0.1, 0.5, 1.2, 2.5, 4.9, 8.3, 12.5, 18.1, 24.4, 31.9, 40.3, 48.9, 57.8, 66.4, 74.1, 80.6, 86.6, 91, 94.4, 97.1, 98.7, 99.5, 99.8, 100, 100, 100, 100, 100], loss: [100, 100, 100, 99.9, 99.6, 98.9, 97.5, 95.1, 91.8, 87.5, 81.9, 75.6, 68.1, 59.7, 51.1, 42.2, 33.6, 26, 19.4, 13.4, 9, 5.6, 2.9, 1.3, 0.5, 0.2, 0.1, 0, 0, 0, 0] },
+  five: { win: [0, 0, 0, 0, 0, 0.1, 0.2, 0.6, 1.3, 2.7, 5, 8.6, 13.3, 19.4, 27, 35.4, 44.6, 53.7, 62.8, 71.2, 78.8, 85.5, 90.8, 94.6, 97.1, 98.7, 99.5, 99.8, 100, 100, 100], loss: [100, 100, 99.9, 99.5, 98.6, 96.8, 93.8, 89.9, 84.3, 77.4, 69.5, 60.8, 51.4, 42.4, 33.3, 25.2, 17.7, 11.9, 7.5, 4.4, 2.3, 1, 0.4, 0.2, 0, 0, 0, 0, 0, 0, 0] },
+  chem2: { win: [0, 0, 0, 0, 0, 0.2, 0.6, 1.6, 3.1, 5.8, 9.5, 14.5, 20.7, 28.6, 37.3, 46.7, 56.1, 65.3, 73.6, 81, 87.4, 92.4, 95.9, 98.2, 99.3, 99.8, 100, 100, 100, 100, 100], loss: [100, 99.9, 99.7, 99, 97.4, 94.6, 90.4, 84.7, 77.9, 70, 61.4, 52.1, 43, 33.6, 25.3, 18.1, 12, 7.7, 4.4, 2.4, 1, 0.4, 0.1, 0, 0, 0, 0, 0, 0, 0, 0] },
+};
+const WIN_CURVE_FROM = LEGACY ? -8 : -14;
+const WIN_CURVES = freeze(LEGACY ? CURVES_FIRST : CURVES_FORM);
+/** How far a match's opponent may stand above or below the strength of its stadium (league.js opponent; the owner's "조금씩 달라지게"). */
+const OPP_FORM = LEGACY ? 0 : 5;
+/**
+ * 추천 오버롤 (league.js recOvr) = the lowest 경기력 that wins there at least this often (percent), by the league of the
+ * stadium: seven matches in ten in the first two leagues, a real contest in the upper ones. The nine numbers the player
+ * reads are the owner's (75 ... 115); the opponents' strengths in the tables below are set so that they come out.
+ */
+const REC_WINS = freeze(LEGACY ? {} : { 1: 70, 2: 70, 3: 60, 4: 55, 5: 55 });
+/** 따라오는 상대 (league.js oppFor): from this league's stadiums up ... */
+const RIVAL_FROM = LEGACY ? Infinity : 2;
+/** ... the opponent takes back this share of what a team stands above the 추천 오버롤. */
+const RIVAL_FOLLOW = 0.8;
 
 /**
  * The nine stadiums. fee -> prize coins + prize trophies are the user's amounts (2026-12-19).
@@ -16128,19 +16338,19 @@ const WIN_CURVES = freeze({
  * 48/18/34 at s8 and 40/18/42 at s9 - the upper stadiums are for teams whose cards have stars.
  */
 // 2026-12-21, the user's balance ("경기장 9개니까 올라갈수록 … 추천 OVR 5씩 증가하게", "아 75"): the 추천 오버롤 of the
-// nine stadiums is 75, 80, 85, 90, 95, 100, 105, 110, 115 - the opponent's strength is 4 under it (71 ... 111, the
-// margin that wins seven matches in ten by WIN_CURVES.plain). The specials and the tournaments stand beside the
+// nine stadiums is 75, 80, 85, 90, 95, 100, 105, 110, 115. Since 2026-12-22 the opponent's strength is 5 under it in the
+// first two leagues, 4 in the 에이스 리그 and 3 above (REC_WINS; 4 everywhere before). The specials and the tournaments stand beside the
 // stadiums of their league. The win rates in the comment above were measured with the strengths before this.
 const STADIUMS = freeze([
-  { id: 's1', lv: 1, name: '연구동 앞 잔디밭', fee: 25, coins: 50, trophies: 50, bx: 0, opp: 71, art: 'lawn' },
-  { id: 's2', lv: 1, name: '기숙사 뒤 흙운동장', fee: 250, coins: 500, trophies: 500, bx: 0, opp: 76, art: 'dirt' },
-  { id: 's3', lv: 2, name: '체육관 옆 풋살장', fee: 1000, coins: 2000, trophies: 2000, bx: 0, opp: 81, art: 'cage' },
-  { id: 's4', lv: 2, name: '학생회관 인조잔디 구장', fee: 2000, coins: 4000, trophies: 4000, bx: 0, opp: 86, art: 'turf' },
+  { id: 's1', lv: 1, name: '연구동 앞 잔디밭', fee: 25, coins: 50, trophies: 50, bx: 0, opp: 70, art: 'lawn' },
+  { id: 's2', lv: 1, name: '기숙사 뒤 흙운동장', fee: 250, coins: 500, trophies: 500, bx: 0, opp: 75, art: 'dirt' },
+  { id: 's3', lv: 2, name: '체육관 옆 풋살장', fee: 1000, coins: 2000, trophies: 2000, bx: 0, opp: 80, art: 'cage' },
+  { id: 's4', lv: 2, name: '학생회관 인조잔디 구장', fee: 2000, coins: 4000, trophies: 4000, bx: 0, opp: 85, art: 'turf' },
   { id: 's5', lv: 3, name: '본관 앞 중앙 운동장', fee: 4000, coins: 8000, trophies: 8000, bx: 0, opp: 91, art: 'track' },
   { id: 's6', lv: 3, name: '공학관 옥상 구장', fee: 8000, coins: 16000, trophies: 16000, bx: 0, opp: 96, art: 'roof' },
-  { id: 's7', lv: 4, name: '종합운동장 보조 구장', fee: 16000, coins: 32000, trophies: 32000, bx: 0, opp: 101, art: 'stand' },
-  { id: 's8', lv: 4, name: '종합운동장 주경기장', fee: 25000, coins: 50000, trophies: 50000, bx: 90, opp: 106, art: 'bowl' },
-  { id: 's9', lv: 5, name: '대학 연합 결승 경기장', fee: 32000, coins: 64000, trophies: 64000, bx: 95, opp: 111, art: 'final' },
+  { id: 's7', lv: 4, name: '종합운동장 보조 구장', fee: 16000, coins: 32000, trophies: 32000, bx: 0, opp: 102, art: 'stand' },
+  { id: 's8', lv: 4, name: '종합운동장 주경기장', fee: 25000, coins: 50000, trophies: 50000, bx: 90, opp: 107, art: 'bowl' },
+  { id: 's9', lv: 5, name: '대학 연합 결승 경기장', fee: 32000, coins: 64000, trophies: 64000, bx: 95, opp: 112, art: 'final' },
 ].map(tuneMatch));
 
 /**
@@ -16149,10 +16359,10 @@ const STADIUMS = freeze([
  * 'chem2' (the chemistry bonus counts twice) · 'glory' (no prize coins, 트로피 only).
  */
 const SPECIALS = freeze([
-  { id: 'x1', lv: 4, name: '옥상 풋살 코트', fee: 10000, coins: 20000, trophies: 20000, bx: 0, opp: 101, twist: 'five', twistName: '5 대 5', twistText: '골키퍼와 가장 강한 4명만 뛰어요', art: 'court' },
-  { id: 'x2', lv: 4, name: '야간 조명 경기', fee: 10000, coins: 20000, trophies: 20000, bx: 0, opp: 101, twist: 'nodraw', twistName: '무승부 없음', twistText: '비기면 승부차기로 끝까지 가요', art: 'night' },
-  { id: 'x3', lv: 5, name: '개교기념 더비', fee: 26000, coins: 52000, trophies: 52000, bx: 90, opp: 109, twist: 'chem2', twistName: '케미 2배', twistText: '케미 보너스가 두 배로 들어가요', art: 'derby' },
-  { id: 'x4', lv: 5, name: '명예의 전당 초청전', fee: 30000, coins: 0, trophies: 90000, bx: 95, opp: 111, twist: 'glory', twistName: '트로피만', twistText: '코인 상금 없이 트로피를 크게 걸어요', art: 'hall' },
+  { id: 'x1', lv: 4, name: '옥상 풋살 코트', fee: 10000, coins: 20000, trophies: 20000, bx: 0, opp: 102, twist: 'five', twistName: '5 대 5', twistText: '골키퍼와 가장 강한 4명만 뛰어요', art: 'court' },
+  { id: 'x2', lv: 4, name: '야간 조명 경기', fee: 10000, coins: 20000, trophies: 20000, bx: 0, opp: 103, twist: 'nodraw', twistName: '무승부 없음', twistText: '비기면 승부차기로 끝까지 가요', art: 'night' },
+  { id: 'x3', lv: 5, name: '개교기념 더비', fee: 26000, coins: 52000, trophies: 52000, bx: 90, opp: 111, twist: 'chem2', twistName: '케미 2배', twistText: '케미 보너스가 두 배로 들어가요', art: 'derby' },
+  { id: 'x4', lv: 5, name: '명예의 전당 초청전', fee: 30000, coins: 0, trophies: 90000, bx: 95, opp: 112, twist: 'glory', twistName: '트로피만', twistText: '코인 상금 없이 트로피를 크게 걸어요', art: 'hall' },
 ].map(tuneMatch));
 const SPECIAL_DAYS = 2;
 
@@ -16165,13 +16375,13 @@ const SPECIAL_DAYS = 2;
  * opp = the three rounds' opponent mean OVR.
  */
 const CUPS = freeze([
-  { id: 't1', lv: 1, name: '새내기 컵', fee: 100, miles: [50, 75, 150], bx: 0, opp: [70, 73, 76],
+  { id: 't1', lv: 1, name: '새내기 컵', fee: 100, miles: [50, 75, 150], bx: 0, opp: [69, 72, 75],
     prizes: [{ kind: 'card', tier: 'reg', n: 1 }, { kind: 'pack', grade: 1, n: 1 }, { kind: 'item', pick: [['reroll', 2], ['charm', 3]] }] },
-  { id: 't2', lv: 2, name: '연구실 컵', fee: 2500, miles: [1250, 1875, 3750], bx: 0, opp: [80, 83, 86],
+  { id: 't2', lv: 2, name: '연구실 컵', fee: 2500, miles: [1250, 1875, 3750], bx: 0, opp: [79, 82, 85],
     prizes: [{ kind: 'card', tier: 'ace', n: 1 }, { kind: 'pack', grade: 3, n: 1 }, { kind: 'item', pick: [['mom', 2], ['reroll', 10]] }] },
-  { id: 't3', lv: 3, name: '단과대 컵', fee: 10000, miles: [5000, 7500, 15000], bx: 0, opp: [90, 93, 96],
+  { id: 't3', lv: 3, name: '단과대 컵', fee: 10000, miles: [5000, 7500, 15000], bx: 0, opp: [89, 92, 95],
     prizes: [{ kind: 'card', tier: 'star', n: 2 }, { kind: 'pack', grade: 4, n: 2 }, { kind: 'item', pick: [['pick', 1], ['mom', 6]] }] },
-  { id: 't4', lv: 4, name: '총장배', fee: 100000, miles: [50000, 75000, 150000], bx: 0, opp: [100, 103, 106],
+  { id: 't4', lv: 4, name: '총장배', fee: 100000, miles: [50000, 75000, 150000], bx: 0, opp: [99, 102, 105],
     prizes: [{ kind: 'card', tier: 'leg', n: 3 }, { kind: 'pack', grade: 5, n: 5 }, { kind: 'item', pick: [['pick', 5]] }] },
   { id: 't5', lv: 5, name: '연합 챔피언스 컵', fee: 150000, miles: [75000, 100000, 225000], bx: 95, opp: [106, 109, 111],
     prizes: [{ kind: 'card', tier: 'leg', n: 4 }, { kind: 'pack', grade: 5, n: 8 }, { kind: 'item', pick: [['pick', 8]] }] },
@@ -16179,6 +16389,19 @@ const CUPS = freeze([
     prizes: [{ kind: 'card', tier: 'leg', n: 5 }, { kind: 'pack', grade: 5, n: 10 }, { kind: 'item', pick: [['pick', 10]] }] },
 ].map(tuneCup));
 const CUP_ROUNDS = freeze(['8강', '4강', '결승']);
+/**
+ * 2026-12-22 (the owner's "강해지게"): every further run at the same cup on one day meets opponents this much stronger (the
+ * first run of a day the listed ones, the next day starts again). A tournament has no limit a day, costs no 트로피 when it
+ * is lost and could turn coins into 트로피 without end; now the first runs of a day are worth the most and nobody is ever
+ * turned away.
+ */
+const CUP_DAY_STEP = LEGACY ? 0 : 3;
+const CUP_UP_MAX = 300;
+/**
+ * The opponents' strengths of 2026-12-21 where a shootout can wait: one that was kicked off before the strengths changed
+ * (2026-12-22) is finished against the team it began with (league.js pkCtx).
+ */
+const OPP_1221 = freeze({ x2: 101, t1: [70, 73, 76], t2: [80, 83, 86], t3: [90, 93, 96], t4: [100, 103, 106], t5: [106, 109, 111], t6: [108, 111, 113] });
 
 /**
  * 온라인 토너먼트 (the user's "여기에 온라인 토너먼트 하고 친선 경기도 추가해" on the 경기장 tabs, 2026-12-20): eight teams,
@@ -16264,9 +16487,9 @@ function newLeague() {
     pk: null,         // the 승부차기 that waits for the player (league.js), or null
     on: null,         // the 온라인 토너먼트 in progress (league.js), or null
     dl: null,         // the hand-played 온라인 대전 that has kicked off and is not settled yet: { t, at } (league.js), or null
-    // rb: the AMOUNT_SCALE this league was last ranked by (normalizeLeague). Only where the amounts were scaled,
-    // so a league of the first tables keeps the shape it always had.
-    ...(K > 1 ? { rb: K } : {}),
+    // rb, ln: the lines its 트로피 are counted on (RANK_BASIS). Only where the amounts were scaled, so a league of the
+    // first tables keeps the shape it always had.
+    ...(K > 1 ? { rb: K, ln: RANK_BASIS } : {}),
   };
 }
 
@@ -16281,6 +16504,8 @@ function int(x, def, lo, hi) {
 }
 const has = (list, id) => list.some((x) => x.id === id);
 const DATE_KEY_RE = /^\d{4}-\d{2}-\d{2}$/;
+/** Dates a day book keeps beside its own (league.js turnDay). */
+const DAYS_KEPT = 40;
 
 function normLog(raw) {
   if (!isObj(raw)) return null;
@@ -16323,6 +16548,9 @@ function normRun(raw, teamOk) {
     formation: String(formation), ids, won, seed: int(get(raw, 'seed'), 0, 0, 0xffffffff),
   };
   if (get(raw, 'bx') === true) out.bx = true;
+  // how much stronger this run's opponents are (a further run on one day, CUP_DAY_STEP); absent for the first
+  const up = int(get(raw, 'up'), 0, 0, CUP_UP_MAX);
+  if (up > 0) out.up = up;
   return out;
 }
 
@@ -16419,14 +16647,49 @@ function normPk(raw, teamOk, run, on) {
     seed: int(get(raw, 'seed'), 0, 0, 0xffffffff), opp, gf, ga: gf, fee: int(get(raw, 'fee'), 0, 0, COUNT_MAX), my, op,
   };
   if (get(raw, 'bx') === true) out.bx = true;
+  if (get(raw, 'fm') === 1) out.fm = 1;   // kicked off since the opponents have a form (league.js opponent)
+  return out;
+}
+
+/** A day book: { d: date, n: what was counted on it, h: { [another date]: n } } (league.js bestXIDay, cupDay) or null. */
+function normDays(raw, countOf) {
+  const d = get(raw, 'd'), n = countOf(get(raw, 'n')), rest = get(raw, 'h');
+  if (typeof d !== 'string' || !DATE_KEY_RE.test(d) || n === null) return null;
+  const h = {};
+  if (isObj(rest)) for (const k of Object.keys(rest).filter((x) => x !== d && DATE_KEY_RE.test(x)).sort().slice(-DAYS_KEPT)) { const c = countOf(rest[k]); if (c !== null) h[k] = c; }
+  return Object.keys(h).length ? { d, n, h } : { d, n };
+}
+
+/**
+ * The season kept in the save: { s: its number, n: matches in it, top: the most 트로피 above the line, best: the highest rank
+ * ever, log: [{ s, r, top }] newest first, u: { s, n, top, cut } what the last close did (absent before the first) } or null.
+ * best = the highest rank a save's note tells of, when the season itself was lost (logic.js readNote).
+ */
+function normSeason(raw, best = 0) {
+  const no = (x) => int(x, -1, -1, 1200000);
+  const s = no(get(raw, 's'));
+  if (s < SEASON.first) return best > 0 ? { s: SEASON.first, n: 0, top: 0, best, log: [] } : null;
+  const R = SEASON.ranks.length;
+  const out = { s, n: int(get(raw, 'n'), 0, 0, COUNT_MAX), top: int(get(raw, 'top'), 0, 0, TROPHY_MAX), best: Math.max(best, int(get(raw, 'best'), 0, 0, R)), log: [] };
+  const log = get(raw, 'log');
+  for (const e of Array.isArray(log) ? log : []) {
+    if (!isObj(e) || out.log.length >= SEASON_LOG_MAX) continue;
+    const es = no(get(e, 's')), r = int(get(e, 'r'), 0, 0, R);
+    if (es < SEASON.first || r < 1) continue;
+    out.log.push({ s: es, r, top: int(get(e, 'top'), 0, 0, TROPHY_MAX) });
+    out.best = Math.max(out.best, r);
+  }
+  const u = get(raw, 'u'), us = no(get(u, 's'));
+  if (us >= SEASON.first && us < s) out.u = { s: us, n: int(get(u, 'n'), 0, 0, COUNT_MAX), top: int(get(u, 'top'), 0, 0, TROPHY_MAX), cut: int(get(u, 'cut'), 0, 0, TROPHY_MAX) };
   return out;
 }
 
 /**
  * Coerces any stored value into a valid save.league (never throws; a missing or broken one is a fresh
  * league). Idempotent, and a league written by the game comes back with the same keys in the same order.
+ * note = { lv, peak, best }: what the save noted for the case that an older build drops keys of the league (logic.js readNote).
  */
-function normalizeLeague(raw, teamOk) {
+function normalizeLeague(raw, teamOk, note = null) {
   const out = newLeague();
   try {
     if (!isObj(raw)) return out;
@@ -16434,13 +16697,14 @@ function normalizeLeague(raw, teamOk) {
     out.lv = int(get(raw, 'lv'), 1, 1, LEAGUE_MAX);
     out.peak = Math.max(out.lv, int(get(raw, 'peak'), out.lv, 1, LEAGUE_MAX));
     out.shield = int(get(raw, 'shield'), 0, 0, PROMO_SHIELD);
-    // Ranked again, once, when the lines moved (2026-12-21: every line ten times, "단 기존 플레이어의 트로피는 그대로
-    // 유지"; the user's "트로피 60만이면 레전드 리그는 아닌데 레전드 리그로 표시되는 문제"): a save from before keeps its
-    // 트로피 and takes the league they reach by the new lines. The highest league it once reached (peak) stays.
-    if (K > 1 && get(raw, 'rb') !== K) {
-      let fair = 1;
-      for (const lg of LEAGUES) if (out.tr >= lg.min) fair = lg.lv;
-      if (out.lv > fair) { out.lv = fair; out.shield = 0; }
+    // the lines moved twice (2026-12-21 and -22): counted on today's, once
+    if (K > 1) {
+      const back = !!note && get(raw, 'ln') !== RANK_BASIS;   // it was counted on them before an older build had it
+      const now = back ? { tr: out.tr, lv: leagueBack(out.tr, out.lv, note.lv) } : rebase(out.tr, out.lv, get(raw, 'ln') === RANK_BASIS ? RANK_BASIS : get(raw, 'rb'));
+      if (now.lv < out.lv) out.shield = 0;
+      out.tr = Math.min(TROPHY_MAX, now.tr);
+      out.lv = now.lv;
+      out.peak = Math.max(back ? note.peak : out.peak, out.lv);
     }
     const used = get(raw, 'used');
     if (Array.isArray(used)) {
@@ -16486,14 +16750,27 @@ function normalizeLeague(raw, teamOk) {
     try { out.pk = normPk(get(raw, 'pk'), teamOk, out.run, out.on); } catch { out.pk = null; }
     const dl = get(raw, 'dl');
     if (isObj(dl) && Number.isFinite(Number(get(dl, 'at')))) out.dl = { t: int(get(dl, 't'), 0, 0, COUNT_MAX), at: Number(get(dl, 'at')) };
-    // the 베스트 VII's stadium matches of one day: { d: 'YYYY-MM-DD', n } (league.js bestXIDay); absent until the first
-    const bxd = get(raw, 'bxd');
-    if (isObj(bxd) && typeof get(bxd, 'd') === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(get(bxd, 'd'))) out.bxd = { d: get(bxd, 'd'), n: int(get(bxd, 'n'), 0, 0, 9999) };
+    // what a league gets on the way, in the order it got it: bxd = the 베스트 VII's stadium matches of a day (n = how many),
+    // cd = the tournaments entered on it (n = { [cupId]: runs }), sn = the 레전드 시즌 (league.js syncSeason)
+    const later = {
+      bxd: (x) => normDays(x, (n) => int(n, 0, 0, 9999)),
+      cd: (x) => normDays(x, (runs) => {
+        if (!isObj(runs)) return null;
+        const n = {};
+        for (const k of Object.keys(runs)) { const c = has(CUPS, k) ? int(get(runs, k), 0, 0, 9999) : 0; if (c > 0) n[k] = c; }
+        return n;
+      }),
+      sn: (x) => normSeason(x, note ? note.best : 0),
+    };
+    for (const k of new Set([...Object.keys(raw).filter((x) => Object.prototype.hasOwnProperty.call(later, x)), 'sn'])) {
+      const v = later[k](get(raw, k));
+      if (v) out[k] = v;
+    }
   } catch { /* keep what was read */ }
   return out;
 }
 
-return { AMOUNT_SCALE, LEAGUES, LEAGUE_MAX, RELEGATION_SHARE, PROMO_SHIELD, WIN_CURVE_FROM, WIN_CURVES, STADIUMS, SPECIALS, SPECIAL_DAYS, CUPS, CUP_ROUNDS, ONLINE, DUEL, BESTXI_DAY_MAX, BESTXI_HALF, duelDef, onlineDef, ONLINE_SEATS, CUP_REFRESH_SHARE, PACK_SLOTS, PACK_WAIT_MIN, LOG_MAX, USED_MAX, newLeague, normalizeLeague };
+return { AMOUNT_SCALE, LINES_1221, LEAGUES, LEAGUE_MAX, trophyText, trophyChange, RELEGATION_SHARE, PROMO_SHIELD, RANK_BASIS, rebase, addGiftTrophies, SEASON, SEASON_LOG_MAX, WIN_CURVE_FROM, WIN_CURVES, OPP_FORM, REC_WINS, RIVAL_FROM, RIVAL_FOLLOW, STADIUMS, SPECIALS, SPECIAL_DAYS, CUPS, CUP_ROUNDS, CUP_DAY_STEP, OPP_1221, ONLINE, DUEL, BESTXI_DAY_MAX, BESTXI_HALF, duelDef, onlineDef, ONLINE_SEATS, CUP_REFRESH_SHARE, PACK_SLOTS, PACK_WAIT_MIN, LOG_MAX, USED_MAX, newLeague, DAYS_KEPT, normalizeLeague };
 });
 
 // ---- ./store.js ----
@@ -18486,7 +18763,7 @@ const L = __req("./logic.js");
 const G = __req("./league.js");
 const { esc, fmt, coinHTML, cardHTML, titleBadgeHTML, iconHTML, pitchHTML } = __req("./components.js");
 const { leagueBadgeSVG, stadiumArtSVG, menuArtSVG, packArtSVG } = __req("./art.js");
-const { LEAGUES } = __req("./league-data.js");
+const { LEAGUES, trophyText } = __req("./league-data.js");
 const { meChipHTML } = __req("./social.js");
 const { hubState } = __req("./hub.js");
 const { worldHTML } = __req("./world.js");
@@ -18555,14 +18832,17 @@ function parts(app, x) {
   const ds = safe(() => L.dailyStatus(save, now), null);
   const cta = x.cta || { label: '드림팀 드래프트', sub: '', glyph: 'play' };
 
-  const next = info.next ? `${esc(info.next.name)}까지 <b class="num">${esc(fmt(info.toNext))}</b>` : '가장 높은 리그';
-  const guard = info.shield > 0 ? `승격 보호 ${esc(info.shield)}경기` : info.relegAt !== null ? `강등선 ${esc(fmt(info.relegAt))}` : '';
+  // the last league: its season instead of the way to the next one (league.seasonInfo)
+  const ssn = info.next ? null : safe(() => G.seasonInfo(save, now), null);
+  const way = info.next ? info.progress : ssn ? ssn.progress : 1;
+  const next = info.next ? `${esc(info.next.name)}까지 <b class="num">${esc(trophyText(info.toNext))}</b>` : ssn ? `${esc(ssn.name)} <b>${esc(ssn.rank.name)}</b>` : '가장 높은 리그';
+  const guard = info.shield > 0 ? `승격 보호 ${esc(info.shield)}경기` : info.relegAt !== null ? `강등선 ${esc(trophyText(info.relegAt))}` : '';
 
   const out = {};
-  const trLine = info.next ? `<b class="num">${esc(fmt(info.trophies))}</b> / ${esc(fmt(info.next.min))}` : `<b class="num">${esc(fmt(info.trophies))}</b>`;
+  const trLine = `<b class="num">${esc(trophyText(info.trophies))}</b>${info.next ? `<span class="lob-lg-of"> / ${esc(trophyText(info.next.min))}</span>` : ''}`;
   out['lob-league'] = `<span class="lob-lg-badge" aria-hidden="true">${leagueBadgeSVG(info.lv, { size: 44 })}</span>`
     + `<span class="lob-lg-main"><span class="lob-lg-top"><b class="lob-lg-name">${esc(info.name)}</b>${guard ? `<span class="lob-lg-guard">${guard}</span>` : ''}</span>`
-    + `<span class="bar" aria-hidden="true"><i style="width:${(info.progress * 100).toFixed(1)}%"></i></span>`
+    + `<span class="bar" aria-hidden="true"><i style="width:${(way * 100).toFixed(1)}%"></i></span>`
     + `<span class="lob-lg-note"><span class="lob-lg-tr">${ic('trophy', 16)}<span class="sr-only">트로피 </span>${trLine}</span><span class="lob-lg-next">${next}</span></span></span>`;
   out['lob-set'] = `${ic('settings', 24)}<span class="sr-only">설정</span>`;
   // 우편함 beside 설정 and 출석 (the user's "여기 옆에 이메일 버튼 만들어서", 2026-12-20): what is unread wears a badge
@@ -18640,7 +18920,7 @@ function parts(app, x) {
   const full = held >= SLOTS;
   out['lob-slots'] = `<span class="lob-slots-k sr-only${full ? ' is-full' : ''}">승리 팩 보관함 <b class="num">${esc(held)}</b> / ${SLOTS}${full ? ' · 가득' : ''}</span><span class="lob-slots-row">${slots}</span>${held ? '' : '<span class="sr-only">경기장에서 이기면 팩이 여기에 쌓여요</span>'}`;
   // the league track above 플레이
-  out['lob-track'] = `<span class="lob-track-k">리그</span><span class="lob-track-row">${LEAGUES.map((d) => `<span class="lob-step${d.lv === info.lv ? ' is-on' : d.lv < info.lv ? ' is-done' : ''}"><span aria-hidden="true">${leagueBadgeSVG(d.lv, { size: 30 })}</span><small class="num">${esc(fmt(d.min))}</small></span>`).join('')}</span><span class="sr-only">지금 ${esc(info.name)}</span>`;
+  out['lob-track'] = `<span class="lob-track-k">리그</span><span class="lob-track-row">${LEAGUES.map((d) => `<span class="lob-step${d.lv === info.lv ? ' is-on' : d.lv < info.lv ? ' is-done' : ''}"><span aria-hidden="true">${leagueBadgeSVG(d.lv, { size: 30 })}</span><small class="num">${esc(trophyText(d.min))}</small></span>`).join('')}</span><span class="sr-only">지금 ${esc(info.name)}</span>`;
   out['lob-sub'] = esc(cta.sub || '');
 
   // small links
@@ -18851,8 +19131,8 @@ __def("./league.js", function () {
 
 const { LAB, FORMATIONS, buildDB, hashStr, mulberry32, OVR_MAX } = __req("./data.js");
 const L = __req("./logic.js");
-const { dreamTeam, squadTeam, simulateMatch } = __req("./sim.js");
-const { BESTXI_HALF, LEAGUES, LEAGUE_MAX, RELEGATION_SHARE, PROMO_SHIELD, STADIUMS, SPECIALS, SPECIAL_DAYS, CUPS, CUP_ROUNDS, CUP_REFRESH_SHARE, LOG_MAX, USED_MAX, newLeague, PACK_SLOTS, PACK_WAIT_MIN, ONLINE, duelDef, onlineDef, BESTXI_DAY_MAX, DUEL, ONLINE_SEATS, WIN_CURVES, WIN_CURVE_FROM } = __req("./league-data.js");
+const { dreamTeam, squadTeam, simulateMatch, strength, matchOdds } = __req("./sim.js");
+const { BESTXI_HALF, LEAGUES, LEAGUE_MAX, RELEGATION_SHARE, PROMO_SHIELD, STADIUMS, SPECIALS, SPECIAL_DAYS, CUPS, CUP_ROUNDS, CUP_REFRESH_SHARE, LOG_MAX, USED_MAX, newLeague, PACK_SLOTS, PACK_WAIT_MIN, ONLINE, duelDef, onlineDef, BESTXI_DAY_MAX, DUEL, ONLINE_SEATS, WIN_CURVES, WIN_CURVE_FROM, OPP_FORM, RIVAL_FROM, RIVAL_FOLLOW, REC_WINS, CUP_DAY_STEP, OPP_1221, SEASON, SEASON_LOG_MAX, DAYS_KEPT, trophyText, trophyChange } = __req("./league-data.js");
 
 const DB = buildDB();
 const isObj = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
@@ -18945,6 +19225,133 @@ function promoteNow(save) {
   g.tr = Math.max(0, Math.trunc(Number(g.tr)) || 0);
   g.lv = Math.max(1, Math.min(LEAGUE_MAX, Math.trunc(Number(g.lv)) || 1));
   return promote(g);
+}
+
+// ---------------------------------------------------------------------------
+// 레전드 시즌 (league-data.js SEASON; 2026-12-22): one calendar month in Korean time, whatever clock zone the device
+// has. save.league.sn = { s, n, top, best, log, u } (league-data.js normSeason) from the first match in the 레전드 리그 on.
+// syncSeason closes a season that is over (the screens call it, and every match before it is booked); noteSeason counts
+// a match.
+// ---------------------------------------------------------------------------
+
+const KST_MS = 9 * 3600000;
+/** The Korean month a clock shows: year x 12 + month (0..11). */
+function monthNo(now) {
+  const d = new Date(toDate(now).getTime() + KST_MS);
+  return d.getUTCFullYear() * 12 + d.getUTCMonth();
+}
+/** The season of a moment: its month, never before the first one. */
+const seasonNo = (now) => Math.max(SEASON.first, monthNo(now));
+/** "1월 시즌" (with `year`: "2027년 1월"). */
+const seasonName = (no, year = false) => (year ? `${Math.floor(no / 12)}년 ${(no % 12) + 1}월` : `${(no % 12) + 1}월 시즌`);
+const legendLine = () => LEAGUES[LEAGUE_MAX - 1].min;
+const overLine = (g) => Math.max(0, (Math.trunc(Number(g.tr)) || 0) - legendLine());
+/** The 트로피 a season that counted leaves of `tr`: SEASON.keep of what stands above the 레전드 line, never less than the line. */
+const afterSeason = (tr) => Math.min(tr, legendLine() + Math.floor(Math.max(0, tr - legendLine()) * SEASON.keep));
+/** The rank { r, name, min } that `top` 트로피 above the line give. */
+function seasonRank(top) {
+  let out = SEASON.ranks[0];
+  for (const k of SEASON.ranks) if ((Number(top) || 0) >= k.min) out = k;
+  return out;
+}
+
+/**
+ * Closes the season in the save when it is over: its rank goes into the log and, of the 트로피 above the 레전드 line,
+ * SEASON.keep stays (afterSeason). Once, however long the player was away: the months between do not count. A month with
+ * fewer than SEASON.least matches leaves no trace. { no, name, rank, top, cut } of the closed one (cut = the 트로피 it took), or null.
+ *
+ * A clock that is wrong for a moment costs nothing. One that has lost its time (an empty battery: a year before the game)
+ * says nothing at all. One that had run ahead closed a season too early: that close is taken back (sn.u is what it did)
+ * as long as the month after it does not count yet, or lies more than a month ahead.
+ */
+function syncSeason(save, now) {
+  const g = isObj(save) && isObj(save.league) ? save.league : null;
+  const sn = g && isObj(g.sn) ? g.sn : null;
+  if (!sn) return null;
+  const cur = seasonNo(now);
+  if (sn.s === cur) return null;
+  if (sn.s > cur) {
+    if (monthNo(now) < SEASON.first - 1) return null;
+    const u = sn.u, far = sn.s > cur + 1;
+    if (isObj(u) && cur >= u.s && (far || sn.n < SEASON.least)) {
+      g.tr = Math.max(0, Math.trunc(Number(g.tr)) || 0) + u.cut;
+      sn.s = u.s; sn.n += u.n; sn.top = Math.max(sn.top, u.top);
+      sn.log = sn.log.filter((e) => e.s !== u.s);
+      delete sn.u;
+      return syncSeason(save, now);
+    }
+    if (far) { sn.s = cur; sn.n = 0; sn.top = 0; delete sn.u; }   // counted anew from here; nothing is halved for it
+    return null;
+  }
+  const no = sn.s, played = (Number(sn.n) || 0) >= SEASON.least, top = Math.max(0, Number(sn.top) || 0), rank = seasonRank(top);
+  let cut = 0;
+  if (played) {
+    if (!Array.isArray(sn.log)) sn.log = [];
+    const same = sn.log.find((e) => isObj(e) && e.s === no);
+    if (same) { same.top = Math.max(Number(same.top) || 0, top); same.r = Math.max(same.r | 0, rank.r); } else sn.log.unshift({ s: no, r: rank.r, top });
+    if (sn.log.length > SEASON_LOG_MAX) sn.log.length = SEASON_LOG_MAX;
+    sn.best = Math.max(sn.best | 0, rank.r);
+    const left = afterSeason(g.tr);
+    cut = g.tr - left;
+    sn.u = { s: no, n: sn.n, top, cut };
+    g.tr = left;
+  }
+  sn.s = cur;
+  sn.n = 0;
+  sn.top = 0;
+  return played ? { no, name: seasonName(no), rank, top, cut } : null;
+}
+/** The one line that tells of it (a toast, or the result of the match that found the month over). */
+const seasonEndText = (e) => `${e.name} 끝 · ${e.rank.name}${e.cut > 0 ? ' · 넘은 트로피는 절반으로' : ''}`;
+
+/** Counts a booked match in the 레전드 리그 for the season: the rank it newly reached, or null (none before SEASON.least matches). */
+function noteSeason(save, now) {
+  const g = lg(save);
+  if (g.lv < LEAGUE_MAX) return null;
+  if (!isObj(g.sn)) g.sn = { s: seasonNo(now), n: 0, top: 0, best: 0, log: [] };
+  const sn = g.sn, was = (sn.n | 0) >= SEASON.least ? seasonRank(sn.top).r : 0;
+  sn.n = (sn.n | 0) + 1;
+  sn.top = Math.max(Number(sn.top) || 0, overLine(g));
+  if (sn.n < SEASON.least) return null;
+  const rank = seasonRank(sn.top);
+  sn.best = Math.max(sn.best | 0, rank.r);
+  return rank.r > was ? { r: rank.r, name: rank.name } : null;
+}
+
+/**
+ * The season for the screens of a player in the 레전드 리그 (null in a lower one):
+ * { no, name, played, more (matches until the season counts, 0 = it does), top (the most above the line this season, or what
+ *   stands there now), rank { r, name }, next { r, name, min } | null, toNext, progress 0..1 (to the next rank), end ("1월 31일"),
+ *   msLeft, best (the highest rank ever, 0 = none), record (the most above the line in a season that is over), log: [{ no, name, rank, top }] }.
+ */
+function seasonInfo(save, now) {
+  const g = isObj(save) && isObj(save.league) ? save.league : null;
+  if (!g || (Math.trunc(Number(g.lv)) || 1) < LEAGUE_MAX) return null;
+  const no = seasonNo(now), sn = isObj(g.sn) ? g.sn : null;
+  const played = !!sn && sn.s >= no && (sn.n | 0) > 0;
+  const top = Math.max(overLine(g), played ? Number(sn.top) || 0 : 0);
+  const rank = seasonRank(top), next = SEASON.ranks[rank.r] || null;
+  const endsAt = Date.UTC(Math.floor((no + 1) / 12), (no + 1) % 12, 1) - KST_MS;
+  const last = new Date(endsAt + KST_MS - 86400000);
+  const log = seasonLog(save);
+  return {
+    no, name: seasonName(no), played, more: Math.max(0, SEASON.least - (played ? sn.n : 0)), top, rank: { r: rank.r, name: rank.name }, next: next ? { ...next } : null,
+    toNext: next ? next.min - top : 0, progress: next ? (top - rank.min) / (next.min - rank.min) : 1,
+    end: `${last.getUTCMonth() + 1}월 ${last.getUTCDate()}일`, msLeft: Math.max(0, endsAt - toDate(now).getTime()),
+    best: sn ? sn.best | 0 : 0, record: Math.max(0, ...log.map((e) => e.top)), log,
+  };
+}
+/** The season this save's 트로피 above the line are halved for when it is over, or 0 (profile.js: others see it before its owner is back). */
+function seasonDue(save) {
+  const g = isObj(save) && isObj(save.league) ? save.league : null;
+  const sn = g && g.lv === LEAGUE_MAX && isObj(g.sn) ? g.sn : null;
+  return sn && sn.n >= SEASON.least && overLine(g) > 0 ? sn.s : 0;
+}
+/** The seasons that are over, newest first: [{ no, name ("2027년 1월"), rank, top }]. */
+function seasonLog(save) {
+  const sn = isObj(save) && isObj(save.league) && isObj(save.league.sn) ? save.league.sn : null;
+  const R = SEASON.ranks;
+  return (sn && Array.isArray(sn.log) ? sn.log : []).filter(isObj).map((e) => ({ no: e.s, name: seasonName(e.s, true), rank: R[Math.max(1, Math.min(R.length, e.r | 0)) - 1].name, top: Number(e.top) || 0 }));
 }
 
 // ---------------------------------------------------------------------------
@@ -19073,9 +19480,14 @@ function rivalStars(lift, cardId, lv, raised = false) {
   const g = L.enhGain(cardId) || 1;
   return Math.max(1, Math.min(cap, Math.round(k / g)));
 }
-function opponent(rng, target, twist, lv = 0, raised = false) {
+function opponent(rng, target, twist, lv = 0, raised = false, form = true) {
   const squad = DB.squads[Math.min(DB.squads.length - 1, Math.floor(rng() * DB.squads.length))];
-  const lift = Math.round(target - squad.strength);
+  // 상대의 그날 전력 (2026-12-22; the owner's "조금씩 달라지게"): every opponent stands up to OPP_FORM above or below the
+  // strength of its stadium, drawn with the match. How goals fall stays as it is (sim.goalsFor): who wins follows the
+  // two strengths, and the opponent's is not the same every time. (Not a whole number, so that a strength between two
+  // points comes out right on average.)
+  const day = form && OPP_FORM ? (rng() - 0.5) * 2 * OPP_FORM : 0;
+  const lift = Math.round(target + day - squad.strength);
   const team = squadTeam(squad.id, DB, { shift: lift });
   for (const p of team.players) {
     const st = rivalStars(lift, p.id, lv, raised);
@@ -19189,6 +19601,18 @@ function specialNow(save, now, half = false) {
   return { ...cur.def, ...statusOf(save, cur.def, half), baseFee: feeOf(cur.def, half), endsAt: cur.endsAt, msLeft: cur.msLeft, left: countdownText(cur.msLeft), next: cur.next };
 }
 
+/** What a day book (save.league.bxd / cd, league-data.js normDays) holds for a date. */
+const dayOf = (book, d) => (!isObj(book) ? undefined : book.d === d ? book.n : isObj(book.h) ? book.h[d] : undefined);
+/** The book opened at date `d`. The other dates stay in it, so a clock moved to and fro starts no day anew (2026-12-22). */
+function turnDay(book, d, empty) {
+  if (isObj(book) && book.d === d) return book;
+  const h = isObj(book) ? { ...(isObj(book.h) ? book.h : {}), [book.d]: book.n } : {};
+  const n = d in h ? h[d] : empty;
+  delete h[d];
+  const keep = Object.keys(h).sort().slice(-DAYS_KEPT);
+  return keep.length ? { d, n, h: Object.fromEntries(keep.map((k) => [k, h[k]])) } : { d, n };
+}
+
 /**
  * The 베스트 VII's stadium matches today: { max, used, left } (max Infinity where there is no limit). The count is
  * kept with the day it belongs to (save.league.bxd) and starts again on the next local day.
@@ -19197,16 +19621,15 @@ function bestXIDay(save, now) {
   const max = BESTXI_DAY_MAX;
   let used = 0;
   try {
-    const b = isObj(save) && isObj(save.league) ? save.league.bxd : null;
-    if (isObj(b) && b.d === L.todayKey(now)) used = Math.max(0, Math.trunc(Number(b.n)) || 0);
+    used = Math.max(0, Math.trunc(Number(dayOf(isObj(save) && isObj(save.league) ? save.league.bxd : null, L.todayKey(now)))) || 0);
   } catch { used = 0; }
   return { max, used, left: Math.max(0, max - used) };
 }
 const BESTXI_DAY_MSG = '베스트 VII는 하루 15경기까지 · 내일 다시 출전 가능';
 function countBestXI(g, now) {
   if (!Number.isFinite(BESTXI_DAY_MAX)) return;
-  const d = L.todayKey(now);
-  g.bxd = isObj(g.bxd) && g.bxd.d === d ? { d, n: (Math.trunc(Number(g.bxd.n)) || 0) + 1 } : { d, n: 1 };
+  g.bxd = turnDay(g.bxd, L.todayKey(now), 0);
+  g.bxd.n = (Math.trunc(Number(g.bxd.n)) || 0) + 1;
 }
 
 function findTeam(save, at) {
@@ -19239,7 +19662,8 @@ const publicMatch = (m) => ({ gf: m.goals.DT, ga: m.goals.OP, pk: m.pk ? [m.pk.D
  * Else the whole result is settled in the save and returned:
  * { ok: true, kind: 's' | 'x', def, twist, team: { at, formation, ids, power, stars }, opp: { squad, lab, short, label, power, players },
  *   match: { gf, ga, pk, winner, scorers, mom }, result: 'W' | 'D' | 'L', fee, coins (net change), trophies (change),
- *   before, after (leagueInfo), promoted (leagues gained), relegated (boolean), shieldUsed (a loss the shield covered) }
+ *   before, after (leagueInfo), promoted (leagues gained), relegated (boolean), shieldUsed (a loss the shield covered),
+ *   season (the season rank it reached), seasonEnd (syncSeason: the season that was over when it was booked) }
  */
 function playStadium(save, at, id, rng = Math.random, now) {
   if (!isObj(save)) return { ok: false, reason: '저장 데이터가 없어요' };
@@ -19274,6 +19698,7 @@ function playStadium(save, at, id, rng = Math.random, now) {
     if (!half) markUsed(g, t.at);
     g.pk = { k: kind, id: def.id, at: half ? 0 : t.at, formation: t.formation, ids: t.ids.slice(), seed, opp: c.opp.squad, gf: c.m.goals.DT, ga: c.m.goals.OP, fee, my: [], op: [] };
     if (half) g.pk.bx = true;
+    if (OPP_FORM) g.pk.fm = 1; // the opponent was drawn with its form (opponent): the rebuilt match draws it too
     return pendingMatch(save);
   }
   const result = c.m.winner === 'DT' ? 'W' : c.m.winner === 'OP' ? 'L' : 'D';
@@ -19281,51 +19706,80 @@ function playStadium(save, at, id, rng = Math.random, now) {
 }
 
 /**
- * 따라오는 상대 (2026-12-21, the user's "어느순간부터 레전드 리그까지 가는게 너무 쉬워지는 문제"): a 베스트 VII with 강화
- * stars stood far above every listed strength, won every match and walked up to the 레전드 리그. From the 에이스 리그
- * up, the opponent of a stadium, a special or a tournament round is therefore never more than RIVAL_GAP[league]
- * below the 경기력 of the team that comes: a team far above the listed strength meets a stronger side, and a team
- * at or under it meets the listed one as before. In a tournament the 8강 and 4강 stay 2 and 1 further below.
+ * 따라오는 상대. First built on 2026-12-21 (the user's "어느순간부터 레전드 리그까지 가는게 너무 쉬워지는 문제"), switched off the same
+ * day when the user set the 추천 오버롤 (75 ... 115) himself, and back since 2026-12-22 in a softer form (his "고점에
+ * 도달하기 너무 쉬워 어느 순간부터"): up to the 추천 오버롤 a team meets the listed strength, as before. Above it, from the 주전
+ * 리그's stadiums up, the opponent takes back RIVAL_FOLLOW of the lead. So a better team still wins a little more often,
+ * never nearly every time, and goes on to the next stadium for the bigger prize. Tournaments follow the same rule.
+ *
+ * What it follows is what the team is worth on the pitch (`worth`), not the mean of its cards: a star in goal and one in
+ * attack move a match differently, and in 5 대 5 only five play. So its chance hangs on its worth alone, and every star
+ * raises both (tests/league-balance.test.js). oppFor / cupOppFor say it for a typical team of a 경기력, targetFor /
+ * cupTargets for the very team.
  */
-// Switched off the same day: the user then set the strengths himself (league-data.js: 추천 오버롤 75 ... 115), so no
-// league has a gap and every opponent is the listed one. The rule stays for a league that is given a gap again.
-const RIVAL_GAP = Object.freeze({});
+const raiseFor = (rec, power) => Math.max(0, (Number(power) || 0) - rec) * RIVAL_FOLLOW;
+/** The 경기력 of the typical team (WIN_CURVES) that wins as often as this one against opponents around `target`. */
+function worth(team, target, twist) {
+  const o = oddsAgainst(team, target, twist);
+  const w = 100 * (twist === 'nodraw' ? o.win + o.draw / 2 : o.win);
+  const c = WIN_CURVES[curveKind(twist)].win;
+  let i = 1;
+  while (i < c.length - 1 && c[i] < w) i += 1;
+  return target + WIN_CURVE_FROM + i - 1 + Math.max(0, Math.min(1, (w - c[i - 1]) / ((c[i] - c[i - 1]) || 1)));
+}
+/** The strength that keeps up with this team from `rec` on, `base` up to there (each step comes about ten times nearer). */
+function chase(team, base, rec, twist = '') {
+  const s = strength(team);
+  let t = base + raiseFor(rec, (s.atk + s.def) / 2);
+  for (let k = 0; k < 4; k++) t = base + raiseFor(rec, worth(team, t, twist));
+  return t;
+}
+const follows = (def) => def.lv >= RIVAL_FROM && !def.still;
+/** The strength this team (as it plays) meets at a stadium / special. */
+const targetFor = (def, team) => (follows(def) ? chase(team, Number(def.opp) || 0, recOvr(def), def.twist || '') : Number(def.opp) || 0);
+/** The strengths it meets in the three rounds of a tournament: raised together, by what the last one follows. */
+function cupTargets(def, team) {
+  const top = Math.max(...def.opp);
+  const more = (Number(def.up) || 0) + (follows(def) ? chase(team, top, cupRec({ opp: def.opp }), 'nodraw') - top : 0);
+  return def.opp.map((o) => o + more);
+}
 /** The strength of the opponent a team of 경기력 `power` meets at a stadium / special (def.opp without a league or a team). */
 function oppFor(def, power) {
   const base = Number(def && def.opp) || 0;
-  const gap = def ? RIVAL_GAP[def.lv] : undefined;
-  const p = Math.round(Number(power) || 0);
-  return gap === undefined || p <= 0 ? base : Math.max(base, p - gap);
+  return def && follows(def) ? base + raiseFor(recOvr(def), power) : base;
 }
-/** The three strengths a team of 경기력 `power` meets in a tournament. */
+/** The three strengths a team of 경기력 `power` meets in a tournament (def.up: how much stronger today's further runs are, cupDay). */
 function cupOppFor(def, power) {
-  const list = def && Array.isArray(def.opp) ? def.opp.map((o) => Number(o) || 0) : [];
-  const gap = def ? RIVAL_GAP[def.lv] : undefined;
-  const p = Math.round(Number(power) || 0);
-  if (gap === undefined || p <= 0) return list;
-  return list.map((o, k) => Math.max(o, p - gap - (list.length - 1 - k)));
+  const up = Math.max(0, Number(def && def.up) || 0);
+  const list = def && Array.isArray(def.opp) ? def.opp.map((o) => (Number(o) || 0) + up) : [];
+  // followed from the day's first 추천 오버롤, so that a further run is `up` stronger for every team
+  const raise = list.length && follows(def) ? raiseFor(cupRec({ opp: def.opp }), power) : 0;
+  return list.map((o) => o + raise);
 }
 
+/** Whether an opponent stands clearly above the listed strength: the card says so, and its players may show five stars. */
+const isRaised = (target, listed) => target - (Number(listed) || 0) >= 0.5;
+
 /** The two teams and the match of a stadium / special for a seed: always the same for the same save, team and seed. */
-function stadiumCtx(save, def, formation, ids, seed) {
+function stadiumCtx(save, def, formation, ids, seed, form = true) {
   const twist = def.twist || '';
   const r = mulberry32(seed);
   const mine = teamPower(save, formation, ids, twist);
-  const shown = twist ? teamPower(save, formation, ids).power : mine.power;
-  const target = oppFor(def, shown);
-  const opp = opponent(r, target, twist, def.lv, target > (Number(def.opp) || 0));
+  const target = targetFor(def, mine.team);
+  const opp = opponent(r, target, twist, def.lv, isRaised(target, def.opp), form);
   const m = simulateMatch(mine.team, opp.team, Math.floor(r() * 4294967296) >>> 0, { ko: twist === 'nodraw' });
   return { r, opp, mine, m };
 }
 
 /**
  * One match as a stadium / special plays it, with nothing booked (tools/measure-rec.mjs and the tests measure the
- * 추천 오버롤 with it): def = { opp, twist }, the team as drafted. { shown (the team's 경기력 as the stadium screen
- * shows it), result: 'W' | 'D' | 'L' }. ko true plays it as a tournament round (a draw goes to the shootout).
+ * 추천 오버롤 with it): def = { opp, twist, lv } (without lv the opponent never follows a strong team), the team as
+ * drafted. { shown (the team's 경기력 as the stadium screen shows it), result: 'W' | 'D' | 'L' }. ko true plays it as a
+ * tournament round (a draw goes to the shootout).
  */
 function trialMatch(def, formation, ids, seed, save = null, ko = false) {
   const sv = isObj(save) ? save : {};
-  const d = { opp: Number(def && def.opp) || 0, twist: ko ? 'nodraw' : (def && def.twist) || '' };
+  const d = { opp: Number(def && def.opp) || 0, twist: ko ? 'nodraw' : (def && def.twist) || '', lv: Number(def && def.lv) || 0 };
   const c = stadiumCtx(sv, d, formation, ids, seed >>> 0);
   return { shown: teamPower(sv, formation, ids).power, result: c.m.winner === 'DT' ? 'W' : c.m.winner === 'OP' ? 'L' : 'D' };
 }
@@ -19334,6 +19788,7 @@ function trialMatch(def, formation, ids, seed, save = null, ko = false) {
 function settleStadium(save, c, now) {
   const g = lg(save);
   const { def, kind, half, fee, result } = c;
+  const seasonEnd = syncSeason(save, now);
   const before = leagueInfo(save);
   const prize = half ? halfPrize(def.coins) : def.coins;
   let coins = 0;
@@ -19371,6 +19826,7 @@ function settleStadium(save, c, now) {
     }
   }
 
+  const season = noteSeason(save, now);
   // a win brings a pack of the stadium's league into the 보관함, if a slot is free
   const pack = result === 'W' ? addWinPack(save, def.lv, now) : null;
 
@@ -19384,7 +19840,7 @@ function settleStadium(save, c, now) {
     team: { at: c.at, formation: c.formation, ids: c.ids.slice(), power: c.mine.power, stars: c.mine.stars, players: c.mine.team.players },
     opp: { squad: c.opp.squad, lab: c.opp.lab, short: c.opp.short, label: c.opp.label, power: c.opp.power, players: c.opp.team.players },
     match: m, result, fee, coins, trophies, half, prize,
-    before, after: leagueInfo(save), promoted, relegated, shieldUsed, pack,
+    before, after: leagueInfo(save), promoted, relegated, shieldUsed, pack, season, seasonEnd,
   };
 }
 
@@ -19448,16 +19904,20 @@ function pkOf(save) {
 
 /** The teams and the normal-time match of the waiting shootout, rebuilt from its seed. */
 function pkCtx(save, p) {
-  const { pk, def } = p;
+  const { pk } = p;
+  // kicked off before the opponents changed (2026-12-22, no `fm`): the strength it was played with, and no form
+  const fresh = pk.fm === 1 || !OPP_FORM;
+  const as = (d) => (fresh ? d : { ...d, opp: OPP_1221[d.id] || d.opp, still: true });
+  const def = as(p.def);
   if (pk.k === 'c') {
     const run = cupRun(save);
-    return { ...cupCtx(save, run, pk.seed), run, k: run.won };
+    return { ...cupCtx(save, { ...run, def: as(run.def) }, pk.seed, fresh), run, k: run.won };
   }
   if (pk.k === 'o') {
     const st = onlineState(save);
     return { ...onlineCtx(save, st, pk.seed), run: st, k: st.won };
   }
-  return stadiumCtx(save, def, pk.formation, pk.ids, pk.seed);
+  return stadiumCtx(save, def, pk.formation, pk.ids, pk.seed, fresh);
 }
 /** The normal-time match of the waiting shootout for the screen: its goals as stored, scorers when the rebuilt match agrees. */
 function pkMatch(pk, c, done) {
@@ -19665,14 +20125,31 @@ function cupRun(save) {
   const won = Math.max(0, Math.min(CUP_ROUNDS.length - 1, Math.trunc(Number(run.won)) || 0));
   const bx = run.bx === true;
   return {
-    def, at: run.at, bx, formation: run.formation, ids: run.ids.slice(), won, round: won + 1, roundName: CUP_ROUNDS[won],
+    def: run.up > 0 ? { ...def, up: run.up } : def, at: run.at, bx, formation: run.formation, ids: run.ids.slice(), won, round: won + 1, roundName: CUP_ROUNDS[won],
     offers: cupOffers(def.id, run.n, bx), power: teamPower(save, run.formation, run.ids).power,
   };
 }
 
+/** Today's runs at one cup: { runs, up } (up = how much stronger the opponents of the next run are, league-data.js CUP_DAY_STEP). */
+function cupDay(save, cupId, now) {
+  let runs = 0;
+  try {
+    const n = dayOf(isObj(save) && isObj(save.league) ? save.league.cd : null, L.todayKey(now));
+    runs = isObj(n) ? Math.max(0, Math.trunc(Number(n[cupId])) || 0) : 0;
+  } catch { runs = 0; }
+  return { runs, up: runs * CUP_DAY_STEP };
+}
+function countCup(g, cupId, now) {
+  if (!CUP_DAY_STEP) return;
+  g.cd = turnDay(g.cd, L.todayKey(now), {});
+  if (!isObj(g.cd.n)) g.cd.n = {};
+  g.cd.n[cupId] = (Math.trunc(Number(g.cd.n[cupId])) || 0) + 1;
+}
+
 /**
- * Every cup with its state: [{ ...def, open, lockText, canPay, running, offers, refreshCost, refreshFree }].
- * refreshFree = today's free 갱신 is still there; refreshCost = what a paid one costs.
+ * Every cup with its state: [{ ...def, up, today, open, lockText, canPay, running, offers, refreshCost, refreshFree }].
+ * refreshFree = today's free 갱신 is still there; refreshCost = what a paid one costs; up / today = cupDay (cupOdds and
+ * cupRec of this row count it).
  */
 function cupList(save, now, half = false) {
   const g = lg(save);
@@ -19682,8 +20159,9 @@ function cupList(save, now, half = false) {
   return CUPS.map((def) => {
     const lock = lockText(save, def);
     const running = !!run && run.def.id === def.id;
+    const day = cupDay(save, def.id, now);
     return {
-      ...def, fee: feeOf(def, half), open: !lock, lockText: lock, canPay: coins >= feeOf(def, half), running,
+      ...def, up: running ? run.def.up || 0 : day.up, today: day.runs, fee: feeOf(def, half), open: !lock, lockText: lock, canPay: coins >= feeOf(def, half), running,
       offers: running ? run.offers : cupOffers(def.id, offerNo(g, def.id), half),
       refreshCost: Math.round(def.fee * CUP_REFRESH_SHARE), refreshFree: g.freeRefresh !== today,
     };
@@ -19718,7 +20196,7 @@ function refreshCup(save, cupId, now) {
  * { ok: true, run (cupRun) } | { ok: false, reason }: '없는 토너먼트예요' · '진행 중인 토너먼트를 먼저 끝내 주세요' ·
  * '출전할 팀이 없어요. 드래프트를 먼저 마쳐 주세요' · '이 팀은 이미 출전했어요' · the lock text · '코인이 부족해요'.
  */
-function startCup(save, at, cupId, rng = Math.random, now) { // eslint-disable-line no-unused-vars -- now: like playStadium
+function startCup(save, at, cupId, rng = Math.random, now) {
   if (!isObj(save)) return { ok: false, reason: '저장 데이터가 없어요' };
   const g = lg(save);
   const def = cupDef(cupId);
@@ -19741,6 +20219,9 @@ function startCup(save, at, cupId, rng = Math.random, now) { // eslint-disable-l
     markUsed(g, t.at);
     g.run = { cup: def.id, at: t.at, n: offerNo(g, def.id), formation: t.formation, ids: t.ids.slice(), won: 0, seed: newSeed(rng) };
   }
+  const up = cupDay(save, def.id, now).up;
+  if (up) g.run.up = up;
+  countCup(g, def.id, now);
   return { ok: true, run: cupRun(save) };
 }
 
@@ -19788,17 +20269,18 @@ function playCupRound(save, rng = Math.random, now) {
     // level after normal time: the player takes the shootout (see 승부차기 above); nothing is booked yet
     g.pk = { k: 'c', id: def.id, at: run.at, formation: run.formation, ids: run.ids.slice(), seed, opp: c.opp.squad, gf: c.m.goals.DT, ga: c.m.goals.OP, fee: 0, my: [], op: [] };
     if (run.bx) g.pk.bx = true;
+    if (OPP_FORM) g.pk.fm = 1;
     return pendingMatch(save);
   }
   return settleCup(save, { run, def, k, r: c.r, opp: c.opp, mine: c.mine, match: publicMatch(c.m), won: c.m.winner === 'DT' }, now);
 }
 
 /** The two teams and the match of the run's next round for a seed (c.r = the stream the prize is drawn from). */
-function cupCtx(save, run, seed) {
+function cupCtx(save, run, seed, form = true) {
   const r = mulberry32(seed);
   const mine = teamPower(save, run.formation, run.ids);
-  const target = cupOppFor(run.def, mine.power)[run.won];
-  const opp = opponent(r, target, '', run.def.lv, target > (Number(run.def.opp[run.won]) || 0));
+  const target = cupTargets(run.def, mine.team)[run.won];
+  const opp = opponent(r, target, '', run.def.lv, isRaised(target, run.def.opp[run.won]), form);
   const m = simulateMatch(mine.team, opp.team, Math.floor(r() * 4294967296) >>> 0, { ko: true });
   return { r, opp, mine, m };
 }
@@ -19808,6 +20290,7 @@ function settleCup(save, c, now) {
   const g = lg(save);
   const { run, def, k, r, opp, mine, won } = c;
   const m = c.match;
+  const seasonEnd = syncSeason(save, now);
   const before = leagueInfo(save);
 
   let prize = null, trophies = 0, promoted = 0;
@@ -19831,6 +20314,7 @@ function settleCup(save, c, now) {
     g.run.won = k + 1;
   }
   pushLog(g, { t: toDate(now).getTime(), k: 'c', id: def.id, opp: opp.squad, r: won ? 'W' : 'L', gf: m.gf, ga: m.ga, pk: m.pk, dc: k === 0 ? -feeOf(def, !!run.bx) : 0, dt: trophies, rd: k + 1 });
+  const season = noteSeason(save, now);
   L.noteLeagueMatch(save, won, now);
 
   return {
@@ -19838,7 +20322,7 @@ function settleCup(save, c, now) {
     team: { at: run.at, formation: run.formation, ids: run.ids.slice(), power: mine.power, stars: mine.stars, players: mine.team.players },
     opp: { squad: opp.squad, lab: opp.lab, short: opp.short, label: opp.label, power: opp.power, players: opp.team.players },
     match: m, won, prize, trophies, half: run.bx, done, champion,
-    before, after: leagueInfo(save), promoted,
+    before, after: leagueInfo(save), promoted, season, seasonEnd,
   };
 }
 
@@ -19920,7 +20404,8 @@ function playFriendly(save, at, friend, rng = Math.random) {
  * for each kind of match, so they say what really happens there:
  * - winOdds(def, power): { win, draw, loss } in percent for a team of that 경기력 at a stadium / special
  *   (def = { opp, twist }; a number is a plain match against that strength).
- * - recOvr(def): the lowest 경기력 that wins there at least REC_WIN percent of the time (seven matches in ten).
+ * - recOvr(def): the lowest 경기력 that wins there at least REC_WINS[league] percent of the time (league-data.js; seven
+ *   matches in ten below, a closer contest in the upper leagues; REC_WIN where no league is given).
  *   Until 2026-12-21 it was the opponent's strength + 5 everywhere, which asked for more than a plain stadium
  *   needs (+4 wins 72 %, +5 85 %) and did not know 5 대 5, 케미 2배, 무승부 없음 or a tournament's three rounds.
  * - cupOdds(def, power): the chance in percent to win all three rounds of a tournament (def.opp = the three
@@ -19949,15 +20434,73 @@ function winOdds(def, power) {
   const d = recDef(def);
   return oddsOf(curveKind(d.twist), (Number(power) || 0) - (isObj(def) ? oppFor(def, power) : d.opp));
 }
+/**
+ * The chances of this very team, exactly (2026-12-22): every lab squad that may come, with every strength it may have
+ * that day (opponent), by the goals' own odds (sim.matchOdds) - so the number on a card is the engine's, whatever the
+ * team's lines, chemistry or stars, and in 5 대 5 and 케미 2배 too. The curves above are for a typical team of a 경기력: the
+ * 추천 오버롤 comes from them. A knockout that is level is an even 승부차기.
+ * - teamOdds(save, def, team): { win, draw, loss } in percent at a stadium / special; team = { formation, ids }.
+ * - teamCupOdds(save, def, team): the chance in percent to win all three rounds of a tournament (def.up counted).
+ * - oppRange(save, def, team): the weakest and the strongest 상대 전력 that may come there.
+ */
+let squadsMemo = null;
+function squadStrengths() {
+  if (!squadsMemo) {
+    squadsMemo = DB.squads.map((q) => {
+      const seven = squadTeam(q.id, DB).players, five = fiveOf(seven);
+      return { mean: q.strength, all: strength({ players: seven }), five: strength({ players: five }), fiveMean: meanOvr(five) };
+    });
+  }
+  return squadsMemo;
+}
+function oddsAgainst(team, target, twist = '') {
+  const mine = strength(team), half = OPP_FORM;
+  let win = 0, draw = 0;
+  for (const q of squadStrengths()) {
+    const base = twist === 'five' ? q.five : q.all, from = target - q.mean;
+    for (let lift = Math.round(from - half); lift <= Math.round(from + half); lift++) {
+      // the share of the days whose strength rounds to this lift (without a form there is one day only)
+      const share = OPP_FORM ? Math.max(0, Math.min(from + half, lift + 0.5) - Math.max(from - half, lift - 0.5)) / (2 * half) : lift === Math.round(from) ? 1 : 0;
+      if (!share) continue;
+      const o = matchOdds(mine, { atk: base.atk + lift, def: base.def + lift });
+      win += share * o.win;
+      draw += share * o.draw;
+    }
+  }
+  const n = squadStrengths().length;
+  return { win: win / n, draw: draw / n };
+}
+function teamOdds(save, def, team) {
+  const twist = def.twist || '', mine = teamPower(save, team.formation, team.ids, twist).team;
+  const o = oddsAgainst(mine, targetFor(def, mine), twist);
+  const w = twist === 'nodraw' ? o.win + o.draw / 2 : o.win, d = twist === 'nodraw' ? 0 : o.draw;
+  const win = Math.round(100 * w), loss = Math.min(100 - win, Math.round(100 * (1 - w - d)));
+  return { win, draw: 100 - win - loss, loss };
+}
+function teamCupOdds(save, def, team) {
+  const mine = teamPower(save, team.formation, team.ids).team;
+  let p = 1;
+  for (const opp of cupTargets(def, mine)) { const o = oddsAgainst(mine, opp); p *= o.win + o.draw / 2; }
+  return Math.round(100 * p);
+}
+/** { lo, hi, up }: the 상대 전력 this team may meet at a stadium / special (null: any team up to the 추천 오버롤); up = raised to keep up with it. */
+function oppRange(save, def, team = null) {
+  const twist = def.twist || '', target = team ? targetFor(def, teamPower(save, team.formation, team.ids, twist).team) : def.opp;
+  let lo = Infinity, hi = 0;
+  for (const q of squadStrengths()) {
+    const shown = (day) => Math.round((twist === 'five' ? q.fiveMean : q.mean) + Math.round(target + day - q.mean));
+    lo = Math.min(lo, shown(-OPP_FORM));
+    hi = Math.max(hi, shown(OPP_FORM));
+  }
+  return { lo, hi, up: isRaised(target, def.opp) };
+}
 function recOvr(def) {
   const d = recDef(def);
   const c = (WIN_CURVES[curveKind(d.twist)] || WIN_CURVES.plain).win;
-  let m = c.findIndex((w) => w >= REC_WIN);
+  const goal = (isObj(def) && REC_WINS[def.lv]) || REC_WIN;
+  let m = c.findIndex((w) => w >= goal);
   if (m < 0) m = c.length - 1;
-  const rec = Math.round(d.opp) + WIN_CURVE_FROM + m;
-  // where the opponent keeps up (oppFor), no team gets further ahead than the gap: the 경기력 that reaches it
-  const gap = isObj(def) ? RIVAL_GAP[def.lv] : undefined;
-  return gap === undefined ? rec : Math.min(rec, Math.round(d.opp) + gap);
+  return Math.round(d.opp) + WIN_CURVE_FROM + m;
 }
 function cupOdds(def, power) {
   const opp = cupOppFor(isObj(def) ? def : null, power);
@@ -19966,14 +20509,12 @@ function cupOdds(def, power) {
   return Math.round(p * 100);
 }
 function cupRec(def) {
-  const opp = isObj(def) && Array.isArray(def.opp) && def.opp.length ? def.opp.map((o) => Number(o) || 0) : [0];
+  const up = isObj(def) ? Math.max(0, Number(def.up) || 0) : 0;
+  const opp = isObj(def) && Array.isArray(def.opp) && def.opp.length ? def.opp.map((o) => (Number(o) || 0) + up) : [0];
   const top = Math.round(Math.max(...opp));
   let rec = top + 13;
   for (let p = top + WIN_CURVE_FROM; p <= top + 13; p++) if (cupOdds({ opp }, p) >= CUP_REC_WIN) { rec = p; break; }
-  // where the opponents keep up (cupOppFor), the 경기력 that is as far ahead of every round as a team can get
-  const gap = isObj(def) ? RIVAL_GAP[def.lv] : undefined;
-  if (gap === undefined) return rec;
-  return Math.min(rec, Math.round(Math.max(...opp.map((o, k) => o + gap + (opp.length - 1 - k)))));
+  return rec;
 }
 
 /** How many of the nearest accounts (by 경기력) an 온라인 대전 picks its rival from. */
@@ -20345,6 +20886,7 @@ function settleOnline(save, c, now) {
   const g = lg(save);
   const { run, k, opp, mine, won } = c;
   const m = c.match;
+  const seasonEnd = syncSeason(save, now);
   const before = leagueInfo(save);
   let coins = 0, trophies = 0, promoted = 0;
   g.stat.p += 1;
@@ -20370,7 +20912,7 @@ function settleOnline(save, c, now) {
     ok: true, online: true, def: ONLINE, round: k + 1, roundName: CUP_ROUNDS[k],
     team: { at: run.on.at, formation: run.on.formation, ids: run.on.ids.slice(), power: mine.power, stars: mine.stars, players: mine.team.players },
     opp: oppOut(opp), match: m, won, prize: null, coins, trophies, half: run.bx, done, champion,
-    before, after: leagueInfo(save), promoted,
+    before, after: leagueInfo(save), promoted, seasonEnd,
   };
 }
 
@@ -20427,9 +20969,9 @@ function matchShareText(res) {
     const mom = isObj(m.mom) && typeof m.mom.name === 'string' && m.mom.name ? ` · MOM ${m.mom.name}` : '';
     const gains = [];
     if (res.friendly !== true && (!isCup || res.online === true)) gains.push(`코인 ${signed(res.coins)}`);
-    if (res.friendly !== true) gains.push(`트로피 ${signed(res.trophies)}`);
+    if (res.friendly !== true) gains.push(`트로피 ${trophyChange(res.trophies)}`);
     if (isCup && isObj(res.prize)) gains.push(`보상 ${res.prize.text}`);
-    gains.push(`${res.after.name} ${fmt(res.after.trophies)}`);
+    gains.push(`${res.after.name} ${trophyText(res.after.trophies)}`);
     return [
       `[연구실 드림팀] ${head} ${m.gf}:${m.ga}${pk} ${word}`,
       `상대 ${res.opp.short} ${res.opp.label}${mom}`,
@@ -20441,7 +20983,7 @@ function matchShareText(res) {
   }
 }
 
-return { relegationLine, leagueInfo, promoteNow, finishedTeams, BESTXI_AT, halfPrize, BESTXI_HALVES, bestXITeam, entryTeams, openTeam, openTeamCount, teamPower, RIVAL_STARS, rivalStars, currentSpecial, countdownText, feeOf, lossAt, stadiumList, specialNow, bestXIDay, BESTXI_DAY_MSG, playStadium, RIVAL_GAP, oppFor, cupOppFor, trialMatch, PK_ROUNDS, PK_MAX, shootout, pendingMatch, shootoutKick, autoShootout, packWaitText, addWinPack, packSlots, openWinPack, cupOffers, cupRun, cupList, refreshCup, startCup, playCupRound, xiTeam, playFriendly, REC_WIN, CUP_REC_WIN, winOdds, recOvr, cupOdds, cupRec, duelRivals, duelRival, duelOffer, playDuel, liveDuelTeam, practiceTeam, startLiveDuel, liveDuelPending, finishLiveDuel, forfeitLiveDuel, onlineSeats, ONLINE_ME, onlineRun, onlineOffer, startOnline, playOnlineRound, leagueSummary, matchShareText };
+return { relegationLine, leagueInfo, promoteNow, seasonNo, seasonName, afterSeason, seasonRank, syncSeason, seasonEndText, seasonInfo, seasonDue, seasonLog, finishedTeams, BESTXI_AT, halfPrize, BESTXI_HALVES, bestXITeam, entryTeams, openTeam, openTeamCount, teamPower, RIVAL_STARS, rivalStars, currentSpecial, countdownText, feeOf, lossAt, stadiumList, specialNow, bestXIDay, BESTXI_DAY_MSG, playStadium, oppFor, cupOppFor, trialMatch, PK_ROUNDS, PK_MAX, shootout, pendingMatch, shootoutKick, autoShootout, packWaitText, addWinPack, packSlots, openWinPack, cupOffers, cupRun, cupDay, cupList, refreshCup, startCup, playCupRound, xiTeam, playFriendly, REC_WIN, CUP_REC_WIN, winOdds, teamOdds, teamCupOdds, oppRange, recOvr, cupOdds, cupRec, duelRivals, duelRival, duelOffer, playDuel, liveDuelTeam, practiceTeam, startLiveDuel, liveDuelPending, finishLiveDuel, forfeitLiveDuel, onlineSeats, ONLINE_ME, onlineRun, onlineOffer, startOnline, playOnlineRound, leagueSummary, matchShareText };
 });
 
 // ---- ./sim.js ----
@@ -20688,6 +21230,19 @@ function goalsFor(rng, lam) {
   const u = rng();
   const base = Math.floor(lam);
   return Math.min(GOAL_CAP, base + (u < lam - base ? 1 : 0));
+}
+
+/**
+ * The exact chances { win, draw, loss } (0..1, for the first side) of a match between two strengths ({ atk, def }: `strength`),
+ * from the same goals as playMatch: each side scores the whole part of its expected goals or one more.
+ */
+function matchOdds(a, b) {
+  const x = lambda(a.atk, b.def), y = lambda(b.atk, a.def);
+  const i = Math.floor(x), j = Math.floor(y), p = x - i, q = y - j;   // i goals or i + 1 (p) against j or j + 1 (q)
+  const ahead = i - j;
+  const win = ahead > 1 ? 1 : ahead === 1 ? 1 - (1 - p) * q : ahead === 0 ? p * (1 - q) : 0;
+  const draw = ahead === 1 ? (1 - p) * q : ahead === 0 ? p * q + (1 - p) * (1 - q) : ahead === -1 ? p * (1 - q) : 0;
+  return { win, draw, loss: Math.max(0, 1 - win - draw) };
 }
 
 function pickScorer(rng, team) {
@@ -21179,7 +21734,7 @@ function cupShareText(cup, info = {}) {
   }
 }
 
-return { CUP_GROUP, CUP_KO, CUP_PRIZES, CUP_MODES, labTeam, dreamTeam, strength, defaultReplaced, simulateCup, squadTeam, simulateMatch, finishedTeams, cupOfficial, cupPractice, cupShareText };
+return { CUP_GROUP, CUP_KO, CUP_PRIZES, CUP_MODES, labTeam, dreamTeam, strength, defaultReplaced, matchOdds, simulateCup, squadTeam, simulateMatch, finishedTeams, cupOfficial, cupPractice, cupShareText };
 });
 
 // ---- ./social.js ----
@@ -21204,7 +21759,7 @@ __def("./social.js", function () {
 // Views follow the shell's contract: { id, render(root, params, app), leave(app) }.
 
 const L = __req("./logic.js");
-const { LEAGUES } = __req("./league-data.js");
+const { LEAGUES, trophyText } = __req("./league-data.js");
 const { esc, fmt, iconHTML, miniCardHTML, pitchHTML, titleBadgeHTML, coinHTML } = __req("./components.js");
 const { leagueBadgeSVG } = __req("./art.js");
 const { buildProfile, readProfile, xiEnh, cleanCode, friendCode, CODE_LEN, onlineState, FRIEND_LOOK_MS } = __req("./profile.js");
@@ -21359,7 +21914,7 @@ async function chooseTitle(app) {
       <ul class="so-ttls" id="so-ttls">
         ${row('', '자동', best ? `가장 높은 칭호 · 지금 ${best.name}` : '가장 높은 칭호', { on: choice === '', icon: 'star' })}
         ${row(L.TITLE_NONE, '칭호 없음', '표시하지 않기', { on: choice === L.TITLE_NONE, icon: 'close' })}
-        ${rows.map((r) => row(r.name, r.name, `업적 · ${r.how}`, { on: choice === r.name && r.have, lock: !r.have })).join('')}
+        ${rows.map((r) => row(r.name, r.name, r.how, { on: choice === r.name && r.have, lock: !r.have })).join('')}
       </ul>`,
     actions: [{ label: '닫기', kind: 'ghost', value: false }],
     onOpen(dlg, close) {
@@ -21455,7 +22010,7 @@ function profileHTML(app) {
       <div class="so-card-tx">
         <p class="so-name"><b>${esc(name)}</b>${friend ? '<span class="so-tag">친구</span>' : ''}${me ? '<span class="so-tag is-me">나</span>' : ''}</p>
         ${friend && L.friendAlias(app.save, p.uid) ? `<p class="so-alias" id="so-alias"><span>별명</span> <b>${esc(L.friendAlias(app.save, p.uid))}</b> <small>나에게만 보여요</small></p>` : ''}
-        <p class="so-lg"><span class="so-lg-badge" aria-hidden="true">${leagueBadgeSVG(Math.min(p.lv, LEAGUES.length), { size: 30 })}</span><span>${esc(leagueName(p.lv))}</span><span class="so-tr">${ico('trophy', 16)}<b class="num">${esc(fmt(p.trophies))}</b></span></p>
+        <p class="so-lg"><span class="so-lg-badge" aria-hidden="true">${leagueBadgeSVG(Math.min(p.lv, LEAGUES.length), { size: 30 })}</span><span>${esc(leagueName(p.lv))}</span><span class="so-tr">${ico('trophy', 16)}<b class="num">${esc(trophyText(p.trophies))}</b></span></p>
         ${p.title ? `<p class="so-title">${titleBadgeHTML(p.title)}</p>` : ''}
         ${code}
       </div>
@@ -21668,7 +22223,7 @@ function friendRowHTML(app, f) {
   const onHTML = on.text ? `<span class="so-on${on.online ? ' is-on' : ''}" data-on-uid="${esc(f.id)}" data-on="${esc(on.text)}"><i aria-hidden="true"></i>${esc(on.text)}</span>` : '';
   const line = onHTML + (alias && real && real !== alias ? `<span class="so-real">${esc(real)}</span>` : '') + (p
     ? `<span class="so-lg-badge" aria-hidden="true">${leagueBadgeSVG(Math.min(p.lv, LEAGUES.length), { size: 22 })}</span><span>${esc(leagueName(p.lv))}</span>`
-      + `<span class="so-tr">${ico('trophy', 14)}<b class="num">${esc(fmt(p.trophies))}</b></span>`
+      + `<span class="so-tr">${ico('trophy', 14)}<b class="num">${esc(trophyText(p.trophies))}</b></span>`
       + (p.xi ? `<span>평점 <b class="num">${esc(p.xi.rating)}</b></span>` : '')
       + `<span>도감 <b class="num">${esc(p.dexCount)}</b>/${esc(p.dexTotal)}</span>`
     : F.profs.has(f.id) ? '<span>아직 프로필이 없어요</span>' : F.myId === null ? '<span>연결되면 보여요</span>' : '<span>불러오는 중…</span>');
@@ -21861,7 +22416,7 @@ const friendsView = {
 // ---------------------------------------------------------------------------
 
 const RANK_TABS = [
-  { id: 'tr', name: '트로피', value: (p) => `${fmt(p.trophies)}`, unit: '트로피' },
+  { id: 'tr', name: '트로피', value: (p) => trophyText(p.trophies), unit: '트로피' },
   { id: 'r', name: '베스트 VII 평점', value: (p) => (p.xi ? String(p.xi.rating) : '-'), unit: '평점' },
   { id: 'n', name: '도감', value: (p) => `${p.dexCount}/${p.dexTotal}`, unit: '도감' },
 ];
@@ -22384,9 +22939,11 @@ __def("./profile.js", function () {
 // 계정 도감, 계정 거래소 매물 같은거), 즉 친추되게 하고 ... 거래소에도 계정 프로필 뜨게", 2026-12-20).
 //
 // What others see of an account is one document, `profiles/<account id>`, written by that account's own game:
-//   { v: 1, name, title, lv, tr, xi: { f, ids[7], st[7], r } | null, dex: { [cardId]: stars }, code, r, n, t }
+//   { v: 1, name, title, lv, tr, xi: { f, ids[7], st[7], r } | null, dex: { [cardId]: stars }, code, r, n, t, b, s }
 // name = the player's own name (logic.cleanName), title = their best 칭호, lv / tr = league and 트로피,
-// xi = the 베스트 VII (formation, the seven card ids, the stars each slot plays with, the team rating),
+// (b = the league lines they are counted on, league-data.js RANK_BASIS: a profile written before the lines of 2026-12-22
+// has none and is moved over as its save will be; s = the 레전드 시즌 after which the 트로피 above the line are halved, 0
+// when none is due: once it is over, others see what its owner will find), xi = the 베스트 VII (formation, the seven card ids, the stars each slot plays with, the team rating),
 // dex = every 도감 card with its stars, code = the friend code (friendCode(account id)), t = when written.
 // r (the 베스트 VII rating, 0 without one) and n (the number of 도감 cards) repeat what xi and dex say, as fields the
 // store can order by: the 플레이어 순위표 (the user's "플레이어 순위표 보는 버튼 만들기", 2026-12-20) asks for the top
@@ -22403,8 +22960,8 @@ __def("./profile.js", function () {
 // No DOM but the page's visibility. Nothing here throws to the caller.
 
 const L = __req("./logic.js");
-const { leagueInfo } = __req("./league.js");
-const { LEAGUES } = __req("./league-data.js");
+const { leagueInfo, seasonDue, seasonNo, afterSeason } = __req("./league.js");
+const { LEAGUES, RANK_BASIS, rebase } = __req("./league-data.js");
 const { FORMATIONS, buildDB } = __req("./data.js");
 const { PRESENCE_HIDDEN_MS } = __req("./presence.js");
 
@@ -22478,7 +23035,7 @@ function buildProfile(save, uid, now = Date.now()) {
   try { const g = leagueInfo(save); lv = g.lv; tr = g.trophies; } catch { /* the first league */ }
   let title = '';
   try { title = L.titleOf(save) || ''; } catch { title = ''; }
-  return { v: PROFILE_VERSION, name: L.profileName(save), title, lv, tr, xi, dex, code: friendCode(uid), r: xi ? xi.r : 0, n: Object.keys(dex).length, t: Math.floor(Number(now) || 0) };
+  return { v: PROFILE_VERSION, name: L.profileName(save), title, lv, tr, xi, dex, code: friendCode(uid), r: xi ? xi.r : 0, n: Object.keys(dex).length, t: Math.floor(Number(now) || 0), b: RANK_BASIS, s: seasonDue(save) };
 }
 
 const int = (x, lo, hi, d = lo) => {
@@ -22491,7 +23048,7 @@ const int = (x, lo, hi, d = lo) => {
  * { uid, name, title, lv, trophies, xi: { formation, ids, stars, rating } | null, dex: [{ id, stars }] (best
  * first), dexCount, dexTotal, code, t }. `db` = data.buildDB().
  */
-function readProfile(raw, uid, db = buildDB()) {
+function readProfile(raw, uid, db = buildDB(), now = Date.now()) {
   try {
     if (!isObj(raw) || typeof uid !== 'string' || !ID_RE.test(uid)) return null;
     const byId = db.byId || {};
@@ -22509,6 +23066,10 @@ function readProfile(raw, uid, db = buildDB()) {
       }
     }
     const power = (d) => byId[d.id].ovr + d.stars * L.enhGain(d.id);
+    // counted on today's league lines, whatever build wrote it
+    const at = rebase(int(raw.tr, 0, 1e12, 0), int(raw.lv, 1, LEAGUES.length, 1), raw.b);
+    const due = int(raw.s, 0, 1e6, 0);
+    if (due > 0 && due < seasonNo(now)) at.tr = afterSeason(at.tr);
     dex.sort((a, b) => power(b) - power(a) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
     return {
       uid,
@@ -22517,8 +23078,8 @@ function readProfile(raw, uid, db = buildDB()) {
       // never a league above the one the 트로피 reach: a profile written before the league lines went up ten
       // times (2026-12-21) still says its old league until that account opens the game again (the user's
       // "이건 언제 패치되": 698,050 트로피 shown as 레전드 리그)
-      lv: Math.min(int(raw.lv, 1, 99, 1), leagueByTrophies(int(raw.tr, 0, 999999999, 0))),
-      trophies: int(raw.tr, 0, 999999999, 0),
+      lv: Math.min(at.lv, leagueByTrophies(at.tr)),
+      trophies: at.tr,
       xi,
       dex,
       dexCount: dex.length,
@@ -26367,6 +26928,7 @@ const { PRESENCE_HIDDEN_MS } = __req("./presence.js");
 const { hiddenAccounts, hideAccount, HIDDEN_TEXT } = __req("./world.js");
 const { CLOUD_EVENT } = __req("./cloud-firebase.js");
 const { promoteNow } = __req("./league.js");
+const { trophyText } = __req("./league-data.js");
 const { NOTICES } = __req("./notices.js");
 
 const H = {
@@ -26907,7 +27469,7 @@ function giveGifts(app) {
     return;
   }
   for (const g of got) {
-    if (g.trophies > 0) { try { app.toast(`선물이 도착했어요: 트로피 +${Number(g.trophies).toLocaleString('ko-KR')}`, { kind: 'good' }); } catch (err) { /* no toast */ } continue; }
+    if (g.trophies > 0) { try { app.toast(`선물이 도착했어요: 트로피 +${trophyText(g.trophies)}`, { kind: 'good' }); } catch (err) { /* no toast */ } continue; }
     const c = app.db && app.db.byId ? app.db.byId[g.card] : null;
     const what = c ? `${c.name} (${c.label})` : '카드';
     try { app.toast(g.set ? `${what} 카드의 강화가 ★${g.stars}로 바뀌었어요` : `선물이 도착했어요: ${what} ★${g.stars}`, { kind: g.set ? 'info' : 'good' }); } catch (err) { /* no toast */ }
@@ -27553,6 +28115,13 @@ __def("./notices.js", function () {
 
 const NOTICES = Object.freeze([
   Object.freeze({
+    id: 'n-20261222-curve',
+    t: Date.UTC(2026, 11, 22, 12, 0, 0),
+    title: '리그 기준 변경, 레전드 시즌 시작',
+    text: '리그 기준 트로피: 에이스 100만, 스타 3,000만, 레전드 2억 · 내 리그와 진행도, 카드, 별, 코인은 그대로 (트로피 숫자만 새 기준으로 커짐) · 상대 전력은 경기마다 5까지 달라지고, 추천 오버롤보다 강한 팀은 더 강한 상대를 만남 · 같은 토너먼트에 하루 여러 번 나가면 상대 전력 +3씩 · 강화 비용은 ★3부터 인상 · 레전드 리그는 매달 1일 새 시즌',
+    act: 'lab',
+  }),
+  Object.freeze({
     id: 'n-20261221-lab',
     t: Date.UTC(2026, 11, 21, 0, 30, 0),
     title: '도우미 랩 추가',
@@ -27874,7 +28443,7 @@ __def("./version.js", function () {
 'use strict';
 // version.js - written by tools/stamp-version.mjs; do not edit by hand. The version of the files in game/
 // (update.js compares it with version.json on the server).
-const VERSION = 'b2b589e860f3';
+const VERSION = '60ae4c61ef0f';
 
 return { VERSION };
 });
@@ -28198,7 +28767,7 @@ __def("./lab.js", function () {
 // panel (#lab-panel) with the talk so far, a few questions to press and a box to type in.
 
 const { PLAYSTYLES, BY_PERSON, stylesOf } = __req("./playstyle.js");
-const { LEAGUES, PACK_SLOTS, PACK_WAIT_MIN, DUEL } = __req("./league-data.js");
+const { LEAGUES, PACK_SLOTS, PACK_WAIT_MIN, DUEL, SEASON, CUP_DAY_STEP, OPP_FORM, trophyText } = __req("./league-data.js");
 const { buildDB, POS_NAME, OVR_MAX, TIERS, FORMATION_IDS, LAB } = __req("./data.js");
 const L = __req("./logic.js");
 const G = __req("./league.js");
@@ -28222,7 +28791,7 @@ const db = () => { if (!dbMemo) { try { dbMemo = buildDB(); } catch { dbMemo = {
 function leagueLine(save) {
   try {
     const i = G.leagueInfo(save);
-    return `지금 ${i.name} · 트로피 ${num(i.trophies)}개${i.next ? ` · ${i.next.name}까지 ${num(i.toNext)}개` : ''}`;
+    return `지금 ${i.name} · 트로피 ${trophyText(i.trophies)}${i.next ? ` · ${i.next.name}까지 ${trophyText(i.toNext)}` : ''}`;
   } catch { return ''; }
 }
 function bestLine(save) {
@@ -28269,10 +28838,13 @@ const LAB_TOPICS = Object.freeze([
     go: { label: '경기장 열기', view: 'stadium', params: { tab: 'stadium' } } },
   { id: 'rec', q: '추천 오버롤이 뭐예요?',
     keys: ['추천오버롤', '추천', '승률', '이길확률'],
-    a: '추천 오버롤 = 이길 가능성이 높은 팀 전력 · 옆에 내 팀 예상 승률 표시 · 추천 오버롤이 내 팀보다 낮은 경기장부터 출전' },
+    a: `추천 오버롤 = 이길 가능성이 높은 팀 전력 · 옆에 내 팀 예상 승률 표시 · 추천 오버롤이 내 팀보다 낮은 경기장부터 출전 · 추천 오버롤보다 강하면 상대도 조금 강해짐 · 상대 전력은 경기마다 ${OPP_FORM}까지 달라짐` },
   { id: 'league', q: '리그는 어떻게 올라가요?', chip: true,
     keys: ['리그', '트로피', '승격', '강등', '티어올'],
-    a: (save) => `트로피를 모으면 리그 상승 · ${LEAGUES.map((l) => `${l.name} ${num(l.min)}`).join(', ')}개부터 · ${leagueLine(save)}` },
+    a: (save) => `트로피를 모으면 리그 상승 · ${LEAGUES.filter((l) => l.min > 0).map((l) => `${l.name} ${trophyText(l.min)}`).join(', ')}부터 · ${leagueLine(save)}` },
+  { id: 'season', q: '레전드 시즌이 뭐예요?',
+    keys: ['시즌', '레전드시즌', '시즌등급', '시즌순위', '시즌칭호'],
+    a: () => `레전드 리그의 한 달 시즌 (매달 1일 시작) · 레전드 기준을 넘은 트로피로 등급: ${SEASON.ranks.map((r) => r.name).join(', ')} · 한 달에 ${SEASON.least}경기부터 등급 기록 · 시즌이 끝나면 넘은 트로피만 절반으로, 등급은 기록실에 남음 · 골드부터 칭호 · 쉬는 달은 아무것도 줄지 않음` },
   { id: 'pack', q: '팩은 언제 열려요?',
     keys: ['팩', '승리팩', '보관함', '팩이', '팩은', '팩을', '팩도', '팩언제', '카드팩', '팩열'],
     a: () => `이기면 승리 팩 획득 · 보관함 ${PACK_SLOTS}칸 · 등급이 높을수록 여는 데 오래 걸림 (${PACK_WAIT_MIN.map(waitText).join(', ')}) · 꽉 차면 이겨도 새 팩 없음` },
@@ -28282,7 +28854,7 @@ const LAB_TOPICS = Object.freeze([
     go: { label: '도감 열기', view: 'album' } },
   { id: 'enhance', q: '강화는 어떻게 해요?', chip: true,
     keys: ['강화', '업그레이드', '별다섯', '별개수', '몇성', '5성', '최대오버롤'],
-    a: () => `같은 카드가 여러 장이면 도감에서 강화 · 별 5개까지 · 등급이 높을수록 별 하나에 오버롤이 더 많이 상승 · 강화 재료 ${L.ENH_MAT_MAX}장까지, 성공 확률 최대 +${L.ENH_MAT_BONUS_MAX}% (재료 OVR이 강화할 선수의 지금 OVR − ${L.ENH_MAT_GAP}보다 높아야 사용 가능) · 강화 능력치는 베스트 VII에 적용 · 오버롤 최대 ${OVR_MAX}`,
+    a: () => `같은 카드가 여러 장이면 도감에서 강화 · 별 5개까지, ★3부터 비용이 크게 늘어남 · 등급이 높을수록 별 하나에 오버롤이 더 많이 상승 · 강화 재료 ${L.ENH_MAT_MAX}장까지, 성공 확률 최대 +${L.ENH_MAT_BONUS_MAX}% (재료 OVR이 강화할 선수의 지금 OVR − ${L.ENH_MAT_GAP}보다 높아야 사용 가능) · 강화 능력치는 베스트 VII에 적용 · 오버롤 최대 ${OVR_MAX}`,
     go: { label: '도감 열기', view: 'album' } },
   { id: 'bestxi', q: '베스트 VII가 뭐예요?',
     keys: ['베스트vii', '베스트7', '베스트세븐', '베스트xi', '베스트11', '베스트일레븐', '베스트', '자동편성'],
@@ -28311,7 +28883,7 @@ const LAB_TOPICS = Object.freeze([
     a: '2인 대전에서 마이크 버튼 또는 M 키로 켜기 · 처음엔 꺼짐, 경기가 끝나면 꺼짐 · 상대 소리 버튼으로 상대 목소리 끄기' },
   { id: 'cup', q: '토너먼트는 어떻게 해요?',
     keys: ['토너먼트', '8강', '4강', '결승', '우승'],
-    a: '토너먼트 = 8강, 4강, 결승 차례로 승리 · 비기면 승부차기 · 온라인 토너먼트는 네 명이 직접 조작하는 실시간 경기',
+    a: `토너먼트 = 8강, 4강, 결승 차례로 승리 · 비기면 승부차기 · 같은 토너먼트에 하루 여러 번 참가하면 상대 전력이 ${CUP_DAY_STEP}씩 상승, 다음 날 처음부터 · 온라인 토너먼트는 네 명이 직접 조작하는 실시간 경기`,
     go: { label: '토너먼트 열기', view: 'stadium', params: { tab: 'cup' } } },
   { id: 'friendly', q: '친선 경기는 어떻게 해요?',
     keys: ['친선'],
@@ -36562,7 +37134,7 @@ const art = __req("./art.js");
 const ui = __req("./components.js");
 const { saveBestXIImage, warmDownloads } = __req("./share-image.js");
 const league = __req("./league.js");
-const { LEAGUES: LEAGUE_LIST } = __req("./league-data.js");
+const { LEAGUES: LEAGUE_LIST, trophyText, trophyChange } = __req("./league-data.js");
 const { playWalkout, walkoutPick } = __req("./walkout.js");
 
 const FUN_LINE = '포지션과 능력치는 대회 기록(골·MOM·결과)으로 재미 삼아 정한 값';
@@ -37003,7 +37575,7 @@ function albumBandHTML(app) {
       <p class="mt-fig"><span class="mt-alb-k">수집</span><b class="mt-big">${n}</b><span class="mt-of">/ ${total}</span><span class="mt-pct">${p}%</span></p>
       <span class="mt-meter mt-meter-ink mt-meter-lg" role="progressbar" aria-label="도감 수집" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${n}"><i style="width:${p}%"></i></span>
       <p class="mt-alb-total"><span>카드 총 <b>${fmt(all)}</b>장</span>${extra ? `<small>같은 카드 사본 ${fmt(extra)}장 포함</small>` : ''}</p>
-      <p class="mt-slant"><span>MOM ${momOwned}/${moms.length}</span><i>/</i><span>레전드 ${legOwned}/${legs.length}</span>${starred ? `<i>/</i><span>강화 ${starred}</span>` : ''}${fresh ? `<i>/</i><span>NEW ${fresh}</span>` : ''}</p>
+      <p class="mt-slant"><span>MOM ${momOwned}/${moms.length}</span><i>/</i><span>레전드 ${legOwned}/${legs.length}</span>${starred ? `<i>/</i><span>강화 ${starred}</span><i>/</i><span>별 ${fmt(logic.totalStars(save))}/${fmt(total * logic.ENH_MAX)}</span>` : ''}${fresh ? `<i>/</i><span>NEW ${fresh}</span>` : ''}</p>
     </div>
     <ul class="mt-alb-labs" aria-label="연구실별 수집">${labs}</ul>`;
 }
@@ -38604,6 +39176,14 @@ function emptyRecordsHTML(app) {
   </section>`;
 }
 
+/** The 레전드 시즌 that are over (league.seasonLog), newest first: "2027년 1월 골드 1억 8,000만"; '' before the first one. */
+function seasonRecHTML(app) {
+  let log = [];
+  try { log = league.seasonLog(app.save); } catch (err) { console.error(err); }
+  if (!log.length) return '';
+  return `<p class="mt-slant mt-lg-ssn" id="mt-lg-ssn"><span>레전드 시즌</span>${log.slice(0, 12).map((e) => `<i>/</i><span>${esc(e.name)} ${esc(e.rank)} ${esc(trophyText(e.top))}</span>`).join('')}</p>`;
+}
+
 /**
  * 기록실 > 경기장 리그: the league and 트로피, matches won / drawn / lost, promotions, tournaments, coins,
  * and the last matches (league.leagueSummary).
@@ -38615,27 +39195,28 @@ function leagueRecHTML(app) {
   const { info, stat, winRate, log } = sum;
   const tiles = [
     { k: '리그', v: esc(info.name) },
-    { k: '트로피', v: fmt(info.trophies) },
+    { k: '트로피', v: trophyText(info.trophies), long: true },
     { k: '경기', v: fmt(num(stat.p)), u: '회' },
     { k: '승 · 무 · 패', v: `${fmt(num(stat.w))} · ${fmt(num(stat.d))} · ${fmt(num(stat.l))}` },
     { k: '승률', v: winRate === null ? '–' : `${winRate}`, u: winRate === null ? '' : '%' },
     { k: '승격 · 강등', v: `${fmt(num(stat.up))} · ${fmt(num(stat.down))}` },
     { k: '토너먼트 우승', v: `${fmt(num(stat.cw))}`, u: ` / ${fmt(num(stat.cp))}회` },
-    { k: '받은 상금', v: fmt(num(stat.won)) },
+    { k: '받은 상금', v: trophyText(num(stat.won)), long: true }, // coins, nine digits too
   ];
   const rows = log.length
     ? `<ol class="mt-lg-log">${log.slice(0, 10).map((e) => `<li class="is-${esc(String(e.result).toLowerCase())}">
         <span class="mt-lg-r">${esc(e.word)}</span>
         <span class="mt-lg-n"><b>${esc(e.name)}${e.round ? ` ${esc(e.round)}` : ''}</b><small>${esc(e.opp)} · ${esc(e.when)}</small></span>
         <b class="mt-lg-sc">${esc(e.score)}</b>
-        <span class="mt-lg-d">${e.kind === 'c' ? '' : `코인 ${e.coins > 0 ? '+' : e.coins < 0 ? '−' : ''}${fmt(Math.abs(e.coins))} · `}트로피 ${e.trophies > 0 ? '+' : e.trophies < 0 ? '−' : ''}${fmt(Math.abs(e.trophies))}</span>
+        <span class="mt-lg-d">${e.kind === 'c' ? '' : `코인 ${e.coins > 0 ? '+' : e.coins < 0 ? '−' : ''}${fmt(Math.abs(e.coins))} · `}트로피 ${trophyChange(e.trophies)}</span>
       </li>`).join('')}</ol>`
     : `<div class="mt-empty mt-empty-sm"><p class="mt-empty-t">아직 경기장 경기가 없어요</p>
       <p class="mt-empty-d">드래프트 팀으로 경기장에 출전하면 여기에 기록</p></div>`;
   return `<div class="mt-lg">
     <div class="mt-lg-top"><span aria-hidden="true">${art.leagueBadgeSVG(info.lv, { size: 56 })}</span>
-      <ul class="mt-stats mt-lg-stats">${tiles.map((t) => `<li class="mt-stat"><span class="mt-stat-k">${esc(t.k)}</span><span class="mt-stat-v"><b>${t.v}</b>${t.u ? `<small>${esc(t.u)}</small>` : ''}</span></li>`).join('')}</ul>
+      <ul class="mt-stats mt-lg-stats">${tiles.map((t) => `<li class="mt-stat${t.long ? ' is-long' : ''}"><span class="mt-stat-k">${esc(t.k)}</span><span class="mt-stat-v"><b>${t.v}</b>${t.u ? `<small>${esc(t.u)}</small>` : ''}</span></li>`).join('')}</ul>
     </div>
+    ${seasonRecHTML(app)}
     ${rows}
     <button type="button" class="btn btn-ghost" data-act="stadium">${ico('stadium', 20)}<span>경기장 리그로</span></button>
   </div>`;
@@ -39874,7 +40455,7 @@ __def("./stadium.js", function () {
 const { LAB, FORMATIONS, hashStr } = __req("./data.js");
 const L = __req("./logic.js");
 const G = __req("./league.js");
-const { LEAGUES, CUP_ROUNDS, PROMO_SHIELD } = __req("./league-data.js");
+const { LEAGUES, CUP_ROUNDS, PROMO_SHIELD, CUP_DAY_STEP, trophyText, trophyChange } = __req("./league-data.js");
 const { friendLabel } = __req("./hub.js");
 const { onlineState } = __req("./profile.js");
 const { esc, fmt, coinHTML, miniCardHTML } = __req("./components.js");
@@ -39900,7 +40481,7 @@ const POS_ORDER = { FW: 0, MF: 1, DF: 2, GK: 3 };
 function ic(name, size = 20) {
   try { return icon(name, { size }); } catch (err) { return ''; }
 }
-const trophyHTML = (n, sign = '') => `<span class="st-tr">${ic('trophy', 18)}<b class="num">${sign}${esc(fmt(n))}</b></span>`;
+const trophyHTML = (n, sign = '') => `<span class="st-tr">${ic('trophy', 18)}<b class="num">${sign}${esc(trophyText(n))}</b></span>`;
 const signed = (n) => (n > 0 ? `+${fmt(n)}` : n < 0 ? `−${fmt(-n)}` : '0');
 
 /** Paper badge with "드림": the drafted team has no lab emblem. */
@@ -39922,31 +40503,41 @@ const oppEmblem = (opp, size) => (opp.player ? rivalEmblem(size) : emblemSVG(opp
 
 /* ---------- pieces ---------- */
 
-function leagueHTML(info) {
+/** ssn = league.seasonInfo: the 레전드 시즌 of a player in the last league (its rank, the way to the next one, its last day). */
+function leagueHTML(info, ssn = null) {
   const notes = [];
-  if (info.next) notes.push(`${esc(info.next.name)}까지 트로피 <b class="num">${esc(fmt(info.toNext))}</b>`);
-  else notes.push('가장 높은 리그예요');
+  if (info.next) notes.push(`${esc(info.next.name)}까지 트로피 <b class="num">${esc(trophyText(info.toNext))}</b>`);
+  else if (ssn) {
+    notes.push(`${esc(ssn.name)} <b id="st-ssn">${esc(ssn.rank.name)}</b>`);
+    // at the last rank the best season of one's own is what is left to beat
+    if (ssn.next) notes.push(`${esc(ssn.next.name)}까지 트로피 <b class="num">${esc(trophyText(ssn.toNext))}</b>`);
+    else if (ssn.record > ssn.top) notes.push(`최고 기록까지 트로피 <b class="num">${esc(trophyText(ssn.record - ssn.top))}</b>`);
+    if (ssn.more) notes.push(`등급 기록까지 <b class="num" id="st-ssn-more">${esc(ssn.more)}</b>경기`);
+    notes.push(`${esc(ssn.end)}까지`);
+  } else notes.push('가장 높은 리그예요');
   if (info.shield > 0) notes.push(`승격 보호 <b class="num">${esc(info.shield)}</b>경기 남음`);
   // the line counts for the 트로피 left after a loss, not for the ones before it (league.settleStadium); one line on a phone
-  else if (info.relegAt !== null) notes.push(`패배\u00a0후\u00a0<b class="num">${esc(fmt(info.relegAt))}</b>\u00a0미만이면\u00a0강등`);
+  else if (info.relegAt !== null && !(ssn && ssn.top > 0)) notes.push(`패배\u00a0후\u00a0<b class="num">${esc(trophyText(info.relegAt))}</b>\u00a0미만이면\u00a0강등`);
+  const way = info.next ? info.progress : ssn ? ssn.progress : 1;
   return `<section class="st-lg" aria-label="내 리그">
     <span class="st-lg-badge" aria-hidden="true">${leagueBadgeSVG(info.lv, { size: 72 })}</span>
     <div class="st-lg-main">
       <p class="st-lg-name"><b id="st-lg-name">${esc(info.name)}</b><span class="en" aria-hidden="true">${esc(info.en)} LEAGUE</span></p>
-      <p class="st-lg-tr" id="st-lg-tr">${ic('trophy', 22)}<b class="num">${esc(fmt(info.trophies))}</b><span>트로피</span></p>
-      <span class="bar" role="img" aria-label="${info.next ? `다음 리그까지 ${Math.round(info.progress * 100)}%` : '최고 리그'}"><i style="width:${(info.progress * 100).toFixed(1)}%"></i></span>
+      <p class="st-lg-tr" id="st-lg-tr">${ic('trophy', 22)}<b class="num">${esc(trophyText(info.trophies))}</b><span>트로피</span></p>
+      <span class="bar" role="img" aria-label="${info.next ? `다음 리그까지 ${Math.round(way * 100)}%` : ssn && ssn.next ? `시즌 ${esc(ssn.next.name)}까지 ${Math.round(way * 100)}%` : '최고 리그'}"><i style="width:${(way * 100).toFixed(1)}%"></i></span>
       <p class="st-lg-note">${notes.join('<i aria-hidden="true"> · </i>')}</p>
+      ${ssn ? '<p class="st-lg-note" id="st-ssn-rule">매달 1일 새 시즌 · 레전드 기준을 넘은 트로피만 절반으로</p>' : ''}
     </div>
   </section>`;
 }
 
-/** teams = league.entryTeams: the drafted teams that have not played yet, then the 베스트 VII (half rewards). */
-function teamHTML(teams, at, run, bxDay = null) {
+/** teams = league.entryTeams: the drafted teams that have not played yet, then the 베스트 VII (half rewards). cup = on the 토너먼트 tab. */
+function teamHTML(teams, at, run, bxDay = null, cup = false) {
   // the 베스트 VII's stadium matches of today (league.bestXIDay): "오늘 3 / 15경기", or no limit
   // a badge that stands out (the user's "이거 더 잘보이게" on "오늘 2 / 10경기"); red once the fifteen are played
   const bxDayText = () => (bxDay && Number.isFinite(bxDay.max)
     ? `<span class="st-bxday${bxDay.left <= 0 ? ' is-out' : ''}" id="st-bxday">오늘 <b class="num">${esc(bxDay.used)}</b> / ${esc(bxDay.max)}경기</span>`
-    : '출전 무제한');
+    : `출전 무제한${cup && CUP_DAY_STEP ? ` · 같은 날 다시 참가하면 상대 전력 +${CUP_DAY_STEP}` : ''}`);
   if (!teams.length) {
     return `<section class="st-team is-empty" aria-label="출전할 팀">
       <div class="st-team-tx"><b>출전할 팀이 없어요</b><span id="st-team-note">드래프트한 팀으로 한 번 출전${run ? ' · 진행 중인 토너먼트는 아래' : ''}</span></div>
@@ -39987,22 +40578,18 @@ function prizeLine(def, half = false) {
  * 추천 오버롤 (the user's "경기별 추천 오버롤도 넣어", 2026-12-20; made to fit at "경기장 별 추천 오버롤을 더 잘맞게",
  * 2026-12-21): league.recOvr of the stadium (its opponent's strength and its twist, from the measured win rates),
  * green when the chosen team (경기력 `power`, null without a team) reaches it; and under it that team's own
- * 예상 승률 there (league.winOdds).
+ * 예상 승률 there (`odds`, league.teamOdds: exactly what the engine gives that team).
  */
-function recHTML(def, power) {
+function recHTML(def, power, odds = null) {
   const rec = G.recOvr(def);
   const has = !(power === null || power === undefined);
   const cls = !has ? '' : power >= rec ? ' is-ok' : ' is-low';
-  const odds = has ? G.winOdds(def, power) : null;
-  const mine = odds ? `<div class="st-odds${odds.win >= G.REC_WIN ? ' is-ok' : odds.win >= 40 ? ' is-mid' : ' is-low'}"><dt>내 팀 예상 승률</dt><dd><b class="num">${esc(odds.win)}%</b><small>무 ${esc(odds.draw)}% · 패 ${esc(odds.loss)}%</small></dd></div>` : '';
+  const mine = odds ? `<div class="st-odds${power >= rec ? ' is-ok' : odds.win >= 40 ? ' is-mid' : ' is-low'}"><dt>내 팀 예상 승률</dt><dd><b class="num">${esc(odds.win)}%</b><small>무 ${esc(odds.draw)}% · 패 ${esc(odds.loss)}%</small></dd></div>` : '';
   return `<div class="st-rec${cls}"><dt>추천 오버롤</dt><dd><b class="num">${esc(rec)}</b> 이상</dd></div>${mine}`;
 }
-/** 상대 전력: the listed strength, or the higher one a strong team meets (league.oppFor), marked as raised. */
-function oppHTML(def, power) {
-  const has = !(power === null || power === undefined);
-  const opp = has ? G.oppFor(def, power) : def.opp;
-  const up = opp > def.opp;
-  return `<div class="st-opp${up ? ' is-up' : ''}"><dt>상대 전력</dt><dd><b class="num">${esc(opp)}</b>${up ? '<small>내 팀에 맞춰 상승</small>' : ''}</dd></div>`;
+/** 상대 전력: from the weakest to the strongest team that may come to the chosen one (league.oppRange), marked when it is raised. */
+function oppHTML({ lo, hi, up }) {
+  return `<div class="st-opp${up ? ' is-up' : ''}"><dt>상대 전력</dt><dd><b class="num">${esc(lo === hi ? lo : `${lo}~${hi}`)}</b>${up ? '<small>내 팀에 맞춰 상승</small>' : ''}</dd></div>`;
 }
 /** The 출전 button of a stadium / special, or why it cannot be pressed. */
 function goHTML(s, hasTeam) {
@@ -40013,7 +40600,8 @@ function goHTML(s, hasTeam) {
   return `<button type="button" class="btn btn-primary st-go" data-act="play" data-id="${esc(s.id)}"><span>출전</span><i aria-hidden="true">·</i>${fee}</button>`;
 }
 
-function stadiumCardHTML(s, hasTeam, half = false, power = null) {
+/** mine = { power, odds, opp } of the chosen team there (Screen.draw). */
+function stadiumCardHTML(s, hasTeam, half, mine) {
   const lg = LEAGUES[s.lv - 1];
   return `<article class="st-card${s.open ? '' : ' is-locked'}" data-id="${esc(s.id)}" aria-label="${esc(`${s.name}, ${lg.name}`)}">
     <div class="st-card-art" aria-hidden="true">${stadiumArtSVG(s.art)}<span class="st-card-lv">${leagueBadgeSVG(s.lv, { size: 34 })}</span></div>
@@ -40023,15 +40611,15 @@ function stadiumCardHTML(s, hasTeam, half = false, power = null) {
       <dl class="st-kv">
         <div><dt>상금</dt><dd>${prizeLine(s, half)}</dd></div>
         <div><dt>입장료</dt><dd>${coinHTML(s.baseFee)}</dd></div>
-        ${oppHTML(s, power)}
-        ${recHTML(s, power)}
+        ${oppHTML(mine.opp)}
+        ${recHTML(s, mine.power, mine.odds)}
       </dl>
       ${goHTML(s, hasTeam)}
     </div>
   </article>`;
 }
 
-function specialHTML(sp, hasTeam, half = false, power = null) {
+function specialHTML(sp, hasTeam, half, mine) {
   const lg = LEAGUES[sp.lv - 1];
   return `<article class="st-card st-sp${sp.open ? '' : ' is-locked'}" data-id="${esc(sp.id)}" aria-label="${esc(`스페셜 경기장 ${sp.name}`)}">
     <div class="st-card-art" aria-hidden="true">${stadiumArtSVG(sp.art)}<span class="st-card-lv">${leagueBadgeSVG(sp.lv, { size: 34 })}</span></div>
@@ -40043,8 +40631,8 @@ function specialHTML(sp, hasTeam, half = false, power = null) {
       <dl class="st-kv">
         <div><dt>상금</dt><dd>${prizeLine(sp, half)}</dd></div>
         <div><dt>입장료</dt><dd>${coinHTML(sp.baseFee)}</dd></div>
-        ${oppHTML(sp, power)}
-        ${recHTML(sp, power)}
+        ${oppHTML(mine.opp)}
+        ${recHTML(sp, mine.power, mine.odds)}
       </dl>
       ${goHTML(sp, hasTeam)}
     </div>
@@ -40081,9 +40669,11 @@ function offersHTML(offers, won = -1, byId = null) {
     </li>`).join('')}</ol>`;
 }
 
-function cupCardHTML(c, hasTeam, anyRun, byId, power = null) {
+/** A further run at the same cup on one day meets stronger opponents (league.cupDay): "오늘 2번째 참가 · 상대 전력 +3", '' for the first. */
+const cupAgain = (c) => (c && c.up > 0 && !c.running ? `오늘 ${c.today + 1}번째 참가 · 상대 전력 +${c.up}` : '');
+
+function cupCardHTML(c, hasTeam, anyRun, byId, power = null, win = null) {
   const rec = G.cupRec(c);
-  const win = power === null || power === undefined ? null : G.cupOdds(c, power);
   const lg = LEAGUES[c.lv - 1];
   let go;
   if (!c.open) go = `<p class="st-lock">${ic('lock', 18)}<span>${esc(c.lockText)}</span></p>`;
@@ -40096,7 +40686,7 @@ function cupCardHTML(c, hasTeam, anyRun, byId, power = null) {
   }
   return `<article class="st-cup${c.open ? '' : ' is-locked'}" data-id="${esc(c.id)}" aria-label="${esc(`토너먼트 ${c.name}`)}">
     <header class="st-cup-head"><span aria-hidden="true">${leagueBadgeSVG(c.lv, { size: 34 })}</span><h3>${esc(c.name)}</h3><span class="st-cup-fee">입장료 ${coinHTML(c.fee)}</span></header>
-    <p class="st-card-lg">${esc(lg.name)}부터 · 8강 → 4강 → 결승 · <span class="st-rec-in${power === null ? '' : power >= rec ? ' is-ok' : ' is-low'}">추천 오버롤 <b class="num">${esc(rec)}</b> 이상</span>${win === null ? '' : ` · <span class="st-odds-in">내 팀 우승 확률 <b class="num">${esc(win)}%</b></span>`}</p>
+    <p class="st-card-lg">${esc(lg.name)}부터 · 8강 → 4강 → 결승 · <span class="st-rec-in${power === null ? '' : power >= rec ? ' is-ok' : ' is-low'}">추천 오버롤 <b class="num">${esc(rec)}</b> 이상</span>${win === null ? '' : ` · <span class="st-odds-in">내 팀 우승 확률 <b class="num">${esc(win)}%</b></span>`}${cupAgain(c) ? ` · <span class="st-cup-up">${esc(cupAgain(c))}</span>` : ''}</p>
     ${offersHTML(c.offers, -1, byId)}
     ${go}
   </article>`;
@@ -40230,7 +40820,7 @@ function friendlyHTML(save, fr, hasTeam, only = '') {
     if (p) {
       const lg = LEAGUES[Math.max(1, Math.min(LEAGUES.length, p.lv)) - 1];
       const x = p.xi ? G.xiTeam(p.xi) : null;
-      line = `<span>${esc(lg.name)}</span><span>트로피 <b class="num">${esc(fmt(p.trophies))}</b></span>${x ? `<span>베스트 VII 평점 <b class="num">${esc(p.xi.rating)}</b></span><span>경기력 <b class="num">${esc(x.power)}</b></span>` : ''}`;
+      line = `<span>${esc(lg.name)}</span><span>트로피 <b class="num">${esc(trophyText(p.trophies))}</b></span>${x ? `<span>베스트 VII 평점 <b class="num">${esc(p.xi.rating)}</b></span><span>경기력 <b class="num">${esc(x.power)}</b></span>` : ''}`;
       if (!x) go = '<span class="st-fr-why">베스트 VII가 아직 없어요</span>';
       else if (!hasTeam) go = `<button type="button" class="btn btn-primary btn-sm" disabled aria-describedby="st-team-note"><span>친선 경기</span></button>`;
       else go = `<button type="button" class="btn btn-primary btn-sm" data-act="friendly" data-id="${esc(f.id)}">${ic('play', 16)}<span>친선 경기</span></button>`;
@@ -40405,6 +40995,8 @@ class Screen {
     const byId = app.db ? app.db.byId : null;
     const half = !!cur && !!cur.bestxi;
     const onRun = G.onlineRun(save);
+    // what a card says of the chosen team there: its 경기력, its exact odds, and the opponents that may come
+    const mine = (def) => ({ power: cur ? cur.power : null, odds: cur ? G.teamOdds(save, def, cur) : null, opp: G.oppRange(save, def, cur) });
     let body;
     if (this.tab === 'online') {
       body = `<div class="st-cups st-online">${duelHTML(G.duelOffer(half, save), hasTeam, half, this.duelLoading, G.practiceTeam(save, this.team().cur ? this.team().cur.at : G.BESTXI_AT).ok)}${cup4HTML(G.practiceTeam(save, G.BESTXI_AT).ok, this.cup4Loading)}</div>
@@ -40413,20 +41005,21 @@ class Screen {
       if (this.fr.state === 'idle') this.loadFriends(false);
       body = `<div class="sec-head"><h2>친선 경기</h2><span class="en" aria-hidden="true">FRIENDLY</span></div>${friendlyHTML(save, this.fr, hasTeam, this.only)}`;
     } else if (this.tab === 'special') {
-      body = `<div class="st-list st-list-sp">${specialHTML(G.specialNow(save, app.now(), half), hasTeam, half, cur ? cur.power : null)}</div>`;
+      const now1 = G.specialNow(save, app.now(), half);
+      body = `<div class="st-list st-list-sp">${specialHTML(now1, hasTeam, half, mine(now1))}</div>`;
     } else if (this.tab === 'cup') {
       const cups = G.cupList(save, app.now(), half);
-      body = `${run ? runHTML(run, byId) : ''}<div class="st-cups">${cups.map((c) => cupCardHTML(c, hasTeam, !!run, byId, cur ? cur.power : null)).join('')}</div>`;
+      body = `${run ? runHTML(run, byId) : ''}<div class="st-cups">${cups.map((c) => cupCardHTML(c, hasTeam, !!run, byId, cur ? cur.power : null, cur ? G.teamCupOdds(save, c, cur) : null)).join('')}</div>`;
     } else {
       const list = G.stadiumList(save, half);
-      body = `<div class="st-list">${list.map((s) => stadiumCardHTML(s, hasTeam, half, cur ? cur.power : null)).join('')}</div>`;
+      body = `<div class="st-list">${list.map((s) => stadiumCardHTML(s, hasTeam, half, mine(s))).join('')}</div>`;
     }
     const sp = G.specialNow(save, app.now());
     this.spId = sp.id;
     this.root.innerHTML = `<div class="wrap st">
       <header class="view-head"><button type="button" data-act="home" aria-label="로비로">${ic('back', 22)}</button><h1>경기장 리그</h1><span class="en" aria-hidden="true">LEAGUE</span></header>
-      ${leagueHTML(info)}
-      ${teamHTML(teams, this.at, run, this.tab === 'stadium' || this.tab === 'special' ? G.bestXIDay(save, app.now()) : null)}
+      ${leagueHTML(info, G.seasonInfo(save, app.now()))}
+      ${teamHTML(teams, this.at, run, this.tab === 'stadium' || this.tab === 'special' ? G.bestXIDay(save, app.now()) : null, this.tab === 'cup')}
       <div class="seg st-tabs" role="tablist" aria-label="경기 종류">${TABS.map((t) => `<button type="button" role="tab" id="st-tab-${t.id}" data-act="tab" data-tab="${t.id}" aria-selected="${t.id === this.tab}">${esc(t.name)}${t.id === 'special' ? `<small>${esc(sp.left)}</small>` : ''}${t.id === 'cup' && run ? '<small>진행 중</small>' : ''}${t.id === 'online' && onRun ? '<small>진행 중</small>' : ''}</button>`).join('')}</div>
       <div class="st-body" role="tabpanel" aria-labelledby="st-tab-${this.tab}">${body}</div>
     </div>`;
@@ -40504,7 +41097,7 @@ class Screen {
       this.sfx('click');
       // a loss takes 트로피 from a free entry too, and the league when they fall under its line
       const loss = G.lossAt(app.save, id, bx);
-      const lossTr = loss.trophies ? `트로피 ${fmt(loss.trophies)}` : '';
+      const lossTr = loss.trophies ? `트로피 ${trophyText(loss.trophies)}` : '';
       const lose = s.free
         ? (lossTr ? `지면 ${lossTr} 손실, 코인은 그대로` : '져도 손실 없음')
         : `지면 입장료${lossTr ? `와 ${lossTr}` : ''} 손실`;
@@ -40512,7 +41105,7 @@ class Screen {
       const half = !!cur.bestxi;
       const pc = half ? G.halfPrize(s.coins) : s.coins;
       const pt = half ? G.halfPrize(s.trophies) : s.trophies;
-      const win = pc ? `이기면 코인 ${fmt(pc)}과 트로피 ${fmt(pt)}` : `이기면 트로피 ${fmt(pt)}`;
+      const win = pc ? `이기면 코인 ${fmt(pc)}과 트로피 ${trophyText(pt)}` : `이기면 트로피 ${trophyText(pt)}`;
       const draw = s.twist === 'nodraw' ? '비기면 승부차기' : s.free ? '비기면 변동 없음' : '비기면 입장료 반환';
       const ok = await app.confirm({
         title: `${s.name}에 출전할까요?`,
@@ -40539,7 +41132,7 @@ class Screen {
       this.sfx('click');
       const ok = await app.confirm({
         title: `${c.name}에 참가할까요?`,
-        text: `입장료 ${fmt(c.fee)}코인 · 같은 팀으로 8강, 4강, 결승. 이길 때마다 보상과 트로피, 지면 탈락. 입장료는 반환 없음.${cur.bestxi && G.BESTXI_HALVES ? ' 베스트 VII: 입장료·보상 개수·트로피 절반' : ''}`,
+        text: `입장료 ${fmt(c.fee)}코인 · 같은 팀으로 8강, 4강, 결승. 이길 때마다 보상과 트로피, 지면 탈락. 입장료는 반환 없음.${cupAgain(c) ? ` ${cupAgain(c)}, 내일 다시 처음부터.` : ''}${cur.bestxi && G.BESTXI_HALVES ? ' 베스트 VII: 입장료·보상 개수·트로피 절반' : ''}`,
         ok: '참가', cancel: '취소',
       });
       if (!ok || !this.root.isConnected) return;
@@ -41130,7 +41723,7 @@ class Screen {
     if (r.online) {
       // 온라인 토너먼트: coins and 트로피 for the round that was won
       rows.push(`<li><span>코인</span><b class="num ${r.coins > 0 ? 'is-up' : ''}">${esc(signed(r.coins))}</b></li>`);
-      rows.push(`<li><span>트로피</span><b class="num ${r.trophies > 0 ? 'is-up' : ''}">${esc(signed(r.trophies))}</b></li>`);
+      rows.push(`<li><span>트로피</span><b class="num ${r.trophies > 0 ? 'is-up' : ''}">${esc(trophyChange(r.trophies))}</b></li>`);
       if (r.half && G.BESTXI_HALVES && r.won) rows.push('<li class="is-note"><span>베스트 VII로 참가해서 보상이 절반이에요</span></li>');
       if (!r.won) rows.push('<li class="is-note"><span>탈락 · 받은 보상은 그대로</span></li>');
     } else if (r.friendly) {
@@ -41147,11 +41740,11 @@ class Screen {
           rows.push(`<li class="is-cards"><span>도감에 들어간 카드</span><b>${names.join(' · ')}${esc(more)}</b></li>`);
         }
       }
-      rows.push(`<li><span>트로피</span><b class="num">${esc(signed(r.trophies))}</b></li>`);
+      rows.push(`<li><span>트로피</span><b class="num">${esc(trophyChange(r.trophies))}</b></li>`);
       if (r.half && G.BESTXI_HALVES && r.won) rows.push('<li class="is-note"><span>베스트 VII 참가 · 보상과 트로피 절반</span></li>');
     } else {
       rows.push(`<li><span>코인</span><b class="num ${r.coins > 0 ? 'is-up' : r.coins < 0 ? 'is-down' : ''}">${esc(signed(r.coins))}</b></li>`);
-      rows.push(`<li><span>트로피</span><b class="num ${r.trophies > 0 ? 'is-up' : r.trophies < 0 ? 'is-down' : ''}">${esc(signed(r.trophies))}</b></li>`);
+      rows.push(`<li><span>트로피</span><b class="num ${r.trophies > 0 ? 'is-up' : r.trophies < 0 ? 'is-down' : ''}">${esc(trophyChange(r.trophies))}</b></li>`);
       if (r.result === 'D' && !r.duel) rows.push('<li class="is-note"><span>입장료를 돌려받았어요</span></li>');
       if (r.result === 'D' && r.duel) rows.push('<li class="is-note"><span>비겨서 코인과 트로피는 그대로예요</span></li>');
       if (r.forfeit === 'win') rows.push('<li class="is-note"><span>상대가 경기를 나가서 승리로 기록됐어요</span></li>');
@@ -41162,9 +41755,12 @@ class Screen {
     }
     let lg = '';
     if (r.promoted) lg = `<p class="st-res-lg is-up">${leagueBadgeSVG(r.after.lv, { size: 40 })}<span><b>${esc(r.after.name)}</b> 승격! ${esc(PROMO_SHIELD)}경기 동안 강등 없음</span></p>`;
-    else if (r.relegated) lg = `<p class="st-res-lg is-down">${leagueBadgeSVG(r.after.lv, { size: 40 })}<span><b>${esc(r.after.name)}</b>로 강등 · 트로피 ${esc(fmt(LEAGUES[r.before.lv - 1].min))}부터 다시 승격</span></p>`;
+    else if (r.relegated) lg = `<p class="st-res-lg is-down">${leagueBadgeSVG(r.after.lv, { size: 40 })}<span><b>${esc(r.after.name)}</b>로 강등 · 트로피 ${esc(trophyText(LEAGUES[r.before.lv - 1].min))}부터 다시 승격</span></p>`;
+    else if (r.season) lg = `<p class="st-res-lg is-up">${leagueBadgeSVG(r.after.lv, { size: 40 })}<span>시즌 <b>${esc(r.season.name)}</b> 달성!</span></p>`;
     else if (r.shieldUsed) lg = `<p class="st-res-lg">승격 보호로 ${esc(r.after.name)} 유지 · 보호 ${esc(r.after.shield)}경기 남음</p>`;
-    const now = `<p class="st-res-now">${esc(r.after.name)} · ${ic('trophy', 16)}<b class="num">${esc(fmt(r.after.trophies))}</b>${r.after.next ? ` · ${esc(r.after.next.name)}까지 <b class="num">${esc(fmt(r.after.toNext))}</b>` : ''}</p>`;
+    const now = `<p class="st-res-now">${esc(r.after.name)} · ${ic('trophy', 16)}<b class="num">${esc(trophyText(r.after.trophies))}</b>${r.after.next ? ` · ${esc(r.after.next.name)}까지 <b class="num">${esc(trophyText(r.after.toNext))}</b>` : ''}</p>`;
+    // the month turned while the screen was open: the match found the season over
+    const over = r.seasonEnd ? `<p class="st-res-lg" id="st-ssn-end">${esc(G.seasonEndText(r.seasonEnd))}</p>` : '';
     const mom = m.mom && m.mom.name ? `<p class="st-mom"><span class="mom-box">MOM</span><b>${esc(m.mom.name)}</b></p>` : '';
     const next = cup && !r.done
       ? (r.online
@@ -41176,7 +41772,7 @@ class Screen {
       <p class="st-res-word">${esc(word)}</p>
       ${mom}
       <ul class="st-res-rows">${rows.join('')}</ul>
-      ${lg}${now}
+      ${over}${lg}${now}
       <div class="st-res-acts">
         ${next}
         <button type="button" id="st-list" class="btn ${listBig ? 'btn-primary btn-lg' : 'btn-ghost'}">${ic('stadium', 20)}<span>${r.friendly ? '친구 목록' : r.duel || r.online ? '온라인 대전 목록' : '경기장 목록'}</span></button>

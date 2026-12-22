@@ -21,8 +21,8 @@
 .st-lg-name b { font: 900 clamp(24px, 6.4vw, 34px)/1 var(--f-display); transform: none; transform-origin: 0 100%; display: inline-block; }
 .st-lg-name .en { font-size: 15px; opacity: .75; }
 .st-lg-tr { margin: 0; display: flex; align-items: center; gap: 6px; font-weight: 800; }
-.st-lg-tr b { font-size: 26px; line-height: 1; }
-.st-lg-tr span { font-size: 14px; }
+.st-lg-tr b { font-size: clamp(20px, 5.6vw, 26px); line-height: 1; white-space: nowrap; }
+.st-lg-tr span { font-size: 14px; white-space: nowrap; }
 .st-lg .bar { height: 10px; background: rgba(18, 18, 18, .22); }
 .st-lg .bar > i { background: var(--black); }
 .st-lg-note { margin: 0; font-size: 14px; font-weight: 700; line-height: 1.4; }

@@ -16,6 +16,7 @@ import * as S from './store.js';
 import * as A from './art.js';
 import * as C from './components.js';
 import * as LB from './lobby.js';
+import { syncSeason, seasonEndText } from './league.js';
 import { startPresence } from './presence.js';
 import { createProfiles, SEEN_BEAT_MS } from './profile.js';
 import { startUpdates } from './update.js';
@@ -749,7 +750,8 @@ function go(viewId, params = {}) {
   try { closeSelectMenu(false); } catch (err) { /* ignore */ }
   clearTimeout(redrawT);
   staleView = false; // this draws the save as it is now
-  if (syncBestXI() && !adopting) {
+  const relined = syncBestXI();
+  if ((closeSeason() || relined) && !adopting) {
     try { store.save(save); } catch (err) { console.error('[shell] store.save', err); }
   }
   current = view;
@@ -865,9 +867,20 @@ function syncBestXI() {
   try { return !!L.syncBestXI(save).changed; } catch (err) { console.error('[shell] syncBestXI', err); return false; }
 }
 
+// 레전드 시즌 (league.js syncSeason, 2026-12-22): a month that is over is closed before a screen is drawn or a change is
+// stored; its rank is told once. true = the save changed.
+function closeSeason() {
+  try {
+    const r = syncSeason(save, app.now());
+    if (r) toast(seasonEndText(r), { kind: 'good', icon: 'trophy' });
+    return !!r;
+  } catch (err) { console.error('[shell] syncSeason', err); return false; }
+}
+
 function commit() {
   if (adopting) { refreshHeader(); return; } // only drawing what another tab stored: that writes nothing
   syncBestXI();
+  closeSeason();
   let fresh = [];
   try { fresh = takeNewCompletions(); } catch (err) { console.error('[shell] missions', err); }
   const mine = save;

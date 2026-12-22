@@ -646,7 +646,7 @@ function enhanceTo(save, id, stars) {
   while (L.enhLevel(save, id) < stars) {
     const n = L.enhLevel(save, id);
     while (L.copiesOf(save, id) < L.ENH_COPIES[n] + 1) L.addCopy(save, id);
-    if (save.coins < L.ENH_COINS[n]) save.coins = L.ENH_COINS[n];
+    if (save.coins < L.enhCoins(id, n)) save.coins = L.enhCoins(id, n);
     const r = L.enhance(save, id, () => 0);
     assert.ok(r.ok && r.success, `enhance ${id} ★${n}: ${r.reason || ''}`);
   }

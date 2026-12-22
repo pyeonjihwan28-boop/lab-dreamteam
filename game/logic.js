@@ -27,7 +27,7 @@
 
 import { FORMATIONS, FORMATION_IDS, TIERS, TIER_WEIGHT, LAB, POS_NAME, fits, buildDB, hashStr, mulberry32, OVR_MAX } from './data.js';
 import { emptyLedger, normalizeLedger } from './trade-net.js'; // 거래소: the save's trade ledger (no DOM, no imports)
-import { newLeague, normalizeLeague } from './league-data.js'; // 경기장 리그: the save's league state (no DOM, no imports)
+import { newLeague, normalizeLeague, addGiftTrophies, SEASON, LEAGUES, RANK_BASIS } from './league-data.js'; // 경기장 리그: the save's league state (no DOM, no imports)
 
 export const SAVE_VERSION = 1;
 
@@ -304,6 +304,38 @@ export function normalizeSocial(raw) {
     if (tc === TITLE_NONE || isTitle(tc)) out.title = tc;
   } catch { /* what was read so far */ }
   return out;
+}
+
+/**
+ * The save's note to itself (2026-12-22). A tab that still runs an older build takes the newest save over, drops the keys
+ * it does not know and plays on by its own, lower league lines: league.ln and the 레전드 시즌 (league.sn) would be gone, the
+ * 별 도감 goals could be claimed again, and one win would lift an 에이스 save into the 레전드 리그 for good. So what must not
+ * get lost that way also stands where every build since 2026-12-20 keeps it, as one more id among the read 공지:
+ * "ln22-l<the league>-p<the highest one>-s<the highest season rank>-g<the 별 도감 goals taken, as bits>". Nothing is
+ * noted while the 트로피 stand where the lines did not move; a save that never sees an older build never needs it.
+ */
+const NOTE_RE = /^ln22-l([1-5])-p([1-5])-s([0-5])-g(\d{1,2})$/;
+const NOTE_GOALS = ['st100', 'st200', 'st300', 'st360', 'stAll'];
+/** { lv, peak, best, goals } of a stored save's note, or null. */
+function readNote(raw) {
+  for (const id of list(get(get(raw, 'social'), 'noticeSeen'))) {
+    const m = typeof id === 'string' ? NOTE_RE.exec(id) : null;
+    if (m) return { lv: Number(m[1]), peak: Number(m[2]), best: Number(m[3]), goals: NOTE_GOALS.filter((_, i) => (Number(m[4]) >> i) & 1) };
+  }
+  return null;
+}
+/** Writes the note when it says something else than before (after every match and claim, and on loading). */
+function writeNote(save) {
+  if (RANK_BASIS !== 22) return; // the first tables of the rule tests
+  const g = get(save, 'league'), claimed = list(get(get(save, 'ach'), 'claimed'));
+  const lv = int(get(g, 'lv'), 1, 1, LEAGUES.length), peak = Math.max(lv, int(get(g, 'peak'), lv, 1, LEAGUES.length));
+  const best = int(get(get(g, 'sn'), 'best'), 0, 0, SEASON.ranks.length);
+  const bits = NOTE_GOALS.reduce((n, id, i) => n + (claimed.includes(id) ? 1 << i : 0), 0);
+  const note = peak > 1 || int(get(g, 'tr'), 0, 0, MAX) > LEAGUES[1].min || best || bits ? `ln22-l${lv}-p${peak}-s${best}-g${bits}` : '';
+  const seen = socialOf(save).noticeSeen, at = seen.findIndex((id) => NOTE_RE.test(id));
+  if ((at < 0 ? '' : seen[at]) === note) return;
+  if (at >= 0) seen.splice(at, 1);
+  if (note) seen.push(note);
 }
 
 function socialOf(save) {
@@ -694,6 +726,20 @@ export const ENH_COPIES = Object.freeze([1, 2, 3, 4, 5]);
 /** Coins the attempt from n to n+1 stars costs (index n). */
 // ten times with every other amount of coins since 2026-12-21 (COIN_SCALE)
 export const ENH_COINS = Object.freeze([200, 400, 600, 800, 1000].map((n) => n * COIN_SCALE));
+/**
+ * What the attempts for ★3, ★4 and ★5 cost for every OVR point the star brings (2026-12-22, the owner's "고점에
+ * 도달하기 너무 쉬워 어느 순간부터"): the first two stars keep their price, and from the third on a star costs several times
+ * the one before, by what it is worth: 200,000 / 1,000,000 / 2,500,000 for a 레전드 (+5 a star), a fifth of that for a
+ * 루키 (+1). Coin for coin ★4 gives more than a 레전드 팩 from a 베스트 VII of about 110 on, ★5 from about 113 on. The
+ * copies and the chances (the owner's 100 % and 20 points less each step) stay as they were.
+ */
+export const ENH_STEP_COINS = Object.freeze([0, 0, 40000, 200000, 500000]);
+/** Coins of the attempt that takes this card from `level` to `level + 1` stars. */
+export function enhCoins(cardId, level) {
+  const n = Math.trunc(Number(level)) || 0;
+  if (n < 0 || n >= ENH_COINS.length) return 0;
+  return COIN_LEGACY || !ENH_STEP_COINS[n] ? ENH_COINS[n] : ENH_STEP_COINS[n] * Math.max(1, enhGain(cardId));
+}
 /** Success chance of the attempt from n to n+1 stars: 100 % first, 20 points less each step. */
 export const ENH_RATE = Object.freeze([1, 0.8, 0.6, 0.4, 0.2]);
 /** OVR one star adds, by the card's grade (base tier). The user fixed 레전드 +5; the rest is the lead's ladder. */
@@ -714,6 +760,13 @@ export function enhLevel(save, cardId) {
   if (!c || !save || !isObj(save.enh) || !isOwned(save, c.id)) return 0;
   const n = toNum(get(save.enh, c.id));
   return Number.isFinite(n) && n >= 1 ? Math.min(ENH_MAX, Math.floor(n)) : 0;
+}
+
+/** The stars of every 도감 card together (별 도감): 0 .. 84 x ENH_MAX. */
+export function totalStars(save) {
+  let n = 0;
+  for (const c of CARDS) n += enhLevel(save, c.id);
+  return n;
 }
 
 /** OVR one star adds to this card: ENH_OVR_BY_TIER of its grade (its base tier); 0 for an unknown id. */
@@ -756,7 +809,7 @@ export function enhanceInfo(save, cardId) {
   const base = c ? c.ovr : 0;
   const ovr = base + level * gain;
   const atMax = level >= ENH_MAX;
-  const next = atMax ? null : { copies: ENH_COPIES[level], coins: ENH_COINS[level] };
+  const next = atMax ? null : { copies: ENH_COPIES[level], coins: enhCoins(cardId, level) };
   const have = { copies: c ? copiesOf(save, c.id) : 0, coins: coinsOf(save) };
   let reason = '';
   if (!c || !isOwned(save, c.id)) reason = ENH_MSG.notOwned;
@@ -1331,6 +1384,10 @@ export function syncBestXI(save) {
   if (v.manual && bestXILineupOk(save, v.formation, v.slots)) return { changed: false, before, after: before, manual: true };
   const slots = autoBestXISlots(save, v.formation);
   if (!slots || (v.auto && !v.manual && slots.every((id, i) => id === v.slots[i]))) return { changed: false, before, after: before };
+  // the search climbs from the strongest cards and can end a little under the automatic lineup that stands: that one
+  // stays then, so a new star never costs 평점 (2026-12-22)
+  if (v.auto && !v.manual && bestXILineupOk(save, v.formation, v.slots)
+    && !lineupBetter(autoXIStats(save, v.formation, slots), autoXIStats(save, v.formation, v.slots))) return { changed: false, before, after: before };
   save.bestXI = { formation: v.formation, slots, at: v.at, auto: true };
   return { changed: true, before, after: autoXIStats(save, v.formation, slots).rating };
 }
@@ -1454,16 +1511,19 @@ export function takeGifts(save, code, gifts = GIFTS) {
       for (const k of Object.keys(save)) delete save[k];
       Object.assign(save, fresh);
       for (const k of Object.keys(keep)) if (keep[k] !== undefined && keep[k] !== null) save[k] = keep[k];
+      writeNote(save);
       out.push({ id: g.id, reset: true });
       continue;
     }
     if (Number(g.trophies) > 0 && g.card === undefined) {
-      // 트로피: added to the league's count (league.js reads the league from it)
+      // 트로피: added to the league's count (league.js reads the league from it), worth what they were on the lines of
+      // the day they were promised (2026-12-21); the answer says how many came
       const n = Math.min(100000000, Math.floor(Number(g.trophies)));
       if (!isObj(save.league)) save.league = {};
-      save.league.tr = Math.max(0, Math.floor(Number(save.league.tr) || 0)) + n;
+      const had = Math.max(0, Math.floor(Number(save.league.tr) || 0));
+      save.league.tr = addGiftTrophies(save.league, n);
       save.gifts.push(g.id);
-      out.push({ id: g.id, trophies: n });
+      out.push({ id: g.id, trophies: save.league.tr - had });
       continue;
     }
     const c = cardOf(g.card);
@@ -2389,6 +2449,13 @@ export const ACHIEVEMENT_DEFS = [
   { id: 'albAll', text: '도감 완성', target: DB.total, reward: 1500 },
   { id: 'mom4', text: `MOM 카드 ${MOM_CARD_IDS.length}장 모두 수집`, target: MOM_CARD_IDS.length, reward: 800 },
   { id: 'squad7', text: '한 스쿼드 7장 모두 수집', target: 7, reward: 300 },
+  // 별 도감 (2026-12-22): the cards of the 도감 are found in days, their stars take months (84 cards x 5). Items, like the
+  // upper 베스트 VII goals; the last one leaves a 칭호
+  { id: 'st100', text: '도감 별 100개', target: 100, rewardItems: { mom: 1 } },
+  { id: 'st200', text: '도감 별 200개', target: 200, rewardItems: { pick: 1 } },
+  { id: 'st300', text: '도감 별 300개', target: 300, rewardItems: { pick: 2 } },
+  { id: 'st360', text: '도감 별 360개', target: 360, rewardItems: { pick: 3 } },
+  { id: 'stAll', text: `도감 별 ${DB.total * ENH_MAX}개 모두`, target: DB.total * ENH_MAX, rewardItems: { pick: 5 }, rewardTitle: '별 도감 박사' },
   // 토너먼트 우승 (the 9경기's 드림팀으로 우승 until 2026-12-19: the same id, so an old claim stays claimed)
   { id: 'cupWin', text: '토너먼트 우승', target: 1, reward: 300 },
   // 경기장 리그 (DEC-0016): the first win and the highest league reached (save.league.peak)
@@ -2430,7 +2497,7 @@ function rewardOf(def) {
   return out;
 }
 
-/** Every 칭호 an achievement can give, from the lowest to the highest (achievement order). */
+/** Every 칭호 an achievement can give (save.titles holds only these). */
 const TITLE_NAMES = ACHIEVEMENT_DEFS.map((a) => a.rewardTitle).filter((t) => typeof t === 'string' && t);
 
 /**
@@ -2450,6 +2517,11 @@ export const TITLE_DEFS = [
   { name: '도감 박사', ach: 'albAll' },
   { name: '스타 감독', ach: 'lgStar' },
   { name: '레전드 감독', ach: 'lgLeg' },
+  // 레전드 시즌 (league-data.js SEASON): had for good once the season rank was reached (save.league.sn.best)
+  { name: '골드 시즌 감독', season: 3 },
+  { name: '다이아 시즌 감독', season: 4 },
+  { name: '챔피언 시즌 감독', season: 5 },
+  { name: '별 도감 박사', ach: 'stAll' },
   { name: '정점의 감독', ach: 'bx119' },
 ];
 /** save.social.title for "no title shown". */
@@ -2467,7 +2539,9 @@ export function titlesOf(save) {
   const have = list(get(save, 'titles'));
   const ach = get(save, 'ach');
   const claimed = list(isObj(ach) ? get(ach, 'claimed') : null);
-  return TITLE_DEFS.filter((t) => have.includes(t.name) || claimed.includes(t.ach)).map((t) => t.name);
+  const sn = get(get(save, 'league'), 'sn');
+  const season = isObj(sn) ? int(get(sn, 'best'), 0, 0, SEASON.ranks.length) : 0;
+  return TITLE_DEFS.filter((t) => have.includes(t.name) || (t.ach ? claimed.includes(t.ach) : season >= t.season)).map((t) => t.name);
 }
 
 /** What the player chose to wear: a title, TITLE_NONE, or '' (the best one they have). */
@@ -2486,13 +2560,14 @@ export function titleOf(save) {
   return mine.length ? mine[mine.length - 1] : '';
 }
 
-/** Every 칭호 for the chooser: [{ name, how (its achievement's text), have, on (worn now) }], lowest first. */
+/** Every 칭호 for the chooser: [{ name, how (its achievement's text, or the season rank), have, on (worn now) }], lowest first. */
 export function titleList(save) {
   const mine = titlesOf(save);
   const on = titleOf(save);
   return TITLE_DEFS.map((t) => {
-    const a = ACHIEVEMENT_DEFS.find((x) => x.id === t.ach);
-    return { name: t.name, how: a ? a.text : '', have: mine.includes(t.name), on: t.name === on };
+    const a = t.ach ? ACHIEVEMENT_DEFS.find((x) => x.id === t.ach) : null;
+    const how = a ? `업적 · ${a.text}` : t.season ? `레전드 시즌 · ${SEASON.ranks[t.season - 1].name} 달성` : '';
+    return { name: t.name, how, have: mine.includes(t.name), on: t.name === on };
   });
 }
 
@@ -2517,6 +2592,7 @@ function achievementProgress(save) {
   const drafts = Math.max(save.stats.drafts | 0, hist.length, save.best ? 1 : 0);
   const owned = ownedCount(save);
   const moms = MOM_CARD_IDS.filter((id) => isOwned(save, id)).length;
+  const stars = totalStars(save);
   const squadMax = Math.max(0, ...SQUADS.map((s) => squadOwnedCount(save, s.id)));
   // an official cup won by a team still on record counts too (stats.cupWins is the main source)
   const wonOnRecord = [save.best, ...hist].some((h) => isObj(h) && isObj(h.cup) && h.cup.place === 1) ? 1 : 0;
@@ -2534,6 +2610,7 @@ function achievementProgress(save) {
   const prog = {
     first: drafts, r82: bestRating, r86: bestRating, r90: bestRating, chem100: bestChem,
     alb30: owned, alb60: owned, albAll: owned, mom4: moms, squad7: squadMax, cupWin: cupWins,
+    st100: stars, st200: stars, st300: stars, st360: stars, stAll: stars,
     lgWin: lgWins, lgReg: lgPeak, lgAce: lgPeak, lgStar: lgPeak, lgLeg: lgPeak,
   };
   for (const id of BEST_XI_GOAL_IDS) prog[id] = bxRating; // the 베스트 VII goals, 강화 included
@@ -2572,18 +2649,20 @@ export function claimAchievement(save, id) {
     if (!Array.isArray(save.titles)) save.titles = [];
     if (!save.titles.includes(item.rewardTitle)) save.titles.push(item.rewardTitle);
   }
+  if (NOTE_GOALS.includes(id)) writeNote(save);
   return { ok: true, reward: item.reward, rewardItems: { ...item.rewardItems }, rewardTitle: item.rewardTitle, rewardText: item.rewardText };
 }
 
 /**
- * 경기장 리그 (league.js calls it once per stadium / special / tournament match): today's missions st1
- * (a match played) and sw1 (a match won).
+ * 경기장 리그 (league.js calls it once per stadium / special / tournament match, booked by then): today's missions st1
+ * (a match played) and sw1 (a match won), and the save's note (writeNote).
  */
 export function noteLeagueMatch(save, won, now) {
   if (!save || typeof save !== 'object') return;
   try {
     track(save, 'st1', 1, now);
     if (won === true) track(save, 'sw1', 1, now);
+    writeNote(save);
   } catch { /* missions must never break a match */ }
 }
 
@@ -2855,6 +2934,7 @@ export function migrate(raw) {
   }
   const s = newSave();
   try {
+    const note = readNote(raw);
     attempt(() => {
       s.rev = int(get(raw, 'rev'), 0, 0, MAX);
       s.savedAt = int(get(raw, 'savedAt'), 0, 0, MAX);
@@ -2997,7 +3077,7 @@ export function migrate(raw) {
     // does not have, an older save's exch is dropped here
 
     attempt(() => {
-      s.ach.claimed = uniqueStrings(get(get(raw, 'ach'), 'claimed'), (id) => ACHIEVEMENT_DEFS.some((a) => a.id === id));
+      s.ach.claimed = uniqueStrings([...list(get(get(raw, 'ach'), 'claimed')), ...(note ? note.goals : [])], (id) => ACHIEVEMENT_DEFS.some((a) => a.id === id));
     });
 
     attempt(() => {
@@ -3095,12 +3175,13 @@ export function migrate(raw) {
       s.league = normalizeLeague(get(raw, 'league'), (f, ids) => {
         const formation = formationOf(f);
         return formation ? validTeam(formation, ids) : null;
-      });
+      }, note);
     });
 
     attempt(() => {
       // 계정: the name and the friend list (normalizeSocial: strict, idempotent); older saves start empty
       s.social = normalizeSocial(get(raw, 'social'));
+      writeNote(s);
     });
 
     // finishDraft clears current and startDraft clears lastResult: both at once is inconsistent.
@@ -3611,7 +3692,7 @@ export function tradeReceiveInfo(save, items) {
     const after = full ? level : Math.max(level, it.enh);
     const afterCopies = full ? copies : copies + 1;
     const next = after < ENH_MAX
-      ? { level: after + 1, copies: ENH_COPIES[after], coins: ENH_COINS[after], more: Math.max(0, ENH_COPIES[after] + 1 - afterCopies) }
+      ? { level: after + 1, copies: ENH_COPIES[after], coins: enhCoins(c.id, after), more: Math.max(0, ENH_COPIES[after] + 1 - afterCopies) }
       : null;
     const star = (n, withFinal, without) => `★${n}${starJosa(n, withFinal, without)}`;
     let note;

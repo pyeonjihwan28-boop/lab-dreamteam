@@ -943,7 +943,7 @@ check('계정: my name and profile, a friend request by code and its answer, cha
   await theirs.doc('inbox/acct-me/items/msg0000000002').set({ k: 'msg', from: 'acct-friend', peer: 'acct-me', text: '거래소 봤어?', t: Date.now() + 50 });
   await fake.forViewer('acct-third', { level: 'interact' }).doc('inbox/acct-me/items/req0000000001').set({ k: 'req', from: 'acct-third', name: '셋째', t: Date.now() + 60 });
   await sleep(300);
-  assert.match(t.$('#lob-mail').textContent, /새 소식 5개/, 'one message, one request, three 공지');
+  assert.match(t.$('#lob-mail').textContent, /새 소식 6개/, 'one message, one request, four 공지');
   t.click('#lob-mail'); await sleep(80);
   assert.equal(t.view(), 'mail');
   assert.match(t.$('#view').textContent, /셋째/);
@@ -2299,7 +2299,7 @@ check('랩: the helper at the lower right opens a panel, answers a typed questio
   // the 공지 has 랩's button
   t.click('#btn-home'); await sleep(30);
   t.click('#lob-mail'); await sleep(60);
-  assert.match(t.$('.so-notice').textContent, /도우미 랩 추가/);
+  assert.ok([...t.d.querySelectorAll('.so-notice')].some((n) => /도우미 랩 추가/.test(n.textContent)));
   t.click('.so-notice [data-act="lab"]'); await sleep(30);
   assert.equal(t.$('#lab-panel').hidden, false, 'the 공지 opens 랩');
   assert.deepEqual(t.errors, []);

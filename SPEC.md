@@ -3174,3 +3174,67 @@ MOM 티켓 1,500 in its DEC-0014 section).
     - 상대 팀 확인: before the start the host looks up the guest's team (`fairTeam`: names and styles from the cards, no more OVR than the card can have with five stars, the mean at most 1.5 above the invited 경기력). No real line-up: the word `{ y: 'team' }`, then `bye`; nothing starts and nothing is taken.
     - 경기 끝: the guest believes `end` only after an 'over' picture and when its own clock is within `END_EARLY_MS` (3 s) of a whole match, else the match is void: the stake comes back, a tournament match is played again. `MATCH_SECONDS` is therefore part of what two browsers must agree on (a change needs a new `LIVE_VERSION`). After the end the picture stands still and the keys belong to the page again.
   - **온라인.** New exports: `cloud-firebase.js` `LEASE_TTL_MAX`, `CLOUD_EVENT`; `profile.js` `codedName`, `createProfiles().useNewest`; `inbox.js` `watchDays`; `world.js` `hiddenAccounts`, `hideAccount`, `HIDDEN_TEXT`, `doubtful`, `WORLD_DOCS`, `WORLD_AHEAD_MS`; `hub.js` `takeNewest`, `keepFriendNames`. The new Firestore Rules in docs/02-systems/firebase.md count only once the owner has published them; the game works under the old and the new ones.
+- 2026-12-22 성장 곡선 (the owner's "내말은 고점에 도달하기 너무 쉬워 어느 순간부터", then "6~8주로 해", "훨씬 더 많이 하는걸로 하루 기준",
+  "베스트 VII는 게임 규칙이잖아 15번 제한은 그걸 왜 바꿔"): a player who drafts about 20 times a day (each team its one match) and plays
+  the 15 베스트 VII matches reaches the 레전드 리그 in 6 to 8 weeks; one who plays 3 drafts + 10 matches is in the 스타 리그
+  within two months and moves on every week. Fees, prizes, 추천 오버롤, pack prices and odds, 승리 팩 waits, the 15 matches, the
+  강화 chances and copies and the starting coins are the owner's and stay. This stands over the parts of the 2026-12-21
+  entries it names. The owner's answers of the same day: 도감 "그대로 두고 별 도감 추가", the opponents "조금씩 달라지게", the same
+  tournament again "강해지게", the numbers "'1억 8,400만'처럼 표시". Everything else below is ours.
+  - **리그 기준선** (`league-data.js LINES`): 주전 10,000 (as before) · 에이스 1,000,000 · 스타 30,000,000 · 레전드 200,000,000 (100,000 /
+    600,000 / 2,500,000 on 12-21, `LINES_1221`). What a match pays in 트로피 is unchanged. Most of it comes from the 15 베스트 VII
+    matches, so somebody who plays those and drafts little is hardly later at the top (about 8 weeks): drafts are for
+    cards and stars. A longer way for them needs a higher 레전드 line; the owner has seen 2억, so it stays.
+  - **트로피 표시** (`league-data.js trophyText`, `trophyChange`): every 트로피 number on a screen, in a notice or a shared text is
+    written "1억 8,400만", "1,840만", "2만 3,000", "9,999". Coins keep their digits.
+  - **기존 저장**: `rebase` (`normalizeLeague`) moves the 트로피 of a save onto the new lines once, with the same league and the
+    same share of the way to the next one; above the old 레전드 line the surplus stays the same number, under a line (the
+    80 % buffer) the same share of it. `league.ln` = 22 marks a save that was moved. A profile in the shared store carries
+    `b` = 22; one without it is shown moved. Gifts of 트로피 (`GIFTS`) are worth what they were on the day they were promised
+    (`addGiftTrophies`).
+  - **An older build in another tab** takes the newest save over, drops the keys it does not know and promotes by its own,
+    lower lines. So the save keeps a note where every build since 12-20 keeps it, as one more id in `social.noticeSeen`:
+    `ln22-l<league>-p<highest league>-s<highest season rank>-g<별 도감 goals taken>` (`logic.js writeNote / readNote`). A save
+    that comes back without `ln` but with the note is counted on today's lines, is in the league it had (or in a higher
+    one that its 트로피 reach there), and has its season rank and its claimed goals. No 공지 may be named like it.
+  - **상대의 그날 전력** (`OPP_FORM` 5; it stands over "경기 별 기복이 거의 없게" of 2026-12-20): the opponent of a stadium, special or
+    tournament stands up to 5 above or below the listed strength, drawn with the match, so results vary more than
+    before: at one's own level about one match in ten is lost. The card shows the range (`league.oppRange`, "상대 전력
+    102~112"). How goals fall between two given strengths is unchanged.
+  - **따라오는 상대, back in a softer form** (`RIVAL_FROM` 2, `RIVAL_FOLLOW` 0.8; it was off since 12-21): up to the 추천 오버롤 a
+    team meets the listed strength; above it, from the 주전 리그's stadiums up, the opponent takes back four fifths of the
+    lead. What it follows is what the team is worth on the pitch (`league.js worth`): the 경기력 of the typical team
+    (`WIN_CURVES`) that wins as often against the same opponent. So a team's chance hangs on its worth alone and every
+    star raises it, by about a point (in 5 대 5 a star may change who plays); two weak cards on the bench of 5 대 5 win
+    nothing. The nine 추천 오버롤 stay 75 ... 115 and those of the specials and tournaments stay too: at them a team wins
+    about 75 % in the first two leagues, 67 % in the 에이스 리그 and 58 % above (`REC_WINS`; 72 % everywhere before), so
+    the opponents stand 5, 4 and 3 under them.
+  - **예상 승률 of the very team** (`league.teamOdds`, `teamCupOdds`, `sim.matchOdds`): worked out from the goals' own odds over every
+    squad and every form, for the chosen team's lines, chemistry and stars, in 5 대 5 and 케미 2배 too.
+  - **강화 비용** (`logic.enhCoins`, `ENH_STEP_COINS`): ★1 2,000 and ★2 4,000 as before; from ★3 on by the OVR a star brings:
+    레전드 200,000 / 1,000,000 / 2,500,000, 스타 160,000 / 800,000 / 2,000,000, 에이스 120,000 / 600,000 / 1,500,000, 주전 80,000 /
+    400,000 / 1,000,000, 루키 40,000 / 200,000 / 500,000 (6,000 / 8,000 / 10,000 for every card before). The 거래소's 상한선 did not
+    move, so a ★4 or ★5 sells there for far less than making it costs.
+  - **자동 베스트 VII**: the search for the lineup no longer takes one that is not better than the automatic lineup that
+    stands (`syncBestXI`); before, a star could lower the 평점.
+  - **토너먼트를 하루에 여러 번** (`CUP_DAY_STEP` 3, `league.cupDay`, `save.league.cd`, `run.up`): still no limit; every further run at the
+    same cup on one day, with whatever team, meets opponents 3 stronger, the next day starts again. The tab and the
+    card say so, and the card's 추천 오버롤 and 우승 확률 count it. A run keeps its opponents past midnight.
+  - **날짜** (`league.js turnDay`): the 베스트 VII's 15 matches and the tournament runs are counted per date and the last 40
+    dates are kept, so a device whose date is moved to and fro has 15 matches for each date once.
+  - **레전드 시즌** (`SEASON`, `league.syncSeason / seasonInfo / seasonLog`, `save.league.sn`): one calendar month in Korean time, January
+    2027 the first (what is played before counts for it). It counts from the 15th match of the month on; a month with
+    fewer changes nothing. The rank is the most 트로피 above the 레전드 line in the month: 브론즈 0 · 실버 50,000,000 · 골드
+    120,000,000 · 다이아 220,000,000 · 챔피언 350,000,000. When it is over, half of what stands above the line stays (never
+    under it; nothing else is touched), once however long the player was away. Ranks are kept (the last 24; the 기록실
+    shows 12 with their 트로피), 골드, 다이아 and 챔피언 leave a 칭호 for good (`TITLE_DEFS` `season`). The stadium screen says "매달 1일 새
+    시즌 · 레전드 기준을 넘은 트로피만 절반으로"; at 챔피언 it names the way to one's own best season. The end is told in a toast, or
+    in the result of the match that found the month over (`seasonEnd`). A clock that is wrong for a moment costs
+    nothing: one that shows a time before the game had seasons is not believed, and a season closed by one that ran
+    ahead is opened again (`sn.u`). Profiles carry the season they are due for (`s`), so somebody who stays away does
+    not stand above the others after it.
+  - **별 도감** (`logic.totalStars`, `st100 / st200 / st300 / st360 / stAll`): the 84 cards come together in days for somebody who
+    plays this much, their 420 stars take months. Five goals with MOM 티켓 and 카드 선택권, the last with the 칭호 별 도감 박사;
+    the 도감 band shows "별 n/420".
+  - Tests: `league-balance.test.js` (tables, odds against the engine, stars, saves), `season.test.js`, `growth.test.js`
+    (simulated players, `growth-bot.js`). `tools/measure-rec.mjs` measures the curves (96,000 matches a point were used).

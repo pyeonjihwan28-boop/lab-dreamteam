@@ -1102,6 +1102,7 @@
 .mt-lg-top > span svg { display: block; }
 .mt-lg-stats .mt-stat-v b { font-size: 28px; line-height: 1; }
 .mt-lg-stats .mt-stat-v small { font-size: 15px; }
+.mt-lg-stats .is-long .mt-stat-v b { font-size: clamp(15px, 4.4vw, 20px); white-space: nowrap; }
 @media (min-width: 560px) { .mt-lg-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 .mt-lg-log { list-style: none; margin: 0; padding: 0; display: grid; }
 .mt-lg-log li {

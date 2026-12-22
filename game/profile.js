@@ -2,9 +2,11 @@
 // 계정 도감, 계정 거래소 매물 같은거), 즉 친추되게 하고 ... 거래소에도 계정 프로필 뜨게", 2026-12-20).
 //
 // What others see of an account is one document, `profiles/<account id>`, written by that account's own game:
-//   { v: 1, name, title, lv, tr, xi: { f, ids[7], st[7], r } | null, dex: { [cardId]: stars }, code, r, n, t }
+//   { v: 1, name, title, lv, tr, xi: { f, ids[7], st[7], r } | null, dex: { [cardId]: stars }, code, r, n, t, b, s }
 // name = the player's own name (logic.cleanName), title = their best 칭호, lv / tr = league and 트로피,
-// xi = the 베스트 VII (formation, the seven card ids, the stars each slot plays with, the team rating),
+// (b = the league lines they are counted on, league-data.js RANK_BASIS: a profile written before the lines of 2026-12-22
+// has none and is moved over as its save will be; s = the 레전드 시즌 after which the 트로피 above the line are halved, 0
+// when none is due: once it is over, others see what its owner will find), xi = the 베스트 VII (formation, the seven card ids, the stars each slot plays with, the team rating),
 // dex = every 도감 card with its stars, code = the friend code (friendCode(account id)), t = when written.
 // r (the 베스트 VII rating, 0 without one) and n (the number of 도감 cards) repeat what xi and dex say, as fields the
 // store can order by: the 플레이어 순위표 (the user's "플레이어 순위표 보는 버튼 만들기", 2026-12-20) asks for the top
@@ -21,8 +23,8 @@
 // No DOM but the page's visibility. Nothing here throws to the caller.
 
 import * as L from './logic.js';
-import { leagueInfo } from './league.js';
-import { LEAGUES } from './league-data.js';
+import { leagueInfo, seasonDue, seasonNo, afterSeason } from './league.js';
+import { LEAGUES, RANK_BASIS, rebase } from './league-data.js';
 import { FORMATIONS, buildDB } from './data.js';
 import { PRESENCE_HIDDEN_MS } from './presence.js';
 
@@ -96,7 +98,7 @@ export function buildProfile(save, uid, now = Date.now()) {
   try { const g = leagueInfo(save); lv = g.lv; tr = g.trophies; } catch { /* the first league */ }
   let title = '';
   try { title = L.titleOf(save) || ''; } catch { title = ''; }
-  return { v: PROFILE_VERSION, name: L.profileName(save), title, lv, tr, xi, dex, code: friendCode(uid), r: xi ? xi.r : 0, n: Object.keys(dex).length, t: Math.floor(Number(now) || 0) };
+  return { v: PROFILE_VERSION, name: L.profileName(save), title, lv, tr, xi, dex, code: friendCode(uid), r: xi ? xi.r : 0, n: Object.keys(dex).length, t: Math.floor(Number(now) || 0), b: RANK_BASIS, s: seasonDue(save) };
 }
 
 const int = (x, lo, hi, d = lo) => {
@@ -109,7 +111,7 @@ const int = (x, lo, hi, d = lo) => {
  * { uid, name, title, lv, trophies, xi: { formation, ids, stars, rating } | null, dex: [{ id, stars }] (best
  * first), dexCount, dexTotal, code, t }. `db` = data.buildDB().
  */
-export function readProfile(raw, uid, db = buildDB()) {
+export function readProfile(raw, uid, db = buildDB(), now = Date.now()) {
   try {
     if (!isObj(raw) || typeof uid !== 'string' || !ID_RE.test(uid)) return null;
     const byId = db.byId || {};
@@ -127,6 +129,10 @@ export function readProfile(raw, uid, db = buildDB()) {
       }
     }
     const power = (d) => byId[d.id].ovr + d.stars * L.enhGain(d.id);
+    // counted on today's league lines, whatever build wrote it
+    const at = rebase(int(raw.tr, 0, 1e12, 0), int(raw.lv, 1, LEAGUES.length, 1), raw.b);
+    const due = int(raw.s, 0, 1e6, 0);
+    if (due > 0 && due < seasonNo(now)) at.tr = afterSeason(at.tr);
     dex.sort((a, b) => power(b) - power(a) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
     return {
       uid,
@@ -135,8 +141,8 @@ export function readProfile(raw, uid, db = buildDB()) {
       // never a league above the one the 트로피 reach: a profile written before the league lines went up ten
       // times (2026-12-21) still says its old league until that account opens the game again (the user's
       // "이건 언제 패치되": 698,050 트로피 shown as 레전드 리그)
-      lv: Math.min(int(raw.lv, 1, 99, 1), leagueByTrophies(int(raw.tr, 0, 999999999, 0))),
-      trophies: int(raw.tr, 0, 999999999, 0),
+      lv: Math.min(at.lv, leagueByTrophies(at.tr)),
+      trophies: at.tr,
       xi,
       dex,
       dexCount: dex.length,

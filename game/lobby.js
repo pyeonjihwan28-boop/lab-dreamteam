@@ -19,7 +19,7 @@ import * as L from './logic.js';
 import * as G from './league.js';
 import { esc, fmt, coinHTML, cardHTML, titleBadgeHTML, iconHTML, pitchHTML } from './components.js';
 import { leagueBadgeSVG, stadiumArtSVG, menuArtSVG, packArtSVG } from './art.js';
-import { LEAGUES } from './league-data.js';
+import { LEAGUES, trophyText } from './league-data.js';
 import { meChipHTML } from './social.js';
 import { hubState } from './hub.js';
 import { worldHTML } from './world.js';
@@ -88,14 +88,17 @@ function parts(app, x) {
   const ds = safe(() => L.dailyStatus(save, now), null);
   const cta = x.cta || { label: '드림팀 드래프트', sub: '', glyph: 'play' };
 
-  const next = info.next ? `${esc(info.next.name)}까지 <b class="num">${esc(fmt(info.toNext))}</b>` : '가장 높은 리그';
-  const guard = info.shield > 0 ? `승격 보호 ${esc(info.shield)}경기` : info.relegAt !== null ? `강등선 ${esc(fmt(info.relegAt))}` : '';
+  // the last league: its season instead of the way to the next one (league.seasonInfo)
+  const ssn = info.next ? null : safe(() => G.seasonInfo(save, now), null);
+  const way = info.next ? info.progress : ssn ? ssn.progress : 1;
+  const next = info.next ? `${esc(info.next.name)}까지 <b class="num">${esc(trophyText(info.toNext))}</b>` : ssn ? `${esc(ssn.name)} <b>${esc(ssn.rank.name)}</b>` : '가장 높은 리그';
+  const guard = info.shield > 0 ? `승격 보호 ${esc(info.shield)}경기` : info.relegAt !== null ? `강등선 ${esc(trophyText(info.relegAt))}` : '';
 
   const out = {};
-  const trLine = info.next ? `<b class="num">${esc(fmt(info.trophies))}</b> / ${esc(fmt(info.next.min))}` : `<b class="num">${esc(fmt(info.trophies))}</b>`;
+  const trLine = `<b class="num">${esc(trophyText(info.trophies))}</b>${info.next ? `<span class="lob-lg-of"> / ${esc(trophyText(info.next.min))}</span>` : ''}`;
   out['lob-league'] = `<span class="lob-lg-badge" aria-hidden="true">${leagueBadgeSVG(info.lv, { size: 44 })}</span>`
     + `<span class="lob-lg-main"><span class="lob-lg-top"><b class="lob-lg-name">${esc(info.name)}</b>${guard ? `<span class="lob-lg-guard">${guard}</span>` : ''}</span>`
-    + `<span class="bar" aria-hidden="true"><i style="width:${(info.progress * 100).toFixed(1)}%"></i></span>`
+    + `<span class="bar" aria-hidden="true"><i style="width:${(way * 100).toFixed(1)}%"></i></span>`
     + `<span class="lob-lg-note"><span class="lob-lg-tr">${ic('trophy', 16)}<span class="sr-only">트로피 </span>${trLine}</span><span class="lob-lg-next">${next}</span></span></span>`;
   out['lob-set'] = `${ic('settings', 24)}<span class="sr-only">설정</span>`;
   // 우편함 beside 설정 and 출석 (the user's "여기 옆에 이메일 버튼 만들어서", 2026-12-20): what is unread wears a badge
@@ -173,7 +176,7 @@ function parts(app, x) {
   const full = held >= SLOTS;
   out['lob-slots'] = `<span class="lob-slots-k sr-only${full ? ' is-full' : ''}">승리 팩 보관함 <b class="num">${esc(held)}</b> / ${SLOTS}${full ? ' · 가득' : ''}</span><span class="lob-slots-row">${slots}</span>${held ? '' : '<span class="sr-only">경기장에서 이기면 팩이 여기에 쌓여요</span>'}`;
   // the league track above 플레이
-  out['lob-track'] = `<span class="lob-track-k">리그</span><span class="lob-track-row">${LEAGUES.map((d) => `<span class="lob-step${d.lv === info.lv ? ' is-on' : d.lv < info.lv ? ' is-done' : ''}"><span aria-hidden="true">${leagueBadgeSVG(d.lv, { size: 30 })}</span><small class="num">${esc(fmt(d.min))}</small></span>`).join('')}</span><span class="sr-only">지금 ${esc(info.name)}</span>`;
+  out['lob-track'] = `<span class="lob-track-k">리그</span><span class="lob-track-row">${LEAGUES.map((d) => `<span class="lob-step${d.lv === info.lv ? ' is-on' : d.lv < info.lv ? ' is-done' : ''}"><span aria-hidden="true">${leagueBadgeSVG(d.lv, { size: 30 })}</span><small class="num">${esc(trophyText(d.min))}</small></span>`).join('')}</span><span class="sr-only">지금 ${esc(info.name)}</span>`;
   out['lob-sub'] = esc(cta.sub || '');
 
   // small links

@@ -17,7 +17,7 @@
 // Views follow the shell's contract: { id, render(root, params, app), leave(app) }.
 
 import * as L from './logic.js';
-import { LEAGUES } from './league-data.js';
+import { LEAGUES, trophyText } from './league-data.js';
 import { esc, fmt, iconHTML, miniCardHTML, pitchHTML, titleBadgeHTML, coinHTML } from './components.js';
 import { leagueBadgeSVG } from './art.js';
 import { buildProfile, readProfile, xiEnh, cleanCode, friendCode, CODE_LEN, onlineState, FRIEND_LOOK_MS } from './profile.js';
@@ -172,7 +172,7 @@ export async function chooseTitle(app) {
       <ul class="so-ttls" id="so-ttls">
         ${row('', '자동', best ? `가장 높은 칭호 · 지금 ${best.name}` : '가장 높은 칭호', { on: choice === '', icon: 'star' })}
         ${row(L.TITLE_NONE, '칭호 없음', '표시하지 않기', { on: choice === L.TITLE_NONE, icon: 'close' })}
-        ${rows.map((r) => row(r.name, r.name, `업적 · ${r.how}`, { on: choice === r.name && r.have, lock: !r.have })).join('')}
+        ${rows.map((r) => row(r.name, r.name, r.how, { on: choice === r.name && r.have, lock: !r.have })).join('')}
       </ul>`,
     actions: [{ label: '닫기', kind: 'ghost', value: false }],
     onOpen(dlg, close) {
@@ -268,7 +268,7 @@ function profileHTML(app) {
       <div class="so-card-tx">
         <p class="so-name"><b>${esc(name)}</b>${friend ? '<span class="so-tag">친구</span>' : ''}${me ? '<span class="so-tag is-me">나</span>' : ''}</p>
         ${friend && L.friendAlias(app.save, p.uid) ? `<p class="so-alias" id="so-alias"><span>별명</span> <b>${esc(L.friendAlias(app.save, p.uid))}</b> <small>나에게만 보여요</small></p>` : ''}
-        <p class="so-lg"><span class="so-lg-badge" aria-hidden="true">${leagueBadgeSVG(Math.min(p.lv, LEAGUES.length), { size: 30 })}</span><span>${esc(leagueName(p.lv))}</span><span class="so-tr">${ico('trophy', 16)}<b class="num">${esc(fmt(p.trophies))}</b></span></p>
+        <p class="so-lg"><span class="so-lg-badge" aria-hidden="true">${leagueBadgeSVG(Math.min(p.lv, LEAGUES.length), { size: 30 })}</span><span>${esc(leagueName(p.lv))}</span><span class="so-tr">${ico('trophy', 16)}<b class="num">${esc(trophyText(p.trophies))}</b></span></p>
         ${p.title ? `<p class="so-title">${titleBadgeHTML(p.title)}</p>` : ''}
         ${code}
       </div>
@@ -481,7 +481,7 @@ function friendRowHTML(app, f) {
   const onHTML = on.text ? `<span class="so-on${on.online ? ' is-on' : ''}" data-on-uid="${esc(f.id)}" data-on="${esc(on.text)}"><i aria-hidden="true"></i>${esc(on.text)}</span>` : '';
   const line = onHTML + (alias && real && real !== alias ? `<span class="so-real">${esc(real)}</span>` : '') + (p
     ? `<span class="so-lg-badge" aria-hidden="true">${leagueBadgeSVG(Math.min(p.lv, LEAGUES.length), { size: 22 })}</span><span>${esc(leagueName(p.lv))}</span>`
-      + `<span class="so-tr">${ico('trophy', 14)}<b class="num">${esc(fmt(p.trophies))}</b></span>`
+      + `<span class="so-tr">${ico('trophy', 14)}<b class="num">${esc(trophyText(p.trophies))}</b></span>`
       + (p.xi ? `<span>평점 <b class="num">${esc(p.xi.rating)}</b></span>` : '')
       + `<span>도감 <b class="num">${esc(p.dexCount)}</b>/${esc(p.dexTotal)}</span>`
     : F.profs.has(f.id) ? '<span>아직 프로필이 없어요</span>' : F.myId === null ? '<span>연결되면 보여요</span>' : '<span>불러오는 중…</span>');
@@ -674,7 +674,7 @@ export const friendsView = {
 // ---------------------------------------------------------------------------
 
 const RANK_TABS = [
-  { id: 'tr', name: '트로피', value: (p) => `${fmt(p.trophies)}`, unit: '트로피' },
+  { id: 'tr', name: '트로피', value: (p) => trophyText(p.trophies), unit: '트로피' },
   { id: 'r', name: '베스트 VII 평점', value: (p) => (p.xi ? String(p.xi.rating) : '-'), unit: '평점' },
   { id: 'n', name: '도감', value: (p) => `${p.dexCount}/${p.dexTotal}`, unit: '도감' },
 ];
