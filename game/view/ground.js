@@ -186,7 +186,7 @@ const KINDS = {
         for (let x = -narrow * 4; x < RIGHT; x += narrow / 3) { const l = cut(x, TOP, LOW, r, 0.24); g.moveTo(l[0][0], l[0][1]); for (const p of l) g.lineTo(p[0], p[1]); }
         g.stroke(); g.globalAlpha = 1;
       },
-      () => { t.p = patches(make, v.seed + 5, v.mow === 'park' ? 0.2 : 0.12, 10); },
+      () => { t.p = patches(make, v.seed + 5, v.mow === 'park' ? 0.15 : 0.11, 10); },
       () => { if (t.p) { g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; g.drawImage(t.p, LEFT, TOP, WORLD.w, WORLD.h); } },
       ...napJobs(t, 'a', make, 512, 512, k, 21, {}),
       () => lay(g, t.a),
@@ -204,7 +204,7 @@ const KINDS = {
     const { k, make, line } = o, r = seeded(v.seed), t = {};
     return [
       () => { g.fillStyle = v.a; g.fillRect(LEFT, TOP, WORLD.w, WORLD.h); },
-      () => { t.p = patches(make, v.seed, 0.28, 17, UMBER, SUNNY); t.q = patches(make, v.seed + 3, 0.2, 5, UMBER, SUNNY); },
+      () => { t.p = patches(make, v.seed, 0.23, 17, UMBER, SUNNY); t.q = patches(make, v.seed + 3, 0.16, 5, UMBER, SUNNY); },
       () => { g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; for (const p of [t.p, t.q]) if (p) g.drawImage(p, LEFT, TOP, WORLD.w, WORLD.h); },
       () => {                                                    // the drag mat went round and round
         for (const [ink, a] of [[v.shade, 0.26], ['#b08f5e', 0.12]]) {
