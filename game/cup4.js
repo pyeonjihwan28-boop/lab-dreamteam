@@ -16,6 +16,7 @@ import * as L from './logic.js';
 import * as G from './league.js';
 import { esc, fmt } from './components.js';
 import { icon } from './art.js';
+import { tabler } from './tabler.js';
 import { onCup, sendCup, cupCall, liveBusy, ring, RING_MS } from './live.js';
 import { CUP_JOIN_MS, CUP_RIVAL_MS, CUP_CALL_DELAY_MS, ROUND_NAMES, CUP_FEES, cleanFee, cupPrize, newCupId, drawBracket, createCup, pairOf, applyRes, champion, myNext, matchOutcome, tossWinner } from './cup4-net.js';
 
@@ -399,9 +400,10 @@ export const cup4View = {
     }
     root.innerHTML = `<div class="wrap c4">
       <header class="view-head"><button type="button" data-act="home" aria-label="토너먼트 나가기">${ic('back', 22)}</button><h1>온라인 토너먼트</h1><span class="en" aria-hidden="true">CUP</span></header>
+      <p class="c4-mark" aria-hidden="true">${tabler('tournament', 22)}<span>4명 · 준결승 2경기 · 결승</span></p>
       <p class="c4-say" id="c4-say" role="status" aria-live="polite"></p>
       <div class="c4-bracket" id="c4-bracket"></div>
-      <p class="c4-prize" id="c4-prize">${esc(feeText(S.cup.fee))}</p>
+      <p class="c4-prize">${tabler('trophy', 18)}<span id="c4-prize">${esc(feeText(S.cup.fee))}</span></p>
       <p class="c4-note">모든 경기 직접 조작 · 동점이면 연장전과 승부차기 · 트로피 변동 없음 · 이 화면을 나가면 탈락</p>
       <p class="c4-acts"><button type="button" class="btn btn-ghost" data-act="leave">${ic('back', 18)}<span>토너먼트 나가기</span></button></p>
     </div>`;

@@ -1,6 +1,7 @@
 {
- "v": "84238de6fe6c",
+ "v": "44b0d638a358",
  "files": [
+  "TABLER-LICENSE.txt",
   "app.js",
   "art.js",
   "base.css",
@@ -47,6 +48,7 @@
   "stadium.css",
   "stadium.js",
   "store.js",
+  "tabler.js",
   "trade-net.js",
   "trade.css",
   "trade.js",

@@ -2967,6 +2967,7 @@ MOM 티켓 1,500 in its DEC-0014 section).
   `chooseTitle`: rows `.so-ttl[data-ttl]`, the ones not earned locked with their achievement's text). The names and
   the choice of achievements are mine; the user has not confirmed them.
 - 2026-12-22 보내 준 스킬 묶음에서 적용 (the user sent two packs of Claude Code skills by other developers,
+- 2026-12-22 "관중 함성도 있으면 쓰고 아이콘도": (1) `sfx/crowd-cheer.wav` (the same pack, CC0) plays once when **I** score in a hand-played match (`app.js SAMPLES.cheer`, `live.js` after the net sound); it is one short cheer, not the running crowd noise that was taken out on 12-21, and nothing plays when the rival scores. (2) `game/tabler.js` holds the pack's 24 Tabler icons (MIT, `game/TABLER-LICENSE.txt`), written by a tool from the path numbers only; `tabler(name, size)` draws one. Used on the match screen (일시정지 / 계속하기, 조작법, the clock, the three touch buttons, 다시 연습) and on the 온라인 토너먼트 screen (the line under the title, the prize line). The lobby tiles, logos and playstyle marks stay the game's own drawings.
   "저기서 적용할거 적용", "이것도"; the packs are reference only, kept outside the repo, nothing in them is run). Read
   against the hand-played match: the fixed step, the swept ball, the eased camera with its look-ahead and bounds were
   already as those notes ask. Changed: (1) helper roles keep their player (`live-sim.keepRole`, `ROLE_KEEP` 2.5 m,

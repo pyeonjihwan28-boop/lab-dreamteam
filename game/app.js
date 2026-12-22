@@ -239,6 +239,8 @@ const SAMPLES = {
   kickSoft: { file: 'sfx/ball-kick.wav', vol: 0.11, else: '', gap: 0.12 },
   net: { file: 'sfx/net-swish.wav', vol: 0.28, else: '', gap: 0.3 },
   whistle: { file: 'sfx/whistle.wav', vol: 0.75, else: 'click', gap: 0.3 },
+  // the crowd at my goal (the owner's "관중 함성도 있으면 쓰고", 2026-12-22): one short cheer, never a running crowd noise
+  cheer: { file: 'sfx/crowd-cheer.wav', vol: 0.5, else: '', gap: 1.5 },
 };
 const sampleBuf = new Map();   // file -> AudioBuffer | null (asked for, not there yet or not there at all)
 const sampleAt = new Map();    // name -> when it last played

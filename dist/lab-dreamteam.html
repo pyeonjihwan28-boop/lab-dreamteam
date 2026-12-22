@@ -6165,7 +6165,8 @@ small.st-half { margin-left: 6px; padding: 1px 7px; border: 1px solid currentCol
 .c4-side.is-lose { opacity: .55; }
 .c4-side.is-none { color: var(--muted); }
 .c4-me { flex: none; padding: 1px 7px; border-radius: 999px; background: var(--green); color: #0b0b0b; font-size: 13px; font-weight: 900; }
-.c4-prize { margin: 0; color: var(--gold); font: 800 16px/1.4 var(--f-body); }
+.c4-prize { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--gold); font: 800 16px/1.4 var(--f-body); }
+.c4-mark { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--muted, #b3b3b3); font: 700 14px/1.4 var(--f-body); }
 .c4-note { margin: 0; color: var(--muted); font: 700 14px/1.5 var(--f-body); }
 .c4-acts { margin: 0; }
 .c4-acts .btn { min-height: 44px; }
@@ -8012,7 +8013,11 @@ dialog.trd-dlg.is-pick { height: min(760px, calc(100% - 32px)); }
 .lv-kit { flex: none; width: 14px; height: 14px; border-radius: 50%; border: 1px solid rgba(0, 0, 0, .55); box-shadow: 0 0 0 1px rgba(255, 255, 255, .35); }
 .lv-score { display: flex; align-items: baseline; gap: 6px; font: 800 26px/1 var(--f-num, var(--f-body)); }
 .lv-score i { font-style: normal; opacity: .6; }
-.lv-clock { min-width: 44px; text-align: right; font: 800 15px/1 var(--f-num, var(--f-body)); color: var(--green); }
+.lv-clockbox { display: inline-flex; align-items: center; justify-content: flex-end; gap: 4px; color: var(--green); }
+.tb { flex: none; display: block; }
+.lv-btn .tb { margin-bottom: 2px; }
+.lv-paused .btn, .lv-end-btns .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.lv-clock { min-width: 30px; text-align: right; font: 800 15px/1 var(--f-num, var(--f-body)); color: var(--green); }
 
 .lv-stage {
   position: relative;
@@ -9052,6 +9057,8 @@ const SAMPLES = {
   kickSoft: { file: 'sfx/ball-kick.wav', vol: 0.11, else: '', gap: 0.12 },
   net: { file: 'sfx/net-swish.wav', vol: 0.28, else: '', gap: 0.3 },
   whistle: { file: 'sfx/whistle.wav', vol: 0.75, else: 'click', gap: 0.3 },
+  // the crowd at my goal (the owner's "관중 함성도 있으면 쓰고", 2026-12-22): one short cheer, never a running crowd noise
+  cheer: { file: 'sfx/crowd-cheer.wav', vol: 0.5, else: '', gap: 1.5 },
 };
 const sampleBuf = new Map();   // file -> AudioBuffer | null (asked for, not there yet or not there at all)
 const sampleAt = new Map();    // name -> when it last played
@@ -26273,7 +26280,7 @@ __def("./version.js", function () {
 'use strict';
 // version.js - written by tools/stamp-version.mjs; do not edit by hand. The version of the files in game/
 // (update.js compares it with version.json on the server).
-const VERSION = '84238de6fe6c';
+const VERSION = '44b0d638a358';
 
 return { VERSION };
 });
@@ -27857,6 +27864,7 @@ const { playerSVG, trimOf } = __req("./highlight.js");
 const { onDuelLine, sendDuelLine } = __req("./hub.js");
 const { BET_CHOICES, cleanBet, createCalls, createSession, createPractice } = __req("./live-net.js");
 const { STYLE_IDS, styleLogoSVG } = __req("./playstyle.js");
+const { tabler } = __req("./tabler.js");
 const { FIELD, N, TICK_HZ, SNAP_K, DRIBBLE_CD, TACKLE_R, CATCH_R, PK_PICK_S, SHAKE, SHAKE_MS, shakeAt, mixSnap, minuteOf, liveResult, cleanLabel, readPk } = __req("./live-sim.js");
 
 const ic = (name, size = 20) => icon(name, { size });
@@ -28657,7 +28665,7 @@ class LiveScreen {
   onPause(r) {
     this.pz = r;
     const box = this.$('#lv-paused'), text = this.$('#lv-paused-t'), go = this.$('#lv-resume'), btn = this.$('#lv-pause');
-    if (btn) { btn.setAttribute('aria-pressed', r.on ? 'true' : 'false'); btn.classList.toggle('is-on', !!r.on); const t = btn.querySelector('span'); if (t) t.textContent = r.on && r.mine ? '계속하기' : '일시정지'; }
+    if (btn) { btn.setAttribute('aria-pressed', r.on ? 'true' : 'false'); btn.classList.toggle('is-on', !!r.on); const t = btn.querySelector('span'); if (t) t.textContent = r.on && r.mine ? '계속하기' : '일시정지'; const p = btn.querySelector('svg'); if (p) p.outerHTML = tabler(r.on && r.mine ? 'player-play' : 'player-pause', 18); }
     if (!box) return;
     box.hidden = !r.on;
     if (!r.on) return;
@@ -28709,14 +28717,14 @@ class LiveScreen {
         <button type="button" class="lv-vbtn is-on" id="lv-spk" data-act="spk" aria-pressed="true">${SPK_SVG}<span>상대 소리 켜짐</span><i class="lv-vlv" id="lv-spk-lv" aria-hidden="true"><b></b></i></button>
         <span class="lv-vsay" id="lv-vsay" role="status" aria-live="polite"></span>
       </div>`}
-        <button type="button" class="lv-vbtn lv-pausebtn" id="lv-pause" data-act="pause" aria-pressed="false"><span>일시정지</span></button>
-        <button type="button" class="lv-vbtn lv-howbtn" id="lv-howbtn" data-act="how" aria-expanded="false" aria-controls="lv-how"><span>조작법</span></button>
+        <button type="button" class="lv-vbtn lv-pausebtn" id="lv-pause" data-act="pause" aria-pressed="false">${tabler('player-pause', 18)}<span>일시정지</span></button>
+        <button type="button" class="lv-vbtn lv-howbtn" id="lv-howbtn" data-act="how" aria-expanded="false" aria-controls="lv-how">${tabler('device-gamepad-2', 18)}<span>조작법</span></button>
         <span class="en" aria-hidden="true">${this.practice ? 'PRACTICE' : this.cup ? 'CUP' : this.bet > 0 ? 'BET' : this.fromFriends ? 'FRIENDLY' : 'LIVE'}</span></header>
       <div class="lv-board" role="status" aria-live="polite">
         <span class="lv-team is-home"><i class="lv-kit" style="background:${KITS[0]}" aria-hidden="true"></i><b id="lv-n0"></b></span>
         <span class="lv-score"><b class="num" id="lv-s0">0</b><i aria-hidden="true">:</i><b class="num" id="lv-s1">0</b></span>
         <span class="lv-team is-away"><b id="lv-n1"></b><i class="lv-kit" style="background:${KITS[1]}" aria-hidden="true"></i></span>
-        <span class="lv-clock num" id="lv-clock">1'</span>
+        <span class="lv-clockbox">${tabler('stopwatch', 16)}<span class="lv-clock num" id="lv-clock">1'</span></span>
       </div>
       <div class="lv-stage" id="lv-stage"><div class="lv-world" id="lv-world" style="width:${((VIEW.w / CAM.w) * 100).toFixed(3)}%;height:${((VIEW.h / CAM.h) * 100).toFixed(3)}%">${pitchSVG()}
         <span class="lv-tag" id="lv-tag" hidden></span>
@@ -28737,18 +28745,18 @@ class LiveScreen {
             <button type="button" class="lv-pk-b" data-act="pk" data-k="3">아래<small>S · ↓</small></button>
           </div>
         </div>
-        <div class="lv-paused" id="lv-paused" role="status" aria-live="polite" hidden><b>일시정지</b><span id="lv-paused-t"></span><button type="button" class="btn btn-primary btn-sm" data-act="pause" id="lv-resume">계속하기</button></div>
+        <div class="lv-paused" id="lv-paused" role="status" aria-live="polite" hidden><b>일시정지</b><span id="lv-paused-t"></span><button type="button" class="btn btn-primary btn-sm" data-act="pause" id="lv-resume">${tabler('player-play', 16)}<span>계속하기</span></button></div>
         <div class="lv-keysig" id="lv-keysig" aria-hidden="true"><span class="lv-kcap" id="lv-kcap-space" hidden><kbd>스페이스</kbd><b></b></span><span class="lv-kcap" id="lv-kcap-shift" hidden><kbd>Shift</kbd><b>드리블</b></span></div>
         <p class="lv-banner" id="lv-banner">${this.practice ? '준비' : '상대와 연결하는 중이에요'}</p>
         ${howHTML()}
-        <div class="lv-end" id="lv-end" hidden><p class="lv-end-text" id="lv-end-text" role="status"></p><div class="lv-end-btns">${this.friendly ? '' : '<button type="button" class="btn btn-primary" data-act="again">다시 연습</button>'}<button type="button" class="btn ${this.friendly ? 'btn-primary' : 'btn-ghost'}" data-act="back">${this.fromFriends ? '친구 목록으로' : '온라인 대전으로'}</button></div></div>
+        <div class="lv-end" id="lv-end" hidden><p class="lv-end-text" id="lv-end-text" role="status"></p><div class="lv-end-btns">${this.friendly ? '' : `<button type="button" class="btn btn-primary" data-act="again">${tabler('rotate-clockwise', 18)}<span>다시 연습</span></button>`}<button type="button" class="btn ${this.friendly ? 'btn-primary' : 'btn-ghost'}" data-act="back">${this.fromFriends ? '친구 목록으로' : '온라인 대전으로'}</button></div></div>
       </div>
       <div class="lv-pad" id="lv-pad">
         <div class="lv-stick" id="lv-stick" role="application" aria-label="이동 스틱"><i class="lv-knob" id="lv-knob" aria-hidden="true"></i></div>
         <div class="lv-btns">
-          <button type="button" class="lv-btn is-c" id="lv-c">드리블</button>
-          <button type="button" class="lv-btn is-a" id="lv-a">패스<small>태클</small></button>
-          <button type="button" class="lv-btn is-b" id="lv-b">슛<small>태클</small></button>
+          <button type="button" class="lv-btn is-c" id="lv-c">${tabler('run', 20)}드리블</button>
+          <button type="button" class="lv-btn is-a" id="lv-a">${tabler('shoe', 20)}패스<small>태클</small></button>
+          <button type="button" class="lv-btn is-b" id="lv-b">${tabler('ball-football', 20)}슛<small>태클</small></button>
         </div>
       </div>
       <p class="lv-help" id="lv-help">이동 <b>방향키</b> 또는 <b>W A S D</b> · <b>스페이스</b> 짧게 누르면 패스, 길게 누르면 슛, 공이 없을 때는 태클. 오래 누를수록 선수 아래의 슛 게이지가 차서 더 세게 차요. 앞에 있는 동료 쪽으로 방향을 누른 채 패스하면 스루 패스. 공을 가지고 <b>Shift</b>(또는 <b>C</b>)를 누르면 드리블로 수비수를 뚫고 나가요. 플레이스타일이 있는 선수는 이름 옆에 로고가 보이고, 발동되면 그 선수 옆에 로고가 떠요. 공을 가진 선수, 공에 가장 가까운 선수를 내가 움직여요${this.practice ? '. 연습이라 보상과 기록은 없어요' : this.friendly ? '. 친선 경기라서 코인과 트로피는 그대로예요' : half && G.BESTXI_HALVES ? '. 베스트 VII라서 보상과 트로피가 절반이에요' : ''}.</p>
@@ -29092,6 +29100,7 @@ class LiveScreen {
         const g = s.g[s.g.length - 1];
         this.sfx(g && g[0] === this.me ? 'goal' : 'miss');
         this.sfx('net');
+        if (g && g[0] === this.me) this.sfx('cheer');
         // which net: the one the ball is at (side 1 = the right one)
         this.goalFx = { t0: this.clock(), side: s.b[0] / SNAP_K > FIELD.w / 2 ? 1 : 0, y: Math.max(FIELD.gy0 + 1, Math.min(FIELD.gy1 - 1, s.b[1] / SNAP_K)) };
       }
@@ -30842,6 +30851,53 @@ function mountHighlight(box, o = {}) {
 return { SCENE_MS, PITCH, SCENE_TYPES, sceneAt, sceneDuration, buildScenes, kitColor, trimOf, GK_REACH_X, GK_REACH_Y, playerSVG, mountHighlight };
 });
 
+// ---- ./tabler.js ----
+__def("./tabler.js", function () {
+'use strict';
+// Tabler Icons (outline), MIT licence, (c) Pawel Kuna: see TABLER-LICENSE.txt in this folder.
+// The 24 icons of the pack the owner sent on 2026-12-22 ("아이콘도"): path numbers only, written by tools (make-tabler.py), not by hand.
+// The lobby tiles, logos and playstyle marks stay the game's own drawings (art.js, playstyle.js).
+const PATHS = Object.freeze({
+  'adjustments-horizontal': ['M12 6a2 2 0 1 0 4 0a2 2 0 1 0 -4 0', 'M4 6l8 0', 'M16 6l4 0', 'M6 12a2 2 0 1 0 4 0a2 2 0 1 0 -4 0', 'M4 12l2 0', 'M10 12l10 0', 'M15 18a2 2 0 1 0 4 0a2 2 0 1 0 -4 0', 'M4 18l11 0', 'M19 18l1 0'],
+  'arrows-exchange': ['M7 10h14l-4 -4', 'M17 14h-14l4 4'],
+  'ball-football': ['M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0', 'M12 7l4.76 3.45l-1.76 5.55h-6l-1.76 -5.55l4.76 -3.45', 'M12 7v-4m3 13l2.5 3m-.74 -8.55l3.74 -1.45m-11.44 7.05l-2.56 2.95m.74 -8.55l-3.74 -1.45'],
+  'cards': ['M3.604 7.197l7.138 -3.109a.96 .96 0 0 1 1.27 .527l4.924 11.902a1 1 0 0 1 -.514 1.304l-7.137 3.109a.96 .96 0 0 1 -1.271 -.527l-4.924 -11.903a1 1 0 0 1 .514 -1.304l0 .001', 'M15 4h1a1 1 0 0 1 1 1v3.5', 'M20 6c.264 .112 .52 .217 .768 .315a1 1 0 0 1 .53 1.311l-2.298 5.374'],
+  'clock': ['M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0', 'M12 7v5l3 3'],
+  'device-gamepad-2': ['M12 5h3.5a5 5 0 0 1 0 10h-5.5l-4.015 4.227a2.3 2.3 0 0 1 -3.923 -2.035l1.634 -8.173a5 5 0 0 1 4.904 -4.019h3.4', 'M14 15l4.07 4.284a2.3 2.3 0 0 0 3.925 -2.023l-1.6 -8.232', 'M8 9v2', 'M7 10h2', 'M14 10h2'],
+  'flag-3': ['M5 14h14l-4.5 -4.5l4.5 -4.5h-14v16'],
+  'medal': ['M12 4v3m-4 -3v6m8 -6v6', 'M12 18.5l-3 1.5l.5 -3.5l-2 -2l3 -.5l1.5 -3l1.5 3l3 .5l-2 2l.5 3.5l-3 -1.5'],
+  'play-football': ['M3 17l5 1l.75 -1.5', 'M14 21v-4l-4 -3l1 -6', 'M6 12v-3l5 -1l3 3l3 1', 'M18.007 19.5a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0', 'M10.007 5a2 2 0 1 0 4 0a2 2 0 1 0 -4 0'],
+  'player-pause': ['M6 6a1 1 0 0 1 1 -1h2a1 1 0 0 1 1 1v12a1 1 0 0 1 -1 1h-2a1 1 0 0 1 -1 -1l0 -12', 'M14 6a1 1 0 0 1 1 -1h2a1 1 0 0 1 1 1v12a1 1 0 0 1 -1 1h-2a1 1 0 0 1 -1 -1l0 -12'],
+  'player-play': ['M7 4v16l13 -8l-13 -8'],
+  'rotate-clockwise': ['M4.05 11a8 8 0 1 1 .5 4m-.5 5v-5h5'],
+  'run': ['M11.007 5a2 2 0 1 0 4 0a2 2 0 1 0 -4 0', 'M4 17l5 1l.75 -1.5', 'M15 21v-4l-4 -3l1 -6', 'M7 12v-3l5 -1l3 3l3 1'],
+  'scoreboard': ['M3 7a2 2 0 0 1 2 -2h14a2 2 0 0 1 2 2v10a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-10', 'M12 5v2', 'M12 10v1', 'M12 14v1', 'M12 18v1', 'M7 3v2', 'M17 3v2', 'M15 10.5v3a1.5 1.5 0 0 0 3 0v-3a1.5 1.5 0 0 0 -3 0', 'M6 9h1.5a1.5 1.5 0 0 1 0 3h-.5h.5a1.5 1.5 0 0 1 0 3h-1.5'],
+  'shield': ['M12 3a12 12 0 0 0 8.5 3a12 12 0 0 1 -8.5 15a12 12 0 0 1 -8.5 -15a12 12 0 0 0 8.5 -3'],
+  'shirt-sport': ['M15 4l6 2v5h-3v8a1 1 0 0 1 -1 1h-10a1 1 0 0 1 -1 -1v-8h-3v-5l6 -2a3 3 0 0 0 6 0', 'M10.5 11h2.5l-1.5 5'],
+  'shoe': ['M4 6h5.426a1 1 0 0 1 .863 .496l1.064 1.823a3 3 0 0 0 1.896 1.407l4.677 1.114a4 4 0 0 1 3.074 3.89v2.27a1 1 0 0 1 -1 1h-16a1 1 0 0 1 -1 -1v-10a1 1 0 0 1 1 -1', 'M14 13l1 -2', 'M8 18v-1a4 4 0 0 0 -4 -4h-1', 'M10 12l1.5 -3'],
+  'soccer-field': ['M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0', 'M3 9h3v6h-3l0 -6', 'M18 9h3v6h-3l0 -6', 'M3 7a2 2 0 0 1 2 -2h14a2 2 0 0 1 2 2v10a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-10', 'M12 5l0 14'],
+  'stopwatch': ['M5 13a7 7 0 1 0 14 0a7 7 0 0 0 -14 0', 'M14.5 10.5l-2.5 2.5', 'M17 8l1 -1', 'M14 3h-4'],
+  'tournament': ['M2 4a2 2 0 1 0 4 0a2 2 0 1 0 -4 0', 'M18 10a2 2 0 1 0 4 0a2 2 0 1 0 -4 0', 'M2 12a2 2 0 1 0 4 0a2 2 0 1 0 -4 0', 'M2 20a2 2 0 1 0 4 0a2 2 0 1 0 -4 0', 'M6 12h3a1 1 0 0 1 1 1v6a1 1 0 0 1 -1 1h-3', 'M6 4h7a1 1 0 0 1 1 1v10a1 1 0 0 1 -1 1h-2', 'M14 10h4'],
+  'trophy': ['M8 21l8 0', 'M12 17l0 4', 'M7 4l10 0', 'M17 4v8a5 5 0 0 1 -10 0v-8', 'M3 9a2 2 0 1 0 4 0a2 2 0 1 0 -4 0', 'M17 9a2 2 0 1 0 4 0a2 2 0 1 0 -4 0'],
+  'users-group': ['M10 13a2 2 0 1 0 4 0a2 2 0 0 0 -4 0', 'M8 21v-1a2 2 0 0 1 2 -2h4a2 2 0 0 1 2 2v1', 'M15 5a2 2 0 1 0 4 0a2 2 0 0 0 -4 0', 'M17 10h2a2 2 0 0 1 2 2v1', 'M5 5a2 2 0 1 0 4 0a2 2 0 0 0 -4 0', 'M3 13v-1a2 2 0 0 1 2 -2h2'],
+  'volume-3': ['M6 15h-2a1 1 0 0 1 -1 -1v-4a1 1 0 0 1 1 -1h2l3.5 -4.5a.8 .8 0 0 1 1.5 .5v14a.8 .8 0 0 1 -1.5 .5l-3.5 -4.5', 'M16 10l4 4m0 -4l-4 4'],
+  'volume': ['M15 8a5 5 0 0 1 0 8', 'M17.7 5a9 9 0 0 1 0 14', 'M6 15h-2a1 1 0 0 1 -1 -1v-4a1 1 0 0 1 1 -1h2l3.5 -4.5a.8 .8 0 0 1 1.5 .5v14a.8 .8 0 0 1 -1.5 .5l-3.5 -4.5'],
+});
+
+const TABLER_NAMES = Object.freeze(Object.keys(PATHS));
+
+/** One icon as an inline <svg> (drawn in the text colour); '' for a name that is not in the set. */
+function tabler(name, size = 20, cls = '') {
+  const ds = Object.prototype.hasOwnProperty.call(PATHS, name) ? PATHS[name] : null;
+  if (!ds) return '';
+  const s = Math.max(8, Math.min(96, Math.round(Number(size) || 20)));
+  const c = /^[a-z0-9 -]*$/.test(cls) && cls ? ` ${cls}` : '';
+  return `<svg class="tb tb-${name}${c}" viewBox="0 0 24 24" width="${s}" height="${s}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${ds.map((d) => `<path d="${d}"/>`).join('')}</svg>`;
+}
+
+return { TABLER_NAMES, tabler };
+});
+
 // ---- ./cup4.js ----
 __def("./cup4.js", function () {
 'use strict';
@@ -30863,6 +30919,7 @@ const L = __req("./logic.js");
 const G = __req("./league.js");
 const { esc, fmt } = __req("./components.js");
 const { icon } = __req("./art.js");
+const { tabler } = __req("./tabler.js");
 const { onCup, sendCup, cupCall, liveBusy, ring, RING_MS } = __req("./live.js");
 const { CUP_JOIN_MS, CUP_RIVAL_MS, CUP_CALL_DELAY_MS, ROUND_NAMES, CUP_FEES, cleanFee, cupPrize, newCupId, drawBracket, createCup, pairOf, applyRes, champion, myNext, matchOutcome, tossWinner } = __req("./cup4-net.js");
 
@@ -31246,9 +31303,10 @@ const cup4View = {
     }
     root.innerHTML = `<div class="wrap c4">
       <header class="view-head"><button type="button" data-act="home" aria-label="토너먼트 나가기">${ic('back', 22)}</button><h1>온라인 토너먼트</h1><span class="en" aria-hidden="true">CUP</span></header>
+      <p class="c4-mark" aria-hidden="true">${tabler('tournament', 22)}<span>4명 · 준결승 2경기 · 결승</span></p>
       <p class="c4-say" id="c4-say" role="status" aria-live="polite"></p>
       <div class="c4-bracket" id="c4-bracket"></div>
-      <p class="c4-prize" id="c4-prize">${esc(feeText(S.cup.fee))}</p>
+      <p class="c4-prize">${tabler('trophy', 18)}<span id="c4-prize">${esc(feeText(S.cup.fee))}</span></p>
       <p class="c4-note">모든 경기 직접 조작 · 동점이면 연장전과 승부차기 · 트로피 변동 없음 · 이 화면을 나가면 탈락</p>
       <p class="c4-acts"><button type="button" class="btn btn-ghost" data-act="leave">${ic('back', 18)}<span>토너먼트 나가기</span></button></p>
     </div>`;

@@ -51,7 +51,11 @@
 .lv-kit { flex: none; width: 14px; height: 14px; border-radius: 50%; border: 1px solid rgba(0, 0, 0, .55); box-shadow: 0 0 0 1px rgba(255, 255, 255, .35); }
 .lv-score { display: flex; align-items: baseline; gap: 6px; font: 800 26px/1 var(--f-num, var(--f-body)); }
 .lv-score i { font-style: normal; opacity: .6; }
-.lv-clock { min-width: 44px; text-align: right; font: 800 15px/1 var(--f-num, var(--f-body)); color: var(--green); }
+.lv-clockbox { display: inline-flex; align-items: center; justify-content: flex-end; gap: 4px; color: var(--green); }
+.tb { flex: none; display: block; }
+.lv-btn .tb { margin-bottom: 2px; }
+.lv-paused .btn, .lv-end-btns .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.lv-clock { min-width: 30px; text-align: right; font: 800 15px/1 var(--f-num, var(--f-body)); color: var(--green); }
 
 .lv-stage {
   position: relative;
