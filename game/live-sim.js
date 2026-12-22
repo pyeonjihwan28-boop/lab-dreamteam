@@ -113,7 +113,7 @@ export function createMatch({ home, away, seed = 1, ai = [false, false], kick = 
   const st = {
     v: 1, tick: 0, clock: 0, len: T(clamp(Number(seconds) || MATCH_SECONDS, 2, 600)), phase: 'ready', phaseT: T(STOPS.start), score: [0, 0], goals: [],
     teams, players, ball: { x: MID_X, y: MID_Y, z: 0, vx: 0, vy: 0, vz: 0, spin: { side: 0, back: 0 }, owner: -1, to: -1, last: -1, kick: -1, shot: -1, shotT: 0, thru: 0, thruT: 0, air: 0, airN: 0, chip: 0, kr: 0, dead: 0, deadBy: -1, no: -1, noT: 0, safe: 0, into: 0, rcv: null },
-    ctl: [0, N], next: [-1, -1], swT: [0, 0], seen: [null, null], ai: [!!ai[0], !!ai[1]], bot: [{ mx: 0, my: 0, a: 0, b: 0, c: 0, wait: 0 }, { mx: 0, my: 0, a: 0, b: 0, c: 0, wait: 0 }],
+    ctl: [0, N], next: [-1, -1], swT: [0, 0], seen: [null, null], ai: [!!ai[0], !!ai[1]], bot: [0, 1].map(() => ({ mx: 0, my: 0, a: 0, b: 0, c: 0, wait: 0, saw: -99 })),
     // plan: each side's (a code of live-tactics.js); lv: how strong the computer plays (a place in LEVELS)
     plan: [0, 1].map((side) => (isPlan(plans[side]) ? plans[side] : PLAN_EVEN)), lv: Math.max(0, LEVELS.findIndex((l) => l.id === level)),
     // ev: what happened lately (event()); tal: who did what (live-stats.js); hot: danger was said; late: the last seconds too

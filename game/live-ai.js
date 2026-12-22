@@ -20,9 +20,9 @@ export function botInput(st, side) {
   const b = st.ball;
   const sgn = sgnOf(side);
   if (out.wait > 0) out.wait -= 1;
-  const seen = out.seen;
-  out.seen = b.owner * N * 2 + st.ctl[side];
-  if (seen === out.seen && (st.tick + side) % T(LOOK_S)) return out;
+  const saw = out.saw;
+  out.saw = b.owner * N * 2 + st.ctl[side];
+  if (saw === out.saw && (st.tick + side) % T(LOOK_S)) return out;
   if (b.owner === st.ctl[side]) {
     const gx = goalXOf(side);
     const dGoal = hyp(gx - c.x, MID_Y - c.y);
