@@ -161,6 +161,8 @@ function eaten(g, r, inks, n, line, k, size, on = 0.62) {
     g.stroke();
   }
 }
+/** The three marks once more, whole: nothing eats into them. */
+function dots(g, ink) { const l = pitchLines(); g.fillStyle = ink; for (const [[x, y, r]] of [...l.centre_mark, ...l.penalty_marks]) { g.beginPath(); g.arc(x, y, r, 0, 6.2832); g.fill(); } }
 /** Flat planes of light that fall along the ///: list = [x at the lower touchline, width, strength]. */
 function beams(g, list, ink = '#fff6dc') {
   g.fillStyle = ink;
@@ -194,7 +196,7 @@ const KINDS = {
       () => worn(g, r, spotsOf(v.wear), [[mix(v.b, CLAY, 0.6), 1, 0.17], [mix(v.a, EARTH, 0.7), 1, 0.14], [mix(v.a, STRAW, 0.6), 0.7, 0.1]], k),
       () => { scrapes(g, r, Math.round(90 * v.wear), mix(v.a, EARTH, 0.5), k, 0.55); scrapes(g, r, Math.round(60 * v.wear), v.shade, k, 0.5); },
       () => drawLines(g, v.line, line),
-      () => eaten(g, r, [v.a, mix(v.b, v.shade, 0.4)], 1.1 + v.wear * 1.4, line, k, 0.09, 0.4),
+      () => { eaten(g, r, [v.a, mix(v.b, v.shade, 0.4)], 0.55 + v.wear * 0.9, line, k, 0.09, 0.42); dots(g, v.line); },
     ];
   },
   /** A school's earth ground: raked, trodden, with stones and damp places; its lines are strewn chalk. */
@@ -220,7 +222,7 @@ const KINDS = {
       () => bald(g, make, spotsOf(1), mix(v.shade, v.b, 0.25), 0.62, v.seed + 50),
       () => { worn(g, r, spotsOf(1), [[mix(v.shade, v.b, 0.3), 0.8, 0.22], ['#8a7049', 0.45, 0.13]], k, 9, true); scrapes(g, r, 240, v.shade, k, 0.42); scrapes(g, r, 150, '#94794d', k, 0.4); },
       () => drawLines(g, mix(v.line, v.a, 0.08), line),
-      () => { eaten(g, r, [v.a, v.b, mix(v.a, v.shade, 0.4)], 1.5, line, k, 0.16, 0.3); g.globalAlpha = 0.45; eaten(g, r, [v.line], 3, line, k, 0.11, 0.7); g.globalAlpha = 1; },
+      () => { eaten(g, r, [v.a, v.b, mix(v.a, v.shade, 0.4)], 1.5, line, k, 0.16, 0.3); dots(g, mix(v.line, v.a, 0.08)); g.globalAlpha = 0.45; eaten(g, r, [v.line], 3, line, k, 0.11, 0.7); g.globalAlpha = 1; },
     ];
   },
   /** Artificial turf: rolls laid side by side, short even pile, black crumbs where the ball bounces; its lines are sewn in. */
@@ -238,7 +240,7 @@ const KINDS = {
       () => bald(g, make, spotsOf(0.6), mix(v.a, '#9fc0a0', 0.2), 0.42, v.seed + 50),
       () => { worn(g, r, spotsOf(0.8), [[mix(v.shade, '#0b1a12', 0.35), 0.9, 0.085], [mix(v.a, '#9fc0a0', 0.26), 1.2, 0.1]], k); g.globalAlpha = 0.4; worn(g, r, [[FIELD.w * 0.3, 1.2, 34, 1.4, 0.24], [FIELD.w * 0.72, FIELD.h - 1.2, 30, 1.4, 0.24]], [['#0b1a12', 1.2, 0.1]], k); g.globalAlpha = 1; },
       () => drawLines(g, v.line, line),
-      () => eaten(g, r, [v.b], 0.8, line, k, 0.08, 0.48),
+      () => { eaten(g, r, [v.b], 0.8, line, k, 0.08, 0.48); dots(g, v.line); },
     ];
   },
   /** A painted roof: green paint in plates with sealed joints, mended places, drains; no blade grows here. */
@@ -261,7 +263,7 @@ const KINDS = {
       },
       () => { skids(g, r, 90, v.shade, k, 0.6); worn(g, r, spotsOf(0.5), [[v.shade, 1, 0.16], [mix(v.a, '#8fb8a0', 0.3), 0.8, 0.14]], k, 9, true); },
       () => drawLines(g, v.line, line),
-      () => eaten(g, r, [v.a], 1, line, k, 0.13, 0.36),
+      () => { eaten(g, r, [v.a], 1, line, k, 0.13, 0.36); dots(g, v.line); },
     ];
   },
   /** A futsal court: plastic tiles, the areas and the circle in a second ink, black streaks of soles, a shine along the light. */
@@ -280,7 +282,7 @@ const KINDS = {
       () => { skids(g, r, 130, INK, k, 0.42); worn(g, r, spotsOf(0.4), [[INK, 0.7, 0.12], [mix(v.a, PAPER, 0.16), 0.8, 0.12]], k, 9, true); },
       () => beams(g, [[-30, 9, 0.05], [-16, 3, 0.05], [38, 12, 0.05], [58, 3.4, 0.045], [104, 8, 0.05], [119, 2.6, 0.045]], '#bfe6ff'),
       () => drawLines(g, v.line, line),
-      () => eaten(g, r, [v.a], 0.7, line, k, 0.1, 0.42),
+      () => { eaten(g, r, [v.a], 0.7, line, k, 0.1, 0.42); dots(g, v.line); },
     ];
   },
   /** The hall's floor: long dark boards, polished, so that the lights stand in it. */
