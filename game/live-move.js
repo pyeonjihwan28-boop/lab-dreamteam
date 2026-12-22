@@ -11,14 +11,15 @@ import { helpers, targetOf } from './live-ai.js';
 /**
  * Getting faster: what is missing to the wanted speed closes with this lag (s) plus GO_A (m/s²), so that it is reached.
  * From a stand he has nine tenths of his speed after 0.26 s: heavier than a cursor, quicker than a man (2026-12-23; a lag of
- * 0.078 s for every change before: he stopped and turned as if he weighed nothing).
+ * 0.078 s for every change before: he stopped and turned as if he weighed nothing). The first step, up to STEP (m/s), is the
+ * hand's: with its shorter lag the picture answers a press two pictures later.
  */
-const GO_S = 0.137, GO_A = 3.4;
+const GO_S = 0.158, GO_A = 3.4, STEP_S = 0.08, STEP = 2.6;
 /**
- * What the boots hold (m/s²): the first steps of a man who stands; a man who runs - braking, turning, pushing off after a
+ * What the boots hold (m/s²): the first step of a man who stands; a man who runs - braking, turning, pushing off after a
  * turn -; a stick that is let go. So a corner taken at full speed is more than a metre wide, and right round takes 0.4 s.
  */
-const START = 66, HOLD = 42, STOP = 34;
+const START = 110, HOLD = 42, STOP = 34;
 /** After a turn of more than 60 degrees he pushes off no harder than he braked, for this long (s). */
 const PLANT_S = 0.2;
 /**
@@ -244,11 +245,11 @@ export function presses(st, ins) {
     } else if (past && !how && st.buf && b.owner < 0 && b.to === c) st.buf[side] = { how: 'skill', p: 0, t: T(FIRST_TIME_S) };
     if (!how) continue;
     if (b.owner === c) startKick(st, c, { how, mx: inp.mx, my: inp.my, p: inp.p, wait: 0 });
-    else {
-      // a pass on its way to him: the press is kept and played first time (FIRST_TIME_S); he still goes at the ball
-      if (st.buf && b.owner < 0 && b.to === c) { const kept = st.buf[side] = { how, p: inp.p, t: T(FIRST_TIME_S) }; if (due(kept)) first(kept); }
-      tackle(st, c);
-    }
+    else if (st.buf && b.owner < 0 && b.to === c) {
+      // a pass on its way to him: the press is kept and played first time (FIRST_TIME_S), and he goes on to where he meets it
+      const kept = st.buf[side] = { how, p: inp.p, t: T(FIRST_TIME_S) };
+      if (due(kept)) first(kept);
+    } else tackle(st, c);
   }
 }
 
@@ -335,8 +336,8 @@ export function drive(p, wx, wy, led = false) {
   if (want < 0.1) a = Math.min(led ? LED : STOP, e * 10 + 12);
   else {
     const tired = 1 + TIRED_GO * clamp(1 - p.sta / TIRED, 0, 1);
-    a = e / (GO_S * tired * (quick ? PS.quickGo : 1) * (p.drb > 0 ? 0.5 : 1)) + GO_A;   // (a dribble is a burst)
-    a = Math.min(a, led ? (v < WALK ? LED_WALK : LED) : p.plant > 0 ? HOLD : quick ? START * PS.quickKick : v > 2.5 ? HOLD : START);
+    a = e / ((v < STEP ? STEP_S : GO_S) * tired * (quick ? PS.quickGo : 1) * (p.drb > 0 ? 0.5 : 1)) + GO_A;   // (a dribble is a burst)
+    a = Math.min(a, led ? (v < WALK ? LED_WALK : LED) : p.plant > 0 ? HOLD : quick ? START * PS.quickKick : v < STEP ? START : HOLD);
   }
   const k = Math.min(1, (a * DT) / e);
   p.vx += ex * k; p.vy += ey * k;

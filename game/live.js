@@ -29,6 +29,8 @@ import { BET_CHOICES, cleanBet, createCalls, createSession, createPractice } fro
 import { tabler } from './tabler.js';
 import { ET_SECONDS, PK_PICK_S, minuteOf, liveResult, liveTeam, cleanLabel } from './live-sim.js';
 import { MatchInput, HOLD_MS } from './live-input.js';
+import { feltOf, padMenus, rumble } from './live-pad.js';
+import { PLANS, planSay } from './live-tactics.js';
 import { Film } from './live-loop.js';
 import { KITS, createMatchView } from './view/match-view.js';
 import { createShow } from './view/show.js';
@@ -180,6 +182,8 @@ export function startLive(app) {
   onDuelLine((from, body) => calls.receive(from, body));
   calls.onInvite = (inv) => { incoming(app, inv).catch((err) => { console.error('[live] invitation', err); try { inv.decline('busy'); } catch (e) { /* gone */ } }); };
   calls.onCup = (from, t, c) => { if (cupLine) cupLine(from, t, c); };
+  // a gamepad goes over every screen of the game, and is the match's own while one is played
+  padMenus(window, { taken: () => !!screen && screen.padIsMine(), back: () => !!screen && screen.unpause(), start: () => !!screen && screen.unpause() });
 }
 
 /* ---- 온라인 4강 토너먼트 (cup4.js): its lines travel with the calls', its matches are calls the room answers itself */
@@ -919,19 +923,29 @@ class LiveScreen {
   }
 
   bind() {
+    const shownAt = this.clock();
     this.input = new MatchInput(this.root, this.win, {
       on: () => !this.ended,
+      still: () => !this.started || this.hold || this.stopped(),
       ball: () => this.onBall(),
+      coming: () => this.onItsWay(),
       send: (m) => { if (this.session) this.session.setInput(m); },
       gauge: () => { if (!this.raf) this.frame(); },   // (a page that draws no frames)
       sig: (kind, down) => this.keySig(kind, down),
       first: () => this.voiceKick(),
+      // the card waits for my 확인: the kick key is that button too (not the press that has just brought the card up)
+      ok: () => { if (!this.hold) return false; if (this.clock() - shownAt > 500) this.$('#lv-how-ok').click(); return true; },
       pkOpen: () => this.pkOpen,
       pkChoose: (k) => this.pkChoose(k),
       pause: () => this.togglePause(),
       mic: () => { if (!this.voice) return false; this.toggleMic(); return true; },
+      plan: (n, again) => { const now = this.input.plan >= 0 ? this.input.plan : L.settingPlan(this.app.save), code = PLANS[again && PLANS[n].code === now ? 0 : n].code; this.setPlan(code); this.pop(`전술 ${planSay(code).name}`, 'plan'); },
+      plate: () => this.pop(PLANS.map((x, i) => `${i + 1} ${x.name}`).join(' · '), 'plan'),   // (until the HUD has its plate)
+      device: (kind, names) => this.playsWith(kind, names),
+      away: () => { if (this.practice && this.started && !this.hold && !this.stopped()) this.session.pause(true); },
       story: () => this.story.skippable,
     });
+    this.root.dataset.in = this.input.device;
     // the page goes away (closed, reloaded): that is leaving the match. The other player hears it at once - and has his
     // win, not "the line broke at 0 : 0" -, and what it cost me is told at the next start (noteLeft)
     this.onHide = () => { if (this.practice || this.ended) return; this.closing = true; try { this.session.leave(); } catch (err) { /* gone */ } };
@@ -963,7 +977,7 @@ class LiveScreen {
 
   /**
    * The key tag above the pitch: 스페이스 with what it does now (패스, 길게 누르면 슛 / 슛 모으는 중 / 태클) and Shift
-   * with 드리블. Up while the key is down, and for KEY_SIG_MS after. Without a `kind` both tags go at once.
+   * with 드리블 or 질주. Up while the key is down, and for KEY_SIG_MS after. Without a `kind` both tags go at once.
    */
   keySig(kind, down) {
     if (!kind) {
@@ -977,6 +991,8 @@ class LiveScreen {
     this.sig = this.sig || { t: {}, hold: 0, at: 0, mine: false };
     clearTimeout(this.sig.t[kind]);
     if (down) {
+      el.querySelector('kbd').textContent = this.input.names[kind === 'space' ? 'kick' : 'run'];
+      if (kind === 'shift') lab.textContent = this.onBall() ? '드리블 · 질주' : '질주 · 짧게 누르면 선수 교체';
       if (kind === 'space') {
         this.sig.mine = this.onBall();
         this.sig.at = this.clock();
@@ -999,8 +1015,34 @@ class LiveScreen {
 
   clock() { return this.win.performance && typeof this.win.performance.now === 'function' ? this.win.performance.now() : Date.now(); }
 
-  /** The man I steer has the ball. */
+  /** The man I steer has the ball; a pass is on its way to him. */
   onBall() { const f = this.film.newest; return !!f && f.ball.owner === f.ctl[this.me]; }
+  onItsWay() { const f = this.film.newest; return !!f && f.ball.owner < 0 && f.ball.to >= 0 && f.ball.to === f.ctl[this.me]; }
+
+  /** 일시정지 is on. */
+  stopped() { return !!(this.pz && this.pz.on); }
+  /** The gamepad is the match's (else it moves over the screen: the 확인 card, the pause, a question, the result). */
+  padIsMine() { return this.started && !this.ended && !this.hold && !this.stopped() && !this.root.ownerDocument.querySelector('dialog[open]'); }
+  /** B or Start while the match stands still lets it go on. */
+  unpause() { if (!this.stopped() || this.ended) return false; this.togglePause(); return true; }
+
+  /** Another device from now on ('keys' | 'touch' | 'pad'): the words name its buttons. A pad says once what is where. */
+  playsWith(kind, names) {
+    this.root.dataset.in = kind;
+    this.keySig('', false);
+    if (kind !== 'pad' || this.padTold) return;
+    this.padTold = true;
+    this.app.toast(`게임패드 연결 · ${names.pass} 패스와 태클 · ${names.shot} 슛 · ${names.run} 질주 · ${names.other} 선수 교체`, { kind: 'info' });
+  }
+  /** What the touch buttons do now: with the ball 드리블, 패스 and 슛, without it another player and two tackles. */
+  padSays(f) {
+    const b = f.ball, i = b.owner >= 0 ? b.owner : b.to, ball = i >= 0 && (i < 7 ? 0 : 1) === this.me;
+    if (ball === this.padBall) return;
+    this.padBall = ball;
+    const pad = this.$('#lv-pad'), c = this.$('#lv-c');
+    if (pad) pad.dataset.ball = ball ? '1' : '0';
+    if (c) c.innerHTML = ball ? `${tabler('run', 20)}드리블` : `${tabler('arrows-exchange', 20)}교체`;
+  }
 
   /** 전술: another plan from now on (a code of live-tactics.js), kept for the next match too. */
   setPlan(code) {
@@ -1102,6 +1144,7 @@ class LiveScreen {
   /** One picture of the display: the match goes on to this moment, with what is pressed now, and this moment is shown. */
   frame() {
     if (!this.session || !this.root.isConnected) return;
+    this.input.poll();
     this.session.pump();
     if (this.ended) return;   // that was its last step (onEnd has shown it)
     const now = this.clock(), f = this.film.frame(now);
@@ -1115,7 +1158,10 @@ class LiveScreen {
       this.view.cue(ev);
       this.sound.event(ev);
       if (POP[ev.name]) this.pop(POP[ev.name], ev.name);
+      const felt = this.input.device === 'pad' && this.fxOn() ? feltOf(ev, this.me, f.ctl[this.me]) : null;
+      if (felt) rumble(this.win, ...felt);
     }
+    this.padSays(f);
     this.sound.scene(sceneOf(f, { me: this.me, left: this.left(f), venue: VENUE }));
     this.view.setFrame(this.story.frame(f, now));
     this.view.draw(now);

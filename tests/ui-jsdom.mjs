@@ -1698,7 +1698,7 @@ check('온라인 대전은 접속 중인 상대와만: a rival whose profile is 
   assert.ok(!t.$('#lv-kcap-space').classList.contains('is-down'));
   t.d.dispatchEvent(new t.w.KeyboardEvent('keydown', { code: 'ShiftLeft', bubbles: true, cancelable: true }));
   assert.equal(t.$('#lv-kcap-shift').hidden, false, 'Shift shows its tag');
-  assert.match(t.$('#lv-kcap-shift').textContent, /Shift드리블/);
+  assert.match(t.$('#lv-kcap-shift').textContent, /Shift(드리블|질주)/);
   t.d.dispatchEvent(new t.w.KeyboardEvent('keyup', { code: 'ShiftLeft', bubbles: true, cancelable: true }));
   await sleep(1100);
   assert.equal(t.$('#lv-kcap-space').hidden, true, 'the tags go a moment after the keys');

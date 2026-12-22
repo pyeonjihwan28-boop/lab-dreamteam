@@ -10,7 +10,8 @@
 |---|---|---|
 | 60 steps a second, wind-up of kicks, film on both screens | works | |
 | `ball.z`, `vz`, `spin` | in every shape, travel; `z` only draws today's arc, no rule reads it, spin is 0 | physics |
-| 스루 패스 `g`, 로브 `l` | understood, play the ordinary pass | physics; keys: movement |
+| 스루 패스 `g`, 로브 `l` | understood and on keys, buttons and pad; play the ordinary pass | physics |
+| Hands: keyboard, touch, gamepad, one scheme (8) | works | UI: the touch controls, the words, the plate of `host.plate()` |
 | Bodies: start, brake, turn, 전력 질주 `s` `r`, `sta`, shoulders, lunge | works (5) | brain: `sprint` in `targetOf`, `s` in `botInput` (stand-ins in `live-move.js` until then) |
 | 선수 바꾸기 `w` | works | |
 | Plans, moods, levels | chosen, stored, sent, shown in the frame; change nothing in play | brain |
@@ -29,7 +30,7 @@ Work alone in your files. What you need elsewhere goes into your report as a req
 | Owner | Files |
 |---|---|
 | physics | `live-ball.js` `live-kick.js` `live-keeper.js` `live-pens.js` |
-| movement | `live-move.js` `live-input.js` `live-loop.js` `live-net.js`; in `live.js` the loop only: `frame() show() left() onBall()` and the `MatchInput` it makes |
+| movement | `live-move.js` `live-input.js` `live-pad.js` `live-loop.js` `live-net.js`; in `live.js` the loop only: `frame() show() left() onBall()`, what the hands ask (`onItsWay stopped padIsMine unpause playsWith padSays`) and the `MatchInput` it makes |
 | brain | `live-ai.js` `live-tactics.js` `live-stats.js` |
 | the engine's agents together, small careful edits | `live-sim.js` `live-snap.js` `live-base.js` `live-words.js` |
 | figures | `view/match-view.js` `view/figure.js` `view/actors.js` |
@@ -185,9 +186,27 @@ One message per side, whole every time, read by `readInput()` (strict, bounded; 
 
 `a b c g l w x r` **count presses**: a message that comes twice is one press, a lost one loses none. A press is played once; early kicks wait in `st.buf`, counted in match time.
 
-Keys taken: arrows and WASD, Space, J Z (패스), K X (슛), Shift L C (드리블), P (일시정지), M (마이크), in the 승부차기 up / Space / down. Kept free for the plans: **1..5** = the five of `PLANS`, **T** opens the plate that shows them. Movement binds them as two calls to the screen, `host.plan(0..4)` and `host.plate()`; `live.js` answers the first with `setPlan(PLANS[n].code)`, the plate is the UI's. Space keeps both meanings: let go within `HOLD_MS` 220 = pass, held = shot, full at `CHARGE_MS` 900. (`coach.js` has its own copy of `HOLD_MS`.) What movement adds must not be needed to win.
+**One scheme on every device** (`live-input.js` `KEYS`, `BUTTONS`; no key means two things, a test sees to it). The first three rows are enough to play and are what the game teaches; nothing below them is needed to win.
 
-`MatchInput(root, win, host)`: what it asks of the screen stands at its constructor. `input.hand(now)` → `{ power: 0.4, shot: true }` or null; `input.setPlan(code)`.
+| To do | Keyboard | Touch | Gamepad |
+|---|---|---|---|
+| move | arrows, W A S D | the stick `#lv-stick` | left stick |
+| 패스, 슛, 태클 | **Space**: with the ball let go within `HOLD_MS` 220 = pass, held = shot, full at `CHARGE_MS` 750; without it a tackle at the press | `#lv-a` 패스, `#lv-b` 슛, both 태클 without the ball | A; B or X |
+| 전력 질주, 드리블 | **Shift** held = `s`; the press beside an opponent = 드리블 (`r`) | the stick at its rim; `#lv-c` | RT; LT or the right stick |
+| 선수 바꾸기 | Q U, or Shift tapped (under 200 ms) without the ball | `#lv-c` without the ball | LB RB, the right stick |
+| 패스 / 슛 / 드리블 alone | J Z / K X / L C | | |
+| 스루 패스, 로브 | E I, R O | `#lv-a` slid away, held 260 ms | Y, A held |
+| plans of `PLANS` | 1..5, **T** = the plate | buttons `data-act="plan"` | the cross: up 압박, left 점유, right 역습, down 수비, the same again 균형; Back = the plate |
+| 일시정지, 마이크 | P Escape, M | `#lv-pause`, `#lv-mic` | Start |
+
+- With the ball, or while a pass is on its way to my man, a kick key draws the leg back at once (`h`) and decides when it is let go; kicks of their own keys (J, E, R) go at the press. The last press counts: it takes the place of the kick being gathered.
+- Everything held is let go when the window loses the keyboard; 연습 then stops by itself. Nothing pressed while the match stands still is played later.
+- In the 승부차기 up / Space / down. 확인 of the 조작법 card is also Space, Enter or A.
+- `coach.js` has its own copy of `HOLD_MS`.
+
+`MatchInput(root, win, host)`: what it asks of the screen stands at its constructor. `input.hand(now)` → `{ power: 0.4, shot: true }` or null; `input.setPlan(code)`. **Words that name a button** come from `input.names` (`{ way, kick, pass, shot, run, skill, other, through, lob, plate, pause }`), which follow the device in use; the screen also has it as `data-in="keys" | "touch" | "pad"` on its root. `#lv-pad` has `data-ball="1"` while my side has the ball. The stick has the class `is-run` while he sprints by it, a touched button `is-down`.
+
+`live-pad.js`: `readPad(win)`, `rumble(win, ms, strong, weak)` for what `feltOf(ev, me, mine)` names (only while a pad is played with and 화면 흔들림 is on), and `padMenus(win, match)`: over every other screen the cross and the stick move the focus, A presses, B goes back. Whoever makes a screen has to do nothing for it but use real buttons.
 
 ## 9. The frame: what every screen and sound works from
 
