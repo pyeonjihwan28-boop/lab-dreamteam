@@ -1,5 +1,7 @@
 // fake-db.js - an in-memory stand-in for the platform db (`await window.claude.use('db')`),
-// shared by several simulated viewers. It follows the documented contract (runtime 0.2.x):
+// shared by several simulated viewers. (At the end: the same for the GitHub Pages copy, createFakeFirestore, a stand-in
+// of Cloud Firestore that checks every call against the text of the Firestore Rules.)
+// It follows the documented contract (runtime 0.2.x):
 // - path grammar: segments [A-Za-z0-9_-.~:@+] (never '.' or '..'), documents even / collections
 //   odd, at most 16 segments; a bad path throws TypeError synchronously; refs never touch the store
 // - get() -> frozen snapshot { id, exists, data(), metadata { fromCache, hasPendingWrites } }
@@ -519,4 +521,273 @@ export function createFakeDb({ start = 1_800_000_000_000 } = {}) {
       for (let i = 0; i < turns; i++) await new Promise((r) => setImmediate(r));
     },
   };
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Firestore Rules: a reader of the part of the language that docs/02-systems/firebase.md uses. There is no emulator
+// here; this one cannot say that Google's parser takes the text, but it says what the text allows.
+//
+// parseRules(text) -> rules;  rulesAllow(rules, { op, path, uid, before, after, now, lenient }) -> boolean
+//   op: 'get' | 'list' | 'create' | 'update' | 'delete'; before / after = the document as it is / would be (null = none)
+//   Anything that cannot be evaluated (a missing field, a type that does not fit) refuses the clause it stands in.
+//   lenient: `error || true` counts as true and `error && false` as false. What the game writes must pass without it,
+//   what must be refused has to be refused with it as well.
+// ---------------------------------------------------------------------------------------------------------
+
+export function parseRules(text) {
+  const toks = [];
+  const re = /(\s+|\/\/[^\n]*)|('(?:[^'\\]|\\.)*')|(\d+(?:\.\d+)?)|([A-Za-z_][A-Za-z0-9_]*)|(==|!=|<=|>=|&&|\|\||[{}()[\].,;:!<>+\-*/%=])/y;
+  while (re.lastIndex < text.length) {
+    const at = re.lastIndex;
+    const m = re.exec(text);
+    if (!m) throw new SyntaxError(`rules: "${text.slice(at, at + 20)}"`);
+    if (m[2]) toks.push({ k: 'str', v: m[2].slice(1, -1) });
+    else if (m[3]) toks.push({ k: 'num', v: Number(m[3]) });
+    else if (m[4]) toks.push({ k: 'name', v: m[4] });
+    else if (m[5]) toks.push({ k: m[5], v: m[5] });
+  }
+  let i = 0;
+  const peek = (v) => i < toks.length && toks[i].v === v && toks[i].k !== 'str';
+  const take = (v) => { if (!peek(v)) throw new SyntaxError(`rules: "${v}" expected, got "${toks[i] ? toks[i].v : 'the end'}"`); i += 1; };
+  const eat = (v) => (peek(v) ? (i += 1, true) : false);
+  const name = () => { const t = toks[i]; if (!t || t.k !== 'name') throw new SyntaxError(`rules: a name expected, got "${t ? t.v : 'the end'}"`); i += 1; return t.v; };
+  const list = (end) => { const out = []; while (!eat(end)) { out.push(or()); if (!peek(end)) take(','); } return out; };
+
+  const left = (next, ops) => () => { let a = next(); for (;;) { const op = ops.find((x) => peek(x)); if (!op) return a; i += 1; a = [op, a, next()]; } };
+  const prim = () => {
+    const t = toks[i];
+    if (!t) throw new SyntaxError('rules: the end of the text');
+    if (eat('(')) { const e = or(); take(')'); return e; }
+    if (eat('[')) return ['list', list(']')];
+    i += 1;
+    if (t.k === 'str' || t.k === 'num') return ['val', t.v];
+    if (t.k !== 'name') throw new SyntaxError(`rules: "${t.v}"`);
+    if (t.v === 'true' || t.v === 'false' || t.v === 'null') return ['val', t.v === 'null' ? null : t.v === 'true'];
+    return peek('(') ? (take('('), ['call', t.v, list(')')]) : ['var', t.v];
+  };
+  const post = () => {
+    let a = prim();
+    for (;;) {
+      if (eat('.')) { const n = name(); a = eat('(') ? ['method', a, n, list(')')] : ['field', a, n]; } else if (eat('[')) { const e = or(); take(']'); a = ['index', a, e]; } else return a;
+    }
+  };
+  const un = () => (eat('!') ? ['not', un()] : eat('-') ? ['neg', un()] : post());
+  const add = left(left(un, ['*', '/', '%']), ['+', '-']);
+  const rel = left(add, ['<', '<=', '>', '>=']);
+  const is = () => { let a = rel(); if (eat('in')) a = ['in', a, rel()]; if (eat('is')) a = ['is', a, name()]; return a; };
+  const and = left(left(is, ['==', '!=']), ['&&']);
+  function or() { return left(and, ['||'])(); }
+
+  const block = (up) => {
+    const b = { path: up.path, fns: Object.create(up.fns || null), allows: [], blocks: [] };
+    take('{');
+    while (!eat('}')) {
+      if (eat('match')) {
+        const path = [];
+        while (eat('/')) path.push(eat('{') ? (() => { const n = name(); take('}'); return { any: n }; })() : name());
+        b.blocks.push(block({ path: [...b.path, ...path], fns: b.fns }));
+      } else if (eat('allow')) {
+        const ops = [name()];
+        while (eat(',')) ops.push(name());
+        for (const op of ops) if (!['read', 'get', 'list', 'write', 'create', 'update', 'delete'].includes(op)) throw new SyntaxError(`rules: allow ${op}`);
+        take(':'); take('if');
+        const cond = or();
+        take(';');
+        b.allows.push({ ops, cond });
+      } else {
+        take('function');
+        const fn = name();
+        take('(');
+        const params = [];
+        while (!eat(')')) { params.push(name()); if (!peek(')')) take(','); }
+        take('{');
+        const lets = [];
+        while (eat('let')) { const n = name(); take('='); lets.push([n, or()]); take(';'); }
+        take('return');
+        const body = or();
+        take(';'); take('}');
+        b.fns[fn] = { params, lets, body };
+      }
+    }
+    return b;
+  };
+  take('rules_version'); take('='); i += 1; take(';');
+  take('service'); name(); take('.'); name();
+  const top = block({ path: [] });
+  if (i !== toks.length) throw new SyntaxError('rules: text after the end');
+  return top;
+}
+
+export function rulesAllow(rules, { op, path, uid = null, before = null, after = null, now = Date.now(), lenient = false }) {
+  const bad = (why) => { throw new Error(why); };
+  const isMap = (x) => isPlain(x) && typeof x.toMillis !== 'function';
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const TYPES = { number: (x) => typeof x === 'number', int: Number.isInteger, string: (x) => typeof x === 'string', list: Array.isArray, map: isMap, bool: (x) => typeof x === 'boolean' };
+  const method = (o, n, a) => {
+    if (o && typeof o.toMillis === 'function' && n === 'toMillis') return o.toMillis();
+    if (typeof o === 'string') { if (n === 'size') return Array.from(o).length; if (n === 'split') return o.split(new RegExp(a[0])); if (n === 'matches') return new RegExp(`^(?:${a[0]})$`).test(o); }
+    if (Array.isArray(o)) { if (n === 'size') return o.length; if (n === 'hasOnly') return o.every((x) => a[0].some((y) => same(x, y))); }
+    if (o instanceof Set && n === 'hasOnly') return [...o].every((x) => a[0].includes(x));
+    if (o && o.changed && n === 'affectedKeys') return o.changed;
+    if (isMap(o)) {
+      if (n === 'keys') return Object.keys(o);
+      if (n === 'size') return Object.keys(o).length;
+      if (n === 'diff') return { changed: new Set([...Object.keys(o), ...Object.keys(a[0])].filter((k) => !same(o[k], a[0][k]))) };
+      if (n === 'get') { let cur = o; for (const k of [].concat(a[0])) { if (!isMap(cur)) bad('get() into no map'); if (!Object.hasOwn(cur, k)) return a[1]; cur = cur[k]; } return cur; }
+    }
+    return bad(`no ${n}() here`);
+  };
+  const run = (e, env) => {
+    const [k, a, b, c] = e;
+    switch (k) {
+      case 'val': return a;
+      case 'list': return a.map((x) => run(x, env));
+      case 'var': return Object.hasOwn(env.vars, a) ? env.vars[a] : bad(`no ${a}`);
+      case 'field': { const o = run(a, env); return isMap(o) && Object.hasOwn(o, b) ? o[b] : bad(`no field ${b}`); }
+      case 'index': { const o = run(a, env); const n = run(b, env); return Array.isArray(o) && n >= 0 && n < o.length ? o[n] : isMap(o) && Object.hasOwn(o, n) ? o[n] : bad('no such index'); }
+      case 'method': return method(run(a, env), b, c.map((x) => run(x, env)));
+      case 'call': {
+        const f = env.fns[a] || bad(`no function ${a}`);
+        const vars = { ...env.root, ...Object.fromEntries(f.params.map((p, n) => [p, run(b[n], env)])) };
+        for (const [n, x] of f.lets) vars[n] = run(x, { ...env, vars });
+        return run(f.body, { ...env, vars });
+      }
+      case 'not': { const x = run(a, env); return typeof x === 'boolean' ? !x : bad('! of no truth value'); }
+      case 'neg': return -run(a, env);
+      case 'in': { const o = run(b, env); const x = run(a, env); return Array.isArray(o) ? o.some((y) => same(x, y)) : isMap(o) ? Object.hasOwn(o, x) : bad('in what'); }
+      case 'is': return (TYPES[b] || bad(`type ${b}`))(run(a, env));
+      case '==': return same(run(a, env), run(b, env));
+      case '!=': return !same(run(a, env), run(b, env));
+      case '&&': case '||': {
+        const stop = k === '||';
+        let x;
+        try { x = run(a, env); } catch (err) { if (!lenient) throw err; if (run(b, env) === stop) return stop; throw err; }
+        if (typeof x !== 'boolean') bad(`${k} of no truth value`);
+        const y = x === stop ? x : run(b, env);
+        return typeof y === 'boolean' ? y : bad(`${k} of no truth value`);
+      }
+      default: {
+        const x = run(a, env);
+        const y = run(b, env);
+        if (typeof x !== typeof y || !['number', 'string'].includes(typeof x)) bad(`${k} of ${typeof x} and ${typeof y}`);
+        return k === '<' ? x < y : k === '<=' ? x <= y : k === '>' ? x > y : k === '>=' ? x >= y : k === '+' ? x + y : k === '-' ? x - y : k === '*' ? x * y : k === '/' ? x / y : x % y;
+      }
+    }
+  };
+  const segs = ['databases', '(default)', 'documents', ...path.split('/')];
+  const plain = (d) => (d === null || d === undefined ? null : { data: d });
+  const root = { request: { auth: uid === null ? null : { uid }, time: { toMillis: () => now }, resource: plain(after) }, resource: plain(before) };
+  const visit = (b) => {
+    if (b.path.length === segs.length && b.path.every((p, n) => (p.any ? true : p === segs[n]))) {
+      const vars = { ...root };
+      b.path.forEach((p, n) => { if (p.any) vars[p.any] = segs[n]; });
+      const group = op === 'get' || op === 'list' ? 'read' : 'write';
+      for (const al of b.allows) {
+        if (!al.ops.includes(op) && !al.ops.includes(group)) continue;
+        try { if (run(al.cond, { vars, root: vars, fns: b.fns }) === true) return true; } catch { /* refused */ }
+      }
+    }
+    return b.blocks.some(visit);
+  };
+  return visit(rules);
+}
+
+/**
+ * createFakeFirestore({ rules (parseRules' or null: everything is allowed), clock ({ t }) }) ->
+ *   { forUser(uid) -> the modular SDK functions cloud-firebase.js calls, fs, docs (path -> data), put(path, data),
+ *     log [[call, path, uid]], refused [{ op, path, uid, data }], clock }
+ * One project for several signed-in browsers. A refused call throws { code: 'permission-denied' } and is noted.
+ */
+export function createFakeFirestore({ rules = null, clock = { t: 1_800_000_000_000 } } = {}) {
+  const docs = new Map();
+  const listeners = new Set();
+  const log = [];
+  const refused = [];
+  const fs = { project: true };
+  const STAMP = { __serverTimestamp: true };
+  const fail = (code) => Object.assign(new Error(code), { code });
+  const copy = (v) => (Array.isArray(v) ? v.map(copy) : isPlain(v) && !('toMillis' in v) ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, copy(x)])) : v);
+  const resolve = (v) => {
+    if (v === STAMP) { const t = clock.t; return { toMillis: () => t }; }
+    if (v === undefined) throw fail('invalid-argument');
+    return Array.isArray(v) ? v.map(resolve) : isPlain(v) ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, resolve(x)])) : v;
+  };
+  const merged = (a, b) => { const out = { ...(isPlain(a) ? a : {}) }; for (const [k, v] of Object.entries(b)) out[k] = isPlain(v) && !('toMillis' in v) ? merged(out[k], v) : v; return out; };
+  const notify = () => { for (const l of [...listeners]) setImmediate(() => { if (listeners.has(l)) l.fire(); }); };
+  const put = (path, data) => { docs.set(path, data); notify(); };
+  const snapOf = (path) => {
+    const data = docs.has(path) ? copy(docs.get(path)) : undefined;
+    return { id: path.split('/').pop(), exists: () => data !== undefined, data: () => data, metadata: { fromCache: false, hasPendingWrites: false } };
+  };
+  const field = (data, f) => f.split('.').reduce((c, k) => (isPlain(c) ? c[k] : undefined), data);
+  const holds = (v, op, x) => {
+    if (v === undefined || (/[<>]/.test(op) && typeof v !== typeof x)) return false; // a range holds one type only
+    return op === '==' ? v === x : op === '!=' ? v !== x : op === '<' ? v < x : op === '<=' ? v <= x : op === '>' ? v > x : op === '>=' ? v >= x : op === 'in' ? x.includes(v) : false;
+  };
+  const rows = (q) => {
+    const wheres = q.parts.filter((p) => p.t === 'where');
+    const order = q.parts.find((p) => p.t === 'orderBy');
+    const lim = q.parts.find((p) => p.t === 'limit');
+    if (order && wheres.some((w) => w.field !== order.field)) throw fail('failed-precondition'); // it would need an index made by hand
+    let out = [...docs.entries()].filter(([p]) => p.startsWith(`${q.path}/`) && p.split('/').length === q.path.split('/').length + 1)
+      .filter(([, d]) => wheres.every((w) => holds(field(d, w.field), w.op, w.value)));
+    if (order) out = out.filter(([, d]) => field(d, order.field) !== undefined).sort((a, b) => (field(a[1], order.field) < field(b[1], order.field) ? -1 : 1) * (order.dir === 'desc' ? -1 : 1));
+    return (lim ? out.slice(0, lim.n) : out).map(([p]) => snapOf(p));
+  };
+  const found = (q) => { const d = rows(q); return { docs: d, size: d.length, empty: !d.length, metadata: { fromCache: false, hasPendingWrites: false }, docChanges: () => [] }; };
+
+  function forUser(uid) {
+    const check = (op, path, after = null) => {
+      if (!rules || rulesAllow(rules, { op, path, uid, before: docs.has(path) ? docs.get(path) : null, after, now: clock.t })) return;
+      refused.push({ op, path, uid, data: after });
+      throw fail('permission-denied');
+    };
+    const call = (what, path) => { log.push([what, path, uid]); };
+    const writes = (path, data) => { check(docs.has(path) ? 'update' : 'create', path, data); };
+    const next = (path, data, opts) => (opts && opts.merge ? merged(docs.get(path), resolve(data)) : resolve(data));
+    return {
+      initializeApp: (config) => ({ config }), getAuth: () => ({ currentUser: { uid } }), getFirestore: () => fs, serverTimestamp: () => STAMP,
+      doc: (f, path) => ({ kind: 'doc', path }), collection: (f, path) => ({ kind: 'coll', path, parts: [] }),
+      query: (coll, ...parts) => ({ kind: 'coll', path: coll.path, parts: [...coll.parts, ...parts] }),
+      where: (f, op, value) => ({ t: 'where', field: f, op, value }), orderBy: (f, dir = 'asc') => ({ t: 'orderBy', field: f, dir }), limit: (n) => ({ t: 'limit', n }),
+      getDoc: async (ref) => { call('getDoc', ref.path); check('get', ref.path); return snapOf(ref.path); },
+      setDoc: async (ref, data, opts) => { call('setDoc', ref.path); const d = next(ref.path, data, opts); writes(ref.path, d); put(ref.path, d); },
+      updateDoc: async (ref, flat) => {
+        call('updateDoc', ref.path);
+        if (!docs.has(ref.path)) throw fail('not-found');
+        const d = copy(docs.get(ref.path));
+        for (const [k, v] of Object.entries(flat)) { const keys = k.split('.'); let o = d; for (const x of keys.slice(0, -1)) { if (!isPlain(o[x])) o[x] = {}; o = o[x]; } o[keys[keys.length - 1]] = resolve(v); }
+        writes(ref.path, d);
+        put(ref.path, d);
+      },
+      deleteDoc: async (ref) => { call('deleteDoc', ref.path); check('delete', ref.path); docs.delete(ref.path); notify(); },
+      runTransaction: async (f, fn) => {
+        call('runTransaction', '');
+        const queue = [];
+        const out = await fn({ get: async (ref) => { check('get', ref.path); return snapOf(ref.path); }, set: (ref, data, opts) => { queue.push([ref.path, next(ref.path, data, opts)]); } });
+        for (const [path, d] of queue) writes(path, d);
+        for (const [path, d] of queue) put(path, d);
+        return out;
+      },
+      getDocs: async (q) => { call('getDocs', q.path); check('list', `${q.path}/x`); return found(q); },
+      getCountFromServer: async (q) => { call('count', q.path); check('list', `${q.path}/x`); return { data: () => ({ count: rows(q).length }) }; },
+      onSnapshot: (target, cb, error) => {
+        const l = { last: null, fire: () => {
+          try {
+            check(target.kind === 'doc' ? 'get' : 'list', target.kind === 'doc' ? target.path : `${target.path}/x`);
+            const s = target.kind === 'doc' ? snapOf(target.path) : found(target);
+            const text = JSON.stringify(target.kind === 'doc' ? [s.exists(), s.data()] : s.docs.map((d) => [d.id, d.data()]));
+            if (text === l.last) return;
+            l.last = text;
+            cb(s);
+          } catch (e) { listeners.delete(l); if (error) error(e); }
+        } };
+        call('listen', target.path);
+        listeners.add(l);
+        setImmediate(() => { if (listeners.has(l)) l.fire(); });
+        return () => { listeners.delete(l); };
+      },
+    };
+  }
+  return { forUser, fs, docs, put, log, refused, clock };
 }

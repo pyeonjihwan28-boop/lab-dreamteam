@@ -41,6 +41,11 @@
 //   after PRUNE_MS only when its own save both posted and finished it and, if it was sold, the
 //   buyer has acknowledged (ack = its claimTok, written once it has its card); otherwise it waits
 //   LEDGER_KEEP_MS, and never while its own ledger still has a step on it to decide.
+// - ONE DEVICE (opts.solo: the Firebase copy, where the account IS this browser and its save lies here). On claude.ai
+//   an end this save did not write was written by another device of the same account, which took the payment or the
+//   refund into the shared save: the entry is only closed. With solo there is no such device. An offer that ended, went
+//   away or changed its seller without this save was tampered with, and closing the entry would lose the card: a
+//   sold one is paid, any other gives back what was put in.
 //
 // ITEMS (one side of an offer; the same form in documents, the ledger, events, escrow and results):
 //   { card: cardId | null, coins: 0..COIN_CAP }, or { card, coins, enh } when the card goes WITH its
@@ -271,7 +276,8 @@ function offerOfSnap(snap, isCard) {
   let data;
   try { data = typeof snap.data === 'function' ? snap.data() : undefined; } catch { data = undefined; }
   const offer = validOffer(get(snap, 'id'), data, isCard);
-  return { exists: true, offer, broken: !offer };
+  // newer: a version this build does not know. It is not broken, only not readable here.
+  return { exists: true, offer, broken: !offer, newer: !offer && isInt(get(data, 'v'), Math.max(...VERSIONS) + 1, MAXT) };
 }
 
 // ---------------------------------------------------------------------------
@@ -421,11 +427,13 @@ function codeOf(e) {
  *   rng,       () => [0, 1) (default Math.random)
  *   isCard,    (cardId) => boolean, optional: only these cards may be traded
  *   canWrite,  optional: false when the platform already said this viewer may not write
+ *   solo,      optional: true where this browser's save is the account's only one (ONE DEVICE above)
  *   sleep,     optional (ms) => Promise: how to wait (tests drive a fake clock with it)
  * }
  */
 export function createTradeNet(opts = {}) {
   const db = opts.db || null;
+  const solo = opts.solo === true;
   const uid = isUid(opts.uid) ? opts.uid : null;
   const now = typeof opts.now === 'function' ? () => {
     try { const t = Number(opts.now()); return Number.isFinite(t) ? Math.floor(t) : Date.now(); } catch { return Date.now(); }
@@ -585,7 +593,7 @@ export function createTradeNet(opts = {}) {
       const from = provenance(r.value);
       if (from === 'store') {
         const s = offerOfSnap(r.value, isCardId); // structure only: decisions never hinge on isCard
-        return { ok: true, exists: s.exists, offer: s.offer };
+        return { ok: true, exists: s.exists, offer: s.offer, newer: s.newer === true };
       }
       if (attempt === 0) { await sleep(40 + Math.floor(rand() * 160)); continue; }
       if (from === 'cache') { note('timeout'); return { ok: false, code: 'timeout' }; }
@@ -653,7 +661,7 @@ export function createTradeNet(opts = {}) {
     const g = await readOffer(ref);
     if (!g.ok) return { outcome: 'error', code: g.code };
     if (mono() - l.t0 > leaseMs - MARGIN_MS) return { outcome: 'error', code: 'timeout' };
-    return { outcome: 'held', ref, holder: l.holder, t0: l.t0, exists: g.exists, offer: g.offer };
+    return { outcome: 'held', ref, holder: l.holder, t0: l.t0, exists: g.exists, offer: g.offer, newer: g.newer };
   }
 
   /**
@@ -979,8 +987,33 @@ export function createTradeNet(opts = {}) {
       const r = await claimRefund(save, L, offerId, 'cancelled');
       if (r.outcome === 'won') return { ok: true, refunded: copyItems(r.items), offer: r.offer, status: status() };
       if (r.outcome === 'denied') return failWith(reasonOf(r.code), { code: r.code });
+      if (r.outcome === 'refused' && solo) {
+        const e = findEntry(L, 'sell', offerId);
+        const got = e && e.state === 'open' && ownedHere(e) ? await bringBack(save, L, e) : null;
+        if (got) return { ok: true, refunded: copyItems(e.give), offer: r.offer || null, status: status() };
+      }
       return failOutcome(r);
     });
+  }
+
+  /**
+   * solo: an offer of mine that should be open. When its document is gone, names another seller, is no offer any more
+   * or was cancelled by somebody else, what I put in comes back into this save, once. A document that is no longer mine
+   * leaves the market first where the store allows it, so nobody buys the card there as well.
+   * Resolves the event; null = the document is as it should be, false = it cannot be decided now (busy, offline).
+   */
+  async function bringBack(save, L, e) {
+    const h = await leaseRead(e.id);
+    if (h.outcome !== 'held') return false;
+    const o = h.offer;
+    const foreign = h.exists && (o ? o.seller !== uid : !h.newer);
+    let out = null;
+    if (!h.exists || foreign || (o && o.status === 'cancelled' && finished(o))) {
+      if (foreign) await call(() => h.ref.delete(), { retry: false });
+      out = apply(save, L, { entry: withState(e, 'refunded'), give: e.give }) ? ev('refund', e, e.give, 'tampered') : false;
+    }
+    await release(h.ref, h.holder);
+    return out;
   }
 
   /**
@@ -1126,6 +1159,9 @@ export function createTradeNet(opts = {}) {
           if (ok) events.push(ev('refund', cur, cur.give, o.reason || 'cancelled'));
         } else if (o && o.status !== 'cancelled') {
           ok = apply(save, L, { entry: withState(cur, 'open') }); // the cancel never landed; settle() goes on
+        } else if (solo) {
+          ok = apply(save, L, { entry: withState(cur, 'refunded'), give: cur.give }); // nobody else can have been refunded
+          if (ok) events.push(ev('refund', cur, cur.give, 'cancelled'));
         } else {
           ok = apply(save, L, { entry: withState(cur, 'closed') }); // refunded by another device
           if (ok) events.push(ev('closed', cur, null, 'elsewhere'));
@@ -1136,6 +1172,9 @@ export function createTradeNet(opts = {}) {
           if (ok) events.push(ev('sold', cur, cur.want));
         } else if (o && o.status === 'taken') {
           ok = apply(save, L, { entry: withState(cur, 'open') }); // the payment claim never landed: settle() again
+        } else if (solo) {
+          ok = apply(save, L, { entry: withState(cur, 'done'), give: cur.want }); // it was taken, and nobody else can have been paid
+          if (ok) events.push(ev('sold', cur, cur.want));
         } else {
           ok = apply(save, L, { entry: withState(cur, 'closed') }); // paid to another device
           if (ok) events.push(ev('closed', cur, null, 'elsewhere'));
@@ -1169,8 +1208,8 @@ export function createTradeNet(opts = {}) {
   /**
    * The seller's side, run whenever online: reconcile, then for each of my documents: taken ->
    * paid once; open but expired -> cancelled 'expired' + refunded once; cancelled with no refund
-   * claimed -> refunded once; finished elsewhere -> my ledger entry closed. Finished documents
-   * older than PRUNE_MS are deleted.
+   * claimed -> refunded once; finished elsewhere -> my ledger entry closed (solo: paid or given
+   * back, ONE DEVICE above). Finished documents older than PRUNE_MS are deleted.
    */
   function settle(save) {
     return serial(async () => {
@@ -1191,6 +1230,11 @@ export function createTradeNet(opts = {}) {
           const r = await claimRefund(save, L, o.id, o.status === 'open' ? 'expired' : null);
           if (r.outcome === 'won') events.push(ev('refund', findEntry(L, 'sell', o.id) || o, r.items, o.status === 'open' ? 'expired' : (o.reason || 'cancelled')));
           else if (r.outcome !== 'refused') pending += 1;
+        } else if (e && e.state === 'open' && finished(o) && solo) {
+          const sold = o.status === 'done';
+          const back = sold ? e.want : e.give;
+          if (apply(save, L, { entry: withState(e, sold ? 'done' : 'refunded'), give: back })) events.push(ev(sold ? 'sold' : 'refund', e, back, sold ? '' : 'tampered'));
+          else pending += 1;
         } else if (e && e.state === 'open' && finished(o)) {
           if (apply(save, L, { entry: withState(e, 'closed') })) events.push(ev('closed', e, null, 'elsewhere'));
           else pending += 1;
@@ -1214,6 +1258,11 @@ export function createTradeNet(opts = {}) {
       if (mine.complete) {
         const ids = new Set(mine.offers.map((o) => o.id));
         for (const e of L.entries.filter((x) => x.role === 'sell' && ownedHere(x) && x.state === 'open' && !ids.has(x.id))) {
+          if (solo) {
+            const got = await bringBack(save, L, e);
+            if (got) events.push(got); else if (got === false) pending += 1;
+            continue;
+          }
           const g = await readOffer(docRef(e.id));
           if (g.ok && !g.exists && apply(save, L, { entry: withState(e, 'closed') })) events.push(ev('closed', e, null, 'gone'));
         }

@@ -19,15 +19,16 @@ import * as LB from './lobby.js';
 import { startPresence } from './presence.js';
 import { createProfiles, SEEN_BEAT_MS } from './profile.js';
 import { startUpdates } from './update.js';
+import { VERSION } from './version.js';
 import { profileView, friendsView, rankView, mailView, chatView, renameMe } from './social.js';
 import { openTutorial, tutorialDue } from './tutorial.js';
-import { mountLab, openLab } from './lab.js';
+import { mountLab, openLab, labOpen } from './lab.js';
 import { mountWorld } from './world.js';
 import { playIntro, introDue } from './intro.js';
 import { startCoach, resumeCoach, coachActive } from './coach.js';
 import { startHub } from './hub.js';
-import { liveView, startLive } from './live.js';
-import { cup4View, startCup4 } from './cup4.js';
+import { liveView, startLive, askLeave, callBusy } from './live.js';
+import { cup4View, startCup4, cup4Busy } from './cup4.js';
 import { startBgm } from './bgm.js';
 import { installFirebaseCloud, retryFirebaseCloud, firebaseProblem, firebaseProblemText } from './cloud-firebase.js';
 import { installSelectMenus, closeSelectMenu } from './select-menu.js';
@@ -72,7 +73,7 @@ const INV = [
 /* ------------------------------------------------------------------ state */
 
 const db = D.buildDB();
-const store = S.createStore();
+const store = S.createStore({ version: VERSION });
 let save = loadLocal();
 let current = null;            // active view module
 let currentParams = {};
@@ -300,6 +301,14 @@ function sfx(name) {
 
 /* ------------------------------------------------------------------ dialogs */
 
+// The second click of a double click (or double tap) lands on what the first one brought up: it closed a dialog before
+// anybody had seen it, or pressed its button and paid twice (F15, F22). So a new dialog takes the player's clicks only
+// after it has stood for a moment, and a screen can ask whether a dialog closed just now (app.recentlyClosed).
+const DLG_SETTLE_MS = 420;
+let lastDialogClose = -Infinity;
+/** Whether a dialog closed within the last `ms`: a click that comes now was meant for it. */
+const recentlyClosed = (ms = 450) => performance.now() - lastDialogClose < ms;
+
 let dlgSeq = 0;
 
 function dialog({ title = '', en = '', body = '', actions = [], wide = false, onOpen } = {}) {
@@ -338,6 +347,7 @@ function dialog({ title = '', en = '', body = '', actions = [], wide = false, on
   const finish = () => {
     if (settled) return;
     settled = true;
+    lastDialogClose = performance.now();
     const v = picked ? value : d.returnValue ? d.returnValue : null;
     d.remove();
     resolveFn(v === undefined ? null : v);
@@ -357,7 +367,14 @@ function dialog({ title = '', en = '', body = '', actions = [], wide = false, on
     const r = d.getBoundingClientRect();
     return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
   };
+  let openedAt = performance.now();
   d.addEventListener('close', finish);
+  d.addEventListener('click', (e) => {
+    // a click a script makes (isTrusted false: the play-through tests) is never a slip of the hand
+    if (!e.isTrusted || performance.now() - openedAt >= DLG_SETTLE_MS) return;
+    e.stopImmediatePropagation();
+    e.preventDefault();
+  }, true);
   d.addEventListener('pointerdown', (e) => { downOutside = e.target === d && outside(e); });
   d.addEventListener('click', (e) => {
     const x = e.target.closest('[data-dlg-x]');
@@ -369,7 +386,7 @@ function dialog({ title = '', en = '', body = '', actions = [], wide = false, on
       close(a ? (a.value !== undefined ? a.value : a.label) : null);
       return;
     }
-    if (e.target === d && downOutside && outside(e)) close(null);
+    if (e.target === d && downOutside && outside(e) && !(e.detail > 1)) close(null);
   });
   document.body.appendChild(d);
   try {
@@ -377,6 +394,7 @@ function dialog({ title = '', en = '', body = '', actions = [], wide = false, on
   } catch (err) {
     d.setAttribute('open', '');
   }
+  openedAt = performance.now();
   sfx('open');
   if (typeof onOpen === 'function') {
     try { onOpen(d, close); } catch (err) { console.error('[shell] dialog onOpen', err); }
@@ -560,7 +578,7 @@ function initHeader() {
   const home = $('#btn-home');
   const sound = $('#btn-sound');
   const settings = $('#btn-settings');
-  if (home) home.onclick = () => { sfx('click'); go('lobby'); };
+  if (home) home.onclick = goHome;
   if (sound) sound.onclick = toggleSound;
   if (settings) settings.onclick = () => { sfx('click'); openModal('settings'); };
   try { new MutationObserver(() => fitHeader()).observe(hdr, { childList: true }); } catch (err) { /* ignore */ }
@@ -570,6 +588,20 @@ function initHeader() {
     window.addEventListener('resize', fitHeader);
   }
   try { document.fonts?.ready?.then(() => fitHeader()); } catch (err) { /* ignore */ }
+}
+
+// The logo leads to the lobby from anywhere. On the match screen it goes the way of the match's own back button right
+// under it (live.js askLeave: a question while a match against somebody runs, none in a 연습 or after the end): one slip
+// cost the coins at stake or the tournament without a word (F35). false: the player stays, or the match leads on itself.
+// The room of an 온라인 토너먼트 is left through its own button for the same reason: it asks, and the fee is gone after it.
+async function goHome() {
+  const room = app.viewId === 'cup4' && safe(() => cup4Busy(), false) ? $('#view [data-act="leave"]') : null;
+  if (room) { room.click(); return; }
+  sfx('click');
+  if (app.viewId === 'live') {
+    try { if (await askLeave() !== true) return; } catch (err) { console.error('[shell] askLeave', err); }
+  }
+  go('lobby');
 }
 
 function toggleSound() {
@@ -715,7 +747,9 @@ function go(viewId, params = {}) {
   const id = VIEW_IDS.includes(viewId) ? viewId : 'lobby';
   const view = views[id] || null;
   try { closeSelectMenu(false); } catch (err) { /* ignore */ }
-  if (syncBestXI()) {
+  clearTimeout(redrawT);
+  staleView = false; // this draws the save as it is now
+  if (syncBestXI() && !adopting) {
     try { store.save(save); } catch (err) { console.error('[shell] store.save', err); }
   }
   current = view;
@@ -832,10 +866,13 @@ function syncBestXI() {
 }
 
 function commit() {
+  if (adopting) { refreshHeader(); return; } // only drawing what another tab stored: that writes nothing
   syncBestXI();
   let fresh = [];
   try { fresh = takeNewCompletions(); } catch (err) { console.error('[shell] missions', err); }
+  const mine = save;
   try { store.save(save); } catch (err) { console.error('[shell] store.save', err); }
+  if (save !== mine) return; // refused: another tab's newer save took its place (onNewer), what was done here is gone
   refreshHeader();
   if (app.viewId === 'lobby') {
     try { refreshLobby(); } catch (err) { console.error('[shell] lobby refresh', err); }
@@ -887,22 +924,105 @@ function shareProfileSoon(ms = 4000) {
 }
 
 // Replace the whole save (import / remote / reset), persist it, re-render. Revs only grow.
-function replaceSave(next, viewId) {
+function setSave(next) {
   let m = null;
   try { m = L.migrate(next); } catch (err) { console.error('[shell] migrate', err); }
   if (!m) return false;
   m.rev = Math.max(Number(m.rev) || 0, Number(save?.rev) || 0);
   save = m;
   try { store.save(save); } catch (err) { console.error('[shell] store.save', err); }
-  try { announced = new Set(doneMap().keys()); } catch (err) { announced = new Set(); }
-  refreshHeader();
-  const id = viewId || app.viewId || 'lobby';
-  go(id === 'draft' && !save.current && !save.lastResult ? 'lobby' : id, viewId ? {} : currentParams);
+  tookSave();
+  redraw();
   return true;
 }
 
-function setSave(next) {
-  return replaceSave(next);
+/* ------------------------------------------------------------------ another tab's save */
+
+// Every tab of this browser holds the save in memory and writes the same localStorage key. The newest one counts (the
+// highest rev): a tab takes it over the moment another tab has stored it (the storage event; F04, F33, F47), and
+// store.save() refuses to write over one this tab has not taken yet. Taking over writes nothing (store.adoptOtherTab
+// says why), so while the screen is drawn from it (`adopting`) commits are held back too.
+const SYNC_TOLD_MS = 60000;
+let adopting = false;
+let redrawT = 0;
+let staleView = false;       // taken over while this tab was hidden: drawn when it is shown again
+let syncToldAt = -Infinity;
+let unreadableDlg = null;    // the open question about a save that could not be read (askUnreadable)
+
+/** The save in memory is another one now: what was announced, the music (설정 > 배경음) and the header follow it. */
+function tookSave() {
+  try { if (bgm) bgm.sync(); } catch (err) { /* no music */ }
+  try { announced = new Set(doneMap().keys()); } catch (err) { announced = new Set(); }
+  refreshHeader();
+  if (unreadableDlg && !store.unreadable()) unreadableDlg.close(null);
+}
+
+/** Whether two saves differ in anything but when they were written. */
+function differs(a, b) {
+  const text = (x) => JSON.stringify({ ...x, rev: 0, savedAt: 0 });
+  try { return text(a) !== text(b); } catch (err) { return true; }
+}
+
+/**
+ * Takes over what another tab of this browser has stored since, when it is newer; true when it did. The screen is
+ * drawn again from it, but not a running match: that goes on, what it settles lands on the newer save, and leaving it
+ * draws the rest. refused: store.save() turned down a save of this tab, so the last thing done here is gone; the
+ * caller may still be at work on its screen, so that is drawn a moment later.
+ */
+function syncFromOtherTab({ refused = false } = {}) {
+  const next = safe(() => store.adoptOtherTab(), null);
+  if (!next) return false;
+  const changed = differs(save, next);
+  save = next;
+  tookSave();
+  if (!changed || !app.viewId || app.viewId === 'live') return true;
+  if (document.visibilityState === 'hidden') { staleView = true; return true; } // drawn, and said, when it is shown again
+  if (refused) {
+    clearTimeout(redrawT);
+    redrawT = setTimeout(redraw, 0);
+    toast('다른 탭에서 먼저 저장했어요 · 방금 한 것은 저장되지 않았어요', { kind: 'bad', icon: 'info' });
+  } else {
+    redraw();
+    tellSynced();
+  }
+  return true;
+}
+function tellSynced() {
+  if (performance.now() - syncToldAt < SYNC_TOLD_MS) return; // two windows side by side: not at every step
+  syncToldAt = performance.now();
+  toast('다른 탭에서 저장한 진행 상황을 불러왔어요', { kind: 'info' });
+}
+
+/** Draws the current screen again from the save, where the player was: the scroll and a half-typed line stay. */
+function redraw() {
+  clearTimeout(redrawT);
+  if (!app.viewId || app.viewId === 'live') return;
+  if (document.visibilityState === 'hidden') { staleView = true; return; }
+  staleView = false;
+  adopting = true;
+  try {
+    // the lobby changes in place (its chat stays connected and open)
+    if (app.viewId === 'lobby') { refreshLobby(); return; }
+    const old = $('#view > .view');
+    const top = old ? old.scrollTop : 0;
+    const f = document.activeElement;
+    const typed = f && f.id && old && old.contains(f) && f.matches('textarea, input:not([type="checkbox"]):not([type="radio"])') ? { id: f.id, value: f.value } : null;
+    // what the player chose on it (stadium.js place: the open tab, the team); else the same params object as before
+    const at = current && typeof current.place === 'function' ? safe(() => current.place(), null) : null;
+    go(app.viewId === 'draft' && !save.current && !save.lastResult ? 'lobby' : app.viewId, at ? { ...currentParams, ...at } : currentParams);
+    const now = $('#view > .view');
+    if (now) now.scrollTop = top;
+    const again = typed ? document.getElementById(typed.id) : null;
+    if (again && again.value !== undefined) {
+      again.value = typed.value;
+      again.focus({ preventScroll: true });
+      again.dispatchEvent(new Event('input', { bubbles: true })); // the view's button beside it follows the text
+    }
+  } catch (err) {
+    console.error('[shell] redraw', err);
+  } finally {
+    adopting = false;
+  }
 }
 
 /* ------------------------------------------------------------------ settings modal */
@@ -983,8 +1103,8 @@ function bindSettings(d, close) {
     commit();
     sfx('click');
     try { if (bgm) bgm.sync(); } catch (err) { /* no music */ }
-    // the song tag follows the switch
-    try { showTrack(music.checked && bgm && bgm.state() !== 'none' ? bgm.now() : null); } catch (err) { /* no tag */ }
+    // the song tag follows the switch (bgm.js says itself when a song starts or stops)
+    try { showTrack(music.checked && bgm && bgm.state() === 'playing' ? bgm.now() : null); } catch (err) { /* no tag */ }
   };
   // 재생 목록: 이전 곡 / 다음 곡, and looking again for songs that were put in since
   const song = q('#set-song');
@@ -1196,20 +1316,23 @@ function greetSoon() {
 async function greet() {
   const quiet = () => app.viewId === 'lobby' && !document.querySelector('dialog[open]');
   if (!quiet()) { greeted = false; return; } // something else is up: the next time the lobby shows
-  try { window.sessionStorage.setItem(GREET_KEY, '1'); } catch (err) { /* asks again after a reload */ }
   const first = tutorialDue(save);
   // the very first visit: the intro (intro.js), before anything is asked
   if (introDue(save, safe(() => window.localStorage, null))) { try { await playIntro(app); } catch (err) { console.error('[shell] intro', err); } }
-  if (!L.profileName(save) && quiet()) {
+  if (!L.profileName(save)) {
+    if (!quiet()) { greeted = false; return; }
     if (await renameMe(app, { first: true })) {
       app.refreshLobby();
       if (app.profiles) app.profiles.publish(save, { force: true }).catch(() => {});
     }
   }
+  if (first && !quiet()) { greeted = false; return; }
+  // only now, with its dialogs through: a reload in the middle of them (an update, F5) greets again (F57)
+  try { window.sessionStorage.setItem(GREET_KEY, '1'); } catch (err) { /* asks again after a reload */ }
   // a new player: the hands-on tutorial (coach.js) starts by itself, after the name request so that no dialog
   // comes up in the middle of it (the user's "처음 사용자한테는 그 화면 튜토리얼 자동으로 하게", 2026-12-21). 끝내기
   // ends it; the explanation in ten scenes stays in 설정 and in the 우편함's 공지.
-  if (first && quiet() && !coachActive()) {
+  if (first && !coachActive()) {
     try { if (L.setSetting(save, 'tutorial', true)) commit(); } catch (err) { /* asked again next time */ }
     startCoach(app);
   }
@@ -1255,6 +1378,8 @@ const app = {
   openLab() { openLab(); },   // 랩's panel (lab.js): the 공지's "랩에게 물어보기"
   setSave,
   commit,
+  /** Takes over a newer save of another tab, without writing; true when it did (the screen was drawn again). */
+  syncFromOtherTab: () => syncFromOtherTab(),
   go,
   // the store (trade.js: cloud(), tradeLock, tradeCommit, otherTabSave) and a lobby tile refresh for
   // state that changes outside a commit (the 거래소 connection status)
@@ -1272,6 +1397,7 @@ const app = {
   startCoach: () => startCoach(app),
   coachActive,
   dialog,
+  recentlyClosed,
   confirm: confirmDialog,
   toast,
   sfx,
@@ -1334,12 +1460,26 @@ function flushStore() {
   try { store.flush(); } catch (err) { /* ignore */ }
 }
 
-// A tab coming back into view first takes what another tab of this browser saved meanwhile (store.otherTabSave):
-// saves are last-writer-wins, so its next commit would otherwise write an older save over a newer one - and with it
-// undo an offer's escrow and drop the 거래소 journal entry (a duplicated card; SPEC 3.20).
-function adoptOtherTab() {
-  const newer = safe(() => store.otherTabSave(), null);
-  if (newer && setSave(newer)) toast('다른 탭에서 저장한 진행 상황을 불러왔어요', { kind: 'info' });
+// Errors nobody caught: logged, and said in one calm line at most once a minute, so that neither the player nor a tester
+// is left with a button that does nothing for no reason. No line about what the game does without or cannot help: the
+// network, a refused Firebase, song or font request, a sound the browser holds back, a browser extension.
+const ERR_TOLD_MS = 60000;
+const ERR_QUIET_RE = /firebase|firestore|identitytoolkit|securetoken|googleapis|fetch|load failed|network|timeout|abort|not ?allowed|resizeobserver loop|^script error/i;
+const ERR_ELSEWHERE_RE = /firebase|gstatic\.com|googleapis\.com|extension:\/\//i;
+let errToldAt = -Infinity;
+function onUncaught(e) {
+  try {
+    const err = e.type === 'unhandledrejection' ? e.reason : e.error || e.message;
+    const what = `${(err && err.name) || ''} ${(err && err.code) || ''} ${(err && err.message) || err || ''}`.trim();
+    if (!what || ERR_QUIET_RE.test(what) || ERR_ELSEWHERE_RE.test(`${e.filename || ''} ${(err && err.stack) || ''}`)) {
+      console.warn('[shell] uncaught', err);
+      return;
+    }
+    console.error('[shell] uncaught', err);
+    if (performance.now() - errToldAt < ERR_TOLD_MS) return;
+    errToldAt = performance.now();
+    toast('작은 문제가 있었어요 · 화면이 이상하면 새로 고침', { kind: 'info', icon: 'info' });
+  } catch (err2) { /* never an error about an error */ }
 }
 
 function initGlobalListeners() {
@@ -1348,10 +1488,13 @@ function initGlobalListeners() {
     try { G.cleanup(); } catch (err) { /* ignore */ }
   }
   const onGesture = () => audioUnlock();
+  // A tab coming back into view shows what another tab of this browser saved meanwhile, before the player goes on
   const onVisibility = () => {
-    if (document.visibilityState === 'hidden') flushStore();
-    else adoptOtherTab();
+    if (document.visibilityState === 'hidden') { flushStore(); return; }
+    syncFromOtherTab();
+    if (staleView) { redraw(); if (!staleView) tellSynced(); }
   };
+  const onStorage = (e) => { if (e.key === S.SAVE_KEY) syncFromOtherTab(); };
   const onMotion = () => document.documentElement.classList.toggle('is-reduced-motion', !!(rmq && rmq.matches));
   document.addEventListener('pointerdown', onGesture, true);
   document.addEventListener('pointerup', onGesture, true);
@@ -1363,6 +1506,10 @@ function initGlobalListeners() {
     unlocked: () => !!actx && actx.state === 'running',
   });
   document.addEventListener('visibilitychange', onVisibility);
+  window.addEventListener('storage', onStorage);
+  store.onNewer(() => syncFromOtherTab({ refused: true }));
+  window.addEventListener('error', onUncaught);
+  window.addEventListener('unhandledrejection', onUncaught);
   window.addEventListener('pagehide', flushStore);
   try { rmq?.addEventListener('change', onMotion); } catch (err) { /* ignore */ }
   onMotion();
@@ -1372,9 +1519,66 @@ function initGlobalListeners() {
     document.removeEventListener('keydown', onGesture, true);
     offUiSounds();
     document.removeEventListener('visibilitychange', onVisibility);
+    window.removeEventListener('storage', onStorage);
+    store.onNewer(null);
+    window.removeEventListener('error', onUncaught);
+    window.removeEventListener('unhandledrejection', onUncaught);
     window.removeEventListener('pagehide', flushStore);
     try { rmq?.removeEventListener('change', onMotion); } catch (err) { /* ignore */ }
   };
+}
+
+/**
+ * Whether the automatic update may reload the page now: only from the lobby with nothing under way there - no dialog,
+ * no open talk (랩, 전체 채팅), no field being typed in (F58), no match or tournament being called together.
+ */
+function canReload() {
+  if (app.viewId !== 'lobby' || document.querySelector('dialog[open]')) return false;
+  if (labOpen() || document.querySelector('#lob-chat-panel:not([hidden])')) return false;
+  const f = document.activeElement;
+  if (f && f.matches('input, textarea, select, [contenteditable="true"]')) return false;
+  return !safe(() => cup4Busy(), false) && !safe(() => callBusy(app), false);
+}
+
+/** The account's save on claude.ai (store.connect: once per page, whoever asks first). */
+const connectStore = () => store.connect((remote) => {
+  if (setSave(remote)) toast('계정에 저장된 진행 상황을 불러왔어요', { kind: 'good', icon: 'check' });
+});
+
+/**
+ * A save is stored but cannot be read. Never a new game without a word (it looked as if the whole collection was gone):
+ * the player reads it again, goes on from the backup where there is one (store.js), or starts over. Until then
+ * nothing is stored, and the unreadable text stays in this browser either way.
+ */
+async function askUnreadable() {
+  try { window.__ldtBooted = true; } catch (err) { /* ignore */ } // the game runs and waits: no rescue reload (index.html)
+  // on claude.ai the account keeps a copy of its own: with that nothing is lost and nothing to ask
+  if (window.claude && typeof window.claude.use === 'function') await Promise.race([connectStore(), new Promise((r) => setTimeout(r, 2500))]);
+  let again = false;
+  while (store.unreadable()) {
+    const old = safe(() => store.backup(), null);
+    const day = old ? safe(() => new Date(old.at).toLocaleDateString('ko-KR', { month: 'long', day: 'numeric' }), '') : '';
+    unreadableDlg = dialog({
+      title: again ? '아직 읽지 못했어요' : '저장을 읽지 못했어요',
+      en: 'SAVE',
+      body: `<p class="dlg-text">저장된 진행 상황이 깨져 있어요 · 내용은 지우지 않고 보관했어요</p>${old ? `<p class="dlg-text">${esc(day)} 백업 · 코인 ${esc(fmt(old.save.coins))} · 도감 ${esc(fmt(safe(() => L.ownedCount(old.save), 0)))}장</p><p class="dlg-text"><button type="button" class="btn btn-ghost btn-block" id="save-backup">백업으로 이어 하기</button></p>` : ''}`,
+      actions: [
+        { label: '새로 시작하기', kind: 'ghost', value: 'new', id: 'save-new' },
+        { label: '다시 읽기', kind: 'primary', value: 'again', id: 'save-again' },
+      ],
+      onOpen: (d, close) => {
+        const b = d.querySelector('#save-backup');
+        if (b) b.onclick = () => close('backup');
+        try { d.querySelector('#save-again').focus(); } catch (err) { /* ignore */ }
+      },
+    });
+    const v = await unreadableDlg;
+    unreadableDlg = null;
+    if (!store.unreadable()) break; // the account or another tab brought a readable one meanwhile
+    if (v === 'new') save = store.startOver(L.newSave(new Date()));
+    else if (v === 'backup' && old) save = store.startOver(old.save);
+    else { save = loadLocal(); again = true; }
+  }
 }
 
 let started = false;
@@ -1398,10 +1602,10 @@ async function boot(d) {
   initToasts();
   initHeader();
   initGlobalListeners();
-  refreshHeader();
+  if (!store.unreadable()) refreshHeader();
   await modulesReady;
-  try { announced = new Set(doneMap().keys()); } catch (err) { announced = new Set(); }
-  refreshHeader();
+  if (store.unreadable()) await askUnreadable();
+  tookSave();
   // The game always opens on the main screen (the user's "새로고침 하면 요거말고 메인화면 뜨게", 2026-12-20; until
   // then a draft in progress or a waiting result opened first). The 플레이 button says 이어하기 or 결과 보기 and
   // leads back: nothing of the draft is lost.
@@ -1416,7 +1620,7 @@ async function boot(d) {
   try {
     const updates = startUpdates({
       win: window,
-      canReload: () => app.viewId === 'lobby' && !document.querySelector('dialog[open]'),
+      canReload,
       onNotice: (text) => toast(text, { kind: 'info', icon: 'info' }),
     });
     updates.check({ boot: true }).catch(() => {});
@@ -1427,9 +1631,7 @@ async function boot(d) {
   // visitor count and the 거래소 (cloud-firebase.js). false at once on claude.ai and while no project is set.
   try { await installFirebaseCloud(); } catch (err) { console.warn('[shell] firebase', err); }
   try {
-    const p = store.connect((remote) => {
-      if (setSave(remote)) toast('계정에 저장된 진행 상황을 불러왔어요', { kind: 'good', icon: 'check' });
-    });
+    const p = connectStore();
     if (p && typeof p.catch === 'function') p.catch((err) => console.warn('[shell] store.connect', err));
   } catch (err) {
     console.warn('[shell] store.connect', err);
@@ -1444,8 +1646,11 @@ async function boot(d) {
     shareProfileSoon(6000); // 계정: this account's profile, once the shared store answers
     // 친구 접속 표시 (2026-12-20): while the game is open the profile is written again every SEEN_BEAT_MS, so
     // friends see 접속 중 (profile.onlineState reads the profile's time). Also in a tab behind another window
-    // (2026-12-21, the user's "나간게 아니라 다른 창에 있기만 해도"): that player has not left and can be invited.
+    // (2026-12-21, the user's "나간게 아니라 다른 창에 있기만 해도"): that player has not left and can be invited. For the
+    // first PRESENCE_HIDDEN_MS only: after that publish() writes nothing ('hidden'), and hub.js writes at once when the
+    // tab is shown again.
     setInterval(() => {
+      syncFromOtherTab(); // what others see of this account is never an older save's name or trophies
       try {
         const p = app.profiles.publish(save, { force: true });
         if (p && typeof p.catch === 'function') p.catch(() => {});

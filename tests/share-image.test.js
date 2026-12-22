@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import * as L from '../game/logic.js';
 import { buildDB, FORMATIONS } from '../game/data.js';
-import { bestXIPicture, drawBestXI, dataUrlBytes, saveBestXIImage, SHOT_W, SHOT_H } from '../game/share-image.js';
+import { bestXIPicture, drawBestXI, cardBox, dataUrlBytes, saveBestXIImage, SHOT_W, SHOT_H } from '../game/share-image.js';
 
 let passed = 0, failed = 0;
 async function test(name, fn) {
@@ -11,32 +11,50 @@ async function test(name, fn) {
 }
 const db = buildDB();
 
-/** A save that owns every card (two copies) with a 베스트 VII. */
-function fullSave() {
+/** A save that owns every card (two copies) with a 베스트 VII in that formation. */
+function fullSave(formation = '321') {
   const s = L.newSave(1000);
   for (const c of db.cards) {
     s.owned[c.squad] = (s.owned[c.squad] | 0) | (1 << Number(c.id.slice(c.id.lastIndexOf('-') + 1)));
     s.copies[c.id] = 2;
   }
   // a first 베스트 VII (as after a first draft), then the automatic one
-  s.bestXI = { formation: '321', slots: L.autoBestXISlots(s, '321'), at: 1000, auto: true };
+  s.bestXI = { formation, slots: L.autoBestXISlots(s, formation), at: 1000, auto: true };
   L.syncBestXI(s);
   return s;
 }
-/** A 2D context that records what was drawn and measures text by its length. */
+/**
+ * A 2D context that records what was drawn and measures text by its length. cards: per card (each starts with its
+ * shadow) the corner points of every shape and the place of every text.
+ */
 function fakeCtx() {
   const calls = [];
   const texts = [];
+  const cards = [];
   const grad = { addColorStop() {} };
-  return new Proxy({ calls, texts }, {
+  const note = (k, a) => {
+    const card = cards[cards.length - 1];
+    if (!card) return;
+    if (k === 'moveTo' || k === 'lineTo') card.points.push([a[0], a[1]]);
+    if (k === 'arcTo') card.points.push([a[0], a[1]], [a[2], a[3]]);
+    if (k === 'arc') card.points.push([a[0] - a[2], a[1] - a[2]], [a[0] + a[2], a[1] + a[2]]);
+  };
+  return new Proxy({ calls, texts, cards }, {
     get(t, k) {
       if (k in t) return t[k];
       if (k === 'measureText') return (s) => ({ width: String(s).length * 16 });
       if (k === 'createLinearGradient') return () => grad;
-      if (k === 'fillText') return (s, x, y) => { texts.push(String(s)); calls.push(k); assert.ok(Number.isFinite(x) && Number.isFinite(y), `fillText at ${x}, ${y}`); };
-      return (...a) => { calls.push(k); for (const v of a) if (typeof v === 'number') assert.ok(Number.isFinite(v), `${String(k)} got ${v}`); };
+      if (k === 'fillText') {
+        return (s, x, y) => {
+          texts.push(String(s));
+          calls.push(k);
+          assert.ok(Number.isFinite(x) && Number.isFinite(y), `fillText at ${x}, ${y}`);
+          if (cards.length) cards[cards.length - 1].words.push([String(s), x, y]);
+        };
+      }
+      return (...a) => { calls.push(k); note(k, a); for (const v of a) if (typeof v === 'number') assert.ok(Number.isFinite(v), `${String(k)} got ${v}`); };
     },
-    set(t, k, v) { t[k] = v; return true; },
+    set(t, k, v) { t[k] = v; if (k === 'shadowBlur' && v > 0) cards.push({ points: [], words: [] }); return true; },
   });
 }
 
@@ -91,6 +109,34 @@ await test('the painter runs on a 2D context: every name, the rating and the for
   assert.ok(ctx.calls.length > 100);
   assert.equal(SHOT_W, 1080);
   assert.equal(SHOT_H, 1350);
+});
+
+await test('in every formation each card stands clear of the others, its MOM tab and star row included', () => {
+  for (const f of Object.keys(FORMATIONS)) {
+    const s = fullSave(f);
+    for (const c of db.cards) s.enh[c.id] = 5;
+    L.syncBestXI(s);
+    const m = bestXIPicture(s, 0);
+    assert.equal(m.formation, FORMATIONS[f].name);
+    const boxes = m.slots.map(cardBox);
+    boxes.forEach((a, i) => boxes.forEach((b, j) => {
+      if (i >= j) return;
+      const clear = a.x + a.w <= b.x || b.x + b.w <= a.x || a.bottom <= b.top || b.bottom <= a.top;
+      assert.ok(clear, `${m.formation}: ${m.slots[i].pos} (slot ${i}) and ${m.slots[j].pos} (slot ${j}) overlap`);
+    }));
+    // the painter keeps to those boxes: every shape of a card, and its name on its own card
+    const ctx = fakeCtx();
+    drawBestXI(ctx, m);
+    assert.equal(ctx.cards.length, 7);
+    ctx.cards.forEach((card, i) => {
+      const b = boxes[i];
+      for (const [x, y] of card.points) assert.ok(x >= b.x && x <= b.x + b.w && y >= b.top && y <= b.bottom, `${m.formation} slot ${i}: a shape at ${x}, ${y}`);
+      const name = card.words.find((w) => w[0] === m.slots[i].name);
+      assert.ok(name && name[2] > b.y && name[2] < b.y + b.h, `${m.formation} slot ${i}: its name`);
+    });
+    // and the whole team on the picture, under the head and above the foot
+    for (const b of boxes) assert.ok(b.x >= 60 && b.x + b.w <= SHOT_W - 60 && b.top > 262 && b.bottom < SHOT_H - 70, `${m.formation}: inside the picture`);
+  }
 });
 
 await test('dataUrlBytes reads a base64 data URL', () => {

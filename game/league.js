@@ -324,6 +324,21 @@ function statusOf(save, def, half = false) {
   return { open: !lock, lockText: lock, fee, free: fee === 0, canPay: coins >= fee };
 }
 
+/**
+ * What a loss at a stadium / special would take now (settleStadium books the same): { trophies, down }. trophies = the
+ * whole fee's worth or as many as there are, also when the entry is free; down = the league it would drop to, or null.
+ */
+export function lossAt(save, id, half = false) {
+  const g = lg(save);
+  const def = STADIUMS.find((d) => d.id === id) || SPECIALS.find((d) => d.id === id) || null;
+  if (!def) return { trophies: 0, down: null };
+  const tr = Math.max(0, Number(g.tr) || 0);
+  const trophies = Math.min(tr, feeOf(def, half));
+  const line = relegationLine(g.lv);
+  const down = !(g.shield > 0) && line !== null && tr - trophies < line ? leagueDef(g.lv - 1) : null;
+  return { trophies, down };
+}
+
 /** Every stadium with its state: [{ ...def, open, lockText, fee (now), free, canPay }]. */
 export function stadiumList(save, half = false) {
   return STADIUMS.map((def) => ({ ...def, ...statusOf(save, def, half), fee: feeNow(save, def, half), baseFee: feeOf(def, half) }));
@@ -542,13 +557,16 @@ function settleStadium(save, c, now) {
 // centre / right for every kick of their own; the opponent's kicks are played by themselves (the user: "차는것만
 // 만들어 막는건 괜찮음"). The chances are the bonus penalty's (logic.js): a keeper - and the opponent's kicker - goes
 // left / centre / right with PK_DIVE, a kick to a side misses the goal with PK_WIDE, and a kick is saved when
-// the keeper went its way. So both sides score alike: the shootout is a guessing game, not a rating check.
+// the keeper went its way. So both sides score alike and no aim is better than another: the shootout is a guessing
+// game, not a rating check.
 // Every kick is written to the save at once, and while one waits no other match starts.
 // ---------------------------------------------------------------------------
 
 export const PK_ROUNDS = 5;
 export const PK_MAX = 30;
-const PK_DIVE = [0.36, 0.28, 0.36];   // as in logic.js (the bonus penalty)
+// As in logic.js (the bonus penalty). A centre kick never goes wide, so the keeper stays there more often: every aim
+// scores 64 % (centre 1 - 0.36, a side 0.94 x 0.68). With 36 / 28 / 36 the centre scored 72 % and a side 60 %.
+const PK_DIVE = [0.32, 0.36, 0.32];
 const PK_WIDE = 0.06;
 const PK_PENDING = '승부차기를 먼저 끝내 주세요';
 const sum01 = (a) => a.reduce((n, x) => n + (x ? 1 : 0), 0);
@@ -773,24 +791,27 @@ const cupDef = (id) => CUPS.find((c) => c.id === id) || null;
 /**
  * The three prizes a cup offers at offer number `n` (0, 1, 2, ...: a 갱신 or a finished run moves to the next):
  * [{ kind: 'card', cardId, name, tier, n, text } · { kind: 'pack', grade, n, text } · { kind: 'item', key, n, text }]
- * in round order, with its 트로피 milestone in `mile`. Deterministic in (cup id, n). half = as the 베스트 VII gets them:
- * the same prizes with half the count (at least one) and half the milestone.
+ * in round order, with its 트로피 milestone in `mile` (the run's total once that round is won) and in `gain` what winning
+ * that round adds to the 트로피. Deterministic in (cup id, n). half = as the 베스트 VII gets them: the same prizes with
+ * half the count (at least one) and half the milestone.
  */
 export function cupOffers(cupId, n = 0, half = false) {
   const def = cupDef(cupId);
   if (!def) return [];
   const rng = mulberry32(hashStr(`${def.id}:offer:${Math.max(0, Math.trunc(Number(n)) || 0)}`));
+  const miles = def.miles.map((m) => (half ? halfPrize(m) : m));
   return def.prizes.map((p, i) => {
-    const mile = half ? halfPrize(def.miles[i]) : def.miles[i];
+    const mile = miles[i];
+    const gain = mile - (i > 0 ? miles[i - 1] : 0);
     const cntOf = (x) => (half ? halfCount(x) : x);
     if (p.kind === 'card') {
       const pool = DB.cards.filter((c) => c.tier === p.tier);
       const c = pool[Math.min(pool.length - 1, Math.floor(rng() * pool.length))];
-      return { kind: 'card', cardId: c.id, name: c.name, label: c.label, tier: p.tier, n: cntOf(p.n), mile, text: `${c.name} ${c.label} (${TIER_NAME[p.tier]}) ${cntOf(p.n)}장` };
+      return { kind: 'card', cardId: c.id, name: c.name, label: c.label, tier: p.tier, n: cntOf(p.n), mile, gain, text: `${c.name} ${c.label} (${TIER_NAME[p.tier]}) ${cntOf(p.n)}장` };
     }
-    if (p.kind === 'pack') return { kind: 'pack', grade: p.grade, n: cntOf(p.n), mile, text: `${PACK_NAME[p.grade - 1]} ${cntOf(p.n)}개` };
+    if (p.kind === 'pack') return { kind: 'pack', grade: p.grade, n: cntOf(p.n), mile, gain, text: `${PACK_NAME[p.grade - 1]} ${cntOf(p.n)}개` };
     const [key, cnt] = p.pick[Math.min(p.pick.length - 1, Math.floor(rng() * p.pick.length))];
-    return { kind: 'item', key, n: cntOf(cnt), mile, text: `${ITEM_NAME[key]} ${cntOf(cnt)}${ITEM_UNIT[key]}` };
+    return { kind: 'item', key, n: cntOf(cnt), mile, gain, text: `${ITEM_NAME[key]} ${cntOf(cnt)}${ITEM_UNIT[key]}` };
   });
 }
 
@@ -954,8 +975,7 @@ function settleCup(save, c, now) {
   g.stat.p += 1;
   if (won) {
     g.stat.w += 1;
-    const mile = (i) => (run.bx ? halfPrize(def.miles[i]) : def.miles[i]);
-    trophies = mile(k) - (k > 0 ? mile(k - 1) : 0);
+    trophies = run.offers[k].gain;   // the number on the round's row
     g.tr += trophies;
     prize = grant(save, run.offers[k], r);
     promoted = promote(g);
@@ -1080,7 +1100,10 @@ function oddsOf(kind, margin) {
   const c = WIN_CURVES[kind] || WIN_CURVES.plain;
   const win = curveAt(c.win, margin);
   const loss = Math.min(100 - win, curveAt(c.loss, margin));
-  return { win: Math.round(win), draw: Math.max(0, Math.round(100 - win - loss)), loss: Math.round(loss) };
+  // the draw is what the rounded win and loss leave: rounding all three by themselves gave 99 or 101 in all
+  const w = Math.round(win);
+  const l = Math.min(100 - w, Math.round(loss));
+  return { win: w, draw: 100 - w - l, loss: l };
 }
 const recDef = (def) => (isObj(def) ? { opp: Number(def.opp) || 0, twist: def.twist || '' } : { opp: Number(def) || 0, twist: '' });
 export function winOdds(def, power) {

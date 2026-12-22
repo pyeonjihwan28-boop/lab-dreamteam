@@ -18,10 +18,11 @@
 //   Firestore transaction: set-if-not-busy, the same holder renews, ttl clamped to 1..600 s, `data` merged into
 //   the body with every grant. Its times are the store's: this browser's clock is corrected by what one
 //   serverTimestamp() write to `clocks/<uid>` says (a device whose clock is off still agrees with the others).
+//   A stored end further ahead than LEASE_TTL_MAX was not written by the game and holds nothing.
 // - A query that filters on one field and orders by another would need a hand-made index in Firestore: such a
 //   query sends only its filters and is sorted and cut here.
-// - count() is one aggregate read (getCountFromServer): the visitor count asks every minute from every open
-//   game, and reading every heartbeat each time would pass the free plan's daily reads with one class online.
+// - count() is one aggregate read (getCountFromServer): the visitor count asks every ten seconds from every game
+//   in sight, and reading every heartbeat each time would pass the free plan's daily reads with one class online.
 // - The viewer is the anonymous Firebase user of this browser: user.id() = its uid, user.can() = true,
 //   user.profiles() = {} (no names here: the 거래소 says "동료").
 //
@@ -34,6 +35,10 @@ export const FIREBASE_SDK_VERSION = '13.5.1';
 export const ALLOWED = Object.freeze(['market', 'presence', 'profiles', 'inbox', 'chat']);   // chat: the lobby's 전체 채팅 (world.js)
 export const LEASE_SUFFIX = '_leases';
 export const CLOCK_COLLECTION = 'clocks';
+/** The longest a lease can run (ms). */
+export const LEASE_TTL_MAX = 600000;
+/** Told to the page (an event on window) when the store comes, which may be long after the game has started. */
+export const CLOUD_EVENT = 'ldt:cloud';
 
 const SEG_RE = /^[A-Za-z0-9_\-.~:@+]+$/;
 const OPS = new Set(['==', '!=', '<', '<=', '>', '>=', 'in', 'not-in', 'array-contains']);
@@ -186,22 +191,31 @@ export function createFirestoreDb({ sdk, fs, serverNow, allowed = ALLOWED }) {
         if (typeof holder !== 'string' || holder === '') throw { code: 'invalid_argument', message: 'holder must be a non-empty string' };
         let ttl = Number(options.ttlMs);
         if (!Number.isFinite(ttl) || ttl === 0) ttl = 30000;
-        ttl = Math.min(600000, Math.max(1000, ttl));
+        ttl = Math.min(LEASE_TTL_MAX, Math.max(1000, ttl));
         const data = options.data === undefined ? undefined : jsonCopy(options.data);
         if (data !== undefined && !isPlain(data)) throw new TypeError('acquire() data needs an object');
         const lease = sdk.doc(fs, leasePath);
-        return sdk.runTransaction(fs, async (tx) => {
-          const cur = await tx.get(lease);
-          const t = Math.floor(now());
-          const has = typeof cur.exists === 'function' ? cur.exists() : cur.exists;
-          const c = has ? cur.data() || {} : null;
-          if (c && Number(c.expiresAt) > t && c.holder !== holder) {
-            return { acquired: false, expiresAt: new Date(Number(c.expiresAt)).toISOString() };
-          }
-          tx.set(lease, { holder, expiresAt: t + ttl });
-          if (data !== undefined) tx.set(ref(), data, { merge: true });
-          return { acquired: true, version: 0, expiresAt: new Date(t + ttl).toISOString(), holder };
-        });
+        let others = false;   // the lease document is somebody else's
+        try {
+          return await sdk.runTransaction(fs, async (tx) => {
+            const cur = await tx.get(lease);
+            const t = Math.floor(now());
+            const has = typeof cur.exists === 'function' ? cur.exists() : cur.exists;
+            const c = has ? cur.data() || {} : null;
+            const until = c ? Number(c.expiresAt) : NaN;
+            others = !!c && c.holder !== holder;
+            // an end nobody's game could have written (years ahead) must not freeze the document
+            if (others && until > t && until <= t + LEASE_TTL_MAX) return { acquired: false, expiresAt: new Date(until).toISOString() };
+            tx.set(lease, { holder, expiresAt: t + ttl });
+            if (data !== undefined) tx.set(ref(), data, { merge: true });
+            return { acquired: true, version: 0, expiresAt: new Date(t + ttl).toISOString(), holder };
+          });
+        } catch (e) {
+          // The Rules hand over a lease only once it is over by the server's clock. Refused there: this browser's idea
+          // of that clock runs a little ahead, so the lease is busy - which must not read as "may not write at all".
+          if (others && codeOf(e) === 'permission-denied') return { acquired: false, expiresAt: new Date(Math.floor(now()) + 1000).toISOString() };
+          throw e;
+        }
       }),
       onSnapshot: (next, error) => {
         try {
@@ -309,9 +323,10 @@ function codeOf(e) {
 /**
  * How far the store's clock is from this device's (ms to add to Date.now()): one serverTimestamp() write to
  * `clocks/<uid>` read back. 0 when it cannot be learned (refused, unreachable, or not answered within
- * timeoutMs: a write to a store that is not there waits for ever); onError(code) says why.
+ * timeoutMs: a write to a store that is not there waits for ever); onError(code) says why. onLate() = the answer
+ * that was given up came after all: the store can be asked again.
  */
-export async function learnOffset({ sdk, fs, uid, now = () => Date.now(), timeoutMs = 0, onError = null }) {
+export async function learnOffset({ sdk, fs, uid, now = () => Date.now(), timeoutMs = 0, onError = null, onLate = null }) {
   const say = (code) => { try { if (typeof onError === 'function') onError(code); } catch { /* ignore */ } };
   const LATE = {};
   const work = (async () => {
@@ -332,7 +347,11 @@ export async function learnOffset({ sdk, fs, uid, now = () => Date.now(), timeou
     }
   })();
   const r = await withLimit(work, timeoutMs, LATE);
-  if (r === LATE) { say('timeout'); return 0; }
+  if (r === LATE) {
+    say('timeout');
+    if (typeof onLate === 'function') work.then(() => onLate()).catch(() => {});
+    return 0;
+  }
   return r;
 }
 
@@ -439,6 +458,7 @@ export function installFirebaseCloud({ win = typeof window !== 'undefined' ? win
     const set = (patch) => { if (current()) Object.assign(status, patch); };
     try {
       if (!win || (win.claude && typeof win.claude.use === 'function')) return false;
+      if (win.location && win.location.protocol === 'file:') return false;   // a file on a disk has no shared store (SPEC 1), even one built --with-firebase
       const cfg = config === undefined ? await readConfig() : config;
       if (!validConfig(cfg)) { set({ configured: false, ok: false, stage: 'idle', code: '', store: '' }); return false; }
       set({ configured: true, ok: false, busy: true, stage: 'sdk', code: '', store: '' });
@@ -458,11 +478,23 @@ export function installFirebaseCloud({ win = typeof window !== 'undefined' ? win
         set({ stage: 'store' });
         const fs = S.getFirestore(fbApp);
         let storeCode = '';
-        const off = await learnOffset({ sdk: S, fs, uid, timeoutMs: storeMs, onError: (c) => { storeCode = c; } });
+        let off = 0;
+        let again = 2;
+        // The Rules and the other browsers go by the store's clock. A store too slow for storeMs does not hold the start
+        // back: the game begins with this device's clock and asks again once the store has answered (its first answer
+        // took too long to tell the time by).
+        const learn = async () => {
+          storeCode = '';
+          const ms = await learnOffset({ sdk: S, fs, uid, timeoutMs: storeMs, onError: (c) => { storeCode = c; }, onLate: () => { if (again-- > 0) learn(); } });
+          if (storeCode !== 'timeout') off = ms;
+          if (status.ok) set({ store: storeCode });
+        };
+        await learn();
         const db = createFirestoreDb({ sdk: S, fs, serverNow: () => Date.now() + off });
         if (win.claude && typeof win.claude.use === 'function') return false; // the platform came meanwhile
         win.claude = createFirebaseCloud({ db, uid });
         set({ ok: true, stage: 'done', code: '', store: storeCode });
+        try { win.dispatchEvent(new Event(CLOUD_EVENT)); } catch { /* not a page */ }
         return true;
       })();
       const r = await withLimit(work.catch((e) => {

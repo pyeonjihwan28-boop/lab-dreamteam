@@ -22,7 +22,9 @@ import { esc, fmt, iconHTML, miniCardHTML, pitchHTML, titleBadgeHTML, coinHTML }
 import { leagueBadgeSVG } from './art.js';
 import { buildProfile, readProfile, xiEnh, cleanCode, friendCode, CODE_LEN, onlineState, FRIEND_LOOK_MS } from './profile.js';
 import { TEXT_MAX, REACTIONS, REPLY_MAX, messageKey } from './inbox.js';
-import { friendLabel, refreshFriendNames, hubState, onHub, setViewing, threadWith, hasRequestFrom, sendFriendRequest, cancelRequest, deleteThread, acceptRequest, declineRequest, sendChat, toggleReaction, markThreadSeen, markNoticesSeen } from './hub.js';
+import { friendLabel, refreshFriendNames, keepFriendNames, takeNewest, hubState, onHub, setViewing, threadWith, hasRequestFrom, sendFriendRequest, cancelRequest, deleteThread, acceptRequest, declineRequest, sendChat, toggleReaction, markThreadSeen, markNoticesSeen } from './hub.js';
+import { hiddenAccounts, hideAccount } from './world.js';
+import { firebaseProblem, firebaseProblemText, firebaseStatus, retryFirebaseCloud, CLOUD_EVENT } from './cloud-firebase.js';
 
 const ico = (name, size = 20) => iconHTML(name, { size });
 const safe = (fn, d) => { try { const v = fn(); return v === undefined ? d : v; } catch (err) { return d; } };
@@ -50,6 +52,34 @@ function mount(root, cls, html) {
 }
 
 const displayName = (p, fallback = '이름 없는 계정') => (p && p.name ? p.name : fallback);
+
+/**
+ * A screen without its shared store: why, in the player's words, and a way back. On the GitHub Pages copy Firebase may
+ * have failed (a setting, the network: 다시 연결) or still be starting; `none` is for a copy that has no store at all.
+ */
+function offlineHTML(none) {
+  const p = safe(() => firebaseProblem(), null);
+  if (!p) return `<p class="so-none" role="status">${esc(safe(() => firebaseStatus().busy, false) ? '연결하는 중이에요…' : none)}</p>`;
+  const t = firebaseProblemText(p);
+  return `<p class="so-none" role="status">${esc(t.title)}</p><p class="so-hint">${esc(t.text)}</p>
+    <p><button type="button" class="btn btn-ghost" data-act="reconnect">${ico('reroll', 18)}<span>다시 연결</span></button></p>`;
+}
+/** 다시 연결: one more attempt, then the screen is loaded again (a store that has just come does that itself: onStore). */
+async function reconnect(b, load) {
+  b.disabled = true;
+  const say = b.querySelector('span');
+  if (say) say.textContent = '연결하는 중…';
+  const had = safe(() => !!window.claude, false);
+  let ok = false;
+  try { ok = await retryFirebaseCloud(); } catch (err) { ok = false; }
+  if (had || !ok) load();
+}
+/** Loads a screen again when the store comes after the start; returns the end of it. */
+function onStore(load) {
+  const fn = () => { load().catch((err) => console.error('[social] store', err)); };
+  try { window.addEventListener(CLOUD_EVENT, fn); } catch (err) { return () => {}; }
+  return () => window.removeEventListener(CLOUD_EVENT, fn);
+}
 
 /** Asks for a name in a dialog; resolves the cleaned name or null. first = the request when the game opens. */
 async function askName(app, current, { first = false } = {}) {
@@ -99,6 +129,7 @@ async function renameFriend(app, uid, realName) {
     },
   });
   if (ok !== true) return false;
+  takeNewest(app);
   const r = L.setFriendAlias(app.save, uid, typed);
   if (!r.ok) { app.toast(r.reason, { kind: 'bad', icon: 'info' }); return false; }
   if (r.alias === cur) return false;
@@ -112,6 +143,7 @@ export async function renameMe(app, { first = false } = {}) {
   const cur = L.profileName(app.save);
   const typed = await askName(app, cur, { first });
   if (typed === null) return false;
+  takeNewest(app);
   const r = L.setProfileName(app.save, typed);
   if (!r.ok) { app.toast(r.reason, { kind: 'bad', icon: 'info' }); return false; }
   if (r.name === cur) return false;
@@ -155,6 +187,7 @@ export async function chooseTitle(app) {
     },
   });
   if (ok !== true || picked === undefined) return false;
+  takeNewest(app);
   const r = L.setTitle(app.save, picked);
   if (!r.ok) { app.toast(r.reason, { kind: 'bad', icon: 'info' }); return false; }
   app.commit();
@@ -210,11 +243,11 @@ function salesHTML(app, list) {
 function profileHTML(app) {
   const { p, me } = P;
   const title = me ? '내 프로필' : '프로필';
+  if (!p && P.state === 'offline') return `${headHTML(title, 'PROFILE')}<section class="mt-sec">${offlineHTML('프로필은 온라인 게임에서만')}</section>`;
   if (!p) {
     const msg = P.state === 'loading' ? '프로필을 불러오는 중이에요…'
       : P.state === 'none' ? '프로필 없음'
-        : P.state === 'offline' ? '온라인에서만 볼 수 있음'
-          : '불러오기 실패 · 잠시 후 다시';
+        : '불러오기 실패 · 잠시 후 다시';
     return `${headHTML(title, 'PROFILE')}<section class="mt-sec"><p class="so-none" role="status">${esc(msg)}</p>
       ${P.state === 'loading' ? '' : '<p><button type="button" class="btn btn-ghost" data-act="reload">다시 불러오기</button></p>'}</section>`;
   }
@@ -225,6 +258,7 @@ function profileHTML(app) {
     : friend
       ? `<button type="button" class="btn btn-primary btn-sm" data-act="chat">${ico('chat', 18)}<span>채팅</span></button> <button type="button" class="btn btn-ghost btn-sm" data-act="friendly">${ico('ball', 18)}<span>친선 경기</span></button> <button type="button" class="btn btn-ghost btn-sm" data-act="alias">${L.friendAlias(app.save, p.uid) ? '별명 바꾸기' : '별명 정하기'}</button> <button type="button" class="btn btn-ghost btn-sm" data-act="unfriend">친구 삭제</button>`
       : friendBtnHTML(app, p.uid);
+  const unhide = !me && hiddenAccounts().has(p.uid) ? ' <button type="button" class="btn btn-ghost btn-sm" data-act="show">숨김 해제</button>' : '';
   const code = me && !P.myId
     ? '<p class="so-code-line">연결되면 친구 코드가 생겨요.</p>'
     : `<p class="so-code-line"><span>친구 코드</span> <b class="so-code num">${esc(p.code)}</b>${me ? ` <button type="button" class="btn btn-ghost btn-sm" data-act="copy">${ico('copy', 18)}<span>코드 복사</span></button>` : ''}</p>`;
@@ -238,7 +272,7 @@ function profileHTML(app) {
         ${p.title ? `<p class="so-title">${titleBadgeHTML(p.title)}</p>` : ''}
         ${code}
       </div>
-      <div class="so-card-act">${act}</div>
+      <div class="so-card-act">${act}${unhide}</div>
     </section>
     <div class="so-cols">
       <section class="mt-sec" aria-labelledby="so-xi-h">
@@ -303,7 +337,8 @@ async function loadProfile(app, { fresh = false } = {}) {
     if (r.ok) {
       P.p = r.profile;
       P.state = r.profile ? 'ready' : 'none';
-      if (r.profile && r.profile.name && L.noteFriendName(app.save, P.uid, r.profile.name)) app.commit();
+      keepFriendNames(app, [[P.uid, r.profile]]);
+      if (!alive()) return;
     } else if (!P.p) {
       P.state = r.reason === 'none' ? 'offline' : 'error';
     }
@@ -331,6 +366,8 @@ async function onProfileClick(e, app) {
   const act = b.getAttribute('data-act');
   if (act === 'home') { app.sfx('click'); goBack(app, P.from); return; } // the head's button (base.css styles [data-act="home"]): back to where the profile was opened
   if (act === 'reload') { app.sfx('click'); loadProfile(app, { fresh: true }); return; }
+  if (act === 'reconnect') { app.sfx('click'); await reconnect(b, () => loadProfile(app)); return; }
+  if (act === 'show' && P.p) { hideAccount(P.p.uid, false); app.sfx('click'); app.toast('숨김을 풀었어요', { kind: 'good', icon: 'check' }); drawProfile(); return; }
   if (act === 'trade') { app.sfx('click'); app.go('trade'); return; }
   if (act === 'rename' && P.me) {
     app.sfx('click');
@@ -365,9 +402,11 @@ async function onProfileClick(e, app) {
     return;
   }
   if (act === 'unfriend' && !P.me && P.p) {
+    const { uid } = P.p;
     const ok = await app.confirm({ title: '친구 삭제', text: `${displayName(P.p)}님을 친구 목록에서 지울까요?`, ok: '삭제', danger: true });
     if (!ok) return;
-    if (L.removeFriend(app.save, P.p.uid)) { app.commit(); app.toast('친구 목록에서 지웠어요'); }
+    takeNewest(app);
+    if (L.removeFriend(app.save, uid)) { app.commit(); app.toast('친구 목록에서 지웠어요'); }
     drawProfile();
   }
 }
@@ -385,7 +424,9 @@ export const profileView = {
     P.sales = undefined;
     P.state = 'loading';
     root.onclick = (e) => { onProfileClick(e, app).catch((err) => console.error('[social] profile', err)); };
-    P.off = onHub(() => { if (!P.me && P.p) drawProfile(); });
+    const hubOff = onHub(() => { if (!P.me && P.p) drawProfile(); });
+    const storeOff = onStore(() => loadProfile(app));
+    P.off = () => { hubOff(); storeOff(); };
     loadProfile(app).catch((err) => { console.error('[social] profile', err); P.state = 'error'; drawProfile(); });
   },
   leave() {
@@ -459,7 +500,7 @@ function friendsHTML(app) {
   const codeBox = online
     ? `<p class="so-mycode"><b class="so-code num" id="so-mycode">${esc(my)}</b> <button type="button" class="btn btn-ghost btn-sm" data-act="copy">${ico('copy', 18)}<span>코드 복사</span></button></p>
        <p class="so-hint">친구가 이 코드를 입력하면 요청 도착</p>`
-    : `<p class="so-none" role="status">${F.myId === undefined ? '연결하는 중이에요…' : '친구 추가는 온라인에서만'}</p>`;
+    : F.myId === undefined ? '<p class="so-none" role="status">연결하는 중이에요…</p>' : offlineHTML('친구 추가는 온라인 게임에서만');
   const rows = list.length
     ? `<ul class="so-list">${list.map((f) => friendRowHTML(app, f)).join('')}</ul>`
     : '<p class="so-none">친구 없음 · 코드 입력이나 순위표·거래소의 계정에서 요청</p>';
@@ -523,12 +564,9 @@ async function loadFriends(app) {
   const sentIds = safe(() => app.save.social.sent.map((x) => x.id), []);
   const got = await profiles.getMany([...L.friendList(app.save).map((f) => f.id), ...sentIds]);
   if (!alive()) return;
-  let renamed = false;
-  for (const [uid, p] of got) {
-    F.profs.set(uid, p);
-    if (p && p.name && L.noteFriendName(app.save, uid, p.name)) renamed = true;
-  }
-  if (renamed) app.commit();
+  for (const [uid, p] of got) F.profs.set(uid, p);
+  keepFriendNames(app, got);
+  if (!alive()) return;
   const keep = F.root.querySelector('#so-code-in');
   const had = keep && document.activeElement === keep;
   if (keep) F.code = keep.value;
@@ -572,6 +610,7 @@ async function onFriendsClick(e, app) {
   if (!b || b.disabled) return;
   const act = b.getAttribute('data-act');
   if (act === 'home') { app.sfx('click'); app.go('lobby'); return; }
+  if (act === 'reconnect') { app.sfx('click'); await reconnect(b, () => loadFriends(app)); return; }
   if (act === 'me') { app.sfx('click'); app.go('profile', { from: 'friends' }); return; }
   if (act === 'copy') { app.sfx('click'); const el = F.root.querySelector('#so-mycode'); if (el) app.copy(el.textContent.trim()); return; }
   if (act === 'open') { app.sfx('click'); app.go('profile', { uid: b.getAttribute('data-uid'), from: 'friends' }); return; }
@@ -609,13 +648,15 @@ export const friendsView = {
         F.code = v;
       }
     });
-    F.off = onHub(() => {
+    const hubOff = onHub(() => {
       if (!F.root || !F.root.isConnected || F.busy) return;
       const inp = F.root.querySelector('#so-code-in');
       const had = inp && document.activeElement === inp;
       if (inp) F.code = inp.value;
       drawFriends(had ? '#so-code-in' : '');
     });
+    const storeOff = onStore(() => loadFriends(app));
+    F.off = () => { hubOff(); storeOff(); };
     loadFriends(app).catch((err) => console.error('[social] friends', err));
     if (F.look) clearInterval(F.look);
     F.look = app.fast === true ? 0 : setInterval(() => { lookFriends(app).catch((err) => console.error('[social] look', err)); }, FRIEND_LOOK_MS);
@@ -660,7 +701,7 @@ function rankHTML(app) {
   const tabs = `<div class="so-tabs" role="tablist" aria-label="순위 기준">${RANK_TABS.map((t) => `<button type="button" role="tab" class="so-tab${t.id === tab.id ? ' is-on' : ''}" aria-selected="${t.id === tab.id}" data-act="tab" data-by="${t.id}">${esc(t.name)}</button>`).join('')}</div>`;
   let body;
   if (R.state === 'loading' && !R.list) body = '<p class="so-none" role="status">순위표를 불러오는 중이에요…</p>';
-  else if (R.state === 'offline') body = '<p class="so-none" role="status">순위표는 온라인에서만</p>';
+  else if (R.state === 'offline' || (R.state === 'error' && !R.list && safe(() => firebaseProblem(), null))) body = offlineHTML('순위표는 온라인 게임에서만');
   else if (R.state === 'error' && !R.list) body = '<p class="so-none" role="status">순위표를 불러오지 못했어요.</p><p><button type="button" class="btn btn-ghost" data-act="reload">다시 불러오기</button></p>';
   else if (!R.list || !R.list.length) body = '<p class="so-none">순위표가 비어 있음</p>';
   else {
@@ -702,6 +743,7 @@ async function onRankClick(e, app) {
   const act = b.getAttribute('data-act');
   if (act === 'home') { app.sfx('click'); app.go('lobby'); return; }
   if (act === 'reload') { app.sfx('click'); loadRank(app, { fresh: true }); return; }
+  if (act === 'reconnect') { app.sfx('click'); await reconnect(b, () => loadRank(app, { fresh: true })); return; }
   if (act === 'tab') { app.sfx('tick'); R.by = b.getAttribute('data-by') || 'tr'; loadRank(app); return; }
   if (act === 'open') { app.sfx('click'); app.go('profile', { uid: b.getAttribute('data-uid'), from: 'rank' }); return; }
   if (act === 'friend' || act === 'accept') {
@@ -728,7 +770,9 @@ export const rankView = {
     R.root = root;
     R.app = app;
     root.onclick = (e) => { onRankClick(e, app).catch((err) => console.error('[social] rank', err)); };
-    R.off = onHub(() => drawRank());
+    const hubOff = onHub(() => drawRank());
+    const storeOff = onStore(() => loadRank(app));
+    R.off = () => { hubOff(); storeOff(); };
     loadRank(app).catch((err) => { console.error('[social] rank', err); R.state = 'error'; drawRank(); });
   },
   leave() {
@@ -748,22 +792,23 @@ const dayText = (t) => { try { return new Date(t).toLocaleDateString('ko-KR', { 
 
 function mailHTML(app) {
   const st = hubState(app.save);
+  const wait = '<p class="so-none">연결되면 보여요</p>';   // no store: nobody can say that nothing has come
   const reqs = st.requests.length
     ? `<ul class="so-list">${st.requests.map((r) => `<li class="so-li so-req">
         <button type="button" class="so-row" data-act="open" data-uid="${esc(r.from)}" aria-label="${esc(`${r.name || '이름 없는 계정'} 프로필 보기`)}">
           ${avatarHTML(r.name)}
-          <span class="so-row-tx"><b>${esc(r.name || '이름 없는 계정')}</b><small class="so-row-line"><span>친구 요청 · ${esc(dayText(r.t))}</span></small></span>
+          <span class="so-row-tx"><b>${esc(r.name || '이름 없는 계정')}</b><small class="so-row-line"><span>친구 요청 · ${esc(dayText(r.t))}</span><span>친구 코드 <b class="num">${esc(friendCode(r.from))}</b></span></small></span>
         </button>
         <span class="so-req-acts"><button type="button" class="btn btn-primary btn-sm" data-act="accept" data-uid="${esc(r.from)}">수락</button><button type="button" class="btn btn-ghost btn-sm" data-act="decline" data-uid="${esc(r.from)}">거절</button></span>
       </li>`).join('')}</ul>`
-    : '<p class="so-none">받은 친구 요청이 없어요.</p>';
+    : st.ok ? '<p class="so-none">받은 친구 요청이 없어요.</p>' : wait;
   const chats = st.threads.length
     ? `<ul class="so-list">${st.threads.map((t) => `<li class="so-li"><button type="button" class="so-row" data-act="chat" data-uid="${esc(t.peer)}" aria-label="${esc(`${t.name}님과 채팅${t.unread ? `, 새 메시지 ${t.unread}개` : ''}`)}">
         ${avatarHTML(t.name, { friend: true })}
         <span class="so-row-tx"><b>${esc(t.name)}</b><small class="so-row-line"><span class="so-prev">${t.last.mine ? '나: ' : ''}${esc(t.last.text)}</span></small></span>
         <span class="so-row-end"><small>${esc(timeText(t.last.t))}</small>${t.unread ? `<span class="badge" aria-hidden="true">${esc(t.unread)}</span>` : ''}</span>
       </button><button type="button" class="btn btn-ghost btn-sm so-li-btn" data-act="clear" data-uid="${esc(t.peer)}" aria-label="${esc(`${t.name}님과의 대화 지우기`)}">삭제</button></li>`).join('')}</ul>`
-    : '<p class="so-none">메시지 없음 · 친구 화면에서 채팅 시작</p>';
+    : st.ok ? '<p class="so-none">메시지 없음 · 친구 화면에서 채팅 시작</p>' : wait;
   const notices = st.notices.length
     ? `<ul class="so-notices">${st.notices.map((n) => `<li class="so-notice${M.fresh.has(n.id) ? ' is-new' : ''}">
         <p class="so-notice-h"><b>${esc(n.title)}</b>${M.fresh.has(n.id) ? '<span class="so-tag">NEW</span>' : ''}<small>${esc(dayText(n.t))}</small></p>
@@ -771,7 +816,7 @@ function mailHTML(app) {
         ${n.act === 'tutorial' ? `<p class="so-notice-acts"><button type="button" class="btn btn-primary btn-sm" data-act="tutorial">${ico('info', 18)}<span>튜토리얼 보기</span></button></p>` : n.act === 'lab' ? `<p class="so-notice-acts"><button type="button" class="btn btn-primary btn-sm" data-act="lab">${ico('info', 18)}<span>랩에게 물어보기</span></button></p>` : ''}
       </li>`).join('')}</ul>`
     : '<p class="so-none">공지가 없어요.</p>';
-  const offline = '';
+  const offline = !st.ok && safe(() => firebaseProblem(), null) ? `<section class="mt-sec">${offlineHTML('')}</section>` : '';
   return `${headHTML('우편함', 'MAIL')}
     ${offline}
     <div class="so-cols">
@@ -806,6 +851,7 @@ async function onMailClick(e, app) {
   if (act === 'tutorial') { app.sfx('click'); app.openModal('tutorial'); return; }
   if (act === 'lab') { app.sfx('click'); if (typeof app.openLab === 'function') app.openLab(); return; }
   if (act === 'clear') { await clearChat(app, uid); return; }
+  if (act === 'reconnect') { app.sfx('click'); await reconnect(b, drawMail); return; }
   if (act === 'accept' || act === 'decline') {
     b.disabled = true;
     const r = act === 'accept' ? await acceptRequest(app, uid) : await declineRequest(app, uid);
@@ -903,7 +949,7 @@ function msgHTML(app, m) {
 
 function chatLogHTML(app) {
   const msgs = threadWith(C.peer, app.save);
-  if (!msgs.length) return '<p class="so-none so-chat-empty">메시지 없음</p>';
+  if (!msgs.length) return `<p class="so-none so-chat-empty">${hubState(app.save).ok ? '메시지 없음' : '연결되면 보여요'}</p>`;
   let day = '';
   return msgs.map((m) => {
     const d = dayText(m.t);
@@ -1116,7 +1162,11 @@ export const chatView = {
       e.preventDefault();
       submitChat(app).catch((err) => { console.error('[social] chat', err); C.busy = false; });
     });
-    C.off = onHub(() => { drawChat({ keep: true }); if (C.peer) markThreadSeen(app, C.peer); });
+    C.off = onHub(() => {
+      const field = root.querySelector('#so-chat-in');
+      drawChat({ keep: true, whole: !!field && field.disabled && hubState(app.save).ok });   // whole: the store has come, the field opens
+      if (C.peer) markThreadSeen(app, C.peer);
+    });
     drawChat({ whole: true });
     refreshFriendNames(app).then((changed) => { if (changed && C.root && C.root.isConnected) { const h = C.root.querySelector('.view-head h1'); if (h) h.textContent = friendLabel(app.save, C.peer); } });
     if (C.peer) markThreadSeen(app, C.peer);

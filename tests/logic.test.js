@@ -929,6 +929,7 @@ test('3,000 bot drafts over all formations and modes: valid rolls, no soft-lock,
 });
 
 test('MOM ticket guarantee', () => {
+  const waits = { yes: 0, no: 0 };
   for (let seed = 1; seed <= 400; seed++) {
     const rng = seeded(seed);
     const s = L.newSave();
@@ -941,12 +942,18 @@ test('MOM ticket guarantee', () => {
       const ch = botChoice(s, roll);
       L.pick(s, ch.id, ch.slot);
     }
+    // what the draft's MOM button asks (draft.js momCardFits): is there an open slot for any MOM card?
+    const fits = db.momCardIds.some((id) => L.openSlotsFor(s, id).length > 0);
+    waits[fits ? 'no' : 'yes'] += 1;
     const roll = L.spin(s, { mom: true }, rng);
     checkRoll(s, roll, true);
     assert.equal(s.inv.mom, 2);
+    // the ticket brings a MOM card that can be placed exactly when the button says so
+    assert.equal(L.openSlotsFor(s, roll.cards.find((id) => card(id).mom)).length > 0, fits, `seed ${seed}`);
     assert.equal(L.spin(s, { mom: true }, rng), null, 'not while cards are showing');
     assert.equal(s.inv.mom, 2);
   }
+  assert.ok(waits.yes > 5 && waits.no > 100, `both cases came up: ${JSON.stringify(waits)}`);
   // all four MOM squads come up from an empty team (MOM cards: 천서준 FW, 편지환 FW, 김규승 DF, 남경모 DF)
   assert.deepEqual(db.momCardIds.map((id) => `${card(id).name} ${card(id).pos}`).sort(),
     ['김규승 DF', '남경모 DF', '천서준 FW', '편지환 FW']);
@@ -1492,7 +1499,7 @@ test('penalty: once per result, goal doubles the draft coins (minus record bonus
   assert.deepEqual(L.penalty(v, 1, seq(0.9, 0.01)), { goal: true, dive: 2, miss: false, bonus: v.lastResult.total - 100, loss: 0 }, 'centre never goes wide');
   assert.deepEqual([u.stats.penTaken, u.stats.penGoals], [1, 0]);
 
-  // probabilities: dive 0.36 / 0.28 / 0.36, corners wide 6 %
+  // probabilities: dive 0.32 / 0.36 / 0.32, corners wide 6 %
   const rng = seeded(99);
   const N = 30000;
   const rates = [0, 1, 2].map((aim) => {
@@ -1504,9 +1511,23 @@ test('penalty: once per result, goal doubles the draft coins (minus record bonus
     }
     return goals / N;
   });
-  assert.ok(Math.abs(rates[0] - 0.64 * 0.94) < 0.015, `left ${rates[0]}`);
-  assert.ok(Math.abs(rates[1] - 0.72) < 0.015, `centre ${rates[1]}`);
-  assert.ok(Math.abs(rates[2] - 0.64 * 0.94) < 0.015, `right ${rates[2]}`);
+  assert.ok(Math.abs(rates[0] - 0.68 * 0.94) < 0.015, `left ${rates[0]}`);
+  assert.ok(Math.abs(rates[1] - 0.64) < 0.015, `centre ${rates[1]}`);
+  assert.ok(Math.abs(rates[2] - 0.68 * 0.94) < 0.015, `right ${rates[2]}`);
+  // no aim is the better one (the centre scored 72 % against 60 % with the dives at 0.36 / 0.28 / 0.36, so it was
+  // no guessing game): counted exactly, every aim against an even grid of the two draws
+  const exact = [0, 1, 2].map((aim) => {
+    let goals = 0;
+    for (let i = 0; i < 100; i++) {
+      for (let j = 0; j < 50; j++) {
+        const w = L.newSave();
+        w.lastResult = { total: 100, coins: { record: 0 }, penalty: null };
+        if (L.penalty(w, aim, seq((i + 0.5) / 100, (j + 0.5) / 50), TODAY).goal) goals++;
+      }
+    }
+    return goals / 5000;
+  });
+  assert.ok(exact.every((x) => Math.abs(x - 0.64) < 0.01), `every aim scores about 64 %: ${exact.join(' / ')}`);
 });
 
 test('shareText format (SPEC 3.10)', () => {

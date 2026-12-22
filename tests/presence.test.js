@@ -29,7 +29,8 @@ function fakeDb({ noWhere = false } = {}) {
         },
         limit(n) { return q(filters, n); },
         async get() {
-          const list = [...rows.entries()].filter(([, v]) => filters.every(([f, op, x]) => (op === '>' ? v[f] > x : v[f] < x)));
+          const holds = { '>': (a, b) => a > b, '<': (a, b) => a < b, '<=': (a, b) => a <= b };
+          const list = [...rows.entries()].filter(([, v]) => filters.every(([f, op, x]) => holds[op](v[f], x)));
           return snapOf(list.slice(0, lim));
         },
       });
@@ -63,7 +64,7 @@ test('countOnline: fresh heartbeats, this browser always once, junk and stale on
   assert.equal(P.countOnline([{ id: 'a', t: 'x' }, { id: 7, t: now }, null, { id: 'a', t: now }, { id: 'a', t: now }], now, 'me'), 2, 'junk skipped, an id once');
 });
 
-test('a round writes this browser\'s heartbeat and tells the count; a tab hidden for long and viewers who may not write only read', async () => {
+test('a round writes this browser\'s heartbeat and tells the count; a hidden tab does not count, one hidden for long does nothing; viewers who may not write only read', async () => {
   const db = fakeDb();
   let t = 1e12;
   const counts = [];
@@ -74,19 +75,20 @@ test('a round writes this browser\'s heartbeat and tells the count; a tab hidden
   await new Promise((r) => setTimeout(r, 20));
   assert.deepEqual(counts, [2], 'me and the other fresh browser');
   assert.equal(db.rows.get(p.id).t, t);
-  // hidden for a moment: still there (it writes, and is counted)
+  // hidden for a moment: still there (it writes, and is counted by the others), but nobody looks at its own number
   doc.visibilityState = 'hidden';
   t += 60000;
   const sets = db.log.filter((x) => x[0] === 'set').length;
   await p.beat();
   assert.equal(db.log.filter((x) => x[0] === 'set').length, sets + 1, 'a tab hidden for a moment keeps its heartbeat');
   assert.equal(db.rows.get(p.id).t, t);
-  // hidden for longer than the grace: no write, the heartbeat goes, the count is still told
+  assert.equal(counts.length, 1);
+  // hidden for longer than the grace: no write, the heartbeat goes, nothing is asked
   t += P.PRESENCE_HIDDEN_MS;
   await p.beat();
   assert.equal(db.log.filter((x) => x[0] === 'set').length, sets + 1, 'a tab hidden for long writes nothing');
   assert.equal(db.rows.has(p.id), false, 'and its heartbeat is taken away');
-  assert.equal(counts.length, 3);
+  assert.equal(counts.length, 1);
   // shown again: back with the next round
   doc.visibilityState = 'visible';
   await p.beat();
@@ -94,7 +96,7 @@ test('a round writes this browser\'s heartbeat and tells the count; a tab hidden
   p.stop();
   assert.equal(db.rows.has(p.id), false, 'leaving removes the heartbeat');
   await p.beat();
-  assert.equal(counts.length, 4, 'stopped');
+  assert.equal(counts.length, 2, 'stopped');
 
   // a viewer who may not write: counted by itself, never writes or deletes
   const db2 = fakeDb();
@@ -251,4 +253,4 @@ for (const [name, fn] of tests) {
   }
 }
 console.log(`\npresence.test.js: ${tests.length - failed}/${tests.length} tests passed`);
-if (failed) process.exitCode = 1;
+process.exit(failed ? 1 : 0); // a test that failed in the middle leaves its heartbeat running

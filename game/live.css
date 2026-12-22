@@ -17,8 +17,10 @@
 .lv > .view-head {
   justify-self: center; align-items: center; flex-wrap: nowrap; gap: 10px;
   width: 100%; max-width: var(--lv-w); margin: 0; padding: 6px 0 0;
+  container: lvhead / inline-size;
 }
-.lv > .view-head h1 { flex: none; padding: 0; font-size: clamp(20px, 2.4vw, 28px); line-height: 1.1; white-space: nowrap; }
+/* where the row is short its words give way, never its buttons: the title ends in an ellipsis */
+.lv > .view-head h1 { flex: 0 1 auto; padding: 0; overflow: hidden; text-overflow: ellipsis; font-size: clamp(20px, 2.4vw, 28px); line-height: 1.1; white-space: nowrap; }
 .lv > .view-head > .en { flex: none; margin-left: 0; padding: 0; font-size: 16px; }
 /* the keys in one line, beside the title (the whole help text is under the pitch) */
 .lv > .view-head > .lv-keys {
@@ -29,6 +31,7 @@
 .lv-keys b { color: var(--text, #fff); }
 @media (max-width: 760px), (pointer: coarse), (hover: none) {
   .lv > .view-head { flex-wrap: wrap; }
+  .lv > .view-head h1 { flex: 1 1 0; }
   .lv > .view-head > .lv-keys { display: none; }
   .lv > .view-head > .en { margin-left: auto; }
 }
@@ -232,19 +235,34 @@
 
 /* 마이크 (live.js voiceUp): the voice bar of a match between two people, above the pitch */
 .lv-voice { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; }
-/* it sits in the head row, after the keys; on a narrow screen it takes a row of its own */
+/* its buttons and its line stand in the head row, after the keys (display: contents, so that only the line gives way);
+   on a narrow screen the bar takes a row of its own */
 .lv > .view-head > .lv-voice {
-  flex: none; flex-wrap: nowrap; max-width: 60%; margin-left: 0; padding: 0;
+  display: contents;
   font: inherit; letter-spacing: 0; text-transform: none; color: inherit;
 }
-.lv > .view-head > .lv-voice .lv-vsay { flex: 0 1 220px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.lv > .view-head > .lv-voice .lv-vsay { flex: 0 99 auto; max-width: 240px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 @media (max-width: 760px), (pointer: coarse), (hover: none) {
-  .lv > .view-head > .lv-voice { order: 5; flex: 1 1 100%; flex-wrap: wrap; max-width: none; }
-  .lv > .view-head > .lv-voice .lv-vsay { flex: 1 1 160px; white-space: normal; }
+  .lv > .view-head > .lv-voice { display: flex; order: 5; flex: 1 1 100%; flex-wrap: nowrap; margin: 0; padding: 0; }
+  .lv > .view-head > .lv-voice .lv-vsay { flex: 1 1 0; max-width: none; white-space: normal; }
 }
-.lv-voice[hidden] { display: none; }
+.lv > .view-head > .lv-voice[hidden] { display: none; }
+/* a short head row: beside a voice bar the keys go first (the 조작법 card has them), then the mode's name and the words of
+   the two voice buttons (their picture and level stay; title and aria-label say the words); on a phone 일시정지 and
+   조작법 are pictures too */
+@container lvhead (max-width: 1360px) {
+  .lv > .view-head > .lv-keys:has(+ .lv-voice:not([hidden])) { display: none; }
+}
+@container lvhead (max-width: 1080px) {
+  .lv-voice .lv-vbtn > span { display: none; }
+  .lv > .view-head > .lv-voice:not([hidden]) ~ .en { display: none; }
+}
+@container lvhead (max-width: 620px) {
+  .lv-pausebtn > span, .lv-howbtn > span, .lv > .view-head > .en { display: none; }
+  .lv-pausebtn, .lv-howbtn { margin-left: 0; }
+}
 .lv-vbtn {
-  display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px;
+  flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-width: 44px; min-height: 44px; padding: 0 14px; white-space: nowrap;
   border: 0; border-radius: 99px; background: #2a2a2a; color: var(--paper, #ffffff);
   font: 800 14px/1 var(--f-body, system-ui, sans-serif); cursor: pointer;
 }
@@ -306,15 +324,18 @@
 .lv-vbtn.is-on .lv-voff { display: none; }
 .lv-vsay { flex: 1 1 160px; min-width: 0; color: var(--muted, #b3b3b3); font: 700 13px/1.4 var(--f-body, system-ui, sans-serif); }
 
-/* 조작법 card over the pitch when a match begins, and its button in the header (2026-12-21) */
+/* 조작법 card over the pitch when a match begins, and its button in the header (2026-12-21). The match waits for its
+   확인: the middle of the card scrolls where there is no room, the foot with the button never leaves the screen */
 .lv-how {
   position: absolute; left: 50%; top: 50%; z-index: 6; transform: translate(-50%, -50%);
-  display: grid; gap: 8px; width: min(92%, 560px); max-height: 92%; overflow: auto; padding: 14px 16px;
+  display: flex; flex-direction: column; gap: 8px; width: min(92%, 560px); max-height: 92%; padding: 14px 16px;
   border: 2px solid var(--green, #1ed760); border-radius: 16px; background: rgba(12, 12, 12, .9); color: #fff;
   box-shadow: 0 14px 40px rgba(0, 0, 0, .55);
 }
 .lv-how[hidden] { display: none; }
-.lv-how-h { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin: 0; }
+.lv-how-h { flex: none; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin: 0; }
+.lv-how-mid { flex: 0 1 auto; min-height: 0; overflow: auto; display: grid; gap: 8px; }
+.lv-how-foot { flex: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
 .lv-how-h b { font: 900 20px/1.2 var(--f-body); color: var(--green, #1ed760); }
 .lv-how-h span { font: 700 14px/1.3 var(--f-body); color: #dedede; }
 .lv-how-list { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
@@ -328,10 +349,11 @@
 .lv-fxbtn { justify-self: start; min-height: 44px; padding: 0 14px; border: 1px solid #4d4d4d; border-radius: 99px; background: transparent; color: var(--paper, #fff); font: 700 14px/1 var(--f-body); cursor: pointer; }
 .lv-fxbtn.is-off { color: #b3b3b3; border-style: dashed; }
 .lv-fxbtn:focus-visible { outline: 2px solid var(--green, #1ed760); outline-offset: 2px; }
-.lv-how-touch { margin: 0; color: #b3b3b3; font: 700 13px/1.4 var(--f-body); }
-.lv-how .btn { justify-self: end; min-height: 44px; min-width: 88px; }
+.lv-how-touch { order: 1; margin: 0; color: #b3b3b3; font: 700 13px/1.4 var(--f-body); }
+.lv-fxbtn { order: 2; }
+.lv-how .btn { min-height: 44px; min-width: 88px; }
 .lv-how .btn:disabled { opacity: .7; cursor: default; }
-.lv-how-wait { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 10px 12px; border-radius: 10px; background: rgba(30, 215, 96, .14); border: 1px solid rgba(30, 215, 96, .55); }
+.lv-how-wait { flex: 1 1 240px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 10px 12px; border-radius: 10px; background: rgba(30, 215, 96, .14); border: 1px solid rgba(30, 215, 96, .55); }
 .lv-how-wait[hidden] { display: none; }
 .lv-how-wait b { font: 900 16px/1.3 var(--f-body); color: #fff; }
 .lv-how-wait small { font: 700 13px/1.3 var(--f-body); color: #b3b3b3; }
@@ -341,3 +363,17 @@
 .lv-howbtn { margin-left: 8px; }
 .lv-howbtn.is-on { background: var(--green, #1ed760); color: #000; }
 @media (max-width: 520px) { .lv-how-list li { grid-template-columns: 1fr; gap: 2px; } }
+/* a phone's pitch is lower than the card: there it is a sheet at the bottom of the screen, over the controls that are not
+   needed before the kick-off */
+@media (max-width: 760px), (pointer: coarse), (hover: none) {
+  .lv-how { position: fixed; top: auto; bottom: 12px; transform: translateX(-50%); width: min(calc(100% - 24px), 560px); max-height: min(calc(100% - 24px), 480px); background: rgba(12, 12, 12, .97); }
+  /* the tutorial's card (coach.js) steps aside while the match waits for 확인: nothing it points at can be used yet */
+  body:has(#lv-how:not([hidden]) #lv-how-wait:not([hidden])) #coach { display: none; }
+  /* and a message ("상대와 연결하는 중이에요") does not lie on that 확인 */
+  body:has(#lv-how:not([hidden])) .toasts { top: 56px; bottom: auto; }
+}
+/* fingers: the line about the stick and the buttons instead of the keys */
+@media (pointer: coarse), (hover: none) {
+  .lv-how-list .is-key { display: none; }
+  .lv-how-touch { order: 0; color: #fff; font-size: 15px; }
+}

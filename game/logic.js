@@ -46,7 +46,10 @@ const COIN_LEGACY = (() => { try { return globalThis.__LAB_COIN_LEGACY__ === tru
 export const COIN_SCALE = COIN_LEGACY ? 1 : 10;
 const REWARD = { base: 40 * COIN_SCALE, floor: 72, perRating: 6 * COIN_SCALE, perChem: 10 * COIN_SCALE, perFresh: 6 * COIN_SCALE, record: 100 * COIN_SCALE };
 const HISTORY_MAX = 12;
-const PK_DIVE = [0.36, 0.28, 0.36];   // keeper dives left / centre / right
+// Keeper dives left / centre / right. No aim is the better one: the centre scores 1 - 0.36 = 64 %, a corner
+// 0.94 x (1 - 0.32) = 63.9 % (36 / 28 / 36 until 2026-12-22 made it 72 % against 60 %, so 가운데 was always the
+// answer). league.js keeps the same table for the 승부차기.
+const PK_DIVE = [0.32, 0.36, 0.32];
 const PK_WIDE = 0.06;                 // corner shots (0, 2) miss wide
 const DRAFT_MS_MAX = 2 * 60 * 60 * 1000; // a draft longer than this (left open) is not timed (H3)
 /** Most copies of one card the 도감 keeps (save.copies values are integers 1..COPIES_MAX). */

@@ -40,12 +40,13 @@ const TABS = [
 const HL_T = { clock: 900, gap: 350, end: 700 };   // 주요 장면: the clock's run to a scene, the pause after one, the pause at full time (ms)
 const T = { lead: 500, goal: 620, end: 520 };   // reveal timing (ms)
 const PK_T = { shot: 950, gap: 700, end: 900 }; // 승부차기: one kick, the pause before the opponent's, the pause after a pair (ms)
+const REFRESH_GAP = 500;                        // 보상 갱신: a press this soon after one is a double click's second (ms)
 const POS_ORDER = { FW: 0, MF: 1, DF: 2, GK: 3 };
 
 function ic(name, size = 20) {
   try { return icon(name, { size }); } catch (err) { return ''; }
 }
-const trophyHTML = (n) => `<span class="st-tr">${ic('trophy', 18)}<b class="num">${esc(fmt(n))}</b></span>`;
+const trophyHTML = (n, sign = '') => `<span class="st-tr">${ic('trophy', 18)}<b class="num">${sign}${esc(fmt(n))}</b></span>`;
 const signed = (n) => (n > 0 ? `+${fmt(n)}` : n < 0 ? `−${fmt(-n)}` : '0');
 
 /** Paper badge with "드림": the drafted team has no lab emblem. */
@@ -72,7 +73,8 @@ function leagueHTML(info) {
   if (info.next) notes.push(`${esc(info.next.name)}까지 트로피 <b class="num">${esc(fmt(info.toNext))}</b>`);
   else notes.push('가장 높은 리그예요');
   if (info.shield > 0) notes.push(`승격 보호 <b class="num">${esc(info.shield)}</b>경기 남음`);
-  else if (info.relegAt !== null) notes.push(`트로피 <b class="num">${esc(fmt(info.relegAt))}</b> 아래에서 지면 강등`);
+  // the line counts for the 트로피 left after a loss, not for the ones before it (league.settleStadium); one line on a phone
+  else if (info.relegAt !== null) notes.push(`패배\u00a0후\u00a0<b class="num">${esc(fmt(info.relegAt))}</b>\u00a0미만이면\u00a0강등`);
   return `<section class="st-lg" aria-label="내 리그">
     <span class="st-lg-badge" aria-hidden="true">${leagueBadgeSVG(info.lv, { size: 72 })}</span>
     <div class="st-lg-main">
@@ -215,12 +217,13 @@ function offerPicHTML(o, byId) {
   return `<span class="st-of-pic is-${esc(o.kind)}" aria-hidden="true">${pic}<b class="st-of-n num">×${esc(fmt(o.n))}</b></span>`;
 }
 
+/** A cup's three rewards in round order; the 트로피 are what winning that round adds (o.gain), as its result says. */
 function offersHTML(offers, won = -1, byId = null) {
   return `<ol class="st-offers">${offers.map((o, i) => `<li class="${i < won ? 'is-won' : ''}">
       <span class="st-of-rd">${esc(CUP_ROUNDS[i])} 승리</span>
       ${offerPicHTML(o, byId)}
       <span class="st-of-tx">${esc(o.text)}</span>
-      <span class="st-of-mile">${trophyHTML(o.mile)}</span>
+      <span class="st-of-mile">${trophyHTML(o.gain, '+')}</span>
     </li>`).join('')}</ol>`;
 }
 
@@ -234,7 +237,7 @@ function cupCardHTML(c, hasTeam, anyRun, byId, power = null) {
   else {
     const dis = !hasTeam || !c.canPay || anyRun;
     const why = anyRun ? '다른 토너먼트 진행 중' : !c.canPay ? '코인 부족' : '참가';
-    const refresh = `<button type="button" class="btn btn-ghost btn-sm st-refresh" data-act="refresh" data-id="${esc(c.id)}"${anyRun ? ' disabled' : ''}>${ic('reroll', 16)}<span>보상 갱신</span><i aria-hidden="true">·</i>${c.refreshFree ? '오늘 무료' : coinHTML(c.refreshCost)}</button>`;
+    const refresh = `<button type="button" class="btn btn-ghost btn-sm st-refresh" data-act="refresh" data-id="${esc(c.id)}"${anyRun ? ' disabled' : ''}>${ic('reroll', 16)}<span><span class="sr-only">보상 </span>갱신</span><i aria-hidden="true">·</i>${c.refreshFree ? '오늘 무료' : coinHTML(c.refreshCost)}</button>`;
     go = `<div class="st-cup-acts">${refresh}<button type="button" class="btn btn-primary st-go"${dis ? ' disabled' : ` data-act="cup" data-id="${esc(c.id)}"`}${!hasTeam ? ' aria-describedby="st-team-note"' : ''}><span>${esc(why)}</span><i aria-hidden="true">·</i>${coinHTML(c.fee)}</button></div>`;
   }
   return `<article class="st-cup${c.open ? '' : ' is-locked'}" data-id="${esc(c.id)}" aria-label="${esc(`토너먼트 ${c.name}`)}">
@@ -473,6 +476,8 @@ class Screen {
     this.tickId = 0;
     this.dirty = false;       // a settled result whose commit (header, toasts) still waits for the reveal
     this.busy = false;
+    this.spId = '';           // the special on the tabs as they were drawn (tick draws again when the next one opens)
+    this.refreshedAt = -REFRESH_GAP;   // when the last 보상 갱신 was made (performance.now: no clock change moves it)
     this.dead = false;        // set in destroy(): an answer of the shared store that comes later is dropped
     this.fr = { state: 'idle', map: new Map() };   // 친선 경기: the friends' profiles
     this.onLoading = false;   // 온라인 토너먼트: the other players are being read
@@ -510,13 +515,16 @@ class Screen {
     try { this.app.commit(); } catch (err) { console.error('[stadium] commit', err); }
   }
 
+  /** Once a second: the special's countdown on its card and on its tab, whichever tab is open. */
   tick() {
-    const el = this.$('#st-left');
-    if (!el) return;
-    const sp = G.specialNow(this.app.save, this.app.now());
-    const card = this.$('.st-sp');
-    if (card && card.dataset.id !== sp.id) this.draw();   // the special changed while the screen was open
-    else if (el.textContent !== sp.left) el.textContent = sp.left;
+    if (this.res) return;   // a match is on screen: no tabs there
+    const { def, msLeft } = G.currentSpecial(this.app.now());
+    if (def.id !== this.spId) {   // the next special opened while the screen was open
+      if (!this.busy) this.draw();   // not under an open question: the next second looks again
+      return;
+    }
+    const left = G.countdownText(msLeft);
+    for (const el of [this.$('#st-left'), this.$('#st-tab-special small')]) if (el && el.textContent !== left) el.textContent = left;
   }
 
   team() {
@@ -560,6 +568,7 @@ class Screen {
       body = `<div class="st-list">${list.map((s) => stadiumCardHTML(s, hasTeam, half, cur ? cur.power : null)).join('')}</div>`;
     }
     const sp = G.specialNow(save, app.now());
+    this.spId = sp.id;
     this.root.innerHTML = `<div class="wrap st">
       <header class="view-head"><button type="button" data-act="home" aria-label="로비로">${ic('back', 22)}</button><h1>경기장 리그</h1><span class="en" aria-hidden="true">LEAGUE</span></header>
       ${leagueHTML(info)}
@@ -639,16 +648,22 @@ class Screen {
     this.busy = true;
     try {
       this.sfx('click');
-      const lose = s.free ? '져도 코인 손실 없음' : `지면 입장료와 트로피 ${fmt(s.baseFee)} 손실`;
+      // a loss takes 트로피 from a free entry too, and the league when they fall under its line
+      const loss = G.lossAt(app.save, id, bx);
+      const lossTr = loss.trophies ? `트로피 ${fmt(loss.trophies)}` : '';
+      const lose = s.free
+        ? (lossTr ? `지면 ${lossTr} 손실, 코인은 그대로` : '져도 손실 없음')
+        : `지면 입장료${lossTr ? `와 ${lossTr}` : ''} 손실`;
+      const down = loss.down ? `. ${`이번에 지면 ${loss.down.name}로 강등`.replace(/ /g, '\u00a0')}` : '';   // kept on one line
       const half = !!cur.bestxi;
       const pc = half ? G.halfPrize(s.coins) : s.coins;
       const pt = half ? G.halfPrize(s.trophies) : s.trophies;
       const win = pc ? `이기면 코인 ${fmt(pc)}과 트로피 ${fmt(pt)}` : `이기면 트로피 ${fmt(pt)}`;
-      const draw = s.twist === 'nodraw' ? '비기면 승부차기' : '비기면 입장료 반환';
+      const draw = s.twist === 'nodraw' ? '비기면 승부차기' : s.free ? '비기면 변동 없음' : '비기면 입장료 반환';
       const ok = await app.confirm({
         title: `${s.name}에 출전할까요?`,
-        text: `입장료 ${s.free ? '무료' : `${fmt(s.fee)}코인`}. ${win}, ${draw}. ${lose}. ${half ? (G.BESTXI_HALVES ? '베스트 VII: 입장료·보상 절반' : '베스트 VII: 하루 15경기') : '이 팀은 한 번만 출전'}`,
-        ok: '출전', cancel: '취소',
+        text: `입장료 ${s.free ? '무료' : `${fmt(s.fee)}코인`}. ${win}, ${draw}. ${lose}. ${half ? (G.BESTXI_HALVES ? '베스트 VII: 입장료·보상 절반' : '베스트 VII: 하루 15경기') : '이 팀은 한 번만 출전'}${down}`,
+        ok: '출전', cancel: '취소', danger: !!down,
       });
       if (!ok || !this.root.isConnected) return;
       const res = G.playStadium(app.save, cur.at, id, Math.random, app.now());
@@ -686,14 +701,37 @@ class Screen {
     }
   }
 
-  refresh(id) {
+  /**
+   * 보상 갱신. A paid one asks first. A press right after a 갱신 is dropped: the paid button then stands where the free
+   * one was, under the second press of a double click.
+   */
+  async refresh(id) {
+    if (this.busy || performance.now() - this.refreshedAt < REFRESH_GAP) return;
     const app = this.app;
-    const r = G.refreshCup(app.save, id, app.now());
-    if (!r.ok) { this.sfx('error'); app.toast(r.reason, { kind: 'bad' }); return; }
-    this.sfx(r.cost ? 'buy' : 'reveal');
-    app.commit();
-    app.toast(r.cost ? `보상을 갱신했어요 · ${fmt(r.cost)}코인` : '보상을 갱신했어요 · 오늘의 무료 갱신', { kind: 'good', icon: 'reroll' });
-    this.draw();
+    const c = G.cupList(app.save, app.now()).find((x) => x.id === id);
+    if (!c) return;
+    this.busy = true;
+    try {
+      if (!c.refreshFree) {
+        if ((Number(app.save.coins) || 0) < c.refreshCost) { this.sfx('error'); app.toast('코인이 부족해요', { kind: 'bad' }); return; }
+        this.sfx('click');
+        const ok = await app.confirm({
+          title: '보상을 갱신할까요?',
+          text: `${c.name} 보상 3개를 새로 뽑기 · ${fmt(c.refreshCost)}코인`,
+          ok: '갱신', cancel: '취소',
+        });
+        if (!ok || !this.root.isConnected || this.dead) return;
+      }
+      const r = G.refreshCup(app.save, id, app.now());
+      if (!r.ok) { this.sfx('error'); app.toast(r.reason, { kind: 'bad' }); return; }
+      this.refreshedAt = performance.now();
+      this.sfx(r.cost ? 'buy' : 'reveal');
+      app.commit();
+      app.toast(r.cost ? `보상을 갱신했어요 · ${fmt(r.cost)}코인` : '보상을 갱신했어요 · 오늘의 무료 갱신', { kind: 'good', icon: 'reroll' });
+      this.draw();
+    } finally {
+      this.busy = false;
+    }
   }
 
   round() {
@@ -1301,6 +1339,12 @@ export const stadiumView = {
   render(root, params, app) {
     if (screen) { try { screen.destroy(); } catch (err) { /* ignore */ } }
     screen = new Screen(root, params || {}, app);
+  },
+  /** What the player has chosen here, as params: app.js draws the screen again when another tab has stored a newer save. */
+  place() {
+    if (!screen) return null;
+    const { tab, at, only } = screen;
+    return { tab, friendly: tab === 'friendly' ? only : '', ...(at === null ? {} : { at }) };
   },
   leave() {
     if (screen) { try { screen.destroy(); } catch (err) { console.error('[stadium] leave', err); } }

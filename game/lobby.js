@@ -317,6 +317,8 @@ function openSlot(app, x, k) {
 
 /** The lobby's clicks. x.start() = the 플레이 button (a draft: new, continued, or its result). */
 export function onLobbyClick(e, app, x) {
+  // the second tap on a dialog's button: the dialog is gone, and the tile under it was never meant
+  if (e.isTrusted && app.recentlyClosed && app.recentlyClosed()) return;
   const go = (view, params) => { app.sfx('click'); app.go(view, params); };
   // the 베스트 VII pitch in the middle of the hero opens the 베스트 VII screen
   const xi = e.target.closest('#lob-xi');

@@ -1,13 +1,15 @@
 // tools/build-single.mjs — builds dist/lab-dreamteam.html: the whole game (game/) in ONE HTML file
 // that runs when opened directly from disk (file://) or from any static host. No dependencies.
 //
-//   node tools/build-single.mjs
+//   node tools/build-single.mjs                  without the Firebase project: no server, for a file on a disk
+//   node tools/build-single.mjs --with-firebase  with it, for a web host (this file then reaches the players' data)
 //
 // How: every local stylesheet is inlined into one <style>; every ES module becomes a factory
 // function in one classic <script> (imports -> lazy requires, exports -> a returned object,
 // import('./x.js') -> a promise of the same module); hero.webp becomes a data: URI. The Google
 // Fonts stylesheet stays a link (works online; offline the system fonts are used). Outside
-// claude.ai there is no cloud: the game saves to this browser's localStorage only.
+// claude.ai there is no cloud: the game saves to this browser's localStorage only, and the project
+// pasted into game/firebase-config.js is left out unless --with-firebase asks for it.
 // game/ stays the source of truth: rebuild after every change.
 
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
@@ -17,6 +19,7 @@ import { fileURLToPath } from 'node:url';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const GAME = join(ROOT, 'game');
 const OUT = join(ROOT, 'dist', 'lab-dreamteam.html');
+const WITH_FIREBASE = process.argv.includes('--with-firebase');
 
 const read = (name) => readFileSync(join(GAME, name), 'utf8').replace(/^﻿/, '');
 const fail = (msg) => { throw new Error(`build-single: ${msg}`); };
@@ -81,13 +84,30 @@ function transform(id, src) {
   return { id, deps: [...deps], names, code };
 }
 
+/** Whether firebase-config.js holds a project (its comments show an empty example). */
+const holdsProject = (src) => src.split(/\r?\n/).some((line) => !/^\s*\/\//.test(line) && /\b(?:apiKey|projectId)\b/.test(line));
+/** firebase-config.js with nothing between its two marked lines, as before the owner pasted the project in. */
+function withoutFirebase(src) {
+  const out = src.replace(/(↓↓↓[^\n]*\n)[\s\S]*?(\/\/ ↑↑↑)/, '$1\n$2');
+  // never the live project by accident
+  if (holdsProject(out)) fail('the project in firebase-config.js is not between the two marked lines: it cannot be left out');
+  return out;
+}
+
+let firebase = false; // whether this build holds the owner's project
+
 function collect(entry) {
   const mods = new Map();
   const visit = (id) => {
     if (mods.has(id)) return;
     const file = id.replace(/^\.\//, '');
     if (!existsSync(join(GAME, file))) fail(`missing module ${id}`);
-    const m = transform(id, read(file));
+    let src = read(file);
+    if (file === 'firebase-config.js') {
+      if (!WITH_FIREBASE) src = withoutFirebase(src);
+      firebase = holdsProject(src);
+    }
+    const m = transform(id, src);
     mods.set(id, m);
     m.deps.forEach(visit);
   };
@@ -147,7 +167,7 @@ function build() {
   html = inlineAssets(html);
   const stamp = new Date();
   const date = `${stamp.getFullYear()}-${String(stamp.getMonth() + 1).padStart(2, '0')}-${String(stamp.getDate()).padStart(2, '0')}`;
-  html = html.replace(/<html([^>]*)>/, (t) => `${t}\n<!-- 연구실 드림팀 · 한 파일 버전 (${date} 빌드, game/ 에서 tools/build-single.mjs 로 생성). 이 파일만 열면 실행돼요. 저장은 이 브라우저에만 남아요. -->`);
+  html = html.replace(/<html([^>]*)>/, (t) => `${t}\n<!-- 연구실 드림팀 · 한 파일 버전 (${date} 빌드, game/ 에서 tools/build-single.mjs 로 생성). 이 파일만 열면 실행돼요. 저장은 이 브라우저에만 남아요.${firebase ? ' Firebase 포함.' : ''} -->`);
 
   mkdirSync(dirname(OUT), { recursive: true });
   writeFileSync(OUT, html);
@@ -157,3 +177,6 @@ function build() {
 const res = build();
 if (process.argv.includes('--js')) writeFileSync(process.argv[process.argv.indexOf('--js') + 1], res.js);
 console.log(`wrote ${res.out} (${(res.bytes / 1024).toFixed(0)} KB) · modules: ${res.modules.join(' ')} · styles: ${res.sheets.join(' ')}`);
+console.log(firebase
+  ? 'firebase: IN - this file connects to the live project and its players'
+  : `firebase: not in this file, it talks to no server (${WITH_FIREBASE ? 'game/firebase-config.js holds no project' : '--with-firebase puts the project in'})`);

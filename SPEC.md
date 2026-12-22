@@ -58,9 +58,15 @@ What the bundler accepts (it fails loudly otherwise): single-line `import { a, b
 `import * as X from './x.js'` (a trailing `//` comment is fine), `export const|function|async function|class NAME`;
 no `export let`, `export default`, `export { … }`, top-level `await` or `import.meta`. Opened from disk there is no
 `window.claude`: the save stays in that browser's localStorage, the 거래소 shows its "claude.ai 전용" state (§3.20)
-and everything else works. `game/` stays the source of truth: rebuild after every change and check it with
-`python -I tests/single_smoke.py dist/lab-dreamteam.html <out dir> [w h] [--motion]` (plays a draft and visits
-every screen, the 거래소 included, from the file:// URL; prints `errors: none`).
+and everything else works (the recorded sounds of `game/sfx/` are not in the file: the game's own voices take their
+place). The Firebase project pasted into `game/firebase-config.js` is left out (pass-1 fix, 2026-12-22): a file on a disk
+has no shared store and must not reach the players' data. `node tools/build-single.mjs --with-firebase` puts it in, for
+a web host only (opened from a disk even that file loads no Firebase); the tool prints which it built and stops when a
+project is not between the two marked lines. `game/` stays the source of truth: rebuild after every change and check it
+with `python -I tests/single_smoke.py dist/lab-dreamteam.html <out dir> [w h] [--motion]` (the first visit, a draft, a
+경기장 match, the start of a hand-played one, every screen and dialog, and a reload, from the file:// URL with the
+network refused; prints `errors: none` and ends with 0, else 1; Chrome, or the Playwright channel named in the
+environment variable `LDT_BROWSER`).
 
 Write ONLY your own files during the build. Other modules are written in parallel against the
 contracts in §4: import them by these exact names and signatures even before they exist. If you
@@ -249,7 +255,9 @@ match edition: `6:0 승`, `1:1 무`, `2:5 패` (this lab's goals first).
   of the 4 squads that have a MOM (KH01, SY02, KH03, KL04): the squads whose MOM card fits an open
   slot are shuffled and tried first (all 4 when none fits), then the others; the first squad that
   yields a pack (with the fit guarantee below) is used, so a ticket is never wasted on a MOM card
-  that cannot be placed when another one can. It consumes `inv.mom` 1, is not allowed without one,
+  that cannot be placed when another one can (when none can, the draft screen holds the MOM button back
+  and the ticket stays, §4.7, pass-1 fix, 2026-12-22; `spin` itself keeps the all-4 fallback). It
+  consumes `inv.mom` 1, is not allowed without one,
   and that squad's MOM card is always among the cards. Cards: up to 4 distinct cards
   from the squad (no card twice in one pack), drawn by a WEIGHTED draw without replacement with
   `TIER_WEIGHT` from data.js (rook 1, reg 0.25, ace 0.07, star 0.02, leg 0.005 since 2026-12-18): the
@@ -326,7 +334,9 @@ the 2026-12-18 ratings the plain-draft median is 85 and the mean reward ≈ 174)
 reward / spin cost / net).
 
 ### 3.9 Penalty bonus (once per result)
-Aim 0 왼쪽 / 1 가운데 / 2 오른쪽. Keeper dives 0/1/2 with 0.36/0.28/0.36. Corner shots (0, 2)
+Aim 0 왼쪽 / 1 가운데 / 2 오른쪽. Keeper dives 0/1/2 with 0.32/0.36/0.32 (pass-1 fix, 2026-12-22;
+0.36/0.28/0.36 until then: 가운데 scored 72 % against 60 %, so it was always the answer); with the
+wide corner shots every aim scores about 64 %. Corner shots (0, 2)
 miss wide 6 % of the time. Goal when not missed and dive ≠ aim. Goal → bonus =
 `total − coins.record` (the spin cost, `result.spinSpent`, does not change it). Stats penTaken / penGoals.
 
@@ -380,11 +390,15 @@ already the "×N" sticker (N = its copies now; note "한 장 더 · ×N"); the s
 도감에 들어갔어요." / "새 카드 n장 · m장은 도감에 한 장 더 쌓였어요." / "3장 모두 도감에 있던 카드라서 한
 장씩 더 쌓였어요."; "한 팩 더 (price)" while affordable.
 Rarity flourish in the reveal (pillar P3, packs and 오늘의 스카우트): a 스타 or 레전드 card gets a label
-("스타!" / "레전드!", a black or foil sticker on the card's top edge, never over the OVR) and a ring burst
+("스타!" / "레전드!", a black or foil sticker just above the card's top edge, never over the OVR) and a ring burst
 as it flips (a 레전드 two rings and a glow, and the sequence waits a moment after it);
 `app.sfx('fanfare')` plays once when a pack holds a 레전드 (instead of that card's 'reveal'). Transform /
 opacity only; under reduced motion or 빠른 공개 the cards are shown at once (instant flip), the label is
 static and nothing bursts.
+One payment per press (pass-1 fix, 2026-12-22): a player's press within 450 ms of a purchase, or of any dialog
+closing (`app.recentlyClosed`), does nothing on the shop's buttons, in the pack / scout reveal and in the card
+detail (meta.js `pressHeld`), so a double press on 한 팩 더 or 확인 buys one pack and its reveal stays. A script's
+click (`isTrusted` false) always counts.
 오늘의 스카우트: 3 cards with OVR ≥ 85 and 3 different persons (top cards by OVR if fewer exist),
 chosen by an RNG seeded with the local date key; price = round to 50 of `1500 × 1.18^(ovr − 85)`.
 Buying adds one copy to the 도감 - also for a card already there - and each featured card can be
@@ -618,7 +632,7 @@ and its 카드 선택권 3장). Where the text below says 119, read 117.
   the first) and "n점 남음", or "모든 목표 달성"; then the goal ladder `ol.mt-bxl` (3 × 3 tiles `.mt-bxl-i`: "평점 N" and
   the reward with icons - received ✓ `.is-got`, reached "달성" `.is-ready`, the next one dashed "다음" `.is-next`, the
   rest with a lock `.is-locked`; each tile's screen-reader line "평점 N, <rewardText>, <state>"; every reward on one
-  line at 360-1366 px). Reached but unclaimed milestones also get a "달성 보상 받기" button (`[data-act="bx-claim"]`,
+  line at 360-1366 px, a 칭호 as its crown alone (pass-1 fix, 2026-12-22)). Reached but unclaimed milestones also get a "달성 보상 받기" button (`[data-act="bx-claim"]`,
   showing what they give together - coins, "MOM n장", "선택권 n장", "칭호" - with the aria-label "베스트 XI 목표 4개
   달성 보상 받기: 2,000 코인 · MOM 티켓 3장 · 카드 선택권 1장"): it claims them all, `app.commit()` (header coins and
   chips), toast "베스트 XI 목표 보상 +2,000 코인 · MOM 티켓 3장 · 카드 선택권 1장" and, for a new 칭호, `app.sfx('fanfare')`
@@ -667,7 +681,10 @@ and its 카드 선택권 3장). Where the text below says 119, read 117.
   `share-image.js` paints the 베스트 XI on a 1080 x 1350 canvas with the 2D API only (`bestXIPicture(save, now)` is
   the plain data, `drawBestXI(ctx, model)` the painter) and `saveBestXIImage(app)` saves the PNG: on a claude.ai
   page through the platform's `downloads` capability (declared on the artifact; the frame refuses `<a download>`),
-  elsewhere with `<a download>`, and when neither works the picture opens in a dialog to save by hand.
+  elsewhere with `<a download>`, and when neither works the picture opens in a dialog to save by hand. On the picture
+  each card stands on its line (FW 11.7, MF 36.1, DF 60.6, GK 85 % of the pitch height, x as in the formation), so no
+  card, MOM tab or star row covers another in any formation (`cardBox`; tests/share-image.test.js; pass-1 fix,
+  2026-12-22).
   `logic.shareBestXIText` stays (tests) but no button calls it.
 
 ### 3.13 Records
@@ -738,8 +755,8 @@ A reward is coins (`reward`, earned: `stats.coinsEarned` too) or, from bx97 on, 
 `reward` (0 for an item reward), `rewardItems: { mom, pick }`, `rewardTitle` ('' for none) and `rewardText`, the Korean
 line every screen shows ("+300 코인", "MOM 티켓 2장", "카드 선택권 3장 · 칭호 정점의 감독"); `claimAchievement` applies
 all of it and returns `{ ok, reward, rewardItems, rewardTitle, rewardText }`. The 미션 rows show the reward (coins, or
-the items and the 칭호 with icons, `.mt-mis.has-items`), "n / 20 달성" and the earned 칭호 badge (`.mt-mis-title`); "모두
-받기" and its toast sum everything ("보상 3개 · 2,000 코인 · MOM 티켓 3장 · 카드 선택권 1장을 받았어요", then "칭호 획득!
+the items and the 칭호 with icons, `.mt-mis.has-items`), "n / 25 달성" (every achievement reached, its reward taken or
+not; pass-1 fix, 2026-12-22) and the earned 칭호 badge (`.mt-mis-title`); "모두 받기" and its toast sum everything ("보상 3개 · 2,000 코인 · MOM 티켓 3장 · 카드 선택권 1장을 받았어요", then "칭호 획득!
 …"). Done-ness is computed from best/history/stats/도감, and for `bx*` from the current 베스트 XI team
 rating (with its 강화 stars, §3.12c: 강화 alone can reach them); `ach.claimed` keeps every known id through `migrate`
 (older saves keep their claims; the new goals start unclaimed).
@@ -808,8 +825,9 @@ the simulation: the player takes the 승부차기. `playStadium` / `playCupRound
 gf, ga, fee, my, op }`, + `bx`); at a special the fee is paid and the team used at kick-off. `league.shootoutKick(save,
 aim 0 | 1 | 2)` plays the player's kick and, unless it decided the shootout, the opponent's kick of the pair by
 itself; five each, then one each until a pair separates them (at 30 each the match seed decides). The odds are the
-bonus penalty's (keeper and opposing kicker left / centre / right 36 / 28 / 36 %, a side kick 6 % wide), so both
-sides score about 64 % and the shootout is a guessing game. The last kick settles the match as usual (prize,
+bonus penalty's (keeper and opposing kicker left / centre / right 32 / 36 / 32 %, a side kick 6 % wide; 36 / 28 / 36 %
+until the pass-1 fix of 2026-12-22, when a kick to the centre scored 72 % and one to a side 60 %), so every aim and
+both sides score about 64 % and the shootout is a guessing game. The last kick settles the match as usual (prize,
 트로피, run, log with `pk: [mine, theirs]`). While one waits, no other match or tournament starts ("승부차기를 먼저
 끝내 주세요") and the stadium screen opens straight at it (`#st-pk-box`: the kicks of both sides as dots, the goal of
 the bonus penalty, `#st-pk-0/1/2` 왼쪽 / 가운데 / 오른쪽); every kick is stored before it is shown, so a reload keeps it.
@@ -822,6 +840,13 @@ the bonus penalty, `#st-pk-0/1/2` 왼쪽 / 가운데 / 오른쪽); every kick is
   The rival's game shows a dialog (수락 / 거절, 20 s; not while it is hidden, in a match, or without a 베스트 XI). The
   one who is asked always plays with the 베스트 XI (half the prize, never used up); the one who asks plays with the
   team chosen on the 경기장 screen. No answer in 25 s, a 거절, or 신청 취소 ends the call and costs nothing.
+- **Calls from accounts that are no friends** (pass-1 fix, 2026-12-22, `hub.js`). One question a minute per account and
+  four accounts a minute; the friend code beside the name; 이 사람 숨기기 among the answers (declines and hides). Over a
+  draft, a running match, the tutorial or another dialog there is no question but a toast that says who calls and when
+  it opens (up to 40 s, else the caller hears 'busy'); calls during a hand-played match are told after it. A call rings
+  in every tab of the browser and stops in all of them once one has answered (localStorage `lab-dreamteam:calls`).
+  Friends' calls are asked as before. (`hub.js` wraps `app.dialog` for exactly the call in which `live.js incoming` and
+  `cup4.js invited` open their question: no `await` may come before that dialog.)
 - **The line.** The store only carries the handshake (`inv`, `acc` with the WebRTC offer, `ans` with the answer,
   `no`, `bye`); the match travels over a WebRTC data channel between the two browsers (`live-net.js`; STUN:
   Google's public server). The asker is the host: its browser runs `live-sim.js` 30 times a second and sends a
@@ -842,7 +867,9 @@ the bonus penalty, `#st-pk-0/1/2` 왼쪽 / 가운데 / 오른쪽); every kick is
   베스트 XI, a drafted team used up; a draw changes nothing) and the result shows on the 경기장 screen
   (`go('stadium', { tab: 'online', shown })`). Leaving in the middle (the back button, another screen) is a defeat
   by at least 0:3 and a win for the other; a line that breaks ends the match at the score so far; a game closed in
-  the middle finds the match settled as a 0:3 defeat the next time it opens (`league.forfeitLiveDuel`).
+  the middle finds the match settled as a 0:3 defeat the next time it opens (`league.forfeitLiveDuel`). (Since
+  2026-12-21 matches between two people do not touch the league; what leaving, closing and a second tab do now is in the
+  2026-12-22 pass-1 entry at the end of §7.)
 - **Smoothness** (the user's "렉이 좀 걸림", "움직임 더 부드럽게", 2026-12-20): the host sends a picture every tick (30 a
   second; every second tick at first), asks its timer twice per tick, and the guest sends a new direction at once.
   The screen (`live.js`) is two SVG layers (the pitch, painted once; the players and the ball, painted every frame),
@@ -869,8 +896,9 @@ the bonus penalty, `#st-pk-0/1/2` 왼쪽 / 가운데 / 오른쪽); every kick is
   comes off a defender or the keeper stays the shooter's); when that was a player of the conceding side it is an
   own goal (event `own`, goal slot = -(his slot + 1), listed as "자책골 이름"). A shot that passes the goal is a
   `miss`. The screen shows a word for a moment (`#lv-pop`: Through pass, Shoot!, Save!, Miss, Tackle!, Goal!, Own
-  goal; English like the user's example). The player a side steers is moved by hand only (the one exception: he
-  runs onto a pass meant for him while the stick is at rest); every other player is moved by the game: pressing
+  goal; English like the user's example). The player a side steers is moved by hand only (the one exception: a pass on
+  its way to him, see 받는 선수 in the 2026-12-22 pass-1 entry at the end of §7); every other player is moved by the
+  game: pressing
   and covering as above, and the nearest of them goes for a loose ball. `LIVE_VERSION` 3.
 - **Shots, later still (the user's "슛 정확도 보정이 잇게 & 상대 수비랑 매우 가까울떄 슛하면 상대수비 관통하게").** The aim is
   corrected: half the old spread, and from inside `AIM_RANGE` (30 m) the line of a shot always crosses between the
@@ -964,7 +992,8 @@ The user's words: "이거 더 크세\" (on a screenshot of the 2D pitch) · "그
 - **기록실**: the 플레이 데이터 복사 button (`#play-copy`) and its line were removed.
 - **거래소 card value** stays at a quarter (`TRADE_PRICE.value` 0.25).
 - **배경음** is tried the moment the page opens, not only after a press (`bgm.js` calls `sync()` at start); a browser
-  that refuses sound before a press is asked again at the first press or key, as before.
+  that refuses sound before a press is asked again at the first press, tap or key (a finger counts for the browser only
+  when it is lifted: `pointerup`, `touchend`; pass-1 fix, 2026-12-22).
 - **채팅: reactions and replies** (the user's "디스코드 처럼 그 채팅 자체에 이모티콘 달수 있게&채팅에 답글 달수 잇게"): a + beside each
   message opens a row of eight emoji (`inbox.REACTIONS`) and 답글; a reaction is an inbox item `{ k: 'rx', from, peer,
   mf, mt, e, on, t }` (the message is named by its sender and time; the newest per reactor, message and emoji wins;
@@ -1024,7 +1053,8 @@ order: "여기 밑에 온라인 대전 버튼 만들고 거기 안에 온라인 
   losses), + 5 at 5 대 5, + 3 at 무승부 없음, + 4 at 케미 2배. `league.cupRec(def)` = the lowest 경기력 that wins all
   three rounds at least `CUP_REC_WIN` 50 % of the time (86 / 88 / 90 / 92 / 94 / 95; it was the final's opponent
   + 5). With a team chosen every stadium and special card also shows that team's own chance (`.st-odds`: "내 팀
-  예상 승률 72% 무 27% · 패 1%", `league.winOdds`), and every tournament card "내 팀 우승 확률 57%"
+  예상 승률 72% 무 27% · 패 1%", `league.winOdds`; the three shares always add up to 100: the draw is what the rounded
+  win and loss leave, pass-1 fix, 2026-12-22), and every tournament card "내 팀 우승 확률 57%"
   (`.st-odds-in`, `league.cupOdds`). tests/league.test.js measures a few points again and fails when the stored
   curves no longer say what the engine does.
 - **추천 오버롤** (`league.recOvr(opp)` = the opponent's strength + `REC_MARGIN` 5): on every stadium and special card
@@ -1123,18 +1153,24 @@ stadium's strength now loses there nearly every time, and a team clearly over it
 - **Leagues, promotion and relegation.** 루키 0, 주전 1,000, 에이스 10,000, 스타 60,000, 레전드 250,000 트로피 **(call)**.
   Reaching the next league's line promotes at once and protects from relegation for `PROMO_SHIELD` 3 matches. A loss that
   leaves the 트로피 under `RELEGATION_SHARE` 80 % of the current league's line relegates one league (never while
-  protected) **(call)**. `league.peak` keeps the highest league reached.
+  protected) **(call)**. The screen states the rule as it is checked, after the loss ("패배 후 8,000 미만이면 강등"). The
+  출전 question says what a loss would take (`league.lossAt`): the fee, the 트로피 (from a free entry too: "지면 트로피
+  250 손실, 코인은 그대로") and, when it would relegate, "이번에 지면 루키 리그로 강등" with the 출전 button in the danger
+  colour (pass-1 fix, 2026-12-22). `league.peak` keeps the highest league reached.
 - **스페셜 경기장.** One at a time, each open `SPECIAL_DAYS` 2 days in a fixed rotation by date, with a countdown **(call)**.
   The user's four: two at league 4 with 10,000 → 20,000; league 5 with 26,000 → 52,000; league 5 with 30,000 → 90,000
   트로피 only. Each has one rule twist **(call)**: `five` (the top five of the seven play), `nodraw` (a draw goes to
   penalties), `chem2` (chemistry counts double), `glory` (트로피 only).
 - **토너먼트.** Six cups; the fee is paid once, then three knockout rounds (8강, 4강, 결승; a draw goes to penalties)
-  **(call)**. Each round won gives that round's prize and its 트로피 milestone; a loss ends the run and costs no 트로피.
+  **(call)**. Each round won gives that round's prize and lifts the run's 트로피 to its milestone; a cup's rows show what
+  the round adds (`gain`, 새내기 컵 +500 / +250 / +750), not the milestone (pass-1 fix, 2026-12-22); a loss ends the run
+  and costs no 트로피.
   Fees and milestones, the user's numbers: 100 → 50 / 75 / 150; 2,500 → 1,250 / 1,875 / 3,750; 10,000 → 5,000 / 7,500 /
   15,000; 100,000 → 50,000 / 75,000 / 150,000. The two gem cups of the reference became coin cups (the game has no
   gems): 150,000 → 75,000 / 100,000 / 225,000 and 200,000 → 100,000 / 125,000 / 250,000 **(call)**. The three prizes of a
   cup are card copies ×N, a pack and an item, fixed by `(cupId, n)`; 갱신 draws the next set: free once a local day, then
-  `CUP_REFRESH_SHARE` 10 % of the fee **(call)**. The top cups are locked by league and 베스트 XI rating.
+  `CUP_REFRESH_SHARE` 10 % of the fee **(call)**, asked first with its price ("총장배 보상 3개를 새로 뽑기 · 100,000코인";
+  pass-1 fix, 2026-12-22). The top cups are locked by league and 베스트 XI rating.
 - **승리 팩 보관함** (the user's request of 2026-12-19: "매치 마다 팩 보상 얻는데 그 팩 모아놓는거 (각 등급마다 기다려야
   열리는데 높은 등급일수록 더 오래 기다려야되고 이게 꽉차면 팩 더 못받음 매치 이겨도)"). `PACK_SLOTS` 4 slots, shown in the
   lobby's bottom centre. A won stadium or special match puts one pack there (`addWinPack`); with every slot taken the win
@@ -1253,23 +1289,39 @@ restate them differently here), DEC-0011 and DEC-0015; this section says how the
   anonymously and a stand-in `window.claude` (`firebase: true`) answers `use('db')` with an adapter over Cloud
   Firestore that keeps the platform db's contract (documents, `acquire` leases as `market_leases/<id>` documents in
   a transaction on the store's clock, queries, `onSnapshot`, plus `count()`), and `use('user')` with the anonymous
-  uid. Only `market` and `presence` exist there; the save stays in localStorage. The 거래소 and the visitor count
+  uid. `market`, `presence`, `profiles`, `inbox` and `chat` exist there (plus the adapter's own `market_leases` and
+  `clocks`); the save stays in localStorage. Who may write what is in the Firestore Rules of
+  docs/02-systems/firebase.md (pass-1 fix, 2026-12-22: only the seller changes or deletes a 판매, one buyer may take an
+  open one, a running lease of somebody else is not written over, nothing is dated more than a few minutes ahead of the
+  server's clock); the owner publishes them by hand. The 거래소 and the visitor count
   then work as on claude.ai, without names ("동료"). Claude never types the config: the owner pastes it.
   When the project does not start or refuses, the page names the cause (`firebaseProblem()` /
   `firebaseProblemText()`: Anonymous sign-in off, Rules, Firestore missing, the config, the network): a
   "연결 안 됨" notice in the lobby where the count would be (press: the explanation and 다시 연결), and the same
   title on the 거래소 tile and screen. A failed start is tried again when the 거래소 opens, on 다시 연결 and with
-  the count's rounds (`retryFirebaseCloud`). Details: `docs/02-systems/firebase.md`.
+  the count's rounds (`retryFirebaseCloud`). A start that outlasts its 8 s still finishes (pass-1 fix, 2026-12-22): the
+  page gets the event `ldt:cloud` on window (`CLOUD_EVENT`), on which the 거래소 settles, the 우편함 opens, the count runs
+  and an open 순위표 / 친구 / 프로필 / 채팅 screen loads. Until then 순위표, 친구, 프로필 and 우편함 name the cause with
+  다시 연결, as the 거래소 does. Details: `docs/02-systems/firebase.md`.
+- **One device (`solo`, pass-1 fix, 2026-12-22).** On the Firebase copy the account is the browser, so an offer of mine
+  that was deleted, cancelled or given another seller without this save was changed by somebody else: the escrow comes
+  back once (event `refund`, reason `tampered`: "사라진 판매를 되찾았어요 · …") and one marked as sold is paid. On
+  claude.ai another device may have done it: the journal entry is only closed, as before. A lease whose end is more than
+  600 s ahead holds nothing.
 - **자동 새로 고침** (the user's "깃허브에 언제 적용되", "안 보여요", then "자동 새로 고침 만들기", 2026-12-20). GitHub Pages
   lets a browser keep files for about ten minutes, so an open page showed the old game after an update.
   `tools/stamp-version.mjs` writes `game/version.js` (`VERSION`, a hash of the files in `game/`) and
   `game/version.json` (`{ v, files }`); run it after the last change to `game/` (`tests/update.test.js` fails on a
   stale stamp). `update.js` `startUpdates`: on a web page without the claude.ai platform the game fetches
   `version.json` past the browser's memory when it starts, every five minutes and when the tab is shown again;
-  a different version makes it fetch every listed file fresh (`cache: 'reload'`) and reload: at once at the start,
-  later only from the lobby with no dialog open. One attempt per version and tab (`sessionStorage`), then a toast
+  a different version makes it fetch every listed file fresh (`cache: 'reload'`) and reload. The files take seconds, so
+  `canReload()` (app.js) is asked right before the reload as well, at the start too (pass-1 fix, 2026-12-22): only from
+  the lobby, with no dialog, 랩 or 전체 채팅 open, no field in use, no call and no tournament under way. Otherwise it
+  waits 30 s and asks again; that version's files are not fetched twice. One attempt per version and tab
+  (`sessionStorage`), then a toast
   says how to reload by hand. `index.html` carries a small inline rescue for a game that does not start at all
-  (a mix of old and new files): once per tab it fetches the files fresh and reloads. The one-file build and the
+  (a mix of old and new files): once per tab it fetches the files fresh and reloads, unless the game has started by
+  then. The one-file build and the
   claude.ai page are not touched by either.
 - **계정 (accounts)** (the user's "왼쪽 남는 공간에 계정 표시 넣어(계정에 들어가는 정보는 계정 이름, 베스트 XI, 계정 도감, 계정
   거래소 매물 같은거), 즉 친추되게 하고 계정 끼리 거래소에도 계정 프로필 뜨게" and "거래소를 한칸 위로 올리고 그 밑에 친구
@@ -1315,7 +1367,13 @@ restate them differently here), DEC-0011 and DEC-0015; this section says how the
     counts): a request by code, from a profile or the 순위표 drops a 'req' in the other box; 수락 adds the friend on
     my side and answers with 'acc', which adds me on theirs (handled when their game next runs); 거절 deletes it.
     Requests that cross, or come from someone already a friend, settle by themselves. `sendChat`: friends only,
-    one message per 400 ms. New requests and messages show a toast; a full box is pruned from its oldest.
+    one message per 400 ms. New requests (one toast per sender) and messages show a toast. From 110 items on the box
+    makes room: documents that are no items, chat of accounts that are no friends, all but the newest request of one
+    sender and requests beyond the 20 newest go first; only a box full of friends' own talk loses its 40 oldest. Items
+    dated more than a day ahead are not asked for (`inbox.watchDays`, asked anew every half day). A tab out of sight
+    changes nothing in the save: an 'acc' or a crossing request waits until it is shown; a tab in sight takes another
+    tab's newer save first (`hub.takeNewest`, `app.syncFromOtherTab`). A request row shows the friend code (pass-1 fix,
+    2026-12-22).
   - 우편함: `#lob-mail` beside 설정 and 출석 with the unread count ("새 소식 N개") opens `mailView` (`go('mail')`):
     친구 요청 (수락 / 거절), 채팅 (one row per friend with the last line and an unread mark), 공지 (`notices.js`
     `NOTICES`, newest first, NEW until read). `chatView` (`go('chat', { uid, from })`): the log, a field and 보내기;
@@ -1336,8 +1394,9 @@ restate them differently here), DEC-0011 and DEC-0015; this section says how the
       profiles (at most once a minute: when the hub first answers and when the 우편함 or a chat opens) and keeps
       the names they have now (`logic.noteFriendName`).
     - "게임 열때마다 이름 설정 요청띄워": `app.js greet()`, the first time the lobby shows in a tab's session
-      (`sessionStorage['lab-dreamteam.greeted']`: the automatic update's reload does not ask again, a new tab or
-      window does): the 튜토리얼 for a new player, then, while the account has no name, the dialog "이름을 정해
+      (`sessionStorage['lab-dreamteam.greeted']` is set once its dialogs are through: a reload after that does not
+      ask again, a reload in the middle of them does, and so does a new tab or window; pass-1 fix, 2026-12-22): the
+      튜토리얼 for a new player, then, while the account has no name, the dialog "이름을 정해
       주세요" (`renameMe(app, { first: true })`, with 나중에).
     - "나만 보이는 친구 이름도 커스텀": 별명. `friends[].alias` in my save only (absent when none;
       `logic.setFriendAlias` / `friendAlias`, one line of at most `NAME_MAX`); the friend's profile has 별명 정하기 /
@@ -1383,19 +1442,24 @@ restate them differently here), DEC-0011 and DEC-0015; this section says how the
   game's own state says the player did it. The coach presses nothing and changes nothing in the save: the draft,
   its coins and the match are the player's own, by the ordinary rules. `COACH_STEPS` (13): play (플레이) ·
   formation · spin · pick · fill ("2 / 7" until the seventh pick finishes the draft) · result · penalty · bestxi
-  (three steps that only show something on the result screen: a 다음 button; they are passed when that screen is
-  left) · tostadium (이 팀으로 경기장 출전) · pickxi (the team picker set to the 베스트 XI) · enter (출전 and its
+  (three steps that only show something on the result screen: a 다음 button; away from the draft screen they offer 이어
+  하기, also after a reload; they are passed when the result is left; pass-1 fix, 2026-12-22) · tostadium (이 팀으로 경기장 출전) · pickxi (the team picker set to the 베스트 XI) · enter (출전 and its
   confirm dialog) · watch (the match, a shootout included) · end (마치기). A step whose `done()` already holds is
   passed at once, so a player in the middle of a draft starts in the middle. Away from a step's screen the card
   says "…에서 이어져요" with 이어 하기 (`app.go`). The layer takes no presses itself (`pointer-events: none`, the card
-  excepted) and is raised above an open dialog with the Popover API, like the toasts. Where it stands is kept per
+  excepted) and moves into the topmost open dialog while one is open (everything outside a modal dialog is inert). A
+  dialog the step does not point into (the bonus penalty's, a card that comes out alone, a question) has the screen to
+  itself: the coach is away (`.is-aside`) until it closes. A target cut by the screen edge, or lying under something (the
+  result's sticky buttons), is scrolled into view once per step (all three: pass-1 fix, 2026-12-22). Where it stands is
+  kept per
   tab (`sessionStorage` `lab-dreamteam.coach`: `{ at, base }`), so the automatic update's reload goes on with it
   (`resumeCoach` at boot). It starts from the 튜토리얼 dialog: its first step has the box "직접 해 보며 배울 수
   있어요" with 직접 해 보기 (`#tut-coach`), and the last step's button is 직접 해 보기 too (닫기 beside it);
   `openTutorial` then resolves 'coach' and calls `app.startCoach()`.
 - **랩, the helper** (the user's "랩 이라는 AI를 만들어서 사용자가 궁금한게 잇으면 알려주게", "크레딧 사용은 최소로", "오른쪽
   아래에 뜨게 랩 AI", 2026-12-21). `game/lab.js`. A button at the lower right of every screen (`#lab-fab`; away in the
-  hand-played match and while the hands-on tutorial runs) opens a panel (`#lab-panel`: the talk `#lab-log`, a box
+  hand-played match, while the hands-on tutorial runs and, on a phone, in a talk with a friend, where it lay on 보내기;
+  the last: pass-1 fix, 2026-12-22) opens a panel (`#lab-panel`: the talk `#lab-log`, a box
   `#lab-in` of at most `LAB_INPUT_MAX` letters, 보내기). 랩 answers from the game itself, so a question costs no
   credit, is sent nowhere and works on every copy: `answer(text, save)` compares the question (lower case, no
   spaces or marks) with each topic's key words (`LAB_TOPICS`, the longer the word the more it counts; a
@@ -1434,9 +1498,14 @@ restate them differently here), DEC-0011 and DEC-0015; this section says how the
   lines }` with that account's last `WORLD_LINES` (5) lines, written only by its owner (claude.ai: `chat` +
   `chat/{self}`; Firebase: the `chat` rule in docs/02-systems/firebase.md, which the project's owner adds), so
   nobody writes in another's name. The talk is the lines of the `WORLD_SPEAKERS` (30) accounts that spoke last,
-  merged by time, the newest `WORLD_SHOWN` (40), watched live only while the lobby is up. One line per
+  merged by time, the newest `WORLD_SHOWN` (40) (`WORLD_DOCS` 60 documents are read; a line more than `WORLD_AHEAD_MS`,
+  5 minutes, ahead of the store's clock is left out; pass-1 fix, 2026-12-22), watched live only while the lobby is up.
+  One line per
   `WORLD_GAP_MS` (3 s) from a browser. Lines are plain text, shown escaped, never links. A press on my own line
-  asks to take it back; on another's: 프로필 보기 or 이 사람 숨기기 (kept in this browser, `lab-dreamteam:world-hide`).
+  asks to take it back; on another's: the text, the friend code, 프로필 보기 or 이 사람 숨기기 (kept in this browser,
+  `lab-dreamteam:world-hide`; the same list silences that account's match calls and friend requests; 숨김 해제 on its
+  profile takes it back). Where two accounts in the talk wear one name, or somebody wears mine or a friend's, the friend
+  code stands beside it (`world.doubtful`; both: pass-1 fix, 2026-12-22).
   The talk says at its top that everybody in the game reads it and that private details do not belong there.
   With no store, or a store that refuses the path, the watch asks again by itself (every `WORLD_RETRY_QUICK_MS`
   for the first `WORLD_QUICK_TRIES` times: "연결하는 중이에요"; then every `WORLD_RETRY_MS`: "아직 연결되지 않았어요"),
@@ -1454,12 +1523,18 @@ restate them differently here), DEC-0011 and DEC-0015; this section says how the
 - **접속자 수, 더 감지잘하게** (the user's "실시간 인원수 ... 더 감지잘하게", 2026-12-21; this stands over "a hidden tab
   leaves at once" of 2026-12-20). `presence.js`: a tab that is hidden keeps its heartbeat for `PRESENCE_HIDDEN_MS`
   (3 minutes: a look at another window is not leaving), then its heartbeat goes and it comes back the moment the
-  tab is shown. Between the 30 s heartbeats the count alone is asked every `PRESENCE_LOOK_MS` (10 s) where the
+  tab is shown. From then on the tab asks and writes nothing at all (pass-1 fix, 2026-12-22: tabs left open used up the
+  Firebase plan); within the 3 minutes it writes its heartbeat but does not count. Heartbeats dated more than
+  `PRESENCE_FRESH_MS` ahead of the store's clock are not counted, ones an hour ahead are swept like old ones. Between the 30 s heartbeats the count alone is asked every `PRESENCE_LOOK_MS` (10 s) where the
   store counts by itself (the Firebase copy: one aggregate read, nothing written; never from a hidden tab), and a
   whole round runs at once when the tab is shown, the window gets the keyboard or the network comes back. So a
   player who has just come shows within about ten seconds instead of thirty.
 - **Music plays on in a hidden tab** (the user's "탭을 다른 창으로 바꿔도 음악 계속 나오게", 2026-12-21): `bgm.js` no
-  longer pauses when the page is hidden; only 설정 > 배경음 and the sound switch stop it.
+  longer pauses when the page is hidden; only 설정 > 배경음, my own open microphone (`app.holdMusic`) and another tab of
+  the game stop it (설정 > 소리 is for the effect sounds). With the game open in two tabs only one plays (pass-1 fix,
+  2026-12-22): the tabs talk over a BroadcastChannel `lab-dreamteam-bgm` (`{ k: 'play', at, front }`, sent when a tab
+  takes the music). The tab in front comes before a hidden one, then the tab that took it last; the other falls silent
+  until it is shown or used.
 - **The hand-played match fills the screen** (the user's "요거 경기화면 거의 화면 꽉차게 해줘", 2026-12-21): the pitch's
   width comes from the height the view has left (`--lv-w` in live.css: `(100cqh - --lv-chrome) * 115 / 74`, `.lv-view`
   is a size container; never wider than the view), so the whole pitch is in sight with nothing to scroll. The head
@@ -1485,7 +1560,8 @@ restate them differently here), DEC-0011 and DEC-0015; this section says how the
   echo cancelling's to deal with.
 - **지금 나오는 노래, always up** (the user's "이거 항상 떠있게", 2026-12-21): the tag `#bgm-now` no longer goes
   away after five seconds. It is up for as long as music plays (one song too), flashes once when the next song
-  starts (`.is-new`), and is away while 설정 > 배경음 is off or there is no song. In the hand-played match on a
+  starts (`.is-new`), and is away whenever no song sounds here (`onTrack(null)`; pass-1 fix, 2026-12-22): 설정 > 배경음
+  off, no song, no network, my microphone on, or the music in another tab. In the hand-played match on a
   narrow screen it moves to the top (the stick is in its corner).
 - **직접 해 보는 튜토리얼, 보완** (the user's "튜토리얼 더 보완", 2026-12-21). 24 steps: after the 베스트 XI match
   (matchdone) the coach leads home (the logo `#btn-home`), shows the 승리 팩 보관함, 도감 (강화), 베스트 XI and
@@ -1505,7 +1581,10 @@ restate them differently here), DEC-0011 and DEC-0015; this section says how the
 - **재생 목록** (the user's "이제 FC 27 처럼 여러 노래 넣으면 나오게 하게", 2026-12-21). `bgm.js` plays every sound
   file the owner puts beside the game: `game/bgm.mp3`, and any name in `game/music/` (or loose in `game/`; mp3,
   m4a, ogg, wav and the like). With two or more songs they play one after another in a shuffled order (every song
-  once a round, never the same twice in a row; a file that cannot be played is left out for that page); with one
+  once a round, never the same twice in a row; a file the server does not have, or that fails twice at once, is left out
+  for that page; when the network is gone nothing is left out: the song is asked for again when the browser says it is
+  back, at a press, when the tab is shown, or every 15 s (`RETRY_MS`), and goes on from where it broke off; pass-1 fix,
+  2026-12-22); with one
   song it loops as before. As a song starts, a small tag at the lower left (`#bgm-now`, `app.js showTrack`) names
   it for about five seconds: the title and the artist, from the file's ID3 tag or its name ("가수 - 제목.mp3").
   설정 shows the song that plays ("제목 · 가수 (2 / 5)") with 이전 곡, 다음 곡 and 노래 목록 새로 고침.
@@ -1513,15 +1592,17 @@ restate them differently here), DEC-0011 and DEC-0015; this section says how the
   `tools/make-playlist.mjs`, run before every stamp; a name written into it by hand is kept), and on a github.io
   page the repo's own file list (`api.github.com/repos/<owner>/<repo>/git/trees/HEAD?recursive=1`, owner and repo
   read from the page's address), so a song the owner uploads plays without anybody rewriting the list. GitHub's
-  list wins where it answers; it is asked at most every 30 minutes per browser (`LIST_EVERY_MS`; the unsigned
+  list wins where it answers; it is asked at most every 30 minutes per browser, whether it answers or not
+  (`LIST_EVERY_MS`, `tried` in the kept list, pass-1 fix, 2026-12-22; the unsigned
   limit is 60 asks an hour per network), or at once by 노래 목록 새로 고침, and the answer is kept in
-  localStorage (`lab-dreamteam:bgm-list`) so the next page starts with the whole list. Until a list is known the
-  one `bgm.mp3` plays as before. File names are checked (`cleanFile`: only `x.ext` or `music/x.ext`, no `..`, no
+  localStorage (`lab-dreamteam:bgm-list`) so the next page starts with the whole list. A first visit starts with
+  playlist.json's songs without waiting for GitHub; only where there is no list is the one `bgm.mp3` tried. A browser
+  GitHub never answered goes by the playlist.json of now (pass-1 fix, 2026-12-22). File names are checked (`cleanFile`: only `x.ext` or `music/x.ext`, no `..`, no
   other site) and shown through `esc()`. `playlist.json` and the songs are left out of the version stamp and are
   not copied to the claude.ai page, which has no songs. The songs stay the owner's to upload (music they may use).
 - **배경음** (the user's "이거 노래 배경음으로 나오게", 2026-12-20). `bgm.js` `startBgm`: on a web page it plays
   `game/bgm.mp3` on a loop at a low volume after the first press, follows 설정 > 배경음 (`settings.music`, on by
-  default) and stops while the tab is hidden; without the file it stays silent. The file is NOT in the repo:
+  default); without the file it stays silent. The file is NOT in the repo:
   the owner uploads their own (music they may use) into `game/`. Media files are left out of the version stamp
   and of the fresh fetch (`tools/stamp-version.mjs` `MEDIA_RE`). The player tries `bgm.mp3`, then `bgm.mp3.mp3`
   (`BGM_FILES`; the user's "노래 안나오는 문제", 2026-12-20: a Windows upload carried the double ending, and
@@ -1691,11 +1772,13 @@ restate them differently here), DEC-0011 and DEC-0015; this section says how the
   것: …". A bought card flies to `#trd-album` (an older offer's coins to `#hdr-coins`; instant under reduced motion). News
   settled off the screen also puts a badge on the lobby tile (a count in localStorage `lab-dreamteam-trade-news-v1`, no
   names) until the 거래소 opens.
-- **Known limits** (accepted or reported): a player with write access can tamper (card-trading.md); exactly-once
-  rests on writes landing within about 2 × the 6 s call limit; saves are last-writer-wins between tabs of one
-  browser: a tab coming back into view adopts the newer save first (§4.6) and the trading tab adopts it before every
-  step (`tradeCommit` refuses to write over it), but two tabs open side by side, both in view, can still overwrite each
-  other's progress (an escrow journal entry included); two devices of one account share one cloud save that is read
+- **Known limits** (accepted or reported; as of the pass-1 fixes, 2026-12-22): on claude.ai a player with write access
+  can tamper with the market (card-trading.md); on GitHub Pages the Rules of 2026-12-22 prevent it once the owner has
+  published them, and the escrow comes back even without them; every player can still change the coins and cards of their
+  own save; exactly-once
+  rests on writes landing within about 2 × the 6 s call limit; the tabs of one browser follow the newest save (§4.6).
+  Only two tabs that store in the very same moment can lose the one action of one of them; two devices of one account
+  share one cloud save that is read
   once at boot; finished documents are deleted
   by the seller's settle after 7 days (30 while another device or the buyer may still need them) and count toward the
   shared-data limits until then.
@@ -1997,12 +2080,21 @@ title (a save whose `ach.claimed` has `bx119` but no "정점의 감독" gets it 
 
 ### 4.5 `store.js` (core agent)
 ```js
-export function createStore({ key = 'lab-dreamteam-save-v1', debounceMs = 1200, timeoutMs = 10000, lockTtlMs = 8000, lockBeatMs = 2000 } = {})
-                                                   // (all but key are for tests)
+export const SAVE_KEY                              // 'lab-dreamteam-save-v1'
+export const BACKUP_ID                             // the untouched copy is made once per id: give it a new one before the next large
+                                                   // change to the save
+export function createStore({ key = SAVE_KEY, version = '', backupId = BACKUP_ID, debounceMs = 1200, timeoutMs = 10000, lockTtlMs = 8000, lockBeatMs = 2000 } = {})
+                                                   // version: the game's, noted beside the backup; backupId and the rest are for tests
 export const LOCK_REASONS                          // { otherTab: '다른 탭에서 거래소가 열려 있어요', noStorage: '이 브라우저에 저장할 수 없어서 거래할 수 없어요' }
-// store.load()            sync: localStorage → migrate → else newSave()
+// store.load()            sync: localStorage → migrate → else newSave(). (pass-1 fixes, 2026-12-22:) Before anything is written the
+//                         stored text is copied untouched to <key>:backup (<key>:backup-info = { id, version, at, rev }), once per
+//                         BACKUP_ID. A text that cannot be read stays where it is and is copied to <key>:unreadable; unreadable() is
+//                         then true and save() stores nothing until startOver(), or until a readable save comes from the account or
+//                         another tab
 // store.save(save)        save.rev += 1; save.savedAt = Date.now(); write localStorage now (try/catch);
-//                         if connected, debounce 1200 ms then write the cloud doc; one write in flight, latest wins
+//                         if connected, debounce 1200 ms then write the cloud doc; one write in flight, latest wins. Returns whether
+//                         it is stored. Refused (false, nothing written) when another tab has stored a save with a higher rev that
+//                         this tab has not taken over: onNewer(cb) hears it (pass-1 fix, 2026-12-22)
 // store.connect(onRemote) async: const db = await window.claude?.use?.('db'), user = await window.claude?.use?.('user'),
 //                         id = await user.id(); doc = db.doc(`data/users/${id}/save`); get() with a 10 s timeout.
 //                         Remote exists and (remote.rev > local.rev or remote.savedAt > local.savedAt) → onRemote(migrate(remote)).
@@ -2024,7 +2116,11 @@ export const LOCK_REASONS                          // { otherTab: '다른 탭에
 //   .held() → boolean (renews) · .release() · .watch(cb({ held, busy })) → unsubscribe · .state() → { held, busy } · .tabId
 // store.tradeCommit(save) trade-net's `commit`: writes now like save() or THROWS (trade-net then undoes the step) unless this
 //                         tab holds the lock, no other tab wrote the save since this tab last read / wrote it, and the write worked
-// store.otherTabSave()    the save another tab wrote since this tab last read / wrote it (migrated), or null
+// store.otherTabSave()    the newer save another tab wrote since this tab last read / wrote it (migrated; its rev above everything
+//                         this tab has held), or null
+// store.adoptOtherTab()   takes that save over and returns it, or null; writes nothing (a write fires the storage event in the other
+//                         window, and two windows would answer each other for ever)
+// store.onNewer(cb) · store.unreadable() → boolean · store.backup() → { save, at } | null · store.startOver(save)
 ```
 `snap.exists` is a boolean, fields are in `snap.data()` (frozen — copy it). `set` replaces the
 whole doc. Wrap every db call in try/catch.
@@ -2049,7 +2145,13 @@ app.viewId
 app.openModal(name, ...args)   // 'formation'|'daily'|'codes'|'odds'|'packOdds'|'card'|'settings'
 app.dialog({ title, en, body, actions:[{ label, kind:'primary'|'ghost'|'danger', value, id?, disabled? }], wide, onOpen })
                                // <dialog>; en = the English italic label; body = HTML string or Node; an action's `id` goes on
-                               // its button (e.g. #bxf-go); onOpen(dialogEl, close); resolves the clicked value, or null on Esc/close
+                               // its button (e.g. #bxf-go); onOpen(dialogEl, close); resolves the clicked value, or null on Esc/close.
+                               // A player's click inside or beside a new dialog counts only 420 ms after it opened, and a double
+                               // click never closes it (the second press of a double press); a script's click() counts at once
+                               // (pass-1 fix, 2026-12-22)
+app.recentlyClosed(ms = 450)   // whether a dialog closed just now: a screen ignores the click that was meant for it
+app.syncFromOtherTab()         // takes over a newer save of another tab without writing and draws the screen again (not a running
+                               // match); true when it did
 app.confirm({ title, text, ok = '확인', cancel = '취소', danger = false })   // Promise<boolean>
 app.toast(text, { kind = 'info'|'good'|'bad', icon } = {})   // icon: an icon name (components.iconHTML) or ready SVG markup
 app.sfx(name)                  // 'click','tick','spin','stop','reveal','place','fanfare','record','goal','save','miss','coin','buy','error'
@@ -2063,7 +2165,9 @@ app.refreshLobby()             // redraws the lobby's CTA and tiles while the lo
 ```
 - Header = `<claude-header id="hdr">` (the platform appends Share/Comment/People after our
   tools when offered; style it yourself: black flex row, 56 px, thin green bottom rule).
-  Contents: brand button `#btn-home` ("///" slashes + "연구실 드림팀"), coin pill `#hdr-coins`,
+  Contents: brand button `#btn-home` ("///" slashes + "연구실 드림팀"; to the lobby; on the match screen it asks like the
+  match's back button, `live.js askLeave`, and in the room of an 온라인 토너먼트 it presses the room's own 나가기;
+  pass-1 fix, 2026-12-22), coin pill `#hdr-coins`,
   inventory chips `[data-inv="reroll|charm|mom|pick"]` (리롤 / 부적 / MOM / 카드 선택권 counts - the last one DEC-0014's,
   with the 'pick' glyph -, hidden at 0, aria-label "카드 선택권 n장"; on a header too tight for them all of them hide,
   `#hdr.is-tight`), sound toggle `#btn-sound` (aria-pressed), settings `#btn-settings`.
@@ -2097,15 +2201,22 @@ app.refreshLobby()             // redraws the lobby's CTA and tiles while the lo
   #set-restore-text #set-restore-btn #set-reset`.
 - Boot: `store.load()`; `window.claude?.hot?.snapshot(() => ({ save }))` and
   `window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {})`;
-  in `start(d)` use `d.save` (through migrate) when its rev ≥ local rev. First view: pending
-  result or draft in progress → `go('draft')`, else lobby. Then `store.connect(remote => {
+  in `start(d)` use `d.save` (through migrate) when its rev ≥ local rev. First view: always the lobby
+  (since 2026-12-20). Then `store.connect(remote => {
   app.setSave(remote); app.toast('계정에 저장된 진행 상황을 불러왔어요') })`, then `trade.bootTrade(app)` (the background
-  reconcile + settle, §3.20: 1.5 s later and again on every `online` event; `store.cloud()` waits for connect's first
-  read). trade.js loads with draft / meta / cup in one `Promise.allSettled` and registers `views.trade`; a load failure
-  is logged and leaves the rest of the app working. `visibilitychange` hidden → `store.flush()`; visible → adopt
-  `store.otherTabSave()` when another tab of this browser saved meanwhile (`app.setSave` + toast "다른 탭에서 저장한 진행
-  상황을 불러왔어요"), so this tab's next commit never writes an older save over a newer one (an escrowed offer and the
-  거래소 journal included, §3.20).
+  reconcile + settle, §3.20: 1.5 s later and again on every `online` event; without a shared store at the start it waits
+  for one (`ldt:cloud`, and a look every 5 s) and settles then (pass-1 fix, 2026-12-22); `store.cloud()` waits for
+  connect's first read). trade.js loads with draft / meta / cup in one `Promise.allSettled` and registers `views.trade`; a load failure
+  is logged and leaves the rest of the app working. `visibilitychange` hidden → `store.flush()`. Tabs of one browser
+  (pass-1 fixes, 2026-12-22): the save with the highest rev counts. When another tab has stored one (the `storage` event
+  for exactly `SAVE_KEY`, coming back into view, or a refused `store.save()`), `syncFromOtherTab()` takes it over in
+  memory, writes nothing and draws the screen again: the lobby in place, the 경기장 at its open tab with the chosen team
+  (`stadiumView.place`), a hidden tab when it is shown, a running match not at all (what it settles lands on the newer
+  save). It says "다른 탭에서 저장한 진행 상황을 불러왔어요" at most once a minute, and "다른 탭에서 먼저 저장했어요 · 방금 한
+  것은 저장되지 않았어요" when a save was refused. A save that cannot be read: before the lobby a dialog "저장을 읽지
+  못했어요" (`#save-again` 다시 읽기, `#save-new` 새로 시작하기, `#save-backup` 백업으로 이어 하기 when there is a copy). On
+  claude.ai the account's save is taken first. Errors nobody caught are logged and said in one line at most once a
+  minute, never for the network or Firebase.
 - `index.html` links the stylesheets in this order: base, components, draft, meta, cup, trade, fx (fx.css last: its
   hover / press effects layer over every view, trade buttons included).
 - Sound: tiny WebAudio synth in app.js (oscillator/noise envelopes, low volume), created lazily on
@@ -2138,6 +2249,8 @@ export function refreshLobby(root, app, x) // redraws the parts that change (coi
 export function tickLobby(root, app, x)    // the special stadium's countdown (app.js calls it every 20 s; cleared in leave)
 export function onLobbyClick(e, app, x)    // the view's click handler
 ```
+A real click within 450 ms after a dialog closed is ignored (`app.recentlyClosed`; pass-1 fix, 2026-12-22): the second
+tap on a dialog's button was not meant for the tile under it.
 The lobby fills the screen from edge to edge, with no max width (the user's "옆에 까지 채우게", 2026-12-19).
 Layout: the buttons sit where the user's reference screenshot has them (their second request of 2026-12-19, "버튼
 배치 이거랑 똑같게"), with our own buttons and look.
@@ -2219,8 +2332,10 @@ Layout: the buttons sit where the user's reference screenshot has them (their se
 ```js
 export const draftView = { id: 'draft', render(root, params, app), leave(app) }
 export function openFormationPicker(app)   // modal with the 4 formations (FORMATION_IDS order, `#dr-f-321` …): each a
-                                           // compact empty pitch, its name and line-up ("FW 1 · MF 2 · DF 3"); 3-2-1 tagged
-                                           // "추천", the last one used "지난번" and pre-selected; one row of 4 when there is
+                                           // compact empty pitch, its name and line-up ("FW 1 · MF 2 · DF 3"); 3-2-1 always
+                                           // tagged "추천", the last one used (a draft given up counts) "지난번" and
+                                           // pre-selected, both on 3-2-1 = "추천 · 지난번" (pass-1 fix, 2026-12-22);
+                                           // one row of 4 when there is
                                            // room (≥ 600 px), 2 × 2 on phones; on choose → logic.startDraft,
                                            // save.settings.formation, commit, app.go('draft'). Under the options the
                                            // spin price, said once: `.dr-fpick-cost` "스핀 1번에 10코인 · 한 판 70코인
@@ -2238,7 +2353,10 @@ export function openFormationPicker(app)   // modal with the 4 formations (FORMA
   the reel turns. The header coins drop by the price the moment the spin starts (`app.commit` after
   `logic.spin`). While cards show: `#dr-reroll` ("리롤 · 무료 1" / "리롤 · 티켓 3", disabled when none;
   no coin price - rerolls are free of coins); `#dr-mom` "MOM 스핀 (n)" when `inv.mom > 0` and no roll
-  is showing, with the same price on a second line (`.dr-mom-c`: "[coin] 10" or "무료"); `#dr-fast`
+  is showing, with the same price on a second line (`.dr-mom-c`: "[coin] 10" or "무료"), and while no MOM card fits an
+  open slot (`db.momCardIds` x `openSlotsFor`, e.g. only MF / GK left) it is `aria-disabled` and dimmed, its second line
+  reads "MOM 카드 자리 없음", and a press only says why (toast "MOM 카드(FW·DF) 자리가 없어요 · 티켓은 그대로"): the ticket
+  stays (pass-1 fix, 2026-12-22); `#dr-fast`
   (no 빠른 공개 switch since 2026-12-20); `[data-act="odds"]` 확률표; `[data-act="home"]` 로비로 (keeps progress);
   `#dr-abandon` 드래프트 포기 (confirm). All ids and `data-act` values are as before.
 - Spin: reel strips scroll by transform ~1.1 s (fast 0.25 s, reduced motion 0) with tick
@@ -2259,7 +2377,8 @@ export function openFormationPicker(app)   // modal with the 4 formations (FORMA
 - Picking: click a card → one candidate slot → place; several → card 'selected', candidate
   slots highlighted, hint "놓을 자리를 고르세요"; click a highlighted slot to place; click the
   card again or Esc to cancel. Place: `app.fly(card, slot)`, sfx 'place', re-render the pitch,
-  links update. Keys: 1–4 select a card, S spin, R reroll, Esc cancel (listener removed in leave).
+  links update. The "케미 +N" that floats up from the slot is the change of `teamStats().chem`, the number on the card's
+  chip (pass-1 fix, 2026-12-22). Keys: 1–4 select a card, S spin, R reroll, Esc cancel (listener removed in leave).
   A placed card that was new to the 도감 (`current.freshIds`) wears a small paper "NEW" tab on its
   slot (`.dr-fresh`, static); clicking a filled slot opens that card's 도감 detail.
 - After the 7th pick → `finishDraft` → commit → result state: big rating (count-up from avg),
@@ -2291,11 +2410,14 @@ export function openFormationPicker(app)   // modal with the 4 formations (FORMA
   panel's button row a box `#dr-tip` (a button: TIP, the hint `#dr-tip-t`, "3 / 16") shows one of
   `draft.js DRAFT_TIPS` at a time, starting at a random one, the next every `DRAFT_TIP_MS` (4 s: 7 s at first, 3 s at the user's
   "7초보다 훨씬 짧게", 4 s at "TIP 시간 조금만 더 길게") and at a press. It stands out (the user's "더 잘보이게"): a green frame and
-  tint, 17 px bold words, a bar under them that runs out as the next tip comes.
+  tint, 17 px bold words, a bar under them that runs out as the next tip comes. Its accessible name is the tip itself
+  ("팁: …, 누르면 다음 팁"; pass-1 fix, 2026-12-22).
   Every tip states something the game really does; change a tip when its rule changes.
 - Penalty (`app.dialog` with `goalSceneSVG`): "골을 넣으면 이번 드래프트 코인이 2배, 실패하면 절반!"; buttons
   `#pk-0 #pk-1 #pk-2` 왼쪽 / 가운데 / 오른쪽 → `logic.penalty` → ball and keeper move (~0.9 s) →
-  "골!" / "막혔어요" / "빗나갔어요" + coins; sfx; "확인".
+  "골!" / "막혔어요" / "빗나갔어요" + coins; sfx; "확인". When the dialog closes, the focus goes to `#dr-penalty` while the
+  kick is still open, else to `#dr-stadium`; the view moves only when that button is out of sight. From 600 x 650 px the
+  keyboard's focus stays clear of the sticky result buttons (`.dr-res` scroll-padding; both: pass-1 fix, 2026-12-22).
 
 ### 4.8 `meta.js` + `meta.css` (meta agent; prefix classes `mt-`)
 ```js
@@ -2306,7 +2428,8 @@ export const missionsView = { id: 'missions', render }
 export const bestxiView   = { id: 'bestxi',   render }                // §3.12b
 export const modals = { daily(app), codes(app), odds(app, mode = 'base'), packOdds(app, grade = 1), card(app, cardId) }
 ```
-- 도감 ids: `#alb-lab #alb-edition #alb-pos #alb-tier #alb-q #alb-owned #alb-sort #alb-prev #alb-next`;
+- 도감 ids: `#alb-lab #alb-edition #alb-pos #alb-tier #alb-q #alb-owned #alb-enh #alb-sort #alb-prev #alb-next`; under
+  1040 px the switches 보유만 / 강화만 and 초기화 have a row of their own (pass-1 fix, 2026-12-22);
   the band `#mt-alb-band` (수집 n/84, 카드 총 m장); the grid `#mt-alb-grid` of `.mt-alb-cell`s, each the
   card plus its caption `p.mt-alb-own` (aria-hidden): "보유 N장" (`.is-multi` for 2+) or "미보유"
   (`.is-none`); an owned card's aria-label ends ", 도감에 N장" (§3.12). `.mt-copies` "×N" (2+ copies)
@@ -2411,12 +2534,13 @@ export function openTeam(save)              // the newest team that has not play
 export function openTeamCount(save)
 export function teamPower(save, formation, ids, twist = '')   // the strength the engine uses (with 강화 stars and the twist)
 export function stadiumList(save)           // the nine stadiums with { open, why } for this save
+export function lossAt(save, id, half = false)   // what a loss at a stadium / special would take now: { trophies, down: the league it drops to | null } (pass-1 fix, 2026-12-22)
 export function specialNow(save, now)       // the special stadium open now: { def, open, why, endsAt, left }
 export function currentSpecial(now)         // its definition only
-export function countdownText(ms)           // the two largest units of 일/시간/분/초: "1일 6시간", "6시간 10분", "9분 30초", "45초"; a zero second unit is left out (the user's rule of 2026-12-20). The lobby and the stadium tick once a second
+export function countdownText(ms)           // the two largest units of 일/시간/분/초: "1일 6시간", "6시간 10분", "9분 30초", "45초"; a zero second unit is left out (the user's rule of 2026-12-20). The lobby and the stadium tick once a second (the stadium: the special's card and its tab, whichever tab is open; it draws again when the next special opens; pass-1 fix, 2026-12-22)
 export function playStadium(save, at, id, rng = Math.random, now)   // { ok:false, why } or { ok:true, ...the whole result }
 export function cupList(save, now)          // the six cups with offers, lock, refresh price
-export function cupOffers(cupId, n = 0)     // the three prizes of set n
+export function cupOffers(cupId, n = 0)     // the three prizes of set n, each with `mile` (the run's 트로피 total after that round) and `gain` (what winning it adds: the number on the row; pass-1 fix, 2026-12-22)
 export function refreshCup(save, cupId, now)
 export function startCup(save, at, cupId, rng = Math.random, now)   // pays the fee, stores league.run
 export function playCupRound(save, rng = Math.random, now)          // one knockout round of league.run
@@ -2436,7 +2560,7 @@ export function leagueSummary(save)         // the numbers for 기록실
 export function matchShareText(res)         // the 결과 복사 text
 
 // stadium.js
-export const stadiumView = { id: 'stadium', render(root, params, app), leave(app) }
+export const stadiumView = { id: 'stadium', render(root, params, app), place(), leave(app) }   // place(): the open tab and the chosen team as params, for app.js redraw (pass-1 fix, 2026-12-22)
 // params: { tab?: 'stadium'|'special'|'cup'|'online'|'friendly', at?: <team's at> }
 ```
 The screen: `.view-head` "경기장 리그" / "LEAGUE"; the league header; the team bar (`#st-team-sel`, `#st-draft` when no
@@ -2450,7 +2574,9 @@ and `[data-act="cup"]`; a running cup's `#st-cup-next` (`data-act="round"`). A c
 (`art.packArtSVG(grade)`: 40 x 54, crimped edges, the "///" mark, one dot per grade, no text), or the item's icon
 (`offerPicHTML`). The lobby's 승리 팩 slots show a held pack with the same picture over its name and time (the user's
 "이것도 이미지에 보이게" on a slot, 2026-12-20, read as "show the pack as a picture"); the slots are a little taller
-("이거 세로로 조금만 늘려", then "이거 세로로 더 늘려": 84 px, 120 px from 900 px). Paying always goes through `app.confirm`.
+("이거 세로로 조금만 늘려", then "이거 세로로 더 늘려": 84 px, 120 px from 900 px). Paying always goes through
+`app.confirm`, a paid 갱신 too; a press within `REFRESH_GAP` 0.5 s of a 갱신 is taken for a double click's second and
+dropped (pass-1 fix, 2026-12-22).
 A match is settled in the save and stored with `app.store.save(app.save)` BEFORE it is shown, so closing or reloading
 cannot undo a loss; the header coins and the toasts wait for the reveal's end (`app.commit()` there, on `#st-skip`, and
 in `leave`). After the result: `#st-again` 새 드래프트 (`#st-copy` 결과 복사 was taken out with the draft's, 2026-12-20), `#st-list` 경기장 목록. Every timer ends in
@@ -2459,7 +2585,9 @@ in `leave`). After the result: `#st-again` 새 드래프트 (`#st-copy` 결과 �
 ### 4.11 `trade-net.js` (the protocol) + `trade.js` / `trade.css` (the 거래소 screen; prefix classes `trd-`)
 `trade-net.js` has no DOM and no imports; its header comment is the full model. Everything is injected:
 ```js
-export function createTradeNet({ db, uid, now, mono, bank, ledger, commit, timeoutMs, tabId, rng, isCard, canWrite, sleep })
+export function createTradeNet({ db, uid, now, mono, bank, ledger, commit, timeoutMs, tabId, rng, isCard, canWrite, solo, sleep })
+//   solo: true where this browser's save is the account's only one (the Firebase copy; trade.js passes window.claude.firebase === true;
+//   pass-1 fix, 2026-12-22)
 // -> frozen net; every method resolves and never throws: failures are { ok:false, reason (Korean, show as is), status?, pending?, code? }
 //   items (one side; the same form in documents, the journal, events, escrow and results) = { card: cardId|null, coins: 0..COIN_CAP },
 //   or { card, coins, enh: 1..ENH_CAP } when the card goes WITH its 강화 stars (no enh = a plain copy); keys in that order, enh only
@@ -2474,7 +2602,8 @@ export function createTradeNet({ db, uid, now, mono, bank, ledger, commit, timeo
 //   net.watch(onChange)             -> unsubscribe; onChange({ open, mine, fromCache, stale?, error? }) (one market subscription)
 //   net.status()                    -> 'online' | 'offline' | 'readonly' | 'unavailable'
 //   net.escrow(save) -> [{ offerId, role, state, items, mine }];  net.pendingCount(save) -> journal steps still undecided
-//   events: { type: 'sold'|'bought'|'refund'|'buyRefund'|'closed', offerId, role, items, give, want, reason }
+//   events: { type: 'sold'|'bought'|'refund'|'buyRefund'|'closed', offerId, role, items, give, want, reason } ('refund' may have the
+//   reason 'tampered': solo, §3.20)
 //   documents: `v: 2` when an item carries stars, else `v: 1` (readable by builds from before stars, which skip v 2); both are read.
 //   bank.take / bank.give may return undo(): when a step's commit fails it runs to put the save back exactly (else the inverse
 //   move); a move whose undo throws keeps its journal entry
@@ -2593,7 +2722,8 @@ Motion: UI 150–300 ms; spin ~1.1 s; all off under reduced motion.
 match, a special, a whole tournament, an old save). **Not run: `tests/e2e.py`, `tests/single_smoke.py` and
 `tests/ui_sound_check.py`** - they need a real browser, and e2e.py still walks the 9경기 screen and the old lobby ids
 (`#tile-cup`, `#dr-cup`, `.lb-tile`). Rewrite those steps for `#tile-stadium` / `#dr-stadium` / `.st-` / `.lob-` before
-trusting e2e again. The test list below is as it stood before this change.
+trusting e2e again. The test list below is as it stood before this change. (2026-12-22: `tests/single_smoke.py` walks
+today's screens again; `tests/e2e.py` still does not.)
 
 Run them all before calling a change done (2026-12-18, after DEC-0014: data 17/17, logic 84/84 (80 + the 거래소 강화-star
 tests), sim 23/23, trade 63; 2026-12-19, 사본 교환 removed for 거래소에 팔기: logic 82/82),
@@ -2790,8 +2920,19 @@ MOM 티켓 1,500 in its DEC-0014 section).
     (band top row / line / goals, the formation dialog, the 카드 선택권 panel and 거래소에 팔기, the MOM odds link, 칭호 badges,
     the 베스트 XI tile, 미션 item rows) for text under 13 px, controls under 44 px and, under reduced motion, running
     animations.
-- `node tests/world.test.js` (3 tests, with `tests/fake-db.js`): 전체 채팅's documents and merge, two accounts
+- `node tests/world.test.js` (4 tests, with `tests/fake-db.js`): 전체 채팅's documents and merge, two accounts
   talking live, lines taken back, a viewer who may not write, no store.
+- `node tests/online-hardening.test.js` (24 tests, with `tests/fake-db.js`; pass-1 fix, 2026-12-22): reads the Firestore
+  Rules out of docs/02-systems/firebase.md with a small reader of the rules language, runs every write of the game
+  through them (market, leases, chat, count, profiles, clock, 우편함, match and tournament lines) and refuses what a
+  stranger's code could write; tampered sales, flooded boxes, future dates, hidden tabs, two tabs, strangers' calls, a
+  store that comes late. There is no emulator: Google's own reading of the Rules is not checked.
+- `node tests/store.test.js` (13; pass-1 fix, 2026-12-22): two and three tabs on one localStorage (no loop, no rollback,
+  newest rev wins, late events, tradeCommit), the untouched copy, an unreadable save, the account's copy on claude.ai.
+- `node tests/update.test.js` (10): the version stamp and the automatic update; also a dialog opened while the files
+  come, the inline rescue of index.html, the coach's result steps after a reload.
+- `node tests/league.test.js` has 27 tests (pass 1 added: `lossAt` against real losses; the three shootout aims within 1
+  point; odds of 100 in all; what each cup round adds), `tests/league-balance.test.js` 6.
 - `node tests/lab.test.js` (6 tests): 랩's answers: every topic by its own question and by everyday wordings,
   every playstyle and player by name, numbers from the save, unknown questions, odd input.
 - `node tests/trade.test.js` (63 tests, with `tests/fake-db.js`): the 거래소 protocol alone (`game/trade-net.js`):
@@ -2800,9 +2941,14 @@ MOM 티켓 1,500 in its DEC-0014 section).
   across two devices of one seller, expiry by the store's clock, read-only and offline viewers, pruning, a chaos
   run, and every journal entry already in `normalizeLedger` form.
 - `python -I tests/single_smoke.py dist/lab-dreamteam.html <out dir> [w h] [--motion]` (after `node
-  tools/build-single.mjs`): opens the one-file build from `file://`, plays a full draft, visits every screen through
-  the lobby tiles - the 거래소 must show "claude.ai 전용" and its panel with no trade controls - runs a 9경기 and
-  reloads (the save stays); prints `errors: none`.
+  tools/build-single.mjs`; written anew 2026-12-22): opens the one-file build from `file://` as a new player: intro,
+  name, tutorial, a full draft, a 경기장 match (a shootout too), the start of a 컴퓨터와 연습, 12 more screens - the 거래소
+  must show "claude.ai 전용" and no trade controls - five dialogs and a reload (the save stays). The network is refused;
+  any request but the fonts, a Firebase project in the file, broken text or sideways scrolling is an error. Prints
+  `errors: none` and ends with 0. `LDT_BROWSER` names another browser channel.
+- `node tests/ui-jsdom.mjs <repo root>` (27 checks; jsdom is not part of the repo: name its folder in `NODE_PATH`): the
+  play-through of the one-file build without a real browser. Friends in its fixtures: a stranger's call carries the
+  friend code and comes once a minute.
 
 - **Explanation lines removed (2026-12-21, the user's 16 "이거 삭제" comments on the preview page).** These texts are
   no longer drawn, and earlier bullets that describe them are superseded: in the card's 선수 강화 box "아직 강화 전이에요",
@@ -2909,7 +3055,7 @@ MOM 티켓 1,500 in its DEC-0014 section).
 - 2026-12-21 강화 재료 넣는 창 (the user's "그냥 초록색 누르면 넣는 창 뜨게"): 재료 목록은 칸 아래에 늘 있지 않고, 빈 초록 칸을 누르면 뜨는 창 (`#enh-mat-win`)에 있다. 넣는 동안 떠 있고, 다섯 칸이 차거나 닫기, 창 밖을 누르면 닫힌다.
 - 2026-12-21 로비의 코인 옆 + (the user's "+누르면 상점 말고 경기장 메뉴 가게"): 상점이 아니라 경기장 (경기장 탭, 베스트 VII)으로 간다.
 - 2026-12-21 다른 계정의 리그 표시 (the user's "이건 언제 패치되"): 프로필을 읽을 때 리그는 트로피가 닿는 리그를 넘지 않는다 (`profile.leagueByTrophies`). 리그 구간이 10배가 되기 전에 쓰인 프로필도 그 계정이 다시 접속하기 전에 바로 맞게 보인다.
-- 2026-12-21 다른 창에 있는 상대에게 대전 신청 (the user's "나간게 아니라 다른 창에 있기만 해도 그 플레이어에게 대전 신청 안되는 문제"): 탭이 가려져 있어도 신청 창이 뜨고, 2초마다 소리가 나며 탭 제목이 신청자 이름으로 바뀐다 (`live.js ring`). 신청 창은 40초, 신청한 쪽은 45초 기다린다. 게임이 열려 있는 동안은 가려진 탭도 프로필 시간을 계속 써서 접속 중으로 남는다.
+- 2026-12-21 다른 창에 있는 상대에게 대전 신청 (the user's "나간게 아니라 다른 창에 있기만 해도 그 플레이어에게 대전 신청 안되는 문제"): 탭이 가려져 있어도 신청 창이 뜨고, 2초마다 소리가 나며 탭 제목이 신청자 이름으로 바뀐다 (`live.js ring`). 신청 창은 40초, 신청한 쪽은 45초 기다린다. 가려진 탭은 3분 동안 프로필 시간을 계속 쓰고(그 뒤 100초까지 접속 중으로 보임), 그 뒤에는 아무것도 쓰지 않다가 다시 보이면 바로 접속 중이 된다 (1차 수정 2026-12-22, Firebase 무료 한도; 전에는 게임이 열려 있는 동안 계속 썼다).
 - 2026-12-21 코인 10배 (the user's "이런거 같은 모든 것도 10배증가하게", then "전체 게임 밸런스 황금밸런스로 최대한 조정"): 게임이 주는 코인이 모두 10배가 됐다 (`logic.COIN_SCALE`): 드래프트 보상의 모든 줄, 시작 코인 (10,000), 출석, 미션, 업적, 코인 쿠폰. 같은 비율을 지키려고 강화 비용 (2,000 ~ 10,000)과 거래소의 카드 가치 (하한선, 상한선, 자동 판매가, 한쪽 최대 999,999)도 10배다. 이미 가진 코인은 그대로다. 규칙 테스트는 처음 금액으로 돈다 (`tests/coin-legacy.js`); 실제 금액은 `tests/coin-scale.test.js`가 본다.
 - 2026-12-21 MOM 티켓 확률표 (the user's "루키 MOM이 없어서 다른 높은 등급이 저것보다 훨씬 자주 나오는 문제"): 네 장을 섞은 등급 평균 대신 확정으로 나오는 MOM 카드의 등급 확률을 보여 주고 (`oddsTable('momCard')`), 나머지 3장의 등급은 그 아래에 따로 보여 준다 (`'momRest'`). 티켓의 규칙 자체는 그대로다 (MOM 카드는 늘 4장 안에 있다).
 - 2026-12-21 밸런스 점검 (the user's "전체 게임 밸런스 황금밸런스로 최대한 조정"; 숫자는 `/home/user/tools/balance.mjs`로 뽑음): 경기장, 상점, 드래프트, 강화, 거래소가 모두 같은 10배 기준에 있다. 어긋나 있던 곳은 온라인 대전과 온라인 토너먼트 (리그와 상관없이 코인 1,000, 트로피 150)여서 리그별로 바꿨다 (`league-data.js duelDef / onlineDef`): 온라인 대전 승리 = 그 리그 마지막 경기장의 상금만큼 코인과 트로피 (5,000 / 40,000 / 160,000 / 500,000 / 640,000), 패배 = 그 4분의 1 트로피. 온라인 토너먼트 입장료 = 그 5분의 1, 라운드 보상 = 입장료의 1, 2, 4배 코인과 그 절반 트로피. 진행 중이던 온라인 토너먼트는 들어갈 때 금액 그대로다. 사용자가 정한 값 (추천 오버롤 75 ~ 115, 금액 10배, 베스트 VII 절반, 카드 가치 4분의 1, 무료 스핀, 경기 기복 적게)은 건드리지 않았다.
@@ -2919,7 +3065,7 @@ MOM 티켓 1,500 in its DEC-0014 section).
 - 2026-12-21 리그 보너스 (the user's "플레이어 티어에 따라 드래프트에서 좋은거 뜰 확률 약간 증가하게"): 드래프트 스핀에서 에이스 이상 카드의 추첨 가중치가 리그에 따라 곱해진다 (`logic.DRAFT_LUCK`: 루키 리그 1, 주전 1.15, 에이스 1.3, 스타 1.45, 레전드 1.6). 카드 한 장이 에이스 이상일 확률이 8.4%에서 레전드 리그 11.2%까지 오른다. 확률표는 내 리그의 확률을 보여 준다. 카드 팩 확률은 그대로다.
 - 2026-12-21 드래프트 스핀의 카드 공개 (the user's "드래프트에서도 스타나 레전드 뜨면 팩처럼 애니메이션 나오게"): 스핀이나 리롤로 나온 네 장에 스타나 레전드가 있으면, 릴이 멈춘 뒤 그 카드가 팩에서처럼 먼저 혼자 공개되고 (`walkout.js`), 이어서 네 장이 나온다. 빠른 모드와 움직임 줄이기에서는 건너뛴다.
 - 2026-12-21 경기장 화면의 "오늘 n / 10경기" (the user's "이거 더 잘보이게"): 초록 테두리 배지로 크게, 10경기를 다 쓰면 빨간색.
-- 2026-12-21 조작법 카드 (the user's "경기 처음할떄 조작법 사람들이 잘모르는 문재"): 직접 조작하는 경기 (온라인 대전, 친선 경기, 컴퓨터와 연습)가 시작되면 경기장 가운데에 조작법 카드가 뜬다 (`live.js howHTML / showHow`): 이동, 패스, 슛, 태클, 드리블과 키. 처음 3경기는 15초, 그 뒤는 6초 뒤에 사라지고 확인으로 바로 닫는다. 머리줄의 조작법 버튼으로 언제든 다시 본다. 경기는 카드 아래에서 그대로 진행된다.
+- 2026-12-21 조작법 카드 (the user's "경기 처음할떄 조작법 사람들이 잘모르는 문재"): 직접 조작하는 경기 (온라인 대전, 친선 경기, 컴퓨터와 연습)가 시작되면 경기장 가운데에 조작법 카드가 뜬다 (`live.js howHTML / showHow`): 이동, 패스, 슛, 태클, 드리블과 키. 처음 3경기는 15초, 그 뒤는 6초 뒤에 사라지고 확인으로 바로 닫는다. 머리줄의 조작법 버튼으로 언제든 다시 본다. 경기는 카드 아래에서 그대로 진행된다. (1차 수정 2026-12-22: 가운데 목록만 스크롤되고 확인은 항상 보인다. 휴대폰·태블릿과 760 px 이하 창에서는 화면 아래쪽 시트로 뜨고, 터치 화면은 키 설명 대신 터치 설명을 보여 준다. 시트가 떠 있는 동안 알림은 확인을 가리지 않게 위쪽에 뜬다.)
 - 2026-12-21 프로필의 버튼 줄 (the user's "이거 나란히 않있는 문제"): 채팅, 친선 경기, 별명 정하기, 친구 삭제가 아이콘이 있든 없든 한 줄에 같은 높이로 선다 (`.so-card-act` flex).
 - 2026-12-21 거래소 오프라인 화면 (the user's picture of it): 저장소가 제한 시간 안에 답하지 않으면 뜨는 화면이다 (연결 코드는 그날 바꾸지 않았다). 화면이 떠 있는 동안 15초마다 스스로 다시 연결한다 (8번까지, `trade.js autoRetry`); 다시 연결 버튼은 그대로 있다.
 - 2026-12-21 팩의 강화 카드 (the user's "팩깡할떄 낮은 확률로 강화 카드도 최대 5성까지 뜨는데 확률 매우 낮게 5성은"): 팩에서 나오는 카드 한 장마다 낮은 확률로 강화된 채 나온다 (`logic.js PACK_STAR_ODDS`: ★1 20% · ★2 8% · ★3 3.5% · ★4 1.2% · ★5 0.3%, 같은 날 사용자의 "이거 확률 올려", "이거 더올려", "좀 더"로 3 / 1 / 0.4 / 0.1 / 0.02%에서 세 번 올림; `packStars`, `addPackCard`). 그 카드의 강화가 지금보다 높을 때만 올라가고, 사본은 평소처럼 한 장 는다. 상점 팩, 승리 팩, 컵 상품 팩 모두. 공개 화면에 "★n 강화 카드", 팩 확률표 아래에 이 확률이 적힌다. 확률은 사용자가 정한 숫자가 아니다 (바꾸려면 `PACK_STAR_ODDS`).
@@ -3010,9 +3156,21 @@ MOM 티켓 1,500 in its DEC-0014 section).
   the prize is the fees): the host chooses `CUP_FEES` 0 / 1,000 / 5,000 / 10,000 / 50,000 / 100,000 in the chooser
   (`[data-fee]`, only what they can pay); the invitation names it (`b`; an invited player who cannot pay answers
   'poor'); each of the four pays on entering the room and the champion's browser adds `cupPrize` = four fees.
-  Leaving gives nothing back. No 트로피, no record. The amounts and the winner-takes-all rule are mine. The tournament
-  lives in the page: a reload leaves it. In a tournament no other invitation is taken. 랩 answers "4강". Tests:
+  Leaving gives nothing back, and the player is told so. No 트로피, no record. The amounts and the winner-takes-all rule
+  are mine. The tournament lives in the page: a reload, or leaving the room or a match for any other screen, leaves it
+  (also while the next match is being connected: the call is taken back and the rival goes through at once), and the
+  next start of the game says what it cost (pass-1 fix, 2026-12-22). In a tournament no other invitation is taken. 랩 answers "4강". Tests:
   `tests/cup4.test.js`, the four-browser check in the play-through, a `decide` session in live.test.js.
 - 2026-12-21 온라인 대전은 트로피가 걸리지 않는다 (the user's "그리고 코인을 내기한는거지 트로피 내기 아니야", 승리 코인 +500,000 · 트로피 +500,000 이 보이는 화면과 함께 "만 코인 걸었는데 왜 이래" → "천코인"): 직접 조작하는 1대1 은 내기 금액이 0 이어도 리그에 기록되지 않고 코인 보상과 트로피 변동이 없다 (`live.js`: 사람끼리의 모든 경기가 `friendly`, `fromFriends` 가 어느 화면에서 왔는지 말한다; `G.startLiveDuel` / `finishLiveDuel` 은 더 불리지 않는다). 오가는 것은 건 코인뿐이다. 위 코인 내기 항목의 "내기 0 은 지금까지와 같다 (온라인 대전: 코인과 트로피 보상)" 은 이것으로 바뀌었다. 온라인 대전 카드는 "코인 내기: 신청할 때 금액 선택 · 내기 없음 가능 / 승리: 건 코인을 모두 가져감 / 트로피: 변동 없음" 을 보여 준다. 직접 연결이 안 될 때 대신 하던 자동 경기 (`G.playDuel`, 코인과 트로피 보상)는 화면에서 뺐다: 이유와 오류 코드만 알린다. 경기가 끝나면 점수는 경기 화면에 남고 "온라인 대전으로" 로 돌아간다. 온라인 토너먼트는 그대로다.
 - 2026-12-21 관중 소리: 같은 날 합성음으로 넣었다가 ("응원 효과음도"), 주인이 넣는 파일 재생으로 바꿨다가 ("관중 소리 뺴", "내가 넣게"), 사용자의 "그냥 관중 소리 기능 뺴"로 기능을 모두 뺐다. 게임에 관중 소리는 없다. 다시 넣지 않는다. (사용자가 올린 `game/sfx/crowd.mp3`는 쓰이지 않는 채 저장소에 남아 있다: 사용자의 파일이라 지우지 않았다.)
 - 2026-12-21 베스트 VII의 절반 규칙 삭제 (the user's "이거 삭제, 즉 반으로 하지마", "입장료와 보상은 절반" 배지 아래): 베스트 VII도 입장료를 전부 내고 상금, 트로피, 컵 보상을 전부 받는다 (`league-data.js BESTXI_HALF` false, `league.js halfPrize / halfCount`가 그대로 돌려준다). 경기장, 스페셜, 토너먼트, 온라인 대전, 온라인 토너먼트 모두. 절반을 말하던 배지와 문구는 사라졌다. 하루 10경기 제한 (경기장, 스페셜)은 그대로. 규칙 테스트는 옛 절반 규칙으로 돈다 (`__LAB_LEAGUE_LEGACY__`).
+- 2026-12-22 1차 수정 (pass 1 of the overhaul: bug fixes; ours, not the owner's words). Every place above marked "pass-1 fix, 2026-12-22" belongs to it. No save field was added or changed. New localStorage keys: `lab-dreamteam-save-v1:backup`, `lab-dreamteam-save-v1:backup-info`, `lab-dreamteam.live-beat`, `lab-dreamteam:calls`.
+  - **드래프트.** 보너스 페널티킥과 승부차기의 키퍼 방향 확률을 0.32 / 0.36 / 0.32로 바꿔 세 방향 모두 성공률이 약 64%다 (`logic.js`, `league.js` `PK_DIVE`). 놓을 수 있는 MOM 카드가 없으면 MOM 스핀 버튼이 기다리고 티켓은 그대로다. 카드를 놓을 때 뜨는 "케미 +N"은 카드 아래 숫자와 같은 팀 케미 변화다. 포메이션 창에서 3-2-1은 늘 "추천", 마지막에 쓴 것은 "지난번". 페널티킥 창을 닫으면 포커스가 페널티킥 또는 경기장 출전 버튼으로 간다.
+  - **직접 조작 경기.** `LIVE_VERSION` stays 12.
+    - 보는 방향: a player is drawn with `live.js faceDeg(h)` = h × 2 + 90 (all fourteen ran backwards). At an outfield player's feet the ball is drawn `BALL_AHEAD` 0.85 m further ahead than the match has it, and the name tags `TAG_UP` 1.1 m higher (drawing only).
+    - 받는 선수 (`live-sim.js` `RECEIVE_S` 0.9 s, `meeting`, `receive`; ball state `rcv`, `into`): while a pass is on its way to the steered player he runs to where he meets the ball soonest (a through ball: into its space as before) and the stick only says where he goes from his first touch. The hand has him back at the touch, after 0.9 s (a long pass: 0.3 s after the ball should have been with him), or when the stick is turned right round since the pass and does not point at the ball; from then on a team-mate goes for the ball too.
+    - 머리줄: the buttons never shrink; in a short row the keys line, the mode's name and the words of the voice buttons go (picture and level stay), on a phone 일시정지 and 조작법 are pictures. On a tall phone the tutorial's card stands under the touch controls during such a match, clear of the pitch and of the leave button.
+    - 나가기: the back button and the logo ask the same question (`liveBusy()`, `askLeave()`); it closes by itself when the match ends. Every way out settles the stake, tells the tournament's room and says what it cost. Closing or reloading the page sends the leave (`pagehide`): the rival wins at once and the next start says "지난 코인 내기를 중간에 나가서 패배 · 코인 -N" once. A running match between two people writes localStorage `lab-dreamteam.live-beat` every 2 s (`{ t, k: 'bet' | 'cup' | '', n, left }`); while that is younger than 10 s, another tab neither forfeits the match nor speaks of it. Stakes, 참가비 and prizes move on the newest save (`moveCoins`). A match screen that cannot be built counts as leaving, so a tournament never waits for it.
+    - 상대 팀 확인: before the start the host looks up the guest's team (`fairTeam`: names and styles from the cards, no more OVR than the card can have with five stars, the mean at most 1.5 above the invited 경기력). No real line-up: the word `{ y: 'team' }`, then `bye`; nothing starts and nothing is taken.
+    - 경기 끝: the guest believes `end` only after an 'over' picture and when its own clock is within `END_EARLY_MS` (3 s) of a whole match, else the match is void: the stake comes back, a tournament match is played again. `MATCH_SECONDS` is therefore part of what two browsers must agree on (a change needs a new `LIVE_VERSION`). After the end the picture stands still and the keys belong to the page again.
+  - **온라인.** New exports: `cloud-firebase.js` `LEASE_TTL_MAX`, `CLOUD_EVENT`; `profile.js` `codedName`, `createProfiles().useNewest`; `inbox.js` `watchDays`; `world.js` `hiddenAccounts`, `hideAccount`, `HIDDEN_TEXT`, `doubtful`, `WORLD_DOCS`, `WORLD_AHEAD_MS`; `hub.js` `takeNewest`, `keepFriendNames`. The new Firestore Rules in docs/02-systems/firebase.md count only once the owner has published them; the game works under the old and the new ones.

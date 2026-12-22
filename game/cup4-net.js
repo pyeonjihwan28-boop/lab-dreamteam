@@ -175,12 +175,14 @@ export function tossWinner(t, r) {
 /**
  * A live match's end (live-net's onEnd result, `me` = my side there) as the tournament counts it, for the pair
  * [first, second] where I am `mine` (0 | 1): { w (0 | 1 in the pair), s: [first's goals, second's], x }, or null
- * when the match never began and nobody gave up (the line broke: it is played again).
+ * when the match never began and nobody gave up (the line broke), or the other side broke it off where it could not be
+ * over (end.void): it is played again. A guest whose team is no real one (end.reason 'team') loses.
  */
 export function matchOutcome(t, r, mine, end, started) {
   if (!end) return null;
   if (end.reason === 'quit') return { w: 1 - mine, s: [0, 0], x: 1 };
-  if (!end.started || !started) return null;
+  if (end.reason === 'team') return { w: end.me === 0 ? mine : 1 - mine, s: [0, 0], x: 1 };   // the host (0) looked at it
+  if (!end.started || !started || end.void) return null;
   const sc = Array.isArray(end.score) ? end.score : [0, 0];
   const my = int(sc[end.me], 0, 99), their = int(sc[1 - end.me], 0, 99);
   const s = mine === 0 ? [my, their] : [their, my];

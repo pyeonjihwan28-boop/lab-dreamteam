@@ -1,5 +1,6 @@
 // node tests/social.test.js - 우편함: game/inbox.js (items, boxes on the fake db) and game/hub.js (requests and
-// their answers, chat between friends, 공지, what is unread) with two games on one store; game/bgm.js.
+// their answers, chat between friends, 공지, what is unread) with two games on one store; game/bgm.js, the playlist
+// tool and the one-file build tool.
 import assert from 'node:assert/strict';
 import * as L from '../game/logic.js';
 import * as I from '../game/inbox.js';
@@ -7,9 +8,11 @@ import * as H from '../game/hub.js';
 import { NOTICES } from '../game/notices.js';
 import { startBgm, BGM_VOLUME, cleanFile, trackOf, cleanTracks, repoOf, tracksFromTree, findTracks, fileUrl, LIST_EVERY_MS } from '../game/bgm.js';
 import { playlistOf, id3Of } from '../tools/make-playlist.mjs';
-import { mkdtempSync, mkdirSync, writeFileSync as writeFile } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync as writeFile, readFileSync, readdirSync, copyFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join as joinPath } from 'node:path';
+import { join as joinPath, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { spawnSync } from 'node:child_process';
 import { ALLOWED } from '../game/cloud-firebase.js';
 import { createFakeDb } from './fake-db.js';
 
@@ -543,7 +546,7 @@ test('배경음: starts when the page opens (a refusing browser at the first pre
   const f = mkWin({ protocol: 'file:' });
   const bf = startBgm({ win: f.win });
   assert.equal(f.listeners.pointerdown, undefined);
-  assert.equal(bf.state(), 'idle');
+  assert.deepEqual([bf.state(), bf.now()], ['idle', null], 'and none is named');
 });
 
 test('재생 목록: the songs beside the game are found, named, shuffled and played one after another (2026-12-21)', async () => {
@@ -591,6 +594,26 @@ test('재생 목록: the songs beside the game are found, named, shuffled and pl
   t0 += LIST_EVERY_MS + 1; api = { ok: false, json: async () => ({}) };
   const kept = await findTracks({ fetch: fetchFn, location: loc, storage, now: () => t0 });
   assert.equal(kept.length, 3, 'GitHub refuses (too many asks): the kept list goes on');
+  const asks = () => asked.filter((u) => u.startsWith('https://api.github.com/')).length;
+  const n1 = asks();
+  for (let i = 0; i < 5; i++) { t0 += 60 * 1000; await findTracks({ fetch: fetchFn, location: loc, storage, now: () => t0 }); }
+  assert.equal(asks(), n1, 'a refused ask counts as well: five page loads later it is not asked again');
+  t0 += LIST_EVERY_MS; await findTracks({ fetch: fetchFn, location: loc, storage, now: () => t0 });
+  assert.equal(asks(), n1 + 1, 'but after half an hour it is');
+  // a browser GitHub never answered: asked once, and the playlist.json of now is the list, not the one of its first visit
+  {
+    mem.clear();
+    let names = ['music/a.mp3'];
+    let n = 0;
+    const f = async (url) => { if (url === 'playlist.json') { if (!names) throw new TypeError('Failed to fetch'); return { ok: true, json: async () => ({ tracks: names }) }; } n += 1; return { ok: false, status: 403 }; };
+    const load = async () => { t0 += 60 * 1000; return (await findTracks({ fetch: f, location: loc, storage, now: () => t0 })).map((t) => t.file); };
+    await load();
+    names = ['music/a.mp3', 'music/new.mp3'];
+    assert.deepEqual([await load(), n], [names, 1]);
+    names = null;
+    assert.deepEqual(await load(), ['music/a.mp3', 'music/new.mp3'], 'no answer for playlist.json either: what is kept goes on');
+    assert.deepEqual((await findTracks({ fetch: f, location: { protocol: 'http:', hostname: 'localhost', pathname: '/' }, storage })).length, 2, 'on any host');
+  }
   // another host: playlist.json alone, GitHub is not asked
   const n0 = asked.length;
   const other = await findTracks({ fetch: fetchFn, location: { protocol: 'https:', hostname: 'claude.ai', pathname: '/a/' }, storage: null });
@@ -689,6 +712,250 @@ test('재생 목록: the songs beside the game are found, named, shuffled and pl
   assert.equal(fileUrl('music/100% #1?.mp3'), 'music/100%25%20%231%3F.mp3');
   assert.equal(cleanFile('music/a..b.mp3'), 'music/a..b.mp3');
   assert.deepEqual(trackOf('music/103 - BCN Squad - DJ Pone.mp3'), { file: 'music/103 - BCN Squad - DJ Pone.mp3', title: 'BCN Squad - DJ Pone', artist: '' });
+});
+
+// A page of a browser for the music: its Audio behaves as Chrome's does (a refused play() leaves it paused, a file
+// that cannot be had fires 'error' and leaves it un-paused, a new address pauses it). files: what the server has;
+// kept: the list this browser has from an earlier visit; down: no answer at all; active: sound may start now.
+const lines = new Set();
+class Line { // the BroadcastChannel between the tabs of one browser
+  constructor(name) { this.name = name; lines.add(this); }
+  postMessage(m) { for (const x of lines) if (x !== this && x.name === this.name) setImmediate(() => { if (lines.has(x) && x.onmessage) x.onmessage({ data: m }); }); }
+  close() { lines.delete(this); }
+}
+function musicPage({ files = {}, active = true, vis = 'visible', kept = null, location = { protocol: 'https:', hostname: 'claude.ai', pathname: '/a/' } } = {}) {
+  const mem = new Map(kept ? [['lab-dreamteam:bgm-list', JSON.stringify({ at: 0, tracks: kept })]] : []);
+  const pg = { files, active, down: false, asked: [], heads: [], audio: null, told: [], on: {} };
+  const err = (name) => Object.assign(new Error(name), { name });
+  class PageAudio {
+    constructor() { this.paused = true; this.ev = {}; this.error = null; this.currentTime = 0; pg.audio = this; }
+    addEventListener(t, fn) { this.ev[t] = fn; }
+    set src(v) { this.at = v; this.paused = true; this.error = null; this.currentTime = 0; }
+    get src() { return this.at; }
+    play() {
+      if (!pg.active) return Promise.reject(err('NotAllowedError'));
+      this.paused = false;
+      pg.asked.push(this.at);
+      const at = this.at;
+      if (pg.down || pg.files[at] !== 'song') { setImmediate(() => { if (this.at === at) { this.error = { code: 4 }; this.ev.error(); } }); return Promise.reject(err('NotSupportedError')); }
+      setImmediate(() => { if (this.at === at && !this.paused) this.ev.playing(); });
+      return Promise.resolve();
+    }
+    pause() { if (this.paused) return; this.paused = true; this.ev.pause(); }
+    end() { this.paused = true; this.ev.pause(); this.ev.ended(); }
+  }
+  const doc = {};
+  pg.win = {
+    Audio: PageAudio, BroadcastChannel: Line, location, localStorage: { getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => { mem.set(k, String(v)); } },
+    document: { visibilityState: vis, addEventListener: (t, fn) => { doc[t] = fn; }, removeEventListener: (t) => { delete doc[t]; } },
+    addEventListener: (t, fn) => { pg.on[t] = fn; }, removeEventListener: (t) => { delete pg.on[t]; },
+    fetch: async (url, o = {}) => {
+      if (pg.down) throw new TypeError('Failed to fetch');
+      if (o.method === 'HEAD') { pg.heads.push(url); return { ok: !!pg.files[url], status: pg.files[url] ? 200 : 404 }; }
+      const f = pg.files[url];
+      if (f && typeof f.then === 'function') return f;
+      return f ? { ok: true, status: 200, json: async () => f } : { ok: false, status: 404 };
+    },
+  };
+  pg.fire = (t) => { if (doc[t]) doc[t](); };
+  pg.show = (v) => { pg.win.document.visibilityState = v ? 'visible' : 'hidden'; pg.fire('visibilitychange'); };
+  pg.sounds = () => !!(pg.audio && !pg.audio.paused && !pg.audio.error);
+  pg.listeners = () => Object.keys(doc).length + Object.keys(pg.on).length;
+  pg.start = (o = {}) => { pg.bgm = startBgm({ win: pg.win, onTrack: (n) => pg.told.push(n && n.file), ...o }); return pg.bgm; };
+  return pg;
+}
+const hits = (...names) => Object.fromEntries(names.map((n) => [n, 'song']));
+
+test('배경음: a finger starts it at the first tap (the browser allows sound only when the finger is lifted)', async () => {
+  for (const up of ['pointerup', 'touchend']) {
+    const pg = musicPage({ files: hits('music/a.mp3'), active: false });
+    pg.start({ tracks: ['music/a.mp3'] });
+    await tick(5);
+    pg.fire('pointerdown'); await tick(5);
+    assert.equal(pg.sounds(), false, 'the finger goes down: still refused');
+    pg.active = true; pg.fire(up); await tick(5);
+    assert.deepEqual([pg.sounds(), pg.told], [true, ['music/a.mp3']], up);
+    pg.bgm.stop();
+    assert.equal(pg.listeners(), 0, 'nothing listens after stop()');
+  }
+});
+
+test('배경음: the game open in two tabs plays one song - in the tab in front, or the one used last', async () => {
+  const songs = { 'music/a.mp3': 'song', 'music/b.mp3': 'song', 'music/c.mp3': 'song' };
+  const tab = (vis, o) => { const pg = musicPage({ files: songs, vis }); pg.start({ tracks: Object.keys(songs), ...o }); return pg; };
+  const one = tab('visible'); await tick(5);
+  one.show(false);
+  one.audio.end(); await tick(5);
+  assert.equal(one.sounds(), true, 'alone it plays on behind another window (2026-12-21), song after song');
+  let on = true;
+  const two = tab('visible', { wanted: () => on }); await tick(10);
+  assert.deepEqual([one.sounds(), two.sounds()], [false, true], 'the tab that is opened takes the music');
+  assert.equal(one.told.at(-1), null, 'and the other one names no song');
+  two.audio.end(); await tick(10); two.show(false); await tick(10);
+  assert.deepEqual([one.sounds(), two.sounds()], [false, true], 'both hidden: the one that had it goes on');
+  one.show(true); await tick(10);
+  assert.deepEqual([one.sounds(), two.sounds()], [true, false], 'the tab that is shown takes it back');
+  assert.equal(one.told.at(-1), one.bgm.now().file);
+  // a hidden tab that starts by itself (the automatic update reloads it) does not take it from the tab in front
+  two.bgm.stop();
+  const again = tab('hidden'); await tick(10);
+  assert.deepEqual([one.sounds(), again.sounds()], [true, false]);
+  one.audio.end(); await tick(10); again.audio.ev.ended(); await tick(10);
+  assert.deepEqual([one.sounds(), again.sounds()], [true, false], 'nor later');
+  again.bgm.stop();
+  // two windows side by side: the one that is used
+  const w = tab('visible', { wanted: () => on }); await tick(10);
+  assert.deepEqual([one.sounds(), w.sounds()], [false, true]);
+  one.fire('pointerdown'); await tick(10);
+  assert.deepEqual([one.sounds(), w.sounds()], [true, false]);
+  w.fire('keydown'); one.audio.end(); await tick(10);
+  assert.deepEqual([one.sounds(), w.sounds()], [false, true], 'also when the other one goes on to its next song at that very moment');
+  // a window that is still looking for its songs takes the music when it has them, whatever the other one plays by then
+  let list = null;
+  const late = musicPage({ files: { ...songs, 'playlist.json': new Promise((done) => { list = () => done({ ok: true, json: async () => ({ tracks: Object.keys(songs) }) }); }) } });
+  late.start(); w.audio.end(); await tick(10);
+  list(); await tick(10);
+  assert.deepEqual([w.sounds(), late.sounds()], [false, true]);
+  late.bgm.stop(); w.fire('keydown'); await tick(10);
+  on = false; w.bgm.sync(); await tick(10);
+  assert.deepEqual([one.sounds(), w.sounds(), w.told.at(-1)], [false, false, null], '배경음 off here is silence, not the other tab\'s song');
+  // both start in one moment (two tabs updated at once): never none, never two
+  one.bgm.stop(); w.bgm.stop();
+  const p = tab('hidden'); const q = tab('hidden'); await tick(20);
+  assert.equal([p, q].filter((x) => x.sounds()).length, 1);
+  p.bgm.stop(); q.bgm.stop();
+  assert.equal(lines.size, 0);
+});
+
+test('배경음: a first visit waits for the list instead of asking for bgm.mp3; without a list a lone bgm.mp3 plays', async () => {
+  const list = { tracks: ['music/a.mp3', 'music/b.mp3'] };
+  const x = musicPage({ files: { ...hits('music/a.mp3', 'music/b.mp3'), 'playlist.json': list } });
+  x.start(); x.fire('pointerdown');
+  assert.deepEqual(x.asked, [], 'a press before the list is there asks for nothing');
+  await x.bgm.ready; await tick(5);
+  assert.ok(x.sounds() && x.asked.length === 1 && x.asked[0].startsWith('music/'), String(x.asked));
+  x.bgm.stop();
+  // GitHub is slow: the songs of playlist.json do not wait for it, and its answer does not cut the song off
+  let answer = null;
+  const slow = new Promise((done) => { answer = done; });
+  const loc = { protocol: 'https:', hostname: 'someone.github.io', pathname: '/lab/game/' };
+  const hub = 'https://api.github.com/repos/someone/lab/git/trees/HEAD?recursive=1';
+  const y = musicPage({ location: loc, files: { ...hits('music/a.mp3', 'music/b.mp3'), 'playlist.json': list, [hub]: slow } });
+  y.start(); await tick(10);
+  const first = y.bgm.now();
+  assert.deepEqual([y.sounds(), first.count], [true, 2]);
+  answer({ ok: true, json: async () => ({ tree: ['a', 'b', 'c'].map((k) => ({ type: 'blob', path: `game/music/${k}.mp3`, size: 5e6 })) }) });
+  await y.bgm.ready; await tick(5);
+  assert.deepEqual([y.sounds(), y.bgm.now().file, y.bgm.now().count, y.asked.length], [true, first.file, 3, 1]);
+  y.bgm.stop();
+  const lone = musicPage({ location: loc, files: { ...hits('bgm.mp3'), [hub]: new Promise(() => {}) } });
+  lone.start(); await tick(10);
+  assert.deepEqual([lone.sounds(), lone.bgm.now().title], [true, '배경음'], 'nor does a lone bgm.mp3');
+  lone.bgm.stop();
+  // the next visit: the kept list plays at once, whatever is still on its way
+  const back = musicPage({ kept: ['music/a.mp3'], files: { ...hits('music/a.mp3'), 'playlist.json': new Promise(() => {}) } });
+  back.start(); await tick(5);
+  assert.equal(back.sounds(), true);
+  back.bgm.stop();
+  // no list, or one without songs: the old file, under either name
+  for (const files of [hits('bgm.mp3'), hits('bgm.mp3.mp3'), { ...hits('bgm.mp3'), 'playlist.json': { tracks: [] } }]) {
+    const z = musicPage({ files });
+    z.start(); await z.bgm.ready; await tick(10);
+    assert.deepEqual([z.sounds(), z.audio.loop, z.bgm.now().title], [true, true, '배경음'], JSON.stringify(files));
+    z.bgm.stop();
+  }
+  // nothing anywhere: each name is asked for once, then silence
+  const n = musicPage();
+  n.start(); await n.bgm.ready; await tick(10); n.fire('keydown'); await tick(5);
+  assert.deepEqual([n.bgm.state(), n.asked, n.heads, n.told], ['none', ['bgm.mp3', 'bgm.mp3.mp3'], [], [null]]);
+  // the network was gone when the page opened: its songs are looked for when it is back
+  n.files = { ...hits('music/a.mp3'), 'playlist.json': { tracks: ['music/a.mp3'] } };
+  n.on.online(); await tick(15);
+  assert.equal(n.sounds(), true);
+  n.bgm.stop();
+});
+
+test('배경음: a network that is gone empties no list; only a song that is not there is left out', async () => {
+  const six = ['a', 'b', 'c', 'd', 'e', 'f'].map((k) => `music/${k}.mp3`);
+  const x = musicPage({ files: hits(...six) });
+  x.start({ tracks: six }); await tick(5);
+  x.down = true;
+  x.audio.end(); await tick(10);
+  const song = x.bgm.now().file;
+  assert.deepEqual([x.bgm.state(), x.bgm.list().length, x.told.at(-1), x.asked.length], ['paused', 6, null, 2], 'one try, every song kept, no song named');
+  for (let i = 0; i < 4; i++) x.fire('pointerdown');
+  await tick(10);
+  assert.equal(x.asked.length, 2, 'quick presses do not ask again and again');
+  x.bgm.next(); await tick(10);
+  assert.deepEqual([x.bgm.list().length, x.asked.length], [6, 3], '다음 곡 tries the next one');
+  x.bgm.prev(); await tick(10);
+  assert.equal(x.bgm.now().file, song);
+  x.down = false; x.on.online(); await tick(10);
+  assert.deepEqual([x.sounds(), x.told.at(-1), x.bgm.list().length], [true, song, 6], 'the network is back: the song plays, and is named again');
+  // in the middle of a song: it goes on from there, also when no event says that the network is back
+  x.bgm.stop();
+  const y = musicPage({ files: hits(...six) });
+  y.start({ tracks: six, retryMs: 30 }); await tick(5);
+  const now = y.bgm.now().file;
+  y.down = true; y.audio.currentTime = 71; y.audio.error = { code: 2 }; y.audio.ev.error(); await tick(5);
+  assert.equal(y.sounds(), false);
+  await tick(45); y.down = false; await tick(45);
+  assert.deepEqual([y.sounds(), y.bgm.now().file, y.audio.currentTime], [true, now, 71]);
+  y.bgm.stop();
+  // a tab that is shown again asks at once
+  const v = musicPage({ files: hits(...six) });
+  v.start({ tracks: six }); await tick(5);
+  v.down = true; v.audio.end(); await tick(5); v.show(false); v.down = false;
+  const realNow = Date.now; Date.now = () => realNow() + 4000;
+  try { v.show(true); await tick(5); } finally { Date.now = realNow; }
+  assert.equal(v.sounds(), true);
+  v.bgm.stop();
+  // a file that is not there, and one that is there but is no sound, are left out; the others go on
+  const z = musicPage({ files: { ...hits('music/a.mp3', 'music/c.mp3'), 'music/b.mp3': 'no sound' } });
+  z.start({ tracks: ['music/a.mp3', 'music/b.mp3', 'music/c.mp3', 'music/gone.mp3'] });
+  for (let i = 0; i < 8; i++) { await tick(8); if (z.sounds()) z.audio.end(); }
+  await tick(8);
+  assert.deepEqual([z.sounds(), z.bgm.list().map((t) => t.file)], [true, ['music/a.mp3', 'music/c.mp3']]);
+  assert.deepEqual([z.asked.filter((u) => u.includes('gone')).length, z.asked.filter((u) => u.includes('b.mp3')).length], [1, 2]);
+  z.bgm.stop();
+  // none of them is there: silence, said once more to whoever names the song
+  const n = musicPage({ files: {} });
+  n.start({ tracks: six.slice(0, 3) }); await tick(20);
+  assert.deepEqual([n.bgm.state(), n.bgm.now(), n.told], ['none', null, [null]]);
+  n.bgm.stop();
+});
+
+test('한 파일 빌드: the Firebase project stays out of it unless --with-firebase asks for it (tools/build-single.mjs)', () => {
+  const root = joinPath(dirname(fileURLToPath(import.meta.url)), '..');
+  // in a copy of the game and its tools: the build writes beside itself, and never into this repo from here
+  const build = (config, ...args) => {
+    const dir = mkdtempSync(joinPath(tmpdir(), 'ldt-one-'));
+    try {
+      for (const d of ['game', 'tools']) {
+        mkdirSync(joinPath(dir, d));
+        for (const f of readdirSync(joinPath(root, d), { withFileTypes: true })) if (f.isFile()) copyFileSync(joinPath(root, d, f.name), joinPath(dir, d, f.name));
+      }
+      const cfg = joinPath(dir, 'game', 'firebase-config.js');
+      writeFile(cfg, config(readFileSync(cfg, 'utf8')));
+      const r = spawnSync(process.execPath, [joinPath(dir, 'tools', 'build-single.mjs'), ...args], { encoding: 'utf8' });
+      let html = '';
+      try { html = readFileSync(joinPath(dir, 'dist', 'lab-dreamteam.html'), 'utf8'); } catch { html = ''; }
+      return { ok: r.status === 0, said: `${r.stdout}${r.stderr}`, html };
+    } finally { try { rmSync(dir, { recursive: true, force: true }); } catch { /* the system clears its temp folder */ } }
+  };
+  const area = /(↓↓↓[^\n]*\n)[\s\S]*?(\/\/ ↑↑↑)/;
+  const pasted = (src) => src.replace(area, '$1const firebaseConfig = {\n  apiKey: "k-test",\n  projectId: "p-test"\n};\n$2');
+  const plain = build(pasted);
+  assert.ok(plain.ok, plain.said);
+  assert.match(plain.said, /firebase: not in this file/);
+  assert.ok(plain.html.includes('__def("./firebase-config.js"') && !/k-test|p-test/.test(plain.html));
+  const asked = build(pasted, '--with-firebase');
+  assert.match(asked.said, /firebase: IN/);
+  assert.match(asked.html, /projectId: "p-test"/);
+  // nothing pasted is fine; a project outside the marked lines stops the build instead of slipping in
+  assert.ok(build((src) => src.replace(area, '$1$2')).ok);
+  const loose = build(() => 'export const FIREBASE_CONFIG = { apiKey: "k-test", projectId: "p-test" };\n');
+  assert.deepEqual([loose.ok, loose.html], [false, '']);
 });
 
 let failed = 0;

@@ -12,8 +12,10 @@
 //   that only shows something). A step whose done() already holds is passed at once, so the coach fits a player
 //   who is in the middle of a draft as well as a new one.
 // - Away from the step's screen the card says so and offers 이어 하기 (app.go to that screen).
-// - The card and the ring live in one layer above the page; while a dialog is open it is raised above the dialog
-//   (the Popover API, like the toasts), so the line stays readable there.
+// - The card and the ring live in one layer above the page (the Popover API, like the toasts). While a dialog is open
+//   the layer moves into it: everything outside a modal dialog is inert, so a card that was only drawn above it could
+//   not be pressed, and the press closed the dialog instead (F54). A dialog the step does not point into (the bonus
+//   penalty's, a card that comes out alone, a question) has the screen to itself: the coach is away until it closes.
 // - 끝내기 ends it at any time. Where it stands is kept for the tab (sessionStorage), so the automatic update's
 //   reload does not lose it.
 // The words are in the game's voice; nothing here is shown that the game does not do.
@@ -35,12 +37,12 @@ const picking = () => !!q('dialog[open] .dr-fopts');
 const rolled = (app) => !!(app.save && app.save.current && app.save.current.roll);
 const inMatch = () => !!q('#st-hl, #st-result');
 const matchOver = () => { const r = q('#st-result'); return !!r && !r.hidden && !q('#st-pk-box'); };
-/** The finished draft's result is still on its screen (leaving that screen clears it). */
 /** The hand-played match is on and still running (its end panel is not up). */
 const livePlaying = (app) => app.viewId === 'live' && !(q('#lv-end') && !q('#lv-end').hidden);
 /** What the player did in the hand-played match since the step began (the coach's own listeners count it). */
 const did = (c, k) => (c.live[k] || 0) - ((c.mark && c.mark[k]) || 0);
-const resultUp = (app) => app.viewId === 'draft' && !!(app.save && app.save.lastResult);
+/** The steps of a finished draft's result: on the draft screen, until the result is left (that clears lastResult; F63). */
+const RESULT_STEP = { goto: 'draft', here: (app) => app.viewId === 'draft', gone: (app) => !(app.save && app.save.lastResult) };
 
 /**
  * The steps in order. view: the screen the step is on; goto / params: where 이어 하기 leads (default: view);
@@ -89,19 +91,19 @@ export const COACH_STEPS = Object.freeze([
     id: 'result', view: 'draft', title: '팀 완성',
     text: '평균 OVR과 케미에 따라 코인 지급 · 처음 뽑은 카드는 도감에 등록, 보너스 코인 추가',
     target: ['.dr-ledger', '.dr-stats'],
-    next: '다음', gone: (app) => !resultUp(app),
+    next: '다음', ...RESULT_STEP,
   },
   {
     id: 'penalty', view: 'draft', title: '보너스 페널티킥',
     text: '1회 도전 · 골이면 이번 드래프트 코인 2배, 실패하면 절반 · 차지 않고 넘어가도 됨',
     target: '.dr-pkbox',
-    next: '다음', gone: (app) => !resultUp(app),
+    next: '다음', ...RESULT_STEP,
   },
   {
     id: 'bestxi', view: 'draft', title: '베스트 VII',
     text: '지금까지 만든 팀 중 가장 강한 팀이 베스트 VII로 저장 · 경기장 출전은 하루 15경기',
     target: ['#dr-bx', '.dr-stats'],
-    next: '다음', gone: (app) => !resultUp(app),
+    next: '다음', ...RESULT_STEP,
   },
   {
     id: 'tostadium', view: 'draft', goto: 'stadium', params: { tab: 'stadium' }, title: '경기장으로 이동',
@@ -118,7 +120,8 @@ export const COACH_STEPS = Object.freeze([
   {
     id: 'enter', view: 'stadium', params: { tab: 'stadium' }, title: '출전 누르기',
     text: '열려 있는 경기장의 출전 버튼 누르기 · 확인 창에서 입장료와 보상 확인 후 한 번 더 누르면 경기 시작',
-    target: ['dialog[open] .dlg-actions .btn-primary', '.st-go[data-act="play"]:not([disabled])', '#st-list'],
+    // (the question's 출전 is red where a defeat would cost the league)
+    target: ['dialog[open] .dlg-actions .btn-primary, dialog[open] .dlg-actions .btn-danger', '.st-go[data-act="play"]:not([disabled])', '#st-list'],
     done: () => inMatch(),
   },
   {
@@ -205,7 +208,7 @@ export const COACH_STEPS = Object.freeze([
 
 const VIEW_NAME = { lobby: '로비', draft: '드래프트 화면', stadium: '경기장', live: '연습 경기' };
 
-let C = null; // the running coach: { app, at, base, root, ring, card, timer, sig, dlgN, popover, scrolled }
+let C = null; // the running coach: { app, at, base, root, ring, card, timer, sig, popover, scrolled }
 
 /** Whether the coach is running. */
 export const coachActive = () => !!C;
@@ -242,6 +245,7 @@ function build() {
     </section>`;
   d.body.appendChild(root);
   root.addEventListener('click', (e) => {
+    e.stopPropagation(); // the layer may stand in a dialog that goes on at a press anywhere (walkout.js, intro.js)
     const b = e.target && e.target.closest ? e.target.closest('[data-coach]') : null;
     if (!b || !C) return;
     const act = b.getAttribute('data-coach');
@@ -393,6 +397,14 @@ function wireDrag(card) {
   window.addEventListener('resize', fit);
 }
 
+/** Whether something else lies over the middle of a thing (the buttons that stick to the bottom of the result's panel). */
+function covered(el, r) {
+  try {
+    const h = doc().elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    return !!h && !el.contains(h) && !h.contains(el) && !C.root.contains(h);
+  } catch (err) { return false; }
+}
+
 function place(el, step) {
   const ring = C.ring;
   const card = C.card;
@@ -409,8 +421,9 @@ function place(el, step) {
     card.classList.remove('is-top');
     return;
   }
-  // a thing far off the screen is brought into view once per step
-  if (!C.scrolled && (r.bottom < 0 || r.top > vh) && typeof el.scrollIntoView === 'function') {
+  // a thing off the screen, cut by its edge or covered is brought into view once per step (one taller than the screen stays)
+  const cut = r.height <= vh && (r.top < 0 || r.bottom > vh || (!C.scrolled && covered(el, r)));
+  if (!C.scrolled && (cut || r.bottom < 0 || r.top > vh) && typeof el.scrollIntoView === 'function') {
     C.scrolled = true;
     try { el.scrollIntoView({ block: 'center', behavior: C.app.reducedMotion ? 'auto' : 'smooth' }); } catch (err) { /* ignore */ }
   }
@@ -485,17 +498,29 @@ function tick() {
     C.root.dataset.step = step.id;
     C.root.classList.toggle('is-lost', lost);
   }
-  place(lost ? null : targetOf(step, app), step);
-  // above a dialog that opened since: taken out of the top layer and put back on top
-  if (C.popover) {
-    try {
-      const open = doc().querySelectorAll('dialog[open]').length;
-      if (open !== C.dlgN) {
-        C.dlgN = open;
-        if (open) { C.root.hidePopover(); C.root.showPopover(); }
-      }
-    } catch (err) { /* stays where it is */ }
-  }
+  // a dialog that is not the step's own lies over the thing to point at, and the card would lie on its buttons
+  const el = lost ? null : targetOf(step, app);
+  const open = doc().querySelectorAll('dialog[open]');
+  const aside = open.length > 0 && !(el && open[open.length - 1].contains(el));
+  C.root.classList.toggle('is-aside', aside);
+  place(aside ? null : el, step);
+  settle();
+}
+
+/** The layer belongs into the topmost open dialog, else onto the page (a dialog that is taken away takes it along). */
+function settle() {
+  if (!C || !C.popover) return;
+  try {
+    const open = doc().querySelectorAll('dialog[open]');
+    const host = open.length ? open[open.length - 1] : doc().body;
+    if (C.root.parentNode === host) return;
+    host.appendChild(C.root); // moving it closes the popover
+    if (!C.root.matches(':popover-open')) C.root.showPopover();
+  } catch (err) { /* stays where it is */ }
+}
+/** A dialog closed: out of it at once, before it is removed (not at the next tick). */
+function onDialogClose(e) {
+  if (C && e.target && e.target.contains && e.target.contains(C.root)) settle();
 }
 
 /**
@@ -514,13 +539,13 @@ export function startCoach(app, o = {}) {
   C = {
     app, at: from, base, root: made.root, popover: made.popover,
     ring: made.root.querySelector('#coach-ring'), card: made.root.querySelector('#coach-card'),
-    sig: '', dlgN: 0, scrolled: false, timer: 0,
+    sig: '', scrolled: false, timer: 0,
     live: { move: 0, tap: 0, hold: 0, drb: 0 }, mark: { move: 0, tap: 0, hold: 0, drb: 0 }, spaceAt: 0,
   };
   keep();
   C.timer = setInterval(tick, COACH_TICK_MS);
   try { window.addEventListener('resize', tick); window.addEventListener('scroll', tick, true); } catch (err) { /* ignore */ }
-  try { doc().addEventListener('keydown', onKey, true); doc().addEventListener('keyup', onKey, true); doc().addEventListener('pointerdown', onPointer, true); } catch (err) { /* ignore */ }
+  try { doc().addEventListener('keydown', onKey, true); doc().addEventListener('keyup', onKey, true); doc().addEventListener('pointerdown', onPointer, true); doc().addEventListener('close', onDialogClose, true); } catch (err) { /* ignore */ }
   tick();
   return true;
 }
@@ -531,7 +556,7 @@ export function stopCoach(how = 'quit') {
   const app = C.app;
   clearInterval(C.timer);
   try { window.removeEventListener('resize', tick); window.removeEventListener('scroll', tick, true); } catch (err) { /* ignore */ }
-  try { doc().removeEventListener('keydown', onKey, true); doc().removeEventListener('keyup', onKey, true); doc().removeEventListener('pointerdown', onPointer, true); } catch (err) { /* ignore */ }
+  try { doc().removeEventListener('keydown', onKey, true); doc().removeEventListener('keyup', onKey, true); doc().removeEventListener('pointerdown', onPointer, true); doc().removeEventListener('close', onDialogClose, true); } catch (err) { /* ignore */ }
   try { if (C.popover) C.root.hidePopover(); } catch (err) { /* ignore */ }
   try { C.root.remove(); } catch (err) { /* ignore */ }
   C = null;

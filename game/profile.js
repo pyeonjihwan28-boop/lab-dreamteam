@@ -16,12 +16,15 @@
 // - On claude.ai the page's db rules let everyone read `profiles` and each account write only its own document;
 //   on the GitHub Pages copy the Firestore Rules say the same (docs/02-systems/firebase.md).
 // - One write when something shown changed, at most every minGapMs; reads are cached for ttlMs.
-// No DOM. Nothing here throws to the caller.
+// - Several tabs of one browser are one account: what is written is the newest save of the browser (useNewest), never
+//   an old name or old 트로피 of a tab that lies behind; and a tab nobody has seen for PRESENCE_HIDDEN_MS writes nothing.
+// No DOM but the page's visibility. Nothing here throws to the caller.
 
 import * as L from './logic.js';
 import { leagueInfo } from './league.js';
 import { LEAGUES } from './league-data.js';
 import { FORMATIONS, buildDB } from './data.js';
+import { PRESENCE_HIDDEN_MS } from './presence.js';
 
 export const PROFILE_COLLECTION = 'profiles';
 export const PROFILE_VERSION = 1;
@@ -30,7 +33,6 @@ const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // 32 letters: no I, O
 const ID_RE = /^[A-Za-z0-9_\-.~:@+]{1,128}$/;
 const isObj = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
 
-/** The friend code of an account id: CODE_LEN letters, the same on every device. */
 /** The highest league whose line the 트로피 reach (1 when none). */
 export function leagueByTrophies(tr) {
   let lv = 1;
@@ -38,6 +40,7 @@ export function leagueByTrophies(tr) {
   return lv;
 }
 
+/** The friend code of an account id: CODE_LEN letters, the same on every device. */
 export function friendCode(uid) {
   const s = String(uid ?? '');
   let a = 0x811c9dc5;
@@ -56,6 +59,17 @@ export function friendCode(uid) {
     y >>>= 5;
   }
   return out;
+}
+
+/**
+ * "편지환(J4Q622)": a name with its account's friend code, at most `max` letters in all. A name is whatever its account
+ * says; the code comes from the account id, which nobody chooses.
+ */
+export function codedName(name, uid, max = 24) {
+  const tail = `(${friendCode(uid)})`;
+  const n = Array.from(String(name || '') || '플레이어');
+  const room = Math.max(2, max - tail.length);
+  return `${n.length > room ? `${n.slice(0, room - 1).join('')}…` : n.join('')}${tail}`;
 }
 
 /** What a player typed as a code: upper case, only the code's letters, at most CODE_LEN. */
@@ -136,8 +150,9 @@ export function readProfile(raw, uid, db = buildDB()) {
 }
 
 // 친구 접속 표시 (the user's "친구 온라인 표시도", 2026-12-20): an open game writes its own profile again every
-// SEEN_BEAT_MS while its tab is shown, so the profile's `t` says when the account was last there. A profile
-// written within ONLINE_MS counts as 접속 중. Clocks are the clients' own: one that is minutes off is misread.
+// SEEN_BEAT_MS while its tab is shown and for PRESENCE_HIDDEN_MS after it was hidden, so the profile's `t` says when
+// the account was last there. A profile written within ONLINE_MS counts as 접속 중. Clocks are the clients' own: one
+// that is minutes off is misread.
 // Faster since 2026-12-21 (the user's "친구 목록도 온라인 인지 오프라인인지 빠르게 업뎃 되게"): a beat every 40 s (two minutes
 // before), 접속 중 for 100 s after the last one (five minutes before), and a game that is closed writes itself
 // away at once (publish's `away`: the time is set back by ONLINE_MS, so friends read it as gone).
@@ -178,8 +193,10 @@ function withTimeout(make, ms) {
 
 /**
  * The profiles of the shared store. o = { cloud: () => Promise<{ db, uid, canWrite } | null>, now?, ttlMs?,
- * minGapMs?, timeoutMs?, db? (the game's card db) }.
- *   publish(save, { force })  -> 'ok' | 'same' | 'wait' | 'none' (no shared store) | 'readonly' | 'error'
+ * minGapMs?, timeoutMs?, db? (the game's card db), doc? (the document) }.
+ *   publish(save, { force })  -> 'ok' | 'same' | 'wait' | 'none' (no shared store) | 'readonly' | 'error' | 'hidden'
+ *                                (the tab has been out of sight for long: nothing is written)
+ *   useNewest(fn)             fn() -> the save another tab of this browser wrote since, or null (store.otherTabSave)
  *   get(uid, { fresh })       -> { ok: true, profile | null } | { ok: false, reason: 'none' | 'error' }
  *   getMany(uids)             -> Map(uid -> profile | null) of what could be read
  *   findByCode(code)          -> { ok: true, profiles: [...] } | { ok: false, reason }
@@ -192,6 +209,11 @@ export function createProfiles(o = {}) {
   const minGapMs = Number(o.minGapMs) >= 0 ? Number(o.minGapMs) : 15000;
   const timeoutMs = Number(o.timeoutMs) > 0 ? Number(o.timeoutMs) : 8000;
   const cards = o.db || buildDB();
+  const doc = o.doc !== undefined ? o.doc : globalThis.document;
+  let newest = null;
+  let hiddenAt = null;        // since when the tab has been hidden (ms), null while it is seen
+  const look = () => { try { hiddenAt = doc && doc.visibilityState === 'hidden' ? hiddenAt ?? now() : null; } catch { hiddenAt = null; } };
+  try { if (doc) { doc.addEventListener('visibilitychange', look); look(); } } catch { /* seen */ }
   const cache = new Map(); // uid -> { p: profile | null, at }
   let lastJson = '';
   let lastAt = -Infinity;
@@ -206,14 +228,24 @@ export function createProfiles(o = {}) {
     }
   }
 
+  /** The save to show: another tab's when it is newer than this one's (that tab may be the one in use, or closed by now). */
+  function newestOf(save) {
+    try {
+      const other = newest ? newest() : null;
+      return other && (Number(other.rev) || 0) > (Number(save && save.rev) || 0) ? other : save;
+    } catch { return save; }
+  }
+
   async function publish(save, { force = false, away = false } = {}) {
+    look();
+    if (hiddenAt !== null && now() - hiddenAt >= PRESENCE_HIDDEN_MS) return 'hidden';
     const c = await handle();
     if (!c) return 'none';
     if (c.canWrite === false) return 'readonly';
     const t = now();
     let body;
     // away: the game is being closed, so the time written is one that no longer counts as 접속 중
-    try { body = buildProfile(save, c.uid, away ? Math.max(1, t - ONLINE_MS) : t); } catch { return 'error'; }
+    try { body = buildProfile(newestOf(save), c.uid, away ? Math.max(1, t - ONLINE_MS) : t); } catch { return 'error'; }
     const json = JSON.stringify({ ...body, t: 0 });
     if (!force && c.uid === lastUid && json === lastJson) return 'same';
     if (!force && t - lastAt < minGapMs) return 'wait';
@@ -320,5 +352,8 @@ export function createProfiles(o = {}) {
     return c ? c.uid : null;
   }
 
-  return { publish, get, getMany, findByCode, top, myId, peek: (uid) => (cache.has(uid) ? cache.get(uid).p : undefined) };
+  return {
+    publish, get, getMany, findByCode, top, myId, peek: (uid) => (cache.has(uid) ? cache.get(uid).p : undefined),
+    useNewest(fn) { newest = typeof fn === 'function' ? fn : null; },
+  };
 }

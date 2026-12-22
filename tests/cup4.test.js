@@ -5,7 +5,13 @@ import {
   CUP_YS, CUP_SIZE, CUP_JOIN_MS, CUP_RIVAL_MS, ROUND_NAMES, CUP_FEES, CUP_FEE_MAX, cleanFee, cupPrize, isCupId, cleanCup, newCupId, drawBracket, createCup, pairOf,
   applyRes, champion, myNext, tossWinner, matchOutcome,
 } from '../game/cup4-net.js';
-import { cleanCall, createCalls, CALL_WAIT_MS } from '../game/live-net.js';
+import { cleanCall, createCalls, createPeer, CALL_WAIT_MS } from '../game/live-net.js';
+import { startCup4, resetCup4, cup4Busy, cup4View } from '../game/cup4.js';
+import { startLive, resetLive, liveBusy, callBusy, askLeave, liveView } from '../game/live.js';
+import * as H from '../game/hub.js';
+import * as L from '../game/logic.js';
+import { buildDB } from '../game/data.js';
+import { createFakeDb } from './fake-db.js';
 
 let passed = 0, failed = 0;
 async function test(name, fn) {
@@ -147,6 +153,11 @@ await test('a match\'s end as the tournament counts it', () => {
   assert.equal(matchOutcome(T, 0, 1, { started: false, reason: 'nostart', me: 1, score: [0, 0] }, false), null);
   assert.equal(matchOutcome(T, 0, 1, end({}), false), null);
   assert.equal(matchOutcome(T, 0, 1, null, false), null);
+  // broken off by the other side where it could not be over: its score counts for nothing, the match is played again
+  assert.equal(matchOutcome(T, 0, 1, end({ reason: 'lost', void: true, score: [9, 0] }), true), null);
+  // a guest whose team is no real one: the host who looked at it goes through, on both sides' count
+  assert.deepEqual(matchOutcome(T, 0, 0, { started: false, reason: 'team', me: 0 }, false), { w: 0, s: [0, 0], x: 1 });
+  assert.deepEqual(matchOutcome(T, 0, 1, { started: false, reason: 'team', me: 1 }, false), { w: 0, s: [0, 0], x: 1 });
   // the line broke at a level score: the lot, the same on both sides
   const a = matchOutcome(T, 1, 0, end({ me: 0, reason: 'lost', score: [1, 1] }), true);
   const b = matchOutcome(T, 1, 1, end({ me: 1, reason: 'lost', score: [1, 1] }), true);
@@ -156,6 +167,154 @@ await test('a match\'s end as the tournament counts it', () => {
   const seen = new Set();
   for (let i = 0; i < 40; i++) { const w = tossWinner(newCupId(), i % 3); assert.ok(w === 0 || w === 1); seen.add(w); }
   assert.equal(seen.size, 2);
+});
+
+/* a pair of fake RTCPeerConnections that find each other through the sdp text (as in live.test.js) */
+const pcs = new Map();
+class FakePC {
+  constructor() { this.id = `pc${pcs.size + 1}`; pcs.set(this.id, this); this.iceGatheringState = 'new'; this.connectionState = 'new'; this.localDescription = null; this.ch = null; }
+  chan() { return { send: (text) => { const o = this.remote.ch; Promise.resolve().then(() => o.onmessage && o.onmessage({ data: text })); }, close: () => {} }; }
+  createDataChannel() { this.ch = this.chan(); return this.ch; }
+  async createOffer() { return { type: 'offer', sdp: `offer:${this.id}` }; }
+  async createAnswer() { return { type: 'answer', sdp: `answer:${this.id}` }; }
+  async setLocalDescription(d) { this.localDescription = d; this.iceGatheringState = 'complete'; }
+  async setRemoteDescription(d) {
+    this.remote = pcs.get(String(d.sdp).split(':')[1]);
+    if (d.type === 'offer') { this.ch = this.chan(); Promise.resolve().then(() => this.ondatachannel({ channel: this.ch })); } else Promise.resolve().then(() => { this.remote.ch.onopen(); this.ch.onopen(); });
+  }
+  close() { this.connectionState = 'closed'; }
+}
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function until(fn, what, ms = 4000) { const end = Date.now() + ms; while (!fn()) { if (Date.now() > end) throw new Error(`never: ${what}`); await sleep(10); } }
+
+await test('the room: a match left for another screen, or the room left while the next match is connecting, ends the tournament for me - nothing stays busy, and I am told (2026-12-22)', async () => {
+  // before the fix the logo during a match left "I am in a match" behind for ever: every later invitation was refused
+  globalThis.RTCPeerConnection = FakePC;
+  const fake = createFakeDb({ start: Date.now() });
+  const FEE = 1000;
+  const save = L.newSave();
+  for (const c of buildDB().cards) L.addCopy(save, c.id);
+  save.bestXI = { formation: '321', slots: L.autoBestXISlots(save, '321'), at: 0, auto: true };
+  save.coins = 10000;
+  for (const p of PS) if (p.id !== 'acct-b') L.addFriend(save, p.id, p.name);
+  let pressLeave = null, question = null;   // the room's leave button; the open question it asks
+  const root = { isConnected: true, innerHTML: '', querySelector: () => null, querySelectorAll: () => [{ addEventListener: (_, fn) => { pressLeave = fn; } }] };
+  const toasts = [], went = [];
+  const app = {
+    save, viewId: 'lobby', reducedMotion: true, now: () => new Date(), sfx() {}, commit() {}, refreshLobby() {},
+    toast: (text) => toasts.push(text),
+    // an invitation is taken at once; the room's own question stands until it is closed
+    dialog({ title }) {
+      let close = () => {};
+      const d = /나갈까요/.test(title) ? new Promise((r) => { close = r; }) : Promise.resolve(true);
+      d.close = (v) => { if (question === d) question = null; close(v); };
+      if (/나갈까요/.test(title)) question = d;
+      return d;
+    },
+    store: { save() { return true; }, cloud: async () => ({ db: fake.forViewer('acct-b', { level: 'interact' }), uid: 'acct-b', canWrite: true }) },
+    profiles: { myId: async () => 'acct-b' },
+    go(id, params) { const old = app.viewId; app.viewId = id; went.push([id, params]); if (old === 'cup4') cup4View.leave(); if (id === 'cup4') cup4View.render(root, {}, app); },
+  };
+  let n = 0;
+  const drop = (from, d) => fake.put(`inbox/acct-b/items/line${String((n += 1)).padStart(8, '0')}`, { k: 'duel', from, d, t: Date.now() });
+  const lines = (to) => fake.paths(`inbox/${to}/items/`).map((p) => fake.peek(p).d);
+  // the rival's browser: its calls land in my box, my answers in his
+  const rival = createCalls({ send: async (to, body) => { drop('acct-a', body); return true; }, makePeer: () => createPeer({ RTC: FakePC }) });
+  const seen = new Set();
+  let held = false;   // the rival's browser is slow to answer
+  const pump = setInterval(() => { if (!held) for (const p of fake.paths('inbox/acct-a/items/')) { if (seen.has(p)) continue; seen.add(p); rival.receive('acct-b', fake.peek(p).d); } }, 10);
+  try {
+    H.resetHub(); resetLive(); resetCup4();
+    H.startHub(app); startLive(app); startCup4(app);
+    await sleep(20);
+    const join = async (tid) => {
+      drop('acct-c', { y: 'cup', m: tid, c: { y: 'inv', name: '다', b: FEE } });
+      await until(() => lines('acct-c').some((d) => d.m === tid && d.c.y === 'yes'), 'I said yes');
+      drop('acct-c', { y: 'cup', m: tid, c: { y: 'go', ps: PS, b: FEE } });
+      await until(() => app.viewId === 'cup4', 'the room');
+    };
+    // 1. in the match I go to the lobby: that is a defeat and the end of the tournament
+    await join('tourneytourney1');
+    assert.equal(app.save.coins, 9000, 'the fee is paid');
+    assert.equal(cup4Busy(), true);
+    let call = rival.invite('acct-b', { name: '가', pw: 90, t: 'tourneytourney1' });
+    await until(() => app.viewId === 'live', 'my match opens by itself');
+    const cup = went[went.length - 1][1].cup;
+    assert.equal((await call.done).ok, true);
+    assert.deepEqual([cup.fee, cup.on(), cup.still()], [FEE, true, true]);
+    assert.equal(callBusy(app), true, 'a match is on the screen');
+    app.viewId = 'lobby';   // as app.go does it: the live screen ends its match on the way out
+    cup.done({ started: true, reason: 'quit', me: 1, score: [0, 0], win: -1 }, true);
+    await until(() => !cup4Busy(), 'no tournament any more');
+    assert.deepEqual([cup.on(), cup.still(), callBusy(app)], [false, false, false]);
+    assert.ok(toasts.includes('온라인 토너먼트 탈락 · 참가비 1,000 코인은 돌아오지 않음'), toasts.join(' | '));
+    for (const id of ['acct-a', 'acct-c', 'acct-d']) assert.deepEqual(lines(id).filter((d) => d.y === 'cup' && d.c.y === 'res').map((d) => [d.c.r, d.c.w]), [[0, 0]], `${id} hears that the rival goes through, once`);
+    assert.equal(app.save.coins, 9000);
+    // 2. the next tournament is taken; I leave its room while the match is being connected: I am not pulled into it
+    await join('tourneytourney2');
+    const lives = went.filter((w) => w[0] === 'live').length;
+    held = true;
+    call = rival.invite('acct-b', { name: '가', pw: 90, t: 'tourneytourney2' });
+    await until(() => lines('acct-a').filter((d) => d.y === 'acc').length === 2, 'I answer the call');
+    app.go('lobby');
+    await until(() => !cup4Busy(), 'left');
+    held = false;
+    assert.equal((await call.done).ok, true, 'the line opens all the same');
+    await sleep(120);
+    assert.equal(app.viewId, 'lobby');
+    assert.equal(went.filter((w) => w[0] === 'live').length, lives, 'no match opens over the lobby');
+    assert.ok(toasts.includes('온라인 토너먼트에서 나감 · 참가비 1,000 코인은 돌아오지 않음'));
+    assert.deepEqual(lines('acct-a').filter((d) => d.y === 'cup' && d.m === 'tourneytourney2' && d.c.y === 'res').map((d) => d.c.w), [0], 'he does not wait for me');
+    // 3. a match whose screen could not open is set up again
+    await join('tourneytourney3');
+    call = rival.invite('acct-b', { name: '가', pw: 90, t: 'tourneytourney3' });
+    await until(() => app.viewId === 'live', 'the match');
+    went[went.length - 1][1].cup.fail({ ok: false, reason: 'nolink' });
+    app.go('cup4');
+    await call.done;
+    rival.invite('acct-b', { name: '가', pw: 90, t: 'tourneytourney3' });
+    await until(() => app.viewId === 'live', 'and its second call is taken');
+    // 4. the match opens while the question before leaving the room stands: the question goes, I am still in it
+    app.go('cup4'); app.go('lobby');
+    await until(() => !cup4Busy(), 'out of the third one');
+    await join('tourneytourney4');
+    pressLeave();
+    assert.ok(question, 'asked');
+    call = rival.invite('acct-b', { name: '가', pw: 90, t: 'tourneytourney4' });
+    await until(() => app.viewId === 'live', 'the match');
+    await sleep(20);
+    assert.deepEqual([question, app.viewId, cup4Busy()], [null, 'live', true]);
+    // I win it and then the 결승: the four fees go onto the newest save, also when another tab stored one meanwhile
+    went[went.length - 1][1].cup.done({ started: true, reason: 'left', me: 1, score: [0, 1], win: -1 }, true);
+    await until(() => app.viewId === 'cup4', 'back in the room');
+    drop('acct-c', { y: 'cup', m: 'tourneytourney4', c: { y: 'res', r: 1, w: 2, s: [1, 0], x: 0 } });
+    await sleep(60);
+    const newer = JSON.parse(JSON.stringify(app.save));
+    newer.coins += 50000;
+    app.syncFromOtherTab = () => { if (app.save === newer) return false; app.save = newer; return true; };
+    drop('acct-c', { y: 'cup', m: 'tourneytourney4', c: { y: 'res', r: 2, w: 1, s: [3, 0], x: 0 } });
+    await until(() => toasts.includes('온라인 토너먼트 우승! 코인 +4,000'), 'champion');
+    assert.deepEqual([app.save === newer, app.save.coins], [true, 10000 - 4 * FEE + 50000 + 4 * FEE]);
+    // nothing of a match is on a screen here: nobody is asked before leaving
+    assert.deepEqual([liveBusy(), await askLeave()], [false, true]);
+    // 5. a match screen that cannot be built: I cannot play it, so he goes through and the room is not "in a match" for ever
+    app.go('lobby');
+    await until(() => !cup4Busy(), 'out of the fourth one');
+    await join('tourneytourney5');
+    call = rival.invite('acct-b', { name: '가', pw: 90, t: 'tourneytourney5' });
+    await until(() => app.viewId === 'live', 'the match');
+    const broken = went[went.length - 1][1];
+    assert.throws(() => liveView.render({ isConnected: true }, broken, app), TypeError);   // (a page without a document)
+    assert.deepEqual([broken.cup.on(), broken.cup.still(), liveBusy()], [true, false, false]);
+    await until(() => app.viewId === 'cup4', 'back in the room');
+    assert.deepEqual(lines('acct-a').filter((d) => d.y === 'cup' && d.m === 'tourneytourney5' && d.c.y === 'res').map((d) => [d.c.w, d.c.x]), [[0, 1]], 'he hears that he goes through');
+    app.go('lobby');
+    await until(() => !cup4Busy(), 'and the next invitation can come');
+  } finally {
+    clearInterval(pump);
+    resetCup4(); resetLive(); H.resetHub();
+    delete globalThis.RTCPeerConnection;
+  }
 });
 
 console.log(`\ncup4.test.js: ${passed}/${passed + failed} tests passed`);

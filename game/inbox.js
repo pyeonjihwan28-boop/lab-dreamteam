@@ -31,8 +31,11 @@
 //   screen says who can see the messages on each host (social.js chatNote).
 // - Shared data is untrusted: readItem keeps what the game could have written (a known kind, clean ids, a
 //   cleaned name, one line of at most TEXT_MAX letters) and decides `mine` from the box's owner.
-// - The box is watched live (onSnapshot on the newest ITEMS_MAX); when it is full its owner's game deletes the
-//   oldest items.
+// - The box is watched live (onSnapshot on the newest ITEMS_MAX). The times in it are the senders' own: what is dated
+//   more than a day ahead is not asked for (it would hold the newest places for good; watchDays). Documents that are
+//   no items at all are named to the owner's game (`junk`), which makes room in a box that is filling up (hub.js).
+// - Items are stamped with the store's clock where it has one, so a device whose clock is off is not refused by the
+//   Firestore Rules, and its messages stand where they belong.
 // No DOM. Nothing here throws to the caller.
 
 import { cleanName } from './logic.js';
@@ -155,6 +158,25 @@ export function readItem(raw, id, owner) {
   }
 }
 
+const DAY_MS = 86400000;
+/**
+ * A live query over documents that carry their writer's time `t`, up to a day from now. A listener's bound stays where
+ * it was when it was asked, so after half a day the query is asked anew (the old one ends once the new one is there).
+ * clock() = the time now; ask(until) starts the listener with `t <= until` and returns its stop. Returns stop().
+ */
+export function watchDays(clock, ask) {
+  let at = clock();
+  let off = ask(at + DAY_MS);
+  const stop = (fn) => { try { if (typeof fn === 'function') fn(); } catch { /* ignore */ } };
+  const timer = setInterval(() => {
+    if (Math.abs(clock() - at) < DAY_MS / 2) return;
+    const old = off;
+    try { at = clock(); off = ask(at + DAY_MS); stop(old); } catch { off = old; }
+  }, 600000);
+  if (timer && typeof timer.unref === 'function') timer.unref();   // node (tests): never holds the process
+  return () => { clearInterval(timer); stop(off); off = null; };
+}
+
 function withTimeout(make, ms) {
   return new Promise((resolve, reject) => {
     const t = setTimeout(() => reject(new Error('timeout')), ms);
@@ -164,7 +186,8 @@ function withTimeout(make, ms) {
 
 /**
  * The boxes of the shared store. o = { cloud: () => Promise<{ db, uid, canWrite } | null>, now?, rng?, timeoutMs? }.
- *   watch(cb)                      cb({ ok, uid, items (oldest first), full }) on every change; returns stop()
+ *   watch(cb)                      cb({ ok, uid, items (oldest first), full, junk? }) on every change; returns stop().
+ *                                  junk = the ids of documents that are no items (only there when there are any)
  *   send(to, kind, { name, text, re, rx, duel }) -> { ok: true, item } | { ok: false, reason: 'none' | 'readonly' | 'bad' | 'error' }
  *                                  a 'msg' and an 'rx' also leave the sender's own copy (item = that copy);
  *                                  re = { f, t, x } makes the message a 답글, rx = { mf, mt, e, on } is the 이모티콘
@@ -185,6 +208,12 @@ export function createInbox(o = {}) {
     }
   }
   const path = (uid, id) => `${INBOX_COLLECTION}/${uid}/${ITEMS}/${id}`;
+  /** The store's time where it has a clock of its own, else this device's. */
+  const storeTime = (db) => {
+    let t = NaN;
+    try { t = typeof db.now === 'function' ? Number(db.now()) : NaN; } catch { t = NaN; }
+    return Math.floor(Number.isFinite(t) ? t : now());
+  };
 
   function watch(cb) {
     let stopped = false;
@@ -195,19 +224,20 @@ export function createInbox(o = {}) {
       if (stopped) return;
       if (!c) { tell({ ok: false, uid: null, items: [], full: false }); return; }
       try {
-        const q = c.db.collection(`${INBOX_COLLECTION}/${c.uid}/${ITEMS}`).orderBy('t', 'desc').limit(ITEMS_MAX);
-        const un = q.onSnapshot((snap) => {
+        const box = c.db.collection(`${INBOX_COLLECTION}/${c.uid}/${ITEMS}`);
+        const un = watchDays(() => storeTime(c.db), (until) => box.where('t', '<=', until).orderBy('t', 'desc').limit(ITEMS_MAX).onSnapshot((snap) => {
           const docs = snap && Array.isArray(snap.docs) ? snap.docs : [];
           const items = [];
+          const junk = [];
           for (const d of docs) {
             let it = null;
             try { it = readItem(d.data(), String(d.id), c.uid); } catch { it = null; }
-            if (it) items.push(it);
+            if (it) items.push(it); else junk.push(String(d.id));
           }
           items.sort((a, b) => a.t - b.t || (a.id < b.id ? -1 : 1));
-          tell({ ok: true, uid: c.uid, items, full: docs.length >= ITEMS_MAX });
-        }, () => tell({ ok: false, uid: c.uid, items: [], full: false }));
-        if (stopped) { try { if (typeof un === 'function') un(); } catch { /* ignore */ } } else off = un;
+          tell({ ok: true, uid: c.uid, items, full: docs.length >= ITEMS_MAX, ...(junk.length ? { junk } : {}) });
+        }, () => tell({ ok: false, uid: c.uid, items: [], full: false })));
+        if (stopped) un(); else off = un;
       } catch {
         tell({ ok: false, uid: c.uid, items: [], full: false });
       }
@@ -223,7 +253,7 @@ export function createInbox(o = {}) {
     if (!c) return { ok: false, reason: 'none' };
     if (c.canWrite === false) return { ok: false, reason: 'readonly' };
     if (typeof to !== 'string' || !ID_RE.test(to) || to === c.uid) return { ok: false, reason: 'bad' };
-    const t = now();
+    const t = storeTime(c.db);
     const theirs = buildItem(kind, { from: c.uid, name, peer: c.uid, text, t, re, rx, duel });
     if (!theirs) return { ok: false, reason: 'bad' };
     const id = newItemId(rng);

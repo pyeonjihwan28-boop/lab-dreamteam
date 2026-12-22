@@ -42,7 +42,7 @@
 
 import { createTradeNet, REASONS, MAX_OPEN, COIN_CAP, OFFER_TTL_MS, ENH_CAP } from './trade-net.js';
 import { LOCK_REASONS } from './store.js';
-import { firebaseProblem, firebaseProblemText, retryFirebaseCloud } from './cloud-firebase.js';
+import { firebaseProblem, firebaseProblemText, retryFirebaseCloud, CLOUD_EVENT } from './cloud-firebase.js';
 import * as L from './logic.js';
 import * as C from './components.js';
 import * as A from './art.js';
@@ -56,6 +56,7 @@ const SETTLE_BACKOFF_MS = 30000; // ...or this often once SETTLE_QUICK settles i
 const SETTLE_QUICK = 3;       // pending settles retried after SETTLE_GAP_MS first (a buyer's claim lease is
                               // usually let go within a second or two: the seller is paid at once, not 30 s later)
 const TICK_MS = 30000;        // time-left labels refresh
+const STORE_LOOK_MS = 5000;   // while the page has no shared store yet: looked for this often (bootTrade)
 const PAGE = 30;              // market listings shown before "더 보기"
 const UNSEEN_KEY = 'lab-dreamteam-trade-news-v1';
 const PRICE_STEPS = [100, 1000, 10000]; // the sell dialog's quick buttons: +100 / +1,000 / +10,000
@@ -81,6 +82,11 @@ function withTimeout(fn, ms) {
 
 function hasPlatform() {
   try { return !!(window.claude && typeof window.claude.use === 'function'); } catch (err) { return false; }
+}
+
+/** The Firebase copy (github.io): the account is this browser and its save lies here, on no second device (trade-net's solo). */
+function onFirebase() {
+  try { return window.claude.firebase === true; } catch (err) { return false; }
 }
 
 /** The Firebase project's problem while this page runs on it or should (github.io), else null. */
@@ -135,6 +141,8 @@ const S = {
   connectT: 0,
   tickT: 0,
   booted: false,
+  sure: false,         // the lists come from the store itself, not from a cache or a time limit that ran out
+  lostAsked: new Set(), // open offers of mine the market does not show, settled once for it (needsSettle)
   bgRunning: false,
   postOpen: false,
   sell: null,          // the 도감's "거래소에 팔기" of this visit, { card, enh }: kept while the market connects
@@ -473,6 +481,7 @@ function netFor(app, c) {
     isCard: L.tradeBank.isCard,
     priceRange: typeof L.tradePriceRange === 'function' ? L.tradePriceRange : null,
     ledger: L.tradeLedger,
+    solo: onFirebase(),
     commit: () => {
       // trade-net journals every step before the network step that depends on it: the step must be on
       // this device's disk, in the save the app holds, or it is undone (store.tradeCommit throws)
@@ -596,6 +605,7 @@ function eventText(app, e) {
       case 'refund':
         if (e.reason === 'expired') return `기한이 지나 판매가 닫혔어요 · ${plain} ${backText(e.give)}`;
         if (e.reason === 'failed') return `올리지 못한 판매 · ${plain} ${backText(e.give)}`;
+        if (e.reason === 'tampered') return `사라진 판매를 되찾았어요 · ${plain} ${backText(e.give)}`;
         return `판매를 거뒀어요 · ${plain} ${backText(e.give)}`;
       case 'buyRefund':
         return e.reason === 'taken'
@@ -611,6 +621,7 @@ function eventText(app, e) {
     case 'refund':
       if (e.reason === 'expired') return `기한이 지나 제안이 닫혔어요 · 돌려받은 것: ${what}`;
       if (e.reason === 'failed') return `올리지 못한 제안 · 돌려받은 것: ${what}`;
+      if (e.reason === 'tampered') return `사라진 제안을 되찾았어요 · 돌려받은 것: ${what}`;
       return `거둔 제안 · 돌려받은 것: ${what}`;
     case 'buyRefund':
       return e.reason === 'taken' ? `이미 다른 사람이 거래했어요 · 돌려받은 것: ${what}` : `수락하지 못했어요 · 돌려받은 것: ${what}`;
@@ -668,6 +679,12 @@ function needsSettle(app) {
     const e = entries.find((x) => x.role === 'sell' && x.id === o.id);
     if (e && e.state === 'open' && ((o.status === 'done' && o.doneTok) || (o.status === 'cancelled' && o.refundTok))) return true;
   }
+  // solo: an offer the journal calls open and the market does not show has been taken away: settle looks, once for each
+  if (onFirebase() && S.sure) {
+    for (const o of S.mine) S.lostAsked.delete(o.id);
+    const lost = entries.find((e) => e.role === 'sell' && e.state === 'open' && isMine(e) && !S.lostAsked.has(e.id) && !S.mine.some((o) => o.id === e.id));
+    if (lost) { S.lostAsked.add(lost.id); return true; }
+  }
   return false;
 }
 
@@ -685,6 +702,7 @@ function onSnap(app, net, snap) {
   }
   S.open = Array.isArray(snap.open) ? snap.open : [];
   S.mine = Array.isArray(snap.mine) ? snap.mine : [];
+  S.sure = !snap.stale && !snap.fromCache;
   if (snap.stale) {
     // nothing definitive within the time limit: the store is out of reach
     if (['idle', 'connecting', 'online'].includes(S.phase)) {
@@ -2285,7 +2303,8 @@ export const tradeView = {
 
 /** { meta, flag } for the lobby tile (app.js tileInner): the status chip, a short line, the news badge. */
 export function tradeTile(app) {
-  const phase = !hasPlatform() ? (fbProblem() ? 'firebase' : 'none') : S.phase;
+  // the store may have come since the phase was set (bootTrade looks for it)
+  const phase = !hasPlatform() ? (fbProblem() ? 'firebase' : 'none') : S.phase === 'none' ? 'idle' : S.phase;
   let line = '동료와 카드 사고팔기';
   try {
     if (phase === 'online') {
@@ -2345,7 +2364,8 @@ async function backgroundSync(app) {
 
 /**
  * Called once by app.js after boot: the background reconcile + settle (BOOT_DELAY_MS after the first paint),
- * again when the browser comes back online. Without the platform it only marks the tile.
+ * again when the browser comes back online. Without a shared store it marks the tile and waits for one: on the
+ * Firebase copy it may come long after the start (a slow line, a retry that worked), and a seller is paid then too.
  */
 export function bootTrade(app) {
   if (S.booted) return;
@@ -2355,11 +2375,22 @@ export function bootTrade(app) {
   if (typeof G.cleanup === 'function') {
     try { G.cleanup(); } catch (err) { /* ignore */ }
   }
-  if (!hasPlatform()) {
-    S.phase = fbProblem() ? 'firebase' : 'none';
-    refreshTile(app);
-    return;
-  }
+  let t = 0;
+  let look = 0;
+  let seen = false;
+  const arrived = () => {
+    if (!look || !hasPlatform()) return;
+    if (S.viewLive) {
+      // the screen stands there closed: it connects now. The background has its turn once the screen is left
+      if (!seen && ['none', 'firebase'].includes(S.phase)) retry(app);
+      seen = true;
+      return;
+    }
+    clearInterval(look);
+    look = 0;
+    S.phase = 'idle';
+    backgroundSync(app);
+  };
   const onOnline = () => {
     if (S.viewLive) {
       if (['offline', 'unavailable'].includes(S.phase)) retry(app);
@@ -2372,13 +2403,21 @@ export function bootTrade(app) {
   };
   window.addEventListener('online', onOnline);
   window.addEventListener('offline', onOffline);
-  const t = setTimeout(() => { backgroundSync(app); }, BOOT_DELAY_MS);
+  window.addEventListener(CLOUD_EVENT, arrived);
+  if (hasPlatform()) t = setTimeout(() => { backgroundSync(app); }, BOOT_DELAY_MS);
+  else {
+    S.phase = fbProblem() ? 'firebase' : 'none';
+    refreshTile(app);
+    look = setInterval(arrived, STORE_LOOK_MS);
+  }
   // a hot reload runs a fresh copy of this module: the old one stops listening, watching and ticking,
   // and gives the trade lock back (its store's heartbeat would keep it busy for the new page)
   G.cleanup = () => {
     clearTimeout(t);
+    clearInterval(look);
     window.removeEventListener('online', onOnline);
     window.removeEventListener('offline', onOffline);
+    window.removeEventListener(CLOUD_EVENT, arrived);
     stopWatch();
     clearInterval(S.tickT);
     clearTimeout(S.settleT);

@@ -2,6 +2,12 @@
 // platform offers it (window.claude), the save is also mirrored to the user's cloud doc
 // `data/users/<id>/save`, debounced, one write in flight, latest wins.
 // Every storage / db call is wrapped: storage may be missing or throw, window.claude may be absent.
+// Several tabs of one browser hold the save in memory each and write one localStorage key; the highest rev is the
+// newest. A tab takes another tab's newer save over with adoptOtherTab(), which writes nothing, and save() never
+// writes over a newer one it has not seen: onNewer() tells the app, which takes that one over instead (F04, F47).
+// Safety copies beside the save: `<key>:backup` is the stored text as it was before this version first ran, made once
+// per BACKUP_ID and never touched again (`<key>:backup-info`: when, and by which version); `<key>:unreadable` is a
+// save that could not be read - nothing is written over that one until the player has decided (startOver).
 // 거래소 (game/trade-net.js, docs/02-systems/card-trading.md) - what the trade screen needs, beside
 // the save sync and without changing it:
 //   cloud()           the same db / user handles (and time limits) as the save sync, the viewer id and
@@ -9,9 +15,14 @@
 //   tradeLock         one tab of this browser trades at a time: tabs hold separate in-memory saves that
 //                     write the same localStorage key, so trading in two could lose or duplicate escrow
 //   tradeCommit(save) trade-net's commit: throws unless the step is really on this device's disk
-//   otherTabSave()    the save another tab wrote since this tab last read or wrote it (adopt it first)
+//   otherTabSave()    the newer save another tab wrote since this tab last read or wrote it (adopt it first)
 
 import { migrate, newSave } from './logic.js';
+
+/** The localStorage key of the save (app.js listens for exactly this one in the other tabs). */
+export const SAVE_KEY = 'lab-dreamteam-save-v1';
+/** The untouched copy `<key>:backup` is made once per id. Give it a new one before the next large change to the save. */
+export const BACKUP_ID = '2026-12-overhaul';
 
 /** Player-facing reasons of tradeLock.acquire (Korean). */
 export const LOCK_REASONS = Object.freeze({
@@ -64,14 +75,17 @@ function snapshot(save) {
 const num = (x) => (typeof x === 'number' && Number.isFinite(x) ? x : 0);
 
 /**
- * createStore({ key }) -> { load, save, connect, status, flush, cloud, tradeLock, tradeCommit, otherTabSave }
- * (debounceMs / timeoutMs / lockTtlMs / lockBeatMs are optional extras for tests.)
+ * createStore({ key }) -> { load, save, connect, status, flush, cloud, tradeLock, tradeCommit, otherTabSave,
+ * adoptOtherTab, onNewer, unreadable, backup, startOver }. version = the game's version, noted beside the backup.
+ * (backupId / debounceMs / timeoutMs / lockTtlMs / lockBeatMs are optional extras for tests.)
  */
-export function createStore({ key = 'lab-dreamteam-save-v1', debounceMs = 1200, timeoutMs = 10000, lockTtlMs = 8000, lockBeatMs = 2000 } = {}) {
+export function createStore({ key = SAVE_KEY, version = '', backupId = BACKUP_ID, debounceMs = 1200, timeoutMs = 10000, lockTtlMs = 8000, lockBeatMs = 2000 } = {}) {
   let local = null;        // the save last loaded / saved / adopted (the one the app holds)
   let maxRev = 0;          // highest rev seen: revs only grow, even after import / reset
   let localOk = null;      // localStorage usable (null = not tried yet)
   let lastText = null;     // the save text this tab last read from / wrote to localStorage (another tab's write differs)
+  let unread = false;      // the stored save could not be read: save() leaves it alone until the player has decided
+  let newerCb = null;      // told when save() was refused because another tab's save is newer
   let doc = null;          // cloud doc reference once connected
   let connected = false;   // the first cloud read has answered: the cloud may be written
   let cloudOk = false;     // last cloud access succeeded
@@ -97,7 +111,21 @@ export function createStore({ key = 'lab-dreamteam-save-v1', debounceMs = 1200, 
     }
   }
 
-  /** sync: localStorage -> migrate -> else newSave() */
+  /**
+   * One untouched copy of the stored text, made before this version writes anything (load() runs first): a mistake in
+   * a new version, or a save damaged later, then never costs a whole collection. The first copy of an id stays.
+   */
+  function keepBackup(ls, text, rev) {
+    try {
+      let info = null;
+      try { info = JSON.parse(ls.getItem(`${key}:backup-info`) || 'null'); } catch { info = null; }
+      if (info && info.id === backupId && ls.getItem(`${key}:backup`)) return;
+      ls.setItem(`${key}:backup`, text);
+      ls.setItem(`${key}:backup-info`, JSON.stringify({ id: backupId, version, at: Date.now(), rev }));
+    } catch { /* no room for a copy: the game goes on without one */ }
+  }
+
+  /** sync: localStorage -> migrate -> else newSave() (unreadable() then says whether a save was there) */
   function load() {
     let save = null;
     let text = null;
@@ -122,11 +150,13 @@ export function createStore({ key = 'lab-dreamteam-save-v1', debounceMs = 1200, 
       } catch {
         save = null;
       }
-      if (!save) {
+      if (save) keepBackup(ls, text, save.rev);
+      else {
         // Unreadable save: keep a copy instead of silently overwriting it later.
         try { ls.setItem(key + ':unreadable', text); } catch { /* ignore */ }
       }
     }
+    unread = typeof text === 'string' && !!text && !save;
     if (!save) save = newSave();
     local = save;
     maxRev = Math.max(maxRev, num(save.rev));
@@ -169,9 +199,34 @@ export function createStore({ key = 'lab-dreamteam-save-v1', debounceMs = 1200, 
     return inFlight;
   }
 
-  /** save.rev += 1 (monotonic), save.savedAt = now, localStorage now, cloud debounced. */
+  /** What another tab wrote that this tab has not seen, when its rev is above `rev`: { text, save } or null. */
+  function newerThan(rev) {
+    const ls = getStorage();
+    if (!ls) return null;
+    try {
+      const text = ls.getItem(key);
+      if (typeof text !== 'string' || !text || text === lastText) return null;
+      const other = migrate(JSON.parse(text));
+      return other && other.rev > rev ? { text, save: other } : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * save.rev += 1 (monotonic), save.savedAt = now, localStorage now, cloud debounced. Returns whether it is stored.
+   * Refused (false, `s` stays as it is) when another tab has written a newer save than `s`: writing would roll back
+   * what the player did there. The app hears it through onNewer() and goes on with that save.
+   */
   function save(s) {
     if (!s || typeof s !== 'object') return false;
+    if (unread) return false;
+    if (newerThan(Math.max(maxRev, num(s.rev)))) {
+      if (newerCb) {
+        try { newerCb(); } catch (e) { console.error('[store] onNewer failed', e); }
+      }
+      return false;
+    }
     s.rev = Math.max(num(s.rev), maxRev) + 1;
     maxRev = s.rev;
     s.savedAt = Date.now();
@@ -246,6 +301,7 @@ export function createStore({ key = 'lab-dreamteam-save-v1', debounceMs = 1200, 
           if (!cur || remote.rev > num(cur.rev) || remote.savedAt > num(cur.savedAt)) {
             maxRev = Math.max(maxRev, remote.rev);
             local = remote;
+            unread = false; // the account's copy stands in for a save this browser could not read
             writeLocal(remote);
             if (typeof onRemote === 'function') {
               try {
@@ -263,7 +319,7 @@ export function createStore({ key = 'lab-dreamteam-save-v1', debounceMs = 1200, 
           doc = ref;
           connected = true;
           cloudOk = true;
-          if (local) {
+          if (local && !unread) {
             pending = snapshot(local);
             await pump();
           }
@@ -327,14 +383,62 @@ export function createStore({ key = 'lab-dreamteam-save-v1', debounceMs = 1200, 
     }
   }
 
-  /** The save another tab of this browser wrote since this tab last read or wrote it (migrated), or null. */
+  /**
+   * The newer save another tab of this browser wrote since this tab last read or wrote it (migrated), or null. A
+   * stored save that is not above everything this tab has held (a tab of an older version may still write one) is
+   * no news: taking it would undo what was done here.
+   */
   function otherTabSave() {
-    const ls = getStorage();
-    if (!ls) return null;
-    let text;
-    try { text = ls.getItem(key); } catch { return null; }
-    if (typeof text !== 'string' || !text || text === lastText) return null;
-    try { return migrate(JSON.parse(text)); } catch { return null; }
+    const o = newerThan(maxRev);
+    return o ? o.save : null;
+  }
+
+  /**
+   * Takes that save over: from here on it is the one this tab holds. Returns it for the app to show, or null when
+   * there is none. It writes nothing on purpose: a write fires the storage event in the other window, which would
+   * take that one over and write again, for ever.
+   */
+  function adoptOtherTab() {
+    const o = newerThan(maxRev);
+    if (!o) return null;
+    lastText = o.text;
+    local = o.save;
+    maxRev = o.save.rev;
+    unread = false;
+    if (pending || inFlight) pending = snapshot(o.save); // a cloud write under way here ends with the newest save
+    return o.save;
+  }
+
+  /** cb() whenever save() was refused because another tab's save is newer (one listener: the app). */
+  function onNewer(cb) {
+    newerCb = typeof cb === 'function' ? cb : null;
+  }
+
+  /** Whether a save is stored that could not be read and the player has not decided yet. */
+  function unreadable() {
+    return unread;
+  }
+
+  /** The untouched copy made before this version first ran: { save, at } or null (none, or it cannot be read). */
+  function backup() {
+    try {
+      const ls = getStorage();
+      const text = ls ? ls.getItem(`${key}:backup`) : null;
+      const old = text ? migrate(JSON.parse(text)) : null;
+      if (!old) return null;
+      let info = null;
+      try { info = JSON.parse(ls.getItem(`${key}:backup-info`) || 'null'); } catch { info = null; }
+      return { save: old, at: num(info && info.at) || num(old.savedAt) };
+    } catch {
+      return null;
+    }
+  }
+
+  /** The player's answer to an unreadable save: the game goes on with `s` (a new save, or the backup's) and stores it. */
+  function startOver(s) {
+    unread = false;
+    save(s);
+    return s;
   }
 
   // One tab trades at a time: a lease in localStorage (`<key>:trade-lock` = { tab, until }) renewed by
@@ -496,5 +600,5 @@ export function createStore({ key = 'lab-dreamteam-save-v1', debounceMs = 1200, 
     if (!save(s)) throw new Error('tradeCommit: the save was not written');
   }
 
-  return { load, save, connect, status, flush, cloud, tradeLock, tradeCommit, otherTabSave };
+  return { load, save, connect, status, flush, cloud, tradeLock, tradeCommit, otherTabSave, adoptOtherTab, onNewer, unreadable, backup, startOver };
 }

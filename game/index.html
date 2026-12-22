@@ -44,7 +44,8 @@
 <script>
 /* 자동 새로 고침, the rescue (update.js does the rest): a browser may hold a mix of old and new files for about ten
    minutes after an update, and a game made of such a mix may not start at all. When it has not started a few
-   seconds after the page loaded, fetch every file fresh once per tab and reload. */
+   seconds after the page loaded, fetch every file fresh once per tab and reload - unless it has started by then: a
+   file that was only late is no reason to tear down what the player is doing. */
 (function () {
   try {
     if (!/^https?:$/.test(location.protocol)) return;
@@ -59,7 +60,7 @@
           fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
             var files = j && Array.isArray(j.files) ? j.files.filter(function (f) { return typeof f === 'string' && /^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/.test(f); }).slice(0, 100) : [];
             if (!files.length) return;
-            return Promise.all(['./'].concat(files).map(function (f) { return fetch(f, { cache: 'reload' }).catch(function () {}); })).then(function () { location.reload(); });
+            return Promise.all(['./'].concat(files).map(function (f) { return fetch(f, { cache: 'reload' }).catch(function () {}); })).then(function () { if (!window.__ldtBooted) location.reload(); });
           }).catch(function () {});
         } catch (e) { /* stay as it is */ }
       }, 4000);

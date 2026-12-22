@@ -9,15 +9,16 @@
 //
 // 참가비 (the user's "우승 보상 넣기", 2026-12-21): the host may set a fee in game coins (CUP_FEES; 0 = none). Each of
 // the four pays it on entering the room and the champion takes all four (cupPrize). No 트로피 and no record move.
-// The tournament lives in this page only: a reload or leaving the room means leaving the tournament (the rival
-// goes through by 부전승, the fee is not given back).
+// The tournament lives in this page only: a reload, or leaving the room or a match for any other screen, means leaving
+// the tournament (the rival goes through by 부전승, the fee is not given back). S is null from then on, so other
+// matches can be played again; a page that is closed leaves a note for the next start of the game (live.js noteLeft).
 
 import * as L from './logic.js';
 import * as G from './league.js';
 import { esc, fmt } from './components.js';
 import { icon } from './art.js';
 import { tabler } from './tabler.js';
-import { onCup, sendCup, cupCall, liveBusy, ring, RING_MS } from './live.js';
+import { onCup, sendCup, cupCall, callBusy, moveCoins, noteLeft, ring, RING_MS } from './live.js';
 import { CUP_JOIN_MS, CUP_RIVAL_MS, CUP_CALL_DELAY_MS, ROUND_NAMES, CUP_FEES, cleanFee, cupPrize, newCupId, drawBracket, createCup, pairOf, applyRes, champion, myNext, matchOutcome, tossWinner } from './cup4-net.js';
 
 /** The caller tries again this often while the rival's browser is still busy (the last match's screen), for this long. */
@@ -30,9 +31,9 @@ const SHOWN = 30;
 
 const ic = (name, size = 20) => icon(name, { size });
 
-let S = null;     // the tournament I am in: { cup, myId, busy, due, callT, rivalT, since, told }
+let S = null;     // the tournament I am in: { cup, myId, busy (a match of mine is being connected or played), due, callT, rivalT, since, told, call (the match being called: live.js's `cup`) }
 let J = null;     // being put together: { t, role: 'host', want: [{ uid, name, power, state }], dlg, timer } | { t, role: 'guest', host, timer }
-let room = null;  // { root, app } while the room is on the screen
+let room = null;  // { root, app, dlg (the open question before leaving) } while the room is on the screen
 let APP = null;
 
 async function myIdOf(app) {
@@ -104,7 +105,7 @@ async function hostBegin(app) {
 async function host(app, picks, fee = 0) {
   const myId = await myIdOf(app);
   if (!myId) { app.toast('온라인에 연결된 뒤에 다시', { kind: 'bad' }); return; }
-  if (cup4Busy() || liveBusy(app)) { app.toast('다른 대전이 진행 중', { kind: 'bad' }); return; }
+  if (cup4Busy() || callBusy(app)) { app.toast('다른 대전이 진행 중', { kind: 'bad' }); return; }
   const t = newCupId();
   J = { t, role: 'host', myId, fee: cleanFee(fee), want: picks.map((p) => ({ uid: p.uid, name: p.name, power: p.power, state: 'wait' })), dlg: null, timer: 0 };
   const j = J;
@@ -133,7 +134,7 @@ function hostAnswer(app, from, c) {
 
 async function invited(app, from, t, c) {
   const team = myTeam(app);
-  if (cup4Busy() || liveBusy(app) || !team) { sendCup(app, from, t, { y: 'no', why: 'busy' }); return; }
+  if (cup4Busy() || callBusy(app) || !team) { sendCup(app, from, t, { y: 'no', why: 'busy' }); return; }
   const name = c.name || '플레이어';
   const fee = cleanFee(c.b);
   // a fee I cannot pay: the host is told, and so am I
@@ -208,19 +209,23 @@ function line(app, from, t, c) {
 function enter(app, cup, myId) {
   S = { cup, myId, busy: false, due: -1, callT: 0, rivalT: 0, since: 0, told: false, soft: [0, 0, 0] };
   // the 참가비 is paid here, once; the champion's browser pays the four out at the end (step)
-  if (cup.fee > 0) { app.save.coins = coinsOf(app) - cup.fee; app.commit(); }
+  if (cup.fee > 0) moveCoins(app, -cup.fee);
   try { app.sfx('open'); } catch (err) { /* no sound */ }
   app.go('cup4');
 }
 
 function cupParams(app, r) {
+  const s = S;
   return {
-    t: S.cup.t, r,
+    t: s.cup.t, r, fee: s.cup.fee,
     title: `온라인 토너먼트 · ${r === 2 ? '결승' : '준결승'}`,
-    done: (end, started) => matchDone(app, r, end, started),
-    fail: () => { if (S) { S.busy = false; S.due = -1; step(app); } },
+    on: () => S === s,                                                                                    // I have not left it meanwhile
+    still: () => { const next = S === s ? myNext(s.cup) : { out: true }; return !next.out && !next.done; },   // and it goes on for me
+    done: (end, started) => { if (S === s) matchDone(app, r, end, started); },
+    fail: () => { if (S === s) { s.busy = false; s.due = -1; step(app); } },
   };
 }
+const feeLost = (fee) => (fee > 0 ? ` · 참가비 ${fmt(fee)} 코인은 돌아오지 않음` : '');
 
 /** live.js asks: is this call my tournament match? The live screen's `cup` then, else null. */
 function matchFor(app, inv) {
@@ -259,11 +264,20 @@ function matchDone(app, r, end, started) {
   } else {
     S.busy = false;
   }
-  setTimeout(() => { if (S && app.viewId === 'live') app.go('cup4'); }, end && end.reason === 'full' ? 1600 : 500);
+  const s = S;
+  setTimeout(() => {
+    if (S !== s) return;
+    if (app.viewId === 'live') { app.go('cup4'); return; }
+    if (app.viewId === 'cup4') return;
+    // the match was left for another screen: that is leaving the tournament, and no room says what happened
+    if (myNext(s.cup).out) app.toast(`온라인 토너먼트 탈락${feeLost(s.cup.fee)}`, { kind: 'bad' });
+    quit(app);
+  }, end && end.reason === 'full' ? 1600 : 500);
 }
 
 async function call(app, r) {
   if (!S || S.busy) return;
+  const s = S;
   const next = myNext(S.cup);
   if (next.r !== r || !next.caller) return;
   // my last match's screen is still up: a moment later
@@ -272,8 +286,10 @@ async function call(app, r) {
   const pair = pairOf(S.cup, r);
   S.busy = true;
   paint();
-  const got = await cupCall(app, { rival: { uid: p.id, name: p.name, power: p.pw }, t: S.cup.t, cup: cupParams(app, r) });
-  if (!S || got.ok) return;
+  s.call = cupParams(app, r);
+  const got = await cupCall(app, { rival: { uid: p.id, name: p.name, power: p.pw }, t: S.cup.t, cup: s.call });
+  s.call = null;
+  if (S !== s || got.ok) return;
   S.busy = false;
   const now = myNext(S.cup);
   if (now.r !== r) { changed(app); return; }   // decided meanwhile
@@ -296,7 +312,7 @@ function step(app) {
       const w = champion(S.cup);
       if (w === S.cup.me) {
         const prize = cupPrize(S.cup.fee);
-        if (prize > 0) { app.save.coins = coinsOf(app) + prize; app.commit(); }
+        if (prize > 0) moveCoins(app, prize);
         try { app.sfx('fanfare'); } catch (err) { /* no sound */ }
         app.toast(prize > 0 ? `온라인 토너먼트 우승! 코인 +${fmt(prize)}` : '온라인 토너먼트 우승!', { kind: 'good', icon: 'trophy' });
       }
@@ -327,18 +343,22 @@ function changed(app) {
   step(app);
 }
 
-/** Leaves the tournament: a match of mine that is not decided goes to the rival. */
+/**
+ * Leaves the tournament: a match of mine that is not decided goes to the rival, also one that is just being connected
+ * (its call is taken back; a match on the screen has told its result before it comes to this).
+ */
 function quit(app, { toast = true } = {}) {
   if (!S) return;
   const next = myNext(S.cup);
   const s = S;
-  if (next.r !== undefined && !s.busy) {
+  clearTimers();
+  S = null;
+  if (s.call && typeof s.call.cancel === 'function') s.call.cancel();
+  if (next.r !== undefined) {
     const body = { y: 'res', r: next.r, w: next.rival, s: [0, 0], x: 1 };
     for (const p of s.cup.ps) if (p.id !== s.myId) sendCup(app, p.id, s.cup.t, body);
   }
-  clearTimers();
-  S = null;
-  if (toast && !next.done && !next.out) app.toast('온라인 토너먼트에서 나감', { kind: 'info', icon: 'info' });
+  if (toast && !next.done && !next.out) app.toast(`온라인 토너먼트에서 나감${feeLost(s.cup.fee)}`, { kind: 'info', icon: 'info' });
 }
 
 /* ------------------------------------------------------------------ the room */
@@ -411,8 +431,14 @@ export const cup4View = {
       app.sfx('click');
       const next = S ? myNext(S.cup) : { done: true };
       if (S && !next.done && !next.out) {
-        const ok = await app.confirm({ title: '토너먼트를 나갈까요?', text: S.cup.fee > 0 ? '지금 나가면 탈락 · 상대는 부전승 · 참가비는 돌아오지 않음' : '지금 나가면 탈락 · 상대는 부전승', ok: '나가기', cancel: '계속하기' });
-        if (!ok) return;
+        const here = room;
+        if (!here || here.dlg) return;
+        const text = S.cup.fee > 0 ? '지금 나가면 탈락 · 상대는 부전승 · 참가비는 돌아오지 않음' : '지금 나가면 탈락 · 상대는 부전승';
+        here.dlg = app.dialog({ title: '토너먼트를 나갈까요?', body: `<p class="dlg-text">${esc(text)}</p>`, actions: [{ label: '계속하기', kind: 'ghost', value: false }, { label: '나가기', kind: 'primary', value: true }] });
+        const ok = (await here.dlg) === true;
+        here.dlg = null;
+        // (my match may have begun while the question stood: leave() has closed it, and the match has a question of its own)
+        if (!ok || !root.isConnected) return;
       }
       quit(app);
       if (root.isConnected) app.go('stadium', { tab: 'online' });
@@ -423,9 +449,10 @@ export const cup4View = {
   },
   leave() {
     const app = room ? room.app : APP;
+    if (room && room.dlg) { try { room.dlg.close(false); } catch (err) { /* closed */ } }
     room = null;
-    // away from the room and not into a match: that is leaving the tournament
-    setTimeout(() => { if (S && app && app.viewId !== 'cup4' && app.viewId !== 'live' && !S.busy) quit(app); }, 0);
+    // away from the room and not into a match: that is leaving the tournament, also while the next match is being connected
+    setTimeout(() => { if (S && app && app.viewId !== 'cup4' && app.viewId !== 'live') quit(app); }, 0);
   },
 };
 
@@ -501,6 +528,15 @@ export async function openCup4(app, list) {
 export function startCup4(app) {
   APP = app;
   onCup({ onLine: (from, t, c) => line(app, from, t, c), match: (inv) => matchFor(app, inv), busy: cup4Busy });
+  // the page is closed or reloaded in the middle of it: the others hear it, and the next start says what it cost
+  if (typeof window !== 'undefined') {
+    window.addEventListener('pagehide', () => {
+      if (!S) return;
+      const next = myNext(S.cup);
+      if (!next.done && !next.out) noteLeft('cup', S.cup.fee);
+      quit(app, { toast: false });
+    });
+  }
 }
 
 /** For tests: forgets the tournament of this page. */

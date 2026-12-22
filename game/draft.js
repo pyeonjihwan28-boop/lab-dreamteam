@@ -107,6 +107,18 @@ function costTagHTML(cost) {
   return `<span class="dr-cost"><i aria-hidden="true">·</i>${C.coinHTML(cost)}<span class="dr-sr">코인</span></span>`;
 }
 
+// Whether a MOM card fits an open slot now. When none does, a MOM ticket would only bring a card that reads
+// "자리 없음" (logic.js keeps that fallback, SPEC 3.6), so the MOM button waits and the ticket stays.
+function momCardFits(app) {
+  return app.db.momCardIds.some((id) => L.openSlotsFor(app.save, id).length > 0);
+}
+
+// The positions the MOM cards play ("FW·DF"), for the line that says why the ticket waits.
+function momPositions(app) {
+  const have = new Set(app.db.momCardIds.map((id) => app.db.byId[id].pos));
+  return ['FW', 'MF', 'DF', 'GK'].filter((p) => have.has(p)).join('·');
+}
+
 /* ---------- pick-impact preview (P2) ---------- */
 
 const signed = (n) => (n > 0 ? `+${n}` : n < 0 ? `−${Math.abs(n)}` : '±0');
@@ -447,9 +459,11 @@ class DraftScreen {
             <button type="button" class="btn btn-ghost btn-sm" data-act="home">${ic('home', 18)}<span>로비로</span></button>
             <button type="button" class="btn btn-ghost btn-sm dr-abandon" id="dr-abandon" data-act="abandon">드래프트 포기</button>
           </div>
-          <button type="button" class="dr-tip" id="dr-tip" data-act="tip" style="--tip-ms:${DRAFT_TIP_MS}ms" aria-label="팁. 누르면 다음 팁이 나와요">
+          <button type="button" class="dr-tip" id="dr-tip" data-act="tip" style="--tip-ms:${DRAFT_TIP_MS}ms">
             <span class="dr-tip-k" aria-hidden="true">TIP</span>
+            <span class="dr-sr">팁: </span>
             <span class="dr-tip-t" id="dr-tip-t"></span>
+            <span class="dr-sr">, 누르면 다음 팁</span>
             <span class="dr-tip-n" id="dr-tip-n" aria-hidden="true"></span>
           </button>
         </section>
@@ -590,7 +604,7 @@ class DraftScreen {
     box.classList.toggle('is-choosing', hl.length > 0);
     if (hl.length) this.labelSlots(box, this.sel);
     if (interactive && cur) this.markFresh(box, slots, cur.freshIds);
-    if (fx && fx.pop != null) this.placeFx(box, fid, fx.pop, st);
+    if (fx && fx.pop != null) this.placeFx(box, fid, fx.pop, st, slots);
     return st;
   }
 
@@ -626,15 +640,16 @@ class DraftScreen {
     }
   }
 
-  // Pop the new player, ring burst, fade in the new chemistry lines, "+N 케미".
-  placeFx(box, fid, slotIdx, st) {
+  // Pop the new player, ring burst, fade in the new chemistry lines, "케미 +N": the team's chemistry with the new
+  // card against without it, the number its chip promised (not the raw points of the new lines, +6 for a +25).
+  placeFx(box, fid, slotIdx, st, slots) {
     if (this.app.reducedMotion) return;
     const slotEl = box.querySelector(`[data-slot="${slotIdx}"]`);
     const inner = slotEl && (slotEl.querySelector('.mini') || slotEl.firstElementChild);
     if (inner) inner.classList.add('dr-pop');
     const fresh = (st.links || []).filter((l) => (l.a === slotIdx || l.b === slotIdx) && l.score > 0);
     this.markNewLinks(box, fid, fresh);
-    const gain = fresh.reduce((s, l) => s + l.score, 0);
+    const gain = st.chem - L.teamStats(fid, slots.map((id, i) => (i === slotIdx ? null : id))).chem;
     const pos = formationOf(fid).slots[slotIdx];
     const layer = box.querySelector('.dr-fx');
     if (!layer || !pos) return;
@@ -989,13 +1004,16 @@ class DraftScreen {
       else if (price) label += costTagHTML(price.cost);
       // The note goes with the idle spin button only: it never moves the cards while they spin or fly.
       const note = shortSpin && !busy;
-      const momCost = !price ? ''
-        : `<span class="dr-mom-c">${C.coinHTML(price.cost)}<span class="dr-sr">코인</span></span>`;
+      // No MOM card fits an open slot: dimmed, with the reason on its second line; a press explains (doSpin).
+      const momWait = mom > 0 && !momCardFits(this.app);
+      const momSub = momWait ? '<span class="dr-mom-c is-free">MOM 카드 자리 없음</span>'
+        : !price ? ''
+          : `<span class="dr-mom-c">${C.coinHTML(price.cost)}<span class="dr-sr">코인</span></span>`;
       el.innerHTML = `<button type="button" id="dr-spin" class="btn btn-primary btn-lg dr-spinbtn${spinning ? ' is-spinning' : ''}${shortSpin ? ' is-short' : ''}" data-act="spin"${note ? ' aria-describedby="dr-free"' : ''}${shortSpin ? ' aria-disabled="true"' : ''}${busy ? ' disabled' : ''}>${ic('spin', 24)}${label}</button>`
         + (spinning
           ? '<button type="button" class="btn btn-ghost dr-skip" data-act="skip">바로 공개</button>'
           : mom > 0
-            ? `<button type="button" id="dr-mom" class="btn btn-dark dr-mombtn${momCost ? ' has-cost' : ''}" data-act="mom"${busy ? ' disabled' : ''}><span class="dr-mom-t"><span class="mom-box">MOM</span> 스핀 (${mom})</span>${momCost}</button>`
+            ? `<button type="button" id="dr-mom" class="btn btn-dark dr-mombtn${momSub ? ' has-cost' : ''}" data-act="mom"${momWait ? ' aria-disabled="true"' : ''}${busy ? ' disabled' : ''}><span class="dr-mom-t"><span class="mom-box">MOM</span> 스핀 (${mom})</span>${momSub}</button>`
             : '')
         + (note
           ? `<p class="dr-free dr-short" id="dr-free">${ic('coin', 18)}<span>${esc(`코인이 ${fmt(price.cost)}개 있어야 스핀할 수 있어요. 출석, 미션, 쿠폰이나 경기장 승리로 모아 주세요`)}</span></p>`
@@ -1060,6 +1078,11 @@ class DraftScreen {
     const cur = save.current;
     if (!cur || cur.roll) return;
     if (mom && !(((save.inv && save.inv.mom) | 0) > 0)) return;
+    if (mom && !momCardFits(this.app)) {
+      this.sfx('error');
+      this.app.toast(`MOM 카드(${momPositions(this.app)}) 자리가 없어요 · 티켓은 그대로`, { kind: 'bad' });
+      return;
+    }
     const coinsBefore = Number(save.coins) || 0;
     const price = spinPrice(save);
     if (price && price.short) { this.sfx('error'); this.app.toast(`코인이 모자라요. 스핀 1번에 ${fmt(price.cost)}코인이에요`, { kind: 'bad' }); return; }
@@ -1582,7 +1605,7 @@ class DraftScreen {
   openPenalty() {
     const app = this.app;
     const res = app.save.lastResult;
-    if (!res || res.penalty) { this.renderResultPanel(); return; }
+    if (!res || res.penalty) { this.renderResultPanel(); this.focusNext(); return; }
     const body = document.createElement('div');
     body.className = 'dr-pk';
     body.innerHTML = `
@@ -1611,8 +1634,27 @@ class DraftScreen {
       actions: [{ label: '나중에', kind: 'ghost', value: 'later', id: 'pk-later' }],
     });
     Promise.resolve(p).then(() => {
-      if (this.alive && this.mode === 'result') this.renderResultPanel();
+      if (!this.alive || this.mode !== 'result') return;
+      this.renderResultPanel();
+      this.focusNext();
     });
+  }
+
+  // The panel was built anew under the penalty dialog, so the button that opened it is gone and the browser drops
+  // the focus to <body>. The next step takes it: the kick while it is still open, else 경기장 출전. The view moves only
+  // when that button is out of sight: for the kick its whole box to the top, clear of the sticky result buttons.
+  focusNext() {
+    const kick = this.$('#dr-penalty');
+    const b = kick || this.$('#dr-stadium');
+    if (!b) return;
+    try {
+      b.focus({ preventScroll: true });
+      const r = b.getBoundingClientRect();
+      const seen = (y) => b.contains(document.elementFromPoint(r.left + r.width / 2, y));
+      if (seen(r.top + 2) && seen(r.bottom - 2)) return;
+      if (kick) this.$('.dr-pkbox').scrollIntoView({ block: 'start' });
+      else b.scrollIntoView({ block: 'nearest' });
+    } catch (err) { /* only a convenience */ }
   }
 
   async shoot(body, aim) {
@@ -1724,13 +1766,14 @@ function animateShot(body, aim, out, reduced) {
 
 /* ---------- formation picker (modal) ---------- */
 
+// tag: "추천", "지난번", both ("추천 · 지난번") or ''
 function formationOptionHTML(app, fid, on, tag) {
   const f = formationOf(fid);
-  return `<button type="button" class="dr-fopt" id="dr-f-${esc(fid)}" data-formation="${esc(fid)}" aria-pressed="${on ? 'true' : 'false'}" aria-label="${esc(`${f.name} 포메이션, ${formationSummary(fid)}${on ? `, ${tag}` : ''}`)}">
+  return `<button type="button" class="dr-fopt" id="dr-f-${esc(fid)}" data-formation="${esc(fid)}" aria-pressed="${on ? 'true' : 'false'}" aria-label="${esc(`${f.name} 포메이션, ${formationSummary(fid)}${tag ? `, ${tag}` : ''}`)}">
     <span class="dr-fopt-pitch">${C.pitchHTML(fid, emptySlots(), { db: app.db, compact: true })}</span>
     <span class="dr-fopt-name">${esc(f.name)}</span>
     <span class="dr-fopt-sub">${esc(formationSummary(fid))}</span>
-    ${on ? `<span class="dr-fopt-tag">${esc(tag)}</span>` : ''}
+    ${tag ? `<span class="dr-fopt-tag">${esc(tag)}</span>` : ''}
   </button>`;
 }
 
@@ -1765,8 +1808,10 @@ export function openFormationPicker(app) {
   if (save.current) { app.go('draft'); return Promise.resolve(false); }
   const s = save.settings || {};
   const remembered = D.FORMATIONS[s.formation] ? s.formation : '321';
-  const played = ((save.stats && save.stats.drafts) | 0) > 0;
-  const tag = played ? '지난번' : '추천';
+  // a formation other than the default is only remembered from a draft, one given up included
+  const played = ((save.stats && save.stats.drafts) | 0) > 0 || remembered !== '321';
+  // SPEC 4.7: 3-2-1 is always "추천", the last one used "지난번"; it may be both
+  const tagOf = (fid) => [fid === '321' && '추천', played && fid === remembered && '지난번'].filter(Boolean).join(' · ');
   const charm = (save.inv && save.inv.charm) | 0;
   // The spin price, said once before a draft starts (the spin button shows it on every spin).
   const each = spinCostEach(save);
@@ -1776,7 +1821,7 @@ export function openFormationPicker(app) {
   body.innerHTML = `
     <p class="dr-fpick-lead">7명이 설 자리 고르기 · 선으로 이어진 자리에 같은 스쿼드·연구실 선수를 놓으면 케미 상승</p>
     <div class="dr-fopts" role="group" aria-label="포메이션">
-      ${D.FORMATION_IDS.map((fid) => formationOptionHTML(app, fid, fid === remembered, tag)).join('')}
+      ${D.FORMATION_IDS.map((fid) => formationOptionHTML(app, fid, fid === remembered, tagOf(fid))).join('')}
     </div>
     ${each > 0 ? `<p class="dr-fpick-cost">${ic('coin', 18)}<span>${esc(`스핀 1번에 ${fmt(each)}코인 · 한 판 ${fmt(each * SLOT_COUNT)}코인`)}${coinsNow < each * SLOT_COUNT ? ` <span class="dr-nowrap dr-fpick-short">(지금 코인으로는 스핀 ${fmt(Math.floor(coinsNow / each))}번)</span>` : ''}</span></p>` : ''}
     ${charm > 0 ? `<p class="dr-fpick-note">${ic('charm', 18)}<span>행운 부적 1장 자동 사용 (보유 ${charm}장) · 강한 스쿼드 확률 상승</span></p>` : ''}`;

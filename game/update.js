@@ -6,7 +6,9 @@
 // fetches every file fresh and reloads itself:
 //   - when the game starts (before the player has done anything),
 //   - every intervalMs and whenever the tab is shown again, but only while canReload() says the player is not
-//     in the middle of something (the lobby, no dialog open); otherwise it waits and asks again.
+//     in the middle of something (app.js: the lobby, no dialog, no open talk); otherwise it waits and asks again.
+// Fetching the files takes seconds, and the player may have opened a pack or a dialog meanwhile: canReload() is asked
+// once more right before the reload, at the start too. The files fetched for that version are not fetched again.
 // One attempt per version and tab (sessionStorage): a reload that still runs the old files is not repeated;
 // onNotice then says how to reload by hand.
 // Only on a web page without the claude.ai platform (there the page is served fresh): GitHub Pages, any other
@@ -71,6 +73,7 @@ export function startUpdates(o = {}) {
   let stopped = false;
   let timer = null;
   let told = false;
+  let refreshed = ''; // the version whose files this page has fetched
   const session = () => { try { return win.sessionStorage; } catch { return null; } };
   const triedFor = () => { try { const s = session(); return s ? s.getItem(UPDATE_KEY) : null; } catch { return null; } };
   const markTried = (v) => { try { const s = session(); if (!s) return false; s.setItem(UPDATE_KEY, v); return s.getItem(UPDATE_KEY) === v; } catch { return false; } };
@@ -95,10 +98,12 @@ export function startUpdates(o = {}) {
         return 'tried';
       }
       if (!boot && !canReload()) { again(retryMs); return 'wait'; }
-      if (!markTried(info.v)) { again(intervalMs); return 'none'; } // no session storage: never reload on our own
-      say('새 버전으로 바꾸는 중이에요', 'info');
-      await refreshFiles(fetchFn, info.files);
+      if (!session()) { again(intervalMs); return 'none'; } // no session storage: never reload on our own
+      if (refreshed !== info.v) { await refreshFiles(fetchFn, info.files); refreshed = info.v; }
       if (stopped) return 'off';
+      if (!canReload()) { again(retryMs); return 'wait'; }
+      if (!markTried(info.v)) { again(intervalMs); return 'none'; }
+      say('새 버전으로 바꾸는 중이에요', 'info');
       reload();
       return 'reload';
     } catch {

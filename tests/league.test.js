@@ -257,6 +257,35 @@ test('promotion at the next league\'s line, protection for 3 matches, relegation
   assert.equal(s.league.lv, 4); assert.equal(r.promoted, 1);
 });
 
+test('lossAt: the question before a match says what a loss really takes, a free entry and a relegation too', () => {
+  const s = L.newSave();
+  const res = finish(s, TEAM_KL, tick());   // the even team: it loses now and then
+  const lose = (id, at = res.at) => { const c = clone(s); return playSt(c, at, id, seeded(seedFor(c, at, id, 'L')), NOW); };
+  let downs = 0;
+  // [league, 트로피, protected matches, coins, stadium]: over the line, on it, under it, protected, free, no 트로피
+  for (const [lv, tr, shield, coins, id] of [
+    [2, 1049, 0, 5000, 's2'], [2, 1050, 0, 5000, 's2'], [2, 1799, 0, 5000, 's3'], [2, 1800, 0, 5000, 's3'], [2, 1049, 2, 5000, 's2'],
+    [3, 7000, 0, 5000, 's1'], [3, 9000, 0, 5000, 's1'], [1, 300, 0, 10, 's1'], [1, 0, 0, 10, 's1'], [1, 10, 0, 5000, 's2'],
+  ]) {
+    Object.assign(s.league, { lv, peak: lv, tr, shield });
+    s.coins = coins;
+    for (const at of [res.at, G.BESTXI_AT]) {
+      const said = G.lossAt(s, id, at === G.BESTXI_AT);
+      const r = lose(id, at);
+      const what = `league ${lv}, ${tr} 트로피, shield ${shield}, ${id}, ${at === G.BESTXI_AT ? '베스트 VII' : 'drafted'}`;
+      assert.equal(said.trophies, -r.trophies || 0, what);
+      assert.equal(!!said.down, r.relegated, what);
+      if (said.down) { downs += 1; assert.equal(said.down.name, r.after.name, what); }
+    }
+  }
+  assert.ok(downs >= 3, `${downs} relegations foretold`);
+  // the case the header used to hide: 1,049 트로피 stand over the line of 800, and one loss still relegates
+  Object.assign(s.league, { lv: 2, peak: 2, tr: 1049, shield: 0 });
+  assert.equal(G.leagueInfo(s).relegAt, 800);
+  assert.deepEqual([G.lossAt(s, 's2').trophies, G.lossAt(s, 's2').down.lv], [250, 1]);
+  assert.deepEqual(G.lossAt(s, 'zz'), { trophies: 0, down: null });
+});
+
 test('specials rotate by the local date, two days each, with a countdown', () => {
   const ids = [];
   for (let d = 1; d <= 16; d++) ids.push(G.currentSpecial(day(2027, 1, d, 12)).def.id);
@@ -363,6 +392,8 @@ test('tournament offers: three prizes per cup, deterministic, replaced by 갱신
     assert.deepEqual(a, b);
     assert.deepEqual(a.map((o) => o.kind), ['card', 'pack', 'item']);
     assert.deepEqual(a.map((o) => o.mile), c.miles);
+    // the row shows what its round adds, not the run's total so far
+    assert.deepEqual(a.map((o) => o.gain), [c.miles[0], c.miles[1] - c.miles[0], c.miles[2] - c.miles[1]]);
     assert.equal(db.byId[a[0].cardId].tier, c.prizes[0].tier);
     for (const o of a) assert.ok(o.text.length > 0);
   }
@@ -421,6 +452,7 @@ test('a tournament run: fee once, up to three knockout rounds, a prize and troph
     assert.ok(r.match.gf > r.match.ga || Array.isArray(r.match.pk), 'a knockout win: more goals or penalties');
     tr += r.trophies;
     assert.equal(champ.league.tr, [50, 75, 150][round - 1]);
+    assert.equal(r.trophies, offers[round - 1].gain, 'the round adds what its row showed');
     assert.equal(r.prize.kind, offers[round - 1].kind);
     assert.equal(r.done, round === 3); assert.equal(r.champion, round === 3);
   }
@@ -822,6 +854,7 @@ test('the 베스트 XI plays any number of times for half the fee and half the r
   }
   assert.ok(champion, 'a champion run');
   assert.deepEqual(champion.got, [25, 13, 37]);
+  assert.deepEqual(G.cupOffers('t1', 0, true).map((o) => o.gain), [25, 13, 37], 'as the rows show them');
   assert.equal(champion.gained, 75);
 });
 
@@ -915,6 +948,24 @@ test('승부차기: a level knockout waits for the player\'s kicks; five each th
   const rm = goalsMine / kicksMine, ro = goalsOpp / kicksOpp;
   assert.ok(rm > 0.55 && rm < 0.72 && ro > 0.55 && ro < 0.72, `kicks scored: mine ${rm.toFixed(2)}, theirs ${ro.toFixed(2)}`);
   PK_REPORT = { wins, losses, sudden, early, rm, ro };
+
+  // no aim is better than another (always 가운데 won 64 % of the shootouts before 2026-12-22): every place of the two
+  // draws that decide my kick - the keeper's side, then wide or not - on a grid the odds (whole percents, even) sit on
+  {
+    const t = clone(s1);
+    const theirs = seeded(5);
+    const rate = [0, 1, 2].map((aim) => {
+      let goals = 0;
+      for (let i = 0; i < 50; i++) for (let j = 0; j < 50; j++) {
+        t.league.pk.my = []; t.league.pk.op = [];
+        const draws = [(i + 0.5) / 50, (j + 0.5) / 50];
+        goals += G.shootoutKick(t, aim, () => (draws.length ? draws.shift() : theirs()), NOW).goal ? 1 : 0;
+      }
+      return goals / 2500;
+    });
+    assert.ok(Math.max(...rate) - Math.min(...rate) < 0.01, `goals by aim: ${rate.map((x) => `${(x * 100).toFixed(1)} %`).join(' / ')}`);
+    assert.ok(rate.every((x) => Math.abs(x - 0.64) < 0.01), 'about 64 % each');
+  }
 
   // the same kicks with the same rng: the same end, the same prize cards
   const a = clone(s1), b = clone(s1);
@@ -1059,7 +1110,15 @@ test('온라인 대전: a rival near my 경기력, coins and 트로피 for a win
     const at = G.winOdds(d, G.recOvr(d)), under = G.winOdds(d, G.recOvr(d) - 1);
     const best = Math.max(...Array.from({ length: 50 }, (_, i) => G.winOdds(d, 75 + i).win));
     assert.ok(at.win >= Math.min(G.REC_WIN, best) && under.win < at.win, `${d.id}: the lowest 경기력 that wins seven in ten, or as often as any team can there`);
-    assert.equal(at.win + at.draw + at.loss >= 99 && at.win + at.draw + at.loss <= 101, true);
+  }
+  // the three shares shown on a card always add up to 100 (one margin in seven gave 99 or 101 before 2026-12-22)
+  for (const twist of ['', 'nodraw', 'five', 'chem2', 'glory']) {
+    for (let m = -15; m <= 17; m++) {
+      const o = G.winOdds({ opp: 80, twist }, 80 + m);
+      assert.equal(o.win + o.draw + o.loss, 100, `${twist || 'plain'} at ${m}: ${JSON.stringify(o)}`);
+      assert.ok(o.win >= 0 && o.draw >= 0 && o.loss >= 0, `${twist || 'plain'} at ${m}: ${JSON.stringify(o)}`);
+      if (twist === 'nodraw') assert.equal(o.draw, 0, `무승부 없음 at ${m}`);
+    }
   }
   assert.deepEqual(G.winOdds({ opp: 80, twist: '' }, 60), { win: 0, draw: 0, loss: 100 });
   // 따라오는 상대 (2026-12-21) was switched off the same day, when the user set the strengths himself: no league has

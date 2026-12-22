@@ -71,6 +71,38 @@ test('"단 기존 플레이어의 트로피는 그대로 유지": a save keeps i
   assert.equal(list[2].open, false);
 });
 
+test('the numbers on the 경기장 screen are the ones the game uses: odds of 100 in all, 트로피 a round adds, what a loss takes', () => {
+  for (const d of [...T.STADIUMS, ...T.SPECIALS]) {
+    for (let p = 70; p <= 124; p++) {
+      const o = G.winOdds(d, p);
+      assert.equal(o.win + o.draw + o.loss, 100, `${d.id} at 경기력 ${p}: ${JSON.stringify(o)}`);
+    }
+  }
+  assert.deepEqual(G.cupOffers('t1').map((o) => o.gain), [500, 250, 750], '새내기 컵 (its rows read 500 / 750 / 1,500 before)');
+  for (const c of T.CUPS) for (const half of [false, true]) {
+    const rows = G.cupOffers(c.id, 0, half);
+    assert.ok(rows.every((o) => o.gain > 0), c.id);
+    assert.equal(rows.reduce((n, o) => n + o.gain, 0), rows[2].mile, `${c.id}: the three rounds add up to the last milestone`);
+  }
+  // 주전 리그 (from 10,000 트로피, the line at 8,000): one loss at 체육관 옆 풋살장 takes 10,000
+  const s = L.newSave();
+  s.coins = 1e6;
+  Object.assign(s.league, { lv: 2, peak: 2, shield: 0, tr: 17999 });
+  assert.equal(G.leagueInfo(s).relegAt, 8000);
+  assert.deepEqual(G.lossAt(s, 's3'), { trophies: 10000, down: T.LEAGUES[0] });
+  s.league.tr = 18000;
+  assert.deepEqual(G.lossAt(s, 's3'), { trophies: 10000, down: null }, 'exactly on the line stays');
+  s.league.tr = 17999; s.league.shield = 1;
+  assert.deepEqual(G.lossAt(s, 's3'), { trophies: 10000, down: null }, 'protected after a promotion');
+  // the free entry: no coins to lose, the 트로피 of the fee all the same
+  const poor = L.newSave();
+  poor.coins = 10; poor.league.tr = 3000;
+  assert.equal(G.stadiumList(poor)[0].free, true);
+  assert.deepEqual(G.lossAt(poor, 's1'), { trophies: 250, down: null });
+  poor.league.tr = 0;
+  assert.deepEqual(G.lossAt(poor, 's1'), { trophies: 0, down: null });
+});
+
 test('온라인 대전 and 온라인 토너먼트 pay by the league, on the scale of its stadiums', () => {
   const lastPrize = (lv) => T.STADIUMS.filter((x) => x.lv === lv).reduce((m, x) => Math.max(m, x.coins), 0);
   for (let lv = 1; lv <= 5; lv++) {

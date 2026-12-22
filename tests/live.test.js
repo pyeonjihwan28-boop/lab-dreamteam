@@ -1,11 +1,15 @@
 // live.test.js - the hand-played 온라인 대전: the simulation (live-sim.js) and the two browsers' talk (live-net.js).
 // Run: node tests/live.test.js
 import assert from 'node:assert/strict';
-import { POST_R, POST_BOUNCE, postAt, createMatch as createMatchKo, step, snapOf, readSnap, mixSnap, liveTeam, liveResult, minuteOf, cleanLabel, FIELD, MATCH_TICKS, TICK_HZ, N, AIM_RANGE, PIERCE_R, DRIBBLE_S, DRIBBLE_CD, SHOT_POWER, PS, OVR_FX, ET_SECONDS, PK_PICK_S, PK_LEAD_S, PK_SHOW_S, PK_KICKS, PK_MAX, pensWinner, readPk, ROLE_KEEP, keepRole, FIRST_TIME_S, SHAKE, SHAKE_MS, SHAKE_M, shakeAt } from '../game/live-sim.js';
+import { POST_R, POST_BOUNCE, postAt, createMatch as createMatchKo, step, snapOf, readSnap, mixSnap, liveTeam, liveResult, minuteOf, cleanLabel, FIELD, MATCH_TICKS, TICK_HZ, N, AIM_RANGE, PIERCE_R, DRIBBLE_S, DRIBBLE_CD, SHOT_POWER, PS, OVR_FX, ET_SECONDS, PK_PICK_S, PK_LEAD_S, PK_SHOW_S, PK_KICKS, PK_MAX, pensWinner, readPk, ROLE_KEEP, keepRole, FIRST_TIME_S, RECEIVE_S, SHAKE, SHAKE_MS, SHAKE_M, shakeAt } from '../game/live-sim.js';
 import { PLAYSTYLES, STYLE_IDS, BY_PERSON, STYLES_MAX, stylesOf, cleanStyles, styleInfo, stylesOfCard, styleLogoSVG, styleLogosHTML } from '../game/playstyle.js';
 import { cardHTML } from '../game/components.js';
 import { buildDB } from '../game/data.js';
-import { createPeer, createCalls, createSession, createPractice, cleanCall, candidatesOf, linkWhy, kickSide, ICE_SERVERS, SDP_MAX, CALL_WAIT_MS, LINK_WAIT_MS, LOST_MS, OK_WAIT_MS, PAUSE_MAX, PAUSE_MS, BET_CHOICES, BET_MAX, cleanBet } from '../game/live-net.js';
+import { createPeer, createCalls, createSession, createPractice, cleanCall, candidatesOf, linkWhy, kickSide, ICE_SERVERS, SDP_MAX, CALL_WAIT_MS, LINK_WAIT_MS, LOST_MS, OK_WAIT_MS, LIVE_VERSION, PAUSE_MAX, PAUSE_MS, BET_CHOICES, BET_MAX, cleanBet, END_EARLY_MS } from '../game/live-net.js';
+import { faceDeg, fairTeam, startLive, resetLive, noteLeft, BEAT_FRESH_MS } from '../game/live.js';
+import { playerSVG } from '../game/highlight.js';
+import * as L from '../game/logic.js';
+import * as G from '../game/league.js';
 
 // The opening kick-off goes back to a team-mate by itself (2026-12-20). The tests below were written with the
 // kicker keeping the ball at the start, so they start from a match whose opening kick-off is left to him; the
@@ -32,6 +36,7 @@ function fakeTimers() {
     clearTimeout: (id) => { list.delete(id); },
     setInterval: (fn, ms) => { const id = ++seq; list.set(id, { fn, at: now + ms, every: ms }); return id; },
     clearInterval: (id) => { list.delete(id); },
+    running: () => [...list.values()].filter((t) => t.every).length,
     async advance(ms, stepMs = 10) {
       const end = now + ms;
       while (now < end) {
@@ -1575,7 +1580,7 @@ await test('코인 내기 over the line: both must name the same stake; a level 
     const out = { host: { end: null, start: null }, guest: { end: null, start: null, last: null } };
     out.h = createSession({ role: 'host', link: la, team: team(85, '231', '홈'), name: '호스트', seed: 7, timers, bet: hb, seconds: 2, extra: 1, ...extra,
       onStart: (x) => { out.host.start = x; }, onEnd: (r) => { out.host.end = r; } });
-    out.g = createSession({ role: 'guest', link: lb, team: team(85, '231', '원정'), name: '게스트', timers, bet: gb,
+    out.g = createSession({ role: 'guest', link: lb, team: team(85, '231', '원정'), name: '게스트', timers, bet: gb, seconds: 2,
       onStart: (x) => { out.guest.start = x; }, onSnap: (s) => { out.guest.last = s; }, onEnd: (r) => { out.guest.end = r; } });
     return out;
   };
@@ -1763,6 +1768,285 @@ await test('the picture\'s shake: strongest at a goal, gone after SHAKE_MS, neve
   }
   assert.ok(moved && top <= SHAKE_M * 1.25);
   assert.ok(late < 0.06, `it fades out (${late})`);
+});
+
+await test('every player is drawn facing the way he runs (2026-12-22: all fourteen ran backwards)', () => {
+  // the drawing itself looks up: a keeper holds his gloves out in front of him
+  const glove = /hl-p-h1" cx="[-\d.]+" cy="([-\d.]+)"/.exec(playerSVG({ key: 'gk', team: 'att', role: '' }, '#ffffff', '#121212'));
+  assert.ok(Number(glove[1]) < -0.5, 'drawn facing up');
+  // up (0, -1), turned clockwise by what live.js puts into the sprite's rotate()
+  const front = (h) => { const a = (faceDeg(h) * Math.PI) / 180; return [Math.sin(a), -Math.cos(a)]; };
+  // a steered player holds one of the four arrows
+  for (const [mx, my] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+    const st = createMatch({ home: team(), away: team(), seed: 21 });
+    run(st, TICK_HZ * 2);
+    st.players.forEach((p, i) => { if (i) { p.x = 5 + i; p.y = 4; } });
+    Object.assign(st.players[0], { x: 80, y: MY });
+    run(st, TICK_HZ, [{ mx, my }, {}]);
+    const p = st.players[st.ctl[0]];
+    assert.ok(p.vx * mx + p.vy * my > 6, 'he runs that way');
+    const f = front(snapOf(st).h[st.ctl[0]]);
+    assert.ok(f[0] * mx + f[1] * my > 0.99, `running (${mx}, ${my}) he looks (${f.map((v) => v.toFixed(2))})`);
+  }
+  // in a match: everybody who runs, not in the middle of a turn
+  const st = createMatch({ home: team(), away: team(90, '312'), seed: 8, ai: [true, true] });
+  const off = [];
+  for (let t = 0; t < 2400; t++) {
+    step(st);
+    if (st.phase !== 'play' || t % 5) continue;
+    const s = snapOf(st);
+    st.players.forEach((p, i) => { const v = Math.hypot(p.vx, p.vy); if (v < 5) return; const f = front(s.h[i]); off.push((Math.acos(Math.max(-1, Math.min(1, (f[0] * p.vx + f[1] * p.vy) / v))) * 180) / Math.PI); });
+  }
+  off.sort((a, b) => a - b);
+  assert.ok(off.length > 1000, `enough runs (${off.length})`);
+  assert.ok(off[off.length >> 1] < 3, `half of them within 3 degrees (${off[off.length >> 1].toFixed(1)})`);
+  assert.ok(off.filter((d) => d > 90).length < off.length * 0.03, 'next to nobody runs backwards');
+});
+
+// my slot 1 has the ball at (75, 45), a free team-mate (slot 2) stands `d` metres off about in the direction (mx, my) - the
+// arrows know eight directions, he stands `aside` metres beside that line -; nobody else is near
+function passSetup(seed, mx, my, d, aside = d * 0.3) {
+  const st = createMatch({ home: team(), away: team(), seed });
+  run(st, TICK_HZ * 2);
+  st.players.forEach((p, i) => { Object.assign(p, { x: i < N ? 20 + i : 6 + i, y: i < N ? 96 : 3, vx: 0, vy: 0 }); if (i >= N) p.stun = 1e6; });
+  Object.assign(st.players[1], { x: 75, y: 45, dx: mx, dy: my });
+  Object.assign(st.players[2], { x: 75 + mx * d + my * aside, y: 45 + my * d + mx * aside });
+  Object.assign(st.ball, { x: 76, y: 45, vx: 0, vy: 0, owner: 1, to: -1, no: -1, noT: 0, safe: 0, dead: 0, deadBy: -1 });
+  st.ctl[0] = 1;
+  step(st, [{ mx, my }, {}]);
+  step(st, [{ mx, my, a: 1 }, {}]);
+  assert.equal(st.ball.to, 2, 'the pass is meant for him');
+  assert.equal(st.ctl[0], 2, 'whom I steer now');
+  return st;
+}
+const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+
+await test('a pass reaches its man although the arrow is still held (2026-12-22: he ran away from the ball)', () => {
+  for (const [mx, my] of DIRS) for (const d of [9, 14, 20, 27]) for (const [name, hand] of [['held', { mx, my }], ['let go', {}], ['turned round', { mx: -mx, my: -my }], ['turned aside', { mx: my, my: mx }]]) {
+    const st = passSetup(40 + d, mx, my, d);
+    let t = 0;
+    while (st.ball.owner < 0 && t++ < TICK_HZ * 4) step(st, [{ ...(t < 4 ? { mx, my } : hand), a: 1 }, {}]);
+    assert.equal(st.ball.owner, 2, `${d} m towards (${mx}, ${my}), the arrow ${name}`);
+  }
+  // the kick-off goes back by itself while a newcomer holds "forwards" (or anything else): his side keeps the ball
+  for (const formation of ['321', '231', '222', '312']) for (const kick of [0, 1]) for (const [mx, my] of DIRS) {
+    const st = createMatchKo({ home: team(85, formation), away: team(85, formation), seed: 60, kick, ai: [kick === 1, kick === 0] });
+    const ins = kick ? [{}, { mx, my }] : [{ mx, my }, {}];
+    let t = 0;
+    while (t++ < 300 && !(st.phase === 'play' && st.ko <= 0 && st.ball.owner >= 0)) step(st, ins);
+    assert.equal(Math.floor(st.ball.owner / N), kick, `${formation}, (${mx}, ${my}) held at my kick-off`);
+  }
+});
+
+await test('receive assist: the hand has the player back at his first touch, when the time is over, or when it calls him off', () => {
+  assert.equal(RECEIVE_S, 0.9);
+  // his first touch: from there he goes where the arrow points (the pass came down to him, he turns up with it)
+  let st = passSetup(3, 0, 1, 14);
+  while (st.ball.owner < 0) step(st, [{ mx: 0, my: -1, a: 1 }, {}]);
+  const y0 = st.players[2].y;
+  run(st, TICK_HZ, [{ mx: 0, my: -1, a: 1 }, {}]);
+  assert.equal(st.ball.owner, 2);
+  assert.ok(st.players[2].y < y0 - 5, 'he goes where the stick points');
+  // a ball that does not come: after RECEIVE_S (here the line is cut: it lies still far away) he is the hand's again,
+  // and another team-mate goes for it
+  st = passSetup(3, 0, 1, 14);
+  const still = { x: 75, y: 20, vx: 0, vy: 0 };
+  Object.assign(st.players[3], { x: 80, y: 14 });
+  let back = 0;
+  for (let t = 1; t <= TICK_HZ * 3 && !back; t++) {
+    Object.assign(st.ball, still);
+    const p = st.players[2], vy = p.vy;
+    if (t === 10) assert.equal(st.hp[0][2], -1, 'while the pass is his nobody else runs for it');
+    step(st, [{ mx: 0, my: 1, a: 1 }, {}]);
+    if (p.vy > vy && p.vy > 0) back = t;
+  }
+  assert.ok(back >= TICK_HZ * RECEIVE_S - 1 && back <= TICK_HZ * 2, `the stick has him back after ${(back / TICK_HZ).toFixed(2)} s`);
+  assert.equal(st.hp[0][2], 3, 'a team-mate goes for the ball from then on');
+  for (let t = 0; t < TICK_HZ * 2 && st.ball.owner < 0; t++) { Object.assign(st.ball, st.ball.owner < 0 ? still : {}); step(st, [{ mx: 0, my: 1, a: 1 }, {}]); }
+  assert.equal(st.ball.owner, 3, 'the ball is not left to nobody');
+  // called off: the arrow is turned right round, and that way is not where the ball is: his at once
+  st = passSetup(3, 0, 1, 14);
+  Object.assign(st.ball, { x: 75, y: 90, vx: 0, vy: 0 });
+  run(st, 4, [{ mx: 0, my: 1, a: 1 }, {}]);
+  assert.ok(st.ball.rcv.t > 0);
+  run(st, 12, [{ mx: 0, my: -1, a: 1 }, {}]);
+  assert.equal(st.ball.rcv.t, 0);
+  assert.ok(st.players[2].vy < -4, 'he runs the way the stick says');
+  // all of it is plain data: a copy of the state in the middle of a pass plays on the same
+  st = passSetup(9, 1, 0, 20);
+  const copy = JSON.parse(JSON.stringify(st));
+  for (const m of [st, copy]) run(m, TICK_HZ * 2, [{ mx: 1, my: 0.4, a: 1 }, { mx: -1, my: 0 }]);
+  assert.deepEqual(copy, st);
+});
+
+await test('the guest believes an "end" only when its own clock is at the end (2026-12-22: 9:0 a second after the kick-off took the stake)', async () => {
+  // a guest whose "host" is the test: it sends whatever it likes
+  const mk = (timers, o = {}) => {
+    const [la, lb] = linkPair();
+    const out = { end: null, say: (m) => la.send(JSON.stringify(m)), la };
+    out.g = createSession({ role: 'guest', link: lb, team: team(), name: '게스트', timers, bet: 5000, ...o, onEnd: (r) => { out.end = r; } });
+    out.say({ y: 'go', v: LIVE_VERSION, teams: [team(), team()], names: ['호스트', '게스트'], len: o.len || MATCH_TICKS, w: o.w || 0, b: 5000 });
+    return out;
+  };
+  const m = createMatch({ home: team(), away: team(), seed: 1 });
+  run(m, 60);
+  const pic = (o) => ({ y: 's', s: { ...snapOf(m), ...o } });
+  let timers = fakeTimers();
+  let s = mk(timers);
+  await timers.advance(1000, 50);
+  s.say(pic({}));
+  s.say({ y: 'end', sc: [9, 0], g: [], w: 0, pk: null });
+  await timers.advance(100);
+  assert.deepEqual([s.end.reason, s.end.void, s.end.score, s.end.win], ['lost', true, [0, 0], -1], 'a match broken off, its score is nothing');
+  // the same with a last picture that says "over", and with a match that is said to be two seconds long
+  for (const len of [MATCH_TICKS, TICK_HZ * 2]) {
+    timers = fakeTimers();
+    s = mk(timers, { len });
+    for (let k = 0; k < 10; k++) { await timers.advance(1000, 100); s.say(pic({ n: 100 + k })); }
+    s.say(pic({ n: 500, ph: 'over', c: len, sc: [9, 0], w: 0 }));
+    s.say({ y: 'end', sc: [9, 0], g: [], w: 0, pk: null });
+    await timers.advance(100);
+    assert.deepEqual([s.end.reason, s.end.void], ['lost', true], `said to last ${len} ticks`);
+  }
+  // no "over" picture before it: broken off too, however late
+  timers = fakeTimers();
+  s = mk(timers);
+  for (let k = 0; k < 155; k++) { await timers.advance(1000, 250); s.say(pic({ n: 100 + k })); }
+  s.say({ y: 'end', sc: [1, 0], g: [], w: 0, pk: null });
+  await timers.advance(100);
+  assert.deepEqual([s.end.reason, s.end.void], ['lost', true]);
+  // the real thing: a whole match on the guest's clock; the wait for 확인 and a stop do not count towards it
+  for (const cheat of [true, false]) {
+    timers = fakeTimers();
+    s = mk(timers, { w: 1 });
+    const play = async (sec, ph) => { for (let k = 0; k < sec; k++) { await timers.advance(1000, 250); s.say(ph === 'wait' ? { y: 'w', ok: [0, 0] } : ph === 'stop' ? { y: 'pz', on: 1, by: 0, left: [2, 3], ms: 9000 } : pic({ n: 1000 + timers.now() / 100 })); } };
+    await play(20, 'wait');
+    s.say({ y: 'k', ok: [1, 1] });
+    await play(60);
+    await play(25, 'stop');
+    s.say({ y: 'pz', on: 0, by: 0, left: [2, 3], ms: 0 });
+    await play(cheat ? 80 : 90);
+    s.say(pic({ n: 1e6, ph: 'over', c: MATCH_TICKS, sc: [2, 1], w: 0 }));
+    s.say({ y: 'end', sc: [2, 1], g: [], w: 0, pk: null });
+    await timers.advance(100);
+    if (cheat) assert.deepEqual([s.end.reason, s.end.void], ['lost', true], `140 of 150 s, ${END_EARLY_MS} ms are let pass`);
+    else assert.deepEqual([s.end.reason, s.end.void, s.end.score, s.end.win], ['full', false, [2, 1], 0]);
+  }
+  // an ordinary end is never void
+  timers = fakeTimers();
+  const plain = twoSessions(timers);
+  await timers.advance(500, 11);
+  plain.h.leave();
+  await timers.advance(100);
+  assert.deepEqual([plain.host.end.void, plain.guest.end.void, plain.guest.end.reason], [false, false, 'left']);
+});
+
+await test('the guest\'s team is looked at before the match begins: real cards, no more OVR than they can have, no stronger than the invited one (2026-12-22)', async () => {
+  const save = L.newSave();
+  for (const c of buildDB().cards) L.addCopy(save, c.id);
+  save.bestXI = { formation: '321', slots: L.autoBestXISlots(save, '321'), at: 0, auto: true };
+  const mine = G.practiceTeam(save, G.BESTXI_AT).team;
+  const sent = liveTeam({ name: '게스트', formation: mine.formation, players: mine.players });
+  const mean = (t) => t.players.reduce((s, p) => s + p.ovr, 0) / t.players.length;
+  // an honest team plays as it is
+  const same = liveTeam(fairTeam(sent, mine.power));
+  assert.deepEqual(same, sent);
+  // seven times 124: brought down to the 경기력 of the invitation, and to what each card can have at all
+  const big = { ...sent, players: sent.players.map((p) => ({ ...p, ovr: 124, name: '<b>가짜</b>', ps: ['power', 'finesse', 'chip'] })) };
+  const cut = fairTeam(big, mine.power);
+  assert.ok(mean(cut) <= mine.power + 1.5 && mean(cut) > mine.power - 2, `${mean(big)} came down to ${mean(cut).toFixed(1)} (invited: ${mine.power})`);
+  assert.deepEqual(liveTeam(cut).players.map((p) => [p.name, p.ps]), sent.players.map((p) => [p.name, p.ps]), 'names and styles come from the cards');
+  const db = buildDB();
+  for (const p of fairTeam(big, 0).players) { const c = db.byId[p.id]; assert.ok(p.ovr <= Math.min(124, c.ovr + 3 + 5 * L.enhGain(c.id)), 'never above the card with its chemistry and five stars'); }
+  // stars that the invitation knew of stay
+  const starred = JSON.parse(JSON.stringify(save));
+  for (const id of new Set(mine.ids)) starred.enh[id] = 2;
+  const strong = G.practiceTeam(starred, G.BESTXI_AT).team;
+  assert.ok(strong.power > mine.power);
+  assert.deepEqual(fairTeam(liveTeam({ formation: strong.formation, players: strong.players }), strong.power).players.map((p) => p.ovr), strong.players.map((p) => p.ovr));
+  // no line-up of real cards: no team
+  for (const junk of [null, {}, { formation: mine.formation, players: [] }, { ...sent, players: sent.players.slice(0, 6) }, { ...sent, players: sent.players.map((p, i) => (i ? p : { ...p, id: 'no-such-card' })) }]) assert.equal(fairTeam(junk, 90), null);
+
+  // over the line: the team that was looked at is the one both play with; a refused one ends it before anything starts
+  const meet = async (checkTeam) => {
+    const timers = fakeTimers();
+    const [la, lb] = linkPair();
+    const out = { host: { start: null, end: null }, guest: { start: null, end: null } };
+    const g = createSession({ role: 'guest', link: lb, team: big, name: '게스트', timers, onStart: (x) => { out.guest.start = x; }, onEnd: (r) => { out.guest.end = r; } });
+    const h = createSession({ role: 'host', link: la, team: team(), name: '호스트', timers, checkTeam, onStart: (x) => { out.host.start = x; }, onEnd: (r) => { out.host.end = r; } });
+    await timers.advance(1200);
+    out.running = timers.running();
+    h.destroy(); g.destroy();
+    return out;
+  };
+  let r = await meet((x) => fairTeam(x, mine.power));
+  assert.deepEqual(r.host.start.teams[1], liveTeam(cut));
+  assert.deepEqual(r.guest.start.teams[1], liveTeam(cut));
+  r = await meet(() => null);
+  assert.deepEqual([r.host.start, r.guest.start, r.host.end.reason, r.host.end.started, r.guest.end.reason, r.guest.end.started], [null, null, 'team', false, 'team', false]);
+  assert.equal(r.running, 0);
+});
+
+await test('a screen that leaves in the moment of the kick-off (the stake is gone) leaves no match running behind it (2026-12-22)', async () => {
+  const timers = fakeTimers();
+  const [la, lb] = linkPair();
+  let snaps = 0, hostEnd = null, guestEnd = null;
+  const h = createSession({ role: 'host', link: la, team: team(), name: '호스트', timers, onStart: () => h.leave(), onSnap: () => { snaps += 1; }, onEnd: (r) => { hostEnd = r; } });
+  createSession({ role: 'guest', link: lb, team: team(), name: '게스트', timers, onEnd: (r) => { guestEnd = r; } });
+  await timers.advance(3000, 20);
+  assert.deepEqual([hostEnd.reason, guestEnd.reason, snaps, timers.running()], ['quit', 'left', 0, 0]);
+});
+
+await test('the next start of the game: a match that another tab is playing is left alone, one whose page was closed is told, once (2026-12-22)', () => {
+  const KEY = 'lab-dreamteam.live-beat';
+  const box = new Map();
+  const realTimeout = globalThis.setTimeout;
+  const later = [];
+  globalThis.window = { localStorage: { getItem: (k) => (box.has(k) ? box.get(k) : null), setItem: (k, v) => box.set(k, String(v)), removeItem: (k) => box.delete(k) } };
+  globalThis.setTimeout = (fn, ms) => { later.push({ fn, ms }); return 0; };
+  // a game that starts: its save still holds a 온라인 대전 of the older rules that was never settled (league.dl)
+  const start = (beat, open = true) => {
+    box.clear(); later.length = 0;
+    if (beat) box.set(KEY, typeof beat === 'string' ? beat : JSON.stringify(beat));
+    const save = L.newSave();
+    for (const c of buildDB().cards) L.addCopy(save, c.id);
+    save.bestXI = { formation: '321', slots: L.autoBestXISlots(save, '321'), at: 0, auto: true };
+    if (open) assert.equal(G.startLiveDuel(save, G.BESTXI_AT).ok, true);
+    const app = { save, toasts: [], commits: 0, viewId: 'lobby', now: () => new Date(), commit() { app.commits += 1; }, toast: (text) => app.toasts.push(text) };
+    resetLive();
+    startLive(app);
+    return app;
+  };
+  try {
+    // nobody plays it any more: a defeat, as before
+    let app = start(null);
+    assert.equal(G.liveDuelPending(app.save), null);
+    assert.deepEqual([app.toasts, later.length], [['지난 온라인 대전을 중간에 나가서 패배 처리'], 0]);
+    // a fresh beat: another tab is in the middle of it. Nothing is touched; looked at again later
+    app = start({ t: Date.now() - 1500, k: 'bet', n: 5000 });
+    assert.ok(G.liveDuelPending(app.save));
+    assert.deepEqual([app.toasts, app.commits, later.map((x) => x.ms), box.has(KEY)], [[], 0, [BEAT_FRESH_MS], true]);
+    // its tab ended it meanwhile (the beat is gone, and the other tab has settled the save): nothing to say
+    box.delete(KEY); app.save.league.dl = null; later[0].fn();
+    assert.deepEqual([app.toasts, later.length], [[], 1]);
+    // or that tab is dead: the beat grew old
+    app = start({ t: Date.now() - 1500, k: 'bet', n: 5000 }, false);
+    box.set(KEY, JSON.stringify({ t: Date.now() - BEAT_FRESH_MS - 1, k: 'bet', n: 5000 })); later[0].fn();
+    assert.deepEqual([app.toasts, box.has(KEY)], [['지난 코인 내기를 중간에 나가서 패배 · 코인 -5,000'], false]);
+    // the page said itself that it was closed: told at once, and only once
+    noteLeft('bet', 10000);
+    app = start(box.get(KEY), false);
+    assert.deepEqual([app.toasts, box.has(KEY), later.length], [['지난 코인 내기를 중간에 나가서 패배 · 코인 -10,000'], false, 0]);
+    assert.deepEqual(start(null, false).toasts, []);
+    assert.deepEqual(start({ t: 1, k: 'cup', n: 1000, left: 1 }, false).toasts, ['지난 온라인 토너먼트를 중간에 나가서 탈락 · 참가비 1,000 코인은 돌아오지 않음']);
+    assert.deepEqual(start({ t: 1, k: 'cup', n: 0, left: 1 }, false).toasts, ['지난 온라인 토너먼트를 중간에 나가서 탈락']);
+    // a match with nothing at stake, junk: nothing to say
+    for (const beat of [{ t: 1, k: '', n: 0 }, { t: 'x' }, 'not json', '5', 'null']) assert.deepEqual(start(beat, false).toasts, [], JSON.stringify(beat));
+  } finally {
+    globalThis.setTimeout = realTimeout;
+    delete globalThis.window;
+    resetLive();
+  }
 });
 
 console.log(`\n${passed} passed, ${failed} failed`);

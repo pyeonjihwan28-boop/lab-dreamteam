@@ -1,10 +1,12 @@
-// node tests/update.test.js - 자동 새로 고침: game/update.js against a stand-in page and server, and the stamp of
-// game/ (tools/stamp-version.mjs) being current.
+// node tests/update.test.js - 자동 새로 고침: game/update.js against a stand-in page and server, the rescue in index.html
+// for a game that does not start, the coach after a reload, and the stamp of game/ (tools/stamp-version.mjs) being
+// current.
 import assert from 'node:assert/strict';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readFileSync } from 'node:fs';
 import * as U from '../game/update.js';
+import { COACH_STEPS } from '../game/coach.js';
 import { VERSION } from '../game/version.js';
 import { computeVersion, stampText } from '../tools/stamp-version.mjs';
 
@@ -63,8 +65,8 @@ test('the same version: nothing happens; version.json is never taken from the br
 test('a newer version at the start: every file is fetched fresh, then one reload', async () => {
   const x = world({ server: { v: 'bbbbbbbbbbbb', files: ['app.js', 'logic.js', 'version.js', '../evil.js', 'https://x/y.js', 7] } });
   const said = [];
-  const u = start(x, { onNotice: (t) => said.push(t), canReload: () => false });
-  assert.equal(await u.check({ boot: true }), 'reload', 'at the start the player is not in the middle of anything');
+  const u = start(x, { onNotice: (t) => said.push(t) });
+  assert.equal(await u.check({ boot: true }), 'reload');
   assert.deepEqual(x.w.log.slice(1), [['./', 'reload'], ['app.js', 'reload'], ['logic.js', 'reload'], ['version.js', 'reload']], 'only plain file names of the game');
   assert.equal(x.w.reloads, 1);
   assert.deepEqual(said, ['새 버전으로 바꾸는 중이에요']);
@@ -92,6 +94,35 @@ test('a newer version later: it waits while the player is busy and reloads from 
   assert.equal(x.w.reloads, 1);
   u.stop();
   assert.equal(await u.check(), 'off', 'stopped');
+});
+
+test('what the player opens while the files are coming is not torn down (F59): it waits, and does not fetch them again', async () => {
+  // a pack opened in the lobby during the few seconds of the fetch
+  const x = world({ server: { v: 'cccccccccccc', files: ['app.js', 'logic.js'] } });
+  const said = [];
+  let open = false;
+  const u = start(x, {
+    fetchFn: async (url, opts) => { if (url === 'logic.js') open = true; return x.fetchFn(url, opts); },
+    canReload: () => !open, onNotice: (t) => said.push(t),
+  });
+  assert.equal(await u.check(), 'wait', 'asked again right before the reload');
+  assert.deepEqual([x.w.reloads, x.store.has(U.UPDATE_KEY), said], [0, false, []], 'no attempt, no word');
+  open = false;
+  assert.equal(await u.check(), 'reload');
+  assert.deepEqual(x.w.log.map((l) => l[0]), ['version.json', './', 'app.js', 'logic.js', 'version.json'], 'each file once');
+  assert.deepEqual([x.w.reloads, x.store.get(U.UPDATE_KEY), said], [1, 'cccccccccccc', ['새 버전으로 바꾸는 중이에요']]);
+  u.stop();
+  // the start too: the intro or the name question may be up by now (F57). A still newer version meanwhile is fetched
+  const y = world({ server: { v: 'cccccccccccc', files: ['app.js'] } });
+  let free = false;
+  const uy = start(y, { canReload: () => free });
+  assert.equal(await uy.check({ boot: true }), 'wait');
+  y.w.server = { v: 'dddddddddddd', files: ['app.js'] };
+  free = true;
+  assert.equal(await uy.check(), 'reload');
+  assert.deepEqual(y.w.log.map((l) => l[0]), ['version.json', './', 'app.js', 'version.json', './', 'app.js']);
+  assert.equal(y.store.get(U.UPDATE_KEY), 'dddddddddddd');
+  uy.stop();
 });
 
 test('no stamp on the server, a page that is not JSON, a file that fails, no session storage: the game stays as it is', async () => {
@@ -126,6 +157,47 @@ test('coming back to the tab asks again', async () => {
   assert.deepEqual(x.w.log, [['version.json', 'no-store']]);
   u.stop();
   assert.equal(x.w.listeners.visibilitychange, undefined);
+});
+
+test('the rescue in index.html reloads a game that did not start, once per tab, and never one that has started meanwhile (F57)', async () => {
+  const html = readFileSync(join(GAME, 'index.html'), 'utf8');
+  const code = /<script>\n([\s\S]*?)<\/script>/.exec(html)[1];
+  // startsAt: 'before' the four seconds are over, 'while' the files are fetched again, or null (never)
+  const run = async (startsAt, kept = new Map()) => {
+    const win = {};
+    const page = { reloads: 0, fetched: [], load: null, late: null };
+    win.addEventListener = (type, fn) => { if (type === 'load') page.load = fn; };
+    const session = { getItem: (k) => (kept.has(k) ? kept.get(k) : null), setItem: (k, v) => { kept.set(k, String(v)); } };
+    const fetchFn = async (url) => {
+      page.fetched.push(url.replace(/\?t=\d+$/, ''));
+      if (startsAt === 'while' && url === 'app.js') win.__ldtBooted = true;
+      return { ok: true, json: async () => ({ v: 'aaaaaaaaaaaa', files: ['app.js', 'draft.js', '../evil.js'] }) };
+    };
+    new Function('window', 'location', 'sessionStorage', 'fetch', 'setTimeout', code)(win, { protocol: 'https:', reload: () => { page.reloads += 1; } }, session, fetchFn, (fn, ms) => { page.late = fn; page.ms = ms; });
+    page.load();
+    if (startsAt === 'before') win.__ldtBooted = true;
+    page.late();
+    await new Promise((r) => setTimeout(r, 5));
+    return page;
+  };
+  const kept = new Map();
+  const dead = await run(null, kept);
+  assert.deepEqual([dead.ms, dead.reloads, dead.fetched], [4000, 1, ['version.json', './', 'app.js', 'draft.js']]);
+  assert.equal((await run(null, kept)).reloads, 0, 'once per tab');
+  const slow = await run('while');
+  assert.deepEqual([slow.reloads, slow.fetched.length], [0, 4], 'a file that was only late: what the player has begun stays');
+  assert.deepEqual((await run('before')).fetched, []);
+});
+
+test('after a reload on a draft\'s result the coach goes on there: from the lobby it leads back, and the steps pass once the result is left (F63)', () => {
+  const app = (viewId, lastResult) => ({ viewId, save: { lastResult } });
+  for (const id of ['result', 'penalty', 'bestxi']) {
+    const s = COACH_STEPS.find((x) => x.id === id);
+    assert.equal(s.gone(app('lobby', { at: 1 })), false, `${id}: the game opens in the lobby and the result still waits`);
+    assert.deepEqual([s.here(app('lobby', { at: 1 })), s.here(app('draft', { at: 1 })), s.goto], [false, true, 'draft'], id);
+    assert.equal(s.gone(app('draft', { at: 1 })), false, id);
+    assert.equal(s.gone(app('stadium', null)), true, id);
+  }
 });
 
 test('the stamp of game/ is current (run node tools/stamp-version.mjs after the last change)', () => {

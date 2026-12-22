@@ -359,10 +359,11 @@
   }
 }
 
+/* the two switches and 초기화 need about 300 px: under 1040 px they have a row of their own */
 .mt-filters {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  grid-template-areas: "q q" "lab ed" "pos tier" "sort ctl";
+  grid-template-areas: "q q" "lab ed" "pos tier" "sort sort" "ctl ctl";
   gap: 8px;
 }
 .mt-q { grid-area: q; display: block; min-width: 0; }
@@ -385,7 +386,7 @@
 @media (min-width: 600px) {
   .mt-filters {
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    grid-template-areas: "q q ctl" "lab ed pos" "tier sort sort";
+    grid-template-areas: "q q q" "lab ed pos" "tier sort sort" "ctl ctl ctl";
   }
 }
 @media (min-width: 1040px) {
@@ -502,9 +503,10 @@
 .mt-cd-ovr-l { display: grid; justify-items: start; gap: 7px; padding-bottom: 4px; }
 .mt-ovr-t { color: var(--mt-green); font: 900 22px/1 var(--mt-fn); letter-spacing: .04em; }
 .mt-facts { display: grid; margin: 0; }
+/* the label column holds "플레이스타일" on one line; a fixed width, as every row is a grid of its own */
 .mt-fact {
   display: grid;
-  grid-template-columns: 76px minmax(0, 1fr);
+  grid-template-columns: 84px minmax(0, 1fr);
   align-items: baseline;
   gap: 10px;
   padding: 9px 0;
@@ -1465,7 +1467,7 @@
    Only transform / opacity animate, on elements without filters; the bursts are clipped just
    outside the reveal (the dialog body's padding) so they never add a scrollbar. */
 .mt-reveal { overflow: clip; overflow-clip-margin: 16px; }
-.mt-reveal.has-burst .mt-reveal-cards { padding-top: 30px; }
+.mt-reveal.has-burst .mt-reveal-cards { padding-top: 38px; }
 .mt-reveal-card { position: relative; isolation: isolate; container-type: inline-size; }
 /* a bursting card is lifted over its neighbours while its rings spread */
 .mt-reveal-slot.has-burst.is-shown { position: relative; z-index: 1; }
@@ -1499,11 +1501,12 @@
   35% { opacity: 1; transform: scale(1.15); }
   100% { opacity: 0; transform: scale(1.3); }
 }
-/* the label sits on the card's top edge, above the OVR and position (never covering them) */
+/* the label stands just above the card's top edge, never over the OVR and position (tilted, its lower corner comes
+   down to the edge) */
 .mt-reveal-burst {
   position: absolute;
   z-index: 2;
-  bottom: calc(100% - 5px);
+  bottom: calc(100% + 3px);
   left: 50%;
   padding: 5px 10px 4px;
   background: var(--mt-black);
@@ -1608,6 +1611,8 @@
 .mt-bxl-m { grid-area: m; display: inline-flex; align-items: center; justify-content: center; min-width: 16px; font: 900 13px/1 var(--mt-fb); }
 .mt-bxl-m > svg { flex: none; }
 .mt-bxl-r { grid-area: r; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 7px; min-width: 0; }
+/* a 칭호 is its crown alone here, so 선택권 + 칭호 stay on one line (the tile's spoken line says it in words) */
+.mt-bxl-r .mt-rw.is-title > span { display: none; }
 .mt-bxl-r .mt-rw b { font-size: 16px; }
 .mt-bxl-r .coin { font: 900 16px/1 var(--mt-fn); }
 /* received: a black tile with a green check */
@@ -1634,11 +1639,15 @@
   .mt-bxl-r .mt-rw { gap: 2px; white-space: normal; }
   .mt-bxl-r .mt-rw > svg { width: 14px; height: 14px; }
   .mt-bxl-r .mt-rw b { font-size: 15px; }
+  /* 선택권 + the crown on one line here too: 선택권 without its icon, the crown into the tile's right padding */
+  .mt-bxl-r:has(> .is-title) { column-gap: 1px; margin-right: -3px; }
+  .mt-bxl-r:has(> .is-title) > :not(.is-title) > svg { display: none; }
+  .mt-bxl-r .mt-rw.is-title > svg { width: 12px; height: 12px; }
 }
 /* narrower still (360 px phones, the band beside its pitch at ~700 px): the words carry the reward, so the
    item icons step aside and every reward keeps one line (coins keep their coin) */
 @container mt-bxgoal (max-width: 289.98px) {
-  .mt-bxl-r .mt-rw > svg { display: none; }
+  .mt-bxl-r .mt-rw:not(.is-title) > svg { display: none; }
 }
 
 /* 달성 보상 받기: the rewards of every goal ready to claim, in gold, wrapping on phones */

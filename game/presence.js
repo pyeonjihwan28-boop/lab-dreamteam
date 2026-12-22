@@ -1,20 +1,24 @@
 // presence.js - 실시간 접속자 수 (the user's request of 2026-12-20: "여기에 실시간 접속자 수도", the header).
-// Only where the page has the shared cloud (claude.ai): every open game writes a small heartbeat document
-// `presence/<device id>` = { t: client time in ms } once a minute and counts the documents written in the last
-// PRESENCE_FRESH_MS. Elsewhere (the one-file build, github.io) there is no cloud and the count stays hidden.
+// Only where the page has the shared cloud (claude.ai, or Firebase on github.io): every open game writes a small
+// heartbeat document `presence/<device id>` = { t: time in ms } every PRESENCE_BEAT_MS and counts the documents of
+// the last PRESENCE_FRESH_MS. Elsewhere (the one-file build) there is no cloud and the count stays hidden.
 // - The document id is a random id kept in this browser's localStorage, not the viewer's account id: the
 //   count says how many browsers are open, and a heartbeat does not say whose it is.
 // - A viewer who may not write (canWrite false) is still counted by itself: others + 1.
 // - A hidden tab keeps its heartbeat for PRESENCE_HIDDEN_MS (the user's "더 감지잘하게", 2026-12-21: a player who
 //   looks at another window for a moment is still there), then it goes and comes back the moment the tab is shown;
-//   leaving the page removes the heartbeat (best effort).
+//   leaving the page removes the heartbeat (best effort). A tab nobody sees does not count, and past that time it
+//   asks and writes nothing at all: tabs left open all day would use up the free plan of the shared store.
 // - Between heartbeats the count alone is asked again every PRESENCE_LOOK_MS where the store counts by itself, and
 //   a round runs at once when the tab is shown, the window gets the keyboard or the network comes back, so a
 //   player who has just come is seen within seconds.
-// - Old heartbeats (an hour and more) are removed a few at a time by whoever may write.
+// - Old heartbeats (an hour and more) are removed a few at a time by whoever may write; so are ones dated an hour and
+//   more ahead, and no time ahead of PRESENCE_FRESH_MS is counted (anybody can write a heartbeat).
 // Clocks: with a store that has its own time (db.now()) all devices use it; else freshness compares client clocks,
 // and a browser whose clock is minutes off is miscounted.
 // Never throws; every db call is wrapped (the cloud may be missing, slow or refuse).
+
+import { CLOUD_EVENT } from './cloud-firebase.js';
 
 export const PRESENCE_COLLECTION = 'presence';
 // Faster and tighter since 2026-12-20 (the user's "실시간 인원수 정확하게 뜨게"): a heartbeat every 30 s (60 before), counted
@@ -30,6 +34,7 @@ export const PRESENCE_LOOK_MS = 10000;
 export const PRESENCE_HIDDEN_MS = 180000;
 const ID_KEY = 'lab-dreamteam.presence';
 const ID_RE = /^p[a-z0-9]{12,40}$/;
+const BACK = ['focus', 'online', CLOUD_EVENT];
 
 function randomId() {
   let s = '';
@@ -83,6 +88,7 @@ export function startPresence(o = {}) {
   let stopped = false;
   let busy = false;
   let rounds = 0;
+  let sweeps = 0;
   let timer = null;
   let lookTimer = null;
   let lastDb = null;
@@ -104,12 +110,15 @@ export function startPresence(o = {}) {
     return Number.isFinite(t) ? t : now();
   };
 
+  /** The heartbeats that count at time t (as countOnline: neither too old nor from a time that is not here yet). */
+  const fresh = (db, t) => db.collection(PRESENCE_COLLECTION).where('t', '>', t - PRESENCE_FRESH_MS).where('t', '<=', t + PRESENCE_FRESH_MS);
+
   async function readDocs(db, t) {
     const rows = (snap) => (snap && Array.isArray(snap.docs) ? snap.docs : []).map((d) => {
       try { return { id: String(d.id), t: Number((d.data() || {}).t) }; } catch { return null; }
     }).filter(Boolean);
     try {
-      return rows(await db.collection(PRESENCE_COLLECTION).where('t', '>', t - PRESENCE_FRESH_MS).limit(500).get());
+      return rows(await fresh(db, t).limit(500).get());
     } catch {
       // a store without that query: read the collection and let countOnline pick the fresh ones
       return rows(await db.collection(PRESENCE_COLLECTION).limit(500).get());
@@ -122,15 +131,17 @@ export function startPresence(o = {}) {
    * would cost a read per player per player). null = this store has no count: read the documents.
    */
   async function countFresh(db, t) {
-    const q = db.collection(PRESENCE_COLLECTION).where('t', '>', t - PRESENCE_FRESH_MS);
+    const q = fresh(db, t);
     if (!q || typeof q.count !== 'function') return null;
     const n = Number(await q.count());
     return Number.isFinite(n) && n >= 0 ? Math.floor(n) : null;
   }
 
+  /** A few heartbeats that say nothing any more: the old ones, and by turns the ones dated far ahead (one query a sweep). */
   async function sweep(db, t) {
     try {
-      const snap = await db.collection(PRESENCE_COLLECTION).where('t', '<', t - PRESENCE_STALE_MS).limit(5).get();
+      const ahead = sweeps++ % 2 === 1;
+      const snap = await db.collection(PRESENCE_COLLECTION).where('t', ahead ? '>' : '<', ahead ? t + PRESENCE_STALE_MS : t - PRESENCE_STALE_MS).limit(5).get();
       for (const d of snap && Array.isArray(snap.docs) ? snap.docs : []) {
         if (String(d.id) === id) continue;
         try { await db.doc(`${PRESENCE_COLLECTION}/${d.id}`).delete(); } catch { /* ignore */ }
@@ -140,6 +151,7 @@ export function startPresence(o = {}) {
 
   async function beat() {
     if (stopped || busy) return;
+    if (away()) { if (lastBeatAt > -Infinity) leave(); return; }   // out of sight for too long: not counted, nothing asked
     busy = true;
     try {
       let h = null;
@@ -150,12 +162,10 @@ export function startPresence(o = {}) {
       lastRoundAt = now();
       // the store's clock where it has one, so that every device stamps and compares alike
       const t = storeTime(h.db);
-      const gone = away();
-      if (h.canWrite !== false && !gone) {
+      if (h.canWrite !== false) {
         try { await h.db.doc(`${PRESENCE_COLLECTION}/${id}`).set({ t }); lastBeatAt = t; } catch { /* counted by itself below */ }
-      } else if (gone && lastBeatAt > -Infinity) {
-        leave();
       }
+      if (hidden()) return;       // nobody sees the number: it is asked for as the tab is shown (onVisible)
       let n = null;
       try { n = await countFresh(h.db, t); } catch { n = null; }
       countDb = n !== null ? h.db : null;
@@ -205,13 +215,13 @@ export function startPresence(o = {}) {
   }
   // a tab that is hidden keeps its heartbeat for the grace (away()); shown again it writes and counts at once
   const onVisible = () => { if (hidden()) { if (hiddenAt === null) hiddenAt = now(); } else { hiddenAt = null; beat(); } };
-  // back at the window, or back on the network: a round now, unless one has just run
+  // back at the window, back on the network, or the store has come after a slow start: a round now, unless one has just run
   const onBack = () => { if (!hidden() && now() - lastRoundAt >= 5000) beat(); };
 
   try { timer = setInterval(beat, beatMs); } catch { timer = null; }
   try { lookTimer = setInterval(look, lookMs); } catch { lookTimer = null; }
   try { if (doc) doc.addEventListener('visibilitychange', onVisible); } catch { /* ignore */ }
-  try { if (win) { win.addEventListener('pagehide', leave); win.addEventListener('focus', onBack); win.addEventListener('online', onBack); } } catch { /* ignore */ }
+  try { if (win) { win.addEventListener('pagehide', leave); for (const k of BACK) win.addEventListener(k, onBack); } } catch { /* ignore */ }
   beat();
 
   return {
@@ -223,7 +233,7 @@ export function startPresence(o = {}) {
       try { if (timer !== null) clearInterval(timer); } catch { /* ignore */ }
       try { if (lookTimer !== null) clearInterval(lookTimer); } catch { /* ignore */ }
       try { if (doc) doc.removeEventListener('visibilitychange', onVisible); } catch { /* ignore */ }
-      try { if (win) { win.removeEventListener('pagehide', leave); win.removeEventListener('focus', onBack); win.removeEventListener('online', onBack); } } catch { /* ignore */ }
+      try { if (win) { win.removeEventListener('pagehide', leave); for (const k of BACK) win.removeEventListener(k, onBack); } } catch { /* ignore */ }
       leave();
     },
   };

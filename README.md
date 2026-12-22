@@ -31,4 +31,4 @@
 | `docs/` | 게임 디자인 문서 |
 | `SPEC.md` | 코드 사양 |
 | `tests/` | 테스트 (`node tests/*.test.js`, Playwright `python tests/e2e.py`: 경기장 리그 이전 화면 기준이라 다시 써야 해요) |
-| `tools/build-single.mjs` | 한 파일 빌드 (`node tools/build-single.mjs`) |
+| `tools/build-single.mjs` | 한 파일 빌드 (`node tools/build-single.mjs`, Firebase 설정은 빠져요. 웹에 올릴 파일만 `--with-firebase`) |

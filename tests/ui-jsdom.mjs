@@ -5,6 +5,7 @@
 import { createRequire } from 'node:module';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import assert from 'node:assert/strict';
 const require = createRequire(import.meta.url);
 const { JSDOM, VirtualConsole } = require('jsdom');
@@ -14,9 +15,10 @@ globalThis.__LAB_LEAGUE_LEGACY__ = true;
 globalThis.__LAB_COIN_LEGACY__ = true; // the first coin amounts too (logic.js COIN_SCALE)
 const ROOT = process.argv[2];
 const SNAP = process.argv[3] || null;
-const L = await import(join(ROOT, 'game/logic.js'));
-const G = await import(join(ROOT, 'game/league.js'));
-const D = await import(join(ROOT, 'game/data.js'));
+const load = (p) => import(pathToFileURL(join(ROOT, p)).href);   // an address: a Windows path is none
+const L = await load('game/logic.js');
+const G = await load('game/league.js');
+const D = await load('game/data.js');
 const html = readFileSync(join(ROOT, 'dist/lab-dreamteam.html'), 'utf8');
 const db = D.buildDB();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -31,8 +33,9 @@ function finish(save, squadId, now) {
   const r = L.finishDraft(save, now); L.clearResult(save); return r;
 }
 
-// greet: the game's opening dialogs (튜토리얼 for a new player, the name request) are left out unless asked for
-async function boot(save, { width = 390, fast = true, claude = null, greet = false, intro = false } = {}) {
+// greet: the game's opening dialogs (튜토리얼 for a new player, the name request) are left out unless asked for;
+// broken: the text stored in place of a save (one that cannot be read)
+async function boot(save, { width = 390, fast = true, claude = null, greet = false, intro = false, broken = '' } = {}) {
   const errors = [];
   const vc = new VirtualConsole();
   vc.on('jsdomError', (e) => { if (!/Could not parse CSS|Not implemented: (HTMLCanvas|HTMLMediaElement|navigation|window.scrollTo)/.test(String(e.message))) errors.push('jsdomError: ' + (e.detail && e.detail.stack || e.message)); });
@@ -46,6 +49,7 @@ async function boot(save, { width = 390, fast = true, claude = null, greet = fal
       // 빠른 공개 is no setting any more (2026-12-20): the tests skip the waits with the game's own test key
       if (fast) w.localStorage.setItem('lab-dreamteam.dev-fast', '1');
       if (save) w.localStorage.setItem('lab-dreamteam-save-v1', JSON.stringify(save));
+      if (broken) w.localStorage.setItem('lab-dreamteam-save-v1', broken);
       w.matchMedia = (q) => ({ matches: false, media: q, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} });
       const P = w.HTMLDialogElement && w.HTMLDialogElement.prototype;
       if (P) {
@@ -363,6 +367,17 @@ check('lobby with waiting teams, league movement on screen, records, tournament 
   t.click('.st-cup[data-id="t1"] [data-act="refresh"]'); await sleep(20);
   assert.equal(t.stored().league.cups.t1, 1);
   assert.equal(t.stored().coins, coins, 'the first refresh of the day is free');
+  assert.equal(t.$('.st-cup[data-id="t1"] .st-offers').textContent.replace(/\s+/g, ' ').match(/\+\d+/g).join(), '+50,+25,+75', 'a row shows what its round adds');
+  // a second one that day costs coins and asks first; a press right after a 갱신 is a double click's second (2026-12-22)
+  t.click('.st-cup[data-id="t1"] [data-act="refresh"]'); await sleep(20);
+  assert.equal(t.d.querySelector('dialog[open]'), null);
+  assert.equal(t.stored().league.cups.t1, 1);
+  await sleep(520);
+  t.click('.st-cup[data-id="t1"] [data-act="refresh"]'); await sleep(20);
+  const ask = [...t.d.querySelectorAll('dialog[open]')].pop();
+  assert.match(ask.textContent, /보상을 갱신할까요\?.*새내기 컵 보상 3개를 새로 뽑기 · 10코인/);
+  t.click(ask.querySelector('.dlg-actions .btn-ghost')); await sleep(40);
+  assert.deepEqual([t.stored().coins, t.stored().league.cups.t1], [coins, 1], '취소 pays nothing');
   t.click('.st-cup[data-id="t1"] [data-act="cup"]'); await t.dialogOk();
   assert.ok(t.$('.st-run'), 'the run panel');
   assert.equal(t.stored().coins, coins - 100);
@@ -773,9 +788,9 @@ check('draft: offered cards new to the 도감 wear NEW; one press places a card 
 });
 
 check('계정: my name and profile, a friend request by code and its answer, chat, the 우편함, the 순위표, a seller\'s name opens the profile', async () => {
-  const P = await import(join(ROOT, 'game/profile.js'));
-  const T = await import(join(ROOT, 'game/trade-net.js'));
-  const { createFakeDb } = await import(join(ROOT, 'tests/fake-db.js'));
+  const P = await load('game/profile.js');
+  const T = await load('game/trade-net.js');
+  const { createFakeDb } = await load('tests/fake-db.js');
   const fake = createFakeDb({ start: Date.now() });
   // another account: a profile and one 판매 at its card's 하한선
   const other = L.newSave(0); finish(other, db.squads[1].id, 1000);
@@ -997,7 +1012,7 @@ check('계정: my name and profile, a friend request by code and its answer, cha
 });
 
 check('거래소 자동 판매: the sell dialog sells the picked copy to the game on the second press', async () => {
-  const { createFakeDb } = await import(join(ROOT, 'tests/fake-db.js'));
+  const { createFakeDb } = await load('tests/fake-db.js');
   const fake = createFakeDb({ start: Date.now() });
   const save = L.newSave(0); finish(save, db.squads[0].id, 1000);
   // a spare copy of one card, so a 일반 사본 can leave
@@ -1065,6 +1080,7 @@ check('직접 해 보는 튜토리얼: the coach walks a whole draft and a 베�
   t.click('#btn-start'); await sleep(120);
   await at('formation');
   assert.ok(dl(t) && dl(t).querySelector('.dr-fopt[data-formation]'), 'the formation dialog under the coach');
+  assert.equal(t.$('#coach').classList.contains('is-aside'), false, 'the step points into this dialog: the card stays');
   t.click(dl(t).querySelector('.dr-fopt[data-formation="321"]')); await sleep(200);
   await at('spin');
   for (let round = 0; round < 7; round++) {
@@ -1085,6 +1101,13 @@ check('직접 해 보는 튜토리얼: the coach walks a whole draft and a 베�
   assert.equal(t.$('#coach-next').hidden, false, 'a step that only shows something waits for 다음');
   t.click('#coach-next'); await at('penalty');
   assert.match(t.$('#coach-t').textContent, /골이면 이번 드래프트 코인 2배, 실패하면 절반/);
+  // the kick's own dialog: the card would lie on its buttons, so the coach is away until it closes (2026-12-22)
+  assert.ok(await until(() => t.$('#dr-penalty')), 'the result screen is up');
+  t.click('#dr-penalty');
+  assert.ok(await until(() => dl(t) && t.$('#coach').classList.contains('is-aside')));
+  t.click('#pk-later');
+  assert.ok(await until(() => !dl(t) && !t.$('#coach').classList.contains('is-aside')));
+  assert.equal(step(), 'penalty');
   t.click('#coach-next'); await at('bestxi');
   t.click('#coach-next'); await at('tostadium');
   assert.ok(t.stored().bestXI, 'the first team is the 베스트 VII');
@@ -1295,16 +1318,17 @@ check('튜토리얼과 이름: a new player is asked for a name, then the hands-
   t2.click('#set-tutorial'); await sleep(160);
   assert.ok(dl(t2) && dl(t2).classList.contains('tut-dlg'), 'the tutorial from 설정');
   assert.deepEqual(t2.errors, []);
+  const kept = t2.stored();
   t2.close();
-  const t3 = await boot(t2.stored(), { greet: true });
+  const t3 = await boot(kept, { greet: true });
   await sleep(700);
   assert.ok(dl(t3) && dl(t3).querySelector('#so-name-in'), 'asked for a name again when the game opens');
   t3.close();
 });
 
 check('온라인 대전, 온라인 토너먼트와 친선 경기: the lobby tile and its tab; a friendly from the friends window changes nothing; a duel and an online run against other accounts', async () => {
-  const { createFakeDb } = await import(join(ROOT, 'tests/fake-db.js'));
-  const P = await import(join(ROOT, 'game/profile.js'));
+  const { createFakeDb } = await load('tests/fake-db.js');
+  const P = await load('game/profile.js');
   const fake = createFakeDb({ start: Date.now() });
   // three other accounts with a 베스트 VII in the shared store
   ['KLB', 'KL01', 'PPB'].forEach((sq, i) => {
@@ -1468,8 +1492,8 @@ check('온라인 대전, 온라인 토너먼트와 친선 경기: the lobby tile
 });
 
 check('주요 장면: a friendly without the test shortcut plays its scenes one by one, then the result; 결과 바로 보기 ends them at once', async () => {
-  const { createFakeDb } = await import(join(ROOT, 'tests/fake-db.js'));
-  const P = await import(join(ROOT, 'game/profile.js'));
+  const { createFakeDb } = await load('tests/fake-db.js');
+  const P = await load('game/profile.js');
   const fake = createFakeDb({ start: Date.now() });
   const other = L.newSave(0);
   finish(other, 'KLB', 1000);
@@ -1515,7 +1539,7 @@ check('주요 장면: a friendly without the test shortcut plays its scenes one 
 });
 
 check('채팅의 이모티콘과 답글: a + beside each message opens the row; a chip shows on both accounts and a second press takes mine off; a 답글 carries its quote', async () => {
-  const { createFakeDb } = await import(join(ROOT, 'tests/fake-db.js'));
+  const { createFakeDb } = await load('tests/fake-db.js');
   const fake = createFakeDb({ start: Date.now() });
   const boxOf = (uid) => fake.paths(`inbox/${uid}/items/`).map((p) => fake.peek(p));
   const claudeFor = (uid) => {
@@ -1627,8 +1651,8 @@ check('채팅의 이모티콘과 답글: a + beside each message opens the row; 
 });
 
 check('온라인 대전은 접속 중인 상대와만: a rival whose profile is old is not offered', async () => {
-  const { createFakeDb } = await import(join(ROOT, 'tests/fake-db.js'));
-  const P = await import(join(ROOT, 'game/profile.js'));
+  const { createFakeDb } = await load('tests/fake-db.js');
+  const P = await load('game/profile.js');
   const fake = createFakeDb({ start: Date.now() });
   const other = L.newSave(0);
   finish(other, 'KLB', 1000);
@@ -1706,8 +1730,8 @@ check('온라인 대전은 접속 중인 상대와만: a rival whose profile is 
 });
 
 check('직접 조작 온라인 대전: an invitation is declined, then accepted; both browsers play the match and get the mirrored result; leaving in the middle is a defeat', async () => {
-  const { createFakeDb } = await import(join(ROOT, 'tests/fake-db.js'));
-  const P = await import(join(ROOT, 'game/profile.js'));
+  const { createFakeDb } = await load('tests/fake-db.js');
+  const P = await load('game/profile.js');
   const fake = createFakeDb({ start: Date.now() });
   // a pair of fake RTCPeerConnections that find each other through the sdp text (jsdom has no WebRTC)
   const pcs = new Map(); let pcSeq = 0; let deaf = false;   // deaf: the answer arrives and the channel never opens
@@ -1735,6 +1759,8 @@ check('직접 조작 온라인 대전: an invitation is declined, then accepted;
   const saveA = mkSave('KH01', 2000, '지환');
   assert.equal(L.addFriend(saveA, 'acct-b', '상대', Date.now(), 'acct-me').ok, true);
   const saveB = mkSave('KLB', 1000, '상대');
+  // friends on both sides: a stranger's call shows the friend code and comes once a minute (tests/online-hardening.test.js)
+  assert.equal(L.addFriend(saveB, 'acct-me', '지환', Date.now(), 'acct-b').ok, true);
   fake.put('profiles/acct-b', P.buildProfile(saveB, 'acct-b', Date.now()));
   const claudeFor = (uid) => { const db = fake.forViewer(uid, { level: 'interact' }); const user = { id: async () => uid, can: async () => true, profiles: async () => ({}) }; return { use: async (n) => (n === 'db' ? db : n === 'user' ? user : null) }; };
   const a = await boot(saveA, { claude: claudeFor('acct-me'), width: 1100 });
@@ -1908,7 +1934,7 @@ check('직접 조작 온라인 대전: an invitation is declined, then accepted;
     await a.dialogOk();
     await until(() => openDlg(b) && /지환 님의 코인 내기 신청 · 1,000 코인/.test(openDlg(b).textContent), 3000, 'the stake shows on the other browser');
     assert.match(openDlg(b).textContent, /이긴 쪽이 모두 가져감 · 트로피 변동 없음/);
-    assert.match(openDlg(a).textContent, /코인 내기 1,000를 신청했어요/);
+    assert.match(openDlg(a).textContent, /코인 내기 1,000 신청/);
     await b.dialogOk();
     await until(() => a.view() === 'live' && b.view() === 'live' && a.stored().coins === cA - 1000 && b.stored().coins === cB - 1000, 5000, 'both pay the stake at the kick-off');
     assert.match(a.$('.view-head h1').textContent, /코인 내기 1,000/);
@@ -1916,10 +1942,15 @@ check('직접 조작 온라인 대전: an invitation is declined, then accepted;
     assert.equal(a.d.querySelectorAll('#lv-pk .lv-pk-b').length, 3);
     assert.ok(!a.stored().league.dl && !b.stored().league.dl, 'no 온라인 대전 is counted');
     await sleep(300);
+    // the logo asks as the match's own back button does, and that question goes when the match ends under it (2026-12-22)
+    b.click('#btn-home'); await sleep(60);
+    assert.match(openDlg(b).textContent, /코인 내기 1,000 · 지금 나가면 패배 · 건 코인을 잃음/);
+    assert.equal(b.view(), 'live');
     a.click('[data-act="quit"]'); await sleep(60);
     assert.match(openDlg(a).textContent, /코인 내기 1,000 · 지금 나가면 패배 · 건 코인을 잃음/);
     openDlg(a).querySelector('.dlg-actions .btn-danger, .dlg-actions .btn-primary').dispatchEvent(new a.w.MouseEvent('click', { bubbles: true }));
     await until(() => a.view() === 'stadium' && b.$('#lv-end') && !b.$('#lv-end').hidden, 6000, 'the one who left is back, the other reads the result');
+    assert.equal(openDlg(b), null, 'nothing is left to ask');
     assert.match(b.$('#lv-end-text').textContent, /코인 내기 종료 · \d+ : \d+ 승리\. 상대가 경기를 나갔어요\. 코인 \+1,000 · 트로피 변동 없음/);
     assert.deepEqual([a.stored().coins, b.stored().coins], [cA - 1000, cB + 1000], 'the stake went from the one who left to the other');
     assert.deepEqual([a.stored().league.tr, b.stored().league.tr, a.stored().league.log.length], [tA, tB, nA], 'no trophies, no record');
@@ -1944,7 +1975,7 @@ check('직접 조작 온라인 대전: an invitation is declined, then accepted;
     await a.dialogOk();
     await until(() => openDlg(b) && /지환 님의 친선 경기 신청/.test(openDlg(b).textContent), 3000, 'the friendly invitation shows on the friend\'s browser');
     assert.match(openDlg(b).textContent, /코인과 트로피 변동 없음/);
-    assert.match(openDlg(a).textContent, /친선 경기를 신청했어요/);
+    assert.match(openDlg(a).textContent, /친선 경기 신청/);
     await b.dialogOk();
     await until(() => a.view() === 'live' && b.view() === 'live', 4000, 'both are in the friendly');
     await until(() => /지환 \(나\)/.test(a.$('#lv-n0').textContent) && /상대 \(나\)/.test(b.$('#lv-n1').textContent), 3000, 'the friendly started on both');
@@ -2027,8 +2058,8 @@ check('직접 조작 온라인 대전: an invitation is declined, then accepted;
 });
 
 check('온라인 토너먼트 (네 명): the host picks three, all accept, the bracket is drawn; both 준결승 and the 결승 are live matches the room starts by itself; the one who leaves is out; the champion takes the four 참가비, no 트로피 move', async () => {
-  const { createFakeDb } = await import(join(ROOT, 'tests/fake-db.js'));
-  const P = await import(join(ROOT, 'game/profile.js'));
+  const { createFakeDb } = await load('tests/fake-db.js');
+  const P = await load('game/profile.js');
   const fake = createFakeDb({ start: Date.now() });
   const pcs = new Map(); let pcSeq = 0; let deaf = false;   // deaf: the answer arrives and the channel never opens
   class FakePC {
@@ -2053,6 +2084,7 @@ check('온라인 토너먼트 (네 명): the host picks three, all accept, the b
   const who = [['acct-me', 'KH01', '지환'], ['acct-b', 'KLB', '상대B'], ['acct-c', 'KH01', '상대C'], ['acct-d', 'KLB', '상대D']];
   const saves = who.map(([, squad, name], i) => mkSave(squad, 1000 + i * 500, name));
   for (const s of saves) s.coins = 5000;
+  who.forEach(([uid], i) => { if (i) assert.equal(L.addFriend(saves[i], 'acct-me', '지환', Date.now(), uid).ok, true); });
   who.forEach(([uid], i) => { if (i) fake.put(`profiles/${uid}`, P.buildProfile(saves[i], uid, Date.now())); });
   const claudeFor = (uid) => { const db = fake.forViewer(uid, { level: 'interact' }); const user = { id: async () => uid, can: async () => true, profiles: async () => ({}) }; return { use: async (n) => (n === 'db' ? db : n === 'user' ? user : null) }; };
   const ts = [];
@@ -2153,8 +2185,8 @@ check('온라인 토너먼트 (네 명): the host picks three, all accept, the b
 });
 
 check('선물과 초기화: the account with the gifts\' friend code is started again at a signed-in start, once (name and friends kept); another account keeps everything', async () => {
-  const { createFakeDb } = await import(join(ROOT, 'tests/fake-db.js'));
-  const P = await import(join(ROOT, 'game/profile.js'));
+  const { createFakeDb } = await load('tests/fake-db.js');
+  const P = await load('game/profile.js');
   const g = L.GIFTS[0];
   assert.deepEqual(L.GIFTS.filter((x) => x.code === g.code).map((x) => !!x.reset), [false, true]);
   // an account id whose friend code is the gifts' (the code is a hash of the id; this one was searched for once)
@@ -2275,7 +2307,7 @@ check('랩: the helper at the lower right opens a panel, answers a typed questio
 });
 
 check('전체 채팅: a bar in the lobby shows the newest line; opened, a line typed here shows on another account at once; my line can be taken back, another account hidden', async () => {
-  const { createFakeDb } = await import(join(ROOT, 'tests/fake-db.js'));
+  const { createFakeDb } = await load('tests/fake-db.js');
   const fake = createFakeDb({ start: Date.now() });
   const claudeFor = (uid) => {
     const db = fake.forViewer(uid, { level: 'interact' });
@@ -2288,9 +2320,12 @@ check('전체 채팅: a bar in the lobby shows the newest line; opened, a line t
   await fake.forViewer('acct-old', { level: 'interact' }).doc('chat/acct-old').set({ name: '<i>옛날</i>', t: Date.now() - 60000, lines: [{ t: Date.now() - 60000, text: '<b id="wx">하이</b>' }] });
   const a = await boot(sa, { claude: claudeFor('acct-a'), width: 1280 });
   const b = await boot(sb, { claude: claudeFor('acct-b'), width: 1280 });
+  // (looked at again and again: on a busy machine the store's answers take longer than a fixed wait)
+  const until = async (fn, what, ms = 6000) => { const end = Date.now() + ms; while (!fn()) { assert.ok(Date.now() < end, `timed out: ${what}`); await sleep(40); } };
   await sleep(500);
   for (const t of [a, b]) {
     assert.ok(t.$('#lob-chat-bar'), 'the bar is in the lobby');
+    await until(() => /하이/.test(t.$('#lob-chat-last').textContent), 'the newest line shows');
     assert.equal(t.$('#lob-chat-panel').hidden, true);
     assert.match(t.$('#lob-chat-last').textContent, /옛날.*: .*하이/);
     assert.equal(t.d.getElementById('wx'), null, 'a stored line is never markup');
@@ -2306,8 +2341,7 @@ check('전체 채팅: a bar in the lobby shows the newest line; opened, a line t
   // a line from a
   a.$('#lob-chat-in').value = '오늘 대전 할 사람?';
   a.$('#lob-chat-form').dispatchEvent(new a.w.Event('submit', { bubbles: true, cancelable: true }));
-  await sleep(300);
-  assert.equal(a.$('#lob-chat-in').value, '');
+  await until(() => a.$('#lob-chat-in').value === '' && a.$('#lob-chat-log .lob-chat-line.is-me') && /오늘 대전/.test(b.$('#lob-chat-last').textContent), 'the line is said and heard');
   assert.equal(a.view(), 'lobby');
   const mine = [...a.d.querySelectorAll('#lob-chat-log .lob-chat-line')].pop();
   assert.ok(mine.classList.contains('is-me'));
@@ -2316,14 +2350,13 @@ check('전체 채팅: a bar in the lobby shows the newest line; opened, a line t
   // too fast
   a.$('#lob-chat-in').value = '바로 또';
   a.$('#lob-chat-form').dispatchEvent(new a.w.Event('submit', { bubbles: true, cancelable: true }));
-  await sleep(150);
-  assert.match(a.$('#toasts').textContent, /조금 천천히/);
+  await until(() => /조금 천천히/.test(a.$('#toasts').textContent), 'a second line at once is too fast');
   assert.equal(a.$('#lob-chat-in').value, '바로 또', 'what was typed stays');
   // b answers; a sees it in the open talk
   b.click('#lob-chat-bar'); await sleep(30);
   b.$('#lob-chat-in').value = '나!';
   b.$('#lob-chat-form').dispatchEvent(new b.w.Event('submit', { bubbles: true, cancelable: true }));
-  await sleep(300);
+  await until(() => /나!/.test(a.$('#lob-chat-log').textContent), 'the answer is heard');
   assert.match([...a.d.querySelectorAll('#lob-chat-log .lob-chat-line')].pop().textContent, /가람나!/);
   assert.equal(fake.paths('chat/').length, 3, 'one document per account');
   // b hides the old account for itself
@@ -2338,7 +2371,8 @@ check('전체 채팅: a bar in the lobby shows the newest line; opened, a line t
   assert.match(a.$('#lob-chat-log').textContent, /하이/, 'only on that browser');
   // a takes its own line back
   a.d.querySelector('#lob-chat-log .lob-chat-line.is-me').click();
-  await a.dialogOk(); await sleep(300);
+  await a.dialogOk();
+  await until(() => !/오늘 대전/.test(a.$('#lob-chat-log').textContent + b.$('#lob-chat-log').textContent), 'the line is gone on both');
   assert.doesNotMatch(a.$('#lob-chat-log').textContent, /오늘 대전 할 사람/);
   assert.doesNotMatch(b.$('#lob-chat-log').textContent, /오늘 대전 할 사람/);
   // leaving the lobby and coming back keeps the talk open and current
@@ -2363,7 +2397,7 @@ check('전체 채팅: a bar in the lobby shows the newest line; opened, a line t
 
 check('인트로: a very first visit opens with the intro; presses and keys go through its five scenes, 시작하기 ends it and the greeting goes on; 설정 plays it again and Esc leaves', async () => {
   const dls = (t) => [...t.d.querySelectorAll('dialog[open]')];
-  const I = await import(join(ROOT, 'game/intro.js'));
+  const I = await load('game/intro.js');
   assert.deepEqual(I.INTRO_SCENES.map((s) => s.id), ['lights', 'cards', 'team', 'goal', 'title']);
   const mem = new Map();
   const storage = { getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)) };
@@ -2432,6 +2466,61 @@ check('인트로: a very first visit opens with the intro; presses and keys go t
   assert.equal(t.view(), 'lobby');
   assert.deepEqual(t.errors, []);
   t.close();
+});
+
+check('the MOM button waits when no MOM card fits, and the ticket stays', async () => {
+  const save = L.newSave(); save.inv.mom = 1; L.startDraft(save, '321', new Date());
+  // only MF and GK are open: the MOM cards are FW and DF
+  for (const [i, id] of [[0, 'KHB-0'], [3, 'KHB-3'], [4, 'KHB-5'], [5, 'KHB-6']]) { save.current.roll = { squad: 'KHB', cards: [id], mom: false }; assert.ok(L.pick(save, id, i).ok, id); }
+  const t = await boot(save);
+  t.click('#btn-start'); await sleep(60);
+  assert.equal(t.$('#dr-mom').getAttribute('aria-disabled'), 'true');
+  assert.match(t.$('#dr-mom').textContent, /MOM 카드 자리 없음/);
+  t.click('#dr-mom'); await sleep(30);
+  assert.deepEqual([t.stored().inv.mom, t.stored().current.roll], [1, null]);
+  assert.match(t.$('#toasts').textContent, /자리가 없어요 · 티켓은 그대로/);
+  assert.deepEqual(t.errors, []);
+  t.close();
+});
+
+check('두 탭과 저장: a newer save of another tab shows at once and nothing is written for it; an older one is no news; an unreadable save asks', async () => {
+  const save = L.newSave(); L.setProfileName(save, '지환'); save.rev = 7; save.coins = 5000;
+  const KEY = 'lab-dreamteam-save-v1';
+  const t = await boot(save);
+  assert.equal(t.w.localStorage.getItem(`${KEY}:backup`), JSON.stringify(save), 'the untouched copy');
+  t.click('#tile-shop'); await sleep(30);
+  // what another tab does: it writes the key, and this tab gets the storage event
+  const other = (over) => { const x = { ...t.stored(), ...over }; t.w.localStorage.setItem(KEY, JSON.stringify(x)); t.w.dispatchEvent(new t.w.StorageEvent('storage', { key: KEY })); return JSON.stringify(x); };
+  const text = other({ rev: t.stored().rev + 1, coins: 7777 }); await sleep(30);
+  assert.equal(t.view(), 'shop');
+  assert.equal(t.$('#hdr-coins-n').textContent, '7,777');
+  assert.match(t.$('.mt-wallet-n').textContent, /7,777/, 'the screen is drawn again');
+  assert.match(t.$('#toasts').textContent, /다른 탭에서 저장한 진행 상황/);
+  assert.equal(t.w.localStorage.getItem(KEY), text, 'and nothing is written: the other window would answer for ever');
+  other({ rev: 1, coins: 1 }); await sleep(30);
+  assert.equal(t.$('#hdr-coins-n').textContent, '7,777', 'an older save is no news');
+  // the 경기장 stays at the tab the player has open
+  t.click('#btn-home'); await sleep(30); t.click('#tile-stadium'); await sleep(30); t.click('#st-tab-cup'); await sleep(30);
+  other({ rev: 1000, coins: 8888 }); await sleep(30);
+  assert.equal(t.$('#hdr-coins-n').textContent, '8,888');
+  assert.equal(t.$('#st-tab-cup').getAttribute('aria-selected'), 'true');
+  assert.deepEqual(t.errors, []);
+  t.close();
+  // a save that cannot be read
+  const bad = await boot(null, { broken: '{"v":1,"rev":3,' });
+  await sleep(60);
+  assert.equal(bad.view(), undefined, 'no game behind it');
+  const q = () => bad.d.querySelector('dialog[open]');
+  assert.match(q().textContent, /저장을 읽지 못했어요/);
+  bad.click('#save-again'); await sleep(40);
+  assert.match(q().textContent, /아직 읽지 못했어요/);
+  assert.equal(bad.w.localStorage.getItem(KEY), '{"v":1,"rev":3,', 'untouched until the player decides');
+  bad.click('#save-new'); await sleep(80);
+  assert.equal(bad.view(), 'lobby');
+  assert.equal(bad.stored().rev, 1);
+  assert.equal(bad.w.localStorage.getItem(`${KEY}:unreadable`), '{"v":1,"rev":3,');
+  assert.deepEqual(bad.errors, []);
+  bad.close();
 });
 
 let failed = 0;

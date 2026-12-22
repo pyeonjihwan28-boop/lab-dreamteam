@@ -8,6 +8,7 @@
 //   liveView                       the match: the whole pitch from above, the score, the clock, the controls.
 //                                  go('live', { practice: true, at }) is a 연습 against the computer: the same
 //                                  screen, the away side played by the game, nothing counted (live-net createPractice)
+//   liveBusy(), askLeave()         for every other way out of a match (the logo): is something at stake, and the question
 //
 // The match itself is live-sim.js; who runs it and how it travels is live-net.js. This file draws the newest
 // pictures (a little behind, sliding from one to the next, so the screen is smooth although pictures come 15 or
@@ -16,9 +17,10 @@
 //   space  everything else (the user's "패스 슈팅 다 스페이스로", "그리고 수비도 스페이스", 2026-12-20): with the ball a short
 //          press passes and a press held for HOLD_MS shoots; without the ball a press tackles
 //   (J or Z still pass / tackle and K or X still shoot / tackle; a touch screen has the 패스 and 슛 buttons)
-// The match counts from the kick-off (league.startLiveDuel). Full time settles it (league.finishLiveDuel) and the
-// result shows on the 경기장 screen. Leaving in the middle is a defeat; the other player leaving is a win; a line
-// that breaks ends it at the score so far.
+// What is at stake (a 코인 내기, a place in an 온라인 토너먼트) counts from the kick-off. Leaving in the middle by any way -
+// the back button and the logo ask first (quit), another screen, a closed page - is a defeat; the other player leaving
+// is a win; a line that breaks ends the match at the score so far. While a match runs its tab says so in localStorage
+// (BEAT_KEY), for the other tabs of this browser and for the next start of the game.
 // Every listener and timer ends in leave().
 
 import * as L from './logic.js';
@@ -30,7 +32,7 @@ import { onDuelLine, sendDuelLine } from './hub.js';
 import { BET_CHOICES, cleanBet, createCalls, createSession, createPractice } from './live-net.js';
 import { STYLE_IDS, styleLogoSVG } from './playstyle.js';
 import { tabler } from './tabler.js';
-import { FIELD, N, TICK_HZ, SNAP_K, DRIBBLE_CD, TACKLE_R, CATCH_R, PK_PICK_S, SHAKE, SHAKE_MS, shakeAt, mixSnap, minuteOf, liveResult, cleanLabel, readPk } from './live-sim.js';
+import { FIELD, N, TICK_HZ, SNAP_K, DRIBBLE_CD, TACKLE_R, CATCH_R, PK_PICK_S, SHAKE, SHAKE_MS, shakeAt, mixSnap, minuteOf, liveResult, liveTeam, cleanLabel, readPk } from './live-sim.js';
 
 const ic = (name, size = 20) => icon(name, { size });
 // 마이크 (2026-12-21): the two small pictures of the voice buttons, drawn here
@@ -66,6 +68,15 @@ export function offMark(cam, x, y) {
   return { u: cu, v: cv, deg };
 }
 const SPRITE = 0.85;                // the highlight's player drawing, at this size on the whole pitch
+/** How far the player drawing is turned (degrees) for a picture's heading h (snapOf: steps of 2 degrees, 0 = to the right, clockwise): it is drawn facing up. */
+export const faceDeg = (h) => h * 2 + 90;
+/**
+ * At a player's feet the ball is drawn this much further ahead of him (m) than the match has it (.95 m), or it would lie
+ * on his face now that he looks where he runs. The step comes and goes within a tenth of a second: no touch and no kick
+ * makes the ball jump. (Drawing only; a keeper holds it in his gloves.)
+ */
+const BALL_AHEAD = 0.85;
+const TAG_UP = 1.1;                 // the name tags stand this much higher (m): clear of a ball that is carried upwards
 // How far behind the newest picture the screen runs (ms). Far enough that the next picture is nearly always there:
 // a screen that has to guess ahead and is then put right makes the players tremble (40 / 70 did, 2026-12-20).
 const DELAY = { host: 60, guest: 95 };
@@ -146,15 +157,65 @@ export function linkFailText(why) {
 
 const FRIENDLY_FAIL = { declined: '친구가 친선 경기를 거절했어요', busy: '친구가 지금은 친선 경기를 받을 수 없어요' };
 
-export function startLive(app) {
-  if (calls) return;
-  // a match that kicked off and was never settled: the game was closed in the middle of it
+/* ---- a match under way, as the other tabs of this browser and the next start of the game see it ---- */
+
+// { t (ms), k: 'bet' | 'cup' | '' (nothing at stake), n (the coins that went in), left: 1 (its page was closed) }. The tab
+// that plays writes it every BEAT_MS and takes it away at the end, so a fresh one means "a match is on in another tab"
+// and an old one "the game was closed in the middle of a match".
+const BEAT_KEY = 'lab-dreamteam.live-beat';
+export const BEAT_MS = 2000;
+export const BEAT_FRESH_MS = 10000;
+function readBeat() {
+  try {
+    const b = JSON.parse(window.localStorage.getItem(BEAT_KEY));
+    return b && typeof b === 'object' && Number.isFinite(b.t) ? b : null;
+  } catch (err) { return null; }
+}
+function writeBeat(b) {
+  try { if (b) window.localStorage.setItem(BEAT_KEY, JSON.stringify({ ...b, t: Date.now() })); else window.localStorage.removeItem(BEAT_KEY); } catch (err) { /* not kept: nothing is told */ }
+}
+/** The page goes away in the middle of a match (or of a tournament, cup4.js): the next start of the game says what it cost. */
+export function noteLeft(k, n) { writeBeat({ k, n, left: 1 }); }
+
+/** Says what a match cost that this browser never finished, and closes an old one that is still open in the save. */
+function lastMatch(app) {
+  const b = readBeat();
+  if (b && !b.left && Math.abs(Date.now() - b.t) < BEAT_FRESH_MS) {
+    // it is being played in another tab: nothing is forfeited. (Or its page died a moment ago: a look when the beat is old.)
+    setTimeout(() => lastMatch(app), BEAT_FRESH_MS);
+    return;
+  }
   try {
     if (G.forfeitLiveDuel(app.save, app.now()).ok) {
       app.commit();
       app.toast('지난 온라인 대전을 중간에 나가서 패배 처리', { kind: 'bad' });
     }
   } catch (err) { console.error('[live] forfeit', err); }
+  if (!b) return;
+  writeBeat(null);
+  const n = Math.max(0, Math.floor(Number(b.n)) || 0);
+  if (b.k === 'bet' && n) app.toast(`지난 코인 내기를 중간에 나가서 패배 · 코인 -${fmt(n)}`, { kind: 'bad' });
+  else if (b.k === 'cup') app.toast(`지난 온라인 토너먼트를 중간에 나가서 탈락${n ? ` · 참가비 ${fmt(n)} 코인은 돌아오지 않음` : ''}`, { kind: 'bad' });
+}
+
+/**
+ * Coins of a stake move on the newest save there is: another tab of this browser may have stored one meanwhile (app.js
+ * syncFromOtherTab). A save that is refused all the same is taken over, and the coins move on that one. (Also the 참가비
+ * and the prize of an 온라인 토너먼트, cup4.js.)
+ */
+export function moveCoins(app, n) {
+  for (let k = 0; k < 3; k++) {
+    try { if (typeof app.syncFromOtherTab === 'function') app.syncFromOtherTab(); } catch (err) { console.error('[live] sync', err); }
+    const save = app.save;
+    save.coins = Math.max(0, (Number(save.coins) || 0) + n);
+    try { app.commit(); } catch (err) { console.error('[live] commit', err); }
+    if (app.save === save) return;
+  }
+}
+
+export function startLive(app) {
+  if (calls) return;
+  lastMatch(app);
   calls = createCalls({ send: (to, body) => sendDuelLine(to, body) });
   onDuelLine((from, body) => calls.receive(from, body));
   calls.onInvite = (inv) => { incoming(app, inv).catch((err) => { console.error('[live] invitation', err); try { inv.decline('busy'); } catch (e) { /* gone */ } }); };
@@ -176,9 +237,23 @@ export function sendCup(app, to, t, body) {
   if (!calls) startLive(app);
   return calls.sendCup(to, t, body);
 }
-/** Whether a call is being made or answered, or a match is on the screen. */
-export function liveBusy(app) {
+/** Whether a call is being made or answered, or a match is on the screen: no other one is taken then (cup4.js). */
+export function callBusy(app) {
   return !!(calls && calls.busy()) || app.viewId === 'live';
+}
+/**
+ * Whether a match with something at stake is on the screen: a 코인 내기 after its kick-off, or a match of the 온라인
+ * 토너먼트 (its 참가비 is paid) until the room is back. Whoever leads the player away from it asks first (askLeave).
+ */
+export function liveBusy() {
+  return !!screen && (screen.cup ? !screen.ended || screen.cupOn() : screen.started && !screen.ended && screen.bet > 0);
+}
+/**
+ * The question of the match's own back button, for a way out that is not on the match screen (the logo in the top bar).
+ * Resolves true when the match was left, false when the player stays (or it ended while the question stood).
+ */
+export function askLeave() {
+  return screen ? screen.quit() : Promise.resolve(true);
 }
 /**
  * Calls `rival` for a tournament match (no dialog: the room shows what happens). { ok: true } once the match is on
@@ -190,8 +265,11 @@ export async function cupCall(app, { rival, t, cup } = {}) {
   const mine = G.practiceTeam(app.save, G.BESTXI_AT);
   if (!mine.ok) return { ok: false, reason: 'team' };
   if (calls.busy()) return { ok: false, reason: 'busy' };
-  const r = await calls.invite(rival.uid, { name: L.profileName(app.save), pw: mine.team.power, f: 0, b: 0, t }).done;
+  const call = calls.invite(rival.uid, { name: L.profileName(app.save), pw: mine.team.power, f: 0, b: 0, t });
+  if (cup) cup.cancel = call.cancel;   // the room is left while it rings
+  const r = await call.done;
   if (!r.ok) return { ok: false, reason: r.reason || 'nolink' };
+  if (cup && typeof cup.on === 'function' && !cup.on()) { try { r.link.close(); } catch (err) { /* gone */ } return { ok: false, reason: 'cancel' }; }
   app.go('live', { link: r.link, role: 'host', at: G.BESTXI_AT, rival: { uid: rival.uid, name: rival.name, power: rival.power }, friendly: false, bet: 0, cup });
   return { ok: true };
 }
@@ -230,23 +308,28 @@ function howCount() {
   try { window.localStorage.setItem(HOW_KEY, String(Math.min(99, howSeen() + 1))); } catch (err) { /* not kept: the long card again */ }
 }
 function howHTML() {
-  const row = (keys, text) => `<li><span class="lv-how-k">${keys}</span><span class="lv-how-t">${text}</span></li>`;
+  const row = (keys, text, key = false) => `<li${key ? ' class="is-key"' : ''}><span class="lv-how-k">${keys}</span><span class="lv-how-t">${text}</span></li>`;
   const k = (s) => `<kbd>${s}</kbd>`;
+  // the middle scrolls where the card is short (a phone, a low window); the foot with 확인 - the match waits for it - never
   return `<div class="lv-how" id="lv-how" role="note" aria-label="조작법" hidden>
           <p class="lv-how-h"><b>조작법</b><span>고리가 있는 선수 = 내가 조종</span></p>
-          <ul class="lv-how-list">
-            ${row(`${k('←')}${k('↑')}${k('↓')}${k('→')} / ${k('W')}${k('A')}${k('S')}${k('D')}`, '이동')}
-            ${row(`${k('스페이스')} 짧게`, '<b>패스</b> · 동료 쪽 방향을 누른 채면 스루 패스')}
-            ${row(`${k('스페이스')} 길게`, '<b>슛</b> · 오래 누를수록 강함')}
-            ${row(`공이 없을 때 ${k('스페이스')}`, '<b>태클</b>')}
-            ${row(k('Shift'), '<b>드리블</b> · 수비수 돌파, 게이지가 차야 다시 사용')}
-            ${row('노란 원', '상대가 공을 가졌을 때 <b>태클 범위</b> · 공이 흐를 때 <b>공 잡는 범위</b>')}
-            ${row('화면', '공을 따라 이동 · 화면 밖 우리 팀은 가장자리의 <b>화살표와 이름</b>')}
-          </ul>
-          <p class="lv-how-touch">터치 화면: 왼쪽 스틱 이동 · 오른쪽 버튼 패스, 슛, 드리블</p>
-          <button type="button" class="lv-fxbtn" id="lv-fx" data-act="fx" aria-pressed="true">화면 흔들림과 번쩍임 켜짐</button>
-          <div class="lv-how-wait" id="lv-how-wait" role="status" aria-live="polite" hidden></div>
-          <button type="button" class="btn btn-primary btn-sm" data-act="how-close" id="lv-how-ok">확인</button>
+          <div class="lv-how-mid">
+            <p class="lv-how-touch">터치 화면: 왼쪽 스틱 이동 · 오른쪽 버튼 패스, 슛, 드리블</p>
+            <ul class="lv-how-list">
+              ${row(`${k('←')}${k('↑')}${k('↓')}${k('→')} / ${k('W')}${k('A')}${k('S')}${k('D')}`, '이동', true)}
+              ${row(`${k('스페이스')} 짧게`, '<b>패스</b> · 동료 쪽 방향을 누른 채면 스루 패스', true)}
+              ${row(`${k('스페이스')} 길게`, '<b>슛</b> · 오래 누를수록 강함', true)}
+              ${row(`공이 없을 때 ${k('스페이스')}`, '<b>태클</b>', true)}
+              ${row(k('Shift'), '<b>드리블</b> · 수비수 돌파, 게이지가 차야 다시 사용', true)}
+              ${row('노란 원', '상대가 공을 가졌을 때 <b>태클 범위</b> · 공이 흐를 때 <b>공 잡는 범위</b>')}
+              ${row('화면', '공을 따라 이동 · 화면 밖 우리 팀은 가장자리의 <b>화살표와 이름</b>')}
+            </ul>
+            <button type="button" class="lv-fxbtn" id="lv-fx" data-act="fx" aria-pressed="true">화면 흔들림과 번쩍임 켜짐</button>
+          </div>
+          <div class="lv-how-foot">
+            <div class="lv-how-wait" id="lv-how-wait" role="status" aria-live="polite" hidden></div>
+            <button type="button" class="btn btn-primary btn-sm" data-act="how-close" id="lv-how-ok">확인</button>
+          </div>
         </div>`;
 }
 
@@ -263,6 +346,8 @@ async function incoming(app, inv) {
     if (!cup) { inv.decline('busy'); return; }
     const got = await inv.accept();
     if (!got.ok) { if (typeof cup.fail === 'function') cup.fail(got); return; }
+    // the tournament was left while the two browsers were connecting: he is not pulled into its match
+    if (typeof cup.on === 'function' && !cup.on()) { try { got.link.close(); } catch (err) { /* gone */ } return; }
     app.go('live', { link: got.link, role: 'guest', at: G.BESTXI_AT, rival: { uid: inv.from, name: inv.name || '플레이어', power: inv.pw }, friendly: false, bet: 0, cup });
     return;
   }
@@ -331,7 +416,7 @@ export async function inviteDuel(app, { rival, at, friendly = false, bet } = {})
   const call = calls.invite(rival.uid, { name: L.profileName(app.save), pw: mine.team.power, f: friendly ? 1 : 0, b: stake });
   const dlg = app.dialog({
     title: '상대의 응답을 기다리는 중',
-    body: `<p class="dlg-text">${esc(`${rival.name} 님에게 ${stake > 0 ? `코인 내기 ${fmt(stake)}` : friendly ? '친선 경기' : '대전'}를 신청했어요. 상대가 수락하면 바로 경기가 시작돼요.`)}</p>`,
+    body: `<p class="dlg-text">${esc(`${rival.name} 님에게 ${stake > 0 ? `코인 내기 ${fmt(stake)}` : friendly ? '친선 경기' : '온라인 대전'} 신청 · 수락하면 바로 시작`)}</p>`,
     actions: [{ label: '신청 취소', kind: 'ghost', value: 'cancel' }],
   });
   let answered = false;
@@ -347,6 +432,29 @@ export async function inviteDuel(app, { rival, at, friendly = false, bet } = {})
   if (stake > (Number(app.save.coins) || 0)) { try { r.link.close(); } catch (err) { /* gone */ } app.toast('코인이 부족해서 내기 경기를 시작할 수 없음', { kind: 'bad' }); return { ok: false, reason: 'team', bet: stake }; }
   app.go('live', { link: r.link, role: 'host', at, rival: { uid: rival.uid, name: rival.name, power: rival.power }, friendly, bet: stake });
   return { ok: true };
+}
+
+/** How far (OVR on average) a rival's team may stand above the 경기력 of the invitation: a star or two since then. */
+const FAIR_SLACK = 1;
+/**
+ * The guest's team as the host lets it play, or null when it is no line-up of real cards (no match then). The other
+ * browser says what its team is, so a changed one could name any strength (seven players of OVR 124 beat an honest 94
+ * in 60 matches out of 60; 2026-12-22): every card is looked up here - its name, its styles, and no more OVR than it
+ * can have in this line-up with five stars - and a team stronger than the one that was invited comes down to it.
+ */
+export function fairTeam(raw, power = 0) {
+  try {
+    const t = liveTeam(raw);
+    const ids = t.players.map((p) => p.id);
+    // stars count once for a card that stands twice (logic.slotStars)
+    const most = G.xiTeam({ formation: t.formation, ids, stars: ids.map((id, i) => (ids.indexOf(id) === i ? L.ENH_MAX : 0)) });
+    if (!most) return null;
+    const players = most.team.players.map((c, i) => ({ id: c.id, person: c.person, name: c.name, pos: t.players[i].pos, ovr: Math.min(t.players[i].ovr, c.ovr) }));
+    const mean = players.reduce((s, p) => s + p.ovr, 0) / players.length;
+    const over = power > 0 ? Math.ceil(mean - power - 0.5 - FAIR_SLACK) : 0;   // (경기력 is a rounded mean)
+    if (over > 0) for (const p of players) p.ovr = Math.max(1, p.ovr - over);
+    return { name: t.name, formation: t.formation, players };
+  } catch (err) { return null; }
 }
 
 /* ------------------------------------------------------------------ the pitch */
@@ -456,7 +564,7 @@ class LiveScreen {
     // 코인 내기: this many coins from each, taken at the kick-off; the winner gets both back at the end. Such a
     // match is played like a 친선 경기 otherwise (no trophies, no record: the user's "트로피는 안걸게", 2026-12-21)
     this.bet = this.practice ? 0 : cleanBet(params.bet);
-    // a match of an 온라인 4강 토너먼트 (cup4.js): { title, done(end, started) }. It must have a winner and nothing is staked
+    // a match of an 온라인 4강 토너먼트 (cup4.js): { title, fee, on(), done(end, started) }. It must have a winner and nothing is staked
     this.cup = !this.practice && params.cup && typeof params.cup.done === 'function' ? params.cup : null;
     if (this.cup) this.bet = 0;
     this.betTaken = false;
@@ -481,6 +589,7 @@ class LiveScreen {
     this.off = null;          // my clock minus the match's clock (ms), from the quickest arrivals
     this.shown = null;
     this.ang = new Array(N * 2).fill(0);
+    this.lead = { x: 0, y: 0, m: 0, t: 0 };   // how far ahead of the picture's place the ball is drawn (BALL_AHEAD)
     this.prev = null;
     this.raf = 0;
     this.timers = [];
@@ -489,6 +598,9 @@ class LiveScreen {
     this.started = false;
     this.ended = false;
     this.settled = false;
+    this.leaveDlg = null;     // the question before leaving, while it is up
+    this.closing = false;     // the page itself goes away
+    this.beatT = 0;
     // the match kicks off when both players have pressed 확인 on the 조작법 card (live-net wait; the user's "두다 확인
     // 누르면 시작하고 이 사실을 알게 표시", 2026-12-21); the play-through tests start at once
     this.hold = app.fast !== true;
@@ -518,7 +630,7 @@ class LiveScreen {
       const rival = { name: '컴퓨터', formation: team.formation, players: team.players.map((p, i) => ({ id: `cpu${i}`, person: p.person, name: `컴퓨터 ${i + 1}`, pos: p.pos, ovr: p.ovr })) };
       this.session = createPractice({ ...common, rival, rivalName: '컴퓨터' });
     } else {
-      this.session = createSession({ ...common, role: this.role, link: params.link, onMic: (on) => this.theirMic(on) });
+      this.session = createSession({ ...common, role: this.role, link: params.link, onMic: (on) => this.theirMic(on), checkTeam: (x) => fairTeam(x, this.rival.power) });
       this.voiceUp(params.link);
     }
   }
@@ -710,13 +822,17 @@ class LiveScreen {
       mic.classList.toggle('is-on', this.micOn);
       mic.disabled = !!this.micBusy;
       const t = mic.querySelector('span');
-      if (t) t.textContent = this.micBusy ? '마이크 여는 중' : this.micOn ? '마이크 켜짐' : '마이크 켜기';
+      const word = this.micBusy ? '마이크 여는 중' : this.micOn ? '마이크 켜짐' : '마이크 켜기';
+      if (t) t.textContent = word;
+      mic.setAttribute('aria-label', word); mic.title = word;   // a short row shows the picture alone
     }
     if (spk) {
       spk.setAttribute('aria-pressed', this.spkOn ? 'true' : 'false');
       spk.classList.toggle('is-on', this.spkOn);
       const t = spk.querySelector('span');
-      if (t) t.textContent = this.spkOn ? '상대 소리 켜짐' : '상대 소리 꺼짐';
+      const word = this.spkOn ? '상대 소리 켜짐' : '상대 소리 꺼짐';
+      if (t) t.textContent = word;
+      spk.setAttribute('aria-label', word); spk.title = word;
     }
     const shut = !!(this.voice && this.voice.blocked);
     if (line) line.textContent = say !== undefined ? say : this.theirMicOn ? '상대가 마이크를 켰어요' : this.micOn ? '말하면 상대에게 들려요' : shut ? '이 페이지는 마이크 불가 (듣기만) · GitHub 주소에서 사용' : '마이크는 눌러야 켜져요 (M)';
@@ -848,7 +964,7 @@ class LiveScreen {
   onPause(r) {
     this.pz = r;
     const box = this.$('#lv-paused'), text = this.$('#lv-paused-t'), go = this.$('#lv-resume'), btn = this.$('#lv-pause');
-    if (btn) { btn.setAttribute('aria-pressed', r.on ? 'true' : 'false'); btn.classList.toggle('is-on', !!r.on); const t = btn.querySelector('span'); if (t) t.textContent = r.on && r.mine ? '계속하기' : '일시정지'; const p = btn.querySelector('svg'); if (p) p.outerHTML = tabler(r.on && r.mine ? 'player-play' : 'player-pause', 18); }
+    if (btn) { btn.setAttribute('aria-pressed', r.on ? 'true' : 'false'); btn.classList.toggle('is-on', !!r.on); const t = btn.querySelector('span'), word = r.on && r.mine ? '계속하기' : '일시정지'; if (t) t.textContent = word; btn.title = word; btn.setAttribute('aria-label', word); const p = btn.querySelector('svg'); if (p) p.outerHTML = tabler(r.on && r.mine ? 'player-play' : 'player-pause', 18); }
     if (!box) return;
     box.hidden = !r.on;
     if (!r.on) return;
@@ -884,8 +1000,10 @@ class LiveScreen {
     if (r.go) {
       this.hold = false;
       this.drawHow();
-      // a player who did not press keeps the card a little longer
-      if (this.okMine) this.showHow(false); else this.showHow(true, HOW_LATER_MS);
+      // a player who did not press keeps the card a little longer - not where it lies on the touch controls
+      const pad = this.$('#lv-pad');
+      const onPad = !!pad && this.win.getComputedStyle(pad).display !== 'none';
+      if (this.okMine || onPad) this.showHow(false); else this.showHow(true, HOW_LATER_MS);
       return;
     }
     this.drawHow();
@@ -900,8 +1018,8 @@ class LiveScreen {
         <button type="button" class="lv-vbtn is-on" id="lv-spk" data-act="spk" aria-pressed="true">${SPK_SVG}<span>상대 소리 켜짐</span><i class="lv-vlv" id="lv-spk-lv" aria-hidden="true"><b></b></i></button>
         <span class="lv-vsay" id="lv-vsay" role="status" aria-live="polite"></span>
       </div>`}
-        <button type="button" class="lv-vbtn lv-pausebtn" id="lv-pause" data-act="pause" aria-pressed="false">${tabler('player-pause', 18)}<span>일시정지</span></button>
-        <button type="button" class="lv-vbtn lv-howbtn" id="lv-howbtn" data-act="how" aria-expanded="false" aria-controls="lv-how">${tabler('device-gamepad-2', 18)}<span>조작법</span></button>
+        <button type="button" class="lv-vbtn lv-pausebtn" id="lv-pause" data-act="pause" aria-pressed="false" title="일시정지" aria-label="일시정지">${tabler('player-pause', 18)}<span>일시정지</span></button>
+        <button type="button" class="lv-vbtn lv-howbtn" id="lv-howbtn" data-act="how" aria-expanded="false" aria-controls="lv-how" title="조작법" aria-label="조작법">${tabler('device-gamepad-2', 18)}<span>조작법</span></button>
         <span class="en" aria-hidden="true">${this.practice ? 'PRACTICE' : this.cup ? 'CUP' : this.bet > 0 ? 'BET' : this.fromFriends ? 'FRIENDLY' : 'LIVE'}</span></header>
       <div class="lv-board" role="status" aria-live="polite">
         <span class="lv-team is-home"><i class="lv-kit" style="background:${KITS[0]}" aria-hidden="true"></i><b id="lv-n0"></b></span>
@@ -942,7 +1060,7 @@ class LiveScreen {
           <button type="button" class="lv-btn is-b" id="lv-b">${tabler('ball-football', 20)}슛<small>태클</small></button>
         </div>
       </div>
-      <p class="lv-help" id="lv-help">이동 <b>방향키</b> 또는 <b>W A S D</b> · <b>스페이스</b> 짧게 누르면 패스, 길게 누르면 슛, 공이 없을 때는 태클. 오래 누를수록 선수 아래의 슛 게이지가 차서 더 세게 차요. 앞에 있는 동료 쪽으로 방향을 누른 채 패스하면 스루 패스. 공을 가지고 <b>Shift</b>(또는 <b>C</b>)를 누르면 드리블로 수비수를 뚫고 나가요. 플레이스타일이 있는 선수는 이름 옆에 로고가 보이고, 발동되면 그 선수 옆에 로고가 떠요. 공을 가진 선수, 공에 가장 가까운 선수를 내가 움직여요${this.practice ? '. 연습이라 보상과 기록은 없어요' : this.friendly ? '. 친선 경기라서 코인과 트로피는 그대로예요' : half && G.BESTXI_HALVES ? '. 베스트 VII라서 보상과 트로피가 절반이에요' : ''}.</p>
+      <p class="lv-help" id="lv-help">이동 <b>방향키</b> 또는 <b>W A S D</b> · <b>스페이스</b> 짧게 누르면 패스, 길게 누르면 슛, 공이 없을 때는 태클. 오래 누를수록 선수 아래의 슛 게이지가 차서 더 세게 차요. 앞에 있는 동료 쪽으로 방향을 누른 채 패스하면 스루 패스. 공을 가지고 <b>Shift</b>(또는 <b>C</b>)를 누르면 드리블로 수비수를 뚫고 나가요. 플레이스타일이 있는 선수는 이름 옆에 로고가 보이고, 발동되면 그 선수 옆에 로고가 떠요. 공을 가진 선수, 공에 가장 가까운 선수를 내가 움직여요${this.practice ? '. 연습이라 보상과 기록은 없어요' : this.cup ? '. 온라인 토너먼트라서 지면 탈락이에요' : this.bet > 0 ? '. 이기면 건 코인을 모두 가져가요' : this.fromFriends ? '. 친선 경기라서 코인과 트로피는 그대로예요' : this.friendly ? '. 코인과 트로피는 그대로예요' : half && G.BESTXI_HALVES ? '. 베스트 VII라서 보상과 트로피가 절반이에요' : ''}.</p>
     </div>`;
     this.showHow(true, this.hold ? 0 : howSeen() < HOW_FIRST_N ? HOW_FIRST_MS : HOW_LATER_MS);
     this.drawHow();
@@ -975,10 +1093,16 @@ class LiveScreen {
   bind() {
     const doc = this.root.ownerDocument;
     this.onKey = (e) => {
-      if (e.altKey || e.ctrlKey || e.metaKey) return;
-      const t = e.target;
-      if (t && t.closest && t.closest('input, textarea, select, dialog')) return;
+      // after full time the keys are the page's again: Space presses the button that has the focus
+      if (this.ended) return;
       const down = e.type === 'keydown';
+      if (down && (e.altKey || e.ctrlKey || e.metaKey)) return;
+      const t = e.target;
+      if (t && t.closest && t.closest('input, textarea, select, dialog')) {
+        // a key let go in a dialog is let go (nothing is kicked with it): else the player would run on afterwards
+        if (!down) { if (this.keys.delete(e.code)) this.push(); if (e.code === 'Space') this.spaceDown = false; }
+        return;
+      }
       if (down && !e.repeat) this.voiceKick();
       if (this.pkOpen) {
         const k = e.code === 'KeyW' || e.code === 'ArrowUp' ? 1 : e.code === 'Space' ? 2 : e.code === 'KeyS' || e.code === 'ArrowDown' ? 3 : 0;
@@ -995,10 +1119,14 @@ class LiveScreen {
       if (KEY_A.includes(e.code)) { this.press.a += 1; e.preventDefault(); this.push(); }
       else if (KEY_C.includes(e.code)) { this.press.c += 1; e.preventDefault(); this.push(); }
     };
-    this.onBlur = () => { this.keys.clear(); this.stick.mx = 0; this.stick.my = 0; this.stick.id = null; this.chargeDrop(); this.spaceDown = false; this.push(); };
+    this.onBlur = () => this.letGo();
+    // the page goes away (closed, reloaded): that is leaving the match. The other player hears it at once - and has his
+    // win, not "the line broke at 0 : 0" -, and what it cost me is told at the next start (noteLeft)
+    this.onHide = () => { if (this.practice || this.ended) return; this.closing = true; try { this.session.leave(); } catch (err) { /* gone */ } };
     doc.addEventListener('keydown', this.onKey);
     doc.addEventListener('keyup', this.onKey);
     this.win.addEventListener('blur', this.onBlur);
+    this.win.addEventListener('pagehide', this.onHide);
     const stick = this.$('#lv-stick');
     const knob = this.$('#lv-knob');
     const move = (e) => {
@@ -1046,11 +1174,24 @@ class LiveScreen {
         if (this.session && typeof this.session.ready === 'function') this.session.ready();
         return;
       }
-      if (b.dataset.act === 'quit') this.quit();
+      if (b.dataset.act === 'quit') { if (this.ended) this.home(); else this.quit(); }
       else if (b.dataset.act === 'again') this.app.go('live', { practice: true, at: this.at });
-      else if (b.dataset.act === 'back') { if (this.fromFriends) this.app.go('friends'); else this.app.go('stadium', { tab: 'online' }); }
+      else if (b.dataset.act === 'back') this.home();
       else if (b.dataset.act === 'pk') this.pkChoose(Number(b.dataset.k));
     };
+  }
+
+  /** Nothing is pressed any more (the window lost the keyboard, a question stands over the match). No kick comes of it. */
+  letGo() {
+    this.keys.clear();
+    this.stick.mx = 0; this.stick.my = 0; this.stick.id = null;
+    const knob = this.$('#lv-knob');
+    if (knob) knob.style.transform = '';
+    this.chargeDrop();
+    this.spaceDown = false;
+    if (this.sig) { clearTimeout(this.sig.hold); clearTimeout(this.sig.t.space); clearTimeout(this.sig.t.shift); }
+    for (const kind of ['space', 'shift']) { const el = this.$(`#lv-kcap-${kind}`); if (el) { el.hidden = true; el.classList.remove('is-down'); } }
+    this.push();
   }
 
   /**
@@ -1224,10 +1365,9 @@ class LiveScreen {
     const app = this.app;
     if (this.bet > 0 && !this.betTaken) {
       // the stake leaves the purse now: a game that is closed in the middle has lost it
-      if ((Number(app.save.coins) || 0) < this.bet) { this.session.leave(); return; }
-      app.save.coins -= this.bet;
+      if ((Number(app.save.coins) || 0) < this.bet) { app.toast('코인이 부족해서 내기 경기를 시작할 수 없음', { kind: 'bad' }); this.session.leave(); return; }
+      moveCoins(app, -this.bet);
       this.betTaken = true;
-      try { app.store.save(app.save); } catch (err) { console.error('[live] store.save', err); }
     }
     if (!this.free) {
       const r = G.startLiveDuel(app.save, this.at, app.now());   // the match counts from here
@@ -1235,6 +1375,7 @@ class LiveScreen {
       try { app.store.save(app.save); } catch (err) { console.error('[live] store.save', err); }
     }
     this.started = true;
+    if (!this.practice) { this.beat(); this.beatT = setInterval(() => this.beat(), BEAT_MS); }
     this.teams = teams;
     this.names = names;
     // the keepers wear black and gloves, as in the scenes of the other matches
@@ -1255,6 +1396,18 @@ class LiveScreen {
     this.sfx('spin');
     const loop = () => { this.raf = this.win.requestAnimationFrame(loop); this.frame(); };
     try { this.raf = this.win.requestAnimationFrame(loop); } catch (err) { this.raf = 0; }
+  }
+
+  /** What is at stake in this match, for BEAT_KEY: [kind, coins]. */
+  stake() { return this.cup ? ['cup', Number(this.cup.fee) || 0] : this.bet > 0 ? ['bet', this.bet] : ['', 0]; }
+  /** "This match is on", said again and again to the other tabs of this browser. */
+  beat() { const [k, n] = this.stake(); writeBeat({ k, n }); }
+  beatOff() {
+    if (!this.beatT) return;
+    clearInterval(this.beatT);
+    this.beatT = 0;
+    const [k, n] = this.stake();
+    if (this.closing && k) noteLeft(k, n); else writeBeat(null);
   }
 
   onSnap(s) {
@@ -1307,6 +1460,20 @@ class LiveScreen {
     void el.offsetWidth;   // the animation starts again
     el.classList.add('is-in');
     this.popT = setTimeout(() => { this.popT = 0; el.hidden = true; }, POP_MS);
+  }
+
+  /** The match is over: its last moment is painted, whatever still moved in it at rest, and the frame loop ends. */
+  freeze() {
+    try { if (this.raf) this.win.cancelAnimationFrame(this.raf); } catch (err) { /* ignore */ }
+    this.raf = 0;
+    this.shake = null;
+    if (this.goalFx) this.goalFx.t0 = -1e9;   // the net hangs still, the flash is out
+    for (const f of this.fx || []) f.el.remove();
+    this.fx = null;
+    const last = this.snaps[this.snaps.length - 1];
+    if (!last || !this.root.isConnected) return;
+    this.snaps = [last];
+    this.paint({ ...last.s, x: [] });
   }
 
   /** Draws the moment a little behind the newest picture. */
@@ -1444,7 +1611,7 @@ class LiveScreen {
     for (let i = 0; i < N * 2; i++) {
       const x = s.p[i * 2] / SNAP_K, y = s.p[i * 2 + 1] / SNAP_K;
       // where he looks comes from the match itself (the sprite is drawn facing up); the screen only eases into it
-      const want = s.h[i] * 2 - 180 + 90;
+      const want = faceDeg(s.h[i]);
       if (prev) {
         const d = ((((want - this.ang[i]) % 360) + 540) % 360) - 180;
         this.ang[i] += d * 0.4;
@@ -1475,9 +1642,15 @@ class LiveScreen {
       }
     }
     const bx = s.b[0] / SNAP_K, by = s.b[1] / SNAP_K;
+    const o = s.b[2], ld = this.lead;
+    const feet = o >= 0 && s.ph === 'play' && !(this.limb[o] && this.limb[o].gk);
+    if (feet) { const dx = bx - s.p[o * 2] / SNAP_K, dy = by - s.p[o * 2 + 1] / SNAP_K, l = Math.hypot(dx, dy); if (l > 0.3) { ld.x = dx / l; ld.y = dy / l; } }
+    ld.m += ((feet ? BALL_AHEAD : 0) - ld.m) * (1 - Math.exp(-Math.min(200, tNow - ld.t) / 40));
+    ld.t = tNow;
+    const ballX = bx + ld.x * ld.m, ballY = by + ld.y * ld.m;
     // in the air (a 긴 패스, a throw, a 칩 슛) the ball is bigger and leaves its shadow
     const air = (s.a || 0) / 100;
-    this.ballEl.setAttribute('transform', air > 0.01 ? `translate(${bx.toFixed(2)} ${(by - air * 1.6).toFixed(2)}) scale(${(1 + air * 0.55).toFixed(3)})` : `translate(${bx.toFixed(2)} ${by.toFixed(2)})`);
+    this.ballEl.setAttribute('transform', air > 0.01 ? `translate(${ballX.toFixed(2)} ${(ballY - air * 1.6).toFixed(2)}) scale(${(1 + air * 0.55).toFixed(3)})` : `translate(${ballX.toFixed(2)} ${ballY.toFixed(2)})`);
     // the ball rolls, and a hard one leaves a streak
     const last = this.hist.length ? this.hist[this.hist.length - 1] : null;
     const moved = last ? Math.hypot(bx - last.x, by - last.y) : 0;
@@ -1505,8 +1678,8 @@ class LiveScreen {
       if (this.flash) this.flash.setAttribute('opacity', done || !this.fxOn() ? '0' : (0.3 * Math.exp(-tau / 150)).toFixed(3));
       if (done) this.goalFx = null;
     }
-    this.ballSh.setAttribute('cx', (bx + 0.3 + air * 1.1).toFixed(2));
-    this.ballSh.setAttribute('cy', (by + 0.45 + air * 0.8).toFixed(2));
+    this.ballSh.setAttribute('cx', (ballX + 0.3 + air * 1.1).toFixed(2));
+    this.ballSh.setAttribute('cy', (ballY + 0.45 + air * 0.8).toFixed(2));
     this.camFollow(s, bx, by, tNow);
     this.paintOffs(s);
     const c = s.ctl[this.me];
@@ -1539,7 +1712,7 @@ class LiveScreen {
       }
       tag.hidden = !name || s.ph === 'over';
       tag.style.left = `${(((cx - VIEW.x) / VIEW.w) * 100).toFixed(2)}%`;
-      tag.style.top = `${(((cy - VIEW.y) / VIEW.h) * 100).toFixed(2)}%`;
+      tag.style.top = `${(((cy - TAG_UP - VIEW.y) / VIEW.h) * 100).toFixed(2)}%`;
     }
     // the opponent who has the ball: his name over him too (the user's "상대가 볼 잡으면 볼 잡은 상대 선수 이름 뜨게", 2026-12-20)
     const otag = this.$('#lv-tag-opp');
@@ -1557,7 +1730,7 @@ class LiveScreen {
       otag.hidden = !name || s.ph === 'over';
       if (pl) {
         otag.style.left = `${(((s.p[o * 2] / SNAP_K - VIEW.x) / VIEW.w) * 100).toFixed(2)}%`;
-        otag.style.top = `${(((s.p[o * 2 + 1] / SNAP_K - VIEW.y) / VIEW.h) * 100).toFixed(2)}%`;
+        otag.style.top = `${(((s.p[o * 2 + 1] / SNAP_K - TAG_UP - VIEW.y) / VIEW.h) * 100).toFixed(2)}%`;
       }
     }
     this.styleFx(s, tNow);
@@ -1589,19 +1762,58 @@ class LiveScreen {
     this.shown = head;
   }
 
+  /** The tournament of this match goes on for me (cup4.js). */
+  cupOn() { return !!this.cup && typeof this.cup.still === 'function' && this.cup.still(); }
+
+  /** Off the match screen, back to where the match was asked. */
+  home() {
+    if (this.cup) this.app.go('cup4');
+    else if (this.fromFriends) this.app.go('friends');
+    else this.app.go('stadium', { tab: 'online' });
+  }
+
+  /** Leaves the match; where that costs something, or ends another player's match, it asks first. Resolves true when it was left. */
   async quit() {
-    if (this.ended) return;
-    const ok = this.practice || !this.started || await this.app.confirm({ title: '경기를 나갈까요?', text: this.cup ? '온라인 토너먼트 · 지금 나가면 탈락' : this.bet > 0 ? `코인 내기 ${fmt(this.bet)} · 지금 나가면 패배 · 건 코인을 잃음` : this.fromFriends ? '친선 경기 · 기록 없음. 친구의 경기도 함께 종료' : '온라인 대전 · 기록 없음. 상대의 경기도 함께 종료', ok: '나가기', cancel: '계속하기', danger: true });
-    if (!ok || this.ended) return;
+    if (this.ended) {
+      // it is over: nothing to ask. A tournament goes on in its room, and that is the way out of it
+      if (!this.cupOn()) return true;
+      this.home();
+      return false;
+    }
+    if (this.leaveDlg) return false;
+    if (!this.practice && (this.started || this.cup)) {
+      this.letGo();   // what is held now is let go over the question
+      const fee = this.cup ? this.stake()[1] : 0;
+      const text = this.cup ? `온라인 토너먼트 · 지금 나가면 탈락${fee ? ' · 참가비는 돌아오지 않음' : ''}` : this.bet > 0 ? `코인 내기 ${fmt(this.bet)} · 지금 나가면 패배 · 건 코인을 잃음` : this.fromFriends ? '친선 경기 · 기록 없음. 친구의 경기도 함께 종료' : '온라인 대전 · 기록 없음. 상대의 경기도 함께 종료';
+      const dlg = this.app.dialog({
+        title: '경기를 나갈까요?',
+        body: `<p class="dlg-text">${esc(text)}</p>`,
+        actions: [{ label: '계속하기', kind: 'ghost', value: false }, { label: '나가기', kind: 'danger', value: true }],
+      });
+      this.leaveDlg = dlg;   // onEnd closes it when the match ends by itself
+      const ok = (await dlg) === true;
+      if (this.leaveDlg === dlg) this.leaveDlg = null;
+      if (!ok || this.ended) return false;
+    }
     this.session.leave();
+    return true;
   }
 
   /** The match is over (or never began): settle it and show the result on the 경기장 screen. */
   onEnd(r) {
     if (this.ended) return;
     this.ended = true;
-    // the match is over: the microphone goes off with it
+    // the match is over: the question before leaving, the keys, the picture and the microphone go off with it
+    if (this.leaveDlg) { const dlg = this.leaveDlg; this.leaveDlg = null; try { dlg.close(false); } catch (err) { /* closed */ } }
+    this.letGo();
+    this.beatOff();
     this.voiceDown();
+    this.hold = false;   // nothing waits for a 확인 any more
+    this.drawHow();
+    this.showHow(false);
+    const stopped = this.$('#lv-paused');
+    if (stopped) stopped.hidden = true;
+    this.freeze();
     const app = this.app;
     if (this.practice) {
       // a 연습 changes nothing: its score stays on the screen with two ways on
@@ -1630,12 +1842,13 @@ class LiveScreen {
     if (this.friendly) {
       // a 친선 경기 changes nothing either: the score stays on the screen, with the way back to the friends
       const bet = this.betSettle(r);
-      const home = () => { if (!this.root.isConnected) return; if (this.fromFriends) app.go('friends'); else app.go('stadium', { tab: 'online' }); };
+      const home = () => { if (this.root.isConnected) this.home(); };
       if (!r.started || !this.started || r.reason === 'quit') {
         if (r.reason === 'version') app.toast('게임 버전이 달라요 · 두 기기 모두 새로 고침 후 다시', { kind: 'bad' });
         else if (r.reason === 'bet') app.toast('내기 금액이 서로 달라서 시작하지 않음', { kind: 'bad' });
+        else if (r.reason === 'team') app.toast(this.role === 'host' ? '상대 팀을 확인할 수 없어 시작하지 않음 · 두 기기 모두 새로 고침 후 다시' : '내 팀을 확인할 수 없어 시작하지 않음 · 두 기기 모두 새로 고침 후 다시', { kind: 'bad' });
         else if (r.reason !== 'quit') app.toast(this.fromFriends ? '시작 실패 · 친구와 연결 끊김' : '시작 실패 · 상대와 연결 끊김', { kind: 'bad' });
-        else if (bet && bet.out === 'loss') app.toast(`경기를 나가서 패배 · 코인 -${fmt(bet.n)}`, { kind: 'bad' });
+        else if (bet && bet.out === 'loss' && !this.closing) app.toast(`경기를 나가서 패배 · 코인 -${fmt(bet.n)}`, { kind: 'bad' });
         this.later(home, r.reason === 'quit' ? 0 : 50);
         return;
       }
@@ -1647,7 +1860,7 @@ class LiveScreen {
       const coin = bet ? (bet.out === 'win' ? `코인 +${fmt(bet.n)}` : bet.out === 'loss' ? `코인 -${fmt(bet.n)}` : '건 코인을 돌려받음') : '';
       const box = this.$('#lv-end'), text = this.$('#lv-end-text');
       this.pkPaint(null);
-      if (text) text.textContent = bet ? `코인 내기 종료 · ${mine} : ${theirs}${pkText} ${word}.${why} ${coin} · 트로피 변동 없음` : `${this.fromFriends ? '친선 경기' : '온라인 대전'} 종료 · ${mine} : ${theirs} ${word}.${why} 코인과 트로피 변동 없음`;
+      if (text) text.textContent = r.void ? `${bet ? '코인 내기' : this.fromFriends ? '친선 경기' : '온라인 대전'} 무효 · 상대와 연결이 끊김${bet ? ' · 건 코인을 돌려받음' : ''}` : bet ? `코인 내기 종료 · ${mine} : ${theirs}${pkText} ${word}.${why} ${coin} · 트로피 변동 없음` : `${this.fromFriends ? '친선 경기' : '온라인 대전'} 종료 · ${mine} : ${theirs} ${word}.${why} 코인과 트로피 변동 없음`;
       if (box) box.hidden = false;
       const pad = this.$('#lv-pad'), help = this.$('#lv-help');
       if (pad) pad.hidden = true;
@@ -1674,14 +1887,15 @@ class LiveScreen {
 
   /**
    * 코인 내기: the stake taken at the kick-off is settled, once. { n, out: 'win' (both stakes come to me) | 'loss'
-   * | 'back' (mine comes back: the line broke at a level score, or the match never began) } or null without a stake.
+   * | 'back' (mine comes back: the line broke at a level score, the other side broke the match off where it could not be
+   * over (r.void), or it never began) } or null without a stake.
    */
   betSettle(r) {
     if (!(this.bet > 0) || !this.betTaken || this.betDone) return null;
     this.betDone = true;
-    const app = this.app, n = this.bet;
+    const n = this.bet;
     let out = 'back';
-    if (!r.started || !this.started) out = 'back';
+    if (!r.started || !this.started || r.void) out = 'back';
     else if (r.reason === 'left') out = 'win';
     else if (r.reason === 'quit') out = 'loss';
     else {
@@ -1690,8 +1904,7 @@ class LiveScreen {
       if (mine !== theirs) out = mine > theirs ? 'win' : 'loss';
       else if (r.win === 0 || r.win === 1) out = r.win === this.me ? 'win' : 'loss';
     }
-    if (out === 'win') app.save.coins += n * 2; else if (out === 'back') app.save.coins += n;
-    try { app.store.save(app.save); } catch (err) { console.error('[live] store.save', err); }
+    if (out !== 'loss') moveCoins(this.app, out === 'win' ? n * 2 : n);
     return { n, out };
   }
 
@@ -1710,6 +1923,10 @@ class LiveScreen {
 
   destroy() {
     const doc = this.root.ownerDocument;
+    // the screen is left in the middle of the match by another way than its own buttons: that is leaving it too. onEnd
+    // settles it, tells the tournament's room and says what it cost (its own way on ends with the timers below)
+    if (!this.ended) { try { this.session.leave(); } catch (err) { console.error('[live] leave', err); } }
+    this.beatOff();
     try { if (this.raf) this.win.cancelAnimationFrame(this.raf); } catch (err) { /* ignore */ }
     this.raf = 0;
     for (const t of this.timers) clearTimeout(t);
@@ -1719,20 +1936,9 @@ class LiveScreen {
     doc.removeEventListener('keydown', this.onKey);
     doc.removeEventListener('keyup', this.onKey);
     this.win.removeEventListener('blur', this.onBlur);
+    this.win.removeEventListener('pagehide', this.onHide);
     this.root.onclick = null;
     this.voiceDown();
-    if (!this.ended) {
-      // the screen is left in the middle of the match: that is leaving it
-      this.ended = true;
-      const wasStarted = this.started;
-      try { this.session.destroy(); } catch (err) { /* gone */ }
-      if (wasStarted && !this.free) {
-        const head = this.snaps.length ? this.snaps[this.snaps.length - 1].s : null;
-        this.settle({ teams: this.teams, score: head ? head.sc : [0, 0], goals: head ? head.g : [] }, 'loss');
-        try { this.app.commit(); } catch (err) { console.error('[live] commit', err); }
-        this.app.toast('경기를 나가서 패배', { kind: 'bad' });
-      }
-    }
   }
 }
 
@@ -1746,13 +1952,25 @@ export const liveView = {
       ? G.practiceTeam(app.save, params.at).ok
       : params.link && params.link.open && params.rival && G.practiceTeam(app.save, params.at).ok);
     if (!ok) {
-      // nothing to play (a reload, a link that closed on the way): back to the 온라인 대전 tab
+      // nothing to play (a reload, a link that closed on the way): back to the 온라인 대전 tab, or to the tournament's room,
+      // which sets the match up again
       try { if (params && params.link) params.link.close(); } catch (err) { /* gone */ }
-      root.innerHTML = '<div class="wrap lv"><p class="lv-help">경기를 열 수 없어 온라인 대전으로 이동</p></div>';
-      setTimeout(() => { if (root.isConnected) app.go('stadium', { tab: 'online' }); }, 0);
+      const cup = params && params.cup;
+      root.innerHTML = `<div class="wrap lv"><p class="lv-help">${cup ? '경기를 열 수 없어 토너먼트로 이동' : '경기를 열 수 없어 온라인 대전으로 이동'}</p></div>`;
+      if (cup && typeof cup.fail === 'function') { try { cup.fail({ ok: false, reason: 'nolink' }); } catch (err) { console.error('[live] cup', err); } }
+      setTimeout(() => { if (root.isConnected) app.go(...(cup ? ['cup4'] : ['stadium', { tab: 'online' }])); }, 0);
       return;
     }
-    screen = new LiveScreen(root, params, app);
+    try {
+      screen = new LiveScreen(root, params, app);
+    } catch (err) {
+      // a screen that cannot be built is a match I cannot play: nobody waits for me, and the tournament's room does not
+      // stay "in a match" for ever (every later invitation would be refused)
+      const cup = params.cup;
+      try { if (params.link) params.link.close(); } catch (e) { /* gone */ }
+      if (cup && typeof cup.done === 'function') { try { cup.done({ started: false, reason: 'quit', me: params.role === 'host' ? 0 : 1 }, false); } catch (e) { console.error('[live] cup', e); } }
+      throw err;
+    }
   },
   leave() {
     if (screen) { screen.destroy(); screen = null; }

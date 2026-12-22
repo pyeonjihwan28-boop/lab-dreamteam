@@ -3003,6 +3003,7 @@ class Run:
         c0 = self.save()["coins"]
         p.locator('[data-buy="reroll1"]').click()
         p.wait_for_function("() => JSON.parse(localStorage.getItem('%s')).inv.reroll === 4" % SAVE_KEY)
+        p.wait_for_timeout(500)   # the shop drops a press within 450 ms of a purchase (a double click's second)
         p.locator('[data-buy="mom"]').click()
         p.wait_for_function("() => JSON.parse(localStorage.getItem('%s')).inv.mom === 2" % SAVE_KEY)
         check(self.save()["coins"] == c0 - need, f"coins {c0} -> {self.save()['coins']} for a reroll ticket and a MOM 티켓 ({need})")
@@ -3678,7 +3679,7 @@ class Run:
             try:
                 if act == "spin" and p.locator("#dr-spin:not([disabled])").count():
                     p.locator("#dr-spin").click(timeout=1500)
-                elif act == "mom" and p.locator("#dr-mom:not([disabled])").count():
+                elif act == "mom" and p.locator('#dr-mom:not([disabled]):not([aria-disabled="true"])').count():   # (it waits when no MOM card fits)
                     p.locator("#dr-mom").click(timeout=1500)
                 elif act == "reroll" and p.locator("#dr-reroll:not([disabled])").count():
                     p.locator("#dr-reroll").click(timeout=1500)

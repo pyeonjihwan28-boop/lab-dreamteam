@@ -9,12 +9,14 @@
 // there is no music and nothing else changes.
 // - Which songs there are (`findTracks`): `playlist.json` beside the game (written by tools/make-playlist.mjs from
 //   the files in the repo), and, on a github.io page, the repo's own file list read from GitHub (so a song the
-//   owner uploads plays without anybody rewriting the list). The answer is kept in this browser; until it is
-//   there, the one song `bgm.mp3` plays as before.
-// - Browsers start sound only after the player has touched the page: the first press or key starts it.
-// - 설정 > 배경음 turns it off and on (save.settings.music); a hidden tab pauses it.
-// - A file that is not there (or cannot be played) is asked for once per page and then left out; "bgm.mp3.mp3"
-//   is tried after "bgm.mp3" (BGM_FILES).
+//   owner uploads plays without anybody rewriting the list). The answer is kept in this browser, so the
+//   next page starts at once. Where there is no list, the one song `bgm.mp3` is tried.
+// - Browsers start sound only after the player has touched the page: the first press, tap or key starts it.
+// - 설정 > 배경음 turns it off and on (save.settings.music). It plays on in a hidden tab. With the game open in two
+//   tabs only one of them plays: the tab in front, or the one that was used last (`heard`).
+// - A file that is not there (or cannot be played) is left out for the page; "bgm.mp3.mp3" is tried after
+//   "bgm.mp3" (BGM_FILES). When it is the network that is gone, nothing is left out: the song is asked for again
+//   (`stall`).
 // No DOM of its own beyond the Audio element.
 
 export const BGM_FILE = 'bgm.mp3';
@@ -37,9 +39,14 @@ export const AUDIO_RE = /\.(mp3|m4a|aac|ogg|oga|opus|wav|flac)$/i;
  */
 export const TRACKS_MAX = Infinity;
 const PAST_MAX = 500;
-/** The file list is read from GitHub at most this often per browser. */
+/** The file list is asked of GitHub at most this often per browser, whether it answers or not. */
 export const LIST_EVERY_MS = 30 * 60 * 1000;
 const LIST_KEY = 'lab-dreamteam:bgm-list';
+/** While the network is gone the song is asked for again this often (and as soon as the browser says it is back). */
+const RETRY_MS = 15000;
+const ASK_MS = 8000;
+/** The game's other tabs in this browser hear about the music here. */
+const TABS_LINE = 'lab-dreamteam-bgm';
 
 /** A song's path beside the game: "x.mp3" or "music/x.mp3", nothing that leaves the folder or names another site. */
 export function cleanFile(file) {
@@ -128,7 +135,8 @@ function readKept(storage) {
   try {
     const j = JSON.parse(storage.getItem(LIST_KEY) || 'null');
     if (!j || typeof j !== 'object') return null;
-    return { at: Number(j.at) || 0, tracks: cleanTracks(j.tracks) };
+    // at: GitHub's last answer (0: none yet); tried: when it was last asked
+    return { at: Number(j.at) || 0, tried: Number(j.tried) || 0, tracks: cleanTracks(j.tracks) };
   } catch { return null; }
 }
 
@@ -139,9 +147,10 @@ export function keptTracks(storage) {
 }
 
 /**
- * Which songs there are: playlist.json and, on a github.io page, the repo's file list (at most every
- * LIST_EVERY_MS per browser, or at once with force; in between and when GitHub does not answer, the kept list).
- * o = { fetch, location, storage, now, force }. Resolves to a clean list (empty: nothing known, the one bgm.mp3 is tried as before).
+ * Which songs there are: playlist.json and, on a github.io page, the repo's file list (asked at most every
+ * LIST_EVERY_MS per browser, or at once with force; in between and when GitHub does not answer, its last answer).
+ * o = { fetch, location, storage, now, force, onListed }. onListed(list) gets playlist.json's songs (or none) before
+ * GitHub is asked, which can take long. Resolves to a clean list (empty: nothing known, the one bgm.mp3 is tried).
  */
 export async function findTracks(o = {}) {
   const fetchFn = typeof o.fetch === 'function' ? o.fetch : null;
@@ -149,30 +158,47 @@ export async function findTracks(o = {}) {
   const now = typeof o.now === 'function' ? o.now() : Date.now();
   const kept = storage ? readKept(storage) : null;
   if (!fetchFn) return kept ? kept.tracks : [];
-  let listed = [];
+  let listed = null;   // null: no answer (the network), which is not the same as no list ([])
   try {
     const r = await fetchFn(PLAYLIST_FILE, { cache: 'no-cache' });
     if (r && r.ok) listed = cleanTracks(await r.json());
-  } catch { /* no list beside the game */ }
+    else if (r && r.status === 404) listed = [];
+  } catch { /* no answer */ }
+  if (typeof o.onListed === 'function') o.onListed(listed || []);
   let found = null;
+  let at = kept ? kept.at : 0;
+  let tried = kept ? kept.tried : 0;
   const repo = repoOf(o.location || {});
   if (repo) {
-    if (!o.force && kept && kept.at > 0 && now - kept.at >= 0 && now - kept.at < LIST_EVERY_MS) found = kept.tracks;
-    else {
+    const since = now - Math.max(at, tried);
+    if (o.force || !(since >= 0 && since < LIST_EVERY_MS)) {
+      // an ask that is refused counts too: a lab shares one address, and asking again on every page load would keep
+      // GitHub's limit used up
+      tried = now;
       try {
         const r = await fetchFn(`https://api.github.com/repos/${repo.owner}/${repo.repo}/git/trees/HEAD?recursive=1`, { headers: { Accept: 'application/vnd.github+json' } });
-        if (r && r.ok) { const j = await r.json(); found = tracksFromTree(j && j.tree, repo.dir); }
+        if (r && r.ok) { const j = await r.json(); found = tracksFromTree(j && j.tree, repo.dir); at = now; }
       } catch { /* GitHub did not answer */ }
-      if (!found && kept) found = kept.tracks;
     }
+    // only a list GitHub gave: without one the kept list is an older playlist.json, and the one of now is better
+    if (!found && at > 0) found = kept.tracks;
   }
   // GitHub's list is what is there now, so it wins (a name given in playlist.json is kept for its file); where
-  // GitHub is not asked, did not answer or shows no song in this folder, playlist.json is the list
-  const byFile = new Map(listed.map((t) => [t.file, t]));
-  const out = found && found.length ? found.map((t) => byFile.get(t.file) || t) : (listed.length ? listed : (found || []));
-  const fresh = !!found && !(kept && found === kept.tracks);
-  try { if (storage) storage.setItem(LIST_KEY, JSON.stringify({ at: fresh ? now : (kept ? kept.at : 0), tracks: out })); } catch { /* not kept */ }
+  // GitHub is not asked, never answered or shows no song in this folder, playlist.json is the list
+  const byFile = new Map((listed || []).map((t) => [t.file, t]));
+  const out = found && found.length ? found.map((t) => byFile.get(t.file) || t) : (listed || (kept ? kept.tracks : []));
+  try { if (storage) storage.setItem(LIST_KEY, JSON.stringify({ at, tried, tracks: out })); } catch { /* not kept */ }
   return out;
+}
+
+/** Whether the server has a file: true, false (it says no), or null (no answer: the network, or a server in trouble). */
+async function hasFile(fetchFn, url) {
+  let timer = 0;
+  try {
+    const r = await Promise.race([fetchFn(url, { method: 'HEAD', cache: 'no-store' }), new Promise((done) => { timer = setTimeout(done, ASK_MS, null); })]);
+    if (!r) return null;
+    return r.ok ? true : (r.status >= 400 && r.status < 500 && r.status !== 408 && r.status !== 429 ? false : null);
+  } catch { return null; } finally { clearTimeout(timer); }
 }
 
 const shuffled = (arr, rnd) => {
@@ -182,10 +208,12 @@ const shuffled = (arr, rnd) => {
 };
 
 /**
- * o = { win, wanted: () => boolean, src?, volume?, tracks?, discover?, onTrack?, random? }.
+ * o = { win, wanted: () => boolean, src?, volume?, tracks?, discover?, onTrack?, random?, retryMs? }.
  * - src: one address, played on a loop (tests). tracks: a known list. Without either, the kept list is used at
- *   once, the one bgm.mp3 where nothing is kept, and (discover !== false, where the page can fetch) findTracks
- *   brings the list of now.
+ *   once, and (discover !== false, where the page can fetch) findTracks brings the list of now; the one bgm.mp3 is
+ *   tried where no list is known after that.
+ * - onTrack(now()) as a song starts, onTrack(null) when the music falls silent (switched off, no song left, no
+ *   network, another tab plays).
  * Returns { state(): 'idle' | 'playing' | 'paused' | 'none', sync(), stop(), now(), list(), next(), prev(),
  * refresh(), ready }; sync() makes the sound follow wanted() and the tab's visibility (call it after a setting changed).
  * now() = { file, title, artist, index, count } of the song that plays (index counts from 1 in the list's order).
@@ -214,18 +242,33 @@ export function startBgm(o = {}) {
   let state = 'idle';
   let stopped = false;
   let told = null;                     // the file last given to onTrack
+  let looking = false;                 // playlist.json is on its way: a guess waits for it
+  let asking = '';                     // the address the server is being asked about (failed)
+  let again = null;                    // { t, when }: the song that was asked for a second time
+  let retryT = 0;                      // not 0: no answer from the network, the song is asked for again (stall)
+  let downAt = 0;                      // when that was
+  let brokeAt = 0;                     // and how many seconds into the song: it goes on from there
+  let tabs = null;                     // the line to the game's other tabs
+  let mine = 0;                        // when this tab took the music (0: it has not, or another tab has it now)
+  let yielded = false;                 // another tab plays, until this one is shown or used
+  const front = () => { try { return win.document.visibilityState !== 'hidden'; } catch { return true; } };
+  const fetcher = () => { try { return typeof win.fetch === 'function' ? win.fetch.bind(win) : null; } catch { return null; } };
   const usable = () => { try { return !!win && typeof win.Audio === 'function' && /^https?:$/.test(win.location.protocol); } catch { return false; } };
-  const now = () => (cur && state !== 'none' ? { file: cur.file, title: cur.title, artist: cur.artist, index: tracks.findIndex((t) => t.file === cur.file) + 1, count: tracks.length } : null);
+  // null for a mere guess as well: a page without songs (the one-file version) names none
+  const now = () => (cur && state !== 'none' && !guess ? { file: cur.file, title: cur.title, artist: cur.artist, index: tracks.findIndex((t) => t.file === cur.file) + 1, count: tracks.length } : null);
   const tell = () => {
     if (!onTrack || !cur || told === cur.file) return;
     told = cur.file;
     try { onTrack(now()); } catch { /* the listener's own trouble */ }
   };
+  const hush = () => { told = null; try { if (onTrack) onTrack(null); } catch { /* the listener's own trouble */ } };
+  const none = () => { state = 'none'; hush(); };
 
-  function setSrc() {
+  function setSrc(from = 0) {
     if (!audio || !cur) return;
     audio.loop = tracks.length <= 1;
     audio.src = cur.names[nameAt];
+    if (from > 0) try { audio.currentTime = from; } catch { /* from the top */ }
   }
 
   function make() {
@@ -235,15 +278,37 @@ export function startBgm(o = {}) {
       audio.preload = 'none';
       audio.volume = Math.min(1, Math.max(0, Number(o.volume) >= 0 ? Number(o.volume) : BGM_VOLUME));
       audio.addEventListener('error', () => { failed(cur, nameAt); });
-      audio.addEventListener('playing', () => { if (state !== 'none') { state = 'playing'; guess = false; tell(); } });
+      audio.addEventListener('playing', () => {
+        if (state === 'none' || audio.paused) return; // paused again since: another tab took the music meanwhile
+        state = 'playing'; guess = false;
+        // said when this tab takes the music, not with every song: a change of song must not win it back from a tab
+        // that has just been used (the fraction: two tabs that start in the same millisecond still differ)
+        if (!mine) { mine = Date.now() + Math.random(); say(); }
+        tell();
+      });
       audio.addEventListener('pause', () => { if (state === 'playing') state = 'paused'; });
       audio.addEventListener('ended', () => { step(1); });
       setSrc();
     } catch {
       audio = null;
-      state = 'none';
+      none();
     }
     return audio;
+  }
+
+  // Two tabs of the game are one player: the music is in one of them.
+  const say = () => { try { if (tabs) tabs.postMessage({ k: 'play', at: mine, front: front() }); } catch { /* the line is closed */ } };
+  // Another tab's music has started. The tab in front comes before a hidden one (a hidden tab may start by itself
+  // after an update), then the tab that took it last; the other one falls silent until it is shown or used.
+  function heard(m) {
+    if (stopped || !m || m.k !== 'play' || !(Number(m.at) > 0)) return;
+    const ahead = front() === !!m.front ? mine > Number(m.at) : front();
+    if (ahead) { if (mine) say(); return; }
+    mine = 0;
+    yielded = true;
+    try { if (audio) audio.pause(); } catch { /* ignore */ }
+    if (state === 'playing') state = 'paused';
+    hush();
   }
 
   // The next song in the shuffled order (dir 1) or the one before (dir -1). A list that ran out is shuffled again.
@@ -268,29 +333,73 @@ export function startBgm(o = {}) {
 
   function step(dir) {
     if (stopped || state === 'none' || !cur) return;
-    if (tracks.length <= 1 && dir) { try { if (audio) { audio.currentTime = 0; } } catch { /* ignore */ } sync(); return; }
+    if (tracks.length <= 1 && dir) {
+      if (retryT) { retry(); return; }
+      try { if (audio) { audio.currentTime = 0; } } catch { /* ignore */ }
+      sync();
+      return;
+    }
+    calm();
     take(dir);
     try { if (audio) { audio.pause(); setSrc(); } } catch { /* ignore */ }
     if (state === 'playing') state = 'paused';
     sync();
   }
 
-  // The address asked for (song `t`, name number `at`) cannot be played: its next name is tried; a song with no
-  // name left is taken out of the list, and after the last song the music is left alone for this page. (An error
-  // event and a refused play() may both report the same address: once.)
+  // The address asked for (song `t`, name number `at`) did not play. The player's error does not say whether the
+  // file is not there or the network is not, so the server is asked: only a file it does not have (or that fails
+  // again at once) is left out. (An error event and a refused play() may both report the same address: once.)
   function failed(t, at) {
-    if (t !== cur || at !== nameAt || state === 'none') return;
+    if (t !== cur || at !== nameAt || state === 'none' || retryT) return;
+    const url = t.names[at];
+    const fetchFn = guess ? null : fetcher(); // the guessed bgm.mp3 is usually not there: asked for once
+    if (!fetchFn) { drop(); return; }
+    if (asking === url) return;
+    asking = url;
+    const pos = Number(audio && audio.currentTime) || 0;
+    hasFile(fetchFn, url).then((has) => {
+      if (asking !== url) return;
+      asking = '';
+      if (stopped || t !== cur || at !== nameAt || state === 'none') return; // another song was chosen meanwhile
+      brokeAt = pos;
+      if (has === null) { stall(); return; }
+      // it is there: the line was gone for a moment only
+      if (has && !(again && again.t === t && Date.now() - again.when < RETRY_MS)) { again = { t, when: Date.now() }; retry(); return; }
+      drop();
+    });
+  }
+
+  // The song's next name is tried; a song with no name left is taken out of the list, and after the last song the
+  // music is left alone for this page.
+  function drop() {
     nameAt += 1;
     if (nameAt >= cur.names.length) {
       tracks = tracks.filter((x) => x !== cur);
       order = order.filter((x) => x !== cur);
       past = past.filter((x) => x !== cur);
-      if (!tracks.length || !audio) { cur = null; state = 'none'; return; }
+      if (!tracks.length || !audio) { cur = null; none(); return; }
       if (!order.length) order = shuffled(tracks, rnd);
       cur = order.shift();
       nameAt = 0;
     }
-    try { setSrc(); } catch { state = 'none'; return; }
+    try { setSrc(); } catch { none(); return; }
+    sync();
+  }
+
+  // No answer from the network: the list stays as it is, and the song is asked for again when the browser says the
+  // network is back, at a press, or after a while.
+  const calm = () => { clearTimeout(retryT); retryT = 0; };
+  function stall() {
+    if (state === 'playing') state = 'paused';
+    hush();
+    downAt = Date.now();
+    calm();
+    retryT = setTimeout(retry, Number(o.retryMs) > 0 ? Number(o.retryMs) : RETRY_MS);
+  }
+  function retry() {
+    calm();
+    if (stopped || state === 'none' || !cur) return;
+    try { setSrc(brokeAt); } catch { none(); return; }
     sync();
   }
 
@@ -304,8 +413,11 @@ export function startBgm(o = {}) {
     if (!on) {
       try { if (audio && !audio.paused) audio.pause(); } catch { /* ignore */ }
       if (state === 'playing') state = 'paused';
+      if (told) hush();
       return;
     }
+    // a guess waits for the list; without a network retry() asks again; another tab has the music
+    if ((guess && looking) || retryT || yielded) return;
     const a = make();
     if (!a || !a.paused) return;
     const t = cur;
@@ -320,7 +432,7 @@ export function startBgm(o = {}) {
         });
       }
     } catch {
-      state = 'none';
+      none();
     }
   }
 
@@ -332,7 +444,7 @@ export function startBgm(o = {}) {
     const playing = cur && state !== 'none' ? next.find((t) => t.file === cur.file) : null;
     const same = next.length === tracks.length && next.every((t) => tracks.some((x) => x.file === t.file && x.title === t.title && x.artist === t.artist));
     if (same) return;
-    const sounding = !!(audio && !audio.paused && cur);
+    const sounding = !!(audio && !audio.paused && cur && !retryT && !asking);
     tracks = next;
     past = [];
     if (playing) {
@@ -351,6 +463,7 @@ export function startBgm(o = {}) {
       return;
     }
     if (state === 'none') state = 'idle';
+    calm();
     order = shuffled(tracks, rnd);
     cur = order.shift();
     nameAt = 0;
@@ -358,30 +471,41 @@ export function startBgm(o = {}) {
     sync();
   }
 
-  const onGesture = () => { sync(); };
-  const onVisible = () => sync();
+  // This tab is used or shown: the music is here now.
+  const onGesture = () => {
+    yielded = false;
+    if (!retryT) sync();
+    else if (Date.now() - downAt > 3000) retry(); // not at every press while the network is gone
+  };
+  const onVisible = () => { if (front()) onGesture(); else sync(); };
+  const onOnline = () => { if (retryT) retry(); else if (guess) look(false); };
+  // a finger counts as a press for the browser only when it is lifted (pointerup; touchend on an iPhone)
+  const GESTURES = ['pointerdown', 'pointerup', 'touchend', 'keydown'];
   try {
     if (usable()) {
-      win.document.addEventListener('pointerdown', onGesture, true);
-      win.document.addEventListener('keydown', onGesture, true);
+      for (const t of GESTURES) win.document.addEventListener(t, onGesture, { capture: true, passive: true });
       win.document.addEventListener('visibilitychange', onVisible);
+      if (typeof win.addEventListener === 'function') win.addEventListener('online', onOnline);
+      if (typeof win.BroadcastChannel === 'function') { tabs = new win.BroadcastChannel(TABS_LINE); tabs.onmessage = (e) => heard(e && e.data); }
     }
-  } catch { /* no sound */ }
-  sync();
+  } catch { /* no sound, or no line to the other tabs */ }
 
   // Looks which songs there are now (force: GitHub is asked even if it was asked a moment ago). Resolves to the
   // number of songs known afterwards.
   function look(force) {
     const known = () => (guess || state === 'none' ? 0 : tracks.length);
     if (typeof o.src === 'string' || Array.isArray(o.tracks) || o.discover === false || !usable() || stopped) return Promise.resolve(known());
-    let fetchFn = null;
-    try { fetchFn = typeof win.fetch === 'function' ? win.fetch.bind(win) : null; } catch { fetchFn = null; }
+    const fetchFn = fetcher();
     if (!fetchFn) return Promise.resolve(known());
-    return findTracks({ fetch: fetchFn, location: win.location, storage, force: !!force })
+    looking = true;
+    // a first visit starts with playlist.json's songs (or the lone bgm.mp3), without waiting for GitHub
+    const onListed = (list) => { looking = false; if (guess) { setTracks(list); sync(); } };
+    return findTracks({ fetch: fetchFn, location: win.location, storage, force: !!force, onListed })
       .then((list) => { setTracks(list); return known(); })
       .catch(() => known());
   }
   const ready = look(false);
+  sync();
 
   return {
     state: () => state,
@@ -396,10 +520,12 @@ export function startBgm(o = {}) {
     stop() {
       stopped = true;
       try { if (audio) audio.pause(); } catch { /* ignore */ }
+      calm();
+      try { if (tabs) tabs.close(); } catch { /* ignore */ }
       try {
-        win.document.removeEventListener('pointerdown', onGesture, true);
-        win.document.removeEventListener('keydown', onGesture, true);
+        for (const t of GESTURES) win.document.removeEventListener(t, onGesture, true);
         win.document.removeEventListener('visibilitychange', onVisible);
+        if (typeof win.removeEventListener === 'function') win.removeEventListener('online', onOnline);
       } catch { /* ignore */ }
     },
   };

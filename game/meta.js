@@ -97,6 +97,15 @@ function sfx(app, name) {
   }
 }
 
+// One payment per press (강화's 450 ms, SPEC 3.12c, for all that pays here). The second half of a quick double press used
+// to pay again: on a reveal's 한 팩 더 it met the same button of the next reveal, whose cards were never seen, and on 확인
+// it fell through to what was behind. So a press this soon after a purchase, or after a dialog closed (app.recentlyClosed,
+// the shell's clock), does nothing. A script's click (isTrusted false: the play-through tests) is no slip of the hand.
+const PRESS_GAP_MS = 450;
+let paidAt = -Infinity; // performance.now() of the last purchase
+const pressHeld = (app, e) => e.isTrusted && (performance.now() - paidAt < PRESS_GAP_MS
+  || (typeof app.recentlyClosed === 'function' && !!app.recentlyClosed()));
+
 /** Run fn once the node is in the document (dialog bodies are attached by the shell). */
 function whenAttached(node, fn) {
   let tries = 0;
@@ -1119,6 +1128,7 @@ function openCardModal(app, cardId) {
     if (el) { try { el.focus({ preventScroll: true }); } catch (err) { /* no focus, no harm */ } }
   };
   node.onclick = (e) => {
+    if (pressHeld(app, e)) return; // 선택권 쓰기 pressed twice must not reach 강화하기 behind the question
     const go = e.target.closest('[data-act="enhance"]');
     if (go) {
       if (!go.disabled) enhanceNow();
@@ -1348,6 +1358,7 @@ function shopRender(root, params, app) {
   bind(root, el, {
     app,
     click(e) {
+      if (pressHeld(app, e)) return;
       const b = e.target.closest('[data-buy]');
       if (b && !b.disabled) {
         buyItem(app, b.dataset.buy, redraw);
@@ -1379,6 +1390,7 @@ async function buyItem(app, itemId, redraw) {
     app.toast(res?.reason || '살 수 없어요', { kind: 'bad' });
     return;
   }
+  paidAt = performance.now();
   sfx(app, 'buy');
   app.commit();
   redraw();
@@ -1415,6 +1427,7 @@ async function buyFeat(app, cardId, redraw) {
     redraw();
     return;
   }
+  paidAt = performance.now();
   sfx(app, 'buy');
   app.commit();
   redraw();
@@ -1506,7 +1519,13 @@ function revealDialog(app, { title, en, items, summary, actions }) {
   };
   if (fast) start();
   whenAttached(node, start);
-  return app.dialog({ title, en, body: node, wide: items.length > 1, actions, onOpen: () => start() });
+  return app.dialog({
+    title, en, body: node, wide: items.length > 1, actions,
+    onOpen: (d) => {
+      d.addEventListener('click', (e) => { if (pressHeld(app, e)) e.stopImmediatePropagation(); }, true);
+      start();
+    },
+  });
 }
 
 /**
@@ -2442,7 +2461,7 @@ function missionsRender(root, params, app) {
   const readySum = rewardSum(readyA);
   readySum.coins += rewardSum(readyM, false).coins;
   const msDone = ms.filter((m) => m.done).length;
-  const achDone = ach.filter((a) => a.claimed).length;
+  const achDone = ach.filter((a) => a.done || a.claimed).length; // reached, its reward taken or not
   const title = titleOf(app);
 
   const el = mount(root, 'mt-missions', `

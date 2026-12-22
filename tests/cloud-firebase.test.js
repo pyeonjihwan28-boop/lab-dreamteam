@@ -289,8 +289,13 @@ await test('install: only without a platform and with a project; then window.cla
   assert.equal(await F.installFirebaseCloud({ win: withPlatform, config, sdk: pr.sdk, again: true }), false);
   assert.equal(await F.installFirebaseCloud({ win: {}, config: null, sdk: pr.sdk, again: true }), false);
   assert.equal(await F.installFirebaseCloud({ win: {}, config: { apiKey: 'k' }, sdk: pr.sdk, again: true }), false);
+  // the one-file version opened from a disk, even when it was built with the project in it
+  const onDisk = { location: { protocol: 'file:' } };
+  assert.equal(await F.installFirebaseCloud({ win: onDisk, config, sdk: pr.sdk, again: true }), false);
+  assert.equal(onDisk.claude, undefined);
+  assert.equal(F.firebaseProblem(), null, 'and that is no fault to report');
   assert.deepEqual(pr.log, [], 'nothing was asked of Firebase');
-  const win = {};
+  const win = { location: { protocol: 'https:' } };
   pr.sdk.nextUid = 'anon7';
   assert.equal(await F.installFirebaseCloud({ win, config, sdk: pr.sdk, again: true }), true);
   assert.equal(win.claude.firebase, true);

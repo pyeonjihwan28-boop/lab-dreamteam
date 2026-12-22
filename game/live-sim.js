@@ -27,7 +27,7 @@ import { cleanStyles, stylesOf, STYLE_IDS } from './playstyle.js';
 export const FIELD_K = 1.5;
 export const FIELD = Object.freeze({ w: 105 * FIELD_K, h: 68 * FIELD_K, gy0: (34 - 6) * FIELD_K, gy1: (34 + 6) * FIELD_K, boxX: 16.5 * FIELD_K, boxY0: 13.85 * FIELD_K, boxY1: 54.15 * FIELD_K });
 export const TICK_HZ = 30;
-/** A match lasts this long on the clock on the wall (the stops after a goal are not counted). */
+/** A match lasts this long on the clock on the wall (the stops after a goal are not counted). The guest counts on it too (live-net.js END_EARLY_MS): a change needs a new LIVE_VERSION. */
 export const MATCH_SECONDS = 150;
 export const MATCH_TICKS = TICK_HZ * MATCH_SECONDS;
 /** Players a side. */
@@ -80,6 +80,14 @@ export const SHOT_POWER = 70;
  * press should not be lost). Only for a ball meant for him: any other press without the ball is a tackle.
  */
 export const FIRST_TIME_S = 0.5;
+/**
+ * Receive assist (2026-12-22): while a pass is on its way to the player a side steers he runs to meet it by himself
+ * and the stick only says where he goes once he has it. (With the arrow of the pass still held he ran away from the
+ * ball and nobody got it: next to no such pass arrived.) The hand has him back at his first touch, after this many
+ * seconds - on a long pass once the ball should have been with him -, or when the stick is turned right round, away
+ * from the ball. A stick at rest never steered him here.
+ */
+export const RECEIVE_S = 0.9;
 /**
  * What the 플레이스타일 change (playstyle.js has the names; the user's list, 2026-12-20). One table, so the numbers
  * can be read and tuned in one place.
@@ -226,7 +234,7 @@ export function createMatch({ home, away, seed = 1, ai = [false, false], kick = 
   }
   const st = {
     v: 1, tick: 0, clock: 0, len: T(clamp(Number(seconds) || MATCH_SECONDS, 2, 600)), phase: 'ready', phaseT: T(1.6), score: [0, 0], goals: [],
-    teams, players, ball: { x: MID_X, y: MID_Y, vx: 0, vy: 0, owner: -1, to: -1, last: -1, kick: -1, shot: -1, shotT: 0, thru: 0, thruT: 0, air: 0, airN: 0, chip: 0, kr: 0, dead: 0, deadBy: -1, no: -1, noT: 0, safe: 0 },
+    teams, players, ball: { x: MID_X, y: MID_Y, vx: 0, vy: 0, owner: -1, to: -1, last: -1, kick: -1, shot: -1, shotT: 0, thru: 0, thruT: 0, air: 0, airN: 0, chip: 0, kr: 0, dead: 0, deadBy: -1, no: -1, noT: 0, safe: 0, into: 0, rcv: null },
     ctl: [0, N], swT: [0, 0], seen: [null, null], ai: [!!ai[0], !!ai[1]], bot: [{ mx: 0, my: 0, a: 0, b: 0, c: 0, t: 0 }, { mx: 0, my: 0, a: 0, b: 0, c: 0, t: 0 }],
     ev: { n: 0, k: '' }, px: { n: 0, list: [] }, rs: (Math.floor(Number(seed)) || 1) >>> 0, kick: kick === 1 ? 1 : 0,
     // decide: the match must have a winner (a 코인 내기): 연장전 (et), then the 승부차기 (pk); win = its winner's side
@@ -258,7 +266,7 @@ function kickoff(st, side) {
   const kp = st.players[k];
   kp.x = MID_X - sgnOf(side) * 0.9;
   kp.y = MID_Y;
-  Object.assign(b, { x: MID_X, y: MID_Y, vx: 0, vy: 0, owner: k, to: -1, last: k, kick: k, shot: -1, shotT: 0, thru: 0, thruT: 0, air: 0, airN: 0, chip: 0, kr: 0, no: -1, noT: 0, safe: 0 });
+  Object.assign(b, { x: MID_X, y: MID_Y, vx: 0, vy: 0, owner: k, to: -1, last: k, kick: k, shot: -1, shotT: 0, thru: 0, thruT: 0, air: 0, airN: 0, chip: 0, kr: 0, no: -1, noT: 0, safe: 0, into: 0, rcv: null });
   // a dead ball: a 데드 볼 player's first kick from here is special
   b.dead = T(PS.deadS); b.deadBy = k;
   st.ko = KO_BACK_T; st.koTo = -1;   // the kick-off itself: the ball goes back to a team-mate by itself (kickBack)
@@ -327,12 +335,46 @@ function kickBack(st) {
 function release(st, idx, vx, vy, to) {
   const b = st.ball;
   const p = st.players[idx];
-  b.owner = -1; b.vx = vx; b.vy = vy; b.to = to; b.last = idx; b.kick = idx; b.shot = -1; b.shotT = 0; b.thru = 0; b.thruT = 0; b.air = 0; b.airN = 0; b.chip = 0; b.kr = 0; b.dead = 0; b.deadBy = -1; b.no = idx; b.noT = T(0.4); b.safe = 0;
+  b.owner = -1; b.vx = vx; b.vy = vy; b.to = to; b.last = idx; b.kick = idx; b.shot = -1; b.shotT = 0; b.thru = 0; b.thruT = 0; b.air = 0; b.airN = 0; b.chip = 0; b.kr = 0; b.dead = 0; b.deadBy = -1; b.no = idx; b.noT = T(0.4); b.safe = 0; b.into = 0;
   const l = hyp(vx, vy) || 1;
   p.dx = vx / l; p.dy = vy / l;
   b.x = clamp(p.x + p.dx * 1.0, 0.4, FIELD.w - 0.4);
   b.y = clamp(p.y + p.dy * 1.0, 0.4, FIELD.h - 0.4);
+  // rcv: how long the receive assist lasts (ticks), and the first direction the stick has while it does
+  b.rcv = to >= 0 ? { t: Math.max(T(RECEIVE_S), meeting(st, to).t + T(0.3)), x: 0, y: 0 } : null;
 }
+
+/** Where and in how many ticks player i can first be at the rolling ball: { x, y, t } (at most 2.5 s ahead). */
+function meeting(st, i) {
+  const b = st.ball, p = st.players[i];
+  const sp = maxSpeed(p), k = Math.exp(-0.62 * DT);   // the ball slows as in moveBall
+  let x = b.x, y = b.y, vx = b.vx, vy = b.vy, t = 0;
+  while (t < T(2.5)) {
+    t += 1;
+    x += vx * DT; y += vy * DT;
+    vx *= k; vy *= k;
+    // within a step of it, a tenth of a second after he sets off
+    if (hyp(x - p.x, y - p.y) - 1.2 <= sp * Math.max(0, t * DT - 0.1)) break;
+  }
+  return { x: clamp(x, 0.6, FIELD.w - 0.6), y: clamp(y, 0.6, FIELD.h - 0.6), t };
+}
+
+/** The receive assist of one side for this tick (RECEIVE_S): it runs out, or the stick calls it off. */
+function receive(st, side, inp) {
+  const b = st.ball, r = b.rcv;
+  if (!r || r.t <= 0 || b.owner >= 0 || b.to < 0 || st.players[b.to].side !== side) return;
+  r.t -= 1;
+  const l = hyp(inp.mx, inp.my);
+  if (l < 0.5) return;
+  const mx = inp.mx / l, my = inp.my / l;
+  if (!r.x && !r.y) { r.x = mx; r.y = my; return; }
+  // turned round since the pass, and not towards the ball: that is meant (turned towards it he goes to it anyway)
+  if (mx * r.x + my * r.y > -0.5) return;
+  const p = st.players[b.to], m = meeting(st, b.to);
+  if (mx * (m.x - p.x) + my * (m.y - p.y) < -0.5 * hyp(m.x - p.x, m.y - p.y)) r.t = 0;
+}
+/** Whether the pass on its way to player i takes him to the ball whatever the stick says. */
+const receives = (st, i) => st.ball.owner < 0 && st.ball.to === i && !!st.ball.rcv && st.ball.rcv.t > 0;
 
 function pass(st, idx, mx, my) {
   const me = st.players[idx];
@@ -396,6 +438,7 @@ function pass(st, idx, mx, my) {
       const v = clamp(11 + d * 0.6, 15, 27) * (sharp ? PS.sharpSpeed : 1);
       const ang = Math.atan2(ty - me.y, tx - me.x) + (0.012 + (OVR_FX.top - Math.min(OVR_FX.top, me.ovr)) * OVR_FX.thruErr) * gauss(st) * (sharp ? PS.sharpErr : 1);
       release(st, idx, Math.cos(ang) * v, Math.sin(ang) * v, best);
+      st.ball.into = 1;
       st.ctl[me.side] = best;
       event(st, 'through');
       psFx(st, idx, 'sharp');
@@ -600,7 +643,7 @@ function helpers(st) {
     // a loose ball that is not on its way to one of my own players: my nearest player of those the game moves goes for it
     const tx = b.x + b.vx * 0.3, ty = b.y + b.vy * 0.3;
     for (let side = 0; side < 2; side++) {
-      if (b.to >= 0 && st.players[b.to].side === side) continue;
+      if (b.to >= 0 && st.players[b.to].side === side && !(b.rcv && b.rcv.t <= 0)) continue;   // (unless the hand took him away from it)
       const i = keepRole(st, side, was[side][2], nearestOutfield(st, side, tx, ty, st.ctl[side]), tx, ty);
       if (i >= 0 && hyp(st.players[i].x - tx, st.players[i].y - ty) < 24) out[side][2] = i;
     }
@@ -656,6 +699,8 @@ function targetOf(st, i, help) {
     }
     return { x: lineX + sgnOf(side) * clamp((dBall - 12) * 0.05, 0, 2.2), y: clamp(y, FIELD.gy0 - 0.6, FIELD.gy1 + 0.6), run: owner < 0 && toward ? 1 : 0.8 };
   }
+  // a pass meant for him: to where he meets it soonest; a through ball he follows into its space
+  if (owner < 0 && b.to === i && !b.into) { const m = meeting(st, i); return { x: m.x, y: m.y, run: 1 }; }
   if (owner < 0 && (b.to === i || help[2] === i)) return { x: b.x + b.vx * 0.35, y: b.y + b.vy * 0.35, run: 1 };
   if (theirs && (help[0] === i || help[1] === i)) {
     // on the line from the player with the ball to my goal: the presser right on him, the cover 7 m behind
@@ -731,14 +776,14 @@ function movePlayers(st, inputs) {
       const inp = inputs[p.side];
       const steered = st.ctl[p.side] === i;
       const len = steered ? hyp(inp.mx, inp.my) : 0;
-      if (steered && len > 0.15) {
+      if (steered && len > 0.15 && !receives(st, i)) {
         const s = Math.min(1, len);
         tvx = (inp.mx / len) * s * sp; tvy = (inp.my / len) * s * sp;
       } else if (steered && p.drb > 0) {
         // a dribble without a direction goes the way he looks
         tvx = p.dx * sp; tvy = p.dy * sp;
       } else if (!steered || (b.owner < 0 && b.to === i) || p.pos === 'GK') {
-        // moved by the game (a steered player who waits for a pass runs to it by himself)
+        // moved by the game (a steered player a pass is meant for runs to it by himself: RECEIVE_S)
         const t = targetOf(st, i, help[p.side]);
         const dx = t.x - p.x, dy = t.y - p.y;
         const d = hyp(dx, dy);
@@ -977,6 +1022,7 @@ export function step(st, inputs = []) {
   }
   control(st, 0);
   control(st, 1);
+  for (let side = 0; side < 2; side++) receive(st, side, ins[side]);
   // the two sides take turns at going first, so neither is a tick ahead with its pass or its tackle
   for (let k = 0; k < 2; k++) {
     const side = (k + st.tick) & 1;
@@ -1102,7 +1148,7 @@ function setPen(st) {
     p.dx = sg; p.dy = 0;
     row += 1;
   }
-  Object.assign(st.ball, { x: gx - sg * PK_SPOT, y: MID_Y, vx: 0, vy: 0, owner: -1, to: -1, last: kicker, kick: kicker, shot: -1, shotT: 0, thru: 0, thruT: 0, air: 0, airN: 0, chip: 0, kr: 0, dead: 0, deadBy: -1, no: -1, noT: 0, safe: 0 });
+  Object.assign(st.ball, { x: gx - sg * PK_SPOT, y: MID_Y, vx: 0, vy: 0, owner: -1, to: -1, last: kicker, kick: kicker, shot: -1, shotT: 0, thru: 0, thruT: 0, air: 0, airN: 0, chip: 0, kr: 0, dead: 0, deadBy: -1, no: -1, noT: 0, safe: 0, into: 0, rcv: null });
   st.ctl[side] = kicker;
   st.ctl[1 - side] = keeper;
   pk.kicker = kicker;

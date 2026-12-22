@@ -40,7 +40,7 @@ export function bestXIPicture(save, now = Date.now()) {
     const level = Math.max(0, Number(stars[i]) || 0);
     const lab = LAB[c.lab] || null;
     slots.push({
-      x: F.slots[i].x, y: F.slots[i].y, name: c.name, pos: c.pos,
+      x: F.slots[i].x, y: LINE_Y[F.slots[i].pos] ?? F.slots[i].y, name: c.name, pos: c.pos,
       ovr: level ? L.enhancedOvr(save, c.id) : c.ovr, level,
       tier: TIER_BY_ID[c.tier] ? c.tier : 'rook', lab: c.lab, mark: lab ? lab.mark : '', labColor: lab ? lab.color : SILVER, mom: !!c.mom,
     });
@@ -90,14 +90,24 @@ function star(ctx, cx, cy, ro, ri) {
   ctx.fill();
 }
 
-const PITCH = { x: 140, y: 286, w: 800, h: 960 };
+const PITCH = { x: 140, y: 286, w: 800, h: 976 };
 const CARD = { w: 156, h: 190 };
+// The cards are much bigger on this pitch than in the game, so each stands on its line (y in % of the pitch) and not at
+// the formation's own y: in 3-2-1 and 3-1-2 the goalkeeper covered the centre defender's name. Every line has room for a
+// card with its MOM tab and its star row (cardBox), in all four formations.
+const LINE_Y = { FW: 11.7, MF: 36.1, DF: 60.6, GK: 85 };
 
-function drawCard(ctx, s) {
-  const t = TIER_BY_ID[s.tier] || TIER_BY_ID.rook;
+/** Where a slot's card is painted: its centre and top left corner, and top / bottom with the MOM tab and the star row. */
+export function cardBox(s) {
   const cx = PITCH.x + (s.x / 100) * PITCH.w;
   const cy = PITCH.y + (s.y / 100) * PITCH.h;
   const x = Math.round(cx - CARD.w / 2), y = Math.round(cy - CARD.h / 2);
+  return { cx, x, y, w: CARD.w, h: CARD.h, top: y - 13, bottom: y + CARD.h + 29 };
+}
+
+function drawCard(ctx, s) {
+  const t = TIER_BY_ID[s.tier] || TIER_BY_ID.rook;
+  const { cx, x, y } = cardBox(s);
 
   // shadow, body, frame
   ctx.save();

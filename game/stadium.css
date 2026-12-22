@@ -212,6 +212,7 @@
 .st-of-tx { font-size: 13px; font-weight: 800; color: var(--paper); line-height: 1.3; overflow-wrap: anywhere; }
 .st-of-mile { margin-top: auto; }
 .st-of-mile .st-tr b { font-size: 16px; }
+@media (max-width: 380px) { .st-of-mile .st-tr { gap: 3px; } .st-of-mile .st-tr b { font-size: 14px; } }   /* "+1,250,000" keeps clear of its box at 360 px */
 .st-offers li.is-won { border-color: var(--green); }
 .st-offers li.is-won .st-of-pic { opacity: .45; }
 .st-offers li.is-won .st-of-tx { text-decoration: line-through; text-decoration-color: var(--green); color: var(--muted); }
