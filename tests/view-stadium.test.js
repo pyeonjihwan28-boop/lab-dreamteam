@@ -13,7 +13,8 @@ import { Crowd } from '../game/view/stands.js';
 import { VENUES } from '../game/view/venues.js';
 
 let n = 0, bad = 0;
-function test(name, fn) { try { fn(); n += 1; console.log(`ok - ${name}`); } catch (e) { bad += 1; console.log(`FAIL - ${name}\n  ${e && e.stack}`); } }
+const all = [];
+function test(name, fn) { all.push([name, fn]); }
 
 /** A 2d context that notes what is asked of it. */
 function paper() {
@@ -179,21 +180,33 @@ test('after my goal the light goes to the scorer, after theirs mine go down; by 
 
 test('every place can be painted, has people and boards, and its pictures stay under 60 MB on a phone', () => {
   for (const venue of Object.keys(VENUES)) {
-    for (const [k, dpr, quality, most] of [[14.4, 2, 'auto', 46], [17.6, 2, 'auto', 60], [40, 3, 'auto', 60], [20, 3, 'low', 22]]) {
-      const { made, canvas } = canvases(), s = createScenery({ venue, canvas, quality }), p = paper();
+    for (const [k, dpr, quality, most] of [[14.4, 2, 'auto', 44], [17.6, 2, 'auto', 59], [40, 3, 'auto', 59], [20, 3, 'low', 20]]) {
+      const { made, canvas } = canvases(), s = createScenery({ venue, canvas, quality }), p = paper(), mb = () => made.reduce((q, c) => q + c.width * c.height * 4, 0) / 1e6;
       s.fit(k, dpr);
-      let i = 0; while (s.busy && i < 4000) s.under(p.ctx, CAM, null, (i += 1) * 16);
+      let i = 0, peak = 0; while (s.busy && i < 4000) { s.under(p.ctx, CAM, null, (i += 1) * 16); peak = Math.max(peak, mb()); }
       assert.ok(!s.busy, venue);
       assert.ok(made[0].width <= Math.ceil(WORLD.w * 20), 'the still picture has its limit');
-      const mb = made.reduce((q, c) => q + c.width * c.height * 4, 0) / 1e6;
-      assert.ok(mb < most, `${venue} at ${k}: ${mb.toFixed(1)} MB`);
-      assert.ok(made.length > 2, 'the ground and tiles of people');
+      assert.ok(mb() < most, `${venue} at ${k}: ${mb().toFixed(1)} MB`);
+      assert.ok(peak < most + 4, `${venue} at ${k}, while it is painted: ${peak.toFixed(1)} MB`);
+      assert.ok(made.filter((c) => c.width).length > 2, 'the ground and tiles of people');
       s.destroy();
+      assert.equal(mb(), 0, 'nothing is kept');
     }
     const p = paper(), place = placeOf(p.ctx, { venue, k: 9, dpr: 1, make: () => null });
     assert.ok(place.sets.some((s) => s.kind === 'bench') && place.sets.length >= 3 && place.jobs.length >= 2, venue);
     for (const s of place.sets) assert.ok(s.at.every((a) => a.every((q) => q == null || Number.isFinite(q))));
   }
+});
+test('the old size stays until the new one is painted, and a window that is being pulled is painted once', async () => {
+  const { made, canvas } = canvases(), s = createScenery({ venue: 'lawn', canvas }), p = paper(), run = () => { let i = 0; while (s.busy && i++ < 4000) s.under(p.ctx, CAM, null, i * 16); };
+  s.fit(5, 1); run();
+  const first = made[0], n = made.length, shown = () => p.said.filter((c) => c[0] === 'drawImage' && c[2] === WORLD.x && c[3] === WORLD.y).at(-1)[1];
+  s.fit(5, 1); assert.ok(!s.busy, 'the same size again is nothing new');
+  for (let q = 0; q < 20; q++) { s.fit(6 + q * 0.1, 1); s.under(p.ctx, CAM, null, 5000 + q); }
+  assert.equal(made.length, n, 'not while it is being pulled'); assert.equal(shown(), first);
+  await new Promise((ok) => { setTimeout(ok, 170); });
+  s.under(p.ctx, CAM, null, 6000); assert.equal(shown(), first, 'the old one stands there while the new one is painted');
+  run(); assert.equal(shown().width, Math.ceil(WORLD.w * 7.9)); assert.equal(first.width, 0, 'and is given back then');
 });
 test('what lives in a place is drawn in every picture without a word of complaint, also with nobody watching', () => {
   for (const venue of Object.keys(VENUES)) {
@@ -209,5 +222,6 @@ test('what lives in a place is drawn in every picture without a word of complain
   }
 });
 
+for (const [name, fn] of all) { try { await fn(); n += 1; console.log(`ok - ${name}`); } catch (e) { bad += 1; console.log(`FAIL - ${name}\n  ${e && e.stack}`); } }
 console.log(`\n${n} passed, ${bad} failed`);
 if (bad) process.exitCode = 1;

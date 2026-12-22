@@ -14,7 +14,8 @@ import { venueOf } from './venues.js';
 
 const K_MAX = 20, K_LOW = 9;   // the still picture has at most so many pixels a metre: 39 MB, on a phone 21 to 30, on a weak machine 8
 const ROOM = 57e6 / 4;         // pixels of all pictures together, 4 bytes each: what the still one leaves is for the people
-const SLICE = 4, FIRST = 14;  // ms of painting in a picture: while an older one still stands there, and when there is none yet
+const SLICE = 4, FIRST = 14;   // ms of painting in a picture: while an older one still stands there, and when there is none yet
+const REST = 140;              // ms without another new size before a new size is painted (a window being pulled)
 
 /**
  * The letters of the boards and signs are fonts of the page. If they have not arrived yet: a promise of them, else null. (The
@@ -50,14 +51,18 @@ function moodOf(ev, f) {
  * canvas of that many pixels, or null where nothing can be drawn }. What it can do:
  *   fit(k, dpr)                     the picture shows k pixels a metre from now on, dpr of them to a pixel of the screen
  *   busy                            it is still being painted, a little in every picture; the old size stands there meanwhile
+ *                                   (the first time a plain ground, for a quarter of a second to one)
  *   cue(ev, frame, now)             something happened, at the moment it is drawn
  *   under(ctx, cam, frame, now)     paints what is behind the men       ctx takes metres of the pitch, cam = { x, y, w, h } is
  *   over(ctx, cam, frame, now)      ... and what is in front of them    the part that shows, now is in ms
  *   destroy()                       lets the pictures go
  */
 export function createScenery({ venue = 'night', inks = ['#fbf8ee', '#ff7a3d'], me = -1, cup = venue === 'final', quality = 'auto', reduced = () => false, canvas }) {
-  let still = null, size = 1, k = 1, dots = 1, jobs = [], crowd = null, life = null, joy = null, over = 0, fits = 0, fly = { vx: 0, vy: 0, vz: 0 };
-  const v = venueOf(venue), low = quality === 'low', make = (w, h) => canvas(Math.max(1, Math.ceil(w)), Math.max(1, Math.ceil(h)));
+  let still = null, size = 1, k = 0, dots = 1, want = null, jobs = [], crowd = null, life = null, joy = null, over = 0, fits = 0, fly = { vx: 0, vy: 0, vz: 0 };
+  const v = venueOf(venue), low = quality === 'low', made = new Set();
+  const make = (w, h) => { const c = canvas(Math.max(1, Math.ceil(w)), Math.max(1, Math.ceil(h))); if (c) made.add(c); return c; };
+  /** Gives back the memory of every picture nobody looks at any more (a phone would keep it until its next great tidying). */
+  const tidy = () => { const used = new Set([still, ...(crowd ? crowd.sets.map((s) => s.pic) : [])]); for (const c of made) if (!used.has(c)) { c.width = c.height = 0; made.delete(c); } };
   const hit = [{ net: null, frame: null }, { net: null, frame: null }], fx = new Fx({ v, inks, me, cup, low });
   const since = (h, now) => (h ? { ...h, t: Math.max(0, now - h.t0) / 1000 } : null);
   /** The match is over: its last picture may move for a while, then it stands. */
@@ -75,20 +80,24 @@ export function createScenery({ venue = 'night', inks = ['#fbf8ee', '#ff7a3d'], 
   const work = (ms) => { const t0 = performance.now(); while (jobs.length && performance.now() - t0 < ms) jobs.shift()(); };
   /** Begins to paint the place anew. anew = the people too (else only what stands still: the letters have come). */
   const paint = (anew) => {
+    tidy();
     const pic = make(WORLD.w * k, WORLD.h * k), g = pic && pic.getContext('2d');
     if (!g) { still = null; jobs = []; return; }
     g.setTransform(k, 0, 0, k, -WORLD.x * k, -WORLD.y * k);
     const o = { venue, k, dpr: dots, make, line: Math.max(0.3, (2 * dots) / k) }, place = placeOf(g, o), people = anew || !crowd ? new Crowd({ v, inks, k, make, sets: place.sets, room: ROOM - WORLD.w * WORLD.h * k * k }) : null;
-    jobs = [...groundJobs(g, o), () => { goalShade(g, v.shade); for (const x of [0, FIELD.w]) for (const y of [0, FIELD.h]) drawFlag(g, x, y, 'shade', { ink: v.shade }); }, ...place.jobs, () => { still = pic; size = k; fx.fit(g); life = place.life; }, ...(people ? [...people.jobs(), () => { crowd = people; }] : [])];
+    jobs = [...groundJobs(g, o), () => { goalShade(g, v.shade); for (const x of [0, FIELD.w]) for (const y of [0, FIELD.h]) drawFlag(g, x, y, 'shade', { ink: v.shade }); }, ...place.jobs, () => { still = pic; size = k; fx.fit(g); life = place.life; }, ...(people ? [...people.jobs(), () => { crowd = people; }] : []), tidy];
+  };
+  const start = (to) => {
+    const n = (fits += 1), late = lettersToCome();
+    k = to.k; dots = to.dots; want = null; paint(true);
+    if (late) late.then(() => { if (n === fits) paint(!!jobs.length); }, () => {});
   };
   return {
     fit(pxPerMetre, dpr = globalThis.devicePixelRatio || 1) {
-      const n = (fits += 1), late = lettersToCome();
-      k = Math.min(low ? K_LOW : K_MAX, pxPerMetre); dots = dpr * (k / pxPerMetre);
-      paint(true);
-      if (late) late.then(() => { if (n === fits) paint(!!jobs.length); }, () => {});
+      const q = Math.min(low ? K_LOW : K_MAX, pxPerMetre), to = { k: q, dots: dpr * (q / pxPerMetre), at: performance.now() };
+      if (to.k === k && to.dots === dots && (still || jobs.length)) want = null; else if (still) want = to; else start(to);
     },
-    get busy() { return jobs.length > 0; },
+    get busy() { return jobs.length > 0 || !!want; },
     cue(ev, frame, now) {
       const at = { y: ev.y, z: ev.z, power: ev.power, t0: now }, h = hit[ev.x > FIELD.w / 2 ? 1 : 0], m = moodOf(ev, frame);
       if (ev.name === 'net') h.net = { ...at, ...netHit(ev, fly) };
@@ -101,6 +110,7 @@ export function createScenery({ venue = 'night', inks = ['#fbf8ee', '#ff7a3d'], 
       if (ev.name === 'end' || (ev.name === 'whistle' && ev.extra)) crowd.late = false;
     },
     under(ctx, cam, frame, t) {
+      if (want && performance.now() - want.at > REST) start(want);
       work(still ? SLICE : FIRST);
       const calm = reduced(), now = clock(frame, t), b = frame && frame.ball;
       if (b && b.vx * b.vx + b.vy * b.vy > 36) fly = { vx: b.vx, vy: b.vy, vz: b.vz || 0 };        // how it came, for the net it goes into
@@ -116,6 +126,6 @@ export function createScenery({ venue = 'night', inks = ['#fbf8ee', '#ff7a3d'], 
       goal(ctx, 'back', cam, frame, now);
     },
     over(ctx, cam, frame, t) { const now = clock(frame, t); goal(ctx, 'front', cam, frame, now); fx.front(ctx, cam, frame, now, reduced()); },
-    destroy() { still = null; crowd = null; life = null; jobs = []; fits += 1; },
+    destroy() { still = null; crowd = null; life = null; want = null; jobs = []; fits += 1; tidy(); },
   };
 }
