@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>demo-feed</title>
+<!-- The scripted match of demo-feed.mjs through createMatchView() and createMatchSound(), for whoever builds them. Serve the
+     tree and open /tests/tools/demo.html; what can be set is in the address:
+       ?at=52.3 (s) &scene=goal &play=0 &speed=.25 &me=0|1|-1 &venue=night &quality=auto|high|low &reduced=1 &bare=1 (the picture alone)
+     In a test: await window.__demo.ready; __demo.seek(seconds) draws that moment as if it had been played up to there. -->
+<link rel="stylesheet" href="../../game/base.css">
+<link rel="stylesheet" href="../../game/components.css">
+<link rel="stylesheet" href="../../game/highlight.css">
+<link rel="stylesheet" href="../../game/live.css">
+<style>
+  body { margin: 0; padding: 8px; background: #0c0c0c; color: #ddd; font: 13px/1.4 sans-serif; overflow: auto; }
+  #box { width: min(100%, calc((100vh - 130px) * 115 / 74)); max-width: none; margin: 0 auto; }
+  body.bare { padding: 0; overflow: hidden; } body.bare #box { width: 100vw; height: 100vh; aspect-ratio: auto; border: 0; border-radius: 0; } body.bare nav { display: none; }
+  nav { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 8px auto; max-width: 1200px; }
+  nav button { padding: 5px 9px; border-radius: 6px; border: 1px solid #444; background: #1c1c1c; color: #eee; cursor: pointer; }
+  nav button[aria-pressed="true"] { border-color: #1ed760; }
+  #t { flex: 1 1 100%; } #say { flex: 1 1 100%; color: #9a9a9a; min-height: 2.8em; }
+</style>
+</head>
+<body>
+<div class="lv-stage" id="box"></div>
+<nav id="nav"><input id="t" type="range" min="0" step="0.0166667" aria-label="시각"></nav>
+<script type="module">
+import { demoFeed } from './demo-feed.mjs';
+import { createMatchView } from '../../game/view/match-view.js';
+import { createMatchSound } from '../../game/snd/match-sound.js';
+
+const q = new URLSearchParams(location.search), feed = demoFeed(), { frames, hz, scenes } = feed;
+const $ = (s) => document.querySelector(s), flag = (k) => q.get(k) === '1';
+if (flag('bare')) document.body.classList.add('bare');
+let me = Number(q.get('me') ?? 0), view = null, told = 0, at = 0, playing = q.get('play') !== '0', speed = Number(q.get('speed') || 1), last = 0, clock = 0;
+const heard = [];                                   // what the sound was asked for, newest last
+const sound = createMatchSound({ sfx: (n) => heard.push(n), me: Math.max(0, me) });
+
+function open() {
+  if (view) view.destroy();
+  view = createMatchView($('#box'), { me, venue: q.get('venue') || 'night', quality: q.get('quality') || 'auto', reduced: () => flag('reduced'), fx: () => !flag('reduced') });
+  view.setTeams(feed.teams);
+  told = 0; clock = 0;
+}
+/** Shows frame n: what has happened since the last one shown is told first, as live.js does it. */
+function show(n) {
+  const f = frames[n];
+  for (const ev of f.events) if (ev.n > told) { view.cue(ev); sound.event(ev); }
+  told = Math.max(told, f.events.length ? f.events.at(-1).n : 0);
+  const k = f.ball.owner;
+  sound.scene({ danger: f.danger, possession: k < 0 ? -1 : k < 7 ? 0 : 1, score: f.score, time: f.clock, venue: q.get('venue') || 'night' });
+  view.setFrame(f); view.draw(clock);
+  at = n;
+}
+/** The moment s seconds after the start, with the second and a half before it played through, so that marks and nets stand as they would. */
+function seek(s) {
+  const n = Math.max(0, Math.min(frames.length - 1, Math.round(s * hz)));
+  open();
+  const from = Math.max(0, n - 90);
+  told = from ? Math.max(0, ...frames[from - 1].events.map((e) => e.n)) : 0;
+  for (let i = from; i <= n; i++) { clock = (i * 1000) / hz; show(i); }
+  label();
+}
+function label() {
+  const s = scenes.filter((x) => x.at <= at / hz + 1e-6).pop(), f = frames[at];
+  $('#t').value = at / hz;
+  $('#say').textContent = `${(at / hz).toFixed(2)} s · ${s.say} · ${f.phase} ${f.score.join(':')} ${f.clock.toFixed(1)} s · 공 높이 ${f.ball.z.toFixed(1)} m · ${f.players.map((p, i) => (p.act ? `${i} ${p.act.kind}` : '')).filter(Boolean).join(' · ')} · 소리 ${heard.slice(-4).join(' ')}`;
+}
+function loop(now) {
+  if (playing) {
+    const n = Math.min(frames.length - 1, at + 1e-9 + ((Math.min(100, now - last) * speed) / 1000) * hz + (loop.left || 0)), k = Math.floor(n);
+    loop.left = n - k;
+    if (k > at) { clock += ((k - at) * 1000) / hz; show(k); label(); }
+    if (k >= frames.length - 1) seek(0);
+  }
+  last = now;
+  requestAnimationFrame(loop);
+}
+$('#t').max = (frames.length - 1) / hz;
+$('#t').oninput = (e) => { playing = false; seek(Number(e.target.value)); };
+const nav = $('#nav'), button = (text, fn, first) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = text; b.onclick = fn; nav.insertBefore(b, first ? $('#t') : null); return b; };
+button('재생/멈춤', () => { playing = !playing; }, true);
+button('-1', () => { playing = false; seek(at / hz - 1 / hz); }, true);
+button('+1', () => { playing = false; seek(at / hz + 1 / hz); }, true);
+for (const v of [1, 0.25]) button(`x${v}`, () => { speed = v; }, true);
+for (const s of scenes) button(s.name, () => seek(s.at), true);
+const say = document.createElement('div'); say.id = 'say'; nav.append(say);
+const scene = scenes.find((s) => s.name === q.get('scene'));
+seek(Number(q.get('at') ?? (scene ? scene.at : 0)));
+requestAnimationFrame((t) => { last = t; requestAnimationFrame(loop); });
+window.__demo = { ready: true, feed, seek, play: (on = true) => { playing = on; }, get at() { return at / hz; }, heard, view: () => view };
+</script>
+</body>
+</html>
