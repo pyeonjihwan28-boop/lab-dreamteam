@@ -4,39 +4,38 @@
 
 import { LAB as LABS } from '../data.js';
 import { FIELD } from '../live-sim.js';
-import { ASH, COAL, COAL2, FIELD as GREEN, FIELD2, GOLD, INK, LAB, PAPER, PAPER2, RULE, SKIN, SLASH } from '../palette.js';
+import { ASH, COAL, COAL2, FIELD as GREEN, FIELD2, INK, LAB, PAPER, PAPER2, RULE, SKIN, SLASH } from '../palette.js';
 import { UP, raised } from './camera.js';
 import { WORLD } from './ground.js';
-import { SUN, mix, seeded, shape, trace } from './pen.js';
-import { venueOf } from './venues.js';
+import { mix, seeded, shape, trace } from './pen.js';
 
-const W = FIELD.w, H = FIELD.h, MX = W / 2, MY = H / 2, X0 = WORLD.x, X1 = WORLD.x + WORLD.w, Y0 = WORLD.y, Y1 = WORLD.y + WORLD.h;
+const W = FIELD.w, MX = W / 2, X0 = WORLD.x, Y0 = WORLD.y;
 /**
  * Where the boards stand, m. The ball comes back at the lines themselves, so they stand right behind them; behind the goals they
  * step back and leave room for the net. `high` = how far up the picture a board goes.
  */
 export const EDGE = Object.freeze({ far: -1.1, near: 105.4, side: 1.15, deep: 4.7, from: 38.6, to: 63.4, high: 2.5, tilt: 0.9 });
-const box = (g, x, y, w, h, ink) => { g.fillStyle = ink; g.fillRect(x, y, w, h); };
+export const box = (g, x, y, w, h, ink) => { g.fillStyle = ink; g.fillRect(x, y, w, h); };
 /** Runs fn with everything outside the rectangle covered. */
-const inside = (g, x, y, w, h, fn) => { g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip(); fn(); g.restore(); };
+export const inside = (g, x, y, w, h, fn) => { g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip(); fn(); g.restore(); };
 
 // ---- boards ---------------------------------------------------------------------------------------------------------------
 
 /** The lab's black pattern on its ink, in a field of w x h. */
-const PATTERN = {
+export const PATTERN = {
   KH: (g, x, y, w, h) => { for (let i = h * 0.24; i < w - h * 0.1; i += h * 0.58) box(g, x + i, y, h * 0.24, h, INK); },
   SY: (g, x, y, w, h) => { box(g, x, y + h * 0.18, w, h * 0.2, INK); box(g, x, y + h * 0.6, w, h * 0.2, INK); },
   KL: (g, x, y, w, h) => shape(g, [[x + w * 0.5, y], [x + w * 0.5 + h * 0.5, y], [x + w * 0.5 + h * 0.5 - h * SLASH, y + h], [x + w * 0.5 - h * SLASH, y + h]], INK),
   PP: (g, x, y, w, h) => box(g, x + w / 2, y, w / 2, h, INK),
 };
 /** The ///, s high, its lower left corner at (x, y + s). */
-function slashes(g, x, y, s, ink) { for (let k = 0; k < 3; k++) { const q = x + k * s * 0.47; shape(g, [[q + s * SLASH, y], [q + s * SLASH + s * 0.3, y], [q + s * 0.3, y + s], [q, y + s]], ink); } }
+export function slashes(g, x, y, s, ink) { for (let k = 0; k < 3; k++) { const q = x + k * s * 0.47; shape(g, [[q + s * SLASH, y], [q + s * SLASH + s * 0.3, y], [q + s * 0.3, y + s], [q, y + s]], ink); } }
 /** Who has a board: the cup, the four labs, our team. */
 const BOARDS = [['cup', 'LAB FOOTBALL CUP'], ['KH', LABS.KH.short], ['SY', LABS.SY.short], ['dt', '연구실 드림팀'], ['KL', LABS.KL.short], ['PP', LABS.PP.short]];
-const boardInk = (who) => (who === 'cup' ? GREEN : who === 'dt' ? PAPER : LAB[who]);
+export const boardInk = (who) => (who === 'cup' ? GREEN : who === 'dt' ? PAPER : LAB[who]);
 export const LETTERS = '"Barlow Condensed", "Gothic A1", "Arial Narrow", sans-serif', HANGUL = '"Gothic A1", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif';
 /** Words painted in pixels at a place in metres, where the letters are drawn best; size in m. Gives how wide they are, m. */
-function say(g, k, text, x, y, size, face, ink, space = 0, paint = true) {
+export function say(g, k, text, x, y, size, face, ink, space = 0, paint = true) {
   g.save(); g.setTransform(1, 0, 0, 1, (x - X0) * k, (y - Y0) * k); g.font = `900 ${(size * k).toFixed(1)}px ${face}`; g.fillStyle = ink; g.textBaseline = 'middle';
   if ('letterSpacing' in g) g.letterSpacing = `${(space * size * k).toFixed(2)}px`;
   const m = g.measureText(text), wide = m && m.width ? m.width / k : text.length * size * 0.8;
@@ -155,7 +154,7 @@ export class Crowd {
     g.save(); g.setTransform(k, 0, 0, k, px, py); g.beginPath(); g.rect(0, 0, s.tw, s.th); g.clip();
     for (const q of seats(s.kind, s.w, s.rows, s.step, s.wide)) {
       const seat = r(), lab = r(), of = r(), pick = r(), own = r(), jx = (r() - 0.5) * 0.24, jy = (r() - 0.5) * 0.14;
-      if (seat > this.v.crowd * 0.62 + 0.4) continue;
+      if (seat > (s.fill ?? this.v.crowd * 0.62 + 0.4)) continue;
       const fan = lab < 0.34 + this.v.crowd * 0.3 ? (of < h ? 0 : of < h + a ? 1 : -1) : -1;
       const lit = s.kind === 'near' ? 0.3 : 1 - q.row / (s.rows + 0.6), dark = s.kind === 'near' ? 0.62 : (fan >= 0 ? 0.6 : 0.5) * (1 - lit) + 0.06;
       const c = { shirt: mix(fan >= 0 ? this.inks[fan] : PLAIN[Math.floor(pick * PLAIN.length)], INK, dark), head: s.kind === 'near' ? '#141311' : mix(own < 0.5 ? '#8f7c68' : '#6f6052', INK, 0.62 * (1 - lit) + 0.08), hand: mix(SKIN, INK, 0.5 * (1 - lit) + 0.12) };
@@ -203,55 +202,4 @@ export class Crowd {
       }
     }
   }
-}
-
-// ---- the places ------------------------------------------------------------------------------------------------------------
-
-const BAY = 13.4, FARX = -1.65, SIDEY = -15.6, SEAT = 1.68;   // a block of a stand with its aisle; where the first one begins
-/** The blocks of a ground with stands all round. */
-function bowlSets(rows) {
-  const row = [0, 1, 2, 0, 1, 3, 2, 4, 5, 3, 4, 5], far = [], left = [], right = [], near = [];
-  for (let i = 0; i < 12; i++) { far.push([FARX + i * BAY - 0.9 + 0.6, 0, row[i]]); near.push([FARX + i * BAY - 0.9 + 0.6, 0, row[i]]); }
-  for (let i = 0; i < 9; i++) { const y = SIDEY + i * 14; right.push([W + 6.7 - 0.9, y, [4, 5, 4, 3, 5, 4, 2, 5, 4][i]]); left.push([-6.7 + 0.9 - 6 * 1.62 - 1.8, y, [1, 0, 1, 2, 0, 1, 3, 0, 1][i], 1]); }
-  const set = (kind, w, n, step, at) => ({ kind, w, rows: n, step, wide: SEAT, at });
-  const f = set('far', BAY - 1.2, rows, 1.6, far), n = set('near', BAY - 1.2, 1, 1.6, near);
-  // (x, y) of a tile is its upper left corner: the front row's shoulders stand at FRONT
-  for (const a of f.at) a[1] = -4.7 - ((rows - 1) * 1.6 + 2.6);
-  for (const a of n.at) a[1] = 108.6 - 2.6;
-  return [f, set('side', 12.8, 6, 1.62, [...left, ...right]), n];
-}
-/** The still part of a stand: steps, aisles, empty seats, what is under the roof. */
-function terraces(g, { rows }) {
-  box(g, X0, Y0, X1 - X0, -3.4 - Y0, INK);
-  for (const out of [-1, 1]) { const x = out > 0 ? W + 2.4 : X0; box(g, x, Y0, X1 - W - 2.4, Y1 - Y0, INK); }
-  box(g, X0, EDGE.near, X1 - X0, Y1 - EDGE.near, INK);
-  const line = mix(COAL2, INK, 0.25);
-  for (let j = 0; j < rows; j++) box(g, X0, -4.35 - j * 1.6, X1 - X0, 0.14, line);
-  for (let i = 0; i < 6; i++) for (const out of [-1, 1]) box(g, out > 0 ? W + 6.4 + i * 1.62 : -6.4 - i * 1.62 - 0.14, Y0, 0.14, Y1 - Y0, line);
-  // aisles
-  for (let i = 0; i <= 12; i++) for (let j = 0; j < rows; j++) for (const h of [0, 0.8]) box(g, FARX + i * BAY - 0.55, -4.55 - j * 1.6 - h, 1.05, 0.26, j < 2 ? RULE : COAL2);
-  for (let i = 0; i <= 9; i++) for (let j = 0; j < 6; j++) for (const h of [0, 0.8]) for (const out of [-1, 1]) box(g, out > 0 ? W + 6.7 + j * 1.62 + h : -6.7 - j * 1.62 - h - 0.26, SIDEY + i * 14 - 0.35, 0.26, 1.05, j < 2 ? RULE : COAL2);
-  // the walk between the boards and the first row
-  for (const out of [-1, 1]) { box(g, out > 0 ? W + 2 : -6.2, Y0, 4.2, Y1 - Y0, COAL); box(g, out > 0 ? W + 6.2 : -6.4, Y0, 0.2, Y1 - Y0, RULE); }
-  box(g, X0, EDGE.near, X1 - X0, 1.4, COAL);
-}
-/** The roof over the far stand, with its lamps. */
-function roof(g, kind) {
-  if (kind === 'stand') {
-    for (let i = 0; i <= 12; i++) box(g, FARX + i * BAY - 0.25, -13.6, 0.4, 9, RULE);
-    box(g, X0, Y0, X1 - X0, 2.6, COAL2); box(g, X0, -13.5, X1 - X0, 0.5, PAPER);
-    for (let i = 0; i < 12; i++) box(g, FARX + (i + 0.5) * BAY - 2.2, -12.95, 4.4, 0.5, PAPER);
-  } else {
-    const at = (x) => -15.5 + ((x - MX) / 96) ** 2 * 1.5, l = [];
-    for (let x = X0; x <= X1; x += 4) l.push([x, at(x)]);
-    shape(g, [...l, [X1, Y0], [X0, Y0]], COAL2);
-    g.strokeStyle = PAPER; g.lineWidth = 0.4; trace(g, l); g.stroke();
-    for (let x = X0 + 2, i = 0; x < X1; x += 4.4, i++) box(g, x, at(x + 1.1) + 0.3, 2.2, 0.6, i % 2 ? PAPER : ASH);
-  }
-}
-
-/** What a place is made of: { sets (its people), jobs (its still parts) }. o = { venue, k, dpr }. */
-export function placeOf(g, o) {
-  const v = venueOf(o.venue), rows = v.back === 'bowl' ? 6 : 5;
-  return { sets: bowlSets(rows), jobs: [() => terraces(g, { rows }), () => roof(g, v.back), () => boards(g, o)] };
 }

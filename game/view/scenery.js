@@ -6,7 +6,8 @@ import { FIELD } from '../live-sim.js';
 import { WORLD, groundJobs } from './ground.js';
 import { drawFlag, drawGoal, goalShade } from './goal.js';
 import { FIELD as GREEN } from '../palette.js';
-import { Crowd, placeOf } from './stands.js';
+import { placeOf } from './places.js';
+import { Crowd } from './stands.js';
 import { venueOf } from './venues.js';
 
 const K_MAX = 16;             // the still picture has at most so many pixels a metre: 25 MB
