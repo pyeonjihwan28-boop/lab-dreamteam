@@ -6,10 +6,10 @@
 
 import { hashStr, mulberry32, LAB } from './data.js';
 
-const INK = '#121212';
+const INK = '#0e100f';
 const GREEN = '#1ed760';
-const PAPER = '#ffffff';
-const CHAR = '#2a2a2a';
+const PAPER = '#fbf8ee';
+const CHAR = '#2c332e';
 
 const FONT_NUM = 'Barlow Condensed,Arial Narrow,system-ui,sans-serif';
 const FONT_KO = 'Gothic A1,system-ui,sans-serif';
@@ -142,18 +142,32 @@ function ballSVG(cx, cy, r, sw = 0.9) {
 // Emblem
 // ---------------------------------------------------------------------------
 
-/** Round badge in the lab colour with the 2-char mark, black ring. */
-export function emblemSVG(labCode, { size = 28 } = {}) {
+/**
+ * Lab badge: one spot ink, one black pattern, one outline shape per lab, so a team is known without its colour.
+ * KH shield + stripes, SY roundel + hoops, KL diamond + sash, PP hexagon + halves; DT (my 드림팀) a paper plate with ///.
+ * The two letters are drawn only where they reach 13 px (from 44 px; `letters` forces it).
+ */
+const BADGE = {
+  KH: { d: 'M4.400 4.400H35.600V21.500C35.600 29.400 29 34.200 20 37.200C11 34.200 4.400 29.400 4.400 21.500Z', p: 'M11.200 0h4.600v40h-4.600zM24.200 0h4.600v40h-4.600z' },
+  SY: { d: 'M37 20A17 17 0 1 0 3 20A17 17 0 1 0 37 20Z', p: 'M0 10.200h40v5h-40zM0 24.800h40v5h-40z' },
+  KL: { d: 'M20 2.400L37.600 20L20 37.600L2.400 20Z', p: 'M-2 25.500L25.500 -2L33.500 6L6 33.500Z' },
+  PP: { d: 'M11.600 4H28.400L37.400 20L28.400 36H11.600L2.600 20Z', p: 'M20 0h20v40H20z' },
+  DT: { d: 'M4 6H36V34H4Z', p: '' },
+};
+export function emblemSVG(labCode, { size = 28, letters } = {}) {
   const lab = LAB[labCode];
-  const s = num(size, 28);
-  const color = lab ? lab.color : GREEN;
-  const mark = lab ? lab.mark : '?';
-  const name = lab ? lab.name : String(labCode ?? '');
-  return `<svg class="emblem" xmlns="http://www.w3.org/2000/svg" width="${s}" height="${s}" viewBox="0 0 40 40" role="img" aria-label="${xe(name)}">`
-    + `<circle cx="20" cy="20" r="18.3" fill="${color}" stroke="${INK}" stroke-width="3.4"/>`
-    + `<circle cx="20" cy="20" r="14.3" fill="none" stroke="${INK}" stroke-width="0.9" stroke-dasharray="1.6 1.4" opacity="0.45"/>`
-    + `<text x="20" y="25.4" text-anchor="middle" font-family="${FONT_KO}" font-weight="900" font-size="15" fill="${INK}"`
-    + ` textLength="${mark.length > 1 ? 25 : 12}" lengthAdjust="spacingAndGlyphs">${xe(mark)}</text></svg>`;
+  const s = num(size, 28), code = lab ? labCode : 'DT', color = lab ? lab.color : PAPER, mark = lab ? lab.mark : '';
+  const name = lab ? lab.name : '드림팀', g = BADGE[code], id = uid();
+  const tx = lab && (letters === undefined ? s >= 44 : letters);
+  return `<svg class="emblem emblem-${code}" xmlns="http://www.w3.org/2000/svg" width="${s}" height="${s}" viewBox="0 0 40 40" role="img" aria-label="${xe(name)}">`
+    + `<clipPath id="${id}"><path d="${g.d}"/></clipPath>`
+    + `<path d="${g.d}" fill="${color}" stroke="${INK}" stroke-width="4.400" stroke-linejoin="miter"/><g clip-path="url(#${id})">`
+    + (g.p ? `<path d="${g.p}" fill="${INK}"/>` : `<path d="M8 29.500l6.900-19h4.700l-6.900 19zM15.600 29.500l6.900-19h4.700l-6.900 19zM23.200 29.500l6.900-19h4.700l-6.900 19z" fill="${INK}"/>`)
+    + (tx ? `<path d="M-2 13H42V27.200H-2Z" fill="${INK}"/>` : '')
+    + (lab ? `<path d="${g.d}" fill="none" stroke="${color}" stroke-width="5.200" stroke-linejoin="miter"/>` : '')
+    + '</g>'
+    + (tx ? `<path d="M${code === 'KL' ? 3.4 : 5.2} 13H${code === 'KL' ? 36.6 : 34.8}V27.200H${code === 'KL' ? 3.4 : 5.2}Z" fill="${INK}"/><text x="20" y="24.700" text-anchor="middle" font-family="${FONT_KO}" font-weight="900" font-size="12.600" fill="${color}">${xe(mark)}</text>` : '')
+    + '</svg>';
 }
 
 // ---------------------------------------------------------------------------
@@ -171,13 +185,14 @@ const POSES = {
     neck: [[30.4, 38.6, 3.3], [28.6, 34.6, 3.1]],
     head: [28.4, 30.6, 5.4],
     hair: [26.8, 29.8, 5.0],
-    nearLeg: [[47, 55.5, 5.4], [62, 47.5, 3.9], [68.6, 44, 3.7], [75.6, 40.2, 2.3], [82.6, 37.4, 2.0]],
+    nearLeg: [[47, 55.5, 5.4], [60, 46, 3.9], [64.8, 41.4, 3.7], [69.4, 35.6, 2.3], [74.4, 31, 2.0]],
     farLeg: [[44, 57, 5.2], [49.6, 71, 3.8], [46.6, 76.4, 3.5], [42.4, 82, 2.3], [49.6, 84.6, 2.0]],
     nearArm: [[31.8, 37.6, 3.4], [40.6, 30.6, 2.8], [48.6, 26, 2.2], [51, 25, 2.5]],
     farArm: [[28.4, 40.6, 3.3], [19.6, 47, 2.7], [13.4, 53.4, 2.1], [12, 55.4, 2.4]],
     shorts: [[[47, 55.5, 6.3], [54, 51.8, 5.4]], [[44, 57, 6.1], [47, 63.6, 5.2]]],
-    ball: [88.4, 30.6, 5.8],
-    trail: [[73.5, 21, 10, 1.2], [76.5, 26.5, 7, 0.9]],
+    ball: [64.6, 21.4, 5.8],
+    trail: [[52, 26, 7, 0.9]],
+    up: true,
   },
   // Full-stretch diving save, fingertips on the ball at the top corner.
   GK: {
@@ -225,7 +240,114 @@ const POSES = {
     ball: [74.6, 81, 5.8],
     ground: true,
   },
+  // a header at the far post
+  FW2: {
+    disc: [50, 48, 33],
+    torso: { h: [42, 56], s: [51.5, 36.5], wh: 6.0, ww: 5.3, ws: 7.8 },
+    neck: [[51.8, 36, 3.3], [54.6, 32, 3.1]], head: [57.6, 27.8, 5.4], hair: [55.8, 27, 5.0],
+    nearLeg: [[43.4, 57, 5.4], [47.4, 71, 3.9], [42.6, 76, 3.7], [35.8, 79.6, 2.3], [31.6, 84, 2.0]],
+    farLeg: [[41, 56.6, 5.2], [35, 68.4, 3.8], [28.8, 69.6, 3.5], [21, 70, 2.3], [16, 73.4, 2.0]],
+    nearArm: [[49.6, 38.8, 3.4], [39.6, 43.4, 2.8], [32.6, 37.4, 2.2], [31.2, 35.6, 2.5]],
+    farArm: [[53.6, 37.4, 3.3], [63.4, 43.4, 2.7], [70.6, 39.4, 2.1], [72.4, 38.4, 2.4]],
+    shorts: [[[43.4, 57, 6.3], [45.2, 63, 5.4]], [[41, 56.6, 6.1], [38, 62.2, 5.2]]],
+    ball: [68, 16.4, 5.8], trail: [[58, 22, 7, 0.9]], up: true,
+  },
+  // a low drive, the leg swung through
+  FW3: {
+    disc: [50, 50, 33],
+    torso: { h: [44, 54], s: [40, 33], wh: 6.0, ww: 5.3, ws: 7.8 },
+    neck: [[40.2, 32.6, 3.3], [41, 28.4, 3.1]], head: [42, 24, 5.4], hair: [40.4, 22.8, 5.0],
+    nearLeg: [[45.6, 55, 5.4], [59, 58.6, 3.9], [65, 62, 3.7], [71.6, 65.4, 2.3], [78, 62.4, 2.0]],
+    farLeg: [[42.4, 55, 5.2], [42.4, 69.4, 3.8], [40.2, 75.4, 3.5], [38.4, 81.6, 2.3], [45.2, 84, 2.0]],
+    nearArm: [[38.4, 35.6, 3.4], [28.4, 41, 2.8], [20.4, 37.2, 2.2], [18.6, 36, 2.5]],
+    farArm: [[42.4, 34.6, 3.3], [52, 39.6, 2.7], [59.6, 34.8, 2.1], [61.2, 33.6, 2.4]],
+    shorts: [[[45.6, 55, 6.3], [51.6, 56.6, 5.4]], [[42.4, 55, 6.1], [42.4, 61.4, 5.2]]],
+    ball: [89, 58.6, 5.8], trail: [[78, 66, 9, 1.1]], ground: true, side: true,   // always kicks to the left: the right column belongs to the icons
+  },
+  // up at the corner flag of the area: both hands on the ball
+  GK2: {
+    disc: [50, 46, 33],
+    torso: { h: [47, 59], s: [50, 38.5], wh: 6.0, ww: 5.3, ws: 7.8 },
+    neck: [[50.2, 38, 3.3], [51.4, 34.4, 3.1]], head: [52.4, 30.2, 5.4], hair: [50.8, 29.4, 5.0],
+    nearLeg: [[48.6, 60, 5.4], [60.6, 62.6, 3.9], [61.6, 68.6, 3.7], [61.4, 75.6, 2.3], [67.8, 77.6, 2.0]],
+    farLeg: [[45.6, 60, 5.2], [43.6, 73, 3.8], [40.6, 77.6, 3.5], [37.8, 82.6, 2.3], [43.4, 85.6, 2.0]],
+    nearArm: [[52.2, 40, 3.4], [62.4, 34.6, 2.8], [65.4, 24.8, 2.2]],
+    farArm: [[48.4, 38.4, 3.3], [44.6, 28, 2.7], [52, 19.6, 2.1]],
+    gloves: [[[52, 19.6, 2.9], [54.6, 16.8, 3.3]], [[65.4, 24.8, 3.0], [66.4, 20.4, 3.4]]],
+    shorts: [[[48.6, 60, 6.3], [54.6, 61.4, 5.4]], [[45.6, 60, 6.1], [44.6, 66, 5.2]]],
+    ball: [61.4, 11.6, 5.8], trail: [[70, 13, 9, 1.0]], up: true,
+  },
+  // wide and big in front of the striker
+  GK3: {
+    disc: [50, 50, 33],
+    torso: { h: [48, 55], s: [50.5, 35], wh: 6.2, ww: 5.6, ws: 8.4 },
+    neck: [[50.6, 34.6, 3.3], [51.6, 30.6, 3.1]], head: [52.6, 26.2, 5.4], hair: [51, 25.2, 5.0],
+    nearLeg: [[50, 56, 5.4], [62.4, 62.6, 3.9], [65, 69, 3.7], [67.4, 77, 2.3], [74, 79.6, 2.0]],
+    farLeg: [[46, 56, 5.2], [34.6, 63.4, 3.8], [30.4, 69.4, 3.5], [26, 77, 2.3], [19.8, 80, 2.0]],
+    nearArm: [[53, 37, 3.4], [64.6, 40.8, 2.8], [73.6, 34.8, 2.2]],
+    farArm: [[47.6, 37, 3.3], [36, 40.6, 2.7], [27, 34.4, 2.1]],
+    gloves: [[[27, 34.4, 2.9], [23.4, 31.4, 3.3]], [[73.6, 34.8, 3.0], [77.4, 32, 3.4]]],
+    shorts: [[[50, 56, 6.3], [56, 59.4, 5.4]], [[46, 56, 6.1], [40.4, 59.6, 5.2]]],
+    ball: [85.6, 26.2, 5.8], trail: [[91, 21.6, 7, 0.9]], ground: true,
+  },
+  // the block: low, long front leg to the ball
+  DF2: {
+    disc: [48, 52, 33],
+    torso: { h: [42, 58], s: [47.5, 38], wh: 6.0, ww: 5.3, ws: 7.8 },
+    neck: [[47.8, 37.6, 3.3], [50, 33.8, 3.1]], head: [52.4, 29.6, 5.4], hair: [50.8, 28.6, 5.0],
+    nearLeg: [[43.4, 59, 5.4], [57, 64.4, 3.9], [62.4, 69, 3.7], [69, 74.6, 2.3], [75.4, 72.6, 2.0]],
+    farLeg: [[40.8, 59, 5.2], [31, 68, 3.8], [26.8, 73, 3.5], [21.6, 79, 2.3], [24.6, 84, 2.0]],
+    nearArm: [[45.4, 40.4, 3.4], [35.4, 45.6, 2.8], [28.4, 39.6, 2.2], [27, 38, 2.5]],
+    farArm: [[49.6, 39.2, 3.3], [59.6, 44.4, 2.7], [67.4, 40.6, 2.1], [69.2, 39.6, 2.4]],
+    shorts: [[[43.4, 59, 6.3], [49.4, 61.6, 5.4]], [[40.8, 59, 6.1], [36.2, 63.4, 5.2]]],
+    ball: [84.2, 75, 5.8], ground: true,
+  },
+  // the clearance: straight up, arms out, head on the ball
+  DF3: {
+    disc: [50, 48, 33],
+    torso: { h: [48, 58], s: [48.6, 37.4], wh: 6.0, ww: 5.3, ws: 7.8 },
+    neck: [[48.8, 37, 3.3], [50, 33, 3.1]], head: [51.4, 28.8, 5.4], hair: [49.8, 27.8, 5.0],
+    nearLeg: [[49.6, 59, 5.4], [59.4, 67.4, 3.9], [56.4, 73, 3.7], [52.6, 78.8, 2.3], [57.8, 82.6, 2.0]],
+    farLeg: [[46.6, 59, 5.2], [42.4, 72, 3.8], [37, 75.4, 3.5], [31, 79.4, 2.3], [26.8, 83.6, 2.0]],
+    nearArm: [[50.8, 39.6, 3.4], [61.8, 40, 2.8], [67.4, 31.6, 2.2], [68.6, 29.6, 2.5]],
+    farArm: [[46.2, 39.2, 3.3], [35.6, 41.2, 2.7], [29, 33.4, 2.1], [27.8, 31.6, 2.4]],
+    shorts: [[[49.6, 59, 6.3], [54.4, 63, 5.4]], [[46.6, 59, 6.1], [44.6, 65, 5.2]]],
+    ball: [60.4, 16.4, 5.8], trail: [[66, 10, 8, 1.0]], up: true,
+  },
+  // the pass, one arm already showing where the next one goes
+  MF2: {
+    disc: [50, 50, 33],
+    torso: { h: [44, 54], s: [46.5, 33], wh: 6.0, ww: 5.3, ws: 7.8 },
+    neck: [[46.6, 32.6, 3.3], [47.6, 28.6, 3.1]], head: [48.8, 24.2, 5.4], hair: [47.2, 23.2, 5.0],
+    nearLeg: [[45.4, 55, 5.4], [54.4, 66, 3.9], [53.6, 72.4, 3.7], [53.4, 79.4, 2.3], [60.2, 81.4, 2.0]],
+    farLeg: [[42.8, 55, 5.2], [38.6, 68.4, 3.8], [33.4, 72.4, 3.5], [27.4, 76.6, 2.3], [23.8, 81.6, 2.0]],
+    nearArm: [[48, 35.4, 3.4], [58.6, 36.2, 2.8], [68.6, 31.6, 2.2], [71.2, 30.4, 2.5]],
+    farArm: [[44.4, 35, 3.3], [35.4, 41, 2.7], [31.6, 49, 2.1], [31.4, 51.2, 2.4]],
+    shorts: [[[45.4, 55, 6.3], [49.6, 60.2, 5.4]], [[42.8, 55, 6.1], [41, 61, 5.2]]],
+    ball: [71.6, 80.6, 5.8], ground: true,
+  },
+  // the drag-back: sole on the ball
+  MF3: {
+    disc: [50, 50, 33],
+    torso: { h: [46, 55], s: [41, 34.6], wh: 6.0, ww: 5.3, ws: 7.8 },
+    neck: [[41.2, 34.2, 3.3], [42.2, 30, 3.1]], head: [43.8, 25.8, 5.4], hair: [42.2, 24.8, 5.0],
+    nearLeg: [[47.6, 56, 5.4], [60, 58, 3.9], [62.4, 64, 3.7], [64.4, 70.6, 2.3], [70.8, 71.4, 2.0]],
+    farLeg: [[44.4, 56, 5.2], [42.8, 70, 3.8], [39.8, 75.6, 3.5], [37.4, 81.6, 2.3], [44.2, 84, 2.0]],
+    nearArm: [[42.6, 37, 3.4], [52.4, 41.6, 2.8], [60.6, 37, 2.2], [62.4, 35.8, 2.5]],
+    farArm: [[39, 36.4, 3.3], [28.6, 39.2, 2.7], [21.6, 32.8, 2.1], [20.2, 31.2, 2.4]],
+    shorts: [[[47.6, 56, 6.3], [53.4, 57, 5.4]], [[44.4, 56, 6.1], [43.6, 62, 5.2]]],
+    ball: [68.8, 79.2, 5.8], ground: true,
+  },
 };
+/** Which of the three poses of his position a card shows: neighbours in a squad differ, and so do one player's editions. */
+const POSE_KEYS = { FW: ['FW', 'FW3', 'FW2'], MF: ['MF', 'MF2', 'MF3'], DF: ['DF', 'DF2', 'DF3'], GK: ['GK', 'GK2', 'GK3'] };
+function poseKeyOf(c) {
+  const list = POSE_KEYS[c.pos];
+  if (!list) return 'MF';
+  const m = /-(\d+)$/.exec(String(c.id ?? ''));
+  const ed = c.edition === 'B' ? 0 : Math.ceil((Number(c.edition) || 0) / 2);   // 01, 02 -> 1; 03, 04 -> 2: a lab's three editions differ
+  return list[((m ? Number(m[1]) : hashStr(c.person ?? '')) + ed) % list.length];
+}
 
 /**
  * Torso as a tapered polygon (broad shoulders, narrow waist), counter-clockwise.
@@ -248,9 +370,23 @@ function sleeveChain(arm, k = 0.45, dr = 0.85) {
   return [[a[0], a[1], a[2] - dr], [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] - dr - 0.15]];
 }
 
+/** The lab's kit pattern as black shapes along the torso (clipped to the shirt). */
+function shirtPatternD(kind, T) {
+  const [hx, hy] = T.h, [sx, sy] = T.s;
+  const L = Math.hypot(sx - hx, sy - hy), ux = (sx - hx) / L, uy = (sy - hy) / L, nx = -uy, ny = ux;
+  const at = (t, w) => `${f1(hx + ux * L * t + nx * w)} ${f1(hy + uy * L * t + ny * w)}`;
+  const band = (t0, w0, w1, t1) => `M${at(t0, w0)}L${at(t0, w1)}L${at(t1, w1)}L${at(t1, w0)}Z`;
+  const w = T.ws * 1.2;
+  if (kind === 'stripes') return [-0.46, 0.46].map((x) => band(-0.1, x * T.ws - 1.25, x * T.ws + 1.25, 1.1)).join('');
+  if (kind === 'hoops') return [0.16, 0.42, 0.68].map((y) => band(y, -w, w, y + 0.12)).join('');
+  if (kind === 'sash') return `M${at(1.05, w * 0.95)}L${at(1.05, w * 0.32)}L${at(0, -w * 0.95)}L${at(0, -w * 0.32)}Z`;
+  if (kind === 'halves') return band(-0.1, 0, w, 1.1);
+  return '';
+}
+
 const poseCache = {};
-function poseGeom(pos) {
-  const key = POSES[pos] ? pos : 'MF';
+function poseGeom(k) {
+  const key = POSES[k] ? k : 'MF';
   if (poseCache[key]) return poseCache[key];
   const P = POSES[key];
   const far = chainsD([P.farArm, P.farLeg]);
@@ -282,11 +418,11 @@ const POSE_PAL = {
 export function poseSVG(card, { size = 120 } = {}) {
   const c = card || {};
   const s = num(size, 120);
-  const { key, P, far, body, top, panel, sleeve, gloves } = poseGeom(c.pos);
+  const { key, P, far, body, top, panel, sleeve, gloves } = poseGeom(poseKeyOf(c));
   const pal = POSE_PAL[c.tier] || POSE_PAL.ace;
   const lab = LAB[c.lab];
   const shirt = lab ? lab.color : GREEN;
-  const mirror = hashStr(c.person ?? c.id ?? '') % 2 === 1;
+  const mirror = P.side || (!P.up && hashStr(c.person ?? c.id ?? '') % 2 === 1);   // a ball in the air stays clear of the OVR
   const rng = mulberry32(hashStr(`${c.id ?? c.person ?? 'x'}:art`));
   const id = uid();
   const ang = -0.42;
@@ -319,6 +455,7 @@ export function poseSVG(card, { size = 120 } = {}) {
     + `<use href="#${id}b" fill="${pal.rim}" stroke="${pal.rim}" stroke-width="${rimW}" stroke-linejoin="round"/>`
     + `<use href="#${id}b" fill="${INK}"/>`
     + `<path d="${panel}" fill="${shirt}" stroke="${shirt}" stroke-width="1.6" stroke-linejoin="round"/>`
+    + (lab && lab.pattern ? `<clipPath id="${id}s"><path d="${panel}"/></clipPath><path d="${shirtPatternD(lab.pattern, P.torso)}" fill="${INK}" clip-path="url(#${id}s)"/>` : '')
     + `<path d="${top}" fill="${INK}"/>`
     + `<path d="${sleeve}" fill="${shirt}"/>`
     + ballSVG(P.ball[0], P.ball[1], P.ball[2])
@@ -326,24 +463,12 @@ export function poseSVG(card, { size = 120 } = {}) {
     + '</g></svg>';
 }
 
-/** Unknown card art: a standing silhouette with a "?" shirt number. */
-export function silhouetteSVG({ size = 120 } = {}) {
-  const s = num(size, 120);
-  const id = uid();
-  const d = circleD(50, 17.4, 6.4)
-    + chainD([[50, 22, 3], [50, 27, 3]])
-    + chainD([[50, 31.5, 9], [50, 50, 7.6]])
-    + chainD([[42.4, 31, 3.4], [37.6, 43.4, 2.8], [35.4, 55.6, 2.2]])
-    + chainD([[57.6, 31, 3.4], [62.4, 43.4, 2.8], [64.6, 55.6, 2.2]])
-    + chainD([[50, 51, 8.8], [50, 57, 8.8]])
-    + chainD([[45.4, 57, 4.9], [44.2, 70.4, 3.6], [43.6, 81.6, 2.3], [39.4, 84, 1.9]])
-    + chainD([[54.6, 57, 4.9], [55.8, 70.4, 3.6], [56.4, 81.6, 2.3], [60.6, 84, 1.9]]);
+/** Art of a card that is not in the album yet: the pose of its place as one flat shape. Who it is stays open. */
+export function silhouetteSVG({ size = 120, card = null } = {}) {
+  const s = num(size, 120), { P, far, body, gloves } = poseGeom(card ? poseKeyOf(card) : 'MF');
   return `<svg class="pose pose-unknown" xmlns="http://www.w3.org/2000/svg" width="${s}" height="${f1(s * 0.88)}" viewBox="0 0 100 88" preserveAspectRatio="xMidYMax meet" aria-hidden="true" focusable="false">`
-    + `<defs>${dotsPattern(`${id}d`, 2.7, 0.7, '#ffffff')}</defs>`
-    + `<circle cx="50" cy="48" r="34" fill="url(#${id}d)" opacity="0.09"/>`
-    + `<path d="${d}" fill="#272727" stroke="#3e3e3e" stroke-width="0.8" stroke-dasharray="2 1.6"/>`
-    + `<text x="51.6" y="49" text-anchor="middle" font-family="${FONT_NUM}" font-weight="900" font-style="italic" font-size="19" fill="${GREEN}">?</text>`
-    + '</svg>';
+    + `<path d="${far}${body}${gloves}" fill="#0e100f" stroke="#0e100f" stroke-width="5" stroke-linejoin="round"/><path d="${far}${body}${gloves}" fill="#3a423c"/>`
+    + `<circle cx="${P.ball[0]}" cy="${P.ball[1]}" r="${P.ball[2]}" fill="#0e100f" stroke="#3a423c" stroke-width="1.6"/></svg>`;
 }
 
 // ---------------------------------------------------------------------------
@@ -363,7 +488,7 @@ export function cardBackSVG() {
     + `<path d="${streak}" fill="${GREEN}" opacity="0.16"/>`
     + `<rect x="5.5" y="5.5" width="89" height="129" rx="5" fill="none" stroke="${GREEN}" stroke-width="0.9" opacity="0.75"/>`
     + `<path d="${slash(24)}${slash(38.5)}${slash(53)}" fill="${GREEN}"/>`
-    + `<text x="50" y="104" text-anchor="middle" font-family="${FONT_NUM}" font-weight="900" font-style="italic" font-size="18" letter-spacing="0.6" fill="${PAPER}">LAB CUP</text>`
+    + `<text x="50" y="104" text-anchor="middle" font-family="${FONT_NUM}" font-weight="900" font-size="18" letter-spacing="0.6" fill="${PAPER}">LAB CUP</text>`
     + `<path d="M30 111.5h40" stroke="${GREEN}" stroke-width="1.6"/>`
     + '</svg>';
 }
@@ -441,7 +566,7 @@ const ICONS = {
 };
 
 const COIN = `<circle cx="12" cy="12" r="10.2" fill="#c99a12" stroke="${INK}" stroke-width="1.5"/>`
-  + '<circle cx="12" cy="12" r="7.6" fill="#ffd23f"/>'
+  + '<circle cx="12" cy="12" r="7.6" fill="#ffc82e"/>'
   + '<path d="M8.2 15.6l2.4-7.2h1.7l-2.4 7.2zM11.4 15.6l2.4-7.2h1.7l-2.4 7.2z" fill="#a37a06"/>'
   + '<path d="M6.6 9.4a6 6 0 0 1 4-3.2" fill="none" stroke="#fff6c4" stroke-width="1.2" stroke-linecap="round"/>';
 
@@ -456,7 +581,7 @@ export function icon(name, { size = 24 } = {}) {
   if (name === 'coin') return `${head('coin')}>${COIN}</svg>`;
   const known = Object.prototype.hasOwnProperty.call(ICONS, name);
   const body = known ? ICONS[name] : '<circle cx="12" cy="12" r="3" fill="currentColor"/>';
-  return `${head(known ? name : 'unknown')} fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`;
+  return `${head(known ? name : 'unknown')} fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square" stroke-linejoin="miter">${body}</svg>`;
 }
 
 // ---------------------------------------------------------------------------
@@ -464,7 +589,7 @@ export function icon(name, { size = 24 } = {}) {
 // poster's own language (flat ink / green / paper shapes, halftone dots) - nothing copied from elsewhere.
 // ---------------------------------------------------------------------------
 
-const GOLD = '#ffd23f';
+const GOLD = '#ffc82e';
 // league 1-5 = the card grades' colours (루키 charcoal, 주전 paper, 에이스 green, 스타 black with a green frame, 레전드 foil)
 const LEAGUE_STYLE = [
   { bg: CHAR, ink: PAPER, rim: '#4d4d4d' },
@@ -494,8 +619,8 @@ export function leagueBadgeSVG(lv, { size = 48 } = {}) {
     + `<path d="M24 2.5l19 6v17.6c0 11.4-7.4 19.8-19 25.4C12.400 45.900 5 37.500 5 26.100V8.500z" fill="${fill}" stroke="${st.rim}" stroke-width="2.6" stroke-linejoin="round"/>`
     + `<path d="M9.600 12l14.400-4.500 14.400 4.500" fill="none" stroke="${st.ink}" stroke-opacity=".35" stroke-width="1.4"/>`
     + star
-    + `<text x="23.2" y="${n === 5 ? 35.5 : 34}" text-anchor="middle" font-family="${FONT_NUM}" font-weight="900" font-style="italic" font-size="${n === 5 ? 22 : 25}" fill="${st.ink}">${n}</text>`
-    + chev
+    + (w >= 26 ? `<text x="23.2" y="${n === 5 ? 35.5 : 34}" text-anchor="middle" font-family="${FONT_NUM}" font-weight="900" font-size="${n === 5 ? 22 : 25}" fill="${st.ink}">${n}</text>${chev}`
+      : `<path d="${Array.from({ length: n }, (_, i) => `M${f1(24 - n * 3.3 + i * 6.6 + 3.6)} 16h4.200l-7.300 20h-4.200z`).join('')}" fill="${st.ink}"/>`)
     + '</svg>';
 }
 
@@ -548,7 +673,7 @@ export function stadiumArtSVG(art) {
   // sky + halftone
   let sky = INK, ground = GREEN, stripe = '#1bc257', lines = PAPER;
   if (a === 'dirt') { ground = '#bfa873'; stripe = '#b09a66'; lines = PAPER; }
-  if (a === 'court') { ground = '#232826'; stripe = '#2a2a2a'; lines = GREEN; }
+  if (a === 'court') { ground = '#1f2521'; stripe = '#2a2a2a'; lines = GREEN; }
   if (a === 'night') { sky = '#07090a'; ground = '#19b852'; stripe = '#16a549'; }
   if (a === 'hall') { ground = '#3e3e3e'; stripe = '#343434'; lines = GOLD; }
   let out = `<svg class="st-art st-art-${a}" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 90" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">`
@@ -559,19 +684,19 @@ export function stadiumArtSVG(art) {
   // what stands behind the pitch
   let back = '';
   if (a === 'lawn') {
-    back += rect(18, 20, 58, 27, CHAR) + rect(18, 17, 58, 3, PAPER) + windows(23, 25, 10, 3) + rect(86, 28, 34, 19, '#232826') + windows(90, 32, 6, 2, GREEN, 0.5)
+    back += rect(18, 20, 58, 27, CHAR) + rect(18, 17, 58, 3, PAPER) + windows(23, 25, 10, 3) + rect(86, 28, 34, 19, '#1f2521') + windows(90, 32, 6, 2, GREEN, 0.5)
       + `<circle cx="136" cy="30" r="10" fill="${GREEN}"/><circle cx="128" cy="35" r="6" fill="#1bc257"/>` + rect(134.800, 36, 2.400, 11, CHAR);
   } else if (a === 'dirt') {
-    back += rect(30, 8, 40, 39, CHAR) + windows(34, 12, 7, 6) + rect(70, 18, 44, 29, '#232826') + windows(74, 22, 8, 4, PAPER, 0.4) + rect(118, 30, 26, 17, CHAR);
+    back += rect(30, 8, 40, 39, CHAR) + windows(34, 12, 7, 6) + rect(70, 18, 44, 29, '#1f2521') + windows(74, 22, 8, 4, PAPER, 0.4) + rect(118, 30, 26, 17, CHAR);
   } else if (a === 'cage') {
-    back += rect(10, 24, 60, 23, CHAR) + rect(10, 21, 60, 3, GREEN) + rect(76, 30, 70, 17, '#232826');
+    back += rect(10, 24, 60, 23, CHAR) + rect(10, 21, 60, 3, GREEN) + rect(76, 30, 70, 17, '#1f2521');
   } else if (a === 'turf') {
-    back += rect(0, 30, 160, 17, '#232826') + rect(96, 16, 50, 31, CHAR) + windows(100, 20, 9, 4);
+    back += rect(0, 30, 160, 17, '#1f2521') + rect(96, 16, 50, 31, CHAR) + windows(100, 20, 9, 4);
     for (let i = 0; i < 4; i++) back += rect(8 + i * 3, 34 + i * 3.2, 46 - i * 3, 3.2, i % 2 ? PAPER : '#cfcbbd');
   } else if (a === 'track') {
     back += rect(40, 14, 80, 33, CHAR) + rect(40, 11, 80, 3, PAPER) + windows(45, 19, 14, 4) + rect(74, 4, 12, 10, CHAR) + `<circle cx="80" cy="9" r="2.6" fill="${PAPER}"/>`;
   } else if (a === 'roof' || a === 'court') {
-    for (const [x, w, h] of [[2, 16, 14], [20, 12, 22], [34, 18, 10], [54, 10, 26], [66, 20, 16], [88, 14, 30], [104, 16, 12], [122, 12, 20], [136, 22, 14]]) back += rect(x, 44 - h, w, h, '#232826') + windows(x + 2, 46 - h, Math.floor((w - 2) / 5), Math.floor((h - 2) / 5), GREEN, 0.35);
+    for (const [x, w, h] of [[2, 16, 14], [20, 12, 22], [34, 18, 10], [54, 10, 26], [66, 20, 16], [88, 14, 30], [104, 16, 12], [122, 12, 20], [136, 22, 14]]) back += rect(x, 44 - h, w, h, '#1f2521') + windows(x + 2, 46 - h, Math.floor((w - 2) / 5), Math.floor((h - 2) / 5), GREEN, 0.35);
     back += rect(0, 43.500, 160, 3, PAPER) + rect(126, 24, 14, 12, CHAR) + rect(128, 36, 2, 8, CHAR) + rect(136, 36, 2, 8, CHAR);
   } else if (a === 'stand' || a === 'derby') {
     back += `<path d="M14 47V22l132-6v31z" fill="${CHAR}"/>` + rect(10, 14, 140, 4, PAPER, ' transform="rotate(-2.600 80 16)"') + crowd(20, 142, 26, 5);
@@ -666,10 +791,10 @@ export function pitchSVG() {
     + 'M43 4V1.4H57V4M43 116V118.6H57V116';
   const spots = circleD(50, 60, 0.9) + circleD(50, 15, 0.75) + circleD(50, 105, 0.75);
   return '<svg class="pitch-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 120" preserveAspectRatio="none" aria-hidden="true" focusable="false">'
-    + '<rect width="100" height="120" fill="#121212"/>'
+    + '<rect width="100" height="120" fill="#0e100f"/>'
     + `<path d="${stripes}" fill="#14251a" opacity="0.55"/>`
-    + `<path d="${chalk}" fill="none" stroke="${GREEN}" stroke-width="1.5" stroke-opacity="0.78" vector-effect="non-scaling-stroke" stroke-linecap="round" stroke-linejoin="round"/>`
-    + `<path d="${spots}" fill="${GREEN}" fill-opacity="0.85"/>`
+    + `<path d="${chalk}" fill="none" stroke="${PAPER}" stroke-width="1.6" stroke-opacity="0.36" vector-effect="non-scaling-stroke" stroke-linecap="square" stroke-linejoin="miter"/>`
+    + `<path d="${spots}" fill="${PAPER}" fill-opacity="0.4"/>`
     + '</svg>';
 }
 
@@ -727,9 +852,9 @@ export function goalSceneSVG() {
     // banner
     + `<path d="M0 10H176L167 34H0Z" fill="${INK}"/>`
     + `<path d="${slash(8)}${slash(17)}${slash(26)}" fill="${GREEN}"/>`
-    + `<text x="40" y="28" font-family="${FONT_NUM}" font-weight="900" font-style="italic" font-size="15" letter-spacing="0.4" fill="${GREEN}">LAB FOOTBALL CUP</text>`
+    + `<text x="40" y="28" font-family="${FONT_NUM}" font-weight="900" font-size="15" letter-spacing="0.4" fill="${GREEN}">LAB FOOTBALL CUP</text>`
     // turf
-    + `<rect y="118" width="300" height="82" fill="#121212"/>`
+    + `<rect y="118" width="300" height="82" fill="#0e100f"/>`
     + `<path d="${stripes}" fill="#16281b" opacity="0.8"/>`
     + `<path d="${chalk}" fill="none" stroke="${GREEN}" stroke-width="1.6" stroke-opacity="0.85"/>`
     + `<ellipse cx="150" cy="179" rx="2.4" ry="1" fill="${GREEN}" opacity="0.9"/>`
@@ -788,7 +913,7 @@ export function menuArtSVG(kind) {
     + `<rect x="0" y="0" width="160" height="90" fill="url(#${id})" opacity=".14"/>`;
 
   if (k === 'records') {
-    out += rect(0, 78, 160, 12, '#1f1f1f')
+    out += rect(0, 78, 160, 12, '#1d211e')
       + rect(42, 56, 25, 34, CHAR) + rect(42, 56, 25, 2.6, PAPER)
       + rect(67.5, 44, 25, 46, '#3e3e3e') + rect(67.5, 44, 25, 2.6, GOLD)
       + rect(93, 63, 25, 27, CHAR) + rect(93, 63, 25, 2.6, PAPER)
@@ -796,7 +921,7 @@ export function menuArtSVG(kind) {
       + `<g font-family="${FONT_NUM}" font-weight="900" font-size="17" text-anchor="middle" fill="${PAPER}"><text x="54.5" y="78">2</text><text x="80" y="70" fill="${GOLD}">1</text><text x="105.5" y="82">3</text></g>`
       + `<path d="${starD(24, 26, 5.4, 2.3)}" fill="${GREEN}" opacity=".85"/><path d="${starD(136, 22, 4.4, 1.9)}" fill="${GREEN}" opacity=".85"/><path d="${starD(128, 44, 2.8, 1.2)}" fill="${PAPER}" opacity=".7"/><path d="${starD(32, 48, 2.8, 1.2)}" fill="${PAPER}" opacity=".7"/>`;
   } else if (k === 'shop') {
-    out += rect(0, 76, 160, 14, '#1f1f1f')
+    out += rect(0, 76, 160, 14, '#1d211e')
       + pack(44, 18, 30, 54, GREEN, -8) + pack(84, 16, 30, 56, PAPER, 7)
       + coin(128, 66, 10) + coin(30, 70, 7.5) + coin(140, 46, 5);
   } else if (k === 'bestxi') {
@@ -835,7 +960,7 @@ export function menuArtSVG(kind) {
       + `<g fill="none" stroke="${GOLD}" stroke-width="3" stroke-linecap="round"><path d="M68 34a17 17 0 0 1 24 0"/><path d="M73 41.500a10 10 0 0 1 14 0"/></g><circle cx="80" cy="49" r="2.800" fill="${GOLD}"/>`
       + `<path d="${starD(80, 72, 4.4, 1.9)}" fill="${PAPER}" opacity=".8"/>`;
   } else if (k === 'gift') {
-    out += rect(0, 76, 160, 14, '#1f1f1f')
+    out += rect(0, 76, 160, 14, '#1d211e')
       + rect(54, 42, 52, 36, GREEN, ' rx="2"') + rect(50, 30, 60, 14, '#3be477', ' rx="2"')
       + rect(75.5, 30, 9, 48, GOLD) + rect(54, 42, 52, 3, INK, ' opacity=".25"')
       + `<path d="M80 30c-4-13-20-13-17-3 2 5 11 4 17 3zM80 30c4-13 20-13 17-3-2 5-11 4-17 3z" fill="${GOLD}"/>`

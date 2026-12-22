@@ -20,11 +20,11 @@ async function test(name, fn) {
 // ---------------------------------------------------------------------------
 
 const EXPECTED_LABS = [
-  { code: 'KH', name: '강승환·현지우 연구실', short: '강승환·현지우', mark: '강현', color: '#1ed760',
+  { code: 'KH', name: '강승환·현지우 연구실', short: '강승환·현지우', mark: '강현', color: '#1bbd8a',
     members: ['천서준 FW', '이석진 MF', '신모수 GK', '박준현 DF', '김건우 MF', '남경모 DF', '김신우 DF'] },
-  { code: 'SY', name: '신동호·육민정 연구실', short: '신동호·육민정', mark: '신육', color: '#ffd23f',
+  { code: 'SY', name: '신동호·육민정 연구실', short: '신동호·육민정', mark: '신육', color: '#ffe23d',
     members: ['전종우 MF', '김규승 DF', '김주영 FW', '이지환 GK', '김승수 DF', '오창윤 DF', '이동엽 FW'] },
-  { code: 'KL', name: '김광호·이상문 연구실', short: '김광호·이상문', mark: '김이', color: '#ff6b3d',
+  { code: 'KL', name: '김광호·이상문 연구실', short: '김광호·이상문', mark: '김이', color: '#ff7a3d',
     members: ['김현빈 FW', '편지환 FW', '문준혁 GK', '김성국 DF', '이백호 DF', '김태경 DF', '권은찬 MF'] },
   { code: 'PP', name: '박재현·박남규 연구실', short: '박재현·박남규', mark: '박박', color: '#5cc8ff',
     members: ['조우성 DF', '정하람 MF', '김지우 MF', '이민수 DF', '민길현 FW', '하다빈 DF', '윤지환 GK'] },
@@ -127,7 +127,7 @@ await test('tiers cover 70-99 contiguously; tierOf boundaries; 루키 is the mos
     assert.ok(D.TIERS[i].max >= D.TIERS[i].min, `${D.TIERS[i].id} is not empty`);
   }
   assert.deepEqual(D.TIERS.map((t) => [t.bg, t.ink]), [
-    ['#2a2a2a', '#ffffff'], ['#ffffff', '#121212'], ['#1ed760', '#121212'], ['#121212', '#ffffff'], ['#1ed760', '#121212'],
+    ['#2c332e', '#fbf8ee'], ['#fbf8ee', '#0e100f'], ['#1ed760', '#0e100f'], ['#0e100f', '#fbf8ee'], ['#1ed760', '#0e100f'],
   ]);
   for (let v = 70; v <= 99; v++) {
     const t = D.tierOf(v);

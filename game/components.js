@@ -33,6 +33,11 @@ export function coinHTML(amount) {
 // stroke): 'pick' = 카드 선택권 (a card picked from a stack, with a check), 'crown' = a 칭호, 'formation' =
 // seven players on a tactics board (the 베스트 VII 포메이션 바꾸기).
 const EXTRA_ICONS = {
+  search: '<circle cx="10.4" cy="10.4" r="6.6"/><path d="M15.4 15.4l5 5"/>',
+  filter: '<path d="M3.6 6h16.8M6.8 12h10.4M10 18h4"/>',
+  more: '<path d="M4 7h16M4 12h16M4 17h16"/>',
+  mic: '<path d="M9 3.2h6v10.4H9z"/><path d="M5.4 11.600v2.200c0 2.600 2.400 4.200 6.600 4.200s6.600-1.600 6.600-4.200v-2.200M12 18.200v3"/>',
+  'mic-off': '<path d="M9 3.2h6v10.4H9z"/><path d="M5.4 11.600v2.200c0 2.600 2.400 4.200 6.600 4.200s6.600-1.600 6.600-4.200v-2.200M12 18.200v3M3.600 3.600l16.800 16.800"/>',
   pick: '<path d="M4.6 16.6V5.4a2 2 0 0 1 2-2h7.6"/><rect x="8" y="6.6" width="11.6" height="14.4" rx="2" fill="currentColor" fill-opacity=".18"/><path d="M10.9 13.9l2.2 2.3 3.7-4.4" stroke-width="2"/>',
   crown: '<path d="M3.6 8.4l4.4 3.8L12 5l4 7.2 4.4-3.8-1.7 9.4H5.3z" fill="currentColor" fill-opacity=".25"/><path d="M5.4 21h13.2"/>',
   // 우편함 and 채팅 (2026-12-20)
@@ -188,7 +193,7 @@ function frontFace(card, size, badge, enh) {
 
 function unownedFace(card, size, badge) {
   return '<span class="card-face card-front">'
-    + `<span class="card-art">${silhouetteSVG()}</span>`
+    + `<span class="card-art">${silhouetteSVG({ card })}</span>`
     + '<span class="card-top">'
     + '<span class="card-ovrbox"><span class="card-ovr">?</span></span>'
     + `<span class="card-posbox"><span class="card-pos">${esc(card.pos)}</span>${size === 'lg' ? `<span class="card-posk">${esc(POS_NAME[card.pos] || '')}</span>` : ''}</span>`
@@ -253,14 +258,15 @@ export function cardHTML(card, o = {}) {
  * Scales with the slot. enh { level, ovr, base } (선수 강화): a card with stars shows the enhanced OVR
  * and its 5 star slots on a small black tab at the bottom-right of the art, just above the name plate.
  */
-export function miniCardHTML(card, enh = null) {
+/** o.art = false leaves the figure out: a card under 92 px shows its facts only (VISUAL_DESIGN.md 6.6). */
+export function miniCardHTML(card, enh = null, { art = true } = {}) {
   if (!card) return '';
   const tierId = TIER[card.tier] ? card.tier : 'rook';
   const e = enhView(card, enh && typeof enh === 'object' ? { ...enh, always: false } : null);
   const ovr = e ? e.ovr : card.ovr;
   const cls = `mini mini--${tierId}${card.mom ? ' mini--mom' : ''}${e ? ' mini--enh' : ''}${String(ovr).length >= 3 ? ' mini--ovr3' : ''}`;
   return `<span class="${cls}" data-id="${esc(card.id)}">`
-    + `<span class="mini-art" aria-hidden="true">${poseSVG(card)}</span>`
+    + (art ? `<span class="mini-art" aria-hidden="true">${poseSVG(card)}</span>` : '')
     + '<span class="mini-top">'
     + `<span class="mini-ovr">${esc(ovr)}</span>`
     + `<span class="mini-pos">${esc(card.pos)}</span>`
@@ -308,7 +314,7 @@ export function pitchHTML(formationId, slotIds, o = {}) {
     const cls = `slot${card ? ' is-filled' : ''}${hl.has(i) ? ' is-hl' : ''}`;
     const style = `--x:${s.x}%;--y:${s.y}%`;
     const inner = card
-      ? miniCardHTML(card, e)
+      ? miniCardHTML(card, e, { art: o.art !== false })
       : `<span class="slot-ring"><span class="slot-pos">${esc(s.pos)}</span></span>`;
     let aria = '';
     if (tag === 'button') {
