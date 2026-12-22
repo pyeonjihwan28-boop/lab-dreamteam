@@ -4,6 +4,7 @@
 import { TIERS, LAB } from './data.js';
 import * as logic from './logic.js';
 import * as art from './art.js';
+import { INK, PAPER } from './palette.js';
 import * as ui from './components.js';
 import * as league from './league.js';
 import { LEAGUES as LEAGUE_LIST } from './league-data.js';
@@ -58,7 +59,7 @@ function packHTML(app, it) {
   const tier = TIERS[g - 1] || TIERS[0];
   const dark = tier.id === 'rook' || tier.id === 'star';
   let streaks = '';
-  try { streaks = art.brushSVG({ w: 240, h: 300, color: dark ? '#ffffff' : '#121212' }); } catch (err) { console.error(err); }
+  try { streaks = art.brushSVG({ w: 240, h: 300, color: dark ? PAPER : INK }); } catch (err) { console.error(err); }
   return `<li class="mt-pack pk-${g} pk--${esc(tier.id)}">
     <div class="mt-pk-wrap" aria-hidden="true">
       <div class="mt-pk-art card--${esc(tier.id)}" style="clip-path:${PACK_CRIMP}">

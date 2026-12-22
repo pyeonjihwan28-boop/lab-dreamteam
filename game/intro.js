@@ -77,7 +77,7 @@ function pitchLines() {
 function sceneHTML(s, db) {
   if (s.id === 'lights') {
     return `<i class="in-beam is-l" aria-hidden="true"></i><i class="in-beam is-r" aria-hidden="true"></i>
-      <svg class="in-pitch" viewBox="0 0 120 70" aria-hidden="true" focusable="false"><g fill="none" stroke="#1ed760" stroke-width=".7" stroke-linecap="round" stroke-linejoin="round">${pitchLines()}</g><circle class="in-spot" cx="60" cy="35" r="1.1" fill="#1ed760"/></svg>
+      <svg class="in-pitch" viewBox="0 0 120 70" aria-hidden="true" focusable="false"><g fill="none" stroke="var(--k-field)" stroke-width=".7" stroke-linecap="round" stroke-linejoin="round">${pitchLines()}</g><circle class="in-spot" cx="60" cy="35" r="1.1" fill="var(--k-field)"/></svg>
       <p class="in-eyebrow"><span aria-hidden="true">/// </span>LAB FOOTBALL CUP</p>`;
   }
   if (s.id === 'cards') {
@@ -86,22 +86,22 @@ function sceneHTML(s, db) {
   }
   if (s.id === 'team') {
     return `<svg class="in-team" viewBox="0 0 100 64" aria-hidden="true" focusable="false">
-        <rect x="1" y="1" width="98" height="62" rx="3" fill="#17602c" stroke="#fff" stroke-opacity=".5" stroke-width=".5"/>
-        <path d="M1 32H99M50 24a8 8 0 1 0 .01 0M30 63V52H70V63" fill="none" stroke="#fff" stroke-opacity=".35" stroke-width=".5"/>
-        <g fill="none" stroke="#1ed760" stroke-width=".9" stroke-linecap="round">${LINKS.map(([a, b], i) => `<path class="in-link" style="--i:${i}" pathLength="1" d="M${SPOTS[a][0]} ${SPOTS[a][1]}L${SPOTS[b][0]} ${SPOTS[b][1]}"/>`).join('')}</g>
-        ${SPOTS.map(([x, y, p], i) => `<g class="in-tok" style="--i:${i}" transform="translate(${x} ${y})"><g class="in-tok-in"><circle r="4.6" fill="#121212" stroke="#1ed760" stroke-width=".9"/><text y="1.5" text-anchor="middle" font-size="3.4" font-weight="900" fill="#fff">${p}</text></g></g>`).join('')}
+        <rect x="1" y="1" width="98" height="62" rx="3" fill="var(--k-turf-a)" stroke="var(--k-paper)" stroke-opacity=".5" stroke-width=".5"/>
+        <path d="M1 32H99M50 24a8 8 0 1 0 .01 0M30 63V52H70V63" fill="none" stroke="var(--k-paper)" stroke-opacity=".35" stroke-width=".5"/>
+        <g fill="none" stroke="var(--k-field)" stroke-width=".9" stroke-linecap="round">${LINKS.map(([a, b], i) => `<path class="in-link" style="--i:${i}" pathLength="1" d="M${SPOTS[a][0]} ${SPOTS[a][1]}L${SPOTS[b][0]} ${SPOTS[b][1]}"/>`).join('')}</g>
+        ${SPOTS.map(([x, y, p], i) => `<g class="in-tok" style="--i:${i}" transform="translate(${x} ${y})"><g class="in-tok-in"><circle r="4.6" fill="var(--k-ink)" stroke="var(--k-field)" stroke-width=".9"/><text y="1.5" text-anchor="middle" font-size="3.4" font-weight="900" fill="var(--k-paper)">${p}</text></g></g>`).join('')}
       </svg>
       <p class="in-rate" aria-hidden="true"><small>팀 평점</small><b class="num" id="in-rate-n">70</b></p>`;
   }
   if (s.id === 'goal') {
     return `<svg class="in-goal" viewBox="0 0 120 70" aria-hidden="true" focusable="false">
-        <path d="M0 58H120" stroke="#fff" stroke-opacity=".35" stroke-width=".6"/>
-        <g class="in-net" fill="none" stroke="#fff" stroke-width=".5" stroke-opacity=".8">
+        <path d="M0 58H120" stroke="var(--k-paper)" stroke-opacity=".35" stroke-width=".6"/>
+        <g class="in-net" fill="none" stroke="var(--k-paper)" stroke-width=".5" stroke-opacity=".8">
           <path d="M84 58V22H116V58" stroke-width="1.4" stroke-opacity="1"/>
           <path d="M88 22V58M92 22V58M96 22V58M100 22V58M104 22V58M108 22V58M112 22V58M84 28H116M84 34H116M84 40H116M84 46H116M84 52H116"/>
         </g>
-        <path class="in-trail" pathLength="1" d="M10 54Q52 4 100 36" fill="none" stroke="#1ed760" stroke-width="1.2" stroke-linecap="round"/>
-        <g class="in-ball"><circle r="3.2" fill="#fff" stroke="#121212" stroke-width=".5"/><path d="M0 -1.7L1.6 -.5L1 1.4H-1L-1.6 -.5Z" fill="#121212"/></g>
+        <path class="in-trail" pathLength="1" d="M10 54Q52 4 100 36" fill="none" stroke="var(--k-field)" stroke-width="1.2" stroke-linecap="round"/>
+        <g class="in-ball"><circle r="3.2" fill="var(--k-paper)" stroke="var(--k-ink)" stroke-width=".5"/><path d="M0 -1.7L1.6 -.5L1 1.4H-1L-1.6 -.5Z" fill="var(--k-ink)"/></g>
       </svg>
       <p class="in-shout" aria-hidden="true">GOAL!</p><i class="in-flash" aria-hidden="true"></i>`;
   }

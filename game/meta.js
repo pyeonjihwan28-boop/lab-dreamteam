@@ -361,7 +361,7 @@ export function bind(root, el, h) {
 export function brush(cls = '') {
   let svg = '';
   try {
-    svg = art.brushSVG({ w: 600, h: 220, color: '#121212' });
+    svg = art.brushSVG({ w: 600, h: 220 });
   } catch (err) {
     console.error(err);
   }

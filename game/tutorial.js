@@ -117,19 +117,19 @@ const art = (svg, cls = '') => `<span class="tut-pic${cls ? ` ${cls}` : ''}">${s
 
 /** The small pitch of the hand-played match: two kits, the ring under my player, a ball that is passed and shot. */
 function livePitchSVG() {
-  const me = (x, y) => `<circle cx="${x}" cy="${y}" r="3.4" fill="#ffffff" stroke="#121212" stroke-width=".8"/>`;
-  const opp = (x, y) => `<circle cx="${x}" cy="${y}" r="3.4" fill="#f3727f" stroke="#121212" stroke-width=".8"/>`;
+  const me = (x, y) => `<circle cx="${x}" cy="${y}" r="3.4" fill="var(--k-paper)" stroke="var(--k-ink)" stroke-width=".8"/>`;
+  const opp = (x, y) => `<circle cx="${x}" cy="${y}" r="3.4" fill="var(--k-down)" stroke="var(--k-ink)" stroke-width=".8"/>`;
   return `<svg class="tut-live" viewBox="0 0 160 90" role="img" aria-label="직접 조작하는 경기의 작은 그림">
-    <rect width="160" height="90" rx="6" fill="#1f7a3d"/>
-    <g fill="#23893f"><rect x="0" width="20" height="90"/><rect x="40" width="20" height="90"/><rect x="80" width="20" height="90"/><rect x="120" width="20" height="90"/></g>
-    <g fill="none" stroke="rgba(255,255,255,.75)" stroke-width="1">
+    <rect width="160" height="90" rx="6" fill="var(--k-turf-a)"/>
+    <g fill="var(--k-turf-b)"><rect x="0" width="20" height="90"/><rect x="40" width="20" height="90"/><rect x="80" width="20" height="90"/><rect x="120" width="20" height="90"/></g>
+    <g fill="none" stroke="var(--k-paper)" stroke-width="1">
       <rect x="5" y="5" width="150" height="80" rx="2"/><line x1="80" y1="5" x2="80" y2="85"/><circle cx="80" cy="45" r="11"/>
       <rect x="5" y="25" width="20" height="40"/><rect x="135" y="25" width="20" height="40"/>
     </g>
-    <g stroke="#ffffff" stroke-width="1.6"><line x1="155" y1="36" x2="155" y2="54"/><line x1="5" y1="36" x2="5" y2="54"/></g>
+    <g stroke="var(--k-paper)" stroke-width="1.6"><line x1="155" y1="36" x2="155" y2="54"/><line x1="5" y1="36" x2="5" y2="54"/></g>
     ${me(34, 45)}${me(58, 24)}${me(62, 66)}${me(96, 40)}${opp(112, 58)}${opp(126, 30)}${opp(148, 45)}
-    <circle class="tut-ring" cx="58" cy="24" r="6" fill="none" stroke="#ffd23f" stroke-width="1.2" stroke-dasharray="3 2"/>
-    <g class="tut-ball"><circle cx="0" cy="0" r="2.3" fill="#ffffff" stroke="#121212" stroke-width=".7"/></g>
+    <circle class="tut-ring" cx="58" cy="24" r="6" fill="none" stroke="var(--k-gold)" stroke-width="1.2" stroke-dasharray="3 2"/>
+    <g class="tut-ball"><circle cx="0" cy="0" r="2.3" fill="var(--k-paper)" stroke="var(--k-ink)" stroke-width=".7"/></g>
   </svg>`;
 }
 
