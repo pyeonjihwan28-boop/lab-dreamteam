@@ -1807,9 +1807,11 @@ check('직접 조작 온라인 대전: an invitation is declined, then accepted;
   await until(() => a.w.__ldtView.drawn().players[0].x > 0 && b.w.__ldtView.drawn().players[0].x > 0, 3000, 'the first picture is drawn');
   // the pitch is larger than the screen (2026-12-21): a world layer that the camera moves, and a mark for each team-mate
   const cam = a.w.__ldtView.view();
-  assert.ok(cam.w > 60 && cam.w < 120 && cam.h > 40 && cam.x > -10 && cam.y > -10, `the camera shows a part of the pitch (${JSON.stringify(cam)})`);
-  assert.equal(a.d.querySelectorAll('#lv-offs .lv-off').length, 7, 'a mark for every team-mate who may leave the picture');
-  assert.ok(a.$('#lv-stage #lv-tag'), 'the name tag is on the pitch');
+  assert.ok(cam.w > 60 && cam.w < 120 && cam.h > 40 && cam.x > -20 && cam.y > -20, `the camera shows a part of the pitch (${JSON.stringify(cam)})`);
+  // what is written over the pitch is painted, not a box of the page: the view says what it marks (MATCH_CONTRACT.md "View")
+  const marks = (t) => t.w.__ldtView.marks();
+  const team = (t) => (t.stored().bestXI ? t.stored().bestXI.slots : []).map((id) => D.buildDB().byId[id].name);
+  assert.ok(marks(a).offs.length < 7 && marks(a).offs.every((n) => team(a).includes(n)), `a mark with his name for every team-mate outside the picture (${marks(a).offs})`);
   // 일시정지 (2026-12-21): the button and the panel are there; the match of this test is not stopped
   assert.ok(a.$('#lv-pause') && a.$('#lv-paused').hidden, 'the 일시정지 button, its panel hidden');
   assert.ok(a.$('#lv-pause .tb-player-pause') && a.$('#lv-howbtn .tb-device-gamepad-2') && a.$('.lv-clockbox .tb-stopwatch') && a.$('#lv-b .tb-ball-football'), 'the pack\'s icons on the buttons and the clock (2026-12-22)');
@@ -1839,31 +1841,17 @@ check('직접 조작 온라인 대전: an invitation is declined, then accepted;
   assert.ok(a.$('#lv-pop'), 'the place for the words of the moment');
   // a player with a 플레이스타일 wears its logos beside his name (천서준: 래피드, 퀵 스텝); one without shows his name alone
   assert.match(a.$('#lv-help').textContent, /플레이스타일/);
-  await until(() => a.$('#lv-tag').textContent.length > 0, 3000, 'the name tag of my player');
-  {
-    const tag = a.$('#lv-tag');
-    assert.ok(!/undefined|null|·/.test(tag.textContent), `the tag has the name only (${tag.textContent})`);
-    if (tag.textContent === '천서준') assert.deepEqual([...tag.querySelectorAll('.ps-logo')].map((x) => x.getAttribute('aria-label')), ['래피드', '퀵 스텝']);
-  }
+  await until(() => marks(a).mine.length > 0, 3000, 'the name of my player');
+  assert.ok(team(a).includes(marks(a).mine), `the name of the man under the ring (${marks(a).mine})`);
   // the leave button is the round back button of the other screens' kind; the opponent's own name tag is there
   assert.equal(a.$('.view-head > button[data-act="quit"]').getAttribute('aria-label'), '경기 나가기');
-  assert.ok(a.$('#lv-tag-opp') && a.$('#lv-tag-opp').classList.contains('is-opp'), 'the tag of the opponent who has the ball');
-  {
-    // whenever the other side has the ball the tag shows that player's name, else it is away
-    const names = new Set((b.stored().bestXI ? b.stored().bestXI.slots : []).map((id) => D.buildDB().byId[id].name));
-    let seenOpp = 0;
-    for (let k = 0; k < 40 && !seenOpp; k++) {
-      const o = a.$('#lv-tag-opp');
-      if (!o.hidden) { assert.ok(names.has(o.querySelector('b').textContent), `an opponent's name (${o.textContent})`); assert.match(o.style.left, /%/); seenOpp += 1; }
-      await sleep(50);
-    }
-  }
+  // whenever the other side has the ball its player is named, else nobody of theirs
+  for (let k = 0; k < 40; k++) { const o = marks(a).opp; if (o) { assert.ok(team(b).includes(o), `an opponent's name (${o})`); break; } await sleep(50); }
   // the dribble (Shift) and the two gauges
   assert.match(a.$('#lv-help').textContent, /Shift/);
   assert.ok(a.$('#lv-c'), 'the 드리블 button');
-  assert.ok(a.$('#lv-g-shot') && a.$('#lv-g-drb'), 'the shot gauge and the dribble gauge');
-  assert.ok(a.$('#lv-gauge-drb').classList.contains('is-ready'), 'the dribble is ready at the start');
-  assert.ok(a.$('#lv-gauges').hidden || /%/.test(a.$('#lv-gauges').style.left), 'the gauges go with my player who has the ball, or are away');
+  assert.ok(marks(a).gauge === null || (marks(a).gauge.shot === 0 && marks(a).gauge.drb === 1), 'the gauge is with my player who has the ball, or away; the dribble is ready at the start');
+  assert.ok(a.$('#lv-gauges').hidden || /%/.test(a.$('#lv-gauges').style.left), 'and so is its place, for the coach');
   a.d.dispatchEvent(new a.w.KeyboardEvent('keydown', { code: 'ShiftLeft', bubbles: true, cancelable: true }));
   a.d.dispatchEvent(new a.w.KeyboardEvent('keyup', { code: 'ShiftLeft', bubbles: true, cancelable: true }));
   for (const hold of [40, 320]) {

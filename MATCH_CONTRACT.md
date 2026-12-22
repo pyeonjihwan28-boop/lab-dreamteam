@@ -16,7 +16,7 @@
 | Plans, moods, levels | chosen, stored, sent, shown in the frame; change nothing in play | brain |
 | Acts nobody begins yet | `long` (only by `l`), `volley header slide block fall getup punch punt` | physics, movement, brain |
 | Events nobody says yet | `lob volley header punt bar slide clash` | physics, movement |
-| Picture | today's SVG behind the interface of 11 | figures |
+| Picture | footballers on one canvas, drawn anew for every picture (11) | |
 | Scenery on a canvas (12) | plain ground and goals, used by nobody yet | stadium, then figures |
 | Stories (13) | none: the match is drawn as it is; 건너뛰기 works | show |
 | Sound (14) | hands the old effects on | sound |
@@ -32,7 +32,7 @@ Work alone in your files. What you need elsewhere goes into your report as a req
 | movement | `live-move.js` `live-input.js` `live-loop.js` `live-net.js`; in `live.js` the loop only: `frame() show() left() onBall()` and the `MatchInput` it makes |
 | brain | `live-ai.js` `live-tactics.js` `live-stats.js` |
 | the engine's agents together, small careful edits | `live-sim.js` `live-snap.js` `live-base.js` `live-words.js` |
-| figures | `view/match-view.js` `view/figure.js` `view/actors.js` |
+| figures | `view/match-view.js` `view/figure.js` `view/moves.js` `view/actors.js` |
 | stadium | `view/scenery.js` `view/venues.js` `view/ground.js` `view/stands.js` `view/goal.js` `view/fx.js` |
 | show | `view/show.js` `view/camera.js` `highlight.js` `highlight.css` `walkout.js`; the numbers of `STOPS` in `live-sim.js` |
 | sound | `snd/*` `sfx/*` `ui-sound.js`, the audio block of `app.js` |
@@ -239,7 +239,10 @@ view.cue(ev); view.setFrame(f); view.draw(now); view.resize(); view.destroy();
 
 - `me` 0 | 1, -1 = a scene (nobody is marked). `quality` 'auto' 'high' 'low'. `reduced()` and `fx()` are asked again whenever they matter.
 - Per picture: `cue` for each new event, then one `setFrame`, one `draw(now)` (ms). `draw` in phase `over` is a still.
-- Kits: `KITS` of `match-view.js` is the pair `live.js` passes and the scoreboard colours. `id` DT KH SY KL PP; `figure.js` holds what belongs to an id (pattern, shorts, socks, numbers, keeper). Mine is DT (paper) on both screens. Today only `shirt` counts.
+- Kits: `KITS` of `match-view.js` is the pair `live.js` passes and the scoreboard colours. `id` DT KH SY KL PP; `KIT` of `figure.js` holds what belongs to an id (shorts, socks, pattern, numbers) and the two keepers' own. Mine is DT (paper) on both screens; my keeper is blue, theirs pink.
+- Files: `match-view.js` = canvas, scale, order, what is written over the picture. `actors.js` = a frame → where 14 bodies and the ball are, with feet that stay on their spot of grass. `moves.js` = the key attitudes of every act (`u` -1 it begins, 0 the contact, 1 it is over). `figure.js` = a body on the paper: `drawMan(ctx, joints, inks, look, number)`, in metres.
+- The picture reads `act` for what a man does and only his way over the pitch for how he steps: an engine that moves him 3 m makes him walk 3 m. During `goal` the men of the frame stand; the view lets the scorer run to the corner flag and his mates to him, and has everybody back for the next `ready`.
+- A small stage shows fewer metres: a standing man is at least 58 px tall (46 on a phone).
 - Numbers on backs: `shirtNo(team, slot)` (`live-sim.js`), the same on the pitch and in the HUD.
 - `next[me]` marks the man a pass goes to (with the ball) or the man the switch gives (without it): only on my own screen, only mine.
 - No canvas context (jsdom) = no picture, no error, and `__ldtView` still answers.
@@ -250,13 +253,15 @@ view.cue(ev); view.setFrame(f); view.draw(now); view.resize(); view.destroy();
 |---|---|
 | `drawn()` | `{ players: [{ x: 130.9, y: 49.7, deg: 88 }], ball: { x: 132.9, y: 49.7 } }`: feet and the ball's middle as drawn, metres |
 | `view()` | `{ stage: [left, top, width, height] px, x, y, w, h, k }`: the part of the pitch that shows, shake and zoom included, px per metre |
-| `sizes()` | `{ ball: 0.94, body: 2.6 }`: drawn radius of the ball, a radius that holds a body, metres |
+| `sizes()` | `{ ball: 0.94, body: 2.6 }`: drawn radius of the ball, a radius that holds a body seen from above, metres |
+| `body(i)` | `[x, y, r]`: the disc that holds man i as he is drawn. He stands up from his feet (6.4 m of the pitch tall), so its middle is some 3 m above them |
+| `marks()` | `{ mine, opp, next, offs: [], gauge: { shot, isShot, drb } }`: the names that are marked now ('' = nobody): my man, their man with the ball, whom my pass goes to, my men outside the picture; `gauge` null = away |
 | `pose(i)` | text that changes with a drawn act ('shot -0.7'); '' for running and standing |
 | `feet(i)` | `[[x, y], [x, y]]` the drawn feet on the pitch |
 | `me()` | whom the ring is under, or -1 |
 | `hideActors(on)` | the pitch without men and ball |
 | `pitchLines` | the markings as drawn (`ground.js pitchLines`) |
-| `hud()` | boxes `[left, top, width, height]` px of HUD painted into the canvas, else `[]` |
+| `hud()` | boxes `[left, top, width, height]` px of what is written into the canvas: names, tabs at the edge, the gauge, logos |
 
 ## 12. Scenery: what lies behind the men and in front of them
 
