@@ -167,6 +167,23 @@ function worn(g, r, spots, inks, k, per = 9, loose = false) {
     g.stroke();
   }
 }
+/**
+ * Trodden ground: where many feet stood the earth shows through in blots with a ragged edge, weak where few did. spots as for
+ * worn(); one small picture for each, painted large; ink = what shows, a = how strong at most.
+ */
+function bald(g, make, spots, ink, a, seed) {
+  const A = hills(seed), B = hills(seed + 5), rgb = parseInt(ink.slice(5, 7) + ink.slice(3, 5) + ink.slice(1, 3), 16), q = 5, far = 1.35;
+  for (const [x, y, rx, ry, bare] of spots) {
+    const w = Math.ceil(2 * far * rx * q), h = Math.ceil(2 * far * ry * q), t = tile(make, w, h);
+    if (!t) return;
+    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+      const u = ((i + 0.5) / w - 0.5) * 2 * far, v = ((j + 0.5) / h - 0.5) * 2 * far, d = u * u + v * v, m = x + u * rx, n = y + v * ry;
+      const s = Math.max(0, 1 - d) * (0.35 + bare) + (A(m * 0.42, n * 0.36) - 0.5) * 0.9 + (B(m * 1.5, n * 1.3) - 0.5) * 0.5 - 0.34;
+      t.px[j * w + i] = ((Math.round(Math.max(0, Math.min(1, s * 2.6)) * Math.min(1, Math.max(0, far - Math.sqrt(d)) * 4) * a * 255) << 24) >>> 0) + rgb;
+    }
+    g.imageSmoothingEnabled = true; g.drawImage(t.done(), x - far * rx, y - far * ry, 2 * far * rx, 2 * far * ry);
+  }
+}
 /** Where feet wear the ground: before the goals, at the spots, round the kick-off. */
 const spotsOf = (b) => { const W = FIELD.w; return [0, W].flatMap((x) => { const d = x ? -1 : 1; return [[x + d * 2.4, MY, 4.6, 9.4, b], [x + d * 1.2, MY, 2.2, 5.4, b], [x + d * 16.5, MY, 1.7, 1.5, b], [x + d * 13, MY, 5.5, 8, b * 0.34]]; }).concat([[W / 2, MY, 4.4, 4, b * 0.8], [W / 2, MY, 1.3, 1.2, b]]); };
 /** Stains and scrapes that lie about, n of them, long and thin in every direction. */
@@ -230,7 +247,8 @@ const KINDS = {
       () => lay(g, t.a),
       ...napJobs(t, 'b', make, 389, 443, k, 22, { len: 0.75, a: 0.03, rare: 0.008, rareA: 0.16, tuft: 2.6, clump: 1.8 }),
       () => lay(g, t.b, 31, 57),
-      () => worn(g, r, spotsOf(v.wear), [[mix(v.b, CLAY, 0.6), 1.2, 0.17], [mix(v.a, EARTH, 0.7), 1.7, 0.14], [mix(v.a, STRAW, 0.6), 0.8, 0.1]], k),
+      () => bald(g, make, spotsOf(v.wear), mix(v.a, EARTH, 0.72), 0.34 + 0.4 * v.wear, v.seed + 50),
+      () => worn(g, r, spotsOf(v.wear), [[mix(v.b, CLAY, 0.6), 1, 0.17], [mix(v.a, EARTH, 0.7), 1, 0.14], [mix(v.a, STRAW, 0.6), 0.7, 0.1]], k),
       () => { scrapes(g, r, Math.round(90 * v.wear), mix(v.a, EARTH, 0.5), k, 0.55); scrapes(g, r, Math.round(60 * v.wear), v.shade, k, 0.5); },
       () => drawLines(g, v.line, line),
       () => eaten(g, r, [v.a, mix(v.b, v.shade, 0.4)], 1.1 + v.wear * 1.4, line, k, 0.09, 0.4),
@@ -256,7 +274,8 @@ const KINDS = {
       () => lay(g, t.a),
       () => { t.b = grains(make, 331, 283, 32, { a: 0.02, rare: 0.0025, rareA: 0.5, size: Math.max(2, Math.round(k * 0.2)), dark: 0.5 }); },
       () => lay(g, t.b, 17, 40),
-      () => { worn(g, r, spotsOf(1), [[mix(v.shade, v.b, 0.3), 1.1, 0.26], ['#8f7348', 0.9, 0.2]], k, 9, true); scrapes(g, r, 240, v.shade, k, 0.42); scrapes(g, r, 150, '#94794d', k, 0.4); },
+      () => bald(g, make, spotsOf(1), mix(v.shade, v.b, 0.25), 0.62, v.seed + 50),
+      () => { worn(g, r, spotsOf(1), [[mix(v.shade, v.b, 0.3), 0.8, 0.22], ['#8a7049', 0.45, 0.13]], k, 9, true); scrapes(g, r, 240, v.shade, k, 0.42); scrapes(g, r, 150, '#94794d', k, 0.4); },
       () => drawLines(g, mix(v.line, v.a, 0.08), line),
       () => { eaten(g, r, [v.a, v.b, mix(v.a, v.shade, 0.4)], 1.5, line, k, 0.16, 0.3); g.globalAlpha = 0.45; eaten(g, r, [v.line], 3, line, k, 0.11, 0.7); g.globalAlpha = 1; },
     ];
@@ -273,6 +292,7 @@ const KINDS = {
       () => lay(g, t.a),
       () => { t.b = grains(make, 397, 353, 26, { a: 0, rare: 0.004, rareA: 0.4, size: Math.max(1, Math.round(k * 0.11)), dark: 0.86 }); },
       () => lay(g, t.b, 9, 71),
+      () => bald(g, make, spotsOf(0.6), mix(v.a, '#9fc0a0', 0.2), 0.42, v.seed + 50),
       () => { worn(g, r, spotsOf(0.8), [[mix(v.shade, '#0b1a12', 0.35), 0.9, 0.085], [mix(v.a, '#9fc0a0', 0.26), 1.2, 0.1]], k); g.globalAlpha = 0.4; worn(g, r, [[FIELD.w * 0.3, 1.2, 34, 1.4, 0.24], [FIELD.w * 0.72, FIELD.h - 1.2, 30, 1.4, 0.24]], [['#0b1a12', 1.2, 0.1]], k); g.globalAlpha = 1; },
       () => drawLines(g, v.line, line),
       () => eaten(g, r, [v.b], 0.8, line, k, 0.08, 0.48),
@@ -341,7 +361,7 @@ const KINDS = {
 function lightJobs(g, v) {
   const lamps = [[-34, 26, 0.05], [1, 7, 0.045], [44, 30, 0.055], [84, 6, 0.045], [112, 24, 0.05], [148, 7, 0.04]];
   if (v.light === 'night') return [() => beams(g, lamps)];
-  if (v.light === 'beams') return [() => beams(g, [[-48, 14, 0.07], [-26, 34, 0.075], [30, 9, 0.06], [48, 36, 0.085], [104, 10, 0.06], [122, 34, 0.075]], '#fff3cf')];
+  if (v.light === 'beams') return [() => beams(g, [[-48, 14, 0.055], [-26, 34, 0.062], [30, 9, 0.05], [48, 36, 0.07], [104, 10, 0.05], [122, 34, 0.062]], '#fff3cf')];
   if (v.light === 'final') return [() => beams(g, [[-40, 18, 0.05], [-14, 30, 0.06], [36, 10, 0.05], [56, 34, 0.06], [108, 8, 0.05], [124, 28, 0.055]], '#ffe9b0')];
   return [];
 }

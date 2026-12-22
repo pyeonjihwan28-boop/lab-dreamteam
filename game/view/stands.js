@@ -127,7 +127,7 @@ export function person(g, x, y, u, p, b, c, q) {
   if (p === 'up' && q > 0.82) arms([0.48, -0.26], [0.5, -0.66]);
   g.fillStyle = c.head; g.beginPath(); g.arc(cx + (p === 'calm' ? (q - 0.5) * 0.05 * u : 0), cy - u * 0.27 + (p === 'groan' ? u * 0.05 : 0), u * 0.215, 0, 6.2832); g.fill();
   if (p === 'groan' && q < 0.7) { g.fillStyle = c.hand; for (const s of [-1, 1]) { g.beginPath(); g.arc(cx + s * u * 0.19, cy - u * 0.36, u * 0.085, 0, 6.2832); g.fill(); } }
-  if (p === 'clap') { g.fillStyle = c.hand; for (const s of [-1, 1]) { g.beginPath(); g.arc(cx + s * u * (b ? 0.05 : 0.2), cy + u * (b ? 0.1 : 0.14), u * 0.09, 0, 6.2832); g.fill(); } }
+  if (p === 'clap') arms([0.5, 0.2], b ? [0.07, -0.02] : [0.26, -0.1]);
 }
 /** Who sits where in a block of w x h m: rows of people a step apart, every other row half a place aside, the front row last. */
 function seats(kind, w, rows, step, wide, legs) {

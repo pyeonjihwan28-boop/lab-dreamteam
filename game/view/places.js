@@ -4,11 +4,11 @@
 // heights lean outwards as everywhere (raised). All light comes from the upper right.
 
 import { FIELD } from '../live-sim.js';
-import { ASH, COAL, COAL2, FIELD as GREEN, FIELD2, GOLD, INK, LAB, PAPER, RED, RULE } from '../palette.js';
+import { ASH, COAL, COAL2, FIELD as GREEN, FIELD2, GOLD, INK, LAB, PAPER, RED, RULE, SKIN } from '../palette.js';
 import { UP, raised } from './camera.js';
 import { WORLD } from './ground.js';
 import { mix, seeded, shape, trace } from './pen.js';
-import { EDGE, HANGUL, LETTERS, PATTERN, boards, box, inside, say, slashes } from './stands.js';
+import { EDGE, HANGUL, LETTERS, PATTERN, boards, box, inside, person, say, slashes } from './stands.js';
 import { venueOf } from './venues.js';
 
 const W = FIELD.w, H = FIELD.h, MX = W / 2, MY = H / 2, X0 = WORLD.x, X1 = WORLD.x + WORLD.w, Y0 = WORLD.y, Y1 = WORLD.y + WORLD.h, WIDE = WORLD.w;
@@ -94,6 +94,32 @@ function terraces(g, { rows, sides = true, near = true, ink = INK }) {
   });
   if (near) { box(g, X0, EDGE.near, WIDE, Y1 - EDGE.near, ink); box(g, X0, EDGE.near, WIDE, 1.4, COAL); }
 }
+/** Where the photographers sit, d metres behind the line and up or down the pitch from the goal. */
+const LENS = [[4.4, 34.6], [4.7, 30.8], [4.5, 68.4], [4.3, 72.2]];
+/** Who works behind the goals of a great ground: photographers beside the net, stewards who watch the stand, a child with a spare ball. */
+function crew(g) {
+  const head = '#93806b', r = seeded(77);
+  both((out, at) => {
+    for (const y of [4, 21, 83, 99]) person(g, at(4.9), y, 2.1, 'calm', r() < 0.5, { shirt: mix(GOLD, INK, 0.12), head, hand: SKIN, legs: '#232a2f' }, r());
+    for (const [d, y] of LENS) {
+      person(g, at(d), y, 2.1, 'calm', false, { shirt: '#3a434a', head, hand: SKIN }, r()); box(g, at(d) - 0.62, y - 0.02, 1.24, 0.82, mix(PAPER, INK, 0.14));      // his bib
+      box(g, at(d) - (out > 0 ? 1.55 : -0.35), y - 0.86, 1.2, 0.5, INK); box(g, at(d) - (out > 0 ? 1.85 : -1.55), y - 0.92, 0.3, 0.62, ASH);                                    // the long lens, towards the pitch
+    }
+    const x = at(4.2), y = 24.6; person(g, x, y, 1.75, 'calm', true, { shirt: mix(GREEN, INK, 0.1), head, hand: SKIN, legs: '#232a2f' }, 0.3);
+    g.fillStyle = PAPER; g.beginPath(); g.arc(x - out * 0.9, y + 0.7, 0.62, 0, 6.2832); g.fill(); g.fillStyle = INK; g.beginPath(); g.arc(x - out * 0.9, y + 0.7, 0.24, 0, 6.2832); g.fill();
+  });
+}
+/** Cameras go off when a goal has fallen: the photographers' and here and there one in the rows. */
+function flashes(ctx, cam, e) {
+  if (!e.joy || e.still || e.joy.t > 2.4) return;
+  ctx.fillStyle = PAPER; ctx.beginPath();
+  for (let i = 0; i < 26; i++) {
+    const own = i < 4, a = (i * 0.61803) % 1, b = (i * 0.75487) % 1, d = own ? LENS[i][0] + 1.4 : 7 + a * 8, y = own ? LENS[i][1] - 0.6 : Y0 + 6 + b * 114, x = e.joy.right ? W + d : -d, t = (e.joy.t - 0.12 - a * 0.5) % (0.55 + b * 0.7);
+    if (t < 0 || t > 0.085 || x < cam.x - 1 || x > cam.x + cam.w + 1 || y < cam.y - 1 || y > cam.y + cam.h + 1) continue;
+    const s = own ? 1.5 : 0.9, q = s * 0.17; ctx.moveTo(x, y - s); ctx.lineTo(x + q, y - q); ctx.lineTo(x + s, y); ctx.lineTo(x + q, y + q); ctx.lineTo(x, y + s); ctx.lineTo(x - q, y + q); ctx.lineTo(x - s, y); ctx.lineTo(x - q, y - q); ctx.closePath();
+  }
+  ctx.fill();
+}
 /** A straight roof on posts, with the name of the ground on its edge. */
 function flatRoof(g, o, name) {
   for (let i = 0; i <= 12; i++) box(g, FARX + i * BAY - 0.25, -13.6, 0.4, 9.2, RULE);
@@ -131,8 +157,8 @@ function bike(g, x, y, ink) {
 const benchSet = () => ({ kind: 'bench', w: 16.4, rows: 1, step: 1, wide: 2.05, at: [[MX - 25.6, BT - 7.55, 0], [MX + 7.4, BT - 7.55, 1]] });
 
 // ---- what moves by itself ----------------------------------------------------------------------------------------------------
-// Each is drawn in every picture, after the people: (ctx, cam, e) with e = { t (s), still (nobody moves by himself), joy ({ side, t }
-// since a goal, or null), score [home, away], inks, k, dpr }. Nothing outside the picture is drawn.
+// Each is drawn in every picture, after the people: (ctx, cam, e) with e = { t (s), still (nobody moves by himself), joy ({ side (whose),
+// right (at which end), t } since a goal, or null), score [home, away], inks, k, dpr }. Nothing outside the picture is drawn.
 
 const seen = (cam, x, w) => x < cam.x + cam.w && x + w > cam.x;
 /** A cloth on a pole at (x, y): w x h, waving to the left; its folds catch the light. */
@@ -340,9 +366,9 @@ const PLACES = {
     },
   ] }),
   /** 종합운동장 주경기장: rows all round under one long curve. */
-  bowl: (g, o, v) => ({ sets: [farSet(6, -4.7, MIXED), sideSet(6, 6.7, AWAY9, HOME9), nearSet(MIXED)], life: (ctx, cam, e) => { sideRoof(ctx, cam); screen(ctx, cam, e, MX - 12.5, -15.2); }, jobs: [() => terraces(g, { rows: 6 }), () => ringRoof(g)] }),
+  bowl: (g, o, v) => ({ sets: [farSet(6, -4.7, MIXED), sideSet(6, 6.7, AWAY9, HOME9), nearSet(MIXED)], life: (ctx, cam, e) => { flashes(ctx, cam, e); sideRoof(ctx, cam); screen(ctx, cam, e, MX - 12.5, -15.2); }, jobs: [() => terraces(g, { rows: 6 }), () => ringRoof(g), () => crew(g)] }),
   /** 대학 연합 결승 경기장: the same kind of ground on its great evening, in gold, the labs' cloths from the roof, the cup itself at the halfway line. */
-  final: (g, o, v) => ({ sets: [farSet(6, -4.7, MIXED), sideSet(6, 6.7, AWAY9, HOME9), nearSet(MIXED)], life: (ctx, cam, e) => { LABS4.forEach((l, i) => { const x = [12, 39, 113.5, 140][i] + (e.still ? 0 : Math.sin(e.t * 0.9 + i) * 0.12); if (seen(cam, x, 6)) { box(ctx, x - 0.3, -15.1, 6.6, 0.4, GOLD); cloth(ctx, l, x, -14.7, 6, 6.2); } }); cup(ctx, MX, BT); sideRoof(ctx, cam, GOLD); }, jobs: [() => terraces(g, { rows: 6, ink: '#100d08' }), () => ringRoof(g, GOLD)] }),
+  final: (g, o, v) => ({ sets: [farSet(6, -4.7, MIXED), sideSet(6, 6.7, AWAY9, HOME9), nearSet(MIXED)], life: (ctx, cam, e) => { LABS4.forEach((l, i) => { const x = [12, 39, 113.5, 140][i] + (e.still ? 0 : Math.sin(e.t * 0.9 + i) * 0.12); if (seen(cam, x, 6)) { box(ctx, x - 0.3, -15.1, 6.6, 0.4, GOLD); cloth(ctx, l, x, -14.7, 6, 6.2); } }); cup(ctx, MX, BT); flashes(ctx, cam, e); sideRoof(ctx, cam, GOLD); }, jobs: [() => terraces(g, { rows: 6, ink: '#100d08' }), () => ringRoof(g, GOLD), () => crew(g)] }),
   /** 옥상 풋살 코트: a small court high over the lights, strings of lamps, the signs of the neighbours. */
   court: (g, o, v) => {
     const deck = '#23292f';
@@ -365,15 +391,15 @@ const PLACES = {
   night: (g, o, v) => ({ life: (ctx, cam, e) => {
     // telephones held up in the dark: some go on, some go off
     ctx.fillStyle = '#dfeeff'; for (let i = 0; i < 150; i++) { const a = (i * 0.61803) % 1, b = (i * 0.75487) % 1, x = X0 + a * WIDE, y = -5.2 - b * 6.6, on = e.still ? (i * 7) % 3 : Math.sin(e.t * (0.5 + b) + i * 2.4); if (on > 0.35 && x > cam.x && x < cam.x + cam.w) ctx.fillRect(x, y, 0.34, 0.44); }
-    airBeams(ctx, [[21, 13, 0.1], [60, 15, 0.08], [98, 13, 0.11], [137, 15, 0.09]], -13.4, BT); screen(ctx, cam, e, MX - 12.5, -15.6); sideRoof(ctx, cam, RULE);
-  }, sets: [farSet(5, -4.7, MIXED), sideSet(6, 6.7, AWAY9, HOME9), nearSet(MIXED)], jobs: [() => terraces(g, { rows: 5 }), () => { box(g, X0, Y0, WIDE, 3.2, INK); g.fillStyle = COAL2; for (let q = Y0 + 0.3, j = 0; q < -12.9; q += 0.95, j++) for (let x = X0 + (j % 2) * 0.48; x < X1; x += 0.95) g.fillRect(x, q, 0.27, 0.27); box(g, X0, -13, WIDE, 0.3, RULE); for (const x of [21, 60, 98, 137]) mast(g, x, -4, -15.6); }] }),
+    airBeams(ctx, [[21, 13, 0.1], [60, 15, 0.08], [98, 13, 0.11], [137, 15, 0.09]], -13.4, BT); screen(ctx, cam, e, MX - 12.5, -15.6); flashes(ctx, cam, e); sideRoof(ctx, cam, RULE);
+  }, sets: [farSet(5, -4.7, MIXED), sideSet(6, 6.7, AWAY9, HOME9), nearSet(MIXED)], jobs: [() => terraces(g, { rows: 5 }), () => { box(g, X0, Y0, WIDE, 3.2, INK); g.fillStyle = COAL2; for (let q = Y0 + 0.3, j = 0; q < -12.9; q += 0.95, j++) for (let x = X0 + (j % 2) * 0.48; x < X1; x += 0.95) g.fillRect(x, q, 0.27, 0.27); box(g, X0, -13, WIDE, 0.3, RULE); for (const x of [21, 60, 98, 137]) mast(g, x, -4, -15.6); }, () => crew(g)] }),
   /** 개교기념 더비: one half in one colour, one half in the other, cloths over the front, flags; the sun just gone. */
   derby: (g, o, v) => ({ life: (ctx, cam, e) => {
-    sideRoof(ctx, cam, ASH);
+    flashes(ctx, cam, e); sideRoof(ctx, cam, ASH);
     for (let i = 0; i < 10; i++) { const x = 9 + i * 15.6, a = x < MX ? 0 : 1, d = Math.abs(x - 3 - MX) < 21 ? 0 : (i * 7) % 3;   // none before the cloth with the name
       if (seen(cam, x - 7, 8)) flag(ctx, x, -5.4 - d * 1.6, 4.6 + d * 0.5, 5.6, 3.1, flagInks(e.inks[a]), e.t + (e.joy && e.joy.side === a ? e.t : 0), i * 1.9, e.still); }
     for (const [d, y] of [[9.4, 6], [11.6, 27], [10, 74], [12, 97]]) for (const a of [0, 1]) { const x = a ? W + d + 2 : -d + 3; if (seen(cam, x - 7, 8)) flag(ctx, x, y, 5, 5, 2.9, flagInks(e.inks[a]), e.t, y, e.still); }
-  }, sets: [farSet(5, -4.7, [0, 1, 0, 1, 0, 1, 4, 5, 4, 5, 4, 5], 0.96), sideSet(6, 6.7, [4, 5, 4, 5, 4, 5, 4, 5, 4], [0, 1, 0, 1, 0, 1, 0, 1, 0], 0.96), nearSet([0, 1, 0, 1, 0, 1, 4, 5, 4, 5, 4, 5], 0.96)], jobs: [() => terraces(g, { rows: 5, ink: '#17121a' }), () => { box(g, X0, Y0, WIDE, 3.6, v.sky[1]); box(g, X0, Y0, WIDE, 1.2, v.sky[0]); box(g, X0, -13.2, WIDE, 0.9, v.sky[2]); box(g, MX - 17, -15.8, 34, 3, PAPER); for (const x of [MX - 15.6, MX + 12.6]) slashes(g, x, -15.2, 1.8, INK); sign(g, o, '개교기념 더비', MX, -14.3, 1.9, INK); },
+  }, sets: [farSet(5, -4.7, [0, 1, 0, 1, 0, 1, 4, 5, 4, 5, 4, 5], 0.96), sideSet(6, 6.7, [4, 5, 4, 5, 4, 5, 4, 5, 4], [0, 1, 0, 1, 0, 1, 0, 1, 0], 0.96), nearSet([0, 1, 0, 1, 0, 1, 4, 5, 4, 5, 4, 5], 0.96)], jobs: [() => terraces(g, { rows: 5, ink: '#17121a' }), () => { box(g, X0, Y0, WIDE, 3.6, v.sky[1]); box(g, X0, Y0, WIDE, 1.2, v.sky[0]); box(g, X0, -13.2, WIDE, 0.9, v.sky[2]); box(g, MX - 17, -15.8, 34, 3, PAPER); for (const x of [MX - 15.6, MX + 12.6]) slashes(g, x, -15.2, 1.8, INK); sign(g, o, '개교기념 더비', MX, -14.3, 1.9, INK); }, () => crew(g),
     // the stands' long shadow, and the last sun between
     () => inside(g, -1, -1, W + 2, 104, () => { shadow(g, [[-1, -1], [W + 2, -1], [W + 2, 104], [W - 15, 104], [W - 15, 11], [-1, 11]], 0.27, '#1c0f1e'); g.globalAlpha = 0.06; shape(g, [[-1, 11], [W - 15, 11], [W - 15, 104], [-1, 104]], '#ff9a50'); g.globalAlpha = 1; }),
   ] }),

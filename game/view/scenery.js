@@ -93,7 +93,7 @@ export function createScenery({ venue = 'night', inks = ['#fbf8ee', '#ff7a3d'], 
       const at = { y: ev.y, z: ev.z, power: ev.power, t0: now }, h = hit[ev.x > FIELD.w / 2 ? 1 : 0], m = moodOf(ev, frame);
       if (ev.name === 'net') h.net = { ...at, ...netHit(ev, fly) };
       if (ev.name === 'post' || ev.name === 'bar') h.frame = { ...at, which: ev.name === 'bar' ? 2 : ev.extra ? 1 : 0 };
-      if (ev.name === 'goal' || ev.name === 'own') joy = { side: ev.extra ? 1 : 0, t0: now };
+      if (ev.name === 'goal' || ev.name === 'own') joy = { side: ev.extra ? 1 : 0, right: ev.x > FIELD.w / 2, t0: now };
       fx.cue(ev, frame, now, reduced());
       if (!crowd) return;
       if (m) crowd.cue(m[0], m[1], ev.x, ev.y, now, m[2]);
@@ -110,7 +110,7 @@ export function createScenery({ venue = 'night', inks = ['#fbf8ee', '#ff7a3d'], 
       // what moves by itself stands along the edges only
       if (life && (cam.y < 0 || cam.x < 0 || cam.x + cam.w > FIELD.w)) {
         const m = ctx.getTransform && ctx.getTransform();
-        life(ctx, cam, { t: now / 1000, still: calm, joy: joy && { side: joy.side, t: (now - joy.t0) / 1000 }, score: frame ? frame.score : [0, 0], inks, k: (m && m.a) || k, dpr: dots });
+        life(ctx, cam, { t: now / 1000, still: calm, joy: joy && { side: joy.side, right: joy.right, t: (now - joy.t0) / 1000 }, score: frame ? frame.score : [0, 0], inks, k: (m && m.a) || k, dpr: dots });
       }
       fx.air(ctx, cam, frame, now, calm);
       goal(ctx, 'back', cam, frame, now);
