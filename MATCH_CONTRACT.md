@@ -239,7 +239,7 @@ view.cue(ev); view.setFrame(f); view.draw(now); view.resize(); view.destroy();
 
 - `me` 0 | 1, -1 = a scene (nobody is marked). `quality` 'auto' 'high' 'low'. `reduced()` and `fx()` are asked again whenever they matter.
 - Per picture: `cue` for each new event, then one `setFrame`, one `draw(now)` (ms). `draw` in phase `over` is a still.
-- Kits: `KITS` of `match-view.js` is the pair `live.js` passes and the scoreboard colours. `id` DT KH SY KL PP; `KIT` of `figure.js` holds what belongs to an id (shorts, socks, pattern, numbers) and the two keepers' own. Mine is DT (paper) on both screens; my keeper is blue, theirs pink.
+- Kits: `KITS` of `match-view.js` is the pair `live.js` passes and the scoreboard colours. `id` DT KH SY KL PP; `KIT` of `figure.js` holds what belongs to an id (shorts, socks, pattern, numbers) and the two keepers' own. Mine is DT (paper) on both screens; my keeper is green, theirs pink.
 - Files: `match-view.js` = canvas, scale, order, what is written over the picture. `actors.js` = a frame → where 14 bodies and the ball are, with feet that stay on their spot of grass. `moves.js` = the key attitudes of every act (`u` -1 it begins, 0 the contact, 1 it is over). `figure.js` = a body on the paper: `drawMan(ctx, joints, inks, look, number)`, in metres.
 - The picture reads `act` for what a man does and only his way over the pitch for how he steps: an engine that moves him 3 m makes him walk 3 m. During `goal` the men of the frame stand; the view lets the scorer run to the corner flag and his mates to him, and has everybody back for the next `ready`.
 - A small stage shows fewer metres: a standing man is at least 58 px tall (46 on a phone).

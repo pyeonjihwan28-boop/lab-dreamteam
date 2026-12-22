@@ -12,7 +12,7 @@ import { GOLD, FIELD as GREEN, INK, LAB, PAPER } from '../palette.js';
 import { STYLE_IDS, styleLogoSVG } from '../playstyle.js';
 import { Actors } from './actors.js';
 import { CAM, Camera, camFor } from './camera.js';
-import { BALL_PX, KY, MAN, drawBall, drawMan, inksOf, shadeMan } from './figure.js';
+import { BALL_PX, KY, MAN, SHADE_W, drawBall, drawMan, inksOf, shadeMan } from './figure.js';
 import { WORLD, pitchLines } from './ground.js';
 import { createScenery } from './scenery.js';
 
@@ -159,21 +159,26 @@ class MatchView {
     if (!this.hidden) {
       const seen = (m) => m.x > v.x - 6 && m.x < v.x + v.w + 6 && m.y > v.y - 3 && m.y < v.y + v.h + 12;
       this.reach(c, f);
-      c.fillStyle = SHADE; c.beginPath();
+      // (all shadows are one stroke: where two meet it gets no darker)
+      c.strokeStyle = SHADE; c.lineWidth = SHADE_W; c.lineCap = c.lineJoin = 'round'; c.beginPath();
       for (const m of A.men) if (seen(m)) shadeMan(c, m.j);
       // the ball's own lies under it on the grass and runs away to the left and down as it rises
       const wide = 1 + Math.min(0.5, B.z * 0.05), sx = B.x - 0.12 - B.z * 1.15, sy = B.y + 0.12 + B.z * 0.42;
-      c.moveTo(sx + B.r * 1.02 * wide, sy); c.ellipse(sx, sy, B.r * 1.02 * wide, B.r * 0.52 * wide, 0, 0, TAU);
-      c.fill();
+      for (const [dy, l] of [[-0.2, 0.5], [0, 0.72], [0.2, 0.5]]) { c.moveTo(sx - l * wide, sy + dy * wide); c.lineTo(sx + l * wide, sy + dy * wide); }
+      c.stroke();
       this.ring(c, f, K);
-      // whoever stands further down is nearer to us
+      // whoever stands further down is nearer to us. The ball is never lost: it lies over the feet of men who are only a step
+      // in front of it, and whoever else stands in the way is seen through
       const list = this.order = this.order || [...A.men]; list.sort((a, b) => a.y - b.y);
+      const has = f.ball.owner, held = B.mode[0] === 'h', gone = !(B.fast > 0) && Math.hypot(f.ball.vx, f.ball.vy) < 14;
       let done = false; const ball = () => { done = true; this.streak(c, B); drawBall(c, B.X, B.Y, Math.max(B.r, (BALL_PX * this.dpr) / K), B.m); };
       for (const m of list) {
-        const held = B.mode === `hold${m.i}`;
-        if (!done && (held ? !A.before(m) : B.y < m.y - 0.1 && B.mode[0] !== 'h')) ball();
-        if (seen(m)) drawMan(c, m.j, this.ink[m.side][m.gk ? 1 : 0], m.look, this.nos[m.i], K, this.fine);
-        if (held && !done) ball();
+        const his = m.i === has;
+        if (!done && (his ? !A.before(m) : !held && B.y < m.y - 1.2)) ball();
+        const hides = done && !his && Math.abs(B.X - m.x - m.shx) < 1.7 && B.Y > m.y - 6.8 && B.Y < m.y + 0.4;
+        m.hid = hides && gone ? (m.hid || 0) + this.dt : 0; m.clear = Math.max(0, Math.min(0.55, (m.clear || 0) + (m.hid > 110 ? 1 : -1) * (this.dt / 260)));
+        if (seen(m)) this.man(c, m, K);
+        if (his && held && !done) ball();
       }
       if (!done) ball();
     }
@@ -184,6 +189,17 @@ class MatchView {
     }
     c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     this.sign(f, c);
+  }
+
+  /** One man; as far as he is to be seen through (m.clear) he is painted beside the picture first, or his parts would show through each other. */
+  man(c, m, K) {
+    const ink = this.ink[m.side][m.gk ? 1 : 0], no = this.nos[m.i];
+    if (!(m.clear > 0.03)) { drawMan(c, m.j, ink, m.look, no, K, this.fine); return; }
+    const size = Math.ceil(13 * K), x = Math.round((m.x - 6.5 - this.see.x) * K), y = Math.round((m.y - 10 - this.see.y) * K);
+    if (!this.glass || this.glass.width < size) this.glass = this.sheet(size, size);
+    const g = this.glass.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, this.glass.width, this.glass.height); g.setTransform(K, 0, 0, K, -this.see.x * K - x, -this.see.y * K - y);
+    drawMan(g, m.j, ink, m.look, no, K, this.fine);
+    c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1 - m.clear; c.drawImage(this.glass, x, y); c.restore();
   }
 
   /** How far my man reaches, in yellow (the owner's "수비 태클 범위 노란색 원으로", 2026-12-21): his tackle, or a ball that nobody has. */
@@ -274,17 +290,20 @@ class MatchView {
 
   /**
    * Where something of w x h px stands beside man i: under his feet, or where there is room - never on the ball, not on a body
-   * if any of the places is free. It goes from one place to the next softly and stays where it is as long as that does.
-   * [left, top, how full it may show: 0 when every place is taken]
+   * if any of the places is free. It goes with him and stays in its place as long as that does; to another one it does not
+   * travel over the bodies: it goes out here and comes up there. [left, top, how full it shows]
    */
   beside(id, i, w, h, k, ball) {
-    const m = this.actors.men[i], x = this.px(m.x), y = this.py(m.y), P = this.places, was = P[id] && P[id].i === i ? P[id] : null;
-    const low = y + Math.max(1.9 * k, 9), side = 2.3 * k + 4, spots = [[x - w / 2, low], [x + side * 0.8, low - 4], [x - side * 0.8 - w, low - 4], [x + side, y - 3.4 * k], [x - side - w, y - 3.4 * k], [x - w / 2, y - 8.6 * k - h], [x - w / 2, low + h + 3]];
-    let best = 0, least = Infinity;
-    spots.forEach(([l, t], n) => { const cost = this.covers(l, t, w, h, ball) * 40 + n * 0.35 - (was && was.n === n ? 1.4 : 0); if (cost < least) { least = cost; best = n; } });
-    const o = was || (P[id] = { i, n: best, x: spots[best][0] - x, y: spots[best][1] - y, a: 0 }), g = 1 - Math.exp(-this.dt / 70);
-    o.n = best; o.x += (spots[best][0] - x - o.x) * g; o.y += (spots[best][1] - y - o.y) * g; o.a += ((least > 9 ? 0 : 1) - o.a) * (1 - Math.exp(-this.dt / 80));
-    return [Math.max(2, Math.min(this.W - w - 2, x + o.x)), Math.max(2, Math.min(this.H - h - 2, y + o.y)), o.a];
+    const m = this.actors.men[i], x = this.px(m.x), y = this.py(m.y), P = this.places, low = y + Math.max(1.9 * k, 9), side = 2.3 * k + 4;
+    const spots = [[x - w / 2, low], [x + side * 0.8, low - 4], [x - side * 0.8 - w, low - 4], [x + side, y - 3.4 * k], [x - side - w, y - 3.4 * k], [x - w / 2, y - 8.6 * k - h], [x - w / 2, low + h + 3]];
+    const o = P[id] && P[id].i === i ? P[id] : (P[id] = { i, n: -1, a: 0, t: 0 }); let best = 0, least = Infinity, here = 0;
+    spots.forEach(([l, t], n) => { const cost = this.covers(l, t, w, h, ball) * 40 + n * 0.35; if (n === o.n) here = cost; if (cost < least) { least = cost; best = n; } });
+    if (o.n < 0) o.n = o.to = best;
+    // (a small gain is not worth the way, and nothing hops to and fro)
+    if (o.to === o.n && best !== o.n && here - least > 3 && (this.t - o.t > 400 || here > 24)) { o.to = best; o.t = this.t; }
+    const out = o.to !== o.n || here > 26, g = this.dt / 70; o.a = Math.max(0, Math.min(1, o.a + (out ? -g : g)));
+    if (o.a <= 0 && o.to !== o.n) o.n = o.to;
+    const [l, t] = spots[o.n]; return [Math.max(2, Math.min(this.W - w - 2, l)), Math.max(2, Math.min(this.H - h - 2, t)), o.a];
   }
 
   /** The name of man i near him. */
@@ -313,11 +332,11 @@ class MatchView {
     this.spot.hidden = !has;
     if (!has) return;
     said.gauge = { shot: hand ? hand.power : 0, isShot: !!hand && !!hand.shot, drb: ready };
-    const w = Math.max(54, Math.min(96, 7.4 * k)), h = Math.max(11, Math.min(15, 1.25 * k)), [x, y] = this.beside('gauge', i, w, h, k, ball);
+    const w = Math.max(54, Math.min(96, 7.4 * k)), h = Math.max(11, Math.min(15, 1.25 * k)), [x, y, a] = this.beside('gauge', i, w, h, k, ball);
     const at = this.spot.style; at.left = `${(this.W ? (x / this.W) * 100 : 50).toFixed(2)}%`; at.top = `${(this.H ? (y / this.H) * 100 : 50).toFixed(2)}%`; at.width = `${w.toFixed(0)}px`; at.height = `${h.toFixed(0)}px`;
     if (ready < 1) this.waited = this.t;
     if (!c || (!hand && ready >= 1 && !(this.t - this.waited < 420))) return;
-    this.boxes.push([x, y, w, h]);
+    this.boxes.push([x, y, w, h]); c.globalAlpha = a;
     c.fillStyle = INK; c.fillRect(x, y, w, h);
     const bars = hand ? 11 : 7, share = hand ? hand.power : ready, step = (w - 6 - h * 0.3) / bars, tall = h - 5, lean = tall * 0.42;
     for (let q = 0; q < bars; q++) {
@@ -327,6 +346,7 @@ class MatchView {
         c.fillStyle = ink; c.beginPath(); c.moveTo(x0 + lean, y + 2.5); c.lineTo(x0 + lean + bw * part, y + 2.5); c.lineTo(x0 + bw * part, y + 2.5 + tall); c.lineTo(x0, y + 2.5 + tall); c.closePath(); c.fill();
       }
     }
+    c.globalAlpha = 1;
   }
 
   /**

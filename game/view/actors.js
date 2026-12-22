@@ -48,7 +48,7 @@ const STAND = poseOf();
 /** How fast a body takes over a new act, and how fast it lets go of an old one (s). */
 const INTO = { charge: 0.07, pass: 0.03, long: 0.034, shot: 0.034, finesse: 0.034, volley: 0.04, header: 0.045, trap: 0.045, tackle: 0.045, slide: 0.06, block: 0.045, dive: 0.05, catch: 0.05, parry: 0.04, punch: 0.04, throw: 0.06, punt: 0.05, fall: 0.07, stumble: 0.06, cheer: 0.13, sad: 0.22 };
 const OUT_OF = 0.11;
-const KICKS = new Set(['pass', 'long', 'shot', 'finesse', 'volley']), GROUND = new Set(['slide', 'fall', 'dive', 'getup']);
+const KICKS = new Set(['pass', 'long', 'shot', 'finesse', 'volley']), GROUND = new Set(['slide', 'fall', 'dive', 'getup']), AT_BALL = new Set(['pass', 'long', 'shot', 'finesse', 'volley', 'header', 'trap', 'tackle', 'slide', 'block']);
 /** Getting up after an act that left him on the grass, when the match does not say how (s). */
 const RISE_S = 0.42;
 /** ... which he does at once when he has to go somewhere, and after this long at the latest (s). */
@@ -69,7 +69,7 @@ class Body {
   place(p) {
     this.x = p.x; this.y = p.y; this.a = facing(p.dir); this.vx = p.vx || 0; this.vy = p.vy || 0; this.ax = 0; this.ay = 0; this.turning = 0;
     this.ph = this.seed; this.wait = 0; this.wasLeft = false; this.act = null; this.name = ''; this.old = ''; this.rise = 9; this.lies = false; this.up = 0; this.hold = 0; this.guard = this.gk ? 0.5 : 0; this.alert = 0; this.nod = 0; this.see = 0; this.dive = null; this.cut = true; this.kickW = 0;
-    this.brace = 0; this.went = false; this.v = 0; this.run = 0; this.moved = 0; this.sx = this.sy = this.ox = this.oy = 0; this.shx = this.shy = 0; this.handW = 0; this.own = null; this.t = 0;
+    this.brace = 0; this.went = false; this.v = 0; this.run = 0; this.moved = 0; this.ox = this.oy = 0; this.shx = this.shy = 0; this.handW = 0; this.own = null; this.t = 0;
     this.ca = Math.cos(this.a); this.sa = Math.sin(this.a);
     for (const s of [LEFT, RIGHT]) { const t = this.rest(s); this.lock(s, t[0], t[1], t[2]); this.feet[s].h = 0; }
   }
@@ -224,21 +224,34 @@ export class Actors {
 
   /* ---------------------------------------------------------------- where they stand on the picture */
 
-  /** Bodies are drawn wider than they are: men who stand shoulder to shoulder are drawn a little apart (never the one with the ball). */
+  /**
+   * Bodies are drawn nearly four times as large as they are: men who stand shoulder to shoulder in the match are drawn apart, so
+   * that one can be told from the other - beside each other rather than behind. Whoever has the ball stays where he is, whoever
+   * plays at it nearly so. Each keeps the side he is on: nobody hops from left to right because two are level.
+   */
   space(f, dt, cut) {
-    for (const m of this.men) { m.sx = 0; m.sy = 0; }
-    const P = f.players, NEAR = 2.3;
-    for (let i = 0; i < P.length; i++) for (let k = i + 1; k < P.length; k++) {
-      const dx = P[k].x - P[i].x, dy = P[k].y - P[i].y, d = Math.hypot(dx, dy * 1.15);
-      if (d >= NEAR) continue;
-      const wi = f.ball.owner === i ? 0 : 1, wk = f.ball.owner === k ? 0 : 1, n = Math.max(0.05, Math.hypot(dx, dy)), g = ((NEAR - d) * 0.75) / Math.max(1, wi + wk), ex = n > 0.06 ? dx / n : 1, ey = n > 0.06 ? dy / n : 0;
-      this.men[i].sx -= ex * g * wi; this.men[i].sy -= ey * g * wi; this.men[k].sx += ex * g * wk; this.men[k].sy += ey * g * wk;
+    const P = this.men.map((m) => this.spot(m.i, f)), RX = 2.6, RY = 2.4, FAR = 1.9, soft = cut ? 1 : part(dt, 0.06), back = cut ? 0 : part(dt, 0.45), M = this.men;
+    for (const m of M) {
+      const p = P[m.i], k = p.act && p.act.kind; if (cut) { m.ox = m.oy = 0; }
+      m.firm = f.ball.owner === m.i ? 0 : k && (AT_BALL.has(k) || k === 'dive') ? 0.2 : m.gk ? 0.4 : 1;
+      m.ox -= m.ox * back; m.oy -= m.oy * back;
     }
-    for (const m of this.men) {
-      const l = Math.hypot(m.sx, m.sy), k = l > 1.1 ? 1.1 / l : 1, a = cut ? 1 : part(dt, 0.16);
-      m.ox = (m.ox || 0) + (m.sx * k - (m.ox || 0)) * a; m.oy = (m.oy || 0) + (m.sy * k - (m.oy || 0)) * a;
-      if (cut) { m.ox = m.sx * k; m.oy = m.sy * k; }
+    for (let go = 0; go < (cut ? 6 : 2); go++) for (let i = 0; i < P.length; i++) for (let k = i + 1; k < P.length; k++) {
+      const a = M[i], b = M[k], dx = P[k].x + b.ox - P[i].x - a.ox, dy = P[k].y + b.oy - P[i].y - a.oy;
+      if (dx > RX || dx < -RX || dy > RY || dy < -RY) continue;
+      const x = dx / RX, y = dy / RY, d = Math.hypot(x, y), w = a.firm + b.firm;
+      if (d >= 1 || !w) continue;
+      // (level and at the same spot: the one with the lower number goes left)
+      const ex = d > 0.05 ? x / d : 1, ey = d > 0.05 ? y / d : 0, g = ((1 - d) * soft) / Math.max(1, w);
+      a.ox -= ex * g * RX * a.firm; a.oy -= ey * g * RY * a.firm; b.ox += ex * g * RX * b.firm; b.oy += ey * g * RY * b.firm;
     }
+    // nobody stands in front of the ball for long, as we see it: who does is drawn a step to the side
+    const B = this.ball, own = f.ball.owner;
+    if (!cut && B.mode[0] !== 'h' && (own >= 0 || Math.hypot(f.ball.vx, f.ball.vy) < 9)) for (const m of M) {
+      const dx = P[m.i].x + m.ox - B.x, dy = P[m.i].y + m.oy - B.y;
+      if (m.i !== own && Math.abs(dx) < 1.7 && dy > 0.9 && dy < 6.3) m.ox += (dx < 0 ? -1 : 1) * (1.7 - Math.abs(dx)) * part(dt, 0.15) * m.firm;
+    }
+    for (const m of M) { const l = Math.hypot(m.ox, m.oy); if (l > FAR) { m.ox *= FAR / l; m.oy *= FAR / l; } }
   }
 
   /**
