@@ -4,13 +4,15 @@
    prefers-reduced-motion. Linked right after components.css. */
 
 /* ---------- the five grades: ground, ink, figure, and the halo that keeps a figure clear of the art ---------- */
-:root { --c-black: var(--k-ink, #0e100f); --c-paper: var(--k-paper, #fbf8ee); --c-field: var(--k-field, #1ed760); --c-gold: var(--k-gold, #ffc82e); --c-ash: var(--k-ash, #abb0a6); --c-coal: var(--k-coal, #191d1a); --c-coal-2: var(--k-coal-2, #262c27); --c-rule: var(--k-rule, #3b423c); --c-f-num: var(--k-f-num, 'Barlow Condensed', 'Arial Narrow', 'Gothic A1', system-ui, sans-serif); --c-f-ko: var(--k-f-ko, 'Gothic A1', system-ui, 'Malgun Gothic', sans-serif); }
-.card--rook, .mini--rook { --c-bg: #2c332e; --c-ink: var(--c-paper); --c-num: var(--c-paper); --c-halo: #2c332e; }
-.card--reg, .mini--reg { --c-bg: var(--c-paper); --c-ink: var(--c-black); --c-num: var(--c-black); --c-halo: var(--c-paper); }
-.card--ace, .mini--ace { --c-bg: var(--c-field); --c-ink: var(--c-black); --c-num: var(--c-black); --c-halo: var(--c-field); }
-.card--star, .mini--star { --c-bg: var(--c-black); --c-ink: var(--c-paper); --c-num: var(--c-field); --c-halo: var(--c-black); }
-.card--leg, .mini--leg { --c-bg: linear-gradient(135deg, #1ed760 0%, #a8fb51 52%, #e6ff4a 100%); --c-ink: var(--c-black); --c-num: var(--c-black); --c-halo: #1fdf64; }
-.card--unowned { --c-bg: var(--c-black); --c-ink: var(--c-ash); --c-num: var(--c-rule); --c-halo: var(--c-black); }
+:root { --c-black: var(--k-ink); --c-paper: var(--k-paper); --c-field: var(--k-field); --c-gold: var(--k-gold); --c-ash: var(--k-ash); --c-coal: var(--k-coal); --c-coal-2: var(--k-coal-2); --c-rule: var(--k-rule); --c-f-num: var(--k-f-num); --c-f-ko: var(--k-f-ko); }
+.card--rook, .mini--rook { --c-bg: linear-gradient(110.1deg, #222823 0 46%, #323a34 46% 71%, #29302b 71%); --c-ink: var(--c-paper); --c-num: var(--c-paper); --c-halo: #2a312c; --p-lit: #cfccc0; --p-skin: #a08a70; --p-sheen: #414842; --p-floor: #161b17; --p-brush: #171c18; }
+.card--reg, .mini--reg { --c-bg: linear-gradient(110.1deg, #e2dccb 0 40%, var(--c-paper) 40% 73%, #efeadc 73%); --c-ink: var(--c-black); --c-num: var(--c-black); --c-halo: var(--c-paper); --p-floor: #bfb9a5; --p-lit: #ffffff; }
+.card--ace, .mini--ace { --c-bg: linear-gradient(110.1deg, #18b850 0 38%, var(--c-field) 38% 60%, #47e27c 60% 78%, var(--c-field) 78%); --c-ink: var(--c-black); --c-num: var(--c-black); --c-halo: var(--c-field); --p-floor: #0e8a3a; }
+.card--star, .mini--star { --c-bg: linear-gradient(110.1deg, var(--c-black) 0 34%, #0b3d1d 34% 60%, #10602c 60% 78%, #0b3d1d 78%); --c-ink: var(--c-paper); --c-num: var(--c-field); --c-halo: var(--c-black); --p-floor: #061009; --p-rim: var(--c-field); --p-rim-w: 15; }
+/* 레전드: the owner's foil. Rays of the floodlight are pressed into it, and it is the only card with a frame of its own ink */
+.card--leg, .mini--leg { --c-bg: repeating-conic-gradient(from 176deg at 92% -4%, rgba(255, 255, 255, .22) 0 4deg, transparent 4deg 9deg), linear-gradient(135deg, #1ed760 0%, #a8fb51 52%, #e6ff4a 100%); --c-ink: var(--c-black); --c-num: var(--c-black); --c-halo: #1fdf64; --p-floor: rgba(6, 60, 24, .5); --p-brush: rgba(255, 255, 255, .72); }
+.card--unowned { --c-bg: var(--c-black); --c-ink: var(--c-ash); --c-num: var(--c-rule); --c-halo: var(--c-black); --p-ink: #3b423c; }
+@supports (color: color-mix(in srgb, red, blue)) { .card--rook, .mini--rook { --p-cloth: color-mix(in srgb, var(--l) 68%, #232a25); } }
 
 /* ---------- card ---------- */
 .card { position: relative; display: block; width: 100%; aspect-ratio: 5 / 7; container: card / inline-size; margin: 0; padding: 0; border: 0; border-radius: var(--k-r-card, 6px); background: none; color: inherit; font: inherit; text-align: left; -webkit-tap-highlight-color: transparent; transition: transform var(--k-m-plate, 180ms) var(--k-e-in, ease); }
@@ -19,9 +21,9 @@ button.card:disabled { cursor: not-allowed; }
 .card:focus-visible { outline: 4px solid var(--c-paper); outline-offset: 3px; }
 .card-face { position: absolute; inset: 0; display: flex; flex-direction: column; overflow: hidden; border-radius: inherit; background: var(--c-bg, #2c332e); color: var(--c-ink); box-shadow: var(--k-drop-1, -2px 4px 0 rgba(6, 8, 7, .55)); }
 
-/* the figure fills the space between the top and the name */
-.card-art { position: relative; display: block; flex: 1 1 0; min-height: 0; margin-top: 9cqw; }
-.card-art > svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+/* the figure stands in the frame of the card itself: clear of the OVR and the place, boots above the name */
+.card-art { position: absolute; inset: 0; z-index: 1; display: block; }
+.card-art > svg { display: block; width: 100%; height: 100%; }
 
 /* OVR upper left, place upper right */
 .card-top { position: absolute; z-index: 2; top: 0; left: 0; right: 0; display: flex; justify-content: space-between; align-items: flex-start; padding: 5.5cqw 6.5cqw 0; pointer-events: none; }
@@ -34,7 +36,7 @@ button.card:disabled { cursor: not-allowed; }
 .card--xs .card-ovr { font-size: max(18px, 30cqw); }
 .card--xs .card-pos { font-size: 13px; }
 /* three digits (선수 강화 past 99): a touch smaller, so they never reach the place */
-.card--ovr3 .card-ovr { font-size: max(22px, 27cqw); letter-spacing: -.045em; }
+.card--ovr3 .card-ovr { font-size: max(21px, 25.5cqw); letter-spacing: -.045em; }
 .card--xs.card--ovr3 .card-ovr { font-size: max(16px, 25cqw); }
 .card-posk { display: none; }
 .card--lg .card-posk { display: block; margin-top: 1.4cqw; font-family: var(--c-f-ko); font-weight: 700; font-size: max(13px, 5.6cqw); line-height: 1; color: var(--c-ink); }
@@ -42,15 +44,15 @@ button.card:disabled { cursor: not-allowed; }
 /* the marks of his 플레이스타일, down the right edge under the place (playstyle.js) */
 .ps-logo { display: block; width: 22px; height: 22px; flex: 0 0 auto; }
 .ps-logos { display: inline-flex; align-items: center; gap: 4px; }
-.card-styles { display: grid; grid-template-columns: auto; justify-items: end; gap: max(1px, 1.2cqw); margin-top: max(2px, 2.4cqw); }
-.card-styles .ps-logo { width: max(11px, 13.5cqw); height: max(11px, 13.5cqw); }
+.card-styles { display: grid; grid-template-columns: auto; justify-items: end; gap: max(1px, .9cqw); margin-top: max(2px, 2.2cqw); }
+.card-styles .ps-logo { width: max(11px, 12.4cqw); height: max(11px, 12.4cqw); }
 
 /* MOM: a black tab under the place */
 .card-mom { display: block; margin-top: max(3px, 2.6cqw); margin-right: -1cqw; padding: .9cqw 2.4cqw .5cqw; background: var(--c-black); color: var(--c-field); font-family: var(--c-f-num); font-weight: 900; font-style: normal; font-size: max(13px, 10cqw); line-height: 1; letter-spacing: .04em; }
 .card--star .card-mom { background: var(--c-field); color: var(--c-black); }
 
 /* name and badge, then the band of the squad */
-.card-foot { position: relative; z-index: 2; display: flex; flex-direction: column; gap: 2.4cqw; padding: 1.2cqw 0 6cqw 6.5cqw; }
+.card-foot { position: relative; z-index: 2; margin-top: auto; display: flex; flex-direction: column; gap: 2.4cqw; padding: 1.2cqw 0 6cqw 6.5cqw; }
 .card-name-row { display: flex; align-items: center; gap: 2.5cqw; min-width: 0; padding-right: 6.5cqw; }
 .card-name { flex: 1 1 auto; min-width: 0; margin: -.12em 0; font-family: var(--c-f-ko); font-weight: 900; font-size: max(13px, 15cqw); line-height: 1.36; letter-spacing: -.03em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .card-em { flex: 0 0 auto; display: block; width: max(16px, 16.5cqw); aspect-ratio: 1; }
@@ -74,8 +76,7 @@ button.card:disabled { cursor: not-allowed; }
 
 /* ---------- what only one grade has ---------- */
 .card--star .card-front::before { content: ''; position: absolute; inset: 0; z-index: 3; border: 2px solid var(--c-field); border-radius: inherit; pointer-events: none; }
-/* 레전드: the owner's foil, with the fine lines of a pressed sheet */
-.card--leg .card-front { background-image: repeating-linear-gradient(110.1deg, rgba(255, 255, 255, 0) 0 6px, rgba(255, 255, 255, .14) 6px 7px), var(--c-bg); }
+.card--leg .card-front::before { content: ''; position: absolute; inset: 1.8cqw; z-index: 3; border: max(2px, .9cqw) solid var(--c-black); border-radius: 3px; pointer-events: none; }
 
 /* ---------- small cards ---------- */
 @container card (max-width: 135px) { .card-res { display: none; } }
@@ -83,6 +84,10 @@ button.card:disabled { cursor: not-allowed; }
 @container card (max-width: 92px) {
   .card-styles, .card-plus, .card-stars .stars > i:not(.is-on) { display: none; }
   .card-stars { padding: 2px 5px; }
+  /* the words keep their 13 px, so the figure gives way: it ends where the name begins */
+  .card-art { bottom: 41px; overflow: hidden; }
+  .card-art > svg { height: auto; aspect-ratio: 5 / 7; }
+  .card--enh .card-art { bottom: 54px; }
 }
 @container card (max-width: 70px) { .card-foot { gap: 1.5px; padding-bottom: 5px; } .card-em { width: 14px; } }
 /* a row of seven on a phone: the name gets the whole width */
@@ -96,7 +101,7 @@ button.card:disabled { cursor: not-allowed; }
   .card-stars .stars { --st: 6.5px; --st-gap: 1px; }
 }
 /* under 56 px the tabs would cover the name: MOM and NEW stay in the aria-label */
-@container card (max-width: 56px) { .card .card-mom, .card .card-badge--new { display: none; } }
+@container card (max-width: 56px) { .card .card-mom, .card .card-badge--new, .card .card-art { display: none; } }
 
 /* ---------- NEW: a gold tab on the left edge. Another word: a black strap across the figure ---------- */
 .card-badge { position: absolute; z-index: 5; left: 0; right: 0; top: 40%; padding: 2.4cqw 4cqw 2cqw; background: var(--c-black); color: var(--c-paper); text-align: center; font-family: var(--c-f-ko); font-weight: 900; font-size: max(13px, 11cqw); line-height: 1.12; letter-spacing: -.02em; white-space: nowrap; }
@@ -109,6 +114,7 @@ button.card:disabled { cursor: not-allowed; }
 .card.is-disabled .card-art { opacity: .2; }
 .card.is-disabled .card-band { background: var(--c-coal-2); color: var(--c-ash); }
 .card.is-disabled .card-res, .card.is-disabled .card-res::before { color: var(--c-ash); }
+.card.is-disabled .card-mom { background: var(--c-coal-2); color: var(--c-ash); }
 .card.is-disabled .card-em, .card.is-disabled .card-styles { opacity: .55; }
 /* chosen: a paper frame */
 .card.is-selected .card-face { box-shadow: 0 0 0 4px var(--c-paper), var(--k-drop-2, -5px 9px 0 rgba(6, 8, 7, .6)); }
@@ -133,14 +139,16 @@ button.card:disabled { cursor: not-allowed; }
 /* ---------- mini card (a slot of the board) ---------- */
 .mini { position: relative; display: flex; flex-direction: column; width: 100%; height: 100%; container: mini / inline-size; border-radius: 3px; overflow: hidden; background: var(--c-bg, #2c332e); color: var(--c-ink); box-shadow: 0 0 0 2px var(--c-black), -4px 6px 0 rgba(6, 8, 7, .55); text-align: left; transition: transform var(--k-m-press, 90ms) linear; }
 .mini--star { box-shadow: inset 0 0 0 2px var(--c-field), 0 0 0 2px var(--c-black), -4px 6px 0 rgba(6, 8, 7, .55); }
-.mini-art { position: absolute; z-index: 0; top: 12cqw; right: 0; bottom: max(20px, 31cqw); width: 70%; overflow: hidden; pointer-events: none; }
-.mini-art > svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.mini-art { position: absolute; z-index: 0; inset: 0 0 max(20px, 31cqw); overflow: hidden; pointer-events: none; }
+.mini-art > svg { position: absolute; top: 0; right: -5%; height: 133%; width: auto; aspect-ratio: 5 / 7; display: block; }
 .mini-top { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: flex-start; padding: 6cqw 7cqw 0; }
 .mini-ovr { color: var(--c-num, var(--c-ink)); font-family: var(--c-f-num); font-weight: 900; font-style: normal; font-variant-numeric: tabular-nums; font-size: max(17px, 34cqw); line-height: .8; letter-spacing: -.01em; }
 .mini--ovr3 .mini-ovr { font-size: max(19px, 34cqw); letter-spacing: -.02em; }
 .mini-pos { margin-top: 2.5cqw; color: var(--c-num, var(--c-ink)); font-family: var(--c-f-num); font-weight: 800; font-style: normal; font-size: max(13px, 15cqw); line-height: 1; letter-spacing: .03em; }
 .mini-em { position: absolute; z-index: 1; top: 7cqw; right: 7cqw; display: block; width: max(14px, 26cqw); aspect-ratio: 1; }
 .mini-em > svg { display: block; width: 100%; height: 100%; }
+/* beside a figure the badge stands low on the left: the head has the upper corner */
+.mini-art ~ .mini-em { top: auto; right: auto; left: 6cqw; bottom: calc(max(20px, 31cqw) + 5cqw); width: 20cqw; }
 .mini-name { position: relative; z-index: 1; display: block; height: max(20px, 31cqw); margin-top: auto; background: var(--c-black); color: var(--c-paper); font-family: var(--c-f-ko); font-weight: 900; font-size: max(13px, 21cqw); line-height: max(21px, 33cqw); letter-spacing: -.03em; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mini--star .mini-name { background: var(--c-field); color: var(--c-black); }
 /* MOM of a man on the board stands on his card's page: a mini has no room for a third tab */
@@ -148,8 +156,17 @@ button.card:disabled { cursor: not-allowed; }
 .mini-stars { position: absolute; z-index: 1; right: 5cqw; bottom: calc(max(20px, 31cqw) + 3px); display: block; line-height: 0; pointer-events: none; }
 .mini-stars .stars { --st: max(8px, 15cqw); --st-gap: 1px; color: var(--c-num, var(--c-black)); }
 .mini-stars .stars > i:not(.is-on) { display: none; }
+/* beside a figure: the card's own black tab on the name, gold stars, the badge above it */
+.mini-art ~ .mini-stars { left: 0; right: auto; bottom: max(20px, 31cqw); padding: max(2px, 2.5cqw) 4cqw max(1px, 1.5cqw) 5cqw; background: var(--c-black); }
+.mini-art ~ .mini-stars .stars { --st: 11.5cqw; color: var(--c-gold); }
+.mini--enh .mini-art ~ .mini-em { display: none; }
 /* a figure that small is a smudge: OVR, place and name alone */
-@container mini (max-width: 92px) { .mini-art { display: none; } }
+@container mini (max-width: 71px) {
+  .mini-art { display: none; }
+  .mini .mini-art ~ .mini-em { display: block; top: 7cqw; bottom: auto; left: auto; right: 7cqw; width: max(14px, 26cqw); }
+  .mini-art ~ .mini-stars { left: auto; right: 5cqw; bottom: calc(max(20px, 31cqw) + 3px); padding: 0; background: none; }
+  .mini-art ~ .mini-stars .stars { --st: max(8px, 15cqw); color: var(--c-num, var(--c-black)); }
+}
 @container mini (max-width: 58px) { .mini-pos { display: none; } }
 @container mini (max-width: 46px) {
   .mini-name, .mini-em, .mini-stars { display: none; }

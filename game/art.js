@@ -4,11 +4,12 @@
 // No DOM access. Every <defs> id is unique per call (counter prefix).
 // Players are drawn as faceless silhouettes (SPEC 0 / 5): never add facial features.
 
-import { hashStr, mulberry32, LAB } from './data.js';
+import { hashStr, mulberry32, LAB as LABS } from './data.js';
+import { INK, PAPER, FIELD, SKIN, LAB } from './palette.js';
+import { POSES } from './poses.js';
+import { shared } from './sprites.js';
 
-const INK = '#0e100f';
-const GREEN = '#1ed760';
-const PAPER = '#fbf8ee';
+const GREEN = FIELD;
 const CHAR = '#2c332e';
 
 const FONT_NUM = 'Barlow Condensed,Arial Narrow,system-ui,sans-serif';
@@ -155,7 +156,7 @@ const BADGE = {
   DT: { d: 'M4 6H36V34H4Z', p: '' },
 };
 export function emblemSVG(labCode, { size = 28, letters } = {}) {
-  const lab = LAB[labCode];
+  const lab = LABS[labCode];
   const s = num(size, 28), code = lab ? labCode : 'DT', color = lab ? lab.color : PAPER, mark = lab ? lab.mark : '';
   const name = lab ? lab.name : '드림팀', g = BADGE[code], id = uid();
   const tx = lab && (letters === undefined ? s >= 44 : letters);
@@ -175,300 +176,39 @@ export function emblemSVG(labCode, { size = 28, letters } = {}) {
 // Joints are [x, y, radius]. far = limbs behind the body, body = torso, head, near
 // limbs, shorts; panel = lab-colour shirt (torso); top = near arm over the shirt;
 // sleeve = lab-colour short sleeve on the near arm.
-// ---------------------------------------------------------------------------
 
-const POSES = {
-  // Volley like the poster's kicker: leaning well back, kicking leg at hip height into the ball.
-  FW: {
-    disc: [52, 48, 33],
-    torso: { h: [46, 55], s: [30, 39], wh: 6.0, ww: 5.3, ws: 7.8 },
-    neck: [[30.4, 38.6, 3.3], [28.6, 34.6, 3.1]],
-    head: [28.4, 30.6, 5.4],
-    hair: [26.8, 29.8, 5.0],
-    nearLeg: [[47, 55.5, 5.4], [60, 46, 3.9], [64.8, 41.4, 3.7], [69.4, 35.6, 2.3], [74.4, 31, 2.0]],
-    farLeg: [[44, 57, 5.2], [49.6, 71, 3.8], [46.6, 76.4, 3.5], [42.4, 82, 2.3], [49.6, 84.6, 2.0]],
-    nearArm: [[31.8, 37.6, 3.4], [40.6, 30.6, 2.8], [48.6, 26, 2.2], [51, 25, 2.5]],
-    farArm: [[28.4, 40.6, 3.3], [19.6, 47, 2.7], [13.4, 53.4, 2.1], [12, 55.4, 2.4]],
-    shorts: [[[47, 55.5, 6.3], [54, 51.8, 5.4]], [[44, 57, 6.1], [47, 63.6, 5.2]]],
-    ball: [64.6, 21.4, 5.8],
-    trail: [[52, 26, 7, 0.9]],
-    up: true,
-  },
-  // Full-stretch diving save, fingertips on the ball at the top corner.
-  GK: {
-    disc: [48, 48, 33],
-    torso: { h: [37, 60], s: [55.5, 48], wh: 6.0, ww: 5.3, ws: 7.8 },
-    neck: [[55.6, 48, 3.3], [59, 45.6, 3.1]],
-    head: [62, 43.6, 5.4],
-    hair: [61, 42.2, 5.0],
-    nearLeg: [[38, 61.2, 5.4], [27.6, 72.4, 3.9], [21.6, 72, 3.7], [15.4, 71.2, 2.3], [12, 74.8, 2.0]],
-    farLeg: [[36, 58.6, 5.2], [21, 62.6, 3.8], [14.6, 64.2, 3.5], [8.2, 66, 2.3], [4.8, 62.2, 2.0]],
-    nearArm: [[56.5, 49.5, 3.4], [67, 42.6, 2.8], [75, 36, 2.2]],
-    farArm: [[54.6, 46.2, 3.3], [63.4, 37, 2.7], [70.4, 30.4, 2.1]],
-    gloves: [[[70.4, 30.4, 2.9], [73.6, 27.4, 3.3]], [[75, 36, 3.0], [78.4, 33.2, 3.4]]],
-    shorts: [[[38, 61.2, 6.3], [33, 67, 5.4]], [[36, 58.6, 6.1], [29.6, 60.4, 5.2]]],
-    ball: [83, 25, 5.8],
-    trail: [[90, 12, 8, 1.0]],
-  },
-  // Sliding tackle: low on the turf, lead leg through the ball, trailing knee up.
-  DF: {
-    disc: [46, 58, 33],
-    torso: { h: [41, 72.5], s: [28, 54.5], wh: 6.0, ww: 5.3, ws: 7.8 },
-    neck: [[28.2, 54, 3.3], [27.6, 50.2, 3.1]],
-    head: [27.2, 46.2, 5.4],
-    hair: [25.6, 45.2, 5.0],
-    nearLeg: [[42, 73.6, 5.4], [58.5, 75.6, 3.9], [65.5, 76.2, 3.7], [72.8, 76.8, 2.3], [77.6, 71.8, 2.0]],
-    farLeg: [[40, 72, 5.2], [52, 61.6, 3.8], [54.8, 68, 3.5], [57.8, 76, 2.3], [64.4, 78.2, 2.0]],
-    nearArm: [[30.2, 55.6, 3.4], [38.6, 48.6, 2.8], [44.4, 42, 2.2], [45.6, 40.2, 2.5]],
-    farArm: [[25.8, 57.6, 3.3], [19.4, 67.2, 2.7], [15, 77.4, 2.1], [13.8, 79.4, 2.4]],
-    shorts: [[[42, 73.6, 6.3], [49.5, 74.4, 5.4]], [[40, 72, 6.1], [45.4, 67.4, 5.2]]],
-    ball: [86.8, 74.4, 5.8],
-    ground: true,
-  },
-  // Dribbling: upright run, front foot nudging the ball.
-  MF: {
-    disc: [50, 50, 33],
-    torso: { h: [45, 53], s: [51.5, 32], wh: 6.0, ww: 5.3, ws: 7.8 },
-    neck: [[51.6, 32, 3.3], [52.6, 28, 3.1]],
-    head: [53.8, 23.8, 5.4],
-    hair: [52.4, 22.8, 5.0],
-    nearLeg: [[46.2, 54, 5.4], [57.4, 64.6, 3.9], [58.8, 70.8, 3.7], [59.8, 77.4, 2.3], [66.6, 80, 2.0]],
-    farLeg: [[44, 54, 5.2], [38.6, 68, 3.8], [33.8, 71.2, 3.5], [28.8, 74.4, 2.3], [25.4, 79.6, 2.0]],
-    nearArm: [[49.6, 34.2, 3.4], [41, 40.4, 2.8], [36.6, 34, 2.2], [36, 32.2, 2.5]],
-    farArm: [[53.4, 33, 3.3], [61.6, 39, 2.7], [67.6, 34.6, 2.1], [69.2, 33.4, 2.4]],
-    shorts: [[[46.2, 54, 6.3], [51, 58.6, 5.4]], [[44, 54, 6.1], [42, 60.4, 5.2]]],
-    ball: [74.6, 81, 5.8],
-    ground: true,
-  },
-  // a header at the far post
-  FW2: {
-    disc: [50, 48, 33],
-    torso: { h: [42, 56], s: [51.5, 36.5], wh: 6.0, ww: 5.3, ws: 7.8 },
-    neck: [[51.8, 36, 3.3], [54.6, 32, 3.1]], head: [57.6, 27.8, 5.4], hair: [55.8, 27, 5.0],
-    nearLeg: [[43.4, 57, 5.4], [47.4, 71, 3.9], [42.6, 76, 3.7], [35.8, 79.6, 2.3], [31.6, 84, 2.0]],
-    farLeg: [[41, 56.6, 5.2], [35, 68.4, 3.8], [28.8, 69.6, 3.5], [21, 70, 2.3], [16, 73.4, 2.0]],
-    nearArm: [[49.6, 38.8, 3.4], [39.6, 43.4, 2.8], [32.6, 37.4, 2.2], [31.2, 35.6, 2.5]],
-    farArm: [[53.6, 37.4, 3.3], [63.4, 43.4, 2.7], [70.6, 39.4, 2.1], [72.4, 38.4, 2.4]],
-    shorts: [[[43.4, 57, 6.3], [45.2, 63, 5.4]], [[41, 56.6, 6.1], [38, 62.2, 5.2]]],
-    ball: [68, 16.4, 5.8], trail: [[58, 22, 7, 0.9]], up: true,
-  },
-  // a low drive, the leg swung through
-  FW3: {
-    disc: [50, 50, 33],
-    torso: { h: [44, 54], s: [40, 33], wh: 6.0, ww: 5.3, ws: 7.8 },
-    neck: [[40.2, 32.6, 3.3], [41, 28.4, 3.1]], head: [42, 24, 5.4], hair: [40.4, 22.8, 5.0],
-    nearLeg: [[45.6, 55, 5.4], [59, 58.6, 3.9], [65, 62, 3.7], [71.6, 65.4, 2.3], [78, 62.4, 2.0]],
-    farLeg: [[42.4, 55, 5.2], [42.4, 69.4, 3.8], [40.2, 75.4, 3.5], [38.4, 81.6, 2.3], [45.2, 84, 2.0]],
-    nearArm: [[38.4, 35.6, 3.4], [28.4, 41, 2.8], [20.4, 37.2, 2.2], [18.6, 36, 2.5]],
-    farArm: [[42.4, 34.6, 3.3], [52, 39.6, 2.7], [59.6, 34.8, 2.1], [61.2, 33.6, 2.4]],
-    shorts: [[[45.6, 55, 6.3], [51.6, 56.6, 5.4]], [[42.4, 55, 6.1], [42.4, 61.4, 5.2]]],
-    ball: [89, 58.6, 5.8], trail: [[78, 66, 9, 1.1]], ground: true, side: true,   // always kicks to the left: the right column belongs to the icons
-  },
-  // up at the corner flag of the area: both hands on the ball
-  GK2: {
-    disc: [50, 46, 33],
-    torso: { h: [47, 59], s: [50, 38.5], wh: 6.0, ww: 5.3, ws: 7.8 },
-    neck: [[50.2, 38, 3.3], [51.4, 34.4, 3.1]], head: [52.4, 30.2, 5.4], hair: [50.8, 29.4, 5.0],
-    nearLeg: [[48.6, 60, 5.4], [60.6, 62.6, 3.9], [61.6, 68.6, 3.7], [61.4, 75.6, 2.3], [67.8, 77.6, 2.0]],
-    farLeg: [[45.6, 60, 5.2], [43.6, 73, 3.8], [40.6, 77.6, 3.5], [37.8, 82.6, 2.3], [43.4, 85.6, 2.0]],
-    nearArm: [[52.2, 40, 3.4], [62.4, 34.6, 2.8], [65.4, 24.8, 2.2]],
-    farArm: [[48.4, 38.4, 3.3], [44.6, 28, 2.7], [52, 19.6, 2.1]],
-    gloves: [[[52, 19.6, 2.9], [54.6, 16.8, 3.3]], [[65.4, 24.8, 3.0], [66.4, 20.4, 3.4]]],
-    shorts: [[[48.6, 60, 6.3], [54.6, 61.4, 5.4]], [[45.6, 60, 6.1], [44.6, 66, 5.2]]],
-    ball: [61.4, 11.6, 5.8], trail: [[70, 13, 9, 1.0]], up: true,
-  },
-  // wide and big in front of the striker
-  GK3: {
-    disc: [50, 50, 33],
-    torso: { h: [48, 55], s: [50.5, 35], wh: 6.2, ww: 5.6, ws: 8.4 },
-    neck: [[50.6, 34.6, 3.3], [51.6, 30.6, 3.1]], head: [52.6, 26.2, 5.4], hair: [51, 25.2, 5.0],
-    nearLeg: [[50, 56, 5.4], [62.4, 62.6, 3.9], [65, 69, 3.7], [67.4, 77, 2.3], [74, 79.6, 2.0]],
-    farLeg: [[46, 56, 5.2], [34.6, 63.4, 3.8], [30.4, 69.4, 3.5], [26, 77, 2.3], [19.8, 80, 2.0]],
-    nearArm: [[53, 37, 3.4], [64.6, 40.8, 2.8], [73.6, 34.8, 2.2]],
-    farArm: [[47.6, 37, 3.3], [36, 40.6, 2.7], [27, 34.4, 2.1]],
-    gloves: [[[27, 34.4, 2.9], [23.4, 31.4, 3.3]], [[73.6, 34.8, 3.0], [77.4, 32, 3.4]]],
-    shorts: [[[50, 56, 6.3], [56, 59.4, 5.4]], [[46, 56, 6.1], [40.4, 59.6, 5.2]]],
-    ball: [85.6, 26.2, 5.8], trail: [[91, 21.6, 7, 0.9]], ground: true,
-  },
-  // the block: low, long front leg to the ball
-  DF2: {
-    disc: [48, 52, 33],
-    torso: { h: [42, 58], s: [47.5, 38], wh: 6.0, ww: 5.3, ws: 7.8 },
-    neck: [[47.8, 37.6, 3.3], [50, 33.8, 3.1]], head: [52.4, 29.6, 5.4], hair: [50.8, 28.6, 5.0],
-    nearLeg: [[43.4, 59, 5.4], [57, 64.4, 3.9], [62.4, 69, 3.7], [69, 74.6, 2.3], [75.4, 72.6, 2.0]],
-    farLeg: [[40.8, 59, 5.2], [31, 68, 3.8], [26.8, 73, 3.5], [21.6, 79, 2.3], [24.6, 84, 2.0]],
-    nearArm: [[45.4, 40.4, 3.4], [35.4, 45.6, 2.8], [28.4, 39.6, 2.2], [27, 38, 2.5]],
-    farArm: [[49.6, 39.2, 3.3], [59.6, 44.4, 2.7], [67.4, 40.6, 2.1], [69.2, 39.6, 2.4]],
-    shorts: [[[43.4, 59, 6.3], [49.4, 61.6, 5.4]], [[40.8, 59, 6.1], [36.2, 63.4, 5.2]]],
-    ball: [84.2, 75, 5.8], ground: true,
-  },
-  // the clearance: straight up, arms out, head on the ball
-  DF3: {
-    disc: [50, 48, 33],
-    torso: { h: [48, 58], s: [48.6, 37.4], wh: 6.0, ww: 5.3, ws: 7.8 },
-    neck: [[48.8, 37, 3.3], [50, 33, 3.1]], head: [51.4, 28.8, 5.4], hair: [49.8, 27.8, 5.0],
-    nearLeg: [[49.6, 59, 5.4], [59.4, 67.4, 3.9], [56.4, 73, 3.7], [52.6, 78.8, 2.3], [57.8, 82.6, 2.0]],
-    farLeg: [[46.6, 59, 5.2], [42.4, 72, 3.8], [37, 75.4, 3.5], [31, 79.4, 2.3], [26.8, 83.6, 2.0]],
-    nearArm: [[50.8, 39.6, 3.4], [61.8, 40, 2.8], [67.4, 31.6, 2.2], [68.6, 29.6, 2.5]],
-    farArm: [[46.2, 39.2, 3.3], [35.6, 41.2, 2.7], [29, 33.4, 2.1], [27.8, 31.6, 2.4]],
-    shorts: [[[49.6, 59, 6.3], [54.4, 63, 5.4]], [[46.6, 59, 6.1], [44.6, 65, 5.2]]],
-    ball: [60.4, 16.4, 5.8], trail: [[66, 10, 8, 1.0]], up: true,
-  },
-  // the pass, one arm already showing where the next one goes
-  MF2: {
-    disc: [50, 50, 33],
-    torso: { h: [44, 54], s: [46.5, 33], wh: 6.0, ww: 5.3, ws: 7.8 },
-    neck: [[46.6, 32.6, 3.3], [47.6, 28.6, 3.1]], head: [48.8, 24.2, 5.4], hair: [47.2, 23.2, 5.0],
-    nearLeg: [[45.4, 55, 5.4], [54.4, 66, 3.9], [53.6, 72.4, 3.7], [53.4, 79.4, 2.3], [60.2, 81.4, 2.0]],
-    farLeg: [[42.8, 55, 5.2], [38.6, 68.4, 3.8], [33.4, 72.4, 3.5], [27.4, 76.6, 2.3], [23.8, 81.6, 2.0]],
-    nearArm: [[48, 35.4, 3.4], [58.6, 36.2, 2.8], [68.6, 31.6, 2.2], [71.2, 30.4, 2.5]],
-    farArm: [[44.4, 35, 3.3], [35.4, 41, 2.7], [31.6, 49, 2.1], [31.4, 51.2, 2.4]],
-    shorts: [[[45.4, 55, 6.3], [49.6, 60.2, 5.4]], [[42.8, 55, 6.1], [41, 61, 5.2]]],
-    ball: [71.6, 80.6, 5.8], ground: true,
-  },
-  // the drag-back: sole on the ball
-  MF3: {
-    disc: [50, 50, 33],
-    torso: { h: [46, 55], s: [41, 34.6], wh: 6.0, ww: 5.3, ws: 7.8 },
-    neck: [[41.2, 34.2, 3.3], [42.2, 30, 3.1]], head: [43.8, 25.8, 5.4], hair: [42.2, 24.8, 5.0],
-    nearLeg: [[47.6, 56, 5.4], [60, 58, 3.9], [62.4, 64, 3.7], [64.4, 70.6, 2.3], [70.8, 71.4, 2.0]],
-    farLeg: [[44.4, 56, 5.2], [42.8, 70, 3.8], [39.8, 75.6, 3.5], [37.4, 81.6, 2.3], [44.2, 84, 2.0]],
-    nearArm: [[42.6, 37, 3.4], [52.4, 41.6, 2.8], [60.6, 37, 2.2], [62.4, 35.8, 2.5]],
-    farArm: [[39, 36.4, 3.3], [28.6, 39.2, 2.7], [21.6, 32.8, 2.1], [20.2, 31.2, 2.4]],
-    shorts: [[[47.6, 56, 6.3], [53.4, 57, 5.4]], [[44.4, 56, 6.1], [43.6, 62, 5.2]]],
-    ball: [68.8, 79.2, 5.8], ground: true,
-  },
-};
-/** Which of the three poses of his position a card shows: neighbours in a squad differ, and so do one player's editions. */
-const POSE_KEYS = { FW: ['FW', 'FW3', 'FW2'], MF: ['MF', 'MF2', 'MF3'], DF: ['DF', 'DF2', 'DF3'], GK: ['GK', 'GK2', 'GK3'] };
+/* ---------- the players on the cards ----------
+   Every drawing lies in the page once and is shown by <use>: a card costs three nodes, an album of 84 stays light.
+   The inks come from the card (cards.css: --p-ink --p-cloth --p-skin --p-lit --p-sheen --p-floor --p-brush --p-rim), the
+   lab's colour from the drawing itself (--l). */
+/** Which poses a place has. The last list is what only a 레전드 shows. */
+const POSE_KEYS = { FW: ['FW', 'FW3', 'FW2'], MF: ['MF', 'MF2', 'MF3', 'MF4'], DF: ['DF', 'DF2', 'DF6', 'DF3', 'DF5'], GK: ['GK', 'GK2', 'GK3'] };
+const LEGEND_KEYS = { FW: ['FW4'], DF: ['DF4', 'DF3'] };
+/** Neighbours in a squad differ, and so do one player's editions. */
 function poseKeyOf(c) {
-  const list = POSE_KEYS[c.pos];
-  if (!list) return 'MF';
-  const m = /-(\d+)$/.exec(String(c.id ?? ''));
-  const ed = c.edition === 'B' ? 0 : Math.ceil((Number(c.edition) || 0) / 2);   // 01, 02 -> 1; 03, 04 -> 2: a lab's three editions differ
-  return list[((m ? Number(m[1]) : hashStr(c.person ?? '')) + ed) % list.length];
+  const ed = c.edition === 'B' ? 0 : Number(c.edition) || 0, own = c.tier === 'leg' && LEGEND_KEYS[c.pos];
+  if (own) return own[ed % own.length];
+  const list = POSE_KEYS[c.pos] || POSE_KEYS.MF, m = /-(\d+)$/.exec(String(c.id ?? ''));
+  return list[((m ? Number(m[1]) : hashStr(c.person ?? '')) + Math.ceil(ed / 2)) % list.length];
 }
-
-/**
- * Torso as a tapered polygon (broad shoulders, narrow waist), counter-clockwise.
- * shirt = flat crew-neck top (the black neck rises from behind it).
- */
-function torsoD(T, inset = 0, hem = 0, shirt = false) {
-  const [hx, hy] = T.h, [sx, sy] = T.s;
-  const L = Math.hypot(sx - hx, sy - hy), ux = (sx - hx) / L, uy = (sy - hy) / L, nx = -uy, ny = ux;
-  const at = (t, w) => `${f1(hx + ux * L * t + nx * w)} ${f1(hy + uy * L * t + ny * w)}`;
-  const wh = T.wh - inset, ww = T.ww - inset, ws = T.ws - inset, t0 = hem / L;
-  const top = shirt
-    ? `L${at(0.97, ws * 0.7)}L${at(0.97, -ws * 0.7)}`
-    : `L${at(0.96, ws * 0.62)}L${at(1, 0)}L${at(0.96, -ws * 0.62)}`;
-  return `M${at(t0, wh)}L${at(0.45, ww)}L${at(0.8, ws)}${top}L${at(0.8, -ws)}L${at(0.45, -ww)}L${at(t0, -wh)}Z`;
-}
-
-/** First part of a limb chain (shoulder -> 45 % of the upper arm), radii reduced. */
-function sleeveChain(arm, k = 0.45, dr = 0.85) {
-  const [a, b] = arm;
-  return [[a[0], a[1], a[2] - dr], [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] - dr - 0.15]];
-}
-
-/** The lab's kit pattern as black shapes along the torso (clipped to the shirt). */
-function shirtPatternD(kind, T) {
-  const [hx, hy] = T.h, [sx, sy] = T.s;
-  const L = Math.hypot(sx - hx, sy - hy), ux = (sx - hx) / L, uy = (sy - hy) / L, nx = -uy, ny = ux;
-  const at = (t, w) => `${f1(hx + ux * L * t + nx * w)} ${f1(hy + uy * L * t + ny * w)}`;
-  const band = (t0, w0, w1, t1) => `M${at(t0, w0)}L${at(t0, w1)}L${at(t1, w1)}L${at(t1, w0)}Z`;
-  const w = T.ws * 1.2;
-  if (kind === 'stripes') return [-0.46, 0.46].map((x) => band(-0.1, x * T.ws - 1.25, x * T.ws + 1.25, 1.1)).join('');
-  if (kind === 'hoops') return [0.16, 0.42, 0.68].map((y) => band(y, -w, w, y + 0.12)).join('');
-  if (kind === 'sash') return `M${at(1.05, w * 0.95)}L${at(1.05, w * 0.32)}L${at(0, -w * 0.95)}L${at(0, -w * 0.32)}Z`;
-  if (kind === 'halves') return band(-0.1, 0, w, 1.1);
-  return '';
-}
-
-const poseCache = {};
-function poseGeom(k) {
-  const key = POSES[k] ? k : 'MF';
-  if (poseCache[key]) return poseCache[key];
-  const P = POSES[key];
-  const far = chainsD([P.farArm, P.farLeg]);
-  const body = torsoD(P.torso) + chainD(P.neck) + circleD(...P.head) + circleD(...P.hair)
-    + chainsD(P.shorts) + chainsD([P.nearLeg, P.nearArm]);
-  const top = chainD(P.nearArm);
-  const panel = torsoD(P.torso, 2.3, 3.2, true);
-  const sleeve = chainD(sleeveChain(P.nearArm));
-  const gloves = P.gloves ? chainsD(P.gloves) : '';
-  poseCache[key] = { key, P, far, body, top, panel, sleeve, gloves };
-  return poseCache[key];
-}
-
-// Background / rim palette per tier. rim = thin knockout gap around the figure in the
-// card colour so it separates from the streaks behind (the poster's light edge).
-const POSE_PAL = {
-  rook: { streak: PAPER, so: 0.16, light: null, dot: PAPER, dop: 0.16, rim: CHAR, rw: 1.5, disc: PAPER, discOp: 0.07, far: '#1b1f1c' },
-  reg: { streak: INK, so: 0.9, light: null, dot: INK, dop: 0.2, rim: PAPER, rw: 1.6, disc: null, far: '#3d433e' },
-  ace: { streak: INK, so: 0.92, light: PAPER, dot: INK, dop: 0.24, rim: GREEN, rw: 1.6, disc: null, far: '#24402a' },
-  star: { streak: GREEN, so: 0.62, light: null, dot: GREEN, dop: 0.34, rim: GREEN, rw: 1.1, disc: null, far: '#232a24' },
-  leg: { streak: INK, so: 0.88, light: PAPER, dot: INK, dop: 0.2, rim: '#b3fb52', rw: 1.6, disc: null, far: '#2b3f26' },
+const poseBody = (k) => {
+  const P = POSES[k];
+  return `${P.f ? `<path fill="var(--p-floor,rgba(6,8,7,.4))" d="${P.f}"/>` : ''}${P.b ? `<path fill="var(--p-brush,${INK})" d="${P.b}"/>` : ''}`
+    + `<path fill="var(--p-ink,${INK})" stroke="var(--p-rim,none)" stroke-width="var(--p-rim-w,0)" stroke-linejoin="round" paint-order="stroke" d="${P.i}"/>`
+    + `<path fill="var(--p-cloth,var(--l,${FIELD}))" d="${P.c}"/><path fill="var(--p-skin,${SKIN})" d="${P.s}"/><path fill="var(--p-lit,${PAPER})" d="${P.p}"/><path fill="var(--p-sheen,#5b635c)" d="${P.g}"/>`;
 };
+const poseMark = (k, lab) => `<path fill="var(--p-ink,${INK})" d="${POSES[k][lab] || ''}"/>`;
+const POSE_BOX = 'viewBox="0 0 1250 1750" preserveAspectRatio="xMidYMin meet" aria-hidden="true" focusable="false"';
 
-/**
- * Halftone silhouette pose by card.pos (GK dive, DF slide, MF dribble, FW volley).
- * Black figure with a lab-colour shirt panel, brush streaks + halftone dots behind.
- * Mirrored when hashStr(card.person) % 2 === 1. No facial features, ever.
- */
-export function poseSVG(card, { size = 120 } = {}) {
-  const c = card || {};
-  const s = num(size, 120);
-  const { key, P, far, body, top, panel, sleeve, gloves } = poseGeom(poseKeyOf(c));
-  const pal = POSE_PAL[c.tier] || POSE_PAL.ace;
-  const lab = LAB[c.lab];
-  const shirt = lab ? lab.color : GREEN;
-  const mirror = P.side || (!P.up && hashStr(c.person ?? c.id ?? '') % 2 === 1);   // a ball in the air stays clear of the OVR
-  const rng = mulberry32(hashStr(`${c.id ?? c.person ?? 'x'}:art`));
-  const id = uid();
-  const ang = -0.42;
-
-  const streakD = brushPath(rng, { n: 6, x0: -6, x1: 106, y0: 10, y1: 84, ang, len0: 34, len1: 70, w0: 1.1, w1: 3.4 });
-  const lightD = pal.light ? brushPath(rng, { n: 2, x0: 40, x1: 108, y0: 6, y1: 60, ang, len0: 26, len1: 44, w0: 0.8, w1: 1.6, diag: 0.3 }) : '';
-  let speckD = specks(rng, 11, 0, 100, 8, 86, 0.3, 0.9);
-  let groundD = '';
-  if (P.ground) {
-    groundD = brushPath(rng, { n: 3, x0: 2, x1: 70, y0: 84, y1: 87, ang: -0.03, len0: 26, len1: 46, w0: 0.7, w1: 1.4, diag: 0 });
-    speckD += specks(rng, 7, P.ball[0] - 16, P.ball[0] + 6, P.ball[1] - 6, 87, 0.3, 0.8);
-  }
-  let trailD = '';
-  for (const t of P.trail || []) trailD += spike(rng, t[0], t[1], t[2], t[3], 0.62);
-
-  const rimW = f1(pal.rw * 2);
-  const [dx, dy, dr] = P.disc;
-
-  return `<svg class="pose pose-${key.toLowerCase()}" xmlns="http://www.w3.org/2000/svg" width="${s}" height="${f1(s * 0.88)}" viewBox="0 0 100 88" preserveAspectRatio="xMidYMax meet" aria-hidden="true" focusable="false">`
-    + `<defs>${dotsPattern(`${id}d`, 2.7, 0.72, pal.dot)}`
-    + `<path id="${id}f" d="${far}"/><path id="${id}b" d="${body}"/></defs>`
-    + `<g${mirror ? ' transform="matrix(-1 0 0 1 100 0)"' : ''}>`
-    + (pal.disc ? `<circle cx="${dx}" cy="${dy}" r="${dr}" fill="${pal.disc}" opacity="${pal.discOp}"/>` : '')
-    + `<circle cx="${dx}" cy="${dy}" r="${dr}" fill="url(#${id}d)" opacity="${pal.dop}"/>`
-    + `<path d="${streakD}${groundD}" fill="${pal.streak}" opacity="${pal.so}"/>`
-    + (lightD ? `<path d="${lightD}" fill="${pal.light}" opacity="0.9"/>` : '')
-    + `<path d="${speckD}${trailD}" fill="${pal.streak}" opacity="${Math.min(1, pal.so + 0.05)}"/>`
-    + `<use href="#${id}f" fill="${pal.rim}" stroke="${pal.rim}" stroke-width="${rimW}" stroke-linejoin="round"/>`
-    + `<use href="#${id}f" fill="${pal.far || INK}"/>`
-    + `<use href="#${id}b" fill="${pal.rim}" stroke="${pal.rim}" stroke-width="${rimW}" stroke-linejoin="round"/>`
-    + `<use href="#${id}b" fill="${INK}"/>`
-    + `<path d="${panel}" fill="${shirt}" stroke="${shirt}" stroke-width="1.6" stroke-linejoin="round"/>`
-    + (lab && lab.pattern ? `<clipPath id="${id}s"><path d="${panel}"/></clipPath><path d="${shirtPatternD(lab.pattern, P.torso)}" fill="${INK}" clip-path="url(#${id}s)"/>` : '')
-    + `<path d="${top}" fill="${INK}"/>`
-    + `<path d="${sleeve}" fill="${shirt}"/>`
-    + ballSVG(P.ball[0], P.ball[1], P.ball[2])
-    + (gloves ? `<path d="${gloves}" fill="${PAPER}" stroke="${INK}" stroke-width="1.2" stroke-linejoin="round"/>` : '')
-    + '</g></svg>';
+/** The player of a card { id, person, edition, pos, lab, tier } in the frame of the card itself (5 : 7), in his lab's shirt. */
+export function poseSVG(card) {
+  const c = card || {}, k = poseKeyOf(c), lab = LAB[c.lab] ? c.lab : 'KH';
+  return `<svg class="pose" style="--l:${LAB[lab]}" ${POSE_BOX}>${shared(`ps-${k}`, () => poseBody(k))}${shared(`ps-${k}-${lab}`, () => poseMark(k, lab))}</svg>`;
 }
-
-/** Art of a card that is not in the album yet: the pose of its place as one flat shape. Who it is stays open. */
-export function silhouetteSVG({ size = 120, card = null } = {}) {
-  const s = num(size, 120), { P, far, body, gloves } = poseGeom(card ? poseKeyOf(card) : 'MF');
-  return `<svg class="pose pose-unknown" xmlns="http://www.w3.org/2000/svg" width="${s}" height="${f1(s * 0.88)}" viewBox="0 0 100 88" preserveAspectRatio="xMidYMax meet" aria-hidden="true" focusable="false">`
-    + `<path d="${far}${body}${gloves}" fill="#0e100f" stroke="#0e100f" stroke-width="5" stroke-linejoin="round"/><path d="${far}${body}${gloves}" fill="#3a423c"/>`
-    + `<circle cx="${P.ball[0]}" cy="${P.ball[1]}" r="${P.ball[2]}" fill="#0e100f" stroke="#3a423c" stroke-width="1.6"/></svg>`;
+/** Not in the album yet: the pose of his place as one flat shape. Who he is stays open. */
+export function silhouetteSVG({ card = null } = {}) {
+  const k = card ? poseKeyOf(card) : 'MF';
+  return `<svg class="pose pose-unknown" ${POSE_BOX}>${shared(`ps-${k}-x`, () => `<path fill="var(--p-ink,#3b423c)" d="${POSES[k].i}"/>`)}</svg>`;
 }
 
 // ---------------------------------------------------------------------------
