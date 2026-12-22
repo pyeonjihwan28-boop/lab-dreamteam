@@ -1438,8 +1438,9 @@ views.cup4 = cup4View;   // the room of an 온라인 4강 토너먼트 (cup4.js)
 // takes no other with it (go() then says that the screen is not there).
 const modulesReady = Promise.all([
   ['draft', import('./draft.js'), { draft: 'draftView' }],
-  ['meta', import('./meta.js'), { bestxi: 'bestxiView' }],
+  ['meta', import('./meta.js'), {}],
   ['album', import('./album.js'), { album: 'albumView' }],
+  ['bestxi', import('./bestxi.js'), { bestxi: 'bestxiView' }],
   ['shop', import('./shop.js'), { shop: 'shopView' }],
   ['goals', import('./goals.js'), { missions: 'missionsView' }],
   ['records', import('./records.js'), { records: 'recordsView' }],

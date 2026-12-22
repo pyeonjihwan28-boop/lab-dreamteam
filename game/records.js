@@ -7,7 +7,8 @@ import * as art from './art.js';
 import * as ui from './components.js';
 import * as league from './league.js';
 import { trophyText, trophyChange } from './league-data.js';
-import { esc, fmt, ico, pct, clamp, two, num, fmtAt, sfx, headHTML, secHead, mount, rerender, bind, safeStats, lineupHTML, entryState, bestHTML, bestXIHTML, bxBandClick, bestXISwap, emptyRecordsHTML } from './meta.js';
+import { safeStats, lineupHTML, entryState, bestHTML, bestXIHTML, bxBandClick, bestXISwap } from './bestxi.js';
+import { esc, fmt, ico, pct, clamp, two, num, fmtAt, sfx, headHTML, secHead, mount, rerender, bind, emptyRecordsHTML } from './meta.js';
 
 /** The 레전드 시즌 that are over (league.seasonLog), newest first: "2027년 1월 골드 1억 8,000만"; '' before the first one. */
 function seasonRecHTML(app) {
