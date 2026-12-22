@@ -1,29 +1,108 @@
-// view/goal.js - a goal on a canvas: the part behind the men and the ball, and the part in front of them. Plain so far.
+// view/goal.js - the two goals and the corner flags. A goal is round posts and a bar, a net in the shape of a box and the ground
+// under it; what lies behind the ball (the floor, the back and the far side) and what hangs in front of it (the roof and the
+// near side, the frame) are painted apart. The net gives way where the ball goes in, a wave runs out from there and it swings
+// back; while the ball lies in it, it stays pushed out. A post or the bar that is hit trembles, and the net with it.
 
 import { FIELD } from '../live-sim.js';
-import { INK, PAPER } from '../palette.js';
-import { raised } from './camera.js';
+import { ASH, INK, PAPER } from '../palette.js';
+import { UP, raised } from './camera.js';
+import { SUN, mix, shape, trace } from './pen.js';
+
+const Y0 = FIELD.gy0, Y1 = FIELD.gy1, BAR = FIELD.bar, DEEP = FIELD.net;
+const ROOF = 2.1, BACK = 2.28;                   // how far back the net's roof goes, and how high it hangs there, m
+const CORD = 0.75;                               // a mesh, m
+const SHADE = mix(PAPER, INK, 0.22);             // the side of a post the light does not reach
+const NU = Math.round((Y1 - Y0) / CORD), NR = 3, NB = 4;     // cords: along the mouth, over the roof, down the back
+
+/** How far the net is pushed at a place that is d metres from the hit: { power 0..1, t (s ago) }. It stretches, swings, rests. */
+export function netPush(h, d) {
+  if (!h || !(h.t >= 0) || h.t > 2.6) return 0;
+  const wide = 1.5 + Math.min(3, h.t * 7), late = Math.max(0, h.t - d / 24);          // the wave needs its time to a far cord
+  return (0.7 + 1.9 * h.power) * (1 - Math.exp(-h.t * 38)) * Math.exp(-late * 2.7) * Math.cos(late * 11.5) * Math.exp(-((d / wide) ** 2));
+}
+/** The tremble of a post or the bar, m: three quick swings (none before the hit, none a second after it). */
+export const ring = (h) => (h && h.t >= 0 && h.t < 0.9 ? 0.24 * (0.5 + h.power / 2) * Math.exp(-h.t * 5.5) * Math.sin(h.t * 58) : 0);
 
 /**
- * Paints the goal of `side` (0 at x = 0, 1 at x = FIELD.w); ctx takes metres. part 'back' = the floor and the net, 'front' =
- * posts and bar. o = { k (pixels a metre), net, frame }: the last ball in this net, and the last one off its posts or bar, as
- * { y, z, power 0..1, t (s ago) }, or null.
+ * Paints the goal of `side` (0 at x = 0, 1 at x = FIELD.w); ctx takes metres. part 'back' = what is behind the ball, 'front' =
+ * what is in front of it. o = { k (pixels a metre), net, frame, ball }: the last ball in this net, { y, z, power 0..1, t (s
+ * ago), on: 'back' | 'side' | 'roof' }, the last one off its frame, { y, z, power, t, which: 0 upper post, 1 lower post, 2 bar }
+ * (or null), and the ball as it is now.
  */
-export function drawGoal(ctx, side, part, { k, net = null }) {
-  const x = side ? FIELD.w : 0, out = side ? 1 : -1, far = x + out * FIELD.net, y0 = FIELD.gy0, y1 = FIELD.gy1, bar = FIELD.bar, low = bar * 0.6;
-  const path = (...pts) => { ctx.beginPath(); pts.forEach((p) => ctx.lineTo(p[0], p[1])); };
-  if (part === 'front') {
-    path(raised(x, y0, 0), raised(x, y0, bar), raised(x, y1, bar), raised(x, y1, 0));
-    ctx.lineJoin = ctx.lineCap = 'round';
-    for (const [ink, w] of [[INK, 1.3], [PAPER, 0.75]]) { ctx.strokeStyle = ink; ctx.lineWidth = Math.max(w, (w * 3) / k); ctx.stroke(); }
+export function drawGoal(ctx, side, part, { k, net = null, frame = null, ball = null }) {
+  const x0 = side ? FIELD.w : 0, out = side ? 1 : -1, tr = ring(frame), which = frame ? frame.which : -1;
+  const inside = ball && (ball.x - x0) * out > 0.2 && ball.y > Y0 - 0.5 && ball.y < Y1 + 0.5 && ball.z < BAR + 0.4;
+  // a point of the net: how deep it is, along the mouth, how high; and where the ball pushes it to
+  const at = (deep, y, z) => {
+    let dx = 0, dy = 0, dz = 0;
+    if (net) {
+      const on = net.on || 'back', d = on === 'side' ? Math.hypot(deep - 1.4, (z - net.z) * 1.3) + Math.abs(y - (net.y < 51 ? Y0 : Y1)) * 1.5 : Math.hypot(y - net.y, (z - net.z) * 0.9) + (on === 'back' ? Math.max(0, ROOF - deep) * 0.8 : 0), p = netPush(net, d);
+      if (on === 'side') dy = (net.y < 51 ? -1 : 1) * p * 0.7; else if (on === 'roof') dz = p * 0.5; else dx = p * Math.min(1, deep / ROOF);
+    }
+    if (inside) {
+      const rest = z > BACK ? ROOF : DEEP + (ROOF - DEEP) * (z / BACK), over = (ball.x - x0) * out + 0.95 - rest;
+      if (over > 0) dx = Math.max(dx, over * Math.exp(-(((y - ball.y) / 1.5) ** 2) - ((z - ball.z) / 1.6) ** 2) * Math.min(1, deep / ROOF));
+    }
+    if (tr) dx += tr * 0.5 * Math.sin(y * 1.7 + deep * 2);
+    return raised(x0 + out * Math.max(0, deep + dx), y + dy, Math.max(0, z + dz));
+  };
+  const roofAt = (i, y) => { const v = i / NR; return at(ROOF * v, y, BAR + (BACK - BAR) * v - 0.16 * Math.sin(Math.PI * v)); };
+  const backAt = (i, y) => { const v = i / NB; return at(ROOF + (DEEP - ROOF) * v, y, BACK * (1 - v)); };
+  const cords = (many, fn, across, alpha) => {
+    ctx.globalAlpha = alpha; ctx.strokeStyle = PAPER; ctx.lineWidth = Math.max(0.085, 0.8 / k); ctx.beginPath();
+    for (let j = 0; j <= NU; j++) { const y = Y0 + ((Y1 - Y0) * j) / NU; for (let i = 0; i <= many; i++) { const p = fn(i, y); if (i) ctx.lineTo(p[0], p[1]); else ctx.moveTo(p[0], p[1]); } }
+    for (const i of across) for (let j = 0; j <= NU; j++) { const p = fn(i, Y0 + ((Y1 - Y0) * j) / NU); if (j) ctx.lineTo(p[0], p[1]); else ctx.moveTo(p[0], p[1]); }
+    ctx.stroke(); ctx.globalAlpha = 1;
+  };
+  const wing = (y, alpha) => {                    // a side of the net
+    ctx.globalAlpha = alpha; ctx.strokeStyle = PAPER; ctx.lineWidth = Math.max(0.085, 0.8 / k); ctx.beginPath();
+    for (let i = 0; i <= 4; i++) for (let j = 0; j <= 3; j++) { const v = i / 4, p = at((DEEP + (ROOF - DEEP) * (j / 3)) * v, y, (BAR + (BACK - BAR) * v) * (j / 3)); if (j) ctx.lineTo(p[0], p[1]); else ctx.moveTo(p[0], p[1]); }
+    for (let j = 0; j <= 3; j++) for (let i = 0; i <= 4; i++) { const v = i / 4, p = at((DEEP + (ROOF - DEEP) * (j / 3)) * v, y, (BAR + (BACK - BAR) * v) * (j / 3)); if (i) ctx.lineTo(p[0], p[1]); else ctx.moveTo(p[0], p[1]); }
+    ctx.stroke(); ctx.globalAlpha = 1;
+  };
+  const pole = (pts, w, ink) => { ctx.strokeStyle = ink; ctx.lineWidth = Math.max(w, (w * 6) / k); trace(ctx, pts); ctx.stroke(); };
+  ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  if (part === 'back') {
+    ctx.globalAlpha = 0.34; shape(ctx, [[x0, Y0], [x0 + out * DEEP, Y0], [x0 + out * DEEP, Y1], [x0, Y1]], INK); ctx.globalAlpha = 1;
+    wing(Y0, 0.34);
+    cords(NB, backAt, [1, 2, 3], 0.36);
+    pole([[x0, Y0], [x0 + out * DEEP, Y0], [x0 + out * DEEP, Y1], [x0, Y1]], 0.17, ASH);
     return;
   }
-  ctx.fillStyle = INK; ctx.globalAlpha = 0.5;
-  path([x, y0], [far, y0], [far, y1], [x, y1]); ctx.fill();
-  // the net: its cords from the bar over the back to the ground, pushed out where the ball went in, swinging back
-  const push = (y) => (net ? out * 2.2 * net.power * Math.exp(-net.t * 2.6) * Math.cos(net.t * 13) * Math.exp(-(((y - net.y) / 2.2) ** 2)) : 0);
-  ctx.strokeStyle = PAPER; ctx.globalAlpha = 0.45; ctx.lineWidth = Math.max(0.12, 0.8 / k);
-  for (let y = y0; y <= y1 + 0.01; y += 0.9) { const p = push(y), top = raised(far + p, y, low); path(raised(x, y, bar), top, [far + p, y]); ctx.stroke(); }
-  for (const h of [0, 0.5, 1]) { const pts = []; for (let y = y0; y <= y1 + 0.01; y += 0.9) pts.push(raised(far + push(y), y, low * h)); path(...pts); ctx.stroke(); }
-  ctx.globalAlpha = 1;
+  cords(NR, roofAt, [1, 2], 0.42);
+  wing(Y1, 0.42);
+  for (const y of [Y0, Y1]) pole([roofAt(NR, y), backAt(NB, y)], 0.15, ASH);
+  { const l = []; for (let j = 0; j <= NU; j++) l.push(roofAt(NR, Y0 + ((Y1 - Y0) * j) / NU)); pole([raised(x0, Y0, BAR), ...l, raised(x0, Y1, BAR)], 0.15, ASH); }
+  // the frame: black edge, round paper posts, the shaded side to the left and below
+  const sway = (y, i) => { const p = raised(x0, y, BAR); return which === i ? [p[0] + tr, p[1]] : p; };
+  const a = [x0, Y0], b = [x0, Y1], A = sway(Y0, 0), B = sway(Y1, 1), bar = [];
+  for (let i = 0; i <= 8; i++) { const v = i / 8; bar.push([A[0] + (B[0] - A[0]) * v, A[1] + (B[1] - A[1]) * v + (which === 2 ? tr * Math.sin(Math.PI * v) * 1.3 : 0)]); }
+  const line = [a, ...bar, b];
+  pole(line, 1.24, INK); pole(line, 0.76, PAPER);
+  ctx.lineCap = 'butt';
+  const off = (p, dx, dy) => [p[0] + dx, p[1] + dy];
+  pole([off(a, -0.24, 0), off(A, -0.24, 0.1)], 0.22, SHADE); pole([off(b, -0.24, 0), off(B, -0.24, 0.1)], 0.22, SHADE); pole(bar.map((p) => off(p, -0.24, 0)), 0.22, SHADE);
 }
+/** The shadows of the goals and flags, painted with the ground: all to the lower left. */
+export function goalShade(g, ink) {
+  g.lineCap = 'butt'; g.lineJoin = 'miter'; g.strokeStyle = ink;
+  for (const x of [0, FIELD.w]) {
+    const s = (y, z, deep = 0) => [x + deep + SUN.x * z, y + SUN.y * z];
+    g.lineWidth = 0.62; trace(g, [[x, Y0], s(Y0, BAR), s(Y1, BAR), [x, Y1]]); g.stroke();
+  }
+}
+/** A corner flag at (x, y): part 'shade' is painted with the ground. t = s, wind = 0..1 (0: it hangs still). */
+export function drawFlag(ctx, x, y, part, { k = 9, t = 0, ink = PAPER }) {
+  const z = 1.5, foot = [x, y], tip = raised(x, y, z), w = 1.9, h = 1.25;
+  ctx.lineCap = 'butt';
+  if (part === 'shade') { ctx.strokeStyle = ink; ctx.lineWidth = 0.34; trace(ctx, [foot, [x + SUN.x * z * 1.4, y + SUN.y * z * 1.4]]); ctx.stroke(); return; }
+  for (const [c, q] of [[INK, 0.62], [PAPER, 0.28]]) { ctx.strokeStyle = c; ctx.lineWidth = Math.max(q, (q * 5) / k); trace(ctx, [foot, tip]); ctx.stroke(); }
+  // the cloth flies to the left; its waves run from the pole outwards
+  const wave = (u) => Math.sin(t * 7.5 - u * 4.2 + x) * 0.2 * u + Math.sin(t * 3.1 + y) * 0.12 * u, top = [], low = [];
+  for (let i = 0; i <= 5; i++) { const u = i / 5, e = 1 - 0.1 * Math.abs(Math.sin(t * 2.3 + x)) * u; top.push([tip[0] - u * w * e, tip[1] + wave(u) + 0.05]); low.push([tip[0] - 0.08 - u * w * e, tip[1] + h + wave(u) * 1.1 - u * 0.12]); }
+  const cloth = [...top, ...low.reverse()];
+  ctx.strokeStyle = INK; ctx.lineWidth = Math.max(0.24, 1.6 / k); ctx.lineJoin = 'round'; trace(ctx, cloth, true); ctx.stroke();
+  ctx.fillStyle = ink; ctx.fill();
+}
+/** The highest place a flag or a goal reaches above its foot on the picture, m. */
+export const GOAL_TOP = BAR * UP + 1;

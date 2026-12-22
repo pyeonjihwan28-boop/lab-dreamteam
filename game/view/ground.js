@@ -3,10 +3,11 @@
 // drawGround is the same ground for a canvas, plain so far (scenery.js).
 
 import { FIELD } from '../live-sim.js';
+import { hills, mix, seeded, shape } from './pen.js';
 import { venueOf } from './venues.js';
 
 /** Everything that can be shown: the pitch and its edge (m). */
-export const WORLD = Object.freeze({ x: -5, y: -3, w: FIELD.w + 10, h: FIELD.h + 6 });
+export const WORLD = Object.freeze({ x: -17, y: -16, w: FIELD.w + 34, h: FIELD.h + 24 });
 const LINE_K = FIELD.boxX / 16.5;   // the pitch's markings grew with it
 const MY = FIELD.h / 2;
 
@@ -88,20 +89,94 @@ export function pitchLines() {
   };
 }
 
-/** The ground of a venue, painted once into a picture of the WORLD: ctx takes metres of the pitch, k = pixels a metre. */
-export function drawGround(ctx, { venue, k }) {
-  const v = venueOf(venue), mark = (l) => l[0].length === 3;
-  ctx.fillStyle = v.shade;
-  ctx.fillRect(WORLD.x, WORLD.y, WORLD.w, WORLD.h);
-  for (let i = 0; i * 10.5 < FIELD.w; i++) { ctx.fillStyle = i % 2 ? v.b : v.a; ctx.fillRect(i * 10.5, 0, 10.5, FIELD.h); }
-  ctx.strokeStyle = ctx.fillStyle = v.line;
-  ctx.lineWidth = Math.max(0.3, 2.4 / k);
-  ctx.lineCap = 'round';
+// ---- the ground on a canvas -----------------------------------------------------------------------------------------------
+
+const STRIPE = 10.5;                                          // a mown stripe, m: fifteen of them make the pitch
+const tinted = (n, a) => ((Math.round(Math.min(1, Math.abs(a)) * 255) << 24) | (a < 0 ? 0x000a05 : 0xd8fff0)) >>> 0;   // ABGR: a shade or a light of strength a
+
+/**
+ * A tile of nap: every pixel belongs to a blade that lies along the way it was mown, most of them nearly the ground's own
+ * ink, a few lighter or darker, in tufts. It repeats without a seam. o = { len (m), w (m), a (strength), rare (share of
+ * strong blades), tuft (m) }.
+ */
+function nap(make, w, h, k, seed, { len = 0.5, wide = 0.11, a = 0.06, rare = 0.03, rareA = 0.16, tuft = 1.1 }) {
+  const c = make(w, h), g = c && c.getContext('2d'), im = g && g.createImageData && g.createImageData(w, h);
+  if (!im || !im.data) return null;
+  const px = new Uint32Array(im.data.buffer), r = seeded(seed), bw = Math.max(1, Math.round(wide * k)), long = Math.max(2, len * k);
+  const nx = Math.max(2, Math.round(w / (tuft * k))), ny = Math.max(2, Math.round(h / (tuft * k * 1.6))), hill = hills(seed + 1, nx, ny);
+  for (let x = 0; x < w; x += bw) {
+    let y = -r() * long;
+    while (y < h) {
+      const n = Math.max(2, Math.round(long * (0.45 + r() * 1.1))), lift = hill((x * nx) / w, ((y + h) * ny) / h) - 0.5;
+      const t = (r() + r() - 1) * a + lift * a * 1.1 + (r() < rare ? (r() < 0.55 ? rareA : -rareA) : 0), ink = tinted(0, t);
+      for (let q = 0; q < n; q++) { const yy = ((Math.floor(y) + q) % h + h) % h; for (let b = 0; b < bw && x + b < w; b++) px[yy * w + x + b] = ink; }
+      y += n;
+    }
+  }
+  g.putImageData(im, 0, 0);
+  return c;
+}
+/** Broad patches where the grass grows a little lighter or darker, for the whole WORLD, one pixel a metre. */
+function patches(make, seed, a, wide = 9) {
+  const w = Math.ceil(WORLD.w), h = Math.ceil(WORLD.h), c = make(w, h), g = c && c.getContext('2d'), im = g && g.createImageData && g.createImageData(w, h);
+  if (!im || !im.data) return null;
+  const px = new Uint32Array(im.data.buffer), A = hills(seed), B = hills(seed + 7), C = hills(seed + 13);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const t = A(x / wide, y / wide) * 0.5 + B(x / wide * 2.3, y / wide * 2.3) * 0.32 + C(x / wide * 5, y / wide * 5) * 0.18 - 0.5; px[y * w + x] = tinted(0, t * a * 2); }
+  g.putImageData(im, 0, 0);
+  return c;
+}
+/** Fills what is clipped with a tile, pixel for pixel. */
+function lay(g, tile, dx = 0, dy = 0) {
+  if (!tile) return;
+  const p = g.createPattern(tile, 'repeat');
+  if (!p) return;
+  g.save(); g.setTransform(1, 0, 0, 1, dx, dy); g.fillStyle = p; g.fillRect(-dx, -dy, g.canvas.width, g.canvas.height); g.restore();
+}
+/** A line across the pitch that the mower did not draw with a ruler. */
+const cut = (x, y0, y1, r) => { const l = []; for (let y = y0; y < y1; y += 0.7) l.push([x + (r() - 0.5) * 0.34, y]); l.push([x, y1]); return l; };
+
+/** Bare spots: short strokes of earth, thick in the middle of the spot and thin at its edge. list = [x, y, rx, ry, how many]. */
+function worn(g, r, list, inks, k) {
+  for (const [ink, share, size] of inks) {
+    g.strokeStyle = ink; g.lineWidth = Math.max(1.2 / k, size); g.beginPath();
+    for (const [x, y, rx, ry, n] of list) for (let i = 0; i < n * share; i++) {
+      const a = r() * 6.283, d = Math.pow(r(), 0.72), wob = 0.78 + 0.22 * Math.sin(a * 3 + x), px = x + Math.cos(a) * d * rx * wob, py = y + Math.sin(a) * d * ry * wob, l = 0.18 + r() * 0.5;
+      g.moveTo(px, py); g.lineTo(px + (r() - 0.5) * 0.12, py + l);
+    }
+    g.stroke();
+  }
+}
+/** The markings; `line` = how wide, m. */
+export function drawLines(g, ink, line) {
+  g.strokeStyle = g.fillStyle = ink; g.lineWidth = line; g.lineCap = 'square'; g.lineJoin = 'miter';
   for (const [name, lines] of Object.entries(pitchLines())) {
-    if (name === 'nets' || name === 'goals') continue;   // (goal.js)
+    if (name === 'nets' || name === 'goals') continue;        // (goal.js)
     for (const l of lines) {
-      ctx.beginPath();
-      if (mark(l)) { ctx.arc(l[0][0], l[0][1], l[0][2], 0, 2 * Math.PI); ctx.fill(); } else { l.forEach((p) => ctx.lineTo(p[0], p[1])); ctx.stroke(); }
+      g.beginPath();
+      if (l[0].length === 3) { g.arc(l[0][0], l[0][1], l[0][2], 0, 2 * Math.PI); g.fill(); } else { l.forEach((p) => g.lineTo(p[0], p[1])); g.stroke(); }
     }
   }
 }
+
+/**
+ * The ground of a venue as a list of small jobs, to be done one after the other: g = the context of a picture of the WORLD
+ * that takes metres, k = its pixels a metre, line = the width of the markings (m), make(w, h) = an empty canvas or null.
+ */
+export function groundJobs(g, { venue, k, line, make }) {
+  const v = venueOf(venue), W = FIELD.w, H = FIELD.h, all = [WORLD.x, WORLD.y, WORLD.w, WORLD.h], r = seeded(77), t = {};
+  const fresh = 1;
+  return [
+    () => { g.fillStyle = v.a; g.fillRect(...all); },
+    () => { for (let i = -2; i < 18; i += 2) { const l = cut(i * STRIPE, WORLD.y, WORLD.y + WORLD.h, r), q = cut((i + 1) * STRIPE, WORLD.y, WORLD.y + WORLD.h, r); shape(g, l.concat(q.reverse()), v.b); } },
+    () => { t.p = patches(make, 5, 0.13); },
+    () => { if (t.p) { g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; g.drawImage(t.p, ...all); } },
+    () => { t.a = nap(make, 512, 512, k, 21, {}); },
+    () => lay(g, t.a),
+    () => { t.b = nap(make, 389, 443, k, 22, { len: 0.7, a: 0.03, rare: 0.012, rareA: 0.2, tuft: 2.6 }); },
+    () => lay(g, t.b, 31, 57),
+    () => { const earth = mix(v.a, '#b99a62', 0.42), dark = mix(v.b, '#5b4a2c', 0.45); worn(g, r, [[3.4, MY, 4.2, 9.5, 900], [W - 3.4, MY, 4.2, 9.5, 900], [16.5, MY, 1.5, 1.2, 60], [W - 16.5, MY, 1.5, 1.2, 60], [W / 2, MY, 3.4, 3, 160]], [[dark, 0.6, 0.14], [earth, 1, 0.13]], k); },
+    () => drawLines(g, v.line, line),
+  ];
+}
+/** The same, all at once. */
+export function drawGround(ctx, o) { for (const job of groundJobs(ctx, { line: Math.max(0.3, 2.4 / o.k), make: () => null, ...o })) job(); }
