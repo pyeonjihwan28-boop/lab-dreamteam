@@ -29,35 +29,8 @@ export function coinHTML(amount) {
   return `<span class="coin">${icon('coin', { size: 18 })}<span class="coin-n">${fmt(amount)}</span></span>`;
 }
 
-// Glyphs art.js does not draw (DEC-0014, 2026-12-18), in art.icon's style (24 grid, currentColor, 2.2
-// stroke): 'pick' = 카드 선택권 (a card picked from a stack, with a check), 'crown' = a 칭호, 'formation' =
-// seven players on a tactics board (the 베스트 VII 포메이션 바꾸기).
-const EXTRA_ICONS = {
-  search: '<circle cx="10.4" cy="10.4" r="6.6"/><path d="M15.4 15.4l5 5"/>',
-  filter: '<path d="M3.6 6h16.8M6.8 12h10.4M10 18h4"/>',
-  more: '<path d="M4 7h16M4 12h16M4 17h16"/>',
-  mic: '<path d="M9 3.2h6v10.4H9z"/><path d="M5.4 11.600v2.200c0 2.600 2.400 4.200 6.600 4.200s6.600-1.600 6.600-4.200v-2.200M12 18.200v3"/>',
-  'mic-off': '<path d="M9 3.2h6v10.4H9z"/><path d="M5.4 11.600v2.200c0 2.600 2.400 4.200 6.600 4.200s6.600-1.600 6.600-4.200v-2.200M12 18.200v3M3.600 3.600l16.800 16.800"/>',
-  pick: '<path d="M4.6 16.6V5.4a2 2 0 0 1 2-2h7.6"/><rect x="8" y="6.6" width="11.6" height="14.4" rx="2" fill="currentColor" fill-opacity=".18"/><path d="M10.9 13.9l2.2 2.3 3.7-4.4" stroke-width="2"/>',
-  crown: '<path d="M3.6 8.4l4.4 3.8L12 5l4 7.2 4.4-3.8-1.7 9.4H5.3z" fill="currentColor" fill-opacity=".25"/><path d="M5.4 21h13.2"/>',
-  // 우편함 and 채팅 (2026-12-20)
-  mail: '<rect x="3" y="5.4" width="18" height="13.2" rx="2.2"/><path d="M3.8 7.4l8.2 6 8.2-6"/>',
-  chat: '<path d="M4 5.6h16a1.6 1.6 0 0 1 1.6 1.6v8.2a1.6 1.6 0 0 1-1.6 1.6h-7.2L8 20.6V17H4a1.6 1.6 0 0 1-1.6-1.6V7.2A1.6 1.6 0 0 1 4 5.6z"/><path d="M7.6 10h8.8M7.6 13h5.4"/>',
-  music: '<path d="M9 17.6V6.2l10-2v11.2"/><circle cx="6.6" cy="17.6" r="2.4" fill="currentColor" fill-opacity=".25"/><circle cx="16.6" cy="15.4" r="2.4" fill="currentColor" fill-opacity=".25"/>',
-  formation: '<rect x="2.6" y="2.6" width="18.8" height="18.8" rx="2.4" stroke-width="1.6" stroke-opacity=".6"/><g fill="currentColor" stroke="none"><circle cx="12" cy="6.4" r="1.9"/><circle cx="8" cy="11" r="1.9"/><circle cx="16" cy="11" r="1.9"/><circle cx="6.4" cy="15.6" r="1.9"/><circle cx="12" cy="15.6" r="1.9"/><circle cx="17.6" cy="15.6" r="1.9"/><circle cx="12" cy="19.4" r="1.7"/></g>',
-};
-
-/**
- * art.icon plus EXTRA_ICONS ('pick', 'crown', 'formation', 'mail', 'chat', 'music'); same markup (svg.icon.icon-<name>,
- * aria-hidden), so it can stand in for art.icon anywhere (the header chips, meta.js).
- */
-export function iconHTML(name, o = {}) {
-  const size = Number.isFinite(Number(o && o.size)) ? Number(o.size) : 24;
-  if (Object.prototype.hasOwnProperty.call(EXTRA_ICONS, name)) {
-    return `<svg class="icon icon-${name}" xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${EXTRA_ICONS[name]}</svg>`;
-  }
-  return icon(name, { size });
-}
+/** A sign of the one set (icons.js). The same as art.icon; the name stays because many screens ask here. */
+export const iconHTML = (name, o = {}) => icon(name, { size: Number.isFinite(Number(o && o.size)) ? Number(o.size) : 24 });
 
 /**
  * An earned 칭호 (DEC-0014: "정점의 감독" for 베스트 VII 평점 119) as a badge: a black slanted tab, gold

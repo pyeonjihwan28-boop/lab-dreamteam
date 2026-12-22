@@ -8,6 +8,7 @@ import { hashStr, mulberry32 } from './data.js';
 import { INK, COAL, COAL2, RULE, PAPER, PAPER2, ASH, FIELD, FIELD2, GOLD, LAB, SKIN } from './palette.js';
 import { numeral } from './numerals.js';
 import { ball, person } from './figure.js';
+import { asURL } from './badges.js';
 import { VENUES, venueOf } from './view/venues.js';
 
 const n1 = (v) => { const r = Math.round(v * 10) / 10; return Object.is(r, -0) ? 0 : r; };
@@ -364,8 +365,6 @@ export function groundSVG(key, { w = 960, h = 540 } = {}) {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" preserveAspectRatio="xMidYMid slice">${g.html()}</svg>`;
 }
 const urls = new Map();
-/** An SVG as the address of an image. */
-export const asURL = (svg) => `data:image/svg+xml,${encodeURIComponent(svg).replace(/%20/g, ' ').replace(/%3D/g, '=').replace(/%3A/g, ':').replace(/%2F/g, '/').replace(/%2C/g, ',')}`;
 /** The same as an address for <img>, <image> or a background: drawn once per ground and format. */
 export function groundURL(key, o = {}) {
   const id = `${key}|${o.w || 960}|${o.h || 540}`;
@@ -402,7 +401,7 @@ function penaltyURL() {
   g.raw(`<path d="${net}" fill="none" stroke="${PAPER}" stroke-width="1.1" opacity=".5"/>`);
   g.raw(`<path d="M${W * 0.56} 0h${W * 0.13}L${n1(W * 0.69 - H * 0.3667)} ${H}h${-W * 0.13}zM${W * 0.8} 0h${W * 0.2}v${n1(H * 0.2)}L${n1(W - H * 0.8 * 0.3667)} ${H}h${-W * 0.2}z" fill="${PAPER}" opacity=".07"/>`);
   const x0 = 198, x1 = 702, y0 = 156, y1 = 354, t = 13; g.raw(`<path d="M${x0 - t} ${y1 + 3}V${y0 - t}H${x1 + t}V${y1 + 3}H${x1}V${y0}H${x0}V${y1 + 3}z" fill="${PAPER}" stroke="${INK}" stroke-width="5" paint-order="stroke"/><path d="M${x0 - t} ${y0 - t}h5V${y1 + 3}h-5zM${x1} ${y0}h5V${y1 + 3}h-5zM${x0} ${y0 - 5}H${x1}v5H${x0}z" fill="${mix(PAPER, INK, 0.2)}"/><path d="M${x0 - t} ${y1 + 3}l-46 14h${t}l46-14zM${x1} ${y1 + 3}l-46 14h${t}l46-14z" fill="${V.shade}"/>`);
-  const c = g.P(0, 0, -9); g.raw(`<ellipse cx="${n1(c[0])}" cy="${n1(c[1])}" rx="13" ry="4.500" fill="${PAPER}"/>`);
+  const c = g.P(0, 0, -9); g.raw(`<ellipse cx="${n1(c[0])}" cy="${n1(c[1])}" rx="13" ry="4.5" fill="${PAPER}"/>`);
   penalty = asURL(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${g.html()}</svg>`); return penalty;
 }
 /** turf seen along the pitch: bands across the picture */
@@ -415,5 +414,5 @@ export function goalSceneSVG({ keeper = 'GK' } = {}) {
   const b = GOAL_GEOM.ball;
   return `<svg class="goal-scene" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 200" role="img" aria-label="페널티킥 골대와 골키퍼"><image href="${penaltyURL()}" width="300" height="200"/>`
     + `<g id="pk-keeper">${person('KEEP', { x: 150, y: 119, h: 62, kit: keeper, shadow: '' })}</g>`
-    + `<g id="pk-ball"><path d="M${b.x - 1} ${b.y + b.r - 2}l-17 4.600q-4 2.800 3 3.400l15-1.200q8-2 7-6z" fill="${venueOf('night').shade}"/>${ball(b.x, b.y, b.r)}</g></svg>`;
+    + `<g id="pk-ball"><path d="M${b.x - 1} ${b.y + b.r - 2}l-17 4.6q-4 2.8 3 3.4l15-1.2q8-2 7-6z" fill="${venueOf('night').shade}"/>${ball(b.x, b.y, b.r)}</g></svg>`;
 }
