@@ -289,10 +289,11 @@ The match itself waits, on both screens alike, for `STOPS` = { start 1.6, goal 2
 `createMatchSound({ sfx, me })` in `snd/match-sound.js`, called by `live.js`, the show and the scenes:
 
 - `event(ev)`: every event at the moment it is drawn.
-- `scene(sceneOf(f, { me: 0, left: 138.5, venue: 'night' }))` before every picture: `{ phase: 'play', danger: 0.77, possession: 0, score: [0, 0], time: 11.5, left: 138.5, pace: 7.7, run: false, venue: 'night' }`. `pace`, `run` = my steered man, for his steps.
-- `stop()`: nothing goes on sounding.
+- `scene(sceneOf(f, { me: 0, left: 138.5, venue: 'night' }))` before every picture: `{ phase: 'play', danger: 0.77, possession: 0, score: [0, 0], time: 11.5, left: 138.5, pace: 7.7, run: false, venue: 'night', x: 71.2, ball: [70.4, 40.1], win: -1 }`. `pace`, `run`, `x` = my steered man, for his steps (two to a stride of `1.25 + 0.37 * pace` m, as the drawn men step). A picture that counts them may add `step` = how many steps he has made: then each is heard as his foot comes down. `venue` sets the ground under the feet, the echo and how many people there are (`crowd` of `view/venues.js`).
+- `stop()`: after an `end` the ground sinks by itself over seconds; without one, or a second time, everything fades at once.
+- An event whose `n` was told before is a replay: only the ball and the bodies sound, softer; nobody whistles and the crowd does not answer again.
 
-A kick's sound falls on its event (the contact), never on the press. For tests the sound track publishes `window.__ldtSound` = `{ names, play(name), warm(), log: [{ name, at }] }`. The four sliders (음악, 관중, 효과음, 화면 소리) are one piece of markup with its behaviour, exported by the sound track, placed by the UI.
+A kick's sound falls on its event (the contact), never on the press. For tests `window.__ldtSound` = `{ names, play(name, { power, pan }), warm(), log: [{ name, at }], now }`: every name can be played alone (`crowdGoal`, `crowdNear` ... are the answers of the crowd); `at` = `performance.now()` when it is heard. How the pieces hang together: `snd/sound.js` (one object for the shell), `mixer.js` (buses, ceiling, voices), `sounds.js` (every sound by name, how loud), `bank.js` (where it lies in its file), `crowd.js`, `music.js` (the songs' fader), `volumes.js`, `synth.js` (made voices where a file is missing), `desk.js` (how a match finds all this). The four sliders (음악, 관중, 효과음, 화면 소리) are one piece of markup with its behaviour, exported by the sound track, placed by the UI.
 
 ## 15. Plans, moods, levels
 
