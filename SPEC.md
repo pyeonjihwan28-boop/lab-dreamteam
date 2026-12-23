@@ -43,6 +43,7 @@ Root = the folder that contains this SPEC.md. `package.json` there says `"type":
 | `game/league-data.js`, `game/league.js`, `tests/league.test.js` | the 경기장 리그 rules: tables + save schema, then the rules (§3.19, §4.10; DEC-0016). No DOM |
 | `game/stadium.js`, `game/stadium.css` | the 경기장 리그 screen (§4.10; classes `st-`). Took the place of `cup.js` / `cup.css`, which are gone |
 | `game/lobby.js`, `game/lobby.css` | the game-style lobby (§4.6b; classes `lob-`; DEC-0017). app.js keeps the view and the dialogs |
+| `game/faces.js`, `game/faces-list.js`, `game/faces/`, `tests/faces.test.js` | the 3D faces of the players (the user's "일단 지금 한 6명 게임에 적용해봐", 2026-12-23): who has one shows it in the round picture of an account, in the close-up of the entrance and on the man before his card, and after his goal; who has none is drawn as before. The list and the pictures are written by a tool outside the repo, a picture's name carries a mark of its bytes |
 | `game/man.js`, `game/avatar.js`, `tests/avatar.test.js` | one player outside a match: the standing 대표 선수 and the heads (`man.js`), and the round picture of every account (`avatar.js`; 2026-12-23 at the end) |
 | `tests/e2e.py`, any cross-module fix | integration agent |
 | `game/hero.webp` (876×585, the poster's kicking-player art on green), `tests/shoot.py` | already there; do not modify |
@@ -3393,3 +3394,11 @@ MOM 티켓 1,500 in its DEC-0014 section).
   scoreboard, 뒤로, 일시정지, 조작법, the stick and the buttons lie on it, and step aside for the help card, the pause, 승부차기 and the end.
 - 2026-12-23 가로채기 also works for the man a hand steers: 0.4 m past his white circle he takes a pass of the other side (`PS.cutHand`). Men the
   game leads are as before.
+- 2026-12-23 3D heads in the match (the user's "경기 자체에 선수 얼굴 넣어", "모든 애니메이션에 얼굴 나오는 선수"): every man of a match wears the head of his
+  player, seen from five sides and in joy, and his skin on arms and legs (`view/heads.js`, pictures and `faces-list.js` in `game/faces`; `turnBig` is
+  fetched for a near view only). Heads are as large as the drawn ones ("머리 키우지마"). No face stands alone on the picture any more: near the
+  camera it is the man himself. After a goal the picture goes near once, not a second time ("2차 확대 하지마"); the scorer shows his back and his number when he stands ("골시 뒷모습 보이게").
+- 2026-12-23 Packs (`walkout.js packPick`): shop packs and 승리 팩 have the entrance of a draft spin: the new card with the highest OVR, and every 스타 and
+  레전드 also when owned; packs opened one after the other show 루키 and 주전 short from the second on. In a pack the man has the plain drawn head, not
+  his 3D face (`plain`; the user's "팩깔때는 그냥 전처럼 고정 흰색 얼굴"); in the draft he wears his own.
+- 2026-12-23 The men of the computer (친선 경기 against 컴퓨터) have the heads and the names of seven players who are not in my team (`faces.js cpuFaces`, id `cpu2:KH3`): the user's "상대 얼굴도 경기시에 되게". Other rivals are cards and have their own.

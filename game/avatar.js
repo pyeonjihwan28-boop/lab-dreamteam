@@ -5,6 +5,7 @@
 // been read. watchFaces(app) then reads the missing profiles together (each account once) and puts the heads in where the letters stand.
 
 import { esc } from './components.js';
+import { faceURL } from './faces.js';
 import { headPicture } from './man.js';
 import * as L from './logic.js';
 
@@ -14,7 +15,7 @@ const asked = new Map();     // uid -> when its profile was asked for
 
 const inner = (name, face) => {
   let url = '';
-  try { url = face ? headPicture(face, 160) : ''; } catch { url = ''; }
+  try { url = face ? faceURL(face.person, 'small') || headPicture(face, 160) : ''; } catch { url = ''; }
   return url ? `<img src="${esc(url)}" alt="" draggable="false">` : esc(Array.from(String(name || '').trim())[0] || '?');
 };
 

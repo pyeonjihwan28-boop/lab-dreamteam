@@ -39,6 +39,8 @@ import { feltOf, padMenus, rumble } from './live-pad.js';
 import { PLANS, planSay } from './live-tactics.js';
 import { Film, GuestFilm } from './live-loop.js';
 import { KITS, createMatchView } from './view/match-view.js';
+import { cpuFaces } from './faces.js';
+import { warmHeads } from './view/heads.js';
 import { createShow } from './view/show.js';
 import { kitColor } from './view/figure.js';
 import { lineOf } from './view/reel.js';
@@ -514,6 +516,8 @@ class LiveScreen {
     this.venue = h ? h.def.art || (h.kind === 'c' ? (h.last ? 'final' : 'stand') : 'night') : VENUE;
     const mine = h ? { ok: true, half: h.half, team: h.team } : this.free ? G.practiceTeam(app.save, this.at) : G.liveDuelTeam(app.save, this.at);
     this.mine = mine;
+    // their heads are on the way while the match is prepared (a rival of an 온라인 대전: when his team is here, onStart)
+    if (mine && mine.ok) warmHeads([...mine.team.players, ...(h ? h.opp.players : [])]);
     this.draw();
     this.bind();
     const team = { name: L.profileName(app.save), formation: mine.team.formation, players: mine.team.players.map((p) => ({ id: p.id, person: p.person, name: p.name, pos: p.pos, ovr: p.ovr })) };
@@ -531,7 +535,10 @@ class LiveScreen {
       this.session = createPractice({ ...common, team: a, rival: b, rivalName: h.opp.short, edge: h.edge, bench, seed: h.seed, decide: h.ko, from: h.place, kick: h.place.clock > 0 ? 1 : 0 });   // (gone on with: the ball is theirs, or a reload would be worth a kick-off)
     } else if (this.practice) {
       // the computer's team: my own formation, strength and 플레이스타일, so the match is level
-      const rival = { name: '컴퓨터', formation: team.formation, players: team.players.map((p, i) => ({ id: `cpu${i}`, person: p.person, name: `컴퓨터 ${i + 1}`, pos: p.pos, ovr: p.ovr })) };
+      // (its men are players who are not in mine, by head and by name: the user's "상대 얼굴도 경기시에 되게", "선수 이름 사용", 2026-12-23)
+      const heads = cpuFaces(team.players.map((p) => p.person), N);
+      const rival = { name: '컴퓨터', formation: team.formation, players: team.players.map((p, i) => ({ id: heads[i] ? `cpu${i}:${heads[i]}` : `cpu${i}`, person: p.person, name: (app.db.personById[heads[i]] || {}).name || `컴퓨터 ${i + 1}`, pos: p.pos, ovr: p.ovr })) };
+      warmHeads(rival.players);
       this.session = createPractice({ ...common, rival, rivalName: '컴퓨터', level: L.settingLevel(app.save) });
     } else {
       this.session = createSession({ ...common, role: this.role, link: params.link, onMic: (on) => this.theirMic(on), checkTeam: (x) => fairTeam(x, this.rival.power) });

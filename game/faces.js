@@ -1,0 +1,47 @@
+// faces.js - the 3D faces of the players (the user's "경기 자체에 선수 얼굴 넣어 / 모든 애니메이션에 얼굴 나오는 선수", 2026-12-23). Whoever has one
+// shows it in the round picture of an account (avatar.js) and wears it on his drawn body wherever he is drawn: in a match, at a goal, in a
+// replay, when he comes in (view/heads.js); who has none is drawn as before. The user's "얼굴 자체를 대치 해야지": no large face by itself.
+//
+//   small  the round picture; turn  his head from six sides; turnBig  the same, larger, for a camera that comes near
+//   skin   the colours of his skin and a tile of it, for the rest of his body
+
+import { FACES } from './faces-list.js';
+
+const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+/** Whether the player ('KH1') has a 3D face. */
+export const hasFace = (person) => typeof person === 'string' && own(FACES, person);
+/** His skin as it was measured: { base, light, shade ('#rrggbb'), tex (a tile's address) }, or null. */
+export const skinFace = (person) => (hasFace(person) && FACES[person].skin) || null;
+/** The address of his picture: kind = 'small' | 'turn' | 'turnBig' | 'tex'; '' without one. */
+export const faceURL = (person, kind = 'small') => { const f = hasFace(person) ? FACES[person] : null, u = !f ? '' : kind === 'tex' ? f.skin && f.skin.tex : f[kind]; return typeof u === 'string' ? u : ''; };
+/**
+ * Whose card this is, by its id alone ('KH01-3' -> 'KH3'), '' for anything else: a match knows its men by their cards. A man of the computer
+ * wears the head of one of the players ('cpu2:KH3', cpuFaces()).
+ */
+export const personOf = (cardId) => { const s = String(cardId || ''), m = /^([A-Z]{2})[A-Z0-9]*-(\d)$/.exec(s) || /^cpu\d+:([A-Z]{2})(\d)$/.exec(s); return m ? m[1] + m[2] : ''; };
+/** n players who are not among `mine` (persons), in another order every time (rnd = 0 .. 1): the heads of the computer's men. */
+export function cpuFaces(mine, n = 7, rnd = Math.random) {
+  const l = Object.keys(FACES).filter((p) => !mine.includes(p));
+  for (let i = l.length - 1; i > 0; i--) { const k = Math.floor(rnd() * (i + 1)); [l[i], l[k]] = [l[k], l[i]]; }
+  return l.slice(0, n);
+}
+
+const got = new Map();
+/**
+ * Fetches a picture ahead of its moment. Returns { img, ready }: ready turns true once it can be drawn without a wait; null without one.
+ * then(ok) is called once, later: it can be drawn, or it did not come.
+ */
+export function loadFace(person, kind = 'small', then = null) {
+  const url = faceURL(person, kind);
+  if (!url || typeof Image === 'undefined') return null;
+  const had = got.get(url);
+  if (had) { if (then) { if (had.over) Promise.resolve().then(() => then(had.ready)); else had.then.push(then); } return had; }
+  const it = { img: new Image(), ready: false, over: false, then: then ? [then] : [] };
+  got.set(url, it);
+  const tell = () => { it.over = true; for (const f of it.then.splice(0)) f(it.ready); }, done = () => { it.ready = it.img.naturalWidth > 0; tell(); };
+  it.img.decoding = 'async';
+  it.img.onload = () => { if (typeof it.img.decode === 'function') it.img.decode().then(done, done); else done(); };
+  it.img.onerror = () => { got.delete(url); tell(); };   // asked for again the next time
+  it.img.src = url;
+  return it;
+}

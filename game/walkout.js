@@ -4,8 +4,8 @@
 // 선수 서있게", "포지션 => 연구실 => 선수 얼굴 이순으로", "나이 뺴". So, for every grade: 포지션, 연구실, his face, and he stands before his
 // card. While the clues stand there he is a shape against the light and does what his position does; with the 연구실 the light finds
 // his kit. The higher the grade, the more there is of it and the longer it is.
-//   rollPick(), walkoutPick()   which one card of a spin, of a pack            walkoutClues()   the two clues
-//   quickly()                   whether he gets the short entrance: what comes again in a draft is shorter
+//   rollPick(), packPick()      which one card of a spin, of a pack            walkoutClues()   the two clues
+//   quickly()                   whether he gets the short entrance: what comes again in a draft is shorter, and in packs one after the other
 //   walkoutPlan(), filmAt()     when what happens, and how far his movement is: pure, one clock drives all of it
 //   walkout-stage.js            the picture (two canvases); walkout-man.js the player in it. Words and card are elements of the page.
 // One press goes to the last picture, the next one closes; Escape closes. Nothing plays with reduced motion or 빠른 공개.
@@ -22,15 +22,6 @@ const RANK = Object.freeze(Object.fromEntries(TIERS.map((t, i) => [t.id, i])));
 
 /* ------------------------------------------------------------------ which card */
 
-/** The one card of a pack that gets it: its highest 스타 / 레전드 (the 레전드 first), or null. */
-export function walkoutPick(cards) {
-  let best = null;
-  for (const c of Array.isArray(cards) ? cards : []) {
-    if (!c || !WALKOUT_TIERS.includes(c.tier)) continue;
-    if (!best || (c.tier === 'leg' && best.tier !== 'leg') || (c.tier === best.tier && Number(c.ovr) > Number(best.ovr))) best = c;
-  }
-  return best;
-}
 /**
  * The one card of a spin that gets it: of those that are not in the 도감 yet and of every 스타 / 레전드 the highest OVR (level: the higher
  * grade, then one the team has a place for, then the first). A 루키 to 에이스 who has come in already in this draft and was not taken lets
@@ -48,6 +39,24 @@ export function rollPick(cards, owned = () => false, { place = () => true, seen 
     if (d > 0) best = q;
   }
   return best;
+}
+/** So long after a pack the next one belongs to the same row (ms). */
+const ROW_MS = 180000;
+/**
+ * The one card of a pack that gets it (the user's "그리고 팩 깔때도 이런거 다", 2026-12-23): the rule of a spin, new = as the pack says it
+ * (its cards are in the 도감 already). pack = [{ id, isNew }], find = (id) -> card. row = { at, low } goes along from pack to pack: in a row of
+ * packs the first 루키 or 주전 has his whole entrance and the next ones the short one; a 스타 and a 레전드 always have theirs.
+ * Returns { card, fresh, quick } or null.
+ */
+export function packPick(pack, find, row = {}, now = 0) {
+  const l = (Array.isArray(pack) ? pack : []).filter((p) => p && find(p.id));
+  if (!(now - row.at < ROW_MS)) row.low = 0;
+  row.at = now;
+  const best = rollPick(l.map((p) => find(p.id)), (c) => !l.some((p) => p.id === c.id && p.isNew));
+  if (!best) return null;
+  const quick = quickly(best, row.low);
+  if (RANK[best.card.tier] < 2) row.low += 1;
+  return { card: best.card, fresh: best.fresh, quick };
 }
 /**
  * Whether the short entrance is enough (never for a 스타 or 레전드): he came in already in this draft, the team has no place for him, or he
@@ -388,7 +397,7 @@ export function playWalkout(app, card, o = {}) {
   try { if (app && typeof app.sfxWarm === 'function') app.sfxWarm(); } catch { /* no sound */ }
   document.body.appendChild(d);
   try { d.showModal(); } catch { d.setAttribute('open', ''); }
-  try { stage = createStage($('#wo-art'), $('#wo-front'), { tier, card, plan }); } catch (err) { console.error('[walkout] picture', err); stage = null; }
+  try { stage = createStage($('#wo-art'), $('#wo-front'), { tier, card, plan, plain: o.plain === true }); } catch (err) { console.error('[walkout] picture', err); stage = null; }
   place();
   window.addEventListener('resize', place);
   enter(0);

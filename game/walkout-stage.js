@@ -205,11 +205,11 @@ const HEADERS = { DF9: 1, DF2: -1, DF3: -1, FW8: 1 };
 /** So many metres his movement needs beside him, by position. */
 export const ROOM = Object.freeze({ GK: 9.4, DF: 7.6, MF: 6.4, FW: 6 });
 
-export function createStage(back, front, { tier, card, plan }) {
+export function createStage(back, front, { tier, card, plan, plain = false }) {
   const g = back.getContext('2d', { alpha: false }), v = front.getContext('2d');
   if (!g || !v) throw new Error('no canvas');
   const C = LIGHT[tier], M = MEANS[tier], leg = tier === 'leg', top = leg || tier === 'star', WHITE = '#e9f5ee', gk = card.pos === 'GK';
-  const man = createMan(card), J = JOINT, lab = LAB[card.lab] || C.ink;
+  const man = createMan(card, plain), J = JOINT, lab = LAB[card.lab] || C.ink;
   const S = { white: glowOf(WHITE), ink: glowOf(C.ink), hot: glowOf(C.hot, 3), lab: glowOf(lab), disc: discOf(C.ink), beam: beamOf(WHITE), beamInk: M.lamps > 2 ? beamOf(C.ink) : null, haze: M.haze ? [0, 1, 2].map((q) => hazeOf(WHITE, q)) : null, hazeInk: M.haze ? [0, 1, 2].map((q) => hazeOf(C.ink, q)) : null };
   let L = null, k = 1, dark = null, lit = null, tun = null, tunInk = null, body = null, tint = null, bg = null, tg = null, budget = PIXELS;
   let now = 0, slow = 0, frames = 0, trod = 0, hitAt = null, hitBall = null, last = '';
@@ -246,14 +246,14 @@ export function createStage(back, front, { tier, card, plan }) {
   function hero({ X, Y, px, lightOn = 1, rim = 1, tinge = 1, wipe = 2, shine = -1, alpha = 1, shadow = 0, floor = 0, onCard = 0, ball = null }) {
     const j = man.j, sx = px * NARROW, sy = px * HIGH, r = man.root, W = body.width, H = body.height;
     let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; for (let i = 0; i < j.x.length; i++) { x0 = Math.min(x0, j.x[i]); x1 = Math.max(x1, j.x[i]); y0 = Math.min(y0, j.y[i]); y1 = Math.max(y1, j.y[i]); }
-    const dx = (q) => (X + (q - r.x) * sx) * k, dy = (q) => (Y + (q - r.y) * sy) * k, pad = 1.35;
+    const dx = (q) => (X + (q - r.x) * sx) * k, dy = (q) => (Y + (q - r.y) * sy) * k, pad = man.look.head ? 1.75 : 1.35;
     const bx = Math.max(0, Math.floor(dx(x0 - pad))), by = Math.max(0, Math.floor(dy(y0 - pad))), bw = Math.min(W, Math.ceil(dx(x1 + pad))) - bx, bh = Math.min(H, Math.ceil(dy(y1 + pad))) - by;
     const drawBalls = (c, front) => { if (ball && !!ball.front === front) { c.save(); c.translate(ball.x * k, ball.y * k); c.scale((ball.r / man.ball.r) * k, (ball.r / man.ball.r) * k); drawBall(c, 0, 0, man.ball.r, man.ball.m); c.restore(); } };
     if (bw < 2 || bh < 2) { reset(v); drawBalls(v, false); drawBalls(v, true); return; }
     // him, plain
     bg.setTransform(1, 0, 0, 1, 0, 0); bg.globalCompositeOperation = 'source-over'; bg.globalAlpha = 1; bg.clearRect(bx, by, bw, bh);
     if (ball && ball.lit) drawBalls(bg, false);
-    bg.setTransform(sx * k, 0, 0, sy * k, dx(0), dy(0)); drawMan(bg, j, man.inks, man.look, man.no, px * k, true); bg.setTransform(1, 0, 0, 1, 0, 0);
+    bg.setTransform(sx * k, 0, 0, sy * k, dx(0), dy(0)); drawMan(bg, j, man.inks, man.look, man.no, px * k, true); bg.setTransform(1, 0, 0, 1, 0, 0); bg.globalAlpha = 1;
     if (ball && ball.lit) drawBalls(bg, true);
     // his outline in the ink of the light
     const inkL = mix(WHITE, C.ink, tinge), hotL = mix(WHITE, C.hot, tinge);

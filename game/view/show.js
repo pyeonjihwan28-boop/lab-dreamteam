@@ -13,12 +13,10 @@ import * as Stats from '../live-stats.js';
 import { Tape, turned, turnedEvent } from './tape.js';
 
 /**
- * The parts of a goal's story (s): the ball in the net and a breath, the scorer on his way, from `face` on his head and shoulders fill the picture, whoever
- * scored (the user's "선수 얼굴 정확히 클로즈업하게 넣은 선수", 2026-12-23), a cut, the replay until the end of the stop.
+ * The parts of a goal's story (s): the ball in the net and a breath, the scorer on his way with the picture near him and his mates, a cut, the
+ * replay until the end of the stop. Nearer than that it does not go (the user's "2차 확대 하지마", 2026-12-23).
  */
-export const GOAL_S = Object.freeze({ hit: 0.45, face: 1.3, joy: 3.3, cut: 0.26 });
-/** The picture of the close-up is at least so wide and so high (m), and its middle so far under the middle of his head. */
-const FACE = Object.freeze({ w: 8, h: 7.2, under: 1.1 });
+export const GOAL_S = Object.freeze({ hit: 0.45, joy: 3.3, cut: 0.26 });
 /** The parts of the end (s): winners and losers, then the best man. */
 export const END_S = Object.freeze({ all: 2.3, best: 3.2 });
 /** The last seconds of a close match are counted from here on. */
@@ -105,7 +103,9 @@ class Show {
 
   /** A cut that stands over the whole stage at `at` (ms, the clock of frame): asked for a little before it. */
   cut(at) { if (this.cutAt === null) this.cutAt = at; }
-  setTeams(teams, names) { this.teams = teams; this.names = (names || []).map((n, i) => n || teams[i].name); }
+  setTeams(teams, names) {
+    this.teams = teams; this.names = (names || []).map((n, i) => n || teams[i].name);
+  }
   get skippable() { return !!(this.intro || this.goal); }
 
   frame(f, now) {
@@ -216,10 +216,6 @@ class Show {
     if (this.reduced()) return f;
     const eye = g.eye, home = { x: g.right ? FIELD.w - 6 : 6, y: FIELD.h / 2, zoom: Math.min(eye.zoom, close * 1.5) };
     if (t < GOAL_S.hit) return { ...f, cam: eye.go({ x: mix(eye.x, home.x, 0.4), y: eye.y, zoom: home.zoom }, dt, 0.5) };
-    if (!g.own && g.who >= 0 && t >= GOAL_S.face) {
-      const m = this.view.headOf(g.who), s = this.view.size();
-      return { ...f, face: 1, cam: eye.go({ x: m.x, y: m.y + FACE.under, zoom: Math.max(FACE.w / s.w, FACE.h / s.h) }, dt, 0.26) };
-    }
     // (an own goal has nobody who runs: the picture stays with the goal, on whoever put it in it does not dwell)
     const i = against ? this.mine * N + N - 1 : g.own ? -1 : g.who, m = i >= 0 ? this.view.standsAt(i) : { x: home.x, y: home.y };
     return { ...f, cam: eye.go({ x: m.x, y: m.y - 1.5, zoom: against ? close * 1.12 : close }, dt, against ? 0.6 : 0.42) };

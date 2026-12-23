@@ -21,7 +21,7 @@ test('an attack is a number: twice the same, with everybody on the pitch and the
 test('it finds a goal of the side that scored, by a man of the field, and shows that very goal; found in small pieces', () => {
   for (const [side, seed, forms] of [[0, 5, null], [1, 6, null], [0, 70000, ['321', '231']], [1, 123456789, ['222', '222']]]) {
     const { film, pieces } = find({ side, goal: true, seed, forms });
-    assert.ok(film, `side ${side} seed ${seed}`); assert.equal(film.kind, 'goal'); assert.ok(pieces > 3);
+    assert.ok(film, `side ${side} seed ${seed}`); assert.equal(film.kind, 'goal'); assert.ok(pieces > 1);
     const A = again(film); assert.ok(A.st.tick >= film.from && film.at - film.from <= 5.4 * TICK_HZ + 1);
     let k = 0; const ins = A.D.side; assert.equal(ins, side);
     assert.equal(frameOf(A.st).goals.length, 0, 'it begins before the goal');

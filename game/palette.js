@@ -15,3 +15,6 @@ export const LAB = { KH: '#1bbd8a', SY: '#ffe23d', KL: '#ff7a3d', PP: '#5cc8ff',
 export const KEEPER = '#ff9ecb';     // the rival's goalkeeper (mine wears the field's green)
 export const SKIN = '#e3c19c';       // one tone for all 28 people: a print ink, nobody's likeness
 export const SLASH = 0.3667;         // the ///: 20.1 degrees off upright. The light falls along it, from the upper right
+const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+/** Ink b printed over ink a, t = how much of it. */
+export const mix = (a, b, t) => { const A = rgb(a), B = rgb(b); return `#${A.map((v, i) => Math.round(v + (B[i] - v) * t).toString(16).padStart(2, '0')).join('')}`; };

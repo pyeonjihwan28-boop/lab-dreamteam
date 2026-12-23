@@ -7,7 +7,7 @@ import * as art from './art.js';
 import * as ui from './components.js';
 import * as league from './league.js';
 import { LEAGUES as LEAGUE_LIST } from './league-data.js';
-import { playWalkout, walkoutPick } from './walkout.js';
+import { packPick, playWalkout, warmWalkout } from './walkout.js';
 import { FUN_LINE, esc, fmt, coin, ico, pct, clamp, num, untilMidnight, isFast, sfx, pressHeld, whenAttached, copiesOf, copiesTag, headHTML, secHead, mount, rerender, bind, pickCount, markPaid, modals } from './meta.js';
 
 const INV_OF = (itemId) => (String(itemId).startsWith('reroll') ? 'reroll' : itemId === 'charm' ? 'charm' : itemId === 'mom' ? 'mom' : null);
@@ -133,6 +133,8 @@ function featHTML(app, f) {
 
 function shopRender(root, params, app) {
   const save = app.save;
+  // the entrance out of a pack paints itself warm while nobody waits for it (walkout.js)
+  try { warmWalkout(app, app.db.cards[0]); } catch (err) { /* it only starts a little later */ }
   const all = Array.isArray(logic.SHOP_ITEMS) ? logic.SHOP_ITEMS : [];
   const items = all.filter((it) => !it.pack);
   const packs = all.filter((it) => it.pack);
@@ -346,6 +348,9 @@ function revealDialog(app, { title, en, items, summary, actions, open = null }) 
   });
 }
 
+/** The packs that were opened one after the other (walkout.js packPick). */
+const packRow = { at: -1e12, low: 0 };
+
 /**
  * The pack result: every card is in the 도감 now - a card new to it says NEW, a card it already
  * had says "×N" (its copies after this pack). No coins come back for copies (the user's rule).
@@ -363,8 +368,8 @@ function packReveal(app, res, itemId) {
   const actions = canAgain
     ? [{ label: `한 팩 더 (${fmt(item.price)})`, kind: 'ghost', value: 'again' }, { label: '확인', kind: 'primary', value: 'ok' }]
     : [{ label: '확인', kind: 'primary', value: 'ok' }];
-  // a 스타 or 레전드 in the pack comes out first, before his card (walkout.js); then the whole pack
-  const best = walkoutPick(pack.map((p) => app.db.byId[p.id]));
+  // the best of its new cards, or a 스타 or 레전드, comes out first, before his card (walkout.js); then the whole pack
+  const best = isFast(app) ? null : packPick(pack, (id) => app.db.byId[id], packRow, Date.now());
   let came = null; // whose entrance it was: his card lies open already
   const open = () => revealDialog(app, {
     title: item ? item.name : '카드 팩',
@@ -379,8 +384,8 @@ function packReveal(app, res, itemId) {
     actions,
     open: came,
   });
-  if (!best || isFast(app)) return open();
-  return playWalkout(app, best, { fresh: pack.some((p) => p.id === best.id && p.isNew) }).then((how) => { if (how) came = best.id; return open(); }, open);
+  if (!best) return open();
+  return playWalkout(app, best.card, { ...best, plain: true }).then((how) => { if (how) came = best.card.id; return open(); }, open);
 }
 
 /**
@@ -393,16 +398,16 @@ function winPackModal(app, res) {
     return `<li class="lob-pk-card"><span aria-hidden="true">${ui.cardHTML(c, { size: 'sm' })}</span><b>${esc(c.name)}</b>${p.stars ? `<em class="pk-stars">★${esc(p.stars)} 강화 카드</em>` : ''}<small class="${p.isNew ? 'is-new' : ''}">${p.isNew ? '새 카드' : `한 장 더 · ×${esc(fmt(p.copies))}`}</small></li>`;
   }).join('');
   const fresh = res.pack.filter((p) => p.isNew).length;
-  // a 스타 or 레전드 in the pack comes out first, before his card (walkout.js); then the whole pack
-  const best = walkoutPick(res.pack.map((p) => app.db.byId[p.id]));
+  // the best of its new cards, or a 스타 or 레전드, comes out first, before his card (walkout.js); then the whole pack
+  const best = isFast(app) ? null : packPick(res.pack, (id) => app.db.byId[id], packRow, Date.now());
   const show = () => app.dialog({
     title: res.name,
     en: 'WIN PACK',
     body: `<ul class="lob-pk">${cards}</ul><p class="dlg-text">${fresh ? `새 카드 ${esc(fresh)}장을 포함해 ` : ''}카드 ${esc(res.pack.length)}장이 도감에 들어갔어요.</p>`,
     actions: [{ label: '확인', kind: 'primary', value: 'ok' }],
   });
-  if (!best || isFast(app)) return show();
-  return playWalkout(app, best, { fresh: res.pack.some((p) => p.id === best.id && p.isNew) }).then(show, show);
+  if (!best) return show();
+  return playWalkout(app, best.card, { ...best, plain: true }).then(show, show);
 }
 
 function codesModal(app) {

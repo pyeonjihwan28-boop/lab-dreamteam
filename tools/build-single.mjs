@@ -33,6 +33,9 @@ const ASSETS = {
 // The packed sounds, 'sfx/pitch-1.mp3': the number is their edition. What else lies in the folder is not the game's.
 for (const f of readdirSync(join(GAME, 'sfx')).filter((x) => /-\d+\.mp3$/.test(x))) ASSETS[`sfx/${f}`] = () => `data:audio/mpeg;base64,${readFileSync(join(GAME, 'sfx', f)).toString('base64')}`;
 
+// The 3D faces, 'faces/KH1-1a2b3c.webp' (faces-list.js names them all)
+for (const f of readdirSync(join(GAME, 'faces')).filter((x) => /\.webp$/.test(x))) ASSETS[`faces/${f}`] = () => `data:image/webp;base64,${readFileSync(join(GAME, 'faces', f)).toString('base64')}`;
+
 function inlineAssets(text) {
   let out = text;
   for (const [name, uri] of Object.entries(ASSETS)) {

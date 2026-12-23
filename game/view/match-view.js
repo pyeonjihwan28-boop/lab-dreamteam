@@ -187,8 +187,6 @@ class MatchView {
   /** How often a foot of man i has come down on the grass so far, as drawn: his steps are heard when they are seen. */
   steps(i) { return (i >= 0 && this.actors.men[i].trod) || 0; }
   standsAt(i) { const m = this.actors.men[i]; return { x: m.x, y: m.y }; }
-  /** The middle of man i's head as it is drawn. */
-  headOf(i) { const j = this.actors.men[i].j; return { x: j.x[3], y: j.y[3] }; }
   /** From the pitch to the box (px). */
   px(x) { return (x - this.see.x) * (this.W / this.see.w); }
   py(y) { return (y - this.see.y) * (this.H / this.see.h); }
@@ -212,7 +210,7 @@ class MatchView {
       this.falls(c, f, K);
       // (all shadows are one stroke: where two meet it gets no darker)
       c.strokeStyle = SHADE; c.lineWidth = SHADE_W; c.lineCap = c.lineJoin = 'round'; c.beginPath();
-      for (const m of A.men) if (seen(m)) shadeMan(c, m.j);
+      for (const m of A.men) { m.unseen = !seen(m); if (!m.unseen) shadeMan(c, m.j); }
       // the ball's own lies under it on the grass and runs away to the left and down as it rises
       const wide = 1 + Math.min(0.5, B.z * 0.05), sx = B.x - 0.12 - B.z * 1.15, sy = B.y + 0.12 + B.z * 0.42;
       for (const [dy, l] of [[-0.2, 0.5], [0, 0.72], [0.2, 0.5]]) { c.moveTo(sx - l * wide, sy + dy * wide); c.lineTo(sx + l * wide, sy + dy * wide); }
@@ -220,7 +218,7 @@ class MatchView {
       this.ring(c, f, K);
       // whoever stands further down is nearer to us - but in a crowd the man with the ball and my own man are not lost behind
       // someone who is only a step nearer. Nor is the ball: it lies over the feet of men a step in front of it, and who stands
-      // in its way for longer is seen through
+      // in its way for longer is seen through.
       const list = this.order = this.order || [...A.men], has = f.ball.owner; for (const m of list) m.near = m.y + (m.i === has ? 1.6 : this.me >= 0 && m.i === f.ctl[this.me] ? 1.2 : 0); list.sort((a, b) => a.near - b.near);
       const held = B.mode[0] === 'h', gone = !(B.fast > 0) && Math.hypot(f.ball.vx, f.ball.vy) < 14;
       let done = false; const ball = () => { done = true; this.streak(c, B); drawBall(c, B.X, B.Y, Math.max(B.r, (BALL_PX * this.dpr) / K), B.m); };
@@ -229,7 +227,7 @@ class MatchView {
         if (!done && (his ? !A.before(m) : !held && B.y < m.y - 1.2)) ball();
         const hides = done && !his && Math.abs(B.X - m.x - m.shx) < 1.7 && B.Y > m.y - 6.8 && B.Y < m.y + 0.4;
         m.hid = hides && gone ? (m.hid || 0) + this.dt : 0; m.clear = Math.max(0, Math.min(1, (m.clear || 0) + (m.hid > 120 ? 1 : -1) * (this.dt / 160)));
-        if (seen(m)) this.man(c, m, K);
+        if (!m.unseen) this.man(c, m, K);
         if (his && held && !done) ball();
       }
       if (!done) ball();
@@ -354,7 +352,7 @@ class MatchView {
     A.men.forEach((m, n) => { const b = this.bodies[n]; b[0] = this.px(m.x - 1.35); b[1] = this.py(m.y - 6.3); b[2] = 2.7 * k; b[3] = 6.9 * k; b[4] = m.i; });
     const r = Math.max(B.r * k, BALL_PX) + 3, ball = [this.px(B.X) - r, this.py(B.Y) - r, 2 * r, 2 * r], size = this.W >= ROOM ? Math.round(Math.min(21, Math.max(14, this.W / 92))) : 13;
     // the man with the ball: a small arrow over his head
-    if (c && own >= 0 && f.phase !== 'goal') { const j = A.men[own].j; this.arrow(c, this.px(j.x[3]), this.py(j.y[3] - 1.55) - (this.reduced() ? 0 : 1.5 * Math.sin(this.t / 170)), Math.max(5, 0.72 * k), ours ? PAPER : this.kits[1 - me].shirt); }
+    if (c && own >= 0 && f.phase !== 'goal') { const j = A.men[own].j; this.arrow(c, this.px(j.x[3]), this.py(j.y[3] - (A.men[own].look.head ? 1.95 : 1.55)) - (this.reduced() ? 0 : 1.5 * Math.sin(this.t / 170)), Math.max(5, 0.72 * k), ours ? PAPER : this.kits[1 - me].shirt); }
     if (f.phase !== 'goal') {
       this.gauge(c, f, mine, k, said, ball);
       if (c && !f.hand) this.strap(c, 'mine', mine, said.mine, GOLD, PLATE, size, k, ball);

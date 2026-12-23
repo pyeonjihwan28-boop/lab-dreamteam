@@ -1,5 +1,5 @@
 {
- "v": "a735c35eb945",
+ "v": "2dab726fd6a0",
  "files": [
   "TABLER-LICENSE.txt",
   "advice.js",
@@ -21,6 +21,8 @@
   "data.js",
   "draft.css",
   "draft.js",
+  "faces-list.js",
+  "faces.js",
   "firebase-config.js",
   "fx.css",
   "goal-data.js",
@@ -107,6 +109,7 @@
   "view/fx.js",
   "view/goal.js",
   "view/ground.js",
+  "view/heads.js",
   "view/match-view.js",
   "view/moves.js",
   "view/pen.js",

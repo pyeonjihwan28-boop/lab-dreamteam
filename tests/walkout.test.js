@@ -104,15 +104,19 @@ test('a press in the first moment: every lamp burns in the last picture', () => 
   } finally { delete globalThis.document; delete globalThis.window; if (!had) delete globalThis.Path2D; }
 });
 
-test('a pack: only a 스타 or a 레전드 gets it: the 레전드 before the 스타, then the higher OVR', () => {
+test('a pack: of its new cards the highest OVR, and every 스타 and 레전드 even when owned; nobody else', () => {
   assert.deepEqual(W.WALKOUT_TIERS, ['star', 'leg']);
-  assert.equal(W.walkoutPick([card('rook', 99), card('reg', 80), card('ace', 90)]), null);
-  assert.equal(W.walkoutPick([]), null);
-  assert.equal(W.walkoutPick(null), null);
-  const s1 = card('star', 91), s2 = card('star', 93), l1 = card('leg', 90);
-  assert.equal(W.walkoutPick([s1, s2, card('rook', 99)]), s2);
-  assert.equal(W.walkoutPick([s2, l1, s1]), l1);
-  assert.equal(W.walkoutPick([undefined, null, s1]), s1);
+  const all = { a: card('rook', 70), b: card('reg', 80), c: card('ace', 88), s: card('star', 91), l: card('leg', 95) }; for (const k in all) all[k] = { ...all[k], id: k };
+  const pick = (...l) => { const r = W.packPick(l.map((x) => ({ id: x[0], isNew: x[1] === '+' })), (id) => all[id]); return r && [r.card.id, r.fresh]; };
+  assert.deepEqual(pick('a+', 'b+', 'c-'), ['b', true]); assert.equal(pick('a-', 'b-', 'c-'), null); assert.deepEqual(pick('c+', 's-'), ['s', false]); assert.deepEqual(pick('s+', 'l-'), ['l', false]);
+  assert.equal(W.packPick([], () => null), null); assert.equal(W.packPick(null, () => null), null); assert.equal(pick('x+'), null);
+});
+
+test('packs one after the other: the first 루키 or 주전 comes in whole, the next ones short; a 스타 and a 레전드 always whole; after a rest it begins anew', () => {
+  const all = Object.fromEntries(['rook', 'reg', 'ace', 'star', 'leg'].map((t) => [t, { ...card(t, 80), id: t }])), row = { at: -1e12, low: 0 };
+  const quick = (t, at) => W.packPick([{ id: t, isNew: true }], (id) => all[id], row, at).quick;
+  assert.deepEqual([quick('rook', 0), quick('reg', 1e4), quick('ace', 2e4), quick('star', 3e4), quick('leg', 4e4), quick('rook', 5e4)], [false, true, false, false, false, true]);
+  assert.equal(quick('rook', 5e4 + 4 * 60000), false);
 });
 
 test('two clues, 포지션 and then 연구실; nothing about age', () => {

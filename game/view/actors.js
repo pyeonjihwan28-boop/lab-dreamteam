@@ -3,9 +3,11 @@
 // ground they cover: a foot that is down stays on its spot of the grass until the leg cannot reach it any more, and only then
 // steps. Nothing snaps: whatever changes at once in the match is taken over by the body in a few hundredths of a second.
 
+import { personOf } from '../faces.js';
 import { FIELD, N } from '../live-sim.js';
 import { UP, raised } from './camera.js';
 import { AT, BALL_R, JOINT, KY, KZ, LEG, POSE, UNIT, ballTurn, hash, joints, lookOf, poseOf, rollBall, solve } from './figure.js';
+import { headOf, skinOf } from './heads.js';
 import { clamp, lay, partOf, smooth, takesFoot } from './moves.js';
 
 const TAU = Math.PI * 2, wrap = (a) => a - TAU * Math.round(a / TAU), lerp = (a, b, t) => a + (b - a) * t, part = (dt, s) => 1 - Math.exp(-dt / s), frac = (v) => v - Math.floor(v);
@@ -77,7 +79,15 @@ class Body {
     this.x = NaN; this.seed = hash(`steps${i}`) % 1000 / 1000; this.wear({ id: `m${i}` }, i);
   }
 
-  wear(player, i) { this.look = lookOf(player.id || player.name || String(i), i, this.gk); this.u = UNIT * this.look.tall; }
+  wear(player, i) { this.look = lookOf(player.id || player.name || String(i), i, this.gk); this.u = UNIT * this.look.tall; this.who = personOf(player.id); this.head = headOf(this.who); this.dress(); }
+  /**
+   * Puts on the head and the skin of his player, as far as they are here. `late`: something is still on its way. Nobody changes his looks before our
+   * eyes: what comes late is put on before a kick-off, behind a cut, or while he is outside the picture (Actors.update).
+   */
+  dress() {
+    const h = this.head, s = skinOf(this.who); if (h && h.ready) this.look.head = h; if (s && s.base) this.look.skin = s;
+    this.late = (!!h && !h.ready && !h.lost) || (!!s && !!s.wait);
+  }
 
   /** He stands here at once: a kick-off, a cut. */
   place(p) {
@@ -249,6 +259,7 @@ export class Actors {
     const cut = !(dt >= 0) || dt > 0.4 || (f.phase === 'ready' && this.phase !== 'ready' && this.phase !== undefined);
     if (cut) { this.men.forEach((m, i) => m.place(f.players[i])); this.party = null; this.ball.mode = ''; dt = 0; }
     this.tick = f.tick; this.phase = f.phase; this.now = now;
+    for (const m of this.men) if (m.late && (cut || f.phase === 'ready' || m.unseen)) m.dress();
     if (!cut && dt === 0) return;
     this.celebrate(f, dt, cut);
     this.space(f, dt, cut);
@@ -320,15 +331,15 @@ export class Actors {
       let tx = o.x, ty = o.y, top = 0;
       if (i === g.who) { if (g.t < stop) { tx = g.tx; ty = g.ty; top = 7.6; } }
       else if (mate) {
-        // (beside him and behind him, nobody before the man whose close-up is shown: view/show.js FACE)
-        const n = i % N, w = g.who % N, k = n < w ? n : n - 1, d = Math.hypot(sc.x - o.x, sc.y - o.y), a = [3.2, 6.22, 1.15, 2, 1.57][k % 5], near = k < 2 ? 4.7 : 6;
+        // (beside him and behind him)
+        const n = i % N, w = g.who % N, k = n < w ? n : n - 1, d = Math.hypot(sc.x - o.x, sc.y - o.y), a = [3.2, 6.22, 1.15, 2, 1.57][k % 5], beside = k < 2 ? 4.7 : 6;
         // (to where he will be, not to where he is)
-        if (g.t > 0.1 + 0.04 * n) { tx = sc.x + sc.vx * 0.5 + Math.cos(a) * near; ty = sc.y + sc.vy * 0.5 + Math.sin(a) * near * 0.8; top = d > 12 ? 13 : d > 5 ? 10.5 : 6; }
+        if (g.t > 0.1 + 0.04 * n) { tx = sc.x + sc.vx * 0.5 + Math.cos(a) * beside; ty = sc.y + sc.vy * 0.5 + Math.sin(a) * beside * 0.8; top = d > 12 ? 13 : d > 5 ? 10.5 : 6; }
       } else if (Math.floor(i / N) !== Math.floor(g.who / N) && i % N !== N - 1 && (i % 3) === 0 && g.t > 0.7) { tx = o.x + (FIELD.w / 2 > o.x ? 3 : -3); ty = o.y; top = 1.3; }
       const dx = tx - o.x, dy = ty - o.y, d = Math.hypot(dx, dy), want = Math.min(top, d * 4), a = part(dt, 0.16);
       o.vx += ((d > 0.05 ? (dx / d) * want : 0) - o.vx) * a; o.vy += ((d > 0.05 ? (dy / d) * want : 0) - o.vy) * a;
       o.x += o.vx * dt; o.y += o.vy * dt;
-      const sp = Math.hypot(o.vx, o.vy); if (sp > 0.7) o.dir = Math.atan2(o.vy, o.vx); else if (mate && i !== g.who) o.dir = Math.atan2(sc.y - o.y, sc.x - o.x); else if (i === g.who && g.t > stop) o.dir = Math.cos(o.dir) < 0 ? 2 : 1.1;   // (to us)
+      const sp = Math.hypot(o.vx, o.vy); if (sp > 0.7) o.dir = Math.atan2(o.vy, o.vx); else if (mate && i !== g.who) o.dir = Math.atan2(sc.y - o.y, sc.x - o.x); else if (i === g.who && g.t > stop) o.dir = Math.cos(o.dir) < 0 ? -1.75 : -1.39;   // (his back and his number to us: the user's "골시 뒷모습 보이게", 2026-12-23)
     });
   }
 
@@ -575,6 +586,7 @@ export class Actors {
     if (legs) m.reach(p, dt); else m.drop = 0;
     for (const s of [LEFT, RIGHT]) if (taken[s]) { const o = FOOT[s], ft = m.feet[s]; ft.f = p[o[0]]; ft.r = p[o[1]]; ft.z = p[o[2]]; ft.h = p[o[3]]; ft.y = p[o[4]]; }
     this.gloves(m, f, act, u, dt, cut);
+    m.j.glad = kind === 'cheer' ? 1 : 0;
     solve(p, m.x + m.shx, m.y + m.shy, m.a, m.j, { tall: m.look.tall, wide: m.look.wide, hands: m.handW > 0.01 ? m.hands : null });
     if (KICKS.has(kind)) this.bring(m, act, u, m.left ? JOINT.LT : JOINT.RT, BALL_R + 0.12); else if (kind === 'header') this.bring(m, act, u, JOINT.HEAD, BALL_R + 0.5);
   }

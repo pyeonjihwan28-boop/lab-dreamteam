@@ -1,11 +1,13 @@
 // view/figure.js - one footballer: how the joints of a man in an attitude (POSE) lie on the picture, and how he is printed
 // there: black outline, flat inks, the far side a tone darker, a hard shadow, his lab's kit, a number that sits on the cloth.
-// No face, ever, and one skin ink for everybody: these are real colleagues. It draws one man in one attitude and knows nothing
-// of time or of a match: that is actors.js. At the end, still used by the scenes of the other matches (highlight.js), the older
+// He wears the head and the skin of his player where the player has them (heads.js), else a drawn head without a face and the one
+// skin ink of everybody. It draws one man in one attitude and knows nothing of time or of a match: that is actors.js. At the end, still used by the scenes of the other matches (highlight.js), the older
 // drawing of a man from straight above.
 
 import { esc } from '../components.js';
-import { ASH, FIELD as GREEN, GOLD, INK, KEEPER, LAB, PAPER, SKIN } from '../palette.js';
+import { ASH, FIELD as GREEN, GOLD, INK, KEEPER, LAB, PAPER, SKIN, mix } from '../palette.js';
+import { aimHead, headEdge, headFace, nearSkin, neckSeen, strap } from './heads.js';
+export { mix } from '../palette.js';
 
 /* ------------------------------------------------------------------ sizes */
 
@@ -127,9 +129,6 @@ function bend(af, ar, az, bf, br, bz, l1, l2, pf, pr, pz) {
 
 /* ------------------------------------------------------------------ kits */
 
-const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
-/** Ink b printed over ink a, t = how much of it. */
-export const mix = (a, b, t) => { const A = hex(a), B = hex(b); return `#${A.map((v, i) => Math.round(v + (B[i] - v) * t).toString(16).padStart(2, '0')).join('')}`; };
 /** Black cloth: a touch lighter than the outline, or shorts would be a hole in him. */
 const CLOTH = '#262c29';
 /**
@@ -242,7 +241,7 @@ const PRINT = {
 const HEMLINE = stitch([[-0.15, -0.98], [-0.15, -0.6], [-0.15, 0], [-0.15, 0.6], [-0.15, 0.98]]), CHEST = cloth(0.52, 0);
 
 // the brush, the man that is being printed, and how he lies (one man at a time)
-let c = null, X = null, Y = null, D = null, j = null, k = null, u = 1, w = 1, gx = 0, gy = 0, gl = 1, nx = 0, ny = 0;
+let c = null, X = null, Y = null, D = null, j = null, k = null, skin = null, dots = 1, u = 1, w = 1, gx = 0, gy = 0, gl = 1, nx = 0, ny = 0;
 const half = new Float64Array(NC);
 const pen = (ink, width) => { c.strokeStyle = ink; c.lineWidth = width; c.beginPath(); };
 const line = (a, b, d) => { c.moveTo(X[a], Y[a]); c.lineTo(X[b], Y[b]); c.lineTo(X[d], Y[d]); };
@@ -252,12 +251,24 @@ const dot = (x, y) => { c.moveTo(x, y); c.lineTo(x + 1e-3, y); };
 const boot = (P) => { const T = P === JOINT.LP ? JOINT.LT : JOINT.RT, H = T + 2; c.moveTo(X[H], Y[H] - 0.012 * u); c.lineTo(X[T], Y[T] - 0.006 * u); };
 const tone = (d) => Math.max(0, Math.min(TONES, Math.round((-d - 0.03) * 30)));
 
+/** A limb this many pixels wide shows the grain of his skin; from the second number on it has a lit edge, from the third a shaded one. */
+const NEAR = 15, LIT = 9, SHADED = 4;
+/** What is bare of a limb: from joint a over a + 1 to the part `to` of the way from there to a + 2, `wide` m wide, tone t. */
+function flesh(a, to, wide, t) {
+  const x0 = X[a], y0 = Y[a], x1 = X[a + 1], y1 = Y[a + 1], x2 = x1 + (X[a + 2] - x1) * to, y2 = y1 + (Y[a + 2] - y1) * to, size = wide * dots;
+  const way = (ink, broad, off) => { pen(ink, broad); c.moveTo(x0 + off, y0 - off); c.lineTo(x1 + off, y1 - off); c.lineTo(x2 + off, y2 - off); c.stroke(); };
+  if (!skin) { way(k.skin[t], wide, 0); return; }
+  if (size >= NEAR) { nearSkin(skin); if (skin.strips) { strap(c, skin, x0, y0, x1, y1, wide, t * 0.05); strap(c, skin, x1, y1, x2, y2, wide, t * 0.05); return; } }
+  if (size < SHADED) { way(skin.base[t], wide, 0); return; }
+  way(skin.shade[t], wide, 0); way(skin.base[t], wide * 0.76, wide * 0.085); if (size >= LIT) way(skin.light[t], wide * 0.26, wide * 0.2);
+}
+
 function leg(P, t, look, seam, fine) {
   if (seam) {
     pen(INK, LIMB * u * w + 2 * seam); line(P, P + 1, P + 2); c.stroke(); pen(INK, BOOT * u + 2 * seam); boot(P); c.stroke();
     c.lineCap = 'butt'; pen(INK, SHORTS * u * w + 2 * seam); piece(P, P + 1, 0, HEM, seam); c.stroke(); c.lineCap = 'round';
   }
-  pen(k.skin[t], LIMB * u * w); c.moveTo(X[P], Y[P]); c.lineTo(X[P + 1], Y[P + 1]); c.lineTo(X[P + 1] + (X[P + 2] - X[P + 1]) * TOP, Y[P + 1] + (Y[P + 2] - Y[P + 1]) * TOP); c.stroke();
+  flesh(P, TOP, LIMB * u * w, t);
   c.lineCap = 'butt';
   pen(k.socks[t], ANKLE * u * w); piece(P + 1, P + 2, 0.5, 1, 0); c.stroke(); pen(k.socks[t], CALF * u * w); piece(P + 1, P + 2, TOP, 0.62, 0); c.stroke();
   if (fine) { pen(k.band[t], CALF * u * w); piece(P + 1, P + 2, 0.27, 0.39, 0); c.stroke(); }
@@ -269,8 +280,8 @@ function leg(P, t, look, seam, fine) {
 
 function arm(S, t, look, seam, fine) {
   if (seam) { pen(INK, ARM * u * w + 2 * seam); line(S, S + 1, S + 2); c.stroke(); pen(INK, SLEEVE * u * w + 2 * seam); piece(S, S + 1, 0, 0.62, 0); c.stroke(); if (k.gloves) { pen(INK, GLOVE * u + 2 * seam); dot(X[S + 2], Y[S + 2]); c.stroke(); } }
-  pen(look.sleeves ? k.shirt[t] : k.skin[t], ARM * u * w); line(S, S + 1, S + 2); c.stroke();
-  if (k.gloves || look.sleeves) { pen(k.gloves ? k.gloves[t] : k.skin[t], (k.gloves ? GLOVE : ARM) * u); dot(X[S + 2], Y[S + 2]); c.stroke(); }
+  if (look.sleeves) { pen(k.shirt[t], ARM * u * w); line(S, S + 1, S + 2); c.stroke(); } else flesh(S, 1, ARM * u * w, t);
+  if (k.gloves || look.sleeves) { pen(k.gloves ? k.gloves[t] : (skin ? skin.base : k.skin)[t], (k.gloves ? GLOVE : ARM) * u); dot(X[S + 2], Y[S + 2]); c.stroke(); }
   pen(k.shirt[t], SLEEVE * u * w); piece(S, S + 1, 0, 0.42, 0); c.stroke();
   c.lineCap = 'butt'; pen(k.shirt[t], SLEEVE * u * w); piece(S, S + 1, 0.2, CUFF, 0); c.stroke();
   if (fine) { pen(k.trim[t], SLEEVE * u * w); piece(S, S + 1, 0.7, CUFF, 0); c.stroke(); }
@@ -331,28 +342,35 @@ function mane(cut, ink, r, away, g) {
 const CURLS = [[-0.78, -0.42], [-0.42, -0.94], [0.16, -1.08], [0.7, -0.74]];
 
 function head(look, away, r, fine) {
-  const x = X[3], y = Y[3], [dark, light] = k.hair[look.tone], cut = look.hair;
-  pen(k.skin[2], NECK * u); c.moveTo(X[1], Y[1]); c.lineTo(x, y); c.stroke();
+  const x = X[3], y = Y[3], [dark, light] = k.hair[look.tone], cut = look.hair, own = skin ? skin.base : k.skin;
+  pen(own[2], NECK * u); c.moveTo(X[1], Y[1]); c.lineTo(x, y); c.stroke();
   // his head is all hair, but for what he shows of his face: the hair is a round laid over it, away from where he looks
   mane(cut, dark, r, away, 0); pen(dark, 2 * r); dot(x, y); c.stroke();
   const fall = 1 - away * 0.97, nod = Math.max(-0.3, Math.min(1, j.nod)), ox = -j.hx * 0.5 * fall * r, oy = ((-0.52 - (cut === 4 ? 0.26 : 0) - Math.max(0, j.hy) * 0.14 + nod * 0.24) * fall - away * 0.02) * r, R = r * (cut ? 1.05 : 1), d = Math.hypot(ox, oy);
   if (d > R - r + 1e-4 && d < R + r) {
     const a = Math.atan2(oy, ox), p = Math.acos(Math.max(-1, Math.min(1, (d * d + r * r - R * R) / (2 * d * r)))), q = Math.acos(Math.max(-1, Math.min(1, (d * d + R * R - r * r) / (2 * d * R))));
-    c.fillStyle = k.skin[0]; c.beginPath(); c.arc(x, y, r * 0.985, a + p, a - p + TAU); c.arc(x + ox, y + oy, R, a + Math.PI + q, a + Math.PI - q, true); c.closePath(); c.fill();
+    c.fillStyle = own[0]; c.beginPath(); c.arc(x, y, r * 0.985, a + p, a - p + TAU); c.arc(x + ox, y + oy, R, a + Math.PI + q, a + Math.PI - q, true); c.closePath(); c.fill();
   }
   if (!fine) return;
   pen(light, r * 0.17); c.arc(x, cut === 2 ? y - r * 0.45 : cut === 1 ? y - r * 0.3 : y, r * 0.72, -1.2, -0.5); c.stroke();   // one flat light on it
   if (cut === 4) { const y0 = y - r * 0.14; c.lineCap = 'butt'; pen(PAPER, r * 0.26); c.moveTo(x - r * 0.95, y0 - j.hx * r * 0.14); c.quadraticCurveTo(x, y0 + r * (j.hy > 0 ? 0.2 : -0.2) * Math.min(1, Math.abs(j.hy) + 0.3), x + r * 0.95, y0 + j.hx * r * 0.14); c.stroke(); c.lineCap = 'round'; }
 }
 
+/** The opening of his shirt for a head that comes from a picture: the skin of his neck goes down into it, and over the neck's root lies the collar. */
+function opening() { const h = 0.088 * u * w; c.fillStyle = (skin ? skin.base : k.skin)[1]; c.beginPath(); c.ellipse(X[0] + gx * 1.05, Y[0] + gy * 1.05, h * Math.max(0.7, Math.abs(j.sx)), h * 0.52, 0, 0, TAU); c.fill(); }
+function collar(px) {
+  const h = 0.088 * u * w; pen(k.trim[0], Math.max(0.036 * u, 0.9 / px)); c.ellipse(X[0] + gx * 1.05, Y[0] + gy * 1.05, h * Math.max(0.7, Math.abs(j.sx)), h * 0.52, 0, 0.05, Math.PI - 0.05); c.stroke();
+}
+
 const order = [0, 1, 2, 3, 4, 5], depth = new Float64Array(6), nearer = (a, b) => depth[a] - depth[b];
 /**
  * Prints the man whose joints are in `man`, on a brush whose unit is a metre of the pitch. inks = inksOf(), look = lookOf(), no = his
  * number (0: none), px = pixels a metre of the pitch, fine = with the small things (cuffs, seams, the line on the shorts),
- * edge = how thick the outline is (1 as in the match; a man who stands large in the lobby wears a finer one).
+ * edge = how thick the outline is (1 as in the match; a man who stands large in the lobby wears a finer one). look.head, look.skin = the head
+ * and the skin of his player (heads.js).
  */
 export function drawMan(brush, man, inks, look, no, px, fine = true, edge = 1) {
-  const J = JOINT; c = brush; j = man; X = j.x; Y = j.y; D = j.d; u = j.u; w = j.w; k = inks;
+  const J = JOINT; c = brush; j = man; X = j.x; Y = j.y; D = j.d; u = j.u; w = j.w; k = inks; skin = look.skin || null; dots = px;
   const e = Math.max(EDGE * u * edge, 1.15 / px), s = fine ? Math.max(SEAM * u * edge, 0.6 / px) : 0, r = HEAD * u, away = Math.max(0, Math.min(1, (-j.hy - 0.12) / 0.6));
   gx = X[1] - X[0]; gy = Y[1] - Y[0]; gl = Math.hypot(gx, gy) || 1e-6; nx = gy / gl; ny = -gx / gl;
   const sn = j.sx * nx + j.sy * ny, cn = j.fx * nx + j.fy * ny; for (let i = 0; i < NC; i++) half[i] = Math.hypot(CUT[i][1] * w * sn, CUT[i][2] * w * cn) * u;
@@ -366,7 +384,8 @@ export function drawMan(brush, man, inks, look, no, px, fine = true, edge = 1) {
   if (k.gloves) { pen(INK, GLOVE * u + 2 * e); dot(X[J.LH], Y[J.LH]); dot(X[J.RH], Y[J.RH]); c.stroke(); }
   c.lineCap = 'butt'; pen(INK, SHORTS * u * w + 2 * e); piece(J.LP, J.LK, 0, HEM, e); piece(J.RP, J.RK, 0, HEM, e); c.stroke(); c.lineCap = 'round';
   pen(INK, 2 * e); barrel(); c.stroke();
-  mane(look.hair, INK, r, away, e); pen(INK, 2 * (r + e)); dot(X[3], Y[3]); c.stroke();
+  const own = look.head ? look.head : null; if (own) { aimHead(j, own, px); headEdge(c); }
+  if (!own) { mane(look.hair, INK, r, away, e); pen(INK, 2 * (r + e)); dot(X[3], Y[3]); c.stroke(); }
   pen(k.shorts[1], SEAT * u * w); c.moveTo(X[J.LP], Y[J.LP]); c.lineTo(X[J.RP], Y[J.RP]); c.stroke();
   // from far to near. The shirt hangs over the shorts, so the legs come first as long as he is upright and no knee is up in front of him
   const dl = D[J.LK] * 0.6 + D[J.LA] * 0.4, dr = D[J.RK] * 0.6 + D[J.RA] * 0.4 + 0.001, al = D[J.LE] * 0.6 + D[J.LS] * 0.2 + D[J.LH] * 0.2, ar = D[J.RE] * 0.6 + D[J.RS] * 0.2 + D[J.RH] * 0.2;
@@ -380,7 +399,7 @@ export function drawMan(brush, man, inks, look, no, px, fine = true, edge = 1) {
     if (g === 0) leg(J.LP, tone(dl), look, seam, fine); else if (g === 1) leg(J.RP, tone(dr), look, seam, fine);
     else if (g === 2) arm(J.LS, tone(al), look, seam, fine); else if (g === 3) arm(J.RS, tone(ar), look, seam, fine);
     else if (g === 4) trunk(no, seam, px, fine);
-    else { if (seam) { mane(look.hair, INK, r, away, seam); pen(INK, 2 * (r + seam)); dot(X[3], Y[3]); c.stroke(); } head(look, away, r, fine); }
+    else if (own) { const neck = j.up > 0.35 && neckSeen(); if (neck) opening(); headFace(c); if (neck && fine) collar(px); } else { if (seam) { mane(look.hair, INK, r, away, seam); pen(INK, 2 * (r + seam)); dot(X[3], Y[3]); c.stroke(); } head(look, away, r, fine); }
   }
 }
 

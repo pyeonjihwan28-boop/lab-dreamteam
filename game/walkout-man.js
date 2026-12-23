@@ -1,13 +1,14 @@
 // walkout-man.js - the player in his entrance (walkout.js): the man of the hand-played match, moved by the match's own bodies
 // (view/actors.js, view/moves.js). A few lines say for each position where he runs, where the ball is and when he plays it;
 // the bodies do the rest, as they do in a match: steps that hold on the grass, the boot at the ball, gloves round it.
-// At the end he stands before his card: a stance of his own, breathing. No face, as everywhere (view/figure.js).
+// At the end he stands before his card: a stance of his own, breathing. He wears his own head and skin where he has them (view/heads.js); plain = the drawn head of everybody.
 //
-//   createMan(card) -> { look, inks, no, film(clip, t), stand(t, o), j, root, ball }
+//   createMan(card, plain) -> { look, inks, no, film(clip, t), stand(t, o), j, root, ball }
 //     film: the clip at t seconds, 0 = the moment he plays the ball. Fills j (his joints), root (where he stands), ball.
 import { LABS } from './data.js';
 import { Actors } from './view/actors.js';
 import { JOINT, KZ, ballTurn, hash, inksOf, joints, lookOf, poseOf, solve } from './view/figure.js';
+import { headOf, sharpHead, skinOf } from './view/heads.js';
 
 const DOWN = Math.PI / 2;                       // towards us
 const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)), lerp = (a, b, t) => a + (b - a) * t, smooth = (x) => { const t = clamp(x); return t * t * (3 - 2 * t); };
@@ -113,13 +114,14 @@ export const stanceOf = (card, look) => (card.pos === 'GK' ? 'under' : ['hips', 
 
 /* ------------------------------------------------------------------ the man */
 
+
 /**
  * Whose look he has: his own, the same on every card of his (28 men, not 84). The match still asks by card and place (view/actors.js
  * wear): when it takes a face for each of them (face.js), both ask with this key.
  */
 export const lookKey = (card) => String(card.person || card.name || card.id || 'x');
 
-export function createMan(card) {
+export function createMan(card, plain = false) {
   const gk = card.pos === 'GK', id = lookKey(card), slot = gk ? 6 : 0, look = lookOf(id, slot, gk), inks = { ...inksOf(card.lab) };
   if (gk) inks.gloves = inksOf('GKopp').gloves;
   // one man of the fourteen, and nobody else on the pitch
@@ -129,6 +131,9 @@ export function createMan(card) {
   let clip = '', at = 0, stance = stanceOf(card, look);
   stage.joy = () => (clip === 'kneel' ? 'knees' : clip);
   const still = poseOf(STANCE[stance]);
+  // his head and his skin, as soon as they are here, but only where another picture begins: nobody changes before our eyes
+  let stands = false; const h = plain ? null : headOf(card.person), dress = () => { if (plain) return; const s = skinOf(card.person); if (h && h.ready) look.head = h; if (s && s.base) look.skin = s; };
+  if (!plain) sharpHead(card.person); dress();
 
   const frame = (t) => {
     const s = CLIPS[clip](t, card.pos), q = s.b, own = q && q.own ? 0 : -1, p = { x: O.x + s.p.x, y: O.y + s.p.y, vx: s.p.vx || 0, vy: s.p.vy || 0, dir: s.p.dir, act: s.p.act, run: 0 };
@@ -141,18 +146,19 @@ export function createMan(card) {
     film(name, t) {
       if (!CLIPS[name]) return;
       let f = null;
-      if (name !== clip || t < at - 1e-6 || t > at + 1.2) { clip = name; at = t - 0.24; stage.tick = NaN; stage.phase = undefined; f = frame(at); stage.update(f, at * 1000); }
+      if (name !== clip || t < at - 1e-6 || t > at + 1.2) { clip = name; stands = false; dress(); at = t - 0.24; stage.tick = NaN; stage.phase = undefined; f = frame(at); stage.update(f, at * 1000); }
       const n = Math.max(1, Math.ceil((t - at) * 60 - 1e-6)), from = at;
       if (t > at || !f) for (let i = 1; i <= n; i++) { f = frame(from + ((t - from) * i) / n); stage.update(f, (f.tick / 60) * 1000); }
       at = t;
       j.x.set(body.j.x); j.y.set(body.j.y); j.d.set(body.j.d); j.z.set(body.j.z);
-      for (const k of ['u', 'w', 'sx', 'sy', 'tx', 'ty', 'fx', 'fy', 'face', 'hx', 'hy', 'up', 'nod']) j[k] = body.j[k];
+      for (const k of ['u', 'w', 'sx', 'sy', 'tx', 'ty', 'fx', 'fy', 'face', 'hx', 'hy', 'up', 'nod', 'glad']) j[k] = body.j[k];
       // how far his body lies from where he stands on the pitch belongs to the picture (a dive goes for the ball)
       root.x = f.players[0].x; root.y = f.players[0].y;
       const B = stage.ball; ball.on = f.seen; ball.X = B.X; ball.Y = B.Y; ball.r = B.r; ball.z = B.z; ball.m = B.m; ball.held = B.mode[0] === 'h'; ball.depth = B.mode[0] === 'h' ? 0 : B.y - root.y; ball.before = stage.before(body); root.sx = root.x - O.x; root.sy = root.y - O.y; root.v = body.v; root.trod = body.trod || 0;
     },
     /** He stands before his card, t seconds: he breathes. up 0..1 = how far he has lifted his head; a = where he faces. */
     stand(t, { up = 1, a = DOWN + 0.1 } = {}) {
+      if (!stands) { stands = true; dress(); j.glad = 0; }
       const p = still.slice ? still.slice() : new Float64Array(still), b = Math.sin(t * 1.9), n = Math.sin(t * 0.7 + 1);
       p[0] += 0.004 * b - 0.004; p[3] += 0.012 * b; p[7] += 0.62 * (1 - up) + 0.02 * n; p[8] = 0.05 * n - 0.1; p[20] += 0.018 * b; p[23] += 0.018 * b; p[4] += 0.008 * n;
       solve(p, 0, 0, a, j, { tall: look.tall, wide: look.wide });
