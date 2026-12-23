@@ -267,10 +267,6 @@ const PLACES = {
       }),
       () => { for (let x = X0 + 1, i = 2; x < X1; x += 2.35, i++) { g.fillStyle = INK; g.beginPath(); g.arc(x, 109.6, 1.08, Math.PI, 0); g.fill(); g.strokeStyle = tyres[i % 5]; g.lineWidth = 0.42; g.beginPath(); g.arc(x, 109.6, 0.8, Math.PI, 0); g.stroke(); } },
       // the towers' long evening shadow on the ground, and the last warm light beside it
-      () => inside(g, -1, -1, W + 2, 104, () => {
-        shade(g, [[17, 61], [97, 141]].map(([a, b]) => [[a - 1, -3], [b - 1, -3], [b - 28, 15.5], [a - 28, 15.5]]), 0.3, '#1c0f1e', 1.3);
-        shade(g, [-6, 20, 34, 44, 60, 70, 82, 95].flatMap((y, i) => crownShade(W + 13.8, y, 3.2 + (i % 3) * 0.4, 3.9)), 0.26, '#1c0f1e', 0.6);
-      }),
     ] };
   },
   /** 체육관 옆 풋살장: a cage of wire, behind it the wall of the sports hall with its green band. */

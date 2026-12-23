@@ -106,7 +106,7 @@ function scuff(g, m, [ink, strong, fine]) {
 /** v = the venue, inks = the teams' colours, me = the side that watches (-1: nobody's), cup = a won match ends in paper, low = less of it. */
 export class Fx {
   constructor({ v, inks, me = -1, cup = false, low = false }) {
-    Object.assign(this, { v, inks, me, cup, low, out: STUFF[v.flat ? 'flat' : v.ground](v), g: null, marks: [], jolt: null, joy: null, party: null, kick: null });
+    Object.assign(this, { v, inks, me, cup, low, out: STUFF[v.flat && (v.ground === 'grass' || v.ground === 'turf') ? 'flat' : v.ground](v), g: null, marks: [], jolt: null, joy: null, party: null, kick: null });
     this.bits = pool(low ? 16 : 44, () => ({ t0: -1e9, end: 0, x: 0, y: 0, vx: 0, vy: 0, vz: 0, s: 0, ink: '', r: 0, w: 0 }));
     this.puffs = pool(low ? 6 : 18, () => ({ t0: -1e9, x: 0, y: 0, s: 0, n: 0 }));
     this.stroke = new Stroke(); this.on = new Map(); this.steps = new Float32Array(28).fill(-99); this.scuffs = []; this.went = new Float32Array(56); this.told = 0;

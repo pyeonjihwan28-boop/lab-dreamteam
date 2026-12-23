@@ -32,6 +32,7 @@ export const PATTERN = {
 export function slashes(g, x, y, s, ink) { for (let k = 0; k < 3; k++) { const q = x + k * s * 0.47; shape(g, [[q + s * SLASH, y], [q + s * SLASH + s * 0.3, y], [q + s * 0.3, y + s], [q, y + s]], ink); } }
 /** Who has a board: the cup, the four labs, our team. */
 const BOARDS = [['cup', 'LAB FOOTBALL CUP'], ['KH', LABS.KH.short], ['SY', LABS.SY.short], ['dt', '연구실 드림팀'], ['KL', LABS.KL.short], ['PP', LABS.PP.short]];
+const PLATE = '#1c1f1d';
 export const boardInk = (who) => (who === 'cup' ? GREEN : who === 'dt' ? PAPER : LAB[who]);
 export const LETTERS = '"Barlow Condensed", "Gothic A1", "Arial Narrow", sans-serif', HANGUL = '"Gothic A1", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif';
 /** Words painted in pixels at a place in metres, where the letters are drawn best; size in m, cam = the corner the picture begins at. Gives how wide they are, m. */
@@ -51,7 +52,7 @@ function boardsFar(g, x0, x1, y, h, { k, dpr }) {
   const fs = h * 0.6, words = (fs * k) / dpr >= 12.6, list = [];
   let long = 0;
   for (let i = 0; ; i++) {
-    const [who, name] = BOARDS[i % 6], cup = who === 'cup', mark = cup || who === 'dt', pad = mark ? h * 1.75 : h * 1.62, text = [name, y - h * 0.47, cup ? fs * 1.2 : fs, cup ? LETTERS : HANGUL, INK, cup ? 0.02 : -0.05];
+    const [who, name] = BOARDS[i % 6], cup = who === 'cup', mark = cup || who === 'dt', pad = h * 1.75, text = [name, y - h * 0.47, cup ? fs * 1.2 : fs, cup ? LETTERS : HANGUL, INK, cup ? 0.02 : -0.05];
     const wide = pad + (words ? say(g, k, text[0], x0, ...text.slice(1), false) + h * 0.5 : h * 1.9);
     if (long + wide > x1 - x0 || wide <= 0) break;
     list.push({ who, mark, pad, text, wide }); long += wide;
@@ -62,9 +63,10 @@ function boardsFar(g, x0, x1, y, h, { k, dpr }) {
     let x = x0;
     for (const b of list) {
       const w = b.wide + more, at = x + (words ? more / 2 : 0);
-      box(g, x, y - h, w - 0.22, h, boardInk(b.who));
-      if (b.mark) slashes(g, at + h * 0.42, y - h * 0.78, h * 0.56, INK); else inside(g, x, y - h, h * 1.4 + (at - x) * 0.6, h, () => PATTERN[b.who](g, x, y - h, h * 1.4 + (at - x) * 0.6, h));
-      if (words) say(g, k, b.text[0], at + b.pad, ...b.text.slice(1));
+      const cup = b.who === 'cup';                              // the cup's board alone shines, the others are dark plates with their ink in the ///
+      box(g, x, y - h, w - 0.22, h, cup ? GREEN : PLATE);
+      slashes(g, at + h * 0.42, y - h * 0.78, h * 0.56, cup ? INK : boardInk(b.who));
+      if (words) say(g, k, b.text[0], at + b.pad, ...b.text.slice(1, 4), cup ? INK : ASH, b.text[5]);
       x += w;
     }
     box(g, x0, y - h, x1 - x0, 0.16, mix(PAPER, INK, 0.25));
@@ -76,11 +78,8 @@ function boardsSide(g, x, y0, y1, out, who) {
   const part = (a, b, ink, u = 0, v = 1) => { const at = (y, w) => { const t = top(y); return [x + (t[0] - x) * w, y + (t[1] - y) * w]; }; shape(g, [at(a, u), at(b, u), at(b, v), at(a, v)], ink); };
   who.forEach((w, i) => {
     const a = y0 + i * n, b = a + n, m = (q) => a + n * q;
-    part(a, b, w === 'back' ? mix(FIELD2, INK, 0.62) : boardInk(w));
-    if (w === 'KH') { part(m(0.36), m(0.44), INK); part(m(0.56), m(0.64), INK); }
-    if (w === 'SY') { part(m(0.3), m(0.7), INK, 0.2, 0.42); part(m(0.3), m(0.7), INK, 0.62, 0.84); }
-    if (w === 'KL') { const p = (y, u) => { const t = top(y); return [x + (t[0] - x) * u, y + (t[1] - y) * u]; }; shape(g, [p(m(0.32), 0), p(m(0.48), 0), p(m(0.68), 1), p(m(0.52), 1)], INK); }
-    if (w === 'PP') part(m(0.5), b, INK);
+    part(a, b, w === 'back' ? mix(FIELD2, INK, 0.62) : w === 'cup' ? GREEN : PLATE);
+    if (w !== 'back' && w !== 'cup') part(m(0.02), m(0.98), boardInk(w), 0.82, 1);
     if (w === 'back') for (const q of [0.3, 0.42, 0.54]) { const p = (y, u) => { const t = top(y); return [x + (t[0] - x) * u, y + (t[1] - y) * u]; }; shape(g, [p(m(q), 0.16), p(m(q + 0.05), 0.16), p(m(q + 0.13), 0.84), p(m(q + 0.08), 0.84)], GREEN); }
   });
   g.strokeStyle = mix(PAPER, INK, 0.25); g.lineWidth = 0.16; trace(g, [top(y0), top(y1)]); g.stroke();
@@ -103,7 +102,7 @@ export function boards(g, o) {
   for (let x = 0; x < W; x += 5.25) box(g, x, near - high, 0.28, high, COAL2);
   // ... on which each board's ink still shows
   const l = -side - 1.4, n = 18, w = (W + 2 * side + 2.8) / n;
-  for (let i = 0; i < n; i++) box(g, l + i * w, near - high, w - 0.2, 0.42, mix(boardInk(BOARDS[(i + 2) % 6][0]), INK, 0.12));
+  for (let i = 0; i < n; i++) box(g, l + i * w, near - high, w - 0.2, 0.42, BOARDS[(i + 2) % 6][0] === 'cup' ? GREEN : RULE);
 }
 
 // ---- people ---------------------------------------------------------------------------------------------------------------
@@ -150,7 +149,7 @@ function shelter(g, x, y, how, ink) {
 const SPELL = { joy: 5200, groan: 1700, clap: 1500, rise: 900 }, RANK = { rise: 0, clap: 1, groan: 2, joy: 3 };
 /** How a block's people are dressed: who = 0 home, 1 both, 2 away. */
 const FANS = [[0.88, 0.06], [0.88, 0.06], [0.46, 0.46], [0.46, 0.46], [0.06, 0.88], [0.06, 0.88]];
-const PLAIN = [RULE, '#4b534c', '#59625a', COAL2, '#2d3a40', '#4a4038', ASH, PAPER2];
+const PLAIN = [RULE, COAL2, '#323833', '#454c46'];
 
 /**
  * The people of a place. sets = [{ kind 'far' | 'side' | 'near' | 'bench', w (m along the stand), rows, step, wide (m a person), fill (share
@@ -193,8 +192,8 @@ export class Crowd {
       const seat = r(), lab = r(), of = r(), pick = r(), own = r(), jx = (r() - 0.5) * 0.24, jy = (r() - 0.5) * 0.14;
       if (seat > (s.fill ?? this.v.crowd * 0.62 + 0.4)) continue;
       const fan = lab < 0.34 + this.v.crowd * 0.3 ? (of < h ? 0 : of < h + a ? 1 : -1) : -1;
-      const lit = s.kind === 'near' ? 0.3 : 1 - q.row / (s.rows + 0.6), dark = s.kind === 'near' ? 0.62 : (fan >= 0 ? 0.6 : 0.5) * (1 - lit) + 0.06;
-      const c = { shirt: mix(fan >= 0 ? this.inks[fan] : PLAIN[Math.floor(pick * PLAIN.length)], INK, dark), head: s.kind === 'near' ? '#141311' : mix(own < 0.5 ? '#8f7c68' : '#6f6052', INK, 0.62 * (1 - lit) + 0.08), hand: mix(SKIN, INK, 0.5 * (1 - lit) + 0.12), legs: s.legs ? (pick < 0.5 ? '#1d2322' : '#2b3036') : '' };
+      const lit = s.kind === 'near' ? 0.3 : 1 - q.row / (s.rows + 0.6), dark = s.kind === 'near' ? 0.62 : (fan >= 0 ? 0.6 : 0.5) * (1 - lit) + 0.2;
+      const c = { shirt: mix(fan >= 0 ? this.inks[fan] : PLAIN[Math.floor(pick * PLAIN.length)], INK, dark), head: s.kind === 'near' ? '#141311' : mix(own < 0.5 ? '#8f7c68' : '#6f6052', INK, 0.5 * (1 - lit) + 0.34), hand: mix(SKIN, INK, 0.5 * (1 - lit) + 0.12), legs: s.legs ? (pick < 0.5 ? '#1d2322' : '#2b3036') : '' };
       const x = s.pad + q.x + jx * s.wide, y = s.kind === 'side' ? 1.6 + q.y + jy : s.th - 1 + q.y + jy;
       const p = whose < 0 ? kind : fan === whose || (fan < 0 && own < 0.3 && this.v.crowd < 0.95) ? 'joy' : 'calm';
       person(g, x, y, s.wide * 1.04, p, b !== (own > 0.5 && p !== 'groan'), c, (own * 7) % 1);

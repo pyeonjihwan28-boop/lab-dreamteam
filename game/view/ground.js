@@ -184,6 +184,7 @@ const KINDS = {
         const u = (W * H) / (W * W + H * H), sun = g.createLinearGradient(0, 0, 2 * H * u, 2 * W * u);          // its edges run from corner to corner
         if (sun) { sun.addColorStop(0, 'rgba(255,255,255,.08)'); sun.addColorStop(0.6, 'rgba(255,255,255,0)'); g.fillStyle = sun; g.fillRect(0, 0, W, H); }
       },
+      () => { if (v.two) { g.fillStyle = v.two; for (const x of [0, W - FIELD.boxX]) g.fillRect(x, FIELD.boxY0, FIELD.boxX, FIELD.boxY1 - FIELD.boxY0); g.beginPath(); g.arc(W / 2, MY, 9.15 * LINE_K, 0, 6.2832); g.fill(); } },
       () => drawLines(g, v.line, o.line),
       () => {
         g.save(); g.translate(LEFT, TOP); g.scale(WORLD.w, WORLD.h);

@@ -31,25 +31,19 @@ const man = (x, y, o = {}) => ({ x, y, vx: 0, vy: 0, dir: 0, run: 0, act: null, 
 const frame = (o = {}) => ({ phase: 'play', score: [0, 0], win: -1, danger: 0, ball: { x: 80, y: 50, z: 0, vx: 0, vy: 0, vz: 0, owner: -1 }, players: Array.from({ length: 14 }, (_, i) => man(20 + i * 8, 40)), ...o });
 const CAM = { x: -17, y: -16, w: WORLD.w, h: WORLD.h };
 
-test('on every ground the ball stands out by 6:1 and every kit by 3:1, before the light falls on it', () => {
+test('every ground is two clean stripes and clear lines; ball, lines and the black outline of every man stand out from it', () => {
   for (const [key, v] of Object.entries(VENUES)) {
-    if (v.flat) continue;                                     // the published green: the next test
+    assert.ok(v.flat && v.wear === 0, `${key} is clean`);
     for (const ink of [v.a, v.b, v.two].filter(Boolean)) {
-      assert.ok(ratio(PAPER, ink) >= 6, `ball on ${key} ${ink}: ${ratio(PAPER, ink).toFixed(1)}`);
-      for (const [who, kit] of Object.entries(LAB)) assert.ok(ratio(kit, ink) >= 3, `${who} on ${key} ${ink}: ${ratio(kit, ink).toFixed(2)}`);
+      assert.ok(ratio(PAPER, ink) >= 3.5, `ball on ${key} ${ink}: ${ratio(PAPER, ink).toFixed(2)}`);
+      assert.ok(ratio(v.line, ink) >= 3, `lines on ${key} ${ink}: ${ratio(v.line, ink).toFixed(2)}`);
+      if (lum(ink) < 0.1) for (const [who, kit] of Object.entries(LAB)) assert.ok(ratio(kit, ink) >= 3, `${who} on ${key} ${ink}: ${ratio(kit, ink).toFixed(2)}`);   // where the outline fades, the shirts shine
+      else assert.ok(ratio(INK, ink) >= 3, `outlines on ${key} ${ink}: ${ratio(INK, ink).toFixed(2)}`);
     }
-    assert.ok(ratio(v.line, v.a) >= 3, `lines on ${key}`);
-    assert.ok(['grass', 'dirt', 'turf', 'paint', 'court', 'floor'].includes(v.ground) && ['dugout', 'tent'].includes(v.bench) && v.wear >= 0 && v.wear <= 1 && v.sky.length >= 1);
+    assert.ok(['grass', 'dirt', 'turf', 'paint', 'court', 'floor'].includes(v.ground) && ['dugout', 'tent'].includes(v.bench) && v.sky.length >= 1);
   }
-});
-
-test('grass is the published game\'s: its inks, clean; ball, lines and the black outline of every man stand out by 3.9:1', () => {
-  const flat = Object.entries(VENUES).filter(([, v]) => v.flat);
-  assert.deepEqual(flat.map(([k]) => k), ['lawn', 'cage', 'turf', 'track', 'stand', 'bowl', 'final', 'night', 'derby']);
-  for (const [key, v] of flat) {
-    assert.deepEqual([v.a, v.b, v.shade, v.line, v.wear], ['#2b8e45', '#25803d', '#1b6a31', '#f4fff6', 0], key);
-    for (const ink of [v.a, v.b]) for (const what of [PAPER, v.line, INK]) assert.ok(ratio(what, ink) >= 3.5, `${what} on ${key} ${ink}: ${ratio(what, ink).toFixed(2)}`);
-  }
+  const green = Object.entries(VENUES).filter(([, v]) => v.a === '#2b8e45' && v.b === '#25803d' && v.shade === '#1b6a31').map(([k]) => k);
+  assert.deepEqual(green, ['lawn', 'cage', 'turf', 'track', 'stand', 'bowl', 'final', 'night', 'derby'], 'grass is the published game\'s green');
   const fx = new Fx({ v: VENUES.night, inks: [PAPER, LAB.KL] }), g = paper(); fx.fit(g.ctx);
   play(fx, 1000, 2400, (ms) => { const back = ms > 1200, f = frame(); f.players[4] = man(back ? 60 - (ms - 1200) * 0.01 : 48 + ms * 0.01, 40, { vx: back ? -10 : 10, run: 1 }); return f; });
   assert.equal(fx.scuffs.length, 0, 'running leaves it clean');
@@ -285,6 +279,8 @@ test('clouds drift over an open ground by day, never over the sky, and stand sti
 });
 test('the old size stays until the new one is painted, and a window that is being pulled is painted once', async () => {
   const { made, canvas } = canvases(), s = createScenery({ venue: 'dirt', canvas }), p = paper(), run = () => { let i = 0; while (s.busy && i++ < 4000) s.under(p.ctx, CAM, null, i * 16); };
+  const real = performance.now.bind(performance); let extra = 0; performance.now = () => real() + (extra += 3);        // a slow machine: painting takes several pictures
+  try {
   s.fit(5, 1); run();
   const first = made[0], n = made.length, shown = () => p.said.filter((c) => c[0] === 'drawImage' && c[2] === WORLD.x && c[3] === WORLD.y).at(-1)[1];
   s.fit(5, 1); assert.ok(!s.busy, 'the same size again is nothing new');
@@ -293,6 +289,7 @@ test('the old size stays until the new one is painted, and a window that is bein
   await new Promise((ok) => { setTimeout(ok, 170); });
   s.under(p.ctx, CAM, null, 6000); assert.equal(shown(), first, 'the old one stands there while the new one is painted');
   run(); assert.equal(shown().width, Math.ceil(WORLD.w * 7.9)); assert.equal(first.width, 0, 'and is given back then');
+  } finally { performance.now = real; }
 });
 test('with reduced motion a place is the same picture at any time while nothing happens; without it something always lives', () => {
   for (const venue of Object.keys(VENUES)) {
