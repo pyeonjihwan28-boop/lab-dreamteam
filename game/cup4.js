@@ -434,7 +434,7 @@ export const cup4View = {
         const here = room;
         if (!here || here.dlg) return;
         const text = S.cup.fee > 0 ? '지금 나가면 탈락 · 상대는 부전승 · 참가비는 돌아오지 않음' : '지금 나가면 탈락 · 상대는 부전승';
-        here.dlg = app.dialog({ title: '토너먼트를 나갈까요?', body: `<p class="dlg-text">${esc(text)}</p>`, actions: [{ label: '계속하기', kind: 'ghost', value: false }, { label: '나가기', kind: 'primary', value: true }] });
+        here.dlg = app.dialog({ title: '토너먼트를 나갈까요?', body: `<p class="dlg-text">${esc(text)}</p>`, actions: [{ label: '계속하기', kind: 'ghost', value: false }, { label: '나가기', kind: 'danger', value: true }] });
         const ok = (await here.dlg) === true;
         here.dlg = null;
         // (my match may have begun while the question stood: leave() has closed it, and the match has a question of its own)

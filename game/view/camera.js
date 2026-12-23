@@ -96,7 +96,7 @@ export class Camera {
     if (this.shake) {
       const ms = now - this.shake.t0;
       if (ms >= SHAKE_MS || !this.fx() || f.phase === 'over') this.shake = null;
-      else { const o = shakeAt(this.shake.k, Math.max(0, ms)); cam.x += o.x; cam.y += o.y; }
+      else { const o = shakeAt(this.shake.k * Number(this.fx()), Math.max(0, ms)); cam.x += o.x; cam.y += o.y; }
     }
     return cam;
   }

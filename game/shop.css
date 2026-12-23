@@ -3,7 +3,7 @@
 .mt-wallet-coins { display: flex; align-items: center; gap: 8px; margin: 0; }
 .mt-wallet-coins svg { flex: none; }
 .mt-wallet-n {
-  font: 900 46px/.85 var(--mt-fn);
+  font: 900 calc(46px * var(--fz))/.85 var(--mt-fn);
   font-variant-numeric: tabular-nums;
 }
 .mt-wallet-inv {
@@ -14,8 +14,8 @@
   padding: 0;
   list-style: none;
 }
-.mt-wallet-inv li { display: inline-flex; align-items: center; gap: 5px; font: 800 14px/1.2 var(--mt-fb); }
-.mt-wallet-inv b { font: 900 21px/1 var(--mt-fn); }
+.mt-wallet-inv li { display: inline-flex; align-items: center; gap: 5px; font: 800 calc(14px * var(--fz))/1.2 var(--mt-fb); }
+.mt-wallet-inv b { font: 900 calc(21px * var(--fz))/1 var(--mt-fn); }
 .mt-wallet-inv li.is-zero { opacity: .5; }
 .mt-shop-cols { display: grid; gap: 28px; }
 @media (min-width: 1000px) {
@@ -99,7 +99,7 @@
 }
 /* name + a small "확률" button (the pack's grade odds, pillar P3) */
 .mt-pack-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-width: 0; margin-top: 4px; }
-.mt-pack-name { min-width: 0; margin: 0; color: var(--mt-ink); font: 900 22px/1.1 var(--mt-fd); }
+.mt-pack-name { min-width: 0; margin: 0; color: var(--mt-ink); font: 900 calc(22px * var(--fz))/1.1 var(--mt-fd); }
 .mt-pack-odds {
   flex: none;
   display: inline-flex;
@@ -114,13 +114,13 @@
   border-radius: 8px;
   background: transparent;
   color: var(--mt-muted);
-  font: 800 13px/1 var(--mt-fb);
+  font: 800 calc(13px * var(--fz))/1 var(--mt-fb);
   cursor: pointer;
 }
 .mt-pack-odds svg { flex: none; color: var(--mt-green); }
 .mt-pack-odds:hover { color: var(--mt-ink); background: var(--mt-panel2); }
 .mt-pack-odds:focus-visible { outline: 2px solid var(--mt-green); outline-offset: 2px; }
-.mt-pack-desc { flex: 1; margin: 0; color: #cbcbcb; font: 700 13px/1.5 var(--mt-fb); }
+.mt-pack-desc { flex: 1; margin: 0; color: #cbcbcb; font: 700 calc(13px * var(--fz))/1.5 var(--mt-fb); }
 .mt-pack .mt-buy { width: 100%; min-width: 0; }
 .mt-items { margin: 0; padding: 0; list-style: none; }
 .mt-item {
@@ -142,10 +142,10 @@
   clip-path: none; border-radius: 9999px;
 }
 .mt-item-txt { min-width: 0; }
-.mt-item-name { margin: 0; color: var(--mt-paper); font: 900 20px/1.1 var(--mt-fd); }
-.mt-item-desc { margin: 4px 0 0; color: #cbcbcb; font: 700 13px/1.5 var(--mt-fb); }
-.mt-item-own { display: inline-block; margin-top: 6px; color: var(--mt-muted); font: 800 13px/1 var(--mt-fb); }
-.mt-item-own b { color: var(--mt-ink); font: 900 18px/1 var(--mt-fn); }
+.mt-item-name { margin: 0; color: var(--mt-paper); font: 900 calc(20px * var(--fz))/1.1 var(--mt-fd); }
+.mt-item-desc { margin: 4px 0 0; color: #cbcbcb; font: 700 calc(13px * var(--fz))/1.5 var(--mt-fb); }
+.mt-item-own { display: inline-block; margin-top: 6px; color: var(--mt-muted); font: 800 calc(13px * var(--fz))/1 var(--mt-fb); }
+.mt-item-own b { color: var(--mt-ink); font: 900 calc(18px * var(--fz))/1 var(--mt-fn); }
 .mt-buy {
   display: inline-flex;
   flex-direction: column;
@@ -156,8 +156,8 @@
   min-height: 48px;
   white-space: nowrap;
 }
-.mt-buy-p { display: inline-flex; align-items: center; font-size: 21px; }
-.mt-buy-lack { color: var(--mt-danger); font: 800 13px/1 var(--mt-fb); }
+.mt-buy-p { display: inline-flex; align-items: center; font-size: calc(21px * var(--fz)); }
+.mt-buy-lack { color: var(--mt-danger); font: 800 calc(13px * var(--fz))/1 var(--mt-fb); }
 .mt-buy[disabled] { cursor: not-allowed; }
 .mt-feat {
   display: grid;
@@ -172,7 +172,7 @@
   margin: 0;
   overflow: hidden;
   color: var(--mt-muted);
-  font: 800 13px/1.3 var(--mt-fb);
+  font: 800 calc(13px * var(--fz))/1.3 var(--mt-fb);
   text-align: center;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -180,8 +180,8 @@
 .mt-feat-item .mt-buy { flex-direction: row; flex-wrap: wrap; gap: 2px 6px; padding-inline: 6px; }
 /* copies in the 도감 ("도감 ×2" / "새 카드") and the day's state ("오늘 데려옴" on the card) */
 .mt-feat-st { margin: -4px 0 0; text-align: center; }
-.mt-feat-own { color: var(--mt-muted); font: 800 13px/1.3 var(--mt-fb); white-space: nowrap; }
-.mt-feat-own b { color: var(--mt-green); font: 900 17px/1 var(--mt-fn); }
+.mt-feat-own { color: var(--mt-muted); font: 800 calc(13px * var(--fz))/1.3 var(--mt-fb); white-space: nowrap; }
+.mt-feat-own b { color: var(--mt-green); font: 900 calc(17px * var(--fz))/1 var(--mt-fn); }
 .mt-feat-own.is-new { color: var(--mt-green); }
 .mt-feat-item.is-bought .mt-feat-card { opacity: .72; }
 @media (min-width: 600px) {
@@ -194,32 +194,32 @@
 }
 /* codes */
 .mt-codes { display: grid; gap: 12px; }
-.mt-codes-hint { margin: 0; font: 800 15px/1.45 var(--mt-fb); }
-.mt-codes-hint b { font: 900 19px/1 var(--mt-fn); letter-spacing: .04em; }
+.mt-codes-hint { margin: 0; font: 800 calc(15px * var(--fz))/1.45 var(--mt-fb); }
+.mt-codes-hint b { font: 900 calc(19px * var(--fz))/1 var(--mt-fn); letter-spacing: .04em; }
 .mt-codes-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
-.mt-code-in { font: 800 20px/1 var(--mt-fx); letter-spacing: .06em; text-transform: uppercase; }
-.mt-code-in::placeholder { font: 700 16px/1 var(--mt-fb); letter-spacing: 0; text-transform: none; }
-.mt-codes-msg { min-height: 1.45em; margin: 0; font: 800 15px/1.45 var(--mt-fb); }
+.mt-code-in { font: 800 calc(20px * var(--fz))/1 var(--mt-fx); letter-spacing: .06em; text-transform: uppercase; }
+.mt-code-in::placeholder { font: 700 calc(16px * var(--fz))/1 var(--mt-fb); letter-spacing: 0; text-transform: none; }
+.mt-codes-msg { min-height: 1.45em; margin: 0; font: 800 calc(15px * var(--fz))/1.45 var(--mt-fb); }
 .mt-codes-msg.is-good { color: var(--mt-green); }
 .mt-codes-msg.is-bad { color: var(--mt-danger); }
-.mt-codes-used { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 0; font: 700 13px/1.4 var(--mt-fb); }
-.mt-chip { font: 800 14px/1 var(--mt-fn); letter-spacing: .04em; }
+.mt-codes-used { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 0; font: 700 calc(13px * var(--fz))/1.4 var(--mt-fb); }
+.mt-chip { font: 800 calc(14px * var(--fz))/1 var(--mt-fn); letter-spacing: .04em; }
 /* odds */
 .mt-odds { display: grid; gap: 14px; }
 .mt-seg { width: 100%; }
-.mt-odds-desc { min-height: 3em; margin: 0; color: #dedede; font: 700 14px/1.55 var(--mt-fb); }
+.mt-odds-desc { min-height: 3em; margin: 0; color: #dedede; font: 700 calc(14px * var(--fz))/1.55 var(--mt-fb); }
 /* every league's 리그 보너스 under the draft's odds, mine marked */
 .mt-odds-lg { display: grid; gap: 6px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--mt-sep); }
 .mt-odds-lg[hidden] { display: none; }
 .mt-odds-lg-h { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin: 0; }
-.mt-odds-lg-h b { font: 900 15px/1.3 var(--mt-fb); }
-.mt-odds-lg-h span { color: var(--mt-muted); font: 700 13px/1.3 var(--mt-fb); }
+.mt-odds-lg-h b { font: 900 calc(15px * var(--fz))/1.3 var(--mt-fb); }
+.mt-odds-lg-h span { color: var(--mt-muted); font: 700 calc(13px * var(--fz))/1.3 var(--mt-fb); }
 .mt-odds-lgs { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
-.mt-odds-lgs li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: center; gap: 10px; padding: 6px 10px; border-radius: 8px; background: rgba(255, 255, 255, .05); font: 700 14px/1.3 var(--mt-fb); }
+.mt-odds-lgs li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: center; gap: 10px; padding: 6px 10px; border-radius: 8px; background: rgba(255, 255, 255, .05); font: 700 calc(14px * var(--fz))/1.3 var(--mt-fb); }
 .mt-odds-lgs li b { font-weight: 800; }
 .mt-odds-lgs li span { color: var(--mt-muted); }
 .mt-odds-lgs li em { min-width: 52px; text-align: right; color: var(--mt-green); font-style: normal; font-weight: 900; }
-.mt-odds-lgs li i { padding: 2px 8px; border-radius: 999px; background: var(--mt-green); color: #121212; font: 900 13px/1.3 var(--mt-fb); font-style: normal; }
+.mt-odds-lgs li i { padding: 2px 8px; border-radius: 999px; background: var(--mt-green); color: #121212; font: 900 calc(13px * var(--fz))/1.3 var(--mt-fb); font-style: normal; }
 .mt-odds-lgs li.is-me { box-shadow: inset 0 0 0 2px var(--mt-green); background: rgba(30, 215, 96, .12); }
 .mt-odds-bars { display: grid; margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--mt-sep); }
 .mt-odds-row {
@@ -231,18 +231,18 @@
   border-bottom: 1px solid var(--mt-sep);
 }
 .mt-odds-t { display: flex; align-items: center; gap: 7px; min-width: 0; }
-.mt-odds-r { color: var(--mt-muted); font: 800 14px/1 var(--mt-fn); white-space: nowrap; }
+.mt-odds-r { color: var(--mt-muted); font: 800 calc(14px * var(--fz))/1 var(--mt-fn); white-space: nowrap; }
 .mt-odds-bar { position: relative; height: 14px; background: #1f1f1f; }
 .mt-odds-bar i { position: absolute; inset: 0 auto 0 0; background: var(--mt-green); }
-.mt-odds-p { color: var(--mt-green); font: 900 22px/1 var(--mt-fn); text-align: right; font-variant-numeric: tabular-nums; }
+.mt-odds-p { color: var(--mt-green); font: 900 calc(22px * var(--fz))/1 var(--mt-fn); text-align: right; font-variant-numeric: tabular-nums; }
 .mt-odds-row.is-zero .mt-odds-p { color: var(--mt-muted); }
 /* MOM 티켓: the certain MOM card, apart from the grades of the other three */
 .mt-odds-row.is-sure { border-radius: 10px; background: rgba(255, 200, 60, .12); }
 .mt-odds-row.is-sure .mt-odds-bar i { background: var(--mt-gold); }
 .mt-odds-row.is-sure .mt-odds-p { color: var(--mt-gold); }
-.mt-odds-mom { display: inline-block; padding: 3px 10px; border-radius: 999px; background: var(--mt-gold); color: #121212; font: 900 13px/1.3 var(--mt-fb); white-space: nowrap; }
-.mt-odds-sub { margin: 10px 0 2px; color: var(--mt-muted); font: 800 13px/1.3 var(--mt-fb); list-style: none; }
-.mt-odds-foot { margin: -4px 0 0; color: var(--mt-muted); font: 700 13px/1.5 var(--mt-fb); }
+.mt-odds-mom { display: inline-block; padding: 3px 10px; border-radius: 999px; background: var(--mt-gold); color: #121212; font: 900 calc(13px * var(--fz))/1.3 var(--mt-fb); white-space: nowrap; }
+.mt-odds-sub { margin: 10px 0 2px; color: var(--mt-muted); font: 800 calc(13px * var(--fz))/1.3 var(--mt-fb); list-style: none; }
+.mt-odds-foot { margin: -4px 0 0; color: var(--mt-muted); font: 700 calc(13px * var(--fz))/1.5 var(--mt-fb); }
 .mt-odds-packs { gap: 8px; }
 /* 카드 팩 확률: one pack at a time, "확정 1장 · 나머지 2장" by grade */
 .mt-pkodds-seg > label { padding: 0 6px; }
@@ -253,10 +253,10 @@
 .mt-pkodds-t { width: 100%; border-collapse: collapse; table-layout: fixed; }
 .mt-pkodds-t th,
 .mt-pkodds-t td { padding: 9px 0; border-bottom: 1px solid var(--mt-sep); text-align: right; vertical-align: middle; }
-.mt-pkodds-t thead th { padding-top: 0; border-bottom: 1px solid var(--mt-line); color: var(--mt-muted); font: 800 13px/1.2 var(--mt-fb); }
+.mt-pkodds-t thead th { padding-top: 0; border-bottom: 1px solid var(--mt-line); color: var(--mt-muted); font: 800 calc(13px * var(--fz))/1.2 var(--mt-fb); }
 .mt-pkodds-t th:first-child { width: 44%; text-align: left; }
 .mt-pkodds-t tbody th { font-weight: inherit; }
-.mt-pkodds-p { color: var(--mt-green); font: 900 22px/1 var(--mt-fn); font-variant-numeric: tabular-nums; }
+.mt-pkodds-p { color: var(--mt-green); font: 900 calc(22px * var(--fz))/1 var(--mt-fn); font-variant-numeric: tabular-nums; }
 .mt-pkodds-p.is-zero { color: #5e5e5e; }
 /* pack / scout reveal */
 .mt-reveal { display: grid; gap: 14px; }
@@ -272,7 +272,7 @@
 .mt-reveal-slot { display: grid; align-content: start; gap: 8px; min-width: 0; }
 .mt-reveal-note {
   margin: 0;
-  font: 900 14px/1.25 var(--mt-fb);
+  font: 900 calc(14px * var(--fz))/1.25 var(--mt-fb);
   text-align: center;
   opacity: 0;
   transform: translateY(6px);
@@ -287,7 +287,7 @@
 .mt-reveal.is-fast .mt-reveal-card > .mt-copies { transition: none; }
 .mt-reveal-sum {
   margin: 0;
-  font: 800 15px/1.5 var(--mt-fb);
+  font: 800 calc(15px * var(--fz))/1.5 var(--mt-fb);
   text-align: center;
   opacity: 0;
   transition: opacity .3s ease;
@@ -374,7 +374,7 @@
   border-radius: 8px;
   background: transparent;
   color: var(--mt-green);
-  font: 800 13px/1.2 var(--mt-fb);
+  font: 800 calc(13px * var(--fz))/1.2 var(--mt-fb);
   text-align: left;
   text-decoration: underline;
   text-decoration-thickness: 1.5px;
@@ -403,6 +403,6 @@
 .lob-pk { list-style: none; margin: 0 0 12px; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 .lob-pk-card { display: grid; justify-items: center; gap: 3px; text-align: center; min-width: 0; }
 .lob-pk-card > span { display: block; width: 100%; max-width: 120px; }
-.lob-pk-card b { font: 800 15px/1.2 var(--f-body); }
-.lob-pk-card small { font-size: 13px; color: var(--muted); }
+.lob-pk-card b { font: 800 calc(15px * var(--fz))/1.2 var(--f-body); }
+.lob-pk-card small { font-size: calc(13px * var(--fz)); color: var(--muted); }
 .lob-pk-card small.is-new { color: var(--green); font-weight: 800; }

@@ -1315,6 +1315,22 @@ check('튜토리얼과 이름: a new player is asked for a name, then the hands-
   t2.click(dl(t2).querySelector('#set-song-refresh')); await sleep(120);
   assert.match(t2.$('#toasts').textContent, /노래 파일을 찾지 못했어요|노래 \d+곡을 찾았어요/);
   noBad(dl(t2).textContent, 'settings with songs');
+  // what belongs to this device: shown at once, kept beside the save, not in it
+  const root = t2.d.documentElement, dev = () => JSON.parse(t2.w.localStorage.getItem('lab-dreamteam-device'));
+  t2.click('#set-text [data-k="3"]');
+  assert.equal(root.dataset.text, '3');
+  assert.equal(t2.$('#set-text [aria-checked="true"]').dataset.k, '3');
+  t2.click('#set-text [data-k="1"]');
+  assert.equal(root.dataset.text, undefined, 'the plain size leaves no mark');
+  t2.click('#set-pad [data-k="2"]'); t2.click('#set-left'); t2.click('#set-still');
+  assert.deepEqual([root.dataset.pad, root.dataset.left, root.dataset.still], ['2', '', '']);
+  assert.ok(root.classList.contains('is-reduced-motion'));
+  t2.click('#set-shake [data-k="off"]'); await sleep(20);
+  assert.equal(t2.stored().settings.shake, false, '끔 is the switch the match has too');
+  t2.click('#set-shake [data-k="weak"]'); await sleep(20);
+  assert.notEqual(t2.stored().settings.shake, false);
+  assert.deepEqual(dev(), { text: 1, shake: 'weak', still: true, pad: 2, left: true });
+  t2.click('#set-left'); t2.click('#set-still');
   t2.click('#set-tutorial'); await sleep(160);
   assert.ok(dl(t2) && dl(t2).classList.contains('tut-dlg'), 'the tutorial from 설정');
   assert.deepEqual(t2.errors, []);
@@ -2513,7 +2529,9 @@ check('두 탭과 저장: a newer save of another tab shows at once and nothing 
   bad.click('#save-again'); await sleep(40);
   assert.match(q().textContent, /아직 읽지 못했어요/);
   assert.equal(bad.w.localStorage.getItem(KEY), '{"v":1,"rev":3,', 'untouched until the player decides');
-  bad.click('#save-new'); await sleep(80);
+  bad.click('#save-new'); await sleep(40);
+  assert.equal(bad.w.localStorage.getItem(KEY), '{"v":1,"rev":3,', 'and asks once more');
+  bad.click('dialog[open] .dlg-actions .btn-danger'); await sleep(80);
   assert.equal(bad.view(), 'lobby');
   assert.equal(bad.stored().rev, 1);
   assert.equal(bad.w.localStorage.getItem(`${KEY}:unreadable`), '{"v":1,"rev":3,');

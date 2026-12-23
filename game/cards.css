@@ -541,6 +541,9 @@ button.card:disabled { cursor: not-allowed; }
 .link-2 { stroke: #ffffff; stroke-width: .8; }
 .link-1 { stroke: #ffffff; stroke-width: .6; stroke-dasharray: 1.6 1.3; }
 
+/* the links the card under the pointer would bring (components.js showPlace) */
+.pitch-link.is-next { stroke: #1ed760; stroke-width: 1.1; stroke-dasharray: 3.2 1.8; }
+
 /* slots: empty = dashed green ring + position, filled = mini card */
 .slot {
   position: absolute;
@@ -590,6 +593,8 @@ button.slot { cursor: pointer; }
   button.slot.is-filled:hover .mini { transform: translateY(-3%); }
 }
 .slot.is-hl .slot-ring { border-style: solid; border-color: #1ed760; background: rgba(30, 215, 96, .22); }
+/* the place the card under the pointer would take: lit */
+.slot.is-here .slot-ring { border-style: solid; border-color: #1ed760; background: rgba(30, 215, 96, .32); }
 /* highlighted slots pulse with a green ring */
 .slot.is-hl::before {
   content: '';

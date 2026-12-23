@@ -326,3 +326,23 @@ export function pitchHTML(formationId, slotIds, o = {}) {
     + slots
     + '</div>';
 }
+
+/**
+ * The place the card under the pointer would take is lit, and the links it would bring there are dashed. here: { slot, links (all of the team with the card), now (its links today) }; null takes the mark away.
+ */
+export function showPlace(root, here = null) {
+  const pitch = root && root.querySelector('.pitch');
+  if (!pitch) return;
+  for (const n of pitch.querySelectorAll('.pitch-link.is-next')) n.remove();
+  for (const n of pitch.querySelectorAll('.slot.is-here')) n.classList.remove('is-here');
+  const F = FORMATIONS[pitch.dataset.formation], el = here && F ? pitch.querySelector(`.slot[data-slot="${Number(here.slot)}"]`) : null;
+  if (!el) return;
+  el.classList.add('is-here');
+  const key = (l) => `${Math.min(l.a, l.b)}-${Math.max(l.a, l.b)}`;
+  const had = new Set((here.now || []).filter((l) => l.score > 0).map(key));
+  const lines = (here.links || []).filter((l) => l.score > 0 && !had.has(key(l)) && F.slots[l.a] && F.slots[l.b]).map((l) => {
+    const [x1, y1] = vb(F.slots[l.a]), [x2, y2] = vb(F.slots[l.b]);
+    return `<line class="pitch-link is-next" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`;
+  }).join('');
+  pitch.querySelector('.pitch-links')?.insertAdjacentHTML('beforeend', lines);
+}

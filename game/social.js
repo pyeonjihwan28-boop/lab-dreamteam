@@ -61,8 +61,9 @@ function offlineHTML(none) {
   const p = safe(() => firebaseProblem(), null);
   if (!p) return `<p class="so-none" role="status">${esc(safe(() => firebaseStatus().busy, false) ? '연결하는 중이에요…' : none)}</p>`;
   const t = firebaseProblemText(p);
-  return `<p class="so-none" role="status">${esc(t.title)}</p><p class="so-hint">${esc(t.text)}</p>
-    <p><button type="button" class="btn btn-ghost" data-act="reconnect">${ico('reroll', 18)}<span>다시 연결</span></button></p>`;
+  const why = [t.title, t.text, t.why].filter(Boolean).join(' ');
+  return `<p class="so-none" role="status">연결 안 됨</p><p class="so-hint">인터넷 연결 확인 · 연결되면 바로 열림</p>
+    <p><button type="button" class="btn btn-ghost" data-act="reconnect">${ico('reroll', 18)}<span>다시 연결</span></button></p>${why ? `<details class="more"><summary>자세히</summary><p>${esc(why)}</p></details>` : ''}`;
 }
 /** 다시 연결: one more attempt, then the screen is loaded again (a store that has just come does that itself: onStore). */
 async function reconnect(b, load) {
