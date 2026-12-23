@@ -7,7 +7,7 @@ import * as art from './art.js';
 import * as ui from './components.js';
 import * as league from './league.js';
 import { LEAGUES as LEAGUE_LIST } from './league-data.js';
-import { packPick, playWalkout, warmWalkout } from './walkout.js';
+import { PACK_PACE, packPick, playWalkout, warmWalkout } from './walkout.js';
 import { FUN_LINE, esc, fmt, coin, ico, pct, clamp, num, untilMidnight, isFast, sfx, pressHeld, whenAttached, copiesOf, copiesTag, headHTML, secHead, mount, rerender, bind, pickCount, markPaid, modals } from './meta.js';
 
 const INV_OF = (itemId) => (String(itemId).startsWith('reroll') ? 'reroll' : itemId === 'charm' ? 'charm' : itemId === 'mom' ? 'mom' : null);
@@ -385,7 +385,7 @@ function packReveal(app, res, itemId) {
     open: came,
   });
   if (!best) return open();
-  return playWalkout(app, best.card, best).then((how) => { if (how) came = best.card.id; return open(); }, open);
+  return playWalkout(app, best.card, { ...best, pace: PACK_PACE }).then((how) => { if (how) came = best.card.id; return open(); }, open);
 }
 
 /**
@@ -407,7 +407,7 @@ function winPackModal(app, res) {
     actions: [{ label: '확인', kind: 'primary', value: 'ok' }],
   });
   if (!best) return show();
-  return playWalkout(app, best.card, best).then(show, show);
+  return playWalkout(app, best.card, { ...best, pace: PACK_PACE }).then(show, show);
 }
 
 function codesModal(app) {

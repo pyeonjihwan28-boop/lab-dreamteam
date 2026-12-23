@@ -184,6 +184,10 @@ const moved = {};
 export function walkoutUp() { return playing; }
 
 const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+/** So long (ms) the first picture waits in the dark for the head of the man, so that he has his face from the first step on (the user's "처음 등장할때부터 얼굴 적용되게"). */
+const HEAD_WAIT = 2500;
+/** How fast the entrance of a pack goes: a little slower than in the draft, where a spin follows a spin (the user's "팩 애니메이션 좀 느리게", 2026-12-23). */
+export const PACK_PACE = 0.74;
 const outCubic = (x) => 1 - (1 - clamp(x)) ** 3;
 
 let warmed = false;
@@ -229,13 +233,13 @@ export function warmWalkout(app, card) {
 /**
  * Plays the entrance of one card and resolves when it is over: 'done' | 'skip' | null (nothing to play: no card, reduced motion,
  * 빠른 공개, no document, or one is already playing). o = { fresh (the card is new: it says so), full (the team has no place for him: it
- * says so), brief, quick (see walkoutPlan) }.
+ * says so), brief, quick (see walkoutPlan), pace (1 = as in the draft; PACK_PACE) }.
  */
 export function playWalkout(app, card, o = {}) {
   if (playing || typeof document === 'undefined' || !card || !(card.tier in RANK)) return Promise.resolve(null);
   if (app && (app.reducedMotion || app.fast === true)) return Promise.resolve(null);
   const clues = walkoutClues(card), move = moved[card.pos] = moveOf(card, moved[card.pos]), plan = walkoutPlan(card.tier, clues, { brief: o.brief, quick: o.quick, move }), clip = clipsOf(card.tier, card.pos, move).act, steps = plan.steps, lastStep = steps.length - 1;
-  const tier = plan.tier, rank = RANK[tier], tierName = WALKOUT_NAME[tier], before = document.activeElement;
+  const tier = plan.tier, rank = RANK[tier], pace = o.pace > 0 ? o.pace : 1, tierName = WALKOUT_NAME[tier], before = document.activeElement;
   // the words round him: one after the other, or in the short entrance both at once, 포지션 on his left and 연구실 on his right
   const words = plan.quick ? [{ k: 'lab', l: clues[0].big, r: clues[1].big, color: clues[1].color, both: true }] : clues.map((q) => { const [l, r] = halves(q.big); return { k: q.k, l, r, color: q.color }; });
   // (his card and its lines are there from the start, unseen: painted in the dark of the first pictures, not when he comes to them)
@@ -260,7 +264,7 @@ export function playWalkout(app, card, o = {}) {
   let shake = 1;
   try { shake = shakeOf(app && app.save); } catch { /* as usual */ }
 
-  let stage = null, L = null, raf = 0, last = 0, i = -1, s = 0, told = 0, done = false, resolveFn = () => {};
+  let stage = null, L = null, raf = 0, last = 0, waited = 0, i = -1, s = 0, told = 0, done = false, resolveFn = () => {};
   const p = new Promise((res) => { resolveFn = res; });
   const sfx = (n, x) => { try { if (app && typeof app.sfx === 'function') app.sfx(n, x); } catch { /* no sound */ } };
   const hush = (sec) => { try { if (app && typeof app.hushCrowd === 'function') app.hushCrowd(sec); } catch { /* no sound */ } };
@@ -368,7 +372,13 @@ export function playWalkout(app, card, o = {}) {
     // (a page that was out of sight, or a first picture that took its time, does not jump over what it missed)
     const dt = Math.min(100, Math.max(0, now - last));
     last = now;
-    s += dt;
+    if (waited >= 0) {
+      if (stage && stage.waits() && (waited += dt) < HEAD_WAIT) { raf = window.requestAnimationFrame(frame); return; }
+      if (waited > 0) { waited = -1; if (stage) stage.dress(); place(); paint(0); raf = window.requestAnimationFrame(frame); return; }
+      waited = -1;
+    }
+    const go = dt * pace;
+    s += go;
     for (;;) {
       const st = steps[i];
       while (told < st.cues.length && st.cues[told].at <= s) cue(st.cues[told++]);
@@ -378,7 +388,7 @@ export function playWalkout(app, card, o = {}) {
       enter(i + 1);
       s = more;
     }
-    paint(dt);
+    paint(go);
     raf = window.requestAnimationFrame(frame);
   };
   const press = (e) => {
@@ -402,7 +412,7 @@ export function playWalkout(app, card, o = {}) {
   window.addEventListener('resize', place);
   enter(0);
   last = window.performance.now();
-  paint(0);
+  if (stage && stage.waits()) waited = 1; else paint(0);
   raf = window.requestAnimationFrame(frame);
   return p;
 }

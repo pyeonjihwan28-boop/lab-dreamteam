@@ -228,12 +228,12 @@ class Body {
 
   /** Where he looks: sets see (rad from the way he faces) and nod. Who stands watches the ball; who runs looks along his way and at the ball by turns. */
   watch(dt, ball, mood) {
-    const bx = ball.x - this.x, by = (ball.y - this.y) / KY, far = Math.hypot(bx, by), own = far < 1.7, closing = dt > 0 ? (this.farWas - far) / dt : 0; this.farWas = far;
+    const bx = ball.x - this.x, by = (ball.y - this.y) / KY, far = Math.hypot(bx, by), own = ball.mode === `foot${this.i}`, his = own || ball.to === this.i, closing = dt > 0 ? (this.farWas - far) / dt : 0; this.farWas = far;
     let to = far > 0.6 ? wrap(Math.atan2(by, bx) - this.a) : 0;
     // (a ball right behind him: over the shoulder he looks over already, not round to the other and back)
     if (Math.abs(to) > 2.3) to = this.seeSide * Math.abs(to); else if (Math.abs(to) > 0.2) this.seeSide = Math.sign(to);
     const runs = this.v > EYES.runs && !(this.guard > 0.5);
-    if (!runs || (mood && mood !== 'cheer' && mood !== 'sad') || (closing > 7 && far < 15 && !own)) { this.eyes = 1; this.eyeT = Math.max(this.eyeT, 0.35); }     // it comes to him, or he does something with it: he does not let it out of his eyes
+    if (!runs || (mood && mood !== 'cheer' && mood !== 'sad') || (!own && far < 18 && (his || closing > 7))) { this.eyes = 1; this.eyeT = Math.max(this.eyeT, 0.35); }     // it comes to him, or he does something with it: he does not let it out of his eyes
     else if ((this.eyeT -= dt) <= 0) {
       this.eyes = 1 - this.eyes; this.looks += 1;
       const r = (this.seed * 7.31 + this.looks * 0.618034) % 1, T = (own ? EYES.own : EYES)[this.eyes ? 'ball' : 'way']; this.eyeT = lerp(T[0], T[1], r);
@@ -244,7 +244,7 @@ class Body {
     // watches stays in his eyes while he turns under them. A spring that never swings past, through every angle on its way
     const w = EYES.quick, d = wrap(this.gaze - want), k = this.gazeV + w * d, e = Math.exp(-w * dt), go = (d + k * dt) * e - d, top = EYES.top * dt;
     this.gazeV = clamp((this.gazeV - w * k * dt) * e, -EYES.top, EYES.top); this.see = clamp(wrap(this.gaze + clamp(go, -top, top) - this.a), -1.35, 1.35); this.gaze = this.a + this.see;
-    this.nod += ((far < 4 ? (runs && !this.eyes ? 0.04 : own ? 0.3 : 0.22) : 0.02) - this.nod) * part(dt, 0.11);
+    this.nod += ((far < 4 || own ? (runs && !this.eyes ? 0.04 : own ? 0.3 : 0.22) : 0.02) - this.nod) * part(dt, 0.11);
   }
 
   /** Legs do not grow: with a foot planted far from him his hips come down to it, and up again when it has gone. */
@@ -287,6 +287,7 @@ export class Actors {
     for (const m of this.men) if (m.late && (cut || f.phase === 'ready' || m.unseen)) m.dress();
     if (!cut && dt === 0) return;
     this.celebrate(f, dt, cut);
+    this.ball.to = f.ball.owner < 0 && f.ball.to >= 0 ? f.ball.to : -1;     // whose pass it is
     this.space(f, dt, cut);
     for (const m of this.men) this.move(m, f, dt, cut);
     this.follow(f, dt, cut);

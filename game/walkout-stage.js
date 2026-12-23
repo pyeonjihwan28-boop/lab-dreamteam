@@ -570,6 +570,8 @@ export function createStage(back, front, { tier, card, plan }) {
       const amp = ((slam < 420 ? 9 * punch * Math.exp(-slam / 95) : 0) + (hit >= 0 && hit < 500 ? 13 * Math.exp(-hit / 110) : 0) + (burst >= 0 && burst < 600 ? 13 * Math.exp(-burst / 130) : 0)) * M.shake;
       return { x: amp * L.k * Math.sin(now / 9.5), y: amp * L.k * Math.cos(now / 7.3), feet: feetSteps, net: !!feetSteps.net };
     },
+    /** His head is on its way; put it on. */
+    waits: man.waits, dress: man.dress,
     free() { for (const c of [back, front, dark, lit, tun, tunInk, body, tint, shade]) if (c) { c.width = c.height = 1; } dark = lit = tun = tunInk = body = tint = shade = null; },
   };
 }

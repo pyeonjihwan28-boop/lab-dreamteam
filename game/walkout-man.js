@@ -10,7 +10,7 @@
 import { LABS } from './data.js';
 import { Actors } from './view/actors.js';
 import { JOINT, KZ, ballTurn, hash, inksOf, joints, lookOf, poseOf, solve } from './view/figure.js';
-import { headOf, sharpHead, skinOf } from './view/heads.js';
+import { headComing, headOf, sharpHead, skinOf } from './view/heads.js';
 
 const DOWN = Math.PI / 2;                       // towards us
 const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)), lerp = (a, b, t) => a + (b - a) * t, smooth = (x) => { const t = clamp(x); return t * t * (3 - 2 * t); };
@@ -156,6 +156,8 @@ export function createMan(card) {
   };
   return {
     look, inks, no: numberOf(card), stance, j, root, ball,
+    /** His own head is on its way: who waits for it (walkout.js) sees it from the first picture on. dress() puts it on. */
+    waits: () => headComing(card.person), dress,
     /** The clip `name` at t seconds. Going on it follows in small steps; another clip, or a time before, begins it anew. */
     film(name, t) {
       if (!CLIPS[name]) return;

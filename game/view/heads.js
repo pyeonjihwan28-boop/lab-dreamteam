@@ -133,6 +133,8 @@ export function headOf(person) {
   if (heads.size > MOST) heads.delete(heads.keys().next().value);
   return h;
 }
+/** Whether his head is still on its way: he has one, and it is neither here nor lost. */
+export const headComing = (person) => { const h = headOf(person); return !!h && !h.ready && !h.lost; };
 /** Fetches the heads and skins of these players ({ id: 'KH01-3' }) ahead of their match. Nobody waits for them. */
 export function warmHeads(players) { for (const p of players || []) { const who = personOf(p && p.id); headOf(who); skinOf(who); } }
 /** The large sheet of a player, for whom the camera comes near (a goal, an entrance): asked for a little ahead. Only the last three are kept. */

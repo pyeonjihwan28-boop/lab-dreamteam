@@ -282,5 +282,15 @@ test('who runs looks along his way and at the ball by turns, through every angle
   const comes = eyes(7, (x, t) => ({ x, y: 50 + Math.max(2, 14 - 9 * Math.max(0, t - 1)), vx: 7, vy: -9 }), 2); assert.ok(comes.slice(50, 80).every((a) => a > 45), 'a ball that comes to him');
 });
 
+test('the man with the ball looks ahead more than down; whose pass it is keeps his eyes on it; no neck turns past the chest we see', () => {
+  const go = (v, ball, s) => { const A = new Actors(), out = []; A.setTeams(feed.teams); for (let i = 0; i <= s * 60; i++) { const x = 15 + (v * i) / 60; A.update(frame(i, { 1: { x, y: 50, vx: v, vy: 0, dir: 0 } }, { ball: { ...frame(0).ball, ...ball(x) } }), (i * 1000) / 60); out.push(A.men[1].eyes); } return out.slice(30); };
+  const own = go(7, (x) => ({ x: x + 0.6, y: 50, vx: 7, owner: 1 }), 14), ahead = own.filter((e) => !e).length / own.length; assert.ok(ahead > 0.55 && ahead < 0.85, `ahead ${ahead.toFixed(2)}`);
+  assert.ok(go(12, (x) => ({ x: x + 1, y: 56, vx: 12, to: 1 }), 5).every((e) => e === 1), 'his pass beside him');
+  // (S to the right of the chest lies on the picture: the chest looks a quarter of a circle from it)
+  const p = poseOf({}), j = joints(); let most = 0;
+  for (let a = 0; a < 6.3; a += 0.1) for (const l of [-1.35, 0, 1.35]) { p[8] = l; solve(p, 0, 0, a, j); const chest = Math.atan2(-j.sx, j.sy / KY), d = Math.atan2(j.hy, j.hx) - chest, off = Math.abs(Math.atan2(Math.sin(d), Math.cos(d))); most = Math.max(most, off); }
+  assert.ok(most < 1.5, `${most.toFixed(2)} rad`);
+});
+
 console.log(`\n${n} passed, ${bad} failed`);
 if (bad) process.exitCode = 1;
