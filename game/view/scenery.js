@@ -14,10 +14,11 @@ import { venueOf } from './venues.js';
 
 /**
  * How fine a place is painted, by the player's setting: k = pixels a metre the still picture has at most, mb = what all pictures
- * together may take (what the still one leaves is for the people), low = half of what flies and falls. 'auto' is 'high': 39 MB for
- * the ground, on a phone 21 to 30. 'top' is for screens of 4K; no picture of it passes the 16.7 million pixels a phone can hold.
+ * together may take (what the still one leaves is for the people), low = half of what flies and falls, sky = the shade of clouds by
+ * day (a picture costs 1.3 ms more for it with the processor slowed down four times). 'auto' is 'high': 39 MB for the ground, on a
+ * phone 21 to 30. 'top' is for screens of 4K; no picture of it passes the 16.7 million pixels a phone can hold.
  */
-export const GRADES = Object.freeze({ low: { k: 9, mb: 20, low: true }, mid: { k: 14, mb: 34 }, high: { k: 20, mb: 57 }, top: { k: 26, mb: 118 } });
+export const GRADES = Object.freeze({ low: { k: 9, mb: 20, low: true }, mid: { k: 14, mb: 34 }, high: { k: 20, mb: 57, sky: true }, top: { k: 26, mb: 118, sky: true } });
 const SLICE = 4, FIRST = 14;   // ms of painting in a picture: while an older one still stands there, and when there is none yet
 const REST = 140;              // ms without another new size before a new size is painted (a window being pulled)
 
@@ -90,7 +91,7 @@ export function createScenery({ venue = 'night', inks = ['#fbf8ee', '#ff7a3d'], 
     if (!g) { still = null; jobs = []; return; }
     g.setTransform(k, 0, 0, k, -WORLD.x * k, -WORLD.y * k);
     const o = { venue, k, dpr: dots, make, line: Math.max(0.3, (2 * dots) / k) }, place = placeOf(g, o), people = anew || !crowd ? new Crowd({ v, inks, k, make, sets: place.sets, room: (grade.mb * 1e6) / 4 - WORLD.w * WORLD.h * k * k, most: quality === 'top' ? 22 : 16 }) : null;
-    jobs = [...groundJobs(g, o), () => { goalShade(g, v.shade); for (const x of [0, FIELD.w]) for (const y of [0, FIELD.h]) drawFlag(g, x, y, 'shade', { ink: v.shade }); }, ...place.jobs, () => { still = pic; size = k; fx.fit(g); life = place.life; if (v.light === 'day' && !low && !sky) sky = clouds(make, v.seed); }, ...(people ? [...people.jobs(), () => { crowd = people; }] : []), tidy];
+    jobs = [...groundJobs(g, o), () => { goalShade(g, v.shade); for (const x of [0, FIELD.w]) for (const y of [0, FIELD.h]) drawFlag(g, x, y, 'shade', { ink: v.shade }); }, ...place.jobs, () => { still = pic; size = k; fx.fit(g); life = place.life; if (v.light === 'day' && grade.sky && !sky) sky = clouds(make, v.seed); }, ...(people ? [...people.jobs(), () => { crowd = people; }] : []), tidy];
   };
   const start = (to) => {
     const n = (fits += 1), late = lettersToCome();

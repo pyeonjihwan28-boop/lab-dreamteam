@@ -270,7 +270,7 @@ test('clouds drift over an open ground by day, never over the sky, and stand sti
   const moves = (venue, o) => { const s = createScenery({ venue, canvas: real(), ...o }); s.fit(9, 1); let i = 0; while (s.busy && i < 4000) s.under(paper().ctx, CAM, null, (i += 1) * 16); const shade = (t) => { const p = paper(); s.under(p.ctx, CAM, null, t); return p.said.filter((q) => q[0] === 'drawImage' && q[8] === 320).map((q) => q[6]); }; return [shade(100000), shade(104000)]; };
   const [a, b] = moves('lawn', {}); assert.ok(a.length && a[0] !== b[0]);
   const [d, e] = moves('lawn', { reduced: () => true }); assert.ok(d.length); assert.deepEqual(d, e);
-  assert.equal(moves('night', {})[0].length, 0); assert.equal(moves('lawn', { quality: 'low' })[0].length, 0);
+  assert.equal(moves('night', {})[0].length, 0); for (const quality of ['low', 'mid']) assert.equal(moves('lawn', { quality })[0].length, 0);
 });
 test('the old size stays until the new one is painted, and a window that is being pulled is painted once', async () => {
   const { made, canvas } = canvases(), s = createScenery({ venue: 'lawn', canvas }), p = paper(), run = () => { let i = 0; while (s.busy && i++ < 4000) s.under(p.ctx, CAM, null, i * 16); };
