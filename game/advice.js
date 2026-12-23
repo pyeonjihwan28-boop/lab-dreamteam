@@ -280,7 +280,7 @@ function draft(save, now, why = '', only = false) {
 const FEW = 5;
 /**
  * The formation to recommend for the next draft, with its reason: { formation, name ('3-1-2'), why (at most fourteen letters) }. For the first teams 3-2-1, then the one
- * a goal of the week asks for, one that is close to its next step in the 감독 수첩, else the one with the fewest wins. Always one; what it gives and costs: team-style.js formationInfo.
+ * a goal of the week asks for, one that is close to its next step in the 감독 수첩, else of those they do not play now the one with the fewest wins. Always one; what it gives and costs: team-style.js formationInfo.
  */
 export function formationTip(save, now) {
   const s = isObj(save) ? save : L.newSave(), tip = (f, why) => ({ formation: f, name: FORMATIONS[f].name, why });
@@ -290,7 +290,9 @@ export function formationTip(save, now) {
     if (g) return tip(weekDef(g.id).formation, g.n ? g.leftText : '이번 주 도전');
     const all = monthGoals(s, now).groups.find((x) => x.id === 'fm').rows, rows = FORMATION_IDS.map((f) => ({ f, r: all.find((x) => x.id === `fm-${f}`) })), few = rows.filter((x) => !x.r.done && x.r.n && x.r.left <= FEW).sort((a, b) => a.r.left - b.r.left)[0];
     if (few) return tip(few.f, few.r.leftText);
-    return tip(rows.reduce((a, b) => (b.r.n < a.r.n ? b : a)).f, '색다른 포메이션');
+    // (not the one they play anyway: what was won in it before 2026-12-23 is not counted)
+    const usual = [s.settings, s.bestXI].map((x) => (isObj(x) ? String(x.formation) : ''));
+    return tip(rows.filter((x) => !usual.includes(x.f)).reduce((a, b) => (b.r.n < a.r.n ? b : a)).f, '색다른 포메이션');
   } catch { return tip('321', '첫 팀 추천'); }
 }
 const DRAFT_MISSIONS = ['d1', 'd3', 'r82', 'c50', 's2', 'm1', 'rr', 'pk', 'l4'];
@@ -343,7 +345,7 @@ function promoted(save, res, now) {
  * a formation { formation, odds }, the end of a day { later: tomorrow() }.
  * id: 'shootout' | 'run' | 'resume' (these wait and always come first) | 'first' (no team yet) | 'reward' | 'pack' | 'team' | 'goal' | 'pick' | 'card' | 'cup' | 'xi' |
  * 'formation' | 'lineup' | 'shop' | 'draft' | 'rest' | 'practice' | 'album'.
- * `just`: ids or keys of what the player comes from or has passed over in this session (the screen keeps them, not the save): not named again.
+ * `just`: ids or keys of what the player has done or passed over since the last match (the screen keeps the list and empties it when a match has ended): not named again.
  * `res`: the result of the match that has just ended, as league.js gave it: the step then fits a win or a defeat, and is not the same match again.
  */
 export function nextStep(save, now, { just = '', res = null } = {}) {

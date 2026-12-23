@@ -273,7 +273,7 @@ test('the ground recommended to a team: the choice of the next step, its true ch
   assert.ok(t && groundTip(first, G.openTeam(first), now).why === '첫 승 도전');
 });
 
-test('the formation recommended for a draft: the goal of the week, one step near its end, else the one with the fewest wins', () => {
+test('the formation recommended for a draft: the goal of the week, one step near its end, else another one than usual', () => {
   const now = at(1), s = player(3), tip = (x) => { const t = formationTip(x, now); assert.ok(t.name === FORMATIONS[t.formation].name && [...t.why].length <= 14, t.why); return [t.formation, t.why]; };
   assert.deepEqual(tip(L.newSave()), ['321', '첫 팀 추천']);
   const w = L.weekSet(s, now);
@@ -288,6 +288,8 @@ test('the formation recommended for a draft: the goal of the week, one step near
   assert.deepEqual(tip(s), ['312', '색다른 포메이션']);
   delete s.goals.fm[222];
   assert.deepEqual(tip(s), ['222', '색다른 포메이션']);
+  s.goals.fm = {};   // a save from before the counting: never the formation it has played all along
+  for (const f of FORMATION_IDS) { s.settings.formation = s.bestXI.formation = f; const t = tip(s); assert.ok(t[0] !== f && t[1] === '색다른 포메이션', f); }
 });
 
 test('the special grounds as a calendar: what is open, until when, what comes and when', () => {
