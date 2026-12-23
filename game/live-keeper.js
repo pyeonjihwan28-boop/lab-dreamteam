@@ -29,8 +29,8 @@ const STRETCH_S = 0.2, GLIDE = 3;
 const THICK = 0.42, HIGH = 2.75;
 /** A ball this slow (m/s) he simply picks up, from this far (m); a shot he takes standing from this far. */
 const SLOW = 12, PICK_R = 1.7, STAND_R = 1.15;
-/** What he has not seen coming yet meets his body and, when he has set himself for a shot from close by, his spread arms and legs (m from his middle). */
-const BLIND_R = 0.65, SPREAD_R = 1.5, SET_R = 8;
+/** What he has not seen coming yet meets his body and, when he has set himself for a shot from close by, his spread arms and legs (m from his middle; so much more or less wide, as he is quicker or slower this time). */
+const BLIND_R = 0.65, SPREAD_R = 1.4, SPREAD_EYE = 1.1, SET_R = 8;
 /**
  * How far (m, one gauss) his hands are from where they should be when he dives at a hard shot he has only just seen; and what is
  * left of that when he has watched it for t seconds: a long shot he reads better than one from close by.
@@ -159,8 +159,11 @@ export function keeperPlace(st, i) {
   back = Math.min(back, 9.5);
   const all = wide > 0.02 ? Math.abs(ax) / wide : D, from = Math.max(Math.min(gapOf(D), all * 0.6), all - back);
   let x = bx + (ux / l) * from, y = by + (uy / l) * from;
+  // (from the side of the goal he stays between his posts: back along that line, not off it)
+  const past = Math.max(FIELD.gy0 - 1 - y, y - FIELD.gy1 - 1);
+  if (past > 0 && Math.abs(uy) > 1e-6) { const more = Math.min((past * l) / Math.abs(uy), Math.max(0, all - 1 - from)); x += (ux / l) * more; y += (uy / l) * more; }
   if (s * (x - gx) < 0.9) x = gx + s * 0.9;
-  y = clamp(y, FIELD.gy0 - 0.2, FIELD.gy1 + 0.2);
+  y = clamp(y, FIELD.gy0 - 1, FIELD.gy1 + 1);
   const d = hyp(x - p.x, y - p.y);
   return { x, y, run: Math.min(d > 3 ? 1 : 0.85, D < 40 ? steps(p, s, x, y) + 0.1 : 1), face, sprint: false };
 }
@@ -230,7 +233,7 @@ export function reach(st, i, seg) {
   const foe = b.kick >= 0 && st.players[b.kick].side !== p.side;
   if (b.to >= 0 && b.to !== i && !foe) return null;          // a pass of his own side to somebody else
   // unseen it only meets his body; seen, his hands go to it
-  const r = diving ? THICK : lies ? 0.5 : slow ? PICK_R : sees(st, p) ? STAND_R : hyp(p.vx, p.vy) < 4 && hyp(seg.x0 - p.x, seg.y0 - p.y) + (st.tick - b.born) * DT * seg.v < SET_R ? SPREAD_R : BLIND_R;
+  const r = diving ? THICK : lies ? 0.5 : slow ? PICK_R : sees(st, p) ? STAND_R : hyp(p.vx, p.vy) < 4 && hyp(seg.x0 - p.x, seg.y0 - p.y) + (st.tick - b.born) * DT * seg.v < SET_R ? SPREAD_R - b.eye * SPREAD_EYE : BLIND_R;
   let best = null;
   for (let k = 0; k <= 8; k++) {
     const u = k / 8, back = (1 - u) * DT, z = seg.z0 + (seg.z1 - seg.z0) * u + BALL_R;
@@ -292,8 +295,8 @@ export function save(st, i, c, seg) {
   const tips = diving && c.out > 0.93 && c.d > c.r * 0.55, vx = b.vx, vy = b.vy, vz = b.vz;
   offBody(st, i, 0, 0, 0);
   if (tips) {
-    // only his fingertips: it goes on, a little slower, a little further out
-    const turn = side * -s * 0.6 * (1 - 0.4 * rnd(st)), k = 0.65, cs = Math.cos(turn), sn = Math.sin(turn);
+    // only his fingertips: it goes on, a little slower, turned away from him
+    const turn = (Math.sign(vx * (b.y - p.y) - vy * (b.x - p.x)) || 1) * 0.6 * (1 - 0.4 * rnd(st)), k = 0.65, cs = Math.cos(turn), sn = Math.sin(turn);
     b.vx = (vx * cs - vy * sn) * k; b.vy = (vx * sn + vy * cs) * k; b.vz = vz + 1.5;
   } else if (fists) {
     // both fists: up and away

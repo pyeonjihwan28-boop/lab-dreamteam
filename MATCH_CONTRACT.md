@@ -95,7 +95,7 @@ st.ball = { x: 88.2, y: 40.1, z: 1.3, vx: 17, vy: -4, vz: 2.1, spin: { side: 0, 
 
 **Kicks** (`live-kick.js`)
 - A pass arrives at 8 to 10.5 m/s, along the grass up to 34 m, through the air up to 60. With the stick forward at a man ahead of me who has space it goes 4 to 7 m in front of him (4 to 10 when he runs); `through` 3 to 14; `lob` is lifted over people; a ball in the air from the wing into the box comes at the height of a head.
-- A shot has 0.66 of a man's strength at a tap, 1.04 at a full gauge (an 85: 22 and 35 m/s; 1.2 m/s for ten points of OVR), and is as high as it is hard. From inside `AIM_RANGE` 30 it is on target always: `poor` (an opponent within 2 m, turned away, at a run, first time, out of the air, all his might) costs part of the corner, precision and up to a quarter of the speed. The stick held right across the way to the goal bends it, for everybody, and still does for 0.33 s after the kick (`bend`); 감아차기 bends it round the keeper by itself. A tap (gauge under 25) at a keeper who has come out goes over him, 칩 슛 at any strength.
+- A shot has 0.66 of a man's strength at a tap, 1.04 at a full gauge (an 85: 22 and 35 m/s; 1.2 m/s for ten points of OVR), and is as high as it is hard. From inside `AIM_RANGE` 30 it is on target always: `poor` (an opponent within 2 m, turned away when he began it, at a run, first time, out of the air, all his might) costs part of the corner, precision and up to a quarter of the speed. The stick held right across the way to the goal bends it, for everybody, and still does for 0.33 s after the kick (`bend`); 감아차기 bends it round the keeper by itself. A tap (gauge under 25) at a keeper who has come out goes over him, 칩 슛 at any strength.
 
 **The keeper** (`live-keeper.js`)
 - On the line that halves the angle between ball and posts, 3 to 9.5 m off his line, further the nearer the ball. He sees a kick after 0.21 to 0.13 s (OVR 60 to 124), a chip 0.2 s later, and a third of its bend. He runs until a dive of at most 0.34 s gets him there, dives at 9.4 to 13.2 m/s and reaches 2.4 to 2.9 m; the longer he has watched a shot, the truer his hands (from 0.4 s on, down to 0.4 of the first error); how sure his hands are goes by how hard the ball comes and how far out he meets it: held, pushed wide, or only touched. No dice but where he throws his hands.
@@ -140,7 +140,7 @@ An act = `{ kind, t (since it began), len, hit (contact, -1: none), dir (where i
 | `block` | .35 / 0 | height | the ball hits a body that stands in its way |
 | `stumble` | .55 / - | | off balance (`stun`) |
 | `fall` `getup` | .4, .45 / - | | on the ground, up again, both `hold` |
-| `dive` | .8 / .25 | height | keeper, `dir` the way he goes, `hold`; his `hit` is when he expects the ball (.03 to .6), `len` .5 more, and becomes the tick in which his hands meet it |
+| `dive` | .8 / .25 | height | keeper, `dir` the way he goes, `hold`; his `hit` is when he expects the ball (.03 to .36), `len` .5 more, and becomes the tick in which his hands meet it |
 | `catch` `parry` `punch` | .4 / 0, .4 / 0, .45 / .1 | height | keeper, standing or jumping |
 | `throw` `punt` | .5 / .2, .55 / .2 | | keeper gives the ball on |
 | `cheer` `sad` | 2.4 / - | 0 the scorer, 1.. the others | after a goal |

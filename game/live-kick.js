@@ -50,6 +50,9 @@ const crossed = (mx, my) => { const l = hyp(mx, my); return l > 0.3 ? Math.sign(
 const CURLED = 0.85;
 const curlOf = (p, mx, my, up) => { const c = crossed(mx, my); return Math.abs(c) > 0.2 || !has(p, 'finesse') ? c : -up * CURLED; };
 
+/** How far (rad) man p looks past the goal he shoots at. */
+function offGoal(p) { const x = goalXOf(p.side) - p.x, y = MID_Y - p.y; return Math.acos(clamp((p.dx * x + p.dy * y) / (hyp(x, y) || 1), -1, 1)); }
+
 /** The act of a kick at a ball this high. */
 const bodyOf = (kind, z) => (z > HEAD_LOW ? 'header' : z > VOLLEY ? 'volley' : kind);
 
@@ -67,7 +70,7 @@ export function startKick(st, i, job) {
   const hit = Math.max(0, T(hands ? WINDUP.hands : shot ? WINDUP.shot : WINDUP.pass) - back);
   let dir, z = b.z;
   if (mine) { if (!shot) job.to = aimOf(st, i, job.mx, job.my); } else { const w = wayOf(st), t = comesIn(st, i); z = w.z[w.at(Number.isFinite(t) ? t : 0)]; job.first = 1; }
-  if (shot) dir = Math.atan2(MID_Y + cornerOf(job.my) - me.y, goalXOf(me.side) - me.x);
+  if (shot) { dir = Math.atan2(MID_Y + cornerOf(job.my) - me.y, goalXOf(me.side) - me.x); job.turn = offGoal(me); }
   else if (job.to >= 0) dir = Math.atan2(st.players[job.to].y - me.y, st.players[job.to].x - me.x);
   else if (hyp(job.mx, job.my) > 0.3) dir = Math.atan2(job.my, job.mx);
   const plain = shot ? (Math.abs(curlOf(me, job.mx, job.my, 1)) > 0.3 ? 'finesse' : 'shot') : job.how === 'lob' ? 'long' : 'pass';
@@ -90,7 +93,7 @@ export function strikes(st) {
     // (until the next tick's turn, whoever is first in it; a ball that is still on its way to his foot he waits for)
     if (a.t < a.hit || (!job.first && hyp(b.x - p.x, b.y - p.y) > KICK_R)) { b.safe = Math.max(b.safe, 2); continue; }
     a.job = null;
-    if (job.how === 'shot' && !b.held) shoot(st, i, job.mx, job.my, job.p, !!job.first); else pass(st, i, job.mx, job.my, job.how === 'shot' ? 'lob' : job.how, job.to);
+    if (job.how === 'shot' && !b.held) shoot(st, i, job.mx, job.my, job.p, !!job.first, job.turn); else pass(st, i, job.mx, job.my, job.how === 'shot' ? 'lob' : job.how, job.to);
     if (p.act) p.act.dir = Math.atan2(b.vy, b.vx);
   }
 }
@@ -338,6 +341,8 @@ const CORNER = GOAL_HALF - 0.8;
 const cornerOf = (my) => (Math.abs(my) > 0.3 ? Math.sign(my) * CORNER * clamp(Math.abs(my) / 0.6, 0, 1) : 0);
 /** Inside AIM_RANGE the middle of the ball never comes nearer to a post than this, nor higher than that (m). */
 const INSIDE = 0.4, UNDER = 2.0;
+/** So far (m) beside a keeper who stands right in front of him he puts the ball when the stick names no corner. */
+const ROUND = 1.5;
 /** An opponent this near (m) makes a shot hurried. */
 const PRESSED = 2;
 /**
@@ -400,10 +405,10 @@ function beats(o, gx, q) {
 
 /**
  * Man idx shoots: the stick (mx, my) picks the corner and, held right across, bends the ball into it; pw = the gauge, 0..100;
- * first = it was not at his foot before. From inside AIM_RANGE it is on target whatever happens: a body turned away, an
+ * first = it was not at his foot before; turn = how far from the goal he looked when he began it. From inside AIM_RANGE it is on target whatever happens: a body turned away, an
  * opponent at his shirt, a bouncing ball or a blow with all his might only make it weaker or place it less well.
  */
-export function shoot(st, idx, mx, my, pw = SHOT_POWER, first = false) {
+export function shoot(st, idx, mx, my, pw = SHOT_POWER, first = false, turn = 0) {
   const b = st.ball, me = st.players[idx], sgn = sgnOf(me.side), gx = goalXOf(me.side), from = { x: b.x, y: b.y, z: b.z };
   const p = clamp(Number.isFinite(pw) ? pw : SHOT_POWER, 0, 100) / 100, gk = st.players[keeperOf(st, 1 - me.side)];
   const fine = has(me, 'finesse'), dead = b.dead > 0 && b.deadBy === idx && has(me, 'deadball');
@@ -411,8 +416,8 @@ export function shoot(st, idx, mx, my, pw = SHOT_POWER, first = false) {
   // what makes it a poor one
   let near = Infinity;
   for (let o = (1 - me.side) * N; o < (1 - me.side) * N + N; o++) { const q = st.players[o]; if (q.pos !== 'GK' && q.stun <= 0) near = Math.min(near, hyp(q.x - me.x, q.y - me.y)); }
-  // (his head turns to the goal more easily than his hips)
-  const turned = (header ? 0.35 : 1) * clamp((Math.acos(clamp((me.dx * (gx - me.x) + me.dy * (MID_Y - me.y)) / (hyp(gx - me.x, MID_Y - me.y) || 1), -1, 1)) - 1) / 1.6, 0, 1), pressed = near < PRESSED ? 1 : 0;
+  // (on the turn he has no footing yet, wherever he looks by now; his head turns to the goal more easily than his hips)
+  const turned = (header ? 0.35 : 1) * clamp((Math.max(offGoal(me), 0.8 * turn) - 1) / 1.6, 0, 1), pressed = near < PRESSED ? 1 : 0;
   const poor = 0.6 * pressed + 0.8 * turned + 0.9 * clamp((hyp(me.vx, me.vy) - 4) / 6, 0, 1) + (first && !header ? 0.3 : 0) + (volley || header ? 0.4 : 0) + 0.4 * clamp((p - 0.85) / 0.15, 0, 1), wild = 1 + 1.4 * poor;
   const v = clamp(BLOW + (me.ovr - 85) * OVR_FX.shotSpeed, BLOW_LO, BLOW_HI) * powerK(header ? Math.max(p, 0.5) : p) * (1 - 0.12 * pressed - 0.12 * turned) * (header ? 0.66 : 1)
     * (has(me, 'power') ? (outside ? PS.powerSpeed : PS.powerIn) : 1) * (fine ? PS.finesseSpeed : 1) * (dead ? PS.deadSpeed : 1);
@@ -420,8 +425,9 @@ export function shoot(st, idx, mx, my, pw = SHOT_POWER, first = false) {
   const aimed = Math.abs(my) > 0.3, away = gk.y > MID_Y ? -1 : 1, curl = header ? 0 : curlOf(me, mx, my, aimed ? Math.sign(my) : away);
   // (the poorer the moment, the less of the corner he finds: 감아차기 more of it than others)
   const finds = 1 - Math.min(0.5, INWARD * poor * (fine ? 0.4 : 1));
-  // (with the keeper right in front of him he sees himself that it has to go further round)
-  let ty = MID_Y + (aimed ? cornerOf(my) * (fine ? (GOAL_HALF - PS.finessePost) / CORNER : 1) * finds : away * (fine ? (7.3 + (rnd(st) - 0.5)) * finds : 4.4 + clamp((5.6 - hyp(gk.x - b.x, gk.y - b.y)) / 3, 0, 1) * 1.1 + (rnd(st) - 0.5) * 2));
+  // (with the keeper right in front of him he sees himself that it has to go round his body)
+  const round = clamp((ROUND * hyp(gx - b.x, MID_Y - b.y)) / Math.max(1, hyp(gk.x - b.x, gk.y - b.y)), 4.4, 6.6);
+  let ty = MID_Y + (aimed ? cornerOf(my) * (fine ? (GOAL_HALF - PS.finessePost) / CORNER : 1) * finds : away * (fine ? (7.3 + (rnd(st) - 0.5)) * finds : round + (rnd(st) - 0.5) * 2));
   const far = hyp(dx, ty - b.y), sure = hyp(gx - b.x, MID_Y - b.y) <= AIM_RANGE || dead, off = far * astray(me, SPREAD[0], SPREAD[1]) * gauss(st) * wild * (fine ? PS.finesseErr : 1);
   ty += off * (aimed ? 1 : 0.7);
   if (sure) {
@@ -487,10 +493,10 @@ export function bend(st, ins) {
   if (st.ai[me.side] || l < 0.5 || v < 8) return;
   const across = (b.vx * inp.my - b.vy * inp.mx) / (v * l), much = clamp((Math.abs(across) - 0.76) / 0.2, 0, 1);
   if (!much) return;
-  const was = b.spin.side, gx = goalXOf(me.side), on = (r) => !!r && r.y > FIELD.gy0 + INSIDE && r.y < FIELD.gy1 - INSIDE;
-  const now = { x: b.x, y: b.y, z: b.z, vx: b.vx, vy: b.vy, vz: b.vz, side: was, back: b.spin.back }, aimed = on(crossing(now, gx));
+  const was = b.spin.side, gx = goalXOf(me.side), on = (o) => { const r = crossing(o, gx); return !!r && r.y > FIELD.gy0 + INSIDE && r.y < FIELD.gy1 - INSIDE && scores(o, gx); };
+  const now = { x: b.x, y: b.y, z: b.z, vx: b.vx, vy: b.vy, vz: b.vz, side: was, back: b.spin.back }, aimed = on(now);
   now.side = clamp(was + Math.sign(across) * much * BEND_K * DT, -1, 1);
-  if (aimed && !on(crossing(now, gx))) return;
+  if (aimed && !on(now)) return;
   b.spin.side = now.side;
 }
 
