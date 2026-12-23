@@ -10,14 +10,15 @@
 //             with the 베스트 VII on its pitch in the middle and the 대표 선수; right: the 스페셜 경기장 banner with its countdown, 토너먼트, 경기장
 //   bottom  - left: the wide 보상 button with 미션 beside it; centre: four slots, the 승리 팩 보관함 (packs won
 //             in the stadiums, each opening after its grade's wait); right: the league track above 플레이
-//   links   - 쿠폰, 확률표, 대회 현황 (they have no place in the reference)
+//   links   - 쿠폰, 확률표, 대회 현황 (they have no place in the reference); on a phone they stand behind 더 보기, with
+//             오늘의 스카우트 and the items, for which its top bar has no room
 // Every button is a stable element: a refresh only replaces the inside of the ones that changed, so
 // keyboard focus stays where it is.
 
 import { buildDB } from './data.js';
 import * as L from './logic.js';
 import * as G from './league.js';
-import { esc, fmt, coinHTML, cardHTML, titleBadgeHTML, iconHTML, pitchHTML } from './components.js';
+import { esc, fmt, coinHTML, cardHTML, miniCardHTML, titleBadgeHTML, iconHTML, pitchHTML } from './components.js';
 import { leagueBadgeSVG, stadiumArtSVG, menuArtSVG, packArtSVG } from './art.js';
 import { LEAGUES, trophyText } from './league-data.js';
 import { meChipHTML } from './social.js';
@@ -37,7 +38,13 @@ const btnInner = (icon, name, meta = '', extra = '') => `<span class="lob-ic" ar
 
 /** A menu button with a picture over its words, like the special stadium's banner (the user's request of 2026-12-20). */
 const picInner = (pic, name, meta = '', extra = '') => `<span class="lob-pic" aria-hidden="true">${pic}</span><span class="lob-nm">${esc(name)}</span>${meta ? `<span class="lob-meta">${meta}</span>` : ''}${extra}`;
-const pic = (kind) => safe(() => menuArtSVG(kind), '');
+// the part of each picture that is drawn (x y width height of its 160 x 90): it stands whole in its tile whatever the tile's
+// shape, and its dotted ground runs on to the tile's edges (2026-12-23; a low or narrow tile cut the cup and the cards)
+const DRAWN = { records: '16 8 128 82', shop: '19 7 130 83', bestxi: '21 3 118 84', album: '16 3 128 84', trade: '28 3 104 84', friends: '34 10 106 70', tour: '4 4 152 78', online: '19 10 122 72', gift: '17 7 129 83', mission: '24 3 112 84' };
+const wholeArt = (svg, box) => svg.replace('viewBox="0 0 160 90" preserveAspectRatio="xMidYMid slice"', `viewBox="${box}" preserveAspectRatio="xMidYMid meet" style="overflow:visible"`)
+  .replace(/<rect x="0" y="0" width="160" height="90"/g, '<rect x="-400" y="-300" width="960" height="690"')
+  .replace(/<rect x="0" y="(\d+)" width="160" height="1[24]"/g, '<rect x="-400" y="$1" width="960" height="300"');
+const pic = (kind) => safe(() => wholeArt(menuArtSVG(kind), DRAWN[kind]), '');
 
 /** The 대표 선수: the strongest card of the 베스트 VII (with its stars), or null before the first draft. */
 function starPlayer(save) {
@@ -105,10 +112,10 @@ function parts(app, x) {
   out['lob-mail'] = `${ic('mail', 24)}<span class="sr-only">우편함</span>${mailN ? `<span class="lob-badge"><span class="badge" aria-hidden="true">${esc(mailN > 99 ? '99+' : mailN)}</span><span class="sr-only">새 소식 ${esc(mailN)}개</span></span>` : ''}`;
   // 플레이어 순위표 above the 대표 선수 (their "여기 위에 플레이어 순위표 보는 버튼 만들기")
   out['lob-rank'] = `${ic('trophy', 20)}<span class="lob-rank-tx"><span class="lob-rank-k">플레이어 </span>순위표</span>`;
-  out['lob-scout'] = `<span class="lob-ic" aria-hidden="true">${ic('pack', 24)}</span><span class="lob-scout-tx"><small>오늘의 스카우트</small><b>${scout ? `${esc(scout)}장 남음` : '모두 영입'}</b></span>`;
+  out['lob-scout'] = out['lob-scout-m'] = `<span class="lob-ic" aria-hidden="true">${ic('pack', 24)}</span><span class="lob-scout-tx"><small>오늘의 스카우트</small><b>${scout ? `${esc(scout)}장 남음` : '모두 영입'}</b></span>`;
   // the tickets, in the top bar's free space (the user's "이공간 활용" on it, 2026-12-20; the header bar that showed them is gone)
   const inv = save.inv || {};
-  out['lob-inv'] = [['reroll', '리롤 티켓', 'ticket'], ['charm', '행운 부적', 'charm'], ['mom', 'MOM 티켓', 'mom'], ['pick', '카드 선택권', 'star']].map(([key, name, icon]) => {
+  out['lob-inv'] = out['lob-inv-m'] = [['reroll', '리롤 티켓', 'ticket'], ['charm', '행운 부적', 'charm'], ['mom', 'MOM 티켓', 'mom'], ['pick', '카드 선택권', 'star']].map(([key, name, icon]) => {
     const n = Math.max(0, Math.floor(Number(inv[key]) || 0));
     return `<span class="lob-chip${n ? '' : ' is-zero'}"><span class="lob-ic" aria-hidden="true">${ic(icon, 22)}</span><span class="lob-chip-tx"><small>${esc(name)}</small><b class="num">${esc(fmt(n))}<span class="sr-only">장</span></b></span></span>`;
   }).join('') + '<span class="sr-only">상점 열기</span>';
@@ -128,6 +135,8 @@ function parts(app, x) {
   // centre: the 대표 선수
   if (star) {
     out['lob-star'] = `<span class="lob-star-card" aria-hidden="true">${cardHTML(star.card, { size: 'sm', enh: star.level ? { level: star.level, ovr: star.ovr, base: star.card.ovr } : null })}</span>`
+      // a phone has room for the small card only (the one the pitch uses)
+      + `<span class="lob-star-mini" aria-hidden="true">${miniCardHTML(star.card, star.level ? { level: star.level, ovr: star.ovr, base: star.card.ovr } : null)}</span>`
       + `<span class="lob-star-tx"><small>대표 선수</small><b>${esc(star.card.name)}</b><span class="sr-only">베스트 VII 평점 ${esc(star.rating)}</span>${title ? titleBadgeHTML(title, { cls: 'lb-title-badge' }) : ''}</span>`;
   } else {
     out['lob-star'] = `<span class="lob-star-card is-empty" aria-hidden="true">${cardHTML(null, { size: 'sm', back: true })}</span>`
@@ -180,6 +189,7 @@ function parts(app, x) {
 
   // small links
   out['tile-daily'] = `${ic('calendar', 24)}<span class="sr-only">출석 보상</span>${ds && ds.canClaim ? '<span class="lob-badge"><span class="badge" aria-hidden="true">1</span><span class="sr-only">받을 수 있어요</span></span>' : ''}`;
+  out['lob-more'] = `${MORE_SVG}<span class="sr-only">더 보기</span>`;
   out['tile-codes'] = `${ic('code', 20)}<span>쿠폰</span>`;
   out['tile-odds'] = `${ic('odds', 20)}<span>확률표</span>`;
   out['tile-status'] = `${ic('trophy', 20)}<span>대회 현황</span>`;
@@ -188,6 +198,7 @@ function parts(app, x) {
 
 const SLOTS = 4;
 const LINKS = ['tile-codes', 'tile-odds', 'tile-status'];
+const MORE_SVG = '<svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><circle cx="5" cy="12" r="2.1"/><circle cx="12" cy="12" r="2.1"/><circle cx="19" cy="12" r="2.1"/></svg>';
 
 export function lobbyHTML(app, x) {
   const p = parts(app, x);
@@ -241,7 +252,10 @@ export function lobbyHTML(app, x) {
       <p class="lob-sub lb-cta-sub" id="lob-sub"${p['lob-sub'] ? '' : ' hidden'}>${p['lob-sub']}</p>
     </div>
   </div>
-  <nav class="lob-links" aria-label="더 보기">${LINKS.map((id) => b(id, 'lob-link')).join('')}</nav>
+  <div class="lob-foot">
+    ${b('lob-more', 'lob-sq lob-more', ' title="더 보기" popovertarget="lob-links"')}
+    <nav class="lob-links" id="lob-links" popover aria-label="더 보기">${b('lob-scout-m', 'lob-scout lob-only-m')}${b('lob-inv-m', 'lob-inv lob-only-m')}${LINKS.map((id) => b(id, 'lob-link')).join('')}</nav>
+  </div>
 </div></div>`;
 }
 
@@ -312,6 +326,8 @@ export function onLobbyClick(e, app, x) {
   if (xi && e.currentTarget.contains(xi)) { go('bestxi'); return; }
   const b = e.target.closest('button');
   if (!b || !e.currentTarget.contains(b)) return;
+  const more = b.closest('#lob-links');
+  if (more && more.hidePopover) safe(() => more.hidePopover());
   if (b.classList.contains('lob-slot')) { openSlot(app, x, Number(b.dataset.slot)); return; }
   switch (b.id) {
     case 'btn-start': app.sfx('click'); x.start(); break;
@@ -322,7 +338,7 @@ export function onLobbyClick(e, app, x) {
     case 'tile-special': go('stadium', { tab: 'special' }); break;
     case 'tile-tour': go('stadium', { tab: 'cup' }); break;
     case 'tile-online': go('stadium', { tab: 'online' }); break;
-    case 'lob-scout': case 'lob-inv': case 'tile-shop': go('shop'); break;
+    case 'lob-scout': case 'lob-inv': case 'lob-scout-m': case 'lob-inv-m': case 'tile-shop': go('shop'); break;
     case 'lob-star': case 'tile-bestxi': go('bestxi'); break;
     case 'tile-album': go('album'); break;
     case 'tile-trade': go('trade'); break;
