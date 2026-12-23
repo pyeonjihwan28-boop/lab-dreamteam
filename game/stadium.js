@@ -407,7 +407,7 @@ function friendlyHTML(save, fr, hasTeam, only = '') {
     return `<li class="st-fr-row" data-id="${esc(f.id)}"><div class="st-fr-tx"><b>${esc(name)}</b><p class="st-fr-line">${line}</p></div>${go}</li>`;
   }).join('');
   return `<ul class="st-fr-list" id="st-fr-list" aria-label="친구">${rows}</ul>
-    <div class="st-fr-foot"><p class="st-hint">코인·트로피 없음 · 출전 횟수 그대로. 친구가 접속 중이면 1대1, 아니면 컴퓨터가 움직이는 친구 팀과 경기</p>
+    <div class="st-fr-foot"><p class="st-hint">코인·트로피 없음 · 출전 횟수 그대로. 친구가 접속 중이면 직접 조작 1대1, 아니면 컴퓨터가 움직이는 친구 팀과 경기</p>
     <button type="button" id="st-fr-reload" class="btn btn-ghost btn-sm" data-act="fr-reload"${fr.state === 'loading' ? ' disabled' : ''}>${ic('reroll', 16)}<span>새로 고침</span></button></div>`;
 }
 
@@ -1153,7 +1153,7 @@ class Screen {
     const r = this.res;
     const m = r.match;
     const list = this.$('#st-goals');
-    if (list) list.innerHTML = m.scorers.length ? m.scorers.map((g) => this.goalHTML(g)).join('') : '<li class="is-none">골 없이 끝났어요</li>';
+    if (list) list.innerHTML = m.scorers.length ? m.scorers.map((g) => this.goalHTML(g)).join('') : m.gf + m.ga ? '' : '<li class="is-none">골 없이 끝났어요</li>';
     const elF = this.$('#st-gf'), elA = this.$('#st-ga'), pk = this.$('#st-pk');
     if (elF) elF.textContent = String(m.gf);
     if (elA) elA.textContent = String(m.ga);

@@ -520,7 +520,7 @@ class LiveScreen {
     if (h) {
       const [a, b] = [team, { formation: h.opp.formation, players: h.opp.players }].map((t, side) => { const l = lineOf(side ? t.players : h.team.players, t.formation); return { ...l, name: side ? h.opp.short : team.name }; });
       const bench = [a, b].map((t) => t.players.flatMap((p, i) => (p.bench ? [i] : [])));
-      this.session = createPractice({ ...common, team: a, rival: b, rivalName: h.opp.short, level: h.level, edge: h.edge, bench, seed: h.seed, decide: h.ko, from: h.place, kick: h.place.clock > 0 ? 1 : 0 });   // (gone on with: the ball is theirs, or a reload would be worth a kick-off)
+      this.session = createPractice({ ...common, team: a, rival: b, rivalName: h.opp.short, edge: h.edge, bench, seed: h.seed, decide: h.ko, from: h.place, kick: h.place.clock > 0 ? 1 : 0 });   // (gone on with: the ball is theirs, or a reload would be worth a kick-off)
     } else if (this.practice) {
       // the computer's team: my own formation, strength and 플레이스타일, so the match is level
       const rival = { name: '컴퓨터', formation: team.formation, players: team.players.map((p, i) => ({ id: `cpu${i}`, person: p.person, name: `컴퓨터 ${i + 1}`, pos: p.pos, ovr: p.ovr })) };

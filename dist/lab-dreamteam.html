@@ -5691,6 +5691,10 @@ dialog.dlg:has(> .dlg-body > .dr-fpick) { width: min(640px, calc(100% - 32px)); 
 .st-run-steps li.is-done { background: var(--green); border-color: var(--green); color: var(--black); }
 .st-run-steps li.is-now { border-color: var(--green); color: var(--green); }
 .st-run .st-hint { margin: 10px 0 12px; }
+/* a second, quieter way under the big button: 자동 경기, 경기 포기 */
+.st-run .btn-block + .btn-block { margin-top: 8px; }
+#st-hand { margin-top: 12px; }
+.st-hand-now { margin: 0; font-size: calc(18px * var(--fz)); }
 
 /* ---------- the match ---------- */
 .st-match { display: grid; gap: 14px; justify-items: center; }
@@ -16652,6 +16656,27 @@ function normPk(raw, teamOk, run, on) {
   return out;
 }
 
+/**
+ * The hand-played match that waits (league.js 직접 하는 경기): { k: 's' | 'x' | 'c', id, at, formation, ids, seed, fee, t (kick-off, ms), n (how often it was
+ * opened), c (its clock, s), e (0 | 1 연장전 | 2 승부차기), g: [[side, slot, minute]] } (+ bx: true for the 베스트 VII) or null. A
+ * tournament's needs its run.
+ */
+function normHand(raw, teamOk, run) {
+  if (!isObj(raw)) return null;
+  const k = get(raw, 'k'), id = get(raw, 'id');
+  if (k === 'c' ? !run || run.cup !== id : !(k === 's' ? has(STADIUMS, id) : k === 'x' && has(SPECIALS, id))) return null;
+  const formation = get(raw, 'formation'), ids = typeof teamOk === 'function' ? teamOk(formation, get(raw, 'ids')) : null;
+  if (!ids) return null;
+  const g = get(raw, 'g');
+  const out = {
+    k, id, at: int(get(raw, 'at'), 0, 0, COUNT_MAX), formation: String(formation), ids, seed: int(get(raw, 'seed'), 0, 0, 0xffffffff), fee: int(get(raw, 'fee'), 0, 0, COUNT_MAX),
+    t: int(get(raw, 't'), 0, 0, COUNT_MAX), n: int(get(raw, 'n'), 99, 1, 99), c: int(get(raw, 'c'), 0, 0, 999), e: int(get(raw, 'e'), 0, 0, 2),
+    g: (Array.isArray(g) ? g : []).filter(Array.isArray).slice(0, 60).map((x) => [x[0] === 1 ? 1 : 0, int(x[1], 0, -7, 6), int(x[2], 1, 1, 90)]),
+  };
+  if (get(raw, 'bx') === true) out.bx = true;
+  return out;
+}
+
 /** A day book: { d: date, n: what was counted on it, h: { [another date]: n } } (league.js bestXIDay, cupDay) or null. */
 function normDays(raw, countOf) {
   const d = get(raw, 'd'), n = countOf(get(raw, 'n')), rest = get(raw, 'h');
@@ -16763,6 +16788,7 @@ function normalizeLeague(raw, teamOk, note = null) {
         for (const k of Object.keys(runs)) { const c = has(CUPS, k) ? int(get(runs, k), 0, 0, 9999) : 0; if (c > 0) n[k] = c; }
         return n;
       }),
+      lm: (x) => normHand(x, teamOk, out.run),   // a hand-played match in progress
       sn: (x) => normSeason(x, note ? note.best : 0, old ? TROPHY_UNIT : 1),
     };
     for (const k of new Set([...Object.keys(raw).filter((x) => Object.prototype.hasOwnProperty.call(later, x)), 'sn'])) {
@@ -20184,21 +20210,10 @@ function earned(save, n) {
 }
 const publicMatch = (m) => ({ gf: m.goals.DT, ga: m.goals.OP, pk: m.pk ? [m.pk.DT, m.pk.OP] : null, winner: m.winner, scorers: m.scorers, mom: m.mom });
 
-/**
- * One match at a stadium ('s1'..'s9') or at the special open now ('x1'..'x4') with the finished team `at`
- * (BESTXI_AT = the 베스트 VII: it is not used up, and a win gives half the prize coins and half the 트로피; `half` says so).
- * Refusals { ok: false, reason }: '없는 경기장이에요' · '지금 열린 스페셜 경기장이 아니에요' · '출전할 팀이 없어요. 드래프트를
- * 먼저 마쳐 주세요' · '이 팀은 이미 출전했어요' · the lock text · '코인이 부족해요'. Nothing changes on a refusal.
- * Else the whole result is settled in the save and returned:
- * { ok: true, kind: 's' | 'x', def, twist, team: { at, formation, ids, power, stars }, opp: { squad, lab, short, label, power, players },
- *   match: { gf, ga, pk, winner, scorers, mom }, result: 'W' | 'D' | 'L', fee, coins (net change), trophies (change),
- *   before, after (leagueInfo), promoted (leagues gained), relegated (boolean), shieldUsed (a loss the shield covered),
- *   season (the season rank it reached), seasonEnd (syncSeason: the season that was over when it was booked) }
- */
-function playStadium(save, at, id, rng = Math.random, now) {
+/** What a kick-off at a stadium / special asks for, with nothing changed: { ok: true, kind, def, t (the team), half, fee } or the refusal. */
+function stadiumEntry(save, at, id, now) {
   if (!isObj(save)) return { ok: false, reason: '저장 데이터가 없어요' };
-  const g = lg(save);
-  if (pkOf(save)) return { ok: false, reason: PK_PENDING };
+  if (waits(save)) return { ok: false, reason: waits(save) };
   let kind = 's';
   let def = STADIUMS.find((s) => s.id === id) || null;
   if (!def) {
@@ -20216,11 +20231,28 @@ function playStadium(save, at, id, rng = Math.random, now) {
   if (!st.open) return { ok: false, reason: st.lockText };
   if (half && bestXIDay(save, now).left <= 0) return { ok: false, reason: BESTXI_DAY_MSG };
   if (!st.canPay) return { ok: false, reason: '코인이 부족해요' };
+  return { ok: true, kind, def, t, half, fee: st.fee };
+}
+
+/**
+ * One match at a stadium ('s1'..'s9') or at the special open now ('x1'..'x4') with the finished team `at`
+ * (BESTXI_AT = the 베스트 VII: it is not used up, and a win gives half the prize coins and half the 트로피; `half` says so).
+ * Refusals { ok: false, reason }: '없는 경기장이에요' · '지금 열린 스페셜 경기장이 아니에요' · '출전할 팀이 없어요. 드래프트를
+ * 먼저 마쳐 주세요' · '이 팀은 이미 출전했어요' · the lock text · '코인이 부족해요'. Nothing changes on a refusal.
+ * Else the whole result is settled in the save and returned:
+ * { ok: true, kind: 's' | 'x', def, twist, team: { at, formation, ids, power, stars }, opp: { squad, lab, short, label, power, players },
+ *   match: { gf, ga, pk, winner, scorers, mom }, result: 'W' | 'D' | 'L', fee, coins (net change), trophies (change),
+ *   before, after (leagueInfo), promoted (leagues gained), relegated (boolean), shieldUsed (a loss the shield covered),
+ *   season (the season rank it reached), seasonEnd (syncSeason: the season that was over when it was booked) }
+ */
+function playStadium(save, at, id, rng = Math.random, now) {
+  const e = stadiumEntry(save, at, id, now);
+  if (!e.ok) return e;
+  const g = lg(save), { kind, def, t, half, fee } = e;
   if (half) countBestXI(g, now); // the match is played from here on (a shootout too)
 
   const seed = newSeed(rng);
   const c = stadiumCtx(save, def, t.formation, t.ids, seed);
-  const fee = st.fee;
   if ((def.twist || '') === 'nodraw' && c.m.pk) {
     // level after normal time where a winner is needed: the player takes the shootout (the user's request of
     // 2026-12-20). The fee is paid and the team used NOW, so leaving the page cannot take the match back.
@@ -20457,6 +20489,9 @@ function pkMatch(pk, c, done) {
   return { gf: pk.gf, ga: pk.ga, pk: done ? [m, o] : null, winner: done ? (done === 'W' ? 'DT' : 'OP') : null, scorers: same ? c.m.scorers : [], mom: same ? c.m.mom : null };
 }
 
+/** Why no other match may begin: a 승부차기 or a hand-played match waits ('' = nothing does). */
+const waits = (save) => (pkOf(save) ? PK_PENDING : lmOf(save) ? LM_PENDING : '');
+
 /**
  * The shootout that waits, for the screen, or null:
  * { kind: 's' | 'x' | 'c' | 'o', def, roundName ('' outside a tournament), gf, ga, my: [0 | 1], op: [0 | 1], score: [mine, theirs],
@@ -20571,6 +20606,174 @@ function autoShootout(save, rng = Math.random, now) {
     if (r.done) return r.final;
   }
   return null;
+}
+
+// ---------------------------------------------------------------------------
+// 직접 하는 경기 (the owner's "일반 경기도 기존의 정해진 2D 영상 말고 이걸로 ㄱㄱ", 2026-12-23): a stadium, special or tournament match is
+// played by hand (live.js), and the played score is the result. 자동 경기 (playStadium, playCupRound) stays as the other way.
+//
+// From the kick-off the match waits in save.league.lm: the fee is paid, the team used, the 베스트 VII's match of the day counted, the
+// opponent drawn by the seed. It is settled once, by finishHandMatch (the final whistle) or forfeitHandMatch (given up: 0:3).
+// Whoever closes the game in the middle may go on ONCE, with the goals and the clock of where it broke off (handPlace notes them), so
+// nothing is won by it; a second time, or a break in the 승부차기, is a defeat.
+// ---------------------------------------------------------------------------
+
+const LM_PENDING = '진행 중인 경기를 먼저 끝내 주세요';
+/** So often a match may be opened: the kick-off and one 이어서 하기. */
+const HAND_OPENS = 2;
+
+/** The hand-played match that waits, with its definition, or null (a broken one is dropped). */
+function lmOf(save) {
+  const g = isObj(save) && isObj(save.league) ? save.league : null;
+  const lm = g && isObj(g.lm) ? g.lm : null;
+  if (!lm) return null;
+  const run = lm.k === 'c' ? cupRun(save) : null;
+  const def = lm.k === 'c' ? (run && run.def.id === lm.id ? run.def : null) : (lm.k === 'x' ? SPECIALS : STADIUMS).find((d) => d.id === lm.id) || null;
+  if (!def || !validIds(lm.ids)) { delete g.lm; return null; }
+  return { lm, def, run };
+}
+const lmCtx = (save, p) => (p.lm.k === 'c' ? { ...cupCtx(save, p.run, p.lm.seed), k: p.run.won } : stadiumCtx(save, p.def, p.lm.formation, p.lm.ids, p.lm.seed));
+
+/**
+ * How strong the computer plays, so that a match by hand is worth to an average player what the 예상 승률 says. HAND_WIN: what
+ * the bot 'average' of the bench gets (%, 120 matches a point, 2026-12-23, results/byhand-measure) when his team is `at` points above (< 0:
+ * below) the computer's (보통). By hand fewer matches end level than in the simulation, so a win and a defeat are weighed together:
+ * win - HAND_LOSS x loss is what stays the same. 0 would keep the shown chance to win, about 0.75 the 코인 and 트로피 of many matches (a
+ * defeat costs what a win brings, and half of its 트로피); this lies between: some wins more than shown, a little less income. ko = a
+ * winner is needed.
+ */
+const HAND_WIN = Object.freeze({
+  at: Object.freeze([-20, -16, -12, -8, -4, 0, 5, 10]),
+  win: Object.freeze([4, 7, 13, 25, 45, 67, 83, 93]), loss: Object.freeze([88, 81, 71, 52, 31, 14, 3, 1]), ko: Object.freeze([6, 10, 20, 38, 60, 80, 93, 97]),
+});
+const HAND_LOSS = 0.4;
+/** 5 대 5 leaves a hand more room: the computer's five play so many points better (measured). */
+const HAND_FIVE = 3.5;
+/** The teams play as if mine had this mean 경기력, at the least and the most (beyond it the engine knows few differences any more). */
+const HAND_BASE = [80, 100];
+/** [mine, theirs]: the points by which the two teams play above their cards. */
+function handEdge(mine, opp, ko) {
+  const o = matchOdds(strength(mine), strength(opp)), { at, win, loss } = HAND_WIN;
+  const want = 100 * (ko ? o.win + o.draw / 2 : o.win - HAND_LOSS * o.loss), c = ko ? HAND_WIN.ko : win.map((w, k) => w - HAND_LOSS * loss[k]);
+  let i = 1;
+  while (i < c.length - 1 && c[i] < want) i += 1;
+  const gap = Math.max(-22, Math.min(14, at[i - 1] + ((want - c[i - 1]) / (c[i] - c[i - 1])) * (at[i] - at[i - 1])));
+  const five = mine.players.length < 7 ? HAND_FIVE : 0;
+  const a = meanOvr(mine.players), b = meanOvr(opp.players), base = Math.max(HAND_BASE[0], Math.min(HAND_BASE[1], a));
+  return [base - a, base - gap + five - b].map((x) => Math.round(x * 10) / 10);
+}
+
+/**
+ * The hand-played match that waits, for the screens, or null:
+ * { ok: true, hand: true, kind: 's' | 'x' | 'c', def, twist, ko (a winner is needed), half, round, roundName, left (how often it may be opened
+ *   yet), broken (it broke off in the 승부차기), place: { clock (s), et, goals: [{ side, slot, minute }] }, seed, edge (handEdge),
+ *   team: { at, formation, ids, power, stars, players: [7] }, opp: { squad, lab, short, label, power, players: [7] } }
+ * In 5 대 5 the two of each team who do not play carry bench: true.
+ */
+function handMatch(save) {
+  const p = lmOf(save);
+  if (!p) return null;
+  const { lm, def, run } = p, twist = lm.k === 'c' ? '' : def.twist || '', ko = lm.k === 'c' || twist === 'nodraw';
+  const c = lmCtx(save, p), oppOf = oppOut(c.opp);
+  let players = c.mine.team.players;
+  if (twist === 'five') {
+    const all = teamPower(save, lm.formation, lm.ids).team.players, on = new Set(players.map((x) => x.id));
+    players = all.map((x) => (on.has(x.id) ? x : { ...x, bench: true }));
+    const five = new Set(c.opp.team.players.map((x) => x.id)), seven = squadTeam(c.opp.squad, DB).players, lift = c.opp.team.players[0].ovr - seven.find((x) => x.id === c.opp.team.players[0].id).ovr;
+    oppOf.players = seven.map((x) => c.opp.team.players.find((y) => y.id === x.id) || { ...x, ovr: Math.max(40, x.ovr + lift), bench: !five.has(x.id) });
+  }
+  return {
+    ok: true, hand: true, kind: lm.k, def, twist, ko, half: lm.bx === true, round: run ? run.won + 1 : 0, roundName: run ? CUP_ROUNDS[run.won] : '', last: !!run && run.won === CUP_ROUNDS.length - 1,
+    left: Math.max(0, HAND_OPENS - lm.n), broken: lm.e === 2, place: { clock: lm.c, et: lm.e === 1, goals: lm.g.map(([side, slot, minute]) => ({ side, slot, minute })) },
+    seed: lm.seed, edge: handEdge(c.mine.team, c.opp.team, ko),
+    team: { at: lm.at, formation: lm.formation, ids: lm.ids.slice(), power: c.mine.power, stars: c.mine.stars, players }, opp: oppOf,
+  };
+}
+
+/** Kick-off of a match played by hand: at a stadium / special (playStadium's checks), or with id null the next round of the tournament. handMatch() or a refusal. */
+function startHandMatch(save, at, id = null, rng = Math.random, now) {
+  if (id === null) {
+    if (!isObj(save)) return { ok: false, reason: '저장 데이터가 없어요' };
+    if (waits(save)) return { ok: false, reason: waits(save) };
+    const run = cupRun(save);
+    if (!run) return { ok: false, reason: '진행 중인 토너먼트가 없어요' };
+    const lm = { k: 'c', id: run.def.id, at: run.at, formation: run.formation, ids: run.ids.slice(), seed: newSeed(rng), fee: 0, t: toDate(now).getTime(), n: 1, c: 0, e: 0, g: [] };
+    if (run.bx) lm.bx = true;
+    lg(save).lm = lm;
+    return handMatch(save);
+  }
+  const e = stadiumEntry(save, at, id, now);
+  if (!e.ok) return e;
+  const g = lg(save), { kind, def, t, half, fee } = e;
+  if (half) countBestXI(g, now);
+  addCoins(save, -fee);
+  if (!half) markUsed(g, t.at);
+  g.lm = { k: kind, id: def.id, at: half ? 0 : t.at, formation: t.formation, ids: t.ids.slice(), seed: newSeed(rng), fee, t: toDate(now).getTime(), n: 1, c: 0, e: 0, g: [] };
+  if (half) g.lm.bx = true;
+  return handMatch(save);
+}
+
+/** Notes where the running match stands: { clock (s), et, pens, goals }. False when none runs. */
+function handPlace(save, at) {
+  const p = lmOf(save);
+  if (!p || !isObj(at)) return false;
+  const { lm } = p;
+  lm.c = Math.max(lm.c, Math.min(999, Math.floor(Number(at.clock) || 0)));
+  lm.e = Math.max(lm.e, at.pens ? 2 : at.et ? 1 : 0);
+  if (Array.isArray(at.goals) && at.goals.length >= lm.g.length) lm.g = at.goals.slice(0, LIVE_SCORE_MAX * 2).map((x) => [x.side === 1 ? 1 : 0, Math.trunc(Number(x.slot)) || 0, Math.trunc(Number(x.minute)) || 1]);
+  return true;
+}
+
+/** 이어서 하기: opens the match that broke off once more. handMatch() or { ok: false } (then only forfeitHandMatch is left). */
+function resumeHandMatch(save) {
+  const h = handMatch(save);
+  if (!h) return { ok: false, reason: '진행 중인 경기가 없어요' };
+  if (!h.left || h.broken) return { ok: false, reason: '다시 이어서 할 수 없는 경기예요' };
+  lg(save).lm.n += 1;
+  return handMatch(save);
+}
+
+/**
+ * The final whistle: books the match that waits with the played score, once, and returns what playStadium / playCupRound return, with
+ * hand: true. live = { gf, ga, pk: [mine, theirs] | null, scorers: [{ team, id, name, minute }], mom: { team, id, name } | null }.
+ */
+function finishHandMatch(save, live, now, forfeit = '') {
+  const p = lmOf(save);
+  if (!p) return { ok: false, reason: '진행 중인 경기가 없어요' };
+  const { lm, def, run } = p, c = lmCtx(save, p), ko = lm.k === 'c' || def.twist === 'nodraw', l = isObj(live) ? live : {};
+  const n = (v) => Math.max(0, Math.min(LIVE_SCORE_MAX, Math.floor(Number(v)) || 0)), gf = n(l.gf), ga = n(l.ga);
+  const pk = ko && gf === ga && Array.isArray(l.pk) ? [n(l.pk[0]), n(l.pk[1])] : null;
+  // (a knockout is never level: without a 승부차기 that somebody won it is lost)
+  const winner = gf !== ga ? (gf > ga ? 'DT' : 'OP') : pk && pk[0] > pk[1] ? 'DT' : ko ? 'OP' : null;
+  const m = isObj(l.mom) && typeof l.mom.id === 'string' ? { team: l.mom.team === 'OP' ? 'OP' : 'DT', id: l.mom.id, name: String(l.mom.name || '') } : null;
+  const match = { gf, ga, pk, winner, scorers: liveScorers(l), mom: m };
+  delete lg(save).lm;
+  const out = lm.k === 'c'
+    ? settleCup(save, { run, def, k: c.k, r: c.r, opp: c.opp, mine: c.mine, match, won: winner === 'DT' }, now)
+    : settleStadium(save, { def, kind: lm.k, at: lm.bx === true ? BESTXI_AT : lm.at, formation: lm.formation, ids: lm.ids, half: lm.bx === true, fee: lm.fee, feePaid: true, result: winner === 'DT' ? 'W' : winner === 'OP' ? 'L' : 'D', match, mine: c.mine, opp: c.opp }, now);
+  out.hand = true;
+  if (forfeit) out.forfeit = 'loss';
+  return out;
+}
+
+/** The match that waits is given up: a 0:3 defeat, booked like any other. */
+const forfeitHandMatch = (save, now) => finishHandMatch(save, { gf: 0, ga: 3, scorers: [] }, now, 'loss');
+
+/** A 친선 경기 by hand against a friend's 베스트 VII: handMatch's shape, nothing noted in the save. */
+function handFriendly(save, at, friend) {
+  const r = playFriendly(save, at, friend, () => 0.5);
+  if (!r.ok) return r;
+  return {
+    ok: true, hand: true, friendly: true, kind: 'f', def: r.def, twist: '', ko: false, half: false, round: 0, roundName: '', left: 0, broken: false,
+    place: { clock: 0, et: false, goals: [] }, seed: newSeed(Math.random), last: false, edge: handEdge(r.team, r.opp, false), team: r.team, opp: r.opp,
+  };
+}
+/** ... and its result with the played score, in playFriendly's shape. */
+function finishHandFriendly(save, at, friend, live) {
+  const r = playFriendly(save, at, friend, () => 0.5);
+  if (!r.ok) return r;
+  const gf = Math.max(0, Math.trunc(Number(live.gf)) || 0), ga = Math.max(0, Math.trunc(Number(live.ga)) || 0);
+  return { ...r, hand: true, result: gf > ga ? 'W' : gf < ga ? 'L' : 'D', match: { gf, ga, pk: null, winner: gf > ga ? 'DT' : gf < ga ? 'OP' : null, scorers: liveScorers(live), mom: live.mom || null } };
 }
 
 // ---------------------------------------------------------------------------
@@ -20754,7 +20957,7 @@ function startCup(save, at, cupId, rng = Math.random, now) {
   const g = lg(save);
   const def = cupDef(cupId);
   if (!def) return { ok: false, reason: '없는 토너먼트예요' };
-  if (pkOf(save)) return { ok: false, reason: PK_PENDING };
+  if (waits(save)) return { ok: false, reason: waits(save) };
   if (cupRun(save)) return { ok: false, reason: '진행 중인 토너먼트를 먼저 끝내 주세요' };
   const t = findTeam(save, at);
   if (!t) return { ok: false, reason: '출전할 팀이 없어요. 드래프트를 먼저 마쳐 주세요' };
@@ -20811,7 +21014,7 @@ function grant(save, offer, rng) {
 function playCupRound(save, rng = Math.random, now) {
   if (!isObj(save)) return { ok: false, reason: '저장 데이터가 없어요' };
   const g = lg(save);
-  if (pkOf(save)) return { ok: false, reason: PK_PENDING };
+  if (waits(save)) return { ok: false, reason: waits(save) };
   const run = cupRun(save);
   if (!run) return { ok: false, reason: '진행 중인 토너먼트가 없어요' };
   const def = run.def;
@@ -21117,7 +21320,7 @@ function duelOffer(half = false, save = null) {
  */
 function playDuel(save, at, rival, rng = Math.random, now) {
   if (!isObj(save)) return { ok: false, reason: '저장 데이터가 없어요' };
-  if (pkOf(save)) return { ok: false, reason: PK_PENDING };
+  if (waits(save)) return { ok: false, reason: waits(save) };
   const t = findTeam(save, at);
   if (!t) return { ok: false, reason: '출전할 팀이 없어요. 드래프트를 먼저 마쳐 주세요' };
   if (t.used) return { ok: false, reason: '이 팀은 이미 출전했어요' };
@@ -21176,7 +21379,7 @@ function settleDuel(save, { t, mine, pm, rival, oppPlayers, oppPower, given = fa
 function liveDuelTeam(save, at) {
   if (!isObj(save)) return { ok: false, reason: '저장 데이터가 없어요' };
   const g = lg(save);
-  if (pkOf(save)) return { ok: false, reason: PK_PENDING };
+  if (waits(save)) return { ok: false, reason: waits(save) };
   if (g.dl) return { ok: false, reason: '끝나지 않은 온라인 대전이 있어요' };
   const t = findTeam(save, at);
   if (!t) return { ok: false, reason: '출전할 팀이 없어요. 드래프트를 먼저 마쳐 주세요' };
@@ -21217,6 +21420,11 @@ function liveDuelPending(save) {
 }
 
 const LIVE_SCORE_MAX = 30;
+/** The goals of a played match (live-sim liveResult), checked. */
+const liveScorers = (live) => (isObj(live) && Array.isArray(live.scorers) ? live.scorers : []).filter(isObj).slice(0, LIVE_SCORE_MAX * 2).map((s) => ({
+  team: s.team === 'OP' ? 'OP' : 'DT', id: typeof s.id === 'string' ? s.id : '', name: L.cleanName(s.name) || (s.name === '자책골' ? '자책골' : '선수'),
+  minute: Math.max(1, Math.min(90, Math.round(Number(s.minute)) || 1)),
+}));
 /**
  * Full time (or the end by other means) of the hand-played 온라인 대전 that startLiveDuel noted.
  * rival = { uid, name, power, players: [{ id, name, pos, ovr }] } (what the other browser said of itself),
@@ -21239,10 +21447,7 @@ function finishLiveDuel(save, rival, live, forfeit = '', now) {
   const given = forfeit === 'win' && gf <= ga;
   if (forfeit === 'win' && gf <= ga) gf = Math.max(3, ga + 1);
   if (forfeit === 'loss' && ga <= gf) ga = Math.max(3, gf + 1);
-  const scorers = (isObj(live) && Array.isArray(live.scorers) ? live.scorers : []).filter(isObj).slice(0, LIVE_SCORE_MAX * 2).map((s) => ({
-    team: s.team === 'OP' ? 'OP' : 'DT', id: typeof s.id === 'string' ? s.id : '', name: L.cleanName(s.name) || (s.name === '자책골' ? '자책골' : '선수'),
-    minute: Math.max(1, Math.min(90, Math.round(Number(s.minute)) || 1)),
-  }));
+  const scorers = liveScorers(live);
   const r = isObj(rival) ? rival : {};
   const oppPlayers = (Array.isArray(r.players) ? r.players : []).filter(isObj).slice(0, 7).map((p, i) => ({
     id: typeof p.id === 'string' ? p.id : `x${i}`, person: '', name: L.cleanName(p.name) || `${i + 1}번`,
@@ -21385,7 +21590,7 @@ function onlineOffer(save, half = false) {
 function startOnline(save, at, pool, rng = Math.random, now) { // eslint-disable-line no-unused-vars -- now: like startCup
   if (!isObj(save)) return { ok: false, reason: '저장 데이터가 없어요' };
   const g = lg(save);
-  if (pkOf(save)) return { ok: false, reason: PK_PENDING };
+  if (waits(save)) return { ok: false, reason: waits(save) };
   if (onlineState(save)) return { ok: false, reason: '진행 중인 온라인 토너먼트를 먼저 끝내 주세요' };
   const t = findTeam(save, at);
   if (!t) return { ok: false, reason: '출전할 팀이 없어요. 드래프트를 먼저 마쳐 주세요' };
@@ -21423,7 +21628,7 @@ function onlineCtx(save, st, seed) {
 function playOnlineRound(save, rng = Math.random, now) {
   if (!isObj(save)) return { ok: false, reason: '저장 데이터가 없어요' };
   const g = lg(save);
-  if (pkOf(save)) return { ok: false, reason: PK_PENDING };
+  if (waits(save)) return { ok: false, reason: waits(save) };
   const st = onlineState(save);
   if (!st) return { ok: false, reason: '진행 중인 온라인 토너먼트가 없어요' };
   const seed = newSeed(rng);
@@ -21539,7 +21744,7 @@ function matchShareText(res) {
   }
 }
 
-return { relegationLine, leagueInfo, promoteNow, seasonNo, seasonName, afterSeason, seasonRank, syncSeason, seasonEndText, seasonInfo, seasonDue, seasonLog, finishedTeams, BESTXI_AT, halfPrize, BESTXI_HALVES, bestXITeam, entryTeams, openTeam, openTeamCount, teamPower, RIVAL_STARS, rivalStars, lockText, currentSpecial, countdownText, feeOf, lossAt, stadiumList, specialNow, bestXIDay, BESTXI_DAY_MSG, playStadium, oppFor, cupOppFor, trialMatch, PK_ROUNDS, PK_MAX, shootout, pendingMatch, shootoutKick, shootoutOdds, autoShootout, packWaitText, addWinPack, packSlots, openWinPack, cupOffers, cupRun, cupDay, cupList, refreshCup, startCup, playCupRound, xiTeam, playFriendly, REC_WIN, CUP_REC_WIN, winOdds, teamOdds, teamCupOdds, oppRange, recOvr, cupOdds, cupRec, duelRivals, duelRival, duelOffer, playDuel, liveDuelTeam, practiceTeam, startLiveDuel, liveDuelPending, finishLiveDuel, forfeitLiveDuel, onlineSeats, ONLINE_ME, onlineRun, onlineOffer, startOnline, playOnlineRound, leagueSummary, matchShareText };
+return { relegationLine, leagueInfo, promoteNow, seasonNo, seasonName, afterSeason, seasonRank, syncSeason, seasonEndText, seasonInfo, seasonDue, seasonLog, finishedTeams, BESTXI_AT, halfPrize, BESTXI_HALVES, bestXITeam, entryTeams, openTeam, openTeamCount, teamPower, RIVAL_STARS, rivalStars, lockText, currentSpecial, countdownText, feeOf, lossAt, stadiumList, specialNow, bestXIDay, BESTXI_DAY_MSG, playStadium, oppFor, cupOppFor, trialMatch, PK_ROUNDS, PK_MAX, shootout, pendingMatch, shootoutKick, shootoutOdds, autoShootout, HAND_OPENS, HAND_WIN, HAND_LOSS, handEdge, handMatch, startHandMatch, handPlace, resumeHandMatch, finishHandMatch, forfeitHandMatch, handFriendly, finishHandFriendly, packWaitText, addWinPack, packSlots, openWinPack, cupOffers, cupRun, cupDay, cupList, refreshCup, startCup, playCupRound, xiTeam, playFriendly, REC_WIN, CUP_REC_WIN, winOdds, teamOdds, teamCupOdds, oppRange, recOvr, cupOdds, cupRec, duelRivals, duelRival, duelOffer, playDuel, liveDuelTeam, practiceTeam, startLiveDuel, liveDuelPending, finishLiveDuel, forfeitLiveDuel, onlineSeats, ONLINE_ME, onlineRun, onlineOffer, startOnline, playOnlineRound, leagueSummary, matchShareText };
 });
 
 // ---- ./sim.js ----
@@ -25799,6 +26004,7 @@ function createSession(o = {}) {
  * 연습: the same match in one browser, the away side played by the computer (live-sim's own player). Nothing
  * travels anywhere. o = { team, name, rival (the computer's team), rivalName, plan?, level? (live-tactics.js LEVELS), seed?,
  * seconds?, timers?, onStart, onFrame, onEnd }: the same calls as createSession's host (onEnd reason 'full' | 'quit').
+ * A stadium match played by hand adds decide, extra, edge, bench and from (live-sim createMatch).
  */
 function createPractice(o = {}) {
   const timers = o.timers || realTimers();
@@ -25806,7 +26012,7 @@ function createPractice(o = {}) {
   const names = [cleanLabel(o.name, 16) || '플레이어', cleanLabel(o.rivalName, 16) || '컴퓨터'];
   const call = (fn, ...args) => { if (typeof fn === 'function') { try { fn(...args); } catch (err) { console.error('[live-net] practice', err); } } };
   const seed = Number.isFinite(Number(o.seed)) ? Number(o.seed) : Math.floor(Math.random() * 2 ** 31);
-  const st = createMatch({ home: teams[0], away: teams[1], seed, ai: [false, true], kick: kickSide(o.kick), seconds: o.seconds, plans: [o.plan], level: o.level });
+  const st = createMatch({ home: teams[0], away: teams[1], seed, ai: [false, true], kick: kickSide(o.kick), seconds: o.seconds, plans: [o.plan], level: o.level, decide: o.decide === true, extra: o.extra, edge: o.edge, bench: o.bench, from: o.from });
   const clock = new Ticker();
   let input = readInput(null);
   let over = false, loop = 0, startT = 0, last = null;
@@ -25819,7 +26025,7 @@ function createPractice(o = {}) {
     over = true;
     if (loop) timers.clearInterval(loop);
     if (startT) timers.clearTimeout(startT);
-    call(o.onEnd, { started: true, reason, me: 0, teams, names, score: st.score.slice(), goals: last ? last.goals : [], win: st.win, pk: null, stats: statsOf(st), void: false });
+    call(o.onEnd, { started: true, reason, me: 0, teams, names, score: st.score.slice(), goals: last ? last.goals : [], win: st.win, pk: last && last.pk ? last.pk.sc.slice() : null, stats: statsOf(st), void: false });
   }
   function tick() {
     const now = timers.now();
@@ -25973,8 +26179,10 @@ function shirtNo(team, slot) {
  * plays), kick = the side that kicks off (0), seconds = the length on the clock (MATCH_SECONDS; tests play
  * shorter ones), plans = [home's, away's] plan code (live-tactics.js), level = how strong the computer plays (a LEVELS
  * id). The state is plain data (JSON-safe).
+ * Of a stadium match played by hand (league.js handMatch): edge = [home's, away's] points a side plays above its cards, bench =
+ * [slots, slots] who stand at the touchline (5 대 5), from = { clock (s), et, goals } of the match it goes on with.
  */
-function createMatch({ home, away, seed = 1, ai = [false, false], kick = 0, seconds = MATCH_SECONDS, decide = false, extra, plans = [], level = 'normal' } = {}) {
+function createMatch({ home, away, seed = 1, ai = [false, false], kick = 0, seconds = MATCH_SECONDS, decide = false, extra, plans = [], level = 'normal', edge = null, bench = null, from = null } = {}) {
   const teams = [liveTeam(home), liveTeam(away)];
   const players = [];
   for (let side = 0; side < 2; side++) {
@@ -25983,6 +26191,9 @@ function createMatch({ home, away, seed = 1, ai = [false, false], kick = 0, seco
       const b = baseOf(slots[i]);
       const tp = teams[side].players[i];
       players.push({ side, slot: i, pos: slots[i].pos, ovr: tp.ovr, bfx: b.fx, bfy: b.fy, x: 0, y: 0, vx: 0, vy: 0, dx: sgnOf(side), dy: 0, stun: 0, cd: 0, drb: 0, drbCd: 0, qs: 0, run: 0, sta: 1, act: null, come: 0, gear: 0, spent: 0, plant: 0, rest: 0, lunge: 0, clash: 0, ps: Array.isArray(tp.ps) ? tp.ps.slice() : [] });
+      const p = players[players.length - 1];
+      if (edge && Number(edge[side])) p.ovr = clamp(p.ovr + Number(edge[side]), 40, OVR_MAX);
+      if (bench && Array.isArray(bench[side]) && bench[side].includes(i) && p.pos !== 'GK') p.out = 1;
     }
   }
   const st = {
@@ -26005,8 +26216,20 @@ function createMatch({ home, away, seed = 1, ai = [false, false], kick = 0, seco
   st.len0 = st.len;
   st.etLen = T(clamp(Number(extra) || ET_SECONDS, 1, 600));   // tests play a shorter 연장전
   st.kick0 = st.kick;
+  if (isObj(from)) goOn(st, from);
   kickoff(st, st.kick);
   return st;
+}
+
+/** The match goes on where another one broke off: its goals and its clock. */
+function goOn(st, from) {
+  for (const g of Array.isArray(from.goals) ? from.goals : []) {
+    const side = g.side === 1 ? 1 : 0;
+    st.goals.push({ side, slot: clamp(Math.trunc(Number(g.slot)) || 0, -N, N - 1), minute: clamp(Math.trunc(Number(g.minute)) || 1, 1, 90) });
+    st.score[side] += 1;
+  }
+  if (from.et && st.dec) { st.et = 1; st.len += st.etLen; }
+  st.clock = clamp(T(Number(from.clock) || 0), 0, st.len - 1);
 }
 
 const isPlan = (v) => Number.isInteger(v) && v >= 0 && v < PLAN_CODES;
@@ -26028,8 +26251,12 @@ function kickoff(st, side) {
     p.run = 0; p.gear = 0; p.spent = 0; p.plant = 0; p.rest = 0; p.lunge = 0; p.clash = 0;
     p.sta = Math.min(1, p.sta + KO_BREATH);
   }
+  // 5 대 5: two of each side stand at the touchline, beside the middle
+  const sits = [0, 0];
+  for (const p of st.players) if (p.out) { p.x = worldX(p.side, MID_X - 5 - 3 * sits[p.side]++); p.y = -3.5; p.dx = 0; p.dy = 1; }
   // the kicker: the first forward of the side (slot 0 is a forward in every formation)
-  const k = side * N;
+  let k = side * N;
+  while (st.players[k].out) k += 1;
   const kp = st.players[k];
   kp.x = MID_X - sgnOf(side) * 0.9;
   kp.y = MID_Y;
@@ -26430,7 +26657,7 @@ function nearestOutfield(st, side, x, y, skip) {
   let best = -1, bd = Infinity;
   for (let i = side * N; i < side * N + N; i++) {
     const p = st.players[i];
-    if (i === skip || p.pos === 'GK') continue;
+    if (i === skip || p.pos === 'GK' || p.out) continue;
     const d = hyp(p.x - x, p.y - y) + (p.stun > 0 ? 4 : 0);
     if (d < bd) { bd = d; best = i; }
   }
@@ -26964,7 +27191,7 @@ function firstMan(st, hands) {
   // (the sides take turns at being asked first)
   for (let k = 0, i = (st.tick & 1) * N; k < 2 * N; k++, i = (i + 1) % (2 * N)) {
     const p = st.players[i];
-    if (i === b.no || (b.thru >> i) & 1 || p.stun > 0) continue;
+    if (i === b.no || (b.thru >> i) & 1 || p.stun > 0 || p.out) continue;
     const x = seg.x0 - p.x, y = seg.y0 - p.y, far = seg.v * DT + 4.6;
     if (x > far || x < -far || y > far || y < -far) continue;
     const c = p.pos === 'GK' ? hands.reach(st, i, seg) : meets(st, i, hands.heads);
@@ -27381,7 +27608,7 @@ function roomTo(st, side, x, y, v) {
   let room = 3;
   for (let o = (1 - side) * N; o < (1 - side) * N + N; o++) {
     const q = st.players[o], sd = segDist(q.x, q.y, b.x, b.y, x, y);
-    if (sd.u < 0.04) continue;
+    if (sd.u < 0.04 || q.out) continue;
     room = Math.min(room, sd.d - 3.2 * clamp((sd.u * d) / v - 0.2, 0, 1));
   }
   return room;
@@ -27396,7 +27623,7 @@ function aimOf(st, idx, mx, my) {
   const me = st.players[idx], sgn = sgnOf(me.side), len = hyp(mx, my), aimed = len > 0.3, far = st.ball.held > 0 && !throws(st, idx) ? ARM : FAR, help = helped(st, me.side);
   let best = -1, bestS = -Infinity;
   for (let j = me.side * N; j < me.side * N + N; j++) {
-    if (j === idx) continue;
+    if (j === idx || st.players[j].out) continue;
     const m = st.players[j], dx = m.x - me.x, dy = m.y - me.y, d = hyp(dx, dy);
     if (d < 3 || d > far) continue;
     let s;
@@ -27429,7 +27656,7 @@ function firstTo(st, side, x, y, t, lead) {
   const b = st.ball;
   for (let o = (1 - side) * N; o < (1 - side) * N + N; o++) {
     const q = st.players[o], top = maxSpeed(q);
-    if (q.stun > 0) continue;
+    if (q.stun > 0 || q.out) continue;
     for (let u = 0.15; u < 1.01; u += 0.1) {
       // (it slows down as it rolls: the first half of its way takes less than half of its time; he runs on for a moment as he does)
       const px = b.x + (x - b.x) * u, py = b.y + (y - b.y) * u, ball = t * u * (0.7 + 0.3 * u);
@@ -27577,7 +27804,7 @@ function kickBack(st) {
   let best = -1, bestS = Infinity;
   for (let j = me.side * N; j < me.side * N + N; j++) {
     const m = st.players[j];
-    if (j === k || m.pos === 'GK') continue;
+    if (j === k || m.pos === 'GK' || m.out) continue;
     if (-sgn * (m.x - me.x) < 2) continue;   // not behind the kicker
     const sc = Math.abs(hyp(m.x - me.x, m.y - me.y) - 11) + (m.pos === 'MF' ? 0 : 3);
     if (sc < bestS) { bestS = sc; best = j; }
@@ -28311,7 +28538,7 @@ function placed(st, i, x, y) {
 function bestPlaced(st, side, at, not = 0) {
   let best = -1, bd = Infinity;
   for (let i = side * N; i < side * N + N; i++) {
-    if ((not >> i) & 1 || st.players[i].pos === 'GK') continue;
+    if ((not >> i) & 1 || st.players[i].pos === 'GK' || st.players[i].out) continue;
     const d = placed(st, i, at.x, at.y);
     if (d < bd) { bd = d; best = i; }
   }
@@ -28699,6 +28926,7 @@ function movePlayers(st, inputs) {
   }
   for (let i = 0; i < st.players.length; i++) {
     const p = st.players[i];
+    if (p.out) continue;
     if (p.drbCd > 0) p.drbCd -= 1;
     if (p.drb > 0) { p.drb -= 1; if (b.owner !== i) p.drb = 0; }
     if (p.cd > 0) p.cd -= 1;
@@ -29118,7 +29346,7 @@ function viewOf(st, side) {
       const [x, y, vx, vy] = old.slice(i * 4, i * 4 + 4), X = Math.max(0, Math.min(FIELD.w, x + vx * age)), Y = Math.max(0, Math.min(FIELD.h, y + vy * age));
       v.X[i] = side ? FIELD.w - X : X; v.Y[i] = side ? FIELD.h - Y : Y; v.VX[i] = f * vx; v.VY[i] = f * vy;
     }
-    if (p.pos === 'GK') continue;
+    if (p.pos === 'GK' || p.out) continue;
     if (p.side === side) v.mine.push(i); else { v.foes.push(i); if (v.X[i] > v.last) v.last = v.X[i]; }
   }
   const b = seen(st, side), o = b.owner;
@@ -29748,7 +29976,7 @@ function options(st, side, c, x, y, { held = false, first = false } = {}) {
   // the team-mates
   for (let j = side * N; j < side * N + N; j++) {
     const m = st.players[j];
-    if (j === c || m.stun > 10) continue;
+    if (j === c || m.stun > 10 || m.out) continue;
     const mx = v.X[j], my = v.Y[j], dx = mx - x, dy = my - y, d = hyp(dx, dy);
     if (d < 4.5 || d > (held ? 36 : 58)) continue;
     const ux = dx / d, uy = dy / d;
@@ -29994,12 +30222,13 @@ function setPen(st) {
   const pk = st.pk, side = pk.side, sg = sgnOf(side);
   const gx = side === 0 ? FIELD.w : 0;
   const outfield = [];
-  for (let i = side * N; i < side * N + N; i++) if (st.players[i].pos !== 'GK') outfield.push(i);
+  for (let i = side * N; i < side * N + N; i++) if (st.players[i].pos !== 'GK' && !st.players[i].out) outfield.push(i);
   const kicker = outfield[pk.log[side].length % outfield.length];
   const keeper = keeperOf(st, 1 - side);
   let row = 0;
   for (let i = 0; i < st.players.length; i++) {
     const p = st.players[i];
+    if (p.out) continue;
     p.vx = 0; p.vy = 0; p.stun = 0; p.cd = 0; p.drb = 0; p.act = null;
     if (i === kicker) { p.x = gx - sg * (PK_SPOT + 2.4); p.y = MID_Y; p.dx = sg; p.dy = 0; continue; }
     if (i === keeper) { p.x = gx - sg * 0.9; p.y = MID_Y; p.dx = -sg; p.dy = 0; continue; }
@@ -32406,7 +32635,7 @@ __def("./version.js", function () {
 'use strict';
 // version.js - written by tools/stamp-version.mjs; do not edit by hand. The version of the files in game/
 // (update.js compares it with version.json on the server).
-const VERSION = '550cf8b3faad';
+const VERSION = 'e18492a2a685';
 
 return { VERSION };
 });
@@ -33997,6 +34226,9 @@ __def("./live.js", function () {
 //   liveView                       the match: the whole pitch from above, the score, the clock, the controls.
 //                                  go('live', { practice: true, at }) is a 연습 against the computer: the same
 //                                  screen, the away side played by the game, nothing counted (live-net createPractice)
+//                                  go('live', { hand: true, open: true }) plays the stadium or tournament match that waits in the save
+//                                  (league.js handMatch) on that screen, with friend and at a 친선 경기 against his team: the
+//                                  played score is the result (handOver)
 //   liveBusy(), askLeave()         for every other way out of a match (the logo): is something at stake, and the question
 //
 // The match itself is live-sim.js; who runs it and how it travels is live-net.js; which moment of it is drawn when is
@@ -34017,13 +34249,17 @@ const { icon } = __req("./art.js");
 const { onDuelLine, sendDuelLine } = __req("./hub.js");
 const { BET_CHOICES, cleanBet, createCalls, createSession, createPractice } = __req("./live-net.js");
 const { tabler } = __req("./tabler.js");
-const { ET_SECONDS, PK_PICK_S, minuteOf, liveResult, liveTeam, cleanLabel } = __req("./live-sim.js");
+const { ET_SECONDS, N, PK_PICK_S, minuteOf, liveResult, liveTeam, cleanLabel } = __req("./live-sim.js");
+const { bestPlayer } = __req("./live-stats.js");
+const { LAB } = __req("./data.js");
 const { MatchInput, HOLD_MS } = __req("./live-input.js");
 const { feltOf, padMenus, rumble } = __req("./live-pad.js");
 const { PLANS, planSay } = __req("./live-tactics.js");
 const { Film, GuestFilm } = __req("./live-loop.js");
 const { KITS, createMatchView } = __req("./view/match-view.js");
 const { createShow } = __req("./view/show.js");
+const { kitColor } = __req("./view/figure.js");
+const { lineOf } = __req("./view/reel.js");
 const { createMatchSound, sceneOf } = __req("./snd/match-sound.js");
 
 const ic = (name, size = 20) => icon(name, { size });
@@ -34043,6 +34279,10 @@ const VOICE_PEAK = 0.35;
 const VOICE_GAIN_MAX = 12;
 /** Where a hand-played match is played (a key of the venue table, MATCH_CONTRACT.md "View"). */
 const VENUE = 'night';
+/** The tab of the 경기장 screen a 직접 하는 경기 comes from, by its kind. */
+const TAB_OF = { s: 'stadium', x: 'special', c: 'cup', f: 'friendly' };
+/** So often (s of the clock) the save is told where a match that counts stands. */
+const NOTE_S = 10;
 
 let calls = null;
 
@@ -34129,6 +34369,12 @@ function writeBeat(b) {
 /** The page goes away in the middle of a match (or of a tournament, cup4.js): the next start of the game says what it cost. */
 function noteLeft(k, n) { writeBeat({ k, n, left: 1 }); }
 
+/** A match is being played in another tab of this browser right now. */
+function playedElsewhere() {
+  const b = readBeat();
+  return !!b && !b.left && !screen && Math.abs(Date.now() - b.t) < BEAT_FRESH_MS;
+}
+
 /** Says what a match cost that this browser never finished, and closes an old one that is still open in the save. */
 function lastMatch(app) {
   const b = readBeat();
@@ -34143,6 +34389,8 @@ function lastMatch(app) {
       app.toast('지난 온라인 대전을 중간에 나가서 패배 처리', { kind: 'bad' });
     }
   } catch (err) { console.error('[live] forfeit', err); }
+  // a stadium match that broke off waits on the 경기장 screen
+  if (G.handMatch(app.save)) app.toast('끝나지 않은 경기 있음 · 경기장에서 이어서 하기', { kind: 'info', icon: 'info' });
   if (!b) return;
   writeBeat(null);
   const n = Math.max(0, Math.floor(Number(b.n)) || 0);
@@ -34200,7 +34448,7 @@ function callBusy(app) {
  * 토너먼트 (its 참가비 is paid) until the room is back. Whoever leads the player away from it asks first (askLeave).
  */
 function liveBusy() {
-  return !!screen && (screen.cup ? !screen.ended || screen.cupOn() : screen.started && !screen.ended && screen.bet > 0);
+  return !!screen && (screen.counts ? !screen.ended : screen.cup ? !screen.ended || screen.cupOn() : screen.started && !screen.ended && screen.bet > 0);
 }
 /**
  * The question of the match's own back button, for a way out that is not on the match screen (the logo in the top bar).
@@ -34423,7 +34671,14 @@ class LiveScreen {
     this.root = root;
     this.app = app;
     // 연습 against the computer: the same screen, nothing counts and nobody else is in it
-    this.practice = !!params.practice;
+    // 직접 하는 경기: a stadium, special or tournament match that waits in the save (G.handMatch), or a 친선 경기 against a friend's team,
+    // against the computer too; the score played here is its result. `counts`: something hangs on it
+    this.hand = params.hand ? params.hand : null;
+    this.counts = !!this.hand && !this.hand.friendly;
+    this.friend = this.hand && params.friend ? params.friend : null;
+    this.notedAt = -1;
+    this.noted = '';
+    this.practice = !!params.practice || !!this.hand;
     // a 친선 경기 with a friend: two people play, and nothing counts either
     // 코인 내기: this many coins from each, taken at the kick-off; the winner gets both back at the end. Such a
     // match is played like a 친선 경기 otherwise (no trophies, no record: the user's "트로피는 안걸게", 2026-12-21)
@@ -34441,7 +34696,7 @@ class LiveScreen {
     this.role = this.practice || params.role === 'host' ? 'host' : 'guest';
     this.me = this.role === 'host' ? 0 : 1;
     this.at = params.at;
-    this.rival = this.practice ? { uid: '', name: '컴퓨터', power: 0 } : { uid: String(params.rival.uid || ''), name: cleanLabel(params.rival.name, 16) || '플레이어', power: Number(params.rival.power) || 0 };
+    this.rival = this.practice ? { uid: '', name: this.hand ? this.hand.opp.short : '컴퓨터', power: 0 } : { uid: String(params.rival.uid || ''), name: cleanLabel(params.rival.name, 16) || '플레이어', power: Number(params.rival.power) || 0 };
     this.film = this.role === 'host' ? new Film() : new GuestFilm(this.me);   // the newest frames of the match
     this.raf = 0;
     this.timers = [];
@@ -34464,7 +34719,10 @@ class LiveScreen {
     this.sound = createMatchSound({ sfx: (name) => this.sfx(name), me: this.me });
     this.win = root.ownerDocument.defaultView || globalThis;
     root.classList.add('lv-view');
-    const mine = this.free ? G.practiceTeam(app.save, this.at) : G.liveDuelTeam(app.save, this.at);
+    const h = this.hand, away = h && LAB[h.opp.lab] ? LAB[h.opp.lab] : null;
+    this.kits = h ? [KITS[0], { id: away && h.opp.lab !== 'DT' ? h.opp.lab : 'KL', shirt: away ? kitColor(away.color) : KITS[1].shirt }] : KITS;
+    this.venue = h ? h.def.art || (h.kind === 'c' ? (h.last ? 'final' : 'stand') : 'night') : VENUE;
+    const mine = h ? { ok: true, half: h.half, team: h.team } : this.free ? G.practiceTeam(app.save, this.at) : G.liveDuelTeam(app.save, this.at);
     this.mine = mine;
     this.draw();
     this.bind();
@@ -34477,7 +34735,11 @@ class LiveScreen {
       onStart: (x) => { this.film.start(x.teams); this.onStart(x); }, onFrame: (f, at) => this.onFrame(f, at), onEnd: (r) => this.onEnd(r),
       onSent: (n, i, at) => this.film.sent(n, i, at),
     };
-    if (this.practice) {
+    if (h) {
+      const [a, b] = [team, { formation: h.opp.formation, players: h.opp.players }].map((t, side) => { const l = lineOf(side ? t.players : h.team.players, t.formation); return { ...l, name: side ? h.opp.short : team.name }; });
+      const bench = [a, b].map((t) => t.players.flatMap((p, i) => (p.bench ? [i] : [])));
+      this.session = createPractice({ ...common, team: a, rival: b, rivalName: h.opp.short, edge: h.edge, bench, seed: h.seed, decide: h.ko, from: h.place, kick: h.place.clock > 0 ? 1 : 0 });   // (gone on with: the ball is theirs, or a reload would be worth a kick-off)
+    } else if (this.practice) {
       // the computer's team: my own formation, strength and 플레이스타일, so the match is level
       const rival = { name: '컴퓨터', formation: team.formation, players: team.players.map((p, i) => ({ id: `cpu${i}`, person: p.person, name: `컴퓨터 ${i + 1}`, pos: p.pos, ovr: p.ovr })) };
       this.session = createPractice({ ...common, rival, rivalName: '컴퓨터', level: L.settingLevel(app.save) });
@@ -34865,7 +35127,7 @@ class LiveScreen {
   draw() {
     const half = this.mine.half;
     this.root.innerHTML = `<div class="wrap lv">
-      <header class="view-head"><button type="button" data-act="quit" aria-label="경기 나가기">${ic('back', 22)}</button><h1>${this.practice ? '컴퓨터와 연습' : this.cup ? esc(this.cup.title || '온라인 토너먼트') : this.bet > 0 ? `코인 내기 ${fmt(this.bet)}` : this.fromFriends ? '친선 경기' : '온라인 대전'}</h1><span class="lv-keys" id="lv-keys" aria-hidden="true"><b>방향키</b>·<b>WASD</b> 이동 · <b>스페이스</b> 패스, 길게 슛 · <b>Shift</b> 드리블${this.practice ? '' : ' · <b>M</b> 마이크'}</span>
+      <header class="view-head"><button type="button" data-act="quit" aria-label="경기 나가기">${ic('back', 22)}</button><h1>${this.hand ? esc(`${this.hand.def.name}${this.hand.roundName ? ` · ${this.hand.roundName}` : ''}`) : this.practice ? '컴퓨터와 연습' : this.cup ? esc(this.cup.title || '온라인 토너먼트') : this.bet > 0 ? `코인 내기 ${fmt(this.bet)}` : this.fromFriends ? '친선 경기' : '온라인 대전'}</h1><span class="lv-keys" id="lv-keys" aria-hidden="true"><b>방향키</b>·<b>WASD</b> 이동 · <b>스페이스</b> 패스, 길게 슛 · <b>Shift</b> 드리블${this.practice ? '' : ' · <b>M</b> 마이크'}</span>
         ${this.practice ? '' : `<div class="lv-voice" id="lv-voice" hidden>
         <button type="button" class="lv-vbtn" id="lv-mic" data-act="mic" aria-pressed="false">${MIC_SVG}<span>마이크 켜기</span><i class="lv-vlv" id="lv-mic-lv" aria-hidden="true"><b></b></i></button>
         <button type="button" class="lv-vbtn is-on" id="lv-spk" data-act="spk" aria-pressed="true">${SPK_SVG}<span>상대 소리 켜짐</span><i class="lv-vlv" id="lv-spk-lv" aria-hidden="true"><b></b></i></button>
@@ -34873,11 +35135,11 @@ class LiveScreen {
       </div>`}
         <button type="button" class="lv-vbtn lv-pausebtn" id="lv-pause" data-act="pause" aria-pressed="false" title="일시정지" aria-label="일시정지">${tabler('player-pause', 18)}<span>일시정지</span></button>
         <button type="button" class="lv-vbtn lv-howbtn" id="lv-howbtn" data-act="how" aria-expanded="false" aria-controls="lv-how" title="조작법" aria-label="조작법">${tabler('device-gamepad-2', 18)}<span>조작법</span></button>
-        <span class="en" aria-hidden="true">${this.practice ? 'PRACTICE' : this.cup ? 'CUP' : this.bet > 0 ? 'BET' : this.fromFriends ? 'FRIENDLY' : 'LIVE'}</span></header>
+        <span class="en" aria-hidden="true">${this.hand ? 'MATCH' : this.practice ? 'PRACTICE' : this.cup ? 'CUP' : this.bet > 0 ? 'BET' : this.fromFriends ? 'FRIENDLY' : 'LIVE'}</span></header>
       <div class="lv-board" role="status" aria-live="polite">
-        <span class="lv-team is-home"><i class="lv-kit" style="background:${KITS[0].shirt}" aria-hidden="true"></i><b id="lv-n0"></b></span>
+        <span class="lv-team is-home"><i class="lv-kit" style="background:${this.kits[0].shirt}" aria-hidden="true"></i><b id="lv-n0"></b></span>
         <span class="lv-score"><b class="num" id="lv-s0">0</b><i aria-hidden="true">:</i><b class="num" id="lv-s1">0</b></span>
-        <span class="lv-team is-away"><b id="lv-n1"></b><i class="lv-kit" style="background:${KITS[1].shirt}" aria-hidden="true"></i></span>
+        <span class="lv-team is-away"><b id="lv-n1"></b><i class="lv-kit" style="background:${this.kits[1].shirt}" aria-hidden="true"></i></span>
         <span class="lv-clockbox">${tabler('stopwatch', 16)}<span class="lv-clock num" id="lv-clock">1'</span></span>
       </div>
       <div class="lv-stage" id="lv-stage">
@@ -34906,14 +35168,14 @@ class LiveScreen {
           <button type="button" class="lv-btn is-b" id="lv-b">${tabler('ball-football', 20)}슛<small>태클</small></button>
         </div>
       </div>
-      <p class="lv-help" id="lv-help">이동 <b>방향키</b> 또는 <b>W A S D</b> · <b>스페이스</b> 짧게 누르면 패스, 길게 누르면 슛, 공이 없을 때는 태클, 공이 떠서 올 때는 점프 헤딩. 오래 누를수록 선수 아래의 슛 게이지가 차서 더 세게 차요. 앞에 있는 동료 쪽으로 방향을 누른 채 패스하면 스루 패스. 공을 가지고 <b>Shift</b>(또는 <b>C</b>)를 누르면 드리블로 수비수를 뚫고 나가요. 공이 없을 때 <b>Shift</b>를 누르고 있으면 전력 질주, <b>Q</b>는 선수 교체. 플레이스타일이 있는 선수는 이름 옆에 로고가 보이고, 발동되면 그 선수 옆에 로고가 떠요. 공을 가진 선수, 공에 가장 가까운 선수를 내가 움직여요${this.practice ? '. 연습이라 보상과 기록은 없어요' : this.cup ? '. 온라인 토너먼트라서 지면 탈락이에요' : this.bet > 0 ? '. 이기면 건 코인을 모두 가져가요' : this.fromFriends ? '. 친선 경기라서 코인과 트로피는 그대로예요' : this.friendly ? '. 코인과 트로피는 그대로예요' : half && G.BESTXI_HALVES ? '. 베스트 VII라서 보상과 트로피가 절반이에요' : ''}.</p>
+      <p class="lv-help" id="lv-help">이동 <b>방향키</b> 또는 <b>W A S D</b> · <b>스페이스</b> 짧게 누르면 패스, 길게 누르면 슛, 공이 없을 때는 태클, 공이 떠서 올 때는 점프 헤딩. 오래 누를수록 선수 아래의 슛 게이지가 차서 더 세게 차요. 앞에 있는 동료 쪽으로 방향을 누른 채 패스하면 스루 패스. 공을 가지고 <b>Shift</b>(또는 <b>C</b>)를 누르면 드리블로 수비수를 뚫고 나가요. 공이 없을 때 <b>Shift</b>를 누르고 있으면 전력 질주, <b>Q</b>는 선수 교체. 플레이스타일이 있는 선수는 이름 옆에 로고가 보이고, 발동되면 그 선수 옆에 로고가 떠요. 공을 가진 선수, 공에 가장 가까운 선수를 내가 움직여요${this.hand ? (this.counts ? '. 이 점수가 그대로 경기 결과, 중간에 나가면 0 : 3 패배예요' : '. 친선 경기라서 코인과 트로피는 그대로예요') : this.practice ? '. 연습이라 보상과 기록은 없어요' : this.cup ? '. 온라인 토너먼트라서 지면 탈락이에요' : this.bet > 0 ? '. 이기면 건 코인을 모두 가져가요' : this.fromFriends ? '. 친선 경기라서 코인과 트로피는 그대로예요' : this.friendly ? '. 코인과 트로피는 그대로예요' : half && G.BESTXI_HALVES ? '. 베스트 VII라서 보상과 트로피가 절반이에요' : ''}.</p>
     </div>`;
     this.showHow(true, this.hold ? 0 : howSeen() < HOW_FIRST_N ? HOW_FIRST_MS : HOW_LATER_MS);
     this.drawHow();
     howCount();
     const box = this.$('#lv-stage'), reduced = () => !!this.app.reducedMotion;
     if (this.app.volumeSliders) this.app.volumeSliders(this.$('#lv-vols'), 'lv');   // 음악 · 관중 · 효과음 · 화면 소리 (snd/volumes.js)
-    this.view = createMatchView(box, { me: this.me, kits: KITS, venue: VENUE, quality: 'auto', reduced, fx: () => this.fxOn() });
+    this.view = createMatchView(box, { me: this.me, kits: this.kits, venue: this.venue, quality: 'auto', reduced, fx: () => this.fxOn() });
     this.story = createShow({ box, view: this.view, sound: this.sound, me: this.me, reduced });
   }
 
@@ -34943,7 +35205,8 @@ class LiveScreen {
     this.root.dataset.in = this.input.device;
     // the page goes away (closed, reloaded): that is leaving the match. The other player hears it at once - and has his
     // win, not "the line broke at 0 : 0" -, and what it cost me is told at the next start (noteLeft)
-    this.onHide = () => { if (this.practice || this.ended) return; this.closing = true; try { this.session.leave(); } catch (err) { /* gone */ } };
+    // (a match of the 경기장 may be gone on with once: where it stands is noted, league.js handPlace)
+    this.onHide = () => { if (this.counts && !this.ended) { this.note(true); writeBeat(null); } if (this.practice || this.ended) return; this.closing = true; try { this.session.leave(); } catch (err) { /* gone */ } };
     this.win.addEventListener('pagehide', this.onHide);
     this.root.onclick = (e) => {
       const b = e.target.closest('[data-act]');
@@ -35106,7 +35369,7 @@ class LiveScreen {
       try { app.store.save(app.save); } catch (err) { console.error('[live] store.save', err); }
     }
     this.started = true;
-    if (!this.practice) { this.beat(); this.beatT = setInterval(() => this.beat(), BEAT_MS); }
+    if (!this.practice || this.counts) { this.beat(); this.beatT = setInterval(() => this.beat(), BEAT_MS); }
     this.teams = teams;
     this.names = names;
     this.view.setTeams(teams);
@@ -35135,7 +35398,20 @@ class LiveScreen {
   /** The newest moment of the match (live-net): kept for the picture, which follows at its own pace (frame). */
   onFrame(f, at) {
     this.film.push(f, at);
+    this.last = f;
+    if (this.counts) this.note(false);
     if (!this.raf) this.frame();   // a page that draws no frames (a test) still shows the newest one
+  }
+
+  /** Where the match stands goes into the save: at every goal, at a new part of it, every NOTE_S seconds, and when the page goes away. */
+  note(now) {
+    const f = this.last;
+    if (!f || this.ended) return;
+    const key = `${f.goals.length} ${f.et} ${f.phase === 'pens'}`;
+    if (!now && key === this.noted && f.clock - this.notedAt < NOTE_S) return;
+    this.noted = key; this.notedAt = f.clock;
+    if (!G.handPlace(this.app.save, { clock: f.clock, et: !!f.et, pens: f.phase === 'pens', goals: f.goals })) return;
+    try { this.app.store.save(this.app.save); } catch (err) { console.error('[live] store.save', err); }
   }
 
   /** One picture of the display: the match goes on to this moment, with what is pressed now, and this moment is shown. */
@@ -35159,7 +35435,7 @@ class LiveScreen {
       if (felt) rumble(this.win, ...felt);
     }
     this.padSays(f);
-    this.sound.scene(sceneOf(f, { me: this.me, left: this.left(f), venue: VENUE }));
+    this.sound.scene(sceneOf(f, { me: this.me, left: this.left(f), venue: this.venue }));
     this.view.setFrame(this.story.frame(f, now));
     this.view.draw(now);
     this.words(f);
@@ -35218,6 +35494,7 @@ class LiveScreen {
 
   /** Off the match screen, back to where the match was asked. */
   home() {
+    if (this.hand) { this.app.go('stadium', { tab: TAB_OF[this.hand.kind] || 'stadium' }); return; }
     if (this.cup) this.app.go('cup4');
     else if (this.fromFriends) this.app.go('friends');
     else this.app.go('stadium', { tab: 'online' });
@@ -35232,10 +35509,12 @@ class LiveScreen {
       return false;
     }
     if (this.leaveDlg) return false;
-    if (!this.practice && (this.started || this.cup)) {
+    if ((!this.practice && (this.started || this.cup)) || this.counts) {
       this.input.letGo();   // what is held now is let go over the question
+      const stood = this.counts && !this.stopped();
+      if (stood) this.session.pause(true);
       const fee = this.cup ? this.stake()[1] : 0;
-      const text = this.cup ? `온라인 토너먼트 · 지금 나가면 탈락${fee ? ' · 참가비는 돌아오지 않음' : ''}` : this.bet > 0 ? `코인 내기 ${fmt(this.bet)} · 지금 나가면 패배 · 건 코인을 잃음` : this.fromFriends ? '친선 경기 · 기록 없음. 친구의 경기도 함께 종료' : '온라인 대전 · 기록 없음. 상대의 경기도 함께 종료';
+      const text = this.counts ? `${this.hand.def.name}${this.hand.roundName ? ` · ${this.hand.roundName}` : ''} · 지금 나가면 0 : 3 패배로 기록` : this.cup ? `온라인 토너먼트 · 지금 나가면 탈락${fee ? ' · 참가비는 돌아오지 않음' : ''}` : this.bet > 0 ? `코인 내기 ${fmt(this.bet)} · 지금 나가면 패배 · 건 코인을 잃음` : this.fromFriends ? '친선 경기 · 기록 없음. 친구의 경기도 함께 종료' : '온라인 대전 · 기록 없음. 상대의 경기도 함께 종료';
       const dlg = this.app.dialog({
         title: '경기를 나갈까요?',
         body: `<p class="dlg-text">${esc(text)}</p>`,
@@ -35244,7 +35523,7 @@ class LiveScreen {
       this.leaveDlg = dlg;   // onEnd closes it when the match ends by itself
       const ok = (await dlg) === true;
       if (this.leaveDlg === dlg) this.leaveDlg = null;
-      if (!ok || this.ended) return false;
+      if (!ok || this.ended) { if (stood && !this.ended) this.session.pause(false); return false; }
     }
     this.session.leave();
     return true;
@@ -35266,6 +35545,7 @@ class LiveScreen {
     if (stopped) stopped.hidden = true;
     this.freeze();
     const app = this.app;
+    if (this.hand) { this.handOver(r); return; }
     if (this.practice) {
       // a 연습 changes nothing: its score stays on the screen with two ways on
       if (r.reason === 'quit') { this.later(() => { if (this.root.isConnected) app.go('stadium', { tab: 'online' }); }, 0); return; }
@@ -35336,6 +35616,27 @@ class LiveScreen {
     this.later(() => { if (this.root.isConnected) app.go('stadium', { tab: 'online', shown: res && res.ok ? res : null }); }, r.reason === 'full' ? 1600 : 400);
   }
 
+  /** The end of a 직접 하는 경기: the played score is booked, once, and the 경기장 screen shows the result. Left in the middle it is a 0:3 defeat. */
+  handOver(r) {
+    if (this.settled) return;
+    this.settled = true;
+    const app = this.app, h = this.hand, full = r.reason === 'full', tab = TAB_OF[h.kind] || 'stadium';
+    let res = null;
+    if (full || this.counts) {
+      const live = { ...liveResult(r.teams, r.score, r.goals, 0), pk: r.pk, mom: null };
+      const best = full && r.stats ? bestPlayer(r.stats) : -1, man = best >= 0 ? r.teams[best < N ? 0 : 1].players[best % N] : null;
+      if (man) live.mom = { team: best < N ? 'DT' : 'OP', id: man.id, name: man.name };
+      res = !this.counts ? G.finishHandFriendly(app.save, this.at, this.friend, live) : full ? G.finishHandMatch(app.save, live, app.now()) : G.forfeitHandMatch(app.save, app.now());
+      if (this.counts) { try { app.store.save(app.save); } catch (err) { console.error('[live] store.save', err); } }
+      if (!full) app.toast('경기를 나가서 0 : 3 패배', { kind: 'bad' });
+    }
+    const banner = this.$('#lv-banner');
+    if (banner && full) { banner.hidden = false; banner.textContent = '경기 종료'; banner.dataset.kind = 'over'; }
+    this.pkPaint(null);
+    if (full) this.sfx(res && res.match && res.match.winner === 'DT' ? 'record' : 'stop');
+    this.later(() => { if (this.root.isConnected) app.go('stadium', { tab, shown: res && res.ok ? res : null }); }, full && !app.fast ? 1600 : 0);
+  }
+
   /**
    * 코인 내기: the stake taken at the kick-off is settled, once. { n, out: 'win' (both stakes come to me) | 'loss'
    * | 'back' (mine comes back: the line broke at a level score, the other side broke the match off where it could not be
@@ -35397,6 +35698,14 @@ const liveView = {
   id: 'live',
   render(root, params, app) {
     if (screen) { screen.destroy(); screen = null; }
+    if (params && params.hand) {
+      // (always from the save: what was handed over may be an old one after a step back in the browser)
+      const h = params.friend ? G.handFriendly(app.save, params.at, params.friend) : G.handMatch(app.save);
+      if (!h || !h.ok || (!params.friend && !params.open)) { root.innerHTML = '<div class="wrap lv"><p class="lv-help">경기장으로 이동</p></div>'; setTimeout(() => { if (root.isConnected) app.go('stadium'); }, 0); return; }
+      params.open = false;
+      screen = new LiveScreen(root, { ...params, hand: h, practice: true }, app);
+      return;
+    }
     const ok = params && (params.practice
       ? G.practiceTeam(app.save, params.at).ok
       : params.link && params.link.open && params.rival && G.practiceTeam(app.save, params.at).ok);
@@ -35432,7 +35741,7 @@ function resetLive() {
   if (screen) { try { screen.destroy(); } catch (err) { /* ignore */ } screen = null; }
 }
 
-return { askBet, linkFailText, BEAT_MS, BEAT_FRESH_MS, noteLeft, moveCoins, startLive, onCup, sendCup, callBusy, liveBusy, askLeave, cupCall, RING_MS, ring, HOW_FIRST_MS, HOW_LATER_MS, HOW_FIRST_N, inviteDuel, fairTeam, KEY_SIG_MS, liveView, resetLive };
+return { askBet, linkFailText, BEAT_MS, BEAT_FRESH_MS, noteLeft, playedElsewhere, moveCoins, startLive, onCup, sendCup, callBusy, liveBusy, askLeave, cupCall, RING_MS, ring, HOW_FIRST_MS, HOW_LATER_MS, HOW_FIRST_N, inviteDuel, fairTeam, KEY_SIG_MS, liveView, resetLive };
 });
 
 // ---- ./tabler.js ----
@@ -40162,6 +40471,323 @@ function turned(f) {
 const turnedEvent = (e) => ({ ...e, x: FIELD.w - e.x, y: FIELD.h - e.y, extra: e.name === 'post' ? 1 - e.extra : e.name === 'board' ? e.extra ^ 1 : e.extra });
 
 return { Tape, turned, turnedEvent };
+});
+
+// ---- ./view/reel.js ----
+__def("./view/reel.js", function () {
+'use strict';
+// view/reel.js - the scenes of a match that was not played by hand (토너먼트, 경기장, 친선, 대전 whose result the simulation has made) and
+// the kicks of its 승부차기, in the same picture as a match one plays: the same place, men, ball, camera and stories.
+//
+// What happened stands in the stored match: who scored, for whom, when. How it looked does not, so it is played here by the match
+// engine itself (live-sim.js): an attack begins with the ball at a midfielder's foot, somebody presses the attackers' keys (press), and
+// of many such attacks the ones are shown that end as the stored match says. An attack is a number (its seed): the engine plays the
+// same one again and again, so nothing has to be kept. Nothing here changes a result, and nothing is told that is not stored: the
+// scorer is the one of the match, who passed to him is not said.
+//
+// Without a canvas (jsdom) createReel() gives null, and highlight.js draws its own scenes as before.
+
+const { FORMATIONS } = __req("./data.js");
+const { FIELD, N, STOPS, TICK_HZ, createMatch, frameOf, liveTeam, mixFrames, step } = __req("./live-sim.js");
+const { createMatchSound, sceneOf } = __req("./snd/match-sound.js");
+const { KIT, kitColor } = __req("./view/figure.js");
+const { KITS, createMatchView } = __req("./view/match-view.js");
+const { GOAL_S, createShow } = __req("./view/show.js");
+const { Tape } = __req("./view/tape.js");
+
+const FORMS = ['222', '231', '321'];
+/** How strong attack and defence are while an attack is looked for: first like in a good match, later whatever scores. */
+const ODDS = [[93, 77], [96, 72], [99, 66]];
+/** A scene shows at most this much before its moment, and this much after a save or a miss (s). */
+const BEFORE = 5.4, AFTER = 1.15;
+/** An attack that takes longer than this is no scene (s). */
+const LONGEST = 9;
+const lim = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+/** Chance that is the same every time for the same number. */
+const dice = (seed) => { let r = ((Math.abs(Math.trunc(seed)) % 2147483000) * 7919 + 13) % 2147483647 || 1; const next = () => { r = (r * 16807) % 2147483647; return r / 2147483647; }; next(); next(); return next; };
+
+/** An attack of `side` that is about to begin: { st (the match), D (who presses its keys) }. forms = [home's, away's] or null. */
+function attack(side, seed, [oa, od] = ODDS[0], forms = null) {
+  const rnd = dice(seed), some = () => FORMS[Math.floor(rnd() * FORMS.length)], shape = [some(), some()].map((f, i) => (forms && forms[i]) || f);
+  const team = (o, formation) => ({ name: '', formation, players: Array.from({ length: N }, () => ({ name: '', ovr: o })) });
+  const st = createMatch({ home: team(side ? od : oa, shape[0]), away: team(side ? oa : od, shape[1]), seed: (seed % 1e9) + 1, ai: [side === 1, side === 0], seconds: 600 });
+  st.phaseT = 1;
+  for (let i = 0; i < 4 * TICK_HZ && !(st.phase === 'play' && !(st.ko > 0)); i++) step(st, []);
+  // everybody where he would be when an attack comes over the halfway line; d = metres from the goal that is attacked
+  const up = side ? -1 : 1, gx = side ? 0 : FIELD.w, near = (n) => (rnd() - 0.5) * n, deep = 44 + rnd() * 20;
+  const OURS = { FW: deep - 20, MF: deep, DF: deep + 26 }, THEIRS = { DF: deep - 24, MF: deep - 8, FW: deep + 14 };
+  st.players.forEach((p, i) => {
+    const mine = Math.floor(i / N) === side, gk = p.pos === 'GK', d = gk ? (mine ? FIELD.w - 12 : 3) : (mine ? OURS : THEIRS)[p.pos] + near(8);
+    Object.assign(p, { x: gx - up * d, y: gk ? FIELD.h / 2 : lim(p.bfy + near(12), 6, FIELD.h - 6), vx: gk ? 0 : up * 3, vy: 0, dx: mine ? up : -up, dy: 0, act: null });
+  });
+  const mids = []; st.players.forEach((p, i) => { if (Math.floor(i / N) === side && p.pos === 'MF') mids.push(i); });
+  const own = mids[Math.floor(rnd() * mids.length)], q = st.players[own];
+  Object.assign(st.ball, { x: q.x + up * 0.95, y: q.y, z: 0, vx: 0, vy: 0, vz: 0, owner: own, to: -1, last: own, kick: own, shot: -1, no: -1, noT: 0, safe: 0, rcv: null, dead: 0, deadBy: -1 });
+  st.koTo = -1; st.ctl[side] = own;
+  return { st, D: { side, up, gx, rnd, passes: 1 + Math.floor(rnd() * 3), keys: { mx: up, my: 0, a: 0, b: 0, g: 0, p: 70, s: 0 }, had: -1, t: 0, hold: 0.35 + rnd() * 0.5, corner: rnd() < 0.5 ? -1 : 1 } };
+}
+
+/** What the attacking side presses now: a pass or two to whoever stands best, on past the defenders, a shot from where one shoots. */
+function press(st, D) {
+  const b = st.ball, me = st.ctl[D.side], p = st.players[me], k = D.keys, foes = st.players.slice((1 - D.side) * N, (1 - D.side) * N + N);
+  const aim = (x, y, s) => { const l = Math.hypot(x, y) || 1; k.mx = x / l; k.my = y / l; k.s = s; };
+  if (b.owner !== me) { D.t = 0; const x = b.x + b.vx * 0.3 - p.x, y = b.y + b.vy * 0.3 - p.y; if (b.owner < 0 && Math.hypot(x, y) > 1) aim(x, y, 1); else aim(D.up, 0, 1); return k; }
+  if (D.had !== me) { D.had = me; D.t = 0; D.hold = 0.3 + D.rnd() * 0.45; }
+  D.t += 1 / TICK_HZ;
+  const x = D.gx - p.x, y = FIELD.h / 2 + D.corner * 7 - p.y, far = Math.hypot(x, FIELD.h / 2 - p.y), d = Math.hypot(x, y) || 1;
+  if (D.passes > 0 && D.t > D.hold && far > 15) {
+    let best = null, top = -Infinity;
+    for (let i = D.side * N; i < D.side * N + N; i++) {
+      const m = st.players[i], l = Math.hypot(m.x - p.x, m.y - p.y);
+      if (i === me || m.pos === 'GK' || l < 9 || l > 46) continue;
+      const v = (m.x - p.x) * D.up * 0.8 + Math.min(12, ...foes.map((o) => Math.hypot(o.x - m.x, o.y - m.y))) * 1.6 - l * 0.25;
+      if (v > top) { top = v; best = m; }
+    }
+    if (best) { aim(best.x + D.up * 3 - p.x, best.y - p.y, 0); if ((best.x - p.x) * D.up > 9 && D.rnd() < 0.5) k.g += 1; else k.a += 1; D.passes -= 1; D.t = -0.4; return k; }
+  }
+  if (far < 26 && D.t > 0.12 && (far < 17 || D.t > 0.5)) { aim(x, y, 0); k.p = Math.round(62 + D.rnd() * 26); k.b += 1; D.t = -0.5; return k; }
+  let sx = x / d, sy = y / d;
+  for (const m of foes) { const ox = m.x - p.x, oy = m.y - p.y, l = Math.hypot(ox, oy); if (l < 9 && m.pos !== 'GK' && ox * sx + oy * sy > 0) { const w = ((9 - l) / 9) * 0.9 * (ox * sy - oy * sx > 0 ? 1 : -1), tx = sx; sx += sy * w; sy -= tx * w; } }
+  aim(sx, sy, 1);
+  return k;
+}
+
+/** One step of an attack; what it told is in st.ev as ever. */
+const go = (A) => { const ins = [{}, {}]; ins[A.D.side] = press(A.st, A.D); step(A.st, ins); };
+
+/** What the attack A has come to in its last step: 'goal' 'save' 'post' 'miss' 'lost' or ''. A.seen, A.lost: kept in it. */
+function outcome(A) {
+  const { st, D } = A;
+  for (const e of st.ev.list) {
+    if (e.n <= (A.seen || 0)) continue;
+    A.seen = e.n;
+    if (e.name === 'goal') return e.extra === D.side ? 'goal' : 'lost';
+    if (e.name === 'own') return 'lost';
+    if ((e.name === 'parry' || e.name === 'catch') && e.extra === 1 && Math.floor(e.actor / N) !== D.side) return 'save';
+    if (e.name === 'post' || e.name === 'bar') return 'post';
+    if (e.name === 'miss') return 'miss';
+  }
+  A.lost = st.ball.owner >= 0 && Math.floor(st.ball.owner / N) !== D.side ? (A.lost || 0) + 1 : 0;
+  return A.lost > 20 ? 'lost' : '';
+}
+
+/**
+ * Looks for an attack of `side` that ends in a goal (goal = true) or in anything else at the goal. A generator, so that it can be done a
+ * little at a time: it yields now and then and returns { side, seed, odds, forms, kind, from, at (ticks: where the scene begins, its moment), slot
+ * (who scored, 0..6, or -1) }, or null when it has found nothing.
+ */
+function* search({ side, goal, seed, forms = null, tries = 260 }) {
+  let plain = null;
+  for (let k = 0; k < tries; k++) {
+    const odds = ODDS[k < 50 ? 0 : k < 120 ? 1 : 2], A = attack(side, seed + k * 101, odds, forms), start = A.st.tick, tape = new Tape(0.1); let kind = '';
+    yield;
+    while (!kind && A.st.tick - start < LONGEST * TICK_HZ) { go(A); for (const e of A.st.ev.list) if (e.n > tape.seen) { tape.seen = e.n; tape.events.push(e); } kind = outcome(A); if (A.st.tick % 60 === 0) yield; }
+    if (goal ? kind !== 'goal' : !['save', 'post', 'miss'].includes(kind)) continue;
+    const at = A.st.tick, last = A.st.goals[A.st.goals.length - 1], found = { side, seed: seed + k * 101, odds, forms, kind, at, from: Math.max(start, at - BEFORE * TICK_HZ), slot: goal ? last.slot : -1 };
+    if (goal && (last.slot < 0 || A.st.players[side * N + last.slot].pos === 'GK')) continue;
+    // a goal that came from a pass is the better scene; a man's way alone will do when no other comes soon
+    if (!goal || at - start > 2.2 * TICK_HZ && tape.story(side, at).passes.length) return found;
+    plain = plain || found;
+    if (k > 60) return plain;
+  }
+  return plain;
+}
+
+/** The attack `c` (of search) once more, up to where its scene begins. */
+function again(c) { const A = attack(c.side, c.seed, c.odds, c.forms); while (A.st.tick < c.from) go(A); A.seen = A.st.ev.n; return A; }
+
+/** Where the men stand for a kick of `side`, the kicker being the nth of his side; the rest at the edge of the box (as live-pens.js sets them). */
+function toSpot(st, side, nth) {
+  const up = side ? -1 : 1, gx = side ? 0 : FIELD.w, spot = 11 * (FIELD.w / 105), mid = FIELD.h / 2, field = st.players.map((p, i) => i).filter((i) => Math.floor(i / N) === side && st.players[i].pos !== 'GK');
+  const kicker = field[nth % field.length], keeper = st.players.findIndex((p, i) => Math.floor(i / N) !== side && p.pos === 'GK'); let row = 0;
+  st.players.forEach((p, i) => {
+    Object.assign(p, { vx: 0, vy: 0, stun: 0, cd: 0, act: null, dx: up, dy: 0 });
+    if (i === kicker) Object.assign(p, { x: gx - up * (spot + 2.4), y: mid }); else if (i === keeper) Object.assign(p, { x: gx - up * 0.9, y: mid, dx: -up });
+    else { Object.assign(p, { x: gx - up * (spot + 14 + (Math.floor(i / N) === side ? 0 : 3)), y: mid + ((row % 12) - 5.5) * 4.2 }); row += 1; }
+  });
+  Object.assign(st.ball, { x: gx - up * spot, y: mid, z: 0, vx: 0, vy: 0, vz: 0, spin: { side: 0, back: 0 }, owner: -1, to: -1, last: kicker, kick: kicker, shot: -1 });
+  st.ctl[side] = kicker; st.ctl[1 - side] = keeper;
+  Object.assign(st.pk, { side, kicker, keeper, stage: 0, t: 1e9, pick: [-1, -1], done: 0, held: 0 });
+}
+
+/** Seven men in the slots of a formation that has a place for each: the one named if it fits, else the first that does. */
+function lineOf(players, formation) {
+  const count = (l) => ['GK', 'DF', 'MF', 'FW'].map((p) => l.filter((x) => x.pos === p).length).join(), want = count(players), all = Object.values(FORMATIONS);
+  const f = [FORMATIONS[formation], ...all].find((x) => x && count(x.slots) === want) || FORMATIONS[formation] || all[0], left = players.slice();
+  const men = f.slots.map((s) => { const k = left.findIndex((p) => p.pos === s.pos); return k < 0 ? null : left.splice(k, 1)[0]; });
+  return { formation: f.id, players: men.map((m) => m || left.shift()) };
+}
+
+const WORD = { goal: '골', save: '선방', post: '골대', miss: '빗나감' };
+
+/**
+ * o = { box, home, away ({ name, players (7 of { id, name, pos, ovr }), formation, lab }), venue, cup, sfx(name), reduced() } -> the player
+ * of scenes, or null where nothing can be drawn:
+ *   play(scenes, { goal(i) })   the scenes (highlight.js buildScenes: kind, side, minute, shooter, goal) one after the other, before them the two
+ *                               teams; goal(i) = the goal number i of the match has been seen. A touch on the picture goes on to the next.
+ *   end(r)                      the whistle: winners and losers (r = { score, win, pk })
+ *   stand(side, nth)            승부차기: a kick of `side` is about to be taken by its nth man
+ *   kick(k, still)              ... and is taken: k = { aim 0 up 1 middle 2 down, dive, goal, miss }
+ *   destroy()
+ * All three come back as promises that never fail, at once after destroy().
+ */
+function createReel(o) { const r = new Reel(o); if (r.view.ctx) return r; r.destroy(); return null; }
+
+class Reel {
+  constructor({ box, home, away, venue = 'stand', cup = false, sfx = () => {}, reduced = () => false }) {
+    const doc = box.ownerDocument, el = this.el = doc.createElement('div'); this.win = doc.defaultView || globalThis;
+    el.className = 'hl hl-film'; el.innerHTML = '<div class="hl-stage"></div><p class="hl-cap" role="status" aria-live="polite"><span class="hl-cap-min num"></span> <b class="hl-cap-what"></b> <span class="hl-cap-who"></span></p>';
+    box.append(el);
+    this.stage = el.querySelector('.hl-stage'); this.names = [home.name, away.name]; this.venue = venue; this.dead = false; this.reduced = reduced;
+    const id = KIT[away.lab] && away.lab !== 'DT' ? away.lab : 'KL';
+    this.kits = [KITS[0], { id, shirt: away.color ? kitColor(away.color) : KITS[1].shirt }];
+    this.view = createMatchView(this.stage, { me: -1, kits: this.kits, venue, cup, quality: 'auto', reduced, fx: () => !reduced() });
+    this.sound = createMatchSound({ sfx, me: 0 });
+    this.show = createShow({ box: this.stage, view: this.view, sound: this.sound, me: 0, reduced, again: () => this.twice });
+    this.teams = [home, away].map((t) => liveTeam({ name: t.name, ...lineOf(t.players, t.formation) }));
+    this.forms = this.teams.map((t) => t.formation);
+    this.cast(this.teams);
+    this.base = 0; this.n = 0; this.goals = []; this.score = [0, 0]; this.raf = 0; this.now = null; this.films = []; this.job = null; this.next = null; this.twice = true;
+    this.tap = () => { if (this.next) this.next(); };
+    // any key but those that work a button or leave the page
+    this.key = (e) => { const t = e.target; if (!this.next || e.repeat || e.ctrlKey || e.altKey || e.metaKey || ['Tab', 'Escape', 'Shift'].includes(e.key) || (t && /^(BUTTON|A|INPUT|SELECT|TEXTAREA|SUMMARY)$/.test(t.tagName))) return; if (e.key === ' ') e.preventDefault(); this.next(); };
+    this.stage.addEventListener('pointerdown', this.tap); this.win.addEventListener('keydown', this.key);
+  }
+
+  /** Who is on the pitch. The numbers on the backs stay with the men, wherever a scene puts them. */
+  cast(teams) { this.view.setTeams(teams); this.show.setTeams(teams, this.names); this.shown = teams; if (!this.nos) this.nos = new Map(this.teams.flatMap((t, s) => t.players.map((p, i) => [p, this.view.nos[s * N + i]]))); this.view.nos = teams.flatMap((t) => t.players.map((p) => this.nos.get(p))); }
+
+  /** Runs `fn(now, dt)` before every picture until it says true (or the reel is over). */
+  run(fn) {
+    return new Promise((done) => {
+      const loop = (now) => {
+        if (this.dead) { done(); return; }
+        const dt = this.now === null ? 0 : lim((now - this.now) / 1000, 0, 0.1); this.now = now;
+        let end = true; try { end = fn(now, dt); } catch (err) { console.error('[reel]', err); }
+        if (end) { this.raf = 0; done(); } else this.raf = this.win.requestAnimationFrame(loop);
+      };
+      this.over = done; this.raf = this.win.requestAnimationFrame(loop);
+    });
+  }
+
+  /** Looks on for the attacks of the scenes to come, for so many ms. */
+  look(ms) {
+    const till = performance.now() + ms;
+    while (this.job && performance.now() < till) { const q = this.job.find.next(); if (q.done) { this.films[this.job.i] = q.value; this.job = null; this.want(); } }
+  }
+  want() {
+    const i = this.films.findIndex((f) => f === undefined);
+    if (i < 0) return;
+    const sc = this.list[i], side = sc.side === 'home' ? 0 : 1;
+    this.job = { i, find: search({ side, goal: sc.kind === 'goal', seed: 1 + (this.seed + i * 7717) % 9e8, forms: this.forms }) };
+  }
+
+  /** A frame of the engine as a frame of this match: its score, its clock, its place in the time of the reel. */
+  put(f, sc, now) {
+    const shift = this.base, events = f.events.map((e) => ({ ...e, n: e.n + this.n, tick: e.tick + shift, other: e.name === 'goal' ? -1 : e.other }));
+    const q = { ...f, tick: f.tick + shift, clock: sc ? (sc.minute / 90) * 150 : 0, events, score: this.score.slice(), goals: this.goals, et: 0 };
+    for (const e of events) if (e.n > (this.told || 0) && e.tick <= q.tick) { this.told = e.n; this.view.cue(e); this.sound.event(e); }
+    this.sound.scene(sceneOf(q, { me: 0, left: 60, venue: this.venue }));
+    this.view.setFrame(this.show.frame(q, now)); this.view.draw(now);
+  }
+
+  say(sc, what, who) { const $ = (s) => this.el.querySelector(s); $('.hl-cap-min').textContent = sc ? `${sc.minute}'` : ''; $('.hl-cap-what').textContent = what; $('.hl-cap-who').textContent = who; }
+
+  async play(list, { goal = () => {}, seed = 1 } = {}) {
+    this.list = list; this.seed = Math.abs(Math.trunc(seed)) % 1e9; this.films = list.map(() => undefined); this.want();
+    const last = list.map((s) => s.kind).lastIndexOf('goal'), pace = list.length > 5 ? 1.25 : 1;
+    await this.enter();
+    for (let i = 0; i < list.length && !this.dead; i++) {
+      const sc = list[i], side = sc.side === 'home' ? 0 : 1;
+      if (this.films[i] === undefined) { this.say(sc, `${this.names[side]}의 공격`, ''); await this.run(() => { this.look(12); return this.films[i] !== undefined; }); }
+      if (this.dead) return;
+      const film = this.films[i];
+      // (two goals at most are shown twice: the last one, and an only other one)
+      this.twice = i === last || list.filter((s) => s.kind === 'goal').length < 3;
+      if (film) await this.scene(sc, film, side, pace, goal); else if (sc.kind === 'goal') { this.count(sc, side, 0); goal(sc.goal); }
+    }
+  }
+
+  /** The two teams before the first scene; the looking for the scenes goes on behind it. */
+  async enter() {
+    const st = createMatch({ home: this.teams[0], away: this.teams[1], ai: [true, true] }); let t = 0; this.next = () => { t = Math.max(t, STOPS.start - 0.3); };
+    this.say(null, this.names.join(' : '), '');
+    await this.run((now, dt) => { t += dt; const f = frameOf(st); f.tick += t * TICK_HZ; this.put(f, null, now); if (t > STOPS.start - GOAL_S.cut) this.show.cut(now + (STOPS.start - t) * 1000); this.look(5); return t >= STOPS.start; });
+    this.base += (STOPS.start + 20) * TICK_HZ;
+  }
+
+  count(sc, side, slot) { this.score[side] += 1; this.goals = [...this.goals, { side, slot, minute: sc.minute }]; }
+
+  scene(sc, film, side, pace, goal) {
+    // the scorer of the match takes the place of the man who scores in this attack
+    const team = this.teams[side], who = sc.shooter || {}, s = Math.max(0, team.players.findIndex((p) => (who.id && p.id === who.id) || p.name === who.name)), cast = this.teams.slice();
+    if (film.slot >= 0 && s !== film.slot) { const l = team.players.slice(); [l[film.slot], l[s]] = [l[s], l[film.slot]]; cast[side] = { ...team, players: l }; }
+    this.cast(cast);
+    // (the goals before this one belong to men, not to places)
+    this.goals = this.goals.map((g) => (g.man ? { ...g, slot: Math.max(0, cast[g.side].players.indexOf(g.man)) } : g));
+    const A = again(film), first = A.st.tick; let a = frameOf(A.st), b = a, t = 0, at = 0, cut = false, left = false;
+    this.n = (this.told || 0) + 1000; this.told = this.n + A.st.ev.n;
+    this.say(sc, `${this.names[side]}의 공격`, '');
+    this.next = () => { left = true; };
+    const seen = () => { if (at) return; at = t; this.say(sc, WORD[film.kind], film.kind === 'goal' ? team.players[s].name : ''); if (film.kind === 'goal') { this.count(sc, side, film.slot); this.goals[this.goals.length - 1].man = team.players[s]; goal(sc.goal); } };
+    return this.run((now, dt) => {
+      const slow = at ? 1 : pace; t += dt * slow;
+      while (b.tick < first + t * TICK_HZ) { a = b; go(A); b = frameOf(A.st); if (A.st.tick >= film.at) seen(); if (A.st.phase === 'ready') break; }
+      const f = b.tick === a.tick ? b : mixFrames(a, b, lim(1 - (b.tick - first - t * TICK_HZ) / (b.tick - a.tick), 0, 1));
+      const all = !at ? Infinity : film.kind !== 'goal' ? at + AFTER : at + (this.twice ? STOPS.goal : GOAL_S.joy);
+      this.put(f, sc, now);
+      this.look(at ? 5 : 2);
+      if (!cut && all - t < GOAL_S.cut) { cut = true; this.show.cut(now + (all - t) * 1000); }
+      if (left) { seen(); this.show.cut(now); }
+      if (!left && t < all) return false;
+      this.base += b.tick - first + 90 * TICK_HZ; this.next = null; return true;
+    });
+  }
+
+  end(r) { this.say(null, '경기 종료', ''); this.next = null; return new Promise((done) => { this.over = done; if (this.dead) done(); else { this.sound.event({ n: 1e9, name: 'end', actor: -1, other: -1, x: FIELD.w / 2, y: FIELD.h / 2, z: 0, power: 1, extra: 0, tick: 0 }); this.show.end(r, done); } }); }
+
+  /* ---------------------------------------------------------------- 승부차기 */
+
+  stand(side, nth) {
+    if (!this.st) { this.st = createMatch({ home: this.teams[0], away: this.teams[1], ai: [true, true] }); this.st.phase = 'pens'; this.st.pk = { n: 0, side, sc: [0, 0], log: [[], []], gd: 1, kd: 1, goal: 0 }; this.el.classList.add('is-pens'); }
+    const st = this.st; toSpot(st, side, nth); st.pk.n += 1; this.base += 60;
+    this.now = null; const now = performance.now();
+    const f = frameOf(st); f.pk = null; f.tick += this.base; this.view.setFrame(f); this.view.draw(now);
+    // (the ground is painted a little in every picture)
+    return this.run((t) => { this.view.draw(t); return !this.view.scenery.busy; });
+  }
+
+  kick(k, still = false) {
+    const st = this.st, pk = st.pk, side = pk.side, up = side ? -1 : 1, t0 = st.tick; let t = 0, a = frameOf(st), b = a, off = false;
+    pk.sc = [0, 0]; pk.pick = []; pk.pick[side] = k.aim; pk.pick[1 - side] = k.miss && k.dive === k.aim ? 2 - k.aim : k.dive;
+    pk.log = [[], []];
+    const one = () => {
+      const before = st.ev.n; step(st, []); if (st.phase !== 'pens') st.phase = 'pens';
+      // a kick past the post: the engine knows none, so the ball is sent there and the kick is neither in nor held
+      if (k.miss && !off && pk.stage === 1) { off = true; pk.done = 1; pk.goal = 0; const fly = (up > 0 ? FIELD.w - st.ball.x : st.ball.x) / Math.abs(st.ball.vx || 1); st.ball.vy = (Math.sign(k.aim - 1 || 1) * 13.5) / fly; }
+      const l = st.ev.list.filter((e) => e.n > before); if (off && st.tick - t0 === 30) l.push({ n: st.ev.n + 0.5, name: 'miss', tick: st.tick, actor: pk.kicker, other: pk.keeper, x: st.ball.x, y: st.ball.y, z: 1, power: 0.6, extra: 60 });
+      for (const e of l) { this.view.cue(e); this.sound.event({ ...e, n: 1e6 + st.tick }); }
+    };
+    if (still) { for (let i = 0; i < 1.2 * TICK_HZ; i++) one(); const f = frameOf(st); f.pk = null; f.tick += this.base; this.view.setFrame(f); this.view.draw(performance.now()); return Promise.resolve(); }
+    this.now = null;
+    return this.run((now, dt) => {
+      t += dt; while (b.tick < t0 + t * TICK_HZ) { a = b; one(); b = frameOf(st); }
+      const f = { ...(a.tick === b.tick ? b : mixFrames(a, b, lim(1 - (b.tick - t0 - t * TICK_HZ) / (b.tick - a.tick), 0, 1))) }; f.tick += this.base; f.pk = null; f.phase = 'pens';
+      this.view.setFrame(f); this.view.draw(now);
+      return t > 1.95;   // (the stroke of the shot has dried by then: nothing half gone stays in the still picture)
+    });
+  }
+
+  destroy() {
+    if (this.dead) return;
+    this.dead = true; if (this.raf) this.win.cancelAnimationFrame(this.raf);
+    this.stage.removeEventListener('pointerdown', this.tap); this.win.removeEventListener('keydown', this.key); this.show.destroy(); this.view.destroy(); this.sound.stop(); this.el.remove();
+    if (this.over) this.over();
+  }
+}
+
+
+return { dice, attack, search, again, lineOf, createReel };
 });
 
 // ---- ./snd/match-sound.js ----
@@ -48811,7 +49437,7 @@ __def("./stadium.js", function () {
 // seven teams in the save; 친선 경기 lists the friends with their profiles (app.profiles.getMany) and plays one match
 // that changes nothing. Both show their matches with the same reveal as every other match.
 
-const { LAB, FORMATIONS, hashStr } = __req("./data.js");
+const { LAB, FORMATIONS } = __req("./data.js");
 const L = __req("./logic.js");
 const G = __req("./league.js");
 const { LEAGUES, CUP_ROUNDS, PROMO_SHIELD, CUP_DAY_STEP, trophyText, trophyChange } = __req("./league-data.js");
@@ -48819,9 +49445,9 @@ const { friendLabel } = __req("./hub.js");
 const { onlineState } = __req("./profile.js");
 const { esc, fmt, coinHTML, miniCardHTML } = __req("./components.js");
 const { emblemSVG, icon, leagueBadgeSVG, stadiumArtSVG, goalSceneSVG, GOAL_GEOM, packArtSVG } = __req("./art.js");
-const { buildScenes, mountHighlight } = __req("./highlight.js");
 const { createReel } = __req("./view/reel.js");
-const { inviteDuel, askBet, linkFailText } = __req("./live.js");
+const { inviteDuel, askBet, linkFailText, playedElsewhere } = __req("./live.js");
+const { MATCH_SECONDS } = __req("./live-sim.js");
 const { openCup4 } = __req("./cup4.js");
 
 const TABS = [
@@ -48832,8 +49458,6 @@ const TABS = [
 ];
 // 친선 경기 is no tab: the friends window opens it (go('stadium', { friendly: <friend id> })), the user's
 // "친선경기는 친구 창에서 요청" (2026-12-20).
-const HL_T = { clock: 900, gap: 350, end: 700 };   // 주요 장면: the clock's run to a scene, the pause after one, the pause at full time (ms)
-const T = { lead: 500, goal: 620, end: 520 };   // reveal timing (ms)
 const PK_T = { shot: 950, gap: 700, end: 900 }; // 승부차기: one kick, the pause before the opponent's, the pause after a pair (ms)
 const REFRESH_GAP = 500;                        // 보상 갱신: a press this soon after one is a double click's second (ms)
 const POS_ORDER = { FW: 0, MF: 1, DF: 2, GK: 3 };
@@ -49060,6 +49684,7 @@ function runHTML(run, byId) {
     ${offersHTML(run.offers, run.won, byId)}
     <p class="st-hint">${run.bx && G.BESTXI_HALVES ? '베스트 VII 참가: 입장료·보상·트로피 절반 · ' : ''}같은 팀(경기력 <b class="num">${esc(run.power)}</b>)으로 결승까지 · 져도 받은 보상은 그대로</p>
     <button type="button" id="st-cup-next" class="btn btn-primary btn-lg btn-block" data-act="round">${ic('play', 20)}<span>${esc(run.roundName)} 경기 시작</span></button>
+    <button type="button" id="st-cup-auto" class="btn btn-ghost btn-block" data-act="round-auto"><span>자동 경기</span></button>
   </section>`;
 }
 
@@ -49165,6 +49790,17 @@ function onlineRunHTML(run) {
 /* ---------- 친선 경기 ---------- */
 
 /** fr = { state: 'loading' | 'ready' | 'none', map: Map(uid -> profile | null) }. */
+/** A 직접 하는 경기 that broke off: where it stands, and its two ways on. elsewhere: another tab of this browser plays it. */
+function handHTML(h, elsewhere) {
+  const g = h.place.goals, mine = g.filter((x) => x.side === 0).length, min = Math.min(90, Math.floor((h.place.clock / MATCH_SECONDS) * 90) + 1);
+  return `<section class="st-run" id="st-hand" aria-label="끝나지 않은 경기">
+    <div class="sec-head"><h2>${esc(h.def.name)}${h.roundName ? ` · ${esc(h.roundName)}` : ''}</h2><span class="en" aria-hidden="true">IN PROGRESS</span></div>
+    <p class="st-hand-now"><b>${esc(h.opp.short)}</b> 상대 · <b class="num">${mine} : ${g.length - mine}</b> · ${h.place.et ? '연장전' : `<span class="num">${min}'</span>`}</p>
+    <p class="st-hint">${elsewhere ? '다른 탭에서 진행 중인 경기 · 그 탭에서 계속하기' : '점수와 시간 그대로 한 번만 이어서 가능 · 또 나가면 0 : 3 패배'}</p>
+    ${elsewhere ? '' : `<button type="button" id="st-hand-go" class="btn btn-primary btn-lg btn-block" data-act="hand">${ic('play', 20)}<span>이어서 하기</span></button>
+    <button type="button" id="st-hand-out" class="btn btn-ghost btn-block" data-act="hand-out"><span>경기 포기 · 0 : 3 패배</span></button>`}
+  </section>`;
+}
 function friendlyHTML(save, fr, hasTeam, only = '') {
   const all = L.friendList(save);
   const friends = only && all.some((f) => f.id === only) ? all.filter((f) => f.id === only) : all;
@@ -49191,7 +49827,7 @@ function friendlyHTML(save, fr, hasTeam, only = '') {
     return `<li class="st-fr-row" data-id="${esc(f.id)}"><div class="st-fr-tx"><b>${esc(name)}</b><p class="st-fr-line">${line}</p></div>${go}</li>`;
   }).join('');
   return `<ul class="st-fr-list" id="st-fr-list" aria-label="친구">${rows}</ul>
-    <div class="st-fr-foot"><p class="st-hint">코인·트로피 없음 · 출전 횟수 그대로. 친구가 접속 중이면 직접 조작 1대1, 아니면 자동 경기</p>
+    <div class="st-fr-foot"><p class="st-hint">코인·트로피 없음 · 출전 횟수 그대로. 친구가 접속 중이면 직접 조작 1대1, 아니면 컴퓨터가 움직이는 친구 팀과 경기</p>
     <button type="button" id="st-fr-reload" class="btn btn-ghost btn-sm" data-act="fr-reload"${fr.state === 'loading' ? ' disabled' : ''}>${ic('reroll', 16)}<span>새로 고침</span></button></div>`;
 }
 
@@ -49286,8 +49922,6 @@ class Screen {
     this.fr = { state: 'idle', map: new Map() };   // 친선 경기: the friends' profiles
     this.onLoading = false;   // 온라인 토너먼트: the other players are being read
     this.duelLoading = false; // 온라인 대전: a rival is being looked for
-    this.hl = null;           // the 주요 장면 player of the match on screen (highlight.js)
-    this.hlRun = 0;           // counts reveals: an older reveal's awaits end when it changed
     // a hand-played 온라인 대전 that has just ended (live.js): its settled result, shown without a reveal
     if (params.shown && params.shown.ok && params.shown.match) { this.res = params.shown; this.revealed = true; this.dirty = true; }
     root.classList.add('st-view');
@@ -49304,7 +49938,6 @@ class Screen {
 
   destroy() {
     this.dead = true;
-    this.endHighlight();
     this.endPens();
     this.clearTimers();
     clearInterval(this.tickId);
@@ -49323,6 +49956,7 @@ class Screen {
   /** Once a second: the special's countdown on its card and on its tab, whichever tab is open. */
   tick() {
     if (this.res) return;   // a match is on screen: no tabs there
+    if (this.handWait && !playedElsewhere()) { this.draw(); return; }   // the other tab has ended it, or is gone
     const { def, msLeft } = G.currentSpecial(this.app.now());
     if (def.id !== this.spId) {   // the next special opened while the screen was open
       if (!this.busy) this.draw();   // not under an open question: the next second looks again
@@ -49346,9 +49980,13 @@ class Screen {
       try { pend = G.pendingMatch(this.app.save); } catch (err) { console.error('[stadium] pendingMatch', err); }
       if (pend) { this.res = pend; this.revealed = true; }
     }
+    // a 직접 하는 경기 that can not be gone on with is a defeat; one that can is asked about before anything else
+    const h = this.res ? null : G.handMatch(this.app.save), elsewhere = !!h && playedElsewhere();
+    if (h && !elsewhere && (!h.left || h.broken)) { this.giveUp(); return; }
     if (this.res) return this.drawMatch();
     const app = this.app;
     const save = app.save;
+    this.handWait = elsewhere;
     const info = G.leagueInfo(save);
     const { teams, cur } = this.team();
     const run = G.cupRun(save);
@@ -49359,7 +49997,9 @@ class Screen {
     // what a card says of the chosen team there: its 경기력, its exact odds, and the opponents that may come
     const mine = (def) => ({ power: cur ? cur.power : null, odds: cur ? G.teamOdds(save, def, cur) : null, opp: G.oppRange(save, def, cur) });
     let body;
-    if (this.tab === 'online') {
+    if (h) {
+      body = handHTML(h, elsewhere);
+    } else if (this.tab === 'online') {
       body = `<div class="st-cups st-online">${duelHTML(G.duelOffer(half, save), hasTeam, half, this.duelLoading, G.practiceTeam(save, this.team().cur ? this.team().cur.at : G.BESTXI_AT).ok)}${cup4HTML(G.practiceTeam(save, G.BESTXI_AT).ok, this.cup4Loading)}</div>
         ${onRun ? onlineRunHTML(onRun) : ''}`;
     } else if (this.tab === 'friendly') {
@@ -49380,9 +50020,9 @@ class Screen {
     this.root.innerHTML = `<div class="wrap st">
       <header class="view-head"><button type="button" data-act="home" aria-label="로비로">${ic('back', 22)}</button><h1>경기장 리그</h1><span class="en" aria-hidden="true">LEAGUE</span></header>
       ${leagueHTML(info, G.seasonInfo(save, app.now()))}
-      ${teamHTML(teams, this.at, run, this.tab === 'stadium' || this.tab === 'special' ? G.bestXIDay(save, app.now()) : null, this.tab === 'cup')}
-      <div class="seg st-tabs" role="tablist" aria-label="경기 종류">${TABS.map((t) => `<button type="button" role="tab" id="st-tab-${t.id}" data-act="tab" data-tab="${t.id}" aria-selected="${t.id === this.tab}">${esc(t.name)}${t.id === 'special' ? `<small>${esc(sp.left)}</small>` : ''}${t.id === 'cup' && run ? '<small>진행 중</small>' : ''}${t.id === 'online' && onRun ? '<small>진행 중</small>' : ''}</button>`).join('')}</div>
-      <div class="st-body" role="tabpanel" aria-labelledby="st-tab-${this.tab}">${body}</div>
+      ${h ? '' : teamHTML(teams, this.at, run, this.tab === 'stadium' || this.tab === 'special' ? G.bestXIDay(save, app.now()) : null, this.tab === 'cup')}
+      ${h ? '' : `<div class="seg st-tabs" role="tablist" aria-label="경기 종류">${TABS.map((t) => `<button type="button" role="tab" id="st-tab-${t.id}" data-act="tab" data-tab="${t.id}" aria-selected="${t.id === this.tab}">${esc(t.name)}${t.id === 'special' ? `<small>${esc(sp.left)}</small>` : ''}${t.id === 'cup' && run ? '<small>진행 중</small>' : ''}${t.id === 'online' && onRun ? '<small>진행 중</small>' : ''}</button>`).join('')}</div>`}
+      <div class="st-body"${h ? '' : ` role="tabpanel" aria-labelledby="st-tab-${this.tab}"`}>${body}</div>
     </div>`;
   }
 
@@ -49414,6 +50054,9 @@ class Screen {
       case 'cup': this.enterCup(b.dataset.id); return;
       case 'refresh': this.refresh(b.dataset.id); return;
       case 'round': this.round(); return;
+      case 'round-auto': this.round(true); return;
+      case 'hand': this.goOn(); return;
+      case 'hand-out': this.askGiveUp(); return;
       case 'online': this.enterOnline(); return;
       case 'duel': this.duel(); return;
       case 'cup4': this.cup4(); return;
@@ -49423,12 +50066,10 @@ class Screen {
       case 'friends': this.sfx('click'); this.flush(); this.app.go('friends'); return;
       case 'fr-reload': this.sfx('click'); this.loadFriends(true); this.draw(); return;
       case 'pk': this.kick(Number(b.dataset.aim)); return;
-      case 'st-skip': this.sfx('click'); this.finishReveal(); return;
       case 'st-list': {
         this.sfx('click');
         this.flush();
         const wasFriendly = !!(this.res && this.res.friendly);
-        this.endHighlight();
         this.res = null;
         if (wasFriendly) { this.app.go('friends'); return; }   // a friendly came from the friends window
         this.draw();
@@ -49467,19 +50108,60 @@ class Screen {
       const pc = half ? G.halfPrize(s.coins) : s.coins;
       const pt = half ? G.halfPrize(s.trophies) : s.trophies;
       const win = pc ? `이기면 코인 ${fmt(pc)}과 트로피 ${trophyText(pt)}` : `이기면 트로피 ${trophyText(pt)}`;
-      const draw = s.twist === 'nodraw' ? '비기면 승부차기' : s.free ? '비기면 변동 없음' : '비기면 입장료 반환';
-      const ok = await app.confirm({
-        title: `${s.name}에 출전할까요?`,
-        text: `입장료 ${s.free ? '무료' : `${fmt(s.fee)}코인`}. ${win}, ${draw}. ${lose}. ${half ? (G.BESTXI_HALVES ? '베스트 VII: 입장료·보상 절반' : '베스트 VII: 하루 15경기') : '이 팀은 한 번만 출전'}${down}`,
-        ok: '출전', cancel: '취소',
-      });
-      if (!ok || !this.root.isConnected) return;
-      const res = G.playStadium(app.save, cur.at, id, Math.random, app.now());
+      const draw = s.twist === 'nodraw' ? '비기면 연장전과 승부차기' : s.free ? '비기면 변동 없음' : '비기면 입장료 반환';
+      const way = await this.how(`${s.name}에 출전할까요?`, `입장료 ${s.free ? '무료' : `${fmt(s.fee)}코인`}. ${win}, ${draw}. ${lose}. ${half ? (G.BESTXI_HALVES ? '베스트 VII: 입장료·보상 절반' : '베스트 VII: 하루 15경기') : '이 팀은 한 번만 출전'}${down}`);
+      if (!way || !this.root.isConnected) return;
+      const res = way === 'auto' ? G.playStadium(app.save, cur.at, id, Math.random, app.now()) : G.startHandMatch(app.save, cur.at, id, Math.random, app.now());
       if (!res.ok) { this.sfx('error'); app.toast(res.reason, { kind: 'bad' }); this.draw(); return; }
+      if (res.hand) { this.kickOff(); return; }
       this.show(res);
     } finally {
       this.busy = false;
     }
+  }
+
+  /** 직접 하기 or 자동 경기: 'hand' | 'auto' | null (not at all). */
+  how(title, text) {
+    return this.app.dialog({
+      title, body: `<p class="dlg-text">${esc(text)}</p>`,
+      actions: [{ label: '취소', kind: 'ghost', value: null }, { label: '자동 경기', kind: 'ghost', value: 'auto' }, { label: '직접 하기', kind: 'primary', value: 'hand' }],
+    });
+  }
+
+  /** The match that waits in the save is stored and opened on the match screen. */
+  kickOff() {
+    const app = this.app;
+    try { app.store.save(app.save); } catch (err) { console.error('[stadium] store.save', err); }
+    this.dirty = false;
+    app.commit();
+    app.go('live', { hand: true, open: true });
+  }
+
+  /** 이어서 하기: once. */
+  goOn() {
+    if (this.busy) return;
+    this.sfx('click');
+    const r = playedElsewhere() ? { ok: false, reason: '다른 탭에서 진행 중인 경기' } : G.resumeHandMatch(this.app.save);
+    if (!r.ok) { this.app.toast(r.reason, { kind: 'bad' }); this.draw(); return; }
+    this.kickOff();
+  }
+
+  async askGiveUp() {
+    if (this.busy) return;
+    this.busy = true;
+    try {
+      this.sfx('click');
+      const ok = await this.app.confirm({ title: '경기를 포기할까요?', text: '0 : 3 패배로 기록', ok: '포기', cancel: '취소' });
+      if (ok && this.root.isConnected && !this.dead) this.giveUp();
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  /** The match that waits is lost 0:3, and its result is shown. */
+  giveUp() {
+    const res = G.forfeitHandMatch(this.app.save, this.app.now());
+    if (res.ok) this.show(res); else this.draw();
   }
 
   async enterCup(id) {
@@ -49542,11 +50224,12 @@ class Screen {
     }
   }
 
-  round() {
+  round(auto = false) {
     if (this.busy) return;
     const app = this.app;
-    const res = G.playCupRound(app.save, Math.random, app.now());
+    const res = auto ? G.playCupRound(app.save, Math.random, app.now()) : G.startHandMatch(app.save, null, null, Math.random, app.now());
     if (!res.ok) { this.sfx('error'); app.toast(res.reason, { kind: 'bad' }); this.draw(); return; }
+    if (res.hand) { this.kickOff(); return; }
     this.show(res);
   }
 
@@ -49782,7 +50465,7 @@ class Screen {
   /**
    * 친선 경기 with a friend. When the friend is in the game right now it is the hand-played 1대1 match, asked at once
    * (the user's "친선 경기도 자동으로 1대1로 하게", 2026-12-20); when he is not, or the two browsers cannot be
-   * connected, or he does not answer, it is the automatic match against his 베스트 VII as before.
+   * connected, or he does not answer, it is a match against his 베스트 VII led by the computer, by hand or 자동 경기.
    */
   async friendly(uid) {
     if (this.busy) return;
@@ -49801,9 +50484,18 @@ class Screen {
         if (live.reason === 'declined' || live.reason === 'busy' || live.reason === 'cancel' || live.reason === 'team' || live.reason === 'poor') return;
         // a 코인 내기 is only played by hand
         if (live.bet > 0) { app.toast(live.reason === 'timeout' ? '친구 응답 없음 · 코인 내기는 직접 연결될 때만 가능' : '친구와 직접 연결 실패 · 코인 내기는 직접 연결될 때만 가능', { kind: 'bad' }); return; }
-        app.toast(live.reason === 'timeout' ? '친구 응답 없음 · 자동 경기로 진행' : live.reason === 'nolink' ? `친구와 직접 연결하지 못해서 자동 경기로 진행해요 (오류 코드 ${linkFailText(live.why).code})` : '친구와 직접 연결하지 못해서 자동 경기로 진행해요', { kind: 'info', icon: 'info' });
+        app.toast(live.reason === 'timeout' ? '친구 응답 없음 · 컴퓨터가 움직이는 친구 팀과 경기' : live.reason === 'nolink' ? `친구와 직접 연결 실패 · 컴퓨터가 움직이는 친구 팀과 경기 (오류 코드 ${linkFailText(live.why).code})` : '친구와 직접 연결 실패 · 컴퓨터가 움직이는 친구 팀과 경기', { kind: 'info', icon: 'info' });
       }
-      const res = G.playFriendly(app.save, cur.at, { uid, name: friendLabel(app.save, uid), xi: p.xi }, Math.random);
+      const friend = { uid, name: friendLabel(app.save, uid), xi: p.xi };
+      const way = await this.how(`${friend.name}의 팀과 친선 경기`, '컴퓨터가 움직이는 친구의 베스트 VII와 경기 · 코인과 트로피 변동 없음');
+      if (!way || !this.root.isConnected || this.dead) return;
+      if (way === 'hand') {
+        const h = G.handFriendly(app.save, cur.at, friend);
+        if (!h.ok) { this.sfx('error'); app.toast(h.reason, { kind: 'bad' }); return; }
+        app.go('live', { hand: true, at: cur.at, friend });
+        return;
+      }
+      const res = G.playFriendly(app.save, cur.at, friend, Math.random);
       if (!res.ok) { this.sfx('error'); app.toast(res.reason, { kind: 'bad' }); return; }
       this.show(res);
     } finally {
@@ -49819,53 +50511,18 @@ class Screen {
     try { app.store.save(app.save); } catch (err) { console.error('[stadium] store.save', err); }
     this.dirty = true;
     this.res = res;
-    this.shown = 0;
     this.revealed = false;
     this.drawMatch();
     this.root.scrollTop = 0;
-    const fast = !!app.reducedMotion || app.fast === true;
-    if (fast) { this.finishReveal(); return; }
-    this.sfx('spin');
-    if (this.wantsHighlight()) { this.playHighlights(); return; }
-    const goals = res.match.scorers;
-    goals.forEach((g, i) => this.later(() => this.addGoal(i), T.lead + i * T.goal));
-    this.later(() => this.finishReveal(), T.lead + goals.length * T.goal + T.end);
+    this.finishReveal();   // (no film of a match nobody played, the owner's words of 2026-12-23: the result at once)
   }
 
-  /* ----- 주요 장면 (highlight.js) and 경기 데이터 (match-stats.js) ----- */
-
-  /**
-   * The matches that show their 주요 장면 in 2D (the user, 2026-12-20: "토너먼트 모든 경기, 대전 경기, 친선경기"):
-   * every tournament round (토너먼트 and 온라인 토너먼트), an 온라인 대전 and a 친선 경기. A stadium or special match
-   * keeps the short reveal.
-   */
-  wantsHighlight() {
-    // every match since 2026-12-20 (the user's "경기 데이터 그냥 없애고 모든 경기에 저거 보여줘 2D")
-    return !!this.res;
-  }
-
-  /** The scenes and the data of the match on screen, built once per match (the same for the same match). */
+  /** The two teams of the match on screen as view/reel.js wants them (승부차기). */
   matchShow() {
     const r = this.res;
-    if (this.showOf === r && this.showData) return this.showData;
     const home = { name: '드림팀', short: '드림팀', players: r.team.players };
     const away = { name: r.opp.short, short: r.opp.short, players: r.opp.players, color: !r.opp.player && LAB[r.opp.lab] ? LAB[r.opp.lab].color : undefined };
-    const seed = hashStr(JSON.stringify([r.match.scorers, r.team.ids, r.opp.short, r.opp.power]));
-    let scenes = [];
-    try { scenes = buildScenes({ scorers: r.match.scorers, home, away, seed }); } catch (err) { console.error('[stadium] buildScenes', err); scenes = []; }
-    this.showOf = r;
-    this.showData = { home, away, scenes };
-    return this.showData;
-  }
-
-  endHighlight() {
-    this.hlRun += 1;
-    if (this.hl) { try { this.hl.destroy(); } catch (err) { /* ignore */ } }
-    this.hl = null;
-    if (this.reel) { try { this.reel.destroy(); } catch (err) { /* ignore */ } }
-    this.reel = null;
-    const box = this.root && this.root.querySelector('#st-hl');
-    if (box) { box.hidden = true; box.innerHTML = ''; }
+    return { home, away };
   }
 
   /** The two teams of the match on screen as view/reel.js wants them, and where it is played: a stadium of its own, the great one for a cup's last round. */
@@ -49875,51 +50532,6 @@ class Screen {
       return createReel({ box, home: { ...home, formation: r.team.formation }, away: { ...away, lab: r.opp.lab, formation: r.opp.formation }, venue: r.def.art || (last ? 'final' : this.isCup() ? 'stand' : 'night'), cup: last,
         sfx: (name) => this.sfx(name), reduced: () => !!this.app.reducedMotion });
     } catch (err) { console.error('[stadium] createReel', err); return null; }
-  }
-
-  /** Plays the match's scenes one after another; between them the clock runs and the 경기 데이터 follow it. */
-  async playHighlights() {
-    const run = (this.hlRun += 1);
-    const alive = () => !this.dead && run === this.hlRun && !this.revealed && this.root.isConnected;
-    const wait = (ms) => new Promise((resolve) => { this.later(resolve, ms); });
-    const { home, away, scenes } = this.matchShow();
-    const box = this.$('#st-hl');
-    if (!box || !scenes.length) {
-      // nothing to show (0:0 without a chance): the result
-      this.later(() => { if (alive()) this.finishReveal(); }, HL_T.end);
-      return;
-    }
-    box.hidden = false;
-    this.reel = this.reelFor(box);
-    if (this.reel) {
-      const reel = this.reel, m = this.res.match;
-      // the score and the whole picture on the screen, whatever stands above them
-      try { reel.el.scrollIntoView({ block: 'end' }); } catch (err) { /* ignore */ }
-      await reel.play(scenes, { seed: hashStr(JSON.stringify(m.scorers)), goal: (i) => { if (alive() && i >= this.shown) this.addGoal(i); } });
-      // (a match that goes on with the 승부차기 has not ended yet)
-      if (alive() && !this.res.shootout) await reel.end({ score: [m.gf, m.ga], win: this.isCup() ? (this.res.won ? 0 : 1) : -1, pk: m.pk, stats: null });
-      if (alive()) this.finishReveal();
-      return;
-    }
-    const CUE = { shot: 'stop', header: 'stop', save: 'save', post: 'stop', wide: 'miss' };
-    try {
-      this.hl = mountHighlight(box, { home, away, reducedMotion: false, onCue: (type) => { if (CUE[type] && alive()) this.sfx(CUE[type]); } });
-    } catch (err) {
-      console.error('[stadium] mountHighlight', err);
-      this.hl = null;
-    }
-    const speed = scenes.length > 5 ? 1.3 : 1;
-    for (const sc of scenes) {
-      await wait(HL_T.clock);
-      if (!alive()) return;
-      if (this.hl) { try { await this.hl.play(sc, { speed }); } catch (err) { /* the scene is skipped */ } }
-      if (!alive()) return;
-      if (sc.goal !== null && sc.goal !== undefined) this.addGoal(sc.goal);
-      await wait(HL_T.gap);
-      if (!alive()) return;
-    }
-    await wait(HL_T.end);
-    if (alive()) this.finishReveal();
   }
 
   isCup() { return typeof this.res.round === 'number'; }
@@ -49938,9 +50550,7 @@ class Screen {
           <div class="st-nums" id="st-nums" role="status" aria-live="polite"><b class="num" id="st-gf">0</b><i aria-hidden="true">:</i><b class="num" id="st-ga">0</b><small id="st-pk" hidden></small></div>
           ${sideHTML('is-opp', oppEmblem(r.opp, 52), r.opp.short, `${esc(r.opp.label)} · ${r.opp.player ? '경기력' : '전력'} <b class="num">${esc(r.opp.power)}</b>`)}
         </div>
-        <div class="st-hl" id="st-hl" hidden></div>
         <ol class="st-goals" id="st-goals" aria-label="득점"></ol>
-        <button type="button" id="st-skip" class="btn btn-ghost btn-sm">결과 바로 보기</button>
         <div id="st-result" hidden></div>
         <details class="st-squads"><summary>두 팀 선수 보기</summary>
           <div class="st-squads-in"><div><p>드림팀 (${esc(FORMATIONS[r.team.formation] ? FORMATIONS[r.team.formation].name : '')})</p>${lineupHTML(r.team.players)}</div>
@@ -49956,35 +50566,18 @@ class Screen {
     return `<li class="${mine ? 'is-me' : 'is-opp'}"><span class="st-g-min num">${esc(g.minute)}'</span><span class="st-g-nm">${esc(g.name)}</span><span class="st-g-ball" aria-hidden="true">${ic('ball', 16)}</span></li>`;
   }
 
-  addGoal(i) {
-    const goals = this.res.match.scorers;
-    const g = goals[i];
-    const list = this.$('#st-goals');
-    if (!g || !list) return;
-    this.shown = i + 1;
-    list.insertAdjacentHTML('beforeend', this.goalHTML(g));
-    const gf = goals.slice(0, i + 1).filter((x) => x.team === 'DT').length;
-    const elF = this.$('#st-gf'), elA = this.$('#st-ga');
-    if (elF) elF.textContent = String(gf);
-    if (elA) elA.textContent = String(i + 1 - gf);
-    this.sfx(g.team === 'DT' ? 'goal' : 'tick');
-  }
-
   finishReveal() {
     if (!this.res) return;
     this.clearTimers();
     this.revealed = true;
-    this.endHighlight();
     const r = this.res;
     const m = r.match;
     const list = this.$('#st-goals');
-    if (list) list.innerHTML = m.scorers.length ? m.scorers.map((g) => this.goalHTML(g)).join('') : '<li class="is-none">골 없이 끝났어요</li>';
+    if (list) list.innerHTML = m.scorers.length ? m.scorers.map((g) => this.goalHTML(g)).join('') : m.gf + m.ga ? '' : '<li class="is-none">골 없이 끝났어요</li>';
     const elF = this.$('#st-gf'), elA = this.$('#st-ga'), pk = this.$('#st-pk');
     if (elF) elF.textContent = String(m.gf);
     if (elA) elA.textContent = String(m.ga);
     if (pk && m.pk) { pk.hidden = false; pk.textContent = `승부차기 ${m.pk[0]}:${m.pk[1]}`; }
-    const skip = this.$('#st-skip');
-    if (skip) skip.hidden = true;
     const box = this.$('#st-result');
     if (r.shootout) {
       // level after normal time: the result box holds the shootout until its last kick
@@ -50154,7 +50747,7 @@ class Screen {
     const next = cup && !r.done
       ? (r.online
         ? `<button type="button" id="st-on-next" class="btn btn-primary btn-lg" data-act="oround">${ic('play', 20)}<span>${esc(CUP_ROUNDS[r.round])} 경기 시작</span></button>`
-        : `<button type="button" id="st-cup-next" class="btn btn-primary btn-lg" data-act="round">${ic('play', 20)}<span>${esc(CUP_ROUNDS[r.round])} 경기 시작</span></button>`)
+        : `<button type="button" id="st-cup-next" class="btn btn-primary btn-lg" data-act="round">${ic('play', 20)}<span>${esc(CUP_ROUNDS[r.round])} 경기 시작</span></button>${r.online ? '' : '<button type="button" id="st-cup-auto" class="btn btn-ghost" data-act="round-auto"><span>자동 경기</span></button>'}`)
       : r.half || r.friendly ? '' : `<button type="button" id="st-again" class="btn btn-primary btn-lg">${ic('spin', 22)}<span>다시 드래프트</span></button>`;
     const listBig = !(cup && !r.done) && (r.half || r.friendly);
     return `<div class="st-res is-${key}">
@@ -50192,1533 +50785,6 @@ const stadiumView = {
 };
 
 return { stadiumView };
-});
-
-// ---- ./highlight.js ----
-__def("./highlight.js", function () {
-'use strict';
-// highlight.js - 경기 주요 장면: every goal (and a few near misses) of a match as a short 2D scene on a top-down pitch
-// (the user's "모든 경기의 주요장면을 2D 그래픽으로 보여주는걸 할거야 ... 퀄리티 높아야되", 2026-12-20).
-// Classes are prefixed hl-; the styles live in highlight.css.
-//
-// Two halves:
-//   buildScenes(...)   pure and deterministic: the match's scorers -> scripted scenes (who stands where, who moves
-//                      where and when, where the ball goes). No DOM. tests/highlight.test.js checks the scripts.
-//   mountHighlight(..) draws one pitch into a box and plays a scene on it with its own requestAnimationFrame
-//                      timeline: play(scene) resolves when the scene is over. The player adds what is only for the
-//                      eye: players who turn the way they run and swing arms and legs, a ball that grows and leaves
-//                      its shadow when it is in the air, a trail behind passes and shots, slow motion and a camera
-//                      that closes in on the goal for the shot, the net that bulges, name tags and the caption.
-//
-// PITCH COORDINATES (every number in a scene is in these units)
-//   x: 0 (left touchline) .. 100 (right touchline)
-//   y: 0 = the goal line of the goal that is attacked, growing DOWN the screen towards the halfway line at y = 66.
-//      The screen shows the attacking half and a little more: the view is x -4..104, y -9..75.
-//   The attacked goal is at the TOP: posts at (40, 0) and (60, 0), the net reaches back to y = -5.
-//   Penalty area x 22..78, y 0..18 · goal area x 34..66, y 0..7 · penalty spot (50, 12).
-//   Whoever attacks in a scene attacks this goal (so the team with the ball always plays upwards), the other
-//   team defends it; the caption says whose attack it is. 100 units are about 40 m: a sprint is about 22 units/s.
-//   Times are milliseconds of scene time from 0 to scene.ms.
-//
-// A scene (plain data, JSON-safe):
-//   { kind: 'goal' | 'save' | 'post' | 'wide', minute, side: 'home' | 'away' (who attacks), type, typeName, goal (the
-//     scorer's index in match.scorers, null for a chance), shooter, passer | null, keeper ({ id, name, pos }), assist
-//     (the passer's ball was a pass to the scorer), mirror, actors: [{ key, team: 'att' | 'def', role, id, name, pos, x, y }],
-//     ball: { x, y }, steps: [{ who (actor key | 'ball'), t0, t1, fx, fy (from), x, y (to), ease, bend, loft, land, h0,
-//     carry (the ball stays at this actor's feet), ox, shot, dive }], cues: [{ t, type, to?, at? }], slow: { t0, t1, rate },
-//     end: { x, y, where: 'goal' | 'keeper' | 'post' | 'wide' }, keys: { shooter, passer, keeper }, ms }
-//   cues: 'pass' | 'cross' (with `to` = the receiver's key and `at` = when the ball arrives), 'shot' | 'header', then
-//   exactly one closing cue of the scene's kind ('goal' | 'save' | 'post' | 'wide'). The 리바운드 goal has a 'save'
-//   before its second shot.
-
-const { mulberry32 } = __req("./data.js");
-const { GK_REACH_X, GK_REACH_Y, kitColor, playerSVG, trimOf } = __req("./view/figure.js");
-__req("./view/figure.js");
-
-/** The usual length of one goal scene on screen (ms, with its slow motion); chances are a little shorter. */
-const SCENE_MS = 5200;
-
-const PITCH = Object.freeze({
-  w: 100, h: 66,
-  goal: Object.freeze({ x0: 40, x1: 60, depth: 5 }),
-  box: Object.freeze({ x0: 22, x1: 78, y: 18 }),
-  six: Object.freeze({ x0: 34, x1: 66, y: 7 }),
-  spot: Object.freeze({ x: 50, y: 12 }),
-  view: Object.freeze({ x: -4, y: -9, w: 108, h: 84 }),
-});
-
-const SCENE_TYPES = Object.freeze(['through', 'cross', 'cutback', 'long', 'solo', 'rebound', 'counter', 'onetwo']);
-const TYPE_NAME = Object.freeze({ through: '스루패스', cross: '크로스', cutback: '컷백', long: '중거리 슛', solo: '단독 돌파', rebound: '리바운드', counter: '역습', onetwo: '원투 패스' });
-const KIND_WORD = Object.freeze({ goal: '골!', save: '선방', post: '골대', wide: '빗나감' });
-
-/** Where the ball sits relative to the player who has it (ahead of them, towards the goal). */
-const CARRY = Object.freeze({ x: 0.7, y: -1.7 });
-
-const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
-const r2 = (n) => Math.round(n * 100) / 100;
-const isObj = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
-// How a move is spread over its time. A runner's top speed stays near his average: 'io' speeds up over the first
-// quarter, holds, and slows over the last (peak 1.33 x the average); 'in' ends at twice the average (a run that is
-// still accelerating), 'out' starts at twice (a pass that slows, a lunge, a dive).
-const RAMP = 0.25;
-const EASE = {
-  lin: (u) => u,
-  in: (u) => u * u,
-  out: (u) => 1 - (1 - u) * (1 - u),
-  io: (u) => {
-    const v = 1 / (1 - RAMP);
-    if (u < RAMP) return (v * u * u) / (2 * RAMP);
-    if (u > 1 - RAMP) return 1 - (v * (1 - u) * (1 - u)) / (2 * RAMP);
-    return v * (u - RAMP / 2);
-  },
-};
-
-/** A point on the way from a to b at u (0..1); `bend` pushes the middle sideways (to the right of the direction). */
-function curveAt(a, b, bend, u) {
-  if (!bend) return { x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u };
-  const dx = b.x - a.x;
-  const dy = b.y - a.y;
-  const len = Math.hypot(dx, dy) || 1;
-  const cx = (a.x + b.x) / 2 + (-dy / len) * bend;
-  const cy = (a.y + b.y) / 2 + (dx / len) * bend;
-  const v = 1 - u;
-  return { x: v * v * a.x + 2 * v * u * cx + u * u * b.x, y: v * v * a.y + 2 * v * u * cy + u * u * b.y };
-}
-
-/** Distance from p to the segment a-b. */
-function segDist(p, a, b) {
-  const dx = b.x - a.x;
-  const dy = b.y - a.y;
-  const l2 = dx * dx + dy * dy;
-  const u = l2 ? clamp(((p.x - a.x) * dx + (p.y - a.y) * dy) / l2, 0, 1) : 0;
-  return Math.hypot(p.x - (a.x + dx * u), p.y - (a.y + dy * u));
-}
-
-// ---------------------------------------------------------------------------
-// Reading a scene: where everything is at time t
-// ---------------------------------------------------------------------------
-
-const INDEX = new WeakMap();
-function indexOf(sc) {
-  let ix = INDEX.get(sc);
-  if (ix) return ix;
-  ix = { start: { ball: { x: sc.ball.x, y: sc.ball.y } }, by: {} };
-  for (const a of sc.actors) ix.start[a.key] = { x: a.x, y: a.y };
-  for (const s of sc.steps) (ix.by[s.who] || (ix.by[s.who] = [])).push(s);
-  INDEX.set(sc, ix);
-  return ix;
-}
-
-/** { x, y, h (the ball's height 0..1), step (the step that is running, if one is) } for an actor key or 'ball'. */
-function evalWho(ix, who, t) {
-  const start = ix.start[who];
-  if (!start) return null;
-  let cur = { x: start.x, y: start.y, h: 0, step: null };
-  const list = ix.by[who];
-  if (!list) return cur;
-  for (const s of list) {
-    if (t <= s.t0) break;
-    const u = s.t1 > s.t0 ? clamp((t - s.t0) / (s.t1 - s.t0), 0, 1) : 1;
-    if (s.carry) {
-      const a = evalWho(ix, s.carry, Math.min(t, s.t1)) || start;
-      cur = { x: a.x + (typeof s.ox === 'number' ? s.ox : CARRY.x), y: a.y + CARRY.y, h: 0, step: null };
-    } else {
-      const p = curveAt({ x: s.fx, y: s.fy }, { x: s.x, y: s.y }, s.bend || 0, (EASE[s.ease] || EASE.io)(u));
-      let h = 0;
-      if (who === 'ball') {
-        if (s.h0) h += s.h0 * (1 - u);
-        if (s.loft) h += s.loft * Math.sin(Math.PI * u * (s.land === false ? 0.8 : 1));
-      }
-      cur = { x: p.x, y: p.y, h, step: null };
-    }
-    if (t < s.t1) { cur.step = s; break; }
-  }
-  return cur;
-}
-
-/**
- * Everything at scene time t: { ball: { x, y, h, step }, actors: { [key]: { x, y, step } } }.
- * Pure: the tests read the scripts through this, and the player draws from it.
- */
-function sceneAt(scene, t) {
-  const ix = indexOf(scene);
-  const out = { ball: evalWho(ix, 'ball', t), actors: {} };
-  for (const a of scene.actors) out.actors[a.key] = evalWho(ix, a.key, t);
-  return out;
-}
-
-/** How long a scene takes on screen (ms): its script plus what its slow motion adds, at `speed`. */
-function sceneDuration(scene, speed = 1) {
-  if (!isObj(scene)) return 0;
-  const sl = isObj(scene.slow) ? scene.slow : null;
-  const extra = sl && sl.rate > 0 && sl.rate < 1 ? (sl.t1 - sl.t0) * (1 / sl.rate - 1) : 0;
-  return Math.round((scene.ms + extra) / (Number(speed) > 0 ? Number(speed) : 1));
-}
-
-// ---------------------------------------------------------------------------
-// Writing a scene
-// ---------------------------------------------------------------------------
-
-function makeBuilder(actors, ball) {
-  const sc = { actors, ball, steps: [], cues: [] };
-  const ix = { start: { ball: { x: ball.x, y: ball.y } }, by: {} };
-  for (const a of actors) ix.start[a.key] = { x: a.x, y: a.y };
-  const lastT = (who) => { const l = ix.by[who]; return l && l.length ? l[l.length - 1].t1 : 0; };
-  const push = (s) => {
-    if (s.t0 < lastT(s.who) - 1e-6 || s.t1 < s.t0) throw new Error(`highlight: the steps of ${s.who} overlap at ${s.t0}`);
-    (ix.by[s.who] || (ix.by[s.who] = [])).push(s);
-    sc.steps.push(s);
-    return s;
-  };
-  const B = {
-    sc,
-    lastT,
-    at: (who, t) => evalWho(ix, who, t),
-    add(who, t0, t1, x, y, o = {}) {
-      const f = evalWho(ix, who, t0);
-      const s = { who, t0: Math.round(t0), t1: Math.round(t1), fx: r2(f.x), fy: r2(f.y), x: r2(x), y: r2(y) };
-      if (o.ease) s.ease = o.ease;
-      if (o.bend) s.bend = o.bend;
-      if (o.loft) s.loft = o.loft;
-      if (o.land === false) s.land = false;
-      if (o.h0) s.h0 = r2(o.h0);
-      if (o.shot) s.shot = true;
-      if (o.dive) s.dive = true;
-      return push(s);
-    },
-    /** A player's move, kept on the pitch. */
-    run(who, t0, t1, x, y, o) { return B.add(who, t0, t1, clamp(x, 2, 98), clamp(y, 1.5, 73), o); },
-    /** The ball stays at `who`'s feet from t0 to t1. */
-    carry(who, t0, t1) { return push({ who: 'ball', t0: Math.round(t0), t1: Math.round(t1), carry: who, ox: CARRY.x, fx: 0, fy: 0, x: 0, y: 0 }); },
-    /** A pass that arrives at `to`'s feet at t1 (their moves up to t1 must be written already). */
-    pass(t0, t1, to, o = {}) {
-      const p = evalWho(ix, to, t1);
-      B.add('ball', t0, t1, p.x + CARRY.x, p.y + CARRY.y, { ease: o.ease || 'out', bend: o.bend, loft: o.loft, land: o.land });
-      sc.cues.push({ t: Math.round(t0), type: o.cue || 'pass', to, at: Math.round(t1) });
-    },
-    cue(t, type) { sc.cues.push({ t: Math.round(t), type }); },
-    /** Moves an actor's starting spot (only before his first step). */
-    place(who, x, y) {
-      const a = actors.find((q) => q.key === who);
-      if (!a || (ix.by[who] && ix.by[who].length)) return;
-      a.x = r2(x); a.y = r2(y);
-      ix.start[who] = { x: a.x, y: a.y };
-    },
-  };
-  return B;
-}
-
-/** The x of player i in a row of n, spread around the middle. */
-function rowX(n, i) {
-  if (n <= 1) return 50;
-  const gap = Math.min(24, 68 / (n - 1));
-  return 50 + (i - (n - 1) / 2) * gap;
-}
-const ATT_Y = { FW: 25, MF: 41, DF: 59, GK: 65 };
-const ATT_Y_DEEP = { FW: 43, MF: 53, DF: 66, GK: 70 };   // a counter starts from their own half
-const DEF_Y = { DF: 14.5, MF: 28, FW: 45 };
-const DEF_Y_HIGH = { DF: 33, MF: 44, FW: 52 };
-
-function pickW(r, items, weight) {
-  const w = items.map(weight);
-  const total = w.reduce((a, b) => a + b, 0);
-  if (!(total > 0)) return items[0];
-  let x = r() * total;
-  for (let i = 0; i < items.length; i++) {
-    x -= w[i];
-    if (x < 0) return items[i];
-  }
-  return items[items.length - 1];
-}
-
-const PASSER_W = { MF: 3, FW: 2, DF: 1.2, GK: 0 };
-const TYPE_W = {
-  FW: { through: 3, cross: 2, cutback: 2, long: 1, solo: 2, rebound: 1.5, counter: 2, onetwo: 2 },
-  MF: { through: 1.5, cross: 1.5, cutback: 2, long: 3, solo: 1.5, rebound: 1.5, counter: 1, onetwo: 2 },
-  DF: { through: 0.5, cross: 3, cutback: 1, long: 3, solo: 0.5, rebound: 2, counter: 0.5, onetwo: 0.5 },
-};
-
-/** Where the two with a part start, by pattern (unmirrored: the move goes down the right). b = who has the ball. */
-const STARTS = {
-  through: { P: [46, 42], S: [61, 27], b: 'P' },
-  cross: { P: [81, 36], S: [47, 25], b: 'P' },
-  cutback: { P: [71, 31], S: [45, 31], b: 'P' },
-  long: { P: [63, 39], S: [45, 37], b: 'P' },
-  solo: { S: [40, 47], b: 'S' },
-  rebound: { P: [63, 27], S: [43, 25], b: 'P' },
-  counter: { P: [47, 63], S: [40, 47], b: 'P' },
-  onetwo: { S: [43, 37], P: [57, 26], b: 'S' },
-};
-
-/**
- * The patterns. Each writes the build-up for c.S (the shooter) and c.P (the passer) and the defenders who deal with
- * them, and returns the shot: { tShot, flight, loft, bend, h0, cue, down (the keeper is already on the ground) }.
- * c.mark(x, y) = the free defender nearest to that spot (or null).
- */
-const PATTERN = {
-  // A midfielder carries, slides the ball between the centre-backs; the runner takes one touch and finishes.
-  through(B, c) {
-    const { S, P } = c;
-    B.run(P, 350, 1250, 50, 36);
-    B.carry(P, 350, 1250);
-    const m1 = c.mark(47, 31);
-    if (m1) B.run(m1, 500, 1250, 46.2, 31.8);   // closes him from the inside: the lane to the right stays open
-    B.run(S, 650, 1250, 62.5, 25.5);
-    B.run(S, 1250, 2150, 57, 12.5, { ease: 'in', bend: 2 });
-    B.pass(1250, 2150, S, { bend: -1.5 });
-    const m2 = c.mark(67, 15);
-    if (m2) B.run(m2, 1350, 2300, 62.6, 15.6);    // the outside centre-back turns and chases
-    const m3 = c.mark(49, 14);
-    if (m3) B.run(m3, 1400, 2250, 50.4, 13.6);      // the inside one is caught on the wrong side of the ball
-    B.run('gk', 1300, 2300, 52.5, 3.6);
-    B.run(S, 2150, 2550, 55.5, 10.2, { ease: 'lin' });
-    B.carry(S, 2150, 2550);
-    return { tShot: 2550, flight: 430 };
-  },
-  // The wide player goes down the flank and hangs a cross up; the scorer attacks it with the head.
-  cross(B, c) {
-    const { S, P } = c;
-    B.run(P, 350, 1700, 91, 13, { bend: 4 });
-    B.carry(P, 350, 1700);
-    const m1 = c.mark(84, 16);
-    if (m1) B.run(m1, 500, 1700, 85.4, 16.2);
-    B.run(S, 800, 1700, 49, 18);
-    B.run(S, 1700, 2520, 54.5, 8, { ease: 'in' });
-    const m2 = c.mark(52, 12);
-    if (m2) B.run(m2, 900, 2450, 49.6, 11);
-    B.run('gk', 700, 1650, 56, 2.6);
-    B.run('gk', 1750, 2480, 52.6, 2.8);
-    B.pass(1700, 2520, S, { loft: 1, bend: -4, land: false, cue: 'cross', ease: 'lin' });   // swinging away from the keeper
-    return { tShot: 2520, flight: 330, h0: 0.59, cue: 'header' };
-  },
-  // The runner gets to the byline inside the box and pulls it back for a first-time finish into the open side.
-  cutback(B, c) {
-    const { S, P } = c;
-    B.run(P, 350, 1050, 74, 20);
-    B.run(P, 1050, 1800, 75, 6, { bend: 2 });
-    B.carry(P, 350, 1800);
-    const m1 = c.mark(72, 14);
-    if (m1) B.run(m1, 500, 1750, 69.6, 9);
-    B.run('gk', 900, 1750, 57, 2.5);
-    const m2 = c.mark(58, 10);
-    if (m2) B.run(m2, 900, 1800, 61, 6.2);
-    B.run(S, 900, 1700, 47, 22);
-    B.run(S, 1700, 2300, 52, 13.8);
-    B.pass(1800, 2300, S, {});
-    return { tShot: 2300, flight: 400 };
-  },
-  // A square ball to the edge of the area, one touch to set it, and a shot that climbs into the top corner.
-  long(B, c) {
-    const { S, P } = c;
-    B.run(P, 350, 1150, 61, 34);
-    B.carry(P, 350, 1150);
-    const m1 = c.mark(60, 29);
-    if (m1) B.run(m1, 450, 1150, 59.4, 28.4);
-    B.run(S, 700, 1700, 47, 32.5);
-    B.pass(1150, 1700, S, {});
-    B.run(S, 1700, 2200, 49, 30, { ease: 'lin' });
-    B.carry(S, 1700, 2200);
-    const m2 = c.mark(46, 26);
-    if (m2) B.run(m2, 1250, 2200, 44.2, 26.4);
-    B.run('gk', 1200, 2150, 50.5, 3.2);
-    return { tShot: 2200, flight: 640, loft: 0.5, bend: 3 };
-  },
-  // The scorer alone: past the first defender on the outside, back inside the second, and a low finish.
-  solo(B, c) {
-    const { S } = c;
-    B.run(S, 300, 1250, 46, 35);
-    const m1 = c.mark(47, 30);
-    if (m1) B.run(m1, 450, 1200, 47.2, 29.6);
-    B.run(S, 1250, 1850, 54.5, 26.5, { bend: 3 });
-    if (m1) B.run(m1, 1250, 1750, 45.5, 35.2, { ease: 'out' });   // lunges at where the ball was
-    const m2 = c.mark(55, 18);
-    if (m2) B.run(m2, 1300, 1900, 55.5, 20.5);
-    B.run(S, 1850, 2600, 48.5, 15.5, { bend: -2.5 });
-    if (m2) B.run(m2, 1900, 2450, 57, 25.6, { ease: 'out' });
-    B.carry(S, 300, 2600);
-    B.run('gk', 1700, 2550, 50, 5.2);
-    return { tShot: 2600, flight: 400 };
-  },
-  // The first shot is pushed out by the keeper; the scorer is first to the loose ball.
-  rebound(B, c) {
-    const { S, P } = c;
-    B.run(P, 350, 1150, 61, 20.5);
-    B.carry(P, 350, 1150);
-    const m1 = c.mark(62, 15);
-    if (m1) B.run(m1, 450, 1150, 66, 16.5);
-    B.run('gk', 500, 1100, 53.5, 2.8);
-    B.cue(1150, 'shot');
-    B.run('gk', 1210, 1540, 56.5, 2.6, { ease: 'out', dive: true });
-    B.add('ball', 1150, 1550, 56.5, 3.7, { ease: 'lin', shot: true });
-    B.cue(1550, 'save');
-    B.run(S, 800, 1500, 45, 17);
-    B.run(S, 1500, 2100, 46.3, 11.2, { ease: 'in' });
-    B.add('ball', 1550, 2100, 46.3 + CARRY.x, 11.2 + CARRY.y, { ease: 'out', loft: 0.3 });
-    const m2 = c.mark(48, 13);
-    if (m2) B.run(m2, 1200, 2100, 51, 14.4);
-    return { tShot: 2100, flight: 300, down: true };
-  },
-  // The defence is high: one long ball over the top, a sprint, and a dink over the keeper who came out.
-  counter(B, c) {
-    const { S, P } = c;
-    B.run(P, 250, 900, 49, 59);
-    B.carry(P, 250, 900);
-    B.run(S, 450, 900, 41, 45);
-    B.run(S, 900, 2300, 45, 21, { ease: 'lin' });
-    B.pass(900, 2300, S, { loft: 1, bend: -2, ease: 'lin' });
-    const m1 = c.mark(44, 33);
-    if (m1) { B.run(m1, 950, 2300, 49, 26.4); B.run(m1, 2300, 2900, 51, 17.6); }
-    const m2 = c.mark(60, 33);
-    if (m2) B.run(m2, 1000, 2900, 58, 19);
-    B.run('gk', 1500, 2300, 50, 4.5);
-    B.run('gk', 2300, 2850, 48.5, 7.2);
-    B.run(S, 2300, 2900, 47, 12.2, { ease: 'lin' });
-    B.carry(S, 2300, 2900);
-    return { tShot: 2900, flight: 520, loft: 0.75 };
-  },
-  // Give and go: into the target man's feet, a run past the marker, the ball back first time.
-  onetwo(B, c) {
-    const { S, P } = c;
-    B.run(S, 300, 1000, 46, 32.5);
-    B.carry(S, 300, 1000);
-    const m1 = c.mark(47, 27);
-    if (m1) { B.run(m1, 400, 1000, 43, 27.6); B.run(m1, 1050, 1650, 45.6, 25); }   // shown the outside, then left behind
-    B.run(P, 500, 1450, 55.5, 24.5);
-    B.pass(1000, 1450, P, {});
-    B.run(S, 1000, 2100, 50, 14.5, { bend: 2.5 });
-    B.carry(P, 1450, 1650);
-    B.pass(1650, 2100, S, {});
-    const m2 = c.mark(56, 20);
-    if (m2) B.run(m2, 1050, 1650, 59.2, 20);
-    B.run('gk', 1500, 2400, 51, 3.4);
-    B.run(S, 2100, 2450, 50.5, 11.5, { ease: 'lin' });
-    B.carry(S, 2100, 2450);
-    return { tShot: 2450, flight: 400 };
-  },
-};
-
-/** Two players are never put closer than this by the script's own choices (a player is 4.7 wide at the shoulders); the patterns' markers close to 4.5. */
-const SPACE = 6.2;
-/** (x, y) moved off everybody else's spot at time t. */
-function clearSpot(B, c, key, x, y, t, minY = 7.5, t2 = t) {
-  for (let pass = 0; pass < 6; pass++) {
-    let moved = false;
-    for (const a of c.all) {
-      if (a.key === key) continue;
-      for (const when of (t2 === t ? [t] : [t, t2])) {
-        const q = B.at(a.key, when);
-        const d = Math.hypot(x - q.x, y - q.y);
-        if (d >= SPACE) continue;
-        const ux = d > 0.01 ? (x - q.x) / d : (pass % 2 ? 1 : -1);
-        const uy = d > 0.01 ? (y - q.y) / d : 0;
-        x = clamp(q.x + ux * (SPACE + 0.05), 3, 97);
-        y = clamp(q.y + uy * (SPACE + 0.05), minY, 72);
-        moved = true;
-      }
-    }
-    if (!moved) break;
-  }
-  return { x, y };
-}
-/** (x, y) moved away from where the ball is on the ground between t0 and t1 (nobody strolls through a pass). */
-function offBall(B, x, y, t0, t1, min = 3.7) {
-  for (let t = t0; t <= t1; t += 90) {
-    const b = B.at('ball', t);
-    if (b.h > 0.2) continue;
-    const d = Math.hypot(x - b.x, y - b.y);
-    if (d >= min) continue;
-    const ux = d > 0.01 ? (x - b.x) / d : 1;
-    const uy = d > 0.01 ? (y - b.y) / d : 0;
-    x = b.x + ux * min;
-    y = b.y + uy * min;
-  }
-  return { x: clamp(x, 3, 97), y: clamp(y, 7.5, 72) };
-}
-
-/** The ways nobody should be standing in when a script starts: its ground passes and the runs of the two who play, as [{ a, b }]. */
-function lanesOf(sc, until, keys) {
-  const out = sc.steps.filter((s) => s.who === 'ball' && !s.carry && (s.loft || 0) < 0.2 && s.t1 <= until).map((s) => ({ a: { x: s.fx, y: s.fy }, b: { x: s.x, y: s.y } }));
-  for (const s of sc.steps) {
-    if (keys.includes(s.who) && s.t0 < until) out.push({ a: { x: s.fx, y: s.fy }, b: { x: s.x, y: s.y } });
-  }
-  return out;
-}
-/** (x, y) moved off every lane, to the side of `ref` (where he is going) when he stands right on one. */
-function offLanes(x, y, lanes, ref, minY = 7.5) {
-  for (const l of lanes) {
-    const gap = segDist({ x, y }, l.a, l.b);
-    if (gap >= 4.2) continue;
-    const dx = l.b.x - l.a.x;
-    const dy = l.b.y - l.a.y;
-    const len = Math.hypot(dx, dy) || 1;
-    let nx = -dy / len;
-    let ny = dx / len;
-    const sideOf = (p) => (p.x - l.a.x) * nx + (p.y - l.a.y) * ny;
-    const mine = sideOf({ x, y });
-    const want = ref && Math.abs(sideOf(ref)) > 1 ? sideOf(ref) : mine;
-    if ((Math.abs(want) > 0.01 ? want : 1) < 0) { nx = -nx; ny = -ny; }
-    // onto the wanted side, 4.6 from the lane
-    const along = clamp(((x - l.a.x) * dx + (y - l.a.y) * dy) / (len * len), 0, 1);
-    x = clamp(l.a.x + dx * along + nx * 4.6, 3, 97);
-    y = clamp(l.a.y + dy * along + ny * 4.6, minY, 72);
-  }
-  return { x, y };
-}
-
-/** The team-mates without a part push up a little. */
-function supportRuns(B, c, tShot) {
-  const s = B.at(c.S, tShot);
-  for (const a of c.att) {
-    if (c.busy.has(a.key)) continue;
-    const t0 = 450 + Math.floor(c.r() * 500);
-    const t1 = Math.max(t0 + 600, tShot - 100 - Math.floor(c.r() * 300));
-    let x = a.x + (c.r() * 6 - 3);
-    let y = Math.max(10, a.y - (4 + c.r() * 7));
-    if (Math.hypot(x - s.x, y - s.y) < 7) x += x >= s.x ? 7 : -7;
-    ({ x, y } = offBall(B, x, y, t0, tShot));
-    ({ x, y } = clearSpot(B, c, a.key, x, Math.max(10, y), t1, 10, tShot));
-    B.run(a.key, t0, t1, x, y);
-  }
-}
-
-/** The defenders without a part shift towards the ball, staying off it and off the two who play. */
-function shapeDefence(B, c, tShot) {
-  for (const d of c.def) {
-    if (c.busy.has(d.key)) continue;
-    let t = 450 + Math.floor(c.r() * 200);
-    const stop = tShot - 330;   // in place a moment before the shot (finish may still move him out of its line)
-    while (t + 450 <= stop) {
-      const t1 = Math.min(stop, t + 650);
-      const b = B.at('ball', t1);
-      const k = Math.hypot(d.x - b.x, d.y - b.y) < 26 ? 0.3 : 0.12;
-      let x = d.x + (b.x - d.x) * k;
-      let y = Math.max(7.5, d.y + (b.y - d.y) * k);
-      ({ x, y } = offBall(B, x, y, t, Math.min(tShot, t1 + 700)));
-      ({ x, y } = clearSpot(B, c, d.key, x, y, t1, 7.5, t1 >= stop ? tShot : t1));
-      B.run(d.key, t, t1, x, y);
-      t = t1;
-    }
-  }
-}
-
-/** The shot and what comes of it (c.kind), the keeper, the reactions and the end of the scene. */
-function finish(B, c, shot) {
-  const r = c.r;
-  const { tShot } = shot;
-  const flight = shot.flight || 420;
-  const tEnd = tShot + flight;
-  const K = B.at('gk', tShot);
-  const from = B.at('ball', tShot);
-  const ky = clamp(K.y - 0.2, 1.8, 9);
-  const postOf = (side) => (side > 0 ? 60 : 40);
-  let end;
-  let where;
-  let kEnd = null;
-  let after = 0;
-  let side = (from.x >= 50 ? -1 : 1) * (r() < 0.65 ? 1 : -1);   // mostly across the goal
-  const bendOf = (sd) => (shot.bend ? shot.bend * -sd : 0);
-  const dive0 = Math.max(B.lastT('gk'), tShot + 50);
-  /** How near the ball comes to the keeper before it crosses the line (he goes from K to k1 while it flies). */
-  const gapOf = (to, k1, bend) => {
-    let g = Infinity;
-    for (let i = 0; i <= 14; i++) {
-      const u = i / 14;
-      const b = curveAt(from, to, bend, u);
-      if (b.y < -0.4) break;
-      const ku = k1 ? EASE.out(clamp((tShot + flight * u - dive0) / Math.max(1, tEnd + 60 - dive0), 0, 1)) : 0;
-      g = Math.min(g, Math.hypot(b.x - (K.x + ((k1 ? k1.x : K.x) - K.x) * ku), b.y - (K.y + ((k1 ? k1.y : K.y) - K.y) * ku)));
-    }
-    return g;
-  };
-
-  if (c.kind === 'goal') {
-    // both corners, the keeper going the wrong way or the right way but short: the ball must pass him clearly
-    const j = r() * 2.6;
-    const wrongFirst = r() < 0.4;
-    const prefer = K.x > 50.8 ? -1 : K.x < 49.2 ? 1 : (from.x >= 50 ? -1 : 1);
-    const opts = [];
-    for (const sd of [prefer, -prefer]) {
-      const to = { x: 50 + sd * (5.6 + j), y: -3.2 };
-      const modes = shot.down ? ['down'] : wrongFirst ? ['wrong', 'short'] : ['short', 'wrong'];
-      for (const mode of modes) {
-        let k1 = null;
-        if (mode === 'wrong') k1 = { x: clamp(K.x - sd * (4.2 + j * 0.6), 41.5, 58.5), y: ky };
-        if (mode === 'short') {
-          k1 = { x: K.x + (to.x - K.x) * 0.55, y: ky };
-          if (Math.abs(k1.x - to.x) < 3.4) k1.x = to.x - sd * 3.4;
-        }
-        opts.push({ sd, to, k1, gap: gapOf(to, k1, bendOf(sd)) });
-      }
-    }
-    const pick = opts.find((o) => o.gap >= 3.6) || opts.slice().sort((a, b2) => b2.gap - a.gap)[0];
-    side = pick.sd;
-    end = pick.to;
-    kEnd = pick.k1;
-    where = 'goal';
-    after = 1500;
-  } else if (c.kind === 'save') {
-    const aim = clamp(K.x + side * (3 + r() * 3), 42.5, 57.5);
-    kEnd = { x: aim, y: ky };
-    end = { x: aim, y: ky + 1.15 };
-    where = 'keeper';
-    after = 520 + 750;
-  } else {
-    if (Math.abs(postOf(side) - K.x) < 6.5) side = -side;       // the keeper is at that post: the shot goes to the other
-    const far = Math.abs(postOf(side) - K.x);
-    kEnd = { x: clamp(postOf(side) - side * Math.max(4.2, far * 0.45), 41.5, 58.5), y: ky };   // at full stretch, and short
-    if (c.kind === 'post') {
-      end = { x: postOf(side) - side * 0.15, y: 0.35 };
-      where = 'post';
-      after = 600 + 700;
-    } else {
-      end = { x: postOf(side) + side * (2.4 + r() * 2.4), y: -6.4 };
-      where = 'wide';
-      after = 900;
-    }
-  }
-
-  // nobody stands in the line of the shot: whoever is on it steps (or throws himself) out of the way
-  const line = [];
-  for (let i = 0; i <= 32; i++) line.push(curveAt(from, end, bendOf(side), i / 32));
-  for (const d of c.all) {
-    if (d.key === 'gk' || d.key === c.S) continue;
-    const t0 = Math.max(B.lastT(d.key), tShot - 320);
-    const p = B.at(d.key, t0);
-    let at = 0;
-    let gap = Infinity;
-    line.forEach((q, i) => { const dist = Math.hypot(p.x - q.x, p.y - q.y); if (dist < gap) { gap = dist; at = i; } });
-    if (gap >= 3.9) continue;
-    // straight out, across the ball's way (not along it)
-    const near = line[at];
-    const q0 = line[Math.max(0, at - 1)];
-    const q1 = line[Math.min(line.length - 1, at + 1)];
-    const len = Math.hypot(q1.x - q0.x, q1.y - q0.y) || 1;
-    let ux = -(q1.y - q0.y) / len;
-    let uy = (q1.x - q0.x) / len;
-    if ((p.x - near.x) * ux + (p.y - near.y) * uy < 0) { ux = -ux; uy = -uy; }
-    const to = { x: clamp(near.x + ux * 4.2, 2, 98), y: clamp(near.y + uy * 4.2, d.team === 'def' ? 7.5 : 9, 73) };
-    if (t0 <= tShot - 250) B.run(d.key, t0, t0 + 250, to.x, to.y, { ease: 'out' });
-    else if (d.key !== c.P) {
-      // his last move ends at the shot: it ends beside the line instead of on it
-      const last = B.sc.steps.filter((st) => st.who === d.key).pop();
-      if (last) { last.x = r2(to.x); last.y = r2(to.y); }
-    }
-  }
-
-  B.cue(tShot, shot.cue || 'shot');
-  B.add('ball', tShot, tEnd, end.x, end.y, { ease: 'lin', loft: shot.loft, bend: bendOf(side), h0: shot.h0, shot: true });
-  if (kEnd) B.run('gk', dive0, c.kind === 'save' ? Math.max(dive0 + 60, tEnd - 10) : tEnd + 60, kEnd.x, kEnd.y, { ease: 'out', dive: true });
-  B.cue(tEnd, c.kind);
-
-  if (c.kind === 'goal') {
-    // the scorer wheels away, the others go after him
-    const cel = { x: from.x >= 50 ? 73 : 27, y: 22 };
-    const tS = Math.max(B.lastT(c.S), tEnd + 150);
-    B.run(c.S, tS, tS + 1250, cel.x, cel.y, { bend: from.x >= 50 ? -3 : 3 });
-    for (const a of c.att) {
-      if (a.key === c.S) continue;
-      const t0 = Math.max(B.lastT(a.key), tEnd + 250 + Math.floor(r() * 150));
-      const p = B.at(a.key, t0);
-      const to = clearSpot(B, c, a.key, p.x + (cel.x - p.x) * 0.35, p.y + (cel.y - p.y) * 0.35, t0 + 1050, 9, tEnd + 1500);
-      B.run(a.key, t0, t0 + 1050, to.x, to.y);
-    }
-  } else if (c.kind === 'save') {
-    // pushed round the post
-    B.add('ball', tEnd, tEnd + 520, side > 0 ? 66 + r() * 5 : 34 - r() * 5, -4.6 - r(), { ease: 'out', loft: 0.35 });
-  } else if (c.kind === 'post') {
-    B.add('ball', tEnd, tEnd + 600, postOf(side) + side * (3 + r() * 5), 8 + r() * 5, { ease: 'out', loft: 0.25 });
-  } else {
-    B.add('ball', tEnd, tEnd + 260, end.x + side * 1.2, end.y - 1.6, { ease: 'out' });   // on, behind the goal
-  }
-  // a goal scene is never over in a blink: at least 4.3 s of script (the 리바운드 and the 컷백 are quick moves)
-  return { end: { x: r2(end.x), y: r2(end.y), where }, ms: c.kind === 'goal' ? Math.max(tEnd + after, 4300) : tEnd + after, slow: { t0: tShot - 60, t1: tEnd, rate: shot.cue === 'header' ? 0.6 : 0.5 } };
-}
-
-const who3 = (p) => ({ id: String(p.id ?? ''), name: String(p.name ?? ''), pos: p.pos });
-
-/** One scene. c = { kind, minute, side, att (team), def (team), shooter, r (its own random stream), avoid (types to vary from), goal } */
-function makeScene(c0) {
-  const r = c0.r;
-  const attPlayers = c0.att.players.filter((p) => p.pos !== 'GK' || p === c0.shooter);
-  let keeper = c0.def.players.find((p) => p.pos === 'GK') || null;
-  if (!keeper) keeper = c0.def.players[c0.def.players.length - 1] || { id: 'gk', name: '', pos: 'GK' };
-  const defPlayers = c0.def.players.filter((p) => p !== keeper);
-
-  const mates = attPlayers.filter((p) => p !== c0.shooter && p.pos !== 'GK');
-  let passer = mates.length ? pickW(r, mates, (p) => PASSER_W[p.pos] || 1) : null;
-  const w = TYPE_W[c0.shooter.pos] || TYPE_W.DF;
-  const types = SCENE_TYPES.filter((t) => (passer || t === 'solo') && (c0.kind === 'goal' || t !== 'rebound'));
-  const type = pickW(r, types, (t) => (w[t] || 0.5) * (c0.avoid && c0.avoid.includes(t) ? 0.25 : 1));
-  if (type === 'solo') passer = null;
-  const mirror = r() < 0.5;
-  const st = STARTS[type];
-  const high = type === 'counter';
-
-  // everybody on their row; then the two with a part take the pattern's spots and the others make room
-  const actors = [];
-  const rows = (players, table, team) => {
-    for (const pos of ['FW', 'MF', 'DF', 'GK']) {
-      const row = players.filter((p) => p.pos === pos || (pos === 'DF' && !['FW', 'MF', 'GK'].includes(p.pos)));
-      row.forEach((p, i) => {
-        const key = `${team === 'att' ? 'a' : 'd'}${actors.filter((a) => a.team === team).length}`;
-        actors.push({ key, team, role: '', ...who3(p), x: rowX(row.length, i) + (r() * 3 - 1.5), y: (table[pos] ?? table.DF) + (r() * 3 - 1.5), src: p });
-      });
-    }
-  };
-  rows(attPlayers, high ? ATT_Y_DEEP : ATT_Y, 'att');
-  rows(defPlayers, high ? DEF_Y_HIGH : DEF_Y, 'def');
-  actors.push({ key: 'gk', team: 'def', role: 'keeper', ...who3(keeper), pos: 'GK', x: 50, y: 2.6, src: keeper });
-
-  const aS = actors.find((a) => a.team === 'att' && a.src === c0.shooter);
-  const aP = passer ? actors.find((a) => a.team === 'att' && a.src === passer) : null;
-  aS.role = 'shooter';
-  [aS.x, aS.y] = st.S;
-  if (aP) { aP.role = 'passer'; [aP.x, aP.y] = st.P; }
-  // room at the start: nobody without a part stands on somebody else
-  for (let pass = 0; pass < 10; pass++) {
-    let moved = false;
-    for (const a of actors) {
-      if (a.role) continue;
-      for (const q of actors) {
-        if (q === a) continue;
-        const d = Math.hypot(a.x - q.x, a.y - q.y);
-        if (d >= 7) continue;
-        const ux = d > 0.01 ? (a.x - q.x) / d : (pass % 2 ? 1 : -1);
-        const uy = d > 0.01 ? (a.y - q.y) / d : 0;
-        a.x = clamp(q.x + ux * 7.1, 4, 96);
-        a.y = clamp(q.y + uy * 7.1, a.team === 'def' ? 8 : 10, 72);
-        moved = true;
-      }
-    }
-    if (!moved) break;
-  }
-  for (const a of actors) { a.x = r2(clamp(a.x, 3, 97)); a.y = r2(clamp(a.y, 2, 72)); delete a.src; }
-
-  const holder = st.b === 'P' && aP ? aP : aS;
-  /** Writes the pattern's own part on `list` (the actors), knowing the `lanes` its passes will take. */
-  const script = (list, lanes) => {
-    const B = makeBuilder(list, { x: r2(holder.x + CARRY.x), y: r2(holder.y + CARRY.y) });
-    const busy = new Set([aS.key, 'gk']);
-    if (aP) busy.add(aP.key);
-    const ctx = {
-      r, kind: c0.kind, S: aS.key, P: aP ? aP.key : null, busy,
-      all: list, att: list.filter((a) => a.team === 'att'), def: list.filter((a) => a.team === 'def' && a.key !== 'gk'),
-      /** The free defender nearest to (x, y): he now has a part of his own, and starts within a short run of that spot, off the passes. */
-      mark(x, y) {
-        let best = null;
-        let bd = Infinity;
-        for (const d of ctx.def) {
-          if (busy.has(d.key)) continue;
-          const dist = Math.hypot(d.x - x, d.y - y);
-          if (dist < bd) { bd = dist; best = d; }
-        }
-        if (!best) return null;
-        busy.add(best.key);
-        let p = { x: best.x, y: best.y };
-        if (bd > 10) p = clearSpot(B, ctx, best.key, x + ((best.x - x) / bd) * 10, y + ((best.y - y) / bd) * 10, 0);
-        const q = offLanes(p.x, p.y, lanes, { x, y });
-        if (q.x !== p.x || q.y !== p.y) p = clearSpot(B, ctx, best.key, q.x, q.y, 0);
-        if (p.x !== best.x || p.y !== best.y) B.place(best.key, p.x, p.y);
-        return best.key;
-      },
-    };
-    // nobody without a part starts in the way of a pass (or, moved out of it, on top of somebody else)
-    for (const a of list) {
-      if (a.role) continue;
-      const minY = a.team === 'def' ? 7.5 : 10;
-      const q = offLanes(a.x, a.y, lanes, null, minY);
-      if (q.x === a.x && q.y === a.y) continue;
-      const p = clearSpot(B, ctx, a.key, q.x, q.y, 0, minY);
-      B.place(a.key, p.x, p.y);
-    }
-    return { B, ctx, shot: PATTERN[type](B, ctx) };
-  };
-  // once to learn where the passes go, then for real with everybody clear of them
-  const dry = script(actors.map((a) => ({ ...a })), []);
-  const { B, ctx, shot } = script(actors, lanesOf(dry.B.sc, dry.shot.tShot, [aS.key, aP ? aP.key : '']));
-  supportRuns(B, ctx, shot.tShot);
-  shapeDefence(B, ctx, shot.tShot);
-  const fin = finish(B, ctx, shot);
-
-  const sc = B.sc;
-  // carried stretches: write down where they start and end (the reader works them out; this is for whoever reads the data)
-  for (const s of sc.steps) {
-    if (!s.carry) continue;
-    const a = B.at('ball', s.t0 + 0.001);
-    const b = B.at('ball', s.t1);
-    s.fx = r2(a.x); s.fy = r2(a.y); s.x = r2(b.x); s.y = r2(b.y);
-  }
-  if (mirror) {
-    for (const a of sc.actors) a.x = r2(100 - a.x);
-    sc.ball.x = r2(100 - sc.ball.x);
-    for (const s of sc.steps) {
-      s.x = r2(100 - s.x);
-      s.fx = r2(100 - s.fx);
-      if (s.bend) s.bend = -s.bend;
-      if (typeof s.ox === 'number') s.ox = -s.ox;
-    }
-    fin.end.x = r2(100 - fin.end.x);
-  }
-  sc.steps.sort((a, b) => a.t0 - b.t0 || a.t1 - b.t1);
-  sc.cues.sort((a, b) => a.t - b.t);
-  return {
-    kind: c0.kind, minute: c0.minute, side: c0.side, type, typeName: TYPE_NAME[type], goal: c0.goal ?? null,
-    shooter: who3(c0.shooter), passer: passer ? who3(passer) : null, keeper: who3(keeper), assist: !!passer && type !== 'rebound', mirror,
-    actors: sc.actors, ball: sc.ball, steps: sc.steps, cues: sc.cues, slow: fin.slow, end: fin.end,
-    keys: { shooter: aS.key, passer: aP ? aP.key : null, keeper: 'gk' }, ms: fin.ms,
-  };
-}
-
-const POS_OK = ['GK', 'DF', 'MF', 'FW'];
-function teamOf(raw) {
-  const players = (isObj(raw) && Array.isArray(raw.players) ? raw.players : []).filter(isObj).map((p, i) => ({
-    id: String(p.id ?? `p${i}`), name: typeof p.name === 'string' ? p.name : '', pos: POS_OK.includes(p.pos) ? p.pos : 'MF', ovr: Number.isFinite(Number(p.ovr)) ? Number(p.ovr) : 70,
-  }));
-  return { name: isObj(raw) && typeof raw.name === 'string' ? raw.name : '', players };
-}
-const meanOvr = (t) => (t.players.length ? t.players.reduce((s, p) => s + p.ovr, 0) / t.players.length : 70);
-
-/**
- * The scenes of a match, in the order they happen:
- *   scorers = match.scorers ([{ team: 'DT' | 'OP', id, name, minute }]; 'DT' is the home team),
- *   home / away = { name, players: [{ id, name, pos, ovr }] }, seed = any number (the match's seed),
- *   extras = how many chances that are not goals to add at minutes without a goal (at most 1 with four or five goals,
- *   none with six or more, so a long match does not drag).
- * One 'goal' scene per scorer (scene.goal = its index in `scorers`), each from its own random stream, so the same
- * match always shows the same scenes and the extras never change them. Never throws: a match it cannot read gives [].
- */
-function buildScenes({ scorers = [], home = null, away = null, seed = 0, extras = 2 } = {}) {
-  try {
-    const teams = { home: teamOf(home), away: teamOf(away) };
-    if (!teams.home.players.length || !teams.away.players.length) return [];
-    const base = (Number(seed) >>> 0) ^ 0x5bd1e995;
-    const out = [];
-    const used = [];
-    const list = Array.isArray(scorers) ? scorers : [];
-    list.forEach((g, i) => {
-      if (!isObj(g)) return;
-      const side = g.team === 'DT' ? 'home' : 'away';
-      const att = teams[side];
-      const def = teams[side === 'home' ? 'away' : 'home'];
-      let shooter = att.players.find((p) => p.id === String(g.id)) || att.players.find((p) => p.name && p.name === g.name) || null;
-      if (!shooter) { shooter = { id: String(g.id ?? `g${i}`), name: typeof g.name === 'string' ? g.name : '', pos: 'FW', ovr: 70 }; att.players.push(shooter); }
-      const minute = Math.max(1, Math.trunc(Number(g.minute)) || 1);
-      const sc = makeScene({ kind: 'goal', minute, side, att, def, shooter, goal: i, avoid: used.slice(-3), r: mulberry32((base + Math.imul(i + 1, 0x9e3779b1)) >>> 0) });
-      used.push(sc.type);
-      out.push(sc);
-    });
-    const goals = out.length;
-    const want = Math.max(0, Math.min(Math.trunc(Number(extras)) || 0, goals >= 6 ? 0 : goals >= 4 ? 1 : 8));
-    if (want > 0) {
-      const r = mulberry32((base ^ 0x7f4a7c15) >>> 0);
-      const taken = new Set(out.map((s) => s.minute));
-      const last = Math.max(30, ...out.map((s) => s.minute));
-      const free = [];
-      for (let m = 1; m <= last; m++) if (!taken.has(m)) free.push(m);
-      const pHome = clamp(0.5 + (meanOvr(teams.home) - meanOvr(teams.away)) * 0.03, 0.25, 0.75);
-      for (let k = 0; k < want && free.length; k++) {
-        const minute = free.splice(Math.floor(r() * free.length), 1)[0];
-        const side = r() < pHome ? 'home' : 'away';
-        const att = teams[side];
-        const def = teams[side === 'home' ? 'away' : 'home'];
-        const field = att.players.filter((p) => p.pos !== 'GK');
-        if (!field.length) continue;
-        const shooter = pickW(r, field, (p) => ({ FW: 6, MF: 3, DF: 1 }[p.pos] || 1));
-        const kind = pickW(r, ['save', 'post', 'wide'], (x) => ({ save: 5, post: 2, wide: 3 }[x]));
-        out.push(makeScene({ kind, minute, side, att, def, shooter, goal: null, avoid: used.slice(-2), r: mulberry32((base + Math.imul(k + 101, 0x85ebca6b)) >>> 0) }));
-      }
-    }
-    // by minute; goals of one minute stay in the scorers' order
-    return out.map((s, i) => ({ s, i })).sort((a, b) => a.s.minute - b.s.minute || a.i - b.i).map((x) => x.s);
-  } catch (err) {
-    try { console.error('[highlight] buildScenes', err); } catch (e) { /* no console */ }
-    return [];
-  }
-}
-
-const HOME_KIT = '#ffffff';
-
-let MOUNTS = 0;
-
-function pitchSVG(uid) {
-  const V = PITCH.view;
-  const stripes = [];
-  for (let i = 0; i < 9; i++) stripes.push(`<rect x="0" y="${i * 8.4}" width="100" height="8.4" fill="${i % 2 ? '#2b8e45' : '#25803d'}"/>`);
-  const net = [];
-  for (let x = 42; x < 60; x += 2) net.push(`<line x1="${x}" y1="0" x2="${x}" y2="-5"/>`);
-  for (let y = -1; y > -5; y -= 1) net.push(`<line x1="40" y1="${y}" x2="60" y2="${y}"/>`);
-  return `<svg class="hl-pitch" xmlns="http://www.w3.org/2000/svg" viewBox="${V.x} ${V.y} ${V.w} ${V.h}" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false">
-    <defs>
-      <radialGradient id="${uid}-vig" cx="50%" cy="38%" r="75%"><stop offset="55%" stop-color="#000" stop-opacity="0"/><stop offset="100%" stop-color="#000" stop-opacity=".42"/></radialGradient>
-      <linearGradient id="${uid}-sun" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".07"/><stop offset=".6" stop-color="#fff" stop-opacity="0"/></linearGradient>
-      <clipPath id="${uid}-clip"><rect x="${V.x}" y="${V.y}" width="${V.w}" height="${V.h}" rx="3"/></clipPath>
-    </defs>
-    <g clip-path="url(#${uid}-clip)">
-      <rect x="${V.x}" y="${V.y}" width="${V.w}" height="${V.h}" fill="#1b6a31"/>
-      <g class="hl-grass">${stripes.join('')}</g>
-      <rect x="0" y="0" width="100" height="75.6" fill="url(#${uid}-sun)"/>
-      <g class="hl-lines" fill="none" stroke="#f4fff6" stroke-opacity=".88" stroke-width=".5" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M0 76V0H100V76"/>
-        <path d="M22 0V18H78V0"/>
-        <path d="M34 0V7H66V0"/>
-        <path d="M43.03 18A9.2 9.2 0 0 0 56.97 18"/>
-        <path d="M0 2.6A2.6 2.6 0 0 0 2.6 0M97.4 0A2.6 2.6 0 0 0 100 2.6"/>
-        <path d="M0 66H100"/>
-        <circle cx="50" cy="66" r="9.2"/>
-      </g>
-      <circle cx="50" cy="12" r=".7" fill="#f4fff6" fill-opacity=".9"/>
-      <circle cx="50" cy="66" r=".7" fill="#f4fff6" fill-opacity=".9"/>
-      <g class="hl-goal">
-        <path class="hl-net-bg" d="M40 0V-5H60V0Z" fill="#0b1f12" fill-opacity=".55"/>
-        <g class="hl-net-mesh" stroke="#fff" stroke-opacity=".34" stroke-width=".16">${net.join('')}</g>
-        <path class="hl-net" d="M40 0V-5Q50 -5 60 -5V0" fill="none" stroke="#fff" stroke-opacity=".9" stroke-width=".42" stroke-linejoin="round"/>
-        <path d="M40 0H60" stroke="#fff" stroke-width=".9" stroke-linecap="round"/>
-        <circle cx="40" cy="0" r=".85" fill="#fff"/><circle cx="60" cy="0" r=".85" fill="#fff"/>
-      </g>
-      <g class="hl-players"></g>
-      <line class="hl-trail" x1="0" y1="0" x2="0" y2="0" stroke="#fff" stroke-width="1.1" stroke-linecap="round" opacity="0"/>
-      <ellipse class="hl-ball-sh" cx="0" cy="0" rx="1.4" ry=".9" fill="#000" opacity=".4"/>
-      <g class="hl-ball"><g class="hl-ball-in"><circle r="1.4" fill="#fff" stroke="#121212" stroke-width=".3"/><path d="M0 -.74L.7 -.23L.43 .6H-.43L-.7 -.23Z" fill="#121212"/><path d="M0 -.74V-1.4M.7 -.23L1.33 -.43M.43 .6L.82 1.13M-.43 .6L-.82 1.13M-.7 -.23L-1.33 -.43" stroke="#121212" stroke-width=".2"/></g></g>
-      <rect class="hl-vig" x="${V.x}" y="${V.y}" width="${V.w}" height="${V.h}" fill="url(#${uid}-vig)" pointer-events="none"/>
-      <rect class="hl-flash" x="${V.x}" y="${V.y}" width="${V.w}" height="${V.h}" fill="#fff" opacity="0" pointer-events="none"/>
-    </g>
-  </svg>`;
-}
-
-const noop = () => {};
-
-/**
- * Draws the pitch into `box` and returns its player:
- *   play(scene, { speed })  -> Promise<void>: runs the scene; resolves when it is over, at once after skip() / destroy(),
- *                              and never rejects. A scene that is still running is ended first.
- *   skip()                  ends the running scene now (its last frame and caption stay).
- *   destroy()               ends everything (timers, frames) and removes the pitch.
- *   el                      the root element (.hl).
- * o = { home: { name, short, color }, away: { name, short, color }, reducedMotion, onCue(type, scene) }.
- * onCue is called for 'pass' | 'cross' | 'shot' | 'header' | 'goal' | 'save' | 'post' | 'wide' as they happen (for sounds).
- * With reduced motion (or where the page is not drawn at all) nothing moves: the last frame and the caption show for a
- * moment and the promise resolves.
- */
-function mountHighlight(box, o = {}) {
-  const doc = box && box.ownerDocument;
-  if (!doc || typeof box.appendChild !== 'function') return { play: () => Promise.resolve(), skip: noop, destroy: noop, el: null };
-  const win = doc.defaultView || globalThis;
-  const uid = `hl${++MOUNTS}`;
-  const names = {
-    home: (o.home && (o.home.short || o.home.name)) || '드림팀',
-    away: (o.away && (o.away.short || o.away.name)) || '상대',
-  };
-  const kits = { home: HOME_KIT, away: kitColor(o.away && o.away.color) };
-  const reduced = !!o.reducedMotion;
-  const onCue = typeof o.onCue === 'function' ? o.onCue : null;
-  const V = PITCH.view;
-
-  const el = doc.createElement('div');
-  el.className = 'hl';
-  el.innerHTML = `<div class="hl-stage">${pitchSVG(uid)}
-      <div class="hl-tags" aria-hidden="true"><span class="hl-tag is-shooter" hidden></span><span class="hl-tag is-passer" hidden></span><span class="hl-tag is-keeper" hidden></span></div>
-      <p class="hl-banner" aria-hidden="true" hidden></p>
-    </div>
-    <p class="hl-cap" role="status" aria-live="polite"><span class="hl-cap-min num"></span> <b class="hl-cap-what"></b> <span class="hl-cap-who"></span></p>`;
-  try { el.style.setProperty('--hl-away', kits.away); } catch (err) { /* the default colour */ }
-  box.appendChild(el);
-  const $ = (sel) => el.querySelector(sel);
-  const refs = {
-    stage: $('.hl-stage'), svg: $('.hl-pitch'), players: $('.hl-players'), ball: $('.hl-ball'), ballIn: $('.hl-ball-in'), ballSh: $('.hl-ball-sh'), trail: $('.hl-trail'),
-    net: $('.hl-net'), flash: $('.hl-flash'), banner: $('.hl-banner'),
-    tag: { shooter: $('.hl-tag.is-shooter'), passer: $('.hl-tag.is-passer'), keeper: $('.hl-tag.is-keeper') },
-    min: $('.hl-cap-min'), what: $('.hl-cap-what'), who: $('.hl-cap-who'),
-  };
-
-  let cur = null;       // the running scene: { scene, resolve, t, last, fired, nodes, speed, goalAt, ... }
-  let raf = 0;
-  let dog = 0;          // a timer that ends a scene whose frames never come (a hidden tab)
-  let hold = 0;         // the timer of a still scene
-  let dead = false;
-
-  const set = (node, name, value) => { if (node) node.setAttribute(name, value); };
-  const caf = () => {
-    if (raf) { try { (win.cancelAnimationFrame || noop).call(win, raf); } catch (err) { /* ignore */ } raf = 0; }
-    if (dog) { clearTimeout(dog); dog = 0; }
-    if (hold) { clearTimeout(hold); hold = 0; }
-  };
-
-  function caption(scene, done) {
-    const att = names[scene.side];
-    refs.min.textContent = `${scene.minute}'`;
-    if (!done) {
-      refs.what.textContent = `${att}의 공격`;
-      refs.who.textContent = scene.typeName || '';
-      el.dataset.state = 'play';
-      return;
-    }
-    refs.what.textContent = KIND_WORD[scene.kind] || '';
-    let who = scene.shooter.name || att;
-    if (scene.kind === 'goal' && scene.assist && scene.passer && scene.passer.name) who += ` · 도움 ${scene.passer.name}`;
-    if (scene.kind === 'save' && scene.keeper.name) who = `${scene.keeper.name}의 선방 · 슛 ${scene.shooter.name || att}`;
-    refs.who.textContent = who;
-    el.dataset.state = scene.kind;
-  }
-
-  function banner(scene) {
-    refs.banner.textContent = KIND_WORD[scene.kind] || '';
-    refs.banner.hidden = false;
-    el.classList.remove('is-goal', 'is-save', 'is-post', 'is-wide');
-    void el.offsetWidth;   // restart the CSS animation
-    el.classList.add(`is-${scene.kind}`);
-  }
-
-  function setup(scene) {
-    const attKit = kits[scene.side];
-    const defKit = kits[scene.side === 'home' ? 'away' : 'home'];
-    const order = scene.actors.slice().sort((a, b) => (a.team === b.team ? 0 : a.team === 'def' ? -1 : 1));
-    refs.players.innerHTML = order.map((a) => { const kit = a.team === 'att' ? attKit : defKit; return playerSVG(a, kit, trimOf(kit)); }).join('');
-    const nodes = {};
-    for (const a of scene.actors) {
-      const g = refs.players.querySelector(`[data-key="${a.key}"]`);
-      nodes[a.key] = { g, body: g && g.querySelector('.hl-p-body'), f1: g && g.querySelector('.hl-p-f1'), f2: g && g.querySelector('.hl-p-f2'), h1: g && g.querySelector('.hl-p-h1'), h2: g && g.querySelector('.hl-p-h2'), ang: 0, phase: (a.x * 7 + a.y * 13) % 6.28, px: a.x, py: a.y, a };
-    }
-    const tagText = { shooter: scene.shooter.name, passer: scene.passer ? scene.passer.name : '', keeper: scene.keeper.name };
-    for (const k of ['shooter', 'passer', 'keeper']) {
-      refs.tag[k].textContent = tagText[k] || '';
-      refs.tag[k].hidden = !tagText[k] || !scene.keys[k];
-      refs.tag[k].dataset.side = k === 'keeper' ? (scene.side === 'home' ? 'away' : 'home') : scene.side;
-    }
-    refs.banner.hidden = true;
-    el.classList.remove('is-goal', 'is-save', 'is-post', 'is-wide');
-    el.dataset.side = scene.side;
-    el.dataset.kind = scene.kind;
-    set(refs.net, 'd', 'M40 0V-5Q50 -5 60 -5V0');
-    set(refs.flash, 'opacity', '0');
-    set(refs.trail, 'opacity', '0');
-    caption(scene, false);
-    return nodes;
-  }
-
-  // The camera: the whole half until the shot, then it closes in on the goal (ZOOM of the view, the goal line kept
-  // in the picture), stays for the end of the move and opens again. `cam` is what the SVG shows right now.
-  const ZOOM = 0.8;
-  let cam = { x: V.x, y: V.y, w: V.w, h: V.h };
-  function camAt(scene, t, still) {
-    if (still) return { x: V.x, y: V.y, w: V.w, h: V.h };
-    const shot = scene.cues.find((c) => c.type === 'shot' || c.type === 'header');
-    const last = scene.cues[scene.cues.length - 1];
-    if (!shot || !last) return { x: V.x, y: V.y, w: V.w, h: V.h };
-    // (the 리바운드 closes in for its second shot: `shot` is the first one, so take the last)
-    const sh = scene.cues.filter((c) => c.type === 'shot' || c.type === 'header').pop();
-    const t0 = sh.t - 520;
-    const out0 = last.t + (scene.kind === 'goal' ? 750 : 500);
-    const out1 = Math.min(scene.ms - 60, out0 + 650);
-    let k = 0;
-    if (t > t0 && t < out0) k = EASE.io(clamp((t - t0) / 520, 0, 1));
-    else if (t >= out0) k = 1 - EASE.io(clamp((t - out0) / Math.max(1, out1 - out0), 0, 1));
-    if (k <= 0) return { x: V.x, y: V.y, w: V.w, h: V.h };
-    const z = 1 - (1 - ZOOM) * k;
-    const w = V.w * z;
-    const h = V.h * z;
-    const s0 = evalWho(indexOf(scene), scene.keys.shooter, sh.t) || { x: 50, y: 14 };
-    const fx = clamp((s0.x + scene.end.x) / 2, 38, 62);
-    return { x: clamp(fx - w / 2, V.x, V.x + V.w - w), y: V.y, w, h };
-  }
-  const pctX = (x) => `${(((x - cam.x) / cam.w) * 100).toFixed(2)}%`;
-  const pctY = (y) => `${(((y - cam.y) / cam.h) * 100).toFixed(2)}%`;
-
-  /** Draws scene time t. still = no idle sway, no feet. */
-  function render(st, t, still) {
-    const { scene, nodes } = st;
-    const now = sceneAt(scene, t);
-    const b = now.ball;
-    cam = camAt(scene, t, still);
-    try { el.style.setProperty('--hl-zoom', (V.w / cam.w).toFixed(3)); } catch (err) { /* the tags keep their usual distance */ }
-    set(refs.svg, 'viewBox', `${cam.x.toFixed(2)} ${cam.y.toFixed(2)} ${cam.w.toFixed(2)} ${cam.h.toFixed(2)}`);
-    const header = scene.cues.find((c) => c.type === 'header');
-    for (const a of scene.actors) {
-      const n = nodes[a.key];
-      const p = now.actors[a.key];
-      if (!n || !n.g || !p) continue;
-      let x = p.x;
-      let y = p.y;
-      const moving = !!p.step;
-      let want = n.ang;
-      if (moving) {
-        const q = evalWho(indexOf(scene), a.key, Math.max(0, t - 60));
-        const vx = p.x - q.x;
-        const vy = p.y - q.y;
-        if (Math.hypot(vx, vy) > 0.01) want = (Math.atan2(vx, -vy) * 180) / Math.PI;
-      } else {
-        want = (Math.atan2(b.x - p.x, -(b.y - p.y)) * 180) / Math.PI;   // watches the ball
-        if (!still) { x += Math.sin(t / 620 + n.phase) * 0.16; y += Math.cos(t / 740 + n.phase) * 0.13; }
-      }
-      let sx = 1;
-      let sy = 1;
-      let reach = 0;   // the keeper's gloves: 0 at his sides, 1 stretched out ahead of him
-      const dive = a.key === 'gk' ? scene.steps.find((s) => s.who === 'gk' && s.dive && t >= s.t0) : null;
-      if (dive) {
-        // he reaches along the dive with both gloves and stays down. His body keeps its shape: it was drawn 1.6
-        // times as long at first, which read as the keeper growing (the user's "왜 이렇게 골키퍼가 길어져", 2026-12-21)
-        const u = EASE.out(clamp((t - dive.t0) / Math.max(1, dive.t1 - dive.t0), 0, 1));
-        reach = u;
-        if (Math.hypot(dive.x - dive.fx, dive.y - dive.fy) > 0.05) want = (Math.atan2(dive.x - dive.fx, -(dive.y - dive.fy)) * 180) / Math.PI;
-      }
-      const d = ((want - n.ang + 540) % 360) - 180;
-      n.ang += still ? d : d * (1 - Math.exp(-(st.dt || 16) / (dive ? 26 : 50)));   // turns over a few frames, at any frame rate
-      if (header && a.key === scene.keys.shooter) {
-        const u = (t - header.t + 160) / 320;
-        if (u > 0 && u < 1) { const k = 1 + 0.28 * Math.sin(Math.PI * u); sx *= k; sy *= k; }
-      }
-      set(n.g, 'transform', `translate(${x.toFixed(2)} ${y.toFixed(2)})`);
-      set(n.body, 'transform', `rotate(${n.ang.toFixed(1)}) scale(${sx.toFixed(3)} ${sy.toFixed(3)})`);
-      const sw = moving && !still ? Math.sin(n.phase + t * 0.022) * 1.75 : 0;   // about 3.5 strides a second
-      set(n.f1, 'cy', (-sw).toFixed(2));
-      set(n.f2, 'cy', sw.toFixed(2));
-      if (a.key !== 'gk') {   // the arms swing against the legs
-        set(n.h1, 'cy', (sw * 0.55).toFixed(2));
-        set(n.h2, 'cy', (-sw * 0.55).toFixed(2));
-      } else {
-        // the keeper's gloves: beside his shoulders, and together in front of him in a dive
-        set(n.h1, 'cx', (-2.2 + GK_REACH_X * reach).toFixed(2));
-        set(n.h2, 'cx', (2.2 - GK_REACH_X * reach).toFixed(2));
-        set(n.h1, 'cy', (-1.15 - GK_REACH_Y * reach).toFixed(2));
-        set(n.h2, 'cy', (-1.15 - GK_REACH_Y * reach).toFixed(2));
-      }
-    }
-    // the ball: it grows and leaves its shadow as it rises
-    const h = Math.max(0, b.h || 0);
-    set(refs.ball, 'transform', `translate(${b.x.toFixed(2)} ${(b.y - h * 2.4).toFixed(2)}) scale(${(1 + h * 0.5).toFixed(3)})`);
-    set(refs.ballSh, 'cx', (b.x + 0.35 + h * 1.6).toFixed(2));
-    set(refs.ballSh, 'cy', (b.y + 0.5 + h * 1.1).toFixed(2));
-    set(refs.ballSh, 'rx', (1.4 + h * 0.6).toFixed(2));
-    set(refs.ballSh, 'opacity', (0.42 - h * 0.2).toFixed(2));
-    st.spin = (st.spin || 0) + Math.hypot(b.x - (st.bx ?? b.x), b.y - (st.by ?? b.y)) * 28;
-    st.bx = b.x; st.by = b.y;
-    set(refs.ballIn, 'transform', `rotate(${(st.spin % 360).toFixed(0)})`);
-    if (b.step && !b.step.carry && !still) {
-      const q = evalWho(indexOf(scene), 'ball', Math.max(b.step.t0, t - (b.step.shot ? 95 : 70)));
-      set(refs.trail, 'x1', q.x.toFixed(2)); set(refs.trail, 'y1', (q.y - (q.h || 0) * 2.4).toFixed(2));
-      set(refs.trail, 'x2', b.x.toFixed(2)); set(refs.trail, 'y2', (b.y - h * 2.4).toFixed(2));
-      set(refs.trail, 'opacity', b.step.shot ? '.55' : '.28');
-    } else set(refs.trail, 'opacity', '0');
-    // the net bulges where the ball went in and swings back
-    if (st.goalAt !== null && scene.kind === 'goal') {
-      const tau = Math.max(0, t - st.goalAt);
-      const env = still ? 0.35 : Math.exp(-tau / 380) * (0.62 + 0.38 * Math.cos(tau / 75));
-      set(refs.net, 'd', `M40 0V-5Q${scene.end.x.toFixed(1)} ${(-5 - 3.4 * env).toFixed(2)} 60 -5V0`);
-      set(refs.flash, 'opacity', still ? '0' : (0.3 * Math.exp(-tau / 150)).toFixed(3));
-    }
-    // name tags follow their players; the passer's goes above when the two are close
-    const sp = now.actors[scene.keys.shooter];
-    const pp = scene.keys.passer ? now.actors[scene.keys.passer] : null;
-    const kp = now.actors.gk;
-    // (the CSS puts a tag just under its player, or just over him with data-at="above")
-    const place = (node, p, above) => {
-      if (!node || !p || node.hidden) return;
-      node.style.left = `${clamp(parseFloat(pctX(p.x)), 11, 89).toFixed(2)}%`;
-      node.style.top = pctY(p.y);
-      node.dataset.at = above ? 'above' : 'below';
-    };
-    const near = (a, c, dx, dy) => !!a && !!c && Math.abs(a.x - c.x) < dx && Math.abs(a.y - c.y) < dy;
-    place(refs.tag.shooter, sp, near(sp, pp, 18, 8) && sp.y < pp.y);
-    place(refs.tag.passer, pp, near(sp, pp, 18, 8) && pp.y <= sp.y);
-    place(refs.tag.keeper, kp, near(kp, sp, 18, 9) || near(kp, pp, 18, 9));
-  }
-
-  function fire(st, t) {
-    const { scene } = st;
-    while (st.fired < scene.cues.length && scene.cues[st.fired].t <= t) {
-      const c = scene.cues[st.fired++];
-      if (c.type === scene.kind && st.fired === scene.cues.length) {
-        if (scene.kind === 'goal') st.goalAt = c.t;
-        caption(scene, true);
-        banner(scene);
-      }
-      if (onCue && !st.quiet) { try { onCue(c.type, scene); } catch (err) { /* the caller's sound */ } }
-    }
-  }
-
-  function end(st) {
-    if (cur !== st) return;
-    caf();
-    cur = null;
-    st.quiet = true;                // no sounds for cues that are only caught up on
-    fire(st, st.scene.ms + 1);
-    try { render(st, st.scene.ms, true); } catch (err) { /* the frame is optional */ }
-    st.resolve();
-  }
-
-  function play(scene, opt = {}) {
-    if (dead || !isObj(scene) || !Array.isArray(scene.actors) || !Array.isArray(scene.steps)) return Promise.resolve();
-    if (cur) end(cur);
-    return new Promise((resolve) => {
-      let st;
-      try {
-        st = { scene, resolve, t: 0, last: 0, fired: 0, nodes: setup(scene), speed: Number(opt.speed) > 0 ? Number(opt.speed) : 1, goalAt: null, quiet: false };
-      } catch (err) {
-        try { console.error('[highlight] setup', err); } catch (e) { /* no console */ }
-        resolve();
-        return;
-      }
-      cur = st;
-      let drawn = true;
-      try { const rect = refs.stage.getBoundingClientRect(); drawn = !!rect && rect.width > 0; } catch (err) { drawn = false; }
-      const rafFn = typeof win.requestAnimationFrame === 'function' ? win.requestAnimationFrame.bind(win) : null;
-      if (reduced || !drawn || !rafFn) {
-        // nothing moves: the last frame and the caption, for a moment when somebody can see it
-        st.quiet = true;
-        try { fire(st, scene.ms + 1); render(st, scene.ms, true); } catch (err) { /* ignore */ }
-        st.fired = scene.cues.length;
-        if (reduced && drawn && onCue) { try { onCue(scene.kind, scene); } catch (err) { /* the caller's sound */ } }
-        hold = setTimeout(() => { hold = 0; end(st); }, reduced && drawn ? 900 : 0);
-        return;
-      }
-      try { render(st, 0, false); } catch (err) { /* ignore */ }
-      const sl = isObj(scene.slow) ? scene.slow : null;
-      const frame = (ts) => {
-        raf = 0;
-        if (cur !== st) return;
-        const now = Number(ts) || 0;
-        const dt = st.last ? clamp(now - st.last, 0, 64) : 16;
-        st.last = now;
-        st.dt = dt;
-        const rate = sl && st.t >= sl.t0 && st.t < sl.t1 ? sl.rate : 1;
-        st.t += dt * rate * st.speed;
-        try { fire(st, st.t); render(st, Math.min(st.t, scene.ms), false); } catch (err) { try { console.error('[highlight] frame', err); } catch (e) { /* no console */ } end(st); return; }
-        if (st.t >= scene.ms) { end(st); return; }
-        raf = rafFn(frame);
-      };
-      raf = rafFn(frame);
-      dog = setTimeout(() => { dog = 0; end(st); }, sceneDuration(scene, st.speed) + 1500);
-    });
-  }
-
-  function skip() { if (cur) end(cur); }
-  function destroy() {
-    if (dead) return;
-    if (cur) end(cur);
-    dead = true;
-    caf();
-    if (el.parentNode) el.parentNode.removeChild(el);
-  }
-  return { play, skip, destroy, el };
-}
-
-return { GK_REACH_X: __req("./view/figure.js").GK_REACH_X, GK_REACH_Y: __req("./view/figure.js").GK_REACH_Y, kitColor: __req("./view/figure.js").kitColor, playerSVG: __req("./view/figure.js").playerSVG, trimOf: __req("./view/figure.js").trimOf, SCENE_MS, PITCH, SCENE_TYPES, sceneAt, sceneDuration, buildScenes, mountHighlight };
-});
-
-// ---- ./view/reel.js ----
-__def("./view/reel.js", function () {
-'use strict';
-// view/reel.js - the scenes of a match that was not played by hand (토너먼트, 경기장, 친선, 대전 whose result the simulation has made) and
-// the kicks of its 승부차기, in the same picture as a match one plays: the same place, men, ball, camera and stories.
-//
-// What happened stands in the stored match: who scored, for whom, when. How it looked does not, so it is played here by the match
-// engine itself (live-sim.js): an attack begins with the ball at a midfielder's foot, somebody presses the attackers' keys (press), and
-// of many such attacks the ones are shown that end as the stored match says. An attack is a number (its seed): the engine plays the
-// same one again and again, so nothing has to be kept. Nothing here changes a result, and nothing is told that is not stored: the
-// scorer is the one of the match, who passed to him is not said.
-//
-// Without a canvas (jsdom) createReel() gives null, and highlight.js draws its own scenes as before.
-
-const { FORMATIONS } = __req("./data.js");
-const { FIELD, N, STOPS, TICK_HZ, createMatch, frameOf, liveTeam, mixFrames, step } = __req("./live-sim.js");
-const { createMatchSound, sceneOf } = __req("./snd/match-sound.js");
-const { KIT, kitColor } = __req("./view/figure.js");
-const { KITS, createMatchView } = __req("./view/match-view.js");
-const { GOAL_S, createShow } = __req("./view/show.js");
-const { Tape } = __req("./view/tape.js");
-
-const FORMS = ['222', '231', '321'];
-/** How strong attack and defence are while an attack is looked for: first like in a good match, later whatever scores. */
-const ODDS = [[93, 77], [96, 72], [99, 66]];
-/** A scene shows at most this much before its moment, and this much after a save or a miss (s). */
-const BEFORE = 5.4, AFTER = 1.15;
-/** An attack that takes longer than this is no scene (s). */
-const LONGEST = 9;
-const lim = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
-/** Chance that is the same every time for the same number. */
-const dice = (seed) => { let r = ((Math.abs(Math.trunc(seed)) % 2147483000) * 7919 + 13) % 2147483647 || 1; const next = () => { r = (r * 16807) % 2147483647; return r / 2147483647; }; next(); next(); return next; };
-
-/** An attack of `side` that is about to begin: { st (the match), D (who presses its keys) }. forms = [home's, away's] or null. */
-function attack(side, seed, [oa, od] = ODDS[0], forms = null) {
-  const rnd = dice(seed), some = () => FORMS[Math.floor(rnd() * FORMS.length)], shape = [some(), some()].map((f, i) => (forms && forms[i]) || f);
-  const team = (o, formation) => ({ name: '', formation, players: Array.from({ length: N }, () => ({ name: '', ovr: o })) });
-  const st = createMatch({ home: team(side ? od : oa, shape[0]), away: team(side ? oa : od, shape[1]), seed: (seed % 1e9) + 1, ai: [side === 1, side === 0], seconds: 600 });
-  st.phaseT = 1;
-  for (let i = 0; i < 4 * TICK_HZ && !(st.phase === 'play' && !(st.ko > 0)); i++) step(st, []);
-  // everybody where he would be when an attack comes over the halfway line; d = metres from the goal that is attacked
-  const up = side ? -1 : 1, gx = side ? 0 : FIELD.w, near = (n) => (rnd() - 0.5) * n, deep = 44 + rnd() * 20;
-  const OURS = { FW: deep - 20, MF: deep, DF: deep + 26 }, THEIRS = { DF: deep - 24, MF: deep - 8, FW: deep + 14 };
-  st.players.forEach((p, i) => {
-    const mine = Math.floor(i / N) === side, gk = p.pos === 'GK', d = gk ? (mine ? FIELD.w - 12 : 3) : (mine ? OURS : THEIRS)[p.pos] + near(8);
-    Object.assign(p, { x: gx - up * d, y: gk ? FIELD.h / 2 : lim(p.bfy + near(12), 6, FIELD.h - 6), vx: gk ? 0 : up * 3, vy: 0, dx: mine ? up : -up, dy: 0, act: null });
-  });
-  const mids = []; st.players.forEach((p, i) => { if (Math.floor(i / N) === side && p.pos === 'MF') mids.push(i); });
-  const own = mids[Math.floor(rnd() * mids.length)], q = st.players[own];
-  Object.assign(st.ball, { x: q.x + up * 0.95, y: q.y, z: 0, vx: 0, vy: 0, vz: 0, owner: own, to: -1, last: own, kick: own, shot: -1, no: -1, noT: 0, safe: 0, rcv: null, dead: 0, deadBy: -1 });
-  st.koTo = -1; st.ctl[side] = own;
-  return { st, D: { side, up, gx, rnd, passes: 1 + Math.floor(rnd() * 3), keys: { mx: up, my: 0, a: 0, b: 0, g: 0, p: 70, s: 0 }, had: -1, t: 0, hold: 0.35 + rnd() * 0.5, corner: rnd() < 0.5 ? -1 : 1 } };
-}
-
-/** What the attacking side presses now: a pass or two to whoever stands best, on past the defenders, a shot from where one shoots. */
-function press(st, D) {
-  const b = st.ball, me = st.ctl[D.side], p = st.players[me], k = D.keys, foes = st.players.slice((1 - D.side) * N, (1 - D.side) * N + N);
-  const aim = (x, y, s) => { const l = Math.hypot(x, y) || 1; k.mx = x / l; k.my = y / l; k.s = s; };
-  if (b.owner !== me) { D.t = 0; const x = b.x + b.vx * 0.3 - p.x, y = b.y + b.vy * 0.3 - p.y; if (b.owner < 0 && Math.hypot(x, y) > 1) aim(x, y, 1); else aim(D.up, 0, 1); return k; }
-  if (D.had !== me) { D.had = me; D.t = 0; D.hold = 0.3 + D.rnd() * 0.45; }
-  D.t += 1 / TICK_HZ;
-  const x = D.gx - p.x, y = FIELD.h / 2 + D.corner * 7 - p.y, far = Math.hypot(x, FIELD.h / 2 - p.y), d = Math.hypot(x, y) || 1;
-  if (D.passes > 0 && D.t > D.hold && far > 15) {
-    let best = null, top = -Infinity;
-    for (let i = D.side * N; i < D.side * N + N; i++) {
-      const m = st.players[i], l = Math.hypot(m.x - p.x, m.y - p.y);
-      if (i === me || m.pos === 'GK' || l < 9 || l > 46) continue;
-      const v = (m.x - p.x) * D.up * 0.8 + Math.min(12, ...foes.map((o) => Math.hypot(o.x - m.x, o.y - m.y))) * 1.6 - l * 0.25;
-      if (v > top) { top = v; best = m; }
-    }
-    if (best) { aim(best.x + D.up * 3 - p.x, best.y - p.y, 0); if ((best.x - p.x) * D.up > 9 && D.rnd() < 0.5) k.g += 1; else k.a += 1; D.passes -= 1; D.t = -0.4; return k; }
-  }
-  if (far < 26 && D.t > 0.12 && (far < 17 || D.t > 0.5)) { aim(x, y, 0); k.p = Math.round(62 + D.rnd() * 26); k.b += 1; D.t = -0.5; return k; }
-  let sx = x / d, sy = y / d;
-  for (const m of foes) { const ox = m.x - p.x, oy = m.y - p.y, l = Math.hypot(ox, oy); if (l < 9 && m.pos !== 'GK' && ox * sx + oy * sy > 0) { const w = ((9 - l) / 9) * 0.9 * (ox * sy - oy * sx > 0 ? 1 : -1), tx = sx; sx += sy * w; sy -= tx * w; } }
-  aim(sx, sy, 1);
-  return k;
-}
-
-/** One step of an attack; what it told is in st.ev as ever. */
-const go = (A) => { const ins = [{}, {}]; ins[A.D.side] = press(A.st, A.D); step(A.st, ins); };
-
-/** What the attack A has come to in its last step: 'goal' 'save' 'post' 'miss' 'lost' or ''. A.seen, A.lost: kept in it. */
-function outcome(A) {
-  const { st, D } = A;
-  for (const e of st.ev.list) {
-    if (e.n <= (A.seen || 0)) continue;
-    A.seen = e.n;
-    if (e.name === 'goal') return e.extra === D.side ? 'goal' : 'lost';
-    if (e.name === 'own') return 'lost';
-    if ((e.name === 'parry' || e.name === 'catch') && e.extra === 1 && Math.floor(e.actor / N) !== D.side) return 'save';
-    if (e.name === 'post' || e.name === 'bar') return 'post';
-    if (e.name === 'miss') return 'miss';
-  }
-  A.lost = st.ball.owner >= 0 && Math.floor(st.ball.owner / N) !== D.side ? (A.lost || 0) + 1 : 0;
-  return A.lost > 20 ? 'lost' : '';
-}
-
-/**
- * Looks for an attack of `side` that ends in a goal (goal = true) or in anything else at the goal. A generator, so that it can be done a
- * little at a time: it yields now and then and returns { side, seed, odds, forms, kind, from, at (ticks: where the scene begins, its moment), slot
- * (who scored, 0..6, or -1) }, or null when it has found nothing.
- */
-function* search({ side, goal, seed, forms = null, tries = 260 }) {
-  let plain = null;
-  for (let k = 0; k < tries; k++) {
-    const odds = ODDS[k < 50 ? 0 : k < 120 ? 1 : 2], A = attack(side, seed + k * 101, odds, forms), start = A.st.tick, tape = new Tape(0.1); let kind = '';
-    yield;
-    while (!kind && A.st.tick - start < LONGEST * TICK_HZ) { go(A); for (const e of A.st.ev.list) if (e.n > tape.seen) { tape.seen = e.n; tape.events.push(e); } kind = outcome(A); if (A.st.tick % 60 === 0) yield; }
-    if (goal ? kind !== 'goal' : !['save', 'post', 'miss'].includes(kind)) continue;
-    const at = A.st.tick, last = A.st.goals[A.st.goals.length - 1], found = { side, seed: seed + k * 101, odds, forms, kind, at, from: Math.max(start, at - BEFORE * TICK_HZ), slot: goal ? last.slot : -1 };
-    if (goal && (last.slot < 0 || A.st.players[side * N + last.slot].pos === 'GK')) continue;
-    // a goal that came from a pass is the better scene; a man's way alone will do when no other comes soon
-    if (!goal || at - start > 2.2 * TICK_HZ && tape.story(side, at).passes.length) return found;
-    plain = plain || found;
-    if (k > 60) return plain;
-  }
-  return plain;
-}
-
-/** The attack `c` (of search) once more, up to where its scene begins. */
-function again(c) { const A = attack(c.side, c.seed, c.odds, c.forms); while (A.st.tick < c.from) go(A); A.seen = A.st.ev.n; return A; }
-
-/** Where the men stand for a kick of `side`, the kicker being the nth of his side; the rest at the edge of the box (as live-pens.js sets them). */
-function toSpot(st, side, nth) {
-  const up = side ? -1 : 1, gx = side ? 0 : FIELD.w, spot = 11 * (FIELD.w / 105), mid = FIELD.h / 2, field = st.players.map((p, i) => i).filter((i) => Math.floor(i / N) === side && st.players[i].pos !== 'GK');
-  const kicker = field[nth % field.length], keeper = st.players.findIndex((p, i) => Math.floor(i / N) !== side && p.pos === 'GK'); let row = 0;
-  st.players.forEach((p, i) => {
-    Object.assign(p, { vx: 0, vy: 0, stun: 0, cd: 0, act: null, dx: up, dy: 0 });
-    if (i === kicker) Object.assign(p, { x: gx - up * (spot + 2.4), y: mid }); else if (i === keeper) Object.assign(p, { x: gx - up * 0.9, y: mid, dx: -up });
-    else { Object.assign(p, { x: gx - up * (spot + 14 + (Math.floor(i / N) === side ? 0 : 3)), y: mid + ((row % 12) - 5.5) * 4.2 }); row += 1; }
-  });
-  Object.assign(st.ball, { x: gx - up * spot, y: mid, z: 0, vx: 0, vy: 0, vz: 0, spin: { side: 0, back: 0 }, owner: -1, to: -1, last: kicker, kick: kicker, shot: -1 });
-  st.ctl[side] = kicker; st.ctl[1 - side] = keeper;
-  Object.assign(st.pk, { side, kicker, keeper, stage: 0, t: 1e9, pick: [-1, -1], done: 0, held: 0 });
-}
-
-/** Seven men in the slots of a formation that has a place for each: the one named if it fits, else the first that does. */
-function lineOf(players, formation) {
-  const count = (l) => ['GK', 'DF', 'MF', 'FW'].map((p) => l.filter((x) => x.pos === p).length).join(), want = count(players), all = Object.values(FORMATIONS);
-  const f = [FORMATIONS[formation], ...all].find((x) => x && count(x.slots) === want) || FORMATIONS[formation] || all[0], left = players.slice();
-  const men = f.slots.map((s) => { const k = left.findIndex((p) => p.pos === s.pos); return k < 0 ? null : left.splice(k, 1)[0]; });
-  return { formation: f.id, players: men.map((m) => m || left.shift()) };
-}
-
-const WORD = { goal: '골', save: '선방', post: '골대', miss: '빗나감' };
-
-/**
- * o = { box, home, away ({ name, players (7 of { id, name, pos, ovr }), formation, lab }), venue, cup, sfx(name), reduced() } -> the player
- * of scenes, or null where nothing can be drawn:
- *   play(scenes, { goal(i) })   the scenes (highlight.js buildScenes: kind, side, minute, shooter, goal) one after the other, before them the two
- *                               teams; goal(i) = the goal number i of the match has been seen. A touch on the picture goes on to the next.
- *   end(r)                      the whistle: winners and losers (r = { score, win, pk })
- *   stand(side, nth)            승부차기: a kick of `side` is about to be taken by its nth man
- *   kick(k, still)              ... and is taken: k = { aim 0 up 1 middle 2 down, dive, goal, miss }
- *   destroy()
- * All three come back as promises that never fail, at once after destroy().
- */
-function createReel(o) { const r = new Reel(o); if (r.view.ctx) return r; r.destroy(); return null; }
-
-class Reel {
-  constructor({ box, home, away, venue = 'stand', cup = false, sfx = () => {}, reduced = () => false }) {
-    const doc = box.ownerDocument, el = this.el = doc.createElement('div'); this.win = doc.defaultView || globalThis;
-    el.className = 'hl hl-film'; el.innerHTML = '<div class="hl-stage"></div><p class="hl-cap" role="status" aria-live="polite"><span class="hl-cap-min num"></span> <b class="hl-cap-what"></b> <span class="hl-cap-who"></span></p>';
-    box.append(el);
-    this.stage = el.querySelector('.hl-stage'); this.names = [home.name, away.name]; this.venue = venue; this.dead = false; this.reduced = reduced;
-    const id = KIT[away.lab] && away.lab !== 'DT' ? away.lab : 'KL';
-    this.kits = [KITS[0], { id, shirt: away.color ? kitColor(away.color) : KITS[1].shirt }];
-    this.view = createMatchView(this.stage, { me: -1, kits: this.kits, venue, cup, quality: 'auto', reduced, fx: () => !reduced() });
-    this.sound = createMatchSound({ sfx, me: 0 });
-    this.show = createShow({ box: this.stage, view: this.view, sound: this.sound, me: 0, reduced, again: () => this.twice });
-    this.teams = [home, away].map((t) => liveTeam({ name: t.name, ...lineOf(t.players, t.formation) }));
-    this.forms = this.teams.map((t) => t.formation);
-    this.cast(this.teams);
-    this.base = 0; this.n = 0; this.goals = []; this.score = [0, 0]; this.raf = 0; this.now = null; this.films = []; this.job = null; this.next = null; this.twice = true;
-    this.tap = () => { if (this.next) this.next(); };
-    // any key but those that work a button or leave the page
-    this.key = (e) => { const t = e.target; if (!this.next || e.repeat || e.ctrlKey || e.altKey || e.metaKey || ['Tab', 'Escape', 'Shift'].includes(e.key) || (t && /^(BUTTON|A|INPUT|SELECT|TEXTAREA|SUMMARY)$/.test(t.tagName))) return; if (e.key === ' ') e.preventDefault(); this.next(); };
-    this.stage.addEventListener('pointerdown', this.tap); this.win.addEventListener('keydown', this.key);
-  }
-
-  /** Who is on the pitch. The numbers on the backs stay with the men, wherever a scene puts them. */
-  cast(teams) { this.view.setTeams(teams); this.show.setTeams(teams, this.names); this.shown = teams; if (!this.nos) this.nos = new Map(this.teams.flatMap((t, s) => t.players.map((p, i) => [p, this.view.nos[s * N + i]]))); this.view.nos = teams.flatMap((t) => t.players.map((p) => this.nos.get(p))); }
-
-  /** Runs `fn(now, dt)` before every picture until it says true (or the reel is over). */
-  run(fn) {
-    return new Promise((done) => {
-      const loop = (now) => {
-        if (this.dead) { done(); return; }
-        const dt = this.now === null ? 0 : lim((now - this.now) / 1000, 0, 0.1); this.now = now;
-        let end = true; try { end = fn(now, dt); } catch (err) { console.error('[reel]', err); }
-        if (end) { this.raf = 0; done(); } else this.raf = this.win.requestAnimationFrame(loop);
-      };
-      this.over = done; this.raf = this.win.requestAnimationFrame(loop);
-    });
-  }
-
-  /** Looks on for the attacks of the scenes to come, for so many ms. */
-  look(ms) {
-    const till = performance.now() + ms;
-    while (this.job && performance.now() < till) { const q = this.job.find.next(); if (q.done) { this.films[this.job.i] = q.value; this.job = null; this.want(); } }
-  }
-  want() {
-    const i = this.films.findIndex((f) => f === undefined);
-    if (i < 0) return;
-    const sc = this.list[i], side = sc.side === 'home' ? 0 : 1;
-    this.job = { i, find: search({ side, goal: sc.kind === 'goal', seed: 1 + (this.seed + i * 7717) % 9e8, forms: this.forms }) };
-  }
-
-  /** A frame of the engine as a frame of this match: its score, its clock, its place in the time of the reel. */
-  put(f, sc, now) {
-    const shift = this.base, events = f.events.map((e) => ({ ...e, n: e.n + this.n, tick: e.tick + shift, other: e.name === 'goal' ? -1 : e.other }));
-    const q = { ...f, tick: f.tick + shift, clock: sc ? (sc.minute / 90) * 150 : 0, events, score: this.score.slice(), goals: this.goals, et: 0 };
-    for (const e of events) if (e.n > (this.told || 0) && e.tick <= q.tick) { this.told = e.n; this.view.cue(e); this.sound.event(e); }
-    this.sound.scene(sceneOf(q, { me: 0, left: 60, venue: this.venue }));
-    this.view.setFrame(this.show.frame(q, now)); this.view.draw(now);
-  }
-
-  say(sc, what, who) { const $ = (s) => this.el.querySelector(s); $('.hl-cap-min').textContent = sc ? `${sc.minute}'` : ''; $('.hl-cap-what').textContent = what; $('.hl-cap-who').textContent = who; }
-
-  async play(list, { goal = () => {}, seed = 1 } = {}) {
-    this.list = list; this.seed = Math.abs(Math.trunc(seed)) % 1e9; this.films = list.map(() => undefined); this.want();
-    const last = list.map((s) => s.kind).lastIndexOf('goal'), pace = list.length > 5 ? 1.25 : 1;
-    await this.enter();
-    for (let i = 0; i < list.length && !this.dead; i++) {
-      const sc = list[i], side = sc.side === 'home' ? 0 : 1;
-      if (this.films[i] === undefined) { this.say(sc, `${this.names[side]}의 공격`, ''); await this.run(() => { this.look(12); return this.films[i] !== undefined; }); }
-      if (this.dead) return;
-      const film = this.films[i];
-      // (two goals at most are shown twice: the last one, and an only other one)
-      this.twice = i === last || list.filter((s) => s.kind === 'goal').length < 3;
-      if (film) await this.scene(sc, film, side, pace, goal); else if (sc.kind === 'goal') { this.count(sc, side, 0); goal(sc.goal); }
-    }
-  }
-
-  /** The two teams before the first scene; the looking for the scenes goes on behind it. */
-  async enter() {
-    const st = createMatch({ home: this.teams[0], away: this.teams[1], ai: [true, true] }); let t = 0; this.next = () => { t = Math.max(t, STOPS.start - 0.3); };
-    this.say(null, this.names.join(' : '), '');
-    await this.run((now, dt) => { t += dt; const f = frameOf(st); f.tick += t * TICK_HZ; this.put(f, null, now); if (t > STOPS.start - GOAL_S.cut) this.show.cut(now + (STOPS.start - t) * 1000); this.look(5); return t >= STOPS.start; });
-    this.base += (STOPS.start + 20) * TICK_HZ;
-  }
-
-  count(sc, side, slot) { this.score[side] += 1; this.goals = [...this.goals, { side, slot, minute: sc.minute }]; }
-
-  scene(sc, film, side, pace, goal) {
-    // the scorer of the match takes the place of the man who scores in this attack
-    const team = this.teams[side], who = sc.shooter || {}, s = Math.max(0, team.players.findIndex((p) => (who.id && p.id === who.id) || p.name === who.name)), cast = this.teams.slice();
-    if (film.slot >= 0 && s !== film.slot) { const l = team.players.slice(); [l[film.slot], l[s]] = [l[s], l[film.slot]]; cast[side] = { ...team, players: l }; }
-    this.cast(cast);
-    // (the goals before this one belong to men, not to places)
-    this.goals = this.goals.map((g) => (g.man ? { ...g, slot: Math.max(0, cast[g.side].players.indexOf(g.man)) } : g));
-    const A = again(film), first = A.st.tick; let a = frameOf(A.st), b = a, t = 0, at = 0, cut = false, left = false;
-    this.n = (this.told || 0) + 1000; this.told = this.n + A.st.ev.n;
-    this.say(sc, `${this.names[side]}의 공격`, '');
-    this.next = () => { left = true; };
-    const seen = () => { if (at) return; at = t; this.say(sc, WORD[film.kind], film.kind === 'goal' ? team.players[s].name : ''); if (film.kind === 'goal') { this.count(sc, side, film.slot); this.goals[this.goals.length - 1].man = team.players[s]; goal(sc.goal); } };
-    return this.run((now, dt) => {
-      const slow = at ? 1 : pace; t += dt * slow;
-      while (b.tick < first + t * TICK_HZ) { a = b; go(A); b = frameOf(A.st); if (A.st.tick >= film.at) seen(); if (A.st.phase === 'ready') break; }
-      const f = b.tick === a.tick ? b : mixFrames(a, b, lim(1 - (b.tick - first - t * TICK_HZ) / (b.tick - a.tick), 0, 1));
-      const all = !at ? Infinity : film.kind !== 'goal' ? at + AFTER : at + (this.twice ? STOPS.goal : GOAL_S.joy);
-      this.put(f, sc, now);
-      this.look(at ? 5 : 2);
-      if (!cut && all - t < GOAL_S.cut) { cut = true; this.show.cut(now + (all - t) * 1000); }
-      if (left) { seen(); this.show.cut(now); }
-      if (!left && t < all) return false;
-      this.base += b.tick - first + 90 * TICK_HZ; this.next = null; return true;
-    });
-  }
-
-  end(r) { this.say(null, '경기 종료', ''); this.next = null; return new Promise((done) => { this.over = done; if (this.dead) done(); else { this.sound.event({ n: 1e9, name: 'end', actor: -1, other: -1, x: FIELD.w / 2, y: FIELD.h / 2, z: 0, power: 1, extra: 0, tick: 0 }); this.show.end(r, done); } }); }
-
-  /* ---------------------------------------------------------------- 승부차기 */
-
-  stand(side, nth) {
-    if (!this.st) { this.st = createMatch({ home: this.teams[0], away: this.teams[1], ai: [true, true] }); this.st.phase = 'pens'; this.st.pk = { n: 0, side, sc: [0, 0], log: [[], []], gd: 1, kd: 1, goal: 0 }; this.el.classList.add('is-pens'); }
-    const st = this.st; toSpot(st, side, nth); st.pk.n += 1; this.base += 60;
-    this.now = null; const now = performance.now();
-    const f = frameOf(st); f.pk = null; f.tick += this.base; this.view.setFrame(f); this.view.draw(now);
-    // (the ground is painted a little in every picture)
-    return this.run((t) => { this.view.draw(t); return !this.view.scenery.busy; });
-  }
-
-  kick(k, still = false) {
-    const st = this.st, pk = st.pk, side = pk.side, up = side ? -1 : 1, t0 = st.tick; let t = 0, a = frameOf(st), b = a, off = false;
-    pk.sc = [0, 0]; pk.pick = []; pk.pick[side] = k.aim; pk.pick[1 - side] = k.miss && k.dive === k.aim ? 2 - k.aim : k.dive;
-    pk.log = [[], []];
-    const one = () => {
-      const before = st.ev.n; step(st, []); if (st.phase !== 'pens') st.phase = 'pens';
-      // a kick past the post: the engine knows none, so the ball is sent there and the kick is neither in nor held
-      if (k.miss && !off && pk.stage === 1) { off = true; pk.done = 1; pk.goal = 0; const fly = (up > 0 ? FIELD.w - st.ball.x : st.ball.x) / Math.abs(st.ball.vx || 1); st.ball.vy = (Math.sign(k.aim - 1 || 1) * 13.5) / fly; }
-      const l = st.ev.list.filter((e) => e.n > before); if (off && st.tick - t0 === 30) l.push({ n: st.ev.n + 0.5, name: 'miss', tick: st.tick, actor: pk.kicker, other: pk.keeper, x: st.ball.x, y: st.ball.y, z: 1, power: 0.6, extra: 60 });
-      for (const e of l) { this.view.cue(e); this.sound.event({ ...e, n: 1e6 + st.tick }); }
-    };
-    if (still) { for (let i = 0; i < 1.2 * TICK_HZ; i++) one(); const f = frameOf(st); f.pk = null; f.tick += this.base; this.view.setFrame(f); this.view.draw(performance.now()); return Promise.resolve(); }
-    this.now = null;
-    return this.run((now, dt) => {
-      t += dt; while (b.tick < t0 + t * TICK_HZ) { a = b; one(); b = frameOf(st); }
-      const f = { ...(a.tick === b.tick ? b : mixFrames(a, b, lim(1 - (b.tick - t0 - t * TICK_HZ) / (b.tick - a.tick), 0, 1))) }; f.tick += this.base; f.pk = null; f.phase = 'pens';
-      this.view.setFrame(f); this.view.draw(now);
-      return t > 1.95;   // (the stroke of the shot has dried by then: nothing half gone stays in the still picture)
-    });
-  }
-
-  destroy() {
-    if (this.dead) return;
-    this.dead = true; if (this.raf) this.win.cancelAnimationFrame(this.raf);
-    this.stage.removeEventListener('pointerdown', this.tap); this.win.removeEventListener('keydown', this.key); this.show.destroy(); this.view.destroy(); this.sound.stop(); this.el.remove();
-    if (this.over) this.over();
-  }
-}
-
-
-return { dice, attack, search, again, lineOf, createReel };
 });
 
 // ---- ./trade.js ----

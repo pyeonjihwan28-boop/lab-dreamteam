@@ -82,7 +82,7 @@ test('a reload: once more with the goals and the clock as they were, then a defe
   save = reload(save);
   const h = G.handMatch(save);
   assert.deepEqual([h.left, h.broken, h.place.clock, h.place.goals], [1, false, 71, goals]);
-  assert.deepEqual([h.opp.squad, h.opp.players, h.edge, h.level], [h0.opp.squad, h0.opp.players, h0.edge, h0.level]);
+  assert.deepEqual([h.opp.squad, h.opp.players, h.edge], [h0.opp.squad, h0.opp.players, h0.edge]);
   assert.ok(G.resumeHandMatch(save).ok);
   save = reload(save);
   assert.equal(G.handMatch(save).left, 0);
@@ -147,11 +147,17 @@ test('the engine: a match with a bench, a head start and an edge runs to its end
   }
 });
 
-test('how strong the computer plays: a better chance never meets a stronger computer', () => {
-  const save = ready(5), odds = [];
-  for (const def of T.STADIUMS) { const s = clone(save), h = G.startHandMatch(s, at(s), def.id, rng(9), NOW); if (h.ok) odds.push([h.opp.power - h.team.power, h.edge, h.level]); }
-  assert.ok(odds.length >= 5);
-  for (const [, e] of odds) assert.ok(e.every(Number.isFinite));
+test('how strong the computer plays: the better my chance, the further below mine its team plays', () => {
+  const team = (o) => ({ players: D.FORMATIONS['321'].slots.map((s, i) => ({ id: `${i}`, pos: s.pos, ovr: o })) });
+  for (const mine of [72, 90, 112]) for (const ko of [false, true]) {
+    let last = -Infinity;
+    for (let m = -14; m <= 14; m += 1) {
+      const [a, b] = G.handEdge(team(mine), team(mine - m), ko), gap = mine + a - (mine - m + b);
+      assert.ok(gap >= last - 0.11 && gap >= -22.1 && gap <= 14.1, `${mine} ${m}: ${gap} after ${last}`);
+      assert.ok(mine + a >= 79.9 && mine + a <= 100.1);
+      last = gap;
+    }
+  }
 });
 
 test('a 친선 경기 by hand changes nothing', () => {

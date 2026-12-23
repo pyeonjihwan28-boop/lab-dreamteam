@@ -230,6 +230,7 @@
 .st-run .st-hint { margin: 10px 0 12px; }
 /* a second, quieter way under the big button: 자동 경기, 경기 포기 */
 .st-run .btn-block + .btn-block { margin-top: 8px; }
+#st-hand { margin-top: 12px; }
 .st-hand-now { margin: 0; font-size: calc(18px * var(--fz)); }
 
 /* ---------- the match ---------- */

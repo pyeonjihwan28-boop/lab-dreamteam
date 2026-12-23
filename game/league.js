@@ -967,34 +967,38 @@ function lmOf(save) {
 const lmCtx = (save, p) => (p.lm.k === 'c' ? { ...cupCtx(save, p.run, p.lm.seed), k: p.run.won } : stadiumCtx(save, p.def, p.lm.formation, p.lm.ids, p.lm.seed));
 
 /**
- * How strong the computer plays, so that an average hand wins about as often as the 예상 승률 says. A curve says what the
- * bot 'average' of the bench wins (%, measured 2026-12-23, results/byhand-measure) when his team is `at` points above (< 0:
- * below) the computer's. Who is the favourite meets a computer that thinks like 보통, else one that thinks like 어려움: so the
- * two teams play near their real strength.
+ * How strong the computer plays, so that a match by hand is worth to an average player what the 예상 승률 says. HAND_WIN: what
+ * the bot 'average' of the bench gets (%, 120 matches a point, 2026-12-23, results/byhand-measure) when his team is `at` points above (< 0:
+ * below) the computer's (보통). By hand fewer matches end level than in the simulation, so a win and a defeat are weighed together:
+ * win - HAND_LOSS x loss is what stays the same. 0 would keep the shown chance to win, about 0.75 the 코인 and 트로피 of many matches (a
+ * defeat costs what a win brings, and half of its 트로피); this lies between: some wins more than shown, a little less income. ko = a
+ * winner is needed.
  */
 export const HAND_WIN = Object.freeze({
-  normal: Object.freeze({ at: [-6, -3, 0, 3, 8, 14], plain: [30, 47, 60, 72, 92, 97], ko: [46, 65, 77, 87, 97, 99] }),
-  hard: Object.freeze({ at: [-12, -6, 0, 6, 12], plain: [1, 6, 24, 51, 80], ko: [3, 9, 38, 66, 91] }),
+  at: Object.freeze([-20, -16, -12, -8, -4, 0, 5, 10]),
+  win: Object.freeze([4, 7, 13, 25, 45, 67, 83, 93]), loss: Object.freeze([88, 81, 71, 52, 31, 14, 3, 1]), ko: Object.freeze([6, 10, 20, 38, 60, 80, 93, 97]),
 });
-/** From this chance (%) on the computer thinks like 보통. */
-const HAND_NORMAL = { plain: 45, ko: 60 };
+export const HAND_LOSS = 0.4;
+/** 5 대 5 leaves a hand more room: the computer's five play so many points better (measured). */
+const HAND_FIVE = 3.5;
 /** The teams play as if mine had this mean 경기력, at the least and the most (beyond it the engine knows few differences any more). */
 const HAND_BASE = [80, 100];
-/** { level, edge: [mine, theirs] }: how the computer thinks, and the points by which the two teams play above their cards. */
-export function handPlay(mine, opp, ko) {
-  const kind = ko ? 'ko' : 'plain', o = matchOdds(strength(mine), strength(opp)), want = 100 * (ko ? o.win + o.draw / 2 : o.win);
-  const level = want >= HAND_NORMAL[kind] ? 'normal' : 'hard', { at, [kind]: c } = HAND_WIN[level];
+/** [mine, theirs]: the points by which the two teams play above their cards. */
+export function handEdge(mine, opp, ko) {
+  const o = matchOdds(strength(mine), strength(opp)), { at, win, loss } = HAND_WIN;
+  const want = 100 * (ko ? o.win + o.draw / 2 : o.win - HAND_LOSS * o.loss), c = ko ? HAND_WIN.ko : win.map((w, k) => w - HAND_LOSS * loss[k]);
   let i = 1;
   while (i < c.length - 1 && c[i] < want) i += 1;
-  const gap = Math.max(-15, Math.min(16, at[i - 1] + ((want - c[i - 1]) / (c[i] - c[i - 1])) * (at[i] - at[i - 1])));
+  const gap = Math.max(-22, Math.min(14, at[i - 1] + ((want - c[i - 1]) / (c[i] - c[i - 1])) * (at[i] - at[i - 1])));
+  const five = mine.players.length < 7 ? HAND_FIVE : 0;
   const a = meanOvr(mine.players), b = meanOvr(opp.players), base = Math.max(HAND_BASE[0], Math.min(HAND_BASE[1], a));
-  return { level, edge: [base - a, base - gap - b].map((x) => Math.round(x * 10) / 10) };
+  return [base - a, base - gap + five - b].map((x) => Math.round(x * 10) / 10);
 }
 
 /**
  * The hand-played match that waits, for the screens, or null:
  * { ok: true, hand: true, kind: 's' | 'x' | 'c', def, twist, ko (a winner is needed), half, round, roundName, left (how often it may be opened
- *   yet), broken (it broke off in the 승부차기), place: { clock (s), et, goals: [{ side, slot, minute }] }, seed, level, edge (handPlay),
+ *   yet), broken (it broke off in the 승부차기), place: { clock (s), et, goals: [{ side, slot, minute }] }, seed, edge (handEdge),
  *   team: { at, formation, ids, power, stars, players: [7] }, opp: { squad, lab, short, label, power, players: [7] } }
  * In 5 대 5 the two of each team who do not play carry bench: true.
  */
@@ -1013,7 +1017,7 @@ export function handMatch(save) {
   return {
     ok: true, hand: true, kind: lm.k, def, twist, ko, half: lm.bx === true, round: run ? run.won + 1 : 0, roundName: run ? CUP_ROUNDS[run.won] : '', last: !!run && run.won === CUP_ROUNDS.length - 1,
     left: Math.max(0, HAND_OPENS - lm.n), broken: lm.e === 2, place: { clock: lm.c, et: lm.e === 1, goals: lm.g.map(([side, slot, minute]) => ({ side, slot, minute })) },
-    seed: lm.seed, ...handPlay(c.mine.team, c.opp.team, ko),
+    seed: lm.seed, edge: handEdge(c.mine.team, c.opp.team, ko),
     team: { at: lm.at, formation: lm.formation, ids: lm.ids.slice(), power: c.mine.power, stars: c.mine.stars, players }, opp: oppOf,
   };
 }
@@ -1093,7 +1097,7 @@ export function handFriendly(save, at, friend) {
   if (!r.ok) return r;
   return {
     ok: true, hand: true, friendly: true, kind: 'f', def: r.def, twist: '', ko: false, half: false, round: 0, roundName: '', left: 0, broken: false,
-    place: { clock: 0, et: false, goals: [] }, seed: newSeed(Math.random), last: false, ...handPlay(r.team, r.opp, false), team: r.team, opp: r.opp,
+    place: { clock: 0, et: false, goals: [] }, seed: newSeed(Math.random), last: false, edge: handEdge(r.team, r.opp, false), team: r.team, opp: r.opp,
   };
 }
 /** ... and its result with the played score, in playFriendly's shape. */
