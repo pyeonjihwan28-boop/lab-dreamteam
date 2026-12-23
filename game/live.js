@@ -894,7 +894,7 @@ class LiveScreen {
             <button type="button" class="lv-pk-b" data-act="pk" data-k="3">아래<small>S · ↓</small></button>
           </div>
         </div>
-        <div class="lv-paused" id="lv-paused" role="status" aria-live="polite" style="max-height:100%;overflow:auto" hidden><b>일시정지</b><span id="lv-paused-t"></span><div id="lv-vols" style="width:min(340px,70vw)"></div><button type="button" class="btn btn-primary btn-sm" data-act="pause" id="lv-resume">${tabler('player-play', 16)}<span>계속하기</span></button></div>
+        <div class="lv-paused" id="lv-paused" role="status" aria-live="polite" style="max-height:100%;overflow:auto;padding:min(18px,1.2vw) 26px;gap:min(8px,1vw)" hidden><b>일시정지</b><span id="lv-paused-t"></span><div id="lv-vols" style="width:min(340px,70vw)"></div><button type="button" class="btn btn-primary btn-sm" data-act="pause" id="lv-resume">${tabler('player-play', 16)}<span>계속하기</span></button></div>
         <div class="lv-keysig" id="lv-keysig" aria-hidden="true"><span class="lv-kcap" id="lv-kcap-space" hidden><kbd>스페이스</kbd><b></b></span><span class="lv-kcap" id="lv-kcap-shift" hidden><kbd>Shift</kbd><b>드리블</b></span></div>
         <p class="lv-banner" id="lv-banner">${this.practice ? '준비' : '상대와 연결하는 중이에요'}</p>
         ${howHTML()}
