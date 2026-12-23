@@ -84,6 +84,7 @@ export class MatchInput {
    *                              with all of them asked for
    *   device(kind, names)?       'keys' | 'touch' | 'pad' is in use from now on, and what its buttons are called (namesOf)
    *   away()?                    the window lost the keyboard, or the page is not seen any more
+   *   turned()?                  the pitch is drawn turned by so many quarters, clockwise (an upright phone: 3, my attack runs up)
    *   story()                    something is told that any key or touch may cut short (view/show.js): it is 건너뛰기 then
    */
   constructor(root, win, host) {
@@ -398,6 +399,8 @@ export class MatchInput {
       const l = Math.hypot(mx, my);
       if (l > 1) { mx /= l; my /= l; }
     }
+    // what is up on the glass is a way on the pitch
+    for (let q = (this.ask('turned') || 0) & 3; q > 0; q--) [mx, my] = [my, -mx];
     this.host.send({ mx, my, ...this.press, p: this.power, h: this.charge ? 1 : 0, s: this.runs.size ? 1 : 0, k: this.pkK, kn: this.pkN, t: this.plan });
   }
 

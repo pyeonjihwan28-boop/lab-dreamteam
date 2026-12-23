@@ -54,6 +54,14 @@ test('a message has every field the match reads, and nothing it does not know', 
   assert.deepEqual(readInput(JSON.parse(JSON.stringify(p.last()))), readInput(p.last()), 'as it comes over the line');
 });
 
+test('a picture that is drawn turned turns the ways of the hand with it: up on the glass is where my attack runs', () => {
+  for (const [q, code, x, y] of [[3, 'ArrowUp', 1, 0], [3, 'ArrowRight', 0, 1], [1, 'ArrowUp', -1, 0], [1, 'ArrowLeft', 0, 1], [0, 'ArrowUp', 0, -1]]) {
+    const p = page({ turned: () => q });
+    p.down(code);
+    assert.ok(near(p.last().mx, x) && near(p.last().my, y), `${q} quarters, ${code}: ${p.last().mx}, ${p.last().my}`);
+  }
+});
+
 test('the way: arrows and WASD, two at once are no faster, a key let go is let go', () => {
   const p = page();
   p.down('KeyD'); p.down('ArrowUp');
