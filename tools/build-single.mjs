@@ -7,14 +7,14 @@
 // How: every local stylesheet is inlined into one <style>; every ES module becomes a factory
 // function in one classic <script> (imports -> lazy requires, exports -> a returned object,
 // export { a } from './x.js' -> the same thing passed on, import('./x.js') -> a promise of the same
-// module); hero.webp becomes a data: URI. A module may lie in a folder of game/ (view/figure.js) and is
+// module); hero.webp and the packed sounds (sfx/*-1.mp3) become data: URIs. A module may lie in a folder of game/ (view/figure.js) and is
 // known by its path from game/. Every import and export stands on ONE line. The Google
 // Fonts stylesheet stays a link (works online; offline the system fonts are used). Outside
 // claude.ai there is no cloud: the game saves to this browser's localStorage only, and the project
 // pasted into game/firebase-config.js is left out unless --with-firebase asks for it.
 // game/ stays the source of truth: rebuild after every change.
 
-import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync } from 'node:fs';
 import { join, dirname, posix, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -30,6 +30,8 @@ const fail = (msg) => { throw new Error(`build-single: ${msg}`); };
 const ASSETS = {
   'hero.webp': () => `data:image/webp;base64,${readFileSync(join(GAME, 'hero.webp')).toString('base64')}`,
 };
+// The packed sounds, 'sfx/pitch-1.mp3': the number is their edition. What else lies in the folder is not the game's.
+for (const f of readdirSync(join(GAME, 'sfx')).filter((x) => /-\d+\.mp3$/.test(x))) ASSETS[`sfx/${f}`] = () => `data:audio/mpeg;base64,${readFileSync(join(GAME, 'sfx', f)).toString('base64')}`;
 
 function inlineAssets(text) {
   let out = text;

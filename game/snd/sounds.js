@@ -52,7 +52,7 @@ const PLAY = {
   post: (p) => [pitch('post', -26.5 + 8 * p)], bar: (p) => [pitch('bar', -26.5 + 8 * p)], net: (p) => [pitch('net', -27 + 8 * p)], catch: (p) => [pitch('catch', -31 + 8 * p)], parry: (p) => [pitch('parry', -29 + 8 * p)],
   board: (p, o, g) => [pitch(g.fence ? 'fence' : 'board', -34 + 13 * p, { low: bright(p) * 2 })], whiz: () => [pitch('whiz', -34)],
   // the referee, from the middle. The crowd steps back for him (over, in dB), so that he is heard through it
-  whistleStart: () => [pitch('whistleStart', -24, { wide: 0.008, pan: 0, over: 5 })], whistleAgain: () => [pitch('whistleAgain', -26, { wide: 0.012, pan: 0, over: 3 })], whistleGoal: () => [pitch('whistleGoal', -23.5, { wide: 0.008, pan: 0, over: 3 })], whistleEnd: () => [pitch('whistleEnd', -23, { wide: 0.006, pan: 0, over: 8 })],
+  whistleStart: () => [pitch('whistleStart', -24, { wide: 0.008, pan: 0, over: 5 })], whistleAgain: () => [pitch('whistleAgain', -26, { wide: 0.012, pan: 0, over: 3 })], whistleGoal: () => [pitch('whistleGoal', -22, { wide: 0.008, pan: 0, over: 6 })], whistleEnd: () => [pitch('whistleEnd', -21, { wide: 0.006, pan: 0, over: 11 })],
 };
 // names of the first sounds of the hand-played match, still asked for here and there
 const OLD = { kick: ['shot', 0.6], kickSoft: ['pass', 0.35], whistle: ['whistleStart', 0], cheer: ['goal', 0], crowd: ['goal', 0] };

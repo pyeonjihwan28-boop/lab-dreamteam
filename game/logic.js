@@ -27,9 +27,9 @@
 
 import { FORMATIONS, FORMATION_IDS, TIERS, TIER_WEIGHT, LAB, POS_NAME, fits, buildDB, hashStr, mulberry32, OVR_MAX } from './data.js';
 import { emptyLedger, normalizeLedger } from './trade-net.js'; // 거래소: the save's trade ledger (no DOM, no imports)
+import { VOLUMES, VOLUME_MID } from './snd/volumes.js'; // how loud: the four volumes (no DOM, no imports)
 import { newLeague, normalizeLeague, addGiftTrophies, SEASON, LEAGUES, RANK_BASIS } from './league-data.js'; // 경기장 리그: the save's league state (no DOM, no imports)
 import { LEVEL_EVEN, PLAN_CODES, PLAN_EVEN, isLevel } from './live-tactics.js'; // 직접 조작 경기: the plan and the 연습 level (no DOM, no imports)
-import { VOLUMES, VOLUME_MID } from './snd/volumes.js';
 
 export const SAVE_VERSION = 1;
 
