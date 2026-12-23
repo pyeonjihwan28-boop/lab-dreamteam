@@ -290,7 +290,7 @@ export function formationTip(save, now) {
     if (statOf(s, 'w') < 5) return tip('321', '첫 팀 추천');
     const all = monthGoals(s, now).groups.find((x) => x.id === 'fm').rows, rows = FORMATION_IDS.map((f) => ({ f, r: all.find((x) => x.id === `fm-${f}`) })), few = rows.filter((x) => !x.r.done && x.r.n && x.r.left <= FEW).sort((a, b) => a.r.left - b.r.left)[0];
     if (few) return tip(few.f, few.r.leftText);
-    return tip(rows.reduce((a, b) => (b.r.n < a.r.n ? b : a)).f, '승리 가장 적음');
+    return tip(rows.reduce((a, b) => (b.r.n < a.r.n ? b : a)).f, '색다른 포메이션');
   } catch { return tip('321', '첫 팀 추천'); }
 }
 const DRAFT_MISSIONS = ['d1', 'd3', 'r82', 'c50', 's2', 'm1', 'rr', 'pk', 'l4'];

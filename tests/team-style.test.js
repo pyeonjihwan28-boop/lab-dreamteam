@@ -63,7 +63,7 @@ test('a name says what is true of the team', () => {
     if (labs[0].n >= 4) assert.ok(n.who === labs[0].mark && n.why.startsWith(`${labs[0].mark} ${labs[0].n}명 · `));
     else if (labs[0].n === 3 && labs[1].n === 3) assert.ok(n.who.includes(labs[0].mark) && n.who.includes(labs[1].mark) && /3명씩/.test(n.why));
     else if (labs[0].n === 3) assert.equal(n.who, `${labs[0].mark} 연합`);
-    else assert.ok(n.who === '연합' && n.why.startsWith(labs.length === 4 ? '네 연구실' : '세 연구실'));
+    else assert.ok(n.who === '연합' && labs.length === 4 && n.why.startsWith('네 연구실'));
     const say = Number((/(\d+)명?$/.exec(n.why) || [])[1]);
     if (['FW', 'MF', 'DF', 'GK'].includes(n.trait)) {
       const line = mean(cards.filter((_, i) => slots[i].pos === n.trait).map((c) => c.ovr));

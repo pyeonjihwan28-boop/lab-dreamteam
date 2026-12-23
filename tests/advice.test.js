@@ -285,9 +285,9 @@ test('the formation recommended for a draft: the goal of the week, one step near
   s.goals.fm = { 321: 80, 312: 12, 231: 46, 222: 30 };
   assert.deepEqual(tip(s), ['231', '4승 남음']);
   s.goals.fm[231] = 60;
-  assert.deepEqual(tip(s), ['312', '승리 가장 적음']);
+  assert.deepEqual(tip(s), ['312', '색다른 포메이션']);
   delete s.goals.fm[222];
-  assert.deepEqual(tip(s), ['222', '승리 가장 적음']);
+  assert.deepEqual(tip(s), ['222', '색다른 포메이션']);
 });
 
 test('the special grounds as a calendar: what is open, until when, what comes and when', () => {
