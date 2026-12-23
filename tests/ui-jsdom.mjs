@@ -418,8 +418,10 @@ check('lobby with waiting teams, league movement on screen, records, tournament 
   assert.ok(t.stored().league.run);
   t.snap('cup-run');
   let rounds = 0;
-  while (t.$('#st-cup-auto') && rounds < 4) {
-    t.click('#st-cup-auto'); await sleep(40);
+  while (t.$('#st-cup-next') && rounds < 4) {
+    assert.ok(!/직접 하기|자동 경기/.test(t.$('#view').textContent), 'a round has one way only');
+    t.click('#st-cup-next'); await sleep(40);
+    assert.equal(t.stored().league.lm || null, null, 'no match by hand waits');
     rounds += 1;
     assert.equal(t.$('#st-result').hidden, false);
     // a level round: take the shootout (fast setting: no waits)

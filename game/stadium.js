@@ -268,7 +268,6 @@ function runHTML(run, byId) {
     ${offersHTML(run.offers, run.won, byId)}
     <p class="st-hint">${run.bx && G.BESTXI_HALVES ? '베스트 VII 참가: 입장료·보상·트로피 절반 · ' : ''}같은 팀(경기력 <b class="num">${esc(run.power)}</b>)으로 결승까지 · 져도 받은 보상은 그대로</p>
     <button type="button" id="st-cup-next" class="btn btn-primary btn-lg btn-block" data-act="round">${ic('play', 20)}<span>${esc(run.roundName)} 경기 시작</span></button>
-    <button type="button" id="st-cup-auto" class="btn btn-ghost btn-block" data-act="round-auto"><span>자동 경기</span></button>
   </section>`;
 }
 
@@ -641,7 +640,6 @@ class Screen {
       case 'cup': this.enterCup(b.dataset.id); return;
       case 'refresh': this.refresh(b.dataset.id); return;
       case 'round': this.round(); return;
-      case 'round-auto': this.round(true); return;
       case 'hand': this.goOn(); return;
       case 'hand-out': this.askGiveUp(); return;
       case 'online': this.enterOnline(); return;
@@ -712,7 +710,7 @@ class Screen {
     }
   }
 
-  /** 토너먼트 and 친선 경기: 직접 하기 or 자동 경기: 'hand' | 'auto' | null (not at all). (A league match is always automatic: play().) */
+  /** 친선 경기: 직접 하기 or 자동 경기: 'hand' | 'auto' | null (not at all). (A league and a 토너먼트 match are always automatic: play(), round().) */
   how(title, text) {
     return this.app.dialog({
       title, body: `<p class="dlg-text">${esc(text)}</p>`,
@@ -827,12 +825,12 @@ class Screen {
     }
   }
 
-  round(auto = false) {
+  /** The next round of the tournament: automatic, with its 주요 장면 (the user's "토너먼트도 직접플레이하지마", 2026-12-23). */
+  round() {
     if (this.busy) return;
     const app = this.app;
-    const res = auto ? G.playCupRound(app.save, Math.random, app.now()) : G.startHandMatch(app.save, null, null, Math.random, app.now());
+    const res = G.playCupRound(app.save, Math.random, app.now());
     if (!res.ok) { this.sfx('error'); app.toast(res.reason, { kind: 'bad' }); this.draw(); return; }
-    if (res.hand) { this.kickOff(); return; }
     this.show(res);
   }
 
@@ -1118,9 +1116,9 @@ class Screen {
     this.played = false;
     this.drawMatch();
     this.root.scrollTop = 0;
-    // a league match shows its 주요 장면 as it did before (the user's "일반 리그는 직접하기 전처럼", 2026-12-23); 자동 경기 in a 토너먼트 or a
-    // 친선 경기 gives the result at once, and so does a match that was given up: nobody played its 0:3
-    if (!film || this.isCup() || res.friendly || app.reducedMotion || app.fast === true) { this.finishReveal(); return; }
+    // a league and a 토너먼트 match show their 주요 장면 (the user's "일반 리그는 직접하기 전처럼", "토너먼트도 직접플레이하지마", 2026-12-23); 자동 경기
+    // in a 친선 경기 gives the result at once, and so does a match that was given up: nobody played its 0:3
+    if (!film || res.friendly || app.reducedMotion || app.fast === true) { this.finishReveal(); return; }
     this.sfx('spin');
     this.film();
   }
@@ -1411,7 +1409,7 @@ class Screen {
     const next = cup && !r.done
       ? (r.online
         ? `<button type="button" id="st-on-next" class="btn btn-primary btn-lg" data-act="oround">${ic('play', 20)}<span>${esc(CUP_ROUNDS[r.round])} 경기 시작</span></button>`
-        : `<button type="button" id="st-cup-next" class="btn btn-primary btn-lg" data-act="round">${ic('play', 20)}<span>${esc(CUP_ROUNDS[r.round])} 경기 시작</span></button>${r.online ? '' : '<button type="button" id="st-cup-auto" class="btn btn-ghost" data-act="round-auto"><span>자동 경기</span></button>'}`)
+        : `<button type="button" id="st-cup-next" class="btn btn-primary btn-lg" data-act="round">${ic('play', 20)}<span>${esc(CUP_ROUNDS[r.round])} 경기 시작</span></button>`)
       : r.half || r.friendly ? '' : `<button type="button" id="st-again" class="btn btn-primary btn-lg">${ic('spin', 22)}<span>다시 드래프트</span></button>`;
     const listBig = !(cup && !r.done) && (r.half || r.friendly);
     return `<div class="st-res is-${key}">

@@ -837,11 +837,12 @@ the bonus penalty, `#st-pk-0/1/2` 왼쪽 / 가운데 / 오른쪽); every kick is
 **직접 하는 경기 (2026-12-23; this paragraph stands over everything said elsewhere of 주요 장면 and reveals).** The owner: "그리고 일반
 경기도 기존의 정해진 2D 영상 말고 이걸로 ㄱㄱ". Later that day: "그리고 일반 리그는 직접하기 전처럼 걍 없게" - **a stadium or special match is
 automatic again**: one question (취소 / 출전), `playStadium`, then its 주요 장면 in the match's own picture (`view/reel.js`, `Screen.film`),
-결과 바로 보기 (`#st-skip`) skips them; one that waits in a save from before is still finished by hand as below. Tournament matches, and a 친선 경기 with a friend who is not there, are
+결과 바로 보기 (`#st-skip`) skips them; one that waits in a save from before is still finished by hand as below. And then: "토너먼트도
+직접플레이하지마" - **a tournament's round is automatic too** (`#st-cup-next`, `playCupRound`, its 주요 장면; the 승부차기 of a level round is still
+kicked by the player; the 온라인 토너먼트 of four people stays by hand). A 친선 경기 with a friend who is not there is
 played by hand on the match screen (`live.js`, `go('live', { hand: true, open: true })`) against a computer that leads the opponent's
 real seven in its colours, on the stadium's own ground. **The played score is the result.** The dialog has two ways: 직접 하기
-(primary) and 자동 경기 (`playCupRound` / `playFriendly` as before, the result at once, no film); a tournament's run has
-자동 경기 under its big button (`#st-cup-auto`).
+(primary) and 자동 경기 (`playFriendly` as before, the result at once, no film).
 - **The save.** At the kick-off (`startHandMatch`) the fee is paid, the team used, the 베스트 VII's match of the day counted, and the match
   waits in `league.lm` (`{ k, id, at, formation, ids, seed, fee, t, n, c, e, g }`, + `bx`; only while one waits). `finishHandMatch` books
   it through `settleStadium` / `settleCup`, once. While it waits no other match or tournament starts ("진행 중인 경기를 먼저 끝내 주세요").
