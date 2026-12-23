@@ -152,6 +152,19 @@
 .so-rank-v b { color: var(--paper); font-size: 20px; }
 .so-rank-v small { color: var(--muted); font: 700 13px/1.1 var(--f-body); }
 .so-rank-side { flex: none; display: flex; align-items: center; justify-content: flex-end; min-width: 96px; }
+/* on a phone the name, the league and a total of seven digits need the room: 친구 요청 shows its icon only (the label stays for screen readers) */
+@media (max-width: 479px) {
+  .so-rank-row { gap: 6px; }
+  .so-rank-n { width: 26px; }
+  .so-rank-row > .so-row { gap: 8px; padding: 10px 8px; }
+  .so-rank-row .so-av { display: none; }
+  .so-rank-row .so-row-line { gap: 4px 6px; }
+  .so-rank-row .so-row-line > span { white-space: nowrap; }
+  .so-rank-v b { font-size: 18px; }
+  .so-rank-side { min-width: 44px; }
+  .so-rank-side .btn { padding-inline: 10px; }
+  .so-rank-side .btn > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
 
 /* 우편함 */
 .so-req-acts { flex: none; display: flex; align-items: center; gap: 6px; }
