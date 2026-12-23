@@ -108,5 +108,7 @@ export function createSound({ win, settings = () => ({}) }) {
     /** A short example of what a slider moves, when it is let go. */
     sample(key) { if (key === 'ui') play('click'); else if (key === 'match') play('pass', { power: 0.6 }); else if (key === 'crowd' && !playing) play('crowdSave', { lift: 4 }); },
     volumeOf,
+    /** Whoever is still heard outside a match falls silent within so many seconds (the dark in a 레전드's entrance; its end). */
+    hushCrowd(s) { if (!playing) crowd.cut(s); },
   };
 }

@@ -1,5 +1,5 @@
 {
- "v": "550cf8b3faad",
+ "v": "d7a69d3a3b2c",
  "files": [
   "TABLER-LICENSE.txt",
   "advice.js",
@@ -115,6 +115,8 @@
   "view/stands.js",
   "view/tape.js",
   "view/venues.js",
+  "walkout-man.js",
+  "walkout-stage.js",
   "walkout.js",
   "world.js"
  ]

@@ -96,10 +96,10 @@ function ensureSettings() {
 const audio = createSound({ win: window, settings: () => (save && save.settings) || {} });
 const audioUnlock = () => audio.unlock();
 const sfxWarm = () => { audio.warm(); };
-function sfx(name) {
+function sfx(name, o) {
   try {
     markPlayed();
-    audio.play(name);
+    audio.play(name, o);
   } catch (err) {
     /* sound is optional */
   }
@@ -1181,6 +1181,7 @@ const app = {
   toast,
   sfx,
   sfxWarm,
+  hushCrowd: audio.hushCrowd,
   /** The music is silent while `on` (live.js: my microphone is on), and comes back after. */
   holdMusic(on) { musicHold = !!on; audio.mic(on); try { if (bgm) bgm.sync(); } catch (err) { /* no music */ } },
   volumeSliders,

@@ -360,7 +360,7 @@ function packReveal(app, res, itemId) {
   const actions = canAgain
     ? [{ label: `한 팩 더 (${fmt(item.price)})`, kind: 'ghost', value: 'again' }, { label: '확인', kind: 'primary', value: 'ok' }]
     : [{ label: '확인', kind: 'primary', value: 'ok' }];
-  // a 스타 or 레전드 in the pack comes out first, alone, one clue at a time (walkout.js); then the whole pack
+  // a 스타 or 레전드 in the pack comes out first, before his card (walkout.js); then the whole pack
   const best = walkoutPick(pack.map((p) => app.db.byId[p.id]));
   const open = () => revealDialog(app, {
     title: item ? item.name : '카드 팩',
@@ -388,7 +388,7 @@ function winPackModal(app, res) {
     return `<li class="lob-pk-card"><span aria-hidden="true">${ui.cardHTML(c, { size: 'sm' })}</span><b>${esc(c.name)}</b>${p.stars ? `<em class="pk-stars">★${esc(p.stars)} 강화 카드</em>` : ''}<small class="${p.isNew ? 'is-new' : ''}">${p.isNew ? '새 카드' : `한 장 더 · ×${esc(fmt(p.copies))}`}</small></li>`;
   }).join('');
   const fresh = res.pack.filter((p) => p.isNew).length;
-  // a 스타 or 레전드 in the pack comes out first, alone, one clue at a time (walkout.js); then the whole pack
+  // a 스타 or 레전드 in the pack comes out first, before his card (walkout.js); then the whole pack
   const best = walkoutPick(res.pack.map((p) => app.db.byId[p.id]));
   const show = () => app.dialog({
     title: res.name,

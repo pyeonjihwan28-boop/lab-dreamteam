@@ -22,7 +22,7 @@ import * as C from './components.js';
 import * as A from './art.js';
 import * as D from './data.js';
 import * as L from './logic.js';
-import { playWalkout, walkoutPick } from './walkout.js';
+import { playWalkout, rollPick, warmWalkout } from './walkout.js';
 
 const SLOT_COUNT = 7;
 const REEL_MS = 1100;
@@ -313,6 +313,8 @@ class DraftScreen {
     this.look = (e) => this.onLook(e);
     for (const t of ['pointerover', 'focusin']) this.root.addEventListener(t, this.look);   // (there is no onfocusin)
     document.addEventListener('keydown', this.onKey);
+    // the entrance of a spin's player paints itself warm while nobody waits for it (walkout.js)
+    try { warmWalkout(this.app, this.app.db.cards[0]); } catch (err) { /* it only starts a little later */ }
     const save = this.app.save;
     const cur = save.current;
     if (cur && Array.isArray(cur.slots) && cur.slots.length === SLOT_COUNT && cur.slots.every(Boolean)) {
@@ -1143,12 +1145,14 @@ class DraftScreen {
       this.completeRoll();
       return;
     }
-    // a 스타 or 레전드 among the four comes out first, alone, one clue at a time, as from a pack (walkout.js; the
-    // user's "드래프트에서도 스타나 레전드 뜨면 팩처럼 애니메이션 나오게", 2026-12-21). Then the four cards as always.
+    // one player of the four comes out first, before his card (walkout.js): the best of those the 도감 has not and of every 스타 and
+    // 레전드 (the user's "스핀할떄마다 기존에 없는 새로운 카드가 1장이상 나올씨 그 선수 애니메이션 나오게", "여러개 나오면 오버롤 가장
+    // 높은거 하나만", 2026-12-23). Then the four cards as always. While the guide of the first draft is up it goes on by itself sooner.
     let best = null;
-    try { best = walkoutPick((roll.cards || []).map((id) => this.card(id)).filter(Boolean)); } catch (err) { best = null; }
+    try { best = rollPick((roll.cards || []).map((id) => this.card(id)).filter(Boolean), (c) => L.has(this.app.save, c.id)); } catch (err) { best = null; }
     if (best) {
-      try { await playWalkout(this.app, best); } catch (err) { console.error('[draft] walkout', err); }
+      const guide = typeof this.app.coachActive === 'function' && this.app.coachActive();
+      try { await playWalkout(this.app, best.card, { fresh: best.fresh, brief: guide }); } catch (err) { console.error('[draft] walkout', err); }
       if (this.run !== run) return;
     }
     this.renderCards('flip');

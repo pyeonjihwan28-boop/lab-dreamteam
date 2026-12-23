@@ -28,6 +28,8 @@ const LOUD = Object.freeze({
   bounce: [[0.02, -46], [0.04, -41.5], [0.07, -37.5], [0.12, -34], [0.2, -30.5], [0.3, -28], [0.5, -26]], clash: [[0.3, -33], [0.47, -30], [0.67, -28], [1, -25]],
 });
 const ui = (name, lu, more) => ({ part: 'ui', name, bus: 'ui', lu, wide: 0.02, ...more });
+/** A sound that has no recording: the voice of synth.js by that name is all of it. */
+const made = (name, lu, more) => ({ part: 'made', name, bus: 'ui', lu, ...more });
 const pitch = (name, lu, more) => ({ part: 'pitch', name, bus: 'match', lu, wide: 0.035, ...more });
 
 /** name -> (power, o, the ground) -> the parts it is made of. */
@@ -38,6 +40,10 @@ const PLAY = {
   open: () => [ui('open', -33)], close: () => [ui('close', -34)], flip: () => [ui('flip', -32)], place: () => [ui('place', -26)], stop: () => [ui('stop', -25)], spin: () => [ui('spin', -33)],
   coin: () => [ui('coin', -28.5)], pay: () => [ui('coin', -32, { rate: 0.92 })], buy: () => [ui('stamp', -28), ui('coin', -33, { after: 0.1 })], stamp: () => [ui('stamp', -27)], error: () => [ui('error', -28.5, { wide: 0 })],
   reveal: () => [ui('reveal', -26, { wide: 0 })], record: () => [ui('record', -22, { wide: 0 })], fanfare: () => [ui('fanfare', -21, { wide: 0 })],
+  // the entrance of a player (walkout.js): a floodlight strikes, light swells, a word flies in and stands, the power fails, light breaks
+  // through the dark, the great moment, a glint over the card
+  lamp: (p) => [made('lamp', -29 + 5 * p)], glow: (p) => [made('glow', -31 + 6 * p)], rush: (p) => [made('rush', -35 + 7 * p)], slam: (p) => [made('slam', -31 + 9 * p)],
+  blackout: () => [made('blackout', -23)], crack: () => [made('crack', -26)], burst: (p) => [made('burst', -28 + 8 * p)], shine: (p) => [made('shine', -36 + 7 * p, { after: 0.1 })],
   // the scenes of the menus, a match that plays itself, the penalty of the day: the ball's part (the crowd's is said in sound.js)
   goal: () => [pitch('net', -24)], save: () => [pitch('parry', -25)], miss: () => [pitch('whiz', -33)],
   // feet on the ball
@@ -60,6 +66,8 @@ const PLAY = {
 const OLD = { kick: ['shot', 0.6], kickSoft: ['pass', 0.35], whistle: ['whistleStart', 0], cheer: ['goal', 0], crowd: ['goal', 0] };
 const POWER = { shot: 0.6, power: 0.7, volley: 0.6, finesse: 0.55, chip: 0.4, header: 0.4, pass: 0.25, through: 0.35, lob: 0.4, long: 0.5, punt: 0.6, touch: 0.3, bounce: 0.15, post: 0.6, bar: 0.6, net: 0.6, catch: 0.5, parry: 0.6, board: 0.4, step: 0.5 };
 export const NAMES = Object.freeze([...Object.keys(PLAY), ...Object.keys(OLD)]);
+/** Those that are a voice of synth.js and no recording (the entrance of a player). */
+export const MADE = Object.freeze(['lamp', 'glow', 'rush', 'slam', 'blackout', 'crack', 'burst', 'shine']);
 const GROUND = { dirt: { dirt: true }, track: {}, cage: { fence: true }, court: { hard: true, fence: true }, roof: { hard: true, fence: true }, hall: { hard: true, hall: true } };
 
 export function createSounds(win, mixer) {

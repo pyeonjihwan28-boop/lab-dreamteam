@@ -3002,6 +3002,7 @@ MOM 티켓 1,500 in its DEC-0014 section).
   usual reveal opens. Nothing plays with reduced motion or 빠른 공개. 학년 comes from `PLAYER_YEARS` (name -> year),
   which is empty until the owner gives the list; a player not in it has no 학년 clue. The scene is the page's own
   drawing (CSS in base.css, `.wo-*`); it copies no other game's pictures. 스카우트 and 카드 선택권 keep their reveal.
+  **Superseded 2026-12-23** by "선수 등장" at the end of this file: no 학년, no turning card, every grade.
 
 - **따라오는 상대 (2026-12-21, the user's "어느순간부터 레전드 리그까지 가는게 너무 쉬워지는 문제").** A 베스트 VII with 강화
   stars stood far above every listed strength and won every match. From the 에이스 리그 up the opponent of a stadium,
@@ -3075,7 +3076,7 @@ MOM 티켓 1,500 in its DEC-0014 section).
 - 2026-12-21 상점 아이템 2배 (the user's "이거 4개 가격 2배로"): 리롤 티켓 3,000, 5장 12,000, 행운 부적 9,000, MOM 티켓 30,000 (`logic.ITEM_SCALE`). 카드 선택권은 팔지 않는다. 카드 팩과 오늘의 스카우트 가격은 그대로.
 - 2026-12-21 승리 팩 대기 시간 (the user's "팩 시간 훨씬 짧게"): 루키 1분, 주전 5분, 에이스 15분, 스타 30분, 레전드 1시간 (전에는 10분, 30분, 2시간, 6시간, 12시간). 이미 기다리던 팩도 새 시간보다 오래 기다리지 않는다.
 - 2026-12-21 리그 보너스 (the user's "플레이어 티어에 따라 드래프트에서 좋은거 뜰 확률 약간 증가하게"): 드래프트 스핀에서 에이스 이상 카드의 추첨 가중치가 리그에 따라 곱해진다 (`logic.DRAFT_LUCK`: 루키 리그 1, 주전 1.15, 에이스 1.3, 스타 1.45, 레전드 1.6). 카드 한 장이 에이스 이상일 확률이 8.4%에서 레전드 리그 11.2%까지 오른다. 확률표는 내 리그의 확률을 보여 준다. 카드 팩 확률은 그대로다.
-- 2026-12-21 드래프트 스핀의 카드 공개 (the user's "드래프트에서도 스타나 레전드 뜨면 팩처럼 애니메이션 나오게"): 스핀이나 리롤로 나온 네 장에 스타나 레전드가 있으면, 릴이 멈춘 뒤 그 카드가 팩에서처럼 먼저 혼자 공개되고 (`walkout.js`), 이어서 네 장이 나온다. 빠른 모드와 움직임 줄이기에서는 건너뛴다.
+- 2026-12-21 드래프트 스핀의 카드 공개 (the user's "드래프트에서도 스타나 레전드 뜨면 팩처럼 애니메이션 나오게"): 스핀이나 리롤로 나온 네 장에 스타나 레전드가 있으면, 릴이 멈춘 뒤 그 카드가 팩에서처럼 먼저 혼자 공개되고 (`walkout.js`), 이어서 네 장이 나온다. 빠른 모드와 움직임 줄이기에서는 건너뛴다. (2026-12-23부터는 새 카드도: 이 파일 끝의 "선수 등장")
 - 2026-12-21 경기장 화면의 "오늘 n / 10경기" (the user's "이거 더 잘보이게"): 초록 테두리 배지로 크게, 10경기를 다 쓰면 빨간색.
 - 2026-12-21 조작법 카드 (the user's "경기 처음할떄 조작법 사람들이 잘모르는 문재"): 직접 조작하는 경기 (온라인 대전, 친선 경기, 컴퓨터와 연습)가 시작되면 경기장 가운데에 조작법 카드가 뜬다 (`live.js howHTML / showHow`): 이동, 패스, 슛, 태클, 드리블과 키. 처음 3경기는 15초, 그 뒤는 6초 뒤에 사라지고 확인으로 바로 닫는다. 머리줄의 조작법 버튼으로 언제든 다시 본다. 경기는 카드 아래에서 그대로 진행된다. (1차 수정 2026-12-22: 가운데 목록만 스크롤되고 확인은 항상 보인다. 휴대폰·태블릿과 760 px 이하 창에서는 화면 아래쪽 시트로 뜨고, 터치 화면은 키 설명 대신 터치 설명을 보여 준다. 시트가 떠 있는 동안 알림은 확인을 가리지 않게 위쪽에 뜬다.)
 - 2026-12-21 프로필의 버튼 줄 (the user's "이거 나란히 않있는 문제"): 채팅, 친선 경기, 별명 정하기, 친구 삭제가 아이콘이 있든 없든 한 줄에 같은 높이로 선다 (`.so-card-act` flex).
@@ -3275,3 +3276,24 @@ MOM 티켓 1,500 in its DEC-0014 section).
   - **Profiles** (`profiles/<account>`) keep the numbers of 2026-12-22 and `b` = 22 (`SHARED_BASIS`, `sharedTrophies`), whatever build writes
     them: older builds read them as before, and the 순위표's `orderBy('tr')` has one unit. `readProfile` shows the new one. No change of
     the Firestore Rules.
+- 2026-12-23 선수 등장 (the owner's "스타, 레전드 선수 뜰떄 애니메이션 더 개선", "드래프트에서 스핀할떄마다 기존에 없는 새로운 카드가 1장이상
+  나올씨 그 선수 애니메이션 나오게", "여러개 나오면 오버롤 가장 높은거 하나만 보여줘", "기존의 스타, 레전드 카드 등장 애니메이션을 이걸로 대치하고 등급별로 더
+  화려하게", "카드 대신 선수 애니메이션 경기 만들떄 사용한 애니메이션 활용", "뒤에 선수 카드 잇고 앞에 선수 서있게", "포지션 => 연구실 => 선수 얼굴 이순으로",
+  "나이 뺴"). One entrance for all five grades (`game/walkout.js`, dialog `#walkout`, class `is-<tier>`); it replaces the long reveal of
+  12-21, whose 학년 clue and `PLAYER_YEARS` are gone.
+  - **Whose.** A spin or a reroll: of its four cards those that are not in the 도감 yet and every 스타 / 레전드, of these the one with the highest OVR
+    (level: the higher grade, then the first; `rollPick`). None: no entrance. A new card says "새 카드". Shop packs and 승리 팩 as before: the best
+    스타 or 레전드 (`walkoutPick`). The save is written before it plays. 스카우트 and 카드 선택권 keep their reveal.
+  - **What.** 포지션, 연구실 (its mark in its colour, its name on a plate), his face close up as the light comes over it, and he stands before his large
+    card. While the clues stand he is a shape against the light and plays: a 공격수 strikes the ball into the net before us, a 미드필더 turns and
+    plays it, a 수비수 slides in or heads it away, a 골키퍼 dives and holds it; with the 연구실 the light finds his kit. He is the man of the
+    hand-played match (`game/walkout-man.js` moves the bodies of `view/actors.js`, `view/figure.js` draws them): same look, kit and number, and
+    no face, as everywhere.
+  - **The ladder** (`WALKOUT_MS`, `MEANS`; seconds until the last picture): 루키 1.4 (one lamp, a touch of the ball), 주전 1.8 (two lamps, his
+    movement), 에이스 2.6 (four lamps, green light, a crowd, the net, he is glad), 스타 4.3 (floodlights strike one by one, he comes out of the tunnel,
+    his great moment slowed down), 레전드 6.4 (gold, six lamps, a beat of dark and silence, light through a crack, gold rain). It then closes by itself after 0.8 s
+    (루키) to 5.2 s (레전드); while the guide of the first draft is up after 0.8 s for every grade. One press goes to the last picture, the next one
+    closes; Escape closes. Nothing plays with reduced motion or 빠른 공개.
+  - **How.** One clock and a plan of steps with cues (`walkoutPlan`, `filmAt`), two canvases with the words and the card between them
+    (`game/walkout-stage.js`; `layoutOf` has the places for every window). Its sounds are voices of `snd/synth.js` (`MADE` in `snd/sounds.js`), the ball's
+    are the match's. `warmWalkout` paints a small one out of sight when the draft screen opens, because the first one costs a graphics card half a second.

@@ -12,7 +12,8 @@ import { DESK } from '../game/snd/desk.js';
 import { createMatchSound } from '../game/snd/match-sound.js';
 import { unmade } from '../game/snd/mixer.js';
 import { createDeck } from '../game/snd/music.js';
-import { NAMES, along, createSounds } from '../game/snd/sounds.js';
+import { MADE, NAMES, along, createSounds } from '../game/snd/sounds.js';
+import { createSynth } from '../game/snd/synth.js';
 import { VOLUMES, VOLUME_MID, cleanVolume, gainOf, volumesHTML } from '../game/snd/volumes.js';
 import { VENUES } from '../game/view/venues.js';
 import { bundle } from '../tools/build-single.mjs';
@@ -100,6 +101,7 @@ test('every name the game asks for is known, and every sound finds its recording
   for (const key of Object.keys(VENUES)) {
     sounds.ground(key);
     for (const name of NAMES) for (const power of [0, 0.5, 1]) {
+      if (MADE.includes(name)) continue;
       run(3);
       const n = voices.length;
       assert.equal(sounds.play(name, { power }), true);
@@ -107,6 +109,9 @@ test('every name the game asks for is known, and every sound finds its recording
       for (const v of voices.slice(n)) assert.ok(v.gain > 0 && v.gain < 4 && ['match', 'ui'].includes(v.bus), `${name} ${v.gain} ${v.bus}`);
     }
   }
+  // the entrance of a player has no recordings: each of its names is a voice of its own
+  const own = createSynth({}).names;
+  for (const name of MADE) assert.ok(NAMES.includes(name) && own.includes(name) && !Object.values(BANK).some((b) => b.items[name]), name);
 });
 
 test('the same take never twice in a row, and never quite the same pitch and level', async () => {
