@@ -253,11 +253,22 @@ export function miniCardHTML(card, enh = null, { art = true } = {}) {
 
 const LINK_SCORES = [1, 2, 3];
 const vb = (s) => [s.x, s.y * 1.2];
+const line = (F, a, b, cls) => {
+  if (!F.slots[a] || !F.slots[b]) return '';
+  const [x1, y1] = vb(F.slots[a]), [x2, y2] = vb(F.slots[b]);
+  return `<line class="${cls}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`;
+};
+const linkLines = (F, links, more = '') => (Array.isArray(links) ? links : []).map((L) => (L && LINK_SCORES.includes(Number(L.score)) ? line(F, Number(L.a), Number(L.b), `pitch-link link-${Number(L.score)}${more}`) : '')).join('');
+/** The links of `next` that `now` does not have. */
+const newLinks = (next, now) => { const key = (l) => `${Math.min(l.a, l.b)}-${Math.max(l.a, l.b)}`, had = new Set((now || []).filter((l) => l && l.score > 0).map(key)); return (next || []).filter((l) => l && l.score > 0 && !had.has(key(l))); };
+const placeTag = (gain) => `<span class="k-corners" aria-hidden="true"></span>${gain == null || gain === '' ? '' : `<span class="slot-tag" aria-hidden="true">케미 <b>${esc(typeof gain === 'number' ? (gain > 0 ? `+${gain}` : gain) : gain)}</b></span>`}`;
 
 /**
  * The tactics-board pitch with 7 slots (SPEC 4.3).
  * slotIds (cardId|null)[7]; o.db, o.interactive, o.highlight [indices], o.links, o.compact.
  * o.enh: 7 × ({ level, ovr, base } | null), the 베스트 VII's stars per slot (선수 강화; miniCardHTML).
+ * o.art false: no figures (a board that is only a picture). o.here { slot, gain, links }: the place the pressed card
+ * would take (corner marks, "케미 +13") and the team's links with it: what is new among them is dashed.
  */
 export function pitchHTML(formationId, slotIds, o = {}) {
   o = o || {};
@@ -268,23 +279,14 @@ export function pitchHTML(formationId, slotIds, o = {}) {
   const tag = o.interactive ? 'button' : 'div';
   const enhs = Array.isArray(o.enh) ? o.enh : [];
 
-  // Faint formation edges (who connects to whom), then chemistry links on top.
-  let lines = '';
-  for (const [a, b] of F.edges) {
-    const [x1, y1] = vb(F.slots[a]), [x2, y2] = vb(F.slots[b]);
-    lines += `<line class="pitch-edge" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`;
-  }
-  for (const L of Array.isArray(o.links) ? o.links : []) {
-    const a = Number(L && L.a), b = Number(L && L.b), score = Number(L && L.score);
-    if (!F.slots[a] || !F.slots[b] || !LINK_SCORES.includes(score)) continue;
-    const [x1, y1] = vb(F.slots[a]), [x2, y2] = vb(F.slots[b]);
-    lines += `<line class="pitch-link link-${score}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`;
-  }
+  // Faint formation edges (who connects to whom), then chemistry links on top, then what the card in the hand would add.
+  const here = o.here && F.slots[o.here.slot] ? o.here : null;
+  const lines = F.edges.map(([a, b]) => line(F, a, b, 'pitch-edge')).join('') + linkLines(F, o.links) + (here ? linkLines(F, newLinks(here.links, o.links), ' is-next') : '');
 
   const slots = F.slots.map((s, i) => {
     const card = ids[i] != null ? db.byId[ids[i]] : null;
     const e = card ? enhView(card, enhs[i] && typeof enhs[i] === 'object' ? { ...enhs[i], always: false } : null) : null;
-    const cls = `slot${card ? ' is-filled' : ''}${hl.has(i) ? ' is-hl' : ''}`;
+    const on = !!here && Number(here.slot) === i, cls = `slot${card ? ' is-filled' : ''}${hl.has(i) ? ' is-hl' : ''}${on ? ' is-here' : ''}`;
     const style = `--x:${s.x}%;--y:${s.y}%`;
     const inner = card
       ? miniCardHTML(card, e, { art: o.art !== false })
@@ -296,7 +298,7 @@ export function pitchHTML(formationId, slotIds, o = {}) {
         : `${s.pos} ${POS_NAME[s.pos] || ''} 빈 자리`;
       aria = ` type="button" aria-label="${esc(`${what}${hl.has(i) ? ', 놓을 수 있는 자리' : ''}`)}"`;
     }
-    return `<${tag} class="${cls}" data-slot="${i}" data-pos="${esc(s.pos)}" style="${style}"${aria}>${inner}</${tag}>`;
+    return `<${tag} class="${cls}" data-slot="${i}" data-pos="${esc(s.pos)}" style="${style}"${aria}>${inner}${on ? placeTag(here.gain) : ''}</${tag}>`;
   }).join('');
 
   return `<div class="pitch${o.compact ? ' pitch--compact' : ''}" data-formation="${esc(F.id)}" role="group" aria-label="포메이션 ${esc(F.name)}">`
@@ -304,4 +306,21 @@ export function pitchHTML(formationId, slotIds, o = {}) {
     + `<svg class="pitch-links" viewBox="0 0 100 120" preserveAspectRatio="none" aria-hidden="true" focusable="false">${lines}</svg>`
     + slots
     + '</div>';
+}
+
+/**
+ * The same mark on a board that is already there, while a card is under the pointer: { slot, gain, links (all of the team
+ * with the card), now (its links today) }. null takes the mark away. Touches only what it put there itself.
+ */
+export function showPlace(root, here = null) {
+  const pitch = root && root.querySelector ? (root.matches && root.matches('.pitch') ? root : root.querySelector('.pitch')) : null;
+  if (!pitch) return;
+  for (const n of pitch.querySelectorAll('.pitch-link.is-next, .slot > .k-corners, .slot > .slot-tag')) n.remove();
+  for (const n of pitch.querySelectorAll('.slot.is-here')) n.classList.remove('is-here');
+  const F = FORMATIONS[pitch.dataset.formation], el = here && F ? pitch.querySelector(`.slot[data-slot="${Number(here.slot)}"]`) : null;
+  if (!el) return;
+  el.classList.add('is-here');
+  el.insertAdjacentHTML('beforeend', placeTag(here.gain));
+  const svg = pitch.querySelector('.pitch-links');
+  if (svg) svg.insertAdjacentHTML('beforeend', linkLines(F, newLinks(here.links, here.now), ' is-next'));
 }

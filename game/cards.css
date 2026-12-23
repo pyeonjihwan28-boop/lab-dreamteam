@@ -34,7 +34,7 @@ button.card:disabled { cursor: not-allowed; }
 .card-ovr { font-weight: 900; font-size: max(24px, 32cqw); line-height: .8; letter-spacing: -.01em; }
 .card-pos { font-weight: 800; font-size: max(13px, 13.5cqw); line-height: 1; letter-spacing: .03em; padding-top: .8cqw; }
 .card--xs .card-ovr { font-size: max(18px, 30cqw); }
-.card--xs .card-pos { font-size: 13px; }
+.card--xs .card-pos { font-size: var(--k-t-note); }
 /* three digits (선수 강화 past 99): a touch smaller, so they never reach the place */
 .card--ovr3 .card-ovr { font-size: max(21px, 25.5cqw); letter-spacing: -.045em; }
 .card--xs.card--ovr3 .card-ovr { font-size: max(16px, 25cqw); }
@@ -137,18 +137,18 @@ button.card:disabled { cursor: not-allowed; }
 .card.flip .card-back { transform: rotateY(180deg); }
 
 /* ---------- mini card (a slot of the board) ---------- */
-.mini { position: relative; display: flex; flex-direction: column; width: 100%; height: 100%; container: mini / inline-size; border-radius: 3px; overflow: hidden; background: var(--c-bg, #2c332e); color: var(--c-ink); box-shadow: 0 0 0 2px var(--c-black), -4px 6px 0 rgba(6, 8, 7, .55); text-align: left; transition: transform var(--k-m-press, 90ms) linear; }
+.mini { position: relative; display: flex; flex-direction: column; width: 100%; height: 100%; container: mini / inline-size; border-radius: 3px; overflow: hidden; background: var(--c-bg, #2c332e); color: var(--c-ink); box-shadow: 0 0 0 2px var(--c-black), -4px 6px 0 rgba(6, 8, 7, .55); text-align: left; transition: transform var(--k-m-press) linear; }
 .mini--star { box-shadow: inset 0 0 0 2px var(--c-field), 0 0 0 2px var(--c-black), -4px 6px 0 rgba(6, 8, 7, .55); }
 .mini-art { position: absolute; z-index: 0; inset: 0 0 max(20px, 31cqw); overflow: hidden; pointer-events: none; }
 .mini-art > svg { position: absolute; top: 0; right: -5%; height: 133%; width: auto; aspect-ratio: 5 / 7; display: block; }
 .mini-top { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: flex-start; padding: 6cqw 7cqw 0; }
 .mini-ovr { color: var(--c-num, var(--c-ink)); font-family: var(--c-f-num); font-weight: 900; font-style: normal; font-variant-numeric: tabular-nums; font-size: max(17px, 34cqw); line-height: .8; letter-spacing: -.01em; }
 .mini--ovr3 .mini-ovr { font-size: max(19px, 34cqw); letter-spacing: -.02em; }
-.mini-pos { margin-top: 2.5cqw; color: var(--c-num, var(--c-ink)); font-family: var(--c-f-num); font-weight: 800; font-style: normal; font-size: max(13px, 15cqw); line-height: 1; letter-spacing: .03em; }
+.mini-pos { margin-top: 1.5cqw; color: var(--c-num, var(--c-ink)); font-family: var(--c-f-num); font-weight: 800; font-style: normal; font-size: max(13px, 15cqw); line-height: 1; letter-spacing: .03em; }
 .mini-em { position: absolute; z-index: 1; top: 7cqw; right: 7cqw; display: block; width: max(14px, 26cqw); aspect-ratio: 1; }
 .mini-em > svg { display: block; width: 100%; height: 100%; }
-/* beside a figure the badge stands low on the left: the head has the upper corner */
-.mini-art ~ .mini-em { top: auto; right: auto; left: 6cqw; bottom: calc(max(20px, 31cqw) + 5cqw); width: 20cqw; }
+/* beside a figure the badge stands next to the place: the head has the upper corner */
+.mini-art ~ .mini-em { top: 33cqw; right: auto; left: 27cqw; width: 16cqw; }
 .mini-name { position: relative; z-index: 1; display: block; height: max(20px, 31cqw); margin-top: auto; background: var(--c-black); color: var(--c-paper); font-family: var(--c-f-ko); font-weight: 900; font-size: max(13px, 21cqw); line-height: max(21px, 33cqw); letter-spacing: -.03em; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mini--star .mini-name { background: var(--c-field); color: var(--c-black); }
 /* MOM of a man on the board stands on his card's page: a mini has no room for a third tab */
@@ -157,21 +157,21 @@ button.card:disabled { cursor: not-allowed; }
 .mini-stars .stars { --st: max(8px, 15cqw); --st-gap: 1px; color: var(--c-num, var(--c-black)); }
 .mini-stars .stars > i:not(.is-on) { display: none; }
 /* beside a figure: the card's own black tab on the name, gold stars, the badge above it */
-.mini-art ~ .mini-stars { left: 0; right: auto; bottom: max(20px, 31cqw); padding: max(2px, 2.5cqw) 4cqw max(1px, 1.5cqw) 5cqw; background: var(--c-black); }
-.mini-art ~ .mini-stars .stars { --st: 11.5cqw; color: var(--c-gold); }
-.mini--enh .mini-art ~ .mini-em { display: none; }
+.mini-art ~ .mini-stars { left: 0; right: auto; bottom: max(20px, 31cqw); padding: 1.5cqw 4cqw 1cqw 6cqw; background: var(--c-black); }
+.mini-art ~ .mini-stars .stars { --st: 10.5cqw; color: var(--c-gold); }
 /* a figure that small is a smudge: OVR, place and name alone */
 @container mini (max-width: 71px) {
   .mini-art { display: none; }
-  .mini .mini-art ~ .mini-em { display: block; top: 7cqw; bottom: auto; left: auto; right: 7cqw; width: max(14px, 26cqw); }
+  .mini-art ~ .mini-em { top: 7cqw; left: auto; right: 7cqw; width: max(14px, 26cqw); }
   .mini-art ~ .mini-stars { left: auto; right: 5cqw; bottom: calc(max(20px, 31cqw) + 3px); padding: 0; background: none; }
   .mini-art ~ .mini-stars .stars { --st: max(8px, 15cqw); color: var(--c-num, var(--c-black)); }
+  .mini--enh .mini-pos { display: none; } /* the stars need the line; the board says the place */
 }
 @container mini (max-width: 58px) { .mini-pos { display: none; } }
 @container mini (max-width: 46px) {
   .mini-name, .mini-em, .mini-stars { display: none; }
   .mini-top { flex: 1; align-items: center; justify-content: center; padding: 0; }
-  .mini-ovr, .mini--ovr3 .mini-ovr { font-size: var(--k-n-text, 18.75px); }
+  .mini-ovr, .mini--ovr3 .mini-ovr { font-size: var(--k-n-text); }
 }
 
 /* the 레전드 pack of today's shop still sweeps (meta.css); goes with that screen */
@@ -185,18 +185,19 @@ button.card:disabled { cursor: not-allowed; }
 .pitch-bg { position: absolute; inset: 0; overflow: hidden; background: var(--c-black); }
 .pitch-bg > svg { display: block; width: 100%; height: 100%; }
 .pitch-links { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
-.pitch-edge { stroke: var(--c-paper); stroke-width: .35; stroke-opacity: .09; stroke-dasharray: .7 1.5; }
+.pitch-edge { stroke: var(--c-paper); stroke-width: .4; stroke-opacity: .16; stroke-dasharray: 1.4 1.6; }
 .pitch-link { fill: none; }
 .link-3 { stroke: var(--c-field); stroke-width: 1.7; }
 .link-2 { stroke: var(--c-paper); stroke-width: 1; }
 .link-1 { stroke: var(--c-paper); stroke-width: .8; stroke-dasharray: 1.6 1.3; }
+.pitch-link.is-next { stroke: var(--c-field); stroke-width: 1.9; stroke-dasharray: 3.2 1.8; }
 
-/* a slot: empty = an ink square with a rule and the place, filled = a mini card */
-.slot { position: absolute; z-index: 2; left: var(--x); top: var(--y); width: var(--slot-w, 19%); aspect-ratio: 1 / .94; transform: translate(-50%, -50%); display: block; margin: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; container: slot / inline-size; -webkit-tap-highlight-color: transparent; }
-button.slot { cursor: pointer; }
+/* a slot: empty = an ink plate with a rule and the place, as large as the card that will stand there; filled = a mini card */
+.slot { position: absolute; z-index: 2; left: var(--x); top: var(--y); width: var(--slot-w, 18%); aspect-ratio: 1 / .94; transform: translate(-50%, -50%); display: block; margin: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; container: slot / inline-size; -webkit-tap-highlight-color: transparent; }
+button.slot { cursor: pointer; min-width: 44px; min-height: 42px; }
 .slot:focus-visible { outline: 4px solid var(--c-paper); outline-offset: 2px; }
-.slot-ring { position: absolute; left: 50%; top: 50%; width: 80%; aspect-ratio: 1; display: grid; place-items: center; border: 2px solid var(--c-rule); background: var(--c-black); color: var(--c-ash); transform: translate(-50%, -50%); }
-.slot-pos { color: inherit; font-family: var(--c-f-num); font-weight: 800; font-style: normal; font-size: max(13px, 22cqw); line-height: 1; letter-spacing: .03em; }
+.slot-ring { position: absolute; inset: 0; display: grid; place-items: center; border: 2px solid var(--c-rule); background: var(--c-black); color: var(--c-ash); }
+.slot-pos { color: inherit; font-family: var(--c-f-num); font-weight: 800; font-style: normal; font-size: max(13px, 26cqw); line-height: 1; letter-spacing: .03em; }
 @media (hover: hover) {
   button.slot:hover .slot-ring { border-color: var(--c-ash); color: var(--c-paper); }
   button.slot.is-filled:hover .mini { transform: translateY(-3%); }
@@ -204,10 +205,18 @@ button.slot { cursor: pointer; }
 /* a place that can take the card: paper frame */
 .slot.is-hl .slot-ring { border-color: var(--c-paper); color: var(--c-paper); }
 .slot.is-hl.is-filled .mini { box-shadow: 0 0 0 2px var(--c-black), 0 0 0 5px var(--c-paper); }
+/* the place the card in the hand would take: lit, the corner marks of a pitch, and what it brings */
+.slot.is-here { z-index: 4; }
+.slot.is-here .slot-ring { border-color: var(--c-paper); background: var(--c-coal-2); color: var(--c-paper); }
+.slot-tag { position: absolute; z-index: 4; left: 50%; bottom: -14px; display: flex; align-items: center; gap: 5px; height: 26px; padding: 0 9px; background: var(--c-paper); color: var(--c-black); font-family: var(--c-f-ko); font-weight: 900; font-size: var(--k-t-text); line-height: 1; white-space: nowrap; transform: translateX(-50%); }
+.slot-tag b { font-family: var(--c-f-num); font-weight: 900; font-size: var(--k-n-text); }
+@container slot (max-width: 64px) { .slot-tag { height: 22px; padding: 0 6px; gap: 4px; bottom: -13px; font-size: var(--k-t-note); } .slot-tag b { font-size: var(--k-n-note); } }
 
-.pitch--compact .slot { --slot-w: 19%; }
-.pitch--compact .slot-ring { width: 86%; border: 0; background: var(--c-field); color: var(--c-black); }
-.pitch--compact .slot-pos { font-size: max(13px, 25cqw); }
+/* a board that shows a shape only: the places are what is lit, and the lines between them */
+.pitch--compact .slot-ring { border-color: var(--c-paper); background: var(--c-coal-2); color: var(--c-paper); }
+.pitch--compact .pitch-edge { stroke-width: .8; stroke-opacity: .42; stroke-dasharray: none; }
+.pitch--compact .slot-pos { font-size: max(13px, 30cqw); }
+.pitch--compact .pitch-bg > svg { opacity: .55; }
 
 /* ---------- penalty scene (art.goalSceneSVG) ----------
    #pk-keeper / #pk-ball have no transform attribute: move them with CSS transforms in viewBox units (art.GOAL_GEOM);
