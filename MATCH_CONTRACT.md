@@ -16,8 +16,8 @@
 | Plans, moods, levels | chosen, stored, sent, shown in the frame; change nothing in play | brain |
 | Acts nobody begins yet | `long` (only by `l`), `volley header slide block fall getup punch punt` | physics, movement, brain |
 | Events nobody says yet | `lob volley header punt bar slide clash` | physics, movement |
-| Picture | today's SVG behind the interface of 11 | figures |
-| Scenery on a canvas (12) | plain ground and goals, used by nobody yet | stadium, then figures |
+| Picture | footballers on one canvas, drawn anew for every picture (11) | |
+| Scenery on a canvas (12) | thirteen places with ground, crowd, nets, effects; `match-view.js` paints on it | the league's own ground instead of `night`, `cup: true` for a cup match: UI |
 | Stories (13) | none: the match is drawn as it is; 건너뛰기 works | show |
 | Sound (14) | hands the old effects on | sound |
 | HUD: mood, stamina, plan, next man, statistics | all of it in the frame or in `onEnd`; nothing shown | UI |
@@ -32,16 +32,16 @@ Work alone in your files. What you need elsewhere goes into your report as a req
 | movement | `live-move.js` `live-input.js` `live-loop.js` `live-net.js`; in `live.js` the loop only: `frame() show() left() onBall()` and the `MatchInput` it makes |
 | brain | `live-ai.js` `live-tactics.js` `live-stats.js` |
 | the engine's agents together, small careful edits | `live-sim.js` `live-snap.js` `live-base.js` `live-words.js` |
-| figures | `view/match-view.js` `view/figure.js` `view/actors.js` |
-| stadium | `view/scenery.js` `view/venues.js` `view/ground.js` `view/stands.js` `view/goal.js` `view/fx.js` |
+| figures | `view/match-view.js` `view/figure.js` `view/moves.js` `view/actors.js` |
+| stadium | `view/scenery.js` `view/venues.js` `view/ground.js` `view/goal.js` `view/stands.js` `view/places.js` `view/fx.js` `view/pen.js` |
 | show | `view/show.js` `view/camera.js` `highlight.js` `highlight.css` `walkout.js`; the numbers of `STOPS` in `live-sim.js` |
 | sound | `snd/*` `sfx/*` `ui-sound.js`, the audio block of `app.js` |
 | UI (main repo) | `live.css`, markup of HUD, pause and result in `live.js`, every other screen |
 | nobody here | `palette.js`: an exact copy of `design/system/src/palette.js`. The UI track has the same file and its version wins at the merge: read names from it, add none |
 
 - `camera.js` belongs to show, but `UP`, `LEAN`, `raised` are the agreement between figures, stadium and show: change them only together.
-- `figure.js` keeps exporting `playerSVG kitColor trimOf GK_REACH_X GK_REACH_Y` until `highlight.js` no longer imports them. `ground.js` keeps `pitchSVG netPath` until `match-view.js` no longer does.
-- Imports go one way: `live-words` → `live-base` → `live-ball` → `live-kick` → `live-keeper`, `live-ai` → `live-move` → `live-pens`, `live-snap` → `live-sim` → `live-loop` → `live-net` → `live.js`. Pages, view, sound and tests import from the door, `live-sim.js`; `live-tactics.js` has no imports, menus may read it alone. The one-file builder takes **no circles**.
+- `figure.js` keeps exporting `playerSVG kitColor trimOf GK_REACH_X GK_REACH_Y` until `highlight.js` no longer imports them.
+- Imports go one way: `live-words` → `live-base` → `live-ball` → `live-kick` → `live-keeper`, `live-ai` → `live-move` → `live-pens`, `live-snap` → `live-sim` → `live-loop` → `live-net` → `live.js`. Pages, view, sound and tests import from the door, `live-sim.js`; `live-tactics.js` has no imports, menus may read it alone. In `view/`: `pen` `venues` → `ground` → `camera` → `goal` `stands` → `places` `fx` → `scenery` → `match-view`. The one-file builder takes **no circles**.
 - Two agents in one tree: commit your own files by path, keep the tree running at every commit. In a shared file change only the lines your rule needs.
 
 ## 3. Time
@@ -61,9 +61,9 @@ Work alone in your files. What you need elsewhere goes into your report as a req
 
 The picture is a plan: `(x, y)` is where the feet are. A height goes up the picture by one rule, for the ball, the goals and everything that flies:
 
-`raised(x, y, z)` = `[x + UP·z·LEAN·(x − 78.75)/78.75, y − UP·z]`, `UP` 2.6, `LEAN` 0.22. A ball at 2.3 m is at a standing man's head, a ball at the bar is drawn at the bar, goals lean outwards and show their mouths. Shadows lie at `(x, y)` (light from the upper right, shadow to the lower left).
+`raised(x, y, z)` = `[x + UP·z·LEAN·(x − 78.75)/78.75, y − UP·z]`, `UP` 2.6, `LEAN` 0.22. A ball at 2.3 m is at a standing man's head, a ball at the bar is drawn at the bar, goals lean outwards and show their mouths. Shadows lie at `(x, y)`: one light for everything, from the upper right. What is `z` high throws its shadow to `(x + SUN.x·z, y + SUN.y·z)`, `SUN` = { x −1.15, y 0.5 } (`view/pen.js`); its ink is the ground's `venueOf(key).shade`, or black at a third.
 
-Drawn sizes: a standing man 6.4 m of the pitch, the ball's radius 0.94 m.
+Drawn sizes: a standing man 6.4 m of the pitch, the ball's radius 0.86 m.
 
 ## 5. The state (inside the engine)
 
@@ -232,14 +232,17 @@ Keys taken: arrows and WASD, Space, J Z (패스), K X (슛), Shift L C (드리�
 
 ```js
 const view = createMatchView(stage, { me: 0, kits: [{ id: 'DT', shirt: '#fbf8ee' }, { id: 'KL', shirt: '#ff7a3d' }],
-  venue: 'night', quality: 'auto', reduced: () => false, fx: () => true });
+  venue: 'night', cup: false, quality: 'auto', reduced: () => false, fx: () => true });
 view.setTeams(teams);                       // [home, away] as liveTeam(): { name, formation, players: [7 x { id, name, pos, ovr, ps }] }
 view.cue(ev); view.setFrame(f); view.draw(now); view.resize(); view.destroy();
 ```
 
-- `me` 0 | 1, -1 = a scene (nobody is marked). `quality` 'auto' 'high' 'low'. `reduced()` and `fx()` are asked again whenever they matter.
+- `me` 0 | 1, -1 = a scene (nobody is marked). `quality` 'auto', or one of `GRADES` in `view/scenery.js`: 'low' 'mid' 'high' 'top' (the setting 낮음 보통 높음 최고). `reduced()` and `fx()` are asked again whenever they matter.
 - Per picture: `cue` for each new event, then one `setFrame`, one `draw(now)` (ms). `draw` in phase `over` is a still.
-- Kits: `KITS` of `match-view.js` is the pair `live.js` passes and the scoreboard colours. `id` DT KH SY KL PP; `figure.js` holds what belongs to an id (pattern, shorts, socks, numbers, keeper). Mine is DT (paper) on both screens. Today only `shirt` counts.
+- Kits: `KITS` of `match-view.js` is the pair `live.js` passes and the scoreboard colours. `id` DT KH SY KL PP; `KIT` of `figure.js` holds what belongs to an id (shorts, socks, pattern, numbers) and the two keepers' own. Mine is DT (paper) on both screens; my keeper is green, theirs pink.
+- Files: `match-view.js` = canvas, scale, order, what is written over the picture. `actors.js` = a frame → where 14 bodies and the ball are, with feet that stay on their spot of grass. `moves.js` = the key attitudes of every act (`u` -1 it begins, 0 the contact, 1 it is over). `figure.js` = a body on the paper: `drawMan(ctx, joints, inks, look, number)`, in metres.
+- The picture reads `act` for what a man does and only his way over the pitch for how he steps: an engine that moves him 3 m makes him walk 3 m. During `goal` the men of the frame stand; the view lets the scorer run to the corner flag and his mates to him, and has everybody back for the next `ready`.
+- A small stage shows fewer metres: a standing man is at least 58 px tall (46 on a phone).
 - Numbers on backs: `shirtNo(team, slot)` (`live-sim.js`), the same on the pitch and in the HUD.
 - `next[me]` marks the man a pass goes to (with the ball) or the man the switch gives (without it): only on my own screen, only mine.
 - No canvas context (jsdom) = no picture, no error, and `__ldtView` still answers.
@@ -250,29 +253,39 @@ view.cue(ev); view.setFrame(f); view.draw(now); view.resize(); view.destroy();
 |---|---|
 | `drawn()` | `{ players: [{ x: 130.9, y: 49.7, deg: 88 }], ball: { x: 132.9, y: 49.7 } }`: feet and the ball's middle as drawn, metres |
 | `view()` | `{ stage: [left, top, width, height] px, x, y, w, h, k }`: the part of the pitch that shows, shake and zoom included, px per metre |
-| `sizes()` | `{ ball: 0.94, body: 2.6 }`: drawn radius of the ball, a radius that holds a body, metres |
+| `sizes()` | `{ ball: 0.86, body: 2.6 }`: drawn radius of the ball, a radius that holds a body seen from above, metres |
+| `body(i)` | `[x, y, r]`: the disc that holds man i as he is drawn. He stands up from his feet (6.4 m of the pitch tall), so its middle is some 3 m above them |
+| `marks()` | `{ mine, opp, next, offs: [], gauge: { shot, isShot, drb } }`: the names that are marked now ('' = nobody): my man, their man with the ball, whom my pass goes to, my men outside the picture; `gauge` null = away |
 | `pose(i)` | text that changes with a drawn act ('shot -0.7'); '' for running and standing |
 | `feet(i)` | `[[x, y], [x, y]]` the drawn feet on the pitch |
 | `me()` | whom the ring is under, or -1 |
 | `hideActors(on)` | the pitch without men and ball |
 | `pitchLines` | the markings as drawn (`ground.js pitchLines`) |
-| `hud()` | boxes `[left, top, width, height]` px of HUD painted into the canvas, else `[]` |
+| `hud()` | boxes `[left, top, width, height]` px of what is written into the canvas: names, tabs at the edge, the gauge, logos |
 
 ## 12. Scenery: what lies behind the men and in front of them
 
 `match-view.js` (figures) owns canvas, transform, men, ball, ring, names. It asks `view/scenery.js` (stadium) for the rest and never looks behind it:
 
 ```js
-const scenery = createScenery({ venue: 'night', inks: ['#fbf8ee', '#ff7a3d'], quality: 'auto', reduced: () => false,
+const scenery = createScenery({ venue: 'night', inks: ['#fbf8ee', '#ff7a3d'], me: 0, cup: false, quality: 'auto', reduced: () => false,
   canvas: (w, h) => null });                // an empty canvas of that many pixels, or null
-scenery.fit(k);                             // the usual scale in px a metre changed: still parts are painted anew
+scenery.fit(k, dpr);                        // the picture shows k of its pixels a metre, dpr of them to a pixel of the screen
 scenery.cue(ev, frame, now);
-scenery.under(ctx, cam, frame, now);        // ground, stands, marks on the grass, the goals' backs
-scenery.over(ctx, cam, frame, now);         // the goals' fronts, what flies in the air
+scenery.under(ctx, cam, frame, now);        // ground, marks on it, crowd, the light after a goal, dust, a shot's stroke, the goals' backs
+scenery.over(ctx, cam, frame, now);         // the goals' fronts, turf in the air, paper from the roof
+scenery.busy;                               // still being painted
 scenery.destroy();
 ```
 
-`ctx` takes metres of the pitch: `setTransform(k, 0, 0, k, -cam.x * k, -cam.y * k)`; `cam` = `{ x, y, w, h }`, from `Camera.follow(frame, now)`. Order: `under` → shadows → ring → men and ball by `y` → `over` → names. `WORLD` (`ground.js`) is all there is to see; it may grow for the stands, the pitch stays at `(0, 0)`, the camera keeps inside it. `VENUES` (`venues.js`) is the one table of places, for menus too: `lawn dirt cage turf track roof stand bowl final court night derby hall`.
+- `ctx` takes metres of the pitch: `setTransform(k, 0, 0, k, -cam.x * k, -cam.y * k)`; `cam` = `{ x, y, w, h }`, from `Camera.follow(frame, now)`. Order: `under` → shadows → ring → men and ball by `y` → `over` → names. The ground is sharpest when `cam.x * k` and `cam.y * k` are whole numbers.
+- `me` 0 | 1 = whose screen it is (after a goal the light goes to my scorer, or my lights go down), -1 a scene. `cup` = a match that is won ends in paper (without it only `final` does). `inks` = the two shirts: crowd, flags, benches, score board.
+- `WORLD` (`ground.js`) = 191.5 x 126 m from (-17, -16) is all there is to see; the pitch lies at `(0, 0)`, the camera keeps inside it. The far stand begins at `y` -3.6, the rows behind the goals 6.7 m behind the line.
+- **Painting:** `fit` begins it, `under` does a few ms of it in every picture (4 beside an older size, 14 the first time, when a plain ground stands there for a quarter of a second to one). The same size again costs nothing, a new one waits until nobody has asked for another for 0.14 s. All pictures together stay under 60 MB: at most 20 px a metre for what stands still, at most 16 for the people, less when the rest would not fit. That is 'auto' and 'high'; 'low' 9 px and 20 MB, half of what flies; 'mid' 14 px and 34 MB; 'top' 26 px and 118 MB, for 4K screens only.
+- **Phase `over`:** the crowd and the paper go on for 9 s, then the picture stands: whoever wants to see them keeps calling `draw`.
+- **The goals** stand where the ball feels them: posts and bar 0.68 thick, right outside the mouth (`FRAME` of `goal.js` = `FRAME_R` of `live-ball.js`). The upper post is painted by `under` (whoever stands in the mouth is before it), the bar and the lower post by `over`; where they lie over the ball it shows through them.
+- **What an event does:** `shot power finesse chip volley header` a brush stroke in the shirt's ink from the boot to the ball until `touch parry catch post bar net pass` ... ends it, turf (bits of earth on the earth ground, nothing on hard floors) by `power`; `slide` and dives a mark that stays; `net` the side that is hit gives way and swings back (`netHit`); `post bar` the frame trembles and strokes fly off the place; `board` it bends; `goal own` light, flashes, joy and dismay; `miss post bar` a groan; `parry catch` (`extra`), `dribble`, `steal` (`extra`) hands; `late` hardly anybody sits; `end` joy, paper. `danger` makes the people at that end stand up; after 9 s with little of it one side claps, then the other, then in a great ground a wave runs round. **Feet** need no event: from `vx vy` in phase `play` come crumbs behind a sprint (dust on earth) and more of them where a man turns or stops hard; running leaves no mark. With `reduced()` nothing moves by itself, nothing flies, no flash: moods, stroke, marks and light stay.
+- `VENUES` (`venues.js`, imports only the inks) is the one table of places, for menus too: `lawn dirt cage turf track roof stand bowl final court night derby hall`, each `{ a, b, shade, line, two, back, far, crowd, light, sky, ground, bench }`. All are painted alike (`groundJobs`): two clean stripes `a` `b`, on `court` `roof` `hall` the areas and the circle in `two`, clear lines, a darker edge; no blades, no earth, no planes of light, no clouds. The nine of grass wear the published game's green. `light` day | night: by day no light answers a goal. `ground` grass | dirt | paint | court | floor says only what flies and what mark a slide leaves. The ball reads on every ink at 3.5:1, the lines at 3:1; on inks darker than a tenth of white every kit does at 3:1, on the brighter ones the men's black outline does.
 
 ## 13. Show: the stories round the play
 
@@ -345,7 +358,7 @@ JSON lines over the data channel (`live-net.js` explains each): `hi` { v, name, 
 - **Builder:** each `import { a, b as c } from './x.js'`, `import * as X from`, `export { a } from './x.js'` on one line; `export const | function | async function | class`. No `export let`, default export, top-level await, `import.meta`, circle. Folders in `game/` one level deep. New files are found by the builder and the stamp by themselves (at most 200).
 - Comments in English, short, about why. Words for the player Korean, short, noun endings; moment words stay English ("Post!"). No emoji.
 - An owner's rule is only changed where the owner changed it: 7 v 7, 150 s, boards instead of throw-ins, kick-off goes back, shots from inside 30 m on target, a shot passes a defender within 2.6 m, the dribble beats defenders, as fast with the ball as without, yellow circles for tackle and catch, both press 확인, three stops each.
-- **Tests:** `node tests/<name>.test.js`. `live` `live-rules` (engine), `live-snap` (frame, picture, film), `live-input`, `view-scenery`, `view-camera`, `match-sound`, `demo-feed`, `build-single`, `match-contract` (this file against the code: a new word, field or number of an agreement stands here too). Your new rules go into your own file (`live-ball` `live-kick` `live-keeper` physics, `live-move` movement, `live-ai` brain, `view-figure` figures). A test that pins an old number changes together with the rule: say which. The last line of `update.test.js` (the stamp) fails in every track: only the merge stamps, nobody touches `version.js` and `version.json`.
+- **Tests:** `node tests/<name>.test.js`. `live` `live-rules` (engine), `live-snap` (frame, picture, film), `live-input`, `view-scenery`, `view-stadium`, `view-camera`, `match-sound`, `demo-feed`, `build-single`, `match-contract` (this file against the code: a new word, field or number of an agreement stands here too). Your new rules go into your own file (`live-ball` `live-kick` `live-keeper` physics, `live-move` movement, `live-ai` brain, `view-figure` figures). A test that pins an old number changes together with the rule: say which. The last line of `update.test.js` (the stamp) fails in every track: only the merge stamps, nobody touches `version.js` and `version.json`.
 - **Measuring the engine:** `scoring/sim/adapters/m13.mjs` (in the loop's folder, not in this tree) loads it. Copy your tree to a scratch folder (never measure a tree somebody works in), then in `scoring/sim`: `node check_adapter.mjs --build <copy> --adapter m13`, `node run.mjs --build <copy> --adapter m13 --only 06 --sample --workers 4 --out <file>`, `node compare.mjs <before> <after> --all`; `noise.json` says what chance alone moves. The table `CAN` at its head says what the engine can do: whoever builds an ability switches its line on, or it is not counted.
 - `tests/ui-jsdom.mjs` plays whole matches through the page, also two browsers against each other; it reads men and ball from `__ldtView`.
 - **`tests/tools/demo-feed.mjs`**: a scripted match of 83 s for whoever draws or sounds one. `const { hz, frames, teams, scenes } = demoFeed()`: every act and event, a ball up to 7 m, spin, dives to both sides and heights, goal, own goal, moods, two penalties, full time; the same letter by letter each time. `tests/tools/demo.html` (serve the tree) plays it through view and sound: `?scene=goal&speed=.25`, `__demo.seek(52.5)`. Nobody tunes the engine by it.

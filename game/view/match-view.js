@@ -1,84 +1,46 @@
-// view/match-view.js - the picture of a match: createMatchView(box, options) draws what a frame says (live-snap.js frameOf)
-// into `box`, for the hand-played match (live.js) and for whoever else has frames. MATCH_CONTRACT.md "View" is the
-// agreement; everything that moves with the pitch is in here (names at the feet, the gauges under my man, the marks for men
-// outside the picture), and nothing about keys, sessions or dialogs.
+// view/match-view.js - the picture of a match: createMatchView(box, options) paints what a frame says (live-snap.js frameOf)
+// into one canvas in `box`, for the hand-played match (live.js) and for whoever else has frames. MATCH_CONTRACT.md "View" is the
+// agreement. In here: the canvas and its scale, the order of drawing, and what is painted for the hand that plays (the ring, the
+// names, the gauges, the marks for men outside the picture). How a body stands comes from actors.js, how it is printed from
+// figure.js, the place itself from scenery.js. Nothing about keys, sessions or dialogs.
 //
-// The drawing inside is still today's SVG: the ground is one picture that never changes (ground.js), the players, the ball
-// and my ring are another over it. (One drawing for both made the whole pitch be painted again 60 times a second: the user's
-// "렉이 좀 걸림", 2026-12-20.)
+// Every man is drawn anew in every picture: 14 bodies of some thirty flat shapes take 1 to 2 ms, and no sheet of ready poses
+// could keep a planted foot on its blade of grass. (The SVG before this was 24 KB of markup for shapes without legs.)
 
-import { esc } from '../components.js';
+import { CATCH_R, FIELD, N, TACKLE_R, shirtNo } from '../live-sim.js';
+import { GOLD, FIELD as GREEN, INK, LAB, PAPER } from '../palette.js';
 import { STYLE_IDS, styleLogoSVG } from '../playstyle.js';
-import { FIELD, N, TACKLE_R, CATCH_R, HARD, ARC_H } from '../live-sim.js';
-import { playerSVG, trimOf } from './figure.js';
-import { WORLD, netPath, pitchLines, pitchSVG } from './ground.js';
-import { CAM, Camera, camFor, offMark } from './camera.js';
+import { Actors } from './actors.js';
+import { CAM, Camera, camFor } from './camera.js';
+import { BALL_PX, KY, MAN, SHADE_W, drawBall, drawMan, inksOf, shadeMan } from './figure.js';
+import { WORLD, pitchLines } from './ground.js';
+import { createScenery } from './scenery.js';
 
-/** The shirts, home and away, when nobody says otherwise. */
-export const KITS = Object.freeze([Object.freeze({ shirt: '#ffffff' }), Object.freeze({ shirt: '#ff5a36' })]);
-
-const SPRITE = 0.85;                // the highlight's player drawing, at this size on the whole pitch
-/** How far the player drawing is turned (degrees) for a man who looks along `dir` (rad, 0 = to the right, clockwise): it is drawn facing up. */
+/** The shirts, mine and the rival's, when nobody says otherwise. figure.js KIT knows what else belongs to an id. */
+export const KITS = Object.freeze([Object.freeze({ id: 'DT', shirt: PAPER }), Object.freeze({ id: 'KL', shirt: LAB.KL })]);
+/** A way he looks (rad, 0 = to the right, clockwise) as degrees from "up", as `__ldtView.drawn()` says it. */
 export const faceDeg = (dir) => (dir * 180) / Math.PI + 90;
-/**
- * At a player's feet the ball is drawn this much further ahead of him (m) than the match has it (.95 m), or it would lie
- * on his face now that he looks where he runs. The step comes and goes within a tenth of a second: no touch and no kick
- * makes the ball jump. (Drawing only; a keeper holds it in his gloves.)
- */
-const BALL_AHEAD = 0.85;
-const TAG_UP = 1.1;                 // the name tags stand this much higher (m): clear of a ball that is carried upwards
+
+/** The least a standing man takes on the screen (px): on a phone, and on a screen that has the room. A small stage shows less of the pitch instead. */
+const MAN_PX = [46, 58.5], ROOM = 700;
+/** Never more than two picture points to a point of the screen: a phone has three, nobody sees the third, all pay for it. */
+const DPR_MAX = 2;
 /** How long the logo of a style at work stays beside its player (ms). */
 const LOGO_MS = 1500;
-/** The acts in which a boot swings at the ball. */
-const KICKS = new Set(['charge', 'pass', 'long', 'shot', 'finesse', 'volley', 'punt']);
-/** Where the kicking boot is in an act: -1 (drawn back) .. 1 (through the ball), 0 = where it stands. */
-export function swingOf(act) {
-  if (!act || !KICKS.has(act.kind)) return 0;
-  if (act.kind === 'charge') return -Math.min(1, act.t / 0.12);
-  if (act.t < act.hit) return -Math.sin((Math.PI * act.t) / act.hit / 2);
-  return Math.cos((Math.PI / 2) * Math.min(1, (act.t - act.hit) / Math.max(0.05, act.len - act.hit)));
-}
-const pct = (v) => `${v.toFixed(2)}%`;
-
-function actorsSVG(kits) {
-  const players = [];
-  for (let i = 0; i < N * 2; i++) {
-    const side = i < N ? 0 : 1, shirt = kits[side].shirt;
-    // the outer group is moved, the inner one turned: the shadow stays where the light puts it
-    players.push(`<g class="lv-p" data-i="${i}"><ellipse class="lv-p-sh" cx=".4" cy=".7" rx="${(2.6 * SPRITE).toFixed(2)}" ry="${(1.9 * SPRITE).toFixed(2)}" fill="#000" opacity=".3"/><g class="lv-p-in" transform="scale(${SPRITE})">${playerSVG({ key: `p${i}`, team: side ? 'def' : 'att', role: '' }, shirt, trimOf(shirt))}</g></g>`);
-  }
-  const V = WORLD;
-  return `<svg class="lv-actors" xmlns="http://www.w3.org/2000/svg" viewBox="${V.x} ${V.y} ${V.w} ${V.h}" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false">
-    <circle class="lv-reach lv-reach-t" r="${TACKLE_R}" fill="#ffd23f" fill-opacity=".16" stroke="#ffd23f" stroke-width=".28" opacity="0"/>
-    <circle class="lv-reach lv-reach-c" r="${CATCH_R}" fill="#ffd23f" fill-opacity=".1" stroke="#ffd23f" stroke-width=".28" stroke-dasharray=".7 .5" opacity="0"/>
-    <circle class="lv-ring" r="3" fill="none" stroke="#ffd23f" stroke-width=".5" stroke-dasharray="1.6 1" opacity="0"/>
-    <g class="lv-players">${players.join('')}</g>
-    <line class="lv-trail" x1="0" y1="0" x2="0" y2="0" stroke="#fff" stroke-width=".85" stroke-linecap="round" opacity="0"/>
-    <ellipse class="lv-ball-sh" rx="1" ry=".65" fill="#000" opacity=".4"/>
-    <g class="lv-ball"><g class="lv-ball-in"><circle r="1" fill="#fff" stroke="#121212" stroke-width=".22"/><path d="M0 -.53L.5 -.16L.31 .43H-.31L-.5 -.16Z" fill="#121212"/><path d="M0 -.53V-1M.5 -.16L.95 -.31M.31 .43L.59 .81M-.31 .43L-.59 .81M-.5 -.16L-.95 -.31" stroke="#121212" stroke-width=".15"/></g></g>
-    <rect class="lv-flash" x="${V.x}" y="${V.y}" width="${V.w}" height="${V.h}" fill="#fff" opacity="0" pointer-events="none"/>
-  </svg>`;
-}
-
-/** The markup of the world (it moves under the stage) and of the marks at the stage's edge. */
-const worldHTML = (kits) => `<div class="lv-world" id="lv-world" style="width:${((WORLD.w / CAM.w) * 100).toFixed(3)}%;height:${((WORLD.h / CAM.h) * 100).toFixed(3)}%">${pitchSVG()}${actorsSVG(kits)}
-        <span class="lv-tag" id="lv-tag" hidden></span>
-        <span class="lv-tag is-opp" id="lv-tag-opp" hidden></span>
-        <div class="lv-gauges" id="lv-gauges" aria-hidden="true" hidden>
-          <div class="lv-gauge is-shot" id="lv-gauge-shot"><i><b id="lv-g-shot"></b><u></u></i></div>
-          <div class="lv-gauge is-drb is-ready" id="lv-gauge-drb"><i><b id="lv-g-drb"></b></i></div>
-        </div></div>
-        <div class="lv-offs" id="lv-offs" aria-hidden="true">${Array.from({ length: N }, () => '<span class="lv-off" hidden><i></i><b></b></span>').join('')}</div>`;
+/** From this share of the gauge on the ball is shot, not passed (live-input.js: a tap is a pass). */
+const SHOT_FROM = 0.244;
+const SHADE = 'rgba(0,0,0,.4)', DIM = '#3b423c', TAU = Math.PI * 2;
 
 /**
  * A view of a match in `box` (it puts its own elements first in it and leaves the others alone). options:
  *   me        my side 0 | 1: the ring, the names, the gauges and the marks are my men's (-1: nobody's, for a scene)
- *   kits      [home, away], each { shirt: '#rrggbb' }
- *   venue     where it is played: a key of the venue table (lawn dirt cage turf track roof stand bowl final court night derby hall)
- *   quality   'auto' | 'high' | 'low'
+ *   kits      [home, away], each { id: 'DT' | 'KH' | 'SY' | 'KL' | 'PP', shirt: '#rrggbb' }
+ *   venue     where it is played: a key of the venue table (venues.js)
+ *   cup       a cup is won here: the end is celebrated with paper from the roof
+ *   quality   'auto' (gets plainer when the machine is slow) | 'high' | 'low'
  *   reduced() the system asks for less motion        fx()  shaking and flashing are wanted
  * What it can do:
- *   setTeams([home, away])  who plays (live-sim liveTeam): names, 플레이스타일, who is a keeper
+ *   setTeams([home, away])  who plays (live-sim liveTeam): names, hair and build, numbers, who is a keeper
  *   setFrame(frame)         the moment to draw next. Beside what frameOf() gives, a frame may carry: hand = the kick being
  *                           gathered { power 0..1, shot }, cam = where a story's picture stands { x, y, zoom }, story = 1:
  *                           a story is told, nothing marks my men
@@ -90,278 +52,401 @@ const worldHTML = (kits) => `<div class="lv-world" id="lv-world" style="width:${
 export function createMatchView(box, options = {}) { return new MatchView(box, options); }
 
 class MatchView {
-  constructor(box, { me = 0, kits = KITS, reduced = () => false, fx = () => true } = {}) {
-    this.box = box;
-    this.me = me;
-    this.kits = kits;
-    this.reduced = reduced;
-    this.fx = fx;
-    this.teams = null;
-    this.f = null;
-    const own = box.ownerDocument.createElement('template');
-    own.innerHTML = worldHTML(kits);
-    this.own = Array.from(own.content.children);
-    box.prepend(own.content);
-    this.world = this.$('#lv-world');
-    const svg = this.$('.lv-actors');
-    this.nodes = Array.from(svg.querySelectorAll('.lv-p'));
-    this.inner = this.nodes.map((g) => g.querySelector('.lv-p-in'));
-    this.limb = this.inner.map((g) => this.limbsOf(g));
-    this.ballEl = svg.querySelector('.lv-ball');
-    this.ballIn = svg.querySelector('.lv-ball-in');
-    this.ballSh = svg.querySelector('.lv-ball-sh');
-    this.ring = svg.querySelector('.lv-ring');
-    this.reachT = svg.querySelector('.lv-reach-t');
-    this.reachC = svg.querySelector('.lv-reach-c');
-    this.trail = svg.querySelector('.lv-trail');
-    this.flash = svg.querySelector('.lv-flash');
-    this.nets = [0, 1].map((side) => this.$(`.lv-net[data-side="${side}"]`));
-    this.offs = Array.from(this.box.querySelectorAll('#lv-offs .lv-off'));
-    // my own players stand out a little: the others' are drawn first
-    const men = svg.querySelector('.lv-players');
-    for (const g of this.nodes) if ((Number(g.dataset.i) < N ? 0 : 1) === me) men.appendChild(g);
-    this.men = this.nodes.map(() => ({ x: 0, y: 0, deg: 0, ph: 0, sw: 0, kick: 0, act: '' }));   // as drawn
-    this.ball = { x: FIELD.w / 2, y: FIELD.h / 2 };
-    this.lead = { x: 0, y: 0, m: 0 };   // how far ahead of the picture's place the ball is drawn (BALL_AHEAD)
-    this.turn = 0;                      // how far the ball has rolled round (degrees)
-    this.path = [];                     // where it was in the last 90 ms
-    this.net = null;                    // a net that swings: { t0, side, y }
-    this.logos = [];                    // { i, t0, el }
-    this.cues = [];
-    this.t = null;
+  constructor(box, { me = 0, kits = KITS, venue = 'night', cup = false, quality = 'auto', reduced = () => false, fx = () => true } = {}) {
+    const doc = this.doc = box.ownerDocument, win = this.win = doc.defaultView || globalThis;
+    this.box = box; this.me = me; this.kits = kits; this.quality = quality; this.reduced = reduced; this.fx = fx;
+    this.teams = null; this.f = null; this.cues = []; this.logos = []; this.flash = null; this.hidden = false; this.t = 0; this.dt = 0; this.boxes = []; this.marked = {};
+    this.fine = quality !== 'low'; this.slow = 0; this.sprites = new Map(); this.words = new Map(); this.places = {}; this.thin = []; this.nos = Array(2 * N).fill(0);
+    this.bodies = Array.from({ length: 2 * N }, () => [0, 0, 0, 0, 0]);
+    const canvas = this.canvas = doc.createElement('canvas');
+    canvas.className = 'lv-canvas'; canvas.setAttribute('aria-hidden', 'true'); canvas.style.cssText = 'position:absolute;left:0;top:0;width:100%;height:100%;display:block;pointer-events:none';
+    // where the gauges are, for whoever points at them (coach.js): nothing to see, it only has a place
+    const spot = this.spot = doc.createElement('div'); spot.id = 'lv-gauges'; spot.setAttribute('aria-hidden', 'true'); spot.hidden = true; spot.style.cssText = 'position:absolute;pointer-events:none';
+    box.prepend(canvas, spot);
+    // (jsdom has canvases without a brush and complains when it is asked for one)
+    this.ctx = win.CanvasRenderingContext2D ? canvas.getContext('2d', { alpha: false }) : null;
+    this.actors = new Actors({ reduced });
     this.camera = new Camera({ reduced, fx });
-    this.show(camFor(FIELD.w / 2, FIELD.h / 2));
+    this.scenery = createScenery({ venue, inks: kits.map((k) => k.shirt), me, cup, quality, reduced, canvas: (w, h) => this.sheet(w, h) });
+    this.ink = [0, 1].map((s) => [inksOf(kits[s].id || (s ? 'KL' : 'DT'), kits[s].shirt), inksOf(s === Math.max(0, me) ? 'GKme' : 'GKopp')]);
+    this.see = camFor(FIELD.w / 2, FIELD.h / 2);
+    if (win.ResizeObserver) { this.watch = new win.ResizeObserver(() => this.resize()); this.watch.observe(box); }
+    this.resize();
     this.publish();
   }
 
-  $(sel) { return this.box.querySelector(sel); }
+  /** An empty canvas, or null where nothing can be drawn. */
+  sheet(w, h) { if (!this.ctx) return null; const c = this.doc.createElement('canvas'); c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h)); return c; }
 
-  /** Who plays: the names of the tags, and the keepers in black and gloves, as in the scenes of the other matches. */
+  /** Who plays: names, numbers, hair and build. */
   setTeams(teams) {
-    this.teams = teams;
-    for (const side of [0, 1]) {
-      const shirt = this.kits[side].shirt;
-      teams[side].players.forEach((pl, k) => {
-        const i = side * N + k;
-        if (!pl || pl.pos !== 'GK') return;
-        this.inner[i].innerHTML = playerSVG({ key: 'gk', team: side ? 'def' : 'att', role: '' }, shirt, trimOf(shirt));
-        this.limb[i] = this.limbsOf(this.inner[i], true);
-      });
-    }
+    this.teams = teams; this.actors.setTeams(teams);
+    for (let i = 0; i < 2 * N; i++) { const t = teams[Math.floor(i / N)]; this.nos[i] = t && t.players[i % N] ? shirtNo(t, i % N) : 0; }
   }
-  limbsOf(g, gk = false) {
-    const q = (sel) => g.querySelector(sel);
-    return { f1: q('.hl-p-f1'), f2: q('.hl-p-f2'), h1: q('.hl-p-h1'), h2: q('.hl-p-h2'), gk, k: '' };
-  }
-
   setFrame(f) { this.f = f; }
   cue(ev) { this.cues.push(ev); }
-  resize() { /* the drawing is as wide as its box by itself */ }
+
+  /** The box has another size: the canvas, the scale, the pictures of the place. */
+  resize() {
+    const W = this.box.clientWidth || 0, H = this.box.clientHeight || 0, dpr = Math.min(DPR_MAX, this.win.devicePixelRatio || 1) * (this.slow > 1 ? 0.7 : 1);
+    if (W === this.W && H === this.H && dpr === this.dpr) return;
+    this.W = W; this.H = H; this.dpr = dpr;
+    if (!this.ctx || !W || !H) return;
+    this.canvas.width = Math.round(W * dpr); this.canvas.height = Math.round(H * dpr);
+    this.words.clear();
+    this.k0 = Math.max(W / CAM.w, H / CAM.h, MAN_PX[W >= ROOM ? 1 : 0] / MAN);
+    this.scenery.fit(this.k0 * dpr, dpr);
+    if (this.f) { this.look(this.f, this.t); this.paint(); }
+  }
 
   draw(now) {
     const f = this.f;
     if (!f) return;
-    const dt = this.t === null ? 0 : Math.min(200, Math.max(0, now - this.t));
-    for (const ev of this.cues) this.told(ev, now);
+    if (!this.watch && (this.box.clientWidth !== this.W || this.box.clientHeight !== this.H)) this.resize();
+    const t0 = this.quality === 'auto' && this.ctx ? performance.now() : 0;
+    for (const ev of this.cues) this.told(ev, f, now);
     this.cues = [];
-    f.players.forEach((p, i) => this.man(i, p, dt));
-    this.rollBall(f, dt, now);
-    this.goalNet(f, now);
-    this.show(this.camera.follow(f, now));
-    this.paintOffs(f);
-    this.mine(f);
-    this.styleLogos(f, now);
-    this.t = now;
+    this.dt = Math.min(100, Math.max(0, now - this.t)); this.t = now;
+    this.actors.update(f, now);
+    this.look(f, now);
+    this.paint();
+    this.dt = 0;
+    if (t0) this.pace(performance.now() - t0);
+  }
+
+  /** A machine that needs more than half of its time for the picture gets a plainer one: first the small things go, then a third of the points. */
+  pace(ms) {
+    this.ms = this.ms === undefined ? ms : this.ms + (ms - this.ms) * 0.04; this.n = (this.n || 0) + 1;
+    if (this.n < 90 || this.ms < 7.5 || this.slow > 1) return;
+    this.n = 0; this.slow += 1; this.ms = 5; this.fine = false;
+    if (this.slow > 1) this.resize();
   }
 
   /** Something happened: the camera may shake, a net bulges, a logo pops up beside its player. */
-  told(ev, now) {
-    this.camera.cue(ev, now);
-    if (ev.name === 'net') this.net = { t0: now, side: ev.x > FIELD.w / 2 ? 1 : 0, y: Math.max(FIELD.gy0 + 1, Math.min(FIELD.gy1 - 1, ev.y)) };
-    if (ev.name === 'style' && ev.actor >= 0) {
-      const el = this.box.ownerDocument.createElement('span');
-      el.className = 'lv-fx';
-      el.innerHTML = STYLE_IDS.filter((id, k) => (ev.extra >> k) & 1).map((id) => styleLogoSVG(id)).join('');
-      this.world.appendChild(el);
-      this.logos.push({ i: ev.actor, t0: now, el });
-      while (this.logos.length > 6) this.logos.shift().el.remove();
-    }
+  told(ev, f, now) {
+    this.camera.cue(ev, now); this.scenery.cue(ev, f, now);
+    if (ev.name === 'net' && this.fx() && !this.reduced()) this.flash = now;
+    if (ev.name === 'style' && ev.actor >= 0) { this.logos.push({ i: ev.actor, t0: now, ids: STYLE_IDS.filter((id, k) => (ev.extra >> k) & 1) }); if (this.logos.length > 6) this.logos.shift(); }
   }
 
-  man(i, p, dt) {
-    const m = this.men[i], g = this.nodes[i], lb = this.limb[i];
-    m.x = p.x; m.y = p.y;
-    // where he looks comes from the match itself (the sprite is drawn facing up); the screen only eases into it
-    const want = faceDeg(p.dir);
-    m.deg += this.t === null ? want - m.deg : ((((want - m.deg) % 360) + 540) % 360 - 180) * (1 - Math.exp(-dt / 32));
-    g.setAttribute('transform', `translate(${m.x.toFixed(2)} ${m.y.toFixed(2)})`);
-    this.inner[i].setAttribute('transform', `rotate(${m.deg.toFixed(1)}) scale(${SPRITE})`);
-    m.act = p.act ? p.act.kind : '';
-    if (g._stun !== (m.act === 'stumble')) { g._stun = m.act === 'stumble'; g.classList.toggle('is-stun', g._stun); }
-    // boots and hands swing with the ground he covers (about a stride every 2.4 m), and rest when he stands
-    const v = Math.hypot(p.vx, p.vy);
-    m.sw = 0;
-    if (v > 0.7) { m.ph += (v * dt * 2.6) / 1000; m.sw = Math.sin(m.ph) * Math.min(1.75, 0.5 + v / 6); }
-    // a kick: the right boot goes back and through the ball
-    m.kick = swingOf(p.act);
-    const f1 = -m.sw * (m.kick ? 0.3 : 1), f2 = m.kick ? -m.kick * 1.9 : m.sw, key = `${f1.toFixed(1)}|${f2.toFixed(1)}`;
-    m.f1 = f1; m.f2 = f2;
-    if (!lb.f1 || lb.k === key) return;
-    lb.k = key;
-    lb.f1.setAttribute('cy', f1.toFixed(2));
-    lb.f2.setAttribute('cy', f2.toFixed(2));
-    if (!lb.gk && lb.h1 && lb.h2) { lb.h1.setAttribute('cy', (m.sw * 0.55).toFixed(2)); lb.h2.setAttribute('cy', (-m.sw * 0.55).toFixed(2)); }
-  }
-
-  rollBall(f, dt, now) {
-    const b = f.ball, o = b.owner, ld = this.lead, own = o >= 0 ? f.players[o] : null;
-    const feet = !!own && f.phase === 'play' && !this.limb[o].gk;
-    if (feet) { const dx = b.x - own.x, dy = b.y - own.y, l = Math.hypot(dx, dy); if (l > 0.3) { ld.x = dx / l; ld.y = dy / l; } }
-    ld.m += ((feet ? BALL_AHEAD : 0) - ld.m) * (1 - Math.exp(-dt / 40));
-    const x = b.x + ld.x * ld.m, y = b.y + ld.y * ld.m;
-    // in the air (a 긴 패스, a throw, a 칩 슛) the ball is bigger and leaves its shadow
-    const air = Math.min(1.5, b.z / ARC_H);
-    this.ball = { x, y: y - air * 1.6 };
-    this.ballEl.setAttribute('transform', `translate(${x.toFixed(2)} ${this.ball.y.toFixed(2)})${air > 0.01 ? ` scale(${(1 + air * 0.55).toFixed(3)})` : ''}`);
-    this.ballSh.setAttribute('cx', (x + 0.3 + air * 1.1).toFixed(2));
-    this.ballSh.setAttribute('cy', (y + 0.45 + air * 0.8).toFixed(2));
-    // it rolls, and a hard one leaves a streak
-    const v = Math.hypot(b.vx, b.vy);
-    if (v > 0.3 && f.phase !== 'over') { this.turn = (this.turn + (v * dt * 28) / 1000) % 360; this.ballIn.setAttribute('transform', `rotate(${this.turn.toFixed(0)})`); }
-    this.path.push({ x: b.x, y: b.y, t: now });
-    while (this.path.length > 2 && now - this.path[0].t > 90) this.path.shift();
-    const from = this.path[0], on = o < 0 && f.phase === 'play' && v > HARD / 3 && Math.hypot(b.x - from.x, b.y - from.y) < 8;
-    if (on) {
-      this.trail.setAttribute('x1', from.x.toFixed(2)); this.trail.setAttribute('y1', from.y.toFixed(2));
-      this.trail.setAttribute('x2', b.x.toFixed(2)); this.trail.setAttribute('y2', b.y.toFixed(2));
-    }
-    const op = on ? (v > 26 ? '.55' : '.28') : '0';
-    if (this.trail._op !== op) { this.trail._op = op; this.trail.setAttribute('opacity', op); }
-  }
-
-  /** A goal: the net bulges where the ball went in and swings back, and the pitch flashes once. */
-  goalNet(f, now) {
-    const n = this.net;
-    if (!n) return;
-    const tau = now - n.t0, done = tau > 1500 || f.phase === 'over';
-    const env = done ? 0 : Math.exp(-tau / 380) * (0.62 + 0.38 * Math.cos(tau / 75));
-    this.nets[n.side].setAttribute('d', netPath(n.side ? FIELD.w : 0, n.side ? 1 : -1, env, n.y));
-    this.flash.setAttribute('opacity', done || !this.fx() ? '0' : (0.3 * Math.exp(-tau / 150)).toFixed(3));
-    if (done) this.net = null;
-  }
-
-  /** Puts the world so that the box shows `cam` ({ x, y, w, h } in metres). */
-  show(cam) {
-    this.cam = cam;
-    const k = CAM.w / cam.w;
-    const css = `translate(${((-k * (cam.x - WORLD.x)) / WORLD.w * 100).toFixed(3)}%, ${((-k * (cam.y - WORLD.y)) / WORLD.h * 100).toFixed(3)}%) scale(${k.toFixed(4)})`;
-    if (this.css === css) return;
-    this.css = css;
-    this.world.style.transform = css;
-  }
-
-  /** Puts an element of the world at (x, y) in metres. */
-  put(el, x, y) { el.style.left = pct(((x - WORLD.x) / WORLD.w) * 100); el.style.top = pct(((y - WORLD.y) / WORLD.h) * 100); }
+  /* ---------------------------------------------------------------- what part of the pitch shows */
 
   /**
-   * My team-mates outside the picture: an arrow at the edge that points to each, with his name (the user's "화면 내에
-   * 없는 우리팀 선수는 화살표로 표시 이름이랑 같이", 2026-12-21).
+   * The camera says which point is in the middle and how close it is; how much of the pitch that is follows from the box: as
+   * much as CAM on a screen with room, less on a small one, where the men would be ants. The picture stays inside the world.
    */
-  paintOffs(f) {
-    const show = f.phase === 'play' && !f.story && !!this.teams && this.me >= 0;
-    this.offs.forEach((el, k) => {
-      const p = f.players[this.me * N + k], m = show ? offMark(this.cam, p.x, p.y) : null;
-      if (el.hidden !== !m) el.hidden = !m;
-      if (!m) return;
-      if (!el._named) { el.lastChild.textContent = this.teams[this.me].players[k].name; el._named = true; }
-      el.style.left = `${(m.u * 100).toFixed(1)}%`;
-      el.style.top = `${(m.v * 100).toFixed(1)}%`;
-      el.firstChild.style.transform = `rotate(${m.deg.toFixed(0)}deg)`;
+  look(f, now) {
+    const cam = this.camera.follow(f, now), W = this.W, H = this.H;
+    if (!W || !H) { this.see = cam; return; }
+    const c = this.camera.c, g = this.actors.party, joy = g && g.who >= 0 && !f.cam ? Math.min(1, Math.max(0, (g.t - 0.35) / 0.6)) : 0, sc = joy ? this.actors.men[g.who] : null, to = joy * joy * (3 - 2 * joy) * 0.8;
+    let x = c ? c.x : f.cam ? f.cam.x : cam.x + cam.w / 2, y = c ? c.y : f.cam ? f.cam.y : cam.y + cam.h / 2;
+    // (after a goal, as long as no story is told, the picture goes from the net to the man who scored)
+    if (sc) { x += (sc.x - x) * to; y += (sc.y - y) * to; }
+    const zoom = c ? c.z : f.cam ? f.cam.zoom : 1, still = camFor(x, y, zoom);
+    const k = this.k0 / zoom, w = W / k, h = H / k, keep = (v, lo, size, all) => (size >= all ? lo + (all - size) / 2 : Math.max(lo, Math.min(lo + all - size, v)));
+    // (the picture's middle is a little above the ball: men are drawn upwards from their feet)
+    this.see = { x: keep(x - w / 2, WORLD.x, w, WORLD.w) + cam.x - still.x, y: keep(y - 1.6 - h / 2, WORLD.y, h, WORLD.h) + cam.y - still.y, w, h };
+  }
+  /** From the pitch to the box (px). */
+  px(x) { return (x - this.see.x) * (this.W / this.see.w); }
+  py(y) { return (y - this.see.y) * (this.H / this.see.h); }
+
+  /* ---------------------------------------------------------------- painting */
+
+  /** The picture of the state as it stands: painting it again changes nothing. */
+  paint() {
+    const c = this.ctx, f = this.f;
+    if (!f) return;
+    if (!c || !this.W || !this.H) { this.sign(f, null); return; }
+    const v = this.see, K = this.canvas.width / v.w, A = this.actors, B = A.ball;
+    c.setTransform(K, 0, 0, K, -v.x * K, -v.y * K); c.globalAlpha = 1;
+    // (after a goal the men run in the picture only: the light has to find the scorer where he is drawn)
+    const at = A.party && A.party.who >= 0 ? { ...f, players: f.players.map((p, i) => ({ ...p, x: A.men[i].x, y: A.men[i].y })) } : f;
+    this.scenery.under(c, v, at, this.t);
+    if (!this.hidden) {
+      const seen = (m) => m.x > v.x - 6 && m.x < v.x + v.w + 6 && m.y > v.y - 3 && m.y < v.y + v.h + 12;
+      this.reach(c, f);
+      // (all shadows are one stroke: where two meet it gets no darker)
+      c.strokeStyle = SHADE; c.lineWidth = SHADE_W; c.lineCap = c.lineJoin = 'round'; c.beginPath();
+      for (const m of A.men) if (seen(m)) shadeMan(c, m.j);
+      // the ball's own lies under it on the grass and runs away to the left and down as it rises
+      const wide = 1 + Math.min(0.5, B.z * 0.05), sx = B.x - 0.12 - B.z * 1.15, sy = B.y + 0.12 + B.z * 0.42;
+      for (const [dy, l] of [[-0.2, 0.5], [0, 0.72], [0.2, 0.5]]) { c.moveTo(sx - l * wide, sy + dy * wide); c.lineTo(sx + l * wide, sy + dy * wide); }
+      c.stroke();
+      this.ring(c, f, K);
+      // whoever stands further down is nearer to us - but in a crowd the man with the ball and my own man are not lost behind
+      // someone who is only a step nearer. Nor is the ball: it lies over the feet of men a step in front of it, and who stands
+      // in its way for longer is seen through
+      const list = this.order = this.order || [...A.men], has = f.ball.owner; for (const m of list) m.near = m.y + (m.i === has ? 1.6 : this.me >= 0 && m.i === f.ctl[this.me] ? 1.2 : 0); list.sort((a, b) => a.near - b.near);
+      const held = B.mode[0] === 'h', gone = !(B.fast > 0) && Math.hypot(f.ball.vx, f.ball.vy) < 14;
+      let done = false; const ball = () => { done = true; this.streak(c, B); drawBall(c, B.X, B.Y, Math.max(B.r, (BALL_PX * this.dpr) / K), B.m); };
+      for (const m of list) {
+        const his = m.i === has;
+        if (!done && (his ? !A.before(m) : !held && B.y < m.y - 1.2)) ball();
+        const hides = done && !his && Math.abs(B.X - m.x - m.shx) < 1.7 && B.Y > m.y - 6.8 && B.Y < m.y + 0.4;
+        m.hid = hides && gone ? (m.hid || 0) + this.dt : 0; m.clear = Math.max(0, Math.min(1, (m.clear || 0) + (m.hid > 120 ? 1 : -1) * (this.dt / 160)));
+        if (seen(m)) this.man(c, m, K);
+        if (his && held && !done) ball();
+      }
+      if (!done) ball();
+    }
+    this.scenery.over(c, v, at, this.t);
+    if (this.flash !== null) {
+      const a = 0.3 * Math.exp(-(this.t - this.flash) / 150);
+      if (a > 0.01 && f.phase !== 'over') { c.globalAlpha = a; c.fillStyle = PAPER; c.fillRect(v.x - 1, v.y - 1, v.w + 2, v.h + 2); c.globalAlpha = 1; } else this.flash = null;
+    }
+    c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    this.sign(f, c);
+  }
+
+  /** One man; who stands before the ball (m.clear, 0..1) is painted beside the picture first and has a soft hole there: the ball shows, he stays himself. */
+  man(c, m, K) {
+    const ink = this.ink[m.side][m.gk ? 1 : 0], no = this.nos[m.i];
+    if (!(m.clear > 0.03)) { drawMan(c, m.j, ink, m.look, no, K, this.fine); return; }
+    const size = Math.ceil(13 * K), x = Math.round((m.x - 6.5 - this.see.x) * K), y = Math.round((m.y - 10 - this.see.y) * K);
+    if (!this.glass || this.glass.width < size) this.glass = this.sheet(size, size);
+    const g = this.glass.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, this.glass.width, this.glass.height); g.setTransform(K, 0, 0, K, -this.see.x * K - x, -this.see.y * K - y);
+    drawMan(g, m.j, ink, m.look, no, K, this.fine);
+    const B = this.actors.ball, r = B.r * 1.9, hole = g.createRadialGradient(B.X, B.Y, B.r * 0.9, B.X, B.Y, r);
+    hole.addColorStop(0, 'rgba(0,0,0,.78)'); hole.addColorStop(1, 'rgba(0,0,0,0)');
+    g.globalCompositeOperation = 'destination-out'; g.globalAlpha = m.clear; g.fillStyle = hole; g.fillRect(B.X - r, B.Y - r, 2 * r, 2 * r); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
+    c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(this.glass, x, y); c.restore();
+  }
+
+  /** How far my man reaches, in yellow (the owner's "수비 태클 범위 노란색 원으로", 2026-12-21): his tackle, or a ball that nobody has. */
+  reach(c, f) {
+    if (this.me < 0 || f.story || f.phase !== 'play') return;
+    const m = this.actors.men[f.ctl[this.me]], own = f.ball.owner, theirs = own >= 0 && Math.floor(own / N) !== this.me, r = theirs ? TACKLE_R : own < 0 ? CATCH_R : 0;
+    // (a ball that is nobody's for a moment only, between two feet, lights nothing up)
+    this.lit = r ? Math.min(1, (this.lit || 0) + this.dt / (theirs ? 90 : 260)) : 0; const a = theirs ? this.lit : Math.max(0, this.lit * 2 - 1);
+    if (!(a > 0)) return;
+    c.beginPath(); c.arc(m.x, m.y, r, 0, TAU); c.globalAlpha = 0.14 * a; c.fillStyle = GOLD; c.fill();
+    c.globalAlpha = 0.95 * a; c.strokeStyle = GOLD; c.lineWidth = 0.24; if (!theirs) c.setLineDash([0.7, 0.5]);
+    c.stroke(); c.setLineDash([]); c.globalAlpha = 1;
+  }
+
+  /** My man stands in a ring with a point where he looks; the next one between four corners. Known by their shape, not by a colour. */
+  ring(c, f, K) {
+    if (this.me < 0 || f.story || f.phase === 'over' || f.phase === 'goal') return;
+    const A = this.actors, m = A.men[f.ctl[this.me]], n = f.next[this.me], thin = Math.max(0.3, (2.4 * this.dpr) / K), edge = thin + Math.max(0.24, (2 * this.dpr) / K);
+    c.lineCap = 'butt';
+    if (n >= 0 && n !== m.i && f.phase === 'play') {
+      const o = A.men[n], rx = 2.05, ry = rx * KY * 1.08, t = thin * 0.72;
+      for (const [w, ink, g] of [[t + edge - thin, INK, 0.06], [t, PAPER, 0]]) {
+        c.strokeStyle = ink; c.lineWidth = w; c.beginPath();
+        for (let q = 0; q < 4; q++) { const a = (q * TAU) / 4 + TAU / 8 - 0.34; c.moveTo(o.x + rx * Math.cos(a - g), o.y + ry * Math.sin(a - g)); c.ellipse(o.x, o.y, rx, ry, 0, a - g, a + 0.68 + g); }
+        c.stroke();
+      }
+    }
+    const rx = 2.35, ry = rx * KY * 1.08, a = m.aim, gap = 0.42, tx = m.x + Math.cos(a) * rx, ty = m.y + Math.sin(a) * ry, l = Math.hypot(Math.cos(a), KY * Math.sin(a)), ux = Math.cos(a) / l, uy = (KY * Math.sin(a)) / l;
+    for (const [w, ink, g, s] of [[edge, INK, 0.05, 0.28], [thin, PAPER, 0, 0]]) {
+      c.strokeStyle = ink; c.lineWidth = w; c.beginPath(); c.ellipse(m.x, m.y, rx, ry, 0, a + gap - g, a + TAU - gap + g); c.stroke();
+      const f0 = 0.95 + s * 1.6, b0 = 0.1 + s, h = 0.62 + s;
+      c.fillStyle = ink; c.beginPath(); c.moveTo(tx + ux * f0, ty + uy * f0); c.lineTo(tx - ux * b0 - uy * h, ty - uy * b0 + ux * h); c.lineTo(tx - ux * b0 + uy * h, ty - uy * b0 - ux * h); c.closePath(); c.fill();
+    }
+  }
+
+  /** Behind a hard ball: a tail that thins out. */
+  streak(c, B) {
+    const T = B.trail, n = T.length;
+    if (!(B.fast > 0) || n < 3) return;
+    const [x1, y1] = T[n - 1], [x0, y0] = T[0], d = Math.hypot(x1 - x0, y1 - y0) || 1, ux = (x1 - x0) / d, uy = (y1 - y0) / d, w = B.r * 0.72;
+    c.fillStyle = PAPER; c.globalAlpha = 0.5 * B.fast; c.beginPath(); c.moveTo(x1 - uy * w, y1 + ux * w);
+    for (let i = n - 2; i >= 0; i--) { const g = (w * i) / (n - 1); c.lineTo(T[i][0] - uy * g, T[i][1] + ux * g); }
+    for (let i = 0; i < n; i++) { const g = (w * i) / (n - 1); c.lineTo(T[i][0] + uy * g, T[i][1] - ux * g); }
+    c.closePath(); c.fill(); c.globalAlpha = 1;
+  }
+
+  /* ---------------------------------------------------------------- signs for the hand: in pixels of the box */
+
+  /** Everything that is written over the picture; this.boxes = where it stands. It keeps off the ball and off the bodies. */
+  sign(f, c) {
+    const me = this.me, A = this.actors, B = A.ball, k = this.W ? this.W / this.see.w : 0;
+    this.boxes = [];
+    const said = this.marked = { mine: '', opp: '', next: '', offs: [], gauge: null };
+    if (this.hidden || !this.teams) { this.spot.hidden = true; return; }
+    if (me < 0 || f.story || f.phase === 'over') { this.spot.hidden = true; if (c && !f.story) this.styles(c, f, k, [0, 0, 0, 0]); return; }
+    const own = f.ball.owner, mine = f.ctl[me], ours = own >= 0 && Math.floor(own / N) === me, next = f.phase === 'play' && ours ? f.next[me] : -1, name = (i) => this.teams[Math.floor(i / N)].players[i % N].name;
+    said.mine = name(mine); said.opp = own >= 0 && !ours ? name(own) : ''; said.next = next >= 0 && next !== mine ? name(next) : '';
+    // where nothing may be written: the men, and the ball above all
+    A.men.forEach((m, n) => { const b = this.bodies[n]; b[0] = this.px(m.x - 1.35); b[1] = this.py(m.y - 6.3); b[2] = 2.7 * k; b[3] = 6.9 * k; b[4] = m.i; });
+    const r = Math.max(B.r * k, BALL_PX) + 3, ball = [this.px(B.X) - r, this.py(B.Y) - r, 2 * r, 2 * r], size = this.W >= ROOM ? 14 : 13;
+    // the man with the ball: a small arrow over his head
+    if (c && own >= 0 && f.phase !== 'goal') { const j = A.men[own].j; this.arrow(c, this.px(j.x[3]), this.py(j.y[3] - 1.55) - (this.reduced() ? 0 : 1.5 * Math.sin(this.t / 170)), Math.max(5, 0.72 * k), ours ? PAPER : this.kits[1 - me].shirt); }
+    if (f.phase !== 'goal') {
+      this.gauge(c, f, mine, k, said, ball);
+      if (c && !f.hand) this.strap(c, 'mine', mine, said.mine, PAPER, INK, size, k, ball);
+      if (c && said.opp) this.strap(c, 'opp', own, said.opp, INK, this.kits[1 - me].shirt, size, k, ball);
+      if (c && said.next) this.strap(c, 'next', next, said.next, INK, PAPER, size, k, ball);
+    } else this.spot.hidden = true;
+    if (f.phase === 'play') this.away(c, f, said, size, ball);
+    if (c) this.styles(c, f, k, ball);
+  }
+
+  arrow(c, x, y, s, ink) {
+    for (const [g, fill] of [[2.2, INK], [0, ink]]) { c.fillStyle = fill; c.beginPath(); c.moveTo(x, y + s * 0.95 + g * 1.7); c.lineTo(x - s - g * 1.5, y - s * 0.55 - g); c.lineTo(x + s + g * 1.5, y - s * 0.55 - g); c.closePath(); c.fill(); }
+  }
+
+  /** A word on a strap, painted once and kept: { pic, w, h }, w and h in px of the box. */
+  word(text, ink, paper, size) {
+    const key = `${text}|${ink}|${paper}|${size}`;
+    let s = this.words.get(key);
+    if (s) return s;
+    const font = `800 ${size}px "Gothic A1", "Pretendard", sans-serif`; this.ctx.font = font;
+    const w = Math.ceil(this.ctx.measureText(text).width) + 12, h = size + 7, pic = this.sheet(w * this.dpr, h * this.dpr), g = pic.getContext('2d');
+    g.scale(this.dpr, this.dpr); g.fillStyle = paper; g.beginPath(); g.moveTo(3, 0); g.lineTo(w, 0); g.lineTo(w - 3, h); g.lineTo(0, h); g.closePath(); g.fill();
+    g.font = font; g.fillStyle = ink; g.textBaseline = 'middle'; g.textAlign = 'center'; g.fillText(text, w / 2, h / 2 + size * 0.06);
+    if (this.words.size > 80) this.words.clear();
+    this.words.set(key, s = { pic, w, h });
+    return s;
+  }
+
+  /**
+   * Where something of w x h px stands beside man i: under his feet (`high`: beside his head), or where there is room - never on
+   * the ball, not on a body if any of the places is free. It goes with him and stays in its place as long as that does; to another
+   * one it does not travel over the bodies: it goes out here and comes up there. [left, top, how full it shows]
+   */
+  beside(id, i, w, h, k, ball, high = false) {
+    const m = this.actors.men[i], x = this.px(m.x), y = this.py(m.y), P = this.places, low = y + Math.max(1.9 * k, 9), side = 2.3 * k + 4;
+    const spots = high ? [[x + 1.7 * k + 2, y - 6.4 * k], [x - 1.7 * k - 2 - w, y - 6.4 * k], [x - w / 2, y - 8.6 * k - h], [x + side, y - 3.4 * k], [x - side - w, y - 3.4 * k], [x - w / 2, low]] : [[x - w / 2, low], [x + side * 0.8, low - 4], [x - side * 0.8 - w, low - 4], [x + side, y - 3.4 * k], [x - side - w, y - 3.4 * k], [x - w / 2, y - 8.6 * k - h], [x - w / 2, low + h + 3]];
+    const o = P[id] && P[id].i === i ? P[id] : (P[id] = { i, n: -1, a: 0, t: 0 }); let best = 0, least = Infinity, here = 0;
+    spots.forEach(([l, t], n) => { const cost = this.covers(l, t, w, h, ball) * 40 + n * 0.35; if (n === o.n) here = cost; if (cost < least) { least = cost; best = n; } });
+    if (o.n < 0) o.n = o.to = best;
+    // (a small gain is not worth the way, and nothing hops to and fro)
+    if (o.to === o.n && best !== o.n && here - least > 3 && (this.t - o.t > 400 || here > 24)) { o.to = best; o.t = this.t; }
+    const out = o.to !== o.n || here > 26, g = this.dt / 70; o.a = Math.max(0, Math.min(1, o.a + (out ? -g : g)));
+    if (o.a <= 0 && o.to !== o.n) o.n = o.to;
+    const l = Math.max(2, Math.min(this.W - w - 2, spots[o.n][0])), t = Math.max(2, Math.min(this.H - h - 2, spots[o.n][1])), bx = ball[0] + ball[2] / 2, by = ball[1] + ball[3] / 2, r = ball[2] / 4;
+    // (a hard ball is there before anything could fade: what would lie on it is gone at once)
+    if (bx > l - r && bx < l + w + r && by > t - r && by < t + h + r) o.a = 0;
+    return [l, t, o.a];
+  }
+
+  /** The name of man i near him. */
+  strap(c, id, i, text, ink, paper, size, k, ball) {
+    const m = this.actors.men[i], g = this.see; if (m.x < g.x || m.x > g.x + g.w || m.y < g.y || m.y > g.y + g.h + 5) return;   // (outside the picture a tab at the edge says it)
+    const s = this.word(text, ink, paper, size), [x, y, a] = this.beside(id, i, s.w, s.h, k, ball);
+    if (a < 0.06) return;
+    c.globalAlpha = a; c.drawImage(s.pic, x, y, s.w, s.h); c.globalAlpha = 1;
+    this.boxes.push([x, y, s.w, s.h, id]);
+  }
+
+  /** How much of a box lies over the ball (counts most), over men, over what is written already, or outside: 0 = nothing. */
+  covers(l, t, w, h, ball) {
+    const over = (b, grow) => Math.max(0, Math.min(l + w, b[0] + b[2] + grow) - Math.max(l, b[0] - grow)) * Math.max(0, Math.min(t + h, b[1] + b[3] + grow) - Math.max(t, b[1] - grow));
+    let sum = over(ball, 2) * 3;
+    for (const b of this.bodies) sum += over(b, 0);
+    for (const b of this.boxes) sum += over(b, 1) * 1.5;
+    return (sum + (Math.max(0, -l) + Math.max(0, l + w - this.W) + Math.max(0, -t) + Math.max(0, t + h - this.H)) * 14) / (w * h);
+  }
+
+  /**
+   * Under the feet of my man with the ball (the owner's "게이지 소유 선수에 뜨게", 2026-12-20): while a kick is gathered, how
+   * hard - paper as long as it is a pass, gold from the shot on -, else how far the next dribble is.
+   */
+  gauge(c, f, i, k, said, ball) {
+    const has = f.ball.owner === i, hand = f.hand || null, ready = f.drb[this.me];
+    this.spot.hidden = !has;
+    if (!has) return;
+    said.gauge = { shot: hand ? hand.power : 0, isShot: !!hand && !!hand.shot, drb: ready };
+    const w = Math.max(54, Math.min(96, 7.4 * k)), h = Math.max(11, Math.min(15, 1.25 * k)), [x, y, a] = this.beside('gauge', i, w, h, k, ball);
+    const at = this.spot.style; at.left = `${(this.W ? (x / this.W) * 100 : 50).toFixed(2)}%`; at.top = `${(this.H ? (y / this.H) * 100 : 50).toFixed(2)}%`; at.width = `${w.toFixed(0)}px`; at.height = `${h.toFixed(0)}px`;
+    if (ready < 1) this.waited = this.t;
+    if (!c || (!hand && ready >= 1 && !(this.t - this.waited < 420))) return;
+    this.boxes.push([x, y, w, h, 'gauge']); c.globalAlpha = a;
+    c.fillStyle = INK; c.fillRect(x, y, w, h);
+    const bars = hand ? 11 : 7, share = hand ? hand.power : ready, step = (w - 6 - h * 0.3) / bars, tall = h - 5, lean = tall * 0.42;
+    for (let q = 0; q < bars; q++) {
+      const on = Math.max(0, Math.min(1, share * bars - q)), x0 = x + 3 + q * step, bw = step - 2.4;
+      for (const [part, ink] of [[1, DIM], [on, hand ? ((q + 0.5) / bars > SHOT_FROM ? GOLD : PAPER) : GREEN]]) {
+        if (part <= 0) continue;
+        c.fillStyle = ink; c.beginPath(); c.moveTo(x0 + lean, y + 2.5); c.lineTo(x0 + lean + bw * part, y + 2.5); c.lineTo(x0 + bw * part, y + 2.5 + tall); c.lineTo(x0, y + 2.5 + tall); c.closePath(); c.fill();
+      }
+    }
+    c.globalAlpha = 1;
+  }
+
+  /**
+   * My team-mates outside the picture: a tab at the edge that points to each, with his name (the owner's "화면 내에 없는
+   * 우리팀 선수는 화살표로 표시 이름이랑 같이", 2026-12-21). Two never lie on each other, none on the ball.
+   */
+  away(c, f, said, size, ball) {
+    const v = this.see, me = this.me, W = this.W, H = this.H, tabs = [];
+    for (let q = 0; q < N; q++) {
+      const m = this.actors.men[me * N + q], x = m.x, y = m.y - 2.6, who = this.teams[me].players[q].name;
+      if (x > v.x && x < v.x + v.w && y > v.y - 1 && y < v.y + v.h + 1.5) continue;
+      said.offs.push(who);
+      if (!c) continue;
+      const s = this.word(who, PAPER, INK, size - 1), w = s.w + 13, h = s.h, px = this.px(x), py = this.py(y), left = px < 0, right = px > W, up = py < 0;
+      tabs.push({ q, s, w, h, left, right, up, x: left ? 0 : right ? W - w : Math.max(4, Math.min(W - w - 4, px - w / 2)), y: left || right ? Math.max(4, Math.min(H - h - 4, py - h / 2)) : up ? 0 : H - h });
+    }
+    // one after the other along their edge, each as near to his place as there is room; those above and below stand between the ones at the sides
+    const side = (t) => t.left || t.right, line = (list, at, size, lo, hi) => {
+      list.sort((p, q) => p[at] - q[at]);
+      let from = lo, to = hi; for (const t of list) { t[at] = Math.max(t[at], from); from = t[at] + t[size] + 3; }
+      for (const t of list.reverse()) { t[at] = Math.min(t[at], to - t[size]); to = t[at] - 3; }
+    };
+    for (const q of ['left', 'right']) line(tabs.filter((t) => t[q]), 'y', 'h', 4, H - 4);
+    for (const up of [true, false]) {
+      const near = tabs.filter((t) => side(t) && (up ? t.y < t.h + 3 : t.y > H - 2 * t.h - 3));
+      line(tabs.filter((t) => !side(t) && t.up === up), 'x', 'w', Math.max(4, ...near.filter((t) => t.left).map((t) => t.w + 3)), Math.min(W - 4, ...near.filter((t) => t.right).map((t) => t.x - 3)));
+    }
+    tabs.forEach((t) => {
+      if (t.x < ball[0] + ball[2] + 6 && ball[0] < t.x + t.w + 6 && t.y < ball[1] + ball[3] + 6 && ball[1] < t.y + t.h + 6) return;
+      const dir = t.left ? Math.PI : t.right ? 0 : t.up ? -Math.PI / 2 : Math.PI / 2, ax = t.right ? t.x + t.w - 7 : t.x + 7, ay = t.y + t.h / 2;
+      // (a man at the edge shows through the tab that lies on him)
+      const on = this.bodies.some((b) => b[0] + b[2] / 2 > 0 && b[0] + b[2] / 2 < W && b[1] + b[3] > 0 && b[1] < H && b[0] < t.x + t.w && b[0] + b[2] > t.x && b[1] < t.y + t.h && b[1] + b[3] > t.y), thin = this.thin; thin[t.q] = Math.max(0, Math.min(1, (thin[t.q] || 0) + (on ? 1 : -1) * (this.dt / 160))); c.globalAlpha = 1 - 0.5 * thin[t.q];
+      c.fillStyle = INK; c.fillRect(t.x, t.y, t.w, t.h); c.drawImage(t.s.pic, t.right ? t.x : t.x + 13, t.y, t.s.w, t.s.h);
+      c.fillStyle = PAPER; c.beginPath(); for (const o of [0, 2.3, -2.3]) { const X = ax + Math.cos(dir + o) * 5, Y = ay + Math.sin(dir + o) * 5; if (o) c.lineTo(X, Y); else c.moveTo(X, Y); } c.closePath(); c.fill();
+      c.globalAlpha = 1; this.boxes.push([t.x, t.y, t.w, t.h, 'tab']);
     });
   }
 
-  /** What shows whom I steer: the ring, the reach circles, the names, the gauges; none of it at the end and in a story. */
-  mine(f) {
-    const me = this.me;
-    if (me < 0) return;
-    const c = f.ctl[me], p = f.players[c], own = f.ball.owner, play = f.phase === 'play' && !f.story;
-    this.quiet = f.phase === 'over' || !!f.story;
-    this.ring.setAttribute('cx', p.x.toFixed(2));
-    this.ring.setAttribute('cy', p.y.toFixed(2));
-    this.ring.setAttribute('opacity', this.quiet ? '0' : '.95');
-    // the yellow circles round my player: how far his tackle reaches while the other side has the ball, and from
-    // how far he gets a ball that nobody has (live-sim TACKLE_R, CATCH_R)
-    const theirs = own >= 0 && Math.floor(own / N) !== me;
-    for (const [el, on] of [[this.reachT, play && theirs], [this.reachC, play && own < 0]]) {
-      el.setAttribute('cx', p.x.toFixed(2));
-      el.setAttribute('cy', p.y.toFixed(2));
-      el.setAttribute('opacity', on ? '1' : '0');
+  /** The logos of the 플레이스타일 at work stand beside their players for LOGO_MS (mine and the other side's), as every sign off the ball. */
+  styles(c, f, k, ball) {
+    this.logos = this.logos.filter((l) => this.t - l.t0 < LOGO_MS && f.phase !== 'over' || void (this.places[`logo${l.i}`] = null));
+    const size = this.W >= ROOM ? 26 : 21;
+    for (const l of this.logos) {
+      const t = this.t - l.t0, all = l.ids.length * (size + 2), grow = this.reduced() ? 1 : t < 210 ? 0.5 + 0.65 * Math.min(1, t / 170) : Math.max(1, 1.15 - (t - 210) / 700), left = Math.min(1, (LOGO_MS - t) / 260), s = size * grow;
+      const [x, y0, a] = this.beside(`logo${l.i}`, l.i, all, size, k, ball, true), y = y0 - (1 - left) * 8; if (a < 0.06) continue;
+      c.globalAlpha = Math.max(0, left) * a;
+      l.ids.forEach((id, n) => { const p = this.logo(id); if (p) c.drawImage(p, x + n * (size + 2) + (size - s) / 2, y + (size - s) / 2, s, s); });
+      c.globalAlpha = 1; this.boxes.push([x, y, all, size, 'logo']);
     }
-    this.tag('#lv-tag', c, f);
-    // the opponent who has the ball: his name over him too (the user's "상대가 볼 잡으면 볼 잡은 상대 선수 이름 뜨게", 2026-12-20)
-    this.tag('#lv-tag-opp', theirs ? own : -1, f);
-    this.gauges(f, c);
   }
-  /** The name of player i and the logos of his 플레이스타일 (logos, not names: the user's "이름 말고 로고") at his place. */
-  tag(sel, i, f) {
-    const el = this.$(sel), pl = this.teams && i >= 0 ? this.teams[Math.floor(i / N)].players[i % N] : null;
-    if (el._i !== (pl ? i : -1)) {
-      el._i = pl ? i : -1;
-      el.innerHTML = pl ? `<b>${esc(pl.name)}</b>${(pl.ps || []).map((id) => styleLogoSVG(id)).join('')}` : '';
-    }
-    el.hidden = !pl || this.quiet;
-    if (pl) this.put(el, f.players[i].x, f.players[i].y - TAG_UP);
-  }
-  /**
-   * The two gauges: the shot while the key is held, and the wait for the next dribble (full = ready). They sit
-   * right under my player who has the ball and go with him (the user's "게이지 소유 선수 에 뜨게", 2026-12-20: in a
-   * corner of the pitch before); without the ball there is nothing to show.
-   */
-  gauges(f, c) {
-    const box = this.$('#lv-gauges'), shot = this.$('#lv-gauge-shot'), drb = this.$('#lv-gauge-drb');
-    const mine = !this.quiet && f.ball.owner === c;
-    if (box.hidden === mine) box.hidden = !mine;
-    if (mine) this.put(box, f.players[c].x, f.players[c].y + 3.1);
-    const hand = f.hand || null, ready = f.drb[this.me];
-    this.$('#lv-g-shot').style.width = `${((hand ? hand.power : 0) * 100).toFixed(1)}%`;
-    shot.classList.toggle('is-on', !!hand);
-    shot.classList.toggle('is-shot-now', !!hand && hand.shot);
-    this.$('#lv-g-drb').style.width = `${(ready * 100).toFixed(1)}%`;
-    drb.classList.toggle('is-ready', ready >= 1);
+  /** A logo as a picture; null until the browser has read it. */
+  logo(id) {
+    let p = this.sprites.get(id);
+    if (!p) { p = this.doc.createElement('img'); p.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(styleLogoSVG(id, { title: false }).replace('<svg ', '<svg width="78" height="78" '))}`; this.sprites.set(id, p); }
+    return p.complete && p.naturalWidth ? p : null;
   }
 
-  /** The logos of the 플레이스타일 at work go with their players for LOGO_MS (mine and the other side's). */
-  styleLogos(f, now) {
-    this.logos = this.logos.filter((l) => {
-      if (now - l.t0 > LOGO_MS || f.phase === 'over') { l.el.remove(); return false; }
-      this.put(l.el, f.players[l.i].x + 2.7, f.players[l.i].y - 1.4);
-      return true;
-    });
-  }
+  /* ---------------------------------------------------------------- for tests */
 
   /**
    * window.__ldtView: what is on the screen right now, read from the drawing's own numbers (metres on the pitch; MATCH_CONTRACT.md
    * "What the view says of itself"). For tests; the game itself never reads it.
    */
   publish() {
-    const win = this.box.ownerDocument.defaultView;
-    if (!win) return;
-    const boot = (m, x, y) => { const a = (m.deg * Math.PI) / 180, k = SPRITE; return [m.x + (x * Math.cos(a) - y * Math.sin(a)) * k, m.y + (x * Math.sin(a) + y * Math.cos(a)) * k]; };
-    this.said = win.__ldtView = {
-      drawn: () => ({ players: this.men.map((m) => ({ x: m.x, y: m.y, deg: m.deg })), ball: { ...this.ball } }),
-      view: () => { const r = this.box.getBoundingClientRect(), c = this.cam; return { stage: [r.left, r.top, r.width, r.height], x: c.x, y: c.y, w: c.w, h: c.h, k: r.width / c.w }; },
-      sizes: () => ({ ball: 1.11, body: 2.6 }),
-      pose: (i) => { const m = this.men[i]; return m.kick ? `${m.act} ${m.kick.toFixed(1)}` : m.act === 'stumble' ? m.act : ''; },
-      feet: (i) => { const m = this.men[i]; return [boot(m, -0.85, m.f1 || 0), boot(m, 0.85, m.f2 || 0)]; },
-      me: () => (this.f && this.me >= 0 ? this.f.ctl[this.me] : -1),
-      hideActors: (on) => { this.$('.lv-actors').style.visibility = on ? 'hidden' : ''; return true; },
-      pitchLines, hud: () => [],
+    const A = this.actors;
+    this.said = this.win.__ldtView = {
+      drawn: () => ({ players: A.men.map((m) => ({ x: m.x + m.shx, y: m.y + m.shy, deg: faceDeg(Math.atan2(Math.sin(m.aim) * KY, Math.cos(m.aim))) })), ball: { x: A.ball.X, y: A.ball.Y } }),
+      view: () => { const r = this.box.getBoundingClientRect(), v = this.see; return { stage: [r.left, r.top, r.width, r.height], x: v.x, y: v.y, w: v.w, h: v.h, k: r.width / v.w }; },
+      sizes: () => ({ ball: Math.max(A.ball.r, this.W ? (BALL_PX * this.see.w) / this.W : 0), body: 2.6 }),
+      body: (i) => { const j = A.men[i].j, l = Math.min(...j.x), r = Math.max(...j.x), t = Math.min(...j.y), b = Math.max(...j.y); return [(l + r) / 2, (t + b) / 2, Math.hypot(r - l, b - t) / 2 + 0.5]; },
+      pose: (i) => A.saying(i),
+      feet: (i) => A.footprints(i),
+      me: () => (this.f && this.me >= 0 && !this.f.story ? this.f.ctl[this.me] : -1),
+      marks: () => ({ ...this.marked }),
+      hideActors: (on) => { this.hidden = !!on; this.paint(); return true; },
+      hud: () => { const r = this.box.getBoundingClientRect(); return this.boxes.map(([x, y, w, h]) => [r.left + x, r.top + y, w, h].map((n) => Math.round(n * 10) / 10)); },
+      pitchLines,
     };
   }
 
   destroy() {
-    const win = this.box.ownerDocument.defaultView;
-    if (win && win.__ldtView === this.said) delete win.__ldtView;
-    for (const el of this.own) el.remove();
+    if (this.watch) this.watch.disconnect();
+    if (this.win.__ldtView === this.said) delete this.win.__ldtView;
+    this.scenery.destroy(); this.sprites.clear(); this.words.clear(); this.canvas.remove(); this.spot.remove(); this.ctx = null;
   }
 }

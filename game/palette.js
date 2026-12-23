@@ -14,5 +14,4 @@ export const RED = '#ff5a5f';        // lost, danger
 export const LAB = { KH: '#1bbd8a', SY: '#ffe23d', KL: '#ff7a3d', PP: '#5cc8ff', DT: PAPER };
 export const KEEPER = '#ff9ecb';     // the rival's goalkeeper (mine wears the field's green)
 export const SKIN = '#e3c19c';       // one tone for all 28 people: a print ink, nobody's likeness
-export const TURF = { a: '#0f5c30', b: '#0c4f28', shade: '#083a1d', line: PAPER };
 export const SLASH = 0.3667;         // the ///: 20.1 degrees off upright. The light falls along it, from the upper right

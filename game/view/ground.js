@@ -1,71 +1,14 @@
-// view/ground.js - the ground of a match from above: the grass, the markings, the boards and the two goals with their nets,
-// all in metres. It never changes during a match except for a net that bulges (netPath). pitchSVG is what the match shows today;
-// drawGround is the same ground for a canvas, plain so far (scenery.js).
+// view/ground.js - the ground a match is played on: how much of the world there is (WORLD), the markings in their proportions
+// (pitchLines), and the ground itself - two clean stripes, a darker edge, clear lines, in the inks of its venue (venues.js) - as a
+// list of small jobs that paint it once into a canvas (groundJobs), for scenery.js.
 
 import { FIELD } from '../live-sim.js';
 import { venueOf } from './venues.js';
 
 /** Everything that can be shown: the pitch and its edge (m). */
-export const WORLD = Object.freeze({ x: -5, y: -3, w: FIELD.w + 10, h: FIELD.h + 6 });
+export const WORLD = Object.freeze({ x: -17, y: -16, w: FIELD.w + 34, h: FIELD.h + 24 });
 const LINE_K = FIELD.boxX / 16.5;   // the pitch's markings grew with it
 const MY = FIELD.h / 2;
-
-/** The frame of a goal's net: straight, or bulging by `env` where the ball went in. */
-const NET_D = FIELD.net;
-export function netPath(x, dir, env, y) {
-  const far = x + dir * NET_D;
-  return `M${x} ${FIELD.gy0}H${far}Q${(far + dir * 3.4 * env).toFixed(2)} ${y.toFixed(1)} ${far} ${FIELD.gy1}H${x}`;
-}
-
-/** The ground as one drawing (svg.lv-pitch); the players go over it in a drawing of their own (match-view.js). */
-export function pitchSVG() {
-  const W = FIELD.w, H = FIELD.h, V = WORLD;
-  const stripes = [];
-  const STRIPES = Math.round(W / 10.5);
-  for (let i = 0; i < STRIPES; i++) stripes.push(`<rect x="${i * 10.5}" y="0" width="10.5" height="${H}" fill="${i % 2 ? '#2b8e45' : '#25803d'}"/>`);
-  // the goals as in the scenes of the other matches: a dark mouth, a mesh, the frame (which bulges on a goal) and two posts
-  const goal = (x, dir, side) => {
-    const far = x + dir * NET_D;
-    const mesh = [];
-    for (let y = FIELD.gy0 + 1.5; y < FIELD.gy1 - 0.5; y += 1.5) mesh.push(`<line x1="${x}" y1="${y}" x2="${far}" y2="${y}"/>`);
-    for (let d = 0.9; d < NET_D; d += 0.9) mesh.push(`<line x1="${(x + dir * d).toFixed(2)}" y1="${FIELD.gy0}" x2="${(x + dir * d).toFixed(2)}" y2="${FIELD.gy1}"/>`);
-    return `<g class="lv-goal">
-      <path d="M${x} ${FIELD.gy0}H${far}V${FIELD.gy1}H${x}Z" fill="#0b1f12" fill-opacity=".55"/>
-      <g stroke="#fff" stroke-opacity=".34" stroke-width=".16">${mesh.join('')}</g>
-      <path class="lv-net" data-side="${side}" d="${netPath(x, dir, 0, MY)}" fill="none" stroke="#fff" stroke-opacity=".9" stroke-width=".42" stroke-linejoin="round"/>
-      <path d="M${x} ${FIELD.gy0}V${FIELD.gy1}" stroke="#fff" stroke-width=".9" stroke-linecap="round"/>
-      <circle cx="${x}" cy="${FIELD.gy0}" r=".8" fill="#fff"/><circle cx="${x}" cy="${FIELD.gy1}" r=".8" fill="#fff"/>
-    </g>`;
-  };
-  const box = (x, dir) => `<path d="M${x} ${FIELD.boxY0}H${x + dir * FIELD.boxX}V${FIELD.boxY1}H${x}"/><path d="M${x} ${(MY - 9.16 * LINE_K).toFixed(2)}H${x + dir * 5.5 * LINE_K}V${(MY + 9.16 * LINE_K).toFixed(2)}H${x}"/>`;
-  // the boards along both touchlines
-  const boards = [];
-  for (let i = 0; i < STRIPES; i++) {
-    for (const y of [-2.5, H + 0.8]) boards.push(`<rect x="${(i * 10.5 + 0.25).toFixed(2)}" y="${y}" width="10" height="1.7" rx=".3" fill="${i % 2 ? '#181818' : '#232323'}"/><rect x="${(i * 10.5 + 1.6).toFixed(2)}" y="${(y + 0.62).toFixed(2)}" width="${i % 3 ? 4.4 : 6.8}" height=".46" rx=".23" fill="${i % 2 ? '#1ed760' : '#ffffff'}" fill-opacity="${i % 2 ? '.75' : '.5'}"/>`);
-  }
-  return `<svg class="lv-pitch" xmlns="http://www.w3.org/2000/svg" viewBox="${V.x} ${V.y} ${V.w} ${V.h}" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false">
-    <defs>
-      <radialGradient id="lv-vig" cx="50%" cy="46%" r="78%"><stop offset="55%" stop-color="#000" stop-opacity="0"/><stop offset="100%" stop-color="#000" stop-opacity=".42"/></radialGradient>
-      <linearGradient id="lv-sun" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".08"/><stop offset=".6" stop-color="#fff" stop-opacity="0"/></linearGradient>
-    </defs>
-    <rect x="${V.x}" y="${V.y}" width="${V.w}" height="${V.h}" fill="#1b6a31"/>
-    <g>${boards.join('')}</g>
-    <g class="lv-grass">${stripes.join('')}</g>
-    <rect x="0" y="0" width="${W}" height="${H}" fill="url(#lv-sun)"/>
-    <g fill="none" stroke="#f4fff6" stroke-opacity=".88" stroke-width=".45" stroke-linecap="round" stroke-linejoin="round">
-      <rect x="0" y="0" width="${W}" height="${H}"/>
-      <path d="M${W / 2} 0V${H}"/>
-      <circle cx="${W / 2}" cy="${MY}" r="${(9.15 * LINE_K).toFixed(2)}"/>
-      ${box(0, 1)}${box(W, -1)}
-      <path d="M${FIELD.boxX} ${(MY - 7.31 * LINE_K).toFixed(2)}A${(9.15 * LINE_K).toFixed(2)} ${(9.15 * LINE_K).toFixed(2)} 0 0 1 ${FIELD.boxX} ${(MY + 7.31 * LINE_K).toFixed(2)}"/>
-      <path d="M${W - FIELD.boxX} ${(MY - 7.31 * LINE_K).toFixed(2)}A${(9.15 * LINE_K).toFixed(2)} ${(9.15 * LINE_K).toFixed(2)} 0 0 0 ${W - FIELD.boxX} ${(MY + 7.31 * LINE_K).toFixed(2)}"/>
-      <path d="M0 1.6A1.6 1.6 0 0 0 1.6 0M${W - 1.6} 0A1.6 1.6 0 0 0 ${W} 1.6M${W} ${H - 1.6}A1.6 1.6 0 0 0 ${W - 1.6} ${H}M1.6 ${H}A1.6 1.6 0 0 0 0 ${H - 1.6}"/>
-    </g>
-    <circle cx="${W / 2}" cy="${MY}" r=".7" fill="#f4fff6"/><circle cx="${11 * LINE_K}" cy="${MY}" r=".6" fill="#f4fff6"/><circle cx="${W - 11 * LINE_K}" cy="${MY}" r=".6" fill="#f4fff6"/>
-    ${goal(0, -1, 0)}${goal(W, 1, 1)}
-    <rect x="${V.x}" y="${V.y}" width="${V.w}" height="${V.h}" fill="url(#lv-vig)" pointer-events="none"/>
-  </svg>`;
-}
 
 /**
  * The markings as they are drawn, by name: each a list of lines, a line a list of [x, y] (a mark: one [x, y, radius]). For
@@ -83,25 +26,55 @@ export function pitchLines() {
     centre_circle: [arc(W / 2, MY, r, 0, 4 * Q)], centre_mark: [[[W / 2, MY, 0.7]]],
     penalty_areas: box(FIELD.boxX, MY - FIELD.boxY0), goal_areas: box(5.5 * LINE_K, 9.16 * LINE_K), penalty_marks: both((x, dir) => [[x + dir * spot, MY, 0.6]]),
     penalty_arcs: [arc(spot, MY, r, -open, open), arc(W - spot, MY, r, 2 * Q - open, 2 * Q + open)],
-    corner_arcs: [arc(0, 0, 1.6, 0, Q), arc(W, 0, 1.6, Q, 2 * Q), arc(W, H, 1.6, 2 * Q, 3 * Q), arc(0, H, 1.6, 3 * Q, 4 * Q)],
-    goals: both((x) => line([x, FIELD.gy0], [x, FIELD.gy1])), nets: both((x, dir) => line([x, FIELD.gy0], [x - dir * NET_D, FIELD.gy0], [x - dir * NET_D, FIELD.gy1], [x, FIELD.gy1])),
+    corner_arcs: [arc(0, 0, LINE_K, 0, Q), arc(W, 0, LINE_K, Q, 2 * Q), arc(W, H, LINE_K, 2 * Q, 3 * Q), arc(0, H, LINE_K, 3 * Q, 4 * Q)],
+    goals: both((x) => line([x, FIELD.gy0], [x, FIELD.gy1])), nets: both((x, dir) => line([x, FIELD.gy0], [x - dir * FIELD.net, FIELD.gy0], [x - dir * FIELD.net, FIELD.gy1], [x, FIELD.gy1])),
   };
 }
 
-/** The ground of a venue, painted once into a picture of the WORLD: ctx takes metres of the pitch, k = pixels a metre. */
-export function drawGround(ctx, { venue, k }) {
-  const v = venueOf(venue), mark = (l) => l[0].length === 3;
-  ctx.fillStyle = v.shade;
-  ctx.fillRect(WORLD.x, WORLD.y, WORLD.w, WORLD.h);
-  for (let i = 0; i * 10.5 < FIELD.w; i++) { ctx.fillStyle = i % 2 ? v.b : v.a; ctx.fillRect(i * 10.5, 0, 10.5, FIELD.h); }
-  ctx.strokeStyle = ctx.fillStyle = v.line;
-  ctx.lineWidth = Math.max(0.3, 2.4 / k);
-  ctx.lineCap = 'round';
+// ---- the ground on a canvas -----------------------------------------------------------------------------------------------
+
+const STRIPE = 10.5;                                          // a stripe, m: fifteen of them make the pitch
+/** The markings; `line` = how wide, m. */
+export function drawLines(g, ink, line) {
+  g.strokeStyle = g.fillStyle = ink; g.lineWidth = line; g.lineCap = 'square'; g.lineJoin = 'miter';
   for (const [name, lines] of Object.entries(pitchLines())) {
-    if (name === 'nets' || name === 'goals') continue;   // (goal.js)
+    if (name === 'nets' || name === 'goals') continue;        // (goal.js)
     for (const l of lines) {
-      ctx.beginPath();
-      if (mark(l)) { ctx.arc(l[0][0], l[0][1], l[0][2], 0, 2 * Math.PI); ctx.fill(); } else { l.forEach((p) => ctx.lineTo(p[0], p[1])); ctx.stroke(); }
+      g.beginPath();
+      if (l[0].length === 3) { g.arc(l[0][0], l[0][1], l[0][2], 0, 2 * Math.PI); g.fill(); } else { l.forEach((p) => g.lineTo(p[0], p[1])); g.stroke(); }
     }
   }
+}
+
+/**
+ * The ground of a venue as a list of small jobs, to be done one after the other: g = the context of a picture of the WORLD
+ * that takes metres; o = { venue, line (the width of the markings, m) }. As the published game drew it: two clean stripes, a
+ * darker edge, some sun from one corner, dark towards the ends.
+ */
+export function groundJobs(g, o) {
+  const v = venueOf(o.venue), W = FIELD.w, H = FIELD.h;
+  return [
+    () => { g.fillStyle = v.shade; g.fillRect(WORLD.x, WORLD.y, WORLD.w, WORLD.h); g.fillStyle = v.a; g.fillRect(0, 0, W, H); g.fillStyle = v.b; for (let i = 0; i * STRIPE < W; i += 2) g.fillRect(i * STRIPE, 0, STRIPE, H); },
+    () => {
+      const u = (W * H) / (W * W + H * H), sun = g.createLinearGradient(0, 0, 2 * H * u, 2 * W * u);          // its edges run from corner to corner
+      if (sun) { sun.addColorStop(0, 'rgba(255,255,255,.08)'); sun.addColorStop(0.6, 'rgba(255,255,255,0)'); g.fillStyle = sun; g.fillRect(0, 0, W, H); }
+    },
+    () => { if (v.two) { g.fillStyle = v.two; for (const x of [0, W - FIELD.boxX]) g.fillRect(x, FIELD.boxY0, FIELD.boxX, FIELD.boxY1 - FIELD.boxY0); g.beginPath(); g.arc(W / 2, MY, 9.15 * LINE_K, 0, 6.2832); g.fill(); } },
+    () => drawLines(g, v.line, o.line),
+    () => {
+      g.save(); g.translate(WORLD.x, WORLD.y); g.scale(WORLD.w, WORLD.h);
+      const edge = g.createRadialGradient(0.5, 0.46, 0, 0.5, 0.46, 0.78);
+      if (edge) { edge.addColorStop(0.55, 'rgba(0,0,0,0)'); edge.addColorStop(1, 'rgba(0,0,0,.42)'); g.fillStyle = edge; g.fillRect(0, 0, 1, 1); }
+      g.restore();
+    },
+  ];
+}
+/** The ground in its plainest dress, straight onto the picture: for the few pictures until the painted one is there. */
+export function plainGround(ctx, { venue, line }) {
+  const v = venueOf(venue);
+  ctx.fillStyle = v.shade; ctx.fillRect(WORLD.x, WORLD.y, WORLD.w, WORLD.h);
+  ctx.fillStyle = v.a; ctx.fillRect(0, 0, FIELD.w, FIELD.h);
+  ctx.fillStyle = v.b;
+  for (let i = 0; i * STRIPE < FIELD.w; i += 2) ctx.fillRect(i * STRIPE, 0, STRIPE, FIELD.h);
+  drawLines(ctx, v.line, line);
 }
