@@ -496,20 +496,22 @@ await test('the kick-off always goes back (2026-12-20, "킥오프시 무조건 �
     }
   }
   // after a goal too
-  const st = createMatchKo({ home: team(85), away: team(85), seed: 4, ai: [true, true] });
   let backs = 0, kos = 0;
-  for (let t = 0; t < S30(6000) && st.phase !== 'over'; t++) {
-    const was = st.phase;
-    step(st);
-    if (was === 'ready' && st.phase === 'play') {
-      kos += 1;
-      const k = st.ball.owner;
-      const sgn = k < N ? 1 : -1;
-      for (let i = 0; i < S30(12) && st.ball.owner === k; i++) step(st);
-      if (st.ball.owner === -1 && sgn * st.ball.vx < 0) backs += 1;
+  for (let seed = 4; seed < 10; seed++) {   // (a match may well end without a goal)
+    const st = createMatchKo({ home: team(85), away: team(85), seed, ai: [true, true] });
+    for (let t = 0; t < S30(6000) && st.phase !== 'over'; t++) {
+      const was = st.phase;
+      step(st);
+      if (was === 'ready' && st.phase === 'play') {
+        kos += 1;
+        const k = st.ball.owner;
+        const sgn = k < N ? 1 : -1;
+        for (let i = 0; i < S30(12) && st.ball.owner === k; i++) step(st);
+        if (st.ball.owner === -1 && sgn * st.ball.vx < 0) backs += 1;
+      }
     }
   }
-  assert.ok(kos >= 2, `more than one kick-off in a match (${kos})`);
+  assert.ok(kos >= 8, `more than one kick-off in most matches (${kos} in six)`);
   assert.equal(backs, kos, 'every kick-off went back');
 });
 

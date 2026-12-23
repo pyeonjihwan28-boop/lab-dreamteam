@@ -216,6 +216,8 @@ export class GuestFilm extends Film {
     const o = last.own, i = last.ctl[this.side], m = last.players[i], h = this.hand, has = last.ball.owner === i, man = this.men[i];
     const ticks = clamp((now + this.ahead) / STEP - last.tick, 0, AHEAD_S * TICK_HZ);
     const p = { ...man, x: m.x, y: m.y, vx: o.vx, vy: o.vy, dx: Math.cos(m.dir), dy: Math.sin(m.dir), run: m.run, sta: last.sta[this.side], gear: o.gear, spent: o.spent, plant: o.plant, drb: has ? o.drb : 0, act: null };
+    // the opponent with the ball, where he is drawn: at him my man closes in by himself (live-move.js led)
+    const q = last.ball.owner >= 0 && this.men[last.ball.owner].side !== this.side ? f.players[last.ball.owner] : null, foe = q && { x: q.x, y: q.y, vx: q.vx, vy: q.vy };
     let k = 0, skill = -1;
     for (let j = 1; j <= ticks; j++) {
       const due = (last.tick + j) * STEP - this.ahead;
@@ -225,7 +227,7 @@ export class GuestFilm extends Film {
         const is = h[k].i, was = h[k - 1].i;
         if (has && o.by === BY.hand && p.drb <= 0 && last.drb[this.side] >= 1 && !m.act && (is.c !== was.c || (is.r !== was.r && this.past(f, i, p)))) { p.drb = T(dribbleFor(man)); skill = j; }
       }
-      replay(p, o.by, h[k].i, last.ball, has);
+      replay(p, o.by, h[k].i, last.ball, has, foe);
     }
     const rest = (ticks - Math.floor(ticks)) * DT, me = f.players[i], act = this.act(f, last, i, ticks, now, has);
     Object.assign(me, { x: p.x + p.vx * rest, y: p.y + p.vy * rest, vx: p.vx, vy: p.vy, dir: Math.atan2(p.dy, p.dx), run: p.run, act: skill < 0 ? act : { kind: 'skill', t: (ticks - skill) * DT, len: dribbleFor(man), hit: -1, dir: 0, v: 0 } });

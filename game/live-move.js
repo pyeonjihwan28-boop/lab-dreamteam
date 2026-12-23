@@ -66,6 +66,17 @@ export const TACKLE_R = 2.3;
  */
 export const LUNGE_R = 6;
 const LUNGE_S = 0.25, FOOT_R = 1.4;
+/**
+ * The next tackle comes this long (s) after one that was fought out, after one the computer's man goes into by himself, and
+ * after a lunge into nothing. A press a hand makes sooner is kept for KEEP_S and played when he is ready.
+ */
+const TACKLE_CD = 0.7, TACKLE_CD_AUTO = 1.2, LUNGE_CD = 0.4, KEEP_S = 0.35;
+/**
+ * A hand that sends its man at the opponent with the ball: eight keys, or a thumb on glass, cannot say the way to somebody who
+ * runs. Up to CLOSE_IN (rad: half the space between two keys) beside it he takes the way that meets him, from CLOSE_OUT on
+ * he goes exactly where he is told; from CLOSE_R (m) on.
+ */
+const CLOSE_IN = Math.PI / 8, CLOSE_OUT = 0.7, CLOSE_R = 14;
 // the dribble (the user's "드리블도 존재해서 관통할수 있게 수비수", 2026-12-20): for DRIBBLE_S seconds the player with the
 // ball runs DRIBBLE_K times as fast, outfield opponents cannot take the ball off him and do not stand in his way;
 // then he must wait DRIBBLE_CD seconds for the next one
@@ -96,8 +107,8 @@ const NEARER = 2.5, NEARER_HELD = 8, NEARER_CHOSEN = 13, SURE_S = 0.2;
 /** The ball has just been played or changed feet: a new man is what one expects, if he is better placed at all (m). */
 const NEARER_NEW = 1;
 
-/** What a match remembers of each hand (st.hand): whom it was about, how long another has been better placed, its own choice, the men tried, its tackles. */
-export const newHand = () => ({ on: -1, near: 0, mine: 0, tried: 0, wait: 0, mash: 0, won: 0 });
+/** What a match remembers of each hand (st.hand): whom it was about, how long another has been better placed, its own choice, the men tried, its tackles (the last: one that waits). */
+export const newHand = () => ({ on: -1, near: 0, mine: 0, tried: 0, wait: 0, mash: 0, won: 0, keep: 0 });
 
 /** The man of `side` who has the ball or whom it is on its way to, or -1. */
 const ours = (st, side) => { const b = st.ball, k = b.owner >= 0 ? b.owner : b.to; return k >= 0 && st.players[k].side === side ? k : -1; };
@@ -157,7 +168,7 @@ function steer(st, side, inp, at) {
   if (!at) {
     st.ctl[side] = b.owner >= 0 ? b.owner : b.to;
     if (h.on >= 0 && b.owner >= 0 && h.mash > 0) h.won = T(WON_S);
-    h.on = -1; h.near = 0; h.mine = 0; h.tried = 0;
+    h.on = -1; h.near = 0; h.mine = 0; h.tried = 0; h.keep = 0;
     return;
   }
   // which ball this is: at whose foot, on its way to whom, or nobody's
@@ -240,7 +251,9 @@ export function presses(st, ins) {
       else if (buf.t <= 0 || b.owner >= 0 || b.to !== c) st.buf[side] = null;
       else if (due(buf)) first(buf);
     }
-    if (busy(me)) continue;
+    // a tackle that came too early: now
+    if (h.keep > 0) { h.keep -= 1; if (!how && !had[side] && me.cd <= 0 && !busy(me)) { h.keep = 0; tackle(st, c); } }
+    if (busy(me)) { if (how && !had[side] && !st.ai[side]) h.keep = T(KEEP_S); continue; }
     // the kick key is held down at the ball: the leg goes back; let go without a kick it comes down again
     if (inp.h && b.owner === c && (!me.act || me.act.kind === 'trap')) startAct(st, c, 'charge');
     else if (!inp.h && !how && me.act && me.act.kind === 'charge') me.act = null;
@@ -296,18 +309,18 @@ export const dribbleWait = (p) => (has(p, 'tech') ? PS.techCd : DRIBBLE_CD);
  * when he gets there in time (LUNGE_S). auto = the presser of a side, by himself.
  */
 export function tackle(st, idx, auto = false) {
-  const p = st.players[idx];
-  if (p.cd > 0 || busy(p)) return;
-  p.cd = T((auto ? 1.2 : 0.7) * (has(p, 'grit') ? PS.gritCd : 1));
-  const b = st.ball, o = b.owner, d = hyp(b.x - p.x, b.y - p.y), foe = o >= 0 && st.players[o].side !== p.side;
-  if (foe && d < LUNGE_R) startAct(st, idx, 'tackle', { dir: Math.atan2(b.y - p.y, b.x - p.x) });
+  const p = st.players[idx], b = st.ball, o = b.owner, d = hyp(b.x - p.x, b.y - p.y), foe = o >= 0 && st.players[o].side !== p.side;
+  if (d >= LUNGE_R || (o >= 0 && !foe)) return;               // nothing to tackle there: it costs nothing either
+  if (p.cd > 0 || busy(p)) { if (!auto && !st.ai[p.side]) st.hand[p.side].keep = T(KEEP_S); return; }
+  if (foe) startAct(st, idx, 'tackle', { dir: Math.atan2(b.y - p.y, b.x - p.x) });
   if (foe && d < TACKLE_R && b.safe <= 0) duel(st, idx, d, auto);
-  else if (!auto && d < LUNGE_R && (foe || o < 0)) p.lunge = T(LUNGE_S);
+  else if (!auto) { p.lunge = T(LUNGE_S); p.cd = T(LUNGE_CD); }
 }
 /** He is on the ball with his foot: whose is it now? */
 function duel(st, idx, d, auto = false) {
   const p = st.players[idx], b = st.ball, o = b.owner, q = st.players[o];
   p.lunge = 0;
+  p.cd = T((auto ? TACKLE_CD_AUTO : TACKLE_CD) * (has(p, 'grit') ? PS.gritCd : 1));
   // he is dribbling: an outfield player's tackle goes into nothing
   const miss = 0.467 * (has(p, 'jockey') ? PS.jockeyMiss : 1);
   if (q.drb > 0 && p.pos !== 'GK') { stun(st, idx, miss); psFx(st, idx, 'grit'); return; }
@@ -370,10 +383,32 @@ export function breathe(p, wants) {
 const topOf = (p, own) => maxSpeed(p) * (has(p, 'rapid') && own ? PS.rapidBall : 1) * (has(p, 'quickstep') ? PS.quickTop : 1) * (has(p, 'grit') && !own ? PS.gritRun : 1);
 /** ... and how fast he may now: as in a sprint, or as in a dribble, not both at once. */
 const pace = (p, sprints, own) => topOf(p, own) * Math.max(breathe(p, sprints), p.drb > 0 ? (has(p, 'rapid') ? PS.rapidDribble : DRIBBLE_K) : 1);
-/** Where a hand wants its man to go: [x, y] in m/s. A dribble without a direction goes the way he looks. */
-function led(p, mx, my, runs, own) {
+/**
+ * Where man p gets at somebody who runs from (q.x, q.y) with (q.vx, q.vy), himself v m/s fast: the way there [x, y, how far].
+ */
+function wayOnto(p, q, v) {
+  let x = q.x - p.x, y = q.y - p.y;
+  for (let k = 0; k < 3; k++) { const t = Math.min(1.2, hyp(x, y) / Math.max(1, v)); x = q.x + q.vx * t - p.x; y = q.y + q.vy * t - p.y; }
+  return [x, y, hyp(x, y)];
+}
+/**
+ * Where a hand wants its man to go: [x, y] in m/s. foe = the opponent with the ball (or null): sent roughly at him he goes at him
+ * (CLOSE_IN). A dribble without a direction goes the way he looks.
+ */
+function led(p, mx, my, runs, own, foe) {
   const len = hyp(mx, my);
-  if (len > 0.15) { const s = Math.min(1, len), v = s * pace(p, runs && s > 0.6, own); return [(mx / len) * v, (my / len) * v]; }
+  if (len > 0.15) {
+    const s = Math.min(1, len), v = s * pace(p, runs && s > 0.6, own);
+    let ux = mx / len, uy = my / len;
+    if (foe) {
+      const [x, y, d] = wayOnto(p, foe, v), a = d > 0.5 && d < CLOSE_R ? Math.atan2(ux * y - uy * x, ux * x + uy * y) : Math.PI, off = Math.abs(a);
+      if (off < CLOSE_OUT) {
+        const by = a * Math.min(1, (CLOSE_OUT - off) / (CLOSE_OUT - CLOSE_IN)), c = Math.cos(by), n = Math.sin(by);
+        [ux, uy] = [ux * c - uy * n, ux * n + uy * c];
+      }
+    }
+    return [ux * v, uy * v];
+  }
   if (p.drb > 0) { const v = pace(p, false, own); return [p.dx * v, p.dy * v]; }
   breathe(p, false);
   return [0, 0];
@@ -404,13 +439,13 @@ export function readBody(raw) {
   if (!Array.isArray(raw) || raw.length !== top.length || !raw.every((v, k) => Number.isInteger(v) && v <= top[k] && v >= (k === 1 || k === 2 ? -top[k] : 0))) return null;
   return { by: raw[0], vx: raw[1] / 100, vy: raw[2] / 100, plant: raw[3], gear: raw[4] / 100, spent: raw[5], drb: raw[6], cd: raw[7] };
 }
-/** One tick of that man on the other screen, by the rules of movePlayers(). b = the ball, own = he has it. */
-export function replay(p, by, inp, b, own) {
+/** One tick of that man on the other screen, by the rules of movePlayers(). b = the ball, own = he has it, foe = the opponent who has it, or null. */
+export function replay(p, by, inp, b, own, foe) {
   if (p.drb > 0) p.drb -= 1;
   let x = 0, y = 0;
   if (by === BY.act) { const k = Math.exp(-GLIDE * DT); p.vx *= k; p.vy *= k; }
   else if (by === BY.hand || by === BY.brake) {
-    if (by === BY.hand) [x, y] = led(p, inp.mx, inp.my, !!inp.s, own); else breathe(p, false);
+    if (by === BY.hand) [x, y] = led(p, inp.mx, inp.my, !!inp.s, own, foe); else breathe(p, false);
     drive(p, x, y);
   }
   goes(p);
@@ -463,11 +498,11 @@ export function movePlayers(st, inputs) {
       const len = steered ? hyp(inp.mx, inp.my) : 0;
       const runs = steered && (inp.s === undefined ? botHurries(st, i) : !!inp.s);
       if (p.lunge > 0 && lunges(st, i, inp, steered)) {
-        const x = b.x + b.vx * 0.1 - p.x, y = b.y + b.vy * 0.1 - p.y, l = hyp(x, y) || 1, v = topOf(p, own) * SPRINT_K;
+        const v = topOf(p, own) * SPRINT_K, [x, y, l] = wayOnto(p, b, v);
         breathe(p, false);
-        tvx = (x / l) * v; tvy = (y / l) * v;
+        tvx = (x / (l || 1)) * v; tvy = (y / (l || 1)) * v;
       } else if (steered && ((len > 0.15 && !receives(st, i)) || p.drb > 0)) {
-        [tvx, tvy] = led(p, inp.mx, inp.my, runs, own);
+        [tvx, tvy] = led(p, inp.mx, inp.my, runs, own, !st.ai[p.side] && b.owner >= 0 && st.players[b.owner].side !== p.side ? st.players[b.owner] : null);
       } else if (!steered || (b.owner < 0 && b.to === i) || gk) {
         // moved by the game (a steered player a pass is meant for runs to it by himself: RECEIVE_S). What live-ai.js may
         // ask for: { x, y, run (the share of his speed) } and, if it likes, sprint and face (rad: where he looks on his way)

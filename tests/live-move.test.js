@@ -192,6 +192,56 @@ test('a tackle pressed a step too early is a lunge at the ball, not a waste', ()
   assert.equal(me.lunge, 0);
 });
 
+test('a tackle pressed too early waits for him: what cannot reach anything costs nothing, what comes while he is not ready is played when he is', () => {
+  const beside = (seed = 3) => {
+    const o = lab({ seed, ball: false, keep: [N] });
+    Object.assign(o.st.players[N], { x: 61.4, y: MY, vx: 0, vy: 0 });
+    Object.assign(o.st.ball, { x: 61.4, y: MY + 0.5, vx: 0, vy: 0, owner: N, last: N, kick: N });
+    return o;
+  };
+  // far from the ball nothing happens, and the next press counts at once
+  const far = lab({ ball: false, keep: [N] });
+  step(far.st, [{ a: 1 }, {}]);
+  assert.ok(far.me.cd === 0 && !far.me.act);
+  // a fifth of a second before he is ready again
+  const o = beside();
+  o.me.cd = T(0.2);
+  step(o.st, [{ a: 1 }, {}]);
+  assert.ok(!o.me.act, 'not yet');
+  const t = go(o.st, 0.5, { a: 1 }, () => !!(o.me.act && o.me.act.kind === 'tackle'));
+  assert.ok(t >= T(0.15) && t <= T(0.2) + 1, `after ${t} ticks, by itself`);
+  assert.ok(o.me.stun > 0 || o.st.ball.owner === 0, 'and it was one real tackle');
+  // half a second before it is too old, and one press is never two tackles
+  const old = beside();
+  old.me.cd = T(0.6);
+  step(old.st, [{ a: 1 }, {}]);
+  go(old.st, 1, { a: 1 }, () => { assert.ok(!old.me.act || old.me.act.kind !== 'tackle'); return old.st.ball.owner === 0; });
+});
+
+test('sent roughly at the man with the ball he goes at him: eight keys reach somebody who runs', () => {
+  // their man runs across, 9 m ahead; I hold one key. How near does my man come?
+  const near = (mx, my, foe = true) => {
+    const { st, me } = lab({ ball: false, keep: [N], x: 60 });
+    const q = st.players[N], l = hyp(mx, my);
+    Object.assign(q, { x: 69, y: MY - 1, vx: 0, vy: 4 });
+    Object.assign(st.ball, foe ? { x: 69, y: MY, vx: 0, vy: 4, owner: N, last: N, kick: N, safe: 1e8 } : {});
+    let d = 99, turn = 0;
+    for (let i = 0; i < T(1.2); i++) {
+      step(st, [{ mx: mx / l, my: my / l }, { mx: 0, my: 0.5 }]);
+      d = Math.min(d, hyp(q.x - me.x, q.y - me.y));
+      if (speed(me) > 4) turn = Math.max(turn, Math.abs(Math.atan2(me.vy, me.vx) - Math.atan2(my, mx)));
+    }
+    return { d, turn, me };
+  };
+  const at = near(1, 0);
+  assert.ok(at.d < 2, `he meets him (${at.d.toFixed(1)} m)`);
+  assert.ok(at.turn < 0.7, `and goes no more than ${(at.turn * 57.3).toFixed(0)} degrees beside the key`);
+  const past = near(0, -1);
+  assert.ok(past.turn < 0.01, 'sent somewhere else he goes there, to the letter');
+  const loose = near(1, 0, false);
+  assert.ok(loose.turn < 0.01, 'and always where he is told while nobody has the ball');
+});
+
 test('the key one runs with is a dribble when somebody is there to be passed, and else only a sprint: no waiting to find out', () => {
   const press = (near) => {
     const { st, me } = lab({ keep: near ? [N] : [] });
