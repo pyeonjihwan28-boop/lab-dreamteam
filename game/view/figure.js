@@ -39,12 +39,6 @@ export const AT = Object.freeze(Object.fromEntries(POSE.map((k, i) => [k, i])));
 const STAND = { hz: 0.915, lf: 0.05, lr: -0.11, ly: 0.22, rf: 0.05, rr: 0.11, ry: 0.22, lo: 0.13, le: 0.3, ro: 0.13, re: 0.3, lean: 0.03 };
 /** An attitude from what differs from standing. */
 export function poseOf(o = {}) { const p = new Float64Array(POSE.length); for (const [k, v] of Object.entries({ ...STAND, ...o })) p[AT[k]] = v; return p; }
-/** The same attitude in a mirror: left is right. */
-export function mirror(p, out = new Float64Array(POSE.length)) {
-  const a = Array.from(p), neg = ['hr', 'tilt', 'turn', 'hips', 'look'];
-  POSE.forEach((k, i) => { const other = /^l[frzhyaoe]$/.test(k) ? `r${k[1]}` : /^r[frzhyaoe]$/.test(k) ? `l${k[1]}` : k; out[i] = a[AT[other]] * (neg.includes(k) || k === 'lr' || k === 'rr' ? -1 : 1); });
-  return out;
-}
 
 /* ------------------------------------------------------------------ the joints on the picture */
 
@@ -152,7 +146,7 @@ export const KIT = Object.freeze({
   GKopp: { shirt: KEEPER, pat: 'yoke', ink: '#b8457f', trim: INK, shorts: CLOTH, line: KEEPER, socks: KEEPER, band: INK, boots: [PAPER, GOLD, PAPER], num: INK, rim: '', gloves: PAPER },
 });
 const TONES = 4;
-const dim = (c) => Array.from({ length: TONES + 1 }, (_, i) => mix(c, INK, (0.34 * i) / TONES));
+const dim = (c) => Array.from({ length: TONES + 1 }, (_, i) => mix(c, INK, (0.27 * i) / TONES));
 const painted = new Map();
 /** A kit as it is printed: each ink in TONES + 1 tones, from near to far. A pair { id, shirt } of a match gives another shirt. */
 export function inksOf(id, shirt) {
@@ -228,8 +222,8 @@ function numeral(n) { let p = written.get(n); if (!p) { p = digits(new Path2D(),
 // each with a thin seam of its own.
 
 /** The outline that lifts him off the grass, and the finer one that parts an arm from the shirt behind it. */
-const EDGE = 0.045, SEAM = 0.02;
-const LIMB = 0.14, CALF = 0.136, ANKLE = 0.112, BOOT = 0.095, SHORTS = 0.216, SEAT = 0.2, ARM = 0.09, SLEEVE = 0.153, GLOVE = 0.166, NECK = 0.104, HEAD = 0.142;
+const EDGE = 0.036, SEAM = 0.016;
+const LIMB = 0.15, CALF = 0.146, ANKLE = 0.12, BOOT = 0.1, SHORTS = 0.224, SEAT = 0.206, ARM = 0.098, SLEEVE = 0.163, GLOVE = 0.17, NECK = 0.108, HEAD = 0.146;
 /** The shorts end here on the thigh, the socks begin here on the shin, the sleeve ends here on the upper arm. */
 const HEM = 0.66, TOP = 0.2, CUFF = 0.86;
 /** The trunk in cuts from the hem to the collar: how far up the spine, half its breadth, half its depth. */
@@ -239,9 +233,9 @@ const cloth = (t, v) => { let i = 1; while (i < NC - 1 && CUT[i][0] < t) i++; co
 const stitch = (list) => list.map(([t, v]) => cloth(t, v));
 /** What is printed on the shirts: areas of the cloth. */
 const PRINT = {
-  stripes: [-0.58, 0.58].map((v) => stitch([[-0.17, v - 0.2], [0.4, v - 0.2], [0.98, v - 0.2], [0.98, v + 0.2], [0.4, v + 0.2], [-0.17, v + 0.2]])),
-  hoops: [0, 0.34, 0.68].map((a) => stitch([[a, -1], [a, -0.6], [a, 0], [a, 0.6], [a, 1], [a + 0.17, 1], [a + 0.17, 0.6], [a + 0.17, 0], [a + 0.17, -0.6], [a + 0.17, -1]])),
-  sash: [stitch([[1.02, -0.9], [1.02, -0.2], [0.4, 0.55], [-0.08, 1], [-0.17, 0.92], [-0.17, 0.42], [0.3, -0.12], [0.84, -0.96]])],
+  stripes: [-0.56, 0.56].map((v) => stitch([[-0.17, v - 0.165], [0.4, v - 0.165], [0.98, v - 0.165], [0.98, v + 0.165], [0.4, v + 0.165], [-0.17, v + 0.165]])),
+  hoops: [0.01, 0.35, 0.69].map((a) => stitch([[a, -1], [a, -0.6], [a, 0], [a, 0.6], [a, 1], [a + 0.145, 1], [a + 0.145, 0.6], [a + 0.145, 0], [a + 0.145, -0.6], [a + 0.145, -1]])),
+  sash: [stitch([[1.02, -0.88], [1.02, -0.32], [0.4, 0.46], [-0.02, 1], [-0.17, 0.96], [-0.17, 0.52], [0.3, -0.04], [0.86, -0.96]])],
   halves: [stitch([[-0.17, 0], [-0.17, 0.6], [-0.17, 1], [0.16, 1], [0.62, 1], [0.9, 1], [1.05, 1], [1.05, 0]])],
   yoke: [stitch([[0.76, -1], [0.7, -0.5], [0.68, 0], [0.7, 0.5], [0.76, 1], [0.9, 1], [1.05, 1], [1.05, -1], [0.9, -1]])],
 };

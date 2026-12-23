@@ -137,7 +137,11 @@ class MatchView {
   look(f, now) {
     const cam = this.camera.follow(f, now), W = this.W, H = this.H;
     if (!W || !H) { this.see = cam; return; }
-    const c = this.camera.c, x = c ? c.x : f.cam ? f.cam.x : cam.x + cam.w / 2, y = c ? c.y : f.cam ? f.cam.y : cam.y + cam.h / 2, zoom = c ? c.z : f.cam ? f.cam.zoom : 1, still = camFor(x, y, zoom);
+    const c = this.camera.c, g = this.actors.party, joy = g && g.who >= 0 && !f.cam ? Math.min(1, Math.max(0, (g.t - 0.35) / 0.6)) : 0, sc = joy ? this.actors.men[g.who] : null, to = joy * joy * (3 - 2 * joy) * 0.8;
+    let x = c ? c.x : f.cam ? f.cam.x : cam.x + cam.w / 2, y = c ? c.y : f.cam ? f.cam.y : cam.y + cam.h / 2;
+    // (after a goal, as long as no story is told, the picture goes from the net to the man who scored)
+    if (sc) { x += (sc.x - x) * to; y += (sc.y - y) * to; }
+    const zoom = c ? c.z : f.cam ? f.cam.zoom : 1, still = camFor(x, y, zoom);
     const k = this.k0 / zoom, w = W / k, h = H / k, keep = (v, lo, size, all) => (size >= all ? lo + (all - size) / 2 : Math.max(lo, Math.min(lo + all - size, v)));
     // (the picture's middle is a little above the ball: men are drawn upwards from their feet)
     this.see = { x: keep(x - w / 2, WORLD.x, w, WORLD.w) + cam.x - still.x, y: keep(y - 1.6 - h / 2, WORLD.y, h, WORLD.h) + cam.y - still.y, w, h };
@@ -253,7 +257,7 @@ class MatchView {
     this.boxes = [];
     const said = this.marked = { mine: '', opp: '', next: '', offs: [], gauge: null };
     if (this.hidden || !this.teams) { this.spot.hidden = true; return; }
-    if (me < 0 || f.story || f.phase === 'over') { this.spot.hidden = true; if (c && !f.story) this.styles(c, f); return; }
+    if (me < 0 || f.story || f.phase === 'over') { this.spot.hidden = true; if (c && !f.story) this.styles(c, f, k, [0, 0, 0, 0]); return; }
     const own = f.ball.owner, mine = f.ctl[me], ours = own >= 0 && Math.floor(own / N) === me, next = f.phase === 'play' && ours ? f.next[me] : -1, name = (i) => this.teams[Math.floor(i / N)].players[i % N].name;
     said.mine = name(mine); said.opp = own >= 0 && !ours ? name(own) : ''; said.next = next >= 0 && next !== mine ? name(next) : '';
     // where nothing may be written: the men, and the ball above all
@@ -268,7 +272,7 @@ class MatchView {
       if (c && said.next) this.strap(c, 'next', next, said.next, INK, PAPER, size, k, ball);
     } else this.spot.hidden = true;
     if (f.phase === 'play') this.away(c, f, said, size, ball);
-    if (c) this.styles(c, f);
+    if (c) this.styles(c, f, k, ball);
   }
 
   arrow(c, x, y, s, ink) {
@@ -290,13 +294,13 @@ class MatchView {
   }
 
   /**
-   * Where something of w x h px stands beside man i: under his feet, or where there is room - never on the ball, not on a body
-   * if any of the places is free. It goes with him and stays in its place as long as that does; to another one it does not
-   * travel over the bodies: it goes out here and comes up there. [left, top, how full it shows]
+   * Where something of w x h px stands beside man i: under his feet (`high`: beside his head), or where there is room - never on
+   * the ball, not on a body if any of the places is free. It goes with him and stays in its place as long as that does; to another
+   * one it does not travel over the bodies: it goes out here and comes up there. [left, top, how full it shows]
    */
-  beside(id, i, w, h, k, ball) {
+  beside(id, i, w, h, k, ball, high = false) {
     const m = this.actors.men[i], x = this.px(m.x), y = this.py(m.y), P = this.places, low = y + Math.max(1.9 * k, 9), side = 2.3 * k + 4;
-    const spots = [[x - w / 2, low], [x + side * 0.8, low - 4], [x - side * 0.8 - w, low - 4], [x + side, y - 3.4 * k], [x - side - w, y - 3.4 * k], [x - w / 2, y - 8.6 * k - h], [x - w / 2, low + h + 3]];
+    const spots = high ? [[x + 1.7 * k + 2, y - 6.4 * k], [x - 1.7 * k - 2 - w, y - 6.4 * k], [x - w / 2, y - 8.6 * k - h], [x + side, y - 3.4 * k], [x - side - w, y - 3.4 * k], [x - w / 2, low]] : [[x - w / 2, low], [x + side * 0.8, low - 4], [x - side * 0.8 - w, low - 4], [x + side, y - 3.4 * k], [x - side - w, y - 3.4 * k], [x - w / 2, y - 8.6 * k - h], [x - w / 2, low + h + 3]];
     const o = P[id] && P[id].i === i ? P[id] : (P[id] = { i, n: -1, a: 0, t: 0 }); let best = 0, least = Infinity, here = 0;
     spots.forEach(([l, t], n) => { const cost = this.covers(l, t, w, h, ball) * 40 + n * 0.35; if (n === o.n) here = cost; if (cost < least) { least = cost; best = n; } });
     if (o.n < 0) o.n = o.to = best;
@@ -304,7 +308,10 @@ class MatchView {
     if (o.to === o.n && best !== o.n && here - least > 3 && (this.t - o.t > 400 || here > 24)) { o.to = best; o.t = this.t; }
     const out = o.to !== o.n || here > 26, g = this.dt / 70; o.a = Math.max(0, Math.min(1, o.a + (out ? -g : g)));
     if (o.a <= 0 && o.to !== o.n) o.n = o.to;
-    const [l, t] = spots[o.n]; return [Math.max(2, Math.min(this.W - w - 2, l)), Math.max(2, Math.min(this.H - h - 2, t)), o.a];
+    const l = Math.max(2, Math.min(this.W - w - 2, spots[o.n][0])), t = Math.max(2, Math.min(this.H - h - 2, spots[o.n][1])), bx = ball[0] + ball[2] / 2, by = ball[1] + ball[3] / 2, r = ball[2] / 4;
+    // (a hard ball is there before anything could fade: what would lie on it is gone at once)
+    if (bx > l - r && bx < l + w + r && by > t - r && by < t + h + r) o.a = 0;
+    return [l, t, o.a];
   }
 
   /** The name of man i near him. */
@@ -313,7 +320,7 @@ class MatchView {
     const s = this.word(text, ink, paper, size), [x, y, a] = this.beside(id, i, s.w, s.h, k, ball);
     if (a < 0.06) return;
     c.globalAlpha = a; c.drawImage(s.pic, x, y, s.w, s.h); c.globalAlpha = 1;
-    this.boxes.push([x, y, s.w, s.h]);
+    this.boxes.push([x, y, s.w, s.h, id]);
   }
 
   /** How much of a box lies over the ball (counts most), over men, over what is written already, or outside: 0 = nothing. */
@@ -338,7 +345,7 @@ class MatchView {
     const at = this.spot.style; at.left = `${(this.W ? (x / this.W) * 100 : 50).toFixed(2)}%`; at.top = `${(this.H ? (y / this.H) * 100 : 50).toFixed(2)}%`; at.width = `${w.toFixed(0)}px`; at.height = `${h.toFixed(0)}px`;
     if (ready < 1) this.waited = this.t;
     if (!c || (!hand && ready >= 1 && !(this.t - this.waited < 420))) return;
-    this.boxes.push([x, y, w, h]); c.globalAlpha = a;
+    this.boxes.push([x, y, w, h, 'gauge']); c.globalAlpha = a;
     c.fillStyle = INK; c.fillRect(x, y, w, h);
     const bars = hand ? 11 : 7, share = hand ? hand.power : ready, step = (w - 6 - h * 0.3) / bars, tall = h - 5, lean = tall * 0.42;
     for (let q = 0; q < bars; q++) {
@@ -381,20 +388,20 @@ class MatchView {
       const dir = t.left ? Math.PI : t.right ? 0 : t.up ? -Math.PI / 2 : Math.PI / 2, ax = t.right ? t.x + t.w - 7 : t.x + 7, ay = t.y + t.h / 2;
       c.fillStyle = INK; c.fillRect(t.x, t.y, t.w, t.h); c.drawImage(t.s.pic, t.right ? t.x : t.x + 13, t.y, t.s.w, t.s.h);
       c.fillStyle = PAPER; c.beginPath(); for (const o of [0, 2.3, -2.3]) { const X = ax + Math.cos(dir + o) * 5, Y = ay + Math.sin(dir + o) * 5; if (o) c.lineTo(X, Y); else c.moveTo(X, Y); } c.closePath(); c.fill();
-      this.boxes.push([t.x, t.y, t.w, t.h]);
+      this.boxes.push([t.x, t.y, t.w, t.h, 'tab']);
     });
   }
 
-  /** The logos of the 플레이스타일 at work stand beside their players for LOGO_MS (mine and the other side's). */
-  styles(c, f) {
-    this.logos = this.logos.filter((l) => this.t - l.t0 < LOGO_MS && f.phase !== 'over');
+  /** The logos of the 플레이스타일 at work stand beside their players for LOGO_MS (mine and the other side's), as every sign off the ball. */
+  styles(c, f, k, ball) {
+    this.logos = this.logos.filter((l) => this.t - l.t0 < LOGO_MS && f.phase !== 'over' || void (this.places[`logo${l.i}`] = null));
     const size = this.W >= ROOM ? 26 : 21;
     for (const l of this.logos) {
-      const m = this.actors.men[l.i], t = this.t - l.t0, all = l.ids.length * (size + 2), grow = this.reduced() ? 1 : t < 210 ? 0.5 + 0.65 * Math.min(1, t / 170) : Math.max(1, 1.15 - (t - 210) / 700), left = Math.min(1, (LOGO_MS - t) / 260), s = size * grow;
-      let x = this.px(m.x + 1.7) + 2; if (x + all > this.W) x = this.px(m.x - 1.7) - all - 2;
-      const y = this.py(m.y - 5.4) - (1 - left) * 8; c.globalAlpha = Math.max(0, left);
+      const t = this.t - l.t0, all = l.ids.length * (size + 2), grow = this.reduced() ? 1 : t < 210 ? 0.5 + 0.65 * Math.min(1, t / 170) : Math.max(1, 1.15 - (t - 210) / 700), left = Math.min(1, (LOGO_MS - t) / 260), s = size * grow;
+      const [x, y0, a] = this.beside(`logo${l.i}`, l.i, all, size, k, ball, true), y = y0 - (1 - left) * 8; if (a < 0.06) continue;
+      c.globalAlpha = Math.max(0, left) * a;
       l.ids.forEach((id, n) => { const p = this.logo(id); if (p) c.drawImage(p, x + n * (size + 2) + (size - s) / 2, y + (size - s) / 2, s, s); });
-      c.globalAlpha = 1; this.boxes.push([x, y, all, size]);
+      c.globalAlpha = 1; this.boxes.push([x, y, all, size, 'logo']);
     }
   }
   /** A logo as a picture; null until the browser has read it. */

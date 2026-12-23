@@ -236,7 +236,7 @@ export class Actors {
     this.reduced = reduced;
     this.men = Array.from({ length: 2 * N }, (_, i) => new Body(i));
     this.tick = NaN; this.now = 0; this.party = null;
-    this.ball = { x: 0, y: 0, z: 0, X: 0, Y: 0, r: BALL_R, m: ballTurn(), ox: 0, oy: 0, tau: 0.05, held: -1, mode: '', trail: [], gx: 0, gy: 0, side: 1, lead: 0 };
+    this.ball = { x: 0, y: 0, z: 0, X: 0, Y: 0, r: BALL_R, m: ballTurn(), ox: 0, oy: 0, tau: 0.05, held: -1, mode: '', trail: [], side: 1, lead: 0, sx: 0, sy: 0 };
   }
 
   setTeams(teams) { this.men.forEach((m, i) => { const t = teams[m.side], p = t && t.players[i % N]; if (p) m.wear(p, i); }); }
@@ -267,7 +267,7 @@ export class Actors {
     for (const m of M) {
       const k = P[m.i].act && P[m.i].act.kind, back = cut ? 0 : Math.exp(-dt / 0.45);
       if (cut) m.ox = m.oy = 0;
-      m.firm = f.ball.owner === m.i ? 0 : k && (AT_BALL.has(k) || k === 'dive') ? 0.2 : m.gk || f.ctl[m.side] === m.i ? 0.4 : 1;
+      m.firm = f.ball.owner === m.i ? 0 : k && (AT_BALL.has(k) || k === 'dive') ? 0.2 : m.gk ? 0.4 : f.ctl[m.side] === m.i ? 0.25 : 1;
       m.tx = m.ox * back; m.ty = m.oy * back;
     }
     for (let go = 0; go < (cut ? 6 : 3); go++) for (let i = 0; i < P.length; i++) for (let k = i + 1; k < P.length; k++) {
@@ -310,7 +310,7 @@ export class Actors {
     const g = this.party;
     if (g.who < 0) return;
     g.t += dt;
-    const kind = hash(`joy${f.goals.length}${g.who}`) % 5, sc = g.p[g.who], stop = kind === 2 ? 1.15 : 1.9;
+    const kind = hash(`joy${f.goals.length}${g.who}`) % 5, sc = g.p[g.who], stop = kind === 2 ? 1.05 : 1.45;
     f.players.forEach((p, i) => {
       const o = g.p[i];
       if (p.x !== o.fx || p.y !== o.fy) { if (o.fx !== undefined && Math.hypot(p.x - o.fx, p.y - o.fy) > 0.01) o.led = true; o.fx = p.x; o.fy = p.y; }
@@ -319,7 +319,8 @@ export class Actors {
       if (i === g.who) { if (g.t < stop) { tx = g.tx; ty = g.ty; top = 7.6; } }
       else if (mate) {
         const n = i % N, d = Math.hypot(sc.x - o.x, sc.y - o.y), a = 0.6 + n * 1.15, near = 2.3;
-        if (g.t > 0.12 + 0.05 * n) { tx = sc.x + Math.cos(a) * near; ty = sc.y + Math.sin(a) * near * 0.8; top = d > 6 ? 9 : 6; }
+        // (to where he will be, not to where he is)
+        if (g.t > 0.1 + 0.04 * n) { tx = sc.x + sc.vx * 0.5 + Math.cos(a) * near; ty = sc.y + sc.vy * 0.5 + Math.sin(a) * near * 0.8; top = d > 12 ? 13 : d > 5 ? 10.5 : 6; }
       } else if (Math.floor(i / N) !== Math.floor(g.who / N) && i % N !== N - 1 && (i % 3) === 0 && g.t > 0.7) { tx = o.x + (FIELD.w / 2 > o.x ? 3 : -3); ty = o.y; top = 1.3; }
       const dx = tx - o.x, dy = ty - o.y, d = Math.hypot(dx, dy), want = Math.min(top, d * 4), a = part(dt, 0.16);
       o.vx += ((d > 0.05 ? (dx / d) * want : 0) - o.vx) * a; o.vy += ((d > 0.05 ? (dy / d) * want : 0) - o.vy) * a;
@@ -369,8 +370,8 @@ export class Actors {
       want = m.levelAt + clamp(wrap(want - m.levelAt), -most, most);
       if (!act && !m.lies && m.rise >= 9) m.level = 0;
     }
-    const d = wrap(want - m.a), was = m.a;
-    m.a += clamp(d * part(dt, m.dive || (act && m.turnTo) ? 0.045 : 0.062), -17 * dt, 17 * dt);
+    const d = wrap(want - m.a), was = m.a, top = (key === 'stumble' ? 8 : m.dive || (act && m.turnTo) ? 17 : 13) * dt;
+    m.a += clamp(d * part(dt, m.dive || (act && m.turnTo) ? 0.045 : 0.062), -top, top);
     m.turning += ((dt > 0 ? wrap(m.a - was) / dt : 0) - m.turning) * part(dt, 0.06);
     m.ca = Math.cos(m.a); m.sa = Math.sin(m.a);
     const af = m.ca * m.ax + m.sa * m.ay;
@@ -497,14 +498,26 @@ export class Actors {
     this.put(`hold${m.i}`, gx, gy, z, kind === 'dive' ? 0.03 : 0.07, dt, cut, f.ball);
   }
 
+  /**
+   * The boot (the forehead) goes to the ball as far as a leg can; what is missing the ball comes to meet it, over the last
+   * pictures before the contact. `at` = the joint that plays it, `gap` = how far from it the middle of the ball belongs.
+   */
+  bring(m, act, u, at, gap) {
+    if (!(u > -0.6) || u > 0) return;
+    const B = this.ball, w = smooth((u + 0.6) / 0.55), d = facing(act.dir), c = Math.cos(d), s = KY * Math.sin(d), l = Math.hypot(c, s) || 1, low = at === JOINT.HEAD ? 0 : BALL_R * 0.55 * Math.exp(-B.z / 0.5);
+    const bx = B.x - B.sx, by = B.y - B.sy, gx = m.j.x[at] + (c / l) * gap - (B.X - B.sx), gy = m.j.y[at] + (s / l) * gap - low - (B.Y - B.sy), far = Math.hypot(gx, gy);
+    if (far > 4) return;
+    const k = far > 2 ? 2 / far : 1, X = B.X - B.sx, Y = B.Y - B.sy; B.sx = gx * k * w; B.sy = gy * k * w; B.x = bx + B.sx; B.y = by + B.sy; B.X = X + B.sx; B.Y = Y + B.sy;
+  }
+
   /** The ball at (x, y), its underside z over the grass. mode = who has it: when that changes it goes over there from where it was. */
   put(mode, x, y, z, tau, dt, cut, b) {
     const B = this.ball;
     if (mode !== B.mode) {
       const near = B.mode && !cut && Math.hypot(B.x - x, B.y - y) < 7;
-      B.ox = near ? B.x - x : 0; B.oy = near ? B.y - y : 0; B.oz = near ? B.z - z : 0; B.tau = tau; B.mode = mode;
-    } else { const k = Math.exp(-dt / B.tau); B.ox *= k; B.oy *= k; B.oz *= Math.exp(-dt / Math.max(B.tau, mode === 'free' ? 0 : 0.07)); }
-    x += B.ox; y += B.oy; z = Math.max(0, z + B.oz);
+      B.ox = near ? B.x - x : 0; B.oy = near ? B.y - y : 0; B.oz = near ? B.z - z : 0; B.tau = tau; B.mode = mode; B.sx = B.sy = 0;
+    } else { const k = Math.exp(-dt / B.tau), g = cut ? 0 : Math.exp(-dt / 0.05); B.ox *= k; B.oy *= k; B.oz *= Math.exp(-dt / Math.max(B.tau, mode === 'free' ? 0 : 0.07)); B.sx *= g; B.sy *= g; }
+    x += B.ox + B.sx; y += B.oy + B.sy; z = Math.max(0, z + B.oz);
     const q = raised(x, y, z + 0.11), Y = q[1] - LIFT * Math.exp(-z / 0.5);
     if (!cut && dt > 0) {
       const air = clamp(z / 0.4, 0, 1), v = Math.hypot(b.vx, b.vy), held = mode[0] === 'h';
@@ -549,6 +562,7 @@ export class Actors {
     for (const s of [LEFT, RIGHT]) if (taken[s]) { const o = FOOT[s], ft = m.feet[s]; ft.f = p[o[0]]; ft.r = p[o[1]]; ft.z = p[o[2]]; ft.h = p[o[3]]; ft.y = p[o[4]]; }
     this.gloves(m, f, act, u, dt, cut);
     solve(p, m.x + m.shx, m.y + m.shy, m.a, m.j, { tall: m.look.tall, wide: m.look.wide, hands: m.handW > 0.01 ? m.hands : null });
+    if (KICKS.has(kind)) this.bring(m, act, u, m.left ? JOINT.LT : JOINT.RT, BALL_R + 0.12); else if (kind === 'header') this.bring(m, act, u, JOINT.HEAD, BALL_R + 0.5);
   }
 
   /** A ball on its way to this man, almost there: { name (foot, thigh or chest), left, u -1 .. 0 }, else null. */
@@ -587,12 +601,16 @@ export class Actors {
     if (!has && at && u <= 0) { m.hx = B.X; m.hy = B.Y; m.hz = (B.z * UP + 0.55) / (KZ * m.u); }
     // the dive carries him as far as the ball asks
     const size = { tall: m.look.tall, wide: m.look.wide }, J = JOINT, j = m.j; let sx = 0, sy = 0;
+    if (kind === 'header' && u <= 0.02) {
+      const J1 = JOINT.HEAD, d = facing(act.dir), c = Math.cos(d), s1 = KY * Math.sin(d), l = Math.hypot(c, s1) || 1, reach = BALL_R + 0.5, w = smooth(1 + u);
+      solve(m.p, m.x, m.y, m.a, j, size); sx = clamp(B.X - B.sx - (c / l) * reach - j.x[J1], -1.8, 1.8) * w; sy = clamp(B.Y - B.sy - (s1 / l) * reach - j.y[J1], -1.2, 1.2) * w;
+    }
     if (kind === 'dive' && m.hx !== undefined) {
       solve(m.p, m.x, m.y, m.a, j, size);
       const w = u <= 0 ? smooth((u + 0.8) / 0.8) : 1;
       sx = clamp(m.hx - lerp(j.x[J.CHEST], (j.x[J.LH] + j.x[J.RH]) / 2, 0.92), -2.6, 2.6) * w; sy = clamp(m.hy - lerp(j.y[J.CHEST], (j.y[J.LH] + j.y[J.RH]) / 2, 0.92), -3.4, 3.4) * w;
     }
-    const k = cut ? 1 : part(dt, kind === 'dive' ? 0.035 : 0.16); if (kind !== 'dive' || u <= 0 || cut) { m.shx += (sx - m.shx) * k; m.shy += (sy - m.shy) * k; }
+    const k = cut ? 1 : part(dt, kind === 'dive' ? 0.035 : kind === 'header' && u <= 0.02 ? 0.02 : 0.16); if (kind !== 'dive' || u <= 0 || cut) { m.shx += (sx - m.shx) * k; m.shy += (sy - m.shy) * k; }
     if (has) { solve(m.p, m.x + m.shx, m.y + m.shy, m.a, j, size); this.carry(m, f, dt, cut); m.hx = B.X; m.hy = B.Y; m.hz = (B.z * UP + 0.55) / (KZ * m.u); }
     if (m.handW > 0.01) {
       // one glove each side of it
