@@ -19,7 +19,7 @@
 | Picture | today's SVG behind the interface of 11 | figures |
 | Scenery on a canvas (12) | plain ground and goals, used by nobody yet | stadium, then figures |
 | Stories (13) | none: the match is drawn as it is; 건너뛰기 works | show |
-| Sound (14) | hands the old effects on | sound |
+| Sound (14) | works: effects, crowd, four volumes | |
 | HUD: mood, stamina, plan, next man, statistics | all of it in the frame or in `onEnd`; nothing shown | UI |
 
 ## 2. Files and owners
@@ -289,7 +289,7 @@ The match itself waits, on both screens alike, for `STOPS` = { start 1.6, goal 2
 `createMatchSound({ sfx, me })` in `snd/match-sound.js`, called by `live.js`, the show and the scenes:
 
 - `event(ev)`: every event at the moment it is drawn.
-- `scene(sceneOf(f, { me: 0, left: 138.5, venue: 'night' }))` before every picture: `{ phase: 'play', danger: 0.77, possession: 0, score: [0, 0], time: 11.5, left: 138.5, pace: 7.7, run: false, venue: 'night', x: 71.2, ball: [70.4, 40.1], win: -1 }`. `pace`, `run`, `x` = my steered man, for his steps (two to a stride of `1.25 + 0.37 * pace` m, as the drawn men step). A picture that counts them may add `step` = how many steps he has made: then each is heard as his foot comes down. `venue` sets the ground under the feet, the echo and how many people there are (`crowd` of `view/venues.js`).
+- `scene(sceneOf(f, { me: 0, left: 138.5, venue: 'night' }))` before every picture: `{ phase: 'play', danger: 0.77, possession: 0, score: [0, 0], time: 11.5, left: 138.5, pace: 7.7, run: false, venue: 'night', x: 71.2, has: true, ball: [70.4, 40.1], win: -1 }`. `pace`, `run`, `x`, `has` (the ball is his) = my steered man, for his steps (two to a stride of `1.25 + 0.37 * pace` m, as the drawn men step) and his touches on the run. A picture that counts them may add `step` = how many steps he has made: then each is heard as his foot comes down. `venue` sets the ground under the feet, the echo and how many people there are (`crowd` of `view/venues.js`).
 - `stop()`: after an `end` the ground sinks by itself over seconds; without one, or a second time, everything fades at once.
 - An event whose `n` was told before is a replay: only the ball and the bodies sound, softer; nobody whistles and the crowd does not answer again.
 

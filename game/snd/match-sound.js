@@ -14,7 +14,7 @@ export function sceneOf(f, { me, left, venue }) {
   const k = f.ball.owner, mine = me >= 0 ? f.players[f.ctl[me]] : null;
   return {
     phase: f.phase, danger: f.danger, possession: k < 0 ? -1 : Math.floor(k / N), score: f.score, time: f.clock, left, pace: mine ? Math.hypot(mine.vx, mine.vy) : 0, run: !!mine && !!mine.run, venue,
-    x: mine ? mine.x : f.ball.x, ball: [f.ball.x, f.ball.y], win: f.win,
+    x: mine ? mine.x : f.ball.x, has: !!mine && k === f.ctl[me], ball: [f.ball.x, f.ball.y], win: f.win,
   };
 }
 
@@ -23,9 +23,9 @@ export function sceneOf(f, { me, left, venue }) {
  *   event(ev)       something happened, at the moment it is drawn (an event of a frame, told once)
  *   scene(s)        how the match stands (sceneOf), before every picture: { phase, danger -1..1 (+ the home side attacks),
  *                   possession 0 | 1 | -1, score [home, away], time (s played), left (s to play), pace, run (how fast my man
- *                   runs, m/s, and whether he sprints: his steps), venue, x (where he is), ball [x, y], win (the side that
- *                   has won, -1) }. s.step, when the picture counts them: the steps he has made, so that his feet are heard
- *                   as they come down
+ *                   runs, m/s, and whether he sprints: his steps), venue, x (where he is), has (the ball is his), ball
+ *                   [x, y], win (the side that has won, -1) }. s.step, when the picture counts them: the steps he has made,
+ *                   so that his feet are heard as they come down
  *   stop()          the match is over (what sounds sinks by itself) or left (it fades at once)
  */
 export function createMatchSound({ sfx, me = 0 }) {
@@ -98,7 +98,10 @@ export function createMatchSound({ sfx, me = 0 }) {
     else { stride += (dt * 2 * s.pace) / (1.25 + 0.37 * s.pace); if (stride >= 1) { stride %= 1; due = true; } }
     if (!due || !DESK.now) return;
     foot = 1 - foot;
-    play('step', { power: clamp(s.pace / 14 + (s.run ? 0.25 : 0), 0, 1), pan: clamp(panOf(s.x) + (foot ? 0.05 : -0.05), -0.5, 0.5) });
+    const pan = clamp(panOf(s.x) + (foot ? 0.05 : -0.05), -0.5, 0.5);
+    play('step', { power: clamp(s.pace / 14 + (s.run ? 0.25 : 0), 0, 1), pan });
+    // with the ball at his feet he pushes it on with every second step
+    if (s.has && foot) play('tap', { power: clamp(s.pace / 14, 0, 1), pan });
   }
 
   return {

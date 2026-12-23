@@ -43,7 +43,7 @@ const PLAY = {
   lob: (p) => [pitch('long', along(LOUD.long, p) - 1, { low: 2800, rate: 1.05 })], long: (p) => [pitch('long', along(LOUD.long, p), { low: bright(p) * 1.3 })], punt: (p) => [pitch('long', along(LOUD.long, p) + 1, { rate: 0.95 })], throw: () => [pitch('scuff', -39, { low: 2200 })],
   shot: (p) => [pitch('shot', along(LOUD.shot, p), { low: bright(p) * 1.4 })], power: (p) => [pitch('shot', along(LOUD.shot, p) + 0.7, { rate: 0.94 })], volley: (p) => [pitch('shot', along(LOUD.shot, p), { rate: 1.07 })],
   finesse: (p) => [pitch('shot', along(LOUD.shot, p) - 1.5, { rate: 1.05, low: 5200 }), pitch('scuff', -38)], chip: (p) => [pitch('pass', along(LOUD.chip, p), { rate: 0.94 }), pitch('scuff', -36)], header: (p) => [pitch('head', along(LOUD.header, p))],
-  touch: (p) => [pitch('touch', along(LOUD.touch, p), { low: bright(p) * 1.6 })], tap: () => [pitch('touch', -43, { low: 1700 })], deflect: (p) => [pitch('tackle', -36 + 12 * p, { low: 2400 })],
+  touch: (p) => [pitch('touch', along(LOUD.touch, p), { low: bright(p) * 1.6 })], tap: (p) => [pitch('touch', -41 + 5 * p, { low: 2200, wide: 0.06 })], deflect: (p) => [pitch('tackle', -36 + 12 * p, { low: 2400 })],
   bounce: (p, o, g) => [pitch(g.hard ? 'bounceHard' : 'bounce', along(LOUD.bounce, p), { low: 900 * 2 ** (p * 9) }), ...(g.dirt ? [pitch('stepDirt', along(LOUD.bounce, p) - 7, { low: 5000 })] : [])],
   // men on the ground
   step: (p, o, g) => [pitch(g.hard ? 'stepHard' : g.dirt ? 'stepDirt' : 'step', -44 + 10 * p, { low: 2600 + 4200 * p, wide: 0.07 })], turn: (p, o, g) => [g.hall ? pitch('squeak', -39) : pitch('scuff', -38, { low: 4500 })],
