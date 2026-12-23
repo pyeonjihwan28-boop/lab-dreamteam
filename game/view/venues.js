@@ -14,7 +14,7 @@ import { FIELD as GREEN, GOLD, INK, TURF } from '../palette.js';
 const place = (seed, over) => Object.freeze({ ...TURF, back: 'stand', far: 'stand', crowd: 0.5, light: 'night', sky: [INK], ground: 'grass', mow: 'bands', wear: 0.5, bench: 'dugout', seed, ...over });
 /** By the venue's key: `art` of a stadium in league-data.js. */
 export const VENUES = Object.freeze({
-  lawn: place(3, { a: '#145a33', b: '#104a2a', shade: '#0a3f22', back: 'lab', far: 'trees', crowd: 0.2, light: 'day', sky: ['#4d7d8c', '#6b98a0', '#8fb3b0'], mow: 'park', wear: 0.45, bench: 'tent' }),
+  lawn: place(3, { a: '#285c22', b: '#1f4d1c', shade: '#103318', back: 'lab', far: 'trees', crowd: 0.2, light: 'day', sky: ['#4d7d8c', '#6b98a0', '#8fb3b0'], mow: 'park', wear: 0.45, bench: 'tent' }),
   dirt: place(5, { a: '#5b462c', b: '#523f27', shade: '#3d2e1b', back: 'dorm', far: 'fence', crowd: 0.2, light: 'dusk', sky: ['#33304a', '#6a4552', '#b0654a'], ground: 'dirt', bench: 'tent' }),
   cage: place(7, { a: '#0c5337', b: '#0a4930', shade: '#063522', back: 'gym', far: 'cage', crowd: 0.25, ground: 'turf' }),
   turf: place(11, { a: '#105529', b: '#0c4a23', shade: '#083a1d', back: 'hall', far: 'steps', crowd: 0.35, light: 'dusk', sky: ['#2c3150', '#5a4a66', '#a8694f'], ground: 'turf' }),
