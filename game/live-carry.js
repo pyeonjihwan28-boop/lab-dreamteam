@@ -125,8 +125,8 @@ export function options(st, side, c, x, y, { held = false, first = false } = {})
       if (hyp(v.X[j] - x, v.Y[j] - y) > PIERCE_R && on > 1 && on < gl - 2 && off < 2.6) block *= on < 9 ? 0.6 + 0.4 * between(off, 0.6, 2.2) : 0.85 + 0.15 * between(off, 0.6, 2.2);
     }
     const p = free * block * (near < 2 ? 0.8 : 1) * (first ? 0.85 : 1), k = st.players[(1 - side) * N + N - 1], ky = side ? H - k.y : k.y;
-    // the corner the keeper is further from; seen wrongly now and then
-    const up = (ky > MID_Y ? -1 : 1) * (whim(st, c, Math.floor(st.tick / 20), 5) < 0.12 ? -1 : 1), d = hyp(gx, gy);
+    // the corner the keeper is further from
+    const up = ky > MID_Y ? -1 : 1, d = hyp(gx, gy);
     // (what is there now: a chance passed on seldom comes back, so it counts whole)
     // (held right across the way to the goal the stick bends the ball: now and then)
     const bends = whim(st, c, Math.floor(st.tick / 40), 6) < 0.25;
@@ -241,6 +241,8 @@ function act(st, side, c, out, q) {
     const a = m.aim * mood(st, c, st.tick, 77), x = mx * Math.cos(a) - my * Math.sin(a), y = mx * Math.sin(a) + my * Math.cos(a);
     mx = x; my = y;
   }
+  // a shot that does not go where he meant it: somewhere between the corners
+  if (q.k === 'shoot' && whim(st, c, st.tick, 78) < m.wide) my *= whim(st, c, st.tick, 79) * 1.1 - 0.5;
   out.mx = f * mx; out.my = f * my; out.k = q.k; out.to = q.to; out.p = q.pw;
   if (KEY[q.k]) { out[KEY[q.k]] += 1; out.wait = T(0.3); }
 }

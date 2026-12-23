@@ -94,12 +94,13 @@ export const LEVEL_EVEN = 'normal';
 export const isLevel = (id) => LEVELS.some((l) => l.id === id);
 
 /**
- * How a head works, by level: it notices what the ball does after react .. react + spread (s), looks again every look s when he has the
- * ball, misjudges what an option is worth by err (one gauss, share of it) and his foot by aim (rad), waits patience s at a
- * man before he goes for the ball, and stands so much further off (m).
+ * How a head works, by level: it notices what the ball does after react .. react + spread (s), looks again every look s when it has the
+ * ball, plays it on after settle times the usual wait, misjudges what an option is worth by err (one gauss, share of it) and its foot by
+ * aim (rad), puts `wide` of its shots where it did not mean them, waits patience s at a man before it goes for the ball, stands
+ * so much further off (m), is so many times slower to start a run in behind (runs), and goes at them from so far up only (zone, share of the plan's).
  */
 export const MINDS = Object.freeze([
-  { react: 0.32, spread: 0.12, look: 0.3, settle: 1.7, err: 0.5, aim: 0.09, patience: 0.5, off: 1.3 },
-  { react: 0.19, spread: 0.1, look: 0.17, settle: 1, err: 0.2, aim: 0.035, patience: 0.13, off: 0 },
-  { react: 0.16, spread: 0.06, look: 0.12, settle: 0.75, err: 0.07, aim: 0.015, patience: 0.05, off: -0.2 },
+  { react: 0.4, spread: 0.12, look: 0.5, settle: 3, err: 2.2, aim: 0.25, wide: 1, patience: 1.3, off: 3, runs: 5, zone: 0.6 },
+  { react: 0.27, spread: 0.1, look: 0.3, settle: 1.5, err: 0.85, aim: 0.06, wide: 0.5, patience: 0.4, off: 0.5, runs: 2, zone: 1 },
+  { react: 0.18, spread: 0.08, look: 0.17, settle: 1, err: 0.2, aim: 0.02, wide: 0.2, patience: 0.15, off: 0, runs: 1, zone: 1 },
 ]);

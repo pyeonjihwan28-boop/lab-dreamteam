@@ -28,8 +28,8 @@ export function watch(st) {
   if (l.length > TURNS) l.shift();
 }
 
-/** How a side thinks: the computer's by its level, the team-mates of somebody who plays by hand always as 보통. */
-export const mindOf = (st, side) => MINDS[st.ai[side] ? st.lv : 1];
+/** How a side thinks: the computer's by its level, the team-mates of somebody who plays by hand as well as anybody can. */
+export const mindOf = (st, side) => MINDS[st.ai[side] ? st.lv : MINDS.length - 1];
 
 /** In how many ticks a side notices turn e of the ball: what its own man did a little sooner than what an opponent did. */
 function lagOf(st, side, e) {

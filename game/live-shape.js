@@ -33,6 +33,8 @@ export const SHAPE = Object.freeze({
   bite: 0.7, cover: 11, goalSide: 2.4, ballSide: 0.16, markNear: 32, markFar: 88,
   // the ball just lost: for so long the nearest goes at it wherever that is, if he is this near
   counterS: 3, counterR: 12,
+  // from so near a hand that runs at the man with the ball counts as the one who presses (one that stands there does not: the team presses by itself)
+  goesFor: 5,
   // their patience with a side that keeps the ball far away (s), and how much further up they press after that (share of the pitch a second)
   waits: 5, comes: 0.06,
   // nearer than this (m) to a team-mate he makes room on his way
@@ -92,8 +94,8 @@ function soonest(st, men, not = -1) {
 const givenUp = (st) => { const b = st.ball; return b.owner < 0 && b.to >= 0 && !!b.rcv && b.rcv.t <= 0; };
 /** Who has the ball as this side sees it (1 ours, 0 theirs), and whom it is about. */
 function whose(st, side, v, m) {
-  const b = v.b, k = b.owner >= 0 ? b.owner : b.to, off = givenUp(st);
-  if (off && st.players[k].side === side) return [1, soonest(st, v.mine, k)[1]];
+  const b = v.b, k = b.owner >= 0 ? b.owner : b.to, off = givenUp(st) ? st.ball.to : -1;
+  if (off >= 0 && st.players[off].side === side) return [1, soonest(st, v.mine, off)[1]];
   if (k >= 0) return [st.players[k].side === side ? 1 : 0, k];
   if (b.shot >= 0 && hyp(b.vx, b.vy) > 14) return [m.has < 0 ? 0 : m.has, m.on];   // a shot: nobody's yet
   if (!b.now) return [m.has < 0 ? 0 : m.has, m.on];
@@ -187,7 +189,7 @@ function attack(st, side, v, m, o, men, give, next, was) {
   const runs = held('run').filter((i) => (st.tick - was[st.players[i].slot].t) * DT < S.runS);
   for (const i of runs) { const w = was[st.players[i].slot]; give(i, 'run', w.ax, w.ay); take(i); }
   const room = v.last < W - 13, quick = (st.tick - m.since) * DT < 4 && v.foes.filter((j) => v.X[j] > cx).length < 4;
-  const gap = (quick ? 0.4 : o.runs) + 1.4 * whim(st, m.ran, side);
+  const gap = (quick ? 0.4 : o.runs) * mindOf(st, side).runs + 1.4 * whim(st, m.ran, side);
   if (settled && room && foeNear > 2.4 && runs.length < (quick ? 2 : 1) && (st.tick - m.ran) * DT > gap && cx > W * 0.3 && left.length > 1) {
     let who = -1, best = -Infinity, ry = 0;
     for (const i of left) {
@@ -229,6 +231,12 @@ function homeWithout(st, i, o, bx, by) {
   return [x, clamp(MID_Y + (p.bfy - MID_Y) * o.tight + (by - MID_Y) * S.shift, 3, H - 3)];
 }
 
+/** Is man i near (x, y) and on his way there, and not behind it? */
+function at(v, i, x, y) {
+  const dx = x - v.X[i], dy = y - v.Y[i], d = hyp(dx, dy);
+  return dx > -2 && d < SHAPE.goesFor && v.VX[i] * dx + v.VY[i] * dy > 2 * d;
+}
+
 /** How dangerous an opponent without the ball is where he stands (0..1): near our goal, and in front of it. */
 const threat = (x, y) => (1 - between(hyp(x, (y - MID_Y) * 0.8), 10, 105)) * (1 - 0.35 * between(Math.abs(y - MID_Y), 16, 48));
 
@@ -258,14 +266,14 @@ function defend(st, side, v, m, o, men, give, next, was, hand) {
   // one goes at the man on the ball: who is there soonest from our goal's side. High up the pitch only when we press, or have just lost it
   const lost = (st.tick - m.since) * DT < S.counterS && o.h > -0.5;
   // (who only keeps the ball back there is not left alone with it for ever: the longer, the further out they come)
-  const inZone = bx < W * (o.zone + Math.max(0, (st.tick - m.since) * DT - S.waits) * S.comes);
+  const inZone = bx < W * (o.zone * mind.zone + Math.max(0, (st.tick - m.since) * DT - S.waits) * S.comes);
   let bd = Infinity;
   for (const i of left) {
     const d = hyp(v.X[i] - qx - v.VX[q >= 0 ? q : i] * 0.3, v.Y[i] - qy) + Math.max(0, v.X[i] + 1 - qx) * 1.1 + gone(i) - keep(i, 'press') - keep(i, 'screen');
     if (d < bd) { bd = d; press = i; }
   }
-  // (a hand that is at him already, from the right side, needs a cover, not a second man at the ball)
-  const taken = hand >= 0 && st.players[hand].pos !== 'GK' && hyp(v.X[hand] - bx, v.Y[hand] - by) < 4 && v.X[hand] < bx + 1;
+  // (a hand that is at him already, or runs at him, from the right side: he needs a cover then, not a second man at the ball)
+  const taken = hand >= 0 && st.players[hand].pos !== 'GK' && at(v, hand, qx, qy);
   if (press >= 0) {
     if ((inZone || (lost && bd < S.counterR)) && !taken) give(press, 'press', qx, qy, q);
     else if (taken) give(press, 'cover', qx, qy, q);
