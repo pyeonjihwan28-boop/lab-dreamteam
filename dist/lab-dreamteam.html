@@ -8379,6 +8379,7 @@ dialog.trd-dlg.is-pick { height: min(760px, calc(100% - 32px)); }
 .lv-fxbtn { justify-self: start; min-height: 44px; padding: 0 14px; border: 1px solid #4d4d4d; border-radius: 99px; background: transparent; color: var(--paper, #fff); font: 700 14px/1 var(--f-body); cursor: pointer; }
 .lv-fxbtn.is-off { color: #b3b3b3; border-style: dashed; }
 .lv-fxbtn:focus-visible { outline: 2px solid var(--green, #1ed760); outline-offset: 2px; }
+.lv-how-tap { display: none; }
 .lv-how-touch { order: 1; margin: 0; color: #b3b3b3; font: 700 13px/1.4 var(--f-body); }
 .lv-fxbtn { order: 2; }
 .lv-how .btn { min-height: 44px; min-width: 88px; }
@@ -8405,7 +8406,45 @@ dialog.trd-dlg.is-pick { height: min(760px, calc(100% - 32px)); }
 /* fingers: the line about the stick and the buttons instead of the keys */
 @media (pointer: coarse), (hover: none) {
   .lv-how-list .is-key { display: none; }
+  .lv-how-key { display: none; }
+  .lv-how-tap { display: inline; }
   .lv-how-touch { order: 0; color: #fff; font-size: 15px; }
+}
+
+/* ---------- a phone held sideways: the pitch is the whole screen, the scoreboard and the controls lie on it ---------- */
+@media (max-height: 519px) and (orientation: landscape) and (pointer: coarse), (max-height: 519px) and (orientation: landscape) and (hover: none) {
+  body[data-view="live"] #hdr, body[data-view="live"] .bgm-now { display: none; }
+  .lv.wrap { position: absolute; inset: 0; display: block; padding: 0; }
+  .lv-stage { position: absolute; inset: 0; max-width: none; height: 100%; aspect-ratio: auto; border: 0; border-radius: 0; box-shadow: none; }
+  .lv-help { display: none; }
+  .lv > .view-head {
+    position: absolute; z-index: 5; top: 6px; left: max(8px, env(safe-area-inset-left)); right: max(8px, env(safe-area-inset-right));
+    width: auto; max-width: none; padding: 0; justify-self: stretch; justify-content: flex-end; container: none; pointer-events: none;
+  }
+  .lv > .view-head > button { pointer-events: auto; background: rgba(18, 18, 18, .72); }
+  .lv > .view-head > button:first-child { margin-right: auto; }
+  .lv > .view-head h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .lv > .view-head > .en, .lv > .view-head > button:not(:first-child) > span { display: none; }
+  .lv > .view-head > .lv-voice .lv-vbtn { pointer-events: auto; background: rgba(18, 18, 18, .72); }
+  .lv > .view-head > .lv-voice .lv-vbtn > span { display: none; }
+  .lv-board {
+    position: absolute; z-index: 4; top: 6px; left: 50%; translate: -50% 0; width: auto; max-width: calc(100% - 330px); min-width: 250px;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto; padding: 4px 12px; border: 0; border-radius: 9999px; background: rgba(18, 18, 18, .78); pointer-events: none;
+  }
+  .lv-team { font-size: 13px; }
+  .lv-score { font-size: 20px; }
+  .lv-pad {
+    position: absolute; z-index: 5; inset: auto 0 0 0; width: auto; max-width: none; grid-template-columns: auto auto; justify-content: space-between; align-items: end;
+    padding: 0 max(14px, env(safe-area-inset-right)) 12px max(14px, env(safe-area-inset-left)); pointer-events: none;
+  }
+  :root[data-pad="2"] .lv-pad { max-width: none; }
+  .lv-stick, .lv-btn { pointer-events: auto; }
+  .lv-stick { background: rgba(18, 18, 18, .34); border-color: rgba(255, 255, 255, .5); }
+  .lv-btns { gap: 10px; }
+  .lv-btn { width: 76px; height: 76px; font-size: 16px; opacity: .88; }
+  .lv-btn.is-c { width: 64px; height: 64px; opacity: .8; }
+  /* while a card or the end stands there, nothing lies over it */
+  .lv:has(.lv-how:not([hidden]), .lv-end:not([hidden]), .lv-paused:not([hidden]), .lv-pk:not([hidden])) :is(.lv-pad, .lv-board) { visibility: hidden; }
 }
 
 
@@ -33384,7 +33423,7 @@ __def("./version.js", function () {
 'use strict';
 // version.js - written by tools/stamp-version.mjs; do not edit by hand. The version of the files in game/
 // (update.js compares it with version.json on the server).
-const VERSION = '0bd4a6279f50';
+const VERSION = 'd38b05c79957';
 
 return { VERSION };
 });
@@ -35272,7 +35311,7 @@ function howHTML() {
               ${row(`${k('스페이스')} 짧게`, '<b>패스</b> · 동료 쪽 방향을 누른 채면 스루 패스', true)}
               ${row(`${k('스페이스')} 길게`, '<b>슛</b> · 오래 누를수록 강함', true)}
               ${row(`공이 없을 때 ${k('스페이스')}`, '<b>태클</b>', true)}
-              ${row(`공중볼에 ${k('스페이스')}`, '<b>점프 헤딩</b> · 골대 앞에서는 슛')}
+              ${row(`공중볼에 <span class="lv-how-key">${k('스페이스')}</span><span class="lv-how-tap">버튼</span>`, '<b>점프 헤딩</b> · 골대 앞에서는 슛')}
               ${row(k('Shift'), '<b>전력 질주</b> · 수비할 때도 사용, 공을 가지고 누르면 <b>드리블</b> 돌파', true)}
               ${row('흰 원', '공이 원에 닿으면 <b>바로 잡음</b>')}
               ${row('노란 원', '상대가 공을 가졌을 때 <b>태클 범위</b>')}

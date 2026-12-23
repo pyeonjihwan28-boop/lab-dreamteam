@@ -3313,3 +3313,5 @@ MOM 티켓 1,500 in its DEC-0014 section).
   and the leg of hero.webp fade out behind them. My round picture (lobby chip, my profile) shows a player's head instead of the first
   letter: the 대표 선수, or the one chosen in 프로필 선수 (the picture on my profile; `save.social.face` = a person id, only of a person I
   have a card of, absent = the 대표 선수). Other accounts keep the letter: the choice is not written to `profiles/`.
+- 2026-12-23 A phone held sideways (`live.css`, max-height 519 px, landscape, coarse pointer or no hover): the pitch is the whole screen; the
+  scoreboard, 뒤로, 일시정지, 조작법, the stick and the buttons lie on it, and step aside for the help card, the pause, 승부차기 and the end.
