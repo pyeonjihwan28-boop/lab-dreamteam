@@ -64,7 +64,7 @@ class Glide {
   }
 }
 
-const LAYER = `<div class="sh-in"></div><div class="sh-strap" hidden></div><p class="sh-tag" hidden></p><p class="sh-chip" hidden></p><p class="sh-count num" hidden></p><i class="sh-wipe" hidden></i><p class="sh-skip" hidden>아무 키나 누르면 건너뛰기</p>`;
+const LAYER = `<div class="sh-in"></div><div class="sh-strap" hidden></div><p class="sh-tag" hidden></p><p class="sh-chip" hidden></p><p class="sh-count num" hidden></p><i class="sh-wipe"></i><p class="sh-skip" hidden>아무 키나 누르면 건너뛰기</p>`;
 const LAYER_TOUCH = LAYER.replace('아무 키나 누르면', '화면을 누르면');
 
 /**
@@ -267,12 +267,15 @@ class Show {
     return { ...q, story: 1, score: f.score, cam: this.reduced() ? { x: mouth, y: FIELD.h / 2, zoom: big ? 0.7 : 0.95 } : R.eye.go(to, dt, 0.3), marks };
   }
 
+  /** The blade waits beside the stage, laid out: made anew for every cut it cost a second on a slow graphics card. */
+  park(el) { if (el.style.transform) el.style.transform = ''; if (el.style.opacity) el.style.opacity = ''; }
+
   /** A cut: a dark blade runs over the stage, and what is behind it has changed when it is gone. */
   sweep(now) {
     const el = this.$('.sh-wipe');
     const u = this.cutAt === null ? 9 : (now - this.cutAt) / (GOAL_S.cut * 1000);
-    if (u > 1) { this.cutAt = null; if (!el.hidden) el.hidden = true; return; }
-    el.hidden = u < -1;
+    if (u > 1) this.cutAt = null;
+    if (u > 1 || u < -1) { this.park(el); return; }
     // (it comes in fast, stands over the whole stage at the cut, and leaves on the other side)
     if (this.reduced()) { el.style.transform = 'none'; el.style.opacity = String(1 - Math.abs(u)); } else el.style.transform = `translateX(${(-130 * Math.sign(u) * Math.abs(u) ** 1.4).toFixed(1)}%) skewX(-16deg)`;
   }
@@ -351,7 +354,7 @@ class Show {
     if (!L || L.over) return;
     L.over = true;
     this.win.removeEventListener('keydown', L.stop, true); this.box.removeEventListener('pointerdown', L.stop, true);
-    this.quiet(); this.cutAt = null; this.off('.sh-wipe'); this.box.dataset.story = 'done';
+    this.quiet(); this.cutAt = null; this.park(this.$('.sh-wipe')); this.box.dataset.story = 'done';
     L.done();
   }
 
