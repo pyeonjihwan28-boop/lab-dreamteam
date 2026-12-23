@@ -435,7 +435,7 @@ function firstMan(st, hands) {
   // (the sides take turns at being asked first)
   for (let k = 0, i = (st.tick & 1) * N; k < 2 * N; k++, i = (i + 1) % (2 * N)) {
     const p = st.players[i];
-    if (i === b.no || (b.thru >> i) & 1 || p.stun > 0) continue;
+    if (i === b.no || (b.thru >> i) & 1 || p.stun > 0 || p.out) continue;
     const x = seg.x0 - p.x, y = seg.y0 - p.y, far = seg.v * DT + 4.6;
     if (x > far || x < -far || y > far || y < -far) continue;
     const c = p.pos === 'GK' ? hands.reach(st, i, seg) : meets(st, i, hands.heads);

@@ -860,6 +860,7 @@ export function createSession(o = {}) {
  * 연습: the same match in one browser, the away side played by the computer (live-sim's own player). Nothing
  * travels anywhere. o = { team, name, rival (the computer's team), rivalName, plan?, level? (live-tactics.js LEVELS), seed?,
  * seconds?, timers?, onStart, onFrame, onEnd }: the same calls as createSession's host (onEnd reason 'full' | 'quit').
+ * A stadium match played by hand adds decide, extra, edge, bench and from (live-sim createMatch).
  */
 export function createPractice(o = {}) {
   const timers = o.timers || realTimers();
@@ -867,7 +868,7 @@ export function createPractice(o = {}) {
   const names = [cleanLabel(o.name, 16) || '플레이어', cleanLabel(o.rivalName, 16) || '컴퓨터'];
   const call = (fn, ...args) => { if (typeof fn === 'function') { try { fn(...args); } catch (err) { console.error('[live-net] practice', err); } } };
   const seed = Number.isFinite(Number(o.seed)) ? Number(o.seed) : Math.floor(Math.random() * 2 ** 31);
-  const st = createMatch({ home: teams[0], away: teams[1], seed, ai: [false, true], kick: kickSide(o.kick), seconds: o.seconds, plans: [o.plan], level: o.level });
+  const st = createMatch({ home: teams[0], away: teams[1], seed, ai: [false, true], kick: kickSide(o.kick), seconds: o.seconds, plans: [o.plan], level: o.level, decide: o.decide === true, extra: o.extra, edge: o.edge, bench: o.bench, from: o.from });
   const clock = new Ticker();
   let input = readInput(null);
   let over = false, loop = 0, startT = 0, last = null;
@@ -880,7 +881,7 @@ export function createPractice(o = {}) {
     over = true;
     if (loop) timers.clearInterval(loop);
     if (startT) timers.clearTimeout(startT);
-    call(o.onEnd, { started: true, reason, me: 0, teams, names, score: st.score.slice(), goals: last ? last.goals : [], win: st.win, pk: null, stats: statsOf(st), void: false });
+    call(o.onEnd, { started: true, reason, me: 0, teams, names, score: st.score.slice(), goals: last ? last.goals : [], win: st.win, pk: last && last.pk ? last.pk.sc.slice() : null, stats: statsOf(st), void: false });
   }
   function tick() {
     const now = timers.now();

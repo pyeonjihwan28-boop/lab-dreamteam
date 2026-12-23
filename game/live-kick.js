@@ -165,7 +165,7 @@ export function aimOf(st, idx, mx, my) {
   const me = st.players[idx], sgn = sgnOf(me.side), len = hyp(mx, my), aimed = len > 0.3, far = st.ball.held > 0 && !throws(st, idx) ? ARM : FAR;
   let best = -1, bestS = -Infinity;
   for (let j = me.side * N; j < me.side * N + N; j++) {
-    if (j === idx) continue;
+    if (j === idx || st.players[j].out) continue;
     const m = st.players[j], dx = m.x - me.x, dy = m.y - me.y, d = hyp(dx, dy);
     if (d < 3 || d > far) continue;
     let s;
@@ -325,7 +325,7 @@ export function kickBack(st) {
   let best = -1, bestS = Infinity;
   for (let j = me.side * N; j < me.side * N + N; j++) {
     const m = st.players[j];
-    if (j === k || m.pos === 'GK') continue;
+    if (j === k || m.pos === 'GK' || m.out) continue;
     if (-sgn * (m.x - me.x) < 2) continue;   // not behind the kicker
     const sc = Math.abs(hyp(m.x - me.x, m.y - me.y) - 11) + (m.pos === 'MF' ? 0 : 3);
     if (sc < bestS) { bestS = sc; best = j; }

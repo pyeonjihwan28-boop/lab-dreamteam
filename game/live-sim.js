@@ -98,8 +98,10 @@ export function shirtNo(team, slot) {
  * plays), kick = the side that kicks off (0), seconds = the length on the clock (MATCH_SECONDS; tests play
  * shorter ones), plans = [home's, away's] plan code (live-tactics.js), level = how strong the computer plays (a LEVELS
  * id). The state is plain data (JSON-safe).
+ * Of a stadium match played by hand (league.js handMatch): edge = [home's, away's] points a side plays above its cards, bench =
+ * [slots, slots] who stand at the touchline (5 대 5), from = { clock (s), et, goals } of the match it goes on with.
  */
-export function createMatch({ home, away, seed = 1, ai = [false, false], kick = 0, seconds = MATCH_SECONDS, decide = false, extra, plans = [], level = 'normal' } = {}) {
+export function createMatch({ home, away, seed = 1, ai = [false, false], kick = 0, seconds = MATCH_SECONDS, decide = false, extra, plans = [], level = 'normal', edge = null, bench = null, from = null } = {}) {
   const teams = [liveTeam(home), liveTeam(away)];
   const players = [];
   for (let side = 0; side < 2; side++) {
@@ -108,6 +110,9 @@ export function createMatch({ home, away, seed = 1, ai = [false, false], kick = 
       const b = baseOf(slots[i]);
       const tp = teams[side].players[i];
       players.push({ side, slot: i, pos: slots[i].pos, ovr: tp.ovr, bfx: b.fx, bfy: b.fy, x: 0, y: 0, vx: 0, vy: 0, dx: sgnOf(side), dy: 0, stun: 0, cd: 0, drb: 0, drbCd: 0, qs: 0, run: 0, sta: 1, act: null, come: 0, gear: 0, spent: 0, plant: 0, rest: 0, lunge: 0, clash: 0, ps: Array.isArray(tp.ps) ? tp.ps.slice() : [] });
+      const p = players[players.length - 1];
+      if (edge && Number(edge[side])) p.ovr = clamp(p.ovr + Number(edge[side]), 40, OVR_MAX);
+      if (bench && Array.isArray(bench[side]) && bench[side].includes(i) && p.pos !== 'GK') p.out = 1;
     }
   }
   const st = {
@@ -130,8 +135,20 @@ export function createMatch({ home, away, seed = 1, ai = [false, false], kick = 
   st.len0 = st.len;
   st.etLen = T(clamp(Number(extra) || ET_SECONDS, 1, 600));   // tests play a shorter 연장전
   st.kick0 = st.kick;
+  if (isObj(from)) goOn(st, from);
   kickoff(st, st.kick);
   return st;
+}
+
+/** The match goes on where another one broke off: its goals and its clock. */
+function goOn(st, from) {
+  for (const g of Array.isArray(from.goals) ? from.goals : []) {
+    const side = g.side === 1 ? 1 : 0;
+    st.goals.push({ side, slot: clamp(Math.trunc(Number(g.slot)) || 0, -N, N - 1), minute: clamp(Math.trunc(Number(g.minute)) || 1, 1, 90) });
+    st.score[side] += 1;
+  }
+  if (from.et && st.dec) { st.et = 1; st.len += st.etLen; }
+  st.clock = clamp(T(Number(from.clock) || 0), 0, st.len - 1);
 }
 
 const isPlan = (v) => Number.isInteger(v) && v >= 0 && v < PLAN_CODES;
@@ -153,8 +170,12 @@ function kickoff(st, side) {
     p.run = 0; p.gear = 0; p.spent = 0; p.plant = 0; p.rest = 0; p.lunge = 0; p.clash = 0;
     p.sta = Math.min(1, p.sta + KO_BREATH);
   }
+  // 5 대 5: two of each side stand at the touchline, beside the middle
+  const sits = [0, 0];
+  for (const p of st.players) if (p.out) { p.x = worldX(p.side, MID_X - 5 - 3 * sits[p.side]++); p.y = -3.5; p.dx = 0; p.dy = 1; }
   // the kicker: the first forward of the side (slot 0 is a forward in every formation)
-  const k = side * N;
+  let k = side * N;
+  while (st.players[k].out) k += 1;
   const kp = st.players[k];
   kp.x = MID_X - sgnOf(side) * 0.9;
   kp.y = MID_Y;
