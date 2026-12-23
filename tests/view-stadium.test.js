@@ -283,6 +283,17 @@ test('the old size stays until the new one is painted, and a window that is bein
   s.under(p.ctx, CAM, null, 6000); assert.equal(shown(), first, 'the old one stands there while the new one is painted');
   run(); assert.equal(shown().width, Math.ceil(WORLD.w * 7.9)); assert.equal(first.width, 0, 'and is given back then');
 });
+test('with reduced motion a place is the same picture at any time while nothing happens; without it something always lives', () => {
+  for (const venue of Object.keys(VENUES)) {
+    const look = (calm) => {
+      const { canvas } = canvases(), s = createScenery({ venue, canvas, me: 0, reduced: () => calm }), at = (t) => { const p = paper(); s.under(p.ctx, CAM, frame(), t); s.over(p.ctx, CAM, frame(), t); return p.said.map((q) => q.map((v) => (typeof v === 'object' ? 0 : v))); };
+      s.fit(9, 1); let i = 0; while (s.busy && i < 4000) s.under(paper().ctx, CAM, frame(), (i += 1) * 16);
+      return [at(90000), at(95300)];
+    };
+    const [a, b] = look(true); assert.deepEqual(a, b, venue);
+    const [c, d] = look(false); assert.notDeepEqual(c, d, venue);
+  }
+});
 test('what lives in a place is drawn in every picture without a word of complaint, also with nobody watching', () => {
   for (const venue of Object.keys(VENUES)) {
     const { canvas } = canvases(), s = createScenery({ venue, canvas, me: 0 }), p = paper();

@@ -163,6 +163,7 @@ const benchSet = () => ({ kind: 'bench', w: 16.4, rows: 1, step: 1, wide: 2.05, 
 const seen = (cam, x, w) => x < cam.x + cam.w && x + w > cam.x;
 /** A cloth on a pole at (x, y): w x h, waving to the left; its folds catch the light. */
 function flag(ctx, x, y, h, w, tall, inks, t, ph, still) {
+  if (still) t = 0;
   const n = 7, top = y - h, at = (i) => { const u = i / n, a = still ? 0.4 : 1; return [x - u * w * (0.96 + 0.04 * Math.sin(t * 2.1 + ph)), top + (Math.sin(t * 5.2 - u * 4.4 + ph) * 0.42 + Math.sin(t * 2.3 + ph * 2) * 0.24) * u * a + u * u * 0.5]; };
   ctx.fillStyle = ASH; ctx.fillRect(x - 0.1, top - 0.3, 0.2, h + 0.3);
   for (let i = 0; i < n; i++) { const a = at(i), b = at(i + 1), f = still ? 0.2 : 0.5 + 0.5 * Math.cos(t * 5.2 - (i / n) * 4.4 + ph), q = [[0, 0.36], [0.36, 0.64], [0.64, 1]]; for (let j = 0; j < 3; j++) shape(ctx, [[a[0] + 0.04, a[1] + tall * q[j][0]], [b[0], b[1] + tall * q[j][0]], [b[0], b[1] + tall * q[j][1]], [a[0] + 0.04, a[1] + tall * q[j][1]]], inks[(j % 2) * 2 + (f > 0.55 ? 1 : 0)]); }
