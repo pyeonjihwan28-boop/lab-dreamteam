@@ -22,6 +22,7 @@ import * as L from './logic.js';
 import * as G from './league.js';
 import { LEAGUES, CUP_ROUNDS, PROMO_SHIELD, CUP_DAY_STEP, trophyText, trophyChange } from './league-data.js';
 import { friendLabel } from './hub.js';
+import { accountHTML, avatarHTML } from './avatar.js';
 import { onlineState } from './profile.js';
 import { esc, fmt, coinHTML, miniCardHTML } from './components.js';
 import { emblemSVG, icon, leagueBadgeSVG, stadiumArtSVG, goalSceneSVG, GOAL_GEOM, packArtSVG } from './art.js';
@@ -334,33 +335,33 @@ function onlineIntroHTML(offer, hasTeam, half, loading) {
 }
 
 /** One side of a tie in the bracket. i = G.ONLINE_ME or a seat index; state '' | 'win' | 'out'. */
-function onSideHTML(run, i, state) {
+function onSideHTML(save, run, i, state) {
   const me = i === G.ONLINE_ME;
   const seat = me ? null : run.seats[i];
   const name = me ? '드림팀 (나)' : seat.name;
   const sub = me ? `경기력 ${run.power}` : `${seat.player ? '플레이어' : '연구실 팀'} · 경기력 ${seat.power}`;
-  return `<span class="st-br-side${me ? ' is-me' : ''}${state ? ` is-${state}` : ''}"><b>${esc(name)}</b><small>${esc(sub)}</small></span>`;
+  return `<span class="st-br-side${me ? ' is-me' : ''}${state ? ` is-${state}` : ''}">${me ? avatarHTML(name, { face: L.faceCard(save), size: 'sm' }) : seat.uid ? accountHTML(seat.uid, name, { size: 'sm' }) : avatarHTML(name, { size: 'sm' })}<b>${esc(name)}</b><small>${esc(sub)}</small></span>`;
 }
-function onTieHTML(run, pair, winner, known, now) {
+function onTieHTML(save, run, pair, winner, known, now) {
   const st = (i) => (known ? (i === winner ? 'win' : 'out') : '');
-  return `<li class="st-br-tie${now ? ' is-now' : ''}">${onSideHTML(run, pair[0], st(pair[0]))}<i aria-hidden="true">vs</i><span class="sr-only">대</span>${onSideHTML(run, pair[1], st(pair[1]))}</li>`;
+  return `<li class="st-br-tie${now ? ' is-now' : ''}">${onSideHTML(save, run, pair[0], st(pair[0]))}<i aria-hidden="true">vs</i><span class="sr-only">대</span>${onSideHTML(save, run, pair[1], st(pair[1]))}</li>`;
 }
 /** The bracket as far as it is known: a round's winners show once the player has won that round. */
-function bracketHTML(run) {
+function bracketHTML(save, run) {
   const b = run.bracket;
-  const rounds = [`<div class="st-br-rd"><h3>8강</h3><ol>${b.quarters.map((pair, i) => onTieHTML(run, pair, b.quarterWinners[i], run.won >= 1, run.won === 0 && i === 0)).join('')}</ol></div>`];
-  if (run.won >= 1) rounds.push(`<div class="st-br-rd"><h3>4강</h3><ol>${b.semis.map((pair, i) => onTieHTML(run, pair, b.semiWinners[i], run.won >= 2, run.won === 1 && i === 0)).join('')}</ol></div>`);
-  if (run.won >= 2) rounds.push(`<div class="st-br-rd"><h3>결승</h3><ol>${onTieHTML(run, b.final, null, false, true)}</ol></div>`);
+  const rounds = [`<div class="st-br-rd"><h3>8강</h3><ol>${b.quarters.map((pair, i) => onTieHTML(save, run, pair, b.quarterWinners[i], run.won >= 1, run.won === 0 && i === 0)).join('')}</ol></div>`];
+  if (run.won >= 1) rounds.push(`<div class="st-br-rd"><h3>4강</h3><ol>${b.semis.map((pair, i) => onTieHTML(save, run, pair, b.semiWinners[i], run.won >= 2, run.won === 1 && i === 0)).join('')}</ol></div>`);
+  if (run.won >= 2) rounds.push(`<div class="st-br-rd"><h3>결승</h3><ol>${onTieHTML(save, run, b.final, null, false, true)}</ol></div>`);
   return `<div class="st-br" aria-label="대진표">${rounds.join('')}</div>`;
 }
 
-function onlineRunHTML(run) {
+function onlineRunHTML(save, run) {
   const steps = CUP_ROUNDS.map((r, i) => `<li class="${i < run.won ? 'is-done' : i === run.won ? 'is-now' : ''}"><span>${esc(r)}</span></li>`).join('');
   const players = run.seats.filter((x) => x.player).length;
   return `<section class="st-run st-on-run" aria-label="진행 중인 이전 토너먼트">
     <div class="sec-head"><h2>이전 토너먼트 (자동 경기)</h2><span class="en" aria-hidden="true">IN PROGRESS</span></div>
     <ol class="st-run-steps">${steps}</ol>
-    ${bracketHTML(run)}
+    ${bracketHTML(save, run)}
     ${onPrizesHTML(run.prizes, run.won)}
     <p class="st-hint">${run.bx && G.BESTXI_HALVES ? '베스트 VII 참가: 입장료·보상 절반 · ' : ''}플레이어 <b class="num">${esc(players)}</b>명${players < run.seats.length ? `, 연구실 팀 <b class="num">${esc(run.seats.length - players)}</b>팀` : ''} 참가 · 다음 상대 <b>${esc(run.next.name)}</b> (경기력 <b class="num">${esc(run.next.power)}</b>)</p>
     <button type="button" id="st-on-next" class="btn btn-primary btn-lg btn-block" data-act="oround">${ic('play', 20)}<span>${esc(run.roundName)} 경기 시작</span></button>
@@ -404,7 +405,7 @@ function friendlyHTML(save, fr, hasTeam, only = '') {
       line = `<span>${fr.state === 'loading' ? '불러오는 중' : fr.state === 'none' ? '지금은 프로필을 불러올 수 없어요' : '프로필이 아직 없어요'}</span>`;
       go = '';
     }
-    return `<li class="st-fr-row" data-id="${esc(f.id)}"><div class="st-fr-tx"><b>${esc(name)}</b><p class="st-fr-line">${line}</p></div>${go}</li>`;
+    return `<li class="st-fr-row" data-id="${esc(f.id)}">${accountHTML(f.id, name, { friend: true })}<div class="st-fr-tx"><b>${esc(name)}</b><p class="st-fr-line">${line}</p></div>${go}</li>`;
   }).join('');
   return `<ul class="st-fr-list" id="st-fr-list" aria-label="친구">${rows}</ul>
     <div class="st-fr-foot"><p class="st-hint">코인·트로피 없음 · 출전 횟수 그대로. 친구가 접속 중이면 직접 조작 1대1, 아니면 컴퓨터가 움직이는 친구 팀과 경기</p>
@@ -581,7 +582,7 @@ class Screen {
       body = handHTML(h, elsewhere);
     } else if (this.tab === 'online') {
       body = `<div class="st-cups st-online">${duelHTML(G.duelOffer(half, save), hasTeam, half, this.duelLoading, G.practiceTeam(save, this.team().cur ? this.team().cur.at : G.BESTXI_AT).ok)}${cup4HTML(G.practiceTeam(save, G.BESTXI_AT).ok, this.cup4Loading)}</div>
-        ${onRun ? onlineRunHTML(onRun) : ''}`;
+        ${onRun ? onlineRunHTML(save, onRun) : ''}`;
     } else if (this.tab === 'friendly') {
       if (this.fr.state === 'idle') this.loadFriends(false);
       body = `<div class="sec-head"><h2>친선 경기</h2><span class="en" aria-hidden="true">FRIENDLY</span></div>${friendlyHTML(save, this.fr, hasTeam, this.only)}`;
@@ -986,7 +987,7 @@ class Screen {
     body.innerHTML = `<p class="st-rvs-lead">접속 중 ${fmt(list.length)}명 · 내 경기력 ${fmt(myPower)}</p>
       <div class="st-rvs-list" role="group" aria-label="접속 중인 상대">
         <button type="button" class="st-rv is-any" data-rv="any"><b>아무나</b><span>경기력이 비슷한 상대로</span></button>
-        ${shown.map((r, i) => `<button type="button" class="st-rv" data-rv="${i}"><b>${esc(r.name)}</b><span>경기력 <i class="num">${fmt(r.power)}</i></span></button>`).join('')}
+        ${shown.map((r, i) => `<button type="button" class="st-rv" data-rv="${i}">${accountHTML(r.uid, r.name, { size: 'sm' })}<b>${esc(r.name)}</b><span>경기력 <i class="num">${fmt(r.power)}</i></span></button>`).join('')}
       </div>`;
     let chosen = null;
     const p = app.dialog({ title: '상대 고르기', en: 'RIVAL', body, actions: [{ label: '취소', kind: 'ghost', value: null }] });

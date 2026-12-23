@@ -24,18 +24,13 @@ import { buildProfile, readProfile, xiEnh, cleanCode, friendCode, CODE_LEN, onli
 import { TEXT_MAX, REACTIONS, REPLY_MAX, messageKey } from './inbox.js';
 import { friendLabel, refreshFriendNames, keepFriendNames, takeNewest, hubState, onHub, setViewing, threadWith, hasRequestFrom, sendFriendRequest, cancelRequest, deleteThread, acceptRequest, declineRequest, sendChat, toggleReaction, markThreadSeen, markNoticesSeen } from './hub.js';
 import { hiddenAccounts, hideAccount } from './world.js';
-import { headPicture } from './man.js';
+import { avatarHTML, accountHTML, myHTML } from './avatar.js';
 import { firebaseProblem, firebaseProblemText, firebaseStatus, retryFirebaseCloud, CLOUD_EVENT } from './cloud-firebase.js';
 
 const ico = (name, size = 20) => iconHTML(name, { size });
 const safe = (fn, d) => { try { const v = fn(); return v === undefined ? d : v; } catch (err) { return d; } };
 const leagueName = (lv) => { const d = LEAGUES.find((x) => x.lv === lv); return d ? d.name : LEAGUES[0].name; };
 
-/** The round badge of an account: the head of `face` (a card) where one is given, else the first letter of its name ('?' without a name). */
-export function avatarHTML(name, { size = 'md', friend = false, face = null } = {}) {
-  const ch = Array.from(String(name || '').trim())[0] || '?', url = face ? safe(() => headPicture(face, 160), '') : '';
-  return `<span class="so-av so-av--${size}${friend ? ' is-friend' : ''}${url ? ' is-face' : ''}" aria-hidden="true">${url ? `<img src="${esc(url)}" alt="" draggable="false">` : esc(ch)}</span>`;
-}
 /** Whose head stands in my own badge: the player I chose, else my 대표 선수 (logic.faceCard), with the hair they have on the pitch. */
 const myFace = (app) => safe(() => L.faceCard(app.save), null);
 
@@ -225,7 +220,7 @@ function profileHTML(app) {
     : `<p class="so-code-line"><span>친구 코드</span> <b class="so-code num">${esc(p.code)}</b>${me ? ` <button type="button" class="btn btn-ghost btn-sm" data-act="copy">${ico('copy', 18)}<span>코드 복사</span></button>` : ''}</p>`;
   return `${headHTML(title, 'PROFILE')}
     <section class="so-card" aria-label="계정">
-      ${me ? `<button type="button" class="so-av-b" data-act="face" title="프로필 선수 바꾸기">${avatarHTML(p.name, { size: 'lg', face: myFace(app) })}<span class="so-av-ed" aria-hidden="true">${ico('reroll', 16)}</span><span class="sr-only">프로필 선수 바꾸기</span></button>` : avatarHTML(p.name, { size: 'lg', friend })}
+      ${me ? `<button type="button" class="so-av-b" data-act="face" title="프로필 선수 바꾸기">${avatarHTML(p.name, { size: 'lg', face: myFace(app) })}<span class="so-av-ed" aria-hidden="true">${ico('reroll', 16)}</span><span class="sr-only">프로필 선수 바꾸기</span></button>` : accountHTML(p.uid, p.name, { size: 'lg', friend })}
       <div class="so-card-tx">
         <p class="so-name"><b>${esc(name)}</b>${friend ? '<span class="so-tag">친구</span>' : ''}${me ? '<span class="so-tag is-me">나</span>' : ''}</p>
         ${friend && L.friendAlias(app.save, p.uid) ? `<p class="so-alias" id="so-alias"><span>별명</span> <b>${esc(L.friendAlias(app.save, p.uid))}</b> <small>나에게만 보여요</small></p>` : ''}
@@ -454,7 +449,7 @@ function friendRowHTML(app, f) {
   const th = hubState(app.save).threads.find((x) => x.peer === f.id);
   const unread = th ? th.unread : 0;
   return `<li class="so-li"><button type="button" class="so-row" data-act="open" data-uid="${esc(f.id)}" aria-label="${esc(`${name} 프로필 보기`)}">
-    ${avatarHTML(name, { friend: true })}
+    ${accountHTML(f.id, name, { friend: true })}
     <span class="so-row-tx"><b>${esc(name)}</b><small class="so-row-line">${line}</small></span>
   </button><button type="button" class="btn btn-ghost btn-sm so-li-btn so-li-match" data-act="friendly" data-uid="${esc(f.id)}" aria-label="${esc(`${name}님과 친선 경기`)}">${ico('ball', 18)}<span>친선 경기</span></button><button type="button" class="btn btn-ghost btn-sm so-li-btn" data-act="chat" data-uid="${esc(f.id)}" aria-label="${esc(`${name}님과 채팅${unread ? `, 새 메시지 ${unread}개` : ''}`)}">${ico('chat', 18)}<span>채팅</span>${unread ? `<span class="badge" aria-hidden="true">${esc(unread)}</span>` : ''}</button></li>`;
 }
@@ -476,7 +471,7 @@ function friendsHTML(app) {
     const p = F.profs.get(x.id);
     const name = (p && p.name) || '이름 없는 계정';
     return `<li class="so-li"><button type="button" class="so-row" data-act="open" data-uid="${esc(x.id)}" aria-label="${esc(`${name} 프로필 보기`)}">
-      ${avatarHTML(name)}
+      ${accountHTML(x.id, name)}
       <span class="so-row-tx"><b>${esc(name)}</b><small class="so-row-line"><span>친구 코드 <b class="num">${esc(friendCode(x.id))}</b></span><span>수락을 기다리는 중</span></small></span>
     </button><button type="button" class="btn btn-ghost btn-sm so-li-btn" data-act="unreq" data-uid="${esc(x.id)}" aria-label="${esc(`${name}님에게 보낸 친구 요청 취소`)}">요청 취소</button></li>`;
   }).join('');
@@ -654,7 +649,7 @@ function rankRowHTML(app, p, i, tab) {
   return `<li class="so-li so-rank-row${me ? ' is-me' : ''}${i < 3 ? ` is-top${i + 1}` : ''}">
     <span class="so-rank-n num" aria-label="${i + 1}위">${i + 1}</span>
     <button type="button" class="so-row" data-act="open" data-uid="${esc(p.uid)}" aria-label="${esc(`${i + 1}위 ${name} 프로필 보기`)}">
-      ${avatarHTML(p.name, { friend })}
+      ${me ? myHTML(app) : accountHTML(p.uid, p.name, { friend })}
       <span class="so-row-tx"><b>${esc(name)}</b><small class="so-row-line"><span class="so-lg-badge" aria-hidden="true">${leagueBadgeSVG(Math.min(p.lv, LEAGUES.length), { size: 22 })}</span><span>${esc(leagueName(p.lv))}</span></small></span>
       <span class="so-rank-v"><b class="num">${esc(tab.value(p))}</b><small>${esc(tab.unit)}</small></span>
     </button>
@@ -762,7 +757,7 @@ function mailHTML(app) {
   const reqs = st.requests.length
     ? `<ul class="so-list">${st.requests.map((r) => `<li class="so-li so-req">
         <button type="button" class="so-row" data-act="open" data-uid="${esc(r.from)}" aria-label="${esc(`${r.name || '이름 없는 계정'} 프로필 보기`)}">
-          ${avatarHTML(r.name)}
+          ${accountHTML(r.from, r.name)}
           <span class="so-row-tx"><b>${esc(r.name || '이름 없는 계정')}</b><small class="so-row-line"><span>친구 요청 · ${esc(dayText(r.t))}</span><span>친구 코드 <b class="num">${esc(friendCode(r.from))}</b></span></small></span>
         </button>
         <span class="so-req-acts"><button type="button" class="btn btn-primary btn-sm" data-act="accept" data-uid="${esc(r.from)}">수락</button><button type="button" class="btn btn-ghost btn-sm" data-act="decline" data-uid="${esc(r.from)}">거절</button></span>
@@ -770,7 +765,7 @@ function mailHTML(app) {
     : st.ok ? '<p class="so-none">받은 친구 요청이 없어요.</p>' : wait;
   const chats = st.threads.length
     ? `<ul class="so-list">${st.threads.map((t) => `<li class="so-li"><button type="button" class="so-row" data-act="chat" data-uid="${esc(t.peer)}" aria-label="${esc(`${t.name}님과 채팅${t.unread ? `, 새 메시지 ${t.unread}개` : ''}`)}">
-        ${avatarHTML(t.name, { friend: true })}
+        ${accountHTML(t.peer, t.name, { friend: true })}
         <span class="so-row-tx"><b>${esc(t.name)}</b><small class="so-row-line"><span class="so-prev">${t.last.mine ? '나: ' : ''}${esc(t.last.text)}</span></small></span>
         <span class="so-row-end"><small>${esc(timeText(t.last.t))}</small>${t.unread ? `<span class="badge" aria-hidden="true">${esc(t.unread)}</span>` : ''}</span>
       </button><button type="button" class="btn btn-ghost btn-sm so-li-btn" data-act="clear" data-uid="${esc(t.peer)}" aria-label="${esc(`${t.name}님과의 대화 지우기`)}">삭제</button></li>`).join('')}</ul>`
@@ -941,7 +936,7 @@ function chatHTML(app) {
   const online = hubState(app.save).ok;
   return `${headHTML(name, 'CHAT')}
     <section class="so-chat" aria-label="${esc(`${name}님과 채팅`)}">
-      <p class="so-chat-tools"><button type="button" class="btn btn-ghost btn-sm" data-act="clear" id="so-chat-clear">대화 지우기</button></p>
+      <p class="so-chat-tools">${accountHTML(f.id, name, { friend: true })}<button type="button" class="btn btn-ghost btn-sm" data-act="clear" id="so-chat-clear">대화 지우기</button></p>
       <div class="so-chat-log" id="so-chat-log" role="log" aria-live="polite">${chatLogHTML(app)}</div>
       <div class="so-emo" id="so-emo" role="group" aria-label="이모티콘"${C.emo ? '' : ' hidden'}>${emoTrayHTML()}</div>
       <div class="so-reply" id="so-reply"${C.reply ? '' : ' hidden'}>${replyBarHTML(app)}</div>

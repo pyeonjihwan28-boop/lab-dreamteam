@@ -5,7 +5,7 @@
 .so-none { margin: 8px 0 0; color: var(--muted); font: 700 calc(14px * var(--fz))/1.5 var(--f-body); }
 .so-hint { margin: 6px 0 10px; color: var(--muted); font: 700 calc(13px * var(--fz))/1.5 var(--f-body); }
 
-/* the avatar: the first letter of the name */
+/* the round picture of an account (avatar.js): a player's head, or the first letter of the name while none is known */
 .so-av {
   flex: none;
   display: inline-grid;
@@ -19,8 +19,8 @@
   font: 900 calc(18px * var(--fz))/1 var(--f-display);
 }
 .so-av.is-friend { box-shadow: inset 0 0 0 2px var(--green); }
+.so-av--sm { width: 28px; height: 28px; font-size: calc(14px * var(--fz)); }
 .so-av--lg { width: 72px; height: 72px; font-size: calc(32px * var(--fz)); }
-/* a player's head in it: my 대표 선수, or the one I chose */
 .so-av.is-face { overflow: hidden; background: var(--green); }
 .so-av.is-face img { display: block; width: 100%; height: 100%; }
 .so-av-b { position: relative; flex: none; padding: 0; border: 0; border-radius: 50%; background: none; color: inherit; cursor: pointer; }
@@ -167,7 +167,7 @@
   .so-rank-row { gap: 6px; }
   .so-rank-n { width: 26px; }
   .so-rank-row > .so-row { gap: 8px; padding: 10px 8px; }
-  .so-rank-row .so-av { display: none; }
+  .so-rank-row .so-av { width: 30px; height: 30px; font-size: 14px; }
   .so-rank-row .so-row-line { gap: 4px 6px; }
   .so-rank-row .so-row-line > span { white-space: nowrap; }
   .so-rank-v b { font-size: 18px; }
@@ -233,7 +233,7 @@
 .so-emo-b:active { transform: scale(.9); }
 .so-emo-btn { flex: none; min-width: 48px; padding-inline: 0; font-size: calc(22px * var(--fz)); line-height: 1; }
 .so-emo-btn[aria-expanded="true"] { background: #2a2a2a; }
-.so-chat-tools { display: flex; justify-content: flex-end; margin: 0; }
+.so-chat-tools { display: flex; align-items: center; justify-content: space-between; margin: 0; }
 .so-alias { margin: 2px 0 0; color: var(--muted); font: 700 calc(14px * var(--fz))/1.4 var(--f-body); }
 .so-alias b { color: var(--paper); }
 .so-alias small { font: 400 calc(13px * var(--fz))/1.4 var(--f-body); }

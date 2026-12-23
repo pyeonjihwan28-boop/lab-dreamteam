@@ -24,6 +24,7 @@
 import { cleanText, watchDays } from './inbox.js';
 import { friendCode, codedName } from './profile.js';
 import * as L from './logic.js';
+import { accountHTML } from './avatar.js';
 
 export const WORLD_COLLECTION = 'chat';
 export const WORLD_TEXT_MAX = 80;
@@ -293,7 +294,7 @@ function paint(root) {
   let html = note;
   if (!st || (!okNow && st.trying)) html += '<p class="lob-chat-note">전체 채팅에 연결하는 중이에요.</p>';
   else if (!okNow) html += '<p class="lob-chat-note is-off">전체 채팅이 아직 연결되지 않았어요. 연결되면 바로 열려요.</p>';
-  html += lines.map((l) => `<button type="button" class="lob-chat-line${st && l.uid === st.uid ? ' is-me' : ''}" data-k="${esc(l.key)}"><b>${esc(nameOf(l))}</b><span>${esc(l.text)}</span><small>${esc(timeText(l.t))}</small></button>`).join('');
+  html += lines.map((l) => `<button type="button" class="lob-chat-line${st && l.uid === st.uid ? ' is-me' : ''}" data-k="${esc(l.key)}">${accountHTML(l.uid, l.name, { size: 'sm' })}<b>${esc(nameOf(l))}</b><span>${esc(l.text)}</span><small>${esc(timeText(l.t))}</small></button>`).join('');
   const atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
   if (log.__html !== html) { log.innerHTML = html; log.__html = html; if (atEnd || !log.__seen) { try { log.scrollTop = log.scrollHeight; } catch { /* no layout */ } } log.__seen = true; }
 }

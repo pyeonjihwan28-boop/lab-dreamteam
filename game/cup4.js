@@ -16,6 +16,7 @@
 import * as L from './logic.js';
 import * as G from './league.js';
 import { esc, fmt } from './components.js';
+import { accountHTML } from './avatar.js';
 import { icon } from './art.js';
 import { tabler } from './tabler.js';
 import { onCup, sendCup, cupCall, callBusy, moveCoins, noteLeft, ring, RING_MS } from './live.js';
@@ -66,7 +67,7 @@ export function cup4Busy() {
 function wantHTML() {
   const yes = J.want.filter((w) => w.state === 'yes').length;
   return `<p class="dlg-text">${esc(`세 명 모두 수락하면 대진 추첨 후 바로 시작 · 수락 ${yes} / ${J.want.length}`)}</p><p class="dlg-text">${esc(feeText(J.fee))}</p>
-    <ul class="c4-want">${J.want.map((w) => `<li class="${w.state === 'yes' ? 'is-yes' : ''}"><b>${esc(w.name)}</b><span>${w.state === 'yes' ? '수락' : '기다리는 중'}</span></li>`).join('')}</ul>`;
+    <ul class="c4-want">${J.want.map((w) => `<li class="${w.state === 'yes' ? 'is-yes' : ''}">${accountHTML(w.uid, w.name, { size: 'sm' })}<b>${esc(w.name)}</b><span>${w.state === 'yes' ? '수락' : '기다리는 중'}</span></li>`).join('')}</ul>`;
 }
 
 function hostCancel(app, text) {
@@ -372,7 +373,7 @@ function sideHTML(cup, r, k) {
   const lose = res && !win;
   const score = res ? (res.x && res.s[0] === 0 && res.s[1] === 0 ? (win ? '부전승' : '') : String(res.s[k])) : '';
   return `<li class="c4-side${win ? ' is-win' : ''}${lose ? ' is-lose' : ''}${pair[k] === cup.me ? ' is-me' : ''}">`
-    + `<b>${esc(p.name)}</b>${pair[k] === cup.me ? '<span class="c4-me">나</span>' : ''}<small>경기력 <i class="num">${fmt(p.pw)}</i></small>`
+    + `${accountHTML(p.id, p.name, { size: 'sm' })}<b>${esc(p.name)}</b>${pair[k] === cup.me ? '<span class="c4-me">나</span>' : ''}<small>경기력 <i class="num">${fmt(p.pw)}</i></small>`
     + `<span class="c4-sc num">${esc(score)}</span></li>`;
 }
 
@@ -482,7 +483,7 @@ export async function openCup4(app, list) {
   body.className = 'c4-pick';
   body.innerHTML = `<p class="dlg-text" id="c4-pick-say">초대할 3명 고르기 · 접속 중 ${fmt(all.length)}명</p>
     <div class="c4-pick-list" role="group" aria-label="접속 중인 플레이어">
-      ${shown.map((r, i) => `<button type="button" class="c4-pk" data-pk="${i}" aria-pressed="false"><b>${esc(r.name)}</b><span>경기력 <i class="num">${fmt(r.power)}</i></span></button>`).join('')}
+      ${shown.map((r, i) => `<button type="button" class="c4-pk" data-pk="${i}" aria-pressed="false">${accountHTML(r.uid, r.name, { size: 'sm' })}<b>${esc(r.name)}</b><span>경기력 <i class="num">${fmt(r.power)}</i></span></button>`).join('')}
     </div>
     <p class="lv-bet-h">참가비 <span>내 코인 ${esc(fmt(coins))}</span></p>
     <div class="lv-bet-chips" role="group" aria-label="참가비">${CUP_FEES.map((n) => `<button type="button" class="lv-bet-chip${n === 0 ? ' is-on' : ''}" data-fee="${n}" aria-pressed="${n === 0 ? 'true' : 'false'}"${n > coins ? ' disabled' : ''}>${n ? esc(fmt(n)) : '참가비 없음'}</button>`).join('')}</div>

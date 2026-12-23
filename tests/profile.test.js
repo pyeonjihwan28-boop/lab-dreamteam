@@ -109,7 +109,7 @@ test('profile document: what the game shows of an account, and nothing a strange
   L.setProfileName(s, '편지환');
   const xi = L.bestXIView(s);
   const body = P.buildProfile(s, 'me-1', 5000);
-  assert.deepEqual(Object.keys(body), ['v', 'name', 'title', 'lv', 'tr', 'xi', 'dex', 'code', 'r', 'n', 't', 'b', 's']);
+  assert.deepEqual(Object.keys(body), ['v', 'name', 'title', 'lv', 'tr', 'xi', 'dex', 'code', 'r', 'n', 't', 'b', 's', 'fc']);
   assert.deepEqual([body.r, body.n], [body.xi.r, L.ownedCount(s)], 'the fields the 순위표 orders by repeat xi and dex');
   assert.equal(body.name, '편지환');
   assert.deepEqual(body.xi.ids, xi.slots);
@@ -124,6 +124,17 @@ test('profile document: what the game shows of an account, and nothing a strange
   assert.deepEqual(p.xi.ids, xi.slots);
   assert.equal(p.xi.rating, Math.round(xi.stats.rating * 10) / 10);
   assert.equal(P.xiEnh(p.xi, db).length, 7);
+  // the player of the round picture: the 대표 선수, the one I chose, and what a profile without the field (an older build) shows
+  assert.equal(p.face, L.starCard(s).card.id);
+  const other = L.facesOf(s).find((f) => f.person !== L.starCard(s).card.person);
+  assert.deepEqual(L.setFace(s, other.person), { ok: true });
+  const chosen = P.buildProfile(s, 'me-1', 5000);
+  assert.equal(P.readProfile(chosen, 'me-1', db).face, other.card.id);
+  L.setFace(s, '');
+  const { fc, ...older } = body;
+  assert.equal(P.readProfile(older, 'me-1', db).face, fc);
+  assert.equal(P.readProfile({ ...body, fc: 'nope' }, 'me-1', db).face, fc, 'an unknown card');
+  assert.equal(P.readProfile({ name: '새', dex: {} }, 'u2', db).face, '', 'nobody yet');
   // a document somebody else wrote
   const evil = P.readProfile({
     name: `<img src=x onerror=alert(1)>${'가'.repeat(50)}`, title: '<b>해커</b>', lv: 1e9, tr: -5,

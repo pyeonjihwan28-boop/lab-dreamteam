@@ -75,9 +75,9 @@ export function standStar(root, app) {
   const cv = root.querySelector('#lob-man');
   if (!cv) return;
   const s = starPlayer(app.save);
-  cv.hidden = !s;
+  cv.hidden = false;
   if (!man || man.cv !== cv) { if (man) man.stop(); man = { cv, ...standIn(cv, () => !!app.reducedMotion) }; }
-  man.show(s ? { id: s.card.id, person: s.card.person, pos: s.card.pos, slot: s.slot, no: s.no } : null);
+  man.show(s ? { id: s.card.id, person: s.card.person, pos: s.card.pos, slot: s.slot, no: s.no } : { id: '', person: '', pos: 'FW', slot: 0, no: 0 });   // (nobody yet: one of the squad, without a number)
 }
 
 /** The inside of every part of the lobby, by element id. */

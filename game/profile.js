@@ -2,7 +2,9 @@
 // 계정 도감, 계정 거래소 매물 같은거), 즉 친추되게 하고 ... 거래소에도 계정 프로필 뜨게", 2026-12-20).
 //
 // What others see of an account is one document, `profiles/<account id>`, written by that account's own game:
-//   { v: 1, name, title, lv, tr, xi: { f, ids[7], st[7], r } | null, dex: { [cardId]: stars }, code, r, n, t, b, s }
+//   { v: 1, name, title, lv, tr, xi: { f, ids[7], st[7], r } | null, dex: { [cardId]: stars }, code, r, n, t, b, s, fc }
+// fc = the card whose player stands in the account's round picture (logic.faceCard, '' without one); a profile without it shows the
+// strongest card of its 베스트 VII, which is what its owner sees too until they choose another (2026-12-23, avatar.js).
 // name = the player's own name (logic.cleanName), title = their best 칭호, lv / tr = league and 트로피,
 // (b = what they are counted on: always the numbers of 2026-12-22, 200 times today's 트로피 (league-data.js SHARED_BASIS says why);
 // a profile written before that day has none and is moved over as its save will be; s = the 레전드 시즌 after which the 트로피 above the line are halved, 0
@@ -98,7 +100,9 @@ export function buildProfile(save, uid, now = Date.now()) {
   try { const g = leagueInfo(save); lv = g.lv; tr = g.trophies; } catch { /* the first league */ }
   let title = '';
   try { title = L.titleOf(save) || ''; } catch { title = ''; }
-  return { v: PROFILE_VERSION, name: L.profileName(save), title, lv, tr: sharedTrophies(tr, lv), xi, dex, code: friendCode(uid), r: xi ? xi.r : 0, n: Object.keys(dex).length, t: Math.floor(Number(now) || 0), b: SHARED_BASIS, s: seasonDue(save) };
+  let fc = '';
+  try { const c = L.faceCard(save); fc = c ? c.id : ''; } catch { fc = ''; }
+  return { v: PROFILE_VERSION, name: L.profileName(save), title, lv, tr: sharedTrophies(tr, lv), xi, dex, code: friendCode(uid), r: xi ? xi.r : 0, n: Object.keys(dex).length, t: Math.floor(Number(now) || 0), b: SHARED_BASIS, s: seasonDue(save), fc };
 }
 
 const int = (x, lo, hi, d = lo) => {
@@ -109,7 +113,7 @@ const int = (x, lo, hi, d = lo) => {
 /**
  * A profile document as the game shows it, or null when it is not one:
  * { uid, name, title, lv, trophies, xi: { formation, ids, stars, rating } | null, dex: [{ id, stars }] (best
- * first), dexCount, dexTotal, code, t }. `db` = data.buildDB().
+ * first), dexCount, dexTotal, face (a card id or ''), code, t }. `db` = data.buildDB().
  */
 export function readProfile(raw, uid, db = buildDB(), now = Date.now()) {
   try {
@@ -134,6 +138,13 @@ export function readProfile(raw, uid, db = buildDB(), now = Date.now()) {
     const due = int(raw.s, 0, 1e6, 0);
     if (due > 0 && due < seasonNo(now)) at.tr = afterSeason(at.tr);
     dex.sort((a, b) => power(b) - power(a) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+    // the player of the round picture: a card the account has, else the 대표 선수 as logic.starCard finds it
+    const stars = new Map(dex.map((d) => [d.id, d.stars]));
+    let face = typeof raw.fc === 'string' && (stars.has(raw.fc) || (xi && xi.ids.includes(raw.fc))) ? raw.fc : '';
+    if (!face && xi) {
+      let top = -1;
+      for (const id of xi.ids) { const o = power({ id, stars: stars.get(id) || 0 }); if (o > top) { top = o; face = id; } }
+    }
     return {
       uid,
       name: L.cleanName(raw.name),
@@ -147,6 +158,7 @@ export function readProfile(raw, uid, db = buildDB(), now = Date.now()) {
       dex,
       dexCount: dex.length,
       dexTotal: Number(db.total) || (Array.isArray(db.cards) ? db.cards.length : 0),
+      face: face || (dex.length ? dex[0].id : ''),
       code: friendCode(uid),
       t: int(raw.t, 0, Number.MAX_SAFE_INTEGER, 0),
     };
@@ -207,6 +219,7 @@ function withTimeout(make, ms) {
  *   getMany(uids)             -> Map(uid -> profile | null) of what could be read
  *   findByCode(code)          -> { ok: true, profiles: [...] } | { ok: false, reason }
  *   myId()                    -> the account id, or null
+ *   mine()                    -> the account id this page wrote its profile under, '' before that
  *   peek(uid)                 -> the cached profile, or undefined when never read
  */
 export function createProfiles(o = {}) {
@@ -359,6 +372,7 @@ export function createProfiles(o = {}) {
   }
 
   return {
+    mine: () => lastUid,
     publish, get, getMany, findByCode, top, myId, peek: (uid) => (cache.has(uid) ? cache.get(uid).p : undefined),
     useNewest(fn) { newest = typeof fn === 'function' ? fn : null; },
   };

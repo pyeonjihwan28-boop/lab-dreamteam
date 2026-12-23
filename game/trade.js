@@ -46,6 +46,7 @@ import { firebaseProblem, firebaseProblemText, retryFirebaseCloud, CLOUD_EVENT }
 import * as L from './logic.js';
 import * as C from './components.js';
 import * as A from './art.js';
+import { accountHTML } from './avatar.js';
 import { POS_NAME, TIERS, LAB, LABS } from './data.js';
 
 const CONNECT_MS = 10000;     // "연결 중" for at most this long, then the offline state (with 다시 연결)
@@ -1045,7 +1046,7 @@ function saleHTML(app, r) {
       <p class="trd-sale-top">${kindChip(stars)}<span class="trd-left" data-exp="${esc(o.expiresAt)}">${esc(leftText(o.expiresAt))}</span></p>
       <p class="trd-sale-name"><b>${esc(card ? card.name : '알 수 없는 카드')}</b>${card ? `<span>${esc(cardLine(card, stars))}</span>` : ''}</p>
       ${me ? `<p class="trd-sale-me">${esc(me)}</p>` : ''}
-      <p class="trd-who">${own ? '<b class="trd-name is-me">내 판매</b>' : `${whoBtn(o.seller, seller)}<span>님의 판매</span>`}</p>
+      <p class="trd-who">${own ? '<b class="trd-name is-me">내 판매</b>' : `${accountHTML(o.seller, seller, { size: 'sm' })}${whoBtn(o.seller, seller)}<span>님의 판매</span>`}</p>
     </div>
     <div class="trd-sale-foot">
       <p class="trd-price${floor ? ' is-floor' : ''}"><span class="trd-price-k">요구 금액</span> ${C.coinHTML(price)} <span class="trd-price-u">코인</span>${floor ? ` ${FLOOR_TAG}` : ''}</p>
@@ -1065,7 +1066,7 @@ function genericHTML(app, r) {
   const label = `수락: ${own ? '내' : `${name}님의`} 제안, 받는 것 ${itemsText(app, o.give)}, 주는 것 ${itemsText(app, o.want)}`;
   return `<li class="trd-offer is-generic${has.ok ? ' is-ok' : ''}${busy ? ' is-busy' : ''}${own ? ' is-own' : ''}" data-offer="${esc(o.id)}" data-kind="${r.kind}">
     <div class="trd-offer-top">
-      <span class="trd-who">${own ? '<b class="trd-name is-me">내 제안</b>' : `<b class="trd-name">${esc(name)}</b><span>님의 제안</span>`}<span class="trd-kind is-swap">교환 제안</span></span>
+      <span class="trd-who">${own ? '<b class="trd-name is-me">내 제안</b>' : `${accountHTML(o.seller, name, { size: 'sm' })}<b class="trd-name">${esc(name)}</b><span>님의 제안</span>`}<span class="trd-kind is-swap">교환 제안</span></span>
       <span class="trd-left" data-exp="${esc(o.expiresAt)}">${esc(leftText(o.expiresAt))}</span>
     </div>
     <div class="trd-offer-mid">
