@@ -140,6 +140,19 @@ test('every act has an attitude of its own; a pass, a long ball, a shot, a volle
 
 /* ------------------------------------------------------------------ where they stand on the picture */
 
+test('a steered man out of breath bends forward and breathes harder; the breath never jumps while it changes', () => {
+  // (the match has gone on for minutes: a breath tied to the clock would leap with every change of its speed)
+  const run = (left) => {
+    const A = new Actors(), m = A.men[0], chest = []; A.setTeams(feed.teams);
+    for (let i = 0; i < 7 * HZ; i++) { A.update(frame(i, {}, { ctl: [0, 7], sta: [i < HZ ? 1 : left, 1] }), 200000 + i * 1000 / HZ); chest.push(m.j.y[JOINT.CHEST] - m.y); }
+    const late = chest.slice(-4 * HZ), step = Math.max(...chest.slice(HZ / 2).map((v, i, l) => (i ? Math.abs(v - l[i - 1]) : 0)));
+    return { step, span: Math.max(...late) - Math.min(...late), bent: m.j.x[JOINT.HEAD] - m.j.x[JOINT.HIPS] };
+  };
+  const fresh = run(1), spent = run(0);
+  assert.ok(fresh.span > 0.03, `who stands breathes: ${fresh.span}`);
+  assert.ok(spent.span > 1.8 * fresh.span && spent.bent > fresh.bent + 0.2, `${spent.span} ${fresh.span}, bent ${spent.bent} ${fresh.bent}`);
+  assert.ok(spent.step < 0.025, `a step of ${spent.step} m`);
+});
 test('two men on one spot are drawn apart, never far from where they are; who has the ball stays where he is', () => {
   const run = (owner) => { const A = new Actors(); A.setTeams(feed.teams); for (let i = 0; i < 90; i++) A.update(frame(i, { 1: { x: 60, y: 50 }, 8: { x: 60.4, y: 50.2 } }, { ball: { ...frame(0).ball, x: owner < 0 ? 78 : 61, y: owner < 0 ? 95 : 50, owner } }), i * 16.7); return A; };
   for (const owner of [-1, 1, 8]) {
