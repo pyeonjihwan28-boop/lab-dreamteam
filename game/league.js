@@ -542,21 +542,10 @@ function earned(save, n) {
 }
 const publicMatch = (m) => ({ gf: m.goals.DT, ga: m.goals.OP, pk: m.pk ? [m.pk.DT, m.pk.OP] : null, winner: m.winner, scorers: m.scorers, mom: m.mom });
 
-/**
- * One match at a stadium ('s1'..'s9') or at the special open now ('x1'..'x4') with the finished team `at`
- * (BESTXI_AT = the 베스트 VII: it is not used up, and a win gives half the prize coins and half the 트로피; `half` says so).
- * Refusals { ok: false, reason }: '없는 경기장이에요' · '지금 열린 스페셜 경기장이 아니에요' · '출전할 팀이 없어요. 드래프트를
- * 먼저 마쳐 주세요' · '이 팀은 이미 출전했어요' · the lock text · '코인이 부족해요'. Nothing changes on a refusal.
- * Else the whole result is settled in the save and returned:
- * { ok: true, kind: 's' | 'x', def, twist, team: { at, formation, ids, power, stars }, opp: { squad, lab, short, label, power, players },
- *   match: { gf, ga, pk, winner, scorers, mom }, result: 'W' | 'D' | 'L', fee, coins (net change), trophies (change),
- *   before, after (leagueInfo), promoted (leagues gained), relegated (boolean), shieldUsed (a loss the shield covered),
- *   season (the season rank it reached), seasonEnd (syncSeason: the season that was over when it was booked) }
- */
-export function playStadium(save, at, id, rng = Math.random, now) {
+/** What a kick-off at a stadium / special asks for, with nothing changed: { ok: true, kind, def, t (the team), half, fee } or the refusal. */
+function stadiumEntry(save, at, id, now) {
   if (!isObj(save)) return { ok: false, reason: '저장 데이터가 없어요' };
-  const g = lg(save);
-  if (pkOf(save)) return { ok: false, reason: PK_PENDING };
+  if (waits(save)) return { ok: false, reason: waits(save) };
   let kind = 's';
   let def = STADIUMS.find((s) => s.id === id) || null;
   if (!def) {
@@ -574,11 +563,28 @@ export function playStadium(save, at, id, rng = Math.random, now) {
   if (!st.open) return { ok: false, reason: st.lockText };
   if (half && bestXIDay(save, now).left <= 0) return { ok: false, reason: BESTXI_DAY_MSG };
   if (!st.canPay) return { ok: false, reason: '코인이 부족해요' };
+  return { ok: true, kind, def, t, half, fee: st.fee };
+}
+
+/**
+ * One match at a stadium ('s1'..'s9') or at the special open now ('x1'..'x4') with the finished team `at`
+ * (BESTXI_AT = the 베스트 VII: it is not used up, and a win gives half the prize coins and half the 트로피; `half` says so).
+ * Refusals { ok: false, reason }: '없는 경기장이에요' · '지금 열린 스페셜 경기장이 아니에요' · '출전할 팀이 없어요. 드래프트를
+ * 먼저 마쳐 주세요' · '이 팀은 이미 출전했어요' · the lock text · '코인이 부족해요'. Nothing changes on a refusal.
+ * Else the whole result is settled in the save and returned:
+ * { ok: true, kind: 's' | 'x', def, twist, team: { at, formation, ids, power, stars }, opp: { squad, lab, short, label, power, players },
+ *   match: { gf, ga, pk, winner, scorers, mom }, result: 'W' | 'D' | 'L', fee, coins (net change), trophies (change),
+ *   before, after (leagueInfo), promoted (leagues gained), relegated (boolean), shieldUsed (a loss the shield covered),
+ *   season (the season rank it reached), seasonEnd (syncSeason: the season that was over when it was booked) }
+ */
+export function playStadium(save, at, id, rng = Math.random, now) {
+  const e = stadiumEntry(save, at, id, now);
+  if (!e.ok) return e;
+  const g = lg(save), { kind, def, t, half, fee } = e;
   if (half) countBestXI(g, now); // the match is played from here on (a shootout too)
 
   const seed = newSeed(rng);
   const c = stadiumCtx(save, def, t.formation, t.ids, seed);
-  const fee = st.fee;
   if ((def.twist || '') === 'nodraw' && c.m.pk) {
     // level after normal time where a winner is needed: the player takes the shootout (the user's request of
     // 2026-12-20). The fee is paid and the team used NOW, so leaving the page cannot take the match back.
@@ -815,6 +821,9 @@ function pkMatch(pk, c, done) {
   return { gf: pk.gf, ga: pk.ga, pk: done ? [m, o] : null, winner: done ? (done === 'W' ? 'DT' : 'OP') : null, scorers: same ? c.m.scorers : [], mom: same ? c.m.mom : null };
 }
 
+/** Why no other match may begin: a 승부차기 or a hand-played match waits ('' = nothing does). */
+const waits = (save) => (pkOf(save) ? PK_PENDING : lmOf(save) ? LM_PENDING : '');
+
 /**
  * The shootout that waits, for the screen, or null:
  * { kind: 's' | 'x' | 'c' | 'o', def, roundName ('' outside a tournament), gf, ga, my: [0 | 1], op: [0 | 1], score: [mine, theirs],
@@ -929,6 +938,174 @@ export function autoShootout(save, rng = Math.random, now) {
     if (r.done) return r.final;
   }
   return null;
+}
+
+// ---------------------------------------------------------------------------
+// 직접 하는 경기 (the owner's "일반 경기도 기존의 정해진 2D 영상 말고 이걸로 ㄱㄱ", 2026-12-23): a stadium, special or tournament match is
+// played by hand (live.js), and the played score is the result. 자동 경기 (playStadium, playCupRound) stays as the other way.
+//
+// From the kick-off the match waits in save.league.lm: the fee is paid, the team used, the 베스트 VII's match of the day counted, the
+// opponent drawn by the seed. It is settled once, by finishHandMatch (the final whistle) or forfeitHandMatch (given up: 0:3).
+// Whoever closes the game in the middle may go on ONCE, with the goals and the clock of where it broke off (handPlace notes them), so
+// nothing is won by it; a second time, or a break in the 승부차기, is a defeat.
+// ---------------------------------------------------------------------------
+
+const LM_PENDING = '진행 중인 경기를 먼저 끝내 주세요';
+/** So often a match may be opened: the kick-off and one 이어서 하기. */
+export const HAND_OPENS = 2;
+
+/** The hand-played match that waits, with its definition, or null (a broken one is dropped). */
+function lmOf(save) {
+  const g = isObj(save) && isObj(save.league) ? save.league : null;
+  const lm = g && isObj(g.lm) ? g.lm : null;
+  if (!lm) return null;
+  const run = lm.k === 'c' ? cupRun(save) : null;
+  const def = lm.k === 'c' ? (run && run.def.id === lm.id ? run.def : null) : (lm.k === 'x' ? SPECIALS : STADIUMS).find((d) => d.id === lm.id) || null;
+  if (!def || !validIds(lm.ids)) { delete g.lm; return null; }
+  return { lm, def, run };
+}
+const lmCtx = (save, p) => (p.lm.k === 'c' ? { ...cupCtx(save, p.run, p.lm.seed), k: p.run.won } : stadiumCtx(save, p.def, p.lm.formation, p.lm.ids, p.lm.seed));
+
+/**
+ * How strong the computer plays, so that a match by hand is worth to an average player what the 예상 승률 says. HAND_WIN: what
+ * the bot 'average' of the bench gets (%, 120 matches a point, 2026-12-23, results/byhand-measure) when his team is `at` points above (< 0:
+ * below) the computer's (보통). By hand fewer matches end level than in the simulation, so a win and a defeat are weighed together:
+ * win - HAND_LOSS x loss is what stays the same. 0 would keep the shown chance to win, about 0.75 the 코인 and 트로피 of many matches (a
+ * defeat costs what a win brings, and half of its 트로피); this lies between: some wins more than shown, a little less income. ko = a
+ * winner is needed.
+ */
+export const HAND_WIN = Object.freeze({
+  at: Object.freeze([-20, -16, -12, -8, -4, 0, 5, 10]),
+  win: Object.freeze([4, 7, 13, 25, 45, 67, 83, 93]), loss: Object.freeze([88, 81, 71, 52, 31, 14, 3, 1]), ko: Object.freeze([6, 10, 20, 38, 60, 80, 93, 97]),
+});
+export const HAND_LOSS = 0.4;
+/** 5 대 5 leaves a hand more room: the computer's five play so many points better (measured). */
+const HAND_FIVE = 3.5;
+/** The teams play as if mine had this mean 경기력, at the least and the most (beyond it the engine knows few differences any more). */
+const HAND_BASE = [80, 100];
+/** [mine, theirs]: the points by which the two teams play above their cards. */
+export function handEdge(mine, opp, ko) {
+  const o = matchOdds(strength(mine), strength(opp)), { at, win, loss } = HAND_WIN;
+  const want = 100 * (ko ? o.win + o.draw / 2 : o.win - HAND_LOSS * o.loss), c = ko ? HAND_WIN.ko : win.map((w, k) => w - HAND_LOSS * loss[k]);
+  let i = 1;
+  while (i < c.length - 1 && c[i] < want) i += 1;
+  const gap = Math.max(-22, Math.min(14, at[i - 1] + ((want - c[i - 1]) / (c[i] - c[i - 1])) * (at[i] - at[i - 1])));
+  const five = mine.players.length < 7 ? HAND_FIVE : 0;
+  const a = meanOvr(mine.players), b = meanOvr(opp.players), base = Math.max(HAND_BASE[0], Math.min(HAND_BASE[1], a));
+  return [base - a, base - gap + five - b].map((x) => Math.round(x * 10) / 10);
+}
+
+/**
+ * The hand-played match that waits, for the screens, or null:
+ * { ok: true, hand: true, kind: 's' | 'x' | 'c', def, twist, ko (a winner is needed), half, round, roundName, left (how often it may be opened
+ *   yet), broken (it broke off in the 승부차기), place: { clock (s), et, goals: [{ side, slot, minute }] }, seed, edge (handEdge),
+ *   team: { at, formation, ids, power, stars, players: [7] }, opp: { squad, lab, short, label, power, players: [7] } }
+ * In 5 대 5 the two of each team who do not play carry bench: true.
+ */
+export function handMatch(save) {
+  const p = lmOf(save);
+  if (!p) return null;
+  const { lm, def, run } = p, twist = lm.k === 'c' ? '' : def.twist || '', ko = lm.k === 'c' || twist === 'nodraw';
+  const c = lmCtx(save, p), oppOf = oppOut(c.opp);
+  let players = c.mine.team.players;
+  if (twist === 'five') {
+    const all = teamPower(save, lm.formation, lm.ids).team.players, on = new Set(players.map((x) => x.id));
+    players = all.map((x) => (on.has(x.id) ? x : { ...x, bench: true }));
+    const five = new Set(c.opp.team.players.map((x) => x.id)), seven = squadTeam(c.opp.squad, DB).players, lift = c.opp.team.players[0].ovr - seven.find((x) => x.id === c.opp.team.players[0].id).ovr;
+    oppOf.players = seven.map((x) => c.opp.team.players.find((y) => y.id === x.id) || { ...x, ovr: Math.max(40, x.ovr + lift), bench: !five.has(x.id) });
+  }
+  return {
+    ok: true, hand: true, kind: lm.k, def, twist, ko, half: lm.bx === true, round: run ? run.won + 1 : 0, roundName: run ? CUP_ROUNDS[run.won] : '', last: !!run && run.won === CUP_ROUNDS.length - 1,
+    left: Math.max(0, HAND_OPENS - lm.n), broken: lm.e === 2, place: { clock: lm.c, et: lm.e === 1, goals: lm.g.map(([side, slot, minute]) => ({ side, slot, minute })) },
+    seed: lm.seed, edge: handEdge(c.mine.team, c.opp.team, ko),
+    team: { at: lm.at, formation: lm.formation, ids: lm.ids.slice(), power: c.mine.power, stars: c.mine.stars, players }, opp: oppOf,
+  };
+}
+
+/** Kick-off of a match played by hand: at a stadium / special (playStadium's checks), or with id null the next round of the tournament. handMatch() or a refusal. */
+export function startHandMatch(save, at, id = null, rng = Math.random, now) {
+  if (id === null) {
+    if (!isObj(save)) return { ok: false, reason: '저장 데이터가 없어요' };
+    if (waits(save)) return { ok: false, reason: waits(save) };
+    const run = cupRun(save);
+    if (!run) return { ok: false, reason: '진행 중인 토너먼트가 없어요' };
+    const lm = { k: 'c', id: run.def.id, at: run.at, formation: run.formation, ids: run.ids.slice(), seed: newSeed(rng), fee: 0, t: toDate(now).getTime(), n: 1, c: 0, e: 0, g: [] };
+    if (run.bx) lm.bx = true;
+    lg(save).lm = lm;
+    return handMatch(save);
+  }
+  const e = stadiumEntry(save, at, id, now);
+  if (!e.ok) return e;
+  const g = lg(save), { kind, def, t, half, fee } = e;
+  if (half) countBestXI(g, now);
+  addCoins(save, -fee);
+  if (!half) markUsed(g, t.at);
+  g.lm = { k: kind, id: def.id, at: half ? 0 : t.at, formation: t.formation, ids: t.ids.slice(), seed: newSeed(rng), fee, t: toDate(now).getTime(), n: 1, c: 0, e: 0, g: [] };
+  if (half) g.lm.bx = true;
+  return handMatch(save);
+}
+
+/** Notes where the running match stands: { clock (s), et, pens, goals }. False when none runs. */
+export function handPlace(save, at) {
+  const p = lmOf(save);
+  if (!p || !isObj(at)) return false;
+  const { lm } = p;
+  lm.c = Math.max(lm.c, Math.min(999, Math.floor(Number(at.clock) || 0)));
+  lm.e = Math.max(lm.e, at.pens ? 2 : at.et ? 1 : 0);
+  if (Array.isArray(at.goals) && at.goals.length >= lm.g.length) lm.g = at.goals.slice(0, LIVE_SCORE_MAX * 2).map((x) => [x.side === 1 ? 1 : 0, Math.trunc(Number(x.slot)) || 0, Math.trunc(Number(x.minute)) || 1]);
+  return true;
+}
+
+/** 이어서 하기: opens the match that broke off once more. handMatch() or { ok: false } (then only forfeitHandMatch is left). */
+export function resumeHandMatch(save) {
+  const h = handMatch(save);
+  if (!h) return { ok: false, reason: '진행 중인 경기가 없어요' };
+  if (!h.left || h.broken) return { ok: false, reason: '다시 이어서 할 수 없는 경기예요' };
+  lg(save).lm.n += 1;
+  return handMatch(save);
+}
+
+/**
+ * The final whistle: books the match that waits with the played score, once, and returns what playStadium / playCupRound return, with
+ * hand: true. live = { gf, ga, pk: [mine, theirs] | null, scorers: [{ team, id, name, minute }], mom: { team, id, name } | null }.
+ */
+export function finishHandMatch(save, live, now, forfeit = '') {
+  const p = lmOf(save);
+  if (!p) return { ok: false, reason: '진행 중인 경기가 없어요' };
+  const { lm, def, run } = p, c = lmCtx(save, p), ko = lm.k === 'c' || def.twist === 'nodraw', l = isObj(live) ? live : {};
+  const n = (v) => Math.max(0, Math.min(LIVE_SCORE_MAX, Math.floor(Number(v)) || 0)), gf = n(l.gf), ga = n(l.ga);
+  const pk = ko && gf === ga && Array.isArray(l.pk) ? [n(l.pk[0]), n(l.pk[1])] : null;
+  // (a knockout is never level: without a 승부차기 that somebody won it is lost)
+  const winner = gf !== ga ? (gf > ga ? 'DT' : 'OP') : pk && pk[0] > pk[1] ? 'DT' : ko ? 'OP' : null;
+  const m = isObj(l.mom) && typeof l.mom.id === 'string' ? { team: l.mom.team === 'OP' ? 'OP' : 'DT', id: l.mom.id, name: String(l.mom.name || '') } : null;
+  const match = { gf, ga, pk, winner, scorers: liveScorers(l), mom: m };
+  delete lg(save).lm;
+  const out = lm.k === 'c'
+    ? settleCup(save, { run, def, k: c.k, r: c.r, opp: c.opp, mine: c.mine, match, won: winner === 'DT' }, now)
+    : settleStadium(save, { def, kind: lm.k, at: lm.bx === true ? BESTXI_AT : lm.at, formation: lm.formation, ids: lm.ids, half: lm.bx === true, fee: lm.fee, feePaid: true, result: winner === 'DT' ? 'W' : winner === 'OP' ? 'L' : 'D', match, mine: c.mine, opp: c.opp }, now);
+  out.hand = true;
+  if (forfeit) out.forfeit = 'loss';
+  return out;
+}
+
+/** The match that waits is given up: a 0:3 defeat, booked like any other. */
+export const forfeitHandMatch = (save, now) => finishHandMatch(save, { gf: 0, ga: 3, scorers: [] }, now, 'loss');
+
+/** A 친선 경기 by hand against a friend's 베스트 VII: handMatch's shape, nothing noted in the save. */
+export function handFriendly(save, at, friend) {
+  const r = playFriendly(save, at, friend, () => 0.5);
+  if (!r.ok) return r;
+  return {
+    ok: true, hand: true, friendly: true, kind: 'f', def: r.def, twist: '', ko: false, half: false, round: 0, roundName: '', left: 0, broken: false,
+    place: { clock: 0, et: false, goals: [] }, seed: newSeed(Math.random), last: false, edge: handEdge(r.team, r.opp, false), team: r.team, opp: r.opp,
+  };
+}
+/** ... and its result with the played score, in playFriendly's shape. */
+export function finishHandFriendly(save, at, friend, live) {
+  const r = playFriendly(save, at, friend, () => 0.5);
+  if (!r.ok) return r;
+  const gf = Math.max(0, Math.trunc(Number(live.gf)) || 0), ga = Math.max(0, Math.trunc(Number(live.ga)) || 0);
+  return { ...r, hand: true, result: gf > ga ? 'W' : gf < ga ? 'L' : 'D', match: { gf, ga, pk: null, winner: gf > ga ? 'DT' : gf < ga ? 'OP' : null, scorers: liveScorers(live), mom: live.mom || null } };
 }
 
 // ---------------------------------------------------------------------------
@@ -1112,7 +1289,7 @@ export function startCup(save, at, cupId, rng = Math.random, now) {
   const g = lg(save);
   const def = cupDef(cupId);
   if (!def) return { ok: false, reason: '없는 토너먼트예요' };
-  if (pkOf(save)) return { ok: false, reason: PK_PENDING };
+  if (waits(save)) return { ok: false, reason: waits(save) };
   if (cupRun(save)) return { ok: false, reason: '진행 중인 토너먼트를 먼저 끝내 주세요' };
   const t = findTeam(save, at);
   if (!t) return { ok: false, reason: '출전할 팀이 없어요. 드래프트를 먼저 마쳐 주세요' };
@@ -1169,7 +1346,7 @@ function grant(save, offer, rng) {
 export function playCupRound(save, rng = Math.random, now) {
   if (!isObj(save)) return { ok: false, reason: '저장 데이터가 없어요' };
   const g = lg(save);
-  if (pkOf(save)) return { ok: false, reason: PK_PENDING };
+  if (waits(save)) return { ok: false, reason: waits(save) };
   const run = cupRun(save);
   if (!run) return { ok: false, reason: '진행 중인 토너먼트가 없어요' };
   const def = run.def;
@@ -1475,7 +1652,7 @@ export function duelOffer(half = false, save = null) {
  */
 export function playDuel(save, at, rival, rng = Math.random, now) {
   if (!isObj(save)) return { ok: false, reason: '저장 데이터가 없어요' };
-  if (pkOf(save)) return { ok: false, reason: PK_PENDING };
+  if (waits(save)) return { ok: false, reason: waits(save) };
   const t = findTeam(save, at);
   if (!t) return { ok: false, reason: '출전할 팀이 없어요. 드래프트를 먼저 마쳐 주세요' };
   if (t.used) return { ok: false, reason: '이 팀은 이미 출전했어요' };
@@ -1534,7 +1711,7 @@ function settleDuel(save, { t, mine, pm, rival, oppPlayers, oppPower, given = fa
 export function liveDuelTeam(save, at) {
   if (!isObj(save)) return { ok: false, reason: '저장 데이터가 없어요' };
   const g = lg(save);
-  if (pkOf(save)) return { ok: false, reason: PK_PENDING };
+  if (waits(save)) return { ok: false, reason: waits(save) };
   if (g.dl) return { ok: false, reason: '끝나지 않은 온라인 대전이 있어요' };
   const t = findTeam(save, at);
   if (!t) return { ok: false, reason: '출전할 팀이 없어요. 드래프트를 먼저 마쳐 주세요' };
@@ -1575,6 +1752,11 @@ export function liveDuelPending(save) {
 }
 
 const LIVE_SCORE_MAX = 30;
+/** The goals of a played match (live-sim liveResult), checked. */
+const liveScorers = (live) => (isObj(live) && Array.isArray(live.scorers) ? live.scorers : []).filter(isObj).slice(0, LIVE_SCORE_MAX * 2).map((s) => ({
+  team: s.team === 'OP' ? 'OP' : 'DT', id: typeof s.id === 'string' ? s.id : '', name: L.cleanName(s.name) || (s.name === '자책골' ? '자책골' : '선수'),
+  minute: Math.max(1, Math.min(90, Math.round(Number(s.minute)) || 1)),
+}));
 /**
  * Full time (or the end by other means) of the hand-played 온라인 대전 that startLiveDuel noted.
  * rival = { uid, name, power, players: [{ id, name, pos, ovr }] } (what the other browser said of itself),
@@ -1597,10 +1779,7 @@ export function finishLiveDuel(save, rival, live, forfeit = '', now) {
   const given = forfeit === 'win' && gf <= ga;
   if (forfeit === 'win' && gf <= ga) gf = Math.max(3, ga + 1);
   if (forfeit === 'loss' && ga <= gf) ga = Math.max(3, gf + 1);
-  const scorers = (isObj(live) && Array.isArray(live.scorers) ? live.scorers : []).filter(isObj).slice(0, LIVE_SCORE_MAX * 2).map((s) => ({
-    team: s.team === 'OP' ? 'OP' : 'DT', id: typeof s.id === 'string' ? s.id : '', name: L.cleanName(s.name) || (s.name === '자책골' ? '자책골' : '선수'),
-    minute: Math.max(1, Math.min(90, Math.round(Number(s.minute)) || 1)),
-  }));
+  const scorers = liveScorers(live);
   const r = isObj(rival) ? rival : {};
   const oppPlayers = (Array.isArray(r.players) ? r.players : []).filter(isObj).slice(0, 7).map((p, i) => ({
     id: typeof p.id === 'string' ? p.id : `x${i}`, person: '', name: L.cleanName(p.name) || `${i + 1}번`,
@@ -1743,7 +1922,7 @@ export function onlineOffer(save, half = false) {
 export function startOnline(save, at, pool, rng = Math.random, now) { // eslint-disable-line no-unused-vars -- now: like startCup
   if (!isObj(save)) return { ok: false, reason: '저장 데이터가 없어요' };
   const g = lg(save);
-  if (pkOf(save)) return { ok: false, reason: PK_PENDING };
+  if (waits(save)) return { ok: false, reason: waits(save) };
   if (onlineState(save)) return { ok: false, reason: '진행 중인 온라인 토너먼트를 먼저 끝내 주세요' };
   const t = findTeam(save, at);
   if (!t) return { ok: false, reason: '출전할 팀이 없어요. 드래프트를 먼저 마쳐 주세요' };
@@ -1781,7 +1960,7 @@ function onlineCtx(save, st, seed) {
 export function playOnlineRound(save, rng = Math.random, now) {
   if (!isObj(save)) return { ok: false, reason: '저장 데이터가 없어요' };
   const g = lg(save);
-  if (pkOf(save)) return { ok: false, reason: PK_PENDING };
+  if (waits(save)) return { ok: false, reason: waits(save) };
   const st = onlineState(save);
   if (!st) return { ok: false, reason: '진행 중인 온라인 토너먼트가 없어요' };
   const seed = newSeed(rng);

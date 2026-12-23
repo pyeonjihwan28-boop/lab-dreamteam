@@ -140,7 +140,7 @@ export function options(st, side, c, x, y, { held = false, first = false } = {})
   // the team-mates
   for (let j = side * N; j < side * N + N; j++) {
     const m = st.players[j];
-    if (j === c || m.stun > 10) continue;
+    if (j === c || m.stun > 10 || m.out) continue;
     const mx = v.X[j], my = v.Y[j], dx = mx - x, dy = my - y, d = hyp(dx, dy);
     if (d < 4.5 || d > (held ? 36 : 58)) continue;
     const ux = dx / d, uy = dy / d;

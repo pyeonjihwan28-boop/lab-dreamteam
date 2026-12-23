@@ -142,10 +142,8 @@ def match():
     pg.locator('.st-go[data-act="play"]:not([disabled])').first.click()
     pg.wait_for_selector("dialog[open] .dlg-actions .btn-primary", timeout=8000)
     pg.wait_for_timeout(SETTLE)
-    pg.click("dialog[open] .dlg-actions .btn-primary")
+    pg.locator("dialog[open] .dlg-actions .btn", has_text="자동 경기").click()   # (by hand: hand_played)
     pg.wait_for_selector(".st-match", timeout=10000)
-    if pg.locator("#st-skip:visible").count():   # with less motion the result is there at once
-        pg.click("#st-skip")
     for _ in range(60):   # level at full time: the player kicks until one side has won
         if pg.locator("#st-list").count():
             break

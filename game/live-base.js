@@ -169,7 +169,7 @@ export function nearestOutfield(st, side, x, y, skip) {
   let best = -1, bd = Infinity;
   for (let i = side * N; i < side * N + N; i++) {
     const p = st.players[i];
-    if (i === skip || p.pos === 'GK') continue;
+    if (i === skip || p.pos === 'GK' || p.out) continue;
     const d = hyp(p.x - x, p.y - y) + (p.stun > 0 ? 4 : 0);
     if (d < bd) { bd = d; best = i; }
   }

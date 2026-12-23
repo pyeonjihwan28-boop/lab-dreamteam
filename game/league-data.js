@@ -548,6 +548,27 @@ function normPk(raw, teamOk, run, on) {
   return out;
 }
 
+/**
+ * The hand-played match that waits (league.js 직접 하는 경기): { k: 's' | 'x' | 'c', id, at, formation, ids, seed, fee, t (kick-off, ms), n (how often it was
+ * opened), c (its clock, s), e (0 | 1 연장전 | 2 승부차기), g: [[side, slot, minute]] } (+ bx: true for the 베스트 VII) or null. A
+ * tournament's needs its run.
+ */
+function normHand(raw, teamOk, run) {
+  if (!isObj(raw)) return null;
+  const k = get(raw, 'k'), id = get(raw, 'id');
+  if (k === 'c' ? !run || run.cup !== id : !(k === 's' ? has(STADIUMS, id) : k === 'x' && has(SPECIALS, id))) return null;
+  const formation = get(raw, 'formation'), ids = typeof teamOk === 'function' ? teamOk(formation, get(raw, 'ids')) : null;
+  if (!ids) return null;
+  const g = get(raw, 'g');
+  const out = {
+    k, id, at: int(get(raw, 'at'), 0, 0, COUNT_MAX), formation: String(formation), ids, seed: int(get(raw, 'seed'), 0, 0, 0xffffffff), fee: int(get(raw, 'fee'), 0, 0, COUNT_MAX),
+    t: int(get(raw, 't'), 0, 0, COUNT_MAX), n: int(get(raw, 'n'), 99, 1, 99), c: int(get(raw, 'c'), 0, 0, 999), e: int(get(raw, 'e'), 0, 0, 2),
+    g: (Array.isArray(g) ? g : []).filter(Array.isArray).slice(0, 60).map((x) => [x[0] === 1 ? 1 : 0, int(x[1], 0, -7, 6), int(x[2], 1, 1, 90)]),
+  };
+  if (get(raw, 'bx') === true) out.bx = true;
+  return out;
+}
+
 /** A day book: { d: date, n: what was counted on it, h: { [another date]: n } } (league.js bestXIDay, cupDay) or null. */
 function normDays(raw, countOf) {
   const d = get(raw, 'd'), n = countOf(get(raw, 'n')), rest = get(raw, 'h');
@@ -659,6 +680,7 @@ export function normalizeLeague(raw, teamOk, note = null) {
         for (const k of Object.keys(runs)) { const c = has(CUPS, k) ? int(get(runs, k), 0, 0, 9999) : 0; if (c > 0) n[k] = c; }
         return n;
       }),
+      lm: (x) => normHand(x, teamOk, out.run),   // a hand-played match in progress
       sn: (x) => normSeason(x, note ? note.best : 0, old ? TROPHY_UNIT : 1),
     };
     for (const k of new Set([...Object.keys(raw).filter((x) => Object.prototype.hasOwnProperty.call(later, x)), 'sn'])) {

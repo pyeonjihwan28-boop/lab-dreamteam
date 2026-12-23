@@ -34,12 +34,13 @@ function setPen(st) {
   const pk = st.pk, side = pk.side, sg = sgnOf(side);
   const gx = side === 0 ? FIELD.w : 0;
   const outfield = [];
-  for (let i = side * N; i < side * N + N; i++) if (st.players[i].pos !== 'GK') outfield.push(i);
+  for (let i = side * N; i < side * N + N; i++) if (st.players[i].pos !== 'GK' && !st.players[i].out) outfield.push(i);
   const kicker = outfield[pk.log[side].length % outfield.length];
   const keeper = keeperOf(st, 1 - side);
   let row = 0;
   for (let i = 0; i < st.players.length; i++) {
     const p = st.players[i];
+    if (p.out) continue;
     p.vx = 0; p.vy = 0; p.stun = 0; p.cd = 0; p.drb = 0; p.act = null;
     if (i === kicker) { p.x = gx - sg * (PK_SPOT + 2.4); p.y = MID_Y; p.dx = sg; p.dy = 0; continue; }
     if (i === keeper) { p.x = gx - sg * 0.9; p.y = MID_Y; p.dx = -sg; p.dy = 0; continue; }
