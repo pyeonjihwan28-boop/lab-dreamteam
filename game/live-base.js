@@ -48,8 +48,8 @@ export const PS = Object.freeze({
   powerSpeed: 1.15, powerIn: 1.04,                    // 파워 슛: from outside the box (inside it only a little)
   finesseErr: 0.3, finessePost: 0.9, finesseSpeed: 0.96, finesseReach: 0.45,   // 감아차기: into the corner; the keeper's reach is cut
   deadS: 6, deadSpeed: 1.1,                           // 데드 볼: for deadS after a kick-off his pass flies, his shot is harder
-  quickLag: 0.027, quickTop: 1.03,                    // 퀵 스텝: he is at speed at once (how long he lags behind the speed he wants, s; 0.078 for others)
-  gritRun: 1.07,                                      // 끈기와 인내: quicker without the ball
+  quickGo: 0.35, quickKick: 1.5, quickTop: 1.03,      // 퀵 스텝: he is at speed at once (a third of the lag of others, and he pushes off harder: live-move.js GO_S, START)
+  gritRun: 1.07, gritBreath: 1.4,                     // 끈기와 인내: quicker without the ball, and he sprints so many times as long
   longMin: 18, longMax: 58,                           // 긴 패스: from longMin on the pass flies (nobody but the receiver touches it)
   sharpSpeed: 1.15, sharpErr: 0.4, sharpGap: 2.4,     // 예리한 패스 (a through ball needs 3.5 m of free space otherwise)
   rapidBall: 1.06, rapidDribble: 1.42,                // 래피드
@@ -58,7 +58,7 @@ export const PS = Object.freeze({
   jockeyTackle: 0.12, jockeySteal: 2.5, jockeyMiss: 0.55,        // 견제
   gritStun: 0.5, gritCd: 0.6,                         // 끈기와 인내
   throwMin: 8, throwMax: 62,                          // 긴 스로우 (the keeper), and a 데드 볼 player's first pass
-  bruiserTackle: 0.06, bruiserHold: -0.1, bruiserSteal: 0.6, bruiserStun: 0.9,   // 브루저
+  bruiserTackle: 0.06, bruiserHold: -0.1, bruiserSteal: 0.6, bruiserStun: 0.9, bruiserWeight: 2,   // 브루저 (weight: shoulder to shoulder he counts for two)
 });
 /** Has this player that style? (ps is a list: a player can have several, most have none) */
 export const has = (p, id) => p.ps.includes(id);

@@ -1,6 +1,7 @@
 // live-pens.js - the 승부차기: kicker and keeper choose 위 / 가운데 / 아래 at once, the kick is shown, the next one steps up.
 
-import { DT, FIELD, FIELD_K, HARD, MID_Y, N, T, clamp, event, hyp, keeperOf, rnd, sgnOf, startAct } from './live-base.js';
+import { DT, FIELD, FIELD_K, HARD, MID_Y, N, T, event, hyp, keeperOf, rnd, sgnOf, startAct } from './live-base.js';
+import { moveBallFree } from './live-ball.js';
 import { ACTS } from './live-words.js';
 
 // The user's words of 2026-12-21: "연장전 끝나면 페널티킥 하는데 막는것도 할수 잇게 방향 선택해서 시간 준다음에", "3초정도 둘중에
@@ -15,13 +16,15 @@ export const PK_KICKS = 5;
 export const PK_MAX = 10;
 const PK_FLY_T = T(0.45);
 const PK_SPOT = 11 * FIELD_K;
-/** How fast the keeper goes his way (m/s). */
-const PK_DIVE = 22.5;
 const pkY = (dir) => MID_Y + (dir - 1) * (FIELD.gy1 - FIELD.gy0) * 0.36;
+/** The keeper has made up his mind before the kick: he goes with it, so far (m) that his hands are where the ball comes; how his jump slows (as every dive: live-move.js). */
+const PK_REACH = 2.2, PK_GLIDE = 3;
+/** The ball is so high (m, its underside) when it is there: along the grass up to under the bar, at the keeper's body no higher than his chest. */
+const PK_LOW = 0.15, PK_HIGH = 1.7;
 
 export function startPens(st) {
   st.phase = 'pens';
-  st.pk = { n: 0, side: rnd(st) < 0.5 ? 0 : 1, sc: [0, 0], log: [[], []], stage: 0, t: T(PK_PICK_S + PK_LEAD_S), pick: [-1, -1], kd: 1, gd: 1, goal: 0, done: 0 };
+  st.pk = { n: 0, side: rnd(st) < 0.5 ? 0 : 1, sc: [0, 0], log: [[], []], stage: 0, t: T(PK_PICK_S + PK_LEAD_S), pick: [-1, -1], kd: 1, gd: 1, goal: 0, done: 0, held: 0 };
   setPen(st);
   event(st, 'pens');
 }
@@ -46,7 +49,7 @@ function setPen(st) {
     p.dx = sg; p.dy = 0;
     row += 1;
   }
-  Object.assign(st.ball, { x: gx - sg * PK_SPOT, y: MID_Y, z: 0, vx: 0, vy: 0, vz: 0, spin: { side: 0, back: 0 }, owner: -1, to: -1, last: kicker, kick: kicker, shot: -1, shotT: 0, thru: 0, thruT: 0, air: 0, airN: 0, chip: 0, kr: 0, dead: 0, deadBy: -1, no: -1, noT: 0, safe: 0, into: 0, rcv: null });
+  Object.assign(st.ball, { x: gx - sg * PK_SPOT, y: MID_Y, z: 0, vx: 0, vy: 0, vz: 0, spin: { side: 0, back: 0 }, owner: -1, to: -1, last: kicker, kick: kicker, born: st.tick, eye: 0, shot: -1, shotT: 0, thru: 0, thruT: 0, dead: 0, deadBy: -1, no: -1, noT: 0, safe: 0, held: 0, spot: null, rcv: null });
   st.ctl[side] = kicker;
   st.ctl[1 - side] = keeper;
   pk.kicker = kicker;
@@ -93,10 +96,16 @@ export function stepPens(st, ins) {
     const tx = pk.goal ? gx + sg * 1.6 : gx - sg * 1.3;
     b.vx = (tx - b.x) / (PK_FLY_T * DT);
     b.vy = (pkY(pk.kd) - b.y) / (PK_FLY_T * DT);
+    const fly = PK_FLY_T * DT, z = PK_LOW + (pk.kd === 1 && !pk.goal ? 1.1 : PK_HIGH - PK_LOW) * rnd(st);
+    b.vz = z / fly + 4.905 * fly;
     const kp = st.players[pk.kicker], gk = st.players[pk.keeper];
     kp.x = b.x - sg * 0.8;
     startAct(st, pk.kicker, 'shot', { t: ACTS.shot.hit, dir: Math.atan2(b.vy, b.vx) });
-    if (pk.gd !== 1) startAct(st, pk.keeper, 'dive', { t: ACTS.dive.hit, dir: Math.atan2(pkY(pk.gd) - gk.y, 0) });
+    if (pk.gd !== 1) {
+      const to = pkY(pk.gd), way = to - Math.sign(to - MID_Y) * PK_REACH - gk.y;
+      gk.vy = (way * PK_GLIDE) / (1 - Math.exp(-PK_GLIDE * fly));
+      startAct(st, pk.keeper, 'dive', { hit: fly, len: fly + 0.6, dir: Math.sign(way) * Math.PI / 2, v: Math.round(z * 10) + 1, hold: true });
+    }
     event(st, 'shot', { actor: pk.kicker, other: pk.keeper, power: hyp(b.vx, b.vy) / HARD, extra: 1 });
     return;
   }
@@ -104,13 +113,17 @@ export function stepPens(st, ins) {
   pk.t -= 1;
   const flown = T(PK_SHOW_S) - pk.t;
   const kp = st.players[pk.keeper];
-  const ky = pkY(pk.gd);
-  kp.y += clamp(ky - kp.y, -PK_DIVE * DT, PK_DIVE * DT);
-  kp.dy = Math.sign(ky - MID_Y); kp.dx = kp.dy ? 0 : kp.dx;
-  if (flown <= PK_FLY_T) { b.x += b.vx * DT; b.y += b.vy * DT; }
+  kp.y += kp.vy * DT; kp.vy *= Math.exp(-PK_GLIDE * DT);
+  if (kp.act && kp.act.kind === 'dive' && kp.act.t >= kp.act.len - 1) startAct(st, pk.keeper, 'getup', { hold: true });
+  if (flown <= PK_FLY_T) { b.x += b.vx * DT; b.y += b.vy * DT; b.z = Math.max(0, b.z + (b.vz - 4.905 * DT) * DT); b.vz -= 9.81 * DT; } else if (!pk.held) moveBallFree(st);
   if (flown === PK_FLY_T && !pk.done) {
     pk.done = 1;
-    b.vx = 0; b.vy = 0;
+    if (!pk.goal) {
+      // he has it: held at his body, or pushed away wide and up
+      const sg = sgnOf(pk.side), v = Math.round(b.z * 10) + 1;
+      if (pk.gd === 1) { pk.held = 1; b.vx = 0; b.vy = 0; b.vz = 0; startAct(st, pk.keeper, 'catch', { dir: Math.atan2(0, -sg), v }); }
+      else { b.vx = -sg * (4 + 3 * rnd(st)); b.vy = Math.sign(pk.gd - 1) * (6 + 4 * rnd(st)); b.vz = 3 + 2 * rnd(st); }
+    }
     pk.sc[pk.side] += pk.goal;
     pk.log[pk.side].push(pk.goal);
     event(st, pk.goal ? 'pkin' : 'pkno', { actor: pk.kicker, other: pk.keeper, power: 1 });
@@ -124,5 +137,6 @@ export function stepPens(st, ins) {
   pk.stage = 0;
   pk.t = T(PK_PICK_S + PK_LEAD_S);
   pk.pick = [-1, -1];
+  pk.held = 0;
   setPen(st);
 }

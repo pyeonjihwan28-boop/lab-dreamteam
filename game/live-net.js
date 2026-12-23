@@ -19,7 +19,9 @@
 //   { y: 'k', ok }                    host: both have (or the wait is over): kick-off
 //   { y: 'pz', on }                   guest: stop the match / go on        { y: 'pz', on, by, left: [host, guest], ms }
 //                                     host: the match stands still (by = the side that stopped it, ms = how long at most)
-//   { y: 's', s }                     host: a picture            { y: 'in', i }   guest: its input
+//   { y: 's', s, o }                  host: a picture; o = [n of the last input it has, ...what the guest's screen needs to run
+//                                     its own man by itself (live-move.js bodyOf)]
+//   { y: 'in', n, i }                 guest: its input, whole every time; n = its number
 //   { y: 'end', g, st }               host: full time, after the last picture (g = every goal, st = the statistics)
 //   { y: 'bye' }                      either: "I am leaving"
 //   { y: 'team' }                     host, before 'bye': the guest's team is none that can be played with (checkTeam)
@@ -29,18 +31,25 @@
 //   school or company networks) the call fails and the caller is told; nothing is charged for a call that fails.
 // - Everything that arrives is untrusted: sizes are capped, shapes are checked (liveTeam, readSnap), a broken
 //   line is dropped.
+// - Pictures and inputs are whole every time, so they take a lane of their own (QUICK) where a lost one is not waited for; all
+//   other words, and the last picture, go the sure way.
 // - The host decides the score, but not when the match is over: the guest believes an 'end' only when its own clock is
 //   there too (END_EARLY_MS). A browser that stops answering for LOST_MS ends the match at the score so far.
 // No DOM. RTCPeerConnection and the timers can be handed in (tests use a pair of fakes).
 
 import { createMatch, step, frameOf, snapOf, readSnap, readInput, liveTeam, cleanLabel, statsOf, packStats, readStats, N, TICK_HZ, MATCH_SECONDS } from './live-sim.js';
 import { Ticker } from './live-loop.js';
+import { bodyOf, readBody } from './live-move.js';
 import { cleanCup, isCupId } from './cup4-net.js';
 
 /** The two browsers must speak the same version (13: 60 steps a second, acts, the event ring, plans, statistics). */
 export const LIVE_VERSION = 13;
-/** A picture goes out at every so many steps: 30 a second. */
-const PICTURE_EVERY = 2;
+/** The lane for what is out of date a moment later: no order, no second try. Both browsers open it by themselves under this number. */
+const QUICK = Object.freeze({ negotiated: true, id: 7, ordered: false, maxRetransmits: 0 });
+/** ... and nothing more goes into it while this much is still waiting there (bytes). */
+const QUICK_FULL = 6000;
+/** The guest says what it presses at once, again BEAT ms later as often as AGAIN says (a lost one is not missed), and every STILL_HERE ms anyway. */
+const BEAT = 16, AGAIN = 2, STILL_HERE = 50;
 // more than one public STUN server (2026-12-20, "연결 안되는 문제"): a network that cannot reach one may reach another
 export const ICE_SERVERS = Object.freeze([
   Object.freeze({ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }),
@@ -105,7 +114,8 @@ export function linkWhy(mine, theirs) {
  *   offer()        -> Promise<sdp>     makes the channel and this end's offer (the guest)
  *   answer(sdp)    -> Promise<sdp>     takes the other end's offer, gives this end's answer (the host)
  *   finish(sdp)    -> Promise          the offering end takes the answer
- *   link           { send(text) -> bool, close(), open (bool), onopen, onmessage(text), onclose }
+ *   link           { send(text, quick?) -> bool, close(), open (bool), onopen, onmessage(text), onclose }; quick = what is lost need
+ *                  not come again
  * Candidates are not trickled: each description is sent once, after the browser has had `iceWaitMs` to gather.
  */
 export function createPeer({ RTC = globalThis.RTCPeerConnection, iceWaitMs = 2500, iceMoreMs = 2500, timers = realTimers(), media = null } = {}) {
@@ -113,14 +123,17 @@ export function createPeer({ RTC = globalThis.RTCPeerConnection, iceWaitMs = 250
   let pc = null;
   // max-bundle: the sound line shares the data channel's route, so the description lists its addresses once
   try { pc = new RTC({ iceServers: ICE_SERVERS.map((s) => ({ ...s })), bundlePolicy: 'max-bundle' }); } catch { return null; }
-  let ch = null;
+  let ch = null, fast = null;
   let closed = false;
   let theirs = '';   // the other end's description, kept for why()
   const link = {
     open: false, onopen: noop, onmessage: noop, onclose: noop,
-    send(text) {
+    send(text, quick = false) {
       if (!ch || !link.open) return false;
-      try { ch.send(text); return true; } catch { return false; }
+      try {
+        if (quick && fast && fast.readyState === 'open') { if (fast.bufferedAmount > QUICK_FULL) return false; fast.send(text); } else ch.send(text);
+        return true;
+      } catch { return false; }
     },
     close() { shut(); },
   };
@@ -274,13 +287,14 @@ export function createPeer({ RTC = globalThis.RTCPeerConnection, iceWaitMs = 250
     link.open = false;
     stopStream(micStream);
     micStream = null;
+    try { if (fast) fast.close(); } catch { /* gone */ }
     try { if (ch) ch.close(); } catch { /* gone */ }
     try { pc.close(); } catch { /* gone */ }
     try { link.onclose(was); } catch (err) { console.error('[live-net] onclose', err); }
   }
   function attach(c) {
     ch = c;
-    c.onopen = () => { if (closed) return; link.open = true; try { link.onopen(); } catch (err) { console.error('[live-net] onopen', err); } };
+    c.onopen = () => { if (closed) return; link.open = true; quickLane(); try { link.onopen(); } catch (err) { console.error('[live-net] onopen', err); } };
     c.onmessage = (e) => {
       if (closed) return;
       const text = typeof e.data === 'string' ? e.data : '';
@@ -289,6 +303,14 @@ export function createPeer({ RTC = globalThis.RTCPeerConnection, iceWaitMs = 250
     };
     c.onclose = () => shut();
     c.onerror = () => shut();
+  }
+  // where a browser has none, everything goes the sure way
+  function quickLane() {
+    if (fast || !pc.sctp) return;
+    try {
+      fast = pc.createDataChannel('quick', { ...QUICK });
+      fast.onmessage = (e) => { if (!closed && typeof e.data === 'string') { try { link.onmessage(e.data); } catch (err) { console.error('[live-net] onmessage', err); } } };
+    } catch { fast = null; }
   }
   pc.onconnectionstatechange = () => { if (pc.connectionState === 'failed' || pc.connectionState === 'closed') shut(); };
   const gathered = () => new Promise((resolve) => {
@@ -565,7 +587,8 @@ function readGoals(raw) {
  * One side of a match over an open link. o = { role: 'host' | 'guest', link, team (liveTeam shape), name, seed?,
  *   seconds? (a shorter match, for tests; the same on both sides), plan? (my plan, a code of live-tactics.js), timers?,
  *   onStart({ teams, names, me, seconds }), onFrame(frame, at) (the newest moment, live-sim frameOf; at = the time on `timers`'
- *   clock it stands for or arrived at: live-loop.js Film), onEnd(result),
+ *   clock it stands for or arrived at: live-loop.js Film; the guest's has `own`: what its screen needs to run its man),
+ *   onSent(n, input, at) (guest: input number n has gone over the line), onEnd(result),
  *   onMic(on) (the other side's microphone went on or off), checkTeam(team) (host: the guest's team as it may play, or
  *   null = no match with it) }.
  *   setInput(input)              what this side's player presses now (live-sim.js readInput)
@@ -596,7 +619,8 @@ export function createSession(o = {}) {
   let started = false, over = false;
   let loop = 0, dog = 0, startT = 0, hiT = 0;
   let heard = timers.now();
-  let sentIn = 0;
+  let count = 0, sentIn = 0, again = 0, dirty = false;   // guest: how many inputs went out, when the last, how often it is still to be repeated, a change that waits
+  let had = 0;                                           // host: the number of the input the match has
   // wait: true (the host's word, sent in 'go') - the match is on both screens but stands still until both players
   // have pressed 확인 on the 조작법 card (the user's "두다 확인 누르면 시작", 2026-12-21), OK_WAIT_MS at the longest
   let hold = false, okMine = false, okTheirs = false, holdAt = 0, beatAt = 0;
@@ -606,7 +630,8 @@ export function createSession(o = {}) {
   let playFrom = 0, playMs = 0;               // guest: since when the match runs, and how long it ran before (the wait and the stops not counted)
   const guestClock = (runs) => { const now = timers.now(); if (playFrom) playMs += now - playFrom; playFrom = runs ? now : 0; };
 
-  const tx = (obj) => { try { return link.send(JSON.stringify(obj)); } catch { return false; } };
+  const tx = (obj, quick = false) => { try { return link.send(JSON.stringify(obj), quick); } catch { return false; } };
+  const say = () => { count += 1; sentIn = timers.now(); dirty = false; tx({ y: 'in', n: count, i: input }, true); call(o.onSent, count, input, sentIn); };
   const tellReady = (go) => call(o.onReady, { mine: okMine, theirs: okTheirs, go: !!go });
   function kickOff() {
     if (!hold) return;
@@ -669,7 +694,7 @@ export function createSession(o = {}) {
     if (!n) return;
     for (; n > 0 && st.phase !== 'over'; n--) {
       step(st, [input, remote]);
-      if (st.tick % PICTURE_EVERY === 0 || st.phase === 'over') tx({ y: 's', s: snapOf(st) });
+      tx({ y: 's', s: snapOf(st), o: [had, ...bodyOf(st, 1)] }, st.phase !== 'over');
     }
     last = frameOf(st);
     call(o.onFrame, last, clock.at);
@@ -696,7 +721,7 @@ export function createSession(o = {}) {
       // draws asks once more before every picture: pump)
       loop = timers.setInterval(hostTick, Math.round(500 / TICK_HZ));
     } else {
-      loop = timers.setInterval(() => { sentIn = timers.now(); tx({ y: 'in', i: input }); }, 50);
+      loop = timers.setInterval(() => { if (dirty || again > 0 || timers.now() - sentIn >= STILL_HERE) { again -= 1; say(); } }, BEAT);
     }
   }
 
@@ -755,14 +780,18 @@ export function createSession(o = {}) {
     } else if (m.y === 's' && role === 'guest' && started) {
       if (hold) kickOff();   // the kick-off word was lost: the first picture says the same
       const s = readSnap(m.s);
+      const own = Array.isArray(m.o) && Number.isInteger(m.o[0]) && m.o[0] >= 0 ? readBody(m.o.slice(1)) : null;
       if (s && (!last || s.tick >= last.tick)) {
+        s.own = own ? { n: m.o[0], ...own } : null;
         const more = s.score[0] + s.score[1] - goals.length;
         if (more > 0) goals = goals.concat(s.goals.slice(-more));
         last = s;
         call(o.onFrame, s, timers.now());
       }
     } else if (m.y === 'in' && role === 'host' && started) {
-      remote = readInput(m.i);
+      // (they may overtake each other: an older one says nothing new)
+      const n = Number.isInteger(m.n) && m.n > 0 ? m.n : had + 1;
+      if (n > had) { had = n; remote = readInput(m.i); }
     } else if (m.y === 'end' && role === 'guest' && started) {
       // full time comes after its last picture ('over') and never before the clock has run out. Anything else is a
       // match that was broken off
@@ -798,8 +827,8 @@ export function createSession(o = {}) {
       const turned = Math.abs(next.mx - input.mx) + Math.abs(next.my - input.my) > 0.05;
       input = next;
       if (role !== 'guest' || !started || over) return;
-      // a press goes at once; so does a new direction, but not more often than every 25 ms (a stick moves all the time)
-      if (press || (turned && timers.now() - sentIn >= 25)) { sentIn = timers.now(); tx({ y: 'in', i: input }); }
+      // a press goes at once; so does a new direction, but not more often than BEAT (a stick moves all the time): then with the next beat
+      if (press) { again = AGAIN; say(); } else if (turned) { if (timers.now() - sentIn >= BEAT) say(); else dirty = true; }
     },
     pump() { if (role === 'host' && started && !over) hostTick(); },
     /** I pressed 확인 (wait: true): the match kicks off once the other side has too. Before the start it is kept. */

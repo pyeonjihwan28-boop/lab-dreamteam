@@ -79,18 +79,26 @@ export function statsOf(st) {
   return { men: st.tal.men.map((m) => ({ ...m, dist: Math.round(m.dist), top: Math.round(m.top * 10) / 10 })), own: a + b > 0 ? Math.round((100 * a) / (a + b)) : 50, score: st.score.slice() };
 }
 
+/** What the 활약 of a man goes by: everybody begins at `from`; the first goal, every further one, an assist, a shot on target that did not go in, a save, a ball won, a pass that arrived (at most `passes` in all) and one that did not, a win or a loss, a goal his keeper lets in. */
+const WORTH = { from: 6, goal: 1.3, more: 0.8, assist: 0.8, on: 0.15, save: 0.35, steal: 0.15, done: 0.05, passes: 0.8, gone: 0.05, result: 0.3, let: 0.3 };
 /**
- * The best man of the match: his place 0 .. 13. A goal counts most, then the pass to it, a save, a ball won, a shot on
- * target and passes that arrive (each one lost costs half as much); the winners' men have half a goal more.
+ * The 활약 of a man, 3.0 .. 10.0, from nothing but the counts of the match: man = his line of statsOf(), side = { gf, ga, keeper }: the goals his
+ * side scored and conceded, and whether he kept its goal.
  */
-export function bestPlayer({ men, score }) {
-  const worth = (m, i) => {
-    const s = sideOf(i);
-    return m.goals * 4 + m.assists * 2.5 + m.saves * 1 + m.steals * 0.35 + (m.on - m.goals) * 0.4 + m.done * 0.12 - (m.passes - m.done) * 0.06 + (score[s] > score[1 - s] ? 2 : 0);
-  };
-  let best = 0;
-  men.forEach((m, i) => { if (worth(m, i) > worth(men[best], best) + 1e-9) best = i; });
-  return best;
+export function ratingOf(man, side = {}) {
+  const w = WORTH, { gf = 0, ga = 0, keeper = false } = side;
+  const v = w.from + (man.goals ? w.goal + (man.goals - 1) * w.more : 0) + man.assists * w.assist + Math.max(0, man.on - man.goals) * w.on + man.saves * w.save + man.steals * w.steal
+    + clamp(man.done * w.done - (man.passes - man.done) * w.gone, -w.passes, w.passes) + Math.sign(gf - ga) * w.result - (keeper ? ga * w.let : 0);
+  return Math.round(clamp(v, 3, 10) * 10) / 10;
+}
+
+/** The 활약 of all fourteen, by their place: stats = statsOf() or what arrived at the end of a match. */
+export const ratingsOf = ({ men, score }) => men.map((m, i) => { const s = sideOf(i); return ratingOf(m, { gf: score[s], ga: score[1 - s], keeper: i % N === N - 1 }); });
+
+/** The best man of the match, his place 0 .. 13: who has the highest 활약; of several alike the one with more goals, then assists, saves and passes. */
+export function bestPlayer(stats) {
+  const worth = ratingsOf(stats).map((v, i) => { const m = stats.men[i]; return v * 1e4 + m.goals * 100 + m.assists * 50 + m.saves * 10 + m.steals * 3 + m.done; });
+  return worth.indexOf(Math.max(...worth));
 }
 
 /** The same as it travels with the end of a match: [own, [14 x the numbers in the order of COUNTS]] (speed in tenths). */

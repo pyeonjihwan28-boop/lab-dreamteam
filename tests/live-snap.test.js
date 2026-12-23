@@ -2,7 +2,7 @@
 // moments in between, and when which of them is drawn. node tests/live-snap.test.js
 import assert from 'node:assert/strict';
 import { ACT_KINDS, EVENTS, FIELD, MATCH_TICKS, N, PHASES, PICTURE_MAX, TICK_HZ, aheadOf, createMatch, frameOf, mixFrames, readSnap, snapOf, step } from '../game/live-sim.js';
-import { CATCH_UP_S, Film, GUEST_BEHIND, Ticker } from '../game/live-loop.js';
+import { CATCH_UP_S, Film, GUEST_BEHIND, GuestFilm, Ticker } from '../game/live-loop.js';
 
 let n = 0, bad = 0;
 function test(name, fn) { try { fn(); n += 1; console.log(`ok - ${name}`); } catch (e) { bad += 1; console.log(`FAIL - ${name}\n  ${e && e.stack}`); } }
@@ -136,7 +136,7 @@ test('Ticker: sixty steps a second whatever the display does; a hitch is made up
 
 test('Film: the host sees its newest step at once, the guest a moment that is always between two pictures; each event is told once', () => {
   const st = match({ seed: 21 });
-  const host = new Film('host'), guest = new Film('guest');
+  const host = new Film(), guest = new GuestFilm(1);
   assert.equal(host.frame(0), null); assert.equal(guest.frame(0), null); assert.deepEqual(host.news(null), []);
   let told = 0, toldG = [], last = 0, worst = 0, jump = 0, was = null;
   const line = [];   // pictures under way: [arrives at, picture]
@@ -163,9 +163,10 @@ test('Film: the host sees its newest step at once, the guest a moment that is al
   assert.ok(jump < 0.7, `the guest's moment goes on evenly although its pictures come in jumps (${jump.toFixed(2)} ticks off)`);
   assert.deepEqual(toldG, Array.from({ length: toldG.length }, (_, i) => toldG[0] + i), 'every event once and in order there too');
   assert.ok(toldG.length > told - 8, `${toldG.length} of ${told}`);
-  near(guest.newest.tick - was.tick, (GUEST_BEHIND - 55) * TICK_HZ / 1000, 4, 'behind by its delay');
+  near(guest.newest.tick - was.tick, 2, 4, 'as near to the newest one as this line allows');
+  assert.ok(guest.behind > GUEST_BEHIND[0] && guest.behind <= GUEST_BEHIND[1], `${guest.behind.toFixed(0)} ms`);
   // after a stall the old news is not told in one go
-  const late = new Film('host'); const f = frameOf(st);
+  const late = new Film(); const f = frameOf(st);
   late.push({ ...f, events: f.events.map((e) => ({ ...e, tick: f.tick - TICK_HZ })) }, 0);
   assert.deepEqual(late.news(late.frame(0)), []);
   assert.equal(late.still(), late.newest);

@@ -43,7 +43,7 @@ test('every field of a man, the ball, the input, the frame and the picture', () 
 
 test('the numbers it names are those of the code', () => {
   says(text, [LIVE_VERSION]);
-  says(part('3.'), [TICK_HZ, GUEST_BEHIND, CATCH_UP_S]);
+  says(part('3.'), [TICK_HZ, ...GUEST_BEHIND, CATCH_UP_S]);
   says(part('4.'), [...Object.entries(FIELD).map(([k, v]) => `${k} ${v}`), UP, LEAN]);
   says(part('12.'), Object.keys(VENUES));
   says(part('13.'), Object.entries(STOPS).map(([k, v]) => `${k} ${v}`));

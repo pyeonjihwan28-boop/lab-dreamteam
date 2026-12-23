@@ -1,9 +1,9 @@
 // live-tactics.js - how a team is told to play: what can be chosen, what it is called, what it gives and what it costs.
 //
 // A plan has five parts (AXES) of three steps each, 0 .. 2 with 1 in the middle: { mentality, line, press, width, tempo }.
-// It travels and is stored as one number, its code (0 .. 242; PLAN_EVEN = everything in the middle). Nothing in the engine
-// reads a plan yet: what every step is worth on the pitch is in MATCH_CONTRACT.md, and live-ai.js is where it goes.
-// No imports: the save (logic.js) and the menus use this file too.
+// It travels and is stored as one number, its code (0 .. 242; PLAN_EVEN = everything in the middle). ordersOf() turns a plan and
+// a mood into the numbers live-shape.js and live-carry.js play by; MINDS says how well the computer thinks. Every number of
+// what the led players want stands here. No imports: the save (logic.js) and the menus use this file too.
 
 /** The parts of a plan in the order of the code's digits; steps = the names of 0, 1, 2; say = what step 0 and 2 give and cost. */
 export const AXES = Object.freeze([
@@ -60,11 +60,30 @@ export const MOOD_S = 30;
 /** The mood of a side that is `lead` goals ahead (< 0: behind) with `left` seconds to play. */
 export const moodOf = (lead, left) => (left > MOOD_S || lead === 0 ? '' : lead < 0 ? 'push' : 'hold');
 
+/**
+ * What a plan and a mood ask of a team: metres, seconds and shares. Every step of an axis moves its own line and costs
+ * something: MATCH_CONTRACT.md chapter 15 says what a step is worth at least.
+ */
+export function ordersOf(code, mood = '') {
+  const p = planOf(code), push = mood === 'push' ? 1 : mood === 'hold' ? -1 : 0;
+  const m = Math.max(-1.5, Math.min(1.5, p.mentality - 1 + push)), l = p.line - 1 + push * 0.6, h = Math.max(-1, Math.min(1, p.press - 1 + push * 0.6)), w = p.width - 1, t = Math.max(-1, Math.min(1, p.tempo - 1 + push * 0.5));
+  return {
+    m, h, t,
+    // with the ball: the block goes up so far (m), so many stay behind it, half the width of the team (m), a run behind their line every so many s
+    up: 8 * m, rest: m > 0.8 ? 1 : m < -0.8 ? 3 : 2, half: 37 + 6 * w, runs: 3.4 - 0.9 * m - 0.6 * t,
+    // without it: the last line up or down (m), from how far up the pitch they press (share of its length), how near the presser goes (m from
+    // the ball's side of the man), whether a second one goes along, how narrow the block is
+    line: 8 * l, zone: h > 0.5 ? 1 : h < -0.5 ? 0.5 : 0.72, near: h > 0 ? 1.7 - 0.5 * h : 1.7 - 2.3 * h, twice: h > 0.5, tight: 0.86 + 0.09 * w,
+    // on the ball: how long he looks first (s), how soon a pass is better than going on, what losing the ball counts, what a shot counts
+    settle: 0.62 * (1 - 0.35 * t), urge: 1 + 0.5 * t, fear: 1 - 0.3 * m, greed: 1.15 + 0.2 * m,
+  };
+}
+
 /* ------------------------------------------------------------------ the computer as opponent */
 
 /**
- * How strong the computer plays in 연습. All three are the same so far: what a step changes (reaction, misjudgement, risk) is
- * for live-ai.js, which finds the place in this list in st.lv.
+ * How strong the computer plays in 연습; its place in this list is st.lv. A level is how well it thinks (MINDS), never how fast or how good
+ * its players are.
  */
 export const LEVELS = Object.freeze([
   { id: 'easy', name: '쉬움' },
@@ -73,3 +92,15 @@ export const LEVELS = Object.freeze([
 ]);
 export const LEVEL_EVEN = 'normal';
 export const isLevel = (id) => LEVELS.some((l) => l.id === id);
+
+/**
+ * How a head works, by level: it notices what the ball does after react .. react + spread (s), looks again every look s when it has the
+ * ball, plays it on after settle times the usual wait, misjudges what an option is worth by err (one gauss, share of it) and its foot by
+ * aim (rad), puts `wide` of its shots where it did not mean them, waits patience s at a man before it goes for the ball, stands
+ * so much further off (m), is so many times slower to start a run in behind (runs), and goes at them from so far up only (zone, share of the plan's).
+ */
+export const MINDS = Object.freeze([
+  { react: 0.4, spread: 0.12, look: 0.5, settle: 3, err: 2.2, aim: 0.25, wide: 1, patience: 1.3, off: 3, runs: 5, zone: 0.6 },
+  { react: 0.27, spread: 0.1, look: 0.27, settle: 1.2, err: 0.85, aim: 0.06, wide: 0.5, patience: 0.4, off: 0.5, runs: 2, zone: 1 },
+  { react: 0.18, spread: 0.08, look: 0.17, settle: 1, err: 0.2, aim: 0.02, wide: 0.2, patience: 0.15, off: 0, runs: 1, zone: 1 },
+]);

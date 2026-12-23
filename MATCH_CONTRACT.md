@@ -9,13 +9,14 @@
 | Part | Now | Waits for |
 |---|---|---|
 | 60 steps a second, wind-up of kicks, film on both screens | works | |
-| `ball.z`, `vz`, `spin` | in every shape, travel; `z` only draws today's arc, no rule reads it, spin is 0 | physics |
-| 스루 패스 `g`, 로브 `l` | understood, play the ordinary pass | physics; keys: movement |
-| 전력 질주 `s`, `sta` | `run` is noted, nobody is faster, `sta` stays 1 | movement |
-| 선수 바꾸기 `w` | works, has no key | movement |
-| Plans, moods, levels | chosen, stored, sent, shown in the frame; change nothing in play | brain |
-| Acts nobody begins yet | `long` (only by `l`), `volley header slide block fall getup punch punt` | physics, movement, brain |
-| Events nobody says yet | `lob volley header punt bar slide clash` | physics, movement |
+| The ball: height, spin, bounce, round posts and bar, net, boards; swept, so nothing is passed through (5) | works | |
+| Shots by power, corner and bend, chip, volley, header; passes to feet, into space, high, crosses (5) | works | |
+| The keeper: place, reading, dive, hands, coming for the ball, throw and punt (5) | works | |
+| Hands: keyboard, touch, gamepad, one scheme (8) | works | UI: the touch controls, the words, the plate of `host.plate()` |
+| Bodies: start, brake, turn, 전력 질주 `s` `r`, `sta`, shoulders, lunge | works (5) | movement: `hurries` and `botHurries` of `live-move.js` are not asked any more and can go |
+| 선수 바꾸기 `w` | works | |
+| The heads: seeing, jobs without the ball, the man on the ball, plans, moods, levels (15) | works | balance: the numbers |
+| 슬라이딩 `slide fall`, by hand and by a led man who is beaten | works (5) | |
 | Picture | footballers on one canvas, drawn anew for every picture (11) | |
 | Scenery on a canvas (12) | thirteen places with ground, crowd, nets, effects; `match-view.js` paints on it | the league's own ground instead of `night`, `cup: true` for a cup match: UI |
 | Stories (13) | none: the match is drawn as it is; 건너뛰기 works | show |
@@ -29,8 +30,8 @@ Work alone in your files. What you need elsewhere goes into your report as a req
 | Owner | Files |
 |---|---|
 | physics | `live-ball.js` `live-kick.js` `live-keeper.js` `live-pens.js` |
-| movement | `live-move.js` `live-input.js` `live-loop.js` `live-net.js`; in `live.js` the loop only: `frame() show() left() onBall()` and the `MatchInput` it makes |
-| brain | `live-ai.js` `live-tactics.js` `live-stats.js` |
+| movement | `live-move.js` `live-input.js` `live-pad.js` `live-loop.js` `live-net.js`; in `live.js` the loop only: the film and the session it makes, `frame() show() left() onBall()`, what the hands ask (`onItsWay stopped padIsMine unpause playsWith padSays`) and the `MatchInput` it makes |
+| brain | `live-ai.js` `live-eyes.js` `live-shape.js` `live-carry.js` `live-tactics.js` `live-stats.js` |
 | the engine's agents together, small careful edits | `live-sim.js` `live-snap.js` `live-base.js` `live-words.js` |
 | figures | `view/match-view.js` `view/figure.js` `view/moves.js` `view/actors.js` |
 | stadium | `view/scenery.js` `view/venues.js` `view/ground.js` `view/goal.js` `view/stands.js` `view/places.js` `view/fx.js` `view/pen.js` |
@@ -41,23 +42,25 @@ Work alone in your files. What you need elsewhere goes into your report as a req
 
 - `camera.js` belongs to show, but `UP`, `LEAN`, `raised` are the agreement between figures, stadium and show: change them only together.
 - `figure.js` keeps exporting `playerSVG kitColor trimOf GK_REACH_X GK_REACH_Y` until `highlight.js` no longer imports them.
-- Imports go one way: `live-words` → `live-base` → `live-ball` → `live-kick` → `live-keeper`, `live-ai` → `live-move` → `live-pens`, `live-snap` → `live-sim` → `live-loop` → `live-net` → `live.js`. Pages, view, sound and tests import from the door, `live-sim.js`; `live-tactics.js` has no imports, menus may read it alone. In `view/`: `pen` `venues` → `ground` → `camera` → `goal` `stands` → `places` `fx` → `scenery` → `match-view`. The one-file builder takes **no circles**.
+- Imports go one way: `live-words` → `live-base` → `live-ball` → `live-kick` → `live-keeper`; `live-kick` → `live-eyes` → `live-shape` → `live-carry` → `live-ai`; both → `live-move` → `live-pens`, `live-snap` → `live-sim` → `live-loop` → `live-net` → `live.js`. Pages, view, sound and tests import from the door, `live-sim.js`; `live-tactics.js` has no imports, menus may read it alone. The one-file builder takes **no circles**.
 - Two agents in one tree: commit your own files by path, keep the tree running at every commit. In a shared file change only the lines your rule needs.
 
 ## 3. Time
 
 - `TICK_HZ` = 60. **Nothing counts in ticks.** A time is `T(seconds)`, a speed is per second (`* DT`), a chance or a share of a gap is `inTick(p, s)`: "p in every s seconds", the same whatever the step is. A lag is a time constant: `DT / (lag + DT)` of the gap per tick, or `Math.exp(-rate * DT)` left.
 - Host and 연습: `live-net.js` makes the steps that are due every 8 ms (`Ticker`), and `live.js` calls `session.pump()` again before each picture it draws, so a press is in the match at the next picture. `Film` draws the newest step carried on to this very moment (`aheadOf`, never more than one tick).
-- Guest: a picture at every 2nd step, 30 a second. `Film` runs `GUEST_BEHIND` = 95 ms behind and mixes between two pictures.
+- Guest: a picture at every step. `GuestFilm` draws the others `GUEST_BEHIND` 20 to 80 ms behind the newest picture (one step, and as much as one picture in twenty is late on this line) and carries them on for 0.1 s when one is missing. **The man he steers, and the ball at his foot, are drawn where his hand has them now:** `replay` runs him on from the newest picture with every press the picture does not have yet, by the engine's own functions (`led`, `drive`, `breathe`, `look` in `live-move.js`): change how a hand moves a man there, and both screens have it. His leg goes back at the press; the act of a kick waits short of its contact until the line says that the ball has left. What was guessed wrong is eased out, never jumped.
 - After a hitch or in a hidden tab at most `CATCH_UP_S` = 0.25 s is made up for; for the rest the match stood still.
-- Goals: from a key to the first visible movement under 45 ms, to the visible answer of a kick under 70 ms. Measured now (headless Chrome, both screen sizes, median of 25 presses each): at 60 pictures a second movement 35 to 41 ms, leg of a pass 11 to 16, leg of a shot after letting go 12 to 18; at 164 a second 31 to 34, 13 to 14, 9 to 12.
-- A step costs 5 µs with two computer sides (Node, this PC). Stay under 40.
+- Goals: from a key to the first visible movement under 45 ms, to the visible answer of a kick under 70 ms. Measured now (headless Chrome, 60 pictures a second, median of 30 presses): movement 35 ms (one in ten over 46), leg of a pass 14. The guest's own man answers two pictures after the press on any line; from a new direction to 0.1 m of it 67 ms on a line of 20 ms each way (200 before), the others 33 ms late (95 before).
+- A step costs 15 µs with two computer sides (Node, this PC). Stay under 40.
 
-**The order of a tick** (`step`): acts grow older → what is pressed is read, a new plan holds at once → `control` (who is steered, `next`) → `receive` → `presses` → `strikes` (kicks whose moment has come) → `movePlayers` → `moveBall` with `keeperHands` → danger, last seconds → statistics → clock.
+**The order of a tick** (`step`): acts grow older → what is pressed is read, a new plan holds at once → `control` (who is steered, `next`) → `receive` → `presses` → `bend` (the stick still bends a shot) → `strikes` (kicks whose moment has come) → `guard` (what the keepers begin) → `movePlayers` → `moveBall` with `PLAYED` (a keeper's hands, a man's head) → danger, last seconds → statistics → clock.
 
 ## 4. The pitch, and heights in the picture
 
 `FIELD` = { w 157.5, h 102, gy0 42, gy1 60 (the goal's posts), bar 2.44, net 2.8, boxX 24.75, boxY0 20.775, boxY1 81.225 }. Lengths and widths are 1.5 times a real pitch; **heights, balls, bodies and gravity are as in life**.
+
+The ball has the radius `BALL_R` 0.11. The goal's frame is round and as thick as it is drawn: `FRAME_R` 0.34, right outside the mouth, so the posts' middles are at `gy0 - 0.34` and `gy1 + 0.34`, the bar's 0.34 over `bar`. The boards stand `BOARD_IN` 0.3 inside the lines and are `BOARD_H` 1 high; above them hangs a slack net, nothing leaves the pitch. The cords of the goals hang 2.05 behind the line and give way 0.7.
 
 The picture is a plan: `(x, y)` is where the feet are. A height goes up the picture by one rule, for the ball, the goals and everything that flies:
 
@@ -75,21 +78,48 @@ st.players[i] = { side: 0, slot: 2, pos: 'MF', ovr: 70, bfx, bfy,      // his pl
   dx: 0.999, dy: -0.036,                                               // where he LOOKS (unit): free of vx, vy; he may side-step and run backwards
   run: 0, sta: 1,                                                      // sprinting now; stamina 0..1 (every man has one)
   act: { kind: 'pass', t: 4, len: 20, hit: 4, dir: 0, v: 0, job: null, hold: 0 },   // or null; times in ticks here
-  stun: 0, cd: 0, drb: 0, drbCd: 0, qs: 0, ps: ['long'] }              // off his feet, waits (ticks), 플레이스타일
-st.ball = { x: 88.2, y: 40.1, z: 1.3, vx: 17, vy: -4, vz: 2.1, spin: { side: 0, back: 0.4 }, owner: -1, to: 3, last: 0, kick: 0, shot: -1, ... }
+  stun: 0, cd: 0, drb: 0, drbCd: 0, qs: 0, come: 0, ps: ['long'],      // off his feet, waits (ticks), 플레이스타일
+  gear: 0, spent: 0, plant: 0, rest: 0, lunge: 0, clash: 0 }           // live-move.js: how far into a sprint 0..1, out of breath, braking for a turn, at his place, lunging, just bumped
+st.ball = { x: 88.2, y: 40.1, z: 1.3, vx: 17, vy: -4, vz: 2.1, spin: { side: 0, back: 0.4 }, owner: -1, to: 3, last: 0, kick: 0, born: 460, eye: 0.1, shot: -1, ... }
 ```
 
 - `z` = height of the ball's **underside**. `spin.side` -1..1: + bends to the kicker's right (to larger `y` when it flies to larger `x`); `spin.back` + carries and checks on the bounce, - dips. 1 = the most a kick can give.
-- `owner` who controls it · `to` whom a kick is meant for · `last` who touched it last · `kick` who played it on purpose last (the scorer) · `shot`, `shotT` whose shot is on its way and how long it counts as one · `no`, `noT` a man who may not take it for a while · `safe` nobody may take it off its owner · `thru`, `thruT` the men it passes (bits: the owner's 2.6 m rule) · `rcv` the way to the pass goes by itself · `into` played into space · `dead`, `deadBy` a dead ball for 데드 볼. `air airN chip kr` are today's flight without height: physics may take them away.
-- Whoever gives the ball away or to somebody sets all of these (`release`, `take` show how).
+- `owner` who controls it · `to` whom a kick is meant for · `last` who touched it last · `kick` who played it on purpose last (the scorer) · `born` the tick its way last changed (a foot, a hand, a body, the frame): eyes need a moment from there · `eye` -.5 .. .5, how much later a keeper reads this one · `shot`, `shotT` whose shot is on its way and how long it counts as one · `no`, `noT` a man who may not take it for a while · `safe` nobody may take it off its owner · `held` in a keeper's hands, for so many ticks more · `thru`, `thruT` the men it passes (bits: the owner's 2.6 m rule) · `spot` `{ x, y }` where a ball into space is meant to be met · `rcv` the way to the pass goes by itself · `dead`, `deadBy` a dead ball for 데드 볼. (Of a man: `come` a keeper is still on his way out to a ball.)
+- Whoever gives the ball away or to somebody does it with `release` or `takeBall`; nothing else sets these.
+
+**The ball** (`live-ball.js`; the only place where it moves)
+- Gravity 9.81, air drag with the square of the speed (0.47 up to 10 m/s, 0.22 from 16), side and back spin bend and carry it, the grass takes 1 m/s² off a rolling ball and lets it bounce to about .7 m from 2 m. `wayOf(st)` is its way from now on, for anybody: `const j = way.at(k)`, `way.x[j] y z vx vy vz` in `k` ticks (at most 2.5 s; worked out once, cheap to ask again). `meeting(st, i)` where man `i` first gets to it, `comesIn(st, i)` in how many ticks it is at his foot, `crossing scores landing rollFor` try out a kick.
+- It is drawn to a foot at 7.8 m/s, never put there, and runs 0.95 m in front of him; round other men, not through them. In a keeper's hands it is at `z` 1.05.
+- A body in its way stops it. Whom a ball is not meant for needs 0.2 s to see it; then his leg goes out to a shot (0.6 m at most), and to a pass he steps at 4.5 m/s, up to the yellow circle.
+
+**Kicks** (`live-kick.js`)
+- A pass arrives at 8 to 10.5 m/s, along the grass up to 34 m, through the air up to 60. With the stick forward at a man ahead of me who has space it goes 4 to 7 m in front of him (4 to 10 when he runs); `through` 3 to 14; `lob` is lifted over people; a ball in the air from the wing into the box comes at the height of a head.
+- A shot has 0.66 of a man's strength at a tap, 1.04 at a full gauge (an 85: 22 and 35 m/s; 1.2 m/s for ten points of OVR), and is as high as it is hard. From inside `AIM_RANGE` 30 it is on target always: `poor` (an opponent within 2 m, turned away when he began it, at a run, first time, out of the air, all his might) costs part of the corner, precision and up to a quarter of the speed. The stick held right across the way to the goal bends it, for everybody, and still does for 0.33 s after the kick (`bend`); 감아차기 bends it round the keeper by itself. A tap (gauge under 25) at a keeper who has come out goes over him, 칩 슛 at any strength.
+
+**The keeper** (`live-keeper.js`)
+- On the line that halves the angle between ball and posts, 3 to 9.5 m off his line, further the nearer the ball. He sees a kick after 0.21 to 0.13 s (OVR 60 to 124), a chip 0.2 s later, and a third of its bend. He runs until a dive of at most 0.34 s gets him there, dives at 9.4 to 13.2 m/s and reaches 2.4 to 2.9 m; the longer he has watched a shot, the truer his hands (from 0.4 s on, down to 0.4 of the first error); how sure his hands are goes by how hard the ball comes and how far out he meets it: held, pushed wide, or only touched. No dice but where he throws his hands. After a ball that is past him and out of reach he does not dive, he runs back.
+- He comes for a loose ball he gets to first, throws himself at one at an opponent's foot (`smother`, said as `steal`), and has it `held` for 4 s at most: `pass` = a throw to a man (up to 36 m), `lob` or a shot = a punt.
+
+**The body** (`live-move.js drive`, `breathe`, `shoulders`; the only place where a man's speed changes by himself)
+- From a stand nine tenths of his speed after 0.26 s, the push-off never over 66 m/s², braking and turning never over 42; at full speed a corner is 1.2 m wide, right round takes 0.42 s, a stick let go 0.25 s and 1 m. A man the game leads is softer (36, and 18 below 2.2 m/s): he needs longer than 0.2 s to go the other way.
+- A sprint is `SPRINT_K` 1.3 times his speed, with and without the ball, there after 0.35 s; a full breath lasts `SPRINT_S` 8 s, is back after 14 s of running or 8 s of standing, `KO_BREATH` 0.4 more at a kick-off. Out of breath he runs on as always; under 0.3 he sets off up to 45 % more slowly. A dribble and a sprint do not add up.
+- He looks where he wants to go (a stick turns him at once, his feet follow), a keeper without the ball always at the ball.
+- Two men nearer than 1.2 m push: they are moved apart and share the speed with which they met, by weight (OVR, 브루저 double). Nobody can stop a dribbler; the man in his way steps aside and they pass shoulder to shoulder.
+- A tackle pressed 2.3 to 6 m from the ball is a lunge of 0.25 s: it is decided when the foot is there. Further off it is nothing and costs nothing. The next one comes 0.7 s after one that was fought out, 0.4 s after a lunge into nothing; what a hand presses up to 0.35 s too early waits (`st.hand[side].keep`).
+- The same press at a sprint (`s`, gear over a half) from 2.3 m on is a 슬라이딩: `slide`, `hold`, at 1.45 times his speed. For 0.42 s his feet, a metre ahead of him, may meet the ball, once: 74 % between equals, never against a dribble. Won, the ball rolls free at 7 m/s through the two of them and the other man falls (`fall`, `getup`); won or not he is up again after 1.1 s and tackles again after 1.4. `slide(st, i)` begins one, for whoever wants it. An act's `v` 1 = it has met the ball.
+- A hand that sends him roughly at the opponent with the ball sends him at him: within half the space between two keys (22.5 degrees) he takes the way that meets him, from 40 degrees on he goes exactly where the stick says. Without the ball, up to 14 m, on every device; never for the computer.
+
+`st.hand[side]` = what the choice of the steered man goes by (`newHand`); `st.swT[side]` > 0 = the game changes nobody.
 
 Helpers of `live-base.js`: `event`, `startAct`, `busy(p)` (can do nothing now), `kicking(st, i)`, `stun(st, i, s)`, `dangerOf(st)`, `rnd(st)`, `gauss(st)`.
 
 **Seams**
 - `targetOf(st, i, help)` (brain) → `{ x, y, run: 0.8 }` (`run` = share of his top speed), if it likes with `sprint: true` and `face: 1.57` (where he looks on his way). `live-move.js` moves him; it alone knows acceleration, turning and stamina.
-- `botInput(st, side)` (brain) → any fields of the input message (8). The computer plays through the same door as a hand. It looks up 30 times a second (`LOOK_S`), at once when the ball changes hands, the two sides in turns: how fast it reacts is a number of its own, never the step's.
+- `botInput(st, side)` (brain) → any fields of the input message (8). The computer plays through the same door as a hand. Everything a man decides is in seconds of his own, never in steps (15, `MINDS`).
+- `heed(st)` (brain), once a tick before anything is pressed or moved: the heads see and give out the jobs. `helpers(st)` → `[presser, cover, who goes for a loose ball]` of each side, -1 where there is none, never the man who is steered; the presser tackles by himself (`tackle(st, i, true)`). `slider(st, side)` → who throws himself at the ball now, or -1.
+- `whyOf(st, i)` → one line of text, for looking on: what man i sees, his job or his options with what they are worth, and what he does.
 - `aimOf(st, i, mx, my)` (physics) → whom a pass finds with that stick, or -1 (into space). No dice in it: `st.next` marks this man before the press, and the pass goes to him.
-- `keeperPlace`, `keeperHands` (physics): where the keeper wants to be, and what he does with a ball in his reach.
+- `keeperPlace`, `guard`, `PLAYED` = { reach, save, smother, heads, head } (physics): where the keeper wants to be, when he dives, what hands and heads do with a ball in reach.
 - `startAct(st, i, 'dive', { dir, v, hold: true })`: the act has his body. Until it is over he goes on the way he went, slower and slower, whoever steers him. Set `p.vx`, `p.vy` when you begin it.
 
 ## 6. Contact and acts
@@ -102,22 +132,22 @@ An act = `{ kind, t (since it began), len, hit (contact, -1: none), dir (where i
 |---|---|---|---|
 | `charge` | .9 / - | | the leg goes back and stays there while the key is held |
 | `pass` | .33 / .067 | | a pass along the ground |
-| `long` | .45 / .083 | | a long or high pass (today only 로브) |
+| `long` | .45 / .083 | | 로브 |
 | `shot` `finesse` | .45 / .083 | | a shot, a curled one |
 | `volley` `header` | .45 / .1, .5 / .12 | height | a shot or a pass out of the air: the event says which |
 | `trap` | .25 / 0 | height | first touch: foot under .5 m, thigh to 1.1, chest above |
 | `skill` | .6 / - | which trick | the dribble |
 | `tackle` | .35 / 0 | | standing tackle, won or not |
-| `slide` | .7 / .12 | | sliding tackle, `hold` |
+| `slide` | .7 / .12 | 1 = has met the ball | sliding tackle, `hold` |
 | `block` | .35 / 0 | height | the ball hits a body that stands in its way |
 | `stumble` | .55 / - | | off balance (`stun`) |
 | `fall` `getup` | .4, .45 / - | | on the ground, up again, both `hold` |
-| `dive` | .8 / .25 | height | keeper, `dir` to the side he goes, `hold` |
+| `dive` | .8 / .25 | height | keeper, `dir` the way he goes, `hold`; his `hit` is when he expects the ball (.03 to .36), `len` .5 more, and becomes the tick in which his hands meet it |
 | `catch` `parry` `punch` | .4 / 0, .4 / 0, .45 / .1 | height | keeper, standing or jumping |
 | `throw` `punt` | .5 / .2, .55 / .2 | | keeper gives the ball on |
 | `cheer` `sad` | 2.4 / - | 0 the scorer, 1.. the others | after a goal |
 
-An act that ends early is simply replaced. What stands at its contact at once (today's keeper) begins with `t: ACTS.dive.hit`.
+An act that ends early is simply replaced. What stands at its contact at once begins with `t: ACTS[kind].hit` (a header, a punch, a keeper who spreads himself).
 
 ## 7. Events
 
@@ -140,8 +170,8 @@ An act that ends early is simply replaced. What stands at its contact at once (t
 | `net` | shooter | side that scored; power = how hard |
 | `catch` `parry` | keeper, shooter or kicker | 1 = it was a shot |
 | `steal` | winner, who lost it | 0 off the foot, 1 by a tackle |
-| `slide` | who slides, whom he meets | 1 = he won the ball (counts as won) |
-| `clash` | two bodies | |
+| `slide` | who slides, whom he meets | said when his feet meet the ball: 1 = he won it (counts as won), 0 not |
+| `clash` | the heavier, the other | power = how fast they met / 18 m/s; about 35 a match |
 | `dribble` | dribbler | |
 | `style` | whose 플레이스타일 works | bits by place in `STYLE_IDS` |
 | `miss` | shooter | how far past the frame, tenths of a metre |
@@ -160,7 +190,7 @@ A shot off a post says `shot`, then `post`; a goal says `goal` (or `own`), then 
 One message per side, whole every time, read by `readInput()` (strict, bounded; every field but the stick may be missing):
 
 ```js
-{ mx: 0.71, my: -0.71, a: 3, b: 1, c: 0, g: 0, l: 0, w: 0, x: 0, p: 64, h: 0, s: 1, t: 134, k: 0, kn: -1 }
+{ mx: 0.71, my: -0.71, a: 3, b: 1, c: 0, g: 0, l: 0, w: 0, x: 0, r: 2, p: 64, h: 0, s: 1, t: 134, k: 0, kn: -1 }
 ```
 
 | Field | Means | Field | Means |
@@ -171,12 +201,31 @@ One message per side, whole every time, read by `readInput()` (strict, bounded; 
 | `c` | 드리블 | `t` | my plan 0..242, -1 = as it is |
 | `g` `l` | 스루 패스, 로브 | `k kn` | 승부차기: way 1..3, for kick number `kn` |
 | `w` | 선수 바꾸기 (only without the ball) | `x` | 건너뛰기 |
+| `r` | the key one runs with went down: with an opponent there (`beside`) a 드리블, else nothing but the sprint of `s` | | |
 
-`a b c g l w x` **count presses**: a message that comes twice is one press, a lost one loses none. A press is played once; early kicks wait in `st.buf`, counted in match time.
+`a b c g l w x r` **count presses**: a message that comes twice is one press, a lost one loses none. A press is played once; early kicks wait in `st.buf`, counted in match time.
 
-Keys taken: arrows and WASD, Space, J Z (패스), K X (슛), Shift L C (드리블), P (일시정지), M (마이크), in the 승부차기 up / Space / down. Kept free for the plans: **1..5** = the five of `PLANS`, **T** opens the plate that shows them. Movement binds them as two calls to the screen, `host.plan(0..4)` and `host.plate()`; `live.js` answers the first with `setPlan(PLANS[n].code)`, the plate is the UI's. Space keeps both meanings: let go within `HOLD_MS` 220 = pass, held = shot, full at `CHARGE_MS` 900. (`coach.js` has its own copy of `HOLD_MS`.) What movement adds must not be needed to win.
+**One scheme on every device** (`live-input.js` `KEYS`, `BUTTONS`; no key means two things, a test sees to it). The first three rows are enough to play and are what the game teaches; nothing below them is needed to win.
 
-`MatchInput(root, win, host)`: what it asks of the screen stands at its constructor. `input.hand(now)` → `{ power: 0.4, shot: true }` or null; `input.setPlan(code)`.
+| To do | Keyboard | Touch | Gamepad |
+|---|---|---|---|
+| move | arrows, W A S D | the stick `#lv-stick` | left stick |
+| 패스, 슛, 태클 | **Space**: with the ball let go within `HOLD_MS` 220 = pass, held = shot, full at `CHARGE_MS` 750; without it a tackle at the press | `#lv-a` 패스, `#lv-b` 슛, both 태클 without the ball | A; B or X |
+| 전력 질주, 드리블 | **Shift** held = `s`; the press beside an opponent = 드리블 (`r`) | the stick at its rim; `#lv-c` | RT; LT or the right stick |
+| 선수 바꾸기 | Q U, or Shift tapped (under 200 ms) without the ball | `#lv-c` without the ball | LB RB, the right stick |
+| 패스 / 슛 / 드리블 alone | J Z / K X / L C | | |
+| 스루 패스, 로브 | E I, R O | `#lv-a` slid away, held 260 ms | Y, A held |
+| plans of `PLANS` | 1..5, **T** = the plate | buttons `data-act="plan"` | the cross: up 압박, left 점유, right 역습, down 수비, the same again 균형; Back = the plate |
+| 일시정지, 마이크 | P Escape, M | `#lv-pause`, `#lv-mic` | Start |
+
+- With the ball, or while a pass is on its way to my man, a kick key draws the leg back at once (`h`) and decides when it is let go; kicks of their own keys (J, E, R) go at the press. The last press counts: it takes the place of the kick being gathered.
+- Everything held is let go when the window loses the keyboard; 연습 then stops by itself. Nothing pressed while the match stands still is played later.
+- In the 승부차기 up / Space / down. 확인 of the 조작법 card is also Space, Enter or A.
+- `coach.js` has its own copy of `HOLD_MS`.
+
+`MatchInput(root, win, host)`: what it asks of the screen stands at its constructor. `input.hand(now)` → `{ power: 0.4, shot: true }` or null; `input.setPlan(code)`. **Words that name a button** come from `input.names` (`{ way, kick, pass, shot, run, skill, other, through, lob, plate, pause }`), which follow the device in use; the screen also has it as `data-in="keys" | "touch" | "pad"` on its root. `#lv-pad` has `data-ball="1"` while my side has the ball. The stick has the class `is-run` while he sprints by it, a touched button `is-down`.
+
+`live-pad.js`: `readPad(win)`, `rumble(win, ms, strong, weak)` for what `feltOf(ev, me, mine)` names (only while a pad is played with and 화면 흔들림 is on), and `padMenus(win, match)`: over every other screen the cross and the stick move the focus, A presses, B goes back. Whoever makes a screen has to do nothing for it but use real buttons.
 
 ## 9. The frame: what every screen and sound works from
 
@@ -312,19 +361,25 @@ A kick's sound falls on its event (the contact), never on the press. For tests `
 
 A plan = `{ mentality, line, press, width, tempo }`, each 0, 1 or 2 (1 = 보통), sent and stored as one number: `planCode({ line: 2, press: 2, mentality: 2 })` = 134, `planOf(134)` gives it back, 121 = everything 보통. In the state: `st.plan[side]`; it may change at any tick.
 
-| Axis | 0 / 1 / 2 | What a step moves, at least (brain) | What it costs |
+| Axis | 0 / 1 / 2 | What a step moves, at least | What it costs |
 |---|---|---|---|
-| `mentality` 성향 | 수비적 보통 공격적 | who goes along: our outfield block with the ball ± 8 m, attacks ± 15 % | men behind the ball |
-| `line` 수비 라인 | 낮게 보통 높게 | the back line without the ball ± 8 m | the space behind, or the midfield |
-| `press` 압박 | 약하게 보통 강하게 | distance of the nearest man to the man on the ball ± 1.5 m; 2 = a second one goes along | stamina, holes |
-| `width` 폭 | 좁게 보통 넓게 | spread across the pitch with the ball ± 15 % (about 8 m) | the middle, or the wings |
-| `tempo` 템포 | 느리게 보통 빠르게 | time on the ball ± 20 %, passes and runs earlier and harder | errors, or slow attacks |
+| `mentality` 성향 | 수비적 보통 공격적 | who goes along: our block with the ball ± 8 m, 3, 2 or 1 stay behind the ball, more runs in behind, a shot sooner: shots ± 15 % | men behind the ball |
+| `line` 수비 라인 | 낮게 보통 높게 | the back line without the ball ± 8 m asked for, 4 at least seen | the space behind, or the midfield |
+| `press` 압박 | 약하게 보통 강하게 | from how far up the pitch they go at the ball (half, 72 %, all of it), the nearest man's distance ± 1 m; 2 = the cover comes along | stamina, holes |
+| `width` 폭 | 좁게 보통 넓게 | half the width of the team with the ball 37 ± 6 m, the block without it too | the middle, or the wings |
+| `tempo` 템포 | 느리게 보통 빠르게 | how long he looks first (0.62 s ± 35 %), how much a pass counts the longer he has it; kicks ± 15 % | errors, or slow attacks |
 
 A step must be seen from the stands and felt in the hands. No plan is better than all others by more than about 5 points of result.
 
 - `PLANS`: 균형 121 · 점유 67 · 역습 190 · 압박 134 · 수비 90. `presetOf(code)`, `planSay(134)` → `{ name: '압박', gives: '빠른 탈취 · 중원 장악', costs: '넓은 뒷공간 · 큰 체력 소모' }`. `AXES` has all words. No screen writes its own.
-- Mood: `moodOf(lead, left)` in the last `MOOD_S` = 30 s: behind `'push'` 총공격, ahead `'hold'` 지키기, else `''`. In the frame as `mood[side]`; `MOOD_NAMES` has the words. What a team in that mood does is the brain's.
+- Mood: `moodOf(lead, left)` in the last `MOOD_S` = 30 s: behind `'push'` 총공격, ahead `'hold'` 지키기, else `''`. In the frame as `mood[side]`; `MOOD_NAMES` has the words. `'push'` moves mentality a step up, tempo half a step, line and press 0.6 of one; `'hold'` as much down (`ordersOf`).
 - `LEVELS` 쉬움 보통 어려움 for 연습, `st.lv` 0 1 2 (default 1). A level changes reaction, misjudgement, pressing and patience of the computer, never speeds, ratings or dice of the ball. Between two people it counts for nothing.
+- A side of the computer whose plan nobody gave (`createMatch({ plans })`) changes it by itself: it looks at the score every 20 s (`COACH_S`), comes out when it is behind and sits back when it is ahead.
+
+**How a head works** (`ordersOf` and `MINDS` in `live-tactics.js`, `SHAPE` in `live-shape.js`, `CARRY` in `live-carry.js`: one table each)
+- Seeing (`live-eyes.js`): where everybody is, he sees as it is; that the ball was kicked, won or lost he notices `react` .. `react + spread` s later (보통 0.19 to 0.29, 어려움 from 0.16, 쉬움 from 0.32; a team-mate's kick in 0.6 of that). Until then he plays by what he saw last. `st.eyes` = the last six turns of the ball. No head reads an input. Its dice are its own (`whim`), never `st.rs`.
+- Jobs (`live-shape.js`, `st.mind[side].jobs[slot]` = `{ k, x, y, q, ... }`): without the ball `press cover mark zone wait screen chase cut`, with it `show help hold rest run lap under box chase`. A side gives them out every 7 ticks and one man after the other finds his place in between; who has a job keeps it until another would do it better by 3.5 m.
+- On the ball (`live-carry.js`): `shoot pass back layoff through lob cross carry dribble hold clear`, each worth (chance that it works) x (goals it brings) - (chance that it does not) x (goals that costs). `st.bot[side].now` = what he has chosen. The level misjudges those numbers (`err`), never the dice of the ball.
 
 ## 16. HUD and screen
 
@@ -340,7 +395,7 @@ A step must be seen from the stands and felt in the hands. No plan is better tha
 
 To choose a plan during play: a button `data-act="plan" data-code="134"` anywhere in the screen (works today), or `setPlan(code)`. Nothing else in the HUD may touch the match.
 
-**After the match** `onEnd(r)` has `r.stats` = `{ men: [14 x { goals: 1, assists: 0, shots: 3, on: 2, passes: 14, done: 11, steals: 2, saves: 0, dist: 1043, top: 9.8 }], own: 54, score: [2, 1] }` (`own` = home's share of the ball in %, `dist` m, `top` m/s; null when the line broke on the guest's side) and `bestPlayer(r.stats)` → his place 0..13. Never shown during a match.
+**After the match** `onEnd(r)` has `r.stats` = `{ men: [14 x { goals: 1, assists: 0, shots: 3, on: 2, passes: 14, done: 11, steals: 2, saves: 0, dist: 1043, top: 9.8 }], own: 54, score: [2, 1] }` (`own` = home's share of the ball in %, `dist` m, `top` m/s; null when the line broke on the guest's side) and `bestPlayer(r.stats)` → his place 0..13, `ratingsOf(r.stats)` → the 활약 of all fourteen (`ratingOf(man, { gf, ga, keeper })`: from 6.0, 3.0 to 10.0; the best player always has the highest). Never shown during a match.
 
 **Save fields** (`logic.js`): `settingPlan(save)` 0..242, `settingLevel(save)` 'easy' 'normal' 'hard', `setSetting(save, 'plan' | 'level', value)`. Only stored while not the usual one; an old save without them opens as before.
 
@@ -352,14 +407,14 @@ To choose a plan during play: a button `data-act="plan" data-code="134"` anywher
 
 ## 17. Between two browsers
 
-JSON lines over the data channel (`live-net.js` explains each): `hi` { v, name, team, b, t = my plan } · `go` · `ok` · `w` · `k` · `pz` · `s` { s: picture } · `in` { i: input } at every change and every 50 ms · `end` { g: every goal, st: packed statistics } · `mic` · `bye` · `ver` `nobet` `team`. Everything that arrives is checked, nothing is believed. The guest believes an `end` only when its own clock is there too.
+JSON lines over two data channels (`live-net.js` explains each). What is whole every time and out of date a moment later, `s` and `in`, takes the quick one, without order and without a second try; everything else, and the last picture, the sure one. Where a browser has only the sure one all goes there. `hi` { v, name, team, b, t = my plan } · `go` · `ok` · `w` · `k` · `pz` · `s` { s: picture, o: [number of the newest input the host has, ...`bodyOf(st, 1)`: what moves the guest's man, vx, vy, plant, gear, spent, drb, cd] } (in the guest's frame as `own`) · `in` { n: its number, i: input } at every change, twice again after a press, and every 50 ms · `end` { g: every goal, st: packed statistics } · `mic` · `bye` · `ver` `nobet` `team`. Everything that arrives is checked, nothing is believed. The guest believes an `end` only when its own clock is there too.
 
 ## 18. House rules
 
 - **Builder:** each `import { a, b as c } from './x.js'`, `import * as X from`, `export { a } from './x.js'` on one line; `export const | function | async function | class`. No `export let`, default export, top-level await, `import.meta`, circle. Folders in `game/` one level deep. New files are found by the builder and the stamp by themselves (at most 200).
 - Comments in English, short, about why. Words for the player Korean, short, noun endings; moment words stay English ("Post!"). No emoji.
 - An owner's rule is only changed where the owner changed it: 7 v 7, 150 s, boards instead of throw-ins, kick-off goes back, shots from inside 30 m on target, a shot passes a defender within 2.6 m, the dribble beats defenders, as fast with the ball as without, yellow circles for tackle and catch, both press 확인, three stops each.
-- **Tests:** `node tests/<name>.test.js`. `live` `live-rules` (engine), `live-snap` (frame, picture, film), `live-input`, `view-scenery`, `view-stadium`, `view-camera`, `match-sound`, `demo-feed`, `build-single`, `match-contract` (this file against the code: a new word, field or number of an agreement stands here too). Your new rules go into your own file (`live-ball` `live-kick` `live-keeper` physics, `live-move` movement, `live-ai` brain, `view-figure` figures). A test that pins an old number changes together with the rule: say which. The last line of `update.test.js` (the stamp) fails in every track: only the merge stamps, nobody touches `version.js` and `version.json`.
+- **Tests:** `node tests/<name>.test.js`. `live` `live-rules` (engine), `live-snap` (frame, picture, film), `live-line` (two browsers and a bad line), `live-input`, `view-scenery`, `view-stadium`, `view-camera`, `match-sound`, `demo-feed`, `build-single`, `match-contract` (this file against the code: a new word, field or number of an agreement stands here too). Your new rules go into your own file (`live-ball` `live-kick` `live-keeper` physics, `live-move` movement, `live-ai` brain, `view-figure` figures). A test that pins an old number changes together with the rule: say which. The last line of `update.test.js` (the stamp) fails in every track: only the merge stamps, nobody touches `version.js` and `version.json`.
 - **Measuring the engine:** `scoring/sim/adapters/m13.mjs` (in the loop's folder, not in this tree) loads it. Copy your tree to a scratch folder (never measure a tree somebody works in), then in `scoring/sim`: `node check_adapter.mjs --build <copy> --adapter m13`, `node run.mjs --build <copy> --adapter m13 --only 06 --sample --workers 4 --out <file>`, `node compare.mjs <before> <after> --all`; `noise.json` says what chance alone moves. The table `CAN` at its head says what the engine can do: whoever builds an ability switches its line on, or it is not counted.
 - `tests/ui-jsdom.mjs` plays whole matches through the page, also two browsers against each other; it reads men and ball from `__ldtView`.
 - **`tests/tools/demo-feed.mjs`**: a scripted match of 83 s for whoever draws or sounds one. `const { hz, frames, teams, scenes } = demoFeed()`: every act and event, a ball up to 7 m, spin, dives to both sides and heights, goal, own goal, moods, two penalties, full time; the same letter by letter each time. `tests/tools/demo.html` (serve the tree) plays it through view and sound: `?scene=goal&speed=.25`, `__demo.seek(52.5)`. Nobody tunes the engine by it.
