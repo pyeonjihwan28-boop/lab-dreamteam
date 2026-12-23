@@ -14,7 +14,7 @@ export function sceneOf(f, { me, left, venue }) {
   const k = f.ball.owner, mine = me >= 0 ? f.players[f.ctl[me]] : null;
   return {
     phase: f.phase, danger: f.danger, possession: k < 0 ? -1 : Math.floor(k / N), score: f.score, time: f.clock, left, pace: mine ? Math.hypot(mine.vx, mine.vy) : 0, run: !!mine && !!mine.run, venue,
-    x: mine ? mine.x : f.ball.x, has: !!mine && k === f.ctl[me], ball: [f.ball.x, f.ball.y], win: f.win,
+    man: mine ? f.ctl[me] : -1, has: !!mine && k === f.ctl[me], men: f.players, ball: [f.ball.x, f.ball.y], win: f.win,
   };
 }
 
@@ -23,9 +23,9 @@ export function sceneOf(f, { me, left, venue }) {
  *   event(ev)       something happened, at the moment it is drawn (an event of a frame, told once)
  *   scene(s)        how the match stands (sceneOf), before every picture: { phase, danger -1..1 (+ the home side attacks),
  *                   possession 0 | 1 | -1, score [home, away], time (s played), left (s to play), pace, run (how fast my man
- *                   runs, m/s, and whether he sprints: his steps), venue, x (where he is), has (the ball is his), ball
- *                   [x, y], win (the side that has won, -1) }. s.step, when the picture counts them: the steps he has made,
- *                   so that his feet are heard as they come down
+ *                   runs, m/s, and whether he sprints: his steps), venue, man (which one he is, -1), has (the
+ *                   ball is his), men (the players of the frame), ball [x, y], win (the side that has won, -1) }. s.step,
+ *                   when the picture counts them: the steps he has made, so that his feet are heard as they come down
  *   stop()          the match is over (what sounds sinks by itself) or left (it fades at once)
  */
 export function createMatchSound({ sfx, me = 0 }) {
@@ -33,10 +33,10 @@ export function createMatchSound({ sfx, me = 0 }) {
   const play = (name, o) => { const d = DESK.now; if (d) d.play(name, o); else sfx(name); };
   const panOf = (x) => clamp((x / FIELD.w - 0.5) * 0.9, -0.5, 0.5);
   const clock = () => (typeof performance !== 'undefined' ? performance.now() : 0);
-  let ended = false, asked = false, drawn = 0, stride = 0.6, foot = 0, counted = null, ball = null, told = 0, clockWas = 0;
+  let ended = false, asked = false, drawn = 0, stride = 0.6, foot = 0, counted = null, look = [], acts = [], told = 0, clockWas = 0;
 
-  /** Far from the ball things are softer: nobody looks there (dB). */
-  const away = (ev) => (ball ? -clamp((Math.hypot(ev.x - ball[0], ev.y - ball[1]) - 10) * 0.35, 0, 14) : 0);
+  /** Far from the ball and from my man things are softer: nobody looks there (dB). */
+  const away = (q) => (look.length ? -clamp((Math.min(...look.map(([x, y]) => Math.hypot(q.x - x, q.y - y))) - 10) * 0.35, 0, 14) : 0);
   /** What is heard again in a replay: the ball and the bodies, a little softer. Nobody whistles, and the ground has had its say. */
   const REPLAYED = { goal: '', own: '', shot: 'shot', finesse: 'finesse', power: 'power', chip: 'chip', volley: 'volley', header: 'header', pass: 'pass', through: 'through', lob: 'lob', long: 'long', net: 'net', post: 'post', bar: 'bar', touch: 'touch', bounce: 'bounce', catch: 'catch', parry: 'parry' };
 
@@ -53,7 +53,8 @@ export function createMatchSound({ sfx, me = 0 }) {
         play(k, o);
         if (!ev.extra) play('crowdShot', { power: p, mine: mine(ev.actor) });
         return;
-      case 'touch': play(ev.extra === 2 ? 'deflect' : 'touch', o); return;
+      // the ball has come to one of mine: that is when the next press counts, so it is heard a little better
+      case 'touch': play(ev.extra === 2 ? 'deflect' : 'touch', { ...o, lift: ev.extra !== 2 && mine(ev.actor) ? 2.5 : 0 }); return;
       case 'bounce': case 'board': play(k, o); return;
       case 'post': case 'bar': play(k, o); play('crowdFrame', { mine: mine(ev.actor) }); return;
       case 'catch': case 'parry': play(k, o); if (ev.extra) play('crowdSave', { power: p, mine: mine(ev.actor) }); return;
@@ -90,6 +91,23 @@ export function createMatchSound({ sfx, me = 0 }) {
   }
   function later(name, s) { const d = DESK.now; if (d) d.play(name, { after: s }); else sfx(name); }
 
+  /**
+   * What bodies do without an event of their own: a foot thrust at the ball that comes too late, a slide, a man who goes down, a
+   * keeper who leaps and lands. begin = heard as the act begins, down = [so many seconds into it he hits the grass, how hard].
+   */
+  const BODY = { tackle: { begin: 'scuff' }, slide: { begin: 'slide' }, block: { begin: 'scuff' }, dive: { begin: 'scuff', down: [0.45, 0.6] }, fall: { down: [0.22, 0.8] } };
+  function bodies(s) {
+    if (!s.men || !DESK.now) return;
+    for (let i = 0; i < s.men.length; i++) {
+      const m = s.men[i], a = m.act, was = acts[i], what = a && BODY[a.kind];
+      if (!what) { acts[i] = null; continue; }
+      const fresh = !was || was.kind !== a.kind || a.t < was.t - 0.02, it = fresh ? { kind: a.kind, t: a.t, down: false } : was, o = { pan: panOf(m.x), lift: away(m) };
+      acts[i] = it; it.t = a.t;
+      if (fresh && what.begin && a.t < 0.2) play(what.begin, { ...o, power: 0.5 });
+      if (what.down && !it.down && a.t >= what.down[0]) { it.down = true; if (a.t < what.down[0] + 0.2) play('fall', { ...o, power: what.down[1] }); }
+    }
+  }
+
   /** My man's steps: two to a stride, which is as long as the drawn one (view/actors.js stride). */
   function steps(s, dt) {
     if (s.phase !== 'play' || s.pace < 1.2) { stride = 0.6; counted = null; return; }
@@ -98,7 +116,7 @@ export function createMatchSound({ sfx, me = 0 }) {
     else { stride += (dt * 2 * s.pace) / (1.25 + 0.37 * s.pace); if (stride >= 1) { stride %= 1; due = true; } }
     if (!due || !DESK.now) return;
     foot = 1 - foot;
-    const pan = clamp(panOf(s.x) + (foot ? 0.05 : -0.05), -0.5, 0.5);
+    const pan = clamp(panOf(s.man >= 0 ? s.men[s.man].x : FIELD.w / 2) + (foot ? 0.05 : -0.05), -0.5, 0.5);
     play('step', { power: clamp(s.pace / 14 + (s.run ? 0.25 : 0), 0, 1), pan });
     // with the ball at his feet he pushes it on with every second step
     if (s.has && foot) play('tap', { power: clamp(s.pace / 14, 0, 1), pan });
@@ -108,11 +126,12 @@ export function createMatchSound({ sfx, me = 0 }) {
     event,
     scene(s) {
       const t = clock(), dt = drawn ? Math.min(0.1, (t - drawn) / 1000) : 0;
-      drawn = t; ball = s.ball || null;
+      const late = drawn && t - drawn > 1200;
+      drawn = t; look = s.man >= 0 ? [s.ball, [s.men[s.man].x, s.men[s.man].y]] : s.ball ? [s.ball] : [];
       if (s.time < clockWas - 20) told = 0;   // another match with the same ears
       clockWas = s.time;
       if (DESK.now && !ended) DESK.now.scene(s);
-      steps(s, dt);
+      if (!late) { steps(s, dt); bodies(s); }
       // who has won stands in the picture, not in the event
       if (asked) { asked = false; const side = me < 0 ? 0 : me; play('crowdEnd', { won: s.win < 0 ? 0 : s.win === side ? 1 : -1 }); }
     },

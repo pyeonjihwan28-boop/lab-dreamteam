@@ -11,20 +11,21 @@ import { BANK } from './bank.js';
 import { createSynth } from './synth.js';
 
 const RETRY_MS = 20000;
-const GAPS = Object.freeze({ tick: 0.035, hover: 0.12, touch: 0.07, bounce: 0.05, net: 0.3, board: 0.08, step: 0.09, whistleGoal: 0.5, whistleEnd: 2, goal: 0.6, press: 0.05 });
+const GAPS = Object.freeze({ tick: 0.035, hover: 0.12, touch: 0.07, bounce: 0.05, slide: 0.4, fall: 0.15, scuff: 0.06, clash: 0.09, net: 0.3, board: 0.08, step: 0.09, whistleGoal: 0.5, whistleEnd: 2, goal: 0.6, press: 0.05 });
 const of01 = (v, none) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : none);
 /** A soft kick is a dull knock, a hard one has the slap of leather on top. */
 const bright = (p) => 1300 * 2 ** (p * 5);
 /** The value at x on a line through points [[x, y], ...], level beyond its ends. */
 export const along = (pts, x) => { let a = pts[0]; for (const b of pts) { if (x <= b[0]) return b[0] === a[0] ? b[1] : a[1] + ((x - a[0]) / (b[0] - a[0])) * (b[1] - a[1]); a = b; } return a[1]; };
 /**
- * How loud a kick or a knock is by its power (1 = 45 m/s; a short pass 0.38, a shot 0.64 with the gauge empty to 0.77 with it
- * full). Steeper than nature: 19 % more speed are hardly louder, but a player who has filled the gauge wants to hear it.
+ * How loud a kick or a knock is by its power (1 = 45 m/s; a short pass 0.2, a long ground pass 0.4, a shot 0.55 with the gauge
+ * empty to 0.75 with it full, a ball that hops 0.05, one that drops from high up 0.2). Steeper than nature: a fifth more speed
+ * is hardly louder, but a player who has filled the gauge wants to hear it.
  */
 const LOUD = Object.freeze({
-  pass: [[0.1, -35], [0.28, -31.5], [0.38, -29], [0.56, -25.5], [0.8, -22.5]], long: [[0.3, -30], [0.6, -24.5], [0.8, -22]], shot: [[0.3, -33], [0.5, -28.5], [0.62, -25.5], [0.72, -22.3], [0.8, -20], [1, -19]],
-  chip: [[0.2, -32], [0.4, -27.5], [0.6, -25]], header: [[0.15, -32], [0.3, -27.5], [0.55, -24]], touch: [[0, -42], [0.14, -37], [0.35, -32.5], [0.43, -31.5], [0.7, -27.5]],
-  bounce: [[0.02, -47], [0.06, -41], [0.12, -36], [0.2, -31.5], [0.3, -28.5], [0.5, -26.5]], clash: [[0.3, -33], [0.47, -30], [0.67, -28], [1, -25]],
+  pass: [[0.1, -35], [0.18, -31.5], [0.28, -29], [0.4, -26.5], [0.6, -24], [0.8, -22]], long: [[0.25, -30], [0.45, -26.5], [0.6, -24], [0.8, -22]], shot: [[0.3, -32], [0.5, -28], [0.6, -25.5], [0.7, -22.3], [0.78, -20], [1, -19]],
+  chip: [[0.2, -31], [0.4, -27], [0.6, -24.5]], header: [[0.15, -31], [0.3, -27], [0.55, -24]], touch: [[0, -42], [0.08, -38], [0.18, -33.5], [0.35, -30], [0.5, -28], [0.7, -26]],
+  bounce: [[0.02, -46], [0.04, -41.5], [0.07, -37.5], [0.12, -34], [0.2, -30.5], [0.3, -28], [0.5, -26]], clash: [[0.3, -33], [0.47, -30], [0.67, -28], [1, -25]],
 });
 const ui = (name, lu, more) => ({ part: 'ui', name, bus: 'ui', lu, wide: 0.02, ...more });
 const pitch = (name, lu, more) => ({ part: 'pitch', name, bus: 'match', lu, wide: 0.035, ...more });
@@ -47,7 +48,7 @@ const PLAY = {
   bounce: (p, o, g) => [pitch(g.hard ? 'bounceHard' : 'bounce', along(LOUD.bounce, p), { low: 900 * 2 ** (p * 9) }), ...(g.dirt ? [pitch('stepDirt', along(LOUD.bounce, p) - 7, { low: 5000 })] : [])],
   // men on the ground
   step: (p, o, g) => [pitch(g.hard ? 'stepHard' : g.dirt ? 'stepDirt' : 'step', -44 + 10 * p, { low: 2600 + 4200 * p, wide: 0.07 })], turn: (p, o, g) => [g.hall ? pitch('squeak', -39) : pitch('scuff', -38, { low: 4500 })],
-  scuff: () => [pitch('scuff', -36)], slide: (p, o, g) => [pitch('slide', -28, { rate: g.hard ? 1.15 : 1 })], tackle: (p) => [pitch('tackle', -29 + 5 * p), pitch('scuff', -37)], clash: (p) => [pitch('clash', along(LOUD.clash, p))], fall: () => [pitch('fall', -30)],
+  scuff: () => [pitch('scuff', -36)], slide: (p, o, g) => [pitch('slide', -28, { rate: g.hard ? 1.15 : 1 })], tackle: (p) => [pitch('tackle', -29 + 5 * p), pitch('scuff', -37)], clash: (p) => [pitch('clash', along(LOUD.clash, p))], fall: (p) => [pitch('fall', -34 + 6 * p)],
   // the frame, the net, the hands, the edge of the pitch
   post: (p) => [pitch('post', -26.5 + 8 * p)], bar: (p) => [pitch('bar', -26.5 + 8 * p)], net: (p) => [pitch('net', -27 + 8 * p)], catch: (p) => [pitch('catch', -31 + 8 * p)], parry: (p) => [pitch('parry', -29 + 8 * p)],
   board: (p, o, g) => [pitch(g.fence ? 'fence' : 'board', -34 + 13 * p, { low: bright(p) * 2 })], whiz: () => [pitch('whiz', -34)],
@@ -56,7 +57,7 @@ const PLAY = {
 };
 // names of the first sounds of the hand-played match, still asked for here and there
 const OLD = { kick: ['shot', 0.6], kickSoft: ['pass', 0.35], whistle: ['whistleStart', 0], cheer: ['goal', 0], crowd: ['goal', 0] };
-const POWER = { shot: 0.6, power: 0.7, volley: 0.6, finesse: 0.55, chip: 0.4, header: 0.4, pass: 0.35, through: 0.4, lob: 0.4, long: 0.5, punt: 0.6, touch: 0.3, bounce: 0.15, post: 0.6, bar: 0.6, net: 0.6, catch: 0.5, parry: 0.6, board: 0.4, step: 0.5 };
+const POWER = { shot: 0.6, power: 0.7, volley: 0.6, finesse: 0.55, chip: 0.4, header: 0.4, pass: 0.25, through: 0.35, lob: 0.4, long: 0.5, punt: 0.6, touch: 0.3, bounce: 0.15, post: 0.6, bar: 0.6, net: 0.6, catch: 0.5, parry: 0.6, board: 0.4, step: 0.5 };
 export const NAMES = Object.freeze([...Object.keys(PLAY), ...Object.keys(OLD)]);
 const GROUND = { dirt: { dirt: true }, track: {}, cage: { fence: true }, court: { hard: true, fence: true }, roof: { hard: true, fence: true }, hall: { hard: true, hall: true } };
 

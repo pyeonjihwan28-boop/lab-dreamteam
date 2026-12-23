@@ -23,8 +23,8 @@ const GUEST = -4;                 // dB: the answers in the menus' scenes
 const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const amp = (dB) => (dB <= OFF ? 0 : 10 ** (dB / 20));
 const dBof = (k) => 20 * Math.log10(Math.max(k, 1e-4));
-/** How loud each depth is over the calm murmur (dB), by heat. */
-const DEPTHS = { calm: [[0, 0], [0.5, -2], [1, -5]], warm: [[0, -15], [0.25, -4], [0.6, 2], [1, 3]], hot: [[0, OFF], [0.2, OFF], [0.35, -17], [0.65, 0], [1, 8]], few: [[0, 0], [0.4, 3], [1, 8]] };
+/** How loud each depth is over the calm murmur (dB), by heat: together some 5 dB more at 0.45, 8 at 0.7, 11 at 1. */
+const DEPTHS = { calm: [[0, 0], [0.5, -2], [1, -5]], warm: [[0, -15], [0.25, -2], [0.45, 3], [0.7, 5], [1, 6]], hot: [[0, OFF], [0.15, OFF], [0.3, -14], [0.5, -1], [0.7, 5], [1, 9]], few: [[0, 0], [0.45, 5], [0.7, 8], [1, 10]] };
 const SWELL = [[0, 0], [0.25, 0.38], [0.5, 0.71], [0.75, 0.92], [1, 1]];   // equal power
 
 export function createCrowd(win, mixer, sounds) {
