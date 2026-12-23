@@ -5819,10 +5819,10 @@ test('선물 (2026-12-20): the owner\'s gifts reach only the account with that f
     const acc = L.newSave();
     acc.league = { ...(acc.league || {}), tr: 15500000, lv: 3, peak: 3 };
     const coins = acc.coins;
-    assert.deepEqual(L.takeGifts(acc, 'J4Q622'), [{ id: 'gift-20261221-1', trophies: 36868421 }]);
-    assert.deepEqual([acc.league.tr, acc.coins, acc.gifts], [52368421, coins, ['gift-20261221-1']]);
+    assert.deepEqual(L.takeGifts(acc, 'J4Q622'), [{ id: 'gift-20261221-1', trophies: 32921052 }]);
+    assert.deepEqual([acc.league.tr, acc.coins, acc.gifts], [48421052, coins, ['gift-20261221-1']]);
     assert.deepEqual(L.takeGifts(acc, 'J4Q622'), [], 'once');
-    assert.equal(acc.league.tr, 52368421);
+    assert.equal(acc.league.tr, 48421052);
     const other = L.newSave();
     assert.deepEqual(L.takeGifts(other, 'ABCDEF'), []);
     const bare = L.newSave(); delete bare.league;

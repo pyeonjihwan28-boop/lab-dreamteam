@@ -3181,10 +3181,11 @@ MOM 티켓 1,500 in its DEC-0014 section).
   강화 chances and copies and the starting coins are the owner's and stay. This stands over the parts of the 2026-12-21
   entries it names. The owner's answers of the same day: 도감 "그대로 두고 별 도감 추가", the opponents "조금씩 달라지게", the same
   tournament again "강해지게", the numbers "'1억 8,400만'처럼 표시". Everything else below is ours.
-  - **리그 기준선** (`league-data.js LINES`): 주전 10,000 (as before) · 에이스 1,000,000 · 스타 30,000,000 · 레전드 200,000,000 (100,000 /
+  - **리그 기준선** (`league-data.js LINES`): 주전 10,000 (as before) · 에이스 1,000,000 · 스타 30,000,000 · 레전드 170,000,000 (100,000 /
     600,000 / 2,500,000 on 12-21, `LINES_1221`). What a match pays in 트로피 is unchanged. Most of it comes from the 15 베스트 VII
     matches, so somebody who plays those and drafts little is hardly later at the top (about 8 weeks): drafts are for
-    cards and stars. A longer way for them needs a higher 레전드 line; the owner has seen 2억, so it stays.
+    cards and stars. The 레전드 line was 200,000,000 for a day; since 2026-12-23 it is 170,000,000, so that the careful player and the
+    one who opens packs all day are there within eight weeks too (the owner's "6~8주로 해").
   - **트로피 표시** (`league-data.js trophyText`, `trophyChange`): every 트로피 number on a screen, in a notice or a shared text is
     written "1억 8,400만", "1,840만", "2만 3,000", "9,999". Coins keep their digits.
   - **기존 저장**: `rebase` (`normalizeLeague`) moves the 트로피 of a save onto the new lines once, with the same league and the

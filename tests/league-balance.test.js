@@ -194,7 +194,7 @@ test('the measured curves (추천 오버롤) are what typical teams get; the odd
 
 test('amounts ten times the first tables: fees, prizes, 트로피 ("각각, 10배로"); the league lines of 2026-12-22', () => {
   assert.equal(T.AMOUNT_SCALE, 10);
-  assert.deepEqual(T.LEAGUES.map((l) => l.min), [0, 10000, 1000000, 30000000, 200000000]);
+  assert.deepEqual(T.LEAGUES.map((l) => l.min), [0, 10000, 1000000, 30000000, 170000000]);
   assert.deepEqual([...T.LINES_1221], [0, 10000, 100000, 600000, 2500000]);
   assert.ok(T.LEAGUES.every((l, i) => l.min >= T.LINES_1221[i]), 'no line went down');
   assert.deepEqual(T.STADIUMS.map((d) => d.fee), [250, 2500, 10000, 20000, 40000, 80000, 160000, 250000, 320000]);
@@ -349,7 +349,7 @@ test('a save of 2026-12-21 with teams, a tournament, a shootout and packs waitin
   const m = L.migrate(clone(s));
   for (const k of ['coins', 'copies', 'owned', 'enh', 'titles', 'ach', 'history', 'inv', 'bestXI']) assert.deepEqual(m[k], s[k], k);
   for (const k of ['lv', 'peak', 'used', 'cups', 'packs', 'run', 'pk', 'stat', 'bxd']) assert.deepEqual(m.league[k], s.league[k], `league.${k}`);
-  assert.equal(m.league.tr, 200500000);
+  assert.equal(m.league.tr, 170500000);
   assert.deepEqual([G.openTeamCount(m), G.cupRun(m).round, G.shootout(m).score, G.bestXIDay(m, now).left], [1, 2, [1, 1], 0]);
   assert.equal(G.playStadium(m, m.history[0].at, 's9', Math.random, now).reason, '승부차기를 먼저 끝내 주세요');
   const tr = m.league.tr;
@@ -409,7 +409,7 @@ test('a tab that still runs an older build cannot lift a league, lose a rank or 
   assert.deepEqual([L.isNoticeSeen(back, 'n-1'), L.migrate(clone(back)).social.noticeSeen.filter((x) => /^ln22/.test(x)).length], [true, 1]);
   // a save of 2026-12-21 has no note: it is moved, whatever it holds
   const old = L.newSave(); Object.assign(old.league, { tr: 1550000, lv: 4, peak: 4 }); delete old.league.ln;
-  assert.equal(L.migrate(clone(old)).league.tr, 115000000);
+  assert.equal(L.migrate(clone(old)).league.tr, 100000000);
 });
 
 test('트로피 as the owner wants them shown: "1억 8,400만"', () => {
@@ -417,7 +417,7 @@ test('트로피 as the owner wants them shown: "1억 8,400만"', () => {
   for (const [n, text] of Object.entries(as)) assert.equal(T.trophyText(Number(n)), text, n);
   assert.deepEqual([500000, -250000, 0, 500].map(T.trophyChange), ['+50만', '−25만', '0', '+500']);
   for (const bad of [null, undefined, NaN, 'x', -5]) assert.equal(T.trophyText(bad), '0');
-  assert.deepEqual(T.LEAGUES.map((l) => T.trophyText(l.min)), ['0', '1만', '100만', '3,000만', '2억']);
+  assert.deepEqual(T.LEAGUES.map((l) => T.trophyText(l.min)), ['0', '1만', '100만', '3,000만', '1억 7,000만']);
   // the text that is shared after a match says them the same way
   const [s] = strongSaves(1, 8), after = { ...G.leagueInfo(s), name: '스타 리그', trophies: 115250000 };
   s.coins = 1e6;

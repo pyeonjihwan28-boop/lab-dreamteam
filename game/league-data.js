@@ -37,11 +37,12 @@ const tuneCup = (d) => ({ ...d, fee: d.fee * K, miles: d.miles.map((m) => m * K)
 /**
  * The league lines (트로피 to be promoted into league 1..5) the game plays with since 2026-12-22 (the owner's "고점에
  * 도달하기 너무 쉬워 어느 순간부터", then "6~8주로 해" for the way to the 레전드 리그): what a match pays stayed as it was, the way to
- * the 에이스, 스타 and 레전드 리그 got longer. LINES_1221 are the lines of the day before (ten times the first ones): a save or
+ * the 에이스, 스타 and 레전드 리그 got longer. The last line was 200,000,000 for a day; with 170,000,000 the careful player and
+ * the one who opens packs all day are there within eight weeks too, not only the one who saves for stars. LINES_1221 are the lines of the day before (ten times the first ones): a save or
  * a profile counted on them is moved over by `rebase`, so nobody loses a league or the way already made in it.
  */
 export const LINES_1221 = freeze([0, 10000, 100000, 600000, 2500000]);
-const LINES = LEGACY ? [0, 1000, 10000, 60000, 250000] : [0, 10000, 1000000, 30000000, 200000000];
+const LINES = LEGACY ? [0, 1000, 10000, 60000, 250000] : [0, 10000, 1000000, 30000000, 170000000];
 /** Leagues 1-5, named after the card grades. min = 트로피 to be promoted into it. */
 export const LEAGUES = freeze([
   { lv: 1, id: 'rook', name: '루키 리그', en: 'ROOKIE' },
