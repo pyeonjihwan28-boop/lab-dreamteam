@@ -2274,6 +2274,14 @@ Layout: the buttons sit where the user's reference screenshot has them (their se
   hero: `#lob-xi.lob-xi` (a `components.pitchHTML` of `logic.bestXIView`, with links and 강화 stars; hidden before the
   first draft). Pressing it opens the 베스트 XI screen. `.lob-center` is a size container (`lobhero`) so the pitch is
   sized from the hero's own width and height; the title uses `vw` for that reason.
+- **Sizes and places since 2026-12-23** (the user's "아 그냥 디자인은 기존 유지하고 수정본의 버튼크기나 이런거만 반영하게"; the
+  widths named above and below are older than this and give way to it): the look, pictures and words stay, only sizes and
+  places changed. Every size is a share of the 1920x1080 lobby (`--u`) with a smallest value, so 플레이 stands whole in the
+  first screen of every window and nothing scrolls. Three arrangements, by media queries at the end of `lobby.css`: wide,
+  a phone lying down (height under 520 px), upright (width under 900 px). On the two phone ones `#lob-more` 더 보기 opens
+  `#lob-links` (a popover) with 쿠폰, 확률표, 대회 현황, 오늘의 스카우트 (`#lob-scout-m`) and the items (`#lob-inv-m`), and
+  the 대표 선수 shows as a small card. The song `#bgm-now` and 랩 `#lab-fab` stand in the lobby's foot and cover nothing.
+  The pictures of the menu buttons are shown whole (`wholeArt`).
 - Not taken from the reference: gems, mail, friends, chest contents, its names and art. `#lob-enter` (출전하기) is gone:
   `#tile-stadium` carries the count of waiting teams. The old `#tile-cup`, `.lb-hero` and `.lb-tile` are gone.
 
