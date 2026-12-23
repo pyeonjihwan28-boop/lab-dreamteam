@@ -3,7 +3,7 @@
 
 import { DT, FIELD, N, OVR_FX, PS, T, busy, clamp, event, fwdOf, has, hyp, kicking, maxSpeed, psFx, rnd, startAct, stun } from './live-base.js';
 import { comesIn, meeting } from './live-ball.js';
-import { WINDUP, aimOf, startKick } from './live-kick.js';
+import { WINDUP, aimOf, release, startKick } from './live-kick.js';
 import { helpers, targetOf } from './live-ai.js';
 
 /* ------------------------------------------------------------------ the body: its numbers */
@@ -71,6 +71,13 @@ const LUNGE_S = 0.25, FOOT_R = 1.4;
  * after a lunge into nothing. A press a hand makes sooner is kept for KEEP_S and played when he is ready.
  */
 const TACKLE_CD = 0.7, TACKLE_CD_AUTO = 1.2, LUNGE_CD = 0.4, KEEP_S = 0.35;
+/**
+ * 슬라이딩: the tackle pressed out of reach at a sprint. He throws himself at the ball SLIDE_K times as fast as he runs, his feet
+ * - a metre ahead of him - may meet it (SLIDE_R, m) for SLIDE_S; it is a surer tackle than a standing one (SLIDE_WON) and sends the ball away
+ * (SLIDE_V, m/s), but he lies on the grass afterwards, for more than a second in all, won or not. So nobody needs it, and
+ * nobody does it who only runs and presses.
+ */
+const SLIDE_K = 1.45, SLIDE_R = 1.25, SLIDE_S = 0.42, SLIDE_WON = 0.74, SLIDE_V = 7, SLIDE_CD = 1.4;
 /**
  * A hand that sends its man at the opponent with the ball: eight keys, or a thumb on glass, cannot say the way to somebody who
  * runs. Up to CLOSE_IN (rad: half the space between two keys) beside it he takes the way that meets him, from CLOSE_OUT on
@@ -312,9 +319,39 @@ export function tackle(st, idx, auto = false) {
   const p = st.players[idx], b = st.ball, o = b.owner, d = hyp(b.x - p.x, b.y - p.y), foe = o >= 0 && st.players[o].side !== p.side;
   if (d >= LUNGE_R || (o >= 0 && !foe)) return;               // nothing to tackle there: it costs nothing either
   if (p.cd > 0 || busy(p)) { if (!auto && !st.ai[p.side]) st.hand[p.side].keep = T(KEEP_S); return; }
+  if (foe && !auto && !st.ai[p.side] && d >= TACKLE_R && p.run && p.gear > 0.5 && slide(st, idx)) return;
   if (foe) startAct(st, idx, 'tackle', { dir: Math.atan2(b.y - p.y, b.x - p.x) });
   if (foe && d < TACKLE_R && b.safe <= 0) duel(st, idx, d, auto);
   else if (!auto) { p.lunge = T(LUNGE_S); p.cd = T(LUNGE_CD); }
+}
+/** He slides at the opponent with the ball, if he runs his way. Returns whether he does. */
+export function slide(st, idx) {
+  const p = st.players[idx], q = st.players[st.ball.owner], v = topOf(p, false) * SLIDE_K, [x, y, l] = wayOnto(p, st.ball, v), s = hyp(p.vx, p.vy);
+  if (!q || s < 6 || (p.vx * x + p.vy * y) < 0.5 * s * l) return false;
+  p.vx = (x / l) * v; p.vy = (y / l) * v; p.dx = x / l; p.dy = y / l; p.lunge = 0;
+  p.cd = T(SLIDE_CD);
+  startAct(st, idx, 'slide', { dir: Math.atan2(y, x), hold: true });
+  return true;
+}
+/** One tick of a man on the ground: a slide may meet the ball, once; who has slid or fallen gets up. */
+function down(st, i) {
+  const p = st.players[i], a = p.act, b = st.ball, o = b.owner;
+  if (a.kind === 'slide' && a.v === 0 && a.t <= T(SLIDE_S) && o >= 0 && st.players[o].side !== p.side && b.safe <= 0 && !b.held && hyp(b.x - p.x - Math.cos(a.dir), b.y - p.y - Math.sin(a.dir)) < SLIDE_R) {
+    const q = st.players[o], style = (has(p, 'bruiser') ? PS.bruiserTackle : 0) + (has(q, 'tech') ? PS.techTackle : 0) + (has(q, 'bruiser') ? PS.bruiserHold : 0);
+    a.v = 1;                                                  // (his one chance, whatever comes of it)
+    const won = !(q.drb > 0) && rnd(st) < clamp(SLIDE_WON + (p.ovr - q.ovr) * OVR_FX.tackle + style, 0.15, 0.95);
+    if (won) {
+      const l = hyp(p.vx, p.vy) || 1, ang = Math.atan2(p.vy / l, p.vx / l) + (rnd(st) - 0.5) * 0.9;
+      release(st, o, Math.cos(ang) * SLIDE_V, Math.sin(ang) * SLIDE_V, -1);
+      b.last = i; b.kick = i;
+      b.thru = (1 << i) | (1 << o); b.thruT = T(0.6);           // (it rolls away from the two on the ground)
+      startAct(st, o, 'fall', { dir: Math.atan2(q.vy, q.vx), hold: true });
+      q.drb = 0;
+      psFx(st, i, 'bruiser');
+    }
+    event(st, 'slide', { actor: i, other: o, power: 0.7, extra: won ? 1 : 0 });
+  }
+  if ((a.kind === 'slide' || a.kind === 'fall') && a.t >= a.len - 1) startAct(st, i, 'getup', { hold: true, len: a.kind === 'fall' ? 0.25 : 0.4 });
 }
 /** He is on the ball with his foot: whose is it now? */
 function duel(st, idx, d, auto = false) {
@@ -487,6 +524,7 @@ export function movePlayers(st, inputs) {
     if (p.clash > 0) p.clash -= 1;
     const own = b.owner === i;
     let tvx = 0, tvy = 0, face = null, soft = false;
+    if (p.act && (p.act.kind === 'slide' || p.act.kind === 'fall')) down(st, i);
     const held = !!(p.act && p.act.hold);
     if (p.stun > 0 || held) {
       if (p.stun > 0) p.stun -= 1;

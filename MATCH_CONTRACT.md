@@ -16,8 +16,7 @@
 | Bodies: start, brake, turn, 전력 질주 `s` `r`, `sta`, shoulders, lunge | works (5) | brain: `sprint` in `targetOf`, `s` in `botInput` (stand-ins in `live-move.js` until then) |
 | 선수 바꾸기 `w` | works | |
 | Plans, moods, levels | chosen, stored, sent, shown in the frame; change nothing in play | brain |
-| Acts nobody begins yet | `slide fall` | movement, brain |
-| Events nobody says yet | `slide` | movement |
+| 슬라이딩 `slide fall`, by hand | works (5) | brain: `slide(st, i)` for the computer's men |
 | Picture | today's SVG behind the interface of 11 | figures |
 | Scenery on a canvas (12) | plain ground and goals, used by nobody yet | stadium, then figures |
 | Stories (13) | none: the match is drawn as it is; 건너뛰기 works | show |
@@ -107,6 +106,7 @@ st.ball = { x: 88.2, y: 40.1, z: 1.3, vx: 17, vy: -4, vz: 2.1, spin: { side: 0, 
 - He looks where he wants to go (a stick turns him at once, his feet follow), a keeper without the ball always at the ball.
 - Two men nearer than 1.2 m push: they are moved apart and share the speed with which they met, by weight (OVR, 브루저 double). Nobody can stop a dribbler; the man in his way steps aside and they pass shoulder to shoulder.
 - A tackle pressed 2.3 to 6 m from the ball is a lunge of 0.25 s: it is decided when the foot is there. Further off it is nothing and costs nothing. The next one comes 0.7 s after one that was fought out, 0.4 s after a lunge into nothing; what a hand presses up to 0.35 s too early waits (`st.hand[side].keep`).
+- The same press at a sprint (`s`, gear over a half) from 2.3 m on is a 슬라이딩: `slide`, `hold`, at 1.45 times his speed. For 0.42 s his feet, a metre ahead of him, may meet the ball, once: 74 % between equals, never against a dribble. Won, the ball rolls free at 7 m/s through the two of them and the other man falls (`fall`, `getup`); won or not he is up again after 1.1 s and tackles again after 1.4. `slide(st, i)` begins one, for whoever wants it. An act's `v` 1 = it has met the ball.
 - A hand that sends him roughly at the opponent with the ball sends him at him: within half the space between two keys (22.5 degrees) he takes the way that meets him, from 40 degrees on he goes exactly where the stick says. Without the ball, up to 14 m, on every device; never for the computer.
 
 `st.hand[side]` = what the choice of the steered man goes by (`newHand`); `st.swT[side]` > 0 = the game changes nobody.
@@ -136,7 +136,7 @@ An act = `{ kind, t (since it began), len, hit (contact, -1: none), dir (where i
 | `trap` | .25 / 0 | height | first touch: foot under .5 m, thigh to 1.1, chest above |
 | `skill` | .6 / - | which trick | the dribble |
 | `tackle` | .35 / 0 | | standing tackle, won or not |
-| `slide` | .7 / .12 | | sliding tackle, `hold` |
+| `slide` | .7 / .12 | 1 = has met the ball | sliding tackle, `hold` |
 | `block` | .35 / 0 | height | the ball hits a body that stands in its way |
 | `stumble` | .55 / - | | off balance (`stun`) |
 | `fall` `getup` | .4, .45 / - | | on the ground, up again, both `hold` |
@@ -168,7 +168,7 @@ An act that ends early is simply replaced. What stands at its contact at once be
 | `net` | shooter | side that scored; power = how hard |
 | `catch` `parry` | keeper, shooter or kicker | 1 = it was a shot |
 | `steal` | winner, who lost it | 0 off the foot, 1 by a tackle |
-| `slide` | who slides, whom he meets | 1 = he won the ball (counts as won) |
+| `slide` | who slides, whom he meets | said when his feet meet the ball: 1 = he won it (counts as won), 0 not |
 | `clash` | the heavier, the other | power = how fast they met / 18 m/s; about 35 a match |
 | `dribble` | dribbler | |
 | `style` | whose 플레이스타일 works | bits by place in `STYLE_IDS` |

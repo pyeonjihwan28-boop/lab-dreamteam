@@ -277,9 +277,9 @@ test('an act that has the body: he goes on the way he went, slower and slower, a
   const { st, me } = setup(6);
   Object.assign(st.ball, { owner: -1, x: 20, y: 20 });
   Object.assign(me, { vx: 0, vy: 7, dx: 1, dy: 0 });
-  startAct(st, 0, 'slide', { dir: Math.PI / 2, hold: true });
-  const y0 = me.y, w = ACTS.slide.len;
-  for (let i = 0; i < T(w) - 1; i++) { st.ctl[0] = 0; step(st, [{ mx: 1, my: -1, a: i, c: i }, {}]); assert.equal(me.act.kind, 'slide'); assert.ok(me.vx === 0 && me.dx === 1); }
+  startAct(st, 0, 'dive', { dir: Math.PI / 2, hold: true });
+  const y0 = me.y, w = ACTS.dive.len;
+  for (let i = 0; i < T(w) - 1; i++) { st.ctl[0] = 0; step(st, [{ mx: 1, my: -1, a: i, c: i }, {}]); assert.equal(me.act.kind, 'dive'); assert.ok(me.vx === 0 && me.dx === 1); }
   const way = me.y - y0;
   assert.ok(way > 1.8 && way < 7 * w && me.vy > 0.5 && me.vy < 2, `${way.toFixed(2)} m, ${me.vy.toFixed(1)} m/s at the end`);
   for (let i = 0; i < T(0.4); i++) { st.ctl[0] = 0; step(st, [{ mx: 1, my: 0 }, {}]); }

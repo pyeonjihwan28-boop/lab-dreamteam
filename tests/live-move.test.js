@@ -218,6 +218,38 @@ test('a tackle pressed too early waits for him: what cannot reach anything costs
   go(old.st, 1, { a: 1 }, () => { assert.ok(!old.me.act || old.me.act.kind !== 'tackle'); return old.st.ball.owner === 0; });
 });
 
+test('슬라이딩: a tackle out of reach at a sprint; it frees the ball more often than not and costs him a second on the grass', () => {
+  const at = (seed, d, sprint) => {
+    const { st, me } = lab({ seed, ball: false, keep: [N], x: 40 });
+    go(st, 0.9, { mx: 1, my: 0, s: sprint });
+    Object.assign(st.players[N], { x: me.x + d, y: MY, vx: 0, vy: 0, dx: 0, dy: 1 });
+    Object.assign(st.ball, { x: me.x + d, y: MY + 0.9, vx: 0, vy: 0, owner: N, last: N, kick: N });
+    const from = me.x, k = st.ev.n;
+    let slid = 0, up = 0, taken = -1, end = from;
+    go(st, 1.8, { mx: 1, my: 0, s: sprint, a: 1 }, () => {
+      if (me.act && me.act.kind === 'slide') { slid += 1; end = me.x; if (slid === 1) assert.ok(speed(me) > 1.2 * TOP); }
+      if (slid && !me.act && !up) up = st.tick;
+      if (slid && st.ball.owner === 0 && taken < 0) taken = up;
+      return false;
+    });
+    const e = st.ev.list.filter((x) => x.n > k && x.name === 'slide');
+    assert.ok(e.length <= 1, 'one slide is one chance');
+    return { slid, e: e[0], far: end - from, taken, foe: st.players[N], st };
+  };
+  let won = 0, met = 0;
+  for (let seed = 1; seed <= 60; seed++) {
+    const o = at(seed, 3.6, 1);
+    assert.ok(o.slid >= T(0.6), 'he is down for the whole of it');
+    if (o.e) { met += 1; won += o.e.extra; assert.deepEqual([o.e.actor, o.e.other], [0, N]); }
+    if (o.e && o.e.extra) assert.notEqual(o.taken, 0, 'the ball rolls free: he has to get up for it');
+  }
+  assert.ok(met >= 55 && won > 0.55 * met && won < 0.92 * met, `${won} of ${met}`);
+  assert.equal(at(1, 3.6, 0).slid, 0, 'who only runs does not slide');
+  assert.equal(at(1, 1.6, 1).slid, 0, 'nor who is there already');
+  const wide = at(1, 5.8, 1);
+  assert.ok(wide.far > 3 && wide.far < 7, `a slide has an end (${wide.far.toFixed(1)} m)`);
+});
+
 test('sent roughly at the man with the ball he goes at him: eight keys reach somebody who runs', () => {
   // their man runs across, 9 m ahead; I hold one key. How near does my man come?
   const near = (mx, my, foe = true) => {
