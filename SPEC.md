@@ -3334,7 +3334,9 @@ MOM 티켓 1,500 in its DEC-0014 section).
     (루키) to 5.2 s (레전드); while the guide of the first draft is up after 0.7 s for every grade.
   - **What comes again is shorter** (`quickly`, `QUICK_MS`): from the second 루키 or 주전 of a draft on, for him who came in already and for a man
     without a place both clues stand together ("DF 강현"), and he is before his card after 0.9 s. Never for a 스타 or 레전드. Not saved.
-  - **Presses.** One goes to the last picture (all lamps burn there), the next one closes; Escape closes. After that the player's presses do nothing in
+  - **Presses.** It cannot be skipped (the user's "그리고 스킵 안되게"): no press, key or 뒤로 does anything until he has stood before his card for
+    0.4 s (`closes`, "눌러서 계속"); then one closes it. A press while the reel turns (바로 공개, a key, the reel) ends only the turning: whoever is due
+    comes in all the same, so every 스타 and 레전드 does, owned or not (`due`, draft.js). After the entrance the player's presses do nothing in
     the draft for 0.45 s, and 0.3 s longer with each more (`hold`, draft.js), a press while the cards turn only opens them, and the focus goes to the
     box of the cards, not to 리롤: a pick and a reroll cannot be undone. Nothing plays with reduced motion or 빠른 공개.
   - **A pack** lays the card that had its entrance open from the start, without a second fanfare; the others turn over.

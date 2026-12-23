@@ -1141,6 +1141,7 @@ class DraftScreen {
     this.revealed = false;
     this.resetCheer();
     const { reduced, fast } = this.motion();
+    this.due = reduced || fast ? null : this.comer(roll);
     this.renderActs();
     this.renderHint();
     this.renderPitch();
@@ -1164,30 +1165,46 @@ class DraftScreen {
       this.completeRoll();
       return;
     }
-    // one player of the four comes out first, before his card (walkout.js): the best of those the 도감 has not and of every 스타 and
-    // 레전드 (the user's "스핀할떄마다 기존에 없는 새로운 카드가 1장이상 나올씨 그 선수 애니메이션 나오게", "여러개 나오면 오버롤 가장
-    // 높은거 하나만", 2026-12-23). Then the four cards as always. While the guide of the first draft is up it goes on by itself sooner.
-    // What comes again in a draft is shorter: he who came in already, a 루키 or 주전 after the first one, a man without a free place.
-    if (came.of !== cur.startedAt) { came.of = cur.startedAt; came.ids.clear(); came.low = 0; }
-    let best = null;
-    try {
-      best = rollPick((roll.cards || []).map((id) => this.card(id)).filter(Boolean), (c) => L.has(this.app.save, c.id),
-        { place: (c) => L.openSlotsFor(this.app.save, c.id).length > 0, seen: (c) => came.ids.has(c.id) });
-    } catch (err) { best = null; }
-    if (best) {
-      const guide = typeof this.app.coachActive === 'function' && this.app.coachActive(), quick = quickly(best, came.low);
-      came.ids.add(best.card.id);
-      if (best.card.tier === 'rook' || best.card.tier === 'reg') came.low += 1;
-      let how = null;
-      try { how = await playWalkout(this.app, best.card, { fresh: best.fresh, full: !best.place, quick, brief: guide }); } catch (err) { console.error('[draft] walkout', err); }
-      if (how) this.hold();
-      if (how && best.card.tier === 'leg') this.cheer.fanfare = true; // it has sounded with him: his card does not play it again
-      if (this.run !== run) return;
-    }
+    if (await this.entrance(run)) await this.deal(run);
+  }
+
+  /** The four cards turn over, and the spin is done. */
+  async deal(run) {
     this.renderCards('flip');
     await this.flipSequence(run);
     if (this.run !== run) return;
     this.completeRoll();
+  }
+
+  // One player of the four comes out first, before his card (walkout.js): the best of those the 도감 has not and of every 스타 and
+  // 레전드, owned or not (the user's "스핀할떄마다 기존에 없는 새로운 카드가 1장이상 나올씨 그 선수 애니메이션 나오게", "여러개 나오면
+  // 오버롤 가장 높은거 하나만", "스타하고 레전드는 새로운 카드 아니여도 뜰때마다", 2026-12-23). Then the four cards as always.
+  comer(roll) {
+    const cur = this.app.save.current;
+    if (came.of !== cur.startedAt) { came.of = cur.startedAt; came.ids.clear(); came.low = 0; }
+    try {
+      return rollPick((roll.cards || []).map((id) => this.card(id)).filter(Boolean), (c) => L.has(this.app.save, c.id),
+        { place: (c) => L.openSlotsFor(this.app.save, c.id).length > 0, seen: (c) => came.ids.has(c.id) });
+    } catch (err) { return null; }
+  }
+
+  /**
+   * Plays the entrance that is due (nothing is, when the roll has nobody for it). Whether the spin goes on after it. While the guide of
+   * the first draft is up it goes on by itself sooner. What comes again in a draft is shorter: he who came in already, a 루키 or 주전
+   * after the first one, a man without a free place.
+   */
+  async entrance(run) {
+    const best = this.due;
+    this.due = null;
+    if (!best) return this.run === run;
+    const guide = typeof this.app.coachActive === 'function' && this.app.coachActive(), quick = quickly(best, came.low);
+    came.ids.add(best.card.id);
+    if (best.card.tier === 'rook' || best.card.tier === 'reg') came.low += 1;
+    let how = null;
+    try { how = await playWalkout(this.app, best.card, { fresh: best.fresh, full: !best.place, quick, brief: guide }); } catch (err) { console.error('[draft] walkout', err); }
+    if (how) this.hold();
+    if (how && best.card.tier === 'leg') this.cheer.fanfare = true; // it has sounded with him: his card does not play it again
+    return this.run === run;
   }
 
   // Ends the spin sequence now (also used to skip it): reel landed, cards face up.
@@ -1219,6 +1236,16 @@ class DraftScreen {
   /** A press during the spin: the cards lie open at once. It never picks one too, whoever pressed has not seen them all yet. */
   finishNow() {
     if (this.busy !== 'spin') return;
+    if (this.due) {
+      // a press ends the turning of the reel only: whoever is due comes in all the same (the user's "그리고 스킵 안되게")
+      const roll = this.app.save.current.roll, run = {};
+      this.run = run;
+      this.clearTicks();
+      this.flushWaiters();
+      this.setReel(roll.squad, { mom: !!roll.mom });
+      this.entrance(run).then((on) => (on ? this.deal(run) : null));
+      return;
+    }
     this.completeRoll();
     this.hold();
   }

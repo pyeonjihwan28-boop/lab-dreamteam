@@ -31,6 +31,7 @@ test('a spin: the best of the cards that are new and of every 스타 and 레전�
   // an owned 스타 or 레전드 comes too, and wins over a new 루키 by its OVR; it is not called new
   assert.deepEqual(W.rollPick([r, s, b], has(s, b)), PICK(s, { fresh: false }));
   assert.deepEqual(W.rollPick([s, l], has(l)), PICK(l, { fresh: false }));
+  assert.deepEqual(W.rollPick([r, a, s, b], () => true), PICK(s, { fresh: false }), 'all owned: a 스타 comes in all the same');
   assert.deepEqual(W.rollPick([undefined, null, { tier: 'none', ovr: 99 }, r], has()), PICK(r));
 });
 
@@ -220,6 +221,16 @@ test('nothing plays without a page, with reduced motion or 빠른 공개', async
   assert.equal(await W.playWalkout({ reducedMotion: true }, card('leg', 95)), null);
   assert.equal(await W.playWalkout({ fast: true }, card('star', 95)), null);
   assert.equal(W.walkoutUp(), false);
+});
+
+test('an entrance cannot be skipped: a press closes it only once he has stood before his card', () => {
+  for (const tier of ['rook', 'reg', 'ace', 'star', 'leg']) for (const o of [{}, { quick: true }, { brief: true }]) {
+    const plan = W.walkoutPlan(tier, W.walkoutClues({ pos: 'MF', lab: 'KH', tier }), o), last = plan.steps.length - 1;
+    for (let i = 0; i < last; i++) assert.equal(W.closes(plan, i, 1e6), false, `${tier} step ${i}`);
+    assert.equal(W.closes(plan, last, plan.turn + W.LOOK_MS - 1), false);
+    assert.equal(W.closes(plan, last, plan.turn + W.LOOK_MS), true);
+    assert.ok(plan.steps[last].ms > plan.turn + W.LOOK_MS, `${tier}: there is time to press before it closes by itself`);
+  }
 });
 
 let pass = 0;

@@ -58,6 +58,10 @@ export function quickly(pick, low = 0) {
   return pick.again || !pick.place || (RANK[pick.card.tier] < 2 && low > 0);
 }
 
+/** An entrance cannot be skipped (the user's "그리고 스킵 안되게"): a press closes it once he has stood before his card this long. */
+export const LOOK_MS = 400;
+export const closes = (plan, i, s) => i >= plan.steps.length - 1 && s >= plan.turn + LOOK_MS;
+
 /** The clues of a card, in the order they show: [{ k: 'pos' | 'lab', label, big, sub, color }]. */
 export function walkoutClues(card) {
   if (!card) return [];
@@ -240,14 +244,14 @@ export function playWalkout(app, card, o = {}) {
       <div class="wo-type" id="wo-type" aria-hidden="true">
         <p class="wo-top"><span class="wo-tags">${o.fresh ? '<span class="wo-new">새 카드</span>' : ''}${o.full ? '<span class="wo-new is-full">자리 없음</span>' : ''}</span><b class="wo-tier">${esc(tierName)}</b></p>
       </div>
-      <p class="wo-hint" id="wo-hint">눌러서 넘기기</p>
+      <p class="wo-hint" id="wo-hint">눌러서 계속</p>
     </div>`;
   const $ = (id) => d.querySelector(id), all = (s) => [...d.querySelectorAll(s)];
   const el = { stage: $('#wo-stage'), clues: all('.wo-clue').map((c) => ({ box: c, l: c.querySelector('.is-l'), r: c.querySelector('.is-r') })), bars: all('.wo-bar').map((b) => ({ b, dx: 0 })), now: $('#wo-now'), card: $('#wo-card'), cardIn: $('#wo-card-in'), dim: $('#wo-dim'), lines: ['.wo-tags', '.wo-tier'].map((s) => $(s)), hint: $('#wo-hint') };
   let shake = 1;
   try { shake = shakeOf(app && app.save); } catch { /* as usual */ }
 
-  let stage = null, L = null, raf = 0, last = 0, i = -1, s = 0, told = 0, done = false, pressed = false, resolveFn = () => {};
+  let stage = null, L = null, raf = 0, last = 0, i = -1, s = 0, told = 0, done = false, resolveFn = () => {};
   const p = new Promise((res) => { resolveFn = res; });
   const sfx = (n, x) => { try { if (app && typeof app.sfx === 'function') app.sfx(n, x); } catch { /* no sound */ } };
   const hush = (sec) => { try { if (app && typeof app.hushCrowd === 'function') app.hushCrowd(sec); } catch { /* no sound */ } };
@@ -301,7 +305,6 @@ export function playWalkout(app, card, o = {}) {
     if (st.k === 'final') {
       el.card.removeAttribute('aria-hidden');
       el.now.textContent = `${o.fresh ? '새 카드 ' : ''}${tierName} ${card.name} OVR ${card.ovr}${o.full ? ' 자리 없음' : ''}`;
-      el.hint.textContent = '눌러서 계속';
     }
   };
   /** What a moment of the plan does: its sound, and its light in the picture. */
@@ -309,15 +312,6 @@ export function playWalkout(app, card, o = {}) {
     for (const [n, x] of SOUND[c.do] ? SOUND[c.do](rank, c.p, clip) : []) sfx(n, x);
     if (stage) stage.cue(c.do, c.p);
   };
-  /** On to the last picture: the lamps that had not struck yet are on now, without their sound. */
-  const skip = () => {
-    pressed = true;
-    if (stage) for (const st of steps) for (const c of st.cues) if (c.do === 'lamp' || c.do === 'tint') stage.cue(c.do, c.p, true);
-    if (i < lastStep) { enter(lastStep); s = Math.max(0, plan.turn - 180); } else s = plan.turn;
-    while (told < steps[i].cues.length && steps[i].cues[told].at < s) told++;
-    paint(0);
-  };
-
   /** Where everything stands `s` ms into step i. */
   const paint = (dt) => {
     const st = steps[i], final = st.k === 'final', q = words.findIndex((c) => c.k === st.k);
@@ -350,7 +344,7 @@ export function playWalkout(app, card, o = {}) {
       });
     }
     // what can be pressed is said where there is time to read it
-    el.hint.style.opacity = final ? clamp((s - plan.turn - 200) / 200).toFixed(2) : rank > 1 ? 1 : 0;
+    el.hint.style.opacity = final ? clamp((s - plan.turn - LOOK_MS + 200) / 200).toFixed(2) : 0;
     if (stage) {
       let r = { x: 0, y: 0, feet: [] };
       try { r = stage.draw({ k: st.k, s, ms: st.ms, dt, film: filmAt(plan, i, s, card.pos), turn: plan.turn, cut: cutAt(plan, i, s) }); } catch (err) { console.error('[walkout] picture', err); stage = null; }
@@ -380,14 +374,15 @@ export function playWalkout(app, card, o = {}) {
   };
   const press = (e) => {
     if (e) { try { e.preventDefault(); } catch { /* ignore */ } }
-    if (done) return;
-    if (pressed || (i >= lastStep && s >= plan.turn)) finish('skip'); else skip();
+    if (!done && closes(plan, i, s)) finish('skip');
   };
   d.addEventListener('click', press);
-  d.addEventListener('cancel', (e) => { e.preventDefault(); finish('skip'); });
+  d.addEventListener('cancel', press);
+  // (a browser may shut a dialog at the second Escape or the phone's back without asking: he stays until he has come in)
+  d.addEventListener('close', () => { if (!done) { try { d.showModal(); } catch { d.setAttribute('open', ''); } } });
   d.addEventListener('keydown', (e) => {
     // (a key that is held down is one press)
-    if (e.key === 'Enter' || e.key === ' ') { if (e.repeat) e.preventDefault(); else press(e); }
+    if (e.key === 'Enter' || e.key === ' ' || e.key === 'Escape') { if (e.repeat) e.preventDefault(); else press(e); }
   });
   playing = true;
   try { if (app && typeof app.sfxWarm === 'function') app.sfxWarm(); } catch { /* no sound */ }
