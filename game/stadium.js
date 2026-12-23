@@ -26,6 +26,7 @@ import { onlineState } from './profile.js';
 import { esc, fmt, coinHTML, miniCardHTML } from './components.js';
 import { emblemSVG, icon, leagueBadgeSVG, stadiumArtSVG, goalSceneSVG, GOAL_GEOM, packArtSVG } from './art.js';
 import { buildScenes, mountHighlight } from './highlight.js';
+import { createReel } from './view/reel.js';
 import { inviteDuel, askBet, linkFailText } from './live.js';
 import { openCup4 } from './cup4.js';
 
@@ -510,6 +511,7 @@ class Screen {
   destroy() {
     this.dead = true;
     this.endHighlight();
+    this.endPens();
     this.clearTimers();
     clearInterval(this.tickId);
     this.flush();
@@ -1066,8 +1068,19 @@ class Screen {
     this.hlRun += 1;
     if (this.hl) { try { this.hl.destroy(); } catch (err) { /* ignore */ } }
     this.hl = null;
+    if (this.reel) { try { this.reel.destroy(); } catch (err) { /* ignore */ } }
+    this.reel = null;
     const box = this.root && this.root.querySelector('#st-hl');
     if (box) { box.hidden = true; box.innerHTML = ''; }
+  }
+
+  /** The two teams of the match on screen as view/reel.js wants them, and where it is played: a stadium of its own, the great one for a cup's last round. */
+  reelFor(box) {
+    const r = this.res, last = this.isCup() && r.round === CUP_ROUNDS.length, { home, away } = this.matchShow();
+    try {
+      return createReel({ box, home: { ...home, formation: r.team.formation }, away: { ...away, lab: r.opp.lab, formation: r.opp.formation }, venue: r.def.art || (last ? 'final' : this.isCup() ? 'stand' : 'night'), cup: last,
+        sfx: (name) => this.sfx(name), reduced: () => !!this.app.reducedMotion });
+    } catch (err) { console.error('[stadium] createReel', err); return null; }
   }
 
   /** Plays the match's scenes one after another; between them the clock runs and the 경기 데이터 follow it. */
@@ -1083,6 +1096,15 @@ class Screen {
       return;
     }
     box.hidden = false;
+    this.reel = this.reelFor(box);
+    if (this.reel) {
+      const reel = this.reel, m = this.res.match;
+      await reel.play(scenes, { seed: hashStr(JSON.stringify(m.scorers)), goal: (i) => { if (alive() && i >= this.shown) this.addGoal(i); } });
+      // (a match that goes on with the 승부차기 has not ended yet)
+      if (alive() && !this.res.shootout) await reel.end({ score: [m.gf, m.ga], win: this.isCup() ? (this.res.won ? 0 : 1) : -1, pk: m.pk, stats: null });
+      if (alive()) this.finishReveal();
+      return;
+    }
     const CUE = { shot: 'stop', header: 'stop', save: 'save', post: 'stop', wide: 'miss' };
     try {
       this.hl = mountHighlight(box, { home, away, reducedMotion: false, onCue: (type) => { if (CUE[type] && alive()) this.sfx(CUE[type]); } });
@@ -1194,6 +1216,9 @@ class Screen {
     const r = this.res;
     const oppName = r && r.opp ? r.opp.short : '상대';
     const line = say || `${st.sudden ? '서든데스 · ' : ''}${st.no}번째 킥 · 찰 방향을 골라 주세요`;
+    // the picture of the match, kept from kick to kick; where nothing can be drawn the goal from the front (then the aims are left and right)
+    const kept = this.pens && this.pens.el, seen = !!kept || (this.pens === undefined && !!document.createElement('canvas').getContext && !!window.CanvasRenderingContext2D);
+    const aims = seen ? [['위', 'chev-left', 90], ['가운데', ''], ['아래', 'chev-left', -90]] : [['왼쪽', 'chev-left'], ['가운데', ''], ['오른쪽', 'chev-right']];
     box.hidden = false;
     box.innerHTML = `<div class="st-pk" id="st-pk-box">
       <p class="st-pk-h">승부차기</p>
@@ -1201,17 +1226,21 @@ class Screen {
         <div class="st-pk-row is-me"><b>드림팀</b><span class="st-pk-dots" id="st-pk-my">${pkDotsHTML(st.my)}</span><b class="num" id="st-pk-m">${esc(st.score[0])}</b></div>
         <div class="st-pk-row is-opp"><b>${esc(oppName)}</b><span class="st-pk-dots" id="st-pk-op">${pkDotsHTML(st.op)}</span><b class="num" id="st-pk-o">${esc(st.score[1])}</b></div>
       </div>
-      <div class="st-pk-scene" id="st-pk-scene">${goalSceneSVG()}</div>
+      <div class="st-pk-scene${seen ? ' is-film' : ''}" id="st-pk-scene">${seen ? '' : goalSceneSVG()}</div>
       <p class="st-pk-say" id="st-pk-say" role="status" aria-live="polite">${esc(line)}</p>
       <div class="st-pk-aim" role="group" aria-label="슛 방향">
-        <button type="button" id="st-pk-0" class="btn btn-primary" data-act="pk" data-aim="0">${ic('chev-left', 18)}<span>왼쪽</span></button>
-        <button type="button" id="st-pk-1" class="btn btn-primary" data-act="pk" data-aim="1"><span>가운데</span></button>
-        <button type="button" id="st-pk-2" class="btn btn-primary" data-act="pk" data-aim="2"><span>오른쪽</span>${ic('chev-right', 18)}</button>
+        ${aims.map(([name, mark, turn], i) => `<button type="button" id="st-pk-${i}" class="btn btn-primary" data-act="pk" data-aim="${i}">${mark ? `<i class="st-pk-to"${turn ? ` style="rotate:${turn}deg"` : ''}>${ic(mark, 18)}</i>` : ''}<span>${name}</span></button>`).join('\n        ')}
       </div>
       <p class="st-hint">방향을 골라 차기 · 5번씩, 동점이면 한 번씩 더</p>
     </div>`;
-    prepGoalScene(box);
+    const scene = this.$('#st-pk-scene');
+    if (kept) scene.append(kept);
+    else if (seen) this.pens = this.reelFor(scene);
+    if (this.pens) this.pens.stand(0, st.my.length); else if (seen) { this.pens = null; this.drawShootout(say); } else prepGoalScene(box);
   }
+
+  /** The picture of the 승부차기 goes. */
+  endPens() { if (this.pens) { try { this.pens.destroy(); } catch (err) { /* ignore */ } } this.pens = undefined; }
 
   /** One pair of kicks: the player's (aim), then the opponent's; stored before anything moves. */
   async kick(aim) {
@@ -1238,8 +1267,7 @@ class Screen {
       // my kick
       this.sfx('click');
       say('슛!');
-      animateShot(box, out, still);
-      await wait(PK_T.shot);
+      if (this.pens) await this.pens.kick(out, still); else { animateShot(box, out, still); await wait(PK_T.shot); }
       if (!this.root.isConnected) return;
       this.sfx(out.goal ? 'goal' : out.miss ? 'miss' : 'save');
       say(out.goal ? '골!' : out.miss ? '빗나갔어요' : '막혔어요', out.goal ? 'is-goal' : 'is-miss');
@@ -1251,10 +1279,9 @@ class Screen {
         await wait(PK_T.gap);
         if (!this.root.isConnected) return;
         const scene = this.$('#st-pk-scene');
-        if (scene) { scene.innerHTML = goalSceneSVG(); prepGoalScene(scene); }
+        if (this.pens) this.pens.stand(1, st0 ? Math.max(0, st0.op.length - 1) : out.score[1]); else if (scene) { scene.innerHTML = goalSceneSVG(); prepGoalScene(scene); }
         say('상대가 차요');
-        animateShot(box, out.opp, still);
-        await wait(PK_T.shot);
+        if (this.pens) { await wait(PK_T.gap); await this.pens.kick(out.opp, still); } else { animateShot(box, out.opp, still); await wait(PK_T.shot); }
         if (!this.root.isConnected) return;
         this.sfx(out.opp.goal ? 'tick' : 'save');
         say(out.opp.goal ? '상대 골' : out.opp.miss ? '상대 킥이 빗나갔어요' : '우리 키퍼가 막았어요!', out.opp.goal ? 'is-miss' : 'is-goal');
@@ -1265,6 +1292,7 @@ class Screen {
       if (!this.root.isConnected) return;
       if (out.done) {
         // settled: the usual result, with the shootout's score under the match score
+        this.endPens();
         this.res = out.final;
         this.revealed = true;
         this.drawMatch();

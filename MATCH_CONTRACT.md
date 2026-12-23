@@ -34,7 +34,7 @@ Work alone in your files. What you need elsewhere goes into your report as a req
 | the engine's agents together, small careful edits | `live-sim.js` `live-snap.js` `live-base.js` `live-words.js` |
 | figures | `view/match-view.js` `view/figure.js` `view/moves.js` `view/actors.js` |
 | stadium | `view/scenery.js` `view/venues.js` `view/ground.js` `view/goal.js` `view/stands.js` `view/places.js` `view/fx.js` `view/pen.js` |
-| show | `view/show.js` `view/tape.js` `view/camera.js` `highlight.js` `highlight.css` `walkout.js`; the numbers of `STOPS` in `live-sim.js` |
+| show | `view/show.js` `view/tape.js` `view/reel.js` `view/camera.js` `highlight.js` `highlight.css` `walkout.js`; the numbers of `STOPS` in `live-sim.js` |
 | sound | `snd/*` `sfx/*` `ui-sound.js`, the audio block of `app.js` |
 | UI (main repo) | `live.css`, markup of HUD, pause and result in `live.js`, every other screen |
 | nobody here | `palette.js`: an exact copy of `design/system/src/palette.js`. The UI track has the same file and its version wins at the merge: read names from it, add none |
@@ -301,7 +301,9 @@ scenery.destroy();
 
 The match itself waits, on both screens alike, for `STOPS` = { start 3.9, goal 6.4, again 1.2, extra 2.2 } seconds: a story must fit into them, so show sets these numbers. A goal: 0.45 s the net and a breath, until 2.7 s the scorer and his mates, then the replay. When everybody who plays by hand has pressed `x`, `start` and `goal` end 0.4 s later; one of two waits for the other.
 
-**The camera** (`view/camera.js`): `Camera({ reduced, fx, me }).follow(f, now, w, h)` → the part of the world, for a stage that shows w x h metres at zoom 1. The side with the ball has three fifths of the picture before it; my man and the man my pass goes to are kept in it; `ZOOM` 1.09 in the build-up, 0.85 at the goal. `fx()` = how much shaking is wanted: 0 off, 0.5 weak, 1 normal (true and false count as 1 and 0). The view's `eye()` = where it stands, `home(f)` = where it would stand for this frame, `size()` = the metres at zoom 1, `standsAt(i)` = where man i is drawn.
+**The camera** (`view/camera.js`): `Camera({ reduced, fx, me }).follow(f, now, w, h)` → the part of the world, for a stage that shows w x h metres at zoom 1. The side with the ball has three fifths of the picture before it; my man and the man my pass goes to are kept in it; `ZOOM` 1.09 in the build-up, 0.85 at the goal. `fx()` = how much shaking is wanted: 0 off, 0.5 weak, 1 normal (true and false count as 1 and 0). The view's `eye()` = where it stands, `home(f)` = where it would stand for this frame, `size()` = the metres at zoom 1, `standsAt(i)` = where man i is drawn, `steps(i)` = how often a foot of his has come down so far (for `s.step` of the sound).
+
+**A match that was not played by hand** (`view/reel.js`, used by `stadium.js`): the stored match says who scored, for whom and when; the engine plays attacks (`attack(side, seed)`, somebody presses the attackers' keys) until one ends that way (`search`, a generator, a few ms a picture), and `createReel` shows it in the same view with the same stories. An attack is a number, so the same match shows the same scenes. It reads results and changes none; who passed is not said, the stored match does not know it. `stand` and `kick` do the 승부차기 with the aims 0 up, 1 middle, 2 down. No canvas: `null`, and `highlight.js` draws its own scenes.
 
 ## 14. Sound
 

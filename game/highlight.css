@@ -230,3 +230,11 @@
   .sh-best { right: 8px; width: 52cqw; }
   .sh-best dl { gap: 12px; }
 }
+
+/* the scenes of a match that was not played by hand, and the kicks of its 승부차기, in the picture of a match (view/reel.js) */
+.hl-film .hl-stage { container-type: normal; aspect-ratio: 115 / 74; cursor: pointer; touch-action: manipulation; }
+.st-hl .hl.hl-film { max-width: min(1150px, max(320px, calc((100vh - 220px) * 115 / 74))); }
+.st-pk-scene.is-film { width: min(100%, calc(46vh * 115 / 74)); aspect-ratio: 115 / 74; }
+.st-pk-scene .hl-film { max-width: none; height: 100%; }
+.st-pk-scene .hl-film .hl-stage { height: 100%; aspect-ratio: auto; border: 0; border-radius: 0; box-shadow: none; cursor: default; }
+.st-pk-scene .hl-film .hl-cap { display: none; }

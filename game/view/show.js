@@ -98,6 +98,8 @@ class Show {
     for (const s of [0, 1]) el.style.setProperty(`--sh-${s}`, view.kits[s].shirt);
   }
 
+  /** A cut that stands over the whole stage at `at` (ms, the clock of frame): asked for a little before it. */
+  cut(at) { if (this.cutAt === null) this.cutAt = at; }
   setTeams(teams, names) { this.teams = teams; this.names = (names || []).map((n, i) => n || teams[i].name); }
   get skippable() { return !!(this.intro || this.goal); }
 
@@ -187,6 +189,7 @@ class Show {
     const el = this.$('.sh-chip');
     el.innerHTML = `<i class="sh-kit" style="background:${this.view.kits[Math.floor(i / N)].shirt}"></i>${word} · ${esc(this.nameOf(i))}`; el.hidden = false; this.chipOff = tick + CHIP_S * TICK_HZ;
   }
+  numberOf(i) { return (this.view.nos && this.view.nos[i]) || shirtNo(this.teams[Math.floor(i / N)], i % N); }
   nameOf(i) { return this.teams[Math.floor(i / N)].players[i % N].name; }
 
   /* ---------------------------------------------------------------- a goal */
@@ -217,7 +220,7 @@ class Show {
   tell(f, against) {
     const g = this.goal, goals = f.goals, word = [manWord(goals), goalWord(goals, !!f.et)].filter(Boolean)[0] || '', pass = g.assist >= 0 ? `도움 ${this.nameOf(g.assist)}` : '';
     this.words({
-      kit: g.side, no: g.who >= 0 ? shirtNo(this.teams[Math.floor(g.who / N)], g.who % N) : 0, big: g.who >= 0 ? this.nameOf(g.who) : '', head: g.own ? '자책골' : against ? '실점' : 'GOAL',
+      kit: g.side, no: g.who >= 0 ? this.numberOf(g.who) : 0, big: g.who >= 0 ? this.nameOf(g.who) : '', head: g.own ? '자책골' : against ? '실점' : 'GOAL',
       small: [`${g.minute}'`, pass, word].filter(Boolean).join(' · '), score: f.score,
     }, against ? 'against' : 'goal');
     this.$('.sh-skip').hidden = this.me < 0;
@@ -339,7 +342,7 @@ class Show {
     const three = all.filter(([, n]) => n > 0).sort((a, b) => (b[2] >= 5) - (a[2] >= 5) || b[1] * b[2] - a[1] * a[2]).slice(0, 3);
     const el = this.$('.sh-in');
     el.classList.remove('is-out'); this.off('.sh-strap'); this.box.dataset.story = 'best';
-    el.innerHTML = `<section class="sh-best"><p>경기 최우수 선수</p><h3><span class="sh-shirt num" style="background:${this.view.kits[Math.floor(i / N)].shirt}">${shirtNo(team, i % N)}</span><b>${esc(p.name)}</b></h3><p class="sh-from">${esc(this.names[Math.floor(i / N)])} · ${p.pos}${Number.isFinite(mark) ? ` · 활약 <b class="num">${mark.toFixed(1)}</b>` : ''}</p><dl>${three.map(([k, n]) => `<div><dt>${k}</dt><dd class="num">${n}</dd></div>`).join('')}</dl></section>`;
+    el.innerHTML = `<section class="sh-best"><p>경기 최우수 선수</p><h3><span class="sh-shirt num" style="background:${this.view.kits[Math.floor(i / N)].shirt}">${this.numberOf(i)}</span><b>${esc(p.name)}</b></h3><p class="sh-from">${esc(this.names[Math.floor(i / N)])} · ${p.pos}${Number.isFinite(mark) ? ` · 활약 <b class="num">${mark.toFixed(1)}</b>` : ''}</p><dl>${three.map(([k, n]) => `<div><dt>${k}</dt><dd class="num">${n}</dd></div>`).join('')}</dl></section>`;
   }
 
   /** The story of the end is told (or cut short): the words go, the result may come. The picture stays with the men. */
