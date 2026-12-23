@@ -6,7 +6,7 @@
 // 이번 주 도전 = three goals of different kinds. An open set waits for its player: a week off costs nothing.
 
 import { LABS, FORMATIONS, hashStr, mulberry32 } from './data.js';
-import { STADIUMS, SPECIALS, CUPS, LEAGUE_MAX } from './league-data.js';
+import { STADIUMS, SPECIALS, CUPS } from './league-data.js';
 
 const freeze = (o) => {
   for (const v of Object.values(o)) if (v && typeof v === 'object') freeze(v);
@@ -148,6 +148,7 @@ function drawWeek(who, week, n, not) {
  */
 export function turnWeek(goals, now, who) {
   const at = Math.max(0, Math.min(WEEK_NO_MAX, weekNo(now)));
+  if (!isSet(goals.week)) goals.week = normWeek(goals.week);
   const w = goals.week;
   if (w && w.end !== null && at < w.end) w.end = at;
   if (w && !(w.end !== null && w.got && at > w.end)) return w;
@@ -156,6 +157,8 @@ export function turnWeek(goals, now, who) {
   return goals.week;
 }
 
+/** A set the rules can count in (a loaded save always has one or none: normalizeGoals). */
+const isSet = (w) => isObj(w) && isObj(w.prog) && Array.isArray(w.ids) && w.ids.length === WEEK_KINDS.length && w.ids.every(weekDef);
 const weekDone = (w) => w.ids.every((id) => weekCount(WEEK_BY_ID[id], w.prog[id]) >= WEEK_BY_ID[id].n);
 
 /** Books an event in the set of the week: the ids of the goals that were reached by it. */
@@ -356,4 +359,3 @@ export function readGoalNotes(ids) {
 /** The grounds and cups by id, for the readers. */
 export const GOAL_GROUNDS = freeze([...STADIUMS, ...SPECIALS].map((d) => ({ id: d.id, name: d.name, lv: d.lv, bx: d.bx || 0, special: SPECIALS.some((x) => x.id === d.id) })));
 export const GOAL_CUPS = freeze(CUPS.map((d) => ({ id: d.id, name: d.name, lv: d.lv, bx: d.bx || 0 })));
-export const TOP_LEAGUE = LEAGUE_MAX;

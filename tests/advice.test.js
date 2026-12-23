@@ -7,6 +7,7 @@ import * as G from '../game/league.js';
 import { CUPS, LEAGUES, SPECIALS } from '../game/league-data.js';
 import { WEEK_DEFS, goalValue, stampsOf, weekNo } from '../game/goal-data.js';
 import { afterMatch, dayDone, groundsFor, nextStep, specialDays, tomorrow } from '../game/advice.js';
+import { noteHand } from '../game/goal-rules.js';
 import { matchFacts, outcomeOf } from '../game/match-facts.js';
 import { matchOdds, strength } from '../game/sim.js';
 
@@ -61,14 +62,14 @@ test('a new player: the first draft, then the surest ground, then what there is 
   for (const just of ['', 'draft']) {
     const x = nextStep(s, at(1), { just });
     shape(x);
-    assert.deepEqual([x.id, x.at], ['team', t.at]);
+    assert.deepEqual([x.id, x.at, x.why], ['team', t.at, '첫 승 도전']);
     assert.equal(x.odds, Math.max(...groundsFor(s, G.openTeam(s), at(1)).map((g) => g.odds.win)));
     assert.deepEqual([x.action.view, x.action.params.id, x.action.params.at], ['stadium', x.ground, t.at]);
   }
   const res = G.playStadium(s, t.at, nextStep(s, at(1)).ground, r, at(1));
   assert.equal(res.result, 'W', 'the first match of all');
   const after = nextStep(s, at(1), { res });
-  assert.equal(after.id, 'draft');
+  assert.ok(after.id === 'draft' && after.why !== '첫 승 도전');
   assert.equal(nextStep(s, at(1)).id, 'reward', 'back in the lobby the day\'s 출석 waits');
   s.current = { formation: '321', slots: [t.ids[0], null, null, null, null, null, null], freeRerolls: 1, charm: false, roll: null, spins: 1, spinSpent: 0, startedAt: 1, sawLegend: false, freshIds: [] };
   const go = nextStep(s, at(1), { just: 'resume' });
@@ -76,7 +77,7 @@ test('a new player: the first draft, then the surest ground, then what there is 
 });
 
 test('a guided player: whoever only does what the step says, for 24 days: every step can be done, is true, and is never the same match again', () => {
-  const seen = new Set();
+  const seen = new Set(), byHand = { 1: new Set(), 2: new Set() };
   for (const seed of [1, 2]) {
     const s = L.newSave(), r = rngOf(seed);
     for (let d = 1; d <= 24; d++) {
@@ -122,11 +123,17 @@ test('a guided player: whoever only does what the step says, for 24 days: every 
         else if (x.id === 'run') { const run = G.cupRun(s); assert.equal(x.title, `${run.def.name} ${run.roundName}`); res = G.playCupRound(s, r, now); if (res.shootout) res = G.autoShootout(s, r, now); last = ''; }
         else if (x.id === 'shop') { assert.ok(s.coins >= 24e4); for (let i = 0; i < 4; i++) assert.ok(L.buy(s, 'pack5', r, now).ok); }
         else if (x.id === 'goal') just = x.key;            // the line-up and the match by hand: a person's work
+        else if (x.id === 'practice') {                    // the first one plays it, the second never does
+          assert.ok(s.goals.hand.last === '' && x.why === '첫 직접 조작 경기');
+          byHand[seed].add(s.league.stat.p);
+          if (seed === 1) assert.ok(noteHand(s, { level: 'easy', reason: 'full', me: 0, score: [1, 0], stats: {} }, now).counted);
+        }
         else assert.fail(`what is ${x.id}`);
       }
     }
     assert.ok(s.league.lv >= 3 && goalValue(s.goals, 'ground') >= 10 && s.goals.week.n >= 2, 'and gets somewhere');
   }
+  assert.ok(byHand[1].size === 1 && byHand[2].size >= 2 && [...byHand[2]].every((n) => [15, 35, 55].includes(n)), 'asked once when it is played, three times at most when it never is');
   for (const id of ['first', 'draft', 'team', 'xi', 'reward', 'pack', 'card', 'cup', 'run', 'goal', 'formation', 'shop', 'rest']) assert.ok(seen.has(id), `never: ${id}`);
 });
 
@@ -260,7 +267,7 @@ test('damaged saves and odd results: always a step, never an error', () => {
   const res = G.playStadium(clone(base), -1, 's3', rngOf(2), now), drafted = G.playStadium(clone(base), G.openTeam(base).at, 's4', rngOf(3), now);
   assert.ok(res.ok && drafted.ok);
   const junk = [null, undefined, 0, -1, 'x', [], {}, NaN, true];
-  const all = (s, why) => { for (const o of [{}, { just: 'draft' }, { res }, { res: drafted }, { res: { ok: false } }, { res: 7 }]) shape(nextStep(s, now, o), why); tomorrow(s, now); dayDone(s, now); specialDays(s, now); const x = afterMatch(s, res, now); assert.ok(Array.isArray(x.facts) && Array.isArray(x.news) && x.step); };
+  const all = (s, why) => { for (const o of [{}, { just: 'draft' }, { res }, { res: drafted }, { res: { ok: false } }, { res: { ok: true, match: { winner: 'OP' } } }, { res: { ok: true, match: { winner: 'DT' }, team: {}, def: {} } }, { res: 7 }]) shape(nextStep(s, now, o), why); tomorrow(s, now); dayDone(s, now); specialDays(s, now); const x = afterMatch(s, res, now); assert.ok(Array.isArray(x.facts) && Array.isArray(x.news) && x.step); };
   for (const key of Object.keys(base)) for (const j of junk) { const s = L.migrate({ ...clone(base), [key]: j }); all(s, `migrated ${key}`); }
   for (const key of ['league', 'goals', 'bestXI', 'inv', 'history', 'missions', 'daily', 'enh', 'copies', 'stats', 'coins', 'best', 'settings', 'current']) for (const j of junk) all({ ...clone(base), [key]: j }, `raw ${key} ${String(j)}`);
   for (const t of [NaN, null, 'x', new Date(NaN)]) { shape(nextStep(clone(base), t)); specialDays(base, t); tomorrow(clone(base), t); }

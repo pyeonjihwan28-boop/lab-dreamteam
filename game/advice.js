@@ -7,7 +7,7 @@ import * as L from './logic.js';
 import * as G from './league.js';
 import { FORMATIONS, FORMATION_IDS, LAB, buildDB } from './data.js';
 import { CUPS } from './league-data.js';
-import { LAB_MEN, WEEK_DEFS, stampsOf } from './goal-data.js';
+import { LAB_MEN, WEEK_DEFS, lastByHand, stampsOf } from './goal-data.js';
 import { monthGoals, placeOf, practiceAdvice, weekStatus } from './goal-rules.js';
 import { matchFacts, outcomeOf } from './match-facts.js';
 import { teamLines } from './team-style.js';
@@ -128,6 +128,7 @@ function pack(save, now) {
 
 /** What a win there would bring besides the prize, in a few words; else the chance. */
 function winWords(save, team, x, now) {
+  if (!statOf(save, 'w')) return '첫 승 도전';
   const info = G.leagueInfo(save), gain = team.bestxi ? G.halfPrize(x.def.trophies) : x.def.trophies, ev = winAt(save, team, x);
   if (info.next && info.toNext > 0 && info.toNext <= gain) return `이기면 ${info.next.name}`;
   if (weekStatus(save, now).goals.some((g) => { const d = weekDef(g.id); return !g.done && g.left === 1 && !d.set && d.hit(ev) > 0; })) return '주간 도전 1승 남음';
@@ -139,7 +140,7 @@ const weekDef = (id) => WEEK_DEFS.find((d) => d.id === id);
 function matchAt(save, id, team, x, now, why = '', more = {}) {
   return step(id, more.title || x.def.name, why || winWords(save, team, x, now), placeOf(save, x.kind === 'x' ? 'special' : 'stadium', { at: team.at, id: x.def.id }), { ...more, odds: x.odds.win, ground: x.def.id, where: x.def.name, at: team.at, team: team.bestxi ? '베스트 VII' : '드래프트 팀' });
 }
-const played = (save) => (isObj(save.league) && isObj(save.league.stat) ? save.league.stat.p | 0 : 0);
+const statOf = (save, k) => (isObj(save.league) && isObj(save.league.stat) ? save.league.stat[k] | 0 : 0), played = (save) => statOf(save, 'p');
 /** A drafted team that has not played, where it stands best; the first match of all is the surest one. */
 function team(save, now) {
   const t = G.openTeam(save), rows = t ? groundsFor(save, t, now) : [];
@@ -170,7 +171,7 @@ function stamp(save, now, not = '') {
 const toFormation = (save, f, why, more) => step('formation', `포메이션 ${FORMATIONS[f].name}`, why, { ...placeOf(save, 'bestxi'), params: { formation: f } }, { formation: f, ...more });
 /** A tournament for the 베스트 VII, its first run of the day: the one of its league, or of the league below while a stamp is missing there. */
 function cup(save, now) {
-  const t = G.bestXITeam(save), info = G.leagueInfo(save), begin = !(save.league.stat.cw | 0);
+  const t = G.bestXITeam(save), info = G.leagueInfo(save), begin = !statOf(save, 'cw');
   if (!t || played(save) < 2) return null;
   const { lab } = labOf(t.ids), fresh = (c) => !!lab && stampsOf(save.goals, c.id).some((s) => s.id === lab && !s.have);
   const rows = G.cupList(save, now, true).filter((c) => c.open && c.canPay && !c.today && c.fee * 2 <= save.coins && (c.lv === info.lv || (c.lv === info.lv - 1 && fresh(c)))).map((c) => ({ c, win: G.teamCupOdds(save, c, t) }));
@@ -235,11 +236,18 @@ function weekly(save, now, not) {
   }
   return null;
 }
-/** After every fifth match something else than the next one: the week, a stamp, a tournament, once in a while the shop. */
+/** A match by hand on the level that fits. */
+function practice(save) {
+  if (!G.practiceTeam(save, G.BESTXI_AT).ok) return null;
+  const a = practiceAdvice(save);
+  return step('practice', '직접 조작 연습', byHand(save) ? `난이도 ${a.name} 추천` : a.why, placeOf(save, 'practice'));
+}
+const byHand = (save) => lastByHand(save.goals).length > 0;
+/** After every fifth match something else than the next one: the week, a stamp, a tournament, once in a while the shop; three times in all a first match by hand. */
 function pace(save, now, not = '') {
   const k = played(save) / PACE;
   if (!k || k % 1 || G.bestXIDay(save, now).left <= 0) return null;
-  return (k % 4 ? null : shop(save)) || (k % 2 ? null : cup(save, now)) || weekly(save, now, not) || stamp(save, now, not) || cup(save, now);
+  return (k % 4 === 3 && k < 12 && !byHand(save) ? practice(save) : null) || (k % 4 ? null : shop(save)) || (k % 2 ? null : cup(save, now)) || weekly(save, now, not) || stamp(save, now, not) || cup(save, now);
 }
 
 /** A new team, with the best reason there is; `only`: just for a 미션 that a draft can do. */
@@ -304,9 +312,9 @@ function promoted(save, res, now) {
  * `res`: the result of the match that has just ended, as league.js gave it: the step then fits a win or a defeat, and is not the same match again.
  */
 export function nextStep(save, now, { just = '', res = null } = {}) {
-  const s = isObj(save) ? save : L.newSave(), skip = [].concat(just), out = outcomeOf(res), half = !!out && res.team.at === G.BESTXI_AT, not = half ? res.def.id : '';
+  const s = isObj(save) ? save : L.newSave(), skip = [].concat(just), out = isObj(res) && isObj(res.team) && isObj(res.def) ? outcomeOf(res) : '', half = !!out && res.team.at === G.BESTXI_AT, not = half ? res.def.id : '';
   const mission = () => draft(s, now, '', true), go = () => xi(s, now, not);
-  const end = [() => rest(s, now), () => draft(s, now), () => (G.practiceTeam(s, G.BESTXI_AT).ok ? step('practice', '직접 조작 연습', `난이도 ${practiceAdvice(s).name} 추천`, placeOf(s, 'practice')) : null), () => step('album', '도감', '모은 선수 카드', placeOf(s, 'album'))];
+  const end = [() => rest(s, now), () => draft(s, now), () => practice(s), () => step('album', '도감', '모은 선수 카드', placeOf(s, 'album'))];
   const row = out ? [
     ...(out === 'L' && !res.live ? [() => afterLoss(s, res, now)] : []),
     () => promoted(s, res, now), () => (L.claimableBreakdown(s, now).week ? reward(s, now) : null), () => team(s, now), () => near(s, now, not), () => pace(s, now, not),
@@ -316,7 +324,7 @@ export function nextStep(save, now, { just = '', res = null } = {}) {
     // the first match, and that of a team that was just drafted, before anything else
     () => (!played(s) || skip.includes('draft') ? team(s, now) : null), () => reward(s, now), () => pack(s, now), () => team(s, now), () => near(s, now),
     // what makes the team stronger is named every other time, so that it gives way to a match when the player walks past it
-    () => (played(s) % 2 ? null : pick(s) || card(s)), () => (s.league.stat.cw ? null : cup(s, now)), () => pace(s, now), go, mission,
+    () => (played(s) % 2 ? null : pick(s) || card(s)), () => (statOf(s, 'cw') ? null : cup(s, now)), () => pace(s, now), go, mission,
   ];
   for (const f of [() => waiting(s), () => first(s), ...row, ...end]) {
     let x = null;

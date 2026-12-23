@@ -380,7 +380,8 @@ test('the save: byte-identical round trips, strict about damage, small', () => {
   assert.equal(JSON.stringify(L.migrate(clone(m))), JSON.stringify(m));
   assert.ok(JSON.stringify(s.goals).length < 700, `${JSON.stringify(s.goals).length} characters`);
   const evil = [null, 5, 'x', [], { lab: 5 }, { lab: { KH: -3, XX: 5, SY: '7' } }, { fm: { 321: 1e99, 999: 1 } }, { gr: { s1: 99, zz: 1 } }, { hand: { w: 5, last: 'zz', done: -1 } }, { hand: { last: 'ek'.repeat(50) } },
-    { week: { ids: ['w05'] } }, { week: { ids: ['w05', 'w10', 'w20'] } }, { week: { ids: ['w05', 'lb2', 'constructor'] } }, { week: { on: 1e9, ids: ['w05', 'lb2', 'hd1'], prog: { w05: 1e9, zz: 1 }, end: 'x', got: 'yes', n: -5 } }];
+    { week: { ids: ['w05'] } }, { week: { ids: ['w05', 'w10', 'w20'] } }, { week: { ids: ['w05', 'lb2', 'constructor'] } }, { week: { on: 1e9, ids: ['w05', 'lb2', 'hd1'], prog: { w05: 1e9, zz: 1 }, end: 'x', got: 'yes', n: -5 } },
+    ...[true, 'x', {}, { ids: ['w05', null, 'hd1'], prog: {} }, { ids: ['w05', 'lb2', 'hd1'], prog: null }].map((week) => ({ ...D.newGoals(), week }))];
   for (const goals of evil) {
     const x = L.migrate({ ...clone(L.newSave()), goals });
     assert.deepEqual(x.goals, D.normalizeGoals(x.goals), JSON.stringify(goals));
