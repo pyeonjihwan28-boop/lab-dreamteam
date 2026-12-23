@@ -323,7 +323,7 @@ class Show {
       return { ...far.players[i], ...m, run: 0, act };
     });
     let cam;
-    if (L.told > 1) { const m = this.view.standsAt(show); cam = L.eye.go({ x: m.x + this.aside(), y: m.y - 2.6, zoom: this.near() }, dt, 0.8); } else cam = L.eye.go({ x: L.mid.x, y: L.mid.y - 2, zoom: this.near() * 1.35 }, dt, 0.7);
+    if (L.told > 1) { const m = this.view.standsAt(show); cam = L.eye.go({ x: m.x + this.aside(), y: m.y - 2.6, zoom: this.near() }, dt, 0.8); } else cam = L.eye.go({ x: L.mid.x, y: L.mid.y - 2, zoom: this.near() * (L.won === L.side ? 1.35 : 1.7) }, dt, 0.7);
     if (calm) cam = L.told > 1 ? { x: this.view.standsAt(show).x, y: this.view.standsAt(show).y - 2, zoom: this.near() } : undefined;
     const frame = { ...far, tick: far.tick + t * TICK_HZ, phase: 'over', story: 1, cam, ball: { ...far.ball, vx: 0, vy: 0, vz: 0, owner: -1 }, players, danger: 0 };
     this.view.setFrame(frame); this.view.draw(now); this.sweep(now);

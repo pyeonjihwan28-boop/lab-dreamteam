@@ -1099,6 +1099,8 @@ class Screen {
     this.reel = this.reelFor(box);
     if (this.reel) {
       const reel = this.reel, m = this.res.match;
+      // the score and the whole picture on the screen, whatever stands above them
+      try { reel.el.scrollIntoView({ block: 'end' }); } catch (err) { /* ignore */ }
       await reel.play(scenes, { seed: hashStr(JSON.stringify(m.scorers)), goal: (i) => { if (alive() && i >= this.shown) this.addGoal(i); } });
       // (a match that goes on with the 승부차기 has not ended yet)
       if (alive() && !this.res.shootout) await reel.end({ score: [m.gf, m.ga], win: this.isCup() ? (this.res.won ? 0 : 1) : -1, pk: m.pk, stats: null });
