@@ -4,7 +4,8 @@
 // the ball, the net, sparks, gold. Every grade has more of it than the one below.
 //
 //   layoutOf(w, h, o)   where things stand in a window of this size (also read by walkout.js for the words and the card)
-//   createStage(back, front, { tier, card, plan }) -> { resize(w, h, layout), cue(name, p, quiet), draw(at) -> { x, y, feet }, free() }
+//   createStage(back, front, { tier, card, plan }) -> { resize(w, h, layout), beside(films), cue(name, p, quiet), draw(at) -> { x, y, feet },
+//     burning(), free() }
 import { INK, FIELD, GOLD, PAPER, LAB } from './palette.js';
 import { JOINT, UNIT, drawBall, drawMan, hash, mix } from './view/figure.js';
 import { createMan } from './walkout-man.js';
@@ -37,13 +38,16 @@ export const MEANS = Object.freeze({
 const TALL = 5.95;
 /** The same with the arms down, the edge of light round him and the high drawing (HIGH) in it: as he stands before his card. */
 const STOOD = 7;
+/** Half of his width as he stands before his card, elbows and the edge of light with it, in parts of his height there. */
+const BESIDE = 0.235;
 /** The man is seen a little from above in a match; here he stands before us, so he is drawn this much narrower and higher. */
 const NARROW = 0.95, HIGH = 1.035;
 
 /**
  * The places in a window of w x h px. o.clues = how many letters the longer half of each clue has, o.fz = the player's text size,
- * o.lamps = how many floodlights. word = the clue's letters, bar = its plate, man = his height while he plays, card, hero = where he
- * stands before it, type = grade, name and OVR.
+ * o.lamps = how many floodlights. word = the clue's letters (reach = how far they can go to a side and stay in the picture), bar = the
+ * plates (on an upright window one above the other), man = his height while he plays, card, hero = where he stands before it, type = the
+ * grade; name and OVR are large on the card, so they are said nowhere else.
  */
 export function layoutOf(w, h, { clues = [1, 1], fz = 1, lamps = 4, wide = 6 } = {}) {
   const tall = h > w * 1.05, side = !tall && h < 540, k = clamp(Math.min(w / 1366, h / 768) * (tall ? 1.7 : 1), 0.45, 2);
@@ -51,27 +55,26 @@ export function layoutOf(w, h, { clues = [1, 1], fz = 1, lamps = 4, wide = 6 } =
   // while he plays: his feet, his height; wide = how many metres his movement needs beside him
   const feet = h * (tall ? 0.76 : side ? 0.86 : 0.84), man = Math.min(h * (tall ? 0.36 : 0.5), (w / wide) * TALL * 0.92);
   const words = clues.map((c) => {
-    const gap = man * (tall ? 0.2 : 0.3), room = (w - gap) / 2 - Math.max(10, w * 0.025), size = Math.min(h * (tall ? 0.2 : side ? 0.36 : 0.33), room / Math.max(1, c), 460);
-    return { size, gap, y: tall ? h * 0.3 : h * (side ? 0.33 : 0.31) };
+    const gap = man * (tall ? 0.2 : 0.36), room = (w - gap) / 2 - Math.max(10, w * 0.025), size = Math.min(h * (tall ? 0.2 : side ? 0.36 : 0.33), room / Math.max(1, c), 460);
+    return { size, gap, reach: Math.max(0, room - size * c), y: tall ? h * (c > 1 ? 0.262 : 0.3) : h * (side ? 0.33 : 0.31) };
   });
-  const barH = clamp(Math.min(w, h) * 0.062, 30, 78) * fz, top = Math.min(...words.map((q) => q.y - q.size * 0.6)), bar = Math.max(6, top - barH - (side ? 4 : 10 * k));
-  // the card stands on the grass, he before its right side: OVR, position and name stay free
-  const m = Math.min(w, h), who = clamp(m * (tall ? 0.115 : side ? 0.13 : 0.085), 30, 124) * fz, tier = clamp(m * (tall ? 0.15 : side ? 0.17 : 0.115), 40, 172) * fz;
+  const barH = clamp(Math.min(w, h) * 0.062, 30, 78) * fz, top = Math.min(...words.map((q) => q.y - q.size * 0.6)), bar = Math.max(6, top - barH - (tall ? barH + 6 : 0) - (side ? 4 : 10 * k));
+  // the card stands on the grass, he before its right edge: he covers an eighth of it or so, all that is worth reading stays free
+  const m = Math.min(w, h), tier = clamp(m * (tall ? 0.15 : side ? 0.17 : 0.115), 40, 172) * fz;
   let card, type;
   if (tall) {
-    const cw = Math.min(w * 0.72, h * 0.4), ch = cw * 1.4, head = tier * 1.1 + 34 * fz + 12, foot = who * 1.15 + 30 * fz + 52;
-    const y0 = Math.max(head + 10, (h - ch - head - foot) / 2 + head); card = { x: w / 2 - w * 0.03, y: y0 + ch / 2, w: cw, h: ch };
-    type = { x: card.x - cw / 2, ax: w / 2, ay: y0 - 8, by: y0 + ch + 14 * k, w: w * 0.92, bw: cw * 0.66, tier: Math.min(tier, w / 4.2), who: Math.min(who, (cw * 0.6) / 3.1) };
+    const cw = Math.min(w * 0.66, h * 0.42), ch = cw * 1.4, head = tier * 1.1 + 34 * fz + 12, foot = 30 * fz + 44;
+    const y0 = Math.max(head + 10, (h - ch - head - foot) / 2 + head); card = { x: w / 2 - cw * 0.2, y: y0 + ch / 2, w: cw, h: ch };
+    type = { x: w / 2, ay: y0 - 8, w: w * 0.92, tier: Math.min(tier, w / 4.2) };
   } else {
     const ch = Math.min(h * (side ? 0.84 : 0.76), 1000), cw = ch / 1.4, x = Math.max(w / 2, side ? w * 0.52 : 0), left = x - cw / 2, room = left - 24 - Math.max(16, w * 0.03);
     card = { x, y: h * (side ? 0.475 : 0.47), w: cw, h: ch };
-    type = { x: left - Math.max(18, 30 * k), ay: h * 0.47, by: h * 0.47 + 6 * k, w: room, bw: room, tier: Math.min(tier, room / 3.5), who: Math.min(who, room / 3.3) };
+    type = { x: left - Math.max(18, 30 * k), ay: h * 0.52, w: room, tier: Math.min(tier, room / 3.5) };
   }
-  const hf = Math.min(h - (tall ? 56 : side ? 8 : 30) * fz, card.y + card.h / 2 + card.h * 0.085), tallness = hf - (card.y - card.h / 2 + card.h * 0.288), hero = { x: card.x + card.w * 0.46, feet: hf, h: tallness };
-  if (tall) hero.x = Math.min(hero.x, w - tallness * 0.17);
+  const hf = Math.min(h - (tall ? 56 : side ? 8 : 30) * fz, card.y + card.h / 2 + card.h * 0.085), tallness = hf - (card.y - card.h / 2 + card.h * 0.288), hero = { x: card.x + card.w * 0.37 + tallness * BESIDE, feet: hf, h: tallness };
   // the face: his head this large, a little above the middle
   const face = { r: tall ? Math.min(w * 0.2, h * 0.13) : h * (side ? 0.17 : 0.155), x: w / 2, y: h * (tall ? 0.4 : 0.42) };
-  const row = { 1: [0.5], 2: [0.2, 0.8], 4: tall ? [0.1, 0.9, 0.37, 0.63] : [0.09, 0.91, 0.31, 0.69], 6: tall ? [0.07, 0.93, 0.26, 0.74, 0.42, 0.58] : [0.06, 0.94, 0.2, 0.8, 0.35, 0.65] }[lamps] || [0.5];
+  const row = { 1: [0.5], 2: [0.2, 0.8], 4: tall ? [0.15, 0.85, 0.39, 0.61] : [0.12, 0.88, 0.32, 0.68], 6: tall ? [0.13, 0.87, 0.29, 0.71, 0.43, 0.57] : [0.1, 0.9, 0.23, 0.77, 0.365, 0.635] }[lamps] || [0.5];
   // struck from the outside in: left, right, left, right
   const list = row.map((x) => { const out = Math.abs(x - 0.5) * 2; return { x: x * w, y: h * (lamps === 1 ? 0.035 : lerp(tall ? 0.085 : 0.07, tall ? 0.15 : side ? 0.17 : 0.15, out)), r: k * lerp(lamps === 6 ? 17 : 21, lamps === 6 ? 25 : 27, out) }; });
   return { w, h, k, tall, side, ground, eye, feet, man, mouth: { x: w / 2, w: mw, h: mh, y: ground }, words, bar, barH, card, hero, face, type, lamps: list };
@@ -186,11 +189,19 @@ function tunnel(g, L, ink, hot, deep) {
 
 /* ------------------------------------------------------------------ the picture */
 
+/** How long the light needs to run over the card (ms), and what covers a cut: a slab that shuts the picture and opens it again (ms). */
+const SWEEP = 620;
+export const CUT = Object.freeze({ shut: 70, open: 110 });
 const PIXELS = 1.9e6;   // of a canvas, at most: beyond that a big screen shows no more, it only costs
-/** Where the ball goes that he has played: into the net before us, past us (parts of the picture), or it stays on the plan. */
-const AIM = { FW: { x: 0.57, y: 0.36, net: true, s: 0.26 }, FW9: { x: 0.56, y: 0.37, net: true, s: 0.27 }, MF: { x: 1.12, y: 0.16, s: 0.3 }, MF9: { x: -0.1, y: 0.14, s: 0.3 }, DF9: { x: 1.14, y: 0.1, s: 0.34 } };
-/** Balls that come from us: from where, and how long they are on their way (s). */
-const FROM = { GK1: { x: 0.8, y: 0.2, s: 0.42 }, GK: { x: 0.12, y: 0.95, s: 0.44 }, GK9: { x: 0.08, y: 0.9, s: 0.46 }, DF9: { x: 0.9, y: 0.98, s: 0.6 } };
+/** Where the ball goes that he has played: into the net before us, past us (parts of the picture; near = how large it gets), or it stays on the plan. */
+const AIM = {
+  FW: { x: 0.57, y: 0.36, net: true, s: 0.26 }, FW2: { x: 0.42, y: 0.34, net: true, s: 0.28 }, FW9: { x: 0.56, y: 0.37, net: true, s: 0.27 }, FW8: { x: 0.44, y: 0.5, net: true, s: 0.27 },
+  MF: { x: 1.12, y: 0.16, s: 0.3 }, MF2: { x: -0.12, y: 0.12, s: 0.32 }, MF9: { x: -0.1, y: 0.14, s: 0.3 }, DF9: { x: 1.16, y: 0.46, s: 0.34, near: 4 }, DF2: { x: -0.16, y: 0.5, s: 0.32, near: 3.4 }, DF3: { x: -0.18, y: 0.54, s: 0.34, near: 3 }, GK2: { x: -0.16, y: 0.36, s: 0.32, near: 3.4 },
+};
+/** Balls that come from us: from where, and how long they are on their way (s). Never from the side on which he stands. */
+const FROM = { GK1: { x: 0.8, y: 0.2, s: 0.42 }, GK3: { x: 0.86, y: 0.9, s: 0.42 }, GK: { x: 0.93, y: 0.86, s: 0.4 }, GK2: { x: 0.06, y: 0.84, s: 0.42, near: 3.6 }, GK9: { x: 0.94, y: 0.8, s: 0.42 }, DF9: { x: 0.96, y: 0.94, s: 0.6, near: 4 }, DF2: { x: 0.04, y: 0.94, s: 0.55, near: 3.6 }, DF3: { x: 0.02, y: 0.92, s: 0.5, near: 3 }, FW8: { x: 0.97, y: 0.9, s: 0.55, near: 4 } };
+/** Movements that end in a leap with the head at the ball: on which side of it (1 = the right) the ball is. */
+const HEADERS = { DF9: 1, DF2: -1, DF3: -1, FW8: 1 };
 /** So many metres his movement needs beside him, by position. */
 export const ROOM = Object.freeze({ GK: 9.4, DF: 7.6, MF: 6.4, FW: 6 });
 
@@ -202,8 +213,9 @@ export function createStage(back, front, { tier, card, plan }) {
   const S = { white: glowOf(WHITE), ink: glowOf(C.ink), hot: glowOf(C.hot, 3), lab: glowOf(lab), disc: discOf(C.ink), beam: beamOf(WHITE), beamInk: M.lamps > 2 ? beamOf(C.ink) : null, haze: M.haze ? [0, 1, 2].map((q) => hazeOf(WHITE, q)) : null, hazeInk: M.haze ? [0, 1, 2].map((q) => hazeOf(C.ink, q)) : null };
   let L = null, k = 1, dark = null, lit = null, tun = null, tunInk = null, body = null, tint = null, bg = null, tg = null, budget = PIXELS;
   let now = 0, slow = 0, frames = 0, trod = 0, hitAt = null, hitBall = null, last = '';
-  // what the cues have set off: the moment of each (ms of this stage's own clock)
-  const lamp = Array(M.lamps).fill(-1), T = { tint: -1, slam: -1e9, hit: -1, crack: -1, light: -1, burst: -1, sweep: -1 }; let punch = 0;
+  // what the cues have set off: the moment of each (ms of this stage's own clock; null = not yet. A cue that is passed over lies a second
+  // back, and that is before the clock's beginning when somebody presses in the first second)
+  const lamp = Array(M.lamps).fill(null), T = { tint: null, slam: -1e9, hit: null, crack: null, light: null, burst: null, sweep: null }; let punch = 0;
   const reset = (c) => { c.setTransform(1, 0, 0, 1, 0, 0); c.globalCompositeOperation = 'source-over'; c.globalAlpha = 1; };
 
   function paintAll() {
@@ -218,7 +230,7 @@ export function createStage(back, front, { tier, card, plan }) {
     }
     body = sheet(w * k, h * k); tint = sheet(w * k, h * k); bg = body.getContext('2d'); tg = tint.getContext('2d');
   }
-  const since = (t) => (t < 0 ? -1 : now - t);
+  const since = (t) => (t === null ? -1 : now - t);
   /** A sprite with its middle at (x, y). */
   const put = (c, img, x, y, w, h, a) => { if (a > 0.003) { c.globalAlpha = Math.min(1, a); c.drawImage(img, x - w / 2, y - h / 2, w, h); } };
   /** A floodlight that strikes: at once, a flutter, and it burns. 0..1.6 */
@@ -283,6 +295,22 @@ export function createStage(back, front, { tier, card, plan }) {
   }
   /** Where his head is, metres from his root as they are drawn. */
   const headAt = () => ({ x: (man.j.x[J.HEAD] - man.root.x) * NARROW, y: (man.j.y[J.HEAD] - man.root.y) * HIGH });
+  /**
+   * Where he stands on the picture while he plays, and how large. The camera goes with him: a part of his way is the ground that passes
+   * behind him (pan), so that he crosses the gap between the letters slowly. On an upright window the whole of him stays in the picture.
+   * joy = he is glad: the camera has come nearer, and stands on his other side.
+   */
+  function spotOf(clip, joy) {
+    const r = man.root, D = 16, f = D / (D - clamp(r.sy, -9, 7)), low = clip === 'kneel', base = L.man / TALL * (joy ? (low ? (L.tall ? 1.3 : 1.55) : L.tall ? 1.22 : 1.34) : 1), px = base * f;
+    const off = (r.sx + (gk && !joy && clip !== 'GK2' && clip !== 'GK3' ? (L.tall ? -1.2 : -2.5) : 0)) * px, most = L.w * 0.04, pan = joy ? 0 : clamp(off * 0.45, -most, most);
+    let X = L.w / 2 + (joy ? L.w * (L.tall ? 0.03 : 0.07) * (r.sx > 0 || low ? -1 : 1) : off * 0.55);
+    if (L.tall) { // (his reach to both sides, the outline with it)
+      let a = 0, b = 0; for (const x of man.j.x) { a = Math.min(a, x - r.x); b = Math.max(b, x - r.x); }
+      const lo = 8 - (a - 0.45) * px * NARROW, hi = L.w - 8 - (b + 0.45) * px * NARROW; X = lo < hi ? clamp(X, lo, hi) : (lo + hi) / 2;
+    }
+    return { X, Y: eyeOf(f, joy ? L.h * (low ? 0.06 : 0.09) : 0), px, pan };
+  }
+  const eyeOf = (f, more) => L.eye + (L.feet + more - L.eye) * f;
 
   /* ---------------------------------------------------------------- light that flies */
 
@@ -349,25 +377,38 @@ export function createStage(back, front, { tier, card, plan }) {
   return {
     man,
     resize(w, h, layout) { L = layout; paintAll(); },
+    /** How far from the middle of the picture his head is (px), on average, in these films: { clip, t }, in the order of time. */
+    beside(films) {
+      let sum = 0;
+      for (const f of films) { man.film(f.clip, f.t); if (f.clip !== 'walk') { const q = spotOf(f.clip, false); sum += q.X + headAt().x * q.px - L.w / 2; } }
+      last = ''; trod = man.root.trod || 0;
+      return sum / Math.max(1, films.length);
+    },
+    /** How brightly each lamp burns now, 0..1.6. */
+    burning: () => lamp.map((q) => burning(since(q))),
     /** Something happens now (walkout.js SOUND has the same names). quiet = it had happened already: a step was passed over. */
     cue(name, p = 0, quiet = false) {
       const t = quiet ? now - 1000 : now;
       if (name === 'lamp') { if (p < lamp.length) lamp[p] = t; } else if (name === 'slam') { T.slam = now; punch = 0.5 + 0.25 * p; } else if (name in T) T[name] = t;
     },
-    /** One picture: `at` = { k (the step), s (ms into it), ms, dt, film: { clip, t }, turn (when the last picture stands) }. Returns the shake (px) and his steps. */
-    draw({ k: kind, s, ms, dt, film, turn }) {
+    /**
+     * One picture: `at` = { k (the step), s (ms into it), ms, dt, film: { clip, t }, turn (when the last picture stands), cut (ms from the
+     * nearest cut: < 0 it comes, or null) }. Returns the shake (px) and his steps.
+     */
+    draw({ k: kind, s, ms, dt, film, turn, cut = null }) {
       now += dt; frames += 1;
       // a screen that cannot keep up gets smaller canvases, once
       if (budget === PIXELS && frames > 6 && frames < 70 && dt > 26) { slow += 1; if (slow > 12) { budget = PIXELS * 0.42; paintAll(); } }
       const { w, h, mouth, ground, eye } = L, final = kind === 'final', face = kind === 'face', isDark = kind === 'dark', close = face || (final && s < turn), play = !final && !face && !isDark;
+      const spot0 = play && film && film.clip !== 'walk' ? (man.film(film.clip, film.t), spotOf(film.clip, kind === 'joy')) : null;
       const cx = w / 2, on = lamp.map((q) => burning(since(q))), struck = on.reduce((a, q) => a + Math.min(1, q), 0) / on.length, tinge = tier === 'rook' ? 1 : smooth(since(T.tint) / 260), hit = since(T.hit), burst = since(T.burst), slam = now - T.slam, here = slam <= s ? slam : -1;   // (here = since the blow of this very step's word)
       const kick = slam < 400 ? Math.exp(-slam / 90) * punch : 0, thump = hit >= 0 && hit < 500 ? Math.exp(-hit / 110) : 0, boom = burst >= 0 && burst < 600 ? Math.exp(-burst / 130) : 0;
       // how much of the ground is seen: all of it while he plays, nothing in the dark, a breath of it behind his face, and again behind the card
       const pull = final ? smooth(s / turn) : 0, seen = play ? 1 : isDark ? clamp(1 - s / 70) : face ? 0.1 : lerp(0.1, 1, pull), act = kind === 'act';
-      const amb = struck * seen * (play ? (act ? lerp(0.42, 0.95, smooth(hit / 160)) : 0.74) : final ? 0.66 : 1);
-      const Z = play ? 1 + 0.03 * clamp(s / ms) + 0.018 * kick + 0.05 * thump + (kind === 'joy' ? 0.05 : 0) : final ? lerp(1.35, 1.06, pull) + 0.03 * boom : 1.35;
+      const amb = struck * seen * (play ? (act ? lerp(leg ? 0.42 : 0.74, 0.95, smooth(hit / 160)) : 0.74) : final ? 0.66 : 1);
+      const Z = play ? 1.085 + 0.03 * clamp(s / ms) + 0.018 * kick + 0.05 * thump + (kind === 'joy' ? 0.2 : 0) : final ? lerp(1.35, 1.06, pull) + 0.03 * boom : 1.35;
       reset(g); g.fillStyle = '#010201'; g.fillRect(0, 0, back.width, back.height);
-      g.setTransform(k * Z, 0, 0, k * Z, k * cx * (1 - Z), k * eye * (1 - Z));
+      g.setTransform(k * Z, 0, 0, k * Z, k * (cx * (1 - Z) - (spot0 ? spot0.pan : 0)), k * eye * (1 - Z));
       if (seen > 0.01) { g.globalAlpha = seen; g.drawImage(dark, 0, 0, w, h); if (amb > 0.004) { g.globalAlpha = Math.min(1, amb); g.drawImage(lit, 0, 0, w, h); } }
       // the light behind him: the tunnel for the highest two, for the others a glow low over the pitch
       const from = play ? smooth((now - (M.door ? 200 : 0)) / (M.door ? 700 : 160)) : final ? pull * 0.35 : isDark ? seen : 0, breathe = 1 + 0.05 * Math.sin(now / 420), my = ground - mouth.h / 2;
@@ -385,7 +426,7 @@ export function createStage(back, front, { tier, card, plan }) {
         g.globalCompositeOperation = 'source-over';
       }
       // the floodlights: a bank of lamps, its flash, its beam to the middle of the pitch
-      const own = final && M.lamps > 2 ? 1 : 0, power = play ? (act ? lerp(0.6, 1, smooth(hit / 160)) : 1) : isDark ? seen : face ? 0 : pull;
+      const own = final && M.lamps > 2 ? 1 : 0, power = play ? (act ? lerp(leg ? 0.6 : 1, 1, smooth(hit / 160)) : 1) : isDark ? seen : face ? 0 : pull;
       if (power > 0.01) L.lamps.forEach((q, n) => {
         const b = on[n] * power, sd = q.x < cx - 1 ? -1 : q.x > cx + 1 ? 1 : 0, cw = q.r * 2.5, ch = q.r * 1.25;
         g.globalAlpha = seen; g.fillStyle = '#020403'; if (sd) g.fillRect(q.x - 2.4 * L.k, q.y, 4.8 * L.k, ground * 0.62 - q.y); g.fillRect(q.x - cw / 2 - 3 * L.k, q.y - ch / 2 - 3 * L.k, cw + 6 * L.k, ch + 6 * L.k);
@@ -407,7 +448,7 @@ export function createStage(back, front, { tier, card, plan }) {
       /* -------------------------------------------------------------- he plays */
       if (play && film) {
         if (film.clip !== last) { last = film.clip; hitBall = null; }
-        man.film(film.clip, film.t);
+        if (!spot0) man.film(film.clip, film.t);
         const r = man.root, walk = film.clip === 'walk', joy = kind === 'joy';
         for (; trod < r.trod; trod++) if (dt > 0) feetSteps.push(0.35 + 0.3 * clamp(r.v / 8)); trod = r.trod;
         let X, Y, px, up = 0;
@@ -416,34 +457,33 @@ export function createStage(back, front, { tier, card, plan }) {
           const far = mouth.h * 0.56, near = L.man * 1.02, u = clamp((now - 80) / Math.max(1, plan.walk)), size = 1 / lerp(1 / far, 1 / near, smooth(u) * 0.35 + u * 0.65);
           px = size / TALL; X = cx; Y = lerp(ground + (h - ground) * 0.05, L.feet, clamp((size - far) / (near - far)));
         } else {
-          const D = 16, f = D / (D - clamp(r.sy, -9, 7)), base = L.man / TALL * (joy ? (L.tall ? 1.02 : 1.12) : 1), shift = gk && !joy ? -2.5 : 0;
-          px = base * f; X = cx + (r.sx + shift) * base * f; Y = eye + (L.feet + (joy ? h * 0.02 : 0) - eye) * f;
+          X = spot0.X; Y = spot0.Y; px = spot0.px;
           // a header is a leap: he rises off the grass, his shadow stays
-          if (film.clip === 'DF9') { const q = clamp(1 - ((film.t - 0.04) / 0.4) ** 2); up = L.man * 0.17 * q; }
+          if (HEADERS[film.clip]) { const q = clamp(1 - ((film.t - 0.04) / 0.4) ** 2); up = L.man * (L.tall ? 0.06 : 0.17) * q; }
         }
         const floor = Y; Y -= up;
         // the ball as we see it: at his feet on the plan, on its way to us or from us in the depth of the picture
         const B = man.ball; let ball = null;
         if (B.on) {
           const plain = { x: X + (B.X - r.x) * px * NARROW, y: Y + (B.Y - r.y) * px * HIGH, r: B.r * px }, aim = AIM[film.clip], brow = headAt(), came = FROM[film.clip], deep = (p, q, u, near) => { const f = 1 / (1 - (1 - 1 / near) * u); return { x: cx + lerp(p.x - cx, (q.x * w - cx) / near, u) * f, y: eye + lerp(p.y - eye, (q.y * h - eye) / near, u) * f, r: p.r * f }; };
-          if (film.clip === 'DF9') { plain.x = X + (brow.x + 0.42) * px; plain.y = Y + (brow.y - 0.62) * px; }
+          if (HEADERS[film.clip]) { plain.x = X + (brow.x + 0.78 * HEADERS[film.clip]) * px; plain.y = Y + (brow.y - 0.78) * px; }
           ball = plain; ball.front = B.before;
           if (film.t <= 0.001) hitBall = { ...plain };
           if (aim && film.t > 0) {
             const u = film.t / aim.s, p = hitBall || plain;
-            ball = deep(p, aim, Math.min(1, u), aim.net ? 3.3 : 7); ball.front = true;
+            ball = deep(p, aim, Math.min(1, u), aim.near || (aim.net ? 3.3 : 7)); ball.front = true;
             if (aim.net && u >= 1) { if (hitAt === null) { hitAt = now; feetSteps.net = true; } const t = (now - hitAt) / 1000; ball.y += 60 * L.k * t * t; }
             if (!aim.net && u >= 1) ball = null;
           } else if (came && film.t < 0) {
-            const d = film.clip === 'DF9' ? 0 : B.depth - 1.2, p = { x: plain.x, y: plain.y - d * px * HIGH, r: plain.r }, u = clamp(-film.t / came.s);
-            if (-film.t > came.s) ball = null; else { ball = deep(p, came, u, 6); ball.front = true; }
+            const d = HEADERS[film.clip] ? 0 : B.depth - 1.2, p = { x: plain.x, y: plain.y - d * px * HIGH, r: plain.r }, u = clamp(-film.t / came.s);
+            if (-film.t > came.s) ball = null; else { ball = deep(p, came, u, came.near || 6); ball.front = true; }
           }
         }
         blowAt = hitBall ? { x: hitBall.x, y: hitBall.y, r: hitBall.r } : null;
         const spot = blowAt || { x: X, y: Y - 100 };
         if (hit >= 0 && !walk && !joy) blow(v, spot.x, spot.y, hit, spot.r * 1.5);
         // the light on him: a shape against the light; with the second clue his lab's kit is seen; after the blow all of him
-        const lightOn = joy ? 1 : act ? lerp(leg ? 0.12 : 0.3, 1, smooth(hit / 120)) : kind === 'lab' ? (here < 0 ? 0.03 : smooth((here - 10) / 140)) * (top ? 0.8 : 0.95) : tier === 'rook' ? 0.1 : 0.03;
+        const lightOn = joy ? 1 : act ? lerp(leg ? 0.12 : 0.8, 1, smooth(hit / 120)) : kind === 'lab' ? (here < 0 ? 0.03 : smooth((here - 10) / 140)) * (top ? 0.8 : 0.95) : tier === 'rook' ? 0.1 : 0.03;
         const rim = M.door ? smooth((now - 260) / 500) : 1;
         v.globalCompositeOperation = 'lighter'; put(v, tinge > 0.5 ? S.ink : S.white, X, Y - px * 3, px * 9, px * 9, (0.2 + 0.3 * kick) * from * (1 - 0.6 * lightOn)); v.globalCompositeOperation = 'source-over';
         const NETS = M.net && AIM[film.clip] && AIM[film.clip].net, inNet = NETS && hitAt !== null;
@@ -502,8 +542,14 @@ export function createStage(back, front, { tier, card, plan }) {
           // the card stands on the grass
           g.globalAlpha = pull * 0.6; g.fillStyle = '#000502'; g.beginPath(); g.ellipse(c.x, c.y + c.h * 0.505, c.w * 0.56, c.h * 0.03, 0, 0, TAU); g.fill();
         }
-        const B = man.ball, sweep = since(T.sweep), stands = final ? go : 0, b = B.on ? { x: X + (B.X - man.root.x) * px * NARROW, y: Y + (B.Y - man.root.y) * px * HIGH, r: B.r * px, front: B.before, lit: true } : null;
-        hero({ X, Y, px, lightOn: 1, rim: final ? lerp(1, tier === 'rook' ? 0.45 : tier === 'reg' ? 0.6 : 0.95, go) : 0.75 + 0.25 * clamp(on2), tinge: 1, wipe: final ? 2 : wipe, shine: sweep >= 0 ? (sweep - 120) / 620 : -1, shadow: 0.9 * stands, onCard: smooth((stands - 0.6) / 0.4), ball: b });
+        const B = man.ball, sweep = since(T.sweep);
+        if (final && sweep >= 0 && sweep < SWEEP) { // a sweep of light over the card, under him (then it goes on over him)
+          const c = L.card, u = sweep / SWEEP, x = c.x - c.w / 2 + c.w * lerp(-0.4, 1.4, u), l = c.w * 0.3, f = v.createLinearGradient(x - l, c.y, x + l, c.y + l * 0.7);
+          for (const [q, a] of [[0, 0], [0.3, 0.2], [0.5, 0.8], [0.7, 0.2], [1, 0]]) f.addColorStop(q, `rgba(255,255,255,${a})`);
+          reset(v); v.setTransform(k, 0, 0, k, 0, 0); v.fillStyle = f; v.beginPath(); if (v.roundRect) v.roundRect(c.x - c.w / 2, c.y - c.h / 2, c.w, c.h, 10); else v.rect(c.x - c.w / 2, c.y - c.h / 2, c.w, c.h); v.fill();
+        }
+        const stands = final ? go : 0, b = B.on ? { x: X + (B.X - man.root.x) * px * NARROW, y: Y + (B.Y - man.root.y) * px * HIGH, r: B.r * px, front: B.before, lit: true } : null;
+        hero({ X, Y, px, lightOn: 1, rim: final ? lerp(1, tier === 'rook' ? 0.45 : tier === 'reg' ? 0.6 : 0.95, go) : 0.75 + 0.25 * clamp(on2), tinge: 1, wipe: final ? 2 : wipe, shine: sweep >= 0 ? (sweep - 300) / SWEEP : -1, shadow: 0.9 * stands, onCard: smooth((stands - 0.6) / 0.4), ball: b });
         v.setTransform(k, 0, 0, k, 0, 0);
         if (final) {
           rain(v, burst, true);
@@ -512,8 +558,14 @@ export function createStage(back, front, { tier, card, plan }) {
         }
       }
 
-      // dust in the light, before everything
+      // dust in the light
       if (M.lamps > 1) { v.globalCompositeOperation = 'lighter'; const n = { reg: 10, ace: 20, star: 30, leg: 34 }[tier]; for (let q = 0; q < n; q++) { const z = hash(`d${q}`), u = ((z % 1000) / 1000 + now * 0.00003 * (1 + (z % 4))) % 1, x = ((z >>> 8) % 1000) / 1000 + 0.012 * Math.sin(now / 1300 + q), r = (1 + (z % 3)) * 2.2 * L.k; put(v, tinge > 0.5 ? S.hot : S.white, x * w, (1 - u) * h, r * 2, r * 2, Math.sin(Math.PI * u) * 0.6 * (isDark ? 0.4 : 0.35 + 0.5 * struck)); } }
+      // a cut: a slanted slab shuts the picture from the left and opens it again on the new one
+      if (cut !== null) {
+        v.globalCompositeOperation = 'source-over'; v.globalAlpha = 1;
+        const lean = h * 0.32, over = (u) => lerp(-lean - 40, w + 40, u), lead = over(cut < 0 ? smooth(1 + cut / CUT.shut) : 1), tail = over(cut < 0 ? 0 : smooth(cut / CUT.open)), slab = (a, b, ink) => { v.fillStyle = ink; v.beginPath(); v.moveTo(a + lean, 0); v.lineTo(b + lean, 0); v.lineTo(b, h); v.lineTo(a, h); v.fill(); };
+        if (lead > tail) { const e = 14 * L.k; slab(cut < 0 ? -2 * w : tail, lead, mix('#050a08', C.ink, 0.1)); slab(cut < 0 ? lead - e : tail, cut < 0 ? lead : tail + e, C.ink); slab(cut < 0 ? lead - e * 2.6 : tail + e * 1.8, cut < 0 ? lead - e * 1.8 : tail + e * 2.6, C.ink); }
+      }
       reset(g); reset(v);
       const amp = ((slam < 420 ? 9 * punch * Math.exp(-slam / 95) : 0) + (hit >= 0 && hit < 500 ? 13 * Math.exp(-hit / 110) : 0) + (burst >= 0 && burst < 600 ? 13 * Math.exp(-burst / 130) : 0)) * M.shake;
       return { x: amp * L.k * Math.sin(now / 9.5), y: amp * L.k * Math.cos(now / 7.3), feet: feetSteps, net: !!feetSteps.net };

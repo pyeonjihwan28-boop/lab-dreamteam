@@ -267,9 +267,10 @@ const FLOURISH = { star: '스타!', leg: '레전드!' };
  * Cards face-down that flip one by one (instant under reduced motion / 빠른 공개, where the rarity
  * label is static and nothing bursts). A 레전드 holds the sequence a moment longer.
  * items: [{ id, isNew, copies, note }]: a card new to the 도감 gets the NEW sticker, a card already
- * there the "×N" sticker (its copies after this pack) once it is face up.
+ * there the "×N" sticker (its copies after this pack) once it is face up. open = the id of a card that had its entrance just now
+ * (walkout.js): it lies face up from the start, and nothing is celebrated a second time.
  */
-function revealDialog(app, { title, en, items, summary, actions }) {
+function revealDialog(app, { title, en, items, summary, actions, open = null }) {
   const db = app.db;
   const fast = isFast(app);
   const cards = items.map((it) => db.byId[it.id]).filter(Boolean);
@@ -283,10 +284,10 @@ function revealDialog(app, { title, en, items, summary, actions }) {
     const fx = !label ? '' : `<span class="mt-reveal-ring" aria-hidden="true"></span>${c.tier === 'leg'
       ? '<span class="mt-reveal-ring is-2" aria-hidden="true"></span><span class="mt-reveal-glow" aria-hidden="true"></span>' : ''}`;
     const copies = it.isNew ? 1 : Math.max(2, Math.floor(num(it.copies, 2)));
-    return `<div class="mt-reveal-slot${label ? ` has-burst is-${esc(c.tier)}` : ''}" style="--i:${i}" data-tier="${esc(c.tier)}">
+    return `<div class="mt-reveal-slot${label ? ` has-burst is-${esc(c.tier)}` : ''}${it.id === open ? ' is-shown is-told' : ''}" style="--i:${i}" data-tier="${esc(c.tier)}">
         <div class="mt-reveal-card">
           ${fx}
-          ${ui.cardHTML(c, { size: 'md', flip: true, state: it.isNew ? 'new' : '', badge: it.isNew ? 'NEW' : '', cls: fast ? 'is-instant' : '' })}
+          ${ui.cardHTML(c, { size: 'md', flip: true, state: it.isNew ? 'new' : '', badge: it.isNew ? 'NEW' : '', cls: it.id === open ? 'is-instant is-revealed' : fast ? 'is-instant' : '' })}
           ${it.isNew ? '' : copiesTag(copies)}
           ${label ? `<span class="mt-reveal-burst" aria-hidden="true">${esc(label)}</span>` : ''}
         </div>
@@ -303,6 +304,7 @@ function revealDialog(app, { title, en, items, summary, actions }) {
     slot.classList.add('is-shown');
   };
   const isLeg = (slot) => slot.dataset.tier === 'leg';
+  const shut = slots.filter((slot) => !slot.classList.contains('is-told'));
   let started = false;
   const start = () => {
     if (started) return;
@@ -313,9 +315,10 @@ function revealDialog(app, { title, en, items, summary, actions }) {
       if (slots.some(isLeg)) sfx(app, 'fanfare');
       return;
     }
+    if (!shut.length) node.classList.add('is-done');
     let fanfared = false;
     let t = 320;
-    slots.forEach((slot, i) => {
+    shut.forEach((slot, i) => {
       setTimeout(() => {
         show(slot);
         if (!node.isConnected) return; // closed early: no more sounds
@@ -325,7 +328,7 @@ function revealDialog(app, { title, en, items, summary, actions }) {
         } else {
           sfx(app, 'reveal');
         }
-        if (i === slots.length - 1) {
+        if (i === shut.length - 1) {
           setTimeout(() => node.classList.add('is-done'), isLeg(slot) ? 760 : 420);
         }
       }, t);
@@ -362,6 +365,7 @@ function packReveal(app, res, itemId) {
     : [{ label: '확인', kind: 'primary', value: 'ok' }];
   // a 스타 or 레전드 in the pack comes out first, before his card (walkout.js); then the whole pack
   const best = walkoutPick(pack.map((p) => app.db.byId[p.id]));
+  let came = null; // whose entrance it was: his card lies open already
   const open = () => revealDialog(app, {
     title: item ? item.name : '카드 팩',
     en: 'CARD PACK',
@@ -373,9 +377,10 @@ function packReveal(app, res, itemId) {
     }),
     summary,
     actions,
+    open: came,
   });
   if (!best || isFast(app)) return open();
-  return playWalkout(app, best).then(open, open);
+  return playWalkout(app, best, { fresh: pack.some((p) => p.id === best.id && p.isNew) }).then((how) => { if (how) came = best.id; return open(); }, open);
 }
 
 /**
@@ -397,7 +402,7 @@ function winPackModal(app, res) {
     actions: [{ label: '확인', kind: 'primary', value: 'ok' }],
   });
   if (!best || isFast(app)) return show();
-  return playWalkout(app, best).then(show, show);
+  return playWalkout(app, best, { fresh: res.pack.some((p) => p.id === best.id && p.isNew) }).then(show, show);
 }
 
 function codesModal(app) {

@@ -347,6 +347,10 @@
   font-size: clamp(16px, 17cqw, 24px);
 }
 .mt-reveal-slot.is-shown .mt-reveal-burst { animation: mt-burst .45s cubic-bezier(.3, 1.6, .5, 1) .26s both; }
+/* his card after his entrance (walkout.js): it lies open, the label stands */
+.mt-reveal-slot.is-told .mt-reveal-ring,
+.mt-reveal-slot.is-told .mt-reveal-glow { display: none; }
+.mt-reveal-slot.is-told.is-shown .mt-reveal-burst { animation: none; opacity: 1; }
 /* 빠른 공개: everything shown at once, the label static, nothing bursts */
 .mt-reveal.is-fast .mt-reveal-ring,
 .mt-reveal.is-fast .mt-reveal-glow { display: none; }

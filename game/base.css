@@ -1232,9 +1232,9 @@ dialog.dlg.tut-dlg { width: min(620px, calc(100% - 24px)); }
 .wo-stage { position: absolute; inset: 0; }
 .wo-art { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .wo-front { pointer-events: none; }
-/* a clue: what it means on a plate, and under it the word in two halves behind his head */
+/* a clue: the word in two halves behind his head (the gap stands where his head is: --wo-dx); over it a plate that says what it means */
 .wo-clue { position: absolute; inset: 0; pointer-events: none; visibility: hidden; }
-.wo-word { position: absolute; left: 0; right: 0; top: var(--wo-wy); display: grid; grid-template-columns: 1fr var(--wo-gap) 1fr; align-items: center; height: 0; }
+.wo-word { position: absolute; left: 0; right: 0; top: var(--wo-wy); display: grid; grid-template-columns: 1fr var(--wo-gap) 1fr; align-items: center; height: 0; transform: translateX(var(--wo-dx, 0)); }
 .wo-half {
   display: flex; align-items: center; height: 0; font-weight: 900; font-size: var(--wo-ws); line-height: 1; letter-spacing: -.02em; white-space: nowrap; color: #fff;
   text-shadow: 0 .03em .12em rgba(0, 0, 0, .55); opacity: 0; will-change: transform, opacity;
@@ -1242,35 +1242,33 @@ dialog.dlg.tut-dlg { width: min(620px, calc(100% - 24px)); }
 .wo-half.is-l { grid-column: 1; justify-content: flex-end; transform-origin: 100% 50%; }
 .wo-half.is-r { grid-column: 3; justify-content: flex-start; transform-origin: 0 50%; }
 .wo-clue.is-lab .wo-half { color: var(--wo-lab, #fff); }
+.wo-clue.is-both .wo-half.is-l { color: #fff; }
+.wo-bars { position: absolute; left: 12px; right: 12px; top: var(--wo-by); display: flex; justify-content: center; align-items: flex-start; gap: 8px; pointer-events: none; }
+.is-tall .wo-bars { flex-direction: column; align-items: center; gap: 6px; }
 .wo-bar {
-  position: absolute; left: 50%; top: var(--wo-by); height: var(--wo-bh); display: flex; align-items: stretch; margin: 0; max-width: calc(100% - 24px); border-radius: 8px; overflow: hidden;
+  flex: none; height: var(--wo-bh); display: flex; align-items: stretch; margin: 0; max-width: 100%; border-radius: 8px; overflow: hidden;
   background: rgba(4, 8, 6, .92); white-space: nowrap; opacity: 0; will-change: transform, opacity;
 }
 .wo-bar small, .wo-bar span { display: grid; place-items: center; font-weight: 900; line-height: 1.2; }
 .wo-bar small { padding: 0 calc(var(--wo-bh) * .32); background: var(--wo-c); color: #08110c; font-size: calc(var(--wo-bh) * .44); }
 .wo-bar span { padding: 0 calc(var(--wo-bh) * .4); font-size: calc(var(--wo-bh) * .55); color: #fff; }
 /* his card, behind him */
-.wo-card[hidden], .wo-type[hidden] { display: none; }
 .wo-card-in { position: absolute; left: var(--wo-cx); top: var(--wo-cy); width: var(--wo-cw); opacity: 0; will-change: transform, opacity; }
 .wo-card-in::before { content: ''; position: absolute; inset: 0; border-radius: 10px; box-shadow: 0 0 0 2px var(--wo-edge), 0 0 calc(var(--wo-cw) * .16) var(--wo-edge); }
 .wo-dim { position: absolute; inset: 0; border-radius: 10px; background: #030604; pointer-events: none; will-change: opacity; }
-.wo-shine { position: absolute; inset: 0; border-radius: 10px; overflow: hidden; pointer-events: none; }
-.wo-shine i { position: absolute; top: -10%; bottom: -10%; left: 0; width: 62%; opacity: 0; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .22) 30%, rgba(255, 255, 255, .85) 50%, rgba(255, 255, 255, .22) 70%, transparent); will-change: transform; }
-/* what is said of him: beside the card; on an upright window the grade over it, his name under it */
+/* what is said of him: the grade beside the card, on an upright window over it. His name and OVR are large on the card. */
 .wo-type { pointer-events: none; }
 .wo-type p { position: absolute; margin: 0; right: calc(100% - var(--wo-tx)); max-width: var(--wo-tw); text-align: right; white-space: nowrap; }
 .wo-top { bottom: calc(100% - var(--wo-ay)); }
-.wo-low { top: var(--wo-ty); }
-.wo-type b, .wo-type span { display: block; opacity: 0; will-change: transform, opacity; }
-.wo-type .wo-new { display: table; margin: 0 0 calc(var(--wo-ts) * .14) auto; padding: .28em .7em; border-radius: 6px; background: var(--wo-c); color: #08110c; font-weight: 900; font-size: calc(clamp(16px, 2.7vmin, 26px) * var(--fz)); line-height: 1.2; }
+.wo-type .wo-tier, .wo-type .wo-tags { opacity: 0; will-change: transform, opacity; }
+.wo-type b { display: block; }
+.wo-tags { display: flex; justify-content: flex-end; gap: 6px; margin: 0 0 calc(var(--wo-ts) * .14); }
+.wo-type .wo-new { padding: .28em .7em; border-radius: 6px; background: var(--wo-c); color: #08110c; font-weight: 900; font-size: calc(clamp(16px, 2.7vmin, 26px) * var(--fz)); line-height: 1.2; }
+.wo-type .wo-new.is-full { background: rgba(4, 8, 6, .92); color: #e6ebe8; }
 .wo-tier { font-weight: 900; font-size: var(--wo-ts); line-height: 1.08; letter-spacing: .02em; color: var(--wo-c); transform-origin: 100% 70%; text-shadow: 0 .04em .16em rgba(0, 0, 0, .6); }
-.wo-who { font-weight: 900; font-size: var(--wo-ns); line-height: 1.15; color: #fff; text-shadow: 0 .04em .2em rgba(0, 0, 0, .7); }
-.wo-ovr { font-weight: 900; font-size: calc(var(--wo-ns) * .8); line-height: 1.2; color: var(--wo-hot); text-shadow: 0 .04em .2em rgba(0, 0, 0, .7); }
-.wo-ovr small { margin-right: .35em; font-weight: 800; font-size: .5em; letter-spacing: .06em; color: #fff; }
 .is-tall .wo-top { left: 0; right: 0; max-width: none; display: flex; flex-direction: row-reverse; align-items: center; justify-content: center; gap: 12px; }
-.is-tall .wo-type .wo-new { margin: 0; }
+.is-tall .wo-tags { margin: 0; flex-direction: column; align-items: flex-start; }
 .is-tall .wo-tier { transform-origin: 50% 70%; }
-.is-tall .wo-low { left: var(--wo-tx); right: auto; text-align: left; }
 .wo-hint { position: absolute; left: 50%; bottom: max(6px, 1.4vh); margin: 0; padding: 4px 12px; border-radius: 8px; background: rgba(4, 8, 6, .72); transform: translateX(-50%); white-space: nowrap; font-weight: 700; font-size: calc(14px * var(--fz)); line-height: 1.2; color: #c4c9c5; }
 
 /* a pack's card that came with stars (logic.addPackCard) */

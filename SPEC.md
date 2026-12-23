@@ -3282,18 +3282,31 @@ MOM 티켓 1,500 in its DEC-0014 section).
   "나이 뺴"). One entrance for all five grades (`game/walkout.js`, dialog `#walkout`, class `is-<tier>`); it replaces the long reveal of
   12-21, whose 학년 clue and `PLAYER_YEARS` are gone.
   - **Whose.** A spin or a reroll: of its four cards those that are not in the 도감 yet and every 스타 / 레전드, of these the one with the highest OVR
-    (level: the higher grade, then the first; `rollPick`). None: no entrance. A new card says "새 카드". Shop packs and 승리 팩 as before: the best
+    (level: the higher grade, then one the team has a place for, then the first; `rollPick`). None: no entrance. A new card says "새 카드", and
+    "자리 없음" beside it when the team has no free place for him: he comes all the same, the user's rule is the highest OVR of the new ones. A
+    루키 to 에이스 who came in already in this draft and was not taken lets the others go first. Shop packs and 승리 팩 as before: the best
     스타 or 레전드 (`walkoutPick`). The save is written before it plays. 스카우트 and 카드 선택권 keep their reveal.
-  - **What.** 포지션, 연구실 (its mark in its colour, its name on a plate), his face close up as the light comes over it, and he stands before his large
-    card. While the clues stand he is a shape against the light and plays: a 공격수 strikes the ball into the net before us, a 미드필더 turns and
-    plays it, a 수비수 slides in or heads it away, a 골키퍼 dives and holds it; with the 연구실 the light finds his kit. He is the man of the
-    hand-played match (`game/walkout-man.js` moves the bodies of `view/actors.js`, `view/figure.js` draws them): same look, kit and number, and
-    no face, as everywhere.
-  - **The ladder** (`WALKOUT_MS`, `MEANS`; seconds until the last picture): 루키 1.4 (one lamp, a touch of the ball), 주전 1.8 (two lamps, his
+  - **What.** 포지션, 연구실 (its mark in its colour; both names on plates, and the 포지션 stays on its plate while the 연구실 stands there, at
+    least 0.35 s), his face close up as the light comes over it, and he stands before the right edge of his large card. He covers less than a
+    fifth of it: OVR, name, playstyles and result can be read there, so beside the card stand only the grade and "새 카드". While the clues stand
+    he is a shape against the light and plays: every position has two movements in every grade (`PLAYS`; by the card's id, but never the same one
+    twice running: `moveOf`), such as a shot or a curled one into the net before us, a slide or a header, a dive or a punch. The gap between the
+    letters stands where his head is, the camera goes with him, and on an upright window all of him stays in the picture. With the 연구실 the light
+    finds his kit. Where he is shown from somewhere else (`cut`) a slanted slab shuts the picture and opens it again; who lay on the grass is glad
+    on his knees. He is the man of the hand-played match (`game/walkout-man.js` moves the bodies of `view/actors.js`, `view/figure.js` draws them):
+    same kit and number, no face, as everywhere. His look goes by the person (`lookKey`), so his three cards show one man; the match still asks by
+    card and place and takes the same key when `face.js` comes.
+  - **The ladder** (`WALKOUT_MS`, `MEANS`; seconds until the last picture): 루키 1.5 (one lamp, a touch of the ball), 주전 1.8 (two lamps, his
     movement), 에이스 2.6 (four lamps, green light, a crowd, the net, he is glad), 스타 4.3 (floodlights strike one by one, he comes out of the tunnel,
-    his great moment slowed down), 레전드 6.4 (gold, six lamps, a beat of dark and silence, light through a crack, gold rain). It then closes by itself after 0.8 s
-    (루키) to 5.2 s (레전드); while the guide of the first draft is up after 0.8 s for every grade. One press goes to the last picture, the next one
-    closes; Escape closes. Nothing plays with reduced motion or 빠른 공개.
+    his great moment slowed down), 레전드 6.4 (gold, six lamps, a beat of dark and silence, light through a crack, gold rain). It then closes by itself after 0.7 s
+    (루키) to 5.2 s (레전드); while the guide of the first draft is up after 0.7 s for every grade.
+  - **What comes again is shorter** (`quickly`, `QUICK_MS`): from the second 루키 or 주전 of a draft on, for him who came in already and for a man
+    without a place both clues stand together ("DF 강현"), and he is before his card after 0.9 s. Never for a 스타 or 레전드. Not saved.
+  - **Presses.** One goes to the last picture (all lamps burn there), the next one closes; Escape closes. After that the player's presses do nothing in
+    the draft for 0.45 s, and 0.3 s longer with each more (`hold`, draft.js), a press while the cards turn only opens them, and the focus goes to the
+    box of the cards, not to 리롤: a pick and a reroll cannot be undone. Nothing plays with reduced motion or 빠른 공개.
+  - **A pack** lays the card that had its entrance open from the start, without a second fanfare; the others turn over.
   - **How.** One clock and a plan of steps with cues (`walkoutPlan`, `filmAt`), two canvases with the words and the card between them
     (`game/walkout-stage.js`; `layoutOf` has the places for every window). Its sounds are voices of `snd/synth.js` (`MADE` in `snd/sounds.js`), the ball's
-    are the match's. `warmWalkout` paints a small one out of sight when the draft screen opens, because the first one costs a graphics card half a second.
+    are the match's. `warmWalkout` paints a small one out of sight when the draft screen opens, and once the card and the words at their real size,
+    because the first ones cost a graphics card half a second. The sweep of light over the card is drawn on the front canvas.

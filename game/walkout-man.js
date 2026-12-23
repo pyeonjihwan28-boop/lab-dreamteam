@@ -7,7 +7,7 @@
 //     film: the clip at t seconds, 0 = the moment he plays the ball. Fills j (his joints), root (where he stands), ball.
 import { LABS } from './data.js';
 import { Actors } from './view/actors.js';
-import { JOINT, KZ, ballTurn, inksOf, joints, lookOf, poseOf, solve } from './view/figure.js';
+import { JOINT, KZ, ballTurn, hash, inksOf, joints, lookOf, poseOf, solve } from './view/figure.js';
 
 const DOWN = Math.PI / 2;                       // towards us
 const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)), lerp = (a, b, t) => a + (b - a) * t, smooth = (x) => { const t = clamp(x); return t * t * (3 - 2 * t); };
@@ -51,6 +51,15 @@ export const CLIPS = {
   },
   DF: (t) => ({ p: { ...run(t, 9.2, 0.95, 0.31, 0.34), dir: 0.32, act: act('slide', t, -0.3, 0.3, 1.4, 0.32) }, b: t < 0 ? { x: 3.1 - 4.5 * t, y: 1.0 - 1.4 * t, z: 0, vx: -4.5, vy: -1.4, vz: 0 } : fly(t, 3.1, 1.0, 0, [15, 13, 4.5]) }),
   GK: (t) => ({ p: { x: -1.6 + 1.7 * smooth((t + 0.42) / 0.42) + roll(3, Math.max(0, t), 0.12), y: 0, vx: 0, vy: 0, dir: DOWN, act: act('dive', t, -0.34, 0.34, 1.5, 0, 16) }, b: t < 0 ? { x: 4.6 + 3 * t, y: 1.2 - 27 * t, z: 1.6 - 3 * t, vx: 3, vy: -27, vz: 0 } : { own: 1 } }),
+  // the second movement of each position, so that two men of one position do not come in alike (moveOf)
+  FW3: (t) => ({ p: { ...run(t, 3.6, -0.38, 0.92, 0.2), dir: 1.95, act: act('trap', t, 0, 0, 0.5, 1.95, 8) }, b: t < 0 ? { x: 0.5 - 9 * t, y: 1.0 - 2 * t, z: 0.9 - 4 * t - 4.9 * t * t, vx: -9, vy: -2, vz: -4, to: 1 } : { x: 0.5 - roll(1.2, t, 0.3), y: 1.0 + roll(2.2, t, 0.3), z: Math.max(0, 0.9 + 0.8 * t - 4.9 * t * t), vx: -1, vy: 2, vz: 0 } }),
+  MF3: (t) => ({ p: { ...run(t, 6.6, -0.6, 0.8, 0.3), dir: 2.21, act: act('pass', t, -0.2, 0.2, 0.62, DOWN + 0.3) }, b: t < 0 ? { x: -0.75 - 3 * t, y: 1.4 + 4 * t, z: 0, vx: -3, vy: 4, vz: 0 } : fly(t, -0.75, 1.4, 0, [-8, 12, 0]) }),
+  DF3: (t) => ({ p: { ...run(t, 4.4, -0.3, 0.95, 0.24), dir: 1.87, act: act('header', t, -0.36, 0.36, 0.95, DOWN + 0.1, 21) }, b: t < 0 ? { x: -0.25 + 5 * t, y: 1.35 - 10 * t, z: 2.1 - 3.4 * t - 4.9 * t * t, vx: 5, vy: -10, vz: -3 } : fly(t, -0.25, 1.35, 2.1, [-4.5, 22, 4.5]) }),
+  GK3: (t) => ({ p: { x: -1.1 * (1 - smooth((t + 0.5) / 0.5)), y: 0, vx: t < 0 ? 2 : 0, vy: 0, dir: DOWN, act: act('catch', t, -0.24, 0.24, 0.85, DOWN, 21) }, b: t < 0 ? { x: 2 * t, y: 1.5 - 25 * t, z: 2.1 - 2.4 * t, vx: 2, vy: -25, vz: 0 } : { own: 1 } }),
+  FW2: (t) => ({ p: { ...run(t, 8.2, -0.6, 0.8, 0.26), dir: 2.21, act: act('finesse', t, -0.34, 0.34, 0.95, DOWN + 0.12) }, b: t < 0 ? { x: -0.85 - 3.4 * t, y: 1.55 + 4.4 * t, z: 0, vx: -3.4, vy: 4.4, vz: 0 } : fly(t, -0.85, 1.55, 0, [-2.4, 29, 7]) }),
+  MF2: (t) => ({ p: { ...run(t, 7.2, 0.4, 0.92, 0.28), dir: 1.16, act: act('long', t, -0.36, 0.36, 1, DOWN - 0.1) }, b: t < 0 ? { x: 0.8 + 2.2 * t, y: 1.5 + 4.6 * t, z: 0, vx: 2.2, vy: 4.6, vz: 0 } : fly(t, 0.8, 1.5, 0, [-3, 27, 9]) }),
+  DF2: (t) => ({ p: { ...run(t, 5.4, -0.3, 0.95, 0.26), dir: 1.87, act: act('header', t, -0.4, 0.4, 1.05, DOWN + 0.1, 23) }, b: t < 0 ? { x: -0.25 + 5 * t, y: 1.35 - 11 * t, z: 2.3 - 3.6 * t - 4.9 * t * t, vx: 5, vy: -11, vz: -3 } : fly(t, -0.25, 1.35, 2.3, [-4.5, 25, 5.5]) }),
+  GK2: (t) => ({ p: { x: 1.3 * (1 - smooth((t + 0.46) / 0.46)), y: 0, vx: t < 0 ? -2.5 : 0, vy: 0, dir: DOWN, act: act('punch', t, -0.32, 0.32, 1.05, DOWN, 24) }, b: t < 0 ? { x: 0.1 - 2.5 * t, y: 1.1 - 27 * t, z: 2.4 - 2.6 * t, vx: -2.5, vy: -27, vz: 0 } : fly(t, 0.1, 1.1, 2.4, [5, 24, 6]) }),
   // 스타 and 레전드: the great moment
   FW9: (t) => ({ p: { ...run(t, 6.6, 0.45, 0.89, 0.28), dir: 1.05, act: act('volley', t, -0.38, 0.38, 1.05, DOWN - 0.1, 9) }, b: t < 0 ? { x: 0.9 - 6.5 * t, y: 1.5 + 1.5 * t, z: 0.9 - 6.2 * t - 4.9 * t * t, vx: -6.5, vy: 1.5, vz: -6 } : fly(t, 0.9, 1.5, 0.9, [1.2, 34, 4.2]) }),
   MF9: (t) => {
@@ -61,19 +70,31 @@ export const CLIPS = {
   },
   DF9: (t) => ({ p: { ...run(t, 5.2, 0.3, 0.95, 0.26), dir: 1.27, act: act('header', t, -0.42, 0.42, 1.05, DOWN - 0.1, 23) }, b: t < 0 ? { x: 0.25 - 5 * t, y: 1.35 - 11 * t, z: 2.3 - 3.6 * t - 4.9 * t * t, vx: -5, vy: -11, vz: -3 } : fly(t, 0.25, 1.35, 2.3, [4.5, 25, 5.5]) }),
   GK9: (t) => ({ p: { x: -1.9 + 1.9 * smooth((t + 0.44) / 0.44) + roll(3.6, Math.max(0, t), 0.14), y: 0, vx: 0, vy: 0, dir: DOWN, act: act('dive', t, -0.38, 0.38, 1.5, 0, 21) }, b: t < 0 ? { x: 4.2 + 3 * t, y: 1.2 - 30 * t, z: 2.1 - 2.6 * t, vx: 3, vy: -30, vz: 0 } : { own: 1 } }),
+  FW8: (t) => ({ p: { ...run(t, 6, -0.4, 0.92, 0.28), dir: 1.98, act: act('header', t, -0.42, 0.42, 1.05, DOWN + 0.1, 23) }, b: t < 0 ? { x: 0.2 - 8 * t, y: 1.35 - 6 * t, z: 2.3 - 3.6 * t - 4.9 * t * t, vx: -8, vy: -6, vz: -3 } : fly(t, 0.2, 1.35, 2.3, [-2, 30, -2]) }),
   // he comes out of the tunnel, and runs on (t = 0: the second clue)
   walk: (t, pos) => { const v = 2.5 + 3.8 * smooth((t + 0.05) / 0.5), d = t < 0 ? 2.5 * t : 2.5 * t + 3.8 * (t < 0.45 ? 0.45 * (t / 0.45) ** 2 * 0.5 : t - 0.225); return { p: { x: 0, y: d, vx: 0, vy: v, dir: DOWN, act: null }, b: pos === 'GK' || pos === 'FW' || pos === 'MF' ? { own: 1 } : null }; },
   // he is glad: with his arms out towards us, on his knees, with a fist
   wings: (t) => ({ p: { x: 0, y: roll(6.4, Math.max(0, t), 1.1), vx: 0, vy: 6.4 * Math.exp(-Math.max(0, t) / 1.1), dir: DOWN, act: { kind: 'cheer', t: t + 1, len: 9, hit: -1, dir: DOWN, v: 0 } }, b: null }),
   knees: (t) => ({ p: { x: 0, y: roll(7, Math.max(0, t), 0.42), vx: 0, vy: 0, dir: DOWN, act: { kind: 'cheer', t: t + 1.6, len: 9, hit: -1, dir: DOWN, v: 0 } }, b: null }),
   arms: (t) => ({ p: { x: 0, y: roll(3.4, Math.max(0, t), 0.7), vx: 0, vy: 3.4 * Math.exp(-Math.max(0, t) / 0.7), dir: DOWN, act: { kind: 'cheer', t: t + 1, len: 9, hit: -1, dir: DOWN, v: 0 } }, b: null }),
+  kneel: (t) => ({ p: { x: 0, y: 0, vx: 0, vy: 0, dir: DOWN, act: { kind: 'cheer', t: t + 1, len: 9, hit: -1, dir: DOWN, v: 0 } }, b: null }),
   fist: (t) => ({ p: { x: 0, y: 0, vx: 0, vy: 0, dir: DOWN, act: { kind: 'cheer', t: t + 1, len: 9, hit: -1, dir: DOWN, v: 0 } }, b: null }),
 };
-/** Which clips a grade plays: { act, joy } by position. */
-export function clipsOf(tier, pos) {
-  const p = { GK: 'GK', DF: 'DF', MF: 'MF', FW: 'FW' }[pos] || 'FW', top = tier === 'star' || tier === 'leg';
-  return { act: `${p}${tier === 'rook' ? '1' : top ? '9' : ''}`, joy: tier === 'leg' && p === 'FW' ? 'knees' : { FW: 'wings', MF: 'arms', DF: 'fist', GK: 'fist' }[p] };
+/** The two movements of each position: of a 루키, of a 주전 and an 에이스, the great moment of a 스타 and a 레전드. */
+const PLAYS = {
+  low: { FW: ['FW1', 'FW3'], MF: ['MF1', 'MF3'], DF: ['DF1', 'DF3'], GK: ['GK1', 'GK3'] },
+  mid: { FW: ['FW', 'FW2'], MF: ['MF', 'MF2'], DF: ['DF', 'DF2'], GK: ['GK', 'GK2'] },
+  top: { FW: ['FW9', 'FW8'], MF: ['MF9', 'MF'], DF: ['DF9', 'DF'], GK: ['GK9', 'GK2'] },
+};
+/** How he is glad after it: who lies on the grass gets up to his knees. */
+const JOYS = { DF: 'kneel', GK: 'kneel', GK9: 'kneel', DF2: 'fist', DF9: 'fist', GK2: 'fist', MF: 'arms', MF2: 'arms', MF9: 'arms' };
+/** Which clips a grade plays: { act, joy } by position; move = 0 or 1, which of the two (moveOf). */
+export function clipsOf(tier, pos, move = 0) {
+  const top = tier === 'star' || tier === 'leg', of = PLAYS[tier === 'rook' ? 'low' : top ? 'top' : 'mid'], a = (of[pos] || of.FW)[move ? 1 : 0];
+  return { act: a, joy: JOYS[a] || (tier === 'leg' ? 'knees' : 'wings') };
 }
+/** Which of the two movements a card has: by its id, but never the one that the last man of his position had (last = 0, 1 or undefined). */
+export function moveOf(card, last) { const m = hash(`move${card.id || card.name}`) % 2; return m === last ? 1 - m : m; }
 
 /* ------------------------------------------------------------------ how he stands before his card */
 
@@ -92,15 +113,21 @@ export const stanceOf = (card, look) => (card.pos === 'GK' ? 'under' : ['hips', 
 
 /* ------------------------------------------------------------------ the man */
 
+/**
+ * Whose look he has: his own, the same on every card of his (28 men, not 84). The match still asks by card and place (view/actors.js
+ * wear): when it takes a face for each of them (face.js), both ask with this key.
+ */
+export const lookKey = (card) => String(card.person || card.name || card.id || 'x');
+
 export function createMan(card) {
-  const gk = card.pos === 'GK', id = String(card.id || card.name || 'x'), slot = gk ? 6 : 0, look = lookOf(id, slot, gk), inks = { ...inksOf(card.lab) };
+  const gk = card.pos === 'GK', id = lookKey(card), slot = gk ? 6 : 0, look = lookOf(id, slot, gk), inks = { ...inksOf(card.lab) };
   if (gk) inks.gloves = inksOf('GKopp').gloves;
   // one man of the fourteen, and nobody else on the pitch
   const stage = new Actors(), body = stage.men[0], O = gk ? BOX : MID;
   stage.men = [body]; body.gk = gk; body.wear({ id }, slot);
   const j = joints(), root = { x: 0, y: 0 }, ball = { on: false, X: 0, Y: 0, r: 0.86, m: ballTurn(), depth: 0, z: 0, trail: [] };
   let clip = '', at = 0, stance = stanceOf(card, look);
-  stage.joy = () => clip;
+  stage.joy = () => (clip === 'kneel' ? 'knees' : clip);
   const still = poseOf(STANCE[stance]);
 
   const frame = (t) => {

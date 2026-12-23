@@ -22,7 +22,7 @@ import * as C from './components.js';
 import * as A from './art.js';
 import * as D from './data.js';
 import * as L from './logic.js';
-import { playWalkout, rollPick, warmWalkout } from './walkout.js';
+import { playWalkout, quickly, rollPick, warmWalkout } from './walkout.js';
 
 const SLOT_COUNT = 7;
 const REEL_MS = 1100;
@@ -35,6 +35,10 @@ const RARE_BEAT_MS = { star: 220, leg: 420 };
 const RARE_EXTRA_MAX_MS = 600;
 const LEG_CHARGE_MS = 240;
 const RARE_FX_MS = 1500;
+/** So long after an entrance, or a press that opened the cards, the player's presses do nothing (hold). */
+const HOLD_MS = 450, AGAIN_MS = 300;
+/** Who came in already in this draft (walkout.js), and how many of them were a 루키 or 주전. Not saved: a page loaded anew begins anew. */
+const came = { of: 0, ids: new Set(), low: 0 };
 
 const esc = (s) => C.esc(s == null ? '' : String(s));
 const fmt = (n) => C.fmt(n);
@@ -456,7 +460,7 @@ class DraftScreen {
             </div>
           </div>
           <div class="dr-acts" id="dr-acts"></div>
-          <div class="dr-cards" id="dr-cards" role="group" aria-label="이번 라운드 카드"></div>
+          <div class="dr-cards" id="dr-cards" role="group" tabindex="-1" aria-label="이번 라운드 카드"></div>
           <div class="dr-hint" id="dr-hint" aria-live="polite"></div>
           <div class="dr-foot">
             <span class="dr-foot-gap" aria-hidden="true"></span>
@@ -1068,6 +1072,21 @@ class DraftScreen {
     this.hintT = this.later(() => this.renderHint(), 1800);
   }
 
+  /**
+   * A press that was meant for what just went away - the entrance of a player (it closes at a press), or the closed cards - is not a pick
+   * and no reroll: neither can be undone. So for a moment after it the player's presses do nothing here (as app.recentlyClosed does for
+   * the dialogs of the shell). Whoever goes on pressing fast is still going on: each press keeps it up a little longer. A script's click
+   * is no slip of the hand.
+   */
+  hold(ms = HOLD_MS) { this.heldTill = Math.max(this.heldTill || 0, performance.now() + ms); }
+  held() { if (performance.now() >= (this.heldTill || 0)) return false; this.hold(AGAIN_MS); return true; }
+
+  /** The four new cards lie there: the focus goes to their box, never to 리롤, where the next space bar would throw them away. */
+  focusCards() {
+    const ae = document.activeElement, box = this.$('#dr-cards');
+    if (box && (!ae || ae === document.body || !ae.isConnected || !this.root.contains(ae) || ae.contains(box))) { try { box.focus({ preventScroll: true }); } catch (err) { /* ignore */ } }
+  }
+
   focusMain() {
     const ae = document.activeElement;
     if (ae && ae !== document.body && ae.isConnected && this.root.contains(ae)) return;
@@ -1148,11 +1167,21 @@ class DraftScreen {
     // one player of the four comes out first, before his card (walkout.js): the best of those the 도감 has not and of every 스타 and
     // 레전드 (the user's "스핀할떄마다 기존에 없는 새로운 카드가 1장이상 나올씨 그 선수 애니메이션 나오게", "여러개 나오면 오버롤 가장
     // 높은거 하나만", 2026-12-23). Then the four cards as always. While the guide of the first draft is up it goes on by itself sooner.
+    // What comes again in a draft is shorter: he who came in already, a 루키 or 주전 after the first one, a man without a free place.
+    if (came.of !== cur.startedAt) { came.of = cur.startedAt; came.ids.clear(); came.low = 0; }
     let best = null;
-    try { best = rollPick((roll.cards || []).map((id) => this.card(id)).filter(Boolean), (c) => L.has(this.app.save, c.id)); } catch (err) { best = null; }
+    try {
+      best = rollPick((roll.cards || []).map((id) => this.card(id)).filter(Boolean), (c) => L.has(this.app.save, c.id),
+        { place: (c) => L.openSlotsFor(this.app.save, c.id).length > 0, seen: (c) => came.ids.has(c.id) });
+    } catch (err) { best = null; }
     if (best) {
-      const guide = typeof this.app.coachActive === 'function' && this.app.coachActive();
-      try { await playWalkout(this.app, best.card, { fresh: best.fresh, brief: guide }); } catch (err) { console.error('[draft] walkout', err); }
+      const guide = typeof this.app.coachActive === 'function' && this.app.coachActive(), quick = quickly(best, came.low);
+      came.ids.add(best.card.id);
+      if (best.card.tier === 'rook' || best.card.tier === 'reg') came.low += 1;
+      let how = null;
+      try { how = await playWalkout(this.app, best.card, { fresh: best.fresh, full: !best.place, quick, brief: guide }); } catch (err) { console.error('[draft] walkout', err); }
+      if (how) this.hold();
+      if (how && best.card.tier === 'leg') this.cheer.fanfare = true; // it has sounded with him: his card does not play it again
       if (this.run !== run) return;
     }
     this.renderCards('flip');
@@ -1184,18 +1213,20 @@ class DraftScreen {
     this.cheerRest(); // rare cards that did not get their animated reveal (reduced motion, skipped)
     this.renderActs();
     this.renderHint();
-    this.focusMain();
+    this.focusCards();
   }
 
+  /** A press during the spin: the cards lie open at once. It never picks one too, whoever pressed has not seen them all yet. */
   finishNow() {
     if (this.busy !== 'spin') return;
     this.completeRoll();
+    this.hold();
   }
 
   /* ----- picking ----- */
 
   onCard(i) {
-    if (this.busy === 'spin') this.finishNow();
+    if (this.busy === 'spin') { this.finishNow(); return; }
     if (this.busy) return;
     const cur = this.app.save.current;
     if (!cur || !cur.roll) return;
@@ -1304,6 +1335,7 @@ class DraftScreen {
     if (!this.alive) return;
     const t = ev.target;
     if (!(t instanceof Element)) return;
+    if (ev.isTrusted && this.mode === 'draft' && this.held()) return;
     const actEl = t.closest('[data-act]');
     if (actEl && this.root.contains(actEl)) {
       if (actEl.disabled) return;
@@ -1336,7 +1368,7 @@ class DraftScreen {
     if (this.mode !== 'draft') return;
     const cs = t.closest('#dr-cards .dr-cs');
     if (cs) {
-      if (this.busy === 'spin') { this.finishNow(); if (cs.dataset.card) this.onCard(+cs.dataset.i); return; }
+      if (this.busy === 'spin') { this.finishNow(); return; }
       if (cs.dataset.card) this.onCard(+cs.dataset.i);
       return;
     }
@@ -1356,17 +1388,16 @@ class DraftScreen {
     if (tg && (/^(INPUT|TEXTAREA|SELECT)$/.test(tg.tagName) || tg.isContentEditable)) return;
     const k = ev.key || '';
     const code = ev.code || '';
+    if (ev.isTrusted && /^([1-4srSR ]|Enter)$/.test(k) && this.held()) { ev.preventDefault(); return; }
+    if (k === ' ' && tg === this.$('#dr-cards')) ev.preventDefault(); // (the page would scroll)
     let idx = -1;
     let m = /^(?:Digit|Numpad)([1-4])$/.exec(code);
     if (m) idx = +m[1] - 1;
     else if (/^[1-4]$/.test(k)) idx = +k - 1;
     if (idx >= 0) {
       ev.preventDefault();
-      // While the reel still spins (pack closed, or the old cards fading out after a reroll) a number
-      // key only reveals the roll, like a click on the closed pack: it never takes a card unseen.
-      const cur = this.app.save.current;
-      const w = this.busy === 'spin' && cur && cur.roll ? this.cardWrap((cur.roll.cards || [])[idx]) : null;
-      if (this.busy === 'spin' && (!w || w.classList.contains('is-out'))) { this.finishNow(); return; }
+      // While the reel still spins or the cards turn a number key only reveals the roll, like a click on the closed pack
+      // (onCard): it never takes a card unseen.
       this.onCard(idx);
       return;
     }

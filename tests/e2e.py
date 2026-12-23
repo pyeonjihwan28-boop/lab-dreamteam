@@ -3033,21 +3033,27 @@ class Run:
                 roll = self.roll_ok("after an animated MOM spin")
                 check(roll["mom"] and MOM_CARD[roll["squad"]] in roll["cards"], f"MOM roll {roll}")
             elif rnd == 3:
-                # click a card while the 4 cards are still flipping: the reveal ends and that card is taken
+                # click a card while the 4 cards are still flipping: the reveal ends and nothing is taken (draft.js hold: a
+                # press meant for the entrance or the closed cards is not a pick); a press half a second later takes it
                 n = p.evaluate(JS_FILLED)
                 p.locator("#dr-spin").click()
                 card = p.locator("#dr-cards .dr-cs[data-card] .card:not([disabled])").first
                 card.wait_for(timeout=6000)
                 cid = card.get_attribute("data-id")
                 flipping = p.locator('[data-act="skip"]').count() == 1
+                if flipping:
+                    card.click()
+                    p.wait_for_function(JS_ROLL_DONE, timeout=8000)
+                    check(p.evaluate(JS_FILLED) == n, "a press during the flips took a card")
+                    p.wait_for_timeout(500)
                 card.click()
                 if p.locator("#dr-pitch .slot.is-hl").count():
                     p.locator("#dr-pitch .slot.is-hl").first.click()
                 p.wait_for_timeout(120)
                 self.shot("motion-fly")
                 p.wait_for_function(f"() => ({JS_FILLED})() >= {n + 1}")
-                check(cid in self.save()["current"]["slots"], f"{cid} (clicked while flipping) was not placed")
-                self.notes.append(f"card clicked {'during' if flipping else 'after'} the flips")
+                check(cid in self.save()["current"]["slots"], f"{cid} was not placed")
+                self.notes.append(f"card clicked first {'during' if flipping else 'after'} the flips")
             elif rnd == 5:
                 # 빠른 공개: short reel, cards at once - a MOM ticket spin, then a reroll (never a MOM spin)
                 p.locator("#dr-fast").check()
@@ -3078,6 +3084,7 @@ class Run:
                 p.wait_for_selector("#dr-reel.is-spinning")
                 p.locator('[data-act="skip"]').click()
                 p.wait_for_function(JS_ROLL_DONE, timeout=8000)
+                p.wait_for_timeout(500)
                 self.roll_ok("after a reroll skipped while the reel spins")
             else:
                 n = p.evaluate(JS_FILLED)
@@ -3113,6 +3120,7 @@ class Run:
                     p.wait_for_function(JS_ROLL_DONE, timeout=8000)
                     check(p.evaluate(JS_FILLED) == n and p.locator("#dr-cards .dr-cs.is-sel").count() == 0,
                           "the key '1' during the reel spin took or selected an unseen card")
+                    p.wait_for_timeout(500)
                 p.wait_for_function(JS_ROLL_DONE, timeout=8000)
                 self.roll_ok(f"after animated spin {rnd + 1}{' (revealed by the key 1)' if rnd == 2 else ''}")
             if rnd == 0:
@@ -3137,6 +3145,7 @@ class Run:
                 p.locator("#dr-reroll").click()
                 p.locator('[data-act="skip"]').click()
                 p.wait_for_function(JS_ROLL_DONE, timeout=8000)
+                p.wait_for_timeout(500)
                 s1 = self.save()
                 check(s1["stats"]["rerolls"] == 2 and s1["inv"]["reroll"] == s0["inv"]["reroll"] - 1, "ticket reroll")
                 # the ticket is the reroll's price: no coins (SPEC 3.6)
