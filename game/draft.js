@@ -1408,7 +1408,7 @@ class DraftScreen {
     if (moms) bits.push(`MOM 카드 ${moms}장`);
     const start = animate ? Math.min(Math.round(res.avg), res.rating) : res.rating;
     const prev = res.isBest && res.prevBest != null ? `<span class="dr-best-prev">이전 최고 ${esc(res.prevBest)}</span>` : '';
-    return `<div class="dr-hero-bg" aria-hidden="true">${A.brushSVG({ w: 600, h: 200 })}</div>
+    return `<div class="dr-hero-bg" aria-hidden="true">${A.brushSVG({ w: 600, h: 200, color: '#121212' })}</div>
       <div class="dr-hero-l">
         <span class="dr-kicker" aria-hidden="true">/// FULL TIME</span>
         <h1 class="dr-hero-t">드림팀 완성</h1>
@@ -1559,7 +1559,7 @@ class DraftScreen {
     const layer = document.createElement('div');
     layer.className = 'dr-confetti';
     layer.setAttribute('aria-hidden', 'true');
-    const colors = ['var(--k-field)', 'var(--k-paper)'];
+    const colors = ['#1ed760', '#ffffff'];
     const bits = [];
     for (let i = 0; i < 38; i++) {
       const p = document.createElement('i');
@@ -1628,8 +1628,9 @@ class DraftScreen {
     });
     const p = app.dialog({
       title: '보너스 페널티킥',
-      size: 'm',
+      en: 'PENALTY',
       body,
+      wide: true,
       actions: [{ label: '나중에', kind: 'ghost', value: 'later', id: 'pk-later' }],
     });
     Promise.resolve(p).then(() => {
@@ -1827,7 +1828,7 @@ export function openFormationPicker(app) {
   let chosen = null;
   const p = app.dialog({
     title: '포메이션 선택',
-    size: 'm',
+    en: 'FORMATION',
     body,
     actions: [{ label: '취소', kind: 'ghost', value: null, id: 'dr-f-cancel' }],
     onOpen: (d) => {

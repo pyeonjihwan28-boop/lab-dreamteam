@@ -52,17 +52,17 @@ const signed = (n) => (n > 0 ? `+${fmt(n)}` : n < 0 ? `−${fmt(-n)}` : '0');
 /** Paper badge with "드림": the drafted team has no lab emblem. */
 function dtEmblem(size) {
   return `<svg class="st-dt" xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 40 40" aria-hidden="true" focusable="false">`
-    + '<circle cx="20" cy="20" r="18" fill="var(--k-paper)" stroke="var(--k-ink)" stroke-width="2.5"/>'
+    + '<circle cx="20" cy="20" r="18" fill="#ffffff" stroke="#121212" stroke-width="2.5"/>'
     + '<text x="20" y="25.4" text-anchor="middle" font-family="Gothic A1,system-ui,sans-serif" font-weight="900"'
-    + ' font-size="15" fill="var(--k-ink)" textLength="25" lengthAdjust="spacingAndGlyphs">드림</text></svg>';
+    + ' font-size="15" fill="#121212" textLength="25" lengthAdjust="spacingAndGlyphs">드림</text></svg>';
 }
 
 /** Dark badge with "상대": another account's 베스트 VII has no lab emblem either. */
 function rivalEmblem(size) {
   return `<svg class="st-dt st-rival" xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 40 40" aria-hidden="true" focusable="false">`
-    + '<circle cx="20" cy="20" r="18" fill="var(--k-ink)" stroke="var(--k-paper)" stroke-width="2.5"/>'
+    + '<circle cx="20" cy="20" r="18" fill="#121212" stroke="#ffffff" stroke-width="2.5"/>'
     + '<text x="20" y="25.4" text-anchor="middle" font-family="Gothic A1,system-ui,sans-serif" font-weight="900"'
-    + ' font-size="15" fill="var(--k-paper)" textLength="25" lengthAdjust="spacingAndGlyphs">상대</text></svg>';
+    + ' font-size="15" fill="#ffffff" textLength="25" lengthAdjust="spacingAndGlyphs">상대</text></svg>';
 }
 const oppEmblem = (opp, size) => (opp.player ? rivalEmblem(size) : emblemSVG(opp.lab, { size }));
 
@@ -581,8 +581,8 @@ class Screen {
     }
     const sp = G.specialNow(save, app.now());
     this.spId = sp.id;
-    if (this.app.bar) this.app.bar({ title: '경기장' });
     this.root.innerHTML = `<div class="wrap st">
+      <header class="view-head"><button type="button" data-act="home" aria-label="로비로">${ic('back', 22)}</button><h1>경기장 리그</h1><span class="en" aria-hidden="true">LEAGUE</span></header>
       ${leagueHTML(info, G.seasonInfo(save, app.now()))}
       ${teamHTML(teams, this.at, run, this.tab === 'stadium' || this.tab === 'special' ? G.bestXIDay(save, app.now()) : null, this.tab === 'cup')}
       <div class="seg st-tabs" role="tablist" aria-label="경기 종류">${TABS.map((t) => `<button type="button" role="tab" id="st-tab-${t.id}" data-act="tab" data-tab="${t.id}" aria-selected="${t.id === this.tab}">${esc(t.name)}${t.id === 'special' ? `<small>${esc(sp.left)}</small>` : ''}${t.id === 'cup' && run ? '<small>진행 중</small>' : ''}${t.id === 'online' && onRun ? '<small>진행 중</small>' : ''}</button>`).join('')}</div>
@@ -675,7 +675,7 @@ class Screen {
       const ok = await app.confirm({
         title: `${s.name}에 출전할까요?`,
         text: `입장료 ${s.free ? '무료' : `${fmt(s.fee)}코인`}. ${win}, ${draw}. ${lose}. ${half ? (G.BESTXI_HALVES ? '베스트 VII: 입장료·보상 절반' : '베스트 VII: 하루 15경기') : '이 팀은 한 번만 출전'}${down}`,
-        ok: '출전', cancel: '취소',
+        ok: '출전', cancel: '취소', danger: !!down,
       });
       if (!ok || !this.root.isConnected) return;
       const res = G.playStadium(app.save, cur.at, id, Math.random, app.now());
@@ -1111,8 +1111,8 @@ class Screen {
     const cup = this.isCup();
     const where = cup ? `${r.def.name} · ${r.roundName}` : r.friendly || r.duel ? `${r.def.name} · ${r.opp.short}` : r.def.name;
     const twist = !cup && r.def.twistName ? `<span class="chip">${esc(r.def.twistName)}</span>` : '';
-    if (this.app.bar) this.app.bar({ title: r.online ? '온라인 토너먼트' : cup ? '토너먼트' : r.friendly ? '친선 경기' : r.duel ? '온라인 대전' : r.kind === 'x' ? '스페셜 경기장' : '경기장 리그' });
     this.root.innerHTML = `<div class="wrap st">
+      <header class="view-head"><button type="button" data-act="home" aria-label="로비로">${ic('back', 22)}</button><h1>${r.online ? '온라인 토너먼트' : cup ? '토너먼트' : r.friendly ? '친선 경기' : r.duel ? '온라인 대전' : r.kind === 'x' ? '스페셜 경기장' : '경기장 리그'}</h1><span class="en" aria-hidden="true">MATCH</span></header>
       <section class="st-match" aria-label="경기">
         <p class="st-m-where"><b>${esc(where)}</b>${twist}</p>
         <div class="st-score">

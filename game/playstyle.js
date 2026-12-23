@@ -96,7 +96,7 @@ export function stylesOfCard(card) {
 // every colour and on the pitch).
 // ---------------------------------------------------------------------------
 
-export const GROUP_COLOR = Object.freeze({ score: '#fbf8ee', pass: '#fbf8ee', ball: '#fbf8ee', def: '#fbf8ee', phys: '#fbf8ee', gk: '#fbf8ee' });
+export const GROUP_COLOR = Object.freeze({ score: '#ffd23f', pass: '#4cc9f0', ball: '#1ed760', def: '#ff5a36', phys: '#c77dff', gk: '#ffffff' });
 
 const DOT = (x, y, r = 1.5) => `<circle cx="${x}" cy="${y}" r="${r}" fill="#fff" stroke="none"/>`;
 const GLYPH = Object.freeze({
@@ -136,7 +136,7 @@ export function styleLogoSVG(id, { cls = '', title = true } = {}) {
   if (!s || !Object.prototype.hasOwnProperty.call(GLYPH, s.id)) return '';
   const label = title ? ` role="img" aria-label="${s.name}"` : ' aria-hidden="true"';
   return `<svg class="ps-logo${cls ? ` ${cls}` : ''}" data-style="${s.id}" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"${label} focusable="false">`
-    + `<circle cx="12" cy="12" r="10.9" fill="#0e100f" stroke="${GROUP_COLOR[s.group]}" stroke-width="1.7"/>`
+    + `<circle cx="12" cy="12" r="10.9" fill="#121212" stroke="${GROUP_COLOR[s.group]}" stroke-width="1.7"/>`
     + `<g fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${GLYPH[s.id]}</g></svg>`;
 }
 

@@ -25,7 +25,6 @@ import { TEXT_MAX, REACTIONS, REPLY_MAX, messageKey } from './inbox.js';
 import { friendLabel, refreshFriendNames, keepFriendNames, takeNewest, hubState, onHub, setViewing, threadWith, hasRequestFrom, sendFriendRequest, cancelRequest, deleteThread, acceptRequest, declineRequest, sendChat, toggleReaction, markThreadSeen, markNoticesSeen } from './hub.js';
 import { hiddenAccounts, hideAccount } from './world.js';
 import { firebaseProblem, firebaseProblemText, firebaseStatus, retryFirebaseCloud, CLOUD_EVENT } from './cloud-firebase.js';
-import { emptyHTML, waitHTML, offlineHTML as offlinePart } from './ui.js';
 
 const ico = (name, size = 20) => iconHTML(name, { size });
 const safe = (fn, d) => { try { const v = fn(); return v === undefined ? d : v; } catch (err) { return d; } };
@@ -37,6 +36,11 @@ export function avatarHTML(name, { size = 'md', friend = false } = {}) {
   return `<span class="so-av so-av--${size}${friend ? ' is-friend' : ''}" aria-hidden="true">${esc(ch)}</span>`;
 }
 
+const headHTML = (title, eng) => `<header class="view-head mt-head">
+    <button type="button" data-act="home" aria-label="뒤로">${ico('back', 22)}</button>
+    <h1>${esc(title)}</h1>
+    <span class="en">${esc(eng)}</span>
+  </header>`;
 const secHead = (title, eng, id, extra = '') => `<div class="sec-head mt-sec-head"><h2 id="${id}">${esc(title)}</h2><span class="en">${esc(eng)}</span>${extra}</div>`;
 
 function mount(root, cls, html) {
@@ -55,16 +59,16 @@ const displayName = (p, fallback = '이름 없는 계정') => (p && p.name ? p.n
  */
 function offlineHTML(none) {
   const p = safe(() => firebaseProblem(), null);
-  if (!p) return safe(() => firebaseStatus().busy, false) ? waitHTML('연결 중') : emptyHTML({ title: none, line: '나머지 게임은 그대로 가능' });
+  if (!p) return `<p class="so-none" role="status">${esc(safe(() => firebaseStatus().busy, false) ? '연결하는 중이에요…' : none)}</p>`;
   const t = firebaseProblemText(p);
-  return offlinePart({ line: '인터넷 연결 확인 · 연결되면 바로 열림', again: { act: 'reconnect' }, detail: [t.title, t.text, t.why].filter(Boolean).join(' ') });
+  return `<p class="so-none" role="status">${esc(t.title)}</p><p class="so-hint">${esc(t.text)}</p>
+    <p><button type="button" class="btn btn-ghost" data-act="reconnect">${ico('reroll', 18)}<span>다시 연결</span></button></p>`;
 }
 /** 다시 연결: one more attempt, then the screen is loaded again (a store that has just come does that itself: onStore). */
 async function reconnect(b, load) {
   b.disabled = true;
-  b.classList.add('is-busy');
   const say = b.querySelector('span');
-  if (say) say.textContent = '연결 중';
+  if (say) say.textContent = '연결하는 중…';
   const had = safe(() => !!window.claude, false);
   let ok = false;
   try { ok = await retryFirebaseCloud(); } catch (err) { ok = false; }
@@ -195,12 +199,13 @@ function salesHTML(app, list) {
 
 function profileHTML(app) {
   const { p, me } = P;
-  if (!p && P.state === 'offline') return `<section class="mt-sec">${offlineHTML('프로필은 온라인 게임에서만')}</section>`;
+  const title = me ? '내 프로필' : '프로필';
+  if (!p && P.state === 'offline') return `${headHTML(title, 'PROFILE')}<section class="mt-sec">${offlineHTML('프로필은 온라인 게임에서만')}</section>`;
   if (!p) {
     const msg = P.state === 'loading' ? '프로필을 불러오는 중이에요…'
       : P.state === 'none' ? '프로필 없음'
         : '불러오기 실패 · 잠시 후 다시';
-    return `<section class="mt-sec"><p class="so-none" role="status">${esc(msg)}</p>
+    return `${headHTML(title, 'PROFILE')}<section class="mt-sec"><p class="so-none" role="status">${esc(msg)}</p>
       ${P.state === 'loading' ? '' : '<p><button type="button" class="btn btn-ghost" data-act="reload">다시 불러오기</button></p>'}</section>`;
   }
   const friend = !me && L.isFriend(app.save, p.uid);
@@ -214,7 +219,8 @@ function profileHTML(app) {
   const code = me && !P.myId
     ? '<p class="so-code-line">연결되면 친구 코드가 생겨요.</p>'
     : `<p class="so-code-line"><span>친구 코드</span> <b class="so-code num">${esc(p.code)}</b>${me ? ` <button type="button" class="btn btn-ghost btn-sm" data-act="copy">${ico('copy', 18)}<span>코드 복사</span></button>` : ''}</p>`;
-  return `<section class="so-card" aria-label="계정">
+  return `${headHTML(title, 'PROFILE')}
+    <section class="so-card" aria-label="계정">
       ${avatarHTML(p.name, { size: 'lg', friend })}
       <div class="so-card-tx">
         <p class="so-name"><b>${esc(name)}</b>${friend ? '<span class="so-tag">친구</span>' : ''}${me ? '<span class="so-tag is-me">나</span>' : ''}</p>
@@ -259,7 +265,6 @@ function friendBtnHTML(app, uid, { small = true } = {}) {
 
 function drawProfile() {
   if (!P.root || !P.root.isConnected) return;
-  if (P.app.bar) P.app.bar({ title: P.me ? '내 프로필' : '프로필', back: true });
   mount(P.root, 'so-profile', profileHTML(P.app));
 }
 
@@ -316,7 +321,7 @@ async function onProfileClick(e, app) {
   const b = e.target && e.target.closest ? e.target.closest('[data-act]') : null;
   if (!b || b.disabled) return;
   const act = b.getAttribute('data-act');
-  if (act === 'home') { app.sfx('click'); goBack(app, P.from); return; } // the arrow of the bar: back to where the profile was opened
+  if (act === 'home') { app.sfx('click'); goBack(app, P.from); return; } // the head's button (base.css styles [data-act="home"]): back to where the profile was opened
   if (act === 'reload') { app.sfx('click'); loadProfile(app, { fresh: true }); return; }
   if (act === 'reconnect') { app.sfx('click'); await reconnect(b, () => loadProfile(app)); return; }
   if (act === 'show' && P.p) { hideAccount(P.p.uid, false); app.sfx('click'); app.toast('숨김을 풀었어요', { kind: 'good', icon: 'check' }); drawProfile(); return; }
@@ -467,7 +472,8 @@ function friendsHTML(app) {
     </button><button type="button" class="btn btn-ghost btn-sm so-li-btn" data-act="unreq" data-uid="${esc(x.id)}" aria-label="${esc(`${name}님에게 보낸 친구 요청 취소`)}">요청 취소</button></li>`;
   }).join('');
   const hub = hubState(app.save);
-  return `<div class="so-cols">
+  return `${headHTML('친구', 'FRIENDS')}
+    <div class="so-cols">
       <section class="mt-sec" aria-labelledby="so-me-h">
         ${secHead('내 친구 코드', 'MY CODE', 'so-me-h')}
         ${codeBox}
@@ -660,7 +666,8 @@ function rankHTML(app) {
     body = `<p class="so-hint">${mine >= 0 ? `내 순위 <b class="num">${mine + 1}</b>위` : '내 계정은 아직 이 순위표에 없어요'} · 계정을 누르면 프로필이 열려요</p>
       <ol class="so-list so-rank">${R.list.map((p, i) => rankRowHTML(app, p, i, tab)).join('')}</ol>`;
   }
-  return `<section class="mt-sec" aria-label="순위표">${tabs}${body}</section>`;
+  return `${headHTML('플레이어 순위표', 'RANKING')}
+    <section class="mt-sec" aria-label="순위표">${tabs}${body}</section>`;
 }
 
 function drawRank() {
@@ -767,7 +774,8 @@ function mailHTML(app) {
       </li>`).join('')}</ul>`
     : '<p class="so-none">공지가 없어요.</p>';
   const offline = !st.ok && safe(() => firebaseProblem(), null) ? `<section class="mt-sec">${offlineHTML('')}</section>` : '';
-  return `${offline}
+  return `${headHTML('우편함', 'MAIL')}
+    ${offline}
     <div class="so-cols">
       <section class="mt-sec" aria-labelledby="so-req-h">
         ${secHead('친구 요청', 'REQUESTS', 'so-req-h', st.requests.length ? `<span class="so-count num">${esc(st.requests.length)}</span>` : '')}
@@ -918,11 +926,12 @@ function replyBarHTML(app) {
 function chatHTML(app) {
   const f = L.friendList(app.save).find((x) => x.id === C.peer);
   if (!f) {
-    return `<section class="mt-sec"><p class="so-none" role="status">친구와만 채팅할 수 있어요.</p></section>`;
+    return `${headHTML('채팅', 'CHAT')}<section class="mt-sec"><p class="so-none" role="status">친구와만 채팅할 수 있어요.</p></section>`;
   }
   const name = friendLabel(app.save, f.id);
   const online = hubState(app.save).ok;
-  return `<section class="so-chat" aria-label="${esc(`${name}님과 채팅`)}">
+  return `${headHTML(name, 'CHAT')}
+    <section class="so-chat" aria-label="${esc(`${name}님과 채팅`)}">
       <p class="so-chat-tools"><button type="button" class="btn btn-ghost btn-sm" data-act="clear" id="so-chat-clear">대화 지우기</button></p>
       <div class="so-chat-log" id="so-chat-log" role="log" aria-live="polite">${chatLogHTML(app)}</div>
       <div class="so-emo" id="so-emo" role="group" aria-label="이모티콘"${C.emo ? '' : ' hidden'}>${emoTrayHTML()}</div>
@@ -955,11 +964,6 @@ function scrollChat() {
 }
 
 /** keep = the log stays where it is scrolled (an 이모티콘 or a row opened); a new last message always scrolls down. */
-// the friend's name in the bar, with the way back to where the chat was opened
-function chatTitle() {
-  const f = L.friendList(C.app.save).find((x) => x.id === C.peer);
-  if (C.app.bar) C.app.bar({ title: f ? friendLabel(C.app.save, f.id) : '채팅', back: true });
-}
 function drawChat({ whole = false, keep = false } = {}) {
   if (!C.root || !C.root.isConnected) return;
   const log = C.root.querySelector('#so-chat-log');
@@ -971,7 +975,6 @@ function drawChat({ whole = false, keep = false } = {}) {
   if (C.tool && !msgs.some((m) => m.key === C.tool)) C.tool = null;
   let top = 0;
   if (whole || !log) {
-    chatTitle();
     mount(C.root, 'so-chatv', chatHTML(C.app));
   } else {
     // new messages: only the log is redrawn, the field keeps what is being typed
@@ -1122,7 +1125,7 @@ export const chatView = {
       if (C.peer) markThreadSeen(app, C.peer);
     });
     drawChat({ whole: true });
-    refreshFriendNames(app).then((changed) => { if (changed && C.root && C.root.isConnected) chatTitle(); });
+    refreshFriendNames(app).then((changed) => { if (changed && C.root && C.root.isConnected) { const h = C.root.querySelector('.view-head h1'); if (h) h.textContent = friendLabel(app.save, C.peer); } });
     if (C.peer) markThreadSeen(app, C.peer);
     const inp = root.querySelector('#so-chat-in');
     if (inp && !inp.disabled) { try { inp.focus({ preventScroll: true }); } catch (err) { /* ignore */ } }

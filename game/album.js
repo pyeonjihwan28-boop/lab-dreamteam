@@ -10,7 +10,7 @@ import { stylesOfCard, styleLogoSVG } from './playstyle.js';
 import * as logic from './logic.js';
 import * as art from './art.js';
 import * as ui from './components.js';
-import { esc, fmt, ico, LAB_ORDER, edRank, idxOf, pct, clamp, num, isFast, sfx, pressHeld, clearNew, tierById, copiesOf, enhOf, totalCopies, labelCopies, withCopies, whole, isObj, ownLineHTML, mount, bind, brush, pickReady, pickCount, modals } from './meta.js';
+import { esc, fmt, ico, LAB_ORDER, edRank, idxOf, pct, clamp, num, isFast, sfx, pressHeld, clearNew, tierById, copiesOf, enhOf, totalCopies, labelCopies, withCopies, whole, isObj, ownLineHTML, headHTML, mount, bind, brush, pickReady, pickCount, modals } from './meta.js';
 
 const PER_PAGE = 48;
 
@@ -179,6 +179,7 @@ function albumDraw(el, app) {
 
 function albumRender(root, params, app) {
   const el = mount(root, 'mt-album', `
+    ${headHTML('도감', 'COLLECTION')}
     <section class="mt-band on-green mt-alb-band" id="mt-alb-band" aria-label="도감 수집 현황">${albumBandHTML(app)}</section>
     ${albumFiltersHTML(app)}
     <div class="mt-alb-tools">

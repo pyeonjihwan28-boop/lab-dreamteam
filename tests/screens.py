@@ -183,9 +183,6 @@ class Stage:
 
     async def tap(self, sel, wait=0):
         """Brings the control into view and presses it as a player does; what is covered is noted and pressed all the same."""
-        # a link that is folded behind 더보기 in the foot of a phone
-        if await self.js("(s) => { const e = document.querySelector(s), m = document.querySelector('#foot-more'); return !!(e && m && e.closest('#foot-links') && !e.offsetParent && m.offsetParent); }", sel):
-            await self.tap("#foot-more", 200)
         r = await self.js("""(s) => { const e = document.querySelector(s); if (!e) return null;
           const inside = () => { const r = e.getBoundingClientRect(); return r.width > 0 && r.top >= 0 && r.left >= 0 && r.bottom <= innerHeight && r.right <= innerWidth; };
           if (!inside()) e.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });

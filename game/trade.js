@@ -179,12 +179,12 @@ const PHASES = {
     title: '거래소를 지금 쓸 수 없어요',
     text: '잠시 후 다시 연결해 보세요.',
   },
-  // the GitHub Pages copy: its Firebase project did not start or refuses (which setting to look at stands in
-  // firebaseProblemText(); it is shown behind 자세히)
+  // the GitHub Pages copy: its Firebase project did not start or refuses (title and text come from
+  // firebaseProblemText(): which setting of the project to look at)
   firebase: {
     chip: '연결 안 됨', kind: 'warn', icon: 'info', act: 'retry',
-    title: '거래소 연결 안 됨',
-    text: '인터넷 연결 확인 · 연결되면 바로 열림',
+    title: 'Firebase에 연결하지 못했어요',
+    text: '잠시 후 다시 연결해 보세요.',
   },
   nouser: {
     chip: '로그인 필요', kind: 'warn', icon: 'lock', act: 'retry',
@@ -937,6 +937,14 @@ function sideHTML(app, items, label, key) {
   </div>`;
 }
 
+function headHTML() {
+  return `<header class="view-head trd-head">
+    <button type="button" data-act="home" aria-label="로비로">${ico('back', 22)}</button>
+    <h1>카드 거래</h1>
+    <span class="en">TRADE</span>
+  </header>`;
+}
+
 function bandHTML(app) {
   let n = 0;
   let all = 0;
@@ -965,11 +973,12 @@ function bandHTML(app) {
 }
 
 function stateHTML() {
-  const p = PHASES[S.phase === 'idle' ? 'connecting' : S.phase] || PHASES.connecting;
+  let p = PHASES[S.phase === 'idle' ? 'connecting' : S.phase] || PHASES.connecting;
   let why = S.reason;
   if (S.phase === 'firebase') {
     const t = firebaseProblemText(fbProblem());
-    why = [t.title, t.text, why || t.why].filter(Boolean).join(' ');
+    if (t.title) p = { ...p, title: t.title, text: t.text };
+    if (!why) why = t.why;
   }
   const act = p.act === 'retry'
     ? `<button type="button" class="btn btn-primary" data-act="retry" data-k="retry">${ico('reroll', 20)}<span>${S.phase === 'readonly' ? '권한 다시 확인' : '다시 연결'}</span></button>`
@@ -981,7 +990,7 @@ function stateHTML() {
     <div class="trd-state-txt">
       <h2 class="trd-state-t" id="trd-state-t">${esc(p.title || '거래소에 연결하는 중이에요')}</h2>
       <p class="trd-state-d">${esc(p.text || '')}</p>
-      ${why ? `<details class="k-more"><summary>자세히</summary><p class="k-raw">${esc(why)}</p></details>` : ''}
+      ${why ? `<p class="trd-state-why">${esc(why)}</p>` : ''}
       ${S.sellNote && !S.sellNote.online ? `<p class="trd-state-from" id="trd-from">${esc(S.sellNote.text)}</p>` : ''}
       ${S.phase === 'connecting' || S.phase === 'idle' ? '<span class="trd-wait" aria-hidden="true"><i></i></span>' : ''}
       <p class="trd-state-note">나머지 게임은 그대로 할 수 있어요.</p>
@@ -1316,6 +1325,7 @@ function rulesHTML() {
 function viewHTML(app) {
   const online = S.phase === 'online';
   return `<div class="wrap trd-wrap">
+    ${headHTML()}
     ${bandHTML(app)}
     ${online ? '' : stateHTML()}
     <div class="trd-grid${online ? '' : ' is-closed'}">
@@ -2189,6 +2199,7 @@ function bindRoot(root, app) {
     const b = e.target.closest('[data-act]');
     if (!b || !root.contains(b) || b.disabled) return;
     const act = b.getAttribute('data-act');
+    if (act === 'home') { sfx(app, 'click'); app.go('lobby'); return; }
     if (act === 'retry') { sfx(app, 'click'); retry(app); return; }
     if (act === 'who') { sfx(app, 'click'); app.go('profile', { uid: b.getAttribute('data-uid'), from: 'trade' }); return; }
     if (act === 'force') { forceHere(app); return; }
@@ -2304,7 +2315,7 @@ export function tradeTile(app) {
     } else if (phase === 'none') {
       line = 'claude.ai에서 동료와 거래';
     } else if (phase === 'firebase') {
-      line = '인터넷 연결 확인';
+      line = firebaseProblemText(fbProblem()).title || line;
     }
   } catch (err) { /* the plain line */ }
   const news = S.unseen > 0

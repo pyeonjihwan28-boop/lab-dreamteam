@@ -2,7 +2,7 @@
 
 import * as logic from './logic.js';
 import { takeNewest } from './hub.js';
-import { esc, fmt, coin, ico, pct, clamp, num, untilMidnight, sfx, whole, rewardOf, rewardWords, rewardText, rewardSum, rewardHTML, titleOf, titleBadge, rewardToasts, secHead, mount, rerender, bind, modals } from './meta.js';
+import { esc, fmt, coin, ico, pct, clamp, num, untilMidnight, sfx, whole, rewardOf, rewardWords, rewardText, rewardSum, rewardHTML, titleOf, titleBadge, rewardToasts, headHTML, secHead, mount, rerender, bind, modals } from './meta.js';
 
 function misRowHTML(m, kind) {
   const target = Math.max(1, num(m.target, 1));
@@ -74,6 +74,7 @@ function missionsRender(root, params, app) {
   const title = titleOf(app);
 
   const el = mount(root, 'mt-missions', `
+    ${headHTML('미션', 'MISSIONS')}
     <section class="mt-paper mt-mis-band" aria-label="받을 보상">
       <span class="mt-paper-tag">받을 보상</span>
       <div class="mt-paper-body">

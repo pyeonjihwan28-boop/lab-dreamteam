@@ -4,12 +4,11 @@
 import { TIERS, LAB } from './data.js';
 import * as logic from './logic.js';
 import * as art from './art.js';
-import { INK, PAPER } from './palette.js';
 import * as ui from './components.js';
 import * as league from './league.js';
 import { LEAGUES as LEAGUE_LIST } from './league-data.js';
 import { playWalkout, walkoutPick } from './walkout.js';
-import { FUN_LINE, esc, fmt, coin, ico, pct, clamp, num, untilMidnight, isFast, sfx, pressHeld, whenAttached, copiesOf, copiesTag, secHead, mount, rerender, bind, pickCount, markPaid, modals } from './meta.js';
+import { FUN_LINE, esc, fmt, coin, ico, pct, clamp, num, untilMidnight, isFast, sfx, pressHeld, whenAttached, copiesOf, copiesTag, headHTML, secHead, mount, rerender, bind, pickCount, markPaid, modals } from './meta.js';
 
 const INV_OF = (itemId) => (String(itemId).startsWith('reroll') ? 'reroll' : itemId === 'charm' ? 'charm' : itemId === 'mom' ? 'mom' : null);
 const INV_NAME = { reroll: '리롤 티켓', charm: '행운 부적', mom: 'MOM 티켓', pick: '카드 선택권' };
@@ -59,7 +58,7 @@ function packHTML(app, it) {
   const tier = TIERS[g - 1] || TIERS[0];
   const dark = tier.id === 'rook' || tier.id === 'star';
   let streaks = '';
-  try { streaks = art.brushSVG({ w: 240, h: 300, color: dark ? PAPER : INK }); } catch (err) { console.error(err); }
+  try { streaks = art.brushSVG({ w: 240, h: 300, color: dark ? '#ffffff' : '#121212' }); } catch (err) { console.error(err); }
   return `<li class="mt-pack pk-${g} pk--${esc(tier.id)}">
     <div class="mt-pk-wrap" aria-hidden="true">
       <div class="mt-pk-art card--${esc(tier.id)}" style="clip-path:${PACK_CRIMP}">
@@ -143,6 +142,7 @@ function shopRender(root, params, app) {
   // 카드 선택권 (DEC-0014: from the 베스트 VII goals, used in the 도감 card detail) once the save knows it
   const pickChip = inv.pick != null || pickCount(app) > 0 ? invChip('pick', 'pick') : '';
   const el = mount(root, 'mt-shop', `
+    ${headHTML('상점', 'SHOP')}
     <section class="mt-paper mt-wallet" aria-label="보유 코인">
       <span class="mt-paper-tag">보유 코인</span>
       <div class="mt-paper-body">

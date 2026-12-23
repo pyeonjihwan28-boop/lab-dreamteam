@@ -29,8 +29,30 @@ export function coinHTML(amount) {
   return `<span class="coin">${icon('coin', { size: 18 })}<span class="coin-n">${fmt(amount)}</span></span>`;
 }
 
-/** A sign of the one set (icons.js). The same as art.icon; the name stays because many screens ask here. */
-export const iconHTML = (name, o = {}) => icon(name, { size: Number.isFinite(Number(o && o.size)) ? Number(o.size) : 24 });
+// Glyphs art.js does not draw (DEC-0014, 2026-12-18), in art.icon's style (24 grid, currentColor, 2.2
+// stroke): 'pick' = 카드 선택권 (a card picked from a stack, with a check), 'crown' = a 칭호, 'formation' =
+// seven players on a tactics board (the 베스트 VII 포메이션 바꾸기).
+const EXTRA_ICONS = {
+  pick: '<path d="M4.6 16.6V5.4a2 2 0 0 1 2-2h7.6"/><rect x="8" y="6.6" width="11.6" height="14.4" rx="2" fill="currentColor" fill-opacity=".18"/><path d="M10.9 13.9l2.2 2.3 3.7-4.4" stroke-width="2"/>',
+  crown: '<path d="M3.6 8.4l4.4 3.8L12 5l4 7.2 4.4-3.8-1.7 9.4H5.3z" fill="currentColor" fill-opacity=".25"/><path d="M5.4 21h13.2"/>',
+  // 우편함 and 채팅 (2026-12-20)
+  mail: '<rect x="3" y="5.4" width="18" height="13.2" rx="2.2"/><path d="M3.8 7.4l8.2 6 8.2-6"/>',
+  chat: '<path d="M4 5.6h16a1.6 1.6 0 0 1 1.6 1.6v8.2a1.6 1.6 0 0 1-1.6 1.6h-7.2L8 20.6V17H4a1.6 1.6 0 0 1-1.6-1.6V7.2A1.6 1.6 0 0 1 4 5.6z"/><path d="M7.6 10h8.8M7.6 13h5.4"/>',
+  music: '<path d="M9 17.6V6.2l10-2v11.2"/><circle cx="6.6" cy="17.6" r="2.4" fill="currentColor" fill-opacity=".25"/><circle cx="16.6" cy="15.4" r="2.4" fill="currentColor" fill-opacity=".25"/>',
+  formation: '<rect x="2.6" y="2.6" width="18.8" height="18.8" rx="2.4" stroke-width="1.6" stroke-opacity=".6"/><g fill="currentColor" stroke="none"><circle cx="12" cy="6.4" r="1.9"/><circle cx="8" cy="11" r="1.9"/><circle cx="16" cy="11" r="1.9"/><circle cx="6.4" cy="15.6" r="1.9"/><circle cx="12" cy="15.6" r="1.9"/><circle cx="17.6" cy="15.6" r="1.9"/><circle cx="12" cy="19.4" r="1.7"/></g>',
+};
+
+/**
+ * art.icon plus EXTRA_ICONS ('pick', 'crown', 'formation', 'mail', 'chat', 'music'); same markup (svg.icon.icon-<name>,
+ * aria-hidden), so it can stand in for art.icon anywhere (the header chips, meta.js).
+ */
+export function iconHTML(name, o = {}) {
+  const size = Number.isFinite(Number(o && o.size)) ? Number(o.size) : 24;
+  if (Object.prototype.hasOwnProperty.call(EXTRA_ICONS, name)) {
+    return `<svg class="icon icon-${name}" xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${EXTRA_ICONS[name]}</svg>`;
+  }
+  return icon(name, { size });
+}
 
 /**
  * An earned 칭호 (DEC-0014: "정점의 감독" for 베스트 VII 평점 119) as a badge: a black slanted tab, gold
@@ -166,7 +188,7 @@ function frontFace(card, size, badge, enh) {
 
 function unownedFace(card, size, badge) {
   return '<span class="card-face card-front">'
-    + `<span class="card-art">${silhouetteSVG({ card })}</span>`
+    + `<span class="card-art">${silhouetteSVG()}</span>`
     + '<span class="card-top">'
     + '<span class="card-ovrbox"><span class="card-ovr">?</span></span>'
     + `<span class="card-posbox"><span class="card-pos">${esc(card.pos)}</span>${size === 'lg' ? `<span class="card-posk">${esc(POS_NAME[card.pos] || '')}</span>` : ''}</span>`
@@ -231,15 +253,14 @@ export function cardHTML(card, o = {}) {
  * Scales with the slot. enh { level, ovr, base } (선수 강화): a card with stars shows the enhanced OVR
  * and its 5 star slots on a small black tab at the bottom-right of the art, just above the name plate.
  */
-/** o.art = false leaves the figure out: a card under 92 px shows its facts only (VISUAL_DESIGN.md 6.6). */
-export function miniCardHTML(card, enh = null, { art = true } = {}) {
+export function miniCardHTML(card, enh = null) {
   if (!card) return '';
   const tierId = TIER[card.tier] ? card.tier : 'rook';
   const e = enhView(card, enh && typeof enh === 'object' ? { ...enh, always: false } : null);
   const ovr = e ? e.ovr : card.ovr;
   const cls = `mini mini--${tierId}${card.mom ? ' mini--mom' : ''}${e ? ' mini--enh' : ''}${String(ovr).length >= 3 ? ' mini--ovr3' : ''}`;
   return `<span class="${cls}" data-id="${esc(card.id)}">`
-    + (art ? `<span class="mini-art" aria-hidden="true">${poseSVG(card)}</span>` : '')
+    + `<span class="mini-art" aria-hidden="true">${poseSVG(card)}</span>`
     + '<span class="mini-top">'
     + `<span class="mini-ovr">${esc(ovr)}</span>`
     + `<span class="mini-pos">${esc(card.pos)}</span>`
@@ -253,22 +274,11 @@ export function miniCardHTML(card, enh = null, { art = true } = {}) {
 
 const LINK_SCORES = [1, 2, 3];
 const vb = (s) => [s.x, s.y * 1.2];
-const line = (F, a, b, cls) => {
-  if (!F.slots[a] || !F.slots[b]) return '';
-  const [x1, y1] = vb(F.slots[a]), [x2, y2] = vb(F.slots[b]);
-  return `<line class="${cls}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`;
-};
-const linkLines = (F, links, more = '') => (Array.isArray(links) ? links : []).map((L) => (L && LINK_SCORES.includes(Number(L.score)) ? line(F, Number(L.a), Number(L.b), `pitch-link link-${Number(L.score)}${more}`) : '')).join('');
-/** The links of `next` that `now` does not have. */
-const newLinks = (next, now) => { const key = (l) => `${Math.min(l.a, l.b)}-${Math.max(l.a, l.b)}`, had = new Set((now || []).filter((l) => l && l.score > 0).map(key)); return (next || []).filter((l) => l && l.score > 0 && !had.has(key(l))); };
-const placeTag = (gain) => `<span class="k-corners" aria-hidden="true"></span>${gain == null || gain === '' ? '' : `<span class="slot-tag" aria-hidden="true">케미 <b>${esc(typeof gain === 'number' ? (gain > 0 ? `+${gain}` : gain) : gain)}</b></span>`}`;
 
 /**
  * The tactics-board pitch with 7 slots (SPEC 4.3).
  * slotIds (cardId|null)[7]; o.db, o.interactive, o.highlight [indices], o.links, o.compact.
  * o.enh: 7 × ({ level, ovr, base } | null), the 베스트 VII's stars per slot (선수 강화; miniCardHTML).
- * o.art false: no figures (a board that is only a picture). o.here { slot, gain, links }: the place the pressed card
- * would take (corner marks, "케미 +13") and the team's links with it: what is new among them is dashed.
  */
 export function pitchHTML(formationId, slotIds, o = {}) {
   o = o || {};
@@ -279,17 +289,26 @@ export function pitchHTML(formationId, slotIds, o = {}) {
   const tag = o.interactive ? 'button' : 'div';
   const enhs = Array.isArray(o.enh) ? o.enh : [];
 
-  // Faint formation edges (who connects to whom), then chemistry links on top, then what the card in the hand would add.
-  const here = o.here && F.slots[o.here.slot] ? o.here : null;
-  const lines = F.edges.map(([a, b]) => line(F, a, b, 'pitch-edge')).join('') + linkLines(F, o.links) + (here ? linkLines(F, newLinks(here.links, o.links), ' is-next') : '');
+  // Faint formation edges (who connects to whom), then chemistry links on top.
+  let lines = '';
+  for (const [a, b] of F.edges) {
+    const [x1, y1] = vb(F.slots[a]), [x2, y2] = vb(F.slots[b]);
+    lines += `<line class="pitch-edge" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`;
+  }
+  for (const L of Array.isArray(o.links) ? o.links : []) {
+    const a = Number(L && L.a), b = Number(L && L.b), score = Number(L && L.score);
+    if (!F.slots[a] || !F.slots[b] || !LINK_SCORES.includes(score)) continue;
+    const [x1, y1] = vb(F.slots[a]), [x2, y2] = vb(F.slots[b]);
+    lines += `<line class="pitch-link link-${score}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`;
+  }
 
   const slots = F.slots.map((s, i) => {
     const card = ids[i] != null ? db.byId[ids[i]] : null;
     const e = card ? enhView(card, enhs[i] && typeof enhs[i] === 'object' ? { ...enhs[i], always: false } : null) : null;
-    const on = !!here && Number(here.slot) === i, cls = `slot${card ? ' is-filled' : ''}${hl.has(i) ? ' is-hl' : ''}${on ? ' is-here' : ''}`;
+    const cls = `slot${card ? ' is-filled' : ''}${hl.has(i) ? ' is-hl' : ''}`;
     const style = `--x:${s.x}%;--y:${s.y}%`;
     const inner = card
-      ? miniCardHTML(card, e, { art: o.art !== false })
+      ? miniCardHTML(card, e)
       : `<span class="slot-ring"><span class="slot-pos">${esc(s.pos)}</span></span>`;
     let aria = '';
     if (tag === 'button') {
@@ -298,7 +317,7 @@ export function pitchHTML(formationId, slotIds, o = {}) {
         : `${s.pos} ${POS_NAME[s.pos] || ''} 빈 자리`;
       aria = ` type="button" aria-label="${esc(`${what}${hl.has(i) ? ', 놓을 수 있는 자리' : ''}`)}"`;
     }
-    return `<${tag} class="${cls}" data-slot="${i}" data-pos="${esc(s.pos)}" style="${style}"${aria}>${inner}${on ? placeTag(here.gain) : ''}</${tag}>`;
+    return `<${tag} class="${cls}" data-slot="${i}" data-pos="${esc(s.pos)}" style="${style}"${aria}>${inner}</${tag}>`;
   }).join('');
 
   return `<div class="pitch${o.compact ? ' pitch--compact' : ''}" data-formation="${esc(F.id)}" role="group" aria-label="포메이션 ${esc(F.name)}">`
@@ -306,21 +325,4 @@ export function pitchHTML(formationId, slotIds, o = {}) {
     + `<svg class="pitch-links" viewBox="0 0 100 120" preserveAspectRatio="none" aria-hidden="true" focusable="false">${lines}</svg>`
     + slots
     + '</div>';
-}
-
-/**
- * The same mark on a board that is already there, while a card is under the pointer: { slot, gain, links (all of the team
- * with the card), now (its links today) }. null takes the mark away. Touches only what it put there itself.
- */
-export function showPlace(root, here = null) {
-  const pitch = root && root.querySelector ? (root.matches && root.matches('.pitch') ? root : root.querySelector('.pitch')) : null;
-  if (!pitch) return;
-  for (const n of pitch.querySelectorAll('.pitch-link.is-next, .slot > .k-corners, .slot > .slot-tag')) n.remove();
-  for (const n of pitch.querySelectorAll('.slot.is-here')) n.classList.remove('is-here');
-  const F = FORMATIONS[pitch.dataset.formation], el = here && F ? pitch.querySelector(`.slot[data-slot="${Number(here.slot)}"]`) : null;
-  if (!el) return;
-  el.classList.add('is-here');
-  el.insertAdjacentHTML('beforeend', placeTag(here.gain));
-  const svg = pitch.querySelector('.pitch-links');
-  if (svg) svg.insertAdjacentHTML('beforeend', linkLines(F, newLinks(here.links, here.now), ' is-next'));
 }

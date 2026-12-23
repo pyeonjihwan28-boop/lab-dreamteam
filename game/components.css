@@ -2,12 +2,12 @@
    Card, mini card, board, stars and penalty scene stand in cards.css. */
 
 :root {
-  --tier-rook-bg: var(--k-coal-2); --tier-rook-ink: var(--k-paper);
-  --tier-reg-bg: var(--k-paper); --tier-reg-ink: var(--k-ink);
-  --tier-ace-bg: var(--k-field); --tier-ace-ink: var(--k-ink);
-  --tier-star-bg: var(--k-ink); --tier-star-ink: var(--k-paper); --tier-star-num: var(--k-field);
-  --tier-leg-bg: linear-gradient(135deg, var(--k-field) 0%, var(--k-field-lit) 52%, var(--k-field-lit) 100%); --tier-leg-ink: var(--k-ink);
-  --lab-KH: var(--k-field); --lab-SY: var(--k-gold); --lab-KL: var(--k-kl); --lab-PP: var(--k-pp);
+  --tier-rook-bg: #2a2a2a; --tier-rook-ink: #ffffff;
+  --tier-reg-bg: #ffffff; --tier-reg-ink: #121212;
+  --tier-ace-bg: #1ed760; --tier-ace-ink: #121212;
+  --tier-star-bg: #121212; --tier-star-ink: #ffffff; --tier-star-num: #1ed760;
+  --tier-leg-bg: linear-gradient(135deg, #1ed760 0%, #a8fb51 52%, #e6ff4a 100%); --tier-leg-ink: #121212;
+  --lab-KH: #1ed760; --lab-SY: #ffd23f; --lab-KL: #ff6b3d; --lab-PP: #5cc8ff;
   --cmp-num: 'Barlow Condensed', 'Arial Narrow', system-ui, sans-serif;
   --cmp-ko: 'Gothic A1', system-ui, sans-serif;
   --cmp-band: 'Barlow Condensed', 'Gothic A1', system-ui, -apple-system, 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif;
@@ -32,20 +32,20 @@
 .tier-badge {
   display: inline-block;
   padding: 3px 10px 2px;
-  border-radius: 0;
+  border-radius: 9999px;
   font-family: var(--cmp-ko);
   font-weight: 900;
-  font-size: var(--k-t-note);
+  font-size: 13px;
   line-height: 1.15;
   letter-spacing: .02em;
   white-space: nowrap;
   transform: none;
 }
-.tier-badge--rook { background: var(--k-coal-2); color: var(--k-paper); box-shadow: inset 0 0 0 2px var(--k-rule); }
-.tier-badge--reg { background: var(--k-paper); color: var(--k-ink); }
-.tier-badge--ace { background: var(--k-field); color: var(--k-ink); }
-.tier-badge--star { background: var(--k-ink); color: var(--k-field); box-shadow: inset 0 0 0 2px var(--k-field); }
-.tier-badge--leg { background: var(--tier-leg-bg); color: var(--k-ink); }
+.tier-badge--rook { background: #2a2a2a; color: #ffffff; box-shadow: inset 0 0 0 1px #4d4d4d; }
+.tier-badge--reg { background: #ffffff; color: #121212; }
+.tier-badge--ace { background: #1ed760; color: #121212; }
+.tier-badge--star { background: #121212; color: #1ed760; box-shadow: inset 0 0 0 1.5px #1ed760; }
+.tier-badge--leg { background: var(--tier-leg-bg); color: #121212; }
 
 .lab-chip {
   display: inline-flex;
@@ -53,8 +53,8 @@
   gap: 7px;
   max-width: 100%;
   font-family: var(--cmp-body);
-  font-weight: 700;
-  font-size: var(--k-t-text);
+  font-weight: 800;
+  font-size: 14px;
   line-height: 1.2;
   white-space: nowrap;
 }
@@ -70,22 +70,69 @@
   width: fit-content;
   max-width: 100%;
   padding: 5px 16px 5px 9px;
-  background: var(--k-ink);
-  color: var(--k-gold);
-  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--k-gold) 55%, transparent);
-  font: 900 var(--k-t-text)/1.15 var(--cmp-body);
+  background: #121212;
+  color: #ffd23f;
+  box-shadow: inset 0 0 0 1.5px rgba(255, 210, 63, .55);
+  font: 900 15px/1.15 var(--cmp-body);
   white-space: nowrap;
-  clip-path: none; border-radius: 0;
+  clip-path: none; border-radius: 9999px;
 }
 .title-badge-ic { display: inline-flex; flex: none; line-height: 0; }
 .title-badge-k {
   flex: none;
   padding: 2px 6px 1px;
-  background: var(--k-gold);
-  color: var(--k-ink);
-  font: 900 var(--k-t-note)/1.1 var(--cmp-body);
+  background: #ffd23f;
+  color: #121212;
+  font: 900 13px/1.1 var(--cmp-body);
   transform: none;
 }
-.title-badge-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-family: var(--cmp-ko); font-weight: 900; font-size: var(--k-t-text); letter-spacing: .01em; }
+.title-badge-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-family: var(--cmp-ko); font-weight: 900; font-size: 16px; letter-spacing: .01em; }
 /* the lobby's 베스트 VII tile: its own row under the name, left aligned */
 
+/* ---------- the game's own list under a <select> (select-menu.js, 2026-12-20) ---------- */
+.sel-menu {
+  position: fixed;
+  z-index: 2000;
+  box-sizing: border-box;
+  display: grid;
+  gap: 2px;
+  padding: 6px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 0;
+  border-radius: 8px;
+  background: #282828;
+  box-shadow: rgba(0, 0, 0, .5) 0 8px 24px;
+  color: var(--paper);
+  font: 700 15px/1.25 var(--f-body);
+  outline: none;
+  transform-origin: 50% 0;
+  animation: sel-menu-in .14s var(--ease, ease-out) both;
+  scrollbar-width: thin;
+  scrollbar-color: #3e3e3e transparent;
+}
+.sel-menu.is-up { transform-origin: 50% 100%; }
+@keyframes sel-menu-in {
+  from { opacity: 0; transform: translateY(-6px) scale(.98); }
+  to { opacity: 1; transform: none; }
+}
+.sel-opt {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  min-height: 44px;
+  padding: 0 12px 0 14px;
+  border-radius: 4px;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+}
+.sel-opt-tx { overflow: hidden; text-overflow: ellipsis; }
+.sel-opt-mark { flex: none; width: 9px; height: 15px; margin: -3px 5px 0 0; opacity: 0; border: solid var(--green); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.sel-opt.is-active { background: #3e3e3e; }
+.sel-opt.is-on { background: transparent; color: var(--green); font-weight: 700; }
+.sel-opt.is-on .sel-opt-mark { opacity: 1; }
+.sel-opt.is-on.is-active { background: #3e3e3e; }
+.sel-opt[aria-disabled="true"] { color: #727272; cursor: default; }
+@media (prefers-reduced-motion: reduce) { .sel-menu { animation: none; } }

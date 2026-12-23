@@ -180,12 +180,14 @@ function parts(app, x) {
 
   // small links
   out['tile-daily'] = `${ic('calendar', 24)}<span class="sr-only">출석 보상</span>${ds && ds.canClaim ? '<span class="lob-badge"><span class="badge" aria-hidden="true">1</span><span class="sr-only">받을 수 있어요</span></span>' : ''}`;
+  out['tile-codes'] = `${ic('code', 20)}<span>쿠폰</span>`;
+  out['tile-odds'] = `${ic('odds', 20)}<span>확률표</span>`;
+  out['tile-status'] = `${ic('trophy', 20)}<span>대회 현황</span>`;
   return out;
 }
 
 const SLOTS = 4;
-/** The lobby's links in the foot of the page (app.foot); their presses come to onLobbyClick. */
-export const lobbyLinks = () => [{ id: 'tile-status', label: '대회 현황' }, { id: 'tile-codes', label: '쿠폰' }, { id: 'tile-odds', label: '확률표' }];
+const LINKS = ['tile-codes', 'tile-odds', 'tile-status'];
 
 export function lobbyHTML(app, x) {
   const p = parts(app, x);
@@ -239,6 +241,7 @@ export function lobbyHTML(app, x) {
       <p class="lob-sub lb-cta-sub" id="lob-sub"${p['lob-sub'] ? '' : ' hidden'}>${p['lob-sub']}</p>
     </div>
   </div>
+  <nav class="lob-links" aria-label="더 보기">${LINKS.map((id) => b(id, 'lob-link')).join('')}</nav>
 </div></div>`;
 }
 
