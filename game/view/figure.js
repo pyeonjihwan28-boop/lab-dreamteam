@@ -146,7 +146,7 @@ export const KIT = Object.freeze({
   GKopp: { shirt: KEEPER, pat: 'yoke', ink: '#b8457f', trim: INK, shorts: CLOTH, line: KEEPER, socks: KEEPER, band: INK, boots: [PAPER, GOLD, PAPER], num: INK, rim: '', gloves: PAPER },
 });
 const TONES = 4;
-const dim = (c) => Array.from({ length: TONES + 1 }, (_, i) => mix(c, INK, (0.27 * i) / TONES));
+const dim = (c) => Array.from({ length: TONES + 1 }, (_, i) => mix(c, INK, (0.2 * i) / TONES));
 const painted = new Map();
 /** A kit as it is printed: each ink in TONES + 1 tones, from near to far. A pair { id, shirt } of a match gives another shirt. */
 export function inksOf(id, shirt) {

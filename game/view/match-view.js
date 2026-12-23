@@ -36,6 +36,7 @@ const SHADE = 'rgba(0,0,0,.4)', DIM = '#3b423c', TAU = Math.PI * 2;
  *   me        my side 0 | 1: the ring, the names, the gauges and the marks are my men's (-1: nobody's, for a scene)
  *   kits      [home, away], each { id: 'DT' | 'KH' | 'SY' | 'KL' | 'PP', shirt: '#rrggbb' }
  *   venue     where it is played: a key of the venue table (venues.js)
+ *   cup       a cup is won here: the end is celebrated with paper from the roof
  *   quality   'auto' (gets plainer when the machine is slow) | 'high' | 'low'
  *   reduced() the system asks for less motion        fx()  shaking and flashing are wanted
  * What it can do:
@@ -51,11 +52,11 @@ const SHADE = 'rgba(0,0,0,.4)', DIM = '#3b423c', TAU = Math.PI * 2;
 export function createMatchView(box, options = {}) { return new MatchView(box, options); }
 
 class MatchView {
-  constructor(box, { me = 0, kits = KITS, venue = 'night', quality = 'auto', reduced = () => false, fx = () => true } = {}) {
+  constructor(box, { me = 0, kits = KITS, venue = 'night', cup = false, quality = 'auto', reduced = () => false, fx = () => true } = {}) {
     const doc = this.doc = box.ownerDocument, win = this.win = doc.defaultView || globalThis;
     this.box = box; this.me = me; this.kits = kits; this.quality = quality; this.reduced = reduced; this.fx = fx;
     this.teams = null; this.f = null; this.cues = []; this.logos = []; this.flash = null; this.hidden = false; this.t = 0; this.dt = 0; this.boxes = []; this.marked = {};
-    this.fine = quality !== 'low'; this.slow = 0; this.sprites = new Map(); this.words = new Map(); this.places = {}; this.nos = Array(2 * N).fill(0);
+    this.fine = quality !== 'low'; this.slow = 0; this.sprites = new Map(); this.words = new Map(); this.places = {}; this.thin = []; this.nos = Array(2 * N).fill(0);
     this.bodies = Array.from({ length: 2 * N }, () => [0, 0, 0, 0, 0]);
     const canvas = this.canvas = doc.createElement('canvas');
     canvas.className = 'lv-canvas'; canvas.setAttribute('aria-hidden', 'true'); canvas.style.cssText = 'position:absolute;left:0;top:0;width:100%;height:100%;display:block;pointer-events:none';
@@ -66,7 +67,7 @@ class MatchView {
     this.ctx = win.CanvasRenderingContext2D ? canvas.getContext('2d', { alpha: false }) : null;
     this.actors = new Actors({ reduced });
     this.camera = new Camera({ reduced, fx });
-    this.scenery = createScenery({ venue, inks: kits.map((k) => k.shirt), quality, reduced, canvas: (w, h) => this.sheet(w, h) });
+    this.scenery = createScenery({ venue, inks: kits.map((k) => k.shirt), me, cup, quality, reduced, canvas: (w, h) => this.sheet(w, h) });
     this.ink = [0, 1].map((s) => [inksOf(kits[s].id || (s ? 'KL' : 'DT'), kits[s].shirt), inksOf(s === Math.max(0, me) ? 'GKme' : 'GKopp')]);
     this.see = camFor(FIELD.w / 2, FIELD.h / 2);
     if (win.ResizeObserver) { this.watch = new win.ResizeObserver(() => this.resize()); this.watch.observe(box); }
@@ -159,7 +160,9 @@ class MatchView {
     if (!c || !this.W || !this.H) { this.sign(f, null); return; }
     const v = this.see, K = this.canvas.width / v.w, A = this.actors, B = A.ball;
     c.setTransform(K, 0, 0, K, -v.x * K, -v.y * K); c.globalAlpha = 1;
-    this.scenery.under(c, v, f, this.t);
+    // (after a goal the men run in the picture only: the light has to find the scorer where he is drawn)
+    const at = A.party && A.party.who >= 0 ? { ...f, players: f.players.map((p, i) => ({ ...p, x: A.men[i].x, y: A.men[i].y })) } : f;
+    this.scenery.under(c, v, at, this.t);
     if (!this.hidden) {
       const seen = (m) => m.x > v.x - 6 && m.x < v.x + v.w + 6 && m.y > v.y - 3 && m.y < v.y + v.h + 12;
       this.reach(c, f);
@@ -187,7 +190,7 @@ class MatchView {
       }
       if (!done) ball();
     }
-    this.scenery.over(c, v, f, this.t);
+    this.scenery.over(c, v, at, this.t);
     if (this.flash !== null) {
       const a = 0.3 * Math.exp(-(this.t - this.flash) / 150);
       if (a > 0.01 && f.phase !== 'over') { c.globalAlpha = a; c.fillStyle = PAPER; c.fillRect(v.x - 1, v.y - 1, v.w + 2, v.h + 2); c.globalAlpha = 1; } else this.flash = null;
@@ -375,7 +378,7 @@ class MatchView {
       said.offs.push(who);
       if (!c) continue;
       const s = this.word(who, PAPER, INK, size - 1), w = s.w + 13, h = s.h, px = this.px(x), py = this.py(y), left = px < 0, right = px > W, up = py < 0;
-      tabs.push({ s, w, h, left, right, up, x: left ? 0 : right ? W - w : Math.max(4, Math.min(W - w - 4, px - w / 2)), y: left || right ? Math.max(4, Math.min(H - h - 4, py - h / 2)) : up ? 0 : H - h });
+      tabs.push({ q, s, w, h, left, right, up, x: left ? 0 : right ? W - w : Math.max(4, Math.min(W - w - 4, px - w / 2)), y: left || right ? Math.max(4, Math.min(H - h - 4, py - h / 2)) : up ? 0 : H - h });
     }
     // one after the other along their edge, each as near to his place as there is room; those above and below stand between the ones at the sides
     const side = (t) => t.left || t.right, line = (list, at, size, lo, hi) => {
@@ -391,9 +394,11 @@ class MatchView {
     tabs.forEach((t) => {
       if (t.x < ball[0] + ball[2] + 6 && ball[0] < t.x + t.w + 6 && t.y < ball[1] + ball[3] + 6 && ball[1] < t.y + t.h + 6) return;
       const dir = t.left ? Math.PI : t.right ? 0 : t.up ? -Math.PI / 2 : Math.PI / 2, ax = t.right ? t.x + t.w - 7 : t.x + 7, ay = t.y + t.h / 2;
+      // (a man at the edge shows through the tab that lies on him)
+      const on = this.bodies.some((b) => b[0] + b[2] / 2 > 0 && b[0] + b[2] / 2 < W && b[1] + b[3] > 0 && b[1] < H && b[0] < t.x + t.w && b[0] + b[2] > t.x && b[1] < t.y + t.h && b[1] + b[3] > t.y), thin = this.thin; thin[t.q] = Math.max(0, Math.min(1, (thin[t.q] || 0) + (on ? 1 : -1) * (this.dt / 160))); c.globalAlpha = 1 - 0.5 * thin[t.q];
       c.fillStyle = INK; c.fillRect(t.x, t.y, t.w, t.h); c.drawImage(t.s.pic, t.right ? t.x : t.x + 13, t.y, t.s.w, t.s.h);
       c.fillStyle = PAPER; c.beginPath(); for (const o of [0, 2.3, -2.3]) { const X = ax + Math.cos(dir + o) * 5, Y = ay + Math.sin(dir + o) * 5; if (o) c.lineTo(X, Y); else c.moveTo(X, Y); } c.closePath(); c.fill();
-      this.boxes.push([t.x, t.y, t.w, t.h, 'tab']);
+      c.globalAlpha = 1; this.boxes.push([t.x, t.y, t.w, t.h, 'tab']);
     });
   }
 

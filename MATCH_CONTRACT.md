@@ -17,7 +17,7 @@
 | Acts nobody begins yet | `long` (only by `l`), `volley header slide block fall getup punch punt` | physics, movement, brain |
 | Events nobody says yet | `lob volley header punt bar slide clash` | physics, movement |
 | Picture | footballers on one canvas, drawn anew for every picture (11) | |
-| Scenery on a canvas (12) | thirteen places with ground, crowd, nets, effects; `match-view.js` paints on it | `me` and `cup` handed on: figures; the league's own ground instead of `night`: UI |
+| Scenery on a canvas (12) | thirteen places with ground, crowd, nets, effects; `match-view.js` paints on it | the league's own ground instead of `night`, `cup: true` for a cup match: UI |
 | Stories (13) | none: the match is drawn as it is; 건너뛰기 works | show |
 | Sound (14) | hands the old effects on | sound |
 | HUD: mood, stamina, plan, next man, statistics | all of it in the frame or in `onEnd`; nothing shown | UI |
@@ -232,7 +232,7 @@ Keys taken: arrows and WASD, Space, J Z (패스), K X (슛), Shift L C (드리�
 
 ```js
 const view = createMatchView(stage, { me: 0, kits: [{ id: 'DT', shirt: '#fbf8ee' }, { id: 'KL', shirt: '#ff7a3d' }],
-  venue: 'night', quality: 'auto', reduced: () => false, fx: () => true });
+  venue: 'night', cup: false, quality: 'auto', reduced: () => false, fx: () => true });
 view.setTeams(teams);                       // [home, away] as liveTeam(): { name, formation, players: [7 x { id, name, pos, ovr, ps }] }
 view.cue(ev); view.setFrame(f); view.draw(now); view.resize(); view.destroy();
 ```

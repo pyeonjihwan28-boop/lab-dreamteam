@@ -84,7 +84,7 @@ class Body {
     this.x = p.x; this.y = p.y; this.a = this.aim = facing(p.dir); this.vx = p.vx || 0; this.vy = p.vy || 0; this.ax = 0; this.ay = 0; this.turning = 0;
     this.ph = this.pace = this.seed; this.dph = 0; this.drop = 0; this.fx = this.fy = 0; this.sx = this.vx; this.sy = this.vy; this.wait = 0; this.wasLeft = false; this.act = null; this.name = ''; this.old = ''; this.rise = 9; this.lies = false; this.up = 0; this.hold = 0; this.guard = this.gk ? 0.5 : 0; this.alert = 0; this.nod = 0; this.see = 0; this.dive = null; this.cut = true; this.kickW = 0;
     this.gf = 1; this.gr = 0; this.ahead = 0; this.effort = 0; this.half = 0;
-    this.brace = 0; this.went = false; this.v = 0; this.run = 0; this.moved = 0; this.ox = this.oy = 0; this.level = 0; this.levelAt = 0; this.guess = null; this.pin = null; this.bx = this.by = 0; this.set = 0; this.hop = 0; this.meet = null; this.wx = 0; this.sideways = 0; this.idle = 0; this.shx = this.shy = 0; this.handW = 0; this.own = null; this.t = 0;
+    this.brace = 0; this.went = false; this.v = 0; this.run = 0; this.moved = 0; this.ox = this.oy = 0; this.level = 0; this.levelAt = 0; this.guess = null; this.pin = null; this.bx = this.by = 0; this.set = 0; this.hop = 0; this.meet = null; this.wx = 0; this.sideways = 0; this.idle = 0; this.tired = 0; this.shx = this.shy = 0; this.handW = 0; this.own = null; this.t = 0;
     this.ca = Math.cos(this.a); this.sa = Math.sin(this.a);
     for (const s of [LEFT, RIGHT]) { const t = this.rest(s); this.lock(s, t[0], t[1], t[2]); this.feet[s].h = 0; }
   }
@@ -181,13 +181,13 @@ class Body {
     q.set(STAND);
     for (const s of [LEFT, RIGHT]) { const o = FOOT[s], ft = F[s]; q[o[0]] = ft.f; q[o[1]] = ft.r; q[o[2]] = ft.z; q[o[3]] = ft.h; q[o[4]] = ft.y; }
     this.pace += wrap((this.ph - this.pace) * TAU) / TAU * part(dt, 0.06) + this.dph * Math.exp(-dt / 0.06);
-    const D = share(v), beat = Math.cos(TAU * 2 * (this.pace - D / 2)), swing = Math.cos(TAU * (this.pace - 0.93)), walk = going ? clamp(v / 2, 0, 1) * (1 - run) : 0, breath = Math.sin(now * 0.0017 + this.seed * 9) * (1 - walk) * (1 - run);
+    const D = share(v), beat = Math.cos(TAU * 2 * (this.pace - D / 2)), swing = Math.cos(TAU * (this.pace - 0.93)), walk = going ? clamp(v / 2, 0, 1) * (1 - run) : 0, tired = this.tired * (1 - 0.6 * run), breath = Math.sin(now * (0.0017 + 0.0045 * this.tired) + this.seed * 9) * (1 - walk) * (1 - run) * (1 + 3 * tired);
     // acceleration as he feels it: forward, and to his right
     const k = part(dt, 0.05); this.fx += (this.ca * this.ax + this.sa * this.ay - this.fx) * k; this.fy += (-this.sa * this.ax + this.ca * this.ay - this.fy) * k; const af = this.fx, ar = this.fy;
     q[A.hz] = lerp(0.912, 0.868 - 0.025 * e, run) - 0.035 * run * beat + 0.012 * walk * beat - 0.13 * g - 0.045 * al + 0.005 * breath - 0.09 * this.brace - 0.03 * this.sideways - this.set * (0.05 - 0.09 * Math.sin(Math.PI * clamp(this.hop, 0, 1)));
     q[A.hf] = 0.01 + 0.02 * run;
     q[A.hr] = 0.018 * walk * swing;
-    q[A.lean] = 0.03 + 0.03 * walk + run * (0.1 + 0.12 * e) + clamp(af * 0.0115, -0.42, 0.4) + 0.27 * g + 0.12 * al - 0.05 * Math.max(0, -this.ahead) * (going ? 1 : 0);
+    q[A.lean] = 0.03 + 0.03 * walk + run * (0.1 + 0.12 * e) + clamp(af * 0.0115, -0.42, 0.4) + 0.27 * g + 0.12 * al - 0.05 * Math.max(0, -this.ahead) * (going ? 1 : 0) + 0.16 * tired;
     q[A.tilt] = clamp(ar * 0.0085, -0.32, 0.32) - 0.03 * walk * swing;
     q[A.hips] = (0.1 * walk + 0.16 * run) * swing;
     q[A.turn] = -(0.12 * walk + (0.2 + 0.14 * e) * run) * swing;
@@ -381,6 +381,8 @@ export class Actors {
     const guard = m.gk && live && b.owner !== m.i ? clamp((62 - near) / 26, 0.15, 1) : 0, alert = !m.gk && live && f.phase !== 'ready' && dist < 26 ? (theirs ? 1 : 0.45) * clamp((26 - dist) / 10, 0, 1) : 0;
     m.guard += (guard - m.guard) * part(dt, 0.18); m.alert += (alert - m.alert) * part(dt, 0.2);
     const waits = !m.gk && !act && m.v < STANDS && b.owner !== m.i && (f.phase === 'ready' || f.phase === 'over' || dist > 40) && f.ctl[m.side] !== m.i ? 1 : 0; m.idle += (waits - m.idle) * part(dt, waits ? 0.3 : 0.08); if (cut) m.idle = waits;
+    // (of those who are steered the match says how much breath they have left)
+    const spent = f.ctl[m.side] === m.i && f.sta ? clamp((0.35 - f.sta[m.side]) / 0.3, 0, 1) : 0; m.tired += (spent - m.tired) * part(dt, 0.4);
     m.hold += ((m.gk && this.holds(m, f) ? 1 : 0) - m.hold) * part(dt, 0.07);
     if (m.gk) {
       // he is set when somebody is about to shoot, and hops into it as the ball leaves the boot
