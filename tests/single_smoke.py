@@ -30,7 +30,8 @@ SAVE = "JSON.parse(localStorage.getItem('lab-dreamteam-save-v1') || 'null')"
 SCREENS = [("#tile-album", "album"), ("#tile-shop", "shop"), ("#tile-records", "records"), ("#tile-bestxi", "bestxi"),
            ("#tile-missions", "missions"), ("#tile-trade", "trade"), ("#tile-friends", "friends"), ("#lob-rank", "rank"),
            ("#lob-mail", "mail"), ("#lob-me", "profile"), ("#tile-special", "stadium"), ("#tile-tour", "stadium")]
-DIALOGS = ["#lob-set", "#tile-daily", "#tile-codes", "#tile-odds", "#tile-status"]
+LINKS = ["#tile-codes", "#tile-odds", "#tile-status"]
+DIALOGS = ["#lob-set", "#tile-daily", *LINKS]
 
 
 def net(route):
@@ -190,6 +191,8 @@ def screen(tile, view):
 
 def dialog(tile):
     home()
+    if tile in LINKS and pg.locator("#lob-more").is_visible():
+        pg.locator("#lob-more").click()  # a phone keeps the small links behind 더 보기
     pg.click(tile)
     pg.wait_for_selector("dialog[open]", timeout=8000)
     pg.wait_for_timeout(SETTLE)

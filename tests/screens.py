@@ -330,20 +330,29 @@ async def _(p):
     await p.tap("#daily-claim", 500)
 
 
+async def links(p):
+    """The small links stand behind 더 보기 on a phone."""
+    if await p.js("() => { const e = document.querySelector('#lob-more'); return !!e && e.getClientRects().length > 0; }"):
+        await p.tap("#lob-more", 200)
+
+
 @state("codes")
 async def _(p):
+    await links(p)
     await p.tap("#tile-codes")
     await p.dialog()
 
 
 @state("odds")
 async def _(p):
+    await links(p)
     await p.tap("#tile-odds")
     await p.dialog()
 
 
 @state("status")
 async def _(p):
+    await links(p)
     await p.tap("#tile-status")
     await p.dialog()
 

@@ -1569,6 +1569,8 @@ class Run:
     def s_codes(self):
         p = self.page
         c0 = self.coins()
+        if p.locator("#lob-more").is_visible():
+            p.locator("#lob-more").click()  # a phone keeps the small links behind 더 보기
         p.locator("#tile-codes").click()
         p.wait_for_selector("dialog[open] #code-input")
         check("LABCUP" in p.locator("dialog[open] .mt-codes-hint").inner_text(), "code hint")
@@ -1600,6 +1602,8 @@ class Run:
         draw of SPEC 3.6 recomputed here from the DB; plain and charm spins show every higher grade less often
         (the user's rule from 2026-12-18); the SPEC 3.17 notes."""
         p = self.page
+        if p.locator("#lob-more").is_visible():
+            p.locator("#lob-more").click()  # a phone keeps the small links behind 더 보기
         p.locator("#tile-odds").click()
         p.wait_for_selector("dialog[open] #odds-base")
         exp = self.logic("odds")
@@ -2980,6 +2984,8 @@ class Run:
         p.goto(self.url, wait_until="networkidle")
         self.lobby_ready()
         check(not p.evaluate("() => matchMedia('(prefers-reduced-motion: reduce)').matches"), "motion should be on")
+        if p.locator("#lob-more").is_visible():
+            p.locator("#lob-more").click()  # a phone keeps the small links behind 더 보기
         p.locator("#tile-codes").click()
         p.wait_for_selector("dialog[open] #code-input")
         for code, msg in (("MOM", "MOM 티켓 1장을 받았어요"), ("HATTRICK", "리롤 티켓 3장을 받았어요"), ("LABCUP", "코인 500개를 받았어요")):
