@@ -24,19 +24,21 @@ export const CARRY = Object.freeze({
   // who has the pass coming is there before an opponent as near as he (added to the race for a ball into space)
   edge: 0.2,
   // a ball in the air: how likely it comes down well, and what a header at goal is worth of a shot
-  air: 0.3, headed: 0.45,
+  air: 0.3, crossed: 0.7, headed: 0.65,
   // going on with the ball: so far ahead he looks (m); an opponent this near in the way takes it
   look: 7, meets: 4.2,
   // past a man: how likely, and how far beyond him he comes out
   past: 0.82, beyond: 8,
   // a pass is worth more the longer he has the ball (a second, from his settling on); and the least room before a pressed man must act
   itch: 0.022, pressed: 3.4,
+  // what a ball backwards must bring more than one that is not: he looks forward first
+  backward: 0.014,
   // what he is doing already counts so much more; so long he keeps to a way (s)
   stay: 0.006,
   // a keeper holds the ball at least so long, at most so long (s)
   hands: 0.9, handsMost: 2.6,
   // the share of his speed with which he strolls on while his team comes up
-  stroll: 0.62,
+  stroll: 0.8,
 });
 
 /** What an option is called in the text of whyOf (live-ai.js). */
@@ -153,7 +155,7 @@ export function options(st, side, c, x, y, { held = false, first = false } = {})
       const gain = keeper ? (x < W * 0.4 ? 0.02 : 0) : withHim(v, tx, ty, t), back = dx < -2;
       // with an opponent at his back a forward does not turn: he lays it off to somebody who looks at the goal
       const lay = back && near < 3.2 && x > W * 0.58 && d < 20 && roomAt(v, tx, ty, 0.2) > 4 ? 0.02 : 0;
-      add(lay ? 'layoff' : back ? 'back' : 'pass', p * (gain + lay) - (1 - p) * costAt((x + tx) / 2, (y + ty) / 2) * o.fear, p, ux, uy, j);
+      add(lay ? 'layoff' : back ? 'back' : 'pass', p * (gain + lay - (back && !lay ? S.backward : 0)) - (1 - p) * costAt((x + tx) / 2, (y + ty) / 2) * o.fear, p, ux, uy, j);
     }
     if (keeper || held) continue;
     // into the grass in front of him: he runs already, or stands level with their line
@@ -167,7 +169,7 @@ export function options(st, side, c, x, y, { held = false, first = false } = {})
     const cross = x > W - 36 && Math.abs(y - MID_Y) > 13 && mx > W - 21 && Math.abs(my - MID_Y) < 16;
     if (cross || (d > 15 && !first)) {
       const ta = 0.7 + d * 0.028, tx = clamp(mx + v.VX[j] * ta * 0.6, 2, W - 2), ty = clamp(my + v.VY[j] * ta * 0.6, 2, H - 2), space = roomAt(v, tx, ty, 0.6);
-      const p = S.air * (cross ? 0.35 + 0.65 * between(space, 1, 4) : 0.2 + 0.8 * between(space, 3, 10)) * (near < 1.8 ? 0.85 : 1) * (1 - between(d, 40, 70) * 0.5);
+      const p = (cross ? S.crossed : S.air) * (cross ? 0.35 + 0.65 * between(space, 1, 4) : 0.2 + 0.8 * between(space, 3, 10)) * (near < 1.8 ? 0.85 : 1) * (1 - between(d, 40, 70) * 0.5);
       if (cross) add('cross', p * (S.headed * chanceFrom(tx, ty) + 0.02) - (1 - p) * lose * 0.5, p, ux, uy, j);
       else add('lob', p * withHim(v, tx, ty, 1) * 0.94 - (1 - p) * costAt(tx, ty) * o.fear, p, ux, uy, j);
     }
@@ -220,8 +222,8 @@ export function choose(st, side, c, list, was, had, near) {
   let best = null, bu = -Infinity;
   list.forEach((q, n) => {
     const ball = q.k !== 'carry' && q.k !== 'hold' && q.k !== 'dribble';
-    // (one pass is misjudged in one way for a moment, not anew at every look)
-    let u = q.u + (Math.abs(q.u) + 0.012) * m.err * hot * mood(st, c, slot, q.to >= 0 ? q.to + 1 : 20 + n % 9);
+    // (one pass is misjudged in one way for a moment, not anew at every look; and more what it brings than whether it works at all)
+    let u = q.u + (Math.abs(q.u) + 0.012) * q.p * 1.3 * m.err * hot * mood(st, c, slot, q.to >= 0 ? q.to + 1 : 20 + n % 9);
     if (ball && q.k !== 'shoot' && q.k !== 'clear') u += itch * q.p;
     if (was && was.k === q.k && (was.to === q.to) && (q.k !== 'carry' || was.mx * q.mx + was.my * q.my > 0.9)) u += S.stay;
     if (u > bu) { bu = u; best = q; }

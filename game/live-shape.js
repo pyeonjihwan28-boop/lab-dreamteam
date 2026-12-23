@@ -23,14 +23,14 @@ export const SHAPE = Object.freeze({
   // an overlap begins with the ball so far from the middle and so far up; so far ahead of the ball
   wing: 17, lapFrom: 58, lapOn: 15,
   // the box is filled from here on (m from their line)
-  box: 60,
+  box: 72,
   // a place: free of opponents, a free way to the ball, near home, not beside a team-mate; what a new place must be better by
   open: 9, wOpen: 1, wLane: 1.15, wHome: 1.1, homeR: 13, wMate: 1.5, mateR: 14, wStay: 0.12, steps: [3, 7],
   // our block without the ball: last line = a + b * (how far up the ball is), the next two lines ahead of it
   // it goes by where the ball will be in so many seconds
-  ahead: 1.2, lineA: 8, lineB: 0.34, lineMin: 7, midGap: 13, frontGap: 31, shift: 0.44, outlet: 12, waitOn: 26, waitAt: 66,
+  ahead: 1.8, lineA: 8, lineB: 0.34, lineMin: 7, midGap: 13, frontGap: 31, shift: 0.44, outlet: 12, waitOn: 26, waitAt: 66,
   // the presser waits a little off his man (ordersOf near), then goes for the ball: so near. The cover stands so far behind the presser; a marker so far goal side of his man, and between him and the ball
-  bite: 0.7, cover: 11, goalSide: 2.4, ballSide: 0.16, markNear: 32, markFar: 88,
+  bite: 0.7, cover: 11, goalSide: 4, ballSide: 0.16, markNear: 32, markFar: 88,
   // the ball just lost: for so long the nearest goes at it wherever that is, if he is this near
   counterS: 3, counterR: 12,
   // from so near a hand that runs at the man with the ball counts as the one who presses (one that stands there does not: the team presses by itself)
@@ -38,7 +38,7 @@ export const SHAPE = Object.freeze({
   // their patience with a side that keeps the ball far away (s), and how much further up they press after that (share of the pitch a second)
   waits: 5, comes: 0.06,
   // nearer than this (m) to a team-mate he makes room on his way
-  elbow: 5,
+  elbow: 7,
   // who has a job keeps it until another would do it better by so much
   keep: 3.5,
 });
@@ -421,10 +421,11 @@ export function aimsAt(st, i) {
     // on the line from the man with the ball to our goal, where he will be by then: near enough to go for it, or a little off him
     const q = st.players[w.q];
     if (!q) return { x: p.x, y: p.y, run: 0, sprint: false };
-    const d = hyp(q.x - p.x, q.y - p.y), lead = clamp(d / 12, 0, 0.9), gx = ownGoalX(side);
-    let qx = q.x + q.vx * lead, qy = q.y + q.vy * lead;
-    if (b.owner < 0 && b.to === w.q && viewOf(st, side).b.now) { const at = meeting(st, w.q); qx = at.x; qy = at.y; }
-    const l = hyp(gx - qx, MID_Y - qy) || 1, close = m.arrived > T(mindOf(st, side).patience) ? S.bite : m.near, r = Math.min(close, l * 0.5), past = sgn * (p.x - q.x) > 0.5;
+    const v = viewOf(st, side), hx = side ? W - v.X[w.q] : v.X[w.q], hy = side ? H - v.Y[w.q] : v.Y[w.q];
+    const d = hyp(hx - p.x, hy - p.y), lead = clamp(d / 12, 0, 0.9), gx = ownGoalX(side);
+    let qx = hx + sgn * v.VX[w.q] * lead, qy = hy + sgn * v.VY[w.q] * lead;
+    if (b.owner < 0 && b.to === w.q && v.b.now) { const at = meeting(st, w.q); qx = at.x; qy = at.y; }
+    const l = hyp(gx - qx, MID_Y - qy) || 1, close = m.arrived > T(mindOf(st, side).patience) ? S.bite : m.near, r = Math.min(close, l * 0.5), past = sgn * (p.x - hx) > 0.5;
     return { x: qx + ((gx - qx) / l) * r, y: qy + ((MID_Y - qy) / l) * r, run: 1, sprint: breath && (d > (p.run ? 2.8 : 4.5) || (past && d > 2.2)) };
   }
   // on his way he gives a team-mate room: two of ours side by side are one too many

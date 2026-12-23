@@ -4,28 +4,32 @@
 // Four steps, a file each: what they have seen (live-eyes.js) · what the team does without the ball at its feet (live-shape.js) · what the man
 // on the ball does (live-carry.js) · and the numbers behind all of it that a plan, a mood or a level changes (live-tactics.js).
 
-import { DT, FIELD, MID_Y, T, busy, fwdOf, hyp, kicking, sgnOf } from './live-base.js';
+import { DT, FIELD, MID_Y, N, T, busy, fwdOf, goalXOf, hyp, kicking, sgnOf, startAct } from './live-base.js';
 import { meeting } from './live-ball.js';
+import { aimOf, head, heads } from './live-kick.js';
 import { keeperPlace } from './live-keeper.js';
 import { mindOf, viewOf, watch, whim } from './live-eyes.js';
 import { JOBS, aimsAt, newMind, takeOver, think } from './live-shape.js';
 import { OPTIONS, awaits, carries, options } from './live-carry.js';
 import { PLAN_EVEN, planCode } from './live-tactics.js';
 
-/** What a match remembers of its heads: st.eyes, st.mind and st.bot (plain data). coach: this side's plan is the computer's own to change. */
+/** What a match remembers of its heads: st.eyes, st.past, st.mind and st.bot (plain data). coach: this side's plan is the computer's own to change. */
 export const newHeads = (ai, plans) => ({
-  eyes: [], sd: 0, mind: [newMind(), newMind()],
+  eyes: [], past: [], sd: 0, mind: [newMind(), newMind()],
   coach: [0, 1].map((s) => (ai[s] && !plans[s] ? 1 : 0)),
   bot: [0, 1].map(() => ({ mx: 0, my: 0, a: 0, b: 0, c: 0, g: 0, l: 0, s: 0, p: 70, wait: 0, had: -1, got: 0, look: 0, plan: -1, now: null, k: '', to: -1 })),
 });
 /** The ball lies in the middle again: everybody starts afresh. */
-export function forget(st) { st.eyes = []; st.mind = [newMind(), newMind()]; for (const b of st.bot) Object.assign(b, { mx: 0, my: 0, s: 0, wait: 0, had: -1, plan: -1, now: null }); }
+export function forget(st) { st.eyes = []; st.past = []; st.mind = [newMind(), newMind()]; for (const b of st.bot) Object.assign(b, { mx: 0, my: 0, s: 0, wait: 0, had: -1, plan: -1, now: null }); }
 
 /** One tick of all heads, before anybody presses or moves: they see, and the two sides give their men their jobs. */
 export function heed(st) {
   watch(st);
   for (let side = 0; side < 2; side++) if (st.coach[side] && st.tick % T(COACH_S) === 0) st.plan[side] = coachPlan(st, side);
   think(st);
+  // what an opponent has just done with the ball his side has not noticed yet: the computer does not change its man for it either
+  const e = st.eyes[st.eyes.length - 1];
+  for (let side = 0; side < 2; side++) if (st.ai[side] && e && e.by >= 0 && st.players[e.by].side !== side && !viewOf(st, side).b.now) st.swT[side] = Math.max(st.swT[side], 2);
 }
 
 /** The computer looks at the score this often (s). */
@@ -108,6 +112,43 @@ export function targetOf(st, i, help) {
   // a pass meant for him: to where he meets it soonest; a through ball he follows into its space. So does who goes for a loose ball
   if (b.owner < 0 && (b.to === i || help[2] === i)) { const m = meeting(st, i); return { x: m.x, y: m.y, run: 1, sprint: hyp(m.x - p.x, m.y - p.y) > (p.run ? 3 : 6) && p.sta > (p.run ? 0.05 : 0.25) }; }
   return aimsAt(st, i) || { x: p.x, y: p.y, run: 0, sprint: false };
+}
+
+/** The team-mate a led man heads the ball to: [his place, the stick], the freest of those near him, or null. */
+function nodTo(st, i) {
+  const p = st.players[i], v = viewOf(st, p.side), f = sgnOf(p.side);
+  let best = null, bs = 0;
+  for (const j of v.mine) {
+    const dx = v.X[j] - v.X[i], dy = v.Y[j] - v.Y[i], d = hyp(dx, dy);
+    if (j === i || d < 5 || d > 20 || st.players[j].stun > 0) continue;
+    let room = 9;
+    for (const q of v.foes) room = Math.min(room, hyp(v.X[q] - v.X[j], v.Y[q] - v.Y[j]));
+    const s = room - 2.5 + dx * 0.12;
+    if (room > 2.5 && s > bs && aimOf(st, i, (f * dx) / d, (f * dy) / d) === j) { bs = s; best = [j, (f * dx) / d, (f * dy) / d]; }
+  }
+  return best;
+}
+/**
+ * Does he go for a high ball with his head? At either goal always; else only when somebody is at him and there is a team-mate to head it to, or an opponent
+ * would get it. A ball nobody disputes he lets come down and takes, and nobody heads it twice (along the boards one did so for half a match).
+ */
+export function wantsHead(st, i, z, foe) {
+  if (!heads(st, i, z, foe)) return false;
+  const p = st.players[i], b = st.ball;
+  if (kicking(st, i)) return true;
+  if (b.last === i) return false;
+  if (hyp(goalXOf(p.side) - p.x, MID_Y - p.y) < 17) return true;
+  const v = viewOf(st, p.side), near = v.foes.some((j) => hyp(v.X[j] - v.X[i], v.Y[j] - v.Y[i]) < 3.5);
+  return near && (fwdOf(p.side, p.x) < 34 || nodTo(st, i) !== null || foe);
+}
+/** He heads it: to whom he has chosen, when nobody has told him anything else (live-kick.js head does it). */
+export function nod(st, i) {
+  const p = st.players[i];
+  if (!(p.act && p.act.job) && hyp(goalXOf(p.side) - p.x, MID_Y - p.y) >= 17) {
+    const to = nodTo(st, i);
+    if (to) startAct(st, i, 'header', { job: { how: 'pass', mx: to[1], my: to[2], p: 50 } });
+  }
+  head(st, i);
 }
 
 /**

@@ -28,10 +28,10 @@ import { FORMATIONS, OVR_MAX } from './data.js';
 import { cleanStyles, stylesOf } from './playstyle.js';
 import { FIELD, HARD, MATCH_SECONDS, MATCH_TICKS, MID_X, MID_Y, N, PS, T, TICK_HZ, age, baseOf, clamp, dangerOf, event, hasOwn, hyp, isObj, nearestOutfield, sgnOf, startAct, worldX, worldY } from './live-base.js';
 import { moveBall, moveBallFree } from './live-ball.js';
-import { SHOT_POWER, WINDUP, bend, head, heads, kickBack, strikes } from './live-kick.js';
+import { SHOT_POWER, WINDUP, bend, kickBack, strikes } from './live-kick.js';
 import { guard, reach, save, smother } from './live-keeper.js';
 import { control, movePlayers, newHand, noted, presses, receive, slide } from './live-move.js';
-import { botInput, forget, heed, newHeads, slider } from './live-ai.js';
+import { botInput, forget, heed, newHeads, nod, slider, wantsHead } from './live-ai.js';
 import { startPens, stepPens } from './live-pens.js';
 import { assistOf, newTally, tally } from './live-stats.js';
 import { LEVELS, PLAN_CODES, PLAN_EVEN } from './live-tactics.js';
@@ -194,7 +194,7 @@ function goal(st, side) {
 }
 
 /** What a keeper's hands and a man's head do with the ball (live-ball.js moveBall asks). */
-const PLAYED = Object.freeze({ reach, save, smother, heads, head });
+const PLAYED = Object.freeze({ reach, save, smother, heads: wantsHead, head: nod });
 /** The ball's part of a tick, and the goal it may bring. */
 function roll(st) {
   const side = moveBall(st, PLAYED);
