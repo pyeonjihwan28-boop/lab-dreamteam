@@ -620,8 +620,8 @@ function struck(st) {
 
 /* ------------------------------------------------------------------ in the net */
 
-/** Where the cords hang (m behind the goal line, beside its posts), how far they give way, how steeply the roof falls. */
-const NET = Object.freeze({ back: FIELD.net - 0.75, give: 0.7, side: 0.1, sideGive: 0.35, roof: 0.35, roofGive: 0.25, pull: 14, drag: 3 });
+/** Where the cords hang (m behind the goal line, beside its posts), how far they give way, how steeply the roof falls and how fast (m/s) it lets a ball down that has flown into it. */
+const NET = Object.freeze({ back: FIELD.net - 0.75, give: 0.7, side: 0.1, sideGive: 0.35, roof: 0.35, roofGive: 0.25, sag: 2, pull: 9, drag: 3, lie: 0.55 });
 /** The speed v (m/s, outwards) of a ball that is q m into cords that give way at most `give`. */
 const cords = (v, q, give) => (q > 0 && v > 0 ? v * Math.exp((-v * DT) / Math.max(0.01, give - q)) : v) - (q > 0 ? NET.pull * q * DT : 0);
 
@@ -641,9 +641,9 @@ export function moveBallFree(st) {
   b.vy = up * cords(b.vy * up, wide - NET.side, NET.sideGive);
   // the roof slopes down to the back: what flies against it is led down
   const out = Math.max(0, b.vx * s), over = b.z + 2 * BALL_R - (FIELD.bar - NET.roof * Math.max(0, deep));
-  if (over > 0) b.vz = cords(b.vz + NET.roof * out, over, NET.roofGive) - NET.roof * out;
+  if (over > 0) b.vz = Math.max(cords(b.vz + NET.roof * out, over, NET.roofGive) - NET.roof * out, Math.min(b.vz, -NET.sag));
   if (b.z <= 0) { const v = hyp(b.vx, b.vy), k = v > 0 ? Math.max(0, v - NET.drag * DT) / v : 0; b.vx *= k; b.vy *= k; }
-  flight(b);
+  if (flight(b) > 0) b.vz *= NET.lie;                         // (cords lie on the grass there)
   // (never back out over the line: the scorer's ball)
   if ((b.x - line) * s < BALL_R && b.vx * s < 0) { b.vx = 0; b.x = line + s * BALL_R; }
 }
