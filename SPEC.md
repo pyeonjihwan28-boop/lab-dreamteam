@@ -3396,8 +3396,11 @@ MOM 티켓 1,500 in its DEC-0014 section).
 - 2026-12-23 가로채기 also works for the man a hand steers: 0.4 m past his white circle he takes a pass of the other side (`PS.cutHand`). Men the
   game leads are as before.
 - 2026-12-23 3D heads in the match (the user's "경기 자체에 선수 얼굴 넣어", "모든 애니메이션에 얼굴 나오는 선수"): every man of a match wears the head of his
-  player, seen from 72 sides (every 5 degrees; the left ones are the right ones mirrored; the user's "72방향", 2026-12-23) and in joy, and his skin on arms and legs (`view/heads.js`, pictures and `faces-list.js` in `game/faces`; `turnBig` is
-  fetched for a near view only). Heads are as large as the drawn ones ("머리 키우지마"). No face stands alone on the picture any more: near the
+  player, seen from 360 sides, every single degree (the user's "360방향", 2026-12-23), and in joy, and his skin on arms and legs (`view/heads.js`, pictures and `faces-list.js` in `game/faces`; `turnBig` is
+  fetched for a near view only). Heads are as large as the drawn ones ("머리 키우지마").
+  A sheet (`turn`, 9 x 8 cells, 1152 x 1024) holds 71 really drawn views: calm every 5 degrees while the face is seen and every 10 behind (54; both sides drawn, nothing mirrored),
+  joy every 10 from 80 left to 80 right (17). The degrees between are made from their two neighbours on the graphics card (`view/between.js`), pushed along the ways in
+  `faces/<ID>-ways` (16 x 16 points a cell; its blue holds the edge of each head). At most three new small ones in one picture; without a card the drawn views alone. No face stands alone on the picture any more: near the
   camera it is the man himself. After a goal the picture goes near once, not a second time ("2차 확대 하지마"); the scorer shows his back and his number when he stands ("골시 뒷모습 보이게").
 - 2026-12-23 Eyes (`actors.js watch`, the user's "이동방향을 바라봤다가 공방향 바라봤다가 반복"): who runs looks along his way (0.55-1.1 s) and at the ball
   (0.7-1.5 s) by turns, the man with the ball ahead and down to it; who stands, acts, or has the ball coming at him watches the ball. The head turns

@@ -1,5 +1,5 @@
 {
- "v": "23ce1a9b6a98",
+ "v": "a7e6aec83109",
  "files": [
   "TABLER-LICENSE.txt",
   "advice.js",
@@ -104,6 +104,7 @@
   "update.js",
   "version.js",
   "view/actors.js",
+  "view/between.js",
   "view/camera.js",
   "view/figure.js",
   "view/fx.js",

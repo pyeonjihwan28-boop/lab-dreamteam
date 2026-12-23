@@ -1,36 +1,32 @@
 // view/heads.js - the heads and the skin of the men of a match, from the pictures of the players (faces.js; the user's "경기 자체에 선수 얼굴 넣어,
-// 모든 애니메이션에 얼굴 나오는 선수", 2026-12-23): one sheet for each player, his head seen from all sides, every 5 degrees ("72방향"), and once more in joy. Which of them
-// is drawn follows from where he looks; the head stands on the neck of the drawn body and leans with it (figure.js calls this).
+// 모든 애니메이션에 얼굴 나오는 선수", 2026-12-23): one sheet for each player, his head seen from all sides, and once more in joy; between them every single degree is
+// made ("360방향", between.js). Which of them is drawn follows from where he looks; the head stands on the neck of the drawn body and leans with it (figure.js calls this).
 // The skin is measured once by the tool that cuts the sheets, as a colour and a grain of the picture and nothing else; every bare part of
 // his body is painted with it. Whoever has no sheet, or whose sheet has not come, keeps the drawn head and the ink of everybody.
 //
-// A sheet has 47 cells, eight in a row: 0 to 36 from the front to the back in steps of 5 degrees to the right, 37 to 46 in joy from 0 to 90 degrees in
-// steps of 10. A cell is 192 units wide, whatever its size in px: the head is 150 high from hair to chin, its top 12 down, the neck in the middle and cut
-// at 186. Looking left = the cell mirrored.
+// A sheet has 71 cells, nine in a row: 0 to 53 calm, once round to the right, 54 to 70 in joy (between.js says which is which). A cell is 192 units wide,
+// whatever its size in px: the head is 150 high from hair to chin, its top 12 down, the neck in the middle and cut at 186. Nothing is mirrored: the light
+// comes from one side and hair has a parting, and both jumped over whenever somebody looked past the front.
 
 import { faceURL, hasFace, loadFace, personOf, skinFace } from '../faces.js';
 import { INK, mix } from '../palette.js';
+import { CELLS, FROM, GLAD, JOY_TO, PART, POINTS, RAYS, ROUND, TO, edgesFrom, nearest, onCard } from './between.js';
 
 /* ------------------------------------------------------------------ which side of the head we see */
 
-const BACK = 36, STEP = Math.PI / BACK, JOY = BACK + 1, GLAD = 10, COUNT = JOY + GLAD, COLS = 8, ROWS = Math.ceil(COUNT / COLS);
-/** Past the middle between two views the head turns on this much (rad) before the other one is taken: nobody flickers who looks along a border. */
-const KEEP = 0.018;
-/** So near the middle, front or back, he keeps the side he was mirrored to. */
-const SIDE = 0.03;
+const COLS = 9, ROWS = Math.ceil(CELLS / COLS), DEG = 180 / Math.PI;
+/** So far (degrees) from the view he has the head must have turned before another one is taken: nobody flickers who looks along a border. */
+const KEEP = 0.7;
 /**
- * The cell of the sheet for a man whose joints are j: hx, hy = where he looks on the picture (hy > 0: towards us), glad = he cheers.
- * j.view remembers the last one (0 front .. BACK) and j.flip whether it is mirrored: asked again without a move, it says the same.
+ * The view (between.js) of a man whose joints are j: hx, hy = where he looks on the picture (hy > 0: towards us), glad = he cheers.
+ * j.view remembers the last one: asked again without a move, it says the same.
  */
 export function viewOf(j) {
-  const a = Math.atan2(j.hx, j.hy), b = Math.abs(a);
-  if (!(j.view >= 0) || Math.abs(b - j.view * STEP) > STEP / 2 + KEEP) j.view = Math.round(b / STEP) || 0;
-  if (b > SIDE && b < Math.PI - SIDE) j.flip = a < 0;
+  const a = Math.atan2(j.hx, j.hy) * DEG; let d = a - j.view; d -= 360 * Math.round(d / 360);
+  if (!(j.view >= 0) || Math.abs(d) > KEEP) j.view = (Math.round(a) + 360) % 360;
   // (his joy is seen as long as his face is; from the side and from behind he looks as ever)
-  return j.glad && j.view <= BACK / 2 ? JOY + (j.view >> 1) : j.view;
+  const w = j.view > 180 ? j.view - 360 : j.view; return j.glad && Math.abs(w) <= JOY_TO ? GLAD + JOY_TO + w : j.view;
 }
-/** Whether that cell is drawn mirrored: the front and the back never are. */
-export const mirrored = (j, cell) => cell > 0 && cell !== BACK && !!j.flip;
 
 /* ------------------------------------------------------------------ the sheets, made ready once */
 
@@ -39,8 +35,8 @@ const CELL = 192, TALL = 150, AXIS = 96, MIDDLE = 87, CHIN = 162, END = 188;
 export const HEAD_H = 0.43;
 /** Its outline, thinner than that of the body (figure.js EDGE), and its seam, on the sheet (px); room for the seam round each cell. */
 const OUT = (0.027 / HEAD_H) * TALL, THIN = (0.011 / HEAD_H) * TALL, PAD = 6, W = CELL + 2 * PAD;
-/** The sizes that are kept, each half of the one before, and how much light their faces get: small and among flat inks a face looks dull. */
-const SIZES = [[0.125, 0.3], [0.25, 0.26], [0.5, 0.14]];
+/** The sizes that are kept (a cell is a whole number of px in each: 26, 51, 102), each half of the one before, and how much light their faces get: small and among flat inks a face looks dull. */
+const SIZES = [[26 / W, 0.3], [0.25, 0.26], [0.5, 0.14]];
 /** The place of cell i on a sheet, in cells. */
 const colOf = (i) => i % COLS, rowOf = (i) => Math.floor(i / COLS);
 /** So many heads are kept: two teams and some more. */
@@ -60,10 +56,10 @@ function grown(src, r) {
   const all = sheet(w, h), g = all.getContext('2d'); g.drawImage(one, 0, 0); for (let i = 0; i < 16; i++) g.drawImage(one, r * Math.cos((i * Math.PI) / 8), r * Math.sin((i * Math.PI) / 8));
   return all;
 }
-/** The sheet at the size s (all of it, or the one cell `only`), each head with a fine dark seam that ends at the chin: his neck goes into the collar. */
+/** The sheet at the size s (all of it, or the one cell `only`: then src is its row alone), each head with a fine dark seam that ends at the chin: his neck goes into the collar. */
 function bake(src, s, lit = 0, only = -1) {
-  const one = only >= 0, n = one ? 1 : COLS, m = one ? 1 : ROWS, w = W * s, wide = n * w, h = m * w, cw = src.width / COLS, ch = src.height / ROWS, row = sheet(wide, h), q = row.getContext('2d'); q.imageSmoothingQuality = 'high';
-  for (let i = one ? only : 0; i <= (one ? only : COUNT - 1); i++) q.drawImage(src, colOf(i) * cw, rowOf(i) * ch, cw, ch, ((one ? 0 : colOf(i)) * W + PAD) * s, ((one ? 0 : rowOf(i)) * W + PAD) * s, CELL * s, CELL * s);
+  const one = only >= 0, n = one ? 1 : COLS, m = one ? 1 : ROWS, w = W * s, wide = n * w, h = m * w, cw = src.width / COLS, ch = one ? src.height : src.height / ROWS, row = sheet(wide, h), q = row.getContext('2d'); q.imageSmoothingQuality = 'high';
+  for (let i = one ? only : 0; i <= (one ? only : CELLS - 1); i++) q.drawImage(src, colOf(i) * cw, one ? 0 : rowOf(i) * ch, cw, ch, ((one ? 0 : colOf(i)) * W + PAD) * s, ((one ? 0 : rowOf(i)) * W + PAD) * s, CELL * s, CELL * s);
   if (lit) {
     // light on what is light: the face, hardly the hair, and not the neck, which belongs to the rest of his skin
     const o = sheet(wide, h), l = o.getContext('2d'); l.drawImage(row, 0, 0);
@@ -83,36 +79,34 @@ function bake(src, s, lit = 0, only = -1) {
     fade.addColorStop(0, 'rgba(0,0,0,0)'); fade.addColorStop(1, '#000'); f.fillStyle = fade; f.fillRect(0, y * W * t, seam.width, W * t);
   }
   g.imageSmoothingQuality = 'high'; g.drawImage(seam, 0, 0, pic.width, pic.height); g.drawImage(row, 0, 0);
-  return { s, pic, one };
+  return { s, pic, made: [], at: one ? WHOLE : null, cells: [] };
 }
 
 /** The sheet brought down in halves to no less than the size s: at one go only a few of its points would be looked at. */
 function half(src, s) { let one = src; for (let w = src.width / 2; w >= COLS * CELL * s - 1; w /= 2) { const c = sheet(w, (w * ROWS) / COLS); c.getContext('2d').drawImage(one, 0, 0, c.width, c.height); one = c; } return one; }
 
-/** So many rays go out from the middle of a head to find its edge. */
-const RAYS = 56;
+/** A head whose edge is not known (yet): a plain egg. */
+const EGG = Array.from({ length: RAYS }, (_, k) => Math.hypot(58 * Math.cos((k * 2 * Math.PI) / RAYS), 76 * Math.sin((k * 2 * Math.PI) / RAYS)));
 /**
- * The edge of each head as it is on a baked size: { x0, x1, y0 = where something is in its cell (the empty rest costs time too), tall, cut = the
- * black shape behind it, a little larger than it, with its neck and without }. A shape is filled in a fifth of the time a turned picture takes.
+ * The edge of the head h in the view v: { x0, x1, y0 = where something is in its cell (the empty rest costs time too), tall, cut = the black
+ * shape behind it, a little larger than it, with its neck and without }. A shape is filled in a fifth of the time a turned picture takes.
  */
-function edgesOf(l) {
-  const n = l.pic.width, w = W * l.s; let d = null; try { d = l.pic.getContext('2d').getImageData(0, 0, n, l.pic.height).data; } catch { /* a picture from a file may not be read: a plain egg */ }
-  const at = (i, x, y) => (d && x >= 0 && y >= 0 && x < w - 1 && y < w - 1 ? d[(Math.floor(rowOf(i) * w + y) * n + Math.floor(colOf(i) * w + x)) * 4 + 3] : 0);
-  return Array.from({ length: COUNT }, (_, i) => {
-    const far = Array.from({ length: RAYS }, (_, k) => {
-      const a = (k * 2 * Math.PI) / RAYS, c = Math.cos(a), z = Math.sin(a); if (!d) return Math.hypot(58 * c, 76 * z);
-      let r = 125; while (r > 20 && at(i, (PAD + AXIS + r * c) * l.s, (PAD + MIDDLE + r * z) * l.s) < 120) r -= 2; return r;
-    });
-    // (loose hair makes it restless: evened out, but never into the head)
-    for (let n2 = 0; n2 < 3; n2++) { const o = far.slice(); o.forEach((r, k) => { far[k] = Math.max(r, (o[(k + RAYS - 1) % RAYS] + 2 * r + o[(k + 1) % RAYS]) / 4); }); }
-    const shape = (low) => {
-      const p = new Path2D(), pt = far.map((r, k) => { const a = (k * 2 * Math.PI) / RAYS, z = Math.sin(a), m = Math.min(r + OUT, z > 0.05 ? (low - MIDDLE) / z : 999); return [m * Math.cos(a), m * z]; });
-      const mid = (k) => [0, 1].map((q2) => (pt[k % RAYS][q2] + pt[(k + 1) % RAYS][q2]) / 2);
-      p.moveTo(...mid(RAYS - 1)); pt.forEach((q2, k) => p.quadraticCurveTo(...q2, ...mid(k))); p.closePath(); return p;
-    };
-    const xs = far.map((r, k) => r * Math.cos((k * 2 * Math.PI) / RAYS)), up = Math.max(...far.map((r, k) => -r * Math.sin((k * 2 * Math.PI) / RAYS)));
-    return { x0: Math.max(0, PAD + AXIS + Math.min(...xs) - 9), x1: Math.min(W, PAD + AXIS + Math.max(...xs) + 9), y0: Math.max(0, PAD + MIDDLE - up - 9), tall: shape(END), cut: shape(CHIN + OUT) };
-  });
+function edgeOf(h, v) {
+  if (h.edges[v]) return h.edges[v];
+  const A = h.far ? h.far[FROM[v]] : EGG, B = h.far ? h.far[TO[v]] : EGG, t = PART[v]; let x0 = 0, x1 = 0, y0 = 0;
+  for (let k = 0; k < RAYS; k++) { const r = (FAR[k] = A[k] + (B[k] - A[k]) * t), x = r * COS[k], y = r * SIN[k]; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; }
+  const all = !h.far;   // (nothing of him is cut off when his edge is not known)
+  return (h.edges[v] = { x0: all ? 0 : Math.max(0, PAD + AXIS + x0 - 9), x1: all ? W : Math.min(W, PAD + AXIS + x1 + 9), y0: all ? 0 : Math.max(0, PAD + MIDDLE + y0 - 9), tall: shape(END), cut: shape(CHIN + OUT) });
+}
+// (plain loops: when two teams turn, fourteen of these are made in one picture)
+const COS = Float64Array.from({ length: RAYS }, (_, k) => Math.cos((k * 2 * Math.PI) / RAYS)), SIN = Float64Array.from({ length: RAYS }, (_, k) => Math.sin((k * 2 * Math.PI) / RAYS)), FAR = new Float64Array(RAYS), EX = new Float64Array(RAYS), EY = new Float64Array(RAYS);
+/** The round shape through the ends of the rays FAR, OUT further out, not below `low`. */
+function shape(low) {
+  const p = new Path2D(), n = RAYS - 1;
+  for (let k = 0; k < RAYS; k++) { const z = SIN[k], m = Math.min(FAR[k] + OUT, z > 0.05 ? (low - MIDDLE) / z : 999); EX[k] = m * COS[k]; EY[k] = m * z; }
+  p.moveTo((EX[n] + EX[0]) / 2, (EY[n] + EY[0]) / 2);
+  for (let k = 0; k < RAYS; k++) { const o = k < n ? k + 1 : 0; p.quadraticCurveTo(EX[k], EY[k], (EX[k] + EX[o]) / 2, (EY[k] + EY[o]) / 2); }
+  p.closePath(); return p;
 }
 
 const heads = new Map();
@@ -121,55 +115,135 @@ const isSheet = (img) => img.naturalWidth > 0 && img.naturalWidth * ROWS === img
 export function headOf(person) {
   if (!hasFace(person) || !faceURL(person, 'turn') || typeof document === 'undefined') return null;
   let h = heads.get(person);
-  if (h && !h.lost) { heads.delete(person); heads.set(person, h); return h; }
+  if (h && !h.lost) { heads.delete(person); heads.set(person, h); if (h.told && !h.ways) askWays(h); return h; }
   const it = loadFace(person, 'turn', (ok) => {
     if (!ok || !isSheet(it.img)) { h.lost = true; return; }
     // (one size at a time: together they would hold up a phone)
-    const sizes = []; for (const [s, lit] of SIZES) later(() => { sizes.push(bake(half(it.img, s), s, lit)); });
-    later(() => { h.edges = edgesOf(sizes[2]); h.sizes = sizes; h.ready = true; });
+    const sizes = []; for (const [s, lit] of SIZES) { let less = null; later(() => { less = half(it.img, s); }); later(() => { sizes.push(bake(less, s, lit)); less = null; }); }
+    later(() => { h.sizes = sizes; h.done(); });
   });
   if (!it) return null;
-  heads.set(person, (h = { person, ready: false, lost: false, sizes: [], edges: null, big: null }));
+  heads.set(person, (h = { person, ready: false, lost: false, sizes: [], far: null, edges: [], ways: null, at: [], told: false, asks: false, big: null, done() { h.ready = h.told && h.sizes.length > 0; } }));
+  askWays(h);
   if (heads.size > MOST) heads.delete(heads.keys().next().value);
   return h;
+}
+/** Fetches his ways and his edge, a small picture of its own. Without it he has the drawn views alone; it is asked for again in the next match. */
+function askWays(h) {
+  if (h.asks) return; h.asks = true;
+  const it = loadFace(h.person, 'ways', (ok) => later(() => {
+    const w = COLS * POINTS, t = ROWS * POINTS; h.asks = false;
+    if (ok && it.img.naturalWidth === w && it.img.naturalHeight === t) try {
+      const c = document.createElement('canvas'); c.width = w; c.height = t; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(it.img, 0, 0);
+      h.far = edgesFrom(g.getImageData(0, 0, w, t).data, COLS); h.edges = []; h.ways = it.img; askCard();
+    } catch (err) { /* a picture from a file on the disk may be shown and not read */ }
+    h.told = true; h.done();
+  }));
+  if (!it) { h.asks = false; h.told = true; }
 }
 /** Whether his head is still on its way: he has one, and it is neither here nor lost. */
 export const headComing = (person) => { const h = headOf(person); return !!h && !h.ready && !h.lost; };
 /** Fetches the heads and skins of these players ({ id: 'KH01-3' }) ahead of their match. Nobody waits for them. */
 export function warmHeads(players) { for (const p of players || []) { const who = personOf(p && p.id); headOf(who); skinOf(who); } }
-/** The large sheet of a player, for whom the camera comes near (a goal, an entrance): asked for a little ahead. Only the last three are kept. */
-const NEAR_MOST = 3, large = [];
+/** The large sheet of a player, for whom the camera comes near (a goal, an entrance): asked for a little ahead. Only two are kept. */
+const NEAR_MOST = 2, NEAR_MS = 700, large = [];
+const oldest = (n) => { let k = 0; for (let i = 1; i < n; i++) if (large[i].big.seen < large[k].big.seen) k = i; return k; };
+/** Whether there is room for one more: a sheet somebody was drawn from a moment ago is not taken away, or three men close by would take it from each other in every picture. */
+const nearRoom = () => large.length < NEAR_MOST || performance.now() - large[oldest(large.length)].big.seen > NEAR_MS;
 export function sharpHead(person) {
   const h = headOf(person); if (!h || h.big || !faceURL(person, 'turnBig')) return;
-  h.big = { src: null, cells: new Map() };
-  const big = h.big, it = loadFace(person, 'turnBig', (ok) => { if (!ok || !isSheet(it.img)) return;
+  h.big = { src: null, cells: new Map(), asked: new Set(), seen: performance.now() };
+  const big = h.big, it = loadFace(person, 'turnBig', (ok) => { if (!ok || !isSheet(it.img) || h.big !== big) return;
     // (unpacked beforehand, away from the match: the first look at so large a picture would hold it up)
-    if (typeof createImageBitmap !== 'function') { big.src = it.img; return; }
-    createImageBitmap(it.img).then((b) => { if (h.big === big) big.src = b; else b.close(); }, () => { big.src = it.img; });
+    const high = it.img.naturalHeight / ROWS, rows = Array.from({ length: ROWS }, (_, y) => y * high), plain = () => { big.src = rows.map((y) => { const c = sheet(it.img.naturalWidth, high); c.getContext('2d').drawImage(it.img, 0, -y); return c; }); };
+    if (typeof createImageBitmap !== 'function') { later(plain); return; }
+    // (row by row: the whole of it is forty million bytes, and only the rows he is seen from go to the graphics card)
+    Promise.all(rows.map((y) => createImageBitmap(it.img, 0, y, it.img.naturalWidth, high))).then((l) => { if (h.big === big) big.src = l; else l.forEach((b) => b.close()); }, () => later(plain));
   });
   large.push(h);
-  if (large.length > NEAR_MOST) { const o = large.shift(), b = o.big; o.big = null; if (b && b.src && b.src.close) b.src.close(); }
+  if (large.length > NEAR_MOST) { const o = large.splice(oldest(large.length - 1), 1)[0], b = o.big; o.big = null; if (b) { for (const l of b.cells.values()) if (card) card.drop(l.pic); for (const l of b.src || []) if (l.close) l.close(); } }
 }
+/** The graphics card, which makes the views in between (between.js onCard); null: there is none; undefined: not asked yet, or it has gone (a phone takes it away from a page in the background). */
+let card;
+let tries = 0;
+function askCard() {
+  if (card !== undefined) return; card = null; card = onCard(MOST_PX);
+  // (right after it was taken away there may be none yet: asked again a few times)
+  if (card) tries = 0; else if (tries < 4) { tries += 1; setTimeout(() => { if (!card) { card = undefined; askCard(); } }, 1500 * tries); }
+}
+/** The sizes at which large views are made (px to a unit), and the px of the largest. */
+const LEVELS = [0.75, 1, 1.4, 2], MOST_PX = W * 2;
 /** So many large views of a head are kept, and so long (ms) nothing may go by before one more is made in the middle of a picture. */
-const KEPT = 14, PAUSE_MS = 6; let madeAt = -1e9;
+const KEPT = 16, PAUSE_MS = 6; let bakedAt = -1e9;
+const keep = (map, key, l) => { map.delete(key); map.set(key, l); if (map.size > KEPT) { const [k, o] = map.entries().next().value; map.delete(k); if (card) card.drop(o.pic); } return l; };
 /**
- * A view from the large sheet, made as large as it is needed now and no larger than it came. It is made at once, or he would be blurred for a moment
- * at every step of a turn; but only one in a picture: who comes second is drawn from the small sheet until the next.
+ * A drawn view from the large sheet, made at the size s. It is made at once, or he would be blurred for a moment at every step of a turn; but
+ * only one in a picture: who comes second is drawn from what there is until the next. The views beside it are made in the pauses.
  */
-function largeCell(h, i, k) {
-  if (!h.big) sharpHead(h.person);
-  const b = h.big; if (!b || !b.src) return null;
-  const most = (b.src.naturalHeight || b.src.height) / ROWS / CELL, had = b.cells.get(i), want = Math.min(most, k * 1.15);
-  if (had && had.s >= want * 0.86) { b.cells.delete(i); b.cells.set(i, had); return had; }
-  if (performance.now() - madeAt < PAUSE_MS) return had || null;
-  const l = bake(b.src, Math.min(most, k * 1.5), 0.12, i); madeAt = performance.now();
-  b.cells.delete(i); b.cells.set(i, l); if (b.cells.size > KEPT) b.cells.delete(b.cells.keys().next().value);
-  return l;
+function largeCell(b, i, s, now = true) {
+  const had = b.cells.get(i); if (had && had.s >= s) return now ? keep(b.cells, i, had) : had;
+  if (now && performance.now() - bakedAt < PAUSE_MS) return had || null;
+  if (now) bakedAt = performance.now();
+  if (had && card) card.drop(had.pic);
+  return keep(b.cells, i, bake(b.src[rowOf(i)], s, 0.12, i));
 }
-/** The size to draw from at k device pixels to a unit of the sheet: never shrunk to less than half and, when his large sheet is here, not blown up. */
-function sizeFor(h, k) {
-  for (const l of h.sizes) if (k <= l.s) return l;
-  return largeCell(h, cell, k) || h.sizes[h.sizes.length - 1];
+const ahead = (b, i, s) => { const key = i + s / 10; if (b.asked.has(key)) return; b.asked.add(key); later(() => { b.asked.delete(key); if (b.src) largeCell(b, i, s, false); }); };
+
+/** The view v of h from the pictures a and b of its two neighbours, n x n px, on the canvas of the card; null without one. */
+function between(h, v, n, a, b) {
+  if (!card || !h.ways) return null;
+  const pic = card(n, a, b, h.ways, (h.at[FROM[v]] = h.at[FROM[v]] || partOf(FROM[v])), PART[v], PAD, CELL); if (!pic) { card = undefined; later(askCard); } return pic || null;
+}
+/** Where cell i lies on a whole sheet, and a picture that is one cell. */
+const partOf = (i) => new Float32Array([colOf(i) / COLS, rowOf(i) / ROWS, 1 / COLS, 1 / ROWS]), WHOLE = new Float32Array([0, 0, 1, 1]);
+const cellAt = (l, i) => l.cells[i] || (l.cells[i] = { pic: l.pic, at: partOf(i) });
+
+/** Small views in between are kept, so many bytes of them; the canvas of the oldest one is used again. */
+const MADE_MOST = 24e6, line = []; let bytes = 0;
+/** So many of them are made in one picture of the match; when more men turn at once, the others wait at the nearest degree there is. */
+const AT_ONCE = 3; let made = 0, madeAt = -1e9;
+function room() { const t = performance.now(); if (t - madeAt > PAUSE_MS) made = 0; if (made >= AT_ONCE) return false; made += 1; madeAt = t; return true; }
+/** The view next to v that is there already, no further off than the nearest drawn one; null when that one is as good. */
+function nextTo(l, v) {
+  const far = Math.min(PART[v], 1 - PART[v]) * (v >= GLAD || (v > 90 && v < 270) ? 10 : 5), on = (n) => (v >= GLAD ? n : (n + GLAD) % GLAD);
+  for (let d = 1; d < far - 0.01; d++) { const p = l.made[on(v - d)] || l.made[on(v + d)]; if (p) return p; }
+  return null;
+}
+/** The view v at the kept size l: made from its neighbours once, and then there. */
+function smallView(h, l, v) {
+  if (l.made[v]) return l.made[v];
+  if (!card || !h.ways) return null;
+  if (!room()) return nextTo(l, v);
+  const n = Math.round(W * l.s), pic = between(h, v, n, cellAt(l, FROM[v]), cellAt(l, TO[v])); if (!pic) return null;
+  let on = null; while (line.length && bytes + n * n * 4 > MADE_MOST) { const o = line.shift(); bytes -= o.pic.width * o.pic.width * 4; o.l.made[o.v] = null; if (o.pic.width === n) on = o.pic; }
+  if (!on) on = sheet(n, n); const g = on.getContext('2d'); g.clearRect(0, 0, n, n); g.drawImage(pic, 0, 0, n, n, 0, 0, n, n); line.push({ l, v, pic: on }); bytes += n * n * 4;
+  return (l.made[v] = on);
+}
+// what the head that is being printed is taken from: a picture, its px to a unit, and where the cell begins on it (units)
+let from = null, size = 1, offX = 0, offY = 0;
+const take = (pic, s, x, y) => { from = pic; size = s; offX = x; offY = y; };
+/** Takes the view v from his large sheet at k device pixels to a unit; false while there is nothing of it. */
+function takeLarge(h, v, k) {
+  if (!h.big && nearRoom()) sharpHead(h.person);
+  const b = h.big; if (b) b.seen = performance.now(); if (!b || !b.src) return false;
+  const most = b.src[0].height / CELL, s = Math.min(most, LEVELS.find((l) => l >= k) || most), i = FROM[v], o = TO[v];
+  let A = null, B = null;
+  if (PART[v] && card && h.ways) {
+    const beside = (n) => (i >= ROUND ? Math.max(ROUND, Math.min(CELLS - 1, n)) : (n + ROUND) % ROUND);
+    for (const n of [beside(o + 1), beside(i - 1)]) { const c = b.cells.get(n); if (!c || c.s < s) ahead(b, n, s); }
+    A = largeCell(b, i, s); B = largeCell(b, o, s);
+    // (one of them is still to be made: for this one picture its place is taken by the largest of the kept ones. They need not be of one size)
+    if (A || B) { const less = h.sizes[h.sizes.length - 1], m = A && (!B || A.s >= B.s) ? A : B, pic = between(h, v, m.pic.width, A || cellAt(less, i), B || cellAt(less, o)); if (pic) { take(pic, m.s, 0, 0); return true; } }
+    return false;
+  }
+  A = B = largeCell(b, nearest(v), s);
+  const l = PART[v] < 0.5 ? A || B : B || A; if (l) take(l.pic, l.s, 0, 0); return !!l;
+}
+/** Chooses it for k device pixels to a unit of the sheet: never shrunk to less than half and, when his large sheet is here, not blown up. */
+function choose(h, v, k) {
+  let l = h.sizes.find((o) => k <= o.s); if (!l) { if (takeLarge(h, v, k)) return; l = h.sizes[h.sizes.length - 1]; }
+  const p = PART[v] ? smallView(h, l, v) : null; if (p) { take(p, l.s, 0, 0); return; }
+  const i = nearest(v); take(l.pic, l.s, colOf(i) * W, rowOf(i) * W);
 }
 
 /* ------------------------------------------------------------------ the head on its neck */
@@ -177,26 +251,26 @@ function sizeFor(h, k) {
 /** How far the middle of the head is from the root of the neck, in parts of the way from the chest to the drawn head; that way, stretched (m of his body). */
 const NECK_LEN = 0.265, OUTWARD = ((END - 2 - MIDDLE) * HEAD_H) / TALL / (NECK_LEN * 0.92);
 // where the head of the man that is being printed lies (one man at a time)
-let head = null, cell = 0, ca = 1, sa = 0, q = 1, flip = 1, mx = 0, my = 0, foot = END, near = 1;
+let head = null, view = 0, ca = 1, sa = 0, q = 1, mx = 0, my = 0, foot = END, near = 1;
 /** Looks once where his head is: j his joints, h the head, px device pixels a metre of the pitch. */
 export function aimHead(j, h, px) {
   const u = j.u, vx = (j.x[3] - j.x[1]) / u, vy = (j.y[3] - j.y[1]) / u, wide = Math.min(1, Math.abs(vx) / NECK_LEN), len = Math.hypot(vx, vy) / NECK_LEN;
   // the angle from the neck to the head. Whoever bends down towards us has a short neck on the picture that points nowhere: then his head stays upright
   const a = Math.atan2(vx, -vy + 0.6 * NECK_LEN * (1 - wide));
-  head = h; cell = viewOf(j); flip = mirrored(j, cell) ? -1 : 1; ca = Math.cos(a); sa = Math.sin(a); q = (HEAD_H * u) / TALL; near = q * px;
+  head = h; view = viewOf(j); ca = Math.cos(a); sa = Math.sin(a); q = (HEAD_H * u) / TALL; near = q * px;
   mx = j.x[1] + vx * u * OUTWARD; my = j.y[1] + vy * u * OUTWARD;
   // a short neck goes in behind the chin
   foot = CHIN + 3 + (END - CHIN - 3) * Math.max(0, Math.min(1, (len - 0.5) / 0.32));
 }
-const lay = (c) => { c.save(); c.transform(ca * q * flip, sa * q * flip, -sa * q, ca * q, mx, my); };
+const lay = (c) => { c.save(); c.transform(ca * q, sa * q, -sa * q, ca * q, mx, my); };
 /** The black behind him, a little larger than his head: with it he stands off the grass as the rest of him does. */
-export function headEdge(c) { const e = head.edges[cell]; lay(c); c.fillStyle = INK; c.fill(foot > (CHIN + END) / 2 ? e.tall : e.cut); c.restore(); }
+export function headEdge(c) { const e = edgeOf(head, view); lay(c); c.fillStyle = INK; c.fill(foot > (CHIN + END) / 2 ? e.tall : e.cut); c.restore(); }
 /** Whether his neck is seen: then skin is in the opening of his shirt and a collar round it. */
 export const neckSeen = () => foot > CHIN + 14;
 /** The head itself. */
 export function headFace(c) {
-  const l = sizeFor(head, near), s = l.s, e = head.edges[cell], w = e.x1 - e.x0, h = PAD + foot - e.y0;
-  lay(c); c.drawImage(l.pic, ((l.one ? 0 : colOf(cell) * W) + e.x0) * s, ((l.one ? 0 : rowOf(cell) * W) + e.y0) * s, w * s, h * s, e.x0 - AXIS - PAD, e.y0 - MIDDLE - PAD, w, h); c.restore();
+  choose(head, view, near); const s = size, e = edgeOf(head, view), w = e.x1 - e.x0, h = PAD + foot - e.y0;
+  lay(c); c.drawImage(from, (offX + e.x0) * s, (offY + e.y0) * s, w * s, h * s, e.x0 - AXIS - PAD, e.y0 - MIDDLE - PAD, w, h); c.restore();
 }
 
 /* ------------------------------------------------------------------ the skin */
