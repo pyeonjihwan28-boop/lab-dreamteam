@@ -316,7 +316,6 @@ const PLACES = {
       });
       for (let x = X0; x < X1; x += 10.5) box(g, x, 107.4, 8.8, 1.5, '#57505f');
     },
-    () => inside(g, -1, -1, W + 2, 104, () => { shade(g, [[[-4, -4], [W + 5, -4], [W + 5, 107], [W - 5.4, 107], [W - 5.4, 9.5], [-4, 9.5]]], 0.25, '#120a20', 1.4); g.globalAlpha = 0.05; shape(g, [[-1, 9.5], [W - 5.4, 9.5], [W - 5.4, 104], [-1, 104]], '#ffb060'); g.globalAlpha = 1; }),
   ] }),
   /** 본관 앞 중앙 운동장: a running track round the pitch, benches, the main building with its clock tower. */
   track: (g, o, v) => ({ sets: [farSet(2, -8.9, MIXED, 0.62), sideSet(2, 11.6, [-1, 4, 5, 2, 4, 3, 5, 4, -1], [-1, 0, 1, 3, 0, 2, 1, 0, -1], 0.42)], jobs: [
@@ -416,8 +415,6 @@ const PLACES = {
       if (seen(cam, x - 7, 8)) flag(ctx, x, -5.4 - d * 1.6, 4.6 + d * 0.5, 5.6, 3.1, flagInks(e.inks[a]), e.t + (e.joy && e.joy.side === a ? e.t : 0), i * 1.9, e.still); }
     for (const [d, y] of [[9.4, 6], [11.6, 27], [10, 74], [12, 97]]) for (const a of [0, 1]) { const x = a ? W + d + 2 : -d + 3; if (seen(cam, x - 7, 8)) flag(ctx, x, y, 5, 5, 2.9, flagInks(e.inks[a]), e.t, y, e.still); }
   }, sets: [farSet(5, -4.7, [0, 1, 0, 1, 0, 1, 4, 5, 4, 5, 4, 5], 0.96), sideSet(6, 6.7, [4, 5, 4, 5, 4, 5, 4, 5, 4], [0, 1, 0, 1, 0, 1, 0, 1, 0], 0.96), nearSet([0, 1, 0, 1, 0, 1, 4, 5, 4, 5, 4, 5], 0.96)], jobs: [() => terraces(g, { rows: 5, ink: '#17121a' }), () => { box(g, X0, Y0, WIDE, 3.6, v.sky[1]); box(g, X0, Y0, WIDE, 1.2, v.sky[0]); box(g, X0, -13.2, WIDE, 0.9, v.sky[2]); box(g, MX - 17, -15.8, 34, 3, PAPER); for (const x of [MX - 15.6, MX + 12.6]) slashes(g, x, -15.2, 1.8, INK); sign(g, o, '개교기념 더비', MX, -14.3, 1.9, INK); }, () => crew(g),
-    // the stands' long shadow, and the last sun between
-    () => inside(g, -1, -1, W + 2, 104, () => { shade(g, [[[-4, -4], [W + 5, -4], [W + 5, 107], [W - 15, 107], [W - 15, 11], [-4, 11]]], 0.27, '#1c0f1e', 1.6); g.globalAlpha = 0.06; shape(g, [[-1, 11], [W - 15, 11], [W - 15, 104], [-1, 104]], '#ff9a50'); g.globalAlpha = 1; }),
   ] }),
   /** 명예의 전당 초청전: columns, the cups in their niches, a carpet; people in their good clothes. */
   hall: (g, o, v) => ({ sets: [farSet(2, -4.9, MIXED, 0.8), sideSet(3, 6.7, [...AWAY9.slice(0, 8), -1], [...HOME9.slice(0, 8), -1], 0.8)], jobs: [

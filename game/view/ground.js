@@ -175,6 +175,24 @@ function beams(g, list, ink = '#fff6dc') {
 
 /** The kinds of ground: each a list of small jobs that paint it from the bottom to the markings. */
 const KINDS = {
+  /** Grass as the published game drew it: two clean stripes, a darker edge, some sun from one corner, dark towards the ends. */
+  flat(g, v, o) {
+    const W = FIELD.w, H = FIELD.h;
+    return [
+      () => { g.fillStyle = v.shade; g.fillRect(LEFT, TOP, WORLD.w, WORLD.h); g.fillStyle = v.a; g.fillRect(0, 0, W, H); g.fillStyle = v.b; for (let i = 0; i * STRIPE < W; i += 2) g.fillRect(i * STRIPE, 0, STRIPE, H); },
+      () => {
+        const u = (W * H) / (W * W + H * H), sun = g.createLinearGradient(0, 0, 2 * H * u, 2 * W * u);          // its edges run from corner to corner
+        if (sun) { sun.addColorStop(0, 'rgba(255,255,255,.08)'); sun.addColorStop(0.6, 'rgba(255,255,255,0)'); g.fillStyle = sun; g.fillRect(0, 0, W, H); }
+      },
+      () => drawLines(g, v.line, o.line),
+      () => {
+        g.save(); g.translate(LEFT, TOP); g.scale(WORLD.w, WORLD.h);
+        const edge = g.createRadialGradient(0.5, 0.46, 0, 0.5, 0.46, 0.78);
+        if (edge) { edge.addColorStop(0.55, 'rgba(0,0,0,0)'); edge.addColorStop(1, 'rgba(0,0,0,.42)'); g.fillStyle = edge; g.fillRect(0, 0, 1, 1); }
+        g.restore();
+      },
+    ];
+  },
   /** Grass: stripes, a second cut across them, patches, blades, earth where feet were. */
   grass(g, v, o) {
     const { k, make, line } = o, r = seeded(v.seed), t = {}, narrow = v.mow === 'park' ? STRIPE / 2 : STRIPE;
@@ -319,7 +337,7 @@ function lightJobs(g, v) {
  */
 export function groundJobs(g, o) {
   const v = venueOf(o.venue);
-  return [...KINDS[v.ground](g, v, o), ...lightJobs(g, v)];
+  return v.flat ? KINDS.flat(g, v, o) : [...KINDS[v.ground](g, v, o), ...lightJobs(g, v)];
 }
 /**
  * The shade of clouds that drift over an open ground by day: one small soft picture that repeats, painted once and laid over the
@@ -341,7 +359,9 @@ export function clouds(make, seed) {
 /** The ground in its plainest dress, straight onto the picture: for the few pictures until the painted one is there. */
 export function plainGround(ctx, { venue, line }) {
   const v = venueOf(venue);
-  ctx.fillStyle = v.a; ctx.fillRect(WORLD.x, WORLD.y, WORLD.w, WORLD.h); ctx.fillStyle = v.b;
+  ctx.fillStyle = v.flat ? v.shade : v.a; ctx.fillRect(WORLD.x, WORLD.y, WORLD.w, WORLD.h);
+  if (v.flat) { ctx.fillStyle = v.a; ctx.fillRect(0, 0, FIELD.w, FIELD.h); }
+  ctx.fillStyle = v.b;
   for (let i = 0; i * STRIPE < FIELD.w; i += 2) ctx.fillRect(i * STRIPE, 0, STRIPE, FIELD.h);
   drawLines(ctx, v.line, line);
 }

@@ -18,6 +18,7 @@ const ease = (t) => 1 - (1 - Math.min(1, Math.max(0, t))) ** 3;
  * its cloud and in how many poses it goes, scar = [the ink of a mark, how strong, the ink of the scratches in it].
  */
 const STUFF = {
+  flat: (v) => ({ bits: [mix(v.a, '#a8cf6a', 0.55), mix(v.a, PAPER, 0.25), v.shade], dust: mix(v.a, PAPER, 0.3), poses: 2, scar: [v.shade, 0.34, mix(v.a, v.shade, 0.5)] }),
   grass: (v) => ({ bits: [mix(v.a, '#a8cf6a', 0.55), '#6d5631', v.shade], dust: mix(v.a, '#e6dcb4', 0.4), poses: 2, scar: [mix(v.shade, '#3b2f17', 0.55), 0.62, mix(v.a, '#a99f62', 0.5)] }),
   dirt: (v) => ({ bits: [mix(v.a, '#e0c391', 0.5), mix(v.a, '#c9a878', 0.3), v.shade], dust: mix(v.a, '#ecd5aa', 0.58), poses: 5, scar: [v.shade, 0.5, mix(v.a, '#d2b283', 0.5)] }),
   turf: (v) => ({ bits: ['#0b100d', '#0b100d', mix(v.a, '#8fd49a', 0.4)], dust: mix(v.a, PAPER, 0.3), poses: 2, scar: [mix(v.a, PAPER, 0.2), 0.34, '#0b100d'] }),
@@ -105,7 +106,7 @@ function scuff(g, m, [ink, strong, fine]) {
 /** v = the venue, inks = the teams' colours, me = the side that watches (-1: nobody's), cup = a won match ends in paper, low = less of it. */
 export class Fx {
   constructor({ v, inks, me = -1, cup = false, low = false }) {
-    Object.assign(this, { v, inks, me, cup, low, out: STUFF[v.ground](v), g: null, marks: [], jolt: null, joy: null, party: null, kick: null });
+    Object.assign(this, { v, inks, me, cup, low, out: STUFF[v.flat ? 'flat' : v.ground](v), g: null, marks: [], jolt: null, joy: null, party: null, kick: null });
     this.bits = pool(low ? 16 : 44, () => ({ t0: -1e9, end: 0, x: 0, y: 0, vx: 0, vy: 0, vz: 0, s: 0, ink: '', r: 0, w: 0 }));
     this.puffs = pool(low ? 6 : 18, () => ({ t0: -1e9, x: 0, y: 0, s: 0, n: 0 }));
     this.stroke = new Stroke(); this.on = new Map(); this.steps = new Float32Array(28).fill(-99); this.scuffs = []; this.went = new Float32Array(56); this.told = 0;
@@ -183,7 +184,7 @@ export class Fx {
     if (!hot || p.act) return;
     if (hard > 6.2 && dx * w[k] + dy * w[k + 1] < 0 && Math.hypot(w[k], w[k + 1]) > 3.5 && now - w[k + 2] > 520) {
       w[k + 2] = now; const n = this.seed += 1, m = { x: p.x, y: p.y, a: Math.atan2(-dy, -dx), l: 0.7 + luck(n, 3) * 0.7, seed: n % 997 };   // on the way he had
-      this.scuffs.push(m); if (this.scuffs.length > SCUFFS) this.scuffs.shift(); if (this.g) scuff(this.g, m, this.out.scar);
+      if (!this.v.flat) { this.scuffs.push(m); if (this.scuffs.length > SCUFFS) this.scuffs.shift(); if (this.g) scuff(this.g, m, this.out.scar); }
       if (!calm) { this.spray(p.x, p.y, -dx, -dy, this.low ? 1 : 3, 0.12, now); if (dusty) this.puff(p.x, p.y, 1.1, now); }
     }
     if (calm || v < 7.5) return;

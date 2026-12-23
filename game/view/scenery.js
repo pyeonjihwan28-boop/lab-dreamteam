@@ -91,7 +91,7 @@ export function createScenery({ venue = 'night', inks = ['#fbf8ee', '#ff7a3d'], 
     if (!g) { still = null; jobs = []; return; }
     g.setTransform(k, 0, 0, k, -WORLD.x * k, -WORLD.y * k);
     const o = { venue, k, dpr: dots, make, line: Math.max(0.3, (2 * dots) / k) }, place = placeOf(g, o), people = anew || !crowd ? new Crowd({ v, inks, k, make, sets: place.sets, room: (grade.mb * 1e6) / 4 - WORLD.w * WORLD.h * k * k, most: quality === 'top' ? 22 : 16 }) : null;
-    jobs = [...groundJobs(g, o), () => { goalShade(g, v.shade); for (const x of [0, FIELD.w]) for (const y of [0, FIELD.h]) drawFlag(g, x, y, 'shade', { ink: v.shade }); }, ...place.jobs, () => { still = pic; size = k; fx.fit(g); life = place.life; if (v.light === 'day' && grade.sky && !sky) sky = clouds(make, v.seed); }, ...(people ? [...people.jobs(), () => { crowd = people; }] : []), tidy];
+    jobs = [...groundJobs(g, o), () => { goalShade(g, v.shade); for (const x of [0, FIELD.w]) for (const y of [0, FIELD.h]) drawFlag(g, x, y, 'shade', { ink: v.shade }); }, ...place.jobs, () => { still = pic; size = k; fx.fit(g); life = place.life; if (v.light === 'day' && !v.flat && grade.sky && !sky) sky = clouds(make, v.seed); }, ...(people ? [...people.jobs(), () => { crowd = people; }] : []), tidy];
   };
   const start = (to) => {
     const n = (fits += 1), late = lettersToCome();
