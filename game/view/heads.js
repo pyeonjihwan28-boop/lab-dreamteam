@@ -1,35 +1,36 @@
 // view/heads.js - the heads and the skin of the men of a match, from the pictures of the players (faces.js; the user's "경기 자체에 선수 얼굴 넣어,
-// 모든 애니메이션에 얼굴 나오는 선수", 2026-12-23): one sheet for each player, his head seen from five sides and once more in joy. Which of them
+// 모든 애니메이션에 얼굴 나오는 선수", 2026-12-23): one sheet for each player, his head seen from all sides, every 5 degrees ("72방향"), and once more in joy. Which of them
 // is drawn follows from where he looks; the head stands on the neck of the drawn body and leans with it (figure.js calls this).
 // The skin is measured once by the tool that cuts the sheets, as a colour and a grain of the picture and nothing else; every bare part of
 // his body is painted with it. Whoever has no sheet, or whose sheet has not come, keeps the drawn head and the ink of everybody.
 //
-// A sheet is 6 cells of 192 px beside each other: front, 45 degrees to the right, side, from behind 135 degrees, back, 45 degrees in joy. In a cell
-// the head is 150 px high from hair to chin, its top 12 px down, the neck in the middle and cut at 186. Looking left = the cell mirrored.
+// A sheet has 47 cells, eight in a row: 0 to 36 from the front to the back in steps of 5 degrees to the right, 37 to 46 in joy from 0 to 90 degrees in
+// steps of 10. A cell is 192 units wide, whatever its size in px: the head is 150 high from hair to chin, its top 12 down, the neck in the middle and cut
+// at 186. Looking left = the cell mirrored.
 
 import { faceURL, hasFace, loadFace, personOf, skinFace } from '../faces.js';
 import { INK, mix } from '../palette.js';
 
 /* ------------------------------------------------------------------ which side of the head we see */
 
-const STEP = Math.PI / 4;
+const BACK = 36, STEP = Math.PI / BACK, JOY = BACK + 1, GLAD = 10, COUNT = JOY + GLAD, COLS = 8, ROWS = Math.ceil(COUNT / COLS);
 /** Past the middle between two views the head turns on this much (rad) before the other one is taken: nobody flickers who looks along a border. */
-const KEEP = 0.16;
-/** The place of the view in joy on the sheet. */
-const JOY = 5;
+const KEEP = 0.018;
+/** So near the middle, front or back, he keeps the side he was mirrored to. */
+const SIDE = 0.03;
 /**
  * The cell of the sheet for a man whose joints are j: hx, hy = where he looks on the picture (hy > 0: towards us), glad = he cheers.
- * j.view remembers the last one (0 front .. 4 back) and j.flip whether it is mirrored: asked again without a move, it says the same.
+ * j.view remembers the last one (0 front .. BACK) and j.flip whether it is mirrored: asked again without a move, it says the same.
  */
 export function viewOf(j) {
   const a = Math.atan2(j.hx, j.hy), b = Math.abs(a);
   if (!(j.view >= 0) || Math.abs(b - j.view * STEP) > STEP / 2 + KEEP) j.view = Math.round(b / STEP) || 0;
-  if (b > KEEP && b < Math.PI - KEEP) j.flip = a < 0;
+  if (b > SIDE && b < Math.PI - SIDE) j.flip = a < 0;
   // (his joy is seen as long as his face is; from the side and from behind he looks as ever)
-  return j.glad && j.view < 2 ? JOY : j.view;
+  return j.glad && j.view <= BACK / 2 ? JOY + (j.view >> 1) : j.view;
 }
 /** Whether that cell is drawn mirrored: the front and the back never are. */
-export const mirrored = (j, cell) => cell > 0 && cell !== 4 && !!j.flip;
+export const mirrored = (j, cell) => cell > 0 && cell !== BACK && !!j.flip;
 
 /* ------------------------------------------------------------------ the sheets, made ready once */
 
@@ -40,6 +41,8 @@ export const HEAD_H = 0.43;
 const OUT = (0.027 / HEAD_H) * TALL, THIN = (0.011 / HEAD_H) * TALL, PAD = 6, W = CELL + 2 * PAD;
 /** The sizes that are kept, each half of the one before, and how much light their faces get: small and among flat inks a face looks dull. */
 const SIZES = [[0.125, 0.3], [0.25, 0.26], [0.5, 0.14]];
+/** The place of cell i on a sheet, in cells. */
+const colOf = (i) => i % COLS, rowOf = (i) => Math.floor(i / COLS);
 /** So many heads are kept: two teams and some more. */
 const MOST = 20;
 
@@ -48,7 +51,7 @@ const jobs = []; let busy = false;
 /** Work that may wait: one piece after the other, each in a moment of its own, so that no picture of the match comes late. */
 function later(fn) {
   jobs.push(fn); if (busy) return; busy = true;
-  const go = () => { const f = jobs.shift(); try { if (f) f(); } catch (err) { console.error('[heads]', err); } if (jobs.length) setTimeout(go, 24); else busy = false; };
+  const go = () => { const f = jobs.shift(); try { if (f) f(); } catch (err) { console.error('[heads]', err); } if (jobs.length) setTimeout(go, 4); else busy = false; };
   setTimeout(go, 0);
 }
 /** The shape of `src` in black, grown by r px to all sides. What is half seen through (loose hair) has no part in it, or it had a dark cloud. */
@@ -59,26 +62,32 @@ function grown(src, r) {
 }
 /** The sheet at the size s (all of it, or the one cell `only`), each head with a fine dark seam that ends at the chin: his neck goes into the collar. */
 function bake(src, s, lit = 0, only = -1) {
-  const n = only < 0 ? 6 : 1, w = W * s, h = W * s, row = sheet(n * w, h), q = row.getContext('2d'); q.imageSmoothingQuality = 'high';
-  for (let i = 0; i < n; i++) q.drawImage(src, ((only < 0 ? i : only) * src.width) / 6, 0, src.width / 6, src.height, (i * W + PAD) * s, PAD * s, CELL * s, CELL * s);
+  const one = only >= 0, n = one ? 1 : COLS, m = one ? 1 : ROWS, w = W * s, wide = n * w, h = m * w, cw = src.width / COLS, ch = src.height / ROWS, row = sheet(wide, h), q = row.getContext('2d'); q.imageSmoothingQuality = 'high';
+  for (let i = one ? only : 0; i <= (one ? only : COUNT - 1); i++) q.drawImage(src, colOf(i) * cw, rowOf(i) * ch, cw, ch, ((one ? 0 : colOf(i)) * W + PAD) * s, ((one ? 0 : rowOf(i)) * W + PAD) * s, CELL * s, CELL * s);
   if (lit) {
     // light on what is light: the face, hardly the hair, and not the neck, which belongs to the rest of his skin
-    const o = sheet(n * w, h), l = o.getContext('2d'), f = l.createLinearGradient(0, (PAD + CHIN - 50) * s, 0, (PAD + CHIN) * s); l.drawImage(row, 0, 0);
+    const o = sheet(wide, h), l = o.getContext('2d'); l.drawImage(row, 0, 0);
     // (over itself: brows, eyes and mouth darker, cheeks lighter)
     l.globalCompositeOperation = 'overlay'; l.globalAlpha = lit * 1.6; l.drawImage(row, 0, 0); l.globalAlpha = 1;
-    f.addColorStop(0, `rgba(190,186,182,${lit})`); f.addColorStop(1, 'rgba(190,186,182,0)'); l.globalCompositeOperation = 'overlay'; l.fillStyle = f; l.fillRect(0, 0, n * w, h);
+    for (let y = 0; y < m; y++) {
+      const f = l.createLinearGradient(0, (y * W + PAD + CHIN - 50) * s, 0, (y * W + PAD + CHIN) * s);
+      f.addColorStop(0, `rgba(190,186,182,${lit})`); f.addColorStop(1, 'rgba(190,186,182,0)'); l.fillStyle = f; l.fillRect(0, y * w, wide, w);
+    }
     q.globalCompositeOperation = 'source-atop'; q.drawImage(o, 0, 0);
   }
   // (the seam of a large one is made small: it is a shadow, and seventeen large pictures would hold up the match)
-  const t = Math.min(1, s), less = t < s ? sheet(n * W, W) : row; if (less !== row) { const z = less.getContext('2d'); z.imageSmoothingQuality = 'high'; z.drawImage(row, 0, 0, n * W, W); }
-  const pic = sheet(n * w, h), g = pic.getContext('2d'), seam = grown(less, THIN * t), f = seam.getContext('2d'), fade = f.createLinearGradient(0, (PAD + CHIN - 14) * t, 0, (PAD + CHIN + 2) * t);
-  fade.addColorStop(0, '#000'); fade.addColorStop(1, 'rgba(0,0,0,0)'); f.globalCompositeOperation = 'destination-in'; f.fillStyle = fade; f.fillRect(0, 0, seam.width, seam.height);
+  const t = Math.min(1, s), less = t < s ? sheet(n * W, m * W) : row; if (less !== row) { const z = less.getContext('2d'); z.imageSmoothingQuality = 'high'; z.drawImage(row, 0, 0, n * W, m * W); }
+  const pic = sheet(wide, h), g = pic.getContext('2d'), seam = grown(less, THIN * t), f = seam.getContext('2d'); f.globalCompositeOperation = 'destination-out';
+  for (let y = 0; y < m; y++) {
+    const fade = f.createLinearGradient(0, (y * W + PAD + CHIN - 14) * t, 0, (y * W + PAD + CHIN + 2) * t);
+    fade.addColorStop(0, 'rgba(0,0,0,0)'); fade.addColorStop(1, '#000'); f.fillStyle = fade; f.fillRect(0, y * W * t, seam.width, W * t);
+  }
   g.imageSmoothingQuality = 'high'; g.drawImage(seam, 0, 0, pic.width, pic.height); g.drawImage(row, 0, 0);
-  return { s, pic, one: only >= 0 };
+  return { s, pic, one };
 }
 
-/** The sheet brought down to twice the size s in halves: at one go only a few of its points would be looked at. */
-function half(src, s) { let one = src; for (let w = src.width / 2; w >= src.naturalWidth * s * 2 - 1; w /= 2) { const c = sheet(w, w / 6); c.getContext('2d').drawImage(one, 0, 0, c.width, c.height); one = c; } return one; }
+/** The sheet brought down in halves to no less than the size s: at one go only a few of its points would be looked at. */
+function half(src, s) { let one = src; for (let w = src.width / 2; w >= COLS * CELL * s - 1; w /= 2) { const c = sheet(w, (w * ROWS) / COLS); c.getContext('2d').drawImage(one, 0, 0, c.width, c.height); one = c; } return one; }
 
 /** So many rays go out from the middle of a head to find its edge. */
 const RAYS = 56;
@@ -88,11 +97,11 @@ const RAYS = 56;
  */
 function edgesOf(l) {
   const n = l.pic.width, w = W * l.s; let d = null; try { d = l.pic.getContext('2d').getImageData(0, 0, n, l.pic.height).data; } catch { /* a picture from a file may not be read: a plain egg */ }
-  const at = (i, x, y) => (d && x >= 0 && y >= 0 && x < w - 1 && y < l.pic.height ? d[(Math.floor(y) * n + Math.floor(i * w + x)) * 4 + 3] : 0);
-  return Array.from({ length: 6 }, (_, i) => {
+  const at = (i, x, y) => (d && x >= 0 && y >= 0 && x < w - 1 && y < w - 1 ? d[(Math.floor(rowOf(i) * w + y) * n + Math.floor(colOf(i) * w + x)) * 4 + 3] : 0);
+  return Array.from({ length: COUNT }, (_, i) => {
     const far = Array.from({ length: RAYS }, (_, k) => {
       const a = (k * 2 * Math.PI) / RAYS, c = Math.cos(a), z = Math.sin(a); if (!d) return Math.hypot(58 * c, 76 * z);
-      let r = 125; while (r > 20 && at(i, (PAD + AXIS + r * c) * l.s, (PAD + MIDDLE + r * z) * l.s) < 120) r -= 1; return r;
+      let r = 125; while (r > 20 && at(i, (PAD + AXIS + r * c) * l.s, (PAD + MIDDLE + r * z) * l.s) < 120) r -= 2; return r;
     });
     // (loose hair makes it restless: evened out, but never into the head)
     for (let n2 = 0; n2 < 3; n2++) { const o = far.slice(); o.forEach((r, k) => { far[k] = Math.max(r, (o[(k + RAYS - 1) % RAYS] + 2 * r + o[(k + 1) % RAYS]) / 4); }); }
@@ -107,17 +116,20 @@ function edgesOf(l) {
 }
 
 const heads = new Map();
-/** The head of a player ('KH1'): { ready, sizes, full } - drawn as soon as it is ready -, or null when he has none. Asking fetches it. */
+const isSheet = (img) => img.naturalWidth > 0 && img.naturalWidth * ROWS === img.naturalHeight * COLS;
+/** The head of a player ('KH1'): { ready, sizes } - drawn as soon as it is ready -, or null when he has none. Asking fetches it. */
 export function headOf(person) {
   if (!hasFace(person) || !faceURL(person, 'turn') || typeof document === 'undefined') return null;
   let h = heads.get(person);
   if (h && !h.lost) { heads.delete(person); heads.set(person, h); return h; }
   const it = loadFace(person, 'turn', (ok) => {
-    if (!ok || it.img.naturalWidth !== 6 * it.img.naturalHeight) { h.lost = true; return; }
-    later(() => { h.sizes = SIZES.map(([s, lit]) => bake(half(it.img, s), s, lit)); h.edges = edgesOf(h.sizes[2]); h.ready = true; });
+    if (!ok || !isSheet(it.img)) { h.lost = true; return; }
+    // (one size at a time: together they would hold up a phone)
+    const sizes = []; for (const [s, lit] of SIZES) later(() => { sizes.push(bake(half(it.img, s), s, lit)); });
+    later(() => { h.edges = edgesOf(sizes[2]); h.sizes = sizes; h.ready = true; });
   });
   if (!it) return null;
-  heads.set(person, (h = { person, ready: false, lost: false, sizes: [], edges: null, full: null, asked: false, big: null, img: it.img }));
+  heads.set(person, (h = { person, ready: false, lost: false, sizes: [], edges: null, big: null }));
   if (heads.size > MOST) heads.delete(heads.keys().next().value);
   return h;
 }
@@ -127,24 +139,35 @@ export function warmHeads(players) { for (const p of players || []) { const who 
 const NEAR_MOST = 3, large = [];
 export function sharpHead(person) {
   const h = headOf(person); if (!h || h.big || !faceURL(person, 'turnBig')) return;
-  h.big = { src: null, cells: [], asked: [] };
-  const big = h.big, it = loadFace(person, 'turnBig', (ok) => { if (ok && Math.abs(it.img.naturalWidth - 6 * it.img.naturalHeight) < 6) big.src = it.img; });
-  large.push(h); if (large.length > NEAR_MOST) large.shift().big = null;
+  h.big = { src: null, cells: new Map() };
+  const big = h.big, it = loadFace(person, 'turnBig', (ok) => { if (!ok || !isSheet(it.img)) return;
+    // (unpacked beforehand, away from the match: the first look at so large a picture would hold it up)
+    if (typeof createImageBitmap !== 'function') { big.src = it.img; return; }
+    createImageBitmap(it.img).then((b) => { if (h.big === big) big.src = b; else b.close(); }, () => { big.src = it.img; });
+  });
+  large.push(h);
+  if (large.length > NEAR_MOST) { const o = large.shift(), b = o.big; o.big = null; if (b && b.src && b.src.close) b.src.close(); }
 }
-/** A view from the large sheet, made as large as it is needed now and no larger than it came. */
+/** So many large views of a head are kept, and so long (ms) nothing may go by before one more is made in the middle of a picture. */
+const KEPT = 14, PAUSE_MS = 6; let madeAt = -1e9;
+/**
+ * A view from the large sheet, made as large as it is needed now and no larger than it came. It is made at once, or he would be blurred for a moment
+ * at every step of a turn; but only one in a picture: who comes second is drawn from the small sheet until the next.
+ */
 function largeCell(h, i, k) {
   if (!h.big) sharpHead(h.person);
   const b = h.big; if (!b || !b.src) return null;
-  const most = b.src.naturalHeight / CELL, had = b.cells[i], want = Math.min(most, k * 1.15);
-  if ((!had || had.s < want * 0.86) && !(b.asked[i] >= want)) { const s = Math.min(most, k * 1.5); b.asked[i] = s; later(() => { b.cells[i] = bake(b.src, s, 0.12, i); }); }
-  return had;
+  const most = (b.src.naturalHeight || b.src.height) / ROWS / CELL, had = b.cells.get(i), want = Math.min(most, k * 1.15);
+  if (had && had.s >= want * 0.86) { b.cells.delete(i); b.cells.set(i, had); return had; }
+  if (performance.now() - madeAt < PAUSE_MS) return had || null;
+  const l = bake(b.src, Math.min(most, k * 1.5), 0.12, i); madeAt = performance.now();
+  b.cells.delete(i); b.cells.set(i, l); if (b.cells.size > KEPT) b.cells.delete(b.cells.keys().next().value);
+  return l;
 }
-/** The size to draw from at k device pixels to a pixel of the sheet: never shrunk to less than half and, when his large sheet is here, not blown up. */
+/** The size to draw from at k device pixels to a unit of the sheet: never shrunk to less than half and, when his large sheet is here, not blown up. */
 function sizeFor(h, k) {
   for (const l of h.sizes) if (k <= l.s) return l;
-  if (k > 1) { const l = largeCell(h, cell, k); if (l) return l; }
-  if (!h.full && !h.asked) { h.asked = true; later(() => { h.full = bake(h.img, 1, 0.12); }); }
-  return h.full || h.sizes[h.sizes.length - 1];
+  return largeCell(h, cell, k) || h.sizes[h.sizes.length - 1];
 }
 
 /* ------------------------------------------------------------------ the head on its neck */
@@ -171,7 +194,7 @@ export const neckSeen = () => foot > CHIN + 14;
 /** The head itself. */
 export function headFace(c) {
   const l = sizeFor(head, near), s = l.s, e = head.edges[cell], w = e.x1 - e.x0, h = PAD + foot - e.y0;
-  lay(c); c.drawImage(l.pic, ((l.one ? 0 : cell * W) + e.x0) * s, e.y0 * s, w * s, h * s, e.x0 - AXIS - PAD, e.y0 - MIDDLE - PAD, w, h); c.restore();
+  lay(c); c.drawImage(l.pic, ((l.one ? 0 : colOf(cell) * W) + e.x0) * s, ((l.one ? 0 : rowOf(cell) * W) + e.y0) * s, w * s, h * s, e.x0 - AXIS - PAD, e.y0 - MIDDLE - PAD, w, h); c.restore();
 }
 
 /* ------------------------------------------------------------------ the skin */
@@ -203,7 +226,7 @@ export function skinOf(person) {
   const it = loadFace(person, 'turn', (ok) => later(() => {
     let m = null;
     // (a picture from a file on the disk may be shown and not read)
-    if (ok) try { const c = sheet(48, 48), g = c.getContext('2d'), n = it.img.naturalHeight; g.drawImage(it.img, CHEEK[0] * n, CHEEK[1] * n, CHEEK[2] * n, CHEEK[3] * n, 0, 0, 48, 48); m = inksFrom(g.getImageData(0, 0, 48, 48).data); } catch { m = null; }
+    if (ok) try { const c = sheet(48, 48), g = c.getContext('2d'), n = it.img.naturalHeight / ROWS; g.drawImage(it.img, CHEEK[0] * n, CHEEK[1] * n, CHEEK[2] * n, CHEEK[3] * n, 0, 0, 48, 48); m = inksFrom(g.getImageData(0, 0, 48, 48).data); } catch { m = null; }
     skins.set(person, m ? { ...inked(m), person } : null);
   }));
   if (!it) skins.set(person, null);

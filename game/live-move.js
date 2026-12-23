@@ -110,6 +110,12 @@ export const DRIBBLE_CD = 2.5;
 export const FIRST_TIME_S = 0.5;
 /** Who has just won the ball while he hammered at the tackle key (MASH_S): a pass pressed within WON_S s was one more tackle. */
 const MASH_S = 0.4, WON_S = 0.3;
+/**
+ * The press of the run key is one dribble: it waits as long as the key is down, and this long (s) after, until somebody is there to be passed,
+ * he may dribble again and has the ball under control (the user's "shift 누르는거 처리되는데 드리블 안되는 경우", 2026-12-23: it counted only in the very
+ * tick of the press).
+ */
+const GO_KEPT_S = 0.35;
 
 /* ------------------------------------------------------------------ who is steered */
 
@@ -126,8 +132,8 @@ const NEARER = 2.5, NEARER_HELD = 8, NEARER_CHOSEN = 13, SURE_S = 0.2;
 /** The ball has just been played or changed feet: a new man is what one expects, if he is better placed at all (m). */
 const NEARER_NEW = 1;
 
-/** What a match remembers of each hand (st.hand): whom it was about, how long another has been better placed, its own choice, the men tried, its tackles (the last: one that waits). */
-export const newHand = () => ({ on: -1, near: 0, mine: 0, tried: 0, wait: 0, mash: 0, won: 0, keep: 0 });
+/** What a match remembers of each hand (st.hand): whom it was about, how long another has been better placed, its own choice, the men tried, its tackles (the last: one that waits), a dribble that waits (GO_KEPT_S). */
+export const newHand = () => ({ on: -1, near: 0, mine: 0, tried: 0, wait: 0, mash: 0, won: 0, keep: 0, go: 0 });
 
 /** The man of `side` who has the ball or whom it is on its way to, or -1. */
 const ours = (st, side) => { const b = st.ball, k = b.owner >= 0 ? b.owner : b.to; return k >= 0 && st.players[k].side === side ? k : -1; };
@@ -256,7 +262,10 @@ export function presses(st, ins) {
     const how = hit('b') ? 'shot' : hit('g') ? 'through' : hit('l') ? 'lob' : hit('a') && !(h.won > 0 && b.owner === c) ? 'pass' : '';
     if (how && !had[side] && !st.ai[side]) h.mash = T(MASH_S);
     // the dribble has its own key; the key one runs with gives it too when somebody is there to be passed
-    const past = hit('c') || (hit('r') && beside(st, c));
+    if (hit('r') && had[side] && !st.ai[side]) h.go = T(GO_KEPT_S);
+    else if (how || !had[side] || me.drb > 0) h.go = 0;
+    else if (h.go > 0 && !inp.s) h.go -= 1;
+    const past = hit('c') || ((hit('r') || (h.go > 0 && b.owner === c && me.drbCd <= 0 && !busy(me) && !kicking(st, c))) && beside(st, c));
     // a press kept from before the ball arrived: the leg goes back in time for it, and it is played now that he has
     // it; dropped when the pass went elsewhere
     const buf = st.buf ? st.buf[side] : null;

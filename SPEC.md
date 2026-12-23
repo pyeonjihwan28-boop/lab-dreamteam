@@ -3395,10 +3395,13 @@ MOM 티켓 1,500 in its DEC-0014 section).
 - 2026-12-23 가로채기 also works for the man a hand steers: 0.4 m past his white circle he takes a pass of the other side (`PS.cutHand`). Men the
   game leads are as before.
 - 2026-12-23 3D heads in the match (the user's "경기 자체에 선수 얼굴 넣어", "모든 애니메이션에 얼굴 나오는 선수"): every man of a match wears the head of his
-  player, seen from five sides and in joy, and his skin on arms and legs (`view/heads.js`, pictures and `faces-list.js` in `game/faces`; `turnBig` is
+  player, seen from 72 sides (every 5 degrees; the left ones are the right ones mirrored; the user's "72방향", 2026-12-23) and in joy, and his skin on arms and legs (`view/heads.js`, pictures and `faces-list.js` in `game/faces`; `turnBig` is
   fetched for a near view only). Heads are as large as the drawn ones ("머리 키우지마"). No face stands alone on the picture any more: near the
   camera it is the man himself. After a goal the picture goes near once, not a second time ("2차 확대 하지마"); the scorer shows his back and his number when he stands ("골시 뒷모습 보이게").
 - 2026-12-23 Packs (`walkout.js packPick`): shop packs and 승리 팩 have the entrance of a draft spin: the new card with the highest OVR, and every 스타 and
   레전드 also when owned; packs opened one after the other show 루키 and 주전 short from the second on. In a pack the man has the plain drawn head, not
   his 3D face (`plain`; the user's "팩깔때는 그냥 전처럼 고정 흰색 얼굴"); in the draft he wears his own.
 - 2026-12-23 The men of the computer (친선 경기 against 컴퓨터) have the heads and the names of seven players who are not in my team (`faces.js cpuFaces`, id `cpu2:KH3`): the user's "상대 얼굴도 경기시에 되게". Other rivals are cards and have their own.
+- 2026-12-23 Shift and the dribble (the user's "shift 누르는거 처리되는데 드리블 안되는 경우"): the press of the run key is one dribble and waits (`live-move.js
+  GO_KEPT_S`): while the key is down and 0.35 s after, it begins as soon as an opponent is there to be passed, the wait of the last dribble is over
+  and he has the ball under control. A kick or the lost ball ends the waiting. Before, it counted only in the very tick of the press.

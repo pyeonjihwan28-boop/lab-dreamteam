@@ -294,6 +294,18 @@ test('the key one runs with is a dribble when somebody is there to be passed, an
   assert.ok(me.drb > 0);
 });
 
+test('the press of the run key waits for its man: held on the way to him, after the last dribble, once for one press', () => {
+  const run = { mx: 1, my: 0, s: 1, r: 1 }, meet = (x) => { const { st, me } = lab({ keep: [N] }); Object.assign(st.players[N], { x, y: MY, vx: 0, vy: 0 }); return { st, me }; };
+  const a = meet(74); step(a.st, [run, {}]); assert.equal(a.me.drb, 0, 'nobody there yet');
+  go(a.st, 2, run, () => a.me.drb > 0); assert.ok(a.me.drb > 0, 'held until he is there');
+  // let go long before: only a sprint
+  const l = meet(80); step(l.st, [run, {}]); go(l.st, 3, { mx: 1, my: 0, r: 1 }, () => l.me.drb > 0); assert.equal(l.me.drb, 0);
+  // too early after the last one: as soon as he may again
+  const w = meet(62.6); w.me.drbCd = T(0.5); step(w.st, [{ ...run, mx: 0 }, {}]); assert.equal(w.me.drb, 0);
+  let n = 0, was = 0; go(w.st, 6, { ...run, mx: 0 }, () => { if (w.me.drb > 0 && !was) n += 1; was = w.me.drb > 0; Object.assign(w.st.players[N], { x: w.me.x + 2.6, y: w.me.y, vx: 0, vy: 0, cd: 60, stun: 0 }); return false; });
+  assert.equal(n, 1, 'one press, one dribble');
+});
+
 test('a dribble is not lost: pressed while the leg goes back it holds the kick, pressed for a ball on its way it is kept', () => {
   const { st, me } = lab();
   step(st, [{ mx: 1, my: 0, b: 1, p: 50 }, {}]);
