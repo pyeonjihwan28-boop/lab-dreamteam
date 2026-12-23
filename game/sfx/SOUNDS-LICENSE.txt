@@ -1,8 +1,125 @@
-ball-kick.wav, net-swish.wav, whistle.wav, crowd-cheer.wav, metal-clang.wav
+The sounds of the game (2026-12-23): ui-1.mp3, pitch-1.mp3, crowd-1.mp3
 
-Rendered with plinkfx by Maximilian Feix (https://github.com/maximilianfeix/plinkfx, commit 0ddad9d).
-The sounds of plinkfx are dedicated to the public domain under CC0 1.0 Universal
-(https://creativecommons.org/publicdomain/zero/1.0/): use them in any project, no credit needed.
-They came to this game in the pack "Claude-Web-Soccer-Plus" the owner sent on 2026-12-22.
+Each file holds many short sounds, one after the other; ../snd/bank.js says where each lies. They were cut, mixed and
+levelled offline for this game out of
+- field recordings that their authors gave into the public domain under CC0 1.0 Universal
+  (https://creativecommons.org/publicdomain/zero/1.0/). Each one's own page on freesound.org was read on 2026-12-22/23 and
+  says so. CC0 asks for no credit; they are named here so that anybody can check;
+- sounds computed for this game (thumps under the kicks, the ring of the posts, the ball rushing past, the wooden notes of
+  the card reveal, the record and the fanfare).
+Nothing was bought, nothing comes from an AI service. The cut files are given into the public domain under CC0 as well.
+
+The recordings, and what is made of them:
+   84322  Splashdust: "flipCard.wav"
+          cards
+          https://freesound.org/s/84322/
+  213003  abstraktgeneriert: "Stamp.wav"
+          stamps
+          https://freesound.org/s/213003/
+  235713  speedygonzo: "Footsteps_Squeaky Sneakers on marble tile.wav"
+          shoes in the hall
+          https://freesound.org/s/235713/
+  319154  cmorris035: "Index Card Flips (handle business paper mvmt) 02.wav"
+          cards
+          https://freesound.org/s/319154/
+  319224  worthahep88: "Running in place Dirt Tennis Shoes.wav"
+          steps on dirt and hard ground
+          https://freesound.org/s/319224/
+  321083  BenjaminNelan: "Wooden Click"
+          buttons
+          https://freesound.org/s/321083/
+  324897  deleted_user_2104797: "Crowd Ouch.wav"
+          a few people disappointed
+          https://freesound.org/s/324897/
+  406490  Anthousai: "hit - metallic - basketball hoop pipe 01.wav"
+          post and bar
+          https://freesound.org/s/406490/
+  417554  Wakerone: "Claps Few People"
+          clapping
+          https://freesound.org/s/417554/
+  425254  TOMRORYPARSONS: "Ball Catching .wav"
+          the keeper's gloves, first touches
+          https://freesound.org/s/425254/
+  446453  UsuarioLeal: "Madera_monedaR.wav"
+          coins
+          https://freesound.org/s/446453/
+  451641  toddcircle: "basketball catch.wav"
+          the keeper's gloves
+          https://freesound.org/s/451641/
+  452621  kyles: "finger tap table counter wood various.wav"
+          buttons
+          https://freesound.org/s/452621/
+  464302  eyesonlegs: "PaperSlide.wav"
+          paper
+          https://freesound.org/s/464302/
+  474007  Gammelsmurfen778: "Body Hit On Metal Fence 1"
+          the fence of the cage
+          https://freesound.org/s/474007/
+  488472  IENBA: "Small crowd reactions"
+          a few people
+          https://freesound.org/s/488472/
+  494362  Sandermotions: "Soccer stadium Oehh.wav"
+          a missed chance
+          https://freesound.org/s/494362/
+  503079  Bruna32U: "190127_0770 chutes bola na rede.wav"
+          shots, the ball in the net, part of the post
+          https://freesound.org/s/503079/
+  504626  leonelmail: "BODY FALL - V HVY - DIRT"
+          falls
+          https://freesound.org/s/504626/
+  504925  felix.blume: "People watching a soccer game on a terrace of a bar, screaming together"
+          a few people cheering
+          https://freesound.org/s/504925/
+  521825  purchasing102: "SoccerBallKick.wav"
+          passes, headers, the ball on the ground
+          https://freesound.org/s/521825/
+  556042  Nox_Sound: "Footsteps_Mountain_Boots_Grass_Mono.wav"
+          steps on grass, slides, scuffs
+          https://freesound.org/s/556042/
+  561359  moogleoftheages: "Coin Payment"
+          coins
+          https://freesound.org/s/561359/
+  564128  snuq: "Playing cards on a wooden table"
+          cards on the table
+          https://freesound.org/s/564128/
+  565027  Anzbot: "Wooden clicks.wav"
+          buttons
+          https://freesound.org/s/565027/
+  568995  strongbot: "metal whistle.wav"
+          the referee's whistle
+          https://freesound.org/s/568995/
+  594142  Kiano.ow: "Playing with soccer ball.wav"
+          long balls, boards
+          https://freesound.org/s/594142/
+  734631  Vrymaa: "Playing cards - Shuffling deck & deal"
+          cards
+          https://freesound.org/s/734631/
+  764215  ShangusBurger: "CRWDReac_Crowd Sigh In Disappointment_ShaneVincent_GSC24_MSDEC-MKH435-Spirit.wav"
+          a goal against
+          https://freesound.org/s/764215/
+  784653  treesound1951: "stamp, stamping, document, office"
+          stamps
+          https://freesound.org/s/784653/
+  800654  Dani_S.T.: "AMB_2da_parte_Partido_futbol_Valencia_CF-Betis_postDANA_SONY_M10__48KHz_16bits"
+          the murmur of the ground and its cheers
+          https://freesound.org/s/800654/
+  813394  Luisa_Sanchez: "Catching a baseball glove"
+          the keeper's gloves
+          https://freesound.org/s/813394/
+  813410  Luisa_Sanchez: "Soccer net"
+          the net
+          https://freesound.org/s/813410/
+  829456  itmightgetloud: "CRWDReac-SOCCER_Millerntor Stadium Crowd Reaction Mood Waves 01_PHILIPP FEIT_FCSP 29.546_Sound Of Sankt Pauli"
+          the murmur of the ground and its cheers
+          https://freesound.org/s/829456/
+  853588  Wigglesworth: "Punches/hits"
+          tackles, bodies
+          https://freesound.org/s/853588/
+  853591  Wigglesworth: "A body falling to the ground, with leaf crush"
+          falls
+          https://freesound.org/s/853591/
+  870631  CHallSmith: "Group Groan 2"
+          a goal against
+          https://freesound.org/s/870631/
 
 crowd.mp3 in this folder is the owner's own file and is not played by the game.

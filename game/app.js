@@ -34,7 +34,9 @@ import { cup4View, startCup4, cup4Busy } from './cup4.js';
 import { startBgm } from './bgm.js';
 import { installFirebaseCloud, retryFirebaseCloud, firebaseProblem, firebaseProblemText } from './cloud-firebase.js';
 import { installSelectMenus, closeSelectMenu } from './select-menu.js';
-import { voices as uiVoices, installUiSounds, markPlayed } from './ui-sound.js';
+import { installUiSounds, markPlayed } from './ui-sound.js';
+import { createSound } from './snd/sound.js';
+import { bindVolumes, volumesHTML } from './snd/volumes.js';
 
 /* ------------------------------------------------------------------ helpers */
 
@@ -89,208 +91,36 @@ function ensureSettings() {
   if (!save.settings || typeof save.settings !== 'object') save.settings = { sound: true, fast: false, formation: '321' };
 }
 
-/* ------------------------------------------------------------------ sound (WebAudio synth) */
+/* ------------------------------------------------------------------ sound (snd/) */
 
-/** Master level of the synth voices (every sfx goes through it). */
-const SFX_MASTER = 0.38;
-
-let actx = null;
-let master = null;
-let noiseBuf = null;
-let lastTick = 0;
-
-function audioUnlock() {
-  try {
-    if (navigator.userActivation && !navigator.userActivation.isActive) return;
-    if (!actx) {
-      const AC = window.AudioContext || window.webkitAudioContext;
-      if (!AC) return;
-      actx = new AC();
-      master = actx.createGain();
-      // Louder at the user's request (2026-12-18 "소리 더 크게": 0.2 -> 0.45; 2026-12-20 "전체 소리 더 크게
-      // 들리게": 0.45 -> 0.9; "소리 좀 줄여" the same day: 0.9 -> 0.65; "좀만 더줄여 소리": 0.65 -> 0.5; "더 줄이기": 0.5 -> 0.38). A compressor after the master keeps
-      // overlapping voices (fanfare, goal) from clipping.
-      master.gain.value = SFX_MASTER;
-      let out = actx.destination;
-      try {
-        const comp = actx.createDynamicsCompressor();
-        comp.threshold.value = -10;
-        comp.knee.value = 6;
-        comp.ratio.value = 8;
-        comp.attack.value = 0.003;
-        comp.release.value = 0.15;
-        comp.connect(actx.destination);
-        out = comp;
-      } catch (e) { /* no compressor: plain output */ }
-      master.connect(out);
-      const len = Math.floor(actx.sampleRate * 0.6);
-      noiseBuf = actx.createBuffer(1, len, actx.sampleRate);
-      const ch = noiseBuf.getChannelData(0);
-      for (let i = 0; i < len; i++) ch[i] = Math.random() * 2 - 1;
-    }
-    if (actx.state === 'suspended') actx.resume().catch(() => {});
-  } catch (err) {
-    actx = null;
-  }
-}
-
-function tone(freq, t0, dur, { type = 'triangle', vol = 0.4, to = 0, attack = 0.006 } = {}) {
-  const o = actx.createOscillator();
-  const g = actx.createGain();
-  o.type = type;
-  o.frequency.setValueAtTime(freq, t0);
-  if (to) o.frequency.exponentialRampToValueAtTime(to, t0 + dur);
-  g.gain.setValueAtTime(0.0001, t0);
-  g.gain.exponentialRampToValueAtTime(vol, t0 + Math.min(attack, dur / 3));
-  g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
-  o.connect(g);
-  g.connect(master);
-  o.start(t0);
-  o.stop(t0 + dur + 0.03);
-}
-
-function noise(t0, dur, { vol = 0.3, freq = 1200, to = 0, q = 0.8, type = 'bandpass' } = {}) {
-  const src = actx.createBufferSource();
-  src.buffer = noiseBuf;
-  const f = actx.createBiquadFilter();
-  f.type = type;
-  f.frequency.setValueAtTime(freq, t0);
-  if (to) f.frequency.exponentialRampToValueAtTime(to, t0 + dur);
-  f.Q.value = q;
-  const g = actx.createGain();
-  g.gain.setValueAtTime(0.0001, t0);
-  g.gain.exponentialRampToValueAtTime(vol, t0 + 0.012);
-  g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
-  src.connect(f);
-  f.connect(g);
-  g.connect(master);
-  src.start(t0);
-  src.stop(t0 + dur + 0.03);
-}
-
-const SFX = {
-  click: (t) => tone(680, t, 0.05, { type: 'triangle', vol: 0.35 }),
-  tick: (t) => tone(1250, t, 0.03, { type: 'square', vol: 0.12 }),
-  spin: (t) => {
-    noise(t, 0.45, { vol: 0.45, freq: 500, to: 2600, q: 1.2 });
-    tone(180, t, 0.4, { type: 'sawtooth', vol: 0.08, to: 520 });
-  },
-  stop: (t) => {
-    tone(190, t, 0.16, { type: 'sine', vol: 0.85, to: 70 });
-    tone(900, t, 0.04, { type: 'square', vol: 0.12 });
-  },
-  reveal: (t) => {
-    tone(587, t, 0.09, { vol: 0.42 });
-    tone(880, t + 0.06, 0.16, { vol: 0.42 });
-  },
-  place: (t) => {
-    tone(300, t, 0.11, { type: 'sine', vol: 0.7, to: 520 });
-    noise(t, 0.06, { vol: 0.22, freq: 3200, type: 'highpass', q: 0.5 });
-  },
-  fanfare: (t) => {
-    [523, 659, 784, 1047].forEach((f, i) => tone(f, t + i * 0.09, i === 3 ? 0.46 : 0.15, { vol: 0.5 }));
-    [262, 330, 392, 523].forEach((f, i) => tone(f, t + i * 0.09, 0.14, { type: 'square', vol: 0.06 }));
-  },
-  record: (t) => {
-    [523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, t + i * 0.075, 0.16, { type: 'square', vol: 0.15 }));
-    [1047, 1319, 1568].forEach((f) => tone(f, t + 0.4, 0.75, { vol: 0.26 }));
-  },
-  goal: (t) => {
-    noise(t, 1.1, { vol: 0.42, freq: 900, to: 1500, q: 0.45 });
-    [392, 523, 659, 784, 1047].forEach((f, i) => tone(f, t + 0.05 + i * 0.07, 0.2, { type: 'square', vol: 0.15 }));
-  },
-  save: (t) => {
-    tone(140, t, 0.2, { type: 'sine', vol: 0.9, to: 60 });
-    noise(t, 0.12, { vol: 0.25, freq: 600 });
-    tone(440, t + 0.1, 0.36, { vol: 0.3, to: 247 });
-  },
-  miss: (t) => tone(392, t, 0.5, { vol: 0.45, to: 165 }),
-  coin: (t) => {
-    tone(988, t, 0.07, { type: 'square', vol: 0.16 });
-    tone(1319, t + 0.07, 0.26, { type: 'square', vol: 0.16 });
-  },
-  buy: (t) => {
-    tone(784, t, 0.06, { type: 'square', vol: 0.15 });
-    tone(1047, t + 0.06, 0.06, { type: 'square', vol: 0.15 });
-    tone(1568, t + 0.12, 0.24, { type: 'square', vol: 0.15 });
-  },
-  error: (t) => {
-    tone(155, t, 0.1, { type: 'square', vol: 0.2 });
-    tone(155, t + 0.14, 0.13, { type: 'square', vol: 0.2 });
-  },
-};
-// UI sounds the user asked for on 2026-12-18 ("사운드도"): hover / press / pay / open / toggle (ui-sound.js).
-Object.assign(SFX, uiVoices(tone, noise));
-
-/**
- * 효과음 파일 (2026-12-22, the user's "이것도" on the pack of sounds they sent): three short recorded effects of the
- * hand-played match beside the game (sfx/*.wav: CC0, made with plinkfx; sfx/SOUNDS-LICENSE.txt). vol is low on
- * purpose (the user asked for quieter sound three times), and every one goes through the same master and the same
- * 소리 switch as the other effects. A file that is not there (the one-file version) or not loaded yet: `else` plays
- * in its place, or nothing. gap: the same sample not twice within this many seconds.
- */
-const SAMPLES = {
-  kick: { file: 'sfx/ball-kick.wav', vol: 0.26, else: 'stop', gap: 0.06 },
-  kickSoft: { file: 'sfx/ball-kick.wav', vol: 0.11, else: '', gap: 0.12 },
-  net: { file: 'sfx/net-swish.wav', vol: 0.28, else: '', gap: 0.3 },
-  whistle: { file: 'sfx/whistle.wav', vol: 0.75, else: 'click', gap: 0.3 },
-  // the crowd at my goal (the owner's "관중 함성도 있으면 쓰고", 2026-12-22): one short cheer, never a running crowd noise
-  cheer: { file: 'sfx/crowd-cheer.wav', vol: 0.5, else: '', gap: 1.5 },
-  post: { file: 'sfx/metal-clang.wav', vol: 0.2, else: 'miss', gap: 0.3 },
-};
-const sampleBuf = new Map();   // file -> AudioBuffer | null (asked for, not there yet or not there at all)
-const sampleAt = new Map();    // name -> when it last played
-function loadSample(file) {
-  if (sampleBuf.has(file) || !actx || typeof fetch !== 'function') return;
-  sampleBuf.set(file, null);
-  fetch(file)
-    .then((r) => (r && r.ok ? r.arrayBuffer() : null))
-    .then((raw) => (raw ? actx.decodeAudioData(raw) : null))
-    .then((buf) => { if (buf) sampleBuf.set(file, buf); })
-    .catch(() => { /* the effect it stands in for plays */ });
-}
-/** Loads the match's effect files ahead of the first kick (the live screen calls it). */
-function sfxWarm() {
-  try { for (const k of Object.keys(SAMPLES)) loadSample(SAMPLES[k].file); } catch (err) { /* sound is optional */ }
-}
-/** Plays a sample: true when it sounded (or was held back as a repeat), false when its file is not there. */
-function playSample(name, t) {
-  const d = SAMPLES[name];
-  const buf = sampleBuf.get(d.file);
-  if (!buf) { loadSample(d.file); return false; }
-  if (t - (sampleAt.get(name) || -9) < d.gap) return true;
-  sampleAt.set(name, t);
-  const src = actx.createBufferSource();
-  src.buffer = buf;
-  const g = actx.createGain();
-  g.gain.value = d.vol;
-  src.connect(g);
-  g.connect(master);
-  src.start(t);
-  return true;
-}
-
+const audio = createSound({ win: window, settings: () => (save && save.settings) || {} });
+const audioUnlock = () => audio.unlock();
+const sfxWarm = () => { audio.warm(); };
 function sfx(name) {
   try {
     markPlayed();
-    if (!actx || !master || save?.settings?.sound === false) return;
-    if (actx.state === 'suspended') actx.resume().catch(() => {});
-    const t0 = actx.currentTime + 0.005;
-    if (SAMPLES[name]) {
-      if (playSample(name, t0)) return;
-      name = SAMPLES[name].else;
-    }
-    const play = SFX[name];
-    if (!play) return;
-    const t = actx.currentTime + 0.005;
-    if (name === 'tick') {
-      if (t - lastTick < 0.035) return;
-      lastTick = t;
-    }
-    play(t);
+    audio.play(name);
   } catch (err) {
     /* sound is optional */
   }
+}
+/** 음악, 관중, 효과음, 화면 소리: the four sliders of snd/volumes.js, put into `host` (the settings, the pause of a match). */
+function volumeSliders(host, id) {
+  if (!host) return;
+  host.innerHTML = volumesHTML((key) => L.settingVolume(save, key), { id });
+  bindVolumes(host, {
+    get: (key) => L.settingVolume(save, key),
+    set: (key, v, done) => {
+      audio.unlock();
+      audio.volume(key, v);
+      if (!done) return;
+      ensureSettings();
+      if (L.setSetting(save, 'vol', { [key]: v })) commit();
+      markPlayed();
+      audio.sample(key);
+    },
+    lock: (key) => (key === 'music' ? save.settings.music === false : save.settings.sound === false),
+  });
 }
 
 /* ------------------------------------------------------------------ dialogs */
@@ -645,6 +475,7 @@ function refreshHeader() {
     chip.setAttribute('aria-label', `${item.name} ${v}장`);
     chip.title = `${item.name} ${v}장`;
   }
+  audio.follow();
   const on = save.settings?.sound !== false;
   const sb = $('#btn-sound');
   if (sb) {
@@ -1077,9 +908,10 @@ function settingsHTML() {
         : '저장 불가 · 창을 닫으면 진행 상황이 사라질 수 있음';
   return `<div class="set">
   <div class="set-group">
-    <label class="switch"><input type="checkbox" id="set-sound"${sound ? ' checked' : ''}><span>소리<small>버튼, 스핀, 골 효과음</small></span></label>
+    <label class="switch"><input type="checkbox" id="set-sound"${sound ? ' checked' : ''}><span>소리<small>화면, 경기, 관중</small></span></label>
     <label class="switch"><input type="checkbox" id="set-music"${save.settings.music !== false ? ' checked' : ''}><span>배경음<small>${bgm && bgm.state() === 'none' ? '노래 파일이 아직 없어요' : '게임 폴더에 넣은 노래가 나와요'}</small></span></label>
   </div>
+  <div class="set-group" id="set-vols"></div>
   <div class="set-group" id="set-songs">
     <div class="set-row"><span class="set-k">지금 노래</span><span class="set-song" id="set-song">${esc(songText())}</span></div>
     <div class="set-row set-song-btns">
@@ -1111,11 +943,14 @@ function settingsHTML() {
 
 function bindSettings(d, close) {
   const q = (sel) => d.querySelector(sel);
+  const sliders = () => volumeSliders(q('#set-vols'), 'set');
+  sliders();
   const sound = q('#set-sound');
   if (sound) sound.onchange = () => {
     ensureSettings();
     save.settings.sound = !!sound.checked;
     commit();
+    sliders();
     if (sound.checked) { audioUnlock(); sfx('click'); }
   };
   const intro = q('#set-intro');
@@ -1150,6 +985,7 @@ function bindSettings(d, close) {
     ensureSettings();
     save.settings.music = !!music.checked;
     commit();
+    sliders();
     sfx('click');
     try { if (bgm) bgm.sync(); } catch (err) { /* no music */ }
     // the song tag follows the switch (bgm.js says itself when a song starts or stops)
@@ -1346,7 +1182,8 @@ const app = {
   sfx,
   sfxWarm,
   /** The music is silent while `on` (live.js: my microphone is on), and comes back after. */
-  holdMusic(on) { musicHold = !!on; try { if (bgm) bgm.sync(); } catch (err) { /* no music */ } },
+  holdMusic(on) { musicHold = !!on; audio.mic(on); try { if (bgm) bgm.sync(); } catch (err) { /* no music */ } },
+  volumeSliders,
   /** Less motion: the system asks for it, or the player's own switch (설정 > 움직임 줄이기). */
   get reducedMotion() { return !!(rmq && rmq.matches) || device().still; },
   // 빠른 공개 was a setting until 2026-12-20 (the user's "빠른 공개 없애"): no player can switch reveals off any more, and
@@ -1426,6 +1263,7 @@ function initGlobalListeners() {
   const onGesture = () => audioUnlock();
   // A tab coming back into view shows what another tab of this browser saved meanwhile, before the player goes on
   const onVisibility = () => {
+    audio.hide(document.visibilityState === 'hidden');
     if (document.visibilityState === 'hidden') { flushStore(); return; }
     syncFromOtherTab();
     if (staleView) { redraw(); if (!staleView) tellSynced(); }
@@ -1439,7 +1277,7 @@ function initGlobalListeners() {
   const offUiSounds = installUiSounds({
     play: sfx,
     enabled: () => save?.settings?.sound !== false,
-    unlocked: () => !!actx && actx.state === 'running',
+    unlocked: () => audio.live(),
   });
   document.addEventListener('visibilitychange', onVisibility);
   window.addEventListener('storage', onStorage);
@@ -1559,7 +1397,7 @@ async function boot(d) {
   // a coach that was running before a reload inside this tab goes on
   try { resumeCoach(app); } catch (err) { console.error('[shell] coach', err); }
   try { mountLab(app); } catch (err) { console.error('[shell] lab', err); }   // 랩, the helper at the lower right (lab.js)
-  try { bgm = startBgm({ win: window, wanted: () => !musicHold && !!(save && save.settings && save.settings.music !== false), onTrack: showTrack }); } catch (err) { console.warn('[shell] bgm', err); }
+  try { bgm = startBgm({ win: audio.win, wanted: () => !musicHold && !!(save && save.settings && save.settings.music !== false), onTrack: showTrack }); } catch (err) { console.warn('[shell] bgm', err); }
   try {
     const updates = startUpdates({
       win: window,
