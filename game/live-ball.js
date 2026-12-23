@@ -393,7 +393,7 @@ function meets(st, i, heads) {
   // both have moved in this tick: the way as he sees it
   const ax = seg.x0 - p.x + p.vx * DT, ay = seg.y0 - p.y + p.vy * DT, bx = seg.x1 - p.x, by = seg.y1 - p.y;
   const dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy, un = l2 > 0 ? clamp(-(ax * dx + ay * dy) / l2, 0, 1) : 0, d = hyp(ax + dx * un, ay + dy * un);
-  if (d >= PS.cutReach) return null;
+  if (d >= HAND_R + BALL_R + PS.cutHand) return null;
   const zAt = (u) => seg.z0 + (seg.z1 - seg.z0) * u, from = b.kick >= 0 ? st.players[b.kick].side : -1, foe = from >= 0 && from !== p.side;
   if (jumps(p) && p.act.t >= p.act.hit - T(UP_S)) {
     const u = touches(ax, ay, bx, by, JUMP_R);
@@ -413,6 +413,11 @@ function meets(st, i, heads) {
   if (i === st.ctl[p.side] && !st.ai[p.side] && !ours && !(st.buf && st.buf[p.side])) {
     const u = touches(ax, ay, bx, by, HAND_R + BALL_R);
     if (u <= 1 && zAt(u) < HEAD_LOW) return { i, u, how: 'take', z: zAt(u), meant: true, cut: false, sure: true };
+    // (a 가로채기 player's leg reaches past the circle to a pass of the other side)
+    if (foe && b.to >= 0 && has(p, 'cut')) {
+      const r = touches(ax, ay, bx, by, HAND_R + BALL_R + PS.cutHand);
+      if (r <= 1 && zAt(r) < HEAD_LOW) return { i, u: r, how: 'take', z: zAt(r), meant: false, cut: true, sure: true };
+    }
   }
   // 가로채기: a pass of the other side he reaches from further away
   const cut = foe && has(p, 'cut');

@@ -3315,3 +3315,5 @@ MOM 티켓 1,500 in its DEC-0014 section).
   have a card of, absent = the 대표 선수). Other accounts keep the letter: the choice is not written to `profiles/`.
 - 2026-12-23 A phone held sideways (`live.css`, max-height 519 px, landscape, coarse pointer or no hover): the pitch is the whole screen; the
   scoreboard, 뒤로, 일시정지, 조작법, the stick and the buttons lie on it, and step aside for the help card, the pause, 승부차기 and the end.
+- 2026-12-23 가로채기 also works for the man a hand steers: 0.4 m past his white circle he takes a pass of the other side (`PS.cutHand`). Men the
+  game leads are as before.

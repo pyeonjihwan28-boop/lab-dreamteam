@@ -26692,7 +26692,7 @@ const PS = Object.freeze({
   sharpSpeed: 1.15, sharpErr: 0.4, sharpGap: 2.4,     // 예리한 패스 (a through ball needs 3.5 m of free space otherwise)
   rapidBall: 1.06, rapidDribble: 1.42,                // 래피드
   techS: 0.85, techCd: 1.8, techTackle: -0.12, techSteal: 0.4,   // 테크니컬
-  cutReach: 2.1, cutTake: 0.3,                        // 가로채기
+  cutReach: 2.1, cutTake: 0.3, cutHand: 0.4,          // 가로채기 (cutHand: past the circle of a man a hand steers)
   jockeyTackle: 0.12, jockeySteal: 2.5, jockeyMiss: 0.55,        // 견제
   gritStun: 0.5, gritCd: 0.6,                         // 끈기와 인내
   throwMin: 8, throwMax: 62,                          // 긴 스로우 (the keeper), and a 데드 볼 player's first pass
@@ -27299,7 +27299,7 @@ function meets(st, i, heads) {
   // both have moved in this tick: the way as he sees it
   const ax = seg.x0 - p.x + p.vx * DT, ay = seg.y0 - p.y + p.vy * DT, bx = seg.x1 - p.x, by = seg.y1 - p.y;
   const dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy, un = l2 > 0 ? clamp(-(ax * dx + ay * dy) / l2, 0, 1) : 0, d = hyp(ax + dx * un, ay + dy * un);
-  if (d >= PS.cutReach) return null;
+  if (d >= HAND_R + BALL_R + PS.cutHand) return null;
   const zAt = (u) => seg.z0 + (seg.z1 - seg.z0) * u, from = b.kick >= 0 ? st.players[b.kick].side : -1, foe = from >= 0 && from !== p.side;
   if (jumps(p) && p.act.t >= p.act.hit - T(UP_S)) {
     const u = touches(ax, ay, bx, by, JUMP_R);
@@ -27319,6 +27319,11 @@ function meets(st, i, heads) {
   if (i === st.ctl[p.side] && !st.ai[p.side] && !ours && !(st.buf && st.buf[p.side])) {
     const u = touches(ax, ay, bx, by, HAND_R + BALL_R);
     if (u <= 1 && zAt(u) < HEAD_LOW) return { i, u, how: 'take', z: zAt(u), meant: true, cut: false, sure: true };
+    // (a 가로채기 player's leg reaches past the circle to a pass of the other side)
+    if (foe && b.to >= 0 && has(p, 'cut')) {
+      const r = touches(ax, ay, bx, by, HAND_R + BALL_R + PS.cutHand);
+      if (r <= 1 && zAt(r) < HEAD_LOW) return { i, u: r, how: 'take', z: zAt(r), meant: false, cut: true, sure: true };
+    }
   }
   // 가로채기: a pass of the other side he reaches from further away
   const cut = foe && has(p, 'cut');
@@ -33424,7 +33429,7 @@ __def("./version.js", function () {
 'use strict';
 // version.js - written by tools/stamp-version.mjs; do not edit by hand. The version of the files in game/
 // (update.js compares it with version.json on the server).
-const VERSION = '6216231d3256';
+const VERSION = '1b9fdae73333';
 
 return { VERSION };
 });

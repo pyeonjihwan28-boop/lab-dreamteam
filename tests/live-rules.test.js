@@ -99,11 +99,13 @@ test('pressed a moment before the ball is there: the leg goes in that very tick,
     // (first time he meets it with his foot, later than it reaches the circle he catches it with: a press long before says when)
     const dry = at(Math.max(0, at(null).got - 20)), r = at(dry.got - early), wind = T(press.b ? WINDUP.shot : WINDUP.pass);
     assert.ok(r, 'he gets it');
-    if (early > 1 && early <= wind - 1) assert.ok(r.act && r.act.kicks && r.act.t === 0, `${early} ticks early: the leg starts with the press`);
+    // (a ball that touches the circle is his since 2026-12-23, some ticks before his foot meets it: how early the press was for that)
+    const ahead = r.got - (dry.got - early);
+    if (ahead > 1 && ahead <= wind - 1) assert.ok(r.act && r.act.kicks && r.act.t === 0, `${early} ticks early: the leg starts with the press`);
     let k = 0;
     while (r.st.ball.owner === 1 && k < 12) { step(r.st, [{ mx: 0, my: 0, a: press.a ? 2 : 1, b: press.b ? 1 : 0, p: 60 }, {}]); k += 1; }
     // (caught at the edge of the circle the ball has a few ticks to his foot: who presses in the last tick waits for it)
-    assert.ok(k <= Math.max(1, wind - early + (early > 1 ? 1 : 4)), `${early} ticks early, he kicks ${k} ticks after his touch`);
+    assert.ok(k <= Math.max(1, wind - ahead + (ahead > 1 ? 1 : 4)), `${early} ticks early, he kicks ${k} ticks after his touch`);
   }
 });
 
