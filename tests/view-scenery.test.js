@@ -2,9 +2,11 @@
 // canvas that only notes what is painted. node tests/view-scenery.test.js
 import assert from 'node:assert/strict';
 import * as D from '../game/league-data.js';
+import * as Ball from '../game/live-ball.js';
 import { FIELD } from '../game/live-sim.js';
 import { LEAN, UP, raised } from '../game/view/camera.js';
 import { WORLD, drawLines, pitchLines } from '../game/view/ground.js';
+import { FRAME } from '../game/view/goal.js';
 import { createScenery } from '../game/view/scenery.js';
 import { VENUES, venueOf } from '../game/view/venues.js';
 
@@ -34,7 +36,7 @@ test('every venue of the game has its place in the table; a strange key is the e
   for (const k of ['', 'toString', undefined, null]) assert.equal(venueOf(k), VENUES.night);
 });
 
-test('heights: straight up in the middle, outwards at the goals, and a ball at the bar is drawn at the bar', () => {
+test('heights: straight up in the middle, outwards at the goals, and the goal\'s frame where the ball meets it', () => {
   assert.deepEqual(raised(30, 40, 0), [30, 40]);
   assert.deepEqual(raised(FIELD.w / 2, 40, 2), [FIELD.w / 2, 40 - 2 * UP]);
   const l = raised(0, 50, FIELD.bar), r = raised(FIELD.w, 50, FIELD.bar);
@@ -44,7 +46,9 @@ test('heights: straight up in the middle, outwards at the goals, and a ball at t
   s.fit(9);
   s.over(p.ctx, { x: 100, y: 20, w: 60, h: 40 }, null, 0);
   const posts = p.points();
-  assert.ok(posts.some(([x, y]) => Math.abs(x - r[0]) < 1e-9 && Math.abs(y - (FIELD.gy0 - FIELD.bar * UP)) < 1e-9));
+  const top = raised(FIELD.w, FIELD.gy0 - FRAME, FIELD.bar + FRAME);         // (the post stands right outside the mouth, the bar lies on it)
+  assert.ok(posts.some(([x, y]) => Math.abs(x - top[0]) < 1e-9 && Math.abs(y - top[1]) < 1e-9));
+  assert.ok(Math.abs(FRAME - (Ball.FRAME_R ?? FRAME)) < 1e-9, 'as thick as the ball feels it');
   assert.ok(posts.every(([x]) => x >= FIELD.w - 1), 'only the goal that shows is painted');
 });
 

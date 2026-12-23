@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { FIELD } from '../game/live-sim.js';
 import { LAB, PAPER } from '../game/palette.js';
 import { Fx } from '../game/view/fx.js';
-import { drawGoal, netHit, netPush, ring } from '../game/view/goal.js';
+import { FRAME, drawGoal, netHit, netPush, ring } from '../game/view/goal.js';
 import { WORLD, pitchLines } from '../game/view/ground.js';
 import { placeOf } from '../game/view/places.js';
 import { createScenery } from '../game/view/scenery.js';
@@ -79,7 +79,7 @@ test('the net is pushed out where it is hit, a wave runs from there, and it come
 test('each side of the net has its own answer; a post or the bar that is hit trembles alone, and strokes fly off the place', () => {
   const pts = (o) => { const p = paper(); drawGoal(p.ctx, 1, 'back', { k: 9, ...o }); drawGoal(p.ctx, 1, 'front', { k: 9, ...o }); return p.said.filter((c) => c[0] === 'lineTo').map((c) => [c[1], c[2]]); };
   const rest = pts({}), hit = (on, y = 51) => pts({ net: { on, y, z: 1, power: 0.9, t: 0.06, deep: 1.4 } });
-  const moved = (a) => a.map((p, i) => [p[0] - rest[i][0], p[1] - rest[i][1]]), max = (l, j, s) => Math.max(...l.map((p) => p[j] * s));
+  const moved = (a) => a.slice(0, rest.length).map((p, i) => [p[0] - rest[i][0], p[1] - rest[i][1]]), max = (l, j, s) => Math.max(...l.map((p) => p[j] * s));
   assert.ok(max(moved(hit('back')), 0, 1) > 1, 'the back goes out');
   assert.ok(max(moved(hit('side', FIELD.gy1)), 1, 1) > 0.5 && max(moved(hit('side', FIELD.gy1)), 0, 1) < 0.2, 'the side goes aside');
   assert.ok(max(moved(hit('roof')), 1, -1) > 0.3, 'the roof goes up');
@@ -90,6 +90,19 @@ test('each side of the net has its own answer; a post or the bar that is hit tre
   assert.ok(off(1, 0.1).strokes.length > 0 && off(1, 0.1).strokes.every(([x]) => x < FIELD.w), 'back to where the ball came from');
   assert.equal(off(1, 0.3).strokes.length, 0, 'for a quarter of a second');
   assert.ok(off(2, 0.03, { calm: true }).frame.every(([x, y]) => x === 0 && y === 0), 'with reduced motion it does not tremble');
+});
+
+test('the upper post stands behind whoever is in the mouth, the bar and the lower post before them; the ball shows through both', () => {
+  const lay = (part, ball) => { const p = paper(); drawGoal(p.ctx, 1, part, { k: 9, ball }); return p; };
+  const at = (y, z = 0) => ({ x: FIELD.w + 0.6, y, z }), foot = (p, y) => p.said.some((c) => c[0] === 'arc' && Math.abs(c[1] - FIELD.w) < 1e-9 && Math.abs(c[2] - y) < 1e-9);
+  assert.ok(foot(lay('back'), FIELD.gy0 - FRAME) && !foot(lay('front'), FIELD.gy0 - FRAME), 'the upper post');
+  assert.ok(foot(lay('front'), FIELD.gy1 + FRAME) && !foot(lay('back'), FIELD.gy1 + FRAME), 'the lower post');
+  assert.equal(lay('front').count('clip'), 0, 'without a ball near it the frame is painted once');
+  assert.equal(lay('front', { x: 80, y: 51, z: 0 }).count('clip'), 0);
+  for (const y of [FIELD.gy0 + 0.2, 46, 51, FIELD.gy1 - 0.2]) {
+    const p = lay('front', at(y)), i = p.said.findIndex((c) => c[0] === 'clip' && c[1] === 'nonzero'), thin = p.said.slice(i).find((c) => c[0] === '=globalAlpha');
+    assert.ok(i > 0 && thin[1] < 0.35, `a ball that crosses the line at ${y}`);
+  }
 });
 
 /** A crowd with one block of home fans left, of away fans right, and what it shows (tile rows by state). */
