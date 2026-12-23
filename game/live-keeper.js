@@ -35,7 +35,7 @@ const BLIND_R = 0.65, SPREAD_R = 1.4, SPREAD_EYE = 1.1, SET_R = 8;
  * How far (m, one gauss) his hands are from where they should be when he dives at a hard shot he has only just seen; and what is
  * left of that when he has watched it for t seconds: a long shot he reads better than one from close by.
  */
-const MISJUDGE = 1.5, watched = (t) => clamp(1.25 - 0.6 * t, 0.4, 1);
+const MISJUDGE = 1.25, watched = (t) => clamp(1.25 - 0.6 * t, 0.4, 1);
 /** He is in the air for so long (s) at most: before that his steps are quicker than a glide. */
 const DIVE_S = 0.34, LAST_S = 0.3;
 /** Higher than this (m) he would rather not meet it: it dips, and a step back it is easier. */
