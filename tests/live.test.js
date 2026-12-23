@@ -1,7 +1,7 @@
 // live.test.js - the hand-played 온라인 대전: the simulation (live-sim.js) and the two browsers' talk (live-net.js).
 // Run: node tests/live.test.js
 import assert from 'node:assert/strict';
-import { POST_R, POST_BOUNCE, postAt, createMatch as createMatchKo, step, snapOf, readSnap, mixFrames, PASSES, SHOTS, PHASES, liveTeam, liveResult, minuteOf, cleanLabel, FIELD, MATCH_TICKS, TICK_HZ, N, AIM_RANGE, PIERCE_R, DRIBBLE_S, DRIBBLE_CD, SHOT_POWER, PS, OVR_FX, ET_SECONDS, PK_PICK_S, PK_LEAD_S, PK_SHOW_S, PK_KICKS, PK_MAX, pensWinner, ROLE_KEEP, keepRole, FIRST_TIME_S, RECEIVE_S } from '../game/live-sim.js';
+import { POST_R, POST_BOUNCE, postAt, createMatch as createMatchKo, STOPS, step, snapOf, readSnap, mixFrames, PASSES, SHOTS, PHASES, liveTeam, liveResult, minuteOf, cleanLabel, FIELD, MATCH_TICKS, TICK_HZ, N, AIM_RANGE, PIERCE_R, DRIBBLE_S, DRIBBLE_CD, SHOT_POWER, PS, OVR_FX, ET_SECONDS, PK_PICK_S, PK_LEAD_S, PK_SHOW_S, PK_KICKS, PK_MAX, pensWinner, ROLE_KEEP, keepRole, FIRST_TIME_S, RECEIVE_S } from '../game/live-sim.js';
 import { PLAYSTYLES, STYLE_IDS, BY_PERSON, STYLES_MAX, stylesOf, cleanStyles, styleInfo, stylesOfCard, styleLogoSVG, styleLogosHTML } from '../game/playstyle.js';
 import { cardHTML } from '../game/components.js';
 import { buildDB } from '../game/data.js';
@@ -16,7 +16,7 @@ import * as G from '../game/league.js';
 // The opening kick-off goes back to a team-mate by itself (2026-12-20). The tests below were written with the
 // kicker keeping the ball at the start, so they start from a match whose opening kick-off is left to him; the
 // kick-offs after goals, and the tests of the kick-off itself (createMatchKo), play it as the game does.
-const createMatch = (o) => { const st = createMatchKo(o); st.ko = 0; return st; };
+const createMatch = (o) => { const st = createMatchKo(o); st.ko = 0; if (st.phase === 'ready') st.phaseT = 96; return st; };   // (the way in, STOPS.start, belongs to view-show.test.js: here it is short)
 
 let passed = 0, failed = 0;
 async function test(name, fn) {
@@ -194,7 +194,7 @@ await test('a ball over the goal line between the posts is a goal; the other sid
   assert.deepEqual(st.score, [1, 0]);
   assert.equal(st.phase, 'goal');
   assert.deepEqual(st.goals[0], { side: 0, slot: 2, minute: minuteOf(st.clock) });
-  run(st, TICK_HZ * 3);
+  run(st, Math.round(TICK_HZ * STOPS.goal) + 1);
   assert.equal(st.ball.owner, N, 'the away forward kicks off');
   run(st, TICK_HZ * 2);
   assert.equal(st.phase, 'play');
@@ -224,7 +224,7 @@ await test('a ball over the goal line between the posts is a goal; the other sid
   assert.equal(st.goals[1].slot, -4);
   assert.equal(lastEv(st), 'own');
   // a shot that comes off a defender on its way in is still the shooter's goal
-  run(st, TICK_HZ * 5);
+  run(st, Math.round(TICK_HZ * (STOPS.goal + 2.6)));
   for (const p of st.players) { p.x = 50; p.y = 60; }
   Object.assign(st.ball, { x: FIELD.w - 1, y: MY, vx: 20, vy: 0, owner: -1, to: -1, last: N + 4, kick: 1, shot: 1, shotT: 60, no: -1 });
   run(st, S30(5));
@@ -475,7 +475,7 @@ await test('the kick-off always goes back (2026-12-20, "킥오프시 무조건 �
       let n = 0;
       // the same keys held from before the whistle to after it
       const ins = kick === 0 ? [press, {}] : [{}, press];
-      while (st.ball.owner === k && n++ < 200) step(st, ins);
+      while (st.ball.owner === k && n++ < 400) step(st, ins);
       assert.equal(st.ball.owner, -1, 'the ball is on its way');
       assert.ok(sgn * st.ball.vx < -5, `it goes back (${st.ball.vx.toFixed(1)})`);
       assert.equal(st.ball.shot, -1, 'never a shot');
@@ -639,9 +639,11 @@ await test('a match over the line: both start, the guest sees pictures, its pres
   assert.deepEqual(s.guest.start.names, ['호스트', '게스트']);
   assert.equal(s.guest.start.teams[1].formation, '312');
   await timers.advance(3000, 11);
+  assert.equal(s.guest.last.phase, 'ready', 'the way onto the pitch');
   assert.ok(s.host.snaps > 60, `the host draws every tick (${s.host.snaps})`);
   assert.ok(s.host.snaps > 2.7 * TICK_HZ * 0.9, `sixty steps a second (${s.host.snaps} in about 3 s)`);
   assert.ok(s.guest.snaps > s.host.snaps * 0.4 && s.guest.snaps < s.host.snaps * 0.6, `the guest gets every second one (${s.guest.snaps} of ${s.host.snaps})`);
+  await timers.advance(1500, 11);
   assert.equal(s.guest.last.phase, 'play');
   // the guest runs to the left: its steered player moves left on the host's pitch
   const c = s.guest.last.ctl[1];
@@ -1462,7 +1464,7 @@ await test('a match that must have a winner: 연장전 at a level score, its fir
   const T = (sec) => Math.round(sec * TICK_HZ);
   // an ordinary match ends at full time, level or not, and names no winner when level
   const plain = createMatchKo({ home: team(), away: team(), seed: 3, seconds: 3 });
-  run(plain, T(3) + T(4));
+  run(plain, T(STOPS.start + 3 + 3));
   assert.deepEqual([plain.phase, plain.score, plain.win, plain.et, plain.pk], ['over', [0, 0], -1, 0, null]);
   // the same with decide: the clock goes on for ET_SECONDS, the other side kicks off
   const st = createMatchKo({ home: team(), away: team(), seed: 3, seconds: 3, decide: true });
@@ -1473,15 +1475,15 @@ await test('a match that must have a winner: 연장전 at a level score, its fir
   run(st, T(4));
   assert.equal(st.phase, 'play');
   Object.assign(st.ball, { x: FIELD.w - 0.3, y: MY, vx: 30, vy: 0, owner: -1, to: -1 });
-  run(st, T(4));
+  run(st, T(STOPS.goal + 1));
   assert.deepEqual([st.phase, st.score, st.win], ['over', [1, 0], 0]);
   assert.equal(st.goals[0].minute, 90, 'a goal after the ninety minutes reads 90');
   assert.equal(readSnap(snapOf(st)).win, 0);
   // a decided match that is not level at full time has no 연장전
   const lead = createMatchKo({ home: team(), away: team(), seed: 3, seconds: 4, decide: true });
-  run(lead, T(2.5));
+  run(lead, T(STOPS.start + 1));
   Object.assign(lead.ball, { x: 0.3, y: MY, vx: -30, vy: 0, owner: -1, to: -1 });
-  run(lead, T(8));
+  run(lead, T(STOPS.goal + 6));
   assert.deepEqual([lead.phase, lead.score, lead.win, lead.et], ['over', [0, 1], 1, 0]);
 });
 

@@ -13,7 +13,7 @@ import { STYLE_IDS, styleLogoSVG } from '../playstyle.js';
 import { Actors } from './actors.js';
 import { CAM, Camera, camFor } from './camera.js';
 import { BALL_PX, KY, MAN, SHADE_W, drawBall, drawMan, inksOf, shadeMan } from './figure.js';
-import { WORLD, pitchLines } from './ground.js';
+import { pitchLines } from './ground.js';
 import { createScenery } from './scenery.js';
 
 /** The shirts, mine and the rival's, when nobody says otherwise. figure.js KIT knows what else belongs to an id. */
@@ -43,7 +43,8 @@ const SHADE = 'rgba(0,0,0,.4)', DIM = '#3b423c', TAU = Math.PI * 2;
  *   setTeams([home, away])  who plays (live-sim liveTeam): names, hair and build, numbers, who is a keeper
  *   setFrame(frame)         the moment to draw next. Beside what frameOf() gives, a frame may carry: hand = the kick being
  *                           gathered { power 0..1, shot }, cam = where a story's picture stands { x, y, zoom }, story = 1:
- *                           a story is told, nothing marks my men
+ *                           a story is told, nothing marks my men, marks = the passes of a replay [{ n, x, y, x2, y2, u (0..1 how far)}],
+ *                           tense = 0..1 the last seconds of a close match
  *   cue(event)              something happened at the moment that is drawn (an event of the frame, told once)
  *   draw(now)               paints it (now in ms); phase 'over' is painted at rest: nothing moves by itself any more
  *   resize()                the box has another size      destroy()  takes everything away again
@@ -54,7 +55,7 @@ export function createMatchView(box, options = {}) { return new MatchView(box, o
 class MatchView {
   constructor(box, { me = 0, kits = KITS, venue = 'night', cup = false, quality = 'auto', reduced = () => false, fx = () => true } = {}) {
     const doc = this.doc = box.ownerDocument, win = this.win = doc.defaultView || globalThis;
-    this.box = box; this.me = me; this.kits = kits; this.quality = quality; this.reduced = reduced; this.fx = fx;
+    this.box = box; this.me = me; this.kits = kits; this.venue = venue; this.cup = cup; this.quality = quality; this.reduced = reduced; this.fx = fx;
     this.teams = null; this.f = null; this.cues = []; this.logos = []; this.flash = null; this.hidden = false; this.t = 0; this.dt = 0; this.boxes = []; this.marked = {};
     this.fine = quality !== 'low'; this.slow = 0; this.sprites = new Map(); this.words = new Map(); this.places = {}; this.thin = []; this.nos = Array(2 * N).fill(0);
     this.bodies = Array.from({ length: 2 * N }, () => [0, 0, 0, 0, 0]);
@@ -66,7 +67,7 @@ class MatchView {
     // (jsdom has canvases without a brush and complains when it is asked for one)
     this.ctx = win.CanvasRenderingContext2D ? canvas.getContext('2d', { alpha: false }) : null;
     this.actors = new Actors({ reduced });
-    this.camera = new Camera({ reduced, fx });
+    this.camera = new Camera({ reduced, fx, me });
     this.scenery = createScenery({ venue, inks: kits.map((k) => k.shirt), me, cup, quality, reduced, canvas: (w, h) => this.sheet(w, h) });
     this.ink = [0, 1].map((s) => [inksOf(kits[s].id || (s ? 'KL' : 'DT'), kits[s].shirt), inksOf(s === Math.max(0, me) ? 'GKme' : 'GKopp')]);
     this.see = camFor(FIELD.w / 2, FIELD.h / 2);
@@ -125,28 +126,23 @@ class MatchView {
   /** Something happened: the camera may shake, a net bulges, a logo pops up beside its player. */
   told(ev, f, now) {
     this.camera.cue(ev, now); this.scenery.cue(ev, f, now);
-    if (ev.name === 'net' && this.fx() && !this.reduced()) this.flash = now;
+    if (ev.name === 'net' && !ev.again && this.fx() && !this.reduced()) this.flash = now;
     if (ev.name === 'style' && ev.actor >= 0) { this.logos.push({ i: ev.actor, t0: now, ids: STYLE_IDS.filter((id, k) => (ev.extra >> k) & 1) }); if (this.logos.length > 6) this.logos.shift(); }
   }
 
   /* ---------------------------------------------------------------- what part of the pitch shows */
 
   /**
-   * The camera says which point is in the middle and how close it is; how much of the pitch that is follows from the box: as
-   * much as CAM on a screen with room, less on a small one, where the men would be ants. The picture stays inside the world.
+   * The camera says what shows: as much of the pitch as CAM on a screen with room, less on a small one, where the men would be
+   * ants. The picture stays inside the world.
    */
-  look(f, now) {
-    const cam = this.camera.follow(f, now), W = this.W, H = this.H;
-    if (!W || !H) { this.see = cam; return; }
-    const c = this.camera.c, g = this.actors.party, joy = g && g.who >= 0 && !f.cam ? Math.min(1, Math.max(0, (g.t - 0.35) / 0.6)) : 0, sc = joy ? this.actors.men[g.who] : null, to = joy * joy * (3 - 2 * joy) * 0.8;
-    let x = c ? c.x : f.cam ? f.cam.x : cam.x + cam.w / 2, y = c ? c.y : f.cam ? f.cam.y : cam.y + cam.h / 2;
-    // (after a goal, as long as no story is told, the picture goes from the net to the man who scored)
-    if (sc) { x += (sc.x - x) * to; y += (sc.y - y) * to; }
-    const zoom = c ? c.z : f.cam ? f.cam.zoom : 1, still = camFor(x, y, zoom);
-    const k = this.k0 / zoom, w = W / k, h = H / k, keep = (v, lo, size, all) => (size >= all ? lo + (all - size) / 2 : Math.max(lo, Math.min(lo + all - size, v)));
-    // (the picture's middle is a little above the ball: men are drawn upwards from their feet)
-    this.see = { x: keep(x - w / 2, WORLD.x, w, WORLD.w) + cam.x - still.x, y: keep(y - 1.6 - h / 2, WORLD.y, h, WORLD.h) + cam.y - still.y, w, h };
-  }
+  look(f, now) { const s = this.size(); this.see = this.camera.follow(f, now, s.w, s.h); }
+  /** How much of the pitch the box shows at the usual distance: { w, h } in metres. */
+  size() { return this.W && this.H ? { w: this.W / this.k0, h: this.H / this.k0 } : { w: CAM.w, h: CAM.h }; }
+  /** For a story: where the picture stands now, as a `cam` { x, y, zoom }; where it will stand when the match itself is shown at the frame f; and where man i is drawn. */
+  eye() { const v = this.see; return { x: v.x + v.w / 2, y: v.y + v.h / 2, zoom: v.w / this.size().w }; }
+  home(f) { const s = this.size(), v = new Camera({ reduced: this.reduced, fx: () => 0, me: this.me }).follow({ ...f, cam: undefined }, 0, s.w, s.h); return { x: v.x + v.w / 2, y: v.y + v.h / 2, zoom: v.w / s.w }; }
+  standsAt(i) { const m = this.actors.men[i]; return { x: m.x, y: m.y }; }
   /** From the pitch to the box (px). */
   px(x) { return (x - this.see.x) * (this.W / this.see.w); }
   py(y) { return (y - this.see.y) * (this.H / this.see.h); }
@@ -163,6 +159,7 @@ class MatchView {
     // (after a goal the men run in the picture only: the light has to find the scorer where he is drawn)
     const at = A.party && A.party.who >= 0 ? { ...f, players: f.players.map((p, i) => ({ ...p, x: A.men[i].x, y: A.men[i].y })) } : f;
     this.scenery.under(c, v, at, this.t);
+    if (f.marks) this.way(c, f.marks, K);
     if (!this.hidden) {
       const seen = (m) => m.x > v.x - 6 && m.x < v.x + v.w + 6 && m.y > v.y - 3 && m.y < v.y + v.h + 12;
       this.reach(c, f);
@@ -191,6 +188,11 @@ class MatchView {
       if (!done) ball();
     }
     this.scenery.over(c, v, at, this.t);
+    // the last seconds of a close match: the edges of the picture grow dark, what is played stays as it is
+    if (f.tense > 0) {
+      const g = c.createRadialGradient(v.x + v.w / 2, v.y + v.h / 2, v.h * 0.42, v.x + v.w / 2, v.y + v.h / 2, v.w * 0.62); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,.5)');
+      c.globalAlpha = f.tense * (this.reduced() ? 0.9 : 0.8 + 0.2 * Math.sin(this.t / 160)); c.fillStyle = g; c.fillRect(v.x - 1, v.y - 1, v.w + 2, v.h + 2); c.globalAlpha = 1;
+    }
     if (this.flash !== null) {
       const a = 0.3 * Math.exp(-(this.t - this.flash) / 150);
       if (a > 0.01 && f.phase !== 'over') { c.globalAlpha = a; c.fillStyle = PAPER; c.fillRect(v.x - 1, v.y - 1, v.w + 2, v.h + 2); c.globalAlpha = 1; } else this.flash = null;
@@ -211,6 +213,19 @@ class MatchView {
     hole.addColorStop(0, 'rgba(0,0,0,.78)'); hole.addColorStop(1, 'rgba(0,0,0,0)');
     g.globalCompositeOperation = 'destination-out'; g.globalAlpha = m.clear; g.fillStyle = hole; g.fillRect(B.X - r, B.Y - r, 2 * r, 2 * r); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
     c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(this.glass, x, y); c.restore();
+  }
+
+  /** The passes of a replay on the grass: a line from boot to boot as far as the ball has come, and a number where each was played. */
+  way(c, marks, K) {
+    const line = Math.max(0.36, (2.6 * this.dpr) / K), r = Math.max(1.5, (10 * this.dpr) / K);
+    c.lineCap = 'round';
+    for (const [w, ink, a] of [[line * 2, INK, 0.4], [line, GOLD, 0.95]]) {
+      c.strokeStyle = ink; c.lineWidth = w; c.globalAlpha = a; c.setLineDash([line * 3.2, line * 2.6]); c.beginPath();
+      for (const m of marks) { const u = m.u, d = Math.hypot(m.x2 - m.x, m.y2 - m.y); if (d * u < r * 1.3) continue; const k = (r * 1.25) / d; c.moveTo(m.x + (m.x2 - m.x) * k, m.y + (m.y2 - m.y) * k); c.lineTo(m.x + (m.x2 - m.x) * u, m.y + (m.y2 - m.y) * u); }
+      c.stroke();
+    }
+    c.setLineDash([]); c.globalAlpha = 1; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = `800 ${(r * 1.5).toFixed(2)}px "Gothic A1", "Pretendard", sans-serif`;
+    for (const m of marks) { c.fillStyle = INK; c.beginPath(); c.arc(m.x, m.y, r, 0, TAU); c.fill(); c.fillStyle = GOLD; c.fillText(String(m.n), m.x, m.y + r * 0.1); }
   }
 
   /** How far my man reaches, in yellow (the owner's "수비 태클 범위 노란색 원으로", 2026-12-21): his tackle, or a ball that nobody has. */

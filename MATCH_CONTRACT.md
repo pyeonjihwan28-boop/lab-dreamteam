@@ -34,7 +34,7 @@ Work alone in your files. What you need elsewhere goes into your report as a req
 | the engine's agents together, small careful edits | `live-sim.js` `live-snap.js` `live-base.js` `live-words.js` |
 | figures | `view/match-view.js` `view/figure.js` `view/moves.js` `view/actors.js` |
 | stadium | `view/scenery.js` `view/venues.js` `view/ground.js` `view/goal.js` `view/stands.js` `view/places.js` `view/fx.js` `view/pen.js` |
-| show | `view/show.js` `view/camera.js` `highlight.js` `highlight.css` `walkout.js`; the numbers of `STOPS` in `live-sim.js` |
+| show | `view/show.js` `view/tape.js` `view/camera.js` `highlight.js` `highlight.css` `walkout.js`; the numbers of `STOPS` in `live-sim.js` |
 | sound | `snd/*` `sfx/*` `ui-sound.js`, the audio block of `app.js` |
 | UI (main repo) | `live.css`, markup of HUD, pause and result in `live.js`, every other screen |
 | nobody here | `palette.js`: an exact copy of `design/system/src/palette.js`. The UI track has the same file and its version wins at the merge: read names from it, add none |
@@ -198,7 +198,7 @@ Keys taken: arrows and WASD, Space, J Z (패스), K X (슛), Shift L C (드리�
 
 - Read only. The guest's newest frame has speeds 0; the drawn one has them.
 - A frame is drawn between ticks: `tick` and `act.t` are not whole. Interpolate nothing yourself.
-- `live.js` adds `hand` (the kick being gathered). A story may add `cam: { x, y, zoom }` (the pitch's point in the middle of the picture; zoom 1 = the usual size, less = closer) and `story: 1` (no ring, names, gauges, marks).
+- `live.js` adds `hand` (the kick being gathered). A story may add `cam: { x, y, zoom }` (the pitch's point in the middle of the picture; zoom 1 = the usual size, less = closer), `story: 1` (no ring, names, gauges, marks), `marks: [{ n, x, y, x2, y2, u }]` (the numbered passes of a replay, drawn as far as `u` 0..1) and `tense` 0..1 (the edges of the picture grow dark: the last seconds of a close match).
 - Who makes frames himself (scenes of simulated matches) gives every field: `next [-1, -1]`, `drb [1, 1]`, `sta [1, 1]`, `plan [121, 121]`, `mood ['', '']`, `danger 0`, `et 0`, `win -1`, `goals []`, `events []`, `pk null`, `run 0`, `act null` where he knows nothing.
 
 ## 10. The picture: a frame on the line
@@ -289,13 +289,19 @@ scenery.destroy();
 
 ## 13. Show: the stories round the play
 
-`createShow({ box, view, sound, me, reduced })` in `view/show.js`; `live.js` calls it for every picture:
+`createShow({ box, view, sound, me, reduced, again })` in `view/show.js`; `live.js` calls it for every picture:
 
 - `setTeams(teams, names)`, `destroy()`
-- `frame(f, now)` → the frame to draw: `f`, or one of its own (kept frames for a replay, a frame with `cam` and `story`). It sees every frame that is drawn. For a replay's events it calls `view.cue(ev)` and `sound.event(ev)` itself.
+- `frame(f, now)` → the frame to draw: `f`, or one of its own (kept frames for a replay, a frame with `cam` and `story`). It sees every frame that is drawn. For a replay's events it calls `view.cue(ev)` and `sound.event(ev)` itself, with `again: 1` and the number `n` they had: nothing shakes, no whistle, no word.
 - `skippable`: a story is on that any key or touch cuts short. The press goes out as `x`.
+- `end(r, done)`: the match is over (`r` as `onEnd` has it: `score win pk stats`). It draws by itself: winners and losers 2.3 s, the best man (`bestPlayer`) with what he did 3.2 s; any key or touch cuts it short; then `done()`, once, at once where there is no picture. The result comes in `done`.
+- `again(goals)` false = this goal is not shown again (its celebration stays).
+- While a story has words of its own the stage carries `data-story` (`intro goal against replay extra won lost draw best done`), and `.lv-banner` and `.lv-pop` stand back (`highlight.css`, classes `sh-`).
+- The replay works from what this screen has drawn (`view/tape.js`: copies of the last 8 s, made once and written over), so the guest sees his own match and nothing travels for it.
 
-The match itself waits, on both screens alike, for `STOPS` = { start 1.6, goal 2.4, again 1.2, extra 2.2 } seconds: a story must fit into them, so show sets these numbers. When everybody who plays by hand has pressed `x`, `start` and `goal` end 0.4 s later; one of two waits for the other.
+The match itself waits, on both screens alike, for `STOPS` = { start 3.9, goal 6.4, again 1.2, extra 2.2 } seconds: a story must fit into them, so show sets these numbers. A goal: 0.45 s the net and a breath, until 2.7 s the scorer and his mates, then the replay. When everybody who plays by hand has pressed `x`, `start` and `goal` end 0.4 s later; one of two waits for the other.
+
+**The camera** (`view/camera.js`): `Camera({ reduced, fx, me }).follow(f, now, w, h)` → the part of the world, for a stage that shows w x h metres at zoom 1. The side with the ball has three fifths of the picture before it; my man and the man my pass goes to are kept in it; `ZOOM` 1.09 in the build-up, 0.85 at the goal. `fx()` = how much shaking is wanted: 0 off, 0.5 weak, 1 normal (true and false count as 1 and 0). The view's `eye()` = where it stands, `home(f)` = where it would stand for this frame, `size()` = the metres at zoom 1, `standsAt(i)` = where man i is drawn.
 
 ## 14. Sound
 

@@ -47,7 +47,7 @@ export { COUNTS, bestPlayer, packStats, readStats, statsOf } from './live-stats.
 export { PICTURE_MAX, aheadOf, frameOf, mixFrames, readSnap, snapOf } from './live-snap.js';
 
 /** How long the match stands before the first whistle, after a goal, before the kick-off that follows it, before the 연장전 (s). */
-export const STOPS = Object.freeze({ start: 1.6, goal: 2.4, again: 1.2, extra: 2.2 });
+export const STOPS = Object.freeze({ start: 3.9, goal: 6.4, again: 1.2, extra: 2.2 });
 /** 건너뛰기: this much (s) is left of the start or of a goal once everybody who plays by hand has asked for it. */
 const CUT_S = 0.4;
 

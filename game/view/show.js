@@ -1,16 +1,361 @@
-// view/show.js - the stories round the play of a hand-played match: the way onto the pitch before the first whistle, a goal
-// with its celebration and replay, the last picture. MATCH_CONTRACT.md "Show" is the agreement. So far there is none: what
-// is drawn is always the match itself.
+// view/show.js - the stories round the play of a match: the way onto the pitch before the first whistle, a goal with its
+// celebration and its replay, the last seconds, the end with its best man. MATCH_CONTRACT.md "Show" is the agreement. What is told
+// here moves nothing in the match: it says where the picture stands (cam), shows kept frames again (tape.js) and puts words over the
+// stage. Everything is told in the time of the match (f.tick), so a pause stops it and both screens of a line are at the same point.
+//
+// The words are HTML in one layer of the stage (.sh, highlight.css); while a story has words of its own the stage carries
+// data-story and the banner and the pop word of the match stand back. Player-facing words: Korean, short, noun endings.
+
+import { FORMATIONS } from '../data.js';
+import { STADIUMS } from '../league-data.js';
+import { FIELD, N, STOPS, TICK_HZ, bestPlayer, shirtNo } from '../live-sim.js';
+import * as Stats from '../live-stats.js';
+import { Tape, turned, turnedEvent } from './tape.js';
+
+/** The parts of a goal's story (s): the ball in the net and a breath, the scorer and his team-mates, a cut, the replay until the end of the stop. */
+export const GOAL_S = Object.freeze({ hit: 0.45, joy: 2.7, cut: 0.26 });
+/** The parts of the end (s): winners and losers, then the best man. */
+export const END_S = Object.freeze({ all: 2.3, best: 3.2 });
+/** The last seconds of a close match are counted from here on. */
+const COUNT_FROM = 10;
+const CHIP_S = 1.4;
+
+const lim = (v, lo, hi) => Math.max(lo, Math.min(hi, v)), mix = (a, b, u) => a + (b - a) * u, smooth = (u) => { const t = lim(u, 0, 1); return t * t * (3 - 2 * t); };
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+/** The name of the ground with this key (league-data.js), or ''. */
+export const placeName = (key) => PLACE[key] || (STADIUMS.find((x) => x.art === key) || { name: '' }).name;
+/** The grounds of the special matches: there the table names the match, not the place. */
+const PLACE = Object.freeze({ court: '옥상 풋살 코트', night: '야간 조명 구장', derby: '개교기념 더비 구장', hall: '명예의 전당' });
+/** How strong a team is: the mean of its seven. */
+export const powerOf = (team) => Math.round(team.players.reduce((s, p) => s + p.ovr, 0) / team.players.length);
+/** The man a team is announced with: its strongest, a forward before a defender. */
+export const starOf = (team) => { const w = { FW: 3, MF: 2, DF: 1, GK: 0 }; let best = 0; team.players.forEach((p, i) => { const b = team.players[best]; if (p.ovr > b.ovr || (p.ovr === b.ovr && w[p.pos] > w[b.pos])) best = i; }); return best; };
 
 /**
- * o = { box (the stage's element), view (createMatchView), sound (createMatchSound), me (0 | 1), reduced() }. What it can do:
- *   setTeams(teams, names)   who plays (live-sim liveTeam), and the two players' names
+ * What the last of `goals` ([{ side }] in their order) meant for the match: '선제골' '동점골' '역전골' '결승골' '추가골' '만회골' or '' (a
+ * lead taken again). over = the match ends with it.
+ */
+export function goalWord(goals, over = false) {
+  const s = [0, 0]; let behind = false;
+  goals.forEach((g, i) => { if (i === goals.length - 1) return; s[g.side] += 1; });
+  const last = goals[goals.length - 1];
+  if (!last) return '';
+  const run = [0, 0]; for (const g of goals.slice(0, -1)) { run[g.side] += 1; if (run[last.side] < run[1 - last.side]) behind = true; }
+  const mine = s[last.side] + 1, theirs = s[1 - last.side];
+  if (over && mine === theirs + 1) return '결승골';
+  if (mine + theirs === 1) return '선제골';
+  if (mine === theirs) return '동점골';
+  if (mine === theirs + 1) return behind ? '역전골' : '';
+  return mine > theirs ? '추가골' : '만회골';
+}
+/** How many the scorer of the last goal has now: 3 = '해트트릭', 2 = '멀티골', else ''. */
+export function manWord(goals) {
+  const last = goals[goals.length - 1], n = last && last.slot >= 0 ? goals.filter((g) => g.side === last.side && g.slot === last.slot).length : 0;
+  return n === 3 ? '해트트릭' : n === 2 ? '멀티골' : n > 3 ? `${n}골` : '';
+}
+
+/** A point that follows another as a heavy camera does: { x, y, zoom } on a spring that never overshoots. */
+class Glide {
+  constructor(at) { Object.assign(this, { x: at.x, y: at.y, zoom: at.zoom, v: { x: 0, y: 0, zoom: 0 } }); }
+  go(to, dt, s = 0.36) {
+    const o = 2 / s, e = Math.exp(-o * dt);
+    for (const k of ['x', 'y', 'zoom']) { const d = this[k] - to[k], t = (this.v[k] + o * d) * dt; this.v[k] = (this.v[k] - o * t) * e; this[k] = to[k] + (d + t) * e; }
+    return { x: this.x, y: this.y, zoom: this.zoom };
+  }
+}
+
+const LAYER = `<div class="sh-in"></div><div class="sh-strap" hidden></div><p class="sh-tag" hidden></p><p class="sh-chip" hidden></p><p class="sh-count num" hidden></p><i class="sh-wipe" hidden></i><p class="sh-skip" hidden>아무 키나 누르면 건너뛰기</p>`;
+const LAYER_TOUCH = LAYER.replace('아무 키나 누르면', '화면을 누르면');
+
+/**
+ * o = { box (the stage's element), view (createMatchView), sound (createMatchSound), me (0 | 1; -1 a scene of a simulated match, told
+ * for the home side), reduced(), again(goals) -> whether this goal is shown again (else its celebration stays) }. What it can do:
+ *   setTeams(teams, names)   who plays (live-sim liveTeam), and what the two sides are called
  *   frame(f, now)            the match stands at the frame f, `now` (ms) is this picture: the frame to draw - f itself, or one
  *                            of a story (it sees every frame that is drawn, so it can keep the last seconds for a replay)
  *   skippable                a story is on that any key or touch may cut short. The match waits for it only as long as
  *                            live-sim.js STOPS says, and in a match of two people both must ask (readInput x)
+ *   end(r, done)             the match is over (r = { score, win, pk, stats } as onEnd has them): winners and losers, then the best
+ *                            man. It draws by itself; done() is called when it is over, at once where nothing can be shown.
+ *                            A key or a touch cuts it short
  *   destroy()                takes away what it put on the stage
  */
-export function createShow() {
-  return { setTeams() { /* nobody is named yet */ }, frame: (f) => f, skippable: false, destroy() { /* nothing to take away */ } };
+export function createShow(o) { return new Show(o); }
+
+class Show {
+  constructor({ box, view, sound, me = 0, reduced = () => false, again = () => true } = {}) {
+    this.box = box; this.view = view; this.sound = sound; this.me = me; this.reduced = reduced; this.again = again; this.mine = Math.max(0, me);
+    // (jsdom, or a canvas nobody gives us: no picture, no story)
+    this.on = !!(box && view && view.ctx);
+    this.teams = null; this.names = ['', '']; this.phase = ''; this.tick = NaN; this.seen = 0; this.tape = new Tape(); this.kick = 0;
+    this.intro = null; this.goal = null; this.last = null; this.late = null; this.chipOff = 0; this.cutAt = null; this.time = 0;
+    if (!this.on) return;
+    const doc = box.ownerDocument, el = this.el = doc.createElement('div');
+    el.className = 'sh'; el.setAttribute('aria-hidden', 'true'); el.innerHTML = doc.defaultView.matchMedia && doc.defaultView.matchMedia('(pointer: coarse)').matches ? LAYER_TOUCH : LAYER;
+    box.append(el);
+    this.win = doc.defaultView || globalThis;
+    this.$ = (s) => el.querySelector(s);
+    for (const s of [0, 1]) el.style.setProperty(`--sh-${s}`, view.kits[s].shirt);
+  }
+
+  setTeams(teams, names) { this.teams = teams; this.names = (names || []).map((n, i) => n || teams[i].name); }
+  get skippable() { return !!(this.intro || this.goal); }
+
+  frame(f, now) {
+    if (!this.on || !this.teams) return f;
+    const dt = lim((now - this.time) / 1000, 0, 0.1); this.time = now;
+    if (f.phase !== this.phase) this.turn(f, now);
+    if (f.phase === 'play' || (f.phase === 'goal' && this.goal && f.tick - this.goal.tick < TICK_HZ)) this.tape.keep(f);
+    let out = f;
+    if (this.intro) out = this.enter(f, dt);
+    else if (this.goal) out = this.scored(f, now, dt);
+    else if (f.phase === 'play') out = this.playing(f);
+    this.sweep(now);
+    this.phase = f.phase; this.tick = f.tick;
+    return out;
+  }
+
+  /** The match goes from one part into the next. */
+  turn(f, now) {
+    const was = this.phase;
+    if (was === 'goal' && this.goal) {
+      // a cut hides the way back to the places; asked for early, it comes at once
+      if (this.cutAt === null || Math.abs(this.cutAt - now) > 400) this.cutAt = now;
+      this.goal = null; this.tape.clear(); this.quiet();
+    }
+    if (was === 'ready') { this.intro = null; this.quiet(); }
+    if (f.phase === 'ready' && !f.clock && !f.goals.length && !this.intro) { this.intro = { tick: f.tick, way: Math.floor(Math.random() * 3), shown: false }; this.box.dataset.story = 'intro'; }
+    else if (f.phase === 'ready' && f.et && was !== 'goal') { this.words({ big: '연장전', small: '먼저 넣으면 승리' }, 'extra'); this.cutAt = now; }
+    if (f.phase === 'goal') this.begin(f);
+    if (f.phase === 'pens') { this.quiet(); this.cutAt = now; }
+    if (f.phase !== 'play') this.off('.sh-count');
+  }
+
+  /** No word of a story stays. */
+  quiet() { for (const s of ['.sh-strap', '.sh-tag', '.sh-chip', '.sh-count', '.sh-skip']) this.off(s); this.$('.sh-in').innerHTML = ''; delete this.box.dataset.story; this.chipOff = 0; }
+  off(s) { const e = this.$(s); if (!e.hidden) e.hidden = true; }
+
+  /* ---------------------------------------------------------------- before the first whistle */
+
+  /** The whole ground, the two teams, then the picture comes down to the kick-off. */
+  enter(f, dt) {
+    const g = this.intro, t = (f.tick - g.tick) / TICK_HZ, all = STOPS.start, wide = this.view.size(), calm = this.reduced();
+    if (!g.shown && t > 0.05) { g.shown = true; this.line(); }
+    if (g.shown && t > all - 0.75) this.$('.sh-in').classList.add('is-out');
+    const home = this.view.home(f);
+    if (calm) return { ...f, story: 1, cam: home };
+    // three ways in, one of them by chance: from high over the middle, from the left end, from the right end
+    const from = [{ x: FIELD.w / 2, y: FIELD.h / 2 - 6, zoom: 1.7 }, { x: 24, y: 34, zoom: 1.05 }, { x: FIELD.w - 24, y: 34, zoom: 1.05 }][g.way];
+    const over = [{ x: from.x, y: from.y + 3, zoom: 1.55 }, { x: 44, y: 40, zoom: 1.12 }, { x: FIELD.w - 44, y: 40, zoom: 1.12 }][g.way];
+    const u = lim(t / (all - 0.1), 0, 1), a = u / 0.62, down = smooth((u - 0.5) / 0.5), big = 115 / wide.w;
+    const x = mix(from.x, over.x, a), y = mix(from.y, over.y, a), z = mix(from.zoom, over.zoom, a) * big;
+    return { ...f, story: 1, cam: { x: mix(x, home.x, down), y: mix(y, home.y, down), zoom: mix(z, home.zoom, down) } };
+  }
+
+  /** Both teams beside each other: badge, name, strength and formation, the seven with their main man. */
+  line() {
+    const side = (s) => {
+      const t = this.teams[s], star = starOf(t), form = FORMATIONS[t.formation];
+      const men = t.players.map((p, i) => `<li${i === star ? ' class="is-star"' : ''}><i>${p.pos}</i><b>${esc(p.name)}</b><em class="num">${p.ovr}</em></li>`).join('');
+      return `<section class="sh-side is-${s ? 'away' : 'home'}"><h3><i class="sh-kit" style="background:${this.view.kits[s].shirt}"></i><b>${esc(this.names[s])}</b></h3><p>전력 <b class="num">${powerOf(t)}</b> · <span class="num">${form ? form.name : ''}</span></p><ol>${men}</ol></section>`;
+    };
+    const place = placeName(this.view.venue), el = this.$('.sh-in');
+    el.classList.remove('is-out');
+    el.innerHTML = `${place ? `<p class="sh-place">${esc(place)}</p>` : ''}${side(0)}${side(1)}`;
+    this.$('.sh-skip').hidden = false;
+  }
+
+  /* ---------------------------------------------------------------- while it is played */
+
+  /** The last seconds of a close match, and a word on a save or a near miss. */
+  playing(f) {
+    for (const e of f.events) {
+      if (e.n <= this.seen || e.tick > f.tick) continue;
+      this.seen = e.n;
+      if (e.name === 'late') this.late = { clock: f.clock, left: e.extra };
+      const saved = (e.name === 'parry' || e.name === 'catch') && e.extra === 1, near = e.name === 'post' || e.name === 'bar', wide = e.name === 'miss' && e.extra < 45;
+      if (e.actor >= 0 && (saved || near || wide)) this.chip(saved ? '선방' : near ? '골대' : '빗나감', e.actor, f.tick);
+    }
+    if (this.chipOff && f.tick > this.chipOff) { this.chipOff = 0; this.off('.sh-chip'); }
+    const L = this.late, left = L ? L.left - (f.clock - L.clock) : Infinity, close = Math.abs(f.score[0] - f.score[1]) < 2, count = this.$('.sh-count');
+    if (!L || !close || left > L.left || left <= 0) { if (!count.hidden) count.hidden = true; return f; }
+    const n = Math.ceil(left);
+    if (n <= COUNT_FROM && count.textContent !== String(n)) { count.hidden = false; count.textContent = n; count.classList.toggle('is-odd', n % 2 === 1); }
+    return { ...f, tense: smooth((L.left - left) / 4) };
+  }
+  chip(word, i, tick) {
+    const el = this.$('.sh-chip');
+    el.innerHTML = `<i class="sh-kit" style="background:${this.view.kits[Math.floor(i / N)].shirt}"></i>${word} · ${esc(this.nameOf(i))}`; el.hidden = false; this.chipOff = tick + CHIP_S * TICK_HZ;
+  }
+  nameOf(i) { return this.teams[Math.floor(i / N)].players[i % N].name; }
+
+  /* ---------------------------------------------------------------- a goal */
+
+  begin(f) {
+    const ev = f.events.filter((e) => e.name === 'goal' || e.name === 'own').pop(), last = f.goals[f.goals.length - 1], side = last ? last.side : ev ? ev.extra : 0;
+    const own = !!last && last.slot < 0, who = last ? (own ? (1 - side) * N - last.slot - 1 : side * N + last.slot) : -1, tick = ev ? Math.min(ev.tick, f.tick) : f.tick;
+    this.goal = { tick, side, own, who, assist: ev && ev.name === 'goal' ? ev.other : -1, minute: last ? last.minute : 0, right: f.ball.x > FIELD.w / 2, eye: new Glide(this.view.eye()), said: false, film: null, again: this.again(f.goals), goals: f.goals };
+    this.off('.sh-chip'); this.off('.sh-count'); this.box.dataset.story = 'goal';
+  }
+
+  /** Impact, a breath, the scorer and his mates (or, when it went in on my side, my keeper), then the way it came about once more. */
+  scored(f, now, dt) {
+    const g = this.goal, t = (f.tick - g.tick) / TICK_HZ, against = this.me >= 0 && g.side !== this.mine, far = this.view.size().w, close = far > 80 ? 0.54 : 0.74;
+    if (!g.said && t > (this.reduced() ? 0 : 0.35)) { g.said = true; this.tell(f, against); }
+    if (t >= STOPS.goal - GOAL_S.cut && this.cutAt === null) this.cutAt = now + Math.max(0, STOPS.goal - t) * 1000;
+    if (g.again && t >= GOAL_S.joy - GOAL_S.cut && !g.cut) { g.cut = true; this.cutAt = now + Math.max(0, GOAL_S.joy - t) * 1000; }
+    if (g.again && t >= GOAL_S.joy) return this.replay(f, t - GOAL_S.joy, dt);
+    if (this.reduced()) return f;
+    const eye = g.eye, home = { x: g.right ? FIELD.w - 6 : 6, y: FIELD.h / 2, zoom: Math.min(eye.zoom, close * 1.5) };
+    if (t < GOAL_S.hit) return { ...f, cam: eye.go({ x: mix(eye.x, home.x, 0.4), y: eye.y, zoom: home.zoom }, dt, 0.5) };
+    // (an own goal has nobody who runs: the picture stays with the goal, on whoever put it in it does not dwell)
+    const i = against ? this.mine * N + N - 1 : g.own ? -1 : g.who, m = i >= 0 ? this.view.standsAt(i) : { x: home.x, y: home.y };
+    return { ...f, cam: eye.go({ x: m.x, y: m.y - 1.5, zoom: against ? close * 1.12 : close }, dt, against ? 0.6 : 0.42) };
+  }
+
+  /** Name, minute, assist, and what the goal meant. */
+  tell(f, against) {
+    const g = this.goal, goals = f.goals, word = [manWord(goals), goalWord(goals, !!f.et)].filter(Boolean)[0] || '', pass = g.assist >= 0 ? `도움 ${this.nameOf(g.assist)}` : '';
+    this.words({
+      kit: g.side, no: g.who >= 0 ? shirtNo(this.teams[Math.floor(g.who / N)], g.who % N) : 0, big: g.who >= 0 ? this.nameOf(g.who) : '', head: g.own ? '자책골' : against ? '실점' : 'GOAL',
+      small: [`${g.minute}'`, pass, word].filter(Boolean).join(' · '), score: f.score,
+    }, against ? 'against' : 'goal');
+    this.$('.sh-skip').hidden = this.me < 0;
+  }
+
+  /** A strap in the lower left: { kit (whose), head, big, small, no (shirt), score }. */
+  words(w, kind) {
+    const el = this.$('.sh-strap');
+    el.dataset.kind = kind;
+    el.innerHTML = `${w.kit === undefined ? '' : `<span class="sh-shirt num" style="background:${this.view.kits[w.kit].shirt}">${w.no || ''}</span>`}<span class="sh-who">${w.head ? `<em>${esc(w.head)}</em>` : ''}<b>${esc(w.big)}</b>${w.small ? `<small>${esc(w.small)}</small>` : ''}</span>${w.score ? `<span class="sh-score num">${w.score[0]}<i>:</i>${w.score[1]}</span>` : ''}`;
+    el.hidden = false; this.box.dataset.story = kind;
+  }
+
+  /**
+   * The replay: the last passes a little faster than life, the shot slowly, from another place each time - close beside the ball, from
+   * the stand opposite, or from behind the goal mouth. r = seconds since it began.
+   */
+  replay(f, r, dt) {
+    const g = this.goal, room = STOPS.goal - GOAL_S.joy;
+    if (!g.film) {
+      const s = this.tape.story(g.side, g.tick), end = g.tick + 0.42 * TICK_HZ, calm = this.reduced(), slow = Math.max(s.shot - 0.14 * TICK_HZ, g.tick - 1.3 * TICK_HZ);
+      // (the shot at two fifths of its speed; when there was a long way to the goal a little faster, so that the pass before it is seen too)
+      const rate = Math.max(0.4, (end - slow) / TICK_HZ / (room - 1.1)), fast = 1.2, from = Math.max(this.tape.from, slow - (room - (end - slow) / TICK_HZ / rate) * fast * TICK_HZ);
+      const kind = calm ? 0 : (g.goals.length + (g.who < 0 ? 0 : g.who)) % 3;
+      g.film = { s, end, slow, rate, fast, from, kind, at: from, eye: null, first: (slow - from) / TICK_HZ / fast };
+      this.off('.sh-strap'); const tag = this.$('.sh-tag'); tag.innerHTML = '<i></i>다시 보기'; tag.hidden = false; this.box.dataset.story = 'replay';
+    }
+    const R = g.film, tick = Math.min(R.end, r < R.first ? R.from + r * R.fast * TICK_HZ : R.slow + (r - R.first) * R.rate * TICK_HZ), other = R.kind === 1;
+    let q = this.tape.frame(tick);
+    if (!q) return f;
+    for (const e of this.tape.told(R.at, tick)) { this.view.cue({ ...(other ? turnedEvent(e) : e), again: 1 }); if (this.sound) this.sound.event({ ...e, again: 1 }); }
+    R.at = tick;
+    if (other) q = turned(q);
+    const flip = (x, y) => (other ? [FIELD.w - x, FIELD.h - y] : [x, y]), right = other ? !g.right : g.right;
+    const marks = R.s.passes.filter((p) => p.tick <= tick).map((p, i) => { const [x, y] = flip(p.x, p.y), [x2, y2] = flip(p.x2, p.y2); return { n: i + 1, x, y, x2, y2, u: lim((tick - p.tick) / Math.max(1, p.end - p.tick), 0, 1) }; });
+    // where the picture stands
+    const far = this.view.size().w, big = far > 80, near = big ? 0.5 : 0.74, dir = right ? 1 : -1, b = q.ball, late = smooth((tick - R.slow) / (0.5 * TICK_HZ)), mouth = right ? FIELD.w - 11 : 11;
+    let to;
+    if (R.kind === 2) to = { x: mix(b.x + dir * far * near * 0.16, mouth, 0.35 + 0.65 * late), y: mix(b.y, FIELD.h / 2, 0.3 + 0.35 * late) - 2, zoom: near * mix(1.12, 0.92, late) };
+    else to = { x: b.x + dir * far * near * mix(0.14, 0.06, late), y: b.y - 2, zoom: near * mix(1.2, R.kind === 1 ? 0.84 : 0.9, late) };
+    // (nothing is cut off that matters: the ball stays in the picture)
+    const w = far * to.zoom * 0.42; to.x = lim(to.x, b.x - w, b.x + w);
+    if (!R.eye) R.eye = new Glide(to);
+    return { ...q, story: 1, score: f.score, cam: this.reduced() ? { x: mouth, y: FIELD.h / 2, zoom: big ? 0.7 : 0.95 } : R.eye.go(to, dt, 0.3), marks };
+  }
+
+  /** A cut: a dark blade runs over the stage, and what is behind it has changed when it is gone. */
+  sweep(now) {
+    const el = this.$('.sh-wipe');
+    const u = this.cutAt === null ? 9 : (now - this.cutAt) / (GOAL_S.cut * 1000);
+    if (u > 1) { this.cutAt = null; if (!el.hidden) el.hidden = true; return; }
+    el.hidden = u < -1;
+    // (it comes in fast, stands over the whole stage at the cut, and leaves on the other side)
+    if (this.reduced()) { el.style.transform = 'none'; el.style.opacity = String(1 - Math.abs(u)); } else el.style.transform = `translateX(${(-130 * Math.sign(u) * Math.abs(u) ** 1.4).toFixed(1)}%) skewX(-16deg)`;
+  }
+
+  /* ---------------------------------------------------------------- the end */
+
+  end(r, done = () => {}) {
+    const f = this.view && this.view.f;
+    if (!this.on || !this.teams || !f || !r || !Array.isArray(r.score) || this.last) { done(); return; }
+    this.intro = null; this.goal = null; this.quiet();
+    const [a, b] = r.score, pk = Array.isArray(r.pk) ? r.pk : null, won = a !== b ? (a > b ? 0 : 1) : pk && pk[0] !== pk[1] ? (pk[0] > pk[1] ? 0 : 1) : r.win >= 0 ? r.win : -1;
+    const best = r.stats && Array.isArray(r.stats.men) ? bestPlayer(r.stats) : -1, mine = this.me < 0 ? 0 : this.me;
+    const L = this.last = { f, won, best, r, done, t: 0, told: 0, at: null, over: false, men: f.players.map((p) => ({ x: p.x, y: p.y, vx: 0, vy: 0, dir: p.dir })), eye: new Glide(this.view.eye()) };
+    const word = won < 0 ? '무승부' : this.me < 0 ? `${this.names[won]} 승리` : won === mine ? '승리' : '패배';
+    this.words({ big: word, small: pk ? `승부차기 ${pk[0]} : ${pk[1]}` : this.names.join(' · '), score: r.score }, won < 0 ? 'draw' : won === mine ? 'won' : 'lost');
+    // whom the picture goes to: my own men whatever happened, the winners in a scene
+    const side = this.me < 0 && won >= 0 ? won : mine; L.side = side;
+    // (round the man who has his mates nearest: the picture shall show men, not the grass between them)
+    const own = L.men.slice(side * N, side * N + N - 1), gap = (a) => own.map((b) => Math.hypot(a.x - b.x, a.y - b.y)).sort((p, q) => p - q).slice(0, 4).reduce((p, q) => p + q, 0);
+    const hub = own.reduce((a, b) => (gap(b) < gap(a) ? b : a)); L.mid = { x: lim(hub.x, 14, FIELD.w - 14), y: lim(hub.y, 14, FIELD.h - 10) };
+    const stop = L.stop = (e) => { if (L.t < 0.35 || (e && e.repeat)) return; if (e && e.preventDefault && e.cancelable) e.preventDefault(); this.finish(); };
+    this.win.addEventListener('keydown', stop, true); this.box.addEventListener('pointerdown', stop, true);
+    this.$('.sh-skip').hidden = false;
+    const loop = (now) => { if (this.last !== L) return; L.raf = this.win.requestAnimationFrame(loop); this.close(now); };
+    L.raf = this.win.requestAnimationFrame(loop);
+  }
+
+  /** One picture of the end. The men are walked here: the match has stopped. */
+  close(now) {
+    const L = this.last, dt = L.at === null ? 0 : lim((now - L.at) / 1000, 0, 0.05); L.at = now; L.t += dt;
+    const t = L.t, calm = this.reduced(), all = END_S.all, show = L.best >= 0 ? L.best : -1;
+    if (show >= 0 && t >= all && L.told < 1) { L.told = 1; this.cutAt = now + GOAL_S.cut * 1000; }
+    if (L.told === 1 && t >= all + GOAL_S.cut) { L.told = 2; this.best(show); const m = this.view.standsAt(show); L.eye = new Glide({ x: m.x + this.aside(), y: m.y - 2.6, zoom: this.near() * 1.12 }); }
+    L.men.forEach((m, i) => {
+      const s = Math.floor(i / N), k = i % N, glad = L.won === s, sorry = L.won === 1 - s; let tx = m.x, ty = m.y, top = 0;
+      // the winners come together, the beaten ones walk a few steps and stop; after a draw both sides go towards the middle
+      if (k !== N - 1 || glad) {
+        const home = s === L.side ? L.mid : { x: FIELD.w - L.mid.x, y: L.mid.y }, a = 0.5 + k * 0.92, ring = glad ? 3.6 : 6 + 2 * (k % 3);
+        tx = lim(home.x + Math.cos(a) * ring, 6, FIELD.w - 6); ty = lim(home.y + Math.sin(a) * ring * 0.62, 10, FIELD.h - 4); top = glad ? 9 : sorry ? 2 : 2.6;
+      }
+      if (t < 0.35 + 0.05 * k || t > all) top = Math.min(top, t > all ? 1.6 : 0);
+      const dx = tx - m.x, dy = ty - m.y, d = Math.hypot(dx, dy), v = Math.min(top, d * 2.6), g = 1 - Math.exp(-dt / 0.2);
+      m.vx += ((d > 0.1 ? (dx / d) * v : 0) - m.vx) * g; m.vy += ((d > 0.1 ? (dy / d) * v : 0) - m.vy) * g; m.x += m.vx * dt; m.y += m.vy * dt;
+      if (Math.hypot(m.vx, m.vy) > 0.6) m.dir = Math.atan2(m.vy, m.vx); else if (glad) m.dir = 1.57 + 0.5 * Math.sin(i * 2.4);
+    });
+    const beat = (i, len) => (t + i * 0.37) % len, far = L.f, players = L.men.map((m, i) => {
+      const s = Math.floor(i / N), glad = L.won === s || i === show && L.told > 1, still = Math.hypot(m.vx, m.vy) < 2.2, act = glad && still ? { kind: 'cheer', t: beat(i, 2.4), len: 2.4, hit: -1, dir: 1.57, v: i === show ? 0 : 1 } : L.won === 1 - s && still && t < all + 4 ? { kind: 'sad', t: Math.min(1.2, t), len: 2.4, hit: -1, dir: m.dir, v: 1 } : null;
+      return { ...far.players[i], ...m, run: 0, act };
+    });
+    let cam;
+    if (L.told > 1) { const m = this.view.standsAt(show); cam = L.eye.go({ x: m.x + this.aside(), y: m.y - 2.6, zoom: this.near() }, dt, 0.8); } else cam = L.eye.go({ x: L.mid.x, y: L.mid.y - 2, zoom: this.near() * 1.35 }, dt, 0.7);
+    if (calm) cam = L.told > 1 ? { x: this.view.standsAt(show).x, y: this.view.standsAt(show).y - 2, zoom: this.near() } : undefined;
+    const frame = { ...far, tick: far.tick + t * TICK_HZ, phase: 'over', story: 1, cam, ball: { ...far.ball, vx: 0, vy: 0, vz: 0, owner: -1 }, players, danger: 0 };
+    this.view.setFrame(frame); this.view.draw(now); this.sweep(now);
+    if (!L.over && t >= all + (show >= 0 ? END_S.best : 0)) this.finish();
+    // (the crowd goes on for a while behind the result, then the picture stands)
+    if (t > 12) { this.win.cancelAnimationFrame(L.raf); }
+  }
+  near() { return this.view.size().w > 80 ? 0.4 : 0.6; }
+  /** The best man stands beside his card, not behind it. */
+  aside() { return this.view.size().w * this.near() * 0.2; }
+
+  /** The card of the best man: who he is and what he did, the three things he did most of. */
+  best(i) {
+    const L = this.last, m = L.r.stats.men[i], team = this.teams[Math.floor(i / N)], p = team.players[i % N], mark = typeof Stats.ratingOf === 'function' ? Stats.ratingOf(m, Math.floor(i / N), L.r.stats, i) : NaN;
+    const all = [['골', m.goals, 9], ['도움', m.assists, 7], ['선방', m.saves, 5], ['공 탈취', m.steals, 2.4], ['유효 슛', m.on, 2], ['성공 패스', m.done, 1], ['최고 속도', m.top, 0.01]];
+    const three = all.filter(([, n]) => n > 0).sort((a, b) => (b[2] >= 5) - (a[2] >= 5) || b[1] * b[2] - a[1] * a[2]).slice(0, 3);
+    const el = this.$('.sh-in');
+    el.classList.remove('is-out'); this.off('.sh-strap'); this.box.dataset.story = 'best';
+    el.innerHTML = `<section class="sh-best"><p>경기 최우수 선수</p><h3><span class="sh-shirt num" style="background:${this.view.kits[Math.floor(i / N)].shirt}">${shirtNo(team, i % N)}</span><b>${esc(p.name)}</b></h3><p class="sh-from">${esc(this.names[Math.floor(i / N)])} · ${p.pos}${Number.isFinite(mark) ? ` · 활약 <b class="num">${mark.toFixed(1)}</b>` : ''}</p><dl>${three.map(([k, n]) => `<div><dt>${k}</dt><dd class="num">${n}</dd></div>`).join('')}</dl></section>`;
+  }
+
+  /** The story of the end is told (or cut short): the words go, the result may come. The picture stays with the men. */
+  finish() {
+    const L = this.last;
+    if (!L || L.over) return;
+    L.over = true;
+    this.win.removeEventListener('keydown', L.stop, true); this.box.removeEventListener('pointerdown', L.stop, true);
+    this.quiet(); this.cutAt = null; this.off('.sh-wipe'); this.box.dataset.story = 'done';
+    L.done();
+  }
+
+  destroy() {
+    const L = this.last;
+    if (L) { this.win.cancelAnimationFrame(L.raf); this.win.removeEventListener('keydown', L.stop, true); this.box.removeEventListener('pointerdown', L.stop, true); this.last = null; }
+    if (this.el) { this.el.remove(); delete this.box.dataset.story; }
+    this.on = false;
+  }
 }

@@ -14,7 +14,7 @@ const MY = FIELD.h / 2;
 /** In play, my slot 0 on the ball at (x, y), everybody else far away; `near` = [metres, metres] of an opponent from him. */
 function setup(seed, { x = 80, y = MY, near = null } = {}) {
   const st = createMatch({ home: team(), away: team(), seed });
-  for (let i = 0; i < T(3) && !(st.phase === 'play' && st.ko <= 0); i++) step(st, []);
+  for (let i = 0; i < T(3 + STOPS.start) && !(st.phase === 'play' && st.ko <= 0); i++) step(st, []);
   st.players.forEach((p, i) => { if (p.pos !== 'GK') Object.assign(p, { x: 6 + i, y: i < N ? 96 : 4, vx: 0, vy: 0, act: null }); });
   const me = st.players[0];
   Object.assign(me, { x, y, vx: 0, vy: 0, dx: 1, dy: 0 });
@@ -210,7 +210,7 @@ test('the number on a back: one to a man, the keeper has the 1', () => {
 });
 
 test('건너뛰기: the start and a goal are cut short once everybody who plays by hand has asked, never by one of two', () => {
-  const until = (st, ins, end, max = T(6)) => { let k = 0; while (!end(st) && k < max) { step(st, ins); k += 1; } return k; };
+  const until = (st, ins, end, max = T(8)) => { let k = 0; while (!end(st) && k < max) { step(st, ins); k += 1; } return k; };
   const started = (st) => st.phase === 'play';
   // before the first whistle: against the computer my press is enough; of two people both must
   const alone = { ai: [false, true], seed: 9 }, two = { seed: 9 }, ask = [{ x: 1 }, { x: 1 }];
