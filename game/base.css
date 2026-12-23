@@ -732,7 +732,7 @@ dialog.dlg::backdrop { background: rgba(4, 5, 4, .74); }
 .set-song { flex: 1 1 160px; min-width: 0; color: var(--ink); font-size: calc(14px * var(--fz)); text-align: right; overflow-wrap: anywhere; }
 .set-song-btns { justify-content: flex-start; gap: 8px; }
 .set-vols:empty { display: none; }
-.set .seg { flex: none; padding: 3px; }
+.set .seg { flex: none; padding: 3px; background: var(--black); }   /* a dialog has the group's own grey */
 .set .seg > button { min-height: 44px; padding: 0 14px; }
 /* what the machine said, folded: 연결 안 됨, 화면을 그리다 문제가 생겼어요 */
 .more { max-width: 100%; }

@@ -310,7 +310,8 @@ class DraftScreen {
   mount() {
     this.root.onclick = this.onClick;
     this.root.onchange = this.onChange;
-    this.root.onpointerover = this.root.onfocusin = (e) => this.onLook(e);
+    this.look = (e) => this.onLook(e);
+    for (const t of ['pointerover', 'focusin']) this.root.addEventListener(t, this.look);   // (there is no onfocusin)
     document.addEventListener('keydown', this.onKey);
     const save = this.app.save;
     const cur = save.current;
@@ -346,7 +347,7 @@ class DraftScreen {
     document.removeEventListener('keydown', this.onKey);
     if (this.root.onclick === this.onClick) this.root.onclick = null;
     if (this.root.onchange === this.onChange) this.root.onchange = null;
-    this.root.onpointerover = this.root.onfocusin = null;
+    for (const t of ['pointerover', 'focusin']) this.root.removeEventListener(t, this.look);
     for (const t of this.timers) clearTimeout(t);
     for (const t of this.ticks) clearTimeout(t);
     this.timers.clear();

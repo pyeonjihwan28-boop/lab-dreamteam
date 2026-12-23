@@ -809,7 +809,9 @@ function renderError(root, err) {
       if (!b) return;
       sfx('click');
       if (b.dataset.act === 'home') go('lobby');
-      else if (b.dataset.act === 'again') go(...at);
+      else if (b.dataset.act !== 'again') return;
+      else if (views[at[0]]) go(...at);
+      else window.location.reload(); // its file never came, and the browser does not ask for it twice
     };
   } catch (err2) {
     console.error('[shell] error panel', err2);

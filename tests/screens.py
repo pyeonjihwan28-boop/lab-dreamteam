@@ -6,8 +6,6 @@
   python -I tests/screens.py --compare BEFORE AFTER [--sheet DIR]         which pictures changed, and by how much
   python -I tests/screens.py --list
 
-tests/layout.py walks the same list and measures instead of photographing.
-
 A fixed evening (2026-12-22 19:00 in Seoul), seeded chance and four saves (tests/saves: a new, a middle and a late
 player, and one before a shootout), so that two runs of the same files give the same pictures. Nothing leaves this
 machine except Google Fonts: the real shared store is never asked (every other request is aborted), so the online

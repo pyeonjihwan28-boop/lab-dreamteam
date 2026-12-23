@@ -769,6 +769,10 @@ check('draft: offered cards new to the 도감 wear NEW; one press places a card 
   assert.ok(tagOf(multi), 'a card not in the 도감 wears NEW');
   assert.equal(tagOf(owned), null, 'a card already in the 도감 does not');
   assert.equal(t.d.querySelectorAll('#dr-cards .dr-newtag').length, 3);
+  // the place a card would take is lit when the keyboard reaches the card, and goes out when it moves on
+  const card = t.d.querySelector(`.dr-cs[data-card="${multi}"] button`); card.focus();
+  assert.equal(t.d.querySelectorAll('#dr-pitch .slot.is-here').length, 1, 'one place is lit');
+  card.blur(); t.$('#dr-abandon').focus(); assert.equal(t.$('#dr-pitch .slot.is-here'), null, 'and out again');
   // the best slot: the highest rating, then chemistry, then the first open one
   const open = L.openSlotsFor(save, multi);
   let best = null;
