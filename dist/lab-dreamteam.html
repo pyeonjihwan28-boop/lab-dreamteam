@@ -32873,7 +32873,8 @@ function solve(p, x, y, a, j, { tall = 1, wide = 1, hands = null } = {}) {
   // the head stays more upright than the trunk; nod and look move it on the neck
   const hf = Tf * 0.55 + Math.sin(p[7]) * 0.5, hr = Tr * 0.6, hz = Tz * 0.55 + 0.45 * Math.max(0.25, Tz), hl = 0.265 / (Math.hypot(hf, hr, hz) || 1);
   put(J.HEAD, chf + hf * hl, chr + hr * hl, chz + hz * hl);
-  const look = a + p[8] + p[5] * 0.4 + open * 0.35;
+  // (the chest is opened towards us, his eyes are not: they go where he looks)
+  const look = a + p[8] + p[5] * 0.4;
   j.hx = Math.cos(look); j.hy = Math.sin(look); j.up = Tz; j.nod = p[7];
   // what lies on the cloth: S and T as they fall on the picture, and which side of the trunk we see
   j.sx = ca * Sf - sa * Sr; j.sy = KY * (sa * Sf + ca * Sr) - KZ * Sz; j.tx = ca * Tf - sa * Tr; j.ty = KY * (sa * Tf + ca * Tr) - KZ * Tz;
@@ -33955,7 +33956,7 @@ __def("./version.js", function () {
 'use strict';
 // version.js - written by tools/stamp-version.mjs; do not edit by hand. The version of the files in game/
 // (update.js compares it with version.json on the server).
-const VERSION = '2ee4789e513c';
+const VERSION = '8c5f2c13aa55';
 
 return { VERSION };
 });
@@ -38336,10 +38337,16 @@ const curve = (y, w) => {
 const SHAPE = [[0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0]];
 
 const A = AT, LEFT = 0, RIGHT = 1;
+/**
+ * Where a running man looks: now along his way, now at the ball, and again (the user's "이동방향을 바라봤다가 공방향 바라봤다가 반복", 2026-12-23).
+ * way, ball: how long each time (s, from .. to); own: the same for the man with the ball at his feet, whose eyes only drop to it; far: so far round
+ * the head goes (rad); quick: how briskly it turns, soft at both ends, and never faster than top (rad/s).
+ */
+const EYES = { way: [0.55, 1.1], ball: [0.7, 1.5], own: { way: [0.7, 1.3], ball: [0.3, 0.5] }, far: 1.2, quick: 16, top: 8.5, runs: 1.6 };
 const IDLE_HIPS = [[A.la, -0.5], [A.ra, -0.5], [A.lo, 0.72], [A.ro, 0.72], [A.le, 1.75], [A.re, 1.75]];
 const FOOT = [[A.lf, A.lr, A.lz, A.lh, A.ly], [A.rf, A.rr, A.rz, A.rh, A.ry]];
 /** Nothing of a body goes faster than this by itself (body metres or rad a second): what an act asks for at once, it gets as fast as muscles can. */
-const FASTEST = POSE.map((k) => ({ hz: 4.5, hf: 4, hr: 4, lean: 11, tilt: 11, turn: 12, hips: 14, nod: 10, look: 11, la: 15.5, ra: 15.5, lo: 12, ro: 12, le: 19, re: 19, lf: 13, rf: 13, lr: 11, rr: 11, lz: 13, rz: 13, lh: 26, rh: 26, ly: 20, ry: 20 })[k]);
+const FASTEST = POSE.map((k) => ({ hz: 4.5, hf: 4, hr: 4, lean: 11, tilt: 11, turn: 12, hips: 14, nod: 10, look: 22, la: 15.5, ra: 15.5, lo: 12, ro: 12, le: 19, re: 19, lf: 13, rf: 13, lr: 11, rr: 11, lz: 13, rz: 13, lh: 26, rh: 26, ly: 20, ry: 20 })[k]);
 const IS_FOOT = POSE.map((k) => (/^l[frzhy]$/.test(k) ? 0 : /^r[frzhy]$/.test(k) ? 1 : -1));
 const STAND = poseOf();
 
@@ -38382,7 +38389,7 @@ class Body {
   /** He stands here at once: a kick-off, a cut. */
   place(p) {
     this.x = p.x; this.y = p.y; this.a = this.aim = facing(p.dir); this.vx = p.vx || 0; this.vy = p.vy || 0; this.ax = 0; this.ay = 0; this.turning = 0;
-    this.ph = this.pace = this.seed; this.dph = 0; this.drop = 0; this.fx = this.fy = 0; this.sx = this.vx; this.sy = this.vy; this.wait = 0; this.wasLeft = false; this.act = null; this.jump = 0; this.turnTo = 0; this.bf = this.hx = undefined; this.name = ''; this.old = ''; this.rise = 9; this.lies = false; this.up = 0; this.hold = 0; this.guard = this.gk ? 0.5 : 0; this.alert = 0; this.nod = 0; this.see = 0; this.dive = null; this.cut = true; this.kickW = 0;
+    this.ph = this.pace = this.seed; this.dph = 0; this.drop = 0; this.fx = this.fy = 0; this.sx = this.vx; this.sy = this.vy; this.wait = 0; this.wasLeft = false; this.act = null; this.jump = 0; this.turnTo = 0; this.bf = this.hx = undefined; this.name = ''; this.old = ''; this.rise = 9; this.lies = false; this.up = 0; this.hold = 0; this.guard = this.gk ? 0.5 : 0; this.alert = 0; this.nod = 0; this.see = 0; this.gaze = this.a; this.gazeV = 0; this.eyes = this.seed < 0.5 ? 1 : 0; this.eyeT = 0.2 + this.seed; this.looks = 0; this.farWas = NaN; this.seeSide = 1; this.dive = null; this.cut = true; this.kickW = 0;
     this.gf = 1; this.gr = 0; this.ahead = 0; this.effort = 0; this.half = 0;
     this.brace = 0; this.went = false; this.v = 0; this.run = 0; this.moved = 0; this.ox = this.oy = 0; this.level = 0; this.levelAt = 0; this.guess = null; this.pin = null; this.bx = this.by = 0; this.set = 0; this.hop = 0; this.meet = null; this.wx = 0; this.sideways = 0; this.idle = 0; this.tired = 0; this.lungs = this.seed * 9; this.shx = this.shy = 0; this.handW = 0; this.own = null; this.t = 0;
     this.ca = Math.cos(this.a); this.sa = Math.sin(this.a);
@@ -38505,11 +38512,30 @@ class Body {
       } else if (way === 2) { q[A.tilt] -= 0.06 * w; q[A.hr] += 0.03 * w; q[A.lo] += 0.08 * w; }
     }
     if (this.hold > 0) { const h = this.hold; for (const [k, t] of [[A.la, 0.72], [A.ra, 0.72], [A.lo, 0.12], [A.ro, 0.12], [A.le, 1.55], [A.re, 1.55]]) q[k] = lerp(q[k], t, h); }
-    // he watches the ball
-    const bx = ball.x - this.x, by = (ball.y - this.y) / KY, far = Math.hypot(bx, by), want = far > 0.6 ? clamp(wrap(Math.atan2(by, bx) - this.a), -1.05, 1.05) : 0;
-    this.see += (want * (mood === 'sad' ? 0 : 1) - this.see) * part(dt, 0.12);
-    this.nod += ((far < 4 ? 0.22 : 0.02) - this.nod) * part(dt, 0.15);
-    q[A.look] = this.see * (1 - 0.35 * run); q[A.nod] = this.nod - q[A.lean] * 0.45;
+    this.watch(dt, ball, mood);
+    // (his head is still while his shoulders swing: figure.js turns it with them by 0.4 of their turn)
+    q[A.look] = this.see - 0.34 * q[A.turn]; q[A.nod] = this.nod - q[A.lean] * 0.45;
+  }
+
+  /** Where he looks: sets see (rad from the way he faces) and nod. Who stands watches the ball; who runs looks along his way and at the ball by turns. */
+  watch(dt, ball, mood) {
+    const bx = ball.x - this.x, by = (ball.y - this.y) / KY, far = Math.hypot(bx, by), own = far < 1.7, closing = dt > 0 ? (this.farWas - far) / dt : 0; this.farWas = far;
+    let to = far > 0.6 ? wrap(Math.atan2(by, bx) - this.a) : 0;
+    // (a ball right behind him: over the shoulder he looks over already, not round to the other and back)
+    if (Math.abs(to) > 2.3) to = this.seeSide * Math.abs(to); else if (Math.abs(to) > 0.2) this.seeSide = Math.sign(to);
+    const runs = this.v > EYES.runs && !(this.guard > 0.5);
+    if (!runs || (mood && mood !== 'cheer' && mood !== 'sad') || (closing > 7 && far < 15 && !own)) { this.eyes = 1; this.eyeT = Math.max(this.eyeT, 0.35); }     // it comes to him, or he does something with it: he does not let it out of his eyes
+    else if ((this.eyeT -= dt) <= 0) {
+      this.eyes = 1 - this.eyes; this.looks += 1;
+      const r = (this.seed * 7.31 + this.looks * 0.618034) % 1, T = (own ? EYES.own : EYES)[this.eyes ? 'ball' : 'way']; this.eyeT = lerp(T[0], T[1], r);
+    }
+    // his way on the picture, when he runs to the side or backwards: a little towards it
+    const way = runs ? clamp(wrap(Math.atan2(this.vy / KY, this.vx) - this.a), -0.7, 0.7) * 0.6 : 0, want = mood === 'sad' ? this.a : this.eyes ? this.a + clamp(to, -EYES.far, EYES.far) : this.aim + way;
+    // his eyes keep to a place on the pitch, not to his chest: into a turn the head goes first and the body comes after it, and a ball he
+    // watches stays in his eyes while he turns under them. A spring that never swings past, through every angle on its way
+    const w = EYES.quick, d = wrap(this.gaze - want), k = this.gazeV + w * d, e = Math.exp(-w * dt), go = (d + k * dt) * e - d, top = EYES.top * dt;
+    this.gazeV = clamp((this.gazeV - w * k * dt) * e, -EYES.top, EYES.top); this.see = clamp(wrap(this.gaze + clamp(go, -top, top) - this.a), -1.35, 1.35); this.gaze = this.a + this.see;
+    this.nod += ((far < 4 ? (runs && !this.eyes ? 0.04 : own ? 0.3 : 0.22) : 0.02) - this.nod) * part(dt, 0.11);
   }
 
   /** Legs do not grow: with a foot planted far from him his hips come down to it, and up again when it has gone. */

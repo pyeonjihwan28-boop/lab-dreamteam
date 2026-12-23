@@ -73,7 +73,8 @@ export function solve(p, x, y, a, j, { tall = 1, wide = 1, hands = null } = {}) 
   // the head stays more upright than the trunk; nod and look move it on the neck
   const hf = Tf * 0.55 + Math.sin(p[7]) * 0.5, hr = Tr * 0.6, hz = Tz * 0.55 + 0.45 * Math.max(0.25, Tz), hl = 0.265 / (Math.hypot(hf, hr, hz) || 1);
   put(J.HEAD, chf + hf * hl, chr + hr * hl, chz + hz * hl);
-  const look = a + p[8] + p[5] * 0.4 + open * 0.35;
+  // (the chest is opened towards us, his eyes are not: they go where he looks)
+  const look = a + p[8] + p[5] * 0.4;
   j.hx = Math.cos(look); j.hy = Math.sin(look); j.up = Tz; j.nod = p[7];
   // what lies on the cloth: S and T as they fall on the picture, and which side of the trunk we see
   j.sx = ca * Sf - sa * Sr; j.sy = KY * (sa * Sf + ca * Sr) - KZ * Sz; j.tx = ca * Tf - sa * Tr; j.ty = KY * (sa * Tf + ca * Tr) - KZ * Tz;

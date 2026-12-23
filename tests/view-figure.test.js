@@ -267,5 +267,20 @@ test('the feet of a standing man are where the match has him, his head as high a
   }
 });
 
+test('who runs looks along his way and at the ball by turns, through every angle between; who stands, or gets the ball, watches it', () => {
+  const deg = (r) => (Math.atan2(Math.sin(r), Math.cos(r)) * 180) / Math.PI;
+  const eyes = (v, ball, s = 8) => {
+    const A = new Actors(), out = []; A.setTeams(feed.teams);
+    for (let i = 0; i <= s * 60; i++) { const x = 15 + (v * i) / 60; A.update(frame(i, { 1: { x, y: 50, vx: v, vy: 0, dir: 0 } }, { ball: { ...frame(0).ball, ...ball(x, i / 60) } }), (i * 1000) / 60); const j = A.men[1].j; out.push(deg(Math.atan2(j.hy, j.hx))); }
+    return out.slice(30);
+  };
+  const beside = eyes(7, (x) => ({ x, y: 75, vx: 7 })); let turns = 0, at = 0, step = 0;
+  beside.forEach((a, i) => { const now = a > 55 ? 1 : a < 12 ? -1 : 0; if (now && now !== at) { turns += 1; at = now; } if (i) step = Math.max(step, Math.abs(a - beside[i - 1])); });
+  assert.ok(turns >= 5 && turns <= 14, `${turns} looks in 7.5 s`); assert.ok(step < 9, `${step.toFixed(1)} degrees in one picture`);
+  assert.ok(beside.filter((a) => a > 12 && a < 55).length > turns * 4, 'the way between is seen');
+  assert.ok(eyes(0, () => ({ x: 15, y: 75 })).every((a) => a > 55), 'standing');
+  const comes = eyes(7, (x, t) => ({ x, y: 50 + Math.max(2, 14 - 9 * Math.max(0, t - 1)), vx: 7, vy: -9 }), 2); assert.ok(comes.slice(50, 80).every((a) => a > 45), 'a ball that comes to him');
+});
+
 console.log(`\n${n} passed, ${bad} failed`);
 if (bad) process.exitCode = 1;

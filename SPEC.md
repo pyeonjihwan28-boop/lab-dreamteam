@@ -3398,6 +3398,9 @@ MOM 티켓 1,500 in its DEC-0014 section).
   player, seen from 72 sides (every 5 degrees; the left ones are the right ones mirrored; the user's "72방향", 2026-12-23) and in joy, and his skin on arms and legs (`view/heads.js`, pictures and `faces-list.js` in `game/faces`; `turnBig` is
   fetched for a near view only). Heads are as large as the drawn ones ("머리 키우지마"). No face stands alone on the picture any more: near the
   camera it is the man himself. After a goal the picture goes near once, not a second time ("2차 확대 하지마"); the scorer shows his back and his number when he stands ("골시 뒷모습 보이게").
+- 2026-12-23 Eyes (`actors.js watch`, the user's "이동방향을 바라봤다가 공방향 바라봤다가 반복"): who runs looks along his way (0.55-1.1 s) and at the ball
+  (0.7-1.5 s) by turns, the man with the ball ahead and down to it; who stands, acts, or has the ball coming at him watches the ball. The head turns
+  through every angle between, first the head and then the body, and does not swing with the shoulders. Picture only: the match does not know of it.
 - 2026-12-23 Packs (`walkout.js packPick`): shop packs and 승리 팩 have the entrance of a draft spin: the new card with the highest OVR, and every 스타 and
   레전드 also when owned; packs opened one after the other show 루키 and 주전 short from the second on. In a pack the man has the plain drawn head, not
   his 3D face (`plain`; the user's "팩깔때는 그냥 전처럼 고정 흰색 얼굴"); in the draft he wears his own.
