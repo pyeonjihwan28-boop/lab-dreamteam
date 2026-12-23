@@ -98,6 +98,13 @@ const MOVES = {
     [0.5, { lean: 0.55, tilt: -0.16, turn: -0.3, la: -0.5, lo: 1.1, le: 0.4, ra: 1.7, ro: 0.9, re: 0.4, hz: 0.77, nod: -0.2 }],
     [0.78, { lean: 0.3, tilt: 0.06, turn: 0.1, la: 0.7, lo: 0.8, ra: -0.2, ro: 0.8, hz: 0.83, nod: 0 }],
     [1, { lean: 0.12, tilt: 0, turn: 0, la: 0.1, lo: 0.4, le: 0.7, ra: 0.1, ro: 0.4, re: 0.7, hz: 0.88 }]],
+  // brought down: over one knee and a hand on the grass, and up from there
+  tumble: [
+    [0, { lean: 0.45, tilt: 0.1, hz: 0.76, la: 1.3, lo: 0.6, le: 0.3, ra: 0.9, ro: 0.8, re: 0.4, nod: -0.1, lf: -0.2, lr: -0.12, lz: 0.05, lh: 0.8, rf: 0.14, rr: 0.12, rz: 0, rh: 0 }],
+    [0.3, { lean: 1.0, tilt: -0.12, turn: 0.35, hz: 0.42, hf: -0.04, la: 1.35, lo: 0.25, le: 0.1, ra: -0.7, ro: 0.9, re: 0.5, nod: -0.2, lf: -0.46, lr: -0.12, lz: 0.03, lh: 1.5, rf: 0.2, rr: 0.14, rz: 0, rh: 0 }],
+    [0.55, { lean: 0.95, tilt: -0.1, turn: 0.3, hz: 0.43, hf: -0.02, la: 1.25, lo: 0.2, le: 0.15, ra: -0.3, ro: 0.6, re: 0.9, nod: -0.1, lf: -0.44, lr: -0.12, lz: 0.03, lh: 1.5, rf: 0.2, rr: 0.14, rz: 0, rh: 0 }],
+    [0.8, { lean: 0.55, tilt: 0, turn: 0, hz: 0.66, hf: 0, la: 0.6, lo: 0.3, le: 0.5, ra: 0.5, ro: 0.3, re: 0.9, nod: 0, lf: -0.26, lr: -0.11, lz: 0.03, lh: 1.0, rf: 0.14, rr: 0.12, rz: 0, rh: 0 }],
+    [1, { lean: 0.14, hz: 0.87, la: 0.1, lo: 0.25, le: 0.7, ra: 0.1, ro: 0.25, re: 0.7, lf: -0.06, lz: 0, lh: 0.25, lr: -0.11, rf: 0.08, rz: 0, rh: 0, rr: 0.11 }]],
   // forward over his feet, hands first, and flat
   fall: [
     [0, { lean: 0.5, hz: 0.78, la: 1.5, lo: 0.4, le: 0.3, ra: 1.3, ro: 0.4, re: 0.3, nod: -0.2 }],

@@ -181,7 +181,7 @@ class MatchView {
         const his = m.i === has;
         if (!done && (his ? !A.before(m) : !held && B.y < m.y - 1.2)) ball();
         const hides = done && !his && Math.abs(B.X - m.x - m.shx) < 1.7 && B.Y > m.y - 6.8 && B.Y < m.y + 0.4;
-        m.hid = hides && gone ? (m.hid || 0) + this.dt : 0; m.clear = Math.max(0, Math.min(0.5, (m.clear || 0) + (m.hid > 260 ? 1 : -1) * (this.dt / 300)));
+        m.hid = hides && gone ? (m.hid || 0) + this.dt : 0; m.clear = Math.max(0, Math.min(1, (m.clear || 0) + (m.hid > 120 ? 1 : -1) * (this.dt / 160)));
         if (seen(m)) this.man(c, m, K);
         if (his && held && !done) ball();
       }
@@ -196,7 +196,7 @@ class MatchView {
     this.sign(f, c);
   }
 
-  /** One man; as far as he is to be seen through (m.clear) he is painted beside the picture first, or his parts would show through each other. */
+  /** One man; who stands before the ball (m.clear, 0..1) is painted beside the picture first and has a soft hole there: the ball shows, he stays himself. */
   man(c, m, K) {
     const ink = this.ink[m.side][m.gk ? 1 : 0], no = this.nos[m.i];
     if (!(m.clear > 0.03)) { drawMan(c, m.j, ink, m.look, no, K, this.fine); return; }
@@ -204,16 +204,21 @@ class MatchView {
     if (!this.glass || this.glass.width < size) this.glass = this.sheet(size, size);
     const g = this.glass.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, this.glass.width, this.glass.height); g.setTransform(K, 0, 0, K, -this.see.x * K - x, -this.see.y * K - y);
     drawMan(g, m.j, ink, m.look, no, K, this.fine);
-    c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1 - m.clear; c.drawImage(this.glass, x, y); c.restore();
+    const B = this.actors.ball, r = B.r * 1.9, hole = g.createRadialGradient(B.X, B.Y, B.r * 0.9, B.X, B.Y, r);
+    hole.addColorStop(0, 'rgba(0,0,0,.78)'); hole.addColorStop(1, 'rgba(0,0,0,0)');
+    g.globalCompositeOperation = 'destination-out'; g.globalAlpha = m.clear; g.fillStyle = hole; g.fillRect(B.X - r, B.Y - r, 2 * r, 2 * r); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
+    c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(this.glass, x, y); c.restore();
   }
 
   /** How far my man reaches, in yellow (the owner's "수비 태클 범위 노란색 원으로", 2026-12-21): his tackle, or a ball that nobody has. */
   reach(c, f) {
     if (this.me < 0 || f.story || f.phase !== 'play') return;
     const m = this.actors.men[f.ctl[this.me]], own = f.ball.owner, theirs = own >= 0 && Math.floor(own / N) !== this.me, r = theirs ? TACKLE_R : own < 0 ? CATCH_R : 0;
-    if (!r) return;
-    c.beginPath(); c.arc(m.x, m.y, r, 0, TAU); c.globalAlpha = 0.14; c.fillStyle = GOLD; c.fill();
-    c.globalAlpha = 0.95; c.strokeStyle = GOLD; c.lineWidth = 0.24; if (!theirs) c.setLineDash([0.7, 0.5]);
+    // (a ball that is nobody's for a moment only, between two feet, lights nothing up)
+    this.lit = r ? Math.min(1, (this.lit || 0) + this.dt / (theirs ? 90 : 260)) : 0; const a = theirs ? this.lit : Math.max(0, this.lit * 2 - 1);
+    if (!(a > 0)) return;
+    c.beginPath(); c.arc(m.x, m.y, r, 0, TAU); c.globalAlpha = 0.14 * a; c.fillStyle = GOLD; c.fill();
+    c.globalAlpha = 0.95 * a; c.strokeStyle = GOLD; c.lineWidth = 0.24; if (!theirs) c.setLineDash([0.7, 0.5]);
     c.stroke(); c.setLineDash([]); c.globalAlpha = 1;
   }
 

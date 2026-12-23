@@ -408,7 +408,7 @@ function lens(c, x0, y0, r0, x1, y1, r1) {
 /* ------------------------------------------------------------------ the ball */
 
 /** How large the ball is drawn (its radius in metres of the pitch), and the least it takes on a small screen (px). */
-export const BALL_R = 0.94;
+export const BALL_R = 0.86;
 export const BALL_PX = 6.4;
 const PHI = (1 + Math.sqrt(5)) / 2, LEN = Math.hypot(1, PHI);
 /** The middles of the ball's twelve black patches, and the five corners of each. */

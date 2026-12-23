@@ -162,6 +162,23 @@ test('a keeper goes for a shot while it is on its way, to the side it goes', () 
   }
 });
 
+test('a dive is seen at its length whichever way it goes, and wherever the keeper looked before', () => {
+  for (const gk of [N - 1, 2 * N - 1]) for (const deg of [-90, -110, -60, 0, 60, 90, 115]) for (const look of [-60, 0, 50]) for (const v of [2, 12, 20]) {
+    const home = gk < N ? 0 : 180, out = home ? 180 - deg : deg, dir = (out * Math.PI) / 180, A = new Actors(); A.setTeams(feed.teams); let long = 0;
+    for (let i = 0; i < 40; i++) {
+      const t = (i - 6) / HZ, act = t < 0 ? null : { kind: 'dive', t, len: 0.8, hit: 0.3, dir, v }, x = home ? 150 : 8;
+      A.update(frame(i, { [gk]: { x, y: 51, dir: ((home ? 180 - look : look) * Math.PI) / 180, act } }), i * 16.7);
+      const j = A.men[gk].j, J = JOINT; if (t > 0.45) long = Math.max(long, Math.hypot(j.x[J.HEAD] - (j.x[J.LB] + j.x[J.RB]) / 2, j.y[J.HEAD] - (j.y[J.LB] + j.y[J.RB]) / 2));
+    }
+    assert.ok(long > 3.1, `keeper ${gk}, way ${deg}, look ${look}, height ${v}: ${long.toFixed(2)} m from head to boots`);
+  }
+});
+
+test('whose ball is won by a tackle goes down on a knee every other time, and is up again when he may run', () => {
+  const low = (n) => { const A = new Actors(); A.setTeams(feed.teams); let least = 9, end = 0; for (let i = 0; i < 60; i++) { const t = (i - 10) / HZ, act = t < 0 || t > 0.55 ? null : { kind: 'stumble', t, len: 0.55, hit: -1, dir: 0, v: 0 }; A.update(frame(i, { 1: { x: 60, y: 50, act } }, { events: [{ n, tick: 10, name: 'steal', actor: 8, other: 1, x: 60, y: 50, z: 0, power: 0.5, extra: 1 }] }), i * 16.7); const h = A.men[1].p[0]; least = Math.min(least, h); end = h; } return [least, end]; };
+  const [a, a1] = low(7), [b, b1] = low(8); assert.ok(a < 0.55 && b > 0.65, `${a.toFixed(2)}, ${b.toFixed(2)}`); assert.ok(a1 > 0.84 && b1 > 0.84);
+});
+
 test('after a goal the scorer runs, his team-mates come to him, and the others let their heads hang', () => {
   const A = new Actors(); A.setTeams(feed.teams);
   const who = 1, at = [[120, 50], [138, 47], [112, 30], [104, 70], [70, 40], [66, 62], [5, 51]], act = (i, t) => ({ kind: i < N ? 'cheer' : 'sad', t, len: 2.4, hit: -1, dir: 0, v: i < N ? (i === who ? 0 : 1 + (i % 3)) : 0 });

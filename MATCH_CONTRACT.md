@@ -63,7 +63,7 @@ The picture is a plan: `(x, y)` is where the feet are. A height goes up the pict
 
 `raised(x, y, z)` = `[x + UP·z·LEAN·(x − 78.75)/78.75, y − UP·z]`, `UP` 2.6, `LEAN` 0.22. A ball at 2.3 m is at a standing man's head, a ball at the bar is drawn at the bar, goals lean outwards and show their mouths. Shadows lie at `(x, y)`: one light for everything, from the upper right. What is `z` high throws its shadow to `(x + SUN.x·z, y + SUN.y·z)`, `SUN` = { x −1.15, y 0.5 } (`view/pen.js`); its ink is the ground's `venueOf(key).shade`, or black at a third.
 
-Drawn sizes: a standing man 6.4 m of the pitch, the ball's radius 0.94 m.
+Drawn sizes: a standing man 6.4 m of the pitch, the ball's radius 0.86 m.
 
 ## 5. The state (inside the engine)
 
@@ -253,7 +253,7 @@ view.cue(ev); view.setFrame(f); view.draw(now); view.resize(); view.destroy();
 |---|---|
 | `drawn()` | `{ players: [{ x: 130.9, y: 49.7, deg: 88 }], ball: { x: 132.9, y: 49.7 } }`: feet and the ball's middle as drawn, metres |
 | `view()` | `{ stage: [left, top, width, height] px, x, y, w, h, k }`: the part of the pitch that shows, shake and zoom included, px per metre |
-| `sizes()` | `{ ball: 0.94, body: 2.6 }`: drawn radius of the ball, a radius that holds a body seen from above, metres |
+| `sizes()` | `{ ball: 0.86, body: 2.6 }`: drawn radius of the ball, a radius that holds a body seen from above, metres |
 | `body(i)` | `[x, y, r]`: the disc that holds man i as he is drawn. He stands up from his feet (6.4 m of the pitch tall), so its middle is some 3 m above them |
 | `marks()` | `{ mine, opp, next, offs: [], gauge: { shot, isShot, drb } }`: the names that are marked now ('' = nobody): my man, their man with the ball, whom my pass goes to, my men outside the picture; `gauge` null = away |
 | `pose(i)` | text that changes with a drawn act ('shot -0.7'); '' for running and standing |

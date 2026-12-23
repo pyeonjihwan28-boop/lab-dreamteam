@@ -325,7 +325,7 @@ export class Actors {
       const dx = tx - o.x, dy = ty - o.y, d = Math.hypot(dx, dy), want = Math.min(top, d * 4), a = part(dt, 0.16);
       o.vx += ((d > 0.05 ? (dx / d) * want : 0) - o.vx) * a; o.vy += ((d > 0.05 ? (dy / d) * want : 0) - o.vy) * a;
       o.x += o.vx * dt; o.y += o.vy * dt;
-      const sp = Math.hypot(o.vx, o.vy); if (sp > 0.7) o.dir = Math.atan2(o.vy, o.vx); else if (mate && i !== g.who) o.dir = Math.atan2(sc.y - o.y, sc.x - o.x);
+      const sp = Math.hypot(o.vx, o.vy); if (sp > 0.7) o.dir = Math.atan2(o.vy, o.vx); else if (mate && i !== g.who) o.dir = Math.atan2(sc.y - o.y, sc.x - o.x); else if (i === g.who && g.t > stop) o.dir = Math.cos(o.dir) < 0 ? 2 : 1.1;   // (to us)
     });
   }
 
@@ -442,15 +442,19 @@ export class Actors {
     if (act.kind === 'header') { m.turnTo = 0.9; m.jump = clamp((UP * (Math.max(v, b.z) + 0.11) - KZ * m.u * 1.44) / (KZ * m.u), 0.06, 0.6); }
     if (act.kind === 'punch') m.jump = clamp((UP * (Math.max(v, b.z) + 0.11) - KZ * m.u * 1.72) / (KZ * m.u), 0.04, 0.45);
     if (act.kind === 'catch' && v > 1.9) m.jump = clamp((UP * (v + 0.11) - KZ * m.u * 1.78) / (KZ * m.u), 0, 0.45);
-    if (act.kind === 'stumble') m.left = br > 0;
+    if (act.kind === 'stumble') {
+      // (whose ball was won by a tackle goes down every other time)
+      m.left = br > 0; if (f.events.some((e) => e.name === 'steal' && e.extra === 1 && e.other === m.i && f.tick - e.tick < 8 && e.n % 2)) m.name = 'tumble';
+    }
     if (act.kind === 'cheer') m.name = this.joy(m, f, act.v || 0);
     if (act.kind === 'sad') m.name = m.gk ? 'sit' : ['hips', 'head', 'bent', 'slump'][(hash(`sad${f.goals.length}`) + m.i) % 4];
     m.wasLeft = m.left;
     if (act.kind === 'dive') {
-      // his side of it: along the goal line, the body laid a little into the field, so that it is seen at its length (towards us more: a man who
-      // flies at the camera is only a head)
-      const own = facing(f.players[m.i].dir), r = -Math.sin(own) * Math.cos(act.dir) + (Math.cos(own) * Math.sin(act.dir)) / KY;
-      m.left = m.wasLeft = r < 0; m.name = v > 1.5 ? 'diveHigh' : v > 0.55 ? 'diveMid' : 'diveLow'; m.dive = { a: own + (m.left ? 1 : -1) * (Math.sin(act.dir) > 0 ? 1.0 : 0.6) };
+      // the way he goes, but laid out on the picture: along our line of sight a man who flies is only a head, so he lies no steeper than
+      // this into the field (towards us less than away from us). Whichever side of him is up, it is the one we and the field see
+      const home = m.side ? Math.PI : 0, off = wrap(act.dir - home), back = Math.abs(off) > 2.1, o = back ? wrap(off - Math.PI) : off, most = Math.sin(act.dir) > 0 ? 0.57 : 0.8;
+      const lies = home + (back ? Math.PI : 0) + clamp(o, -most, most), seen = (a) => Math.cos(a - home) + 0.6 * Math.sin(a), l = lies + Math.PI / 2, r = lies - Math.PI / 2;
+      m.left = m.wasLeft = seen(l) > seen(r); m.name = v > 1.5 ? 'diveHigh' : v > 0.55 ? 'diveMid' : 'diveLow'; m.dive = { a: m.left ? l : r };
     }
   }
 
@@ -558,7 +562,7 @@ export class Actors {
       const v = q[k] + off[k], g = FASTEST[k] * dt; p[k] = cut ? v : clamp(v, p[k] - g, p[k] + g);
     }
     p[A.lz] = Math.max(0, p[A.lz]); p[A.rz] = Math.max(0, p[A.rz]);
-    if (!GROUND.has(kind) && !m.lies && !up && !jump && name !== 'knees' && name !== 'sit') m.reach(p, dt); else m.drop = 0;
+    if (!GROUND.has(kind) && !m.lies && !up && !jump && name !== 'knees' && name !== 'sit' && name !== 'tumble') m.reach(p, dt); else m.drop = 0;
     for (const s of [LEFT, RIGHT]) if (taken[s]) { const o = FOOT[s], ft = m.feet[s]; ft.f = p[o[0]]; ft.r = p[o[1]]; ft.z = p[o[2]]; ft.h = p[o[3]]; ft.y = p[o[4]]; }
     this.gloves(m, f, act, u, dt, cut);
     solve(p, m.x + m.shx, m.y + m.shy, m.a, m.j, { tall: m.look.tall, wide: m.look.wide, hands: m.handW > 0.01 ? m.hands : null });
