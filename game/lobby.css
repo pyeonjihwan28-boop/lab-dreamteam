@@ -55,13 +55,13 @@ claude-header.is-lobby { display: none; }
 .lob-lg-badge svg { display: block; }
 .lob-lg-main { flex: 1 1 auto; min-width: 0; display: grid; gap: 4px; }
 .lob-lg-top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; min-width: 0; }
-.lob-lg-name { font: 900 19px/1.1 var(--f-display); color: var(--paper); white-space: nowrap; }
-.lob-lg-guard { display: none; font-size: 13px; font-weight: 700; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lob-lg-name { font: 900 calc(19px * var(--fz))/1.1 var(--f-display); color: var(--paper); white-space: nowrap; }
+.lob-lg-guard { display: none; font-size: calc(13px * var(--fz)); font-weight: 700; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .lob-league .bar { height: 8px; }
-.lob-lg-note { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; font-size: 13px; font-weight: 700; color: var(--muted); line-height: 1.2; white-space: nowrap; }
+.lob-lg-note { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; font-size: calc(13px * var(--fz)); font-weight: 700; color: var(--muted); line-height: 1.2; white-space: nowrap; }
 .lob-lg-tr { display: inline-flex; align-items: center; gap: 4px; flex: none; }
 .lob-lg-tr svg { color: var(--gold); flex: none; }
-.lob-lg-tr b, .lob-lg-next b { color: var(--paper); font-size: 15px; }
+.lob-lg-tr b, .lob-lg-next b { color: var(--paper); font-size: calc(15px * var(--fz)); }
 .lob-lg-next { display: none; overflow: hidden; text-overflow: ellipsis; }
 .lob-lg-of { display: none; }
 .lob-sq { flex: none; justify-content: center; width: 48px; padding: 0; color: var(--paper); }
@@ -88,8 +88,8 @@ claude-header.is-lobby { display: none; }
 .lob-me:hover { background: #2a2a2a; }
 .lob-me:active { transform: translateY(1px); }
 .lob-me-tx { display: grid; gap: 2px; min-width: 0; }
-.lob-me-tx b { font: 900 17px/1.15 var(--f-display); color: var(--paper); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.lob-me-tx small { font: 700 13px/1.15 var(--f-body); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lob-me-tx b { font: 900 calc(17px * var(--fz))/1.15 var(--f-display); color: var(--paper); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lob-me-tx small { font: 700 calc(13px * var(--fz))/1.15 var(--f-body); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .lob-top { flex-wrap: wrap; gap: 0 6px; }
 .lob-top > * { order: 4; }
 .lob-top > .lob-me { order: 0; }
@@ -101,17 +101,17 @@ claude-header.is-lobby { display: none; }
 .lob-inv { display: none; flex: none; align-items: stretch; gap: 6px; padding: 0; border: 0; background: transparent; }
 .lob-chip { display: flex; align-items: center; gap: 8px; padding: 6px 14px 6px 10px; border-radius: 8px; background: var(--panel); text-align: left; }
 .lob-chip-tx { display: grid; gap: 2px; }
-.lob-chip small { font: 700 13px/1.15 var(--f-body); color: var(--muted); white-space: nowrap; }
-.lob-chip b { font-size: 18px; line-height: 1; color: var(--paper); }
+.lob-chip small { font: 700 calc(13px * var(--fz))/1.15 var(--f-body); color: var(--muted); white-space: nowrap; }
+.lob-chip b { font-size: calc(18px * var(--fz)); line-height: 1; color: var(--paper); }
 .lob-chip.is-zero b { color: #7c7c7c; }
 .lob-chip.is-zero .lob-ic { color: #7c7c7c; }
 /* each ticket lights up by itself (the user's "버튼 하나에만 드래그 했는데 나머지 3개도 표시되는 문제", 2026-12-20) */
 .lob-inv .lob-chip:hover { background: #2a2a2a; }
 /* 실시간 접속자 수 (moved here from the header) */
-.lob-online { flex: none; display: inline-flex; align-items: center; gap: 6px; padding: 0 10px; border-radius: 8px; background: var(--panel); color: var(--muted); font: 700 13px/1 var(--f-body); white-space: nowrap; }
+.lob-online { flex: none; display: inline-flex; align-items: center; gap: 6px; padding: 0 10px; border-radius: 8px; background: var(--panel); color: var(--muted); font: 700 calc(13px * var(--fz))/1 var(--f-body); white-space: nowrap; }
 .lob-online[hidden] { display: none; }
 .lob-online i { width: 8px; height: 8px; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 3px rgba(30, 215, 96, .22); }
-.lob-online b { font-size: 16px; color: var(--paper); }
+.lob-online b { font-size: calc(16px * var(--fz)); color: var(--paper); }
 .lob-online-tx { display: none; }
 /* the GitHub Pages copy when its Firebase project does not answer: a notice in the count's place (press = why) */
 .lob-online.is-off { min-height: 44px; border: 0; cursor: pointer; color: var(--paper); }
@@ -119,8 +119,8 @@ claude-header.is-lobby { display: none; }
 .lob-online.is-off:hover { background: #2a2a2a; }
 .lob-scout { display: none; flex: none; }
 .lob-scout-tx { display: grid; gap: 1px; }
-.lob-scout-tx small { font: 800 13px/1.15 var(--f-body); color: var(--green); white-space: nowrap; }
-.lob-scout-tx b { font: 800 15px/1.15 var(--f-body); color: var(--paper); white-space: nowrap; }
+.lob-scout-tx small { font: 800 calc(13px * var(--fz))/1.15 var(--f-body); color: var(--green); white-space: nowrap; }
+.lob-scout-tx b { font: 800 calc(15px * var(--fz))/1.15 var(--f-body); color: var(--paper); white-space: nowrap; }
 .lob-coins { flex: none; gap: 8px; font-weight: 800; }
 .lob-plus { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--green); color: var(--black); flex: none; }
 .lob-league:hover, .lob-coins:hover, .lob-scout:hover, .lob-sq:hover, .lob-btn:hover, .lob-wide:hover, .lob-link:hover, .lob-track:hover, button.lob-slot:hover { background: #2a2a2a; }
@@ -164,9 +164,9 @@ claude-header.is-lobby { display: none; }
 }
 .lob-btn:active, .lob-wide:active, .lob-league:active, .lob-coins:active, .lob-scout:active, .lob-sq:active, .lob-link:active, .lob-star:active, .lob-track:active, button.lob-slot:active { transform: translateY(1px); }
 .lob-ic { display: inline-flex; line-height: 0; color: var(--green); }
-.lob-nm { font: 800 13px/1.2 var(--f-body); color: var(--paper); }
-.lob-meta { display: none; font-size: 13px; line-height: 1.3; color: var(--muted); }
-.lob-meta .num { font-size: 16px; color: var(--paper); }
+.lob-nm { font: 800 calc(13px * var(--fz))/1.2 var(--f-body); color: var(--paper); }
+.lob-meta { display: none; font-size: calc(13px * var(--fz)); line-height: 1.3; color: var(--muted); }
+.lob-meta .num { font-size: calc(16px * var(--fz)); color: var(--paper); }
 .lob-badge { position: absolute; top: -5px; right: -4px; display: inline-flex; }
 .lob-badge .badge { box-shadow: 0 0 0 2px var(--black); }
 /* the 거래소 button: on a phone only its news badge shows; the status chip and line come back on wide screens */
@@ -192,9 +192,9 @@ claude-header.is-lobby { display: none; }
 /* the picture takes the height the words leave (the user's "이 빈 공간 없게" on the banner, 2026-12-20) */
 .lob-sp-art { display: block; width: 100%; flex: 1 1 0; min-height: 40px; border-radius: 6px; overflow: hidden; background: var(--black); }
 .lob-sp-art svg { display: block; width: 100%; height: 100%; }
-.lob-sp-k { font: 800 13px/1.1 var(--f-body); color: var(--green); white-space: nowrap; }
+.lob-sp-k { font: 800 calc(13px * var(--fz))/1.1 var(--f-body); color: var(--green); white-space: nowrap; }
 .lob-sp-k2 { display: none; }
-.lob-sp-left { display: inline-flex; align-items: center; justify-content: center; gap: 3px; flex-wrap: wrap; flex: none; padding: 3px 4px; border-radius: 5px; background: var(--green); color: var(--black); font: 800 13px/1.2 var(--f-body); width: 100%; }
+.lob-sp-left { display: inline-flex; align-items: center; justify-content: center; gap: 3px; flex-wrap: wrap; flex: none; padding: 3px 4px; border-radius: 5px; background: var(--green); color: var(--black); font: 800 calc(13px * var(--fz))/1.2 var(--f-body); width: 100%; }
 .lob-sp-left b { white-space: nowrap; }
 
 /* the hero */
@@ -252,11 +252,11 @@ claude-header.is-lobby { display: none; }
   .lob-xi { top: 36%; width: min(84cqw, 48cqh); }
 }
 .lob-xi .pitch { box-shadow: rgba(0, 0, 0, .5) 0 8px 24px; }
-.lob-eyebrow { margin: 0 0 4px; font: 900 14px/1 var(--f-label); letter-spacing: .03em; }
+.lob-eyebrow { margin: 0 0 4px; font: 900 calc(14px * var(--fz))/1 var(--f-label); letter-spacing: .03em; }
 .lob-title {
   display: inline-block;
   margin: 0;
-  font: 900 clamp(26px, 8.4vw, 66px)/1.02 var(--f-display); /* vw: the hero is a container now, so cqw would be its own width */
+  font: 900 calc(clamp(26px, 8.4vw, 66px) * var(--fz))/1.02 var(--f-display); /* vw: the hero is a container now, so cqw would be its own width */
   letter-spacing: -.01em;
   transform: none;
   transform-origin: 0 100%;
@@ -277,7 +277,7 @@ claude-header.is-lobby { display: none; }
   border-radius: 8px;
   background: rgba(18, 18, 18, .92);
   color: var(--paper);
-  font: 800 14px/1.1 var(--f-body);
+  font: 800 calc(14px * var(--fz))/1.1 var(--f-body);
   white-space: nowrap;
 }
 /* 전체 채팅 (world.js): a bar above the 순위표 button with the newest line; pressed, the talk opens in its place */
@@ -291,32 +291,32 @@ claude-header.is-lobby { display: none; }
 .lob .lob-chat-bar:hover { background: #2a2a2a; }
 .lob-chat-bar svg { flex: none; color: var(--green); }
 .lob-chat-bar-tx { display: grid; min-width: 0; }
-.lob-chat-bar-tx b { font: 800 14px/1.25 var(--f-body); }
-.lob-chat-bar-tx span { overflow: hidden; color: #cfcfcf; font: 400 13px/1.3 var(--f-body); text-overflow: ellipsis; white-space: nowrap; }
+.lob-chat-bar-tx b { font: 800 calc(14px * var(--fz))/1.25 var(--f-body); }
+.lob-chat-bar-tx span { overflow: hidden; color: #cfcfcf; font: 400 calc(13px * var(--fz))/1.3 var(--f-body); text-overflow: ellipsis; white-space: nowrap; }
 .lob-chat-panel {
   display: flex; flex-direction: column; width: min(340px, calc(100cqw - 12px)); height: clamp(190px, calc(100cqh - 290px), 420px);
   border-radius: 10px; background: rgba(18, 18, 18, .96); box-shadow: 0 12px 32px rgba(0, 0, 0, .5); overflow: hidden;
 }
 .lob-chat-panel[hidden] { display: none; }
 .lob-chat-head { flex: none; display: flex; align-items: baseline; gap: 8px; padding: 0 4px 0 12px; background: #1f1f1f; }
-.lob-chat-head b { font: 800 15px/44px var(--f-body); }
-.lob-chat-head small { flex: 1 1 auto; min-width: 0; overflow: hidden; color: var(--muted); font: 400 13px/1.3 var(--f-body); text-overflow: ellipsis; white-space: nowrap; }
+.lob-chat-head b { font: 800 calc(15px * var(--fz))/calc(44px * var(--fz)) var(--f-body); }
+.lob-chat-head small { flex: 1 1 auto; min-width: 0; overflow: hidden; color: var(--muted); font: 400 calc(13px * var(--fz))/1.3 var(--f-body); text-overflow: ellipsis; white-space: nowrap; }
 .lob .lob-chat-x { flex: none; align-self: center; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--paper); }
 .lob .lob-chat-x:hover { background: #2a2a2a; }
 .lob-chat-log { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 2px; padding: 8px; scrollbar-width: thin; scrollbar-color: #343434 transparent; }
-.lob-chat-note { margin: 0 4px 6px; color: var(--muted); font: 400 13px/1.45 var(--f-body); }
+.lob-chat-note { margin: 0 4px 6px; color: var(--muted); font: 400 calc(13px * var(--fz))/1.45 var(--f-body); }
 .lob-chat-note.is-off { color: #f5a524; }
 .lob .lob-chat-line {
   display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; align-items: baseline; min-height: 44px; padding: 5px 8px;
   border: 0; border-radius: 8px; background: transparent; color: var(--paper); text-align: left;
 }
 .lob .lob-chat-line:hover { background: #2a2a2a; }
-.lob-chat-line b { grid-column: 1; overflow: hidden; color: var(--green); font: 800 13px/1.3 var(--f-body); text-overflow: ellipsis; white-space: nowrap; }
+.lob-chat-line b { grid-column: 1; overflow: hidden; color: var(--green); font: 800 calc(13px * var(--fz))/1.3 var(--f-body); text-overflow: ellipsis; white-space: nowrap; }
 .lob-chat-line.is-me b { color: #ffd23f; }
-.lob-chat-line small { grid-column: 2; grid-row: 1; color: var(--muted); font: 400 13px/1.3 var(--f-label); }
-.lob-chat-line span { grid-column: 1 / -1; font: 400 14px/1.4 var(--f-body); overflow-wrap: anywhere; }
+.lob-chat-line small { grid-column: 2; grid-row: 1; color: var(--muted); font: 400 calc(13px * var(--fz))/1.3 var(--f-label); }
+.lob-chat-line span { grid-column: 1 / -1; font: 400 calc(14px * var(--fz))/1.4 var(--f-body); overflow-wrap: anywhere; }
 .lob-chat-form { flex: none; display: flex; gap: 6px; padding: 8px; border-top: 1px solid #2a2a2a; }
-.lob-chat-in { flex: 1 1 auto; min-width: 0; height: 44px; padding: 0 12px; border: 1px solid #535353; border-radius: 9999px; background: #121212; color: var(--paper); font: 400 16px/1 var(--f-body); }
+.lob-chat-in { flex: 1 1 auto; min-width: 0; height: 44px; padding: 0 12px; border: 1px solid #535353; border-radius: 9999px; background: #121212; color: var(--paper); font: 400 calc(16px * var(--fz))/1 var(--f-body); }
 .lob-chat-in:focus { outline: 2px solid var(--green); outline-offset: 0; border-color: transparent; }
 .lob-chat-in:disabled { opacity: .5; }
 .lob .lob-chat-send { flex: none; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: var(--green); color: #121212; }
@@ -345,10 +345,10 @@ claude-header.is-lobby { display: none; }
 .lob-star-card.is-empty { opacity: .6; }
 /* on a phone the card alone shows; the words stay for screen readers */
 .lob-star-tx { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.lob-star-tx small { font: 900 13px/1.1 var(--f-label); letter-spacing: .04em; color: var(--green); }
-.lob-star-tx > b { font: 900 19px/1.15 var(--f-display); overflow: hidden; text-overflow: ellipsis; }
-.lob-star-tx > span { font-size: 13px; color: var(--muted); line-height: 1.3; }
-.lob-star-tx > span b { color: var(--paper); font-size: 16px; }
+.lob-star-tx small { font: 900 calc(13px * var(--fz))/1.1 var(--f-label); letter-spacing: .04em; color: var(--green); }
+.lob-star-tx > b { font: 900 calc(19px * var(--fz))/1.15 var(--f-display); overflow: hidden; text-overflow: ellipsis; }
+.lob-star-tx > span { font-size: calc(13px * var(--fz)); color: var(--muted); line-height: 1.3; }
+.lob-star-tx > span b { color: var(--paper); font-size: calc(16px * var(--fz)); }
 .lob-star .title-badge { margin-top: 3px; justify-self: start; max-width: 100%; }
 
 /* ---------- bottom: 보상 + 미션 · four slots · league track over 플레이 ---------- */
@@ -370,14 +370,14 @@ claude-header.is-lobby { display: none; }
 .lob-reward { border-color: rgba(255, 210, 63, .6); }
 .lob-reward .lob-ic { color: var(--gold); }
 .lob-rw-tx { display: grid; gap: 1px; min-width: 0; }
-.lob-rw-tx b { font: 800 16px/1.2 var(--f-body); color: var(--paper); }
-.lob-rw-tx small { font-size: 13px; line-height: 1.25; color: var(--muted); }
+.lob-rw-tx b { font: 800 calc(16px * var(--fz))/1.2 var(--f-body); color: var(--paper); }
+.lob-rw-tx small { font-size: calc(13px * var(--fz)); line-height: 1.25; color: var(--muted); }
 .lob-ms { min-height: 60px; }
-.lob-ms-n { font-size: 13px; line-height: 1.1; color: var(--muted); }
-.lob-ms-n b { color: var(--paper); font-size: 15px; }
+.lob-ms-n { font-size: calc(13px * var(--fz)); line-height: 1.1; color: var(--muted); }
+.lob-ms-n b { color: var(--paper); font-size: calc(15px * var(--fz)); }
 
 .lob-slots { display: grid; gap: 4px; }
-.lob-slots-k { font: 800 13px/1.2 var(--f-body); color: var(--muted); text-align: center; }
+.lob-slots-k { font: 800 calc(13px * var(--fz))/1.2 var(--f-body); color: var(--muted); text-align: center; }
 .lob-slots-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
 .lob-slot {
   position: relative;
@@ -392,14 +392,14 @@ claude-header.is-lobby { display: none; }
 }
 .lob-slot.is-empty { background: rgba(255, 255, 255, .04); border: 1px dashed var(--line); }
 button.lob-slot { background: var(--panel); border: 1px solid transparent; color: var(--ink); }
-.lob-slot b { font: 800 13px/1.15 var(--f-body); color: var(--paper); white-space: nowrap; }
-.lob-slot small { font: 700 13px/1.15 var(--f-body); color: var(--muted); white-space: nowrap; }
+.lob-slot b { font: 800 calc(13px * var(--fz))/1.15 var(--f-body); color: var(--paper); white-space: nowrap; }
+.lob-slot small { font: 700 calc(13px * var(--fz))/1.15 var(--f-body); color: var(--muted); white-space: nowrap; }
 .lob-slot .lob-ic svg { width: 22px; height: 22px; }
 /* a held pack's picture takes the height the name and the time leave (the user's "이것도 이미지에 보이게", 2026-12-20) */
 .lob-slot .lob-pk { position: relative; flex: 1 1 0; align-self: stretch; min-height: 30px; margin: 2px 0 1px; }
 .lob-slot .lob-pk svg { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
 button.lob-slot.is-ready { border-color: var(--green); background: rgba(30, 215, 96, .14); }
-button.lob-slot.is-ready small { color: var(--green); font-weight: 800; font-size: 15px; }
+button.lob-slot.is-ready small { color: var(--green); font-weight: 800; font-size: calc(15px * var(--fz)); }
 .lob-slot.is-g4 .lob-ic, .lob-slot.is-g5 .lob-ic { color: var(--gold); }
 .lob-slots-k b { color: var(--paper); }
 .lob-slots-k.is-full { color: var(--gold); }
@@ -417,11 +417,11 @@ button.lob-slot.is-ready small { color: var(--green); font-weight: 800; font-siz
   border: 1px solid transparent;
   color: var(--ink);
 }
-.lob-track-k { position: absolute; top: -11px; left: 50%; transform: translateX(-50%); padding: 3px 14px; border-radius: 9999px; background: var(--panel-2); border: 0; font: 800 13px/1.1 var(--f-body); color: var(--paper); white-space: nowrap; }
+.lob-track-k { position: absolute; top: -11px; left: 50%; transform: translateX(-50%); padding: 3px 14px; border-radius: 9999px; background: var(--panel-2); border: 0; font: 800 calc(13px * var(--fz))/1.1 var(--f-body); color: var(--paper); white-space: nowrap; }
 .lob-track-row { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px; }
 .lob-step { display: grid; justify-items: center; gap: 1px; padding: 3px 0 2px; border-radius: 6px; opacity: .45; }
 .lob-step svg { display: block; }
-.lob-step small { font-size: 13px; line-height: 1.1; color: var(--muted); white-space: nowrap; }
+.lob-step small { font-size: calc(13px * var(--fz)); line-height: 1.1; color: var(--muted); white-space: nowrap; }
 .lob-step.is-done { opacity: .8; }
 .lob-step.is-on { opacity: 1; background: rgba(30, 215, 96, .14); box-shadow: inset 0 0 0 1px var(--green); }
 .lob-step.is-on small { color: var(--paper); font-weight: 800; }
@@ -443,9 +443,9 @@ button.lob-slot.is-ready small { color: var(--green); font-weight: 800; font-siz
 .lob-play:focus-visible { outline-color: var(--paper); }
 .lob-play-ic { display: grid; place-items: center; width: 46px; height: 46px; border-radius: 50%; background: var(--black); color: var(--green); flex: none; }
 .lob-play-tx { display: grid; justify-items: start; gap: 2px; }
-.lob-play-tx b { font: 900 38px/1 var(--f-display); transform: none; transform-origin: 0 100%; }
-.lob-play-tx small { font: 800 14px/1.2 var(--f-body); }
-.lob-sub { margin: 0; text-align: center; font: 700 13px/1.3 var(--f-body); color: var(--muted); }
+.lob-play-tx b { font: 900 calc(38px * var(--fz))/1 var(--f-display); transform: none; transform-origin: 0 100%; }
+.lob-play-tx small { font: 800 calc(14px * var(--fz))/1.2 var(--f-body); }
+.lob-sub { margin: 0; text-align: center; font: 700 calc(13px * var(--fz))/1.3 var(--f-body); color: var(--muted); }
 
 /* ---------- small links ---------- */
 .lob-links { flex: none; display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
@@ -460,7 +460,7 @@ button.lob-slot.is-ready small { color: var(--green); font-weight: 800; font-siz
   background: var(--panel-2);
   border: 1px solid transparent;
   color: var(--ink);
-  font: 700 14px/1 var(--f-body) !important;
+  font: 700 calc(14px * var(--fz))/1 var(--f-body) !important;
 }
 .lob-link svg { color: var(--muted); flex: none; }
 
@@ -479,7 +479,7 @@ button.lob-slot.is-ready small { color: var(--green); font-weight: 800; font-siz
   .lob-league { flex: 0 1 380px; }
   .lob-lg-guard, .lob-lg-next { display: block; }
   .lob-lg-of { display: inline; white-space: pre; }
-  .lob-lg-name { font-size: 22px; }
+  .lob-lg-name { font-size: calc(22px * var(--fz)); }
   .lob-sq { width: 56px; }
   .lob-top-gap { display: block; }
   .lob-online { padding: 0 14px; }
@@ -490,7 +490,7 @@ button.lob-slot.is-ready small { color: var(--green); font-weight: 800; font-siz
   .lob-btn { gap: 4px; padding: 6px; }
   .lob-btn.has-pic { padding: 6px 6px 8px; }
   .lob-pic { border-radius: 8px; }
-  .lob-nm { font-size: 15px; }
+  .lob-nm { font-size: calc(15px * var(--fz)); }
   .lob-meta { display: block; }
   #tile-trade .lob-meta { display: block; }
   #tile-trade .trd-tile-st { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: center; }
@@ -498,18 +498,18 @@ button.lob-slot.is-ready small { color: var(--green); font-weight: 800; font-siz
   #tile-trade .trd-news { position: static; }
   .lob-l5 { margin: 0 0 0 10px; }
   .lob-l6 { margin: 0 0 10px 10px; }
-  .lob-eyebrow { font-size: 20px; }
+  .lob-eyebrow { font-size: calc(20px * var(--fz)); }
   .lob-art { height: 64%; bottom: 22%; }
   .lob-copy { padding: 18px 18px 0; }
   .lob-xi { top: 52%; width: min(64cqw, 72cqh); }
   .lob-star { margin: 0 12px 12px; padding: 10px; gap: 12px; }
-  .lob .lob-rank { margin: auto 12px 0; padding: 8px 14px; font-size: 15px; }
+  .lob .lob-rank { margin: auto 12px 0; padding: 8px 14px; font-size: calc(15px * var(--fz)); }
   .lob-rank-k { display: inline; }
   .lob-star-card { width: 92px; }
   .lob-star-tx { position: static; width: auto; height: auto; overflow: visible; clip-path: none; white-space: normal; display: grid; gap: 1px; }
-  .lob-star-tx > b { font-size: 26px; }
-  .lob-star-tx > span { font-size: 14px; }
-  .lob-sp-k { font-size: 15px; }
+  .lob-star-tx > b { font-size: calc(26px * var(--fz)); }
+  .lob-star-tx > span { font-size: calc(14px * var(--fz)); }
+  .lob-sp-k { font-size: calc(15px * var(--fz)); }
   .lob-sp-k2 { display: inline; }
   .lob-bottom { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: end; gap: 10px; }
   .lob-rw { grid-column: 1; grid-row: 1; }
@@ -552,5 +552,5 @@ button.lob-slot.is-ready small { color: var(--green); font-weight: 800; font-siz
 /* long 트로피 ("575,000 / 850,000") on the narrowest phones: the words need the icon's room */
 @media (max-width: 379px) {
   .lob-lg-tr svg { display: none; }
-  .lob-lg-tr b { font-size: 14px; letter-spacing: -.02em; }
+  .lob-lg-tr b { font-size: calc(14px * var(--fz)); letter-spacing: -.02em; }
 }

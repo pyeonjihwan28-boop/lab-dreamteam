@@ -179,12 +179,12 @@ const PHASES = {
     title: '거래소를 지금 쓸 수 없어요',
     text: '잠시 후 다시 연결해 보세요.',
   },
-  // the GitHub Pages copy: its Firebase project did not start or refuses (title and text come from
-  // firebaseProblemText(): which setting of the project to look at)
+  // the GitHub Pages copy: its Firebase project did not start or refuses (which setting to look at stands in
+  // firebaseProblemText(); it is shown behind 자세히)
   firebase: {
     chip: '연결 안 됨', kind: 'warn', icon: 'info', act: 'retry',
-    title: 'Firebase에 연결하지 못했어요',
-    text: '잠시 후 다시 연결해 보세요.',
+    title: '거래소 연결 안 됨',
+    text: '인터넷 연결 확인 · 연결되면 바로 열림',
   },
   nouser: {
     chip: '로그인 필요', kind: 'warn', icon: 'lock', act: 'retry',
@@ -973,12 +973,11 @@ function bandHTML(app) {
 }
 
 function stateHTML() {
-  let p = PHASES[S.phase === 'idle' ? 'connecting' : S.phase] || PHASES.connecting;
+  const p = PHASES[S.phase === 'idle' ? 'connecting' : S.phase] || PHASES.connecting;
   let why = S.reason;
   if (S.phase === 'firebase') {
     const t = firebaseProblemText(fbProblem());
-    if (t.title) p = { ...p, title: t.title, text: t.text };
-    if (!why) why = t.why;
+    why = [t.title, t.text, why || t.why].filter(Boolean).join(' ');
   }
   const act = p.act === 'retry'
     ? `<button type="button" class="btn btn-primary" data-act="retry" data-k="retry">${ico('reroll', 20)}<span>${S.phase === 'readonly' ? '권한 다시 확인' : '다시 연결'}</span></button>`
@@ -990,7 +989,7 @@ function stateHTML() {
     <div class="trd-state-txt">
       <h2 class="trd-state-t" id="trd-state-t">${esc(p.title || '거래소에 연결하는 중이에요')}</h2>
       <p class="trd-state-d">${esc(p.text || '')}</p>
-      ${why ? `<p class="trd-state-why">${esc(why)}</p>` : ''}
+      ${why ? `<details class="more"><summary>자세히</summary><p>${esc(why)}</p></details>` : ''}
       ${S.sellNote && !S.sellNote.online ? `<p class="trd-state-from" id="trd-from">${esc(S.sellNote.text)}</p>` : ''}
       ${S.phase === 'connecting' || S.phase === 'idle' ? '<span class="trd-wait" aria-hidden="true"><i></i></span>' : ''}
       <p class="trd-state-note">나머지 게임은 그대로 할 수 있어요.</p>
@@ -2315,7 +2314,7 @@ export function tradeTile(app) {
     } else if (phase === 'none') {
       line = 'claude.ai에서 동료와 거래';
     } else if (phase === 'firebase') {
-      line = firebaseProblemText(fbProblem()).title || line;
+      line = '인터넷 연결 확인';
     }
   } catch (err) { /* the plain line */ }
   const news = S.unseen > 0

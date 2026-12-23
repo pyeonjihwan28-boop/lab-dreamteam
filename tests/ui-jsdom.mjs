@@ -770,6 +770,10 @@ check('draft: offered cards new to the 도감 wear NEW; one press places a card 
   assert.ok(tagOf(multi), 'a card not in the 도감 wears NEW');
   assert.equal(tagOf(owned), null, 'a card already in the 도감 does not');
   assert.equal(t.d.querySelectorAll('#dr-cards .dr-newtag').length, 3);
+  // the place a card would take is lit when the keyboard reaches the card, and goes out when it moves on
+  const card = t.d.querySelector(`.dr-cs[data-card="${multi}"] button`); card.focus();
+  assert.equal(t.d.querySelectorAll('#dr-pitch .slot.is-here').length, 1, 'one place is lit');
+  card.blur(); t.$('#dr-abandon').focus(); assert.equal(t.$('#dr-pitch .slot.is-here'), null, 'and out again');
   // the best slot: the highest rating, then chemistry, then the first open one
   const open = L.openSlotsFor(save, multi);
   let best = null;
@@ -944,7 +948,7 @@ check('계정: my name and profile, a friend request by code and its answer, cha
   await theirs.doc('inbox/acct-me/items/msg0000000002').set({ k: 'msg', from: 'acct-friend', peer: 'acct-me', text: '거래소 봤어?', t: Date.now() + 50 });
   await fake.forViewer('acct-third', { level: 'interact' }).doc('inbox/acct-me/items/req0000000001').set({ k: 'req', from: 'acct-third', name: '셋째', t: Date.now() + 60 });
   await sleep(300);
-  assert.match(t.$('#lob-mail').textContent, /새 소식 6개/, 'one message, one request, four 공지');
+  assert.match(t.$('#lob-mail').textContent, /새 소식 7개/, 'one message, one request, five 공지');
   t.click('#lob-mail'); await sleep(80);
   assert.equal(t.view(), 'mail');
   assert.match(t.$('#view').textContent, /셋째/);
@@ -1316,6 +1320,22 @@ check('튜토리얼과 이름: a new player is asked for a name, then the hands-
   t2.click(dl(t2).querySelector('#set-song-refresh')); await sleep(120);
   assert.match(t2.$('#toasts').textContent, /노래 파일을 찾지 못했어요|노래 \d+곡을 찾았어요/);
   noBad(dl(t2).textContent, 'settings with songs');
+  // what belongs to this device: shown at once, kept beside the save, not in it
+  const root = t2.d.documentElement, dev = () => JSON.parse(t2.w.localStorage.getItem('lab-dreamteam-device'));
+  t2.click('#set-text [data-k="3"]');
+  assert.equal(root.dataset.text, '3');
+  assert.equal(t2.$('#set-text [aria-checked="true"]').dataset.k, '3');
+  t2.click('#set-text [data-k="1"]');
+  assert.equal(root.dataset.text, undefined, 'the plain size leaves no mark');
+  t2.click('#set-pad [data-k="2"]'); t2.click('#set-left'); t2.click('#set-still');
+  assert.deepEqual([root.dataset.pad, root.dataset.left, root.dataset.still], ['2', '', '']);
+  assert.ok(root.classList.contains('is-reduced-motion'));
+  t2.click('#set-shake [data-k="off"]'); await sleep(20);
+  assert.equal(t2.stored().settings.shake, false, '끔 is the switch the match has too');
+  t2.click('#set-shake [data-k="weak"]'); await sleep(20);
+  assert.notEqual(t2.stored().settings.shake, false);
+  assert.deepEqual(dev(), { text: 1, shake: 'weak', still: true, pad: 2, left: true });
+  t2.click('#set-left'); t2.click('#set-still');
   t2.click('#set-tutorial'); await sleep(160);
   assert.ok(dl(t2) && dl(t2).classList.contains('tut-dlg'), 'the tutorial from 설정');
   assert.deepEqual(t2.errors, []);
@@ -2514,7 +2534,9 @@ check('두 탭과 저장: a newer save of another tab shows at once and nothing 
   bad.click('#save-again'); await sleep(40);
   assert.match(q().textContent, /아직 읽지 못했어요/);
   assert.equal(bad.w.localStorage.getItem(KEY), '{"v":1,"rev":3,', 'untouched until the player decides');
-  bad.click('#save-new'); await sleep(80);
+  bad.click('#save-new'); await sleep(40);
+  assert.equal(bad.w.localStorage.getItem(KEY), '{"v":1,"rev":3,', 'and asks once more');
+  bad.click('dialog[open] .dlg-actions .btn-danger'); await sleep(80);
   assert.equal(bad.view(), 'lobby');
   assert.equal(bad.stored().rev, 1);
   assert.equal(bad.w.localStorage.getItem(`${KEY}:unreadable`), '{"v":1,"rev":3,');

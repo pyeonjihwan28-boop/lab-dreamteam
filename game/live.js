@@ -23,6 +23,7 @@
 import * as L from './logic.js';
 import * as G from './league.js';
 import { esc, fmt } from './components.js';
+import { shakeOf } from './ui.js';
 import { icon } from './art.js';
 import { onDuelLine, sendDuelLine } from './hub.js';
 import { BET_CHOICES, cleanBet, createCalls, createSession, createPractice } from './live-net.js';
@@ -800,8 +801,9 @@ class LiveScreen {
   }
 
   /** 화면 흔들림과 번쩍임 (2026-12-22): the player's own switch (settings.shake, on unless turned off) and the system's "reduce motion". */
-  fxWanted() { const s = this.app.save && this.app.save.settings; return !(s && s.shake === false); }
-  fxOn() { return !this.app.reducedMotion && this.fxWanted(); }
+  fxWanted() { return shakeOf(this.app.save) > 0; }
+  /** How hard: 0, 0.5 (설정 > 화면 흔들림 약하게) or 1. */
+  fxOn() { return this.app.reducedMotion ? 0 : shakeOf(this.app.save); }
   setFx(on) {
     if (this.app.save) { L.setSetting(this.app.save, 'shake', !!on); try { this.app.commit(); } catch (err) { /* the switch still holds for this match */ } }
     this.paintFx();

@@ -16,6 +16,7 @@ import * as S from './store.js';
 import * as A from './art.js';
 import * as C from './components.js';
 import * as LB from './lobby.js';
+import { choiceHTML, choose, installKeys, device, setDevice, applyDevice } from './ui.js';
 import { syncSeason, seasonEndText } from './league.js';
 import { startPresence } from './presence.js';
 import { createProfiles, SEEN_BEAT_MS } from './profile.js';
@@ -308,8 +309,13 @@ function dialog({ title = '', en = '', body = '', actions = [], wide = false, on
   const d = document.createElement('dialog');
   const tid = `dlg-t-${++dlgSeq}`;
   const acts = (Array.isArray(actions) ? actions : []).filter(Boolean);
-  const kindOf = (a) =>
-    a.kind === 'primary' || a.kind === 'ghost' || a.kind === 'danger' ? a.kind : acts.length === 1 ? 'primary' : 'ghost';
+  let row = acts.map((a, i) => ({ a, i, kind: a.kind === 'primary' || a.kind === 'ghost' || a.kind === 'danger' ? a.kind : acts.length === 1 ? 'primary' : 'ghost' }));
+  // something is lost for good (지우기, 포기, 나가기): the red deed stands left, the way back is the green one at the right
+  const deed = row.length > 1 && row.find((x) => x.kind === 'danger');
+  if (deed) {
+    row = [deed, ...row.filter((x) => x !== deed)];
+    row[row.length - 1].kind = 'primary';
+  }
   d.className = `dlg${wide ? ' dlg-wide' : ''}`;
   d.setAttribute('aria-labelledby', tid);
   d.innerHTML =
@@ -317,15 +323,8 @@ function dialog({ title = '', en = '', body = '', actions = [], wide = false, on
     (en ? `<span class="dlg-en" aria-hidden="true">${esc(en)}</span>` : '') +
     `<button type="button" class="dlg-x" data-dlg-x aria-label="닫기">${ic('close', 22)}</button></div>` +
     '<div class="dlg-body"></div>' +
-    (acts.length
-      ? `<div class="dlg-actions">${acts
-          .map(
-            (a, i) =>
-              `<button type="button" class="btn btn-${kindOf(a)}" data-dlg-i="${i}"${a.id ? ` id="${esc(a.id)}"` : ''}${
-                a.disabled ? ' disabled' : ''
-              }>${esc(a.label ?? '')}</button>`,
-          )
-          .join('')}</div>`
+    (row.length
+      ? `<div class="dlg-actions">${row.map((x) => `<button type="button" class="btn btn-${x.kind}" data-dlg-i="${x.i}"${x.a.id ? ` id="${esc(x.a.id)}"` : ''}${x.a.disabled ? ' disabled' : ''}>${esc(x.a.label ?? '')}</button>`).join('')}</div>`
       : '');
   const bodyEl = d.querySelector('.dlg-body');
   if (body && typeof body === 'object' && typeof body.nodeType === 'number') bodyEl.appendChild(body);
@@ -391,6 +390,13 @@ function dialog({ title = '', en = '', body = '', actions = [], wide = false, on
   sfx('open');
   if (typeof onOpen === 'function') {
     try { onOpen(d, close); } catch (err) { console.error('[shell] dialog onOpen', err); }
+  }
+  // the first focus: what onOpen chose, else the first field (not under a finger: its keyboard would cover the dialog), else the main button
+  const f = document.activeElement;
+  if (d.isConnected && (!f || !d.contains(f) || f === d || f.matches('.dlg-x'))) {
+    const field = window.matchMedia?.('(pointer: coarse)').matches ? null : bodyEl.querySelector('input:not([type="checkbox"], [type="radio"], [type="range"], :disabled), textarea:not(:disabled)');
+    const to = bodyEl.querySelector('[autofocus]') || field || d.querySelector('.dlg-actions > .btn-primary:not(:disabled)') || d.querySelector('.dlg-actions > .btn:not(:disabled)');
+    try { to?.focus({ preventScroll: true }); } catch (err) { /* the X has it */ }
   }
   p.el = d;
   p.close = close;
@@ -701,8 +707,8 @@ async function showFirebaseHelp() {
   const t = safe(() => firebaseProblemText(), { title: '', text: '', why: '' });
   if (!t.title) return;
   const again = await dialog({
-    title: t.title,
-    body: `<p class="dlg-text">${esc(t.text)}</p>${t.why ? `<p class="dlg-text">${esc(t.why)}</p>` : ''}<p class="dlg-text">나머지 게임은 그대로 할 수 있어요.</p>`,
+    title: '연결 안 됨',
+    body: `<p class="dlg-text">인터넷 연결 확인 · 접속자 수, 거래소, 순위표, 온라인 대전이 쉬는 중</p><p class="dlg-text">나머지 게임은 그대로 할 수 있어요.</p>${moreHTML([t.title, t.text, t.why])}`,
     actions: [
       { label: '닫기', kind: 'ghost', value: false },
       { label: '다시 연결', kind: 'primary', value: true },
@@ -716,8 +722,11 @@ async function showFirebaseHelp() {
   refreshLobby();
   const now = safe(() => firebaseProblemText(), { title: '' });
   if (ok && !now.title) toast('연결됐어요', { kind: 'good', icon: 'check' });
-  else toast(now.title || '아직 연결되지 않았어요', { kind: 'bad', icon: 'info' });
+  else toast('아직 연결되지 않았어요', { kind: 'bad', icon: 'info' });
 }
+
+/** What the machine said, folded behind 자세히: a player can pass it on, nobody has to read it. */
+const moreHTML = (lines) => `<details class="more"><summary>자세히</summary>${lines.filter(Boolean).map((x) => `<p>${esc(x)}</p>`).join('')}</details>`;
 
 function fitHeader() {
   const hdr = $('#hdr');
@@ -785,15 +794,24 @@ function renderError(root, err) {
     root.onchange = null;
     root.onkeydown = null;
     root.className = 'view';
+    const at = [app.viewId, currentParams];
     root.innerHTML =
       '<div class="wrap"><div class="panel view-error" role="alert">' +
       '<p class="view-error-en">/// ERROR</p>' +
       '<h2>화면을 그리다 문제가 생겼어요</h2>' +
-      '<p class="muted">진행 상황은 저장돼 있어요. 로비에서 다시 시도하세요.</p>' +
-      '<button type="button" class="btn btn-primary" data-act="home">로비로</button>' +
+      '<p class="muted">진행 상황은 저장돼 있어요.</p>' +
+      '<p class="view-error-btns"><button type="button" class="btn btn-primary" data-act="again">다시 열기</button>' +
+      '<button type="button" class="btn btn-ghost" data-act="home">로비로</button></p>' +
+      moreHTML([String((err && (err.stack || err.message)) || err || '').slice(0, 600)]) +
       '</div></div>';
     root.onclick = (e) => {
-      if (e.target.closest('[data-act="home"]')) go('lobby');
+      const b = e.target.closest('[data-act]');
+      if (!b) return;
+      sfx('click');
+      if (b.dataset.act === 'home') go('lobby');
+      else if (b.dataset.act !== 'again') return;
+      else if (views[at[0]]) go(...at);
+      else window.location.reload(); // its file never came, and the browser does not ask for it twice
     };
   } catch (err2) {
     console.error('[shell] error panel', err2);
@@ -813,7 +831,7 @@ async function openModal(name, ...args) {
     return await modals[name](app, ...args);
   } catch (err) {
     console.error('[shell] openModal', name, err);
-    toast('창을 여는 중 문제가 생겼어요', { kind: 'bad' });
+    toast('창을 열지 못했어요 · 진행 상황은 저장돼 있어요', { kind: 'bad' });
     return null;
   }
 }
@@ -1041,6 +1059,9 @@ function songText() {
   return `${songLine(n)}${n.count > 1 ? ` (${n.index} / ${n.count})` : ''}`;
 }
 
+// 화면 흔들림 끔 is kept in the save (the 조작법 card of a match sets it too), the rest of that group belongs to this device (ui.js device())
+const shakeNow = () => (save.settings?.shake === false ? 'off' : device().shake === 'weak' ? 'weak' : 'normal');
+
 function settingsHTML() {
   const sound = save.settings?.sound !== false;
   // 빠른 공개 is gone from here and from the draft screen (the user's "빠른 공개 없애", 2026-12-20)
@@ -1067,6 +1088,14 @@ function settingsHTML() {
       <button type="button" class="btn btn-ghost btn-sm" id="set-song-refresh">노래 목록 새로 고침</button>
     </div>
     <p class="set-note">music 폴더에 노래 파일을 넣으면 섞어서 재생</p>
+    <div class="set-vols" id="set-vols"></div>
+  </div>
+  <div class="set-group">
+    <div class="set-row"><span class="set-k">글자 크기</span>${choiceHTML([{ k: '1', label: '보통' }, { k: '2', label: '크게' }, { k: '3', label: '더 크게' }], String(device().text), { id: 'set-text', label: '글자 크기', act: 'text' })}</div>
+    <div class="set-row"><span class="set-k">화면 흔들림</span>${choiceHTML([{ k: 'off', label: '끔' }, { k: 'weak', label: '약하게' }, { k: 'normal', label: '보통' }], shakeNow(), { id: 'set-shake', label: '화면 흔들림', act: 'shake' })}</div>
+    <div class="set-row"><span class="set-k">터치 버튼 크기</span>${choiceHTML([{ k: '1', label: '보통' }, { k: '2', label: '크게' }], String(device().pad), { id: 'set-pad', label: '터치 버튼 크기', act: 'pad' })}</div>
+    <label class="switch"><input type="checkbox" id="set-still"${device().still ? ' checked' : ''}><span>움직임 줄이기</span></label>
+    <label class="switch"><input type="checkbox" id="set-left"${device().left ? ' checked' : ''}><span>왼손으로 조작</span></label>
   </div>
   <div class="set-group">
     <div class="set-row"><span class="set-k">게임 방법</span><button type="button" class="btn btn-ghost btn-sm" id="set-tutorial">튜토리얼 다시 보기</button></div>
@@ -1101,6 +1130,21 @@ function bindSettings(d, close) {
     try { if (typeof close === 'function') close(null); } catch (err) { /* ignore */ }
     setTimeout(() => { openModal('tutorial'); }, 60);
   };
+  q('#set-still').onchange = (e) => { sfx('click'); setDevice({ still: e.target.checked }); };
+  q('#set-left').onchange = (e) => { sfx('click'); setDevice({ left: e.target.checked }); };
+  d.addEventListener('click', (e) => {
+    const b = e.target.closest('[role="radio"]');
+    if (!b) return;
+    const k = b.dataset.k;
+    choose(b);
+    sfx('click');
+    if (b.dataset.act === 'shake') {
+      ensureSettings();
+      if (L.setSetting(save, 'shake', k !== 'off')) commit();
+      setDevice({ shake: k });
+    } else if (b.dataset.act === 'text') setDevice({ text: Number(k) });
+    else if (b.dataset.act === 'pad') setDevice({ pad: Number(k) });
+  });
   const music = q('#set-music');
   if (music) music.onchange = () => {
     ensureSettings();
@@ -1303,7 +1347,8 @@ const app = {
   sfxWarm,
   /** The music is silent while `on` (live.js: my microphone is on), and comes back after. */
   holdMusic(on) { musicHold = !!on; try { if (bgm) bgm.sync(); } catch (err) { /* no music */ } },
-  get reducedMotion() { return !!(rmq && rmq.matches); },
+  /** Less motion: the system asks for it, or the player's own switch (설정 > 움직임 줄이기). */
+  get reducedMotion() { return !!(rmq && rmq.matches) || device().still; },
   // 빠른 공개 was a setting until 2026-12-20 (the user's "빠른 공개 없애"): no player can switch reveals off any more, and
   // save.settings.fast is not read. The play-through tests still skip the waits, with this key in localStorage.
   fast: (() => { try { return window.localStorage.getItem('lab-dreamteam.dev-fast') === '1'; } catch (err) { return false; } })(),
@@ -1386,7 +1431,7 @@ function initGlobalListeners() {
     if (staleView) { redraw(); if (!staleView) tellSynced(); }
   };
   const onStorage = (e) => { if (e.key === S.SAVE_KEY) syncFromOtherTab(); };
-  const onMotion = () => document.documentElement.classList.toggle('is-reduced-motion', !!(rmq && rmq.matches));
+  const onMotion = () => document.documentElement.classList.toggle('is-reduced-motion', app.reducedMotion);
   document.addEventListener('pointerdown', onGesture, true);
   document.addEventListener('pointerup', onGesture, true);
   document.addEventListener('keydown', onGesture, true);
@@ -1403,6 +1448,7 @@ function initGlobalListeners() {
   window.addEventListener('unhandledrejection', onUncaught);
   window.addEventListener('pagehide', flushStore);
   try { rmq?.addEventListener('change', onMotion); } catch (err) { /* ignore */ }
+  window.addEventListener('ldt-device', onMotion);
   onMotion();
   G.cleanup = () => {
     document.removeEventListener('pointerdown', onGesture, true);
@@ -1416,6 +1462,7 @@ function initGlobalListeners() {
     window.removeEventListener('unhandledrejection', onUncaught);
     window.removeEventListener('pagehide', flushStore);
     try { rmq?.removeEventListener('change', onMotion); } catch (err) { /* ignore */ }
+    window.removeEventListener('ldt-device', onMotion);
   };
 }
 
@@ -1466,8 +1513,11 @@ async function askUnreadable() {
     const v = await unreadableDlg;
     unreadableDlg = null;
     if (!store.unreadable()) break; // the account or another tab brought a readable one meanwhile
-    if (v === 'new') save = store.startOver(L.newSave(new Date()));
-    else if (v === 'backup' && old) save = store.startOver(old.save);
+    if (v === 'new') {
+      if (!await confirmDialog({ title: '새로 시작할까요?', text: '코인, 카드, 트로피 없이 처음부터', ok: '새로 시작하기', danger: true })) continue;
+      if (!store.unreadable()) break;
+      save = store.startOver(L.newSave(new Date()));
+    } else if (v === 'backup' && old) save = store.startOver(old.save);
     else { save = loadLocal(); again = true; }
   }
 }
@@ -1490,6 +1540,8 @@ async function boot(d) {
   } catch (err) {
     console.error('[shell] hot data', err);
   }
+  applyDevice();
+  installKeys(document);
   initToasts();
   initHeader();
   initGlobalListeners();

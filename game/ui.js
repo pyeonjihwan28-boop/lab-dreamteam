@@ -1,29 +1,89 @@
-// ui.js - builders of the shared pieces (reference). Pure strings, esc() on every dynamic text, no app import.
-import { iconHTML, esc, fmt } from './components.js';
-import { tabler } from './tabler.js';
-import { wordSVG } from './lettering.js';
-import { SLASH } from './palette.js';
-export { esc, fmt, tabler, wordSVG };
-export const ic = (name, size = 22) => iconHTML(name, { size });
-const r2 = (n) => Math.round(n * 100) / 100;
-/** n slashes, `on` of them in the current colour, the rest in --k-off: the mark (3), picks (7), missions (3), dribble (5). */
-export function steps(n = 3, on = n, { cls = '', label = '', w = 0.3, gap = 0.17, now = -1 } = {}) {
-  const h = 100, W = h * w, G = h * gap, dx = h * SLASH, tot = n * W + (n - 1) * G + dx; let d = '';
-  for (let i = 0; i < n; i++) { const x = i * (W + G); d += `<path d="M${r2(x + dx)} 0h${r2(W)}l${r2(-dx)} ${h}h${r2(-W)}z" fill="${i === now ? 'var(--k-field)' : i < on ? 'currentColor' : 'var(--k-off)'}"/>`; }
-  return `<svg class="k-steps ${cls}" viewBox="0 0 ${r2(tot)} ${h}" ${label ? `role="img" aria-label="${esc(label)}"` : 'aria-hidden="true"'} focusable="false">${d}</svg>`;
+// ui.js - what every screen shares beside components.js: keys inside a group of tabs, and the settings that belong to this device.
+// Looks are base.css's (.seg). Nothing here knows the app; a screen reads the presses itself (data-act, data-k).
+
+import { esc } from './components.js';
+
+const attr = (o) => Object.entries(o || {}).map(([k, v]) => (v === true ? ` ${k}` : v === false || v === null || v === undefined || v === '' ? '' : ` ${k}="${esc(v)}"`)).join('');
+
+/** One of a few values, side by side (끔 / 약하게 / 보통). items: [{ k, label }]. The chosen one: aria-checked. */
+export const choiceHTML = (items, on, { id = '', label = '', act = 'choose' } = {}) => `<div class="seg" role="radiogroup"${attr({ id, 'aria-label': label })}>${items.map((it) => { const me = String(it.k) === String(on); return `<button type="button" role="radio"${attr({ 'data-act': act, 'data-k': it.k, 'aria-checked': me ? 'true' : 'false', tabindex: me ? '0' : '-1' })}>${esc(it.label)}</button>`; }).join('')}</div>`;
+
+/** Marks a pressed cell of choiceHTML() as the chosen one, without drawing the group again. */
+export function choose(cellEl) {
+  const box = cellEl && cellEl.closest('[role="tablist"], [role="radiogroup"]');
+  for (const b of box ? box.children : []) {
+    b.setAttribute(b.getAttribute('role') === 'tab' ? 'aria-selected' : 'aria-checked', String(b === cellEl));
+    b.tabIndex = b === cellEl ? 0 : -1;
+  }
 }
-export const n = (v, cls = '', size = '') => `<span class="k-n ${cls}"${size ? ` style="font-size:${size}"` : ''}>${v}</span>`;
-/** "850,000", "+80,000", "38분": digits in the numeral face at 1.25 x, units in Hangul, one line. */
-export const amt = (t) => String(t).replace(/[+−±]?[\d][\d,.:]*/g, (m) => `<span class="k-in">${m}</span>`);
-export const nin = (v) => `<span class="k-in">${v}</span>`;
-export const l = (t, cls = '') => `<span class="k-l ${cls}">${t}</span>`;
-export const meter = (v, { from = null, label = '', cls = '' } = {}) => `<span class="k-meter ${cls}" role="img" aria-label="${esc(label)}"><i style="--v:${from === null ? v : Math.min(v, from)}"></i>${from === null ? '' : `<i class="${v >= from ? 'is-new' : 'is-lost'}" style="--from:${from};--v:${v}"></i>`}</span>`;
-export const badge = (v, say) => `<span class="badge" aria-hidden="true">${esc(v)}</span><span class="sr-only">${esc(say)}</span>`;
-export const song = (t = 'Drift - Bonobo') => `<span class="k-song" id="bgm-now">${ic('music', 20)}${l(esc(t))}</span>`;
-export const home = () => `<button type="button" class="k-home" id="btn-home" aria-label="로비로">${steps(3)}</button>`;
-/** The top strap: home, title, a middle that may shrink to nothing, the wallet. It cannot overflow: only the middle and the title give way. */
-export const bar = (title, { mid = '', coins = '', cls = '' } = {}) => `<header class="k-bar ${cls}">${home()}<h1>${l(esc(title))}</h1><div class="k-bar-mid">${mid}</div><div class="k-wallet">${coins ? `<span>${ic('coin', 24)}${n(coins)}</span>` : ''}</div></header>`;
-/** 마이크 and 상대 소리 of a match between two people: two plates with a sign and three slashes for the level. No words here, the words are their names (aria-label). */
-export const voice = ({ mic = false, spk = true, lv = [0, 0] } = {}) => `<div class="k-voice" id="lv-voice" role="group" aria-label="음성">${[['lv-mic', 'mic', mic, 'mic', 'mic-off', ['마이크 켜기', '마이크 켜짐'], lv[0]], ['lv-spk', 'spk', spk, 'sound', 'mute', ['상대 소리 꺼짐', '상대 소리 켜짐'], lv[1]]].map(([id, act, on, a, b, t, v]) => `<button type="button" id="${id}" data-act="${act}" aria-pressed="${on}" aria-label="${t[+on]}">${ic(on ? a : b, 22)}${steps(3, on ? v : 0)}</button>`).join('')}</div>`;
-export const foot = (extra = '', cls = 'folds') => `<footer class="k-foot ${cls}">${song()}<span style="flex:1"></span>${extra}<button type="button" class="k-link" id="lab-fab">${l('랩')}</button></footer>`;
-export const ready = (extra = []) => Promise.all([...['500 16px', '700 16px', '900 20px'].map((f) => document.fonts.load(`${f} "Gothic A1"`, '편지환')), ...['500 20px', '800 20px', '900 40px'].map((f) => document.fonts.load(`${f} "Barlow Condensed"`, '0123')), ...extra]).then(() => document.fonts.ready).then(() => Promise.all([...document.images].map((i) => (i.complete ? null : new Promise((r) => { i.onload = i.onerror = r; }))))).then(() => { window.__ready = true; });
+
+/* ------------------------------------------------------------------ keys inside a group */
+
+const GROUP = '[role="tablist"], [role="radiogroup"]';
+const MEMBER = 'button:not(:disabled), a[href], [role="tab"], [role="radio"]';
+const DIR = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+
+/** One listener for the whole game: the arrow keys walk inside tabs and choices, by where they stand on the screen, and press them on the way. */
+export function installKeys(doc) {
+  const membersOf = (box) => [...box.querySelectorAll(MEMBER)].filter((el) => el.closest(GROUP) === box && el.getClientRects().length);
+  doc.addEventListener('keydown', (e) => {
+    const go = DIR[e.key], el = e.target;
+    if (!go || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || !el || !el.closest || !el.matches(MEMBER)) return;
+    const box = el.closest(GROUP);
+    if (!box) return;
+    const a = el.getBoundingClientRect(), ax = a.left + a.width / 2, ay = a.top + a.height / 2;
+    let best = null, far = Infinity;
+    for (const m of membersOf(box)) {
+      if (m === el) continue;
+      const b = m.getBoundingClientRect(), dx = b.left + b.width / 2 - ax, dy = b.top + b.height / 2 - ay;
+      const on = dx * go[0] + dy * go[1], off = Math.abs(dx * go[1]) + Math.abs(dy * go[0]);
+      if (on > 4 && on + off * 3 < far) { far = on + off * 3; best = m; }
+    }
+    // a single row or column also answers to the other pair of keys, and goes round at its end
+    if (!best && box.matches('[role]')) {
+      const all = membersOf(box), i = all.indexOf(el);
+      best = all[(i + (go[0] + go[1]) + all.length) % all.length];
+    }
+    if (!best || best === el) return;
+    e.preventDefault();
+    best.focus();
+    if (!best.matches('[role="tab"], [role="radio"]')) return;
+    best.click();
+    // a screen that draws itself again on the press: the focus goes on in the new row
+    if (!best.isConnected && best.id) doc.getElementById(best.id)?.focus();
+  });
+}
+
+/* ------------------------------------------------------------------ the settings of this device */
+
+// They belong to the screen in front of the player, not to the account: a phone wants other buttons than the PC. The save knows
+// nothing of them. Without storage they hold until the page closes.
+const DEVICE_KEY = 'lab-dreamteam-device';
+let dev = null;
+const cleanDevice = (o) => {
+  const d = o && typeof o === 'object' ? o : {};
+  return Object.freeze({ text: d.text === 2 || d.text === 3 ? d.text : 1, shake: d.shake === 'off' || d.shake === 'weak' ? d.shake : 'normal', still: d.still === true, pad: d.pad === 2 ? 2 : 1, left: d.left === true });
+};
+/**
+ * { text: 1 | 2 | 3 (글자 크기), shake: 'off' | 'weak' | 'normal' (화면 흔들림), still (움직임 줄이기), pad: 1 | 2 (터치 버튼 크기),
+ *   left (왼손으로 조작) }
+ */
+export function device() {
+  if (!dev) { let o = null; try { o = JSON.parse(window.localStorage.getItem(DEVICE_KEY)); } catch { o = null; } dev = cleanDevice(o); }
+  return dev;
+}
+/** Changes some of them, keeps them, shows them at once and tells whoever listens (window 'ldt-device'). */
+export function setDevice(patch) {
+  dev = cleanDevice({ ...device(), ...patch });
+  try { window.localStorage.setItem(DEVICE_KEY, JSON.stringify(dev)); } catch { /* until the page closes */ }
+  applyDevice();
+  try { window.dispatchEvent(new CustomEvent('ldt-device', { detail: dev })); } catch { /* nobody listens */ }
+  return dev;
+}
+/** <html data-text="2" data-still data-pad="2" data-left>: what the style sheets read. base.css and live.css have the rules; index.html does the first two before the first picture. */
+export function applyDevice(root = document.documentElement) {
+  const d = device(), put = (k, v) => { if (v) root.dataset[k] = v === true ? '' : String(v); else delete root.dataset[k]; };
+  put('text', d.text > 1 && d.text); put('still', d.still); put('pad', d.pad > 1 && d.pad); put('left', d.left);
+}
+/** How hard a match may shake the picture: 0, 0.5 or 1. 끔 in the save (settings.shake, the pause screen) still means 끔. */
+export const shakeOf = (save) => (save && save.settings && save.settings.shake === false ? 0 : device().shake === 'weak' ? 0.5 : 1);

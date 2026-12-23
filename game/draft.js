@@ -310,6 +310,8 @@ class DraftScreen {
   mount() {
     this.root.onclick = this.onClick;
     this.root.onchange = this.onChange;
+    this.look = (e) => this.onLook(e);
+    for (const t of ['pointerover', 'focusin']) this.root.addEventListener(t, this.look);   // (there is no onfocusin)
     document.addEventListener('keydown', this.onKey);
     const save = this.app.save;
     const cur = save.current;
@@ -345,6 +347,7 @@ class DraftScreen {
     document.removeEventListener('keydown', this.onKey);
     if (this.root.onclick === this.onClick) this.root.onclick = null;
     if (this.root.onchange === this.onChange) this.root.onchange = null;
+    for (const t of ['pointerover', 'focusin']) this.root.removeEventListener(t, this.look);
     for (const t of this.timers) clearTimeout(t);
     for (const t of this.ticks) clearTimeout(t);
     this.timers.clear();
@@ -599,6 +602,7 @@ class DraftScreen {
     else { fid = '321'; slots = emptySlots(); }
     const st = L.teamStats(fid, slots);
     const hl = this.sel && cur ? L.openSlotsFor(this.app.save, this.sel) : [];
+    this.looked = null; // the marks of onLook go with the old picture
     box.innerHTML = C.pitchHTML(fid, slots, { db: this.app.db, interactive, highlight: hl, links: st.links })
       + '<div class="dr-fx" aria-hidden="true"></div>';
     box.classList.toggle('is-choosing', hl.length > 0);
@@ -1201,6 +1205,20 @@ class DraftScreen {
     const imp = pickImpact(this.app.save, id);
     const slot = imp && open.includes(imp.best) ? imp.best : open[0];
     this.place(id, slot);
+  }
+
+  // A card under the mouse, or reached with Tab: the place it would take is lit, the links it would bring there are dashed.
+  onLook(e) {
+    if (e.pointerType && e.pointerType !== 'mouse') return;
+    const el = e.target.closest && e.target.closest('#dr-cards .dr-cs.is-up[data-card]');
+    const id = el && !this.busy ? el.dataset.card : null, box = this.$('#dr-pitch'), cur = this.app.save.current;
+    if (!box || id === this.looked) return;
+    this.looked = id;
+    const imp = id && cur ? pickImpact(this.app.save, id) : null;
+    C.showPlace(box, imp ? {
+      slot: imp.best, now: L.teamStats(cur.formation, cur.slots).links,
+      links: L.teamStats(cur.formation, cur.slots.map((x, i) => (i === imp.best ? id : x))).links,
+    } : null);
   }
 
   select(id) {

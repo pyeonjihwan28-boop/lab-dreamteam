@@ -1,5 +1,4 @@
 // palette.js - the inks, once, for everything that is drawn in code (art.js, match view, share picture, intro, tutorial).
-// The same values stand in tokens.css as --k-*; tests/tokens.test.js compares the two files.
 export const INK = '#0e100f';        // black: the ground every screen is printed on
 export const COAL = '#191d1a';       // a plate on the ground
 export const COAL2 = '#262c27';      // a plate that can be pressed; an empty meter

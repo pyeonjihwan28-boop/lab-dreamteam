@@ -675,7 +675,7 @@ class Screen {
       const ok = await app.confirm({
         title: `${s.name}에 출전할까요?`,
         text: `입장료 ${s.free ? '무료' : `${fmt(s.fee)}코인`}. ${win}, ${draw}. ${lose}. ${half ? (G.BESTXI_HALVES ? '베스트 VII: 입장료·보상 절반' : '베스트 VII: 하루 15경기') : '이 팀은 한 번만 출전'}${down}`,
-        ok: '출전', cancel: '취소', danger: !!down,
+        ok: '출전', cancel: '취소',
       });
       if (!ok || !this.root.isConnected) return;
       const res = G.playStadium(app.save, cur.at, id, Math.random, app.now());
