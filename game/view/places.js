@@ -281,7 +281,6 @@ const PLACES = {
         box(g, -4, -14.2, W + 8, 9.4, '#1d2421'); box(g, W + 3.4, -14.2, 0.6, 9.4, RULE); box(g, -5, -14.7, W + 10, 0.55, PAPER);
         for (let x = 0; x < W; x += 4.2) box(g, x, -13.6, 3.2, 1.1, ((x * 7) % 5 | 0) ? '#cfe0d2' : COAL2);
         box(g, -4, -11.9, W + 7.4, 3.5, FIELD2); for (const x of [18, 52, 106, 140]) slashes(g, x - 1.4, -11.4, 2.5, INK);
-        sign(g, o, '체육관', MX, -10.1, 2.3, INK);
         for (let x = 2; x < W; x += 13.4) box(g, x, -8.4, 0.24, 3.4, RULE);
       },
       () => { yard(g, '#24292c'); both((out, at) => { box(g, Math.min(at(12.4), at(17.1)), Y0, 4.7, Y1 - Y0, '#1a1f21'); for (let y = -12; y < 110; y += 6.2) box(g, Math.min(at(12.6), at(15.6)), y, 3, 0.16, '#59625a'); for (const y of [3, 26, 74, 97]) for (let i = 0; i < 3; i++) bike(g, Math.min(at(13), at(15.6)), y + i * 3.1, ['#c8563f', '#5a86b0', '#d9a63a', '#8fa39a'][(i + y) % 4]);  }); },
@@ -289,6 +288,7 @@ const PLACES = {
         const y = -3.5, h = 7.4; net(g, [[X0, y - h], [X1, y - h], [X1, y], [X0, y]]);
         for (let x = -1.1; x < W + 3; x += 6.65) { const a = up(x, y, 0), b = up(x, y, h); g.strokeStyle = rail; g.lineWidth = 0.3; trace(g, [a, b]); g.stroke(); }
         box(g, X0, y - h - 0.15, WIDE, 0.32, rail); box(g, X0, y - h / 2, WIDE, 0.16, rail);
+        sign(g, o, '체육관', MX, y - h + 1.75, 1.9, INK, PAPER);                    // hung on the wire: behind it nobody could read it
         both((out, at) => { const x = at(6.6), t = (q, u) => up(x, q, h * u); net(g, [[x, -3], [x, 106], t(106, 1), t(-3, 1)]); g.strokeStyle = rail; g.lineWidth = 0.3; for (let q = -3; q < 107; q += 6.65) { trace(g, [[x, q], t(q, 1)]); g.stroke(); } trace(g, [t(-3, 1), t(106, 1)]); g.stroke(); });
       },
       // the shadow of the wire falls into the cage
