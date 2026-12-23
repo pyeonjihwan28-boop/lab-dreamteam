@@ -33956,7 +33956,7 @@ __def("./version.js", function () {
 'use strict';
 // version.js - written by tools/stamp-version.mjs; do not edit by hand. The version of the files in game/
 // (update.js compares it with version.json on the server).
-const VERSION = '8c5f2c13aa55';
+const VERSION = 'f321f33c6ca5';
 
 return { VERSION };
 });
@@ -38389,7 +38389,7 @@ class Body {
   /** He stands here at once: a kick-off, a cut. */
   place(p) {
     this.x = p.x; this.y = p.y; this.a = this.aim = facing(p.dir); this.vx = p.vx || 0; this.vy = p.vy || 0; this.ax = 0; this.ay = 0; this.turning = 0;
-    this.ph = this.pace = this.seed; this.dph = 0; this.drop = 0; this.fx = this.fy = 0; this.sx = this.vx; this.sy = this.vy; this.wait = 0; this.wasLeft = false; this.act = null; this.jump = 0; this.turnTo = 0; this.bf = this.hx = undefined; this.name = ''; this.old = ''; this.rise = 9; this.lies = false; this.up = 0; this.hold = 0; this.guard = this.gk ? 0.5 : 0; this.alert = 0; this.nod = 0; this.see = 0; this.gaze = this.a; this.gazeV = 0; this.eyes = this.seed < 0.5 ? 1 : 0; this.eyeT = 0.2 + this.seed; this.looks = 0; this.farWas = NaN; this.seeSide = 1; this.dive = null; this.cut = true; this.kickW = 0;
+    this.ph = this.pace = this.seed; this.dph = 0; this.drop = 0; this.fx = this.fy = 0; this.sx = this.vx; this.sy = this.vy; this.wait = 0; this.wasLeft = false; this.act = null; this.jump = 0; this.turnTo = 0; this.bf = this.hx = undefined; this.name = ''; this.old = ''; this.rise = 9; this.lies = false; this.up = 0; this.hold = 0; this.guard = this.gk ? 0.5 : 0; this.alert = 0; this.nod = 0; this.see = 0; this.stare = null; this.gaze = this.a; this.gazeV = 0; this.eyes = this.seed < 0.5 ? 1 : 0; this.eyeT = 0.2 + this.seed; this.looks = 0; this.farWas = NaN; this.seeSide = 1; this.dive = null; this.cut = true; this.kickW = 0;
     this.gf = 1; this.gr = 0; this.ahead = 0; this.effort = 0; this.half = 0;
     this.brace = 0; this.went = false; this.v = 0; this.run = 0; this.moved = 0; this.ox = this.oy = 0; this.level = 0; this.levelAt = 0; this.guess = null; this.pin = null; this.bx = this.by = 0; this.set = 0; this.hop = 0; this.meet = null; this.wx = 0; this.sideways = 0; this.idle = 0; this.tired = 0; this.lungs = this.seed * 9; this.shx = this.shy = 0; this.handW = 0; this.own = null; this.t = 0;
     this.ca = Math.cos(this.a); this.sa = Math.sin(this.a);
@@ -38530,7 +38530,7 @@ class Body {
       const r = (this.seed * 7.31 + this.looks * 0.618034) % 1, T = (own ? EYES.own : EYES)[this.eyes ? 'ball' : 'way']; this.eyeT = lerp(T[0], T[1], r);
     }
     // his way on the picture, when he runs to the side or backwards: a little towards it
-    const way = runs ? clamp(wrap(Math.atan2(this.vy / KY, this.vx) - this.a), -0.7, 0.7) * 0.6 : 0, want = mood === 'sad' ? this.a : this.eyes ? this.a + clamp(to, -EYES.far, EYES.far) : this.aim + way;
+    const way = runs ? clamp(wrap(Math.atan2(this.vy / KY, this.vx) - this.a), -0.7, 0.7) * 0.6 : 0, want = mood === 'sad' ? this.a : this.stare !== null ? this.a + this.stare : this.eyes ? this.a + clamp(to, -EYES.far, EYES.far) : this.aim + way;
     // his eyes keep to a place on the pitch, not to his chest: into a turn the head goes first and the body comes after it, and a ball he
     // watches stays in his eyes while he turns under them. A spring that never swings past, through every angle on its way
     const w = EYES.quick, d = wrap(this.gaze - want), k = this.gazeV + w * d, e = Math.exp(-w * dt), go = (d + k * dt) * e - d, top = EYES.top * dt;
@@ -47053,7 +47053,7 @@ function playWalkout(app, card, o = {}) {
   try { if (app && typeof app.sfxWarm === 'function') app.sfxWarm(); } catch { /* no sound */ }
   document.body.appendChild(d);
   try { d.showModal(); } catch { d.setAttribute('open', ''); }
-  try { stage = createStage($('#wo-art'), $('#wo-front'), { tier, card, plan, plain: o.plain === true }); } catch (err) { console.error('[walkout] picture', err); stage = null; }
+  try { stage = createStage($('#wo-art'), $('#wo-front'), { tier, card, plan }); } catch (err) { console.error('[walkout] picture', err); stage = null; }
   place();
   window.addEventListener('resize', place);
   enter(0);
@@ -47079,7 +47079,7 @@ __def("./walkout-stage.js", function () {
 //     burning(), free() }
 const { INK, FIELD, GOLD, PAPER, LAB } = __req("./palette.js");
 const { JOINT, UNIT, drawBall, drawMan, hash, mix } = __req("./view/figure.js");
-const { createMan } = __req("./walkout-man.js");
+const { createMan, faceLook, standLook } = __req("./walkout-man.js");
 
 const TAU = Math.PI * 2;
 const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
@@ -47276,11 +47276,11 @@ const HEADERS = { DF9: 1, DF2: -1, DF3: -1, FW8: 1 };
 /** So many metres his movement needs beside him, by position. */
 const ROOM = Object.freeze({ GK: 9.4, DF: 7.6, MF: 6.4, FW: 6 });
 
-function createStage(back, front, { tier, card, plan, plain = false }) {
+function createStage(back, front, { tier, card, plan }) {
   const g = back.getContext('2d', { alpha: false }), v = front.getContext('2d');
   if (!g || !v) throw new Error('no canvas');
   const C = LIGHT[tier], M = MEANS[tier], leg = tier === 'leg', top = leg || tier === 'star', WHITE = '#e9f5ee', gk = card.pos === 'GK';
-  const man = createMan(card, plain), J = JOINT, lab = LAB[card.lab] || C.ink;
+  const man = createMan(card), J = JOINT, lab = LAB[card.lab] || C.ink;
   const S = { white: glowOf(WHITE), ink: glowOf(C.ink), hot: glowOf(C.hot, 3), lab: glowOf(lab), disc: discOf(C.ink), beam: beamOf(WHITE), beamInk: M.lamps > 2 ? beamOf(C.ink) : null, haze: M.haze ? [0, 1, 2].map((q) => hazeOf(WHITE, q)) : null, hazeInk: M.haze ? [0, 1, 2].map((q) => hazeOf(C.ink, q)) : null };
   let L = null, k = 1, dark = null, lit = null, tun = null, tunInk = null, body = null, tint = null, bg = null, tg = null, budget = PIXELS;
   let now = 0, slow = 0, frames = 0, trod = 0, hitAt = null, hitBall = null, last = '';
@@ -47586,7 +47586,7 @@ function createStage(back, front, { tier, card, plan, plain = false }) {
       /* -------------------------------------------------------------- his face, and back from it to him before his card */
       if (face || final) {
         const F = L.face, t = since(T.light), e = final ? clamp(s / turn) : 0, go = final ? 1 - (1 - e) ** 3 * (1 + 2.2 * e) : 0, all = plan.face, on2 = clamp(t / (all * 0.78)), wipe = t < 0 && face ? 0 : final ? 2 : 1.65 * (0.35 * on2 + 0.65 * smooth(on2));
-        man.stand(now / 1000, { up: final ? 1 : smooth((t - all * 0.08) / (all * 0.5)), a: Math.PI / 2 + lerp(0.34, 0.1, final ? go : 0.5 * smooth(s / ms)) });
+        man.stand(now / 1000, { up: final ? 1 : smooth((t - all * 0.08) / (all * 0.5)), look: final ? standLook(s - turn) : faceLook(t / all), a: Math.PI / 2 + lerp(0.34, 0.1, final ? go : 0.5 * smooth(s / ms)) });
         const p0 = (F.r / (0.146 * UNIT)) * (1 + 0.07 * (final ? 1 : clamp(s / ms))), p1 = L.hero.h / STOOD, px = Math.exp(lerp(Math.log(p0), Math.log(p1), go)), H = headAt();
         const hx1 = L.hero.x + H.x * p1, hy1 = L.hero.feet - (man.foot() - man.root.y) * HIGH * p1 + H.y * p1, hx = lerp(F.x, hx1, go), hy = lerp(F.y, hy1, go), X = hx - H.x * px, Y = hy - H.y * px;
         // behind his face the lamps are out of focus
@@ -47654,9 +47654,11 @@ __def("./walkout-man.js", function () {
 // walkout-man.js - the player in his entrance (walkout.js): the man of the hand-played match, moved by the match's own bodies
 // (view/actors.js, view/moves.js). A few lines say for each position where he runs, where the ball is and when he plays it;
 // the bodies do the rest, as they do in a match: steps that hold on the grass, the boot at the ball, gloves round it.
-// At the end he stands before his card: a stance of his own, breathing. He wears his own head and skin where he has them (view/heads.js); plain = the drawn head of everybody.
+// At the end he stands before his card: a stance of his own, breathing. He wears his own head and skin where he has them (view/heads.js),
+// in the draft and in packs, and turns it through every angle: to both sides as he comes out, round to us when the light meets his face, and to his
+// card and back while he stands (the user's "팩에서도 고개 자연스럽게 회전시킬수 있으면 다시 얼굴 써", 2026-12-23).
 //
-//   createMan(card, plain) -> { look, inks, no, film(clip, t), stand(t, o), j, root, ball }
+//   createMan(card) -> { look, inks, no, film(clip, t), stand(t, o), j, root, ball }
 //     film: the clip at t seconds, 0 = the moment he plays the ball. Fills j (his joints), root (where he stands), ball.
 const { LABS } = __req("./data.js");
 const { Actors } = __req("./view/actors.js");
@@ -47765,6 +47767,17 @@ const STANCE = {
 /** The stance of a man, by who he is: keepers with the ball under the arm. */
 const stanceOf = (card, look) => (card.pos === 'GK' ? 'under' : ['hips', 'ball', 'tall'][(look.hair + look.boots + look.tone) % 3]);
 
+/* ------------------------------------------------------------------ where he looks */
+
+/** A turn of the head from one angle to another: soft at both ends. marks = [[t, angle], ..]: at t he begins to turn to that angle and takes `ms`. */
+const turns = (t, marks, len) => { let v = marks[0][1]; for (const [at, to] of marks.slice(1)) v = lerp(v, to, smooth((t - at) / len)); return v; };
+/** As he comes out (t in seconds, 0 = the second clue): over the stand on one side, over the other, then ahead. */
+const walkLook = (t) => turns(t, [[0, 0], [-0.42, 0.75], [-0.02, -0.7], [0.34, 0]], 0.3);
+/** The light meets his face (u = parts of that step): he comes round to us from the side. */
+const faceLook = (u) => 1.12 * (1 - smooth((u - 0.06) / 0.62));
+/** Before his card (ms since he stands there): to his card, to us for a while, a look to the other side, to us; and again. */
+const standLook = (ms) => { const t = ms < 0 ? 0 : (ms / 1000) % 6.4; return turns(t, [[0, 0], [0.75, 0.95], [1.65, 0], [4.1, -0.6], [4.9, 0]], 0.42); };
+
 /* ------------------------------------------------------------------ the man */
 
 
@@ -47774,7 +47787,7 @@ const stanceOf = (card, look) => (card.pos === 'GK' ? 'under' : ['hips', 'ball',
  */
 const lookKey = (card) => String(card.person || card.name || card.id || 'x');
 
-function createMan(card, plain = false) {
+function createMan(card) {
   const gk = card.pos === 'GK', id = lookKey(card), slot = gk ? 6 : 0, look = lookOf(id, slot, gk), inks = { ...inksOf(card.lab) };
   if (gk) inks.gloves = inksOf('GKopp').gloves;
   // one man of the fourteen, and nobody else on the pitch
@@ -47785,11 +47798,12 @@ function createMan(card, plain = false) {
   stage.joy = () => (clip === 'kneel' ? 'knees' : clip);
   const still = poseOf(STANCE[stance]);
   // his head and his skin, as soon as they are here, but only where another picture begins: nobody changes before our eyes
-  let stands = false; const h = plain ? null : headOf(card.person), dress = () => { if (plain) return; const s = skinOf(card.person); if (h && h.ready) look.head = h; if (s && s.base) look.skin = s; };
-  if (!plain) sharpHead(card.person); dress();
+  let stands = false; const h = headOf(card.person), dress = () => { const s = skinOf(card.person); if (h && h.ready) look.head = h; if (s && s.base) look.skin = s; };
+  sharpHead(card.person); dress();
 
   const frame = (t) => {
-    const s = CLIPS[clip](t, card.pos), q = s.b, own = q && q.own ? 0 : -1, p = { x: O.x + s.p.x, y: O.y + s.p.y, vx: s.p.vx || 0, vy: s.p.vy || 0, dir: s.p.dir, act: s.p.act, run: 0 };
+    const s = CLIPS[clip](t, card.pos), q = s.b; body.stare = clip === 'walk' ? walkLook(t) : null;
+    const own = q && q.own ? 0 : -1, p = { x: O.x + s.p.x, y: O.y + s.p.y, vx: s.p.vx || 0, vy: s.p.vy || 0, dir: s.p.dir, act: s.p.act, run: 0 };
     const far = !q, b = own === 0 ? { x: p.x, y: p.y + 1.2, z: 0, vx: p.vx, vy: p.vy, vz: 0, owner: 0, to: -1 } : far ? { x: O.x, y: O.y + 60, z: 0, vx: 0, vy: 0, vz: 0, owner: -1, to: -1 } : { x: O.x + q.x, y: O.y + q.y, z: q.z, vx: q.vx, vy: q.vy, vz: q.vz, owner: -1, to: q.to ? 0 : -1 };
     return { tick: t * 60, phase: 'play', players: [p], ball: b, ctl: [-1, -1], events: [], goals: [], score: [0, 0], story: 1, seen: !far };
   };
@@ -47809,11 +47823,11 @@ function createMan(card, plain = false) {
       root.x = f.players[0].x; root.y = f.players[0].y;
       const B = stage.ball; ball.on = f.seen; ball.X = B.X; ball.Y = B.Y; ball.r = B.r; ball.z = B.z; ball.m = B.m; ball.held = B.mode[0] === 'h'; ball.depth = B.mode[0] === 'h' ? 0 : B.y - root.y; ball.before = stage.before(body); root.sx = root.x - O.x; root.sy = root.y - O.y; root.v = body.v; root.trod = body.trod || 0;
     },
-    /** He stands before his card, t seconds: he breathes. up 0..1 = how far he has lifted his head; a = where he faces. */
-    stand(t, { up = 1, a = DOWN + 0.1 } = {}) {
+    /** He stands before his card, t seconds: he breathes. up 0..1 = how far he has lifted his head; a = where he faces, look = where he looks from there (rad, + = to the left of the picture). */
+    stand(t, { up = 1, a = DOWN + 0.1, look: to = 0 } = {}) {
       if (!stands) { stands = true; dress(); j.glad = 0; }
       const p = still.slice ? still.slice() : new Float64Array(still), b = Math.sin(t * 1.9), n = Math.sin(t * 0.7 + 1);
-      p[0] += 0.004 * b - 0.004; p[3] += 0.012 * b; p[7] += 0.62 * (1 - up) + 0.02 * n; p[8] = 0.05 * n - 0.1; p[20] += 0.018 * b; p[23] += 0.018 * b; p[4] += 0.008 * n;
+      p[0] += 0.004 * b - 0.004; p[3] += 0.012 * b; p[7] += 0.62 * (1 - up) + 0.02 * n; p[8] = to - 0.1; p[20] += 0.018 * b; p[23] += 0.018 * b; p[4] += 0.008 * n;
       solve(p, 0, 0, a, j, { tall: look.tall, wide: look.wide });
       root.x = root.y = 0; ball.on = stance === 'ball' || stance === 'under'; ball.held = stance === 'under'; ball.r = 0.8; ball.z = 0; ball.depth = 0;
       if (stance === 'ball') { ball.X = j.x[JOINT.RB] - 0.05; ball.Y = j.y[JOINT.RB] + 0.72; ball.before = false; }
@@ -47825,7 +47839,7 @@ function createMan(card, plain = false) {
   };
 }
 
-return { numberOf, CLIPS, clipsOf, moveOf, stanceOf, lookKey, createMan };
+return { numberOf, CLIPS, clipsOf, moveOf, stanceOf, walkLook, faceLook, standLook, lookKey, createMan };
 });
 
 // ---- ./meta.js ----
@@ -50375,7 +50389,7 @@ function packReveal(app, res, itemId) {
     open: came,
   });
   if (!best) return open();
-  return playWalkout(app, best.card, { ...best, plain: true }).then((how) => { if (how) came = best.card.id; return open(); }, open);
+  return playWalkout(app, best.card, best).then((how) => { if (how) came = best.card.id; return open(); }, open);
 }
 
 /**
@@ -50397,7 +50411,7 @@ function winPackModal(app, res) {
     actions: [{ label: '확인', kind: 'primary', value: 'ok' }],
   });
   if (!best) return show();
-  return playWalkout(app, best.card, { ...best, plain: true }).then(show, show);
+  return playWalkout(app, best.card, best).then(show, show);
 }
 
 function codesModal(app) {

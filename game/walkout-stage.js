@@ -8,7 +8,7 @@
 //     burning(), free() }
 import { INK, FIELD, GOLD, PAPER, LAB } from './palette.js';
 import { JOINT, UNIT, drawBall, drawMan, hash, mix } from './view/figure.js';
-import { createMan } from './walkout-man.js';
+import { createMan, faceLook, standLook } from './walkout-man.js';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
@@ -205,11 +205,11 @@ const HEADERS = { DF9: 1, DF2: -1, DF3: -1, FW8: 1 };
 /** So many metres his movement needs beside him, by position. */
 export const ROOM = Object.freeze({ GK: 9.4, DF: 7.6, MF: 6.4, FW: 6 });
 
-export function createStage(back, front, { tier, card, plan, plain = false }) {
+export function createStage(back, front, { tier, card, plan }) {
   const g = back.getContext('2d', { alpha: false }), v = front.getContext('2d');
   if (!g || !v) throw new Error('no canvas');
   const C = LIGHT[tier], M = MEANS[tier], leg = tier === 'leg', top = leg || tier === 'star', WHITE = '#e9f5ee', gk = card.pos === 'GK';
-  const man = createMan(card, plain), J = JOINT, lab = LAB[card.lab] || C.ink;
+  const man = createMan(card), J = JOINT, lab = LAB[card.lab] || C.ink;
   const S = { white: glowOf(WHITE), ink: glowOf(C.ink), hot: glowOf(C.hot, 3), lab: glowOf(lab), disc: discOf(C.ink), beam: beamOf(WHITE), beamInk: M.lamps > 2 ? beamOf(C.ink) : null, haze: M.haze ? [0, 1, 2].map((q) => hazeOf(WHITE, q)) : null, hazeInk: M.haze ? [0, 1, 2].map((q) => hazeOf(C.ink, q)) : null };
   let L = null, k = 1, dark = null, lit = null, tun = null, tunInk = null, body = null, tint = null, bg = null, tg = null, budget = PIXELS;
   let now = 0, slow = 0, frames = 0, trod = 0, hitAt = null, hitBall = null, last = '';
@@ -515,7 +515,7 @@ export function createStage(back, front, { tier, card, plan, plain = false }) {
       /* -------------------------------------------------------------- his face, and back from it to him before his card */
       if (face || final) {
         const F = L.face, t = since(T.light), e = final ? clamp(s / turn) : 0, go = final ? 1 - (1 - e) ** 3 * (1 + 2.2 * e) : 0, all = plan.face, on2 = clamp(t / (all * 0.78)), wipe = t < 0 && face ? 0 : final ? 2 : 1.65 * (0.35 * on2 + 0.65 * smooth(on2));
-        man.stand(now / 1000, { up: final ? 1 : smooth((t - all * 0.08) / (all * 0.5)), a: Math.PI / 2 + lerp(0.34, 0.1, final ? go : 0.5 * smooth(s / ms)) });
+        man.stand(now / 1000, { up: final ? 1 : smooth((t - all * 0.08) / (all * 0.5)), look: final ? standLook(s - turn) : faceLook(t / all), a: Math.PI / 2 + lerp(0.34, 0.1, final ? go : 0.5 * smooth(s / ms)) });
         const p0 = (F.r / (0.146 * UNIT)) * (1 + 0.07 * (final ? 1 : clamp(s / ms))), p1 = L.hero.h / STOOD, px = Math.exp(lerp(Math.log(p0), Math.log(p1), go)), H = headAt();
         const hx1 = L.hero.x + H.x * p1, hy1 = L.hero.feet - (man.foot() - man.root.y) * HIGH * p1 + H.y * p1, hx = lerp(F.x, hx1, go), hy = lerp(F.y, hy1, go), X = hx - H.x * px, Y = hy - H.y * px;
         // behind his face the lamps are out of focus

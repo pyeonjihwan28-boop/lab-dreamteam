@@ -3402,8 +3402,9 @@ MOM 티켓 1,500 in its DEC-0014 section).
   (0.7-1.5 s) by turns, the man with the ball ahead and down to it; who stands, acts, or has the ball coming at him watches the ball. The head turns
   through every angle between, first the head and then the body, and does not swing with the shoulders. Picture only: the match does not know of it.
 - 2026-12-23 Packs (`walkout.js packPick`): shop packs and 승리 팩 have the entrance of a draft spin: the new card with the highest OVR, and every 스타 and
-  레전드 also when owned; packs opened one after the other show 루키 and 주전 short from the second on. In a pack the man has the plain drawn head, not
-  his 3D face (`plain`; the user's "팩깔때는 그냥 전처럼 고정 흰색 얼굴"); in the draft he wears his own.
+  레전드 also when owned; packs opened one after the other show 루키 and 주전 short from the second on. In packs as in the draft he wears his own
+  3D head, and turns it through every angle: to both sides as he comes out, round to us when the light meets his face, to his card and back while he
+  stands (`walkLook`, `faceLook`, `standLook`; the user's "팩에서도 고개 자연스럽게 회전시킬수 있으면 다시 얼굴 써", which ends the plain head of the same day).
 - 2026-12-23 The men of the computer (친선 경기 against 컴퓨터) have the heads and the names of seven players who are not in my team (`faces.js cpuFaces`, id `cpu2:KH3`): the user's "상대 얼굴도 경기시에 되게". Other rivals are cards and have their own.
 - 2026-12-23 Shift and the dribble (the user's "shift 누르는거 처리되는데 드리블 안되는 경우"): the press of the run key is one dribble and waits (`live-move.js
   GO_KEPT_S`): while the key is down and 0.35 s after, it begins as soon as an opponent is there to be passed, the wait of the last dribble is over

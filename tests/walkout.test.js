@@ -2,7 +2,7 @@
 // their order, when what happens in each of the five grades, how far his movement is, and when nothing plays.
 import assert from 'node:assert/strict';
 import * as W from '../game/walkout.js';
-import { CLIPS, clipsOf, createMan, lookKey, moveOf, numberOf } from '../game/walkout-man.js';
+import { CLIPS, clipsOf, createMan, lookKey, moveOf, numberOf, faceLook, standLook, walkLook } from '../game/walkout-man.js';
 import { CUT, MEANS, ROOM, createStage, layoutOf } from '../game/walkout-stage.js';
 import { LABS, TIERS, buildDB } from '../game/data.js';
 import { NAMES } from '../game/snd/sounds.js';
@@ -206,6 +206,12 @@ test('the man is the one of the match: his number, his place, joints that are nu
 
 test('in every window the card stands whole, he covers less than a fifth of it, the words fit', () => {
   // the widest of the 28 as they stand there, elbows and outline with them: metres from his root, and 7 of them are his height (STOOD)
+  // he turns his head through every angle, and ends with his eyes on us (the user's "고개 자연스럽게 회전")
+  for (const [name, f, from, to, dt, most] of [['walk', walkLook, -1.7, 1.2, 1 / 60, 0.17], ['face', faceLook, 0, 1, 1 / 26, 0.13], ['stand', standLook, 0, 12800, 1000 / 60, 0.1]]) {
+    let last = f(from), left = 0, right = 0; for (let t = from; t <= to + 1e-9; t += dt) { const a = f(t); assert.ok(Math.abs(a - last) < most, `${name}: ${Math.abs(a - last).toFixed(2)} rad in one picture`); left = Math.max(left, a); right = Math.min(right, a); last = a; }
+    assert.ok(left > 0.7 && (name === 'face' || right < -0.5), name); assert.ok(Math.abs(last) < 0.01, `${name} ends with us`);
+  }
+  { const m = createMan(buildDB().cards[0]), at = (o) => { m.stand(1, o); return Math.atan2(m.j.hy, m.j.hx); }; assert.ok(at({ look: 0.9 }) - at({ look: 0 }) > 0.8); m.film('walk', -0.15); assert.ok(m.j.hx < -0.3, 'he looks to one side as he comes out'); m.film('walk', 0.3); assert.ok(m.j.hx > 0.2, 'and to the other'); }
   let wide = 0; for (const c of buildDB().cards) { const m = createMan(c); m.stand(0); wide = Math.max(wide, ...[...m.j.x].map((x) => Math.abs(x - m.root.x) * 0.95 + 0.5)); }
   for (const [w, h] of [[2560, 1440], [1920, 1080], [1366, 768], [1280, 720], [1024, 768], [844, 390], [390, 844], [360, 800]]) for (const fz of [1, 1.3]) for (const t of GRADES) for (const pos of POS) {
     const L = layoutOf(w, h, { clues: [1, 1], fz, lamps: MEANS[t].lamps, wide: ROOM[pos] }), c = L.card, where = `${w}x${h} ${t} ${pos}`;

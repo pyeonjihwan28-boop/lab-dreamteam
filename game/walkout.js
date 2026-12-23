@@ -397,7 +397,7 @@ export function playWalkout(app, card, o = {}) {
   try { if (app && typeof app.sfxWarm === 'function') app.sfxWarm(); } catch { /* no sound */ }
   document.body.appendChild(d);
   try { d.showModal(); } catch { d.setAttribute('open', ''); }
-  try { stage = createStage($('#wo-art'), $('#wo-front'), { tier, card, plan, plain: o.plain === true }); } catch (err) { console.error('[walkout] picture', err); stage = null; }
+  try { stage = createStage($('#wo-art'), $('#wo-front'), { tier, card, plan }); } catch (err) { console.error('[walkout] picture', err); stage = null; }
   place();
   window.addEventListener('resize', place);
   enter(0);

@@ -385,7 +385,7 @@ function packReveal(app, res, itemId) {
     open: came,
   });
   if (!best) return open();
-  return playWalkout(app, best.card, { ...best, plain: true }).then((how) => { if (how) came = best.card.id; return open(); }, open);
+  return playWalkout(app, best.card, best).then((how) => { if (how) came = best.card.id; return open(); }, open);
 }
 
 /**
@@ -407,7 +407,7 @@ function winPackModal(app, res) {
     actions: [{ label: '확인', kind: 'primary', value: 'ok' }],
   });
   if (!best) return show();
-  return playWalkout(app, best.card, { ...best, plain: true }).then(show, show);
+  return playWalkout(app, best.card, best).then(show, show);
 }
 
 function codesModal(app) {
