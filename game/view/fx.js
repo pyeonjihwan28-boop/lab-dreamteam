@@ -89,7 +89,18 @@ function scar(g, m, [ink, strong, fine]) {
 
 /** A row of n things made once and used again and again. */
 const pool = (n, make) => { const l = Array.from({ length: n }, make); let i = 0; return { l, next: () => l[(i = (i + 1) % n)] }; };
-const MARKS = 40;                    // so many marks are kept for a new size of the picture
+const MARKS = 40, SCUFFS = 90;       // so many marks are kept for a new size of the picture
+
+/** Where a boot was set hard to turn or to stop: a few short scratches the way he slid, m = { x, y, a (that way), l (m), seed }. */
+function scuff(g, m, [ink, strong, fine]) {
+  const c = Math.cos(m.a), s = Math.sin(m.a) * 0.8;
+  for (const [tone, a, from, to] of [[ink, strong * 0.9, 0, 3], [fine, strong * 0.6, 3, 5]]) {
+    g.strokeStyle = tone; g.globalAlpha = a; g.lineWidth = tone === ink ? 0.2 : 0.11; g.lineCap = 'round'; g.beginPath();
+    for (let i = from; i < to; i++) { const o = (luck(i, m.seed) - 0.5) * 0.8, b = luck(i, m.seed + 1) * 0.4, l = m.l * (0.5 + luck(i, m.seed + 2) * 0.6); g.moveTo(m.x - s * o + c * b, m.y + c * o * 0.8 + s * b); g.lineTo(m.x - s * o + c * (b + l), m.y + c * o * 0.8 + s * (b + l)); }
+    g.stroke();
+  }
+  g.globalAlpha = 1;
+}
 
 /** v = the venue, inks = the teams' colours, me = the side that watches (-1: nobody's), cup = a won match ends in paper, low = less of it. */
 export class Fx {
@@ -97,20 +108,20 @@ export class Fx {
     Object.assign(this, { v, inks, me, cup, low, out: STUFF[v.ground](v), g: null, marks: [], jolt: null, joy: null, party: null, kick: null });
     this.bits = pool(low ? 16 : 44, () => ({ t0: -1e9, end: 0, x: 0, y: 0, vx: 0, vy: 0, vz: 0, s: 0, ink: '', r: 0, w: 0 }));
     this.puffs = pool(low ? 6 : 18, () => ({ t0: -1e9, x: 0, y: 0, s: 0, n: 0 }));
-    this.stroke = new Stroke(); this.on = new Map(); this.steps = new Float32Array(28).fill(-99);
+    this.stroke = new Stroke(); this.on = new Map(); this.steps = new Float32Array(28).fill(-99); this.scuffs = []; this.went = new Float32Array(56); this.told = 0;
     this.seed = 1;
   }
   /** The still picture was made anew: what lies on the ground goes on it again. g takes metres. */
-  fit(g) { this.g = g; for (const m of this.marks) scar(g, m, this.out.scar); }
+  fit(g) { this.g = g; for (const m of this.scuffs) scuff(g, m, this.out.scar); for (const m of this.marks) scar(g, m, this.out.scar); }
 
   /** n bits fly from (x, y) to both sides of the way (dx, dy), like water off a bow: straight on they would lie under the stroke. */
-  spray(x, y, dx, dy, n, power, now) {
+  spray(x, y, dx, dy, n, power, now, big = 1) {
     const { bits } = this.out, d = Math.hypot(dx, dy) || 1, ux = dx / d, uy = dy / d;
     if (!bits.length) return;
     for (let i = 0; i < n; i++) {
       const b = this.bits.next(), q = (this.seed += 1), f = (1.8 + luck(q, 1) * 6.5) * (0.6 + power * 0.6), a = (i % 2 ? 1 : -1) * (0.2 + luck(q, 2) * 0.95), c = Math.cos(a) * f, s = Math.sin(a) * f;
       b.t0 = now + luck(q, 8) * 30; b.x = x + (luck(q, 3) - 0.5) * 0.7; b.y = y + (luck(q, 4) - 0.5) * 0.4; b.vx = ux * c - uy * s; b.vy = uy * c + ux * s; b.vz = 2 + luck(q, 5) * 3.4 * (0.6 + power * 0.5);
-      b.s = 0.24 + luck(q, 6) ** 2 * 0.5; b.ink = bits[Math.floor(luck(q, 7) * bits.length)]; b.r = luck(q, 9) * PI2; b.w = (luck(q, 10) - 0.5) * 26; b.end = (2 * b.vz) / G + 0.25 + luck(q, 11) * 0.5;
+      b.s = (0.24 + luck(q, 6) ** 2 * 0.5) * big; b.ink = bits[Math.floor(luck(q, 7) * bits.length)]; b.r = luck(q, 9) * PI2; b.w = (luck(q, 10) - 0.5) * 26; b.end = (2 * b.vz) / G + 0.25 + luck(q, 11) * 0.5;
     }
   }
   puff(x, y, s, now, late = 0) { if (!this.out.poses) return; const p = this.puffs.next(); p.t0 = now + late; p.x = x; p.y = y; p.s = s; p.n = (this.seed += 1); }
@@ -136,7 +147,7 @@ export class Fx {
   /** The marks of those who slide just now, and dust at the feet of those who run fast over earth. */
   follow(f, now, calm) {
     if (!f || !f.players) return;
-    const st = this.stroke, few = this.low ? 0.5 : 1, dusty = this.v.ground === 'dirt', kick = this.kick;
+    const st = this.stroke, few = this.low ? 0.5 : 1, dusty = this.v.ground === 'dirt', kick = this.kick, dt = Math.min(100, Math.max(0, now - this.told)); this.told = now;
     if (kick) {                                                  // turf flies the way the ball goes: in the picture of the kick it does not go yet
       const b = f.ball, p = f.players[kick.actor], goes = b.vx * b.vx + b.vy * b.vy > 80;
       if (goes || now >= kick.until) { this.kick = null; this.spray(kick.x, kick.y, goes ? b.vx : p ? Math.cos(p.dir) : 0, goes ? b.vy : p ? Math.sin(p.dir) : 0, kick.n, kick.power, now); }
@@ -157,10 +168,29 @@ export class Fx {
         this.on.delete(i);
         if (!f.story) { this.marks.push(m); if (this.marks.length > MARKS) this.marks.shift(); if (this.g) scar(this.g, m, this.out.scar); }
       }
-      if (!dusty || calm || a || Math.hypot(p.vx, p.vy) < 7.5) return;
-      const far = Math.hypot(p.x - this.steps[2 * i], p.y - this.steps[2 * i + 1]);
-      if (far > 2.8) { if (far < 9) this.puff(p.x - p.vx * 0.05, p.y, 0.85 + luck(i, Math.round(p.x)) * 0.45, now); this.steps[2 * i] = p.x; this.steps[2 * i + 1] = p.y; }
+      if (!down) this.feet(f, p, i, now, dt, dusty, calm);
     });
+  }
+
+  /**
+   * What the feet of a running man do to the ground. At a sprint a crumb of turf (on earth a puff of dust) now and then flies
+   * off behind him; where he sets his foot hard to turn or to stop more of it does, and a scratch stays: so a match wears its pitch.
+   */
+  feet(f, p, i, now, dt, dusty, calm) {
+    const w = this.went, k = 4 * i, part = Math.min(1, dt / 160), v = Math.hypot(p.vx, p.vy), hot = f.phase === 'play' && !f.story;
+    const dx = p.vx - w[k], dy = p.vy - w[k + 1], hard = Math.hypot(dx, dy);          // against where he went a sixth of a second ago
+    w[k] += dx * part; w[k + 1] += dy * part;
+    if (!hot || p.act) return;
+    if (hard > 6.2 && dx * w[k] + dy * w[k + 1] < 0 && Math.hypot(w[k], w[k + 1]) > 3.5 && now - w[k + 2] > 520) {
+      w[k + 2] = now; const n = this.seed += 1, m = { x: p.x, y: p.y, a: Math.atan2(-dy, -dx), l: 0.7 + luck(n, 3) * 0.7, seed: n % 997 };   // on the way he had
+      this.scuffs.push(m); if (this.scuffs.length > SCUFFS) this.scuffs.shift(); if (this.g) scuff(this.g, m, this.out.scar);
+      if (!calm) { this.spray(p.x, p.y, -dx, -dy, this.low ? 1 : 3, 0.12, now); if (dusty) this.puff(p.x, p.y, 1.1, now); }
+    }
+    if (calm || v < 7.5) return;
+    const far = Math.hypot(p.x - this.steps[2 * i], p.y - this.steps[2 * i + 1]);
+    if (far <= (dusty ? 2.8 : 5.5)) return;
+    if (far < 12) { if (dusty) this.puff(p.x - p.vx * 0.05, p.y, 0.85 + luck(i, Math.round(p.x)) * 0.45, now); else if (!this.low && (p.run || v > 9)) this.spray(p.x - p.vx * 0.04, p.y, -p.vx, -p.vy, 2, 0, now, 0.55); }
+    this.steps[2 * i] = p.x; this.steps[2 * i + 1] = p.y;
   }
 
   /** On the ground and at its edge, before the people round it: marks being made, a board that gives way, my lights going down. */

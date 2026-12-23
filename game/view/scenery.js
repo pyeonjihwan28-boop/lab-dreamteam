@@ -4,7 +4,7 @@
 
 import { LAB } from '../data.js';
 import { FIELD } from '../live-sim.js';
-import { WORLD, groundJobs, plainGround } from './ground.js';
+import { WORLD, clouds, groundJobs, plainGround } from './ground.js';
 import { Fx } from './fx.js';
 import { drawFlag, drawGoal, goalShade, netHit } from './goal.js';
 import { FIELD as GREEN } from '../palette.js';
@@ -12,8 +12,12 @@ import { placeOf } from './places.js';
 import { Crowd } from './stands.js';
 import { venueOf } from './venues.js';
 
-const K_MAX = 20, K_LOW = 9;   // the still picture has at most so many pixels a metre: 39 MB, on a phone 21 to 30, on a weak machine 8
-const ROOM = 57e6 / 4;         // pixels of all pictures together, 4 bytes each: what the still one leaves is for the people
+/**
+ * How fine a place is painted, by the player's setting: k = pixels a metre the still picture has at most, mb = what all pictures
+ * together may take (what the still one leaves is for the people), low = half of what flies and falls. 'auto' is 'high': 39 MB for
+ * the ground, on a phone 21 to 30. 'top' is for screens of 4K; no picture of it passes the 16.7 million pixels a phone can hold.
+ */
+export const GRADES = Object.freeze({ low: { k: 9, mb: 20, low: true }, mid: { k: 14, mb: 34 }, high: { k: 20, mb: 57 }, top: { k: 26, mb: 118 } });
 const SLICE = 4, FIRST = 14;   // ms of painting in a picture: while an older one still stands there, and when there is none yet
 const REST = 140;              // ms without another new size before a new size is painted (a window being pulled)
 
@@ -47,7 +51,7 @@ function moodOf(ev, f) {
 
 /**
  * o = { venue (venues.js), inks [home, away] (the shirts' colours, for the crowd and the boards of light), me (whose screen it is, -1 a
- * scene), cup (a won match ends in paper from the roof), quality 'auto' | 'high' | 'low', reduced(), canvas(w, h) -> an empty
+ * scene), cup (a won match ends in paper from the roof), quality 'auto' or one of GRADES, reduced(), canvas(w, h) -> an empty
  * canvas of that many pixels, or null where nothing can be drawn }. What it can do:
  *   fit(k, dpr)                     the picture shows k pixels a metre from now on, dpr of them to a pixel of the screen
  *   busy                            it is still being painted, a little in every picture; the old size stands there meanwhile
@@ -58,11 +62,11 @@ function moodOf(ev, f) {
  *   destroy()                       lets the pictures go
  */
 export function createScenery({ venue = 'night', inks = ['#fbf8ee', '#ff7a3d'], me = -1, cup = venue === 'final', quality = 'auto', reduced = () => false, canvas }) {
-  let still = null, size = 1, k = 0, dots = 1, want = null, jobs = [], crowd = null, life = null, joy = null, over = 0, fits = 0, fly = { vx: 0, vy: 0, vz: 0 };
-  const v = venueOf(venue), low = quality === 'low', made = new Set();
+  let still = null, sky = null, size = 1, k = 0, dots = 1, want = null, jobs = [], crowd = null, life = null, joy = null, over = 0, fits = 0, fly = { vx: 0, vy: 0, vz: 0 };
+  const v = venueOf(venue), grade = GRADES[quality] || GRADES.high, low = !!grade.low, made = new Set();
   const make = (w, h) => { const c = canvas(Math.max(1, Math.ceil(w)), Math.max(1, Math.ceil(h))); if (c) made.add(c); return c; };
   /** Gives back the memory of every picture nobody looks at any more (a phone would keep it until its next great tidying). */
-  const tidy = () => { const used = new Set([still, ...(crowd ? crowd.sets.map((s) => s.pic) : [])]); for (const c of made) if (!used.has(c)) { c.width = c.height = 0; made.delete(c); } };
+  const tidy = () => { const used = new Set([still, sky && sky.pic, ...(crowd ? crowd.sets.map((s) => s.pic) : [])]); for (const c of made) if (!used.has(c)) { c.width = c.height = 0; made.delete(c); } };
   const hit = [{ net: null, frame: null }, { net: null, frame: null }], fx = new Fx({ v, inks, me, cup, low });
   const since = (h, now, calm = false) => (h ? { ...h, calm, t: Math.max(0, now - h.t0) / 1000 } : null);
   /** The match is over: its last picture may move for a while, then it stands. */
@@ -85,8 +89,8 @@ export function createScenery({ venue = 'night', inks = ['#fbf8ee', '#ff7a3d'], 
     const pic = make(WORLD.w * k, WORLD.h * k), g = pic && pic.getContext('2d');
     if (!g) { still = null; jobs = []; return; }
     g.setTransform(k, 0, 0, k, -WORLD.x * k, -WORLD.y * k);
-    const o = { venue, k, dpr: dots, make, line: Math.max(0.3, (2 * dots) / k) }, place = placeOf(g, o), people = anew || !crowd ? new Crowd({ v, inks, k, make, sets: place.sets, room: ROOM - WORLD.w * WORLD.h * k * k }) : null;
-    jobs = [...groundJobs(g, o), () => { goalShade(g, v.shade); for (const x of [0, FIELD.w]) for (const y of [0, FIELD.h]) drawFlag(g, x, y, 'shade', { ink: v.shade }); }, ...place.jobs, () => { still = pic; size = k; fx.fit(g); life = place.life; }, ...(people ? [...people.jobs(), () => { crowd = people; }] : []), tidy];
+    const o = { venue, k, dpr: dots, make, line: Math.max(0.3, (2 * dots) / k) }, place = placeOf(g, o), people = anew || !crowd ? new Crowd({ v, inks, k, make, sets: place.sets, room: (grade.mb * 1e6) / 4 - WORLD.w * WORLD.h * k * k, most: quality === 'top' ? 22 : 16 }) : null;
+    jobs = [...groundJobs(g, o), () => { goalShade(g, v.shade); for (const x of [0, FIELD.w]) for (const y of [0, FIELD.h]) drawFlag(g, x, y, 'shade', { ink: v.shade }); }, ...place.jobs, () => { still = pic; size = k; fx.fit(g); life = place.life; if (v.light === 'day' && !low && !sky) sky = clouds(make, v.seed); }, ...(people ? [...people.jobs(), () => { crowd = people; }] : []), tidy];
   };
   const start = (to) => {
     const n = (fits += 1), late = lettersToCome();
@@ -95,7 +99,7 @@ export function createScenery({ venue = 'night', inks = ['#fbf8ee', '#ff7a3d'], 
   };
   return {
     fit(pxPerMetre, dpr = globalThis.devicePixelRatio || 1) {
-      const q = Math.min(low ? K_LOW : K_MAX, pxPerMetre), to = { k: q, dots: dpr * (q / pxPerMetre), at: performance.now() };
+      const q = Math.min(grade.k, pxPerMetre), to = { k: q, dots: dpr * (q / pxPerMetre), at: performance.now() };
       if (to.k === k && to.dots === dots && (still || jobs.length)) want = null; else if (still) want = to; else start(to);
     },
     get busy() { return jobs.length > 0 || !!want; },
@@ -116,6 +120,7 @@ export function createScenery({ venue = 'night', inks = ['#fbf8ee', '#ff7a3d'], 
       const calm = reduced(), now = clock(frame, t), b = frame && frame.ball;
       if (b && b.vx * b.vx + b.vy * b.vy > 36) fly = { vx: b.vx, vy: b.vy, vz: b.vz || 0 };        // how it came, for the net it goes into
       if (still) ctx.drawImage(still, WORLD.x, WORLD.y, still.width / size, still.height / size); else plainGround(ctx, { venue, line: Math.max(0.3, (2 * dots) / k) });
+      if (still && sky) sky.paint(ctx, cam, calm ? 20 : now / 1000);
       fx.ground(ctx, cam, frame, now, calm, still, WORLD, size);
       if (crowd) crowd.draw(ctx, cam, frame ? frame.danger : 0, now, calm);
       // what moves by itself stands along the edges only
@@ -127,6 +132,6 @@ export function createScenery({ venue = 'night', inks = ['#fbf8ee', '#ff7a3d'], 
       goal(ctx, 'back', cam, frame, now);
     },
     over(ctx, cam, frame, t) { const now = clock(frame, t); goal(ctx, 'front', cam, frame, now); fx.front(ctx, cam, frame, now, reduced()); },
-    destroy() { still = null; crowd = null; life = null; want = null; jobs = []; fits += 1; tidy(); },
+    destroy() { still = null; sky = null; crowd = null; life = null; want = null; jobs = []; fits += 1; tidy(); },
   };
 }

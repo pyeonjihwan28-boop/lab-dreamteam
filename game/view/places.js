@@ -206,6 +206,18 @@ function skyline(g, y, seed, { low = 4, high = 11, wide = 7, wall = [COAL, '#151
 }
 /** Shadows on the ground: whatever stands at the far side or the right throws them down to the left. pts on the ground. */
 const shadow = (g, pts, a = 0.3, ink = INK) => { g.globalAlpha = a; shape(g, pts, ink); g.globalAlpha = 1; };
+/** The shade of something high and far off: its edge is soft, r metres wide, in steps. list = the shapes that make it, as one. */
+function shade(g, list, a, ink, r = 1.1) {
+  const n = 6, q = 1 - (1 - a) ** (1 / n);
+  g.fillStyle = ink; g.globalAlpha = q;
+  for (let i = 0; i < n; i++) { const d = ((i + 0.5) / n - 0.5) * 2 * r; g.beginPath(); for (const pts of list) { pts.forEach(([x, y], j) => (j ? g.lineTo(x + d, y - d * 0.5) : g.moveTo(x + d, y - d * 0.5))); g.closePath(); } g.fill(); }
+  g.globalAlpha = 1;
+}
+/** The shade a tree with a crown of q metres throws from (x, y) to the lower left: a trunk and three rounds, as points. */
+const crownShade = (x, y, q, long = 2.6) => {
+  const round = (cx, cy, rx, ry) => Array.from({ length: 14 }, (_, i) => [cx + Math.cos((i / 14) * 6.2832) * rx, cy + Math.sin((i / 14) * 6.2832) * ry]);
+  return [[[x + 0.3, y], [x - q * long, y + q * long * 0.42], [x - q * long - 0.6, y + q * long * 0.42 - 0.2], [x - 0.3, y - 0.2]], round(x - q * long, y + q * long * 0.42, q * 1.1, q * 0.55), round(x - q * (long + 0.75), y + q * (long + 0.75) * 0.42 - 0.3, q * 0.85, q * 0.45), round(x - q * (long - 0.55), y + q * (long - 0.1) * 0.42 + 0.7, q * 0.8, q * 0.4)];
+};
 
 const PLACES = {
   /** 연구동 앞 잔디밭: the institute, a path, big trees, a few people on the bank. */
@@ -254,7 +266,10 @@ const PLACES = {
       }),
       () => { for (let x = X0 + 1, i = 2; x < X1; x += 2.35, i++) { g.fillStyle = INK; g.beginPath(); g.arc(x, 109.6, 1.08, Math.PI, 0); g.fill(); g.strokeStyle = tyres[i % 5]; g.lineWidth = 0.42; g.beginPath(); g.arc(x, 109.6, 0.8, Math.PI, 0); g.stroke(); } },
       // the towers' long evening shadow on the ground, and the last warm light beside it
-      () => inside(g, -1, -1, W + 2, 104, () => { for (const [a, b] of [[17, 61], [97, 141]]) shadow(g, [[a - 4, -1], [b - 4, -1], [b - 30, 17], [a - 30, 17]], 0.3, '#1c0f1e'); shadow(g, [[W + 2, -1], [W + 2, 104], [W - 7, 104], [W - 7, 4], [W - 2, -1]], 0.24, '#1c0f1e'); }),
+      () => inside(g, -1, -1, W + 2, 104, () => {
+        shade(g, [[17, 61], [97, 141]].map(([a, b]) => [[a - 1, -3], [b - 1, -3], [b - 28, 15.5], [a - 28, 15.5]]), 0.3, '#1c0f1e', 1.3);
+        shade(g, [-6, 20, 34, 44, 60, 70, 82, 95].flatMap((y, i) => crownShade(W + 13.8, y, 3.2 + (i % 3) * 0.4, 3.9)), 0.26, '#1c0f1e', 0.6);
+      }),
     ] };
   },
   /** 체육관 옆 풋살장: a cage of wire, behind it the wall of the sports hall with its green band. */
@@ -300,7 +315,7 @@ const PLACES = {
       });
       for (let x = X0; x < X1; x += 10.5) box(g, x, 107.4, 8.8, 1.5, '#57505f');
     },
-    () => inside(g, -1, -1, W + 2, 104, () => { shadow(g, [[-1, -1], [W + 2, -1], [W + 2, 9.5], [-1, 9.5]], 0.26, '#120a20'); shadow(g, [[W + 2, 9.5], [W + 2, 104], [W - 5.4, 104], [W - 5.4, 9.5]], 0.22, '#120a20'); g.globalAlpha = 0.05; shape(g, [[-1, 9.5], [W - 5.4, 9.5], [W - 5.4, 104], [-1, 104]], '#ffb060'); g.globalAlpha = 1; }),
+    () => inside(g, -1, -1, W + 2, 104, () => { shade(g, [[[-4, -4], [W + 5, -4], [W + 5, 107], [W - 5.4, 107], [W - 5.4, 9.5], [-4, 9.5]]], 0.25, '#120a20', 1.4); g.globalAlpha = 0.05; shape(g, [[-1, 9.5], [W - 5.4, 9.5], [W - 5.4, 104], [-1, 104]], '#ffb060'); g.globalAlpha = 1; }),
   ] }),
   /** 본관 앞 중앙 운동장: a running track round the pitch, benches, the main building with its clock tower. */
   track: (g, o, v) => ({ sets: [farSet(2, -8.9, MIXED, 0.62), sideSet(2, 11.6, [-1, 4, 5, 2, 4, 3, 5, 4, -1], [-1, 0, 1, 3, 0, 2, 1, 0, -1], 0.42)], jobs: [
@@ -401,7 +416,7 @@ const PLACES = {
     for (const [d, y] of [[9.4, 6], [11.6, 27], [10, 74], [12, 97]]) for (const a of [0, 1]) { const x = a ? W + d + 2 : -d + 3; if (seen(cam, x - 7, 8)) flag(ctx, x, y, 5, 5, 2.9, flagInks(e.inks[a]), e.t, y, e.still); }
   }, sets: [farSet(5, -4.7, [0, 1, 0, 1, 0, 1, 4, 5, 4, 5, 4, 5], 0.96), sideSet(6, 6.7, [4, 5, 4, 5, 4, 5, 4, 5, 4], [0, 1, 0, 1, 0, 1, 0, 1, 0], 0.96), nearSet([0, 1, 0, 1, 0, 1, 4, 5, 4, 5, 4, 5], 0.96)], jobs: [() => terraces(g, { rows: 5, ink: '#17121a' }), () => { box(g, X0, Y0, WIDE, 3.6, v.sky[1]); box(g, X0, Y0, WIDE, 1.2, v.sky[0]); box(g, X0, -13.2, WIDE, 0.9, v.sky[2]); box(g, MX - 17, -15.8, 34, 3, PAPER); for (const x of [MX - 15.6, MX + 12.6]) slashes(g, x, -15.2, 1.8, INK); sign(g, o, '개교기념 더비', MX, -14.3, 1.9, INK); }, () => crew(g),
     // the stands' long shadow, and the last sun between
-    () => inside(g, -1, -1, W + 2, 104, () => { shadow(g, [[-1, -1], [W + 2, -1], [W + 2, 104], [W - 15, 104], [W - 15, 11], [-1, 11]], 0.27, '#1c0f1e'); g.globalAlpha = 0.06; shape(g, [[-1, 11], [W - 15, 11], [W - 15, 104], [-1, 104]], '#ff9a50'); g.globalAlpha = 1; }),
+    () => inside(g, -1, -1, W + 2, 104, () => { shade(g, [[[-4, -4], [W + 5, -4], [W + 5, 107], [W - 15, 107], [W - 15, 11], [-4, 11]]], 0.27, '#1c0f1e', 1.6); g.globalAlpha = 0.06; shape(g, [[-1, 11], [W - 15, 11], [W - 15, 104], [-1, 104]], '#ff9a50'); g.globalAlpha = 1; }),
   ] }),
   /** 명예의 전당 초청전: columns, the cups in their niches, a carpet; people in their good clothes. */
   hall: (g, o, v) => ({ sets: [farSet(2, -4.9, MIXED, 0.8), sideSet(3, 6.7, [...AWAY9.slice(0, 8), -1], [...HOME9.slice(0, 8), -1], 0.8)], jobs: [

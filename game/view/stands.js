@@ -158,8 +158,8 @@ const PLAIN = [RULE, '#4b534c', '#59625a', COAL2, '#2d3a40', '#4a4038', ASH, PAP
  * jobs() paints the tiles (a list of small jobs), cue() tells what happened, draw() copies the tile every block shows now.
  */
 export class Crowd {
-  /** room = how many pixels all the tiles may have together: they get smaller (and softer) rather than more. */
-  constructor({ v, inks, k, make, sets, room = Infinity }) {
+  /** room = how many pixels all the tiles may have together, most = pixels a metre: they get smaller (and softer) rather than more. */
+  constructor({ v, inks, k, make, sets, room = Infinity, most = 16 }) {
     Object.assign(this, { v, inks, make, sets });
     this.mood = null;                         // { kind 'joy' | 'groan' | 'clap', side (whose people), x, y, t0 }
     this.rise = [0, 0];                       // how close an attack is to the left and the right goal, 0..1, easing
@@ -172,7 +172,7 @@ export class Crowd {
       s.looks = [...new Set(s.at.map((a) => a[2]))]; s.list = s.kind === 'near' ? ['calm', 'calm2', 'up', 'joyH', 'joyA'] : POSES;
       area += s.tw * s.th * s.looks.length * s.list.length;
     }
-    this.k = Math.min(k, 16, Math.sqrt(room / area));
+    this.k = Math.min(k, most, Math.sqrt(room / area));
   }
   jobs() {
     return this.sets.flatMap((s) => {
@@ -218,12 +218,25 @@ export class Crowd {
     if (m && now - m.t0 < m.ms && RANK[m.kind] > RANK[kind]) return;
     this.mood = { kind, side, x, y, t0: now, ms, reach };
   }
+  /**
+   * What a crowd does of its own accord while nothing happens (ms = for how long now): the fans of one side clap together, and
+   * in a great ground a wave of people who get up runs round it. A function of the place that gives a pose or '', or null.
+   */
+  song(ms) {
+    const full = this.v.crowd, n = Math.floor((ms - 9000) / 13000), t = (ms - 9000 - n * 13000) / 1000;
+    if (n < 0 || t > 4.6 || full < 0.35) return null;
+    if (full >= 0.6 && n % 3 === 2) { const at = (t - 0.2) * 52; return (x, y) => { const d = at - (x - WORLD.x) - (y > 20 ? 0 : 6); return d > 0 && d < 15 ? 'up' : ''; }; }
+    const side = n % 2;
+    return (x, y, home, s) => (t < 3.6 && home === side ? `clap${Math.floor(s * 3.4) % 2 ? '2' : ''}` : '');
+  }
   /** Copies the people who show. d = danger -1..1, still = nobody moves by himself. */
   draw(ctx, cam, d, now, still) {
     const dt = Math.min(200, Math.max(0, now - this.last)), m = this.mood, k = this.k; this.last = now;
     const near = [Math.max(0, -d), Math.max(0, d)];
     for (const i of [0, 1]) this.rise[i] += (near[i] - this.rise[i]) * (1 - Math.exp(-dt / (near[i] > this.rise[i] ? 260 : 900)));
     const len = m ? m.ms : 0;
+    if (m || Math.abs(d) > 0.3 || this.late || !this.idle) this.idle = now;
+    const song = still ? null : this.song(now - this.idle);
     if (m && now - m.t0 > len + 900) this.mood = null;
     for (const s of this.sets) {
       if (!s.pic) continue;
@@ -241,6 +254,7 @@ export class Crowd {
           else if (m.kind === 'rise') pose = 'up';
           else if (home < 0 || m.side < 0 || home === m.side) pose = `clap${!still && Math.floor(beat * 2.4) % 2 ? '2' : ''}`;
         }
+        if (!pose && !b.up && song && t < 0) pose = song(cx, cy, home, now / 1000 + b.ph * 0.1);
         if (!pose) {
           const end = Math.max(this.rise[0] * (1 - cx / W), this.rise[1] * (cx / W)) + (s.kind === 'side' ? 0.12 * Math.sign(this.rise[cx > MX ? 1 : 0] > 0.3) : 0), want = end + (this.late ? 0.34 : 0) > 0.42 + b.ph * 0.2 - (b.up ? 0.14 : 0);
           if (want !== b.up && now - b.since > 420) { b.up = want; b.since = now; }

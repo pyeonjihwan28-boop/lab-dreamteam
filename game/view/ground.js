@@ -163,10 +163,13 @@ function eaten(g, r, inks, n, line, k, size, on = 0.62) {
 }
 /** The three marks once more, whole: nothing eats into them. */
 function dots(g, ink) { const l = pitchLines(); g.fillStyle = ink; for (const [[x, y, r]] of [...l.centre_mark, ...l.penalty_marks]) { g.beginPath(); g.arc(x, y, r, 0, 6.2832); g.fill(); } }
-/** Flat planes of light that fall along the ///: list = [x at the lower touchline, width, strength]. */
+/**
+ * Planes of light that fall along the ///: list = [x at the lower touchline, width, strength]. One or two for a picture, or
+ * they fight with the mown stripes; their edges are a little soft, in steps.
+ */
 function beams(g, list, ink = '#fff6dc') {
-  g.fillStyle = ink;
-  for (const [x, w, a] of list) { const h = LOW - TOP, s = h * SLASH; g.globalAlpha = a; shape(g, [[x + s, TOP], [x + w + s, TOP], [x + w, LOW], [x, LOW]], ink); }
+  const h = LOW - TOP, s = h * SLASH, n = 5;
+  for (const [x, w, a] of list) for (let i = 0; i < n; i++) { const d = ((i + 0.5) / n - 0.5) * 1.6; g.globalAlpha = a / n; shape(g, [[x - d + s, TOP], [x + w + d + s, TOP], [x + w + d, LOW], [x - d, LOW]], ink); }
   g.globalAlpha = 1;
 }
 
@@ -280,7 +283,7 @@ const KINDS = {
         g.fillStyle = PAPER; g.globalAlpha = 0.022; for (let i = 0; i < 900; i++) g.fillRect(Math.floor(r() * 150) * s + 0.07, Math.floor(r() * 97) * s + 0.07, s - 0.07, s - 0.07); g.globalAlpha = 1;
       },
       () => { skids(g, r, 130, INK, k, 0.42); worn(g, r, spotsOf(0.4), [[INK, 0.7, 0.12], [mix(v.a, PAPER, 0.16), 0.8, 0.12]], k, 9, true); },
-      () => beams(g, [[-30, 9, 0.05], [-16, 3, 0.05], [38, 12, 0.05], [58, 3.4, 0.045], [104, 8, 0.05], [119, 2.6, 0.045]], '#bfe6ff'),
+      () => beams(g, [[-44, 22, 0.05], [34, 4, 0.045], [42, 19, 0.055], [118, 22, 0.05]], '#bfe6ff'),
       () => drawLines(g, v.line, line),
       () => { eaten(g, r, [v.a], 0.7, line, k, 0.1, 0.42); dots(g, v.line); },
     ];
@@ -304,10 +307,9 @@ const KINDS = {
 };
 /** The light on the ground, after the markings: day, dusk, night under lamps, beams, a final. */
 function lightJobs(g, v) {
-  const lamps = [[-34, 26, 0.05], [1, 7, 0.045], [44, 30, 0.055], [84, 6, 0.045], [112, 24, 0.05], [148, 7, 0.04]];
-  if (v.light === 'night') return [() => beams(g, lamps)];
-  if (v.light === 'beams') return [() => beams(g, [[-48, 14, 0.055], [-26, 34, 0.062], [30, 9, 0.05], [48, 36, 0.07], [104, 10, 0.05], [122, 34, 0.062]], '#fff3cf')];
-  if (v.light === 'final') return [() => beams(g, [[-40, 18, 0.05], [-14, 30, 0.06], [36, 10, 0.05], [56, 34, 0.06], [108, 8, 0.05], [124, 28, 0.055]], '#ffe9b0')];
+  if (v.light === 'night') return [() => beams(g, [[-46, 24, 0.055], [32, 8, 0.05], [44, 26, 0.06], [122, 22, 0.055]])];
+  if (v.light === 'beams') return [() => beams(g, [[-52, 27, 0.07], [27, 8, 0.055], [40, 33, 0.075], [118, 28, 0.07]], '#fff3cf')];
+  if (v.light === 'final') return [() => beams(g, [[-48, 27, 0.06], [29, 8, 0.05], [42, 30, 0.065], [120, 26, 0.06]], '#ffe9b0')];
   return [];
 }
 
@@ -318,6 +320,23 @@ function lightJobs(g, v) {
 export function groundJobs(g, o) {
   const v = venueOf(o.venue);
   return [...KINDS[v.ground](g, v, o), ...lightJobs(g, v)];
+}
+/**
+ * The shade of clouds that drift over an open ground by day: one small soft picture that repeats, painted once and laid over the
+ * grass larger than life. It only ever darkens, so nobody is harder to see for it. paint(ctx, cam, t s) or null.
+ */
+export function clouds(make, seed) {
+  const n = 64, m = 5, t = tile(make, n, n), A = hills(seed, 4, 4), B = hills(seed + 3, 9, 9);        // (n pixels of m metres)
+  if (!t) return null;
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const h = A((x * 4) / n, (y * 4) / n) * 0.7 + B((x * 9) / n, (y * 9) / n) * 0.3; t.px[y * n + x] = ((Math.round(Math.max(0, Math.min(1, (h - 0.5) * 6)) * 0.28 * 255) << 24) >>> 0) + 0x140f04; }
+  const pic = t.done(), size = n * m;
+  return { pic, paint(ctx, cam, s) {
+    const top = Math.max(cam.y, -1), dx = -((s * 2.1) % size), dy = (s * 0.7) % size;
+    if (top >= cam.y + cam.h) return;
+    ctx.save(); ctx.beginPath(); ctx.rect(cam.x, top, cam.w, cam.y + cam.h - top); ctx.clip(); ctx.imageSmoothingEnabled = true;
+    for (let x = Math.floor((cam.x - dx) / size) * size + dx; x < cam.x + cam.w; x += size) for (let y = Math.floor((cam.y - dy) / size) * size + dy; y < cam.y + cam.h; y += size) ctx.drawImage(pic, 0, 0, n, n, x, y, size, size);
+    ctx.restore();
+  } };
 }
 /** The ground in its plainest dress, straight onto the picture: for the few pictures until the painted one is there. */
 export function plainGround(ctx, { venue, line }) {
