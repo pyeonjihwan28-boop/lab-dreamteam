@@ -1,7 +1,7 @@
 // snd/sounds.js - every sound of the game by its name: which recording, how loud for the ear, how bright, in what company.
 //
-// Loudness is written in LUFS of the loudest 400 ms, as it is heard with the volumes in the middle: the game with its songs
-// stands at about -20, so a click is far below it and a goal just over. What is played often has several takes, the same one is
+// Loudness is written in LUFS of the loudest 400 ms, as it leaves the game with the volumes in the middle. The songs stand at
+// about -19 in the menus and -27 in a match, so a button is well below them and a goal well over. What is played often has several takes, the same one is
 // never heard twice in a row, and every playing is a little higher or lower, louder or softer than the last.
 //
 //   createSounds(win, mixer) -> { names, play(name, o), warm(part), take(part, name), one(part, name, o), ground(key) }
@@ -15,32 +15,44 @@ const GAPS = Object.freeze({ tick: 0.035, hover: 0.12, touch: 0.07, bounce: 0.05
 const of01 = (v, none) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : none);
 /** A soft kick is a dull knock, a hard one has the slap of leather on top. */
 const bright = (p) => 1300 * 2 ** (p * 5);
+/** The value at x on a line through points [[x, y], ...], level beyond its ends. */
+export const along = (pts, x) => { let a = pts[0]; for (const b of pts) { if (x <= b[0]) return b[0] === a[0] ? b[1] : a[1] + ((x - a[0]) / (b[0] - a[0])) * (b[1] - a[1]); a = b; } return a[1]; };
+/**
+ * How loud a kick or a knock is by its power (1 = 45 m/s; a short pass 0.38, a shot 0.64 with the gauge empty to 0.77 with it
+ * full). Steeper than nature: 19 % more speed are hardly louder, but a player who has filled the gauge wants to hear it.
+ */
+const LOUD = Object.freeze({
+  pass: [[0.1, -35], [0.28, -31.5], [0.38, -29], [0.56, -25.5], [0.8, -22.5]], long: [[0.3, -30], [0.6, -24.5], [0.8, -22]], shot: [[0.3, -33], [0.5, -28.5], [0.62, -25.5], [0.72, -22.3], [0.8, -20], [1, -19]],
+  chip: [[0.2, -32], [0.4, -27.5], [0.6, -25]], header: [[0.15, -32], [0.3, -27.5], [0.55, -24]], touch: [[0, -42], [0.14, -37], [0.35, -32.5], [0.43, -31.5], [0.7, -27.5]],
+  bounce: [[0.02, -47], [0.06, -41], [0.12, -36], [0.2, -31.5], [0.3, -28.5], [0.5, -26.5]], clash: [[0.3, -33], [0.47, -30], [0.67, -28], [1, -25]],
+});
 const ui = (name, lu, more) => ({ part: 'ui', name, bus: 'ui', lu, wide: 0.02, ...more });
 const pitch = (name, lu, more) => ({ part: 'pitch', name, bus: 'match', lu, wide: 0.035, ...more });
 
 /** name -> (power, o, the ground) -> the parts it is made of. */
 const PLAY = {
   // the screens: cards, paper, wood
-  click: () => [ui('click', -31)], press: () => [ui('press', -32)], hover: () => [ui('hover', -51)], tick: () => [ui('tick', -37)], toggle: () => [ui('toggle', -32)],
-  open: () => [ui('open', -34)], close: () => [ui('close', -35)], flip: () => [ui('flip', -33)], place: () => [ui('place', -29)], stop: () => [ui('stop', -28)], spin: () => [ui('spin', -32)],
-  coin: () => [ui('coin', -29)], pay: () => [ui('coin', -33, { rate: 0.92 })], buy: () => [ui('stamp', -29), ui('coin', -35, { after: 0.1 })], stamp: () => [ui('stamp', -28)], error: () => [ui('error', -28, { wide: 0 })],
-  reveal: () => [ui('reveal', -28, { wide: 0 })], record: () => [ui('record', -25, { wide: 0 })], fanfare: () => [ui('fanfare', -24, { wide: 0 })],
+  click: () => [ui('click', -27)], press: () => [ui('press', -28)], hover: () => [ui('hover', -49)], tick: () => [ui('tick', -35)], toggle: () => [ui('toggle', -29)],
+  open: () => [ui('open', -31)], close: () => [ui('close', -32)], flip: () => [ui('flip', -30)], place: () => [ui('place', -26)], stop: () => [ui('stop', -25)], spin: () => [ui('spin', -28)],
+  coin: () => [ui('coin', -26)], pay: () => [ui('coin', -30, { rate: 0.92 })], buy: () => [ui('stamp', -26), ui('coin', -32, { after: 0.1 })], stamp: () => [ui('stamp', -25)], error: () => [ui('error', -25, { wide: 0 })],
+  reveal: () => [ui('reveal', -25, { wide: 0 })], record: () => [ui('record', -22, { wide: 0 })], fanfare: () => [ui('fanfare', -21, { wide: 0 })],
   // the scenes of the menus, a match that plays itself, the penalty of the day: the ball's part (the crowd's is said in sound.js)
-  goal: () => [pitch('net', -26)], save: () => [pitch('parry', -27)], miss: () => [pitch('whiz', -35)],
+  goal: () => [pitch('net', -24)], save: () => [pitch('parry', -25)], miss: () => [pitch('whiz', -33)],
   // feet on the ball
-  pass: (p) => [pitch('pass', -37 + 19 * p, { low: bright(p) })], through: (p) => [pitch('pass', -36 + 19 * p, { low: bright(p) * 1.2 })],
-  lob: (p) => [pitch('long', -36 + 17 * p, { low: 2600, rate: 1.05 })], long: (p) => [pitch('long', -34 + 16 * p, { low: bright(p) })], punt: (p) => [pitch('long', -31 + 13 * p, { rate: 0.95 })], throw: () => [pitch('scuff', -42, { low: 2200 })],
-  shot: (p) => [pitch('shot', -34.5 + 17 * p, { low: bright(p) * 1.6 })], power: (p) => [pitch('shot', -31 + 15 * p, { rate: 0.94 })], volley: (p) => [pitch('shot', -32 + 15 * p, { rate: 1.07 })],
-  finesse: (p) => [pitch('shot', -36 + 16 * p, { rate: 1.05, low: 5200 }), pitch('scuff', -41)], chip: (p) => [pitch('pass', -36 + 15 * p, { rate: 0.94 }), pitch('scuff', -39)], header: (p) => [pitch('head', -34 + 16 * p)],
-  touch: (p) => [pitch('touch', -42 + 15 * p, { low: bright(p) * 1.5 })], tap: () => [pitch('touch', -46, { low: 1500 })], deflect: (p) => [pitch('tackle', -38 + 12 * p, { low: 2400 })],
-  bounce: (p, o, g) => [pitch(g.hard ? 'bounceHard' : 'bounce', Math.min(-28, -46 + 58 * p), { low: 700 * 2 ** (p * 9) }), ...(g.dirt ? [pitch('stepDirt', Math.min(-36, -54 + 58 * p), { low: 5000 })] : [])],
+  pass: (p) => [pitch('pass', along(LOUD.pass, p), { low: bright(p) * 1.3 })], through: (p) => [pitch('pass', along(LOUD.pass, p) + 0.5, { low: bright(p) * 1.6 })],
+  lob: (p) => [pitch('long', along(LOUD.long, p) - 1, { low: 2800, rate: 1.05 })], long: (p) => [pitch('long', along(LOUD.long, p), { low: bright(p) * 1.3 })], punt: (p) => [pitch('long', along(LOUD.long, p) + 1, { rate: 0.95 })], throw: () => [pitch('scuff', -39, { low: 2200 })],
+  shot: (p) => [pitch('shot', along(LOUD.shot, p), { low: bright(p) * 1.4 })], power: (p) => [pitch('shot', along(LOUD.shot, p) + 0.7, { rate: 0.94 })], volley: (p) => [pitch('shot', along(LOUD.shot, p), { rate: 1.07 })],
+  finesse: (p) => [pitch('shot', along(LOUD.shot, p) - 1.5, { rate: 1.05, low: 5200 }), pitch('scuff', -38)], chip: (p) => [pitch('pass', along(LOUD.chip, p), { rate: 0.94 }), pitch('scuff', -36)], header: (p) => [pitch('head', along(LOUD.header, p))],
+  touch: (p) => [pitch('touch', along(LOUD.touch, p), { low: bright(p) * 1.6 })], tap: () => [pitch('touch', -43, { low: 1700 })], deflect: (p) => [pitch('tackle', -36 + 12 * p, { low: 2400 })],
+  bounce: (p, o, g) => [pitch(g.hard ? 'bounceHard' : 'bounce', along(LOUD.bounce, p), { low: 900 * 2 ** (p * 9) }), ...(g.dirt ? [pitch('stepDirt', along(LOUD.bounce, p) - 7, { low: 5000 })] : [])],
   // men on the ground
-  step: (p, o, g) => [pitch(g.hard ? 'stepHard' : g.dirt ? 'stepDirt' : 'step', -49 + 9 * p, { low: 2600 + 4200 * p, wide: 0.07 })], turn: (p, o, g) => [g.hall ? pitch('squeak', -43) : pitch('scuff', -44, { low: 4500 })],
-  scuff: () => [pitch('scuff', -38)], slide: (p, o, g) => [pitch('slide', -31, { rate: g.hard ? 1.15 : 1 })], tackle: (p) => [pitch('tackle', -30 + 5 * p), pitch('scuff', -39)], clash: (p) => [pitch('clash', -32 + 7 * p)], fall: () => [pitch('fall', -33)],
+  step: (p, o, g) => [pitch(g.hard ? 'stepHard' : g.dirt ? 'stepDirt' : 'step', -44 + 10 * p, { low: 2600 + 4200 * p, wide: 0.07 })], turn: (p, o, g) => [g.hall ? pitch('squeak', -39) : pitch('scuff', -38, { low: 4500 })],
+  scuff: () => [pitch('scuff', -36)], slide: (p, o, g) => [pitch('slide', -28, { rate: g.hard ? 1.15 : 1 })], tackle: (p) => [pitch('tackle', -29 + 5 * p), pitch('scuff', -37)], clash: (p) => [pitch('clash', along(LOUD.clash, p))], fall: () => [pitch('fall', -30)],
   // the frame, the net, the hands, the edge of the pitch
-  post: (p) => [pitch('post', -27 + 8 * p)], bar: (p) => [pitch('bar', -27 + 8 * p)], net: (p) => [pitch('net', -28 + 8 * p)], catch: (p) => [pitch('catch', -32 + 8 * p)], parry: (p) => [pitch('parry', -30 + 8 * p)],
-  board: (p, o, g) => [pitch(g.fence ? 'fence' : 'board', -35 + 13 * p, { low: bright(p) * 2 })], whiz: () => [pitch('whiz', -36)],
-  whistleStart: () => [pitch('whistleStart', -27, { wide: 0.008, pan: 0 })], whistleAgain: () => [pitch('whistleAgain', -29, { wide: 0.012, pan: 0 })], whistleGoal: () => [pitch('whistleGoal', -29, { wide: 0.008, pan: 0 })], whistleEnd: () => [pitch('whistleEnd', -26, { wide: 0.006, pan: 0 })],
+  post: (p) => [pitch('post', -26.5 + 8 * p)], bar: (p) => [pitch('bar', -26.5 + 8 * p)], net: (p) => [pitch('net', -27 + 8 * p)], catch: (p) => [pitch('catch', -31 + 8 * p)], parry: (p) => [pitch('parry', -29 + 8 * p)],
+  board: (p, o, g) => [pitch(g.fence ? 'fence' : 'board', -34 + 13 * p, { low: bright(p) * 2 })], whiz: () => [pitch('whiz', -34)],
+  // the referee, from the middle. The crowd steps back for him (over, in dB), so that he is heard through it
+  whistleStart: () => [pitch('whistleStart', -24, { wide: 0.008, pan: 0, over: 5 })], whistleAgain: () => [pitch('whistleAgain', -26, { wide: 0.012, pan: 0, over: 3 })], whistleGoal: () => [pitch('whistleGoal', -23.5, { wide: 0.008, pan: 0, over: 3 })], whistleEnd: () => [pitch('whistleEnd', -23, { wide: 0.006, pan: 0, over: 8 })],
 };
 // names of the first sounds of the hand-played match, still asked for here and there
 const OLD = { kick: ['shot', 0.6], kickSoft: ['pass', 0.35], whistle: ['whistleStart', 0], cheer: ['goal', 0], crowd: ['goal', 0] };
@@ -90,7 +102,8 @@ export function createSounds(win, mixer) {
   }
   /**
    * One recording: x = { part, name, bus, lu, rate, wide (how far the pitch strays), low, pan, after (s), from (s into it),
-   * span (only so many seconds of it), fall (s of fade at its end), at, to, curve }. Returns the mixer's voice, or null.
+   * span (only so many seconds of it), fall (s of fade at its end), at, to, curve, over (dB the crowd steps back for it) }.
+   * Returns the mixer's voice, or null.
    */
   function one(x) {
     const s = take(x.part, x.name);
@@ -99,6 +112,7 @@ export function createSounds(win, mixer) {
     const dur = Math.min(s.dur - from, x.span ? x.span * rate : 1e9), len = dur / rate, at = (x.at || mixer.time() + 0.002) + (x.after || 0);
     const gain = 10 ** ((x.lu - s.lu + (wide ? (Math.random() * 2 - 1) * 1 : 0)) / 20);
     const fall = Math.min(x.fall || 0.05, len * 0.6), curve = x.curve || (x.span || from ? [[0, from ? 0 : 1], [Math.min(0.03, len * 0.2), 1], [len - fall, 1], [len - fall * 0.5, 0.42], [len, 0]] : null);
+    if (x.over) mixer.dip(x.over, at, len);
     return mixer.start({ buf: s.buf, from: s.from + from, dur, bus: x.bus, gain, rate, pan: x.pan, at, low: x.low, curve, to: x.to });
   }
   /** Plays a sound by its name. True when it is heard (or held back as a repeat of a moment ago), false when there is none. */

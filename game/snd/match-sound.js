@@ -71,15 +71,19 @@ export function createMatchSound({ sfx, me = 0 }) {
       case 'goal': case 'own': {
         const ours = ev.extra === (me < 0 ? 0 : me);
         play(ours ? 'crowdGoal' : 'crowdAgainst');
-        later('whistleGoal', 0.55);
+        later('whistleGoal', 0.35);
         if (DESK.now) DESK.now.dip(ours ? 0.45 : 0.7, ours ? 4 : 3);
         return;
       }
       case 'late': play('crowdLate'); return;
       case 'extra': play('whistleAgain'); play('crowdExtra'); return;
       case 'pens': play('whistleAgain'); play('crowdPens'); return;
-      case 'pkin': play('net', { ...o, power: 0.6 }); play(mine(ev.actor) || me < 0 ? 'crowdGoal' : 'crowdAgainst'); return;
-      case 'pkno': play('parry', { ...o, power: 0.6 }); play('crowdSave', { power: 1, mine: !mine(ev.actor) }); return;
+      case 'pkin': case 'pkno': {
+        const inside = k === 'pkin';
+        play(inside ? 'net' : 'parry', { ...o, power: 0.6 });
+        play('crowdKick', { mine: me < 0 ? inside : inside === mine(ev.actor) });
+        return;
+      }
       case 'end': ended = asked = true; play('whistleEnd'); if (DESK.now) DESK.now.whistled(2.2); return;
       default: // a word of a newer engine, or one that makes no sound of its own (style, danger)
     }

@@ -3,26 +3,38 @@
 //
 //   voices -> their bus -+-> squeeze -> ceiling -> master (the 소리 switch) -> the loudspeaker
 //                room  <-+
-//
+// The crowd goes through one more hand on its way: it steps back while the referee whistles (dip), whatever its volume is.
 // The songs play beside it from their own element (bgm.js, music.js), so the ceiling leaves room for them: together they stay
 // under -1 dBTP. The context is made at a press and never before one; while the switch is off it sleeps. In a page out of sight
 // the pitch and the crowd are silent. Nothing is ever cut off: a voice that has to go, the switch and a hidden page all fade.
 
 export const VOICES = Object.freeze({ match: 20, crowd: 14, ui: 6, bed: 24 });   // bed: the pieces of the crowd's murmur
-const CEILING = 0.6;            // of full scale, -4.4 dB
-const SQUEEZE = Object.freeze({ threshold: -9, knee: 6, ratio: 10, attack: 0.002, release: 0.18 });
-// A browser's compressor turns itself up by a fixed amount for these numbers (Web Audio, "makeup gain"); this takes it back.
-const MAKEUP = 0.659;
+const CEILING = 0.72;           // of full scale, -2.9 dB; less while a song is loud
+const SQUEEZE = Object.freeze({ threshold: -8, knee: 6, ratio: 8, attack: 0.002, release: 0.16 });
 const SHAPE = 2048;
 
 /** The ceiling's curve: straight up to seven tenths of it, then rounder and rounder. In: -2..2 of the ceiling, out: -1..1. */
 function shape() {
   const c = new Float32Array(SHAPE + 1);
   for (let i = 0; i <= SHAPE; i++) {
-    const x = (i / SHAPE) * 4 - 2, a = Math.abs(x), k = 0.7;
+    const x = (i / SHAPE) * 4 - 2, a = Math.abs(x), k = 0.75;
     c[i] = Math.sign(x) * (a <= k ? a : k + (1 - k) * Math.tanh((a - k) / (1 - k)));
   }
   return c;
+}
+
+/**
+ * What takes back the fixed gain a browser's compressor puts on top (Web Audio, "makeup gain": what a full signal loses in
+ * it, to the power of 0.6). The curve above the threshold: a soft knee of `knee` dB, then `ratio` to 1.
+ */
+export function unmade({ threshold, knee, ratio } = SQUEEZE) {
+  // the knee: y = T + (1 - e^(-k (x - T))) / k in amplitudes, with the k that makes its slope 1 / ratio at the knee's end
+  const lin = (dB) => 10 ** (dB / 20), T = lin(threshold), end = lin(threshold + knee), y = (x, k) => T + (1 - Math.exp(-k * (x - T))) / k;
+  const slope = (k) => { const x2 = end * 1.001, dB = (v) => 20 * Math.log10(v); return (dB(y(x2, k)) - dB(y(end, k))) / (dB(x2) - dB(end)); };
+  let lo = 0.1, hi = 10000;
+  for (let i = 0; i < 40; i++) { const k = Math.sqrt(lo * hi); if (slope(k) < 1 / ratio) hi = k; else lo = k; }
+  const full = 20 * Math.log10(y(end, Math.sqrt(lo * hi))) - (threshold + knee) / ratio;
+  return lin(full) ** 0.6;
 }
 
 export function createMixer(win) {
@@ -37,11 +49,12 @@ export function createMixer(win) {
     bend.curve = shape(); bend.oversample = '2x'; bend.connect(top);
     const sum = gain(1), room = gain(1, sum);
     try {
-      const press = ctx.createDynamicsCompressor(), back = gain(MAKEUP, into);
+      const press = ctx.createDynamicsCompressor(), back = gain(unmade(), into);
       for (const k of Object.keys(SQUEEZE)) press[k].value = SQUEEZE[k];
       sum.connect(press); press.connect(back);
     } catch (e) { sum.connect(into); }
-    N = { master, top, into, sum, room, send: gain(0), match: gain(level.match, sum), crowd: gain(level.crowd, sum), ui: gain(level.ui, sum) };
+    const dip = gain(1, sum);
+    N = { master, top, into, sum, room, dip, send: gain(0), match: gain(level.match, sum), crowd: gain(level.crowd, dip), ui: gain(level.ui, sum) };
     ceil();
   }
   /** The songs take their part of the ceiling: what is left is for the rest. */
@@ -95,8 +108,15 @@ export function createMixer(win) {
       }
       hall = ctx.createConvolver(); hall.buffer = buf; hall.connect(N.room);
       N.send.connect(hall); N.send.gain.setTargetAtTime(wet, ctx.currentTime, 0.1);
-      for (const b of [N.match, N.crowd]) b.connect(N.send);
+      for (const b of [N.match, N.dip]) b.connect(N.send);
     } catch (e) { hall = null; }
+  }
+
+  /** The crowd steps back by `dB` from `at` on for `hold` seconds, and comes back within about `back`. */
+  function dip(dB, at, hold, back = 0.5) {
+    if (!N) return;
+    const g = N.dip.gain, t = Math.max(ctx.currentTime, at || 0);
+    try { g.cancelScheduledValues(t); g.setTargetAtTime(10 ** (-Math.abs(dB) / 20), t, 0.03); g.setTargetAtTime(1, t + hold, back / 3); } catch (e) { g.value = 1; }
   }
 
   /** Lets a voice go: it fades within `s` seconds. */
@@ -124,12 +144,14 @@ export function createMixer(win) {
     let node = src;
     if (o.low && o.low < ctx.sampleRate * 0.45) { const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = o.low; f.Q.value = 0.5; node.connect(f); node = f; }
     node.connect(out); node = out;
-    if (o.pan && ctx.createStereoPanner) { const p = ctx.createStereoPanner(); p.pan.value = Math.max(-1, Math.min(1, o.pan)); node.connect(p); node = p; }
+    // every sound goes through a panner, so that one from the middle is as loud as one from the side
+    const loud = ctx.createStereoPanner ? o.gain : o.gain * Math.SQRT1_2;
+    if (ctx.createStereoPanner) { const p = ctx.createStereoPanner(); p.pan.value = Math.max(-1, Math.min(1, o.pan || 0)); node.connect(p); node = p; }
     node.connect(o.to || N[bus] || N.crowd);
     if (o.curve) {
-      out.gain.setValueAtTime(o.curve[0][1] * o.gain, t);
-      for (const [s, k] of o.curve.slice(1)) out.gain.linearRampToValueAtTime(k * o.gain, t + s);
-    } else out.gain.value = o.gain;
+      out.gain.setValueAtTime(o.curve[0][1] * loud, t);
+      for (const [s, k] of o.curve.slice(1)) out.gain.linearRampToValueAtTime(k * loud, t + s);
+    } else out.gain.value = loud;
     const v = { src, out, until: t + dur, over: false };
     set.add(v);
     src.onended = () => { set.delete(v); try { src.disconnect(); out.disconnect(); node.disconnect(); } catch (e) { /* gone */ } };
@@ -138,7 +160,7 @@ export function createMixer(win) {
   }
 
   return {
-    unlock, start, end, room,
+    unlock, start, end, room, dip,
     get ctx() { return ctx; },
     /** A node of the graph, for a sound that is made here and now: 'match', 'crowd' or 'ui'. */
     bus: (k) => (N ? N[k] : null),

@@ -9,8 +9,10 @@
 // A place has a size (view/venues.js, crowd 0..1): behind the dormitory a handful of people, in the final a full bowl.
 // Where no match is on (the scenes of the menus) the same people only answer, softer and shorter, and there is no murmur.
 
+import { along } from './sounds.js';
+
 /** The names its answers have for the rest of the game (sound.js play). */
-export const ANSWERS = Object.freeze({ crowdBegin: 'begin', crowdShot: 'shot', crowdNear: 'near', crowdWide: 'wide', crowdFrame: 'frame', crowdSave: 'save', crowdGoal: 'goal', crowdAgainst: 'against', crowdFine: 'fine', crowdLate: 'late', crowdExtra: 'extra', crowdPens: 'pens', crowdEnd: 'end' });
+export const ANSWERS = Object.freeze({ crowdBegin: 'begin', crowdShot: 'shot', crowdNear: 'near', crowdWide: 'wide', crowdFrame: 'frame', crowdSave: 'save', crowdGoal: 'goal', crowdAgainst: 'against', crowdFine: 'fine', crowdLate: 'late', crowdExtra: 'extra', crowdPens: 'pens', crowdKick: 'kick', crowdEnd: 'end' });
 
 const TICK = 120;                 // ms between two looks at it
 const CALM = -38.5;               // LUFS of the murmur of a full ground with nothing going on
@@ -18,7 +20,6 @@ const OVERLAP = 1.6;              // seconds one piece flows into the next
 const LAID = -20;                 // LUFS of the pieces as they are laid; the depth's own gain does the rest
 const OFF = -60;
 const GUEST = -4;                 // dB: the answers in the menus' scenes
-const line = (pts, x) => { let a = pts[0]; for (const b of pts) { if (x <= b[0]) return b[0] === a[0] ? b[1] : a[1] + ((x - a[0]) / (b[0] - a[0])) * (b[1] - a[1]); a = b; } return a[1]; };
 const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const amp = (dB) => (dB <= OFF ? 0 : 10 ** (dB / 20));
 const dBof = (k) => 20 * Math.log10(Math.max(k, 1e-4));
@@ -88,7 +89,7 @@ export function createCrowd(win, mixer, sounds) {
       const l = layers[name], part = name === 'few' ? f : b;
       l.swing += dt * l.pace;
       const breath = 1.1 * Math.sin(l.swing) + 0.6 * Math.sin(l.swing * 2.3 + 1);
-      set(l, part < 0.03 ? OFF : place - LAID + line(DEPTHS[name], heat) + dBof(part) + (name === 'few' ? -1.5 : 0) + breath - hush + down, t, 0.22);
+      set(l, part < 0.03 ? OFF : place - LAID + along(DEPTHS[name], heat) + dBof(part) + (name === 'few' ? -1.5 : 0) + breath - hush + down, t, 0.22);
     }
     set(layers.claps, clap <= OFF + 8 ? OFF : clap - LAID + down, t, 0.16);
     tone.frequency.setTargetAtTime(far > 0.3 ? 700 : 2300 + 4200 * heat + (clap > -45 ? 2200 : 0), t, 0.3);
@@ -139,7 +140,7 @@ export function createCrowd(win, mixer, sounds) {
       applaud(o.mine ? -26.5 : -30.5, o.mine ? 2.6 : 1.5, 1.5); if (o.mine) voices(null, 'cheerFew', -28, { after: 0.35, span: 3, fall: 1.8 }); rise(o.mine ? 0.55 : 0.4, 3);
     },
     goal() {
-      hush = 0; voices('roar', 'cheerFew', -19, match ? { fall: 3.4 } : { span: 4.2, fall: 2.6 });
+      hush = 0; voices('roar', 'cheerFew', -19, match ? { from: 0.2, fall: 3.4 } : { from: 0.2, span: 4.2, fall: 2.6 });
       if (match) voices('roar', null, -25, { after: 3.2, from: 1.2, fall: 3.6, rate: 0.96 });
       applaud(-27, match ? 5.5 : 1.5, match ? 3 : 1.6); rise(1, 5.5);
     },
@@ -153,6 +154,11 @@ export function createCrowd(win, mixer, sounds) {
     late() { rise(0.6, 6); applaud(-34, 1, 1.2); },
     extra() { voices('roar', 'cheerFew', -30, { span: 3, fall: 2 }); rise(0.6, 6); },
     pens() { hush = 6; rise(0.2, 3); },
+    /** One kick of a 승부차기, good for my side or not: short, because the next man is on his way and everybody holds his breath. */
+    kick(o) {
+      if (o.mine) { hush = 3; voices('roar', 'cheerFew', -23, { from: 0.2, span: 2.7, fall: 1.9 }); applaud(-31, 1, 1.4); rise(0.45, 1.6); }
+      else { hush = 9; lift = 0; voices('groan', 'groanFew', -28, { span: 2.4, fall: 1.4 }); }
+    },
     end(o) {
       hush = 0;
       if (o.won > 0) { voices('roar', 'cheerFew', -20.5, { after: 0.9, fall: 3.8 }); voices('roar', 'cheerFew', -25, { after: 4.4, from: 0.8, fall: 4, rate: 0.95 }); applaud(-25, 6, 3.4); rise(0.95, 6); }
@@ -161,7 +167,7 @@ export function createCrowd(win, mixer, sounds) {
     },
   };
   /** What must not be lost in a smaller answer that follows at once, and how soon the same may be heard again (s). */
-  const WEIGHT = { goal: 4, against: 4, end: 5, frame: 3, near: 2, save: 2 }, AGAIN = { shot: 0.6, fine: 5, wide: 1.5, goal: 1.5 };
+  const WEIGHT = { goal: 4, against: 4, end: 5, kick: 4, frame: 3, near: 2, save: 2 }, AGAIN = { shot: 0.6, fine: 5, wide: 1.5, goal: 1.5 };
 
   return {
     /** A match begins at a place: { crowd (0..1) }. */
