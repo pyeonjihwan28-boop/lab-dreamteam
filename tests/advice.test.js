@@ -327,6 +327,8 @@ test('match facts: each one is true of the two teams, the good ones first after 
   const now = at(1), n = { W: 0, D: 0, L: 0 }, ids = new Set();
   const look = (res) => {
     const was = JSON.stringify(res), facts = matchFacts(res), out = outcomeOf(res), me = res.team.players, op = res.opp.players;
+    // what is true of the team every time stands behind what happened in this match
+    for (const good of [true, false]) { const row = facts.filter((f) => out === 'D' || f.good === good).map((f) => ['formation', 'chem'].includes(f.id)); assert.ok(row.indexOf(true) < 0 || !row.slice(row.indexOf(true)).includes(false), JSON.stringify(facts)); }
     assert.equal(JSON.stringify(res), was, 'only read');
     n[out] += 1;
     assert.ok(facts.length >= 1 && facts.length <= 3 && new Set(facts.map((f) => f.id + f.good)).size === facts.length);
