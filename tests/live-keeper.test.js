@@ -174,5 +174,20 @@ test('after a dive he is on the ground, gets up and is back in his place; a rebo
   assert.ok(checked >= 5, `${checked} parried at full stretch`);
 });
 
+test('a ball chipped over him: he turns and runs back, and does not dive after what is past him and out of his reach', () => {
+  let goals = 0, back = 0;
+  for (let s = 0; s < 20; s++) {
+    const st = duel(24, 0, { seed: 700 + s, wait: 0.05 }), k = st.players[G], b = st.ball;
+    Object.assign(k, { x: W - 12, y: MY, vx: 0, vy: 0, act: null });
+    let was = k.act;
+    const r = shot(st, 0, 5, () => {
+      if (k.act && k.act !== was && k.act.kind === 'dive') assert.ok(b.x < k.x + 1 || hyp(b.x - k.x, b.y - k.y) < 4, `dives at a ball ${(b.x - k.x).toFixed(1)} m behind him`);
+      was = k.act; if (b.x > k.x + 2 && k.vx > 2) back += 1; return false;
+    });
+    if (r.end === 'goal') goals += 1;
+  }
+  assert.ok(goals >= 12, `${goals} of 20 over a keeper 12 m off his line`); assert.ok(back > 100, `ran back in ${back} ticks`);
+});
+
 console.log(`\n${n} passed, ${bad} failed`);
 if (bad) process.exit(1);

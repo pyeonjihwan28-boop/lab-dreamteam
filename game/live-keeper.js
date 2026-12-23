@@ -198,6 +198,8 @@ export function guard(st) {
       if (!c) continue;
       // near enough to take it on his feet or in a jump; else at the last moment that is early enough - a hopeless one he tries too
       if (c.d < STAND_R - 0.1 || hyp(b.vx, b.vy) < SLOW - 3) continue;
+      // (but not after a ball that is past him already and that he will not get: there he turns and runs)
+      if (c.over > 0.6 && sgnOf(side) * (p.x - b.x) > 0.5) continue;
       if (c.t <= jumpTime(p, hyp(c.d, c.z > READY ? (c.z - READY) * 0.9 : (READY - c.z) * 0.5), c.z) + DT) {
         // where he throws his hands is his guess at where it will be: the harder it comes and the less he has seen of it, the poorer
         const seen = (st.tick - b.born) * DT - seesAfter(p, b.eye) + c.t, e = MISJUDGE * (1.25 - 0.6 * skill(p)) * (hyp(b.vx, b.vy) / 30) * watched(seen), ey = e * gauss(st), ez = 0.7 * e * gauss(st);
