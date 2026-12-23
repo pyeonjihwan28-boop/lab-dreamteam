@@ -1,5 +1,5 @@
 {
- "v": "550cf8b3faad",
+ "v": "03d7aa84be89",
  "files": [
   "TABLER-LICENSE.txt",
   "advice.js",
@@ -60,6 +60,7 @@
   "lobby.css",
   "lobby.js",
   "logic.js",
+  "man.js",
   "match-facts.js",
   "meta.css",
   "meta.js",

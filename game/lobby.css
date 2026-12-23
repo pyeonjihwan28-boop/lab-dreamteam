@@ -204,7 +204,9 @@ claude-header.is-lobby { display: none; }
   justify-content: space-between;
   gap: max(6px, 8 * var(--u));
   --board: min(46cqw, 72cqh);   /* the 베스트 VII pitch */
-  --side: calc(50cqw - var(--board) / 2 - 2 * var(--gap));   /* the room right of it: 전체 채팅, 순위표 and the 대표 선수 */
+  --xi-l: calc(var(--col) + 3 * var(--gap));   /* where it begins */
+  --side: min(50cqw - var(--board) / 2 - 2 * var(--gap), max(236px, 22cqw));   /* the room at the right side: 전체 채팅, 순위표 and the 대표 선수's card */
+  --man-w: calc(100cqw - var(--xi-l) - var(--board) - var(--side) - 2 * var(--gap));   /* and between the two: where the 대표 선수 stands */
   min-width: 0;
   border-radius: 8px;
   /* the page's bright green again (the user's "다시되돌려 전체 색깔 다시 밝게", 2026-12-20, after three darker tries) */
@@ -220,8 +222,9 @@ claude-header.is-lobby { display: none; }
 .lob-art img {
   display: block; width: 100%; height: 100%; max-width: none; object-fit: cover; object-position: 100% 100%;
   filter: hue-rotate(20deg) saturate(1.2) brightness(.84); /* the poster art's own green, turned to the page's green */
-  -webkit-mask-image: linear-gradient(to top, transparent 1%, #000 20%);
-  mask-image: linear-gradient(to top, transparent 1%, #000 20%);
+  /* the ball and the kicking leg fade out: there the 대표 선수 stands now */
+  -webkit-mask: linear-gradient(to top, transparent 1%, #000 20%), linear-gradient(to right, transparent 34%, #000 62%); -webkit-mask-composite: source-in;
+  mask: linear-gradient(to top, transparent 1%, #000 20%), linear-gradient(to right, transparent 34%, #000 62%); mask-composite: intersect;
 }
 .lob-art::before { content: ''; position: absolute; top: 0; bottom: 0; left: -1px; width: 4%; background: linear-gradient(to right, var(--hero) 10%, var(--hero-0)); } /* narrow: the ball starts right at the edge */
 .lob-art::after { content: ''; position: absolute; left: 0; right: 0; top: -1px; height: 22%; background: linear-gradient(var(--hero) 6%, var(--hero-0)); }
@@ -237,14 +240,19 @@ claude-header.is-lobby { display: none; }
 /* the 베스트 XI on its pitch, in the middle of the hero (the user's "여기 가운데에 베스트 11뜨게 해", 2026-12-20) */
 .lob-xi {
   position: absolute;
-  left: 50%;
+  left: var(--xi-l);   /* beside 거래소 and 친구; the 대표 선수 stands at its right (the user's "포메이션 왼쪽 옆으로", 2026-12-23) */
   top: 52%;
   z-index: 0;
   width: var(--board);
-  transform: translate(-50%, -50%);
+  transform: translate(0, -50%);
   cursor: pointer;
 }
-.lob-xi[hidden] { display: none; }
+.lob-xi[hidden], .lob-man[hidden] { display: none; }
+/* the 대표 선수 between the board and what stands at the hero's right side */
+.lob-man {
+  position: absolute; z-index: 0; bottom: 5cqh; height: min(84cqh, 2.2 * var(--man-w)); aspect-ratio: 1 / 1.62;   /* (its edges are empty: they may lie under the neighbours) */ cursor: pointer;
+  left: calc(var(--xi-l) + var(--board) + var(--man-w) / 2); transform: translateX(-50%);
+}
 .lob-xi .pitch { box-shadow: rgba(0, 0, 0, .5) 0 8px 24px; }
 .lob-eyebrow { margin: 0 0 4px; font: 900 max(15px, 20 * var(--u))/1 var(--f-label); letter-spacing: .03em; }
 .lob-title {
@@ -526,8 +534,7 @@ body[data-view="lobby"] .lab-say { right: calc(var(--foot-x) + 100 * max(1px, va
   .lob-chip { gap: 3px; padding: 0 5px 0 4px; }
   .lob-chip .lob-ic svg { width: 18px; height: 18px; }
   .lob-scout-tx small { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  .lob-center { --side: calc(52cqw - var(--board) / 2 - 2 * var(--gap)); }
-  .lob-xi { left: 48%; }
+  .lob-center { --board: min(39cqw, 72cqh); }
   .lob-star-card { width: 68px; }
   .lob-star .title-badge { padding: 3px 7px 3px 5px; gap: 3px; }
   .lob-star .title-badge-t { font-size: 13px; }
@@ -605,8 +612,9 @@ body[data-view="lobby"] .lab-say { right: calc(var(--foot-x) + 100 * max(1px, va
   .lob-center { --board: min(38cqw, 79cqh); }
   .lob-copy { padding: 8px 9px 0; }
   .lob-eyebrow { font-size: 13px; }
-  .lob-xi { left: 42.5%; top: 50%; }
-  .lob-center { --side: calc(57.5cqw - var(--board) / 2 - 12px); }
+  .lob-xi { top: 50%; }
+  .lob-center { --xi-l: calc(var(--col) + 14px); --side: 33cqw; }
+  .lob-eyebrow { width: min-content; line-height: 1.05; }   /* two lines beside the board */
   /* 전체 채팅 and 순위표 side by side over the 대표 선수 */
   .lob-chat, .lob .lob-rank, .lob .lob-star { position: absolute; right: 6px; margin: 0; }
   .lob-chat, .lob .lob-rank { bottom: 76px; width: calc((var(--side) - 6px) / 2); height: 44px; }
@@ -694,6 +702,7 @@ body[data-view="lobby"] .lab-say { right: calc(var(--foot-x) + 100 * max(1px, va
   .lob-l5 { margin-bottom: calc(var(--cell) + 2 * var(--gap)); }
   .lob-center { --under: calc(2 * var(--cell) + var(--talk) + 4 * var(--gap)); --board: min(100cqw - 2 * var(--gap), (100cqh - var(--under) - 30px) / 1.2); }
   .lob-xi { left: 50%; top: 27px; transform: translate(-50%, 0); }
+  .lob-man { display: none; }   /* no room beside the board on an upright phone */
   .lob-copy { padding: 8px 9px 0; }
   .lob-eyebrow { font-size: 14px; }
   /* the player has the board's place and stands behind it */

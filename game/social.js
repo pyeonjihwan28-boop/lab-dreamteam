@@ -24,17 +24,20 @@ import { buildProfile, readProfile, xiEnh, cleanCode, friendCode, CODE_LEN, onli
 import { TEXT_MAX, REACTIONS, REPLY_MAX, messageKey } from './inbox.js';
 import { friendLabel, refreshFriendNames, keepFriendNames, takeNewest, hubState, onHub, setViewing, threadWith, hasRequestFrom, sendFriendRequest, cancelRequest, deleteThread, acceptRequest, declineRequest, sendChat, toggleReaction, markThreadSeen, markNoticesSeen } from './hub.js';
 import { hiddenAccounts, hideAccount } from './world.js';
+import { headPicture } from './man.js';
 import { firebaseProblem, firebaseProblemText, firebaseStatus, retryFirebaseCloud, CLOUD_EVENT } from './cloud-firebase.js';
 
 const ico = (name, size = 20) => iconHTML(name, { size });
 const safe = (fn, d) => { try { const v = fn(); return v === undefined ? d : v; } catch (err) { return d; } };
 const leagueName = (lv) => { const d = LEAGUES.find((x) => x.lv === lv); return d ? d.name : LEAGUES[0].name; };
 
-/** The round letter badge of an account: the first letter of its name ('?' without a name). */
-export function avatarHTML(name, { size = 'md', friend = false } = {}) {
-  const ch = Array.from(String(name || '').trim())[0] || '?';
-  return `<span class="so-av so-av--${size}${friend ? ' is-friend' : ''}" aria-hidden="true">${esc(ch)}</span>`;
+/** The round badge of an account: the head of `face` (a card) where one is given, else the first letter of its name ('?' without a name). */
+export function avatarHTML(name, { size = 'md', friend = false, face = null } = {}) {
+  const ch = Array.from(String(name || '').trim())[0] || '?', url = face ? safe(() => headPicture(face, 160), '') : '';
+  return `<span class="so-av so-av--${size}${friend ? ' is-friend' : ''}${url ? ' is-face' : ''}" aria-hidden="true">${url ? `<img src="${esc(url)}" alt="" draggable="false">` : esc(ch)}</span>`;
 }
+/** Whose head stands in my own badge: the player I chose, else my 대표 선수 (logic.faceCard), with the hair they have on the pitch. */
+const myFace = (app) => safe(() => L.faceCard(app.save), null);
 
 const headHTML = (title, eng) => `<header class="view-head mt-head">
     <button type="button" data-act="home" aria-label="뒤로">${ico('back', 22)}</button>
@@ -222,7 +225,7 @@ function profileHTML(app) {
     : `<p class="so-code-line"><span>친구 코드</span> <b class="so-code num">${esc(p.code)}</b>${me ? ` <button type="button" class="btn btn-ghost btn-sm" data-act="copy">${ico('copy', 18)}<span>코드 복사</span></button>` : ''}</p>`;
   return `${headHTML(title, 'PROFILE')}
     <section class="so-card" aria-label="계정">
-      ${avatarHTML(p.name, { size: 'lg', friend })}
+      ${me ? `<button type="button" class="so-av-b" data-act="face" title="프로필 선수 바꾸기">${avatarHTML(p.name, { size: 'lg', face: myFace(app) })}<span class="so-av-ed" aria-hidden="true">${ico('reroll', 16)}</span><span class="sr-only">프로필 선수 바꾸기</span></button>` : avatarHTML(p.name, { size: 'lg', friend })}
       <div class="so-card-tx">
         <p class="so-name"><b>${esc(name)}</b>${friend ? '<span class="so-tag">친구</span>' : ''}${me ? '<span class="so-tag is-me">나</span>' : ''}</p>
         ${friend && L.friendAlias(app.save, p.uid) ? `<p class="so-alias" id="so-alias"><span>별명</span> <b>${esc(L.friendAlias(app.save, p.uid))}</b> <small>나에게만 보여요</small></p>` : ''}
@@ -335,6 +338,11 @@ async function onProfileClick(e, app) {
   if (act === 'title' && P.me) {
     app.sfx('click');
     if (await app.openModal('titles')) { P.p = localMe(app); drawProfile(); if (app.profiles) app.profiles.publish(app.save, { force: true }).catch(() => {}); } // others see it at once
+    return;
+  }
+  if (act === 'face' && P.me) {
+    app.sfx('click');
+    if (await facePick(app)) drawProfile();
     return;
   }
   if (act === 'copy' && P.me && P.p) { app.sfx('click'); app.copy(P.p.code); return; }
@@ -1138,9 +1146,35 @@ export const chatView = {
   },
 };
 
+/** 프로필 선수 고르기: 자동 (the 대표 선수) or any player I have a card of (the user's "또는 직접 바꿀수 있게", 2026-12-23). true when it changed. */
+async function facePick(app) {
+  const now = L.faceChoice(app.save), star = safe(() => L.starCard(app.save), null), rows = safe(() => L.facesOf(app.save), []);
+  const one = (val, card, name, sub) => `<li><button type="button" class="so-fc${now === val ? ' is-on' : ''}" data-face="${esc(val)}" aria-pressed="${now === val}">${avatarHTML(name, { size: 'lg', face: card })}<b>${esc(name)}</b><small>${esc(sub)}</small></button></li>`;
+  let picked;
+  const ok = await app.dialog({
+    title: '프로필 선수',
+    en: 'PLAYER',
+    body: rows.length
+      ? `<ul class="so-fcs" id="so-fcs">${one('', star && star.card, '자동', '대표 선수')}${rows.map((r) => one(r.person, r.card, r.card.name, `OVR ${r.ovr}`)).join('')}</ul>`
+      : '<p class="so-none">드래프트에서 카드를 모으면 고를 수 있어요.</p>',
+    actions: [{ label: '닫기', kind: 'ghost', value: false }],
+    onOpen(dlg, close) {
+      const box = dlg.querySelector('#so-fcs');
+      if (box) box.addEventListener('click', (e) => { const b = e.target.closest('[data-face]'); if (b) { picked = b.getAttribute('data-face'); close(true); } });
+    },
+  });
+  if (ok !== true || picked === undefined || picked === now) return false;
+  takeNewest(app);
+  const r = L.setFace(app.save, picked);
+  if (!r.ok) { app.toast(r.reason, { kind: 'bad', icon: 'info' }); return false; }
+  app.commit();
+  app.sfx('place');
+  return true;
+}
+
 /** The lobby's account chip (lobby.js parts): the avatar, my name, a line under it. */
 export function meChipHTML(app) {
   const name = L.profileName(app.save);
   const title = safe(() => L.titleOf(app.save), '');
-  return `${avatarHTML(name)}<span class="lob-me-tx"><b>${esc(name || '이름 정하기')}</b><small>${esc(title || '내 프로필')}</small></span><span class="sr-only">내 프로필 열기</span>`;
+  return `${avatarHTML(name, { face: myFace(app) })}<span class="lob-me-tx"><b>${esc(name || '이름 정하기')}</b><small>${esc(title || '내 프로필')}</small></span><span class="sr-only">내 프로필 열기</span>`;
 }

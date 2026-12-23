@@ -3275,3 +3275,11 @@ MOM 티켓 1,500 in its DEC-0014 section).
   - **Profiles** (`profiles/<account>`) keep the numbers of 2026-12-22 and `b` = 22 (`SHARED_BASIS`, `sharedTrophies`), whatever build writes
     them: older builds read them as before, and the 순위표's `orderBy('tr')` has one unit. `readProfile` shows the new one. No change of
     the Firestore Rules.
+- 2026-12-23 로비의 대표 선수와 프로필 선수 (the user's "포메이션 왼쪽 옆으로 하고 그 옆에 서있는 대표선수 넣기" and "프로필 대표 선수
+  얼굴로 설정되게 또는 직접 바꿀수 있게"). The 베스트 VII board stands at the hero's left, beside 거래소 and 친구 (`--xi-l`); between it
+  and the right side stands the 대표 선수 (`logic.starCard`, canvas `#lob-man`, `man.js standIn`): drawn by the match's own `view/figure.js`
+  in my kit with the shirt number and hair they have on the pitch, breathing, a foot on the ball (a keeper holds it), still with reduced
+  motion, thirty pictures a second only while the lobby is up. A press opens 베스트 VII. An upright phone has no room for them. The ball
+  and the leg of hero.webp fade out behind them. My round picture (lobby chip, my profile) shows a player's head instead of the first
+  letter: the 대표 선수, or the one chosen in 프로필 선수 (the picture on my profile; `save.social.face` = a person id, only of a person I
+  have a card of, absent = the 대표 선수). Other accounts keep the letter: the choice is not written to `profiles/`.

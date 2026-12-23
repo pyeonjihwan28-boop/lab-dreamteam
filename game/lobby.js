@@ -24,6 +24,8 @@ import { LEAGUES, trophyText } from './league-data.js';
 import { meChipHTML } from './social.js';
 import { hubState } from './hub.js';
 import { worldHTML } from './world.js';
+import { standIn } from './man.js';
+import { shirtNo } from './live-sim.js';
 
 const db = buildDB();
 
@@ -48,16 +50,8 @@ const pic = (kind) => safe(() => wholeArt(menuArtSVG(kind), DRAWN[kind]), '');
 
 /** The 대표 선수: the strongest card of the 베스트 VII (with its stars), or null before the first draft. */
 function starPlayer(save) {
-  const v = safe(() => L.bestXIView(save), null);
-  if (!v) return null;
-  let best = null;
-  for (const id of v.slots) {
-    const c = db.byId[id];
-    if (!c) continue;
-    const ovr = L.enhancedOvr(save, id);
-    if (!best || ovr > best.ovr) best = { card: c, ovr, level: L.enhLevel(save, id) };
-  }
-  return best ? { ...best, rating: v.stats.rating } : null;
+  const v = safe(() => L.bestXIView(save), null), best = v && safe(() => L.starCard(save), null);
+  return best ? { ...best, rating: v.stats.rating, no: safe(() => shirtNo({ players: v.slots.map((id) => ({ pos: db.byId[id].pos })) }, best.slot), 0) } : null;
 }
 
 /** The 베스트 XI as a pitch for the middle of the hero (the user's request of 2026-12-20), '' before the first draft. */
@@ -73,6 +67,17 @@ function bestXIPitch(save) {
     return level ? { level, ovr: L.enhancedOvr(save, id), base: db.byId[id].ovr } : null;
   });
   return `${pitchHTML(v.formation, ids, { db, links: v.stats && v.stats.links, enh })}<span class="sr-only">베스트 VII 평점 ${esc(v.stats ? v.stats.rating : '')}</span>`;
+}
+
+let man = null;
+/** The 대표 선수 beside the 베스트 VII, standing as they stand on the pitch (the user's "포메이션 왼쪽 옆으로 하고 그 옆에 서있는 대표선수 넣기", 2026-12-23). */
+export function standStar(root, app) {
+  const cv = root.querySelector('#lob-man');
+  if (!cv) return;
+  const s = starPlayer(app.save);
+  cv.hidden = !s;
+  if (!man || man.cv !== cv) { if (man) man.stop(); man = { cv, ...standIn(cv, () => !!app.reducedMotion) }; }
+  man.show(s ? { id: s.card.id, person: s.card.person, pos: s.card.pos, slot: s.slot, no: s.no } : null);
 }
 
 /** The inside of every part of the lobby, by element id. */
@@ -226,6 +231,7 @@ export function lobbyHTML(app, x) {
         <h1 class="lob-title sr-only" id="lb-title"><span>연구실</span> <span>드림팀</span></h1>
       </div>
       <div class="lob-xi" id="lob-xi" title="베스트 VII"${p['lob-xi'] ? '' : ' hidden'}>${p['lob-xi']}</div>
+      <canvas class="lob-man" id="lob-man" aria-hidden="true" hidden></canvas>
       ${worldHTML()}
       ${b('lob-rank', 'lob-rank', ' title="플레이어 순위표"')}
       ${b('lob-star', 'lob-star')}
@@ -271,6 +277,7 @@ export function refreshLobby(root, app, x) {
     }
     if (id === 'lob-sub' || id === 'lob-xi') el.hidden = !html;
   }
+  safe(() => standStar(root, app));
 }
 
 /**
@@ -322,7 +329,7 @@ export function onLobbyClick(e, app, x) {
   if (e.isTrusted && app.recentlyClosed && app.recentlyClosed()) return;
   const go = (view, params) => { app.sfx('click'); app.go(view, params); };
   // the 베스트 VII pitch in the middle of the hero opens the 베스트 VII screen
-  const xi = e.target.closest('#lob-xi');
+  const xi = e.target.closest('#lob-xi, #lob-man');
   if (xi && e.currentTarget.contains(xi)) { go('bestxi'); return; }
   const b = e.target.closest('button');
   if (!b || !e.currentTarget.contains(b)) return;

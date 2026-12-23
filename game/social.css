@@ -20,6 +20,16 @@
 }
 .so-av.is-friend { box-shadow: inset 0 0 0 2px var(--green); }
 .so-av--lg { width: 72px; height: 72px; font-size: calc(32px * var(--fz)); }
+/* a player's head in it: my 대표 선수, or the one I chose */
+.so-av.is-face { overflow: hidden; background: var(--green); }
+.so-av.is-face img { display: block; width: 100%; height: 100%; }
+.so-av-b { position: relative; flex: none; padding: 0; border: 0; border-radius: 50%; background: none; color: inherit; cursor: pointer; }
+.so-av-ed { position: absolute; right: -4px; bottom: -4px; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--paper); color: #121212; box-shadow: 0 0 0 3px var(--panel); }
+.so-fcs { list-style: none; margin: 0; padding: 2px; display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; max-height: min(58vh, 480px); overflow-y: auto; }
+.so-fc { display: grid; justify-items: center; gap: 4px; width: 100%; padding: 10px 4px; border: 0; border-radius: 12px; background: #242424; color: var(--paper); cursor: pointer; font: 700 calc(15px * var(--fz))/1.3 var(--f-body); }
+.so-fc:hover { background: #2d2d2d; }
+.so-fc.is-on { box-shadow: inset 0 0 0 2px var(--green); }
+.so-fc small { color: var(--muted); font-size: calc(13px * var(--fz)); }
 
 /* the account card on top of a profile */
 .so-card {
