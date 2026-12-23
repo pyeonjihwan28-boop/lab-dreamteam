@@ -4,8 +4,8 @@
 // What others see of an account is one document, `profiles/<account id>`, written by that account's own game:
 //   { v: 1, name, title, lv, tr, xi: { f, ids[7], st[7], r } | null, dex: { [cardId]: stars }, code, r, n, t, b, s }
 // name = the player's own name (logic.cleanName), title = their best 칭호, lv / tr = league and 트로피,
-// (b = the league lines they are counted on, league-data.js RANK_BASIS: a profile written before the lines of 2026-12-22
-// has none and is moved over as its save will be; s = the 레전드 시즌 after which the 트로피 above the line are halved, 0
+// (b = what they are counted on: always the numbers of 2026-12-22, 200 times today's 트로피 (league-data.js SHARED_BASIS says why);
+// a profile written before that day has none and is moved over as its save will be; s = the 레전드 시즌 after which the 트로피 above the line are halved, 0
 // when none is due: once it is over, others see what its owner will find), xi = the 베스트 VII (formation, the seven card ids, the stars each slot plays with, the team rating),
 // dex = every 도감 card with its stars, code = the friend code (friendCode(account id)), t = when written.
 // r (the 베스트 VII rating, 0 without one) and n (the number of 도감 cards) repeat what xi and dex say, as fields the
@@ -24,7 +24,7 @@
 
 import * as L from './logic.js';
 import { leagueInfo, seasonDue, seasonNo, afterSeason } from './league.js';
-import { LEAGUES, RANK_BASIS, rebase } from './league-data.js';
+import { LEAGUES, LINES_1222, SHARED_BASIS, RANK_BASIS, sharedTrophies, rebase } from './league-data.js';
 import { FORMATIONS, buildDB } from './data.js';
 import { PRESENCE_HIDDEN_MS } from './presence.js';
 
@@ -98,7 +98,7 @@ export function buildProfile(save, uid, now = Date.now()) {
   try { const g = leagueInfo(save); lv = g.lv; tr = g.trophies; } catch { /* the first league */ }
   let title = '';
   try { title = L.titleOf(save) || ''; } catch { title = ''; }
-  return { v: PROFILE_VERSION, name: L.profileName(save), title, lv, tr, xi, dex, code: friendCode(uid), r: xi ? xi.r : 0, n: Object.keys(dex).length, t: Math.floor(Number(now) || 0), b: RANK_BASIS, s: seasonDue(save) };
+  return { v: PROFILE_VERSION, name: L.profileName(save), title, lv, tr: sharedTrophies(tr, lv), xi, dex, code: friendCode(uid), r: xi ? xi.r : 0, n: Object.keys(dex).length, t: Math.floor(Number(now) || 0), b: SHARED_BASIS, s: seasonDue(save) };
 }
 
 const int = (x, lo, hi, d = lo) => {
@@ -129,8 +129,10 @@ export function readProfile(raw, uid, db = buildDB(), now = Date.now()) {
       }
     }
     const power = (d) => byId[d.id].ovr + d.stars * L.enhGain(d.id);
-    // counted on today's league lines, whatever build wrote it
-    const at = rebase(int(raw.tr, 0, 1e12, 0), int(raw.lv, 1, LEAGUES.length, 1), raw.b);
+    // counted in today's unit, whatever build wrote it. A total of today that a tab with an older build took over and wrote
+    // here as if it were its own lies far under anything its league can have there: it is taken as it is
+    const tr = int(raw.tr, 0, 1e15, 0), lv = int(raw.lv, 1, LEAGUES.length, 1), small = raw.b === SHARED_BASIS && lv >= 3 && tr < LINES_1222[lv - 1] / 2;
+    const at = rebase(tr, lv, small ? RANK_BASIS : raw.b);
     const due = int(raw.s, 0, 1e6, 0);
     if (due > 0 && due < seasonNo(now)) at.tr = afterSeason(at.tr);
     dex.sort((a, b) => power(b) - power(a) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));

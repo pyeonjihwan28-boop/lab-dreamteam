@@ -315,30 +315,40 @@ export function normalizeSocial(raw) {
  * it does not know and plays on by its own, lower league lines: league.ln and the 레전드 시즌 (league.sn) would be gone, the
  * 별 도감 goals could be claimed again, and one win would lift an 에이스 save into the 레전드 리그 for good. So what must not
  * get lost that way also stands where every build since 2026-12-20 keeps it, as one more id among the read 공지:
- * "ln22-l<the league>-p<the highest one>-s<the highest season rank>-g<the 별 도감 goals taken, as bits>". Nothing is
- * noted while the 트로피 stand where the lines did not move; a save that never sees an older build never needs it.
+ * "ln22-l<the league>-p<the highest one>-s<the highest season rank>-g<the 별 도감 goals taken, as bits>". A new player's
+ * save has none; a save that never sees an older build never needs it.
+ * Since 2026-12-23 the 트로피 are counted in a smaller unit (league-data.js TROPHY_UNIT). A build of the days before reads the
+ * first note, leaves the total alone and then adds and takes its own, 200 times bigger amounts. So a second note, which no
+ * older build touches, says where the save stood when today's build last had it:
+ * "tr23-l<the league>-p<the highest one>-t<the 트로피, base 36>-n<the matches played, base 36>"; what an older build played
+ * is the difference (league-data.js playedElsewhere).
  * Since 2026-12-23 the goals of a week and of months stand beside it in the same way (goal-data.js goalNotes).
  */
 const NOTE_RE = /^ln22-l([1-5])-p([1-5])-s([0-5])-g(\d{1,2})$/;
+const NOW_RE = /^tr23-l([1-5])-p([1-5])-t([0-9a-z]{1,9})-n([0-9a-z]{1,11})$/;
 const NOTE_GOALS = ['st100', 'st200', 'st300', 'st360', 'stAll'];
-/** { lv, peak, best, goals } of a stored save's note, or null. */
+/** { lv, peak, best, goals, now: { lv, peak, tr, p } | null } of a stored save's notes, or null. */
 function readNote(raw) {
+  let old = null, now = null;
   for (const id of list(get(get(raw, 'social'), 'noticeSeen'))) {
-    const m = typeof id === 'string' ? NOTE_RE.exec(id) : null;
-    if (m) return { lv: Number(m[1]), peak: Number(m[2]), best: Number(m[3]), goals: NOTE_GOALS.filter((_, i) => (Number(m[4]) >> i) & 1) };
+    const m = typeof id === 'string' ? NOTE_RE.exec(id) : null, n = typeof id === 'string' ? NOW_RE.exec(id) : null;
+    if (m && !old) old = { lv: Number(m[1]), peak: Number(m[2]), best: Number(m[3]), goals: NOTE_GOALS.filter((_, i) => (Number(m[4]) >> i) & 1) };
+    if (n && !now) now = { lv: Number(n[1]), peak: Number(n[2]), tr: parseInt(n[3], 36), p: parseInt(n[4], 36) };
   }
-  return null;
+  // an older build takes its note away again when it sees nothing worth noting
+  return old || now ? { ...(old || { lv: now.lv, peak: now.peak, best: 0, goals: [] }), now } : null;
 }
-/** Writes the note when it says something else than before (after every match and claim, and on loading). */
-function writeNote(save) {
-  if (RANK_BASIS !== 22) return; // the first tables of the rule tests
+/** Writes the notes when they say something else than before (after everything that moves the 트로피, after every claim, and on loading). */
+export function writeNote(save) {
+  if (RANK_BASIS < 22) return; // the first tables of the rule tests
   const g = get(save, 'league'), claimed = list(get(get(save, 'ach'), 'claimed'));
   const lv = int(get(g, 'lv'), 1, 1, LEAGUES.length), peak = Math.max(lv, int(get(g, 'peak'), lv, 1, LEAGUES.length));
   const best = int(get(get(g, 'sn'), 'best'), 0, 0, SEASON.ranks.length);
   const bits = NOTE_GOALS.reduce((n, id, i) => n + (claimed.includes(id) ? 1 << i : 0), 0);
-  const note = peak > 1 || int(get(g, 'tr'), 0, 0, MAX) > LEAGUES[1].min || best || bits ? `ln22-l${lv}-p${peak}-s${best}-g${bits}` : '';
-  const want = [note, ...goalNotes(goalsOf(save), get(get(save, 'daily'), 'streak'))].filter(Boolean);
-  const so = socialOf(save), mine = (id) => NOTE_RE.test(id) || isGoalNote(id);
+  const tr = int(get(g, 'tr'), 0, 0, MAX), p = int(get(get(g, 'stat'), 'p'), 0, 0, MAX), any = peak > 1 || tr > 0 || best || bits;
+  const notes = any ? [`ln22-l${lv}-p${peak}-s${best}-g${bits}`, `tr23-l${lv}-p${peak}-t${tr.toString(36)}-n${p.toString(36)}`] : [];
+  const want = [...notes, ...goalNotes(goalsOf(save), get(get(save, 'daily'), 'streak'))].filter(Boolean);
+  const so = socialOf(save), mine = (id) => NOTE_RE.test(id) || NOW_RE.test(id) || isGoalNote(id);
   if (so.noticeSeen.filter(mine).join() !== want.join()) so.noticeSeen = [...so.noticeSeen.filter((id) => !mine(id)), ...want].slice(-NOTICES_SEEN_MAX);
 }
 
@@ -1527,6 +1537,7 @@ export function takeGifts(save, code, gifts = GIFTS) {
       const had = Math.max(0, Math.floor(Number(save.league.tr) || 0));
       save.league.tr = addGiftTrophies(save.league, n);
       save.gifts.push(g.id);
+      writeNote(save);
       out.push({ id: g.id, trophies: save.league.tr - had });
       continue;
     }

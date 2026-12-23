@@ -135,11 +135,23 @@ test('profile document: what the game shows of an account, and nothing a strange
   assert.equal(evil.lv, 1, 'never a league above the one the 트로피 reach');
   // a profile written before the league lines went up ten times: 698,050 트로피 is 스타 리그, whatever it says
   assert.deepEqual([P.readProfile({ lv: 5, tr: 698050 }, 'u1').lv, P.readProfile({ lv: 5, tr: 2500000 }, 'u1').lv, P.readProfile({ lv: 2, tr: 2500000 }, 'u1').lv], [4, 5, 2]);
-  assert.deepEqual([0, 9999, 10000, 1000000, 30000000, 169999999, 170000000].map(P.leagueByTrophies), [1, 1, 2, 3, 4, 4, 5]);
-  // and one from before the lines of 2026-12-22 (no `b`) is shown on today's lines, as its save will be moved; a document
-  // that says its lines is taken as it is
-  assert.deepEqual([[4, 1550000], [5, 10000000], [3, 350000], [2, 55000], [1, 9000]].map(([lv, tr]) => { const p = P.readProfile({ lv, tr }, 'u1'); return [p.lv, p.trophies]; }), [[4, 100000000], [5, 177500000], [3, 15500000], [2, 505000], [1, 9000]]);
-  assert.deepEqual([[4, 31000000], [5, 230000000], [2, 55000]].map(([lv, tr]) => { const p = P.readProfile({ lv, tr, b: body.b }, 'u1'); return [p.lv, p.trophies]; }), [[4, 31000000], [5, 230000000], [2, 55000]]);
+  assert.deepEqual([0, 49, 50, 5000, 150000, 849999, 850000].map(P.leagueByTrophies), [1, 1, 2, 3, 4, 4, 5]);
+  // and one from before the lines of 2026-12-22 (no `b`) is shown in today's unit, as its save will be moved; so is one that
+  // says the lines of that day (b 22), which is what every build still writes; one that says today's is taken as it is
+  assert.deepEqual([[4, 1550000], [5, 10000000], [3, 350000], [2, 55000], [1, 9000]].map(([lv, tr]) => { const p = P.readProfile({ lv, tr }, 'u1'); return [p.lv, p.trophies]; }), [[4, 575000], [5, 887500], [3, 77500], [2, 2525], [1, 45]]);
+  const seen = (list, b) => list.map(([lv, tr]) => { const p = P.readProfile({ lv, tr, b }, 'u1'); return [p.lv, p.trophies]; });
+  assert.equal(body.b, 22);
+  assert.deepEqual(seen([[4, 31000000], [5, 230000000], [2, 55000], [4, 115000000], [4, 190000000]], 22), [[4, 155000], [5, 1000000], [2, 275], [4, 575000], [4, 950000]]);
+  assert.deepEqual(seen([[4, 155000], [5, 1000000], [2, 275]], 23), [[4, 155000], [5, 1000000], [2, 275]]);
+  // what a tab with an older build writes when it took a save of today over: today's total under the mark of the day before
+  assert.deepEqual(seen([[3, 77500], [4, 575000], [5, 1000000]], 22), [[3, 77500], [4, 575000], [5, 1000000]]);
+  // written and read again, every total is the same, also under the line of a league that is still held
+  for (const [lv, tr] of [[1, 0], [1, 49], [2, 41], [2, 4999], [3, 77501], [4, 120000], [4, 849999], [4, 999999], [5, 850000], [5, 1234567], [5, 9999999], [5, 680000], [5, 849999], [5, 700001]]) {
+    const own = L.newSave(); Object.assign(own.league, { lv, peak: lv, tr });
+    const d = JSON.parse(JSON.stringify(P.buildProfile(own, 'me-1'))), back = P.readProfile(d, 'me-1');
+    assert.deepEqual([back.trophies, back.lv], [tr, Math.min(lv, P.leagueByTrophies(tr))], `league ${lv} with ${tr}`);
+    assert.deepEqual([d.b, Number.isSafeInteger(d.tr), d.tr >= [0, 0, 8000, 800000, 24000000, 160000000][lv]], [22, true, true], 'and an older build reads a number of its own size');
+  }
   assert.equal(evil.trophies, 0);
   assert.equal(evil.xi, null, 'an unknown card: no 베스트 VII');
   assert.deepEqual(evil.dex, [{ id: db.cards[0].id, stars: L.ENH_MAX }]);

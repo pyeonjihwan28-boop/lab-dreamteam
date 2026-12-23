@@ -27,7 +27,7 @@ h1, h2, h3, h4, p, ul, ol, dl, dd, figure { margin: 0; padding: 0; } ul, ol { li
 .k-note { font-weight: 500; font-size: var(--k-t-note); line-height: 1.4; color: var(--k-text-2); }
 .k-text { font-weight: 500; font-size: var(--k-t-text); line-height: var(--k-lh-text); }
 .k-dim { color: var(--k-text-2); font-weight: 500; }
-/* a second figure is light: "/ 2억", "21%". Weight says what matters before size does */
+/* a second figure is light: "/ 850,000", "21%". Weight says what matters before size does */
 .k-dim .k-in, .k-note .k-in, .k-n.k-dim, .k-n .k-dim, .k-n .of, .k-in.is-2, small .k-in { font-weight: 500; }
 .k-plus { color: var(--k-plus); } .k-minus { color: var(--k-minus); } .k-zero { color: var(--k-text-2); }
 .word { display: block; width: auto; overflow: visible; } .word path { fill: currentColor; }

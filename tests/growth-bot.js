@@ -37,7 +37,8 @@ export function playDays(plan, days, seed, start = new Date(2027, 0, 4)) {
   const sync = () => { if (dirty) { L.syncBestXI(save); dirty = false; } };
 
   const match = (at, team, now, bx, day) => {
-    const all = G.stadiumList(save).filter((d) => d.open).map((d) => { const o = G.teamOdds(save, d, team); return { d, win: o.win, v: (o.win * (d.coins - d.fee + d.trophies) - o.loss * (d.fee + d.baseFee)) / 100 }; });
+    // a match is worth its coins and its 트로피 alike: as many of those as of the prize coins and the fee, before they are put into their unit
+    const all = G.stadiumList(save).filter((d) => d.open).map((d) => { const o = G.teamOdds(save, d, team); return { d, win: o.win, v: (o.win * (d.coins - d.fee + d.coins) - o.loss * (d.fee + d.baseFee)) / 100 }; });
     const top = (list) => list.reduce((a, b) => (b.v > a.v ? b : a));
     const dare = all.filter((x) => x.win >= 40);
     if (bx && dare.length) want = top(dare).d.baseFee;

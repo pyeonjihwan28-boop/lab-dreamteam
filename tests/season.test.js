@@ -57,12 +57,12 @@ test('only a player in the 레전드 리그 has one; the rank follows the most �
   const s = L.newSave();
   assert.equal(G.seasonInfo(s, kst(2027, 1, 5)), null);
   assert.equal(s.league.sn, undefined, 'nothing is written for the other leagues');
-  assert.deepEqual(T.SEASON.ranks.map((r) => [r.name, r.min]), [['브론즈', 0], ['실버', 5e7], ['골드', 1.2e8], ['다이아', 2.2e8], ['챔피언', 3.5e8]]);
-  assert.deepEqual([0, 49999999, 5e7, 1.2e8, 2.2e8, 3.5e8, 9e9].map((n) => G.seasonRank(n).name), ['브론즈', '브론즈', '실버', '골드', '다이아', '챔피언', '챔피언']);
+  assert.deepEqual(T.SEASON.ranks.map((r) => [r.name, r.min]), [['브론즈', 0], ['실버', 250000], ['골드', 600000], ['다이아', 1100000], ['챔피언', 1750000]]);
+  assert.deepEqual([0, 249999, 250000, 600000, 1100000, 1750000, 45000000].map((n) => G.seasonRank(n).name), ['브론즈', '브론즈', '실버', '골드', '다이아', '챔피언', '챔피언']);
   assert.equal(T.SEASON.least, T.BESTXI_DAY_MAX, 'one day of 베스트 VII matches');
-  const p = legend(49900000), at = kst(2027, 1, 5);
+  const p = legend(249500), at = kst(2027, 1, 5);
   let i = G.seasonInfo(p, at);
-  assert.deepEqual([i.rank.name, i.next.name, i.toNext, i.played, i.more], ['브론즈', '실버', 100000, false, 15]);
+  assert.deepEqual([i.rank.name, i.next.name, i.toNext, i.played, i.more], ['브론즈', '실버', 500, false, 15]);
   for (let k = 0; k < 14; k++) assert.equal(month(p, at, 1, 's1', rng(k)).season, null, 'nothing is told while the month does not count yet');
   assert.deepEqual([G.seasonInfo(p, at).more, L.titlesOf(p).length, G.seasonDue(p)], [1, 0, 0]);
   const r = rng(3);
@@ -71,14 +71,14 @@ test('only a player in the 레전드 리그 has one; the rank follows the most �
   for (let k = 0; k < 15 && up.season?.name !== '실버'; k++) up = month(p, at, 1, 's9', r);
   assert.deepEqual([up.season.name, up.result], ['실버', 'W'], 'and the match that reached 실버 says so');
   // a defeat never takes the rank back
-  p.league.tr = LINE + 1000;
+  p.league.tr = LINE + 5;
   i = G.seasonInfo(p, kst(2027, 1, 6));
   assert.deepEqual([i.rank.name, i.played, i.more], ['실버', true, 0]);
-  assert.ok(p.league.sn.top >= 5e7);
+  assert.ok(p.league.sn.top >= 250000);
 });
 
 test('the soft reset: half of what stands above the line stays, once; under the line nothing moves; nothing else is touched', () => {
-  const s = legend(180000000);
+  const s = legend(900000);
   month(s, kst(2027, 1, 31, 23, 50));
   const jan = s.league.tr, top = s.league.sn.top;
   const before = clone(s);
@@ -95,7 +95,7 @@ test('the soft reset: half of what stands above the line stays, once; under the 
   assert.deepEqual(G.seasonLog(s), [{ no: no(2027, 1), name: '2027년 1월', rank: '골드', top }]);
   assert.equal(G.seasonInfo(s, kst(2027, 2, 3)).record, top, 'the best season of one\'s own');
   // under the line (the 80 % buffer) or a league lower: the number stays, and nothing is said of a half
-  for (const [tr, lv] of [[LINE - 5000000, 5], [LINE, 5], [LINE - 60000000, 4]]) {
+  for (const [tr, lv] of [[LINE - 25000, 5], [LINE, 5], [LINE - 300000, 4]]) {
     const u = legend(0); month(u, kst(2027, 1, 20), 15, 's1'); u.league.tr = tr; u.league.lv = lv;
     const e = G.syncSeason(u, kst(2027, 2, 3));
     assert.deepEqual([u.league.tr, u.league.lv, G.seasonEndText(e)], [tr, lv, '1월 시즌 끝 · 브론즈']);
@@ -103,7 +103,7 @@ test('the soft reset: half of what stands above the line stays, once; under the 
 });
 
 test('the first match of a new month is booked after the reset, so none of its 트로피 are halved, and its result tells of the end', () => {
-  const s = legend(100000000);
+  const s = legend(500000);
   const r = rng(11);
   month(s, kst(2027, 1, 30));
   const jan = s.league.tr;
@@ -114,7 +114,7 @@ test('the first match of a new month is booked after the reset, so none of its �
   assert.deepEqual([x.seasonEnd.name, x.seasonEnd.rank.name], ['1월 시즌', '실버']);
   assert.equal(play(s, kst(2027, 2, 2), r).seasonEnd, null, 'told once');
   // a tournament round and a waiting shootout close it too
-  const u = legend(100000000);
+  const u = legend(500000);
   month(u, kst(2027, 1, 30));
   assert.equal(G.startCup(u, G.BESTXI_AT, 't4', r, kst(2027, 1, 31, 23, 50)).ok, true);
   const had = u.league.tr;
@@ -125,7 +125,7 @@ test('the first match of a new month is booked after the reset, so none of its �
 });
 
 test('staying away, or only looking in: a month with fewer than 15 matches counts for nothing and costs nothing; coming back after months costs one reset', () => {
-  const s = legend(200000000);
+  const s = legend(1000000);
   month(s, kst(2027, 1, 10));
   const jan = s.league.tr;
   const c = G.syncSeason(s, kst(2027, 6, 15));
@@ -141,14 +141,14 @@ test('staying away, or only looking in: a month with fewer than 15 matches count
   assert.equal(G.syncSeason(s, kst(2027, 8, 1)), null);
   assert.deepEqual([s.league.tr, s.league.sn.log.length, s.league.sn.n, s.league.sn.top], [july, 1, 0, 0]);
   // somebody who was in the 레전드 리그 before the seasons came and only looks on: nothing at all
-  const q = legend(50000000);
+  const q = legend(250000);
   assert.equal(G.syncSeason(q, kst(2027, 8, 1)), null);
-  assert.deepEqual([q.league.tr, q.league.sn], [LINE + 50000000, undefined]);
+  assert.deepEqual([q.league.tr, q.league.sn], [LINE + 250000, undefined]);
 });
 
 test('a clock that is wrong for a moment costs nothing', () => {
   // an empty battery: the PC starts in 2020 until the network sets it, every morning of May
-  const s = legend(300000000);
+  const s = legend(1500000);
   month(s, kst(2027, 5, 3));
   for (let d = 4; d <= 9; d++) {
     const was = clone(s.league);
@@ -166,7 +166,7 @@ test('a clock that is wrong for a moment costs nothing', () => {
 
   // months ahead for a moment, or for an evening: the close it made is taken back
   for (const [ahead, n] of [[kst(2027, 9, 1), 0], [kst(2027, 6, 2), 5], [kst(2031, 5, 5), 40]]) {
-    const u = legend(300000000);
+    const u = legend(1500000);
     month(u, kst(2027, 5, 3));
     const may = clone(u.league);
     assert.equal(G.syncSeason(u, ahead).name, '5월 시즌');
@@ -182,7 +182,7 @@ test('a clock that is wrong for a moment costs nothing', () => {
   }
 
   // a month back for a moment, in a month that counts already: nothing moves
-  const b = legend(300000000);
+  const b = legend(1500000);
   month(b, kst(2027, 5, 3));
   G.syncSeason(b, kst(2027, 6, 1));
   month(b, kst(2027, 6, 2), 20);
@@ -190,12 +190,12 @@ test('a clock that is wrong for a moment costs nothing', () => {
   for (let k = 0; k < 5; k++) { G.syncSeason(b, kst(2027, 5, 31)); G.syncSeason(b, kst(2027, 6, 3)); }
   assert.deepEqual(b.league, june);
   // and to and fro over a month's end wins nothing: never more than before, never a second half
-  const w = legend(300000000);
+  const w = legend(1500000);
   month(w, kst(2027, 5, 30));
   const full = w.league.tr;
   for (let k = 0; k < 6; k++) { G.syncSeason(w, kst(2027, 6, 1)); assert.equal(w.league.tr, half(full)); G.syncSeason(w, kst(2027, 5, 31)); assert.equal(w.league.tr, full); }
   // a clock far ahead for so long that a season began there (nothing left to take back) is put right without a loss
-  const f = legend(100000000);
+  const f = legend(500000);
   month(f, kst(2031, 5, 5));
   tr = f.league.tr;
   assert.equal(G.syncSeason(f, kst(2027, 2, 3)), null);
@@ -203,7 +203,7 @@ test('a clock that is wrong for a moment costs nothing', () => {
 });
 
 test('칭호: from 골드 on a rank leaves its 칭호 for good; a season never takes one away', () => {
-  const s = legend(130000000);
+  const s = legend(650000);
   assert.deepEqual(L.titlesOf(s), []);
   month(s, kst(2027, 1, 10));
   assert.deepEqual(L.titlesOf(s), ['골드 시즌 감독']);
@@ -217,7 +217,7 @@ test('칭호: from 골드 on a rank leaves its 칭호 for good; a season never t
 });
 
 test('the season in the save: kept byte for byte, junk dropped, the log capped; the rank survives an older build', () => {
-  const s = legend(130000000);
+  const s = legend(650000);
   month(s, kst(2027, 1, 10));
   G.syncSeason(s, kst(2027, 2, 1));
   month(s, kst(2027, 2, 2), 3);
@@ -240,7 +240,7 @@ test('the season in the save: kept byte for byte, junk dropped, the log capped; 
 });
 
 test('순위표: somebody who has not opened the game since the season ended is shown as the game will show them', () => {
-  const s = legend(200000000);
+  const s = legend(1000000);
   month(s, kst(2027, 1, 20));
   const doc = clone(P.buildProfile(s, 'acct-a', kst(2027, 1, 20).getTime()));
   const seen = (now) => P.readProfile(doc, 'acct-a', undefined, now.getTime()).trophies;
@@ -250,10 +250,10 @@ test('순위표: somebody who has not opened the game since the season ended is 
   G.syncSeason(s, kst(2027, 7, 1));
   assert.equal(s.league.tr, seen(kst(2027, 7, 1)));
   assert.equal(P.buildProfile(s, 'acct-a').s, 0, 'nothing is due until the next month counts');
-  const idle = legend(200000000);
+  const idle = legend(1000000);
   month(idle, kst(2027, 1, 20), 14);
   assert.equal(P.buildProfile(idle, 'acct-b').s, 0, 'nor for a month with 14 matches');
-  assert.equal(over(idle) > 190000000, true);
+  assert.equal(over(idle) > 950000, true);
 });
 
 let pass = 0;

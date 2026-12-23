@@ -549,7 +549,7 @@ button.lob-slot.is-ready small { color: var(--green); font-weight: 800; font-siz
 }
 .is-reduced-motion .lob-btn, .is-reduced-motion .lob-wide, .is-reduced-motion .lob-play { transition: none; }
 
-/* nine-digit 트로피 ("1억 8,930만") on the narrowest phones: the words need the icon's room */
+/* long 트로피 ("575,000 / 850,000") on the narrowest phones: the words need the icon's room */
 @media (max-width: 379px) {
   .lob-lg-tr svg { display: none; }
   .lob-lg-tr b { font-size: 14px; letter-spacing: -.02em; }

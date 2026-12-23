@@ -13,7 +13,7 @@ export function steps(n = 3, on = n, { cls = '', label = '', w = 0.3, gap = 0.17
   return `<svg class="k-steps ${cls}" viewBox="0 0 ${r2(tot)} ${h}" ${label ? `role="img" aria-label="${esc(label)}"` : 'aria-hidden="true"'} focusable="false">${d}</svg>`;
 }
 export const n = (v, cls = '', size = '') => `<span class="k-n ${cls}"${size ? ` style="font-size:${size}"` : ''}>${v}</span>`;
-/** "1억 8,412만", "+80,000", "38분": digits in the numeral face at 1.25 x, units in Hangul, one line. */
+/** "850,000", "+80,000", "38분": digits in the numeral face at 1.25 x, units in Hangul, one line. */
 export const amt = (t) => String(t).replace(/[+−±]?[\d][\d,.:]*/g, (m) => `<span class="k-in">${m}</span>`);
 export const nin = (v) => `<span class="k-in">${v}</span>`;
 export const l = (t, cls = '') => `<span class="k-l ${cls}">${t}</span>`;

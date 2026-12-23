@@ -105,7 +105,9 @@ export function promoteNow(save) {
   const g = lg(save);
   g.tr = Math.max(0, Math.trunc(Number(g.tr)) || 0);
   g.lv = Math.max(1, Math.min(LEAGUE_MAX, Math.trunc(Number(g.lv)) || 1));
-  return promote(g);
+  const up = promote(g);
+  L.writeNote(save);
+  return up;
 }
 
 // ---------------------------------------------------------------------------
@@ -159,6 +161,7 @@ export function syncSeason(save, now) {
       sn.s = u.s; sn.n += u.n; sn.top = Math.max(sn.top, u.top);
       sn.log = sn.log.filter((e) => e.s !== u.s);
       delete sn.u;
+      L.writeNote(save);
       return syncSeason(save, now);
     }
     if (far) { sn.s = cur; sn.n = 0; sn.top = 0; delete sn.u; }   // counted anew from here; nothing is halved for it
@@ -180,6 +183,7 @@ export function syncSeason(save, now) {
   sn.s = cur;
   sn.n = 0;
   sn.top = 0;
+  L.writeNote(save);
   return played ? { no, name: seasonName(no), rank, top, cut } : null;
 }
 /** The one line that tells of it (a toast, or the result of the match that found the month over). */
@@ -441,6 +445,9 @@ export function countdownText(ms) {
  */
 export const feeOf = (def, half = false) => (half ? halfPrize(def.fee) : def.fee);
 
+/** The 트로피 a loss there takes: the fee's worth (league-data.js tuneMatch). */
+const loseOf = (def, half = false) => (half ? halfPrize(def.lose) : def.lose);
+
 /** What entering costs right now: the lowest stadium is free for a player who cannot pay it (no dead end). */
 function feeNow(save, def, half = false) {
   const coins = Math.max(0, Number(save.coins) || 0);
@@ -465,7 +472,7 @@ export function lossAt(save, id, half = false) {
   const def = STADIUMS.find((d) => d.id === id) || SPECIALS.find((d) => d.id === id) || null;
   if (!def) return { trophies: 0, down: null };
   const tr = Math.max(0, Number(g.tr) || 0);
-  const trophies = Math.min(tr, feeOf(def, half));
+  const trophies = Math.min(tr, loseOf(def, half));
   const line = relegationLine(g.lv);
   const down = !(g.shield > 0) && line !== null && tr - trophies < line ? leagueDef(g.lv - 1) : null;
   return { trophies, down };
@@ -679,7 +686,7 @@ function settleStadium(save, c, now) {
     trophies = half ? halfPrize(def.trophies) : def.trophies;
   } else if (result === 'L') {
     coins = -fee;
-    trophies = -Math.min(g.tr, feeOf(def, half));
+    trophies = -Math.min(g.tr, loseOf(def, half));
   }
   addCoins(save, c.feePaid ? coins + fee : coins);   // a shootout's fee was paid at kick-off
   if (coins > 0) earned(save, coins);

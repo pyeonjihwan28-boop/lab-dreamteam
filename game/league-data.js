@@ -31,18 +31,28 @@ const OPP_LEGACY = {
   s1: 79, s2: 82, s3: 84, s4: 85, s5: 86, s6: 88, s7: 89, s8: 90, s9: 92, x1: 89, x2: 89, x3: 91, x4: 92,
   t1: [80, 82, 84], t2: [83, 84, 86], t3: [85, 86, 88], t4: [87, 88, 90], t5: [88, 90, 92], t6: [89, 91, 93],
 };
-const tuneMatch = (d) => ({ ...d, fee: d.fee * K, coins: d.coins * K, trophies: d.trophies * K, opp: LEGACY ? OPP_LEGACY[d.id] : d.opp });
-const tuneCup = (d) => ({ ...d, fee: d.fee * K, miles: d.miles.map((m) => m * K), opp: LEGACY ? OPP_LEGACY[d.id] : d.opp });
+const tuneMatch = (d) => ({ ...d, fee: d.fee * K, coins: d.coins * K, trophies: gainOf(d.trophies * K), lose: lossOf(d.fee * K), opp: LEGACY ? OPP_LEGACY[d.id] : d.opp });
+const tuneCup = (d) => ({ ...d, fee: d.fee * K, miles: d.miles.map((m) => gainOf(m * K)), opp: LEGACY ? OPP_LEGACY[d.id] : d.opp });
 
 /**
- * The league lines (트로피 to be promoted into league 1..5) the game plays with since 2026-12-22 (the owner's "고점에
- * 도달하기 너무 쉬워 어느 순간부터", then "6~8주로 해" for the way to the 레전드 리그): what a match pays stayed as it was, the way to
- * the 에이스, 스타 and 레전드 리그 got longer. The last line was 200,000,000 for a day; with 170,000,000 the careful player and
- * the one who opens packs all day are there within eight weeks too, not only the one who saves for stars. LINES_1221 are the lines of the day before (ten times the first ones): a save or
- * a profile counted on them is moved over by `rebase`, so nobody loses a league or the way already made in it.
+ * The unit of the 트로피 (2026-12-23, the owner's "/10 ... 숫자 전체 표시하게", "아 1/100", "거기서 또 1/2로"): what a match gives
+ * and takes, the league lines, the season ranks and what people own are a 200th of the numbers of the day before. The tables
+ * below are still written as they were first set; a win is rounded up, a loss down but never to nothing.
+ */
+export const TROPHY_UNIT = LEGACY ? 1 : 200;
+const gainOf = (n) => Math.ceil(n / TROPHY_UNIT);
+const lossOf = (n) => (n > 0 ? Math.max(1, Math.floor(n / TROPHY_UNIT)) : 0);
+
+/**
+ * The league lines (트로피 to be promoted into league 1..5). Since 2026-12-22 (the owner's "고점에 도달하기 너무 쉬워 어느
+ * 순간부터", then "6~8주로 해" for the way to the 레전드 리그) the way to the 에이스, 스타 and 레전드 리그 is a long one, and since
+ * 2026-12-23 the last line is 170,000,000 of that day's numbers (850,000): the careful player and the one who opens packs all
+ * day are there within eight weeks too. LINES_1221 and LINES_1222 are the lines of those days: a save or a profile counted on
+ * them is moved over by `rebase`, so nobody loses a league or the way already made in it.
  */
 export const LINES_1221 = freeze([0, 10000, 100000, 600000, 2500000]);
-const LINES = LEGACY ? [0, 1000, 10000, 60000, 250000] : [0, 10000, 1000000, 30000000, 170000000];
+export const LINES_1222 = freeze([0, 10000, 1000000, 30000000, 200000000]);
+const LINES = LEGACY ? [0, 1000, 10000, 60000, 250000] : [0, 50, 5000, 150000, 850000];
 /** Leagues 1-5, named after the card grades. min = 트로피 to be promoted into it. */
 export const LEAGUES = freeze([
   { lv: 1, id: 'rook', name: '루키 리그', en: 'ROOKIE' },
@@ -53,16 +63,9 @@ export const LEAGUES = freeze([
 ].map((d) => ({ ...d, min: LINES[d.lv - 1] })));
 export const LEAGUE_MAX = LEAGUES.length;
 const NUM_KO = new Intl.NumberFormat('ko-KR');
-/**
- * 트로피 as people say them, on every screen (the owner's "'1억 8,400만'처럼 표시", 2026-12-22): 184,123,456 is "1억 8,412만",
- * 18,405,500 "1,840만", 23,000 "2만 3,000"; under 10,000 the number itself. From a million on what is under 만 is left out.
- */
-export function trophyText(n) {
-  const v = Math.max(0, Math.trunc(Number(n) || 0));
-  const eok = Math.floor(v / 1e8), man = Math.floor((v % 1e8) / 1e4), rest = v < 1e6 ? v % 1e4 : 0;
-  return [eok ? `${NUM_KO.format(eok)}억` : '', man ? `${NUM_KO.format(man)}만` : '', rest ? NUM_KO.format(rest) : ''].filter(Boolean).join(' ') || '0';
-}
-/** What a match changed: "+50만", "−25만", "0". */
+/** 트로피 on every screen: the whole number (the owner's "숫자 전체 표시하게", 2026-12-23; "1억 8,400만" the day before): "850,000". */
+export const trophyText = (n) => NUM_KO.format(Math.max(0, Math.trunc(Number(n) || 0)));
+/** What a match changed: "+3,200", "−800", "0". */
 export const trophyChange = (n) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${trophyText(Math.abs(n))}`;
 /** A league is lost when the 트로피 fall under this share of its `min` (the buffer against flip-flopping). */
 export const RELEGATION_SHARE = 0.8;
@@ -70,49 +73,90 @@ export const RELEGATION_SHARE = 0.8;
 export const PROMO_SHIELD = 3;
 
 /**
- * The lines a save's 트로피 are counted on: league.ln = 22 for today's (2026-12-22); without it league.rb = 10 says those of
- * 2026-12-21 (the AMOUNT_SCALE of that day), and a save without either is older than both. `rb` stays in the save: an
- * older build that opens it reads it and leaves the league alone. A profile in the shared store carries the 22 as `b`.
+ * The basis a save's 트로피 are counted on: league.ln = 23 for today's unit (2026-12-23), 22 for the lines of 2026-12-22
+ * (LINES_1222); without it league.rb = 10 says those of 2026-12-21 (the AMOUNT_SCALE of that day), and a save without either
+ * is older than both. `rb` stays in the save: an older build that opens it reads it and leaves the league alone.
  */
-export const RANK_BASIS = LEGACY ? K : 22;
+export const RANK_BASIS = LEGACY ? K : 23;
+/**
+ * A profile in the shared store says its 트로피 in the numbers of 2026-12-22 (`b` 22), whatever build writes it: people on an
+ * older build read that, and the store orders everybody by one field in one unit. sharedTrophies writes it, rebase reads it.
+ */
+export const SHARED_BASIS = LEGACY ? K : 22;
 const leagueOn = (lines, tr) => { let lv = 1; lines.forEach((min, i) => { if (tr >= min) lv = i + 1; }); return lv; };
-/** 트로피 of league `lv` on the lines of 2026-12-21 as they stand on today's: the same league, the same share of the way on. */
+/** 트로피 of league `lv` on the lines of 2026-12-21 as they stood on those of 2026-12-22: the same league, the same share of the way on. */
 function moveTrophies(tr, lv) {
-  const A = LINES_1221, B = LINES, i = lv - 1;
+  const A = LINES_1221, B = LINES_1222, i = lv - 1;
   if (tr < A[i]) return Math.floor((tr * B[i]) / A[i]);          // under the line of a league that is still held
   if (lv === LEAGUE_MAX) return B[i] + (tr - A[i]);              // what stands above the 레전드 line stays the same number
   return B[i] + Math.floor(((tr - A[i]) * (B[i + 1] - B[i])) / (A[i + 1] - A[i]));
 }
-/** { tr, lv } counted on the lines `basis` says (22, 10 or none: see RANK_BASIS), as they stand on today's lines. */
-export function rebase(tr, lv, basis) {
-  if (LEGACY || basis === RANK_BASIS) return { tr, lv };
-  const fair = leagueOn(LINES_1221, tr);
+/** { tr, lv } of the lines of 2026-12-21 or before on those of 2026-12-22 (`basis` 10 or none). */
+function onLines1222(tr, lv, basis) {
+  const A = LINES_1221, B = LINES_1222, fair = leagueOn(A, tr);
   let l = lv;
   // ranked again, once, when the lines went up ten times (2026-12-21, the user's "트로피 60만이면 레전드 리그는 아닌데 레전드
   // 리그로 표시되는 문제"): a save from before that day has the league its 트로피 reached by those lines
   if (basis !== K && l > fair) l = fair;
-  if (l === LEAGUE_MAX ? tr >= LINES[l - 1] * RELEGATION_SHARE : tr >= LINES_1221[l]) {
-    // more than this league held on the old lines: counted on today's already (an older build kept the number and lost the
-    // mark), or a gift that had not lifted the league yet
-    if (l === 1 || l === LEAGUE_MAX || tr >= LINES[l - 1] * RELEGATION_SHARE) return { tr, lv: l };
+  if (l === LEAGUE_MAX ? tr >= B[l - 1] * RELEGATION_SHARE : tr >= A[l]) {
+    // more than this league held on the old lines: counted on the later ones already (an older build kept the number and
+    // lost the mark), or a gift that had not lifted the league yet
+    if (l === 1 || l === LEAGUE_MAX || tr >= B[l - 1] * RELEGATION_SHARE) return { tr, lv: l };
     l = fair;
   }
   return { tr: moveTrophies(tr, l), lv: l };
 }
 /**
- * The league of a save whose 트로피 are counted on today's lines but that an older build has played with since: at its next
- * win that build's lower lines lift it, an 에이스 save into the 레전드 리그. It is in the league it had (`was`, from the note
- * logic.js keeps) or in a higher one that its 트로피 reach on today's lines; one that was lost there is lost.
+ * The numbers of 2026-12-22 in today's unit: a TROPHY_UNIT-th, rounded down (never over a line: the lines divide evenly).
+ * Only the 레전드 line moved besides (200,000,000 was 1,000,000, it is 850,000): in that league the surplus above the line
+ * counts, and under it the share of the line, so nobody falls. Who stood between the two lines keeps the 스타 리그 until
+ * the next win.
  */
-const leagueBack = (tr, lv, was) => (lv < was ? lv : Math.max(was, leagueOn(LINES, tr)));
-/** 트로피 given in the amounts of 2026-12-21 (logic.GIFTS), added to a league's: they are worth on today's lines what they were then. */
+function toUnit(tr, lv) {
+  const A = LINES_1222[LEAGUE_MAX - 1], B = LINES[LEAGUE_MAX - 1];
+  if (lv < LEAGUE_MAX) return Math.floor(tr / TROPHY_UNIT);
+  return tr < A ? Math.floor((tr * B) / A) : B + Math.floor((tr - A) / TROPHY_UNIT);
+}
+/** Today's 트로피 in the numbers of 2026-12-22 (toUnit gives them back exactly). */
+export function sharedTrophies(tr, lv) {
+  if (LEGACY) return tr;
+  const A = LINES_1222[LEAGUE_MAX - 1], B = LINES[LEAGUE_MAX - 1];
+  if (lv < LEAGUE_MAX) return tr * TROPHY_UNIT;
+  return tr < B ? Math.ceil((tr * A) / B) : A + (tr - B) * TROPHY_UNIT;
+}
+/** { tr, lv } counted on what `basis` says (23, 22, 10 or none: see RANK_BASIS), as they stand today. */
+export function rebase(tr, lv, basis) {
+  if (LEGACY || basis === RANK_BASIS) return { tr, lv };
+  const at = basis === 22 ? { tr, lv } : onLines1222(tr, lv, basis);
+  return { tr: toUnit(at.tr, at.lv), lv: at.lv };
+}
+/**
+ * The league of a save whose 트로피 are counted on the lines of 2026-12-22 but that an older build has played with since: at
+ * its next win that build's lower lines lift it, an 에이스 save into the 레전드 리그. It is in the league it had (`was`, from
+ * the note logic.js keeps) or in a higher one that its 트로피 reach on those lines; one that was lost there is lost.
+ */
+const leagueBack = (tr, lv, was) => (lv < was ? lv : Math.max(was, leagueOn(LINES_1222, tr)));
+/**
+ * A save of today that a build with the big numbers has played with since: it added and took its own amounts to and from
+ * today's total, and let the league fall because that total looks tiny on its lines. `was` = { lv, tr } from the note
+ * (logic.js writeNote): the difference is what was played there, and that is worth a TROPHY_UNIT-th. A league is won when
+ * that reaches its line of today, and lost only under today's line.
+ */
+function playedElsewhere(tr, lv, was) {
+  const now = Math.max(0, was.tr + Math.trunc((tr - was.tr) / TROPHY_UNIT)), to = leagueOn(LINES, now);
+  let l = was.lv;
+  if (to > l && to > leagueOn(LINES, was.tr)) l = to;
+  while (l > lv && now < LINES[l - 1] * RELEGATION_SHARE) l -= 1;
+  return { tr: now, lv: l };
+}
+/** 트로피 given in the amounts of 2026-12-21 (logic.GIFTS), added to a league's: they are worth today what they were then. */
 export function addGiftTrophies(league, n) {
   const tr = int(get(league, 'tr'), 0, 0, TROPHY_MAX);
   if (LEGACY) return tr + n;
-  const A = LINES_1221, B = LINES, lv = int(get(league, 'lv'), 1, 1, LEAGUE_MAX), i = lv - 1;
-  const was = tr < B[i] ? (tr * A[i]) / B[i] : lv === LEAGUE_MAX ? A[i] + (tr - B[i]) : A[i] + ((tr - B[i]) * (A[i + 1] - A[i])) / (B[i + 1] - B[i]);
-  const then = Math.floor(was + 1e-6) + n;
-  return Math.max(tr, moveTrophies(then, Math.max(lv, leagueOn(A, then))));
+  const A = LINES_1221, B = LINES_1222, lv = int(get(league, 'lv'), 1, 1, LEAGUE_MAX), i = lv - 1, on = sharedTrophies(tr, lv);
+  const was = on < B[i] ? (on * A[i]) / B[i] : lv === LEAGUE_MAX ? A[i] + (on - B[i]) : A[i] + ((on - B[i]) * (A[i + 1] - A[i])) / (B[i + 1] - B[i]);
+  const then = Math.floor(was + 1e-6) + n, to = Math.max(lv, leagueOn(A, then));
+  return Math.max(tr, toUnit(moveTrophies(then, to), to));
 }
 
 /**
@@ -129,8 +173,8 @@ export const SEASON = freeze({
   ranks: [
     // simulated: somebody who plays much (20 drafts, 15 베스트 VII matches a day) comes back to 챔피언 about the 25th of a
     // month from the fourth or fifth season on; 3 drafts and 10 matches a day come near 다이아
-    { r: 1, name: '브론즈', min: 0 }, { r: 2, name: '실버', min: 50000000 }, { r: 3, name: '골드', min: 120000000 },
-    { r: 4, name: '다이아', min: 220000000 }, { r: 5, name: '챔피언', min: 350000000 },
+    { r: 1, name: '브론즈', min: 0 }, { r: 2, name: '실버', min: 250000 }, { r: 3, name: '골드', min: 600000 },
+    { r: 4, name: '다이아', min: 1100000 }, { r: 5, name: '챔피언', min: 1750000 },
   ],
 });
 export const SEASON_LOG_MAX = 24;
@@ -173,7 +217,8 @@ export const RIVAL_FROM = LEGACY ? Infinity : 2;
 export const RIVAL_FOLLOW = 0.8;
 
 /**
- * The nine stadiums. fee -> prize coins + prize trophies are the user's amounts (2026-12-19).
+ * The nine stadiums. fee -> prize coins + prize trophies are the user's amounts (2026-12-19; the 트로피 in today's unit: tuneMatch,
+ * which also adds `lose`, the 트로피 a loss takes: as many as the fee, in that unit).
  * lv = the league that opens it; bx = the 베스트 VII rating it also asks for (0 = none; our stand-in for
  * the reference's player level); opp = the opponent's mean OVR (league.js scales a lab squad to it).
  * opp was set with the real match engine (2026-12-19, 4,000 matches each, drafted teams rated 82-86): a team
@@ -254,21 +299,21 @@ export const OPP_1221 = freeze({ x2: 101, t1: [70, 73, 76], t2: [80, 83, 86], t3
  * gives coins[k] and trophies[k]; a loss ends the run and costs no 트로피. The 베스트 VII pays and wins half, as
  * everywhere. The amounts are ours (the user gave none).
  */
-export const ONLINE = freeze({ id: 'online', name: '온라인 토너먼트', fee: 100 * K, coins: [100, 200, 400].map((n) => n * K), trophies: [10, 20, 40].map((n) => n * K) });
+export const ONLINE = freeze({ id: 'online', name: '온라인 토너먼트', fee: 100 * K, coins: [100, 200, 400].map((n) => n * K), trophies: [10, 20, 40].map((n) => gainOf(n * K)) });
 /**
  * 온라인 대전 (the user's "온라인 대전, 온라인 토너먼트 만들고", 2026-12-20): one match against another account's 베스트 XI,
  * found near the player's own 경기력. No fee. A win gives `coins` and `trophies`, a draw nothing, a loss costs `lose`
  * 트로피 (never under 0, and it never relegates). The 베스트 VII wins and loses half.
  */
-export const DUEL = freeze({ id: 'duel', name: '온라인 대전', coins: 100 * K, trophies: 15 * K, lose: 10 * K });
+export const DUEL = freeze({ id: 'duel', name: '온라인 대전', coins: 100 * K, trophies: gainOf(15 * K), lose: lossOf(10 * K) });
 /**
  * By the player's league since the balance pass of 2026-12-21 (the user's "전체 게임 밸런스 황금밸런스로 최대한 조정"):
  * the flat amounts above were a hundredth of what one stadium win pays in the upper leagues, so the two online
  * modes - the only ones against other players - were not worth a match. Our numbers:
- * - 온라인 대전: a win pays what the league's last stadium pays (coins and 트로피), a loss costs a quarter of that
+ * - 온라인 대전: a win pays what the league's last stadium pays (coins and 트로피), a loss costs a quarter of those
  *   in 트로피 (never under 0, never a relegation, as before), a draw nothing.
  * - 온라인 토너먼트: the fee is a fifth of that amount; the three rounds pay 1, 2 and 4 times the fee in coins and
- *   half of that in 트로피.
+ *   half as many 트로피 (both before the 트로피 are put into today's unit).
  * duelDef(lv) / onlineDef(lv): the amounts of league lv (1..5); lv 0, an unknown league or the first tables of the
  * rule tests give the flat ones. The 베스트 VII plays for half, as everywhere.
  */
@@ -285,10 +330,10 @@ export const BESTXI_DAY_MAX = LEGACY ? Infinity : 15;
 // 보상은 절반": "이거 삭제, 즉 반으로 하지마"): now it pays and wins in full, like a drafted team. The tests of the
 // first rules keep the half.
 export const BESTXI_HALF = LEGACY;
-const DUEL_LV = LEGACY ? null : freeze(ONLINE_BASE.map((n) => freeze({ ...DUEL, coins: n, trophies: n, lose: n / 4 })));
+const DUEL_LV = LEGACY ? null : freeze(ONLINE_BASE.map((n) => freeze({ ...DUEL, coins: n, trophies: gainOf(n), lose: lossOf(n / 4) })));
 const ONLINE_LV = LEGACY ? null : freeze(ONLINE_BASE.map((n) => {
   const fee = n / 5;
-  return freeze({ ...ONLINE, fee, coins: freeze([fee, fee * 2, fee * 4]), trophies: freeze([fee / 2, fee, fee * 2]) });
+  return freeze({ ...ONLINE, fee, coins: freeze([fee, fee * 2, fee * 4]), trophies: freeze([fee / 2, fee, fee * 2].map(gainOf)) });
 }));
 const lvIndex = (lv) => { const i = Math.trunc(Number(lv)) - 1; return i >= 0 && i < ONLINE_BASE.length ? i : -1; };
 export function duelDef(lv) { const i = lvIndex(lv); return DUEL_LV && i >= 0 ? DUEL_LV[i] : DUEL; }
@@ -331,7 +376,7 @@ export function newLeague() {
     pk: null,         // the 승부차기 that waits for the player (league.js), or null
     on: null,         // the 온라인 토너먼트 in progress (league.js), or null
     dl: null,         // the hand-played 온라인 대전 that has kicked off and is not settled yet: { t, at } (league.js), or null
-    // rb, ln: the lines its 트로피 are counted on (RANK_BASIS). Only where the amounts were scaled, so a league of the
+    // rb, ln: what its 트로피 are counted on (RANK_BASIS). Only where the amounts were scaled, so a league of the
     // first tables keeps the shape it always had.
     ...(K > 1 ? { rb: K, ln: RANK_BASIS } : {}),
   };
@@ -351,7 +396,8 @@ const DATE_KEY_RE = /^\d{4}-\d{2}-\d{2}$/;
 /** Dates a day book keeps beside its own (league.js turnDay). */
 export const DAYS_KEPT = 40;
 
-function normLog(raw) {
+/** `old`: the row's 트로피 are still in the unit of 2026-12-22. */
+function normLog(raw, old = false) {
   if (!isObj(raw)) return null;
   const k = get(raw, 'k');
   const id = get(raw, 'id');
@@ -370,6 +416,7 @@ function normLog(raw) {
   };
   const pk = get(raw, 'pk');
   if (Array.isArray(pk) && pk.length === 2) out.pk = [int(pk[0], 0, 0, 99), int(pk[1], 0, 0, 99)];
+  if (old && out.dt) out.dt = out.dt > 0 ? gainOf(out.dt) : -lossOf(-out.dt);
   if (k === 'c' || k === 'o') out.rd = int(get(raw, 'rd'), 1, 1, CUP_ROUNDS.length);
   return out;
 }
@@ -507,31 +554,35 @@ function normDays(raw, countOf) {
 /**
  * The season kept in the save: { s: its number, n: matches in it, top: the most 트로피 above the line, best: the highest rank
  * ever, log: [{ s, r, top }] newest first, u: { s, n, top, cut } what the last close did (absent before the first) } or null.
- * best = the highest rank a save's note tells of, when the season itself was lost (logic.js readNote).
+ * best = the highest rank a save's note tells of, when the season itself was lost (logic.js readNote); unit = by what its
+ * 트로피 are still to be divided.
  */
-function normSeason(raw, best = 0) {
+function normSeason(raw, best = 0, unit = 1) {
   const no = (x) => int(x, -1, -1, 1200000);
   const s = no(get(raw, 's'));
   if (s < SEASON.first) return best > 0 ? { s: SEASON.first, n: 0, top: 0, best, log: [] } : null;
-  const R = SEASON.ranks.length;
-  const out = { s, n: int(get(raw, 'n'), 0, 0, COUNT_MAX), top: int(get(raw, 'top'), 0, 0, TROPHY_MAX), best: Math.max(best, int(get(raw, 'best'), 0, 0, R)), log: [] };
+  const R = SEASON.ranks.length, tr = (x) => Math.floor(int(x, 0, 0, TROPHY_MAX) / unit);
+  const out = { s, n: int(get(raw, 'n'), 0, 0, COUNT_MAX), top: tr(get(raw, 'top')), best: Math.max(best, int(get(raw, 'best'), 0, 0, R)), log: [] };
   const log = get(raw, 'log');
   for (const e of Array.isArray(log) ? log : []) {
     if (!isObj(e) || out.log.length >= SEASON_LOG_MAX) continue;
-    const es = no(get(e, 's')), r = int(get(e, 'r'), 0, 0, R);
-    if (es < SEASON.first || r < 1) continue;
-    out.log.push({ s: es, r, top: int(get(e, 'top'), 0, 0, TROPHY_MAX) });
+    const es = no(get(e, 's')), top = tr(get(e, 'top')), said = int(get(e, 'r'), 0, 0, R);
+    if (es < SEASON.first || said < 1) continue;
+    // never under what its 트로피 say: a build with the big numbers that closed a season of today's unit wrote 브론즈
+    const r = SEASON.ranks.reduce((n, k) => (top >= k.min ? Math.max(n, k.r) : n), said);
+    out.log.push({ s: es, r, top });
     out.best = Math.max(out.best, r);
   }
   const u = get(raw, 'u'), us = no(get(u, 's'));
-  if (us >= SEASON.first && us < s) out.u = { s: us, n: int(get(u, 'n'), 0, 0, COUNT_MAX), top: int(get(u, 'top'), 0, 0, TROPHY_MAX), cut: int(get(u, 'cut'), 0, 0, TROPHY_MAX) };
+  if (us >= SEASON.first && us < s) out.u = { s: us, n: int(get(u, 'n'), 0, 0, COUNT_MAX), top: tr(get(u, 'top')), cut: tr(get(u, 'cut')) };
   return out;
 }
 
 /**
  * Coerces any stored value into a valid save.league (never throws; a missing or broken one is a fresh
  * league). Idempotent, and a league written by the game comes back with the same keys in the same order.
- * note = { lv, peak, best }: what the save noted for the case that an older build drops keys of the league (logic.js readNote).
+ * note = { lv, peak, best, now: { lv, peak, tr, p } | null }: what the save noted for the case that an older build plays with it
+ * (logic.js readNote); `now` is of a build with today's unit.
  */
 export function normalizeLeague(raw, teamOk, note = null) {
   const out = newLeague();
@@ -541,14 +592,29 @@ export function normalizeLeague(raw, teamOk, note = null) {
     out.lv = int(get(raw, 'lv'), 1, 1, LEAGUE_MAX);
     out.peak = Math.max(out.lv, int(get(raw, 'peak'), out.lv, 1, LEAGUE_MAX));
     out.shield = int(get(raw, 'shield'), 0, 0, PROMO_SHIELD);
-    // the lines moved twice (2026-12-21 and -22): counted on today's, once
-    if (K > 1) {
-      const back = !!note && get(raw, 'ln') !== RANK_BASIS;   // it was counted on them before an older build had it
-      const now = back ? { tr: out.tr, lv: leagueBack(out.tr, out.lv, note.lv) } : rebase(out.tr, out.lv, get(raw, 'ln') === RANK_BASIS ? RANK_BASIS : get(raw, 'rb'));
+    // the lines moved twice (2026-12-21 and -22), then the unit (-23): counted in today's, once
+    let unit = 1, oldRows = 0;   // what the season's numbers are still to be divided by; the newest rows of the log that are in the old unit
+    const ln = get(raw, 'ln');
+    if (K > 1 && ln !== RANK_BASIS) {
+      const p = int(get(get(raw, 'stat'), 'p'), 0, 0, COUNT_MAX);
+      const was = note && note.now && p >= note.now.p ? note.now : null;   // it was in today's unit before an older build had it (one that began anew was not)
+      let now, peak = out.peak;
+      if (was) {
+        now = playedElsewhere(out.tr, out.lv, was);
+        peak = was.peak;
+        oldRows = p - was.p;
+      } else {
+        // `back`: it was counted on the lines of 2026-12-22 before a build of the day before dropped the mark
+        const back = !!note && ln !== 22;
+        now = rebase(out.tr, back ? leagueBack(out.tr, out.lv, note.lv) : out.lv, back || ln === 22 ? 22 : get(raw, 'rb'));
+        if (back) peak = note.peak;
+        unit = TROPHY_UNIT;
+        oldRows = LOG_MAX;
+      }
       if (now.lv < out.lv) out.shield = 0;
       out.tr = Math.min(TROPHY_MAX, now.tr);
       out.lv = now.lv;
-      out.peak = Math.max(back ? note.peak : out.peak, out.lv);
+      out.peak = Math.max(peak, out.lv);
     }
     const used = get(raw, 'used');
     if (Array.isArray(used)) {
@@ -561,9 +627,9 @@ export function normalizeLeague(raw, teamOk, note = null) {
     if (isObj(st)) for (const k of STAT_KEYS) out.stat[k] = int(get(st, k), 0, 0, COUNT_MAX);
     const log = get(raw, 'log');
     if (Array.isArray(log)) {
-      for (const e of log) {
+      for (const [i, e] of log.entries()) {
         let row = null;
-        try { row = normLog(e); } catch { row = null; }
+        try { row = normLog(e, i < oldRows); } catch { row = null; }
         if (row && out.log.length < LOG_MAX) out.log.push(row);
       }
     }
@@ -604,7 +670,7 @@ export function normalizeLeague(raw, teamOk, note = null) {
         for (const k of Object.keys(runs)) { const c = has(CUPS, k) ? int(get(runs, k), 0, 0, 9999) : 0; if (c > 0) n[k] = c; }
         return n;
       }),
-      sn: (x) => normSeason(x, note ? note.best : 0),
+      sn: (x) => normSeason(x, note ? note.best : 0, unit),
     };
     for (const k of new Set([...Object.keys(raw).filter((x) => Object.prototype.hasOwnProperty.call(later, x)), 'sn'])) {
       const v = later[k](get(raw, k));

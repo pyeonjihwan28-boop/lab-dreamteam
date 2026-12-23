@@ -192,22 +192,27 @@ test('the measured curves (추천 오버롤) are what typical teams get; the odd
   }
 });
 
-test('amounts ten times the first tables: fees, prizes, 트로피 ("각각, 10배로"); the league lines of 2026-12-22', () => {
-  assert.equal(T.AMOUNT_SCALE, 10);
-  assert.deepEqual(T.LEAGUES.map((l) => l.min), [0, 10000, 1000000, 30000000, 170000000]);
+test('amounts ten times the first tables: fees and prizes ("각각, 10배로"); the 트로피 a 200th of what they were ("아 1/100", "거기서 또 1/2로"), a win rounded up, a loss down', () => {
+  assert.deepEqual([T.AMOUNT_SCALE, T.TROPHY_UNIT], [10, 200]);
+  assert.deepEqual(T.LEAGUES.map((l) => l.min), [0, 50, 5000, 150000, 850000]);
+  assert.deepEqual([...T.LINES_1222], [0, 10000, 1000000, 30000000, 200000000]);
   assert.deepEqual([...T.LINES_1221], [0, 10000, 100000, 600000, 2500000]);
-  assert.ok(T.LEAGUES.every((l, i) => l.min >= T.LINES_1221[i]), 'no line went down');
+  assert.ok(T.LEAGUES.every((l, i) => l.min * 200 >= T.LINES_1221[i]), 'no line went under those of 2026-12-21');
   assert.deepEqual(T.STADIUMS.map((d) => d.fee), [250, 2500, 10000, 20000, 40000, 80000, 160000, 250000, 320000]);
   for (const d of [...T.STADIUMS, ...T.SPECIALS.filter((x) => x.twist !== 'glory')]) {
     assert.equal(d.coins, d.fee * 2, `${d.id}: a win pays twice the fee`);
-    assert.equal(d.trophies, d.coins, `${d.id}: and as many 트로피`);
+    assert.equal(d.trophies, Math.ceil(d.coins / 200), `${d.id}: and as many 트로피, in their unit`);
+    assert.equal(d.lose, Math.max(1, Math.floor(d.fee / 200)), `${d.id}: a loss takes the fee's worth`);
   }
+  assert.deepEqual(T.STADIUMS.map((d) => [d.trophies, d.lose]), [[3, 1], [25, 12], [100, 50], [200, 100], [400, 200], [800, 400], [1600, 800], [2500, 1250], [3200, 1600]]);
+  assert.deepEqual(T.SPECIALS.map((d) => [d.trophies, d.lose]), [[1000, 500], [1000, 500], [2600, 1300], [4500, 1500]]);
   const glory = T.SPECIALS.find((x) => x.twist === 'glory');
-  assert.deepEqual([glory.fee, glory.coins, glory.trophies], [300000, 0, 900000]);
+  assert.deepEqual([glory.fee, glory.coins, glory.trophies], [300000, 0, 4500]);
   assert.deepEqual(T.CUPS.map((c) => c.fee), [1000, 25000, 100000, 1000000, 1500000, 2000000]);
-  for (const c of T.CUPS.slice(0, 4)) assert.deepEqual(c.miles, [c.fee * 0.5, c.fee * 0.75, c.fee * 1.5]);
-  assert.deepEqual([T.ONLINE.fee, T.ONLINE.coins, T.ONLINE.trophies], [1000, [1000, 2000, 4000], [100, 200, 400]]);
-  assert.deepEqual([T.DUEL.coins, T.DUEL.trophies, T.DUEL.lose], [1000, 150, 100]);
+  for (const c of T.CUPS.slice(0, 4)) assert.deepEqual(c.miles, [c.fee * 0.5, c.fee * 0.75, c.fee * 1.5].map((n) => Math.ceil(n / 200)));
+  assert.deepEqual(T.CUPS.map((c) => [...c.miles]), [[3, 4, 8], [63, 94, 188], [250, 375, 750], [2500, 3750, 7500], [3750, 5000, 11250], [5000, 6250, 12500]]);
+  assert.deepEqual([T.ONLINE.fee, T.ONLINE.coins, T.ONLINE.trophies], [1000, [1000, 2000, 4000], [1, 1, 2]]);
+  assert.deepEqual([T.DUEL.coins, T.DUEL.trophies, T.DUEL.lose], [1000, 1, 1]);
   assert.ok(L.START_COINS >= T.STADIUMS[0].fee, 'the starting coins pay the first fee');
   const list = G.stadiumList(L.newSave());
   assert.equal(list[0].open, true);
@@ -221,27 +226,27 @@ test('the numbers on the 경기장 screen are the ones the game uses: odds of 10
       assert.equal(o.win + o.draw + o.loss, 100, `${d.id} at 경기력 ${p}: ${JSON.stringify(o)}`);
     }
   }
-  assert.deepEqual(G.cupOffers('t1').map((o) => o.gain), [500, 250, 750], '새내기 컵 (its rows read 500 / 750 / 1,500 before)');
+  assert.deepEqual(G.cupOffers('t1').map((o) => o.gain), [3, 1, 4], '새내기 컵 (500, 250 and 750 in the unit before: 2.5, 1.25 and 3.75, the run rounded up)');
   for (const c of T.CUPS) for (const half of [false, true]) {
     const rows = G.cupOffers(c.id, 0, half);
     assert.ok(rows.every((o) => o.gain > 0), c.id);
     assert.equal(rows.reduce((n, o) => n + o.gain, 0), rows[2].mile, `${c.id}: the three rounds add up to the last milestone`);
   }
-  // 주전 리그 (from 10,000 트로피, the line at 8,000): one loss at 체육관 옆 풋살장 takes 10,000
+  // 주전 리그 (from 50 트로피, the line at 40): one loss at 체육관 옆 풋살장 takes 50
   const s = L.newSave();
   s.coins = 1e6;
-  Object.assign(s.league, { lv: 2, peak: 2, shield: 0, tr: 17999 });
-  assert.equal(G.leagueInfo(s).relegAt, 8000);
-  assert.deepEqual(G.lossAt(s, 's3'), { trophies: 10000, down: T.LEAGUES[0] });
-  s.league.tr = 18000;
-  assert.deepEqual(G.lossAt(s, 's3'), { trophies: 10000, down: null }, 'exactly on the line stays');
-  s.league.tr = 17999; s.league.shield = 1;
-  assert.deepEqual(G.lossAt(s, 's3'), { trophies: 10000, down: null }, 'protected after a promotion');
+  Object.assign(s.league, { lv: 2, peak: 2, shield: 0, tr: 89 });
+  assert.equal(G.leagueInfo(s).relegAt, 40);
+  assert.deepEqual(G.lossAt(s, 's3'), { trophies: 50, down: T.LEAGUES[0] });
+  s.league.tr = 90;
+  assert.deepEqual(G.lossAt(s, 's3'), { trophies: 50, down: null }, 'exactly on the line stays');
+  s.league.tr = 89; s.league.shield = 1;
+  assert.deepEqual(G.lossAt(s, 's3'), { trophies: 50, down: null }, 'protected after a promotion');
   // the free entry: no coins to lose, the 트로피 of the fee all the same
   const poor = L.newSave();
-  poor.coins = 10; poor.league.tr = 3000;
+  poor.coins = 10; poor.league.tr = 15;
   assert.equal(G.stadiumList(poor)[0].free, true);
-  assert.deepEqual(G.lossAt(poor, 's1'), { trophies: 250, down: null });
+  assert.deepEqual(G.lossAt(poor, 's1'), { trophies: 1, down: null });
   poor.league.tr = 0;
   assert.deepEqual(G.lossAt(poor, 's1'), { trophies: 0, down: null });
 });
@@ -272,7 +277,7 @@ test('토너먼트: the first run of a day as listed, every further one at the s
   const s = L.newSave();
   s.bestXI = { formation: '321', slots: ['KL04-1', 'SY02-0', 'KH01-1', 'SY02-1', 'SY03-1', 'SYB-1', 'KH01-2'], at: 1, auto: true };
   for (const id of s.bestXI.slots) { L.addCopy(s, id); s.enh[id] = 2; }
-  s.coins = 1e8; s.league.lv = 4; s.league.peak = 4; s.league.tr = 60000000;
+  s.coins = 1e8; s.league.lv = 4; s.league.peak = 4; s.league.tr = 300000;
   const row = (id, now) => G.cupList(s, now).find((c) => c.id === id);
   const power = G.bestXITeam(s).power;
   const odds = [], recs = [];
@@ -300,38 +305,42 @@ test('토너먼트: the first run of a day as listed, every further one at the s
 test('"단 기존 플레이어의 트로피는 그대로 유지", then the longer way of 2026-12-22: a save keeps its league and its way in it', () => {
   // a save as the game of 2026-12-21 wrote it (rb 10): every league, its line, its middle, its last 트로피, the 80 % buffer
   const at = (tr, lv, o = {}) => { const s = L.newSave(); Object.assign(s.league, { tr, lv, peak: lv }, o); delete s.league.ln; return L.migrate(clone(s)).league; };
-  const O = T.LINES_1221, N = T.LEAGUES.map((l) => l.min);
+  // the same way on the lines of 2026-12-22 as ever, then in the unit of 2026-12-23: W are those lines in it, N today's (only the 레전드 line differs)
+  const O = T.LINES_1221, N = T.LEAGUES.map((l) => l.min), W = T.LINES_1222.map((n) => n / 200);
+  assert.deepEqual(N.slice(0, 4), W.slice(0, 4));
   for (let lv = 1; lv <= 5; lv++) {
     const i = lv - 1, top = lv < 5 ? O[i + 1] - 1 : 50000000;
     for (const tr of [Math.ceil(O[i] * 0.8), O[i], O[i] + 1, Math.floor((O[i] + top) / 2), top]) {
       const g = at(tr, lv);
       assert.deepEqual([g.lv, g.peak, g.rb, g.ln], [lv, lv, 10, T.RANK_BASIS], `league ${lv} with ${tr}`);
-      assert.ok(g.tr >= tr, 'the number never falls');
-      if (lv < 5) assert.ok(g.tr < N[i + 1], 'not over the next line');
+      assert.ok((g.tr + 1) * 200 > tr, 'it is never worth less');
+      if (lv < 5) assert.ok(g.tr < W[i + 1], 'not over the next line');
       if (lv > 1) assert.ok(g.tr >= N[i] * T.RELEGATION_SHARE, 'not under the relegation line');
       const way = (x, L0, L1) => (x - L0) / (L1 - L0);
-      if (lv < 5 && tr >= O[i]) assert.ok(Math.abs(way(tr, O[i], O[i + 1]) - way(g.tr, N[i], N[i + 1])) < 1e-3, `league ${lv}: the same share of the way (${tr} -> ${g.tr})`);
-      if (lv === 5 && tr >= O[4]) assert.equal(g.tr - N[4], tr - O[4], 'what stood above the 레전드 line is the same number');
+      if (lv < 5 && tr >= O[i]) assert.ok(Math.abs(way(tr, O[i], O[i + 1]) - way(g.tr, W[i], W[i + 1])) < (lv === 1 ? 0.02 : 1e-3), `league ${lv}: the same share of the way (${tr} -> ${g.tr})`);
+      if (lv === 5 && tr >= O[4]) assert.equal(g.tr - N[4], Math.floor((tr - O[4]) / 200), 'what stood above the 레전드 line is the same, in the unit');
     }
   }
-  // more 트로피 before is more 트로피 after
-  let last = -1;
-  for (const tr of [0, 9999, 10000, 99999, 100000, 350000, 599999, 600000, 1550000, 2499999, 2500000, 9000000, 60000000]) { let lv = 1; O.forEach((m, i) => { if (tr >= m) lv = i + 1; }); const g = at(tr, lv); assert.ok(g.tr > last, String(tr)); last = g.tr; }
+  // more 트로피 before is more 트로피 after; in the 레전드 리그 counted anew, since its line came down to people who still stand in the 스타 리그
+  for (const list of [[0, 9999, 10000, 99999, 100000, 350000, 599999, 600000, 1550000, 2499999], [2000000, 2499999, 2500000, 9000000, 60000000]]) {
+    let last = -1;
+    for (const tr of list) { let lv = 1; O.forEach((m, i) => { if (tr >= m) lv = i + 1; }); const g = at(tr, list[0] ? 5 : lv); assert.ok(g.tr > last, String(tr)); last = g.tr; }
+  }
   // a protected player under the line stays protected, in the league
   const kept = at(100, 2, { shield: 2 });
-  assert.deepEqual([kept.lv, kept.shield, kept.tr], [2, 2, 100]);
-  assert.deepEqual([at(100, 3, { shield: 1 }).lv, at(100, 3, { shield: 1 }).tr], [3, 1000]);
+  assert.deepEqual([kept.lv, kept.shield, kept.tr], [2, 2, 0]);
+  assert.deepEqual([at(100, 3, { shield: 1 }).lv, at(100, 3, { shield: 1 }).tr], [3, 5]);
   // older saves (no mark): first the league their 트로피 reached by the lines of 2026-12-21 ("트로피 60만이면 레전드 리그는 아닌데")
   const old = (tr, lv, shield = 0) => { const s = L.newSave(); Object.assign(s.league, { tr, lv, peak: lv, shield }); delete s.league.rb; delete s.league.ln; return L.migrate(clone(s)).league; };
   assert.deepEqual([old(600000, 5).lv, old(599999, 5).lv, old(2500000, 5).lv, old(0, 5).lv, old(9999, 2).lv, old(10000, 2).lv], [4, 3, 5, 1, 1, 2]);
   assert.deepEqual([old(300000, 5).peak, old(600000, 5, 3).shield, old(50000, 1).lv], [5, 0, 1], 'the peak stays; no protection on a league taken down; nobody is moved up');
   // once: today's own saves are left alone, and so is one an older build kept without the mark
-  const s = L.newSave(); Object.assign(s.league, { tr: 87654321, lv: 4, peak: 4 });
+  const s = L.newSave(); Object.assign(s.league, { tr: 438271, lv: 4, peak: 4 });
   const m = L.migrate(clone(s));
-  assert.equal(m.league.tr, 87654321);
+  assert.equal(m.league.tr, 438271);
   assert.deepEqual(L.migrate(clone(m)).league, m.league, 'idempotent');
-  assert.deepEqual([at(87654321, 4).tr, at(5000000, 3).tr, at(170000000, 5).tr, at(230000000, 5).tr], [87654321, 5000000, 170000000, 230000000]);
-  assert.deepEqual([L.newSave().league.rb, L.newSave().league.ln], [10, 22]);
+  assert.deepEqual([at(87654321, 4).tr, at(5000000, 3).tr, at(170000000, 5).tr, at(230000000, 5).tr], [438271, 25000, 722500, 1000000]);
+  assert.deepEqual([L.newSave().league.rb, L.newSave().league.ln], [10, 23]);
 });
 
 test('a save of 2026-12-21 with teams, a tournament, a shootout and packs waiting comes over whole; the shootout ends as it stood', () => {
@@ -349,7 +358,7 @@ test('a save of 2026-12-21 with teams, a tournament, a shootout and packs waitin
   const m = L.migrate(clone(s));
   for (const k of ['coins', 'copies', 'owned', 'enh', 'titles', 'ach', 'history', 'inv', 'bestXI']) assert.deepEqual(m[k], s[k], k);
   for (const k of ['lv', 'peak', 'used', 'cups', 'packs', 'run', 'pk', 'stat', 'bxd']) assert.deepEqual(m.league[k], s.league[k], `league.${k}`);
-  assert.equal(m.league.tr, 170500000);
+  assert.equal(m.league.tr, 852500);
   assert.deepEqual([G.openTeamCount(m), G.cupRun(m).round, G.shootout(m).score, G.bestXIDay(m, now).left], [1, 2, [1, 1], 0]);
   assert.equal(G.playStadium(m, m.history[0].at, 's9', Math.random, now).reason, '승부차기를 먼저 끝내 주세요');
   const tr = m.league.tr;
@@ -372,9 +381,9 @@ test('a save of 2026-12-21 with teams, a tournament, a shootout and packs waitin
   const g = L.newSave(); Object.assign(g.league, { tr: 100000, lv: 3, peak: 3 }); delete g.league.ln;
   const h = L.migrate(clone(g));
   const got = L.takeGifts(h, 'AAAAAA', [{ id: 'g1', code: 'AAAAAA', trophies: 500000 }]);
-  assert.equal(got[0].trophies, h.league.tr - 1000000);
+  assert.equal(got[0].trophies, h.league.tr - 5000);
   G.promoteNow(h);
-  assert.deepEqual([h.league.lv, h.league.tr], [4, 30000000], '100,000 + 500,000 was the 스타 line');
+  assert.deepEqual([h.league.lv, h.league.tr], [4, 150000], '100,000 + 500,000 was the 스타 line');
 });
 
 test('a tab that still runs an older build cannot lift a league, lose a rank or give a 별 도감 goal twice', () => {
@@ -387,16 +396,17 @@ test('a tab that still runs an older build cannot lift a league, lose a rank or 
     return s;
   };
   const at = (tr, lv, peak = lv) => { const s = L.newSave(); Object.assign(s.league, { tr, lv, peak }); return L.migrate(clone(s)); };
-  // at the lines, under them (the 80 % buffer, 승격 보호), one win under the next, with a higher league behind it
-  for (const [tr, lv, peak] of [[0, 2], [50000, 2], [505000, 2], [999000, 2], [400000, 3], [1000000, 3], [15500000, 3], [24500000, 3], [24500000, 4], [24500000, 3, 4], [30000000, 4], [115000000, 4], [152000000, 5], [170000000, 5], [230000000, 5]]) {
+  // at the lines, under them (the 80 % buffer, 승격 보호), one win under the next, with a higher league behind it. A win there
+  // pays 5,000 of that build's 트로피, which is 25
+  for (const [tr, lv, peak] of [[0, 2], [250, 2], [2525, 2], [4995, 2], [2000, 3], [5000, 3], [77500, 3], [122500, 3], [122500, 4], [122500, 3, 4], [150000, 4], [575000, 4], [900000, 4], [760000, 5], [850000, 5], [1150000, 5]]) {
     const s = at(tr, lv, peak || lv), back = L.migrate(older(s)).league, won = L.migrate(older(s, 5000)).league;
-    assert.deepEqual([back.lv, back.tr, back.peak, back.ln], [lv, tr, peak || lv, 22], `league ${lv} with ${tr}: only opened there`);
-    const up = tr === 999000 ? 3 : lv;   // the win that reaches a line of today counts
-    assert.deepEqual([won.lv, won.tr, won.peak], [up, tr + 5000, Math.max(peak || lv, up)], `league ${lv} with ${tr}: one win there`);
+    assert.deepEqual([back.lv, back.tr, back.peak, back.ln], [lv, tr, peak || lv, 23], `league ${lv} with ${tr}: only opened there`);
+    const up = tr === 4995 ? 3 : lv;   // the win that reaches a line of today counts
+    assert.deepEqual([won.lv, won.tr, won.peak], [up, tr + 25, Math.max(peak || lv, up)], `league ${lv} with ${tr}: one win there`);
     assert.deepEqual(L.migrate(clone(L.migrate(older(s, 5000)))), L.migrate(older(s, 5000)), 'and then it stays');
   }
   // the goals of the 별 도감 and their 칭호 stay claimed
-  const s = at(300000000, 5);
+  const s = at(1500000, 5);
   for (const c of D.buildDB().cards) { L.addCopy(s, c.id); s.enh[c.id] = 5; }
   for (const id of ['st100', 'st300', 'stAll']) assert.equal(L.claimAchievement(s, id).ok, true);
   const back = L.migrate(older(s, 5000));
@@ -404,52 +414,108 @@ test('a tab that still runs an older build cannot lift a league, lose a rank or 
   assert.ok(L.titlesOf(back).includes('별 도감 박사'));
   // the note is no 공지: a new player's save has none, and it never grows
   assert.deepEqual(L.newSave().social.noticeSeen, []);
-  assert.equal(back.social.noticeSeen.length, 1);
+  assert.equal(back.social.noticeSeen.length, 2);
   L.markNoticesSeen(back, ['n-1']);
-  assert.deepEqual([L.isNoticeSeen(back, 'n-1'), L.migrate(clone(back)).social.noticeSeen.filter((x) => /^ln22/.test(x)).length], [true, 1]);
+  assert.deepEqual([L.isNoticeSeen(back, 'n-1'), L.migrate(clone(back)).social.noticeSeen.filter((x) => /^(ln22|tr23)/.test(x)).length], [true, 2]);
   // a save of 2026-12-21 has no note: it is moved, whatever it holds
   const old = L.newSave(); Object.assign(old.league, { tr: 1550000, lv: 4, peak: 4 }); delete old.league.ln;
-  assert.equal(L.migrate(clone(old)).league.tr, 100000000);
+  assert.equal(L.migrate(clone(old)).league.tr, 575000);
 });
 
-test('트로피 as the owner wants them shown: "1억 8,400만"', () => {
-  const as = { 0: '0', 7: '7', 9999: '9,999', 10000: '1만', 23000: '2만 3,000', 640000: '64만', 998500: '99만 8,500', 1000000: '100만', 1250000: '125만', 18400000: '1,840만', 18405500: '1,840만', 99999999: '9,999만', 100000000: '1억', 100003000: '1억', 184000000: '1억 8,400만', 184123456: '1억 8,412만', 1000000000: '10억', 123456789012: '1,234억 5,678만' };
+test('a tab that still runs the build of 2026-12-22 takes a save of today over: what it plays there counts in the new unit, nothing twice, no league too many', () => {
+  // what that build does: it finds a mark it does not know and its own note, so it leaves total and league alone and marks the save with
+  // its own lines; then it adds and takes its own amounts, and a loss under its 80 % line costs a league
+  const old = (save, matches = []) => {
+    const s = clone(save), g = s.league, B = T.LINES_1222;
+    g.ln = 22; delete s.goals;
+    for (const [r, amount] of matches) {
+      const dt = r === 'W' ? amount : -Math.min(g.tr, amount);
+      g.tr += dt; g.stat.p += 1; g.stat[r === 'W' ? 'w' : 'l'] += 1;
+      g.log.unshift({ t: 1, k: 's', id: 's7', opp: 'KL01', r, gf: 1, ga: 0, pk: null, dc: 0, dt }); g.log.length = Math.min(20, g.log.length);
+      if (r === 'W') while (g.lv < 5 && g.tr >= B[g.lv]) g.lv += 1;
+      else if (g.shield > 0) g.shield -= 1;
+      else if (g.lv > 1 && g.tr < B[g.lv - 1] * 0.8) g.lv -= 1;
+    }
+    g.peak = Math.max(g.peak, g.lv);
+    s.social.noticeSeen = [...s.social.noticeSeen.filter((id) => !/^ln22/.test(id)), `ln22-l${g.lv}-p${g.peak}-s0-g0`];
+    return s;
+  };
+  const at = (tr, lv) => { const s = L.newSave(); Object.assign(s.league, { tr, lv, peak: lv }); s.league.stat.p = 40; s.league.log = [{ t: 0, k: 's', id: 's7', opp: 'KL01', r: 'W', gf: 1, ga: 0, pk: null, dc: 5, dt: 1600 }]; return L.migrate(clone(s)); };
+  const W = ['W', 320000], X = ['L', 160000];
+  for (const [tr, lv, played, to, league] of [
+    [575000, 4, [], 575000, 4], [575000, 4, [W], 576600, 4], [575000, 4, [X], 574200, 4], [575000, 4, [X, X, X, W, W], 575800, 4],
+    [150000, 4, [W, X], 150800, 4], [849000, 4, [W], 850600, 5], [900000, 4, [W], 901600, 4], [900000, 4, [], 900000, 4],
+    [1000000, 5, [W, X, X], 1000000, 5], [120300, 4, [X], 119699, 3], [45, 1, [['W', 5000]], 70, 2], [45, 1, [['W', 500]], 47, 1],
+  ]) {
+    const s = at(tr, lv), m = L.migrate(old(s, played)), say = `${tr} in league ${lv}, ${played.map((x) => x[0]).join('') || 'nothing'} played there`;
+    assert.deepEqual([m.league.tr, m.league.lv, m.league.ln], [to, league, 23], say);
+    // the rows it wrote are read in the new unit, the ones from before stay
+    const says = { 320000: 1600, 160000: 800, 5000: 25, 500: 3 };
+    assert.deepEqual(m.league.log.map((e) => Math.abs(e.dt)).slice(-1), [1600]);
+    if (tr > 160000 && lv > 3) assert.deepEqual(m.league.log.slice(0, -1).map((e) => e.dt), played.map(([r, n]) => (r === 'W' ? says[n] : -says[n])).reverse(), say);
+    // to and fro as often as one likes, by either tab, with nothing played: nothing moves
+    let x = m;
+    for (let k = 0; k < 5; k++) { x = L.migrate(old(x)); x = L.migrate(clone(x)); }
+    assert.deepEqual([x.league.tr, x.league.lv, x.league.log], [m.league.tr, m.league.lv, m.league.log], say);
+    // a match here, one there, one here
+    const y = L.migrate(old(x, [W])); assert.ok(y.league.tr - x.league.tr === 1600, say);
+  }
+  // a save that build really wrote (no note of today) is divided, once, with its log and its season; the league and the way in it stay
+  const b = at(0, 5); b.social.noticeSeen = []; b.league.ln = 22;
+  Object.assign(b.league, { tr: 230000100, sn: { s: 24325, n: 20, top: 60000000, best: 3, log: [{ s: 24324, r: 3, top: 130000000 }], u: { s: 24324, n: 15, top: 130000000, cut: 65000100 } } });
+  b.league.log = [['W', 500], ['L', -250], ['L', -2500], ['L', -30], ['W', 640000]].map(([r, dt], i) => ({ t: i, k: 's', id: 's1', opp: 'KL01', r, gf: 1, ga: 0, pk: null, dc: 7, dt }));
+  const m = L.migrate(clone(b));
+  assert.deepEqual([m.league.tr, m.league.lv, m.league.log.map((e) => e.dt), m.league.log[0].dc, m.league.sn.top, m.league.sn.log, m.league.sn.u], [1000000, 5, [3, -1, -12, -1, 3200], 7, 300000, [{ s: 24324, r: 3, top: 650000 }], { s: 24324, n: 15, top: 650000, cut: 325000 }]);
+  assert.deepEqual(L.migrate(clone(m)), m, 'once');
+  // an account that began anew there has nothing of the total it had
+  const r = old(at(575000, 4)); r.league = { ...L.newSave().league, ln: 22 };
+  assert.deepEqual([L.migrate(r).league.tr, L.migrate(r).league.lv], [0, 1]);
+  // a month that is closed, and a gift, move the 트로피 too: the note goes with them
+  const q = at(1050000, 5); q.league.sn = { s: 24324, n: 20, top: 200000, best: 1, log: [] };
+  assert.equal(G.syncSeason(q, new Date(Date.UTC(2027, 1, 3))).cut, 100000);
+  assert.equal(L.migrate(old(q)).league.tr, 950000);
+  const h = at(77500, 3); L.takeGifts(h, 'AAAAAA', [{ id: 'g1', code: 'AAAAAA', trophies: 500000 }]); G.promoteNow(h);
+  assert.deepEqual([L.migrate(old(h)).league.tr, L.migrate(old(h)).league.lv], [h.league.tr, 4]);
+});
+
+test('트로피 as the owner wants them shown: the whole number ("숫자 전체 표시하게")', () => {
+  const as = { 0: '0', 7: '7', 9999: '9,999', 10000: '10,000', 42700: '42,700', 850000: '850,000', 1234567: '1,234,567', 9999999: '9,999,999', 184123456: '184,123,456' };
   for (const [n, text] of Object.entries(as)) assert.equal(T.trophyText(Number(n)), text, n);
-  assert.deepEqual([500000, -250000, 0, 500].map(T.trophyChange), ['+50만', '−25만', '0', '+500']);
+  assert.deepEqual([3200, -800, 0, 3].map(T.trophyChange), ['+3,200', '−800', '0', '+3']);
   for (const bad of [null, undefined, NaN, 'x', -5]) assert.equal(T.trophyText(bad), '0');
-  assert.deepEqual(T.LEAGUES.map((l) => T.trophyText(l.min)), ['0', '1만', '100만', '3,000만', '1억 7,000만']);
+  assert.deepEqual(T.LEAGUES.map((l) => T.trophyText(l.min)), ['0', '50', '5,000', '150,000', '850,000']);
   // the text that is shared after a match says them the same way
-  const [s] = strongSaves(1, 8), after = { ...G.leagueInfo(s), name: '스타 리그', trophies: 115250000 };
+  const [s] = strongSaves(1, 8), after = { ...G.leagueInfo(s), name: '스타 리그', trophies: 576250 };
   s.coins = 1e6;
-  const r = { ...G.playStadium(s, G.BESTXI_AT, 's1', () => 0.4, new Date(2027, 0, 5)), result: 'W', coins: 250000, trophies: 500000, after };
-  assert.match(G.matchShareText(r), /코인 \+250,000 · 트로피 \+50만 · 스타 리그 1억 1,525만/);
+  const r = { ...G.playStadium(s, G.BESTXI_AT, 's1', () => 0.4, new Date(2027, 0, 5)), result: 'W', coins: 250000, trophies: 2500, after };
+  assert.match(G.matchShareText(r), /코인 \+250,000 · 트로피 \+2,500 · 스타 리그 576,250/);
 });
 
 test('온라인 대전 and 온라인 토너먼트 pay by the league, on the scale of its stadiums', () => {
   const lastPrize = (lv) => T.STADIUMS.filter((x) => x.lv === lv).reduce((m, x) => Math.max(m, x.coins), 0);
   for (let lv = 1; lv <= 5; lv++) {
     const d = T.duelDef(lv);
-    assert.deepEqual([d.coins, d.trophies, d.lose], [lastPrize(lv), lastPrize(lv), lastPrize(lv) / 4], `duel of league ${lv}`);
+    assert.deepEqual([d.coins, d.trophies, d.lose], [lastPrize(lv), lastPrize(lv) / 200, Math.floor(lastPrize(lv) / 800)], `duel of league ${lv}`);
     const o = T.onlineDef(lv);
     assert.equal(o.fee, lastPrize(lv) / 5);
     assert.deepEqual([...o.coins], [o.fee, o.fee * 2, o.fee * 4]);
-    assert.deepEqual([...o.trophies], [o.fee / 2, o.fee, o.fee * 2]);
+    assert.deepEqual([...o.trophies], [o.fee / 2, o.fee, o.fee * 2].map((n) => Math.ceil(n / 200)));
     for (const n of [d.lose, o.fee, ...o.trophies]) assert.ok(Number.isInteger(n) && n > 0);
   }
   assert.equal(T.duelDef(0), T.DUEL);
   assert.equal(T.onlineDef(9), T.ONLINE);
   const s = L.newSave();
-  assert.deepEqual(G.duelOffer(false, s), { coins: 5000, trophies: 5000, lose: 1250 });
+  assert.deepEqual(G.duelOffer(false, s), { coins: 5000, trophies: 25, lose: 6 });
   // the 베스트 VII pays and wins in full (the user's "이거 삭제, 즉 반으로 하지마", 2026-12-21)
   assert.equal(T.BESTXI_HALF, false);
-  assert.deepEqual(G.duelOffer(true, s), { coins: 5000, trophies: 5000, lose: 1250 });
+  assert.deepEqual(G.duelOffer(true, s), { coins: 5000, trophies: 25, lose: 6 });
   assert.deepEqual(G.stadiumList(s, true).map((x) => [x.fee, x.coins, x.trophies]), G.stadiumList(s, false).map((x) => [x.fee, x.coins, x.trophies]));
   assert.equal(G.halfPrize(777), 777);
-  s.league.lv = 4; s.league.tr = 700000;
-  assert.deepEqual(G.duelOffer(false, s), { coins: 500000, trophies: 500000, lose: 125000 });
+  s.league.lv = 4; s.league.tr = 200000;
+  assert.deepEqual(G.duelOffer(false, s), { coins: 500000, trophies: 2500, lose: 625 });
   const off = G.onlineOffer(s, false);
   assert.equal(off.fee, 100000);
-  assert.deepEqual(off.prizes, [{ coins: 100000, trophies: 50000 }, { coins: 200000, trophies: 100000 }, { coins: 400000, trophies: 200000 }]);
+  assert.deepEqual(off.prizes, [{ coins: 100000, trophies: 250 }, { coins: 200000, trophies: 500 }, { coins: 400000, trophies: 1000 }]);
 });
 
 test('베스트 VII: fifteen stadium matches a day, counted with the day; a drafted team is not counted', () => {

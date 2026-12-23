@@ -221,7 +221,7 @@ test('newSave is the SPEC starting save', () => {
     league: {
       v: 1, lv: 1, peak: 1, tr: 0, shield: 0, used: [],
       stat: { p: 0, w: 0, d: 0, l: 0, up: 0, down: 0, cp: 0, cw: 0, won: 0, paid: 0 },
-      log: [], run: null, cups: {}, freeRefresh: null, packs: [], pk: null, on: null, dl: null, rb: 10, ln: 22,
+      log: [], run: null, cups: {}, freeRefresh: null, packs: [], pk: null, on: null, dl: null, rb: 10, ln: 23,
     },
     social: { name: '', friends: [], sent: [], chatSeen: {}, noticeSeen: [] }, // 계정 (2026-12-20): the player's name and friend list
     goals: { lab: {}, fm: {}, gr: {}, cup: {}, hand: { w: {}, last: '', done: 0 }, week: null }, // 감독 수첩, 이번 주 도전 (2026-12-23; tests/goals.test.js), the last key
@@ -5811,23 +5811,24 @@ test('선물 (2026-12-20): the owner\'s gifts reach only the account with that f
   const [g1, g3] = L.GIFTS.filter((x) => x.code === 'TSPS2Y');
   assert.ok(g1 && g3 && L.GIFTS.filter((x) => x.code === 'TSPS2Y').length === 2, 'the two gifts for TSPS2Y');
   {
-    // 트로피 for J4Q622 (2026-12-21): 500,000 of that day on top of what the account has, once, and for nobody else. On the
-    // league lines of 2026-12-22 they are worth what they were then: 350,000 + 500,000 was 850,000, in the 스타 리그
+    // 트로피 for J4Q622 (2026-12-21): 500,000 of that day on top of what the account has, once, and for nobody else. They are
+    // worth what they were then: 350,000 + 500,000 was 850,000, in the 스타 리그; that is 52,368,421 on the lines of 2026-12-22,
+    // and a 200th of it in the unit of 2026-12-23
     const gt = L.GIFTS.filter((x) => x.code === 'J4Q622');
     assert.deepEqual(gt.map((x) => [x.id, x.trophies, x.card, x.reset]), [['gift-20261221-1', 500000, undefined, undefined]]);
     assert.equal(L.GIFTS.length, 3);
     const acc = L.newSave();
-    acc.league = { ...(acc.league || {}), tr: 15500000, lv: 3, peak: 3 };
+    acc.league = { ...(acc.league || {}), tr: 77500, lv: 3, peak: 3 };
     const coins = acc.coins;
-    assert.deepEqual(L.takeGifts(acc, 'J4Q622'), [{ id: 'gift-20261221-1', trophies: 32921052 }]);
-    assert.deepEqual([acc.league.tr, acc.coins, acc.gifts], [48421052, coins, ['gift-20261221-1']]);
+    assert.deepEqual(L.takeGifts(acc, 'J4Q622'), [{ id: 'gift-20261221-1', trophies: 184342 }]);
+    assert.deepEqual([acc.league.tr, acc.coins, acc.gifts], [261842, coins, ['gift-20261221-1']]);
     assert.deepEqual(L.takeGifts(acc, 'J4Q622'), [], 'once');
-    assert.equal(acc.league.tr, 48421052);
+    assert.equal(acc.league.tr, 261842);
     const other = L.newSave();
     assert.deepEqual(L.takeGifts(other, 'ABCDEF'), []);
     const bare = L.newSave(); delete bare.league;
-    assert.deepEqual(L.takeGifts(bare, 'J4Q622').map((x) => x.trophies), [24200000]);
-    assert.equal(bare.league.tr, 24200000, '500,000 of that day: eight tenths of the way through the 에이스 리그');
+    assert.deepEqual(L.takeGifts(bare, 'J4Q622').map((x) => x.trophies), [121000]);
+    assert.equal(bare.league.tr, 121000, '500,000 of that day: eight tenths of the way through the 에이스 리그');
     assert.ok(L.migrate(JSON.parse(JSON.stringify(acc))), 'the save loads again');
   }
   const best = db.cards.filter((c) => c.name === '편지환').sort((a, b) => b.ovr - a.ovr)[0];
