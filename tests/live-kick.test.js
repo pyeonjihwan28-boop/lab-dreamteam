@@ -45,7 +45,7 @@ test('a pass to his feet: the longer the way the harder the kick, and it is ther
     let top = 0, fast = 0, at = 0;
     const k = kick(st, { mx: 0, my: 1, a: 1 }, { each: () => { top = Math.max(top, b.z); if (b.owner < 0) fast = hyp(b.vx, b.vy); else at = st.tick; return b.owner >= 0; } });
     assert.equal(k.name, 'pass'); assert.equal(k.to, 1); assert.equal(b.owner, 1, `${d} m: it is his`);
-    assert.ok(fast > 6.5 && fast < 14, `${d} m: there at ${fast.toFixed(1)} m/s`);
+    assert.ok(fast > 6.5 && fast < 25, `${d} m: there at ${fast.toFixed(1)} m/s`);
     assert.ok(k.v > was * 1.03, `${d} m: leaves at ${k.v.toFixed(1)}, a shorter one at ${was.toFixed(1)}`);
     assert.equal(top, 0);
     assert.ok((at - k.tick) * DT < 0.45 + d * 0.05, `${d} m in ${((at - k.tick) * DT).toFixed(2)} s`);
@@ -76,7 +76,7 @@ test('every pass has its own flight: short on the grass, long through the air, a
   const wall = { 8: { x: 58, y: MY, dx: -1, dy: 0 } };
   const flat = fly(18, { ...R, a: 1 }, wall), lob = fly(18, { ...R, l: 1 }, wall);
   assert.notEqual(flat.by, 1, 'he cuts out the one along the grass');
-  assert.equal(lob.name, 'lob'); assert.equal(lob.act.kind, 'long'); assert.equal(lob.by, 1); assert.ok(lob.top > 2.6 && lob.back > 0.4, 'high and with back spin');
+  assert.equal(lob.name, 'lob'); assert.equal(lob.act.kind, 'long'); assert.equal(lob.by, 1); assert.ok(lob.top > 2.2 && lob.back > 0.2, 'over him and with back spin');
   // into the space in front of him, and he runs onto it
   const thru = fly(16, { ...R, g: 1 });
   assert.equal(thru.name, 'through'); assert.ok(thru.spot && thru.spot.x > 50 + 16 + 3); assert.equal(thru.by, 1); assert.ok(thru.at > 2, `met ${thru.at.toFixed(1)} m further on`);
@@ -108,12 +108,12 @@ test('the man the stick means is the nearest to its way, a free one before a cov
   assert.equal(aimOf(st, 0, -1, 0), 6);
 });
 
-test('a shot is as hard as it was held: eight clear steps, a full gauge half as fast again as a tap, and higher', () => {
+test('a shot is as hard as it was held: eight clear steps, a full gauge twice as fast as a tap and more, and higher', () => {
   const vs = [], zs = [];
   for (const p of [0, 14, 28, 43, 57, 71, 86, 100]) { const ks = [1, 2, 3, 4, 5, 6].map((seed) => kick(lab(130, MY, {}, { seed }), { mx: 1, my: 0, b: 1, p })); vs.push(mean(ks.map((k) => k.v))); zs.push(mean(ks.map((k) => goalAt(k).z))); }
-  for (let i = 1; i < vs.length; i++) assert.ok(vs[i] > vs[i - 1] * 1.04, vs.map((v) => v.toFixed(1)).join(' '));
-  assert.ok(vs[7] / vs[0] > 1.5 && vs[7] / vs[0] < 1.75, `${(vs[7] / vs[0]).toFixed(2)} times`);
-  assert.ok(vs[7] < 38 && vs[0] > 20);
+  for (let i = 1; i < vs.length; i++) assert.ok(vs[i] > vs[i - 1] * 1.03, vs.map((v) => v.toFixed(1)).join(' '));
+  assert.ok(vs[7] / vs[0] > 1.95 && vs[7] / vs[0] < 2.6, `${(vs[7] / vs[0]).toFixed(2)} times`);
+  assert.ok(vs[7] < 62 && vs[7] > 44 && vs[0] > 20);
   assert.ok(zs[0] < 0.05 && zs[4] < zs[7] - 0.4 && zs[7] < 2.1, `low ${zs[0].toFixed(2)}, half ${zs[4].toFixed(2)}, full ${zs[7].toFixed(2)} m`);
   // ten points of rating are 1.2 m/s
   const at = (ovr) => mean([1, 2, 3, 4].map((seed) => kick(lab(130, MY, {}, { seed, ovr }), { mx: 1, my: 0, b: 1, p: 70 }).v));

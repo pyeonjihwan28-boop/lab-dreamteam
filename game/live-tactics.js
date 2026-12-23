@@ -69,13 +69,15 @@ export function ordersOf(code, mood = '') {
   const m = Math.max(-1.5, Math.min(1.5, p.mentality - 1 + push)), l = p.line - 1 + push * 0.6, h = Math.max(-1, Math.min(1, p.press - 1 + push * 0.6)), w = p.width - 1, t = Math.max(-1, Math.min(1, p.tempo - 1 + push * 0.5));
   return {
     m, h, t,
-    // with the ball: the block goes up so far (m), so many stay behind it, half the width of the team (m), a run behind their line every so many s
-    up: 8 * m, rest: m > 0.8 ? 1 : m < -0.8 ? 3 : 2, half: 37 + 6 * w, runs: 3.4 - 0.9 * m - 0.6 * t,
-    // without it: the last line up or down (m), from how far up the pitch they press (share of its length), how near the presser goes (m from
-    // the ball's side of the man), whether a second one goes along, how narrow the block is
-    line: 8 * l, zone: h > 0.5 ? 1 : h < -0.5 ? 0.5 : 0.72, near: h > 0 ? 1.7 - 0.5 * h : 1.7 - 2.3 * h, twice: h > 0.5, tight: 0.86 + 0.09 * w,
+    // with the ball: the block goes up so far (m), so many stay behind it, half the width of the team (m), a run behind their line every so many s, the box is
+    // filled from so far out (m)
+    up: 8 * m, rest: m > 0.8 ? 1 : m < -0.8 ? 3 : 2, half: 37 + 6 * w, runs: 3.4 - 0.9 * m - 0.6 * t, box: 72 + 12 * m,
+    // without it: so many wait up front for the first ball out, the last line up or down (m), from how far up the pitch they press (share of its length), how near the presser goes (m from
+    // the ball's side of the man), whether a second one goes along, how far off he still sprints and how long he waits (share), how far goal side of his man a marker stands (m)
+    // and how much he leaves his place for him (share), how narrow the block is
+    wait: m > 0.8 ? 2 : m < -0.8 ? 0 : 1, line: 8 * l, zone: h > 0.5 ? 0.92 : h < -0.5 ? 0.56 : 0.72, near: h > 0 ? 1.7 - 0.7 * h : 1.7 - 2 * h, twice: h > 0.5, rush: h > 0 ? 1 - 0.3 * h : 1, off: h > 0 ? 4 - 2.4 * h : 4 - 1.2 * h, stick: 0.45 + (h > 0 ? 0.4 : 0.1) * h, tight: 0.86 + 0.09 * w,
     // on the ball: how long he looks first (s), how soon a pass is better than going on, what losing the ball counts, what a shot counts
-    settle: 0.62 * (1 - 0.35 * t), urge: 1 + 0.5 * t, fear: 1 - 0.3 * m, greed: 1.15 + 0.2 * m,
+    settle: 0.62 * (1 - 0.65 * t), urge: 1 + 0.8 * t, fear: 1 - 0.3 * m, greed: 1.25 + 0.2 * m,
   };
 }
 

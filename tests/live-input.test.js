@@ -2,7 +2,7 @@
 // gamepad go in, the messages of MATCH_CONTRACT.md "Input" come out. node tests/live-input.test.js
 import assert from 'node:assert/strict';
 import { readInput } from '../game/live-sim.js';
-import { BUTTONS, CHARGE_MS, HOLD_MS, KEYS, LOB_MS, MatchInput, TAP_MS, namesOf } from '../game/live-input.js';
+import { BUTTONS, CHARGE_MS, HOLD_MS, KEYS, LOB_MS, MatchInput, namesOf } from '../game/live-input.js';
 import { PAD, feltOf, padNames, stickOf, wayTo } from '../game/live-pad.js';
 
 let n = 0, bad = 0;
@@ -91,13 +91,12 @@ test('a pass is on its way to my man: the kick key waits like for a ball at his 
   p.down('Space'); p.run(200); p.is.coming = false; p.is.ball = true; p.run(200); p.up('Space'); assert.equal(p.of('ab'), '11', 'held through the first touch: a shot');
 });
 
-test('Shift: held he sprints, its press is also the match\'s to make a dribble of, tapped without the ball it is another player', () => {
+test('Shift: he sprints while it is down, with the ball and without; its press is also the match\'s to make a dribble of, never another player', () => {
   const p = page();
-  p.down('ShiftLeft'); assert.equal(p.of('srw'), '110'); p.run(60); p.up('ShiftLeft'); assert.equal(p.of('srw'), '010', 'with the ball a tap is no change');
-  p.is.ball = false; p.down('ShiftLeft'); p.run(60); p.up('ShiftLeft'); assert.equal(p.of('srw'), '020', 'the ball was mine a moment ago: that was meant for a dribble');
-  p.run(600); p.down('ShiftLeft'); p.run(TAP_MS - 20); p.up('ShiftLeft'); assert.equal(p.of('srw'), '031');
-  p.down('ShiftLeft'); p.run(TAP_MS + 20); p.up('ShiftLeft'); assert.equal(p.of('srw'), '041', 'held it was a sprint');
-  p.down('ShiftLeft'); p.run(50); p.is.ball = true; p.up('ShiftLeft'); assert.equal(p.of('srw'), '051', 'the ball came meanwhile');
+  p.down('ShiftLeft'); assert.equal(p.of('srw'), '110'); p.run(60); p.up('ShiftLeft'); assert.equal(p.of('srw'), '010');
+  p.is.ball = false; p.run(600);
+  p.down('ShiftLeft'); assert.equal(p.of('s'), '1', 'defending'); p.run(60); p.up('ShiftLeft'); assert.equal(p.of('srw'), '020', 'a tap changes nobody');
+  p.down('ShiftLeft'); p.run(900); assert.equal(p.of('s'), '1', 'as long as it is down'); p.up('ShiftLeft'); assert.equal(p.of('srw'), '030');
 });
 
 test('the extra keys: at the press, on both sides of the keyboard; a kick takes the place of the one being gathered', () => {
@@ -107,7 +106,7 @@ test('the extra keys: at the press, on both sides of the keyboard; a kick takes 
   for (const c of ['KeyZ', 'KeyL', 'KeyI', 'KeyO', 'KeyU']) { p.down(c); p.down(c, { repeat: true }); p.up(c); }
   assert.equal(p.of('acglw'), '22222');
   p.down('KeyX'); p.run(100); assert.ok(p.input.hand(p.clock.now).shot, 'a key that only shoots has no pass in it'); p.up('KeyX'); assert.deepEqual([p.last().b, p.last().p], [1, power(100)]);
-  p.down('Space'); p.run(500); p.down('KeyE'); assert.deepEqual([p.last().g, p.last().h], [3, 0]); p.up('Space'); assert.equal(p.of('ab'), '21', 'the shot is off');
+  p.down('Space'); p.run(300); p.down('KeyE'); assert.deepEqual([p.last().g, p.last().h], [3, 0]); p.up('Space'); assert.equal(p.of('ab'), '21', 'the shot is off');
   p.down('Space'); p.run(300); p.down('KeyC'); assert.equal(p.last().h, 1, 'a gauge fills on through a dribble'); p.up('Space'); assert.equal(p.last().b, 2);
   p.asked.length = 0;
   for (const c of ['Digit1', 'Digit4', 'KeyT', 'KeyP', 'Escape']) p.down(c);
@@ -137,12 +136,22 @@ test('the touch buttons: every finger on its own; 패스 tapped, held and slid; 
   p.run(80); p.on('#lv-a', 'pointerup', ev(0, 0, 3)); assert.equal(p.of('hac'), '011');
   p.on('#lv-a', 'pointerdown', ev(0, 0, 3)); p.run(LOB_MS + 5); assert.equal(p.of('al'), '11', 'held: a lob, by itself'); p.on('#lv-a', 'pointerup', ev(0, 0, 3)); assert.equal(p.of('al'), '11');
   p.on('#lv-a', 'pointerdown', ev(0, 0, 3)); p.on('#lv-a', 'pointermove', ev(0, -40, 3)); assert.equal(p.of('alg'), '111', 'slid: a through ball'); p.on('#lv-a', 'pointerup', ev(0, -40, 3)); assert.equal(p.of('alg'), '111');
-  p.on('#lv-b', 'pointerdown', ev(0, 0, 3)); p.run(300); p.on('#lv-b', 'pointerup', ev(0, 0, 3));
-  assert.deepEqual([p.last().b, p.last().p], [1, power(300)]);
-  p.on('#lv-b', 'pointerdown', ev(0, 0, 3)); p.run(300); p.on('#lv-b', 'pointercancel', ev(0, 0, 3)); assert.deepEqual([p.last().b, p.last().h], [1, 0], 'a finger that was taken away kicks nothing');
+  p.on('#lv-b', 'pointerdown', ev(0, 0, 3)); p.run(200); p.on('#lv-b', 'pointerup', ev(0, 0, 3));
+  assert.deepEqual([p.last().b, p.last().p], [1, power(200)]);
+  p.on('#lv-b', 'pointerdown', ev(0, 0, 3)); p.run(200); p.on('#lv-b', 'pointercancel', ev(0, 0, 3)); assert.deepEqual([p.last().b, p.last().h], [1, 0], 'a finger that was taken away kicks nothing');
   p.on('#lv-c', 'pointerup', ev(0, 0, 4)); p.is.ball = false; p.run(500);
   p.on('#lv-c', 'pointerdown', ev(0, 0, 4)); assert.equal(p.of('cw'), '11');
   p.on('#lv-a', 'pointerdown', ev(0, 0, 3)); assert.equal(p.last().a, 2, 'the tackle at the press');
+});
+
+test('Shift is never lost: held through a lost focus, or its own message swallowed, he sprints all the same', () => {
+  const p = page();
+  p.down('ArrowRight'); p.down('ShiftLeft'); assert.equal(p.last().s, 1);
+  p.win.fire('blur'); assert.deepEqual([p.last().s, p.last().mx], [0, 0]);
+  p.win.fire('focus'); p.down('ShiftLeft', { repeat: true }); assert.equal(p.last().s, 1);
+  p.down('ArrowRight', { repeat: true }); assert.equal(p.last().mx, 1);
+  p.up('ShiftLeft'); assert.equal(p.last().s, 0); p.up('ArrowRight');
+  p.down('ArrowUp', { shiftKey: true }); assert.equal(p.last().s, 1); p.up('ShiftLeft'); assert.equal(p.last().s, 0);
 });
 
 test('a lost focus lets go of everything, and no kick comes of it; nothing pressed while the match stands still is played later', () => {
@@ -163,7 +172,7 @@ test('a gamepad: found by its first press, the same three things and the rest; w
   set({ x: 0.1, y: 0.1 }); assert.deepEqual([p.last().mx, p.last().my], [0, 0]);
   set({ on: [PAD.A] }); assert.equal(p.of('ha'), '10'); p.run(80); set(); assert.equal(p.of('ha'), '01');
   set({ on: [PAD.A] }); p.run(LOB_MS + 1); set(); assert.equal(p.of('al'), '11');
-  set({ on: [PAD.B] }); p.run(340); set(); assert.deepEqual([p.last().b, p.last().p], [1, power(340)]);
+  set({ on: [PAD.B] }); p.run(240); set(); assert.deepEqual([p.last().b, p.last().p], [1, power(240)]);
   set({ on: [PAD.X] }); set({ on: [PAD.X, PAD.RT], y: -1 }); assert.deepEqual([p.last().h, p.last().s, p.last().r, p.last().my], [1, 1, 1, -1], 'everything at once'); p.run(100); set(); assert.equal(p.of('bs'), '20');
   set({ on: [PAD.Y, PAD.LT] }); set(); assert.equal(p.of('gc'), '11');
   set({ rx: 1 }); set({ rx: 1 }); set(); assert.equal(p.last().c, 2, 'the right stick flicked once');

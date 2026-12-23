@@ -43,6 +43,8 @@ const BOARD_V = 3, THUD_V = 1.6;
 // from how far an outfield player gets a ball that rolls slowly or is meant for him; live.js draws it as a yellow
 // circle round the steered player (the user's "공잡는 범위도 노란색 원", 2026-12-21)
 export const CATCH_R = 1.7;
+/** The man a person steers: a loose ball that touches the white circle of this radius (m) round him is his, at once (the user's "공 잡는거 범위 동그라미에 닿으면 잡을수 있게 흰색", 2026-12-23). */
+export const HAND_R = 2.0;
 /** The top of the arc a flying ball was drawn on (m) before it had a height of its own: match-view.js still asks for it. */
 export const ARC_H = 3;
 /** As near as this (m) it is at his foot: there he takes it, further off only when it comes no nearer. */
@@ -64,6 +66,15 @@ const BODY = 0.45, THIN = 0.32, SEES_S = 0.2, CUT_S = 0.08, LEG = 0.6, LEG_V = 3
 /** As high as his chest he controls a ball; between the other two he can head it (m, underside). */
 export const CHEST = 1.8;
 export const HEAD_LOW = 1.2, HEAD = 2.5;
+/**
+ * A man a hand sends up for a high ball (live-kick.js jump; the user's "수비시 스페이스바 누르면 점프되게 (단 공중볼 일때만)", 2026-12-23): he
+ * gets his head to one this high (m, underside) and this near to him (m), from UP_S before the top of his jump on. Against somebody who
+ * only stands under it he wins it this much more often.
+ */
+export const JUMP_TOP = 2.95, JUMP_R = 1.2;
+const UP_S = 0.15, UP_WINS = 0.22;
+/** Man p is on his way up for a ball. */
+export const jumps = (p) => !!(p.act && p.act.job && p.act.job.jump);
 /** Two opponents nearer to each other than this (m) go up for a high ball together. */
 const SHOULDER = 1.7;
 /** Faster than this (m/s) a ball may come off the man who wants it; a shot of the other side faster than SHOT_V is only ever blocked. */
@@ -384,14 +395,24 @@ function meets(st, i, heads) {
   const dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy, un = l2 > 0 ? clamp(-(ax * dx + ay * dy) / l2, 0, 1) : 0, d = hyp(ax + dx * un, ay + dy * un);
   if (d >= PS.cutReach) return null;
   const zAt = (u) => seg.z0 + (seg.z1 - seg.z0) * u, from = b.kick >= 0 ? st.players[b.kick].side : -1, foe = from >= 0 && from !== p.side;
+  if (jumps(p) && p.act.t >= p.act.hit - T(UP_S)) {
+    const u = touches(ax, ay, bx, by, JUMP_R);
+    if (u <= 1 && zAt(u) > HEAD_LOW && zAt(u) < JUMP_TOP) return { i, u, how: 'head', z: zAt(u), meant: b.to === i, cut: false };
+  }
   // a shot is only ever blocked; one of his own side he lets run too, unless he stands right in its way
   // - and so is any ball that has just come his way from close by: he has no time to do more than be there
   const meant = b.to === i, ours = b.to >= 0 && !meant && st.players[b.to].side === p.side, seen = seenFor(st, i);
   // (nor does he take his own pass off the man it is for: he may run along beside it)
   if (ours && i === b.kick && i === b.last && seg.v > SLOW_V) return null;
-  if ((b.shot >= 0 && seg.v > (foe ? SHOT_V : b.last === b.kick ? 7 : SHOT_V)) || (seen < 0 && !meant && seg.v > SLOW_V)) {
+  if ((b.shot >= 0 && seg.v > (foe ? SHOT_V : b.last === b.kick ? 7 : SHOT_V)) || (seen < 0 && !meant && seg.v > SLOW_V && (st.ai[p.side] || i !== st.ctl[p.side]))) {
     const u = touches(ax, ay, bx, by, BALL_R + (foe ? BODY + clamp(seen * LEG_V, 0, LEG) : THIN));
     return u <= 1 && zAt(u) < CHEST ? { i, u, how: 'block', z: zAt(u), meant: false, cut: false } : null;
+  }
+  // a hand's man: what touches his circle is his. (Not while a press waits for this ball: that one is met with the foot, first
+  // time; and what comes higher than his hip is met below.)
+  if (i === st.ctl[p.side] && !st.ai[p.side] && !ours && !(st.buf && st.buf[p.side])) {
+    const u = touches(ax, ay, bx, by, HAND_R + BALL_R);
+    if (u <= 1 && zAt(u) < HEAD_LOW) return { i, u, how: 'take', z: zAt(u), meant: true, cut: false, sure: true };
   }
   // 가로채기: a pass of the other side he reaches from further away
   const cut = foe && has(p, 'cut');
@@ -452,9 +473,11 @@ function upFor(st, c) {
   let foe = -1, near = SHOULDER;
   for (let o = (1 - p.side) * N; o < (1 - p.side) * N + N; o++) {
     const q = st.players[o], d = hyp(q.x - p.x, q.y - p.y);
-    if (d < near && q.pos !== 'GK' && !busy(q) && o !== st.ball.no) { near = d; foe = o; }
+    if (d < near && q.pos !== 'GK' && (!busy(q) || jumps(q)) && o !== st.ball.no) { near = d; foe = o; }
   }
-  return foe >= 0 && rnd(st) > clamp(0.5 + (p.ovr - st.players[foe].ovr) * 0.012 + (c.meant ? 0.08 : 0), 0.15, 0.85) ? foe : c.i;
+  if (foe < 0) return c.i;
+  const up = (jumps(p) ? UP_WINS : 0) - (jumps(st.players[foe]) ? UP_WINS : 0);
+  return rnd(st) > clamp(0.5 + (p.ovr - st.players[foe].ovr) * 0.012 + (c.meant ? 0.08 : 0) + up, 0.15, 0.85) ? foe : c.i;
 }
 
 /** Man c.i has met the ball: it is his, or it comes off him. */
@@ -465,7 +488,7 @@ function play(st, c, hands) {
   if (c.how === 'head') { hands.head(st, upFor(st, c), c); return; }
   const v = Math.round(clamp(c.z, 0, 3) * 10);
   if (c.how === 'take') {
-    const chance = seg.v <= SURE_V ? 1 : clamp(0.5 + (p.ovr - 80) * OVR_FX.touch + (c.meant ? 0.42 : 0) + (c.cut ? PS.cutTake : 0), 0.2, 0.98);
+    const chance = c.sure || seg.v <= SURE_V ? 1 : clamp(0.5 + (p.ovr - 80) * OVR_FX.touch + (c.meant ? 0.42 : 0) + (c.cut ? PS.cutTake : 0), 0.2, 0.98);
     if (chance >= 1 || rnd(st) < chance) {
       takeBall(st, c.i);
       event(st, 'touch', { actor: c.i, other: from, power, extra: c.meant ? 1 : 0 });
@@ -520,7 +543,7 @@ function carry(st) {
   const b = st.ball, i = b.owner, p = st.players[i], v = hyp(p.vx, p.vy), held = b.held > 0, down = busy(p);
   // on the run he pushes it a little ahead, again and again
   const at = footOf(st, i, held ? HANDS : FOOT + 0.1 * Math.min(1, v / 7) * Math.sin(st.tick * DT * 11));
-  const gx = at.x - b.x - p.vx * DT, gy = at.y - b.y - p.vy * DT, d = hyp(gx, gy), k = d > 1e-6 ? Math.min(d * STEP_IN, DRAW_V * DT) / d : 0;
+  const gx = at.x - b.x - p.vx * DT, gy = at.y - b.y - p.vy * DT, d = hyp(gx, gy), k = d > 1e-6 ? Math.min(d * STEP_IN, (d > 2 ? 2 : 1) * DRAW_V * DT) / d : 0;   // (one he has only just reached comes quicker)
   const px = b.x, py = b.y, pz = b.z;
   b.x += p.vx * DT + gx * k; b.y += p.vy * DT + gy * k;
   if (!held && hyp(b.x - p.x, b.y - p.y) < LEGS) {

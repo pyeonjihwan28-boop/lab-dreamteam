@@ -64,7 +64,7 @@ test('a man alone in front of him: he comes out, sets himself, and does not run 
 });
 
 test('his eyes: before he has seen the kick he does nothing for it, then he goes; a better one a little sooner', () => {
-  assert.ok(seesAfter({ ovr: 60 }) > seesAfter({ ovr: 100 }) + 0.03 && seesAfter({ ovr: 60 }) < 0.25 && seesAfter({ ovr: 124 }) > 0.11);
+  assert.ok(seesAfter({ ovr: 60 }) > seesAfter({ ovr: 100 }) + 0.03 && seesAfter({ ovr: 60 }) < 0.25 && seesAfter({ ovr: 124 }) > 0.07);
   const at = [];
   for (let s = 0; s < 24; s++) {
     const st = duel(30, (s % 3) * 15 - 15, { seed: 40 + s }), k = st.players[G];
@@ -81,7 +81,7 @@ test('no dice: near is harder than far at every distance, a corner harder than n
   const all = [0.5, 0.75, 1, 1.25, 1.5, 2].map((bx) => (at(bx, 0) + at(bx, 'far')) / 2);
   for (let i = 1; i < all.length; i++) assert.ok(all[i] <= all[i - 1] + 2, all.map((g) => g.toFixed(0)).join(' '));
   assert.ok(all[0] > 60 && all[2] > 18 && all[2] < 50 && all[4] < 20, all.map((g) => g.toFixed(0)).join(' '));
-  assert.ok(at(1, 'far') > at(1, 0) + 3);
+  assert.ok(at(1, 'far', 85, 120) > at(1, 0, 85, 120) + 3);
   const poor = at(1, 'far', 60, 120), good = at(1, 'far', 100, 120);
   assert.ok(good < poor * 0.65, `a 100 lets in ${good.toFixed(0)} %, a 60 ${poor.toFixed(0)}`);
 });

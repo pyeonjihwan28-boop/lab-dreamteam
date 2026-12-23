@@ -60,7 +60,7 @@ export function botInput(st, side) {
   // the tackle: near enough, and not at once - he waits for a moment as long as his patience is
   const q = b.owner >= 0 ? st.players[b.owner] : null, l = hyp(b.x - p.x, b.y - p.y);
   if (!q || q.side === side || !job || job.k !== 'press') return out;
-  if (out.wait <= 0 && l < 1.9 && st.mind[side].arrived > T(mindOf(st, side).patience) && !kicking(st, b.owner) && p.cd <= 0) { out.a += 1; out.wait = T(0.3); }
+  if (out.wait <= 0 && l < 1.9 && st.mind[side].arrived > T(mindOf(st, side).patience * st.mind[side].rush) && !kicking(st, b.owner) && p.cd <= 0) { out.a += 1; out.wait = T(0.3); }
   return out;
 }
 
@@ -100,7 +100,7 @@ export function helpers(st) {
     if (b.owner < 0 || st.players[b.owner].side === side) { roles[0] = -1; roles[1] = -1; } else roles[2] = -1;
     if (b.owner < 0 && b.to >= 0 && st.players[b.to].side === side && !(b.rcv && b.rcv.t <= 0)) roles[2] = -1;
     const pr = roles[0];
-    if (pr >= 0 && m.arrived <= T(mindOf(st, side).patience)) st.players[pr].cd = Math.max(st.players[pr].cd, 1);
+    if (pr >= 0 && m.arrived <= T(mindOf(st, side).patience * m.rush)) st.players[pr].cd = Math.max(st.players[pr].cd, 1);
     return roles;
   });
 }

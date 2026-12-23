@@ -10,6 +10,7 @@ function test(name, fn) { try { fn(); n += 1; console.log(`ok - ${name}`); } cat
 
 test('sceneOf: what the sound is told of a frame', () => {
   const st = createMatch({ seed: 5, ai: [false, true] });
+  st.phaseT = 96;   // (a short way in: STOPS.start is not this test's business)
   for (let i = 0; i < 160; i++) step(st, [{ mx: 1, my: 0, s: 1 }]);
   const f = frameOf(st), s = sceneOf(f, { me: 0, left: 148, venue: 'dirt' }), my = f.players[f.ctl[0]];
   assert.deepEqual(s, { phase: 'play', danger: f.danger, possession: f.ball.owner < 0 ? -1 : f.ball.owner < 7 ? 0 : 1, score: [0, 0], time: f.clock, left: 148, pace: Math.hypot(my.vx, my.vy), run: true, venue: 'dirt', man: f.ctl[0], has: f.ball.owner === f.ctl[0], men: f.players, ball: [f.ball.x, f.ball.y], win: -1 });

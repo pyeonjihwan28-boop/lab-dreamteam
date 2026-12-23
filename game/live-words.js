@@ -32,8 +32,8 @@ export const ACTS = Object.freeze({
   punch: { len: 0.45, hit: 0.1 },       // v = height
   throw: { len: 0.5, hit: 0.2 },
   punt: { len: 0.55, hit: 0.2 },
-  cheer: { len: 2.4, hit: -1 },         // v = 0 the scorer, 1.. the others
-  sad: { len: 2.4, hit: -1 },
+  cheer: { len: 3.4, hit: -1 },         // v = 0 the scorer, 1.. the others
+  sad: { len: 3.4, hit: -1 },
 });
 export const ACT_KINDS = Object.freeze(Object.keys(ACTS));
 

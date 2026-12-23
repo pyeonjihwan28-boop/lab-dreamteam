@@ -82,7 +82,7 @@ class Body {
   /** He stands here at once: a kick-off, a cut. */
   place(p) {
     this.x = p.x; this.y = p.y; this.a = this.aim = facing(p.dir); this.vx = p.vx || 0; this.vy = p.vy || 0; this.ax = 0; this.ay = 0; this.turning = 0;
-    this.ph = this.pace = this.seed; this.dph = 0; this.drop = 0; this.fx = this.fy = 0; this.sx = this.vx; this.sy = this.vy; this.wait = 0; this.wasLeft = false; this.act = null; this.name = ''; this.old = ''; this.rise = 9; this.lies = false; this.up = 0; this.hold = 0; this.guard = this.gk ? 0.5 : 0; this.alert = 0; this.nod = 0; this.see = 0; this.dive = null; this.cut = true; this.kickW = 0;
+    this.ph = this.pace = this.seed; this.dph = 0; this.drop = 0; this.fx = this.fy = 0; this.sx = this.vx; this.sy = this.vy; this.wait = 0; this.wasLeft = false; this.act = null; this.jump = 0; this.turnTo = 0; this.bf = this.hx = undefined; this.name = ''; this.old = ''; this.rise = 9; this.lies = false; this.up = 0; this.hold = 0; this.guard = this.gk ? 0.5 : 0; this.alert = 0; this.nod = 0; this.see = 0; this.dive = null; this.cut = true; this.kickW = 0;
     this.gf = 1; this.gr = 0; this.ahead = 0; this.effort = 0; this.half = 0;
     this.brace = 0; this.went = false; this.v = 0; this.run = 0; this.moved = 0; this.ox = this.oy = 0; this.level = 0; this.levelAt = 0; this.guess = null; this.pin = null; this.bx = this.by = 0; this.set = 0; this.hop = 0; this.meet = null; this.wx = 0; this.sideways = 0; this.idle = 0; this.tired = 0; this.lungs = this.seed * 9; this.shx = this.shy = 0; this.handW = 0; this.own = null; this.t = 0;
     this.ca = Math.cos(this.a); this.sa = Math.sin(this.a);
@@ -149,6 +149,7 @@ class Body {
     N[2][0] = lerp(0.65, 1, run) * fwd; N[2][1] = lerp(0.5 * fwd, 1.05 + 0.45 * e, run); N[2][2] = lerp(0.2 * fwd, 0.75 + 0.35 * e, run); N[2][3] = lerp(-0.2, -0.05, run) * fwd; N[2][4] = lerp(-0.1, 0.08, e) * fwd;
     for (const s of [LEFT, RIGHT]) {
       const ft = F[s], k = lane(s), sign = s ? 1 : -1, down = Math.floor(this.ph + s * 0.5) > Math.floor(was + s * 0.5);
+      if (down) this.trod = (this.trod || 0) + 1;
       if (taken[s]) { ft.on = false; ft.rush = 0; continue; }
       if (ft.rush > 0) { // the standing leg of a kick is needed now
         const g = clamp(dt / ft.rush, 0, 1); ft.rush -= dt; ft.f = lerp(ft.f, 0.1, g); ft.r = lerp(ft.r, k, g); ft.z = lerp(ft.z, 0, g); ft.h = lerp(ft.h, 0, g); ft.y = lerp(ft.y, 0.15, g);
@@ -319,7 +320,8 @@ export class Actors {
       let tx = o.x, ty = o.y, top = 0;
       if (i === g.who) { if (g.t < stop) { tx = g.tx; ty = g.ty; top = 7.6; } }
       else if (mate) {
-        const n = i % N, d = Math.hypot(sc.x - o.x, sc.y - o.y), a = 0.6 + n * 1.15, near = 2.3;
+        // (beside him and behind him, nobody before the man whose close-up is shown: view/show.js FACE)
+        const n = i % N, w = g.who % N, k = n < w ? n : n - 1, d = Math.hypot(sc.x - o.x, sc.y - o.y), a = [3.2, 6.22, 1.15, 2, 1.57][k % 5], near = k < 2 ? 4.7 : 6;
         // (to where he will be, not to where he is)
         if (g.t > 0.1 + 0.04 * n) { tx = sc.x + sc.vx * 0.5 + Math.cos(a) * near; ty = sc.y + sc.vy * 0.5 + Math.sin(a) * near * 0.8; top = d > 12 ? 13 : d > 5 ? 10.5 : 6; }
       } else if (Math.floor(i / N) !== Math.floor(g.who / N) && i % N !== N - 1 && (i % 3) === 0 && g.t > 0.7) { tx = o.x + (FIELD.w / 2 > o.x ? 3 : -3); ty = o.y; top = 1.3; }
@@ -422,7 +424,9 @@ export class Actors {
   /** A new act begins, or the old one is over (act = null). */
   begin(m, act, f) {
     const down = m.lies, before = m.name;
-    m.cut = true; m.turnTo = 0; m.left = false; m.jump = 0; if (act || !down) m.dive = null; m.lies = false;
+    // (bf, hx: where his boot and his hands go. A screen that stood still for a moment may see an act only after its contact:
+    // then they are found at once, not left without a number - he vanished for good)
+    m.cut = true; m.turnTo = 0; m.left = false; m.jump = 0; m.bf = undefined; if (act) m.hx = undefined; if (act || !down) m.dive = null; m.lies = false;
     if (!act) { m.tau = OUT_OF; if (down) { m.left = m.wasLeft; m.lies = true; m.wait = 0; } else m.name = ''; return; }
     m.rise = 9; m.tau = INTO[act.kind] || 0.07; m.name = act.kind;
     if (FLAT[act.kind]) { m.level = FLAT[act.kind]; m.levelAt = Math.abs(m.ca) < 0.15 ? (m.i & 1 ? Math.PI : 0) : m.ca > 0 ? 0 : Math.PI; } else if (act.kind === 'getup') { if (!m.level) { m.level = FLAT.fall; m.levelAt = m.ca > 0 ? 0 : Math.PI; } } else m.level = 0;
@@ -554,18 +558,21 @@ export class Actors {
     if (kind === 'tackle' || kind === 'slide' || kind === 'block' || name === 'trap') this.boot(m, q, u, act, f, true);
     // off the ground
     let air = 0;
-    if (jump) { const T = act.hit + 0.3, t = act.t; air = m.jump * (t < act.hit ? Math.sin((t / Math.max(0.02, act.hit)) * 1.571) : Math.max(0, Math.cos(((t - act.hit) / 0.3) * 1.571))); if (t > T) air = 0; q[A.hz] += air; const k = smooth(air / 0.12), lift = 0.06 * k; q[A.lf] = lerp(0.02, -0.12, k); q[A.lr] = -0.1; q[A.lz] = air + lift; q[A.lh] = 0.9 * k; q[A.rf] = lerp(0.06, 0.02, k); q[A.rr] = 0.1; q[A.rz] = air + lift * 2.2; q[A.rh] = 0.8 * k; }
+    if (jump) { const T = act.hit + 0.3, t = act.t, rise = Math.min(Math.max(0.02, act.hit), 0.26); air = m.jump * (t < act.hit ? Math.sin(Math.max(0, (t - act.hit + rise) / rise) * 1.571) : Math.max(0, Math.cos(((t - act.hit) / 0.3) * 1.571))); if (t > T) air = 0; q[A.hz] += air; const k = smooth(air / 0.12), lift = 0.06 * k; q[A.lf] = lerp(0.02, -0.12, k); q[A.lr] = -0.1; q[A.lz] = air + lift; q[A.lh] = 0.9 * k; q[A.rf] = lerp(0.06, 0.02, k); q[A.rr] = 0.1; q[A.rz] = air + lift * 2.2; q[A.rh] = 0.8 * k; }
     if (name === 'shot' && u > 0 && u < 0.6 && m.v > 3) { const hop = 0.05 * Math.sin((u / 0.6) * Math.PI); q[A.hz] += hop; }
     if (act) m.lies = (kind === 'slide' && act.t > 0.08) || (kind === 'fall' && act.t > 0.12) || (kind === 'dive' && act.t > 0.12) || (kind === 'getup' && u < 0.75);
     // what he was a moment ago runs out into what he is now
-    const p = m.p, off = m.off;
+    const p = m.p, off = m.off, legs = !GROUND.has(kind) && !m.lies && !up && !jump && name !== 'knees' && name !== 'sit' && name !== 'tumble';
+    // (his hips go on from where they would be without reach(): taken from where it had put them they sank a little more with every
+    // picture, on a quick screen until he was drawn metres under his own feet and only his shadow was left)
+    if (legs) p[A.hz] += m.drop;
     if (cut) { off.fill(0); m.cut = false; } else if (m.cut) { for (let k = 0; k < p.length; k++) off[k] = p[k] - q[k]; m.cut = false; } else { const k = Math.exp(-dt / m.tau); for (let i = 0; i < off.length; i++) off[i] *= k; }
     for (let k = 0; k < p.length; k++) {
       const s = IS_FOOT[k]; if (s >= 0 && !taken[s]) { p[k] = q[k]; off[k] = 0; continue; }
       const v = q[k] + off[k], g = FASTEST[k] * dt; p[k] = cut ? v : clamp(v, p[k] - g, p[k] + g);
     }
     p[A.lz] = Math.max(0, p[A.lz]); p[A.rz] = Math.max(0, p[A.rz]);
-    if (!GROUND.has(kind) && !m.lies && !up && !jump && name !== 'knees' && name !== 'sit' && name !== 'tumble') m.reach(p, dt); else m.drop = 0;
+    if (legs) m.reach(p, dt); else m.drop = 0;
     for (const s of [LEFT, RIGHT]) if (taken[s]) { const o = FOOT[s], ft = m.feet[s]; ft.f = p[o[0]]; ft.r = p[o[1]]; ft.z = p[o[2]]; ft.h = p[o[3]]; ft.y = p[o[4]]; }
     this.gloves(m, f, act, u, dt, cut);
     solve(p, m.x + m.shx, m.y + m.shy, m.a, m.j, { tall: m.look.tall, wide: m.look.wide, hands: m.handW > 0.01 ? m.hands : null });
@@ -587,7 +594,7 @@ export class Actors {
   boot(m, q, u, act, f, still = false) {
     const B = this.ball, o = FOOT[m.left ? LEFT : RIGHT], w = still ? (u <= 0 ? smooth(1 + u) : 1 - smooth(u / 0.55)) : u <= 0 ? smooth((u + 0.42) / 0.42) : 1 - smooth(u / 0.16);
     if (!(w > 0) || Math.hypot(B.x - m.x, B.y - m.y) > 5.5) return;
-    if (u <= 0 || still) { const back = BALL_R * 0.98, d = still ? m.a : facing(act.dir), c = Math.cos(d), s = Math.sin(d), l = Math.hypot(c, KY * s) || 1, x = B.x - (c / l) * back, y = B.y - ((KY * s) / l) * back; m.bf = clamp(m.F(x, y), -0.3, 0.8); m.br = clamp(m.R(x, y), -0.45, 0.45); m.bz = clamp((B.z * UP) / (KZ * m.u) + 0.05, 0.03, 0.95); }
+    if (u <= 0 || still || m.bf === undefined) { const back = BALL_R * 0.98, d = still ? m.a : facing(act.dir), c = Math.cos(d), s = Math.sin(d), l = Math.hypot(c, KY * s) || 1, x = B.x - (c / l) * back, y = B.y - ((KY * s) / l) * back; m.bf = clamp(m.F(x, y), -0.3, 0.8); m.br = clamp(m.R(x, y), -0.45, 0.45); m.bz = clamp((B.z * UP) / (KZ * m.u) + 0.05, 0.03, 0.95); }
     q[o[0]] = lerp(q[o[0]], m.bf, w); q[o[1]] = lerp(q[o[1]], m.br, w); q[o[2]] = lerp(q[o[2]], m.bz, w);
   }
 
@@ -603,9 +610,9 @@ export class Actors {
   gloves(m, f, act, u, dt, cut) {
     const B = this.ball, kind = act ? act.kind : '', has = f.ball.owner === m.i && this.holds(m, f), at = kind === 'dive' || kind === 'catch' || kind === 'parry' || kind === 'punch';
     const free = kind === 'throw' || (kind === 'punt' && act.t > act.hit * 0.3) || (kind === 'dive' && u > 0 && u < 0.6);
-    const want = has ? (free ? 0 : 1) : !act && m.wx > 0 ? m.wx : at ? (u <= 0 ? smooth((u + 0.75) / 0.6) : 1 - smooth((u - 0.02) / 0.3)) : 0;
+    const near = Math.hypot(B.x - m.x, B.y - m.y) < 6, want = !has && at && m.hx === undefined && !near ? 0 : has ? (free ? 0 : 1) : !act && m.wx > 0 ? m.wx : at ? (u <= 0 ? smooth((u + 0.75) / 0.6) : 1 - smooth((u - 0.02) / 0.3)) : 0;
     m.handW += (want - m.handW) * (cut ? 1 : part(dt, want > m.handW ? 0.028 : 0.06));
-    if (!has && at && u <= 0) { m.hx = B.X; m.hy = B.Y; m.hz = (B.z * UP + 0.55) / (KZ * m.u); }
+    if (!has && at && (u <= 0 || m.hx === undefined)) { m.hx = B.X; m.hy = B.Y; m.hz = (B.z * UP + 0.55) / (KZ * m.u); }
     // the dive carries him as far as the ball asks
     const size = { tall: m.look.tall, wide: m.look.wide }, J = JOINT, j = m.j; let sx = 0, sy = 0;
     if (kind === 'header' && u <= 0.02) {
@@ -619,6 +626,7 @@ export class Actors {
     }
     const k = cut ? 1 : part(dt, kind === 'dive' ? 0.035 : kind === 'header' && u <= 0.02 ? 0.02 : 0.16); if (kind !== 'dive' || u <= 0 || cut) { m.shx += (sx - m.shx) * k; m.shy += (sy - m.shy) * k; }
     if (has) { solve(m.p, m.x + m.shx, m.y + m.shy, m.a, j, size); this.carry(m, f, dt, cut); m.hx = B.X; m.hy = B.Y; m.hz = (B.z * UP + 0.55) / (KZ * m.u); }
+    if (m.hx === undefined) m.handW = 0;
     if (m.handW > 0.01) {
       // one glove each side of it
       const rx = -m.sa, ry = KY * m.ca, l = Math.hypot(rx, ry) || 1, g = B.r * (has || kind === 'catch' ? 0.8 : 0.42);

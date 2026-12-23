@@ -285,8 +285,10 @@ function howHTML() {
               ${row(`${k('스페이스')} 짧게`, '<b>패스</b> · 동료 쪽 방향을 누른 채면 스루 패스', true)}
               ${row(`${k('스페이스')} 길게`, '<b>슛</b> · 오래 누를수록 강함', true)}
               ${row(`공이 없을 때 ${k('스페이스')}`, '<b>태클</b>', true)}
-              ${row(k('Shift'), '<b>드리블</b> · 수비수 돌파, 게이지가 차야 다시 사용', true)}
-              ${row('노란 원', '상대가 공을 가졌을 때 <b>태클 범위</b> · 공이 흐를 때 <b>공 잡는 범위</b>')}
+              ${row(`공중볼에 ${k('스페이스')}`, '<b>점프 헤딩</b> · 골대 앞에서는 슛')}
+              ${row(k('Shift'), '<b>전력 질주</b> · 수비할 때도 사용, 공을 가지고 누르면 <b>드리블</b> 돌파', true)}
+              ${row('흰 원', '공이 원에 닿으면 <b>바로 잡음</b>')}
+              ${row('노란 원', '상대가 공을 가졌을 때 <b>태클 범위</b>')}
               ${row('화면', '공을 따라 이동 · 화면 밖 우리 팀은 가장자리의 <b>화살표와 이름</b>')}
             </ul>
             <button type="button" class="lv-fxbtn" id="lv-fx" data-act="fx" aria-pressed="true">화면 흔들림과 번쩍임 켜짐</button>
@@ -915,7 +917,7 @@ class LiveScreen {
           <button type="button" class="lv-btn is-b" id="lv-b">${tabler('ball-football', 20)}슛<small>태클</small></button>
         </div>
       </div>
-      <p class="lv-help" id="lv-help">이동 <b>방향키</b> 또는 <b>W A S D</b> · <b>스페이스</b> 짧게 누르면 패스, 길게 누르면 슛, 공이 없을 때는 태클. 오래 누를수록 선수 아래의 슛 게이지가 차서 더 세게 차요. 앞에 있는 동료 쪽으로 방향을 누른 채 패스하면 스루 패스. 공을 가지고 <b>Shift</b>(또는 <b>C</b>)를 누르면 드리블로 수비수를 뚫고 나가요. 플레이스타일이 있는 선수는 이름 옆에 로고가 보이고, 발동되면 그 선수 옆에 로고가 떠요. 공을 가진 선수, 공에 가장 가까운 선수를 내가 움직여요${this.practice ? '. 연습이라 보상과 기록은 없어요' : this.cup ? '. 온라인 토너먼트라서 지면 탈락이에요' : this.bet > 0 ? '. 이기면 건 코인을 모두 가져가요' : this.fromFriends ? '. 친선 경기라서 코인과 트로피는 그대로예요' : this.friendly ? '. 코인과 트로피는 그대로예요' : half && G.BESTXI_HALVES ? '. 베스트 VII라서 보상과 트로피가 절반이에요' : ''}.</p>
+      <p class="lv-help" id="lv-help">이동 <b>방향키</b> 또는 <b>W A S D</b> · <b>스페이스</b> 짧게 누르면 패스, 길게 누르면 슛, 공이 없을 때는 태클, 공이 떠서 올 때는 점프 헤딩. 오래 누를수록 선수 아래의 슛 게이지가 차서 더 세게 차요. 앞에 있는 동료 쪽으로 방향을 누른 채 패스하면 스루 패스. 공을 가지고 <b>Shift</b>(또는 <b>C</b>)를 누르면 드리블로 수비수를 뚫고 나가요. 공이 없을 때 <b>Shift</b>를 누르고 있으면 전력 질주, <b>Q</b>는 선수 교체. 플레이스타일이 있는 선수는 이름 옆에 로고가 보이고, 발동되면 그 선수 옆에 로고가 떠요. 공을 가진 선수, 공에 가장 가까운 선수를 내가 움직여요${this.practice ? '. 연습이라 보상과 기록은 없어요' : this.cup ? '. 온라인 토너먼트라서 지면 탈락이에요' : this.bet > 0 ? '. 이기면 건 코인을 모두 가져가요' : this.fromFriends ? '. 친선 경기라서 코인과 트로피는 그대로예요' : this.friendly ? '. 코인과 트로피는 그대로예요' : half && G.BESTXI_HALVES ? '. 베스트 VII라서 보상과 트로피가 절반이에요' : ''}.</p>
     </div>`;
     this.showHow(true, this.hold ? 0 : howSeen() < HOW_FIRST_N ? HOW_FIRST_MS : HOW_LATER_MS);
     this.drawHow();
@@ -996,11 +998,11 @@ class LiveScreen {
     clearTimeout(this.sig.t[kind]);
     if (down) {
       el.querySelector('kbd').textContent = this.input.names[kind === 'space' ? 'kick' : 'run'];
-      if (kind === 'shift') lab.textContent = this.onBall() ? '드리블 · 질주' : '질주 · 짧게 누르면 선수 교체';
+      if (kind === 'shift') lab.textContent = this.onBall() ? '드리블 · 질주' : '전력 질주';
       if (kind === 'space') {
         this.sig.mine = this.onBall();
         this.sig.at = this.clock();
-        lab.textContent = this.sig.mine ? '패스 · 길게 누르면 슛' : '태클';
+        lab.textContent = this.sig.mine ? '패스 · 길게 누르면 슛' : this.inAir() ? '점프 · 헤딩' : '태클';
         clearTimeout(this.sig.hold);
         if (this.sig.mine) this.sig.hold = setTimeout(() => { if (this.input.spaceDown && el.isConnected) lab.textContent = '슛 모으는 중'; }, HOLD_MS);
       }
@@ -1021,6 +1023,8 @@ class LiveScreen {
 
   /** The man I steer has the ball; a pass is on its way to him. */
   onBall() { const f = this.film.newest; return !!f && f.ball.owner === f.ctl[this.me]; }
+  /** A ball that is nobody's is up in the air, not far from the man I steer: the kick key is his jump (live-kick.js jump). */
+  inAir() { const f = this.film.newest, p = f && f.players && f.players[f.ctl[this.me]]; return !!p && f.ball.owner < 0 && (f.ball.z || 0) > 1.2 && Math.hypot(f.ball.x - p.x, f.ball.y - p.y) < 12; }
   onItsWay() { const f = this.film.newest; return !!f && f.ball.owner < 0 && f.ball.to >= 0 && f.ball.to === f.ctl[this.me]; }
 
   /** 일시정지 is on. */

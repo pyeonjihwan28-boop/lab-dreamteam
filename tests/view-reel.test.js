@@ -1,0 +1,50 @@
+// The scenes of a match that was not played by hand (view/reel.js): attacks the engine plays, the same ones for the same match. node tests/view-reel.test.js
+import assert from 'node:assert/strict';
+import { FORMATIONS } from '../game/data.js';
+import { N, TICK_HZ, frameOf } from '../game/live-sim.js';
+import { again, attack, createReel, dice, lineOf, search } from '../game/view/reel.js';
+
+let n = 0, bad = 0;
+function test(name, fn) { try { fn(); n += 1; console.log(`ok - ${name}`); } catch (e) { bad += 1; console.log(`FAIL - ${name}\n  ${e && e.stack}`); } }
+const find = (o) => { const g = search(o); let q = g.next(), pieces = 0, long = 0; while (!q.done) { const t = performance.now(); q = g.next(); long = Math.max(long, performance.now() - t); pieces += 1; } return { film: q.value, pieces, long }; };
+
+test('an attack is a number: twice the same, with everybody on the pitch and the ball at a midfielder of that side', () => {
+  for (const side of [0, 1]) for (const seed of [1, 77, 9e8]) {
+    const [a, b] = [attack(side, seed), attack(side, seed)];
+    assert.equal(JSON.stringify(a.st), JSON.stringify(b.st));
+    assert.equal(Math.floor(a.st.ball.owner / N), side); assert.equal(a.st.players[a.st.ball.owner].pos, 'MF');
+    for (const p of a.st.players) assert.ok(p.x > 0 && p.x < 157.5 && p.y > 0 && p.y < 102);
+  }
+  const d = dice(0); assert.ok([1, 2, 3].every(() => { const v = d(); return v > 0 && v < 1; }));
+});
+
+test('it finds a goal of the side that scored, by a man of the field, and shows that very goal; found in small pieces', () => {
+  for (const [side, seed, forms] of [[0, 5, null], [1, 6, null], [0, 70000, ['321', '231']], [1, 123456789, ['222', '222']]]) {
+    const { film, pieces } = find({ side, goal: true, seed, forms });
+    assert.ok(film, `side ${side} seed ${seed}`); assert.equal(film.kind, 'goal'); assert.ok(pieces > 3);
+    const A = again(film); assert.ok(A.st.tick >= film.from && film.at - film.from <= 5.4 * TICK_HZ + 1);
+    let k = 0; const ins = A.D.side; assert.equal(ins, side);
+    assert.equal(frameOf(A.st).goals.length, 0, 'it begins before the goal');
+    assert.ok(film.slot >= 0 && A.st.players[side * N + film.slot].pos !== 'GK'); k += 1; assert.equal(k, 1);
+  }
+});
+
+test('a chance is no goal', () => { for (const side of [0, 1]) { const { film } = find({ side, goal: false, seed: 11 + side }); assert.ok(film && ['save', 'post', 'miss'].includes(film.kind)); assert.equal(film.slot, -1); } });
+
+test('seven men stand where their positions say, whoever they are', () => {
+  for (const f of Object.values(FORMATIONS)) {
+    const men = f.slots.map((s, i) => ({ name: `m${i}`, pos: s.pos })), l = lineOf(men.slice().reverse(), 'strange');
+    assert.equal(l.players.length, 7); FORMATIONS[l.formation].slots.forEach((s, i) => assert.equal(l.players[i].pos, s.pos)); assert.equal(new Set(l.players).size, 7);
+    assert.equal(lineOf(men, f.id).formation, f.id);
+  }
+});
+
+test('without a canvas there is no player of scenes', () => {
+  const el = () => ({ style: {}, dataset: {}, children: [], className: '', innerHTML: '', setAttribute() {}, append() {}, prepend() {}, remove() {}, addEventListener() {}, removeEventListener() {}, querySelector: () => el(), get ownerDocument() { return doc; }, clientWidth: 0, clientHeight: 0 });
+  const doc = { createElement: () => el(), defaultView: { addEventListener() {}, removeEventListener() {} } };
+  const men = FORMATIONS['222'].slots.map((s, i) => ({ id: `a${i}`, name: `m${i}`, pos: s.pos, ovr: 80 }));
+  assert.equal(createReel({ box: el(), home: { name: 'a', players: men }, away: { name: 'b', players: men } }), null);
+});
+
+console.log(`\n${n} passed, ${bad} failed`);
+if (bad) process.exitCode = 1;

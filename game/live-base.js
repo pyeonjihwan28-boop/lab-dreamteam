@@ -110,11 +110,13 @@ export const ownGoalX = (side) => (side === 0 ? 0 : FIELD.w);
  *   save            a keeper's chance to hold a shot per OVR point around 80 (.005)
  *   touch           the chance to take a fast ball per OVR point around 80 (.006)
  */
-export const OVR_FX = Object.freeze({ top: 110, runMin: 7.3, runSpan: 2.9, thruErr: 0.001, passErr: 0.0013, shotErr: 0.0009, shotSpeed: 0.12, tackle: 0.011, steal: 0.0011, save: 0.009, touch: 0.01 });
+export const OVR_FX = Object.freeze({ top: 110, runMin: 8.4, runSpan: 4, thruErr: 0.0016, passErr: 0.002, shotErr: 0.0015, shotSpeed: 0.2, tackle: 0.017, steal: 0.0017, save: 0.009, touch: 0.015 });
 
 export function maxSpeed(p) {
   // quicker since 2026-12-20 (the user's "선수 더빠르게 움직이게": 6.2 and 6.7..8.2 before)
-  if (p.pos === 'GK') return 7.0;
+  // and again since 2026-12-23 ("더 빨리 뛰게", after a match by hand): 8.4 .. 12.4, 7.3 .. 10.2 before;
+  // the wider spread is "선수 능력치마다 차이 나게", the same day
+  if (p.pos === 'GK') return 7.8;
   // a wider spread by OVR since the user's "능력치에 따라 차이 더 크게" (2026-12-20): 7.3 (OVR 60) .. 10.2 (OVR 124);
   // 7.8 .. 9.5 over OVR 70 .. 124 before
   return OVR_FX.runMin + clamp((p.ovr - 60) / 64, 0, 1) * OVR_FX.runSpan;

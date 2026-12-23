@@ -35,12 +35,15 @@ function lettersToCome() {
 function moodOf(ev, f) {
   const by = ev.actor >= 0 && ev.actor < 7 ? 0 : 1, right = ev.x > FIELD.w / 2 ? 1 : 0;
   switch (ev.name) {
-    case 'goal': case 'own': return ['joy', ev.extra ? 1 : 0];
+    // (a goal that levels a match is louder than the third of three, one that puts a side ahead louder still)
+    case 'goal': case 'own': { const s = ev.extra ? 1 : 0, d = f ? f.score[s] - f.score[1 - s] : 1; return ['joy', s, { ms: d === 1 ? 6400 : d === 0 ? 5800 : 4400 }]; }
     case 'pkin': return ['joy', by, { ms: 2600 }];
     case 'pkno': return ['joy', 1 - by, { ms: 2600 }];
     case 'miss': case 'post': case 'bar': return ['groan', right ? 0 : 1];
     case 'parry': case 'catch': return ev.extra ? ['clap', by] : null;
     case 'shot': case 'power': case 'finesse': case 'volley': case 'chip': return ['rise', -1, { reach: 90 }];
+    // the pass that opens the way: near a goal the people behind it stand up before the shot is there
+    case 'through': case 'long': case 'lob': return Math.min(ev.x, FIELD.w - ev.x) < 58 ? ['rise', -1, { reach: 70, ms: 1300 }] : null;
     case 'dribble': return ['clap', by, { ms: 800, reach: 45 }];
     case 'slide': case 'steal': return ev.extra ? ['clap', by, { ms: 1000, reach: 60 }] : null;
     case 'whistle': return ev.extra ? ['clap', -1] : null;

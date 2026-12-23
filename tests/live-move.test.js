@@ -33,11 +33,11 @@ function go(st, seconds, input = {}, each = () => false) {
 }
 const TOP = maxSpeed({ pos: 'FW', ovr: 85 });
 
-test('starting: nine tenths of his speed after about a quarter of a second, and the first metre does not wait', () => {
+test('starting: my man has nine tenths of his speed after a sixth of a second, and the first metre does not wait', () => {
   for (const ball of [true, false]) {
     const { st, me } = lab({ ball });
     const x0 = me.x, t = go(st, 2, { mx: 1, my: 0 }, () => speed(me) >= 0.9 * TOP) / TICK_HZ;
-    assert.ok(t >= 0.22 && t <= 0.3, `${t.toFixed(3)} s with${ball ? '' : 'out'} the ball`);
+    assert.ok(t >= 0.12 && t <= 0.2, `${t.toFixed(3)} s with${ball ? '' : 'out'} the ball`);
     assert.ok(me.x - x0 > 1, `${(me.x - x0).toFixed(2)} m on his way`);
     go(st, 1, { mx: 1, my: 0 });
     assert.ok(Math.abs(speed(me) - TOP) < 0.02, 'his full speed, the same with the ball and without');
@@ -48,26 +48,26 @@ test('starting: nine tenths of his speed after about a quarter of a second, and 
   assert.ok(me.vy > 2.5 && Math.atan2(me.dy, me.dx) - was > 0.5, `${me.vy.toFixed(1)} m/s, turned by ${(Math.atan2(me.dy, me.dx) - was).toFixed(2)}`);
 });
 
-test('braking and turning cost something: a metre in a corner, four tenths of a second right round, and never a brick wall', () => {
+test('braking and turning cost something: a metre in a corner, a quarter of a second right round, and never a brick wall', () => {
   const full = () => { const o = lab({ ball: false }); go(o.st, 1.2, { mx: 1, my: 0 }); return o; };
   let most = 0;
   const each = (me) => { let v = [me.vx, me.vy]; return () => { most = Math.max(most, hyp(me.vx - v[0], me.vy - v[1]) * TICK_HZ); v = [me.vx, me.vy]; }; };
   { // right round
     const { st, me } = full(), look = each(me);
     const t = go(st, 2, { mx: -1, my: 0 }, () => { look(); return me.vx <= -0.8 * TOP; }) / TICK_HZ;
-    assert.ok(t >= 0.3 && t <= 0.5, `${t.toFixed(2)} s`);
+    assert.ok(t >= 0.18 && t <= 0.33, `${t.toFixed(2)} s`);
   }
   { // a corner
     const { st, me } = full(), look = each(me), x0 = me.x;
     go(st, 2, { mx: 0, my: 1 }, () => { look(); return Math.abs(me.vx) < 0.1 * TOP; });
-    assert.ok(me.x - x0 >= 1 && me.x - x0 <= 2.5, `${(me.x - x0).toFixed(2)} m on in the old direction`);
+    assert.ok(me.x - x0 >= 0.5 && me.x - x0 <= 1.6, `${(me.x - x0).toFixed(2)} m on in the old direction`);
   }
   { // the stick let go
     const { st, me } = full(), look = each(me), x0 = me.x;
     const t = go(st, 2, {}, () => { look(); return speed(me) < 0.4; }) / TICK_HZ;
-    assert.ok(t > 0.15 && t < 0.4 && me.x - x0 > 0.6 && me.x - x0 < 1.6, `${t.toFixed(2)} s, ${(me.x - x0).toFixed(2)} m`);
+    assert.ok(t > 0.12 && t < 0.4 && me.x - x0 > 0.45 && me.x - x0 < 1.6, `${t.toFixed(2)} s, ${(me.x - x0).toFixed(2)} m`);
   }
-  assert.ok(most <= 45, `${most.toFixed(1)} m/s² at the most`);
+  assert.ok(most <= 115, `${most.toFixed(1)} m/s² at the most`);
   // a small change of direction costs next to nothing
   const { st, me } = full();
   let least = TOP;
@@ -84,11 +84,11 @@ test('전력 질주: 1.3 times as fast with and without the ball, paid from a br
   }
   // round and round, so that the boards are not in the way
   const ring = (s) => (t) => ({ mx: Math.cos(t / 60), my: Math.sin(t / 60), s });
-  const { st, me } = lab({ ball: false, x: 80 });
+  const { st, me } = lab({ x: 80 });   // (with the ball: without it a hand's man needs none, see below)
   const t = go(st, 20, ring(1), () => me.sta <= 0) / TICK_HZ;
   assert.ok(Math.abs(t - SPRINT_S) < 0.6, `${t.toFixed(1)} s`);
   go(st, 1, ring(1));
-  assert.ok(speed(me) > 0.95 * TOP && me.run === 0, 'out of breath he runs on as always');
+  assert.ok(speed(me) > 1.08 * TOP && speed(me) < 1.2 * TOP, 'out of breath the key gives him half as much');
   const low = me.sta;
   go(st, 4, ring(0));
   assert.ok(me.sta > low + 0.2, `jogging gives it back (${me.sta.toFixed(2)})`);
@@ -410,6 +410,15 @@ test('a kick-off: everybody stands, and has most of his breath again', () => {
   step(st, []);
   assert.equal(st.phase, 'ready');
   assert.ok(st.players.every((p) => p.sta >= 0.3 && !p.spent && !p.gear && !p.lunge && !p.vx));
+});
+
+// the user's "수비시에 shift 눌러도 가속하게" (2026-12-23): the man one takes over in defence has mostly run himself out
+test('전력 질주 without the ball needs no breath: a man who has none sprints as long as the key is down, and has some back for the ball', () => {
+  const { st, me } = lab({ ball: false }); me.sta = 0; me.spent = 1; st.swT = [1e8, 1e8];
+  for (let i = 0; i < T(1); i++) step(st, [{ mx: 1, my: 0, s: 1 }, {}]);
+  assert.ok(speed(me) > maxSpeed(me) * SPRINT_K * 0.97, `${speed(me).toFixed(1)} m/s`);
+  for (let i = 0; i < T(3); i++) step(st, [{ mx: 1, my: 0, s: 1 }, {}]);
+  assert.ok(!me.spent && me.sta > 0.2, `breath ${me.sta.toFixed(2)}`);
 });
 
 console.log(`\n${n} passed, ${bad} failed`);

@@ -33,9 +33,11 @@ const ENDS = new Set(['post', 'bar', 'parry', 'catch', 'board', 'touch', 'steal'
  * dry hairs of the design system's stroke (match.js kick). It lies where the ball is drawn, so it climbs with a high ball.
  */
 const HAIRS = [[0.1, 0.8, 1.05, 0.62, 0], [0.3, 0.95, -1.1, 0.55, 0], [0.42, 0.88, 2.2, 0.34, 0], [0.2, 0.66, -2, 0.26, 0], [0.6, 0.98, 1.7, 0.26, 0], [0.02, 1, 0, 0.8, 1], [0.3, 0.92, 1.5, 0.24, 1], [0.46, 0.95, -1.5, 0.2, 1], [0.05, 0.6, -0.95, 0.14, 1]];   // from, to, aside, wide, layer
+/** No stroke is drawn on for longer than this (ms), and none stays on the picture (the user's "슈팅이펙트도 안남게", 2026-12-23: after a goal it stood there until the kick-off). */
+const LASTS = 1100;
 class Stroke {
   constructor() { this.x = new Float32Array(72); this.y = new Float32Array(72); this.l = new Float32Array(72); this.n = 0; this.live = false; this.gone = Infinity; }
-  begin(x, y, w, ink, seed) { this.n = 0; this.live = true; this.gone = Infinity; this.hold = false; this.w = w; this.ink = ink; this.seed = seed; this.add(x, y, true); }
+  begin(x, y, w, ink, seed, now) { this.n = 0; this.live = true; this.gone = Infinity; this.last = now + LASTS; this.w = w; this.ink = ink; this.seed = seed; this.add(x, y, true); }
   add(x, y, force) {
     const n = this.n, d = n ? Math.hypot(x - this.x[n - 1], y - this.y[n - 1]) : 0;
     if (n && !force && d < 0.9) return;
@@ -45,7 +47,8 @@ class Stroke {
   /** The shot is over: the stroke stays for `ms`, then it dries from the boot to the ball. */
   end(now, ms) { if (!this.live) return; this.live = false; this.gone = now + ms; }
   draw(ctx, now, calm) {
-    const all = this.n > 1 ? this.l[this.n - 1] - (this.live ? 1.5 : 0.6) : 0, dry = this.hold ? 0 : Math.max(0, (now - this.gone) / 260);
+    if (this.live && now > this.last) this.end(now, 0);
+    const all = this.n > 1 ? this.l[this.n - 1] - (this.live ? 1.5 : 0.6) : 0, dry = Math.max(0, (now - this.gone) / 260);
     if (all < 2.4) return;
     if (dry >= 1 || (calm && dry > 0)) { this.n = 0; return; }
     const N = 12, p = [0, 0, 0, 0];
@@ -117,10 +120,11 @@ export class Fx {
   /** Something happened, at the moment it is drawn. */
   cue(ev, f, now, calm) {
     const { name, power = 0 } = ev, ball = f && f.ball, st = this.stroke, side = ev.actor >= 0 ? (ev.actor < 7 ? 0 : 1) : 0;
-    if (ENDS.has(name) && st.live) st.end(now, name === 'net' || name === 'pkin' ? 700 : 240);
-    if (name === 'goal' || name === 'own') { st.hold = st.n > 1 && !(st.gone < now); this.joy = { side: ev.extra ? 1 : 0, actor: ev.actor, own: name === 'own', x: ev.x, y: ev.y, t0: now, off: 0, px: null, py: 0 }; }
-    if (name === 'whistle') { st.hold = false; st.n = 0; this.joy = null; }
-    if (SHOTS.has(name)) { const p = raised(ev.x, ev.y, ev.z || 0); st.begin(p[0], p[1], 0.62 + 0.4 * power, this.inks[side], (this.seed += 1) % 97); }
+    if (ENDS.has(name) && st.live) st.end(now, name === 'net' || name === 'pkin' ? 160 : 60);
+    if (name === 'goal' || name === 'own') { st.end(now, 160); this.joy = { side: ev.extra ? 1 : 0, actor: ev.actor, own: name === 'own', x: ev.x, y: ev.y, t0: now, off: 0, px: null, py: 0 }; }
+    if (name === 'whistle' || name === 'end') { st.live = false; st.n = 0; }
+    if (name === 'whistle') this.joy = null;
+    if (SHOTS.has(name)) { const p = raised(ev.x, ev.y, ev.z || 0); st.begin(p[0], p[1], 0.62 + 0.4 * power, this.inks[side], (this.seed += 1) % 97, now); }
     if (name === 'end' && this.cup && f && (f.win >= 0 || f.score[0] !== f.score[1])) this.party = { side: f.win >= 0 ? f.win : f.score[1] > f.score[0] ? 1 : 0, t0: now };
     if (calm) return;
     const dirt = this.v.ground === 'dirt', few = this.low ? 0.5 : 1;
@@ -141,8 +145,7 @@ export class Fx {
       if (goes || now >= kick.until) { this.kick = null; this.spray(kick.x, kick.y, goes ? b.vx : p ? Math.cos(p.dir) : 0, goes ? b.vy : p ? Math.sin(p.dir) : 0, kick.n, kick.power, now); }
     }
     if (st.live) { const b = f.ball, p = raised(b.x, b.y, b.z); if (b.owner >= 0) st.end(now, 200); else st.add(p[0], p[1]); }
-    const j = this.joy, over = f.phase !== 'goal' && (!j || now - j.t0 > 300);          // the match goes on: stroke and light are done
-    if (st.hold && over) { st.hold = false; st.gone = now; }
+    const j = this.joy, over = f.phase !== 'goal' && (!j || now - j.t0 > 300);          // the match goes on: the light is done
     if (j && over && !j.off) j.off = now;
     f.players.forEach((p, i) => {
       const a = p.act, down = a && ((a.kind === 'slide' && a.t > 0.06) || (a.kind === 'dive' && a.t > 0.34)), m = this.on.get(i);

@@ -4,8 +4,8 @@
 //   the way       방향키 or W A S D · the stick · the left stick
 //   the kick key  스페이스: with the ball a short press passes, held for HOLD_MS it shoots, without the ball it tackles (the user's
 //                 "패스 슈팅 다 스페이스로", "그리고 수비도 스페이스", 2026-12-20)
-//   the run key   Shift, held: 전력 질주. Pressed with the ball where a defender is: 드리블, as ever. Tapped without the ball:
-//                 another player (2026-12-23)
+//   the run key   Shift, held: 전력 질주. With the ball and without, breath or none in defence (live-move.js breathe). Pressed with
+//                 the ball where a defender is: 드리블, as ever
 // The rest (KEYS) is for those who want it: passes and shots with keys of their own, through balls, lobs, the plans.
 
 import { PAD, padNames, readPad } from './live-pad.js';
@@ -35,16 +35,14 @@ const CROSS = { [PAD.UP]: 3, [PAD.LEFT]: 1, [PAD.RIGHT]: 2, [PAD.DOWN]: 4 };   /
 const COUNT = { pass: 'a', skill: 'c', through: 'g', lob: 'l', other: 'w' };
 
 /** Space held this long with the ball is a shot; let go sooner it is a pass (ms). */
-export const HOLD_MS = 220;
+export const HOLD_MS = 180;
 /**
  * The shot gauge is full after this long (ms); the shot then goes by itself. Its power grows from HOLD_MS on. (900 until
- * 2026-12-23: with a defender coming a full shot took too long to gather.)
+ * 2026-12-23: with a defender coming a full shot took too long to gather; 750 until the user's "슈팅 게이지 더 빨리 차게", the same day.)
  */
-export const CHARGE_MS = 750;
+export const CHARGE_MS = 480;
 /** A button that only passes (패스 on the screen, A on a pad), held this long: the ball goes high. Longer than a slow tap. */
 export const LOB_MS = 260;
-/** The run key let go sooner than this (ms) was tapped. */
-export const TAP_MS = 200;
 /** The ball lost less than this long ago (ms): what was meant for it (드리블) does not become a change of player. */
 const JUST_LOST_MS = 400;
 /**
@@ -98,7 +96,6 @@ export class MatchInput {
     this.pad = { on: false, id: '', down: 0, mx: 0, my: 0, still: true, flick: false, rest: false };
     this.press = { a: 0, b: 0, c: 0, g: 0, l: 0, w: 0, x: 0, r: 0 };
     this.runs = new Set();                                                   // who holds 전력 질주: 'keys' | 'touch' | 'pad'
-    this.tap = null;                                                         // the run key went down: { t0, free (the ball was not mine) }
     this.power = 70;
     this.charge = null;                                                      // the kick being gathered: { kind, by, t0, timer }
     this.hadAt = -1e9;                                                       // when I last had the ball
@@ -198,10 +195,16 @@ export class MatchInput {
     if (what === 'mic') { if (fresh && host.mic()) e.preventDefault(); return; }
     if (!what) return;
     e.preventDefault();
-    if (e.repeat) return;
+    if (e.repeat) {
+      // a key that is held and that nobody here knows of any more (the window had lost the keyboard for a moment): it is down again
+      if (WAY[what] && !this.keys.has(e.code)) { this.keys.add(e.code); this.push(); } else if (what === 'run' && !this.runs.has('keys')) { this.runs.add('keys'); this.push(); }
+      return;
+    }
+    // (some keyboards and input methods swallow Shift's own message: every other key says whether it is down)
+    if (down && WAY[what] && e.shiftKey === true && !this.runs.has('keys')) this.runs.add('keys');
     if (WAY[what]) { if (down) this.keys.add(e.code); else this.keys.delete(e.code); this.push(); return; }
     if (what === 'kick') { host.sig('space', down); if (down) this.gather('kick', e.code); else this.kick(e.code); return; }
-    if (what === 'run') { host.sig('shift', down); this.run('keys', down, true); return; }
+    if (what === 'run') { host.sig('shift', down); this.run('keys', down); return; }
     if (what === 'shot') { if (down) this.gather('shot', e.code); else this.kick(e.code); return; }
     if (!down) return;
     if (what === 'pause') host.pause();
@@ -299,19 +302,13 @@ export class MatchInput {
   /** Something that is done at the press. A kick takes the place of the one being gathered; a gauge fills on through a 드리블. */
   at(what) { if (what !== 'skill' && what !== 'other') this.drop(); this.count(COUNT[what]); }
 
-  /** The run key: he sprints as long as it is down. taps: let go at once it is the key for another player, without the ball. */
-  run(by, down, taps = false) {
+  /** The run key: he sprints as long as it is down, with the ball or without (another player is KEYS.other; a tap was that too until 2026-12-23). */
+  run(by, down) {
     if (down) {
       if (this.runs.has(by)) return;
       this.runs.add(by);
-      this.tap = taps ? { t0: this.clock(), free: !this.had() } : null;
       if (this.ask('still')) this.push(); else this.count('r');
-      return;
-    }
-    const tap = this.tap;
-    this.tap = null;
-    if (!this.runs.delete(by)) return;
-    if (tap && tap.free && !this.had() && this.clock() - tap.t0 < TAP_MS) this.count('w'); else this.push();
+    } else if (this.runs.delete(by)) this.push();
   }
 
   /**
@@ -364,7 +361,6 @@ export class MatchInput {
   /** Nothing is pressed any more (the window lost the keyboard, a question stands over the match). No kick comes of it. */
   letGo() {
     this.keys.clear();
-    this.tap = null;
     for (const f of this.lets) f();
     this.thumb(null);
     this.runs.clear();

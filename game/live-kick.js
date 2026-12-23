@@ -3,8 +3,8 @@
 // from there on is live-ball.js; every kick is tried out on that flight first (crossing, landing, rollFor), so a pass
 // comes to its man at a speed he can play and a shot meets the place it was meant for, through air, spin and gravity.
 
-import { DT, FIELD, GOAL_HALF, HARD, MID_Y, N, OVR_FX, PS, T, clamp, event, fwdOf, gauss, goalXOf, has, hyp, keeperOf, kicking, maxSpeed, psFx, rnd, segDist, sgnOf, startAct } from './live-base.js';
-import { BALL_R, CHEST, FRAME_R, HEAD_LOW, comesIn, crossing, heightAt, landing, meeting, rollFor, scores, trace, wayOf } from './live-ball.js';
+import { DT, FIELD, GOAL_HALF, HARD, MID_Y, N, OVR_FX, PS, T, busy, clamp, event, fwdOf, gauss, goalXOf, has, hyp, keeperOf, kicking, maxSpeed, psFx, rnd, segDist, sgnOf, startAct } from './live-base.js';
+import { BALL_R, CHEST, FRAME_R, HEAD_LOW, JUMP_R, JUMP_TOP, comesIn, crossing, heightAt, landing, meeting, rollFor, scores, trace, wayOf } from './live-ball.js';
 import { ACTS } from './live-words.js';
 
 // shots (2026-12-20): on target for sure from inside AIM_RANGE metres; opponents within PIERCE_R metres of the shooter
@@ -15,9 +15,11 @@ export const PIERCE_S = 0.45;
 // the shot gauge (the user's "슛 게이지하고드리블 게이지 보이게", 2026-12-20): a shot comes with a power 0..100 (`p` in
 // the input, how long the key was held). A shot without a power (the computer's, an older page's) has SHOT_POWER.
 export const SHOT_POWER = 70;
-/** A tap is POWER[0] of his whole strength, a full gauge POWER[1]: one and a half times and a bit (2026-12-23; .88 to 1.05 before, which nobody could tell apart). */
-const POWER = [0.66, 1.04];
-const powerK = (p) => POWER[0] + (POWER[1] - POWER[0]) * p;
+/**
+ * How much of his whole strength a shot has: a tap .66, a full gauge 1.38, more than twice as fast, and the last part of the gauge
+ * counts most (the user's "슈팅 게이지 높을수록 공 더 빨리 가게", 2026-12-23; .66 to 1.04 in a straight line before).
+ */
+const powerK = (p) => 0.66 + 0.38 * p + 0.34 * p ** 3;
 /**
  * Receive assist (2026-12-22): while a pass is on its way to the player a side steers he runs to meet it by himself
  * and the stick only says where he goes once he has it. (With the arrow of the pass still held he ran away from the
@@ -86,9 +88,10 @@ export function strikes(st) {
     if (!job) continue;
     if (b.owner !== i) {
       // the ball of a first-time kick may still be on its way to him; if it went elsewhere there is nothing to kick
-      if (job.wait > 0 && b.owner < 0 && b.to === i) job.wait -= 1; else a.job = null;
+      if (job.wait > 0 && b.owner < 0 && (b.to === i || job.jump)) job.wait -= 1; else a.job = null;
       continue;
     }
+    if (job.jump) { a.job = null; continue; }                 // (it came down to his foot after all: he has it)
     turnTo(p, a.dir, TURN_IN * DT);
     // (until the next tick's turn, whoever is first in it; a ball that is still on its way to his foot he waits for)
     if (a.t < a.hit || (!job.first && hyp(b.x - p.x, b.y - p.y) > KICK_R)) { b.safe = Math.max(b.safe, 2); continue; }
@@ -139,7 +142,7 @@ function kicked(st, name, extra = 0) {
 /* ------------------------------------------------------------------ passes */
 
 /** The speed a pass has when it is there (m/s): one to his feet, one he runs onto. */
-const ARRIVE = (d) => Math.min(10.5, 8 + d * 0.07), ARRIVE_IN = [10, 8.5, 7, 5.5];
+const ARRIVE = (d) => Math.min(21, 16 + d * 0.15), ARRIVE_IN = [19, 16, 13, 10, 7.5, 6];
 /** Further than this (m) a pass along the ground gets nowhere: it goes through the air. */
 const GROUND = 34;
 /** No pass finds a man further off than this (m); a keeper's arm throws as far as the second. */
@@ -247,8 +250,8 @@ export function pass(st, idx, mx, my, how = 'pass', to) {
   const from = { x: b.x, y: b.y, z: b.z };
   if (best < 0) {
     // nobody that way: the ball is played into the space the stick points at (or ahead)
-    const ux = aimed ? mx / len : sgn, uy = aimed ? my / len : 0, far = Math.min(how === 'lob' ? 24 : 16, toBoards(b.x, b.y, ux, uy) - 1);
-    if (how === 'lob' || hands || head) { const o = loft(from, b.x + ux * far, b.y + uy * far, 0, 0.6, 0.5); release(st, idx, o.vx, o.vy, -1, { vz: o.vz, back: 0.5 }); } else { const { v } = rollFor(Math.max(4, far), 4); release(st, idx, ux * v, uy * v, -1); }
+    const ux = aimed ? mx / len : sgn, uy = aimed ? my / len : 0, far = Math.min(how === 'lob' ? 24 : 22, toBoards(b.x, b.y, ux, uy) - 1);
+    if (how === 'lob' || hands || head) { const o = loft(from, b.x + ux * far, b.y + uy * far, 0, 0.42, 0.3); release(st, idx, o.vx, o.vy, -1, { vz: o.vz, back: 0.3 }); } else { const { v } = rollFor(Math.max(4, far), 9); release(st, idx, ux * v, uy * v, -1); }
     kicked(st, hands ? (how === 'lob' ? 'punt' : 'throw') : how === 'lob' ? 'lob' : 'pass');
     return;
   }
@@ -288,8 +291,9 @@ function loftTo(st, idx, j, how, err) {
   const d0 = hyp(m.x - b.x, m.y - b.y), cross = !hands && wide(me) && inBox(me.side, m);
   // how steeply: a lob is lifted over somebody, a long ball and a throw go there straight, a cross is whipped in
   const punt = hands && how === 'lob';
-  const up = cross ? 0.44 : punt ? 0.72 : hands ? (d0 < 14 ? 0.2 : clamp(0.34 + (d0 - 14) * 0.006, 0.34, 0.6)) : how === 'lob' ? clamp(0.8 - d0 * 0.0075, 0.5, 0.74) : clamp(0.62 - (d0 - 18) * 0.006, 0.46, 0.62);
-  const h = cross ? 1.75 : 0.8, back = cross ? 0.15 : hands ? 0.1 : how === 'lob' ? 0.7 : 0.4;
+  // (flatter and so harder, there a quarter sooner, since the user's "공중볼 더 빠르게가게", 2026-12-23: .44, .72, .34 .. .6, .5 .. .74 and .46 .. .62 before)
+  const up = cross ? 0.3 : punt ? 0.5 : hands ? (d0 < 14 ? 0.18 : clamp(0.24 + (d0 - 14) * 0.004, 0.24, 0.4)) : how === 'lob' ? clamp(0.6 - d0 * 0.007, 0.32, 0.54) : clamp(0.4 - (d0 - 18) * 0.004, 0.28, 0.4);
+  const h = cross ? 1.75 : 0.8, back = cross ? 0.1 : hands ? 0.1 : how === 'lob' ? 0.35 : 0.2;
   let o = loft(from, m.x, m.y, h, up, back), x = m.x, y = m.y;
   for (let k = 0; k < 2; k++) {
     x = clamp(m.x + m.vx * o.t * 0.7, 1.5, FIELD.w - 1.5); y = clamp(m.y + m.vy * o.t * 0.7, 1.5, FIELD.h - 1.5);
@@ -327,7 +331,7 @@ export function kickBack(st) {
     if (sc < bestS) { bestS = sc; best = j; }
   }
   if (best < 0) { release(st, k, -sgn * rollFor(12, 5).v, 0, -1); kicked(st, 'pass', 1); return; }   // nobody there: straight back
-  const m = st.players[best], dx = m.x - b.x, dy = m.y - b.y, d = hyp(dx, dy), { v } = rollFor(d, 9);
+  const m = st.players[best], dx = m.x - b.x, dy = m.y - b.y, d = hyp(dx, dy), { v } = rollFor(d, 13);
   release(st, k, (dx / d) * v, (dy / d) * v, best);
   st.ctl[me.side] = best;
   st.koTo = best;
@@ -351,7 +355,7 @@ const PRESSED = 2;
  */
 const SPREAD = [0.006, 0.0012], INWARD = 0.4;
 /** How a full blow of an 85 leaves the foot (m/s), and the least and the most of anybody. */
-const BLOW = 33.6, BLOW_LO = 29, BLOW_HI = 39;
+const BLOW = 37, BLOW_LO = 31, BLOW_HI = 44;
 
 /** How a ball must leave `from` at speed v, with this spin, to pass the goal line at y = ty at height tz (0: along the grass): { vx, vy, vz, z (what it comes to), y }. */
 function aimAt(from, gx, ty, tz, v, side, back) {
@@ -522,7 +526,7 @@ export function head(st, i) {
   st.ctl[side] = i;
   b.last = i; b.dead = 0;
   if (job ? job.how === 'shot' : atGoal(p)) shoot(st, i, job ? job.mx : 0, job ? job.my : 0, job ? job.p : SHOT_POWER, true);
-  else if (job) pass(st, i, job.mx, job.my, 'pass');
+  else if (job && job.how !== 'clear') pass(st, i, job.mx, job.my, 'pass');
   else if (fwdOf(side, p.x) < 34) {
     // cleared: far and wide, away from the goal
     const ang = Math.atan2((p.y < MID_Y ? -1 : 1) * (0.5 + 0.5 * rnd(st)), sgn);
@@ -530,4 +534,46 @@ export function head(st, i) {
     kicked(st, 'pass');
   } else pass(st, i, sgn, 0, 'pass');
   p.act.dir = Math.atan2(b.vy, b.vx);
+}
+
+/**
+ * 점프: a hand's man goes up for a high ball (the kick key while a ball that is nobody's is in the air near him: the user's "헤딩도 되게하고
+ * 수비시 스페이스바 누르면 점프되게 (단 공중볼 일때만)", 2026-12-23). The press is answered at once, and he leaves the ground so that he is up when the
+ * ball is there: at most JUMP_S ahead, and no further from him than he gets to on his way (JUMP_V m/s). A ball he cannot get to he jumps
+ * at all the same (within AIR_R). In the air he is not steered. how: 'pass' or 'shot'; at their goal it is a shot anyway, and
+ * before his own, without a direction, he clears it. Returns whether he jumps.
+ */
+const GLIDE = 3, JUMP_S = 0.6, JUMP_V = 9, AIR_R = 12, LANDS_S = 0.32, SOONEST_S = 0.1;
+export function jump(st, i, job) {
+  const b = st.ball, p = st.players[i], at = highBall(st, i);
+  if (!at) return false;
+  const { t, x, y, z } = at, own = fwdOf(p.side, p.x) < 34 && hyp(job.mx, job.my) < 0.3;
+  const how = job.how === 'shot' || atGoal(p) ? 'shot' : own ? 'clear' : 'pass', d = hyp(x - p.x, y - p.y);
+  const a = startAct(st, i, 'header', { hit: t, len: t + LANDS_S, v: Math.round(z * 10), hold: true, dir: Math.atan2(b.y - p.y, b.x - p.x), job: { how, mx: job.mx, my: job.my, p: job.p, jump: 1, wait: T(t + 0.14) } });
+  a.job.to = -1;
+  // his run-up: as far as the ball needs him, and what is left of his own way when it does not come to him
+  if (at.reach) { const g = (1 - Math.exp(-GLIDE * t)) / GLIDE, v = Math.min(JUMP_V, Math.max(0, d - 0.35) / g); p.vx = d > 0.35 ? ((x - p.x) / d) * v : 0; p.vy = d > 0.35 ? ((y - p.y) / d) * v : 0; }
+  p.lunge = 0;
+  st.swT[p.side] = Math.max(st.swT[p.side], T(t + LANDS_S));   // (he stays my man until he is down again)
+  return true;
+}
+/** A ball in the air he gets his head to. */
+export const soars = (st, i) => { const at = highBall(st, i); return !!at && at.reach; };
+/** The high ball man i can go up for: { t (s), x, y, z (where he meets it), reach (he gets there) }, or null when there is none near him. */
+export function highBall(st, i) {
+  const b = st.ball, p = st.players[i];
+  if (b.owner >= 0 || p.pos === 'GK' || b.no === i || busy(p)) return null;
+  const w = wayOf(st), top = JUMP_TOP - 0.15;
+  let best = null, near = Infinity;
+  for (let k = T(SOONEST_S); k <= T(JUMP_S); k++) {
+    const j = w.at(k), z = w.z[j], t = k * DT, d = hyp(w.x[j] - p.x, w.y[j] - p.y);
+    if (z <= HEAD_LOW + 0.1 || z >= top) continue;
+    const over = d - JUMP_R * 0.6 - (JUMP_V * (1 - Math.exp(-GLIDE * t))) / GLIDE;
+    // the first moment he can be there; of those the one that asks least of him within a tenth of a second
+    if (over <= 0) { if (!best) best = { t, x: w.x[j], y: w.y[j], z, reach: true, d }; else if (t - best.t0 < 0.1 && d < best.d) Object.assign(best, { t, x: w.x[j], y: w.y[j], z, d }); best.t0 ??= t; } else near = Math.min(near, over);
+  }
+  if (best) return best;
+  // too high still, or a step too far: he jumps, and it goes past him
+  const up = b.z > HEAD_LOW, d = hyp(b.x - p.x, b.y - p.y);
+  return (up && d < AIR_R) || near < 1.5 ? { t: 0.24, x: b.x, y: b.y, z: Math.min(2.4, Math.max(b.z, 1.9)), reach: false } : null;
 }

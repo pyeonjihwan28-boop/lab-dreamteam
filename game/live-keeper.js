@@ -15,11 +15,12 @@ import { ACTS } from './live-words.js';
 /** From 0 (OVR 60) to 1 (OVR 124). */
 const skill = (p) => clamp((p.ovr - 60) / 64, 0, 1);
 /** So long (s) after the ball has taken a new way he goes on as he was: his eyes, a little quicker or slower from one kick to the next (eye: -.5 .. .5, the ball's own). */
-export const seesAfter = (p, eye = 0) => 0.21 - 0.08 * skill(p) + eye * 0.09;
+// (this, the jump and MISJUDGE: poorer, and further apart by rating, since the user's "키퍼가 너무 잘하고 선수 능력치마다 차이 나게", 2026-12-23; a little better again since his "골키퍼 다시 조금만 잘하게", the same day)
+export const seesAfter = (p, eye = 0) => 0.22 - 0.14 * skill(p) + eye * 0.09;
 /** How much of a bend he reads. */
 const READ = 0.35;
 /** How fast he leaves the ground (m/s), and how far his hands are from his middle: standing, and at full stretch (m). */
-const jumpOf = (p) => 9.4 + 3.8 * skill(p);
+const jumpOf = (p) => 9.4 + 5.2 * skill(p);
 const ARMS = 0.9, stretchOf = (p) => 2.4 + 0.5 * skill(p);
 /** He holds his hands ready this high (m); they go up and down so fast (m/s). */
 const READY = 1.1, LIFT_V = 7;
@@ -30,12 +31,12 @@ const THICK = 0.42, HIGH = 2.75;
 /** A ball this slow (m/s) he simply picks up, from this far (m); a shot he takes standing from this far. */
 const SLOW = 12, PICK_R = 1.7, STAND_R = 1.15;
 /** What he has not seen coming yet meets his body and, when he has set himself for a shot from close by, his spread arms and legs (m from his middle; so much more or less wide, as he is quicker or slower this time). */
-const BLIND_R = 0.65, SPREAD_R = 1.4, SPREAD_EYE = 1.1, SET_R = 8;
+const BLIND_R = 0.6, SPREAD_R = 0.9, SPREAD_EYE = 1.1, SET_R = 8;
 /**
  * How far (m, one gauss) his hands are from where they should be when he dives at a hard shot he has only just seen; and what is
  * left of that when he has watched it for t seconds: a long shot he reads better than one from close by.
  */
-const MISJUDGE = 1.25, watched = (t) => clamp(1.25 - 0.6 * t, 0.4, 1);
+const MISJUDGE = 1.12, watched = (t) => clamp(1.25 - 0.6 * t, 0.4, 1);
 /** He is in the air for so long (s) at most: before that his steps are quicker than a glide. */
 const DIVE_S = 0.34, LAST_S = 0.3;
 /** Higher than this (m) he would rather not meet it: it dips, and a step back it is easier. */
@@ -201,14 +202,14 @@ export function guard(st) {
       // (but not after a ball that is past him already and that he will not get: there he turns and runs)
       if (c.over > 0.6 && sgnOf(side) * (p.x - b.x) > 0.5) continue;
       if (c.t <= jumpTime(p, hyp(c.d, c.z > READY ? (c.z - READY) * 0.9 : (READY - c.z) * 0.5), c.z) + DT) {
-        // where he throws his hands is his guess at where it will be: the harder it comes and the less he has seen of it, the poorer
-        const seen = (st.tick - b.born) * DT - seesAfter(p, b.eye) + c.t, e = MISJUDGE * (1.25 - 0.6 * skill(p)) * (hyp(b.vx, b.vy) / 30) * watched(seen), ey = e * gauss(st), ez = 0.7 * e * gauss(st);
+        // where he throws his hands is his guess at where it will be: the harder it comes, the less he has seen of it and the better the man who shoots, the poorer
+        const seen = (st.tick - b.born) * DT - seesAfter(p, b.eye) + c.t, by = b.shot >= 0 ? skill(st.players[b.shot]) : 0.39, e = MISJUDGE * (1.35 - 0.85 * skill(p)) * (0.7 + 0.8 * by) * (hyp(b.vx, b.vy) / 30) * watched(seen), ey = e * gauss(st), ez = 0.7 * e * gauss(st);
         dive(st, i, c.x, c.y + ey, c.z + ez, c.t);
       }
     } else if (st.players[b.owner].side !== side && p.cd <= 0 && b.safe <= 0 && inOwnBox(p, b.x, b.y)) {
       // the ball at an opponent's foot within his jump: he goes down at it, where it will be when he is there
       const q = st.players[b.owner], t = 0.2, x = b.x + q.vx * t, y = b.y + q.vy * t;
-      if (hyp(x - p.x, y - p.y) < 2.6 + 0.5 * skill(p) && (st.tick - b.born) * DT > seesAfter(p, b.eye)) { p.cd = T(1.3); dive(st, i, x, y, 0.2, t); }
+      if (hyp(x - p.x, y - p.y) < 1.5 + 1.3 * skill(p) - 0.7 * skill(q) && (st.tick - b.born) * DT > seesAfter(p, b.eye)) { p.cd = T(1.3); dive(st, i, x, y, 0.2, t); }
     }
   }
 }

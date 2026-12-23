@@ -14,7 +14,7 @@ const MY = FIELD.h / 2;
 /** In play, my slot 0 on the ball at (x, y), everybody else far away; `near` = [metres, metres] of an opponent from him. */
 function setup(seed, { x = 80, y = MY, near = null } = {}) {
   const st = createMatch({ home: team(), away: team(), seed });
-  for (let i = 0; i < T(3) && !(st.phase === 'play' && st.ko <= 0); i++) step(st, []);
+  for (let i = 0; i < T(3 + STOPS.start) && !(st.phase === 'play' && st.ko <= 0); i++) step(st, []);
   st.players.forEach((p, i) => { if (p.pos !== 'GK') Object.assign(p, { x: 6 + i, y: i < N ? 96 : 4, vx: 0, vy: 0, act: null }); });
   const me = st.players[0];
   Object.assign(me, { x, y, vx: 0, vy: 0, dx: 1, dy: 0 });
@@ -96,12 +96,14 @@ test('pressed a moment before the ball is there: the leg goes in that very tick,
       }
       return null;
     };
-    const dry = at(null), r = at(dry.got - early), wind = T(press.b ? WINDUP.shot : WINDUP.pass);
+    // (first time he meets it with his foot, later than it reaches the circle he catches it with: a press long before says when)
+    const dry = at(Math.max(0, at(null).got - 20)), r = at(dry.got - early), wind = T(press.b ? WINDUP.shot : WINDUP.pass);
     assert.ok(r, 'he gets it');
-    if (early <= wind - 1) assert.ok(r.act.kicks && r.act.t === 0, `${early} ticks early: the leg starts with the press`);
+    if (early > 1 && early <= wind - 1) assert.ok(r.act && r.act.kicks && r.act.t === 0, `${early} ticks early: the leg starts with the press`);
     let k = 0;
     while (r.st.ball.owner === 1 && k < 12) { step(r.st, [{ mx: 0, my: 0, a: press.a ? 2 : 1, b: press.b ? 1 : 0, p: 60 }, {}]); k += 1; }
-    assert.ok(k <= Math.max(1, wind - early + 1), `${early} ticks early, he kicks ${k} ticks after his touch`);
+    // (caught at the edge of the circle the ball has a few ticks to his foot: who presses in the last tick waits for it)
+    assert.ok(k <= Math.max(1, wind - early + (early > 1 ? 1 : 4)), `${early} ticks early, he kicks ${k} ticks after his touch`);
   }
 });
 
@@ -216,7 +218,7 @@ test('the number on a back: one to a man, the keeper has the 1', () => {
 });
 
 test('건너뛰기: the start and a goal are cut short once everybody who plays by hand has asked, never by one of two', () => {
-  const until = (st, ins, end, max = T(6)) => { let k = 0; while (!end(st) && k < max) { step(st, ins); k += 1; } return k; };
+  const until = (st, ins, end, max = T(8)) => { let k = 0; while (!end(st) && k < max) { step(st, ins); k += 1; } return k; };
   const started = (st) => st.phase === 'play';
   // before the first whistle: against the computer my press is enough; of two people both must
   const alone = { ai: [false, true], seed: 9 }, two = { seed: 9 }, ask = [{ x: 1 }, { x: 1 }];
@@ -338,7 +340,7 @@ test('the counting after the match: it adds up with the score and the events, tr
       assert.deepEqual(Object.keys(m), [...COUNTS]);
       assert.equal(m.passes, (c.passes || [])[i] || 0); assert.equal(m.goals, (c.goals || [])[i] || 0); assert.ok(m.shots >= ((c.shots || [])[i] || 0));
       assert.ok(m.done <= m.passes && m.on <= m.shots && m.goals <= m.on, `${i}: ${JSON.stringify(m)}`);
-      assert.ok(m.dist > 5 && m.dist < 2000 && m.top > 1 && m.top < 15, `${m.dist} m, ${m.top} m/s`);
+      assert.ok(m.dist > 5 && m.dist < 2000 && m.top > 1 && m.top < 18, `${m.dist} m, ${m.top} m/s`);
     });
     assists += sum('assists'); all += sum('goals'); saves += sum('saves');
     assert.ok(sum('assists') <= sum('goals')); assert.ok(s.own >= 0 && s.own <= 100);

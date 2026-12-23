@@ -14,7 +14,9 @@ const W = FIELD.w, H = FIELD.h;
 /** Every number of a decision, in one place (m, s, and chances of a goal: what everything is counted in). */
 export const CARRY = Object.freeze({
   // a shot that is free, by its distance (m): [distance, goals of one]
-  goal: [[6, 0.85], [12, 0.6], [18, 0.44], [24, 0.28], [30, 0.15], [35, 0.06], [42, 0.01]],
+  goal: [[6, 0.88], [12, 0.7], [18, 0.52], [24, 0.33], [30, 0.17], [35, 0.06], [42, 0.01]],
+  // only the keeper in front of him: from so far (m) he goes on alone and passes to nobody, from so near he shoots
+  alone: 44, now: 17,
   // the ball at our foot: base + top * (how near their goal, 0..1) ^ bend
   base: 0.008, top: 0.22, bend: 2.1, lostAt: 0.8, lost: 0.012,
   // an opponent beside the way of a pass gets at it after `late` s, `reach` m from where he stands, running so fast
@@ -32,7 +34,7 @@ export const CARRY = Object.freeze({
   // a pass is worth more the longer he has the ball (a second, from his settling on); and the least room before a pressed man must act
   itch: 0.022, pressed: 3.4,
   // what a ball backwards must bring more than one that is not: he looks forward first
-  backward: 0.014,
+  backward: 0.008,
   // what he is doing already counts so much more; so long he keeps to a way (s)
   stay: 0.006,
   // a keeper holds the ball at least so long, at most so long (s)
@@ -212,7 +214,20 @@ export function options(st, side, c, x, y, { held = false, first = false } = {})
   }
   // away with it: only at our own goal and hard pressed
   if (x < 42 && near < 4) add('clear', 0.004 - 0.35 * lose, 0.4, 0.8, (y < MID_Y ? -1 : 1) * 0.6);
-  return l.sort((a, b) => b.u - a.u);
+  l.sort((a, b) => b.u - a.u);
+  // through on goal (the user's "1대1 상황에도 패스 많이 하고", 2026-12-23)
+  if (!held && !gk && through(v, x, y)) {
+    const d = hyp(W - x, y - MID_Y), own = l.filter((q) => q.k === 'shoot' || (d > S.now && (q.k === 'carry' || q.k === 'dribble')));
+    if (own.length) return own;
+  }
+  return l;
+}
+
+/** Is nobody but the keeper between (x, y) and the goal, nor beside him near enough to get there? */
+function through(v, x, y) {
+  const gx = W - x, gy = MID_Y - y, gl = hyp(gx, gy) || 1;
+  if (gl > CARRY.alone) return false;
+  return v.foes.every((j) => { const dx = v.X[j] - x, dy = v.Y[j] - y, on = (dx * gx + dy * gy) / gl, off = Math.abs(dx * gy - dy * gx) / gl; return on < 0.5 || on > gl + 2 || off > 2.6 + on * 0.3; });
 }
 
 /** The option his head picks: the same list, misjudged a little more under pressure; what he does already goes on unless something is clearly better. */
@@ -261,7 +276,7 @@ export function carries(st, side, c, out) {
   if (due && out.wait <= 0 && (!me.act || !me.act.job)) {
     out.look = st.tick + look;
     if (held || me.pos === 'GK') {
-      const list = options(st, side, c, x, y, { held }), short = list.find((q) => q.p > 0.86 && q.u > -0.02) || null;
+      const list = options(st, side, c, x, y, { held }).filter((q) => q.to < 0 || unmarked(st, v, x, y, q.to)), short = list.find((q) => q.p > 0.8 && q.u > -0.02 && q.to >= 0) || null;
       out.now = { k: 'hold', to: -1, mx: 0, my: 0, u: 0, p: 1 }; out.mx = 0; out.my = 0; out.s = 0;
       if (had > (held ? S.hands : 0.25) * (0.8 + 0.5 * whim(st, c, out.got)) && short) { act(st, side, c, out, short); out.now = note(short); }
       else if (had > S.handsMost || (!held && near < 5)) {
@@ -289,6 +304,15 @@ export function carries(st, side, c, out) {
   return out;
 }
 /** The man of ours furthest up whom a long ball may reach. */
+/**
+ * May a keeper at (x, y) give it to man j? Only when no opponent can be at him as soon as he has it, and none stands in the way: the nearer to
+ * our own goal, the more room he needs (the user's "AI 골키퍼가 상대가 앞에 있는데도 바로 옆 팀원에게 주는 문제", 2026-12-23: 3 m were enough before).
+ */
+function unmarked(st, v, x, y, j) {
+  const tx = v.X[j], ty = v.Y[j], t = 0.2 + hyp(tx - x, ty - y) / 16, need = 12 - 6 * between(tx, 28, 60);
+  if (Math.min(roomAt(v, tx, ty), roomAt(v, tx, ty, Math.min(0.6, t))) < need) return false;
+  return wayFree(st, v, x, y, tx, ty, 15) > 0.85;
+}
 function longest(st, side, c, v) {
   let best = -1, bx = -1;
   for (const i of v.mine) { if (i === c || v.X[i] - v.X[c] > 56) continue; const s = v.X[i] + 3 * Math.min(6, roomAt(v, v.X[i], v.Y[i])); if (s > bx) { bx = s; best = i; } }

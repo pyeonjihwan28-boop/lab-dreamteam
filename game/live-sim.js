@@ -38,7 +38,7 @@ import { LEVELS, PLAN_CODES, PLAN_EVEN } from './live-tactics.js';
 
 export { ACTS, ACT_KINDS, EVENTS, PASSES, PHASES, SHOTS } from './live-words.js';
 export { EV_KEEP, FIELD, FIELD_K, HARD, MATCH_SECONDS, MATCH_TICKS, N, OVR_FX, PS, TICK_HZ, dangerOf } from './live-base.js';
-export { ARC_H, BALL_R, BOARD_H, BOARD_IN, CATCH_R, FRAME_R } from './live-ball.js';
+export { ARC_H, BALL_R, BOARD_H, BOARD_IN, CATCH_R, FRAME_R, HAND_R, landing } from './live-ball.js';
 export { AIM_RANGE, PIERCE_R, PIERCE_S, RECEIVE_S, SHOT_POWER, WINDUP } from './live-kick.js';
 export { DRIBBLE_CD, DRIBBLE_K, DRIBBLE_S, FIRST_TIME_S, SPRINT_K, SPRINT_S, TACKLE_R } from './live-move.js';
 export { ROLE_KEEP, keepRole, whyOf } from './live-ai.js';
@@ -47,7 +47,7 @@ export { COUNTS, bestPlayer, packStats, ratingOf, ratingsOf, readStats, statsOf 
 export { PICTURE_MAX, aheadOf, frameOf, mixFrames, readSnap, snapOf } from './live-snap.js';
 
 /** How long the match stands before the first whistle, after a goal, before the kick-off that follows it, before the 연장전 (s). */
-export const STOPS = Object.freeze({ start: 1.6, goal: 2.4, again: 1.2, extra: 2.2 });
+export const STOPS = Object.freeze({ start: 1.6, goal: 6.8, again: 1.2, extra: 2.2 });
 /** 건너뛰기: this much (s) is left of the start or of a goal once everybody who plays by hand has asked for it. */
 const CUT_S = 0.4;
 
