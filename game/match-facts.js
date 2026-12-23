@@ -19,10 +19,13 @@ export function outcomeOf(res) {
   return w === undefined ? '' : w === 'DT' ? 'W' : w === 'OP' ? 'L' : 'D';
 }
 
+/** What a team brings to every one of its matches: true each time, so it stands behind what happened in this one. */
+const STEADY = ['formation', 'chem'];
+const heavier = (x, y) => STEADY.includes(x.id) - STEADY.includes(y.id) || y.weight - x.weight;
 /** At most three facts, the heaviest first: after a win the good ones, after a defeat what was missing and then something good. */
 function inOrder(facts, out) {
-  const by = (good) => facts.filter((x) => x.good === good).sort((x, y) => y.weight - x.weight);
-  const list = out === 'L' ? [...by(false).slice(0, 2), ...by(true).slice(0, 1)] : out === 'W' ? [...by(true), ...by(false).filter((x) => x.weight >= 4).slice(0, 1)] : [...facts].sort((x, y) => y.weight - x.weight);
+  const by = (good) => facts.filter((x) => x.good === good).sort(heavier);
+  const list = out === 'L' ? [...by(false).slice(0, 2), ...by(true).slice(0, 1)] : out === 'W' ? [...by(true), ...by(false).filter((x) => x.weight >= 4).slice(0, 1)] : [...facts].sort(heavier);
   return list.slice(0, 3).map(({ weight, ...x }) => x); // eslint-disable-line no-unused-vars -- the weight only orders them
 }
 
@@ -71,7 +74,7 @@ export function matchFacts(res) {
       const all = FORMATION_IDS.map(formationShares), avg = mean(mine.map((p) => p.ovr));
       const more = LINES.map((pos) => ({ pos, by: own[pos].atk + own[pos].def - mean(all.map((s) => s[pos].atk + s[pos].def)), over: mean(line(mine, pos)) - avg }));
       const w = more.reduce((n, x) => n + (x.by * x.over) / 100, 0), top = more.filter((x) => x.by > 0 && Math.abs(x.over) >= 2 && (x.over > 0) === (w > 0)).sort((x, y) => Math.abs(y.by * y.over) - Math.abs(x.by * x.over))[0];
-      if (top && Math.abs(w) >= 0.7) add('formation', w > 0, 2.5 * Math.abs(w), FORMATIONS[f].name, `${w > 0 ? '강한' : '약한'} ${POS_NAME[top.pos]} ${COUNT[FORMATIONS[f].slots.filter((s) => s.pos === top.pos).length]}`);
+      if (top && Math.abs(w) >= 0.7) add('formation', w > 0, 2.5 * Math.abs(w), FORMATIONS[f].name, w > 0 ? `강한 ${POS_NAME[top.pos]} ${COUNT[FORMATIONS[f].slots.filter((s) => s.pos === top.pos).length]}` : `${POS_NAME[top.pos]} 몫이 큼`);
     }
 
     const ts = ids.length === 7 && own ? teamStats(f, ids) : null, bonus = ts ? ts.chemBonus * (res.twist === 'chem2' ? 2 : 1) : 0;

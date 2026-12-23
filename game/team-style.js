@@ -86,7 +86,8 @@ const USUAL = Object.freeze({
   },
 });
 const LINE_NAME = Object.freeze({ FW: { 1: '원톱 공격', 2: '투톱 공격' }, MF: { 1: '중원의 심장', 2: '중원 콤비', 3: '중원 장악' }, DF: { 2: '철벽 수비', 3: '철벽 스리백' }, GK: { 1: '든든한 골문' } });
-const GROUP_NAME = Object.freeze({ score: ['골잡이 군단', '득점 스타일'], pass: ['패스 축구', '패스 스타일'], ball: ['드리블 군단', '볼 컨트롤'], phys: ['철인 군단', '피지컬'] });
+// a pair is no legion: the name for two of the seven, for more of them, and what they share
+const GROUP_NAME = Object.freeze({ score: ['골잡이 콤비', '골잡이 군단', '득점 스타일'], pass: ['패스 콤비', '패스 축구', '패스 스타일'], ball: ['드리블 콤비', '드리블 군단', '볼 컨트롤'], phys: ['철인 콤비', '철인 군단', '피지컬'] });
 const LAB_OF_TEAM = 4;
 
 /** Everything that could name this team: [{ id, how, why, score }]; only what is true of it. */
@@ -102,10 +103,10 @@ function traitsOf(t) {
   const spread = Math.max(...vals) - Math.min(...vals);
   if (Math.round(spread) <= usual.flat) add('even', '고른 전력', `라인 차이 ${Math.round(spread)}`, z(-spread, [-usual.even[0], usual.even[1]]));
   const stars = t.cards.filter((c) => c.tier === 'star' || c.tier === 'leg').length;
-  if (stars >= usual.stars) add('star', '별들의 팀', `스타 이상 ${stars}명`, z(stars, usual.star));
+  if (stars >= usual.stars) add('star', stars > 2 ? '별들의 팀' : '스타 콤비', `스타 이상 ${stars}명`, z(stars, usual.star));
   for (const g of STYLE_GROUPS) {
     const n = t.cards.filter((c) => stylesOfCard(c).some((s) => s.group === g.id)).length;
-    if (GROUP_NAME[g.id] && n >= 2) add(g.id, GROUP_NAME[g.id][0], `${GROUP_NAME[g.id][1]} ${n}명`, z(n, usual[g.id]));
+    if (GROUP_NAME[g.id] && n >= 2) add(g.id, GROUP_NAME[g.id][n > 2 ? 1 : 0], `${GROUP_NAME[g.id][2]} ${n}명`, z(n, usual[g.id]));
   }
   return out.sort((a, b) => b.score - a.score);
 }
