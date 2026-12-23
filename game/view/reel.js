@@ -296,7 +296,7 @@ class Reel {
       t += dt; while (b.tick < t0 + t * TICK_HZ) { a = b; one(); b = frameOf(st); }
       const f = { ...(a.tick === b.tick ? b : mixFrames(a, b, lim(1 - (b.tick - t0 - t * TICK_HZ) / (b.tick - a.tick), 0, 1))) }; f.tick += this.base; f.pk = null; f.phase = 'pens';
       this.view.setFrame(f); this.view.draw(now);
-      return t > 1.55;
+      return t > 1.95;   // (the stroke of the shot has dried by then: nothing half gone stays in the still picture)
     });
   }
 
