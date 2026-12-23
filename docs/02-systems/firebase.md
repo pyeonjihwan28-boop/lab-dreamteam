@@ -154,7 +154,7 @@ the rules would refuse fails there first.
 | `presence/<browser>` | every open game: presence.js `beat` | `t` | create, update |
 | the same, deleted | the browser itself on leaving; any browser when it is an hour old or an hour ahead (`sweep`) | delete | delete (whose heartbeat it is, nobody knows: it is anonymous) |
 | `clocks/<account>` | the account: cloud-firebase.js `learnOffset` | `t` = the server's time | `mine(uid)` |
-| `profiles/<account>` | the account: profile.js `publish` | `v name title lv tr xi dex code r n t` | `mine(uid)` |
+| `profiles/<account>` | the account: profile.js `publish` | `v name title lv tr xi dex code r n t b s` (`tr` in the numbers of 2026-12-22, `b: 22`: 200 times the 트로피 the game shows, [DEC-0022](../99-decisions/DEC-0022-trophy-unit.md)) | `mine(uid)` |
 | `chat/<account>` | the account: world.js `say`, `unsay` | `name t lines: [1..5 x { t text }]` | create, update |
 | the same, deleted | the account: `unsay` of the last line | delete | delete |
 | `inbox/<other>/items/<id>` | the sender: inbox.js `send` | `k from t` and, by kind: `name` (req, acc, can) · `peer text re?` (msg) · `peer mf mt e on` (rx) · `d` (duel: every line of live-net.js calls and of cup4-net.js, sent by hub.js `sendDuelLine`) | create |

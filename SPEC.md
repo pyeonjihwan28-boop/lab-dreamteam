@@ -1138,6 +1138,10 @@ at the third (84), 21 / 43 / 36 % at the fifth (86), 4 / 28 / 68 % at the sevent
 So the "17 % of the last" measured under the old draw (in the list below) no longer holds: a team clearly under a
 stadium's strength now loses there nearly every time, and a team clearly over it wins nearly every time.
 
+> **Amounts in this section are those of 2026-12-19.** Fees and prizes are ten times as big since 2026-12-21, and the 트로피 are
+> counted in another unit since 2026-12-23 (section 7, "트로피 단위", [DEC-0022](docs/99-decisions/DEC-0022-trophy-unit.md)): what a
+> match gives and takes there now is in `league-data.js` (`trophies`, `lose`, `miles`).
+
 - **One 출전 per draft.** A finished drafted team (the latest result, then `save.history`) may enter ONE stadium match or
   ONE tournament; `league.used` remembers the teams that went (by `at`, the newest `USED_MAX` 40). The 베스트 XI does not
   play here. The team plays with its cards' 강화 stars **(call)**.
@@ -1153,9 +1157,9 @@ stadium's strength now loses there nearly every time, and a team clearly over it
 - **Leagues, promotion and relegation.** 루키 0, 주전 1,000, 에이스 10,000, 스타 60,000, 레전드 250,000 트로피 **(call)**.
   Reaching the next league's line promotes at once and protects from relegation for `PROMO_SHIELD` 3 matches. A loss that
   leaves the 트로피 under `RELEGATION_SHARE` 80 % of the current league's line relegates one league (never while
-  protected) **(call)**. The screen states the rule as it is checked, after the loss ("패배 후 8,000 미만이면 강등"). The
+  protected) **(call)**. The screen states the rule as it is checked, after the loss ("패배 후 40 미만이면 강등"). The
   출전 question says what a loss would take (`league.lossAt`): the fee, the 트로피 (from a free entry too: "지면 트로피
-  250 손실, 코인은 그대로") and, when it would relegate, "이번에 지면 루키 리그로 강등" with the 출전 button in the danger
+  1 손실, 코인은 그대로") and, when it would relegate, "이번에 지면 루키 리그로 강등" with the 출전 button in the danger
   colour (pass-1 fix, 2026-12-22). `league.peak` keeps the highest league reached.
 - **스페셜 경기장.** One at a time, each open `SPECIAL_DAYS` 2 days in a fixed rotation by date, with a countdown **(call)**.
   The user's four: two at league 4 with 10,000 → 20,000; league 5 with 26,000 → 52,000; league 5 with 30,000 → 90,000
@@ -1163,7 +1167,7 @@ stadium's strength now loses there nearly every time, and a team clearly over it
   penalties), `chem2` (chemistry counts double), `glory` (트로피 only).
 - **토너먼트.** Six cups; the fee is paid once, then three knockout rounds (8강, 4강, 결승; a draw goes to penalties)
   **(call)**. Each round won gives that round's prize and lifts the run's 트로피 to its milestone; a cup's rows show what
-  the round adds (`gain`, 새내기 컵 +500 / +250 / +750), not the milestone (pass-1 fix, 2026-12-22); a loss ends the run
+  the round adds (`gain`, 새내기 컵 +3 / +1 / +4), not the milestone (pass-1 fix, 2026-12-22); a loss ends the run
   and costs no 트로피.
   Fees and milestones, the user's numbers: 100 → 50 / 75 / 150; 2,500 → 1,250 / 1,875 / 3,750; 10,000 → 5,000 / 7,500 /
   15,000; 100,000 → 50,000 / 75,000 / 150,000. The two gem cups of the reference became coin cups (the game has no
@@ -3181,17 +3185,17 @@ MOM 티켓 1,500 in its DEC-0014 section).
   강화 chances and copies and the starting coins are the owner's and stay. This stands over the parts of the 2026-12-21
   entries it names. The owner's answers of the same day: 도감 "그대로 두고 별 도감 추가", the opponents "조금씩 달라지게", the same
   tournament again "강해지게", the numbers "'1억 8,400만'처럼 표시". Everything else below is ours.
-  - **리그 기준선** (`league-data.js LINES`): 주전 10,000 (as before) · 에이스 1,000,000 · 스타 30,000,000 · 레전드 170,000,000 (100,000 /
+  - **리그 기준선** (`league-data.js LINES`): 주전 10,000 (as before) · 에이스 1,000,000 · 스타 30,000,000 · 레전드 170,000,000, in the unit of that day; 50 · 5,000 · 150,000 ·
+    850,000 since 2026-12-23 (next entry) (100,000 /
     600,000 / 2,500,000 on 12-21, `LINES_1221`). What a match pays in 트로피 is unchanged. Most of it comes from the 15 베스트 VII
     matches, so somebody who plays those and drafts little is hardly later at the top (about 8 weeks): drafts are for
     cards and stars. The 레전드 line was 200,000,000 for a day; since 2026-12-23 it is 170,000,000, so that the careful player and the
     one who opens packs all day are there within eight weeks too (the owner's "6~8주로 해").
-  - **트로피 표시** (`league-data.js trophyText`, `trophyChange`): every 트로피 number on a screen, in a notice or a shared text is
-    written "1억 8,400만", "1,840만", "2만 3,000", "9,999". Coins keep their digits.
+  - **트로피 표시**: "1억 8,400만" and the like for a day; whole numbers since 2026-12-23 (next entry).
   - **기존 저장**: `rebase` (`normalizeLeague`) moves the 트로피 of a save onto the new lines once, with the same league and the
     same share of the way to the next one; above the old 레전드 line the surplus stays the same number, under a line (the
-    80 % buffer) the same share of it. `league.ln` = 22 marks a save that was moved. A profile in the shared store carries
-    `b` = 22; one without it is shown moved. Gifts of 트로피 (`GIFTS`) are worth what they were on the day they were promised
+    80 % buffer) the same share of it. `league.ln` = 22 marked a save that was moved (23 since the next day). A profile in the
+    shared store carries `b` = 22; one without it is shown moved. Gifts of 트로피 (`GIFTS`) are worth what they were on the day they were promised
     (`addGiftTrophies`).
   - **An older build in another tab** takes the newest save over, drops the keys it does not know and promotes by its own,
     lower lines. So the save keeps a note where every build since 12-20 keeps it, as one more id in `social.noticeSeen`:
@@ -3225,8 +3229,8 @@ MOM 티켓 1,500 in its DEC-0014 section).
     dates are kept, so a device whose date is moved to and fro has 15 matches for each date once.
   - **레전드 시즌** (`SEASON`, `league.syncSeason / seasonInfo / seasonLog`, `save.league.sn`): one calendar month in Korean time, January
     2027 the first (what is played before counts for it). It counts from the 15th match of the month on; a month with
-    fewer changes nothing. The rank is the most 트로피 above the 레전드 line in the month: 브론즈 0 · 실버 50,000,000 · 골드
-    120,000,000 · 다이아 220,000,000 · 챔피언 350,000,000. When it is over, half of what stands above the line stays (never
+    fewer changes nothing. The rank is the most 트로피 above the 레전드 line in the month: 브론즈 0 · 실버 250,000 · 골드
+    600,000 · 다이아 1,100,000 · 챔피언 1,750,000 (a 200th of the numbers of 12-22, see the next entry). When it is over, half of what stands above the line stays (never
     under it; nothing else is touched), once however long the player was away. Ranks are kept (the last 24; the 기록실
     shows 12 with their 트로피), 골드, 다이아 and 챔피언 leave a 칭호 for good (`TITLE_DEFS` `season`). The stadium screen says "매달 1일 새
     시즌 · 레전드 기준을 넘은 트로피만 절반으로"; at 챔피언 it names the way to one's own best season. The end is told in a toast, or
@@ -3239,3 +3243,25 @@ MOM 티켓 1,500 in its DEC-0014 section).
     the 도감 band shows "별 n/420".
   - Tests: `league-balance.test.js` (tables, odds against the engine, stars, saves), `season.test.js`, `growth.test.js`
     (simulated players, `growth-bot.js`). `tools/measure-rec.mjs` measures the curves (96,000 matches a point were used).
+- 2026-12-23 트로피 단위 (the owner's "현재 트로피에서 얻는거 모든 수단의 트로피양과 잃는 모든 거의 트로피 양 /10 왜냐하면 1억대로 가면 보기 좀 그렇고 숫자
+  전체 표시하게", then "아 1/100", "숫자만 100/1", "트로피 거기서 또 1/2로"; [DEC-0022](docs/99-decisions/DEC-0022-trophy-unit.md)): a new unit, not a new
+  balance. Every 트로피 amount is a 200th of what it was (`league-data.js TROPHY_UNIT`); coins, fees, chances, packs and the 15 matches stay.
+  - **Lines** 0 · 50 · 5,000 · 150,000 · 850,000 (`LINES`; a league is lost under 80 %: 40, 4,000, 120,000, 680,000). **Season ranks** 0 ·
+    250,000 · 600,000 · 1,100,000 · 1,750,000 above the 레전드 line.
+  - **A match**: win / loss at the nine stadiums 3/1, 25/12, 100/50, 200/100, 400/200, 800/400, 1,600/800, 2,500/1,250, 3,200/1,600; the four
+    specials 1,000/500, 1,000/500, 2,600/1,300, 4,500/1,500 (`trophies`, and `lose` for what a loss takes: the fee's worth).
+    Tournaments, the run's total after each round: 3/4/8, 63/94/188, 250/375/750, 2,500/3,750/7,500, 3,750/5,000/11,250, 5,000/6,250/12,500.
+    온라인 토너먼트 by league: 3/5/10, 20/40/80, 80/160/320, 250/500/1,000, 320/640/1,280.
+  - **Whole numbers**: a win is rounded up, a loss down but never under 1, a total down. Only the first two stadiums, the first two
+    tournaments and the 온라인 modes of the 루키 리그 are touched by it.
+  - **Shown** (`trophyText`, `trophyChange`) as the whole number everywhere: "850,000", "+3,200", "−800"; never 만 or 억. 받은 상금 in the 기록실 too.
+  - **What people own** is divided too, so everybody keeps the league and the way made in it. Only the 레전드 line moved besides (200,000,000
+    would be 1,000,000): in the 레전드 리그 the surplus above the line stays, under it (the 80 % buffer) the share of the line; who stands
+    between the two lines is in the 레전드 리그 after the next win. `league.ln` = 23 marks the unit. `rebase` is one chain: first amounts →
+    lines of 12-21 → lines of 12-22 → this unit; the log's rows and the season's numbers are divided with it.
+  - **An older build in another tab** adds and takes its own, 200 times bigger amounts. The `ln22-...` note stays for it to read, and a
+    second one, `tr23-l<league>-p<highest>-t<트로피>-n<matches>` (the last two in base 36), says where the save stood; the difference is
+    what was played there and counts a 200th (`playedElsewhere`). `logic.writeNote` runs after everything that moves the 트로피.
+  - **Profiles** (`profiles/<account>`) keep the numbers of 2026-12-22 and `b` = 22 (`SHARED_BASIS`, `sharedTrophies`), whatever build writes
+    them: older builds read them as before, and the 순위표's `orderBy('tr')` has one unit. `readProfile` shows the new one. No change of
+    the Firestore Rules.
