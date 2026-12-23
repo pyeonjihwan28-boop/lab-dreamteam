@@ -164,7 +164,7 @@ test('after a defeat: something that helps and can be done, by kind of team', ()
     if (res.result !== 'L') continue;
     n += 1;
     const x = nextStep(t, now, { res });
-    assert.ok(['formation', 'lineup', 'card', 'pick', 'shop', 'xi', 'draft'].includes(x.id), x.id);
+    assert.ok(['formation', 'lineup', 'card', 'pick', 'xi', 'draft'].includes(x.id), `${x.id}: never a pack to buy after a defeat`);
     if (want) assert.ok(['lineup', 'formation', 'card'].includes(x.id), x.id);
     if (afterLossCheck(t, res, now)) formation += 1;
   }

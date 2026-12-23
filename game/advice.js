@@ -321,8 +321,8 @@ function afterLoss(save, res, now) {
     if (c) { const lv = L.enhLevel(save, c.card); out.push({ by: (chance({ ...save, enh: { ...save.enh, [c.card]: lv + 1 } }, t) - was) * L.ENH_RATE[lv] + 1, s: c }); }
   }
   if (out.length) return out.sort((a, b) => b.by - a.by)[0].s;
-  const packs = mine ? pick(save) || shop(save) : null;
-  if (packs) return packs;
+  const copies = mine ? pick(save) : null;   // (a 카드 선택권 that is there; a defeat is no moment to sell a pack)
+  if (copies) return copies;
   if (!mine && here && here.odds.win >= FAIR && here.odds.win >= chance(save, res.team) + 4) return matchAt(save, 'xi', t, here, now, say(here.odds.win));
   const softer = mine ? grounds.find((g) => g.def.id !== def.id && g.odds.win >= 55) : null;
   if (softer) return matchAt(save, 'xi', t, softer, now, `승리 확률 ${softer.odds.win}%`);
