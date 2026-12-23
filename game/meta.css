@@ -188,8 +188,7 @@
   outline: 2px solid var(--mt-green);
   outline-offset: 2px;
 }
-/* base.css .view-head / .sec-head carry their own bottom margin; our stacks use gap */
-.mt-wrap > .view-head { margin-bottom: 0; }
+/* base.css .sec-head carries its own bottom margin; our stacks use gap */
 .mt-sec > .sec-head { margin-bottom: 0; }
 /* "×3": a card with copies in the 도감, in the card detail and the pack reveal (the grid says
    "보유 3장" under the card instead); a sticker on its bottom-right corner, inside the card button so

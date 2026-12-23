@@ -2,14 +2,19 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0e100f">
 <title>연구실 드림팀</title>
+<!-- the player's text size and 움직임 줄이기 (ui.js device()) stand before the first picture, so nothing jumps -->
+<script>try { let d = JSON.parse(localStorage.getItem('lab-dreamteam-device')) || {}, r = document.documentElement; if (d.text === 2 || d.text === 3) r.dataset.text = d.text; if (d.still === true) r.dataset.still = ''; } catch (e) { /* as it is */ }</script>
+<noscript><style>.k-boot { display: none }</style></noscript>
 <meta name="claude:search" content="연구실 드림팀은 연구실 대항 축구대회 4개 연구실 선수 28명으로 7인 드림팀을 뽑는 축구 드래프트 게임입니다. 연구실과 경기를 스핀해 나온 카드 4장 중 하나를 골라 포메이션을 채우고, 같은 연구실끼리 이으면 케미 보너스가 붙습니다. 뽑은 팀은 경기장 리그에 입장료를 내고 출전해 코인과 트로피를 얻고 리그를 오르내립니다. 형광 초록과 검정의 대회 포스터 스타일로 그렸고 실제 대회 순위와 득점 순위도 보여 줍니다. 스쿼드 빌더, 카드 수집 게임과 비슷합니다.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;800;900&family=Gothic+A1:wght@500;700;900&display=swap">
 <link rel="stylesheet" href="tokens.css">
 <link rel="stylesheet" href="base.css">
 <link rel="stylesheet" href="components.css">
 <link rel="stylesheet" href="cards.css">
+<link rel="stylesheet" href="ui.css">
 <link rel="stylesheet" href="draft.css">
 <link rel="stylesheet" href="meta.css">
 <link rel="stylesheet" href="album.css">
@@ -25,27 +30,34 @@
 <link rel="icon" href="data:,">
 </head>
 <body>
-<claude-header id="hdr">
-  <button type="button" id="btn-home" class="hdr-brand" aria-label="연구실 드림팀 로비로">
-    <span class="hdr-slash" aria-hidden="true">///</span>
-    <span class="hdr-name">연구실 드림팀</span>
-    <span class="hdr-badge" id="hdr-claim" hidden></span>
-  </button>
-  <span class="hdr-online" id="hdr-online" role="status" hidden><i aria-hidden="true"></i><b class="num" id="hdr-online-n">1</b><span class="hdr-online-tx">명 접속 중</span></span>
+<claude-header id="hdr" class="k-bar">
+  <button type="button" id="btn-home" class="k-home" aria-label="로비로"><svg class="k-steps" viewBox="0 0 160.67 100" fill="currentColor" aria-hidden="true" focusable="false"><path d="M36.67 0h30l-36.67 100h-30z"/><path d="M83.67 0h30l-36.67 100h-30z"/><path d="M130.67 0h30l-36.67 100h-30z"/></svg><span class="badge is-corner" id="hdr-claim" aria-hidden="true" hidden></span></button>
   <div class="hdr-tools" id="hdr-tools">
-    <span class="hdr-coins" id="hdr-coins" role="img" aria-label="코인"><span class="hdr-ic" data-icon="coin"></span><b class="num" id="hdr-coins-n"></b></span>
-    <span class="hdr-inv" id="hdr-inv">
-      <span class="hdr-chip" data-inv="reroll" role="img" aria-label="리롤 티켓" hidden><span class="hdr-ic" data-icon="ticket"></span><b class="num">0</b></span>
-      <span class="hdr-chip" data-inv="charm" role="img" aria-label="행운 부적" hidden><span class="hdr-ic" data-icon="charm"></span><b class="num">0</b></span>
-      <span class="hdr-chip" data-inv="mom" role="img" aria-label="MOM 티켓" hidden><span class="hdr-ic" data-icon="mom"></span><b class="num">0</b></span>
-      <span class="hdr-chip" data-inv="pick" role="img" aria-label="카드 선택권" hidden><span class="hdr-ic" data-icon="pick"></span><b class="num">0</b></span>
-    </span>
-    <button type="button" id="btn-sound" class="hdr-btn" aria-pressed="true" aria-label="소리"><span class="hdr-ic" data-icon="sound"></span></button>
-    <button type="button" id="btn-settings" class="hdr-btn" aria-label="설정" hidden><span class="hdr-ic" data-icon="settings"></span></button>
+    <button type="button" id="btn-back" class="k-back" data-act="home" data-icon="back" aria-label="뒤로" hidden></button>
+    <h1 id="hdr-title" tabindex="-1" hidden></h1>
+    <div class="k-bar-mid" id="hdr-mid"></div>
+    <div class="k-wallet">
+      <span class="hdr-inv" id="hdr-inv" hidden>
+        <span data-inv="reroll" role="img" aria-label="리롤 티켓" hidden><i data-icon="ticket"></i><b class="k-n">0</b></span>
+        <span data-inv="charm" role="img" aria-label="행운 부적" hidden><i data-icon="charm"></i><b class="k-n">0</b></span>
+        <span data-inv="mom" role="img" aria-label="MOM 티켓" hidden><i data-icon="mom"></i><b class="k-n">0</b></span>
+        <span data-inv="pick" role="img" aria-label="카드 선택권" hidden><i data-icon="pick"></i><b class="k-n">0</b></span>
+      </span>
+      <span id="hdr-coins" role="img" aria-label="코인" hidden><i data-icon="coin"></i><b class="k-n" id="hdr-coins-n"></b></span>
+    </div>
+    <button type="button" id="btn-sound" class="k-back" aria-pressed="true" aria-label="소리"></button>
   </div>
 </claude-header>
-<main id="view"></main>
-<div class="toasts" id="toasts" aria-live="polite"></div>
+<main id="view"><div class="k-boot" role="status"><svg class="k-steps" viewBox="0 0 160.67 100" fill="currentColor" aria-hidden="true" focusable="false"><path d="M36.67 0h30l-36.67 100h-30z"/><path d="M83.67 0h30l-36.67 100h-30z"/><path d="M130.67 0h30l-36.67 100h-30z"/></svg><span>불러오는 중</span></div></main>
+<footer id="foot" class="k-foot">
+  <button type="button" id="bgm-now" class="k-song bgm-now"></button>
+  <span class="k-grow"></span>
+  <nav id="foot-links" class="k-foot-links" aria-label="더보기"></nav>
+  <button type="button" id="foot-more" class="k-link" aria-expanded="false" aria-controls="foot-links"><span class="k-l">더보기</span></button>
+  <button type="button" id="lab-say" class="lab-say" hidden><span></span></button>
+  <button type="button" id="lab-fab" class="k-link" aria-expanded="false" aria-controls="lab-panel"><span class="k-l">랩</span></button>
+</footer>
+<div class="toasts" id="toasts" role="status" aria-live="polite"></div>
 <script>
 /* 자동 새로 고침, the rescue (update.js does the rest): a browser may hold a mix of old and new files for about ten
    minutes after an update, and a game made of such a mix may not start at all. When it has not started a few

@@ -6,7 +6,7 @@ import * as logic from './logic.js';
 import * as ui from './components.js';
 import { saveBestXIImage, warmDownloads } from './share-image.js';
 import * as league from './league.js';
-import { ALBUM_HOW, esc, fmt, ico, clamp, num, fmtAt, sfx, copiesOf, enhOf, totalCopies, isObj, rewardOf, rewardWords, rewardText, rewardSum, rewardHTML, titleOf, titleBadge, rewardToasts, headHTML, secHead, mount, rerender, bind, brush, emptyRecordsHTML, modals } from './meta.js';
+import { ALBUM_HOW, esc, fmt, ico, clamp, num, fmtAt, sfx, copiesOf, enhOf, totalCopies, isObj, rewardOf, rewardWords, rewardText, rewardSum, rewardHTML, titleOf, titleBadge, rewardToasts, secHead, mount, rerender, bind, brush, emptyRecordsHTML, modals } from './meta.js';
 
 export function safeStats(formation, ids) {
   try {
@@ -368,9 +368,8 @@ async function bxFormationDialog(app, redraw) {
   show();
   const v = await app.dialog({
     title: '베스트 VII 포메이션',
-    en: 'FORMATION',
+    size: 'm',
     body: node,
-    wide: true,
     actions: [
       { label: '취소', kind: 'ghost', value: null, id: 'bxf-cancel' },
       { label: '바꾸기', kind: 'primary', value: 'go', id: 'bxf-go' },
@@ -527,7 +526,6 @@ function bestxiRender(root, params, app) {
   const best = save.best && Array.isArray(save.best.ids) ? save.best : null;
   const top = bx ? bestXIHTML(app, bx, best) : emptyRecordsHTML(app).replace('/// NO RECORD YET', '/// BEST VII').replace('첫 드래프트를 마치면 최고 팀과 평점, 케미 기록', '첫 드래프트 팀이 베스트 VII · 더 높은 평점 팀을 뽑으면 교체');
   const el = mount(root, 'mt-bestxi', `
-    ${headHTML('베스트 VII', 'BEST VII')}
     ${top}
     <section class="mt-sec" aria-labelledby="mt-bxc-h">
       ${secHead('도감 카드', 'COLLECTION', 'mt-bxc-h')}

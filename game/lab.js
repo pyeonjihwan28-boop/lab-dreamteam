@@ -6,21 +6,22 @@
 // the game. A question is matched to a topic by the words in it (`answer`); a playstyle's or a player's name is
 // answered from the data; what 랩 does not know it says, with the nearest topics to press.
 //
-// The button (#lab-fab) floats at the lower right of every screen but the hand-played match; it opens a small
-// panel (#lab-panel) with the talk so far, a few questions to press and a box to type in.
+// Its word (#lab-fab) stands in the foot of every screen but the hand-played match (index.html); it opens a panel
+// (#lab-panel) between bar and foot, on phones over everything: the song and its keys, the talk so far, questions to
+// press, a box to type in. 소리 and 설정 are there too, because only the lobby has them on its own strap.
 
-import { PLAYSTYLES, BY_PERSON, stylesOf } from './playstyle.js';
-import { LEAGUES, PACK_SLOTS, PACK_WAIT_MIN, DUEL, SEASON, CUP_DAY_STEP, OPP_FORM, trophyText } from './league-data.js';
+import { PLAYSTYLES, stylesOf } from './playstyle.js';
+import { LEAGUES, PACK_SLOTS, PACK_WAIT_MIN, SEASON, CUP_DAY_STEP, OPP_FORM, trophyText } from './league-data.js';
 import { buildDB, POS_NAME, OVR_MAX, TIERS, FORMATION_IDS, LAB } from './data.js';
 import * as L from './logic.js';
 import * as G from './league.js';
+import { ic, l, esc, steps, btnHTML } from './ui.js';
 
 export const LAB_NAME = '랩';
 export const LAB_INPUT_MAX = 80;
 export const LAB_LOG_MAX = 40;
 
 const num = (n) => Math.trunc(Number(n) || 0).toLocaleString('ko-KR');
-const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 /** A question as it is compared: lower case, no spaces, no marks. */
 export function norm(text) {
   return String(text == null ? '' : text).toLowerCase().normalize('NFC').replace(/[\s\p{P}\p{S}]+/gu, '');
@@ -261,17 +262,13 @@ export function answer(text, save) {
 
 // ---------- the button and the panel ----------
 
-const FACE = '<svg viewBox="0 0 32 32" width="26" height="26" aria-hidden="true" focusable="false"><rect x="5" y="8" width="22" height="17" rx="6" fill="currentColor"/><path d="M16 8V4" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><circle cx="16" cy="3.4" r="2" fill="currentColor"/><circle cx="12" cy="16" r="2.2" fill="var(--lab-eye, #1ed760)"/><circle cx="20" cy="16" r="2.2" fill="var(--lab-eye, #1ed760)"/><path d="M12.5 20.6h7" stroke="var(--lab-eye, #1ed760)" stroke-width="1.8" stroke-linecap="round"/></svg>';
-const SEND = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 12l16-7-6 16-3-7z"/></svg>';
-const CLOSE = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+const M = { app: null, fab: null, panel: null, bubble: null, from: null, log: [], open: false, n: 0 };
 
-const M = { app: null, fab: null, panel: null, log: [], open: false, n: 0 };
-
+const rows = (qs) => (qs && qs.length ? `<div class="lab-more">${qs.map((q) => `<button type="button" class="lab-chip" data-q="${esc(q)}">${esc(q)}</button>`).join('')}</div>` : '');
 function msgHTML(m) {
   if (m.who === 'me') return `<p class="lab-msg is-me">${esc(m.text)}</p>`;
-  const go = m.go ? `<button type="button" class="btn btn-sm lab-go" data-go="${m.n}">${esc(m.go.label)}</button>` : '';
-  const more = m.more && m.more.length ? `<span class="lab-more">${m.more.map((q) => `<button type="button" class="lab-chip" data-q="${esc(q)}">${esc(q)}</button>`).join('')}</span>` : '';
-  return `<div class="lab-msg is-lab"><p>${esc(m.text)}</p>${go}${more}</div>`;
+  const go = m.go ? btnHTML({ label: m.go.label, cls: 'lab-go', attrs: { 'data-go': m.n } }) : '';
+  return `<div class="lab-msg is-lab"><p>${esc(m.text)}</p>${go}${rows(m.more)}</div>`;
 }
 function draw() {
   const box = M.panel && M.panel.querySelector('#lab-log');
@@ -304,21 +301,43 @@ function follow(go) {
     else if (go.view) app.go(go.view, go.params || {});
   } catch (err) { console.error('[lab] go', err); }
 }
+// a phone's panel is the whole screen: what lies under it is out of reach for Tab and for a screen reader
+const whole = () => { try { return window.matchMedia('(max-width: 560px)').matches; } catch { return false; } };
 function setOpen(on) {
   M.open = !!on;
   if (!M.panel || !M.fab) return;
   M.panel.hidden = !M.open;
   M.fab.setAttribute('aria-expanded', M.open ? 'true' : 'false');
-  M.fab.classList.toggle('is-open', M.open);
+  const under = M.open && whole();
+  for (const el of document.querySelectorAll('#hdr, #view, #foot')) el.inert = under;
   if (M.open) {
-    if (!M.log.length) say('lab', '안녕하세요, 랩이에요 · 궁금한 걸 물어보세요 · 선수나 플레이스타일 이름도 가능', { more: labChips() });
+    M.from = document.activeElement;
+    if (!M.log.length) say('lab', '무엇이 궁금해요?', { more: labChips() });
+    labSong();
     draw();
     const input = M.panel.querySelector('#lab-in');
-    try { if (input && !window.matchMedia('(pointer: coarse)').matches) input.focus({ preventScroll: true }); } catch { /* ignore */ }
+    try {
+      if (input && !window.matchMedia('(pointer: coarse)').matches) input.focus({ preventScroll: true });
+      else M.panel.querySelector('#lab-close').focus({ preventScroll: true });
+    } catch { /* ignore */ }
   } else {
-    try { if (M.panel.contains(document.activeElement)) M.fab.focus({ preventScroll: true }); } catch { /* ignore */ }
+    // back to what opened it: the word in the foot, the song, a line of the 공지
+    const to = M.from && M.from.isConnected && M.from !== document.body ? M.from : M.fab;
+    try { if (M.panel.contains(document.activeElement) || document.activeElement === document.body) to.focus({ preventScroll: true }); } catch { /* ignore */ }
   }
 }
+/** The song line of the panel: what plays, whether the sound is on (app.song, app.js). */
+export function labSong() {
+  const box = M.panel && M.panel.querySelector('#lab-song'), song = M.app && M.app.song;
+  if (!box || !song) return;
+  const line = song.line, t = box.querySelector('.lab-song-t');
+  if (t.textContent !== line) { t.textContent = line; t.title = line; }
+  for (const b of box.querySelectorAll('[data-turn]')) b.disabled = !song.plays;
+  const b = box.querySelector('#lab-sound'), on = song.sound, icon = on ? 'sound' : 'mute';
+  b.setAttribute('aria-pressed', String(on));
+  if (b.dataset.icon !== icon) { b.dataset.icon = icon; b.innerHTML = ic(icon, 22); }
+}
+
 /* ---------------------------------------------------------------- 랩 says something by itself now and then */
 
 /**
@@ -399,37 +418,24 @@ export function labOpen() { return M.open; }
 /** Put 랩 on the page (once). app: { save, go, openModal, sfx }. */
 export function mountLab(app) {
   M.app = app;
-  if (typeof document === 'undefined' || document.getElementById('lab-fab')) return;
-  const fab = document.createElement('button');
-  fab.type = 'button';
-  fab.id = 'lab-fab';
-  fab.className = 'lab-fab';
-  fab.setAttribute('aria-label', '도우미 랩에게 물어보기');
-  fab.setAttribute('aria-expanded', 'false');
-  fab.setAttribute('aria-controls', 'lab-panel');
-  fab.innerHTML = `${FACE}<span>${LAB_NAME}</span>`;
+  if (typeof document === 'undefined' || M.panel) return;
+  const fab = document.getElementById('lab-fab'), bubble = document.getElementById('lab-say');
+  if (!fab || !bubble) return;
+  fab.setAttribute('aria-label', '랩에게 질문');
+  bubble.setAttribute('aria-label', '랩에게 질문');
+  const sq = (id, icon, say, attrs = {}) => btnHTML({ id, icon, say, cls: 'is-sq', attrs });
   const panel = document.createElement('section');
   panel.id = 'lab-panel';
   panel.className = 'lab-panel';
   panel.setAttribute('role', 'dialog');
-  panel.setAttribute('aria-label', '도우미 랩');
+  panel.setAttribute('aria-label', LAB_NAME);
   panel.hidden = true;
-  panel.innerHTML = `<header class="lab-head"><span class="lab-face" aria-hidden="true">${FACE}</span><span class="lab-title"><b>${LAB_NAME}</b><small>게임 도우미</small></span><button type="button" class="lab-x" id="lab-close" aria-label="랩 닫기">${CLOSE}</button></header>
-    <div class="lab-log" id="lab-log" role="log" aria-live="polite" tabindex="0"></div>
-    <form class="lab-form" id="lab-form" autocomplete="off"><label class="sr-only" for="lab-in">랩에게 물어볼 말</label><input type="text" id="lab-in" class="lab-in" maxlength="${LAB_INPUT_MAX}" placeholder="궁금한 걸 물어보세요" enterkeyhint="send"><button type="submit" class="lab-send" id="lab-send" aria-label="보내기">${SEND}</button></form>`;
+  panel.innerHTML = `<div class="lab-head">${steps(3)}<b class="lab-title">${l(LAB_NAME)}</b>${sq('lab-set', 'settings', '설정')}<button type="button" class="k-dlg-x" id="lab-close" aria-label="닫기">${ic('close', 24)}</button></div>
+    <div class="lab-song" id="lab-song">${ic('music', 20)}<span class="lab-song-t"></span>${sq('lab-prev', 'chev-left', '이전 곡', { 'data-turn': -1 })}${sq('lab-next', 'chev-right', '다음 곡', { 'data-turn': 1 })}${sq('lab-sound', 'sound', '소리', { 'data-ui-sound': 'no-press' })}</div>
+    <div class="lab-log" id="lab-log" role="log" aria-live="polite" aria-label="대화" tabindex="0"></div>
+    <form class="lab-form" id="lab-form" autocomplete="off"><label class="k-field"><input type="text" id="lab-in" maxlength="${LAB_INPUT_MAX}" placeholder="질문 쓰기" aria-label="질문 쓰기" enterkeyhint="send"></label>${btnHTML({ id: 'lab-send', submit: true, label: '보내기', kind: 'primary', cls: 'lab-send' })}</form>`;
   document.body.appendChild(panel);
-  document.body.appendChild(fab);
-  M.fab = fab; M.panel = panel;
-  // 말풍선: a line over the button now and then
-  const bubble = document.createElement('button');
-  bubble.type = 'button';
-  bubble.id = 'lab-say';
-  bubble.className = 'lab-say';
-  bubble.hidden = true;
-  bubble.setAttribute('aria-label', '랩의 한마디 · 누르면 랩이 열려요');
-  bubble.innerHTML = '<span></span>';
-  document.body.appendChild(bubble);
-  M.bubble = bubble;
+  M.fab = fab; M.panel = panel; M.bubble = bubble;
   bubble.addEventListener('click', () => {
     const q = M.sayQ;
     hideSay();
@@ -443,6 +449,9 @@ export function mountLab(app) {
     const b = e.target.closest('button');
     if (!b || !panel.contains(b)) return;
     if (b.id === 'lab-close') { setOpen(false); return; }
+    if (b.id === 'lab-sound') { app.song.toggleSound(); return; }
+    if (b.id === 'lab-set') { follow({ modal: 'settings' }); return; }
+    if (b.dataset.turn) { try { app.sfx('click'); } catch { /* no sound */ } app.song.turn(Number(b.dataset.turn)); return; }
     if (b.dataset.q) { ask(b.dataset.q); return; }
     if (b.dataset.go) { const m = M.log.find((x) => String(x.n) === b.dataset.go); if (m) follow(m.go); }
   });

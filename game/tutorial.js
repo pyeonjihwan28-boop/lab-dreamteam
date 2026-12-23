@@ -243,7 +243,7 @@ export async function openTutorial(app) {
   try {
     await app.dialog({
       title: '튜토리얼',
-      en: 'HOW TO PLAY',
+      size: 'm',
       body: stepHTML(0, app),
       onOpen(d, close) {
         d.classList.add('tut-dlg');

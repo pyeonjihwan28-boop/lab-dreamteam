@@ -365,12 +365,12 @@ small.st-half { margin-left: 6px; padding: 1px 7px; border: 2px solid currentCol
    centred by .st-match it had shrunk to its smallest width), as large as the window's height lets it be seen whole. */
 .st-hl { width: 100%; justify-self: stretch; margin: 0; }
 .st-hl[hidden] { display: none; }
-.st-hl .hl { max-width: min(1040px, max(320px, calc((100vh - 190px) * 108 / 84))); }
+.st-hl .hl { max-width: min(1040px, max(320px, calc((100dvh - 292px) * 108 / 84))); }
 
 /* 상대 고르기 (stadium.js chooseRival): the accounts in the game right now, for the 온라인 대전 */
 .st-rvs { display: grid; gap: 12px; }
 .st-rvs-lead { margin: 0; color: var(--ink); font: 500 var(--k-t-text)/1.5 var(--f-body); }
-.st-rvs-list { display: grid; gap: 8px; max-height: min(52vh, 420px); overflow-y: auto; padding: 2px; scrollbar-width: thin; scrollbar-color: var(--k-coal-3) transparent; }
+.st-rvs-list { display: grid; gap: 8px; }
 .st-rv {
   display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; padding: 8px 16px;
   border: 2px solid var(--line); border-radius: 0; background: var(--panel-2); color: var(--paper);
@@ -390,7 +390,7 @@ small.st-half { margin-left: 6px; padding: 1px 7px; border: 2px solid currentCol
 
 /* ---------- 온라인 4강 토너먼트 (cup4.js): the chooser, the waiting list and the room ---------- */
 .c4-pick { display: grid; gap: 12px; }
-.c4-pick-list { display: grid; gap: 8px; max-height: min(46vh, 380px); overflow-y: auto; padding: 2px; }
+.c4-pick-list { display: grid; gap: 8px; }
 .c4-pk { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 48px; padding: 8px 12px; border: 0; border-radius: 0;
   background: var(--k-coal-2); color: var(--paper); cursor: pointer; text-align: left; font: 700 var(--k-t-text)/1.3 var(--f-body); box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--k-paper) 10%, transparent); }
 .c4-pk b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--k-t-text); }

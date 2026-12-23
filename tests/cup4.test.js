@@ -197,8 +197,9 @@ await test('the room: a match left for another screen, or the room left while th
   save.bestXI = { formation: '321', slots: L.autoBestXISlots(save, '321'), at: 0, auto: true };
   save.coins = 10000;
   for (const p of PS) if (p.id !== 'acct-b') L.addFriend(save, p.id, p.name);
-  let pressLeave = null, question = null;   // the room's leave button; the open question it asks
-  const root = { isConnected: true, innerHTML: '', querySelector: () => null, querySelectorAll: () => [{ addEventListener: (_, fn) => { pressLeave = fn; } }] };
+  let question = null;   // the open question the room's leave button asks
+  const root = { isConnected: true, innerHTML: '', onclick: null, querySelector: () => null };
+  const pressLeave = () => root.onclick({ target: { closest: () => ({}) } });
   const toasts = [], went = [];
   const app = {
     save, viewId: 'lobby', reducedMotion: true, now: () => new Date(), sfx() {}, commit() {}, refreshLobby() {},

@@ -16,10 +16,6 @@
   min-height: 100%;
 }
 .lob-fit > .lob { flex: 1 0 auto; }
-/* the lobby has no top row (the user's "이거 삭제" on it, 2026-12-20; shown here for a moment on "메인 화면에서도 이거
-   위에 있게" and taken back at once, "아 그냥 메인화면에 그거는 하지마"): its own top bar carries the coins, 설정 and
-   the visitor count. Other screens have the slim row with the logo (base.css). */
-claude-header.is-lobby { display: none; }
 .lob {
   --col: 76px;    /* the left buttons */
   --col-r: 76px;  /* the right buttons */
@@ -123,7 +119,7 @@ claude-header.is-lobby { display: none; }
 .lob-scout-tx b { font: 700 var(--k-t-text)/1.15 var(--f-body); color: var(--paper); white-space: nowrap; }
 .lob-coins { flex: none; gap: 8px; font-weight: 700; }
 .lob-plus { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--green); color: var(--black); flex: none; }
-.lob-league:hover, .lob-coins:hover, .lob-scout:hover, .lob-sq:hover, .lob-btn:hover, .lob-wide:hover, .lob-link:hover, .lob-track:hover, button.lob-slot:hover { background: var(--k-coal-2); }
+.lob-league:hover, .lob-coins:hover, .lob-scout:hover, .lob-sq:hover, .lob-btn:hover, .lob-wide:hover, .lob-track:hover, button.lob-slot:hover { background: var(--k-coal-2); }
 
 /* ---------- stage: the hero with the buttons around it ---------- */
 .lob-stage {
@@ -162,7 +158,7 @@ claude-header.is-lobby { display: none; }
   color: var(--ink);
   text-align: center;
 }
-.lob-btn:active, .lob-wide:active, .lob-league:active, .lob-coins:active, .lob-scout:active, .lob-sq:active, .lob-link:active, .lob-star:active, .lob-track:active, button.lob-slot:active { transform: translateY(1px); }
+.lob-btn:active, .lob-wide:active, .lob-league:active, .lob-coins:active, .lob-scout:active, .lob-sq:active, .lob-star:active, .lob-track:active, button.lob-slot:active { transform: translateY(1px); }
 .lob-ic { display: inline-flex; line-height: 0; color: var(--green); }
 .lob-nm { font: 700 var(--k-t-note)/1.2 var(--f-body); color: var(--paper); }
 .lob-meta { display: none; font-size: var(--k-t-note); line-height: 1.3; color: var(--muted); }
@@ -178,13 +174,13 @@ claude-header.is-lobby { display: none; }
 /* a picture over the words on every menu button (the user's "다른 메인 메뉴 버튼도 텍스트랑이미지 공존하게", 2026-12-20):
    the picture takes the height the words leave */
 .lob-btn.has-pic { justify-content: flex-start; gap: 3px; padding: 4px 4px 5px; }
-.lob-pic { display: block; flex: 1 1 0; min-height: 26px; width: 100%; border-radius: 0; overflow: hidden; background: var(--black); }
-.lob-pic svg { display: block; width: 100%; height: 100%; }
+.lob-pic { display: block; position: relative; flex: 1 1 0; min-height: 26px; width: 100%; border-radius: 0; overflow: hidden; background: var(--black); }
+.lob-pic svg { position: absolute; inset: 0; width: 100%; height: 100%; } /* (out of the flow: a picture never makes its tile higher) */
 .lob-btn.has-pic .lob-nm, .lob-btn.has-pic .lob-meta { flex: none; }
 /* the wide 보상 button: its picture stands on the left, as tall as the button (the user's "이것도 다른 메인 메뉴 버튼처럼
    이미지랑 텍스트로 구성", 2026-12-20) */
 .lob-wide.has-pic { padding: 5px 12px 5px 5px; }
-.lob-wide.has-pic .lob-pic { flex: none; align-self: stretch; width: auto; min-height: 48px; aspect-ratio: 16 / 10; }
+.lob-wide.has-pic .lob-pic { flex: none; align-self: stretch; width: 96px; min-height: 48px; }
 .lob-ms.has-pic .lob-ms-n { flex: none; }
 
 /* the special stadium banner */
@@ -447,23 +443,6 @@ button.lob-slot.is-ready small { color: var(--green); font-weight: 700; font-siz
 .lob-play-tx small { font: 700 var(--k-t-text)/1.2 var(--f-body); }
 .lob-sub { margin: 0; text-align: center; font: 700 var(--k-t-note)/1.3 var(--f-body); color: var(--muted); }
 
-/* ---------- small links ---------- */
-.lob-links { flex: none; display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
-.lob-link {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 44px;
-  padding: 0 12px;
-  border-radius: 0;
-  background: var(--panel-2);
-  border: 2px solid transparent;
-  color: var(--ink);
-  font: 700 var(--k-t-text)/1 var(--f-body) !important;
-}
-.lob-link svg { color: var(--muted); flex: none; }
-
 /* ---------- wider screens ---------- */
 @container lobbox (min-width: 420px) {
   .lob { --col: 84px; --col-r: 96px; }
@@ -545,7 +524,7 @@ button.lob-slot.is-ready small { color: var(--green); font-weight: 700; font-siz
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .lob-btn, .lob-wide, .lob-league, .lob-coins, .lob-scout, .lob-sq, .lob-link, .lob-star, .lob-play, .lob-track, button.lob-slot { transition: transform .12s var(--ease); }
+  .lob-btn, .lob-wide, .lob-league, .lob-coins, .lob-scout, .lob-sq, .lob-star, .lob-play, .lob-track, button.lob-slot { transition: transform .12s var(--ease); }
 }
 .is-reduced-motion .lob-btn, .is-reduced-motion .lob-wide, .is-reduced-motion .lob-play { transition: none; }
 

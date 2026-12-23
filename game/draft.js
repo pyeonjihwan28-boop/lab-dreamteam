@@ -1628,9 +1628,8 @@ class DraftScreen {
     });
     const p = app.dialog({
       title: '보너스 페널티킥',
-      en: 'PENALTY',
+      size: 'm',
       body,
-      wide: true,
       actions: [{ label: '나중에', kind: 'ghost', value: 'later', id: 'pk-later' }],
     });
     Promise.resolve(p).then(() => {
@@ -1828,7 +1827,7 @@ export function openFormationPicker(app) {
   let chosen = null;
   const p = app.dialog({
     title: '포메이션 선택',
-    en: 'FORMATION',
+    size: 'm',
     body,
     actions: [{ label: '취소', kind: 'ghost', value: null, id: 'dr-f-cancel' }],
     onOpen: (d) => {

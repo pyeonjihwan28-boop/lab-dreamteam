@@ -285,14 +285,6 @@ export function ownLineHTML(n, level = 0) {
     + `<p class="mt-alb-own${plain >= 2 ? ' is-multi' : ''}${plain ? '' : ' is-zero'}">일반 <b>${fmt(plain)}</b>장</p>`;
 }
 
-export function headHTML(title, eng) {
-  return `<header class="view-head mt-head">
-    <button type="button" data-act="home" aria-label="로비로">${ico('back', 22)}</button>
-    <h1>${esc(title)}</h1>
-    <span class="en">${esc(eng)}</span>
-  </header>`;
-}
-
 export function secHead(title, eng, id = '') {
   return `<div class="sec-head mt-sec-head"><h2${id ? ` id="${id}"` : ''}>${esc(title)}</h2><span class="en">${esc(eng)}</span></div>`;
 }

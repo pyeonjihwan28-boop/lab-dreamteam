@@ -71,7 +71,7 @@ async function boot(save, { width = 390, fast = true, claude = null, greet = fal
   const click = (sel) => { const el = typeof sel === 'string' ? $(sel) : sel; assert.ok(el, `element ${sel}`); assert.ok(!el.disabled, `enabled ${sel}`); el.dispatchEvent(new w.MouseEvent('click', { bubbles: true, cancelable: true })); };
   const view = () => d.body.dataset.view;
   const stored = () => JSON.parse(w.localStorage.getItem('lab-dreamteam-save-v1'));
-  const dialogOk = async () => { await sleep(30); const dl = [...d.querySelectorAll('dialog[open]')].pop(); assert.ok(dl, 'a dialog is open'); const b = dl.querySelector('.dlg-actions .btn-primary') || dl.querySelector('.dlg-actions button'); if (process.env.DBG) console.log('dialog:', dl.querySelector('h2').textContent, '| button:', b.textContent, '| open dialogs', d.querySelectorAll('dialog[open]').length); click(b); await sleep(60); };
+  const dialogOk = async () => { await sleep(30); const dl = [...d.querySelectorAll('dialog[open]')].pop(); assert.ok(dl, 'a dialog is open'); const b = dl.querySelector('.dlg-actions .btn-primary') || dl.querySelector('.dlg-actions button') || dl.querySelector('[data-dlg-x]'); if (process.env.DBG) console.log('dialog:', dl.querySelector('h2').textContent, '| button:', b.textContent, '| open dialogs', d.querySelectorAll('dialog[open]').length); click(b); await sleep(60); };
   const snap = (name) => { if (!SNAP) return; mkdirSync(SNAP, { recursive: true }); writeFileSync(join(SNAP, name + '.html'), d.documentElement.outerHTML); };
   return { dom, w, d, $, click, view, stored, dialogOk, errors, snap, close: () => w.close() };
 }
@@ -574,7 +574,7 @@ check('the game\'s own list under a select: opens instead of the browser\'s, key
   const save = L.newSave();
   finish(save, 'KH01', new Date(Date.now() - 86400000));
   const t = await boot(JSON.parse(JSON.stringify(save)));
-  assert.equal(t.$('#hdr-online').hidden, true, 'no cloud here: the count stays hidden');
+  assert.equal(t.$('#lob-online').hidden, true, 'no cloud here: the count stays hidden');
   t.click('#tile-album'); await sleep(60);
   const sel = t.$('#alb-edition');
   const before = t.d.querySelectorAll('#mt-alb-grid .mt-alb-cell').length;
@@ -851,7 +851,7 @@ check('계정: my name and profile, a friend request by code and its answer, cha
     assert.ok(!('title' in t.stored().social), '자동 again: nothing kept');
   }
   noBad(t.$('#view').textContent, 'my profile');
-  t.click('.view-head [data-act="home"]'); await sleep(30);
+  t.click('#btn-back'); await sleep(30);
   assert.equal(t.view(), 'lobby');
   assert.match(t.$('#lob-me').textContent, /편지환/);
   // friends: a request by code; the other's game accepts it (an 'acc' item arrives in my box)
@@ -892,7 +892,7 @@ check('계정: my name and profile, a friend request by code and its answer, cha
   // chat with the friend
   t.click('[data-act="chat"]'); await sleep(60);
   assert.equal(t.view(), 'chat');
-  assert.match(t.$('.view-head h1').textContent, /친구가람/);
+  assert.match(t.$('#hdr-title').textContent, /친구가람/);
   const say = t.$('#so-chat-in');
   say.value = '  안녕 <b>가람</b>  ';
   t.$('#so-chat-form').dispatchEvent(new t.w.Event('submit', { bubbles: true, cancelable: true })); await sleep(250);
@@ -971,7 +971,7 @@ check('계정: my name and profile, a friend request by code and its answer, cha
   noBad(t.$('#view').textContent, 'rank');
   t.click('.so-rank-row:not(.is-me) .so-row'); await sleep(200);
   assert.equal(t.view(), 'profile');
-  t.click('.view-head [data-act="home"]'); await sleep(200);
+  t.click('#btn-back'); await sleep(200);
   assert.equal(t.view(), 'rank', '뒤로 returns to where the profile was opened');
   // 거래소: the seller's name opens the profile; a removed friend can be asked again
   t.click('#btn-home'); await sleep(30);
@@ -1313,7 +1313,7 @@ check('튜토리얼과 이름: a new player is asked for a name, then the hands-
   t2.click(dl(t2).querySelector('#set-song-next')); await sleep(20);
   t2.click(dl(t2).querySelector('#set-song-prev')); await sleep(20);
   t2.click(dl(t2).querySelector('#set-song-refresh')); await sleep(120);
-  assert.match(t2.$('#toasts').textContent, /노래 파일을 찾지 못했어요|노래 \d+곡을 찾았어요/);
+  assert.match(t2.$('#toasts').textContent, /노래 파일 없음|노래 \d+곡 찾음/);
   noBad(dl(t2).textContent, 'settings with songs');
   t2.click('#set-tutorial'); await sleep(160);
   assert.ok(dl(t2) && dl(t2).classList.contains('tut-dlg'), 'the tutorial from 설정');
@@ -1378,7 +1378,7 @@ check('온라인 대전, 온라인 토너먼트와 친선 경기: the lobby tile
   noBad(t.$('#view').textContent, 'friendly list');
   const before = t.stored();
   t.click(row.querySelector('[data-act="friendly"]')); await sleep(250);
-  assert.match(t.$('.view-head h1').textContent, /친선 경기/);
+  assert.match(t.$('#hdr-title').textContent, /친선 경기/);
   assert.match(t.$('.st-m-where').textContent, /친선 경기 · 선수0/);
   assert.match(t.$('.st-side.is-opp').textContent, /선수0/);
   assert.match(t.$('.st-side.is-opp').textContent, /베스트 VII/);
@@ -2259,7 +2259,7 @@ check('랩: the helper at the lower right opens a panel, answers a typed questio
   t.click('#lab-fab'); await sleep(20);
   assert.equal(t.$('#lab-panel').hidden, false);
   assert.equal(fab.getAttribute('aria-expanded'), 'true');
-  assert.match(t.$('#lab-log').textContent, /안녕하세요, 랩이에요/);
+  assert.match(t.$('#lab-log').textContent, /무엇이 궁금해요/);
   const chips = [...t.d.querySelectorAll('#lab-log .lab-chip')];
   assert.ok(chips.length >= 4, 'questions to press');
   // a typed question
@@ -2509,11 +2509,13 @@ check('두 탭과 저장: a newer save of another tab shows at once and nothing 
   await sleep(60);
   assert.equal(bad.view(), undefined, 'no game behind it');
   const q = () => bad.d.querySelector('dialog[open]');
-  assert.match(q().textContent, /저장을 읽지 못했어요/);
+  assert.match(q().textContent, /저장을 읽지 못함/);
   bad.click('#save-again'); await sleep(40);
-  assert.match(q().textContent, /아직 읽지 못했어요/);
+  assert.match(q().textContent, /아직 읽지 못함/);
   assert.equal(bad.w.localStorage.getItem(KEY), '{"v":1,"rev":3,', 'untouched until the player decides');
-  bad.click('#save-new'); await sleep(80);
+  bad.click('#save-new'); await sleep(40);
+  assert.equal(bad.w.localStorage.getItem(KEY), '{"v":1,"rev":3,', 'and asks once more');
+  bad.click('dialog[open] .dlg-actions .btn-danger'); await sleep(80);
   assert.equal(bad.view(), 'lobby');
   assert.equal(bad.stored().rev, 1);
   assert.equal(bad.w.localStorage.getItem(`${KEY}:unreadable`), '{"v":1,"rev":3,');

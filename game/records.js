@@ -8,7 +8,7 @@ import * as ui from './components.js';
 import * as league from './league.js';
 import { trophyText, trophyChange } from './league-data.js';
 import { safeStats, lineupHTML, entryState, bestHTML, bestXIHTML, bxBandClick, bestXISwap } from './bestxi.js';
-import { esc, fmt, ico, pct, clamp, two, num, fmtAt, sfx, headHTML, secHead, mount, rerender, bind, emptyRecordsHTML, modals } from './meta.js';
+import { esc, fmt, ico, pct, clamp, two, num, fmtAt, sfx, secHead, mount, rerender, bind, emptyRecordsHTML, modals } from './meta.js';
 
 /** The 레전드 시즌 that are over (league.seasonLog), newest first: "2027년 1월 골드 1억 8,000만"; '' before the first one. */
 function seasonRecHTML(app) {
@@ -255,7 +255,6 @@ function recordsRender(root, params, app) {
   let bx = null;
   try { bx = logic.bestXIView(save); } catch (err) { console.error(err); }
   const el = mount(root, 'mt-records', `
-    ${headHTML('기록실', 'RECORDS')}
     ${bx ? bestXIHTML(app, bx, best) : best ? bestHTML(app, best) : emptyRecordsHTML(app)}
     <section class="mt-sec mt-lg-sec" aria-labelledby="mt-lg-h">
       ${secHead('경기장 리그', 'STADIUM LEAGUE', 'mt-lg-h')}

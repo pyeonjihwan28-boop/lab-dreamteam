@@ -15,7 +15,6 @@
   padding-bottom: 56px;
 }
 .trd-wrap > * { min-width: 0; }
-.trd-wrap > .view-head { margin-bottom: 0; }
 /* phones: 내 판매, 시장, 최근 거래 in one column; desktop: 시장 left, 내 판매 + 최근 거래 right */
 .trd-grid { display: grid; gap: 24px; align-items: start; }
 @media (min-width: 960px) {
@@ -162,7 +161,6 @@
   transform-origin: 0 100%;
 }
 .trd-state-d { margin: 0; font: 700 var(--k-t-text)/1.6 var(--f-body); }
-.trd-state-why { margin: 0; font: 700 var(--k-t-text)/1.5 var(--f-body); color: var(--gold); }
 .trd-state-note { margin: 0; font: 700 var(--k-t-note)/1.5 var(--f-body); color: var(--muted); }
 .trd-state-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
 .trd-wait {
@@ -515,7 +513,7 @@ button.trd-who-btn:hover { color: var(--green); text-decoration-color: var(--gre
 /* the sell dialog lays out its own scrolling: the form (or the card list) scrolls, the summary + actions
    (or the sections and the search bar) stay put, so 판매 올리기 is always on screen, also on a phone */
 dialog.trd-dlg .dlg-body { display: flex; flex-direction: column; padding: 0; overflow: hidden; }
-dialog.trd-dlg.is-pick { height: min(760px, calc(100% - 32px)); }
+@media (min-width: 901px) and (min-height: 501px) { dialog.trd-dlg.is-pick { height: 100%; } }
 .trd-post {
   container: trdpost / inline-size;
   flex: 1 1 auto;

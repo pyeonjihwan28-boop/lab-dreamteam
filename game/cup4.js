@@ -413,13 +413,13 @@ export const cup4View = {
   render(root, params, app) {
     room = { root, app };
     if (!S) {
-      root.innerHTML = `<div class="wrap c4"><header class="view-head"><button type="button" data-act="home" aria-label="온라인 대전으로">${ic('back', 22)}</button><h1>온라인 토너먼트</h1><span class="en" aria-hidden="true">CUP</span></header>
-        <p class="c4-say" role="status">진행 중인 온라인 토너먼트 없음</p></div>`;
-      root.querySelector('[data-act="home"]').addEventListener('click', () => { app.sfx('click'); app.go('stadium', { tab: 'online' }); });
+      if (app.bar) app.bar({ back: '온라인 대전으로' });
+      root.innerHTML = '<div class="wrap c4"><p class="c4-say" role="status">진행 중인 온라인 토너먼트 없음</p></div>';
+      root.onclick = (e) => { if (e.target.closest('[data-act="home"]')) { app.sfx('click'); app.go('stadium', { tab: 'online' }); } };
       return;
     }
+    if (app.bar) app.bar({ back: '토너먼트 나가기' });
     root.innerHTML = `<div class="wrap c4">
-      <header class="view-head"><button type="button" data-act="home" aria-label="토너먼트 나가기">${ic('back', 22)}</button><h1>온라인 토너먼트</h1><span class="en" aria-hidden="true">CUP</span></header>
       <p class="c4-mark" aria-hidden="true">${tabler('tournament', 22)}<span>4명 · 준결승 2경기 · 결승</span></p>
       <p class="c4-say" id="c4-say" role="status" aria-live="polite"></p>
       <div class="c4-bracket" id="c4-bracket"></div>
@@ -434,7 +434,7 @@ export const cup4View = {
         const here = room;
         if (!here || here.dlg) return;
         const text = S.cup.fee > 0 ? '지금 나가면 탈락 · 상대는 부전승 · 참가비는 돌아오지 않음' : '지금 나가면 탈락 · 상대는 부전승';
-        here.dlg = app.dialog({ title: '토너먼트를 나갈까요?', body: `<p class="dlg-text">${esc(text)}</p>`, actions: [{ label: '계속하기', kind: 'ghost', value: false }, { label: '나가기', kind: 'primary', value: true }] });
+        here.dlg = app.dialog({ title: '토너먼트를 나갈까요?', body: `<p class="dlg-text">${esc(text)}</p>`, actions: [{ label: '계속하기', kind: 'ghost', value: false }, { label: '나가기', kind: 'danger', value: true }] });
         const ok = (await here.dlg) === true;
         here.dlg = null;
         // (my match may have begun while the question stood: leave() has closed it, and the match has a question of its own)
@@ -443,7 +443,7 @@ export const cup4View = {
       quit(app);
       if (root.isConnected) app.go('stadium', { tab: 'online' });
     };
-    for (const b of root.querySelectorAll('[data-act="home"], [data-act="leave"]')) b.addEventListener('click', leave);
+    root.onclick = (e) => { if (e.target.closest('[data-act="home"], [data-act="leave"]')) leave(); };
     paint();
     step(app);
   },

@@ -38,6 +38,8 @@
   --k-up-paper: #0a6b30;    /* the same on paper: 6.3 */
   --k-down: #ff5a5f;        /* loss, danger, full: with a minus, 6.3 on ink, 5.6 on coal, 4.7 on coal-2 */
   --k-down-paper: #b3261e;  /* the same on paper: 6.2 */
+  --k-down-hi: #ff7b7f;     /* a red button under the pointer, under the finger */
+  --k-down-lo: #d9484d;
   --k-wait: #ffc82e;        /* waiting, offline, about to end: gold with a clock or a word */
 
   /* ---------- 3. who: ink + black pattern + badge shape (never the ink alone) ---------- */
@@ -102,12 +104,16 @@
   --k-r-card: 6px;          /* the player card (and 3 px as a mini card): an object in the hand */
   --k-r-round: 50%;         /* what is round: ball, coin, stick, touch buttons, play style marks */
   --k-slash: 110.1deg;      /* the /// = 20.1 degrees off upright. Only the mark, meters and light lean */
+  --k-mask-slash: repeating-linear-gradient(var(--k-slash), #000 0 6px, transparent 6px 10px);                 /* cuts a bar into slashes */
+  --k-gap-slash: repeating-linear-gradient(var(--k-slash), transparent 0 6px, var(--k-coal) 6px 10px);         /* ... where a mask would cut too much */
   --k-safe-t: env(safe-area-inset-top, 0px); --k-safe-r: env(safe-area-inset-right, 0px);
   --k-safe-b: env(safe-area-inset-bottom, 0px); --k-safe-l: env(safe-area-inset-left, 0px);
 
   /* ---------- 7. one light, from the upper right: hard shadows to the lower left, no blur ---------- */
   --k-lit: inset -2px 2px 0 rgba(251, 248, 238, .16);        /* the lit edge = "you can press me" */
-  --k-lit-paper: inset 2px -3px 0 #cfc8b4;                   /* the shaded edge of a paper key */
+  --k-lit-paper: inset 2px -3px 0 #cfc8b4;                   /* the shaded edge of a paper button */
+  --k-key-edge: inset 4px -5px 0 #cfc8b4;                    /* ... of the paper key */
+  --k-lit-down: inset 2px -3px 0 #c93f45;                    /* ... of a red one */
   --k-drop-1: -2px 4px 0 rgba(6, 8, 7, .55);                 /* a card on a board */
   --k-drop-2: -5px 9px 0 rgba(6, 8, 7, .6);                  /* the card in the hand */
   --k-drop-3: -12px 16px 0 rgba(6, 8, 7, .7);                /* a dialog, the 랩 panel */
@@ -130,9 +136,13 @@
   --k-line: var(--k-rule);
   --k-key: var(--k-paper);           /* the main action = the solid opposite of its ground */
   --k-key-text: var(--k-ink);
-  --k-key-hi: #ffffff;
+  --k-key-hi: #ffffff;               /* -hi: the same under the pointer, -lo: under the finger */
+  --k-key-lo: #cfc8b4;
+  --k-key-lo-text: var(--k-ink);
   --k-press: var(--k-coal-2);        /* a second action */
   --k-press-hi: var(--k-coal-3);
+  --k-press-lo: var(--k-ash);        /* it lights up: 8.6 against the ground, so a thumb beside it sees it */
+  --k-press-lo-text: var(--k-ink);
   --k-mark: var(--k-field);          /* the ///, a filled meter */
   --k-off: var(--k-coal-2);          /* the part of a meter not reached yet */
   --k-plus: var(--k-up);
@@ -184,6 +194,7 @@
 /* ---------- 10. the player's text size: 보통, 크게, 더 크게 (settings; <html data-text="2">). Checked with src/audit.py on 18 mock pages at 11 window sizes each ---------- */
 :root[data-text="2"] { --k-fz: 1.1; }
 :root[data-text="3"] { --k-fz: 1.2; }
+:root[data-still] { --k-m-press: 0ms; --k-m-plate: 0ms; --k-m-wipe: 0ms; --k-m-turn: 0ms; }   /* the player's own switch, 움직임 줄이기 */
 /* reduced motion: nothing travels, everything still answers. --k-m-hold stays: a goal must stay readable. */
 @media (prefers-reduced-motion: reduce) {
   :root,
@@ -199,20 +210,20 @@
 }
 .on-paper {
   --k-ground: var(--k-paper); --k-text: var(--k-ink); --k-text-2: var(--k-ash-paper); --k-line: var(--k-paper-2);
-  --k-key: var(--k-ink); --k-key-text: var(--k-paper); --k-key-hi: var(--k-coal-2); --k-press: var(--k-paper-2); --k-press-hi: #d6cfbb;
+  --k-key: var(--k-ink); --k-key-text: var(--k-paper); --k-key-hi: var(--k-coal-2); --k-key-lo: var(--k-coal-3); --k-key-lo-text: var(--k-paper); --k-press: var(--k-paper-2); --k-press-hi: #d6cfbb;
   --k-mark: var(--k-ink); --k-off: var(--k-paper-2); --k-plus: var(--k-up-paper); --k-minus: var(--k-down-paper);
   --k-focus: var(--k-ink); --k-focus-in: var(--k-paper);
 }
 /* a black plate that stands on another ground (a tile on the field, a strap on a lab's ink) takes all roles back */
 .on-ink {
   --k-ground: var(--k-ink); --k-text: var(--k-paper); --k-text-2: var(--k-ash); --k-line: var(--k-rule);
-  --k-key: var(--k-paper); --k-key-text: var(--k-ink); --k-key-hi: #ffffff; --k-press: var(--k-coal-2); --k-press-hi: var(--k-coal-3);
+  --k-key: var(--k-paper); --k-key-text: var(--k-ink); --k-key-hi: #ffffff; --k-key-lo: #cfc8b4; --k-key-lo-text: var(--k-ink); --k-press: var(--k-coal-2); --k-press-hi: var(--k-coal-3);
   --k-mark: var(--k-field); --k-off: var(--k-coal-2); --k-plus: var(--k-up); --k-minus: var(--k-down); --k-focus: var(--k-paper); --k-focus-in: var(--k-ink);
 }
 /* a block in a lab's ink: only while that lab has the moment. Set --k-lab and --k-lab-pat on it. */
 .on-lab {
   --k-ground: var(--k-lab, var(--k-paper)); --k-text: var(--k-ink); --k-text-2: var(--k-ink); --k-line: var(--k-ink);
-  --k-key: var(--k-ink); --k-key-text: var(--k-paper); --k-key-hi: var(--k-coal-2); --k-press: var(--k-ink); --k-press-hi: var(--k-coal-2);
+  --k-key: var(--k-ink); --k-key-text: var(--k-paper); --k-key-hi: var(--k-coal-2); --k-key-lo: var(--k-coal-3); --k-key-lo-text: var(--k-paper); --k-press: var(--k-ink); --k-press-hi: var(--k-coal-2);
   --k-mark: var(--k-ink); --k-off: rgba(14, 16, 15, .28); --k-plus: var(--k-ink); --k-minus: var(--k-ink);
   --k-focus: var(--k-ink); --k-focus-in: var(--k-paper);
 }
@@ -240,5 +251,5 @@
   --muted: var(--k-ash); --gold: var(--k-gold); --danger: var(--k-down); --text: var(--k-paper); --surface: var(--k-coal);
   --pill: 0px; --radius: 0px; --shadow-1: none; --shadow-2: var(--k-drop-3);
   --f-display: var(--k-f-ko); --f-body: var(--k-f-ko); --f-label: var(--k-f-num); --f-num: var(--k-f-num);
-  --hdr-h: var(--k-h-bar); --gutter: var(--k-edge); --wrap-max: 1240px; --ease: var(--k-e-in);
+  --hdr-h: calc(var(--k-h-bar) + var(--k-h-foot)); --gutter: var(--k-edge); --wrap-max: 1240px; --ease: var(--k-e-in);
 }

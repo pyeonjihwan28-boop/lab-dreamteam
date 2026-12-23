@@ -1048,9 +1048,7 @@
 .dr-confetti i { position: absolute; top: -14px; width: 8px; height: 13px; border-radius: 0; }
 
 /* ---------- formation picker (dialog body) ---------- */
-/* 4 formations: one row of 4 in a slightly wider dialog, 2 x 2 when the dialog is narrow (phones).
-   :has() so the width is right from the first frame (no class added after showModal) */
-dialog.dlg:has(> .dlg-body > .dr-fpick) { width: min(640px, calc(100% - 32px)); }
+/* 4 formations: one row of 4, 2 x 2 when the dialog is narrow (phones) */
 .dr-fpick { container: drf / inline-size; display: flex; flex-direction: column; gap: 14px; font-family: var(--dr-fb); }
 .dr-fpick-lead { margin: 0; color: var(--dr-muted); font: 700 var(--k-t-text)/1.55 var(--dr-fb); }
 .dr-fopts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; padding-top: 10px; }
@@ -1140,7 +1138,7 @@ dialog.dlg:has(> .dlg-body > .dr-fpick) { width: min(640px, calc(100% - 32px)); 
 .dr-pk-sub b { color: var(--dr-ink); font: 900 var(--k-n-note)/1 var(--dr-fn); }
 .dr-pk-scene {
   position: relative;
-  width: min(100%, calc(46vh * 1.5));
+  width: min(100%, max(240px, (min(100dvh, 696px) - 378px) * 1.5)); /* the result under the buttons stands in the dialog too */
   margin-inline: auto;
   aspect-ratio: 3 / 2;
   overflow: hidden;
