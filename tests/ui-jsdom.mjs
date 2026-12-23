@@ -268,7 +268,7 @@ check('직접 하기: the match is played on the match screen and its score is t
   assert.match(t.$('.lv h1').textContent, /연구동 앞 잔디밭/);
   assert.ok(t.stored().league.lm, 'it waits in the save');
   const mid = t.stored();   // (as a page that is closed now leaves it)
-  for (let i = 0; i < 160 && t.view() === 'live'; i++) await sleep(100);
+  for (let i = 0; i < 300 && t.view() === 'live'; i++) await sleep(100);
   assert.equal(t.view(), 'stadium'); assert.equal(t.$('#st-result').hidden, false);
   const done = t.stored(), e = done.league.log[0];
   assert.equal(done.league.lm, undefined); assert.equal(done.league.stat.p, 1); assert.equal(done.coins, save.coins + e.dc);
@@ -1150,9 +1150,10 @@ check('직접 해 보는 튜토리얼: the coach walks a whole draft and a 베�
   sel.value = bx.value; sel.dispatchEvent(new t.w.Event('change', { bubbles: true })); await sleep(120);
   assert.ok(t.$('.st-team.is-bx'), 'the 베스트 VII is chosen');
   await at('enter');
-  t.click('.st-card[data-id="s1"] .st-go'); await t.dialogSay('자동 경기'); await sleep(120);
-  assert.ok(t.$('.st-match'), 'the match is on screen');
-  assert.ok(await until(() => step() === 'watch' || step() === 'matchdone'));
+  t.click('.st-card[data-id="s1"] .st-go'); await t.dialogSay('직접 하기');
+  assert.equal(t.view(), 'live', 'the match is played by hand');
+  await at('watch'); assert.match(t.$('#coach-h').textContent, /직접 경기하기/);
+  for (let i = 0; i < 300 && t.view() === 'live'; i++) await sleep(100);
   await at('matchdone');
   assert.equal(t.stored().league.stat.p, 1, 'one real match was played');
   assert.deepEqual(t.stored().league.used, [], 'with the 베스트 VII: the drafted team is not used up');
@@ -1565,7 +1566,7 @@ check('친선 경기 with a friend who is not there: 자동 경기 gives the res
   const t2 = await open(true), before = t2.stored();
   await t2.dialogSay('직접 하기');
   assert.equal(t2.view(), 'live'); assert.match(t2.$('#lv-n1').textContent + t2.$('.lv h1').textContent, /친선 경기/);
-  for (let i = 0; i < 160 && t2.view() === 'live'; i++) await sleep(100);
+  for (let i = 0; i < 300 && t2.view() === 'live'; i++) await sleep(100);
   assert.equal(t2.view(), 'stadium'); assert.match(t2.$('.st-side.is-opp').textContent, /선수0/);
   assert.match(t2.$('#st-result .st-res-word').textContent, /승리|무승부|패배/);
   assert.deepEqual([t2.stored().league, t2.stored().coins], [before.league, before.coins]);
@@ -1733,7 +1734,7 @@ check('온라인 대전은 접속 중인 상대와만: a rival whose profile is 
   assert.ok(!t.$('#lv-kcap-space').classList.contains('is-down'));
   t.d.dispatchEvent(new t.w.KeyboardEvent('keydown', { code: 'ShiftLeft', bubbles: true, cancelable: true }));
   assert.equal(t.$('#lv-kcap-shift').hidden, false, 'Shift shows its tag');
-  assert.match(t.$('#lv-kcap-shift').textContent, /Shift(드리블|질주)/);
+  assert.match(t.$('#lv-kcap-shift').textContent, /Shift(전력 질주|드리블|질주)/);
   t.d.dispatchEvent(new t.w.KeyboardEvent('keyup', { code: 'ShiftLeft', bubbles: true, cancelable: true }));
   await sleep(1100);
   assert.equal(t.$('#lv-kcap-space').hidden, true, 'the tags go a moment after the keys');

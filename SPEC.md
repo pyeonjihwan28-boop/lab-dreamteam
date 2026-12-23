@@ -848,6 +848,9 @@ real seven in its colours, on the stadium's own ground. **The played score is th
 - **How strong the computer is** (`handEdge`): both teams play some points above or below their cards, so that a bot with an average hand
   gets out of a match what the 예상 승률 says (`HAND_WIN`, measured). Fewer matches end level by hand, so wins and defeats are weighed
   together. Prices and prizes are unchanged. Teams under 80 or over 100 play as if they had that mean.
+  Measured with real pairs of teams, mean 90, win / draw / loss % (shown → played, 160 matches): 4 points below 4/37/59 → 13/14/73, level
+  24/51/25 → 31/27/43, 4 above 58/37/5 → 67/15/18, 8 above 87/12/0 → 89/6/5; with a winner needed (100 matches) 29 → 31, 49 → 51, 76 → 83. The
+  hand matters more than the cards: level teams, the bot 'novice' 0/5/95, 'skilled' 74/13/14 (80 matches each).
 - **Twists.** 5 대 5: the two of each team who do not play stand at the touchline (`createMatch({ bench })`). 케미 2배: in my men's OVR. 무승부 없음 and
   every tournament round: 연장전, then the 승부차기 of the match itself (`decide`). A save with a waiting `league.pk` still finishes it as before.
 

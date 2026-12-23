@@ -750,7 +750,7 @@ async def match(p, want, seeds=6, limit=70):
             await p.open("mid")
         await go_confirm(p)
         await p.seed(f"stadium-{k}")
-        await p.tap("dialog[open] .btn-primary")
+        await p.tap("dialog[open] .dlg-actions .btn:nth-last-child(2)")   # 자동 경기
         t0 = time.time()
         while time.time() - t0 < limit:
             v = await p.js("(w) => { const h = document.querySelector('.hl'), r0 = document.querySelector('#st-result'), r = r0 && !r0.hidden ? r0 : null; return { hit: !!(0, eval)('(h, r) => (' + w + ')')(h, r), done: !!r }; }", want)
@@ -762,16 +762,13 @@ async def match(p, want, seeds=6, limit=70):
     raise RuntimeError("the moment never came")
 
 
-@state("hl-play")
+@state("hand-play")
 async def _(p):
-    await match(p, "h && h.dataset.state === 'play'")
-    await p.wait(1500)
-
-
-@state("hl-goal")
-async def _(p):
-    await match(p, "h && h.dataset.state === 'goal' && h.dataset.side === 'home'")
-    await p.wait(400)
+    await go_confirm(p)
+    await p.seed("stadium-0")
+    await p.tap("dialog[open] .btn-primary")   # 직접 하기
+    await p.tap("#lv-how-ok")
+    await p.wait(6000)
 
 
 @state("result")

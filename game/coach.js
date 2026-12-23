@@ -35,7 +35,8 @@ const drafted = (app, c) => draftsOf(app) > c.base;
 /** The formation dialog is open (over the lobby or the draft screen). */
 const picking = () => !!q('dialog[open] .dr-fopts');
 const rolled = (app) => !!(app.save && app.save.current && app.save.current.roll);
-const inMatch = () => !!q('#st-hl, #st-result');
+/** A match has begun: played by hand on the match screen, or its result is up (자동 경기). */
+const inMatch = (app) => app.viewId === 'live' || !!q('#st-result');
 const matchOver = () => { const r = q('#st-result'); return !!r && !r.hidden && !q('#st-pk-box'); };
 /** The hand-played match is on and still running (its end panel is not up). */
 const livePlaying = (app) => app.viewId === 'live' && !(q('#lv-end') && !q('#lv-end').hidden);
@@ -115,21 +116,21 @@ export const COACH_STEPS = Object.freeze([
     id: 'pickxi', view: 'stadium', params: { tab: 'stadium' }, title: '베스트 VII 고르기',
     text: '출전할 팀 고르기에서 베스트 VII 선택 · 방금 뽑은 팀은 1회만 출전 · 베스트 VII는 하루 15경기 · 온라인 대전은 횟수 제한 없음',
     target: ['.st-team-pick', '.st-team'], dim: true, tag: '여기서 선택',
-    done: () => !!q('.st-team.is-bx') || inMatch(),
+    done: (app) => !!q('.st-team.is-bx') || inMatch(app),
   },
   {
     id: 'enter', view: 'stadium', params: { tab: 'stadium' }, title: '출전 누르기',
-    text: '열려 있는 경기장의 출전 버튼 누르기 · 확인 창에서 입장료와 보상 확인 후 한 번 더 누르면 경기 시작',
+    text: '열려 있는 경기장의 출전 버튼 누르기 · 확인 창에서 입장료와 보상 확인 후 직접 하기 · 자동 경기는 결과만 바로',
     // (the question's 출전 is red where a defeat would cost the league)
     target: ['dialog[open] .dlg-actions .btn-primary, dialog[open] .dlg-actions .btn-danger', '.st-go[data-act="play"]:not([disabled])', '#st-list'],
-    done: () => inMatch(),
+    done: (app) => inMatch(app),
   },
   {
-    id: 'watch', view: 'stadium', title: '경기 보기',
-    text: '주요 장면이 차례로 재생 · "결과 바로 보기"로 건너뛰기 · 비기면 승부차기 직접 차기',
-    target: ['#st-pk-box', '.st-match'],
+    id: 'watch', view: 'live', goto: 'stadium', params: { tab: 'stadium' }, corner: true, title: '직접 경기하기',
+    text: '이동: 방향키 · 패스: 스페이스 짧게 · 슛: 스페이스 길게 · 드리블: Shift · 끝난 점수가 그대로 결과',
+    target: null, here: (app) => app.viewId === 'live' || app.viewId === 'stadium',
     // over, or the player left the match (its result is booked either way)
-    done: () => matchOver() || !inMatch(),
+    done: (app) => matchOver() || !inMatch(app),
   },
   {
     id: 'matchdone', view: 'stadium', title: '경기 종료',
