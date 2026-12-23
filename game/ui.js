@@ -54,6 +54,36 @@ export function installKeys(doc) {
   });
 }
 
+/* ------------------------------------------------------------------ hands that still play */
+
+/**
+ * What comes up when a match played by hand is over takes no press at first: who taps at the whistle would press its button before
+ * having seen the score. Space and Enter are dropped until they have been still for `ms`, a finger or the mouse for the first
+ * `ms`; a gamepad asks for [data-calm] (live-pad.js) and says 'calm' for a press it dropped. A click made by a script goes through.
+ */
+export function calmHands(root, ms = 600) {
+  let until = performance.now() + ms;
+  const more = () => { until = performance.now() + ms; };
+  const drop = (e) => {
+    if (e.type === 'click' ? !e.isTrusted : e.code !== 'Space' && e.code !== 'Enter' && e.code !== 'NumpadEnter') return;
+    if (e.type !== 'click') more();
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  };
+  const kinds = ['click', 'keydown', 'keyup'];
+  const look = () => {
+    const left = until - performance.now();
+    if (left > 0) { setTimeout(look, left); return; }
+    for (const k of kinds) root.removeEventListener(k, drop, true);
+    root.removeEventListener('calm', more);
+    root.removeAttribute('data-calm');
+  };
+  for (const k of kinds) root.addEventListener(k, drop, true);
+  root.addEventListener('calm', more);
+  root.setAttribute('data-calm', '');
+  setTimeout(look, ms);
+}
+
 /* ------------------------------------------------------------------ the settings of this device */
 
 // They belong to the screen in front of the player, not to the account: a phone wants other buttons than the PC. The save knows

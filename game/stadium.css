@@ -271,6 +271,7 @@
 .st-g-min { font-size: calc(17px * var(--fz)); min-width: 2.2em; }
 .st-g-ball { display: inline-grid; opacity: .8; }
 #st-result { width: 100%; max-width: 640px; }
+#st-result:focus { outline: none; }   /* (the focus waits there after a match, stadium.js finishReveal: nothing to press) */
 .st-res { display: grid; gap: 12px; padding: 16px; border-radius: 12px; background: var(--panel); border: 2px solid var(--line); text-align: center; }
 .st-res.is-w { border-color: var(--green); }
 .st-res.is-l { border-color: var(--danger); }

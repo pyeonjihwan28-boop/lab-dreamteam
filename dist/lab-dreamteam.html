@@ -770,8 +770,21 @@ dialog.dlg::backdrop { background: rgba(4, 5, 4, .74); }
 .bgm-now-t b { overflow: hidden; font: 800 calc(15px * var(--fz))/1.3 var(--f-body); text-overflow: ellipsis; white-space: nowrap; }
 .bgm-now-t i { overflow: hidden; color: var(--ink); font: 400 calc(13px * var(--fz))/1.3 var(--f-body); font-style: normal; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 560px) { .bgm-now { bottom: 76px; } }
-/* the hand-played match on a narrow (touch) screen: the stick is in that corner, the tag goes up */
-@media (max-width: 760px) { body[data-view="live"] .bgm-now { top: 64px; bottom: auto; } }
+/* the hand-played match on a narrow (touch) screen: pitch and controls stand above, the corner under them is free; on a low one they
+   reach down to it and the tag is away */
+@media (max-width: 760px) {
+  body[data-view="live"] .bgm-now { bottom: max(12px, env(safe-area-inset-bottom)); }
+  body[data-view="live"] .lv.wrap { padding-bottom: 80px; }
+}
+@media (max-width: 760px) and (max-height: 639px) { body[data-view="live"] .bgm-now { display: none; } }
+/* ... and on a tablet held sideways it keeps to the left of the stick */
+@media (min-width: 761px) and (min-aspect-ratio: 1/1) and (pointer: coarse), (min-width: 761px) and (min-aspect-ratio: 1/1) and (hover: none) {
+  body[data-view="live"] .bgm-now { max-width: min(320px, calc(50vw - 308px)); }
+  :root[data-pad="2"] body[data-view="live"] .bgm-now { max-width: min(320px, calc(50vw - 348px)); }
+}
+@media (max-width: 919px) and (min-aspect-ratio: 1/1) and (pointer: coarse), (max-width: 919px) and (min-aspect-ratio: 1/1) and (hover: none) {
+  body[data-view="live"] .bgm-now { display: none; }
+}
 /* the hand-played match on a wide screen: the pitch reaches the bottom corners, so the tag goes into the top bar,
    between the logo and the coins, as one line */
 @media (min-width: 1000px) and (hover: hover) and (pointer: fine) {
@@ -5547,7 +5560,12 @@ dialog.dlg:has(> .dlg-body > .dr-fpick) { width: min(640px, calc(100% - 32px)); 
 .st-br-tie.is-now { border-color: var(--green); }
 .st-br-tie > i { color: var(--muted); font: 800 calc(13px * var(--fz))/1 var(--f-label); font-style: normal; }
 .st-br-side { min-width: 0; display: grid; gap: 2px; }
-.st-br-side:last-child { text-align: right; }
+.st-br-side { grid-template-columns: auto minmax(0, 1fr); column-gap: 8px; }
+.st-br-side > .so-av { grid-row: 1 / 3; align-self: center; }
+.st-br-side > :is(b, small) { grid-column: 2; }
+.st-br-side:last-child { text-align: right; grid-template-columns: minmax(0, 1fr) auto; }
+.st-br-side:last-child > .so-av { grid-column: 2; }
+.st-br-side:last-child > :is(b, small) { grid-column: 1; }
 .st-br-side > b { color: var(--paper); font: 800 calc(15px * var(--fz))/1.2 var(--f-body); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .st-br-side > small { color: var(--muted); font: 700 calc(13px * var(--fz))/1.2 var(--f-body); }
 .st-br-side.is-me > b { color: var(--green); }
@@ -5729,6 +5747,7 @@ dialog.dlg:has(> .dlg-body > .dr-fpick) { width: min(640px, calc(100% - 32px)); 
 .st-g-min { font-size: calc(17px * var(--fz)); min-width: 2.2em; }
 .st-g-ball { display: inline-grid; opacity: .8; }
 #st-result { width: 100%; max-width: 640px; }
+#st-result:focus { outline: none; }   /* (the focus waits there after a match, stadium.js finishReveal: nothing to press) */
 .st-res { display: grid; gap: 12px; padding: 16px; border-radius: 12px; background: var(--panel); border: 2px solid var(--line); text-align: center; }
 .st-res.is-w { border-color: var(--green); }
 .st-res.is-l { border-color: var(--danger); }
@@ -5844,7 +5863,8 @@ small.st-half { margin-left: 6px; padding: 1px 7px; border: 1px solid currentCol
   font: 400 calc(14px * var(--fz))/1.3 var(--f-body); text-align: left; cursor: pointer;
 }
 .st-rv b { min-width: 0; overflow: hidden; font: 800 calc(16px * var(--fz))/1.3 var(--f-body); text-overflow: ellipsis; white-space: nowrap; }
-.st-rv span { flex: none; max-width: 60%; color: var(--muted); text-align: right; }
+.st-rv > b, .c4-pk > b, .c4-want b { flex: 1 1 auto; }
+.st-rv > span:not(.so-av) { flex: none; max-width: 60%; color: var(--muted); text-align: right; }
 .st-rv i { font-style: normal; color: var(--paper); font-size: calc(16px * var(--fz)); }
 .st-rv:hover { border-color: var(--green); }
 .st-rv:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
@@ -5861,15 +5881,15 @@ small.st-half { margin-left: 6px; padding: 1px 7px; border: 1px solid currentCol
 .c4-pk { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 48px; padding: 8px 12px; border: 0; border-radius: 10px;
   background: #242424; color: var(--paper); cursor: pointer; text-align: left; font: 700 calc(15px * var(--fz))/1.3 var(--f-body); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .1); }
 .c4-pk b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: calc(16px * var(--fz)); }
-.c4-pk span { flex: none; color: var(--muted); font-size: calc(14px * var(--fz)); }
+.c4-pk > span:not(.so-av) { flex: none; color: var(--muted); font-size: calc(14px * var(--fz)); }
 .c4-pk[aria-pressed="true"] { background: #1f3a2a; box-shadow: inset 0 0 0 2px var(--green); }
 .c4-pk[aria-pressed="true"] b::after { content: ' ✓'; color: var(--green); }
 .c4-pick-go { margin: 0; }
 .c4-pick-go .btn { width: 100%; min-height: 48px; }
 .c4-want { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 6px; }
 .c4-want li { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 44px; padding: 6px 12px; border-radius: 10px; background: #242424; color: var(--paper); font: 700 calc(15px * var(--fz))/1.3 var(--f-body); }
-.c4-want li span { color: var(--muted); font-size: calc(14px * var(--fz)); }
-.c4-want li.is-yes span { color: var(--green); }
+.c4-want li > span:not(.so-av) { color: var(--muted); font-size: calc(14px * var(--fz)); }
+.c4-want li.is-yes > span:not(.so-av) { color: var(--green); }
 .c4 { display: grid; gap: 14px; align-content: start; }
 .c4-say { margin: 0; padding: 12px 16px; border-radius: 12px; background: #1b1b1b; color: var(--paper); font: 800 calc(18px * var(--fz))/1.4 var(--f-body); box-shadow: inset 0 0 0 2px var(--green); }
 .c4-bracket { display: grid; gap: 14px; }
@@ -6104,9 +6124,9 @@ claude-header.is-lobby { display: none; }
   justify-content: space-between;
   gap: max(6px, 8 * var(--u));
   --board: min(46cqw, 72cqh);   /* the 베스트 VII pitch */
-  --xi-l: calc(var(--col) + 3 * var(--gap));   /* where it begins */
-  --side: min(50cqw - var(--board) / 2 - 2 * var(--gap), max(236px, 22cqw));   /* the room at the right side: 전체 채팅, 순위표 and the 대표 선수's card */
-  --man-w: calc(100cqw - var(--xi-l) - var(--board) - var(--side) - 2 * var(--gap));   /* and between the two: where the 대표 선수 stands */
+  --side: calc(50cqw - var(--board) / 2 - 2 * var(--gap));   /* the room right of it: the 대표 선수, 전체 채팅, 순위표 and their card */
+  /* how high the three boxes at the bottom right are together: the 대표 선수 stands above them */
+  --boxes: calc(1.4 * max(72px, 108 * var(--u)) + 2 * max(7px, 10 * var(--u)) + 44px + max(44px, 46 * var(--u)) + 2 * max(6px, 8 * var(--u)) + var(--gap));
   min-width: 0;
   border-radius: 8px;
   /* the page's bright green again (the user's "다시되돌려 전체 색깔 다시 밝게", 2026-12-20, after three darker tries) */
@@ -6122,9 +6142,8 @@ claude-header.is-lobby { display: none; }
 .lob-art img {
   display: block; width: 100%; height: 100%; max-width: none; object-fit: cover; object-position: 100% 100%;
   filter: hue-rotate(20deg) saturate(1.2) brightness(.84); /* the poster art's own green, turned to the page's green */
-  /* the ball and the kicking leg fade out: there the 대표 선수 stands now */
-  -webkit-mask: linear-gradient(to top, transparent 1%, #000 20%), linear-gradient(to right, transparent 34%, #000 62%); -webkit-mask-composite: source-in;
-  mask: linear-gradient(to top, transparent 1%, #000 20%), linear-gradient(to right, transparent 34%, #000 62%); mask-composite: intersect;
+  -webkit-mask-image: linear-gradient(to top, transparent 1%, #000 20%);
+  mask-image: linear-gradient(to top, transparent 1%, #000 20%);
 }
 .lob-art::before { content: ''; position: absolute; top: 0; bottom: 0; left: -1px; width: 4%; background: linear-gradient(to right, var(--hero) 10%, var(--hero-0)); } /* narrow: the ball starts right at the edge */
 .lob-art::after { content: ''; position: absolute; left: 0; right: 0; top: -1px; height: 22%; background: linear-gradient(var(--hero) 6%, var(--hero-0)); }
@@ -6140,18 +6159,18 @@ claude-header.is-lobby { display: none; }
 /* the 베스트 XI on its pitch, in the middle of the hero (the user's "여기 가운데에 베스트 11뜨게 해", 2026-12-20) */
 .lob-xi {
   position: absolute;
-  left: var(--xi-l);   /* beside 거래소 and 친구; the 대표 선수 stands at its right (the user's "포메이션 왼쪽 옆으로", 2026-12-23) */
+  left: 50%;
   top: 52%;
   z-index: 0;
   width: var(--board);
-  transform: translate(0, -50%);
+  transform: translate(-50%, -50%);
   cursor: pointer;
 }
 .lob-xi[hidden], .lob-man[hidden] { display: none; }
-/* the 대표 선수 between the board and what stands at the hero's right side */
+/* the 대표 선수 at the hero's right, on their feet above the boxes, in front of the photo (the user's "사진 선수 안 빼고 선수 뒤로 가게", 2026-12-23) */
 .lob-man {
-  position: absolute; z-index: 0; bottom: 5cqh; height: min(84cqh, 2.2 * var(--man-w)); aspect-ratio: 1 / 1.62;   /* (its edges are empty: they may lie under the neighbours) */ cursor: pointer;
-  left: calc(var(--xi-l) + var(--board) + var(--man-w) / 2); transform: translateX(-50%);
+  position: absolute; z-index: 0; bottom: calc(var(--boxes) - 6px); height: min(100cqh - var(--boxes) - 4px, 2.2 * var(--side)); aspect-ratio: 1 / 1.62;   /* (its edges are empty: they may lie under the neighbours) */ cursor: pointer;
+  right: calc(var(--gap) + .7 * var(--side)); transform: translateX(50%);   /* (left of the middle: the face on the photo looks over the shoulder) */
 }
 .lob-xi .pitch { box-shadow: rgba(0, 0, 0, .5) 0 8px 24px; }
 .lob-eyebrow { margin: 0 0 4px; font: 900 max(15px, 20 * var(--u))/1 var(--f-label); letter-spacing: .03em; }
@@ -6209,14 +6228,15 @@ claude-header.is-lobby { display: none; }
 .lob-chat-note { margin: 0 4px 6px; color: var(--muted); font: 400 calc(13px * var(--fz))/1.45 var(--f-body); }
 .lob-chat-note.is-off { color: #f5a524; }
 .lob .lob-chat-line {
-  display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; align-items: baseline; min-height: 44px; padding: 5px 8px;
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 8px; align-items: baseline; min-height: 44px; padding: 5px 8px;
   border: 0; border-radius: 8px; background: transparent; color: var(--paper); text-align: left;
 }
 .lob .lob-chat-line:hover { background: #2a2a2a; }
-.lob-chat-line b { grid-column: 1; overflow: hidden; color: var(--green); font: 800 calc(13px * var(--fz))/1.3 var(--f-body); text-overflow: ellipsis; white-space: nowrap; }
+.lob-chat-line .so-av { grid-column: 1; grid-row: 1 / 3; align-self: start; margin-top: 3px; }
+.lob-chat-line b { grid-column: 2; overflow: hidden; color: var(--green); font: 800 calc(13px * var(--fz))/1.3 var(--f-body); text-overflow: ellipsis; white-space: nowrap; }
 .lob-chat-line.is-me b { color: #ffd23f; }
-.lob-chat-line small { grid-column: 2; grid-row: 1; color: var(--muted); font: 400 calc(13px * var(--fz))/1.3 var(--f-label); }
-.lob-chat-line span { grid-column: 1 / -1; font: 400 calc(14px * var(--fz))/1.4 var(--f-body); overflow-wrap: anywhere; }
+.lob-chat-line small { grid-column: 3; grid-row: 1; color: var(--muted); font: 400 calc(13px * var(--fz))/1.3 var(--f-label); }
+.lob-chat-line > span:not(.so-av) { grid-column: 2 / -1; font: 400 calc(14px * var(--fz))/1.4 var(--f-body); overflow-wrap: anywhere; }
 .lob-chat-form { flex: none; display: flex; gap: 6px; padding: 8px; border-top: 1px solid #2a2a2a; }
 .lob-chat-in { flex: 1 1 auto; min-width: 0; height: 44px; padding: 0 12px; border: 1px solid #535353; border-radius: 9999px; background: #121212; color: var(--paper); font: 400 calc(16px * var(--fz))/1 var(--f-body); }
 .lob-chat-in:focus { outline: 2px solid var(--green); outline-offset: 0; border-color: transparent; }
@@ -6434,7 +6454,8 @@ body[data-view="lobby"] .lab-say { right: calc(var(--foot-x) + 100 * max(1px, va
   .lob-chip { gap: 3px; padding: 0 5px 0 4px; }
   .lob-chip .lob-ic svg { width: 18px; height: 18px; }
   .lob-scout-tx small { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  .lob-center { --board: min(39cqw, 72cqh); }
+  .lob-center { --side: calc(52cqw - var(--board) / 2 - 2 * var(--gap)); }
+  .lob-xi { left: 48%; }
   .lob-star-card { width: 68px; }
   .lob-star .title-badge { padding: 3px 7px 3px 5px; gap: 3px; }
   .lob-star .title-badge-t { font-size: 13px; }
@@ -6512,9 +6533,8 @@ body[data-view="lobby"] .lab-say { right: calc(var(--foot-x) + 100 * max(1px, va
   .lob-center { --board: min(38cqw, 79cqh); }
   .lob-copy { padding: 8px 9px 0; }
   .lob-eyebrow { font-size: 13px; }
-  .lob-xi { top: 50%; }
-  .lob-center { --xi-l: calc(var(--col) + 14px); --side: 33cqw; }
-  .lob-eyebrow { width: min-content; line-height: 1.05; }   /* two lines beside the board */
+  .lob-xi { left: 42.5%; top: 50%; }
+  .lob-center { --side: calc(57.5cqw - var(--board) / 2 - 12px); --boxes: 122px; }
   /* 전체 채팅 and 순위표 side by side over the 대표 선수 */
   .lob-chat, .lob .lob-rank, .lob .lob-star { position: absolute; right: 6px; margin: 0; }
   .lob-chat, .lob .lob-rank { bottom: 76px; width: calc((var(--side) - 6px) / 2); height: 44px; }
@@ -6565,6 +6585,9 @@ body[data-view="lobby"] .lab-say { right: calc(var(--foot-x) + 100 * max(1px, va
 }
 
 /* ... with the browser's bars open: lower rows, so that 플레이 stays whole */
+@media (max-height: 339px) {
+  .lob-man { display: none; }   /* the smallest phones: too little room above 전체 채팅 to stand in */
+}
 @media (max-height: 363px) {
   .lob { grid-template-rows: 44px minmax(206px, 1fr) var(--foot-row, 52px); }
   .lob:has(.lob-sub:not([hidden])) { --foot-row: 66px; }
@@ -6979,6 +7002,7 @@ body[data-view="lobby"] .lab-say { right: calc(var(--foot-x) + 100 * max(1px, va
   font-weight: 900;
   font-size: calc(15px * var(--fz));
 }
+.trd-who .so-av { align-self: center; margin-right: 6px; }
 .trd-name.is-me { color: var(--green); }
 /* the seller's name opens their profile (계정, 2026-12-20) */
 button.trd-who-btn { min-height: 32px; margin: -6px 0; padding: 6px 0; border: 0; background: transparent; cursor: pointer; text-align: left; text-decoration: underline; text-decoration-color: rgba(255, 255, 255, .35); text-underline-offset: 3px; font-family: inherit; }
@@ -7511,7 +7535,7 @@ dialog.trd-dlg.is-pick { height: min(760px, calc(100% - 32px)); }
 .so-none { margin: 8px 0 0; color: var(--muted); font: 700 calc(14px * var(--fz))/1.5 var(--f-body); }
 .so-hint { margin: 6px 0 10px; color: var(--muted); font: 700 calc(13px * var(--fz))/1.5 var(--f-body); }
 
-/* the avatar: the first letter of the name */
+/* the round picture of an account (avatar.js): a player's head, or the first letter of the name while none is known */
 .so-av {
   flex: none;
   display: inline-grid;
@@ -7525,8 +7549,8 @@ dialog.trd-dlg.is-pick { height: min(760px, calc(100% - 32px)); }
   font: 900 calc(18px * var(--fz))/1 var(--f-display);
 }
 .so-av.is-friend { box-shadow: inset 0 0 0 2px var(--green); }
+.so-av--sm { width: 28px; height: 28px; font-size: calc(14px * var(--fz)); }
 .so-av--lg { width: 72px; height: 72px; font-size: calc(32px * var(--fz)); }
-/* a player's head in it: my 대표 선수, or the one I chose */
 .so-av.is-face { overflow: hidden; background: var(--green); }
 .so-av.is-face img { display: block; width: 100%; height: 100%; }
 .so-av-b { position: relative; flex: none; padding: 0; border: 0; border-radius: 50%; background: none; color: inherit; cursor: pointer; }
@@ -7673,7 +7697,7 @@ dialog.trd-dlg.is-pick { height: min(760px, calc(100% - 32px)); }
   .so-rank-row { gap: 6px; }
   .so-rank-n { width: 26px; }
   .so-rank-row > .so-row { gap: 8px; padding: 10px 8px; }
-  .so-rank-row .so-av { display: none; }
+  .so-rank-row .so-av { width: 30px; height: 30px; font-size: 14px; }
   .so-rank-row .so-row-line { gap: 4px 6px; }
   .so-rank-row .so-row-line > span { white-space: nowrap; }
   .so-rank-v b { font-size: 18px; }
@@ -7739,7 +7763,7 @@ dialog.trd-dlg.is-pick { height: min(760px, calc(100% - 32px)); }
 .so-emo-b:active { transform: scale(.9); }
 .so-emo-btn { flex: none; min-width: 48px; padding-inline: 0; font-size: calc(22px * var(--fz)); line-height: 1; }
 .so-emo-btn[aria-expanded="true"] { background: #2a2a2a; }
-.so-chat-tools { display: flex; justify-content: flex-end; margin: 0; }
+.so-chat-tools { display: flex; align-items: center; justify-content: space-between; margin: 0; }
 .so-alias { margin: 2px 0 0; color: var(--muted); font: 700 calc(14px * var(--fz))/1.4 var(--f-body); }
 .so-alias b { color: var(--paper); }
 .so-alias small { font: 400 calc(13px * var(--fz))/1.4 var(--f-body); }
@@ -8025,6 +8049,14 @@ dialog.trd-dlg.is-pick { height: min(760px, calc(100% - 32px)); }
 .lv.wrap { max-width: none; padding-inline: 12px; padding-bottom: 12px; }
 /* under the pitch a touch screen has its controls, and a narrow window has the song tag in its corner */
 @media (max-width: 999px), (pointer: coarse), (hover: none) { .lv { --lv-chrome: 206px; } }
+/* fingers on a screen that is wider than high (a tablet; a phone has its own arrangement, below): the height decides how large the
+   pitch is, so the controls are counted whole, and the row of the voice buttons where it stands */
+@media (min-aspect-ratio: 1/1) and (pointer: coarse), (min-aspect-ratio: 1/1) and (hover: none) {
+  .lv { --lv-pads: 136px; --lv-talk: 0px; --lv-chrome: calc(122px + var(--lv-pads) + var(--lv-talk)); }
+  :root[data-pad="2"] .lv { --lv-pads: 160px; }
+  .lv:has(.lv-voice:not([hidden])) { --lv-talk: 54px; }
+  .lv > .lv-help { display: none; }
+}
 .lv > .view-head {
   justify-self: center; align-items: center; flex-wrap: nowrap; gap: 10px;
   width: 100%; max-width: var(--lv-w); margin: 0; padding: 6px 0 0;
@@ -8249,6 +8281,7 @@ dialog.trd-dlg.is-pick { height: min(760px, calc(100% - 32px)); }
   border-radius: 12px; border: 1px solid var(--line); background: rgba(24, 24, 24, .95);
   box-shadow: 0 12px 32px rgba(0, 0, 0, .55); touch-action: manipulation;
 }
+.lv-end-text:focus { outline: none; }
 .lv-end-text { margin: 0; text-align: center; font: 800 16px/1.5 var(--f-body); }
 .lv-end-btns { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
 .lv-help { max-width: 760px; margin: 0; text-align: center; font-size: 14px; line-height: 1.6; color: var(--muted, #b3b3b3); }
@@ -8256,6 +8289,7 @@ dialog.trd-dlg.is-pick { height: min(760px, calc(100% - 32px)); }
 @media (pointer: coarse), (hover: none) {
   .lv-pad { display: grid; }
   .lv-help { font-size: 13px; }
+  .lv-help-k { display: none; }   /* the keys: the 조작법 card has the words for fingers */
 }
 @media (max-width: 480px) {
   .lv-board { padding: 6px 10px; gap: 8px; }
@@ -8314,7 +8348,7 @@ dialog.trd-dlg.is-pick { height: min(760px, calc(100% - 32px)); }
 .lv-paused[hidden] { display: none; }
 /* 승부차기 (2026-12-21): the score, the kicks so far, whose turn, and the three ways */
 .lv-pk {
-  position: absolute; left: 50%; bottom: 10px; z-index: 6; transform: translateX(-50%);
+  position: absolute; left: 50%; bottom: 10px; z-index: 6; transform: translateX(-50%); width: max-content;
   display: grid; justify-items: center; gap: 6px; padding: 12px 18px; border-radius: 14px; max-width: calc(100% - 16px);
   background: rgba(0, 0, 0, .84); border: 2px solid var(--green, #1ed760); color: #fff; text-align: center;
 }
@@ -8337,7 +8371,13 @@ dialog.trd-dlg.is-pick { height: min(760px, calc(100% - 32px)); }
 .lv-pk-b.is-on small { color: #0b3d1c; }
 .lv-pk-b:disabled { opacity: .55; cursor: default; }
 .lv-pk-b.is-on:disabled { opacity: 1; }
-@media (pointer: coarse), (hover: none) { .lv-pk-b small { display: none; } }
+@media (pointer: coarse), (hover: none) { .lv-pk-b small { display: none; } .lv-pk-b { align-content: center; } }
+/* (on an upright phone as wide as the picture: the three ways share the width) */
+@media (max-width: 560px) {
+  .lv-pk { width: min(340px, calc(100% - 16px)); padding: 10px 12px; }
+  .lv-pk-btns { width: 100%; }
+  .lv-pk-b { flex: 1 1 0; min-width: 0; padding-inline: 6px; }
+}
 /* 코인 내기: the amounts in the dialog that asks for a match */
 .lv-bet-h { margin: 0 0 8px; font: 900 16px/1.3 var(--f-body); display: flex; justify-content: space-between; gap: 12px; }
 .lv-bet-h span { font: 700 14px/1.3 var(--f-body); color: var(--muted, #b3b3b3); }
@@ -8908,6 +8948,7 @@ const { choiceHTML, choose, installKeys, device, setDevice, applyDevice } = __re
 const { syncSeason, seasonEndText } = __req("./league.js");
 const { startPresence } = __req("./presence.js");
 const { createProfiles, SEEN_BEAT_MS } = __req("./profile.js");
+const { watchFaces } = __req("./avatar.js");
 const { startUpdates } = __req("./update.js");
 const { VERSION } = __req("./version.js");
 const { profileView, friendsView, rankView, mailView, chatView, renameMe } = __req("./social.js");
@@ -10308,6 +10349,7 @@ async function boot(d) {
   }
   try { installSelectMenus(document); } catch (err) { console.warn('[shell] select menus', err); }
   try {
+    watchFaces(app);        // the round pictures of accounts, on every screen (avatar.js)
     presence = startPresence({
       // a Firebase start that failed is tried again with the count's rounds (at most every three minutes)
       cloud: async () => { try { await retryFirebaseCloud({ minGapMs: 180000 }); } catch (err) { /* no cloud */ } return store.cloud(); },
@@ -19480,9 +19522,9 @@ function standStar(root, app) {
   const cv = root.querySelector('#lob-man');
   if (!cv) return;
   const s = starPlayer(app.save);
-  cv.hidden = !s;
+  cv.hidden = false;
   if (!man || man.cv !== cv) { if (man) man.stop(); man = { cv, ...standIn(cv, () => !!app.reducedMotion) }; }
-  man.show(s ? { id: s.card.id, person: s.card.person, pos: s.card.pos, slot: s.slot, no: s.no } : null);
+  man.show(s ? { id: s.card.id, person: s.card.person, pos: s.card.pos, slot: s.slot, no: s.no } : { id: '', person: '', pos: 'FW', slot: 0, no: 0 });   // (nobody yet: one of the squad, without a number)
 }
 
 /** The inside of every part of the lobby, by element id. */
@@ -20840,6 +20882,34 @@ function handPlace(save, at) {
   return true;
 }
 
+/**
+ * A tab that still runs an older version knows nothing of save.league.lm: whatever it stores while a match is played in this tab drops
+ * the match from the save. So the screen that plays holds what handKept() gives at the kick-off (null when no match waits) and asks
+ * handBack() before it writes: true = that very match waits in the save, put back when it had vanished; false = it is settled
+ * already (played or given up in another tab), or this is another save by now (started over, restored). Nothing is noted or booked then.
+ */
+function handKept(save) {
+  const p = lmOf(save);
+  return p ? { lm: structuredClone(p.lm), played: lg(save).stat.p, won: p.run ? p.run.won : 0 } : null;
+}
+function handBack(save, kept) {
+  if (!isObj(save) || !kept) return false;
+  const g = lg(save), was = kept.lm;
+  if (isObj(g.lm)) {
+    if (g.lm.k !== was.k || g.lm.id !== was.id || g.lm.seed !== was.seed || g.lm.t !== was.t || !lmOf(save)) return false;
+    kept.lm = structuredClone(g.lm);   // (how far it has come)
+    return true;
+  }
+  // every settled match has its row: one more of this kind and place since the kick-off is taken for this match, so it never counts twice
+  const since = g.stat.p - kept.played;
+  if (!(since >= 0) || since > g.log.length || g.log.slice(0, since).some((e) => e.k === was.k && e.id === was.id)) return false;
+  // and what the kick-off did must still stand in the save
+  const run = was.k === 'c' ? cupRun(save) : null;
+  if (was.k === 'c' ? !run || run.def.id !== was.id || run.at !== was.at || run.won !== kept.won : was.bx ? !isObj(g.bxd) : !g.used.includes(was.at)) return false;
+  g.lm = structuredClone(was);
+  return !!lmOf(save);
+}
+
 /** 이어서 하기: opens the match that broke off once more. handMatch() or { ok: false } (then only forfeitHandMatch is left). */
 function resumeHandMatch(save) {
   const h = handMatch(save);
@@ -21860,7 +21930,7 @@ function matchShareText(res) {
   }
 }
 
-return { relegationLine, leagueInfo, promoteNow, seasonNo, seasonName, afterSeason, seasonRank, syncSeason, seasonEndText, seasonInfo, seasonDue, seasonLog, finishedTeams, BESTXI_AT, halfPrize, BESTXI_HALVES, bestXITeam, entryTeams, openTeam, openTeamCount, teamPower, RIVAL_STARS, rivalStars, lockText, currentSpecial, countdownText, feeOf, lossAt, stadiumList, specialNow, bestXIDay, BESTXI_DAY_MSG, playStadium, oppFor, cupOppFor, trialMatch, PK_ROUNDS, PK_MAX, shootout, pendingMatch, shootoutKick, shootoutOdds, autoShootout, HAND_OPENS, HAND_WIN, HAND_LOSS, handEdge, handMatch, startHandMatch, handPlace, resumeHandMatch, finishHandMatch, forfeitHandMatch, handFriendly, finishHandFriendly, packWaitText, addWinPack, packSlots, openWinPack, cupOffers, cupRun, cupDay, cupList, refreshCup, startCup, playCupRound, xiTeam, playFriendly, REC_WIN, CUP_REC_WIN, winOdds, teamOdds, teamCupOdds, oppRange, recOvr, cupOdds, cupRec, duelRivals, duelRival, duelOffer, playDuel, liveDuelTeam, practiceTeam, startLiveDuel, liveDuelPending, finishLiveDuel, forfeitLiveDuel, onlineSeats, ONLINE_ME, onlineRun, onlineOffer, startOnline, playOnlineRound, leagueSummary, matchShareText };
+return { relegationLine, leagueInfo, promoteNow, seasonNo, seasonName, afterSeason, seasonRank, syncSeason, seasonEndText, seasonInfo, seasonDue, seasonLog, finishedTeams, BESTXI_AT, halfPrize, BESTXI_HALVES, bestXITeam, entryTeams, openTeam, openTeamCount, teamPower, RIVAL_STARS, rivalStars, lockText, currentSpecial, countdownText, feeOf, lossAt, stadiumList, specialNow, bestXIDay, BESTXI_DAY_MSG, playStadium, oppFor, cupOppFor, trialMatch, PK_ROUNDS, PK_MAX, shootout, pendingMatch, shootoutKick, shootoutOdds, autoShootout, HAND_OPENS, HAND_WIN, HAND_LOSS, handEdge, handMatch, startHandMatch, handPlace, handKept, handBack, resumeHandMatch, finishHandMatch, forfeitHandMatch, handFriendly, finishHandFriendly, packWaitText, addWinPack, packSlots, openWinPack, cupOffers, cupRun, cupDay, cupList, refreshCup, startCup, playCupRound, xiTeam, playFriendly, REC_WIN, CUP_REC_WIN, winOdds, teamOdds, teamCupOdds, oppRange, recOvr, cupOdds, cupRec, duelRivals, duelRival, duelOffer, playDuel, liveDuelTeam, practiceTeam, startLiveDuel, liveDuelPending, finishLiveDuel, forfeitLiveDuel, onlineSeats, ONLINE_ME, onlineRun, onlineOffer, startOnline, playOnlineRound, leagueSummary, matchShareText };
 });
 
 // ---- ./sim.js ----
@@ -22643,18 +22713,13 @@ const { buildProfile, readProfile, xiEnh, cleanCode, friendCode, CODE_LEN, onlin
 const { TEXT_MAX, REACTIONS, REPLY_MAX, messageKey } = __req("./inbox.js");
 const { friendLabel, refreshFriendNames, keepFriendNames, takeNewest, hubState, onHub, setViewing, threadWith, hasRequestFrom, sendFriendRequest, cancelRequest, deleteThread, acceptRequest, declineRequest, sendChat, toggleReaction, markThreadSeen, markNoticesSeen } = __req("./hub.js");
 const { hiddenAccounts, hideAccount } = __req("./world.js");
-const { headPicture } = __req("./man.js");
+const { avatarHTML, accountHTML, myHTML } = __req("./avatar.js");
 const { firebaseProblem, firebaseProblemText, firebaseStatus, retryFirebaseCloud, CLOUD_EVENT } = __req("./cloud-firebase.js");
 
 const ico = (name, size = 20) => iconHTML(name, { size });
 const safe = (fn, d) => { try { const v = fn(); return v === undefined ? d : v; } catch (err) { return d; } };
 const leagueName = (lv) => { const d = LEAGUES.find((x) => x.lv === lv); return d ? d.name : LEAGUES[0].name; };
 
-/** The round badge of an account: the head of `face` (a card) where one is given, else the first letter of its name ('?' without a name). */
-function avatarHTML(name, { size = 'md', friend = false, face = null } = {}) {
-  const ch = Array.from(String(name || '').trim())[0] || '?', url = face ? safe(() => headPicture(face, 160), '') : '';
-  return `<span class="so-av so-av--${size}${friend ? ' is-friend' : ''}${url ? ' is-face' : ''}" aria-hidden="true">${url ? `<img src="${esc(url)}" alt="" draggable="false">` : esc(ch)}</span>`;
-}
 /** Whose head stands in my own badge: the player I chose, else my 대표 선수 (logic.faceCard), with the hair they have on the pitch. */
 const myFace = (app) => safe(() => L.faceCard(app.save), null);
 
@@ -22844,7 +22909,7 @@ function profileHTML(app) {
     : `<p class="so-code-line"><span>친구 코드</span> <b class="so-code num">${esc(p.code)}</b>${me ? ` <button type="button" class="btn btn-ghost btn-sm" data-act="copy">${ico('copy', 18)}<span>코드 복사</span></button>` : ''}</p>`;
   return `${headHTML(title, 'PROFILE')}
     <section class="so-card" aria-label="계정">
-      ${me ? `<button type="button" class="so-av-b" data-act="face" title="프로필 선수 바꾸기">${avatarHTML(p.name, { size: 'lg', face: myFace(app) })}<span class="so-av-ed" aria-hidden="true">${ico('reroll', 16)}</span><span class="sr-only">프로필 선수 바꾸기</span></button>` : avatarHTML(p.name, { size: 'lg', friend })}
+      ${me ? `<button type="button" class="so-av-b" data-act="face" title="프로필 선수 바꾸기">${avatarHTML(p.name, { size: 'lg', face: myFace(app) })}<span class="so-av-ed" aria-hidden="true">${ico('reroll', 16)}</span><span class="sr-only">프로필 선수 바꾸기</span></button>` : accountHTML(p.uid, p.name, { size: 'lg', friend })}
       <div class="so-card-tx">
         <p class="so-name"><b>${esc(name)}</b>${friend ? '<span class="so-tag">친구</span>' : ''}${me ? '<span class="so-tag is-me">나</span>' : ''}</p>
         ${friend && L.friendAlias(app.save, p.uid) ? `<p class="so-alias" id="so-alias"><span>별명</span> <b>${esc(L.friendAlias(app.save, p.uid))}</b> <small>나에게만 보여요</small></p>` : ''}
@@ -23073,7 +23138,7 @@ function friendRowHTML(app, f) {
   const th = hubState(app.save).threads.find((x) => x.peer === f.id);
   const unread = th ? th.unread : 0;
   return `<li class="so-li"><button type="button" class="so-row" data-act="open" data-uid="${esc(f.id)}" aria-label="${esc(`${name} 프로필 보기`)}">
-    ${avatarHTML(name, { friend: true })}
+    ${accountHTML(f.id, name, { friend: true })}
     <span class="so-row-tx"><b>${esc(name)}</b><small class="so-row-line">${line}</small></span>
   </button><button type="button" class="btn btn-ghost btn-sm so-li-btn so-li-match" data-act="friendly" data-uid="${esc(f.id)}" aria-label="${esc(`${name}님과 친선 경기`)}">${ico('ball', 18)}<span>친선 경기</span></button><button type="button" class="btn btn-ghost btn-sm so-li-btn" data-act="chat" data-uid="${esc(f.id)}" aria-label="${esc(`${name}님과 채팅${unread ? `, 새 메시지 ${unread}개` : ''}`)}">${ico('chat', 18)}<span>채팅</span>${unread ? `<span class="badge" aria-hidden="true">${esc(unread)}</span>` : ''}</button></li>`;
 }
@@ -23095,7 +23160,7 @@ function friendsHTML(app) {
     const p = F.profs.get(x.id);
     const name = (p && p.name) || '이름 없는 계정';
     return `<li class="so-li"><button type="button" class="so-row" data-act="open" data-uid="${esc(x.id)}" aria-label="${esc(`${name} 프로필 보기`)}">
-      ${avatarHTML(name)}
+      ${accountHTML(x.id, name)}
       <span class="so-row-tx"><b>${esc(name)}</b><small class="so-row-line"><span>친구 코드 <b class="num">${esc(friendCode(x.id))}</b></span><span>수락을 기다리는 중</span></small></span>
     </button><button type="button" class="btn btn-ghost btn-sm so-li-btn" data-act="unreq" data-uid="${esc(x.id)}" aria-label="${esc(`${name}님에게 보낸 친구 요청 취소`)}">요청 취소</button></li>`;
   }).join('');
@@ -23273,7 +23338,7 @@ function rankRowHTML(app, p, i, tab) {
   return `<li class="so-li so-rank-row${me ? ' is-me' : ''}${i < 3 ? ` is-top${i + 1}` : ''}">
     <span class="so-rank-n num" aria-label="${i + 1}위">${i + 1}</span>
     <button type="button" class="so-row" data-act="open" data-uid="${esc(p.uid)}" aria-label="${esc(`${i + 1}위 ${name} 프로필 보기`)}">
-      ${avatarHTML(p.name, { friend })}
+      ${me ? myHTML(app) : accountHTML(p.uid, p.name, { friend })}
       <span class="so-row-tx"><b>${esc(name)}</b><small class="so-row-line"><span class="so-lg-badge" aria-hidden="true">${leagueBadgeSVG(Math.min(p.lv, LEAGUES.length), { size: 22 })}</span><span>${esc(leagueName(p.lv))}</span></small></span>
       <span class="so-rank-v"><b class="num">${esc(tab.value(p))}</b><small>${esc(tab.unit)}</small></span>
     </button>
@@ -23381,7 +23446,7 @@ function mailHTML(app) {
   const reqs = st.requests.length
     ? `<ul class="so-list">${st.requests.map((r) => `<li class="so-li so-req">
         <button type="button" class="so-row" data-act="open" data-uid="${esc(r.from)}" aria-label="${esc(`${r.name || '이름 없는 계정'} 프로필 보기`)}">
-          ${avatarHTML(r.name)}
+          ${accountHTML(r.from, r.name)}
           <span class="so-row-tx"><b>${esc(r.name || '이름 없는 계정')}</b><small class="so-row-line"><span>친구 요청 · ${esc(dayText(r.t))}</span><span>친구 코드 <b class="num">${esc(friendCode(r.from))}</b></span></small></span>
         </button>
         <span class="so-req-acts"><button type="button" class="btn btn-primary btn-sm" data-act="accept" data-uid="${esc(r.from)}">수락</button><button type="button" class="btn btn-ghost btn-sm" data-act="decline" data-uid="${esc(r.from)}">거절</button></span>
@@ -23389,7 +23454,7 @@ function mailHTML(app) {
     : st.ok ? '<p class="so-none">받은 친구 요청이 없어요.</p>' : wait;
   const chats = st.threads.length
     ? `<ul class="so-list">${st.threads.map((t) => `<li class="so-li"><button type="button" class="so-row" data-act="chat" data-uid="${esc(t.peer)}" aria-label="${esc(`${t.name}님과 채팅${t.unread ? `, 새 메시지 ${t.unread}개` : ''}`)}">
-        ${avatarHTML(t.name, { friend: true })}
+        ${accountHTML(t.peer, t.name, { friend: true })}
         <span class="so-row-tx"><b>${esc(t.name)}</b><small class="so-row-line"><span class="so-prev">${t.last.mine ? '나: ' : ''}${esc(t.last.text)}</span></small></span>
         <span class="so-row-end"><small>${esc(timeText(t.last.t))}</small>${t.unread ? `<span class="badge" aria-hidden="true">${esc(t.unread)}</span>` : ''}</span>
       </button><button type="button" class="btn btn-ghost btn-sm so-li-btn" data-act="clear" data-uid="${esc(t.peer)}" aria-label="${esc(`${t.name}님과의 대화 지우기`)}">삭제</button></li>`).join('')}</ul>`
@@ -23560,7 +23625,7 @@ function chatHTML(app) {
   const online = hubState(app.save).ok;
   return `${headHTML(name, 'CHAT')}
     <section class="so-chat" aria-label="${esc(`${name}님과 채팅`)}">
-      <p class="so-chat-tools"><button type="button" class="btn btn-ghost btn-sm" data-act="clear" id="so-chat-clear">대화 지우기</button></p>
+      <p class="so-chat-tools">${accountHTML(f.id, name, { friend: true })}<button type="button" class="btn btn-ghost btn-sm" data-act="clear" id="so-chat-clear">대화 지우기</button></p>
       <div class="so-chat-log" id="so-chat-log" role="log" aria-live="polite">${chatLogHTML(app)}</div>
       <div class="so-emo" id="so-emo" role="group" aria-label="이모티콘"${C.emo ? '' : ' hidden'}>${emoTrayHTML()}</div>
       <div class="so-reply" id="so-reply"${C.reply ? '' : ' hidden'}>${replyBarHTML(app)}</div>
@@ -23798,7 +23863,7 @@ function meChipHTML(app) {
   return `${avatarHTML(name, { face: myFace(app) })}<span class="lob-me-tx"><b>${esc(name || '이름 정하기')}</b><small>${esc(title || '내 프로필')}</small></span><span class="sr-only">내 프로필 열기</span>`;
 }
 
-return { avatarHTML, renameMe, profileView, friendsView, rankView, mailView, chatView, meChipHTML };
+return { renameMe, profileView, friendsView, rankView, mailView, chatView, meChipHTML };
 });
 
 // ---- ./profile.js ----
@@ -23808,7 +23873,9 @@ __def("./profile.js", function () {
 // 계정 도감, 계정 거래소 매물 같은거), 즉 친추되게 하고 ... 거래소에도 계정 프로필 뜨게", 2026-12-20).
 //
 // What others see of an account is one document, `profiles/<account id>`, written by that account's own game:
-//   { v: 1, name, title, lv, tr, xi: { f, ids[7], st[7], r } | null, dex: { [cardId]: stars }, code, r, n, t, b, s }
+//   { v: 1, name, title, lv, tr, xi: { f, ids[7], st[7], r } | null, dex: { [cardId]: stars }, code, r, n, t, b, s, fc }
+// fc = the card whose player stands in the account's round picture (logic.faceCard, '' without one); a profile without it shows the
+// strongest card of its 베스트 VII, which is what its owner sees too until they choose another (2026-12-23, avatar.js).
 // name = the player's own name (logic.cleanName), title = their best 칭호, lv / tr = league and 트로피,
 // (b = what they are counted on: always the numbers of 2026-12-22, 200 times today's 트로피 (league-data.js SHARED_BASIS says why);
 // a profile written before that day has none and is moved over as its save will be; s = the 레전드 시즌 after which the 트로피 above the line are halved, 0
@@ -23904,7 +23971,9 @@ function buildProfile(save, uid, now = Date.now()) {
   try { const g = leagueInfo(save); lv = g.lv; tr = g.trophies; } catch { /* the first league */ }
   let title = '';
   try { title = L.titleOf(save) || ''; } catch { title = ''; }
-  return { v: PROFILE_VERSION, name: L.profileName(save), title, lv, tr: sharedTrophies(tr, lv), xi, dex, code: friendCode(uid), r: xi ? xi.r : 0, n: Object.keys(dex).length, t: Math.floor(Number(now) || 0), b: SHARED_BASIS, s: seasonDue(save) };
+  let fc = '';
+  try { const c = L.faceCard(save); fc = c ? c.id : ''; } catch { fc = ''; }
+  return { v: PROFILE_VERSION, name: L.profileName(save), title, lv, tr: sharedTrophies(tr, lv), xi, dex, code: friendCode(uid), r: xi ? xi.r : 0, n: Object.keys(dex).length, t: Math.floor(Number(now) || 0), b: SHARED_BASIS, s: seasonDue(save), fc };
 }
 
 const int = (x, lo, hi, d = lo) => {
@@ -23915,7 +23984,7 @@ const int = (x, lo, hi, d = lo) => {
 /**
  * A profile document as the game shows it, or null when it is not one:
  * { uid, name, title, lv, trophies, xi: { formation, ids, stars, rating } | null, dex: [{ id, stars }] (best
- * first), dexCount, dexTotal, code, t }. `db` = data.buildDB().
+ * first), dexCount, dexTotal, face (a card id or ''), code, t }. `db` = data.buildDB().
  */
 function readProfile(raw, uid, db = buildDB(), now = Date.now()) {
   try {
@@ -23940,6 +24009,13 @@ function readProfile(raw, uid, db = buildDB(), now = Date.now()) {
     const due = int(raw.s, 0, 1e6, 0);
     if (due > 0 && due < seasonNo(now)) at.tr = afterSeason(at.tr);
     dex.sort((a, b) => power(b) - power(a) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+    // the player of the round picture: a card the account has, else the 대표 선수 as logic.starCard finds it
+    const stars = new Map(dex.map((d) => [d.id, d.stars]));
+    let face = typeof raw.fc === 'string' && (stars.has(raw.fc) || (xi && xi.ids.includes(raw.fc))) ? raw.fc : '';
+    if (!face && xi) {
+      let top = -1;
+      for (const id of xi.ids) { const o = power({ id, stars: stars.get(id) || 0 }); if (o > top) { top = o; face = id; } }
+    }
     return {
       uid,
       name: L.cleanName(raw.name),
@@ -23953,6 +24029,7 @@ function readProfile(raw, uid, db = buildDB(), now = Date.now()) {
       dex,
       dexCount: dex.length,
       dexTotal: Number(db.total) || (Array.isArray(db.cards) ? db.cards.length : 0),
+      face: face || (dex.length ? dex[0].id : ''),
       code: friendCode(uid),
       t: int(raw.t, 0, Number.MAX_SAFE_INTEGER, 0),
     };
@@ -24013,6 +24090,7 @@ function withTimeout(make, ms) {
  *   getMany(uids)             -> Map(uid -> profile | null) of what could be read
  *   findByCode(code)          -> { ok: true, profiles: [...] } | { ok: false, reason }
  *   myId()                    -> the account id, or null
+ *   mine()                    -> the account id this page wrote its profile under, '' before that
  *   peek(uid)                 -> the cached profile, or undefined when never read
  */
 function createProfiles(o = {}) {
@@ -24165,6 +24243,7 @@ function createProfiles(o = {}) {
   }
 
   return {
+    mine: () => lastUid,
     publish, get, getMany, findByCode, top, myId, peek: (uid) => (cache.has(uid) ? cache.get(uid).p : undefined),
     useNewest(fn) { newest = typeof fn === 'function' ? fn : null; },
   };
@@ -32144,6 +32223,7 @@ __def("./world.js", function () {
 const { cleanText, watchDays } = __req("./inbox.js");
 const { friendCode, codedName } = __req("./profile.js");
 const L = __req("./logic.js");
+const { accountHTML } = __req("./avatar.js");
 
 const WORLD_COLLECTION = 'chat';
 const WORLD_TEXT_MAX = 80;
@@ -32413,7 +32493,7 @@ function paint(root) {
   let html = note;
   if (!st || (!okNow && st.trying)) html += '<p class="lob-chat-note">전체 채팅에 연결하는 중이에요.</p>';
   else if (!okNow) html += '<p class="lob-chat-note is-off">전체 채팅이 아직 연결되지 않았어요. 연결되면 바로 열려요.</p>';
-  html += lines.map((l) => `<button type="button" class="lob-chat-line${st && l.uid === st.uid ? ' is-me' : ''}" data-k="${esc(l.key)}"><b>${esc(nameOf(l))}</b><span>${esc(l.text)}</span><small>${esc(timeText(l.t))}</small></button>`).join('');
+  html += lines.map((l) => `<button type="button" class="lob-chat-line${st && l.uid === st.uid ? ' is-me' : ''}" data-k="${esc(l.key)}">${accountHTML(l.uid, l.name, { size: 'sm' })}<b>${esc(nameOf(l))}</b><span>${esc(l.text)}</span><small>${esc(timeText(l.t))}</small></button>`).join('');
   const atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
   if (log.__html !== html) { log.innerHTML = html; log.__html = html; if (atEnd || !log.__seen) { try { log.scrollTop = log.scrollHeight; } catch { /* no layout */ } } log.__seen = true; }
 }
@@ -32504,53 +32584,90 @@ function resetWorld() { if (W.stop) { try { W.stop(); } catch { /* ignore */ } }
 return { WORLD_COLLECTION, WORLD_TEXT_MAX, WORLD_LINES, WORLD_SPEAKERS, WORLD_DOCS, WORLD_AHEAD_MS, WORLD_SHOWN, WORLD_GAP_MS, WORLD_HIDE_MAX, WORLD_RETRY_QUICK_MS, WORLD_QUICK_TRIES, WORLD_RETRY_MS, cleanLine, buildDoc, readDoc, mergeLines, doubtful, readHidden, writeHidden, createWorld, worldHTML, HIDDEN_TEXT, hiddenAccounts, hideAccount, mountWorld, resetWorld };
 });
 
-// ---- ./notices.js ----
-__def("./notices.js", function () {
+// ---- ./avatar.js ----
+__def("./avatar.js", function () {
 'use strict';
-// notices.js - 공지: what the game's owner tells every player (the user's "공지등을 ... 전달되게", 2026-12-20).
-// They arrive in everyone's 우편함 with the game itself: add an entry here (newest first) and ship it; an open
-// game picks it up with its next automatic update (update.js). id: lower-case letters, digits and "-", never
-// reused; t: when it was posted (ms); title and text: plain words, shown escaped. act: 'tutorial' puts a
-// "튜토리얼 보기" button under the notice; act: 'lab' puts "랩에게 물어보기" there (lab.js); (the user's "메일에서 기존 플레이어도 튜토리얼 다시보게", 2026-12-20).
+// avatar.js - the round picture of an account, wherever an account is shown (the user's "순위표나 이런거 같은 계정 프로필을 볼수 있는
+// 곳도 다 선수 사진으로", 2026-12-23): the head of the player its owner chose, else of their 대표 선수 (profile.js `face`).
+//
+// accountHTML(uid, name) draws what is known at once: the head, or the first letter of the name while that account's profile has not
+// been read. watchFaces(app) then reads the missing profiles together (each account once) and puts the heads in where the letters stand.
 
-const NOTICES = Object.freeze([
-  Object.freeze({
-    id: 'n-20261223-trophy',
-    t: Date.UTC(2026, 11, 23, 2, 0, 0),
-    title: '트로피 단위 변경',
-    text: '트로피를 200분의 1 단위로 표시 · 얻고 잃는 양, 리그 기준, 시즌 등급, 가진 트로피 모두 같은 비율 · 내 리그는 그대로 · 레전드 리그 기준은 850,000으로 조금 낮아져 더 가까워짐 · 코인은 그대로',
-    act: 'lab',
-  }),
-  Object.freeze({
-    id: 'n-20261222-curve',
-    t: Date.UTC(2026, 11, 22, 12, 0, 0),
-    title: '리그 기준 변경, 레전드 시즌 시작',
-    text: '에이스, 스타, 레전드 리그의 기준 트로피 인상 · 내 리그와 진행도, 카드, 별, 코인은 그대로 · 상대 전력은 경기마다 5까지 달라지고, 추천 오버롤보다 강한 팀은 더 강한 상대를 만남 · 같은 토너먼트에 하루 여러 번 나가면 상대 전력 +3씩 · 강화 비용은 ★3부터 인상 · 레전드 리그는 매달 1일 새 시즌',
-    act: 'lab',
-  }),
-  Object.freeze({
-    id: 'n-20261221-lab',
-    t: Date.UTC(2026, 11, 21, 0, 30, 0),
-    title: '도우미 랩 추가',
-    text: '화면 오른쪽 아래 랩 버튼으로 질문 · 게임 방법, 조작, 강화, 리그, 플레이스타일, 선수 이름 답변 · 직접 조작 경기 화면 확대 · 다른 탭으로 바꿔도 음악 유지',
-    act: 'lab',
-  }),
-  Object.freeze({
-    id: 'n-20261220-tutorial',
-    t: Date.UTC(2026, 11, 20, 3, 40, 0),
-    title: '튜토리얼 추가',
-    text: '게임 방법 10장면 · 여기서 언제든 다시 보기 · 실제 화면에서 직접 눌러 보며 배우기',
-    act: 'tutorial',
-  }),
-  Object.freeze({
-    id: 'n-20261220-mailbox',
-    t: Date.UTC(2026, 11, 20, 3, 0, 0),
-    title: '우편함과 친구 채팅 추가',
-    text: '친구 요청, 채팅 알림, 공지는 우편함으로 · 로비 왼쪽 위 계정 표시에서 이름 변경 · 순위표나 거래소에서 계정을 눌러 친구 요청',
-  }),
-]);
+const { esc } = __req("./components.js");
+const { headPicture } = __req("./man.js");
+const L = __req("./logic.js");
 
-return { NOTICES };
+const AGAIN_MS = 60000;      // an account whose profile could not be read is asked for again after this
+let host = null;             // the app, once watchFaces has it
+const asked = new Map();     // uid -> when its profile was asked for
+
+const inner = (name, face) => {
+  let url = '';
+  try { url = face ? headPicture(face, 160) : ''; } catch { url = ''; }
+  return url ? `<img src="${esc(url)}" alt="" draggable="false">` : esc(Array.from(String(name || '').trim())[0] || '?');
+};
+
+/** The round badge: the head of `face` (a card) where one is given, else the first letter of the name ('?' without one). */
+function avatarHTML(name, { size = 'md', friend = false, face = null, uid = '' } = {}) {
+  const body = inner(name, face), pic = body.startsWith('<img');
+  return `<span class="so-av so-av--${size}${friend ? ' is-friend' : ''}${pic ? ' is-face' : ''}"${uid && !pic ? ` data-av="${esc(uid)}"` : ''} aria-hidden="true">${body}</span>`;
+}
+
+/** The card whose player stands for this account: null = it has none; undefined = its profile has not been read yet. */
+function faceOf(uid) {
+  try {
+    if (!host || !uid) return undefined;
+    const ps = host.profiles;
+    if (ps && typeof ps.mine === 'function' && ps.mine() === uid) return L.faceCard(host.save);
+    const p = ps && typeof ps.peek === 'function' ? ps.peek(uid) : undefined;
+    return p === undefined ? undefined : (p && host.db.byId[p.face]) || null;
+  } catch { return undefined; }
+}
+
+/** The round badge of an account of the shared store. */
+const accountHTML = (uid, name, o = {}) => avatarHTML(name, { ...o, uid: String(uid || ''), face: faceOf(uid) || null });
+
+/** My own round badge. */
+function myHTML(app, name = L.profileName(app.save), o = {}) {
+  let face = null;
+  try { face = L.faceCard(app.save); } catch { face = null; }
+  return avatarHTML(name, { ...o, face });
+}
+
+/** Puts the heads in for the letters under `root` whose accounts are known by now; returns the accounts still to be read. */
+function fill(root) {
+  const want = new Set(), t = Date.now();
+  for (const el of root.querySelectorAll('.so-av[data-av]')) {
+    const uid = el.getAttribute('data-av'), face = faceOf(uid);
+    if (face === undefined) { if (t - (asked.get(uid) ?? -Infinity) >= AGAIN_MS) want.add(uid); continue; }
+    const body = inner('', face);
+    if (body.startsWith('<img')) { el.innerHTML = body; el.classList.add('is-face'); }
+    el.removeAttribute('data-av');
+  }
+  return [...want];
+}
+
+/** Looks after every round badge of the page from now on. */
+function watchFaces(app, doc = globalThis.document) {
+  host = app;
+  if (!doc || !doc.body || typeof MutationObserver === 'undefined') return;
+  let due = 0;
+  const look = async () => {
+    due = 0;
+    try {
+      const want = fill(doc);
+      if (!want.length || !app.profiles || doc.visibilityState === 'hidden') return;
+      const t = Date.now();
+      want.forEach((u) => asked.set(u, t));
+      await app.profiles.getMany(want);
+      fill(doc);
+    } catch { /* the letters stay */ }
+  };
+  // a list is drawn in one go: one look a moment after it, not one per row
+  new MutationObserver((ms) => { if (!due && ms.some((m) => m.addedNodes.length)) due = setTimeout(look, 30); }).observe(doc.body, { childList: true, subtree: true });
+}
+
+return { avatarHTML, accountHTML, myHTML, watchFaces };
 });
 
 // ---- ./man.js ----
@@ -33192,6 +33309,55 @@ const SLASH = 0.3667;         // the ///: 20.1 degrees off upright. The light fa
 return { INK, COAL, COAL2, RULE, PAPER, PAPER2, ASH, FIELD, FIELD2, FIELD_LIT, GOLD, RED, LAB, KEEPER, SKIN, SLASH };
 });
 
+// ---- ./notices.js ----
+__def("./notices.js", function () {
+'use strict';
+// notices.js - 공지: what the game's owner tells every player (the user's "공지등을 ... 전달되게", 2026-12-20).
+// They arrive in everyone's 우편함 with the game itself: add an entry here (newest first) and ship it; an open
+// game picks it up with its next automatic update (update.js). id: lower-case letters, digits and "-", never
+// reused; t: when it was posted (ms); title and text: plain words, shown escaped. act: 'tutorial' puts a
+// "튜토리얼 보기" button under the notice; act: 'lab' puts "랩에게 물어보기" there (lab.js); (the user's "메일에서 기존 플레이어도 튜토리얼 다시보게", 2026-12-20).
+
+const NOTICES = Object.freeze([
+  Object.freeze({
+    id: 'n-20261223-trophy',
+    t: Date.UTC(2026, 11, 23, 2, 0, 0),
+    title: '트로피 단위 변경',
+    text: '트로피를 200분의 1 단위로 표시 · 얻고 잃는 양, 리그 기준, 시즌 등급, 가진 트로피 모두 같은 비율 · 내 리그는 그대로 · 레전드 리그 기준은 850,000으로 조금 낮아져 더 가까워짐 · 코인은 그대로',
+    act: 'lab',
+  }),
+  Object.freeze({
+    id: 'n-20261222-curve',
+    t: Date.UTC(2026, 11, 22, 12, 0, 0),
+    title: '리그 기준 변경, 레전드 시즌 시작',
+    text: '에이스, 스타, 레전드 리그의 기준 트로피 인상 · 내 리그와 진행도, 카드, 별, 코인은 그대로 · 상대 전력은 경기마다 5까지 달라지고, 추천 오버롤보다 강한 팀은 더 강한 상대를 만남 · 같은 토너먼트에 하루 여러 번 나가면 상대 전력 +3씩 · 강화 비용은 ★3부터 인상 · 레전드 리그는 매달 1일 새 시즌',
+    act: 'lab',
+  }),
+  Object.freeze({
+    id: 'n-20261221-lab',
+    t: Date.UTC(2026, 11, 21, 0, 30, 0),
+    title: '도우미 랩 추가',
+    text: '화면 오른쪽 아래 랩 버튼으로 질문 · 게임 방법, 조작, 강화, 리그, 플레이스타일, 선수 이름 답변 · 직접 조작 경기 화면 확대 · 다른 탭으로 바꿔도 음악 유지',
+    act: 'lab',
+  }),
+  Object.freeze({
+    id: 'n-20261220-tutorial',
+    t: Date.UTC(2026, 11, 20, 3, 40, 0),
+    title: '튜토리얼 추가',
+    text: '게임 방법 10장면 · 여기서 언제든 다시 보기 · 실제 화면에서 직접 눌러 보며 배우기',
+    act: 'tutorial',
+  }),
+  Object.freeze({
+    id: 'n-20261220-mailbox',
+    t: Date.UTC(2026, 11, 20, 3, 0, 0),
+    title: '우편함과 친구 채팅 추가',
+    text: '친구 요청, 채팅 알림, 공지는 우편함으로 · 로비 왼쪽 위 계정 표시에서 이름 변경 · 순위표나 거래소에서 계정을 눌러 친구 요청',
+  }),
+]);
+
+return { NOTICES };
+});
+
 // ---- ./ui.js ----
 __def("./ui.js", function () {
 'use strict';
@@ -33251,6 +33417,36 @@ function installKeys(doc) {
   });
 }
 
+/* ------------------------------------------------------------------ hands that still play */
+
+/**
+ * What comes up when a match played by hand is over takes no press at first: who taps at the whistle would press its button before
+ * having seen the score. Space and Enter are dropped until they have been still for `ms`, a finger or the mouse for the first
+ * `ms`; a gamepad asks for [data-calm] (live-pad.js) and says 'calm' for a press it dropped. A click made by a script goes through.
+ */
+function calmHands(root, ms = 600) {
+  let until = performance.now() + ms;
+  const more = () => { until = performance.now() + ms; };
+  const drop = (e) => {
+    if (e.type === 'click' ? !e.isTrusted : e.code !== 'Space' && e.code !== 'Enter' && e.code !== 'NumpadEnter') return;
+    if (e.type !== 'click') more();
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  };
+  const kinds = ['click', 'keydown', 'keyup'];
+  const look = () => {
+    const left = until - performance.now();
+    if (left > 0) { setTimeout(look, left); return; }
+    for (const k of kinds) root.removeEventListener(k, drop, true);
+    root.removeEventListener('calm', more);
+    root.removeAttribute('data-calm');
+  };
+  for (const k of kinds) root.addEventListener(k, drop, true);
+  root.addEventListener('calm', more);
+  root.setAttribute('data-calm', '');
+  setTimeout(look, ms);
+}
+
 /* ------------------------------------------------------------------ the settings of this device */
 
 // They belong to the screen in front of the player, not to the account: a phone wants other buttons than the PC. The save knows
@@ -33285,7 +33481,7 @@ function applyDevice(root = document.documentElement) {
 /** How hard a match may shake the picture: 0, 0.5 or 1. 끔 in the save (settings.shake, the pause screen) still means 끔. */
 const shakeOf = (save) => (save && save.settings && save.settings.shake === false ? 0 : device().shake === 'weak' ? 0.5 : 1);
 
-return { choiceHTML, choose, installKeys, device, setDevice, applyDevice, shakeOf };
+return { choiceHTML, choose, installKeys, calmHands, device, setDevice, applyDevice, shakeOf };
 });
 
 // ---- ./update.js ----
@@ -33429,7 +33625,7 @@ __def("./version.js", function () {
 'use strict';
 // version.js - written by tools/stamp-version.mjs; do not edit by hand. The version of the files in game/
 // (update.js compares it with version.json on the server).
-const VERSION = '1b9fdae73333';
+const VERSION = '76b30f31fff4';
 
 return { VERSION };
 });
@@ -35039,7 +35235,7 @@ __def("./live.js", function () {
 const L = __req("./logic.js");
 const G = __req("./league.js");
 const { esc, fmt } = __req("./components.js");
-const { shakeOf } = __req("./ui.js");
+const { calmHands, shakeOf } = __req("./ui.js");
 const { icon } = __req("./art.js");
 const { onDuelLine, sendDuelLine } = __req("./hub.js");
 const { BET_CHOICES, cleanBet, createCalls, createSession, createPractice } = __req("./live-net.js");
@@ -35163,6 +35359,12 @@ function writeBeat(b) {
 }
 /** The page goes away in the middle of a match (or of a tournament, cup4.js): the next start of the game says what it cost. */
 function noteLeft(k, n) { writeBeat({ k, n, left: 1 }); }
+
+/**
+ * A stadium match is about to open in this tab. Said before its save is stored (stadium.js kickOff): the other windows look at the
+ * match the moment they hear of that save, and would book one that nobody plays as given up.
+ */
+function claimMatch() { writeBeat({ k: '', n: 0 }); }
 
 /** A match is being played in another tab of this browser right now. */
 function playedElsewhere() {
@@ -35473,6 +35675,7 @@ class LiveScreen {
     this.friend = this.hand && params.friend ? params.friend : null;
     this.notedAt = -1;
     this.noted = '';
+    this.kept = this.counts ? G.handKept(app.save) : null;   // the match as it was opened: an older version in another tab may drop it from the save
     this.practice = !!params.practice || !!this.hand;
     // a 친선 경기 with a friend: two people play, and nothing counts either
     // 코인 내기: this many coins from each, taken at the kick-off; the winner gets both back at the end. Such a
@@ -35953,7 +36156,7 @@ class LiveScreen {
         <div class="lv-keysig" id="lv-keysig" aria-hidden="true"><span class="lv-kcap" id="lv-kcap-space" hidden><kbd>스페이스</kbd><b></b></span><span class="lv-kcap" id="lv-kcap-shift" hidden><kbd>Shift</kbd><b>드리블</b></span></div>
         <p class="lv-banner" id="lv-banner">${this.practice ? '준비' : '상대와 연결하는 중이에요'}</p>
         ${howHTML()}
-        <div class="lv-end" id="lv-end" hidden><p class="lv-end-text" id="lv-end-text" role="status"></p><div class="lv-end-btns">${this.friendly ? '' : `<button type="button" class="btn btn-primary" data-act="again">${tabler('rotate-clockwise', 18)}<span>다시 연습</span></button>`}<button type="button" class="btn ${this.friendly ? 'btn-primary' : 'btn-ghost'}" data-act="back">${this.fromFriends ? '친구 목록으로' : '온라인 대전으로'}</button></div></div>
+        <div class="lv-end" id="lv-end" hidden><p class="lv-end-text" id="lv-end-text" role="status" tabindex="-1"></p><div class="lv-end-btns">${this.friendly ? '' : `<button type="button" class="btn btn-primary" data-act="again">${tabler('rotate-clockwise', 18)}<span>다시 연습</span></button>`}<button type="button" class="btn ${this.friendly ? 'btn-primary' : 'btn-ghost'}" data-act="back">${this.fromFriends ? '친구 목록으로' : '온라인 대전으로'}</button></div></div>
       </div>
       <div class="lv-pad" id="lv-pad">
         <div class="lv-stick" id="lv-stick" role="application" aria-label="이동 스틱"><i class="lv-knob" id="lv-knob" aria-hidden="true"></i></div>
@@ -35963,7 +36166,7 @@ class LiveScreen {
           <button type="button" class="lv-btn is-b" id="lv-b">${tabler('ball-football', 20)}슛<small>태클</small></button>
         </div>
       </div>
-      <p class="lv-help" id="lv-help">이동 <b>방향키</b> 또는 <b>W A S D</b> · <b>스페이스</b> 짧게 누르면 패스, 길게 누르면 슛, 공이 없을 때는 태클, 공이 떠서 올 때는 점프 헤딩. 오래 누를수록 선수 아래의 슛 게이지가 차서 더 세게 차요. 앞에 있는 동료 쪽으로 방향을 누른 채 패스하면 스루 패스. 공을 가지고 <b>Shift</b>(또는 <b>C</b>)를 누르면 드리블로 수비수를 뚫고 나가요. 공이 없을 때 <b>Shift</b>를 누르고 있으면 전력 질주, <b>Q</b>는 선수 교체. 플레이스타일이 있는 선수는 이름 옆에 로고가 보이고, 발동되면 그 선수 옆에 로고가 떠요. 공을 가진 선수, 공에 가장 가까운 선수를 내가 움직여요${this.hand ? (this.counts ? '. 이 점수가 그대로 경기 결과, 중간에 나가면 0 : 3 패배예요' : '. 친선 경기라서 코인과 트로피는 그대로예요') : this.practice ? '. 연습이라 보상과 기록은 없어요' : this.cup ? '. 온라인 토너먼트라서 지면 탈락이에요' : this.bet > 0 ? '. 이기면 건 코인을 모두 가져가요' : this.fromFriends ? '. 친선 경기라서 코인과 트로피는 그대로예요' : this.friendly ? '. 코인과 트로피는 그대로예요' : half && G.BESTXI_HALVES ? '. 베스트 VII라서 보상과 트로피가 절반이에요' : ''}.</p>
+      <p class="lv-help" id="lv-help"><span class="lv-help-k">이동 <b>방향키</b> 또는 <b>W A S D</b> · <b>스페이스</b> 짧게 누르면 패스, 길게 누르면 슛, 공이 없을 때는 태클, 공이 떠서 올 때는 점프 헤딩. 오래 누를수록 선수 아래의 슛 게이지가 차서 더 세게 차요. 앞에 있는 동료 쪽으로 방향을 누른 채 패스하면 스루 패스. 공을 가지고 <b>Shift</b>(또는 <b>C</b>)를 누르면 드리블로 수비수를 뚫고 나가요. 공이 없을 때 <b>Shift</b>를 누르고 있으면 전력 질주, <b>Q</b>는 선수 교체. 플레이스타일이 있는 선수는 이름 옆에 로고가 보이고, 발동되면 그 선수 옆에 로고가 떠요. </span>공을 가진 선수, 공에 가장 가까운 선수를 내가 움직여요${this.hand ? (this.counts ? '. 이 점수가 그대로 경기 결과, 중간에 나가면 0 : 3 패배예요' : '. 친선 경기라서 코인과 트로피는 그대로예요') : this.practice ? '. 연습이라 보상과 기록은 없어요' : this.cup ? '. 온라인 토너먼트라서 지면 탈락이에요' : this.bet > 0 ? '. 이기면 건 코인을 모두 가져가요' : this.fromFriends ? '. 친선 경기라서 코인과 트로피는 그대로예요' : this.friendly ? '. 코인과 트로피는 그대로예요' : half && G.BESTXI_HALVES ? '. 베스트 VII라서 보상과 트로피가 절반이에요' : ''}.</p>
     </div>`;
     this.showHow(true, this.hold ? 0 : howSeen() < HOW_FIRST_N ? HOW_FIRST_MS : HOW_LATER_MS);
     this.drawHow();
@@ -36205,7 +36408,7 @@ class LiveScreen {
     const key = `${f.goals.length} ${f.et} ${f.phase === 'pens'}`;
     if (!now && key === this.noted && f.clock - this.notedAt < NOTE_S) return;
     this.noted = key; this.notedAt = f.clock;
-    if (!G.handPlace(this.app.save, { clock: f.clock, et: !!f.et, pens: f.phase === 'pens', goals: f.goals })) return;
+    if (!G.handBack(this.app.save, this.kept) || !G.handPlace(this.app.save, { clock: f.clock, et: !!f.et, pens: f.phase === 'pens', goals: f.goals })) return;
     try { this.app.store.save(this.app.save); } catch (err) { console.error('[live] store.save', err); }
   }
 
@@ -36331,7 +36534,7 @@ class LiveScreen {
     // the match is over: the question before leaving, the keys, the picture and the microphone go off with it
     if (this.leaveDlg) { const dlg = this.leaveDlg; this.leaveDlg = null; try { dlg.close(false); } catch (err) { /* closed */ } }
     this.input.letGo();
-    this.beatOff();
+    if (!this.counts) this.beatOff();   // (a match that counts: once its result is stored, or another window would book it as given up)
     this.voiceDown();
     this.hold = false;   // nothing waits for a 확인 any more
     this.drawHow();
@@ -36340,7 +36543,7 @@ class LiveScreen {
     if (stopped) stopped.hidden = true;
     this.freeze();
     const app = this.app;
-    if (this.hand) { this.handOver(r); return; }
+    if (this.hand) { this.handOver(r); this.beatOff(); return; }
     if (this.practice) {
       // a 연습 changes nothing: its score stays on the screen with two ways on
       if (r.reason === 'quit') { this.later(() => { if (this.root.isConnected) app.go('stadium', { tab: 'online' }); }, 0); return; }
@@ -36353,8 +36556,7 @@ class LiveScreen {
       if (pad) pad.hidden = true;
       if (help) help.hidden = true;
       this.sfx(mine > theirs ? 'record' : 'stop');
-      const first = this.$('#lv-end .btn');
-      if (first) { try { first.focus({ preventScroll: true }); } catch (err) { /* ignore */ } }
+      this.atEnd();
       return;
     }
     if (this.cup) {
@@ -36392,8 +36594,7 @@ class LiveScreen {
       if (pad) pad.hidden = true;
       if (help) help.hidden = true;
       this.sfx(mine > theirs ? 'record' : 'stop');
-      const first = this.$('#lv-end .btn');
-      if (first) { try { first.focus({ preventScroll: true }); } catch (err) { /* ignore */ } }
+      this.atEnd();
       return;
     }
     if (!r.started || !this.started) {
@@ -36411,6 +36612,13 @@ class LiveScreen {
     this.later(() => { if (this.root.isConnected) app.go('stadium', { tab: 'online', shown: res && res.ok ? res : null }); }, r.reason === 'full' ? 1600 : 400);
   }
 
+  /** The score on the pitch has the focus, not its first button: Space may still be under way for a pass. Tab leads to the buttons. */
+  atEnd() {
+    const box = this.$('#lv-end'), text = this.$('#lv-end-text');
+    if (box && !this.app.fast) calmHands(box);
+    if (text) { try { text.focus({ preventScroll: true }); } catch (err) { /* ignore */ } }
+  }
+
   /** The end of a 직접 하는 경기: the played score is booked, once, and the 경기장 screen shows the result. Left in the middle it is a 0:3 defeat. */
   handOver(r) {
     if (this.settled) return;
@@ -36421,15 +36629,32 @@ class LiveScreen {
       const live = { ...liveResult(r.teams, r.score, r.goals, 0), pk: r.pk, mom: null };
       const best = full && r.stats ? bestPlayer(r.stats) : -1, man = best >= 0 ? r.teams[best < N ? 0 : 1].players[best % N] : null;
       if (man) live.mom = { team: best < N ? 'DT' : 'OP', id: man.id, name: man.name };
-      res = !this.counts ? G.finishHandFriendly(app.save, this.at, this.friend, live) : full ? G.finishHandMatch(app.save, live, app.now()) : G.forfeitHandMatch(app.save, app.now());
-      if (this.counts) { try { app.store.save(app.save); } catch (err) { console.error('[live] store.save', err); } }
-      if (!full) app.toast('경기를 나가서 0 : 3 패배', { kind: 'bad' });
+      res = !this.counts ? G.finishHandFriendly(app.save, this.at, this.friend, live) : this.book((save) => (full ? G.finishHandMatch(save, live, app.now()) : G.forfeitHandMatch(save, app.now())));
+      if (this.counts && !res.ok) app.toast('이 경기는 기록되지 않음 · 다른 탭에서 이미 끝난 경기', { kind: 'bad' });
+      else if (!full) app.toast('경기를 나가서 0 : 3 패배', { kind: 'bad' });
     }
     const banner = this.$('#lv-banner');
     if (banner && full) { banner.hidden = false; banner.textContent = '경기 종료'; banner.dataset.kind = 'over'; }
     this.pkPaint(null);
     if (full) this.sfx(res && res.match && res.match.winner === 'DT' ? 'record' : 'stop');
     this.later(() => { if (this.root.isConnected) app.go('stadium', { tab, shown: res && res.ok ? res : null }); }, full && !app.fast ? 1600 : 0);
+  }
+
+  /**
+   * Books a match that counts, once, on the newest save there is: another tab may have stored one meanwhile, and an older version's
+   * has lost the match (league.js handBack). A save that is refused all the same is taken over, and it is booked on that one.
+   */
+  book(settle) {
+    const app = this.app;
+    for (let k = 0; k < 3; k++) {
+      try { if (typeof app.syncFromOtherTab === 'function') app.syncFromOtherTab(); } catch (err) { console.error('[live] sync', err); }
+      const save = app.save;
+      if (!G.handBack(save, this.kept)) break;
+      const res = settle(save);
+      try { app.store.save(save); } catch (err) { console.error('[live] store.save', err); }
+      if (app.save === save) return res;
+    }
+    return { ok: false };
   }
 
   /**
@@ -36536,7 +36761,7 @@ function resetLive() {
   if (screen) { try { screen.destroy(); } catch (err) { /* ignore */ } screen = null; }
 }
 
-return { askBet, linkFailText, BEAT_MS, BEAT_FRESH_MS, noteLeft, playedElsewhere, moveCoins, startLive, onCup, sendCup, callBusy, liveBusy, askLeave, cupCall, RING_MS, ring, HOW_FIRST_MS, HOW_LATER_MS, HOW_FIRST_N, inviteDuel, fairTeam, KEY_SIG_MS, liveView, resetLive };
+return { askBet, linkFailText, BEAT_MS, BEAT_FRESH_MS, noteLeft, claimMatch, playedElsewhere, moveCoins, startLive, onCup, sendCup, callBusy, liveBusy, askLeave, cupCall, RING_MS, ring, HOW_FIRST_MS, HOW_LATER_MS, HOW_FIRST_N, inviteDuel, fairTeam, KEY_SIG_MS, liveView, resetLive };
 });
 
 // ---- ./tabler.js ----
@@ -37136,6 +37361,8 @@ function padMenus(win, match = {}) {
     if (best) show(best);
   };
   const press = () => {
+    const calm = doc.querySelector('[data-calm]');   // the match has just ended and A was still the pass (ui.js calmHands)
+    if (calm) { calm.dispatchEvent(new win.Event('calm')); return; }
     const all = choices(doc), cur = doc.activeElement;
     if (cur && all.includes(cur)) { cur.click(); return; }
     // nothing chosen yet: where there is just one main button it is meant, else the choice begins
@@ -41225,6 +41452,7 @@ __def("./cup4.js", function () {
 const L = __req("./logic.js");
 const G = __req("./league.js");
 const { esc, fmt } = __req("./components.js");
+const { accountHTML } = __req("./avatar.js");
 const { icon } = __req("./art.js");
 const { tabler } = __req("./tabler.js");
 const { onCup, sendCup, cupCall, callBusy, moveCoins, noteLeft, ring, RING_MS } = __req("./live.js");
@@ -41275,7 +41503,7 @@ function cup4Busy() {
 function wantHTML() {
   const yes = J.want.filter((w) => w.state === 'yes').length;
   return `<p class="dlg-text">${esc(`세 명 모두 수락하면 대진 추첨 후 바로 시작 · 수락 ${yes} / ${J.want.length}`)}</p><p class="dlg-text">${esc(feeText(J.fee))}</p>
-    <ul class="c4-want">${J.want.map((w) => `<li class="${w.state === 'yes' ? 'is-yes' : ''}"><b>${esc(w.name)}</b><span>${w.state === 'yes' ? '수락' : '기다리는 중'}</span></li>`).join('')}</ul>`;
+    <ul class="c4-want">${J.want.map((w) => `<li class="${w.state === 'yes' ? 'is-yes' : ''}">${accountHTML(w.uid, w.name, { size: 'sm' })}<b>${esc(w.name)}</b><span>${w.state === 'yes' ? '수락' : '기다리는 중'}</span></li>`).join('')}</ul>`;
 }
 
 function hostCancel(app, text) {
@@ -41581,7 +41809,7 @@ function sideHTML(cup, r, k) {
   const lose = res && !win;
   const score = res ? (res.x && res.s[0] === 0 && res.s[1] === 0 ? (win ? '부전승' : '') : String(res.s[k])) : '';
   return `<li class="c4-side${win ? ' is-win' : ''}${lose ? ' is-lose' : ''}${pair[k] === cup.me ? ' is-me' : ''}">`
-    + `<b>${esc(p.name)}</b>${pair[k] === cup.me ? '<span class="c4-me">나</span>' : ''}<small>경기력 <i class="num">${fmt(p.pw)}</i></small>`
+    + `${accountHTML(p.id, p.name, { size: 'sm' })}<b>${esc(p.name)}</b>${pair[k] === cup.me ? '<span class="c4-me">나</span>' : ''}<small>경기력 <i class="num">${fmt(p.pw)}</i></small>`
     + `<span class="c4-sc num">${esc(score)}</span></li>`;
 }
 
@@ -41691,7 +41919,7 @@ async function openCup4(app, list) {
   body.className = 'c4-pick';
   body.innerHTML = `<p class="dlg-text" id="c4-pick-say">초대할 3명 고르기 · 접속 중 ${fmt(all.length)}명</p>
     <div class="c4-pick-list" role="group" aria-label="접속 중인 플레이어">
-      ${shown.map((r, i) => `<button type="button" class="c4-pk" data-pk="${i}" aria-pressed="false"><b>${esc(r.name)}</b><span>경기력 <i class="num">${fmt(r.power)}</i></span></button>`).join('')}
+      ${shown.map((r, i) => `<button type="button" class="c4-pk" data-pk="${i}" aria-pressed="false">${accountHTML(r.uid, r.name, { size: 'sm' })}<b>${esc(r.name)}</b><span>경기력 <i class="num">${fmt(r.power)}</i></span></button>`).join('')}
     </div>
     <p class="lv-bet-h">참가비 <span>내 코인 ${esc(fmt(coins))}</span></p>
     <div class="lv-bet-chips" role="group" aria-label="참가비">${CUP_FEES.map((n) => `<button type="button" class="lv-bet-chip${n === 0 ? ' is-on' : ''}" data-fee="${n}" aria-pressed="${n === 0 ? 'true' : 'false'}"${n > coins ? ' disabled' : ''}>${n ? esc(fmt(n)) : '참가비 없음'}</button>`).join('')}</div>
@@ -49694,11 +49922,13 @@ const L = __req("./logic.js");
 const G = __req("./league.js");
 const { LEAGUES, CUP_ROUNDS, PROMO_SHIELD, CUP_DAY_STEP, trophyText, trophyChange } = __req("./league-data.js");
 const { friendLabel } = __req("./hub.js");
+const { accountHTML, avatarHTML } = __req("./avatar.js");
 const { onlineState } = __req("./profile.js");
 const { esc, fmt, coinHTML, miniCardHTML } = __req("./components.js");
 const { emblemSVG, icon, leagueBadgeSVG, stadiumArtSVG, goalSceneSVG, GOAL_GEOM, packArtSVG } = __req("./art.js");
 const { createReel } = __req("./view/reel.js");
-const { inviteDuel, askBet, linkFailText, playedElsewhere } = __req("./live.js");
+const { inviteDuel, askBet, linkFailText, claimMatch, playedElsewhere } = __req("./live.js");
+const { calmHands } = __req("./ui.js");
 const { MATCH_SECONDS } = __req("./live-sim.js");
 const { openCup4 } = __req("./cup4.js");
 
@@ -50006,33 +50236,33 @@ function onlineIntroHTML(offer, hasTeam, half, loading) {
 }
 
 /** One side of a tie in the bracket. i = G.ONLINE_ME or a seat index; state '' | 'win' | 'out'. */
-function onSideHTML(run, i, state) {
+function onSideHTML(save, run, i, state) {
   const me = i === G.ONLINE_ME;
   const seat = me ? null : run.seats[i];
   const name = me ? '드림팀 (나)' : seat.name;
   const sub = me ? `경기력 ${run.power}` : `${seat.player ? '플레이어' : '연구실 팀'} · 경기력 ${seat.power}`;
-  return `<span class="st-br-side${me ? ' is-me' : ''}${state ? ` is-${state}` : ''}"><b>${esc(name)}</b><small>${esc(sub)}</small></span>`;
+  return `<span class="st-br-side${me ? ' is-me' : ''}${state ? ` is-${state}` : ''}">${me ? avatarHTML(name, { face: L.faceCard(save), size: 'sm' }) : seat.uid ? accountHTML(seat.uid, name, { size: 'sm' }) : avatarHTML(name, { size: 'sm' })}<b>${esc(name)}</b><small>${esc(sub)}</small></span>`;
 }
-function onTieHTML(run, pair, winner, known, now) {
+function onTieHTML(save, run, pair, winner, known, now) {
   const st = (i) => (known ? (i === winner ? 'win' : 'out') : '');
-  return `<li class="st-br-tie${now ? ' is-now' : ''}">${onSideHTML(run, pair[0], st(pair[0]))}<i aria-hidden="true">vs</i><span class="sr-only">대</span>${onSideHTML(run, pair[1], st(pair[1]))}</li>`;
+  return `<li class="st-br-tie${now ? ' is-now' : ''}">${onSideHTML(save, run, pair[0], st(pair[0]))}<i aria-hidden="true">vs</i><span class="sr-only">대</span>${onSideHTML(save, run, pair[1], st(pair[1]))}</li>`;
 }
 /** The bracket as far as it is known: a round's winners show once the player has won that round. */
-function bracketHTML(run) {
+function bracketHTML(save, run) {
   const b = run.bracket;
-  const rounds = [`<div class="st-br-rd"><h3>8강</h3><ol>${b.quarters.map((pair, i) => onTieHTML(run, pair, b.quarterWinners[i], run.won >= 1, run.won === 0 && i === 0)).join('')}</ol></div>`];
-  if (run.won >= 1) rounds.push(`<div class="st-br-rd"><h3>4강</h3><ol>${b.semis.map((pair, i) => onTieHTML(run, pair, b.semiWinners[i], run.won >= 2, run.won === 1 && i === 0)).join('')}</ol></div>`);
-  if (run.won >= 2) rounds.push(`<div class="st-br-rd"><h3>결승</h3><ol>${onTieHTML(run, b.final, null, false, true)}</ol></div>`);
+  const rounds = [`<div class="st-br-rd"><h3>8강</h3><ol>${b.quarters.map((pair, i) => onTieHTML(save, run, pair, b.quarterWinners[i], run.won >= 1, run.won === 0 && i === 0)).join('')}</ol></div>`];
+  if (run.won >= 1) rounds.push(`<div class="st-br-rd"><h3>4강</h3><ol>${b.semis.map((pair, i) => onTieHTML(save, run, pair, b.semiWinners[i], run.won >= 2, run.won === 1 && i === 0)).join('')}</ol></div>`);
+  if (run.won >= 2) rounds.push(`<div class="st-br-rd"><h3>결승</h3><ol>${onTieHTML(save, run, b.final, null, false, true)}</ol></div>`);
   return `<div class="st-br" aria-label="대진표">${rounds.join('')}</div>`;
 }
 
-function onlineRunHTML(run) {
+function onlineRunHTML(save, run) {
   const steps = CUP_ROUNDS.map((r, i) => `<li class="${i < run.won ? 'is-done' : i === run.won ? 'is-now' : ''}"><span>${esc(r)}</span></li>`).join('');
   const players = run.seats.filter((x) => x.player).length;
   return `<section class="st-run st-on-run" aria-label="진행 중인 이전 토너먼트">
     <div class="sec-head"><h2>이전 토너먼트 (자동 경기)</h2><span class="en" aria-hidden="true">IN PROGRESS</span></div>
     <ol class="st-run-steps">${steps}</ol>
-    ${bracketHTML(run)}
+    ${bracketHTML(save, run)}
     ${onPrizesHTML(run.prizes, run.won)}
     <p class="st-hint">${run.bx && G.BESTXI_HALVES ? '베스트 VII 참가: 입장료·보상 절반 · ' : ''}플레이어 <b class="num">${esc(players)}</b>명${players < run.seats.length ? `, 연구실 팀 <b class="num">${esc(run.seats.length - players)}</b>팀` : ''} 참가 · 다음 상대 <b>${esc(run.next.name)}</b> (경기력 <b class="num">${esc(run.next.power)}</b>)</p>
     <button type="button" id="st-on-next" class="btn btn-primary btn-lg btn-block" data-act="oround">${ic('play', 20)}<span>${esc(run.roundName)} 경기 시작</span></button>
@@ -50076,7 +50306,7 @@ function friendlyHTML(save, fr, hasTeam, only = '') {
       line = `<span>${fr.state === 'loading' ? '불러오는 중' : fr.state === 'none' ? '지금은 프로필을 불러올 수 없어요' : '프로필이 아직 없어요'}</span>`;
       go = '';
     }
-    return `<li class="st-fr-row" data-id="${esc(f.id)}"><div class="st-fr-tx"><b>${esc(name)}</b><p class="st-fr-line">${line}</p></div>${go}</li>`;
+    return `<li class="st-fr-row" data-id="${esc(f.id)}">${accountHTML(f.id, name, { friend: true })}<div class="st-fr-tx"><b>${esc(name)}</b><p class="st-fr-line">${line}</p></div>${go}</li>`;
   }).join('');
   return `<ul class="st-fr-list" id="st-fr-list" aria-label="친구">${rows}</ul>
     <div class="st-fr-foot"><p class="st-hint">코인·트로피 없음 · 출전 횟수 그대로. 친구가 접속 중이면 직접 조작 1대1, 아니면 컴퓨터가 움직이는 친구 팀과 경기</p>
@@ -50174,8 +50404,9 @@ class Screen {
     this.fr = { state: 'idle', map: new Map() };   // 친선 경기: the friends' profiles
     this.onLoading = false;   // 온라인 토너먼트: the other players are being read
     this.duelLoading = false; // 온라인 대전: a rival is being looked for
-    // a hand-played 온라인 대전 that has just ended (live.js): its settled result, shown without a reveal
-    if (params.shown && params.shown.ok && params.shown.match) { this.res = params.shown; this.revealed = true; this.dirty = true; }
+    // a match played by hand that has just ended (live.js): its settled result, shown without a reveal. `played` = the hands may still be at it
+    this.played = false;
+    if (params.shown && params.shown.ok && params.shown.match) { this.played = true; this.res = params.shown; this.revealed = true; this.dirty = true; }
     root.classList.add('st-view');
     root.onclick = (e) => this.onClick(e);
     root.onchange = (e) => this.onChange(e);
@@ -50253,7 +50484,7 @@ class Screen {
       body = handHTML(h, elsewhere);
     } else if (this.tab === 'online') {
       body = `<div class="st-cups st-online">${duelHTML(G.duelOffer(half, save), hasTeam, half, this.duelLoading, G.practiceTeam(save, this.team().cur ? this.team().cur.at : G.BESTXI_AT).ok)}${cup4HTML(G.practiceTeam(save, G.BESTXI_AT).ok, this.cup4Loading)}</div>
-        ${onRun ? onlineRunHTML(onRun) : ''}`;
+        ${onRun ? onlineRunHTML(save, onRun) : ''}`;
     } else if (this.tab === 'friendly') {
       if (this.fr.state === 'idle') this.loadFriends(false);
       body = `<div class="sec-head"><h2>친선 경기</h2><span class="en" aria-hidden="true">FRIENDLY</span></div>${friendlyHTML(save, this.fr, hasTeam, this.only)}`;
@@ -50382,8 +50613,10 @@ class Screen {
 
   /** The match that waits in the save is stored and opened on the match screen. */
   kickOff() {
-    const app = this.app;
-    try { app.store.save(app.save); } catch (err) { console.error('[stadium] store.save', err); }
+    const app = this.app, save = app.save;
+    claimMatch();
+    try { app.store.save(save); } catch (err) { console.error('[stadium] store.save', err); }
+    if (app.save !== save) return;   // refused: another window had stored a newer save, and the screen is drawn again from that one
     this.dirty = false;
     app.commit();
     app.go('live', { hand: true, open: true });
@@ -50399,7 +50632,7 @@ class Screen {
   }
 
   async askGiveUp() {
-    if (this.busy) return;
+    if (this.busy || this.inOtherTab()) return;
     this.busy = true;
     try {
       this.sfx('click');
@@ -50410,8 +50643,17 @@ class Screen {
     }
   }
 
+  /** The match that waits is being played in another window: nothing is done to it here. */
+  inOtherTab() {
+    if (!playedElsewhere()) return false;
+    this.app.toast('다른 탭에서 진행 중인 경기', { kind: 'bad' });
+    this.draw();
+    return true;
+  }
+
   /** The match that waits is lost 0:3, and its result is shown. */
   giveUp() {
+    if (this.inOtherTab()) return;   // (it may have been opened there while the question stood here)
     const res = G.forfeitHandMatch(this.app.save, this.app.now());
     if (res.ok) this.show(res); else this.draw();
   }
@@ -50658,7 +50900,7 @@ class Screen {
     body.innerHTML = `<p class="st-rvs-lead">접속 중 ${fmt(list.length)}명 · 내 경기력 ${fmt(myPower)}</p>
       <div class="st-rvs-list" role="group" aria-label="접속 중인 상대">
         <button type="button" class="st-rv is-any" data-rv="any"><b>아무나</b><span>경기력이 비슷한 상대로</span></button>
-        ${shown.map((r, i) => `<button type="button" class="st-rv" data-rv="${i}"><b>${esc(r.name)}</b><span>경기력 <i class="num">${fmt(r.power)}</i></span></button>`).join('')}
+        ${shown.map((r, i) => `<button type="button" class="st-rv" data-rv="${i}">${accountHTML(r.uid, r.name, { size: 'sm' })}<b>${esc(r.name)}</b><span>경기력 <i class="num">${fmt(r.power)}</i></span></button>`).join('')}
       </div>`;
     let chosen = null;
     const p = app.dialog({ title: '상대 고르기', en: 'RIVAL', body, actions: [{ label: '취소', kind: 'ghost', value: null }] });
@@ -50764,6 +51006,7 @@ class Screen {
     this.dirty = true;
     this.res = res;
     this.revealed = false;
+    this.played = false;
     this.drawMatch();
     this.root.scrollTop = 0;
     this.finishReveal();   // (no film of a match nobody played, the owner's words of 2026-12-23: the result at once)
@@ -50803,7 +51046,7 @@ class Screen {
           ${sideHTML('is-opp', oppEmblem(r.opp, 52), r.opp.short, `${esc(r.opp.label)} · ${r.opp.player ? '경기력' : '전력'} <b class="num">${esc(r.opp.power)}</b>`)}
         </div>
         <ol class="st-goals" id="st-goals" aria-label="득점"></ol>
-        <div id="st-result" hidden></div>
+        <div id="st-result" role="group" aria-label="경기 결과" tabindex="-1" hidden></div>
         <details class="st-squads"><summary>두 팀 선수 보기</summary>
           <div class="st-squads-in"><div><p>드림팀 (${esc(FORMATIONS[r.team.formation] ? FORMATIONS[r.team.formation].name : '')})</p>${lineupHTML(r.team.players)}</div>
           <div><p>${esc(r.opp.player ? r.opp.short : LAB[r.opp.lab] ? LAB[r.opp.lab].short : '')} ${esc(r.opp.label)}</p>${lineupHTML(r.opp.players)}</div></div>
@@ -50843,7 +51086,9 @@ class Screen {
     const won = cup ? r.won : r.result === 'W';
     this.sfx(won ? (r.promoted || r.champion ? 'fanfare' : 'record') : (cup ? !r.won : r.result === 'L') ? 'miss' : 'stop');
     this.flush();
-    const first = this.$('#st-result .btn');
+    // straight from a match the result itself has the focus, not its first button: Space may still be under way for a pass
+    if (this.played && !this.app.fast) calmHands(this.root);
+    const first = this.played ? box : this.$('#st-result .btn');
     if (first) { try { first.focus({ preventScroll: true }); } catch (err) { /* ignore */ } }
   }
 
@@ -51090,6 +51335,7 @@ const { firebaseProblem, firebaseProblemText, retryFirebaseCloud, CLOUD_EVENT } 
 const L = __req("./logic.js");
 const C = __req("./components.js");
 const A = __req("./art.js");
+const { accountHTML } = __req("./avatar.js");
 const { POS_NAME, TIERS, LAB, LABS } = __req("./data.js");
 
 const CONNECT_MS = 10000;     // "연결 중" for at most this long, then the offline state (with 다시 연결)
@@ -52089,7 +52335,7 @@ function saleHTML(app, r) {
       <p class="trd-sale-top">${kindChip(stars)}<span class="trd-left" data-exp="${esc(o.expiresAt)}">${esc(leftText(o.expiresAt))}</span></p>
       <p class="trd-sale-name"><b>${esc(card ? card.name : '알 수 없는 카드')}</b>${card ? `<span>${esc(cardLine(card, stars))}</span>` : ''}</p>
       ${me ? `<p class="trd-sale-me">${esc(me)}</p>` : ''}
-      <p class="trd-who">${own ? '<b class="trd-name is-me">내 판매</b>' : `${whoBtn(o.seller, seller)}<span>님의 판매</span>`}</p>
+      <p class="trd-who">${own ? '<b class="trd-name is-me">내 판매</b>' : `${accountHTML(o.seller, seller, { size: 'sm' })}${whoBtn(o.seller, seller)}<span>님의 판매</span>`}</p>
     </div>
     <div class="trd-sale-foot">
       <p class="trd-price${floor ? ' is-floor' : ''}"><span class="trd-price-k">요구 금액</span> ${C.coinHTML(price)} <span class="trd-price-u">코인</span>${floor ? ` ${FLOOR_TAG}` : ''}</p>
@@ -52109,7 +52355,7 @@ function genericHTML(app, r) {
   const label = `수락: ${own ? '내' : `${name}님의`} 제안, 받는 것 ${itemsText(app, o.give)}, 주는 것 ${itemsText(app, o.want)}`;
   return `<li class="trd-offer is-generic${has.ok ? ' is-ok' : ''}${busy ? ' is-busy' : ''}${own ? ' is-own' : ''}" data-offer="${esc(o.id)}" data-kind="${r.kind}">
     <div class="trd-offer-top">
-      <span class="trd-who">${own ? '<b class="trd-name is-me">내 제안</b>' : `<b class="trd-name">${esc(name)}</b><span>님의 제안</span>`}<span class="trd-kind is-swap">교환 제안</span></span>
+      <span class="trd-who">${own ? '<b class="trd-name is-me">내 제안</b>' : `${accountHTML(o.seller, name, { size: 'sm' })}<b class="trd-name">${esc(name)}</b><span>님의 제안</span>`}<span class="trd-kind is-swap">교환 제안</span></span>
       <span class="trd-left" data-exp="${esc(o.expiresAt)}">${esc(leftText(o.expiresAt))}</span>
     </div>
     <div class="trd-offer-mid">

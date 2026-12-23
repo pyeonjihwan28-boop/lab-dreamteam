@@ -665,6 +665,9 @@ body[data-view="lobby"] .lab-say { right: calc(var(--foot-x) + 100 * max(1px, va
 }
 
 /* ... with the browser's bars open: lower rows, so that 플레이 stays whole */
+@media (max-height: 339px) {
+  .lob-man { display: none; }   /* the smallest phones: too little room above 전체 채팅 to stand in */
+}
 @media (max-height: 363px) {
   .lob { grid-template-rows: 44px minmax(206px, 1fr) var(--foot-row, 52px); }
   .lob:has(.lob-sub:not([hidden])) { --foot-row: 66px; }

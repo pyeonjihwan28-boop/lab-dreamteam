@@ -1,5 +1,5 @@
 {
- "v": "1b9fdae73333",
+ "v": "76b30f31fff4",
  "files": [
   "TABLER-LICENSE.txt",
   "advice.js",
@@ -7,6 +7,7 @@
   "album.js",
   "app.js",
   "art.js",
+  "avatar.js",
   "base.css",
   "bestxi.js",
   "bgm.js",

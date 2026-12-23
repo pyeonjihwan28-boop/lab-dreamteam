@@ -1056,6 +1056,34 @@ export function handPlace(save, at) {
   return true;
 }
 
+/**
+ * A tab that still runs an older version knows nothing of save.league.lm: whatever it stores while a match is played in this tab drops
+ * the match from the save. So the screen that plays holds what handKept() gives at the kick-off (null when no match waits) and asks
+ * handBack() before it writes: true = that very match waits in the save, put back when it had vanished; false = it is settled
+ * already (played or given up in another tab), or this is another save by now (started over, restored). Nothing is noted or booked then.
+ */
+export function handKept(save) {
+  const p = lmOf(save);
+  return p ? { lm: structuredClone(p.lm), played: lg(save).stat.p, won: p.run ? p.run.won : 0 } : null;
+}
+export function handBack(save, kept) {
+  if (!isObj(save) || !kept) return false;
+  const g = lg(save), was = kept.lm;
+  if (isObj(g.lm)) {
+    if (g.lm.k !== was.k || g.lm.id !== was.id || g.lm.seed !== was.seed || g.lm.t !== was.t || !lmOf(save)) return false;
+    kept.lm = structuredClone(g.lm);   // (how far it has come)
+    return true;
+  }
+  // every settled match has its row: one more of this kind and place since the kick-off is taken for this match, so it never counts twice
+  const since = g.stat.p - kept.played;
+  if (!(since >= 0) || since > g.log.length || g.log.slice(0, since).some((e) => e.k === was.k && e.id === was.id)) return false;
+  // and what the kick-off did must still stand in the save
+  const run = was.k === 'c' ? cupRun(save) : null;
+  if (was.k === 'c' ? !run || run.def.id !== was.id || run.at !== was.at || run.won !== kept.won : was.bx ? !isObj(g.bxd) : !g.used.includes(was.at)) return false;
+  g.lm = structuredClone(was);
+  return !!lmOf(save);
+}
+
 /** 이어서 하기: opens the match that broke off once more. handMatch() or { ok: false } (then only forfeitHandMatch is left). */
 export function resumeHandMatch(save) {
   const h = handMatch(save);

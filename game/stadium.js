@@ -27,7 +27,8 @@ import { onlineState } from './profile.js';
 import { esc, fmt, coinHTML, miniCardHTML } from './components.js';
 import { emblemSVG, icon, leagueBadgeSVG, stadiumArtSVG, goalSceneSVG, GOAL_GEOM, packArtSVG } from './art.js';
 import { createReel } from './view/reel.js';
-import { inviteDuel, askBet, linkFailText, playedElsewhere } from './live.js';
+import { inviteDuel, askBet, linkFailText, claimMatch, playedElsewhere } from './live.js';
+import { calmHands } from './ui.js';
 import { MATCH_SECONDS } from './live-sim.js';
 import { openCup4 } from './cup4.js';
 
@@ -503,8 +504,9 @@ class Screen {
     this.fr = { state: 'idle', map: new Map() };   // 친선 경기: the friends' profiles
     this.onLoading = false;   // 온라인 토너먼트: the other players are being read
     this.duelLoading = false; // 온라인 대전: a rival is being looked for
-    // a hand-played 온라인 대전 that has just ended (live.js): its settled result, shown without a reveal
-    if (params.shown && params.shown.ok && params.shown.match) { this.res = params.shown; this.revealed = true; this.dirty = true; }
+    // a match played by hand that has just ended (live.js): its settled result, shown without a reveal. `played` = the hands may still be at it
+    this.played = false;
+    if (params.shown && params.shown.ok && params.shown.match) { this.played = true; this.res = params.shown; this.revealed = true; this.dirty = true; }
     root.classList.add('st-view');
     root.onclick = (e) => this.onClick(e);
     root.onchange = (e) => this.onChange(e);
@@ -711,8 +713,10 @@ class Screen {
 
   /** The match that waits in the save is stored and opened on the match screen. */
   kickOff() {
-    const app = this.app;
-    try { app.store.save(app.save); } catch (err) { console.error('[stadium] store.save', err); }
+    const app = this.app, save = app.save;
+    claimMatch();
+    try { app.store.save(save); } catch (err) { console.error('[stadium] store.save', err); }
+    if (app.save !== save) return;   // refused: another window had stored a newer save, and the screen is drawn again from that one
     this.dirty = false;
     app.commit();
     app.go('live', { hand: true, open: true });
@@ -728,7 +732,7 @@ class Screen {
   }
 
   async askGiveUp() {
-    if (this.busy) return;
+    if (this.busy || this.inOtherTab()) return;
     this.busy = true;
     try {
       this.sfx('click');
@@ -739,8 +743,17 @@ class Screen {
     }
   }
 
+  /** The match that waits is being played in another window: nothing is done to it here. */
+  inOtherTab() {
+    if (!playedElsewhere()) return false;
+    this.app.toast('다른 탭에서 진행 중인 경기', { kind: 'bad' });
+    this.draw();
+    return true;
+  }
+
   /** The match that waits is lost 0:3, and its result is shown. */
   giveUp() {
+    if (this.inOtherTab()) return;   // (it may have been opened there while the question stood here)
     const res = G.forfeitHandMatch(this.app.save, this.app.now());
     if (res.ok) this.show(res); else this.draw();
   }
@@ -1093,6 +1106,7 @@ class Screen {
     this.dirty = true;
     this.res = res;
     this.revealed = false;
+    this.played = false;
     this.drawMatch();
     this.root.scrollTop = 0;
     this.finishReveal();   // (no film of a match nobody played, the owner's words of 2026-12-23: the result at once)
@@ -1132,7 +1146,7 @@ class Screen {
           ${sideHTML('is-opp', oppEmblem(r.opp, 52), r.opp.short, `${esc(r.opp.label)} · ${r.opp.player ? '경기력' : '전력'} <b class="num">${esc(r.opp.power)}</b>`)}
         </div>
         <ol class="st-goals" id="st-goals" aria-label="득점"></ol>
-        <div id="st-result" hidden></div>
+        <div id="st-result" role="group" aria-label="경기 결과" tabindex="-1" hidden></div>
         <details class="st-squads"><summary>두 팀 선수 보기</summary>
           <div class="st-squads-in"><div><p>드림팀 (${esc(FORMATIONS[r.team.formation] ? FORMATIONS[r.team.formation].name : '')})</p>${lineupHTML(r.team.players)}</div>
           <div><p>${esc(r.opp.player ? r.opp.short : LAB[r.opp.lab] ? LAB[r.opp.lab].short : '')} ${esc(r.opp.label)}</p>${lineupHTML(r.opp.players)}</div></div>
@@ -1172,7 +1186,9 @@ class Screen {
     const won = cup ? r.won : r.result === 'W';
     this.sfx(won ? (r.promoted || r.champion ? 'fanfare' : 'record') : (cup ? !r.won : r.result === 'L') ? 'miss' : 'stop');
     this.flush();
-    const first = this.$('#st-result .btn');
+    // straight from a match the result itself has the focus, not its first button: Space may still be under way for a pass
+    if (this.played && !this.app.fast) calmHands(this.root);
+    const first = this.played ? box : this.$('#st-result .btn');
     if (first) { try { first.focus({ preventScroll: true }); } catch (err) { /* ignore */ } }
   }
 
