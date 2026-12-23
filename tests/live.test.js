@@ -279,18 +279,16 @@ await test('defence: the line stays behind the ball, a team-mate presses and tac
   }
   assert.ok(seen > 500, `enough moments (${seen})`);
   assert.ok(open / seen < 0.12, `the space behind is rarely open (${open} of ${seen})`);
-  // the players a side does not steer win the ball back by themselves (the pressers of helpers()): counted in matches
-  // of computer against computer, where the tackler was not the steered player of his side the tick before. (Until
-  // 2026-12-21 this was counted with an idle hand on one side; on the larger pitch an idle hand always holds the
-  // nearest player still, so nobody ever got there.)
+  // the players a side does not steer win the ball back by themselves: with a hand that lies still, whoever tackles is a
+  // man the game leads (the pressers of helpers())
   let won = 0;
   for (const seed of [8, 21, 55, 89]) {
-    const st = createMatch({ home: team(85), away: team(85), seed, ai: [true, true] });
+    const st = createMatch({ home: team(85), away: team(85), seed, ai: [false, true] });
     let n = 0;
-    for (let t = 0; t < S30(3000); t++) {
-      const ctl = st.ctl.slice();
-      step(st);
-      for (const e of st.ev.list) if (e.n > n) { n = e.n; if (e.name === 'steal' && e.actor !== ctl[e.actor < N ? 0 : 1]) won += 1; }
+    while (st.phase !== 'over') {
+      const ctl = st.ctl[0];
+      step(st, [{ mx: 0, my: 0 }, {}]);
+      for (const e of st.ev.list) if (e.n > n) { n = e.n; if (e.name === 'steal' && e.actor < N && e.actor !== ctl) won += 1; }
     }
   }
   assert.ok(won >= 4, `team-mates won the ball by themselves (${won} times in four matches)`);
@@ -1677,7 +1675,7 @@ await test('a helper role stays with its player until another is clearly nearer 
       step(m);
       if (m.phase !== 'play') { last = [-1, -1]; continue; }
       for (let side = 0; side < 2; side++) {
-        const pr = m.hp[side][0];
+        const pr = m.mind[side].roles[0];   // (the presser, be he led or the computer's own man)
         if (pr >= 0 && last[side] >= 0) { ticks += 1; if (pr !== last[side]) swaps += 1; }
         last[side] = pr;
       }
@@ -1896,7 +1894,7 @@ await test('receive assist: the hand has the player back at his first touch, whe
   st = passSetup(9, 1, 0, 20);
   const copy = JSON.parse(JSON.stringify(st));
   for (const m of [st, copy]) run(m, TICK_HZ * 2, [{ mx: 1, my: 0.4, a: 1 }, { mx: -1, my: 0 }]);
-  assert.deepEqual(copy, st);
+  assert.equal(JSON.stringify(copy), JSON.stringify(st));
 });
 
 await test('the guest believes an "end" only when its own clock is at the end (2026-12-22: 9:0 a second after the kick-off took the stake)', async () => {

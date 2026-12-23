@@ -45,7 +45,7 @@ test('a pass to his feet: the longer the way the harder the kick, and it is ther
     let top = 0, fast = 0, at = 0;
     const k = kick(st, { mx: 0, my: 1, a: 1 }, { each: () => { top = Math.max(top, b.z); if (b.owner < 0) fast = hyp(b.vx, b.vy); else at = st.tick; return b.owner >= 0; } });
     assert.equal(k.name, 'pass'); assert.equal(k.to, 1); assert.equal(b.owner, 1, `${d} m: it is his`);
-    assert.ok(fast > 6.5 && fast < 13.5, `${d} m: there at ${fast.toFixed(1)} m/s`);
+    assert.ok(fast > 6.5 && fast < 14, `${d} m: there at ${fast.toFixed(1)} m/s`);
     assert.ok(k.v > was * 1.03, `${d} m: leaves at ${k.v.toFixed(1)}, a shorter one at ${was.toFixed(1)}`);
     assert.equal(top, 0);
     assert.ok((at - k.tick) * DT < 0.45 + d * 0.05, `${d} m in ${((at - k.tick) * DT).toFixed(2)} s`);

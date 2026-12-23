@@ -20,7 +20,7 @@
 // No DOM. step() never throws on a state it made itself.
 //
 // The parts of the engine, one file each: live-words.js (acts, events, phases), live-base.js (pitch, sides, dice, tables),
-// live-ball.js, live-kick.js, live-keeper.js, live-move.js, live-ai.js, live-tactics.js, live-stats.js, live-pens.js,
+// live-ball.js, live-kick.js, live-keeper.js, live-move.js, live-ai.js (with live-eyes.js, live-shape.js, live-carry.js), live-tactics.js, live-stats.js, live-pens.js,
 // live-snap.js. This file holds the state, the order of a tick, the phases and the clock, and it is the door: whatever the
 // screen, the network and the tests need is exported here.
 
@@ -30,8 +30,8 @@ import { FIELD, HARD, MATCH_SECONDS, MATCH_TICKS, MID_X, MID_Y, N, PS, T, TICK_H
 import { moveBall, moveBallFree } from './live-ball.js';
 import { SHOT_POWER, WINDUP, bend, head, heads, kickBack, strikes } from './live-kick.js';
 import { guard, reach, save, smother } from './live-keeper.js';
-import { control, movePlayers, newHand, noted, presses, receive } from './live-move.js';
-import { botInput } from './live-ai.js';
+import { control, movePlayers, newHand, noted, presses, receive, slide } from './live-move.js';
+import { botInput, forget, heed, newHeads, slider } from './live-ai.js';
 import { startPens, stepPens } from './live-pens.js';
 import { assistOf, newTally, tally } from './live-stats.js';
 import { LEVELS, PLAN_CODES, PLAN_EVEN } from './live-tactics.js';
@@ -41,9 +41,9 @@ export { EV_KEEP, FIELD, FIELD_K, HARD, MATCH_SECONDS, MATCH_TICKS, N, OVR_FX, P
 export { ARC_H, BALL_R, BOARD_H, BOARD_IN, CATCH_R, FRAME_R } from './live-ball.js';
 export { AIM_RANGE, PIERCE_R, PIERCE_S, RECEIVE_S, SHOT_POWER, WINDUP } from './live-kick.js';
 export { DRIBBLE_CD, DRIBBLE_K, DRIBBLE_S, FIRST_TIME_S, SPRINT_K, SPRINT_S, TACKLE_R } from './live-move.js';
-export { ROLE_KEEP, keepRole } from './live-ai.js';
+export { ROLE_KEEP, keepRole, whyOf } from './live-ai.js';
 export { PK_KICKS, PK_LEAD_S, PK_MAX, PK_PICK_S, PK_SHOW_S, pensWinner } from './live-pens.js';
-export { COUNTS, bestPlayer, packStats, readStats, statsOf } from './live-stats.js';
+export { COUNTS, bestPlayer, packStats, ratingOf, ratingsOf, readStats, statsOf } from './live-stats.js';
 export { PICTURE_MAX, aheadOf, frameOf, mixFrames, readSnap, snapOf } from './live-snap.js';
 
 /** How long the match stands before the first whistle, after a goal, before the kick-off that follows it, before the 연장전 (s). */
@@ -113,7 +113,7 @@ export function createMatch({ home, away, seed = 1, ai = [false, false], kick = 
   const st = {
     v: 1, tick: 0, clock: 0, len: T(clamp(Number(seconds) || MATCH_SECONDS, 2, 600)), phase: 'ready', phaseT: T(STOPS.start), score: [0, 0], goals: [],
     teams, players, ball: { x: MID_X, y: MID_Y, z: 0, vx: 0, vy: 0, vz: 0, spin: { side: 0, back: 0 }, owner: -1, to: -1, last: -1, kick: -1, born: 0, eye: 0, shot: -1, shotT: 0, thru: 0, thruT: 0, dead: 0, deadBy: -1, no: -1, noT: 0, safe: 0, held: 0, spot: null, rcv: null },
-    ctl: [0, N], next: [-1, -1], swT: [0, 0], seen: [null, null], ai: [!!ai[0], !!ai[1]], bot: [0, 1].map(() => ({ mx: 0, my: 0, a: 0, b: 0, c: 0, wait: 0, saw: -99 })),
+    ctl: [0, N], next: [-1, -1], swT: [0, 0], seen: [null, null], ai: [!!ai[0], !!ai[1]],
     // plan: each side's (a code of live-tactics.js); lv: how strong the computer plays (a place in LEVELS)
     plan: [0, 1].map((side) => (isPlan(plans[side]) ? plans[side] : PLAN_EVEN)), lv: Math.max(0, LEVELS.findIndex((l) => l.id === level)),
     // ev: what happened lately (event()); tal: who did what (live-stats.js); hot: danger was said; late: the last seconds too
@@ -124,6 +124,8 @@ export function createMatch({ home, away, seed = 1, ai = [false, false], kick = 
     hp: [[-1, -1, -1], [-1, -1, -1]], buf: [null, null],
     // hand: what the choice of the man each side steers goes by (live-move.js newHand)
     hand: [newHand(), newHand()],
+    // eyes: the last turns of the ball, mind: each side's jobs, bot: the computer's stick, sd: the dice of the heads (live-ai.js)
+    ...newHeads(ai, [0, 1].map((side) => isPlan(plans[side]))), sd: (Math.floor(Number(seed)) || 1) | 0,
   };
   st.len0 = st.len;
   st.etLen = T(clamp(Number(extra) || ET_SECONDS, 1, 600));   // tests play a shorter 연장전
@@ -166,6 +168,7 @@ function kickoff(st, side) {
   st.next = [-1, -1];
   st.hand = [newHand(), newHand()];
   st.hot = 0;
+  forget(st);
 }
 
 /**
@@ -261,7 +264,7 @@ const skips = (st, hands) => hands.some((h) => h) && hands.every((h, side) => !h
  * Moves the match one tick (1 / TICK_HZ s) on. inputs = [home, away], each as readInput() takes it (a side the computer
  * plays ignores its entry). Returns the same state object.
  *
- * The order: the acts grow older · what is pressed is read · in play: who is steered, the pass on its way (receive), the
+ * The order: the acts grow older · what is pressed is read · in play: the heads (live-ai.js heed), who is steered, the pass on its way (receive), the
  * presses, the kicks whose moment has come, the bodies, the ball (and a goal) · what there is to say · the counting ·
  * the clock.
  */
@@ -290,6 +293,7 @@ export function step(st, inputs = []) {
     }
     return st;
   }
+  heed(st);
   const ins = hands.map((h, side) => h || botInput(st, side));
   if (st.ko > 0) {
     // the kick-off: nobody plays the ball before it has gone back; what is pressed meanwhile is only noted
@@ -310,6 +314,7 @@ export function step(st, inputs = []) {
     bend(st, ins);
     strikes(st);
     guard(st);
+    for (let side = 0; side < 2; side++) { const i = slider(st, side); if (i >= 0) slide(st, i); }
     movePlayers(st, ins);
   }
   roll(st);

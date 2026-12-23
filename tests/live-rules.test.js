@@ -120,20 +120,26 @@ test('two who end up in one another are moved apart quickly, never thrown apart 
   assert.ok(most < 0.3, `${most.toFixed(2)} m in one step`);
 });
 
-test("the computer's player looks 30 times a second whatever the steps, at once when the ball changes hands, the sides in turns", () => {
-  const { st } = setup(6);
-  st.ctl[1] = N; Object.assign(st.players[N], { x: 90, y: MY + 6 });
-  const looks = [[], []];
-  for (let i = 0; i < 12; i++) {
-    st.tick += 1;
-    // (his own stick is spoilt before each call: it is only put right when he looks)
-    for (const side of [0, 1]) { st.bot[side].mx = 9; botInput(st, side); looks[side].push(st.bot[side].mx !== 9); }
+test("the computer's player takes a kick of the other side in no sooner than a man would, and does not answer the key", () => {
+  // the same match twice, up to the tick in which the man with the ball passes in one of them: how long do the others play the same?
+  const lags = [];
+  for (let seed = 1; seed <= 12; seed++) {
+    const run = (press) => {
+      const st = createMatch({ home: team(), away: team(), seed, ai: [false, true] }), way = [];
+      let at = false;
+      for (let i = 0; i < T(9); i++) {
+        // (with the ball at his foot: the key is a pass)
+        at = at || (i >= T(4) && st.ball.owner >= 0 && st.ball.owner < N - 1);
+        step(st, [{ mx: 0.3, my: Math.sin(i / 40), a: press && at ? 1 : 0 }, {}]);
+        if (at) way.push(st.players.slice(N).map((p) => [p.x, p.y]));
+      }
+      return { way, st };
+    };
+    const a = run(false), b = run(true), k = a.way.findIndex((men, i) => men.some(([x, y], j) => j < N - 1 && Math.hypot(x - b.way[i][j][0], y - b.way[i][j][1]) > 0.2));   // (a hand's width: the body that turns for the kick is there to be seen)
+    if (k >= 0) lags.push(k / 60);
   }
-  for (const side of [0, 1]) assert.equal(looks[side].slice(2).filter(Boolean).length, 5, `side ${side}: every second step`);
-  for (let i = 2; i < 12; i++) assert.notEqual(looks[0][i], looks[1][i], 'never both in one step');
-  const i = looks[0][11] ? 0 : 1;   // the side that has just looked would wait now
-  st.ball.owner = 3; st.tick += 1; st.bot[i].mx = 9; botInput(st, i);
-  assert.notEqual(st.bot[i].mx, 9, 'the ball has another owner: he looks at once');
+  assert.ok(lags.length > 3, `${lags.length} matches in which the pass changed something`);
+  assert.ok(Math.min(...lags) >= 0.15, `the first of them moves otherwise after ${Math.min(...lags).toFixed(3)} s`);
 });
 
 test('what the bodies do: a touch, a dribble, a tackle won and lost, a save beside him and at his body, a goal', () => {
@@ -305,16 +311,18 @@ test('plans: five parts of three steps in one number, five with a name, and what
   assert.ok(isLevel(LEVEL_EVEN) && !isLevel('x') && !isLevel(undefined));
 });
 
-test('a plan is taken over during play, travels in the frame and, so far, changes nothing; so do the levels', () => {
+test('a plan is taken over during play and travels in the frame; plans and levels change how the match goes, strange ones are the even ones', () => {
   const play = (o, t) => {
     const st = createMatch({ home: team(), away: team(), seed: 31, ai: [false, true], ...o });
     for (let i = 0; i < T(40); i++) step(st, [{ mx: Math.sin(i / 50), my: Math.cos(i / 70), a: Math.floor(i / 90), b: Math.floor(i / 200), t }, {}]);
     return st;
   };
-  const even = play({}), other = play({ plans: [90, 134] }, 190), hard = play({ level: 'hard' }), odd = play({ plans: ['x', 999], level: 'x' });
+  const even = play({ plans: [undefined, PLAN_EVEN] }), other = play({ plans: [90, 134] }, 190), hard = play({ level: 'hard', plans: [undefined, PLAN_EVEN] }), odd = play({ plans: ['x', PLAN_EVEN], level: 'normal' });
   assert.deepEqual(even.plan, [PLAN_EVEN, PLAN_EVEN]); assert.deepEqual(other.plan, [190, 134]); assert.deepEqual(frameOf(other).plan, [190, 134]);
-  assert.deepEqual([even.lv, hard.lv, odd.lv, odd.plan[1]], [1, 2, 0, PLAN_EVEN]);
-  for (const st of [other, hard, odd]) assert.deepEqual([st.players, st.ball, st.score], [even.players, even.ball, even.score]);
+  assert.deepEqual([even.lv, hard.lv, odd.lv, odd.plan[0]], [1, 2, 1, PLAN_EVEN]);
+  assert.equal(createMatch({ level: 'x' }).lv, 0);
+  assert.deepEqual([odd.players, odd.ball], [even.players, even.ball]);
+  for (const st of [other, hard]) assert.notDeepEqual(st.players, even.players);
 });
 
 test('the counting after the match: it adds up with the score and the events, travels strictly, and names one best man', () => {
@@ -340,7 +348,7 @@ test('the counting after the match: it adds up with the score and the events, tr
     const best = bestPlayer(s);
     assert.ok(best >= 0 && best < 14 && Number.isInteger(best));
   }
-  assert.ok(assists > 0 && all > 10 && saves > 15, `${assists} assists, ${all} goals, ${saves} saves`);   // (a computer mostly plays the ball on to itself)
+  assert.ok(assists > 0 && all > 10 && saves > 15, `${assists} assists, ${all} goals, ${saves} saves`);
   // the best man: the one with the goals; of two alike the winner's
   const men = Array.from({ length: 14 }, () => Object.fromEntries(COUNTS.map((w) => [w, 0])));
   men[9].goals = 2; men[9].on = 2; men[1].goals = 1; men[1].on = 1; men[1].done = 6; men[1].passes = 7;

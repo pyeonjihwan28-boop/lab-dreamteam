@@ -108,11 +108,12 @@ test('what the game leads never twitches: no change of direction by more than 12
   let flips = 0, minutes = 0, hard = 0;
   for (let seed = 1; seed <= 6; seed++) {
     const st = createMatch({ home: team(85, '321'), away: team(85, '222'), seed, ai: [true, true] });
-    let old = null, was = null;
+    let old = null, was = null, had = [];
     while (st.phase !== 'over') {
-      step(st, []);
+      const steered = had;
+      step(st, []); had = st.ctl.slice();
       if (st.phase !== 'play') { old = null; was = null; continue; }
-      const led = (p, i) => p.pos !== 'GK' && i !== st.ball.owner && st.ctl[p.side] !== i && p.stun <= 0;
+      const led = (p, i) => p.pos !== 'GK' && i !== st.ball.owner && st.ctl[p.side] !== i && steered[p.side] !== i && p.stun <= 0 && !(p.act && p.act.hold) && p.x > 1 && p.x < FIELD.w - 1 && p.y > 1 && p.y < FIELD.h - 1;   // (a slide throws him forward, the boards stop him)
       if (was) st.players.forEach((p, i) => { if (led(p, i) && !st.players.some((q, j) => j !== i && hyp(q.x - p.x, q.y - p.y) < 1.5)) hard = Math.max(hard, hyp(p.vx - was[i][0], p.vy - was[i][1]) * TICK_HZ); });
       was = st.players.map((p) => [p.vx, p.vy]);
       if (st.tick % T(0.2)) continue;
