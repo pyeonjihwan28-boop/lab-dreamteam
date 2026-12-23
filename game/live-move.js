@@ -50,7 +50,7 @@ const GLIDE = 3;
  */
 const FREE_BREATH = 0.5, FREE_UP = 0.18;
 /** With the ball he needs breath; when it is gone the key still gives a hand's man this share of it (nothing before: "이동하면서 shift 누르면 씹히는 경우", the same day). */
-const SPENT_K = 0.5;
+const SPENT_K = 0.88;
 export const SPRINT_K = 1.3;
 export const SPRINT_S = 8;
 const GEAR_UP = 0.35, GEAR_DOWN = 0.25, JOG_S = 14, REST_S = 8, BACK = 0.2, TIRED = 0.3, TIRED_GO = 0.45;

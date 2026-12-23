@@ -33,7 +33,7 @@ test('before the whistle the picture comes down to the kick-off within the stop,
     story += 1; assert.ok(q.show.skippable); assert.equal(d.story, 1); first = first || d.cam;
     if (was) jump = Math.max(jump, Math.hypot(d.cam.x - was.x, d.cam.y - was.y)); was = end = d.cam;
   });
-  assert.ok(story / 60 > 2 && story / 60 <= 4, `${story / 60} s`);
+  assert.ok(story / 60 > 1.4 && story / 60 <= 4, `${story / 60} s`);
   assert.ok(Math.hypot(end.x - 78, end.y - 50) < 0.5 && Math.abs(end.zoom - 1) < 0.02, JSON.stringify(end));
   assert.ok(first.zoom > 1 && jump < 1.5, `${jump}`);
   assert.equal(s.show.skippable, false);

@@ -185,7 +185,7 @@ export class MatchInput {
       host.first();
       this.use('keys');
       if ((what === 'kick' || e.code === 'Enter') && this.ask('ok')) { e.preventDefault(); return; }
-      if (what !== 'pause' && what !== 'mic') this.skip();
+      if (!['pause', 'mic', 'up', 'down', 'left', 'right'].includes(what)) this.skip();   // (who runs on after a goal does not ask for it)
     }
     if (host.pkOpen()) {
       const k = what === 'up' ? 1 : what === 'kick' ? 2 : what === 'down' ? 3 : 0;
@@ -193,6 +193,9 @@ export class MatchInput {
     }
     // M: my microphone on and off (a match between two people)
     if (what === 'mic') { if (fresh && host.mic()) e.preventDefault(); return; }
+    // some keyboards and input methods swallow Shift's own message, and a window that had lost the keyboard knows nothing of a
+    // Shift still held: every other key says whether it is down, pressed, held or let go ("shift안눌릴떄 있는 문제", 2026-12-23)
+    if (what !== 'run' && e.shiftKey === true && !this.runs.has('keys')) { this.runs.add('keys'); this.push(); }
     if (!what) return;
     e.preventDefault();
     if (e.repeat) {
@@ -200,11 +203,9 @@ export class MatchInput {
       if (WAY[what] && !this.keys.has(e.code)) { this.keys.add(e.code); this.push(); } else if (what === 'run' && !this.runs.has('keys')) { this.runs.add('keys'); this.push(); }
       return;
     }
-    // (some keyboards and input methods swallow Shift's own message: every other key says whether it is down)
-    if (down && WAY[what] && e.shiftKey === true && !this.runs.has('keys')) this.runs.add('keys');
     if (WAY[what]) { if (down) this.keys.add(e.code); else this.keys.delete(e.code); this.push(); return; }
     if (what === 'kick') { host.sig('space', down); if (down) this.gather('kick', e.code); else this.kick(e.code); return; }
-    if (what === 'run') { host.sig('shift', down); this.run('keys', down); return; }
+    if (what === 'run') { if (!down && e.shiftKey === true) return; host.sig('shift', down); this.run('keys', down); return; }   // (the other Shift is still down)
     if (what === 'shot') { if (down) this.gather('shot', e.code); else this.kick(e.code); return; }
     if (!down) return;
     if (what === 'pause') host.pause();

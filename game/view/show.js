@@ -185,7 +185,7 @@ class Show {
     }
     if (this.chipOff && f.tick > this.chipOff) { this.chipOff = 0; this.off('.sh-chip'); }
     const L = this.late, left = L ? L.left - (f.clock - L.clock) : Infinity, close = Math.abs(f.score[0] - f.score[1]) < 2, count = this.$('.sh-count');
-    if (!L || !close || left > L.left || left <= 0) { if (!count.hidden) count.hidden = true; return f; }
+    if (!L || !close || left > L.left || left < 0.05) { if (!count.hidden) count.hidden = true; return f; }
     const n = Math.ceil(left);
     if (n <= COUNT_FROM && count.textContent !== String(n)) { count.hidden = false; count.textContent = n; count.classList.toggle('is-odd', n % 2 === 1); }
     return { ...f, tense: smooth((L.left - left) / 4) };

@@ -1207,7 +1207,7 @@ class LiveScreen {
     const set = (id, v) => { const el = this.$(id); if (el && el.textContent !== v) el.textContent = v; };
     set('#lv-s0', String(f.score[0]));
     set('#lv-s1', String(f.score[1]));
-    set('#lv-clock', f.pk ? 'PK' : f.et ? '연장' : `${minuteOf(f.clock, this.seconds)}'`);
+    set('#lv-clock', f.pk ? 'PK' : f.et ? '연장' : f.phase !== 'over' && f.clock >= this.seconds ? '90+' : `${minuteOf(f.clock, this.seconds)}'`);   // (90+: the last attack, live-sim.js goesOn)
     this.pkPaint(f.phase === 'pens' ? f.pk : null);
     const banner = this.$('#lv-banner');
     if (!banner) return;

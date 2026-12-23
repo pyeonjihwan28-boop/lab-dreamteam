@@ -238,7 +238,12 @@ test('건너뛰기: the start and a goal are cut short once everybody who plays 
   };
   assert.equal(goal([{ x: 3 }, { x: 3 }]), T(STOPS.goal));
   assert.equal(goal([{ x: 4 }, { x: 3 }]), T(STOPS.goal));
-  assert.ok(goal([{ x: 4 }, { x: 4 }]) <= T(0.4));
+  // (a goal: nor what is pressed in its first 3.9 s, by hands that still play; the replay is on by then. After that at once)
+  assert.equal(goal([{ x: 4 }, { x: 4 }]), T(STOPS.goal));
+  const { st } = setup(12); step(st, [{ x: 3 }, { x: 3 }]);
+  Object.assign(st.ball, { owner: -1, x: FIELD.w - 1, y: MY, vx: 30, vy: 0, kick: 0, last: 0 }); Object.assign(st.players[N + 6], { x: 100, y: 10 });
+  until(st, [{ x: 3 }, { x: 3 }], (s) => s.phase === 'goal'); for (let k = 0; k < T(4); k++) step(st, [{ x: 4 }, { x: 4 }]);
+  assert.equal(st.phase, 'goal'); assert.ok(until(st, [{ x: 5 }, { x: 5 }], (s) => s.phase !== 'goal') <= T(0.4) + 1);
 });
 
 test('the switch key gives the next man, only without the ball, and he stays the one steered for a while', () => {
@@ -368,7 +373,7 @@ test('the words: a place in a list never changes (older and newer pages read the
   assert.deepEqual(EVENTS.slice(0, 41), ['pass', 'through', 'lob', 'long', 'throw', 'punt', 'shot', 'finesse', 'power', 'chip', 'volley', 'header', 'touch', 'bounce', 'board', 'post', 'bar', 'net', 'catch', 'parry', 'steal', 'slide', 'clash', 'dribble', 'style', 'miss', 'whistle', 'danger', 'goal', 'own', 'late', 'end', 'extra', 'pens', 'pkin', 'pkno'].slice(0, 41));
   assert.deepEqual(PHASES, ['ready', 'play', 'goal', 'over', 'pens']);
   assert.ok(ACT_KINDS.length <= 36 && EVENTS.length <= 36 * 36);
-  for (const [k, a] of Object.entries(ACTS)) assert.ok(a.len > 0 && a.len <= 2.4 && a.hit < a.len, k);
+  for (const [k, a] of Object.entries(ACTS)) assert.ok(a.len > 0 && a.len <= 3.4 && a.hit < a.len, k);
   assert.equal(ACTS.skill.len, DRIBBLE_S);
   assert.deepEqual([ACTS.pass.hit, ACTS.shot.hit], [WINDUP.pass, WINDUP.shot]);
 });

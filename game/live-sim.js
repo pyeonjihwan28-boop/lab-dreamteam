@@ -50,6 +50,8 @@ export { PICTURE_MAX, aheadOf, frameOf, mixFrames, readSnap, snapOf } from './li
 export const STOPS = Object.freeze({ start: 1.6, goal: 6.8, again: 1.2, extra: 2.2 });
 /** 건너뛰기: this much (s) is left of the start or of a goal once everybody who plays by hand has asked for it. */
 const CUT_S = 0.4;
+/** ... but not in the first moments (s) of a goal: who still holds or hits his keys then plays, he does not ask (the replay was never seen). */
+const HEARD_S = 3.9;
 
 // The user's words of 2026-12-21: "코인 내기시 안끝나면 연장전".
 /** The 연장전: this long, and its first goal wins. */
@@ -117,7 +119,7 @@ export function createMatch({ home, away, seed = 1, ai = [false, false], kick = 
     // plan: each side's (a code of live-tactics.js); lv: how strong the computer plays (a place in LEVELS)
     plan: [0, 1].map((side) => (isPlan(plans[side]) ? plans[side] : PLAN_EVEN)), lv: Math.max(0, LEVELS.findIndex((l) => l.id === level)),
     // ev: what happened lately (event()); tal: who did what (live-stats.js); hot: danger was said; late: the last seconds too
-    ev: { n: 0, list: [] }, tal: newTally(), hot: 0, late: 0, rs: (Math.floor(Number(seed)) || 1) >>> 0, kick: kick === 1 ? 1 : 0,
+    ev: { n: 0, list: [] }, tal: newTally(), hot: 0, late: 0, add: null, rs: (Math.floor(Number(seed)) || 1) >>> 0, kick: kick === 1 ? 1 : 0,
     // decide: the match must have a winner (a 코인 내기): 연장전 (et), then the 승부차기 (pk); win = its winner's side
     dec: decide === true, et: 0, pk: null, win: -1,
     // hp: who held each helper role last tick (ROLE_KEEP); buf: a press kept for a pass on its way (FIRST_TIME_S)
@@ -201,11 +203,32 @@ function roll(st) {
   if (side >= 0) goal(st, side);
 }
 
+/** The last attack goes on this much (s) after the time is up at the most. */
+export const ADDED_S = 20;
+/**
+ * The time is up: does the last attack go on? (The user's "역전 가능 할떄 후반에 시간 지나면 그냥 멈춤" and "그냥 소유권 바뀌면 종료",
+ * 2026-12-23: the whistle came in the middle of it.) Only when a goal of the side on the ball would still change the result:
+ * it is level or one goal behind. The clock stands then, and the whistle goes as soon as the other side has the ball,
+ * wherever that is; after a goal; and after ADDED_S, unless a shot is on its way.
+ */
+function goesOn(st) {
+  const b = st.ball, side = b.owner >= 0 ? st.players[b.owner].side : -1;
+  if (!st.add) {
+    const on = side >= 0 ? side : b.last >= 0 ? st.players[b.last].side : -1, lead = on < 0 ? 9 : st.score[on] - st.score[1 - on];
+    if (lead !== 0 && lead !== -1) return false;
+    st.add = { side: on, left: T(ADDED_S) };
+    return true;
+  }
+  st.add.left -= 1;
+  return !(side >= 0 && side !== st.add.side) && (st.add.left > 0 || b.shot >= 0);
+}
+
 /** The clock has run out (or a 연장전 goal fell): true when the match is over now. */
 function timeUp(st) {
   if (st.dec && st.score[0] === st.score[1]) {
     if (!st.et) {
       st.et = 1;
+      st.add = null;
       st.len += st.etLen || T(ET_SECONDS);
       st.kick = 1 - st.kick0;
       kickoff(st, st.kick);
@@ -275,6 +298,7 @@ export function step(st, inputs = []) {
   const hands = [0, 1].map((side) => (st.ai[side] ? null : readInput(inputs[side])));
   hands.forEach((h, side) => { if (h && h.t >= 0) st.plan[side] = h.t; });
   if (st.phase === 'pens') { stepPens(st, hands.map((h) => h || readInput(null))); return st; }
+  if (st.phase === 'goal' && st.phaseT > T(STOPS.goal - HEARD_S)) hands.forEach((h, side) => { if (h && st.seen[side]) st.seen[side].x = h.x; });
   if ((st.phase === 'goal' || (st.phase === 'ready' && !st.clock)) && skips(st, hands)) st.phaseT = Math.min(st.phaseT, T(CUT_S));
   if (st.phase === 'ready') {
     st.phaseT -= 1;
@@ -321,8 +345,8 @@ export function step(st, inputs = []) {
   if (st.phase === 'play') moments(st);
   tally(st);
   if (st.phase === 'play') {
-    st.clock += 1;
-    if (st.clock >= st.len) timeUp(st);
+    if (st.clock < st.len) st.clock += 1;
+    if (st.clock >= st.len && !goesOn(st)) timeUp(st);
   }
   return st;
 }

@@ -157,12 +157,35 @@ const throws = (st, idx) => {
 const flies = (st, idx, d) => d > GROUND || (throws(st, idx) ? d >= PS.throwMin : has(st.players[idx], 'long') && d >= PS.longMin);
 
 /**
+ * 패스 보정 (the user's "그리고 패스 보정 좀 있게", 2026-12-23): what a side played by hand is helped with; the computer's men are not.
+ *   turn    the stick is read this wide (rad, .26 without): eight ways on a keyboard are 45 degrees apart
+ *   shut    how much it counts against a man that somebody stands in the way to him (.45 without)
+ *   sure    how much of the kick's error is left; the better man still passes better
+ *   lead    a pass goes into space by itself only where no opponent can be at it so much (s) after it; else to his feet
+ *   aside   along the grass the ball may go this far (m) to the side of him that is free
+ */
+const HELP = Object.freeze({ turn: 0.36, shut: 0.95, sure: 0.5, lead: 0.2, aside: [0, 0.9, -0.9, 1.8, -1.8, 2.6, -2.6] });
+const helped = (st, side) => !st.ai[side];
+
+/** How much room (m) a ball along the grass from the ball's place to (x, y) at v m/s leaves the nearest opponent who could step in. */
+function roomTo(st, side, x, y, v) {
+  const b = st.ball, d = hyp(x - b.x, y - b.y) || 1;
+  let room = 3;
+  for (let o = (1 - side) * N; o < (1 - side) * N + N; o++) {
+    const q = st.players[o], sd = segDist(q.x, q.y, b.x, b.y, x, y);
+    if (sd.u < 0.04) continue;
+    room = Math.min(room, sd.d - 3.2 * clamp((sd.u * d) / v - 0.2, 0, 1));
+  }
+  return room;
+}
+
+/**
  * Whom a pass of man idx finds with the stick at (mx, my), or -1: into space. The screen marks him before the press
  * (st.next), so nothing here is left to chance, and the direction decides: who stands nearest to it is meant. Only among men
  * within some 15 degrees of each other counts who is nearer and whether the way to him is free.
  */
 export function aimOf(st, idx, mx, my) {
-  const me = st.players[idx], sgn = sgnOf(me.side), len = hyp(mx, my), aimed = len > 0.3, far = st.ball.held > 0 && !throws(st, idx) ? ARM : FAR;
+  const me = st.players[idx], sgn = sgnOf(me.side), len = hyp(mx, my), aimed = len > 0.3, far = st.ball.held > 0 && !throws(st, idx) ? ARM : FAR, help = helped(st, me.side);
   let best = -1, bestS = -Infinity;
   for (let j = me.side * N; j < me.side * N + N; j++) {
     if (j === idx) continue;
@@ -172,7 +195,7 @@ export function aimOf(st, idx, mx, my) {
     if (aimed) {
       const cos = (dx * mx + dy * my) / (d * len);
       if (cos < 0.45) continue;
-      s = -Math.acos(Math.min(1, cos)) / 0.26 - clamp((d - 12) * 0.012, 0, 0.45);
+      s = -Math.acos(Math.min(1, cos)) / (help ? HELP.turn : 0.26) - clamp((d - 12) * 0.012, 0, 0.45);
     } else {
       // no direction: ahead, about fourteen metres away
       s = sgn * dx * 0.05 - Math.abs(d - 14) * 0.03;
@@ -182,7 +205,7 @@ export function aimOf(st, idx, mx, my) {
     if (!flies(st, idx, d)) {
       for (let o = (1 - me.side) * N; o < (1 - me.side) * N + N; o++) {
         const q = st.players[o], sd = segDist(q.x, q.y, me.x, me.y, m.x, m.y);
-        if (sd.d < 1.7 && sd.u > 0.08 && sd.u < 0.97) { s -= aimed ? 0.45 : 1.6; break; }
+        if (sd.d < 1.7 && sd.u > 0.08 && sd.u < 0.97) { s -= aimed ? (help ? HELP.shut : 0.45) : 1.6; break; }
       }
     }
     if (s > bestS) { bestS = s; best = j; }
@@ -193,13 +216,28 @@ export function aimOf(st, idx, mx, my) {
 /** How far a kick of this man goes astray (rad, one gauss): k = how much of it counts. */
 const astray = (me, base, per) => base + (OVR_FX.top - Math.min(OVR_FX.top, me.ovr)) * per;
 
+/** Is a ball that takes t s to roll to (x, y) there, and at every point on its way, `lead` s before the first opponent can be? */
+function firstTo(st, side, x, y, t, lead) {
+  const b = st.ball;
+  for (let o = (1 - side) * N; o < (1 - side) * N + N; o++) {
+    const q = st.players[o], top = maxSpeed(q);
+    if (q.stun > 0) continue;
+    for (let u = 0.15; u < 1.01; u += 0.1) {
+      // (it slows down as it rolls: the first half of its way takes less than half of its time; he runs on for a moment as he does)
+      const px = b.x + (x - b.x) * u, py = b.y + (y - b.y) * u, ball = t * u * (0.7 + 0.3 * u);
+      if (0.15 + Math.max(0, hyp(px - q.x - q.vx * 0.15, py - q.y - q.vy * 0.15) - 1.2) / top < ball + lead * u) return false;
+    }
+  }
+  return true;
+}
+
 /**
  * The space in front of man j that a pass can be played into: { x, y, v (the ball's speed), t }, or null. It is as far as he
  * gets while the ball is on its way, on the way he runs - at the goal, when he stands -, free of opponents, and the keeper is
  * not there first. It takes him between `least` and `most` metres on, past the man who plays it; one who runs the other way
- * gets none (null).
+ * gets none (null). wary >= 0 (패스 보정): only where the ball is his so much (s) before any opponent could be at it, all along its way.
  */
-function spaceFor(st, idx, j, least, most) {
+function spaceFor(st, idx, j, least, most, wary = -1) {
   const b = st.ball, me = st.players[idx], m = st.players[j], sgn = sgnOf(me.side), sharp = has(me, 'sharp');
   const run = hyp(m.vx, m.vy), ahead = run > 3 && sgn * m.vx > 0.4 * run;
   if (sgn * m.vx < -3) return null;
@@ -219,7 +257,7 @@ function spaceFor(st, idx, j, least, most) {
       const q = st.players[o], d = hyp(q.x - x, q.y - y);
       free = q.pos === 'GK' ? 0.2 + (d - 1.5) / 7 > t / k : d >= (sharp ? PS.sharpGap : 3.5);
     }
-    if (free) return { x, y, v: v * k, t: t / k };
+    if (free && (wary < 0 || firstTo(st, me.side, x, y, t / k, wary))) return { x, y, v: v * k, t: t / k };
   }
   return null;
 }
@@ -256,15 +294,15 @@ export function pass(st, idx, mx, my, how = 'pass', to) {
     return;
   }
   const m = st.players[best], d0 = hyp(m.x - b.x, m.y - b.y);
-  const err = astray(me, 0.016, OVR_FX.passErr) * gauss(st) * (sharp ? PS.sharpErr : 1) * (head ? 1.6 : 1);
+  const help = helped(st, me.side), sure = help ? HELP.sure : 1, err = sure * astray(me, 0.016, OVR_FX.passErr) * gauss(st) * (sharp ? PS.sharpErr : 1) * (head ? 1.6 : 1);
   st.ctl[me.side] = best;
   // 스루 패스 (the user's "스루 패스도 되게", 2026-12-20): the ball goes into the space in front of him and he runs onto it. It has a
   // key, and goes far then; a pass does it by itself, a few steps ahead of him and more when he is on the run, when the stick
   // points forward at a man ahead of me and the space in front of him is free
   const through = how === 'through' || (how === 'pass' && !flies(st, idx, d0) && aimed && sgn * (m.x - me.x) > 2 && (sgn * mx) / len > 0.25);
-  const s = through && !hands && !head && m.pos !== 'GK' ? (how === 'through' ? spaceFor(st, idx, best, 3, 14) : spaceFor(st, idx, best, 4, hyp(m.vx, m.vy) > 3 ? 10 : 7)) : null;
+  const s = through && !hands && !head && m.pos !== 'GK' ? (how === 'through' ? spaceFor(st, idx, best, 3, 14) : spaceFor(st, idx, best, 4, hyp(m.vx, m.vy) > 3 ? 10 : 7, help ? HELP.lead : -1)) : null;
   if (s) {
-    const ang = Math.atan2(s.y - b.y, s.x - b.x) + astray(me, 0.012, OVR_FX.thruErr) * gauss(st) * (sharp ? PS.sharpErr : 1);
+    const ang = Math.atan2(s.y - b.y, s.x - b.x) + sure * astray(me, 0.012, OVR_FX.thruErr) * gauss(st) * (sharp ? PS.sharpErr : 1);
     release(st, idx, Math.cos(ang) * s.v, Math.sin(ang) * s.v, best, { spot: { x: s.x, y: s.y }, mx, my, t: s.t });
     kicked(st, 'through');
     psFx(st, idx, 'sharp');
@@ -278,6 +316,12 @@ export function pass(st, idx, mx, my, how = 'pass', to) {
     x = clamp(m.x + m.vx * r.t * 0.8, 1, FIELD.w - 1); y = clamp(m.y + m.vy * r.t * 0.8, 1, FIELD.h - 1);
     const d = hyp(x - b.x, y - b.y);
     r = rollFor(d, ARRIVE(d));
+  }
+  if (help && !head) {
+    const d = hyp(x - b.x, y - b.y) || 1, nx = -(y - b.y) / d, ny = (x - b.x) / d;
+    let most = -Infinity, at = 0;
+    for (const a of HELP.aside) { const q = Math.min(1.6, roomTo(st, me.side, x + nx * a, y + ny * a, r.v)) - 0.3 * Math.abs(a); if (q > most + 1e-9) { most = q; at = a; } }
+    x = clamp(x + nx * at, 1, FIELD.w - 1); y = clamp(y + ny * at, 1, FIELD.h - 1);
   }
   const v = r.v * (sharp ? PS.sharpSpeed : 1) * (1 + 0.04 * gauss(st)), ang = Math.atan2(y - b.y, x - b.x) + err;
   release(st, idx, Math.cos(ang) * v, Math.sin(ang) * v, best, { vz: head ? 1 : 0 });
