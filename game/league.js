@@ -973,15 +973,15 @@ const lmCtx = (save, p) => (p.lm.k === 'c' ? { ...cupCtx(save, p.run, p.lm.seed)
  * two teams play near their real strength.
  */
 export const HAND_WIN = Object.freeze({
-  normal: Object.freeze({ at: [-6, -3, 0, 3, 8, 14], plain: [30, 46, 59, 72, 89, 96], ko: [46, 62, 75, 85, 95, 98] }),
-  hard: Object.freeze({ at: [-12, -6, 0, 6, 12], plain: [1, 7, 21, 50, 72], ko: [2, 12, 34, 66, 85] }),
+  normal: Object.freeze({ at: [-6, -3, 0, 3, 8, 14], plain: [30, 47, 60, 72, 92, 97], ko: [46, 65, 77, 87, 97, 99] }),
+  hard: Object.freeze({ at: [-12, -6, 0, 6, 12], plain: [1, 6, 24, 51, 80], ko: [3, 9, 38, 66, 91] }),
 });
 /** From this chance (%) on the computer thinks like 보통. */
 const HAND_NORMAL = { plain: 45, ko: 60 };
 /** The teams play as if mine had this mean 경기력, at the least and the most (beyond it the engine knows few differences any more). */
 const HAND_BASE = [80, 100];
 /** { level, edge: [mine, theirs] }: how the computer thinks, and the points by which the two teams play above their cards. */
-function handPlay(mine, opp, ko) {
+export function handPlay(mine, opp, ko) {
   const kind = ko ? 'ko' : 'plain', o = matchOdds(strength(mine), strength(opp)), want = 100 * (ko ? o.win + o.draw / 2 : o.win);
   const level = want >= HAND_NORMAL[kind] ? 'normal' : 'hard', { at, [kind]: c } = HAND_WIN[level];
   let i = 1;
