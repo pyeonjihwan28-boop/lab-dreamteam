@@ -326,6 +326,7 @@
 .lv-pk-b.is-on small { color: #0b3d1c; }
 .lv-pk-b:disabled { opacity: .55; cursor: default; }
 .lv-pk-b.is-on:disabled { opacity: 1; }
+@media (pointer: coarse), (hover: none) { .lv-pk-b small { display: none; } }
 /* 코인 내기: the amounts in the dialog that asks for a match */
 .lv-bet-h { margin: 0 0 8px; font: 900 16px/1.3 var(--f-body); display: flex; justify-content: space-between; gap: 12px; }
 .lv-bet-h span { font: 700 14px/1.3 var(--f-body); color: var(--muted, #b3b3b3); }
