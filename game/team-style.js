@@ -117,8 +117,7 @@ function labsOf(t) {
   const row = Object.keys(LAB).filter((k) => n[k]).sort((a, b) => n[b] - n[a]), [a, b] = row, mark = (k) => LAB[k].mark;
   if (n[a] >= LAB_OF_TEAM) return { who: mark(a), why: `${mark(a)} ${n[a]}명` };
   if (n[a] === 3 && n[b] === 3) return { who: `${mark(a)}·${mark(b)}`, why: `${mark(a)} · ${mark(b)} 3명씩` };
-  if (n[a] === 3) return { who: `${mark(a)} 연합`, why: `${mark(a)} 3명` };
-  return { who: '연합', why: row.length === 4 ? '네 연구실' : '세 연구실' };
+  return n[a] === 3 ? { who: `${mark(a)} 연합`, why: `${mark(a)} 3명` } : { who: '연합', why: '네 연구실' };   // seven men, no lab with three: all four are there
 }
 
 /**

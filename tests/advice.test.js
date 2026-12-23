@@ -1,14 +1,14 @@
 // node tests/advice.test.js - what the game tells its player is true (2026-12-23): the one next step (advice.js) with its reason, what comes tomorrow,
-// why a match ended as it did (match-facts.js), and the chances of a penalty (logic.js pkChance, league.js shootoutOdds).
+// why a match ended as it did and what to try (match-facts.js), and the chances of a penalty (logic.js pkChance, league.js shootoutOdds).
 import assert from 'node:assert/strict';
 import { FORMATIONS, FORMATION_IDS, POS_NAME, buildDB } from '../game/data.js';
 import * as L from '../game/logic.js';
 import * as G from '../game/league.js';
 import { CUPS, LEAGUES, SPECIALS } from '../game/league-data.js';
 import { WEEK_DEFS, goalValue, stampsOf, weekNo } from '../game/goal-data.js';
-import { afterMatch, dayDone, groundsFor, nextStep, specialDays, tomorrow } from '../game/advice.js';
+import { afterMatch, dayDone, formationTip, groundTip, groundsFor, nextStep, specialDays, tomorrow } from '../game/advice.js';
 import { noteHand } from '../game/goal-rules.js';
-import { matchFacts, outcomeOf } from '../game/match-facts.js';
+import { handReport, handSums, matchFacts, outcomeOf } from '../game/match-facts.js';
 import { matchOdds, strength } from '../game/sim.js';
 
 const tests = [];
@@ -246,6 +246,50 @@ test('the result screen in one call: the facts, the news, the step, and tomorrow
   assert.ok(afterMatch(s, null, now).step && afterMatch(s, null, now).facts.length === 0);
 });
 
+test('the ground recommended to a team: the choice of the next step, its true chance, nothing closed or too dear', () => {
+  const now = at(1), why = new Set();
+  for (let i = 0; i < 40; i++) {
+    const s = player(1 + (i % 5)), r = rngOf(700 + i);
+    s.league.stat.p = 61 + (i % 4);
+    if (i % 8 === 7) s.coins = 0;
+    if (i % 3) for (const d of [...G.stadiumList(s), ...SPECIALS]) s.goals.gr[d.id] = 15;
+    if (i % 2) draftOnce(s, FORMATION_IDS[i % 4], now, r);
+    for (const t of [G.openTeam(s), G.bestXITeam(s)].filter(Boolean)) {
+      const x = groundTip(s, t, now), rows = groundsFor(s, t, now);
+      if (!rows.length) { assert.equal(x, null); continue; }
+      const def = x.kind === 'x' ? G.specialNow(s, now, !!t.bestxi) : G.stadiumList(s, !!t.bestxi).find((d) => d.id === x.id);
+      assert.ok(def.open && def.canPay && def.name === x.name && x.odds === G.teamOdds(s, def, t).win);
+      assert.ok([...x.why].length <= 14 && (!/^승리 확률/.test(x.why) || x.why === `승리 확률 ${x.odds}%`), x.why);
+      if (rows.some((g) => g.odds.win >= 40)) assert.ok(x.odds >= 40, 'a fair chance where there is one');
+      why.add(x.why.replace(/\d+/g, 'n'));
+      // the lobby names the same one
+      const n = nextStep(s, now, { just: ['reward', 'pack', 'goal', 'cup', 'pick', 'card', 'formation', 'shop', 'practice'] });
+      if (n.id === 'team' && !t.bestxi) assert.equal(n.ground, x.id);
+      if (n.id === 'xi' && t.bestxi) assert.equal(n.ground, x.id);
+    }
+  }
+  assert.ok(why.size >= 2, [...why].join(' / '));
+  const first = L.newSave(), t = draftOnce(first, '321', now, rngOf(5));
+  assert.ok(t && groundTip(first, G.openTeam(first), now).why === '첫 승 도전');
+});
+
+test('the formation recommended for a draft: the goal of the week, one step near its end, else the one with the fewest wins', () => {
+  const now = at(1), s = player(3), tip = (x) => { const t = formationTip(x, now); assert.ok(t.name === FORMATIONS[t.formation].name && [...t.why].length <= 14, t.why); return [t.formation, t.why]; };
+  assert.deepEqual(tip(L.newSave()), ['321', '첫 팀 추천']);
+  const w = L.weekSet(s, now);
+  Object.assign(w, { ids: ['w10', 'lb2', 'f23'], prog: {}, end: null });
+  assert.deepEqual(tip(s), ['231', '이번 주 도전']);
+  w.prog.f23 = 2;
+  assert.deepEqual(tip(s), ['231', '1승 남음']);
+  w.prog.f23 = 3;
+  s.goals.fm = { 321: 80, 312: 12, 231: 46, 222: 30 };
+  assert.deepEqual(tip(s), ['231', '4승 남음']);
+  s.goals.fm[231] = 60;
+  assert.deepEqual(tip(s), ['312', '승리 가장 적음']);
+  delete s.goals.fm[222];
+  assert.deepEqual(tip(s), ['222', '승리 가장 적음']);
+});
+
 test('the special grounds as a calendar: what is open, until when, what comes and when', () => {
   const s = player(5), low = L.newSave();
   for (let d = 0; d < 60; d++) for (const h of [0, 9, 23]) {
@@ -267,11 +311,11 @@ test('damaged saves and odd results: always a step, never an error', () => {
   const res = G.playStadium(clone(base), -1, 's3', rngOf(2), now), drafted = G.playStadium(clone(base), G.openTeam(base).at, 's4', rngOf(3), now);
   assert.ok(res.ok && drafted.ok);
   const junk = [null, undefined, 0, -1, 'x', [], {}, NaN, true];
-  const all = (s, why) => { for (const o of [{}, { just: 'draft' }, { res }, { res: drafted }, { res: { ok: false } }, { res: { ok: true, match: { winner: 'OP' } } }, { res: { ok: true, match: { winner: 'DT' }, team: {}, def: {} } }, { res: 7 }]) shape(nextStep(s, now, o), why); tomorrow(s, now); dayDone(s, now); specialDays(s, now); const x = afterMatch(s, res, now); assert.ok(Array.isArray(x.facts) && Array.isArray(x.news) && x.step); };
+  const all = (s, why) => { for (const o of [{}, { just: 'draft' }, { res }, { res: drafted }, { res: { ok: false } }, { res: { ok: true, match: { winner: 'OP' } } }, { res: { ok: true, match: { winner: 'DT' }, team: {}, def: {} } }, { res: 7 }]) shape(nextStep(s, now, o), why); tomorrow(s, now); dayDone(s, now); specialDays(s, now); assert.ok(FORMATIONS[formationTip(s, now).formation]); groundTip(s, G.openTeam(base), now); groundTip(s, G.bestXITeam(base), now); const x = afterMatch(s, res, now); assert.ok(Array.isArray(x.facts) && Array.isArray(x.news) && x.step); };
   for (const key of Object.keys(base)) for (const j of junk) { const s = L.migrate({ ...clone(base), [key]: j }); all(s, `migrated ${key}`); }
   for (const key of ['league', 'goals', 'bestXI', 'inv', 'history', 'missions', 'daily', 'enh', 'copies', 'stats', 'coins', 'best', 'settings', 'current']) for (const j of junk) all({ ...clone(base), [key]: j }, `raw ${key} ${String(j)}`);
   for (const t of [NaN, null, 'x', new Date(NaN)]) { shape(nextStep(clone(base), t)); specialDays(base, t); tomorrow(clone(base), t); }
-  for (const j of junk) { assert.equal(outcomeOf(j), ''); assert.deepEqual(matchFacts(j), []); assert.deepEqual(groundsFor(j, j, now), []); }
+  for (const j of junk) { assert.equal(outcomeOf(j), ''); assert.deepEqual(matchFacts(j), []); assert.deepEqual(groundsFor(j, j, now), []); assert.equal(groundTip(base, j, now), null); assert.deepEqual(handReport(j), { facts: [], tip: null }); assert.equal(handSums(j, 0).gf, 0); }
 });
 
 // ---------------------------------------------------------------------------
@@ -317,6 +361,39 @@ test('match facts: each one is true of the two teams, the good ones first after 
   for (const id of ['power', 'line', 'chem', 'luck', 'scorer', 'formation', 'pk']) assert.ok(ids.has(id), id);
   const by = G.playStadium(clone(s), -1, 's5', rngOf(1), now);
   assert.deepEqual(matchFacts({ ...by, live: true }), [], 'a match by hand is not explained by the numbers');
+});
+
+/** The end of a match by hand as live-net.js gives it: my seven's numbers in one line, theirs in another. */
+function byHand(score, mine, theirs, over = {}) {
+  const row = (x, goals) => Array.from({ length: 7 }, (_, i) => ({ goals: i === 2 ? goals : 0, assists: 0, shots: 0, on: i ? 0 : x.on, passes: i ? 0 : x.passes, done: i ? 0 : x.done, steals: i ? 0 : x.steals, saves: i === 6 ? x.saves | 0 : 0, dist: 0, top: 0 }));
+  const men = [...row(mine, score[0]), ...row(theirs, score[1])];
+  return { started: true, reason: 'full', me: 0, score, stats: { men, own: mine.own ?? 50, score }, teams: [0, 1].map((k) => ({ players: Array.from({ length: 7 }, (_, i) => ({ name: `${k ? '상대' : '우리'}${i}` })) })), ...over };
+}
+test('a match by hand: true facts from its own numbers, and after a draw or a defeat one thing the keys can do', () => {
+  const even = { on: 4, passes: 20, done: 14, steals: 9 }, say = (e) => { const r = handReport(e); return [r.facts.map((f) => (f.good ? '+' : '-') + f.text), r.tip && r.tip.text]; };
+  assert.deepEqual(say(byHand([1, 3], { ...even, on: 2 }, { ...even, on: 7 })), [['-유효 슛 2 대 7'], '골대 30m 안에서 슛']);
+  assert.deepEqual(say(byHand([0, 1], { ...even, done: 9 }, even)), [['-패스 성공 45% 대 70%'], '가까운 동료에게 짧은 패스']);
+  assert.deepEqual(say(byHand([0, 1], { ...even, steals: 3 }, even)), [['-공 뺏기 3 대 9'], '노란 원 안에서 태클']);
+  assert.deepEqual(say(byHand([0, 2], { ...even, own: 35 }, even)), [['-점유 35% 대 65%'], '빈 동료에게 패스']);
+  assert.deepEqual(say(byHand([1, 2], { ...even, on: 6 }, { ...even, on: 5 })), [['-마무리 유효 슛 6개에 1골'], '키퍼 반대쪽으로 슛']);
+  assert.deepEqual(say(byHand([3, 0], { ...even, on: 5 }, even)), [['+우리2 3골', '+무실점 상대 유효 슛 4개', '+마무리 유효 슛 5개에 3골'], null], 'a win needs no advice');
+  assert.deepEqual(say(byHand([1, 1], even, even)), [['+팽팽한 승부 1 대 1'], null]);
+  assert.deepEqual(say(byHand([0, 1], even, even)), [['-팽팽한 승부 0 대 1'], null]);
+  // seen from the other side of the same match
+  const e = byHand([2, 5], { ...even, on: 3, own: 30, saves: 1 }, { ...even, on: 8, saves: 1 });
+  assert.deepEqual(say({ ...e, me: 1 })[0], ['+상대2 5골', '+점유 70% 대 30%', '+유효 슛 8 대 3']);
+  // one that was left, or without statistics, says nothing
+  for (const x of [{ ...e, reason: 'left' }, { ...e, stats: null }, { ...e, stats: { men: 'x' } }, { ...e, score: null }]) assert.deepEqual(handReport(x), { facts: [], tip: null });
+  // whatever the numbers are: at most three, one of a kind, short, and what is good after a win stands first
+  const r = rngOf(31), n = (k) => Math.floor(r() * k);
+  for (let i = 0; i < 3000; i++) {
+    const mk = () => { const passes = n(60); return { on: n(10), passes, done: n(passes + 1), steals: n(30), saves: n(6), own: n(101) }; }, sc = [n(6), n(6)], x = byHand(sc, mk(), mk(), { me: n(2) }), was = JSON.stringify(x), out = handReport(x), by = sc[x.me] - sc[1 - x.me];
+    assert.equal(JSON.stringify(x), was);
+    assert.ok(out.facts.length <= 3 && new Set(out.facts.map((f) => f.id)).size === out.facts.length);
+    for (const f of out.facts) { assert.ok([...f.text].length <= 18 && f.text === `${f.name} ${f.value}` && !/[.!?]|NaN|undefined/.test(f.text), f.text); const [a, b] = f.value.match(/\d+/g).map(Number); if (['on', 'pass', 'steals', 'own'].includes(f.id)) assert.equal(f.good, a > b); }
+    if (by > 0) assert.ok(out.tip === null && out.facts.every((f, k) => f.good || k === out.facts.length - 1));
+    if (out.tip) assert.ok([...out.tip.text].length <= 14 && by <= 0);
+  }
 });
 
 // ---------------------------------------------------------------------------

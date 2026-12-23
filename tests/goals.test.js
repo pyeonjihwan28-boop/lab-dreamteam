@@ -312,6 +312,7 @@ test('연습: a match that was played to its end counts, one that was left does 
   const r = R.noteHand(s, end('easy', 2, 1), WED);
   assert.deepEqual([r.counted, s.goals.hand.w, s.goals.hand.last, r.news.map((n) => n.text)], [true, { easy: 1 }, 'ek', ['연습 과제 2개', '연습 경기 승리', '도움 받은 골로 승리']]);
   assert.deepEqual(r.task, { id: 'mid', text: '보통 승리', no: 3, of: 12, done: 2 });
+  assert.ok(r.facts.length >= 1 && r.facts[0].good && r.tip === null, 'with what went well');
   // the same result handed in again (a screen that is drawn twice) books nothing
   const same = end('hard', 1, 0), t = player();
   assert.deepEqual([R.noteHand(t, same, WED).counted, R.noteHand(t, same, WED).counted, R.noteHand(t, { ...same }, WED).counted, t.goals.hand.w], [true, false, false, { hard: 1 }]);

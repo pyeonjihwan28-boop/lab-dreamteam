@@ -8,6 +8,7 @@ import * as G from './league.js';
 import { TIERS, FORMATIONS, LAB } from './data.js';
 import { SEASON, trophyText } from './league-data.js';
 import { LEVELS } from './live-tactics.js';
+import { handReport, handSums } from './match-facts.js';
 import { COUNT_ROWS, GOAL_CUPS, HAND_TASKS, WEEK_DEFS, WEEK_KINDS, goalValue, lastByHand, stampsOf, stepOf, weekCount } from './goal-data.js';
 
 const isObj = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
@@ -198,25 +199,18 @@ const levelName = (level) => (LEVELS[rankOf(level)] || LEVELS[1]).name;
 
 /** The matches already booked in this session (by their stats): a screen that is drawn again books nothing twice. */
 const BOOKED = new WeakSet();
-/** The numbers of a finished match for my side, from what live-net's onEnd gives (score, me, stats). */
-function handFacts(end) {
-  const me = end.me === 1 ? 1 : 0, score = Array.isArray(end.score) ? end.score : [0, 0];
-  const men = isObj(end.stats) && Array.isArray(end.stats.men) ? end.stats.men.slice(me * 7, me * 7 + 7).filter(isObj) : [];
-  const sum = (k) => men.reduce((n, m) => n + whole(m[k]), 0);
-  const gf = whole(score[me]), ga = whole(score[1 - me]);
-  return { gf, ga, by: gf - ga, win: gf > ga, top: Math.max(0, ...men.map((m) => whole(m.goals))), assists: sum('assists'), passes: sum('passes'), done: sum('done'), steals: sum('steals'), saves: sum('saves') };
-}
 
 /**
  * Books a match by hand at its end (live.js onEnd; before app.commit()). end = { level: the 연습 level it was played on ('' against a person), reason, me, score, stats }
- * as onEnd gives them. Only a match that was played to its end counts ('full'): one that was left is neither a win nor a loss. The same `end` counts once.
- * { counted, news: [{ kind, id, text }] (what it reached, the best first), advice: practiceAdvice after it, task: the next 연습 과제 | null }.
+ * as onEnd gives them (`teams` too, for a scorer's name). Only a match that was played to its end counts ('full'): one that was left is neither a win nor
+ * a loss. The same `end` counts once. { counted, news: [{ kind, id, text }] (what it reached, the best first), facts, tip (match-facts.js handReport: what went
+ * well or was missing, one thing to try after a draw or a defeat), advice: practiceAdvice after it, task: the next 연습 과제 | null }.
  */
 export function noteHand(save, end, now) {
   const e = isObj(end) ? end : {}, rank = rankOf(e.level), counted = isObj(save) && e.reason === 'full' && Array.isArray(e.score) && !BOOKED.has(e.stats || e);
   if (counted) BOOKED.add(isObj(e.stats) ? e.stats : e);
-  const news = counted ? L.noteHandMatch(save, { ...handFacts(e), rank, level: rank >= 0 ? e.level : '' }, now) : [];
-  return { counted, news, advice: practiceAdvice(save), task: practiceTask(save) };
+  const news = counted ? L.noteHandMatch(save, { ...handSums(e, e.me === 1 ? 1 : 0), rank, level: rank >= 0 ? e.level : '' }, now) : [];
+  return { counted, news, ...handReport(e), advice: practiceAdvice(save), task: practiceTask(save) };
 }
 
 /**

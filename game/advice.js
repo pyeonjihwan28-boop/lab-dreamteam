@@ -141,22 +141,40 @@ function matchAt(save, id, team, x, now, why = '', more = {}) {
   return step(id, more.title || x.def.name, why || winWords(save, team, x, now), placeOf(save, x.kind === 'x' ? 'special' : 'stadium', { at: team.at, id: x.def.id }), { ...more, odds: x.odds.win, ground: x.def.id, where: x.def.name, at: team.at, team: team.bestxi ? '베스트 VII' : '드래프트 팀' });
 }
 const statOf = (save, k) => (isObj(save.league) && isObj(save.league.stat) ? save.league.stat[k] | 0 : 0), played = (save) => statOf(save, 'p');
-/** A drafted team that has not played, where it stands best; the first match of all is the surest one. */
-function team(save, now) {
-  const t = G.openTeam(save), rows = t ? groundsFor(save, t, now) : [];
+/**
+ * The ground for a team now, a row of groundsFor or null; `not` = one to leave out. A drafted team goes where it stands best, for the first match of all
+ * where it is surest; the 베스트 VII to a ground it has not won yet in this formation, else in turn to those that pay well.
+ */
+function choose(save, team, now, not = '') {
+  const rows = groundsFor(save, team, now).filter((x) => x.def.id !== not);
   if (!rows.length) return null;
-  return matchAt(save, 'team', t, played(save) ? rows[0] : rows.reduce((a, b) => (b.odds.win > a.odds.win ? b : a)), now);
+  if (!team.bestxi) return played(save) ? rows[0] : rows.reduce((a, b) => (b.odds.win > a.odds.win ? b : a));
+  const fair = rows.filter((x) => x.odds.win >= FAIR), good = fair.filter((x) => x.worth >= fair[0].worth * 0.7);
+  return fair.find((x) => x.worth >= fair[0].worth / 4 && unstamped(save, team)(x)) || good[played(save) % good.length] || rows[0];
+}
+/**
+ * The ground to recommend to this team (a row of finishedTeams or G.bestXITeam) on the 경기장 screen, with its reason: { id, kind: 's' | 'x' (스페셜), name, odds (percent),
+ * why (at most fourteen letters) }, or null when it can play nowhere now. The same choice as nextStep's.
+ */
+export function groundTip(save, team, now) {
+  try {
+    const x = isObj(save) && teamLines(team) ? choose(save, team, now) : null;
+    return x ? { id: x.def.id, kind: x.kind, name: x.def.name, odds: x.odds.win, why: winWords(save, team, x, now) } : null;
+  } catch { return null; }
+}
+/** A drafted team that has not played yet. */
+function team(save, now) {
+  const t = G.openTeam(save), x = t ? choose(save, t, now) : null;
+  return x ? matchAt(save, 'team', t, x, now) : null;
 }
 /** The 베스트 VII's team while it has matches today, or null. */
 const xiToday = (save, now) => (G.bestXIDay(save, now).left > 0 ? G.bestXITeam(save) : null);
 /** A ground without the stamp of the team's formation (감독 수첩). */
 const unstamped = (save, team) => (x) => stampsOf(save.goals, x.def.id).some((s) => s.id === team.formation && !s.have);
-/** The next match of the 베스트 VII: a ground it has not won yet in this formation, else in turn those that pay well; never the one of `not`. */
+/** The next match of the 베스트 VII, if there is a fair one; never at the ground of `not`. */
 function xi(save, now, not = '') {
-  const t = xiToday(save, now), rows = t ? groundsFor(save, t, now).filter((x) => x.odds.win >= FAIR && x.def.id !== not) : [];
-  if (!rows.length) return null;
-  const good = rows.filter((x) => x.worth >= rows[0].worth * 0.7), fresh = rows.find((x) => x.worth >= rows[0].worth / 4 && unstamped(save, t)(x));
-  return matchAt(save, 'xi', t, fresh || good[played(save) % good.length] || rows[0], now);
+  const t = xiToday(save, now), x = t ? choose(save, t, now, not) : null;
+  return x && x.odds.win >= FAIR ? matchAt(save, 'xi', t, x, now) : null;
 }
 /** A stamp for the 감독 수첩: at any ground within reach, and in another formation once this one has them all. A line-up set by hand is left alone. */
 function stamp(save, now, not = '') {
@@ -257,6 +275,23 @@ function draft(save, now, why = '', only = false) {
   if (only && !todo) return null;
   const words = why || (todo ? `미션 ${todo}개 남음` : g ? (g.id === 'lb2' ? '한 연구실 4명 도전' : g.id === 'mx3' ? '네 연구실 팀 도전' : /^평점|^케미/.test(g.text) ? `${g.text.split('인 팀')[0]} 도전` : '이번 주 도전') : inv.mom > 0 ? `MOM 티켓 ${inv.mom}장` : inv.charm > 0 ? `행운 부적 ${inv.charm}장` : best ? `최고 평점 ${best} 도전` : '새 팀 만들기');
   return step('draft', '드래프트', [...words].length <= WHY_MAX ? words : '새 팀 만들기', placeOf(save, 'draft'));
+}
+/** From so few wins to the next step a formation is named for it. */
+const FEW = 5;
+/**
+ * The formation to recommend for the next draft, with its reason: { formation, name ('3-1-2'), why (at most fourteen letters) }. The one a goal of the week asks for,
+ * one that is close to its next step in the 감독 수첩, for the first teams 3-2-1, else the one with the fewest wins. Always one; what it gives and costs: team-style.js formationInfo.
+ */
+export function formationTip(save, now) {
+  const s = isObj(save) ? save : L.newSave(), tip = (f, why) => ({ formation: f, name: FORMATIONS[f].name, why });
+  try {
+    const g = weekStatus(s, now).goals.find((x) => !x.done && weekDef(x.id).formation);
+    if (g) return tip(weekDef(g.id).formation, g.n ? g.leftText : '이번 주 도전');
+    if (statOf(s, 'w') < 5) return tip('321', '첫 팀 추천');
+    const all = monthGoals(s, now).groups.find((x) => x.id === 'fm').rows, rows = FORMATION_IDS.map((f) => ({ f, r: all.find((x) => x.id === `fm-${f}`) })), few = rows.filter((x) => !x.r.done && x.r.n && x.r.left <= FEW).sort((a, b) => a.r.left - b.r.left)[0];
+    if (few) return tip(few.f, few.r.leftText);
+    return tip(rows.reduce((a, b) => (b.r.n < a.r.n ? b : a)).f, '승리 가장 적음');
+  } catch { return tip('321', '첫 팀 추천'); }
 }
 const DRAFT_MISSIONS = ['d1', 'd3', 'r82', 'c50', 's2', 'm1', 'rr', 'pk', 'l4'];
 function rest(save, now) {

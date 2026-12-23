@@ -1,5 +1,6 @@
 // match-facts.js - why a simulated match ended as it did: up to three facts, each true of the two teams that played and read off the
-// engine that played them (sim.js strength, matchOdds). No DOM; a result is only read, never changed.
+// engine that played them (sim.js strength, matchOdds). And what went well in a match by hand, from its statistics.
+// No DOM; a result is only read, never changed.
 
 import { POS_NAME, FORMATIONS, FORMATION_IDS } from './data.js';
 import { matchOdds, strength } from './sim.js';
@@ -16,6 +17,13 @@ const line = (players, pos) => players.filter((p) => p.pos === pos).map((p) => p
 export function outcomeOf(res) {
   const w = isObj(res) && res.ok === true && res.shootout !== true && isObj(res.match) ? res.match.winner : undefined;
   return w === undefined ? '' : w === 'DT' ? 'W' : w === 'OP' ? 'L' : 'D';
+}
+
+/** At most three facts, the heaviest first: after a win the good ones, after a defeat what was missing and then something good. */
+function inOrder(facts, out) {
+  const by = (good) => facts.filter((x) => x.good === good).sort((x, y) => y.weight - x.weight);
+  const list = out === 'L' ? [...by(false).slice(0, 2), ...by(true).slice(0, 1)] : out === 'W' ? [...by(true), ...by(false).filter((x) => x.weight >= 4).slice(0, 1)] : [...facts].sort((x, y) => y.weight - x.weight);
+  return list.slice(0, 3).map(({ weight, ...x }) => x); // eslint-disable-line no-unused-vars -- the weight only orders them
 }
 
 /**
@@ -80,8 +88,52 @@ export function matchFacts(res) {
     // two teams that were level in everything
     if (!facts.some((x) => out === 'D' || x.good === (out === 'W'))) luck(out !== 'L', 1, '팽팽한 승부');
 
-    const by = (good) => facts.filter((x) => x.good === good).sort((x, y) => y.weight - x.weight);
-    const list = out === 'L' ? [...by(false).slice(0, 2), ...by(true).slice(0, 1)] : out === 'W' ? [...by(true), ...by(false).filter((x) => x.weight >= 4).slice(0, 1)] : [...facts].sort((x, y) => y.weight - x.weight);
-    return list.slice(0, 3).map(({ weight, ...x }) => x); // eslint-disable-line no-unused-vars -- the weight only orders them
+    return inOrder(facts, out);
   } catch { return []; }
+}
+
+// ---------------------------------------------------------------------------
+// A match by hand: there the players decided it, so its statistics speak
+// ---------------------------------------------------------------------------
+const whole = (n) => Math.max(0, Math.trunc(Number(n)) || 0);
+/** The numbers of a finished match by hand for one side, from what live-net.js gives to onEnd (score, stats); `side` 0 | 1. */
+export function handSums(end, side) {
+  const e = isObj(end) ? end : {}, score = Array.isArray(e.score) ? e.score : [0, 0], st = isObj(e.stats) ? e.stats : {};
+  const men = Array.isArray(st.men) ? st.men.slice(side * 7, side * 7 + 7).map((m) => (isObj(m) ? m : {})) : [];
+  const sum = (k) => men.reduce((n, m) => n + whole(m[k]), 0), goals = men.map((m) => whole(m.goals)), top = Math.max(0, ...goals);
+  const gf = whole(score[side]), ga = whole(score[1 - side]), own = Math.min(100, whole(st.own));
+  return { gf, ga, by: gf - ga, win: gf > ga, top, best: top ? goals.indexOf(top) : -1, assists: sum('assists'), on: sum('on'), passes: sum('passes'), done: sum('done'), steals: sum('steals'), saves: sum('saves'), own: men.length ? (side ? 100 - own : own) : 50 };
+}
+
+/** What to try next time, by what was missing: things the keys can do (SPEC: a shot within 30 m is always on target, the yellow circle is the reach of a tackle). */
+const TRY = Object.freeze({ on: '골대 30m 안에서 슛', pass: '가까운 동료에게 짧은 패스', steals: '노란 원 안에서 태클', own: '빈 동료에게 패스', finish: '키퍼 반대쪽으로 슛' });
+
+/**
+ * A match by hand in up to three facts, in the shape and the order of matchFacts (my number first), and after a draw or a defeat one thing to
+ * try: { facts, tip: { id, text } | null }. `end` as live-net.js gives it to onEnd. id: 'on' (shots on target) · 'pass' · 'steals' · 'own' (the ball) · 'finish' ·
+ * 'saves' · 'nil' · 'scorer' · 'even'. Empty for a match that was not played to its end. Never throws.
+ */
+export function handReport(end) {
+  const none = { facts: [], tip: null };
+  try {
+    if (!isObj(end) || end.reason !== 'full' || !Array.isArray(end.score) || !isObj(end.stats) || !Array.isArray(end.stats.men)) return none;
+    const me = end.me === 1 ? 1 : 0, a = handSums(end, me), b = handSums(end, 1 - me), facts = [];
+    const add = (id, good, weight, name, value) => facts.push({ id, good, weight, name, value, text: `${name} ${value}` });
+    // only a difference that is no accident of one or two actions, weighed by how clear it is
+    const pair = (id, name, x, y, min, unit = '') => { if (Math.abs(x - y) >= min) add(id, x > y, (3 * Math.abs(x - y)) / min, name, `${x}${unit} 대 ${y}${unit}`); };
+    pair('on', '유효 슛', a.on, b.on, 2);
+    if (a.passes >= 8 && b.passes >= 8) pair('pass', '패스 성공', Math.round((100 * a.done) / a.passes), Math.round((100 * b.done) / b.passes), 8, '%');
+    pair('steals', '공 뺏기', a.steals, b.steals, Math.max(4, Math.round(0.2 * Math.max(a.steals, b.steals))));
+    pair('own', '점유', a.own, 100 - a.own, 14, '%');
+    if (a.on >= 4 && a.gf >= a.on * 0.6) add('finish', true, 5, '마무리', `유효 슛 ${a.on}개에 ${a.gf}골`);
+    if (a.on >= 5 && a.gf <= a.on * 0.2) add('finish', false, 6, '마무리', `유효 슛 ${a.on}개에 ${a.gf}골`);
+    if (a.ga === 0 && b.on >= 1) add('nil', true, 6, '무실점', `상대 유효 슛 ${b.on}개`);
+    else if (a.saves >= 3) add('saves', true, 1.5 * a.saves, '선방', `${a.saves}번`);
+    const men = Array.isArray(end.teams) && isObj(end.teams[me]) ? end.teams[me].players : null, best = Array.isArray(men) && a.top >= 2 ? men[a.best] : null;
+    if (isObj(best) && best.name) add('scorer', true, 3 * a.top - 1, best.name, `${a.top}골`);
+    const out = a.by > 0 ? 'W' : a.by < 0 ? 'L' : 'D';
+    if (Math.abs(a.by) <= 1 && !facts.some((x) => out === 'D' || x.good === (out === 'W'))) add('even', out !== 'L', 1, '팽팽한 승부', `${a.gf} 대 ${a.ga}`);
+    const missing = facts.filter((x) => !x.good && TRY[x.id]).sort((x, y) => y.weight - x.weight)[0];
+    return { facts: inOrder(facts, out), tip: out !== 'W' && missing ? { id: missing.id, text: TRY[missing.id] } : null };
+  } catch { return none; }
 }

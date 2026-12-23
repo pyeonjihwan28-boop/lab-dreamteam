@@ -40,7 +40,7 @@ const COUNT_MAX = 1e9;
 // ---------------------------------------------------------------------------
 // 연습 과제: twelve things to do by hand, from the first win to a match that has everything. A match against the computer
 // ticks every one it fulfils, in any order. r = { rank (0 쉬움, 1 보통, 2 어려움), win, by, ga, row (wins on 어려움 in a row),
-// top (the most goals of one man), assists, done, passes, saves, steals }: goal-rules.js handFacts.
+// top (the most goals of one man), assists, done, passes, saves, steals }: match-facts.js handSums.
 // ---------------------------------------------------------------------------
 export const HAND_TASKS = freeze([
   { id: 'win', text: '연습 경기 승리', hit: (r) => r.win },
@@ -239,7 +239,7 @@ export function lastByHand(goals) {
   return out;
 }
 
-/** Books a finished match against the computer: the HAND_TASKS ticked by it. r = goal-rules.js handFacts. */
+/** Books a finished match against the computer: the HAND_TASKS ticked by it. r = match-facts.js handSums. */
 export function countHand(goals, level, r) {
   const h = goals.hand, mine = (h.last.match(/../g) || []).filter((m) => m[0] === level[0]);
   if (mine.length >= LAST_MAX) { const at = [...h.last].findIndex((c, i) => i % 2 === 0 && c === level[0]); h.last = h.last.slice(0, at) + h.last.slice(at + 2); }
