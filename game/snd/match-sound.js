@@ -93,15 +93,16 @@ export function createMatchSound({ sfx, me = 0 }) {
 
   /**
    * What bodies do without an event of their own: a foot thrust at the ball that comes too late, a slide, a man who goes down, a
-   * keeper who leaps and lands. begin = heard as the act begins, down = [so many seconds into it he hits the grass, how hard].
+   * keeper who leaps and lands; my own man a little louder than the rest. begin = heard as the act begins, down = [so many
+   * seconds into it he hits the grass, how hard].
    */
-  const BODY = { tackle: { begin: 'scuff' }, slide: { begin: 'slide' }, block: { begin: 'scuff' }, dive: { begin: 'scuff', down: [0.45, 0.6] }, fall: { down: [0.22, 0.8] } };
+  const BODY = { tackle: { begin: 'lunge' }, slide: { begin: 'slide' }, dive: { begin: 'scuff', down: [0.45, 0.6] }, fall: { down: [0.22, 0.8] } };
   function bodies(s) {
     if (!s.men || !DESK.now) return;
     for (let i = 0; i < s.men.length; i++) {
       const m = s.men[i], a = m.act, was = acts[i], what = a && BODY[a.kind];
       if (!what) { acts[i] = null; continue; }
-      const fresh = !was || was.kind !== a.kind || a.t < was.t - 0.02, it = fresh ? { kind: a.kind, t: a.t, down: false } : was, o = { pan: panOf(m.x), lift: away(m) };
+      const fresh = !was || was.kind !== a.kind || a.t < was.t - 0.02, it = fresh ? { kind: a.kind, t: a.t, down: false } : was, o = { pan: panOf(m.x), lift: away(m) - (i === s.man ? 0 : 4) };
       acts[i] = it; it.t = a.t;
       if (fresh && what.begin && a.t < 0.2) play(what.begin, { ...o, power: 0.5 });
       if (what.down && !it.down && a.t >= what.down[0]) { it.down = true; if (a.t < what.down[0] + 0.2) play('fall', { ...o, power: what.down[1] }); }

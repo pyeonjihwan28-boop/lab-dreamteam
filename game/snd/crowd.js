@@ -15,7 +15,7 @@ import { along } from './sounds.js';
 export const ANSWERS = Object.freeze({ crowdBegin: 'begin', crowdShot: 'shot', crowdNear: 'near', crowdWide: 'wide', crowdFrame: 'frame', crowdSave: 'save', crowdGoal: 'goal', crowdAgainst: 'against', crowdFine: 'fine', crowdLate: 'late', crowdExtra: 'extra', crowdPens: 'pens', crowdKick: 'kick', crowdEnd: 'end' });
 
 const TICK = 120;                 // ms between two looks at it
-const CALM = -38.5;               // LUFS of the murmur of a full ground with nothing going on
+const CALM = -39.3;               // LUFS of the murmur of a full ground with nothing going on
 const OVERLAP = 1.6;              // seconds one piece flows into the next
 const LAID = -20;                 // LUFS of the pieces as they are laid; the depth's own gain does the rest
 const OFF = -60;
@@ -24,13 +24,13 @@ const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a
 const amp = (dB) => (dB <= OFF ? 0 : 10 ** (dB / 20));
 const dBof = (k) => 20 * Math.log10(Math.max(k, 1e-4));
 /** How loud each depth is over the calm murmur (dB), by heat: together some 5 dB more at 0.45, 8 at 0.7, 11 at 1. */
-const DEPTHS = { calm: [[0, 0], [0.5, -2], [1, -5]], warm: [[0, -15], [0.25, -2], [0.45, 3], [0.7, 5], [1, 6]], hot: [[0, OFF], [0.15, OFF], [0.3, -14], [0.5, -1], [0.7, 5], [1, 9]], few: [[0, 0], [0.45, 5], [0.7, 8], [1, 10]] };
+const DEPTHS = { calm: [[0, 0], [0.5, -2], [1, -5]], warm: [[0, -15], [0.25, -3], [0.45, 2.4], [0.7, 5], [1, 6]], hot: [[0, OFF], [0.15, OFF], [0.3, -14], [0.5, -2], [0.7, 4.5], [1, 9]], few: [[0, 0], [0.45, 4.5], [0.7, 8], [1, 10]] };
 const SWELL = [[0, 0], [0.25, 0.38], [0.5, 0.71], [0.75, 0.92], [1, 1]];   // equal power
 
 export function createCrowd(win, mixer, sounds) {
   let layers = null, tone = null, timer = 0, was = 0, match = false, life = 0;
   let size = 0.6, heat = 0, aim = 0, lift = 0, liftFall = 5, hush = 0, clap = OFF, clapHold = 0, clapFall = 2, far = 0;
-  let last = null, seen = 0, clock = -1, moved = 0, closing = 0, clapAt = 0, spoke = {}, loud = { until: 0, w: 0 };
+  let plus = 0, turn = 0, last = null, seen = 0, clock = -1, moved = 0, closing = 0, clapAt = 0, spoke = {}, loud = { until: 0, w: 0 };
   const now = () => win.performance.now();
   const big = () => smooth(0.22, 0.55, size), few = () => 1 - 0.72 * big();
 
@@ -118,16 +118,16 @@ export function createCrowd(win, mixer, sounds) {
   /** Two takes of an answer, one from the left and one from the right, a breath apart; the few people near by among them. */
   function voices(full, near, lu, o = {}) {
     const t = mixer.time() + (o.after || 0), b = big(), f = few(), x = { part: 'crowd', bus: 'crowd', span: o.span, fall: o.fall, from: o.from, low: o.low };
-    if (!match) lu += GUEST;
+    lu += plus + (match ? 0 : GUEST);
     if (full && b > 0.05) for (const pan of [-0.5, 0.5]) sounds.one({ ...x, name: full, lu: lu - 3 + dBof(b), rate: (o.rate || 1) * (pan < 0 ? 0.985 : 1.015), pan, at: t + (pan < 0 ? 0 : 0.03 + Math.random() * 0.05) });
     if (near) sounds.one({ ...x, name: near, lu: lu - (b > 0.05 ? 3.5 : 1.5) + dBof(f), rate: o.rate, pan: (Math.random() - 0.5) * 0.7, at: t + 0.05 });
   }
-  const applaud = (dB, hold, fall) => { clap = Math.max(clap, dB + (match ? 0 : GUEST) - (big() < 0.3 ? 4 : 0)); clapHold = now() + hold * 1000; clapFall = fall; };
+  const applaud = (dB, hold, fall) => { clap = Math.max(clap, dB + plus + (match ? 0 : GUEST) - (big() < 0.3 ? 4 : 0)); clapHold = now() + hold * 1000; clapFall = fall; };
   const rise = (to, fall) => { lift = Math.max(lift, to); liftFall = fall; };
   /** Not the same answer again within so many seconds. */
   const often = (k, s) => { const t = now(), no = spoke[k] && t - spoke[k] < s * 1000; if (!no) spoke[k] = t; return no; };
 
-  /** What the ground answers. o = { mine (it is good for my side), power, near (0..1: how close it was), won (1, 0, -1) } */
+  /** What the ground answers. o = { mine (it is good for my side), power, near (0..1: how close it was), won (1, 0, -1), lift (dB) } */
   const SAY = {
     begin() { applaud(-32, 1.4, 1.6); voices(null, 'cheerFew', -33, { span: 3, fall: 2 }); rise(0.35, 4); },
     shot(o) { voices('gasp', 'oohFew', -34 + 6 * o.power + (o.mine ? 1 : 0), { span: 1.4, fall: 0.9 }); rise(0.62, 2.2); },
@@ -186,16 +186,19 @@ export function createCrowd(win, mixer, sounds) {
       if (!SAY[name] || !mixer.live() || !build()) return;
       if (!match && ['fine', 'begin'].includes(name) && !o.power) return;
       const t = now(), w = WEIGHT[name] || 1;
+      // the first answer of the evening fetches its recordings, and is still given when they are there soon enough
+      if (!sounds.there('crowd')) { const mine = turn; sounds.warm('crowd').then((ok) => { if (ok && mine === turn && now() - t < 1500) this.say(name, o); }); return; }
       if ((t < loud.until && w < loud.w) || often(name, AGAIN[name] || 0.9)) return;
       if (w > 1) loud = { until: t + 1300, w };
       if (w >= 4) mixer.hush('crowd', 0.35);
+      plus = o.lift || 0;
       SAY[name]({ mine: true, power: 0.6, near: 0.6, won: 1, ...o });
       run();
     },
     /** The match is over: what still sounds sinks by itself, and then the ground is empty. */
     leave() { if (timer && match) { closing = now(); last = null; aim = 0.1; } },
     /** The screen has gone: everything fades within so many seconds. */
-    cut(s = 0.6) { mixer.hush('crowd', s); rest(s / 4); },
+    cut(s = 0.6) { turn += 1; mixer.hush('crowd', s); rest(s / 4); },
     state: () => ({ on: !!timer, match, size, heat, aim, lift, hush, clap }),
   };
 }

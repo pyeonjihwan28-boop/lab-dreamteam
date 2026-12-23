@@ -106,7 +106,7 @@ export function createSound({ win, settings = () => ({}) }) {
     /** One slider's move: heard at once, saved by whoever owns the save. */
     volume(key, v) { const k = gainOf(v); if (key === 'music') deck.volume(k); else mixer.set(key, k * (key === 'crowd' && open ? CROWD_AT_MIC : 1)); },
     /** A short example of what a slider moves, when it is let go. */
-    sample(key) { if (key === 'ui') play('click'); else if (key === 'match') play('pass', { power: 0.6 }); else if (key === 'crowd' && !playing) play('crowdFine', { power: 1 }); },
+    sample(key) { if (key === 'ui') play('click'); else if (key === 'match') play('pass', { power: 0.6 }); else if (key === 'crowd' && !playing) play('crowdSave', { lift: 4 }); },
     volumeOf,
   };
 }

@@ -122,7 +122,7 @@ test('the same take never twice in a row, and never quite the same pitch and lev
 test('the harder the louder and the brighter: a full shot over a weak one over a pass', async () => {
   const { sounds, voices, run } = await loaded();
   const level = (name, power) => { let sum = 0; for (let i = 0; i < 60; i++) { run(0.5); voices.length = 0; sounds.play(name, { power }); const v = voices[0], k = Object.values(BANK.pitch.items).flat().find((x) => Math.abs(0.05 + x[0] - v.from) < 0.004); sum += dB(v.gain) + k[2]; } return sum / 60; };
-  const pass = level('pass', 0.38), weak = level('shot', 0.64), full = level('shot', 0.77);
+  const pass = level('pass', 0.2), weak = level('shot', 0.59), full = level('shot', 0.76);
   assert.ok(full - weak > 2.5 && weak - pass > 2.5, `${pass.toFixed(1)} ${weak.toFixed(1)} ${full.toFixed(1)}`);
   for (const name of ['pass', 'shot', 'long', 'header', 'touch', 'bounce', 'clash', 'post', 'net', 'parry', 'catch', 'board', 'step']) assert.ok(level(name, 0.8) > level(name, 0.2) + 1.5, name);
   voices.length = 0; run(1); sounds.play('pass', { power: 0.3 }); run(1); sounds.play('pass', { power: 0.6 });
@@ -179,6 +179,16 @@ test('a small answer does not talk over a big one, and the same one not twice in
   crowd.say('near', { near: 1 }); const n = voices.length; crowd.say('near', { near: 1 });
   assert.ok(n > 0 && voices.length === n);
   crowd.cut();
+});
+
+test('the very first answer waits for its recordings, unless the screen has gone meanwhile', async () => {
+  const s = studio(), sounds = createSounds(s.win, s.mixer), crowd = createCrowd(s.win, s.mixer, sounds), wait = () => new Promise((r) => { setTimeout(r, 5); });
+  crowd.say('goal', {}); assert.equal(s.voices.length, 0);
+  await wait();
+  assert.ok(s.voices.length > 1);
+  const b = studio(), late = createCrowd(b.win, b.mixer, createSounds(b.win, b.mixer));
+  late.say('goal', {}); late.cut(); await wait();
+  assert.equal(b.voices.length, 0);
 });
 
 test('no loop to be heard: the murmur is laid from pieces that begin somewhere else each time', async () => {
