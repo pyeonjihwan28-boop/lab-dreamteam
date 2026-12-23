@@ -1372,8 +1372,9 @@ export const stadiumView = {
   /** What the player has chosen here, as params: app.js draws the screen again when another tab has stored a newer save. */
   place() {
     if (!screen) return null;
-    const { tab, at, only } = screen;
-    return { tab, friendly: tab === 'friendly' ? only : '', ...(at === null ? {} : { at }) };
+    const { tab, at, only, played, res } = screen;
+    // the result of a match played by hand stays while it is on screen, and does not come back once it was left
+    return { tab, shown: played ? res : null, friendly: tab === 'friendly' ? only : '', ...(at === null ? {} : { at }) };
   },
   leave() {
     if (screen) { try { screen.destroy(); } catch (err) { console.error('[stadium] leave', err); } }

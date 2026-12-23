@@ -464,6 +464,7 @@ class LiveScreen {
     this.hand = params.hand ? params.hand : null;
     this.counts = !!this.hand && !this.hand.friendly;
     this.friend = this.hand && params.friend ? params.friend : null;
+    this.lost = false;       // the match is another window's by now (league.js handBack): its beat is left alone
     this.notedAt = -1;
     this.noted = '';
     this.kept = this.counts ? G.handKept(app.save) : null;   // the match as it was opened: an older version in another tab may drop it from the save
@@ -995,7 +996,7 @@ class LiveScreen {
     // the page goes away (closed, reloaded): that is leaving the match. The other player hears it at once - and has his
     // win, not "the line broke at 0 : 0" -, and what it cost me is told at the next start (noteLeft)
     // (a match of the 경기장 may be gone on with once: where it stands is noted, league.js handPlace)
-    this.onHide = () => { if (this.counts && !this.ended) { this.note(true); writeBeat(null); } if (this.practice || this.ended) return; this.closing = true; try { this.session.leave(); } catch (err) { /* gone */ } };
+    this.onHide = () => { if (this.counts && !this.ended) { this.note(true); if (!this.lost) writeBeat(null); } if (this.practice || this.ended) return; this.closing = true; try { this.session.leave(); } catch (err) { /* gone */ } };
     this.win.addEventListener('pagehide', this.onHide);
     this.root.onclick = (e) => {
       const b = e.target.closest('[data-act]');
@@ -1175,11 +1176,12 @@ class LiveScreen {
   /** What is at stake in this match, for BEAT_KEY: [kind, coins]. */
   stake() { return this.cup ? ['cup', Number(this.cup.fee) || 0] : this.bet > 0 ? ['bet', this.bet] : ['', 0]; }
   /** "This match is on", said again and again to the other tabs of this browser. */
-  beat() { const [k, n] = this.stake(); writeBeat({ k, n }); }
+  beat() { if (this.lost) return; const [k, n] = this.stake(); writeBeat({ k, n }); }
   beatOff() {
     if (!this.beatT) return;
     clearInterval(this.beatT);
     this.beatT = 0;
+    if (this.lost) return;   // (the window that plays it now would lose it as given up)
     const [k, n] = this.stake();
     if (this.closing && k) noteLeft(k, n); else writeBeat(null);
   }
@@ -1192,6 +1194,9 @@ class LiveScreen {
     if (!this.raf) this.frame();   // a page that draws no frames (a test) still shows the newest one
   }
 
+  /** The match of this screen still waits in `save` for it (league.js handBack). */
+  owns(save) { this.lost = !G.handBack(save, this.kept); return !this.lost; }
+
   /** Where the match stands goes into the save: at every goal, at a new part of it, every NOTE_S seconds, and when the page goes away. */
   note(now) {
     const f = this.last;
@@ -1199,7 +1204,7 @@ class LiveScreen {
     const key = `${f.goals.length} ${f.et} ${f.phase === 'pens'}`;
     if (!now && key === this.noted && f.clock - this.notedAt < NOTE_S) return;
     this.noted = key; this.notedAt = f.clock;
-    if (!G.handBack(this.app.save, this.kept) || !G.handPlace(this.app.save, { clock: f.clock, et: !!f.et, pens: f.phase === 'pens', goals: f.goals })) return;
+    if (!this.owns(this.app.save) || !G.handPlace(this.app.save, { clock: f.clock, et: !!f.et, pens: f.phase === 'pens', goals: f.goals })) return;
     try { this.app.store.save(this.app.save); } catch (err) { console.error('[live] store.save', err); }
   }
 
@@ -1421,7 +1426,7 @@ class LiveScreen {
       const best = full && r.stats ? bestPlayer(r.stats) : -1, man = best >= 0 ? r.teams[best < N ? 0 : 1].players[best % N] : null;
       if (man) live.mom = { team: best < N ? 'DT' : 'OP', id: man.id, name: man.name };
       res = !this.counts ? G.finishHandFriendly(app.save, this.at, this.friend, live) : this.book((save) => (full ? G.finishHandMatch(save, live, app.now()) : G.forfeitHandMatch(save, app.now())));
-      if (this.counts && !res.ok) app.toast('이 경기는 기록되지 않음 · 다른 탭에서 이미 끝난 경기', { kind: 'bad' });
+      if (this.counts && !res.ok) app.toast(`이 경기는 기록되지 않음 · 다른 탭에서 ${G.handMatch(app.save) ? '이어서 한' : '이미 끝난'} 경기`, { kind: 'bad' });
       else if (!full) app.toast('경기를 나가서 0 : 3 패배', { kind: 'bad' });
     }
     const banner = this.$('#lv-banner');
@@ -1440,7 +1445,7 @@ class LiveScreen {
     for (let k = 0; k < 3; k++) {
       try { if (typeof app.syncFromOtherTab === 'function') app.syncFromOtherTab(); } catch (err) { console.error('[live] sync', err); }
       const save = app.save;
-      if (!G.handBack(save, this.kept)) break;
+      if (!this.owns(save)) break;
       const res = settle(save);
       try { app.store.save(save); } catch (err) { console.error('[live] store.save', err); }
       if (app.save === save) return res;

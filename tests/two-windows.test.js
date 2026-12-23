@@ -67,6 +67,18 @@ test('given up in another window it does not come back, also when an older versi
   assert.equal(G.handBack(older(b), kept), false);
 });
 
+test('gone on with in another window while this one slept, the match is that window\'s', () => {
+  const a = ready(), kept = kickOff(a), b = reload(a);
+  assert.ok(G.resumeHandMatch(b).ok);
+  const theirs = G.handKept(b), was = clone(b);
+  assert.equal(G.handBack(b, kept), false, 'the first window neither notes nor books');
+  assert.deepEqual(clone(b), was);
+  assert.equal(G.handBack(b, theirs), true);
+  assert.equal(G.handBack(older(b), theirs), true, 'also when an older version dropped it');
+  assert.equal(G.forfeitHandMatch(b, NOW).result, 'L');
+  assert.equal(b.league.stat.p, 1);
+});
+
 test('other matches of the older tab do not stand in the way; one at the same place is taken for this one', () => {
   const a = ready(3), kept = kickOff(a), b = older(a), c = older(a);
   assert.ok(G.playStadium(b, at(b), free.id, rng(7), NOW).ok);
@@ -115,6 +127,17 @@ function screenOf(save) {
   return { root, app, told, stored, went, press, end: () => stadiumView.leave() };
 }
 const beat = (age = 0) => box.set(BEAT, JSON.stringify({ k: '', n: 0, t: Date.now() - age }));
+
+test('a result that was left does not come back when another window stores', () => {
+  box.clear();
+  const save = ready(); kickOff(save);
+  const res = G.finishHandMatch(save, won, NOW), s = screenOf(save), params = { tab: 'stadium', shown: res };
+  stadiumView.render(s.root, params, s.app);
+  assert.equal(stadiumView.place().shown, res, 'on screen it stays');
+  s.press('st-list');
+  assert.equal({ ...params, ...stadiumView.place() }.shown, null);
+  s.end();
+});
 
 test('이어서 하기: the other windows hear that the match is on before they hear of its save', () => {
   box.clear();

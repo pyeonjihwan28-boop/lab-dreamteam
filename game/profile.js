@@ -219,7 +219,7 @@ function withTimeout(make, ms) {
  *   getMany(uids)             -> Map(uid -> profile | null) of what could be read
  *   findByCode(code)          -> { ok: true, profiles: [...] } | { ok: false, reason }
  *   myId()                    -> the account id, or null
- *   mine()                    -> the account id this page wrote its profile under, '' before that
+ *   mine()                    -> the account id of this page, '' before the store has answered
  *   peek(uid)                 -> the cached profile, or undefined when never read
  */
 export function createProfiles(o = {}) {
@@ -236,12 +236,16 @@ export function createProfiles(o = {}) {
   const cache = new Map(); // uid -> { p: profile | null, at }
   let lastJson = '';
   let lastAt = -Infinity;
-  let lastUid = '';
+  let lastUid = '';           // the account the last write went to
+  let myUid = '';             // the account of the store's handle
+  const reading = new Map();  // uid -> the read under way: two parts of the game that ask at once share it
 
   async function handle() {
     try {
       const c = await o.cloud();
-      return c && c.db && typeof c.db.doc === 'function' && typeof c.uid === 'string' && ID_RE.test(c.uid) ? c : null;
+      if (!c || !c.db || typeof c.db.doc !== 'function' || typeof c.uid !== 'string' || !ID_RE.test(c.uid)) return null;
+      myUid = c.uid;
+      return c;
     } catch {
       return null;
     }
@@ -288,6 +292,12 @@ export function createProfiles(o = {}) {
     if (hit && !fresh && t - hit.at < ttlMs) return { ok: true, profile: hit.p };
     const c = await handle();
     if (!c) return { ok: false, reason: 'none' };
+    if (!fresh && reading.has(uid)) return reading.get(uid);
+    const job = read(c, uid, hit);
+    reading.set(uid, job);
+    try { return await job; } finally { if (reading.get(uid) === job) reading.delete(uid); }
+  }
+  async function read(c, uid, hit) {
     try {
       const snap = await withTimeout(() => c.db.doc(`${PROFILE_COLLECTION}/${uid}`).get(), timeoutMs);
       const p = snap && snap.exists ? readProfile(snap.data(), uid, cards) : null;
@@ -372,7 +382,7 @@ export function createProfiles(o = {}) {
   }
 
   return {
-    mine: () => lastUid,
+    mine: () => myUid,
     publish, get, getMany, findByCode, top, myId, peek: (uid) => (cache.has(uid) ? cache.get(uid).p : undefined),
     useNewest(fn) { newest = typeof fn === 'function' ? fn : null; },
   };

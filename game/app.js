@@ -862,6 +862,7 @@ function redraw() {
     const top = old ? old.scrollTop : 0;
     const f = document.activeElement;
     const typed = f && f.id && old && old.contains(f) && f.matches('textarea, input:not([type="checkbox"]):not([type="radio"])') ? { id: f.id, value: f.value } : null;
+    const held = !typed && f && f.id && old && old.contains(f) && f.matches('button') ? f.id : '';
     // what the player chose on it (stadium.js place: the open tab, the team); else the same params object as before
     const at = current && typeof current.place === 'function' ? safe(() => current.place(), null) : null;
     go(app.viewId === 'draft' && !save.current && !save.lastResult ? 'lobby' : app.viewId, at ? { ...currentParams, ...at } : currentParams);
@@ -872,6 +873,9 @@ function redraw() {
       again.value = typed.value;
       again.focus({ preventScroll: true });
       again.dispatchEvent(new Event('input', { bubbles: true })); // the view's button beside it follows the text
+    } else if (held) {
+      const b = document.getElementById(held);   // the button the keyboard stood on
+      if (b && !b.disabled) b.focus({ preventScroll: true });
     }
   } catch (err) {
     console.error('[shell] redraw', err);

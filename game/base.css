@@ -772,6 +772,10 @@ dialog.dlg::backdrop { background: rgba(4, 5, 4, .74); }
 @media (max-width: 919px) and (min-aspect-ratio: 1/1) and (pointer: coarse), (max-width: 919px) and (min-aspect-ratio: 1/1) and (hover: none) {
   body[data-view="live"] .bgm-now { display: none; }
 }
+/* the 조작법 card reaches down to it there: its 확인 is not covered */
+@media (max-width: 999px), (hover: none), (pointer: coarse) {
+  body[data-view="live"]:has(#lv-how:not([hidden])) .bgm-now { opacity: 0; }
+}
 /* the hand-played match on a wide screen: the pitch reaches the bottom corners, so the tag goes into the top bar,
    between the logo and the coins, as one line */
 @media (min-width: 1000px) and (hover: hover) and (pointer: fine) {

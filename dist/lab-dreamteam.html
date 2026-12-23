@@ -785,6 +785,10 @@ dialog.dlg::backdrop { background: rgba(4, 5, 4, .74); }
 @media (max-width: 919px) and (min-aspect-ratio: 1/1) and (pointer: coarse), (max-width: 919px) and (min-aspect-ratio: 1/1) and (hover: none) {
   body[data-view="live"] .bgm-now { display: none; }
 }
+/* the 조작법 card reaches down to it there: its 확인 is not covered */
+@media (max-width: 999px), (hover: none), (pointer: coarse) {
+  body[data-view="live"]:has(#lv-how:not([hidden])) .bgm-now { opacity: 0; }
+}
 /* the hand-played match on a wide screen: the pitch reaches the bottom corners, so the tag goes into the top bar,
    between the logo and the coins, as one line */
 @media (min-width: 1000px) and (hover: hover) and (pointer: fine) {
@@ -6228,7 +6232,7 @@ claude-header.is-lobby { display: none; }
 .lob-chat-note { margin: 0 4px 6px; color: var(--muted); font: 400 calc(13px * var(--fz))/1.45 var(--f-body); }
 .lob-chat-note.is-off { color: #f5a524; }
 .lob .lob-chat-line {
-  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 8px; align-items: baseline; min-height: 44px; padding: 5px 8px;
+  flex: none; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 8px; align-items: baseline; min-height: 44px; padding: 5px 8px;
   border: 0; border-radius: 8px; background: transparent; color: var(--paper); text-align: left;
 }
 .lob .lob-chat-line:hover { background: #2a2a2a; }
@@ -6532,7 +6536,7 @@ body[data-view="lobby"] .lab-say { right: calc(var(--foot-x) + 100 * max(1px, va
   .lob-sp { padding: 4px; gap: 3px; }
   .lob-center { --board: min(38cqw, 79cqh); }
   .lob-copy { padding: 8px 9px 0; }
-  .lob-eyebrow { font-size: 13px; }
+  .lob-eyebrow { width: min-content; font-size: 13px; line-height: 1.05; }   /* short lines beside the board */
   .lob-xi { left: 42.5%; top: 50%; }
   .lob-center { --side: calc(57.5cqw - var(--board) / 2 - 12px); --boxes: 122px; }
   /* 전체 채팅 and 순위표 side by side over the 대표 선수 */
@@ -6582,6 +6586,18 @@ body[data-view="lobby"] .lab-say { right: calc(var(--foot-x) + 100 * max(1px, va
   body[data-view="lobby"] .lab-say { top: 64px; right: 166px; bottom: auto; max-width: calc((100vw - 266px) * .575 - .4 * (100vh - 130px) - 14px); border-radius: 14px 4px 14px 14px; }
   body[data-view="lobby"]:has(#lab-say:not([hidden])) .bgm-now { opacity: 0; }
   body[data-view="lobby"]:has(.lob-chat-panel:not([hidden])) .lab-fab { visibility: hidden; }
+}
+
+/* ... a narrow one: only what fits is written */
+@media (max-height: 519px) and (max-width: 799px) {
+  .lob .lob-chat-bar { justify-content: center; padding: 0 3px; }
+  .lob-chat-bar svg { display: none; }
+  .lob .lob-rank { gap: 4px; padding: 0 3px; }
+  .lob-step:not(.is-on) small, .lob-play-tx small { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
+@media (max-height: 519px) and (max-width: 599px) {
+  .lob-chat-bar-tx b { text-align: center; line-height: 1.15; white-space: normal; }
+  .lob .lob-rank svg, .lob-play-ic { display: none; }
 }
 
 /* ... with the browser's bars open: lower rows, so that 플레이 stays whole */
@@ -9790,6 +9806,7 @@ function redraw() {
     const top = old ? old.scrollTop : 0;
     const f = document.activeElement;
     const typed = f && f.id && old && old.contains(f) && f.matches('textarea, input:not([type="checkbox"]):not([type="radio"])') ? { id: f.id, value: f.value } : null;
+    const held = !typed && f && f.id && old && old.contains(f) && f.matches('button') ? f.id : '';
     // what the player chose on it (stadium.js place: the open tab, the team); else the same params object as before
     const at = current && typeof current.place === 'function' ? safe(() => current.place(), null) : null;
     go(app.viewId === 'draft' && !save.current && !save.lastResult ? 'lobby' : app.viewId, at ? { ...currentParams, ...at } : currentParams);
@@ -9800,6 +9817,9 @@ function redraw() {
       again.value = typed.value;
       again.focus({ preventScroll: true });
       again.dispatchEvent(new Event('input', { bubbles: true })); // the view's button beside it follows the text
+    } else if (held) {
+      const b = document.getElementById(held);   // the button the keyboard stood on
+      if (b && !b.disabled) b.focus({ preventScroll: true });
     }
   } catch (err) {
     console.error('[shell] redraw', err);
@@ -20882,22 +20902,25 @@ function handPlace(save, at) {
   return true;
 }
 
+const copyOf = (x) => JSON.parse(JSON.stringify(x));   // (structuredClone is missing in older browsers: no match would open there)
+
 /**
  * A tab that still runs an older version knows nothing of save.league.lm: whatever it stores while a match is played in this tab drops
  * the match from the save. So the screen that plays holds what handKept() gives at the kick-off (null when no match waits) and asks
  * handBack() before it writes: true = that very match waits in the save, put back when it had vanished; false = it is settled
- * already (played or given up in another tab), or this is another save by now (started over, restored). Nothing is noted or booked then.
+ * already (played or given up in another tab), it was gone on with in another window while this one slept (`n`: who opened it last plays it;
+ * else a losing 이어서 하기 could be closed and the older score booked), or this is another save by now. Nothing is noted or booked then.
  */
 function handKept(save) {
   const p = lmOf(save);
-  return p ? { lm: structuredClone(p.lm), played: lg(save).stat.p, won: p.run ? p.run.won : 0 } : null;
+  return p ? { lm: copyOf(p.lm), played: lg(save).stat.p, won: p.run ? p.run.won : 0 } : null;
 }
 function handBack(save, kept) {
   if (!isObj(save) || !kept) return false;
   const g = lg(save), was = kept.lm;
   if (isObj(g.lm)) {
-    if (g.lm.k !== was.k || g.lm.id !== was.id || g.lm.seed !== was.seed || g.lm.t !== was.t || !lmOf(save)) return false;
-    kept.lm = structuredClone(g.lm);   // (how far it has come)
+    if (g.lm.k !== was.k || g.lm.id !== was.id || g.lm.seed !== was.seed || g.lm.t !== was.t || g.lm.n !== was.n || !lmOf(save)) return false;
+    kept.lm = copyOf(g.lm);   // (how far it has come)
     return true;
   }
   // every settled match has its row: one more of this kind and place since the kick-off is taken for this match, so it never counts twice
@@ -20906,7 +20929,7 @@ function handBack(save, kept) {
   // and what the kick-off did must still stand in the save
   const run = was.k === 'c' ? cupRun(save) : null;
   if (was.k === 'c' ? !run || run.def.id !== was.id || run.at !== was.at || run.won !== kept.won : was.bx ? !isObj(g.bxd) : !g.used.includes(was.at)) return false;
-  g.lm = structuredClone(was);
+  g.lm = copyOf(was);
   return !!lmOf(save);
 }
 
@@ -24090,7 +24113,7 @@ function withTimeout(make, ms) {
  *   getMany(uids)             -> Map(uid -> profile | null) of what could be read
  *   findByCode(code)          -> { ok: true, profiles: [...] } | { ok: false, reason }
  *   myId()                    -> the account id, or null
- *   mine()                    -> the account id this page wrote its profile under, '' before that
+ *   mine()                    -> the account id of this page, '' before the store has answered
  *   peek(uid)                 -> the cached profile, or undefined when never read
  */
 function createProfiles(o = {}) {
@@ -24107,12 +24130,16 @@ function createProfiles(o = {}) {
   const cache = new Map(); // uid -> { p: profile | null, at }
   let lastJson = '';
   let lastAt = -Infinity;
-  let lastUid = '';
+  let lastUid = '';           // the account the last write went to
+  let myUid = '';             // the account of the store's handle
+  const reading = new Map();  // uid -> the read under way: two parts of the game that ask at once share it
 
   async function handle() {
     try {
       const c = await o.cloud();
-      return c && c.db && typeof c.db.doc === 'function' && typeof c.uid === 'string' && ID_RE.test(c.uid) ? c : null;
+      if (!c || !c.db || typeof c.db.doc !== 'function' || typeof c.uid !== 'string' || !ID_RE.test(c.uid)) return null;
+      myUid = c.uid;
+      return c;
     } catch {
       return null;
     }
@@ -24159,6 +24186,12 @@ function createProfiles(o = {}) {
     if (hit && !fresh && t - hit.at < ttlMs) return { ok: true, profile: hit.p };
     const c = await handle();
     if (!c) return { ok: false, reason: 'none' };
+    if (!fresh && reading.has(uid)) return reading.get(uid);
+    const job = read(c, uid, hit);
+    reading.set(uid, job);
+    try { return await job; } finally { if (reading.get(uid) === job) reading.delete(uid); }
+  }
+  async function read(c, uid, hit) {
     try {
       const snap = await withTimeout(() => c.db.doc(`${PROFILE_COLLECTION}/${uid}`).get(), timeoutMs);
       const p = snap && snap.exists ? readProfile(snap.data(), uid, cards) : null;
@@ -24243,7 +24276,7 @@ function createProfiles(o = {}) {
   }
 
   return {
-    mine: () => lastUid,
+    mine: () => myUid,
     publish, get, getMany, findByCode, top, myId, peek: (uid) => (cache.has(uid) ? cache.get(uid).p : undefined),
     useNewest(fn) { newest = typeof fn === 'function' ? fn : null; },
   };
@@ -24947,6 +24980,9 @@ async function readConfig() {
   }
 }
 
+/** Is the page served by this computer itself (a test, a preview)? Such copies left accounts in the 순위표 (2026-12-23). */
+const onThisPC = (loc) => /^(localhost|127(\.\d+){3}|\[?::1\]?|0\.0\.0\.0|.+\.(test|localhost))$/i.test(String((loc && loc.hostname) || ''));
+
 /**
  * Puts the Firebase stand-in at `win.claude` when the page has no platform and firebase-config.js holds a
  * project. Resolves true when it is in place (within timeoutMs), false otherwise; never rejects. The same
@@ -24963,6 +24999,7 @@ function installFirebaseCloud({ win = typeof window !== 'undefined' ? window : n
     try {
       if (!win || (win.claude && typeof win.claude.use === 'function')) return false;
       if (win.location && win.location.protocol === 'file:') return false;   // a file on a disk has no shared store (SPEC 1), even one built --with-firebase
+      if (onThisPC(win.location)) return false;   // a copy served on this computer is a test: it never signs in to the players' store
       const cfg = config === undefined ? await readConfig() : config;
       if (!validConfig(cfg)) { set({ configured: false, ok: false, stage: 'idle', code: '', store: '' }); return false; }
       set({ configured: true, ok: false, busy: true, stage: 'sdk', code: '', store: '' });
@@ -25035,7 +25072,7 @@ function retryFirebaseCloud({ minGapMs = 0, ...opts } = {}) {
   return installFirebaseCloud({ ...opts, again: !!installing });
 }
 
-return { FIREBASE_SDK_VERSION, ALLOWED, LEASE_SUFFIX, CLOCK_COLLECTION, LEASE_TTL_MAX, CLOUD_EVENT, dbErrorOf, flatten, createFirestoreDb, learnOffset, createFirebaseCloud, firebaseStatus, firebaseProblem, firebaseProblemText, installFirebaseCloud, retryFirebaseCloud };
+return { FIREBASE_SDK_VERSION, ALLOWED, LEASE_SUFFIX, CLOCK_COLLECTION, LEASE_TTL_MAX, CLOUD_EVENT, dbErrorOf, flatten, createFirestoreDb, learnOffset, createFirebaseCloud, firebaseStatus, firebaseProblem, firebaseProblemText, onThisPC, installFirebaseCloud, retryFirebaseCloud };
 });
 
 // ---- ./firebase-config.js ----
@@ -32489,6 +32526,7 @@ function paint(root) {
   else { const l = lines[lines.length - 1]; last.textContent = `${nameOf(l)}: ${l.text}`; }
   if (input) input.disabled = !okNow;
   if (send) send.disabled = !okNow;
+  if (!W.open) return;   // nobody sees the lines: they are written, and the speakers' pictures read (avatar.js), when the talk opens
   const note = '<p class="lob-chat-note">모두가 보는 채팅 · 전화번호, 주소 같은 개인 정보는 쓰지 마세요</p>';
   let html = note;
   if (!st || (!okNow && st.trying)) html += '<p class="lob-chat-note">전체 채팅에 연결하는 중이에요.</p>';
@@ -33625,7 +33663,7 @@ __def("./version.js", function () {
 'use strict';
 // version.js - written by tools/stamp-version.mjs; do not edit by hand. The version of the files in game/
 // (update.js compares it with version.json on the server).
-const VERSION = '76b30f31fff4';
+const VERSION = '080447183076';
 
 return { VERSION };
 });
@@ -35673,6 +35711,7 @@ class LiveScreen {
     this.hand = params.hand ? params.hand : null;
     this.counts = !!this.hand && !this.hand.friendly;
     this.friend = this.hand && params.friend ? params.friend : null;
+    this.lost = false;       // the match is another window's by now (league.js handBack): its beat is left alone
     this.notedAt = -1;
     this.noted = '';
     this.kept = this.counts ? G.handKept(app.save) : null;   // the match as it was opened: an older version in another tab may drop it from the save
@@ -36204,7 +36243,7 @@ class LiveScreen {
     // the page goes away (closed, reloaded): that is leaving the match. The other player hears it at once - and has his
     // win, not "the line broke at 0 : 0" -, and what it cost me is told at the next start (noteLeft)
     // (a match of the 경기장 may be gone on with once: where it stands is noted, league.js handPlace)
-    this.onHide = () => { if (this.counts && !this.ended) { this.note(true); writeBeat(null); } if (this.practice || this.ended) return; this.closing = true; try { this.session.leave(); } catch (err) { /* gone */ } };
+    this.onHide = () => { if (this.counts && !this.ended) { this.note(true); if (!this.lost) writeBeat(null); } if (this.practice || this.ended) return; this.closing = true; try { this.session.leave(); } catch (err) { /* gone */ } };
     this.win.addEventListener('pagehide', this.onHide);
     this.root.onclick = (e) => {
       const b = e.target.closest('[data-act]');
@@ -36384,11 +36423,12 @@ class LiveScreen {
   /** What is at stake in this match, for BEAT_KEY: [kind, coins]. */
   stake() { return this.cup ? ['cup', Number(this.cup.fee) || 0] : this.bet > 0 ? ['bet', this.bet] : ['', 0]; }
   /** "This match is on", said again and again to the other tabs of this browser. */
-  beat() { const [k, n] = this.stake(); writeBeat({ k, n }); }
+  beat() { if (this.lost) return; const [k, n] = this.stake(); writeBeat({ k, n }); }
   beatOff() {
     if (!this.beatT) return;
     clearInterval(this.beatT);
     this.beatT = 0;
+    if (this.lost) return;   // (the window that plays it now would lose it as given up)
     const [k, n] = this.stake();
     if (this.closing && k) noteLeft(k, n); else writeBeat(null);
   }
@@ -36401,6 +36441,9 @@ class LiveScreen {
     if (!this.raf) this.frame();   // a page that draws no frames (a test) still shows the newest one
   }
 
+  /** The match of this screen still waits in `save` for it (league.js handBack). */
+  owns(save) { this.lost = !G.handBack(save, this.kept); return !this.lost; }
+
   /** Where the match stands goes into the save: at every goal, at a new part of it, every NOTE_S seconds, and when the page goes away. */
   note(now) {
     const f = this.last;
@@ -36408,7 +36451,7 @@ class LiveScreen {
     const key = `${f.goals.length} ${f.et} ${f.phase === 'pens'}`;
     if (!now && key === this.noted && f.clock - this.notedAt < NOTE_S) return;
     this.noted = key; this.notedAt = f.clock;
-    if (!G.handBack(this.app.save, this.kept) || !G.handPlace(this.app.save, { clock: f.clock, et: !!f.et, pens: f.phase === 'pens', goals: f.goals })) return;
+    if (!this.owns(this.app.save) || !G.handPlace(this.app.save, { clock: f.clock, et: !!f.et, pens: f.phase === 'pens', goals: f.goals })) return;
     try { this.app.store.save(this.app.save); } catch (err) { console.error('[live] store.save', err); }
   }
 
@@ -36630,7 +36673,7 @@ class LiveScreen {
       const best = full && r.stats ? bestPlayer(r.stats) : -1, man = best >= 0 ? r.teams[best < N ? 0 : 1].players[best % N] : null;
       if (man) live.mom = { team: best < N ? 'DT' : 'OP', id: man.id, name: man.name };
       res = !this.counts ? G.finishHandFriendly(app.save, this.at, this.friend, live) : this.book((save) => (full ? G.finishHandMatch(save, live, app.now()) : G.forfeitHandMatch(save, app.now())));
-      if (this.counts && !res.ok) app.toast('이 경기는 기록되지 않음 · 다른 탭에서 이미 끝난 경기', { kind: 'bad' });
+      if (this.counts && !res.ok) app.toast(`이 경기는 기록되지 않음 · 다른 탭에서 ${G.handMatch(app.save) ? '이어서 한' : '이미 끝난'} 경기`, { kind: 'bad' });
       else if (!full) app.toast('경기를 나가서 0 : 3 패배', { kind: 'bad' });
     }
     const banner = this.$('#lv-banner');
@@ -36649,7 +36692,7 @@ class LiveScreen {
     for (let k = 0; k < 3; k++) {
       try { if (typeof app.syncFromOtherTab === 'function') app.syncFromOtherTab(); } catch (err) { console.error('[live] sync', err); }
       const save = app.save;
-      if (!G.handBack(save, this.kept)) break;
+      if (!this.owns(save)) break;
       const res = settle(save);
       try { app.store.save(save); } catch (err) { console.error('[live] store.save', err); }
       if (app.save === save) return res;
@@ -51272,8 +51315,9 @@ const stadiumView = {
   /** What the player has chosen here, as params: app.js draws the screen again when another tab has stored a newer save. */
   place() {
     if (!screen) return null;
-    const { tab, at, only } = screen;
-    return { tab, friendly: tab === 'friendly' ? only : '', ...(at === null ? {} : { at }) };
+    const { tab, at, only, played, res } = screen;
+    // the result of a match played by hand stays while it is on screen, and does not come back once it was left
+    return { tab, shown: played ? res : null, friendly: tab === 'friendly' ? only : '', ...(at === null ? {} : { at }) };
   },
   leave() {
     if (screen) { try { screen.destroy(); } catch (err) { console.error('[stadium] leave', err); } }

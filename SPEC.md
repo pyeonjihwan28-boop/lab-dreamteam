@@ -850,6 +850,8 @@ real seven in its colours, on the stadium's own ground. **The played score is th
 - **An older version in another tab** drops `league.lm` with whatever it stores. The screen that plays holds the match (`handKept`) and puts
   it back before it notes or books anything (`handBack`), as long as the log shows no match of its kind and place since the kick-off and
   what the kick-off did still stands; else it is not booked and a message says so. Never twice (`tests/two-windows.test.js`).
+  A window that slept while another one took 이어서 하기 (`lm.n` is higher by then) has lost the match too: it books nothing and leaves the
+  other's beat alone.
 - **At the whistle** nothing on the result can be pressed by a hand that still plays (`ui.js calmHands`): the result has the focus, not
   its first button, and presses are dropped until Space, Enter and a gamepad's A have been still for 0.6 s (a click only for the first
   0.6 s). The same for the end of a 연습 and of a match between two people.
@@ -1543,8 +1545,9 @@ restate them differently here), DEC-0011 and DEC-0015; this section says how the
   The talk says at its top that everybody in the game reads it and that private details do not belong there.
   With no store, or a store that refuses the path, the watch asks again by itself (every `WORLD_RETRY_QUICK_MS`
   for the first `WORLD_QUICK_TRIES` times: "연결하는 중이에요"; then every `WORLD_RETRY_MS`: "아직 연결되지 않았어요"),
-  so the talk opens the moment the store answers; until then the box is closed. (2026-12-21, after the user's
-  screenshot of "아직 연결되지 않았어요": the first version asked once, before the page had its store, and the
+  so the talk opens the moment the store answers; until then the box is closed. The lines are written, and their speakers' pictures
+  read, only while the talk is open.
+  (2026-12-21, after the user's screenshot of "아직 연결되지 않았어요": the first version asked once, before the page had its store, and the
   Firebase adapter's `ALLOWED` did not have `chat`.)
 - **The keys show above the pitch** (the user's "경기에서 스페이스나 shift누르면 뜨게위에 표시", 2026-12-21): in the
   hand-played match a tag at the top centre of the pitch (`#lv-keysig`, live.js `keySig`) shows 스페이스 with what
@@ -1597,7 +1600,8 @@ restate them differently here), DEC-0011 and DEC-0015; this section says how the
   starts (`.is-new`), and is away whenever no song sounds here (`onTrack(null)`; pass-1 fix, 2026-12-22): 설정 > 배경음
   off, no song, no network, my microphone on, or the music in another tab. In the hand-played match on a
   narrow screen it stands under the controls (2026-12-23; before that it lay on the match head), on a tablet held sideways left of the
-  stick; where there is no room for it (under 640 px of height, a phone held sideways) it is away.
+  stick; where there is no room for it (under 640 px of height, a phone held sideways) it is away, and so it is while the 조작법 card is
+  up (its 확인 is there; not on a wide screen with a mouse, where the tag stands in the top bar).
 - **직접 해 보는 튜토리얼, 보완** (the user's "튜토리얼 더 보완", 2026-12-21). 24 steps: after the 베스트 XI match
   (matchdone) the coach leads home (the logo `#btn-home`), shows the 승리 팩 보관함, 도감 (강화), 베스트 XI and
   친구 / 거래소 on the lobby (four steps with 다음), then the hand-played match: tolive (온라인 대전 > 컴퓨터와 연습,
@@ -2979,7 +2983,7 @@ MOM 티켓 1,500 in its DEC-0014 section).
   through them (market, leases, chat, count, profiles, clock, 우편함, match and tournament lines) and refuses what a
   stranger's code could write; tampered sales, flooded boxes, future dates, hidden tabs, two tabs, strangers' calls, a
   store that comes late. There is no emulator: Google's own reading of the Rules is not checked.
-- `node tests/two-windows.test.js` (9): a match by hand with the game open in two windows, an older version among them, and the hands at
+- `node tests/two-windows.test.js` (11): a match by hand with the game open in two windows, an older version among them, and the hands at
   the whistle. `node tests/avatar.test.js` (3): the round picture of an account.
 - `node tests/store.test.js` (13; pass-1 fix, 2026-12-22): two and three tabs on one localStorage (no loop, no rollback,
   newest rev wins, late events, tradeCommit), the untouched copy, an unreadable save, the account's copy on claude.ai.
@@ -3334,7 +3338,8 @@ MOM 티켓 1,500 in its DEC-0014 section).
   `watchFaces(app)` (app.js, once) reads the missing profiles together, each account at most once a minute, and puts the heads in;
   `avatarHTML(name, { face })` is the badge alone, `myHTML(app)` mine. The profile document has the field `fc` = the card of that player
   (`logic.faceCard`, '' without one). `readProfile().face`: `fc` when the account has that card, else (a profile of an older build) the
-  strongest card of its 베스트 VII.
+  strongest card of its 베스트 VII. A phone held sideways under 800 px wide leaves out in the lobby what does not fit: the 전체 채팅 icon,
+  the small line of 플레이, and the 트로피 amounts of the league steps but the one I am in.
 - 2026-12-23 Match screen, sizes (`live.css`): fingers on a screen wider than high (a tablet) have the controls whole on the first screen, also
   with the row of the voice buttons (`--lv-pads`, `--lv-talk`), without the help line; the help line names no keys on a touch screen; the
   box of the 승부차기 is as wide as what it holds, on an upright phone up to 340 px with its three buttons sharing the width.
