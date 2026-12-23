@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { FIELD, N, STOPS, createMatch, frameOf, liveTeam, statsOf, step } from '../game/live-sim.js';
 import { END_S, GOAL_S, createShow, goalWord, manWord, placeName, powerOf, starOf } from '../game/view/show.js';
-import { Tape, turned, turnedEvent } from '../game/view/tape.js';
+import { Tape } from '../game/view/tape.js';
 import { VENUES } from '../game/view/venues.js';
 
 let n = 0, bad = 0;
@@ -48,7 +48,7 @@ test('a goal: the breath, the man, the replay from his own passes, all inside th
     kept.set(Math.round(f.tick), f.ball); assert.ok(q.show.skippable); seen.add(q.box.dataset.story);
     if (d === f || d.tick > f.tick - 30) { lead += 1; if (d.cam) near = Math.min(near, d.cam.zoom); return; }
     shown += 1;
-    const a = kept.get(Math.floor(d.tick)), b = kept.get(Math.ceil(d.tick)), other = q.show.goal.film.kind === 1, x = other ? FIELD.w - d.ball.x : d.ball.x, y = other ? FIELD.h - d.ball.y : d.ball.y;
+    const a = kept.get(Math.floor(d.tick)), b = kept.get(Math.ceil(d.tick)), x = d.ball.x, y = d.ball.y;
     if (a && b) far = Math.max(far, Math.min(Math.hypot(x - a.x, y - a.y), Math.hypot(x - b.x, y - b.y)) - Math.hypot(a.x - b.x, a.y - b.y));
     assert.ok(Math.abs(d.ball.x - d.cam.x) < 115 * d.cam.zoom * 0.5, 'the ball is in the picture of the replay');
     assert.equal(d.phase, 'play');
@@ -62,6 +62,18 @@ test('a goal: the breath, the man, the replay from his own passes, all inside th
   assert.ok(GOAL_S.joy + 2 < STOPS.goal && STOPS.goal >= 5 && STOPS.goal <= 8);
 });
 
+test('every picture of the replay is seen from the side of the match: the ball goes into the same goal again', () => {
+  const kinds = [0, 0, 0];
+  for (let seed = goalSeed; seed < goalSeed + 12 && Math.min(...kinds) < 1; seed++) run(seed, (f, d, q) => {
+    const g = q.show.goal; if (f.phase !== 'goal' || !g || !g.film || d.tick > f.tick - 30) return;
+    const R = g.film; if (!R.set) { R.set = true; R.kind = kinds.indexOf(Math.min(...kinds)); kinds[R.kind] += 1; }     // each of the three in its turn
+    if (d.tick < R.end - 6) return;
+    assert.equal(d.ball.x > FIELD.w / 2, g.right, `picture ${R.kind}: the other goal`);
+    assert.ok(Math.abs((g.right ? FIELD.w : 0) - d.cam.x) < 115 * d.cam.zoom * 0.5, `picture ${R.kind}: the goal is seen`);
+  });
+  assert.ok(Math.min(...kinds) > 0, kinds.join());
+});
+
 test('the film remembers eight seconds, in frames made once', () => {
   const st = createMatch({ seed: 2, ai: [true, true] }), t = new Tape(); let kept = null;
   for (let i = 0; i < 3000; i++) { step(st, []); const f = frameOf(st); if (f.phase !== 'play') continue; t.keep(f); if (t.n === t.size && !kept) kept = t.ring.slice(); }
@@ -69,8 +81,6 @@ test('the film remembers eight seconds, in frames made once', () => {
   assert.ok(Math.abs(t.to - t.from - 479) < 5, `${t.to - t.from}`); assert.ok(t.events.length < 200);
   const f = t.frame(t.from + 100.5); assert.ok(Math.abs(f.tick - t.from - 100.5) < 1e-6);
   for (const k of ['next', 'drb', 'sta', 'plan', 'mood', 'danger', 'et', 'win', 'goals', 'events', 'pk', 'ctl', 'score']) assert.ok(k in f, k);
-  const back = turned(turned(f)); assert.ok(Math.abs(back.ball.x - f.ball.x) < 1e-9 && Math.abs(back.players[3].y - f.players[3].y) < 1e-9);
-  assert.deepEqual([turnedEvent({ name: 'post', extra: 0, x: 1, y: 2 }).extra, turnedEvent({ name: 'board', extra: 2, x: 1, y: 2 }).extra], [1, 3]);
 });
 
 test('the way of a goal: passes one after another, a lone touch of the other side does not end the attack', () => {

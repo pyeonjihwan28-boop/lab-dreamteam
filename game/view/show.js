@@ -10,7 +10,7 @@ import { FORMATIONS } from '../data.js';
 import { STADIUMS } from '../league-data.js';
 import { FIELD, N, STOPS, TICK_HZ, bestPlayer, shirtNo } from '../live-sim.js';
 import * as Stats from '../live-stats.js';
-import { Tape, turned, turnedEvent } from './tape.js';
+import { Tape } from './tape.js';
 
 /**
  * The parts of a goal's story (s): the ball in the net and a breath, the scorer on his way with the picture near him and his mates, a cut, the
@@ -240,8 +240,9 @@ class Show {
   }
 
   /**
-   * The replay: the last passes a little faster than life, the shot slowly, from another place each time - close beside the ball, from
-   * the stand opposite, or from behind the goal mouth. r = seconds since it began.
+   * The replay: the last passes a little faster than life, the shot slowly, with another picture each time - close beside the ball, wide
+   * with the goal in it all the way, or at the goal mouth. It is always the side the match is seen from: from the stand opposite the ball went into the
+   * other goal (the user's "리플레이 골대가 반대로 나오는 문제", 2026-12-23). r = seconds since it began.
    */
   replay(f, r, dt) {
     const g = this.goal, room = STOPS.goal - GOAL_S.joy;
@@ -253,19 +254,18 @@ class Show {
       g.film = { s, end, slow, rate, fast, from, kind, at: from, eye: null, first: (slow - from) / TICK_HZ / fast };
       this.off('.sh-strap'); const tag = this.$('.sh-tag'); tag.innerHTML = '<i></i>다시 보기'; tag.hidden = false; this.box.dataset.story = 'replay';
     }
-    const R = g.film, tick = Math.min(R.end, r < R.first ? R.from + r * R.fast * TICK_HZ : R.slow + (r - R.first) * R.rate * TICK_HZ), other = R.kind === 1;
-    let q = this.tape.frame(tick);
+    const R = g.film, tick = Math.min(R.end, r < R.first ? R.from + r * R.fast * TICK_HZ : R.slow + (r - R.first) * R.rate * TICK_HZ);
+    const q = this.tape.frame(tick);
     if (!q) return f;
-    for (const e of this.tape.told(R.at, tick)) { this.view.cue({ ...(other ? turnedEvent(e) : e), again: 1 }); if (this.sound) this.sound.event({ ...e, again: 1 }); }
+    for (const e of this.tape.told(R.at, tick)) { this.view.cue({ ...e, again: 1 }); if (this.sound) this.sound.event({ ...e, again: 1 }); }
     R.at = tick;
-    if (other) q = turned(q);
-    const flip = (x, y) => (other ? [FIELD.w - x, FIELD.h - y] : [x, y]), right = other ? !g.right : g.right;
-    const marks = R.s.passes.filter((p) => p.tick <= tick).map((p, i) => { const [x, y] = flip(p.x, p.y), [x2, y2] = flip(p.x2, p.y2); return { n: i + 1, x, y, x2, y2, u: lim((tick - p.tick) / Math.max(1, p.end - p.tick), 0, 1) }; });
+    const marks = R.s.passes.filter((p) => p.tick <= tick).map((p, i) => ({ n: i + 1, x: p.x, y: p.y, x2: p.x2, y2: p.y2, u: lim((tick - p.tick) / Math.max(1, p.end - p.tick), 0, 1) }));
     // where the picture stands
-    const far = this.view.size().w, big = far > 80, near = big ? 0.5 : 0.74, dir = right ? 1 : -1, b = q.ball, late = smooth((tick - R.slow) / (0.5 * TICK_HZ)), mouth = right ? FIELD.w - 11 : 11;
+    const far = this.view.size().w, big = far > 80, near = big ? 0.5 : 0.74, dir = g.right ? 1 : -1, b = q.ball, late = smooth((tick - R.slow) / (0.5 * TICK_HZ)), mouth = g.right ? FIELD.w - 11 : 11;
     let to;
     if (R.kind === 2) to = { x: mix(b.x + dir * far * near * 0.16, mouth, 0.35 + 0.65 * late), y: mix(b.y, FIELD.h / 2, 0.3 + 0.35 * late) - 2, zoom: near * mix(1.12, 0.92, late) };
-    else to = { x: b.x + dir * far * near * mix(0.14, 0.06, late), y: b.y - 2, zoom: near * mix(1.2, R.kind === 1 ? 0.84 : 0.9, late) };
+    else if (R.kind === 1) to = { x: mix(b.x, mouth, 0.5 + 0.2 * late), y: mix(b.y, FIELD.h / 2, 0.3) - 2, zoom: near * mix(1.36, 1.02, late) };
+    else to = { x: b.x + dir * far * near * mix(0.14, 0.06, late), y: b.y - 2, zoom: near * mix(1.2, 0.9, late) };
     // (nothing is cut off that matters: the ball stays in the picture)
     const w = far * to.zoom * 0.42; to.x = lim(to.x, b.x - w, b.x + w);
     if (!R.eye) R.eye = new Glide(to);

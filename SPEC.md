@@ -3401,6 +3401,8 @@ MOM 티켓 1,500 in its DEC-0014 section).
 - 2026-12-23 Eyes (`actors.js watch`, the user's "이동방향을 바라봤다가 공방향 바라봤다가 반복"): who runs looks along his way (0.55-1.1 s) and at the ball
   (0.7-1.5 s) by turns, the man with the ball ahead and down to it; who stands, acts, or has the ball coming at him watches the ball. The head turns
   through every angle between, first the head and then the body, and does not swing with the shoulders. Picture only: the match does not know of it.
+- 2026-12-23 Replay (`show.js replay`, the user's "리플레이 골대가 반대로 나오는 문제"): every replay is seen from the side of the match, so the ball goes
+  into the same goal again. The picture from the stand opposite is gone; the three pictures are close beside the ball, wide with the goal in it, at the goal mouth.
 - 2026-12-23 Packs (`walkout.js packPick`): shop packs and 승리 팩 have the entrance of a draft spin: the new card with the highest OVR, and every 스타 and
   레전드 also when owned; packs opened one after the other show 루키 and 주전 short from the second on. In packs as in the draft he wears his own
   3D head, and turns it through every angle: to both sides as he comes out, round to us when the light meets his face, to his card and back while he

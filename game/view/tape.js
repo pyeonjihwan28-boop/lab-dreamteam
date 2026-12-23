@@ -2,7 +2,7 @@
 // (live-snap.js frameOf) and of what happened, and finds the way the goal came about: its passes, one after the other.
 // It works from what is on the screen, so the guest's replay is his own match and nothing has to travel for it.
 
-import { FIELD, N, PASSES, SHOTS, TICK_HZ, mixFrames } from '../live-sim.js';
+import { N, PASSES, SHOTS, TICK_HZ, mixFrames } from '../live-sim.js';
 
 const MEN = 2 * N;
 /** What a man does with the ball: there an attack goes on, or ends when the other side does it. */
@@ -75,11 +75,3 @@ export class Tape {
     return { from: mine.length ? mine[0].tick : tick, shot: shot ? shot.tick : Math.max(this.from || 0, tick - 0.6 * TICK_HZ), passes: passes.slice(-4) };
   }
 }
-
-/** The same moment seen from the stand opposite: the pitch turned by half a turn, everybody and the ball with it. */
-export function turned(f) {
-  const w = FIELD.w, h = FIELD.h, b = f.ball;
-  return { ...f, ball: { ...b, x: w - b.x, y: h - b.y, vx: -b.vx, vy: -b.vy }, players: f.players.map((p) => ({ ...p, x: w - p.x, y: h - p.y, vx: -p.vx, vy: -p.vy, dir: p.dir + Math.PI, act: p.act ? { ...p.act, dir: p.act.dir + Math.PI } : null })) };
-}
-/** ... and an event of it. What says "upper or lower", "left or right" says the other. */
-export const turnedEvent = (e) => ({ ...e, x: FIELD.w - e.x, y: FIELD.h - e.y, extra: e.name === 'post' ? 1 - e.extra : e.name === 'board' ? e.extra ^ 1 : e.extra });
