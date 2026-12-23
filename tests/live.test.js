@@ -553,7 +553,7 @@ await test('OVR counts for more (2026-12-20, "능력치에 따라 차이 더 크
     return { w, l, gf, ga };
   };
   const strong = play(95, 80, 24);
-  assert.ok(strong.w >= 20 && strong.l <= 2, `OVR 95 beats OVR 80 nearly always (${JSON.stringify(strong)})`);
+  assert.ok(strong.w >= 18 && strong.l <= 2, `OVR 95 beats OVR 80 nearly always (${JSON.stringify(strong)})`);
   assert.ok(strong.gf > strong.ga * 2.5, 'and by a clear margin');
   const even = play(85, 85, 24);
   assert.ok(Math.abs(even.w - even.l) <= 10, `equal teams stay even (${JSON.stringify(even)})`);

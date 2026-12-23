@@ -19,8 +19,8 @@ export const seesAfter = (p, eye = 0) => 0.21 - 0.08 * skill(p) + eye * 0.09;
 /** How much of a bend he reads. */
 const READ = 0.35;
 /** How fast he leaves the ground (m/s), and how far his hands are from his middle: standing, and at full stretch (m). */
-const jumpOf = (p) => 10.4 + 3.8 * skill(p);
-const ARMS = 0.9, stretchOf = (p) => 2.1 + 0.5 * skill(p);
+const jumpOf = (p) => 9.4 + 3.8 * skill(p);
+const ARMS = 0.9, stretchOf = (p) => 2.4 + 0.5 * skill(p);
 /** He holds his hands ready this high (m); they go up and down so fast (m/s). */
 const READY = 1.1, LIFT_V = 7;
 /** The stretch takes so long (s); a body in the air slows as live-move.js lets it glide (e^(-3 t)). */
@@ -31,8 +31,15 @@ const THICK = 0.42, HIGH = 2.75;
 const SLOW = 12, PICK_R = 1.7, STAND_R = 1.15;
 /** What he has not seen coming yet meets his body and, when he has set himself for a shot from close by, his spread arms and legs (m from his middle). */
 const BLIND_R = 0.65, SPREAD_R = 1.5, SET_R = 8;
-/** How far (m, one gauss) his hands are from where they should be when he dives at a hard shot. */
-const MISJUDGE = 1;
+/**
+ * How far (m, one gauss) his hands are from where they should be when he dives at a hard shot he has only just seen; and what is
+ * left of that when he has watched it for t seconds: a long shot he reads better than one from close by.
+ */
+const MISJUDGE = 1.5, watched = (t) => clamp(1.25 - 0.6 * t, 0.4, 1);
+/** He is in the air for so long (s) at most: before that his steps are quicker than a glide. */
+const DIVE_S = 0.34, LAST_S = 0.3;
+/** Higher than this (m) he would rather not meet it: it dips, and a step back it is easier. */
+const EASY = 1.9;
 /** Backwards, his eyes on the ball, he is only so fast (share of his speed): what makes a chip worth trying. */
 const BACK = 0.45;
 /** So far ahead (s) he looks at a ball on its way to somebody. */
@@ -74,7 +81,7 @@ export function threat(st, i) {
     // (he goes on for a moment the way he goes; down to the grass and up into the corner is a way too)
     // backwards he is slow
     const dx = x - p.x - p.vx * 0.1, dy = y - p.y - p.vy * 0.1, d = hyp(dx, dy, z > READY ? (z - READY) * 0.9 : (READY - z) * 0.5) + Math.max(0, -s * dx - 0.8);
-    const over = Math.max(0, d - reachIn(p, t)), c = over * 12 + d + t * 0.5;
+    const over = Math.max(0, d - reachIn(p, t)), c = over * 12 + d + t * 0.5 + Math.max(0, z - EASY) * 8;
     if (c < cost) { cost = c; best = { x, y, z, t, d: hyp(x - p.x, y - p.y), over }; }
   }
   if (!best) return null;
@@ -171,8 +178,8 @@ function dive(st, i, x, y, z, t) {
 /** How long before the contact he has to jump to be d metres further on with his hands z metres high (s). When no jump gets there he runs on as long as steps are quicker than a glide. */
 function jumpTime(p, d, z) {
   const least = Math.max(0.04, Math.abs(z - READY) / LIFT_V + DT);
-  for (let t = least; t < 0.6; t += 0.02) if ((jumpOf(p) * (1 - Math.exp(-GLIDE * t))) / GLIDE + armsAt(p, t) * 0.96 >= d) return t;
-  return Math.max(least, 0.36);
+  for (let t = least; t < DIVE_S; t += 0.02) if ((jumpOf(p) * (1 - Math.exp(-GLIDE * t))) / GLIDE + armsAt(p, t) * 0.96 >= d) return t;
+  return Math.max(least, LAST_S);
 }
 
 /** What both keepers begin in this tick: a dive, the way up after one. (Before the bodies move: live-sim.js step.) */
@@ -189,8 +196,8 @@ export function guard(st) {
       // near enough to take it on his feet or in a jump; else at the last moment that is early enough - a hopeless one he tries too
       if (c.d < STAND_R - 0.1 || hyp(b.vx, b.vy) < SLOW - 3) continue;
       if (c.t <= jumpTime(p, hyp(c.d, c.z > READY ? (c.z - READY) * 0.9 : (READY - c.z) * 0.5), c.z) + DT) {
-        // where he throws his hands is his guess at where it will be: the harder it comes, the poorer
-        const e = MISJUDGE * (1.25 - 0.6 * skill(p)) * (hyp(b.vx, b.vy) / 30), ey = e * gauss(st), ez = 0.7 * e * gauss(st);
+        // where he throws his hands is his guess at where it will be: the harder it comes and the less he has seen of it, the poorer
+        const seen = (st.tick - b.born) * DT - seesAfter(p, b.eye) + c.t, e = MISJUDGE * (1.25 - 0.6 * skill(p)) * (hyp(b.vx, b.vy) / 30) * watched(seen), ey = e * gauss(st), ez = 0.7 * e * gauss(st);
         dive(st, i, c.x, c.y + ey, c.z + ez, c.t);
       }
     } else if (st.players[b.owner].side !== side && p.cd <= 0 && b.safe <= 0 && inOwnBox(p, b.x, b.y)) {

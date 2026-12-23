@@ -420,7 +420,8 @@ export function shoot(st, idx, mx, my, pw = SHOT_POWER, first = false) {
   const aimed = Math.abs(my) > 0.3, away = gk.y > MID_Y ? -1 : 1, curl = header ? 0 : curlOf(me, mx, my, aimed ? Math.sign(my) : away);
   // (the poorer the moment, the less of the corner he finds: 감아차기 more of it than others)
   const finds = 1 - Math.min(0.5, INWARD * poor * (fine ? 0.4 : 1));
-  let ty = MID_Y + (aimed ? cornerOf(my) * (fine ? (GOAL_HALF - PS.finessePost) / CORNER : 1) * finds : away * (fine ? (7.3 + (rnd(st) - 0.5)) * finds : 4.4 + (rnd(st) - 0.5) * 2));
+  // (with the keeper right in front of him he sees himself that it has to go further round)
+  let ty = MID_Y + (aimed ? cornerOf(my) * (fine ? (GOAL_HALF - PS.finessePost) / CORNER : 1) * finds : away * (fine ? (7.3 + (rnd(st) - 0.5)) * finds : 4.4 + clamp((5.6 - hyp(gk.x - b.x, gk.y - b.y)) / 3, 0, 1) * 1.1 + (rnd(st) - 0.5) * 2));
   const far = hyp(dx, ty - b.y), sure = hyp(gx - b.x, MID_Y - b.y) <= AIM_RANGE || dead, off = far * astray(me, SPREAD[0], SPREAD[1]) * gauss(st) * wild * (fine ? PS.finesseErr : 1);
   ty += off * (aimed ? 1 : 0.7);
   if (sure) {
