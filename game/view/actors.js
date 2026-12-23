@@ -149,6 +149,7 @@ class Body {
     N[2][0] = lerp(0.65, 1, run) * fwd; N[2][1] = lerp(0.5 * fwd, 1.05 + 0.45 * e, run); N[2][2] = lerp(0.2 * fwd, 0.75 + 0.35 * e, run); N[2][3] = lerp(-0.2, -0.05, run) * fwd; N[2][4] = lerp(-0.1, 0.08, e) * fwd;
     for (const s of [LEFT, RIGHT]) {
       const ft = F[s], k = lane(s), sign = s ? 1 : -1, down = Math.floor(this.ph + s * 0.5) > Math.floor(was + s * 0.5);
+      if (down) this.trod = (this.trod || 0) + 1;
       if (taken[s]) { ft.on = false; ft.rush = 0; continue; }
       if (ft.rush > 0) { // the standing leg of a kick is needed now
         const g = clamp(dt / ft.rush, 0, 1); ft.rush -= dt; ft.f = lerp(ft.f, 0.1, g); ft.r = lerp(ft.r, k, g); ft.z = lerp(ft.z, 0, g); ft.h = lerp(ft.h, 0, g); ft.y = lerp(ft.y, 0.15, g);

@@ -29,6 +29,9 @@ const DPR_MAX = 2;
 const LOGO_MS = 1500;
 /** From this share of the gauge on the ball is shot, not passed (live-input.js: a tap is a pass). */
 const SHOT_FROM = 0.244;
+/** Names and gauge stand on dark pills as the bars of the menus do; the other side's man with the ball on a red one. */
+const PLATE = 'rgba(18,18,18,.86)', PLATE_OPP = 'rgba(122,24,34,.92)';
+const pill = (c, x, y, w, h) => { const r = h / 2; c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); };
 const SHADE = 'rgba(0,0,0,.4)', DIM = '#3b423c', TAU = Math.PI * 2;
 
 /**
@@ -68,12 +71,29 @@ class MatchView {
     this.ctx = win.CanvasRenderingContext2D ? canvas.getContext('2d', { alpha: false }) : null;
     this.actors = new Actors({ reduced });
     this.camera = new Camera({ reduced, fx, me });
-    this.scenery = createScenery({ venue, inks: kits.map((k) => k.shirt), me, cup, quality, reduced, canvas: (w, h) => this.sheet(w, h) });
+    this.stand();
     this.ink = [0, 1].map((s) => [inksOf(kits[s].id || (s ? 'KL' : 'DT'), kits[s].shirt), inksOf(s === Math.max(0, me) ? 'GKme' : 'GKopp')]);
     this.see = camFor(FIELD.w / 2, FIELD.h / 2);
+    // a phone that ran out of memory throws the pictures away and says so when there is room again: everything is painted anew
+    this.back = () => { if (!this.ctx) return; this.scenery.destroy(); this.stand(); this.words.clear(); this.glass = null; this.W = 0; this.resize(); };
+    if (this.ctx && canvas.addEventListener) canvas.addEventListener('contextrestored', this.back);
+    // what was written before the letters had arrived is written again
+    this.fresh = () => this.words.clear();
+    if (doc.fonts && doc.fonts.addEventListener) doc.fonts.addEventListener('loadingdone', this.fresh);
     if (win.ResizeObserver) { this.watch = new win.ResizeObserver(() => this.resize()); this.watch.observe(box); }
+    this.points();
     this.resize();
     this.publish();
+  }
+
+  stand() { this.scenery = createScenery({ venue: this.venue, inks: this.kits.map((k) => k.shirt), me: this.me, cup: this.cup, quality: this.quality, reduced: this.reduced, canvas: (w, h) => this.sheet(w, h) }); }
+
+  /** The page went to a screen with other points, or was made larger with Ctrl +: the box may keep its size, the picture must not. */
+  points() {
+    if (this.dots) this.dots.removeEventListener('change', this.onDots);
+    this.onDots = () => { this.resize(); this.points(); };
+    this.dots = this.ctx && this.win.matchMedia ? this.win.matchMedia(`(resolution: ${this.win.devicePixelRatio || 1}dppx)`) : null;
+    if (this.dots && this.dots.addEventListener) this.dots.addEventListener('change', this.onDots); else this.dots = null;
   }
 
   /** An empty canvas, or null where nothing can be drawn. */
@@ -142,6 +162,8 @@ class MatchView {
   /** For a story: where the picture stands now, as a `cam` { x, y, zoom }; where it will stand when the match itself is shown at the frame f; and where man i is drawn. */
   eye() { const v = this.see; return { x: v.x + v.w / 2, y: v.y + v.h / 2, zoom: v.w / this.size().w }; }
   home(f) { const s = this.size(), v = new Camera({ reduced: this.reduced, fx: () => 0, me: this.me }).follow({ ...f, cam: undefined }, 0, s.w, s.h); return { x: v.x + v.w / 2, y: v.y + v.h / 2, zoom: v.w / s.w }; }
+  /** How often a foot of man i has come down on the grass so far, as drawn: his steps are heard when they are seen. */
+  steps(i) { return (i >= 0 && this.actors.men[i].trod) || 0; }
   standsAt(i) { const m = this.actors.men[i]; return { x: m.x, y: m.y }; }
   /** From the pitch to the box (px). */
   px(x) { return (x - this.see.x) * (this.W / this.see.w); }
@@ -285,14 +307,14 @@ class MatchView {
     said.mine = name(mine); said.opp = own >= 0 && !ours ? name(own) : ''; said.next = next >= 0 && next !== mine ? name(next) : '';
     // where nothing may be written: the men, and the ball above all
     A.men.forEach((m, n) => { const b = this.bodies[n]; b[0] = this.px(m.x - 1.35); b[1] = this.py(m.y - 6.3); b[2] = 2.7 * k; b[3] = 6.9 * k; b[4] = m.i; });
-    const r = Math.max(B.r * k, BALL_PX) + 3, ball = [this.px(B.X) - r, this.py(B.Y) - r, 2 * r, 2 * r], size = this.W >= ROOM ? 14 : 13;
+    const r = Math.max(B.r * k, BALL_PX) + 3, ball = [this.px(B.X) - r, this.py(B.Y) - r, 2 * r, 2 * r], size = this.W >= ROOM ? Math.round(Math.min(21, Math.max(14, this.W / 92))) : 13;
     // the man with the ball: a small arrow over his head
     if (c && own >= 0 && f.phase !== 'goal') { const j = A.men[own].j; this.arrow(c, this.px(j.x[3]), this.py(j.y[3] - 1.55) - (this.reduced() ? 0 : 1.5 * Math.sin(this.t / 170)), Math.max(5, 0.72 * k), ours ? PAPER : this.kits[1 - me].shirt); }
     if (f.phase !== 'goal') {
       this.gauge(c, f, mine, k, said, ball);
-      if (c && !f.hand) this.strap(c, 'mine', mine, said.mine, PAPER, INK, size, k, ball);
-      if (c && said.opp) this.strap(c, 'opp', own, said.opp, INK, this.kits[1 - me].shirt, size, k, ball);
-      if (c && said.next) this.strap(c, 'next', next, said.next, INK, PAPER, size, k, ball);
+      if (c && !f.hand) this.strap(c, 'mine', mine, said.mine, GOLD, PLATE, size, k, ball);
+      if (c && said.opp) this.strap(c, 'opp', own, said.opp, '#ffffff', PLATE_OPP, size, k, ball);
+      if (c && said.next) this.strap(c, 'next', next, said.next, '#ffffff', PLATE, size, k, ball);
     } else this.spot.hidden = true;
     if (f.phase === 'play') this.away(c, f, said, size, ball);
     if (c) this.styles(c, f, k, ball);
@@ -308,8 +330,8 @@ class MatchView {
     let s = this.words.get(key);
     if (s) return s;
     const font = `800 ${size}px "Gothic A1", "Pretendard", sans-serif`; this.ctx.font = font;
-    const w = Math.ceil(this.ctx.measureText(text).width) + 12, h = size + 7, pic = this.sheet(w * this.dpr, h * this.dpr), g = pic.getContext('2d');
-    g.scale(this.dpr, this.dpr); g.fillStyle = paper; g.beginPath(); g.moveTo(3, 0); g.lineTo(w, 0); g.lineTo(w - 3, h); g.lineTo(0, h); g.closePath(); g.fill();
+    const w = Math.ceil(this.ctx.measureText(text).width) + size, h = size + 7, pic = this.sheet(w * this.dpr, h * this.dpr), g = pic.getContext('2d');
+    g.scale(this.dpr, this.dpr); g.fillStyle = paper; pill(g, 0, 0, w, h); g.fill();
     g.font = font; g.fillStyle = ink; g.textBaseline = 'middle'; g.textAlign = 'center'; g.fillText(text, w / 2, h / 2 + size * 0.06);
     if (this.words.size > 80) this.words.clear();
     this.words.set(key, s = { pic, w, h });
@@ -369,13 +391,13 @@ class MatchView {
     if (ready < 1) this.waited = this.t;
     if (!c || (!hand && ready >= 1 && !(this.t - this.waited < 420))) return;
     this.boxes.push([x, y, w, h, 'gauge']); c.globalAlpha = a;
-    c.fillStyle = INK; c.fillRect(x, y, w, h);
-    const bars = hand ? 11 : 7, share = hand ? hand.power : ready, step = (w - 6 - h * 0.3) / bars, tall = h - 5, lean = tall * 0.42;
+    c.fillStyle = PLATE; pill(c, x, y, w, h); c.fill();
+    const bars = hand ? 11 : 7, share = hand ? hand.power : ready, step = (w - h * 0.9) / bars, tall = h - 5;
     for (let q = 0; q < bars; q++) {
-      const on = Math.max(0, Math.min(1, share * bars - q)), x0 = x + 3 + q * step, bw = step - 2.4;
+      const on = Math.max(0, Math.min(1, share * bars - q)), x0 = x + h * 0.45 + 0.8 + q * step, bw = step - 1.6;
       for (const [part, ink] of [[1, DIM], [on, hand ? ((q + 0.5) / bars > SHOT_FROM ? GOLD : PAPER) : GREEN]]) {
         if (part <= 0) continue;
-        c.fillStyle = ink; c.beginPath(); c.moveTo(x0 + lean, y + 2.5); c.lineTo(x0 + lean + bw * part, y + 2.5); c.lineTo(x0 + bw * part, y + 2.5 + tall); c.lineTo(x0, y + 2.5 + tall); c.closePath(); c.fill();
+        c.fillStyle = ink; c.fillRect(x0, y + 2.5, bw * part, tall);
       }
     }
     c.globalAlpha = 1;
@@ -392,7 +414,7 @@ class MatchView {
       if (x > v.x && x < v.x + v.w && y > v.y - 1 && y < v.y + v.h + 1.5) continue;
       said.offs.push(who);
       if (!c) continue;
-      const s = this.word(who, PAPER, INK, size - 1), w = s.w + 13, h = s.h, px = this.px(x), py = this.py(y), left = px < 0, right = px > W, up = py < 0;
+      const s = this.word(who, '#ffffff', 'rgba(0,0,0,0)', size - 1), w = s.w + 13, h = s.h, px = this.px(x), py = this.py(y), left = px < 0, right = px > W, up = py < 0;
       tabs.push({ q, s, w, h, left, right, up, x: left ? 0 : right ? W - w : Math.max(4, Math.min(W - w - 4, px - w / 2)), y: left || right ? Math.max(4, Math.min(H - h - 4, py - h / 2)) : up ? 0 : H - h });
     }
     // one after the other along their edge, each as near to his place as there is room; those above and below stand between the ones at the sides
@@ -411,8 +433,8 @@ class MatchView {
       const dir = t.left ? Math.PI : t.right ? 0 : t.up ? -Math.PI / 2 : Math.PI / 2, ax = t.right ? t.x + t.w - 7 : t.x + 7, ay = t.y + t.h / 2;
       // (a man at the edge shows through the tab that lies on him)
       const on = this.bodies.some((b) => b[0] + b[2] / 2 > 0 && b[0] + b[2] / 2 < W && b[1] + b[3] > 0 && b[1] < H && b[0] < t.x + t.w && b[0] + b[2] > t.x && b[1] < t.y + t.h && b[1] + b[3] > t.y), thin = this.thin; thin[t.q] = Math.max(0, Math.min(1, (thin[t.q] || 0) + (on ? 1 : -1) * (this.dt / 160))); c.globalAlpha = 1 - 0.5 * thin[t.q];
-      c.fillStyle = INK; c.fillRect(t.x, t.y, t.w, t.h); c.drawImage(t.s.pic, t.right ? t.x : t.x + 13, t.y, t.s.w, t.s.h);
-      c.fillStyle = PAPER; c.beginPath(); for (const o of [0, 2.3, -2.3]) { const X = ax + Math.cos(dir + o) * 5, Y = ay + Math.sin(dir + o) * 5; if (o) c.lineTo(X, Y); else c.moveTo(X, Y); } c.closePath(); c.fill();
+      c.fillStyle = PLATE; pill(c, t.x, t.y, t.w, t.h); c.fill(); c.drawImage(t.s.pic, t.right ? t.x : t.x + 13, t.y, t.s.w, t.s.h);
+      c.fillStyle = GOLD; c.beginPath(); for (const o of [0, 2.3, -2.3]) { const X = ax + Math.cos(dir + o) * 5, Y = ay + Math.sin(dir + o) * 5; if (o) c.lineTo(X, Y); else c.moveTo(X, Y); } c.closePath(); c.fill();
       c.globalAlpha = 1; this.boxes.push([t.x, t.y, t.w, t.h, 'tab']);
     });
   }
@@ -461,6 +483,9 @@ class MatchView {
 
   destroy() {
     if (this.watch) this.watch.disconnect();
+    if (this.dots) this.dots.removeEventListener('change', this.onDots);
+    if (this.doc.fonts && this.doc.fonts.removeEventListener) this.doc.fonts.removeEventListener('loadingdone', this.fresh);
+    if (this.canvas.removeEventListener) this.canvas.removeEventListener('contextrestored', this.back);
     if (this.win.__ldtView === this.said) delete this.win.__ldtView;
     this.scenery.destroy(); this.sprites.clear(); this.words.clear(); this.canvas.remove(); this.spot.remove(); this.ctx = null;
   }
