@@ -26,7 +26,7 @@
 import * as L from './logic.js';
 import * as G from './league.js';
 import { esc, fmt } from './components.js';
-import { shakeOf } from './ui.js';
+import { calmHands, shakeOf } from './ui.js';
 import { icon } from './art.js';
 import { onDuelLine, sendDuelLine } from './hub.js';
 import { BET_CHOICES, cleanBet, createCalls, createSession, createPractice } from './live-net.js';
@@ -150,6 +150,12 @@ function writeBeat(b) {
 }
 /** The page goes away in the middle of a match (or of a tournament, cup4.js): the next start of the game says what it cost. */
 export function noteLeft(k, n) { writeBeat({ k, n, left: 1 }); }
+
+/**
+ * A stadium match is about to open in this tab. Said before its save is stored (stadium.js kickOff): the other windows look at the
+ * match the moment they hear of that save, and would book one that nobody plays as given up.
+ */
+export function claimMatch() { writeBeat({ k: '', n: 0 }); }
 
 /** A match is being played in another tab of this browser right now. */
 export function playedElsewhere() {
@@ -458,8 +464,10 @@ class LiveScreen {
     this.hand = params.hand ? params.hand : null;
     this.counts = !!this.hand && !this.hand.friendly;
     this.friend = this.hand && params.friend ? params.friend : null;
+    this.lost = false;       // the match is another window's by now (league.js handBack): its beat is left alone
     this.notedAt = -1;
     this.noted = '';
+    this.kept = this.counts ? G.handKept(app.save) : null;   // the match as it was opened: an older version in another tab may drop it from the save
     this.practice = !!params.practice || !!this.hand;
     // a 친선 경기 with a friend: two people play, and nothing counts either
     // 코인 내기: this many coins from each, taken at the kick-off; the winner gets both back at the end. Such a
@@ -940,7 +948,7 @@ class LiveScreen {
         <div class="lv-keysig" id="lv-keysig" aria-hidden="true"><span class="lv-kcap" id="lv-kcap-space" hidden><kbd>스페이스</kbd><b></b></span><span class="lv-kcap" id="lv-kcap-shift" hidden><kbd>Shift</kbd><b>드리블</b></span></div>
         <p class="lv-banner" id="lv-banner">${this.practice ? '준비' : '상대와 연결하는 중이에요'}</p>
         ${howHTML()}
-        <div class="lv-end" id="lv-end" hidden><p class="lv-end-text" id="lv-end-text" role="status"></p><div class="lv-end-btns">${this.friendly ? '' : `<button type="button" class="btn btn-primary" data-act="again">${tabler('rotate-clockwise', 18)}<span>다시 연습</span></button>`}<button type="button" class="btn ${this.friendly ? 'btn-primary' : 'btn-ghost'}" data-act="back">${this.fromFriends ? '친구 목록으로' : '온라인 대전으로'}</button></div></div>
+        <div class="lv-end" id="lv-end" hidden><p class="lv-end-text" id="lv-end-text" role="status" tabindex="-1"></p><div class="lv-end-btns">${this.friendly ? '' : `<button type="button" class="btn btn-primary" data-act="again">${tabler('rotate-clockwise', 18)}<span>다시 연습</span></button>`}<button type="button" class="btn ${this.friendly ? 'btn-primary' : 'btn-ghost'}" data-act="back">${this.fromFriends ? '친구 목록으로' : '온라인 대전으로'}</button></div></div>
       </div>
       <div class="lv-pad" id="lv-pad">
         <div class="lv-stick" id="lv-stick" role="application" aria-label="이동 스틱"><i class="lv-knob" id="lv-knob" aria-hidden="true"></i></div>
@@ -950,7 +958,7 @@ class LiveScreen {
           <button type="button" class="lv-btn is-b" id="lv-b">${tabler('ball-football', 20)}슛<small>태클</small></button>
         </div>
       </div>
-      <p class="lv-help" id="lv-help">이동 <b>방향키</b> 또는 <b>W A S D</b> · <b>스페이스</b> 짧게 누르면 패스, 길게 누르면 슛, 공이 없을 때는 태클, 공이 떠서 올 때는 점프 헤딩. 오래 누를수록 선수 아래의 슛 게이지가 차서 더 세게 차요. 앞에 있는 동료 쪽으로 방향을 누른 채 패스하면 스루 패스. 공을 가지고 <b>Shift</b>(또는 <b>C</b>)를 누르면 드리블로 수비수를 뚫고 나가요. 공이 없을 때 <b>Shift</b>를 누르고 있으면 전력 질주, <b>Q</b>는 선수 교체. 플레이스타일이 있는 선수는 이름 옆에 로고가 보이고, 발동되면 그 선수 옆에 로고가 떠요. 공을 가진 선수, 공에 가장 가까운 선수를 내가 움직여요${this.hand ? (this.counts ? '. 이 점수가 그대로 경기 결과, 중간에 나가면 0 : 3 패배예요' : '. 친선 경기라서 코인과 트로피는 그대로예요') : this.practice ? '. 연습이라 보상과 기록은 없어요' : this.cup ? '. 온라인 토너먼트라서 지면 탈락이에요' : this.bet > 0 ? '. 이기면 건 코인을 모두 가져가요' : this.fromFriends ? '. 친선 경기라서 코인과 트로피는 그대로예요' : this.friendly ? '. 코인과 트로피는 그대로예요' : half && G.BESTXI_HALVES ? '. 베스트 VII라서 보상과 트로피가 절반이에요' : ''}.</p>
+      <p class="lv-help" id="lv-help"><span class="lv-help-k">이동 <b>방향키</b> 또는 <b>W A S D</b> · <b>스페이스</b> 짧게 누르면 패스, 길게 누르면 슛, 공이 없을 때는 태클, 공이 떠서 올 때는 점프 헤딩. 오래 누를수록 선수 아래의 슛 게이지가 차서 더 세게 차요. 앞에 있는 동료 쪽으로 방향을 누른 채 패스하면 스루 패스. 공을 가지고 <b>Shift</b>(또는 <b>C</b>)를 누르면 드리블로 수비수를 뚫고 나가요. 공이 없을 때 <b>Shift</b>를 누르고 있으면 전력 질주, <b>Q</b>는 선수 교체. 플레이스타일이 있는 선수는 이름 옆에 로고가 보이고, 발동되면 그 선수 옆에 로고가 떠요. </span>공을 가진 선수, 공에 가장 가까운 선수를 내가 움직여요${this.hand ? (this.counts ? '. 이 점수가 그대로 경기 결과, 중간에 나가면 0 : 3 패배예요' : '. 친선 경기라서 코인과 트로피는 그대로예요') : this.practice ? '. 연습이라 보상과 기록은 없어요' : this.cup ? '. 온라인 토너먼트라서 지면 탈락이에요' : this.bet > 0 ? '. 이기면 건 코인을 모두 가져가요' : this.fromFriends ? '. 친선 경기라서 코인과 트로피는 그대로예요' : this.friendly ? '. 코인과 트로피는 그대로예요' : half && G.BESTXI_HALVES ? '. 베스트 VII라서 보상과 트로피가 절반이에요' : ''}.</p>
     </div>`;
     this.showHow(true, this.hold ? 0 : howSeen() < HOW_FIRST_N ? HOW_FIRST_MS : HOW_LATER_MS);
     this.drawHow();
@@ -988,7 +996,7 @@ class LiveScreen {
     // the page goes away (closed, reloaded): that is leaving the match. The other player hears it at once - and has his
     // win, not "the line broke at 0 : 0" -, and what it cost me is told at the next start (noteLeft)
     // (a match of the 경기장 may be gone on with once: where it stands is noted, league.js handPlace)
-    this.onHide = () => { if (this.counts && !this.ended) { this.note(true); writeBeat(null); } if (this.practice || this.ended) return; this.closing = true; try { this.session.leave(); } catch (err) { /* gone */ } };
+    this.onHide = () => { if (this.counts && !this.ended) { this.note(true); if (!this.lost) writeBeat(null); } if (this.practice || this.ended) return; this.closing = true; try { this.session.leave(); } catch (err) { /* gone */ } };
     this.win.addEventListener('pagehide', this.onHide);
     this.root.onclick = (e) => {
       const b = e.target.closest('[data-act]');
@@ -1168,11 +1176,12 @@ class LiveScreen {
   /** What is at stake in this match, for BEAT_KEY: [kind, coins]. */
   stake() { return this.cup ? ['cup', Number(this.cup.fee) || 0] : this.bet > 0 ? ['bet', this.bet] : ['', 0]; }
   /** "This match is on", said again and again to the other tabs of this browser. */
-  beat() { const [k, n] = this.stake(); writeBeat({ k, n }); }
+  beat() { if (this.lost) return; const [k, n] = this.stake(); writeBeat({ k, n }); }
   beatOff() {
     if (!this.beatT) return;
     clearInterval(this.beatT);
     this.beatT = 0;
+    if (this.lost) return;   // (the window that plays it now would lose it as given up)
     const [k, n] = this.stake();
     if (this.closing && k) noteLeft(k, n); else writeBeat(null);
   }
@@ -1185,6 +1194,9 @@ class LiveScreen {
     if (!this.raf) this.frame();   // a page that draws no frames (a test) still shows the newest one
   }
 
+  /** The match of this screen still waits in `save` for it (league.js handBack). */
+  owns(save) { this.lost = !G.handBack(save, this.kept); return !this.lost; }
+
   /** Where the match stands goes into the save: at every goal, at a new part of it, every NOTE_S seconds, and when the page goes away. */
   note(now) {
     const f = this.last;
@@ -1192,7 +1204,7 @@ class LiveScreen {
     const key = `${f.goals.length} ${f.et} ${f.phase === 'pens'}`;
     if (!now && key === this.noted && f.clock - this.notedAt < NOTE_S) return;
     this.noted = key; this.notedAt = f.clock;
-    if (!G.handPlace(this.app.save, { clock: f.clock, et: !!f.et, pens: f.phase === 'pens', goals: f.goals })) return;
+    if (!this.owns(this.app.save) || !G.handPlace(this.app.save, { clock: f.clock, et: !!f.et, pens: f.phase === 'pens', goals: f.goals })) return;
     try { this.app.store.save(this.app.save); } catch (err) { console.error('[live] store.save', err); }
   }
 
@@ -1318,7 +1330,7 @@ class LiveScreen {
     // the match is over: the question before leaving, the keys, the picture and the microphone go off with it
     if (this.leaveDlg) { const dlg = this.leaveDlg; this.leaveDlg = null; try { dlg.close(false); } catch (err) { /* closed */ } }
     this.input.letGo();
-    this.beatOff();
+    if (!this.counts) this.beatOff();   // (a match that counts: once its result is stored, or another window would book it as given up)
     this.voiceDown();
     this.hold = false;   // nothing waits for a 확인 any more
     this.drawHow();
@@ -1327,7 +1339,7 @@ class LiveScreen {
     if (stopped) stopped.hidden = true;
     this.freeze();
     const app = this.app;
-    if (this.hand) { this.handOver(r); return; }
+    if (this.hand) { this.handOver(r); this.beatOff(); return; }
     if (this.practice) {
       // a 연습 changes nothing: its score stays on the screen with two ways on
       if (r.reason === 'quit') { this.later(() => { if (this.root.isConnected) app.go('stadium', { tab: 'online' }); }, 0); return; }
@@ -1340,8 +1352,7 @@ class LiveScreen {
       if (pad) pad.hidden = true;
       if (help) help.hidden = true;
       this.sfx(mine > theirs ? 'record' : 'stop');
-      const first = this.$('#lv-end .btn');
-      if (first) { try { first.focus({ preventScroll: true }); } catch (err) { /* ignore */ } }
+      this.atEnd();
       return;
     }
     if (this.cup) {
@@ -1379,8 +1390,7 @@ class LiveScreen {
       if (pad) pad.hidden = true;
       if (help) help.hidden = true;
       this.sfx(mine > theirs ? 'record' : 'stop');
-      const first = this.$('#lv-end .btn');
-      if (first) { try { first.focus({ preventScroll: true }); } catch (err) { /* ignore */ } }
+      this.atEnd();
       return;
     }
     if (!r.started || !this.started) {
@@ -1398,6 +1408,13 @@ class LiveScreen {
     this.later(() => { if (this.root.isConnected) app.go('stadium', { tab: 'online', shown: res && res.ok ? res : null }); }, r.reason === 'full' ? 1600 : 400);
   }
 
+  /** The score on the pitch has the focus, not its first button: Space may still be under way for a pass. Tab leads to the buttons. */
+  atEnd() {
+    const box = this.$('#lv-end'), text = this.$('#lv-end-text');
+    if (box && !this.app.fast) calmHands(box);
+    if (text) { try { text.focus({ preventScroll: true }); } catch (err) { /* ignore */ } }
+  }
+
   /** The end of a 직접 하는 경기: the played score is booked, once, and the 경기장 screen shows the result. Left in the middle it is a 0:3 defeat. */
   handOver(r) {
     if (this.settled) return;
@@ -1408,15 +1425,32 @@ class LiveScreen {
       const live = { ...liveResult(r.teams, r.score, r.goals, 0), pk: r.pk, mom: null };
       const best = full && r.stats ? bestPlayer(r.stats) : -1, man = best >= 0 ? r.teams[best < N ? 0 : 1].players[best % N] : null;
       if (man) live.mom = { team: best < N ? 'DT' : 'OP', id: man.id, name: man.name };
-      res = !this.counts ? G.finishHandFriendly(app.save, this.at, this.friend, live) : full ? G.finishHandMatch(app.save, live, app.now()) : G.forfeitHandMatch(app.save, app.now());
-      if (this.counts) { try { app.store.save(app.save); } catch (err) { console.error('[live] store.save', err); } }
-      if (!full) app.toast('경기를 나가서 0 : 3 패배', { kind: 'bad' });
+      res = !this.counts ? G.finishHandFriendly(app.save, this.at, this.friend, live) : this.book((save) => (full ? G.finishHandMatch(save, live, app.now()) : G.forfeitHandMatch(save, app.now())));
+      if (this.counts && !res.ok) app.toast(`이 경기는 기록되지 않음 · 다른 탭에서 ${G.handMatch(app.save) ? '이어서 한' : '이미 끝난'} 경기`, { kind: 'bad' });
+      else if (!full) app.toast('경기를 나가서 0 : 3 패배', { kind: 'bad' });
     }
     const banner = this.$('#lv-banner');
     if (banner && full) { banner.hidden = false; banner.textContent = '경기 종료'; banner.dataset.kind = 'over'; }
     this.pkPaint(null);
     if (full) this.sfx(res && res.match && res.match.winner === 'DT' ? 'record' : 'stop');
     this.later(() => { if (this.root.isConnected) app.go('stadium', { tab, shown: res && res.ok ? res : null }); }, full && !app.fast ? 1600 : 0);
+  }
+
+  /**
+   * Books a match that counts, once, on the newest save there is: another tab may have stored one meanwhile, and an older version's
+   * has lost the match (league.js handBack). A save that is refused all the same is taken over, and it is booked on that one.
+   */
+  book(settle) {
+    const app = this.app;
+    for (let k = 0; k < 3; k++) {
+      try { if (typeof app.syncFromOtherTab === 'function') app.syncFromOtherTab(); } catch (err) { console.error('[live] sync', err); }
+      const save = app.save;
+      if (!this.owns(save)) break;
+      const res = settle(save);
+      try { app.store.save(save); } catch (err) { console.error('[live] store.save', err); }
+      if (app.save === save) return res;
+    }
+    return { ok: false };
   }
 
   /**

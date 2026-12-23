@@ -770,8 +770,25 @@ dialog.dlg::backdrop { background: rgba(4, 5, 4, .74); }
 .bgm-now-t b { overflow: hidden; font: 800 calc(15px * var(--fz))/1.3 var(--f-body); text-overflow: ellipsis; white-space: nowrap; }
 .bgm-now-t i { overflow: hidden; color: var(--ink); font: 400 calc(13px * var(--fz))/1.3 var(--f-body); font-style: normal; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 560px) { .bgm-now { bottom: 76px; } }
-/* the hand-played match on a narrow (touch) screen: the stick is in that corner, the tag goes up */
-@media (max-width: 760px) { body[data-view="live"] .bgm-now { top: 64px; bottom: auto; } }
+/* the hand-played match on a narrow (touch) screen: pitch and controls stand above, the corner under them is free; on a low one they
+   reach down to it and the tag is away */
+@media (max-width: 760px) {
+  body[data-view="live"] .bgm-now { bottom: max(12px, env(safe-area-inset-bottom)); }
+  body[data-view="live"] .lv.wrap { padding-bottom: 80px; }
+}
+@media (max-width: 760px) and (max-height: 639px) { body[data-view="live"] .bgm-now { display: none; } }
+/* ... and on a tablet held sideways it keeps to the left of the stick */
+@media (min-width: 761px) and (min-aspect-ratio: 1/1) and (pointer: coarse), (min-width: 761px) and (min-aspect-ratio: 1/1) and (hover: none) {
+  body[data-view="live"] .bgm-now { max-width: min(320px, calc(50vw - 308px)); }
+  :root[data-pad="2"] body[data-view="live"] .bgm-now { max-width: min(320px, calc(50vw - 348px)); }
+}
+@media (max-width: 919px) and (min-aspect-ratio: 1/1) and (pointer: coarse), (max-width: 919px) and (min-aspect-ratio: 1/1) and (hover: none) {
+  body[data-view="live"] .bgm-now { display: none; }
+}
+/* the 조작법 card reaches down to it there: its 확인 is not covered */
+@media (max-width: 999px), (hover: none), (pointer: coarse) {
+  body[data-view="live"]:has(#lv-how:not([hidden])) .bgm-now { opacity: 0; }
+}
 /* the hand-played match on a wide screen: the pitch reaches the bottom corners, so the tag goes into the top bar,
    between the logo and the coins, as one line */
 @media (min-width: 1000px) and (hover: hover) and (pointer: fine) {
@@ -5699,6 +5716,7 @@ dialog.dlg:has(> .dlg-body > .dr-fpick) { width: min(640px, calc(100% - 32px)); 
 .st-g-min { font-size: calc(17px * var(--fz)); min-width: 2.2em; }
 .st-g-ball { display: inline-grid; opacity: .8; }
 #st-result { width: 100%; max-width: 640px; }
+#st-result:focus { outline: none; }   /* (the focus waits there after a match, stadium.js finishReveal: nothing to press) */
 .st-res { display: grid; gap: 12px; padding: 16px; border-radius: 12px; background: var(--panel); border: 2px solid var(--line); text-align: center; }
 .st-res.is-w { border-color: var(--green); }
 .st-res.is-l { border-color: var(--danger); }
@@ -6172,7 +6190,7 @@ claude-header.is-lobby { display: none; }
 .lob-chat-note { margin: 0 4px 6px; color: var(--muted); font: 400 calc(13px * var(--fz))/1.45 var(--f-body); }
 .lob-chat-note.is-off { color: #f5a524; }
 .lob .lob-chat-line {
-  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 8px; align-items: baseline; min-height: 44px; padding: 5px 8px;
+  flex: none; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 8px; align-items: baseline; min-height: 44px; padding: 5px 8px;
   border: 0; border-radius: 8px; background: transparent; color: var(--paper); text-align: left;
 }
 .lob .lob-chat-line:hover { background: #2a2a2a; }
@@ -6476,7 +6494,7 @@ body[data-view="lobby"] .lab-say { right: calc(var(--foot-x) + 100 * max(1px, va
   .lob-sp { padding: 4px; gap: 3px; }
   .lob-center { --board: min(38cqw, 79cqh); }
   .lob-copy { padding: 8px 9px 0; }
-  .lob-eyebrow { font-size: 13px; }
+  .lob-eyebrow { width: min-content; font-size: 13px; line-height: 1.05; }   /* short lines beside the board */
   .lob-xi { left: 42.5%; top: 50%; }
   .lob-center { --side: calc(57.5cqw - var(--board) / 2 - 12px); }
   /* 전체 채팅 and 순위표 side by side over the 대표 선수 */
@@ -6528,7 +6546,22 @@ body[data-view="lobby"] .lab-say { right: calc(var(--foot-x) + 100 * max(1px, va
   body[data-view="lobby"]:has(.lob-chat-panel:not([hidden])) .lab-fab { visibility: hidden; }
 }
 
+/* ... a narrow one: only what fits is written */
+@media (max-height: 519px) and (max-width: 799px) {
+  .lob .lob-chat-bar { justify-content: center; padding: 0 3px; }
+  .lob-chat-bar svg { display: none; }
+  .lob .lob-rank { gap: 4px; padding: 0 3px; }
+  .lob-step:not(.is-on) small, .lob-play-tx small { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
+@media (max-height: 519px) and (max-width: 599px) {
+  .lob-chat-bar-tx b { text-align: center; line-height: 1.15; white-space: normal; }
+  .lob .lob-rank svg, .lob-play-ic { display: none; }
+}
+
 /* ... with the browser's bars open: lower rows, so that 플레이 stays whole */
+@media (max-height: 339px) {
+  .lob-man { display: none; }   /* the smallest phones: too little room above 전체 채팅 to stand in */
+}
 @media (max-height: 363px) {
   .lob { grid-template-rows: 44px minmax(206px, 1fr) var(--foot-row, 52px); }
   .lob:has(.lob-sub:not([hidden])) { --foot-row: 66px; }
@@ -7989,6 +8022,14 @@ dialog.trd-dlg.is-pick { height: min(760px, calc(100% - 32px)); }
 .lv.wrap { max-width: none; padding-inline: 12px; padding-bottom: 12px; }
 /* under the pitch a touch screen has its controls, and a narrow window has the song tag in its corner */
 @media (max-width: 999px), (pointer: coarse), (hover: none) { .lv { --lv-chrome: 206px; } }
+/* fingers on a screen that is wider than high (a tablet; a phone has its own arrangement, below): the height decides how large the
+   pitch is, so the controls are counted whole, and the row of the voice buttons where it stands */
+@media (min-aspect-ratio: 1/1) and (pointer: coarse), (min-aspect-ratio: 1/1) and (hover: none) {
+  .lv { --lv-pads: 136px; --lv-talk: 0px; --lv-chrome: calc(122px + var(--lv-pads) + var(--lv-talk)); }
+  :root[data-pad="2"] .lv { --lv-pads: 160px; }
+  .lv:has(.lv-voice:not([hidden])) { --lv-talk: 54px; }
+  .lv > .lv-help { display: none; }
+}
 .lv > .view-head {
   justify-self: center; align-items: center; flex-wrap: nowrap; gap: 10px;
   width: 100%; max-width: var(--lv-w); margin: 0; padding: 6px 0 0;
@@ -8213,6 +8254,7 @@ dialog.trd-dlg.is-pick { height: min(760px, calc(100% - 32px)); }
   border-radius: 12px; border: 1px solid var(--line); background: rgba(24, 24, 24, .95);
   box-shadow: 0 12px 32px rgba(0, 0, 0, .55); touch-action: manipulation;
 }
+.lv-end-text:focus { outline: none; }
 .lv-end-text { margin: 0; text-align: center; font: 800 16px/1.5 var(--f-body); }
 .lv-end-btns { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
 .lv-help { max-width: 760px; margin: 0; text-align: center; font-size: 14px; line-height: 1.6; color: var(--muted, #b3b3b3); }
@@ -8220,6 +8262,7 @@ dialog.trd-dlg.is-pick { height: min(760px, calc(100% - 32px)); }
 @media (pointer: coarse), (hover: none) {
   .lv-pad { display: grid; }
   .lv-help { font-size: 13px; }
+  .lv-help-k { display: none; }   /* the keys: the 조작법 card has the words for fingers */
 }
 @media (max-width: 480px) {
   .lv-board { padding: 6px 10px; gap: 8px; }
@@ -8278,7 +8321,7 @@ dialog.trd-dlg.is-pick { height: min(760px, calc(100% - 32px)); }
 .lv-paused[hidden] { display: none; }
 /* 승부차기 (2026-12-21): the score, the kicks so far, whose turn, and the three ways */
 .lv-pk {
-  position: absolute; left: 50%; bottom: 10px; z-index: 6; transform: translateX(-50%);
+  position: absolute; left: 50%; bottom: 10px; z-index: 6; transform: translateX(-50%); width: max-content;
   display: grid; justify-items: center; gap: 6px; padding: 12px 18px; border-radius: 14px; max-width: calc(100% - 16px);
   background: rgba(0, 0, 0, .84); border: 2px solid var(--green, #1ed760); color: #fff; text-align: center;
 }
@@ -8301,7 +8344,13 @@ dialog.trd-dlg.is-pick { height: min(760px, calc(100% - 32px)); }
 .lv-pk-b.is-on small { color: #0b3d1c; }
 .lv-pk-b:disabled { opacity: .55; cursor: default; }
 .lv-pk-b.is-on:disabled { opacity: 1; }
-@media (pointer: coarse), (hover: none) { .lv-pk-b small { display: none; } }
+@media (pointer: coarse), (hover: none) { .lv-pk-b small { display: none; } .lv-pk-b { align-content: center; } }
+/* (on an upright phone as wide as the picture: the three ways share the width) */
+@media (max-width: 560px) {
+  .lv-pk { width: min(340px, calc(100% - 16px)); padding: 10px 12px; }
+  .lv-pk-btns { width: 100%; }
+  .lv-pk-b { flex: 1 1 0; min-width: 0; padding-inline: 6px; }
+}
 /* 코인 내기: the amounts in the dialog that asks for a match */
 .lv-bet-h { margin: 0 0 8px; font: 900 16px/1.3 var(--f-body); display: flex; justify-content: space-between; gap: 12px; }
 .lv-bet-h span { font: 700 14px/1.3 var(--f-body); color: var(--muted, #b3b3b3); }
@@ -9714,6 +9763,7 @@ function redraw() {
     const top = old ? old.scrollTop : 0;
     const f = document.activeElement;
     const typed = f && f.id && old && old.contains(f) && f.matches('textarea, input:not([type="checkbox"]):not([type="radio"])') ? { id: f.id, value: f.value } : null;
+    const held = !typed && f && f.id && old && old.contains(f) && f.matches('button') ? f.id : '';
     // what the player chose on it (stadium.js place: the open tab, the team); else the same params object as before
     const at = current && typeof current.place === 'function' ? safe(() => current.place(), null) : null;
     go(app.viewId === 'draft' && !save.current && !save.lastResult ? 'lobby' : app.viewId, at ? { ...currentParams, ...at } : currentParams);
@@ -9724,6 +9774,9 @@ function redraw() {
       again.value = typed.value;
       again.focus({ preventScroll: true });
       again.dispatchEvent(new Event('input', { bubbles: true })); // the view's button beside it follows the text
+    } else if (held) {
+      const b = document.getElementById(held);   // the button the keyboard stood on
+      if (b && !b.disabled) b.focus({ preventScroll: true });
     }
   } catch (err) {
     console.error('[shell] redraw', err);
@@ -20791,6 +20844,37 @@ function handPlace(save, at) {
   return true;
 }
 
+const copyOf = (x) => JSON.parse(JSON.stringify(x));   // (structuredClone is missing in older browsers: no match would open there)
+
+/**
+ * A tab that still runs an older version knows nothing of save.league.lm: whatever it stores while a match is played in this tab drops
+ * the match from the save. So the screen that plays holds what handKept() gives at the kick-off (null when no match waits) and asks
+ * handBack() before it writes: true = that very match waits in the save, put back when it had vanished; false = it is settled
+ * already (played or given up in another tab), it was gone on with in another window while this one slept (`n`: who opened it last plays it;
+ * else a losing 이어서 하기 could be closed and the older score booked), or this is another save by now. Nothing is noted or booked then.
+ */
+function handKept(save) {
+  const p = lmOf(save);
+  return p ? { lm: copyOf(p.lm), played: lg(save).stat.p, won: p.run ? p.run.won : 0 } : null;
+}
+function handBack(save, kept) {
+  if (!isObj(save) || !kept) return false;
+  const g = lg(save), was = kept.lm;
+  if (isObj(g.lm)) {
+    if (g.lm.k !== was.k || g.lm.id !== was.id || g.lm.seed !== was.seed || g.lm.t !== was.t || g.lm.n !== was.n || !lmOf(save)) return false;
+    kept.lm = copyOf(g.lm);   // (how far it has come)
+    return true;
+  }
+  // every settled match has its row: one more of this kind and place since the kick-off is taken for this match, so it never counts twice
+  const since = g.stat.p - kept.played;
+  if (!(since >= 0) || since > g.log.length || g.log.slice(0, since).some((e) => e.k === was.k && e.id === was.id)) return false;
+  // and what the kick-off did must still stand in the save
+  const run = was.k === 'c' ? cupRun(save) : null;
+  if (was.k === 'c' ? !run || run.def.id !== was.id || run.at !== was.at || run.won !== kept.won : was.bx ? !isObj(g.bxd) : !g.used.includes(was.at)) return false;
+  g.lm = copyOf(was);
+  return !!lmOf(save);
+}
+
 /** 이어서 하기: opens the match that broke off once more. handMatch() or { ok: false } (then only forfeitHandMatch is left). */
 function resumeHandMatch(save) {
   const h = handMatch(save);
@@ -21811,7 +21895,7 @@ function matchShareText(res) {
   }
 }
 
-return { relegationLine, leagueInfo, promoteNow, seasonNo, seasonName, afterSeason, seasonRank, syncSeason, seasonEndText, seasonInfo, seasonDue, seasonLog, finishedTeams, BESTXI_AT, halfPrize, BESTXI_HALVES, bestXITeam, entryTeams, openTeam, openTeamCount, teamPower, RIVAL_STARS, rivalStars, lockText, currentSpecial, countdownText, feeOf, lossAt, stadiumList, specialNow, bestXIDay, BESTXI_DAY_MSG, playStadium, oppFor, cupOppFor, trialMatch, PK_ROUNDS, PK_MAX, shootout, pendingMatch, shootoutKick, shootoutOdds, autoShootout, HAND_OPENS, HAND_WIN, HAND_LOSS, handEdge, handMatch, startHandMatch, handPlace, resumeHandMatch, finishHandMatch, forfeitHandMatch, handFriendly, finishHandFriendly, packWaitText, addWinPack, packSlots, openWinPack, cupOffers, cupRun, cupDay, cupList, refreshCup, startCup, playCupRound, xiTeam, playFriendly, REC_WIN, CUP_REC_WIN, winOdds, teamOdds, teamCupOdds, oppRange, recOvr, cupOdds, cupRec, duelRivals, duelRival, duelOffer, playDuel, liveDuelTeam, practiceTeam, startLiveDuel, liveDuelPending, finishLiveDuel, forfeitLiveDuel, onlineSeats, ONLINE_ME, onlineRun, onlineOffer, startOnline, playOnlineRound, leagueSummary, matchShareText };
+return { relegationLine, leagueInfo, promoteNow, seasonNo, seasonName, afterSeason, seasonRank, syncSeason, seasonEndText, seasonInfo, seasonDue, seasonLog, finishedTeams, BESTXI_AT, halfPrize, BESTXI_HALVES, bestXITeam, entryTeams, openTeam, openTeamCount, teamPower, RIVAL_STARS, rivalStars, lockText, currentSpecial, countdownText, feeOf, lossAt, stadiumList, specialNow, bestXIDay, BESTXI_DAY_MSG, playStadium, oppFor, cupOppFor, trialMatch, PK_ROUNDS, PK_MAX, shootout, pendingMatch, shootoutKick, shootoutOdds, autoShootout, HAND_OPENS, HAND_WIN, HAND_LOSS, handEdge, handMatch, startHandMatch, handPlace, handKept, handBack, resumeHandMatch, finishHandMatch, forfeitHandMatch, handFriendly, finishHandFriendly, packWaitText, addWinPack, packSlots, openWinPack, cupOffers, cupRun, cupDay, cupList, refreshCup, startCup, playCupRound, xiTeam, playFriendly, REC_WIN, CUP_REC_WIN, winOdds, teamOdds, teamCupOdds, oppRange, recOvr, cupOdds, cupRec, duelRivals, duelRival, duelOffer, playDuel, liveDuelTeam, practiceTeam, startLiveDuel, liveDuelPending, finishLiveDuel, forfeitLiveDuel, onlineSeats, ONLINE_ME, onlineRun, onlineOffer, startOnline, playOnlineRound, leagueSummary, matchShareText };
 });
 
 // ---- ./sim.js ----
@@ -23971,7 +24055,7 @@ function withTimeout(make, ms) {
  *   getMany(uids)             -> Map(uid -> profile | null) of what could be read
  *   findByCode(code)          -> { ok: true, profiles: [...] } | { ok: false, reason }
  *   myId()                    -> the account id, or null
- *   mine()                    -> the account id this page wrote its profile under, '' before that
+ *   mine()                    -> the account id of this page, '' before the store has answered
  *   peek(uid)                 -> the cached profile, or undefined when never read
  */
 function createProfiles(o = {}) {
@@ -23988,12 +24072,16 @@ function createProfiles(o = {}) {
   const cache = new Map(); // uid -> { p: profile | null, at }
   let lastJson = '';
   let lastAt = -Infinity;
-  let lastUid = '';
+  let lastUid = '';           // the account the last write went to
+  let myUid = '';             // the account of the store's handle
+  const reading = new Map();  // uid -> the read under way: two parts of the game that ask at once share it
 
   async function handle() {
     try {
       const c = await o.cloud();
-      return c && c.db && typeof c.db.doc === 'function' && typeof c.uid === 'string' && ID_RE.test(c.uid) ? c : null;
+      if (!c || !c.db || typeof c.db.doc !== 'function' || typeof c.uid !== 'string' || !ID_RE.test(c.uid)) return null;
+      myUid = c.uid;
+      return c;
     } catch {
       return null;
     }
@@ -24040,6 +24128,12 @@ function createProfiles(o = {}) {
     if (hit && !fresh && t - hit.at < ttlMs) return { ok: true, profile: hit.p };
     const c = await handle();
     if (!c) return { ok: false, reason: 'none' };
+    if (!fresh && reading.has(uid)) return reading.get(uid);
+    const job = read(c, uid, hit);
+    reading.set(uid, job);
+    try { return await job; } finally { if (reading.get(uid) === job) reading.delete(uid); }
+  }
+  async function read(c, uid, hit) {
     try {
       const snap = await withTimeout(() => c.db.doc(`${PROFILE_COLLECTION}/${uid}`).get(), timeoutMs);
       const p = snap && snap.exists ? readProfile(snap.data(), uid, cards) : null;
@@ -24129,7 +24223,7 @@ function createProfiles(o = {}) {
   }
 
   return {
-    mine: () => lastUid,
+    mine: () => myUid,
     publish, get, getMany, findByCode, top, myId, peek: (uid) => (cache.has(uid) ? cache.get(uid).p : undefined),
     useNewest(fn) { newest = typeof fn === 'function' ? fn : null; },
   };
@@ -32379,6 +32473,7 @@ function paint(root) {
   else { const l = lines[lines.length - 1]; last.textContent = `${nameOf(l)}: ${l.text}`; }
   if (input) input.disabled = !okNow;
   if (send) send.disabled = !okNow;
+  if (!W.open) return;   // nobody sees the lines: they are written, and the speakers' pictures read (avatar.js), when the talk opens
   const note = '<p class="lob-chat-note">모두가 보는 채팅 · 전화번호, 주소 같은 개인 정보는 쓰지 마세요</p>';
   let html = note;
   if (!st || (!okNow && st.trying)) html += '<p class="lob-chat-note">전체 채팅에 연결하는 중이에요.</p>';
@@ -33249,6 +33344,36 @@ function installKeys(doc) {
   });
 }
 
+/* ------------------------------------------------------------------ hands that still play */
+
+/**
+ * What comes up when a match played by hand is over takes no press at first: who taps at the whistle would press its button before
+ * having seen the score. Space and Enter are dropped until they have been still for `ms`, a finger or the mouse for the first
+ * `ms`; a gamepad asks for [data-calm] (live-pad.js) and says 'calm' for a press it dropped. A click made by a script goes through.
+ */
+function calmHands(root, ms = 600) {
+  let until = performance.now() + ms;
+  const more = () => { until = performance.now() + ms; };
+  const drop = (e) => {
+    if (e.type === 'click' ? !e.isTrusted : e.code !== 'Space' && e.code !== 'Enter' && e.code !== 'NumpadEnter') return;
+    if (e.type !== 'click') more();
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  };
+  const kinds = ['click', 'keydown', 'keyup'];
+  const look = () => {
+    const left = until - performance.now();
+    if (left > 0) { setTimeout(look, left); return; }
+    for (const k of kinds) root.removeEventListener(k, drop, true);
+    root.removeEventListener('calm', more);
+    root.removeAttribute('data-calm');
+  };
+  for (const k of kinds) root.addEventListener(k, drop, true);
+  root.addEventListener('calm', more);
+  root.setAttribute('data-calm', '');
+  setTimeout(look, ms);
+}
+
 /* ------------------------------------------------------------------ the settings of this device */
 
 // They belong to the screen in front of the player, not to the account: a phone wants other buttons than the PC. The save knows
@@ -33283,7 +33408,7 @@ function applyDevice(root = document.documentElement) {
 /** How hard a match may shake the picture: 0, 0.5 or 1. 끔 in the save (settings.shake, the pause screen) still means 끔. */
 const shakeOf = (save) => (save && save.settings && save.settings.shake === false ? 0 : device().shake === 'weak' ? 0.5 : 1);
 
-return { choiceHTML, choose, installKeys, device, setDevice, applyDevice, shakeOf };
+return { choiceHTML, choose, installKeys, calmHands, device, setDevice, applyDevice, shakeOf };
 });
 
 // ---- ./update.js ----
@@ -33427,7 +33552,7 @@ __def("./version.js", function () {
 'use strict';
 // version.js - written by tools/stamp-version.mjs; do not edit by hand. The version of the files in game/
 // (update.js compares it with version.json on the server).
-const VERSION = '95a492388afd';
+const VERSION = 'a735c35eb945';
 
 return { VERSION };
 });
@@ -35036,7 +35161,7 @@ __def("./live.js", function () {
 const L = __req("./logic.js");
 const G = __req("./league.js");
 const { esc, fmt } = __req("./components.js");
-const { shakeOf } = __req("./ui.js");
+const { calmHands, shakeOf } = __req("./ui.js");
 const { icon } = __req("./art.js");
 const { onDuelLine, sendDuelLine } = __req("./hub.js");
 const { BET_CHOICES, cleanBet, createCalls, createSession, createPractice } = __req("./live-net.js");
@@ -35160,6 +35285,12 @@ function writeBeat(b) {
 }
 /** The page goes away in the middle of a match (or of a tournament, cup4.js): the next start of the game says what it cost. */
 function noteLeft(k, n) { writeBeat({ k, n, left: 1 }); }
+
+/**
+ * A stadium match is about to open in this tab. Said before its save is stored (stadium.js kickOff): the other windows look at the
+ * match the moment they hear of that save, and would book one that nobody plays as given up.
+ */
+function claimMatch() { writeBeat({ k: '', n: 0 }); }
 
 /** A match is being played in another tab of this browser right now. */
 function playedElsewhere() {
@@ -35468,8 +35599,10 @@ class LiveScreen {
     this.hand = params.hand ? params.hand : null;
     this.counts = !!this.hand && !this.hand.friendly;
     this.friend = this.hand && params.friend ? params.friend : null;
+    this.lost = false;       // the match is another window's by now (league.js handBack): its beat is left alone
     this.notedAt = -1;
     this.noted = '';
+    this.kept = this.counts ? G.handKept(app.save) : null;   // the match as it was opened: an older version in another tab may drop it from the save
     this.practice = !!params.practice || !!this.hand;
     // a 친선 경기 with a friend: two people play, and nothing counts either
     // 코인 내기: this many coins from each, taken at the kick-off; the winner gets both back at the end. Such a
@@ -35950,7 +36083,7 @@ class LiveScreen {
         <div class="lv-keysig" id="lv-keysig" aria-hidden="true"><span class="lv-kcap" id="lv-kcap-space" hidden><kbd>스페이스</kbd><b></b></span><span class="lv-kcap" id="lv-kcap-shift" hidden><kbd>Shift</kbd><b>드리블</b></span></div>
         <p class="lv-banner" id="lv-banner">${this.practice ? '준비' : '상대와 연결하는 중이에요'}</p>
         ${howHTML()}
-        <div class="lv-end" id="lv-end" hidden><p class="lv-end-text" id="lv-end-text" role="status"></p><div class="lv-end-btns">${this.friendly ? '' : `<button type="button" class="btn btn-primary" data-act="again">${tabler('rotate-clockwise', 18)}<span>다시 연습</span></button>`}<button type="button" class="btn ${this.friendly ? 'btn-primary' : 'btn-ghost'}" data-act="back">${this.fromFriends ? '친구 목록으로' : '온라인 대전으로'}</button></div></div>
+        <div class="lv-end" id="lv-end" hidden><p class="lv-end-text" id="lv-end-text" role="status" tabindex="-1"></p><div class="lv-end-btns">${this.friendly ? '' : `<button type="button" class="btn btn-primary" data-act="again">${tabler('rotate-clockwise', 18)}<span>다시 연습</span></button>`}<button type="button" class="btn ${this.friendly ? 'btn-primary' : 'btn-ghost'}" data-act="back">${this.fromFriends ? '친구 목록으로' : '온라인 대전으로'}</button></div></div>
       </div>
       <div class="lv-pad" id="lv-pad">
         <div class="lv-stick" id="lv-stick" role="application" aria-label="이동 스틱"><i class="lv-knob" id="lv-knob" aria-hidden="true"></i></div>
@@ -35960,7 +36093,7 @@ class LiveScreen {
           <button type="button" class="lv-btn is-b" id="lv-b">${tabler('ball-football', 20)}슛<small>태클</small></button>
         </div>
       </div>
-      <p class="lv-help" id="lv-help">이동 <b>방향키</b> 또는 <b>W A S D</b> · <b>스페이스</b> 짧게 누르면 패스, 길게 누르면 슛, 공이 없을 때는 태클, 공이 떠서 올 때는 점프 헤딩. 오래 누를수록 선수 아래의 슛 게이지가 차서 더 세게 차요. 앞에 있는 동료 쪽으로 방향을 누른 채 패스하면 스루 패스. 공을 가지고 <b>Shift</b>(또는 <b>C</b>)를 누르면 드리블로 수비수를 뚫고 나가요. 공이 없을 때 <b>Shift</b>를 누르고 있으면 전력 질주, <b>Q</b>는 선수 교체. 플레이스타일이 있는 선수는 이름 옆에 로고가 보이고, 발동되면 그 선수 옆에 로고가 떠요. 공을 가진 선수, 공에 가장 가까운 선수를 내가 움직여요${this.hand ? (this.counts ? '. 이 점수가 그대로 경기 결과, 중간에 나가면 0 : 3 패배예요' : '. 친선 경기라서 코인과 트로피는 그대로예요') : this.practice ? '. 연습이라 보상과 기록은 없어요' : this.cup ? '. 온라인 토너먼트라서 지면 탈락이에요' : this.bet > 0 ? '. 이기면 건 코인을 모두 가져가요' : this.fromFriends ? '. 친선 경기라서 코인과 트로피는 그대로예요' : this.friendly ? '. 코인과 트로피는 그대로예요' : half && G.BESTXI_HALVES ? '. 베스트 VII라서 보상과 트로피가 절반이에요' : ''}.</p>
+      <p class="lv-help" id="lv-help"><span class="lv-help-k">이동 <b>방향키</b> 또는 <b>W A S D</b> · <b>스페이스</b> 짧게 누르면 패스, 길게 누르면 슛, 공이 없을 때는 태클, 공이 떠서 올 때는 점프 헤딩. 오래 누를수록 선수 아래의 슛 게이지가 차서 더 세게 차요. 앞에 있는 동료 쪽으로 방향을 누른 채 패스하면 스루 패스. 공을 가지고 <b>Shift</b>(또는 <b>C</b>)를 누르면 드리블로 수비수를 뚫고 나가요. 공이 없을 때 <b>Shift</b>를 누르고 있으면 전력 질주, <b>Q</b>는 선수 교체. 플레이스타일이 있는 선수는 이름 옆에 로고가 보이고, 발동되면 그 선수 옆에 로고가 떠요. </span>공을 가진 선수, 공에 가장 가까운 선수를 내가 움직여요${this.hand ? (this.counts ? '. 이 점수가 그대로 경기 결과, 중간에 나가면 0 : 3 패배예요' : '. 친선 경기라서 코인과 트로피는 그대로예요') : this.practice ? '. 연습이라 보상과 기록은 없어요' : this.cup ? '. 온라인 토너먼트라서 지면 탈락이에요' : this.bet > 0 ? '. 이기면 건 코인을 모두 가져가요' : this.fromFriends ? '. 친선 경기라서 코인과 트로피는 그대로예요' : this.friendly ? '. 코인과 트로피는 그대로예요' : half && G.BESTXI_HALVES ? '. 베스트 VII라서 보상과 트로피가 절반이에요' : ''}.</p>
     </div>`;
     this.showHow(true, this.hold ? 0 : howSeen() < HOW_FIRST_N ? HOW_FIRST_MS : HOW_LATER_MS);
     this.drawHow();
@@ -35998,7 +36131,7 @@ class LiveScreen {
     // the page goes away (closed, reloaded): that is leaving the match. The other player hears it at once - and has his
     // win, not "the line broke at 0 : 0" -, and what it cost me is told at the next start (noteLeft)
     // (a match of the 경기장 may be gone on with once: where it stands is noted, league.js handPlace)
-    this.onHide = () => { if (this.counts && !this.ended) { this.note(true); writeBeat(null); } if (this.practice || this.ended) return; this.closing = true; try { this.session.leave(); } catch (err) { /* gone */ } };
+    this.onHide = () => { if (this.counts && !this.ended) { this.note(true); if (!this.lost) writeBeat(null); } if (this.practice || this.ended) return; this.closing = true; try { this.session.leave(); } catch (err) { /* gone */ } };
     this.win.addEventListener('pagehide', this.onHide);
     this.root.onclick = (e) => {
       const b = e.target.closest('[data-act]');
@@ -36178,11 +36311,12 @@ class LiveScreen {
   /** What is at stake in this match, for BEAT_KEY: [kind, coins]. */
   stake() { return this.cup ? ['cup', Number(this.cup.fee) || 0] : this.bet > 0 ? ['bet', this.bet] : ['', 0]; }
   /** "This match is on", said again and again to the other tabs of this browser. */
-  beat() { const [k, n] = this.stake(); writeBeat({ k, n }); }
+  beat() { if (this.lost) return; const [k, n] = this.stake(); writeBeat({ k, n }); }
   beatOff() {
     if (!this.beatT) return;
     clearInterval(this.beatT);
     this.beatT = 0;
+    if (this.lost) return;   // (the window that plays it now would lose it as given up)
     const [k, n] = this.stake();
     if (this.closing && k) noteLeft(k, n); else writeBeat(null);
   }
@@ -36195,6 +36329,9 @@ class LiveScreen {
     if (!this.raf) this.frame();   // a page that draws no frames (a test) still shows the newest one
   }
 
+  /** The match of this screen still waits in `save` for it (league.js handBack). */
+  owns(save) { this.lost = !G.handBack(save, this.kept); return !this.lost; }
+
   /** Where the match stands goes into the save: at every goal, at a new part of it, every NOTE_S seconds, and when the page goes away. */
   note(now) {
     const f = this.last;
@@ -36202,7 +36339,7 @@ class LiveScreen {
     const key = `${f.goals.length} ${f.et} ${f.phase === 'pens'}`;
     if (!now && key === this.noted && f.clock - this.notedAt < NOTE_S) return;
     this.noted = key; this.notedAt = f.clock;
-    if (!G.handPlace(this.app.save, { clock: f.clock, et: !!f.et, pens: f.phase === 'pens', goals: f.goals })) return;
+    if (!this.owns(this.app.save) || !G.handPlace(this.app.save, { clock: f.clock, et: !!f.et, pens: f.phase === 'pens', goals: f.goals })) return;
     try { this.app.store.save(this.app.save); } catch (err) { console.error('[live] store.save', err); }
   }
 
@@ -36328,7 +36465,7 @@ class LiveScreen {
     // the match is over: the question before leaving, the keys, the picture and the microphone go off with it
     if (this.leaveDlg) { const dlg = this.leaveDlg; this.leaveDlg = null; try { dlg.close(false); } catch (err) { /* closed */ } }
     this.input.letGo();
-    this.beatOff();
+    if (!this.counts) this.beatOff();   // (a match that counts: once its result is stored, or another window would book it as given up)
     this.voiceDown();
     this.hold = false;   // nothing waits for a 확인 any more
     this.drawHow();
@@ -36337,7 +36474,7 @@ class LiveScreen {
     if (stopped) stopped.hidden = true;
     this.freeze();
     const app = this.app;
-    if (this.hand) { this.handOver(r); return; }
+    if (this.hand) { this.handOver(r); this.beatOff(); return; }
     if (this.practice) {
       // a 연습 changes nothing: its score stays on the screen with two ways on
       if (r.reason === 'quit') { this.later(() => { if (this.root.isConnected) app.go('stadium', { tab: 'online' }); }, 0); return; }
@@ -36350,8 +36487,7 @@ class LiveScreen {
       if (pad) pad.hidden = true;
       if (help) help.hidden = true;
       this.sfx(mine > theirs ? 'record' : 'stop');
-      const first = this.$('#lv-end .btn');
-      if (first) { try { first.focus({ preventScroll: true }); } catch (err) { /* ignore */ } }
+      this.atEnd();
       return;
     }
     if (this.cup) {
@@ -36389,8 +36525,7 @@ class LiveScreen {
       if (pad) pad.hidden = true;
       if (help) help.hidden = true;
       this.sfx(mine > theirs ? 'record' : 'stop');
-      const first = this.$('#lv-end .btn');
-      if (first) { try { first.focus({ preventScroll: true }); } catch (err) { /* ignore */ } }
+      this.atEnd();
       return;
     }
     if (!r.started || !this.started) {
@@ -36408,6 +36543,13 @@ class LiveScreen {
     this.later(() => { if (this.root.isConnected) app.go('stadium', { tab: 'online', shown: res && res.ok ? res : null }); }, r.reason === 'full' ? 1600 : 400);
   }
 
+  /** The score on the pitch has the focus, not its first button: Space may still be under way for a pass. Tab leads to the buttons. */
+  atEnd() {
+    const box = this.$('#lv-end'), text = this.$('#lv-end-text');
+    if (box && !this.app.fast) calmHands(box);
+    if (text) { try { text.focus({ preventScroll: true }); } catch (err) { /* ignore */ } }
+  }
+
   /** The end of a 직접 하는 경기: the played score is booked, once, and the 경기장 screen shows the result. Left in the middle it is a 0:3 defeat. */
   handOver(r) {
     if (this.settled) return;
@@ -36418,15 +36560,32 @@ class LiveScreen {
       const live = { ...liveResult(r.teams, r.score, r.goals, 0), pk: r.pk, mom: null };
       const best = full && r.stats ? bestPlayer(r.stats) : -1, man = best >= 0 ? r.teams[best < N ? 0 : 1].players[best % N] : null;
       if (man) live.mom = { team: best < N ? 'DT' : 'OP', id: man.id, name: man.name };
-      res = !this.counts ? G.finishHandFriendly(app.save, this.at, this.friend, live) : full ? G.finishHandMatch(app.save, live, app.now()) : G.forfeitHandMatch(app.save, app.now());
-      if (this.counts) { try { app.store.save(app.save); } catch (err) { console.error('[live] store.save', err); } }
-      if (!full) app.toast('경기를 나가서 0 : 3 패배', { kind: 'bad' });
+      res = !this.counts ? G.finishHandFriendly(app.save, this.at, this.friend, live) : this.book((save) => (full ? G.finishHandMatch(save, live, app.now()) : G.forfeitHandMatch(save, app.now())));
+      if (this.counts && !res.ok) app.toast(`이 경기는 기록되지 않음 · 다른 탭에서 ${G.handMatch(app.save) ? '이어서 한' : '이미 끝난'} 경기`, { kind: 'bad' });
+      else if (!full) app.toast('경기를 나가서 0 : 3 패배', { kind: 'bad' });
     }
     const banner = this.$('#lv-banner');
     if (banner && full) { banner.hidden = false; banner.textContent = '경기 종료'; banner.dataset.kind = 'over'; }
     this.pkPaint(null);
     if (full) this.sfx(res && res.match && res.match.winner === 'DT' ? 'record' : 'stop');
     this.later(() => { if (this.root.isConnected) app.go('stadium', { tab, shown: res && res.ok ? res : null }); }, full && !app.fast ? 1600 : 0);
+  }
+
+  /**
+   * Books a match that counts, once, on the newest save there is: another tab may have stored one meanwhile, and an older version's
+   * has lost the match (league.js handBack). A save that is refused all the same is taken over, and it is booked on that one.
+   */
+  book(settle) {
+    const app = this.app;
+    for (let k = 0; k < 3; k++) {
+      try { if (typeof app.syncFromOtherTab === 'function') app.syncFromOtherTab(); } catch (err) { console.error('[live] sync', err); }
+      const save = app.save;
+      if (!this.owns(save)) break;
+      const res = settle(save);
+      try { app.store.save(save); } catch (err) { console.error('[live] store.save', err); }
+      if (app.save === save) return res;
+    }
+    return { ok: false };
   }
 
   /**
@@ -36533,7 +36692,7 @@ function resetLive() {
   if (screen) { try { screen.destroy(); } catch (err) { /* ignore */ } screen = null; }
 }
 
-return { askBet, linkFailText, BEAT_MS, BEAT_FRESH_MS, noteLeft, playedElsewhere, moveCoins, startLive, onCup, sendCup, callBusy, liveBusy, askLeave, cupCall, RING_MS, ring, HOW_FIRST_MS, HOW_LATER_MS, HOW_FIRST_N, inviteDuel, fairTeam, KEY_SIG_MS, liveView, resetLive };
+return { askBet, linkFailText, BEAT_MS, BEAT_FRESH_MS, noteLeft, claimMatch, playedElsewhere, moveCoins, startLive, onCup, sendCup, callBusy, liveBusy, askLeave, cupCall, RING_MS, ring, HOW_FIRST_MS, HOW_LATER_MS, HOW_FIRST_N, inviteDuel, fairTeam, KEY_SIG_MS, liveView, resetLive };
 });
 
 // ---- ./tabler.js ----
@@ -37133,6 +37292,8 @@ function padMenus(win, match = {}) {
     if (best) show(best);
   };
   const press = () => {
+    const calm = doc.querySelector('[data-calm]');   // the match has just ended and A was still the pass (ui.js calmHands)
+    if (calm) { calm.dispatchEvent(new win.Event('calm')); return; }
     const all = choices(doc), cur = doc.activeElement;
     if (cur && all.includes(cur)) { cur.click(); return; }
     // nothing chosen yet: where there is just one main button it is meant, else the choice begins
@@ -50789,7 +50950,8 @@ const { esc, fmt, coinHTML, miniCardHTML } = __req("./components.js");
 const { emblemSVG, icon, leagueBadgeSVG, stadiumArtSVG, goalSceneSVG, GOAL_GEOM, packArtSVG } = __req("./art.js");
 const { buildScenes } = __req("./highlight.js");
 const { createReel } = __req("./view/reel.js");
-const { inviteDuel, askBet, linkFailText, playedElsewhere } = __req("./live.js");
+const { inviteDuel, askBet, linkFailText, claimMatch, playedElsewhere } = __req("./live.js");
+const { calmHands } = __req("./ui.js");
 const { MATCH_SECONDS } = __req("./live-sim.js");
 const { openCup4 } = __req("./cup4.js");
 
@@ -51267,8 +51429,9 @@ class Screen {
     this.onLoading = false;   // 온라인 토너먼트: the other players are being read
     this.duelLoading = false; // 온라인 대전: a rival is being looked for
     this.filmRun = 0;         // counts films: an older one's awaits end when it changed
-    // a hand-played 온라인 대전 that has just ended (live.js): its settled result, shown without a reveal
-    if (params.shown && params.shown.ok && params.shown.match) { this.res = params.shown; this.revealed = true; this.dirty = true; }
+    // a match played by hand that has just ended (live.js): its settled result, shown without a reveal. `played` = the hands may still be at it
+    this.played = false;
+    if (params.shown && params.shown.ok && params.shown.match) { this.played = true; this.res = params.shown; this.revealed = true; this.dirty = true; }
     root.classList.add('st-view');
     root.onclick = (e) => this.onClick(e);
     root.onchange = (e) => this.onChange(e);
@@ -51481,8 +51644,10 @@ class Screen {
 
   /** The match that waits in the save is stored and opened on the match screen. */
   kickOff() {
-    const app = this.app;
-    try { app.store.save(app.save); } catch (err) { console.error('[stadium] store.save', err); }
+    const app = this.app, save = app.save;
+    claimMatch();
+    try { app.store.save(save); } catch (err) { console.error('[stadium] store.save', err); }
+    if (app.save !== save) return;   // refused: another window had stored a newer save, and the screen is drawn again from that one
     this.dirty = false;
     app.commit();
     app.go('live', { hand: true, open: true });
@@ -51498,7 +51663,7 @@ class Screen {
   }
 
   async askGiveUp() {
-    if (this.busy) return;
+    if (this.busy || this.inOtherTab()) return;
     this.busy = true;
     try {
       this.sfx('click');
@@ -51509,10 +51674,19 @@ class Screen {
     }
   }
 
+  /** The match that waits is being played in another window: nothing is done to it here. */
+  inOtherTab() {
+    if (!playedElsewhere()) return false;
+    this.app.toast('다른 탭에서 진행 중인 경기', { kind: 'bad' });
+    this.draw();
+    return true;
+  }
+
   /** The match that waits is lost 0:3, and its result is shown. */
   giveUp() {
+    if (this.inOtherTab()) return;   // (it may have been opened there while the question stood here)
     const res = G.forfeitHandMatch(this.app.save, this.app.now());
-    if (res.ok) this.show(res); else this.draw();
+    if (res.ok) this.show(res, false); else this.draw();
   }
 
   async enterCup(id) {
@@ -51857,17 +52031,18 @@ class Screen {
   /* ----- the match ----- */
 
   /** A settled result: store it now, show it, commit (header, toasts) when the reveal ends. */
-  show(res) {
+  show(res, film = true) {
     const app = this.app;
     try { app.store.save(app.save); } catch (err) { console.error('[stadium] store.save', err); }
     this.dirty = true;
     this.res = res;
     this.revealed = false;
+    this.played = false;
     this.drawMatch();
     this.root.scrollTop = 0;
     // a league match shows its 주요 장면 as it did before (the user's "일반 리그는 직접하기 전처럼", 2026-12-23); 자동 경기 in a 토너먼트 or a
-    // 친선 경기 gives the result at once
-    if (this.isCup() || res.friendly || app.reducedMotion || app.fast === true) { this.finishReveal(); return; }
+    // 친선 경기 gives the result at once, and so does a match that was given up: nobody played its 0:3
+    if (!film || this.isCup() || res.friendly || app.reducedMotion || app.fast === true) { this.finishReveal(); return; }
     this.sfx('spin');
     this.film();
   }
@@ -51943,7 +52118,7 @@ class Screen {
         <div class="st-hl" id="st-hl" hidden></div>
         <ol class="st-goals" id="st-goals" aria-label="득점"></ol>
         <button type="button" id="st-skip" class="btn btn-ghost btn-sm" hidden>결과 바로 보기</button>
-        <div id="st-result" hidden></div>
+        <div id="st-result" role="group" aria-label="경기 결과" tabindex="-1" hidden></div>
         <details class="st-squads"><summary>두 팀 선수 보기</summary>
           <div class="st-squads-in"><div><p>드림팀 (${esc(FORMATIONS[r.team.formation] ? FORMATIONS[r.team.formation].name : '')})</p>${lineupHTML(r.team.players)}</div>
           <div><p>${esc(r.opp.player ? r.opp.short : LAB[r.opp.lab] ? LAB[r.opp.lab].short : '')} ${esc(r.opp.label)}</p>${lineupHTML(r.opp.players)}</div></div>
@@ -52000,7 +52175,9 @@ class Screen {
     const won = cup ? r.won : r.result === 'W';
     this.sfx(won ? (r.promoted || r.champion ? 'fanfare' : 'record') : (cup ? !r.won : r.result === 'L') ? 'miss' : 'stop');
     this.flush();
-    const first = this.$('#st-result .btn');
+    // straight from a match the result itself has the focus, not its first button: Space may still be under way for a pass
+    if (this.played && !this.app.fast) calmHands(this.root);
+    const first = this.played ? box : this.$('#st-result .btn');
     if (first) { try { first.focus({ preventScroll: true }); } catch (err) { /* ignore */ } }
   }
 
@@ -52184,8 +52361,9 @@ const stadiumView = {
   /** What the player has chosen here, as params: app.js draws the screen again when another tab has stored a newer save. */
   place() {
     if (!screen) return null;
-    const { tab, at, only } = screen;
-    return { tab, friendly: tab === 'friendly' ? only : '', ...(at === null ? {} : { at }) };
+    const { tab, at, only, played, res } = screen;
+    // the result of a match played by hand stays while it is on screen, and does not come back once it was left
+    return { tab, shown: played ? res : null, friendly: tab === 'friendly' ? only : '', ...(at === null ? {} : { at }) };
   },
   leave() {
     if (screen) { try { screen.destroy(); } catch (err) { console.error('[stadium] leave', err); } }

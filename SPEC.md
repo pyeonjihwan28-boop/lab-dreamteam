@@ -43,6 +43,7 @@ Root = the folder that contains this SPEC.md. `package.json` there says `"type":
 | `game/league-data.js`, `game/league.js`, `tests/league.test.js` | the 경기장 리그 rules: tables + save schema, then the rules (§3.19, §4.10; DEC-0016). No DOM |
 | `game/stadium.js`, `game/stadium.css` | the 경기장 리그 screen (§4.10; classes `st-`). Took the place of `cup.js` / `cup.css`, which are gone |
 | `game/lobby.js`, `game/lobby.css` | the game-style lobby (§4.6b; classes `lob-`; DEC-0017). app.js keeps the view and the dialogs |
+| `game/man.js`, `game/avatar.js`, `tests/avatar.test.js` | one player outside a match: the standing 대표 선수 and the heads (`man.js`), and the round picture of every account (`avatar.js`; 2026-12-23 at the end) |
 | `tests/e2e.py`, any cross-module fix | integration agent |
 | `game/hero.webp` (876×585, the poster's kicking-player art on green), `tests/shoot.py` | already there; do not modify |
 | `game/trade-net.js`, `tests/trade.test.js`, `tests/fake-db.js` | the 거래소 protocol (card trading, §3.20, §4.11; DEC-0011): no DOM, everything injected, tested alone. The approved rules live in `docs/02-systems/card-trading.md` |
@@ -846,7 +847,16 @@ real seven in its colours, on the stadium's own ground. **The played score is th
 - **Leaving** (back, logo, another screen) asks first and is a 0:3 defeat (`forfeitHandMatch`). **A reload or a crash**: the 경기장 screen
   offers 이어서 하기 (`#st-hand-go`) once, with the goals and the clock of where it broke off (`handPlace`: every goal, every 10 s and when the page
   goes), the ball to the opponent; or 경기 포기. A second break, or one in the 승부차기, is a 0:3 defeat. A waiting match can not become an 자동 경기.
-  While another tab plays it nothing is offered or booked.
+  While another tab plays it nothing is offered or booked: the beat of `live.js` is written before the save of the kick-off or of 이어서
+  하기 (`claimMatch`) and taken away after the result is stored; 경기 포기 and the forfeit of a broken match look at it first.
+- **An older version in another tab** drops `league.lm` with whatever it stores. The screen that plays holds the match (`handKept`) and puts
+  it back before it notes or books anything (`handBack`), as long as the log shows no match of its kind and place since the kick-off and
+  what the kick-off did still stands; else it is not booked and a message says so. Never twice (`tests/two-windows.test.js`).
+  A window that slept while another one took 이어서 하기 (`lm.n` is higher by then) has lost the match too: it books nothing and leaves the
+  other's beat alone.
+- **At the whistle** nothing on the result can be pressed by a hand that still plays (`ui.js calmHands`): the result has the focus, not
+  its first button, and presses are dropped until Space, Enter and a gamepad's A have been still for 0.6 s (a click only for the first
+  0.6 s). The same for the end of a 연습 and of a match between two people.
 - **How strong the computer is** (`handEdge`): both teams play some points above or below their cards, so that a bot with an average hand
   gets out of a match what the 예상 승률 says (`HAND_WIN`, measured). Fewer matches end level by hand, so wins and defeats are weighed
   together. Prices and prizes are unchanged. Teams under 80 or over 100 play as if they had that mean.
@@ -1537,8 +1547,9 @@ restate them differently here), DEC-0011 and DEC-0015; this section says how the
   The talk says at its top that everybody in the game reads it and that private details do not belong there.
   With no store, or a store that refuses the path, the watch asks again by itself (every `WORLD_RETRY_QUICK_MS`
   for the first `WORLD_QUICK_TRIES` times: "연결하는 중이에요"; then every `WORLD_RETRY_MS`: "아직 연결되지 않았어요"),
-  so the talk opens the moment the store answers; until then the box is closed. (2026-12-21, after the user's
-  screenshot of "아직 연결되지 않았어요": the first version asked once, before the page had its store, and the
+  so the talk opens the moment the store answers; until then the box is closed. The lines are written, and their speakers' pictures
+  read, only while the talk is open.
+  (2026-12-21, after the user's screenshot of "아직 연결되지 않았어요": the first version asked once, before the page had its store, and the
   Firebase adapter's `ALLOWED` did not have `chat`.)
 - **The keys show above the pitch** (the user's "경기에서 스페이스나 shift누르면 뜨게위에 표시", 2026-12-21): in the
   hand-played match a tag at the top centre of the pitch (`#lv-keysig`, live.js `keySig`) shows 스페이스 with what
@@ -1590,7 +1601,9 @@ restate them differently here), DEC-0011 and DEC-0015; this section says how the
   away after five seconds. It is up for as long as music plays (one song too), flashes once when the next song
   starts (`.is-new`), and is away whenever no song sounds here (`onTrack(null)`; pass-1 fix, 2026-12-22): 설정 > 배경음
   off, no song, no network, my microphone on, or the music in another tab. In the hand-played match on a
-  narrow screen it moves to the top (the stick is in its corner).
+  narrow screen it stands under the controls (2026-12-23; before that it lay on the match head), on a tablet held sideways left of the
+  stick; where there is no room for it (under 640 px of height, a phone held sideways) it is away, and so it is while the 조작법 card is
+  up (its 확인 is there; not on a wide screen with a mouse, where the tag stands in the top bar).
 - **직접 해 보는 튜토리얼, 보완** (the user's "튜토리얼 더 보완", 2026-12-21). 24 steps: after the 베스트 XI match
   (matchdone) the coach leads home (the logo `#btn-home`), shows the 승리 팩 보관함, 도감 (강화), 베스트 XI and
   친구 / 거래소 on the lobby (four steps with 다음), then the hand-played match: tolive (온라인 대전 > 컴퓨터와 연습,
@@ -2583,6 +2596,7 @@ export function playCupRound(save, rng = Math.random, now)          // one knock
 export function startHandMatch(save, at, id = null, rng, now)       // 직접 하는 경기: kick-off at a stadium / special, or (id null) of the run's next round; handMatch() or a refusal
 export function handMatch(save)             // the hand-played match that waits (league.lm), for the screens, or null
 export function handPlace(save, { clock, et, pens, goals })         // notes where it stands
+export function handKept(save)  /  handBack(save, kept)             // held by the screen that plays; true = that match waits in the save (put back when an older version dropped it)
 export function resumeHandMatch(save)       // 이어서 하기, once
 export function finishHandMatch(save, live, now)                    // books it with { gf, ga, pk, scorers, mom }, once; playStadium's / playCupRound's result with hand: true
 export function forfeitHandMatch(save, now) // 0:3
@@ -2971,6 +2985,8 @@ MOM 티켓 1,500 in its DEC-0014 section).
   through them (market, leases, chat, count, profiles, clock, 우편함, match and tournament lines) and refuses what a
   stranger's code could write; tampered sales, flooded boxes, future dates, hidden tabs, two tabs, strangers' calls, a
   store that comes late. There is no emulator: Google's own reading of the Rules is not checked.
+- `node tests/two-windows.test.js` (11): a match by hand with the game open in two windows, an older version among them, and the hands at
+  the whistle. `node tests/avatar.test.js` (3): the round picture of an account.
 - `node tests/store.test.js` (13; pass-1 fix, 2026-12-22): two and three tabs on one localStorage (no loop, no rollback,
   newest rev wins, late events, tradeCommit), the untouched copy, an unreadable save, the account's copy on claude.ai.
 - `node tests/update.test.js` (10): the version stamp and the automatic update; also a dialog opened while the files
@@ -3351,6 +3367,28 @@ MOM 티켓 1,500 in its DEC-0014 section).
   older profile shows the strongest card of its 베스트 VII. No cards: the first letter. No change of the Firestore Rules.
 - 2026-12-23 **A copy served by this computer never signs in to the players' store** (`cloud-firebase.js onThisPC`: localhost, 127.*, ::1): the
   game's own tests had left accounts in the 순위표. `profile.js top` leaves those out by their name and all seven cards.
+- 2026-12-23 로비의 대표 선수와 프로필 선수 (places and other accounts: the entry after this one stands over it; the user's "포메이션 왼쪽 옆으로 하고 그 옆에 서있는 대표선수 넣기" and "프로필 대표 선수
+  얼굴로 설정되게 또는 직접 바꿀수 있게"). The 베스트 VII board stands at the hero's left, beside 거래소 and 친구 (`--xi-l`); between it
+  and the right side stands the 대표 선수 (`logic.starCard`, canvas `#lob-man`, `man.js standIn`): drawn by the match's own `view/figure.js`
+  in my kit with the shirt number and hair they have on the pitch, breathing, a foot on the ball (a keeper holds it), still with reduced
+  motion, thirty pictures a second only while the lobby is up. A press opens 베스트 VII. An upright phone has no room for them. The ball
+  and the leg of hero.webp fade out behind them. My round picture (lobby chip, my profile) shows a player's head instead of the first
+  letter: the 대표 선수, or the one chosen in 프로필 선수 (the picture on my profile; `save.social.face` = a person id, only of a person I
+  have a card of, absent = the 대표 선수). Other accounts keep the letter: the choice is not written to `profiles/`.
+- 2026-12-23 포메이션 다시 가운데, 계정마다 선수 사진 (the user's "뒤에 선수 보내고 포메이션 다시 가운데로 로비", "뒤쪽 사진 선수 안빼고 선수 3D뒤로
+  가게" and "순위표나 이런거 같은 계정 프로필을 볼수 잇는 곳도 다 선수 사진으로"). The 베스트 VII board is in the middle of the hero again. The
+  대표 선수 (`#lob-man`) stands at its right, above 전체 채팅 and 순위표, in front of the photo, which is whole again. Before the first draft
+  one of the squad without a number stands there. An upright phone, and one held sideways that is under 340 px high, has no room for them.
+  `game/avatar.js` draws the round picture of every account: 순위표, 친구, 우편함, 전체 채팅, 거래소, 친선 경기, 온라인 토너먼트.
+  `accountHTML(uid, name, { size, friend })` gives the head where the profile is known and else the first letter with `data-av`;
+  `watchFaces(app)` (app.js, once) reads the missing profiles together, each account at most once a minute, and puts the heads in;
+  `avatarHTML(name, { face })` is the badge alone, `myHTML(app)` mine. The profile document has the field `fc` = the card of that player
+  (`logic.faceCard`, '' without one). `readProfile().face`: `fc` when the account has that card, else (a profile of an older build) the
+  strongest card of its 베스트 VII. A phone held sideways under 800 px wide leaves out in the lobby what does not fit: the 전체 채팅 icon,
+  the small line of 플레이, and the 트로피 amounts of the league steps but the one I am in.
+- 2026-12-23 Match screen, sizes (`live.css`): fingers on a screen wider than high (a tablet) have the controls whole on the first screen, also
+  with the row of the voice buttons (`--lv-pads`, `--lv-talk`), without the help line; the help line names no keys on a touch screen; the
+  box of the 승부차기 is as wide as what it holds, on an upright phone up to 340 px with its three buttons sharing the width.
 - 2026-12-23 A phone held sideways (`live.css`, max-height 519 px, landscape, coarse pointer or no hover): the pitch is the whole screen; the
   scoreboard, 뒤로, 일시정지, 조작법, the stick and the buttons lie on it, and step aside for the help card, the pause, 승부차기 and the end.
 - 2026-12-23 가로채기 also works for the man a hand steers: 0.4 m past his white circle he takes a pass of the other side (`PS.cutHand`). Men the

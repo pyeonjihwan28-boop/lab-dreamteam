@@ -301,7 +301,7 @@ claude-header.is-lobby { display: none; }
 .lob-chat-note { margin: 0 4px 6px; color: var(--muted); font: 400 calc(13px * var(--fz))/1.45 var(--f-body); }
 .lob-chat-note.is-off { color: #f5a524; }
 .lob .lob-chat-line {
-  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 8px; align-items: baseline; min-height: 44px; padding: 5px 8px;
+  flex: none; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 8px; align-items: baseline; min-height: 44px; padding: 5px 8px;
   border: 0; border-radius: 8px; background: transparent; color: var(--paper); text-align: left;
 }
 .lob .lob-chat-line:hover { background: #2a2a2a; }
@@ -605,7 +605,7 @@ body[data-view="lobby"] .lab-say { right: calc(var(--foot-x) + 100 * max(1px, va
   .lob-sp { padding: 4px; gap: 3px; }
   .lob-center { --board: min(38cqw, 79cqh); }
   .lob-copy { padding: 8px 9px 0; }
-  .lob-eyebrow { font-size: 13px; }
+  .lob-eyebrow { width: min-content; font-size: 13px; line-height: 1.05; }   /* short lines beside the board */
   .lob-xi { left: 42.5%; top: 50%; }
   .lob-center { --side: calc(57.5cqw - var(--board) / 2 - 12px); }
   /* 전체 채팅 and 순위표 side by side over the 대표 선수 */
@@ -657,7 +657,22 @@ body[data-view="lobby"] .lab-say { right: calc(var(--foot-x) + 100 * max(1px, va
   body[data-view="lobby"]:has(.lob-chat-panel:not([hidden])) .lab-fab { visibility: hidden; }
 }
 
+/* ... a narrow one: only what fits is written */
+@media (max-height: 519px) and (max-width: 799px) {
+  .lob .lob-chat-bar { justify-content: center; padding: 0 3px; }
+  .lob-chat-bar svg { display: none; }
+  .lob .lob-rank { gap: 4px; padding: 0 3px; }
+  .lob-step:not(.is-on) small, .lob-play-tx small { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
+@media (max-height: 519px) and (max-width: 599px) {
+  .lob-chat-bar-tx b { text-align: center; line-height: 1.15; white-space: normal; }
+  .lob .lob-rank svg, .lob-play-ic { display: none; }
+}
+
 /* ... with the browser's bars open: lower rows, so that 플레이 stays whole */
+@media (max-height: 339px) {
+  .lob-man { display: none; }   /* the smallest phones: too little room above 전체 채팅 to stand in */
+}
 @media (max-height: 363px) {
   .lob { grid-template-rows: 44px minmax(206px, 1fr) var(--foot-row, 52px); }
   .lob:has(.lob-sub:not([hidden])) { --foot-row: 66px; }

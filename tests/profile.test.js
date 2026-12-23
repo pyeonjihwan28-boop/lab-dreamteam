@@ -196,6 +196,7 @@ test('profiles of the shared store: published when changed, read by others, foun
   assert.equal(await A.publish(sa), 'ok');
   assert.equal(fake.peek('profiles/acct-a').name, '가람2');
   assert.equal(await A.myId(), 'acct-a');
+  assert.equal(B.mine(), '', 'the store has not been asked');
   // B reads A
   assert.equal(B.peek('acct-a'), undefined);
   const got = await B.get('acct-a');
@@ -203,6 +204,13 @@ test('profiles of the shared store: published when changed, read by others, foun
   assert.equal(got.profile.name, '가람2');
   assert.equal(B.peek('acct-a').name, '가람2');
   assert.deepEqual(await B.get('nobody-here'), { ok: true, profile: null }, 'no profile yet is not an error');
+  assert.equal(B.mine(), 'acct-b', 'known before the first write');
+  // two parts of the game ask at the same moment: one read
+  const C = mk('acct-c'), reads = () => fake.log.filter((x) => x.viewer === 'acct-c' && x.verb === 'get').length;
+  const both = await Promise.all([C.get('acct-a'), C.getMany(['acct-a'])]);
+  assert.deepEqual([reads(), both[0].profile.name, both[1].get('acct-a').name], [1, '가람2', '가람2']);
+  await C.get('acct-a', { fresh: true });
+  assert.equal(reads(), 2, 'a fresh one is read anew');
   const many = await B.getMany(['acct-a', 'nobody-here', 'acct-a', 'bad id!']);
   assert.deepEqual([...many.keys()].sort(), ['acct-a', 'nobody-here']);
   // by code

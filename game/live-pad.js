@@ -129,6 +129,8 @@ export function padMenus(win, match = {}) {
     if (best) show(best);
   };
   const press = () => {
+    const calm = doc.querySelector('[data-calm]');   // the match has just ended and A was still the pass (ui.js calmHands)
+    if (calm) { calm.dispatchEvent(new win.Event('calm')); return; }
     const all = choices(doc), cur = doc.activeElement;
     if (cur && all.includes(cur)) { cur.click(); return; }
     // nothing chosen yet: where there is just one main button it is meant, else the choice begins

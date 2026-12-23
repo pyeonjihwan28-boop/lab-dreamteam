@@ -290,6 +290,7 @@ function paint(root) {
   else { const l = lines[lines.length - 1]; last.textContent = `${nameOf(l)}: ${l.text}`; }
   if (input) input.disabled = !okNow;
   if (send) send.disabled = !okNow;
+  if (!W.open) return;   // nobody sees the lines: they are written, and the speakers' pictures read (avatar.js), when the talk opens
   const note = '<p class="lob-chat-note">모두가 보는 채팅 · 전화번호, 주소 같은 개인 정보는 쓰지 마세요</p>';
   let html = note;
   if (!st || (!okNow && st.trying)) html += '<p class="lob-chat-note">전체 채팅에 연결하는 중이에요.</p>';
