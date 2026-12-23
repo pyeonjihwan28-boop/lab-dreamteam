@@ -39,7 +39,7 @@ function player(lv = 3, over = {}) {
   s.stats.drafts = 40;
   return Object.assign(s, over);
 }
-const finish = (w) => { for (const id of w.ids) { const d = D.WEEK_DEFS.find((x) => x.id === id); w.prog[id] = d.set ? (1 << d.n) - 1 : d.n; } };
+const finish = (w) => { for (const id of w.ids) { const g = D.weekGoal(w, id); w.prog[id] = g.set ? (1 << g.n) - 1 : g.n; } };
 /** Ends the set by an event, as the game does: all but the last step is there already. */
 function endSet(s, now) {
   const w = L.weekSet(s, now);
@@ -60,8 +60,7 @@ test('이번 주 도전: every goal has its id for good, a kind, words that fit,
   assert.equal(new Set(D.WEEK_DEFS.map((d) => d.id)).size, D.WEEK_DEFS.length);
   for (const d of D.WEEK_DEFS) {
     assert.match(d.id, /^[a-z0-9]{3}$/, d.id);
-    assert.ok(D.WEEK_KINDS.some((k) => k.id === d.kind) && d.n > 0 && d.n < 1000 && [...d.text].length <= 18, d.text);
-    assert.ok(!/[.!?]|요$|다$/.test(d.text), `no sentence: ${d.text}`);
+    for (const size of [0, 1, 2]) { const g = D.weekGoal({ size, prog: {} }, d.id); assert.ok(D.WEEK_KINDS.some((k) => k.id === d.kind) && g.n > 0 && g.n <= 100 && [...g.text].length <= 18, g.text); assert.ok(!/[.!?]|요$|다$|undefined/.test(g.text) && (g.n === 1 || g.text.includes(String(g.n))), g.text); }
     assert.ok(R.placeOf(player(), d.go).label, d.go);
   }
   // three different kinds, whoever it is and whichever week; for each goal there is somebody who gets it
@@ -73,7 +72,7 @@ test('이번 주 도전: every goal has its id for good, a kind, words that fit,
   for (const p of people) for (let k = 0; k < 120; k++) {
     const s = clone(p), w = L.weekSet(s, new Date(WED.getTime() + k * 7 * 864e5));
     assert.deepEqual(w.ids.map((id) => D.WEEK_DEFS.find((d) => d.id === id).kind), ['match', 'team', 'other']);
-    assert.ok(!(w.ids[1] === 'lb2' && /^l/.test(w.ids[2])), 'not the same lab goal twice');
+    assert.ok(!(w.ids[1] === 'lab' && /^l/.test(w.ids[2])), 'not the same lab goal twice');
     w.ids.forEach((id) => seen.add(id));
   }
   assert.deepEqual(D.WEEK_DEFS.map((d) => d.id).filter((id) => !seen.has(id)), []);
@@ -82,13 +81,13 @@ test('이번 주 도전: every goal has its id for good, a kind, words that fit,
 test('이번 주 도전: a newcomer is asked for nothing out of reach', () => {
   const now = WED, first = new Set();
   for (let k = 0; k < 300; k++) L.weekSet(L.newSave(), new Date(now.getTime() + k * 7 * 864e5)).ids.forEach((id) => first.add(id));
-  assert.deepEqual([...first].sort(), ['f22', 'f23', 'f31', 'gnd', 'hd1', 'lb2', 'mx3', 'r80', 'w05'].filter((x) => first.has(x)).sort(), 'no special ground, no cup, no star, no lab without its cards');
+  assert.deepEqual([...first].sort(), ['f31', 'hd1', 'lab', 'mix', 'r80', 'win'], 'no special ground, no cup, no star, no lab without its cards');
   assert.ok(!first.has('f32'), 'nor the formation everybody starts with');
   // what is asked for fits what they have
   const poor = L.newSave(); poor.league.lv = 5; poor.league.tr = LEAGUES[4].min;
   for (let k = 0; k < 200; k++) {
     const s = clone(poor); s.goals = D.newGoals();
-    for (const id of L.weekSet(s, new Date(now.getTime() + k * 7 * 864e5)).ids) assert.ok(!['en3', 'cup', 'hh1', 'hw2', 'lkh', 'lsy', 'lkl', 'lpp', 'r82', 'r84', 'r86', 'r88'].includes(id), id);
+    for (const id of L.weekSet(s, new Date(now.getTime() + k * 7 * 864e5)).ids) assert.ok(!['enh', 'cup', 'hh1', 'hw2', 'lkh', 'lsy', 'lkl', 'lpp', 'r82', 'r84', 'r86', 'r88'].includes(id), id);
   }
   // a rating is asked for when two of the last teams had it
   const s = player(3); s.history = [90, 86, 85, 84, 84, 82].map((rating) => ({ rating }));
@@ -101,7 +100,8 @@ test('이번 주 도전: a new set on the Monday after the old one is done and i
   const s = player();
   const first = clone(L.weekSet(s, WED));
   assert.deepEqual([D.weekNo(day(2026, 1, 5)), D.weekNo(day(2026, 1, 4)), D.weekNo(WED), D.weekNo(day(2026, 12, 27, 23)), D.weekNo(day(2026, 12, 28, 0))], [0, -1, 50, 50, 51]);
-  assert.deepEqual(L.weekSet(s, day(2027, 6, 1)), first, 'half a year away');
+  const begun = clone(s); begun.goals.week.prog = Object.fromEntries(first.ids.map((id) => [id, 1]));
+  assert.deepEqual([L.weekSet(begun, day(2027, 6, 1)).ids, Object.keys(begun.goals.week.prog)], [first.ids, first.ids], 'half a year away');
   assert.deepEqual([R.weekStatus(s, WED).state, R.weekStatus(s, WED).say], ['open', '0/3 달성 · 기한 없음']);
   assert.deepEqual(L.claimWeek(s, WED), { ok: false, reward: 0, reason: '아직 달성하지 않았어요' });
   endSet(s, WED);
@@ -152,43 +152,88 @@ test('이번 주 도전: two tabs draw the same three; the next set shares none 
 test('이번 주 도전: every goal is reached by what its words say, step by step, and by nothing else', () => {
   const win = (more = {}) => ({ k: 'match', won: true, kind: 's', id: 's1', gf: 3, lab: '', labs: 3, formation: '321', drafted: true, champion: false, first: false, ...more });
   const does = {
-    w05: win(), w10: win(), w20: win(), g30: win({ won: false, gf: 4 }), c03: win({ kind: 'c', id: 't1' }), cup: win({ kind: 'c', id: 't1', champion: true }),
-    lb2: { k: 'draft', lab: 'KH', rating: 80, chem: 10 }, ch2: { k: 'draft', lab: '', rating: 80, chem: 50 }, mx3: win({ labs: 4 }), dr3: win(), en3: { k: 'star' },
-    sp2: win({ kind: 'x', id: 'x1' }), gnd: win({ first: true }), hd1: { k: 'hand', rank: 0, win: false }, hw2: { k: 'hand', rank: 1, win: true }, hh1: { k: 'hand', rank: 2, win: true },
+    win: win(), gol: win({ won: false, gf: 5 }), cpw: win({ kind: 'c', id: 't1' }), cup: win({ kind: 'c', id: 't1', champion: true }),
+    lab: { k: 'draft', lab: 'KH', rating: 80, chem: 10 }, chm: { k: 'draft', lab: '', rating: 80, chem: 50 }, mix: win({ labs: 4 }), drf: win(), enh: { k: 'star' },
+    spc: win({ kind: 'x', id: 'x1' }), gnd: win({ first: true }), hd1: { k: 'hand', rank: 0, win: false }, hw2: { k: 'hand', rank: 1, win: true }, hh1: { k: 'hand', rank: 2, win: true },
     ...Object.fromEntries([80, 82, 84, 86, 88].map((r) => [`r${r}`, { k: 'draft', lab: '', rating: r, chem: 0 }])),
     ...Object.fromEntries(D.WEEK_DEFS.filter((d) => d.formation).map((d) => [d.id, win({ formation: d.formation })])), ...Object.fromEntries(D.WEEK_DEFS.filter((d) => d.lab).map((d) => [d.id, win({ lab: d.lab })])),
   };
   const lost = win({ won: false, gf: 0 }), nothing = [lost, { k: 'draft', lab: '', rating: 79, chem: 49 }];
-  for (const d of D.WEEK_DEFS) {
-    const w = { on: 0, ids: [d.id], prog: {}, end: null, got: false, n: 0 };
+  for (const d of D.WEEK_DEFS) for (const size of [0, 1, 2]) {
+    const w = { on: 0, ids: [d.id], size, prog: {}, end: null, got: false, n: 0 }, had = () => D.weekGoal(w, d.id).had, { n, text } = D.weekGoal(w, d.id), hit = [{ id: d.id, text }];
     for (const ev of nothing) assert.deepEqual(D.countWeek(w, ev, WED), [], d.id);
     if (d.set) {
-      for (const id of ['s1', 's1', 's2', 'x3', 's1']) assert.deepEqual(D.countWeek(w, win({ id }), WED), [], 'the same place counts once');
-      assert.deepEqual([D.weekCount(d, w.prog[d.id]), D.countWeek(w, win({ id: 't1', kind: 'c' }), WED), D.countWeek(w, win({ id: 's9' }), WED)], [3, [], [d.id]], 'a cup is no ground');
+      for (const id of ['s1', 's1', 's2', 'x3', 's1', 's4'].slice(0, n === 5 ? 6 : 5)) assert.deepEqual(D.countWeek(w, win({ id }), WED), [], 'the same place counts once');
+      assert.deepEqual([had(), D.countWeek(w, win({ id: 't1', kind: 'c' }), WED), D.countWeek(w, win({ id: 's9' }), WED)], [n - 1, [], hit], 'a cup is no ground');
     } else {
-      const each = d.id === 'g30' ? 4 : 1;
-      for (let k = each; k < d.n; k += each) { assert.deepEqual(D.countWeek(w, does[d.id], WED), [], d.id); assert.equal(D.weekCount(d, w.prog[d.id]), k, d.id); }
-      assert.deepEqual(D.countWeek(w, does[d.id], WED), [d.id], d.id);
+      const each = d.id === 'gol' ? 5 : 1;
+      for (let k = each; k < n; k += each) { assert.deepEqual(D.countWeek(w, does[d.id], WED), [], d.id); assert.equal(had(), k, d.id); }
+      assert.deepEqual(D.countWeek(w, does[d.id], WED), hit, d.id);
     }
-    assert.deepEqual([D.weekCount(d, w.prog[d.id]), w.end], [d.n, 50], d.id);
+    assert.deepEqual([had(), w.end], [n, 50], d.id);
     assert.deepEqual(D.countWeek(w, does[d.id] || win(), WED), [], 'over is over');
   }
+});
+
+test('이번 주 도전: as large as the player is busy, so it lasts longer than one evening of the third month', () => {
+  const size = (w) => { const s = player(); s.league.stat.w = w; return L.weekSet(s, WED).size; };
+  assert.deepEqual([0, 19, 20, 149, 150, 5000].map(size), [0, 0, 1, 1, 2, 2]);
+  for (const d of D.WEEK_DEFS) { const n = [0, 1, 2].map((z) => D.weekGoal({ size: z, prog: {} }, d.id).n); assert.ok(n[0] <= n[1] && n[1] <= n[2], d.id); }
+  // a set keeps the size it was drawn in, also over a save
+  const s = player(); s.league.stat.w = 149;
+  const w = L.weekSet(s, WED); s.league.stat.w = 150; w.prog = Object.fromEntries(w.ids.map((id) => [id, 1]));
+  assert.equal(L.weekSet(s, MON).size, 1);
+  assert.equal(L.migrate(clone(s)).goals.week.size, 1);
+});
+
+test('이번 주 도전: on a Monday a goal nobody has touched is exchanged, one that was begun waits', () => {
+  for (let k = 0; k < 200; k++) {
+    const now = new Date(WED.getTime() + k * 7 * 864e5), mon = new Date(now.getTime() + 5 * 864e5), s = player(1 + (k % 5)), was = L.weekSet(s, now).ids.slice(), i = k % 3;
+    s.goals.week.prog = { [was[i]]: 1 };
+    const t = clone(s), sun = clone(s);
+    const next = L.weekSet(s, mon);
+    assert.equal(next.ids[i], was[i]);
+    assert.deepEqual([next.prog, next.end, next.n, next.on], [{ [was[i]]: 1 }, null, 0, D.weekNo(mon)]);
+    next.ids.forEach((id, j) => { if (j !== i) assert.ok(!was.includes(id), `${was} -> ${next.ids}`); });
+    assert.ok(!(next.ids[1] === 'lab' && /^l/.test(next.ids[2])));
+    assert.deepEqual(L.weekSet(t, mon), next, 'the same in a second tab');
+    assert.deepEqual(L.weekSet(s, new Date(mon.getTime() + 6 * 864e5)).ids, next.ids, 'once a week');
+    assert.deepEqual(L.weekSet(sun, new Date(mon.getTime() - 864e5)).ids, was, 'not before the Monday');
+  }
+  // a clock that was ahead for a moment does not hold the exchange back
+  const s = player(); L.weekSet(s, day(2030, 1, 1));
+  assert.equal(L.weekSet(s, WED).on, D.weekNo(WED));
+  const ids = s.goals.week.ids.slice();
+  assert.ok(!L.weekSet(s, MON).ids.some((id) => ids.includes(id)));
+  // a newcomer who has not won yet: the same goal once more rather than one out of reach
+  for (let k = 0; k < 60; k++) { const n = L.newSave(); for (let w = 0; w < 4; w++) assert.equal(L.weekSet(n, new Date(WED.getTime() + (k * 4 + w) * 7 * 864e5)).ids[0], 'win'); }
+});
+
+test('이번 주 도전: a goal this build does not know (a newer build came first) costs the set, never the count of finished ones', () => {
+  const s = player(); L.weekSet(s, WED);
+  Object.assign(s.goals.week, { ids: ['zzy', 'mix', 'hd1'], prog: { mix: 1 }, n: 21 });
+  const m = L.migrate(clone(s));
+  assert.equal(JSON.stringify(L.migrate(clone(m))), JSON.stringify(m), 'stable');
+  assert.deepEqual([m.goals.week.n, m.social.noticeSeen.filter((x) => D.isGoalNote(x) && x.startsWith('gw')).length], [21, 1]);
+  assert.deepEqual([R.monthGoals(m, WED).groups.flatMap((g) => g.rows).find((r) => r.id === 'week').n, R.weekStatus(m, WED).goals.length, m.goals.week.n], [21, 3, 21]);
+  const old = L.migrate(clone(s)); delete old.goals;
+  assert.equal(L.migrate(old).goals.week.n, 21, 'also through an older build');
 });
 
 test('a real match counts for the lab, the formation, the ground and the week; a defeat for nothing but the goals scored', () => {
   const s = player(5);
   s.bestXI = { formation: '222', slots: seven('222', ['SY', 'KL', 'KH', 'KH', 'KH', 'KH', 'SY']), at: 1, auto: true };
   for (const id of s.bestXI.slots) s.enh[id] = 5;
-  const w = L.weekSet(s, WED); w.ids = ['g30', 'mx3', 'f22']; w.prog = {};
+  const w = L.weekSet(s, WED); w.ids = ['gol', 'mix', 'f22']; w.size = 0; s.league.stat.w = 5; w.prog = {};
   let r = G.playStadium(s, G.BESTXI_AT, 's1', rngOf(1), WED);
   assert.deepEqual([r.result, s.goals.lab, s.goals.fm, s.goals.gr], ['W', { KH: 1 }, { 222: 1 }, { s1: 8 }]);
-  assert.deepEqual([s.goals.week.prog.g30, s.goals.week.prog.f22, s.goals.week.prog.mx3], [r.match.gf, 1, undefined]);
+  assert.deepEqual([s.goals.week.prog.gol, s.goals.week.prog.f22, s.goals.week.prog.mix], [r.match.gf, 1, undefined]);
   assert.deepEqual(r.goals, [{ kind: 'stamp', id: 's1', text: '2-2-2로 첫 승' }]);
   r = G.playStadium(s, G.BESTXI_AT, 's1', rngOf(2), WED);
   assert.deepEqual([r.goals, s.goals.fm], [[], { 222: 2 }], 'a second win there is no news');
   s.goals.fm[222] = 9;
   r = G.playStadium(s, G.BESTXI_AT, 's2', rngOf(3), WED);
-  assert.deepEqual(r.goals.map((g) => g.text), ['2-2-2 10승', '2-2-2로 3승', '2-2-2로 첫 승'], 'the best first');
+  assert.deepEqual(r.goals.map((g) => g.text).filter((x) => x !== '15골 넣기'), ['2-2-2 10승', '2-2-2로 3승', '2-2-2로 첫 승'], 'the best first');
   // beaten: nothing counted but what was scored
   const weak = player(5), was = clone(weak.goals);
   for (const id of weak.bestXI.slots) weak.enh[id] = 0;
@@ -219,7 +264,7 @@ test('a cup won with four of a lab leaves its stamp, a cup won with a mixed team
 test('the rows of the 감독 수첩: the steps go up, the next one is always there, the words are ready', () => {
   for (const s of [L.newSave(), player(1), player(5)]) {
     const m = R.monthGoals(s, WED);
-    assert.deepEqual(m.groups.map((g) => g.id), ['lab', 'fm', 'ground', 'cup', 'hand', 'team', 'career']);
+    assert.deepEqual(m.groups.map((g) => g.id), ['lab', 'fm', 'ground', 'cup', 'hand', 'career']);
     for (const g of m.groups) for (const r of g.rows) {
       assert.ok(r.steps.every((x, i) => i === 0 || x > r.steps[i - 1]), r.id);
       assert.equal(r.group, g.id);
@@ -288,19 +333,8 @@ test('the badge others see: the furthest step, a short code, and nothing but a b
   s.goals.lab.PP = 210; s.goals.fm[321] = 60;
   assert.deepEqual(R.badgeOf(s), { id: 'lab-PP', group: 'lab', name: '박박 연구실', step: 3, of: 5, tier: 'ace', text: '박박 연구실 3단계', how: '200승' });
   assert.equal(R.badgeCode(s), 'lab-PP.3');
-  for (const r of ['lab-KH', 'fm-222', 'ground', 'cup', 'hard', 'task', 'week', 'stars', 'cups', 'wins']) for (let k = 1; k <= 5; k++) { const b = R.readBadge(`${r}.${k}`); assert.deepEqual([b.id, b.step], [r, k]); assert.ok(`${r}.${k}`.length <= 12); }
-  for (const bad of ['', 'x.1', 'lab-KH.6', 'lab-KH.0', 'lab-KH', 'constructor.1', '__proto__.1', 'lab-KH.1<b>', 5, null, undefined, {}, ['lab-KH.1'], 'week.99']) assert.equal(R.readBadge(bad), null, String(bad));
-});
-
-test('감독 수첩: a step that was reached stays, also when the 베스트 VII is a weaker one today', () => {
-  const s = player(), row = (id) => R.monthGoals(s, WED).groups.flatMap((g) => g.rows).find((r) => r.id === id);
-  for (const id of s.bestXI.slots) s.enh[id] = 5;
-  for (const a of L.achievementList(s)) if (a.done && !a.claimed) L.claimAchievement(s, a.id);
-  const was = [row('rating'), row('stars')];
-  assert.ok(was[0].step >= 3 && was[1].n > 0);
-  s.enh = {}; s.bestXI.slots = seven('321', ['KH', 'SY', 'KL', 'PP', 'KH', 'SY', 'KL']); s.bestXI.manual = true;
-  assert.ok(row('rating').step >= was[0].step && row('stars').step >= was[1].step, `${was[0].step} -> ${row('rating').step}`);
-  assert.ok(row('rating').n <= was[0].n && row('rating').n >= row('rating').from);
+  for (const r of ['lab-KH', 'fm-222', 'ground', 'cup', 'hard', 'task', 'week', 'cups', 'wins']) for (let k = 1; k <= 5; k++) { const b = R.readBadge(`${r}.${k}`); assert.deepEqual([b.id, b.step], [r, k]); assert.ok(`${r}.${k}`.length <= 12); }
+  for (const bad of ['', 'x.1', 'lab-KH.6', 'lab-KH.0', 'lab-KH', 'constructor.1', '__proto__.1', 'lab-KH.1<b>', 'stars.1', 5, null, undefined, {}, ['lab-KH.1'], 'week.99']) assert.equal(R.readBadge(bad), null, String(bad));
 });
 
 /** What live-net gives at the end of a match by hand. */
@@ -381,8 +415,8 @@ test('the save: byte-identical round trips, strict about damage, small', () => {
   assert.equal(JSON.stringify(L.migrate(clone(m))), JSON.stringify(m));
   assert.ok(JSON.stringify(s.goals).length < 700, `${JSON.stringify(s.goals).length} characters`);
   const evil = [null, 5, 'x', [], { lab: 5 }, { lab: { KH: -3, XX: 5, SY: '7' } }, { fm: { 321: 1e99, 999: 1 } }, { gr: { s1: 99, zz: 1 } }, { hand: { w: 5, last: 'zz', done: -1 } }, { hand: { last: 'ek'.repeat(50) } },
-    { week: { ids: ['w05'] } }, { week: { ids: ['w05', 'w10', 'w20'] } }, { week: { ids: ['w05', 'lb2', 'constructor'] } }, { week: { on: 1e9, ids: ['w05', 'lb2', 'hd1'], prog: { w05: 1e9, zz: 1 }, end: 'x', got: 'yes', n: -5 } },
-    ...[true, 'x', {}, { ids: ['w05', null, 'hd1'], prog: {} }, { ids: ['w05', 'lb2', 'hd1'], prog: null }].map((week) => ({ ...D.newGoals(), week }))];
+    { week: { ids: ['win'] } }, { week: { ids: ['win', 'gol', 'cup'] } }, { week: { ids: ['win', 'lab', 'constructor'] } }, { week: { on: 1e9, ids: ['win', 'lab', 'hd1'], prog: { win: 1e9, zz: 1 }, end: 'x', got: 'yes', n: -5 } },
+    ...[true, 'x', {}, { ids: ['win', null, 'hd1'], prog: {} }, { ids: ['win', 'lab', 'hd1'], prog: null }].map((week) => ({ ...D.newGoals(), week }))];
   for (const goals of evil) {
     const x = L.migrate({ ...clone(L.newSave()), goals });
     assert.deepEqual(x.goals, D.normalizeGoals(x.goals), JSON.stringify(goals));
@@ -391,14 +425,14 @@ test('the save: byte-identical round trips, strict about damage, small', () => {
     const raw = { ...clone(L.newSave()), goals };
     assert.doesNotThrow(() => { R.monthGoals(raw, WED); R.badgeOf(raw); R.stampRow(raw, 's1'); R.practiceTasks(raw); R.practiceAdvice(raw); L.titlesOf(raw); R.weekStatus(raw, WED); L.claimWeek(raw, WED); });
   }
-  const over = L.migrate({ ...clone(L.newSave()), goals: { week: { on: 3, ids: ['w05', 'lb2', 'hd1'], prog: { w05: 99 }, end: 7, got: true, n: 2 } } }).goals.week;
-  assert.deepEqual(over, { on: 3, ids: ['w05', 'lb2', 'hd1'], prog: { w05: 5 }, end: null, got: false, n: 2 }, 'finished is what the counts say');
+  const over = L.migrate({ ...clone(L.newSave()), goals: { week: { on: 3, ids: ['win', 'lab', 'hd1'], prog: { win: 99 }, end: 7, got: true, n: 2 } } }).goals.week;
+  assert.deepEqual(over, { on: 3, ids: ['win', 'lab', 'hd1'], size: 0, prog: { win: 5 }, end: null, got: false, n: 2 }, 'finished is what the counts say');
   for (const bad of [null, undefined, 5, 'x', [], {}]) assert.doesNotThrow(() => { R.weekStatus(bad, WED); R.monthGoals(bad, WED); R.badgeOf(bad); R.stampRow(bad, 's1'); R.practiceAdvice(bad); R.practiceRecord(bad); R.practiceTask(bad); L.claimWeek(bad, WED); R.placeOf(bad, 'practice'); });
 });
 
 test('an older build in between drops save.goals: its notes bring it back', () => {
   const s = player(5);
-  s.goals = D.normalizeGoals({ lab: { KH: 46655, PP: 3 }, fm: { 231: 812 }, gr: { s1: 15, x4: 9 }, cup: { t6: 5 }, hand: { w: { easy: 9, hard: 1200 }, last: 'hk', done: 1029 }, week: null });
+  s.goals = D.normalizeGoals({ lab: { KH: 46655, PP: 3 }, fm: { 231: 812 }, gr: { s1: 15, x4: 9 }, cup: { t6: 5 }, hand: { w: { easy: 9, hard: 12000 }, last: 'hk', done: 1029 }, week: null });
   const w = L.weekSet(s, WED); w.n = 7; w.prog = { [w.ids[0]]: 1 };
   L.claimDaily(s, WED); s.daily.streak = 27;
   s.social.noticeSeen = Array.from({ length: 58 }, (_, i) => `n-${i}`);
@@ -414,21 +448,31 @@ test('an older build in between drops save.goals: its notes bring it back', () =
   const big = player(5); big.goals.lab.KH = 1e6; L.claimDaily(big, WED);
   const b = clone(big); delete b.goals;
   assert.equal(L.migrate(b).goals.lab.KH, 46655);
-  // a save.goals that is there always wins over a note
-  const both = clone(s); both.goals.lab.KH = 1;
-  assert.equal(L.migrate(both).goals.lab.KH, 1);
-  for (const id of ['ga', 'gb0', `ga${'z'.repeat(33)}`, `gb${'z'.repeat(23)}`, `gw${'z'.repeat(28)}`, `gw${'0'.repeat(28)}`]) { const x = clone(s); delete x.goals; x.social.noticeSeen = [id]; assert.doesNotThrow(() => R.monthGoals(L.migrate(x), WED), id); }
+  // a save.goals that lost a part of itself gets it back too, and what is higher there stays
+  const both = clone(s); both.goals.lab = { KH: 'x', PP: 9 }; both.goals.gr = null; both.goals.hand.done = 2; both.goals.week = null;
+  const m = L.migrate(both).goals;
+  assert.deepEqual([m.lab, m.gr, m.hand.done, m.week], [{ KH: 46655, PP: 9 }, s.goals.gr, 1029 | 2, s.goals.week]);
+  for (const id of ['ga', 'gb0', `ga${'z'.repeat(36)}`, `gb${'z'.repeat(23)}`, `gw${'z'.repeat(29)}`, `gw${'0'.repeat(29)}`]) { const x = clone(s); delete x.goals; x.social.noticeSeen = [id]; assert.doesNotThrow(() => R.monthGoals(L.migrate(x), WED), id); }
 });
 
-test('an old save proves what it has done: a stamp for every ground its last matches were won at, the 별 도감 and the wins at once', () => {
+test('an old save proves what it has done: a stamp for every ground its last matches were won at, the wins at once', () => {
   const s = player(4); delete s.goals;
   s.league.log = [{ t: 1, k: 's', id: 's3', opp: 'KH01', r: 'W', gf: 2, ga: 1, pk: null, dc: 0, dt: 0 }, { t: 2, k: 's', id: 's5', opp: 'KH01', r: 'L', gf: 0, ga: 1, pk: null, dc: 0, dt: 0 }, { t: 3, k: 'c', id: 't1', opp: 'KH01', r: 'W', gf: 1, ga: 0, pk: null, dc: 0, dt: 0, rd: 1 }];
   s.settings.formation = '231';
   const m = L.migrate(clone(s));
   assert.deepEqual([m.goals.gr, m.goals.cup, m.goals.lab, m.goals.fm], [{ s3: 4 }, {}, {}, {}]);
   const rows = Object.fromEntries(R.monthGoals(m, WED).groups.flatMap((g) => g.rows).map((r) => [r.id, r.n]));
-  assert.deepEqual([rows.wins, rows.cups, rows.ground, rows.stars], [40, 1, 1, L.totalStars(m)]);
+  assert.deepEqual([rows.wins, rows.cups, rows.ground], [40, 1, 1]);
   assert.deepEqual(L.migrate(clone(m)).goals, m.goals, 'proved once');
+});
+
+test('온라인 대전: a match the other one leaves counts for the goals only when it was already won', () => {
+  const rival = { uid: 'u1', name: '상대', players: [] };
+  const play = (gf, ga, forfeit) => { const s = player(4); G.startLiveDuel(s, G.BESTXI_AT, WED); const r = G.finishLiveDuel(s, rival, { gf, ga, scorers: [] }, forfeit, WED); return [r.result, r.trophies > 0, s.league.stat.w - 40, s.goals.fm[321] | 0, Array.isArray(r.goals)]; };
+  assert.deepEqual(play(2, 1, ''), ['W', true, 1, 1, true]);
+  assert.deepEqual(play(2, 1, 'win'), ['W', true, 1, 1, true]);
+  assert.deepEqual([play(0, 0, 'win'), play(1, 2, 'win')], [['W', true, 1, 0, true], ['W', true, 1, 0, true]], 'the league pays as ever');
+  assert.deepEqual(play(3, 0, 'loss'), ['L', false, 0, 0, true]);
 });
 
 test('a goal never costs a match: a broken save.goals is repaired in the middle of it, the match is the same', () => {

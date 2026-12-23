@@ -5,7 +5,7 @@ import { FORMATIONS, FORMATION_IDS, POS_NAME, buildDB } from '../game/data.js';
 import * as L from '../game/logic.js';
 import * as G from '../game/league.js';
 import { CUPS, LEAGUES, SPECIALS } from '../game/league-data.js';
-import { WEEK_DEFS, goalValue, stampsOf, weekNo } from '../game/goal-data.js';
+import { goalValue, stampsOf, weekGoal, weekNo } from '../game/goal-data.js';
 import { afterMatch, dayDone, formationTip, groundTip, groundsFor, nextStep, specialDays, tomorrow } from '../game/advice.js';
 import { noteHand } from '../game/goal-rules.js';
 import { handReport, handSums, matchFacts, outcomeOf } from '../game/match-facts.js';
@@ -104,7 +104,7 @@ test('a guided player: whoever only does what the step says, for 24 days: every 
           if (/첫 승 도전$/.test(x.why)) assert.ok(first, x.why);
           if (res.match.winner === 'DT') {
             if (/^이기면/.test(x.why)) assert.ok(s.league.lv > lv && x.why.endsWith(LEAGUES[lv].name), x.why);
-            if (x.why === '주간 도전 1승 남음') assert.ok(week.ids.some((id) => (week.prog[id] | 0) < WEEK_DEFS.find((y) => y.id === id).n && L.weekSet(s, now).prog[id] === WEEK_DEFS.find((y) => y.id === id).n));
+            if (x.why === '주간 도전 1승 남음') assert.ok(week.ids.some((id) => weekGoal(week, id).had < weekGoal(week, id).n && weekGoal(L.weekSet(s, now), id).had === weekGoal(week, id).n));
           }
           last = same; afterLossCheck(s, res, now);
         } else if (['draft', 'first'].includes(x.id) || (x.id === 'goal' && x.action.modal === 'formation')) {
@@ -226,7 +226,7 @@ test('the end of a day: rest only when it is over, and what it promises for tomo
     }
   }
   const w = L.weekSet(s, now);
-  for (const id of w.ids) { const def = WEEK_DEFS.find((y) => y.id === id); w.prog[id] = def.set ? (1 << def.n) - 1 : def.n; }
+  for (const id of w.ids) { const def = weekGoal(w, id); w.prog[id] = def.set ? (1 << def.n) - 1 : def.n; }
   w.end = weekNo(now);
   assert.equal(L.claimWeek(s, now).ok, true);
   assert.ok(tomorrow(s, now).some((y) => y.id === 'week'), 'the next set to look forward to');
@@ -277,7 +277,7 @@ test('the formation recommended for a draft: the goal of the week, one step near
   const now = at(1), s = player(3), tip = (x) => { const t = formationTip(x, now); assert.ok(t.name === FORMATIONS[t.formation].name && [...t.why].length <= 14, t.why); return [t.formation, t.why]; };
   assert.deepEqual(tip(L.newSave()), ['321', '첫 팀 추천']);
   const w = L.weekSet(s, now);
-  Object.assign(w, { ids: ['w10', 'lb2', 'f23'], prog: {}, end: null });
+  Object.assign(w, { ids: ['win', 'lab', 'f23'], size: 0, prog: {}, end: null });
   assert.deepEqual(tip(s), ['231', '이번 주 도전']);
   w.prog.f23 = 2;
   assert.deepEqual(tip(s), ['231', '1승 남음']);
@@ -342,7 +342,7 @@ test('match facts: each one is true of the two teams, the good ones first after 
       if (f.id === 'nil') assert.equal(res.match.ga, 0);
       if (f.id === 'pk') assert.deepEqual([a, b], res.match.pk);
       if (f.id === 'luck') { assert.equal(f.value, `이 상대 승률 ${Math.min(99, Math.max(1, win))}%`); assert.ok({ 이변: out === 'W' && win < 40, '아쉬운 패배': out === 'L' && win >= 50, '아쉬운 무승부': out === 'D' && win >= 50, '값진 무승부': out === 'D' && odds.loss >= 0.495, '팽팽한 승부': true }[f.name], f.text); }
-      if (f.id === 'formation') { const count = FORMATIONS[res.team.formation].slots.filter((x) => f.value.includes(POS_NAME[x.pos])).length; assert.ok(f.name === FORMATIONS[res.team.formation].name && count === { 셋: 3, 둘: 2, 명: 1 }[f.value.slice(-1)]); }
+      if (f.id === 'formation') { const men = me.filter((p) => f.value.includes(POS_NAME[p.pos])), over = mean(men.map((p) => p.ovr)) - mean(me.map((p) => p.ovr)); assert.ok(f.name === FORMATIONS[res.team.formation].name && (f.good ? over > 0 && men.length === { 셋: 3, 둘: 2, 명: 1 }[f.value.slice(-1)] : over < 0 && f.value.endsWith(' 몫이 큼')), f.text); }
     }
   };
   const s = player(5);

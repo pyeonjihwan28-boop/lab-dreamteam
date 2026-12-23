@@ -29,7 +29,7 @@ import { FORMATIONS, FORMATION_IDS, TIERS, TIER_WEIGHT, LABS, LAB, POS_NAME, fit
 import { emptyLedger, normalizeLedger } from './trade-net.js'; // 거래소: the save's trade ledger (no DOM, no imports)
 import { newLeague, normalizeLeague, addGiftTrophies, SEASON, LEAGUES, RANK_BASIS } from './league-data.js'; // 경기장 리그: the save's league state (no DOM, no imports)
 import { LEVEL_EVEN, PLAN_CODES, PLAN_EVEN, isLevel } from './live-tactics.js'; // 직접 조작 경기: the plan and the 연습 level (no DOM, no imports)
-import { COUNT_ROWS, GOAL_GROUNDS, LAB_MEN, WEEK_DEFS, WEEK_REWARD, countHand, countWeek, countWin, goalNotes, goalValue, isGoalNote, newGoals, normalizeGoals, provenGoals, readGoalNotes, stampsOf, stepOf, turnWeek } from './goal-data.js'; // 감독 수첩, 이번 주 도전: what counts (no DOM)
+import { COUNT_ROWS, GOAL_GROUNDS, LAB_MEN, WEEK_REWARD, countHand, countWeek, countWin, goalNotes, goalValue, isGoalNote, joinGoals, newGoals, normalizeGoals, provenGoals, readGoalNotes, stampsOf, stepOf, turnWeek } from './goal-data.js'; // 감독 수첩, 이번 주 도전: what counts (no DOM)
 
 export const SAVE_VERSION = 1;
 
@@ -2772,7 +2772,7 @@ function noteGoals(save, ev, now) {
     const stamps = () => stampsOf(g, ev.id).filter((s) => s.have);
     const before = ev.k === 'match' ? stamps() : [];
     ev.first = (ev.kind === 's' || ev.kind === 'x') && !before.length;
-    for (const id of countWeek(week, ev, now)) tell('week', id, WEEK_DEFS.find((d) => d.id === id).text);
+    for (const g of countWeek(week, ev, now)) tell('week', g.id, g.text);
     if (out.length && week.end !== null) tell('set', 'week', '이번 주 도전 달성');
     if (ev.k === 'match' && ev.won) {
       countWin(g, ev);
@@ -3337,11 +3337,13 @@ export function migrate(raw) {
     });
 
     attempt(() => {
-      // 감독 수첩, 이번 주 도전 (normalizeGoals: strict, idempotent). A save without them was written by an older build: it
-      // gets back what its notes hold and what its last matches prove, and the days of 출석 that build may have begun anew
-      const kept = normalizeGoals(get(raw, 'goals')), back = kept ? null : readGoalNotes(s.social.noticeSeen);
-      s.goals = kept || provenGoals(back ? back.goals : newGoals(), s.league.log, s.settings.formation);
-      if (back && s.daily.last) s.daily.streak = Math.max(s.daily.streak, back.days);
+      // 감독 수첩, 이번 주 도전 (normalizeGoals: strict, idempotent), with what the notes hold: an older build drops the field and may
+      // begin the days of 출석 anew. A save without the field also gets what its last matches prove
+      const kept = normalizeGoals(get(raw, 'goals')), note = readGoalNotes(s.social.noticeSeen);
+      s.goals = kept || newGoals();
+      if (note) s.goals = joinGoals(s.goals, note.goals);
+      if (!kept) provenGoals(s.goals, s.league.log, s.settings.formation);
+      if (note && s.daily.last) s.daily.streak = Math.max(s.daily.streak, note.days);
     });
 
     attempt(() => { writeNote(s); });

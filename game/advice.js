@@ -226,7 +226,7 @@ function shop(save) {
 /** A match now whose win takes the last step of something: a goal of the week that not just any win reaches, or a step of the 감독 수첩. */
 function near(save, now, not = '') {
   for (const g of weekStatus(save, now).goals) {
-    const m = g.done || (g.left > 1 && g.pct < 75) || ['w05', 'w10', 'w20', 'g30'].includes(g.id) ? null : weekMatch(save, now, g, not);
+    const m = g.done || (g.left > 1 && g.pct < 75) || ['win', 'gol'].includes(g.id) ? null : weekMatch(save, now, g, not);
     if (m && g.n) return matchAt(save, 'goal', m.team, m.x, now, g.leftText, { title: g.text, goal: g.id });
   }
   for (const r of monthGoals(save, now).groups.filter((x) => x.id === 'lab' || x.id === 'fm').flatMap((x) => x.rows)) {
@@ -247,7 +247,7 @@ function weekly(save, now, not) {
   for (const g of [...open.filter((x) => x.kind === 'other'), ...open.filter((x) => x.kind === 'team')]) {
     const d = weekDef(g.id), m = weekMatch(save, now, g, not), why = g.n ? g.leftText : '이번 주 도전';
     if (m) return matchAt(save, 'goal', m.team, m.x, now, why, { title: g.text, goal: g.id });
-    if (g.id === 'en3') {
+    if (g.id === 'enh') {
       const x = starFor(save, L.ownedIds(save), (e) => e.rate);   // any card counts, the surest one is enough
       if (x) return step('goal', g.text, why, placeOf(save, 'card', { card: x.id }), { goal: g.id, card: x.id });
     } else if (d.go !== 'stadium' && d.go !== 'special') return step('goal', g.text, why, g.action, { goal: g.id });
@@ -273,21 +273,21 @@ function draft(save, now, why = '', only = false) {
   const inv = isObj(save.inv) ? save.inv : {}, best = isObj(save.best) ? Number(save.best.rating) || 0 : 0;
   const todo = L.missionsToday(save, now).filter((m) => !m.done && DRAFT_MISSIONS.includes(m.id)).length, g = weekStatus(save, now).goals.find((x) => !x.done && x.kind === 'team' && weekDef(x.id).go === 'draft');
   if (only && !todo) return null;
-  const words = why || (todo ? `미션 ${todo}개 남음` : g ? (g.id === 'lb2' ? '한 연구실 4명 도전' : g.id === 'mx3' ? '네 연구실 팀 도전' : /^평점|^케미/.test(g.text) ? `${g.text.split('인 팀')[0]} 도전` : '이번 주 도전') : inv.mom > 0 ? `MOM 티켓 ${inv.mom}장` : inv.charm > 0 ? `행운 부적 ${inv.charm}장` : best ? `최고 평점 ${best} 도전` : '새 팀 만들기');
+  const words = why || (todo ? `미션 ${todo}개 남음` : g ? (g.id === 'lab' ? '한 연구실 4명 도전' : g.id === 'mix' ? '네 연구실 팀 도전' : /^평점|^케미/.test(g.text) ? `${g.text.split('인 팀')[0]} 도전` : '이번 주 도전') : inv.mom > 0 ? `MOM 티켓 ${inv.mom}장` : inv.charm > 0 ? `행운 부적 ${inv.charm}장` : best ? `최고 평점 ${best} 도전` : '새 팀 만들기');
   return step('draft', '드래프트', [...words].length <= WHY_MAX ? words : '새 팀 만들기', placeOf(save, 'draft'));
 }
 /** From so few wins to the next step a formation is named for it. */
 const FEW = 5;
 /**
- * The formation to recommend for the next draft, with its reason: { formation, name ('3-1-2'), why (at most fourteen letters) }. The one a goal of the week asks for,
- * one that is close to its next step in the 감독 수첩, for the first teams 3-2-1, else the one with the fewest wins. Always one; what it gives and costs: team-style.js formationInfo.
+ * The formation to recommend for the next draft, with its reason: { formation, name ('3-1-2'), why (at most fourteen letters) }. For the first teams 3-2-1, then the one
+ * a goal of the week asks for, one that is close to its next step in the 감독 수첩, else the one with the fewest wins. Always one; what it gives and costs: team-style.js formationInfo.
  */
 export function formationTip(save, now) {
   const s = isObj(save) ? save : L.newSave(), tip = (f, why) => ({ formation: f, name: FORMATIONS[f].name, why });
   try {
+    if (statOf(s, 'w') < 5) return tip('321', '첫 팀 추천');
     const g = weekStatus(s, now).goals.find((x) => !x.done && weekDef(x.id).formation);
     if (g) return tip(weekDef(g.id).formation, g.n ? g.leftText : '이번 주 도전');
-    if (statOf(s, 'w') < 5) return tip('321', '첫 팀 추천');
     const all = monthGoals(s, now).groups.find((x) => x.id === 'fm').rows, rows = FORMATION_IDS.map((f) => ({ f, r: all.find((x) => x.id === `fm-${f}`) })), few = rows.filter((x) => !x.r.done && x.r.n && x.r.left <= FEW).sort((a, b) => a.r.left - b.r.left)[0];
     if (few) return tip(few.f, few.r.leftText);
     return tip(rows.reduce((a, b) => (b.r.n < a.r.n ? b : a)).f, '색다른 포메이션');

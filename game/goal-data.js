@@ -59,9 +59,9 @@ export const HAND_TASKS = freeze([
 const TASK_ALL = (1 << HAND_TASKS.length) - 1;
 
 // ---------------------------------------------------------------------------
-// 이번 주 도전: the goals a set is made of. id: three characters, for good (they stand in saves and notes) · n: how much, unit ·
-// hit(ev): how much of it an event is worth · fits(who, not): whether this player can do it (who: logic.js whoPlays; not: the
-// goals of the last set).
+// 이번 주 도전: the goals a set is made of. id: three characters, for good (they stand in saves and notes) · n: how much, for a set of the
+// sizes 0, 1, 2 (sizeOf) or for all of them · unit · say(n): its words · hit(ev): how much of it an event is worth · fits(who, not): whether this
+// player can do it (who: logic.js whoPlays with its `size`; not: goals that shall not come again).
 // ev = { k: 'match', won, kind, id, gf, lab, labs, formation, drafted, champion, first } · { k: 'draft', lab, rating, chem } ·
 // { k: 'star' } (an added star) · { k: 'hand', rank (-1 against a person), win }.
 // ---------------------------------------------------------------------------
@@ -69,6 +69,8 @@ const won = (test) => (ev) => (ev.k === 'match' && ev.won && test(ev) ? 1 : 0);
 const made = (test) => (ev) => (ev.k === 'draft' && test(ev) ? 1 : 0);
 const hand = (test) => (ev) => (ev.k === 'hand' && test(ev) ? 1 : 0);
 const always = () => true;
+/** The first days · the first weeks · after that: some twenty matches a day are usual then, and a week's goal should last for more than one of them. */
+const sizeOf = (wins) => (wins < 20 ? 0 : wins < 150 ? 1 : 2);
 const RATINGS = [80, 82, 84, 86, 88];
 /** The team rating a player is asked for: the highest that two of their last teams had, so it is within reach and not every team's. */
 const askFor = (who) => RATINGS.reduce((best, r) => (who.ratings.filter((x) => x >= r).length >= 2 ? r : best), RATINGS[0]);
@@ -76,41 +78,42 @@ const askFor = (who) => RATINGS.reduce((best, r) => (who.ratings.filter((x) => x
 const rarest = (row, count) => row.reduce((a, b) => (a && (count[a] | 0) <= (count[b] | 0) ? a : b), '');
 const formGoal = (f) => `f${FORMATIONS[f].name.split('-').slice(0, 2).join('')}`;   // 3-2-1 -> f32
 const labGoal = (code) => `l${code.toLowerCase()}`;
-/** The formation this player wins least in, neither the usual one nor asked for in the last set; the lab likewise. */
+/** The formation this player wins least in, neither the usual one nor one of `not`; the lab likewise. */
 const newForm = (who, not) => rarest(FORM_ROW.filter((f) => !who.usual.includes(f) && !not.includes(formGoal(f))), who.fm);
 const newLab = (who, not) => rarest(who.canLab.filter((l) => !not.includes(labGoal(l))), who.lab);
 
-const WEEK_LIST = [
+export const WEEK_DEFS = freeze([
   // about matches
-  { id: 'w05', kind: 'match', text: '경기 5승', n: 5, unit: '승', go: 'stadium', hit: won(always), fits: (w) => w.wins < 20 },
-  { id: 'w10', kind: 'match', text: '경기 10승', n: 10, unit: '승', go: 'stadium', hit: won(always), fits: (w) => w.wins >= 10 && w.wins < 200 },
-  { id: 'w20', kind: 'match', text: '경기 20승', n: 20, unit: '승', go: 'stadium', hit: won(always), fits: (w) => w.wins >= 100 },
-  { id: 'g30', kind: 'match', text: '30골 넣기', n: 30, unit: '골', go: 'stadium', hit: (ev) => (ev.k === 'match' ? ev.gf : 0), fits: (w) => w.wins >= 5 },
-  { id: 'gd4', kind: 'match', text: '서로 다른 경기장 4곳에서 승리', n: 4, unit: '곳', go: 'stadium', set: true, hit: (ev) => (ev.k === 'match' && ev.won ? 1 << GROUND_ROW.indexOf(ev.id) & 8191 : 0), fits: (w) => w.lv >= 2 },
-  { id: 'c03', kind: 'match', text: '토너먼트 경기 3승', n: 3, unit: '승', go: 'cup', hit: won((ev) => ev.kind === 'c' || ev.kind === 'o'), fits: (w) => w.wins >= 5 },
-  { id: 'cup', kind: 'match', text: '토너먼트 우승', n: 1, unit: '번', go: 'cup', hit: won((ev) => ev.champion), fits: (w) => w.cups >= 1 },
+  { id: 'win', kind: 'match', say: (n) => `경기 ${n}승`, n: [5, 10, 30], unit: '승', go: 'stadium', hit: won(always), fits: always },
+  { id: 'gol', kind: 'match', say: (n) => `${n}골 넣기`, n: [15, 30, 100], unit: '골', go: 'stadium', hit: (ev) => (ev.k === 'match' ? ev.gf : 0), fits: (w) => w.wins >= 5 },
+  { id: 'gds', kind: 'match', say: (n) => `서로 다른 경기장 ${n}곳에서 승리`, n: [4, 4, 5], unit: '곳', go: 'stadium', set: true, hit: (ev) => (ev.k === 'match' && ev.won ? 1 << GROUND_ROW.indexOf(ev.id) & 8191 : 0), fits: (w) => w.lv >= (w.size > 1 ? 3 : 2) },
+  { id: 'cpw', kind: 'match', say: (n) => `토너먼트 경기 ${n}승`, n: [3, 3, 6], unit: '승', go: 'cup', hit: won((ev) => ev.kind === 'c' || ev.kind === 'o'), fits: (w) => w.wins >= 5 },
+  { id: 'cup', kind: 'match', say: () => '토너먼트 우승', n: 1, unit: '번', go: 'cup', hit: won((ev) => ev.champion), fits: (w) => w.cups >= 1 },
   // about building the team
-  { id: 'lb2', kind: 'team', text: '한 연구실 4명 이상인 팀 2개', n: 2, unit: '개', go: 'draft', hit: made((ev) => !!ev.lab), fits: always },
-  { id: 'ch2', kind: 'team', text: '케미 50 이상인 팀 2개', n: 2, unit: '개', go: 'draft', hit: made((ev) => ev.chem >= 50), fits: (w) => w.drafts >= 5 },
-  ...RATINGS.map((r) => ({ id: `r${r}`, kind: 'team', text: `평점 ${r} 이상인 팀 2개`, n: 2, unit: '개', go: 'draft', hit: made((ev) => ev.rating >= r), fits: (w) => askFor(w) === r })),
-  { id: 'mx3', kind: 'team', text: '네 연구실이 모인 팀으로 3승', n: 3, unit: '승', go: 'draft', hit: won((ev) => ev.labs === LAB_ROW.length), fits: always },
-  { id: 'dr3', kind: 'team', text: '드래프트 팀으로 3승', n: 3, unit: '승', go: 'draft', hit: won((ev) => ev.drafted), fits: (w) => w.wins >= 5 },
-  { id: 'en3', kind: 'team', text: '선수 강화 3번 성공', n: 3, unit: '번', go: 'album', hit: (ev) => (ev.k === 'star' ? 1 : 0), fits: (w) => w.stars >= 3 },
+  { id: 'lab', kind: 'team', say: (n) => `한 연구실 4명 이상인 팀 ${n}개`, n: [2, 2, 3], unit: '개', go: 'draft', hit: made((ev) => !!ev.lab), fits: always },
+  { id: 'chm', kind: 'team', say: (n) => `케미 50 이상인 팀 ${n}개`, n: [2, 2, 3], unit: '개', go: 'draft', hit: made((ev) => ev.chem >= 50), fits: (w) => w.drafts >= 5 },
+  ...RATINGS.map((r) => ({ id: `r${r}`, kind: 'team', say: (n) => `평점 ${r} 이상인 팀 ${n}개`, n: [2, 2, 3], unit: '개', go: 'draft', hit: made((ev) => ev.rating >= r), fits: (w) => askFor(w) === r })),
+  { id: 'mix', kind: 'team', say: (n) => `네 연구실이 모인 팀으로 ${n}승`, n: [3, 5, 10], unit: '승', go: 'draft', hit: won((ev) => ev.labs === LAB_ROW.length), fits: always },
+  { id: 'drf', kind: 'team', say: (n) => `드래프트 팀으로 ${n}승`, n: [3, 5, 10], unit: '승', go: 'draft', hit: won((ev) => ev.drafted), fits: (w) => w.wins >= 5 },
+  { id: 'enh', kind: 'team', say: (n) => `선수 강화 ${n}번 성공`, n: 3, unit: '번', go: 'album', hit: (ev) => (ev.k === 'star' ? 1 : 0), fits: (w) => w.stars >= 3 },
   // about playing differently than usual
-  ...FORM_ROW.map((f) => ({ id: formGoal(f), kind: 'other', text: `${FORMATIONS[f].name}로 3승`, n: 3, unit: '승', go: 'draft', formation: f, hit: won((ev) => ev.formation === f), fits: (w, not) => newForm(w, not) === f })),
-  ...LABS.map((l) => ({ id: labGoal(l.code), kind: 'other', text: `${l.mark} 4명 이상인 팀으로 3승`, n: 3, unit: '승', go: 'bestxi', lab: l.code, hit: won((ev) => ev.lab === l.code), fits: (w, not) => newLab(w, not) === l.code })),
-  { id: 'sp2', kind: 'other', text: '스페셜 경기장 2승', n: 2, unit: '승', go: 'special', hit: won((ev) => ev.kind === 'x'), fits: (w) => w.lv >= 4 },
-  { id: 'gnd', kind: 'other', text: '도장 없는 경기장에서 1승', n: 1, unit: '승', go: 'stadium', hit: won((ev) => ev.first), fits: (w) => w.newGround },
-  { id: 'hd1', kind: 'other', text: '직접 조작 연습 1경기', n: 1, unit: '경기', go: 'practice', hit: hand(always), fits: (w) => w.hand === 0 },
-  { id: 'hw2', kind: 'other', text: '보통 이상 연습 2승', n: 2, unit: '승', go: 'practice', hit: hand((ev) => ev.win && ev.rank >= 1), fits: (w) => w.hand >= 1 && w.handWins >= 1 && w.hardWins < 1 },
-  { id: 'hh1', kind: 'other', text: '어려움 연습 1승', n: 1, unit: '승', go: 'practice', hit: hand((ev) => ev.win && ev.rank >= 2), fits: (w) => w.midWins >= 2 || w.hardWins >= 1 },
-];
-export const WEEK_DEFS = freeze(WEEK_LIST);
+  ...FORM_ROW.map((f) => ({ id: formGoal(f), kind: 'other', say: (n) => `${FORMATIONS[f].name}로 ${n}승`, n: [3, 5, 10], unit: '승', go: 'draft', formation: f, hit: won((ev) => ev.formation === f), fits: (w, not) => newForm(w, not) === f })),
+  ...LABS.map((l) => ({ id: labGoal(l.code), kind: 'other', say: (n) => `${l.mark} 4명 이상인 팀으로 ${n}승`, n: [3, 5, 10], unit: '승', go: 'bestxi', lab: l.code, hit: won((ev) => ev.lab === l.code), fits: (w, not) => newLab(w, not) === l.code })),
+  { id: 'spc', kind: 'other', say: (n) => `스페셜 경기장 ${n}승`, n: [2, 2, 4], unit: '승', go: 'special', hit: won((ev) => ev.kind === 'x'), fits: (w) => w.lv >= 4 },
+  // (not in the first days: there the first win of all would do it)
+  { id: 'gnd', kind: 'other', say: () => '도장 없는 경기장에서 1승', n: 1, unit: '승', go: 'stadium', hit: won((ev) => ev.first), fits: (w) => w.size > 0 && w.newGround },
+  { id: 'hd1', kind: 'other', say: () => '직접 조작 연습 1경기', n: 1, unit: '경기', go: 'practice', hit: hand(always), fits: (w) => w.hand === 0 },
+  { id: 'hw2', kind: 'other', say: () => '보통 이상 연습 2승', n: 2, unit: '승', go: 'practice', hit: hand((ev) => ev.win && ev.rank >= 1), fits: (w) => w.hand >= 1 && w.handWins >= 1 && w.hardWins < 1 },
+  { id: 'hh1', kind: 'other', say: () => '어려움 연습 1승', n: 1, unit: '승', go: 'practice', hit: hand((ev) => ev.win && ev.rank >= 2), fits: (w) => w.midWins >= 2 || w.hardWins >= 1 },
+]);
 export const WEEK_KINDS = freeze([{ id: 'match', name: '경기' }, { id: 'team', name: '팀' }, { id: 'other', name: '색다르게' }]);
 const WEEK_BY_ID = Object.fromEntries(WEEK_DEFS.map((d) => [d.id, d]));
 const weekDef = (id) => (typeof id === 'string' && Object.prototype.hasOwnProperty.call(WEEK_BY_ID, id) ? WEEK_BY_ID[id] : null);
-/** How much of a goal of the week is reached: a set of places counts its places. */
-export const weekCount = (def, prog) => Math.min(def.n, def.set ? bits(prog) : int(prog, 0, 0, COUNT_MAX));
+/** A goal as it stands in the set `w`: its row of WEEK_DEFS with n (how much here), text and had (how much is reached; a set of places counts its places). */
+export function weekGoal(w, id) {
+  const d = WEEK_BY_ID[id], n = Array.isArray(d.n) ? d.n[int(w.size, 0, 0, 2)] : d.n, prog = w.prog[id];
+  return { ...d, n, text: d.say(n), had: Math.min(n, d.set ? bits(prog) : int(prog, 0, 0, COUNT_MAX)) };
+}
 /** What a finished set pays: one ticket a week (30,000 coins in the shop) moves no league (tests/goals.test.js). */
 export const WEEK_REWARD = freeze({ mom: 1 });
 
@@ -125,53 +128,57 @@ export function weekNo(now) {
 const WEEK_NO_MAX = 36 ** 3 - 1;
 
 /**
- * A new set: one goal of each kind that fits the player, none of `not` (the last set's), the lab only once. The same
- * week and the same count of finished sets draw the same goals, so a second tab shows the same three.
+ * The goals of a set: one of each kind that fits the player, none of `not`, the lab only once; `kept` stay. The same week and
+ * the same count of finished sets draw the same goals, so a second tab shows the same three.
  */
-function drawWeek(who, week, n, not) {
+function drawWeek(who, week, n, not, kept = []) {
   const rng = mulberry32(hashStr(`week:${week}:${n}`));
-  const ids = [];
+  const ids = [], twice = (d) => (d.lab && ids.includes('lab')) || (d.id === 'lab' && kept.some((id) => WEEK_BY_ID[id].lab));
   for (const kind of WEEK_KINDS) {
-    const lab = ids.includes('lb2');
-    const all = WEEK_DEFS.filter((d) => d.kind === kind.id && !(lab && d.lab));
+    const stays = kept.find((id) => WEEK_BY_ID[id].kind === kind.id);
+    if (stays) { ids.push(stays); continue; }
+    const all = WEEK_DEFS.filter((d) => d.kind === kind.id && !twice(d));
     let from = all.filter((d) => !not.includes(d.id) && d.fits(who, not));
-    if (!from.length) from = all.filter((d) => !not.includes(d.id));   // cannot happen with the table above
+    if (!from.length) from = all.filter((d) => d.fits(who, []));   // nothing else is within reach yet: the same once more
     ids.push(from[Math.floor(rng() * from.length)].id);
   }
   return ids;
 }
 
 /**
- * The set of the week, made or turned over when it is time: a new one comes on the first Monday after the old one was
- * finished, once its ticket is taken. An open set stays as long as it takes. A clock that went back moves the mark along,
- * so nobody waits for a date that was a mistake.
+ * The set of the week, made or turned over when it is time. A finished one makes room on the next Monday, once its ticket is taken. An open
+ * one stays as long as it takes: whatever has been begun waits, and a goal that nobody has touched is exchanged on a Monday, so nobody is
+ * stuck with one that is not for them. A clock that went back moves the marks along: nobody waits for a date that was a mistake.
  */
 export function turnWeek(goals, now, who) {
   const at = Math.max(0, Math.min(WEEK_NO_MAX, weekNo(now)));
   if (!isSet(goals.week)) goals.week = normWeek(goals.week);
-  const w = goals.week;
-  if (w && w.end !== null && at < w.end) w.end = at;
-  if (w && !(w.end !== null && w.got && at > w.end)) return w;
-  const n = w ? w.n : 0;
-  goals.week = { on: at, ids: drawWeek(who(), at, n, w ? w.ids : []), prog: {}, end: null, got: false, n };
+  const w = goals.week, open = isSet(w) && w.end === null;
+  if (isSet(w)) {
+    w.on = Math.min(w.on, at);
+    if (!open) w.end = Math.min(w.end, at);
+    if (open ? at === w.on : !(w.got && at > w.end)) return w;
+  }
+  const kept = open ? w.ids.filter((id) => w.prog[id]) : [], n = w ? w.n : 0;
+  if (kept.length === WEEK_KINDS.length) { w.on = at; return w; }
+  const p = who(), size = kept.length ? w.size : sizeOf(p.wins);
+  goals.week = { on: at, ids: drawWeek({ ...p, size }, at, n, w ? w.ids : [], kept), size, prog: kept.length ? w.prog : {}, end: null, got: false, n };
   return goals.week;
 }
 
-/** A set the rules can count in (a loaded save always has one or none: normalizeGoals). */
+/** A set the rules can count in (a loaded save has one, none yet, or only the count of those before: normWeek). */
 const isSet = (w) => isObj(w) && isObj(w.prog) && Array.isArray(w.ids) && w.ids.length === WEEK_KINDS.length && w.ids.every(weekDef);
-const weekDone = (w) => w.ids.every((id) => weekCount(WEEK_BY_ID[id], w.prog[id]) >= WEEK_BY_ID[id].n);
+const weekDone = (w) => w.ids.every((id) => { const g = weekGoal(w, id); return g.had >= g.n; });
 
-/** Books an event in the set of the week: the ids of the goals that were reached by it. */
+/** Books an event in the set of the week: the goals that were reached by it, [{ id, text }]. */
 export function countWeek(w, ev, now) {
   const out = [];
   if (!w || w.end !== null) return out;
   for (const id of w.ids) {
-    const d = WEEK_BY_ID[id];
-    if (weekCount(d, w.prog[id]) >= d.n) continue;
-    const add = int(d.hit(ev), 0, 0, 8191);
+    const g = weekGoal(w, id), add = g.had < g.n ? int(g.hit(ev), 0, 0, 8191) : 0;
     if (!add) continue;
-    w.prog[id] = d.set ? (w.prog[id] | 0) | add : Math.min(d.n, (w.prog[id] | 0) + add);
-    if (weekCount(d, w.prog[id]) >= d.n) out.push(id);
+    w.prog[id] = g.set ? (w.prog[id] | 0) | add : Math.min(g.n, g.had + add);
+    if (weekGoal(w, id).had >= g.n) out.push({ id, text: g.text });
   }
   if (out.length && weekDone(w)) w.end = Math.max(0, Math.min(WEEK_NO_MAX, weekNo(now)));
   return out;
@@ -264,7 +271,7 @@ export function newGoals() {
     gr: {},    // { [ground]: the formations that won there, FORM_BIT }
     cup: {},   // { [cup]: the labs that won it with LAB_MEN or more, LAB_BIT }
     hand: { w: {}, last: '', done: 0 }, // against the computer: { [level]: wins }, the last results (lastByHand), the 연습 과제 done
-    week: null, // 이번 주 도전: { on, ids: [3], prog: { [id]: n }, end: the week it was finished in | null, got: its ticket is taken, n: finished sets }
+    week: null, // 이번 주 도전: { on: the week of its goals, ids: [3], size, prog: { [id]: n }, end: the week it was finished in | null, got: its ticket is taken, n: finished sets }
   };
 }
 
@@ -275,13 +282,15 @@ function counts(raw, row, max) {
   if (isObj(raw)) for (const k of Object.keys(raw)) if (row.includes(k)) { const n = int(get(raw, k), 0, 0, max); if (n) out[k] = n; }
   return out;
 }
+/** The set of the week; without three goals this build knows, only the count of the finished ones (weekSet then draws a new set). */
 function normWeek(raw) {
   if (!isObj(raw)) return null;
-  const ids = Array.isArray(get(raw, 'ids')) ? raw.ids.slice(0, 3) : [];
-  if (ids.length !== 3 || new Set(ids).size !== 3 || !ids.every((id, i) => weekDef(id) && WEEK_BY_ID[id].kind === WEEK_KINDS[i].id)) return null;
-  const prog = {}, p = get(raw, 'prog');
-  if (isObj(p)) for (const id of Object.keys(p)) if (ids.includes(id)) { const n = int(get(p, id), 0, 0, WEEK_BY_ID[id].set ? 8191 : WEEK_BY_ID[id].n); if (n) prog[id] = n; }
-  const w = { on: int(get(raw, 'on'), 0, 0, WEEK_NO_MAX), ids, prog, end: null, got: false, n: int(get(raw, 'n'), 0, 0, 9999) };
+  const list = get(raw, 'ids'), ids = Array.isArray(list) ? list.slice(0, 3) : [], n = int(get(raw, 'n'), 0, 0, 9999);
+  const w = { on: int(get(raw, 'on'), 0, 0, WEEK_NO_MAX), ids: [], size: int(get(raw, 'size'), 0, 0, 2), prog: {}, end: null, got: false, n };
+  if (ids.length !== 3 || !ids.every((id, i) => weekDef(id) && WEEK_BY_ID[id].kind === WEEK_KINDS[i].id)) return n ? w : null;
+  w.ids = ids;
+  const p = get(raw, 'prog');
+  if (isObj(p)) for (const id of Object.keys(p)) if (ids.includes(id)) { const g = weekGoal(w, id), x = int(get(p, id), 0, 0, g.set ? 8191 : g.n); if (x) w.prog[id] = x; }
   // finished is what the counts say; the week it happened in cannot be told any more when it is missing: that of the set
   if (weekDone(w)) { w.end = int(get(raw, 'end'), w.on, 0, WEEK_NO_MAX); w.got = get(raw, 'got') === true; }
   return w;
@@ -315,15 +324,15 @@ export function provenGoals(goals, log, formation) {
 // get lost also stands there, in three ids of fixed places, base 36: the wins, the stamps with the days of 출석, the week.
 // ---------------------------------------------------------------------------
 const b36 = (n, len) => Math.min(36 ** len - 1, Math.max(0, Math.trunc(Number(n)) || 0)).toString(36).padStart(len, '0');
-const NOTE_RES = freeze({ wins: /^ga([0-9a-z]{33})$/, stamps: /^gb([0-9a-z]{23})$/, week: /^gw([0-9a-z]{28})$/ });
+const NOTE_RES = freeze({ wins: /^ga([0-9a-z]{36})$/, stamps: /^gb([0-9a-z]{23})$/, week: /^gw([0-9a-z]{29})$/ });
 export const isGoalNote = (id) => typeof id === 'string' && Object.values(NOTE_RES).some((re) => re.test(id));
 
 /** The notes of a save.goals; one that would say nothing is left out. */
 export function goalNotes(goals, days = 0) {
-  const g = goals, wins = [...LAB_ROW.map((k) => b36(g.lab[k], 3)), ...FORM_ROW.map((k) => b36(g.fm[k], 3)), ...LEVEL_ROW.map((k) => b36(g.hand.w[k], 2)), b36(g.hand.done, 3)].join('');
+  const g = goals, wins = [...LAB_ROW.map((k) => b36(g.lab[k], 3)), ...FORM_ROW.map((k) => b36(g.fm[k], 3)), ...LEVEL_ROW.map((k) => b36(g.hand.w[k], 3)), b36(g.hand.done, 3)].join('');
   const stamps = [...GROUND_ROW.map((k) => b36(g.gr[k], 1)), ...CUP_ROW.map((k) => b36(g.cup[k], 1)), b36(days, 4)].join('');
   const w = g.week;
-  const week = w && (w.n || Object.keys(w.prog).length) ? [b36(w.on, 3), ...w.ids.map((id) => id + b36(w.prog[id], 3)), w.end === null ? 'zzz' : b36(w.end, 3), w.got ? '1' : '0', b36(w.n, 3)].join('') : '';
+  const week = w && (w.n || Object.keys(w.prog).length) ? [b36(w.on, 3), ...WEEK_KINDS.map((k, i) => (w.ids[i] || '000') + b36(w.prog[w.ids[i]], 3)), w.end === null ? 'zzz' : b36(w.end, 3), w.got ? '1' : '0', b36(w.size, 1), b36(w.n, 3)].join('') : '';
   return [/[^0]/.test(wins) ? `ga${wins}` : '', /[^0]/.test(stamps) ? `gb${stamps}` : '', week ? `gw${week}` : ''].filter(Boolean);
 }
 
@@ -338,10 +347,10 @@ export function readGoalNotes(ids) {
     const raw = newGoals();
     let days = 0;
     if (found.wins) {
-      const n = cut(found.wins.slice(0, 24), 3);
+      const n = cut(found.wins, 3);
       raw.lab = map(LAB_ROW, n);
       raw.fm = map(FORM_ROW, n.slice(4));
-      raw.hand = { w: map(LEVEL_ROW, cut(found.wins.slice(24, 30), 2)), last: '', done: parseInt(found.wins.slice(30), 36) };
+      raw.hand = { w: map(LEVEL_ROW, n.slice(8)), last: '', done: n[11] };
     }
     if (found.stamps) {
       raw.gr = map(GROUND_ROW, cut(found.stamps.slice(0, 13), 1));
@@ -350,10 +359,20 @@ export function readGoalNotes(ids) {
     }
     if (found.week) {
       const s = found.week, g = [3, 9, 15].map((i) => [s.slice(i, i + 3), parseInt(s.slice(i + 3, i + 6), 36)]);
-      raw.week = { on: parseInt(s.slice(0, 3), 36), ids: g.map(([id]) => id), prog: Object.fromEntries(g.filter(([, n]) => n > 0)), end: parseInt(s.slice(21, 24), 36), got: s[24] === '1', n: parseInt(s.slice(25), 36) };
+      raw.week = { on: parseInt(s.slice(0, 3), 36), ids: g.map(([id]) => id), prog: Object.fromEntries(g.filter(([, n]) => n > 0)), end: parseInt(s.slice(21, 24), 36), got: s[24] === '1', size: parseInt(s[25], 36), n: parseInt(s.slice(26), 36) };
     }
     return { goals: normalizeGoals(raw), days };
   } catch { return null; }
+}
+
+/** Two states of the same goals as one (the save's and its notes'): of every count the higher, of the stamps all. Nothing of it can get smaller, so both are true. */
+export function joinGoals(a, b) {
+  const both = (x, y, f) => Object.fromEntries([...new Set([...Object.keys(x), ...Object.keys(y)])].map((k) => [k, f(x[k] | 0, y[k] | 0)])), or = (x, y) => x | y;
+  const w = a.week && a.week.ids.length ? a.week : b.week || a.week, n = Math.max(a.week ? a.week.n : 0, b.week ? b.week.n : 0);
+  return {
+    lab: both(a.lab, b.lab, Math.max), fm: both(a.fm, b.fm, Math.max), gr: both(a.gr, b.gr, or), cup: both(a.cup, b.cup, or),
+    hand: { w: both(a.hand.w, b.hand.w, Math.max), last: a.hand.last, done: a.hand.done | b.hand.done }, week: w && { ...w, n },
+  };
 }
 
 /** The grounds and cups by id, for the readers. */

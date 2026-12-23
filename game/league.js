@@ -1479,7 +1479,7 @@ export function playDuel(save, at, rival, rng = Math.random, now) {
 }
 
 /** An 온라인 대전 with its score known: coins, 트로피, the log; the result in playStadium's shape. */
-function settleDuel(save, { t, mine, pm, rival, oppPlayers, oppPower }, now) {
+function settleDuel(save, { t, mine, pm, rival, oppPlayers, oppPower, given = false }, now) {
   const g = lg(save);
   const half = !!t.bestxi;
   const offer = duelOffer(half, save);
@@ -1505,7 +1505,7 @@ function settleDuel(save, { t, mine, pm, rival, oppPlayers, oppPower }, now) {
   }
   if (!half) markUsed(g, t.at);
   pushLog(g, { t: toDate(now).getTime(), k: 'd', id: DUEL.id, opp: '', r: result, gf: pm.gf, ga: pm.ga, pk: null, dc: coins, dt: trophies });
-  const goals = L.noteLeagueMatch(save, result === 'W', now, { kind: 'd', id: DUEL.id, formation: t.formation, ids: t.ids, gf: pm.gf, drafted: !half });
+  const goals = L.noteLeagueMatch(save, result === 'W', now, given ? null : { kind: 'd', id: DUEL.id, formation: t.formation, ids: t.ids, gf: pm.gf, drafted: !half });
   const name = L.cleanName(rival.name) || '플레이어';
   return {
     ok: true, kind: 'd', duel: true, def: DUEL, twist: '',
@@ -1584,6 +1584,9 @@ export function finishLiveDuel(save, rival, live, forfeit = '', now) {
   if (!t) return { ok: false, reason: '출전한 팀을 찾을 수 없어요' };
   const n = (v) => Math.max(0, Math.min(LIVE_SCORE_MAX, Math.floor(Number(v)) || 0));
   let gf = n(isObj(live) ? live.gf : 0), ga = n(isObj(live) ? live.ga : 0);
+  // a win that was not there yet when the other left counts for the league as ever, but for no goal of the week or of months: two
+  // friends who leave each other's matches would have the 칭호 in an afternoon
+  const given = forfeit === 'win' && gf <= ga;
   if (forfeit === 'win' && gf <= ga) gf = Math.max(3, ga + 1);
   if (forfeit === 'loss' && ga <= gf) ga = Math.max(3, gf + 1);
   const scorers = (isObj(live) && Array.isArray(live.scorers) ? live.scorers : []).filter(isObj).slice(0, LIVE_SCORE_MAX * 2).map((s) => ({
@@ -1598,7 +1601,7 @@ export function finishLiveDuel(save, rival, live, forfeit = '', now) {
   const oppPower = oppPlayers.length ? Math.round(oppPlayers.reduce((a, p) => a + p.ovr, 0) / oppPlayers.length) : 0;
   const mine = teamPower(save, t.formation, t.ids);
   const pm = { gf, ga, pk: null, winner: gf > ga ? 'DT' : gf < ga ? 'OP' : null, scorers, mom: null };
-  const out = settleDuel(save, { t, mine, pm, rival: { uid: r.uid, name: r.name }, oppPlayers, oppPower }, now);
+  const out = settleDuel(save, { t, mine, pm, rival: { uid: r.uid, name: r.name }, oppPlayers, oppPower, given }, now);
   out.live = true;
   out.forfeit = forfeit === 'win' || forfeit === 'loss' ? forfeit : '';
   return out;

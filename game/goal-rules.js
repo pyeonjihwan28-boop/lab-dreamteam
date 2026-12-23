@@ -9,7 +9,7 @@ import { TIERS, FORMATIONS, LAB } from './data.js';
 import { SEASON, trophyText } from './league-data.js';
 import { LEVELS } from './live-tactics.js';
 import { handReport, handSums } from './match-facts.js';
-import { COUNT_ROWS, GOAL_CUPS, HAND_TASKS, WEEK_DEFS, WEEK_KINDS, goalValue, lastByHand, stampsOf, stepOf, weekCount } from './goal-data.js';
+import { COUNT_ROWS, GOAL_CUPS, HAND_TASKS, WEEK_KINDS, goalValue, lastByHand, stampsOf, stepOf, weekGoal } from './goal-data.js';
 
 const isObj = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
 const fmt = (n) => Math.trunc(Number(n) || 0).toLocaleString('ko-KR');
@@ -60,15 +60,15 @@ export function follow(app, action) {
 /**
  * The set of the week: { name, goals: [{ id, kind, kindName, text, n, of, count ('2/3'), left, leftText ('1승 남음'), pct, done, action }] (always three), done, of, state:
  * 'open' | 'ready' (the ticket waits: L.claimWeek) | 'taken', reward, weeks (sets finished so far), say (one line for the head) }.
- * An open set has no end: it stays until it is done.
+ * An open set has no end: what has been begun stays until it is done, a goal nobody has touched is another one from the next Monday on.
  */
 export function weekStatus(save, now) {
   const w = L.weekSet(isObj(save) ? save : L.newSave(), now);
   const goals = w.ids.map((id) => {
-    const d = WEEK_DEFS.find((x) => x.id === id), n = weekCount(d, w.prog[id]);
+    const g = weekGoal(w, id), left = g.n - g.had;
     return {
-      id, kind: d.kind, kindName: WEEK_KINDS.find((k) => k.id === d.kind).name, text: d.text, n, of: d.n, count: `${n}/${d.n}`, left: d.n - n, leftText: n >= d.n ? '달성' : `${d.n - n}${d.unit} 남음`, pct: pctOf(n, d.n), done: n >= d.n,
-      action: placeOf(save, d.go, { formation: d.formation }),
+      id, kind: g.kind, kindName: WEEK_KINDS.find((k) => k.id === g.kind).name, text: g.text, n: g.had, of: g.n, count: `${g.had}/${g.n}`, left, leftText: left ? `${left}${g.unit} 남음` : '달성', pct: pctOf(g.had, g.n), done: !left,
+      action: placeOf(save, g.go, { formation: g.formation }),
     };
   });
   const done = goals.filter((g) => g.done).length, state = w.end === null ? 'open' : w.got ? 'taken' : 'ready';
@@ -83,47 +83,38 @@ export function weekStatus(save, now) {
 // ---------------------------------------------------------------------------
 
 const GROUPS = Object.freeze([
-  { id: 'lab', name: '연구실' }, { id: 'fm', name: '포메이션' }, { id: 'ground', name: '경기장' }, { id: 'cup', name: '토너먼트' }, { id: 'hand', name: '직접 조작' }, { id: 'team', name: '내 팀' }, { id: 'career', name: '기록' },
+  { id: 'lab', name: '연구실' }, { id: 'fm', name: '포메이션' }, { id: 'ground', name: '경기장' }, { id: 'cup', name: '토너먼트' }, { id: 'hand', name: '직접 조작' }, { id: 'career', name: '기록' },
 ]);
 const PLACE_OF_GROUP = { lab: 'bestxi', fm: 'draft', ground: 'stadium', cup: 'cup', hand: 'practice', week: 'goals' };
 /** A step as a card grade (루키 ... 레전드), for the colour and the pattern of its mark; '' before the first one. */
 const tierAt = (step, of) => (step > 0 ? TIERS[Math.min(TIERS.length - 1, Math.ceil((step * TIERS.length) / of) - 1)].id : '');
 
-/** One row: see monthGoals. `span` = the meter runs from the last step to the next (for a rating), not from nothing. */
-function rowOf(r, n, { span = false, text = (v) => `${fmt(v)}${r.unit}`, action } = {}) {
+/** One row: see monthGoals. */
+function rowOf(r, n, { text = (v) => `${fmt(v)}${r.unit}`, action } = {}) {
   const step = stepOf(r, n), of = r.steps.length, done = step >= of, to = done ? r.steps[of - 1] : r.steps[step], from = step ? r.steps[step - 1] : 0;
   const title = L.TITLE_DEFS.find((t) => t.goal === r.id && t.n > n);
   return {
     id: r.id, group: r.group === 'week' ? 'career' : r.group, name: r.name, how: r.how, n, unit: r.unit, step, of, steps: r.steps.slice(), from, to, left: Math.max(0, to - n), done,
-    pct: done ? 100 : span ? pctOf(n - from, to - from) : pctOf(n, to),
+    pct: done ? 100 : pctOf(n, to),
     count: done ? text(n) : `${text(n).replace(r.unit, '')}/${text(to)}`, stepText: step ? `${step}단계` : '시작 전', leftText: done ? '모두 달성' : `${text(to - n)} 남음`,
     title: title ? title.name : '', tier: tierAt(step, of), action,
   };
 }
 
-// The rows the save knows without counting: what a player did before 2026-12-23 stands there at once.
-const targets = (ids) => L.ACHIEVEMENT_DEFS.filter((a) => ids.test(a.id)).map((a) => a.target);
+// The rows the save knows without counting: what a player did before 2026-12-23 stands there at once. (별 도감 and the rating of the 베스트 VII
+// have their steps among the 업적, with a reward each: not here a second time.)
 const CUPS_ROW = { id: 'cups', group: 'cup', name: '토너먼트 우승', how: '우승 횟수', unit: '번', steps: [1, 5, 20, 50, 100] };
-const STAR_ROW = { id: 'stars', group: 'team', name: '별 도감', how: '도감 카드의 별', unit: '개', steps: targets(/^st(\d|All)/) };
-const RATE_ROW = { id: 'rating', group: 'team', name: '베스트 VII', how: '팀 평점', unit: '점', steps: targets(/^bx/) };
 const WINS_ROW = { id: 'wins', group: 'career', name: '통산 승리', how: '경기장 · 토너먼트', unit: '승', steps: [10, 100, 500, 1500, 3000] };
 const statOf = (save, k) => { const g = isObj(save) && isObj(save.league) ? save.league.stat : null; return whole(isObj(g) ? g[k] : 0); };
-/** The highest target of these achievements whose reward was taken: a step that was reached stays, whatever the team is today. */
-function taken(save, ids) {
-  try { return Math.max(0, ...L.achievementList(save).filter((a) => a.claimed && ids.test(a.id)).map((a) => a.target)); } catch { return 0; }
-}
 /** How far a row with five steps is, counted or known. */
-const standOf = (save, id) => (id === 'cups' ? statOf(save, 'cw') : id === 'wins' ? statOf(save, 'w') : id === 'stars' ? Math.max(L.totalStars(save), taken(save, /^st/)) : goalValue(isObj(save) ? save.goals : null, id));
+const standOf = (save, id) => (id === 'cups' ? statOf(save, 'cw') : id === 'wins' ? statOf(save, 'w') : goalValue(isObj(save) ? save.goals : null, id));
 
 function knownRows(save, now) {
-  const row = (r, place, more) => rowOf(r, standOf(save, r.id), { action: placeOf(save, place), ...more });
-  const out = [row(WINS_ROW, 'stadium'), row(CUPS_ROW, 'cup'), row(STAR_ROW, 'album')];
-  const xi = G.bestXITeam(save);
-  if (xi) out.push(rowOf(RATE_ROW, Math.max(xi.rating, taken(save, /^bx/)), { span: true, action: placeOf(save, 'bestxi') }));
+  const out = [rowOf(WINS_ROW, standOf(save, 'wins'), { action: placeOf(save, 'stadium') }), rowOf(CUPS_ROW, standOf(save, 'cups'), { action: placeOf(save, 'cup') })];
   const s = G.seasonInfo(save, now);
   if (s) {
     const min = SEASON.ranks.map((r) => r.min), r = { id: 'season', group: 'career', name: '레전드 시즌', how: `${s.end}까지`, unit: '', steps: min.map((m) => Math.max(1, m)) };
-    out.push({ ...rowOf(r, Math.max(1, s.top), { span: true, text: trophyText, action: placeOf(save, 'stadium') }), left: s.toNext, leftText: s.next ? `${s.next.name}까지 ${trophyText(s.toNext)}` : '가장 높은 등급', stepText: s.rank.name, pct: Math.floor(100 * s.progress) });
+    out.push({ ...rowOf(r, Math.max(1, s.top), { text: trophyText, action: placeOf(save, 'stadium') }), left: s.toNext, leftText: s.next ? `${s.next.name}까지 ${trophyText(s.toNext)}` : '가장 높은 등급', stepText: s.rank.name, pct: Math.floor(100 * s.progress) });
   }
   return out;
 }
@@ -148,7 +139,7 @@ export function monthGoals(save, now) {
   return { name: '감독 수첩', groups, near: nearRows(groups), badge: badgeOf(s) };
 }
 // Where nothing has begun yet, the plain ones come first.
-const PLAIN = ['career', 'fm', 'hand', 'ground', 'team', 'lab', 'cup'];
+const PLAIN = ['career', 'fm', 'hand', 'ground', 'lab', 'cup'];
 function nearRows(groups) {
   const best = groups.map((g) => g.rows.filter((r) => !r.done).reduce((a, b) => (a && a.pct >= b.pct ? a : b), null)).filter(Boolean);
   return best.sort((a, b) => b.pct - a.pct || PLAIN.indexOf(a.group) - PLAIN.indexOf(b.group)).slice(0, 3);
@@ -166,9 +157,9 @@ export function stampRow(save, id) {
 // The badge: the row with five steps somebody has come furthest in. Others see it through the profile (badgeCode -> readBadge).
 // ---------------------------------------------------------------------------
 const BADGE_RE = /^([a-zA-Z0-9-]{1,12})\.([1-5])$/;
-const BADGE_ROWS = [...COUNT_ROWS, STAR_ROW, CUPS_ROW, WINS_ROW];
+const BADGE_ROWS = [...COUNT_ROWS, CUPS_ROW, WINS_ROW];
 /** On the same step the rarer one goes first. */
-const BADGE_ORDER = ['cup', 'ground', 'task', 'hard', 'stars', 'lab', 'fm', 'week', 'cups', 'wins'];
+const BADGE_ORDER = ['cup', 'ground', 'task', 'hard', 'lab', 'fm', 'week', 'cups', 'wins'];
 const badgeAt = (r, step) => ({ id: r.id, group: r.group, name: r.name, step, of: r.steps.length, tier: tierAt(step, r.steps.length), text: `${r.name} ${step}단계`, how: `${fmt(r.steps[step - 1])}${r.unit}` });
 
 /** { id, group, name, step, of, tier, text ('강현 연구실 3단계'), how ('200승') } or null before the first step. */
