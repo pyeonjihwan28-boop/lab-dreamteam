@@ -33958,7 +33958,7 @@ __def("./version.js", function () {
 'use strict';
 // version.js - written by tools/stamp-version.mjs; do not edit by hand. The version of the files in game/
 // (update.js compares it with version.json on the server).
-const VERSION = '8ca1746d6af5';
+const VERSION = 'd5aaf065f3f2';
 
 return { VERSION };
 });
@@ -47591,7 +47591,7 @@ function createStage(back, front, { tier, card, plan }) {
       /* -------------------------------------------------------------- his face, and back from it to him before his card */
       if (face || final) {
         const F = L.face, t = since(T.light), e = final ? clamp(s / turn) : 0, go = final ? 1 - (1 - e) ** 3 * (1 + 2.2 * e) : 0, all = plan.face, on2 = clamp(t / (all * 0.78)), wipe = t < 0 && face ? 0 : final ? 2 : 1.65 * (0.35 * on2 + 0.65 * smooth(on2));
-        man.stand(now / 1000, { up: final ? 1 : smooth((t - all * 0.08) / (all * 0.5)), look: final ? standLook(s - turn) : faceLook(t / all), a: Math.PI / 2 + lerp(0.34, 0.1, final ? go : 0.5 * smooth(s / ms)) });
+        man.stand(now / 1000, { up: final ? 1 : smooth((t - all * 0.08) / (all * 0.5)), look: final ? standLook(s - turn, plan.end - plan.open) : faceLook(t / all, all), a: Math.PI / 2 + lerp(0.34, 0.1, final ? go : 0.5 * smooth(s / ms)) });
         const p0 = (F.r / (0.146 * UNIT)) * (1 + 0.07 * (final ? 1 : clamp(s / ms))), p1 = L.hero.h / STOOD, px = Math.exp(lerp(Math.log(p0), Math.log(p1), go)), H = headAt();
         const hx1 = L.hero.x + H.x * p1, hy1 = L.hero.feet - (man.foot() - man.root.y) * HIGH * p1 + H.y * p1, hx = lerp(F.x, hx1, go), hy = lerp(F.y, hy1, go), X = hx - H.x * px, Y = hy - H.y * px;
         // behind his face the lamps are out of focus
@@ -47780,10 +47780,16 @@ const stanceOf = (card, look) => (card.pos === 'GK' ? 'under' : ['hips', 'ball',
 const turns = (t, marks, len) => { let v = marks[0][1]; for (const [at, to] of marks.slice(1)) v = lerp(v, to, smooth((t - at) / len)); return v; };
 /** As he comes out (t in seconds, 0 = the second clue): over the stand on one side, over the other, then ahead. */
 const walkLook = (t) => turns(t, [[0, 0], [-0.42, 0.75], [-0.02, -0.7], [0.34, 0]], 0.3);
-/** The light meets his face (u = parts of that step): he comes round to us from the side. */
-const faceLook = (u) => 1.12 * (1 - smooth((u - 0.06) / 0.62));
-/** Before his card (ms since he stands there): to his card, to us for a while, a look to the other side, to us; and again. */
-const standLook = (ms) => { const t = ms < 0 ? 0 : (ms / 1000) % 6.4; return turns(t, [[0, 0], [0.75, 0.95], [1.65, 0], [4.1, -0.6], [4.9, 0]], 0.42); };
+/** The light meets his face (u = parts of that step, which takes ms): he comes round to us from the side, from less far where there is less time. */
+const faceLook = (u, ms = 430) => 1.12 * Math.min(1, ms / 430) * (1 - smooth((u - 0.06) / 0.62));
+/** Before his card (ms since he stands there): to his card, to us for a while, a look to the other side, to us; and again.
+ * stay = so long he stands there before it closes: a look is only begun when he is back with us in time. */
+const standLook = (ms, stay = Infinity) => {
+  const T = 0.42, t = ms < 0 ? 0 : ms / 1000, from = Math.floor(t / 6.4) * 6.4, end = stay / 1000, brief = end < 2.2, back = brief ? 1.05 : 1.65, marks = [[0, 0]];
+  if (from + back + T <= end) marks.push([brief ? 0.35 : 0.75, 0.95], [back, 0]);
+  if (from + 4.7 + T <= end) marks.push([3.9, -0.6], [4.7, 0]);
+  return turns(t - from, marks, T);
+};
 
 /* ------------------------------------------------------------------ the man */
 
@@ -47805,8 +47811,8 @@ function createMan(card) {
   stage.joy = () => (clip === 'kneel' ? 'knees' : clip);
   const still = poseOf(STANCE[stance]);
   // his head and his skin, as soon as they are here, but only where another picture begins: nobody changes before our eyes
-  let stands = false; const h = headOf(card.person), dress = () => { const s = skinOf(card.person); if (h && h.ready) look.head = h; if (s && s.base) look.skin = s; };
-  sharpHead(card.person); dress();
+  let stands = false; const h = headOf(card.person), dress = () => { const s = skinOf(card.person); if (h && h.ready) { look.head = h; sharpHead(card.person); } if (s && s.base) look.skin = s; };
+  dress();     // (the large picture of his head is asked for when the small one is here: it is not to be in its way)
 
   const frame = (t) => {
     const s = CLIPS[clip](t, card.pos), q = s.b; body.stare = clip === 'walk' ? walkLook(t) : null;

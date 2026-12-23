@@ -120,10 +120,16 @@ export const stanceOf = (card, look) => (card.pos === 'GK' ? 'under' : ['hips', 
 const turns = (t, marks, len) => { let v = marks[0][1]; for (const [at, to] of marks.slice(1)) v = lerp(v, to, smooth((t - at) / len)); return v; };
 /** As he comes out (t in seconds, 0 = the second clue): over the stand on one side, over the other, then ahead. */
 export const walkLook = (t) => turns(t, [[0, 0], [-0.42, 0.75], [-0.02, -0.7], [0.34, 0]], 0.3);
-/** The light meets his face (u = parts of that step): he comes round to us from the side. */
-export const faceLook = (u) => 1.12 * (1 - smooth((u - 0.06) / 0.62));
-/** Before his card (ms since he stands there): to his card, to us for a while, a look to the other side, to us; and again. */
-export const standLook = (ms) => { const t = ms < 0 ? 0 : (ms / 1000) % 6.4; return turns(t, [[0, 0], [0.75, 0.95], [1.65, 0], [4.1, -0.6], [4.9, 0]], 0.42); };
+/** The light meets his face (u = parts of that step, which takes ms): he comes round to us from the side, from less far where there is less time. */
+export const faceLook = (u, ms = 430) => 1.12 * Math.min(1, ms / 430) * (1 - smooth((u - 0.06) / 0.62));
+/** Before his card (ms since he stands there): to his card, to us for a while, a look to the other side, to us; and again.
+ * stay = so long he stands there before it closes: a look is only begun when he is back with us in time. */
+export const standLook = (ms, stay = Infinity) => {
+  const T = 0.42, t = ms < 0 ? 0 : ms / 1000, from = Math.floor(t / 6.4) * 6.4, end = stay / 1000, brief = end < 2.2, back = brief ? 1.05 : 1.65, marks = [[0, 0]];
+  if (from + back + T <= end) marks.push([brief ? 0.35 : 0.75, 0.95], [back, 0]);
+  if (from + 4.7 + T <= end) marks.push([3.9, -0.6], [4.7, 0]);
+  return turns(t - from, marks, T);
+};
 
 /* ------------------------------------------------------------------ the man */
 
@@ -145,8 +151,8 @@ export function createMan(card) {
   stage.joy = () => (clip === 'kneel' ? 'knees' : clip);
   const still = poseOf(STANCE[stance]);
   // his head and his skin, as soon as they are here, but only where another picture begins: nobody changes before our eyes
-  let stands = false; const h = headOf(card.person), dress = () => { const s = skinOf(card.person); if (h && h.ready) look.head = h; if (s && s.base) look.skin = s; };
-  sharpHead(card.person); dress();
+  let stands = false; const h = headOf(card.person), dress = () => { const s = skinOf(card.person); if (h && h.ready) { look.head = h; sharpHead(card.person); } if (s && s.base) look.skin = s; };
+  dress();     // (the large picture of his head is asked for when the small one is here: it is not to be in its way)
 
   const frame = (t) => {
     const s = CLIPS[clip](t, card.pos), q = s.b; body.stare = clip === 'walk' ? walkLook(t) : null;

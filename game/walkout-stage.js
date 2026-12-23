@@ -515,7 +515,7 @@ export function createStage(back, front, { tier, card, plan }) {
       /* -------------------------------------------------------------- his face, and back from it to him before his card */
       if (face || final) {
         const F = L.face, t = since(T.light), e = final ? clamp(s / turn) : 0, go = final ? 1 - (1 - e) ** 3 * (1 + 2.2 * e) : 0, all = plan.face, on2 = clamp(t / (all * 0.78)), wipe = t < 0 && face ? 0 : final ? 2 : 1.65 * (0.35 * on2 + 0.65 * smooth(on2));
-        man.stand(now / 1000, { up: final ? 1 : smooth((t - all * 0.08) / (all * 0.5)), look: final ? standLook(s - turn) : faceLook(t / all), a: Math.PI / 2 + lerp(0.34, 0.1, final ? go : 0.5 * smooth(s / ms)) });
+        man.stand(now / 1000, { up: final ? 1 : smooth((t - all * 0.08) / (all * 0.5)), look: final ? standLook(s - turn, plan.end - plan.open) : faceLook(t / all, all), a: Math.PI / 2 + lerp(0.34, 0.1, final ? go : 0.5 * smooth(s / ms)) });
         const p0 = (F.r / (0.146 * UNIT)) * (1 + 0.07 * (final ? 1 : clamp(s / ms))), p1 = L.hero.h / STOOD, px = Math.exp(lerp(Math.log(p0), Math.log(p1), go)), H = headAt();
         const hx1 = L.hero.x + H.x * p1, hy1 = L.hero.feet - (man.foot() - man.root.y) * HIGH * p1 + H.y * p1, hx = lerp(F.x, hx1, go), hy = lerp(F.y, hy1, go), X = hx - H.x * px, Y = hy - H.y * px;
         // behind his face the lamps are out of focus

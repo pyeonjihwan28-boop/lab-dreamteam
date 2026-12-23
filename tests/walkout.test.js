@@ -211,6 +211,12 @@ test('in every window the card stands whole, he covers less than a fifth of it, 
     let last = f(from), left = 0, right = 0; for (let t = from; t <= to + 1e-9; t += dt) { const a = f(t); assert.ok(Math.abs(a - last) < most, `${name}: ${Math.abs(a - last).toFixed(2)} rad in one picture`); left = Math.max(left, a); right = Math.min(right, a); last = a; }
     assert.ok(left > 0.7 && (name === 'face' || right < -0.5), name); assert.ok(Math.abs(last) < 0.01, `${name} ends with us`);
   }
+  for (const t of GRADES) for (const o of [{}, { brief: true }, { quick: true }]) {
+    const p = plan(t, o), stay = p.end - p.open, dt = 1000 / 60, where = `${t} ${JSON.stringify(o)}`; let was = faceLook(0, p.face), far = 0;
+    for (let ms = dt; ms < p.face + dt; ms += dt) { const a = faceLook(ms / p.face, p.face); assert.ok(Math.abs(a - was) < 0.125, `${where}: his face turns ${Math.abs(a - was).toFixed(2)} rad in one picture`); was = a; }
+    for (let ms = 0; ms <= stay; ms += dt) far = Math.max(far, Math.abs(standLook(ms, stay)));
+    assert.ok(Math.abs(standLook(stay, stay)) < 0.01, `${where} closes while he looks away`); if (stay > 1700) assert.ok(far > 0.9, where);
+  }
   { const m = createMan(buildDB().cards[0]), at = (o) => { m.stand(1, o); return Math.atan2(m.j.hy, m.j.hx); }; assert.ok(at({ look: 0.9 }) - at({ look: 0 }) > 0.8); m.film('walk', -0.15); assert.ok(m.j.hx < -0.3, 'he looks to one side as he comes out'); m.film('walk', 0.3); assert.ok(m.j.hx > 0.2, 'and to the other'); }
   let wide = 0; for (const c of buildDB().cards) { const m = createMan(c); m.stand(0); wide = Math.max(wide, ...[...m.j.x].map((x) => Math.abs(x - m.root.x) * 0.95 + 0.5)); }
   for (const [w, h] of [[2560, 1440], [1920, 1080], [1366, 768], [1280, 720], [1024, 768], [844, 390], [390, 844], [360, 800]]) for (const fz of [1, 1.3]) for (const t of GRADES) for (const pos of POS) {
