@@ -1126,7 +1126,6 @@ const lobbyView = {
     // the lobby's own top bar shows the coins (with the shop's +): the header's pill would be a second one
     $('#hdr')?.classList.add('is-lobby');
     root.innerHTML = LB.lobbyHTML(app, lobbyCtx());
-    try { LB.standStar(root, app); } catch (err) { console.error('[shell] lobby star', err); }
     paintLobbyOnline();
     try { worldStop(); } catch (err) { /* ignore */ }
     try { worldStop = mountWorld(app, root); } catch (err) { worldStop = () => {}; console.error('[shell] world chat', err); }   // 전체 채팅 (world.js)

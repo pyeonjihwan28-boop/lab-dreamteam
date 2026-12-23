@@ -276,6 +276,11 @@ test('순위표: a profile saved before it had `r` and `n` still ranks on the �
   assert.equal(byN.profiles[2].uid, 'acct-weak');
   assert.deepEqual(await ids('r', { limit: 2, fresh: true }), byR.profiles.slice(0, 2).map((x) => x.uid), 'the limit holds after the merge');
   assert.equal((await R.top('zzz')).ok, false);
+  // what the game's own tests left in the store is not listed; a player who only shares the name is (2026-12-23)
+  const xi = { f: '231', ids: ['KL04-1', 'KH01-1', 'KH01-1', 'KH03-3', 'KH01-3', 'KHB-3', 'KH01-2'], st: [], r: 96 };
+  docs.set('acct-test', { ...fp, name: '김연구', tr: 9000, xi }); docs.set('acct-kim', { ...fp, name: '김연구', tr: 8000 });
+  const now4 = await ids('tr', { fresh: true });
+  assert.equal(now4[0], 'acct-kim'); assert.ok(!now4.includes('acct-test'));
 });
 
 test('the GitHub Pages store keeps profiles too', () => {

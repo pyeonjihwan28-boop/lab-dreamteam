@@ -443,6 +443,9 @@ async function readConfig() {
   }
 }
 
+/** Is the page served by this computer itself (a test, a preview)? Such copies left accounts in the 순위표 (2026-12-23). */
+export const onThisPC = (loc) => /^(localhost|127(\.\d+){3}|\[?::1\]?|0\.0\.0\.0|.+\.(test|localhost))$/i.test(String((loc && loc.hostname) || ''));
+
 /**
  * Puts the Firebase stand-in at `win.claude` when the page has no platform and firebase-config.js holds a
  * project. Resolves true when it is in place (within timeoutMs), false otherwise; never rejects. The same
@@ -459,6 +462,7 @@ export function installFirebaseCloud({ win = typeof window !== 'undefined' ? win
     try {
       if (!win || (win.claude && typeof win.claude.use === 'function')) return false;
       if (win.location && win.location.protocol === 'file:') return false;   // a file on a disk has no shared store (SPEC 1), even one built --with-firebase
+      if (onThisPC(win.location)) return false;   // a copy served on this computer is a test: it never signs in to the players' store
       const cfg = config === undefined ? await readConfig() : config;
       if (!validConfig(cfg)) { set({ configured: false, ok: false, stage: 'idle', code: '', store: '' }); return false; }
       set({ configured: true, ok: false, busy: true, stage: 'sdk', code: '', store: '' });

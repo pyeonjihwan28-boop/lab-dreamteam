@@ -17,7 +17,7 @@
 // seven teams in the save; 친선 경기 lists the friends with their profiles (app.profiles.getMany) and plays one match
 // that changes nothing. Both show their matches with the same reveal as every other match.
 
-import { LAB, FORMATIONS } from './data.js';
+import { LAB, FORMATIONS, hashStr } from './data.js';
 import * as L from './logic.js';
 import * as G from './league.js';
 import { LEAGUES, CUP_ROUNDS, PROMO_SHIELD, CUP_DAY_STEP, trophyText, trophyChange } from './league-data.js';
@@ -26,6 +26,7 @@ import { accountHTML, avatarHTML } from './avatar.js';
 import { onlineState } from './profile.js';
 import { esc, fmt, coinHTML, miniCardHTML } from './components.js';
 import { emblemSVG, icon, leagueBadgeSVG, stadiumArtSVG, goalSceneSVG, GOAL_GEOM, packArtSVG } from './art.js';
+import { buildScenes } from './highlight.js';
 import { createReel } from './view/reel.js';
 import { inviteDuel, askBet, linkFailText, playedElsewhere } from './live.js';
 import { MATCH_SECONDS } from './live-sim.js';
@@ -39,6 +40,7 @@ const TABS = [
 ];
 // 친선 경기 is no tab: the friends window opens it (go('stadium', { friendly: <friend id> })), the user's
 // "친선경기는 친구 창에서 요청" (2026-12-20).
+const T = { lead: 500, goal: 620, end: 520 };   // reveal timing (ms)
 const PK_T = { shot: 950, gap: 700, end: 900 }; // 승부차기: one kick, the pause before the opponent's, the pause after a pair (ms)
 const REFRESH_GAP = 500;                        // 보상 갱신: a press this soon after one is a double click's second (ms)
 const POS_ORDER = { FW: 0, MF: 1, DF: 2, GK: 3 };
@@ -503,6 +505,7 @@ class Screen {
     this.fr = { state: 'idle', map: new Map() };   // 친선 경기: the friends' profiles
     this.onLoading = false;   // 온라인 토너먼트: the other players are being read
     this.duelLoading = false; // 온라인 대전: a rival is being looked for
+    this.filmRun = 0;         // counts films: an older one's awaits end when it changed
     // a hand-played 온라인 대전 that has just ended (live.js): its settled result, shown without a reveal
     if (params.shown && params.shown.ok && params.shown.match) { this.res = params.shown; this.revealed = true; this.dirty = true; }
     root.classList.add('st-view');
@@ -519,6 +522,7 @@ class Screen {
 
   destroy() {
     this.dead = true;
+    this.endFilm();
     this.endPens();
     this.clearTimers();
     clearInterval(this.tickId);
@@ -647,10 +651,12 @@ class Screen {
       case 'friends': this.sfx('click'); this.flush(); this.app.go('friends'); return;
       case 'fr-reload': this.sfx('click'); this.loadFriends(true); this.draw(); return;
       case 'pk': this.kick(Number(b.dataset.aim)); return;
+      case 'st-skip': this.sfx('click'); this.finishReveal(); return;
       case 'st-list': {
         this.sfx('click');
         this.flush();
         const wasFriendly = !!(this.res && this.res.friendly);
+        this.endFilm();
         this.res = null;
         if (wasFriendly) { this.app.go('friends'); return; }   // a friendly came from the friends window
         this.draw();
@@ -689,19 +695,22 @@ class Screen {
       const pc = half ? G.halfPrize(s.coins) : s.coins;
       const pt = half ? G.halfPrize(s.trophies) : s.trophies;
       const win = pc ? `이기면 코인 ${fmt(pc)}과 트로피 ${trophyText(pt)}` : `이기면 트로피 ${trophyText(pt)}`;
-      const draw = s.twist === 'nodraw' ? '비기면 연장전과 승부차기' : s.free ? '비기면 변동 없음' : '비기면 입장료 반환';
-      const way = await this.how(`${s.name}에 출전할까요?`, `입장료 ${s.free ? '무료' : `${fmt(s.fee)}코인`}. ${win}, ${draw}. ${lose}. ${half ? (G.BESTXI_HALVES ? '베스트 VII: 입장료·보상 절반' : '베스트 VII: 하루 15경기') : '이 팀은 한 번만 출전'}${down}`);
-      if (!way || !this.root.isConnected) return;
-      const res = way === 'auto' ? G.playStadium(app.save, cur.at, id, Math.random, app.now()) : G.startHandMatch(app.save, cur.at, id, Math.random, app.now());
+      const draw = s.twist === 'nodraw' ? '비기면 승부차기' : s.free ? '비기면 변동 없음' : '비기면 입장료 반환';
+      const ok = await app.confirm({
+        title: `${s.name}에 출전할까요?`,
+        text: `입장료 ${s.free ? '무료' : `${fmt(s.fee)}코인`}. ${win}, ${draw}. ${lose}. ${half ? (G.BESTXI_HALVES ? '베스트 VII: 입장료·보상 절반' : '베스트 VII: 하루 15경기') : '이 팀은 한 번만 출전'}${down}`,
+        ok: '출전', cancel: '취소',
+      });
+      if (!ok || !this.root.isConnected) return;
+      const res = G.playStadium(app.save, cur.at, id, Math.random, app.now());
       if (!res.ok) { this.sfx('error'); app.toast(res.reason, { kind: 'bad' }); this.draw(); return; }
-      if (res.hand) { this.kickOff(); return; }
       this.show(res);
     } finally {
       this.busy = false;
     }
   }
 
-  /** 직접 하기 or 자동 경기: 'hand' | 'auto' | null (not at all). */
+  /** 토너먼트 and 친선 경기: 직접 하기 or 자동 경기: 'hand' | 'auto' | null (not at all). (A league match is always automatic: play().) */
   how(title, text) {
     return this.app.dialog({
       title, body: `<p class="dlg-text">${esc(text)}</p>`,
@@ -1095,7 +1104,46 @@ class Screen {
     this.revealed = false;
     this.drawMatch();
     this.root.scrollTop = 0;
-    this.finishReveal();   // (no film of a match nobody played, the owner's words of 2026-12-23: the result at once)
+    // a league match shows its 주요 장면 as it did before (the user's "일반 리그는 직접하기 전처럼", 2026-12-23); 자동 경기 in a 토너먼트 or a
+    // 친선 경기 gives the result at once
+    if (this.isCup() || res.friendly || app.reducedMotion || app.fast === true) { this.finishReveal(); return; }
+    this.sfx('spin');
+    this.film();
+  }
+
+  /** The scenes of the match on screen one after another, the goals counted as they fall; without a picture the goals alone. */
+  async film() {
+    const run = (this.filmRun += 1), m = this.res.match, box = this.$('#st-hl');
+    const alive = () => !this.dead && run === this.filmRun && !this.revealed && this.root.isConnected;
+    const { home, away } = this.matchShow(), seed = hashStr(JSON.stringify([m.scorers, this.res.team.ids, this.res.opp.short, this.res.opp.power]));
+    this.shown = 0;
+    this.$('#st-skip').hidden = false;
+    let scenes = [];
+    try { scenes = buildScenes({ scorers: m.scorers, home, away, seed }); } catch (err) { console.error('[stadium] buildScenes', err); }
+    if (box && scenes.length) { box.hidden = false; this.reel = this.reelFor(box); }
+    if (this.reel) {
+      const reel = this.reel;
+      // the score and the whole picture on the screen, whatever stands above them
+      try { reel.el.scrollIntoView({ block: 'end' }); } catch (err) { /* ignore */ }
+      try {
+        await reel.play(scenes, { seed: hashStr(JSON.stringify(m.scorers)), goal: (i) => { if (alive() && i >= this.shown) this.addGoal(i); } });
+        // (a match that goes on with the 승부차기 has not ended yet)
+        if (alive() && !this.res.shootout) await reel.end({ score: [m.gf, m.ga], win: -1, pk: m.pk, stats: null });
+      } catch (err) { console.error('[stadium] film', err); }
+      if (alive()) this.finishReveal();
+      return;
+    }
+    if (box) box.hidden = true;
+    m.scorers.forEach((g, i) => this.later(() => { if (alive()) this.addGoal(i); }, T.lead + i * T.goal));
+    this.later(() => { if (alive()) this.finishReveal(); }, T.lead + m.scorers.length * T.goal + T.end);
+  }
+
+  endFilm() {
+    this.filmRun += 1;
+    if (this.reel) { try { this.reel.destroy(); } catch (err) { /* ignore */ } }
+    this.reel = null;
+    const box = this.root && this.root.querySelector('#st-hl');
+    if (box) { box.hidden = true; box.innerHTML = ''; }
   }
 
   /** The two teams of the match on screen as view/reel.js wants them (승부차기). */
@@ -1131,7 +1179,9 @@ class Screen {
           <div class="st-nums" id="st-nums" role="status" aria-live="polite"><b class="num" id="st-gf">0</b><i aria-hidden="true">:</i><b class="num" id="st-ga">0</b><small id="st-pk" hidden></small></div>
           ${sideHTML('is-opp', oppEmblem(r.opp, 52), r.opp.short, `${esc(r.opp.label)} · ${r.opp.player ? '경기력' : '전력'} <b class="num">${esc(r.opp.power)}</b>`)}
         </div>
+        <div class="st-hl" id="st-hl" hidden></div>
         <ol class="st-goals" id="st-goals" aria-label="득점"></ol>
+        <button type="button" id="st-skip" class="btn btn-ghost btn-sm" hidden>결과 바로 보기</button>
         <div id="st-result" hidden></div>
         <details class="st-squads"><summary>두 팀 선수 보기</summary>
           <div class="st-squads-in"><div><p>드림팀 (${esc(FORMATIONS[r.team.formation] ? FORMATIONS[r.team.formation].name : '')})</p>${lineupHTML(r.team.players)}</div>
@@ -1147,10 +1197,25 @@ class Screen {
     return `<li class="${mine ? 'is-me' : 'is-opp'}"><span class="st-g-min num">${esc(g.minute)}'</span><span class="st-g-nm">${esc(g.name)}</span><span class="st-g-ball" aria-hidden="true">${ic('ball', 16)}</span></li>`;
   }
 
+  addGoal(i) {
+    const goals = this.res.match.scorers;
+    const g = goals[i];
+    const list = this.$('#st-goals');
+    if (!g || !list) return;
+    this.shown = i + 1;
+    list.insertAdjacentHTML('beforeend', this.goalHTML(g));
+    const gf = goals.slice(0, i + 1).filter((x) => x.team === 'DT').length;
+    const elF = this.$('#st-gf'), elA = this.$('#st-ga');
+    if (elF) elF.textContent = String(gf);
+    if (elA) elA.textContent = String(i + 1 - gf);
+    this.sfx(g.team === 'DT' ? 'goal' : 'tick');
+  }
+
   finishReveal() {
     if (!this.res) return;
     this.clearTimers();
     this.revealed = true;
+    this.endFilm();
     const r = this.res;
     const m = r.match;
     const list = this.$('#st-goals');
@@ -1159,6 +1224,8 @@ class Screen {
     if (elF) elF.textContent = String(m.gf);
     if (elA) elA.textContent = String(m.ga);
     if (pk && m.pk) { pk.hidden = false; pk.textContent = `승부차기 ${m.pk[0]}:${m.pk[1]}`; }
+    const skip = this.$('#st-skip');
+    if (skip) skip.hidden = true;
     const box = this.$('#st-result');
     if (r.shootout) {
       // level after normal time: the result box holds the shootout until its last kick

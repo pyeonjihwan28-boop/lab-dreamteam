@@ -833,10 +833,12 @@ both sides score about 64 % and the shootout is a guessing game. The last kick s
 the bonus penalty, `#st-pk-0/1/2` 왼쪽 / 가운데 / 오른쪽); every kick is stored before it is shown, so a reload keeps it.
 
 **직접 하는 경기 (2026-12-23; this paragraph stands over everything said elsewhere of 주요 장면 and reveals).** The owner: "그리고 일반
-경기도 기존의 정해진 2D 영상 말고 이걸로 ㄱㄱ". Stadium, special and tournament matches, and a 친선 경기 with a friend who is not there, are
+경기도 기존의 정해진 2D 영상 말고 이걸로 ㄱㄱ". Later that day: "그리고 일반 리그는 직접하기 전처럼 걍 없게" - **a stadium or special match is
+automatic again**: one question (취소 / 출전), `playStadium`, then its 주요 장면 in the match's own picture (`view/reel.js`, `Screen.film`),
+결과 바로 보기 (`#st-skip`) skips them; one that waits in a save from before is still finished by hand as below. Tournament matches, and a 친선 경기 with a friend who is not there, are
 played by hand on the match screen (`live.js`, `go('live', { hand: true, open: true })`) against a computer that leads the opponent's
-real seven in its colours, on the stadium's own ground. **The played score is the result.** The dialog of 출전 has two ways: 직접 하기
-(primary) and 자동 경기 (`playStadium` / `playCupRound` / `playFriendly` as before, the result at once, no film); a tournament's run has
+real seven in its colours, on the stadium's own ground. **The played score is the result.** The dialog has two ways: 직접 하기
+(primary) and 자동 경기 (`playCupRound` / `playFriendly` as before, the result at once, no film); a tournament's run has
 자동 경기 under its big button (`#st-cup-auto`).
 - **The save.** At the kick-off (`startHandMatch`) the fee is paid, the team used, the 베스트 VII's match of the day counted, and the match
   waits in `league.lm` (`{ k, id, at, formation, ids, seed, fee, t, n, c, e, g }`, + `bx`; only while one waits). `finishHandMatch` books
@@ -3305,14 +3307,13 @@ MOM 티켓 1,500 in its DEC-0014 section).
   - **Profiles** (`profiles/<account>`) keep the numbers of 2026-12-22 and `b` = 22 (`SHARED_BASIS`, `sharedTrophies`), whatever build writes
     them: older builds read them as before, and the 순위표's `orderBy('tr')` has one unit. `readProfile` shows the new one. No change of
     the Firestore Rules.
-- 2026-12-23 로비의 대표 선수와 프로필 선수 (the user's "포메이션 왼쪽 옆으로 하고 그 옆에 서있는 대표선수 넣기" and "프로필 대표 선수
-  얼굴로 설정되게 또는 직접 바꿀수 있게"). The 베스트 VII board stands at the hero's left, beside 거래소 and 친구 (`--xi-l`); between it
-  and the right side stands the 대표 선수 (`logic.starCard`, canvas `#lob-man`, `man.js standIn`): drawn by the match's own `view/figure.js`
-  in my kit with the shirt number and hair they have on the pitch, breathing, a foot on the ball (a keeper holds it), still with reduced
-  motion, thirty pictures a second only while the lobby is up. A press opens 베스트 VII. An upright phone has no room for them. The ball
-  and the leg of hero.webp fade out behind them. My round picture (lobby chip, my profile) shows a player's head instead of the first
-  letter: the 대표 선수, or the one chosen in 프로필 선수 (the picture on my profile; `save.social.face` = a person id, only of a person I
-  have a card of, absent = the 대표 선수). Other accounts keep the letter: the choice is not written to `profiles/`.
+- 2026-12-23 로비와 계정의 선수 사진. The 베스트 VII board stands in the hero's middle and the photo at its right. A 대표 선수 drawn before the
+  photo stood there for an afternoon and was taken out ("그냥 로비 캐릭터는 삭제"). Every account shows the head of a player as its round picture
+  (`avatar.js`, `man.js headPicture`) in the 순위표, 친구, 우편함, 채팅, 프로필, 거래소 and the rival lists: the player chosen in 프로필 선수
+  (`save.social.face`, a person I have a card of), else the 대표 선수 (`logic.starCard`); the profile document carries it as `fc` (a card id), and an
+  older profile shows the strongest card of its 베스트 VII. No cards: the first letter. No change of the Firestore Rules.
+- 2026-12-23 **A copy served by this computer never signs in to the players' store** (`cloud-firebase.js onThisPC`: localhost, 127.*, ::1): the
+  game's own tests had left accounts in the 순위표. `profile.js top` leaves those out by their name and all seven cards.
 - 2026-12-23 A phone held sideways (`live.css`, max-height 519 px, landscape, coarse pointer or no hover): the pitch is the whole screen; the
   scoreboard, 뒤로, 일시정지, 조작법, the stick and the buttons lie on it, and step aside for the help card, the pause, 승부차기 and the end.
 - 2026-12-23 가로채기 also works for the man a hand steers: 0.4 m past his white circle he takes a pass of the other side (`PS.cutHand`). Men the

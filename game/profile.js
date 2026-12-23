@@ -328,6 +328,11 @@ export function createProfiles(o = {}) {
     }
   }
 
+  // Accounts that the game's own tests left in the players' store (the user's "이거 삭제" on four rows of one name, 2026-12-23): the
+  // name and all seven cards of the 베스트 VII as in tests/saves. A player who only shares the name stays.
+  const LEFT = ['김연구|KL04-1 KH01-1 KH01-1 KH03-3 KH01-3 KHB-3 KH01-2', '전설감독|KH01-0 KL04-1 SY02-0 SY02-1 SY03-1 SYB-1 KH01-2'];
+  const leftByTests = (q) => !!q.xi && LEFT.includes(`${q.name}|${q.xi.ids.join(' ')}`);
+
   /** The top accounts by 'tr' (트로피), 'r' (베스트 VII 평점) or 'n' (도감): { ok: true, profiles (ranked) } | { ok: false, reason }. */
   const tops = new Map(); // field -> { list, at }
   const RANK = { tr: (p) => p.trophies, r: (p) => (p.xi ? p.xi.rating : 0), n: (p) => p.dexCount };
@@ -353,7 +358,7 @@ export function createProfiles(o = {}) {
           if (seen.has(id)) continue;
           seen.add(id);
           const p = readProfile(d.data(), id, cards);
-          if (p) { list.push(p); cache.set(p.uid, { p, at: now() }); }
+          if (p && !leftByTests(p)) { list.push(p); cache.set(p.uid, { p, at: now() }); }
         }
       }
       const val = RANK[field];
