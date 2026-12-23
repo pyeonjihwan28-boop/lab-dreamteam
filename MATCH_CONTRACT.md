@@ -145,7 +145,7 @@ An act = `{ kind, t (since it began), len, hit (contact, -1: none), dir (where i
 | `dive` | .8 / .25 | height | keeper, `dir` the way he goes, `hold`; his `hit` is when he expects the ball (.03 to .36), `len` .5 more, and becomes the tick in which his hands meet it |
 | `catch` `parry` `punch` | .4 / 0, .4 / 0, .45 / .1 | height | keeper, standing or jumping |
 | `throw` `punt` | .5 / .2, .55 / .2 | | keeper gives the ball on |
-| `cheer` `sad` | 2.4 / - | 0 the scorer, 1.. the others | after a goal |
+| `cheer` `sad` | 3.4 / - | 0 the scorer, 1.. the others | after a goal |
 
 An act that ends early is simply replaced. What stands at its contact at once begins with `t: ACTS[kind].hit` (a header, a punch, a keeper who spreads himself).
 
@@ -226,6 +226,12 @@ One message per side, whole every time, read by `readInput()` (strict, bounded; 
 `MatchInput(root, win, host)`: what it asks of the screen stands at its constructor. `input.hand(now)` → `{ power: 0.4, shot: true }` or null; `input.setPlan(code)`. **Words that name a button** come from `input.names` (`{ way, kick, pass, shot, run, skill, other, through, lob, plate, pause }`), which follow the device in use; the screen also has it as `data-in="keys" | "touch" | "pad"` on its root. `#lv-pad` has `data-ball="1"` while my side has the ball. The stick has the class `is-run` while he sprints by it, a touched button `is-down`.
 
 `live-pad.js`: `readPad(win)`, `rumble(win, ms, strong, weak)` for what `feltOf(ev, me, mine)` names (only while a pad is played with and 화면 흔들림 is on), and `padMenus(win, match)`: over every other screen the cross and the stick move the focus, A presses, B goes back. Whoever makes a screen has to do nothing for it but use real buttons.
+
+**2026-12-23.** The kick key is a shot from 180 ms on (`HOLD_MS`) and its gauge is full after 480 ms (`CHARGE_MS`). Shift counts as held whenever any key message says so (`e.shiftKey`), and gives 88 % of the sprint even out of breath (`SPENT_K`). In the first 3.9 s of a goal no press is 건너뛰기, and the ways never are.
+
+**패스 보정** (`live-kick.js` HELP): only for a side played by hand. The stick is read wider, a man whose way is shut counts less, the ball leaves half as inexact and goes to the free side of him, and a plain pass goes into space only where no opponent can be first.
+
+**The end** (`live-sim.js` goesOn): when the time is up and the side on the ball is level or one goal behind, play goes on with the clock standing (90+) until the other side has the ball, a goal, or `ADDED_S` 20 s.
 
 ## 9. The frame: what every screen and sound works from
 
@@ -348,7 +354,7 @@ scenery.destroy();
 - While a story has words of its own the stage carries `data-story` (`intro goal against replay extra won lost draw best done`), and `.lv-banner` and `.lv-pop` stand back (`highlight.css`, classes `sh-`).
 - The replay works from what this screen has drawn (`view/tape.js`: copies of the last 8 s, made once and written over), so the guest sees his own match and nothing travels for it.
 
-The match itself waits, on both screens alike, for `STOPS` = { start 3.9, goal 6.4, again 1.2, extra 2.2 } seconds: a story must fit into them, so show sets these numbers. A goal: 0.45 s the net and a breath, until 2.7 s the scorer and his mates, then the replay. When everybody who plays by hand has pressed `x`, `start` and `goal` end 0.4 s later; one of two waits for the other.
+The match itself waits, on both screens alike, for `STOPS` = { start 1.6, goal 6.8, again 1.2, extra 2.2 } seconds: a story must fit into them, so show sets these numbers. A goal: 0.45 s the net and a breath, until 2.7 s the scorer and his mates, then the replay. When everybody who plays by hand has pressed `x`, `start` and `goal` end 0.4 s later; one of two waits for the other.
 
 **The camera** (`view/camera.js`): `Camera({ reduced, fx, me }).follow(f, now, w, h)` → the part of the world, for a stage that shows w x h metres at zoom 1. The side with the ball has three fifths of the picture before it; my man and the man my pass goes to are kept in it; `ZOOM` 1.09 in the build-up, 0.85 at the goal. `fx()` = how much shaking is wanted: 0 off, 0.5 weak, 1 normal (true and false count as 1 and 0). The view's `eye()` = where it stands, `home(f)` = where it would stand for this frame, `size()` = the metres at zoom 1, `standsAt(i)` = where man i is drawn, `steps(i)` = how often a foot of his has come down so far (for `s.step` of the sound).
 

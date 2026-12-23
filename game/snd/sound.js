@@ -20,8 +20,8 @@ import { DESK } from './desk.js';
 import { VOLUMES, cleanVolume, gainOf } from './volumes.js';
 import { venueOf } from '../view/venues.js';
 
-/** How far the songs step back while a match is played by hand, so that the ground is heard over them (-8 dB). */
-export const MUSIC_IN_MATCH = 0.4;
+/** The songs stay as loud in a match as everywhere else (the user's "게임중 노래 소리 안 작아지게", 2026-12-23; 0.4 before, less still at a goal). */
+export const MUSIC_IN_MATCH = 1;
 /** The crowd while my microphone is open. */
 const CROWD_AT_MIC = 0.2;
 /** Heard in a page out of sight: the call of an invitation (live.js ring). */
@@ -61,7 +61,7 @@ export function createSound({ win, settings = () => ({}) }) {
   const unlock = () => { mixer.unlock(); deck.unlock(); if (mixer.ctx) sounds.warm('ui'); };
   const warm = () => { sounds.warm('pitch'); return sounds.warm('crowd'); };
 
-  /** The songs in and out of the way of a match, a little more for a goal. */
+  /** The songs as loud as a match has them. */
   const step = () => { win.clearTimeout(dipT); dipT = 0; deck.back(playing ? MUSIC_IN_MATCH : 1, playing ? 1.2 : 3); };
   const match = {
     play,
@@ -76,8 +76,8 @@ export function createSound({ win, settings = () => ({}) }) {
       if (!playing) { playing = true; crowd.begin({ crowd: venueOf(venue).crowd }); step(); }
       if (mixer.live() && mine().sound !== false) crowd.scene(s);
     },
-    /** The songs make room for a moment of the match. */
-    dip(k, seconds) { win.clearTimeout(dipT); deck.back(MUSIC_IN_MATCH * k, 0.25); dipT = win.setTimeout(step, seconds * 1000); },
+    /** (A goal does not turn the songs down any more.) */
+    dip() {},
     /** The match is over (whistled: the ground empties slowly; else it was left: everything fades at once). */
     over(whistled) {
       if (!playing) { crowd.cut(2.5); return; }

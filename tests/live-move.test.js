@@ -88,7 +88,7 @@ test('전력 질주: 1.3 times as fast with and without the ball, paid from a br
   const t = go(st, 20, ring(1), () => me.sta <= 0) / TICK_HZ;
   assert.ok(Math.abs(t - SPRINT_S) < 0.6, `${t.toFixed(1)} s`);
   go(st, 1, ring(1));
-  assert.ok(speed(me) > 1.08 * TOP && speed(me) < 1.2 * TOP, 'out of breath the key gives him half as much');
+  assert.ok(speed(me) > 1.22 * TOP && speed(me) < 1.29 * TOP, 'out of breath the key still gives him most of it');
   const low = me.sta;
   go(st, 4, ring(0));
   assert.ok(me.sta > low + 0.2, `jogging gives it back (${me.sta.toFixed(2)})`);

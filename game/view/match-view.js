@@ -19,6 +19,25 @@ import { createScenery } from './scenery.js';
 
 /** The shirts, mine and the rival's, when nobody says otherwise. figure.js KIT knows what else belongs to an id. */
 export const KITS = Object.freeze([Object.freeze({ id: 'DT', shirt: PAPER }), Object.freeze({ id: 'KL', shirt: LAB.KL })]);
+/** Only a ball that goes higher than this (m) has a landing mark. */
+const HIGH = 1.6;
+/**
+ * The spot where the ball comes down, from picture to picture: was = the one before (or null), b = the ball of the frame, dt (ms).
+ * { x, y, t (s until then), n (pictures it is known) }, or null. The speed in a frame is the difference of two places and so
+ * never quite the same: worked out anew each time the mark trembled ("낙화 지점 흔들림", 2026-12-23). It stays where it is
+ * while the ball flies on as it did, only made surer, and moves when the ball has clearly got another way (a touch, a bounce).
+ */
+export function fallOf(was, b, dt) {
+  const peak = b.vz > 0 ? b.z + (b.vz * b.vz) / 19.62 : b.z;
+  if (!was && peak < HIGH) return null;
+  const at = landing({ x: b.x, y: b.y, z: b.z, vx: b.vx, vy: b.vy, vz: b.vz, side: b.spin.side, back: b.spin.back }, 0), fresh = { x: at.x, y: at.y, t: at.t, n: 1, off: 0 };
+  if (!was) return at.t < 0.1 ? null : fresh;
+  const left = was.t - dt / 1000, other = Math.hypot(at.x - was.x, at.y - was.y) > 1.5 || Math.abs(at.t - left) > 0.3;
+  if (other) return was.off < 2 ? { ...was, t: Math.max(0, left), off: was.off + 1 } : peak < HIGH || at.t < 0.1 ? null : fresh;
+  if (at.t < 0.05) return null;
+  const n = was.n + 1, k = 1 / Math.min(n, 24);
+  return { x: was.x + (at.x - was.x) * k, y: was.y + (at.y - was.y) * k, t: left + (at.t - left) * Math.max(k, 0.12), n, off: 0 };
+}
 /** A way he looks (rad, 0 = to the right, clockwise) as degrees from "up", as `__ldtView.drawn()` says it. */
 export const faceDeg = (dir) => (dir * 180) / Math.PI + 90;
 
@@ -274,9 +293,10 @@ class MatchView {
    */
   falls(c, f, K) {
     const b = f.ball;
-    if (f.story || f.phase !== 'play' || b.owner >= 0 || !(b.z > 0.9 || b.vz > 3.2)) { this.high = 0; return; }
-    const at = landing({ x: b.x, y: b.y, z: b.z, vx: b.vx, vy: b.vy, vz: b.vz, side: b.spin.side, back: b.spin.back }, 0);
-    if (at.t < 0.06 || at.x < 0.5 || at.x > FIELD.w - 0.5 || at.y < 0.5 || at.y > FIELD.h - 0.5) return;
+    this.land = f.story || f.phase !== 'play' || b.owner >= 0 ? null : fallOf(this.land, b, this.dt);
+    const at = this.land;
+    if (!at) { this.high = 0; return; }
+    if (at.n < 2 || at.x < 0.5 || at.x > FIELD.w - 0.5 || at.y < 0.5 || at.y > FIELD.h - 0.5) return;
     this.high = Math.min(1, (this.high || 0) + this.dt / 90);
     const r = 0.95 + Math.min(1.6, at.t) * 1.5, thin = Math.max(0.26, (2.2 * this.dpr) / K), q = 0.75, flat = 0.5;
     c.lineCap = 'round'; c.globalAlpha = 0.95 * this.high;
