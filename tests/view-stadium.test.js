@@ -6,7 +6,7 @@ import { FIELD } from '../game/live-sim.js';
 import { INK, LAB, PAPER } from '../game/palette.js';
 import { Fx } from '../game/view/fx.js';
 import { FRAME, drawGoal, netHit, netPush, ring } from '../game/view/goal.js';
-import { WORLD, clouds, pitchLines } from '../game/view/ground.js';
+import { WORLD, groundJobs, pitchLines } from '../game/view/ground.js';
 import { placeOf } from '../game/view/places.js';
 import { GRADES, createScenery } from '../game/view/scenery.js';
 import { Crowd } from '../game/view/stands.js';
@@ -33,20 +33,19 @@ const CAM = { x: -17, y: -16, w: WORLD.w, h: WORLD.h };
 
 test('every ground is two clean stripes and clear lines; ball, lines and the black outline of every man stand out from it', () => {
   for (const [key, v] of Object.entries(VENUES)) {
-    assert.ok(v.flat && v.wear === 0, `${key} is clean`);
+    const p = paper(); groundJobs(p.ctx, { venue: key, line: 0.3 }).forEach((job) => job());
+    assert.deepEqual(new Set(p.said.filter((c) => c[0] === '=fillStyle').map((c) => c[1])), new Set([v.shade, v.a, v.b, v.line, ...(v.two ? [v.two] : [])]), `${key} has no ink but its own`);
+    assert.ok(!p.count('drawImage') && !p.count('createPattern') && !p.count('=globalAlpha'), `${key} is clean`);
     for (const ink of [v.a, v.b, v.two].filter(Boolean)) {
       assert.ok(ratio(PAPER, ink) >= 3.5, `ball on ${key} ${ink}: ${ratio(PAPER, ink).toFixed(2)}`);
       assert.ok(ratio(v.line, ink) >= 3, `lines on ${key} ${ink}: ${ratio(v.line, ink).toFixed(2)}`);
       if (lum(ink) < 0.1) for (const [who, kit] of Object.entries(LAB)) assert.ok(ratio(kit, ink) >= 3, `${who} on ${key} ${ink}: ${ratio(kit, ink).toFixed(2)}`);   // where the outline fades, the shirts shine
       else assert.ok(ratio(INK, ink) >= 3, `outlines on ${key} ${ink}: ${ratio(INK, ink).toFixed(2)}`);
     }
-    assert.ok(['grass', 'dirt', 'turf', 'paint', 'court', 'floor'].includes(v.ground) && ['dugout', 'tent'].includes(v.bench) && v.sky.length >= 1);
+    assert.ok(['grass', 'dirt', 'paint', 'court', 'floor'].includes(v.ground) && ['dugout', 'tent'].includes(v.bench) && v.sky.length >= 1);
   }
   const green = Object.entries(VENUES).filter(([, v]) => v.a === '#2b8e45' && v.b === '#25803d' && v.shade === '#1b6a31').map(([k]) => k);
   assert.deepEqual(green, ['lawn', 'cage', 'turf', 'track', 'stand', 'bowl', 'final', 'night', 'derby'], 'grass is the published game\'s green');
-  const fx = new Fx({ v: VENUES.night, inks: [PAPER, LAB.KL] }), g = paper(); fx.fit(g.ctx);
-  play(fx, 1000, 2400, (ms) => { const back = ms > 1200, f = frame(); f.players[4] = man(back ? 60 - (ms - 1200) * 0.01 : 48 + ms * 0.01, 40, { vx: back ? -10 : 10, run: 1 }); return f; });
-  assert.equal(fx.scuffs.length, 0, 'running leaves it clean');
 });
 
 test('the markings have the sizes of Law 1 on a pitch of 105 m, within 1 %', () => {
@@ -208,21 +207,19 @@ test('a body that slides leaves a mark that stays, also when the picture is made
   for (let i = 0; i < 60; i++) play(fx, 3000 + i * 1000, 800, sliding);
   assert.ok(fx.marks.length <= 40);
 });
-test('running wears a ground that can be worn: crumbs behind a sprint, a scratch that stays where a man turns hard; still with reduced motion', () => {
+test('running throws crumbs behind a sprint and more where a man turns hard, and leaves the ground clean; nothing flies with reduced motion', () => {
   const run = (o, calm, turn, extra = {}) => {
-    const fx = new Fx({ v: { ...VENUES.stand, flat: false }, inks: [PAPER, LAB.KL], ...o }), g = paper(); fx.fit(g.ctx); let most = 0;
+    const fx = new Fx({ v: VENUES.stand, inks: [PAPER, LAB.KL], ...o }), g = paper(); fx.fit(g.ctx); let most = 0;
     play(fx, 1000, 2400, (ms) => { const back = turn && ms > 1200, f = frame(extra); f.players[4] = man(back ? 60 - (ms - 1200) * 0.01 : 48 + ms * 0.01, 40, { vx: back ? -10 : 10, run: 1 }); most = Math.max(most, fx.bits.l.filter((b) => b.t0 > 0).length); return f; }, calm);
-    return { fx, g, most };
+    assert.equal(g.said.length, 0, 'nothing stays on the ground'); fx.fit(g.ctx); assert.equal(g.said.length, 0, 'nor on a new picture');
+    return { fx, most };
   };
-  const on = run({}, false, false); assert.ok(on.most >= 4 && on.most <= 20, `${on.most} crumbs`); assert.equal(on.fx.scuffs.length, 0, 'straight on nothing is torn'); assert.equal(on.g.said.length, 0);
-  const turned = run({}, false, true); assert.equal(turned.fx.scuffs.length, 1); assert.ok(turned.g.count('stroke') >= 1);
-  assert.ok(Math.abs(turned.fx.scuffs[0].x - 60) < 1.5 && Math.cos(turned.fx.scuffs[0].a) > 0.9, 'there, and the way he had');
-  const again = paper(); turned.fx.fit(again.ctx); assert.ok(again.count('stroke') >= 1, 'also on a new picture');
-  const calm = run({}, true, true); assert.equal(calm.most, 0); assert.equal(calm.fx.scuffs.length, 1);
-  assert.equal(run({ low: true }, false, false).most, 0, 'a weak machine throws none');
-  assert.equal(run({}, false, true, { phase: 'kickoff' }).fx.scuffs.length, 0, 'who is put back to his place tears nothing');
-  const many = run({}, false, false).fx; for (let i = 0; i < 300; i++) play(many, 5000 + i * 1000, 640, (ms) => { const f = frame(); f.players[4] = man(60, 40, { vx: ms > 320 ? -9 : 9 }); return f; });
-  assert.ok(many.scuffs.length <= 90);
+  const on = run({}, false, false); assert.ok(on.most >= 4 && on.most <= 20, `${on.most} crumbs`);
+  const low = run({ low: true }, false, true), bit = low.fx.bits.l.find((b) => b.t0 > 0); assert.equal(low.most, 1, 'a weak machine throws one at the turn');
+  assert.ok(Math.abs(bit.x - 60) < 1.5 && bit.vx > 0, 'there, and the way he had');
+  assert.equal(run({}, true, true).most, 0);
+  assert.equal(run({ low: true }, false, false).most, 0, 'and none on the way');
+  assert.equal(run({}, false, true, { phase: 'kickoff' }).most, 0, 'who is put back to his place tears nothing');
 });
 test('paper from the roof only when a cup is won, and only for a while', () => {
   const end = { name: 'end', actor: -1, x: 0, y: 0, z: 0, power: 0, extra: 0 }, won = frame({ phase: 'over', score: [2, 1] });
@@ -268,14 +265,6 @@ test('each grade paints finer and keeps to its share of memory; whatever is unkn
   assert.ok(GRADES.low.k < GRADES.mid.k && GRADES.mid.k < GRADES.high.k && GRADES.high.k < GRADES.top.k);
   assert.deepEqual(got.auto, got.high); assert.deepEqual(got.whatever, got.high);
   assert.ok(Math.abs(load('top', 8).k - 8) < 0.1, 'never finer than it is shown');
-});
-test('clouds drift over an open ground by day, never over the sky, and stand still with reduced motion', () => {
-  const real = () => { const { canvas } = canvases(); return (w, h) => { const q = canvas(w, h); Object.assign(q.p.ctx, { createImageData: (a, b) => ({ data: new Uint8ClampedArray(a * b * 4) }), putImageData() {} }); return q; }; }, c = clouds(real(), 3), at = (s, cam = CAM) => { const p = paper(); c.paint(p.ctx, cam, s); return p.said; };
-  assert.notDeepEqual(at(10), at(12)); assert.deepEqual(at(10), at(10));
-  assert.ok(at(10).find((q) => q[0] === 'rect')[2] >= -1, 'not over what stands behind the pitch');
-  for (const s of [0, 77, 1234]) { const d = at(s).filter((q) => q[0] === 'drawImage'), l = Math.min(...d.map((q) => q[6])), r = Math.max(...d.map((q) => q[6] + q[8])); assert.ok(l <= CAM.x && r >= CAM.x + CAM.w && d.length <= 6, 'no gap'); }
-  const moves = (venue, o) => { const s = createScenery({ venue, canvas: real(), ...o }); s.fit(9, 1); let i = 0; while (s.busy && i < 4000) s.under(paper().ctx, CAM, null, (i += 1) * 16); const shade = (t) => { const p = paper(); s.under(p.ctx, CAM, null, t); return p.said.filter((q) => q[0] === 'drawImage' && q[8] === 320).map((q) => q[6]); }; return [shade(100000), shade(104000)]; };
-  for (const venue of ['lawn', 'night']) assert.equal(moves(venue, {})[0].length, 0, 'the published green stays clean');
 });
 test('the old size stays until the new one is painted, and a window that is being pulled is painted once', async () => {
   const { made, canvas } = canvases(), s = createScenery({ venue: 'dirt', canvas }), p = paper(), run = () => { let i = 0; while (s.busy && i++ < 4000) s.under(p.ctx, CAM, null, i * 16); };

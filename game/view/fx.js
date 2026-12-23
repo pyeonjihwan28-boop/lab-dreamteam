@@ -18,10 +18,8 @@ const ease = (t) => 1 - (1 - Math.min(1, Math.max(0, t))) ** 3;
  * its cloud and in how many poses it goes, scar = [the ink of a mark, how strong, the ink of the scratches in it].
  */
 const STUFF = {
-  flat: (v) => ({ bits: [mix(v.a, '#a8cf6a', 0.55), mix(v.a, PAPER, 0.25), v.shade], dust: mix(v.a, PAPER, 0.3), poses: 2, scar: [v.shade, 0.34, mix(v.a, v.shade, 0.5)] }),
-  grass: (v) => ({ bits: [mix(v.a, '#a8cf6a', 0.55), '#6d5631', v.shade], dust: mix(v.a, '#e6dcb4', 0.4), poses: 2, scar: [mix(v.shade, '#3b2f17', 0.55), 0.62, mix(v.a, '#a99f62', 0.5)] }),
+  grass: (v) => ({ bits: [mix(v.a, '#a8cf6a', 0.55), mix(v.a, PAPER, 0.25), v.shade], dust: mix(v.a, PAPER, 0.3), poses: 2, scar: [v.shade, 0.34, mix(v.a, v.shade, 0.5)] }),
   dirt: (v) => ({ bits: [mix(v.a, '#e0c391', 0.5), mix(v.a, '#c9a878', 0.3), v.shade], dust: mix(v.a, '#ecd5aa', 0.58), poses: 5, scar: [v.shade, 0.5, mix(v.a, '#d2b283', 0.5)] }),
-  turf: (v) => ({ bits: ['#0b100d', '#0b100d', mix(v.a, '#8fd49a', 0.4)], dust: mix(v.a, PAPER, 0.3), poses: 2, scar: [mix(v.a, PAPER, 0.2), 0.34, '#0b100d'] }),
   paint: (v) => ({ bits: [], dust: mix(v.a, PAPER, 0.34), poses: 2, scar: [v.shade, 0.3, INK] }),
   court: (v) => ({ bits: [], dust: '', poses: 0, scar: [INK, 0.26, INK] }),
   floor: (v) => ({ bits: [], dust: '', poses: 0, scar: [mix(v.a, PAPER, 0.2), 0.2, INK] }),
@@ -90,30 +88,19 @@ function scar(g, m, [ink, strong, fine]) {
 
 /** A row of n things made once and used again and again. */
 const pool = (n, make) => { const l = Array.from({ length: n }, make); let i = 0; return { l, next: () => l[(i = (i + 1) % n)] }; };
-const MARKS = 40, SCUFFS = 90;       // so many marks are kept for a new size of the picture
-
-/** Where a boot was set hard to turn or to stop: a few short scratches the way he slid, m = { x, y, a (that way), l (m), seed }. */
-function scuff(g, m, [ink, strong, fine]) {
-  const c = Math.cos(m.a), s = Math.sin(m.a) * 0.8;
-  for (const [tone, a, from, to] of [[ink, strong * 0.9, 0, 3], [fine, strong * 0.6, 3, 5]]) {
-    g.strokeStyle = tone; g.globalAlpha = a; g.lineWidth = tone === ink ? 0.2 : 0.11; g.lineCap = 'round'; g.beginPath();
-    for (let i = from; i < to; i++) { const o = (luck(i, m.seed) - 0.5) * 0.8, b = luck(i, m.seed + 1) * 0.4, l = m.l * (0.5 + luck(i, m.seed + 2) * 0.6); g.moveTo(m.x - s * o + c * b, m.y + c * o * 0.8 + s * b); g.lineTo(m.x - s * o + c * (b + l), m.y + c * o * 0.8 + s * (b + l)); }
-    g.stroke();
-  }
-  g.globalAlpha = 1;
-}
+const MARKS = 40;                    // so many marks are kept for a new size of the picture
 
 /** v = the venue, inks = the teams' colours, me = the side that watches (-1: nobody's), cup = a won match ends in paper, low = less of it. */
 export class Fx {
   constructor({ v, inks, me = -1, cup = false, low = false }) {
-    Object.assign(this, { v, inks, me, cup, low, out: STUFF[v.flat && (v.ground === 'grass' || v.ground === 'turf') ? 'flat' : v.ground](v), g: null, marks: [], jolt: null, joy: null, party: null, kick: null });
+    Object.assign(this, { v, inks, me, cup, low, out: STUFF[v.ground](v), g: null, marks: [], jolt: null, joy: null, party: null, kick: null });
     this.bits = pool(low ? 16 : 44, () => ({ t0: -1e9, end: 0, x: 0, y: 0, vx: 0, vy: 0, vz: 0, s: 0, ink: '', r: 0, w: 0 }));
     this.puffs = pool(low ? 6 : 18, () => ({ t0: -1e9, x: 0, y: 0, s: 0, n: 0 }));
-    this.stroke = new Stroke(); this.on = new Map(); this.steps = new Float32Array(28).fill(-99); this.scuffs = []; this.went = new Float32Array(56); this.told = 0;
+    this.stroke = new Stroke(); this.on = new Map(); this.steps = new Float32Array(28).fill(-99); this.went = new Float32Array(56); this.told = 0;
     this.seed = 1;
   }
   /** The still picture was made anew: what lies on the ground goes on it again. g takes metres. */
-  fit(g) { this.g = g; for (const m of this.scuffs) scuff(g, m, this.out.scar); for (const m of this.marks) scar(g, m, this.out.scar); }
+  fit(g) { this.g = g; for (const m of this.marks) scar(g, m, this.out.scar); }
 
   /** n bits fly from (x, y) to both sides of the way (dx, dy), like water off a bow: straight on they would lie under the stroke. */
   spray(x, y, dx, dy, n, power, now, big = 1) {
@@ -175,7 +162,7 @@ export class Fx {
 
   /**
    * What the feet of a running man do to the ground. At a sprint a crumb of turf (on earth a puff of dust) now and then flies
-   * off behind him; where he sets his foot hard to turn or to stop more of it does, and a scratch stays: so a match wears its pitch.
+   * off behind him; where he sets his foot hard to turn or to stop more of it does. The ground stays clean of it.
    */
   feet(f, p, i, now, dt, dusty, calm) {
     const w = this.went, k = 4 * i, part = Math.min(1, dt / 160), v = Math.hypot(p.vx, p.vy), hot = f.phase === 'play' && !f.story;
@@ -183,8 +170,7 @@ export class Fx {
     w[k] += dx * part; w[k + 1] += dy * part;
     if (!hot || p.act) return;
     if (hard > 6.2 && dx * w[k] + dy * w[k + 1] < 0 && Math.hypot(w[k], w[k + 1]) > 3.5 && now - w[k + 2] > 520) {
-      w[k + 2] = now; const n = this.seed += 1, m = { x: p.x, y: p.y, a: Math.atan2(-dy, -dx), l: 0.7 + luck(n, 3) * 0.7, seed: n % 997 };   // on the way he had
-      if (!this.v.flat) { this.scuffs.push(m); if (this.scuffs.length > SCUFFS) this.scuffs.shift(); if (this.g) scuff(this.g, m, this.out.scar); }
+      w[k + 2] = now; this.seed += 1;                          // (one step of chance goes by: what flies after it keeps its look)
       if (!calm) { this.spray(p.x, p.y, -dx, -dy, this.low ? 1 : 3, 0.12, now); if (dusty) this.puff(p.x, p.y, 1.1, now); }
     }
     if (calm || v < 7.5) return;

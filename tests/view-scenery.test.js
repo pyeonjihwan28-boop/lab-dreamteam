@@ -31,7 +31,7 @@ test('every venue of the game has its place in the table; a strange key is the e
   assert.equal(Object.keys(VENUES).length, 13);
   for (const v of Object.values(VENUES)) {
     for (const c of [v.a, v.b, v.shade, v.line]) assert.match(c, /^#[0-9a-f]{6}$/);
-    assert.ok(v.back && v.far && v.crowd > 0 && v.crowd <= 1 && ['day', 'dusk', 'night', 'beams', 'final'].includes(v.light));
+    assert.ok(v.back && v.far && v.crowd > 0 && v.crowd <= 1 && ['day', 'night'].includes(v.light));
   }
   for (const k of ['', 'toString', undefined, null]) assert.equal(venueOf(k), VENUES.night);
 });

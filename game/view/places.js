@@ -207,18 +207,6 @@ function skyline(g, y, seed, { low = 4, high = 11, wide = 7, wall = [COAL, '#151
 }
 /** Shadows on the ground: whatever stands at the far side or the right throws them down to the left. pts on the ground. */
 const shadow = (g, pts, a = 0.3, ink = INK) => { g.globalAlpha = a; shape(g, pts, ink); g.globalAlpha = 1; };
-/** The shade of something high and far off: its edge is soft, r metres wide, in steps. list = the shapes that make it, as one. */
-function shade(g, list, a, ink, r = 1.1) {
-  const n = 6, q = 1 - (1 - a) ** (1 / n);
-  g.fillStyle = ink; g.globalAlpha = q;
-  for (let i = 0; i < n; i++) { const d = ((i + 0.5) / n - 0.5) * 2 * r; g.beginPath(); for (const pts of list) { pts.forEach(([x, y], j) => (j ? g.lineTo(x + d, y - d * 0.5) : g.moveTo(x + d, y - d * 0.5))); g.closePath(); } g.fill(); }
-  g.globalAlpha = 1;
-}
-/** The shade a tree with a crown of q metres throws from (x, y) to the lower left: a trunk and three rounds, as points. */
-const crownShade = (x, y, q, long = 2.6) => {
-  const round = (cx, cy, rx, ry) => Array.from({ length: 14 }, (_, i) => [cx + Math.cos((i / 14) * 6.2832) * rx, cy + Math.sin((i / 14) * 6.2832) * ry]);
-  return [[[x + 0.3, y], [x - q * long, y + q * long * 0.42], [x - q * long - 0.6, y + q * long * 0.42 - 0.2], [x - 0.3, y - 0.2]], round(x - q * long, y + q * long * 0.42, q * 1.1, q * 0.55), round(x - q * (long + 0.75), y + q * (long + 0.75) * 0.42 - 0.3, q * 0.85, q * 0.45), round(x - q * (long - 0.55), y + q * (long - 0.1) * 0.42 + 0.7, q * 0.8, q * 0.4)];
-};
 
 const PLACES = {
   /** 연구동 앞 잔디밭: the institute, a path, big trees, a few people on the bank. */
@@ -266,7 +254,6 @@ const PLACES = {
         for (const y of [-6, 34, 44, 60, 70, 82, 95, 108]) { const q = 3 + ((y * 7) % 3) * 0.4; shadow(g, [[at(13.6), y], [at(13.6) - q * 2.4, y + q * 0.8], [at(13.6) - q * 2.6, y + q * 1.8], [at(13.6) - q * 0.6, y + q * 0.8]], 0.28); tree(g, at(13.8), y, q, '#4f5a30', '#a08a45'); }
       }),
       () => { for (let x = X0 + 1, i = 2; x < X1; x += 2.35, i++) { g.fillStyle = INK; g.beginPath(); g.arc(x, 109.6, 1.08, Math.PI, 0); g.fill(); g.strokeStyle = tyres[i % 5]; g.lineWidth = 0.42; g.beginPath(); g.arc(x, 109.6, 0.8, Math.PI, 0); g.stroke(); } },
-      // the towers' long evening shadow on the ground, and the last warm light beside it
     ] };
   },
   /** 체육관 옆 풋살장: a cage of wire, behind it the wall of the sports hall with its green band. */
