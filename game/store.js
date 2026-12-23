@@ -5,9 +5,11 @@
 // Several tabs of one browser hold the save in memory each and write one localStorage key; the highest rev is the
 // newest. A tab takes another tab's newer save over with adoptOtherTab(), which writes nothing, and save() never
 // writes over a newer one it has not seen: onNewer() tells the app, which takes that one over instead (F04, F47).
-// Safety copies beside the save: `<key>:backup` is the stored text as it was before this version first ran, made once
-// per BACKUP_ID and never touched again (`<key>:backup-info`: when, and by which version); `<key>:unreadable` is a
-// save that could not be read - nothing is written over that one until the player has decided (startOver).
+// The text that is stored is logic.storedSave(save): 트로피 in the numbers older builds read (league-data.js SHARED_BASIS).
+// Safety copies beside the save: `<key>:backup:<BACKUP_ID>` is the stored text as it was before this version first ran, made
+// once per BACKUP_ID and never touched again (`<key>:backup-info:<BACKUP_ID>`: when, and by which version). The builds up to
+// 2026-12-22 kept theirs without the id at the end; it stays too, and one of them in another tab cannot write over the new
+// one. `<key>:unreadable` is a save that could not be read - nothing is written over that one until the player has decided (startOver).
 // 거래소 (game/trade-net.js, docs/02-systems/card-trading.md) - what the trade screen needs, beside
 // the save sync and without changing it:
 //   cloud()           the same db / user handles (and time limits) as the save sync, the viewer id and
@@ -17,12 +19,12 @@
 //   tradeCommit(save) trade-net's commit: throws unless the step is really on this device's disk
 //   otherTabSave()    the newer save another tab wrote since this tab last read or wrote it (adopt it first)
 
-import { migrate, newSave } from './logic.js';
+import { migrate, newSave, storedSave } from './logic.js';
 
 /** The localStorage key of the save (app.js listens for exactly this one in the other tabs). */
 export const SAVE_KEY = 'lab-dreamteam-save-v1';
-/** The untouched copy `<key>:backup` is made once per id. Give it a new one before the next large change to the save. */
-export const BACKUP_ID = '2026-12-overhaul';
+/** The untouched copy is made once per id. Give it a new one before the next large change to the save. */
+export const BACKUP_ID = '2026-12-trophy-unit';
 
 /** Player-facing reasons of tradeLock.acquire (Korean). */
 export const LOCK_REASONS = Object.freeze({
@@ -69,7 +71,7 @@ function withTimeout(fn, ms) {
 }
 
 function snapshot(save) {
-  return JSON.parse(JSON.stringify(save));
+  return JSON.parse(JSON.stringify(storedSave(save)));
 }
 
 const num = (x) => (typeof x === 'number' && Number.isFinite(x) ? x : 0);
@@ -100,7 +102,7 @@ export function createStore({ key = SAVE_KEY, version = '', backupId = BACKUP_ID
     const ls = getStorage();
     if (!ls) { localOk = false; return false; }
     try {
-      const text = JSON.stringify(save);
+      const text = JSON.stringify(storedSave(save));
       ls.setItem(key, text);
       lastText = text;
       localOk = true;
@@ -117,11 +119,9 @@ export function createStore({ key = SAVE_KEY, version = '', backupId = BACKUP_ID
    */
   function keepBackup(ls, text, rev) {
     try {
-      let info = null;
-      try { info = JSON.parse(ls.getItem(`${key}:backup-info`) || 'null'); } catch { info = null; }
-      if (info && info.id === backupId && ls.getItem(`${key}:backup`)) return;
-      ls.setItem(`${key}:backup`, text);
-      ls.setItem(`${key}:backup-info`, JSON.stringify({ id: backupId, version, at: Date.now(), rev }));
+      if (ls.getItem(`${key}:backup:${backupId}`)) return;
+      ls.setItem(`${key}:backup:${backupId}`, text);
+      ls.setItem(`${key}:backup-info:${backupId}`, JSON.stringify({ id: backupId, version, at: Date.now(), rev }));
     } catch { /* no room for a copy: the game goes on without one */ }
   }
 
@@ -419,19 +419,20 @@ export function createStore({ key = SAVE_KEY, version = '', backupId = BACKUP_ID
     return unread;
   }
 
-  /** The untouched copy made before this version first ran: { save, at } or null (none, or it cannot be read). */
+  /** The untouched copy made before this version first ran, else the one of the builds before: { save, at } or null (none that can be read). */
   function backup() {
-    try {
-      const ls = getStorage();
-      const text = ls ? ls.getItem(`${key}:backup`) : null;
-      const old = text ? migrate(JSON.parse(text)) : null;
-      if (!old) return null;
-      let info = null;
-      try { info = JSON.parse(ls.getItem(`${key}:backup-info`) || 'null'); } catch { info = null; }
-      return { save: old, at: num(info && info.at) || num(old.savedAt) };
-    } catch {
-      return null;
+    for (const end of [`:${backupId}`, '']) {
+      try {
+        const ls = getStorage();
+        const text = ls ? ls.getItem(`${key}:backup${end}`) : null;
+        const old = text ? migrate(JSON.parse(text)) : null;
+        if (!old) continue;
+        let info = null;
+        try { info = JSON.parse(ls.getItem(`${key}:backup-info${end}`) || 'null'); } catch { info = null; }
+        return { save: old, at: num(info && info.at) || num(old.savedAt) };
+      } catch { /* the next one */ }
     }
+    return null;
   }
 
   /** The player's answer to an unreadable save: the game goes on with `s` (a new save, or the backup's) and stores it. */

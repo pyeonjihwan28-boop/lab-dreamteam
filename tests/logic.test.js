@@ -4459,7 +4459,7 @@ test('export / import round trip', () => {
   assert.deepEqual(L.importCode('ldt1.' + code.slice(5)), s);
   const b64 = (str) => Buffer.from(str, 'utf8').toString('base64url');
   assert.deepEqual(L.importCode('LDT1.' + b64(JSON.stringify({ coins: 77, note: '한글 메모' }))), { ...L.newSave(), coins: 77 });
-  assert.equal(Buffer.from(code.slice(5), 'base64url').toString('utf8'), JSON.stringify(s), 'standard base64url of UTF-8 JSON');
+  assert.equal(Buffer.from(code.slice(5), 'base64url').toString('utf8'), JSON.stringify(L.storedSave(s)), 'standard base64url of UTF-8 JSON');
   for (const bad of ['', 'abc', 'LDT1.', 'LDT1.@@@', 'LDT1.a', 'LDT2.' + code.slice(5), 'LDT1.' + b64('[1,2]'), 'LDT1.' + b64('"x"'), 'LDT1.' + b64('{bad json'), null, 42, {}]) {
     assert.equal(L.importCode(bad), null, String(bad).slice(0, 20));
   }

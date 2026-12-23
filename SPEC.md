@@ -2091,11 +2091,11 @@ export function createStore({ key = SAVE_KEY, version = '', backupId = BACKUP_ID
                                                    // version: the game's, noted beside the backup; backupId and the rest are for tests
 export const LOCK_REASONS                          // { otherTab: '다른 탭에서 거래소가 열려 있어요', noStorage: '이 브라우저에 저장할 수 없어서 거래할 수 없어요' }
 // store.load()            sync: localStorage → migrate → else newSave(). (pass-1 fixes, 2026-12-22:) Before anything is written the
-//                         stored text is copied untouched to <key>:backup (<key>:backup-info = { id, version, at, rev }), once per
-//                         BACKUP_ID. A text that cannot be read stays where it is and is copied to <key>:unreadable; unreadable() is
+//                         stored text is copied untouched to <key>:backup:<BACKUP_ID> (<key>:backup-info:<BACKUP_ID> = { id, version, at,
+//                         rev }), once per BACKUP_ID; the copy of the builds up to 2026-12-22 (<key>:backup) stays beside it. A text that cannot be read stays where it is and is copied to <key>:unreadable; unreadable() is
 //                         then true and save() stores nothing until startOver(), or until a readable save comes from the account or
 //                         another tab
-// store.save(save)        save.rev += 1; save.savedAt = Date.now(); write localStorage now (try/catch);
+// store.save(save)        save.rev += 1; save.savedAt = Date.now(); write logic.storedSave(save) to localStorage now (try/catch);
 //                         if connected, debounce 1200 ms then write the cloud doc; one write in flight, latest wins. Returns whether
 //                         it is stored. Refused (false, nothing written) when another tab has stored a save with a higher rev that
 //                         this tab has not taken over: onNewer(cb) hears it (pass-1 fix, 2026-12-22)
@@ -3257,11 +3257,13 @@ MOM 티켓 1,500 in its DEC-0014 section).
   - **Shown** (`trophyText`, `trophyChange`) as the whole number everywhere: "850,000", "+3,200", "−800"; never 만 or 억. 받은 상금 in the 기록실 too.
   - **What people own** is divided too, so everybody keeps the league and the way made in it. Only the 레전드 line moved besides (200,000,000
     would be 1,000,000): in the 레전드 리그 the surplus above the line stays, under it (the 80 % buffer) the share of the line; who stands
-    between the two lines is in the 레전드 리그 after the next win. `league.ln` = 23 marks the unit. `rebase` is one chain: first amounts →
+    between the two lines is in the 레전드 리그 after the next win (a stadium match promotes only when it is won). `league.ln` = 23 marks the
+    unit in the running game. `rebase` is one chain: first amounts →
     lines of 12-21 → lines of 12-22 → this unit; the log's rows and the season's numbers are divided with it.
-  - **An older build in another tab** adds and takes its own, 200 times bigger amounts. The `ln22-...` note stays for it to read, and a
-    second one, `tr23-l<league>-p<highest>-t<트로피>-n<matches>` (the last two in base 36), says where the save stood; the difference is
-    what was played there and counts a 200th (`playedElsewhere`). `logic.writeNote` runs after everything that moves the 트로피.
+  - **The stored save** (localStorage, the cloud copy, a backup code) stays in the numbers of 2026-12-22 with `ln` = 22: `logic.storedSave`
+    → `league-data.storedLeague` multiplies the 트로피, the log's rows and the season's numbers on writing, `migrate` divides them on
+    reading, and every total comes back exactly. So a tab with an older build finds a save of its own kind and wins, loses, closes a
+    season, takes a gift and writes its profile rightly; nothing can be divided twice, and going back to an older build costs nothing.
   - **Profiles** (`profiles/<account>`) keep the numbers of 2026-12-22 and `b` = 22 (`SHARED_BASIS`, `sharedTrophies`), whatever build writes
     them: older builds read them as before, and the 순위표's `orderBy('tr')` has one unit. `readProfile` shows the new one. No change of
     the Firestore Rules.

@@ -24,7 +24,7 @@
 
 import * as L from './logic.js';
 import { leagueInfo, seasonDue, seasonNo, afterSeason } from './league.js';
-import { LEAGUES, LINES_1222, SHARED_BASIS, RANK_BASIS, sharedTrophies, rebase } from './league-data.js';
+import { LEAGUES, SHARED_BASIS, sharedTrophies, rebase } from './league-data.js';
 import { FORMATIONS, buildDB } from './data.js';
 import { PRESENCE_HIDDEN_MS } from './presence.js';
 
@@ -129,10 +129,8 @@ export function readProfile(raw, uid, db = buildDB(), now = Date.now()) {
       }
     }
     const power = (d) => byId[d.id].ovr + d.stars * L.enhGain(d.id);
-    // counted in today's unit, whatever build wrote it. A total of today that a tab with an older build took over and wrote
-    // here as if it were its own lies far under anything its league can have there: it is taken as it is
-    const tr = int(raw.tr, 0, 1e15, 0), lv = int(raw.lv, 1, LEAGUES.length, 1), small = raw.b === SHARED_BASIS && lv >= 3 && tr < LINES_1222[lv - 1] / 2;
-    const at = rebase(tr, lv, small ? RANK_BASIS : raw.b);
+    // counted in today's unit, whatever build wrote it (they all write the numbers of 2026-12-22 or those before)
+    const at = rebase(int(raw.tr, 0, 1e15, 0), int(raw.lv, 1, LEAGUES.length, 1), raw.b);
     const due = int(raw.s, 0, 1e6, 0);
     if (due > 0 && due < seasonNo(now)) at.tr = afterSeason(at.tr);
     dex.sort((a, b) => power(b) - power(a) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));

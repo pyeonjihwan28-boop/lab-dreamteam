@@ -19,6 +19,7 @@ const load = (p) => import(pathToFileURL(join(ROOT, p)).href);   // an address: 
 const L = await load('game/logic.js');
 const G = await load('game/league.js');
 const D = await load('game/data.js');
+const { BACKUP_ID } = await load('game/store.js');
 const html = readFileSync(join(ROOT, 'dist/lab-dreamteam.html'), 'utf8');
 const db = D.buildDB();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -2485,7 +2486,7 @@ check('두 탭과 저장: a newer save of another tab shows at once and nothing 
   const save = L.newSave(); L.setProfileName(save, '지환'); save.rev = 7; save.coins = 5000;
   const KEY = 'lab-dreamteam-save-v1';
   const t = await boot(save);
-  assert.equal(t.w.localStorage.getItem(`${KEY}:backup`), JSON.stringify(save), 'the untouched copy');
+  assert.equal(t.w.localStorage.getItem(`${KEY}:backup:${BACKUP_ID}`), JSON.stringify(save), 'the untouched copy');
   t.click('#tile-shop'); await sleep(30);
   // what another tab does: it writes the key, and this tab gets the storage event
   const other = (over) => { const x = { ...t.stored(), ...over }; t.w.localStorage.setItem(KEY, JSON.stringify(x)); t.w.dispatchEvent(new t.w.StorageEvent('storage', { key: KEY })); return JSON.stringify(x); };

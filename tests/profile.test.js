@@ -143,8 +143,14 @@ test('profile document: what the game shows of an account, and nothing a strange
   assert.equal(body.b, 22);
   assert.deepEqual(seen([[4, 31000000], [5, 230000000], [2, 55000], [4, 115000000], [4, 190000000]], 22), [[4, 155000], [5, 1000000], [2, 275], [4, 575000], [4, 950000]]);
   assert.deepEqual(seen([[4, 155000], [5, 1000000], [2, 275]], 23), [[4, 155000], [5, 1000000], [2, 275]]);
-  // what a tab with an older build writes when it took a save of today over: today's total under the mark of the day before
-  assert.deepEqual(seen([[3, 77500], [4, 575000], [5, 1000000]], 22), [[3, 77500], [4, 575000], [5, 1000000]]);
+  // also a small one: somebody still protected far under the line of a league is not shown with 200 times the 트로피 (5,000,000
+  // in the 스타 리그 would stand first)
+  assert.deepEqual(seen([[4, 5000000], [4, 10000000], [3, 300000]], 22), [[3, 25000], [3, 50000], [2, 1500]]);
+  // a save of today that a tab with an older build holds is, as it is stored, one of that build's own: after five wins of
+  // 500,000 there its profile is right here
+  const there = L.newSave(); Object.assign(there.league, { lv: 4, peak: 4, tr: 575000 });
+  const held = L.storedSave(there).league;
+  assert.deepEqual(seen([[held.lv, held.tr], [held.lv, held.tr + 5 * 500000]], held.ln), [[4, 575000], [4, 587500]]);
   // written and read again, every total is the same, also under the line of a league that is still held
   for (const [lv, tr] of [[1, 0], [1, 49], [2, 41], [2, 4999], [3, 77501], [4, 120000], [4, 849999], [4, 999999], [5, 850000], [5, 1234567], [5, 9999999], [5, 680000], [5, 849999], [5, 700001]]) {
     const own = L.newSave(); Object.assign(own.league, { lv, peak: lv, tr });

@@ -387,9 +387,9 @@ test('a save of 2026-12-21 with teams, a tournament, a shootout and packs waitin
 });
 
 test('a tab that still runs an older build cannot lift a league, lose a rank or give a 별 도감 goal twice', () => {
-  // what an older build does with the newest save: it drops the keys it does not know, and its next win promotes by its lines
+  // what an older build does with the newest save, as it is stored: it drops the keys it does not know, and its next win promotes by its lines
   const older = (save, win = 0) => {
-    const s = clone(save), g = s.league, A = T.LINES_1221;
+    const s = clone(L.storedSave(save)), g = s.league, A = T.LINES_1221;
     for (const k of ['ln', 'sn', 'cd']) delete g[k];
     s.ach.claimed = s.ach.claimed.filter((id) => !/^st\d|^stAll/.test(id)); s.titles = s.titles.filter((t) => t !== '별 도감 박사');
     if (win) { g.tr += win; while (g.lv < 5 && g.tr >= A[g.lv]) { g.lv += 1; g.shield = 3; } g.peak = Math.max(g.peak, g.lv); }
@@ -402,7 +402,8 @@ test('a tab that still runs an older build cannot lift a league, lose a rank or 
     const s = at(tr, lv, peak || lv), back = L.migrate(older(s)).league, won = L.migrate(older(s, 5000)).league;
     assert.deepEqual([back.lv, back.tr, back.peak, back.ln], [lv, tr, peak || lv, 23], `league ${lv} with ${tr}: only opened there`);
     const up = tr === 4995 ? 3 : lv;   // the win that reaches a line of today counts
-    assert.deepEqual([won.lv, won.tr, won.peak], [up, tr + 25, Math.max(peak || lv, up)], `league ${lv} with ${tr}: one win there`);
+    const plus = lv === 5 && tr < 850000 ? 21 : 25;   // under the 레전드 line its share counts, and that line came down by 15 %
+    assert.deepEqual([won.lv, won.tr, won.peak], [up, tr + plus, Math.max(peak || lv, up)], `league ${lv} with ${tr}: one win there`);
     assert.deepEqual(L.migrate(clone(L.migrate(older(s, 5000)))), L.migrate(older(s, 5000)), 'and then it stays');
   }
   // the goals of the 별 도감 and their 칭호 stay claimed
@@ -414,20 +415,20 @@ test('a tab that still runs an older build cannot lift a league, lose a rank or 
   assert.ok(L.titlesOf(back).includes('별 도감 박사'));
   // the note is no 공지: a new player's save has none, and it never grows
   assert.deepEqual(L.newSave().social.noticeSeen, []);
-  assert.equal(back.social.noticeSeen.length, 2);
+  assert.equal(back.social.noticeSeen.length, 1);
   L.markNoticesSeen(back, ['n-1']);
-  assert.deepEqual([L.isNoticeSeen(back, 'n-1'), L.migrate(clone(back)).social.noticeSeen.filter((x) => /^(ln22|tr23)/.test(x)).length], [true, 2]);
+  assert.deepEqual([L.isNoticeSeen(back, 'n-1'), L.migrate(clone(back)).social.noticeSeen.filter((x) => /^ln22/.test(x)).length], [true, 1]);
   // a save of 2026-12-21 has no note: it is moved, whatever it holds
   const old = L.newSave(); Object.assign(old.league, { tr: 1550000, lv: 4, peak: 4 }); delete old.league.ln;
   assert.equal(L.migrate(clone(old)).league.tr, 575000);
 });
 
-test('a tab that still runs the build of 2026-12-22 takes a save of today over: what it plays there counts in the new unit, nothing twice, no league too many', () => {
-  // what that build does: it finds a mark it does not know and its own note, so it leaves total and league alone and marks the save with
-  // its own lines; then it adds and takes its own amounts, and a loss under its 80 % line costs a league
+test('a tab that still runs the build of 2026-12-22 takes a save of today over: it is a save of its own kind, and what it plays there counts here a 200th, once', () => {
+  // what that build does with the stored save: it finds its own mark, adds and takes its own amounts, and a loss under its 80 % line
+  // costs a league
   const old = (save, matches = []) => {
-    const s = clone(save), g = s.league, B = T.LINES_1222;
-    g.ln = 22; delete s.goals;
+    const s = clone(L.storedSave(save)), g = s.league, B = T.LINES_1222;
+    assert.equal(g.ln, 22); delete s.goals;
     for (const [r, amount] of matches) {
       const dt = r === 'W' ? amount : -Math.min(g.tr, amount);
       g.tr += dt; g.stat.p += 1; g.stat[r === 'W' ? 'w' : 'l'] += 1;
@@ -444,13 +445,15 @@ test('a tab that still runs the build of 2026-12-22 takes a save of today over: 
   const W = ['W', 320000], X = ['L', 160000];
   for (const [tr, lv, played, to, league] of [
     [575000, 4, [], 575000, 4], [575000, 4, [W], 576600, 4], [575000, 4, [X], 574200, 4], [575000, 4, [X, X, X, W, W], 575800, 4],
-    [150000, 4, [W, X], 150800, 4], [849000, 4, [W], 850600, 5], [900000, 4, [W], 901600, 4], [900000, 4, [], 900000, 4],
-    [1000000, 5, [W, X, X], 1000000, 5], [120300, 4, [X], 119699, 3], [45, 1, [['W', 5000]], 70, 2], [45, 1, [['W', 500]], 47, 1],
+    [150000, 4, [W, X], 150800, 4], [849000, 4, [W], 850600, 4], [900000, 4, [W], 901600, 4], [900000, 4, [], 900000, 4],
+    [1000000, 5, [W, X, X], 1000000, 5], [120300, 4, [X], 119500, 3],
+    // a loss there costs what it costs here, not a 200th of it
+    [575000, 4, Array(10).fill(['L', 250000]), 562500, 4], [20000, 3, Array(10).fill(['L', 80000]), 16000, 3], [2500, 2, Array(10).fill(['L', 20000]), 1500, 2], [45, 1, [['W', 5000]], 70, 2], [45, 1, [['W', 500]], 47, 1],
   ]) {
     const s = at(tr, lv), m = L.migrate(old(s, played)), say = `${tr} in league ${lv}, ${played.map((x) => x[0]).join('') || 'nothing'} played there`;
     assert.deepEqual([m.league.tr, m.league.lv, m.league.ln], [to, league, 23], say);
     // the rows it wrote are read in the new unit, the ones from before stay
-    const says = { 320000: 1600, 160000: 800, 5000: 25, 500: 3 };
+    const says = { 320000: 1600, 160000: 800, 250000: 1250, 5000: 25, 500: 3 };
     assert.deepEqual(m.league.log.map((e) => Math.abs(e.dt)).slice(-1), [1600]);
     if (tr > 160000 && lv > 3) assert.deepEqual(m.league.log.slice(0, -1).map((e) => e.dt), played.map(([r, n]) => (r === 'W' ? says[n] : -says[n])).reverse(), say);
     // to and fro as often as one likes, by either tab, with nothing played: nothing moves
@@ -470,12 +473,48 @@ test('a tab that still runs the build of 2026-12-22 takes a save of today over: 
   // an account that began anew there has nothing of the total it had
   const r = old(at(575000, 4)); r.league = { ...L.newSave().league, ln: 22 };
   assert.deepEqual([L.migrate(r).league.tr, L.migrate(r).league.lv], [0, 1]);
-  // a month that is closed, and a gift, move the 트로피 too: the note goes with them
+  // a month that is closed, and a gift, move the 트로피 too
   const q = at(1050000, 5); q.league.sn = { s: 24324, n: 20, top: 200000, best: 1, log: [] };
   assert.equal(G.syncSeason(q, new Date(Date.UTC(2027, 1, 3))).cut, 100000);
   assert.equal(L.migrate(old(q)).league.tr, 950000);
   const h = at(77500, 3); L.takeGifts(h, 'AAAAAA', [{ id: 'g1', code: 'AAAAAA', trophies: 500000 }]); G.promoteNow(h);
   assert.deepEqual([L.migrate(old(h)).league.tr, L.migrate(old(h)).league.lv], [h.league.tr, 4]);
+  // a season that goes on or ends over there: its most counts here, and its end halves what stands above the line
+  const z = at(1090000, 5); z.league.sn = { s: 24324, n: 30, top: 240000, best: 1, log: [] };
+  const on = old(z, Array(20).fill(['W', 640000])); on.league.sn.n += 20; on.league.sn.top = on.league.tr - 200000000;
+  const there = L.migrate(clone(on));
+  assert.deepEqual([there.league.tr, there.league.sn.top, G.syncSeason(there, new Date(Date.UTC(2027, 1, 3))).rank.name], [1154000, 304000, '실버']);
+  const end = old(at(1650000, 5)); end.league.tr = 200000000 + (end.league.tr - 200000000) / 2;
+  assert.deepEqual([L.migrate(end).league.tr, L.migrate(end).league.lv], [1250000, 5]);
+});
+
+test('the stored save is in the numbers of 2026-12-22 and is read back as the very same save', () => {
+  for (const [lv, list] of [[1, [0, 1, 49, 70]], [2, [40, 50, 2525, 4999]], [3, [0, 4000, 5000, 149999]], [4, [120000, 150000, 849999, 850000, 999999]], [5, [0, 680000, 700001, 849999, 850000, 850001, 1234567, 9999999]]]) for (const tr of list) {
+    const s = L.newSave(); Object.assign(s.league, { lv, peak: 5, tr, shield: 2 });
+    s.league.log = [['W', 3], ['L', -1], ['D', 0], ['L', -1600], ['W', 4500]].map(([r, dt], i) => ({ t: i, k: 's', id: 's1', opp: 'KL01', r, gf: 1, ga: 0, pk: null, dc: -250, dt }));
+    s.league.sn = { s: 24326, n: 16, top: 250001, best: 4, log: [{ s: 24325, r: 4, top: 1100000 }], u: { s: 24325, n: 20, top: 1100000, cut: 550001 } };
+    const m = L.migrate(clone(s)), was = JSON.stringify(m), out = L.storedSave(m);
+    assert.deepEqual([m.league.tr, m.league.lv, m.league.ln, out.league.ln, JSON.stringify(m)], [tr, lv, 23, 22, was], 'the game\'s own save is not touched');
+    const B = T.LINES_1222;
+    if (tr >= T.LEAGUES[lv - 1].min) assert.ok(out.league.tr >= B[lv - 1], `league ${lv} with ${tr}: at or over the line of that day too`);
+    assert.deepEqual([out.league.log[0].dt, out.league.sn.top, out.league.sn.log[0].top, out.league.sn.u.cut, out.coins, out.league.log[0].dc], [600, 50000200, 220000000, 110000200, m.coins, -250]);
+    assert.equal(JSON.stringify(L.migrate(clone(out))), was, `league ${lv} with ${tr}: byte for byte`);
+    assert.equal(L.storedSave(out).league, out.league, 'never multiplied twice');
+  }
+  for (const bad of [null, undefined, 5, {}, { league: null }]) assert.equal(L.storedSave(bad), bad);
+});
+
+test('who stands above the 레전드 line that came down goes up with the next win, not with a draw or a loss', () => {
+  const [base] = strongSaves(1, 1), now = new Date(2026, 11, 23, 12), seen = {};
+  base.coins = 1e8; Object.assign(base.league, { lv: 4, peak: 4, tr: 950000, shield: 0 });
+  for (let k = 1; k < 600 && !(seen.W && seen.D && seen.L); k++) {
+    const s = L.migrate(clone(base)); let seed = k * 7919;
+    const r = G.playStadium(s, G.BESTXI_AT, 's8', () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; }, now);
+    assert.equal(r.ok, true, r.reason);
+    seen[r.result] = true;
+    assert.deepEqual([r.promoted, s.league.lv], r.result === 'W' ? [1, 5] : [0, 4], `${r.result} with ${s.league.tr}`);
+  }
+  assert.deepEqual([seen.W, seen.D, seen.L], [true, true, true]);
 });
 
 test('트로피 as the owner wants them shown: the whole number ("숫자 전체 표시하게")', () => {

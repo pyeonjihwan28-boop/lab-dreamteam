@@ -27,7 +27,7 @@
 
 import { FORMATIONS, FORMATION_IDS, TIERS, TIER_WEIGHT, LABS, LAB, POS_NAME, fits, buildDB, hashStr, mulberry32, OVR_MAX } from './data.js';
 import { emptyLedger, normalizeLedger } from './trade-net.js'; // 거래소: the save's trade ledger (no DOM, no imports)
-import { newLeague, normalizeLeague, addGiftTrophies, SEASON, LEAGUES, RANK_BASIS } from './league-data.js'; // 경기장 리그: the save's league state (no DOM, no imports)
+import { newLeague, normalizeLeague, storedLeague, addGiftTrophies, SEASON, LEAGUES, RANK_BASIS } from './league-data.js'; // 경기장 리그: the save's league state (no DOM, no imports)
 import { LEVEL_EVEN, PLAN_CODES, PLAN_EVEN, isLevel } from './live-tactics.js'; // 직접 조작 경기: the plan and the 연습 level (no DOM, no imports)
 import { COUNT_ROWS, GOAL_GROUNDS, LAB_MEN, WEEK_REWARD, countHand, countWeek, countWin, goalNotes, goalValue, isGoalNote, joinGoals, newGoals, normalizeGoals, provenGoals, readGoalNotes, stampsOf, stepOf, turnWeek } from './goal-data.js'; // 감독 수첩, 이번 주 도전: what counts (no DOM)
 
@@ -317,38 +317,28 @@ export function normalizeSocial(raw) {
  * get lost that way also stands where every build since 2026-12-20 keeps it, as one more id among the read 공지:
  * "ln22-l<the league>-p<the highest one>-s<the highest season rank>-g<the 별 도감 goals taken, as bits>". A new player's
  * save has none; a save that never sees an older build never needs it.
- * Since 2026-12-23 the 트로피 are counted in a smaller unit (league-data.js TROPHY_UNIT). A build of the days before reads the
- * first note, leaves the total alone and then adds and takes its own, 200 times bigger amounts. So a second note, which no
- * older build touches, says where the save stood when today's build last had it:
- * "tr23-l<the league>-p<the highest one>-t<the 트로피, base 36>-n<the matches played, base 36>"; what an older build played
- * is the difference (league-data.js playedElsewhere).
  * Since 2026-12-23 the goals of a week and of months stand beside it in the same way (goal-data.js goalNotes).
  */
 const NOTE_RE = /^ln22-l([1-5])-p([1-5])-s([0-5])-g(\d{1,2})$/;
-const NOW_RE = /^tr23-l([1-5])-p([1-5])-t([0-9a-z]{1,9})-n([0-9a-z]{1,11})$/;
 const NOTE_GOALS = ['st100', 'st200', 'st300', 'st360', 'stAll'];
-/** { lv, peak, best, goals, now: { lv, peak, tr, p } | null } of a stored save's notes, or null. */
+/** { lv, peak, best, goals } of a stored save's note, or null. */
 function readNote(raw) {
-  let old = null, now = null;
   for (const id of list(get(get(raw, 'social'), 'noticeSeen'))) {
-    const m = typeof id === 'string' ? NOTE_RE.exec(id) : null, n = typeof id === 'string' ? NOW_RE.exec(id) : null;
-    if (m && !old) old = { lv: Number(m[1]), peak: Number(m[2]), best: Number(m[3]), goals: NOTE_GOALS.filter((_, i) => (Number(m[4]) >> i) & 1) };
-    if (n && !now) now = { lv: Number(n[1]), peak: Number(n[2]), tr: parseInt(n[3], 36), p: parseInt(n[4], 36) };
+    const m = typeof id === 'string' ? NOTE_RE.exec(id) : null;
+    if (m) return { lv: Number(m[1]), peak: Number(m[2]), best: Number(m[3]), goals: NOTE_GOALS.filter((_, i) => (Number(m[4]) >> i) & 1) };
   }
-  // an older build takes its note away again when it sees nothing worth noting
-  return old || now ? { ...(old || { lv: now.lv, peak: now.peak, best: 0, goals: [] }), now } : null;
+  return null;
 }
-/** Writes the notes when they say something else than before (after everything that moves the 트로피, after every claim, and on loading). */
+/** Writes the note when it says something else than before (after everything that moves the 트로피, after every claim, and on loading). */
 export function writeNote(save) {
   if (RANK_BASIS < 22) return; // the first tables of the rule tests
   const g = get(save, 'league'), claimed = list(get(get(save, 'ach'), 'claimed'));
   const lv = int(get(g, 'lv'), 1, 1, LEAGUES.length), peak = Math.max(lv, int(get(g, 'peak'), lv, 1, LEAGUES.length));
   const best = int(get(get(g, 'sn'), 'best'), 0, 0, SEASON.ranks.length);
   const bits = NOTE_GOALS.reduce((n, id, i) => n + (claimed.includes(id) ? 1 << i : 0), 0);
-  const tr = int(get(g, 'tr'), 0, 0, MAX), p = int(get(get(g, 'stat'), 'p'), 0, 0, MAX), any = peak > 1 || tr > 0 || best || bits;
-  const notes = any ? [`ln22-l${lv}-p${peak}-s${best}-g${bits}`, `tr23-l${lv}-p${peak}-t${tr.toString(36)}-n${p.toString(36)}`] : [];
-  const want = [...notes, ...goalNotes(goalsOf(save), get(get(save, 'daily'), 'streak'))].filter(Boolean);
-  const so = socialOf(save), mine = (id) => NOTE_RE.test(id) || NOW_RE.test(id) || isGoalNote(id);
+  const note = peak > 1 || int(get(g, 'tr'), 0, 0, MAX) > 0 || best || bits ? `ln22-l${lv}-p${peak}-s${best}-g${bits}` : '';
+  const want = [note, ...goalNotes(goalsOf(save), get(get(save, 'daily'), 'streak'))].filter(Boolean);
+  const so = socialOf(save), mine = (id) => NOTE_RE.test(id) || isGoalNote(id);
   if (so.noticeSeen.filter(mine).join() !== want.join()) so.noticeSeen = [...so.noticeSeen.filter((id) => !mine(id)), ...want].slice(-NOTICES_SEEN_MAX);
 }
 
@@ -2997,8 +2987,13 @@ function b64urlToBytes(str) {
   return Uint8Array.from(out);
 }
 
+/** The save as every place outside the running game keeps it (store.js, a backup code): migrate reads the same save from it. */
+export function storedSave(save) {
+  return isObj(save) && isObj(save.league) ? { ...save, league: storedLeague(save.league) } : save;
+}
+
 export function exportCode(save) {
-  return 'LDT1.' + bytesToB64url(new TextEncoder().encode(JSON.stringify(save)));
+  return 'LDT1.' + bytesToB64url(new TextEncoder().encode(JSON.stringify(storedSave(save))));
 }
 
 /** Save from a backup code, or null (never throws). */

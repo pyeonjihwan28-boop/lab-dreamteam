@@ -186,28 +186,47 @@ test('one untouched copy is made before this version writes anything, and no lat
   const old = saved({ coins: 123456, unknownKey: 'kept in the copy' });
   const br = browser(old);
   const a = br.open({ version: 'aaaaaaaaaaaa' });
-  assert.equal(br.m.get(`${SAVE_KEY}:backup`), old, 'the stored text itself, before the first write');
+  const copy = (id = BACKUP_ID) => br.m.get(`${SAVE_KEY}:backup:${id}`), infoOf = (id = BACKUP_ID) => JSON.parse(br.m.get(`${SAVE_KEY}:backup-info:${id}`));
+  assert.equal(copy(), old, 'the stored text itself, before the first write');
   assert.equal(br.writes, 0);
-  const info = JSON.parse(br.m.get(`${SAVE_KEY}:backup-info`));
+  const info = infoOf();
   assert.deepEqual([info.id, info.version, info.rev], [BACKUP_ID, 'aaaaaaaaaaaa', 7]);
   assert.ok(Math.abs(Date.now() - info.at) < 5000);
   a.commit((s) => { s.coins = 1; });
   br.open({ version: 'aaaaaaaaaaaa' }).commit((s) => { s.coins = 2; });
   br.open({ version: 'bbbbbbbbbbbb' }).commit((s) => { s.coins = 3; });
-  assert.equal(br.m.get(`${SAVE_KEY}:backup`), old, 'the first copy stays');
-  assert.equal(JSON.parse(br.m.get(`${SAVE_KEY}:backup-info`)).version, 'aaaaaaaaaaaa');
+  assert.equal(copy(), old, 'the first copy stays');
+  assert.equal(infoOf().version, 'aaaaaaaaaaaa');
   const b = br.open().store.backup();
   assert.deepEqual([b.save.coins, b.at], [123456, info.at]);
   // a later rebuild with an id of its own makes a copy of its own
   br.open({ backupId: 'later', version: 'cccccccccccc' });
-  assert.equal(JSON.parse(br.m.get(`${SAVE_KEY}:backup`)).coins, 3);
-  assert.equal(JSON.parse(br.m.get(`${SAVE_KEY}:backup-info`)).id, 'later');
+  assert.equal(JSON.parse(copy('later')).coins, 3);
+  assert.deepEqual([infoOf('later').id, copy()], ['later', old], 'and the one before stays');
+});
+
+test('the 트로피 in a new unit: a fresh copy from just before it, beside the one of the build before; the stored save stays in the numbers that build reads', () => {
+  const league = { ...L.newSave().league, lv: 4, peak: 4, tr: 115000000, ln: 22 };
+  const text = saved({ coins: 900, league }), before = saved({ coins: 1 }), oldInfo = JSON.stringify({ id: '2026-12-overhaul', version: 'a0c2d21', at: 5, rev: 1 });
+  const br = browser(text);
+  br.m.set(`${SAVE_KEY}:backup`, before); br.m.set(`${SAVE_KEY}:backup-info`, oldInfo);
+  const a = br.open();
+  assert.equal(br.m.get(`${SAVE_KEY}:backup:${BACKUP_ID}`), text);
+  assert.deepEqual([a.save.league.tr, a.save.league.ln], [575000, 23]);
+  a.commit((s) => { s.league.tr += 2500; });
+  assert.deepEqual([br.stored().league.tr, br.stored().league.ln, a.save.league.tr], [115500000, 22, 577500]);
+  assert.deepEqual([br.open().save.league.tr, br.m.get(`${SAVE_KEY}:backup:${BACKUP_ID}`)], [577500, text], 'opened again: the same, and the copy stays');
+  // an older build looks after its own copy only, and finds it
+  assert.deepEqual([br.m.get(`${SAVE_KEY}:backup`), br.m.get(`${SAVE_KEY}:backup-info`)], [before, oldInfo]);
+  assert.deepEqual([a.store.backup().save.coins, a.store.backup().save.league.tr], [900, 575000]);
+  br.m.delete(`${SAVE_KEY}:backup:${BACKUP_ID}`);
+  assert.deepEqual([a.store.backup().save.coins, a.store.backup().at], [1, 5], 'without the new copy the older one is offered');
 });
 
 test('no save, no copy; no room for a copy, no trouble', () => {
   const br = browser();
   const a = br.open();
-  assert.equal(br.m.has(`${SAVE_KEY}:backup`), false);
+  assert.equal([...br.m.keys()].some((k) => k.includes(':backup')), false);
   assert.equal(a.store.backup(), null);
   assert.equal(a.commit((s) => { s.coins = 5; }), true);
   const full = browser(saved({ coins: 500 }));

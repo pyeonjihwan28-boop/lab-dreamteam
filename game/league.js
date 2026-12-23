@@ -697,10 +697,11 @@ function settleStadium(save, c, now) {
   else g.stat.d += 1;
 
   // league: a promotion gives PROMO_SHIELD protected matches; else a protected match uses one up; else a loss
-  // under the line costs one league
+  // under the line costs one league. Only a win promotes: who stood above a line that came down (the 레전드 line of
+  // 2026-12-23) goes up with the next one
   let promoted = 0, relegated = false, shieldUsed = false;
   const hadShield = g.shield > 0;
-  promoted = promote(g);
+  if (result === 'W') promoted = promote(g);
   if (!promoted) {
     const line = relegationLine(g.lv);
     const under = result === 'L' && line !== null && g.tr < line;

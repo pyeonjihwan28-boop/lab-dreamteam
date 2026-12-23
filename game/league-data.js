@@ -73,14 +73,16 @@ export const RELEGATION_SHARE = 0.8;
 export const PROMO_SHIELD = 3;
 
 /**
- * The basis a save's 트로피 are counted on: league.ln = 23 for today's unit (2026-12-23), 22 for the lines of 2026-12-22
+ * The basis a league's 트로피 are counted on: league.ln = 23 for today's unit (2026-12-23), 22 for the lines of 2026-12-22
  * (LINES_1222); without it league.rb = 10 says those of 2026-12-21 (the AMOUNT_SCALE of that day), and a save without either
  * is older than both. `rb` stays in the save: an older build that opens it reads it and leaves the league alone.
  */
 export const RANK_BASIS = LEGACY ? K : 23;
 /**
- * A profile in the shared store says its 트로피 in the numbers of 2026-12-22 (`b` 22), whatever build writes it: people on an
- * older build read that, and the store orders everybody by one field in one unit. sharedTrophies writes it, rebase reads it.
+ * What leaves the game says its 트로피 in the numbers of 2026-12-22, 200 times today's: the stored save (storedLeague, `ln` 22) and
+ * the profile in the shared store (`b` 22). The game itself counts in today's unit; reading divides (rebase), writing gives the
+ * same number back. So a tab with an older build finds a save of its own kind: it wins, loses, closes a season and writes a
+ * profile in its own amounts, all of it right, and nothing can be divided twice. The store orders everybody by one unit.
  */
 export const SHARED_BASIS = LEGACY ? K : 22;
 const leagueOn = (lines, tr) => { let lv = 1; lines.forEach((min, i) => { if (tr >= min) lv = i + 1; }); return lv; };
@@ -137,17 +139,21 @@ export function rebase(tr, lv, basis) {
  */
 const leagueBack = (tr, lv, was) => (lv < was ? lv : Math.max(was, leagueOn(LINES_1222, tr)));
 /**
- * A save of today that a build with the big numbers has played with since: it added and took its own amounts to and from
- * today's total, and let the league fall because that total looks tiny on its lines. `was` = { lv, tr } from the note
- * (logic.js writeNote): the difference is what was played there, and that is worth a TROPHY_UNIT-th. A league is won when
- * that reaches its line of today, and lost only under today's line.
+ * save.league as it is stored: its 트로피, the rows of its log and its season in the numbers of 2026-12-22 (SHARED_BASIS).
+ * normalizeLeague reads exactly the same league from it. A new object; the league itself is not touched.
  */
-function playedElsewhere(tr, lv, was) {
-  const now = Math.max(0, was.tr + Math.trunc((tr - was.tr) / TROPHY_UNIT)), to = leagueOn(LINES, now);
-  let l = was.lv;
-  if (to > l && to > leagueOn(LINES, was.tr)) l = to;
-  while (l > lv && now < LINES[l - 1] * RELEGATION_SHARE) l -= 1;
-  return { tr: now, lv: l };
+export function storedLeague(league) {
+  if (LEGACY || !isObj(league) || league.ln !== RANK_BASIS) return league;
+  const big = (n) => (Number(n) || 0) * TROPHY_UNIT, out = { ...league, ln: SHARED_BASIS };
+  out.tr = sharedTrophies(int(league.tr, 0, 0, TROPHY_MAX), int(league.lv, 1, 1, LEAGUE_MAX));
+  if (Array.isArray(league.log)) out.log = league.log.map((e) => (isObj(e) ? { ...e, dt: big(e.dt) } : e));
+  const sn = league.sn;
+  if (isObj(sn)) {
+    out.sn = { ...sn, top: big(sn.top) };
+    if (Array.isArray(sn.log)) out.sn.log = sn.log.map((e) => (isObj(e) ? { ...e, top: big(e.top) } : e));
+    if (isObj(sn.u)) out.sn.u = { ...sn.u, top: big(sn.u.top), cut: big(sn.u.cut) };
+  }
+  return out;
 }
 /** 트로피 given in the amounts of 2026-12-21 (logic.GIFTS), added to a league's: they are worth today what they were then. */
 export function addGiftTrophies(league, n) {
@@ -566,11 +572,9 @@ function normSeason(raw, best = 0, unit = 1) {
   const log = get(raw, 'log');
   for (const e of Array.isArray(log) ? log : []) {
     if (!isObj(e) || out.log.length >= SEASON_LOG_MAX) continue;
-    const es = no(get(e, 's')), top = tr(get(e, 'top')), said = int(get(e, 'r'), 0, 0, R);
-    if (es < SEASON.first || said < 1) continue;
-    // never under what its 트로피 say: a build with the big numbers that closed a season of today's unit wrote 브론즈
-    const r = SEASON.ranks.reduce((n, k) => (top >= k.min ? Math.max(n, k.r) : n), said);
-    out.log.push({ s: es, r, top });
+    const es = no(get(e, 's')), r = int(get(e, 'r'), 0, 0, R);
+    if (es < SEASON.first || r < 1) continue;
+    out.log.push({ s: es, r, top: tr(get(e, 'top')) });
     out.best = Math.max(out.best, r);
   }
   const u = get(raw, 'u'), us = no(get(u, 's'));
@@ -581,8 +585,7 @@ function normSeason(raw, best = 0, unit = 1) {
 /**
  * Coerces any stored value into a valid save.league (never throws; a missing or broken one is a fresh
  * league). Idempotent, and a league written by the game comes back with the same keys in the same order.
- * note = { lv, peak, best, now: { lv, peak, tr, p } | null }: what the save noted for the case that an older build plays with it
- * (logic.js readNote); `now` is of a build with today's unit.
+ * note = { lv, peak, best }: what the save noted for the case that an older build drops keys of the league (logic.js readNote).
  */
 export function normalizeLeague(raw, teamOk, note = null) {
   const out = newLeague();
@@ -593,28 +596,14 @@ export function normalizeLeague(raw, teamOk, note = null) {
     out.peak = Math.max(out.lv, int(get(raw, 'peak'), out.lv, 1, LEAGUE_MAX));
     out.shield = int(get(raw, 'shield'), 0, 0, PROMO_SHIELD);
     // the lines moved twice (2026-12-21 and -22), then the unit (-23): counted in today's, once
-    let unit = 1, oldRows = 0;   // what the season's numbers are still to be divided by; the newest rows of the log that are in the old unit
-    const ln = get(raw, 'ln');
-    if (K > 1 && ln !== RANK_BASIS) {
-      const p = int(get(get(raw, 'stat'), 'p'), 0, 0, COUNT_MAX);
-      const was = note && note.now && p >= note.now.p ? note.now : null;   // it was in today's unit before an older build had it (one that began anew was not)
-      let now, peak = out.peak;
-      if (was) {
-        now = playedElsewhere(out.tr, out.lv, was);
-        peak = was.peak;
-        oldRows = p - was.p;
-      } else {
-        // `back`: it was counted on the lines of 2026-12-22 before a build of the day before dropped the mark
-        const back = !!note && ln !== 22;
-        now = rebase(out.tr, back ? leagueBack(out.tr, out.lv, note.lv) : out.lv, back || ln === 22 ? 22 : get(raw, 'rb'));
-        if (back) peak = note.peak;
-        unit = TROPHY_UNIT;
-        oldRows = LOG_MAX;
-      }
+    const ln = get(raw, 'ln'), old = K > 1 && ln !== RANK_BASIS;   // old: the log and the season are still in the numbers of 2026-12-22
+    if (old) {
+      const back = !!note && ln !== 22;   // it was counted on the lines of 2026-12-22 before a build of the day before had it
+      const now = rebase(out.tr, back ? leagueBack(out.tr, out.lv, note.lv) : out.lv, back || ln === 22 ? 22 : get(raw, 'rb'));
       if (now.lv < out.lv) out.shield = 0;
       out.tr = Math.min(TROPHY_MAX, now.tr);
       out.lv = now.lv;
-      out.peak = Math.max(peak, out.lv);
+      out.peak = Math.max(back ? note.peak : out.peak, out.lv);
     }
     const used = get(raw, 'used');
     if (Array.isArray(used)) {
@@ -627,9 +616,9 @@ export function normalizeLeague(raw, teamOk, note = null) {
     if (isObj(st)) for (const k of STAT_KEYS) out.stat[k] = int(get(st, k), 0, 0, COUNT_MAX);
     const log = get(raw, 'log');
     if (Array.isArray(log)) {
-      for (const [i, e] of log.entries()) {
+      for (const e of log) {
         let row = null;
-        try { row = normLog(e, i < oldRows); } catch { row = null; }
+        try { row = normLog(e, old); } catch { row = null; }
         if (row && out.log.length < LOG_MAX) out.log.push(row);
       }
     }
@@ -670,7 +659,7 @@ export function normalizeLeague(raw, teamOk, note = null) {
         for (const k of Object.keys(runs)) { const c = has(CUPS, k) ? int(get(runs, k), 0, 0, 9999) : 0; if (c > 0) n[k] = c; }
         return n;
       }),
-      sn: (x) => normSeason(x, note ? note.best : 0, unit),
+      sn: (x) => normSeason(x, note ? note.best : 0, old ? TROPHY_UNIT : 1),
     };
     for (const k of new Set([...Object.keys(raw).filter((x) => Object.prototype.hasOwnProperty.call(later, x)), 'sn'])) {
       const v = later[k](get(raw, k));
