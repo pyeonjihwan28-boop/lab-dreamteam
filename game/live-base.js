@@ -54,7 +54,7 @@ export const PS = Object.freeze({
   sharpSpeed: 1.15, sharpErr: 0.4, sharpGap: 2.4,     // 예리한 패스 (a through ball needs 3.5 m of free space otherwise)
   rapidBall: 1.06, rapidDribble: 1.42,                // 래피드
   techS: 0.85, techCd: 1.8, techTackle: -0.12, techSteal: 0.4,   // 테크니컬
-  cutReach: 2.1, cutTake: 0.3,                        // 가로채기
+  cutReach: 2.1, cutTake: 0.3, cutHand: 0.4,          // 가로채기 (cutHand: past the circle of a man a hand steers)
   jockeyTackle: 0.12, jockeySteal: 2.5, jockeyMiss: 0.55,        // 견제
   gritStun: 0.5, gritCd: 0.6,                         // 끈기와 인내
   throwMin: 8, throwMax: 62,                          // 긴 스로우 (the keeper), and a 데드 볼 player's first pass
@@ -169,7 +169,7 @@ export function nearestOutfield(st, side, x, y, skip) {
   let best = -1, bd = Infinity;
   for (let i = side * N; i < side * N + N; i++) {
     const p = st.players[i];
-    if (i === skip || p.pos === 'GK') continue;
+    if (i === skip || p.pos === 'GK' || p.out) continue;
     const d = hyp(p.x - x, p.y - y) + (p.stun > 0 ? 4 : 0);
     if (d < bd) { bd = d; best = i; }
   }

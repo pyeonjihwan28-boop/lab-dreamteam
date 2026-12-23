@@ -290,6 +290,7 @@
   font-weight: 900;
   font-size: calc(15px * var(--fz));
 }
+.trd-who .so-av { align-self: center; margin-right: 6px; }
 .trd-name.is-me { color: var(--green); }
 /* the seller's name opens their profile (계정, 2026-12-20) */
 button.trd-who-btn { min-height: 32px; margin: -6px 0; padding: 6px 0; border: 0; background: transparent; cursor: pointer; text-align: left; text-decoration: underline; text-decoration-color: rgba(255, 255, 255, .35); text-underline-offset: 3px; font-family: inherit; }

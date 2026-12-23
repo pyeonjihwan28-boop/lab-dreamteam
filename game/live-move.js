@@ -148,7 +148,7 @@ function placed(st, i, x, y) {
 function bestPlaced(st, side, at, not = 0) {
   let best = -1, bd = Infinity;
   for (let i = side * N; i < side * N + N; i++) {
-    if ((not >> i) & 1 || st.players[i].pos === 'GK') continue;
+    if ((not >> i) & 1 || st.players[i].pos === 'GK' || st.players[i].out) continue;
     const d = placed(st, i, at.x, at.y);
     if (d < bd) { bd = d; best = i; }
   }
@@ -536,6 +536,7 @@ export function movePlayers(st, inputs) {
   }
   for (let i = 0; i < st.players.length; i++) {
     const p = st.players[i];
+    if (p.out) continue;
     if (p.drbCd > 0) p.drbCd -= 1;
     if (p.drb > 0) { p.drb -= 1; if (b.owner !== i) p.drb = 0; }
     if (p.cd > 0) p.cd -= 1;

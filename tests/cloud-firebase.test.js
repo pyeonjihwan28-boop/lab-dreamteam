@@ -293,9 +293,16 @@ await test('install: only without a platform and with a project; then window.cla
   const onDisk = { location: { protocol: 'file:' } };
   assert.equal(await F.installFirebaseCloud({ win: onDisk, config, sdk: pr.sdk, again: true }), false);
   assert.equal(onDisk.claude, undefined);
+  // a copy served by this computer (every test, every preview) never signs in to the players' store (2026-12-23)
+  for (const hostname of ['127.0.0.1', 'localhost', '[::1]', 'game.test']) {
+    const here = { location: { protocol: 'http:', hostname } };
+    assert.equal(await F.installFirebaseCloud({ win: here, config, sdk: pr.sdk, again: true }), false, hostname);
+    assert.equal(here.claude, undefined);
+  }
+  assert.ok(!F.onThisPC({ hostname: 'pyeonjihwan28-boop.github.io' }) && !F.onThisPC({ hostname: '127.example.com' }));
   assert.equal(F.firebaseProblem(), null, 'and that is no fault to report');
   assert.deepEqual(pr.log, [], 'nothing was asked of Firebase');
-  const win = { location: { protocol: 'https:' } };
+  const win = { location: { protocol: 'https:', hostname: 'pyeonjihwan28-boop.github.io' } };
   pr.sdk.nextUid = 'anon7';
   assert.equal(await F.installFirebaseCloud({ win, config, sdk: pr.sdk, again: true }), true);
   assert.equal(win.claude.firebase, true);

@@ -72,6 +72,8 @@ Drawn sizes: a standing man 6.4 m of the pitch, the ball's radius 0.86 m.
 
 Plain JSON, everything random from `st.rs`: the same inputs give the same match. `createMatch({ home, away, seed, ai: [false, true], kick: 0, seconds: 150, decide: false, extra, plans: [134, 121], level: 'normal' })`, then `step(st, [inputHome, inputAway])`.
 
+For a stadium or tournament match played by hand (`league.js handMatch`, `live-net.js createPractice`): `edge: [mine, theirs]` = points of OVR a side plays above its cards (`st.teams` keeps the cards), `bench: [[slots], [slots]]` = men with `p.out`, who stand at the touchline and are in no list of the heads, the passes, the bodies or the kickers (5 대 5), `from: { clock, et, goals }` = a match that broke off goes on with its goals and its clock.
+
 ```js
 st.players[i] = { side: 0, slot: 2, pos: 'MF', ovr: 70, bfx, bfy,      // his place in the formation, metres from his own goal line
   x: 130.93, y: 49.69, vx: 7.75, vy: -0.28,                            // where and how he moves
@@ -358,7 +360,7 @@ The match itself waits, on both screens alike, for `STOPS` = { start 1.6, goal 6
 
 **The camera** (`view/camera.js`): `Camera({ reduced, fx, me }).follow(f, now, w, h)` → the part of the world, for a stage that shows w x h metres at zoom 1. The side with the ball has three fifths of the picture before it; my man and the man my pass goes to are kept in it; `ZOOM` 1.09 in the build-up, 0.85 at the goal. `fx()` = how much shaking is wanted: 0 off, 0.5 weak, 1 normal (true and false count as 1 and 0). The view's `eye()` = where it stands, `home(f)` = where it would stand for this frame, `size()` = the metres at zoom 1, `standsAt(i)` = where man i is drawn, `steps(i)` = how often a foot of his has come down so far (for `s.step` of the sound).
 
-**A match that was not played by hand** (`view/reel.js`, used by `stadium.js`): the stored match says who scored, for whom and when; the engine plays attacks (`attack(side, seed)`, somebody presses the attackers' keys) until one ends that way (`search`, a generator, a few ms a picture), and `createReel` shows it in the same view with the same stories. An attack is a number, so the same match shows the same scenes. It reads results and changes none; who passed is not said, the stored match does not know it. `stand` and `kick` do the 승부차기 with the aims 0 up, 1 middle, 2 down. No canvas: `null`, and `highlight.js` draws its own scenes.
+**A match that was not played by hand** (`view/reel.js`; since 2026-12-23 `stadium.js` only shows a waiting 승부차기 with it, ordinary matches are played by hand or give their result at once): the stored match says who scored, for whom and when; the engine plays attacks (`attack(side, seed)`, somebody presses the attackers' keys) until one ends that way (`search`, a generator, a few ms a picture), and `createReel` shows it in the same view with the same stories. An attack is a number, so the same match shows the same scenes. It reads results and changes none; who passed is not said, the stored match does not know it. `stand` and `kick` do the 승부차기 with the aims 0 up, 1 middle, 2 down. No canvas: `null`, and `highlight.js` draws its own scenes.
 
 ## 14. Sound
 

@@ -173,7 +173,7 @@ function roomTo(st, side, x, y, v) {
   let room = 3;
   for (let o = (1 - side) * N; o < (1 - side) * N + N; o++) {
     const q = st.players[o], sd = segDist(q.x, q.y, b.x, b.y, x, y);
-    if (sd.u < 0.04) continue;
+    if (sd.u < 0.04 || q.out) continue;
     room = Math.min(room, sd.d - 3.2 * clamp((sd.u * d) / v - 0.2, 0, 1));
   }
   return room;
@@ -188,7 +188,7 @@ export function aimOf(st, idx, mx, my) {
   const me = st.players[idx], sgn = sgnOf(me.side), len = hyp(mx, my), aimed = len > 0.3, far = st.ball.held > 0 && !throws(st, idx) ? ARM : FAR, help = helped(st, me.side);
   let best = -1, bestS = -Infinity;
   for (let j = me.side * N; j < me.side * N + N; j++) {
-    if (j === idx) continue;
+    if (j === idx || st.players[j].out) continue;
     const m = st.players[j], dx = m.x - me.x, dy = m.y - me.y, d = hyp(dx, dy);
     if (d < 3 || d > far) continue;
     let s;
@@ -221,7 +221,7 @@ function firstTo(st, side, x, y, t, lead) {
   const b = st.ball;
   for (let o = (1 - side) * N; o < (1 - side) * N + N; o++) {
     const q = st.players[o], top = maxSpeed(q);
-    if (q.stun > 0) continue;
+    if (q.stun > 0 || q.out) continue;
     for (let u = 0.15; u < 1.01; u += 0.1) {
       // (it slows down as it rolls: the first half of its way takes less than half of its time; he runs on for a moment as he does)
       const px = b.x + (x - b.x) * u, py = b.y + (y - b.y) * u, ball = t * u * (0.7 + 0.3 * u);
@@ -369,7 +369,7 @@ export function kickBack(st) {
   let best = -1, bestS = Infinity;
   for (let j = me.side * N; j < me.side * N + N; j++) {
     const m = st.players[j];
-    if (j === k || m.pos === 'GK') continue;
+    if (j === k || m.pos === 'GK' || m.out) continue;
     if (-sgn * (m.x - me.x) < 2) continue;   // not behind the kicker
     const sc = Math.abs(hyp(m.x - me.x, m.y - me.y) - 11) + (m.pos === 'MF' ? 0 : 3);
     if (sc < bestS) { bestS = sc; best = j; }

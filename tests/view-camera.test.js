@@ -41,7 +41,8 @@ test('the side that attacks has the larger part of the picture before it; my man
       });
     }
     assert.ok(me / all > 0.98, `my man ${(me / all).toFixed(3)} (${w})`);
-    assert.ok(next / asked > 0.95, `the next man ${(next / asked).toFixed(3)} (${w})`);
+    // (a phone shows less of the pitch, and the passes are longer since 2026-12-23: who is outside is marked at the edge)
+    assert.ok(next / asked > (w < 60 ? 0.6 : w < 100 ? 0.75 : 0.95), `the next man ${(next / asked).toFixed(3)} (${w})`);
     assert.ok(at / held > 0.3 && at / held < 0.52, `the ball at ${(at / held).toFixed(2)} (${w})`);
   }
 });

@@ -48,15 +48,7 @@ const pic = (kind) => safe(() => wholeArt(menuArtSVG(kind), DRAWN[kind]), '');
 
 /** The 대표 선수: the strongest card of the 베스트 VII (with its stars), or null before the first draft. */
 function starPlayer(save) {
-  const v = safe(() => L.bestXIView(save), null);
-  if (!v) return null;
-  let best = null;
-  for (const id of v.slots) {
-    const c = db.byId[id];
-    if (!c) continue;
-    const ovr = L.enhancedOvr(save, id);
-    if (!best || ovr > best.ovr) best = { card: c, ovr, level: L.enhLevel(save, id) };
-  }
+  const v = safe(() => L.bestXIView(save), null), best = v && safe(() => L.starCard(save), null);
   return best ? { ...best, rating: v.stats.rating } : null;
 }
 

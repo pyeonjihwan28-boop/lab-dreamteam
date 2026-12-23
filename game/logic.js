@@ -308,6 +308,9 @@ export function normalizeSocial(raw) {
     // the 칭호 I chose to wear (setTitle): a known one or TITLE_NONE; absent = the best one I have
     const tc = get(raw, 'title');
     if (tc === TITLE_NONE || isTitle(tc)) out.title = tc;
+    // the player whose head I chose for my round picture (setFace); absent = the 대표 선수
+    const fc = get(raw, 'face');
+    if (isPerson(fc)) out.face = fc;
   } catch { /* what was read so far */ }
   return out;
 }
@@ -2647,6 +2650,52 @@ export function setTitle(save, name) {
   else if (titlesOf(save).includes(name)) so.title = name;
   else return { ok: false, reason: '아직 얻지 못한 칭호예요' };
   return { ok: true, title: titleOf(save) };
+}
+
+/** Whether `id` is one of the 28 persons on the cards. */
+const PERSONS = new Set(Object.values(DB.byId).map((c) => c.person));
+const isPerson = (id) => typeof id === 'string' && PERSONS.has(id);
+
+/** The 대표 선수: the strongest card of the 베스트 VII with its stars, { card, slot, ovr, level }, or null before the first draft. */
+export function starCard(save) {
+  const v = bestXIView(save);
+  let best = null;
+  (v ? v.slots : []).forEach((id, slot) => {
+    const card = cardOf(id), ovr = card ? enhancedOvr(save, id) : 0;
+    if (card && (!best || ovr > best.ovr)) best = { card, slot, ovr, level: enhLevel(save, id) };
+  });
+  return best;
+}
+
+/** The persons I have a card of, each with the strongest one: [{ person, card, ovr }], best first. */
+export function facesOf(save) {
+  const by = new Map();
+  for (const id of ownedIds(save)) {
+    const card = cardOf(id), ovr = card ? enhancedOvr(save, id) : 0;
+    if (card && (!by.has(card.person) || ovr > by.get(card.person).ovr)) by.set(card.person, { person: card.person, card, ovr });
+  }
+  return [...by.values()].sort((a, b) => b.ovr - a.ovr || (a.person < b.person ? -1 : 1));
+}
+
+/** Who is chosen for my round picture ('' = the 대표 선수, whoever that is). */
+export function faceChoice(save) {
+  const c = isObj(save) && isObj(save.social) ? get(save.social, 'face') : '';
+  return isPerson(c) ? c : '';
+}
+
+/** The card whose player stands in my round picture: the chosen person's (while I have a card of them), else the 대표 선수; null without both. */
+export function faceCard(save) {
+  const c = faceChoice(save), mine = c ? facesOf(save).find((f) => f.person === c) : null, star = mine ? null : starCard(save);
+  return mine ? mine.card : star ? star.card : null;
+}
+
+/** Chooses the player of my round picture: a person I have a card of, or '' for the 대표 선수. { ok } | { ok: false, reason }. */
+export function setFace(save, person) {
+  if (!isObj(save)) return { ok: false, reason: '저장 데이터가 없어요' };
+  if (!person) { delete socialOf(save).face; return { ok: true }; }
+  if (!facesOf(save).some((f) => f.person === person)) return { ok: false, reason: '아직 도감에 없는 선수예요' };
+  socialOf(save).face = person;
+  return { ok: true };
 }
 
 function achievementProgress(save) {

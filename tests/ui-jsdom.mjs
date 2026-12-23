@@ -72,9 +72,11 @@ async function boot(save, { width = 390, fast = true, claude = null, greet = fal
   const click = (sel) => { const el = typeof sel === 'string' ? $(sel) : sel; assert.ok(el, `element ${sel}`); assert.ok(!el.disabled, `enabled ${sel}`); el.dispatchEvent(new w.MouseEvent('click', { bubbles: true, cancelable: true })); };
   const view = () => d.body.dataset.view;
   const stored = () => JSON.parse(w.localStorage.getItem('lab-dreamteam-save-v1'));
+  /** The button of the open dialog that says `word` (출전; 직접 하기 or 자동 경기 in a 토너먼트 or 친선 경기). */
+  const dialogSay = async (word) => { await sleep(30); const b = [...d.querySelectorAll('dialog[open] .dlg-actions button')].find((x) => x.textContent.includes(word)); assert.ok(b, `a dialog with ${word}`); click(b); await sleep(60); };
   const dialogOk = async () => { await sleep(30); const dl = [...d.querySelectorAll('dialog[open]')].pop(); assert.ok(dl, 'a dialog is open'); const b = dl.querySelector('.dlg-actions .btn-primary') || dl.querySelector('.dlg-actions button'); if (process.env.DBG) console.log('dialog:', dl.querySelector('h2').textContent, '| button:', b.textContent, '| open dialogs', d.querySelectorAll('dialog[open]').length); click(b); await sleep(60); };
   const snap = (name) => { if (!SNAP) return; mkdirSync(SNAP, { recursive: true }); writeFileSync(join(SNAP, name + '.html'), d.documentElement.outerHTML); };
-  return { dom, w, d, $, click, view, stored, dialogOk, errors, snap, close: () => w.close() };
+  return { dom, w, d, $, click, view, stored, dialogSay, dialogOk, errors, snap, close: () => w.close() };
 }
 
 const checks = [];
@@ -206,7 +208,9 @@ check('draft result -> 이 팀으로 경기장 출전 -> a match is settled, sto
   assert.equal(t.view(), 'stadium');
   assert.match(t.$('.st-team').textContent, /방금 뽑은 팀/);
   const coins0 = t.stored().coins;
-  t.click('.st-card[data-id="s1"] .st-go'); await t.dialogOk();
+  t.click('.st-card[data-id="s1"] .st-go'); await sleep(20);
+  assert.doesNotMatch(t.d.querySelector('dialog[open]').textContent, /직접 하기|자동 경기/, 'a league match asks once and runs by itself (2026-12-23)');
+  await t.dialogSay('출전');
   assert.ok(t.$('.st-match'), 'the match is on screen');
   const afterStore = t.stored();
   assert.equal(afterStore.league.stat.p, 1, 'stored at once');
@@ -240,7 +244,7 @@ check('draft result -> 이 팀으로 경기장 출전 -> a match is settled, sto
     t.click('.st-card[data-id="s1"] .st-go');
     await sleep(20);
     assert.match(t.d.querySelector('dialog[open]').textContent, /베스트 VII: 입장료·보상 절반/);
-    await t.dialogOk();
+    await t.dialogSay('출전');
     if (t.$('#st-skip') && !t.$('#st-skip').hidden) { t.click('#st-skip'); await sleep(30); }
     const now = t.stored();
     assert.equal(now.league.stat.p, before.league.stat.p + 1);
@@ -260,6 +264,35 @@ check('draft result -> 이 팀으로 경기장 출전 -> a match is settled, sto
   assert.ok(t2.$('#st-draft'));
   assert.deepEqual(t.errors, []); assert.deepEqual(t2.errors, []);
   t.close(); t2.close();
+});
+
+check('a league match by hand that waits in the save from before: gone on with once on the match screen, its score is the result', async () => {
+  const save = L.newSave();
+  finish(save, 'KH01', new Date(Date.now() - 60000)); save.coins = 500;
+  const paid0 = save.coins;
+  assert.ok(G.startHandMatch(save, G.finishedTeams(save)[0].at, 's1', Math.random, new Date()).ok);
+  const mid = JSON.parse(JSON.stringify(save));
+  const t = await boot(save);
+  t.click('#tile-stadium'); await sleep(20);
+  t.click('#st-hand-go'); await sleep(60);
+  assert.equal(t.view(), 'live');
+  assert.match(t.$('.lv h1').textContent, /연구동 앞 잔디밭/);
+  assert.ok(t.stored().league.lm, 'it waits in the save');
+  for (let i = 0; i < 300 && t.view() === 'live'; i++) await sleep(100);
+  assert.equal(t.view(), 'stadium'); assert.equal(t.$('#st-result').hidden, false);
+  const done = t.stored(), e = done.league.log[0];
+  assert.equal(done.league.lm, undefined); assert.equal(done.league.stat.p, 1); assert.equal(done.coins, paid0 + e.dc);
+  assert.equal(t.$('#st-gf').textContent, String(e.gf));
+  assert.deepEqual(t.errors, []); t.close();
+  const t2 = await boot(mid);
+  t2.click('#tile-stadium'); await sleep(20);
+  assert.ok(t2.$('#st-hand-go'), '이어서 하기'); assert.equal(t2.$('.st-card'), null);
+  t2.click('#st-hand-go'); await sleep(60);
+  assert.equal(t2.view(), 'live');
+  t2.click('.lv [data-act="quit"]'); await t2.dialogSay('나가기'); await sleep(120);
+  assert.equal(t2.view(), 'stadium'); assert.equal(t2.$('#st-ga').textContent, '3');
+  assert.equal(t2.stored().league.log[0].r, 'L'); assert.equal(t2.stored().league.lm, undefined);
+  assert.deepEqual(t2.errors, []); t2.close();
 });
 
 check('lobby with waiting teams, league movement on screen, records, tournament run', async () => {
@@ -352,7 +385,7 @@ check('lobby with waiting teams, league movement on screen, records, tournament 
   await sleep(20);
   assert.match(t.$('.st-team').textContent, /강화 별 포함/);
   assert.doesNotMatch(t.$('.st-card[data-id="s1"] .st-kv').textContent, /절반/, 'a drafted team plays for the whole prize');
-  t.click('.st-card[data-id="s2"] .st-go'); await t.dialogOk();
+  t.click('.st-card[data-id="s2"] .st-go'); await t.dialogSay('출전');
   await sleep(40);
   assert.equal(t.$('#st-result').hidden, false, 'fast setting: the result at once');
   const s1 = t.stored();
@@ -385,8 +418,8 @@ check('lobby with waiting teams, league movement on screen, records, tournament 
   assert.ok(t.stored().league.run);
   t.snap('cup-run');
   let rounds = 0;
-  while (t.$('#st-cup-next') && rounds < 4) {
-    t.click('#st-cup-next'); await sleep(40);
+  while (t.$('#st-cup-auto') && rounds < 4) {
+    t.click('#st-cup-auto'); await sleep(40);
     rounds += 1;
     assert.equal(t.$('#st-result').hidden, false);
     // a level round: take the shootout (fast setting: no waits)
@@ -1398,7 +1431,7 @@ check('온라인 대전, 온라인 토너먼트와 친선 경기: the lobby tile
   assert.match(row.textContent, /경기력/);
   noBad(t.$('#view').textContent, 'friendly list');
   const before = t.stored();
-  t.click(row.querySelector('[data-act="friendly"]')); await sleep(250);
+  t.click(row.querySelector('[data-act="friendly"]')); await t.dialogSay('자동 경기'); await sleep(200);
   assert.match(t.$('.view-head h1').textContent, /친선 경기/);
   assert.match(t.$('.st-m-where').textContent, /친선 경기 · 선수0/);
   assert.match(t.$('.st-side.is-opp').textContent, /선수0/);
@@ -1512,7 +1545,7 @@ check('온라인 대전, 온라인 토너먼트와 친선 경기: the lobby tile
   t3.close();
 });
 
-check('주요 장면: a friendly without the test shortcut plays its scenes one by one, then the result; 결과 바로 보기 ends them at once', async () => {
+check('친선 경기 with a friend who is not there: 자동 경기 gives the result at once without a film; 직접 하기 is played, and changes nothing', async () => {
   const { createFakeDb } = await load('tests/fake-db.js');
   const P = await load('game/profile.js');
   const fake = createFakeDb({ start: Date.now() });
@@ -1525,36 +1558,28 @@ check('주요 장면: a friendly without the test shortcut plays its scenes one 
   assert.equal(L.addFriend(save, 'acct-0', '선수0', Date.now(), 'acct-me').ok, true);
   const user = { id: async () => 'acct-me', can: async () => true, profiles: async () => ({}) };
   const mine = fake.forViewer('acct-me', { level: 'interact' });
-  const open = async () => {
-    const t = await boot(JSON.parse(JSON.stringify(save)), { fast: false, claude: { use: async (n) => (n === 'db' ? mine : n === 'user' ? user : null) } });
+  const open = async (fast) => {
+    const t = await boot(JSON.parse(JSON.stringify(save)), { fast, claude: { use: async (n) => (n === 'db' ? mine : n === 'user' ? user : null) } });
     await sleep(300);
     t.click('#tile-friends'); await sleep(400);
     t.click('.so-li [data-act="friendly"][data-uid="acct-0"]'); await sleep(500);
-    t.click('.st-fr-row [data-act="friendly"]'); await sleep(1500);
+    t.click('.st-fr-row [data-act="friendly"]');
     return t;
   };
-  // 1: watch it to the end
-  const t = await open();
-  assert.equal(t.$('#st-result').hidden, true, 'the result waits for the scenes');
-  assert.equal(t.$('#st-hl').hidden, false, 'the 2D pitch is on screen');
-  assert.ok(t.$('#st-hl .hl') && t.$('#st-hl svg'), 'highlight.js drew its pitch');
-  let waited = 0;
-  while (t.$('#st-result').hidden && waited < 90000) { await sleep(500); waited += 500; }
-  assert.equal(t.$('#st-result').hidden, false, `the result came after ${waited} ms`);
+  const t = await open(false);
+  await t.dialogSay('자동 경기');
+  assert.equal(t.$('#st-result').hidden, false); assert.equal(t.$('#st-hl').hidden, true, 'no film'); assert.equal(t.$('#st-skip').hidden, true);
   const score = Number(t.$('#st-gf').textContent) + Number(t.$('#st-ga').textContent);
   assert.equal(t.d.querySelectorAll('#st-goals li:not(.is-none)').length, score, 'every goal is on the list');
-  assert.equal(t.$('#st-hl').hidden, true, 'the pitch is gone with the last scene');
   assert.deepEqual(t.errors, []);
   t.close();
-  // 2: 결과 바로 보기 in the middle of a scene
-  const t2 = await open();
-  assert.equal(t2.$('#st-result').hidden, true);
-  t2.click('#st-skip'); await sleep(120);
-  assert.equal(t2.$('#st-result').hidden, false);
-  assert.equal(t2.$('#st-hl').hidden, true);
-  assert.equal(t2.$('#st-hl').children.length, 0);
-  await sleep(1500);
-  assert.match(t2.$('#st-result .st-res-word').textContent, /승리|무승부|패배/, 'nothing of the ended reveal comes back');
+  const t2 = await open(true), before = t2.stored();
+  await t2.dialogSay('직접 하기');
+  assert.equal(t2.view(), 'live'); assert.match(t2.$('#lv-n1').textContent + t2.$('.lv h1').textContent, /친선 경기/);
+  for (let i = 0; i < 300 && t2.view() === 'live'; i++) await sleep(100);
+  assert.equal(t2.view(), 'stadium'); assert.match(t2.$('.st-side.is-opp').textContent, /선수0/);
+  assert.match(t2.$('#st-result .st-res-word').textContent, /승리|무승부|패배/);
+  assert.deepEqual([t2.stored().league, t2.stored().coins], [before.league, before.coins]);
   assert.deepEqual(t2.errors, []);
   t2.close();
 });
@@ -1719,7 +1744,7 @@ check('온라인 대전은 접속 중인 상대와만: a rival whose profile is 
   assert.ok(!t.$('#lv-kcap-space').classList.contains('is-down'));
   t.d.dispatchEvent(new t.w.KeyboardEvent('keydown', { code: 'ShiftLeft', bubbles: true, cancelable: true }));
   assert.equal(t.$('#lv-kcap-shift').hidden, false, 'Shift shows its tag');
-  assert.match(t.$('#lv-kcap-shift').textContent, /Shift(드리블|질주)/);
+  assert.match(t.$('#lv-kcap-shift').textContent, /Shift(전력 질주|드리블|질주)/);
   t.d.dispatchEvent(new t.w.KeyboardEvent('keyup', { code: 'ShiftLeft', bubbles: true, cancelable: true }));
   await sleep(1100);
   assert.equal(t.$('#lv-kcap-space').hidden, true, 'the tags go a moment after the keys');

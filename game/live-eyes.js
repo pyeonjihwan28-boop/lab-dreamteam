@@ -82,7 +82,7 @@ export function viewOf(st, side) {
       const [x, y, vx, vy] = old.slice(i * 4, i * 4 + 4), X = Math.max(0, Math.min(FIELD.w, x + vx * age)), Y = Math.max(0, Math.min(FIELD.h, y + vy * age));
       v.X[i] = side ? FIELD.w - X : X; v.Y[i] = side ? FIELD.h - Y : Y; v.VX[i] = f * vx; v.VY[i] = f * vy;
     }
-    if (p.pos === 'GK') continue;
+    if (p.pos === 'GK' || p.out) continue;
     if (p.side === side) v.mine.push(i); else { v.foes.push(i); if (v.X[i] > v.last) v.last = v.X[i]; }
   }
   const b = seen(st, side), o = b.owner;

@@ -348,11 +348,12 @@ function head(look, away, r, fine) {
 const order = [0, 1, 2, 3, 4, 5], depth = new Float64Array(6), nearer = (a, b) => depth[a] - depth[b];
 /**
  * Prints the man whose joints are in `man`, on a brush whose unit is a metre of the pitch. inks = inksOf(), look = lookOf(), no = his
- * number (0: none), px = pixels a metre of the pitch, fine = with the small things (cuffs, seams, the line on the shorts).
+ * number (0: none), px = pixels a metre of the pitch, fine = with the small things (cuffs, seams, the line on the shorts),
+ * edge = how thick the outline is (1 as in the match; a man who stands large in the lobby wears a finer one).
  */
-export function drawMan(brush, man, inks, look, no, px, fine = true) {
+export function drawMan(brush, man, inks, look, no, px, fine = true, edge = 1) {
   const J = JOINT; c = brush; j = man; X = j.x; Y = j.y; D = j.d; u = j.u; w = j.w; k = inks;
-  const e = Math.max(EDGE * u, 1.15 / px), s = fine ? Math.max(SEAM * u, 0.6 / px) : 0, r = HEAD * u, away = Math.max(0, Math.min(1, (-j.hy - 0.12) / 0.6));
+  const e = Math.max(EDGE * u * edge, 1.15 / px), s = fine ? Math.max(SEAM * u * edge, 0.6 / px) : 0, r = HEAD * u, away = Math.max(0, Math.min(1, (-j.hy - 0.12) / 0.6));
   gx = X[1] - X[0]; gy = Y[1] - Y[0]; gl = Math.hypot(gx, gy) || 1e-6; nx = gy / gl; ny = -gx / gl;
   const sn = j.sx * nx + j.sy * ny, cn = j.fx * nx + j.fy * ny; for (let i = 0; i < NC; i++) half[i] = Math.hypot(CUT[i][1] * w * sn, CUT[i][2] * w * cn) * u;
   c.lineCap = 'round'; c.lineJoin = 'round';

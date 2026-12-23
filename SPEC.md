@@ -832,6 +832,30 @@ both sides score about 64 % and the shootout is a guessing game. The last kick s
 끝내 주세요") and the stadium screen opens straight at it (`#st-pk-box`: the kicks of both sides as dots, the goal of
 the bonus penalty, `#st-pk-0/1/2` 왼쪽 / 가운데 / 오른쪽); every kick is stored before it is shown, so a reload keeps it.
 
+**직접 하는 경기 (2026-12-23; this paragraph stands over everything said elsewhere of 주요 장면 and reveals).** The owner: "그리고 일반
+경기도 기존의 정해진 2D 영상 말고 이걸로 ㄱㄱ". Later that day: "그리고 일반 리그는 직접하기 전처럼 걍 없게" - **a stadium or special match is
+automatic again**: one question (취소 / 출전), `playStadium`, then its 주요 장면 in the match's own picture (`view/reel.js`, `Screen.film`),
+결과 바로 보기 (`#st-skip`) skips them; one that waits in a save from before is still finished by hand as below. Tournament matches, and a 친선 경기 with a friend who is not there, are
+played by hand on the match screen (`live.js`, `go('live', { hand: true, open: true })`) against a computer that leads the opponent's
+real seven in its colours, on the stadium's own ground. **The played score is the result.** The dialog has two ways: 직접 하기
+(primary) and 자동 경기 (`playCupRound` / `playFriendly` as before, the result at once, no film); a tournament's run has
+자동 경기 under its big button (`#st-cup-auto`).
+- **The save.** At the kick-off (`startHandMatch`) the fee is paid, the team used, the 베스트 VII's match of the day counted, and the match
+  waits in `league.lm` (`{ k, id, at, formation, ids, seed, fee, t, n, c, e, g }`, + `bx`; only while one waits). `finishHandMatch` books
+  it through `settleStadium` / `settleCup`, once. While it waits no other match or tournament starts ("진행 중인 경기를 먼저 끝내 주세요").
+- **Leaving** (back, logo, another screen) asks first and is a 0:3 defeat (`forfeitHandMatch`). **A reload or a crash**: the 경기장 screen
+  offers 이어서 하기 (`#st-hand-go`) once, with the goals and the clock of where it broke off (`handPlace`: every goal, every 10 s and when the page
+  goes), the ball to the opponent; or 경기 포기. A second break, or one in the 승부차기, is a 0:3 defeat. A waiting match can not become an 자동 경기.
+  While another tab plays it nothing is offered or booked.
+- **How strong the computer is** (`handEdge`): both teams play some points above or below their cards, so that a bot with an average hand
+  gets out of a match what the 예상 승률 says (`HAND_WIN`, measured). Fewer matches end level by hand, so wins and defeats are weighed
+  together. Prices and prizes are unchanged. Teams under 80 or over 100 play as if they had that mean.
+  Measured with real pairs of teams, mean 90, win / draw / loss % (shown → played, 160 matches): 4 points below 4/37/59 → 13/14/73, level
+  24/51/25 → 31/27/43, 4 above 58/37/5 → 67/15/18, 8 above 87/12/0 → 89/6/5; with a winner needed (100 matches) 29 → 31, 49 → 51, 76 → 83. The
+  hand matters more than the cards: level teams, the bot 'novice' 0/5/95, 'skilled' 74/13/14 (80 matches each).
+- **Twists.** 5 대 5: the two of each team who do not play stand at the touchline (`createMatch({ bench })`). 케미 2배: in my men's OVR. 무승부 없음 and
+  every tournament round: 연장전, then the 승부차기 of the match itself (`decide`). A save with a waiting `league.pk` still finishes it as before.
+
 **The hand-played 온라인 대전 (2026-12-20; this paragraph stands over what is said of the 온라인 대전 below).** The user:
 "온라인 대전에서는 진짜 상대도 나도 온라인 일때만 되게하고 직접 캐릭터 컨트롤 하게", and to the question how: "두 사람이 동시에
 조작". An 온라인 대전 is now a real-time 7-a-side match that both players steer by hand.
@@ -984,7 +1008,7 @@ the bonus penalty, `#st-pk-0/1/2` 왼쪽 / 가운데 / 오른쪽); every kick is
 The user's words: "이거 더 크세\" (on a screenshot of the 2D pitch) · "그리고 경기 데이터 그냥 없애고 모든 경기에 저거 보여줘 2D" ·
 "선택 뺴" / "선택하는거 하지마" · "그리고 경기중 채팅 뺴" · "이거 제거" (on the 기록실's 플레이 데이터 복사 row) · "그리고 카드 가치 1/4 그냥
 둬" · "그리고 노래 새로고침해도 바로 나오게해".
-- **Every match shows its 주요 장면 in 2D** (`Screen.wantsHighlight()` is true for every match): stadiums and specials
+- (Retired 2026-12-23, see 직접 하는 경기.) **Every match shows its 주요 장면 in 2D** (`Screen.wantsHighlight()` is true for every match): stadiums and specials
   too. The pitch is larger (`.hl` max-width 1040 px, 620 before).
 - **경기 데이터 is gone**: no `#st-data`, no `match-stats.js` (the module and its test were removed).
 - **No choices in scenes and no chat during a match**: both were asked for and called off the same day; nothing of
@@ -1068,7 +1092,7 @@ order: "여기 밑에 온라인 대전 버튼 만들고 거기 안에 온라인 
   the save's shape but is not read; `app.fast` is true only with the play-through tests' key
   (`localStorage['lab-dreamteam.dev-fast'] = '1'`), so every player sees the reveals (reduced motion still skips them).
 
-**3.19.2 주요 장면 and 경기 데이터 (2026-12-20; the user: "모든 경기의 주요장면을 2D 그래픽으로 보여주는걸 할거야 ... 퀄리티 높아야되").**
+**3.19.2 주요 장면 and 경기 데이터 (no screen plays them since 2026-12-23, see 직접 하는 경기 in 3.19; 2026-12-20; the user: "모든 경기의 주요장면을 2D 그래픽으로 보여주는걸 할거야 ... 퀄리티 높아야되").**
 `highlight.buildScenes({ scorers, home, away, seed, extras })` turns a match's scorers into scripted scenes, pure and
 deterministic: one `goal` scene per goal (eight patterns: 스루패스, 크로스, 컷백, 중거리 슛, 단독 돌파, 리바운드, 역습, 원투 패스, each
 mirrored at random) and up to two chances (`save` 선방, `post` 골대, `wide` 빗나감) at minutes without a goal; the chances
@@ -2556,6 +2580,14 @@ export function cupOffers(cupId, n = 0)     // the three prizes of set n, each w
 export function refreshCup(save, cupId, now)
 export function startCup(save, at, cupId, rng = Math.random, now)   // pays the fee, stores league.run
 export function playCupRound(save, rng = Math.random, now)          // one knockout round of league.run
+export function startHandMatch(save, at, id = null, rng, now)       // 직접 하는 경기: kick-off at a stadium / special, or (id null) of the run's next round; handMatch() or a refusal
+export function handMatch(save)             // the hand-played match that waits (league.lm), for the screens, or null
+export function handPlace(save, { clock, et, pens, goals })         // notes where it stands
+export function resumeHandMatch(save)       // 이어서 하기, once
+export function finishHandMatch(save, live, now)                    // books it with { gf, ga, pk, scorers, mom }, once; playStadium's / playCupRound's result with hand: true
+export function forfeitHandMatch(save, now) // 0:3
+export function handFriendly(save, at, friend)  /  finishHandFriendly(save, at, friend, live)   // 친선 경기, nothing noted
+export function handEdge(mine, opp, ko)     // [mine, theirs]: points above the cards
 export function cupRun(save)                // the run in progress, or null
 export function xiTeam(xi)                  // a profile's 베스트 XI { formation, ids, stars } as { team, power }, or null
 export function playFriendly(save, at, friend, rng = Math.random)   // 친선 경기: friend = { uid, name, xi }; changes nothing in the save; result kind 'f', friendly: true
@@ -3310,3 +3342,14 @@ MOM 티켓 1,500 in its DEC-0014 section).
     (`game/walkout-stage.js`; `layoutOf` has the places for every window). Its sounds are voices of `snd/synth.js` (`MADE` in `snd/sounds.js`), the ball's
     are the match's. `warmWalkout` paints a small one out of sight when the draft screen opens, and once the card and the words at their real size,
     because the first ones cost a graphics card half a second. The sweep of light over the card is drawn on the front canvas.
+- 2026-12-23 로비와 계정의 선수 사진. The 베스트 VII board stands in the hero's middle and the photo at its right. A 대표 선수 drawn before the
+  photo stood there for an afternoon and was taken out ("그냥 로비 캐릭터는 삭제"). Every account shows the head of a player as its round picture
+  (`avatar.js`, `man.js headPicture`) in the 순위표, 친구, 우편함, 채팅, 프로필, 거래소 and the rival lists: the player chosen in 프로필 선수
+  (`save.social.face`, a person I have a card of), else the 대표 선수 (`logic.starCard`); the profile document carries it as `fc` (a card id), and an
+  older profile shows the strongest card of its 베스트 VII. No cards: the first letter. No change of the Firestore Rules.
+- 2026-12-23 **A copy served by this computer never signs in to the players' store** (`cloud-firebase.js onThisPC`: localhost, 127.*, ::1): the
+  game's own tests had left accounts in the 순위표. `profile.js top` leaves those out by their name and all seven cards.
+- 2026-12-23 A phone held sideways (`live.css`, max-height 519 px, landscape, coarse pointer or no hover): the pitch is the whole screen; the
+  scoreboard, 뒤로, 일시정지, 조작법, the stick and the buttons lie on it, and step aside for the help card, the pause, 승부차기 and the end.
+- 2026-12-23 가로채기 also works for the man a hand steers: 0.4 m past his white circle he takes a pass of the other side (`PS.cutHand`). Men the
+  game leads are as before.

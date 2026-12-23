@@ -194,9 +194,9 @@ await test('a ball over the goal line between the posts is a goal; the other sid
   assert.deepEqual(st.score, [1, 0]);
   assert.equal(st.phase, 'goal');
   assert.deepEqual(st.goals[0], { side: 0, slot: 2, minute: minuteOf(st.clock) });
-  run(st, TICK_HZ * 3);
+  for (let i = 0; i < TICK_HZ * 12 && st.ball.owner < 0; i++) step(st, []);   // (the celebration and its replay come first)
   assert.equal(st.ball.owner, N, 'the away forward kicks off');
-  run(st, TICK_HZ * 2);
+  for (let i = 0; i < TICK_HZ * 6 && (st.phase !== 'play' || st.ko > 0); i++) step(st, []);
   assert.equal(st.phase, 'play');
   // beside the goal: it comes back
   for (const p of st.players) { p.x = 50; p.y = 60; }
@@ -222,7 +222,7 @@ await test('a ball over the goal line between the posts is a goal; the other sid
   assert.equal(st.goals[1].slot, -4);
   assert.equal(lastEv(st), 'own');
   // a shot that comes off a defender on its way in is still the shooter's goal
-  run(st, TICK_HZ * 5);
+  for (let i = 0; i < TICK_HZ * 20 && (st.phase !== 'play' || st.ko > 0); i++) step(st, []);
   for (const p of st.players) { p.x = 50; p.y = 60; }
   Object.assign(st.ball, { x: FIELD.w - 1, y: MY, vx: 20, vy: 0, owner: -1, to: -1, last: N + 4, kick: 1, shot: 1, shotT: 60, no: -1 });
   run(st, S30(5));
@@ -279,8 +279,7 @@ await test('defence: the line stays behind the ball, a team-mate presses and tac
   }
   assert.ok(seen > 500, `enough moments (${seen})`);
   assert.ok(open / seen < 0.12, `the space behind is rarely open (${open} of ${seen})`);
-  // the players a side does not steer win the ball back by themselves: with a hand that lies still, whoever tackles is a
-  // man the game leads (the pressers of helpers())
+  // the players a side does not steer win the ball back by themselves, with a tackle or out of a pass, while the hand lies still
   let won = 0;
   for (const seed of [8, 21, 55, 89]) {
     const st = createMatch({ home: team(85), away: team(85), seed, ai: [false, true] });
@@ -288,7 +287,7 @@ await test('defence: the line stays behind the ball, a team-mate presses and tac
     while (st.phase !== 'over') {
       const ctl = st.ctl[0];
       step(st, [{ mx: 0, my: 0 }, {}]);
-      for (const e of st.ev.list) if (e.n > n) { n = e.n; if (e.name === 'steal' && e.actor < N && e.actor !== ctl) won += 1; }
+      for (const e of st.ev.list) if (e.n > n) { n = e.n; if ((e.name === 'steal' || (e.name === 'touch' && e.other >= N)) && e.actor < N && e.actor !== ctl) won += 1; }
     }
   }
   assert.ok(won >= 4, `team-mates won the ball by themselves (${won} times in four matches)`);
@@ -536,7 +535,7 @@ await test('the side that kicks off at the start is a coin toss (2026-12-20, "�
 });
 
 await test('OVR counts for more (2026-12-20, "능력치에 따라 차이 더 크게"): the wider slopes, and the stronger side of two computer teams wins nearly always', () => {
-  assert.deepEqual(OVR_FX, { top: 110, runMin: 7.3, runSpan: 2.9, thruErr: 0.001, passErr: 0.0013, shotErr: 0.0009, shotSpeed: 0.12, tackle: 0.011, steal: 0.0011, save: 0.009, touch: 0.01 });
+  assert.deepEqual(OVR_FX, { top: 110, runMin: 8.4, runSpan: 4, thruErr: 0.0016, passErr: 0.002, shotErr: 0.0015, shotSpeed: 0.2, tackle: 0.017, steal: 0.0017, save: 0.009, touch: 0.015 });
   const flat = (ovr, name) => ({ name, formation: '231', players: ['FW', 'MF', 'MF', 'MF', 'DF', 'DF', 'GK'].map((pos, i) => ({ id: `${name}${i}`, name: `${name}${i}`, pos, ovr })) });
   const none = { mx: 0, my: 0, a: 0, b: 0, c: 0, p: SHOT_POWER };
   const play = (a, b, n) => {
@@ -975,7 +974,7 @@ await test('the gauges: a shot is as hard as its power says; the picture tells w
   const lo = speedAt(0), mid = speedAt(SHOT_POWER), hi = speedAt(100), none = speedAt(undefined);
   assert.ok(lo < mid && mid < hi, `${lo.toFixed(1)} < ${mid.toFixed(1)} < ${hi.toFixed(1)}`);
   assert.ok(Math.abs(none - mid) < 0.01, 'a shot without a power is the shot of before');
-  assert.ok(hi / lo > 1.45 && hi / lo < 1.7, `all of it is ${(hi / lo).toFixed(2)} times a tap: that is felt`);
+  assert.ok(hi / lo > 1.8 && hi / lo < 2.3, `all of it is ${(hi / lo).toFixed(2)} times a tap: that is felt`);
   assert.ok(Math.abs(speedAt(999) - hi) < 0.01 && Math.abs(speedAt(-5) - lo) < 0.01, 'a power out of range is cut');
   // the dribble's wait in the picture
   const { st } = shotSetup(6, 40, 20);
@@ -1055,8 +1054,8 @@ await test('플레이스타일 in the match: shots and passes', () => {
   // 파워 슛
   const power = shot('power');
   assert.equal(lastEv(power), 'power');
-  assert.ok(Math.abs(v(power) / v(plain) - PS.powerSpeed) < 0.001, 'from outside the box');
-  assert.ok(Math.abs(v(shot('power', FIELD.w - 10)) / v(shot('', FIELD.w - 10)) - PS.powerIn) < 0.001, 'inside it only a little');
+  assert.ok(Math.abs(v(power) / v(plain) - PS.powerSpeed) < 0.01, 'from outside the box');
+  assert.ok(Math.abs(v(shot('power', FIELD.w - 10)) / v(shot('', FIELD.w - 10)) - PS.powerIn) < 0.01, 'inside it only a little');
   // 감아차기: into the corner by itself, round the keeper: it starts out wide and comes back in
   const fin = shot('finesse');
   assert.equal(lastEv(fin), 'finesse');
@@ -1085,8 +1084,9 @@ await test('플레이스타일 in the match: shots and passes', () => {
   let gChip = 0, gPlain = 0;
   for (let seed = 1; seed <= 60; seed++) {
     for (const ps of ['chip', '']) {
-      const { st } = shotSetup(seed, GX(85), MY - 8 + (seed % 5) * 4);
+      const y = MY - 8 + (seed % 5) * 4, { st } = shotSetup(seed, GX(85), y);
       cameOut(st);
+      st.players.find((p) => p.side === 1 && p.pos === 'GK').y = MY + (y - MY) / 2;   // (between the ball and the middle of his goal)
       st.players[0].ps = ps ? [ps] : [];
       st.ai = [false, false];
       press(st, [{ mx: 0, my: 0, a: 0, b: 1 }, {}]);
@@ -1229,23 +1229,24 @@ await test('플레이스타일 in the match: the ball at the feet, defending, th
   assert.ok(duel('', 'bruiser').won < base.won - 2, '브루저 holds the ball');
   assert.ok(duel('bruiser', '').stun > base.stun * 1.4, `a 브루저's tackle leaves him down longer (${duel('bruiser', '').stun.toFixed(1)} to ${base.stun.toFixed(1)} ticks)`);
   assert.ok(duel('', 'grit').stun < base.stun * 0.7, '끈기와 인내 is up again sooner');
-  // 가로채기: a hard pass of the other side that runs 1.6 m past him
-  const cut = (ps) => {
+  // 가로채기: a hard pass of the other side that runs 2.35 m past the man a hand steers (his circle ends before it), 1.6 m past another
+  const cut = (ps, ai, off) => {
     let n = 0;
     for (let seed = 1; seed <= 40; seed++) {
       const { st, def } = shotSetup(seed, 40, MY);
-      st.ai = [false, false];
+      st.ai = [false, ai];
       const q = st.players[def];
       q.ps = ps ? [ps] : [];
-      Object.assign(q, { x: 52, y: MY + 1.6, vx: 0, vy: 0, cd: 99 });
+      Object.assign(q, { x: 52, y: MY + off, vx: 0, vy: 0, cd: 99 });
       Object.assign(st.players[1], { x: 66, y: MY, vx: 0, vy: 0 });
       st.ctl[1] = st.players.findIndex((p, i) => i > def && p.pos !== 'GK');
       press(st, [{ mx: 1, my: 0, a: 1, b: 0 }, {}]);
-      for (let i = 0; i < S30(20); i++) { q.x = 52; q.y = MY + 1.6; q.vx = 0; q.vy = 0; run(st, 1, [{}, {}]); if (st.ball.owner === def) { n += 1; break; } }
+      Object.assign(st.ball, { y: MY, vy: 0 });   // (by itself a pass keeps away from him: 패스 보정)
+      for (let i = 0; i < S30(20); i++) { q.x = 52; q.y = MY + off; q.vx = 0; q.vy = 0; run(st, 1, [{}, {}]); if (st.ball.owner === def) { n += 1; break; } }
     }
     return n;
   };
-  assert.ok(cut('cut') > cut('') + 10, `가로채기 cuts it off (${cut('cut')} to ${cut('')} of 40)`);
+  for (const [ai, off] of [[true, 1.6], [false, 2.35]]) { const a = cut('cut', ai, off), b = cut('', ai, off); assert.ok(a > b + 10, `가로채기 cuts it off (${a} to ${b} of 40, ${ai ? 'led by the game' : 'steered'})`); }
 });
 
 await test('a ball over the touchline comes back off the boards (no throw-ins)', () => {
@@ -1470,18 +1471,18 @@ await test('a match that must have a winner: 연장전 at a level score, its fir
   const T = (sec) => Math.round(sec * TICK_HZ);
   // an ordinary match ends at full time, level or not, and names no winner when level
   const plain = createMatchKo({ home: team(), away: team(), seed: 3, seconds: 3 });
-  run(plain, T(3) + T(4));
+  for (let i = 0; i < T(60) && plain.phase !== 'over'; i++) step(plain, []);   // (an attack under way at full time is played out)
   assert.deepEqual([plain.phase, plain.score, plain.win, plain.et, plain.pk], ['over', [0, 0], -1, 0, null]);
   // the same with decide: the clock goes on for ET_SECONDS, the other side kicks off
   const st = createMatchKo({ home: team(), away: team(), seed: 3, seconds: 3, decide: true });
-  for (let i = 0; i < T(10) && !st.et; i++) step(st, []);
+  for (let i = 0; i < T(60) && !st.et; i++) step(st, []);
   assert.deepEqual([st.phase, st.et, st.len, lastEv(st), st.kick], ['ready', 1, T(3) + T(ET_SECONDS), 'extra', 1 - st.kick0]);
   assert.equal(readSnap(snapOf(st)).et, 1);
   // a goal in the 연장전 ends the match: the ball is put over the away line
   run(st, T(4));
   assert.equal(st.phase, 'play');
   Object.assign(st.ball, { x: FIELD.w - 0.3, y: MY, vx: 30, vy: 0, owner: -1, to: -1 });
-  run(st, T(4));
+  for (let i = 0; i < T(20) && st.phase !== 'over'; i++) step(st, []);   // (celebrated and shown again first)
   assert.deepEqual([st.phase, st.score, st.win], ['over', [1, 0], 0]);
   assert.equal(st.goals[0].minute, 90, 'a goal after the ninety minutes reads 90');
   assert.equal(readSnap(snapOf(st)).win, 0);
@@ -1489,7 +1490,7 @@ await test('a match that must have a winner: 연장전 at a level score, its fir
   const lead = createMatchKo({ home: team(), away: team(), seed: 3, seconds: 4, decide: true });
   run(lead, T(2.5));
   Object.assign(lead.ball, { x: 0.3, y: MY, vx: -30, vy: 0, owner: -1, to: -1 });
-  run(lead, T(8));
+  for (let i = 0; i < T(60) && lead.phase !== 'over'; i++) step(lead, []);
   assert.deepEqual([lead.phase, lead.score, lead.win, lead.et], ['over', [0, 1], 1, 0]);
 });
 

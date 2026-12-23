@@ -20,6 +20,7 @@ import { choiceHTML, choose, installKeys, device, setDevice, applyDevice } from 
 import { syncSeason, seasonEndText } from './league.js';
 import { startPresence } from './presence.js';
 import { createProfiles, SEEN_BEAT_MS } from './profile.js';
+import { watchFaces } from './avatar.js';
 import { startUpdates } from './update.js';
 import { VERSION } from './version.js';
 import { profileView, friendsView, rankView, mailView, chatView, renameMe } from './social.js';
@@ -1420,6 +1421,7 @@ async function boot(d) {
   }
   try { installSelectMenus(document); } catch (err) { console.warn('[shell] select menus', err); }
   try {
+    watchFaces(app);        // the round pictures of accounts, on every screen (avatar.js)
     presence = startPresence({
       // a Firebase start that failed is tried again with the count's rounds (at most every three minutes)
       cloud: async () => { try { await retryFirebaseCloud({ minGapMs: 180000 }); } catch (err) { /* no cloud */ } return store.cloud(); },
