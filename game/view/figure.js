@@ -468,7 +468,7 @@ export const SHADE_W = 0.155 * UNIT;
  * How the shadows are laid (flat: in the game; far, near: with lit.on): each time all men's in one stroke, so that they never darken each other: [how wide (SHADE_W), how dark, only what is less than this high above the
  * grass (m of his body)]. Soft at the edge, darkest at the feet, paler towards the head; who jumps takes his legs out of the dark ones, and his shadow parts from him and grows pale.
  */
-export const SHADOWS = Object.freeze({ flat: [[1, 0.4, 99]], far: [[1.4, 0.17, 99], [1, 0.16, 1.15], [0.68, 0.15, 0.42]], near: [[1.65, 0.09, 99], [1.35, 0.1, 99], [1.08, 0.1, 1.4], [0.85, 0.1, 0.95], [0.66, 0.09, 0.55], [0.48, 0.09, 0.24]] });
+export const SHADOWS = Object.freeze({ flat: [[1, 0.4, 99]], far: [[1.4, 0.17, 99], [1, 0.16, 1.15], [0.68, 0.15, 0.42]], near: Array.from({ length: 14 }, (_, i) => [1.7 - 0.088 * i, 0.042, i < 6 ? 99 : 1.75 - 0.21 * (i - 6)]) });
 export const shadowsAt = (px, fine) => (!lit.on || !fine ? SHADOWS.flat : px * UNIT < ROUND ? SHADOWS.far : SHADOWS.near);
 const BONES = (({ LS, RS, RP, LP, HIPS, CHEST, LK, LA, LT, RK, RA, RT, LE, LH, RE, RH }) => [[LS, RS], [RS, RP], [RP, LP], [LP, LS], [HIPS, CHEST], [LP, LK], [LK, LA], [LA, LT], [RP, RK], [RK, RA], [RA, RT], [LS, LE], [LE, LH], [RS, RE], [RE, RH]])(JOINT);
 /** Adds his shadow to the path: his own joints laid on the grass, as far as they are less than `top` above it. */
