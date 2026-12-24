@@ -114,6 +114,12 @@
 }
 .mt-alb-lc small { font-size: calc(15px * var(--fz)); opacity: .7; }
 .mt-alb-lab .mt-meter { grid-area: bar; height: 5px; }
+@media (max-width: 479px) {
+.mt-alb-lab { column-gap: 4px; }
+.mt-alb-em svg { width: 24px; height: 24px; }
+.mt-alb-lc { font-size: calc(17px * var(--fz)); }
+.mt-alb-lc small { font-size: calc(13px * var(--fz)); }
+}
 @media (min-width: 760px) {
 .mt-alb-band {
     grid-template-columns: minmax(0, 1.15fr) minmax(250px, 1fr);
@@ -220,6 +226,8 @@
   gap: 14px 16px;
 }
 .mt-cd-card { grid-area: card; width: 100%; }
+/* on a phone's small card the sticker hung over the match result */
+@media (max-width: 479px) { .mt-cd-card .mt-copies { bottom: -20px; font-size: calc(17px * var(--fz)); } }
 .mt-cd-hero { grid-area: hero; display: grid; align-content: center; gap: 6px; min-width: 0; }
 .mt-cd-body { grid-area: body; min-width: 0; }
 .mt-cd-top { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
@@ -568,6 +576,7 @@
    item icons step aside and every reward keeps one line (coins keep their coin) */
 @container mt-bxgoal (max-width: 289.98px) {
 .mt-bxl-r .mt-rw:not(.is-title) > svg { display: none; }
+.mt-bxl-r .mt-rw b { font-size: calc(13px * var(--fz)); letter-spacing: -.02em; }
 }
 /* 달성 보상 받기: the rewards of every goal ready to claim, in gold, wrapping on phones */
 .mt-bx-claim { flex-wrap: wrap; max-width: 100%; height: auto; padding-block: 7px 9px; row-gap: 3px; text-align: left; }

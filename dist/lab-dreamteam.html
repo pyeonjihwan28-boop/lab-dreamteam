@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="ko">
-<!-- 연구실 드림팀 · 한 파일 버전 (2026-12-23 빌드, game/ 에서 tools/build-single.mjs 로 생성). 이 파일만 열면 실행돼요. 저장은 이 브라우저에만 남아요. -->
+<!-- 연구실 드림팀 · 한 파일 버전 (2026-12-24 빌드, game/ 에서 tools/build-single.mjs 로 생성). 이 파일만 열면 실행돼요. 저장은 이 브라우저에만 남아요. -->
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -328,6 +328,14 @@ claude-header.is-tighter .hdr-name { display: none; }
   text-transform: uppercase;
   color: var(--muted);
   white-space: nowrap;
+}
+
+@media (max-width: 400px) {
+  .view-head .en { letter-spacing: .6px; font-size: calc(14px * var(--fz)); }
+}
+@media (max-width: 379px) {
+  #view .sec-head :is(h2, h3, h4) { white-space: nowrap; }
+  #view .sec-head > .en { letter-spacing: .4px; font-size: calc(13px * var(--fz)); }
 }
 
 /* section head: Korean title left, English italic label right, 3px rule below */
@@ -769,7 +777,14 @@ dialog.dlg::backdrop { background: rgba(4, 5, 4, .74); }
 .bgm-now-t small { color: var(--muted); font: 700 calc(13px * var(--fz))/1.2 var(--f-label); }
 .bgm-now-t b { overflow: hidden; font: 800 calc(15px * var(--fz))/1.3 var(--f-body); text-overflow: ellipsis; white-space: nowrap; }
 .bgm-now-t i { overflow: hidden; color: var(--ink); font: 400 calc(13px * var(--fz))/1.3 var(--f-body); font-style: normal; text-overflow: ellipsis; white-space: nowrap; }
-@media (max-width: 560px) { .bgm-now { bottom: 76px; } }
+/* a phone: one line at the very bottom beside the round 랩 button, so it lies on as little of the page as can be; the pages end
+   above the two. A talk has its writing line down there: the tag stands over it. */
+@media (max-width: 560px) {
+  .bgm-now { bottom: 12px; min-height: 44px; max-width: min(240px, calc(100% - 88px)); padding: 0 14px 0 12px; }
+  body:not([data-view="lobby"]) .bgm-now-t :is(small, i) { display: none; }
+  body[data-view="chat"] .bgm-now { bottom: 76px; }
+  body:not([data-view="lobby"], [data-view="live"], [data-view="chat"]) #view > .view { padding-bottom: 60px; }
+}
 /* the hand-played match on a narrow (touch) screen: pitch and controls stand above, the corner under them is free; on a low one they
    reach down to it and the tag is away */
 @media (max-width: 760px) {
@@ -959,7 +974,11 @@ dialog.dlg::backdrop { background: rgba(4, 5, 4, .74); }
 .lab-in:focus { outline: 2px solid var(--green, #1ed760); outline-offset: 0; border-color: transparent; }
 .lab-send { flex: none; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: var(--green, #1ed760); color: #121212; cursor: pointer; }
 .lab-fab:focus-visible, .lab-x:focus-visible, .lab-chip:focus-visible, .lab-send:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
-@media (max-width: 560px) { .lab-fab { bottom: 76px; } .lab-panel { right: 12px; bottom: 136px; height: min(520px, calc(100% - 200px)); } }
+@media (max-width: 560px) {
+  .lab-fab { bottom: 12px; justify-content: center; width: 44px; height: 44px; padding: 0; }
+  .lab-fab > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .lab-panel { right: 12px; bottom: 66px; height: min(520px, calc(100% - 82px)); }
+}
 /* 말풍선: 랩's own line over its button */
 .lab-say {
   position: fixed; right: 16px; bottom: 78px; z-index: 2799; max-width: min(300px, calc(100vw - 32px));
@@ -971,7 +990,7 @@ dialog.dlg::backdrop { background: rgba(4, 5, 4, .74); }
 .lab-say:hover { background: #eafff1; }
 .lab-say:focus-visible { outline: 3px solid var(--green, #1ed760); outline-offset: 2px; }
 @keyframes lab-say-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
-@media (max-width: 560px) { .lab-say { bottom: 138px; } }
+@media (max-width: 560px) { .lab-say { bottom: 66px; } }
 body[data-view="live"] .lab-say, body:has(#coach) .lab-say { display: none; }
 @media (prefers-reduced-motion: reduce) { .lab-say { animation: none; } }
 /* a hand-played match needs the whole pitch and its own keys; the tutorial's card has that corner too */
@@ -1313,13 +1332,11 @@ dialog.dlg.tut-dlg { width: min(620px, calc(100% - 24px)); }
 /* ---------- 설정 > 글자 크기: where 크게 and 더 크게 need more room than the plain size ---------- */
 /* the lobby is one full picture: its tiles have no room for larger words unless the window is wide */
 @media (max-width: 1599px) { :root[data-text] .lob-view { --fz: 1; } }
-:root[data-text] .mt-wallet-n { white-space: nowrap; }
 :root[data-text] .mt-odds-row { grid-template-columns: 118px minmax(0, 1fr) 84px; }
-:root[data-text] .mt-odds-p { white-space: nowrap; }
 :root[data-text] .mt-day-r, :root[data-text] .mt-day.is-big .mt-day-r { font-size: 23px; }
 :root[data-text] .dr-fopt-sub { text-wrap: balance; }
 :root[data-text] :is(.dr-pk-aim, .st-pk-aim) .btn { white-space: nowrap; }
-@media (max-width: 700px) { :root[data-text] .mt-wallet-n { font-size: 46px; } }
+@media (max-width: 700px) { :root[data-text] .mt-wallet-n { font-size: min(46px, 12vw); } }
 @media (max-width: 560px) { :root[data-text] :is(.dr-pk-aim, .st-pk-aim) .btn { padding-inline: 4px; gap: 2px; font-size: 17px; } }
 
 
@@ -3809,6 +3826,12 @@ dialog.dlg:has(> .dlg-body > .dr-fpick) { width: min(640px, calc(100% - 32px)); 
 }
 .mt-alb-lc small { font-size: calc(15px * var(--fz)); opacity: .7; }
 .mt-alb-lab .mt-meter { grid-area: bar; height: 5px; }
+@media (max-width: 479px) {
+.mt-alb-lab { column-gap: 4px; }
+.mt-alb-em svg { width: 24px; height: 24px; }
+.mt-alb-lc { font-size: calc(17px * var(--fz)); }
+.mt-alb-lc small { font-size: calc(13px * var(--fz)); }
+}
 @media (min-width: 760px) {
 .mt-alb-band {
     grid-template-columns: minmax(0, 1.15fr) minmax(250px, 1fr);
@@ -3915,6 +3938,8 @@ dialog.dlg:has(> .dlg-body > .dr-fpick) { width: min(640px, calc(100% - 32px)); 
   gap: 14px 16px;
 }
 .mt-cd-card { grid-area: card; width: 100%; }
+/* on a phone's small card the sticker hung over the match result */
+@media (max-width: 479px) { .mt-cd-card .mt-copies { bottom: -20px; font-size: calc(17px * var(--fz)); } }
 .mt-cd-hero { grid-area: hero; display: grid; align-content: center; gap: 6px; min-width: 0; }
 .mt-cd-body { grid-area: body; min-width: 0; }
 .mt-cd-top { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
@@ -4263,6 +4288,7 @@ dialog.dlg:has(> .dlg-body > .dr-fpick) { width: min(640px, calc(100% - 32px)); 
    item icons step aside and every reward keeps one line (coins keep their coin) */
 @container mt-bxgoal (max-width: 289.98px) {
 .mt-bxl-r .mt-rw:not(.is-title) > svg { display: none; }
+.mt-bxl-r .mt-rw b { font-size: calc(13px * var(--fz)); letter-spacing: -.02em; }
 }
 /* 달성 보상 받기: the rewards of every goal ready to claim, in gold, wrapping on phones */
 .mt-bx-claim { flex-wrap: wrap; max-width: 100%; height: auto; padding-block: 7px 9px; row-gap: 3px; text-align: left; }
@@ -4482,6 +4508,13 @@ dialog.dlg:has(> .dlg-body > .dr-fpick) { width: min(640px, calc(100% - 32px)); 
 .mt-wallet-n {
   font: 900 calc(46px * var(--fz))/.85 var(--mt-fn);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+/* a phone: the name over the sum, which has the whole width then */
+@media (max-width: 479px) {
+  .mt-wallet { grid-template-columns: minmax(0, 1fr); }
+  .mt-wallet .mt-paper-body { padding-left: 16px; }
+  .mt-wallet-n { font-size: calc(min(46px, 12vw) * var(--fz)); }
 }
 .mt-wallet-inv {
   display: flex;
@@ -4664,9 +4697,33 @@ dialog.dlg:has(> .dlg-body > .dr-fpick) { width: min(640px, calc(100% - 32px)); 
 @media (min-width: 600px) {
 .mt-feat { gap: 16px; }
 }
+/* a phone held sideways: all five packs side by side */
+@media (max-height: 519px) {
+.mt-packs { grid-template-columns: repeat(auto-fit, minmax(min(100%, 122px), 1fr)); }
+.mt-pack-name { font-size: calc(18px * var(--fz)); white-space: nowrap; }
+.mt-pack-odds { padding: 0 4px; }
+}
 /* phones: three cards in a row leave ~105 px, so "김광호·이상문 · 01경기" wraps onto two lines (at the
    spaces) instead of being cut off; every meta keeps two lines so the rows below stay aligned */
 @media (max-width: 479px) {
+.mt-packs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.mt-pack-name { font-size: calc(min(22px, 5.4vw) * var(--fz)); white-space: nowrap; }
+.mt-pack-head { gap: 2px; }
+.mt-pack-odds { padding: 0 4px; }
+/* the 레전드 팩 is the fifth of two columns: its packet left, its words and button beside it, instead of an empty half */
+.mt-pack:last-child:nth-child(odd) { display: grid; grid-column: 1 / -1; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: 1fr auto auto 1fr; column-gap: 14px; }
+.mt-pack:last-child:nth-child(odd) > .mt-pk-wrap { grid-row: 1 / -1; }
+.mt-pack:last-child:nth-child(odd) > .mt-pack-head { align-self: end; }
+.mt-pack:last-child:nth-child(odd) > .mt-buy { align-self: start; }
+.mt-feat-sec .sec-head { gap: 8px; }
+.mt-feat-sec .sec-head h3 { font-size: calc(23px * var(--fz)); white-space: nowrap; }
+.mt-feat-sec .sec-head .en { font-size: calc(13px * var(--fz)); letter-spacing: .4px; }
+.mt-feat { gap: 8px; }
+.mt-feat-item .mt-buy { min-width: 0; padding-inline: 2px; }
+.mt-feat-item .mt-buy-p { font-size: calc(17px * var(--fz)); }
+.mt-item { grid-template-columns: 44px minmax(0, 1fr) auto; gap: 10px; }
+.mt-item-ic { width: 44px; height: 44px; }
+.mt-item-odds { white-space: nowrap; }
 .mt-feat-meta { min-height: calc(2em * 1.3); white-space: normal; word-break: keep-all; text-overflow: clip; }
 }
 /* codes */
@@ -4701,7 +4758,7 @@ dialog.dlg:has(> .dlg-body > .dr-fpick) { width: min(640px, calc(100% - 32px)); 
 .mt-odds-bars { display: grid; margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--mt-sep); }
 .mt-odds-row {
   display: grid;
-  grid-template-columns: 118px minmax(0, 1fr) 64px;
+  grid-template-columns: 118px minmax(0, 1fr) 74px;
   align-items: center;
   gap: 10px;
   padding: 10px 0;
@@ -4711,7 +4768,7 @@ dialog.dlg:has(> .dlg-body > .dr-fpick) { width: min(640px, calc(100% - 32px)); 
 .mt-odds-r { color: var(--mt-muted); font: 800 calc(14px * var(--fz))/1 var(--mt-fn); white-space: nowrap; }
 .mt-odds-bar { position: relative; height: 14px; background: #1f1f1f; }
 .mt-odds-bar i { position: absolute; inset: 0 auto 0 0; background: var(--mt-green); }
-.mt-odds-p { color: var(--mt-green); font: 900 calc(22px * var(--fz))/1 var(--mt-fn); text-align: right; font-variant-numeric: tabular-nums; }
+.mt-odds-p { color: var(--mt-green); font: 900 calc(22px * var(--fz))/1 var(--mt-fn); text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .mt-odds-row.is-zero .mt-odds-p { color: var(--mt-muted); }
 /* MOM 티켓: the certain MOM card, apart from the grades of the other three */
 .mt-odds-row.is-sure { border-radius: 10px; background: rgba(255, 200, 60, .12); }
@@ -4899,7 +4956,7 @@ dialog.dlg:has(> .dlg-body > .dr-fpick) { width: min(640px, calc(100% - 32px)); 
 .mt-hist { margin: 0; padding: 0; list-style: none; }
 .mt-hist-row {
   display: grid;
-  grid-template-columns: 30px 46px minmax(0, 1fr) auto;
+  grid-template-columns: 30px 54px minmax(0, 1fr) auto;
   grid-template-areas: "no r bar bar" "no r meta at";
   align-items: center;
   gap: 5px 10px;
@@ -4915,10 +4972,15 @@ dialog.dlg:has(> .dlg-body > .dr-fpick) { width: min(640px, calc(100% - 32px)); 
   text-align: left;
   cursor: pointer;
 }
+/* a phone: 평균, 케미 and the formation keep to one line, the day stands under them */
+@media (max-width: 479px) {
+.mt-hist-row { grid-template-areas: "no r bar bar" "no r meta meta" "no r at at"; }
+.mt-hist-row .mt-hist-at { font-size: calc(14px * var(--fz)); }
+}
 .mt-hist-row:hover { background: #141414; }
 .mt-hist-row:focus-visible { outline: 2px solid var(--mt-green); outline-offset: 2px; }
 .mt-hist-no { grid-area: no; color: var(--mt-green); font: 900 calc(18px * var(--fz))/1 var(--mt-fn); }
-.mt-hist-r { grid-area: r; font: 900 calc(36px * var(--fz))/1 var(--mt-fn); }
+.mt-hist-r { grid-area: r; font: 900 calc(36px * var(--fz))/1 var(--mt-fn); white-space: nowrap; }
 .mt-hist-bar { grid-area: bar; position: relative; height: 10px; background: #1f1f1f; }
 .mt-hist-bar i { position: absolute; inset: 0 auto 0 0; background: #7c7c7c; }
 .mt-hist-row.is-best .mt-hist-r { color: var(--mt-green); }
@@ -4974,7 +5036,7 @@ dialog.dlg:has(> .dlg-body > .dr-fpick) { width: min(640px, calc(100% - 32px)); 
 .mt-lg { display: grid; gap: 14px; }
 .mt-lg-top { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 12px; }
 .mt-lg-top > span svg { display: block; }
-.mt-lg-stats .mt-stat-v b { font-size: calc(28px * var(--fz)); line-height: 1; }
+.mt-lg-stats .mt-stat-v b { font-size: calc(clamp(16px, 5.3vw, 28px) * var(--fz)); line-height: 1; }
 .mt-lg-stats .mt-stat-v small { font-size: calc(15px * var(--fz)); }
 .mt-lg-stats .is-long .mt-stat-v b { font-size: calc(clamp(15px, 4.4vw, 20px) * var(--fz)); white-space: nowrap; }
 @media (min-width: 560px) {
@@ -5317,7 +5379,7 @@ dialog.dlg:has(> .dlg-body > .dr-fpick) { width: min(640px, calc(100% - 32px)); 
   border-bottom: 1px solid rgba(18, 18, 18, .35);
 }
 .lb-r:last-child { border-bottom: 0; }
-.lb-r-no { grid-area: no; font: 900 calc(23px * var(--fz))/1 var(--f-label); }
+.lb-r-no { grid-area: no; font: 900 calc(23px * var(--fz))/1 var(--f-label); white-space: nowrap; }
 .lb-r-t { font: 800 calc(15px * var(--fz))/1.2 var(--f-body); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .lb-r-a { grid-area: a; text-align: right; }
 .lb-r-b { grid-area: b; text-align: left; }
@@ -6656,11 +6718,27 @@ body[data-view="lobby"] .lab-say { right: calc(var(--foot-x) + 100 * max(1px, va
   .lob-go::before { content: ''; position: absolute; z-index: -1; inset: calc(-1 * var(--gap)) calc(-1 * var(--pad)) -58px; background: var(--black); }
   .lob-foot { position: sticky; bottom: 8px; z-index: 4; }
   .lob-xi .mini-ovr { font-size: 14px; }
+  .lob-xi .mini--ovr3 .mini-ovr { font-size: 12px; }
 }
+
+/* ... and with less room still, the league line gives way: its foot lay over 플레이 */
+@media (max-width: 899px) and (min-height: 520px) and (max-height: 639px) {
+  .lob-track { display: none; }
+  .lob-go { grid-template-rows: max(60px, 60 * var(--k)); }
+  .lob-go:has(.lob-sub:not([hidden])) { grid-template-rows: max(60px, 60 * var(--k)) auto; }
+}
+@media (max-width: 899px) and (min-height: 520px) and (max-height: 599px) {
+  .lob { --cell: 50px; --talk: 44px; grid-template-rows: auto minmax(312px, 1fr) auto 44px; }
+  .lob-go { grid-template-rows: 54px; }
+  .lob-go:has(.lob-sub:not([hidden])) { grid-template-rows: 54px auto; }
+}
+@media (max-width: 339px) { .lob .lob-eyebrow { font-size: 11px; letter-spacing: -.03em; } .lob .lob-rank svg { display: none; } .lob .lob-star { justify-content: center; } .lob-star-tx { display: none; } }
 
 /* the narrowest phones: the words need the icon's room */
 @media (max-width: 379px) {
   .lob-lg-tr svg { display: none; }
+  .lob-eyebrow { font-size: 13px; letter-spacing: 0; white-space: nowrap; }
+  .lob-xi .mini-stars { display: none; }   /* they lay on the numbers of so small a board */
   .lob-lg-tr b { font-size: 13px; }
   .lob-lg-tr { gap: 0; letter-spacing: -.02em; }
   .lob .lob-league { padding: 0 4px 0 5px; gap: 5px; }
@@ -7505,6 +7583,8 @@ dialog.trd-dlg.is-pick { height: min(760px, calc(100% - 32px)); }
    Same surfaces as the other screens (near-black panels, one green, pill buttons); only transform / opacity move. */
 
 .so-wrap { padding-bottom: 32px; }
+/* 플레이어 순위표: the longest title of all keeps to one line beside its English word */
+@media (max-width: 479px) { .so-rankv .view-head h1, .so-rankv .view-head h2 { font-size: calc(min(28px, 7vw) * var(--fz)); white-space: nowrap; } }
 .so-none { margin: 8px 0 0; color: var(--muted); font: 700 calc(14px * var(--fz))/1.5 var(--f-body); }
 .so-hint { margin: 6px 0 10px; color: var(--muted); font: 700 calc(13px * var(--fz))/1.5 var(--f-body); }
 
@@ -7563,9 +7643,9 @@ dialog.trd-dlg.is-pick { height: min(760px, calc(100% - 32px)); }
 .so-code-line { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; margin: 0; color: var(--muted); font: 700 calc(14px * var(--fz))/1.3 var(--f-body); }
 .so-code { color: var(--green); font-size: calc(20px * var(--fz)); letter-spacing: .12em; }
 
-.so-cols { display: grid; gap: 0 20px; }
+.so-cols { display: grid; gap: 28px 20px; }
 @media (min-width: 900px) {
-  .so-cols { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
+  .so-cols { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); row-gap: 0; align-items: start; }
 }
 
 /* 베스트 VII */
@@ -8087,6 +8167,16 @@ dialog.trd-dlg.is-pick { height: min(760px, calc(100% - 32px)); }
   background: #1b6a31;
   box-shadow: var(--shadow-2);
   touch-action: none;
+}
+/* an upright phone: below the controls the screen stood empty, so the picture is as tall as the room allows, up to a square
+   (the camera shows more of the pitch up and down; the men stay as large). --lv-rest is all that is not the picture. */
+@media (max-width: 560px) and (orientation: portrait) and (pointer: coarse), (max-width: 560px) and (orientation: portrait) and (hover: none) {
+  .lv { --lv-rest: 372px; }
+  :root[data-pad="2"] .lv { --lv-rest: 420px; }
+  .lv:has(.lv-voice:not([hidden])) { --lv-rest: 426px; }
+  :root[data-pad="2"] .lv:has(.lv-voice:not([hidden])) { --lv-rest: 474px; }
+  .lv-stage { aspect-ratio: auto; height: calc((100vw - 24px) * 74 / 115); }
+  @supports (height: 1cqh) { .lv-stage { height: clamp(calc((100vw - 24px) * 74 / 115), calc(100cqh - var(--lv-rest)), calc(100vw - 24px)); } }
 }
 /* the world: the whole pitch, larger than the stage; live.js moves it so that the stage shows the part round the
    ball (2026-12-21) */
@@ -9464,9 +9554,12 @@ const moreHTML = (lines) => `<details class="more"><summary>자세히</summary>$
 function fitHeader() {
   const hdr = $('#hdr');
   if (!hdr) return;
+  // the row is packed to the right, so what has no room leaves on the left, where scrollWidth does not count it
+  const over = () => hdr.scrollWidth > hdr.clientWidth + 1
+    || ($('#btn-home')?.getBoundingClientRect().left ?? 0) < hdr.getBoundingClientRect().left;
   hdr.classList.remove('is-tight', 'is-tighter');
-  if (hdr.scrollWidth > hdr.clientWidth + 1) hdr.classList.add('is-tight');
-  if (hdr.scrollWidth > hdr.clientWidth + 1) hdr.classList.add('is-tighter');
+  if (over()) hdr.classList.add('is-tight');
+  if (over()) hdr.classList.add('is-tighter');
 }
 
 /* ------------------------------------------------------------------ router */
@@ -34116,7 +34209,7 @@ __def("./version.js", function () {
 'use strict';
 // version.js - written by tools/stamp-version.mjs; do not edit by hand. The version of the files in game/
 // (update.js compares it with version.json on the server).
-const VERSION = 'a7e6aec83109';
+const VERSION = 'bed1cc3cd41a';
 
 return { VERSION };
 });
@@ -50198,7 +50291,7 @@ function itemHTML(app, it) {
   const have = invKey ? `<span class="mt-item-own">보유 <b>${fmt(num(save.inv?.[invKey]))}</b></span>` : '';
   // MOM 티켓: its own odds (the odds dialog in its MOM mode; pillar P3, no hidden odds - DEC-0014)
   const odds = it.id === 'mom'
-    ? `<button type="button" class="mt-item-odds" data-odds-mode="mom" aria-haspopup="dialog">${ico('odds', 18)}<span>MOM 티켓 확률 보기</span></button>`
+    ? `<button type="button" class="mt-item-odds" data-odds-mode="mom" aria-haspopup="dialog" aria-label="MOM 티켓 확률 보기">${ico('odds', 18)}<span>확률 보기</span></button>`
     : '';
   return `<li class="mt-item">
     <span class="mt-item-ic" aria-hidden="true">${ico(it.icon || 'shop', 30)}</span>

@@ -5,6 +5,13 @@
 .mt-wallet-n {
   font: 900 calc(46px * var(--fz))/.85 var(--mt-fn);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+/* a phone: the name over the sum, which has the whole width then */
+@media (max-width: 479px) {
+  .mt-wallet { grid-template-columns: minmax(0, 1fr); }
+  .mt-wallet .mt-paper-body { padding-left: 16px; }
+  .mt-wallet-n { font-size: calc(min(46px, 12vw) * var(--fz)); }
 }
 .mt-wallet-inv {
   display: flex;
@@ -187,9 +194,33 @@
 @media (min-width: 600px) {
 .mt-feat { gap: 16px; }
 }
+/* a phone held sideways: all five packs side by side */
+@media (max-height: 519px) {
+.mt-packs { grid-template-columns: repeat(auto-fit, minmax(min(100%, 122px), 1fr)); }
+.mt-pack-name { font-size: calc(18px * var(--fz)); white-space: nowrap; }
+.mt-pack-odds { padding: 0 4px; }
+}
 /* phones: three cards in a row leave ~105 px, so "김광호·이상문 · 01경기" wraps onto two lines (at the
    spaces) instead of being cut off; every meta keeps two lines so the rows below stay aligned */
 @media (max-width: 479px) {
+.mt-packs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.mt-pack-name { font-size: calc(min(22px, 5.4vw) * var(--fz)); white-space: nowrap; }
+.mt-pack-head { gap: 2px; }
+.mt-pack-odds { padding: 0 4px; }
+/* the 레전드 팩 is the fifth of two columns: its packet left, its words and button beside it, instead of an empty half */
+.mt-pack:last-child:nth-child(odd) { display: grid; grid-column: 1 / -1; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: 1fr auto auto 1fr; column-gap: 14px; }
+.mt-pack:last-child:nth-child(odd) > .mt-pk-wrap { grid-row: 1 / -1; }
+.mt-pack:last-child:nth-child(odd) > .mt-pack-head { align-self: end; }
+.mt-pack:last-child:nth-child(odd) > .mt-buy { align-self: start; }
+.mt-feat-sec .sec-head { gap: 8px; }
+.mt-feat-sec .sec-head h3 { font-size: calc(23px * var(--fz)); white-space: nowrap; }
+.mt-feat-sec .sec-head .en { font-size: calc(13px * var(--fz)); letter-spacing: .4px; }
+.mt-feat { gap: 8px; }
+.mt-feat-item .mt-buy { min-width: 0; padding-inline: 2px; }
+.mt-feat-item .mt-buy-p { font-size: calc(17px * var(--fz)); }
+.mt-item { grid-template-columns: 44px minmax(0, 1fr) auto; gap: 10px; }
+.mt-item-ic { width: 44px; height: 44px; }
+.mt-item-odds { white-space: nowrap; }
 .mt-feat-meta { min-height: calc(2em * 1.3); white-space: normal; word-break: keep-all; text-overflow: clip; }
 }
 /* codes */
@@ -224,7 +255,7 @@
 .mt-odds-bars { display: grid; margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--mt-sep); }
 .mt-odds-row {
   display: grid;
-  grid-template-columns: 118px minmax(0, 1fr) 64px;
+  grid-template-columns: 118px minmax(0, 1fr) 74px;
   align-items: center;
   gap: 10px;
   padding: 10px 0;
@@ -234,7 +265,7 @@
 .mt-odds-r { color: var(--mt-muted); font: 800 calc(14px * var(--fz))/1 var(--mt-fn); white-space: nowrap; }
 .mt-odds-bar { position: relative; height: 14px; background: #1f1f1f; }
 .mt-odds-bar i { position: absolute; inset: 0 auto 0 0; background: var(--mt-green); }
-.mt-odds-p { color: var(--mt-green); font: 900 calc(22px * var(--fz))/1 var(--mt-fn); text-align: right; font-variant-numeric: tabular-nums; }
+.mt-odds-p { color: var(--mt-green); font: 900 calc(22px * var(--fz))/1 var(--mt-fn); text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .mt-odds-row.is-zero .mt-odds-p { color: var(--mt-muted); }
 /* MOM 티켓: the certain MOM card, apart from the grades of the other three */
 .mt-odds-row.is-sure { border-radius: 10px; background: rgba(255, 200, 60, .12); }

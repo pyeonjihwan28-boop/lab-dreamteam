@@ -80,6 +80,16 @@
   box-shadow: var(--shadow-2);
   touch-action: none;
 }
+/* an upright phone: below the controls the screen stood empty, so the picture is as tall as the room allows, up to a square
+   (the camera shows more of the pitch up and down; the men stay as large). --lv-rest is all that is not the picture. */
+@media (max-width: 560px) and (orientation: portrait) and (pointer: coarse), (max-width: 560px) and (orientation: portrait) and (hover: none) {
+  .lv { --lv-rest: 372px; }
+  :root[data-pad="2"] .lv { --lv-rest: 420px; }
+  .lv:has(.lv-voice:not([hidden])) { --lv-rest: 426px; }
+  :root[data-pad="2"] .lv:has(.lv-voice:not([hidden])) { --lv-rest: 474px; }
+  .lv-stage { aspect-ratio: auto; height: calc((100vw - 24px) * 74 / 115); }
+  @supports (height: 1cqh) { .lv-stage { height: clamp(calc((100vw - 24px) * 74 / 115), calc(100cqh - var(--lv-rest)), calc(100vw - 24px)); } }
+}
 /* the world: the whole pitch, larger than the stage; live.js moves it so that the stage shows the part round the
    ball (2026-12-21) */
 .lv-world { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; }

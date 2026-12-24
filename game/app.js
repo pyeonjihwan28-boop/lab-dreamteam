@@ -563,9 +563,12 @@ const moreHTML = (lines) => `<details class="more"><summary>자세히</summary>$
 function fitHeader() {
   const hdr = $('#hdr');
   if (!hdr) return;
+  // the row is packed to the right, so what has no room leaves on the left, where scrollWidth does not count it
+  const over = () => hdr.scrollWidth > hdr.clientWidth + 1
+    || ($('#btn-home')?.getBoundingClientRect().left ?? 0) < hdr.getBoundingClientRect().left;
   hdr.classList.remove('is-tight', 'is-tighter');
-  if (hdr.scrollWidth > hdr.clientWidth + 1) hdr.classList.add('is-tight');
-  if (hdr.scrollWidth > hdr.clientWidth + 1) hdr.classList.add('is-tighter');
+  if (over()) hdr.classList.add('is-tight');
+  if (over()) hdr.classList.add('is-tighter');
 }
 
 /* ------------------------------------------------------------------ router */

@@ -21,7 +21,7 @@ function itemHTML(app, it) {
   const have = invKey ? `<span class="mt-item-own">보유 <b>${fmt(num(save.inv?.[invKey]))}</b></span>` : '';
   // MOM 티켓: its own odds (the odds dialog in its MOM mode; pillar P3, no hidden odds - DEC-0014)
   const odds = it.id === 'mom'
-    ? `<button type="button" class="mt-item-odds" data-odds-mode="mom" aria-haspopup="dialog">${ico('odds', 18)}<span>MOM 티켓 확률 보기</span></button>`
+    ? `<button type="button" class="mt-item-odds" data-odds-mode="mom" aria-haspopup="dialog" aria-label="MOM 티켓 확률 보기">${ico('odds', 18)}<span>확률 보기</span></button>`
     : '';
   return `<li class="mt-item">
     <span class="mt-item-ic" aria-hidden="true">${ico(it.icon || 'shop', 30)}</span>
