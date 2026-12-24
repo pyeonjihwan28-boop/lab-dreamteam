@@ -229,7 +229,7 @@ export function sharpHead(person) {
     Promise.all(rows.map((y) => createImageBitmap(it.img, 0, y, it.img.naturalWidth, high))).then((l) => { if (h.big === big) big.src = l; else l.forEach((b) => b.close()); }, () => later(plain));
   });
   large.push(h);
-  if (large.length > NEAR_MOST) { const o = large.splice(oldest(large.length - 1), 1)[0], b = o.big; o.big = null; if (b) { for (const l of b.cells.values()) if (card) card.drop(l.pic); for (const l of b.src || []) if (l.close) l.close(); } }
+  if (large.length > NEAR_MOST) { const o = large.splice(oldest(large.length - 1), 1)[0], b = o.big; o.big = null; if (b) { for (const l of b.cells.values()) if (card) card.drop(l.pic); for (const l of b.src || []) if (l.close) l.close(); b.src = null; } }   // (null: a view of it that was still to be made ahead is not made any more)
 }
 /** The graphics card, which makes the views in between (between.js onCard); null: there is none; undefined: not asked yet, or it has gone (a phone takes it away from a page in the background). */
 let card;

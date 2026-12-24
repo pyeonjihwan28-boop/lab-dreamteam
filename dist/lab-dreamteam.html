@@ -32901,7 +32901,7 @@ __def("./view/figure.js", function () {
 
 const { esc } = __req("./components.js");
 const { ASH, FIELD: GREEN, GOLD, INK, KEEPER, LAB, PAPER, SKIN, mix } = __req("./palette.js");
-const { aimHead, headEdge, headFace, nearSkin, neckSeen, strap } = __req("./view/heads.js");
+const { aimHead, headChin, headEdge, headFace, nearSkin, neckSeen, strap } = __req("./view/heads.js");
 __req("./palette.js");
 
 /* ------------------------------------------------------------------ sizes */
@@ -32943,7 +32943,7 @@ function poseOf(o = {}) { const p = new Float64Array(POSE.length); for (const [k
 const JOINT = Object.freeze({ HIPS: 0, CHEST: 1, NECK: 2, HEAD: 3, LS: 4, LE: 5, LH: 6, RS: 7, RE: 8, RH: 9, LP: 10, LK: 11, LA: 12, LB: 13, RP: 14, RK: 15, RA: 16, RB: 17, LT: 18, RT: 19, LC: 20, RC: 21 });
 const NJ = 22;
 /** Room for the joints of one man: x, y on the picture (m of the pitch), d = how near to us, z = height above the grass (m of his body). */
-const joints = () => ({ x: new Float64Array(NJ), y: new Float64Array(NJ), d: new Float64Array(NJ), z: new Float64Array(NJ), u: UNIT, w: 1, sx: 1, sy: 0, tx: 0, ty: -1, fx: 0, fy: 1, face: 1, hx: 0, hy: 1, up: 1 });
+const joints = () => ({ x: new Float64Array(NJ), y: new Float64Array(NJ), d: new Float64Array(NJ), z: new Float64Array(NJ), u: UNIT, w: 1, sx: 1, sy: 0, tx: 0, ty: -1, fx: 0, fy: 1, face: 1, hx: 0, hy: 1, up: 1, bob: 0, fold: 0, pitch: 0, roll: 0, sway: 0 });
 
 /**
  * How far the trunk opens towards us in a side view (rad): a flat printed man seen edge-on would show neither his pattern nor his
@@ -32967,10 +32967,10 @@ function solve(p, x, y, a, j, { tall = 1, wide = 1, hands = null } = {}) {
   put(J.HIPS, Hf, Hr, Hz); put(J.CHEST, chf, chr, chz); put(J.NECK, chf + Tf * 0.05, chr + Tr * 0.05, chz + Tz * 0.05);
   // the head stays more upright than the trunk; nod and look move it on the neck
   const hf = Tf * 0.55 + Math.sin(p[7]) * 0.5, hr = Tr * 0.6, hz = Tz * 0.55 + 0.45 * Math.max(0.25, Tz), hl = 0.265 / (Math.hypot(hf, hr, hz) || 1);
-  put(J.HEAD, chf + hf * hl, chr + hr * hl, chz + hz * hl);
+  put(J.HEAD, chf + hf * hl, chr + hr * hl, chz + hz * hl + (j.bob || 0));
   // (the chest is opened towards us, his eyes are not: they go where he looks, but no neck turns further than this from the chest we see)
   const look = a + turn + Math.max(-1.45, Math.min(1.45, p[8] + p[5] * 0.4 - turn));
-  j.hx = Math.cos(look); j.hy = Math.sin(look); j.up = Tz; j.nod = p[7];
+  j.hx = Math.cos(look); j.hy = Math.sin(look); j.up = Tz; j.nod = p[7]; j.fold = Math.min(1, 0.25 + 0.8 * Math.abs(p[3]) + 1.2 * Math.abs(p[4]) + 0.9 * Math.abs(p[5] - p[6]));
   // what lies on the cloth: S and T as they fall on the picture, and which side of the trunk we see
   j.sx = ca * Sf - sa * Sr; j.sy = KY * (sa * Sf + ca * Sr) - KZ * Sz; j.tx = ca * Tf - sa * Tr; j.ty = KY * (sa * Tf + ca * Tr) - KZ * Tz;
   const out = sa * Cf + ca * Cr; j.fx = ca * Cf - sa * Cr; j.fy = KY * out - KZ * Cz;
@@ -33147,6 +33147,54 @@ const dot = (x, y) => { c.moveTo(x, y); c.lineTo(x + 1e-3, y); };
 const boot = (P) => { const T = P === JOINT.LP ? JOINT.LT : JOINT.RT, H = T + 2; c.moveTo(X[H], Y[H] - 0.012 * u); c.lineTo(X[T], Y[T] - 0.006 * u); };
 const tone = (d) => Math.max(0, Math.min(TONES, Math.round((-d - 0.03) * 30)));
 
+/* ---- light and shade: thin veils of light and dark over the flat inks. OFF in the game (the user's "그 게임 고개랑 명암 그림자세트 아니야 명암 그림자는 얼굴 용", 2026-12-24): his men and
+   their shadows on the grass are the flat ones; lit.on = true shows the others */
+
+/** Where the light comes from on the picture: the upper right, as the shadows on the grass say (SHADE). heads.js has the same. */
+const LX = 0.695, LY = -0.719;
+const lit = { on: false };
+/** From so many pixels a metre of his body on he has a shaded side; from the second number on it runs softly round every limb, and his cloth has folds. */
+const FORM = 24, ROUND = 100;
+let form = 0;
+const dark = (a) => `rgba(5,14,24,${a.toFixed(3)})`, pale = (a) => `rgba(255,255,255,${a.toFixed(3)})`;
+/** Shade on the limb from joint a to joint b, `wide` m wide, from t0 to t1 of its way: on the side away from the light, the less the more it points at it. cap: it has round ends. */
+function veil(a, b, t0, t1, wide, cap = false) {
+  const dx = X[b] - X[a], dy = Y[b] - Y[a], l = Math.hypot(dx, dy); if (l < wide * 0.2) return;
+  let ox = dy / l, oy = -dx / l, m = ox * LX + oy * LY; if (m > 0) { ox = -ox; oy = -oy; } else m = -m; m = 0.35 + 0.65 * m;
+  const x = X[a], y = Y[a], h = wide / 2;
+  if (cap) t1 = Math.max(t0 + 0.02, t1 - h / l);
+  if (form > 1) {
+    const g = c.createLinearGradient(x - ox * h, y - oy * h, x + ox * h, y + oy * h); g.addColorStop(0, pale(0.2 * m)); g.addColorStop(0.32, pale(0)); g.addColorStop(0.5, dark(0)); g.addColorStop(0.82, dark(0.24 * m)); g.addColorStop(1, dark(0.36 * m));
+    if (cap) c.lineCap = 'round'; pen(g, wide); piece(a, b, t0, t1, 0); c.stroke(); c.lineCap = 'butt'; return;
+  }
+  const o = wide * 0.31; pen(dark(0.24 * m), wide * 0.38); c.moveTo(x + dx * t0 + ox * o, y + dy * t0 + oy * o); c.lineTo(x + dx * t1 + ox * o, y + dy * t1 + oy * o); c.stroke();
+}
+/** The shade a hem throws on what comes out from under it. */
+const under = (a, b, t0, t1, wide) => { pen(dark(0.22), wide); piece(a, b, t0, t1, 0); c.stroke(); if (form > 1) { pen(dark(0.12), wide); piece(a, b, t1, t1 * 2 - t0, 0); c.stroke(); } };
+/** Folds of the shirt: lines on the cloth, from the side where he bends towards the middle. */
+const FOLD = [[[0.02, -0.86], [0.16, -0.42], [0.2, 0.02]], [[0.12, 0.9], [0.26, 0.5], [0.3, 0.12]], [[0.4, -0.92], [0.42, -0.6], [0.36, -0.3]], [[0.66, 0.86], [0.56, 0.6], [0.42, 0.44]]].map(stitch);
+function folds(n) {
+  const at = (q) => { const b = q[1] * w * u, z = q[2] * w * u * j.face; return [X[0] + gx * q[0] + j.sx * b + j.fx * z, Y[0] + gy * q[0] + j.sy * b + j.fy * z]; };
+  for (let k = 0; k < (n > 1 ? 3 : 1); k++) {
+    const o = k === 2 ? 0.018 * u : 0; pen(k === 2 ? pale(0.2 * j.fold) : dark((n > 1 ? 0.13 : 0.2) * j.fold), (k ? 0.016 : 0.04) * u);
+    for (const f of FOLD) { const p = at(f[0]), q = at(f[1]), z = at(f[2]); c.moveTo(p[0] + o, p[1] - o); c.quadraticCurveTo(q[0] + o, q[1] - o, z[0] + o, z[1] - o); }
+    c.stroke();
+  }
+}
+/** The trunk is round, and his head throws its shadow on it. */
+function chest() {
+  const s = nx * LX + ny * LY > 0 ? 1 : -1, m = 0.4 + 0.6 * Math.abs(nx * LX + ny * LY), h = Math.max(half[2], half[1]) * 1.02, x = X[0] + gx * 0.45, y = Y[0] + gy * 0.45, ax = nx * s * h + (gx / gl) * h * 0.4, ay = ny * s * h + (gy / gl) * h * 0.4;
+  const g = c.createLinearGradient(x + ax, y + ay, x - ax, y - ay); g.addColorStop(0, pale(0.2 * m)); g.addColorStop(0.3, pale(0)); g.addColorStop(0.46, dark(0)); g.addColorStop(0.78, dark(0.24 * m)); g.addColorStop(1, dark(0.42 * m));
+  c.fillStyle = g; c.beginPath(); barrel(); c.fill();
+  if (j.up > 0.35) {
+    const a = X[0] + gx * 0.96 - 0.045 * u, b = Y[0] + gy * 0.96 + 0.05 * u, R = 0.15 * u * w;
+    if (form > 1) { const f = c.createRadialGradient(a, b, R * 0.3, a, b, R); f.addColorStop(0, dark(0.34)); f.addColorStop(0.6, dark(0.24)); f.addColorStop(1, dark(0)); c.fillStyle = f; } else c.fillStyle = dark(0.2);
+    c.beginPath(); c.ellipse(a, b, form > 1 ? R : R * 0.86, R * (form > 1 ? 0.92 : 0.7), 0.25, 0, TAU); c.fill();
+  }
+}
+/** The shadow of an arm that hangs before the trunk. (Cut out along his edge: only close by, it costs more than the whole arm.) */
+function across(S) { c.save(); c.beginPath(); barrel(); c.clip(); for (const [a, b] of [[1.6, 0.12], [1, 0.16]]) { pen(dark(b), ARM * a * u * w); const o = 0.045 * u; c.moveTo(X[S] - o, Y[S] + o); c.lineTo(X[S + 1] - o, Y[S + 1] + o); c.lineTo(X[S + 2] - o, Y[S + 2] + o); c.stroke(); } c.restore(); }
+
 /** A limb this many pixels wide shows the grain of his skin; from the second number on it has a lit edge, from the third a shaded one. */
 const NEAR = 15, LIT = 9, SHADED = 4;
 /** What is bare of a limb: from joint a over a + 1 to the part `to` of the way from there to a + 2, `wide` m wide, tone t. */
@@ -33165,11 +33213,12 @@ function leg(P, t, look, seam, fine) {
     c.lineCap = 'butt'; pen(INK, SHORTS * u * w + 2 * seam); piece(P, P + 1, 0, HEM, seam); c.stroke(); c.lineCap = 'round';
   }
   flesh(P, TOP, LIMB * u * w, t);
-  c.lineCap = 'butt';
+  c.lineCap = 'butt'; if (form) under(P, P + 1, HEM, HEM + 0.12, LIMB * u * w);
   pen(k.socks[t], ANKLE * u * w); piece(P + 1, P + 2, 0.5, 1, 0); c.stroke(); pen(k.socks[t], CALF * u * w); piece(P + 1, P + 2, TOP, 0.62, 0); c.stroke();
   if (fine) { pen(k.band[t], CALF * u * w); piece(P + 1, P + 2, 0.27, 0.39, 0); c.stroke(); }
   pen(k.shorts[t], SHORTS * u * w); piece(P, P + 1, 0, HEM, 0); c.stroke();
   if (fine) { pen(k.line[t], SHORTS * u * w); piece(P, P + 1, 0.575, HEM, 0); c.stroke(); }
+  if (form) { veil(P, P + 1, 0, HEM, SHORTS * u * w); veil(P + 1, P + 2, TOP, 0.94, CALF * u * w * 0.94); }
   c.lineCap = 'round';
   pen(k.boots[look.boots][t], BOOT * u); boot(P); c.stroke();
 }
@@ -33179,8 +33228,9 @@ function arm(S, t, look, seam, fine) {
   if (look.sleeves) { pen(k.shirt[t], ARM * u * w); line(S, S + 1, S + 2); c.stroke(); } else flesh(S, 1, ARM * u * w, t);
   if (k.gloves || look.sleeves) { pen(k.gloves ? k.gloves[t] : (skin ? skin.base : k.skin)[t], (k.gloves ? GLOVE : ARM) * u); dot(X[S + 2], Y[S + 2]); c.stroke(); }
   pen(k.shirt[t], SLEEVE * u * w); piece(S, S + 1, 0, 0.42, 0); c.stroke();
-  c.lineCap = 'butt'; pen(k.shirt[t], SLEEVE * u * w); piece(S, S + 1, 0.2, CUFF, 0); c.stroke();
+  c.lineCap = 'butt'; if (form && !look.sleeves) under(S, S + 1, CUFF, CUFF + 0.14, ARM * u * w); pen(k.shirt[t], SLEEVE * u * w); piece(S, S + 1, 0.2, CUFF, 0); c.stroke();
   if (fine) { pen(k.trim[t], SLEEVE * u * w); piece(S, S + 1, 0.7, CUFF, 0); c.stroke(); }
+  if (form) { veil(S, S + 1, 0, CUFF, SLEEVE * u * w, true); if (look.sleeves) veil(S + 1, S + 2, 0, 1, ARM * u * w); }
   c.lineCap = 'round';
 }
 
@@ -33203,15 +33253,21 @@ function round(i) {
 }
 const sewn = (q, first) => { const b = q[1] * w * u, z = q[2] * w * u * j.face, x = X[0] + gx * q[0] + j.sx * b + j.fx * z, y = Y[0] + gy * q[0] + j.sy * b + j.fy * z; if (first) c.moveTo(x, y); else c.lineTo(x, y); };
 
-function trunk(no, seam, px, fine) {
-  if (seam) { pen(INK, 2 * seam); barrel(); c.stroke(); }
-  c.fillStyle = k.shirt[0]; c.beginPath(); barrel(); c.fill();
-  // the light comes from the upper right: the lit cloth leaves a hard strip of shade on the other side
+/** The shaded side of the trunk in one flat tone. */
+function flat() {
   const s = nx - ny < 0 ? 1 : -1, strip = 0.075 * u; c.fillStyle = k.shirt[TONES - 1]; c.beginPath();
   for (let i = 0; i < NC; i++) { const h = half[i] * s, x = X[0] + gx * CUT[i][0] + nx * h, y = Y[0] + gy * CUT[i][0] + ny * h; if (i) c.lineTo(x, y); else c.moveTo(x, y); }
   for (let i = NC - 1; i >= 0; i--) { const h = Math.max(0, half[i] - strip) * s; c.lineTo(X[0] + gx * CUT[i][0] + nx * h, Y[0] + gy * CUT[i][0] + ny * h); }
   c.closePath(); c.fill();
+}
+function trunk(no, seam, px, fine) {
+  if (form && j.up > 0.2) { c.lineCap = 'butt'; pen(dark(0.26), 0.075 * u); const o = 0.045 * u; for (let i = 0; i < HEMLINE.length; i++) { const q = HEMLINE[i], b = q[1] * w * u * 0.96, z = q[2] * w * u * j.face, x = X[0] + gx * q[0] + j.sx * b + j.fx * z - o * 0.3, y = Y[0] + gy * q[0] + j.sy * b + j.fy * z + o; if (i) c.lineTo(x, y); else c.moveTo(x, y); } c.stroke(); c.lineCap = 'round'; }
+  if (seam) { pen(INK, 2 * seam); barrel(); c.stroke(); }
+  c.fillStyle = k.shirt[0]; c.beginPath(); barrel(); c.fill();
+  // the light comes from the upper right: the lit cloth leaves a hard strip of shade on the other side
+  if (!form) flat();
   const print = PRINT[k.pat]; if (print) { c.fillStyle = k.ink[0]; c.beginPath(); for (const area of print) { for (let i = 0; i < area.length; i++) sewn(area[i], !i); c.closePath(); } c.fill(); }
+  if (form) { chest(); if (form > 1 || (dots * u > 42 && j.fold > 0.45)) folds(form); }
   if (fine) {
     pen(k.trim[0], 0.045 * u); for (let i = 0; i < HEMLINE.length; i++) sewn(HEMLINE[i], !i); c.lineCap = 'butt'; c.stroke();
     if (j.up > 0.2) { const h = 0.088 * u * w; pen(k.trim[0], Math.max(0.036 * u, 0.9 / px)); c.ellipse(X[0] + gx * 1.05, Y[0] + gy * 1.05, h * Math.max(0.7, Math.abs(j.sx)), h * 0.52, 0, j.face > 0 ? 0.05 : Math.PI + 0.05, j.face > 0 ? Math.PI - 0.05 : TAU - 0.05); c.stroke(); }
@@ -33253,7 +33309,7 @@ function head(look, away, r, fine) {
 }
 
 /** The opening of his shirt for a head that comes from a picture: the skin of his neck goes down into it, and over the neck's root lies the collar. */
-function opening() { const h = 0.088 * u * w; c.fillStyle = (skin ? skin.base : k.skin)[1]; c.beginPath(); c.ellipse(X[0] + gx * 1.05, Y[0] + gy * 1.05, h * Math.max(0.7, Math.abs(j.sx)), h * 0.52, 0, 0, TAU); c.fill(); }
+function opening() { const h = 0.088 * u * w; c.fillStyle = (skin ? skin.base : k.skin)[form ? 4 : 1]; c.beginPath(); c.ellipse(X[0] + gx * 1.05, Y[0] + gy * 1.05, h * Math.max(0.7, Math.abs(j.sx)), h * 0.52, 0, 0, TAU); c.fill(); }
 function collar(px) {
   const h = 0.088 * u * w; pen(k.trim[0], Math.max(0.036 * u, 0.9 / px)); c.ellipse(X[0] + gx * 1.05, Y[0] + gy * 1.05, h * Math.max(0.7, Math.abs(j.sx)), h * 0.52, 0, 0.05, Math.PI - 0.05); c.stroke();
 }
@@ -33266,7 +33322,7 @@ const order = [0, 1, 2, 3, 4, 5], depth = new Float64Array(6), nearer = (a, b) =
  * and the skin of his player (heads.js).
  */
 function drawMan(brush, man, inks, look, no, px, fine = true, edge = 1) {
-  const J = JOINT; c = brush; j = man; X = j.x; Y = j.y; D = j.d; u = j.u; w = j.w; k = inks; skin = look.skin || null; dots = px;
+  const J = JOINT; c = brush; j = man; X = j.x; Y = j.y; D = j.d; u = j.u; w = j.w; k = inks; skin = look.skin || null; dots = px; form = !lit.on || !fine || u * px < FORM ? 0 : u * px < ROUND ? 1 : 2;
   const e = Math.max(EDGE * u * edge, 1.15 / px), s = fine ? Math.max(SEAM * u * edge, 0.6 / px) : 0, r = HEAD * u, away = Math.max(0, Math.min(1, (-j.hy - 0.12) / 0.6));
   gx = X[1] - X[0]; gy = Y[1] - Y[0]; gl = Math.hypot(gx, gy) || 1e-6; nx = gy / gl; ny = -gx / gl;
   const sn = j.sx * nx + j.sy * ny, cn = j.fx * nx + j.fy * ny; for (let i = 0; i < NC; i++) half[i] = Math.hypot(CUT[i][1] * w * sn, CUT[i][2] * w * cn) * u;
@@ -33293,9 +33349,9 @@ function drawMan(brush, man, inks, look, no, px, fine = true, edge = 1) {
   for (let i = 0; i < 6; i++) {
     const g = order[i], seam = i ? s : 0;
     if (g === 0) leg(J.LP, tone(dl), look, seam, fine); else if (g === 1) leg(J.RP, tone(dr), look, seam, fine);
-    else if (g === 2) arm(J.LS, tone(al), look, seam, fine); else if (g === 3) arm(J.RS, tone(ar), look, seam, fine);
+    else if (g === 2 || g === 3) { const S = g === 2 ? J.LS : J.RS, z = g === 2 ? al : ar; if (form > 1 && z > 0) across(S); arm(S, tone(z), look, seam, fine); }
     else if (g === 4) trunk(no, seam, px, fine);
-    else if (own) { const neck = j.up > 0.35 && neckSeen(); if (neck) opening(); headFace(c); if (neck && fine) collar(px); } else { if (seam) { mane(look.hair, INK, r, away, seam); pen(INK, 2 * (r + seam)); dot(X[3], Y[3]); c.stroke(); } head(look, away, r, fine); }
+    else if (own) { const neck = j.up > 0.35 && neckSeen(); if (neck) opening(); headFace(c); if (neck && fine) { collar(px); headChin(c); } } else { if (seam) { mane(look.hair, INK, r, away, seam); pen(INK, 2 * (r + seam)); dot(X[3], Y[3]); c.stroke(); } head(look, away, r, fine); }
   }
 }
 
@@ -33303,11 +33359,23 @@ function drawMan(brush, man, inks, look, no, px, fine = true, edge = 1) {
 const SHADE = Object.freeze({ x: 0.36, y: 0.15 });
 /** The shadows are lines too: this wide (m of the pitch). */
 const SHADE_W = 0.155 * UNIT;
-/** Adds his shadow to the path: his own joints laid on the grass. All men's shadows are one stroke, so they never darken each other. */
-function shadeMan(brush, man) {
-  const J = JOINT, v = man.u, x = (i) => man.x[i] - man.z[i] * v * SHADE.x, y = (i) => man.y[i] + man.z[i] * v * (KZ + SHADE.y), to = (a, ...l) => { brush.moveTo(x(a), y(a)); for (const i of l) brush.lineTo(x(i), y(i)); };
-  to(J.LS, J.RS, J.RP, J.LP, J.LS); to(J.HIPS, J.CHEST); to(J.LP, J.LK, J.LA, J.LT); to(J.RP, J.RK, J.RA, J.RT); to(J.LS, J.LE, J.LH); to(J.RS, J.RE, J.RH);
-  const q = 0.055 * v, hx = x(J.HEAD), hy = y(J.HEAD); brush.moveTo(hx - q, hy); brush.lineTo(hx, hy - q); brush.lineTo(hx + q, hy); brush.lineTo(hx, hy + q); brush.closePath();
+/**
+ * How the shadows are laid (flat: in the game; far, near: with lit.on): each time all men's in one stroke, so that they never darken each other: [how wide (SHADE_W), how dark, only what is less than this high above the
+ * grass (m of his body)]. Soft at the edge, darkest at the feet, paler towards the head; who jumps takes his legs out of the dark ones, and his shadow parts from him and grows pale.
+ */
+const SHADOWS = Object.freeze({ flat: [[1, 0.4, 99]], far: [[1.4, 0.17, 99], [1, 0.16, 1.15], [0.68, 0.15, 0.42]], near: Array.from({ length: 14 }, (_, i) => [1.7 - 0.088 * i, 0.042, i < 6 ? 99 : 1.75 - 0.21 * (i - 6)]) });
+const shadowsAt = (px, fine) => (!lit.on || !fine ? SHADOWS.flat : px * UNIT < ROUND ? SHADOWS.far : SHADOWS.near);
+const BONES = (({ LS, RS, RP, LP, HIPS, CHEST, LK, LA, LT, RK, RA, RT, LE, LH, RE, RH }) => [[LS, RS], [RS, RP], [RP, LP], [LP, LS], [HIPS, CHEST], [LP, LK], [LK, LA], [LA, LT], [RP, RK], [RK, RA], [RA, RT], [LS, LE], [LE, LH], [RS, RE], [RE, RH]])(JOINT);
+/** Adds his shadow to the path: his own joints laid on the grass, as far as they are less than `top` above it. */
+function shadeMan(brush, man, top = 99) {
+  const v = man.u, z = man.z, x = (i) => man.x[i] - z[i] * v * SHADE.x, y = (i) => man.y[i] + z[i] * v * (KZ + SHADE.y); let end = -1;
+  for (const [a, b] of BONES) {
+    const za = z[a], zb = z[b]; if (za >= top && zb >= top) { end = -1; continue; }
+    if (za > top) { const t = (za - top) / (za - zb); brush.moveTo(x(a) + (x(b) - x(a)) * t, y(a) + (y(b) - y(a)) * t); } else if (end !== a) brush.moveTo(x(a), y(a));
+    if (zb > top) { const t = (top - za) / (zb - za); brush.lineTo(x(a) + (x(b) - x(a)) * t, y(a) + (y(b) - y(a)) * t); end = -1; } else { brush.lineTo(x(b), y(b)); end = b; }
+  }
+  if (z[JOINT.HEAD] >= top) return;
+  const q = 0.055 * v, hx = x(JOINT.HEAD), hy = y(JOINT.HEAD); brush.moveTo(hx - q, hy); brush.lineTo(hx, hy - q); brush.lineTo(hx + q, hy); brush.lineTo(hx, hy + q); brush.closePath();
 }
 
 /** What two rounds have in common, added to the path. */
@@ -33427,7 +33495,7 @@ function playerSVG(a, kit, trim) {
   </g>`;
 }
 
-return { mix: __req("./palette.js").mix, MAN, KY, KZ, UNIT, LEG, POSE, AT, poseOf, JOINT, joints, solve, KIT, inksOf, hash, CUTS, lookOf, drawMan, SHADE, SHADE_W, shadeMan, BALL_R, BALL_PX, ballTurn, rollBall, drawBall, kitColor, trimOf, GK_REACH_X, GK_REACH_Y, playerSVG };
+return { mix: __req("./palette.js").mix, MAN, KY, KZ, UNIT, LEG, POSE, AT, poseOf, JOINT, joints, solve, KIT, inksOf, hash, CUTS, lookOf, lit, drawMan, SHADE, SHADE_W, SHADOWS, shadowsAt, shadeMan, BALL_R, BALL_PX, ballTurn, rollBall, drawBall, kitColor, trimOf, GK_REACH_X, GK_REACH_Y, playerSVG };
 });
 
 // ---- ./palette.js ----
@@ -33472,7 +33540,7 @@ __def("./view/heads.js", function () {
 
 const { faceURL, hasFace, loadFace, personOf, skinFace } = __req("./faces.js");
 const { INK, mix } = __req("./palette.js");
-const { CELLS, FROM, GLAD, JOY_TO, PART, POINTS, RAYS, ROUND, TO, edgesFrom, nearest, onCard } = __req("./view/between.js");
+const { AXIS, CELL, CELLS, FINE, FROM, GLAD, JOY_TO, LIGHT, MIDDLE, NOD, PART, POINTS, RAYS, ROUND, TO, VIEWS, edgesFrom, nearest, neutral, onCard, solidFrom, tilted } = __req("./view/between.js");
 
 /* ------------------------------------------------------------------ which side of the head we see */
 
@@ -33490,9 +33558,28 @@ function viewOf(j) {
   const w = j.view > 180 ? j.view - 360 : j.view; return j.glad && Math.abs(w) <= JOY_TO ? GLAD + JOY_TO + w : j.view;
 }
 
+/* ------------------------------------------------------------------ up and down, and the light */
+
+// The pictures are all level and lit from the front. Tilted heads (and the light of the place, if it is switched on) are made from the same pictures on the graphics card, which takes them as a
+// solid (between.js; the user's "기존의 360사용하는데 3D처럼 보이게", "얼굴이 위도 보고 아래도보게", 2026-12-24). On the joints: j.pitch = up (rad),
+// j.roll = leaning to the right on the picture (rad), j.sway = loose hair pushed to the right (-1 .. 1). Without them he is drawn as he came.
+let lighting = false;
+/** The light of the place on the heads, on or off. Off in the game: light and shade are for the faces of the editor (the user, 2026-12-24); there and to try it, it can be switched on. */
+function headLight(on) { if (lighting === !!on) return; lighting = !!on; for (const h of heads.values()) for (const l of h.sizes) l.made = []; for (const o of line) bytes -= o.pic.width * o.pic.width * 4; line.length = 0; }
+/** For each kept size and, last, for the large views: how finely he tilts (degrees) and turns, and { how much light and shade, light on the edge of the hair, thrown shade, what counts as neither lit nor shaded }. */
+const FINELY = [3, 1, 0.5, 0.25], TURNS = [3, 2, 1, 1], POWER = [[0.42, 0.04, 0.16, 0.6], [0.55, 0.05, 0.2, 0.6], [0.72, 0.07, 0.21, 0.6], [0.8, 0.08, 0.22, 0.6]].map((l) => new Float32Array(l)), NONE = new Float32Array(4);
+/** So much of the light goes to the shade of hair and jaw, on the mean of his skin. */
+const SHADED = 0.17;
+/** The furthest he tilts (degrees; he comes near it more and more slowly: the rest is done by his body), and the steps in which the light goes round a man who lies or leans, for the kept views (degrees). */
+const MOST_UP = 20, MOST_DOWN = 15, LEANS = 30, TIPS = 192;   // (tilts are told apart by quarters of a degree, so many of them)
+/** The step of n that belongs to `a`; the last one is kept as long as a is not clearly out of it. */
+const stepOf = (a, last, n) => (last === last && last !== undefined && Math.round(last / n) * n === last && Math.abs(a - last) <= n * 0.62 ? last : Math.round(a / n) * n);
+// what the card is told of the head that is being made
+const as = { solid: null, sa: null, sb: null, sy: 0, cy: 1, pitch: 0, aside: 0, lx: 0, ly: 0, lz: 0, power: NONE };
+
 /* ------------------------------------------------------------------ the sheets, made ready once */
 
-const CELL = 192, TALL = 150, AXIS = 96, MIDDLE = 87, CHIN = 162, END = 188;
+const TALL = 150, CHIN = 162, END = 188;
 /** How high the head is, hair to chin, in metres of his body: as high as the drawn head, and no more (the user's "머리 키우지마", 2026-12-23). */
 const HEAD_H = 0.43;
 /** Its outline, thinner than that of the body (figure.js EDGE), and its seam, on the sheet (px); room for the seam round each cell. */
@@ -33505,11 +33592,11 @@ const colOf = (i) => i % COLS, rowOf = (i) => Math.floor(i / COLS);
 const MOST = 20;
 
 const sheet = (w, h) => { const c = document.createElement('canvas'); c.width = Math.round(w); c.height = Math.round(h); return c; };
-const jobs = []; let busy = false;
-/** Work that may wait: one piece after the other, each in a moment of its own, so that no picture of the match comes late. */
-function later(fn) {
-  jobs.push(fn); if (busy) return; busy = true;
-  const go = () => { const f = jobs.shift(); try { if (f) f(); } catch (err) { console.error('[heads]', err); } if (jobs.length) setTimeout(go, 4); else busy = false; };
+const jobs = [], idle = []; let busy = false;
+/** Work that may wait: one piece after the other, each in a moment of its own, so that no picture of the match comes late; last = after all that is not. */
+function later(fn, last = false) {
+  (last ? idle : jobs).push(fn); if (busy) return; busy = true;
+  const go = () => { const f = jobs.shift() || idle.shift(); try { if (f) f(); } catch (err) { console.error('[heads]', err); } if (jobs.length || idle.length) setTimeout(go, 4); else busy = false; };
   setTimeout(go, 0);
 }
 /** The shape of `src` in black, grown by r px to all sides. What is half seen through (loose hair) has no part in it, or it had a dark cloud. */
@@ -33553,13 +33640,50 @@ const EGG = Array.from({ length: RAYS }, (_, k) => Math.hypot(58 * Math.cos((k *
  * The edge of the head h in the view v: { x0, x1, y0 = where something is in its cell (the empty rest costs time too), tall, cut = the black
  * shape behind it, a little larger than it, with its neck and without }. A shape is filled in a fifth of the time a turned picture takes.
  */
-function edgeOf(h, v) {
+function edgeOf(h, v, up = 0) {
+  if (up && h.solid) return edgeUp(h, v, up);
   if (h.edges[v]) return h.edges[v];
   const A = h.far ? h.far[FROM[v]] : EGG, B = h.far ? h.far[TO[v]] : EGG, t = PART[v]; let x0 = 0, x1 = 0, y0 = 0;
   for (let k = 0; k < RAYS; k++) { const r = (FAR[k] = A[k] + (B[k] - A[k]) * t), x = r * COS[k], y = r * SIN[k]; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; }
   const all = !h.far;   // (nothing of him is cut off when his edge is not known)
   return (h.edges[v] = { x0: all ? 0 : Math.max(0, PAD + AXIS + x0 - 9), x1: all ? W : Math.min(W, PAD + AXIS + x1 + 9), y0: all ? 0 : Math.max(0, PAD + MIDDLE + y0 - 9), tall: shape(END), cut: shape(CHIN + OUT) });
 }
+/** Rings of the solid: how far out, which side (0: the edge itself, 1: the front, 2: the back), and every how many rays there is a point. */
+const RINGS = [[1, 0, 1], [0.9, 1, 2], [0.9, 2, 2], [0.68, 1, 4], [0.68, 2, 4]];
+/** So many tilted edges of a head are kept. */
+const EDGES = 700, edgeKey = (v, up) => v + VIEWS * (Math.round(up * 4) + TIPS / 2);
+/** The same for a head that is tilted by `up` degrees: the edge of the solid as it is seen then. */
+function edgeUp(h, v, up) {
+  const key = edgeKey(v, up); if (h.edges[key]) return h.edges[key];
+  if ((h.edged += 1) > EDGES) { h.edges = []; h.edged = 0; }
+  const A = h.far[FROM[v]], B = h.far[TO[v]], t = PART[v], i = nearest(v), d = h.solid.data, wide = h.solid.wide, ox = (i % h.solid.cols) * FINE, oy = Math.floor(i / h.solid.cols) * FINE, sy = Math.sin(degOf(v) / DEG), cy = Math.cos(degOf(v) / DEG), p = up / DEG, step = CELL / FINE;
+  // rings on the solid, front and back, and its edge: each is tilted, and the outermost of them is the edge on every ray. (Lines and not points: it goes on without a jump)
+  // (above the jaw all tilts alike: that is most of it, and there no sine is asked for)
+  FAR.fill(20); const CP = Math.cos(p), SP = Math.sin(p);
+  for (const [part, half, each] of RINGS) {
+    let px = 0, py = 0, pk = 0;
+    for (let n = 0; n <= RAYS; n += each) {
+      const k = n % RAYS, r = (A[k] + (B[k] - A[k]) * t) * part, x = r * COS[k], y = r * SIN[k], c = ((oy + Math.max(0, Math.min(FINE - 1, Math.floor((y + MIDDLE) / step)))) * wide + ox + Math.max(0, Math.min(FINE - 1, Math.floor((x + AXIS) / step)))) * 4;
+      const z = half ? d[c + half - 1] - 128 : (d[c] + d[c + 1]) / 2 - 128, f = x * sy + z * cy; let qx, qy;
+      if (-y - NOD.jaw + NOD.falls * f >= 0) { const F = f - NOD.before, U = -y - NOD.above; qx = (F * CP - U * SP + NOD.before) * sy + (x * cy - z * sy) * cy; qy = -(U * CP + F * SP + NOD.above); } else { tilted(AT, x, y, z, sy, cy, p); qx = AT[0]; qy = AT[1]; }
+      const qk = (Math.atan2(qy, qx) * RAYS) / (2 * Math.PI);
+      if (n) {
+        let by = qk - pk; by -= RAYS * Math.round(by / RAYS); const a = by < 0 ? pk + by : pk, b = by < 0 ? pk : pk + by, dx = qx - px, dy = qy - py, over = px * dy - py * dx;
+        for (let m = Math.ceil(a); m <= b; m++) { const o = ((m % RAYS) + RAYS) % RAYS, den = COS[o] * dy - SIN[o] * dx, far = Math.abs(den) > 1e-6 ? over / den : 0; if (far > FAR[o] && far < 130) FAR[o] = far; }
+      }
+      px = qx; py = qy; pk = qk;
+    }
+  }
+  let x0 = 0, x1 = 0, y0 = 0; for (let k = 0; k < RAYS; k++) { const x = FAR[k] * COS[k], y = FAR[k] * SIN[k]; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; }
+  const by = asideOf(v, p); return (h.edges[key] = { x0: Math.max(-by, PAD + AXIS + x0 - 9), x1: Math.min(W - by, PAD + AXIS + x1 + 9), y0: Math.max(0, PAD + MIDDLE + y0 - 9), tall: shape(END), cut: shape(Math.max(CHIN, chinOf(v, up)) + OUT) });
+}
+/** How many degrees to the right the view v is. */
+const degOf = (v) => (v >= GLAD ? v - GLAD - JOY_TO : v);
+/** Where the chin of a tilted head is (units from the top of its cell); as ever for who has his back to us. */
+const chinOf = (v, up) => { const a = degOf(v) / DEG; if (Math.cos(a) < -0.3) return CHIN; tilted(AT, 48 * Math.sin(a), CHIN - MIDDLE, 48 * Math.cos(a), Math.sin(a), Math.cos(a), up / DEG); return Math.min(END, AT[1] + MIDDLE); };
+const AT = new Float64Array(3);
+/** Who tilts his head seen from the side would lean out of his cell: so far (units) the other way he is put in it. */
+const asideOf = (v, pitch) => (pitch ? 60 * Math.sin(degOf(v) / DEG) * Math.sin(pitch) : 0);
 // (plain loops: when two teams turn, fourteen of these are made in one picture)
 const COS = Float64Array.from({ length: RAYS }, (_, k) => Math.cos((k * 2 * Math.PI) / RAYS)), SIN = Float64Array.from({ length: RAYS }, (_, k) => Math.sin((k * 2 * Math.PI) / RAYS)), FAR = new Float64Array(RAYS), EX = new Float64Array(RAYS), EY = new Float64Array(RAYS);
 /** The round shape through the ends of the rays FAR, OUT further out, not below `low`. */
@@ -33582,10 +33706,10 @@ function headOf(person) {
     if (!ok || !isSheet(it.img)) { h.lost = true; return; }
     // (one size at a time: together they would hold up a phone)
     const sizes = []; for (const [s, lit] of SIZES) { let less = null; later(() => { less = half(it.img, s); }); later(() => { sizes.push(bake(less, s, lit)); less = null; }); }
-    later(() => { h.sizes = sizes; h.done(); });
+    later(() => { h.sizes = sizes; h.done(); if (!h.solid) { h.sheet = it.img; later(() => solidify(h), true); } });
   });
   if (!it) return null;
-  heads.set(person, (h = { person, ready: false, lost: false, sizes: [], far: null, edges: [], ways: null, at: [], told: false, asks: false, big: null, done() { h.ready = h.told && h.sizes.length > 0; } }));
+  heads.set(person, (h = { person, ready: false, lost: false, sizes: [], far: null, solid: null, body: null, sheet: null, mean: null, edges: [], edged: 0, ways: null, at: [], told: false, asks: false, big: null, done() { h.ready = h.told && h.sizes.length > 0; } }));
   askWays(h);
   if (heads.size > MOST) heads.delete(heads.keys().next().value);
   return h;
@@ -33597,11 +33721,23 @@ function askWays(h) {
     const w = COLS * POINTS, t = ROWS * POINTS; h.asks = false;
     if (ok && it.img.naturalWidth === w && it.img.naturalHeight === t) try {
       const c = document.createElement('canvas'); c.width = w; c.height = t; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(it.img, 0, 0);
-      h.far = edgesFrom(g.getImageData(0, 0, w, t).data, COLS); h.edges = []; h.ways = it.img; askCard();
+      const d = g.getImageData(0, 0, w, t).data; h.far = edgesFrom(d, COLS); h.edges = []; h.ways = it.img; askCard();
+      const s = solidFrom(d, COLS, h.far); for (const job of s.jobs) later(job, true); later(() => { h.body = s.out; solidify(h); }, true);
     } catch (err) { /* a picture from a file on the disk may be shown and not read */ }
     h.told = true; h.done();
   }));
   if (!it) { h.asks = false; h.told = true; }
+}
+/** As soon as both his depth and his sheet are here: the light is set by his skin, and from now on he is a solid. */
+function solidify(h) {
+  if (h.solid || !h.body || !h.sheet) return;
+  try {
+    const w = COLS * POINTS, t = ROWS * POINTS, c = sheet(w, t), g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(half(h.sheet, POINTS / CELL), 0, 0, w, t);
+    h.mean = neutral(g.getImageData(0, 0, w, t).data, h.body); h.solid = h.body;
+  } catch (err) { /* as above */ }
+  h.sheet = h.body = null;
+  // (a first one of each size for nothing, away from the match: the card is slow with what it has never seen)
+  if (h.solid) for (const l of h.sizes.slice(0, 2)) later(() => { const c = cellAt(l, 0); if (card && card.deep && !card.soft) between(h, 0, Math.round(W * l.s), c, c, lay3(0, 5, 0)); }, true);
 }
 /** Whether his head is still on its way: he has one, and it is neither here nor lost. */
 const headComing = (person) => { const h = headOf(person); return !!h && !h.ready && !h.lost; };
@@ -33623,7 +33759,7 @@ function sharpHead(person) {
     Promise.all(rows.map((y) => createImageBitmap(it.img, 0, y, it.img.naturalWidth, high))).then((l) => { if (h.big === big) big.src = l; else l.forEach((b) => b.close()); }, () => later(plain));
   });
   large.push(h);
-  if (large.length > NEAR_MOST) { const o = large.splice(oldest(large.length - 1), 1)[0], b = o.big; o.big = null; if (b) { for (const l of b.cells.values()) if (card) card.drop(l.pic); for (const l of b.src || []) if (l.close) l.close(); } }
+  if (large.length > NEAR_MOST) { const o = large.splice(oldest(large.length - 1), 1)[0], b = o.big; o.big = null; if (b) { for (const l of b.cells.values()) if (card) card.drop(l.pic); for (const l of b.src || []) if (l.close) l.close(); b.src = null; } }   // (null: a view of it that was still to be made ahead is not made any more)
 }
 /** The graphics card, which makes the views in between (between.js onCard); null: there is none; undefined: not asked yet, or it has gone (a phone takes it away from a page in the background). */
 let card;
@@ -33631,7 +33767,7 @@ let tries = 0;
 function askCard() {
   if (card !== undefined) return; card = null; card = onCard(MOST_PX);
   // (right after it was taken away there may be none yet: asked again a few times)
-  if (card) tries = 0; else if (tries < 4) { tries += 1; setTimeout(() => { if (!card) { card = undefined; askCard(); } }, 1500 * tries); }
+  if (card) { tries = 0; if (card.soft) { tooSlow = true; tilts = 0; } } else if (tries < 4) { tries += 1; setTimeout(() => { if (!card) { card = undefined; askCard(); } }, 1500 * tries); }
 }
 /** The sizes at which large views are made (px to a unit), and the px of the largest. */
 const LEVELS = [0.75, 1, 1.4, 2], MOST_PX = W * 2;
@@ -33652,9 +33788,11 @@ function largeCell(b, i, s, now = true) {
 const ahead = (b, i, s) => { const key = i + s / 10; if (b.asked.has(key)) return; b.asked.add(key); later(() => { b.asked.delete(key); if (b.src) largeCell(b, i, s, false); }); };
 
 /** The view v of h from the pictures a and b of its two neighbours, n x n px, on the canvas of the card; null without one. */
-function between(h, v, n, a, b) {
+function between(h, v, n, a, b, deep = null) {
   if (!card || !h.ways) return null;
-  const pic = card(n, a, b, h.ways, (h.at[FROM[v]] = h.at[FROM[v]] || partOf(FROM[v])), PART[v], PAD, CELL); if (!pic) { card = undefined; later(askCard); } return pic || null;
+  const at = (i) => (h.at[i] = h.at[i] || partOf(i));
+  if (deep) { const w = degOf(v) / DEG; deep.solid = h.solid; deep.sa = at(FROM[v]); deep.sb = at(TO[v]); deep.sy = Math.sin(w); deep.cy = Math.cos(w); deep.aside = asideOf(v, deep.pitch); deep.power[3] = h.mean[FROM[v]] + (h.mean[TO[v]] - h.mean[FROM[v]]) * PART[v] - SHADED; }
+  const pic = card(n, a, b, h.ways, at(FROM[v]), PART[v], PAD, CELL, deep); if (!pic) { card = undefined; later(askCard); } return pic || null;
 }
 /** Where cell i lies on a whole sheet, and a picture that is one cell. */
 const partOf = (i) => new Float32Array([colOf(i) / COLS, rowOf(i) / ROWS, 1 / COLS, 1 / ROWS]), WHOLE = new Float32Array([0, 0, 1, 1]);
@@ -33671,31 +33809,75 @@ function nextTo(l, v) {
   for (let d = 1; d < far - 0.01; d++) { const p = l.made[on(v - d)] || l.made[on(v + d)]; if (p) return p; }
   return null;
 }
+/** Whether his head can be drawn as a solid, and has to be: he looks up or down, or there is light. */
+const isDeep = (h) => (tip !== 0 || (lighting && !tooSlow)) && !!h.solid && !!card && card.deep && !!h.ways;
+/** Tells the card how he is tilted, and where the light is for a head that leans by a (rad). */
+function lay3(n, up, a) {
+  const c = Math.cos(a), s = Math.sin(a); as.pitch = up / DEG; as.lx = LIGHT[0] * c - LIGHT[1] * s; as.ly = LIGHT[0] * s + LIGHT[1] * c; as.lz = LIGHT[2]; as.power = lighting ? POWER[n] : NONE; return as;
+}
+/** So many solid views are made in one picture; whoever has nothing like it yet gets his at once. */
+const DEEP_AT_ONCE = 5; let deepMade = 0, deepAt = -1e9;
+function deepRoom(need) { const t = performance.now(), most = Math.max(1, Math.min(DEEP_AT_ONCE, Math.floor(4 / cost))); if (t - deepAt > PAUSE_MS) deepMade = 0; if (deepMade >= (need && cost < 1 ? 14 : most)) return false; deepMade += 1; deepAt = t; return true; }
+/**
+ * What one of them costs (ms, evened out), the kept ones and the large ones each by themselves. Where the processor has to do the work of a graphics card it is too much for a match:
+ * then nobody tilts, and all is as it was. Often its name says so at once (askCard). Else it may only have been a bad moment: it is tried again after a while (s), each time after a longer one.
+ */
+let cost = 0.5, known = 0, costBig = 1, knownBig = 0, tooSlow = false, slowAt = 0, rest = 10; const TOO_MUCH = 6, SURE_AFTER = 40, TOO_MUCH_BIG = 14, SURE_BIG = 16;
+function took(ms) { if ((known += 1) < 7) return; cost += (Math.min(ms, 30) - cost) * 0.08; if (known > SURE_AFTER && cost > TOO_MUCH) giveUp(); }   // (the first ones say nothing: the card is still being filled)
+function tookBig(ms) { if ((knownBig += 1) < 5) return; costBig += (Math.min(ms, 60) - costBig) * 0.12; if (knownBig > SURE_BIG && costBig > TOO_MUCH_BIG) giveUp(); }
+function giveUp() { if (!tooSlow) { tooSlow = true; slowAt = performance.now(); } }
+/** How much of his tilt a head has now, 0 .. 1: it goes softly when it is given up, and comes softly when it is tried again. */
+let tilts = 1, tiltAt = 0;
+function tilting() {
+  if (!tooSlow && tilts === 1) return 1;
+  const t = performance.now(), dt = Math.max(0, Math.min(0.1, (t - tiltAt) / 1000)); tiltAt = t;
+  if (tooSlow && !(card && card.soft) && t - slowAt > rest * 1000) { tooSlow = false; rest = Math.min(120, rest * 2); cost = costBig = 1; known = SURE_AFTER - 14; knownBig = SURE_BIG - 6; }
+  return (tilts = Math.max(0, Math.min(1, tilts + (tooSlow ? -dt / 0.2 : dt / 0.8))));
+}
+/** The solid view that is nearest to v, up, lean of those that are there, not far off; null without one. */
+function deepNext(l, v, up, lean, n) {
+  const on = (d) => (v >= GLAD ? (v + d < GLAD || v + d >= VIEWS ? v : v + d) : (v + d + GLAD) % GLAD);
+  for (let r = 0; r < 4; r++) for (let d = 0; d <= 9; d++) for (const s of [d, -d]) for (const q of r ? [r * FINELY[n], -r * FINELY[n]] : [0]) { const p = l.made[deepKey(on(s), up + q, lean)]; if (p) return p; }
+  return null;
+}
+/** The view v as finely as it is made at the size k. */
+const turnOf = (v, k) => { const f = TURNS[k]; return v >= GLAD ? GLAD + Math.min(VIEWS - GLAD - 1, Math.round((v - GLAD) / f) * f) : (Math.round(v / f) * f) % GLAD; };
+const deepKey = (v, up, lean) => v + VIEWS * ((Math.round(up * 4) + TIPS) % TIPS + TIPS * lean);
+/** The view v as a solid at the kept size l: made once, and then there. */
+function deepView(h, l, v) {
+  const k = h.sizes.indexOf(l), w = turnOf(v, k), key = deepKey(w, tip, leans);
+  if (l.made[key]) return l.made[key];
+  const next = deepNext(l, w, tip, leans, k); if (!deepRoom(!next)) return next;
+  const t = performance.now(), n = Math.round(W * l.s), pic = between(h, w, n, cellAt(l, FROM[w]), cellAt(l, TO[w]), lay3(k, tip, (leans * LEANS) / DEG)); if (!pic) return null; const o = kept(l, key, n, pic); o.aside = as.aside; took(performance.now() - t); return o;
+}
+/** Keeps what the card has just made, n x n px. */
+function kept(l, v, n, pic) {
+  let on = null; while (line.length && bytes + n * n * 4 > MADE_MOST) { const o = line.shift(); bytes -= o.pic.width * o.pic.width * 4; o.l.made[o.v] = null; if (o.pic.width === n) on = o.pic; }
+  if (!on) on = sheet(n, n); on.aside = 0; const g = on.getContext('2d'); g.clearRect(0, 0, n, n); g.drawImage(pic, 0, 0, n, n, 0, 0, n, n); line.push({ l, v, pic: on }); bytes += n * n * 4;
+  return (l.made[v] = on);
+}
 /** The view v at the kept size l: made from its neighbours once, and then there. */
 function smallView(h, l, v) {
   if (l.made[v]) return l.made[v];
   if (!card || !h.ways) return null;
   if (!room()) return nextTo(l, v);
-  const n = Math.round(W * l.s), pic = between(h, v, n, cellAt(l, FROM[v]), cellAt(l, TO[v])); if (!pic) return null;
-  let on = null; while (line.length && bytes + n * n * 4 > MADE_MOST) { const o = line.shift(); bytes -= o.pic.width * o.pic.width * 4; o.l.made[o.v] = null; if (o.pic.width === n) on = o.pic; }
-  if (!on) on = sheet(n, n); const g = on.getContext('2d'); g.clearRect(0, 0, n, n); g.drawImage(pic, 0, 0, n, n, 0, 0, n, n); line.push({ l, v, pic: on }); bytes += n * n * 4;
-  return (l.made[v] = on);
+  const n = Math.round(W * l.s), pic = between(h, v, n, cellAt(l, FROM[v]), cellAt(l, TO[v])); return pic ? kept(l, v, n, pic) : null;
 }
 // what the head that is being printed is taken from: a picture, its px to a unit, and where the cell begins on it (units)
-let from = null, size = 1, offX = 0, offY = 0;
-const take = (pic, s, x, y) => { from = pic; size = s; offX = x; offY = y; };
+let from = null, size = 1, offX = 0, offY = 0, since = 0;
+const take = (pic, s, x, y) => { from = pic; size = s; offX = x; offY = y; since = 0; };
 /** Takes the view v from his large sheet at k device pixels to a unit; false while there is nothing of it. */
 function takeLarge(h, v, k) {
   if (!h.big && nearRoom()) sharpHead(h.person);
   const b = h.big; if (b) b.seen = performance.now(); if (!b || !b.src) return false;
   const most = b.src[0].height / CELL, s = Math.min(most, LEVELS.find((l) => l >= k) || most), i = FROM[v], o = TO[v];
-  let A = null, B = null;
-  if (PART[v] && card && h.ways) {
+  let A = null, B = null; const deep = isDeep(h);
+  if ((PART[v] || deep) && card && h.ways) {
     const beside = (n) => (i >= ROUND ? Math.max(ROUND, Math.min(CELLS - 1, n)) : (n + ROUND) % ROUND);
     for (const n of [beside(o + 1), beside(i - 1)]) { const c = b.cells.get(n); if (!c || c.s < s) ahead(b, n, s); }
-    A = largeCell(b, i, s); B = largeCell(b, o, s);
+    A = largeCell(b, i, s); B = o === i ? A : largeCell(b, o, s);
     // (one of them is still to be made: for this one picture its place is taken by the largest of the kept ones. They need not be of one size)
-    if (A || B) { const less = h.sizes[h.sizes.length - 1], m = A && (!B || A.s >= B.s) ? A : B, pic = between(h, v, m.pic.width, A || cellAt(less, i), B || cellAt(less, o)); if (pic) { take(pic, m.s, 0, 0); return true; } }
+    if (A || B) { const less = h.sizes[h.sizes.length - 1], m = A && (!B || A.s >= B.s) ? A : B, t = performance.now(), pic = between(h, v, m.pic.width, A || cellAt(less, i), B || cellAt(less, o), deep ? lay3(FINELY.length - 1, tip, lean) : null); if (pic) { take(pic, m.s, deep ? as.aside : 0, 0); if (deep) since = t; return true; } }
     return false;
   }
   A = B = largeCell(b, nearest(v), s);
@@ -33704,7 +33886,7 @@ function takeLarge(h, v, k) {
 /** Chooses it for k device pixels to a unit of the sheet: never shrunk to less than half and, when his large sheet is here, not blown up. */
 function choose(h, v, k) {
   let l = h.sizes.find((o) => k <= o.s); if (!l) { if (takeLarge(h, v, k)) return; l = h.sizes[h.sizes.length - 1]; }
-  const p = PART[v] ? smallView(h, l, v) : null; if (p) { take(p, l.s, 0, 0); return; }
+  const p = isDeep(h) ? deepView(h, l, v) : PART[v] ? smallView(h, l, v) : null; if (p) { take(p, l.s, p.aside || 0, 0); return; }
   const i = nearest(v); take(l.pic, l.s, colOf(i) * W, rowOf(i) * W);
 }
 
@@ -33713,26 +33895,71 @@ function choose(h, v, k) {
 /** How far the middle of the head is from the root of the neck, in parts of the way from the chest to the drawn head; that way, stretched (m of his body). */
 const NECK_LEN = 0.265, OUTWARD = ((END - 2 - MIDDLE) * HEAD_H) / TALL / (NECK_LEN * 0.92);
 // where the head of the man that is being printed lies (one man at a time)
-let head = null, view = 0, ca = 1, sa = 0, q = 1, mx = 0, my = 0, foot = END, near = 1;
+let head = null, view = 0, edge = null, tip = 0, lean = 0, leans = 0, sway = 0, ca = 1, sa = 0, q = 1, mx = 0, my = 0, foot = END, near = 1;
 /** Looks once where his head is: j his joints, h the head, px device pixels a metre of the pitch. */
 function aimHead(j, h, px) {
   const u = j.u, vx = (j.x[3] - j.x[1]) / u, vy = (j.y[3] - j.y[1]) / u, wide = Math.min(1, Math.abs(vx) / NECK_LEN), len = Math.hypot(vx, vy) / NECK_LEN;
   // the angle from the neck to the head. Whoever bends down towards us has a short neck on the picture that points nowhere: then his head stays upright
-  const a = Math.atan2(vx, -vy + 0.6 * NECK_LEN * (1 - wide));
+  const roll = j.roll || 0, a = Math.atan2(vx, -vy + 0.6 * NECK_LEN * (1 - wide)) + roll;
   head = h; view = viewOf(j); ca = Math.cos(a); sa = Math.sin(a); q = (HEAD_H * u) / TALL; near = q * px;
-  mx = j.x[1] + vx * u * OUTWARD; my = j.y[1] + vy * u * OUTWARD;
+  // (leaning sideways he turns about the root of his neck)
+  const wx = roll ? vx * Math.cos(roll) - vy * Math.sin(roll) : vx, wy = roll ? vx * Math.sin(roll) + vy * Math.cos(roll) : vy;
+  mx = j.x[1] + wx * u * OUTWARD; my = j.y[1] + wy * u * OUTWARD;
   // a short neck goes in behind the chin
   foot = CHIN + 3 + (END - CHIN - 3) * Math.max(0, Math.min(1, (len - 0.5) / 0.32));
+  // up or down, in steps as fine as can be seen from here; the light stays where it is however he leans
+  let n = SIZES.findIndex((z) => near <= z[0]); if (n < 0) n = SIZES.length;
+  const p = !j.pitch || !h.solid || !card || !card.deep ? 0 : tilting() * (j.pitch > 0 ? MOST_UP * Math.tanh((j.pitch * DEG) / 24) : -MOST_DOWN * Math.tanh((-j.pitch * DEG) / 22));
+  tip = j.tip = p ? stepOf(p, j.tip, FINELY[n]) : 0;
+  if (tip < 0) foot = Math.max(foot, Math.min(END, chinOf(view, tip) + 4));
+  lean = a; j.lean = stepOf(a * DEG, j.lean, LEANS); leans = lighting ? ((Math.round(j.lean / LEANS) % 12) + 12) % 12 : 0;
+  edge = edgeNow(j, tip ? turnOf(view, n) : view);
+  sway = n > 1 && j.sway ? Math.max(-1, Math.min(1, j.sway)) * LOOSE : 0;
 }
+/** His edge now. So many new tilted ones are made in one picture; the others keep theirs until the next, as long as it is not further off than this (degrees). */
+const RIMS_AT_ONCE = 5, RIM_OFF = 5; let rims = 0, rimAt = -1e9;
+function edgeNow(j, v) {
+  if (tip && j.rim && j.rimOf === head && !head.edges[edgeKey(v, tip)]) { const t = performance.now(); if (t - rimAt > PAUSE_MS) rims = 0; if (rims >= RIMS_AT_ONCE && rimOff(j, v) <= RIM_OFF) return j.rim; rims += 1; rimAt = t; }
+  j.rimOf = head; j.rimV = v; j.rimTip = tip; return (j.rim = edgeOf(head, v, tip));
+}
+/** How far (degrees) the edge he has is from the one he needs. */
+const rimOff = (j, v) => ((v >= GLAD) !== (j.rimV >= GLAD) ? 999 : Math.max(Math.abs(tip - j.rimTip), v >= GLAD ? Math.abs(v - j.rimV) : Math.abs(((v - j.rimV + 540) % 360) - 180)));
+/** Loose hair: so far (units) its top is behind at most; it begins to move at this height, and bends a little on the way up. */
+const LOOSE = 6, HANGS = [74, 44];
 const lay = (c) => { c.save(); c.transform(ca * q, sa * q, -sa * q, ca * q, mx, my); };
 /** The black behind him, a little larger than his head: with it he stands off the grass as the rest of him does. */
-function headEdge(c) { const e = edgeOf(head, view); lay(c); c.fillStyle = INK; c.fill(foot > (CHIN + END) / 2 ? e.tall : e.cut); c.restore(); }
+function headEdge(c) { const e = edge; lay(c); c.fillStyle = INK; c.fill(foot > (CHIN + END) / 2 ? e.tall : e.cut); c.restore(); }
 /** Whether his neck is seen: then skin is in the opening of his shirt and a collar round it. */
 const neckSeen = () => foot > CHIN + 14;
 /** The head itself. */
 function headFace(c) {
-  choose(head, view, near); const s = size, e = edgeOf(head, view), w = e.x1 - e.x0, h = PAD + foot - e.y0;
-  lay(c); c.drawImage(from, (offX + e.x0) * s, (offY + e.y0) * s, w * s, h * s, e.x0 - AXIS - PAD, e.y0 - MIDDLE - PAD, w, h); c.restore();
+  choose(head, view, near); print(c);
+  // (what a large one costs is known when it has been laid down)
+  if (since) { tookBig(performance.now() - since); since = 0; }
+}
+/** For him who looks down from close by, after his collar has been drawn: his chin lies before it. */
+function headChin(c) {
+  const a = degOf(view) / DEG, sy = Math.sin(a), cy = Math.cos(a); if (tip > -1 || near < CHIN_FROM || cy < 0.1 || !from) return;
+  c.save(); lay(c); c.beginPath(); let first = 0, last = 0;
+  for (let k = -8; k <= 8; k++) { const t = (k * Math.PI) / 16, f = 46 * Math.cos(t), s = 43 * Math.sin(t); tilted(AT, f * sy + s * cy, -NOD.jaw + NOD.falls * f - 1, f * cy - s * sy, sy, cy, tip / DEG); if (k === -8) { first = AT[0]; c.moveTo(AT[0], AT[1]); } else c.lineTo((last = AT[0]), AT[1]); }
+  c.lineTo(last, 0); c.lineTo(first, 0); c.closePath(); c.restore(); c.clip(); print(c); c.restore();
+}
+/** From this size on (px to a unit) it is seen. */
+const CHIN_FROM = 0.2;
+/** Lays down the picture that was chosen. */
+function print(c) {
+  const s = size, e = edge, w = e.x1 - e.x0, h = PAD + foot - e.y0;
+  lay(c);
+  if (!sway) c.drawImage(from, (offX + e.x0) * s, (offY + e.y0) * s, w * s, h * s, e.x0 - AXIS - PAD, e.y0 - MIDDLE - PAD, w, h);
+  else {
+    // the upper part in two pieces, each pushed a little more than the one below it; they lie one unit over each other
+    const lines = [e.y0 + h, PAD + HANGS[0], PAD + HANGS[1], e.y0], push = [0, sway * 0.3 / (HANGS[0] - HANGS[1]), sway * 0.7 / Math.max(20, PAD + HANGS[1] - e.y0)]; let moved = 0;
+    for (let i = 0; i < 3; i++) {
+      const low = lines[i], top = Math.min(low, lines[i + 1]), y = Math.min(e.y0 + h, low + (i ? 1 : 0)), t = low - MIDDLE - PAD; if (y - top < 0.5) continue;
+      c.save(); c.transform(1, 0, -push[i], 1, moved + push[i] * t, 0); c.drawImage(from, (offX + e.x0) * s, (offY + top) * s, w * s, (y - top) * s, e.x0 - AXIS - PAD, top - MIDDLE - PAD, w, y - top); c.restore(); moved += push[i] * (low - top);
+    }
+  }
+  c.restore();
 }
 
 /* ------------------------------------------------------------------ the skin */
@@ -33808,7 +34035,7 @@ function strap(c, skin, x0, y0, x1, y1, wide, dark) {
   c.restore();
 }
 
-return { viewOf, HEAD_H, headOf, headComing, warmHeads, sharpHead, aimHead, headEdge, neckSeen, headFace, inksFrom, skinOf, nearSkin, strap };
+return { viewOf, headLight, HEAD_H, headOf, headComing, warmHeads, sharpHead, aimHead, headEdge, neckSeen, headFace, headChin, inksFrom, skinOf, nearSkin, strap };
 });
 
 // ---- ./view/between.js ----
@@ -33821,6 +34048,10 @@ __def("./view/between.js", function () {
 // of the head goes on the picture (faces/<ID>-ways, 16 x 16 points a cell): both pictures are pushed along that way to where their points are
 // at this very degree, and only then laid over each other. At the drawn views themselves nothing is made: there the picture is what was drawn.
 // The graphics card does it, and nothing is ever read back from it: that held a match up for half a second a head.
+//
+// The ways say more than that (the user's "기존의 360사용하는데 3D처럼 보이게", 2026-12-24): when a head turns a little, a point goes the further the nearer it
+// is to us. So they are how deep every point of the picture lies, front and, from the view of the other side, back: a solid (solidFrom). With it the
+// same picture is seen tilted up or down, as that solid would be seen, and gets the light of the place: a lit side and a shaded one that stay where they are when he turns.
 
 /** Calm: 54 views once round to the right, every 5 degrees while the face is seen (to 90 on both sides), every 10 behind. In joy: 17, from 80 left to 80 right. */
 const ROUND = 54, JOY_TO = 80, CELLS = ROUND + (2 * JOY_TO) / 10 + 1;
@@ -33843,6 +34074,88 @@ const POINTS = 16, RAYS = 56;
 const edgesFrom = (d, cols) => Array.from({ length: CELLS }, (_, i) => Array.from({ length: RAYS }, (_2, k) =>
   d[((Math.floor(i / cols) * POINTS + Math.floor(k / POINTS)) * cols * POINTS + (i % cols) * POINTS + (k % POINTS)) * 4 + 2] / 2));
 
+/** A cell in units: how wide, where the axis of the neck and the middle of the head are on it (heads.js says the rest). */
+const CELL = 192, AXIS = 96, MIDDLE = 87;
+
+/* ------------------------------------------------------------------ how deep the pictures are */
+
+/** Points of the solid along a cell. */
+const FINE = 32;
+/** The degrees of the drawn views, and which one is seen from behind when cell i is seen from the front (in joy the back of his head is the calm one). */
+const DEGS = Array.from({ length: CELLS }, (_, i) => (i < 18 ? i * 5 : i < 36 ? 90 + (i - 18) * 10 : i < ROUND ? 270 + (i - 36) * 5 : ((i - ROUND) * 10 - JOY_TO + 360) % 360));
+const BACK = DEGS.map((d) => { const o = (d + 180) % 360; let k = 0; for (let i = 1; i < ROUND; i++) if (Math.abs(DEGS[i] - o) < Math.abs(DEGS[k] - o)) k = i; return k; });
+/** Where each point of the solid is, in units from the middle: how far, and on which ray (with parts). */
+const OUTW = new Float32Array(FINE * FINE), RAY = new Float32Array(FINE * FINE);
+for (let y = 0; y < FINE; y++) for (let x = 0; x < FINE; x++) { const X = ((x + 0.5) * CELL) / FINE - AXIS, Y = ((y + 0.5) * CELL) / FINE - MIDDLE; OUTW[y * FINE + x] = Math.hypot(X, Y); RAY[y * FINE + x] = ((Math.atan2(Y, X) / (2 * Math.PI) + 1) % 1) * RAYS; }
+/** From here on (parts of the way to the edge) the ways are not believed: the ground beside him is in them. The solid is rounded off to the edge. */
+const SURE = 0.76, ROUND_OFF = Math.sqrt(1 - SURE * SURE);
+/**
+ * The solid of a head from the pixels of the picture of his ways and his edges (edgesFrom): a job for each row of cells and step, `out` is whole after the last.
+ * out = { data, wide, high, cols }: r, a = how far a point is in front of the axis (units + 128, whole and rest), g = the same for the other side of
+ * the head behind it, b = how far out it is, 0.5 = on the edge.
+ */
+function solidFrom(d, cols, far) {
+  const wide = cols * FINE, rows = Math.ceil(CELLS / cols), out = { data: new Uint8Array(wide * rows * FINE * 4), wide, high: rows * FINE, cols, whole: false }, P2 = POINTS * POINTS;
+  // the depth at the points of the ways: what lies z in front of the axis goes 2 z sin(half the step) to the right from one view to the next
+  const z = new Float32Array(CELLS * P2), one = (i, k) => (d[((Math.floor(i / cols) * POINTS + Math.floor(k / POINTS)) * cols * POINTS + (i % cols) * POINTS + (k % POINTS)) * 4] - 128) / 7 / (2 * Math.sin((((i >= ROUND || (i >= 18 && i < 36)) ? 10 : 5) * Math.PI) / 360));
+  const first = (r) => { const l = [];
+    for (let i = r * cols; i < Math.min(CELLS, (r + 1) * cols); i++) {
+      // (the view lies between two steps; where they are small two more, or the whole numbers of the ways would be seen)
+      const joy = i >= ROUND, at = (n) => (joy ? Math.max(ROUND, Math.min(CELLS - 2, n)) : (n + ROUND) % ROUND), wide5 = !joy && (i < 18 || i >= 36);
+      l[0] = at(i - 1); l[1] = at(i); l[2] = at(i - 2); l[3] = at(i + 1); const w = wide5 ? [0.32, 0.32, 0.18, 0.18] : [0.5, 0.5, 0, 0], raw = new Float32Array(P2), even = new Float32Array(P2);
+      for (let k = 0; k < P2; k++) { let v = 0; for (let q = 0; q < 4; q++) if (w[q]) v += w[q] * one(l[q], k); raw[k] = v; }
+      for (let y = 0; y < POINTS; y++) for (let x = 0; x < POINTS; x++) { let v = 0, n = 0; for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) { const Y = y + b, X = x + a; if (X < 0 || Y < 0 || X >= POINTS || Y >= POINTS) continue; const g = (a ? 1 : 2.4) * (b ? 1 : 2.4); v += g * raw[Y * POINTS + X]; n += g; } even[y * POINTS + x] = v / n; }
+      // (evened out, a face is too much of a ball, and tilted it would smile or frown: across, it keeps its breadth, brows and mouth most, the nose less)
+      for (let k = 0; k < P2; k++) { const x = k % POINTS, y = (k - x) / POINTS, at2 = (n) => (n < 0 || n >= POINTS ? -99 : even[k - x + n]), m = Math.max(even[k], at2(x - 1), at2(x + 1)), m2 = Math.max(m, at2(x - 2), at2(x + 2)); z[i * P2 + k] = even[k] + (m - even[k]) * 0.55 + (m2 - m) * (y === 8 || y === 9 ? 0.4 : 0.8); }
+    } };
+  /** The depth of cell i at x, y (units from the middle). */
+  const deep = (i, x, y) => { const u = Math.max(0, Math.min(POINTS - 1.001, ((x + AXIS) * POINTS) / CELL - 0.5)), v = Math.max(0, Math.min(POINTS - 1.001, ((y + MIDDLE) * POINTS) / CELL - 0.5)), a = u | 0, b = v | 0, p = u - a, q = v - b, o = i * P2 + b * POINTS + a; return (z[o] * (1 - p) + z[o + 1] * p) * (1 - q) + (z[o + POINTS] * (1 - p) + z[o + POINTS + 1] * p) * q; };
+  const row = (r) => { const F = new Float32Array(RAYS + 1), B = new Float32Array(RAYS + 1);
+    for (let i = r * cols; i < Math.min(CELLS, (r + 1) * cols); i++) {
+      const e = far[i], o = BACK[i];
+      for (let k = 0; k <= RAYS; k++) { const w = ((k % RAYS) * 2 * Math.PI) / RAYS, m = e[k % RAYS] * SURE, x = m * Math.cos(w), y = m * Math.sin(w); F[k] = deep(i, x, y); B[k] = Math.min(F[k] - 6, -deep(o, -x, y)); }
+      // (one ray that is wrong would be a horn on the tilted head)
+      for (const l of [F, B]) for (let n = 0; n < 2; n++) { let was = l[RAYS - 1]; const one0 = l[0]; for (let k = 0; k < RAYS; k++) { const v = (was + 2 * l[k] + (k < RAYS - 1 ? l[k + 1] : one0)) / 4; was = l[k]; l[k] = v; } l[RAYS] = l[0]; }
+      for (let y = 0; y < FINE; y++) for (let x = 0; x < FINE; x++) {
+        const n = y * FINE + x, k = RAY[n] | 0, p = RAY[n] - k, edge = e[k % RAYS] * (1 - p) + e[(k + 1) % RAYS] * p, s = OUTW[n] / Math.max(20, edge); let f, b;
+        if (s < SURE) { const X = ((x + 0.5) * CELL) / FINE - AXIS, Y = ((y + 0.5) * CELL) / FINE - MIDDLE; f = deep(i, X, Y); b = Math.min(f - 6, -deep(o, -X, Y)); }
+        else { const F1 = F[k] * (1 - p) + F[k + 1] * p, B1 = B[k] * (1 - p) + B[k + 1] * p, m = (F1 + B1) / 2, g = Math.sqrt(Math.max(0, 1 - s * s)) / ROUND_OFF; f = m + (F1 - m) * g; b = m + (B1 - m) * g; }
+        const t = ((r * FINE + y) * wide + (i % cols) * FINE + x) * 4, v = Math.max(0, Math.min(254.99, f + 128)); out.data[t] = v | 0; out.data[t + 3] = Math.round((v - (v | 0)) * 255); out.data[t + 1] = Math.max(0, Math.min(255, Math.round(b + 128))); out.data[t + 2] = Math.min(255, Math.round(s * 127.5));
+      }
+    } };
+  return { out, jobs: [...Array.from({ length: rows }, (_, r) => () => first(r)), ...Array.from({ length: rows }, (_, r) => () => { row(r); if (r === rows - 1) out.whole = true; })] };
+}
+
+/**
+ * How a head nods: about a point low in the neck (units before the axis, above the middle), so that it goes forward when he looks down and back when he looks up.
+ * All that is above the line of his jaw (its height at the axis, and how much it falls to the front) tilts, and below it less and less over so many units:
+ * the neck bends, and its root stays where it is.
+ */
+const NOD = Object.freeze({ before: -12, above: -70, jaw: -62, falls: 0.24, soft: 40 });
+/** Where the point (x to the right, y down, z towards us, units from the middle) of a head seen from `yaw` lies when it is tilted: writes x, y, z into o. */
+function tilted(o, x, y, z, sy, cy, pitch) {
+  const f = x * sy + z * cy, side = x * cy - z * sy, d = -y - NOD.jaw + NOD.falls * f, q = Math.max(0, Math.min(1, 1 + d / NOD.soft)), a = pitch * q * q * (3 - 2 * q), c = Math.cos(a), s = Math.sin(a), F = f - NOD.before, U = -y - NOD.above;
+  const f1 = F * c - U * s + NOD.before; o[0] = f1 * sy + side * cy; o[1] = -(U * c + F * s + NOD.above); o[2] = f1 * cy - side * sy; return o;
+}
+
+/**
+ * What counts as neither lit nor shaded in each cell: the mean of the light on his skin (so its tone stays what it is, whichever way he looks). px = the
+ * sheet, POINTS px a cell (r g b a ...), solid = solidFrom's.
+ */
+function neutral(px, solid) {
+  const cols = solid.cols, d = solid.data, o = new Float32Array(CELLS), q = FINE / POINTS, dep = (i, x, y) => { const c = ((Math.floor(i / cols) * FINE + Math.max(0, Math.min(FINE - 1, y))) * solid.wide + (i % cols) * FINE + Math.max(0, Math.min(FINE - 1, x))) * 4; return d[c] + d[c + 3] / 255; }, e = (2 * CELL) / FINE;
+  for (let i = 0; i < CELLS; i++) { let v = 0, n = 0;
+    for (let y = 0; y < POINTS; y++) for (let x = 0; x < POINTS; x++) {
+      const t = ((Math.floor(i / cols) * POINTS + y) * cols * POINTS + (i % cols) * POINTS + x) * 4; if (px[t + 3] < 200 || 0.3 * px[t] + 0.59 * px[t + 1] + 0.11 * px[t + 2] < 85 || px[t] < px[t + 2] * 1.15) continue;
+      const X = x * q + (q >> 1), Y = y * q + (q >> 1), a = dep(i, X - 1, Y) - dep(i, X + 1, Y), b = dep(i, X, Y + 1) - dep(i, X, Y - 1), l = (a * LIGHT[0] + b * LIGHT[1] + e * LIGHT[2]) / Math.hypot(a, b, e), m = Math.max(0, Math.min(1, (l + 0.35) / 1.35)); v += m * m * (3 - 2 * m); n += 1;
+    }
+    o[i] = n > 6 ? v / n : 0.6; }
+  return o;
+}
+
+/** To the light: right, up, towards us. The one of the whole game: the shadows on the grass (pen.js SUN) fall away from it. */
+const LIGHT = Object.freeze([0.6, 0.62, 0.5]);
+
 /* ------------------------------------------------------------------ on the graphics card */
 
 const VERTEX = 'attribute vec2 p; varying highp vec2 at; void main() { at = vec2(p.x, 1.0 - p.y); gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0); }';
@@ -33854,22 +34167,122 @@ void main() {
   vec2 go = (texture2D(ways, w.xy + clamp((at - room.x) / room.y, 0.5 / 16.0, 15.5 / 16.0) * w.zw).rg * 255.0 - 128.0) / 7.0 / 192.0 * room.y;
   gl_FragColor = from(A, a, at - go * t) * (1.0 - t) + from(B, b, at + go * (1.0 - t)) * t;
 }`;
-/** So many pictures stay on the card: the sheets of two teams, their ways, and the large views of one or two. */
-const SLOTS = 40;
+// The same view as a solid in the light. All in units from the middle of the head: x to the right, y up, z towards us. sa, sb = the cells of the solid; yaw = sin, cos of
+// the view; tip = sin, cos of the tilt and itself; light = to the light, seen from the picture; power = how much of it, how much edge light, how dark the thrown shade is
+const f1 = (v) => (Number.isInteger(v) ? `${v}.0` : `${v}`);
+const DEEP = `precision highp float; varying highp vec2 at; uniform sampler2D A, B, ways, solid; uniform vec4 a, b, w, sa, sb; uniform vec2 room, yaw; uniform float t, tip, aside; uniform vec3 light; uniform vec4 power;
+const vec2 MID = vec2(${f1(AXIS)}, ${f1(MIDDLE)}); const float CELL = ${f1(CELL)};
+vec4 from(sampler2D s, vec4 c, vec2 q) { return q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0 ? vec4(0.0) : texture2D(s, c.xy + q * c.zw); }
+vec4 color(vec2 p) {
+  vec2 q = (vec2(p.x, -p.y) + MID) / CELL, o = room.x + q * room.y;
+  vec2 go = (texture2D(ways, w.xy + clamp(q, 0.5 / 16.0, 15.5 / 16.0) * w.zw).rg * 255.0 - 128.0) / 7.0 / 192.0 * room.y;
+  return from(A, a, o - go * t) * (1.0 - t) + from(B, b, o + go * (1.0 - t)) * t;
+}
+// front, back, how far out (1 = the edge)
+vec3 body(vec2 p) {
+  vec2 q = clamp((vec2(p.x, -p.y) + MID) / CELL, 0.5 / ${f1(FINE)}, 1.0 - 0.5 / ${f1(FINE)}); vec4 v = mix(texture2D(solid, sa.xy + q * sa.zw), texture2D(solid, sb.xy + q * sb.zw), t);
+  // (outside the cell it goes on as at its border, further and further out)
+  return vec3(v.r * 255.0 + v.a - 128.0, v.g * 255.0 - 128.0, v.b * 2.0 * max(1.0, length(p) / max(length(q * CELL - MID), 1.0)));
+}
+float under; float turn;
+// the point of the level head that the tilted one has at p; under = how far above the line of the jaw, turn = how much of the tilt it has
+vec3 level(vec3 p) {
+  float f = p.x * yaw.x + p.z * yaw.y - ${f1(NOD.before)}, s = p.x * yaw.y - p.z * yaw.x, u = p.y - ${f1(NOD.above)}, c = cos(tip), n = sin(tip);
+  under = u * c - f * n + ${f1(NOD.above)} - ${f1(NOD.jaw)} + ${f1(NOD.falls)} * (f * c + u * n + ${f1(NOD.before)});
+  turn = tip * smoothstep(-${f1(NOD.soft)}, 0.0, under); c = cos(turn); n = sin(turn);
+  float g = f * c + u * n + ${f1(NOD.before)}; return vec3(g * yaw.x + s * yaw.y, u * c - f * n + ${f1(NOD.above)}, g * yaw.y - s * yaw.x);
+}
+// how far outside the solid
+float off(vec3 p) { vec3 b = body(p.xy); return max(max(p.z - b.x, b.y - p.z), (b.z - 1.0) * length(p.xy) / max(b.z, 0.2)); }
+float light1(vec3 c) { return dot(c, vec3(0.3, 0.59, 0.11)); }
+// The colour of the top of him at q, a point of the level head: up = how much of it is new to us. Past his level edge there is no picture. There the hair beside it goes on
+// over the crown, laid back on itself and a little aside, as large as it is; far = how far round he is there (rad, 1.57 = the level edge)
+vec4 crown(vec3 q, vec4 c, float up) {
+  vec3 v = vec3(q.xy, q.z + 8.0 * yaw.y), b = body(q.xy); float r = length(v.xy), l = length(v), far = atan(r, v.z), e = max(0.0, far - 1.0973);
+  if (e > 0.0 && r > 1.0) {
+    vec2 d = v.xy / r; float to = min(r, l * 0.89); vec4 near = color(d * mix(r, to, up));
+    float a = e * 0.3; vec2 g = vec2(d.x * cos(a) - d.y * sin(a), d.x * sin(a) + d.y * cos(a)); vec4 m = color(g * l * (0.89 - 0.5 * min(e, 0.9)));
+    // (its strands are taken from there and not its colour: whose hair is short has his brow there)
+    near.rgb *= mix(1.0, clamp(light1(m.rgb) / max(light1(near.rgb), 0.02), 0.45, 1.3), smoothstep(0.0, 0.12, e)); c = mix(c, near, up);
+  }
+  // where the hair meets his edge there is skin, and none behind it: his temple is hair. It is looked for further up along the edge
+  float side = max(smoothstep(0.88, 0.97, b.z), smoothstep(2.0, -4.0, q.z - (b.x + b.y) * 0.5)) * smoothstep(12.0, 30.0, q.y) * smoothstep(0.02, 0.2, abs(tip)) * smoothstep(0.17, 0.26, light1(c.rgb) / max(c.a, 0.05));
+  if (side > 0.0 && r > 1.0) {
+    vec2 d = v.xy / r; float n = d.x > 0.0 ? 1.0 : -1.0, had = 0.0, skin = max(light1(c.rgb) / max(c.a, 0.05), 0.1); vec4 o = vec4(0.0);
+    for (int i = 1; i <= 7; i++) { float a = n * float(i) * 0.11; vec4 h = color(vec2(d.x * cos(a) - d.y * sin(a), d.x * sin(a) + d.y * cos(a)) * min(r, l * 0.89) * 0.97); float g = smoothstep(0.55, 0.35, light1(h.rgb) / skin) * step(0.97, h.a) * max(0.0, 1.0 - had / 2.0); o += h * g; had += g; }
+    if (had > 0.0) c = mix(c, o / had, side * min(1.0, had));
+  }
+  return c;
+}
+void main() {
+  vec2 p = ((at - room.x) / room.y) * CELL - MID; p = vec2(p.x - aside, -p.y); vec3 q; vec4 c; float back = 0.0;
+  if (tip == 0.0) { q = level(vec3(p, body(p).x)); c = color(p); }
+  else {
+    if (length(p) > 132.0) { gl_FragColor = vec4(0.0); return; }
+    float z = 104.0, was = 104.0, best = 1e3, zb = 0.0; bool hit = false;
+    for (int i = 0; i < 18; i++) { float o = off(level(vec3(p, z))); if (o < best) { best = o; zb = z; } if (o < 0.0) { hit = true; break; } was = z; z -= 11.5; }
+    if (hit) { for (int i = 0; i < 6; i++) { float m = (was + z) * 0.5; if (off(level(vec3(p, m))) < 0.0) z = m; else was = m; } q = level(vec3(p, z));
+      float s = body(q.xy).z, up = smoothstep(0.02, 0.25, abs(tip)) * smoothstep(0.42, 0.85, q.y / max(length(q.xy), 1.0)); c = crown(q, color(q.xy), up);
+      // (at the back of his neck the folds of the picture are evened out across)
+      up = step(yaw.y, -0.5) * smoothstep(-26.0, -16.0, under) * smoothstep(8.0, -2.0, under) * smoothstep(0.02, 0.2, abs(tip)) * smoothstep(30.0, 20.0, abs(q.x)); if (up > 0.0) { vec4 o = c; for (int i = 1; i <= 3; i++) { vec2 w = vec2(float(i) * 3.4, 0.0); o += color(q.xy - w) + color(q.xy + w); } c = mix(c, o / 7.0, up * 0.85); }
+      // (and under the jaw the skin goes on where on the level picture there was nothing between chin and neck)
+      float f = dot(q.xz, yaw), low = smoothstep(-40.0, 6.0, under), gap = smoothstep(6.0, 16.0, f) * smoothstep(0.34, 0.5, abs(yaw.x)) * smoothstep(16.0, 4.0, under) * smoothstep(0.02, 0.2, abs(tip)) * smoothstep(1.0, 0.95, s);
+      if (gap > 0.0) {
+        // from before him back into the neck: what lies behind the bright edge of the neck is his throat, and goes on to the front; the edge itself goes under in it.
+        // (The same few points for a whole row, or there would be stripes)
+        float n = sign(q.x), had = 0.0, none = 0.0, k1 = 0.0, k2 = 0.0, k3 = 0.0; vec4 o = vec4(0.0);
+        for (int i = 0; i < 16; i++) { vec4 h = color(vec2(n * (46.0 - 4.0 * float(i)), q.y)); float k = smoothstep(0.10, 0.2, light1(h.rgb)) * smoothstep(0.8, 0.97, h.a), g = k * k1 * k2 * k3 * max(0.0, 1.0 - had / 4.0); o += h * g; had += g; k3 = k2; k2 = k1; k1 = k; }
+        for (int i = 0; i < 6; i++) { vec4 h = color(q.xy + vec2(n * float(i) * 2.4, 0.0)); none += (1.0 - smoothstep(0.10, 0.2, light1(h.rgb)) * smoothstep(0.8, 0.97, h.a)) / 5.0; }
+        if (had > 0.05) c = mix(c, vec4(o.rgb / had * 0.95, 1.0), gap * min(1.0, had) * mix(min(1.0, none) * smoothstep(2.0, -6.0, under), 1.0, smoothstep(0.97, 0.6, min(c.a, light1(c.rgb) * 6.0))));
+        c *= 1.0 - gap * smoothstep(-1.5, 1.5, f - mix(36.0, 80.0, low));
+      } }
+    // (past the edge: what the picture has as far past its own edge, the loose hair and the seam)
+    else { q = level(vec3(p, zb)); float r = length(q.xy); vec3 b = body(q.xy); vec3 on = q; if (b.z < 1.0) q.xy *= (r / max(b.z, 0.2) + best) / max(r, 1.0); c = color(q.xy);
+      float up = smoothstep(0.02, 0.25, abs(tip)) * smoothstep(0.42, 0.85, q.y / max(r, 1.0)) * smoothstep(3.0, 0.0, best); c = crown(on, c, up); c *= mix(1.0, smoothstep(7.0, 2.5, best), smoothstep(0.02, 0.25, abs(tip)) * smoothstep(0.42, 0.85, q.y / max(length(q.xy), 1.0))); }
+    vec3 b = body(q.xy); back = step(q.z, (b.x + b.y) * 0.5);
+  }
+  if (c.a < 0.004) { gl_FragColor = vec4(0.0); return; }
+  if (power.x == 0.0) { gl_FragColor = c; return; }
+  // which way the solid faces there, turned with it into the light of the place
+  float e = 7.0; vec3 l = body(q.xy - vec2(e, 0.0)), r = body(q.xy + vec2(e, 0.0)), d = body(q.xy - vec2(0.0, e)), u = body(q.xy + vec2(0.0, e));
+  vec3 n = back > 0.5 ? vec3(r.y - l.y, u.y - d.y, -2.0 * e) : vec3(l.x - r.x, d.x - u.x, 2.0 * e); n = normalize(n);
+  float f = n.x * yaw.x + n.z * yaw.y, s = n.x * yaw.y - n.z * yaw.x, g = f * cos(turn) - n.y * sin(turn); n = vec3(g * yaw.x + s * yaw.y, n.y * cos(turn) + f * sin(turn), g * yaw.y - s * yaw.x);
+  vec3 k = c.rgb / c.a; float hair = 1.0 - smoothstep(0.16, 0.34, light1(k)), lam = dot(n, light);
+  float lit = smoothstep(-0.35, 1.0, lam);
+  // hair throws its shade on the skin that lies behind it, away from the light
+  vec2 to = normalize(light.xy); float over = 0.0;
+  for (int i = 1; i <= 4; i++) { vec4 h = color(q.xy + to * float(i) * 4.0); over += h.a * (1.0 - smoothstep(0.10, 0.26, light1(h.rgb))) * 0.25; }
+  // and the jaw on the neck
+  float neck = smoothstep(3.0, -9.0, under) * (1.0 - 0.55 * smoothstep(-14.0, -50.0, under)) * (0.65 + 0.35 * yaw.y);
+  float m = 1.0 + power.x * (lit - power.w) - (1.0 - hair) * power.z * (0.8 * over * over + neck);
+  // (shade is warm on skin; and light never burns out: what is bright already gains less)
+  k = m < 1.0 ? k * pow(vec3(max(m, 0.25)), vec3(0.88, 1.04, 1.12)) : 1.0 - pow(1.0 - min(k, 1.0), vec3(m));
+  k += hair * power.y * (0.55 * smoothstep(0.35, 1.0, lam) + smoothstep(0.55, 0.05, n.z) * smoothstep(0.1, 0.8, lam)) * vec3(0.95, 1.0, 1.08) * smoothstep(0.03, 0.10, light1(k));
+  gl_FragColor = vec4(min(k, 1.0) * c.a, c.a);
+}`;
+/** So many pictures stay on the card: the sheets of two teams, their ways and solids, and the large views of one or two. */
+const SLOTS = 56;
 /**
  * Returns draw(n, a, b, ways, w, t, pad, cell) -> a canvas with the view in its upper left corner, n x n px, until the next call; null once the
  * card has gone. a, b = { pic, at }: a picture and [x, y, wide, high] of the cell on it (0 .. 1); w = the same on the picture `ways`. Null instead of all this without a card.
- * most = the largest n.
+ * most = the largest n. as = the view as a solid in the light, or null for the picture as it is: { solid (solidFrom), sa, sb = the places of its two cells, sy, cy = sine
+ * and cosine of the view, pitch, aside = how far to the right in the cell he is put (units), lx, ly, lz = to the light, power }; draw.deep = whether the card can do that;
+ * draw.soft = there is no card but the processor does its work.
  */
 function onCard(most) {
   const cv = document.createElement('canvas'); cv.width = cv.height = most;
   const gl = cv.getContext('webgl', { alpha: true, antialias: false, depth: false, stencil: false }); if (!gl || typeof gl.createShader !== 'function') return null;
-  const part = (kind, text) => { const s = gl.createShader(kind); gl.shaderSource(s, text); gl.compileShader(s); return s; }, prog = gl.createProgram();
-  gl.attachShader(prog, part(gl.VERTEX_SHADER, VERTEX)); gl.attachShader(prog, part(gl.FRAGMENT_SHADER, PIXEL)); gl.linkProgram(prog);
-  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return null;
-  gl.useProgram(prog); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW);
-  const P = gl.getAttribLocation(prog, 'p'); gl.enableVertexAttribArray(P); gl.vertexAttribPointer(P, 2, gl.FLOAT, false, 0, 0);
-  const U = Object.fromEntries(['a', 'b', 'w', 'room', 't'].map((n) => [n, gl.getUniformLocation(prog, n)])); ['A', 'B', 'ways'].forEach((n, i) => gl.uniform1i(gl.getUniformLocation(prog, n), i));
+  const part = (kind, text) => { const s = gl.createShader(kind); gl.shaderSource(s, text); gl.compileShader(s); return s; };
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+  /** One way of drawing: its uniforms by name. */
+  const way = (pixel, names, pics) => {
+    const prog = gl.createProgram(); gl.attachShader(prog, part(gl.VERTEX_SHADER, VERTEX)); gl.attachShader(prog, part(gl.FRAGMENT_SHADER, pixel)); gl.bindAttribLocation(prog, 0, 'p'); gl.linkProgram(prog);
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) { console.warn('[heads]', gl.getProgramInfoLog(prog)); return null; }
+    gl.useProgram(prog); const U = Object.fromEntries(names.map((n) => [n, gl.getUniformLocation(prog, n)])); pics.forEach((n, k) => gl.uniform1i(gl.getUniformLocation(prog, n), k)); return { prog, U };
+  };
+  const flat = way(PIXEL, ['a', 'b', 'w', 'room', 't'], ['A', 'B', 'ways']); if (!flat) return null;
+  // (no solid on a card that cannot do it: then the heads are as flat as they came)
+  const deep = way(DEEP, ['a', 'b', 'w', 'sa', 'sb', 'room', 't', 'yaw', 'tip', 'aside', 'light', 'power'], ['A', 'B', 'ways', 'solid']); let used = null;
   gl.disable(gl.BLEND); gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
   const slots = [];
   const bind = (unit, src) => {
@@ -33877,20 +34290,24 @@ function onCard(most) {
     if (had >= 0) { const s = slots.splice(had, 1)[0]; slots.push(s); gl.bindTexture(gl.TEXTURE_2D, s.tex); return; }
     const s = slots.length < SLOTS ? { tex: gl.createTexture() } : slots.shift(); s.src = src; slots.push(s); gl.bindTexture(gl.TEXTURE_2D, s.tex);
     for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+    if (src.data) { gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, src.wide, src.high, 0, gl.RGBA, gl.UNSIGNED_BYTE, src.data); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true); return; }
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src);
   };
-  const draw = (n, a, b, ways, w, t, pad, cell) => {
+  const draw = (n, a, b, ways, w, t, pad, cell, as = null) => {
     if (gl.isContextLost()) return null;
+    const { prog, U } = as && deep ? deep : flat; if (used !== prog) gl.useProgram((used = prog));
+    if (prog !== flat.prog) { bind(3, as.solid); gl.uniform4fv(U.sa, as.sa); gl.uniform4fv(U.sb, as.sb); gl.uniform2f(U.yaw, as.sy, as.cy); gl.uniform1f(U.tip, as.pitch); gl.uniform1f(U.aside, as.aside); gl.uniform3f(U.light, as.lx, as.ly, as.lz); gl.uniform4fv(U.power, as.power); }
     bind(0, a.pic); bind(1, b.pic); bind(2, ways); gl.viewport(0, most - n, n, n);
     gl.uniform4fv(U.a, a.at); gl.uniform4fv(U.b, b.at); gl.uniform4fv(U.w, w); gl.uniform2f(U.room, pad / (cell + 2 * pad), cell / (cell + 2 * pad)); gl.uniform1f(U.t, t); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     return cv;
   };
+  draw.deep = !!deep; const info = gl.getExtension('WEBGL_debug_renderer_info'); draw.soft = !!info && /swiftshader|llvmpipe|softpipe|software|basic render/i.test(String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)));
   /** The pictures that are not needed any more leave the card. */
   draw.drop = (src) => { const i = slots.findIndex((s) => s.src === src); if (i >= 0) gl.deleteTexture(slots.splice(i, 1)[0].tex); };
   return draw;
 }
 
-return { ROUND, GLAD, FROM, nearest, POINTS, edgesFrom, onCard };
+return { ROUND, GLAD, FROM, nearest, POINTS, edgesFrom, CELL, FINE, solidFrom, NOD, tilted, neutral, LIGHT, onCard };
 });
 
 // ---- ./notices.js ----
@@ -34209,7 +34626,7 @@ __def("./version.js", function () {
 'use strict';
 // version.js - written by tools/stamp-version.mjs; do not edit by hand. The version of the files in game/
 // (update.js compares it with version.json on the server).
-const VERSION = 'bed1cc3cd41a';
+const VERSION = '085c1850d393';
 
 return { VERSION };
 });
@@ -38016,7 +38433,7 @@ const { GOLD, FIELD: GREEN, INK, LAB, PAPER } = __req("./palette.js");
 const { STYLE_IDS, styleLogoSVG } = __req("./playstyle.js");
 const { Actors } = __req("./view/actors.js");
 const { CAM, Camera, camFor } = __req("./view/camera.js");
-const { BALL_PX, KY, MAN, SHADE_W, drawBall, drawMan, inksOf, shadeMan } = __req("./view/figure.js");
+const { BALL_PX, KY, MAN, SHADE_W, drawBall, drawMan, inksOf, shadeMan, shadowsAt } = __req("./view/figure.js");
 const { pitchLines } = __req("./view/ground.js");
 const { createScenery } = __req("./view/scenery.js");
 
@@ -38057,7 +38474,7 @@ const DRY = '#b3b3b3';
 /** Names and gauge stand on dark pills as the bars of the menus do; the other side's man with the ball on a red one. */
 const PLATE = 'rgba(18,18,18,.86)', PLATE_OPP = 'rgba(122,24,34,.92)';
 const pill = (c, x, y, w, h) => { const r = h / 2; c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); };
-const SHADE = 'rgba(0,0,0,.4)', TAU = Math.PI * 2;
+const TAU = Math.PI * 2;
 
 /**
  * A view of a match in `box` (it puts its own elements first in it and leaves the others alone). options:
@@ -38211,13 +38628,17 @@ class MatchView {
       const seen = (m) => m.x > v.x - 6 && m.x < v.x + v.w + 6 && m.y > v.y - 3 && m.y < v.y + v.h + 12;
       this.reach(c, f);
       this.falls(c, f, K);
-      // (all shadows are one stroke: where two meet it gets no darker)
-      c.strokeStyle = SHADE; c.lineWidth = SHADE_W; c.lineCap = c.lineJoin = 'round'; c.beginPath();
-      for (const m of A.men) { m.unseen = !seen(m); if (!m.unseen) shadeMan(c, m.j); }
-      // the ball's own lies under it on the grass and runs away to the left and down as it rises
+      // (all shadows are one stroke at a time: where two meet it gets no darker. The ball's own lies under it on the grass and runs away to the left and
+      // down as it rises)
+      for (const m of A.men) m.unseen = !seen(m);
       const wide = 1 + Math.min(0.5, B.z * 0.05), sx = B.x - 0.12 - B.z * 1.15, sy = B.y + 0.12 + B.z * 0.42;
-      for (const [dy, l] of [[-0.2, 0.5], [0, 0.72], [0.2, 0.5]]) { c.moveTo(sx - l * wide, sy + dy * wide); c.lineTo(sx + l * wide, sy + dy * wide); }
-      c.stroke();
+      c.lineCap = c.lineJoin = 'round';
+      for (const [w, a, top] of shadowsAt(K, this.fine)) {
+        c.strokeStyle = `rgba(0,0,0,${a})`; c.lineWidth = SHADE_W * w; c.beginPath();
+        for (const m of A.men) if (!m.unseen) shadeMan(c, m.j, top);
+        for (const [dy, l] of [[-0.2, 0.5], [0, 0.72], [0.2, 0.5]]) { c.moveTo(sx - l * wide, sy + dy * wide); c.lineTo(sx + l * wide, sy + dy * wide); }
+        c.stroke();
+      }
       this.ring(c, f, K);
       // whoever stands further down is nearer to us - but in a crowd the man with the ball and my own man are not lost behind
       // someone who is only a step nearer. Nor is the ball: it lies over the feet of men a step in front of it, and who stands
@@ -38593,15 +39014,36 @@ const A = AT, LEFT = 0, RIGHT = 1;
 /**
  * Where a running man looks: now along his way, now at the ball, and again (the user's "이동방향을 바라봤다가 공방향 바라봤다가 반복", 2026-12-23).
  * way, ball: how long each time (s, from .. to); own: the same for the man with the ball at his feet, whose eyes only drop to it; far: so far round
- * the head goes (rad); quick: how briskly it turns, soft at both ends, and never faster than top (rad/s).
+ * the head goes (rad); quick: how briskly it turns, now: to a ball that comes to him, soft at both ends, and never faster than top (rad/s); heavy: so fast it gains and loses speed at the most (rad/s2).
  */
-const EYES = { way: [0.55, 1.1], ball: [0.7, 1.5], own: { way: [0.7, 1.3], ball: [0.3, 0.5] }, far: 1.2, quick: 16, top: 8.5, runs: 1.6 };
+const EYES = { way: [0.55, 1.1], ball: [0.7, 1.5], own: { way: [0.7, 1.3], ball: [0.3, 0.5] }, far: 1.2, quick: 11, now: 16, top: 8.5, heavy: 170, runs: 1.6 };
+/**
+ * And up and down (the user's "얼굴이 위도 보고 아래도보게", 2026-12-24), in rad, up is more: high, low = as far as a head goes; own = the man with the ball at his feet
+ * [ahead of him, at the ball]; still = so little it may change before he follows, or he would nod at every touch; calm, quick = how briskly, by himself
+ * and in an act (three soft steps of 1/8 s one after the other, slower than the turn: he turns first and lifts his chin after it, the user's "고개 올리거나 내릴때
+ * 부자연스러워"); dip = how far the chin goes down in the middle of a quick turn; leans = so much of it his trunk takes: back at a high ball, forward over one at his feet.
+ */
+const CHIN = { high: 0.5, low: -0.46, own: [-0.13, -0.27], still: 0.09, calm: 8, quick: 11, dip: 0.06, leans: 0.24 };
+/** A look over the shoulder before a pass comes: so long before it at the least (s), and so long it takes (s). */
+const GLANCE = { before: 1.05, takes: 0.42 };
+/**
+ * Takes s = [where, how fast, how much faster] on towards `to` in dt seconds: soft at the beginning, quick in the middle, soft at the end, and never past it.
+ * (Worked out, not added up: it is the same on a screen with 60 pictures a second, with 144, and in a replay that runs slowly.)
+ */
+function ease(s, to, w, dt) {
+  const c0 = s[0] - to, c1 = s[1] + w * c0, c2 = (s[2] + 2 * w * s[1] + w * w * c0) / 2, e = Math.exp(-w * dt), x = c0 + (c1 + c2 * dt) * dt, v = c1 + 2 * c2 * dt;
+  s[0] = to + x * e; s[1] = (v - w * x) * e; s[2] = (2 * c2 - 2 * w * v + w * w * x) * e;
+}
+/** A push that takes such an s as far as `far` before it comes back (e.g. a landing). */
+const knock = (s, w, far) => { s[2] += (far * w * w) / 0.2707; };
 const IDLE_HIPS = [[A.la, -0.5], [A.ra, -0.5], [A.lo, 0.72], [A.ro, 0.72], [A.le, 1.75], [A.re, 1.75]];
 const FOOT = [[A.lf, A.lr, A.lz, A.lh, A.ly], [A.rf, A.rr, A.rz, A.rh, A.ry]];
 /** Nothing of a body goes faster than this by itself (body metres or rad a second): what an act asks for at once, it gets as fast as muscles can. */
 const FASTEST = POSE.map((k) => ({ hz: 4.5, hf: 4, hr: 4, lean: 11, tilt: 11, turn: 12, hips: 14, nod: 10, look: 22, la: 15.5, ra: 15.5, lo: 12, ro: 12, le: 19, re: 19, lf: 13, rf: 13, lr: 11, rr: 11, lz: 13, rz: 13, lh: 26, rh: 26, ly: 20, ry: 20 })[k]);
 const IS_FOOT = POSE.map((k) => (/^l[frzhy]$/.test(k) ? 0 : /^r[frzhy]$/.test(k) ? 1 : -1));
 const STAND = poseOf();
+/** So far round the head goes on the neck (rad), from the way he faces. */
+const NECK = 1.35;
 
 /** How fast a body takes over a new act, and how fast it lets go of an old one (s). */
 const INTO = { charge: 0.07, pass: 0.03, long: 0.034, shot: 0.034, finesse: 0.034, volley: 0.04, header: 0.045, trap: 0.045, tackle: 0.045, slide: 0.06, block: 0.045, dive: 0.05, catch: 0.05, parry: 0.04, punch: 0.04, throw: 0.06, punt: 0.05, fall: 0.07, stumble: 0.06, cheer: 0.13, sad: 0.22 };
@@ -38626,6 +39068,7 @@ class Body {
     this.q = poseOf(); this.p = poseOf(); this.off = new Float64Array(POSE.length); this.tau = OUT_OF;
     this.feet = [0, 1].map(() => ({ on: true, rush: 0, X: 0, Y: 0, yaw: 0, lift: 0, f0: 0, r0: 0, z0: 0, h0: 0, y0: 0, w0: 0, new: false, f: 0, r: 0, z: 0, h: 0, y: 0 })); this.tmp = [0, 0, 0];
     this.hands = [{ x: 0, y: 0, z: 0, w: 0 }, { x: 0, y: 0, z: 0, w: 0 }];
+    this.head3 = new Float64Array(3); this.chin3 = new Float64Array(3); this.jolt = new Float64Array(3); this.side3 = new Float64Array(3); this.chin = null;
     this.x = NaN; this.seed = hash(`steps${i}`) % 1000 / 1000; this.wear({ id: `m${i}` }, i);
   }
 
@@ -38642,7 +39085,7 @@ class Body {
   /** He stands here at once: a kick-off, a cut. */
   place(p) {
     this.x = p.x; this.y = p.y; this.a = this.aim = facing(p.dir); this.vx = p.vx || 0; this.vy = p.vy || 0; this.ax = 0; this.ay = 0; this.turning = 0;
-    this.ph = this.pace = this.seed; this.dph = 0; this.drop = 0; this.fx = this.fy = 0; this.sx = this.vx; this.sy = this.vy; this.wait = 0; this.wasLeft = false; this.act = null; this.jump = 0; this.turnTo = 0; this.bf = this.hx = undefined; this.name = ''; this.old = ''; this.rise = 9; this.lies = false; this.up = 0; this.hold = 0; this.guard = this.gk ? 0.5 : 0; this.alert = 0; this.nod = 0; this.see = 0; this.stare = null; this.gaze = this.a; this.gazeV = 0; this.eyes = this.seed < 0.5 ? 1 : 0; this.eyeT = 0.2 + this.seed; this.looks = 0; this.farWas = NaN; this.seeSide = 1; this.dive = null; this.cut = true; this.kickW = 0;
+    this.ph = this.pace = this.seed; this.dph = 0; this.drop = 0; this.fx = this.fy = 0; this.sx = this.vx; this.sy = this.vy; this.wait = 0; this.wasLeft = false; this.act = null; this.jump = 0; this.turnTo = 0; this.bf = this.hx = undefined; this.name = ''; this.old = ''; this.rise = 9; this.lies = false; this.up = 0; this.hold = 0; this.guard = this.gk ? 0.5 : 0; this.alert = 0; this.nod = 0; this.see = 0; this.stare = null; this.gaze = this.a; this.head3.fill(0); this.chin3.fill(0); this.jolt.fill(0); this.side3.fill(0); this.snap = true; this.lift = 0; this.follows = 0; this.steady = 1; this.waySide = 1; this.glance = 0; this.told = false; this.looked = this.aimed = this.a; this.lookV = 0; this.air = 0; this.braced = false; this.hit = false; this.down = false; this.j.sway = 0; this.eyes = this.seed < 0.5 ? 1 : 0; this.eyeT = 0.2 + this.seed; this.looks = 0; this.farWas = NaN; this.seeSide = 1; this.dive = null; this.cut = true; this.kickW = 0;
     this.gf = 1; this.gr = 0; this.ahead = 0; this.effort = 0; this.half = 0;
     this.brace = 0; this.went = false; this.v = 0; this.run = 0; this.moved = 0; this.ox = this.oy = 0; this.level = 0; this.levelAt = 0; this.guess = null; this.pin = null; this.bx = this.by = 0; this.set = 0; this.hop = 0; this.meet = null; this.wx = 0; this.sideways = 0; this.idle = 0; this.tired = 0; this.lungs = this.seed * 9; this.shx = this.shy = 0; this.handW = 0; this.own = null; this.t = 0;
     this.ca = Math.cos(this.a); this.sa = Math.sin(this.a);
@@ -38766,8 +39209,13 @@ class Body {
     }
     if (this.hold > 0) { const h = this.hold; for (const [k, t] of [[A.la, 0.72], [A.ra, 0.72], [A.lo, 0.12], [A.ro, 0.12], [A.le, 1.55], [A.re, 1.55]]) q[k] = lerp(q[k], t, h); }
     this.watch(dt, ball, mood);
+    if (!mood) q[A.lean] -= CHIN.leans * this.chin3[0] * (1 - 0.5 * run);
     // (his head is still while his shoulders swing: figure.js turns it with them by 0.4 of their turn)
+    // (the shoulders come after the head, a moment later and a little of the way)
+    this.follows += (0.16 * this.see * (1 - 0.6 * run) - this.follows) * part(dt, 0.13); q[A.turn] += this.follows;
     q[A.look] = this.see - 0.34 * q[A.turn]; q[A.nod] = this.nod - q[A.lean] * 0.45;
+    // (his hips go up and down with every step, his head hardly: the neck takes a part of it back)
+    this.steady += ((mood || this.lies || this.rise < 9 ? 0 : 1) - this.steady) * part(dt, 0.08); this.j.bob = this.steady * (0.018 * run - 0.005 * walk) * beat; this.breath = breath;
   }
 
   /** Where he looks: sets see (rad from the way he faces) and nod. Who stands watches the ball; who runs looks along his way and at the ball by turns. */
@@ -38777,18 +39225,58 @@ class Body {
     // (a ball right behind him: over the shoulder he looks over already, not round to the other and back)
     if (Math.abs(to) > 2.3) to = this.seeSide * Math.abs(to); else if (Math.abs(to) > 0.2) this.seeSide = Math.sign(to);
     const runs = this.v > EYES.runs && !(this.guard > 0.5);
-    if (!runs || (mood && mood !== 'cheer' && mood !== 'sad') || (!own && far < 18 && (his || closing > 7))) { this.eyes = 1; this.eyeT = Math.max(this.eyeT, 0.35); }     // it comes to him, or he does something with it: he does not let it out of his eyes
+    const comes = !own && far < 30 && (his || closing > 7);
+    if (!runs || (mood && mood !== 'cheer' && mood !== 'sad') || (comes && far < 18)) { this.eyes = 1; this.eyeT = Math.max(this.eyeT, 0.35); }     // it comes to him, or he does something with it: he does not let it out of his eyes
     else if ((this.eyeT -= dt) <= 0) {
       this.eyes = 1 - this.eyes; this.looks += 1;
       const r = (this.seed * 7.31 + this.looks * 0.618034) % 1, T = (own ? EYES.own : EYES)[this.eyes ? 'ball' : 'way']; this.eyeT = lerp(T[0], T[1], r);
     }
+    if (this.gk) this.eyes = 1;
+    // whom a pass finds looks over his shoulder once, as long as there is time for it, and has his eyes on the ball again long before it is there
+    if (ball.to !== this.i) this.told = false;
+    else if (!this.told && !mood && !this.gk && far > 9 && closing > 5) { this.told = true; if (far / closing > GLANCE.before) { this.glance = GLANCE.takes; this.over = clamp(to - (to < 0 ? -1.5 : to > 0 ? 1.5 : 1.5 * this.seeSide), -1.15, 1.15); } }
+    if (this.glance > 0) this.glance = mood ? 0 : this.glance - dt;
     // his way on the picture, when he runs to the side or backwards: a little towards it
-    const way = runs ? clamp(wrap(Math.atan2(this.vy / KY, this.vx) - this.a), -0.7, 0.7) * 0.6 : 0, want = mood === 'sad' ? this.a : this.stare !== null ? this.a + this.stare : this.eyes ? this.a + clamp(to, -EYES.far, EYES.far) : this.aim + way;
+    let way = wrap(this.aim - this.a) + (runs ? clamp(wrap(Math.atan2(this.vy / KY, this.vx) - this.a), -0.7, 0.7) * 0.6 : 0);
+    if (Math.abs(way) > 2.6) way = this.waySide * Math.abs(way); else if (Math.abs(way) > 0.2) this.waySide = Math.sign(way);
+    const want = clamp(mood === 'sad' ? 0 : this.stare !== null ? this.stare : this.glance > 0 ? this.over : this.eyes ? clamp(to, -EYES.far, EYES.far) : way, -NECK, NECK);
     // his eyes keep to a place on the pitch, not to his chest: into a turn the head goes first and the body comes after it, and a ball he
-    // watches stays in his eyes while he turns under them. A spring that never swings past, through every angle on its way
-    const w = EYES.quick, d = wrap(this.gaze - want), k = this.gazeV + w * d, e = Math.exp(-w * dt), go = (d + k * dt) * e - d, top = EYES.top * dt;
-    this.gazeV = clamp((this.gazeV - w * k * dt) * e, -EYES.top, EYES.top); this.see = clamp(wrap(this.gaze + clamp(go, -top, top) - this.a), -1.35, 1.35); this.gaze = this.a + this.see;
+    // watches stays in his eyes while he turns under them. From one side to the other always past the front, as a neck does it
+    const h = this.head3, had = wrap(this.gaze - this.a), at = clamp(had, -NECK, NECK), top = EYES.top; h[0] = at; if (at !== had) { h[1] = this.turning; h[2] = 0; }
+    ease(h, want, this.stare !== null ? 34 : comes ? EYES.now : EYES.quick, dt); if (this.snap) { h[0] = want; h[1] = h[2] = 0; }
+    if (Math.abs(h[0] - at) > top * dt && !this.snap) { h[0] = at + Math.sign(h[0] - at) * top * dt; h[1] = clamp(h[1], -top, top); h[2] = 0; }
+    this.see = clamp(h[0], -NECK, NECK); this.gaze = this.a + this.see;
+    // up at a ball that is higher on the picture than his head, down at one that lies near his feet (or hops there: he does not hop with it)
+    const steep = Math.atan2(Math.max(0, (ball.z || 0) - 0.8) * UP - 5, Math.max(2.2, far)), lift = this.chin !== null ? this.chin : mood === 'sad' || mood === 'cheer' || this.stare !== null || this.glance > 0 ? 0 : own && (!mood || mood === 'skill') ? CHIN.own[this.eyes] : !this.eyes ? 0 : steep > 0 ? Math.min(CHIN.high, 1.7 * steep) : Math.max(-0.4, 0.62 * Math.min(0, steep + 0.45));
+    if (this.chin !== null || this.snap) this.lift = lift; else this.lift += Math.sign(lift - this.lift) * Math.max(0, Math.abs(lift - this.lift) - CHIN.still);
     this.nod += ((far < 4 || own ? (runs && !this.eyes ? 0.04 : own ? 0.3 : 0.22) : 0.02) - this.nod) * part(dt, 0.11);
+  }
+
+  /**
+   * How his head is held in the end: j.pitch (up is more), j.roll (clockwise on the picture) and j.sway (loose hair, 1 = pushed to the right), which
+   * heads.js draws. Beside where he looks: what the act wants (arched back for a header, hanging after a goal against him), a small nod where his body is stopped
+   * (a landing, a stop, a tackle), the chin that goes down in a quick turn, his breath.
+   */
+  poise(dt, act, u, air, calm) {
+    const j = this.j, p = this.p, h = this.head3, kind = act ? act.kind : '', w = kind && kind !== 'sad' && kind !== 'cheer' ? CHIN.quick : CHIN.calm, more = p[A.nod] + 0.45 * p[A.lean] - this.nod;
+    const to = clamp(this.lift * (kind === 'header' && u > -0.3 && u < 0.5 ? 0.2 : 1) - (kind === 'cheer' ? 0.4 : 0.8) * Math.sign(more) * Math.max(0, Math.abs(more) - 0.05), CHIN.low, CHIN.high);
+    ease(this.chin3, to, w, dt); if (this.snap) { this.chin3[0] = to; this.chin3[1] = this.chin3[2] = 0; }
+    const hit = (kind === 'tackle' || kind === 'slide' || kind === 'block' || kind === 'stumble') && u >= 0, down = this.lies && !(this.rise < 9), stops = this.brace > (this.braced ? 0.12 : 0.4);
+    if (!calm && !this.snap) { if (this.air > 0.02 && air <= 0.02) knock(this.jolt, 16, -0.11); if (hit && !this.hit) knock(this.jolt, 16, kind === 'stumble' ? 0.1 : -0.08); if (down && !this.down) knock(this.jolt, 16, -0.09); if (stops && !this.braced) knock(this.jolt, 16, -0.07); }
+    this.air = air; this.hit = hit; this.down = down; this.braced = stops; ease(this.jolt, 0, 16, dt);
+    // (his chest opens and shuts towards us as he turns, figure.js opened(), and at the end of his neck his head was dragged along in a jerk: a head has a
+    // weight. It follows as fast as a neck can speed it up and stop it again)
+    const look = Math.atan2(j.hy, j.hx);
+    if (this.snap) { this.looked = this.aimed = look; this.lookV = 0; } else if (dt > 0) {
+      const cap = EYES.top + 1.5, d = wrap(look - this.looked), to2 = clamp(wrap(look - this.aimed) / dt, -cap, cap), s = Math.sqrt(2 * EYES.heavy * Math.abs(d - to2 * dt)); this.aimed = look;
+      this.lookV = clamp(clamp(clamp(d / dt, to2 - s, to2 + s), this.lookV - EYES.heavy * dt, this.lookV + EYES.heavy * dt), -cap, cap); this.looked = wrap(this.looked + this.lookV * dt); j.hx = Math.cos(this.looked); j.hy = Math.sin(this.looked);
+    }
+    const v = Math.abs(h[1]), dip = CHIN.dip * smooth((v - 2) / 3.5); this.snap = false;
+    j.pitch = clamp(this.chin3[0] + this.jolt[0] - dip + (calm ? 0 : 0.009 * (this.breath || 0)), -0.49, 0.52);
+    // into a curve he lays his head a little; who waits or mourns holds it to one side. (Seen from behind his right is ours, from the front it is our left)
+    ease(this.side3, calm ? 0 : clamp(act ? 0 : p[A.tilt] * 0.4 * this.run, -0.09, 0.09) + (this.seed - 0.5) * (0.12 * this.idle + (kind === 'sad' ? 0.18 : 0)), 12, dt); j.roll = -j.hy * this.side3[0];
+    // (what is near to us goes to the left when he turns clockwise, and the hair stays behind)
+    j.sway += ((calm ? 0 : clamp(h[1] / 5 - (this.ax * 0.35) / 60, -1, 1)) - j.sway) * part(dt, 0.045); if (Math.abs(j.sway) < 0.004) j.sway = 0;
   }
 
   /** Legs do not grow: with a foot planted far from him his hips come down to it, and up again when it has gone. */
@@ -39158,6 +39646,7 @@ class Actors {
     this.gloves(m, f, act, u, dt, cut);
     m.j.glad = kind === 'cheer' ? 1 : 0;
     solve(p, m.x + m.shx, m.y + m.shy, m.a, m.j, { tall: m.look.tall, wide: m.look.wide, hands: m.handW > 0.01 ? m.hands : null });
+    m.poise(dt, act, u, air, this.reduced());
     if (KICKS.has(kind)) this.bring(m, act, u, m.left ? JOINT.LT : JOINT.RT, BALL_R + 0.12); else if (kind === 'header') this.bring(m, act, u, JOINT.HEAD, BALL_R + 0.5);
   }
 
@@ -39226,7 +39715,7 @@ class Actors {
   saying(i) { const m = this.men[i]; return m.act && m.act.kind !== 'cheer' && m.act.kind !== 'sad' ? `${m.act.kind} ${partOf(m.act).toFixed(1)}` : m.act ? m.act.kind : m.rise < 9 ? `getup ${(m.rise / RISE_S).toFixed(1)}` : ''; }
 }
 
-return { share, stride, facing, Actors };
+return { share, stride, facing, ease, Actors };
 });
 
 // ---- ./view/camera.js ----
@@ -48033,6 +48522,8 @@ const turns = (t, marks, len) => { let v = marks[0][1]; for (const [at, to] of m
 const walkLook = (t) => turns(t, [[0, 0], [-0.42, 0.75], [-0.02, -0.7], [0.34, 0]], 0.3);
 /** The light meets his face (u = parts of that step, which takes ms): he comes round to us from the side, from less far where there is less time. */
 const faceLook = (u, ms = 430) => 1.12 * Math.min(1, ms / 430) * (1 - smooth((u - 0.06) / 0.62));
+/** ... and up, as he comes out: down at the grass before him in the tunnel, then his eyes go up into the ground (rad, up is more). */
+const walkChin = (t) => lerp(-0.3, 0.05, smooth((t + 0.5) / 0.75));
 /** Before his card (ms since he stands there): to his card, to us for a while, a look to the other side, to us; and again.
  * stay = so long he stands there before it closes: a look is only begun when he is back with us in time. */
 const standLook = (ms, stay = Infinity) => {
@@ -48058,7 +48549,7 @@ function createMan(card) {
   const stage = new Actors(), body = stage.men[0], O = gk ? BOX : MID;
   stage.men = [body]; body.gk = gk; body.wear({ id }, slot);
   const j = joints(), root = { x: 0, y: 0 }, ball = { on: false, X: 0, Y: 0, r: 0.86, m: ballTurn(), depth: 0, z: 0, trail: [] };
-  let clip = '', at = 0, stance = stanceOf(card, look);
+  let turned = 0, stood = NaN, hair = 0, clip = '', at = 0, stance = stanceOf(card, look);
   stage.joy = () => (clip === 'kneel' ? 'knees' : clip);
   const still = poseOf(STANCE[stance]);
   // his head and his skin, as soon as they are here, but only where another picture begins: nobody changes before our eyes
@@ -48066,7 +48557,7 @@ function createMan(card) {
   dress();     // (the large picture of his head is asked for when the small one is here: it is not to be in its way)
 
   const frame = (t) => {
-    const s = CLIPS[clip](t, card.pos), q = s.b; body.stare = clip === 'walk' ? walkLook(t) : null;
+    const s = CLIPS[clip](t, card.pos), q = s.b; body.stare = clip === 'walk' ? walkLook(t) : null; body.chin = clip === 'walk' ? walkChin(t) : null;
     const own = q && q.own ? 0 : -1, p = { x: O.x + s.p.x, y: O.y + s.p.y, vx: s.p.vx || 0, vy: s.p.vy || 0, dir: s.p.dir, act: s.p.act, run: 0 };
     const far = !q, b = own === 0 ? { x: p.x, y: p.y + 1.2, z: 0, vx: p.vx, vy: p.vy, vz: 0, owner: 0, to: -1 } : far ? { x: O.x, y: O.y + 60, z: 0, vx: 0, vy: 0, vz: 0, owner: -1, to: -1 } : { x: O.x + q.x, y: O.y + q.y, z: q.z, vx: q.vx, vy: q.vy, vz: q.vz, owner: -1, to: q.to ? 0 : -1 };
     return { tick: t * 60, phase: 'play', players: [p], ball: b, ctl: [-1, -1], events: [], goals: [], score: [0, 0], story: 1, seen: !far };
@@ -48084,17 +48575,20 @@ function createMan(card) {
       if (t > at || !f) for (let i = 1; i <= n; i++) { f = frame(from + ((t - from) * i) / n); stage.update(f, (f.tick / 60) * 1000); }
       at = t;
       j.x.set(body.j.x); j.y.set(body.j.y); j.d.set(body.j.d); j.z.set(body.j.z);
-      for (const k of ['u', 'w', 'sx', 'sy', 'tx', 'ty', 'fx', 'fy', 'face', 'hx', 'hy', 'up', 'nod', 'glad']) j[k] = body.j[k];
+      for (const k of ['u', 'w', 'sx', 'sy', 'tx', 'ty', 'fx', 'fy', 'face', 'hx', 'hy', 'up', 'nod', 'glad', 'pitch', 'roll', 'sway']) j[k] = body.j[k];
       // how far his body lies from where he stands on the pitch belongs to the picture (a dive goes for the ball)
       root.x = f.players[0].x; root.y = f.players[0].y;
       const B = stage.ball; ball.on = f.seen; ball.X = B.X; ball.Y = B.Y; ball.r = B.r; ball.z = B.z; ball.m = B.m; ball.held = B.mode[0] === 'h'; ball.depth = B.mode[0] === 'h' ? 0 : B.y - root.y; ball.before = stage.before(body); root.sx = root.x - O.x; root.sy = root.y - O.y; root.v = body.v; root.trod = body.trod || 0;
     },
     /** He stands before his card, t seconds: he breathes. up 0..1 = how far he has lifted his head; a = where he faces, look = where he looks from there (rad, + = to the left of the picture). */
     stand(t, { up = 1, a = DOWN + 0.1, look: to = 0 } = {}) {
-      if (!stands) { stands = true; dress(); j.glad = 0; }
+      if (!stands) { stands = true; dress(); j.glad = 0; j.bob = 0; stood = NaN; hair = 0; }
       const p = still.slice ? still.slice() : new Float64Array(still), b = Math.sin(t * 1.9), n = Math.sin(t * 0.7 + 1);
       p[0] += 0.004 * b - 0.004; p[3] += 0.012 * b; p[7] += 0.62 * (1 - up) + 0.02 * n; p[8] = to - 0.1; p[20] += 0.018 * b; p[23] += 0.018 * b; p[4] += 0.008 * n;
       solve(p, 0, 0, a, j, { tall: look.tall, wide: look.wide });
+      // his eyes come up to us from the ground; in the middle of a quick turn his chin goes down a little, and his hair comes after
+      const dt = t - stood, way = a + to, v = dt > 0 && dt < 0.2 ? (way - turned) / dt : 0; turned = way; stood = t; hair += (clamp(v / 6, -1, 1) - hair) * (1 - Math.exp(-clamp(dt || 0, 0, 0.2) / 0.05));
+      j.pitch = lerp(-0.36, 0.02, up) - 0.09 * smooth((Math.abs(v) - 1) / 3.5) + 0.012 * b; j.roll = 0.03 * n * (1 - Math.min(1, Math.abs(v))); j.sway = Math.abs(hair) < 0.004 ? 0 : hair;
       root.x = root.y = 0; ball.on = stance === 'ball' || stance === 'under'; ball.held = stance === 'under'; ball.r = 0.8; ball.z = 0; ball.depth = 0;
       if (stance === 'ball') { ball.X = j.x[JOINT.RB] - 0.05; ball.Y = j.y[JOINT.RB] + 0.72; ball.before = false; }
       if (stance === 'under') { ball.X = (j.x[JOINT.RH] + j.x[JOINT.RE]) / 2 + (j.x[JOINT.RS] > j.x[JOINT.LS] ? 0.1 : -0.1) * -1; ball.Y = j.y[JOINT.RH] - 0.1; ball.before = false; }
@@ -48105,7 +48599,7 @@ function createMan(card) {
   };
 }
 
-return { numberOf, CLIPS, clipsOf, moveOf, stanceOf, walkLook, faceLook, standLook, lookKey, createMan };
+return { numberOf, CLIPS, clipsOf, moveOf, stanceOf, walkLook, faceLook, walkChin, standLook, lookKey, createMan };
 });
 
 // ---- ./meta.js ----
