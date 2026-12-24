@@ -217,11 +217,11 @@ await test('without a graphics card nobody tilts and nobody is lit: he is drawn 
   const p = man(l, 12, at(-31))[0]; assert.ok(p[1].width > 200); H.headLight(false); card.there = true;
 });
 
-await test('where the processor is known to do the work of the card, a few views are enough to give the tilt up, and it is not tried again', async () => {
-  const l = F.lookOf('KH01-0', 0, false); l.head = H.headOf('KH0'); card.name = 'ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device), SwiftShader driver)'; const had = card.cards; for (let i = 0; i < 60 && card.cards === had; i++) await wait(50); assert.ok(card.cards > had, 'asked for again'); card.shots.length = 0;
+await test('where the processor is known to do the work of the card, nobody tilts from the first picture on, and it is not tried later either', async () => {
+  const l = F.lookOf('KH01-0', 0, false); l.head = H.headOf('KH0'); card.name = 'ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device), SwiftShader driver)'; const had = card.cards; for (let i = 0; i < 60 && card.cards === had; i++) await wait(50); assert.ok(card.cards > had, 'asked for again'); card.shots.length = 0; delete card.set.tip;
   const real = performance.now; let t = performance.now(), last = null; const draw = (p) => { const j = F.joints(), cv = document.createElement('canvas'); F.solve(F.poseOf(), 0, 0, Math.PI / 2, j, { tall: l.tall, wide: l.wide }); j.pitch = p; drawn.length = 0; F.drawMan(cv.getContext('2d'), j, F.inksOf('DT'), l, 7, 24, true); return drawn.filter((d) => d[0] === 'drawImage' && d.on === cv)[0]; };
   performance.now = () => (t += 25); try { for (let i = 0; i < 40; i++) last = draw(0.5 * Math.sin(i * 0.9)); t += 1e6; for (let i = 0; i < 20; i++) last = draw(0.4); } finally { performance.now = real; card.name = 'a real one'; }
-  assert.ok(last[1].width > 200 && card.shots.length > 2 && card.shots.length < 25, `${card.shots.length}`);
+  assert.ok(last[1].width > 200 && card.shots.every((s) => s.tip === undefined), 'from the sheet, and not one tilted view was made');
 });
 
 console.log(`\n${n} passed, ${bad} failed`); process.exit(bad ? 1 : 0);

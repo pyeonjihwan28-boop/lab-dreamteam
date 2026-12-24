@@ -207,7 +207,7 @@ function solidify(h) {
   } catch (err) { /* as above */ }
   h.sheet = h.body = null;
   // (a first one of each size for nothing, away from the match: the card is slow with what it has never seen)
-  if (h.solid) for (const l of h.sizes.slice(0, 2)) later(() => { const c = cellAt(l, 0), t = performance.now(); if (!card || !card.deep || tooSlow) return; const n = Math.round(W * l.s), pic = between(h, 0, n, c, c, lay3(0, 5, 0)); if (pic && card.soft) { sheet(n, n).getContext('2d').drawImage(pic, 0, 0); took(performance.now() - t); } }, true);
+  if (h.solid) for (const l of h.sizes.slice(0, 2)) later(() => { const c = cellAt(l, 0); if (card && card.deep && !card.soft) between(h, 0, Math.round(W * l.s), c, c, lay3(0, 5, 0)); }, true);
 }
 /** Whether his head is still on its way: he has one, and it is neither here nor lost. */
 export const headComing = (person) => { const h = headOf(person); return !!h && !h.ready && !h.lost; };
@@ -237,7 +237,7 @@ let tries = 0;
 function askCard() {
   if (card !== undefined) return; card = null; card = onCard(MOST_PX);
   // (right after it was taken away there may be none yet: asked again a few times)
-  if (card) tries = 0; else if (tries < 4) { tries += 1; setTimeout(() => { if (!card) { card = undefined; askCard(); } }, 1500 * tries); }
+  if (card) { tries = 0; if (card.soft) { tooSlow = true; tilts = 0; } } else if (tries < 4) { tries += 1; setTimeout(() => { if (!card) { card = undefined; askCard(); } }, 1500 * tries); }
 }
 /** The sizes at which large views are made (px to a unit), and the px of the largest. */
 const LEVELS = [0.75, 1, 1.4, 2], MOST_PX = W * 2;
@@ -290,18 +290,18 @@ const DEEP_AT_ONCE = 5; let deepMade = 0, deepAt = -1e9;
 function deepRoom(need) { const t = performance.now(), most = Math.max(1, Math.min(DEEP_AT_ONCE, Math.floor(4 / cost))); if (t - deepAt > PAUSE_MS) deepMade = 0; if (deepMade >= (need && cost < 1 ? 14 : most)) return false; deepMade += 1; deepAt = t; return true; }
 /**
  * What one of them costs (ms, evened out), the kept ones and the large ones each by themselves. Where the processor has to do the work of a graphics card it is too much for a match:
- * then nobody tilts, and all is as it was. It may only have been a bad moment, though: with a real card it is tried again after a while (s), each time after a longer one.
+ * then nobody tilts, and all is as it was. Often its name says so at once (askCard). Else it may only have been a bad moment: it is tried again after a while (s), each time after a longer one.
  */
 let cost = 0.5, known = 0, costBig = 1, knownBig = 0, tooSlow = false, slowAt = 0, rest = 10; const TOO_MUCH = 6, SURE_AFTER = 40, TOO_MUCH_BIG = 14, SURE_BIG = 16;
-function took(ms) { const soft = !!card && card.soft; if ((known += 1) < 7 && !soft) return; cost += (Math.min(ms, 30) - cost) * (soft ? 0.25 : 0.08); if (known > (soft ? 6 : SURE_AFTER) && cost > TOO_MUCH) giveUp(); }   // (the first ones say nothing: the card is still being filled)
-function tookBig(ms) { const soft = !!card && card.soft; if ((knownBig += 1) < 5 && !soft) return; costBig += (Math.min(ms, 60) - costBig) * (soft ? 0.25 : 0.12); if (knownBig > (soft ? 4 : SURE_BIG) && costBig > TOO_MUCH_BIG) giveUp(); }
+function took(ms) { if ((known += 1) < 7) return; cost += (Math.min(ms, 30) - cost) * 0.08; if (known > SURE_AFTER && cost > TOO_MUCH) giveUp(); }   // (the first ones say nothing: the card is still being filled)
+function tookBig(ms) { if ((knownBig += 1) < 5) return; costBig += (Math.min(ms, 60) - costBig) * 0.12; if (knownBig > SURE_BIG && costBig > TOO_MUCH_BIG) giveUp(); }
 function giveUp() { if (!tooSlow) { tooSlow = true; slowAt = performance.now(); } }
 /** How much of his tilt a head has now, 0 .. 1: it goes softly when it is given up, and comes softly when it is tried again. */
 let tilts = 1, tiltAt = 0;
 function tilting() {
   if (!tooSlow && tilts === 1) return 1;
   const t = performance.now(), dt = Math.max(0, Math.min(0.1, (t - tiltAt) / 1000)); tiltAt = t;
-  if (tooSlow && !(card && card.soft) && t - slowAt > rest * 1000) { tooSlow = false; rest = Math.min(300, rest * 3); cost = costBig = 1; known = SURE_AFTER - 14; knownBig = SURE_BIG - 6; }
+  if (tooSlow && !(card && card.soft) && t - slowAt > rest * 1000) { tooSlow = false; rest = Math.min(120, rest * 2); cost = costBig = 1; known = SURE_AFTER - 14; knownBig = SURE_BIG - 6; }
   return (tilts = Math.max(0, Math.min(1, tilts + (tooSlow ? -dt / 0.2 : dt / 0.8))));
 }
 /** The solid view that is nearest to v, up, lean of those that are there, not far off; null without one. */
