@@ -13,7 +13,7 @@ import { GOLD, FIELD as GREEN, INK, LAB, PAPER } from '../palette.js';
 import { STYLE_IDS, styleLogoSVG } from '../playstyle.js';
 import { Actors } from './actors.js';
 import { CAM, Camera, camFor } from './camera.js';
-import { BALL_PX, KY, MAN, SHADE_W, drawBall, drawMan, inksOf, shadeMan } from './figure.js';
+import { BALL_PX, KY, MAN, SHADE_W, drawBall, drawMan, inksOf, shadeMan, shadowsAt } from './figure.js';
 import { pitchLines } from './ground.js';
 import { createScenery } from './scenery.js';
 
@@ -54,7 +54,7 @@ const DRY = '#b3b3b3';
 /** Names and gauge stand on dark pills as the bars of the menus do; the other side's man with the ball on a red one. */
 const PLATE = 'rgba(18,18,18,.86)', PLATE_OPP = 'rgba(122,24,34,.92)';
 const pill = (c, x, y, w, h) => { const r = h / 2; c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); };
-const SHADE = 'rgba(0,0,0,.4)', TAU = Math.PI * 2;
+const TAU = Math.PI * 2;
 
 /**
  * A view of a match in `box` (it puts its own elements first in it and leaves the others alone). options:
@@ -208,13 +208,17 @@ class MatchView {
       const seen = (m) => m.x > v.x - 6 && m.x < v.x + v.w + 6 && m.y > v.y - 3 && m.y < v.y + v.h + 12;
       this.reach(c, f);
       this.falls(c, f, K);
-      // (all shadows are one stroke: where two meet it gets no darker)
-      c.strokeStyle = SHADE; c.lineWidth = SHADE_W; c.lineCap = c.lineJoin = 'round'; c.beginPath();
-      for (const m of A.men) { m.unseen = !seen(m); if (!m.unseen) shadeMan(c, m.j); }
-      // the ball's own lies under it on the grass and runs away to the left and down as it rises
+      // (all shadows are one stroke at a time: where two meet it gets no darker. The ball's own lies under it on the grass and runs away to the left and
+      // down as it rises)
+      for (const m of A.men) m.unseen = !seen(m);
       const wide = 1 + Math.min(0.5, B.z * 0.05), sx = B.x - 0.12 - B.z * 1.15, sy = B.y + 0.12 + B.z * 0.42;
-      for (const [dy, l] of [[-0.2, 0.5], [0, 0.72], [0.2, 0.5]]) { c.moveTo(sx - l * wide, sy + dy * wide); c.lineTo(sx + l * wide, sy + dy * wide); }
-      c.stroke();
+      c.lineCap = c.lineJoin = 'round';
+      for (const [w, a, top] of shadowsAt(K, this.fine)) {
+        c.strokeStyle = `rgba(0,0,0,${a})`; c.lineWidth = SHADE_W * w; c.beginPath();
+        for (const m of A.men) if (!m.unseen) shadeMan(c, m.j, top);
+        for (const [dy, l] of [[-0.2, 0.5], [0, 0.72], [0.2, 0.5]]) { c.moveTo(sx - l * wide, sy + dy * wide); c.lineTo(sx + l * wide, sy + dy * wide); }
+        c.stroke();
+      }
       this.ring(c, f, K);
       // whoever stands further down is nearer to us - but in a crowd the man with the ball and my own man are not lost behind
       // someone who is only a step nearer. Nor is the ball: it lies over the feet of men a step in front of it, and who stands

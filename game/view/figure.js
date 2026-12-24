@@ -48,7 +48,7 @@ export function poseOf(o = {}) { const p = new Float64Array(POSE.length); for (c
 export const JOINT = Object.freeze({ HIPS: 0, CHEST: 1, NECK: 2, HEAD: 3, LS: 4, LE: 5, LH: 6, RS: 7, RE: 8, RH: 9, LP: 10, LK: 11, LA: 12, LB: 13, RP: 14, RK: 15, RA: 16, RB: 17, LT: 18, RT: 19, LC: 20, RC: 21 });
 const NJ = 22;
 /** Room for the joints of one man: x, y on the picture (m of the pitch), d = how near to us, z = height above the grass (m of his body). */
-export const joints = () => ({ x: new Float64Array(NJ), y: new Float64Array(NJ), d: new Float64Array(NJ), z: new Float64Array(NJ), u: UNIT, w: 1, sx: 1, sy: 0, tx: 0, ty: -1, fx: 0, fy: 1, face: 1, hx: 0, hy: 1, up: 1 });
+export const joints = () => ({ x: new Float64Array(NJ), y: new Float64Array(NJ), d: new Float64Array(NJ), z: new Float64Array(NJ), u: UNIT, w: 1, sx: 1, sy: 0, tx: 0, ty: -1, fx: 0, fy: 1, face: 1, hx: 0, hy: 1, up: 1, bob: 0, fold: 0, pitch: 0, roll: 0, sway: 0, lid: 0 });
 
 /**
  * How far the trunk opens towards us in a side view (rad): a flat printed man seen edge-on would show neither his pattern nor his
@@ -72,10 +72,10 @@ export function solve(p, x, y, a, j, { tall = 1, wide = 1, hands = null } = {}) 
   put(J.HIPS, Hf, Hr, Hz); put(J.CHEST, chf, chr, chz); put(J.NECK, chf + Tf * 0.05, chr + Tr * 0.05, chz + Tz * 0.05);
   // the head stays more upright than the trunk; nod and look move it on the neck
   const hf = Tf * 0.55 + Math.sin(p[7]) * 0.5, hr = Tr * 0.6, hz = Tz * 0.55 + 0.45 * Math.max(0.25, Tz), hl = 0.265 / (Math.hypot(hf, hr, hz) || 1);
-  put(J.HEAD, chf + hf * hl, chr + hr * hl, chz + hz * hl);
+  put(J.HEAD, chf + hf * hl, chr + hr * hl, chz + hz * hl + (j.bob || 0));
   // (the chest is opened towards us, his eyes are not: they go where he looks, but no neck turns further than this from the chest we see)
   const look = a + turn + Math.max(-1.45, Math.min(1.45, p[8] + p[5] * 0.4 - turn));
-  j.hx = Math.cos(look); j.hy = Math.sin(look); j.up = Tz; j.nod = p[7];
+  j.hx = Math.cos(look); j.hy = Math.sin(look); j.up = Tz; j.nod = p[7]; j.fold = Math.min(1, 0.25 + 0.8 * Math.abs(p[3]) + 1.2 * Math.abs(p[4]) + 0.9 * Math.abs(p[5] - p[6]));
   // what lies on the cloth: S and T as they fall on the picture, and which side of the trunk we see
   j.sx = ca * Sf - sa * Sr; j.sy = KY * (sa * Sf + ca * Sr) - KZ * Sz; j.tx = ca * Tf - sa * Tr; j.ty = KY * (sa * Tf + ca * Tr) - KZ * Tz;
   const out = sa * Cf + ca * Cr; j.fx = ca * Cf - sa * Cr; j.fy = KY * out - KZ * Cz;
@@ -252,6 +252,53 @@ const dot = (x, y) => { c.moveTo(x, y); c.lineTo(x + 1e-3, y); };
 const boot = (P) => { const T = P === JOINT.LP ? JOINT.LT : JOINT.RT, H = T + 2; c.moveTo(X[H], Y[H] - 0.012 * u); c.lineTo(X[T], Y[T] - 0.006 * u); };
 const tone = (d) => Math.max(0, Math.min(TONES, Math.round((-d - 0.03) * 30)));
 
+/* ---- light and shade (the user's "그림자나 명암 표현하게", 2026-12-24): thin veils of light and dark over the flat inks, so that stripes, numbers and the outline stay as they are */
+
+/** Where the light comes from on the picture: the upper right, as the shadows on the grass say (SHADE). heads.js has the same. lit.on = false: the flat men of before. */
+const LX = 0.695, LY = -0.719;
+export const lit = { on: true };
+/** From so many pixels a metre of his body on he has a shaded side; from the second number on it runs softly round every limb, and his cloth has folds. */
+const FORM = 24, ROUND = 100;
+let form = 0;
+const dark = (a) => `rgba(5,14,24,${a.toFixed(3)})`, pale = (a) => `rgba(255,255,255,${a.toFixed(3)})`;
+/** Shade on the limb from joint a to joint b, `wide` m wide, from t0 to t1 of its way: on the side away from the light, the less the more it points at it. cap: it has round ends. */
+function veil(a, b, t0, t1, wide, cap = false) {
+  const dx = X[b] - X[a], dy = Y[b] - Y[a], l = Math.hypot(dx, dy); if (l < wide * 0.2) return;
+  let ox = dy / l, oy = -dx / l, m = ox * LX + oy * LY; if (m > 0) { ox = -ox; oy = -oy; } else m = -m; m = 0.35 + 0.65 * m;
+  const x = X[a], y = Y[a], h = wide / 2;
+  if (cap) t1 = Math.max(t0 + 0.02, t1 - h / l);
+  if (form > 1) {
+    const g = c.createLinearGradient(x - ox * h, y - oy * h, x + ox * h, y + oy * h); g.addColorStop(0, pale(0.2 * m)); g.addColorStop(0.32, pale(0)); g.addColorStop(0.5, dark(0)); g.addColorStop(0.82, dark(0.24 * m)); g.addColorStop(1, dark(0.36 * m));
+    if (cap) c.lineCap = 'round'; pen(g, wide); piece(a, b, t0, t1, 0); c.stroke(); c.lineCap = 'butt'; return;
+  }
+  const o = wide * 0.31; pen(dark(0.24 * m), wide * 0.38); c.moveTo(x + dx * t0 + ox * o, y + dy * t0 + oy * o); c.lineTo(x + dx * t1 + ox * o, y + dy * t1 + oy * o); c.stroke();
+}
+/** The shade a hem throws on what comes out from under it. */
+const under = (a, b, t0, t1, wide) => { pen(dark(0.22), wide); piece(a, b, t0, t1, 0); c.stroke(); if (form > 1) { pen(dark(0.12), wide); piece(a, b, t1, t1 * 2 - t0, 0); c.stroke(); } };
+/** Folds of the shirt: lines on the cloth, from the side where he bends towards the middle. */
+const FOLD = [[[0.02, -0.86], [0.16, -0.42], [0.2, 0.02]], [[0.12, 0.9], [0.26, 0.5], [0.3, 0.12]], [[0.4, -0.92], [0.42, -0.6], [0.36, -0.3]], [[0.66, 0.86], [0.56, 0.6], [0.42, 0.44]]].map(stitch);
+function folds(n) {
+  const at = (q) => { const b = q[1] * w * u, z = q[2] * w * u * j.face; return [X[0] + gx * q[0] + j.sx * b + j.fx * z, Y[0] + gy * q[0] + j.sy * b + j.fy * z]; };
+  for (let k = 0; k < (n > 1 ? 3 : 1); k++) {
+    const o = k === 2 ? 0.018 * u : 0; pen(k === 2 ? pale(0.2 * j.fold) : dark((n > 1 ? 0.13 : 0.2) * j.fold), (k ? 0.016 : 0.04) * u);
+    for (const f of FOLD) { const p = at(f[0]), q = at(f[1]), z = at(f[2]); c.moveTo(p[0] + o, p[1] - o); c.quadraticCurveTo(q[0] + o, q[1] - o, z[0] + o, z[1] - o); }
+    c.stroke();
+  }
+}
+/** The trunk is round, and his head throws its shadow on it. */
+function chest() {
+  const s = nx * LX + ny * LY > 0 ? 1 : -1, m = 0.4 + 0.6 * Math.abs(nx * LX + ny * LY), h = Math.max(half[2], half[1]) * 1.02, x = X[0] + gx * 0.45, y = Y[0] + gy * 0.45, ax = nx * s * h + (gx / gl) * h * 0.4, ay = ny * s * h + (gy / gl) * h * 0.4;
+  const g = c.createLinearGradient(x + ax, y + ay, x - ax, y - ay); g.addColorStop(0, pale(0.2 * m)); g.addColorStop(0.3, pale(0)); g.addColorStop(0.46, dark(0)); g.addColorStop(0.78, dark(0.24 * m)); g.addColorStop(1, dark(0.42 * m));
+  c.fillStyle = g; c.beginPath(); barrel(); c.fill();
+  if (j.up > 0.35) {
+    const a = X[0] + gx * 0.96 - 0.045 * u, b = Y[0] + gy * 0.96 + 0.05 * u, R = 0.15 * u * w;
+    if (form > 1) { const f = c.createRadialGradient(a, b, R * 0.3, a, b, R); f.addColorStop(0, dark(0.34)); f.addColorStop(0.6, dark(0.24)); f.addColorStop(1, dark(0)); c.fillStyle = f; } else c.fillStyle = dark(0.2);
+    c.beginPath(); c.ellipse(a, b, form > 1 ? R : R * 0.86, R * (form > 1 ? 0.92 : 0.7), 0.25, 0, TAU); c.fill();
+  }
+}
+/** The shadow of an arm that hangs before the trunk. (Cut out along his edge: only close by, it costs more than the whole arm.) */
+function across(S) { c.save(); c.beginPath(); barrel(); c.clip(); for (const [a, b] of [[1.6, 0.12], [1, 0.16]]) { pen(dark(b), ARM * a * u * w); const o = 0.045 * u; c.moveTo(X[S] - o, Y[S] + o); c.lineTo(X[S + 1] - o, Y[S + 1] + o); c.lineTo(X[S + 2] - o, Y[S + 2] + o); c.stroke(); } c.restore(); }
+
 /** A limb this many pixels wide shows the grain of his skin; from the second number on it has a lit edge, from the third a shaded one. */
 const NEAR = 15, LIT = 9, SHADED = 4;
 /** What is bare of a limb: from joint a over a + 1 to the part `to` of the way from there to a + 2, `wide` m wide, tone t. */
@@ -270,11 +317,12 @@ function leg(P, t, look, seam, fine) {
     c.lineCap = 'butt'; pen(INK, SHORTS * u * w + 2 * seam); piece(P, P + 1, 0, HEM, seam); c.stroke(); c.lineCap = 'round';
   }
   flesh(P, TOP, LIMB * u * w, t);
-  c.lineCap = 'butt';
+  c.lineCap = 'butt'; if (form) under(P, P + 1, HEM, HEM + 0.12, LIMB * u * w);
   pen(k.socks[t], ANKLE * u * w); piece(P + 1, P + 2, 0.5, 1, 0); c.stroke(); pen(k.socks[t], CALF * u * w); piece(P + 1, P + 2, TOP, 0.62, 0); c.stroke();
   if (fine) { pen(k.band[t], CALF * u * w); piece(P + 1, P + 2, 0.27, 0.39, 0); c.stroke(); }
   pen(k.shorts[t], SHORTS * u * w); piece(P, P + 1, 0, HEM, 0); c.stroke();
   if (fine) { pen(k.line[t], SHORTS * u * w); piece(P, P + 1, 0.575, HEM, 0); c.stroke(); }
+  if (form) { veil(P, P + 1, 0, HEM, SHORTS * u * w); veil(P + 1, P + 2, TOP, 0.94, CALF * u * w * 0.94); }
   c.lineCap = 'round';
   pen(k.boots[look.boots][t], BOOT * u); boot(P); c.stroke();
 }
@@ -284,8 +332,9 @@ function arm(S, t, look, seam, fine) {
   if (look.sleeves) { pen(k.shirt[t], ARM * u * w); line(S, S + 1, S + 2); c.stroke(); } else flesh(S, 1, ARM * u * w, t);
   if (k.gloves || look.sleeves) { pen(k.gloves ? k.gloves[t] : (skin ? skin.base : k.skin)[t], (k.gloves ? GLOVE : ARM) * u); dot(X[S + 2], Y[S + 2]); c.stroke(); }
   pen(k.shirt[t], SLEEVE * u * w); piece(S, S + 1, 0, 0.42, 0); c.stroke();
-  c.lineCap = 'butt'; pen(k.shirt[t], SLEEVE * u * w); piece(S, S + 1, 0.2, CUFF, 0); c.stroke();
+  c.lineCap = 'butt'; if (form && !look.sleeves) under(S, S + 1, CUFF, CUFF + 0.14, ARM * u * w); pen(k.shirt[t], SLEEVE * u * w); piece(S, S + 1, 0.2, CUFF, 0); c.stroke();
   if (fine) { pen(k.trim[t], SLEEVE * u * w); piece(S, S + 1, 0.7, CUFF, 0); c.stroke(); }
+  if (form) { veil(S, S + 1, 0, CUFF, SLEEVE * u * w, true); if (look.sleeves) veil(S + 1, S + 2, 0, 1, ARM * u * w); }
   c.lineCap = 'round';
 }
 
@@ -308,15 +357,21 @@ function round(i) {
 }
 const sewn = (q, first) => { const b = q[1] * w * u, z = q[2] * w * u * j.face, x = X[0] + gx * q[0] + j.sx * b + j.fx * z, y = Y[0] + gy * q[0] + j.sy * b + j.fy * z; if (first) c.moveTo(x, y); else c.lineTo(x, y); };
 
-function trunk(no, seam, px, fine) {
-  if (seam) { pen(INK, 2 * seam); barrel(); c.stroke(); }
-  c.fillStyle = k.shirt[0]; c.beginPath(); barrel(); c.fill();
-  // the light comes from the upper right: the lit cloth leaves a hard strip of shade on the other side
+/** ... in one flat tone: far off, and on a slow machine. */
+function flat() {
   const s = nx - ny < 0 ? 1 : -1, strip = 0.075 * u; c.fillStyle = k.shirt[TONES - 1]; c.beginPath();
   for (let i = 0; i < NC; i++) { const h = half[i] * s, x = X[0] + gx * CUT[i][0] + nx * h, y = Y[0] + gy * CUT[i][0] + ny * h; if (i) c.lineTo(x, y); else c.moveTo(x, y); }
   for (let i = NC - 1; i >= 0; i--) { const h = Math.max(0, half[i] - strip) * s; c.lineTo(X[0] + gx * CUT[i][0] + nx * h, Y[0] + gy * CUT[i][0] + ny * h); }
   c.closePath(); c.fill();
+}
+function trunk(no, seam, px, fine) {
+  if (form && j.up > 0.2) { c.lineCap = 'butt'; pen(dark(0.26), 0.075 * u); const o = 0.045 * u; for (let i = 0; i < HEMLINE.length; i++) { const q = HEMLINE[i], b = q[1] * w * u * 0.96, z = q[2] * w * u * j.face, x = X[0] + gx * q[0] + j.sx * b + j.fx * z - o * 0.3, y = Y[0] + gy * q[0] + j.sy * b + j.fy * z + o; if (i) c.lineTo(x, y); else c.moveTo(x, y); } c.stroke(); c.lineCap = 'round'; }
+  if (seam) { pen(INK, 2 * seam); barrel(); c.stroke(); }
+  c.fillStyle = k.shirt[0]; c.beginPath(); barrel(); c.fill();
+  // the light comes from the upper right: the lit cloth leaves a hard strip of shade on the other side
+  if (!form) flat();
   const print = PRINT[k.pat]; if (print) { c.fillStyle = k.ink[0]; c.beginPath(); for (const area of print) { for (let i = 0; i < area.length; i++) sewn(area[i], !i); c.closePath(); } c.fill(); }
+  if (form) { chest(); if (form > 1 || (dots * u > 42 && j.fold > 0.45)) folds(form); }
   if (fine) {
     pen(k.trim[0], 0.045 * u); for (let i = 0; i < HEMLINE.length; i++) sewn(HEMLINE[i], !i); c.lineCap = 'butt'; c.stroke();
     if (j.up > 0.2) { const h = 0.088 * u * w; pen(k.trim[0], Math.max(0.036 * u, 0.9 / px)); c.ellipse(X[0] + gx * 1.05, Y[0] + gy * 1.05, h * Math.max(0.7, Math.abs(j.sx)), h * 0.52, 0, j.face > 0 ? 0.05 : Math.PI + 0.05, j.face > 0 ? Math.PI - 0.05 : TAU - 0.05); c.stroke(); }
@@ -358,7 +413,7 @@ function head(look, away, r, fine) {
 }
 
 /** The opening of his shirt for a head that comes from a picture: the skin of his neck goes down into it, and over the neck's root lies the collar. */
-function opening() { const h = 0.088 * u * w; c.fillStyle = (skin ? skin.base : k.skin)[1]; c.beginPath(); c.ellipse(X[0] + gx * 1.05, Y[0] + gy * 1.05, h * Math.max(0.7, Math.abs(j.sx)), h * 0.52, 0, 0, TAU); c.fill(); }
+function opening() { const h = 0.088 * u * w; c.fillStyle = (skin ? skin.base : k.skin)[form ? 4 : 1]; c.beginPath(); c.ellipse(X[0] + gx * 1.05, Y[0] + gy * 1.05, h * Math.max(0.7, Math.abs(j.sx)), h * 0.52, 0, 0, TAU); c.fill(); }
 function collar(px) {
   const h = 0.088 * u * w; pen(k.trim[0], Math.max(0.036 * u, 0.9 / px)); c.ellipse(X[0] + gx * 1.05, Y[0] + gy * 1.05, h * Math.max(0.7, Math.abs(j.sx)), h * 0.52, 0, 0.05, Math.PI - 0.05); c.stroke();
 }
@@ -371,7 +426,7 @@ const order = [0, 1, 2, 3, 4, 5], depth = new Float64Array(6), nearer = (a, b) =
  * and the skin of his player (heads.js).
  */
 export function drawMan(brush, man, inks, look, no, px, fine = true, edge = 1) {
-  const J = JOINT; c = brush; j = man; X = j.x; Y = j.y; D = j.d; u = j.u; w = j.w; k = inks; skin = look.skin || null; dots = px;
+  const J = JOINT; c = brush; j = man; X = j.x; Y = j.y; D = j.d; u = j.u; w = j.w; k = inks; skin = look.skin || null; dots = px; form = !lit.on || !fine || u * px < FORM ? 0 : u * px < ROUND ? 1 : 2;
   const e = Math.max(EDGE * u * edge, 1.15 / px), s = fine ? Math.max(SEAM * u * edge, 0.6 / px) : 0, r = HEAD * u, away = Math.max(0, Math.min(1, (-j.hy - 0.12) / 0.6));
   gx = X[1] - X[0]; gy = Y[1] - Y[0]; gl = Math.hypot(gx, gy) || 1e-6; nx = gy / gl; ny = -gx / gl;
   const sn = j.sx * nx + j.sy * ny, cn = j.fx * nx + j.fy * ny; for (let i = 0; i < NC; i++) half[i] = Math.hypot(CUT[i][1] * w * sn, CUT[i][2] * w * cn) * u;
@@ -398,7 +453,7 @@ export function drawMan(brush, man, inks, look, no, px, fine = true, edge = 1) {
   for (let i = 0; i < 6; i++) {
     const g = order[i], seam = i ? s : 0;
     if (g === 0) leg(J.LP, tone(dl), look, seam, fine); else if (g === 1) leg(J.RP, tone(dr), look, seam, fine);
-    else if (g === 2) arm(J.LS, tone(al), look, seam, fine); else if (g === 3) arm(J.RS, tone(ar), look, seam, fine);
+    else if (g === 2 || g === 3) { const S = g === 2 ? J.LS : J.RS, z = g === 2 ? al : ar; if (form > 1 && z > 0) across(S); arm(S, tone(z), look, seam, fine); }
     else if (g === 4) trunk(no, seam, px, fine);
     else if (own) { const neck = j.up > 0.35 && neckSeen(); if (neck) opening(); headFace(c); if (neck && fine) collar(px); } else { if (seam) { mane(look.hair, INK, r, away, seam); pen(INK, 2 * (r + seam)); dot(X[3], Y[3]); c.stroke(); } head(look, away, r, fine); }
   }
@@ -408,11 +463,23 @@ export function drawMan(brush, man, inks, look, no, px, fine = true, edge = 1) {
 export const SHADE = Object.freeze({ x: 0.36, y: 0.15 });
 /** The shadows are lines too: this wide (m of the pitch). */
 export const SHADE_W = 0.155 * UNIT;
-/** Adds his shadow to the path: his own joints laid on the grass. All men's shadows are one stroke, so they never darken each other. */
-export function shadeMan(brush, man) {
-  const J = JOINT, v = man.u, x = (i) => man.x[i] - man.z[i] * v * SHADE.x, y = (i) => man.y[i] + man.z[i] * v * (KZ + SHADE.y), to = (a, ...l) => { brush.moveTo(x(a), y(a)); for (const i of l) brush.lineTo(x(i), y(i)); };
-  to(J.LS, J.RS, J.RP, J.LP, J.LS); to(J.HIPS, J.CHEST); to(J.LP, J.LK, J.LA, J.LT); to(J.RP, J.RK, J.RA, J.RT); to(J.LS, J.LE, J.LH); to(J.RS, J.RE, J.RH);
-  const q = 0.055 * v, hx = x(J.HEAD), hy = y(J.HEAD); brush.moveTo(hx - q, hy); brush.lineTo(hx, hy - q); brush.lineTo(hx + q, hy); brush.lineTo(hx, hy + q); brush.closePath();
+/**
+ * How the shadows are laid: each time all men's in one stroke, so that they never darken each other: [how wide (SHADE_W), how dark, only what is less than this high above the
+ * grass (m of his body)]. Soft at the edge, darkest at the feet, paler towards the head; who jumps takes his legs out of the dark ones, and his shadow parts from him and grows pale.
+ */
+export const SHADOWS = Object.freeze({ flat: [[1, 0.4, 99]], far: [[1.4, 0.17, 99], [1, 0.16, 1.15], [0.68, 0.15, 0.42]], near: [[1.65, 0.09, 99], [1.35, 0.1, 99], [1.08, 0.1, 1.4], [0.85, 0.1, 0.95], [0.66, 0.09, 0.55], [0.48, 0.09, 0.24]] });
+export const shadowsAt = (px, fine) => (!lit.on || !fine ? SHADOWS.flat : px * UNIT < ROUND ? SHADOWS.far : SHADOWS.near);
+const BONES = (({ LS, RS, RP, LP, HIPS, CHEST, LK, LA, LT, RK, RA, RT, LE, LH, RE, RH }) => [[LS, RS], [RS, RP], [RP, LP], [LP, LS], [HIPS, CHEST], [LP, LK], [LK, LA], [LA, LT], [RP, RK], [RK, RA], [RA, RT], [LS, LE], [LE, LH], [RS, RE], [RE, RH]])(JOINT);
+/** Adds his shadow to the path: his own joints laid on the grass, as far as they are less than `top` above it. */
+export function shadeMan(brush, man, top = 99) {
+  const v = man.u, z = man.z, x = (i) => man.x[i] - z[i] * v * SHADE.x, y = (i) => man.y[i] + z[i] * v * (KZ + SHADE.y); let end = -1;
+  for (const [a, b] of BONES) {
+    const za = z[a], zb = z[b]; if (za >= top && zb >= top) { end = -1; continue; }
+    if (za > top) { const t = (za - top) / (za - zb); brush.moveTo(x(a) + (x(b) - x(a)) * t, y(a) + (y(b) - y(a)) * t); } else if (end !== a) brush.moveTo(x(a), y(a));
+    if (zb > top) { const t = (top - za) / (zb - za); brush.lineTo(x(a) + (x(b) - x(a)) * t, y(a) + (y(b) - y(a)) * t); end = -1; } else { brush.lineTo(x(b), y(b)); end = b; }
+  }
+  if (z[JOINT.HEAD] >= top) return;
+  const q = 0.055 * v, hx = x(JOINT.HEAD), hy = y(JOINT.HEAD); brush.moveTo(hx - q, hy); brush.lineTo(hx, hy - q); brush.lineTo(hx + q, hy); brush.lineTo(hx, hy + q); brush.closePath();
 }
 
 /** What two rounds have in common, added to the path. */
