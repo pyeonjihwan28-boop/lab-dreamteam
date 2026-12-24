@@ -168,7 +168,7 @@ class MatchView {
 
   /** Something happened: the camera may shake, a net bulges, a logo pops up beside its player. */
   told(ev, f, now) {
-    this.camera.cue(ev, now); this.scenery.cue(ev, f, now);
+    this.actors.hear(ev); this.camera.cue(ev, now); this.scenery.cue(ev, f, now);
     if (ev.name === 'net' && !ev.again && this.fx() && !this.reduced()) this.flash = now;
     if (ev.name === 'style' && ev.actor >= 0) { this.logos.push({ i: ev.actor, t0: now, ids: STYLE_IDS.filter((id, k) => (ev.extra >> k) & 1) }); if (this.logos.length > 6) this.logos.shift(); }
   }

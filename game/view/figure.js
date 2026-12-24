@@ -48,7 +48,7 @@ export function poseOf(o = {}) { const p = new Float64Array(POSE.length); for (c
 export const JOINT = Object.freeze({ HIPS: 0, CHEST: 1, NECK: 2, HEAD: 3, LS: 4, LE: 5, LH: 6, RS: 7, RE: 8, RH: 9, LP: 10, LK: 11, LA: 12, LB: 13, RP: 14, RK: 15, RA: 16, RB: 17, LT: 18, RT: 19, LC: 20, RC: 21 });
 const NJ = 22;
 /** Room for the joints of one man: x, y on the picture (m of the pitch), d = how near to us, z = height above the grass (m of his body). */
-export const joints = () => ({ x: new Float64Array(NJ), y: new Float64Array(NJ), d: new Float64Array(NJ), z: new Float64Array(NJ), u: UNIT, w: 1, sx: 1, sy: 0, tx: 0, ty: -1, fx: 0, fy: 1, face: 1, hx: 0, hy: 1, up: 1, bob: 0, fold: 0, pitch: 0, roll: 0, sway: 0 });
+export const joints = () => ({ x: new Float64Array(NJ), y: new Float64Array(NJ), d: new Float64Array(NJ), z: new Float64Array(NJ), u: UNIT, w: 1, sx: 1, sy: 0, tx: 0, ty: -1, fx: 0, fy: 1, face: 1, hx: 0, hy: 1, up: 1, bob: 0, fold: 0, pitch: 0, roll: 0, sway: 0, mien: null });
 
 /**
  * How far the trunk opens towards us in a side view (rad): a flat printed man seen edge-on would show neither his pattern nor his

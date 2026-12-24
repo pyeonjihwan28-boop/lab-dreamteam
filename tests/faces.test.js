@@ -9,7 +9,7 @@ let n = 0, bad = 0;
 async function test(name, fn) { try { await fn(); n += 1; console.log(`ok - ${name}`); } catch (e) { bad += 1; console.log(`FAIL - ${name}\n  ${e && e.stack}`); } }
 const db = D.buildDB(), at = (f) => new URL(`../game/${f}`, import.meta.url), persons = new Set(db.persons.map((p) => p.id));
 
-const TAG = { small: '-s', turn: '-turn', turnBig: '-turnbig', ways: '-ways', tex: '-skin' }, MOST = { small: 12e3, turn: 280e3, turnBig: 1400e3, ways: 24e3, tex: 12e3 };
+const TAG = { small: '-s', turn: '-turn', turnBig: '-turnbig', ways: '-ways', act: '-act', actBig: '-actbig', actWays: '-actways', actMove: '-actmove', tex: '-skin' }, MOST = { small: 12e3, turn: 280e3, turnBig: 1400e3, ways: 24e3, act: 340e3, actBig: 1500e3, actWays: 30e3, actMove: 260e3, tex: 12e3 };
 /** Width and height of a WebP as its first bytes say them. */
 const sizeOf = (b) => { const k = b.toString('latin1', 12, 16); return k === 'VP8X' ? [1 + b.readUIntLE(24, 3), 1 + b.readUIntLE(27, 3)] : k === 'VP8L' ? [1 + (b.readUInt32LE(21) & 0x3fff), 1 + ((b.readUInt32LE(21) >> 14) & 0x3fff)] : [b.readUInt16LE(26) & 0x3fff, b.readUInt16LE(28) & 0x3fff]; };
 await test('every man of a match has a head: all cards by their ids, and the men of the computer, who are never one of mine', () => {
@@ -21,13 +21,13 @@ await test('every man of a match has a head: all cards by their ids, and the men
 await test('the list names players of the game: the round picture, his 71 heads small and large, the ways between them, his skin; all of them there and nothing else in the folder', () => {
   const named = [];
   for (const [id, f] of Object.entries(FACES)) {
-    assert.ok(persons.has(id), id); assert.ok(f.small, id); assert.deepEqual(Object.keys(f).filter((k) => k !== 'skin' && !(k in TAG)), [], id); assert.ok(!f.turnBig || f.turn, id); assert.equal(!!f.ways, !!f.turn, `${id}: a head and the ways between its views belong together`);
+    assert.ok(persons.has(id), id); assert.ok(f.small, id); assert.deepEqual(Object.keys(f).filter((k) => k !== 'skin' && !(k in TAG)), [], id); assert.ok(!f.turnBig || f.turn, id); assert.equal(!!f.ways, !!f.turn, `${id}: a head and the ways between its views belong together`); assert.ok(['act', 'actWays', 'actMove'].every((k) => !!f[k] === !!f.act) && (!f.act || f.turn) && (!f.actBig || f.act), `${id}: his expressions and their ways belong together`);
     const { skin, ...pics } = f;
     if (skin) { assert.deepEqual(Object.keys(skin), ['base', 'light', 'shade', 'tex']); for (const k of ['base', 'light', 'shade']) assert.match(skin[k], /^#[0-9a-f]{6}$/); assert.deepEqual(skinFace(id), skin); pics.tex = skin.tex; }
     for (const [k, p] of Object.entries(pics)) {
       assert.match(p, new RegExp(`^faces/${id}${TAG[k]}-[0-9a-f]{6}\\.webp$`)); assert.ok(existsSync(at(p)), p); named.push(p.slice(6));
       const b = readFileSync(at(p)); assert.equal(b.toString('latin1', 0, 4) + b.toString('latin1', 8, 12), 'RIFFWEBP'); assert.ok(b.length < MOST[k], `${p} ${b.length}`);
-      if (k === 'turn') assert.deepEqual(sizeOf(b), [1152, 1024], p); if (k === 'turnBig') { const [w, h] = sizeOf(b); assert.equal(w * 8, h * 9, p); assert.ok(h > 1024, p); } if (k === 'ways') assert.deepEqual(sizeOf(b), [144, 128], p); if (k === 'tex') assert.deepEqual(sizeOf(b), [128, 128], p);
+      if (k === 'turn') assert.deepEqual(sizeOf(b), [1152, 1024], p); if (k === 'turnBig') { const [w, h] = sizeOf(b); assert.equal(w * 8, h * 9, p); assert.ok(h > 1024, p); } if (k === 'ways' || k === 'actWays') assert.deepEqual(sizeOf(b), [144, 128], p); if (k === 'act') assert.deepEqual(sizeOf(b), [1152, 1024], p); if (k === 'actBig') assert.deepEqual(sizeOf(b), [3456, 3072], p); if (k === 'actMove') { const [w, h] = sizeOf(b), P = w / 9; assert.ok(Number.isInteger(P) && P >= 16 && P <= 64 && (h === 8 * P || h === 10 * P), `${p} ${w} ${h}`); } if (k === 'tex') assert.deepEqual(sizeOf(b), [128, 128], p);
     }
   }
   assert.ok(named.length >= 28); assert.deepEqual(readdirSync(at('faces')).sort(), named.sort());
