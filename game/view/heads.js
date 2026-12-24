@@ -373,12 +373,14 @@ export function aimHead(j, h, px) {
   edge = edgeNow(j, tip ? turnOf(view, n) : view);
   sway = n > 1 && j.sway ? Math.max(-1, Math.min(1, j.sway)) * LOOSE : 0;
 }
-/** His edge now. So many new tilted ones are made in one picture; the others keep theirs until the next. */
-const RIMS_AT_ONCE = 5; let rims = 0, rimAt = -1e9;
+/** His edge now. So many new tilted ones are made in one picture; the others keep theirs until the next, as long as it is not further off than this (degrees). */
+const RIMS_AT_ONCE = 5, RIM_OFF = 5; let rims = 0, rimAt = -1e9;
 function edgeNow(j, v) {
-  if (tip && j.rim && j.rimOf === head && !head.edges[edgeKey(v, tip)]) { const t = performance.now(); if (t - rimAt > PAUSE_MS) rims = 0; if (rims >= RIMS_AT_ONCE) return j.rim; rims += 1; rimAt = t; }
-  j.rimOf = head; return (j.rim = edgeOf(head, v, tip));
+  if (tip && j.rim && j.rimOf === head && !head.edges[edgeKey(v, tip)]) { const t = performance.now(); if (t - rimAt > PAUSE_MS) rims = 0; if (rims >= RIMS_AT_ONCE && rimOff(j, v) <= RIM_OFF) return j.rim; rims += 1; rimAt = t; }
+  j.rimOf = head; j.rimV = v; j.rimTip = tip; return (j.rim = edgeOf(head, v, tip));
 }
+/** How far (degrees) the edge he has is from the one he needs. */
+const rimOff = (j, v) => ((v >= GLAD) !== (j.rimV >= GLAD) ? 999 : Math.max(Math.abs(tip - j.rimTip), v >= GLAD ? Math.abs(v - j.rimV) : Math.abs(((v - j.rimV + 540) % 360) - 180)));
 /** Loose hair: so far (units) its top is behind at most; it begins to move at this height, and bends a little on the way up. */
 const LOOSE = 6, HANGS = [74, 44];
 const lay = (c) => { c.save(); c.transform(ca * q, sa * q, -sa * q, ca * q, mx, my); };
