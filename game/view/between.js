@@ -152,6 +152,25 @@ vec3 level(vec3 p) {
 // how far outside the solid
 float off(vec3 p) { vec3 b = body(p.xy); return max(max(p.z - b.x, b.y - p.z), (b.z - 1.0) * length(p.xy) / max(b.z, 0.2)); }
 float light1(vec3 c) { return dot(c, vec3(0.3, 0.59, 0.11)); }
+// The colour of the top of him at q, a point of the level head: up = how much of it is new to us. Past his level edge there is no picture. There the hair beside it goes on
+// over the crown, laid back on itself and a little aside, as large as it is; far = how far round he is there (rad, 1.57 = the level edge)
+vec4 crown(vec3 q, vec4 c, float up) {
+  vec3 v = vec3(q.xy, q.z + 8.0 * yaw.y), b = body(q.xy); float r = length(v.xy), l = length(v), far = atan(r, v.z), e = max(0.0, far - 1.0973);
+  if (e > 0.0 && r > 1.0) {
+    vec2 d = v.xy / r; float to = min(r, l * 0.89); vec4 near = color(d * mix(r, to, up));
+    float a = e * 0.3; vec2 g = vec2(d.x * cos(a) - d.y * sin(a), d.x * sin(a) + d.y * cos(a)); vec4 m = color(g * l * (0.89 - 0.5 * min(e, 0.9)));
+    // (its strands are taken from there and not its colour: whose hair is short has his brow there)
+    near.rgb *= mix(1.0, clamp(light1(m.rgb) / max(light1(near.rgb), 0.02), 0.45, 1.3), smoothstep(0.0, 0.12, e)); c = mix(c, near, up);
+  }
+  // where the hair meets his edge there is skin, and none behind it: his temple is hair. It is looked for further up along the edge
+  float side = max(smoothstep(0.88, 0.97, b.z), smoothstep(2.0, -4.0, q.z - (b.x + b.y) * 0.5)) * smoothstep(12.0, 30.0, q.y) * smoothstep(0.02, 0.2, abs(tip)) * smoothstep(0.17, 0.26, light1(c.rgb) / max(c.a, 0.05));
+  if (side > 0.0 && r > 1.0) {
+    vec2 d = v.xy / r; float n = d.x > 0.0 ? 1.0 : -1.0, had = 0.0, skin = max(light1(c.rgb) / max(c.a, 0.05), 0.1); vec4 o = vec4(0.0);
+    for (int i = 1; i <= 7; i++) { float a = n * float(i) * 0.11; vec4 h = color(vec2(d.x * cos(a) - d.y * sin(a), d.x * sin(a) + d.y * cos(a)) * min(r, l * 0.89) * 0.97); float g = smoothstep(0.55, 0.35, light1(h.rgb) / skin) * step(0.97, h.a) * max(0.0, 1.0 - had / 2.0); o += h * g; had += g; }
+    if (had > 0.0) c = mix(c, o / had, side * min(1.0, had));
+  }
+  return c;
+}
 void main() {
   vec2 p = ((at - room.x) / room.y) * CELL - MID; p = vec2(p.x - aside, -p.y); vec3 q; vec4 c; float back = 0.0;
   if (tip == 0.0) { q = level(vec3(p, body(p).x)); c = color(p); }
@@ -160,22 +179,23 @@ void main() {
     float z = 104.0, was = 104.0, best = 1e3, zb = 0.0; bool hit = false;
     for (int i = 0; i < 18; i++) { float o = off(level(vec3(p, z))); if (o < best) { best = o; zb = z; } if (o < 0.0) { hit = true; break; } was = z; z -= 11.5; }
     if (hit) { for (int i = 0; i < 6; i++) { float m = (was + z) * 0.5; if (off(level(vec3(p, m))) < 0.0) z = m; else was = m; } q = level(vec3(p, z));
-      // (the top of him is a thin line on the level picture, all loose hair: now that it is seen from above the hair beside it goes on over it)
-      float s = body(q.xy).z, up = smoothstep(0.02, 0.25, abs(tip)) * smoothstep(0.42, 0.85, q.y / max(length(q.xy), 1.0)); q.xy *= mix(1.0, min(1.0, (0.84 + 0.05 * smoothstep(0.84, 1.0, s)) / max(s, 0.1)), up); c = color(q.xy);
-      // (what is drawn out so long would be a bundle of stripes: it is evened out across)
-      up *= smoothstep(0.80, 0.90, s); up = max(up, step(yaw.y, -0.5) * smoothstep(-26.0, -16.0, under) * smoothstep(8.0, -2.0, under) * smoothstep(0.02, 0.2, abs(tip)) * smoothstep(30.0, 20.0, abs(q.x))); if (up > 0.0) { vec4 o = c; for (int i = 1; i <= 3; i++) { vec2 w = vec2(float(i) * 3.4, 0.0); o += color(q.xy - w) + color(q.xy + w); } c = mix(c, o / 7.0, up * 0.85); }
+      float s = body(q.xy).z, up = smoothstep(0.02, 0.25, abs(tip)) * smoothstep(0.42, 0.85, q.y / max(length(q.xy), 1.0)); c = crown(q, color(q.xy), up);
+      // (at the back of his neck the folds of the picture are evened out across)
+      up = step(yaw.y, -0.5) * smoothstep(-26.0, -16.0, under) * smoothstep(8.0, -2.0, under) * smoothstep(0.02, 0.2, abs(tip)) * smoothstep(30.0, 20.0, abs(q.x)); if (up > 0.0) { vec4 o = c; for (int i = 1; i <= 3; i++) { vec2 w = vec2(float(i) * 3.4, 0.0); o += color(q.xy - w) + color(q.xy + w); } c = mix(c, o / 7.0, up * 0.85); }
       // (and under the jaw the skin goes on where on the level picture there was nothing between chin and neck)
-      float f = dot(q.xz, yaw), low = smoothstep(-40.0, 6.0, under), gap = smoothstep(18.0, 26.0, f) * smoothstep(0.3, 0.6, abs(yaw.x)) * smoothstep(16.0, 4.0, under) * smoothstep(0.02, 0.2, abs(tip)) * smoothstep(1.0, 0.95, s);
+      float f = dot(q.xz, yaw), low = smoothstep(-40.0, 6.0, under), gap = smoothstep(6.0, 16.0, f) * smoothstep(0.34, 0.5, abs(yaw.x)) * smoothstep(16.0, 4.0, under) * smoothstep(0.02, 0.2, abs(tip)) * smoothstep(1.0, 0.95, s);
       if (gap > 0.0) {
-        vec2 w = q.xy; vec4 o = c; for (int i = 0; i < 10; i++) { if (o.a > 0.97 && light1(o.rgb) > 0.22) break; w -= vec2(sign(w.x) * 4.0, 0.0); o = color(w); }
-        float skin = step(0.22, light1(o.rgb)), in2 = -sign(q.x);
-        // (not the bright edge of the neck but the skin behind it, evened out, or it would be stripes; and a little darker, as it is under a chin)
-        o = vec4(0.0); for (int i = 0; i < 3; i++) for (int k = 0; k < 3; k++) o += color(w + vec2(in2 * (6.0 + float(i) * 5.0), float(k) * 5.0 - 5.0)); o *= 0.92 / 9.0; o.a /= 0.92;
-        c = mix(c, o, gap * skin * smoothstep(0.97, 0.6, min(c.a, light1(c.rgb) * 2.2))) * (1.0 - gap * smoothstep(-1.5, 1.5, f - mix(36.0, 80.0, low)));
+        // from before him back into the neck: what lies behind the bright edge of the neck is his throat, and goes on to the front; the edge itself goes under in it.
+        // (The same few points for a whole row, or there would be stripes)
+        float n = sign(q.x), had = 0.0, none = 0.0, k1 = 0.0, k2 = 0.0, k3 = 0.0; vec4 o = vec4(0.0);
+        for (int i = 0; i < 16; i++) { vec4 h = color(vec2(n * (46.0 - 4.0 * float(i)), q.y)); float k = smoothstep(0.10, 0.2, light1(h.rgb)) * smoothstep(0.8, 0.97, h.a), g = k * k1 * k2 * k3 * max(0.0, 1.0 - had / 4.0); o += h * g; had += g; k3 = k2; k2 = k1; k1 = k; }
+        for (int i = 0; i < 6; i++) { vec4 h = color(q.xy + vec2(n * float(i) * 2.4, 0.0)); none += (1.0 - smoothstep(0.10, 0.2, light1(h.rgb)) * smoothstep(0.8, 0.97, h.a)) / 5.0; }
+        if (had > 0.05) c = mix(c, vec4(o.rgb / had * 0.95, 1.0), gap * min(1.0, had) * mix(min(1.0, none) * smoothstep(2.0, -6.0, under), 1.0, smoothstep(0.97, 0.6, min(c.a, light1(c.rgb) * 6.0))));
+        c *= 1.0 - gap * smoothstep(-1.5, 1.5, f - mix(36.0, 80.0, low));
       } }
     // (past the edge: what the picture has as far past its own edge, the loose hair and the seam)
-    else { q = level(vec3(p, zb)); float r = length(q.xy); vec3 b = body(q.xy); vec2 in1 = q.xy * min(1.0, 0.89 / max(b.z, 0.1)); if (b.z < 1.0) q.xy *= (r / max(b.z, 0.2) + best) / max(r, 1.0); c = color(q.xy);
-      float up = smoothstep(0.02, 0.25, abs(tip)) * smoothstep(0.42, 0.85, q.y / max(r, 1.0)) * smoothstep(3.0, 0.0, best); if (up > 0.0) c = mix(c, color(in1), up); c *= mix(1.0, smoothstep(7.0, 2.5, best), smoothstep(0.02, 0.25, abs(tip)) * smoothstep(0.42, 0.85, q.y / max(length(q.xy), 1.0))); }
+    else { q = level(vec3(p, zb)); float r = length(q.xy); vec3 b = body(q.xy); vec3 on = q; if (b.z < 1.0) q.xy *= (r / max(b.z, 0.2) + best) / max(r, 1.0); c = color(q.xy);
+      float up = smoothstep(0.02, 0.25, abs(tip)) * smoothstep(0.42, 0.85, q.y / max(r, 1.0)) * smoothstep(3.0, 0.0, best); c = crown(on, c, up); c *= mix(1.0, smoothstep(7.0, 2.5, best), smoothstep(0.02, 0.25, abs(tip)) * smoothstep(0.42, 0.85, q.y / max(length(q.xy), 1.0))); }
     vec3 b = body(q.xy); back = step(q.z, (b.x + b.y) * 0.5);
   }
   if (c.a < 0.004) { gl_FragColor = vec4(0.0); return; }
@@ -203,7 +223,8 @@ const SLOTS = 56;
  * Returns draw(n, a, b, ways, w, t, pad, cell) -> a canvas with the view in its upper left corner, n x n px, until the next call; null once the
  * card has gone. a, b = { pic, at }: a picture and [x, y, wide, high] of the cell on it (0 .. 1); w = the same on the picture `ways`. Null instead of all this without a card.
  * most = the largest n. as = the view as a solid in the light, or null for the picture as it is: { solid (solidFrom), sa, sb = the places of its two cells, sy, cy = sine
- * and cosine of the view, pitch, aside = how far to the right in the cell he is put (units), lx, ly, lz = to the light, power }; draw.deep = whether the card can do that.
+ * and cosine of the view, pitch, aside = how far to the right in the cell he is put (units), lx, ly, lz = to the light, power }; draw.deep = whether the card can do that;
+ * draw.soft = there is no card but the processor does its work.
  */
 export function onCard(most) {
   const cv = document.createElement('canvas'); cv.width = cv.height = most;
@@ -237,7 +258,7 @@ export function onCard(most) {
     gl.uniform4fv(U.a, a.at); gl.uniform4fv(U.b, b.at); gl.uniform4fv(U.w, w); gl.uniform2f(U.room, pad / (cell + 2 * pad), cell / (cell + 2 * pad)); gl.uniform1f(U.t, t); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     return cv;
   };
-  draw.deep = !!deep;
+  draw.deep = !!deep; const info = gl.getExtension('WEBGL_debug_renderer_info'); draw.soft = !!info && /swiftshader|llvmpipe|softpipe|software|basic render/i.test(String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)));
   /** The pictures that are not needed any more leave the card. */
   draw.drop = (src) => { const i = slots.findIndex((s) => s.src === src); if (i >= 0) gl.deleteTexture(slots.splice(i, 1)[0].tex); };
   return draw;

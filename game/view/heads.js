@@ -207,7 +207,7 @@ function solidify(h) {
   } catch (err) { /* as above */ }
   h.sheet = h.body = null;
   // (a first one of each size for nothing, away from the match: the card is slow with what it has never seen)
-  if (h.solid) for (const l of h.sizes.slice(0, 2)) later(() => { const c = cellAt(l, 0); if (card && card.deep) between(h, 0, Math.round(W * l.s), c, c, lay3(0, 5, 0)); }, true);
+  if (h.solid) for (const l of h.sizes.slice(0, 2)) later(() => { const c = cellAt(l, 0), t = performance.now(); if (!card || !card.deep || tooSlow) return; const n = Math.round(W * l.s), pic = between(h, 0, n, c, c, lay3(0, 5, 0)); if (pic && card.soft) { sheet(n, n).getContext('2d').drawImage(pic, 0, 0); took(performance.now() - t); } }, true);
 }
 /** Whether his head is still on its way: he has one, and it is neither here nor lost. */
 export const headComing = (person) => { const h = headOf(person); return !!h && !h.ready && !h.lost; };
@@ -280,7 +280,7 @@ function nextTo(l, v) {
   return null;
 }
 /** Whether his head can be drawn as a solid, and has to be: he looks up or down, or there is light. */
-const isDeep = (h) => (lighting || tip !== 0) && !tooSlow && !!h.solid && !!card && card.deep && !!h.ways;
+const isDeep = (h) => (tip !== 0 || (lighting && !tooSlow)) && !!h.solid && !!card && card.deep && !!h.ways;
 /** Tells the card how he is tilted, and where the light is for a head that leans by a (rad). */
 function lay3(n, up, a) {
   const c = Math.cos(a), s = Math.sin(a); as.pitch = up / DEG; as.lx = LIGHT[0] * c - LIGHT[1] * s; as.ly = LIGHT[0] * s + LIGHT[1] * c; as.lz = LIGHT[2]; as.power = lighting ? POWER[n] : NONE; return as;
@@ -288,9 +288,22 @@ function lay3(n, up, a) {
 /** So many solid views are made in one picture; whoever has nothing like it yet gets his at once. */
 const DEEP_AT_ONCE = 5; let deepMade = 0, deepAt = -1e9;
 function deepRoom(need) { const t = performance.now(), most = Math.max(1, Math.min(DEEP_AT_ONCE, Math.floor(4 / cost))); if (t - deepAt > PAUSE_MS) deepMade = 0; if (deepMade >= (need && cost < 1 ? 14 : most)) return false; deepMade += 1; deepAt = t; return true; }
-/** What one of them costs (ms, evened out). Where the processor has to do the work of a graphics card it is too much for a match: then nobody tilts, and all is as it was. */
-let cost = 0.5, known = 0, tooSlow = false; const TOO_MUCH = 6, SURE_AFTER = 40;
-function took(ms) { if ((known += 1) < 7) return; cost += (Math.min(ms, 30) - cost) * 0.08; if (known > SURE_AFTER && cost > TOO_MUCH) tooSlow = true; }   // (the first ones say nothing: the card is still being filled)
+/**
+ * What one of them costs (ms, evened out), the kept ones and the large ones each by themselves. Where the processor has to do the work of a graphics card it is too much for a match:
+ * then nobody tilts, and all is as it was. It may only have been a bad moment, though: with a real card it is tried again after a while (s), each time after a longer one.
+ */
+let cost = 0.5, known = 0, costBig = 1, knownBig = 0, tooSlow = false, slowAt = 0, rest = 10; const TOO_MUCH = 6, SURE_AFTER = 40, TOO_MUCH_BIG = 14, SURE_BIG = 16;
+function took(ms) { const soft = !!card && card.soft; if ((known += 1) < 7 && !soft) return; cost += (Math.min(ms, 30) - cost) * (soft ? 0.25 : 0.08); if (known > (soft ? 6 : SURE_AFTER) && cost > TOO_MUCH) giveUp(); }   // (the first ones say nothing: the card is still being filled)
+function tookBig(ms) { const soft = !!card && card.soft; if ((knownBig += 1) < 5 && !soft) return; costBig += (Math.min(ms, 60) - costBig) * (soft ? 0.25 : 0.12); if (knownBig > (soft ? 4 : SURE_BIG) && costBig > TOO_MUCH_BIG) giveUp(); }
+function giveUp() { if (!tooSlow) { tooSlow = true; slowAt = performance.now(); } }
+/** How much of his tilt a head has now, 0 .. 1: it goes softly when it is given up, and comes softly when it is tried again. */
+let tilts = 1, tiltAt = 0;
+function tilting() {
+  if (!tooSlow && tilts === 1) return 1;
+  const t = performance.now(), dt = Math.max(0, Math.min(0.1, (t - tiltAt) / 1000)); tiltAt = t;
+  if (tooSlow && !(card && card.soft) && t - slowAt > rest * 1000) { tooSlow = false; rest = Math.min(300, rest * 3); cost = costBig = 1; known = SURE_AFTER - 14; knownBig = SURE_BIG - 6; }
+  return (tilts = Math.max(0, Math.min(1, tilts + (tooSlow ? -dt / 0.2 : dt / 0.8))));
+}
 /** The solid view that is nearest to v, up, lean of those that are there, not far off; null without one. */
 function deepNext(l, v, up, lean, n) {
   const on = (d) => (v >= GLAD ? (v + d < GLAD || v + d >= VIEWS ? v : v + d) : (v + d + GLAD) % GLAD);
@@ -321,8 +334,8 @@ function smallView(h, l, v) {
   const n = Math.round(W * l.s), pic = between(h, v, n, cellAt(l, FROM[v]), cellAt(l, TO[v])); return pic ? kept(l, v, n, pic) : null;
 }
 // what the head that is being printed is taken from: a picture, its px to a unit, and where the cell begins on it (units)
-let from = null, size = 1, offX = 0, offY = 0;
-const take = (pic, s, x, y) => { from = pic; size = s; offX = x; offY = y; };
+let from = null, size = 1, offX = 0, offY = 0, since = 0;
+const take = (pic, s, x, y) => { from = pic; size = s; offX = x; offY = y; since = 0; };
 /** Takes the view v from his large sheet at k device pixels to a unit; false while there is nothing of it. */
 function takeLarge(h, v, k) {
   if (!h.big && nearRoom()) sharpHead(h.person);
@@ -334,7 +347,7 @@ function takeLarge(h, v, k) {
     for (const n of [beside(o + 1), beside(i - 1)]) { const c = b.cells.get(n); if (!c || c.s < s) ahead(b, n, s); }
     A = largeCell(b, i, s); B = o === i ? A : largeCell(b, o, s);
     // (one of them is still to be made: for this one picture its place is taken by the largest of the kept ones. They need not be of one size)
-    if (A || B) { const less = h.sizes[h.sizes.length - 1], m = A && (!B || A.s >= B.s) ? A : B, pic = between(h, v, m.pic.width, A || cellAt(less, i), B || cellAt(less, o), deep ? lay3(FINELY.length - 1, tip, lean) : null); if (pic) { take(pic, m.s, deep ? as.aside : 0, 0); return true; } }
+    if (A || B) { const less = h.sizes[h.sizes.length - 1], m = A && (!B || A.s >= B.s) ? A : B, t = performance.now(), pic = between(h, v, m.pic.width, A || cellAt(less, i), B || cellAt(less, o), deep ? lay3(FINELY.length - 1, tip, lean) : null); if (pic) { take(pic, m.s, deep ? as.aside : 0, 0); if (deep) since = t; return true; } }
     return false;
   }
   A = B = largeCell(b, nearest(v), s);
@@ -366,7 +379,7 @@ export function aimHead(j, h, px) {
   foot = CHIN + 3 + (END - CHIN - 3) * Math.max(0, Math.min(1, (len - 0.5) / 0.32));
   // up or down, in steps as fine as can be seen from here; the light stays where it is however he leans
   let n = SIZES.findIndex((z) => near <= z[0]); if (n < 0) n = SIZES.length;
-  const p = !j.pitch || tooSlow || !h.solid || !card || !card.deep ? 0 : j.pitch > 0 ? MOST_UP * Math.tanh((j.pitch * DEG) / 24) : -MOST_DOWN * Math.tanh((-j.pitch * DEG) / 22);
+  const p = !j.pitch || !h.solid || !card || !card.deep ? 0 : tilting() * (j.pitch > 0 ? MOST_UP * Math.tanh((j.pitch * DEG) / 24) : -MOST_DOWN * Math.tanh((-j.pitch * DEG) / 22));
   tip = j.tip = p ? stepOf(p, j.tip, FINELY[n]) : 0;
   if (tip < 0) foot = Math.max(foot, Math.min(END, chinOf(view, tip) + 4));
   lean = a; j.lean = stepOf(a * DEG, j.lean, LEANS); leans = lighting ? ((Math.round(j.lean / LEANS) % 12) + 12) % 12 : 0;
@@ -390,7 +403,22 @@ export function headEdge(c) { const e = edge; lay(c); c.fillStyle = INK; c.fill(
 export const neckSeen = () => foot > CHIN + 14;
 /** The head itself. */
 export function headFace(c) {
-  choose(head, view, near); const s = size, e = edge, w = e.x1 - e.x0, h = PAD + foot - e.y0;
+  choose(head, view, near); print(c);
+  // (what a large one costs is known when it has been laid down)
+  if (since) { tookBig(performance.now() - since); since = 0; }
+}
+/** For him who looks down from close by, after his collar has been drawn: his chin lies before it. */
+export function headChin(c) {
+  const a = degOf(view) / DEG, sy = Math.sin(a), cy = Math.cos(a); if (tip > -1 || near < CHIN_FROM || cy < 0.1 || !from) return;
+  c.save(); lay(c); c.beginPath(); let first = 0, last = 0;
+  for (let k = -8; k <= 8; k++) { const t = (k * Math.PI) / 16, f = 46 * Math.cos(t), s = 43 * Math.sin(t); tilted(AT, f * sy + s * cy, -NOD.jaw + NOD.falls * f - 1, f * cy - s * sy, sy, cy, tip / DEG); if (k === -8) { first = AT[0]; c.moveTo(AT[0], AT[1]); } else c.lineTo((last = AT[0]), AT[1]); }
+  c.lineTo(last, 0); c.lineTo(first, 0); c.closePath(); c.restore(); c.clip(); print(c); c.restore();
+}
+/** From this size on (px to a unit) it is seen. */
+const CHIN_FROM = 0.2;
+/** Lays down the picture that was chosen. */
+function print(c) {
+  const s = size, e = edge, w = e.x1 - e.x0, h = PAD + foot - e.y0;
   lay(c);
   if (!sway) c.drawImage(from, (offX + e.x0) * s, (offY + e.y0) * s, w * s, h * s, e.x0 - AXIS - PAD, e.y0 - MIDDLE - PAD, w, h);
   else {

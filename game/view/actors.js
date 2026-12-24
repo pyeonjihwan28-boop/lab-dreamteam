@@ -103,7 +103,7 @@ class Body {
     this.q = poseOf(); this.p = poseOf(); this.off = new Float64Array(POSE.length); this.tau = OUT_OF;
     this.feet = [0, 1].map(() => ({ on: true, rush: 0, X: 0, Y: 0, yaw: 0, lift: 0, f0: 0, r0: 0, z0: 0, h0: 0, y0: 0, w0: 0, new: false, f: 0, r: 0, z: 0, h: 0, y: 0 })); this.tmp = [0, 0, 0];
     this.hands = [{ x: 0, y: 0, z: 0, w: 0 }, { x: 0, y: 0, z: 0, w: 0 }];
-    this.head3 = new Float64Array(3); this.chin3 = new Float64Array(3); this.jolt = new Float64Array(3); this.side3 = new Float64Array(3); this.chin = null; this.winks = 0; this.wink = 1 + 3 * ((i * 0.618034) % 1);
+    this.head3 = new Float64Array(3); this.chin3 = new Float64Array(3); this.jolt = new Float64Array(3); this.side3 = new Float64Array(3); this.chin = null;
     this.x = NaN; this.seed = hash(`steps${i}`) % 1000 / 1000; this.wear({ id: `m${i}` }, i);
   }
 
@@ -288,13 +288,13 @@ class Body {
   }
 
   /**
-   * How his head is held in the end: j.pitch (up is more), j.roll (clockwise on the picture), j.sway (loose hair, 1 = pushed to the right) and j.lid (1 = shut), which
+   * How his head is held in the end: j.pitch (up is more), j.roll (clockwise on the picture) and j.sway (loose hair, 1 = pushed to the right), which
    * heads.js draws. Beside where he looks: what the act wants (arched back for a header, hanging after a goal against him), a small nod where his body is stopped
    * (a landing, a stop, a tackle), the chin that goes down in a quick turn, his breath.
    */
   poise(dt, act, u, air, calm) {
     const j = this.j, p = this.p, h = this.head3, kind = act ? act.kind : '', w = kind && kind !== 'sad' && kind !== 'cheer' ? CHIN.quick : CHIN.calm, more = p[A.nod] + 0.45 * p[A.lean] - this.nod;
-    const to = clamp(this.lift * (kind === 'header' && u > -0.3 && u < 0.5 ? 0.2 : 1) - 0.8 * Math.sign(more) * Math.max(0, Math.abs(more) - 0.05), CHIN.low, CHIN.high);
+    const to = clamp(this.lift * (kind === 'header' && u > -0.3 && u < 0.5 ? 0.2 : 1) - (kind === 'cheer' ? 0.4 : 0.8) * Math.sign(more) * Math.max(0, Math.abs(more) - 0.05), CHIN.low, CHIN.high);
     ease(this.chin3, to, w, dt); if (this.snap) { this.chin3[0] = to; this.chin3[1] = this.chin3[2] = 0; }
     const hit = (kind === 'tackle' || kind === 'slide' || kind === 'block' || kind === 'stumble') && u >= 0, down = this.lies && !(this.rise < 9), stops = this.brace > (this.braced ? 0.12 : 0.4);
     if (!calm && !this.snap) { if (this.air > 0.02 && air <= 0.02) knock(this.jolt, 16, -0.11); if (hit && !this.hit) knock(this.jolt, 16, kind === 'stumble' ? 0.1 : -0.08); if (down && !this.down) knock(this.jolt, 16, -0.09); if (stops && !this.braced) knock(this.jolt, 16, -0.07); }
@@ -312,8 +312,6 @@ class Body {
     ease(this.side3, calm ? 0 : clamp(act ? 0 : p[A.tilt] * 0.4 * this.run, -0.09, 0.09) + (this.seed - 0.5) * (0.12 * this.idle + (kind === 'sad' ? 0.18 : 0)), 12, dt); j.roll = -j.hy * this.side3[0];
     // (what is near to us goes to the left when he turns clockwise, and the hair stays behind)
     j.sway += ((calm ? 0 : clamp(h[1] / 5 - (this.ax * 0.35) / 60, -1, 1)) - j.sway) * part(dt, 0.045); if (Math.abs(j.sway) < 0.004) j.sway = 0;
-    this.wink -= dt; if (this.wink < -0.16) this.wink = 1.8 + 3.6 * ((this.seed * 5.77 + (this.winks += 1) * 0.618034) % 1);
-    j.lid = !calm && this.wink < 0 ? Math.sin((Math.PI * -this.wink) / 0.16) : 0;
   }
 
   /** Legs do not grow: with a foot planted far from him his hips come down to it, and up again when it has gone. */

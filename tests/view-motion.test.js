@@ -20,7 +20,7 @@ const frame = (tick, set = {}, ball = {}, more = {}) => ({
 /* (who stands is turned to us by 0.42 rad, actors.js toUs) */
 function film(s, at, hz = 60, still = false) {
   const A = new Actors({ reduced: () => still }), out = []; A.setTeams(feed.teams);
-  for (let i = 0; i <= s * hz; i++) { const [m, b, o] = at(i / hz); A.update(frame((i * 60) / hz, { 1: m }, b, o), (i * 1000) / hz); const k = A.men[1], j = k.j; out.push({ t: i / hz, look: looks(k), pitch: j.pitch, roll: j.roll, sway: j.sway, lid: j.lid, see: k.see }); }
+  for (let i = 0; i <= s * hz; i++) { const [m, b, o] = at(i / hz); A.update(frame((i * 60) / hz, { 1: m }, b, o), (i * 1000) / hz); const k = A.men[1], j = k.j; out.push({ t: i / hz, look: looks(k), pitch: j.pitch, roll: j.roll, sway: j.sway, see: k.see }); }
   return out;
 }
 
@@ -54,9 +54,8 @@ test('who waits for a long pass looks over his shoulder once and has his eyes on
   assert.ok(away.length > 8 && away.length < 45, `${away.length} pictures`); assert.ok(l.filter((q) => q.t > 1.6).every((q) => Math.abs(q.look) < 0.6)); assert.ok(away.every((q) => q.t > 0.5 && q.t < 1.4));
 });
 
-test('with "less motion" there is no blink, no hair, no bob; turns and looks stay', () => {
-  const l = film(8, (t) => [{ x: 60, y: 50, dir: 0 }, { x: 62, y: Math.floor(t) % 2 ? 30 : 70 }], 60, true); assert.ok(l.every((q) => q.sway === 0 && q.lid === 0)); assert.ok(l.some((q) => q.look > 0.9) && l.some((q) => q.look < -0.7));
-  assert.ok(film(8, () => [{ x: 60, y: 50, dir: 0 }, {}]).some((q) => q.lid > 0.9), 'else he blinks');
+test('with "less motion" his hair hangs still; turns and looks stay', () => {
+  const l = film(8, (t) => [{ x: 60, y: 50, dir: 0 }, { x: 62, y: Math.floor(t) % 2 ? 30 : 70 }], 60, true); assert.ok(l.every((q) => q.sway === 0)); assert.ok(l.some((q) => q.look > 0.9) && l.some((q) => q.look < -0.7));
 });
 
 test('in a match between two computers: no head goes past its neck, faster than a neck or up and down all the time, and the match is the same to the last digit', () => {
@@ -66,7 +65,7 @@ test('in a match between two computers: no head goes past its neck, faster than 
     for (let i = 0; i < 40 * TICK_HZ; i++) {
       step(st, []); if (!A) continue; const f = frameOf(st), cut = f.phase === 'ready' && was.phase !== 'ready'; A.update(f, (i * 1000) / TICK_HZ); was.phase = f.phase;
       A.men.forEach((m, k) => {
-        const j = m.j; assert.ok(Number.isFinite(j.pitch + j.roll + j.sway + j.lid) && Math.abs(m.see) <= 1.35 && j.pitch >= -0.49 && j.pitch <= 0.52 && Math.abs(j.sway) <= 1 && Math.abs(j.roll) < 0.2 && j.lid >= 0 && j.lid <= 1);
+        const j = m.j; assert.ok(Number.isFinite(j.pitch + j.roll + j.sway) && Math.abs(m.see) <= 1.35 && j.pitch >= -0.49 && j.pitch <= 0.52 && Math.abs(j.sway) <= 1 && Math.abs(j.roll) < 0.2);
         const a = looks(m); if (!cut && was[k] !== undefined) fast = Math.max(fast, Math.abs(wrap(a - was[k]))); was[k] = a; man += 1 / TICK_HZ / 60;
         const e = ext[k]; if (e[1] && e[1] * (j.pitch - e[0]) >= 0) e[0] = j.pitch; else if (Math.abs(j.pitch - e[0]) > 0.1) { if (e[1]) nods += 1; e[1] = Math.sign(j.pitch - e[0]); e[0] = j.pitch; }
       });

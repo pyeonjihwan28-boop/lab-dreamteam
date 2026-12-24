@@ -175,7 +175,7 @@ export function createMan(card) {
       if (t > at || !f) for (let i = 1; i <= n; i++) { f = frame(from + ((t - from) * i) / n); stage.update(f, (f.tick / 60) * 1000); }
       at = t;
       j.x.set(body.j.x); j.y.set(body.j.y); j.d.set(body.j.d); j.z.set(body.j.z);
-      for (const k of ['u', 'w', 'sx', 'sy', 'tx', 'ty', 'fx', 'fy', 'face', 'hx', 'hy', 'up', 'nod', 'glad', 'pitch', 'roll', 'sway', 'lid']) j[k] = body.j[k];
+      for (const k of ['u', 'w', 'sx', 'sy', 'tx', 'ty', 'fx', 'fy', 'face', 'hx', 'hy', 'up', 'nod', 'glad', 'pitch', 'roll', 'sway']) j[k] = body.j[k];
       // how far his body lies from where he stands on the pitch belongs to the picture (a dive goes for the ball)
       root.x = f.players[0].x; root.y = f.players[0].y;
       const B = stage.ball; ball.on = f.seen; ball.X = B.X; ball.Y = B.Y; ball.r = B.r; ball.z = B.z; ball.m = B.m; ball.held = B.mode[0] === 'h'; ball.depth = B.mode[0] === 'h' ? 0 : B.y - root.y; ball.before = stage.before(body); root.sx = root.x - O.x; root.sy = root.y - O.y; root.v = body.v; root.trod = body.trod || 0;
@@ -186,9 +186,9 @@ export function createMan(card) {
       const p = still.slice ? still.slice() : new Float64Array(still), b = Math.sin(t * 1.9), n = Math.sin(t * 0.7 + 1);
       p[0] += 0.004 * b - 0.004; p[3] += 0.012 * b; p[7] += 0.62 * (1 - up) + 0.02 * n; p[8] = to - 0.1; p[20] += 0.018 * b; p[23] += 0.018 * b; p[4] += 0.008 * n;
       solve(p, 0, 0, a, j, { tall: look.tall, wide: look.wide });
-      // his eyes come up to us from the ground; in the middle of a quick turn his chin goes down a little, and his hair comes after. A blink now and then
+      // his eyes come up to us from the ground; in the middle of a quick turn his chin goes down a little, and his hair comes after
       const dt = t - stood, way = a + to, v = dt > 0 && dt < 0.2 ? (way - turned) / dt : 0; turned = way; stood = t; hair += (clamp(v / 6, -1, 1) - hair) * (1 - Math.exp(-clamp(dt || 0, 0, 0.2) / 0.05));
-      const wink = (t + (hash(String(look.boots + card.id)) % 100) / 30) % 3.7; j.pitch = lerp(-0.36, 0.02, up) - 0.09 * smooth((Math.abs(v) - 1) / 3.5) + 0.012 * b; j.roll = 0.03 * n * (1 - Math.min(1, Math.abs(v))); j.sway = Math.abs(hair) < 0.004 ? 0 : hair; j.lid = up > 0.6 && wink < 0.16 ? Math.sin((Math.PI * wink) / 0.16) : 0;
+      j.pitch = lerp(-0.36, 0.02, up) - 0.09 * smooth((Math.abs(v) - 1) / 3.5) + 0.012 * b; j.roll = 0.03 * n * (1 - Math.min(1, Math.abs(v))); j.sway = Math.abs(hair) < 0.004 ? 0 : hair;
       root.x = root.y = 0; ball.on = stance === 'ball' || stance === 'under'; ball.held = stance === 'under'; ball.r = 0.8; ball.z = 0; ball.depth = 0;
       if (stance === 'ball') { ball.X = j.x[JOINT.RB] - 0.05; ball.Y = j.y[JOINT.RB] + 0.72; ball.before = false; }
       if (stance === 'under') { ball.X = (j.x[JOINT.RH] + j.x[JOINT.RE]) / 2 + (j.x[JOINT.RS] > j.x[JOINT.LS] ? 0.1 : -0.1) * -1; ball.Y = j.y[JOINT.RH] - 0.1; ball.before = false; }

@@ -44,7 +44,7 @@ function round(set) {
 if (process.argv[2] === '--print') { console.log(head.ready, round({})); process.exit(0); }
 
 await test('level he is drawn stroke for stroke as before, whether the new joint numbers are 0 or missing', () => {
-  assert.ok(head.ready && head.solid); const a = round({}); assert.ok(a.strokes > 10000); assert.equal(a.print, BEFORE); assert.equal(round({ pitch: 0, roll: 0, sway: 0, lid: 0 }).print, BEFORE); assert.notEqual(round({ pitch: 0.4 }).print, BEFORE);
+  assert.ok(head.ready && head.solid); const a = round({}); assert.ok(a.strokes > 10000); assert.equal(a.print, BEFORE); assert.equal(round({ pitch: 0, roll: 0, sway: 0 }).print, BEFORE); assert.notEqual(round({ pitch: 0.4 }).print, BEFORE);
 });
 
 await test('when many tilt and turn at once a few outlines wait a picture or two, but none is ever more than 5 degrees off its head', () => {
@@ -52,7 +52,7 @@ await test('when many tilt and turn at once a few outlines wait a picture or two
   for (let f = 0; f < 240; f++) { clock += 17; for (const { i, j } of men) {
     const a = 2.2 * Math.sin(f / 17 + i) + i; F.solve(F.poseOf(), 40, 30, a, j, { tall: look.tall, wide: look.wide }); j.pitch = 0.5 * Math.sin(f / 13 + i * 2); F.drawMan(c, j, F.inksOf('DT'), look, 7, 24, true); if (!j.tip) continue;
     const d = Math.max(Math.abs(j.tip - j.rimTip), Math.abs(((j.view - j.rimV + 540) % 360) - 180)); off.push(d); if (d > 1.5) late += 1; } }
-  assert.ok(off.length > 2500 && Math.max(...off) <= 6.5, `${Math.max(...off)}`); assert.ok(late < off.length, `${late}`);
+  assert.ok(off.length > 2500 && Math.max(...off) <= 6.5, `${Math.max(...off)}`); assert.ok(late < 0.3 * off.length, `${late} of ${off.length}`);
 });
 
 performance.now = real; console.log(`\n${n} passed, ${bad} failed`); process.exit(bad ? 1 : 0);

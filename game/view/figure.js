@@ -6,7 +6,7 @@
 
 import { esc } from '../components.js';
 import { ASH, FIELD as GREEN, GOLD, INK, KEEPER, LAB, PAPER, SKIN, mix } from '../palette.js';
-import { aimHead, headEdge, headFace, nearSkin, neckSeen, strap } from './heads.js';
+import { aimHead, headChin, headEdge, headFace, nearSkin, neckSeen, strap } from './heads.js';
 export { mix } from '../palette.js';
 
 /* ------------------------------------------------------------------ sizes */
@@ -48,7 +48,7 @@ export function poseOf(o = {}) { const p = new Float64Array(POSE.length); for (c
 export const JOINT = Object.freeze({ HIPS: 0, CHEST: 1, NECK: 2, HEAD: 3, LS: 4, LE: 5, LH: 6, RS: 7, RE: 8, RH: 9, LP: 10, LK: 11, LA: 12, LB: 13, RP: 14, RK: 15, RA: 16, RB: 17, LT: 18, RT: 19, LC: 20, RC: 21 });
 const NJ = 22;
 /** Room for the joints of one man: x, y on the picture (m of the pitch), d = how near to us, z = height above the grass (m of his body). */
-export const joints = () => ({ x: new Float64Array(NJ), y: new Float64Array(NJ), d: new Float64Array(NJ), z: new Float64Array(NJ), u: UNIT, w: 1, sx: 1, sy: 0, tx: 0, ty: -1, fx: 0, fy: 1, face: 1, hx: 0, hy: 1, up: 1, bob: 0, fold: 0, pitch: 0, roll: 0, sway: 0, lid: 0 });
+export const joints = () => ({ x: new Float64Array(NJ), y: new Float64Array(NJ), d: new Float64Array(NJ), z: new Float64Array(NJ), u: UNIT, w: 1, sx: 1, sy: 0, tx: 0, ty: -1, fx: 0, fy: 1, face: 1, hx: 0, hy: 1, up: 1, bob: 0, fold: 0, pitch: 0, roll: 0, sway: 0 });
 
 /**
  * How far the trunk opens towards us in a side view (rad): a flat printed man seen edge-on would show neither his pattern nor his
@@ -456,7 +456,7 @@ export function drawMan(brush, man, inks, look, no, px, fine = true, edge = 1) {
     if (g === 0) leg(J.LP, tone(dl), look, seam, fine); else if (g === 1) leg(J.RP, tone(dr), look, seam, fine);
     else if (g === 2 || g === 3) { const S = g === 2 ? J.LS : J.RS, z = g === 2 ? al : ar; if (form > 1 && z > 0) across(S); arm(S, tone(z), look, seam, fine); }
     else if (g === 4) trunk(no, seam, px, fine);
-    else if (own) { const neck = j.up > 0.35 && neckSeen(); if (neck) opening(); headFace(c); if (neck && fine) collar(px); } else { if (seam) { mane(look.hair, INK, r, away, seam); pen(INK, 2 * (r + seam)); dot(X[3], Y[3]); c.stroke(); } head(look, away, r, fine); }
+    else if (own) { const neck = j.up > 0.35 && neckSeen(); if (neck) opening(); headFace(c); if (neck && fine) { collar(px); headChin(c); } } else { if (seam) { mane(look.hair, INK, r, away, seam); pen(INK, 2 * (r + seam)); dot(X[3], Y[3]); c.stroke(); } head(look, away, r, fine); }
   }
 }
 
