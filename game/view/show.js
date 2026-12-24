@@ -207,7 +207,10 @@ class Show {
     const own = !!last && last.slot < 0, who = last ? (own ? (1 - side) * N - last.slot - 1 : side * N + last.slot) : -1, tick = ev ? Math.min(ev.tick, f.tick) : f.tick;
     this.goal = { tick, side, own, who, assist: ev && ev.name === 'goal' ? ev.other : -1, minute: last ? last.minute : 0, right: f.ball.x > FIELD.w / 2, eye: new Glide(this.view.eye()), said: false, film: null, again: this.again(f.goals), goals: f.goals };
     this.off('.sh-chip'); this.off('.sh-count'); this.box.dataset.story = 'goal';
+    if (!own && who >= 0 && this.view.soon && !this.reduced()) this.view.soon(who, this.faceZoom());
   }
+  /** How near the picture goes for the face of the scorer. */
+  faceZoom() { const s = this.view.size(); return Math.max(FACE.w / s.w, FACE.h / s.h); }
 
   /** Impact, a breath, the scorer and his mates (or, when it went in on my side, my keeper), then the way it came about once more. */
   scored(f, now, dt) {
@@ -220,8 +223,8 @@ class Show {
     const eye = g.eye, home = { x: g.right ? FIELD.w - 6 : 6, y: FIELD.h / 2, zoom: Math.min(eye.zoom, close * 1.5) };
     if (t < GOAL_S.hit) return { ...f, cam: eye.go({ x: mix(eye.x, home.x, 0.4), y: eye.y, zoom: home.zoom }, dt, 0.5) };
     if (!g.own && g.who >= 0 && t >= GOAL_S.face) {
-      const m = this.view.headOf(g.who), s = this.view.size();
-      return { ...f, face: 1, cam: eye.go({ x: m.x, y: m.y + FACE.under, zoom: Math.max(FACE.w / s.w, FACE.h / s.h) }, dt, 0.26) };
+      const m = this.view.headOf(g.who);
+      return { ...f, face: 1, cam: eye.go({ x: m.x, y: m.y + FACE.under, zoom: this.faceZoom() }, dt, 0.26) };
     }
     // (an own goal has nobody who runs: the picture stays with the goal, on whoever put it in it does not dwell)
     const i = against ? this.mine * N + N - 1 : g.own ? -1 : g.who, m = i >= 0 ? this.view.standsAt(i) : { x: home.x, y: home.y };

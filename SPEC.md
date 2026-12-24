@@ -3403,6 +3403,9 @@ MOM 티켓 1,500 in its DEC-0014 section).
   `faces/<ID>-ways` (16 x 16 points a cell; its blue holds the edge of each head). At most three new small ones in one picture; without a card the drawn views alone. No face stands alone on the picture any more: near the
   camera it is the man himself. After a goal the picture goes near twice: first the scorer and his mates, his back and his number to us ("골시 뒷모습 보이게"), then (GOAL_S.face, since
   2026-12-24 again: "득점시 2차 카메라 확대도 다시 넣어") to his head and shoulders while he turns round to us (`actors.js TURNS_S`).
+- **The close-up must not stop the picture** (2026-12-24, the user's "얼굴 확대할떄 렉"): the large face of the scorer is asked for at the goal itself (`show.js` begin → `match-view.js` soon → `heads.js` sharpHead
+  with the size the camera ends at), not when the camera is there. The file is fetched and unpacked row by row off the page's own time (`rowsOf`), never cut from an `Image` or from the whole unpacked sheet: the first held the
+  picture up for 0.8 to 1.5 s, the second for 0.1 s. His views of the turn are made ahead (`TURN`). A page opened from the disk (one-file build) keeps the old way.
 - 2026-12-23 Eyes (`actors.js watch`, the user's "이동방향을 바라봤다가 공방향 바라봤다가 반복"): who runs looks along his way (0.55-1.1 s) and at the ball
   (0.7-1.5 s) by turns, the man with the ball ahead and down to it; who stands, acts, or has the ball coming at him watches the ball. The head turns
   through every angle between, first the head and then the body, never further than 1.45 rad from the chest we see, and does not swing with the shoulders.

@@ -143,6 +143,19 @@ await test('three men close by do not take the large sheets from each other in e
   await wait(720); man(l[2], 66); assert.ok(l[2].head.big, 'as soon as one is not needed any more it is his turn'); delete globalThis.createImageBitmap;
 });
 
+await test('on a page from the net the large sheet comes row by row straight from the file, and the views of the turn to us are ready before the camera is there', async () => {
+  const cuts = []; let asked = 0, open = 0; const file = { file: true };
+  document.baseURI = 'https://x.test/'; globalThis.fetch = async () => { asked += 1; return { ok: true, blob: async () => file }; };
+  globalThis.createImageBitmap = async (from, x, y, w, h) => { assert.equal(from, file, 'not from a picture on the page'); cuts.push([x, y, w, h]); open += 1; return { width: w, height: h, close() { open -= 1; } }; };
+  try {
+    const h = H.headOf('SY5'); await come(FACES.SY5.turn); H.sharpHead('SY5', 700); H.sharpHead('SY5', 700); await wait(200);
+    assert.equal(asked, 1); assert.deepEqual(cuts, Array.from({ length: 8 }, (_, y) => [0, y * 384, 3456, 384])); assert.equal(h.big.src.length, 8); assert.ok(h.big.want > 0);
+    await wait(900); assert.ok(h.big.cells.size >= 30, `${h.big.cells.size} views ahead`);
+    globalThis.fetch = async () => ({ ok: false, status: 404 }); const n = made.length; H.sharpHead('SY4', 700); await wait(); assert.ok(made.slice(n).some((m) => String(m.src).endsWith(FACES.SY4.turnBig)), 'else the plain way');
+    for (const p of ['KH5', 'KH6']) H.sharpHead(p); assert.equal(h.big, null); assert.equal(open, 0, 'nothing is left over');
+  } finally { delete document.baseURI; delete globalThis.fetch; delete globalThis.createImageBitmap; }
+});
+
 await test('the size it is drawn from is never blown up and at most twice too large', () => {
   const l = F.lookOf('KH01-0', 0, false); l.head = H.headOf('KH0');
   for (const px of [5, 8, 12, 24, 40]) { const [d] = man(l, px); const k = d[8] ? (H.HEAD_H * F.UNIT * l.tall * px) / 150 : 0, s = d[4] / d[8]; assert.ok(s >= k * 0.999, `${px} ${s} ${k}`); assert.ok(s <= Math.max(26 / 204, 2 * k), `${px} ${s} ${k}`); }

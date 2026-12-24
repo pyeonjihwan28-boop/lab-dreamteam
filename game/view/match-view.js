@@ -15,6 +15,7 @@ import { Actors } from './actors.js';
 import { CAM, Camera, camFor } from './camera.js';
 import { BALL_PX, KY, MAN, SHADE_W, drawBall, drawMan, inksOf, shadeMan, shadowsAt } from './figure.js';
 import { pitchLines } from './ground.js';
+import { sharpHead } from './heads.js';
 import { createScenery } from './scenery.js';
 
 /** The shirts, mine and the rival's, when nobody says otherwise. figure.js KIT knows what else belongs to an id. */
@@ -187,6 +188,8 @@ class MatchView {
   /** How often a foot of man i has come down on the grass so far, as drawn: his steps are heard when they are seen. */
   steps(i) { return (i >= 0 && this.actors.men[i].trod) || 0; }
   standsAt(i) { const m = this.actors.men[i]; return { x: m.x, y: m.y }; }
+  /** The camera goes near man i soon, as far as `zoom`: what is needed for his face is made meanwhile. */
+  soon(i, zoom) { const m = this.actors.men[i]; if (m && m.who && zoom > 0) sharpHead(m.who, (m.u * this.k0 * this.dpr) / zoom); }
   /** The middle of the head of man i as drawn. */
   headOf(i) { const j = this.actors.men[i].j; return { x: j.x[3], y: j.y[3] }; }
   /** From the pitch to the box (px). */

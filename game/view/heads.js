@@ -215,19 +215,40 @@ export const headComing = (person) => { const h = headOf(person); return !!h && 
 export function warmHeads(players) { for (const p of players || []) { const who = personOf(p && p.id); headOf(who); skinOf(who); } }
 /** The large sheet of a player, for whom the camera comes near (a goal, an entrance): asked for a little ahead. Only two are kept. */
 const NEAR_MOST = 2, NEAR_MS = 700, large = [];
+/** px: a cell of the large sheet. */
+const CELL_BIG = 384;
 const oldest = (n) => { let k = 0; for (let i = 1; i < n; i++) if (large[i].big.seen < large[k].big.seen) k = i; return k; };
 /** Whether there is room for one more: a sheet somebody was drawn from a moment ago is not taken away, or three men close by would take it from each other in every picture. */
 const nearRoom = () => large.length < NEAR_MOST || performance.now() - large[oldest(large.length)].big.seen > NEAR_MS;
-export function sharpHead(person) {
-  const h = headOf(person); if (!h || h.big || !faceURL(person, 'turnBig')) return;
-  h.big = { src: null, cells: new Map(), asked: new Set(), seen: performance.now() };
-  const big = h.big, it = loadFace(person, 'turnBig', (ok) => { if (!ok || !isSheet(it.img) || h.big !== big) return;
+/**
+ * The rows of a large sheet, unpacked beside the match and not in it. Cut out of the picture on the page, each of them unpacked all of it anew in the middle of the match,
+ * and it stood still for up to a second and a half when the camera went near a scorer (the owner's "얼굴 확대할때 렉", 2026-12-24). still() = he is still wanted.
+ */
+async function rowsOf(url, still) {
+  const got = await fetch(url); if (!got.ok) throw new Error(`${got.status}`);
+  // (each row straight from the file, one after the other: cut out of the whole unpacked picture, all 42 MB of that go to the graphics card first, and that is a stop of its own)
+  const file = await got.blob(), w = COLS * CELL_BIG, l = [];
+  try { for (let y = 0; y < ROWS && still(); y++) l.push(await createImageBitmap(file, 0, y * CELL_BIG, w, CELL_BIG)); } catch (err) { for (const b of l) b.close(); throw err; }
+  return l;
+}
+/** Whether a picture can be fetched as a file here: not from a page that was opened from the disk. */
+const fetches = () => typeof fetch === 'function' && typeof createImageBitmap === 'function' && /^https?:/.test(String(document.baseURI));
+/** The views of a man who turns round to us in joy: behind on both sides, then all in joy from the front outwards. They are made while the camera is still on its way. */
+const TURN = [62, 61, 63, 60, 64, 59, 65, 58, 66, 57, 67, 56, 68, 55, 69, 54, 70, ...Array.from({ length: 18 }, (_, k) => 18 + k)];
+/** px (more than 0) = so many device px his body's unit will have when the camera is there: his views are made at once in that size, and not in each one on the way to it. */
+export function sharpHead(person, px = 0) {
+  const h = headOf(person); if (!h || !faceURL(person, 'turnBig')) return;
+  const k = (HEAD_H * px) / TALL, want = px > 0 ? LEVELS.find((l) => l >= k) || LEVELS[LEVELS.length - 1] : 0, ready = (b) => { if (b.want && b.src) { const s = Math.min(b.want, b.src[0].height / CELL); for (const i of TURN) ahead(b, i, s); } };
+  if (h.big) { h.big.seen = performance.now(); if (want > h.big.want) { h.big.want = want; ready(h.big); } return; }
+  h.big = { src: null, want, cells: new Map(), asked: new Set(), seen: performance.now() };
+  const big = h.big, plainly = () => { const it = loadFace(person, 'turnBig', (ok) => { if (!ok || !isSheet(it.img) || h.big !== big) return;
     // (unpacked beforehand, away from the match: the first look at so large a picture would hold it up)
     const high = it.img.naturalHeight / ROWS, rows = Array.from({ length: ROWS }, (_, y) => y * high), plain = () => { big.src = rows.map((y) => { const c = sheet(it.img.naturalWidth, high); c.getContext('2d').drawImage(it.img, 0, -y); return c; }); };
     if (typeof createImageBitmap !== 'function') { later(plain); return; }
     // (row by row: the whole of it is forty million bytes, and only the rows he is seen from go to the graphics card)
     Promise.all(rows.map((y) => createImageBitmap(it.img, 0, y, it.img.naturalWidth, high))).then((l) => { if (h.big === big) big.src = l; else l.forEach((b) => b.close()); }, () => later(plain));
-  });
+  }); };
+  if (fetches()) rowsOf(faceURL(person, 'turnBig'), () => h.big === big).then((l) => { if (h.big === big) { big.src = l; ready(big); } else l.forEach((b) => b.close()); }, () => { if (h.big === big) plainly(); }); else plainly();
   large.push(h);
   if (large.length > NEAR_MOST) { const o = large.splice(oldest(large.length - 1), 1)[0], b = o.big; o.big = null; if (b) { for (const l of b.cells.values()) if (card) card.drop(l.pic); for (const l of b.src || []) if (l.close) l.close(); b.src = null; } }   // (null: a view of it that was still to be made ahead is not made any more)
 }
@@ -242,7 +263,7 @@ function askCard() {
 /** The sizes at which large views are made (px to a unit), and the px of the largest. */
 const LEVELS = [0.75, 1, 1.4, 2], MOST_PX = W * 2;
 /** So many large views of a head are kept, and so long (ms) nothing may go by before one more is made in the middle of a picture. */
-const KEPT = 16, PAUSE_MS = 6; let bakedAt = -1e9;
+const KEPT = 40, PAUSE_MS = 6; let bakedAt = -1e9;
 const keep = (map, key, l) => { map.delete(key); map.set(key, l); if (map.size > KEPT) { const [k, o] = map.entries().next().value; map.delete(k); if (card) card.drop(o.pic); } return l; };
 /**
  * A drawn view from the large sheet, made at the size s. It is made at once, or he would be blurred for a moment at every step of a turn; but
@@ -340,7 +361,7 @@ const take = (pic, s, x, y) => { from = pic; size = s; offX = x; offY = y; since
 function takeLarge(h, v, k) {
   if (!h.big && nearRoom()) sharpHead(h.person);
   const b = h.big; if (b) b.seen = performance.now(); if (!b || !b.src) return false;
-  const most = b.src[0].height / CELL, s = Math.min(most, LEVELS.find((l) => l >= k) || most), i = FROM[v], o = TO[v];
+  const most = b.src[0].height / CELL, s = Math.min(most, Math.max(b.want, LEVELS.find((l) => l >= k) || most)), i = FROM[v], o = TO[v];
   let A = null, B = null; const deep = isDeep(h);
   if ((PART[v] || deep) && card && h.ways) {
     const beside = (n) => (i >= ROUND ? Math.max(ROUND, Math.min(CELLS - 1, n)) : (n + ROUND) % ROUND);
