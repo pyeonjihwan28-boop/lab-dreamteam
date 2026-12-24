@@ -10,7 +10,7 @@
 
 import { faceURL, hasFace, loadFace, personOf, skinFace } from '../faces.js';
 import { INK, mix } from '../palette.js';
-import { AXIS, CELL, CELLS, FINE, FROM, GLAD, JOY_TO, LIGHT, MIDDLE, PART, POINTS, RAYS, ROUND, TO, VIEWS, edgesFrom, nearest, neutral, onCard, solidFrom, tilted } from './between.js';
+import { AXIS, CELL, CELLS, FINE, FROM, GLAD, JOY_TO, LIGHT, MIDDLE, NOD, PART, POINTS, RAYS, ROUND, TO, VIEWS, edgesFrom, nearest, neutral, onCard, solidFrom, tilted } from './between.js';
 
 /* ------------------------------------------------------------------ which side of the head we see */
 
@@ -118,22 +118,25 @@ function edgeOf(h, v, up = 0) {
   const all = !h.far;   // (nothing of him is cut off when his edge is not known)
   return (h.edges[v] = { x0: all ? 0 : Math.max(0, PAD + AXIS + x0 - 9), x1: all ? W : Math.min(W, PAD + AXIS + x1 + 9), y0: all ? 0 : Math.max(0, PAD + MIDDLE + y0 - 9), tall: shape(END), cut: shape(CHIN + OUT) });
 }
-/** Rings of the solid: how far out, and which side (0: the edge itself, 1: the front, 2: the back). */
-const RINGS = [[1, 0], [0.9, 1], [0.9, 2], [0.68, 1], [0.68, 2]];
+/** Rings of the solid: how far out, which side (0: the edge itself, 1: the front, 2: the back), and every how many rays there is a point. */
+const RINGS = [[1, 0, 1], [0.9, 1, 2], [0.9, 2, 2], [0.68, 1, 4], [0.68, 2, 4]];
 /** So many tilted edges of a head are kept. */
-const EDGES = 700;
+const EDGES = 700, edgeKey = (v, up) => v + VIEWS * (Math.round(up * 4) + TIPS / 2);
 /** The same for a head that is tilted by `up` degrees: the edge of the solid as it is seen then. */
 function edgeUp(h, v, up) {
-  const key = v + VIEWS * (Math.round(up * 4) + TIPS / 2); if (h.edges[key]) return h.edges[key];
+  const key = edgeKey(v, up); if (h.edges[key]) return h.edges[key];
   if ((h.edged += 1) > EDGES) { h.edges = []; h.edged = 0; }
   const A = h.far[FROM[v]], B = h.far[TO[v]], t = PART[v], i = nearest(v), d = h.solid.data, wide = h.solid.wide, ox = (i % h.solid.cols) * FINE, oy = Math.floor(i / h.solid.cols) * FINE, sy = Math.sin(degOf(v) / DEG), cy = Math.cos(degOf(v) / DEG), p = up / DEG, step = CELL / FINE;
   // rings on the solid, front and back, and its edge: each is tilted, and the outermost of them is the edge on every ray. (Lines and not points: it goes on without a jump)
-  FAR.fill(20);
-  for (const [part, half] of RINGS) {
+  // (above the jaw all tilts alike: that is most of it, and there no sine is asked for)
+  FAR.fill(20); const CP = Math.cos(p), SP = Math.sin(p);
+  for (const [part, half, each] of RINGS) {
     let px = 0, py = 0, pk = 0;
-    for (let n = 0; n <= RAYS; n++) {
+    for (let n = 0; n <= RAYS; n += each) {
       const k = n % RAYS, r = (A[k] + (B[k] - A[k]) * t) * part, x = r * COS[k], y = r * SIN[k], c = ((oy + Math.max(0, Math.min(FINE - 1, Math.floor((y + MIDDLE) / step)))) * wide + ox + Math.max(0, Math.min(FINE - 1, Math.floor((x + AXIS) / step)))) * 4;
-      tilted(AT, x, y, half ? d[c + half - 1] - 128 : (d[c] + d[c + 1]) / 2 - 128, sy, cy, p); const qx = AT[0], qy = AT[1], qk = (Math.atan2(qy, qx) * RAYS) / (2 * Math.PI);
+      const z = half ? d[c + half - 1] - 128 : (d[c] + d[c + 1]) / 2 - 128, f = x * sy + z * cy; let qx, qy;
+      if (-y - NOD.jaw + NOD.falls * f >= 0) { const F = f - NOD.before, U = -y - NOD.above; qx = (F * CP - U * SP + NOD.before) * sy + (x * cy - z * sy) * cy; qy = -(U * CP + F * SP + NOD.above); } else { tilted(AT, x, y, z, sy, cy, p); qx = AT[0]; qy = AT[1]; }
+      const qk = (Math.atan2(qy, qx) * RAYS) / (2 * Math.PI);
       if (n) {
         let by = qk - pk; by -= RAYS * Math.round(by / RAYS); const a = by < 0 ? pk + by : pk, b = by < 0 ? pk : pk + by, dx = qx - px, dy = qy - py, over = px * dy - py * dx;
         for (let m = Math.ceil(a); m <= b; m++) { const o = ((m % RAYS) + RAYS) % RAYS, den = COS[o] * dy - SIN[o] * dx, far = Math.abs(den) > 1e-6 ? over / den : 0; if (far > FAR[o] && far < 130) FAR[o] = far; }
@@ -349,7 +352,7 @@ function choose(h, v, k) {
 /** How far the middle of the head is from the root of the neck, in parts of the way from the chest to the drawn head; that way, stretched (m of his body). */
 const NECK_LEN = 0.265, OUTWARD = ((END - 2 - MIDDLE) * HEAD_H) / TALL / (NECK_LEN * 0.92);
 // where the head of the man that is being printed lies (one man at a time)
-let head = null, view = 0, rim = 0, tip = 0, lean = 0, leans = 0, sway = 0, ca = 1, sa = 0, q = 1, mx = 0, my = 0, foot = END, near = 1;
+let head = null, view = 0, edge = null, tip = 0, lean = 0, leans = 0, sway = 0, ca = 1, sa = 0, q = 1, mx = 0, my = 0, foot = END, near = 1;
 /** Looks once where his head is: j his joints, h the head, px device pixels a metre of the pitch. */
 export function aimHead(j, h, px) {
   const u = j.u, vx = (j.x[3] - j.x[1]) / u, vy = (j.y[3] - j.y[1]) / u, wide = Math.min(1, Math.abs(vx) / NECK_LEN), len = Math.hypot(vx, vy) / NECK_LEN;
@@ -365,21 +368,27 @@ export function aimHead(j, h, px) {
   let n = SIZES.findIndex((z) => near <= z[0]); if (n < 0) n = SIZES.length;
   const p = !j.pitch || tooSlow || !h.solid || !card || !card.deep ? 0 : j.pitch > 0 ? MOST_UP * Math.tanh((j.pitch * DEG) / 24) : -MOST_DOWN * Math.tanh((-j.pitch * DEG) / 22);
   tip = j.tip = p ? stepOf(p, j.tip, FINELY[n]) : 0;
-  rim = tip ? turnOf(view, n) : view;
   if (tip < 0) foot = Math.max(foot, Math.min(END, chinOf(view, tip) + 4));
   lean = a; j.lean = stepOf(a * DEG, j.lean, LEANS); leans = lighting ? ((Math.round(j.lean / LEANS) % 12) + 12) % 12 : 0;
+  edge = edgeNow(j, tip ? turnOf(view, n) : view);
   sway = n > 1 && j.sway ? Math.max(-1, Math.min(1, j.sway)) * LOOSE : 0;
+}
+/** His edge now. So many new tilted ones are made in one picture; the others keep theirs until the next. */
+const RIMS_AT_ONCE = 5; let rims = 0, rimAt = -1e9;
+function edgeNow(j, v) {
+  if (tip && j.rim && j.rimOf === head && !head.edges[edgeKey(v, tip)]) { const t = performance.now(); if (t - rimAt > PAUSE_MS) rims = 0; if (rims >= RIMS_AT_ONCE) return j.rim; rims += 1; rimAt = t; }
+  j.rimOf = head; return (j.rim = edgeOf(head, v, tip));
 }
 /** Loose hair: so far (units) its top is behind at most; it begins to move at this height, and bends a little on the way up. */
 const LOOSE = 6, HANGS = [74, 44];
 const lay = (c) => { c.save(); c.transform(ca * q, sa * q, -sa * q, ca * q, mx, my); };
 /** The black behind him, a little larger than his head: with it he stands off the grass as the rest of him does. */
-export function headEdge(c) { const e = edgeOf(head, rim, tip); lay(c); c.fillStyle = INK; c.fill(foot > (CHIN + END) / 2 ? e.tall : e.cut); c.restore(); }
+export function headEdge(c) { const e = edge; lay(c); c.fillStyle = INK; c.fill(foot > (CHIN + END) / 2 ? e.tall : e.cut); c.restore(); }
 /** Whether his neck is seen: then skin is in the opening of his shirt and a collar round it. */
 export const neckSeen = () => foot > CHIN + 14;
 /** The head itself. */
 export function headFace(c) {
-  choose(head, view, near); const s = size, e = edgeOf(head, rim, tip), w = e.x1 - e.x0, h = PAD + foot - e.y0;
+  choose(head, view, near); const s = size, e = edge, w = e.x1 - e.x0, h = PAD + foot - e.y0;
   lay(c);
   if (!sway) c.drawImage(from, (offX + e.x0) * s, (offY + e.y0) * s, w * s, h * s, e.x0 - AXIS - PAD, e.y0 - MIDDLE - PAD, w, h);
   else {
