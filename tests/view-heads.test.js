@@ -34,6 +34,7 @@ globalThis.Path2D = class { moveTo() {} lineTo() {} quadraticCurveTo() {} closeP
 globalThis.document = { createElement: () => { const cv = { width: 1, height: 1 }; cv.getContext = (kind) => (kind === 'webgl' ? cardOf() : (cv.b = cv.b || brush(cv))); return cv; } };
 globalThis.Image = class { constructor() { made.push(this); this.naturalWidth = 0; this.naturalHeight = 0; } };
 const B = await import('../game/view/between.js'), H = await import('../game/view/heads.js'), F = await import('../game/view/figure.js'), { Actors } = await import('../game/view/actors.js');
+H.headLight(false);   // (first the heads as they came; the light and the tilt have tests of their own at the end)
 const wait = (ms = 60) => new Promise((r) => setTimeout(r, ms));
 const come = async (url, w = 1152, h = 1024) => { const i = made.filter((m) => String(m.src).endsWith(url)).pop(); assert.ok(i, `asked for ${url}`); i.naturalWidth = w; i.naturalHeight = h; i.onload(); await wait(180); };
 const fail = async (url) => { made.filter((m) => String(m.src).endsWith(url)).pop().onerror(); await wait(); };
@@ -158,6 +159,47 @@ await test('close by he is drawn from his large sheet, as soon as it is here: on
 await test('the colours of a skin from a picture: middle, light and shade; nothing from a picture without skin', () => {
   const d = []; for (let i = 0; i < 400; i++) { const v = 120 + (i % 100); d.push(v, v * 0.7, v * 0.5, 255); } const s = H.inksFrom(d), g = (h) => parseInt(h.slice(1, 3), 16);
   assert.ok(g(s.shade) < g(s.base) && g(s.base) < g(s.light)); assert.equal(H.inksFrom(new Array(1600).fill(0)), null); assert.equal(H.inksFrom([200, 150, 120, 255]), null);
+});
+
+/* up and down, and the light */
+
+/** The picture of his ways for a ball of radius R, whose points go to the right as they would on it. */
+const ball = (R) => { const wide = 9 * 16, d = new Uint8ClampedArray(wide * 8 * 16 * 4).fill(128); for (let i = 0; i < 71; i++) for (let k = 0; k < 256; k++) {
+  const x = ((k % 16) + 0.5) * 12 - 96, y = (Math.floor(k / 16) + 0.5) * 12 - 87, z = Math.sqrt(Math.max(0, R * R - x * x - y * y)), step = i >= 54 || (i >= 18 && i < 36) ? 10 : 5, t = ((Math.floor(i / 9) * 16 + Math.floor(k / 16)) * wide + (i % 9) * 16 + (k % 16)) * 4;
+  d[t] = Math.round(2 * z * Math.sin((step * Math.PI) / 360) * 7) + 128; if (k < B.RAYS) d[t + 2] = 2 * R; } return d; };
+const bodyOf = (R) => { const d = ball(R), s = B.solidFrom(d, 9, B.edgesFrom(d, 9)); for (const job of s.jobs) job(); return s.out; };
+
+await test('the ways say how deep a head is: of a ball they give back a ball, front and back, and nothing is thicker than its edge', () => {
+  const s = bodyOf(75); assert.ok(s.whole); assert.equal(s.data.length, 9 * 32 * 8 * 32 * 4);
+  for (const i of [0, 9, 25, 40, 62]) for (const [x, y] of [[0, 0], [30, 0], [-30, 20], [0, -45]]) {
+    const X = Math.round((x + 96) / 6 - 0.5), Y = Math.round((y + 87) / 6 - 0.5), t = ((Math.floor(i / 9) * 32 + Y) * s.wide + (i % 9) * 32 + X) * 4, xx = (X + 0.5) * 6 - 96, yy = (Y + 0.5) * 6 - 87, z = Math.sqrt(75 * 75 - xx * xx - yy * yy);
+    assert.ok(Math.abs(s.data[t] - 128 + s.data[t + 3] / 255 - z) < 9, `${i} ${x} ${y}: ${s.data[t] - 128} ${z}`); assert.ok(Math.abs(s.data[t + 1] - 128 + z) < 9); assert.ok(Math.abs(s.data[t + 2] / 127.5 - Math.hypot(xx, yy) / 75) < 0.03);
+  }
+});
+
+await test('a tilt: up, the nose and the chin go up and back; the root of the neck never moves; level, nothing does', () => {
+  const o = [0, 0, 0], up = 0.45; for (const [sy, cy] of [[0, 1], [1, 0], [Math.sin(-0.8), Math.cos(-0.8)]]) {
+    const at = (f, y, p) => B.tilted(o, f * sy, y, f * cy, sy, cy, p).slice();
+    assert.ok(at(60, 20, up)[1] < 20 - 15, 'nose'); assert.ok(at(60, 20, -up)[1] > 20 + 15); assert.ok(at(48, 74, up)[1] < 74 - 12, 'chin'); assert.ok(at(0, -70, up)[0] * sy + at(0, -70, up)[2] * cy < -40, 'his crown goes back'); 
+    for (const p of [0.35, -0.26]) { const n = at(20, 99, p); assert.ok(Math.hypot(n[1] - 99, n[0] - 20 * sy) < 2, 'the root of his neck stays in the collar'); const e = at(20, 110, p); assert.ok(Math.hypot(e[1] - 110, e[0] - 20 * sy) < 0.01); }
+    const l = at(33, -20, 0); assert.ok(Math.abs(l[0] - 33 * sy) < 1e-9 && Math.abs(l[1] + 20) < 1e-9);
+  }
+});
+
+await test('level and with the light off he is drawn as he came; up, down or in the light he is a solid, made once and kept, in few steps', async () => {
+  const l = F.lookOf('KH01-0', 0, false); l.head = H.headOf('KH0'); assert.ok(l.head.solid && l.head.mean); await wait(20);
+  const draw = (o = {}) => { const j = F.joints(), cv = document.createElement('canvas'); F.solve(F.poseOf(), 0, 0, Math.PI / 2, j, { tall: l.tall, wide: l.wide }); Object.assign(j, o); drawn.length = 0; F.drawMan(cv.getContext('2d'), j, F.inksOf('DT'), l, 7, 12, true); return drawn.filter((d) => d[0] === 'drawImage' && d.on === cv); };
+  card.shots.length = 0; for (const o of [{}, { pitch: 0, roll: 0, sway: 0, lid: 0 }]) assert.ok(draw(o)[0][1].width > 200, 'from the sheet'); assert.equal(card.shots.length, 0);
+  const a = draw({ pitch: 0.4 }); assert.equal(a.length, 1); assert.ok(a[0][1].width < 110); assert.ok(card.shots.at(-1).tip[0] > 0.2); assert.equal(card.shots.at(-1).power[0], 0, 'no light');
+  const n = card.shots.length; assert.equal(draw({ pitch: 0.4 })[0][1], a[0][1]); assert.equal(card.shots.length, n, 'made once'); await wait(8); draw({ pitch: -9 }); assert.ok(card.shots.at(-1).tip[0] > -0.3, 'no further than a neck goes');
+  card.shots.length = 0; const real = performance.now; let t = performance.now(); performance.now = () => (t += 20); try { for (let p = -0.5; p < 0.52; p += 0.01) draw({ pitch: p }); } finally { performance.now = real; } assert.ok(card.shots.length < 45, `${card.shots.length} steps`);
+  H.headLight(true); await wait(8); const b = draw(); assert.ok(b[0][1].width < 110); const s = card.shots.at(-1); assert.ok(s.power[0] > 0.2 && s.tip[0] === 0);
+  H.headLight(false); assert.ok(draw()[0][1].width > 200, 'and off again');
+});
+
+await test('without a graphics card nobody tilts and nobody is lit: he is drawn as ever', async () => {
+  H.headLight(true); const l = F.lookOf('KH01-0', 0, false); l.head = H.headOf('KH0'); await wait(20); card.gone = true; card.there = false; man(l, 12, at(-31)); await wait(20);
+  const p = man(l, 12, at(-31))[0]; assert.ok(p[1].width > 200); H.headLight(false); card.there = true;
 });
 
 console.log(`\n${n} passed, ${bad} failed`); process.exit(bad ? 1 : 0);
