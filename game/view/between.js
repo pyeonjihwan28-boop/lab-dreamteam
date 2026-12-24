@@ -160,18 +160,21 @@ void main() {
     for (int i = 0; i < 26; i++) { float o = off(level(vec3(p, z))); if (o < best) { best = o; zb = z; } if (o < 0.0) { hit = true; break; } was = z; z -= 8.0; }
     if (hit) { for (int i = 0; i < 6; i++) { float m = (was + z) * 0.5; if (off(level(vec3(p, m))) < 0.0) z = m; else was = m; } q = level(vec3(p, z));
       // (the top of him is a thin line on the level picture, all loose hair: now that it is seen from above the hair beside it goes on over it)
-      float s = body(q.xy).z, up = smoothstep(0.02, 0.25, abs(tip)) * smoothstep(0.15, 0.7, q.y / max(length(q.xy), 1.0)); q.xy *= mix(1.0, min(1.0, (0.84 + 0.05 * smoothstep(0.84, 1.0, s)) / max(s, 0.1)), up); c = color(q.xy);
+      float s = body(q.xy).z, up = smoothstep(0.02, 0.25, abs(tip)) * smoothstep(0.42, 0.85, q.y / max(length(q.xy), 1.0)); q.xy *= mix(1.0, min(1.0, (0.84 + 0.05 * smoothstep(0.84, 1.0, s)) / max(s, 0.1)), up); c = color(q.xy);
       // (what is drawn out so long would be a bundle of stripes: it is evened out across)
       up *= smoothstep(0.80, 0.90, s); up = max(up, step(yaw.y, -0.5) * smoothstep(-26.0, -16.0, under) * smoothstep(8.0, -2.0, under) * smoothstep(0.02, 0.2, abs(tip)) * smoothstep(30.0, 20.0, abs(q.x))); if (up > 0.0) { vec4 o = c; for (int i = 1; i <= 3; i++) { vec2 w = vec2(float(i) * 3.4, 0.0); o += color(q.xy - w) + color(q.xy + w); } c = mix(c, o / 7.0, up * 0.85); }
       // (and under the jaw the skin goes on where on the level picture there was nothing between chin and neck)
       float f = dot(q.xz, yaw), low = smoothstep(-40.0, 6.0, under), gap = smoothstep(18.0, 26.0, f) * smoothstep(0.3, 0.6, abs(yaw.x)) * smoothstep(16.0, 4.0, under) * smoothstep(0.02, 0.2, abs(tip)) * smoothstep(1.0, 0.95, s);
       if (gap > 0.0) {
         vec2 w = q.xy; vec4 o = c; for (int i = 0; i < 10; i++) { if (o.a > 0.97 && light1(o.rgb) > 0.22) break; w -= vec2(sign(w.x) * 4.0, 0.0); o = color(w); }
-        c = mix(c, o, gap * step(0.22, light1(o.rgb))) * (1.0 - gap * smoothstep(-1.5, 1.5, f - mix(36.0, 80.0, low)));
+        float skin = step(0.22, light1(o.rgb)), in2 = -sign(q.x);
+        // (not the bright edge of the neck but the skin behind it, evened out, or it would be stripes; and a little darker, as it is under a chin)
+        o = vec4(0.0); for (int i = 0; i < 3; i++) for (int k = 0; k < 3; k++) o += color(w + vec2(in2 * (6.0 + float(i) * 5.0), float(k) * 5.0 - 5.0)); o *= 0.92 / 9.0; o.a /= 0.92;
+        c = mix(c, o, gap * skin * smoothstep(0.97, 0.6, min(c.a, light1(c.rgb) * 2.2))) * (1.0 - gap * smoothstep(-1.5, 1.5, f - mix(36.0, 80.0, low)));
       } }
     // (past the edge: what the picture has as far past its own edge, the loose hair and the seam)
     else { q = level(vec3(p, zb)); float r = length(q.xy); vec3 b = body(q.xy); vec2 in1 = q.xy * min(1.0, 0.89 / max(b.z, 0.1)); if (b.z < 1.0) q.xy *= (r / max(b.z, 0.2) + best) / max(r, 1.0); c = color(q.xy);
-      float up = smoothstep(0.02, 0.25, abs(tip)) * smoothstep(0.15, 0.7, q.y / max(r, 1.0)) * smoothstep(3.0, 0.0, best); if (up > 0.0) c = mix(c, color(in1), up); c *= mix(1.0, smoothstep(7.0, 2.5, best), smoothstep(0.02, 0.25, abs(tip)) * smoothstep(0.15, 0.7, q.y / max(length(q.xy), 1.0))); }
+      float up = smoothstep(0.02, 0.25, abs(tip)) * smoothstep(0.42, 0.85, q.y / max(r, 1.0)) * smoothstep(3.0, 0.0, best); if (up > 0.0) c = mix(c, color(in1), up); c *= mix(1.0, smoothstep(7.0, 2.5, best), smoothstep(0.02, 0.25, abs(tip)) * smoothstep(0.42, 0.85, q.y / max(length(q.xy), 1.0))); }
     vec3 b = body(q.xy); back = step(q.z, (b.x + b.y) * 0.5);
   }
   if (c.a < 0.004) { gl_FragColor = vec4(0.0); return; }

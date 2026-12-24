@@ -34,7 +34,6 @@ globalThis.Path2D = class { moveTo() {} lineTo() {} quadraticCurveTo() {} closeP
 globalThis.document = { createElement: () => { const cv = { width: 1, height: 1 }; cv.getContext = (kind) => (kind === 'webgl' ? cardOf() : (cv.b = cv.b || brush(cv))); return cv; } };
 globalThis.Image = class { constructor() { made.push(this); this.naturalWidth = 0; this.naturalHeight = 0; } };
 const B = await import('../game/view/between.js'), H = await import('../game/view/heads.js'), F = await import('../game/view/figure.js'), { Actors } = await import('../game/view/actors.js');
-H.headLight(false);   // (first the heads as they came; the light and the tilt have tests of their own at the end)
 const wait = (ms = 60) => new Promise((r) => setTimeout(r, ms));
 const come = async (url, w = 1152, h = 1024) => { const i = made.filter((m) => String(m.src).endsWith(url)).pop(); assert.ok(i, `asked for ${url}`); i.naturalWidth = w; i.naturalHeight = h; i.onload(); await wait(180); };
 const fail = async (url) => { made.filter((m) => String(m.src).endsWith(url)).pop().onerror(); await wait(); };
@@ -186,7 +185,7 @@ await test('a tilt: up, the nose and the chin go up and back; the root of the ne
   }
 });
 
-await test('level and with the light off he is drawn as he came; up, down or in the light he is a solid, made once and kept, in few steps', async () => {
+await test('level he is drawn as he came, for the light is off unless somebody switches it on; up, down or in the light he is a solid, made once and kept, in few steps', async () => {
   const l = F.lookOf('KH01-0', 0, false); l.head = H.headOf('KH0'); assert.ok(l.head.solid && l.head.mean); await wait(20);
   const draw = (o = {}) => { const j = F.joints(), cv = document.createElement('canvas'); F.solve(F.poseOf(), 0, 0, Math.PI / 2, j, { tall: l.tall, wide: l.wide }); Object.assign(j, o); drawn.length = 0; F.drawMan(cv.getContext('2d'), j, F.inksOf('DT'), l, 7, 12, true); return drawn.filter((d) => d[0] === 'drawImage' && d.on === cv); };
   card.shots.length = 0; for (const o of [{}, { pitch: 0, roll: 0, sway: 0, lid: 0 }]) assert.ok(draw(o)[0][1].width > 200, 'from the sheet'); assert.equal(card.shots.length, 0);

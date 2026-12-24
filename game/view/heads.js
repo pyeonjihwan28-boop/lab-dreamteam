@@ -30,11 +30,11 @@ export function viewOf(j) {
 
 /* ------------------------------------------------------------------ up and down, and the light */
 
-// The pictures are all level and lit from the front. Tilted heads and the light of the place are made from the same pictures on the graphics card, which takes them as a
-// solid (between.js; the user's "기존의 360사용하는데 3D처럼 보이게", "얼굴이 위도 보고 아래도보게", "그림자나 명암 표현하게", 2026-12-24). On the joints: j.pitch = up (rad),
-// j.roll = leaning to the right on the picture (rad), j.sway = loose hair pushed to the right (-1 .. 1). Without them, and with the light off, he is drawn as he came.
-let lighting = true;
-/** The light of the place on the heads, on or off. */
+// The pictures are all level and lit from the front. Tilted heads (and the light of the place, if it is switched on) are made from the same pictures on the graphics card, which takes them as a
+// solid (between.js; the user's "기존의 360사용하는데 3D처럼 보이게", "얼굴이 위도 보고 아래도보게", 2026-12-24). On the joints: j.pitch = up (rad),
+// j.roll = leaning to the right on the picture (rad), j.sway = loose hair pushed to the right (-1 .. 1). Without them he is drawn as he came.
+let lighting = false;
+/** The light of the place on the heads, on or off. Off in the game: light and shade are for the faces of the editor (the user, 2026-12-24); there and to try it, it can be switched on. */
 export function headLight(on) { if (lighting === !!on) return; lighting = !!on; for (const h of heads.values()) for (const l of h.sizes) l.made = []; for (const o of line) bytes -= o.pic.width * o.pic.width * 4; line.length = 0; }
 /** For each kept size and, last, for the large views: how finely he tilts (degrees) and turns, and { how much light and shade, light on the edge of the hair, thrown shade, what counts as neither lit nor shaded }. */
 const FINELY = [3, 1, 0.5, 0.25], TURNS = [3, 2, 1, 1], POWER = [[0.42, 0.04, 0.16, 0.6], [0.55, 0.05, 0.2, 0.6], [0.72, 0.07, 0.21, 0.6], [0.8, 0.08, 0.22, 0.6]].map((l) => new Float32Array(l)), NONE = new Float32Array(4);
@@ -359,7 +359,7 @@ export function aimHead(j, h, px) {
   const p = !j.pitch || !h.solid || !card || !card.deep ? 0 : j.pitch > 0 ? MOST_UP * Math.tanh((j.pitch * DEG) / 24) : -MOST_DOWN * Math.tanh((-j.pitch * DEG) / 22);
   tip = j.tip = p ? stepOf(p, j.tip, FINELY[n]) : 0;
   if (tip < 0) foot = Math.max(foot, Math.min(END, chinOf(view, tip) + 4));
-  lean = a; j.lean = stepOf(a * DEG, j.lean, LEANS); leans = ((Math.round(j.lean / LEANS) % 12) + 12) % 12;
+  lean = a; j.lean = stepOf(a * DEG, j.lean, LEANS); leans = lighting ? ((Math.round(j.lean / LEANS) % 12) + 12) % 12 : 0;
   sway = n > 1 && j.sway ? Math.max(-1, Math.min(1, j.sway)) * LOOSE : 0;
 }
 /** Loose hair: so far (units) its top is behind at most; it begins to move at this height, and bends a little on the way up. */
