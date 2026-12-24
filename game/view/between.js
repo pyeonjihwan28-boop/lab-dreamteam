@@ -156,8 +156,9 @@ void main() {
   vec2 p = ((at - room.x) / room.y) * CELL - MID; p = vec2(p.x - aside, -p.y); vec3 q; vec4 c; float back = 0.0;
   if (tip == 0.0) { q = level(vec3(p, body(p).x)); c = color(p); }
   else {
+    if (length(p) > 132.0) { gl_FragColor = vec4(0.0); return; }
     float z = 104.0, was = 104.0, best = 1e3, zb = 0.0; bool hit = false;
-    for (int i = 0; i < 26; i++) { float o = off(level(vec3(p, z))); if (o < best) { best = o; zb = z; } if (o < 0.0) { hit = true; break; } was = z; z -= 8.0; }
+    for (int i = 0; i < 18; i++) { float o = off(level(vec3(p, z))); if (o < best) { best = o; zb = z; } if (o < 0.0) { hit = true; break; } was = z; z -= 11.5; }
     if (hit) { for (int i = 0; i < 6; i++) { float m = (was + z) * 0.5; if (off(level(vec3(p, m))) < 0.0) z = m; else was = m; } q = level(vec3(p, z));
       // (the top of him is a thin line on the level picture, all loose hair: now that it is seen from above the hair beside it goes on over it)
       float s = body(q.xy).z, up = smoothstep(0.02, 0.25, abs(tip)) * smoothstep(0.42, 0.85, q.y / max(length(q.xy), 1.0)); q.xy *= mix(1.0, min(1.0, (0.84 + 0.05 * smoothstep(0.84, 1.0, s)) / max(s, 0.1)), up); c = color(q.xy);
@@ -178,6 +179,7 @@ void main() {
     vec3 b = body(q.xy); back = step(q.z, (b.x + b.y) * 0.5);
   }
   if (c.a < 0.004) { gl_FragColor = vec4(0.0); return; }
+  if (power.x == 0.0) { gl_FragColor = c; return; }
   // which way the solid faces there, turned with it into the light of the place
   float e = 7.0; vec3 l = body(q.xy - vec2(e, 0.0)), r = body(q.xy + vec2(e, 0.0)), d = body(q.xy - vec2(0.0, e)), u = body(q.xy + vec2(0.0, e));
   vec3 n = back > 0.5 ? vec3(r.y - l.y, u.y - d.y, -2.0 * e) : vec3(l.x - r.x, d.x - u.x, 2.0 * e); n = normalize(n);

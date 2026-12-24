@@ -191,9 +191,16 @@ await test('level he is drawn as he came, for the light is off unless somebody s
   card.shots.length = 0; for (const o of [{}, { pitch: 0, roll: 0, sway: 0, lid: 0 }]) assert.ok(draw(o)[0][1].width > 200, 'from the sheet'); assert.equal(card.shots.length, 0);
   const a = draw({ pitch: 0.4 }); assert.equal(a.length, 1); assert.ok(a[0][1].width < 110); assert.ok(card.shots.at(-1).tip[0] > 0.2); assert.equal(card.shots.at(-1).power[0], 0, 'no light');
   const n = card.shots.length; assert.equal(draw({ pitch: 0.4 })[0][1], a[0][1]); assert.equal(card.shots.length, n, 'made once'); await wait(8); draw({ pitch: -9 }); assert.ok(card.shots.at(-1).tip[0] > -0.3, 'no further than a neck goes');
-  card.shots.length = 0; const real = performance.now; let t = performance.now(); performance.now = () => (t += 20); try { for (let p = -0.5; p < 0.52; p += 0.01) draw({ pitch: p }); } finally { performance.now = real; } assert.ok(card.shots.length < 45, `${card.shots.length} steps`);
+  card.shots.length = 0; const real = performance.now; let t = performance.now(); performance.now = () => t; try { for (let p = -0.5; p < 0.52; p += 0.01) { t += 20; draw({ pitch: p }); } } finally { performance.now = real; } assert.ok(card.shots.length < 45, `${card.shots.length} steps`);
   H.headLight(true); await wait(8); const b = draw(); assert.ok(b[0][1].width < 110); const s = card.shots.at(-1); assert.ok(s.power[0] > 0.2 && s.tip[0] === 0);
   H.headLight(false); assert.ok(draw()[0][1].width > 200, 'and off again');
+});
+
+await test('where a view costs too much (no graphics card, but the processor in its place) the tilt is given up, and he is drawn as ever', async () => {
+  const l = F.lookOf('KH01-0', 0, false); l.head = H.headOf('KH0'); const real = performance.now; let t = performance.now(), last = null;
+  const draw = (p) => { const j = F.joints(), cv = document.createElement('canvas'); F.solve(F.poseOf(), 0, 0, Math.PI / 2, j, { tall: l.tall, wide: l.wide }); j.pitch = p; drawn.length = 0; F.drawMan(cv.getContext('2d'), j, F.inksOf('DT'), l, 7, 24, true); return drawn.filter((d) => d[0] === 'drawImage' && d.on === cv)[0]; };
+  performance.now = () => (t += 25); try { for (let i = 0; i < 60; i++) last = draw(0.5 * Math.sin(i * 0.7)); } finally { performance.now = real; }
+  assert.ok(last[1].width > 200, 'from the sheet');
 });
 
 await test('without a graphics card nobody tilts and nobody is lit: he is drawn as ever', async () => {
