@@ -41,12 +41,14 @@ test('before the whistle the picture comes down to the kick-off within the stop,
 
 test('a goal: the breath, the man, the replay from his own passes, all inside the stop; the match is not touched', () => {
   const plain = createMatch({ seed: goalSeed, ai: [true, true] }), kept = new Map(); while (plain.phase !== 'over') step(plain, []);
-  let near = 9, far = 0, shown = 0, lead = 0, seen = new Set(), at = 0;
+  let near = 9, face = 0, far = 0, shown = 0, lead = 0, seen = new Set(), at = 0;
   const s = run(goalSeed, (f, d, q) => {
     if (f.phase === 'play') { kept.set(Math.round(f.tick), f.ball); at = f.tick; }
     if (f.phase !== 'goal') return;
     kept.set(Math.round(f.tick), f.ball); assert.ok(q.show.skippable); seen.add(q.box.dataset.story);
-    if (d === f || d.tick > f.tick - 30) { lead += 1; if (d.cam) near = Math.min(near, d.cam.zoom); return; }
+    if (d === f || d.tick > f.tick - 30) { lead += 1; if (d.cam && !d.face) near = Math.min(near, d.cam.zoom);
+      if (d.face) { const g = f.goals[f.goals.length - 1], p = d.players[g.side * N + g.slot]; if (f.tick - q.show.goal.tick > 60 * (GOAL_S.face + 1.3)) { face += 1; assert.ok(Math.hypot(d.cam.x - p.x, d.cam.y - p.y + 4.5) < 0.3 && d.cam.zoom * 115 < 12, 'his head is the middle of it'); } }
+      return; }
     shown += 1;
     const a = kept.get(Math.floor(d.tick)), b = kept.get(Math.ceil(d.tick)), x = d.ball.x, y = d.ball.y;
     if (a && b) far = Math.max(far, Math.min(Math.hypot(x - a.x, y - a.y), Math.hypot(x - b.x, y - b.y)) - Math.hypot(a.x - b.x, a.y - b.y));
@@ -57,7 +59,7 @@ test('a goal: the breath, the man, the replay from his own passes, all inside th
   assert.ok(far < 1e-6, `the replay is the match: ${far} m off`);
   assert.ok(shown > 120 && lead > 0, `${shown} pictures of replays`);
   assert.ok((seen.has('goal') || seen.has('against')) && seen.has('replay'), [...seen].join());
-  assert.ok(near > 0.5 && near < 0.9, `one step nearer after a goal and no second one: ${near}`);
+  assert.ok(near > 0.5 && near < 0.9, `one step nearer after a goal: ${near}`); assert.ok(face > 20, `${face} pictures of his face: the second step`);
   assert.ok(s.cues.length && s.cues.every((e) => e.again === 1 && e.n > 0), 'what is told again says so');
   assert.ok(GOAL_S.joy + 2 < STOPS.goal && STOPS.goal >= 5 && STOPS.goal <= 8);
 });

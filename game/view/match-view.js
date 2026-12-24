@@ -187,6 +187,8 @@ class MatchView {
   /** How often a foot of man i has come down on the grass so far, as drawn: his steps are heard when they are seen. */
   steps(i) { return (i >= 0 && this.actors.men[i].trod) || 0; }
   standsAt(i) { const m = this.actors.men[i]; return { x: m.x, y: m.y }; }
+  /** The middle of the head of man i as drawn. */
+  headOf(i) { const j = this.actors.men[i].j; return { x: j.x[3], y: j.y[3] }; }
   /** From the pitch to the box (px). */
   px(x) { return (x - this.see.x) * (this.W / this.see.w); }
   py(y) { return (y - this.see.y) * (this.H / this.see.h); }

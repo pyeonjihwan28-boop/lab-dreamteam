@@ -86,6 +86,8 @@ const OUT_OF = 0.11;
 const KICKS = new Set(['pass', 'long', 'shot', 'finesse', 'volley']), GROUND = new Set(['slide', 'fall', 'dive', 'getup']), AT_BALL = new Set(['pass', 'long', 'shot', 'finesse', 'volley', 'header', 'trap', 'tackle', 'slide', 'block']);
 /** Getting up after an act that left him on the grass, when the match does not say how (s). */
 const RISE_S = 0.42;
+/** ... for the scorer to turn round to us when the picture goes near him (s). */
+const TURNS_S = 0.6;
 /** ... which he does at once when he has to go somewhere, and after this long at the latest (s). */
 const LIES_S = 0.75;
 /** So long before the ball is there a keeper leaves the ground for it (s); this far from him (m) he need not. */
@@ -339,7 +341,7 @@ export class Actors {
   constructor({ reduced = () => false } = {}) {
     this.reduced = reduced;
     this.men = Array.from({ length: 2 * N }, (_, i) => new Body(i));
-    this.tick = NaN; this.now = 0; this.party = null;
+    this.tick = NaN; this.now = 0; this.party = null; this.poser = null;   // (poser: the scorer who looks at us while the picture is near him)
     this.ball = { x: 0, y: 0, z: 0, X: 0, Y: 0, r: BALL_R, m: ballTurn(), ox: 0, oy: 0, tau: 0.05, held: -1, mode: '', trail: [], side: 1, lead: 0, sx: 0, sy: 0 };
   }
 
@@ -405,6 +407,7 @@ export class Actors {
    * does), they do it themselves here: the scorer runs to the corner, his team-mates after him.
    */
   celebrate(f, dt, cut) {
+    if (this.poser) { this.poser.stare = null; this.poser = null; }
     if (f.phase !== 'goal' || f.story) { this.party = null; return; }
     if (!this.party) {
       const last = f.goals[f.goals.length - 1], k = f.players.findIndex((p) => p.act && p.act.kind === 'cheer' && !p.act.v), who = k >= 0 ? k : last && last.slot >= 0 ? last.side * N + last.slot : -1;
@@ -416,11 +419,12 @@ export class Actors {
     const g = this.party;
     if (g.who < 0) return;
     g.t += dt;
-    const kind = hash(`joy${f.goals.length}${g.who}`) % 5, sc = g.p[g.who], stop = kind === 2 ? 1.05 : 1.45;
+    const kind = hash(`joy${f.goals.length}${g.who}`) % 5, sc = g.p[g.who], stop = kind === 2 ? 1.05 : 1.2;
     f.players.forEach((p, i) => {
       const o = g.p[i];
       if (p.x !== o.fx || p.y !== o.fy) { if (o.fx !== undefined && Math.hypot(p.x - o.fx, p.y - o.fy) > 0.01) o.led = true; o.fx = p.x; o.fy = p.y; }
       const mate = Math.floor(i / N) === Math.floor(g.who / N) && i % N !== N - 1;
+      if (f.face && i === g.who) { o.round = Math.min(1, (o.round || 0) + dt / TURNS_S); this.poser = this.men[i]; this.poser.stare = clamp(wrap(Math.PI / 2 - this.poser.a), -1.25, 1.25); }     // (the picture goes near him: he turns round to us, over his side, his eyes first)
       let tx = o.x, ty = o.y, top = 0;
       if (i === g.who) { if (g.t < stop) { tx = g.tx; ty = g.ty; top = 7.6; } }
       else if (mate) {
@@ -432,7 +436,7 @@ export class Actors {
       const dx = tx - o.x, dy = ty - o.y, d = Math.hypot(dx, dy), want = Math.min(top, d * 4), a = part(dt, 0.16);
       o.vx += ((d > 0.05 ? (dx / d) * want : 0) - o.vx) * a; o.vy += ((d > 0.05 ? (dy / d) * want : 0) - o.vy) * a;
       o.x += o.vx * dt; o.y += o.vy * dt;
-      const sp = Math.hypot(o.vx, o.vy); if (sp > 0.7) o.dir = Math.atan2(o.vy, o.vx); else if (mate && i !== g.who) o.dir = Math.atan2(sc.y - o.y, sc.x - o.x); else if (i === g.who && g.t > stop) o.dir = Math.cos(o.dir) < 0 ? -1.75 : -1.39;   // (his back and his number to us: the user's "골시 뒷모습 보이게", 2026-12-23)
+      const sp = Math.hypot(o.vx, o.vy); if (sp > 0.7) o.dir = Math.atan2(o.vy, o.vx); else if (mate && i !== g.who) o.dir = Math.atan2(sc.y - o.y, sc.x - o.x); else if (i === g.who && g.t > stop) { if (o.left === undefined) o.left = Math.cos(o.dir) < 0; const u = smooth(o.round || 0), a = -1.39 + 2.78 * u; o.dir = o.left ? Math.PI - a : a; }   // (his back and his number to us: the user's "골시 뒷모습 보이게", 2026-12-23)
     });
   }
 
