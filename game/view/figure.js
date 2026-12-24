@@ -252,11 +252,12 @@ const dot = (x, y) => { c.moveTo(x, y); c.lineTo(x + 1e-3, y); };
 const boot = (P) => { const T = P === JOINT.LP ? JOINT.LT : JOINT.RT, H = T + 2; c.moveTo(X[H], Y[H] - 0.012 * u); c.lineTo(X[T], Y[T] - 0.006 * u); };
 const tone = (d) => Math.max(0, Math.min(TONES, Math.round((-d - 0.03) * 30)));
 
-/* ---- light and shade (the user's "그림자나 명암 표현하게", 2026-12-24): thin veils of light and dark over the flat inks, so that stripes, numbers and the outline stay as they are */
+/* ---- light and shade: thin veils of light and dark over the flat inks. OFF in the game (the user's "그 게임 고개랑 명암 그림자세트 아니야 명암 그림자는 얼굴 용", 2026-12-24): his men and
+   their shadows on the grass are the flat ones; lit.on = true shows the others */
 
-/** Where the light comes from on the picture: the upper right, as the shadows on the grass say (SHADE). heads.js has the same. lit.on = false: the flat men of before. */
+/** Where the light comes from on the picture: the upper right, as the shadows on the grass say (SHADE). heads.js has the same. */
 const LX = 0.695, LY = -0.719;
-export const lit = { on: true };
+export const lit = { on: false };
 /** From so many pixels a metre of his body on he has a shaded side; from the second number on it runs softly round every limb, and his cloth has folds. */
 const FORM = 24, ROUND = 100;
 let form = 0;
@@ -357,7 +358,7 @@ function round(i) {
 }
 const sewn = (q, first) => { const b = q[1] * w * u, z = q[2] * w * u * j.face, x = X[0] + gx * q[0] + j.sx * b + j.fx * z, y = Y[0] + gy * q[0] + j.sy * b + j.fy * z; if (first) c.moveTo(x, y); else c.lineTo(x, y); };
 
-/** ... in one flat tone: far off, and on a slow machine. */
+/** The shaded side of the trunk in one flat tone. */
 function flat() {
   const s = nx - ny < 0 ? 1 : -1, strip = 0.075 * u; c.fillStyle = k.shirt[TONES - 1]; c.beginPath();
   for (let i = 0; i < NC; i++) { const h = half[i] * s, x = X[0] + gx * CUT[i][0] + nx * h, y = Y[0] + gy * CUT[i][0] + ny * h; if (i) c.lineTo(x, y); else c.moveTo(x, y); }
@@ -464,7 +465,7 @@ export const SHADE = Object.freeze({ x: 0.36, y: 0.15 });
 /** The shadows are lines too: this wide (m of the pitch). */
 export const SHADE_W = 0.155 * UNIT;
 /**
- * How the shadows are laid: each time all men's in one stroke, so that they never darken each other: [how wide (SHADE_W), how dark, only what is less than this high above the
+ * How the shadows are laid (flat: in the game; far, near: with lit.on): each time all men's in one stroke, so that they never darken each other: [how wide (SHADE_W), how dark, only what is less than this high above the
  * grass (m of his body)]. Soft at the edge, darkest at the feet, paler towards the head; who jumps takes his legs out of the dark ones, and his shadow parts from him and grows pale.
  */
 export const SHADOWS = Object.freeze({ flat: [[1, 0.4, 99]], far: [[1.4, 0.17, 99], [1, 0.16, 1.15], [0.68, 0.15, 0.42]], near: [[1.65, 0.09, 99], [1.35, 0.1, 99], [1.08, 0.1, 1.4], [0.85, 0.1, 0.95], [0.66, 0.09, 0.55], [0.48, 0.09, 0.24]] });

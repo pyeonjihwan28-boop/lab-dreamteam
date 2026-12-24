@@ -1,5 +1,5 @@
-// How the men of the match hold their heads (view/actors.js: up and down, turns like a neck, the small life) and what light and shade the body has
-// (view/figure.js), without a browser. node tests/view-motion.test.js
+// How the men of the match hold their heads (view/actors.js: up and down, turns like a neck, the small life), and that the light and shade of
+// view/figure.js are off in the game, without a browser. node tests/view-motion.test.js
 import assert from 'node:assert/strict';
 import { FIELD, N, TICK_HZ, createMatch, frameOf, liveTeam, step } from '../game/live-sim.js';
 import { Actors, ease } from '../game/view/actors.js';
@@ -89,13 +89,18 @@ function brush() {
   return [new Proxy(o, { get: (t, k) => (k in t ? t[k] : (...a) => { if (k === 'stroke' || k === 'fill') { log.paint += 1; if (/^rgba/.test(k === 'stroke' ? t.strokeStyle : t.fillStyle)) log.dark += 1; } if (/Gradient$/.test(k)) { log.soft += 1; assert.ok(a.every(Number.isFinite)); return { addColorStop(p, c) { assert.ok(p >= 0 && p <= 1 && /^rgba\([\d.,]+\)$/.test(c), c); } }; } if (k === 'moveTo' || k === 'lineTo') { log.points += 1; assert.ok(a.every(Number.isFinite)); } return undefined; }), set: (t, k, v) => { t[k] = v; return true; } }), log];
 }
 const print = (px, fine = true, id = 'KH') => { const [c, log] = brush(), look = lookOf('m1', 1, false), j = joints(); solve(poseOf({ lean: 0.3, turn: 0.4 }), 50, 50, 1.2, j, look); drawMan(c, j, inksOf(id), look, 7, px, fine); return log; };
-test('the body has a lit and a shaded side: veils in match size, soft light close by, nothing far off, on a slow machine or when it is switched off', () => {
-  assert.ok(print(9).dark >= 6 && print(9).soft <= 1); assert.ok(print(40).soft >= 6); assert.equal(print(3).dark + print(3).soft, 0); assert.equal(print(40, false).dark + print(40, false).soft, 0);
-  lit.on = false; try { assert.equal(print(40).dark + print(40).soft, 0); assert.equal(shadowsAt(12, true), SHADOWS.flat); } finally { lit.on = true; }
-  for (const id of ['DT', 'KH', 'SY', 'KL', 'PP', 'GKme']) assert.ok(print(12, true, id).paint <= 80, `${id} ${print(12, true, id).paint}`);
+test('light, shade and soft shadows are not in the game: one flat shadow for all, no veil on a body, close by or far off', () => {
+  assert.equal(lit.on, false); for (const px of [3, 9, 12, 40, 90]) { assert.equal(print(px).dark + print(px).soft, 0); assert.equal(shadowsAt(px, true), SHADOWS.flat); } assert.deepEqual(SHADOWS.flat, [[1, 0.4, 99]]);
 });
 
-test('a shadow is darkest at the feet and pale at the head; who is in the air leaves the dark ones, his shadow parts from him', () => {
+test('switched on (lit.on) the body has a lit and a shaded side: veils in match size, soft light close by, nothing far off or on a slow machine', () => {
+  lit.on = true; try {
+  assert.ok(print(9).dark >= 6 && print(9).soft <= 1); assert.ok(print(40).soft >= 6); assert.equal(print(3).dark + print(3).soft, 0); assert.equal(print(40, false).dark + print(40, false).soft, 0);
+  for (const id of ['DT', 'KH', 'SY', 'KL', 'PP', 'GKme']) assert.ok(print(12, true, id).paint <= 80, `${id} ${print(12, true, id).paint}`);
+  } finally { lit.on = false; }
+});
+
+test('and a shadow is darkest at the feet and pale at the head; who is in the air leaves the dark ones, his shadow parts from him', () => {
   const sum = (l) => 1 - l.reduce((a, [, d]) => a * (1 - d), 1); for (const l of [SHADOWS.far, SHADOWS.near]) { assert.ok(sum(l) < 0.47 && sum(l.filter((q) => q[2] > 2)) < 0.25); for (let i = 1; i < l.length; i++) assert.ok(l[i][0] < l[i - 1][0] && l[i][2] <= l[i - 1][2]); }
   const count = (up, top) => { const [c, log] = brush(), j = joints(); solve(poseOf({ hz: 0.9 + up, lz: up, rz: up }), 50, 50, 1.2, j); shadeMan(c, j, top); return log.points; };
   assert.ok(count(0, 0.24) > 4 && count(0.5, 0.24) === 0 && count(0.5, 99) === count(0, 99)); assert.ok(SHADE_W > 0 && JOINT.HEAD === 3 && FIELD.w > 0);
