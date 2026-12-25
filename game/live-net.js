@@ -43,7 +43,7 @@ import { bodyOf, readBody } from './live-move.js';
 import { cleanCup, isCupId } from './cup4-net.js';
 
 /** The two browsers must speak the same version (13: 60 steps a second, acts, the event ring, plans, statistics). */
-export const LIVE_VERSION = 14;
+export const LIVE_VERSION = 15;
 /** The lane for what is out of date a moment later: no order, no second try. Both browsers open it by themselves under this number. */
 const QUICK = Object.freeze({ negotiated: true, id: 7, ordered: false, maxRetransmits: 0 });
 /** ... and nothing more goes into it while this much is still waiting there (bytes). */

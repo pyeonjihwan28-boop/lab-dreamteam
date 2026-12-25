@@ -25796,7 +25796,7 @@ const { bodyOf, readBody } = __req("./live-move.js");
 const { cleanCup, isCupId } = __req("./cup4-net.js");
 
 /** The two browsers must speak the same version (13: 60 steps a second, acts, the event ring, plans, statistics). */
-const LIVE_VERSION = 14;
+const LIVE_VERSION = 15;
 /** The lane for what is out of date a moment later: no order, no second try. Both browsers open it by themselves under this number. */
 const QUICK = Object.freeze({ negotiated: true, id: 7, ordered: false, maxRetransmits: 0 });
 /** ... and nothing more goes into it while this much is still waiting there (bytes). */
@@ -26742,7 +26742,8 @@ __req("./live-stats.js");
 __req("./live-snap.js");
 
 /** How long the match stands before the first whistle, after a goal, before the kick-off that follows it, before the 연장전 (s). */
-const STOPS = Object.freeze({ start: 1.6, goal: 6.8, again: 1.2, extra: 2.2 });
+// (goal: 6.8 until 2026-12-25. The owner then asked for the replay and HYPERLAB to run at 0.75 of life up to the shot and at 0.5 from the shot to the goal, and for HYPERLAB to go on until he runs off to celebrate: that takes 6.65 s after the joy)
+const STOPS = Object.freeze({ start: 1.6, goal: 10.4, again: 1.2, extra: 2.2 });
 /** 건너뛰기: this much (s) is left of the start or of a goal once everybody who plays by hand has asked for it. */
 const CUT_S = 0.4;
 /** ... but not in the first moments (s) of a goal: who still holds or hits his keys then plays, he does not ask (the replay was never seen). */
@@ -35444,7 +35445,7 @@ __def("./version.js", function () {
 'use strict';
 // version.js - written by tools/stamp-version.mjs; do not edit by hand. The version of the files in game/
 // (update.js compares it with version.json on the server).
-const VERSION = '7bb9b522129e';
+const VERSION = '028de2a290b8';
 
 return { VERSION };
 });
@@ -40015,7 +40016,8 @@ function createPov({ venue = 'night', kits, teams, me = 0, reduced = () => false
       { const k = cut ? 1 : 1 - Math.exp(-dt / 0.5); way.x += (state.vx - way.x) * k; way.y += (state.vy - way.y) * k; }
       gazeOf(look, f, who, cut ? { x: m.wx0, y: m.wy0, z: HEAD.tall, a: m.a } : head, men.at, way, piece.strike === undefined ? null : { tick: piece.strike, side: piece.side }, piece.keep, Math.atan(w / 2 / eye.f), Math.atan(h / 2 / eye.f));
       // (the last moment of a goal: he turns his head away to run off, the way his body goes, and there the piece is cut: show.js POV_NET)
-      if (piece.turn !== undefined && f.tick > piece.turn) { const k = smooth((f.tick - piece.turn) / Math.max(1, piece.to - piece.turn)), d = wrap(m.a - look.a), side = Math.abs(d) > 0.3 ? Math.sign(d) : piece.side ? -1 : 1; look.a += side * 2.3 * k * k; look.p = lerp(look.p, 0.05, k); look.quick = 3; look.soft = 0; }
+      // (2026-12-25: the piece goes on while he runs off to celebrate. His eyes leave the net and go where his body runs)
+      if (piece.turn !== undefined && f.tick > piece.turn) { const k = smooth((f.tick - piece.turn) / 27); look.a += wrap(m.a - look.a) * k; look.p = lerp(look.p, 0.04, k); look.quick = k < 1 ? 3 : 1; look.soft = 0; }
       const J = JOINT, W = m.w, act = m.act ? m.act.kind : '', low = W[3 * J.HEAD + 2] + 0.02, down = act === 'dive' || act === 'parry' || act === 'punch' || act === 'catch' || act === 'header' || m.lies; state.z = 0; state.at = null; state.lay = 0;
       if (down) { at.x = W[3 * J.HEAD]; at.y = W[3 * J.HEAD + 1]; at.z = Math.max(0.3, low); state.at = at; const nx = W[3 * J.HEAD] - W[3 * J.CHEST], ny = W[3 * J.HEAD + 1] - W[3 * J.CHEST + 1], nz = W[3 * J.HEAD + 2] - W[3 * J.CHEST + 2], sd = -nx * Math.sin(head.a) + ny * Math.cos(head.a); state.lay = Math.atan2(sd, Math.max(0.12, nz)) * 0.36;
         // (a keeper sees the ball come onto his gloves: his eyes stay an arm's length from it)
@@ -45628,7 +45630,9 @@ const CELE_CAM = Object.freeze({ solo: Object.freeze({ w: 14.5, h: 11.5, up: 3 }
 /** The way from there to his face takes so long (s) before he has turned to us ... */
 const PUSH_IN_S = 0.62;
 /** HYPERLAB before a goal: it begins `lead` s before he gets the ball, at most `most` s before his strike; from `strike` s before the strike on it runs at `slow` of life. */
-const POV_FROM = Object.freeze({ lead: 0.3, most: 2.4, strike: 0.4, slow: 0.6 });
+const POV_FROM = Object.freeze({ lead: 0.3, most: 2.4, strike: 0.4 });
+/** How fast a goal is seen again, of life: until the shot (he gets the ball, the passes), and from the action of the shot until the ball is in the net. The owner, 2026-12-25: "공 받는 거는 원래의 0.75배, 슈팅 하는 액션과 골까지는 0.5배", "리플레이도 마찬가지로". */
+const AGAIN_RATE = Object.freeze({ way: 0.75, shot: 0.5 });
 /** A speed that changes at k s glides there over RAMP_S: how much of the time r counts for the new speed (0 before, r - k long after). */
 const RAMP_S = 0.24;
 const ramp = (r, k, w = RAMP_S) => { const u = Math.max(0, Math.min(1, (r - k) / w + 0.5)); return w * (u * u * u - (u * u * u * u) / 2) + Math.max(0, r - k - w / 2); };
@@ -45639,8 +45643,9 @@ const STORY_FACES = false;
 const FACE_IN_S = 0.22;
 /** So long before his photo the pitch round him begins to get darker (match-view.js dusk). */
 const DUSK_S = 0.45;
-/** HYPERLAB after a goal: the ball is in the net `hit` s after the goal, the piece ends `till` s after it and runs at `rate` of life from the net on; in its last `turn` s on the screen he turns his head away. */
-const POV_NET = Object.freeze({ hit: 0.1, till: 0.92, rate: 1.05, turn: 0.2 });
+/** HYPERLAB after a goal: the ball is in the net `hit` s after the goal, the piece ends `till` s after it and runs at `rate` of life from the net on; `turn` s after the goal he turns his head away and runs off to celebrate, and that is seen too
+ * (the owner, 2026-12-25: "하이퍼랩에서 세레머니하러가는 것까지"). */
+const POV_NET = Object.freeze({ hit: 0.1, till: 2.3, rate: 1, turn: 0.8 });
 /** ... and goes like this, 0 .. 1: softly away, then evenly, softly there (a plain smoothstep is over in its middle third: that was a jerk). */
 const pushIn = (v) => { const u = Math.max(0, Math.min(1, v)); return u * u * u * (u * (u * 6 - 15) + 10); };
 function goalGesture(goals, over = false) {
@@ -45753,7 +45758,12 @@ class Show {
     if (still) { if (this.cutAt !== null) { const at = this.cutAt + now - this.time; this.title.move(this.cutAt, at); this.cutAt = at; } if (this.due) this.due.at += now - this.time; }
     this.time = now; this.keep();
     if (f.phase !== this.phase) this.turn(f, now);
-    if (f.phase === 'play' || (f.phase === 'goal' && this.goal && f.tick - this.goal.tick < TICK_HZ)) this.tape.keep(f);
+    if (f.phase === 'play') this.tape.keep(f);
+    else if (f.phase === 'goal' && this.goal && f.tick - this.goal.tick < (POV_NET.till + 0.3) * TICK_HZ) {
+      // (after a goal the men of the match stand, and the picture has them celebrate: the tape keeps where the picture had them, so that HYPERLAB sees him run off)
+      const led = this.view.actors && this.view.actors.party ? this.view.actors.party.p : null;
+      this.tape.keep(led && led.some(Boolean) ? { ...f, players: f.players.map((p, i) => { const q = led[i]; if (!q) return p; const vx = q.vx || 0, vy = q.vy || 0; return { ...p, x: q.x, y: q.y, vx, vy, dir: q.dir === undefined ? p.dir : q.dir, act: Math.hypot(vx, vy) > 0.6 ? null : p.act }; }) } : f);
+    }
     let out = f;
     if (this.intro) out = this.enter(f, dt);
     else if (this.goal) out = this.scored(f, now, dt);
@@ -46006,7 +46016,7 @@ class Show {
         // (it begins when he gets the ball, a moment before: the owner's "하이퍼랩 공받는 거 부터", 2026-12-25. Not longer ago than POV_FROM.most, and at least as early as before)
         const got = this.tape.heldSince(g.who, shot.tick), first = Math.max(this.tape.from, Math.min(shot.tick - 0.48 * TICK_HZ, Math.max(got - POV_FROM.lead * TICK_HZ, shot.tick - POV_FROM.most * TICK_HZ)));
         g.pov = { who: g.who, side: g.right ? 1 : 0, strike: shot.tick, keep: false,
-          from: first, to, turn: to - POV_NET.turn * POV_NET.rate * TICK_HZ };
+          from: first, to, turn: g.tick + POV_NET.turn * TICK_HZ };
         this.view.preparePov(g.pov);
       }
     }
@@ -46090,8 +46100,8 @@ class Show {
     const g = this.goal, room = STOPS.goal - GOAL_S.joy;
     if (!g.film) {
       const s = this.tape.story(g.side, g.tick), end = g.tick + 0.42 * TICK_HZ, calm = this.reduced(), slow = Math.max(s.shot - 0.14 * TICK_HZ, g.tick - 1.3 * TICK_HZ);
-      // (the shot at two fifths of its speed; when there was a long way to the goal a little faster, so that the pass before it is seen too)
-      const rate = Math.max(0.4, (end - slow) / TICK_HZ / (room - 1.1)), fast = 1.2, from = Math.max(this.tape.from, slow - (room - (end - slow) / TICK_HZ / rate) * fast * TICK_HZ);
+      // (the shot at half its speed, the way to it at three quarters: AGAIN_RATE)
+      const rate = Math.max(AGAIN_RATE.shot, (end - slow) / TICK_HZ / (room - 1.1)), fast = AGAIN_RATE.way, from = Math.max(this.tape.from, slow - (room - (end - slow) / TICK_HZ / rate) * fast * TICK_HZ);
       const kind = calm ? 0 : (g.goals.length + (g.who < 0 ? 0 : g.who)) % 3;
       g.film = { s, end, slow, rate, fast, from, kind, at: from, eye: null, first: (slow - from) / TICK_HZ / fast };
       this.off('.sh-strap'); this.title.sign('replay'); this.box.dataset.story = 'replay';
@@ -46101,21 +46111,21 @@ class Show {
     if (g.pov && !this.reduced()) {
       if (!R.pov) {
         R.pov = g.pov;
-        R.slow = g.pov.from;
         // (a long shot leaves less time for the way to it; the shot is slow until the net has the ball, then the net moves as fast as it did)
         R.net = g.tick + POV_NET.hit * TICK_HZ; R.end = Math.max(R.end, Math.min(g.pov.to, this.tape.last ? this.tape.last.tick : g.pov.to));
-        R.first = lim(0.62 - ((R.net - R.slow) / TICK_HZ - 1.3) * 0.4, 0.3, 0.62);
-        R.from = R.at = Math.max(this.tape.from, R.slow - TICK_HZ * R.fast * R.first);
-        R.fast = (R.slow - R.from) / TICK_HZ / R.first;
-        R.mid = Math.max(0.4, room - R.first - Math.max(0, R.end - R.net) / TICK_HZ / POV_NET.rate);
-        // (the way with the ball as fast as it has to be, the strike and the flight slowly: at POV_FROM.slow of life where there is time for it)
-        { const lead = Math.max(R.slow, Math.min(R.net - 1, g.pov.strike - POV_FROM.strike * TICK_HZ)), S = (R.net - lead) / TICK_HZ, C = (lead - R.slow) / TICK_HZ;
-          if (C < 0.1) { R.rate = (R.net - R.slow) / TICK_HZ / R.mid; R.carry = 0; R.run = R.rate; } else { R.rate = Math.max(POV_FROM.slow, S / (R.mid * 0.7)); R.carry = R.mid - S / R.rate; R.run = C / R.carry; } }
+        // (through his eyes: the way with the ball at AGAIN_RATE.way, the action of the shot and the flight at AGAIN_RATE.shot, the net and his run to the joy as they were.
+        //  What does not fit is taken from the way with the ball; what is left over goes to the passes before it, seen from above)
+        { const tail = Math.max(0, R.end - R.net) / TICK_HZ / POV_NET.rate, lead = Math.max(g.pov.from, Math.min(R.net - 1, g.pov.strike - POV_FROM.strike * TICK_HZ)), S = (R.net - lead) / TICK_HZ, least = 0.62;
+          R.rate = Math.max(AGAIN_RATE.shot, S / Math.max(0.5, room - least - tail));
+          const C = Math.max(0, Math.min((lead - g.pov.from) / TICK_HZ, (room - least - tail - S / R.rate) * AGAIN_RATE.way));
+          R.slow = g.pov.from = lead - C * TICK_HZ; R.run = AGAIN_RATE.way; R.carry = C / R.run; R.mid = R.carry + S / R.rate;
+          R.first = Math.max(least, room - tail - R.mid);
+          R.from = R.at = Math.max(this.tape.from, R.slow - TICK_HZ * AGAIN_RATE.way * R.first); R.fast = (R.slow - R.from) / TICK_HZ / R.first; }
         R.label = this.nameOf(g.who) + ' 시점';
       }
-      if (r >= R.first - leadOf('short') && !R.wipe) {
+      if (r >= R.first - leadOf('lab') && !R.wipe) {
         R.wipe = true;
-        this.titled(this.time + (R.first - r) * 1000, 'hyperlab', { form: 'short', small: R.label });
+        this.titled(this.time + (R.first - r) * 1000, 'hyperlab', { form: 'lab', small: R.label });
       }
     }
     // (through his eyes the film does not change its speed at once: it glides from one speed to the next)
@@ -46260,7 +46270,7 @@ class Show {
   }
 }
 
-return { GOAL_S, END_S, TOLD_S, placeName, powerOf, starOf, goalWord, manWord, HAND_WAYS, goalHands, CELE_CAM, PUSH_IN_S, POV_FROM, RAMP_S, ramp, STORY_FACES, FACE_IN_S, DUSK_S, POV_NET, pushIn, goalGesture, createShow };
+return { GOAL_S, END_S, TOLD_S, placeName, powerOf, starOf, goalWord, manWord, HAND_WAYS, goalHands, CELE_CAM, PUSH_IN_S, POV_FROM, AGAIN_RATE, RAMP_S, ramp, STORY_FACES, FACE_IN_S, DUSK_S, POV_NET, pushIn, goalGesture, createShow };
 });
 
 // ---- ./view/tape.js ----
@@ -46374,7 +46384,10 @@ const TITLES = Object.freeze({ replay: Object.freeze({ word: '리플레이' }), 
  * of a goal; its time comes from the end of the joy and the fast run-up, never from the shot. short: before a slow piece in a stop that is as short as it was: it comes no earlier than the plain one, and the stage is free before the ball is struck.
  */
 const FORMS = Object.freeze({
-  plain: Object.freeze({ in: 0.26, before: 0, after: 0, out: 0.26 }), full: Object.freeze({ in: 0.26, before: 0.3, after: 0.3, out: 0.26 }), short: Object.freeze({ in: 0.12, before: 0.14, after: 0.08, out: 0.2 }),
+  // (the word comes and goes more slowly since 2026-12-25: the owner's "하이퍼랩 글자 등장하고 사라지는거 좀 더 느리게", "리플레이도 마찬가지로". full was 0.26/0.3/0.3/0.26.
+//  lab: before HYPERLAB of a goal, which has the time for it; short stays as it was for a slow piece in a short stop)
+  plain: Object.freeze({ in: 0.26, before: 0, after: 0, out: 0.26 }), full: Object.freeze({ in: 0.36, before: 0.27, after: 0.36, out: 0.52 }), short: Object.freeze({ in: 0.12, before: 0.14, after: 0.08, out: 0.2 }),
+  lab: Object.freeze({ in: 0.32, before: 0.24, after: 0.22, out: 0.5 }),
 });
 /** So long (s) before the change of picture a cut of this form begins, and so long after it it is over. */
 const leadOf = (form) => FORMS[form].in + FORMS[form].before;

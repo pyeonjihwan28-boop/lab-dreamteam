@@ -220,7 +220,7 @@ test('the number on a back: one to a man, the keeper has the 1', () => {
 });
 
 test('건너뛰기: the start and a goal are cut short once everybody who plays by hand has asked, never by one of two', () => {
-  const until = (st, ins, end, max = T(8)) => { let k = 0; while (!end(st) && k < max) { step(st, ins); k += 1; } return k; };
+  const until = (st, ins, end, max = T(12)) => { let k = 0; while (!end(st) && k < max) { step(st, ins); k += 1; } return k; };
   const started = (st) => st.phase === 'play';
   // before the first whistle: against the computer my press is enough; of two people both must
   const alone = { ai: [false, true], seed: 9 }, two = { seed: 9 }, ask = [{ x: 1 }, { x: 1 }];

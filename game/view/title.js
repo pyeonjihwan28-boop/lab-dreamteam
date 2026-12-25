@@ -11,7 +11,10 @@ export const TITLES = Object.freeze({ replay: Object.freeze({ word: '리플레�
  * of a goal; its time comes from the end of the joy and the fast run-up, never from the shot. short: before a slow piece in a stop that is as short as it was: it comes no earlier than the plain one, and the stage is free before the ball is struck.
  */
 export const FORMS = Object.freeze({
-  plain: Object.freeze({ in: 0.26, before: 0, after: 0, out: 0.26 }), full: Object.freeze({ in: 0.26, before: 0.3, after: 0.3, out: 0.26 }), short: Object.freeze({ in: 0.12, before: 0.14, after: 0.08, out: 0.2 }),
+  // (the word comes and goes more slowly since 2026-12-25: the owner's "하이퍼랩 글자 등장하고 사라지는거 좀 더 느리게", "리플레이도 마찬가지로". full was 0.26/0.3/0.3/0.26.
+//  lab: before HYPERLAB of a goal, which has the time for it; short stays as it was for a slow piece in a short stop)
+  plain: Object.freeze({ in: 0.26, before: 0, after: 0, out: 0.26 }), full: Object.freeze({ in: 0.36, before: 0.27, after: 0.36, out: 0.52 }), short: Object.freeze({ in: 0.12, before: 0.14, after: 0.08, out: 0.2 }),
+  lab: Object.freeze({ in: 0.32, before: 0.24, after: 0.22, out: 0.5 }),
 });
 /** So long (s) before the change of picture a cut of this form begins, and so long after it it is over. */
 export const leadOf = (form) => FORMS[form].in + FORMS[form].before;

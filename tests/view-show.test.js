@@ -121,7 +121,7 @@ test('a goal: the breath, the man, the replay from his own passes, all inside th
   assert.ok((seen.has('goal') || seen.has('against')) && seen.has('replay'), [...seen].join());
   assert.ok(near > 0.15 && near < 0.9, `one step nearer after a goal: ${near}`); assert.ok(face > 20, `${face} pictures of his face: the second step`);
   assert.ok(s.cues.length && s.cues.every((e) => e.again === 1 && e.n > 0), 'what is told again says so');
-  assert.ok(GOAL_S.joy + 2 < STOPS.goal && STOPS.goal >= 5 && STOPS.goal <= 8);
+  assert.ok(GOAL_S.joy + 2 < STOPS.goal && STOPS.goal >= 5 && STOPS.goal <= 11);   // (10.4 since 2026-12-25: the replay runs at 0.75 and 0.5 of life, as the owner asked)
 });
 
 test('every picture of the replay is seen from the side of the match: the ball goes into the same goal again', () => {
