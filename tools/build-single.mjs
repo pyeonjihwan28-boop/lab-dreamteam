@@ -14,7 +14,7 @@
 // pasted into game/firebase-config.js is left out unless --with-firebase asks for it.
 // game/ stays the source of truth: rebuild after every change.
 
-import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync, statSync } from 'node:fs';
 import { join, dirname, posix, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -38,6 +38,17 @@ for (const f of readdirSync(join(GAME, 'faces')).filter((x) => /\.webp$/.test(x)
 
 // The players on their cards, 'men/KH1-s-1a2b3c.webp' (card-men-list.js)
 for (const f of readdirSync(join(GAME, 'men')).filter((x) => /\.webp$/.test(x))) ASSETS[`men/${f}`] = () => `data:image/webp;base64,${readFileSync(join(GAME, 'men', f)).toString('base64')}`;
+
+// The players from near, 'closeups/KH1-joy-1a2b3c.webp' (closeups-list.js). Together they are far larger than all the rest: a file of MOST_CLOSEUPS more is too much for a page that is sent around.
+// Then the list is empty in the one file, and nobody is shown from near there (view/show.js tells the moment another way).
+export const MOST_CLOSEUPS = 10e6;
+const near = existsSync(join(GAME, 'closeups')) ? readdirSync(join(GAME, 'closeups')).filter((x) => /\.webp$/.test(x)) : [];
+/** Whether pictures of so many bytes go into the one file (there a byte takes four thirds). */
+export const takesCloseups = (bytes) => (bytes * 4) / 3 <= MOST_CLOSEUPS;
+const NEAR = takesCloseups(near.reduce((s, f) => s + statSync(join(GAME, 'closeups', f)).size, 0));
+if (NEAR) for (const f of near) ASSETS[`closeups/${f}`] = () => `data:image/webp;base64,${readFileSync(join(GAME, 'closeups', f)).toString('base64')}`;
+/** closeups-list.js without its entries. */
+export const withoutCloseups = (src) => { const i = src.indexOf('Object.freeze({'), j = src.lastIndexOf('});'); if (i < 0 || j < i) fail('closeups-list.js looks different: its entries cannot be left out'); return `${src.slice(0, i)}Object.freeze({\n${src.slice(j)}`; };
 
 function inlineAssets(text) {
   let out = text;
@@ -63,12 +74,37 @@ export function idOf(from, spec) {
   return `./${p}`;
 }
 
+/**
+ * The names a declaration makes: 'const A = 1, B = [2, 3];' -> A, B. at = where its first name begins in src. It is read up to its ';' (or the end of a line that
+ * ends it) past brackets, strings, patterns and comments. (Only the first name was passed on before: the one-file game did not start, 2026-12-25.)
+ */
+export function declared(src, at) {
+  const names = [], id = /[A-Za-z_$][\w$]*/y; let i = at, deep = 0, was = '', fresh = true;
+  const quote = (q) => { for (i += 1; i < src.length && src[i] !== q; i++) { if (src[i] === '\\') i += 1; else if (q === '`' && src[i] === '$' && src[i + 1] === '{') { i += 2; past(); } } };
+  // (inside ${ }: up to its bracket)
+  const past = () => { for (let d = 1; i < src.length; i++) { const c = src[i]; if (c === "'" || c === '"' || c === '`') quote(c); else if (c === '{') d += 1; else if (c === '}' && !(d -= 1)) return; } };
+  for (; i < src.length; i++) {
+    const c = src[i];
+    if (fresh && /\s/.test(c)) continue;
+    if (fresh) { id.lastIndex = i; const m = id.exec(src); if (!m) fail(`unsupported declaration: ${src.slice(at, at + 80)}`); names.push(m[0]); i = id.lastIndex - 1; was = 'a'; fresh = false; continue; }
+    if (c === '/' && src[i + 1] === '/') { i = src.indexOf('\n', i); if (i < 0) break; i -= 1; continue; }
+    if (c === '/' && src[i + 1] === '*') { i = src.indexOf('*/', i) + 1; continue; }
+    if (c === '/' && /[(,=:[!&|?{};>]/.test(was)) { for (let set = false; ; ) { i += 1; const r = src[i]; if (r === '\\') i += 1; else if (r === '[') set = true; else if (r === ']') set = false; else if ((r === '/' && !set) || r === undefined) break; } was = 'a'; continue; }
+    if (c === "'" || c === '"' || c === '`') { quote(c); was = 'a'; continue; }
+    if ('([{'.includes(c)) deep += 1; else if (')]}'.includes(c)) deep -= 1;
+    else if (c === ';' && !deep) break;
+    else if (c === ',' && !deep) { fresh = true; continue; }
+    if (!/\s/.test(c)) was = c;
+  }
+  return names;
+}
+
 /** One module's source -> { id, deps, names, code }: code is a factory body, names what it returns. */
 export function transform(id, src) {
   const deps = new Set();
   const dep = (spec) => { const d = idOf(id, spec); deps.add(d); return JSON.stringify(d); };
   const names = [];
-  const lines = src.split(/\r?\n/).map((line, i) => {
+  const rows = src.split(/\r?\n/), lines = rows.map((line, i) => {
     const where = `${id}:${i + 1}`;
     if (/^import[\s{*]/.test(line)) {
       let m = RE_IMPORT_NAMED.exec(line);
@@ -98,7 +134,7 @@ export function transform(id, src) {
       const m = RE_EXPORT.exec(line);
       if (!m) fail(`unsupported export at ${where}: ${line.trim()}`);
       if (m[1] === 'let') fail(`"export let" would lose its live binding at ${where}`);
-      names.push(m[2]);
+      if (m[1] === 'const') names.push(...declared(rows.slice(i).join('\n'), m[0].length - m[2].length)); else names.push(m[2]);
       return line.replace(/^export\s+/, '');
     }
     if (/\bimport\.meta\b/.test(line)) fail(`import.meta is not supported (${where})`);
@@ -132,6 +168,7 @@ function collect(entry, dir) {
       if (!WITH_FIREBASE) src = withoutFirebase(src);
       firebase = holdsProject(src);
     }
+    if (file === 'closeups-list.js' && !NEAR) src = withoutCloseups(src);
     const m = transform(id, src);
     mods.set(id, m);
     m.deps.forEach(visit);
@@ -204,6 +241,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const res = build();
   if (process.argv.includes('--js')) writeFileSync(process.argv[process.argv.indexOf('--js') + 1], res.js);
   console.log(`wrote ${res.out} (${(res.bytes / 1024).toFixed(0)} KB) · modules: ${res.modules.join(' ')} · styles: ${res.sheets.join(' ')}`);
+  if (!NEAR) console.log('close-ups: not in this file, they would make it more than 10 MB larger; nobody is shown from near in it');
   console.log(firebase
     ? 'firebase: IN - this file connects to the live project and its players'
     : `firebase: not in this file, it talks to no server (${WITH_FIREBASE ? 'game/firebase-config.js holds no project' : '--with-firebase puts the project in'})`);

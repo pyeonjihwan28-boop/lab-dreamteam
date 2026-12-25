@@ -1,11 +1,12 @@
 // node tests/build-single.test.js - tools/build-single.mjs: what the one-file build makes of an ES module (names passed
 // on, folders, renamed imports), and that the hand-played match inside such a build plays exactly like its modules.
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import vm from 'node:vm';
-import { bundle, idOf, transform } from '../tools/build-single.mjs';
+import { bundle, declared, idOf, takesCloseups, transform, withoutCloseups } from '../tools/build-single.mjs';
 import { computeVersion } from '../tools/stamp-version.mjs';
 import * as SIM from '../game/live-sim.js';
 
@@ -47,6 +48,29 @@ test('imports, renamed names, names passed on and folders come out as in the mod
     const d = load('./door.js', dir);
     assert.deepEqual(Object.keys(d).sort(), ['own', 'three', 'two']);
   } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('every name of a declaration is passed on, not only its first (the one-file game did not start, 2026-12-25)', () => {
+  const names = (s) => declared(s, 0);
+  assert.deepEqual(names('A = 1, B = [2, 3], C = f(4, 5);\nconst D = 1, E = 2;'), ['A', 'B', 'C']);
+  assert.deepEqual(names("a = 'x, b = 1', c = `y, ${z({ q: '}', r: `,${1}` })}, d = 2`, e = /[,/;] = \\/;/g, f = (p, q = 2) => { const r = 1, s = 2; return r; }, g = { h: 1,\n i: 2 }; // , j = 3"), ['a', 'c', 'e', 'f', 'g']);
+  assert.deepEqual(transform('./x.js', "export const LEFT = 0, RIGHT = 1; // both\nexport function f(a, b) {}\nexport const list = [\n  1,\n  2,\n], more = 3;").names, ['LEFT', 'RIGHT', 'f', 'list', 'more']);
+});
+
+test('every module of the game passes on the same names in the one file as by itself', async () => {
+  const game = fileURLToPath(new URL('../game', import.meta.url)), all = [], walk = (d) => { for (const f of readdirSync(d)) { const p = join(d, f); if (statSync(p).isDirectory()) walk(p); else if (f.endsWith('.js')) all.push(p); } }; walk(game); let seen = 0;
+  for (const p of all) {
+    const id = `./${relative(game, p).replaceAll('\\', '/')}`; if (id === './app.js') continue;   // (it needs a page, and passes nothing on)
+    const real = Object.keys(await import(pathToFileURL(p))).sort(), names = transform(id, readFileSync(p, 'utf8')).names.map((x) => x.split(':')[0]).sort(); assert.deepEqual(names, real, id); seen += 1;
+  }
+  assert.ok(seen > 100, `${seen}`);
+});
+
+test('the close-ups go into the one file only while they are small; without them the list is empty and still a module', async () => {
+  assert.ok(takesCloseups(7e6) && !takesCloseups(8e6) && takesCloseups(0));
+  const src = "// Object of it\nexport const CLOSEUPS = Object.freeze({\n  KH1: { joy: { src: 'closeups/KH1-joy-abcdef.webp', head: [1, 2, 3] } },\n});\n", less = withoutCloseups(src); assert.ok(!less.includes('webp'));
+  const dir = folder({ 'l.js': less }); try { assert.deepEqual(Object.keys(load('./l.js', dir).CLOSEUPS), []); } finally { rmSync(dir, { recursive: true, force: true }); }
+  assert.ok(!withoutCloseups(readFileSync(new URL('../game/closeups-list.js', import.meta.url), 'utf8')).includes('.webp'));
 });
 
 test('what the build cannot carry stops it, instead of a page that breaks later', () => {
