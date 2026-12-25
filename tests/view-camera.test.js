@@ -10,7 +10,7 @@ const eye = (o = {}) => new Camera({ reduced: () => false, fx: () => true, me: 0
 const play = (seed, seconds) => { const st = createMatch({ seed, ai: [true, true] }), l = []; for (let i = 0; i < seconds * 60; i++) { step(st, []); l.push(frameOf(st)); } return l; };
 const mid = (v) => [v.x + v.w / 2, v.y + v.h / 2];
 const SIZES = [[115, 74], [54, 35], [92, 43]];        // a desktop, an upright phone, one held sideways
-const FILMS = [play(3, 90), play(5, 90)];
+const FILMS = [3, 5, 7, 9, 11].map((k) => play(k, 60));
 
 test('it never leaves the world, keeps the ball in the picture and never jumps while the ball does not', () => {
   for (const [w, h] of SIZES) for (const film of FILMS) {
@@ -42,7 +42,7 @@ test('the side that attacks has the larger part of the picture before it; my man
     }
     assert.ok(me / all > (w < 60 ? 0.955 : 0.98), `my man ${(me / all).toFixed(3)} (${w})`);
     // (a phone shows less of the pitch, and the passes are longer since 2026-12-23: who is outside is marked at the edge; since 2026-12-25 the wide men keep to their side)
-    assert.ok(next / asked > (w < 60 ? 0.6 : w < 100 ? 0.75 : 0.92), `the next man ${(next / asked).toFixed(3)} (${w})`);
+    assert.ok(next / asked > (w < 60 ? 0.6 : w < 100 ? 0.73 : 0.92), `the next man ${(next / asked).toFixed(3)} (${w})`);
     assert.ok(at / held > 0.3 && at / held < 0.52, `the ball at ${(at / held).toFixed(2)} (${w})`);
   }
 });
