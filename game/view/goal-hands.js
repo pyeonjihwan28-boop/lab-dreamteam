@@ -7,7 +7,11 @@
 // of his own face and gets darker towards the elbow, and the face makes room for a single raised hand.
 import { skinFace } from '../faces.js';
 
-const COLUMN = { roar: 0, pump: 0, hurry: 1, one: 2, two: 3, three: 4, wave: 5 };
+const COLUMN = { roar: 0, pump: 0, hurry: 1, one: 2, two: 3, three: 4, wave: 5, arms: 5, sky: 2, clap: 5, ear: 5 };
+/** These take both arms. */
+const BOTH = new Set(['roar', 'arms', 'sky', 'clap']);
+/** Every gesture there is a motion for. */
+export const GESTURES = Object.freeze(Object.keys(COLUMN));
 const unit01 = (v) => Math.max(0, Math.min(1, v));
 const ease = (t) => { const u = unit01(t); return u * u * (3 - 2 * u); };
 const pulse = (t, rise, peak, end) => ease((t - rise) / (peak - rise)) - ease((t - peak) / (end - peak));
@@ -25,11 +29,13 @@ export const HANDS = Object.freeze({ from: 0.05, low: 2.3, drop: 1.28, gone: 2 }
 export function goalPlace(frame, W, H, top, t, gesture) {
   const start = frame.h * H, room = Math.min((H - top) * 0.56, W * 0.59);
   const u = ease((t - 0.08) / 0.84), beat = gesture === 'roar' ? pulse(t, 0.26, 0.41, 0.56) + 0.6 * pulse(t, 0.6, 0.74, 0.93) : 0;
-  const own = frac(frame.x * 37.7 + frame.y * 91.3) - 0.5, one = gesture && gesture !== 'roar' ? 1 : 0, creep = 1 + 0.035 * ease((t - 0.8) / 1.5);
+  const own = frac(frame.x * 37.7 + frame.y * 91.3) - 0.5, one = gesture && !BOTH.has(gesture) ? 1 : 0, creep = 1 + 0.035 * ease((t - 0.8) / 1.5);
   const size = (start + (Math.max(start, room) - start) * u) * creep + start * 0.025 * beat;
   const y = frame.y * H, up = Math.max(top + size * 0.57, H * 0.37, H - 1.27 * size);
   return { x: frame.x * W - frame.side * one * 0.13 * size * u, y: y + (up - y) * u + size * beat * 0.045, size, side: frame.side,
-    tilt: frame.tilt * (1 - ease(t / 0.42)) + u * (0.05 * own + 0.028 * one * frame.side) };
+    tilt: frame.tilt * (1 - ease(t / 0.42)) + u * (0.05 * own + 0.028 * one * frame.side + (gesture === 'ear' ? 0.07 * frame.side : 0)),
+    // (on the pitch he was seen a little from the side: the photo begins a little narrower and opens, as a head that turns to us)
+    wide: 1 - 0.13 * (1 - ease(t / 0.36)) };
 }
 
 /** Wrist centre (x away from the face, y down), angle (< 0: the elbow stands out, the hand leans in), finger phase and foreshortening.
@@ -46,6 +52,22 @@ export function wrist(gesture, sec, other = false) {
     const held = ease((t - 0.38) / 0.2) * (1 - rest), shake = held * Math.sin(t * 34 + (other ? 1.9 : 0));
     return { x: 1.02 + 0.2 * come - 0.07 * pull - (other ? 0.05 : 0), y: HANDS.low - 1.78 * lift + 0.34 * pull + 0.011 * shake + (other ? 0.14 : 0),
       angle: -0.38 - 0.13 * pull - 0.22 * come - 0.34 * rest + 0.012 * shake + (other ? 0.11 : 0), flex: unit01(ease((t - HANDS.from) / 0.3) - 0.22 * rest), scale: other ? 0.99 : 1.05 };
+  }
+  if (gesture === 'arms') {   // both open hands thrown wide and high, and they shake
+    const held = unit01(lift), shake = held * Math.sin(t * 17 + (other ? 2.1 : 0));
+    return { x: 1.2 + 0.18 * come + 0.03 * shake - (other ? 0.04 : 0), y: HANDS.low - 1.86 * lift + 0.03 * shake + (other ? 0.1 : 0), angle: -0.5 - 0.2 * come - 0.3 * rest + 0.07 * shake, flex: held, scale: other ? 1 : 1.05 };
+  }
+  if (gesture === 'sky') {   // both forefingers to the sky, one after the other
+    const held = unit01(lift), beat = held * Math.sin(t * 10.5 + (other ? Math.PI : 0));
+    return { x: 1 + 0.16 * come - (other ? 0.04 : 0), y: HANDS.low - 1.76 * lift + 0.09 * beat + (other ? 0.08 : 0), angle: -0.22 - 0.2 * come - 0.3 * rest + 0.03 * beat, flex: held, scale: other ? 0.98 : 1.03 };
+  }
+  if (gesture === 'clap') {   // he claps before his chest, at the lower edge: three times
+    const held = unit01(lift), meet = held * (0.5 + 0.5 * Math.cos((t - 0.3) * 19));
+    return { x: 0.74 + 0.3 * come - 0.25 * meet, y: HANDS.low - 1.08 * lift - 0.05 * meet + (other ? 0.03 : 0), angle: -0.78 + 0.16 * meet - 0.2 * rest, flex: held, scale: 1.08 };
+  }
+  if (gesture === 'ear') {   // a hand behind his ear: let them be heard
+    const held = unit01(lift), ask = held * Math.sin(t * 7.5);
+    return { x: 0.88 + 0.2 * come + 0.02 * ask, y: HANDS.low - 1.76 * lift + 0.02 * ask, angle: -0.12 - 0.2 * come - 0.3 * rest + 0.05 * ask, flex: held, scale: 0.94 };
   }
   const wave = gesture === 'wave' ? Math.sin((t - 0.36) * 11.5) * unit01(lift) : 0, breath = Math.sin(t * 6.3) * unit01(lift);
   return { x: (gesture === 'wave' ? 1.08 : 0.98) + 0.16 * come + 0.07 * wave, y: HANDS.low - 1.74 * lift + 0.028 * breath, angle: -0.2 + 0.24 * wave - 0.2 * come - 0.3 * rest + 0.02 * breath, flex: unit01(lift), scale: 1.02 };
@@ -102,7 +124,7 @@ export class GoalHands {
       c.drawImage(this.strip, 0, row * 504 + 198, 180, 300, -left, -0.5, 180 * unit, 300 * length + 0.5);
       c.restore();
     };
-    if (gesture === 'roar') arm(-side, t - 0.06, true);
+    if (BOTH.has(gesture)) arm(-side, t - 0.06, true);
     arm(side, t, false);
   }
 }

@@ -256,6 +256,13 @@ class MatchView {
     }
     return this.closeups.draw(c, this.canvas.width, this.canvas.height, { ...n, ...w, anchor, top: this.roof * this.dpr }, this.reduced());
   }
+  /** Before his photo comes, the pitch round his head gets darker (f.dusk = { i, k 0 .. 1 }): the light is on him, and the darker ground of the photo is no jump (the owner's "확대에서 사진으로 넘어가는 구간", 2026-12-25). */
+  dusk(c, f) {
+    const d = f.dusk, v = this.see, h = d && d.k > 0 && v && this.actors.men[d.i] ? this.goalFrame(d.i) : null; if (!h || !(h.h > 0)) return;
+    const W = this.canvas.width, H = this.canvas.height, x = (h.x - v.x) / v.w * W, y = (h.y - v.y) / v.h * H, r = h.h / v.h * H, g = c.createRadialGradient(x, y, r * 0.9, x, y, Math.max(W, H) * 0.8);
+    g.addColorStop(0, 'rgba(7,28,17,0)'); g.addColorStop(0.45, `rgba(7,28,17,${0.42 * d.k})`); g.addColorStop(1, `rgba(7,28,17,${0.74 * d.k})`);
+    c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1; c.fillStyle = g; c.fillRect(0, 0, W, H); c.restore();
+  }
   /** ... and while it comes or goes: laid over the match. */
   over(c, f) {
     const p = this.pass && this.pass.width === this.canvas.width && this.pass.height === this.canvas.height ? this.pass : (this.pass = this.sheet(this.canvas.width, this.canvas.height)), g = p && p.getContext('2d'); if (!g || !this.portrait(g, f)) return;
@@ -306,7 +313,8 @@ class MatchView {
       this.pov.draw(this.ctx, this.canvas.width, this.canvas.height, this.f, this.t);
       return;
     }
-    this.match(); if (this.f && this.f.near && this.f.near.a < 1 && this.ctx && this.W && this.H) this.over(this.ctx, this.f);
+    this.match(); if (this.f && this.f.dusk && this.ctx && this.W && this.H) this.dusk(this.ctx, this.f);
+    if (this.f && this.f.near && this.f.near.a < 1 && this.ctx && this.W && this.H) this.over(this.ctx, this.f);
   }
   match() {
     const c = this.ctx, f = this.f;

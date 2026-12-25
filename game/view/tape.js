@@ -36,6 +36,9 @@ export class Tape {
     }
   }
 
+  /** The newest kept frame, or null. */
+  get last() { return this.n ? this.ring[this.at] : null; }
+
   /** The k-th kept frame, 0 = the oldest. */
   get(k) { return this.ring[(this.at - this.n + 1 + k + 2 * this.size) % this.size]; }
   get from() { return this.n ? this.get(0).tick : NaN; }

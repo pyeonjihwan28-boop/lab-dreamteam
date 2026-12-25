@@ -235,8 +235,8 @@ class Reel {
       if (this.films[i] === undefined) { this.say(sc, `${this.names[side]}의 공격`, ''); await this.run(() => { this.look(12); return this.films[i] !== undefined; }); }
       if (this.dead) return;
       const film = this.films[i];
-      // (two goals at most are shown twice: the last one, and an only other one)
-      this.twice = i === last || list.filter((s) => s.kind === 'goal').length < 3;
+      // (the last goal and the first are shown twice, and all of them when there are three at most: the owner's "HYPERLAB 거의 안나오는 거 수정해", 2026-12-25 - his eyes are in the second showing)
+      this.twice = i === last || i === list.findIndex((s) => s.kind === 'goal') || list.filter((s) => s.kind === 'goal').length < 4;
       if (film && i && list[i - 1].minute <= 45 && sc.minute > 45) await this.tells((f) => this.show.half(f));
       if (film) await this.scene(sc, film, side, pace, goal); else if (sc.kind === 'goal') { this.count(sc, side, 0); goal(sc.goal); }
       // (now and then the other side of a goal: not after the last scene, nor where the half-time picture comes)

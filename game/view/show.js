@@ -70,10 +70,22 @@ export function manWord(goals) {
 
 
 // The score takes precedence over a personal milestone. Both screens use the same goal history.
+/** What his hands do, for each meaning of a goal (goalGesture): more than one way, so that the same photo is not the same picture every time (the owner's "상황별 손동작 넓히기", 2026-12-25). */
+export const HAND_WAYS = Object.freeze({ roar: ['roar', 'arms', 'sky'], pump: ['pump', 'ear', 'clap'], one: ['one', 'pump', 'arms'], two: ['two', 'sky'], three: ['three'], wave: ['wave', 'clap', 'arms'], hurry: ['hurry'] });
+/** ... and which of them it is for this goal: the first way the first time the match has this meaning, the next one the next time (a hurry and a hat-trick have one way). */
+export function goalHands(goals, over = false) {
+  const base = goalGesture(goals, over), ways = HAND_WAYS[base] || [base]; if (ways.length < 2) return ways[0];
+  let before = 0; for (let n = 1; n < goals.length; n++) if (goalGesture(goals.slice(0, n), over) === base) before++;
+  return ways[before % ways.length];
+}
 /** While he celebrates the picture is this near: so many metres round him alone, or round him and his mates; up = how far above his feet its middle is; push = nearer by this part a second; s = how heavy the camera is. */
 export const CELE_CAM = Object.freeze({ solo: Object.freeze({ w: 14.5, h: 11.5, up: 3 }), team: Object.freeze({ w: 19, h: 13.5, up: 2.8 }), push: 0.035, s: 0.34 });
 /** The way from there to his face takes so long (s) before he has turned to us ... */
 export const PUSH_IN_S = 0.62;
+/** So long before his photo the pitch round him begins to get darker (match-view.js dusk). */
+export const DUSK_S = 0.45;
+/** HYPERLAB after a goal: the ball is in the net `hit` s after the goal, the piece ends `till` s after it and runs at `rate` of life from the net on; in its last `turn` s on the screen he turns his head away. */
+export const POV_NET = Object.freeze({ hit: 0.1, till: 0.92, rate: 1.05, turn: 0.2 });
 /** ... and goes like this, 0 .. 1: softly away, then evenly, softly there (a plain smoothstep is over in its middle third: that was a jerk). */
 export const pushIn = (v) => { const u = Math.max(0, Math.min(1, v)); return u * u * u * (u * (u * 6 - 15) + 10); };
 export function goalGesture(goals, over = false) {
@@ -332,7 +344,7 @@ class Show {
         const slow = { kind, s, from: c.from, rate: 0.45, at: x };
         const keep = c.moment === 'save', who = keep ? c.gk : c.by;
         if (this.view.preparePov && !this.reduced() && c.strike != null && c.strike >= this.tape.from &&
-            c.tick - c.strike <= 1.4 * TICK_HZ && this.slowCount[c.moment]++ % 2 === 0) {
+            c.tick - c.strike <= 1.8 * TICK_HZ && ++this.slowCount[c.moment]) {
           const from = Math.max(this.tape.from, c.strike - 0.22 * TICK_HZ);
           const pov = { who, keep, strike: c.strike, side: right ? 1 : 0, from, to: c.tick };
           this.view.preparePov(pov);
@@ -414,7 +426,7 @@ class Show {
   begin(f) {
     const ev = f.events.filter((e) => e.name === 'goal' || e.name === 'own').pop(), last = f.goals[f.goals.length - 1], side = last ? last.side : ev ? ev.extra : 0;
     const own = !!last && last.slot < 0, who = last ? (own ? (1 - side) * N - last.slot - 1 : side * N + last.slot) : -1, tick = ev ? Math.min(ev.tick, f.tick) : f.tick;
-    const gesture = goalGesture(f.goals, !!f.et), mood = gesture === 'hurry' ? 'focus' : 'joy';
+    const gesture = goalHands(f.goals, !!f.et), mood = gesture === 'hurry' ? 'focus' : 'joy';
     this.goal = { tick, side, own, who, gesture, mood, assist: ev && ev.name === 'goal' ? ev.other : -1, minute: last ? last.minute : 0, right: f.ball.x > FIELD.w / 2, eye: new Glide(this.view.eye()), said: false, film: null, again: this.again(f.goals), goals: f.goals };
     this.off('.sh-chip'); this.off('.sh-count'); this.box.dataset.story = 'goal';
     if (!own && who >= 0 && this.view.soon && !this.reduced()) { this.view.soon(who, this.faceZoom()); this.soon(who, mood); if (this.view.prepareHands) this.view.prepareHands(who, gesture); }
@@ -432,8 +444,10 @@ class Show {
       g.checked = true;
       const shot = this.tape.events.findLast(e => e.tick <= g.tick && SHOTS.includes(e.name));
       if (shot && shot.actor === g.who && g.tick - shot.tick < 1.8 * TICK_HZ && shot.tick - this.tape.from >= 0.9 * TICK_HZ) {
+        // (the owner, 2026-12-25: "하이퍼랩은 공이 골대에 출렁이는것까지 보여줘", "세레머니하러 고개 돌릴떄 딱 끊어 느낌있게": the piece goes on while the net moves, and in its last moment he turns his head away)
+        const to = g.tick + POV_NET.till * TICK_HZ;
         g.pov = { who: g.who, side: g.right ? 1 : 0, strike: shot.tick, keep: false,
-          from: shot.tick - 0.48 * TICK_HZ, to: g.tick + 0.42 * TICK_HZ };
+          from: shot.tick - 0.48 * TICK_HZ, to, turn: to - POV_NET.turn * POV_NET.rate * TICK_HZ };
         this.view.preparePov(g.pov);
       }
     }
@@ -476,7 +490,7 @@ class Show {
         g.pic = { i: g.who, shot: -1000 - g.goals.length, mood, gesture, kind: 'face', from: t, s: end - t };
       }
       const P = has && g.pic, near = P ? { ...P, t: t - P.from, a: lim((t - P.from) / PICTURE.in, 0, 1) } : null;
-      return { ...f, face: t >= turned ? 1 : 0, near, cam };
+      return { ...f, face: t >= turned ? 1 : 0, near, cam, dusk: has && !this.reduced() ? { i: g.who, k: smooth((t - picAt + DUSK_S) / DUSK_S) } : null };
     }
     // (an own goal has nobody who runs: the picture stays with the goal, on whoever put it in it does not dwell)
     const i = against ? this.mine * N + N - 1 : g.own ? -1 : g.who, m = i >= 0 ? this.view.standsAt(i) : { x: home.x, y: home.y };
@@ -529,10 +543,13 @@ class Show {
       if (!R.pov) {
         R.pov = g.pov;
         R.slow = g.pov.from;
-        R.from = R.at = Math.max(this.tape.from, R.slow - TICK_HZ * R.fast * 0.88);
-        R.first = 0.88;
+        // (a long shot leaves less time for the way to it; the shot is slow until the net has the ball, then the net moves as fast as it did)
+        R.net = g.tick + POV_NET.hit * TICK_HZ; R.end = Math.max(R.end, Math.min(g.pov.to, this.tape.last ? this.tape.last.tick : g.pov.to));
+        R.first = lim(0.62 - ((R.net - R.slow) / TICK_HZ - 1.3) * 0.4, 0.3, 0.62);
+        R.from = R.at = Math.max(this.tape.from, R.slow - TICK_HZ * R.fast * R.first);
         R.fast = (R.slow - R.from) / TICK_HZ / R.first;
-        R.rate = (R.end - R.slow) / TICK_HZ / (room - R.first);
+        R.mid = Math.max(0.4, room - R.first - Math.max(0, R.end - R.net) / TICK_HZ / POV_NET.rate);
+        R.rate = (R.net - R.slow) / TICK_HZ / R.mid;
         R.label = this.nameOf(g.who) + ' 시점';
       }
       if (r >= R.first - leadOf('short') && !R.wipe) {
@@ -540,7 +557,7 @@ class Show {
         this.titled(this.time + (R.first - r) * 1000, 'hyperlab', { form: 'short', small: R.label });
       }
     }
-    const tick = Math.min(R.end, r < R.first ? R.from + r * R.fast * TICK_HZ : R.slow + (r - R.first) * R.rate * TICK_HZ);
+    const tick = Math.min(R.end, r < R.first ? R.from + r * R.fast * TICK_HZ : R.mid && r >= R.first + R.mid ? R.net + (r - R.first - R.mid) * POV_NET.rate * TICK_HZ : R.slow + (r - R.first) * R.rate * TICK_HZ);
     const q = this.tape.frame(tick);
     if (!q) return f;
     const events = this.tape.told(R.at, tick);

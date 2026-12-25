@@ -1,8 +1,8 @@
 // The stories round the play (view/show.js) and the film they are told with (view/tape.js). node tests/view-show.test.js
 import assert from 'node:assert/strict';
 import { FIELD, N, STOPS, createMatch, frameOf, liveTeam, statsOf, step } from '../game/live-sim.js';
-import { END_S, GOAL_S, createShow, goalGesture, goalWord, manWord, placeName, powerOf, starOf } from '../game/view/show.js';
-import { goalPlace, wrist } from '../game/view/goal-hands.js';
+import { END_S, GOAL_S, HAND_WAYS, createShow, goalGesture, goalHands, goalWord, manWord, placeName, powerOf, starOf } from '../game/view/show.js';
+import { GESTURES, goalPlace, wrist } from '../game/view/goal-hands.js';
 import { leadOf } from '../game/view/title.js';
 import { Tape } from '../game/view/tape.js';
 import { VENUES } from '../game/view/venues.js';
@@ -46,7 +46,7 @@ test('the goal photo starts on the pitch, with two pulls before the replay', () 
   const frame = { x: 0.55, y: 0.48, h: 0.445, side: -1, tilt: 0.09 };
   for (const [w, h] of [[1366, 768], [844, 390], [390, 844]]) {
     const at = goalPlace(frame, w, h, 0, 0, 'roar');
-    assert.deepEqual(at, { x: w * frame.x, y: h * frame.y, size: h * frame.h, side: -1, tilt: frame.tilt });
+    assert.deepEqual(at, { x: w * frame.x, y: h * frame.y, size: h * frame.h, side: -1, tilt: frame.tilt, wide: 0.87 });
   }
   for (const time of [0.4, 0.69]) {
     const pull = wrist('hurry', time);
@@ -59,6 +59,9 @@ test('the goal photo starts on the pitch, with two pulls before the replay', () 
   assert.ok(wrist('roar', 0.6).angle < -0.3 && wrist('roar', 0.6, true).y > wrist('roar', 0.6).y + 0.1);
   for (const g of ['roar', 'pump', 'hurry', 'one', 'two', 'three', 'wave']) { assert.ok(wrist(g, 0).y > 2.2 && wrist(g, 1.9).y > 2.2, g); for (let t = 0; t < 2; t += 0.05) { const f = wrist(g, t).flex; assert.ok(f >= 0 && f <= 1, g); } }
   assert.ok(GOAL_S.pic + 0.79 < GOAL_S.joy - leadOf('full'));
+  // (more ways than one for a meaning, in turn; every way has a motion and both hands are away at the end)
+  { const a = { side: 0, slot: 3 }, b = { side: 1, slot: 2 }; assert.equal(goalHands([a]), 'one'); assert.equal(goalHands([a, b]), 'pump'); assert.equal(goalHands([a, b, a, b]), 'ear');
+    for (const g of Object.values(HAND_WAYS).flat()) { assert.ok(GESTURES.includes(g), g); for (const other of [false, true]) { assert.ok(wrist(g, 0, other).y > 2.2 && wrist(g, 1.95, other).y > 2.2, g); for (let t = 0; t < 2; t += 0.05) { const p = wrist(g, t, other); assert.ok(p.flex >= 0 && p.flex <= 1 && Number.isFinite(p.x + p.y + p.angle + p.scale), g); } } } }
 });
 
 test('the score selects both the hand strip and the expression. A late photo must not pop in', () => {
@@ -195,13 +198,14 @@ test('HYPERLAB plays just the decisive part of recorded goals, never in live pla
   assert.ok(pictures>25);
   run(goalSeed,(f,d,q)=>{q.view.preparePov=()=>{};assert.ok(!d.pov);},{reduced:()=>true});
 });
-test('alternate eligible slow pieces choose the keeper for saves, shooter for misses',()=>{
+test('eligible slow pieces choose the keeper for saves, shooter for misses',()=>{
   const {show,view}=stage();
   view.preparePov=()=>{};
   show.tape.keep({...frameOf(createMatch({seed:3})),tick:300});
   const shot=(moment,strike=320)=>show.shots([['slow','both',1.6,'']],{by:1,gk:13,tick:348,strike,from:314,moment,e:{name:'miss'}})[0];
+  // (every one of them now, not every second: the owner's "HYPERLAB 거의 안나오는 거 수정해", 2026-12-25)
   assert.equal(shot('save').pov.who,13);
-  assert.ok(!shot('save').pov);
+  assert.equal(shot('save').pov.who,13);
   assert.equal(shot('miss').pov.who,1);
   assert.ok(!shot('miss',null).pov);
 });
