@@ -1,0 +1,10 @@
+The way the footballers of the match move (game/view/motion-data.js) was fitted by us to open motion capture and changed by hand.
+No capture is part of this game, only our own numbers.
+
+1. mocap.cs.cmu.edu
+   The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.
+
+2. 100STYLE by Ian Mason, Sebastian Starke and Taku Komura
+   https://zenodo.org/records/8127870
+   Creative Commons Attribution 4.0 International (CC BY 4.0), https://creativecommons.org/licenses/by/4.0/
+   Changed: fitted to short curves, averaged and altered by hand.

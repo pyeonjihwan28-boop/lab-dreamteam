@@ -4,7 +4,7 @@
 // steps. Nothing snaps: whatever changes at once in the match is taken over by the body in a few hundredths of a second.
 
 import { personOf } from '../faces.js';
-import { FIELD, N } from '../live-sim.js';
+import { FIELD, MATCH_SECONDS, N } from '../live-sim.js';
 import { UP, raised } from './camera.js';
 import { AT, BALL_R, JOINT, KY, KZ, LEG, POSE, UNIT, ballTurn, hash, joints, lookOf, poseOf, rollBall, solve } from './figure.js';
 import { STANDS, foot, rested, share, steps } from './gait.js';
@@ -58,7 +58,7 @@ const STAND = poseOf();
 const NECK = 1.35;
 
 /** How fast a body takes over a new act, and how fast it lets go of an old one (s). */
-const INTO = { charge: 0.07, pass: 0.03, long: 0.034, shot: 0.034, finesse: 0.034, volley: 0.04, header: 0.045, trap: 0.045, tackle: 0.045, slide: 0.06, block: 0.045, dive: 0.05, catch: 0.05, parry: 0.04, punch: 0.04, throw: 0.06, punt: 0.05, fall: 0.07, stumble: 0.06, cheer: 0.13, sad: 0.22 };
+const INTO = { charge: 0.07, pass: 0.03, long: 0.034, shot: 0.034, finesse: 0.034, volley: 0.04, header: 0.045, trap: 0.045, tackle: 0.045, slide: 0.06, block: 0.045, dive: 0.065, catch: 0.055, parry: 0.04, punch: 0.04, throw: 0.06, punt: 0.05, fall: 0.07, stumble: 0.06, cheer: 0.13, sad: 0.22 };
 const OUT_OF = 0.11;
 const KICKS = new Set(['pass', 'long', 'shot', 'finesse', 'volley']), GROUND = new Set(['slide', 'fall', 'dive', 'getup']), AT_BALL = new Set(['pass', 'long', 'shot', 'finesse', 'volley', 'header', 'trap', 'tackle', 'slide', 'block']);
 /** Getting up after an act that left him on the grass, when the match does not say how (s). */
@@ -141,7 +141,7 @@ class Body {
     this.follows += (0.16 * this.see * (1 - 0.6 * run) - this.follows) * part(dt, 0.13); q[A.turn] += this.follows;
     q[A.look] = this.see - 0.34 * q[A.turn]; q[A.nod] = this.nod - q[A.lean] * 0.45;
     // (his hips go up and down with every step, his head hardly: the neck takes a part of it back)
-    this.steady += ((mood || this.lies || this.rise < 9 ? 0 : 1) - this.steady) * part(dt, 0.08); this.j.bob = -0.5 * this.steady * this.bobs;
+    this.steady += ((mood || this.lies || this.rise < 9 ? 0 : 1) - this.steady) * part(dt, 0.08); this.j.bob = clamp(-0.5 * this.steady * this.bobs, -0.02, 0.016);
   }
 
   /** Where he looks: sets see (rad from the way he faces) and nod. Who stands watches the ball; who runs looks along his way and at the ball by turns. */
@@ -207,9 +207,10 @@ class Body {
 
   /** Legs do not grow: with a foot planted far from him his hips come down to it, and up again when it has gone. */
   reach(p, dt) {
-    const high = p[A.hz];
+    // (his pelvis is turned and tipped, so one hip is nearer to its foot than the other)
+    const high = p[A.hz], roll = p[A.tilt] * 0.75, Pf = -Math.sin(p[A.hips]), Pr = Math.cos(p[A.hips]) * Math.cos(roll), Pz = -Math.cos(p[A.hips]) * Math.sin(roll);
     for (const s of [LEFT, RIGHT]) {
-      const o = FOOT[s], h = p[o[3]], z = p[o[2]] + 0.075 * Math.cos(h) + 0.12 * Math.sin(Math.max(0, h)), f = p[o[0]] - 0.12 * Math.cos(h) + 0.075 * Math.sin(h) - p[A.hf], r = p[o[1]] - (s ? 0.09 : -0.09) - p[A.hr];
+      const o = FOOT[s], w = (s ? 0.09 : -0.09) * this.look.wide, h = p[o[3]], z = p[o[2]] - Pz * w + 0.075 * Math.cos(h) + 0.12 * Math.sin(Math.max(0, h)), f = p[o[0]] - 0.12 * Math.cos(h) + 0.075 * Math.sin(h) - p[A.hf] - Pf * w, r = p[o[1]] - Pr * w - p[A.hr];
       const d = f * f + r * r, most = LEG * 0.992;
       p[A.hz] = Math.min(p[A.hz], z + Math.sqrt(Math.max(0.05, most * most - d)));
     }
@@ -384,6 +385,8 @@ export class Actors {
     const waits = !m.gk && !act && m.v < STANDS && b.owner !== m.i && (f.phase === 'ready' || f.phase === 'over' || dist > 40) && f.ctl[m.side] !== m.i ? 1 : 0; m.idle += (waits - m.idle) * part(dt, waits ? 0.3 : 0.08); if (cut) m.idle = waits;
     // (of those who are steered the match says how much breath they have left)
     const spent = f.ctl[m.side] === m.i && f.sta ? clamp((0.35 - f.sta[m.side]) / 0.3, 0, 1) : 0; m.tired += (spent - m.tired) * part(dt, 0.4);
+    // (and late in the match everybody runs a little heavier, a good one less)
+    m.worn = f.clock >= 0 ? m.way.lasts * (f.et ? 1 : smooth((f.clock / MATCH_SECONDS - 0.55) / 0.45)) : 0;
     m.hold += ((m.gk && this.holds(m, f) ? 1 : 0) - m.hold) * part(dt, 0.07);
     if (m.gk) {
       // he is set when somebody is about to shoot, and hops into it as the ball leaves the boot

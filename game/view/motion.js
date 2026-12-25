@@ -25,9 +25,9 @@ export function ownWay(key, look, ovr = 80) {
     step: clamp(1 - 0.09 * d.cad + of('step', 0.025), 0.92, 1.08) * look.tall, lean: clamp(d.lean * 0.8 + of('lean', 0.035), -0.09, 0.11) - 0.015 * good, bounce: clamp(1 + d.bounce * 14 + of('bounce', 0.12) - 0.1 * good - 0.05 * broad, 0.65, 1.4),
     arm: clamp(1 + d.arm * 1.2 + of('arm', 0.14), 0.7, 1.35), armAt: clamp(d.armAt * 0.8 + of('armAt', 0.05), -0.2, 0.2), elbow: clamp(d.elbow * 1.1 + of('elbow', 0.16), -0.36, 0.36), hinge: clamp(1 + d.elbowMove * 1.6, 0.6, 1.5), out: clamp(d.out * 0.8 + 0.03 * broad + of('out', 0.05), -0.1, 0.16),
     turn: clamp(1 + d.turn * 2.4 + of('turn', 0.12), 0.65, 1.4), hips: clamp(1 + d.hips * 3 + of('hips', 0.2), 0.6, 1.5), up: clamp(1 + d.kick * 1.6 + of('up', 0.12), 0.76, 1.28), heel: clamp(1 + d.heel * 0.6 + of('heel', 0.05), 0.85, 1.18), kick: r('kick'),
-    lane: clamp(d.lane * 0.35, -0.025, 0.03), toe: clamp(d.toe * 0.8 + of('toe', 0.1), -0.14, 0.22), wide: of('wide', 0.03) + 0.008 * broad, sit: 0.012 * r('sit') + 0.008 * Math.max(0, broad), lame: of('lame', 0.05),
+    lane: clamp(d.lane * 0.35, -0.025, 0.03), toe: clamp(d.toe * 0.8 + of('toe', 0.1), -0.14, 0.22), wide: of('wide', 0.03) + 0.008 * broad, sit: 0.012 * r('sit') + 0.008 * Math.max(0, broad), lame: of('lame', 0.05), lasts: clamp(0.65 - 0.4 * good, 0.3, 1),
     // standing: how his arms hang, how his weight goes from leg to leg (s), how often he steps on the spot (s)
-    hang: [of('ha', 0.2), of('hb', 0.2), of('hc', 0.28) + 0.1, of('hd', 0.28) + 0.1, of('he', 0.07), of('hf', 0.06)], sway: 4.2 + 3.6 * r('sway'), at: r('at') * 9, fidget: 3.6 + 4.5 * r('fidget'), leg: r('leg') < 0.5 ? -1 : 1,
+    hang: [of('ha', 0.2), of('hb', 0.2), of('hc', 0.28) + 0.1, of('hd', 0.28) + 0.1, of('he', 0.07), of('hf', 0.06)], sway: 3.6 + 2.8 * r('sway'), at: r('at') * 9, fidget: 3.6 + 4.5 * r('fidget'), leg: r('leg') < 0.5 ? -1 : 1,
   };
 }
 
@@ -46,9 +46,9 @@ const SHOVE = { far: 0.46, stiff: 10.5, damp: 0.62, hard: 8 };
 
 /** What a body remembers of its weight. */
 export class Motion {
-  constructor() { this.lean = new Float64Array(2); this.tilt = new Float64Array(2); this.sink = new Float64Array(2); this.pf = new Float64Array(2); this.pr = new Float64Array(2); this.pw = new Float64Array(2); this.o = new Float64Array(POSE.length); this.w = new Float64Array(POSE.length); this.was = new Float64Array(POSE.length); this.v = new Float64Array(POSE.length); this.q1 = new Float64Array(POSE.length); this.place(); }
+  constructor() { this.lean = new Float64Array(2); this.tilt = new Float64Array(2); this.sink = new Float64Array(2); this.pf = new Float64Array(2); this.pr = new Float64Array(2); this.pw = new Float64Array(2); this.o = new Float64Array(POSE.length); this.w = new Float64Array(POSE.length); this.was = new Float64Array(POSE.length); this.v = new Float64Array(POSE.length); this.q1 = new Float64Array(POSE.length); this.kept = new Float64Array(POSE.length); this.hid = false; this.place(); }
   /** He stands here at once. */
-  place() { for (const a of [this.lean, this.tilt, this.sink, this.pf, this.pr, this.pw, this.o, this.w, this.was, this.v]) a.fill(0); this.t = 0; this.spot = 0; this.side = 0; this.near = 0; this.nearR = 0; this.push = 0; this.next = 0; this.late = 0; this.fix = false; this.fresh = true; this.hard = 0; this.kick = null; }
+  place() { for (const a of [this.lean, this.tilt, this.sink, this.pf, this.pr, this.pw, this.o, this.w, this.was, this.v]) a.fill(0); this.t = 0; this.spot = 0; this.side = 0; this.near = 0; this.nearR = 0; this.push = 0; this.next = 0; this.late = 0; this.fix = false; this.fresh = true; this.hard = 0; this.kick = null; this.off = 0; this.pull = 0; this.hid = false; }
 }
 
 /** What pulls at him, once in a picture, before his steps: sets m.put (where his weight wants the next tread), m.haste, m.short (gait.js). calm = "reduce motion". */
@@ -85,13 +85,18 @@ export function meet(men, f, dt) {
 
 /* ------------------------------------------------------------------ the body over his steps */
 
+const FEET = new Set(['lf', 'lr', 'lz', 'lh', 'ly', 'rf', 'rr', 'rz', 'rh', 'ry'].map((k) => A[k])), V0 = (w) => lerp(0.9, 0.86, clamp(w / 6, 0, 1));
 const IDLE_HIPS = [[A.la, -0.5], [A.ra, -0.5], [A.lo, 0.72], [A.ro, 0.72], [A.le, 1.75], [A.re, 1.75]];
 
 /** How high, how it leans, how the arms go: fills m.q but for the feet, the head and what an act does. */
 export function carry(m, dt) {
   const q = m.q, M = m.mo, own = m.way, run = m.run, e = m.effort, v = m.v, going = v > STANDS, g = m.guard * (1 - run) * (1 - m.hold), al = m.alert * (1 - run) * (1 - m.guard);
-  const w = Math.max(0, m.pacing) / REAL, go = smooth(m.pacing / 1.6), fwd = lerp(0.45, 1, Math.max(0, m.ahead)) * go, V = wavesAt(w, m.pace, B), tired = m.tired * (1 - 0.6 * run), worn = Math.max(m.worn || 0, m.tired) * run, walk = go * (1 - run);
+  const w = Math.max(0, m.pacing) / REAL, go = smooth(m.pacing / 1.6), fwd = lerp(0.45, 1, Math.max(0, m.ahead)) * go, tired = m.tired * (1 - 0.6 * run), worn = Math.max(m.worn || 0, m.tired) * run, walk = go * (1 - run);
   const deep = (1 - walk) * (1 - run) * (1 + 1.4 * tired), breath = deep * Math.sin(m.lungs += dt * (1.7 + 4.5 * m.tired)); m.breath = breath; M.t += dt;
+  // (whom nobody sees keeps the attitude he had: his feet and his place go on, his arms need not; when he comes into the picture it goes over softly)
+  if (m.unseen && !m.act && !M.fresh) { if (!M.hid) { M.kept.set(m.p); M.hid = true; } for (let k = 0; k < q.length; k++) if (!FEET.has(k)) q[k] = M.kept[k]; q[A.hz] = lerp(0.912, V0(w), go); m.swung = 0; m.bobs = 0; return; }
+  if (M.hid) { M.hid = false; m.cut = true; m.tau = 0.07; }
+  const V = wavesAt(w, m.pace, B);
   // what pulls at him: forward, and to his right
   const k = part(dt, 0.03); m.fx += (m.ca * m.ax + m.sa * m.ay - m.fx) * k; m.fy += (-m.sa * m.ax + m.ca * m.ay - m.fy) * k; const af = m.fx, ar = m.fy, hard = Math.hypot(af, ar), quiet = M.calm ? 0.5 : 1;
   // (on legs that stand aslant he is lower, and he sits down into a hard turn and a hard stop)
@@ -101,7 +106,7 @@ export function carry(m, dt) {
   q[A.hf] = 0.01 + 0.02 * run;
   q[A.hr] = V[W.hr + 1] * fwd * 0.8 + 0.05 * clamp(M.pr[0], -0.6, 0.6);
   // the trunk goes with the body and comes a moment after it, with a little too much of it
-  spring(M.lean, clamp(af > 0 ? af * 0.0105 : af * 0.0185, -0.5, 0.4) * smooth((m.pacing + 1.5) / 4), 15, 0.62, dt); spring(M.tilt, 0.36 * Math.tanh(ar / 23) * go, 15, 0.62, dt);
+  spring(M.lean, clamp(af > 0 ? af * 0.0135 : af * 0.0235, -0.55, 0.42) * smooth((m.pacing + 1.5) / 4), 19, 0.66, dt); spring(M.tilt, 0.37 * Math.tanh(ar / 22) * go, 22, 0.7, dt);
   q[A.lean] = lerp(0.03 + own.hang[5] * 0.5, V[W.lean] * Math.max(0, m.ahead) + 0.06 * (1 - Math.max(0, m.ahead)) + own.lean * run, go) + V[W.lean + 1] * fwd + M.lean[0] + 0.27 * g + 0.12 * al + 0.16 * tired + 0.07 * worn + M.pf[0];
   q[A.tilt] = M.tilt[0] + V[W.tilt + 1] * fwd * quiet + own.lame * 0.5 * run * Math.sin(TAU * m.pace) + M.pr[0] + 0.1 * M.near * M.nearR * go;
   // into a turn the hips go first, the shoulders come after them
@@ -109,9 +114,9 @@ export function carry(m, dt) {
   q[A.hips] = V[W.hips + 1] * fwd * own.hips + late;
   m.swung = V[W.turn + 1] * fwd * own.turn; q[A.turn] = m.swung - after - 0.35 * M.pr[0];
   // the arms: the swing of a runner in his own measure; they go out to the sides when he has to keep his balance
-  const arm = fwd * own.arm * (1 - 0.12 * worn) * (1 - 0.3 * M.push), bias = lerp(0.05, V[W.la] + own.armAt, go) + 0.42 * g + 0.22 * al, bent = lerp(0.32, V[W.le] + own.elbow, go) - 0.14 * worn + 0.65 * g + 0.6 * al, off = Math.tanh(Math.max(0, hard - 8) / 26), wide = lerp(0.12, V[W.lo] + own.out, go) + 0.5 * g + 0.22 * al + 0.3 * off + 0.12 * m.sideways * go + 0.04 * breath + 0.3 * m.set + 1.1 * M.push;
+  const arm = fwd * own.arm * (1 - 0.12 * worn) * (1 - 0.3 * M.push), bias = lerp(0.05, V[W.la] + own.armAt, go) + 0.42 * g + 0.22 * al, bent = lerp(0.32, V[W.le] + own.elbow, go) - 0.14 * worn + 0.65 * g + 0.6 * al, off = (M.off += (Math.tanh(Math.max(0, hard - 8) / 26) - M.off) * part(dt, 0.07)), pull = (M.pull += (clamp(ar / 30, -1, 1) - M.pull) * part(dt, 0.06)), wide = lerp(0.12, V[W.lo] + own.out, go) + 0.5 * g + 0.22 * al + 0.3 * off + 0.12 * m.sideways * go + 0.04 * breath + 0.3 * m.set + 1.1 * M.push;
   for (let s = 0; s < 2; s++) {
-    const a = s ? A.ra : A.la, o = s ? A.ro : A.lo, x = s ? A.re : A.le, sign = s ? 1 : -1, inner = clamp((ar * sign) / 30, -1, 1) * go, near = M.near * Math.max(0, M.nearR * sign) * go;
+    const a = s ? A.ra : A.la, o = s ? A.ro : A.lo, x = s ? A.re : A.le, sign = s ? 1 : -1, inner = pull * sign * go, near = M.near * Math.max(0, M.nearR * sign) * go;
     q[a] = bias + V[W.la + 1 + s] * arm + own.lame * sign * run - 0.5 * M.pf[0] - 0.12 * near; q[o] = wide + V[W.lo + 1 + s] * arm - 0.16 * inner - 0.5 * M.pr[0] * sign + 0.4 * near;
     q[x] = Math.max(0.1, bent + V[W.le + 1 + s] * fwd * own.hinge - 0.5 * M.push - 0.25 * off + 0.15 * near);
   }
@@ -122,7 +127,7 @@ export function carry(m, dt) {
 /** Who stands: nobody is a picture. His weight goes from leg to leg, he settles his shoulders, his arms hang as his arms hang; a keeper and a defender stay on their toes. */
 function waits(m, dt, q, w, g, al) {
   const M = m.mo, own = m.way, t = M.t + own.at, calm = M.calm ? 0.35 : 1, tense = clamp(g + al, 0, 1), s1 = Math.sin((TAU * t) / own.sway), shift = own.leg * Math.tanh(1.9 * s1) * w * calm, s2 = Math.sin(t * 0.83 + own.at * 2), s3 = Math.sin(t * 1.37 + own.at), s4 = Math.sin(t * 2.21 + own.at * 3), easy = w * (1 - tense);
-  q[A.hr] += 0.034 * shift * (1 - 0.5 * tense); q[A.tilt] -= 0.05 * shift * (1 - 0.6 * tense); q[A.hz] -= 0.008 * shift * shift; q[A.hips] += (0.07 * shift + 0.03 * s2 * calm) * (1 - tense); q[A.turn] += 0.055 * s2 * easy * calm; q[A.lean] += 0.025 * s3 * easy * calm;
+  q[A.hr] += 0.026 * shift * (1 - 0.5 * tense); q[A.tilt] -= 0.072 * shift * (1 - 0.6 * tense); q[A.hz] -= 0.008 * shift * shift; q[A.hips] += (0.07 * shift + 0.03 * s2 * calm) * (1 - tense); q[A.turn] += 0.055 * s2 * easy * calm; q[A.lean] += 0.025 * s3 * easy * calm;
   const h = own.hang; q[A.la] += (h[0] + 0.09 * s3 * calm) * easy; q[A.ra] += (h[1] - 0.08 * s4 * calm) * easy; q[A.le] += (Math.max(-0.15, h[2]) + 0.1 * s4 * calm) * easy; q[A.re] += (Math.max(-0.15, h[3]) + 0.11 * s2 * calm) * easy; q[A.lo] += (h[4] + 0.03 * s2 * calm) * easy; q[A.ro] += (h[4] - 0.03 * s3 * calm) * easy;
   // on his toes: small quick give in the knees, hands that are ready
   if (tense > 0.01) { const n = Math.sin(TAU * 1.55 * t) * tense * w * calm; q[A.hz] -= 0.011 * (1 + n); q[A.la] += (0.07 * s4 + 0.02 * n) * tense * w * calm; q[A.ra] += (0.07 * s3 - 0.02 * n) * tense * w * calm; q[A.lo] += 0.05 * s2 * tense * w * calm; q[A.ro] -= 0.05 * s2 * tense * w * calm; q[A.tilt] += 0.03 * s2 * tense * w * calm; }
@@ -143,7 +148,7 @@ const NOTHING = [0, 0, 0], SPOT = [0, 0, 0];
 /* ------------------------------------------------------------------ from one thing into the next */
 
 /** The legs go over first, the hips with them, the trunk and the arms a few pictures later: so much slower than the act says. */
-const LATER = POSE.map((k) => ({ lean: 1.35, tilt: 1.35, turn: 1.3, nod: 1.3, hips: 1.05, la: 1.5, ra: 1.5, lo: 1.5, ro: 1.5, le: 1.6, re: 1.6 })[k] || 1);
+const LATER = POSE.map((k) => ({ lean: 1.35, tilt: 1.35, turn: 1.3, nod: 1.3, hips: 1.05, la: 2, ra: 2, lo: 2, ro: 2, le: 2, re: 2 })[k] || 1);
 /**
  * What he was runs out into what he is now, with the speed it had: nothing starts with a jolt. p = his attitude a picture ago, q = what he does now; when
  * something new began (m.cut) the difference and its speed are taken down in m.mo.o and w and die away in about m.tau (s).

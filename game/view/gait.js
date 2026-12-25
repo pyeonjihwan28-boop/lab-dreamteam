@@ -78,7 +78,7 @@ export function steps(m, dt, moved, taken) {
   m.ahead += ((going ? df : 0) - m.ahead) * soft; const ahead = m.ahead, side = m.sideways = Math.abs(dr);
   m.run += (clamp((v - 2.4) / 3, 0, 1) * Math.max(0, ahead) - m.run) * soft; m.effort += (clamp((v - 2.2) / 7.5, 0, 1) - m.effort) * soft; m.pacing += (v - m.pacing) * soft;
   // (short quick steps when he stops, turns hard or sets off; his own length of step)
-  const D = share(v), L = (stride(v) * own.step * (1 - 0.24 * m.short)) / (1 + 0.5 * Math.max(0, m.tired) * 0.12);
+  const D = share(v), L = (stride(v) * own.step * (1 - 0.24 * m.short) * (1 - 0.05 * (m.worn || 0))) / (1 + 0.5 * Math.max(0, m.tired) * 0.12);
   // a foot comes down this far ahead of him and leaves the ground as far behind him
   m.half += ((going ? Math.min(0.5, (vb * D * L) / (2 * v)) : 0) - m.half) * soft;
   m.v = v; const run = m.run, half = m.half; mix(Math.max(m.pacing, 0) / REAL, Math.max(0, -ahead), side); m.cadence = L;
@@ -149,14 +149,14 @@ export function hermite(x0, v0, x1, v1, T, g) { const x = clamp(g / T, 0, 1), x2
 function way(Z, g, out) {
   const { m, sign, going, run, half, side, own, put, t } = Z;
   if (!going) { // he only puts it right
-    out[0] = t[0]; out[1] = t[1]; out[2] = 0.055 * Math.sin(Math.PI * g) ** 2 * (1 + own.kick); out[3] = 0.3 * Math.sin(Math.PI * g) ** 2; out[4] = t[2]; return;
+    out[0] = t[0]; out[1] = t[1]; out[2] = 0.085 * Math.sin(Math.PI * g) ** 1.3 * (1 + 0.6 * own.kick); out[3] = 0.3 * Math.sin(Math.PI * g) ** 2; out[4] = t[2]; return;
   }
   const fwd = 1 - side, ends = Z.steep, e = clamp((m.pacing / REAL - 6.2) / 4, 0, 1);
   const along = lerp(-half, half, g) + curve(SWING, step.ext, g, ends, ends), lift = curve(SWING, step.up, g) * lerp(1, own.up, run) * lerp(1, 0.75, side) * (1 + 0.12 * e);
   const lane = lerp(Z.k, sign * Math.abs(curve(SWING, step.lane, g)) + sign * own.lane, run * fwd);
   // (with the ball at his feet the better one reaches out for it before it comes down)
-  const x = m.touch > 0 && (m.look.left ? sign < 0 : sign > 0) ? clamp((g - 0.5) / 0.5, 0, 1) : 0, ball = x ? 0.9 * m.touch * fwd * Math.sin(Math.PI * x) ** 2 : 0;
+  const x = m.touch > 0 && (m.look.left ? sign < 0 : sign > 0) ? clamp((g - 0.5) / 0.5, 0, 1) : 0, ball = x ? m.touch * fwd * Math.sin(Math.PI * x) ** 2 : 0;
   out[0] = clamp(0.02 + put[0], -0.3, 0.3) + Z.df * along; out[1] = clamp(put[1], -0.3, 0.3) + lane + Z.dr * along;
-  if (ball) { out[0] += clamp(m.ballF - 0.1 - out[0], -0.12, 0.28) * ball; out[1] += clamp(m.ballR - out[1], -0.22, 0.22) * ball; }
+  if (ball) { out[0] += clamp(m.ballF - 0.1 - out[0], -0.15, 0.4) * ball; out[1] += clamp(m.ballR - out[1], -0.34, 0.34) * ball; }
   out[2] = Math.max(0, lift); out[3] = curve(SWING, step.heel, g) * lerp(1, own.heel, run) * lerp(0.45, 1, fwd) + 0; out[4] = 0.1 + own.toe + sign * clamp(wrap(m.aim - m.a) * 0.6, -0.6, 0.6);
 }
