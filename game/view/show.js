@@ -85,6 +85,9 @@ export const PUSH_IN_S = 0.62;
 /** A speed that changes at k s glides there over RAMP_S: how much of the time r counts for the new speed (0 before, r - k long after). */
 export const RAMP_S = 0.24;
 export const ramp = (r, k, w = RAMP_S) => { const u = Math.max(0, Math.min(1, (r - k) / w + 0.5)); return w * (u * u * u - (u * u * u * u) / 2) + Math.max(0, r - k - w / 2); };
+/** The photos from near in the stories of a save, a miss, a goal against and the end (a whole picture of a man with a ground of its own): off. The owner, 2026-12-25: "그냥 그 고퀄리티 표정 안나오게 하고".
+ * These moments are told the other ways they have (the piece again slowly, the stand, the picture on the pitch). The face of a scorer on his drawn head is another thing and stays. */
+export const STORY_FACES = false;
 /** So long his photo face takes to lie on his head (s): at the very beginning of the way to him, where his head is still small. */
 export const FACE_IN_S = 0.22;
 /** So long before his photo the pitch round him begins to get darker (match-view.js dusk). */
@@ -130,7 +133,8 @@ const LAYER_TOUCH = LAYER.replace('아무 키나 누르면', '화면을 누르�
 export function createShow(o) { return new Show(o); }
 
 class Show {
-  constructor({ box, view, sound, me = 0, reduced = () => false, again = () => true, self = false, hold = null, free = () => true, left = () => Infinity, stands = () => false } = {}) {
+  constructor({ box, view, sound, me = 0, reduced = () => false, again = () => true, self = false, hold = null, free = () => true, left = () => Infinity, stands = () => false, faces = STORY_FACES } = {}) {
+    this.faces = !!faces;
     Object.assign(this, { self, hold, free, left, stands });
     this.box = box; this.view = view; this.sound = sound; this.me = me; this.reduced = reduced; this.again = again; this.mine = Math.max(0, me);
     // (jsdom, or a canvas nobody gives us: no picture, no story)
@@ -330,9 +334,10 @@ class Show {
   whom(whom, c) { return whom === 'gk' ? c.gk : whom === 'mate' ? c.mate : c.by; }
   fetch(way, c) { for (const [kind, whom, , mood] of way) if (isNear(kind)) this.soon(this.whom(whom, c), mood); }
   /** The picture of man i from near in this mood (his large head in the match, heads.js): he has one; its file is fetched, long before; it is made ready; it is here. Who has none is never shown from near: no blurred face. */
-  can(i, mood) { return !!this.view.canNear && this.view.canNear(i, mood); }
+  // (goal = for the face of a scorer, which is laid on his drawn head; every other photo from near is off: STORY_FACES)
+  can(i, mood, goal = false) { return (goal || this.faces) && !!this.view.canNear && this.view.canNear(i, mood); }
   bring(i, mood) { if (this.can(i, mood)) this.view.bring(i, mood); }
-  soon(i, mood) { if (this.can(i, mood)) this.view.nearing(i, mood); }
+  soon(i, mood, goal = false) { if (this.can(i, mood, goal)) this.view.nearing(i, mood); }
   isSharp(i, mood) { return !!this.view.near && this.view.near(i, mood); }
   /** Are the pictures of this way here? */
   sharp(way, c) { return way.every(([kind, whom, , mood]) => !isNear(kind) || this.isSharp(this.whom(whom, c), mood)); }
@@ -434,7 +439,7 @@ class Show {
     const gesture = goalHands(f.goals, !!f.et), mood = gesture === 'hurry' ? 'focus' : 'joy';
     this.goal = { tick, side, own, who, gesture, mood, assist: ev && ev.name === 'goal' ? ev.other : -1, minute: last ? last.minute : 0, right: f.ball.x > FIELD.w / 2, eye: new Glide(this.view.eye()), said: false, film: null, again: this.again(f.goals), goals: f.goals };
     this.off('.sh-chip'); this.off('.sh-count'); this.box.dataset.story = 'goal';
-    if (!own && who >= 0 && this.view.soon && !this.reduced()) { this.view.soon(who, this.faceZoom()); this.soon(who, mood); if (this.view.prepareHands) this.view.prepareHands(who, gesture); }
+    if (!own && who >= 0 && this.view.soon && !this.reduced()) { this.view.soon(who, this.faceZoom()); this.soon(who, mood, true); if (this.view.prepareHands) this.view.prepareHands(who, gesture); }
   }
   /** How near the picture goes for the face of the scorer. */
   /** From when on the picture goes near the scorer (s after the goal): when his celebration allows it (cele.js: near). */
