@@ -55,6 +55,9 @@ test('the goal photo starts on the pitch, with two pulls before the replay', () 
   }
   assert.ok(wrist('roar', 0.43).y > wrist('roar', 0.32).y);
   assert.ok(wrist('roar', 0.75).y > wrist('roar', 0.61).y);
+  // (the elbows stand out, the two fists of a roar are not twins, and nothing is left of the hands when they have fallen)
+  assert.ok(wrist('roar', 0.6).angle < -0.3 && wrist('roar', 0.6, true).y > wrist('roar', 0.6).y + 0.1);
+  for (const g of ['roar', 'pump', 'hurry', 'one', 'two', 'three', 'wave']) { assert.ok(wrist(g, 0).y > 2.2 && wrist(g, 1.9).y > 2.2, g); for (let t = 0; t < 2; t += 0.05) { const f = wrist(g, t).flex; assert.ok(f >= 0 && f <= 1, g); } }
   assert.ok(GOAL_S.pic + 0.79 < GOAL_S.joy - leadOf('full'));
 });
 
@@ -112,7 +115,7 @@ test('a goal: the breath, the man, the replay from his own passes, all inside th
   assert.ok(far < 1e-6, `the replay is the match: ${far} m off`);
   assert.ok(shown > 120 && lead > 0, `${shown} pictures of replays`);
   assert.ok((seen.has('goal') || seen.has('against')) && seen.has('replay'), [...seen].join());
-  assert.ok(near > 0.5 && near < 0.9, `one step nearer after a goal: ${near}`); assert.ok(face > 20, `${face} pictures of his face: the second step`);
+  assert.ok(near > 0.15 && near < 0.9, `one step nearer after a goal: ${near}`); assert.ok(face > 20, `${face} pictures of his face: the second step`);
   assert.ok(s.cues.length && s.cues.every((e) => e.again === 1 && e.n > 0), 'what is told again says so');
   assert.ok(GOAL_S.joy + 2 < STOPS.goal && STOPS.goal >= 5 && STOPS.goal <= 8);
 });

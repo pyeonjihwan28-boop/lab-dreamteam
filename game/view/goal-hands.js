@@ -1,36 +1,54 @@
 // Transparent forearms rendered from the card player's rig. Six columns, eight stages of
 // finger flexion / wrist turn. All motion below is in units of the on-screen head height.
+//
+// 2026-12-25, the owner's "손동작을 훨씬 자연스럽게": the arms came up as two straight, parallel poles from the lower edge. Now the
+// elbows stand out to the sides (the forearms lean in towards the face), the hands come in on a curve and go a little too far before
+// they settle, the two fists of a roar are not twins, a clenched fist trembles, they fall away with weight, the arm takes the colour
+// of his own face and gets darker towards the elbow, and the face makes room for a single raised hand.
 import { skinFace } from '../faces.js';
 
 const COLUMN = { roar: 0, pump: 0, hurry: 1, one: 2, two: 3, three: 4, wave: 5 };
-const ease = (t) => { const u = Math.max(0, Math.min(1, t)); return u * u * (3 - 2 * u); };
+const unit01 = (v) => Math.max(0, Math.min(1, v));
+const ease = (t) => { const u = unit01(t); return u * u * (3 - 2 * u); };
 const pulse = (t, rise, peak, end) => ease((t - rise) / (peak - rise)) - ease((t - peak) / (end - peak));
+/** 0 .. 1 that goes about 6 % too far before it is there: an arm that is thrown up, not moved by a machine. */
+const thrown = (v) => { const u = unit01(v) - 1; return 1 + u * u * (2.4 * u + 1.4); };
+const frac = (v) => v - Math.floor(v);
+
+/** When the hands set off (s after the photo is there; the replay covers him 0.8 s later, so they cannot wait), and where a wrist waits below the picture. */
+export const HANDS = Object.freeze({ from: 0.05, low: 2.3, drop: 1.28, gone: 2 });
 
 /** Use the actual location, scale and lean from the end of the push on the pitch.
- * Keep the same horizontal axis. Give the hands room alongside the face on narrow screens. */
+ * Keep the same horizontal axis. Give the hands room alongside the face on narrow screens.
+ * No two goals end in quite the same frame: the head keeps a little lean of its own, a single raised hand gets room beside the
+ * face, and the camera goes on creeping nearer while the picture stands. */
 export function goalPlace(frame, W, H, top, t, gesture) {
   const start = frame.h * H, room = Math.min((H - top) * 0.56, W * 0.59);
   const u = ease((t - 0.08) / 0.84), beat = gesture === 'roar' ? pulse(t, 0.26, 0.41, 0.56) + 0.6 * pulse(t, 0.6, 0.74, 0.93) : 0;
-  const size = start + (Math.max(start, room) - start) * u + start * 0.025 * beat;
+  const own = frac(frame.x * 37.7 + frame.y * 91.3) - 0.5, one = gesture && gesture !== 'roar' ? 1 : 0, creep = 1 + 0.035 * ease((t - 0.8) / 1.5);
+  const size = (start + (Math.max(start, room) - start) * u) * creep + start * 0.025 * beat;
   const y = frame.y * H, up = Math.max(top + size * 0.57, H * 0.37, H - 1.27 * size);
-  return { x: frame.x * W, y: y + (up - y) * u + size * beat * 0.045, size, side: frame.side, tilt: frame.tilt * (1 - ease(t / 0.42)) };
+  return { x: frame.x * W - frame.side * one * 0.13 * size * u, y: y + (up - y) * u + size * beat * 0.045, size, side: frame.side,
+    tilt: frame.tilt * (1 - ease(t / 0.42)) + u * (0.05 * own + 0.028 * one * frame.side) };
 }
 
-/** Wrist centre (x away from the face, y down), angle, finger phase and foreshortening.
- * The two pulls of the hands finish before the replay covers the scorer. */
-export function wrist(gesture, sec) {
-  const t = Math.max(0, sec), rest = ease((t - 1.28) / 0.52);
-  const lift = ease((t - 0.05) / (gesture === 'hurry' ? 0.21 : 0.28)) - rest;
+/** Wrist centre (x away from the face, y down), angle (< 0: the elbow stands out, the hand leans in), finger phase and foreshortening.
+ * other = the second arm of a roar: a little lower, later and looser. The two pulls of the hands finish before the replay covers the scorer. */
+export function wrist(gesture, sec, other = false) {
+  const t = Math.max(0, sec), fall = unit01((t - HANDS.drop) / 0.46), rest = fall * fall;
+  const up = thrown((t - HANDS.from) / (gesture === 'hurry' ? 0.26 : 0.34)), lift = up - 1.06 * rest, come = 1 - ease((t - HANDS.from) / 0.4);
   if (gesture === 'hurry') {
     const curl = pulse(t, 0.26, 0.4, 0.54) + pulse(t, 0.55, 0.69, 0.88);
-    return { x: 0.84 - 0.02 * lift - 0.09 * curl, y: 1.98 - 1.49 * lift + 0.18 * curl, angle: -0.08 - 0.19 * curl, flex: curl, scale: 1.14 - 0.15 * curl };
+    return { x: 1.06 + 0.16 * come - 0.07 * curl, y: HANDS.low - 1.66 * lift + 0.18 * curl, angle: -0.2 - 0.13 * curl - 0.2 * come - 0.3 * rest, flex: unit01(curl), scale: 1.14 - 0.15 * curl };
   }
   if (gesture === 'roar' || gesture === 'pump') {
     const pull = pulse(t, 0.28, 0.43, 0.61) + (gesture === 'roar' ? 0.85 * pulse(t, 0.6, 0.75, 0.98) : 0);
-    return { x: 0.74 + 0.045 * lift - 0.1 * pull, y: 1.89 - 1.77 * lift + 0.41 * pull, angle: -0.14 - 0.19 * pull, flex: ease(t / 0.3) - 0.22 * rest, scale: 1.03 };
+    const held = ease((t - 0.38) / 0.2) * (1 - rest), shake = held * Math.sin(t * 34 + (other ? 1.9 : 0));
+    return { x: 1.02 + 0.2 * come - 0.07 * pull - (other ? 0.05 : 0), y: HANDS.low - 1.78 * lift + 0.34 * pull + 0.011 * shake + (other ? 0.14 : 0),
+      angle: -0.38 - 0.13 * pull - 0.22 * come - 0.34 * rest + 0.012 * shake + (other ? 0.11 : 0), flex: unit01(ease((t - HANDS.from) / 0.3) - 0.22 * rest), scale: other ? 0.99 : 1.05 };
   }
-  const wave = gesture === 'wave' ? Math.sin((t - 0.36) * 13) * lift : 0;
-  return { x: 0.76 + 0.06 * wave, y: 2.1 - 1.63 * lift + 0.045 * Math.sin(t * 9), angle: 0.07 + 0.23 * wave, flex: lift, scale: 1 };
+  const wave = gesture === 'wave' ? Math.sin((t - 0.36) * 11.5) * unit01(lift) : 0, breath = Math.sin(t * 6.3) * unit01(lift);
+  return { x: (gesture === 'wave' ? 1.08 : 0.98) + 0.16 * come + 0.07 * wave, y: HANDS.low - 1.74 * lift + 0.028 * breath, angle: -0.2 + 0.24 * wave - 0.2 * come - 0.3 * rest + 0.02 * breath, flex: unit01(lift), scale: 1.02 };
 }
 
 export class GoalHands {
@@ -47,33 +65,44 @@ export class GoalHands {
         g.drawImage(pic, 0, 0);
         const skin = skinFace(person);
         if (skin) {
+          // (the hue of his own face, with the light and shade of the rendered arm; where the browser has no such mixing it stays as it was)
+          g.globalCompositeOperation = 'color';
+          if (skin.base && g.globalCompositeOperation === 'color') { g.fillStyle = skin.base; g.globalAlpha = 0.62; g.fillRect(0, 0, 180, 4032); g.globalAlpha = 1; g.globalCompositeOperation = 'destination-in'; g.drawImage(pic, 0, 0); }
           g.globalCompositeOperation = 'source-atop';
           g.fillStyle = skin.shade;
           g.globalAlpha = 0.12;
           g.fillRect(0, 0, 180, 4032);
         }
+        // (towards the elbow the arm leaves the light: it is nearer to us than the face and below the lamp)
+        g.globalCompositeOperation = 'source-atop'; g.globalAlpha = 1;
+        for (let row = 0; row < 8; row++) {
+          const y = row * 504 + 198, dark = g.createLinearGradient(0, y + 30, 0, y + 300);
+          dark.addColorStop(0, 'rgba(46,26,18,0)'); dark.addColorStop(1, 'rgba(46,26,18,0.4)');
+          g.fillStyle = dark; g.fillRect(0, y, 180, 300);
+        }
+        g.globalCompositeOperation = 'source-over';
         this.strip = strip;
       } finally { pic.close(); }
     }).catch(() => {}); // A missing hand sheet must never hold up a goal.
   }
 
   draw(c, place, W, H, gesture, t) {
-    if (!this.strip || t > 1.9) return;
+    if (!this.strip || t > HANDS.gone) return;
     const { x, y, size, side } = place, col = COLUMN[gesture];
-    const arm = (dir, sec) => {
-      const p = wrist(gesture, sec), room = (dir > 0 ? W - x : x) / size;
-      const fit = Math.max(0, Math.min(1, room / 0.98)), unit = size * p.scale * fit / (24 * 9);
-      const wx = x + dir * size * Math.min(p.x, room - 0.22 * fit);
+    const arm = (dir, sec, other) => {
+      const p = wrist(gesture, sec, other), room = (dir > 0 ? W - x : x) / size;
+      const fit = unit01(room / (p.x + 0.28)), unit = size * p.scale * fit / (24 * 9);
+      const wx = x + dir * size * Math.min(p.x, room - 0.24 * fit);
       const wy = y + size * (p.y - (1 - fit) * 0.24);
       c.save(); c.translate(wx, wy); c.scale(dir, 1); c.rotate(p.angle);
-      // Leave the elbow below the crop, even when the fist is high.
-      const length = Math.max(unit, (H - wy + 0.12 * size) / 222);
-      const row = Math.round(7 * p.flex), left = (col >= 3 ? 117 : 90) * unit;
+      // Leave the elbow below the crop, even when the fist is high: the forearm keeps its own length wherever that is enough.
+      const length = Math.max(unit, (H - wy + 0.12 * size) / (222 * Math.max(0.6, Math.cos(p.angle))));
+      const row = Math.round(7 * unit01(p.flex)), left = (col >= 3 ? 117 : 90) * unit;
       c.drawImage(this.strip, 0, row * 504, 180, 198, -left, -198 * unit, 180 * unit, 198 * unit);
       c.drawImage(this.strip, 0, row * 504 + 198, 180, 300, -left, -0.5, 180 * unit, 300 * length + 0.5);
       c.restore();
     };
-    if (gesture === 'roar') arm(-side, t - 0.035);
-    arm(side, t);
+    if (gesture === 'roar') arm(-side, t - 0.06, true);
+    arm(side, t, false);
   }
 }

@@ -70,6 +70,12 @@ export function manWord(goals) {
 
 
 // The score takes precedence over a personal milestone. Both screens use the same goal history.
+/** While he celebrates the picture is this near: so many metres round him alone, or round him and his mates; up = how far above his feet its middle is; push = nearer by this part a second; s = how heavy the camera is. */
+export const CELE_CAM = Object.freeze({ solo: Object.freeze({ w: 14.5, h: 11.5, up: 3 }), team: Object.freeze({ w: 19, h: 13.5, up: 2.8 }), push: 0.035, s: 0.34 });
+/** The way from there to his face takes so long (s) before he has turned to us ... */
+export const PUSH_IN_S = 0.62;
+/** ... and goes like this, 0 .. 1: softly away, then evenly, softly there (a plain smoothstep is over in its middle third: that was a jerk). */
+export const pushIn = (v) => { const u = Math.max(0, Math.min(1, v)); return u * u * u * (u * (u * 6 - 15) + 10); };
 export function goalGesture(goals, over = false) {
   const event = meaning(goals, { et: over });
   if (!event || event.kind === '자책골') return null;
@@ -438,9 +444,10 @@ class Show {
     if (this.reduced()) return f;
     // Keep the full-body routine in view until its last beat. The camera starts to
     // move before that beat, but the portrait waits for it. Leave the POV replay intact.
-    const beat = this.nearFrom(), from = Math.max(GOAL_S.face, beat - 0.42);
+    // (the scorer turns to us `turned` s before the beat, as before; the camera sets off earlier and goes all the way in one calm push: the owner's "세레머니후 카메라 확대에서 얼굴 초근접 클로즈업으로 훨씬 자연스럽게", 2026-12-25)
+    const beat = this.nearFrom(), turned = Math.max(GOAL_S.face, beat - 0.42), from = Math.max(GOAL_S.hit + 0.3, turned - PUSH_IN_S);
     const picAt = Math.max(GOAL_S.pic, beat + 0.06);
-    if (!g.own && g.who >= 0) f = { ...f, reaction: g.gesture, turn: t - from };
+    if (!g.own && g.who >= 0) f = { ...f, reaction: g.gesture, turn: t - turned };
     const eye = g.eye, home = { x: g.right ? FIELD.w - 6 : 6, y: FIELD.h / 2, zoom: Math.min(eye.zoom, close * 1.5) };
     if (t < GOAL_S.hit) return { ...f, cam: eye.go({ x: mix(eye.x, home.x, 0.4), y: eye.y, zoom: home.zoom }, dt, 0.5) };
     if (!g.own && g.who >= 0 && t >= from) {
@@ -456,7 +463,7 @@ class Show {
       }
       // Interpolate distance logarithmically and screen position independently. A late
       // sheet gets the same approach as a warm one before the two images meet.
-      const start = g.start, u = smooth((t - from) / (picAt - from + 0.05));
+      const start = g.start, u = pushIn((t - from) / (picAt - from + 0.05));
       if (has && g.ready === undefined && end - t > 0.88) g.ready = t;
       const detail = has && g.ready !== undefined ? smooth((t - g.ready) / 0.18) : 0;
       const tight = h / (0.445 * s.h);
@@ -469,15 +476,16 @@ class Show {
         g.pic = { i: g.who, shot: -1000 - g.goals.length, mood, gesture, kind: 'face', from: t, s: end - t };
       }
       const P = has && g.pic, near = P ? { ...P, t: t - P.from, a: lim((t - P.from) / PICTURE.in, 0, 1) } : null;
-      return { ...f, face: 1, near, cam };
+      return { ...f, face: t >= turned ? 1 : 0, near, cam };
     }
     // (an own goal has nobody who runs: the picture stays with the goal, on whoever put it in it does not dwell)
     const i = against ? this.mine * N + N - 1 : g.own ? -1 : g.who, m = i >= 0 ? this.view.standsAt(i) : { x: home.x, y: home.y };
     const plan = this.view.actors?.party?.plan;
     if (!against && plan) {
       const size = this.view.size(), team = plan.c.cast.length || plan.crowd;
-      const zoom = Math.max((team ? 25 : 15) / size.w, (team ? 20 : 15) / size.h);
-      return { ...f, cam: eye.go({ x: m.x, y: m.y - 2.4, zoom: Math.min(close, zoom) }, dt, .27) };
+      // (near him while he celebrates: the owner's "세레머니할떄도 카메라 클로즈업", 2026-12-25. Room for a leap and for the mates who come to him, and it goes on nearer all the time)
+      const K = team ? CELE_CAM.team : CELE_CAM.solo, zoom = Math.max(K.w / size.w, K.h / size.h) * (1 - CELE_CAM.push * Math.min(t, 3));
+      return { ...f, cam: eye.go({ x: m.x, y: m.y - K.up, zoom: Math.min(close, zoom) }, dt, CELE_CAM.s) };
     }
     return { ...f, cam: eye.go({ x: m.x, y: m.y - 1.5, zoom: against ? close * 1.12 : close }, dt, against ? 0.6 : 0.42) };
   }
