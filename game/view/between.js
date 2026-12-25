@@ -113,6 +113,20 @@ export function neutral(px, solid) {
 /** To the light: right, up, towards us. The one of the whole game: the shadows on the grass (pen.js SUN) fall away from it. */
 export const LIGHT = Object.freeze([0.6, 0.62, 0.5]);
 
+/* ------------------------------------------------------------------ what a face does */
+
+/** An `act` sheet: four expressions (faces-act.js), each in the 17 views of the joy, so 68 cells. */
+export const ACT_VIEWS = (2 * JOY_TO) / 10 + 1, ACT_CELLS = 4 * ACT_VIEWS;
+/**
+ * All that is known of how the points of a face go, on one picture: { data, wide, high, P, rows }. ways, actWays = the pixels of the pictures `ways` and `actWays`, side
+ * by side at the top; move = those of `actMove`, P points a cell and `rows` rows of cells, below them.
+ */
+export function fieldsFrom(ways, actWays, move, cols, P, rows) {
+  const w0 = cols * POINTS, h0 = Math.ceil(CELLS / cols) * POINTS, w1 = cols * P, h1 = rows * P, wide = Math.max(2 * w0, w1), high = h0 + h1, data = new Uint8Array(wide * high * 4).fill(128);
+  const lay = (d, w, h, x, y) => { for (let r = 0; r < h; r++) data.set(d.subarray(r * w * 4, (r + 1) * w * 4), ((y + r) * wide + x) * 4); };
+  lay(ways, w0, h0, 0, 0); lay(actWays, w0, h0, w0, 0); lay(move, w1, h1, 0, h0); return { data, wide, high, P, rows };
+}
+
 /* ------------------------------------------------------------------ on the graphics card */
 
 const VERTEX = 'attribute vec2 p; varying highp vec2 at; void main() { at = vec2(p.x, 1.0 - p.y); gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0); }';
@@ -229,23 +243,57 @@ void main() {
   k += hair * power.y * (0.55 * smoothstep(0.35, 1.0, lam) + smoothstep(0.55, 0.05, n.z) * smoothstep(0.1, 0.8, lam)) * vec3(0.95, 1.0, 1.08) * smoothstep(0.03, 0.10, light1(k));
   gl_FragColor = vec4(min(k, 1.0) * c.a, c.a);
 }`;
-/** So many pictures stay on the card: the sheets of two teams, their ways and solids, and the large views of one or two. */
-const SLOTS = 56;
+/**
+ * His face between the calm one and up to three others (the user's "얼굴 애니메이션 퀄리티 높게", 2026-12-25). No fading of one mouth into another: for each expression the
+ * tool has measured how far every point goes from the calm face to it (`actMove`). All of these ways together, each as far as the expression has a part, are where the
+ * points of his face are now; each picture is pushed to there, and only then they are laid over each other. Where a point changes from one picture to the next (blue
+ * of the ways) is a matter of its own: a lid comes down as an edge and not as a mist. The third is for the lids alone: it goes over whatever the rest does.
+ * a?, b? = its two views on their pictures, v? = the way between them; m?, n? = its ways from the calm face at both; s? = how far from the first view to the second, its part,
+ * and how late its picture comes in (s.x more than 2: only the first view, s.x - 10 ways v further round than it was drawn: heads.js BEYOND): a mouth that opens is a slit of the open one from the beginning, no closed one that goes grey.
+ */
+const FLAT_FACE = `precision highp float; varying highp vec2 at; uniform sampler2D A, B, ways; uniform vec4 a, b, w; uniform vec2 room; uniform float t;
+vec4 from(sampler2D s, vec4 c, vec2 q) { return q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0 ? vec4(0.0) : texture2D(s, c.xy + q * c.zw); }
+uniform sampler2D C1, D1, C2, D2, C3, D3; uniform vec4 a1, b1, v1, m1, n1, a2, b2, v2, m2, n2, a3, b3, v3, m3, n3; uniform vec3 s1, s2, s3; uniform float fine;
+vec4 at2(vec4 r, vec2 q, float n) { return texture2D(ways, r.xy + clamp(q, 0.5 / n, 1.0 - 0.5 / n) * r.zw); }
+vec2 far2(vec4 v) { return (v.rg * 255.0 - 128.0) / 7.0 / 192.0; }
+vec4 two(sampler2D A2, sampler2D B2, vec4 ra, vec4 rb, vec4 r, float k, vec2 q) { vec2 go = far2(at2(r, q, 16.0)); if (k > 2.0) return from(A2, ra, room.x + (q - go * (k - 10.0)) * room.y); return from(A2, ra, room.x + (q - go * k) * room.y) * (1.0 - k) + from(B2, rb, room.x + (q + go * (1.0 - k)) * room.y) * k; }
+// the way of an expression at q, and when that point changes: read where the point is in the middle of its way
+vec3 way2(vec4 m, vec4 n, vec4 r, vec3 s, vec2 q) { if (s.x > 2.0) { q -= far2(at2(r, q, 16.0)) * (s.x - 10.0); s.x = 0.0; } vec4 v = mix(at2(m, q, fine), at2(n, q, fine), s.x); v = mix(at2(m, q - far2(v) * (s.y - 0.5), fine), at2(n, q - far2(v) * (s.y - 0.5), fine), s.x); return vec3(far2(v), v.b * s.z); }
+float turned(float part, float when) { return smoothstep(0.0, 1.0, (part - when * 0.55) / 0.45); }
+vec4 face(vec2 q) {
+  vec3 g1 = s1.y > 0.0 ? way2(m1, n1, v1, s1, q) : vec3(0.0), g2 = s2.y > 0.0 ? way2(m2, n2, v2, s2, q) : vec3(0.0), g3 = s3.y > 0.0 ? way2(m3, n3, v3, s3, q) : vec3(0.0);
+  float eyes = smoothstep(0.375, 0.415, q.y) * smoothstep(0.56, 0.515, q.y); g3.xy *= eyes;
+  vec2 p = q - g1.xy * s1.y - g2.xy * s2.y - g3.xy * s3.y; float k1 = s1.y > 0.0 ? turned(s1.y, g1.z) : 0.0, k2 = s2.y > 0.0 ? turned(s2.y, g2.z) : 0.0, k = max(1.0, k1 + k2); k1 /= k; k2 /= k;
+  vec4 c = two(A, B, a, b, w, t, p) * (1.0 - k1 - k2);
+  if (k1 > 0.0) c += two(C1, D1, a1, b1, v1, s1.x, p + g1.xy) * k1;
+  if (k2 > 0.0) c += two(C2, D2, a2, b2, v2, s2.x, p + g2.xy) * k2;
+  if (s3.y > 0.0) c = mix(c, two(C3, D3, a3, b3, v3, s3.x, p + g3.xy), turned(s3.y, g3.z) * eyes);
+  return c;
+}
+void main() { gl_FragColor = face((at - room.x) / room.y); }`;
+const FACE_NAMES = ['fine', 's1', 's2', 's3', ...['a', 'b', 'v', 'm', 'n'].flatMap((n) => [1, 2, 3].map((k) => n + k))], FACE_PICS = ['C1', 'D1', 'C2', 'D2', 'C3', 'D3'];
+/** Ways on which nothing goes anywhere, and all of a picture. */
+const NOWHERE = { data: new Uint8Array([128, 128, 128, 255]), wide: 1, high: 1 }, ALL = new Float32Array([0, 0, 1, 1]);
+/** So many pictures stay on the card: the sheets of two teams, their ways and solids, their faces in motion, and the large views of one or two. */
+const SLOTS = 100;
 /**
  * Returns draw(n, a, b, ways, w, t, pad, cell) -> a canvas with the view in its upper left corner, n x n px, until the next call; null once the
  * card has gone. a, b = { pic, at }: a picture and [x, y, wide, high] of the cell on it (0 .. 1); w = the same on the picture `ways`. Null instead of all this without a card.
  * most = the largest n. as = the view as a solid in the light, or null for the picture as it is: { solid (solidFrom), sa, sb = the places of its two cells, sy, cy = sine
  * and cosine of the view, pitch, aside = how far to the right in the cell he is put (units), lx, ly, lz = to the light, power }; draw.deep = whether the card can do that;
  * draw.soft = there is no card but the processor does its work.
+ * act = how his face moves, or null: { fields (fieldsFrom), w (the place of the way of a and b on it), parts [{ a, b ({ pic, at }), v, m, n (places on
+ * the fields), s: [between the views, part, how late: 1 = as the ways say it] }]; the first two are expressions, the third the lids (null: not now) }; draw.faces() = whether the card can do that (not while it is still being got ready).
  */
 export function onCard(most) {
   const cv = document.createElement('canvas'); cv.width = cv.height = most;
   const gl = cv.getContext('webgl', { alpha: true, antialias: false, depth: false, stencil: false }); if (!gl || typeof gl.createShader !== 'function') return null;
   const part = (kind, text) => { const s = gl.createShader(kind); gl.shaderSource(s, text); gl.compileShader(s); return s; };
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+  const begun = (pixel) => { const prog = gl.createProgram(); gl.attachShader(prog, part(gl.VERTEX_SHADER, VERTEX)); gl.attachShader(prog, part(gl.FRAGMENT_SHADER, pixel)); gl.bindAttribLocation(prog, 0, 'p'); gl.linkProgram(prog); return prog; };
   /** One way of drawing: its uniforms by name. */
-  const way = (pixel, names, pics) => {
-    const prog = gl.createProgram(); gl.attachShader(prog, part(gl.VERTEX_SHADER, VERTEX)); gl.attachShader(prog, part(gl.FRAGMENT_SHADER, pixel)); gl.bindAttribLocation(prog, 0, 'p'); gl.linkProgram(prog);
+  const way = (pixel, names, pics, had = null) => {
+    const prog = had || begun(pixel);
     if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) { console.warn('[heads]', gl.getProgramInfoLog(prog)); return null; }
     gl.useProgram(prog); const U = Object.fromEntries(names.map((n) => [n, gl.getUniformLocation(prog, n)])); pics.forEach((n, k) => gl.uniform1i(gl.getUniformLocation(prog, n), k)); return { prog, U };
   };
@@ -255,22 +303,50 @@ export function onCard(most) {
   gl.disable(gl.BLEND); gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
   const slots = [];
   const bind = (unit, src) => {
-    gl.activeTexture(gl.TEXTURE0 + unit); const had = slots.findIndex((s) => s.src === src);
+    gl.activeTexture(gl.TEXTURE0 + unit); if (src.tex) { gl.bindTexture(gl.TEXTURE_2D, src.tex); return; } const had = slots.findIndex((s) => s.src === src);
     if (had >= 0) { const s = slots.splice(had, 1)[0]; slots.push(s); gl.bindTexture(gl.TEXTURE_2D, s.tex); return; }
     const s = slots.length < SLOTS ? { tex: gl.createTexture() } : slots.shift(); s.src = src; slots.push(s); gl.bindTexture(gl.TEXTURE_2D, s.tex);
     for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
     if (src.data) { gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, src.wide, src.high, 0, gl.RGBA, gl.UNSIGNED_BYTE, src.data); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true); return; }
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src);
   };
-  const draw = (n, a, b, ways, w, t, pad, cell, as = null) => {
+  // the faces: asked for once somebody has one, and made ready beside the match where the browser can (else the picture would stand still for it)
+  const units = Number(gl.getParameter(gl.MAX_TEXTURE_IMAGE_UNITS)) || 16, enough = units >= 10, later = gl.getExtension('KHR_parallel_shader_compile'); let faces = null;
+  const facesReady = () => {
+    if (!enough || faces === false) return false; if (faces && faces.flat) return true;
+    if (!faces) { faces = { prog: begun(FLAT_FACE), flat: null }; if (later) return false; }
+    if (later && !gl.getProgramParameter(faces.prog, later.COMPLETION_STATUS_KHR)) return false;
+    used = null; const f = way('', ['a', 'b', 'w', 'room', 't', ...FACE_NAMES], ['A', 'B', 'ways', 'solid', ...FACE_PICS], faces.prog); if (!f) { faces = false; return false; } faces.flat = f; return true;
+  };
+  /** A face in motion that is tilted besides: first it is drawn level, a little finer, on a picture that stays on the card, and that one is then tilted as any other. */
+  const FINER = 1.35, side = Math.ceil(most * FINER), whole = { pic: null, at: new Float32Array(4) }; let level = null;
+  const levelled = (n, a, b, w, t, pad, cell, act) => {
+    if (!level) {
+      level = { tex: gl.createTexture(), to: gl.createFramebuffer() }; gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, level.tex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, side, side, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+      for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, level.to); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, level.tex, 0);
+    }
+    const m = Math.min(side, Math.ceil(n * FINER)); gl.bindFramebuffer(gl.FRAMEBUFFER, level.to); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); faced(a, b, w, t, pad, cell, act); gl.viewport(0, 0, m, m); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    whole.pic = level; whole.at.set([0, m / side, m / side, -m / side]); return whole;
+  };
+  /** All that the program of the faces has to know. */
+  const faced = (a, b, w, t, pad, cell, act) => {
+    const { prog, U } = faces.flat; if (used !== prog) gl.useProgram((used = prog)); gl.uniform1f(U.fine, act.fields.P);
+    for (let k = 0; k < 3; k++) { const q = act.parts[k], i = k + 1; if (!q) { bind(4 + 2 * k, a.pic); bind(5 + 2 * k, a.pic); gl.uniform3f(U[`s${i}`], 0, 0, 0); continue; } bind(4 + 2 * k, q.a.pic); bind(5 + 2 * k, q.b.pic); gl.uniform4fv(U[`a${i}`], q.a.at); gl.uniform4fv(U[`b${i}`], q.b.at); gl.uniform4fv(U[`v${i}`], q.v); gl.uniform4fv(U[`m${i}`], q.m); gl.uniform4fv(U[`n${i}`], q.n); gl.uniform3f(U[`s${i}`], q.s[0], q.s[1], q.s[2]); }
+    bind(0, a.pic); bind(1, b.pic); bind(2, act.fields); gl.uniform4fv(U.a, a.at); gl.uniform4fv(U.b, b.at); gl.uniform4fv(U.w, act.w); gl.uniform2f(U.room, pad / (cell + 2 * pad), cell / (cell + 2 * pad)); gl.uniform1f(U.t, t);
+  };
+  const draw = (n, a, b, ways, w, t, pad, cell, as = null, act = null) => {
     if (gl.isContextLost()) return null;
-    const { prog, U } = as && deep ? deep : flat; if (used !== prog) gl.useProgram((used = prog));
-    if (prog !== flat.prog) { bind(3, as.solid); gl.uniform4fv(U.sa, as.sa); gl.uniform4fv(U.sb, as.sb); gl.uniform2f(U.yaw, as.sy, as.cy); gl.uniform1f(U.tip, as.pitch); gl.uniform1f(U.aside, as.aside); gl.uniform3f(U.light, as.lx, as.ly, as.lz); gl.uniform4fv(U.power, as.power); }
+    const solid = !!(as && deep), { prog, U } = solid ? deep : flat;
+    if (act && !solid) { faced(a, b, w, t, pad, cell, act); gl.viewport(0, most - n, n, n); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); return cv; }
+    if (act) { a = b = levelled(n, a, b, w, t, pad, cell, act); ways = NOWHERE; w = ALL; }
+    if (used !== prog) gl.useProgram((used = prog));
+    if (solid) { bind(3, as.solid); gl.uniform4fv(U.sa, as.sa); gl.uniform4fv(U.sb, as.sb); gl.uniform2f(U.yaw, as.sy, as.cy); gl.uniform1f(U.tip, as.pitch); gl.uniform1f(U.aside, as.aside); gl.uniform3f(U.light, as.lx, as.ly, as.lz); gl.uniform4fv(U.power, as.power); }
     bind(0, a.pic); bind(1, b.pic); bind(2, ways); gl.viewport(0, most - n, n, n);
     gl.uniform4fv(U.a, a.at); gl.uniform4fv(U.b, b.at); gl.uniform4fv(U.w, w); gl.uniform2f(U.room, pad / (cell + 2 * pad), cell / (cell + 2 * pad)); gl.uniform1f(U.t, t); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     return cv;
   };
-  draw.deep = !!deep; const info = gl.getExtension('WEBGL_debug_renderer_info'); draw.soft = !!info && /swiftshader|llvmpipe|softpipe|software|basic render/i.test(String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)));
+  draw.deep = !!deep; draw.faces = facesReady; draw.facesComing = () => enough && !!faces && !faces.flat; const info = gl.getExtension('WEBGL_debug_renderer_info'); draw.soft = !!info && /swiftshader|llvmpipe|softpipe|software|basic render/i.test(String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)));
   /** The pictures that are not needed any more leave the card. */
   draw.drop = (src) => { const i = slots.findIndex((s) => s.src === src); if (i >= 0) gl.deleteTexture(slots.splice(i, 1)[0].tex); };
   return draw;

@@ -5,8 +5,8 @@ import { createHash } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 
 const other = process.argv[2] === '--print' ? pathToFileURL(`${process.argv[3]}/`).href : new URL('../game/', import.meta.url).href;
-/** Of 2026-12-25, when the black round him was taken away (until then of f3e3574). It changes only when somebody wants a level man to look different. */
-const BEFORE = '3ddd50f3612b21e2af06522d';
+/** Of 2026-12-25, when the black round him and the ring round his neck were taken away (until then of f3e3574). It changes only when somebody wants a level man to look different. */
+const BEFORE = 'fcee8cc949392470d337d3b9';
 
 let n = 0, bad = 0;
 async function test(name, fn) { try { await fn(); n += 1; console.log(`ok - ${name}`); } catch (e) { bad += 1; console.log(`FAIL - ${name}\n  ${e && e.stack}`); } }

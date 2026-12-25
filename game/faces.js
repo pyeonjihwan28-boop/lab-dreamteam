@@ -4,6 +4,7 @@
 //
 //   small  the round picture; turn  his head from all sides; turnBig  the same, larger, for a camera that comes near
 //   ways   how its points go from one of those views to the next (view/between.js makes every degree in between)
+//   act    his expressions: effort, a shout, regret, shut lids; actBig, actWays as above, actMove how his points go from the calm face to each (view/faces-act.js)
 //   skin   the colours of his skin and a tile of it, for the rest of his body
 
 import { FACES } from './faces-list.js';
@@ -13,7 +14,7 @@ const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 export const hasFace = (person) => typeof person === 'string' && own(FACES, person);
 /** His skin as it was measured: { base, light, shade ('#rrggbb'), tex (a tile's address) }, or null. */
 export const skinFace = (person) => (hasFace(person) && FACES[person].skin) || null;
-/** The address of his picture: kind = 'small' | 'turn' | 'turnBig' | 'ways' | 'tex'; '' without one. */
+/** The address of his picture: kind = 'small' | 'turn' | 'turnBig' | 'ways' | 'act' | 'actBig' | 'actWays' | 'actMove' | 'tex'; '' without one. */
 export const faceURL = (person, kind = 'small') => { const f = hasFace(person) ? FACES[person] : null, u = !f ? '' : kind === 'tex' ? f.skin && f.skin.tex : f[kind]; return typeof u === 'string' ? u : ''; };
 /**
  * Whose card this is, by its id alone ('KH01-3' -> 'KH3'), '' for anything else: a match knows its men by their cards. A man of the computer

@@ -8,6 +8,7 @@ import { Gaze, NECK, chanceOf, ease, look as gaze } from './gaze.js';
 import { FIELD, MATCH_SECONDS, N } from '../live-sim.js';
 import { UP, raised } from './camera.js';
 import { AT, BALL_R, JOINT, KY, KZ, LEG, POSE, UNIT, ballTurn, hash, joints, lookOf, poseOf, rollBall, solve } from './figure.js';
+import { EFFORT, JOY, Mien, REGRET, SHOUT } from './faces-act.js';
 import { STANDS, foot, rested, share, steps } from './gait.js';
 import { headOf, skinOf } from './heads.js';
 import { Motion, armsOn, carry, goOver, leap, meet, ownWay, runsOut, spotOf, strike, through, weigh } from './motion.js';
@@ -72,12 +73,13 @@ class Body {
     this.i = i; this.side = i < N ? 0 : 1; this.gk = i % N === N - 1; this.j = joints();
     this.q = poseOf(); this.p = poseOf(); this.tau = OUT_OF;
     this.feet = [foot(), foot()]; this.tmp = [0, 0, 0]; this.mo = new Motion(); this.put = [0, 0];
+    this.mien = new Mien(); this.j.mien = this.mien.w;
     this.hands = [{ x: 0, y: 0, z: 0, w: 0 }, { x: 0, y: 0, z: 0, w: 0 }];
     this.chin3 = new Float64Array(3); this.jolt = new Float64Array(3); this.side3 = new Float64Array(3); this.chin = null;
     this.x = NaN; this.seed = hash(`steps${i}`) % 1000 / 1000; this.eyes = new Gaze(i, this.seed); this.wear({ id: `m${i}` }, i);
   }
 
-  wear(player, i) { this.look = lookOf(player.id || player.name || String(i), i, this.gk); this.way = ownWay(player.id || player.name || String(i), this.look, player.ovr); this.u = UNIT * this.look.tall; this.who = personOf(player.id); this.head = headOf(this.who); this.dress(); }
+  wear(player, i) { this.look = lookOf(player.id || player.name || String(i), i, this.gk); this.way = ownWay(player.id || player.name || String(i), this.look, player.ovr); this.u = UNIT * this.look.tall; this.who = personOf(player.id); this.mien.seed = hash(`face${this.who || player.id || player.name || i}`) % 1000 / 1000; this.head = headOf(this.who); this.dress(); }
   /**
    * Puts on the head and the skin of his player, as far as they are here. `late`: something is still on its way. Nobody changes his looks before our
    * eyes: what comes late is put on before a kick-off, behind a cut, or while he is outside the picture (Actors.update).
@@ -93,7 +95,7 @@ class Body {
     this.ph = this.pace = this.seed; this.dph = 0; this.drop = 0; this.fx = this.fy = 0; this.sx = this.vx; this.sy = this.vy; this.wait = 0; this.wasLeft = false; this.act = null; this.jump = 0; this.turnTo = 0; this.bf = this.hx = undefined; this.name = ''; this.old = ''; this.rise = 9; this.lies = false; this.up = 0; this.hold = 0; this.guard = this.gk ? 0.5 : 0; this.alert = 0; this.nod = 0; this.see = 0; this.stare = null; this.eyes.place(this.a); this.swung = this.spin = 0; this.chin3.fill(0); this.jolt.fill(0); this.side3.fill(0); this.snap = true; this.lift = 0; this.steady = 1; this.looked = this.aimed = this.a; this.lookV = 0; this.air = 0; this.braced = false; this.hit = false; this.down = false; this.j.sway = 0; this.dive = null; this.cut = true; this.kickW = 0;
     this.gf = 1; this.gr = 0; this.ahead = 0; this.effort = 0; this.half = 0; this.mo.place(); this.put[0] = this.put[1] = 0; this.haste = this.short = 0; this.pacing = 0; this.quick = false; this.worn = 0; this.bobs = 0; this.touch = 0;
     this.brace = 0; this.went = false; this.v = 0; this.run = 0; this.moved = 0; this.ox = this.oy = 0; this.level = 0; this.levelAt = 0; this.guess = null; this.pin = null; this.bx = this.by = 0; this.set = 0; this.hop = 0; this.meet = null; this.wx = 0; this.sideways = 0; this.idle = 0; this.tired = 0; this.lungs = this.seed * 9; this.shx = this.shy = 0; this.handW = 0; this.own = null; this.t = 0;
-    this.ca = Math.cos(this.a); this.sa = Math.sin(this.a);
+    this.mien.place(); this.ca = Math.cos(this.a); this.sa = Math.sin(this.a);
     for (const s of [LEFT, RIGHT]) { const t = this.rest(s); this.lock(s, t[0], t[1], t[2]); this.feet[s].h = 0; rested(this.feet[s]); }
   }
 
@@ -195,11 +197,26 @@ export class Actors {
   constructor({ reduced = () => false } = {}) {
     this.reduced = reduced;
     this.men = Array.from({ length: 2 * N }, (_, i) => new Body(i));
+    this.about = {};   // (what a face is told of its man: faces-act.js go)
     this.tick = NaN; this.now = 0; this.party = null; this.poser = null;   // (poser: the scorer who looks at us while the picture is near him)
     this.ball = { x: 0, y: 0, z: 0, X: 0, Y: 0, r: BALL_R, m: ballTurn(), ox: 0, oy: 0, tau: 0.05, held: -1, mode: '', trail: [], side: 1, lead: 0, sx: 0, sy: 0 };
   }
 
   setTeams(teams) { this.men.forEach((m, i) => { const t = teams[m.side], p = t && t.players[i % N]; if (p) m.wear(p, i); }); }
+
+  /**
+   * Something happened (an event of the match, or of its replay): it is seen in the faces of those it goes to. A shot that misses, or is held, or the wood: he who had it,
+   * and less so his mates; a save: the keeper lets it out; a ball lost; a penalty in or not. What comes of a goal is an act (cheer, sad), and comes from the frame.
+   */
+  hear(ev) {
+    const M = this.men, a = M[ev.actor], b = M[ev.other], mates = (m, much) => { if (m) for (const o of M) if (o !== m && o.side === m.side && !o.gk && o.mien.seed > 0.35) o.mien.feel(REGRET, much, 0.2 + 0.3 * o.mien.seed, 0.6); };
+    if (ev.name === 'miss' && a) { const near = ev.extra < 45; a.mien.feel(REGRET, near ? 0.95 : 0.75, 0.12, near ? 1.4 : 0.9); if (near) mates(a, 0.45); }
+    if ((ev.name === 'post' || ev.name === 'bar') && a) { a.mien.feel(REGRET, 1, 0.1, 1.5); mates(a, 0.6); }
+    if ((ev.name === 'catch' || ev.name === 'parry') && ev.extra === 1) { if (a) a.mien.feel(SHOUT, 0.7, 0.45, 0.35); if (b && b.side !== (a ? a.side : -1)) { b.mien.feel(REGRET, 0.85, 0.2, 1.1); } }
+    if (ev.name === 'steal' && b) b.mien.feel(REGRET, 0.4, 0.2, 0.4);
+    if (ev.name === 'pkin') { if (a) a.mien.feel(JOY, 1, 0.12, 1.6); if (b) b.mien.feel(REGRET, 0.8, 0.2, 1.3); }
+    if (ev.name === 'pkno') { if (a) a.mien.feel(REGRET, 1, 0.12, 1.8); if (b) b.mien.feel(JOY, 1, 0.3, 1.5); }
+  }
 
   /** The state for the frame f; now in ms. A frame that is drawn again changes nothing. */
   update(f, now) {
@@ -562,6 +579,8 @@ export class Actors {
     m.j.glad = kind === 'cheer' || m.glad || m.mood === 'joy' ? 1 : 0;
     solve(p, m.x + m.shx, m.y + m.shy, m.a, m.j, { tall: m.look.tall, wide: m.look.wide, hands: m.handW > 0.01 ? m.hands : null });
     m.poise(dt, act, u, air, this.reduced());
+    const o = this.about, own = f.ball.owner, play = f.phase === 'play'; o.act = act; o.glad = m.j.glad; o.mood = m.mood; o.effort = m.effort; o.tired = m.tired; o.ready = m.gk && !act ? m.set : 0; o.aims = f.phase === 'pens' && f.ctl.includes(m.i); o.waits = f.phase === 'ready'; o.meets = !!meet; o.near = own === m.i && play ? clamp((46 - Math.hypot((m.side ? 0 : FIELD.w) - m.x, FIELD.h / 2 - m.y)) / 14, 0, 1) : 0; o.turns = Math.abs(m.eyes.head[1]);
+    o.open = play && own >= 0 && own !== m.i && !m.gk && Math.floor(own / N) === m.side && Math.hypot(f.ball.x - m.x, f.ball.y - m.y) < 42; m.mien.go(dt, o, this.reduced());
     if (KICKS.has(kind)) this.bring(m, act, u, m.left ? JOINT.LT : JOINT.RT, BALL_R + 0.12); else if (kind === 'header') this.bring(m, act, u, JOINT.HEAD, BALL_R + 0.5);
   }
 

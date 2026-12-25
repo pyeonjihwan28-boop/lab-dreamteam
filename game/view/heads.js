@@ -10,7 +10,8 @@
 
 import { faceURL, hasFace, loadFace, personOf, skinFace } from '../faces.js';
 import { INK, mix } from '../palette.js';
-import { AXIS, CELL, CELLS, FINE, FROM, GLAD, JOY_TO, LIGHT, MIDDLE, NOD, PART, POINTS, RAYS, ROUND, TO, VIEWS, edgesFrom, nearest, neutral, onCard, solidFrom, tilted } from './between.js';
+import { ACT_CELLS, ACT_VIEWS, AXIS, CELL, CELLS, FINE, FROM, GLAD, JOY_TO, LIGHT, MIDDLE, NOD, PART, POINTS, RAYS, ROUND, TO, VIEWS, edgesFrom, fieldsFrom, nearest, neutral, onCard, solidFrom, tilted } from './between.js';
+import { BLINK, EFFORT, JOY, KINDS, SHOUT } from './faces-act.js';
 
 /* ------------------------------------------------------------------ which side of the head we see */
 
@@ -21,14 +22,14 @@ const KEEP = 0.7;
 const PAST = 14;
 /**
  * The view (between.js) of a man whose joints are j: hx, hy = where he looks on the picture (hy > 0: towards us), glad = he cheers.
- * j.view remembers the last one: asked again without a move, it says the same.
+ * j.view remembers the last one: asked again without a move, it says the same. acts = his face moves: then joy is one of its expressions, and no view of its own.
  */
-export function viewOf(j) {
+export function viewOf(j, acts = false) {
   const a = Math.atan2(j.hx, j.hy) * DEG; let d = a - j.view; d -= 360 * Math.round(d / 360);
   if (!(j.view >= 0) || Math.abs(d) > KEEP) j.view = (Math.round(a) + 360) % 360;
   // (his joy is seen as long as his face is; from the side and from behind he looks as ever)
   // A little past the last view in joy he keeps that one: his mouth would close while it is still seen.
-  const w = j.view > 180 ? j.view - 360 : j.view; return j.glad && Math.abs(w) <= JOY_TO + PAST ? GLAD + JOY_TO + Math.max(-JOY_TO, Math.min(JOY_TO, w)) : j.view;
+  const w = j.view > 180 ? j.view - 360 : j.view; return j.glad && !acts && Math.abs(w) <= JOY_TO + PAST ? GLAD + JOY_TO + Math.max(-JOY_TO, Math.min(JOY_TO, w)) : j.view;
 }
 
 /* ------------------------------------------------------------------ up and down, and the light */
@@ -94,10 +95,10 @@ function crisp(c, much, r) {
   for (let i = 0; i < n; i++) if (o[i]) { d[4 * i] += o[i]; d[4 * i + 1] += o[i]; d[4 * i + 2] += o[i]; }
   g.putImageData(img, 0, 0);
 }
-/** The sheet at the size s (all of it, or the one cell `only`: then src is its row alone), sharp = how much its small things are lifted. */
-function bake(src, s, lit = 0, only = -1, sharp = 0) {
-  const one = only >= 0, n = one ? 1 : COLS, m = one ? 1 : ROWS, w = W * s, wide = n * w, h = m * w, cw = src.width / COLS, ch = one ? src.height : src.height / ROWS, row = sheet(wide, h), q = row.getContext('2d', sharp ? { willReadFrequently: true } : undefined); q.imageSmoothingQuality = 'high';
-  for (let i = one ? only : 0; i <= (one ? only : CELLS - 1); i++) q.drawImage(src, colOf(i) * cw, one ? 0 : rowOf(i) * ch, cw, ch, ((one ? 0 : colOf(i)) * W + PAD) * s, ((one ? 0 : rowOf(i)) * W + PAD) * s, CELL * s, CELL * s);
+/** The sheet at the size s (all of it, or the one cell `only`: then src is its row alone), sharp = how much its small things are lifted, rows = so many rows of the sheet src has. */
+function bake(src, s, lit = 0, only = -1, sharp = 0, rows = ROWS) {
+  const one = only >= 0, n = one ? 1 : COLS, m = one ? 1 : rows, w = W * s, wide = n * w, h = m * w, cw = src.width / COLS, ch = src.height / m, row = sheet(wide, h), q = row.getContext('2d', sharp ? { willReadFrequently: true } : undefined); q.imageSmoothingQuality = 'high';
+  for (let i = one ? only : 0; i <= (one ? only : Math.min(CELLS, n * m) - 1); i++) q.drawImage(src, colOf(i) * cw, one ? 0 : rowOf(i) * ch, cw, ch, ((one ? 0 : colOf(i)) * W + PAD) * s, ((one ? 0 : rowOf(i)) * W + PAD) * s, CELL * s, CELL * s);
   if (lit) {
     // light on what is light: the face, hardly the hair, and not the neck, which belongs to the rest of his skin
     const o = sheet(wide, h), l = o.getContext('2d'); l.drawImage(row, 0, 0);
@@ -116,7 +117,7 @@ function bake(src, s, lit = 0, only = -1, sharp = 0) {
 }
 
 /** The sheet brought down in halves to no less than the size s: at one go only a few of its points would be looked at. */
-function half(src, s) { let one = src; for (let w = src.width / 2; w >= COLS * CELL * s - 1; w /= 2) { const c = sheet(w, (w * ROWS) / COLS); c.getContext('2d').drawImage(one, 0, 0, c.width, c.height); one = c; } return one; }
+function half(src, s) { let one = src; for (let w = src.width / 2; w >= COLS * CELL * s - 1; w /= 2) { const c = sheet(w, (w * src.height) / src.width); c.getContext('2d').drawImage(one, 0, 0, c.width, c.height); one = c; } return one; }
 
 /** A head whose edge is not known (yet): a plain egg. */
 const EGG = Array.from({ length: RAYS }, (_, k) => Math.hypot(58 * Math.cos((k * 2 * Math.PI) / RAYS), 76 * Math.sin((k * 2 * Math.PI) / RAYS)));
@@ -129,7 +130,7 @@ function edgeOf(h, v, up = 0) {
   const A = h.far ? h.far[FROM[v]] : EGG, B = h.far ? h.far[TO[v]] : EGG, t = PART[v]; let x0 = 0, x1 = 0, y0 = 0;
   for (let k = 0; k < RAYS; k++) { const r = (FAR[k] = A[k] + (B[k] - A[k]) * t), x = r * COS[k], y = r * SIN[k]; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; }
   const all = !h.far;   // (nothing of him is cut off when his edge is not known)
-  return (h.edges[v] = { x0: all ? 0 : Math.max(0, PAD + AXIS + x0 - 9), x1: all ? W : Math.min(W, PAD + AXIS + x1 + 9), y0: all ? 0 : Math.max(0, PAD + MIDDLE + y0 - 9) });
+  return (h.edges[v] = { x0: all ? 0 : Math.max(0, PAD + AXIS + x0 - 9), x1: all ? W : Math.min(W, PAD + AXIS + x1 + 9), y0: all ? 0 : Math.max(0, PAD + MIDDLE + y0 - 9), far: Float32Array.from(FAR) });
 }
 /** Rings of the solid: how far out, which side (0: the edge itself, 1: the front, 2: the back), and every how many rays there is a point. */
 const RINGS = [[1, 0, 1], [0.9, 1, 2], [0.9, 2, 2], [0.68, 1, 4], [0.68, 2, 4]];
@@ -158,7 +159,7 @@ function edgeUp(h, v, up) {
     }
   }
   let x0 = 0, x1 = 0, y0 = 0; for (let k = 0; k < RAYS; k++) { const x = FAR[k] * COS[k], y = FAR[k] * SIN[k]; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; }
-  const by = asideOf(v, p); return (h.edges[key] = { x0: Math.max(-by, PAD + AXIS + x0 - 9), x1: Math.min(W - by, PAD + AXIS + x1 + 9), y0: Math.max(0, PAD + MIDDLE + y0 - 9) });
+  const by = asideOf(v, p); return (h.edges[key] = { x0: Math.max(-by, PAD + AXIS + x0 - 9), x1: Math.min(W - by, PAD + AXIS + x1 + 9), y0: Math.max(0, PAD + MIDDLE + y0 - 9), far: Float32Array.from(FAR) });
 }
 /** How many degrees to the right the view v is. */
 const degOf = (v) => (v >= GLAD ? v - GLAD - JOY_TO : v);
@@ -177,13 +178,13 @@ export function headOf(person) {
   let h = heads.get(person);
   if (h && !h.lost) { heads.delete(person); heads.set(person, h); if (h.told && !h.ways) askWays(h); return h; }
   const it = loadFace(person, 'turn', (ok) => {
-    if (!ok || !isSheet(it.img)) { h.lost = true; return; }
+    if (!ok || !isSheet(it.img)) { h.lost = true; nextActs(); return; }
     // (one size at a time: together they would hold up a phone)
     const sizes = []; for (const [s, lit] of SIZES) { let less = null; later(() => { less = half(it.img, s); }); later(() => { sizes.push(bake(less, s, lit, -1, CRISP[sizes.length])); less = null; }); }
-    later(() => { h.sizes = sizes; h.done(); if (!h.solid) { h.sheet = it.img; later(() => solidify(h), true); } });
+    later(() => { h.sizes = sizes; h.done(); if (!h.solid) { h.sheet = it.img; later(() => solidify(h), true); } wantActs(h); });
   });
   if (!it) return null;
-  heads.set(person, (h = { person, ready: false, lost: false, sizes: [], far: null, solid: null, body: null, sheet: null, mean: null, edges: [], edged: 0, ways: null, at: [], told: false, asks: false, big: null, done() { h.ready = h.told && h.sizes.length > 0; } }));
+  heads.set(person, (h = { person, ready: false, lost: false, sizes: [], far: null, solid: null, body: null, sheet: null, mean: null, edges: [], edged: 0, ways: null, at: [], told: false, asks: false, big: null, px: null, act: null, done() { h.ready = h.told && h.sizes.length > 0; } }));
   askWays(h);
   if (heads.size > MOST) heads.delete(heads.keys().next().value);
   return h;
@@ -195,10 +196,10 @@ function askWays(h) {
     const w = COLS * POINTS, t = ROWS * POINTS; h.asks = false;
     if (ok && it.img.naturalWidth === w && it.img.naturalHeight === t) try {
       const c = document.createElement('canvas'); c.width = w; c.height = t; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(it.img, 0, 0);
-      const d = g.getImageData(0, 0, w, t).data; h.far = edgesFrom(d, COLS); h.edges = []; h.ways = it.img; askCard();
+      const d = g.getImageData(0, 0, w, t).data; h.far = edgesFrom(d, COLS); h.edges = []; h.ways = it.img; h.px = d; askCard();
       const s = solidFrom(d, COLS, h.far); for (const job of s.jobs) later(job, true); later(() => { h.body = s.out; solidify(h); }, true);
     } catch (err) { /* a picture from a file on the disk may be shown and not read */ }
-    h.told = true; h.done();
+    h.told = true; h.done(); wantActs(h);
   }));
   if (!it) { h.asks = false; h.told = true; }
 }
@@ -217,6 +218,155 @@ function solidify(h) {
 export const headComing = (person) => { const h = headOf(person); return !!h && !h.ready && !h.lost; };
 /** Fetches the heads and skins of these players ({ id: 'KH01-3' }) ahead of their match. Nobody waits for them. */
 export function warmHeads(players) { for (const p of players || []) { const who = personOf(p && p.id); headOf(who); skinOf(who); } }
+
+/* ------------------------------------------------------------------ his face in motion */
+
+// (the user's "슈팅할떄나 이럴때 얼굴 애니메이션 퀄리티 높게 만들어", 2026-12-25.) j.mien = the parts of the expressions on his face now (faces-act.js). For whom there is a sheet of them (`act`: four
+// expressions in 17 views each) and the ways from the calm face to each (`actMove`), the card pushes the points of his face to where they are now (between.js FLAT_FACE): that way he
+// purses, opens, shuts, and turns meanwhile. Without them he is as before: calm, and in joy while he cheers. h.act = { ready, lost, sizes (as h.sizes), far (edges), fields, fall }.
+/**
+ * So far round (degrees) his face is seen to move: from the first on it goes back to the calm one, at the second it is calm. (Most who shoot are seen from the side.) Past the last view of an
+ * expression, 80, that one goes on along the ways of the calm head: from the side a face hardly changes with the angle. PLAIN: the same without a graphics card, which has nothing past 80.
+ */
+const SEEN = [86, 100], PLAIN = [68, 80];
+/** The calm way beside the last view on the right and on the left (80 -> 85, 275 -> 280), and what s[0] of a part is more than 2 for: BEYOND + so many steps of 5 degrees along it. */
+const LAST = [16, 37], BEYOND = 10;
+/** Smaller than this (px to a unit) nobody sees his face move, or his lids. */
+const MOVES_FROM = 0.07, LIDS_FROM = 0.13;
+const waiting = []; let asking = false;
+/** His expressions are asked for when all the calm heads are here, those of one man after the other. */
+function wantActs(h) {
+  if (h.act || !h.ready || !h.ways || !['act', 'actWays', 'actMove'].every((k) => faceURL(h.person, k))) { nextActs(); return; }
+  h.act = { ready: false, lost: false, sizes: [], far: null, fields: null, fall: null, at: [] }; waiting.push(h); nextActs();
+}
+function nextActs() {
+  if (asking || !waiting.length) return; for (const h of heads.values()) if (!h.ready && !h.lost) return;
+  asking = true; const h = waiting.shift(); if (card && card.faces) later(() => { if (card) card.faces(); }, true);
+  bringActs(h).catch(() => { h.act.lost = true; }).then(() => { asking = false; nextActs(); });
+}
+const pictureOf = (person, kind) => new Promise((ok, no) => { const it = loadFace(person, kind, (good) => (good ? ok(it.img) : no(new Error(kind)))); if (!it) no(new Error(kind)); });
+const inTurn = (fn, last = true) => new Promise((ok, no) => later(() => { try { ok(fn()); } catch (err) { no(err); } }, last));
+const pixelsOf = (img) => { const w = img.naturalWidth, h = img.naturalHeight, c = sheet(w, h), g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0); return g.getImageData(0, 0, w, h).data; };
+async function bringActs(h) {
+  const A = h.act, [ways, move] = await Promise.all([pictureOf(h.person, 'actWays'), pictureOf(h.person, 'actMove')]), P = move.naturalWidth / COLS, rows = move.naturalHeight / P;
+  if (ways.naturalWidth !== COLS * POINTS || ways.naturalHeight !== ROWS * POINTS || P !== Math.round(P) || P < 16 || rows !== Math.round(rows) || rows < ROWS) throw new Error('act');
+  await inTurn(() => { const d = pixelsOf(ways), m = pixelsOf(move); A.far = edgesFrom(d, COLS); A.fields = fieldsFrom(h.px, d, m, COLS, P, rows); A.fall = fallsOf(m, P, rows); });
+  // the sheet, row by row: each piece a moment of its own beside the match
+  const url = faceURL(h.person, 'act'), file = fetches() ? await fetch(url).then((r) => { if (!r.ok) throw new Error(`${r.status}`); return r.blob(); }) : null, img = file ? null : await pictureOf(h.person, 'act');
+  if (img && !isSheet(img)) throw new Error('act');
+  const sizes = SIZES.map(([s]) => ({ s, pic: sheet(COLS * W * s, ROWS * W * s), made: [], at: null, cells: [] }));
+  for (let y = 0; y < ROWS; y++) {
+    const w = img ? img.naturalWidth : COLS * CELL_ACT, high = w / COLS;
+    const row = file ? await createImageBitmap(file, 0, y * high, w, high) : await inTurn(() => { const c = sheet(w, high); c.getContext('2d').drawImage(img, 0, -y * high); return c; });
+    for (let k = 0; k < SIZES.length; k++) await inTurn(() => { const [s, lit] = SIZES[k]; sizes[k].pic.getContext('2d').drawImage(bake(half(row, s), s, lit, -1, CRISP[k], 1).pic, 0, Math.round(y * W * s)); });
+    if (row.close) row.close();
+  }
+  // (his face begins to move only when the card can do it: until then its programs are being got ready, and he is as before)
+  for (let i = 0; i < 200 && card && !card.soft && !tooSlow && card.faces && card.faces() === false && card.facesComing(); i++) await new Promise((ok) => setTimeout(ok, 60));
+  A.sizes = sizes; A.ready = true;
+  // (and on the card once, for nothing: it is slow with what it has never seen)
+  for (let k = 1; k < SIZES.length; k++) await inTurn(() => { if (!moving(h)) return; const l = h.sizes[k], q = PARTS[0]; Object.assign(q, { e: SHOUT, k: 8 }); q.s[0] = 0; q.s[1] = 0.5; q.s[2] = 1; placed(h, q, l, null); const c = cellAt(l, 0); between(h, 0, Math.round(W * l.s), c, c, h.solid && card.deep ? lay3(k, 6, 0) : null, acting(h, 0, [q, null, null])); });
+}
+/** px: a cell of the sheet of his expressions. */
+const CELL_ACT = 128;
+/** How far (units) his chin goes down in each expression and view, from the pixels of `actMove`: the last 17 of joy. */
+const fallsOf = (d, P, rows) => Float32Array.from({ length: 5 * ACT_VIEWS }, (_, i) => { if (i >= rows * COLS) return 0; const w = (((i % ACT_VIEWS) * 10 - JOY_TO) * Math.PI) / 180, x = Math.floor(((AXIS + 44 * Math.sin(w)) * P) / CELL), y = Math.floor(((CHIN - 6) * P) / CELL); return Math.max(0, Math.min(18, (d[((Math.floor(i / COLS) * P + y) * COLS * P + (i % COLS) * P + x) * 4 + 1] - 128) / 7)); });
+/** The place of cell i on his fields: which = 0 the ways of the calm and the joy, 1 those of his expressions, 2 the ways from the calm face to them. */
+function fieldAt(A, which, i) {
+  const key = which * 128 + i; if (A.at[key]) return A.at[key];
+  const f = A.fields, n = which === 2 ? f.P : POINTS, x = (which === 1 ? COLS * POINTS : 0) + (i % COLS) * n, y = (which === 2 ? ROWS * POINTS : 0) + Math.floor(i / COLS) * n;
+  return (A.at[key] = new Float32Array([x / f.wide, y / f.high, n / f.wide, n / f.high]));
+}
+/** Whether the card can move his face now. */
+const moving = (h) => !!card && !card.soft && !tooSlow && !!h.ways && !!card.faces && card.faces();
+/** The parts of his face now, two expressions and the lids: { e, k = the view before, s = [how far on to the next one, how much, how late its picture comes in], and where they are for the card }. */
+const PARTS = [0, 1, 2].map(() => ({ e: 0, k: 0, over: 0, s: new Float32Array(3), a: null, b: null, v: null, m: null, n: null })), shown = [null, null, null], told = { fields: null, w: null, parts: shown };
+/** How late each picture comes in on the way (1 = as actMove says). */
+const LATE = [1, 0.3, 0.8, 1, 0.45];
+/** moves = his face is not calm; fall = so far (units) his chin is down for it. */
+let who = null, moves = false, fall = 0;
+const soft = (t) => { const k = Math.max(0, Math.min(1, t)); return k * k * (3 - 2 * k); };
+/** Looks what is on the face of j, whose view and size are known. */
+function express(j, h) {
+  shown[0] = shown[1] = shown[2] = null; moves = false; fall = 0;
+  const m = j.mien; if (j.acts !== h || !m || near < MOVES_FROM) return;
+  const d = view > 180 ? view - 360 : view, far = Math.abs(d); if (far >= SEEN[1]) return;
+  const g = 1 - soft((far - SEEN[0]) / (SEEN[1] - SEEN[0])), over = far > JOY_TO ? (d > 0 ? 1 : -1) * (far - JOY_TO) / 5 : 0, at = over ? (d > 0 ? ACT_VIEWS - 1 : 0) : (d + JOY_TO) / 10, k = over ? at : Math.min(ACT_VIEWS - 2, Math.floor(at)); let n = 0;
+  for (let e = 0; e < KINDS; e++) {
+    const v = m[e] * g, lids = e === BLINK; if (v < 0.02 || (lids ? near < LIDS_FROM : n > 1)) continue;
+    const q = PARTS[lids ? 2 : n]; q.e = e; q.k = k; q.over = over; q.s[0] = over ? BEYOND + over : at - k; q.s[1] = Math.min(1, v); q.s[2] = LATE[e]; shown[lids ? 2 : n++] = q; moves = true;
+    if (!lids) { const i = (e === JOY ? 4 : e) * ACT_VIEWS + k, f = h.act.fall; fall += v * (over ? f[i] : f[i + 1] * (at - k) + f[i] * (1 - at + k)); }
+  }
+}
+/** The number of its first cell: on the sheet of the expressions, or of the calm ones (joy). */
+const cellOfPart = (q) => (q.e === JOY ? ROUND : q.e * ACT_VIEWS) + q.k;
+/** Says where the pictures of the part q are: at the kept size l, or (big) among the large ones as far as they are here. */
+function placed(h, q, l, big) {
+  const A = h.act, joy = q.e === JOY, i = cellOfPart(q), from = joy ? l : A.sizes[h.sizes.indexOf(l)], set = big ? (joy ? big.cells : big.acts.has(q.e) ? big.acts.get(q.e).cells : null) : null;
+  q.a = (set && set.get(i)) || cellAt(from, i); q.b = q.s[0] > 0 && !q.over ? (set && set.get(i + 1)) || cellAt(from, i + 1) : q.a; q.v = q.over ? fieldAt(A, 0, LAST[q.over > 0 ? 0 : 1]) : fieldAt(A, joy ? 0 : 1, i);
+  const there = !joy || A.fields.rows > ROWS + 1, m = joy ? ACT_CELLS + q.k : i; q.m = fieldAt(A, 2, there ? m : STILL); q.n = q.over ? q.m : fieldAt(A, 2, there ? m + 1 : STILL);
+}
+/** A cell of the ways in which nothing goes anywhere. */
+const STILL = COLS * ROWS - 1;
+/** What the card is told of it, for the view v. */
+function acting(h, v, parts = shown) { told.fields = h.act.fields; told.w = fieldAt(h.act, 0, FROM[v]); told.parts = parts; return told; }
+
+/**
+ * The kept sizes: each man has a small picture of his own for as long as his face moves, made again when it has changed. (Kept by view, expression and strength there would
+ * be thousands.) So many are made in one picture of the match; the others show the one of a moment ago, but not for longer than two pictures.
+ */
+const FACES_AT_ONCE = 4, FINE_PARTS = [6, 12, 16, 20]; let facesMade = 0, facesAt = -1e9;
+function faceView(h, l, v) {
+  const k = h.sizes.indexOf(l), w = tip ? turnOf(v, k) : v, n = Math.round(W * l.s), j = who, o = j.own || (j.own = { pic: null, h: null, n: 0, key: -1, w: 0, tip: 0, at: 0, late: 0, aside: 0 }), t = performance.now();
+  let key = 0; for (let i = 0; i < 3; i++) { const q = shown[i]; key = key * 128 + (q ? 1 + q.e * 21 + Math.round(q.s[1] * FINE_PARTS[k]) : 0); } key = key * VIEWS * TIPS * 13 + deepKey(w, tip, leans);
+  const same = o.h === h && o.n === n && t - o.at < 120, show = () => { o.at = t; take(o.pic, l.s, o.aside, 0); return true; };
+  if (same && o.key === key) return show();
+  if (t - facesAt > PAUSE_MS) facesMade = 0; facesAt = t;
+  const turnedBy = Math.abs(((w - o.w + 540) % 360) - 180); if (facesMade >= Math.max(1, Math.min(FACES_AT_ONCE, Math.floor(3 / cost))) && same && o.late < 2 && turnedBy <= 5 && Math.abs(tip - o.tip) <= 4) { o.late += 1; return show(); }
+  for (const q of shown) if (q) placed(h, q, l, null);
+  const deep = isDeep(h), pic = between(h, w, n, cellAt(l, FROM[w]), cellAt(l, TO[w]), deep ? lay3(k, tip, (leans * LEANS) / DEG) : null, acting(h, w)); if (!pic) return false;
+  if (!o.pic || o.pic.width !== n) o.pic = sheet(n, n); const c = o.pic.getContext('2d'); c.clearRect(0, 0, n, n); c.drawImage(pic, 0, 0, n, n, 0, 0, n, n);
+  facesMade += 1; o.h = h; o.n = n; o.key = key; o.w = w; o.tip = tip; o.late = 0; o.aside = deep ? as.aside : 0; took(performance.now() - t); return show();
+}
+/** Without a graphics card: the drawn view of the expression that is strongest laid over the calm one. Small as he is there it does. */
+function plainFace(c) {
+  let q = null; for (const p of shown) if (p && (!q || p.s[1] > q.s[1])) q = p;
+  const l = head.sizes[levelOf(near)] || head.sizes[head.sizes.length - 1], far = Math.abs(view > 180 ? view - 360 : view), a = soft((q.s[1] - 0.25) / 0.45) * (1 - soft((far - PLAIN[0]) / (PLAIN[1] - PLAIN[0]))), k = q.k + (q.s[0] >= 0.5 && !q.over ? 1 : 0), v = (k * 10 - JOY_TO + 360) % 360;
+  if (!a) { choose(head, view, near, true); print(c); return; }
+  const i = FROM[v], o = cellOfPart(q) - q.k + k; take(l.pic, l.s, colOf(i) * W, rowOf(i) * W); print(c);
+  const was = c.globalAlpha; c.globalAlpha = was * a; take((q.e === JOY ? l : head.act.sizes[head.sizes.indexOf(l)]).pic, l.s, colOf(o) * W, rowOf(o) * W); print(c); c.globalAlpha = was;
+}
+/** The edge e of a head whose face moves: the cheeks go out. */
+function edgeMoved(j, h, e) {
+  let sum = 0; for (let i = 0; i < 2; i++) if (shown[i]) sum += shown[i].s[1]; if (sum < 0.1 || !h.act.far) return e;
+  const o = j.rimM; if (o && o.of === e && Math.abs(o.sum - sum) < 0.04 && Math.abs(o.fall - fall) < 0.3) return o.edge;
+  const A = h.far[FROM[view]], B = h.far[TO[view]], t = PART[view], by = tip ? asideOf(view, tip / DEG) : 0; let x0 = 0, x1 = 0, y0 = 0;
+  for (let k = 0; k < RAYS; k++) {
+    const calm = A[k] + (B[k] - A[k]) * t; let r = e.far[k];
+    for (let i = 0; i < 2; i++) { const q = shown[i]; if (!q) continue; const F = q.e === JOY ? h.far : h.act.far, c = cellOfPart(q); r += q.s[1] * (q.over ? F[c][k] - h.far[LAST[q.over > 0 ? 0 : 1] + (q.over > 0 ? 0 : 1)][k] : F[c][k] + (F[c + 1][k] - F[c][k]) * q.s[0] - calm); }
+    FAR[k] = r; const x = r * COS[k], y = r * SIN[k]; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y;
+  }
+  const edge = { x0: Math.max(-by, PAD + AXIS + x0 - 9), x1: Math.min(W - by, PAD + AXIS + x1 + 9), y0: Math.max(0, PAD + MIDDLE + y0 - 9), far: e.far };
+  j.rimM = { of: e, sum, fall, edge }; return edge;
+}
+
+/** The large views of the expression e at the size s, asked for a little ahead: only its own rows are unpacked, one after the other, its views made beside the match, and the rows thrown away. */
+function largeActs(h, e, s) {
+  const b = h.big, had = b && b.acts.get(e); if (!b || e === JOY || !h.act || !h.act.ready || !faceURL(h.person, 'actBig') || !fetches() || (had && had.s >= s)) return;
+  const o = { s, cells: had ? had.cells : new Map() }, still = () => h.big === b && b.acts.get(e) === o, first = e * ACT_VIEWS, front = first + (ACT_VIEWS >> 1), rows = [];
+  b.acts.set(e, o);
+  for (let y = rowOf(first); y <= rowOf(first + ACT_VIEWS - 1); y++) rows.push(y); rows.sort((p, q) => Math.abs(p - rowOf(front)) - Math.abs(q - rowOf(front)));
+  if (!b.file) b.file = fetch(faceURL(h.person, 'actBig')).then((r) => { if (!r.ok) throw new Error(`${r.status}`); return r.blob(); });
+  b.file.then(async (file) => {
+    for (const y of rows) {
+      if (!still()) return; const row = await createImageBitmap(file, 0, y * CELL_BIG, COLS * CELL_BIG, CELL_BIG);
+      for (let i = Math.max(first, y * COLS); i < Math.min(first + ACT_VIEWS, (y + 1) * COLS); i++) await inTurn(() => { if (!still()) return; const old = o.cells.get(i); if (old && card) card.drop(old.pic); o.cells.set(i, bake(row, s, 0.12, i)); }, false);
+      if (row.close) row.close();
+    }
+  }).catch(() => { b.file = null; });
+}
+const gone = (cells) => { if (card) for (const l of cells.values()) card.drop(l.pic); cells.clear(); };
+
 /** The large sheet of a player, for whom the camera comes near (a goal, an entrance): asked for a little ahead. Only three are kept, two on a small device. */
 const NEAR_MOST = (globalThis.navigator && navigator.deviceMemory <= 4) ? 2 : 3, NEAR_MS = 700, HOLD_MS = 6000, large = [];
 /** px: a cell of the large sheet. */
@@ -248,9 +398,9 @@ const TURN = [62, 61, 63, 60, 64, 59, 65, 58, 66, 57, 67, 56, 68, 55, 69, 54, 70
 /** px (more than 0) = so many device px his body's unit will have when the camera is there: his views are made at once in that size, and not in each one on the way to it. */
 export function sharpHead(person, px = 0) {
   const h = headOf(person); if (!h || !faceURL(person, 'turnBig')) return;
-  const k = (HEAD_H * px) / TALL, want = px > 0 ? LEVELS.find((l) => l >= k) || LEVELS[LEVELS.length - 1] : 0, ready = (b) => { if (b.want && b.src) { const s = Math.min(b.want, highOf(b) / CELL); for (const i of TURN) if (b.src[rowOf(i)]) ahead(b, i, s); } };
+  const k = (HEAD_H * px) / TALL, want = px > 0 ? LEVELS.find((l) => l >= k) || LEVELS[LEVELS.length - 1] : 0, ready = (b) => { if (b.want && b.src) { const s = Math.min(b.want, highOf(b) / CELL); for (const i of TURN) if (b.src[rowOf(i)]) ahead(b, i, s); largeActs(h, SHOUT, s); largeActs(h, BLINK, s); } };
   if (h.big) { h.big.seen = performance.now(); if (px > 0) h.big.hold = h.big.seen + HOLD_MS; if (want > h.big.want) { h.big.want = want; ready(h.big); } return; }
-  h.big = { src: null, want, cells: new Map(), asked: new Set(), seen: performance.now(), hold: px > 0 ? performance.now() + HOLD_MS : 0 };
+  h.big = { src: null, want, cells: new Map(), asked: new Set(), acts: new Map(), file: null, seen: performance.now(), hold: px > 0 ? performance.now() + HOLD_MS : 0 };
   const big = h.big, plainly = () => { const it = loadFace(person, 'turnBig', (ok) => { if (!ok || !isSheet(it.img) || h.big !== big) return;
     // (unpacked beforehand, away from the match: the first look at so large a picture would hold it up)
     const high = it.img.naturalHeight / ROWS, rows = Array.from({ length: ROWS }, (_, y) => y * high), plain = () => { big.src = rows.map((y) => { const c = sheet(it.img.naturalWidth, high); c.getContext('2d').drawImage(it.img, 0, -y); return c; }); };
@@ -260,7 +410,7 @@ export function sharpHead(person, px = 0) {
   }); };
   if (fetches()) rowsOf(faceURL(person, 'turnBig'), () => h.big === big, (l) => { big.src = l; ready(big); }).then((l) => { if (h.big !== big) l.forEach((b) => b.close()); }, () => { if (h.big === big) { big.src = null; plainly(); } }); else plainly();
   large.push(h);
-  if (large.length > NEAR_MOST) { const o = large.splice(oldest(large.length - 1), 1)[0], b = o.big; o.big = null; if (b) { for (const l of b.cells.values()) if (card) card.drop(l.pic); for (const l of b.src || []) if (l && l.close) l.close(); b.src = null; } }   // (null: a view of it that was still to be made ahead is not made any more)
+  if (large.length > NEAR_MOST) { const o = large.splice(oldest(large.length - 1), 1)[0], b = o.big; o.big = null; if (b) { gone(b.cells); for (const l of b.acts.values()) gone(l.cells); b.acts.clear(); b.file = null; for (const l of b.src || []) if (l && l.close) l.close(); b.src = null; } }   // (null: a view of it that was still to be made ahead is not made any more)
 }
 /** Whether nobody would see him blurred from near: his large sheet is here, or he has none that could come. */
 export const isSharp = (person) => { const h = headOf(person); return !h || h.lost || !faceURL(person, 'turnBig') || !!(h.big && h.big.src); };
@@ -291,12 +441,14 @@ function largeCell(b, i, s, now = true) {
 }
 const ahead = (b, i, s) => { const key = i + s / 10; if (b.asked.has(key)) return; b.asked.add(key); later(() => { b.asked.delete(key); if (b.src) largeCell(b, i, s, false); }); };
 
+const ahead2 = (b, i, s) => { const c = b.cells.get(i); if (!c || c.s < s) ahead(b, i, s); };
+
 /** The view v of h from the pictures a and b of its two neighbours, n x n px, on the canvas of the card; null without one. */
-function between(h, v, n, a, b, deep = null) {
+function between(h, v, n, a, b, deep = null, act = null) {
   if (!card || !h.ways) return null;
   const at = (i) => (h.at[i] = h.at[i] || partOf(i));
   if (deep) { const w = degOf(v) / DEG; deep.solid = h.solid; deep.sa = at(FROM[v]); deep.sb = at(TO[v]); deep.sy = Math.sin(w); deep.cy = Math.cos(w); deep.aside = asideOf(v, deep.pitch); deep.power[3] = h.mean[FROM[v]] + (h.mean[TO[v]] - h.mean[FROM[v]]) * PART[v] - SHADED; }
-  const pic = card(n, a, b, h.ways, at(FROM[v]), PART[v], PAD, CELL, deep); if (!pic) { card = undefined; later(askCard); } return pic || null;
+  const pic = card(n, a, b, h.ways, at(FROM[v]), PART[v], PAD, CELL, deep, act); if (!pic) { card = undefined; later(askCard); } return pic || null;
 }
 /** Where cell i lies on a whole sheet, and a picture that is one cell. */
 const partOf = (i) => new Float32Array([colOf(i) / COLS, rowOf(i) / ROWS, 1 / COLS, 1 / ROWS]), WHOLE = new Float32Array([0, 0, 1, 1]);
@@ -375,21 +527,25 @@ function takeLarge(h, v, k) {
   if (!h.big && nearRoom()) sharpHead(h.person);
   const b = h.big; if (b) b.seen = performance.now(); if (!b || !b.src) return false;
   const most = highOf(b) / CELL, s = Math.min(most, Math.max(b.want, LEVELS.find((l) => l >= k) || most)), i = FROM[v], o = TO[v];
-  let A = null, B = null; const deep = isDeep(h);
-  if ((PART[v] || deep) && card && h.ways) {
+  let A = null, B = null; const deep = isDeep(h), can = !!h.act && h.act.ready && moving(h), face = moves && can; if (can) { largeActs(h, BLINK, s); for (const q of shown) if (q) { if (q.e === JOY) { ahead2(b, ROUND + q.k, s); if (!q.over) ahead2(b, ROUND + q.k + 1, s); } else largeActs(h, q.e, s); } }
+  if ((PART[v] || deep || face) && card && h.ways) {
     const beside = (n) => (i >= ROUND ? Math.max(ROUND, Math.min(CELLS - 1, n)) : (n + ROUND) % ROUND);
-    for (const n of [beside(o + 1), beside(i - 1)]) { const c = b.cells.get(n); if (!c || c.s < s) ahead(b, n, s); }
-    A = largeCell(b, i, s); B = o === i ? A : largeCell(b, o, s);
+    // (when nothing of the calm face is left, he cheers, its large views are not needed: what is there does)
+    const less = h.sizes[h.sizes.length - 1], full = face && (shown[0] ? shown[0].s[1] : 0) + (shown[1] ? shown[1].s[1] : 0) > 0.93; let most = null;
+    if (full) { A = b.cells.get(i) || null; B = b.cells.get(o) || null; } else { for (const n of [beside(o + 1), beside(i - 1)]) ahead2(b, n, s); A = largeCell(b, i, s); B = o === i ? A : largeCell(b, o, s); }
+    for (const c of [A, B]) if (c && (!most || c.s > most)) most = c.s;
+    if (face) for (const q of shown) if (q) { placed(h, q, less, b); for (const c of [q.a, q.b]) if (c.s && (!most || c.s > most)) most = c.s; }
     // (one of them is still to be made: for this one picture its place is taken by the largest of the kept ones. They need not be of one size)
-    if (A || B) { const less = h.sizes[h.sizes.length - 1], m = A && (!B || A.s >= B.s) ? A : B, t = performance.now(), pic = between(h, v, m.pic.width, A || cellAt(less, i), B || cellAt(less, o), deep ? lay3(FINELY.length - 1, tip, lean) : null); if (pic) { take(pic, m.s, deep ? as.aside : 0, 0); if (deep) since = t; return true; } }
+    if (most) { const t = performance.now(), pic = between(h, v, Math.round(W * most), A || cellAt(less, i), B || cellAt(less, o), deep ? lay3(FINELY.length - 1, tip, lean) : null, face ? acting(h, v) : null); if (pic) { take(pic, most, deep ? as.aside : 0, 0); if (deep) since = t; return true; } }
     return false;
   }
   A = B = largeCell(b, nearest(v), s);
   const l = PART[v] < 0.5 ? A || B : B || A; if (l) take(l.pic, l.s, 0, 0); return !!l;
 }
 /** Chooses it for k device pixels to a unit of the sheet: never shrunk to less than half and, when his large sheet is here, not blown up. */
-function choose(h, v, k) {
+function choose(h, v, k, calm = false) {
   let l = h.sizes[levelOf(k)]; if (!l) { if (takeLarge(h, v, k)) return; l = h.sizes[h.sizes.length - 1]; }
+  if (moves && !calm && faceView(h, l, v)) return;
   const p = isDeep(h) ? deepView(h, l, v) : PART[v] ? smallView(h, l, v) : null; if (p) { take(p, l.s, p.aside || 0, 0); return; }
   const i = nearest(v); take(l.pic, l.s, colOf(i) * W, rowOf(i) * W);
 }
@@ -399,13 +555,16 @@ function choose(h, v, k) {
 /** How far the middle of the head is from the root of the neck, in parts of the way from the chest to the drawn head; that way, stretched (m of his body). */
 const NECK_LEN = 0.265, OUTWARD = ((END - 2 - MIDDLE) * HEAD_H) / TALL / (NECK_LEN * 0.92);
 // where the head of the man that is being printed lies (one man at a time)
-let head = null, view = 0, edge = null, tip = 0, lean = 0, leans = 0, sway = 0, ca = 1, sa = 0, q = 1, mx = 0, my = 0, foot = END, near = 1;
+let head = null, view = 0, edge = null, tip = 0, lean = 0, leans = 0, sway = 0, ca = 1, sa = 0, q = 1, mx = 0, my = 0, foot = END, bare = END, near = 1;
 /** Looks once where his head is: j his joints, h the head, px device pixels a metre of the pitch. */
 export function aimHead(j, h, px) {
   const u = j.u, vx = (j.x[3] - j.x[1]) / u, vy = (j.y[3] - j.y[1]) / u, wide = Math.min(1, Math.abs(vx) / NECK_LEN), len = Math.hypot(vx, vy) / NECK_LEN;
   // the angle from the neck to the head. Whoever bends down towards us has a short neck on the picture that points nowhere: then his head stays upright
   const roll = j.roll || 0, a = Math.atan2(vx, -vy + 0.6 * NECK_LEN * (1 - wide)) + roll;
-  head = h; view = viewOf(j); ca = Math.cos(a); sa = Math.sin(a); q = (HEAD_H * u) / TALL; near = q * px;
+  head = h; who = j;
+  // (his face begins to move when he is seen for the first time, or else out of a calm moment: nobody changes before our eyes)
+  const m = j.mien, acts = !!h.act && h.act.ready && !!m; if (!acts) j.acts = null; else if (j.acts !== h && (j.acts === undefined || (!j.glad && m[EFFORT] + m[SHOUT] + m[2] + m[JOY] < 0.15))) j.acts = h;
+  view = viewOf(j, j.acts === h); ca = Math.cos(a); sa = Math.sin(a); q = (HEAD_H * u) / TALL; near = q * px;
   // (leaning sideways he turns about the root of his neck)
   const wx = roll ? vx * Math.cos(roll) - vy * Math.sin(roll) : vx, wy = roll ? vx * Math.sin(roll) + vy * Math.cos(roll) : vy;
   mx = j.x[1] + wx * u * OUTWARD; my = j.y[1] + wy * u * OUTWARD;
@@ -417,7 +576,8 @@ export function aimHead(j, h, px) {
   tip = j.tip = p ? stepOf(p, j.tip, FINELY[n]) : 0;
   if (tip < 0) foot = Math.max(foot, Math.min(END, chinOf(view, tip) + 4));
   lean = a; j.lean = stepOf(a * DEG, j.lean, LEANS); leans = lighting ? ((Math.round(j.lean / LEANS) % 12) + 12) % 12 : 0;
-  edge = edgeNow(j, tip ? turnOf(view, n) : view);
+  express(j, h); bare = foot; if (fall > 0) foot = Math.min(END, foot + fall);
+  edge = edgeNow(j, tip ? turnOf(view, n) : view); if (moves) edge = edgeMoved(j, h, edge);
   sway = n > 2 && j.sway ? Math.max(-1, Math.min(1, j.sway)) * LOOSE : 0;
 }
 /** His edge now. So many new tilted ones are made in one picture; the others keep theirs until the next, as long as it is not further off than this (degrees). */
@@ -432,9 +592,10 @@ const rimOff = (j, v) => ((v >= GLAD) !== (j.rimV >= GLAD) ? 999 : Math.max(Math
 const LOOSE = 6, HANGS = [74, 44];
 const lay = (c) => { c.save(); c.transform(ca * q, sa * q, -sa * q, ca * q, mx, my); };
 /** Whether his neck is seen: then skin is in the opening of his shirt and a collar round it. */
-export const neckSeen = () => foot > CHIN + 14;
+export const neckSeen = () => bare > CHIN + 14;
 /** The head itself. */
 export function headFace(c) {
+  if (moves && !moving(head)) { plainFace(c); return; }
   choose(head, view, near); print(c);
   // (what a large one costs is known when it has been laid down)
   if (since) { tookBig(performance.now() - since); since = 0; }
@@ -443,7 +604,7 @@ export function headFace(c) {
 export function headChin(c) {
   const a = degOf(view) / DEG, sy = Math.sin(a), cy = Math.cos(a); if (tip > -1 || near < CHIN_FROM || cy < 0.1 || !from) return;
   c.save(); lay(c); c.beginPath(); let first = 0, last = 0;
-  for (let k = -8; k <= 8; k++) { const t = (k * Math.PI) / 16, f = 46 * Math.cos(t), s = 43 * Math.sin(t); tilted(AT, f * sy + s * cy, -NOD.jaw + NOD.falls * f - 1, f * cy - s * sy, sy, cy, tip / DEG); if (k === -8) { first = AT[0]; c.moveTo(AT[0], AT[1]); } else c.lineTo((last = AT[0]), AT[1]); }
+  for (let k = -8; k <= 8; k++) { const t = (k * Math.PI) / 16, f = 46 * Math.cos(t), s = 43 * Math.sin(t); tilted(AT, f * sy + s * cy, -NOD.jaw + NOD.falls * f - 1 + fall, f * cy - s * sy, sy, cy, tip / DEG); if (k === -8) { first = AT[0]; c.moveTo(AT[0], AT[1]); } else c.lineTo((last = AT[0]), AT[1]); }
   c.lineTo(last, 0); c.lineTo(first, 0); c.closePath(); c.restore(); c.clip(); print(c); c.restore();
 }
 /** From this size on (px to a unit) it is seen. */

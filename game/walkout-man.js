@@ -10,6 +10,7 @@
 import { LABS } from './data.js';
 import { Actors } from './view/actors.js';
 import { JOINT, KZ, ballTurn, hash, inksOf, joints, lookOf, poseOf, solve } from './view/figure.js';
+import { EFFORT, JOY, Mien } from './view/faces-act.js';
 import { headComing, headOf, sharpHead, skinOf } from './view/heads.js';
 
 const DOWN = Math.PI / 2;                       // towards us
@@ -149,6 +150,8 @@ export function createMan(card) {
   const stage = new Actors(), body = stage.men[0], O = gk ? BOX : MID;
   stage.men = [body]; body.gk = gk; body.wear({ id }, slot);
   const j = joints(), root = { x: 0, y: 0 }, ball = { on: false, X: 0, Y: 0, r: 0.86, m: ballTurn(), depth: 0, z: 0, trail: [] };
+  // (before his card he blinks, and has a small smile or a look that means it, always the same man the same)
+  const mien = new Mien(hash(`face${id}`) % 1000 / 1000), smiles = !gk && hash(`smile${id}`) % 5 > 1;
   let turned = 0, stood = NaN, hair = 0, clip = '', at = 0, stance = stanceOf(card, look);
   stage.joy = () => (clip === 'kneel' ? 'knees' : clip);
   const still = poseOf(STANCE[stance]);
@@ -175,20 +178,21 @@ export function createMan(card) {
       if (t > at || !f) for (let i = 1; i <= n; i++) { f = frame(from + ((t - from) * i) / n); stage.update(f, (f.tick / 60) * 1000); }
       at = t;
       j.x.set(body.j.x); j.y.set(body.j.y); j.d.set(body.j.d); j.z.set(body.j.z);
-      for (const k of ['u', 'w', 'sx', 'sy', 'tx', 'ty', 'fx', 'fy', 'face', 'hx', 'hy', 'up', 'nod', 'glad', 'pitch', 'roll', 'sway']) j[k] = body.j[k];
+      for (const k of ['u', 'w', 'sx', 'sy', 'tx', 'ty', 'fx', 'fy', 'face', 'hx', 'hy', 'up', 'nod', 'glad', 'pitch', 'roll', 'sway', 'mien']) j[k] = body.j[k];
       // how far his body lies from where he stands on the pitch belongs to the picture (a dive goes for the ball)
       root.x = f.players[0].x; root.y = f.players[0].y;
       const B = stage.ball; ball.on = f.seen; ball.X = B.X; ball.Y = B.Y; ball.r = B.r; ball.z = B.z; ball.m = B.m; ball.held = B.mode[0] === 'h'; ball.depth = B.mode[0] === 'h' ? 0 : B.y - root.y; ball.before = stage.before(body); root.sx = root.x - O.x; root.sy = root.y - O.y; root.v = body.v; root.trod = body.trod || 0;
     },
     /** He stands before his card, t seconds: he breathes. up 0..1 = how far he has lifted his head; a = where he faces, look = where he looks from there (rad, + = to the left of the picture). */
     stand(t, { up = 1, a = DOWN + 0.1, look: to = 0 } = {}) {
-      if (!stands) { stands = true; dress(); j.glad = 0; j.bob = 0; stood = NaN; hair = 0; }
+      if (!stands) { stands = true; dress(); j.glad = 0; j.bob = 0; j.mien = mien.w; mien.place(); stood = NaN; hair = 0; }
       const p = still.slice ? still.slice() : new Float64Array(still), b = Math.sin(t * 1.9), n = Math.sin(t * 0.7 + 1);
       p[0] += 0.004 * b - 0.004; p[3] += 0.012 * b; p[7] += 0.62 * (1 - up) + 0.02 * n; p[8] = to - 0.1; p[20] += 0.018 * b; p[23] += 0.018 * b; p[4] += 0.008 * n;
       solve(p, 0, 0, a, j, { tall: look.tall, wide: look.wide });
       // his eyes come up to us from the ground; in the middle of a quick turn his chin goes down a little, and his hair comes after
-      const dt = t - stood, way = a + to, v = dt > 0 && dt < 0.2 ? (way - turned) / dt : 0; turned = way; stood = t; hair += (clamp(v / 6, -1, 1) - hair) * (1 - Math.exp(-clamp(dt || 0, 0, 0.2) / 0.05));
+      const dt = t - stood, way = a + to, passed = dt > 0 && dt < 0.2 ? dt : 0, v = dt > 0 && dt < 0.2 ? (way - turned) / dt : 0; turned = way; stood = t; hair += (clamp(v / 6, -1, 1) - hair) * (1 - Math.exp(-clamp(dt || 0, 0, 0.2) / 0.05));
       j.pitch = lerp(-0.36, 0.02, up) - 0.09 * smooth((Math.abs(v) - 1) / 3.5) + 0.012 * b; j.roll = 0.03 * n * (1 - Math.min(1, Math.abs(v))); j.sway = Math.abs(hair) < 0.004 ? 0 : hair;
+      mien.rest(passed, smiles ? JOY : EFFORT, (smiles ? 0.34 : 0.3) * smooth((up - 0.35) / 0.6));
       root.x = root.y = 0; ball.on = stance === 'ball' || stance === 'under'; ball.held = stance === 'under'; ball.r = 0.8; ball.z = 0; ball.depth = 0;
       if (stance === 'ball') { ball.X = j.x[JOINT.RB] - 0.05; ball.Y = j.y[JOINT.RB] + 0.72; ball.before = false; }
       if (stance === 'under') { ball.X = (j.x[JOINT.RH] + j.x[JOINT.RE]) / 2 + (j.x[JOINT.RS] > j.x[JOINT.LS] ? 0.1 : -0.1) * -1; ball.Y = j.y[JOINT.RH] - 0.1; ball.before = false; }

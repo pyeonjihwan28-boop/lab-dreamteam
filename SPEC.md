@@ -3434,6 +3434,16 @@ MOM 티켓 1,500 in its DEC-0014 section).
   - Contact: shoulders that meet (nearer than 1.35 m, closing at over 2.4 m/s) throw both men away from each other by speed and build; beside each other they feel for each other with an arm.
   - Everybody has his own way (`ownWay`): between two of eleven measured runners by a hash of his id, his build and OVR; small lasting differences. Late in the match all run a little heavier (`m.worn`), a good one less.
   - Who waits shifts his weight, moves his arms and now and then a foot. "Reduce motion" makes the swaying smaller; whom the picture does not show keeps his arms still, his feet go on.
+- **Faces that act** (2026-12-25, the user's "슈팅할떄나 이럴때 얼굴 애니메이션 퀄리티 높게 만들어"): `view/faces-act.js` says for every man of the match which expressions he wears and how strongly (`Mien`,
+  `j.mien` = effort, shout, regret, lids, joy, 0..1): a shot = brows gather, whole effort from before the contact to 0.1 s after it, then breath, then hope; headers, tackles, dives, falls, sprints, penalties, goals
+  (joy and shouts by turns, regret of the others), what an event does to a man (`Actors.hear`: missed, post, saved, ball lost, penalty), a call for the ball, a blink every 2 to 6 s whether he stands, walks or runs, and about every second time he throws his head round. It goes by the time of the match, so a
+  replay in slow motion shows the same face slower; at most 0.25 of an expression in one picture; two expressions at most, together one face; no two men in step. "Less motion" (움직임 줄이기): weaker, no turns of joy and shout.
+  Picture only: the match does not know of it.
+  Pictures of a player for it (`faces-list.js`, all or none; `actBig` may be missing): `act` (9 x 8 cells of 128 px: effort, shout, regret, shut lids x 17 views, 80 left to 80 right; cell = 17e + k), `actBig` (384 px),
+  `actWays` (between the views, as `ways`), `actMove` (32 points a cell, 16 to 64 allowed: the way of every point from the calm face to that expression, (value - 128) / 7 units, read in the middle of the way; blue = when that
+  point changes from one picture to the other; a 9th and 10th row, if there, the same for joy). The card pushes the points and lays the pictures over each other afterwards (`between.js` FLAT_FACE), so a mouth opens and lids come down;
+  from 68 to 80 degrees round it fades to the calm face. They come after all the calm heads, one man after the other, in small pieces; each man has one picture of his own for it (at most 4 made anew in one picture), large
+  cells only for the men sharpHead asked for, and only of the expressions they wear. Without a card: the drawn view of the strongest expression over the calm one. A player without these pictures is drawn as before.
 - 2026-12-23 Eyes (`actors.js watch`, the user's "이동방향을 바라봤다가 공방향 바라봤다가 반복"): who runs looks along his way (0.55-1.1 s) and at the ball
   (0.7-1.5 s) by turns, the man with the ball ahead and down to it; who stands, acts, or has the ball coming at him watches the ball. The head turns
   through every angle between, first the head and then the body, never further than 1.45 rad from the chest we see, and does not swing with the shoulders.
