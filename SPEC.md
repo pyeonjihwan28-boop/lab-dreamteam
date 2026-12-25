@@ -3419,6 +3419,25 @@ MOM 티켓 1,500 in its DEC-0014 section).
   - The neck (`NECK`): a quick start and a soft landing, 60 degrees at about 290 a second, never by itself over 510 (over 573 not even when the chest takes the head along); what it looks at it holds 0.25 s at least; what moves less than 7
     degrees is followed by the eyes alone; 74 degrees from the middle of the chest at most, then the chest comes along (`twist`), and in a sharp turn the head goes first (`actors.js SETS_OFF`, `OWL`).
     Header and dive keep their own tilt (`moves.js` nod). All follows from the ticks of the frames, never from the clock on the wall.
+- **How the men move** (2026-12-25, the user asked for the movement of the big football games; the principle only, all numbers and code are ours). `view/gait.js` says where the feet are, `view/motion.js` how the body goes
+  over them, `view/motion-data.js` holds the numbers (8 KB; fitted by us to open motion capture, credits in `game/MOTION-CREDITS.txt`), `view/actors.js` joins them, `view/moves.js` keeps the acts. Picture only: the match does not
+  know of it, the same seed gives the same match, and a command is seen in the next picture as before.
+  - Steps: eight measured gaits from a stroll to a sprint and backwards, mixed by speed (a body does at v / 1.5 what a real one does at v: the pitch is 1.5 times as large) and by the angle between his way and his chest. A foot
+    that is down keeps its spot of the grass; one that comes down has no speed left against it. With the ball his better foot reaches out for it.
+  - Weight: the lean is made by where the feet are put (`m.put`): outside of a curve, before him when he stops, behind him when he sets off; short quick steps and lower hips then. Trunk and hips go on springs that are worked out, not
+    added up, so 60 and 144 pictures a second show the same. The hips stay where the match has him.
+  - Acts: what he was runs out into the act with the speed it had (`goOver`), legs first, trunk and arms later. The leg that strikes goes one way from where it is to the ball and is there at the contact (`strike`); how far it goes on
+    follows from the speed of the ball and its direction (`through`), and he lands on it.
+  - A kick with less than 0.1 s to its contact has no swing back: leg and arms go straight there (`strike`, `armsOn`). With more time the leg goes back first, as in the entrance of a player (`walkout-man.js`).
+  - The hips do not sit down for a leg in the air: a foot that is too far comes nearer (`Body.reach`), and for a foot that stands they sink at 2.8 m/s at the most (`SINKS`).
+  - A jump (`leap`): his feet are his own steps until he takes off; one leg trails, the other knee goes up, after the contact both come forward under him, and his own steps take over when he lands (`flies`).
+  - Contact: shoulders that meet (nearer than 1.35 m, closing at over 2.4 m/s) throw both men away from each other by speed and build; beside each other they feel for each other with an arm.
+  - Everybody has his own way (`ownWay`): between two of eleven measured runners by a hash of his id, his build and OVR; small lasting differences. Late in the match all run a little heavier (`m.worn`), a good one less.
+  - Who waits shifts his weight, moves his arms and now and then a foot. "Reduce motion" makes the swaying smaller; whom the picture does not show keeps his arms still, his feet go on.
+- 2026-12-23 Eyes (`actors.js watch`, the user's "이동방향을 바라봤다가 공방향 바라봤다가 반복"): who runs looks along his way (0.55-1.1 s) and at the ball
+  (0.7-1.5 s) by turns, the man with the ball ahead and down to it; who stands, acts, or has the ball coming at him watches the ball. The head turns
+  through every angle between, first the head and then the body, never further than 1.45 rad from the chest we see, and does not swing with the shoulders.
+  Whose pass it is (`ball.to`) keeps his eyes on it. Picture only: the match does not know of it.
 - 2026-12-23 Replay (`show.js replay`, the user's "리플레이 골대가 반대로 나오는 문제"): every replay is seen from the side of the match, so the ball goes
   into the same goal again. The picture from the stand opposite is gone; the three pictures are close beside the ball, wide with the goal in it, at the goal mouth.
 - 2026-12-23 Packs (`walkout.js packPick`): shop packs and 승리 팩 have the entrance of a draft spin: the new card with the highest OVR, and every 스타 and

@@ -75,8 +75,9 @@ test('a foot that is down stays on its blade of grass: at any speed at least hal
 });
 
 test('steps come from the ground he covers, not from the clock', () => {
-  const count = (v, metres) => { let steps = 0, was = [true, true]; walk(metres / v, (t) => [20 + v * t, 51, v, 0, 0], (A, m) => { m.feet.forEach((ft, s) => { if (ft.on && !was[s]) steps += 1; was[s] = ft.on; }); }); return steps; };
-  for (const v of [5, 9, 13]) { const want = (2 * 60) / stride(v), got = count(v, 60); assert.ok(Math.abs(got - want) <= 2, `${v} m/s: ${got} steps for ${want.toFixed(1)}`); }
+  let own = 1;   // (every man has a length of step of his own)
+  const count = (v, metres) => { let steps = 0, was = [true, true]; walk(metres / v, (t) => [20 + v * t, 51, v, 0, 0], (A, m) => { own = m.way.step; m.feet.forEach((ft, s) => { if (ft.on && !was[s]) steps += 1; was[s] = ft.on; }); }); return steps; };
+  for (const v of [5, 9, 13]) { const got = count(v, 60), want = (2 * 60) / (stride(v) * own); assert.ok(Math.abs(got - want) <= 2, `${v} m/s: ${got} steps for ${want.toFixed(1)}`); }
   assert.ok(stride(13) > 2 * stride(3) && share(3) > 0.5 && share(13) < 0.35);
   // who stands does not step at all
   let steps = 0; walk(3, () => [60, 51, 0, 0, 0.4], (A, m, t) => { if (t > 0.5 && m.feet.some((ft) => !ft.on)) steps += 1; });
