@@ -123,5 +123,31 @@ test('without a picture there is no story, and the result comes at once', () => 
   assert.equal(show.frame(f, 0), f); assert.equal(show.skippable, false); show.setTeams([], []); show.end({ score: [1, 0] }, () => { done = 1; }); assert.equal(done, 1); show.destroy();
 });
 
+
+test('HYPERLAB plays just the decisive part of recorded goals, never in live play or reduced motion', () => {
+  let pictures=0;
+  run(goalSeed,(f,d,q)=>{
+    q.view.preparePov=()=>{};
+    if(!d.pov) return;
+    pictures++;
+    assert.equal(f.phase,'goal');
+    assert.ok(q.show.skippable);
+    assert.equal(d.pov.who,q.show.goal.who);
+    assert.ok(d.tick>=d.pov.from-1 && d.tick<=d.pov.to+1);
+    assert.ok(q.show.goal.film.first>0);
+  });
+  assert.ok(pictures>25);
+  run(goalSeed,(f,d,q)=>{q.view.preparePov=()=>{};assert.ok(!d.pov);},{reduced:()=>true});
+});
+test('alternate eligible slow pieces choose the keeper for saves, shooter for misses',()=>{
+  const {show,view}=stage();
+  view.preparePov=()=>{};
+  show.tape.keep({...frameOf(createMatch({seed:3})),tick:300});
+  const shot=(moment,strike=320)=>show.shots([['slow','both',1.6,'']],{by:1,gk:13,tick:348,strike,from:314,moment,e:{name:'miss'}})[0];
+  assert.equal(shot('save').pov.who,13);
+  assert.ok(!shot('save').pov);
+  assert.equal(shot('miss').pov.who,1);
+  assert.ok(!shot('miss',null).pov);
+});
 console.log(`\n${n} passed, ${bad} failed`);
 if (bad) process.exitCode = 1;

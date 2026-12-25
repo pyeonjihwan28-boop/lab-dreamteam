@@ -101,6 +101,7 @@ class Show {
     this.teams = null; this.names = ['', '']; this.phase = ''; this.tick = NaN; this.seen = 0; this.tape = new Tape(); this.kick = 0;
     this.intro = null; this.goal = null; this.last = null; this.late = null; this.chipOff = 0; this.cutAt = null; this.time = 0; this.tried = 0;
     this.chance = null; this.shot = null; this.rests = 0; this.held = null; this.due = null; this.shown = false; this.heldN = 0; this.heldAt = -Infinity; this.pk = null; this.own = false; this.ways = {};
+    this.slowCount = { save: 0, miss: 0 };
     this.spin = Math.floor(Math.random() * 4);   // (a match has a story or two: they shall not begin with the same one in every match)
     if (!this.on) return;
     this.dir = new Director({ view, tape: this.tape, reduced, strap: (say, s) => this.strap(say, s), again: (e) => { view.cue(e); if (sound) sound.event(e); } });
@@ -276,7 +277,7 @@ class Show {
     const act = saved && f.players[e.actor].act, worth = worthOf(e, shot, !!act && act.kind === 'dive'), waits = this.hold !== null;
     if (!waits && !this.self) return;
     if (waits && (worth < HELD.worth || !this.may(f))) return;
-    const c = { e, worth, by, gk: (by < N ? 2 * N : N) - 1, from: shot ? Math.max(shot.tick - 0.12 * TICK_HZ, e.tick - 0.72 * TICK_HZ) : e.tick - 0.6 * TICK_HZ, tick: e.tick, moment: saved ? 'save' : 'miss' }, way = this.way(c.moment, waits ? 'held' : 'free', c, f) || this.plain(c, waits ? 'held' : 'free');
+    const c = { e, worth, by, strike: shot && shot.by === by ? shot.tick : null, gk: (by < N ? 2 * N : N) - 1, from: shot ? Math.max(shot.tick - 0.12 * TICK_HZ, e.tick - 0.72 * TICK_HZ) : e.tick - 0.6 * TICK_HZ, tick: e.tick, moment: saved ? 'save' : 'miss' }, way = this.way(c.moment, waits ? 'held' : 'free', c, f) || this.plain(c, waits ? 'held' : 'free');
     if (!way) return;
     c.way = way; this.chance = c; this.fetch(way.way, c);
   }
@@ -307,7 +308,18 @@ class Show {
     const right = c.by < N, x = right ? FIELD.w : 0, words = c.moment === 'save' ? ['선방', '막힌 슛'] : c.moment === 'miss' ? ['', c.e.name === 'miss' ? '빗나간 슛' : '골대 맞은 슛'] : ['실점', ''];
     return way.map(([kind, whom, s, mood]) => {
       if (kind === 'stand') return { kind, s, at: right ? FIELD.w - 34 : 34 };
-      if (kind === 'slow') return { kind, s, from: c.from, rate: 0.45, at: x };
+      if (kind === 'slow') {
+        const slow = { kind, s, from: c.from, rate: 0.45, at: x };
+        const keep = c.moment === 'save', who = keep ? c.gk : c.by;
+        if (this.view.preparePov && !this.reduced() && c.strike != null && c.strike >= this.tape.from &&
+            c.tick - c.strike <= 1.4 * TICK_HZ && this.slowCount[c.moment]++ % 2 === 0) {
+          const from = Math.max(this.tape.from, c.strike - 0.22 * TICK_HZ);
+          const pov = { who, keep, strike: c.strike, side: right ? 1 : 0, from, to: c.tick };
+          this.view.preparePov(pov);
+          return { ...slow, from, rate: (c.tick - from) / (s * TICK_HZ), title: 'hyperlab', small: this.nameOf(who) + ' 시점', pov };
+        }
+        return slow;
+      }
       if (kind === 'two') return { kind, s, mood, who: c.by, with: c.gk };
       const who = this.whom(whom, c); return { kind, s, mood, who, say: this.card(who, words[whom === 'gk' ? 0 : whom === 'by' ? 1 : 2] || '') };
     });
@@ -387,11 +399,23 @@ class Show {
     if (!own && who >= 0 && this.view.soon && !this.reduced()) { this.view.soon(who, this.faceZoom()); this.soon(who, 'joy'); }
   }
   /** How near the picture goes for the face of the scorer. */
+  /** From when on the picture goes near the scorer (s after the goal): when his celebration allows it (cele.js: near). */
+  nearFrom() { const t = this.view.nearFrom ? this.view.nearFrom() : NaN; return t > 0 ? t : GOAL_S.face; }
   faceZoom() { const s = this.view.size(); return Math.max(FACE.w / s.w, FACE.h / s.h); }
 
   /** Impact, a breath, the scorer and his mates (or, when it went in on my side, my keeper), then the way it came about once more. */
   scored(f, now, dt) {
     const g = this.goal, t = (f.tick - g.tick) / TICK_HZ, against = this.me >= 0 && g.side !== this.mine, far = this.view.size().w, close = far > 80 ? 0.54 : 0.74;
+    // Tape.keep has received the goal by now. Require its real shot, never an inferred touch.
+    if (g.again && !g.own && g.who >= 0 && !this.reduced() && this.view.preparePov && !g.checked && t >= 0) {
+      g.checked = true;
+      const shot = this.tape.events.findLast(e => e.tick <= g.tick && SHOTS.includes(e.name));
+      if (shot && shot.actor === g.who && g.tick - shot.tick < 1.8 * TICK_HZ && shot.tick - this.tape.from >= 0.9 * TICK_HZ) {
+        g.pov = { who: g.who, side: g.right ? 1 : 0, strike: shot.tick, keep: false,
+          from: shot.tick - 0.48 * TICK_HZ, to: g.tick + 0.42 * TICK_HZ };
+        this.view.preparePov(g.pov);
+      }
+    }
     if (!g.said && t > (this.reduced() ? 0 : 0.35)) { g.said = true; this.tell(f, against); }
     if (t >= STOPS.goal - GOAL_S.cut && this.cutAt === null) this.cutAt = now + Math.max(0, STOPS.goal - t) * 1000;
     if (g.again && t >= GOAL_S.joy - leadOf('full') && !g.cut) { g.cut = true; this.titled(now + Math.max(0, GOAL_S.joy - t) * 1000, 'replay', { form: 'full' }); }
@@ -399,16 +423,22 @@ class Show {
     if (this.reduced()) return f;
     const eye = g.eye, home = { x: g.right ? FIELD.w - 6 : 6, y: FIELD.h / 2, zoom: Math.min(eye.zoom, close * 1.5) };
     if (t < GOAL_S.hit) return { ...f, cam: eye.go({ x: mix(eye.x, home.x, 0.4), y: eye.y, zoom: home.zoom }, dt, 0.5) };
-    if (!g.own && g.who >= 0 && t >= GOAL_S.face) {
+    if (!g.own && g.who >= 0 && t >= this.nearFrom()) {
       // (then his close-up over it, as in the director's stories; it is there until the word of the replay, or the cut, covers the stage)
-      const V = this.view, m = V.headOf(g.who), has = !!V.pictured && V.pictured(g.who, 'joy'), end = g.again ? GOAL_S.joy : STOPS.goal, shot = -1000 - g.goals.length;
-      if (has && t < GOAL_S.pic) V.behind(g.who, shot, 'joy');
-      if (has && !g.pic && t >= GOAL_S.pic && end - t > 0.7) g.pic = { i: g.who, shot, mood: 'joy', kind: 'face', from: t };
+      const picAt = Math.max(GOAL_S.pic, this.nearFrom() + 0.22), V = this.view, m = V.headOf(g.who), has = !!V.pictured && V.pictured(g.who, 'joy'), end = g.again ? GOAL_S.joy : STOPS.goal, shot = -1000 - g.goals.length;
+      if (has && t < picAt) V.behind(g.who, shot, 'joy');
+      if (has && !g.pic && t >= picAt && end - t > 0.7) g.pic = { i: g.who, shot, mood: 'joy', kind: 'face', from: t };
       const P = has && g.pic, near = P ? { i: P.i, shot, mood: 'joy', kind: 'face', t: t - P.from, s: end - P.from, a: lim((t - P.from) / PICTURE.in, 0, 1) } : null, F = has ? FRAMES.face : null, s = V.size(), z = F ? Math.max(F.w / s.w, F.h / s.h) : this.faceZoom();
       return { ...f, face: 1, near, cam: eye.go({ x: m.x + (F ? V.facing(g.who, 'joy') * 0.034 * s.w * z : 0), y: m.y + (F ? F.under : FACE.under), zoom: z }, dt, 0.26) };
     }
     // (an own goal has nobody who runs: the picture stays with the goal, on whoever put it in it does not dwell)
     const i = against ? this.mine * N + N - 1 : g.own ? -1 : g.who, m = i >= 0 ? this.view.standsAt(i) : { x: home.x, y: home.y };
+    const plan = this.view.actors?.party?.plan;
+    if (!against && plan) {
+      const size = this.view.size(), team = plan.c.cast.length || plan.crowd;
+      const zoom = Math.max((team ? 25 : 15) / size.w, (team ? 20 : 15) / size.h);
+      return { ...f, cam: eye.go({ x: m.x, y: m.y - 2.4, zoom: Math.min(close, zoom) }, dt, .27) };
+    }
     return { ...f, cam: eye.go({ x: m.x, y: m.y - 1.5, zoom: against ? close * 1.12 : close }, dt, against ? 0.6 : 0.42) };
   }
 
@@ -446,11 +476,32 @@ class Show {
       this.off('.sh-strap'); this.title.sign('replay'); this.box.dataset.story = 'replay';
       if (this.self) { const { c, w } = this.other(f); if (w) this.fetch(w.way, c); }
     }
-    const R = g.film, tick = Math.min(R.end, r < R.first ? R.from + r * R.fast * TICK_HZ : R.slow + (r - R.first) * R.rate * TICK_HZ);
+    const R = g.film;
+    if (g.pov && !this.reduced()) {
+      if (!R.pov) {
+        R.pov = g.pov;
+        R.slow = g.pov.from;
+        R.from = R.at = Math.max(this.tape.from, R.slow - TICK_HZ * R.fast * 0.88);
+        R.first = 0.88;
+        R.fast = (R.slow - R.from) / TICK_HZ / R.first;
+        R.rate = (R.end - R.slow) / TICK_HZ / (room - R.first);
+        R.label = this.nameOf(g.who) + ' 시점';
+      }
+      if (r >= R.first - leadOf('short') && !R.wipe) {
+        R.wipe = true;
+        this.titled(this.time + (R.first - r) * 1000, 'hyperlab', { form: 'short', small: R.label });
+      }
+    }
+    const tick = Math.min(R.end, r < R.first ? R.from + r * R.fast * TICK_HZ : R.slow + (r - R.first) * R.rate * TICK_HZ);
     const q = this.tape.frame(tick);
     if (!q) return f;
-    for (const e of this.tape.told(R.at, tick)) { this.view.cue({ ...e, again: 1 }); if (this.sound) this.sound.event({ ...e, again: 1 }); }
+    const events = this.tape.told(R.at, tick);
+    for (const e of events) { this.view.cue({ ...e, again: 1 }); if (this.sound) this.sound.event({ ...e, again: 1 }); }
     R.at = tick;
+    if (R.pov && r >= R.first && !this.reduced()) {
+      if (!R.signed) { R.signed = true; this.title.sign('hyperlab', R.label); }
+      return { ...q, story: 1, score: f.score, pov: R.pov, povCues: events };
+    }
     const marks = R.s.passes.filter((p) => p.tick <= tick).map((p, i) => ({ n: i + 1, x: p.x, y: p.y, x2: p.x2, y2: p.y2, u: lim((tick - p.tick) / Math.max(1, p.end - p.tick), 0, 1) }));
     // where the picture stands
     const far = this.view.size().w, big = far > 80, near = big ? 0.5 : 0.74, dir = g.right ? 1 : -1, b = q.ball, late = smooth((tick - R.slow) / (0.5 * TICK_HZ)), mouth = g.right ? FIELD.w - 11 : 11;

@@ -202,7 +202,7 @@ const SHOWS = {
 };
 
 /** For every act, for every number it moves, its keys in order: [place in the attitude, [u, v], ...]. */
-const compile = (keys) => {
+export const compile = (keys) => {
   const at = new Map();
   for (const [u, o] of keys) for (const [k, v] of Object.entries(o)) { if (!at.has(AT[k])) at.set(AT[k], []); at.get(AT[k]).push([u, v]); }
   return [...at].map(([i, list]) => ({ i, list }));
@@ -216,14 +216,15 @@ export const takesFoot = (name) => { const t = TRACKS[name] || []; return { stan
 
 /** Left and right change places, and what points to the right points to the left. */
 const SWAP = POSE.map((k, i) => (/^l[frzhyaoe]$/.test(k) ? AT[`r${k[1]}`] : /^r[frzhyaoe]$/.test(k) ? AT[`l${k[1]}`] : i));
-const FLIP = POSE.map((k) => (['hr', 'tilt', 'turn', 'hips', 'look', 'lr', 'rr'].includes(k) ? -1 : 1));
+const FLIP = POSE.map((k) => (['hr', 'tilt', 'turn', 'hips', 'look', 'lr', 'rr', 'roll'].includes(k) ? -1 : 1));
 
 /**
  * Lays the act `name` at u over the attitude p (the list of figure.js POSE), w = how much of it. left = the same in a mirror.
  * Between its keys a number goes as a spring would: no corners at the keys.
  */
-export function lay(name, u, p, { left = false, w = 1 } = {}) {
-  const t = TRACKS[name];
+export function lay(name, u, p, o) { return layOn(TRACKS[name], u, p, o); }
+/** The same with the keys of compile() instead of a name (cele.js). */
+export function layOn(t, u, p, { left = false, w = 1 } = {}) {
   if (!t || !(w > 0)) return p;
   for (const c of t) {
     const l = c.list, n = l.length;

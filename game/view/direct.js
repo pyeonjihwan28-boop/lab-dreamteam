@@ -261,8 +261,10 @@ export class Director {
   /** A short piece of the match again, slowly, from nearer: the ball and the goal it went to. */
   slow(s, f) {
     const tick = s.from + this.t * s.rate * TICK_HZ, q = this.tape.frame(tick); if (!q) return this.still({ ...s, kind: 'stand' }, f);
-    for (const e of this.tape.told(this.told, tick)) this.again({ ...e, again: 1 });
+    const events = this.tape.told(this.told, tick);
+    for (const e of events) this.again({ ...e, again: 1 });
     this.told = tick;
+    if (s.pov && !this.reduced()) return { ...q, story: 1, score: f.score, goals: f.goals, pov: s.pov, povCues: events };
     const k = FRAMES.slow, b = q.ball, z = this.zoom(k.w, k.h) * (this.reduced() ? 1 : 1 - PUSH * 1.4 * this.t), size = this.view.size(), x = mix(b.x, s.at, 0.42), high = b.y - UP * b.z * 0.6, y = mix(high, FIELD.h / 2, 0.3) - 2, w = size.w * z * 0.4, h = size.h * z * 0.38, to = { x: lim(x, b.x - w, b.x + w), y: lim(y, high - h, high + h) };
     // (heavy, as every camera)
     if (!this.cut) this.cut = { ...to, t: this.t }; else { const e = 1 - Math.exp(-Math.max(0, this.t - this.cut.t) / 0.2); this.cut.x += (to.x - this.cut.x) * e; this.cut.y += (to.y - this.cut.y) * e; this.cut.t = this.t; }

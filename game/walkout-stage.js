@@ -302,6 +302,11 @@ export function createStage(back, front, { tier, card, plan }) {
    */
   function spotOf(clip, joy) {
     const r = man.root, D = 16, f = D / (D - clamp(r.sy, -9, 7)), low = clip === 'kneel', base = L.man / TALL * (joy ? (low ? (L.tall ? 1.3 : 1.55) : L.tall ? 1.22 : 1.34) : 1), px = base * f;
+    if (clip.startsWith('cele:')) {
+      const scale = Math.min(L.man, L.h * .50, L.w * .77) / TALL;
+      const offset = Math.tanh(r.sx / 6) * L.w * .18;
+      return { X: L.w / 2 + offset, Y: L.feet, px: scale * (.91 + .09 * f), pan: offset * .22 };
+    }
     const off = (r.sx + (gk && !joy && clip !== 'GK2' && clip !== 'GK3' ? (L.tall ? -1.2 : -2.5) : 0)) * px, most = L.w * 0.04, pan = joy ? 0 : clamp(off * 0.45, -most, most);
     let X = L.w / 2 + (joy ? L.w * (L.tall ? 0.03 : 0.07) * (r.sx > 0 || low ? -1 : 1) : off * 0.55);
     if (L.tall) { // (his reach to both sides, the outline with it)

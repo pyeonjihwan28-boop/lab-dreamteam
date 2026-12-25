@@ -221,7 +221,7 @@ class Reel {
     this.shown = q;
     for (const e of events) if (e.n > (this.told || 0) && e.tick <= q.tick) { this.told = e.n; this.view.cue(e); this.sound.event(e); }
     this.sound.scene(sceneOf(q, { me: 0, left: 60, venue: this.venue }));
-    this.view.setFrame(this.show.frame(q, now)); this.view.draw(now);
+    this.view.setFrame(this.show.frame(q, now)); this.view.draw(now); for (const m of this.view.heard()) this.sound.mark(m);
   }
 
   say(sc, what, who) { const $ = (s) => this.el.querySelector(s); $('.hl-cap-min').textContent = sc ? `${sc.minute}'` : ''; $('.hl-cap-what').textContent = what; $('.hl-cap-who').textContent = who; }
@@ -296,7 +296,7 @@ class Reel {
     const q = { ...this.shown, phase: 'play', events: [], cam: undefined }; let told = false; this.next = () => { this.show.stir(); };
     return this.run((now) => {
       if (!told) { told = true; this.show.frame(q, now); if (!what(q)) { this.next = null; return true; } }
-      this.view.setFrame(this.show.frame(q, now)); this.view.draw(now); this.look(3); if (this.show.telling || this.show.coming) return false; this.next = null; return true;
+      this.view.setFrame(this.show.frame(q, now)); this.view.draw(now); for (const m of this.view.heard()) this.sound.mark(m); this.look(3); if (this.show.telling || this.show.coming) return false; this.next = null; return true;
     });
   }
 

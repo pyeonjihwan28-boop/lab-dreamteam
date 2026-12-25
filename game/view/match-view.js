@@ -1,3 +1,4 @@
+import { createPov } from './pov.js';
 // view/match-view.js - the picture of a match: createMatchView(box, options) paints what a frame says (live-snap.js frameOf)
 // into one canvas in `box`, for the hand-played match (live.js) and for whoever else has frames. MATCH_CONTRACT.md "View" is the
 // agreement. In here: the canvas and its scale, the order of drawing, and what is painted for the hand that plays (the ring, the
@@ -60,7 +61,7 @@ const DRY = '#b3b3b3';
 /** Names and gauge stand on dark pills as the bars of the menus do; the other side's man with the ball on a red one. */
 const PLATE = 'rgba(18,18,18,.86)', PLATE_OPP = 'rgba(122,24,34,.92)';
 const pill = (c, x, y, w, h) => { const r = h / 2; c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); };
-const TAU = Math.PI * 2;
+const TAU = Math.PI * 2, NONE = [];
 
 /**
  * A view of a match in `box` (it puts its own elements first in it and leaves the others alone). options:
@@ -87,7 +88,7 @@ class MatchView {
   constructor(box, { me = 0, kits = KITS, venue = 'night', cup = false, quality = 'auto', reduced = () => false, fx = () => true, cover = null } = {}) {
     const doc = this.doc = box.ownerDocument, win = this.win = doc.defaultView || globalThis;
     this.box = box; this.me = me; this.kits = kits; this.venue = venue; this.cup = cup; this.quality = quality; this.reduced = reduced; this.fx = fx; this.cover = cover; this.roof = 0; this.roofed = '';
-    this.teams = null; this.f = null; this.cues = []; this.logos = []; this.flash = null; this.hidden = false; this.t = 0; this.dt = 0; this.boxes = []; this.marked = {};
+    this.teams = null; this.f = null; this.cues = []; this.noises = []; this.logos = []; this.flash = null; this.hidden = false; this.t = 0; this.dt = 0; this.boxes = []; this.marked = {};
     this.fine = quality !== 'low'; this.slow = 0; this.sprites = new Map(); this.words = new Map(); this.places = {}; this.thin = []; this.nos = Array(2 * N).fill(0);
     this.bodies = Array.from({ length: 2 * N }, () => [0, 0, 0, 0, 0]);
     const canvas = this.canvas = doc.createElement('canvas');
@@ -131,7 +132,18 @@ class MatchView {
   sheet(w, h) { if (!this.ctx) return null; const c = this.doc.createElement('canvas'); c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h)); return c; }
 
   /** Who plays: names, numbers, hair and build. */
+  preparePov(piece) {
+    if (!this.ctx || !this.teams || this.reduced()) return;
+    if (!this.pov) this.pov = createPov(this);
+    if (this.piece !== piece) {
+      this.piece = piece;
+      this.pov.begin(piece);
+      this.loadingPov = true;
+    }
+  }
+
   setTeams(teams) {
+    if (this.pov) { this.pov.destroy(); this.pov = this.piece = null; this.loadingPov = false; }
     this.teams = teams; this.actors.setTeams(teams);
     for (let i = 0; i < 2 * N; i++) { const t = teams[Math.floor(i / N)]; this.nos[i] = t && t.players[i % N] ? shirtNo(t, i % N) : 0; }
   }
@@ -159,7 +171,17 @@ class MatchView {
     for (const ev of this.cues) this.told(ev, f, now);
     this.cues = [];
     this.dt = Math.min(100, Math.max(0, now - this.t)); this.t = now;
+    if (f.pov) this.preparePov(f.pov);
+    if (this.loadingPov && this.pov.warm(2)) this.loadingPov = false;
+    if (f.pov && this.ctx && this.W && this.H && !this.reduced()) {
+      for (const e of f.povCues || []) this.pov.cue(e);
+      this.spot.hidden = true;
+      this.paint();
+      this.dt = 0;
+      return;
+    }
     this.actors.update(f, now);
+    for (const m of this.actors.marks) { this.scenery.cue({ name: "mark", actor: m.i, ...m }, f, now); this.noises.push(m); }
     this.look(f, now);
     if (this.ctx && this.W && this.H && !this.warmed) { this.warmed = true; this.closeups.warm(); }
     this.paint(); this.closeups.tidy();
@@ -234,6 +256,10 @@ class MatchView {
   /** How often a foot of man i has come down on the grass so far, as drawn: his steps are heard when they are seen. */
   steps(i) { return (i >= 0 && this.actors.men[i].trod) || 0; }
   standsAt(i) { const m = this.actors.men[i]; return { x: m.x, y: m.y }; }
+  /** From when on the picture may go near the scorer (s after the goal): his act is done as far as it needs the whole of him. NaN: nobody celebrates. */
+  nearFrom() { return this.actors.nearFrom(); }
+  /** What was heard of the bodies in a celebration since it was asked last: [{ do, p, i, x }] (match-sound.js mark). */
+  heard() { return this.noises.length ? this.noises.splice(0) : NONE; }
   /** The camera goes near man i soon, as far as `zoom`: what is needed for his face is made meanwhile. */
   soon(i, zoom) { const m = this.actors.men[i]; if (m && m.who && zoom > 0) sharpHead(m.who, (m.u * this.k0 * this.dpr) / zoom); }
   /** The middle of the head of man i as drawn. */
@@ -246,6 +272,10 @@ class MatchView {
 
   /** The picture of the state as it stands: painting it again changes nothing. */
   paint() {
+    if (this.f?.pov && this.pov && this.ctx && !this.reduced()) {
+      this.pov.draw(this.ctx, this.canvas.width, this.canvas.height, this.f, this.t);
+      return;
+    }
     this.match(); if (this.f && this.f.near && this.f.near.a < 1 && this.ctx && this.W && this.H) this.over(this.ctx, this.f);
   }
   match() {
@@ -256,7 +286,7 @@ class MatchView {
     const v = this.see, K = this.canvas.width / v.w, A = this.actors, B = A.ball;
     c.setTransform(K, 0, 0, K, -v.x * K, -v.y * K); c.globalAlpha = 1;
     // (after a goal the men run in the picture only: the light has to find the scorer where he is drawn)
-    const at = A.party && A.party.who >= 0 ? { ...f, players: f.players.map((p, i) => ({ ...p, x: A.men[i].x, y: A.men[i].y })) } : f;
+    const at = A.party && A.party.who >= 0 ? { ...f, players: f.players.map((p, i) => ({ ...p, x: A.men[i].x, y: A.men[i].y, vx: A.men[i].vx, vy: A.men[i].vy, slides: A.slides(i) })) } : f;
     this.scenery.under(c, v, at, this.t);
     if (f.marks) this.way(c, f.marks, K);
     if (!this.hidden) {
@@ -588,6 +618,7 @@ class MatchView {
     if (this.doc.fonts && this.doc.fonts.removeEventListener) this.doc.fonts.removeEventListener('loadingdone', this.fresh);
     if (this.canvas.removeEventListener) this.canvas.removeEventListener('contextrestored', this.back);
     if (this.win.__ldtView === this.said) delete this.win.__ldtView;
+    if (this.pov) this.pov.destroy();
     this.scenery.destroy(); this.closeups.destroy(); this.sprites.clear(); this.words.clear(); this.canvas.remove(); this.spot.remove(); this.ctx = null;
   }
 }

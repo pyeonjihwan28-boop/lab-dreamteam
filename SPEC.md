@@ -3519,3 +3519,11 @@ MOM 티켓 1,500 in its DEC-0014 section).
     `STOPS` and what is played on are as before. With motion reduced it fades where it stands, before a chance too.
   - Used at every replay: `show.titled(at, kind, { form, small })` = a cut with a word, `show.title.sign(kind, small)` = the sign ('' takes it away); a shot of the director brings its own (`titleOf`: 'slow' = 리플레이, or `title`, `small` of the shot).
   - Prepared before the whistle with blade and strap (`rehearse`); only transform and opacity move. The hint to skip lies under the blade. On a phone held sideways the sign stands under the way back.
+
+### HYPERLAB과 득점 세리머니 (2026-12-25)
+
+- 경기와 자동 진행에서 같은 리플레이 테이프를 사용한다. 득점자와 마지막 슈팅 선수가 일치하고 슛 전후 기록이 충분할 때만 일반 리플레이에서 HYPERLAB으로 전환한다. 선방 및 빗나간 슛의 슬로 모션은 조건이 맞는 장면마다 번갈아 골키퍼 또는 슈팅 선수의 시점을 쓴다. 자책골, 모션 줄이기, 기록 부족 시 기존 연출을 유지한다.
+- 화면 왼쪽 위에 HYPERLAB과 선수 시점을 표시한다. **세리머니 이름은 하단이나 선수 아래에 표시하지 않는다.** 골 정보와 선수 이름은 유지한다.
+- view/cele-list.js의 28명 개인 동작은 팩과 드래프트에서도 같다. 경기에서는 득점 기록과 선수 ID로 개인 11종과 단체 5종 중 동작을 정한다. 동점, 만회, 역전, 막판 리드, 대승, 해트트릭에 맞춰 강도와 동료 합류가 달라진다. 동료가 제시간에 닿지 못하면 개인 동작으로 이어진다.
+- 포지션, 연구실, 동작, 얼굴, 카드 공개 순서를 유지한다. 선수별 동작이 있으면 등장 구간이 780ms 길어진다. 기존 빠른 공개와 모션 줄이기 설정을 따른다.
+- 회귀 테스트는 tests/view-pov.test.js, tests/view-show.test.js, tests/view-cele.test.js, tests/walkout.test.js에서 확인한다.

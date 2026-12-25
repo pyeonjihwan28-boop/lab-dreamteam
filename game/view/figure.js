@@ -34,8 +34,10 @@ export const LEG = THIGH + SHIN;
  *   lf lr lz lh ly the left foot: where its ball is, how far the heel is lifted (rad), how far it points outwards
  *   rf rr rz rh ry the right one
  *   la lo le       the left arm: swung forwards, out to the side, the elbow bent       ra ro re   the right one
+ *   over roll air  the whole body, as it is, turned head over heels forward and to his right side (rad, about his hips), and lifted off the grass (m):
+ *                  a leap, a somersault, a cartwheel (cele.js). 0 for everybody else
  */
-export const POSE = Object.freeze(['hz', 'hf', 'hr', 'lean', 'tilt', 'turn', 'hips', 'nod', 'look', 'lf', 'lr', 'lz', 'lh', 'ly', 'rf', 'rr', 'rz', 'rh', 'ry', 'la', 'lo', 'le', 'ra', 'ro', 're']);
+export const POSE = Object.freeze(['hz', 'hf', 'hr', 'lean', 'tilt', 'turn', 'hips', 'nod', 'look', 'lf', 'lr', 'lz', 'lh', 'ly', 'rf', 'rr', 'rz', 'rh', 'ry', 'la', 'lo', 'le', 'ra', 'ro', 're', 'over', 'roll', 'air']);
 /** The place of each number in the list. */
 export const AT = Object.freeze(Object.fromEntries(POSE.map((k, i) => [k, i])));
 const STAND = { hz: 0.915, lf: 0.05, lr: -0.11, ly: 0.22, rf: 0.05, rr: 0.11, ry: 0.22, lo: 0.13, le: 0.3, ro: 0.13, re: 0.3, lean: 0.03 };
@@ -48,7 +50,7 @@ export function poseOf(o = {}) { const p = new Float64Array(POSE.length); for (c
 export const JOINT = Object.freeze({ HIPS: 0, CHEST: 1, NECK: 2, HEAD: 3, LS: 4, LE: 5, LH: 6, RS: 7, RE: 8, RH: 9, LP: 10, LK: 11, LA: 12, LB: 13, RP: 14, RK: 15, RA: 16, RB: 17, LT: 18, RT: 19, LC: 20, RC: 21 });
 const NJ = 22;
 /** Room for the joints of one man: x, y on the picture (m of the pitch), d = how near to us, z = height above the grass (m of his body). */
-export const joints = () => ({ x: new Float64Array(NJ), y: new Float64Array(NJ), d: new Float64Array(NJ), z: new Float64Array(NJ), u: UNIT, w: 1, sx: 1, sy: 0, tx: 0, ty: -1, fx: 0, fy: 1, face: 1, hx: 0, hy: 1, up: 1, bob: 0, fold: 0, pitch: 0, roll: 0, sway: 0, mien: null });
+export const joints = () => ({ x: new Float64Array(NJ), y: new Float64Array(NJ), d: new Float64Array(NJ), z: new Float64Array(NJ), u: UNIT, w: 1, sx: 1, sy: 0, tx: 0, ty: -1, fx: 0, fy: 1, face: 1, hx: 0, hy: 1, up: 1, bob: 0, fold: 0, pitch: 0, roll: 0, sway: 0, mien: null, turned: 0, lies: 0, tips: 0, fingers: 0 });
 
 /**
  * How far the trunk opens towards us in a side view (rad): a flat printed man seen edge-on would show neither his pattern nor his
@@ -59,27 +61,31 @@ export const opened = (a) => { const e = (Math.sin(a) - 0.05) / 0.36; return Mat
 /**
  * The attitude p of a man at (x, y) of the pitch who faces `a` (rad, 0 = to the right, clockwise): fills j. tall and wide = his
  * build (1 = the usual one). hands = [left, right], each null or { x, y (where on the picture the hand shall be), z (its height, m
- * of his body), w 0..1 }. (Fourteen men, sixty times a second: the sums are written out, nothing is made anew.)
+ * of his body), w 0..1 }. opens = how much of opened() he does (a man on the grass who is looked at by another one hardly turns to him: pov-men.js). (Fourteen men, sixty times a second: the sums are written out, nothing is made anew.)
  */
-export function solve(p, x, y, a, j, { tall = 1, wide = 1, hands = null } = {}) {
+export function solve(p, x, y, a, j, { tall = 1, wide = 1, hands = null, open: opens = 1 } = {}) {
   const u = UNIT * tall, ca = Math.cos(a), sa = Math.sin(a), J = JOINT;
-  J0 = j; u0 = j.u = u; j.w = wide; x0 = x; y0 = y; c0 = ca; s0 = sa;
+  J0 = j; u0 = j.u = u; j.w = wide; x0 = x; y0 = y; c0 = ca; s0 = sa; tipped(p);
   // the trunk: T up along the spine, C the way the chest looks, S to its right
   const cp = Math.cos(p[3]), sp = Math.sin(p[3]), cr = Math.cos(p[4]), sr = Math.sin(p[4]), Tf = sp, Tr = cp * sr, Tz = cp * cr;
-  const upright = Math.max(0, Math.min(1, (Tz - 0.35) / 0.4)), open = opened(a + p[5] * 0.5) * upright, turn = p[5] + open, ct = Math.cos(turn), st = Math.sin(turn);
+  const upright = Math.max(0, Math.min(1, (Tz - 0.35) / 0.4)), open = opened(a + p[5] * 0.5) * upright * opens, turn = p[5] + open, ct = Math.cos(turn), st = Math.sin(turn);
   const Cf = cp * ct, Cr = cr * st - sp * sr * ct, Cz = -sp * cr * ct - sr * st, Sf = -cp * st, Sr = cr * ct + sp * sr * st, Sz = sp * cr * st - sr * ct;
   const Hf = p[1], Hr = p[2], Hz = p[0], chf = Hf + Tf * SPINE, chr = Hr + Tr * SPINE, chz = Hz + Tz * SPINE;
   put(J.HIPS, Hf, Hr, Hz); put(J.CHEST, chf, chr, chz); put(J.NECK, chf + Tf * 0.05, chr + Tr * 0.05, chz + Tz * 0.05);
   // the head stays more upright than the trunk; nod and look move it on the neck
   const hf = Tf * 0.55 + Math.sin(p[7]) * 0.5, hr = Tr * 0.6, hz = Tz * 0.55 + 0.45 * Math.max(0.25, Tz), hl = 0.265 / (Math.hypot(hf, hr, hz) || 1);
-  put(J.HEAD, chf + hf * hl, chr + hr * hl, chz + hz * hl + (j.bob || 0));
+  put(J.HEAD, chf + hf * hl, chr + hr * hl, chz + hz * hl + (j.bob || 0)); const up = turn0 ? about(Tf, Tr, Tz)[2] : Tz;
   // (the chest is opened towards us, his eyes are not: they go where he looks, but no neck turns further than this from the chest we see)
   const look = a + turn + Math.max(-1.45, Math.min(1.45, p[8] + p[5] * 0.4 - turn));
-  j.chest = a + turn; j.eyes = a + p[8] + p[5] * 0.4; j.hx = Math.cos(look); j.hy = Math.sin(look); j.up = Tz; j.nod = p[7]; j.fold = Math.min(1, 0.25 + 0.8 * Math.abs(p[3]) + 1.2 * Math.abs(p[4]) + 0.9 * Math.abs(p[5] - p[6]));
+  j.chest = a + turn; j.eyes = a + p[8] + p[5] * 0.4; j.hx = Math.cos(look); j.hy = Math.sin(look); j.up = up; j.nod = p[7]; j.fold = Math.min(1, 0.25 + 0.8 * Math.abs(p[3]) + 1.2 * Math.abs(p[4]) + 0.9 * Math.abs(p[5] - p[6]));
+  // (his own three ways in space, for whoever puts him on another picture: to his right, up the spine, out of his chest; each across the picture, towards us, up)
+  if (j.ways) { const q = j.ways; q[0] = ca * Sf - sa * Sr; q[1] = sa * Sf + ca * Sr; q[2] = Sz; q[3] = ca * Tf - sa * Tr; q[4] = sa * Tf + ca * Tr; q[5] = Tz; q[6] = ca * Cf - sa * Cr; q[7] = sa * Cf + ca * Cr; q[8] = Cz; }
   // what lies on the cloth: S and T as they fall on the picture, and which side of the trunk we see
-  j.sx = ca * Sf - sa * Sr; j.sy = KY * (sa * Sf + ca * Sr) - KZ * Sz; j.tx = ca * Tf - sa * Tr; j.ty = KY * (sa * Tf + ca * Tr) - KZ * Tz;
-  const out = sa * Cf + ca * Cr; j.fx = ca * Cf - sa * Cr; j.fy = KY * out - KZ * Cz;
-  j.face = out * 0.87 + Cz * 0.5 >= 0 ? 1 : -1;   // (we look down on him at thirty degrees)
+  if (turn0) { flat3(about(Sf, Sr, Sz), 's'); flat3(about(Tf, Tr, Tz), 't'); flat3(about(Cf, Cr, Cz), 'f'); const v = about(Cf, Cr, Cz); j.face = (sa * v[0] + ca * v[1]) * 0.87 + v[2] * 0.5 >= 0 ? 1 : -1; upside(j, hf * hl, hr * hl, hz * hl, look - a); } else {
+    j.sx = ca * Sf - sa * Sr; j.sy = KY * (sa * Sf + ca * Sr) - KZ * Sz; j.tx = ca * Tf - sa * Tr; j.ty = KY * (sa * Tf + ca * Tr) - KZ * Tz;
+    const out = sa * Cf + ca * Cr; j.fx = ca * Cf - sa * Cr; j.fy = KY * out - KZ * Cz;
+    j.face = out * 0.87 + Cz * 0.5 >= 0 ? 1 : -1; j.turned = 0;   // (we look down on him at thirty degrees)
+  }
   // the arms hang in the frame of the chest
   for (let s = -1; s < 2; s += 2) {
     const k = s < 0 ? J.LS : J.RS, o = s < 0 ? 19 : 22, al = p[o], be = p[o + 1], el = p[o + 2], sw = SHOULDER_W * wide * s;
@@ -89,7 +95,7 @@ export function solve(p, x, y, a, j, { tall = 1, wide = 1, hands = null } = {}) 
     const ba = Math.cos(al), bs = -s * 0.32, bt = Math.sin(al), ce = Math.cos(el), se = Math.sin(el) / Math.hypot(ba, bs, bt);
     let ef = bf + df * UPPER, er = br + dr * UPPER, ez = bz + dz * UPPER, gf = ef + (df * ce + (Cf * ba + Sf * bs + Tf * bt) * se) * FORE, gr = er + (dr * ce + (Cr * ba + Sr * bs + Tr * bt) * se) * FORE, gz = ez + (dz * ce + (Cz * ba + Sz * bs + Tz * bt) * se) * FORE;
     const want = hands && hands[s < 0 ? 0 : 1];
-    if (want && want.w > 0) {
+    if (want && want.w > 0 && !turn0) {
       // the hand goes to a place of the picture: the depth follows from the height it is given
       const X = (want.x - x) / u, Y = ((want.y - y) / u + KZ * want.z) / KY, e1 = gf + (ca * X + sa * Y - gf) * want.w - bf, e2 = gr + (ca * Y - sa * X - gr) * want.w - br, e3 = gz + (want.z - gz) * want.w - bz;
       const l = Math.hypot(e1, e2, e3) || 1e-6, L = Math.min(l, (UPPER + FORE) * 1.1) / l;
@@ -118,8 +124,38 @@ export function solve(p, x, y, a, j, { tall = 1, wide = 1, hands = null } = {}) 
 }
 // the man who is being solved
 let J0 = null, u0 = 1, x0 = 0, y0 = 0, c0 = 1, s0 = 0, b1 = 0, b2 = 0, b3 = 0;
+// ... and how his whole body is turned over and lifted: about his hips (hf0 hr0 hz0)
+let turn0 = false, air0 = 0, hf0 = 0, hr0 = 0, hz0 = 0, co = 1, so = 0, cq = 1, sq = 0;
+const OVER = 25, ROLL = 26, AIR = 27, V3 = new Float64Array(3);
+function tipped(p) {
+  air0 = p[AIR] || 0; turn0 = !!(p[OVER] || p[ROLL]); if (!turn0) return;
+  hf0 = p[1]; hr0 = p[2]; hz0 = p[0]; co = Math.cos(p[OVER]); so = Math.sin(p[OVER]); cq = Math.cos(p[ROLL]); sq = Math.sin(p[ROLL]);
+}
+/** A direction f, r, z of his upright body as it is turned: forward over his head first, then to his right side. */
+function about(f, r, z) { const z1 = z * co - f * so; V3[0] = f * co + z * so; V3[1] = r * cq + z1 * sq; V3[2] = z1 * cq - r * sq; return V3; }
+/** A direction of his body on the picture: into j.sx sy, tx ty or fx fy. */
+function flat3(v, k) { J0[`${k}x`] = c0 * v[0] - s0 * v[1]; J0[`${k}y`] = KY * (s0 * v[0] + c0 * v[1]) - KZ * v[2]; }
+/**
+ * The head of a body that is turned over: j.lies = the angle at which it is laid on the picture (0 upright, clockwise), hx hy = where he looks, seen from a head that is
+ * upright again, j.tips = chin up (rad), j.turned = how much of this counts (0 .. 1: a body that only leans is drawn as ever). (n1 n2 n3) = from his chest to his head.
+ */
+function upside(j, n1, n2, n3, look) {
+  const l = Math.hypot(n1, n2, n3) || 1, n = about(n1 / l, n2 / l, n3 / l), Ux = c0 * n[0] - s0 * n[1], Uy = s0 * n[0] + c0 * n[1], Uz = n[2], ahead = about(Math.cos(look), Math.sin(look), 0), Fx = c0 * ahead[0] - s0 * ahead[1], Fy = s0 * ahead[0] + c0 * ahead[1], Fz = ahead[2];
+  const E = Math.hypot(KY, KZ), ey = KY / E, ez = KZ / E, high = Uz * ez - Uy * ey, near = Uy * ez + Uz * ey, flat = Math.hypot(Ux, high);
+  // (his head points straight at us or away from us: then it keeps the angle it had)
+  const a = flat > 0.12 ? Math.atan2(Ux, high) : j.lies, s = Math.sin(a), c1 = Math.cos(a), fh = Fz * ez - Fy * ey, fn = Fy * ez + Fz * ey, hx = Fx * c1 - fh * s, hy = fn * Math.max(flat, 0.12) - (Fx * s + fh * c1) * near, h = Math.hypot(hx, hy) || 1;
+  const w = Math.min(1, Math.acos(Math.max(-1, Math.min(1, co * cq))) / 0.6), x = j.hx + (hx / h - j.hx) * w, y = j.hy + (hy / h - j.hy) * w, g = Math.hypot(x, y) || 1;
+  j.lies = a; j.turned = w; j.hx = x / g; j.hy = y / g; j.tips = -Math.asin(Math.max(-1, Math.min(1, near))) + Math.asin(ey) * Math.max(0, Uz);
+}
+/** The whole man, as he was solved, dz higher (m of his body; less than 0: lower). */
+export function lifted(j, dz) { for (let i = 0; i < NJ; i++) { j.z[i] += dz; j.y[i] -= KZ * j.u * dz; } return j; }
+/** What of him is lowest, as it is drawn: how high it is over the grass (m of his body). */
+export function lowest(j) { let z = 9; for (let i = 0; i < NJ; i++) { const thick = THICK[i]; if (thick !== undefined) z = Math.min(z, j.z[i] - thick); } return z; }
+const THICK = { [JOINT.HIPS]: 0.1, [JOINT.CHEST]: 0.1, [JOINT.HEAD]: 0.14, [JOINT.LE]: 0.04, [JOINT.RE]: 0.04, [JOINT.LH]: 0.04, [JOINT.RH]: 0.04, [JOINT.LK]: 0.06, [JOINT.RK]: 0.06, [JOINT.LA]: 0.05, [JOINT.RA]: 0.05, [JOINT.LB]: 0.03, [JOINT.RB]: 0.03, [JOINT.LT]: 0.03, [JOINT.RT]: 0.03 };
 /** Joint i at f, r, z of his body, on the picture. */
-function put(i, f, r, z) { const d = s0 * f + c0 * r; J0.x[i] = x0 + u0 * (c0 * f - s0 * r); J0.y[i] = y0 + u0 * (KY * d - KZ * z); J0.d[i] = d; J0.z[i] = z; }
+function put(i, f, r, z) {
+  if (turn0) { const v = about(f - hf0, r - hr0, z - hz0), q = s0 * (f = hf0 + v[0]) + c0 * (r = hr0 + v[1]); J0.x[i] = x0 + u0 * (c0 * f - s0 * r); J0.y[i] = y0 + u0 * (KY * q - KZ * (hz0 + v[2] + air0)); J0.d[i] = q * 0.87 + v[2] * 0.5; J0.z[i] = hz0 + v[2] + air0; return; }
+  z += air0; const d = s0 * f + c0 * r; J0.x[i] = x0 + u0 * (c0 * f - s0 * r); J0.y[i] = y0 + u0 * (KY * d - KZ * z); J0.d[i] = d; J0.z[i] = z; }
 /** Where a joint between two bones l1 and l2 long lies, from a to b, bent towards the pole p: in b1, b2, b3. */
 function bend(af, ar, az, bf, br, bz, l1, l2, pf, pr, pz) {
   const ef = bf - af, er = br - ar, ez = bz - az, d = Math.max(1e-6, Math.hypot(ef, er, ez)), nf = ef / d, nr = er / d, nz = ez / d;
@@ -347,6 +383,8 @@ function arm(S, t, look, seam, fine) {
   if (seam) { const own = look.sleeves ? k.shirt : skin ? skin.base : k.skin; pen(deep(own), ARM * u * w + 2 * seam); line(S, S + 1, S + 2); c.stroke(); edgeOf(S, seam); if (k.gloves) { pen(deep(k.gloves), GLOVE * u + 2 * seam); dot(X[S + 2], Y[S + 2]); c.stroke(); } }
   if (look.sleeves) { pen(k.shirt[t], ARM * u * w); line(S, S + 1, S + 2); c.stroke(); } else flesh(S, 1, ARM * u * w, t);
   if (k.gloves || look.sleeves) { pen(k.gloves ? k.gloves[t] : (skin ? skin.base : k.skin)[t], (k.gloves ? GLOVE : ARM) * u); dot(X[S + 2], Y[S + 2]); c.stroke(); }
+  // (who shows a number with his hand: so many fingers, spread, on the arm that is the higher one)
+  if (j.fingers && Y[S + 2] <= Math.min(Y[JOINT.LH], Y[JOINT.RH])) { const dx = X[S + 2] - X[S + 1], dy = Y[S + 2] - Y[S + 1], a = Math.atan2(dy, dx); pen((skin ? skin.base : k.skin)[t], 0.036 * u); for (let n = 0; n < j.fingers; n++) { const b = a + (n - (j.fingers - 1) / 2) * 0.42; c.moveTo(X[S + 2] + Math.cos(b) * 0.02 * u, Y[S + 2] + Math.sin(b) * 0.02 * u); c.lineTo(X[S + 2] + Math.cos(b) * 0.155 * u, Y[S + 2] + Math.sin(b) * 0.155 * u); } c.stroke(); }
   pen(k.shirt[t], SLEEVE * u * w); piece(S, S + 1, 0, 0.42, 0); c.stroke();
   c.lineCap = 'butt'; if (form && !look.sleeves) under(S, S + 1, CUFF, CUFF + 0.14, ARM * u * w); pen(k.shirt[t], SLEEVE * u * w); piece(S, S + 1, 0.2, CUFF, 0); c.stroke();
   if (fine) { pen(k.trim[t], SLEEVE * u * w); piece(S, S + 1, 0.7, CUFF, 0); c.stroke(); }
@@ -392,8 +430,8 @@ function trunk(no, seam, px, fine) {
     c.lineCap = 'round';
   }
   // the number, on the cloth: it narrows and leans with the body
-  if (no && Math.abs(j.sx) > 0.4 && j.up > 0.1) {
-    const m = j.sx < 0 ? -1 : 1, h = (no > 9 ? 0.32 : 0.35) * u, z = CHEST[2] * w * u * j.face, p = numeral(no);
+  if (no && (j.turned ? Math.hypot(j.sx, j.sy) > 0.4 && Math.hypot(j.tx, j.ty) > 0.35 : Math.abs(j.sx) > 0.4 && j.up > 0.1)) {
+    const m = (j.turned ? j.sy * j.tx - j.sx * j.ty : j.sx) < 0 ? -1 : 1, h = (no > 9 ? 0.32 : 0.35) * u, z = CHEST[2] * w * u * j.face, p = numeral(no);
     c.save(); c.transform(j.sx * m * h, j.sy * m * h, -j.tx * h, -j.ty * h, X[0] + gx * CHEST[0] + j.fx * z, Y[0] + gy * CHEST[0] + j.fy * z);
     c.lineJoin = 'round'; c.lineCap = 'butt';
     if (k.rim) { c.strokeStyle = k.rim; c.lineWidth = DIGIT_W + 0.2; c.stroke(p); }
@@ -467,7 +505,7 @@ export function drawMan(brush, man, inks, look, no, px, fine = true) {
     if (g === 0) leg(J.LP, tone(dl), look, seam, fine); else if (g === 1) leg(J.RP, tone(dr), look, seam, fine);
     else if (g === 2 || g === 3) { const S = g === 2 ? J.LS : J.RS, z = g === 2 ? al : ar; if (form > 1 && z > 0) across(S); arm(S, tone(z), look, seam, fine); }
     else if (g === 4) trunk(no, seam, px, fine);
-    else if (own) { if (j.up > 0.35 && neckSeen()) { c.save(); neckline(); c.clip('evenodd'); headFace(c); c.restore(); if (fine) headChin(c); } else headFace(c); } else head(look, away, r, fine);
+    else if (own) { if (j.up > 0.35 && neckSeen()) { c.save(); neckline(); c.clip('evenodd'); headFace(c); c.restore(); if (fine) headChin(c); } else headFace(c); } else if (j.turned > 0.3) { const x = X[3], y = Y[3]; c.save(); c.translate(x, y); c.rotate(j.lies); c.translate(-x, -y); head(look, away, r, fine); c.restore(); } else head(look, away, r, fine);
   }
 }
 

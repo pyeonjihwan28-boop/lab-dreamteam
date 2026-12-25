@@ -12,6 +12,7 @@ import { LABS, POS_NAME, TIERS } from './data.js';
 import { esc, cardHTML } from './components.js';
 import { shakeOf } from './ui.js';
 import { CUT, MEANS, ROOM, createStage, layoutOf } from './walkout-stage.js';
+import { celeOf, signatureOf } from './view/cele-list.js';
 import { clipsOf, moveOf } from './walkout-man.js';
 
 /** Grades that get it from a pack, and in a spin even when the card is owned. */
@@ -87,7 +88,7 @@ const LAMPS = Object.freeze({ 2: [90, 510], 4: [90, 300, 510, 720], 6: [90, 230,
  * picture stays only BRIEF_MS (the guide of the first draft waits behind it), move = which of the two movements of his position
  * (walkout-man.js).
  */
-export function walkoutPlan(tier, clues = [], { brief = false, move = 0 } = {}) {
+export function walkoutPlan(tier, clues = [], { brief = false, move = 0, person = '' } = {}) {
   const id = tier in RANK ? tier : 'rook', T = WALKOUT_MS, steps = [];
   let at = 0;
   const add = (k, ms, cues) => { if (ms > 0) { steps.push({ k, at, ms, cues: cues.filter((c) => c.at < ms).sort((a, b) => a.at - b.at) }); at += ms; } };
@@ -95,18 +96,24 @@ export function walkoutPlan(tier, clues = [], { brief = false, move = 0 } = {}) 
   clues.forEach((c, i) => add(c.k, T[c.k], [{ at: 10, do: 'rush', p: i }, { at: CLUE_IN.hit, do: 'slam', p: i }]));
   add('dark', T.dark, [{ at: 0, do: 'dark', p: 0 }, { at: Math.round(T.dark * 0.5), do: 'crack', p: 0 }]);
   add('act', T.act, [{ at: BLOW.at, do: 'hit', p: 1 }]);
-  add('joy', T.joy, [{ at: 40, do: 'cheer', p: 0 }]);
+  const solo = person && celeOf(signatureOf(person));
+  const joy = [{ at: 40, do: 'cheer', p: 0 }];
+  if (solo) for (const m of solo.me.marks) {
+    if (m.do === 'slide' || m.do === 'land') joy.push({ at: Math.round((m.t + .26) * 650), do: m.do, p: m.p });
+  }
+  add('joy', T.joy + (solo ? 780 : 0), joy);
   add('face', T.face, [{ at: 20, do: 'light', p: 0 }]);
   const open = at + T.pull, stay = brief ? BRIEF_MS : T.stay;
   add('final', T.pull + stay, [{ at: 0, do: 'rise', p: 0 }, { at: T.pull, do: 'burst', p: 0 }, { at: T.pull + Math.min(480, stay * 0.25), do: 'sweep', p: 0 }]);
   const len = (k) => (steps.find((s) => s.k === k) || { ms: 0 }).ms;
   steps.forEach((s, i) => { s.cut = i > 0 && s.k === 'joy'; });
-  return { tier: id, move, steps, open, turn: T.pull, end: at, walk: len('lights') + len('pos') + len('lab'), face: T.face };
+  return { tier: id, move, signature: solo?.id, steps, open, turn: T.pull, end: at, walk: len('lights') + len('pos') + len('lab'), face: T.face };
 }
 /** How far his movement is, s ms into step i: { clip, t } (walkout-man.js; t = 0 the moment he plays the ball), or null where he only stands. */
 export function filmAt(plan, i, s, pos) {
   const st = plan.steps[i], clips = clipsOf(plan.tier, pos, plan.move), B = BLOW;
   if (!st || ['dark', 'face', 'final'].includes(st.k)) return null;
+  if (st.k === 'joy' && plan.signature) return { clip: 'cele:' + plan.signature, t: s / 650 - .26 };
   if (st.k === 'joy') return { clip: clips.joy, t: 0.12 + s / 1000 };
   const lab = plan.steps.find((q) => q.k === 'lab') || st;
   if (st.k !== 'act') return { clip: 'walk', t: (st.at + s - lab.at) / 1000 };
@@ -141,6 +148,8 @@ export const SOUND = {
   tint: (r) => [['glow', { power: [0.3, 0.35, 0.4, 0.5, 1][r] }]],
   rush: (r) => [['rush', { power: 0.2 * Math.max(1, r) }]],
   slam: (r, p) => [['slam', { power: Math.min(1, 0.12 + 0.17 * r + 0.12 * p) }]],
+  slide: () => [['slide', {}]],
+  land: (r, p) => [['step', { power: p }]],
   hit: (r, p, clip) => { const [n, power] = BALL[clip] || BALL.FW; return [[n, { power }], ...(clip === 'DF' ? [['slide']] : []), ...(r > 2 ? [['burst', { power: r > 3 ? 0.8 : 0.45 }]] : []), ...(r > 3 ? [['crowdGoal', { lift: -2 }]] : r > 2 ? [['crowdGoal', { lift: -6 }]] : [['crowdExtra', {}]])]; },
   dark: () => [['blackout']],
   crack: () => [['crack']],
@@ -213,7 +222,7 @@ export function warmWalkout(app, card) {
 export function playWalkout(app, card, o = {}) {
   if (playing || typeof document === 'undefined' || !card || !(card.tier in RANK)) return Promise.resolve(null);
   if (app && (app.reducedMotion || app.fast === true)) return Promise.resolve(null);
-  const clues = walkoutClues(card), move = moved[card.pos] = moveOf(card, moved[card.pos]), plan = walkoutPlan(card.tier, clues, { brief: o.brief, move }), clip = clipsOf(card.tier, card.pos, move).act, steps = plan.steps, lastStep = steps.length - 1;
+  const clues = walkoutClues(card), move = moved[card.pos] = moveOf(card, moved[card.pos]), plan = walkoutPlan(card.tier, clues, { brief: o.brief, move, person: card.person }), clip = clipsOf(card.tier, card.pos, move).act, steps = plan.steps, lastStep = steps.length - 1;
   const tier = plan.tier, rank = RANK[tier], pace = o.pace > 0 ? o.pace : 1, tierName = WALKOUT_NAME[tier], before = document.activeElement;
   // the words round him, one after the other
   const words = clues.map((q) => { const [l, r] = halves(q.big); return { k: q.k, l, r, color: q.color }; });
