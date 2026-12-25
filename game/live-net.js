@@ -67,6 +67,8 @@ export const LOST_MS = 8000;         // silence after which the other side count
 // a match each; it goes on when the one who stopped it says so, or by itself after PAUSE_MS
 export const PAUSE_MAX = 3;
 export const PAUSE_MS = 30000;
+/** So long at most a 연습 waits for a story of the picture (createPractice hold). */
+export const HOLD_MOST_MS = 2700;
 export const OK_WAIT_MS = 30000;     // wait: true - the longest a match waits for the 확인 presses before it kicks off anyway
 // 2026-12-22: a changed host could say 'end' with 9:0 a second after the kick-off and take the stake. The clock of a match
 // never runs ahead of real time, so an 'end' that comes more than this before the guest has counted a whole match is none.
@@ -875,6 +877,7 @@ export function createPractice(o = {}) {
   // wait: true - the match stands still until the player has pressed 확인 (OK_WAIT_MS at the longest), as in a session
   let hold = o.wait === true, okMine = false, holdAt = 0;
   let pz = false;   // 일시정지: as long as the player wants
+  let rest = 0, restAt = 0;   // ms it still waits for a story of the picture (view/show.js), at the longest
 
   function finish(reason) {
     if (over) return;
@@ -885,7 +888,8 @@ export function createPractice(o = {}) {
   }
   function tick() {
     const now = timers.now();
-    if (pz) { clock.reset(now); return; }
+    if (pz) { clock.reset(now); restAt = now; return; }
+    if (rest > 0) { rest -= Math.max(0, now - restAt); restAt = now; clock.reset(now); return; }
     if (hold) {
       if (!okMine && now - holdAt < OK_WAIT_MS) return;
       hold = false; clock.reset(now);
@@ -921,6 +925,9 @@ export function createPractice(o = {}) {
       call(o.onPause, { on: pz, by: 0, mine: true, left: Infinity, ms: 0 });
     },
     get paused() { return pz; },
+    /** The match waits for a story of the picture, `ms` at the longest whatever becomes of it; 0: it goes on. No step is made meanwhile: it stays the same match. */
+    hold(ms) { if (over || hold || st.phase !== 'play') { rest = 0; return false; } rest = Math.max(0, Math.min(HOLD_MOST_MS, Number(ms) || 0)); restAt = timers.now(); if (!rest) clock.reset(restAt); return true; },
+    get held() { return rest > 0; },
     leave() { finish('quit'); },
     destroy() { o.onEnd = null; finish('quit'); },
     get over() { return over; },

@@ -262,6 +262,8 @@ export function sharpHead(person, px = 0) {
   large.push(h);
   if (large.length > NEAR_MOST) { const o = large.splice(oldest(large.length - 1), 1)[0], b = o.big; o.big = null; if (b) { for (const l of b.cells.values()) if (card) card.drop(l.pic); for (const l of b.src || []) if (l && l.close) l.close(); b.src = null; } }   // (null: a view of it that was still to be made ahead is not made any more)
 }
+/** Whether nobody would see him blurred from near: his large sheet is here, or he has none that could come. */
+export const isSharp = (person) => { const h = headOf(person); return !h || h.lost || !faceURL(person, 'turnBig') || !!(h.big && h.big.src); };
 /** The graphics card, which makes the views in between (between.js onCard); null: there is none; undefined: not asked yet, or it has gone (a phone takes it away from a page in the background). */
 let card;
 let tries = 0;

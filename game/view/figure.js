@@ -54,7 +54,7 @@ export const joints = () => ({ x: new Float64Array(NJ), y: new Float64Array(NJ),
  * How far the trunk opens towards us in a side view (rad): a flat printed man seen edge-on would show neither his pattern nor his
  * number. It fades out towards the views from the front and from behind, smoothly, so that a turning man turns.
  */
-const opened = (a) => { const e = (Math.sin(a) - 0.05) / 0.36; return Math.sign(Math.cos(a)) * 0.8 * Math.exp(-e * e); };
+export const opened = (a) => { const e = (Math.sin(a) - 0.05) / 0.36; return Math.sign(Math.cos(a)) * 0.8 * Math.exp(-e * e); };
 
 /**
  * The attitude p of a man at (x, y) of the pitch who faces `a` (rad, 0 = to the right, clockwise): fills j. tall and wide = his
@@ -75,7 +75,7 @@ export function solve(p, x, y, a, j, { tall = 1, wide = 1, hands = null } = {}) 
   put(J.HEAD, chf + hf * hl, chr + hr * hl, chz + hz * hl + (j.bob || 0));
   // (the chest is opened towards us, his eyes are not: they go where he looks, but no neck turns further than this from the chest we see)
   const look = a + turn + Math.max(-1.45, Math.min(1.45, p[8] + p[5] * 0.4 - turn));
-  j.hx = Math.cos(look); j.hy = Math.sin(look); j.up = Tz; j.nod = p[7]; j.fold = Math.min(1, 0.25 + 0.8 * Math.abs(p[3]) + 1.2 * Math.abs(p[4]) + 0.9 * Math.abs(p[5] - p[6]));
+  j.chest = a + turn; j.eyes = a + p[8] + p[5] * 0.4; j.hx = Math.cos(look); j.hy = Math.sin(look); j.up = Tz; j.nod = p[7]; j.fold = Math.min(1, 0.25 + 0.8 * Math.abs(p[3]) + 1.2 * Math.abs(p[4]) + 0.9 * Math.abs(p[5] - p[6]));
   // what lies on the cloth: S and T as they fall on the picture, and which side of the trunk we see
   j.sx = ca * Sf - sa * Sr; j.sy = KY * (sa * Sf + ca * Sr) - KZ * Sz; j.tx = ca * Tf - sa * Tr; j.ty = KY * (sa * Tf + ca * Tr) - KZ * Tz;
   const out = sa * Cf + ca * Cr; j.fx = ca * Cf - sa * Cr; j.fy = KY * out - KZ * Cz;

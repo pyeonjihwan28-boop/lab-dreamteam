@@ -3,6 +3,7 @@
 // It works from what is on the screen, so the guest's replay is his own match and nothing has to travel for it.
 
 import { N, PASSES, SHOTS, TICK_HZ, mixFrames } from '../live-sim.js';
+import { aheadOf } from './gaze.js';
 
 const MEN = 2 * N;
 /** What a man does with the ball: there an attack goes on, or ends when the other side does it. */
@@ -47,7 +48,7 @@ export class Tape {
     while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (this.get(mid).tick <= tick) lo = mid; else hi = mid - 1; }
     const a = this.get(lo), b = this.get(Math.min(lo + 1, this.n - 1)), u = b === a ? 0 : Math.max(0, Math.min(1, (tick - a.tick) / (b.tick - a.tick)));
     const f = b === a ? { ...a } : mixFrames(a, b, u);
-    return { ...f, next: [-1, -1], drb: [1, 1], sta: [1, 1], plan: [121, 121], mood: ['', ''], danger: 0, et: 0, win: -1, goals: [], events: [], pk: null, score: f.score.slice(), ctl: f.ctl.slice(), ball: { ...f.ball }, players: f.players.map((p) => ({ x: p.x, y: p.y, vx: p.vx, vy: p.vy, dir: p.dir, run: p.run, act: p.act ? { ...p.act } : null })) };
+    return { ...f, ahead: aheadOf(this.events, tick), next: [-1, -1], drb: [1, 1], sta: [1, 1], plan: [121, 121], mood: ['', ''], danger: 0, et: 0, win: -1, goals: [], events: [], pk: null, score: f.score.slice(), ctl: f.ctl.slice(), ball: { ...f.ball }, players: f.players.map((p) => ({ x: p.x, y: p.y, vx: p.vx, vy: p.vy, dir: p.dir, run: p.run, act: p.act ? { ...p.act } : null })) };
   }
 
   /** What was told after tick a, up to b. */

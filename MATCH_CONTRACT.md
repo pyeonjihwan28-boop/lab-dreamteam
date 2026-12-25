@@ -33,9 +33,9 @@ Work alone in your files. What you need elsewhere goes into your report as a req
 | movement | `live-move.js` `live-input.js` `live-pad.js` `live-loop.js` `live-net.js`; in `live.js` the loop only: the film and the session it makes, `frame() show() left() onBall()`, what the hands ask (`onItsWay stopped padIsMine unpause playsWith padSays`) and the `MatchInput` it makes |
 | brain | `live-ai.js` `live-eyes.js` `live-shape.js` `live-carry.js` `live-tactics.js` `live-stats.js` |
 | the engine's agents together, small careful edits | `live-sim.js` `live-snap.js` `live-base.js` `live-words.js` |
-| figures | `view/match-view.js` `view/figure.js` `view/moves.js` `view/actors.js` |
+| figures | `view/match-view.js` `view/figure.js` `view/moves.js` `view/actors.js` `view/gaze.js` |
 | stadium | `view/scenery.js` `view/venues.js` `view/ground.js` `view/goal.js` `view/stands.js` `view/places.js` `view/fx.js` `view/pen.js` |
-| show | `view/show.js` `view/tape.js` `view/reel.js` `view/camera.js` `highlight.js` `highlight.css` `walkout.js`; the numbers of `STOPS` in `live-sim.js` |
+| show | `view/show.js` `view/direct.js` `view/tape.js` `view/reel.js` `view/camera.js` `highlight.js` `highlight.css` `walkout.js`; the numbers of `STOPS` in `live-sim.js` |
 | sound | `snd/*` `sfx/*` `ui-sound.js`, the audio block of `app.js` |
 | UI (main repo) | `live.css`, markup of HUD, pause and result in `live.js`, every other screen |
 | nobody here | `palette.js`: an exact copy of `design/system/src/palette.js`. The UI track has the same file and its version wins at the merge: read names from it, add none |
@@ -355,6 +355,15 @@ scenery.destroy();
 - `again(goals)` false = this goal is not shown again (its celebration stays).
 - While a story has words of its own the stage carries `data-story` (`intro goal against replay extra won lost draw best done`), and `.lv-banner` and `.lv-pop` stand back (`highlight.css`, classes `sh-`).
 - The replay works from what this screen has drawn (`view/tape.js`: copies of the last 8 s, made once and written over), so the guest sees his own match and nothing travels for it.
+
+**The director** (`view/direct.js`, 2026-12-25), inside the show:
+
+- `new Director({ view, tape, reduced, strap(say, shot), again(ev) })`: `tell(shots, f, { lead, done })` from the frame f on, `frame(f, dt)` → the frame to draw or null (the match itself), `drop()` back at once, `stop()`, `on`. A shot = `{ kind 'face' | 'half' | 'two' | 'stand' | 'slow', who, with, s, mood, at, from, rate, say }`. `lead` = afterwards the last so many seconds of the match are seen again, wide, up to f.
+- Its frames have `story: 1`, a tick far from the one before (every shot is a cut) and `cam = { on (a man: the picture stands by his head), shot, side, up, zoom }` or `{ x, y, zoom }`.
+- **Faces:** `f.looks = [{ i, a (where on the plan he looks, π/2 = at us), up (rad, his chin; more is up), mood 'joy' | 'hope' | 'regret' | 'focus' | '' }]`; `actors.js pose()` turns the head and keeps `man.mood` for as long as he is seen. An expression is put on there and nowhere else.
+- `createShow` has for it `hold(ms)` (only a 연습: `createPractice().hold`; null = nothing ever waits), `free()`, `left(f)`, `stands()`, `self` (scenes that play by themselves), `stir()` (any key, finger or button), `react(f)`, `after(f)`, `half(f)`, `telling`.
+- `MatchView.soon(i, zoom)` fetches the large face of man i, `MatchView.sharp(i)` says whether it is here (true too for a man who has none): ask before every cut to a face.
+- `data-story` is `cut` while a shot of its own is on.
 
 The match itself waits, on both screens alike, for `STOPS` = { start 1.6, goal 6.8, again 1.2, extra 2.2 } seconds: a story must fit into them, so show sets these numbers. A goal: 0.45 s the net and a breath, until 2.7 s the scorer and his mates, then the replay. When everybody who plays by hand has pressed `x`, `start` and `goal` end 0.4 s later; one of two waits for the other.
 

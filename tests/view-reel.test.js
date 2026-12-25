@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { FORMATIONS } from '../game/data.js';
 import { N, TICK_HZ, frameOf } from '../game/live-sim.js';
-import { again, attack, createReel, dice, lineOf, search } from '../game/view/reel.js';
+import { again, attack, createReel, dice, go, lineOf, search } from '../game/view/reel.js';
 
 let n = 0, bad = 0;
 function test(name, fn) { try { fn(); n += 1; console.log(`ok - ${name}`); } catch (e) { bad += 1; console.log(`FAIL - ${name}\n  ${e && e.stack}`); } }
@@ -30,6 +30,10 @@ test('it finds a goal of the side that scored, by a man of the field, and shows 
 });
 
 test('a chance is no goal', () => { for (const side of [0, 1]) { const { film } = find({ side, goal: false, seed: 11 + side }); assert.ok(film && ['save', 'post', 'miss'].includes(film.kind)); assert.equal(film.slot, -1); } });
+
+test('a chance that is no goal stays none as long as it is seen: no rebound goes in', () => {
+  for (const [side, seed] of [[0, 3], [1, 40], [0, 900], [1, 7000], [0, 123456], [1, 5e7]]) { const { film } = find({ side, goal: false, seed }), A = again(film); while (A.st.tick < film.at + 1.15 * TICK_HZ) { go(A); assert.equal(A.st.phase, 'play', `side ${side} seed ${seed}`); } }
+});
 
 test('seven men stand where their positions say, whoever they are', () => {
   for (const f of Object.values(FORMATIONS)) {

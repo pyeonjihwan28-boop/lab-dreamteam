@@ -46,6 +46,13 @@ test('no key and no button means two things, and none of them is the browser\'s'
   for (const d of ['keys', 'touch', 'pad']) assert.deepEqual(Object.keys(namesOf(d)).sort(), Object.keys(namesOf('keys')).sort(), d);
 });
 
+test('whatever goes down is told at once, for the picture to come back (view/show.js stir): a direction too, but not one that is held', () => {
+  let n = 0; const p = page({ stir: () => { n += 1; } });
+  p.down('ArrowRight'); assert.equal(n, 1); p.down('ArrowRight', { repeat: true }); assert.equal(n, 1); p.up('ArrowRight'); assert.equal(n, 1); p.down('KeyK'); assert.equal(n, 2); p.down('KeyP'); assert.equal(n, 3);
+  p.root.fire('pointerdown', { pointerType: 'touch' }); assert.equal(n, 4); p.is.on = false; p.down('KeyK'); p.root.fire('pointerdown', { pointerType: 'touch' }); assert.equal(n, 4);
+  const q = page(); q.down('KeyK');     // (a screen that knows nothing of it)
+});
+
 test('a message has every field the match reads, and nothing it does not know', () => {
   const p = page();
   p.down('ArrowRight');

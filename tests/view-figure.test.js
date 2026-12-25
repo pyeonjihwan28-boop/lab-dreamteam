@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { FIELD, N } from '../game/live-sim.js';
 import { INK, LAB, PAPER } from '../game/palette.js';
 import { Actors, share, stride } from '../game/view/actors.js';
+import { SEES } from '../game/view/gaze.js';
 import { BALL_PX, BALL_R, JOINT, KIT, KY, KZ, MAN, drawMan, inksOf, joints, lookOf, poseOf, solve } from '../game/view/figure.js';
 import { createMatchView } from '../game/view/match-view.js';
 import { SHOW_NAMES, MOVE_NAMES, lay } from '../game/view/moves.js';
@@ -267,7 +268,7 @@ test('the feet of a standing man are where the match has him, his head as high a
   }
 });
 
-test('who runs looks along his way and at the ball by turns, through every angle between; who stands, or gets the ball, watches it', () => {
+test('who runs looks along his way and at the ball by turns, through every angle between; who stands watches it but for a glance, who gets it all the time', () => {
   const deg = (r) => (Math.atan2(Math.sin(r), Math.cos(r)) * 180) / Math.PI;
   const eyes = (v, ball, s = 8) => {
     const A = new Actors(), out = []; A.setTeams(feed.teams);
@@ -278,14 +279,14 @@ test('who runs looks along his way and at the ball by turns, through every angle
   beside.forEach((a, i) => { const now = a > 55 ? 1 : a < 12 ? -1 : 0; if (now && now !== at) { turns += 1; at = now; } if (i) step = Math.max(step, Math.abs(a - beside[i - 1])); });
   assert.ok(turns >= 5 && turns <= 14, `${turns} looks in 7.5 s`); assert.ok(step < 9, `${step.toFixed(1)} degrees in one picture`);
   assert.ok(beside.filter((a) => a > 12 && a < 55).length > turns * 4, 'the way between is seen');
-  assert.ok(eyes(0, () => ({ x: 15, y: 75 })).every((a) => a > 55), 'standing');
+  const stands = eyes(0, () => ({ x: 15, y: 75 }), 20); assert.ok(stands.filter((a) => a > 55).length > 0.6 * stands.length && stands.some((a) => a < 30), 'standing');
   const comes = eyes(7, (x, t) => ({ x, y: 50 + Math.max(2, 14 - 9 * Math.max(0, t - 1)), vx: 7, vy: -9 }), 2); assert.ok(comes.slice(50, 80).every((a) => a > 45), 'a ball that comes to him');
 });
 
 test('the man with the ball looks ahead more than down; whose pass it is keeps his eyes on it; no neck turns past the chest we see', () => {
-  const go = (v, ball, s) => { const A = new Actors(), out = []; A.setTeams(feed.teams); for (let i = 0; i <= s * 60; i++) { const x = 15 + (v * i) / 60; A.update(frame(i, { 1: { x, y: 50, vx: v, vy: 0, dir: 0 } }, { ball: { ...frame(0).ball, ...ball(x) } }), (i * 1000) / 60); out.push(A.men[1].eyes); } return out.slice(30); };
-  const own = go(7, (x) => ({ x: x + 0.6, y: 50, vx: 7, owner: 1 }), 14), ahead = own.filter((e) => !e).length / own.length; assert.ok(ahead > 0.55 && ahead < 0.85, `ahead ${ahead.toFixed(2)}`);
-  assert.ok(go(12, (x) => ({ x: x + 1, y: 56, vx: 12, to: 1 }), 5).every((e) => e === 1), 'his pass beside him');
+  const go = (v, ball, s) => { const A = new Actors(), out = []; A.setTeams(feed.teams); for (let i = 0; i <= s * 60; i++) { const x = 15 + (v * i) / 60; A.update(frame(i, { 1: { x, y: 50, vx: v, vy: 0, dir: 0 } }, { ball: { ...frame(0).ball, ...ball(x) } }), (i * 1000) / 60); out.push(A.men[1].eyes.sees); } return out.slice(30); };
+  const own = go(7, (x) => ({ x: x + 0.6, y: 50, vx: 7, owner: 1 }), 14), ahead = own.filter((e) => e !== SEES.FEET).length / own.length; assert.ok(ahead > 0.55 && ahead < 0.85, `ahead ${ahead.toFixed(2)}`);
+  assert.ok(go(12, (x) => ({ x: x + 1, y: 56, vx: 12, to: 1 }), 5).every((e) => e === SEES.BALL), 'his pass beside him');
   // (S to the right of the chest lies on the picture: the chest looks a quarter of a circle from it)
   const p = poseOf({}), j = joints(); let most = 0;
   for (let a = 0; a < 6.3; a += 0.1) for (const l of [-1.35, 0, 1.35]) { p[8] = l; solve(p, 0, 0, a, j); const chest = Math.atan2(-j.sx, j.sy / KY), d = Math.atan2(j.hy, j.hx) - chest, off = Math.abs(Math.atan2(Math.sin(d), Math.cos(d))); most = Math.max(most, off); }

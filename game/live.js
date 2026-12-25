@@ -502,6 +502,7 @@ class LiveScreen {
     // the match kicks off when both players have pressed 확인 on the 조작법 card (live-net wait; the user's "두다 확인
     // 누르면 시작하고 이 사실을 알게 표시", 2026-12-21); the play-through tests start at once
     this.hold = app.fast !== true;
+    this.stirred = -1e9;   // when a key, a finger or a button last went down
     // the recorded effects (kick, net, whistle) are fetched before the first kick
     try { if (typeof app.sfxWarm === 'function') app.sfxWarm(); } catch (err) { /* sound is optional */ }
     this.okMine = false;
@@ -973,7 +974,9 @@ class LiveScreen {
     const box = this.$('#lv-stage'), reduced = () => !!this.app.reducedMotion;
     if (this.app.volumeSliders) this.app.volumeSliders(this.$('#lv-vols'), 'lv');   // 음악 · 관중 · 효과음 · 화면 소리 (snd/volumes.js)
     this.view = createMatchView(box, { me: this.me, kits: this.kits, venue: this.venue, quality: 'auto', reduced, fx: () => this.fxOn() });
-    this.story = createShow({ box, view: this.view, sound: this.sound, me: this.me, reduced });
+    // (a match of two people never waits for the picture: only a 연습 can, view/show.js)
+    this.story = createShow({ box, view: this.view, sound: this.sound, me: this.me, reduced, stands: () => this.stopped(), left: (f) => this.left(f),
+      hold: this.practice ? (ms) => !!this.session && this.session.hold(ms) : null, free: () => this.clock() - this.stirred > 300 && !this.input.charge });
   }
 
   bind() {
@@ -997,6 +1000,7 @@ class LiveScreen {
       plate: () => this.pop(PLANS.map((x, i) => `${i + 1} ${x.name}`).join(' · '), 'plan'),   // (until the HUD has its plate)
       device: (kind, names) => this.playsWith(kind, names),
       away: () => { if (this.practice && this.started && !this.hold && !this.stopped()) this.session.pause(true); },
+      stir: () => { this.stirred = this.clock(); this.story.stir(); },
       story: () => this.story.skippable,
     });
     this.root.dataset.in = this.input.device;
