@@ -35473,7 +35473,7 @@ __def("./version.js", function () {
 'use strict';
 // version.js - written by tools/stamp-version.mjs; do not edit by hand. The version of the files in game/
 // (update.js compares it with version.json on the server).
-const VERSION = 'e881e6b7c7c7';
+const VERSION = '25314ba760cb';
 
 return { VERSION };
 });
@@ -43277,8 +43277,21 @@ class Own {
         const then = way === 1 ? [0.3, side * 0.4, -0.17 + 0.03 * sin(jt * 6 + i)] : way === 2 ? (i === (m.left ? 0 : 1) ? [0.42, side * 0.2, -0.08 + shake] : [0.34, side * 0.28, -0.36 + 0.08 * pump]) : [0.42, side * 0.23, -0.27 + 0.13 * pump];
         for (let q = 0; q < 3; q++) at[q] = lerp(at[q], lerp(first[q], then[q], late), joy);
       }
-      const sv = [E[0] + side * 0.2 * R[0] - 0.03 * F[0], E[1] + side * 0.2 * R[1] - 0.03 * F[1], E[2] - 0.34];
+      // (his shoulders are where his head is turned to, most of the way, a little behind and well below his eyes: then his arms come in from the two lower corners whichever way he looks. Before 2026-12-26 they
+      //  stood with his chest alone, 3 cm behind and 34 cm below, and an arm came up in the middle of the picture when he looked round)
+      const sa = this.b + wrap(eye.a - this.b) * (g ? 0 : 0.7), SF = [cos(sa), sin(sa)], SR = [-SF[1], SF[0]], behind = g ? 0.03 : 0.1, under = g ? 0.34 : 0.4;
+      const sv = [E[0] + side * 0.2 * SR[0] - behind * SF[0], E[1] + side * 0.2 * SR[1] - behind * SF[1], E[2] - under];
       for (let q = 0; q < 3; q++) { a.s[q] = lerp(lerp(sv[q], sw[q], t * 0.35), E[q] + er[q] * side * 0.2 - ev[q] * 0.36, z); a.h[q] = lerp(lerp(E[q] + F[q] * at[0] + R[q] * at[1] + (q === 2 ? at[2] : 0), hw[q], t), E[q] + bx[q] * (far - 0.1) + er[q] * side * lerp(0.17, 0.1, smooth((1.4 - bd) / 0.8)) - ev[q] * 0.085, z); }
+      // (2026-12-26, the owner's "하이퍼랩에서 어꺠 이상한 문제": the top of his arm is a sleeve that ends in nothing, and it stood in the picture when he looked down at the ball or round at a mate.
+      //  His shoulder stays under the lower edge of what he sees now, on its own side, so that his arm comes in over that edge; and his hand is no further off than his arm is long)
+      if (!g) {
+        const fw = [eye.Fx, eye.Fy, eye.Fz], d = [a.s[0] - E[0], a.s[1] - E[1], a.s[2] - E[2]], df = dot(d, fw), du = dot(d, ev), dr = dot(d, er) * side, low = -(max(df, 0) * (eye.h / 2 / eye.f) + 0.12);
+        if (du > low) for (let q = 0; q < 3; q++) a.s[q] += ev[q] * (low - du);
+        if (dr < 0.17) for (let q = 0; q < 3; q++) a.s[q] += er[q] * side * (0.17 - dr);
+        const hr = ((a.h[0] - E[0]) * er[0] + (a.h[1] - E[1]) * er[1] + (a.h[2] - E[2]) * er[2]) * side; if (hr < 0.06) for (let q = 0; q < 3; q++) a.h[q] += er[q] * side * (0.06 - hr) * (1 - t);
+        const hd = [a.h[0] - a.s[0], a.h[1] - a.s[1], a.h[2] - a.s[2]], hl = hypot(...hd), most = (LONG.upper + LONG.fore + 0.01) * 0.99;
+        if (hl > most) for (let q = 0; q < 3; q++) a.h[q] = a.s[q] + hd[q] * most / hl;
+      }
       this.bend(a, [0, 1, 2].map((q) => lerp(q === 2 ? -0.8 : R[q] * side * 0.7 - F[q] * 0.25, er[q] * side * 0.7 - ev[q] * 0.8, z)));
       const arm = unit([a.h[0] - a.e[0], a.h[1] - a.e[1], a.h[2] - a.e[2]]), thin = this.look.wide, gloved = this.gk;
       // the back of his hand: outwards when he runs, his thumbs up; towards his eyes when he keeps
