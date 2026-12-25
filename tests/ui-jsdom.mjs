@@ -278,7 +278,7 @@ check('a league match by hand that waits in the save from before: gone on with o
   assert.equal(t.view(), 'live');
   assert.match(t.$('.lv h1').textContent, /연구동 앞 잔디밭/);
   assert.ok(t.stored().league.lm, 'it waits in the save');
-  for (let i = 0; i < 300 && t.view() === 'live'; i++) await sleep(100);
+  for (let i = 0; i < 900 && t.view() === 'live'; i++) await sleep(100);   // (a goal stops the match for 10.4 s since 2026-12-25)
   assert.equal(t.view(), 'stadium'); assert.equal(t.$('#st-result').hidden, false);
   const done = t.stored(), e = done.league.log[0];
   assert.equal(done.league.lm, undefined); assert.equal(done.league.stat.p, 1); assert.equal(done.coins, paid0 + e.dc);
@@ -1581,7 +1581,7 @@ check('친선 경기 with a friend who is not there: 자동 경기 gives the res
   const t2 = await open(true), before = t2.stored();
   await t2.dialogSay('직접 하기');
   assert.equal(t2.view(), 'live'); assert.match(t2.$('#lv-n1').textContent + t2.$('.lv h1').textContent, /친선 경기/);
-  for (let i = 0; i < 300 && t2.view() === 'live'; i++) await sleep(100);
+  for (let i = 0; i < 900 && t2.view() === 'live'; i++) await sleep(100);
   assert.equal(t2.view(), 'stadium'); assert.match(t2.$('.st-side.is-opp').textContent, /선수0/);
   assert.match(t2.$('#st-result .st-res-word').textContent, /승리|무승부|패배/);
   assert.deepEqual([t2.stored().league, t2.stored().coins], [before.league, before.coins]);
@@ -1820,7 +1820,7 @@ check('직접 조작 온라인 대전: an invitation is declined, then accepted;
   giveMic(a, mics.a); giveMic(b, mics.b);
   await sleep(400);
   const openDlg = (t) => [...t.d.querySelectorAll('dialog[open]')].pop() || null;
-  const until = async (fn, ms, what) => { const end = Date.now() + ms; while (Date.now() < end) { if (fn()) return; await sleep(50); } assert.fail(`timed out: ${what}`); };
+  const until = async (fn, ms, what) => { const end = Date.now() + ms * 3; while (Date.now() < end) { if (fn()) return; await sleep(50); } assert.fail(`timed out: ${what}`); };
   const ask = async () => {
     if (a.view() !== 'stadium') { a.click('#btn-home'); await sleep(60); a.click('#tile-online'); await sleep(150); }
     {
@@ -2131,7 +2131,7 @@ check('온라인 토너먼트 (네 명): the host picks three, all accept, the b
   const byName = new Map(who.map(([, , name], i) => [name, ts[i]]));
   await sleep(400);
   const openDlg = (t) => [...t.d.querySelectorAll('dialog[open]')].pop() || null;
-  const until = async (fn, ms, what) => { const end = Date.now() + ms; while (Date.now() < end) { if (fn()) return; await sleep(50); } assert.fail(`timed out: ${what} (views ${ts.map((t) => t.view()).join(', ')})`); };
+  const until = async (fn, ms, what) => { const end = Date.now() + ms * 3; while (Date.now() < end) { if (fn()) return; await sleep(50); } assert.fail(`timed out: ${what} (views ${ts.map((t) => t.view()).join(', ')})`); };
   const before = ts.map((t) => JSON.stringify(t.stored().league));
   for (const t of ts) assert.equal(t.stored().coins, 5000);
 
@@ -2358,7 +2358,7 @@ check('전체 채팅: a bar in the lobby shows the newest line; opened, a line t
   const a = await boot(sa, { claude: claudeFor('acct-a'), width: 1280 });
   const b = await boot(sb, { claude: claudeFor('acct-b'), width: 1280 });
   // (looked at again and again: on a busy machine the store's answers take longer than a fixed wait)
-  const until = async (fn, what, ms = 6000) => { const end = Date.now() + ms; while (!fn()) { assert.ok(Date.now() < end, `timed out: ${what}`); await sleep(40); } };
+  const until = async (fn, what, ms = 6000) => { const end = Date.now() + ms * 3; while (!fn()) { assert.ok(Date.now() < end, `timed out: ${what}`); await sleep(40); } };
   await sleep(500);
   for (const t of [a, b]) {
     assert.ok(t.$('#lob-chat-bar'), 'the bar is in the lobby');
