@@ -10,7 +10,7 @@
 // Without a canvas (jsdom) createReel() gives null, and highlight.js draws its own scenes as before.
 
 import { FORMATIONS } from '../data.js';
-import { FIELD, N, STOPS, TICK_HZ, createMatch, frameOf, liveTeam, mixFrames, step } from '../live-sim.js';
+import { FIELD, N, SHOTS, STOPS, TICK_HZ, createMatch, frameOf, liveTeam, mixFrames, step } from '../live-sim.js';
 import { createMatchSound, sceneOf } from '../snd/match-sound.js';
 import { KIT, kitColor } from './figure.js';
 import { KITS, createMatchView } from './match-view.js';
@@ -90,9 +90,10 @@ function outcome(A) {
     A.seen = e.n;
     if (e.name === 'goal') return e.extra === D.side ? 'goal' : 'lost';
     if (e.name === 'own') return 'lost';
-    if ((e.name === 'parry' || e.name === 'catch') && e.extra === 1 && Math.floor(e.actor / N) !== D.side) return 'save';
-    if (e.name === 'post' || e.name === 'bar') return 'post';
-    if (e.name === 'miss') return 'miss';
+    if ((e.name === 'parry' || e.name === 'catch') && e.extra === 1 && Math.floor(e.actor / N) !== D.side) { A.by = e.other >= 0 ? e.other : A.by; return 'save'; }
+    if (e.name === 'post' || e.name === 'bar') { A.by = e.actor; return 'post'; }
+    if (e.name === 'miss') { A.by = e.actor; return 'miss'; }
+    if (SHOTS.includes(e.name)) A.by = e.actor;
   }
   A.lost = st.ball.owner >= 0 && Math.floor(st.ball.owner / N) !== D.side ? (A.lost || 0) + 1 : 0;
   return A.lost > 20 ? 'lost' : '';
@@ -101,7 +102,7 @@ function outcome(A) {
 /**
  * Looks for an attack of `side` that ends in a goal (goal = true) or in anything else at the goal. A generator, so that it can be done a
  * little at a time: it yields now and then and returns { side, seed, odds, forms, kind, from, at (ticks: where the scene begins, its moment), slot
- * (who scored, 0..6, or -1) }, or null when it has found nothing.
+ * (who scored, 0..6, or -1), by (whose chance it was, 0..13, or -1) }, or null when it has found nothing.
  */
 export function* search({ side, goal, seed, forms = null, tries = 260 }) {
   let plain = null;
@@ -110,7 +111,7 @@ export function* search({ side, goal, seed, forms = null, tries = 260 }) {
     yield;
     while (!kind && A.st.tick - start < LONGEST * TICK_HZ) { go(A); for (const e of A.st.ev.list) if (e.n > tape.seen) { tape.seen = e.n; tape.events.push(e); } kind = outcome(A); if (A.st.tick % 60 === 0) yield; }
     if (goal ? kind !== 'goal' : !['save', 'post', 'miss'].includes(kind)) continue;
-    const at = A.st.tick, last = A.st.goals[A.st.goals.length - 1], found = { side, seed: seed + k * 101, odds, forms, kind, at, from: Math.max(start, at - BEFORE * TICK_HZ), slot: goal ? last.slot : -1 };
+    const at = A.st.tick, last = A.st.goals[A.st.goals.length - 1], found = { side, seed: seed + k * 101, odds, forms, kind, at, from: Math.max(start, at - BEFORE * TICK_HZ), slot: goal ? last.slot : -1, by: goal || A.by === undefined ? -1 : A.by };
     if (goal && (last.slot < 0 || A.st.players[side * N + last.slot].pos === 'GK')) continue;
     // (a save whose rebound goes in while the scene still runs is no save: the stored match knows nothing of that goal)
     if (!goal) { while (A.st.tick < at + (AFTER + 0.2) * TICK_HZ && A.st.phase === 'play') go(A); if (A.st.phase !== 'play') continue; }
@@ -263,6 +264,9 @@ class Reel {
     this.n = (this.told || 0) + 1000; this.told = this.n + A.st.ev.n;
     this.say(sc, `${this.names[side]}의 공격`, '');
     this.next = () => { left = true; };
+    // (whoever may be seen from near afterwards is fetched while the attack runs)
+    if (film.by >= 0) this.show.expect(film.by, film.kind === 'save' ? 'save' : 'miss');
+    let asked = false;
     // (every other build-up, when there is time for it)
     let near = !this.reduced() && film.at - first > (NEAR.s * pace + NEAR.before) * TICK_HZ && this.turn++ % 2 === 0 ? {} : null;
     const seen = () => { if (at) return; at = t; this.say(sc, WORD[film.kind], film.kind === 'goal' ? team.players[s].name : ''); if (film.kind === 'goal') { this.count(sc, side, film.slot); this.goals[this.goals.length - 1].man = team.players[s]; goal(sc.goal); } };
@@ -278,10 +282,10 @@ class Reel {
       this.put(f, sc, now, cam);
       this.look(at ? 5 : 2);
       if (!cut && film.kind === 'goal' && all - t < GOAL_S.cut) { cut = true; this.show.cut(now + (all - t) * 1000); }
-      if (left) { seen(); this.show.cut(now); }
-      if (!left && t < all) return false;
-      if (!left && film.kind !== 'goal' && this.show.react(this.shown)) return false;
-      return wide();
+      if (left) { this.show.stir(); seen(); this.show.cut(now); return wide(); }
+      // (the scene runs on while the blade of the cut comes in)
+      if (!asked && film.kind !== 'goal' && t >= all - (this.reduced() ? 0 : GOAL_S.cut)) { asked = true; this.show.react(this.shown); }
+      return t < all || this.show.coming || this.show.telling ? false : wide();
     });
   }
 
@@ -291,7 +295,7 @@ class Reel {
     const q = { ...this.shown, phase: 'play', events: [], cam: undefined }; let told = false; this.next = () => { this.show.stir(); };
     return this.run((now) => {
       if (!told) { told = true; this.show.frame(q, now); if (!what(q)) { this.next = null; return true; } }
-      this.view.setFrame(this.show.frame(q, now)); this.view.draw(now); this.look(3); if (this.show.telling) return false; this.next = null; return true;
+      this.view.setFrame(this.show.frame(q, now)); this.view.draw(now); this.look(3); if (this.show.telling || this.show.coming) return false; this.next = null; return true;
     });
   }
 

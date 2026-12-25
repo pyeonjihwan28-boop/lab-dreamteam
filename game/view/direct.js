@@ -10,7 +10,7 @@ import { UP } from './camera.js';
 import { venueOf } from './venues.js';
 
 /**
- * How the shots are framed. face: head and chest; half: from the knees up. w, h = the least that must be seen (m), under = how far the middle of the
+ * How the shots are framed. face: head and chest; half: a step further away. Both are pictures of their own (closeup.js: frame.near says who and in which mood); the numbers here are where the match stands meanwhile. w, h = the least that must be seen (m), under = how far the middle of the
  * picture lies under the middle of the head: a little air over it. two: this much (m) round two men, and no wider than `most` (of the usual picture);
  * they stand beside each other, at least `apart` and not further than `deep` one behind the other: else one head is over the other's.
  * stand: a piece of the crowd over the boards. slow: a short piece of the match again, from nearer.
@@ -23,8 +23,10 @@ export const FRAMES = Object.freeze({
 const PUSH = 0.028, ASIDE = 0.1;
 /** The match is on the screen again so long (s) before the ball is live; after a key only so long. */
 export const BACK_S = 0.7, CUT_BACK_S = 0.4;
-/** What a held match may cost: a story with its way back (s), and how long (s of the clock) must have gone by since the last one; never in the last seconds, never in the first. */
-export const HELD = Object.freeze({ most: 2.5, apart: 25, late: 16, early: 4, times: 5, fresh: 8 });
+/** The blade of a cut takes so long to stand over the whole stage, and as long to leave it (s): every story of the director begins and ends behind one, as the replay does (the owner's "리플레이처럼 화면 넘어가는 효과도 넣어 클로즈업시", 2026-12-25). */
+export const WIPE_S = 0.26;
+/** What a held match may cost: a story with its ways in and back (s), and how long (s of the clock) must have gone by since the last one; never in the last seconds, never in the first. */
+export const HELD = Object.freeze({ most: 2.6, apart: 25, late: 16, early: 4, times: 5, fresh: 8 });
 
 const lim = (v, lo, hi) => Math.max(lo, Math.min(hi, v)), mix = (a, b, u) => a + (b - a) * u, smooth = (u) => { const t = lim(u, 0, 1); return t * t * (3 - 2 * t); };
 const sideOf = (i) => Math.floor(i / N), isKeeper = (i) => i % N === N - 1;
@@ -59,9 +61,9 @@ export function atRest(f) {
  * held: in a match that waits for it (played by hand): short. Without: a match that plays by itself.
  */
 export const WAYS = Object.freeze({
-  save: { held: [[['face', 'gk', 1.75, 'joy']], [['slow', 'both', 1.75, '']], [['half', 'by', 0.9, 'regret'], ['face', 'gk', 0.88, 'joy']], [['face', 'by', 1.75, 'regret']]],
+  save: { held: [[['face', 'gk', 1.6, 'joy']], [['slow', 'both', 1.6, '']], [['half', 'by', 0.8, 'regret'], ['face', 'gk', 0.8, 'joy']], [['face', 'by', 1.6, 'regret']]],
     free: [[['face', 'gk', 1.4, 'joy'], ['half', 'by', 1.4, 'regret']], [['slow', 'both', 1.9, ''], ['face', 'by', 1.4, 'regret']], [['half', 'by', 1.3, 'regret'], ['stand', 'by', 1.2, '']], [['two', 'both', 1.3, 'regret'], ['face', 'gk', 1.4, 'joy']]] },
-  miss: { held: [[['half', 'by', 1.75, 'regret']], [['slow', 'both', 1.75, '']], [['face', 'by', 1.75, 'regret']]],
+  miss: { held: [[['half', 'by', 1.6, 'regret']], [['slow', 'both', 1.6, '']], [['face', 'by', 1.6, 'regret']]],
     free: [[['half', 'by', 1.6, 'regret'], ['stand', 'by', 1.2, '']], [['slow', 'both', 1.9, ''], ['face', 'by', 1.4, 'regret']], [['face', 'by', 1.5, 'regret'], ['half', 'gk', 1.2, 'focus']]] },
   // (after its replay, before the next scene: those it went against, or the people it went for)
   scored: { free: [[['half', 'gk', 1.4, 'regret']], [['stand', 'by', 1.3, '']], [['face', 'mate', 1.4, 'joy']]] },
@@ -83,6 +85,10 @@ export class Director {
     Object.assign(this, { view, tape, reduced, strap, again }); this.list = []; this.n = 0; this.t = 0; this.base = null; this.lead = 0; this.back = false; this.told = 0; this.done = null; this.number = 0; this.kind = '';
   }
   get on() { return !!this.base; }
+  /** One of its shots has the picture (not the way back). */
+  get shows() { return !!this.base && !this.back; }
+  /** So long (s) until the last of them is over. */
+  get rest() { return this.shows ? this.list.slice(this.n).reduce((s, q) => s + q.s, 0) - this.t : 0; }
 
   /** Tells `list` from the frame f on. lead = afterwards the last so many seconds of the match are seen once more, up to f itself (a match that waits); done() when it is over. */
   tell(list, f, { lead = 0, done = null } = {}) {
@@ -120,8 +126,6 @@ export class Director {
 
   /** The least part of the usual picture that shows w x h metres. */
   zoom(w, h) { const s = this.view.size(); return Math.max(w / s.w, h / s.h); }
-  /** How near the picture ends in a shot of this kind: for whoever fetches the large faces ahead. */
-  nearest(kind) { const k = FRAMES[kind]; return this.zoom(k.w, k.h) * (1 - PUSH * 1.8); }
 
   /** The men stand as the match left them; whom we look at is turned to us, and has this moment in his body and in his face. */
   still(s, f) {
@@ -151,7 +155,7 @@ export class Director {
     // (a ball nobody has lies outside a picture of one man: half a ball at its edge draws the eye)
     if (owner < 0 && at.length) { const q = at[0], dx = ball.x - q.x; if (Math.abs(dx) < clear.w) ball.x += (dx < 0 ? -1 : 1) * (clear.w - Math.abs(dx)); }
     // (a tick far from the one before: every shot is a cut, nobody is seen going into his place)
-    return { ...f, tick: b.tick + this.number * 1e5 + t * TICK_HZ, phase: 'over', story: 1, danger: 0, events: [], ctl: [-1, -1], ball, players, looks, cam: this.camera(s, players, turn, calm ? 0 : t) };
+    return { ...f, tick: b.tick + this.number * 1e5 + t * TICK_HZ, phase: 'over', story: 1, danger: 0, events: [], ctl: [-1, -1], ball, players, looks, near: s.kind === 'face' || s.kind === 'half' ? { i: who, shot: this.number, mood: s.mood, kind: s.kind, t } : null, cam: this.camera(s, players, turn, calm ? 0 : t) };
   }
 
   camera(s, players, turn, t) {

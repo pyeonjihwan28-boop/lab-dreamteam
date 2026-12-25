@@ -10,7 +10,7 @@ import { FORMATIONS } from '../data.js';
 import { STADIUMS } from '../league-data.js';
 import { FIELD, N, SHOTS, STOPS, TICK_HZ, bestPlayer, shirtNo } from '../live-sim.js';
 import * as Stats from '../live-stats.js';
-import { BACK_S, Director, GREAT, HELD, WAYS, atRest, hasCrowd, wayFor, worthOf } from './direct.js';
+import { BACK_S, Director, GREAT, HELD, WAYS, WIPE_S, atRest, hasCrowd, wayFor, worthOf } from './direct.js';
 import { Tape } from './tape.js';
 
 /**
@@ -18,7 +18,7 @@ import { Tape } from './tape.js';
  * his number), from `face` on he turns round to us and the picture goes near a second time, to his head and shoulders, whoever scored (the user's
  * "득점시 2차 카메라 확대도 다시 넣어", 2026-12-24, and "2차 확대 될때 자연스럽게 뒤 돌아보게"), a cut, the replay until the end of the stop.
  */
-export const GOAL_S = Object.freeze({ hit: 0.45, face: 1.8, joy: 3.75, cut: 0.26 });
+export const GOAL_S = Object.freeze({ hit: 0.45, face: 1.8, joy: 3.75, cut: WIPE_S });
 /** The picture of the close-up is at least so wide and so high (m), and its middle so far under the middle of his head. */
 const FACE = Object.freeze({ w: 8, h: 7.2, under: 1.1 });
 /** The parts of the end (s): winners and losers, then the best man. */
@@ -66,6 +66,7 @@ export function manWord(goals) {
   return n === 3 ? '해트트릭' : n === 2 ? '멀티골' : n > 3 ? `${n}골` : '';
 }
 
+const isNear = (kind) => kind === 'face' || kind === 'half';
 /** A point that follows another as a heavy camera does: { x, y, zoom } on a spring that never overshoots. */
 export class Glide {
   constructor(at) { Object.assign(this, { x: at.x, y: at.y, zoom: at.zoom, v: { x: 0, y: 0, zoom: 0 } }); }
@@ -88,6 +89,7 @@ const LAYER_TOUCH = LAYER.replace('아무 키나 누르면', '화면을 누르�
  *   telling                  the director (direct.js) has the picture. In a match played by hand he may have it while the match waits: `hold(ms)` makes it wait
  *                            (0: go on), `free()` = the hand is at rest now, `left(f)` = the seconds still to play, `stands()` = 일시정지. Without `hold` he tells
  *                            something only in the stops that are there anyway: so in a match of two people
+ *   coming                   ... or will have it in a moment: the blade of the cut is on its way
  *   stir()                   any key, touch or button: what the director shows is over at once
  *   react(f), after(f), half(f)   for the scenes of a match that plays by itself (reel.js, `self`): the chance that has just ended, a goal, the two halves
  *   skippable                a story is on that any key or touch may cut short. The match waits for it only as long as
@@ -106,8 +108,8 @@ class Show {
     // (jsdom, or a canvas nobody gives us: no picture, no story)
     this.on = !!(box && view && view.ctx);
     this.teams = null; this.names = ['', '']; this.phase = ''; this.tick = NaN; this.seen = 0; this.tape = new Tape(); this.kick = 0;
-    this.intro = null; this.goal = null; this.last = null; this.late = null; this.chipOff = 0; this.cutAt = null; this.time = 0;
-    this.chance = null; this.shot = null; this.rests = 0; this.held = null; this.heldN = 0; this.heldAt = -Infinity; this.pk = null; this.own = false; this.ways = {};
+    this.intro = null; this.goal = null; this.last = null; this.late = null; this.chipOff = 0; this.cutAt = null; this.time = 0; this.tried = 0;
+    this.chance = null; this.shot = null; this.rests = 0; this.held = null; this.due = null; this.shown = false; this.heldN = 0; this.heldAt = -Infinity; this.pk = null; this.own = false; this.ways = {};
     this.spin = Math.floor(Math.random() * 4);   // (a match has a story or two: they shall not begin with the same one in every match)
     if (!this.on) return;
     this.dir = new Director({ view, tape: this.tape, reduced, strap: (say, s) => this.strap(say, s), again: (e) => { view.cue(e); if (sound) sound.event(e); } });
@@ -127,21 +129,46 @@ class Show {
   get skippable() { return !!(this.intro || this.goal); }
 
   get telling() { return !!this.dir && this.dir.on; }
+  get coming() { return !!this.due; }
+
+  /**
+   * A story of the director, behind a cut as the replay has it: the blade comes in, and when it stands over the whole stage the picture changes. A cut that stands there already is this one.
+   * With motion reduced there is no blade, the picture simply changes.
+   */
+  story(shots, f, now, o = {}) {
+    if (this.reduced() || (this.cutAt !== null && now >= this.cutAt - 20 && now - this.cutAt < 90)) return this.dir.tell(shots, f, o);
+    if (this.cutAt === null || this.cutAt < now) this.cutAt = now + WIPE_S * 1000;
+    this.due = { at: this.cutAt, shots, o }; return true;
+  }
+  /** The story that is on its way does not come: the stage is free at once. */
+  cancel() { const d = this.due; if (!d) return; this.due = null; this.cutAt = null; if (d.o.done) d.o.done(); }
+  /** The picture of the director for this moment, or null; the blade stands over the stage in the very picture in which it changes, there and back. */
+  direct(f, now, dt) {
+    if (this.due && now >= this.due.at) { const d = this.due; this.due = null; this.cutAt = now; this.dir.tell(d.shots, f, d.o); }
+    const calm = this.reduced(); if (this.due) this.ahead();
+    if (!calm && this.dir.shows && this.dir.rest <= WIPE_S && this.cutAt === null && !this.stands()) this.cutAt = now + this.dir.rest * 1000;
+    const out = this.dir.on ? this.dir.frame(f, dt) : null, shows = this.dir.shows; if (this.shown && !shows && !calm) this.cutAt = now; this.shown = shows; return out;
+  }
+  /** What is behind the man of the first shot is painted while the blade comes in, not in the picture he is seen in first. */
+  ahead() { const s = this.due.shots[0]; if (s && isNear(s.kind) && this.view.behind) this.view.behind(s.who, this.dir.number + 1, s.mood); }
 
   frame(f, now) {
     if (!this.on || !this.teams) return f;
-    const dt = this.stands() ? 0 : lim((now - this.time) / 1000, 0, 0.1); this.time = now;
+    const still = this.stands(), dt = still ? 0 : lim((now - this.time) / 1000, 0, 0.1);
+    // (일시정지 stops the blade too, wherever it is)
+    if (still) { if (this.cutAt !== null) this.cutAt += now - this.time; if (this.due) this.due.at += now - this.time; }
+    this.time = now;
     if (f.phase !== this.phase) this.turn(f, now);
     if (f.phase === 'play' || (f.phase === 'goal' && this.goal && f.tick - this.goal.tick < TICK_HZ)) this.tape.keep(f);
     let out = f;
     if (this.intro) out = this.enter(f, dt);
     else if (this.goal) out = this.scored(f, now, dt);
-    else if (f.phase === 'play') out = this.playing(f);
-    else if (f.phase === 'pens') this.kicks(f);
+    else if (f.phase === 'play') out = this.playing(f, now);
+    else if (f.phase === 'pens') this.kicks(f, now);
     // (a match that goes on again under a story it was to wait for: the story is over, whatever the reason)
-    if (this.held && Math.abs(f.tick - this.held.tick) > 1.5) this.dir.stop();
-    if (this.dir.on) out = this.dir.frame(out, dt) || out;
-    this.sweep(now);
+    if (this.held && Math.abs(f.tick - this.held.tick) > 1.5) { this.cancel(); this.dir.stop(); }
+    out = this.direct(out, now, dt) || out;
+    if (this.tried > 3 || !this.rehearse()) this.sweep(now);
     this.phase = f.phase; this.tick = f.tick;
     return out;
   }
@@ -149,7 +176,7 @@ class Show {
   /** The match goes from one part into the next. */
   turn(f, now) {
     const was = this.phase;
-    this.dir.stop(); this.chance = this.shot = this.pk = null; this.rests = 0;
+    this.cancel(); this.dir.stop(); if (this.shown && !this.reduced()) this.cutAt = now; this.shown = false; this.chance = this.shot = this.pk = null; this.rests = 0;
     if (was === 'goal' && this.goal) {
       // a cut hides the way back to the places; asked for early, it comes at once
       if (this.cutAt === null || Math.abs(this.cutAt - now) > 400) this.cutAt = now;
@@ -157,7 +184,7 @@ class Show {
     }
     if (was === 'ready') { this.intro = null; this.quiet(); }
     if (f.phase === 'ready' && !f.clock && !f.goals.length && !this.intro) { this.intro = { tick: f.tick, way: Math.floor(Math.random() * 3), shown: false }; this.box.dataset.story = 'intro'; }
-    else if (f.phase === 'ready' && f.et && was !== 'goal') { this.words({ big: '연장전', small: '먼저 넣으면 승리' }, 'extra'); this.cutAt = now; this.extra(f); }
+    else if (f.phase === 'ready' && f.et && was !== 'goal') { this.words({ big: '연장전', small: '먼저 넣으면 승리' }, 'extra'); this.cutAt = now; this.extra(f, now); }
     if (f.phase === 'goal') this.begin(f);
     if (f.phase === 'pens') { this.quiet(); this.cutAt = now; }
     if (f.phase !== 'play') this.off('.sh-count');
@@ -200,19 +227,21 @@ class Show {
   /* ---------------------------------------------------------------- while it is played */
 
   /** The last seconds of a close match, and a word on a save or a near miss. */
-  playing(f) {
+  playing(f, now) {
     for (const e of f.events) {
       if (e.n <= this.seen || e.tick > f.tick) continue;
       this.seen = e.n;
-      if (e.name === 'late') { this.late = { clock: f.clock, left: e.extra }; if (f.score[0] === f.score[1]) this.soon(this.mine * N + starOf(this.teams[this.mine]), 'face'); }     // (연장전 may begin with him)
+      if (e.name === 'late') { this.late = { clock: f.clock, left: e.extra }; }
       const saved = (e.name === 'parry' || e.name === 'catch') && e.extra === 1, near = e.name === 'post' || e.name === 'bar', wide = e.name === 'miss' && e.extra < 45;
       if (e.actor >= 0 && (saved || near || wide)) this.chip(saved ? '선방' : near ? '골대' : '빗나감', e.actor, f.tick);
       if (SHOTS.includes(e.name)) this.shot = { by: e.actor, tick: e.tick, power: e.power, d: Math.hypot((e.actor < N ? FIELD.w : 0) - e.x, FIELD.h / 2 - e.y) };
       if (saved || near || e.name === 'miss') this.noted(e, f);
     }
-    this.wait(f);
+    this.wait(f, now);
     if (this.chipOff && f.tick > this.chipOff) { this.chipOff = 0; this.off('.sh-chip'); }
     const L = this.late, left = L ? L.left - (f.clock - L.clock) : Infinity, close = Math.abs(f.score[0] - f.score[1]) < 2, count = this.$('.sh-count');
+    // (연장전 may begin with him)
+    if (L && left < 6 && f.score[0] === f.score[1] && !f.et) { const q = this.first(f); this.soon(q.who, q.mood); }
     if (!L || !close || left > L.left || left < 0.05) { if (!count.hidden) count.hidden = true; return f; }
     const n = Math.ceil(left);
     if (n <= COUNT_FROM && count.textContent !== String(n)) { count.hidden = false; count.textContent = n; count.classList.toggle('is-odd', n % 2 === 1); }
@@ -234,7 +263,7 @@ class Show {
     if (slow) { this.off('.sh-chip'); tag.innerHTML = '<i></i>다시 보기'; tag.hidden = false; } else if (!tag.hidden && !this.goal) tag.hidden = true;
     if (s) { if (!this.box.dataset.story) this.box.dataset.story = 'cut'; if (say) this.off('.sh-chip'); } else if (this.box.dataset.story === 'cut') delete this.box.dataset.story;
   }
-  stir() { if (this.telling && !this.last) this.dir.drop(); }
+  stir() { if (this.last) return; if (this.due) this.cancel(); else if (this.telling) this.dir.drop(); }
 
   /** A chance has ended without a goal: how it will be told, if it comes to that, is decided now, and the faces for it are fetched while it is played on. */
   noted(e, f) {
@@ -243,7 +272,7 @@ class Show {
     const act = saved && f.players[e.actor].act, worth = worthOf(e, shot, !!act && act.kind === 'dive'), waits = this.hold !== null;
     if (!waits && !this.self) return;
     if (waits && (worth < GREAT || !this.may(f))) return;
-    const c = { e, worth, by, gk: (by < N ? 2 * N : N) - 1, from: shot ? Math.max(shot.tick - 0.12 * TICK_HZ, e.tick - 0.72 * TICK_HZ) : e.tick - 0.6 * TICK_HZ, tick: e.tick, moment: saved ? 'save' : 'miss' }, way = this.way(c.moment, waits ? 'held' : 'free', c, f);
+    const c = { e, worth, by, gk: (by < N ? 2 * N : N) - 1, from: shot ? Math.max(shot.tick - 0.12 * TICK_HZ, e.tick - 0.72 * TICK_HZ) : e.tick - 0.6 * TICK_HZ, tick: e.tick, moment: saved ? 'save' : 'miss' }, way = this.way(c.moment, waits ? 'held' : 'free', c, f) || this.plain(c, waits ? 'held' : 'free');
     if (!way) return;
     c.way = way; this.chance = c; this.fetch(way.way, c);
   }
@@ -251,18 +280,22 @@ class Show {
   way(moment, key, c, f) {
     const used = this.ways[`${moment} ${key}`] || (this.ways[`${moment} ${key}`] = []);
     // (nor one that begins with the kind of shot that was seen last, as long as there is another)
-    const can = (w) => w.every(([kind]) => (kind === 'stand' ? hasCrowd(this.view.venue) : kind === 'two' ? this.dir.canTwo(f, c.by, c.gk) : kind !== 'slow' || c.from > this.tape.from));
+    const can = (w) => w.every(([kind, whom, , mood]) => (isNear(kind) ? this.can(this.whom(whom, c), mood) : kind === 'stand' ? hasCrowd(this.view.venue) : kind === 'two' ? this.dir.canTwo(f, c.by, c.gk) : kind !== 'slow' || c.from > this.tape.from));
     return wayFor(WAYS[moment][key], used, (w) => w[0][0] !== this.dir.kind && can(w), this.spin) || wayFor(WAYS[moment][key], used, can, this.spin);
   }
   whom(whom, c) { return whom === 'gk' ? c.gk : whom === 'mate' ? c.mate : c.by; }
-  fetch(way, c) { for (const [kind, whom] of way) if (kind === 'face' || kind === 'half') this.soon(this.whom(whom, c), kind); }
-  /** His large face is fetched for a shot of this kind; is it here? */
-  soon(i, kind) { if (this.view.soon) this.view.soon(i, this.dir.nearest(kind)); }
-  isSharp(i) { return !this.view.sharp || this.view.sharp(i); }
-  /** Are the large faces of this way here? */
-  sharp(way, c) { return way.every(([kind, whom]) => (kind !== 'face' && kind !== 'half') || this.isSharp(this.whom(whom, c))); }
-  /** A way without a close-up, for faces that have not come in time (a slow line): the piece again, or null. */
-  plain(c, key) { const list = WAYS[c.moment][key], n = list.findIndex((w) => w[0][0] === 'slow'), slow = n >= 0 && c.from > this.tape.from && list[n].filter(([kind, whom]) => kind === 'slow' || this.isSharp(this.whom(whom, c))); return slow && slow.length ? { way: slow, n } : null; }
+  fetch(way, c) { for (const [kind, whom, , mood] of way) if (isNear(kind)) this.soon(this.whom(whom, c), mood); }
+  /** The picture of man i from near in this mood (view/closeup.js): there is one; its file is fetched, long before; it is made ready; it is here. Who has none is never shown from near: no blurred face. */
+  can(i, mood) { return !!this.view.canNear && this.view.canNear(i, mood); }
+  bring(i, mood) { if (this.can(i, mood)) this.view.bring(i, mood); }
+  soon(i, mood) { if (this.can(i, mood)) this.view.nearing(i, mood); }
+  isSharp(i, mood) { return !!this.view.near && this.view.near(i, mood); }
+  /** Are the pictures of this way here? */
+  sharp(way, c) { return way.every(([kind, whom, , mood]) => !isNear(kind) || this.isSharp(this.whom(whom, c), mood)); }
+  /** The scene that is played now ends at the goal without a goal (reel.js knows it before): `by` has the chance, their keeper may save it. What may be told of it is made ready meanwhile. */
+  expect(by, moment) { this.soon(by, 'regret'); if (moment === 'save') this.soon((by < N ? 2 * N : N) - 1, 'joy'); }
+  /** A way without a close-up, for pictures that have not come in time (a slow line): the piece again, or null. */
+  plain(c, key) { const list = WAYS[c.moment][key], n = list.findIndex((w) => w[0][0] === 'slow'), slow = n >= 0 && c.from > this.tape.from && list[n].filter(([kind, whom, , mood]) => kind === 'slow' || this.isSharp(this.whom(whom, c), mood)); return slow && slow.length ? { way: slow, n } : null; }
   /** The shots of a way, with their straps. */
   shots(way, c) {
     const right = c.by < N, x = right ? FIELD.w : 0, words = c.moment === 'save' ? ['선방', '막힌 슛'] : c.moment === 'miss' ? ['', c.e.name === 'miss' ? '빗나간 슛' : '골대 맞은 슛'] : ['실점', ''];
@@ -278,52 +311,54 @@ class Show {
   /** May a match played by hand wait for a story now? Seldom, and never when it is nearly over. */
   may(f) { return this.heldN < HELD.times && f.clock - this.heldAt >= HELD.apart && f.clock >= HELD.early && this.left(f) > HELD.late && !this.late; }
   /** Played by hand: the story is told when a keeper has the ball in his hands, and the match waits for it. If the hand is busy it is not told. */
-  wait(f) {
+  wait(f, now) {
     const c = this.chance; if (!c || this.hold === null || this.held || this.telling) return;
     if (f.tick - c.tick > HELD.fresh * TICK_HZ) { this.chance = null; return; }
     this.rests = atRest(f) ? this.rests || f.tick : 0;
     if (!this.rests || f.tick - this.rests < 0.2 * TICK_HZ || f.tick - c.tick < 0.7 * TICK_HZ || !this.free() || !this.may(f)) return;
     // (a face that is still on its way is waited for a moment; then the moment is told without it, or not at all)
     if (!this.sharp(c.way.way, c)) { if (f.tick - this.rests < 0.8 * TICK_HZ) return; c.way = this.plain(c, 'held'); if (!c.way) { this.chance = null; return; } }
-    const shots = this.shots(c.way.way, c), all = shots.reduce((s, q) => s + q.s, 0) + BACK_S;
-    this.chance = null; if (all > HELD.most || this.hold(HELD.most * 1000 + 100) === false) return;
+    const shots = this.shots(c.way.way, c), all = (this.reduced() ? 0 : WIPE_S) + shots.reduce((s, q) => s + q.s, 0) + BACK_S;
+    this.chance = null; if (all > HELD.most + 1e-6 || this.hold(HELD.most * 1000 + 100) === false) return;
     this.held = f; this.heldN += 1; this.heldAt = f.clock; this.ways[`${c.moment} held`].push(c.way.n);
-    this.dir.tell(shots, f, { lead: BACK_S, done: () => { this.held = null; this.hold(0); } });
+    this.story(shots, f, now, { lead: BACK_S, done: () => { this.held = null; this.hold(0); } });
   }
 
+  first(f) { const last = f.goals[f.goals.length - 1], late = last && last.slot >= 0 && last.minute >= 80; return late ? { who: last.side * N + last.slot, mood: 'hope' } : { who: this.mine * N + starOf(this.teams[this.mine]), mood: 'focus' }; }
   /** 연장전 begins: the main man of my side, or he who has just made it level. */
-  extra(f) {
-    const last = f.goals[f.goals.length - 1], late = last && last.slot >= 0 && last.minute >= 80, side = this.mine, who = late ? last.side * N + last.slot : side * N + starOf(this.teams[side]);
-    this.soon(who, 'face'); if (!this.isSharp(who)) return;
-    this.dir.tell([{ kind: 'face', who, s: TOLD_S.extra, mood: late ? 'hope' : 'focus' }], f);
+  extra(f, now) {
+    const { who, mood } = this.first(f); if (!this.isSharp(who, mood)) return;
+    this.story([{ kind: 'face', who, s: TOLD_S.extra, mood }], f, now);
   }
 
   /** 승부차기: after a kick whom it belongs to. The next man's kick begins with the wide picture, and the choice is never behind a face. */
-  kicks(f) {
+  kicks(f, now) {
     for (const e of f.events) {
       if (e.n <= this.seen || e.tick > f.tick) continue;
       this.seen = e.n; if (e.name !== 'pkin' && e.name !== 'pkno') continue;
       const held = e.name === 'pkno', sad = held && (this.missed = (this.missed || 0) + 1) % 2 === 0; this.pk = { tick: e.tick, who: held && !sad ? e.other : e.actor, mood: sad ? 'regret' : 'joy' };
-      this.soon(this.pk.who, 'half');
+      this.soon(this.pk.who, this.pk.mood);
     }
-    if (this.telling && f.pk && f.pk.stage === 0) this.dir.stop();
-    const k = this.pk; if (!k || f.tick - k.tick < TOLD_S.pens * TICK_HZ) return;
-    if (f.pk && f.pk.stage === 1 && !this.isSharp(k.who) && f.tick - k.tick < (TOLD_S.pens + 0.4) * TICK_HZ) return;
-    this.pk = null; if ((!f.pk || f.pk.stage === 1) && this.isSharp(k.who)) this.dir.tell([{ kind: 'half', who: k.who, s: TOLD_S.kick, mood: k.mood }], f);
+    // (the files of the kick that is chosen now: it goes in, or it is held and the one or the other is seen)
+    if (f.pk && f.pk.stage === 0 && this.pkN !== f.pk.n) { this.pkN = f.pk.n; const k = f.ctl[f.pk.side], g = f.ctl[1 - f.pk.side], sad = ((this.missed || 0) + 1) % 2 === 0; if (k >= 0 && g >= 0) { this.bring(k, 'joy'); if (sad) this.bring(k, 'regret'); else this.bring(g, 'joy'); } }
+    if (f.pk && f.pk.stage === 0) { if (this.due) this.cancel(); if (this.telling) this.dir.stop(); }
+    const k = this.pk; if (!k || f.tick - k.tick < (TOLD_S.pens - (this.reduced() ? 0 : WIPE_S)) * TICK_HZ) return;
+    if (f.pk && f.pk.stage === 1 && !this.isSharp(k.who, k.mood) && f.tick - k.tick < (TOLD_S.pens + 0.4) * TICK_HZ) return;
+    this.pk = null; if ((!f.pk || f.pk.stage === 1) && this.isSharp(k.who, k.mood)) this.story([{ kind: 'half', who: k.who, s: TOLD_S.kick, mood: k.mood }], f, now);
   }
 
   /** The chance that has just ended, told as television does it; a small one by one shot only. False: there is nothing to tell. */
-  react(f) {
+  react(f, now = this.time) {
     const c = this.chance; this.chance = null; if (!c) return false;
     if (!this.sharp(c.way.way, c) && !(c.way = this.plain(c, 'free'))) return false;
     // (two who have run apart since, or one behind the other, are no picture)
     const way = c.way.way.filter(([kind]) => kind !== 'two' || this.dir.canTwo(f, c.by, c.gk));
-    const w = this.shots(c.worth >= GREAT ? way : way.slice(0, 1), c); this.ways[`${c.moment} free`].push(c.way.n); return this.dir.tell(w, f);
+    const w = this.shots(c.worth >= GREAT ? way : way.slice(0, 1), c); this.ways[`${c.moment} free`].push(c.way.n); return this.story(w, f, now);
   }
   /** After a goal and its replay: the other side of it. */
   after(f) {
     const { c, w } = this.other(f); if (!w || !this.sharp(w.way, c)) return false;
-    this.ways['scored free'].push(w.n); return this.dir.tell(this.shots(w.way, c), f);
+    this.ways['scored free'].push(w.n); return this.story(this.shots(w.way, c), f, this.time);
   }
   /** Which other side that will be: asked while the replay runs, so that the face is here in time. */
   other(f) {
@@ -332,7 +367,7 @@ class Show {
     return { c, w };
   }
   /** Between the halves of a match one watches: the people, and the score. */
-  half(f) { return this.dir.tell([{ kind: hasCrowd(this.view.venue) ? 'stand' : 'none', s: 1.6, say: { big: '전반 종료', small: this.names.join(' · '), score: f.score.slice() } }].filter((s) => s.kind !== 'none'), f); }
+  half(f) { const l = [{ kind: hasCrowd(this.view.venue) ? 'stand' : 'none', s: 1.6, say: { big: '전반 종료', small: this.names.join(' · '), score: f.score.slice() } }].filter((s) => s.kind !== 'none'); return !!l.length && this.story(l, f, this.time); }
 
   /* ---------------------------------------------------------------- a goal */
 
@@ -420,6 +455,17 @@ class Show {
   /** The blade waits beside the stage, laid out: made anew for every cut it cost a second on a slow graphics card. */
   park(el) { if (el.style.transform) el.style.transform = ''; if (el.style.opacity) el.style.opacity = ''; }
 
+  /**
+   * The first pictures of the match: the blade and a strap lie over the stage, too thin to be seen. Painted for the first time each of them holds the graphics card for up to a tenth of a second
+   * (measured 2026-12-25), and that would be in the middle of the first cut.
+   */
+  rehearse() {
+    const u = this.tried++, el = this.$('.sh-wipe'), st = this.$('.sh-strap'), kept = this.box.dataset.story;
+    if (!u && st.hidden) { this.words(this.card(0, '선방'), 'try'); if (kept) this.box.dataset.story = kept; else delete this.box.dataset.story; st.style.animation = 'none'; st.style.opacity = '.01'; }
+    if (u < 3 && this.cutAt === null) { if (!this.reduced()) { el.style.transform = `translateX(${20 + 30 * u}%) skewX(-16deg)`; el.style.opacity = '.01'; } return true; }
+    this.tried = 9; this.park(el); if (st.dataset.kind === 'try') { this.off('.sh-strap'); delete st.dataset.kind; } st.style.animation = st.style.opacity = ''; return false;
+  }
+
   /** A cut: a dark blade runs over the stage, and what is behind it has changed when it is gone. */
   sweep(now) {
     const el = this.$('.sh-wipe');
@@ -435,7 +481,7 @@ class Show {
   end(r, done = () => {}) {
     const f = this.view && this.view.f;
     if (!this.on || !this.teams || !f || !r || !Array.isArray(r.score) || this.last) { done(); return; }
-    this.dir.stop(); this.intro = null; this.goal = null; this.quiet();
+    this.cancel(); this.dir.stop(); this.shown = false; this.intro = null; this.goal = null; this.quiet();
     const [a, b] = r.score, pk = Array.isArray(r.pk) ? r.pk : null, won = a !== b ? (a > b ? 0 : 1) : pk && pk[0] !== pk[1] ? (pk[0] > pk[1] ? 0 : 1) : r.win >= 0 ? r.win : -1;
     const best = r.stats && Array.isArray(r.stats.men) ? bestPlayer(r.stats) : -1, mine = this.me < 0 ? 0 : this.me;
     const L = this.last = { f, won, best, r, done, t: 0, told: 0, at: null, over: false, men: f.players.map((p) => ({ x: p.x, y: p.y, vx: 0, vy: 0, dir: p.dir })), ball: { x: f.ball.x, y: f.ball.y }, eye: new Glide(this.view.eye()) };
@@ -447,7 +493,7 @@ class Show {
     const own = L.men.slice(side * N, side * N + N - 1), gap = (a) => own.map((b) => Math.hypot(a.x - b.x, a.y - b.y)).sort((p, q) => p - q).slice(0, 4).reduce((p, q) => p + q, 0);
     const hub = own.reduce((a, b) => (gap(b) < gap(a) ? b : a)); L.mid = { x: lim(hub.x, 14, FIELD.w - 14), y: lim(hub.y, 14, FIELD.h - 10) };
     // (one of the beaten: their main man, he is told apart soonest)
-    L.sorry = won < 0 ? -1 : (1 - won) * N + starOf(this.teams[1 - won]); if (L.sorry === best) L.sorry = (2 - won) * N - 1; if (L.sorry >= 0) this.soon(L.sorry, 'half'); if (best >= 0 && this.view.soon) this.view.soon(best, this.near() * CLOSER);
+    L.sorry = won < 0 ? -1 : (1 - won) * N + starOf(this.teams[1 - won]); if (L.sorry === best) L.sorry = (2 - won) * N - 1; if (L.sorry >= 0) this.soon(L.sorry, 'regret'); if (best >= 0 && this.view.soon) this.view.soon(best, this.near() * CLOSER);
     const stop = L.stop = (e) => { if (L.t < 0.35 || (e && e.repeat)) return; if (e && e.preventDefault && e.cancelable) e.preventDefault(); this.finish(); };
     this.win.addEventListener('keydown', stop, true); this.box.addEventListener('pointerdown', stop, true);
     this.$('.sh-skip').hidden = false;
@@ -485,8 +531,8 @@ class Show {
     if (L.told > 1) { const m = this.view.standsAt(show); cam = L.eye.go({ x: m.x + this.aside(), y: m.y - 2.6, zoom: this.near() * CLOSER }, dt, 0.8); } else cam = L.eye.go({ x: L.mid.x, y: L.mid.y - 2, zoom: this.near() * (L.won === L.side ? 1.35 : 1.7) }, dt, 0.7);
     if (calm) cam = L.told > 1 ? { x: this.view.standsAt(show).x, y: this.view.standsAt(show).y - 2, zoom: this.near() * CLOSER } : undefined;
     const frame = { ...far, tick: far.tick + t * TICK_HZ, phase: 'over', story: 1, cam, looks: L.told > 1 ? [{ i: show, a: Math.PI / 2 + (L.flip ? 0.3 : -0.3), mood: 'joy' }] : undefined, ball: { ...far.ball, ...L.ball, z: Math.max(0, far.ball.z - 4.9 * t * t), vx: 0, vy: 0, vz: 0, owner: -1 }, players, danger: 0 };
-    if (L.sorry >= 0 && t >= END_S.lost && t < all - 0.6 && show >= 0 && this.isSharp(L.sorry)) { this.dir.tell([{ kind: 'half', who: L.sorry, s: all + GOAL_S.cut - t, mood: 'regret' }], frame); L.sorry = -1; }
-    this.view.setFrame(this.dir.frame(frame, dt) || frame); this.view.draw(now); this.sweep(now);
+    if (L.sorry >= 0 && t >= END_S.lost - (calm ? 0 : WIPE_S) && t < all - 0.6 && show >= 0 && this.isSharp(L.sorry, 'regret')) { const who = L.sorry; L.sorry = -1; this.story([{ kind: 'half', who, s: all + (calm ? GOAL_S.cut : 0) - t, mood: 'regret' }], frame, now); }
+    this.view.setFrame(this.direct(frame, now, dt) || frame); this.view.draw(now); this.sweep(now);
     if (!L.over && t >= all + (show >= 0 ? END_S.best : 0)) this.finish();
     // (the crowd goes on for a while behind the result, then the picture stands)
     if (t > 12) { this.win.cancelAnimationFrame(L.raf); }
@@ -509,7 +555,7 @@ class Show {
   finish() {
     const L = this.last;
     if (!L || L.over) return;
-    L.over = true; this.dir.stop();
+    L.over = true; this.cancel(); this.dir.stop(); this.shown = false;
     this.win.removeEventListener('keydown', L.stop, true); this.box.removeEventListener('pointerdown', L.stop, true);
     this.quiet(); this.cutAt = null; this.park(this.$('.sh-wipe')); this.box.dataset.story = 'done';
     L.done();

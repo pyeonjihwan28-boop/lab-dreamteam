@@ -3489,3 +3489,11 @@ MOM 티켓 1,500 in its DEC-0014 section).
   - With the eyes (`gaze.js`): who is seen from near looks where the story wants and not at the ball; in regret his chin is down first and comes up from it (`looks[].up`), and when the match
     is back he looks as any man of it. No close-up is shown before the large face of its man is here (`MatchView.sharp(i)`): it is waited for up to 0.8 s of the keeper's rest, then the slow piece is
     shown instead, or nothing. Two men are one picture only beside each other and near enough. At the end nobody stands before the best man, and the ball lies on the grass.
+- 2026-12-25 Close-ups from drawn sheets (the user's "표정 클로즈업 안좋음 화질이", "온라인 경기도 화질 좋고 자연스럽게 하면 상관없어", "리플레이처럼 화면 넘어가는 효과도 넣어 클로즈업시", "갑자기 보여주지 말고 리플레이처럼 점점 확대하게"):
+  - `view/closeup.js` shows `game/closeups/<person>-<mood>-<hash>.webp` (moods joy, regret, focus; the list is `closeups-list.js`, written by the maker's `pack.py`; 'hope' takes joy). One sheet serves 'face' and
+    'half'. The grey shirt is dyed with the kit through the mask (red cloth, green trim) with its pattern. The man stands on the upper third with room before him; the shot begins far and goes nearer over 1.15 s (`NEARER`).
+  - Behind him: this ground, painted small once per shot, softened and darkened by the canvas itself. A sheet is unpacked in a worker and let go some seconds after it was seen; at most three are kept.
+  - The replay's blade covers every change of picture, to the close-up and back, in the matches one plays and in the scenes; with motion reduced there is a plain cut. Without a sheet there is no close-up of that man.
+  - First use: the graphics card makes a program for each new way of painting, up to a tenth of a second each. So blade, strap and drawing are rehearsed unseen before the whistle (`Closeups.warm`, `show.js rehearse`).
+  - `tools/build-single.mjs` takes the sheets into the one-file game only up to 10 MB of growth; above that the list is empty there and nobody is shown from near.
+- 2026-12-25 The one-file game did not start ("Cannot read properties of undefined (reading 'length')"): of `export const A = .., B = ..` the build passed on only the first name. `declared()` reads them all; a test compares the names of every module.

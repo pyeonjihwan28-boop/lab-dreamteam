@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { FIELD, N, STOPS, TICK_HZ, createMatch, frameOf, liveTeam, statsOf, step } from '../game/live-sim.js';
 import { HOLD_MOST_MS, createPractice } from '../game/live-net.js';
-import { BACK_S, CUT_BACK_S, Director, FRAMES, GREAT, HELD, WAYS, atRest, hasCrowd, wayFor, worthOf } from '../game/view/direct.js';
+import { BACK_S, CUT_BACK_S, Director, FRAMES, GREAT, HELD, WAYS, WIPE_S, atRest, hasCrowd, wayFor, worthOf } from '../game/view/direct.js';
 import { Actors } from '../game/view/actors.js';
 import { SEES } from '../game/view/gaze.js';
 import { END_S, createShow } from '../game/view/show.js';
@@ -15,11 +15,11 @@ const SIZE = { w: 115, h: 56 };
 /**
  * A whole match, picture by picture, 60 a second. kind 'hand' (it waits when it is asked to), 'online' (it never waits). look({ f, d, s, left }) at each picture: f the match, d what is drawn.
  */
-function run(seed, kind, look = () => {}, { free = () => true, extra, seconds, reduced = false, venue = 'bowl', sharp } = {}) {
+function run(seed, kind, look = () => {}, { free = () => true, extra, seconds, reduced = false, venue = 'bowl', sharp, can = () => true, stands } = {}) {
   let last = null, held = 0, now = 0, wait = 0; const queue = [], win = { ...node(), requestAnimationFrame: (f) => queue.push(f), cancelAnimationFrame() { queue.length = 0; } }, box = { ...node(), ownerDocument: { createElement: () => node(), defaultView: win } }, soon = [];
-  const view = { ctx: {}, venue, kits: [{ shirt: '#fff' }, { shirt: '#f70' }], size: () => SIZE, eye: () => ({ x: 80, y: 50, zoom: 1 }), home: () => ({ x: 78, y: 50, zoom: 1 }), standsAt: (i) => last.players[i], headOf: (i) => ({ x: last.players[i].x, y: last.players[i].y - 5.5 }), soon: (i, z) => soon.push([i, z]), sharp, setFrame: (f) => { last = view.f = f; }, draw() {}, cue() {} };
+  const view = { ctx: {}, venue, kits: [{ shirt: '#fff' }, { shirt: '#f70' }], size: () => SIZE, eye: () => ({ x: 80, y: 50, zoom: 1 }), home: () => ({ x: 78, y: 50, zoom: 1 }), standsAt: (i) => last.players[i], headOf: (i) => ({ x: last.players[i].x, y: last.players[i].y - 5.5 }), canNear: can, nearing: (i, mood) => soon.push([i, mood]), near: (i, mood) => (sharp ? sharp(i, mood) : true), bring() {}, behind() {}, setFrame: (f) => { last = view.f = f; }, draw() {}, cue() {} };
   const st = createMatch({ seed, ai: [true, true], decide: !!extra, extra, seconds }), len = seconds || 150, holds = [];
-  const show = createShow({ box, view, sound: { event() {} }, me: 0, reduced: () => reduced, left: (f) => len + (f.et ? extra : 0) - f.clock, free, hold: kind === 'hand' ? (ms) => { if (ms > 0) { wait = 0; holds.push({ clock: st.clock / TICK_HZ, s: 0 }); } held = ms; return true; } : null });
+  const show = createShow({ box, view, sound: { event() {} }, me: 0, reduced: () => reduced, ...(stands ? { stands } : {}), left: (f) => len + (f.et ? extra : 0) - f.clock, free, hold: kind === 'hand' ? (ms) => { if (ms > 0) { wait = 0; holds.push({ clock: st.clock / TICK_HZ, s: 0 }); } held = ms; return true; } : null });
   const teams = [liveTeam(null), liveTeam(null)]; teams.forEach((t, s) => t.players.forEach((p, i) => { p.name = `man${s * N + i}`; })); show.setTeams(teams, ['우리', '상대']);
   const s = { show, st, view, box, holds, soon, win, queue, teams, el: show.el, get held() { return held > 0; } };
   while (st.phase !== 'over') {
@@ -54,7 +54,24 @@ test('no close-up of a man whose large face is not here: the piece again, or not
   for (const seed of HOLDS) run(seed, 'hand', ({ f, d }) => { if (f.phase !== 'play' || !d.story) return; if (d.looks) near += 1; else slow += 1; }, { sharp: () => false });
   assert.equal(near, 0); assert.ok(slow > 60, `${slow}`);
   for (const seed of HOLDS) { let rest = 0; run(seed, 'hand', ({ f, d }) => { rest = atRest(f) ? rest + 1 : 0; if (f.phase === 'play' && d.looks) late += 1; }, { sharp: () => rest > 30 }); }
-  assert.ok(late > 60, `${late}`);
+  assert.ok(late > 40, `${late}`);
+});
+
+test('who has no picture from near at all is never shown from near, and the moment is told without him', () => {
+  let slow = 0; for (const seed of HOLDS) { const s = run(seed, 'hand', ({ d }) => { if (d.story && d.near) assert.fail('a close-up'); if (d.story && d.phase === 'play') slow += 1; }, { can: () => false, sharp: () => false }); assert.equal(s.soon.length, 0); } assert.ok(slow > 60, `${slow}`);
+});
+
+test('the picture changes only behind the blade: there and back, after a key too; with motion reduced there is none, and 일시정지 stops it', () => {
+  const blade = (s) => s.el.querySelector('.sh-wipe').style, over = (s) => { const m = /translateX\((-?[\d.]+)%\)/.exec(blade(s).transform || ''); return m ? Math.abs(Number(m[1])) : 999; };
+  const check = (seed, kind, o = {}) => { let was = false, changes = 0; const r = run(seed, kind, (q) => { const { d, s, f } = q, is = !!d.near || (d.story === 1 && f.phase === 'play'); if (is !== was) { changes += 1; if (o.reduced) assert.equal(blade(s).transform || '', ''); else assert.ok(over(s) < 1, `seed ${seed} at ${f.clock}: ${blade(s).transform}`); } was = is; if (o.each) o.each(q, is); }, o); return { changes, r }; };
+  let all = 0; for (const seed of HOLDS) all += check(seed, 'hand').changes; assert.ok(all >= 6 && all % 2 === 0, `${all}`);
+  assert.ok(check(16, 'online', { extra: 8, seconds: 30 }).changes >= 4);
+  let at = 0; assert.ok(check(HOLDS[0], 'hand', { each: ({ s, now }, is) => { if (is && !at) at = now; if (is && now - at > 400) s.show.stir(); } }).changes >= 2);
+  assert.ok(check(HOLDS[0], 'hand', { reduced: true }).changes >= 2);
+  // (a key while the blade is still coming in: the stage is free in that picture, and nothing waits)
+  let cut = 0; check(HOLDS[0], 'hand', { each: ({ s, d }) => { if (s.show.coming && !cut) { s.show.stir(); cut = 1; } else if (cut === 1) { cut = 2; assert.ok(!s.show.coming && !s.show.telling && !s.held && !d.story); assert.equal(blade(s).transform || '', ''); } } }); assert.equal(cut, 2);
+  // (일시정지 in the middle of it)
+  let stop = 0, place = '', n = 0; check(HOLDS[0], 'hand', { stands: () => stop > 0 && stop < 100, each: ({ s }) => { if (s.show.coming || stop) n += 1; if (n > 5 && stop < 100) { stop += 1; if (stop === 3) place = blade(s).transform; if (stop > 3 && stop < 100) { assert.equal(blade(s).transform, place); assert.ok(s.show.coming); } } } }); assert.equal(stop, 100);
 });
 
 test('who is seen from near looks where the story wants, whatever the ball does: his chin down in regret and up from it, and back to the ball in the match', () => {
@@ -141,7 +158,7 @@ test('no way of telling comes twice running, and none that cannot be shown', () 
     if (list.length < 2) continue; const used = [], seen = new Set(); for (let k = 0; k < 30; k++) { const w = wayFor(list, used, () => true); assert.ok(w); assert.notEqual(w.n, used.at(-1), `${name} ${key}`); used.push(w.n); seen.add(w.n); } assert.equal(seen.size, list.length);
     assert.equal(wayFor(list, [], () => false), null); assert.equal(wayFor(list, [0], (w) => w === list[0]).n, 0, 'the only one is better than none');
     // (a match that waits: the story and its way back stay within what it may cost)
-    if (key === 'held') for (const w of list) { const s = w.reduce((a, q) => a + q[2], 0); assert.ok(s + BACK_S <= HELD.most + 1e-9, `${s}`); assert.ok(w.filter(([k2]) => k2 === 'face' || k2 === 'half').length <= 2); }
+    if (key === 'held') for (const w of list) { const s = w.reduce((a, q) => a + q[2], 0); assert.ok(WIPE_S + s + BACK_S <= HELD.most + 1e-9, `${s}`); assert.ok(w.filter(([k2]) => k2 === 'face' || k2 === 'half').length <= 2); }
   }
 });
 

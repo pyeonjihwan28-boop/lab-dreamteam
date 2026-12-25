@@ -10,9 +10,11 @@
 import { FIELD, HAND_R, N, TACKLE_R, landing, shirtNo } from '../live-sim.js';
 import { CHARGE_MS, HOLD_MS } from '../live-input.js';
 import { GOLD, FIELD as GREEN, INK, LAB, PAPER } from '../palette.js';
+import { personOf } from '../faces.js';
 import { STYLE_IDS, styleLogoSVG } from '../playstyle.js';
 import { Actors } from './actors.js';
 import { CAM, Camera, camFor } from './camera.js';
+import { Closeups, kitOf } from './closeup.js';
 import { BALL_PX, KY, MAN, SHADE_W, drawBall, drawMan, inksOf, shadeMan, shadowsAt } from './figure.js';
 import { pitchLines } from './ground.js';
 import { isSharp, sharpHead } from './heads.js';
@@ -20,6 +22,8 @@ import { createScenery } from './scenery.js';
 
 /** The shirts, mine and the rival's, when nobody says otherwise. figure.js KIT knows what else belongs to an id. */
 export const KITS = Object.freeze([Object.freeze({ id: 'DT', shirt: PAPER }), Object.freeze({ id: 'KL', shirt: LAB.KL })]);
+/** Behind a man seen from near: the far side of the ground, the middle of it at this height (m). */
+const BACK_Y = -4.6;
 /** Only a ball that goes higher than this (m) has a landing mark. */
 const HIGH = 1.6;
 /**
@@ -94,11 +98,13 @@ class MatchView {
     this.ctx = win.CanvasRenderingContext2D ? canvas.getContext('2d', { alpha: false }) : null;
     this.actors = new Actors({ reduced });
     this.camera = new Camera({ reduced, fx, me });
+    this.closeups = new Closeups({ doc, sheet: (w, h) => this.sheet(w, h) }); if (!this.ctx) this.closeups.can = false;
     this.stand();
     this.ink = [0, 1].map((s) => [inksOf(kits[s].id || (s ? 'KL' : 'DT'), kits[s].shirt), inksOf(s === Math.max(0, me) ? 'GKme' : 'GKopp')]);
+    this.dyes = this.ink.map((l) => l.map(kitOf));
     this.see = camFor(FIELD.w / 2, FIELD.h / 2);
     // a phone that ran out of memory throws the pictures away and says so when there is room again: everything is painted anew
-    this.back = () => { if (!this.ctx) return; this.scenery.destroy(); this.stand(); this.words.clear(); this.glass = null; this.W = 0; this.resize(); };
+    this.back = () => { if (!this.ctx) return; this.scenery.destroy(); this.stand(); this.closeups.lost(); this.words.clear(); this.glass = null; this.W = 0; this.resize(); };
     if (this.ctx && canvas.addEventListener) canvas.addEventListener('contextrestored', this.back);
     // what was written before the letters had arrived is written again
     this.fresh = () => this.words.clear();
@@ -151,9 +157,11 @@ class MatchView {
     for (const ev of this.cues) this.told(ev, f, now);
     this.cues = [];
     this.dt = Math.min(100, Math.max(0, now - this.t)); this.t = now;
-    this.actors.update(f, now);
+    // (a man from near is a picture of his own: the little men stand still behind it, and no face of theirs is made for this moment)
+    if (!f.near || !this.near(f.near.i, f.near.mood)) this.actors.update(f, now);
     this.look(f, now);
-    this.paint();
+    if (this.ctx && this.W && this.H && !this.warmed) { this.warmed = true; this.closeups.warm(); }
+    this.paint(); this.closeups.tidy();
     this.dt = 0;
     if (t0) this.pace(performance.now() - t0);
   }
@@ -187,6 +195,25 @@ class MatchView {
   }
   /** Is the large face of man i here? A close-up of him before that would be a blurred one. */
   sharp(i) { const m = this.actors.men[i]; return !m || !m.who || isSharp(m.who); }
+  /**
+   * Man i from near (closeup.js), in a mood of the director: `can` there is a picture of him, bring() fetches its file, nearing() makes it ready in his kit, near() it is ready. Without one
+   * no story shows him from near.
+   */
+  who(i) { const t = this.teams && this.teams[Math.floor(i / N)], p = t && t.players[i % N]; return p ? { person: personOf(p.id), kit: this.dyes[Math.floor(i / N)][p.pos === 'GK' ? 1 : 0] } : { person: '', kit: this.dyes[0][0] }; }
+  canNear(i, mood) { return this.closeups.has(this.who(i).person, mood); }
+  bring(i, mood) { this.closeups.bring(this.who(i).person, mood); }
+  nearing(i, mood) { const w = this.who(i); this.closeups.soon(w.person, mood, w.kit, this.H * this.dpr); }
+  near(i, mood) { const w = this.who(i); return this.closeups.ready(w.person, mood, w.kit); }
+  /** What will be behind man i in the shot with this number, a step of it: made while the blade of the cut comes in. Without a mood: all of it, now. */
+  behind(i, shot, mood) {
+    const m = this.actors.men[i]; if (!m || !this.ctx || !this.W || !this.H) return;
+    this.closeups.behind(shot, this.canvas.width, this.canvas.height, (g, s, K) => {
+      const cam = { ...s, x: Math.max(-14, Math.min(FIELD.w + 14 - s.w, m.x - s.w / 2)), y: BACK_Y - s.h / 2 };
+      g.setTransform(K, 0, 0, K, -cam.x * K, -cam.y * K); g.fillStyle = INK; g.fillRect(cam.x, cam.y, cam.w, cam.h); this.scenery.under(g, cam, this.f, this.t);
+    }, mood === undefined ? null : { ...this.who(i), mood });
+  }
+  /** A shot of one man from near, over the whole stage: f.near = { i, shot, mood, kind, t }. */
+  portrait(c, f) { const w = this.who(f.near.i); this.behind(f.near.i, f.near.shot); return this.closeups.draw(c, this.canvas.width, this.canvas.height, { ...f.near, ...w }, this.reduced()); }
   /** How much of the pitch the box shows at the usual distance: { w, h } in metres. */
   size() { return this.W && this.H ? { w: this.W / this.k0, h: this.H / this.k0 } : { w: CAM.w, h: CAM.h }; }
   /** For a story: where the picture stands now, as a `cam` { x, y, zoom }; where it will stand when the match itself is shown at the frame f; and where man i is drawn. */
@@ -210,6 +237,7 @@ class MatchView {
     const c = this.ctx, f = this.f;
     if (!f) return;
     if (!c || !this.W || !this.H) { this.sign(f, null); return; }
+    if (f.near && this.portrait(c, f)) { c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0); this.sign(f, c); return; }
     const v = this.see, K = this.canvas.width / v.w, A = this.actors, B = A.ball;
     c.setTransform(K, 0, 0, K, -v.x * K, -v.y * K); c.globalAlpha = 1;
     // (after a goal the men run in the picture only: the light has to find the scorer where he is drawn)
@@ -545,6 +573,6 @@ class MatchView {
     if (this.doc.fonts && this.doc.fonts.removeEventListener) this.doc.fonts.removeEventListener('loadingdone', this.fresh);
     if (this.canvas.removeEventListener) this.canvas.removeEventListener('contextrestored', this.back);
     if (this.win.__ldtView === this.said) delete this.win.__ldtView;
-    this.scenery.destroy(); this.sprites.clear(); this.words.clear(); this.canvas.remove(); this.spot.remove(); this.ctx = null;
+    this.scenery.destroy(); this.closeups.destroy(); this.sprites.clear(); this.words.clear(); this.canvas.remove(); this.spot.remove(); this.ctx = null;
   }
 }
