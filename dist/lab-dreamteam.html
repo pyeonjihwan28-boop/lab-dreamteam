@@ -35378,7 +35378,7 @@ __def("./version.js", function () {
 'use strict';
 // version.js - written by tools/stamp-version.mjs; do not edit by hand. The version of the files in game/
 // (update.js compares it with version.json on the server).
-const VERSION = 'fc06241c0404';
+const VERSION = '4cbc29f38bd0';
 
 return { VERSION };
 });
@@ -39437,7 +39437,8 @@ class MatchView {
     let anchor;
     if (n.gesture) {
       const v = this.see, h = this.goalFrame(n.i), fresh = this.goalShot !== n.shot;
-      if (fresh || n.a < 1) {
+      // (his face lies on his head as long as it is shown: measured anew for every picture; only the side he looks to stays)
+      {
         const side = fresh ? h.side : this.anchor.side;
         this.goalShot = n.shot;
         this.anchor = { x: (h.x - v.x) / v.w, y: (h.y - v.y) / v.h, h: h.h / v.h, side, tilt: h.tilt };
@@ -39456,7 +39457,16 @@ class MatchView {
   /** ... and while it comes or goes: laid over the match. */
   over(c, f) {
     const p = this.pass && this.pass.width === this.canvas.width && this.pass.height === this.canvas.height ? this.pass : (this.pass = this.sheet(this.canvas.width, this.canvas.height)), g = p && p.getContext('2d'); if (!g || !this.portrait(g, f)) return;
-    const a = f.near.a, goal = f.near.gesture;
+    const a = f.near.a, goal = f.near.gesture, k = goal && this.closeups.place;
+    if (k) {
+      // Only his head: an oval with a soft rim, hair to chin. Then his hands, over everything.
+      const W = p.width, H = p.height, e = Math.max(0, Math.min(1, a)), rx = k.size * 0.56, ry = k.size * 0.66;
+      g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'destination-in'; g.translate(k.x, k.y - k.size * 0.03); g.rotate(k.tilt || 0); g.scale(rx, ry);
+      const rim = g.createRadialGradient(0, 0, 0.74, 0, 0, 1); rim.addColorStop(0, 'rgba(0,0,0,1)'); rim.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = rim; g.fillRect(-1e4, -1e4, 2e4, 2e4); g.restore();
+      c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = e * e * (3 - 2 * e); c.drawImage(p, 0, 0); c.globalAlpha = 1;
+      this.closeups.hands.draw(c, k, W, H, goal, f.near.t * Math.max(1, Math.min(1.18, 1.46 / f.near.s)));
+      return;
+    }
     const u = goal ? Math.max(0, Math.min(1, (a - 0.17) / 0.66)) : a;
     c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = u * u * (3 - 2 * u); c.drawImage(p, 0, 0); c.globalAlpha = 1;
     if (goal && a > 0 && a < 1) {
@@ -39504,13 +39514,13 @@ class MatchView {
       return;
     }
     this.match(); if (this.f && this.f.dusk && this.ctx && this.W && this.H) this.dusk(this.ctx, this.f);
-    if (this.f && this.f.near && this.f.near.a < 1 && this.ctx && this.W && this.H) this.over(this.ctx, this.f);
+    if (this.f && this.f.near && (this.f.near.a < 1 || this.f.near.gesture) && this.ctx && this.W && this.H) this.over(this.ctx, this.f);
   }
   match() {
     const c = this.ctx, f = this.f;
     if (!f) return;
     if (!c || !this.W || !this.H) { this.sign(f, null); return; }
-    if (f.near && f.near.a >= 1 && this.portrait(c, f)) { c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0); this.sign(f, c); return; }
+    if (f.near && f.near.a >= 1 && !f.near.gesture && this.portrait(c, f)) { c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0); this.sign(f, c); return; }
     const v = this.see, K = this.canvas.width / v.w, A = this.actors, B = A.ball;
     c.setTransform(K, 0, 0, K, -v.x * K, -v.y * K); c.globalAlpha = 1;
     // (after a goal the men run in the picture only: the light has to find the scorer where he is drawn)
@@ -40789,6 +40799,8 @@ const LIFT = 0.4;
 const LEAD = 1.95;
 const TRAIL_V = 17, TRAIL_N = 7;
 
+/** So long the scorer takes to turn to us before his photo (s). */
+const POSE_S = 0.4;
 class Actors {
   /** reduced() = the system's "reduce motion". */
   constructor({ reduced = () => false } = {}) {
@@ -40906,7 +40918,8 @@ class Actors {
     g.t += dt * g.rate; this.poser = f.face ? this.men[g.who] : null;
     f.players.forEach((p, i) => {
       if (Math.hypot(p.x - g.from[i].x, p.y - g.from[i].y) > 0.01) g.led[i] = true;
-      g.p[i] = g.plan.at(i, g.t, g.p[i]); this.act(this.men[i], g.p[i], f, g.p[i]);
+      g.p[i] = g.plan.at(i, g.t, g.p[i]);
+      this.act(this.men[i], g.p[i], f, g.p[i]);
     });
     if (this.poser) { this.poser.stare = clamp(wrap(Math.PI / 2 - this.poser.a), -1.25, 1.25); (this.stares = this.stares || []).push(this.poser); }
   }
@@ -40924,7 +40937,11 @@ class Actors {
   /** Where man i is drawn, and how fast he goes there. */
   spot(i, f) {
     const p = f.players[i], g = this.party && this.party.p && this.party.p[i];
-    return g && !this.party.led[i] ? { x: g.x, y: g.y, vx: g.vx, vy: g.vy, dir: g.dir, act: p.act, cele: g } : p;
+    const s = g && !this.party.led[i] ? { x: g.x, y: g.y, vx: g.vx, vy: g.vy, dir: g.dir, act: p.act, cele: g } : p;
+    // (before his photo the scorer turns to us with his whole body and stands, not with his head alone: the photo is taken from the front, and the picture on the pitch ends in the very same view.
+    //  The owner's "완전히 같은 구도로", "몸도 완전히 같게 구도가", 2026-12-25)
+    if (this.poser && this.poser.i === i && f.turn > 0) { const k = smooth(f.turn / POSE_S); return { ...s, vx: (s.vx || 0) * (1 - k), vy: (s.vy || 0) * (1 - k), dir: s.dir + wrap(Math.PI / 2 - s.dir) * k }; }
+    return s;
   }
 
   /* ---------------------------------------------------------------- one man */
@@ -41276,7 +41293,7 @@ class Actors {
   saying(i) { const m = this.men[i]; return m.act && m.act.kind !== 'cheer' && m.act.kind !== 'sad' ? `${m.act.kind} ${partOf(m.act).toFixed(1)}` : m.act ? m.act.kind : m.rise < 9 ? `getup ${(m.rise / RISE_S).toFixed(1)}` : ''; }
 }
 
-return { share: __req("./view/gait.js").share, stride: __req("./view/gait.js").stride, facing, Actors };
+return { share: __req("./view/gait.js").share, stride: __req("./view/gait.js").stride, facing, POSE_S, Actors };
 });
 
 // ---- ./view/gaze.js ----
@@ -44077,13 +44094,16 @@ class Closeups {
     const s = this.sets.get(this.key(near.person, near.mood, near.kit)); if (!s || !s.ready) return false;
     // (seen: it goes soon after this shot)
     s.at = this.now() - KEEP.ms + KEEP.seen; const e = s.e;
-    const goal = near.anchor && !calm && goalPlace(near.anchor, W, H, near.top || 0, near.t, near.gesture);
+    // (after a goal only his face is changed: the pitch, his body and everybody round him stay as they are, so the photo lies exactly where his head is drawn, as large as it is there, and has no ground
+    //  of its own. match-view.js cuts his head out of it and raises his hands. The owner, 2026-12-25: "배경하고 이런거 다 유지하고 얼굴만", "손 올리는 건 유지")
+    const only = !!near.anchor && !calm, goal = only && goalPlace(near.anchor, W, H, near.top || 0, 0, near.gesture);
+    this.place = goal || null;
     const look = goal ? goal.side : e.look || 1, scale = goal && goal.size / e.head[2];
     const at = goal ? { x: -e.head[0] * scale, y: -e.head[1] * scale, s: scale } : placeOf(e, W, H, near.kind, near.t, calm, { long: near.s, top: near.top });
     const pace = near.gesture === 'roar' ? 1.17 : near.gesture === 'hurry' ? 1.12 : 1;
     const q = pairOf(e, near.t * pace);
     c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1; c.imageSmoothingEnabled = true;
-    if (goal && this.back) {
+    if (only) c.clearRect(0, 0, W, H); else if (goal && this.back) {
       const k = 1 + 0.11 * nearer(near.t, false, near.s);
       c.drawImage(this.back.pic, goal.x * (1 - k), goal.y * (1 - k), W * k, H * k);
     } else if (this.back) { const m = 1 - 1 / BACK.room, go = calm ? 0 : BEHIND * near.t, big = BACK.room * (1 + go * 0.5 + NEARER.back * nearer(near.t, calm, near.s)), bw = W * big, bh = H * big; c.drawImage(this.back.pic, (W - bw) / 2 - Math.min(m / 2, go) * W * look, (H - bh) / 2, bw, bh); } else { c.fillStyle = '#101614'; c.fillRect(0, 0, W, H); }
@@ -44094,7 +44114,7 @@ class Closeups {
     const one = s.pics[q.a], two = s.pics[q.b], u = q.u < 0.02 ? 0 : q.u, mid = u && s.move ? this.between(one, two, u, q.a, e.n - 1, s.move, [e.reach / e.w, e.reach / e.h]) : null;
     // (without the graphics card: one picture after the other, laid over each other for a moment only, for two at once show everything double)
     if (mid) c.drawImage(mid, at.x, at.y, w, h); else { const v = Math.max(0, Math.min(1, (u - 0.35) / 0.3)); c.drawImage(v < 1 ? one : two, at.x, at.y, w, h); if (v > 0 && v < 1) { c.globalAlpha = v; c.drawImage(two, at.x, at.y, w, h); c.globalAlpha = 1; } }
-    if (goal) { c.restore(); this.hands.draw(c, goal, W, H, near.gesture, near.t * Math.max(1, Math.min(1.18, 1.46 / near.s))); }
+    if (goal) c.restore();
     c.imageSmoothingQuality = was; return true;
   }
   tidy() {
@@ -44163,8 +44183,8 @@ function goalPlace(frame, W, H, top, t, gesture) {
   const y = frame.y * H, up = Math.max(top + size * 0.57, H * 0.37, H - 1.27 * size);
   return { x: frame.x * W - frame.side * one * 0.13 * size * u, y: y + (up - y) * u + size * beat * 0.045, size, side: frame.side,
     tilt: frame.tilt * (1 - ease(t / 0.42)) + u * (0.05 * own + 0.028 * one * frame.side + (gesture === 'ear' ? 0.07 * frame.side : 0)),
-    // (on the pitch he was seen a little from the side: the photo begins a little narrower and opens, as a head that turns to us)
-    wide: 1 - 0.13 * (1 - ease(t / 0.36)) };
+    // (wide: how broad the photo is drawn. 1 since the man on the pitch turns to us with his whole body before it: the same view, nothing to open)
+    wide: 1 };
 }
 
 /** Wrist centre (x away from the face, y down), angle (< 0: the elbow stands out, the hand leans in), finger phase and foreshortening.
@@ -45532,6 +45552,8 @@ const PUSH_IN_S = 0.62;
 /** A speed that changes at k s glides there over RAMP_S: how much of the time r counts for the new speed (0 before, r - k long after). */
 const RAMP_S = 0.24;
 const ramp = (r, k, w = RAMP_S) => { const u = Math.max(0, Math.min(1, (r - k) / w + 0.5)); return w * (u * u * u - (u * u * u * u) / 2) + Math.max(0, r - k - w / 2); };
+/** So long his photo face takes to lie on his head (s): at the very beginning of the way to him, where his head is still small. */
+const FACE_IN_S = 0.22;
 /** So long before his photo the pitch round him begins to get darker (match-view.js dusk). */
 const DUSK_S = 0.45;
 /** HYPERLAB after a goal: the ball is in the net `hit` s after the goal, the piece ends `till` s after it and runs at `rate` of life from the net on; in its last `turn` s on the screen he turns his head away. */
@@ -45909,7 +45931,7 @@ class Show {
     // Keep the full-body routine in view until its last beat. The camera starts to
     // move before that beat, but the portrait waits for it. Leave the POV replay intact.
     // (the scorer turns to us `turned` s before the beat, as before; the camera sets off earlier and goes all the way in one calm push: the owner's "세레머니후 카메라 확대에서 얼굴 초근접 클로즈업으로 훨씬 자연스럽게", 2026-12-25)
-    const beat = this.nearFrom(), turned = Math.max(GOAL_S.face, beat - 0.42), from = Math.max(GOAL_S.hit + 0.3, turned - PUSH_IN_S);
+    const beat = this.nearFrom(), turned = Math.max(GOAL_S.face, beat - 0.5), from = Math.max(GOAL_S.hit + 0.3, turned - PUSH_IN_S);
     const picAt = Math.max(GOAL_S.pic, beat + 0.06);
     if (!g.own && g.who >= 0) f = { ...f, reaction: g.gesture, turn: t - turned };
     const eye = g.eye, home = { x: g.right ? FIELD.w - 6 : 6, y: FIELD.h / 2, zoom: Math.min(eye.zoom, close * 1.5) };
@@ -45936,11 +45958,11 @@ class Show {
         x: x - mix(start.dx, start.left * detail, u) * s.w * zoom,
         y: y - mix(start.dy, start.down * detail, u) * s.h * zoom + FACE.under * u * (1 - detail), zoom,
       };
-      if (detail > 0.99 && !g.pic && t >= picAt && end - t > 0.7) {
-        g.pic = { i: g.who, shot: -1000 - g.goals.length, mood, gesture, kind: 'face', from: t, s: end - t };
-      }
-      const P = has && g.pic, near = P ? { ...P, t: t - P.from, a: lim((t - P.from) / PICTURE.in, 0, 1) } : null;
-      return { ...f, face: t >= turned ? 1 : 0, near, cam, dusk: has && !this.reduced() ? { i: g.who, k: smooth((t - picAt + DUSK_S) / DUSK_S) } : null };
+      // (his photo face lies on his head from the moment the picture sets off to him: when it is there nothing changes any more but his look and his hands.
+      //  The owner, 2026-12-25: "얼굴만 ... 확대하는 순간부터 바꿔놔", "손 올리는 건 유지")
+      if (has && !g.pic && end - t > 0.7) g.pic = { i: g.who, shot: -1000 - g.goals.length, mood, gesture, kind: 'face', from: t, s: Math.max(0.7, end - Math.max(t, picAt)) };
+      const P = has && g.pic, near = P ? { ...P, t: Math.max(0, t - Math.max(P.from, picAt)), a: lim((t - P.from) / FACE_IN_S, 0, 1) } : null;
+      return { ...f, face: 1, near, cam };
     }
     // (an own goal has nobody who runs: the picture stays with the goal, on whoever put it in it does not dwell)
     const i = against ? this.mine * N + N - 1 : g.own ? -1 : g.who, m = i >= 0 ? this.view.standsAt(i) : { x: home.x, y: home.y };
@@ -46149,7 +46171,7 @@ class Show {
   }
 }
 
-return { GOAL_S, END_S, TOLD_S, placeName, powerOf, starOf, goalWord, manWord, HAND_WAYS, goalHands, CELE_CAM, PUSH_IN_S, RAMP_S, ramp, DUSK_S, POV_NET, pushIn, goalGesture, createShow };
+return { GOAL_S, END_S, TOLD_S, placeName, powerOf, starOf, goalWord, manWord, HAND_WAYS, goalHands, CELE_CAM, PUSH_IN_S, RAMP_S, ramp, FACE_IN_S, DUSK_S, POV_NET, pushIn, goalGesture, createShow };
 });
 
 // ---- ./view/tape.js ----

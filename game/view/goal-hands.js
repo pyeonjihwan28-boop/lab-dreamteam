@@ -34,8 +34,8 @@ export function goalPlace(frame, W, H, top, t, gesture) {
   const y = frame.y * H, up = Math.max(top + size * 0.57, H * 0.37, H - 1.27 * size);
   return { x: frame.x * W - frame.side * one * 0.13 * size * u, y: y + (up - y) * u + size * beat * 0.045, size, side: frame.side,
     tilt: frame.tilt * (1 - ease(t / 0.42)) + u * (0.05 * own + 0.028 * one * frame.side + (gesture === 'ear' ? 0.07 * frame.side : 0)),
-    // (on the pitch he was seen a little from the side: the photo begins a little narrower and opens, as a head that turns to us)
-    wide: 1 - 0.13 * (1 - ease(t / 0.36)) };
+    // (wide: how broad the photo is drawn. 1 since the man on the pitch turns to us with his whole body before it: the same view, nothing to open)
+    wide: 1 };
 }
 
 /** Wrist centre (x away from the face, y down), angle (< 0: the elbow stands out, the hand leans in), finger phase and foreshortening.

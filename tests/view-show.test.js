@@ -46,7 +46,7 @@ test('the goal photo starts on the pitch, with two pulls before the replay', () 
   const frame = { x: 0.55, y: 0.48, h: 0.445, side: -1, tilt: 0.09 };
   for (const [w, h] of [[1366, 768], [844, 390], [390, 844]]) {
     const at = goalPlace(frame, w, h, 0, 0, 'roar');
-    assert.deepEqual(at, { x: w * frame.x, y: h * frame.y, size: h * frame.h, side: -1, tilt: frame.tilt, wide: 0.87 });
+    assert.deepEqual(at, { x: w * frame.x, y: h * frame.y, size: h * frame.h, side: -1, tilt: frame.tilt, wide: 1 });
   }
   for (const time of [0.4, 0.69]) {
     const pull = wrist('hurry', time);
@@ -75,11 +75,12 @@ test('the score selects both the hand strip and the expression. A late photo mus
     const stepAt = (time) => show.scored({ ...f, tick: time * 60 }, time * 1000, 1 / 60);
     assert.equal(stepAt(2.33).near, null);
     ready = true;
-    assert.equal(stepAt(2.4).near, null);
+    // (only his face is changed now, on the head that is drawn: a late one comes softly there, from nothing, and his hands wait for the picture to be near)
+    const d0 = stepAt(2.4); assert.equal(d0.near.a, 0); assert.equal(d0.near.t, 0);
     const d = stepAt(2.6);
     assert.equal(d.near.gesture, action);
     assert.equal(d.near.mood, expression);
-    assert.equal(d.near.a, 0);
+    assert.ok(d.near.a > 0.5 && d.near.a < 1);
     assert.equal(stepAt(2.9).near.a, 1);
   }
 });

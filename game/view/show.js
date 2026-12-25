@@ -85,6 +85,8 @@ export const PUSH_IN_S = 0.62;
 /** A speed that changes at k s glides there over RAMP_S: how much of the time r counts for the new speed (0 before, r - k long after). */
 export const RAMP_S = 0.24;
 export const ramp = (r, k, w = RAMP_S) => { const u = Math.max(0, Math.min(1, (r - k) / w + 0.5)); return w * (u * u * u - (u * u * u * u) / 2) + Math.max(0, r - k - w / 2); };
+/** So long his photo face takes to lie on his head (s): at the very beginning of the way to him, where his head is still small. */
+export const FACE_IN_S = 0.22;
 /** So long before his photo the pitch round him begins to get darker (match-view.js dusk). */
 export const DUSK_S = 0.45;
 /** HYPERLAB after a goal: the ball is in the net `hit` s after the goal, the piece ends `till` s after it and runs at `rate` of life from the net on; in its last `turn` s on the screen he turns his head away. */
@@ -462,7 +464,7 @@ class Show {
     // Keep the full-body routine in view until its last beat. The camera starts to
     // move before that beat, but the portrait waits for it. Leave the POV replay intact.
     // (the scorer turns to us `turned` s before the beat, as before; the camera sets off earlier and goes all the way in one calm push: the owner's "세레머니후 카메라 확대에서 얼굴 초근접 클로즈업으로 훨씬 자연스럽게", 2026-12-25)
-    const beat = this.nearFrom(), turned = Math.max(GOAL_S.face, beat - 0.42), from = Math.max(GOAL_S.hit + 0.3, turned - PUSH_IN_S);
+    const beat = this.nearFrom(), turned = Math.max(GOAL_S.face, beat - 0.5), from = Math.max(GOAL_S.hit + 0.3, turned - PUSH_IN_S);
     const picAt = Math.max(GOAL_S.pic, beat + 0.06);
     if (!g.own && g.who >= 0) f = { ...f, reaction: g.gesture, turn: t - turned };
     const eye = g.eye, home = { x: g.right ? FIELD.w - 6 : 6, y: FIELD.h / 2, zoom: Math.min(eye.zoom, close * 1.5) };
@@ -489,11 +491,11 @@ class Show {
         x: x - mix(start.dx, start.left * detail, u) * s.w * zoom,
         y: y - mix(start.dy, start.down * detail, u) * s.h * zoom + FACE.under * u * (1 - detail), zoom,
       };
-      if (detail > 0.99 && !g.pic && t >= picAt && end - t > 0.7) {
-        g.pic = { i: g.who, shot: -1000 - g.goals.length, mood, gesture, kind: 'face', from: t, s: end - t };
-      }
-      const P = has && g.pic, near = P ? { ...P, t: t - P.from, a: lim((t - P.from) / PICTURE.in, 0, 1) } : null;
-      return { ...f, face: t >= turned ? 1 : 0, near, cam, dusk: has && !this.reduced() ? { i: g.who, k: smooth((t - picAt + DUSK_S) / DUSK_S) } : null };
+      // (his photo face lies on his head from the moment the picture sets off to him: when it is there nothing changes any more but his look and his hands.
+      //  The owner, 2026-12-25: "얼굴만 ... 확대하는 순간부터 바꿔놔", "손 올리는 건 유지")
+      if (has && !g.pic && end - t > 0.7) g.pic = { i: g.who, shot: -1000 - g.goals.length, mood, gesture, kind: 'face', from: t, s: Math.max(0.7, end - Math.max(t, picAt)) };
+      const P = has && g.pic, near = P ? { ...P, t: Math.max(0, t - Math.max(P.from, picAt)), a: lim((t - P.from) / FACE_IN_S, 0, 1) } : null;
+      return { ...f, face: 1, near, cam };
     }
     // (an own goal has nobody who runs: the picture stays with the goal, on whoever put it in it does not dwell)
     const i = against ? this.mine * N + N - 1 : g.own ? -1 : g.who, m = i >= 0 ? this.view.standsAt(i) : { x: home.x, y: home.y };

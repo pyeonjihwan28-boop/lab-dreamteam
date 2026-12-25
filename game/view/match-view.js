@@ -247,7 +247,8 @@ class MatchView {
     let anchor;
     if (n.gesture) {
       const v = this.see, h = this.goalFrame(n.i), fresh = this.goalShot !== n.shot;
-      if (fresh || n.a < 1) {
+      // (his face lies on his head as long as it is shown: measured anew for every picture; only the side he looks to stays)
+      {
         const side = fresh ? h.side : this.anchor.side;
         this.goalShot = n.shot;
         this.anchor = { x: (h.x - v.x) / v.w, y: (h.y - v.y) / v.h, h: h.h / v.h, side, tilt: h.tilt };
@@ -266,7 +267,16 @@ class MatchView {
   /** ... and while it comes or goes: laid over the match. */
   over(c, f) {
     const p = this.pass && this.pass.width === this.canvas.width && this.pass.height === this.canvas.height ? this.pass : (this.pass = this.sheet(this.canvas.width, this.canvas.height)), g = p && p.getContext('2d'); if (!g || !this.portrait(g, f)) return;
-    const a = f.near.a, goal = f.near.gesture;
+    const a = f.near.a, goal = f.near.gesture, k = goal && this.closeups.place;
+    if (k) {
+      // Only his head: an oval with a soft rim, hair to chin. Then his hands, over everything.
+      const W = p.width, H = p.height, e = Math.max(0, Math.min(1, a)), rx = k.size * 0.56, ry = k.size * 0.66;
+      g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'destination-in'; g.translate(k.x, k.y - k.size * 0.03); g.rotate(k.tilt || 0); g.scale(rx, ry);
+      const rim = g.createRadialGradient(0, 0, 0.74, 0, 0, 1); rim.addColorStop(0, 'rgba(0,0,0,1)'); rim.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = rim; g.fillRect(-1e4, -1e4, 2e4, 2e4); g.restore();
+      c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = e * e * (3 - 2 * e); c.drawImage(p, 0, 0); c.globalAlpha = 1;
+      this.closeups.hands.draw(c, k, W, H, goal, f.near.t * Math.max(1, Math.min(1.18, 1.46 / f.near.s)));
+      return;
+    }
     const u = goal ? Math.max(0, Math.min(1, (a - 0.17) / 0.66)) : a;
     c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = u * u * (3 - 2 * u); c.drawImage(p, 0, 0); c.globalAlpha = 1;
     if (goal && a > 0 && a < 1) {
@@ -314,13 +324,13 @@ class MatchView {
       return;
     }
     this.match(); if (this.f && this.f.dusk && this.ctx && this.W && this.H) this.dusk(this.ctx, this.f);
-    if (this.f && this.f.near && this.f.near.a < 1 && this.ctx && this.W && this.H) this.over(this.ctx, this.f);
+    if (this.f && this.f.near && (this.f.near.a < 1 || this.f.near.gesture) && this.ctx && this.W && this.H) this.over(this.ctx, this.f);
   }
   match() {
     const c = this.ctx, f = this.f;
     if (!f) return;
     if (!c || !this.W || !this.H) { this.sign(f, null); return; }
-    if (f.near && f.near.a >= 1 && this.portrait(c, f)) { c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0); this.sign(f, c); return; }
+    if (f.near && f.near.a >= 1 && !f.near.gesture && this.portrait(c, f)) { c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0); this.sign(f, c); return; }
     const v = this.see, K = this.canvas.width / v.w, A = this.actors, B = A.ball;
     c.setTransform(K, 0, 0, K, -v.x * K, -v.y * K); c.globalAlpha = 1;
     // (after a goal the men run in the picture only: the light has to find the scorer where he is drawn)

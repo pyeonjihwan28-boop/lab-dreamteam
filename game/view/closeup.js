@@ -236,13 +236,16 @@ export class Closeups {
     const s = this.sets.get(this.key(near.person, near.mood, near.kit)); if (!s || !s.ready) return false;
     // (seen: it goes soon after this shot)
     s.at = this.now() - KEEP.ms + KEEP.seen; const e = s.e;
-    const goal = near.anchor && !calm && goalPlace(near.anchor, W, H, near.top || 0, near.t, near.gesture);
+    // (after a goal only his face is changed: the pitch, his body and everybody round him stay as they are, so the photo lies exactly where his head is drawn, as large as it is there, and has no ground
+    //  of its own. match-view.js cuts his head out of it and raises his hands. The owner, 2026-12-25: "배경하고 이런거 다 유지하고 얼굴만", "손 올리는 건 유지")
+    const only = !!near.anchor && !calm, goal = only && goalPlace(near.anchor, W, H, near.top || 0, 0, near.gesture);
+    this.place = goal || null;
     const look = goal ? goal.side : e.look || 1, scale = goal && goal.size / e.head[2];
     const at = goal ? { x: -e.head[0] * scale, y: -e.head[1] * scale, s: scale } : placeOf(e, W, H, near.kind, near.t, calm, { long: near.s, top: near.top });
     const pace = near.gesture === 'roar' ? 1.17 : near.gesture === 'hurry' ? 1.12 : 1;
     const q = pairOf(e, near.t * pace);
     c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1; c.imageSmoothingEnabled = true;
-    if (goal && this.back) {
+    if (only) c.clearRect(0, 0, W, H); else if (goal && this.back) {
       const k = 1 + 0.11 * nearer(near.t, false, near.s);
       c.drawImage(this.back.pic, goal.x * (1 - k), goal.y * (1 - k), W * k, H * k);
     } else if (this.back) { const m = 1 - 1 / BACK.room, go = calm ? 0 : BEHIND * near.t, big = BACK.room * (1 + go * 0.5 + NEARER.back * nearer(near.t, calm, near.s)), bw = W * big, bh = H * big; c.drawImage(this.back.pic, (W - bw) / 2 - Math.min(m / 2, go) * W * look, (H - bh) / 2, bw, bh); } else { c.fillStyle = '#101614'; c.fillRect(0, 0, W, H); }
@@ -253,7 +256,7 @@ export class Closeups {
     const one = s.pics[q.a], two = s.pics[q.b], u = q.u < 0.02 ? 0 : q.u, mid = u && s.move ? this.between(one, two, u, q.a, e.n - 1, s.move, [e.reach / e.w, e.reach / e.h]) : null;
     // (without the graphics card: one picture after the other, laid over each other for a moment only, for two at once show everything double)
     if (mid) c.drawImage(mid, at.x, at.y, w, h); else { const v = Math.max(0, Math.min(1, (u - 0.35) / 0.3)); c.drawImage(v < 1 ? one : two, at.x, at.y, w, h); if (v > 0 && v < 1) { c.globalAlpha = v; c.drawImage(two, at.x, at.y, w, h); c.globalAlpha = 1; } }
-    if (goal) { c.restore(); this.hands.draw(c, goal, W, H, near.gesture, near.t * Math.max(1, Math.min(1.18, 1.46 / near.s))); }
+    if (goal) c.restore();
     c.imageSmoothingQuality = was; return true;
   }
   tidy() {

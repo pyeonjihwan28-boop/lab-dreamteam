@@ -194,6 +194,8 @@ const LIFT = 0.4;
 const LEAD = 1.95;
 const TRAIL_V = 17, TRAIL_N = 7;
 
+/** So long the scorer takes to turn to us before his photo (s). */
+export const POSE_S = 0.4;
 export class Actors {
   /** reduced() = the system's "reduce motion". */
   constructor({ reduced = () => false } = {}) {
@@ -311,7 +313,8 @@ export class Actors {
     g.t += dt * g.rate; this.poser = f.face ? this.men[g.who] : null;
     f.players.forEach((p, i) => {
       if (Math.hypot(p.x - g.from[i].x, p.y - g.from[i].y) > 0.01) g.led[i] = true;
-      g.p[i] = g.plan.at(i, g.t, g.p[i]); this.act(this.men[i], g.p[i], f, g.p[i]);
+      g.p[i] = g.plan.at(i, g.t, g.p[i]);
+      this.act(this.men[i], g.p[i], f, g.p[i]);
     });
     if (this.poser) { this.poser.stare = clamp(wrap(Math.PI / 2 - this.poser.a), -1.25, 1.25); (this.stares = this.stares || []).push(this.poser); }
   }
@@ -329,7 +332,11 @@ export class Actors {
   /** Where man i is drawn, and how fast he goes there. */
   spot(i, f) {
     const p = f.players[i], g = this.party && this.party.p && this.party.p[i];
-    return g && !this.party.led[i] ? { x: g.x, y: g.y, vx: g.vx, vy: g.vy, dir: g.dir, act: p.act, cele: g } : p;
+    const s = g && !this.party.led[i] ? { x: g.x, y: g.y, vx: g.vx, vy: g.vy, dir: g.dir, act: p.act, cele: g } : p;
+    // (before his photo the scorer turns to us with his whole body and stands, not with his head alone: the photo is taken from the front, and the picture on the pitch ends in the very same view.
+    //  The owner's "완전히 같은 구도로", "몸도 완전히 같게 구도가", 2026-12-25)
+    if (this.poser && this.poser.i === i && f.turn > 0) { const k = smooth(f.turn / POSE_S); return { ...s, vx: (s.vx || 0) * (1 - k), vy: (s.vy || 0) * (1 - k), dir: s.dir + wrap(Math.PI / 2 - s.dir) * k }; }
+    return s;
   }
 
   /* ---------------------------------------------------------------- one man */
