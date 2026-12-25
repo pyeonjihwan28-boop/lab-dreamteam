@@ -33629,6 +33629,7 @@ function drawMan(brush, man, inks, look, no, px, fine = true) {
     if (g === 0) leg(J.LP, tone(dl), look, seam, fine); else if (g === 1) leg(J.RP, tone(dr), look, seam, fine);
     else if (g === 2 || g === 3) { const S = g === 2 ? J.LS : J.RS, z = g === 2 ? al : ar; if (form > 1 && z > 0) across(S); arm(S, tone(z), look, seam, fine); }
     else if (g === 4) trunk(no, seam, px, fine);
+    else if (j.nohead) { /* his photo face lies there (match-view.js over): two faces over each other were seen */ }
     else if (own) { if (j.up > 0.35 && neckSeen()) { c.save(); neckline(); c.clip('evenodd'); headFace(c); c.restore(); if (fine) headChin(c); } else headFace(c); } else if (j.turned > 0.3) { const x = X[3], y = Y[3]; c.save(); c.translate(x, y); c.rotate(j.lies); c.translate(-x, -y); head(look, away, r, fine); c.restore(); } else head(look, away, r, fine);
   }
 }
@@ -35436,7 +35437,7 @@ __def("./version.js", function () {
 'use strict';
 // version.js - written by tools/stamp-version.mjs; do not edit by hand. The version of the files in game/
 // (update.js compares it with version.json on the server).
-const VERSION = 'f9f5bee7a5d7';
+const VERSION = '7f5ac43fa4cb';
 
 return { VERSION };
 });
@@ -39517,11 +39518,11 @@ class MatchView {
     const p = this.pass && this.pass.width === this.canvas.width && this.pass.height === this.canvas.height ? this.pass : (this.pass = this.sheet(this.canvas.width, this.canvas.height)), g = p && p.getContext('2d'); if (!g || !this.portrait(g, f)) return;
     const a = f.near.a, goal = f.near.gesture, k = goal && this.closeups.place;
     if (k) {
-      // Only his head: an oval with a soft rim, hair to chin. Then his hands, over everything.
-      const W = p.width, H = p.height, e = Math.max(0, Math.min(1, a)), rx = k.size * 0.56, ry = k.size * 0.66;
-      g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'destination-in'; g.translate(k.x, k.y - k.size * 0.03); g.rotate(k.tilt || 0); g.scale(rx, ry);
-      const rim = g.createRadialGradient(0, 0, 0.74, 0, 0, 1); rim.addColorStop(0, 'rgba(0,0,0,1)'); rim.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = rim; g.fillRect(-1e4, -1e4, 2e4, 2e4); g.restore();
-      c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = e * e * (3 - 2 * e); c.drawImage(p, 0, 0); c.globalAlpha = 1;
+      // Only his head, with its own outline: hair, face and chin, cut softly at the neck. It is there at once and whole (his drawn head is left out, match()). Then his hands, over everything.
+      const W = p.width, H = p.height;
+      g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'destination-in'; g.translate(k.x, k.y); g.rotate(k.tilt || 0);
+      const cut = g.createLinearGradient(0, k.size * 0.5, 0, k.size * 0.64); cut.addColorStop(0, 'rgba(0,0,0,1)'); cut.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = cut; g.fillRect(-4 * W, -4 * H, 8 * W, 8 * H); g.restore();
+      c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1; c.drawImage(p, 0, 0);
       // (not before the picture is near him: from far his hands would stand in the grass below him)
       if (f.near.t > 0) this.closeups.hands.draw(c, k, W, H, goal, f.near.t * Math.max(1, Math.min(1.18, 1.46 / f.near.s)));
       return;
@@ -39623,7 +39624,9 @@ class MatchView {
         this.closeups.behind(f.near.shot, this.canvas.width, this.canvas.height, (g) => {
           g.drawImage(this.canvas, 0, 0, g.canvas.width, g.canvas.height);
         });
-        this.man(c, focus, K);
+        // (his own drawn head is left out where his photo face comes: the owner's "겹쳐지는 문제 기존 얼굴(바꿔야 할 얼굴)과", 2026-12-25)
+        focus.j.nohead = !this.reduced() && !!this.pictured && this.pictured(f.near.i, f.near.mood);
+        this.man(c, focus, K); focus.j.nohead = false;
       }
     }
     this.scenery.over(c, v, at, this.t);
@@ -44229,6 +44232,8 @@ const pulse = (t, rise, peak, end) => ease((t - rise) / (peak - rise)) - ease((t
 const thrown = (v) => { const u = unit01(v) - 1; return 1 + u * u * (2.4 * u + 1.4); };
 const frac = (v) => v - Math.floor(v);
 
+/** The arms (the owner's "손이 너무 긴감이 잇어", 2026-12-25): how large they are drawn, and how far a forearm may be stretched to reach the lower edge. The hands stay at the height of his shoulders, so that little of a forearm is seen. */
+const ARM = Object.freeze({ size: 0.9, most: 1.12 });
 /** When the hands set off (s after the photo is there; the replay covers him 0.8 s later, so they cannot wait), and where a wrist waits below the picture. */
 const HANDS = Object.freeze({ from: 0.05, low: 2.3, drop: 1.28, gone: 2 });
 
@@ -44255,21 +44260,21 @@ function wrist(gesture, sec, other = false) {
   const up = thrown((t - HANDS.from) / (gesture === 'hurry' ? 0.26 : 0.34)), lift = up - 1.06 * rest, come = 1 - ease((t - HANDS.from) / 0.4);
   if (gesture === 'hurry') {
     const curl = pulse(t, 0.26, 0.4, 0.54) + pulse(t, 0.55, 0.69, 0.88);
-    return { x: 1.06 + 0.16 * come - 0.07 * curl, y: HANDS.low - 1.66 * lift + 0.18 * curl, angle: -0.2 - 0.13 * curl - 0.2 * come - 0.3 * rest, flex: unit01(curl), scale: 1.14 - 0.15 * curl };
+    return { x: 1.06 + 0.16 * come - 0.07 * curl, y: HANDS.low - 1.36 * lift + 0.18 * curl, angle: -0.2 - 0.13 * curl - 0.2 * come - 0.3 * rest, flex: unit01(curl), scale: 1.14 - 0.15 * curl };
   }
   if (gesture === 'roar' || gesture === 'pump') {
     const pull = pulse(t, 0.28, 0.43, 0.61) + (gesture === 'roar' ? 0.85 * pulse(t, 0.6, 0.75, 0.98) : 0);
     const held = ease((t - 0.38) / 0.2) * (1 - rest), shake = held * Math.sin(t * 34 + (other ? 1.9 : 0));
-    return { x: 1.02 + 0.2 * come - 0.07 * pull - (other ? 0.05 : 0), y: HANDS.low - 1.78 * lift + 0.34 * pull + 0.011 * shake + (other ? 0.14 : 0),
+    return { x: 1.02 + 0.2 * come - 0.07 * pull - (other ? 0.05 : 0), y: HANDS.low - 1.44 * lift + 0.3 * pull + 0.011 * shake + (other ? 0.14 : 0),
       angle: -0.38 - 0.13 * pull - 0.22 * come - 0.34 * rest + 0.012 * shake + (other ? 0.11 : 0), flex: unit01(ease((t - HANDS.from) / 0.3) - 0.22 * rest), scale: other ? 0.99 : 1.05 };
   }
   if (gesture === 'arms') {   // both open hands thrown wide and high, and they shake
     const held = unit01(lift), shake = held * Math.sin(t * 17 + (other ? 2.1 : 0));
-    return { x: 1.2 + 0.18 * come + 0.03 * shake - (other ? 0.04 : 0), y: HANDS.low - 1.86 * lift + 0.03 * shake + (other ? 0.1 : 0), angle: -0.5 - 0.2 * come - 0.3 * rest + 0.07 * shake, flex: held, scale: other ? 1 : 1.05 };
+    return { x: 1.2 + 0.18 * come + 0.03 * shake - (other ? 0.04 : 0), y: HANDS.low - 1.56 * lift + 0.03 * shake + (other ? 0.1 : 0), angle: -0.5 - 0.2 * come - 0.3 * rest + 0.07 * shake, flex: held, scale: other ? 1 : 1.05 };
   }
   if (gesture === 'sky') {   // both forefingers to the sky, one after the other
     const held = unit01(lift), beat = held * Math.sin(t * 10.5 + (other ? Math.PI : 0));
-    return { x: 1 + 0.16 * come - (other ? 0.04 : 0), y: HANDS.low - 1.76 * lift + 0.09 * beat + (other ? 0.08 : 0), angle: -0.22 - 0.2 * come - 0.3 * rest + 0.03 * beat, flex: held, scale: other ? 0.98 : 1.03 };
+    return { x: 1 + 0.16 * come - (other ? 0.04 : 0), y: HANDS.low - 1.5 * lift + 0.09 * beat + (other ? 0.08 : 0), angle: -0.22 - 0.2 * come - 0.3 * rest + 0.03 * beat, flex: held, scale: other ? 0.98 : 1.03 };
   }
   if (gesture === 'clap') {   // he claps before his chest, at the lower edge: three times
     const held = unit01(lift), meet = held * (0.5 + 0.5 * Math.cos((t - 0.3) * 19));
@@ -44277,10 +44282,10 @@ function wrist(gesture, sec, other = false) {
   }
   if (gesture === 'ear') {   // a hand behind his ear: let them be heard
     const held = unit01(lift), ask = held * Math.sin(t * 7.5);
-    return { x: 0.88 + 0.2 * come + 0.02 * ask, y: HANDS.low - 1.76 * lift + 0.02 * ask, angle: -0.12 - 0.2 * come - 0.3 * rest + 0.05 * ask, flex: held, scale: 0.94 };
+    return { x: 0.88 + 0.2 * come + 0.02 * ask, y: HANDS.low - 1.64 * lift + 0.02 * ask, angle: -0.12 - 0.2 * come - 0.3 * rest + 0.05 * ask, flex: held, scale: 0.94 };
   }
   const wave = gesture === 'wave' ? Math.sin((t - 0.36) * 11.5) * unit01(lift) : 0, breath = Math.sin(t * 6.3) * unit01(lift);
-  return { x: (gesture === 'wave' ? 1.08 : 0.98) + 0.16 * come + 0.07 * wave, y: HANDS.low - 1.74 * lift + 0.028 * breath, angle: -0.2 + 0.24 * wave - 0.2 * come - 0.3 * rest + 0.02 * breath, flex: unit01(lift), scale: 1.02 };
+  return { x: (gesture === 'wave' ? 1.08 : 0.98) + 0.16 * come + 0.07 * wave, y: HANDS.low - 1.46 * lift + 0.028 * breath, angle: -0.2 + 0.24 * wave - 0.2 * come - 0.3 * rest + 0.02 * breath, flex: unit01(lift), scale: 1.02 };
 }
 
 class GoalHands {
@@ -44312,6 +44317,9 @@ class GoalHands {
           dark.addColorStop(0, 'rgba(46,26,18,0)'); dark.addColorStop(1, 'rgba(46,26,18,0.4)');
           g.fillStyle = dark; g.fillRect(0, y, 180, 300);
         }
+        // (where a forearm does not reach the lower edge it ends softly, not with a cut)
+        g.globalCompositeOperation = 'destination-out';
+        for (let row = 0; row < 8; row++) { const y = row * 504 + 198, end = g.createLinearGradient(0, y + 210, 0, y + 300); end.addColorStop(0, 'rgba(0,0,0,0)'); end.addColorStop(1, 'rgba(0,0,0,1)'); g.fillStyle = end; g.fillRect(0, y + 210, 180, 96); }
         g.globalCompositeOperation = 'source-over';
         this.strip = strip;
       } finally { pic.close(); }
@@ -44323,12 +44331,12 @@ class GoalHands {
     const { x, y, size, side } = place, col = COLUMN[gesture];
     const arm = (dir, sec, other) => {
       const p = wrist(gesture, sec, other), room = (dir > 0 ? W - x : x) / size;
-      const fit = unit01(room / (p.x + 0.28)), unit = size * p.scale * fit / (24 * 9);
+      const fit = unit01(room / (p.x + 0.28)), unit = size * p.scale * ARM.size * fit / (24 * 9);
       const wx = x + dir * size * Math.min(p.x, room - 0.24 * fit);
       const wy = y + size * (p.y - (1 - fit) * 0.24);
       c.save(); c.translate(wx, wy); c.scale(dir, 1); c.rotate(p.angle);
       // Leave the elbow below the crop, even when the fist is high: the forearm keeps its own length wherever that is enough.
-      const length = Math.max(unit, (H - wy + 0.12 * size) / (222 * Math.max(0.6, Math.cos(p.angle))));
+      const length = Math.max(unit, Math.min(unit * ARM.most, (H - wy + 0.12 * size) / (222 * Math.max(0.6, Math.cos(p.angle)))));
       const row = Math.round(7 * unit01(p.flex)), left = (col >= 3 ? 117 : 90) * unit;
       c.drawImage(this.strip, 0, row * 504, 180, 198, -left, -198 * unit, 180 * unit, 198 * unit);
       c.drawImage(this.strip, 0, row * 504 + 198, 180, 300, -left, -0.5, 180 * unit, 300 * length + 0.5);
@@ -44339,7 +44347,7 @@ class GoalHands {
   }
 }
 
-return { GESTURES, HANDS, goalPlace, wrist, GoalHands };
+return { GESTURES, ARM, HANDS, goalPlace, wrist, GoalHands };
 });
 
 // ---- ./view/closeup-step.js ----

@@ -19,6 +19,8 @@ const pulse = (t, rise, peak, end) => ease((t - rise) / (peak - rise)) - ease((t
 const thrown = (v) => { const u = unit01(v) - 1; return 1 + u * u * (2.4 * u + 1.4); };
 const frac = (v) => v - Math.floor(v);
 
+/** The arms (the owner's "손이 너무 긴감이 잇어", 2026-12-25): how large they are drawn, and how far a forearm may be stretched to reach the lower edge. The hands stay at the height of his shoulders, so that little of a forearm is seen. */
+export const ARM = Object.freeze({ size: 0.9, most: 1.12 });
 /** When the hands set off (s after the photo is there; the replay covers him 0.8 s later, so they cannot wait), and where a wrist waits below the picture. */
 export const HANDS = Object.freeze({ from: 0.05, low: 2.3, drop: 1.28, gone: 2 });
 
@@ -45,21 +47,21 @@ export function wrist(gesture, sec, other = false) {
   const up = thrown((t - HANDS.from) / (gesture === 'hurry' ? 0.26 : 0.34)), lift = up - 1.06 * rest, come = 1 - ease((t - HANDS.from) / 0.4);
   if (gesture === 'hurry') {
     const curl = pulse(t, 0.26, 0.4, 0.54) + pulse(t, 0.55, 0.69, 0.88);
-    return { x: 1.06 + 0.16 * come - 0.07 * curl, y: HANDS.low - 1.66 * lift + 0.18 * curl, angle: -0.2 - 0.13 * curl - 0.2 * come - 0.3 * rest, flex: unit01(curl), scale: 1.14 - 0.15 * curl };
+    return { x: 1.06 + 0.16 * come - 0.07 * curl, y: HANDS.low - 1.36 * lift + 0.18 * curl, angle: -0.2 - 0.13 * curl - 0.2 * come - 0.3 * rest, flex: unit01(curl), scale: 1.14 - 0.15 * curl };
   }
   if (gesture === 'roar' || gesture === 'pump') {
     const pull = pulse(t, 0.28, 0.43, 0.61) + (gesture === 'roar' ? 0.85 * pulse(t, 0.6, 0.75, 0.98) : 0);
     const held = ease((t - 0.38) / 0.2) * (1 - rest), shake = held * Math.sin(t * 34 + (other ? 1.9 : 0));
-    return { x: 1.02 + 0.2 * come - 0.07 * pull - (other ? 0.05 : 0), y: HANDS.low - 1.78 * lift + 0.34 * pull + 0.011 * shake + (other ? 0.14 : 0),
+    return { x: 1.02 + 0.2 * come - 0.07 * pull - (other ? 0.05 : 0), y: HANDS.low - 1.44 * lift + 0.3 * pull + 0.011 * shake + (other ? 0.14 : 0),
       angle: -0.38 - 0.13 * pull - 0.22 * come - 0.34 * rest + 0.012 * shake + (other ? 0.11 : 0), flex: unit01(ease((t - HANDS.from) / 0.3) - 0.22 * rest), scale: other ? 0.99 : 1.05 };
   }
   if (gesture === 'arms') {   // both open hands thrown wide and high, and they shake
     const held = unit01(lift), shake = held * Math.sin(t * 17 + (other ? 2.1 : 0));
-    return { x: 1.2 + 0.18 * come + 0.03 * shake - (other ? 0.04 : 0), y: HANDS.low - 1.86 * lift + 0.03 * shake + (other ? 0.1 : 0), angle: -0.5 - 0.2 * come - 0.3 * rest + 0.07 * shake, flex: held, scale: other ? 1 : 1.05 };
+    return { x: 1.2 + 0.18 * come + 0.03 * shake - (other ? 0.04 : 0), y: HANDS.low - 1.56 * lift + 0.03 * shake + (other ? 0.1 : 0), angle: -0.5 - 0.2 * come - 0.3 * rest + 0.07 * shake, flex: held, scale: other ? 1 : 1.05 };
   }
   if (gesture === 'sky') {   // both forefingers to the sky, one after the other
     const held = unit01(lift), beat = held * Math.sin(t * 10.5 + (other ? Math.PI : 0));
-    return { x: 1 + 0.16 * come - (other ? 0.04 : 0), y: HANDS.low - 1.76 * lift + 0.09 * beat + (other ? 0.08 : 0), angle: -0.22 - 0.2 * come - 0.3 * rest + 0.03 * beat, flex: held, scale: other ? 0.98 : 1.03 };
+    return { x: 1 + 0.16 * come - (other ? 0.04 : 0), y: HANDS.low - 1.5 * lift + 0.09 * beat + (other ? 0.08 : 0), angle: -0.22 - 0.2 * come - 0.3 * rest + 0.03 * beat, flex: held, scale: other ? 0.98 : 1.03 };
   }
   if (gesture === 'clap') {   // he claps before his chest, at the lower edge: three times
     const held = unit01(lift), meet = held * (0.5 + 0.5 * Math.cos((t - 0.3) * 19));
@@ -67,10 +69,10 @@ export function wrist(gesture, sec, other = false) {
   }
   if (gesture === 'ear') {   // a hand behind his ear: let them be heard
     const held = unit01(lift), ask = held * Math.sin(t * 7.5);
-    return { x: 0.88 + 0.2 * come + 0.02 * ask, y: HANDS.low - 1.76 * lift + 0.02 * ask, angle: -0.12 - 0.2 * come - 0.3 * rest + 0.05 * ask, flex: held, scale: 0.94 };
+    return { x: 0.88 + 0.2 * come + 0.02 * ask, y: HANDS.low - 1.64 * lift + 0.02 * ask, angle: -0.12 - 0.2 * come - 0.3 * rest + 0.05 * ask, flex: held, scale: 0.94 };
   }
   const wave = gesture === 'wave' ? Math.sin((t - 0.36) * 11.5) * unit01(lift) : 0, breath = Math.sin(t * 6.3) * unit01(lift);
-  return { x: (gesture === 'wave' ? 1.08 : 0.98) + 0.16 * come + 0.07 * wave, y: HANDS.low - 1.74 * lift + 0.028 * breath, angle: -0.2 + 0.24 * wave - 0.2 * come - 0.3 * rest + 0.02 * breath, flex: unit01(lift), scale: 1.02 };
+  return { x: (gesture === 'wave' ? 1.08 : 0.98) + 0.16 * come + 0.07 * wave, y: HANDS.low - 1.46 * lift + 0.028 * breath, angle: -0.2 + 0.24 * wave - 0.2 * come - 0.3 * rest + 0.02 * breath, flex: unit01(lift), scale: 1.02 };
 }
 
 export class GoalHands {
@@ -102,6 +104,9 @@ export class GoalHands {
           dark.addColorStop(0, 'rgba(46,26,18,0)'); dark.addColorStop(1, 'rgba(46,26,18,0.4)');
           g.fillStyle = dark; g.fillRect(0, y, 180, 300);
         }
+        // (where a forearm does not reach the lower edge it ends softly, not with a cut)
+        g.globalCompositeOperation = 'destination-out';
+        for (let row = 0; row < 8; row++) { const y = row * 504 + 198, end = g.createLinearGradient(0, y + 210, 0, y + 300); end.addColorStop(0, 'rgba(0,0,0,0)'); end.addColorStop(1, 'rgba(0,0,0,1)'); g.fillStyle = end; g.fillRect(0, y + 210, 180, 96); }
         g.globalCompositeOperation = 'source-over';
         this.strip = strip;
       } finally { pic.close(); }
@@ -113,12 +118,12 @@ export class GoalHands {
     const { x, y, size, side } = place, col = COLUMN[gesture];
     const arm = (dir, sec, other) => {
       const p = wrist(gesture, sec, other), room = (dir > 0 ? W - x : x) / size;
-      const fit = unit01(room / (p.x + 0.28)), unit = size * p.scale * fit / (24 * 9);
+      const fit = unit01(room / (p.x + 0.28)), unit = size * p.scale * ARM.size * fit / (24 * 9);
       const wx = x + dir * size * Math.min(p.x, room - 0.24 * fit);
       const wy = y + size * (p.y - (1 - fit) * 0.24);
       c.save(); c.translate(wx, wy); c.scale(dir, 1); c.rotate(p.angle);
       // Leave the elbow below the crop, even when the fist is high: the forearm keeps its own length wherever that is enough.
-      const length = Math.max(unit, (H - wy + 0.12 * size) / (222 * Math.max(0.6, Math.cos(p.angle))));
+      const length = Math.max(unit, Math.min(unit * ARM.most, (H - wy + 0.12 * size) / (222 * Math.max(0.6, Math.cos(p.angle)))));
       const row = Math.round(7 * unit01(p.flex)), left = (col >= 3 ? 117 : 90) * unit;
       c.drawImage(this.strip, 0, row * 504, 180, 198, -left, -198 * unit, 180 * unit, 198 * unit);
       c.drawImage(this.strip, 0, row * 504 + 198, 180, 300, -left, -0.5, 180 * unit, 300 * length + 0.5);

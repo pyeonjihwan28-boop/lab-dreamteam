@@ -269,11 +269,11 @@ class MatchView {
     const p = this.pass && this.pass.width === this.canvas.width && this.pass.height === this.canvas.height ? this.pass : (this.pass = this.sheet(this.canvas.width, this.canvas.height)), g = p && p.getContext('2d'); if (!g || !this.portrait(g, f)) return;
     const a = f.near.a, goal = f.near.gesture, k = goal && this.closeups.place;
     if (k) {
-      // Only his head: an oval with a soft rim, hair to chin. Then his hands, over everything.
-      const W = p.width, H = p.height, e = Math.max(0, Math.min(1, a)), rx = k.size * 0.56, ry = k.size * 0.66;
-      g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'destination-in'; g.translate(k.x, k.y - k.size * 0.03); g.rotate(k.tilt || 0); g.scale(rx, ry);
-      const rim = g.createRadialGradient(0, 0, 0.74, 0, 0, 1); rim.addColorStop(0, 'rgba(0,0,0,1)'); rim.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = rim; g.fillRect(-1e4, -1e4, 2e4, 2e4); g.restore();
-      c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = e * e * (3 - 2 * e); c.drawImage(p, 0, 0); c.globalAlpha = 1;
+      // Only his head, with its own outline: hair, face and chin, cut softly at the neck. It is there at once and whole (his drawn head is left out, match()). Then his hands, over everything.
+      const W = p.width, H = p.height;
+      g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'destination-in'; g.translate(k.x, k.y); g.rotate(k.tilt || 0);
+      const cut = g.createLinearGradient(0, k.size * 0.5, 0, k.size * 0.64); cut.addColorStop(0, 'rgba(0,0,0,1)'); cut.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = cut; g.fillRect(-4 * W, -4 * H, 8 * W, 8 * H); g.restore();
+      c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1; c.drawImage(p, 0, 0);
       // (not before the picture is near him: from far his hands would stand in the grass below him)
       if (f.near.t > 0) this.closeups.hands.draw(c, k, W, H, goal, f.near.t * Math.max(1, Math.min(1.18, 1.46 / f.near.s)));
       return;
@@ -375,7 +375,9 @@ class MatchView {
         this.closeups.behind(f.near.shot, this.canvas.width, this.canvas.height, (g) => {
           g.drawImage(this.canvas, 0, 0, g.canvas.width, g.canvas.height);
         });
-        this.man(c, focus, K);
+        // (his own drawn head is left out where his photo face comes: the owner's "겹쳐지는 문제 기존 얼굴(바꿔야 할 얼굴)과", 2026-12-25)
+        focus.j.nohead = !this.reduced() && !!this.pictured && this.pictured(f.near.i, f.near.mood);
+        this.man(c, focus, K); focus.j.nohead = false;
       }
     }
     this.scenery.over(c, v, at, this.t);

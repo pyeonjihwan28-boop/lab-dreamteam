@@ -512,6 +512,7 @@ export function drawMan(brush, man, inks, look, no, px, fine = true) {
     if (g === 0) leg(J.LP, tone(dl), look, seam, fine); else if (g === 1) leg(J.RP, tone(dr), look, seam, fine);
     else if (g === 2 || g === 3) { const S = g === 2 ? J.LS : J.RS, z = g === 2 ? al : ar; if (form > 1 && z > 0) across(S); arm(S, tone(z), look, seam, fine); }
     else if (g === 4) trunk(no, seam, px, fine);
+    else if (j.nohead) { /* his photo face lies there (match-view.js over): two faces over each other were seen */ }
     else if (own) { if (j.up > 0.35 && neckSeen()) { c.save(); neckline(); c.clip('evenodd'); headFace(c); c.restore(); if (fine) headChin(c); } else headFace(c); } else if (j.turned > 0.3) { const x = X[3], y = Y[3]; c.save(); c.translate(x, y); c.rotate(j.lies); c.translate(-x, -y); head(look, away, r, fine); c.restore(); } else head(look, away, r, fine);
   }
 }
