@@ -5,7 +5,7 @@
 // drawing of a man from straight above.
 
 import { esc } from '../components.js';
-import { HAND, HAND_LEAST, HAND_LEN, askHands, drawHand, handsOf } from './hand-sprites.js';
+import { HAND, HAND_LEAST, HAND_LEN, HAND_OPENS, askHands, drawHand, handsOf } from './hand-sprites.js';
 import { ASH, FIELD as GREEN, GOLD, INK, KEEPER, LAB, PAPER, SKIN, mix } from '../palette.js';
 import { aimHead, headChin, headFace, nearSkin, neckSeen, strap, underChin } from './heads.js';
 export { mix } from '../palette.js';
@@ -388,7 +388,12 @@ function arm(S, t, look, seam, fine) {
   if (k.gloves || look.sleeves) { pen(k.gloves ? k.gloves[t] : (skin ? skin.base : k.skin)[t], (k.gloves ? GLOVE : ARM) * u); dot(X[S + 2], Y[S + 2]); c.stroke(); }
   // (a hand of its own on every bare arm that is seen large enough: open, a fist, or so many fingers - view/hand-sprites.js)
   const palm = !k.gloves && HAND_LEN * u * handPx >= HAND_LEAST ? handsOf((skin ? skin.base : k.skin)[t]) : null;
-  if (palm) { const a = Math.atan2(Y[S + 2] - Y[S + 1], X[S + 2] - X[S + 1]), up = j.fingers && Y[S + 2] <= Math.min(Y[JOINT.LH], Y[JOINT.RH]); drawHand(c, palm, X[S + 2] + Math.cos(a) * 0.05 * u, Y[S + 2] + Math.sin(a) * 0.05 * u, a, HAND_LEN * u, up ? (j.fingers >= 3 ? HAND.three : j.fingers === 2 ? HAND.two : HAND.one) : j.fist ? HAND.fist : HAND.open, S === JOINT.LS); }
+  if (palm) { const a = Math.atan2(Y[S + 2] - Y[S + 1], X[S + 2] - X[S + 1]), up = j.fingers && Y[S + 2] <= Math.min(Y[JOINT.LH], Y[JOINT.RH]); const hx = X[S + 2] + Math.cos(a) * 0.03 * u, hy = Y[S + 2] + Math.sin(a) * 0.03 * u, flip = S === JOINT.LS;
+    // (an arm that hangs or swings ends in a loosely closed hand; the palm opens only as the hand rises above the shoulder, little by little with the way up, never at once:
+    // the owner's "손바닥 갑자기 안펴지게 하고 방향도 훨씬 자연스럽게", 2026-12-25)
+    const rise = ((Y[S] - Y[S + 2]) / u - HAND_OPENS.from) / (HAND_OPENS.to - HAND_OPENS.from), open = up || j.fist ? 0 : rise <= 0 ? 0 : rise >= 1 ? 1 : rise * rise * (3 - 2 * rise);
+    if (up) drawHand(c, palm, hx, hy, a, HAND_LEN * u, j.fingers >= 3 ? HAND.three : j.fingers === 2 ? HAND.two : HAND.one, flip);
+    else { const was = c.globalAlpha; if (open < 1) { c.globalAlpha = was * (1 - open * open); drawHand(c, palm, hx, hy, a, HAND_LEN * u, HAND.fist, flip); } if (open > 0) { c.globalAlpha = was * open; drawHand(c, palm, hx, hy, a, HAND_LEN * u, HAND.open, flip); } c.globalAlpha = was; } }
   // (who shows a number with his hand: so many fingers, spread, on the arm that is the higher one)
   if (!palm && j.fingers && Y[S + 2] <= Math.min(Y[JOINT.LH], Y[JOINT.RH])) { const dx = X[S + 2] - X[S + 1], dy = Y[S + 2] - Y[S + 1], a = Math.atan2(dy, dx); pen((skin ? skin.base : k.skin)[t], 0.036 * u); for (let n = 0; n < j.fingers; n++) { const b = a + (n - (j.fingers - 1) / 2) * 0.42; c.moveTo(X[S + 2] + Math.cos(b) * 0.02 * u, Y[S + 2] + Math.sin(b) * 0.02 * u); c.lineTo(X[S + 2] + Math.cos(b) * 0.155 * u, Y[S + 2] + Math.sin(b) * 0.155 * u); } c.stroke(); }
   pen(k.shirt[t], SLEEVE * u * w); piece(S, S + 1, 0, 0.42, 0); c.stroke();

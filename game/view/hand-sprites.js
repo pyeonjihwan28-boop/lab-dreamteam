@@ -6,7 +6,9 @@ const FILE = 'view/goal-hands-e46a1761.webp', CW = 180, CH = 198, ROW = 7 * 504,
 /** The columns of the sheet. */
 export const HAND = Object.freeze({ fist: 0, beckon: 1, one: 2, two: 3, three: 4, open: 5 });
 /** A hand is drawn from this length on (px): below it the round end of the arm says enough. Its length in the units of figure.js (m). */
-export const HAND_LEAST = 6, HAND_LEN = 0.27;
+export const HAND_LEAST = 5, HAND_LEN = 0.23;
+/** The palm opens while the hand rises from `from` to `to` above the shoulder (m); below that the hand is loosely closed. */
+export const HAND_OPENS = Object.freeze({ from: 0.12, to: 0.32 });
 
 let base = null, asked = false;
 const dyed = new Map();

@@ -617,7 +617,7 @@ export class Actors {
     if (own && onGrass(own, ce.t)) lifted(m.j, -lowest(m.j));
     m.j.fingers = ce && ce.three > 0.5 ? 3 : 0;
     // (his hand, view/hand-sprites.js: a fist when he runs or shows one, open else)
-    m.j.fist = m.name === 'fist' || m.name === 'knees' || (!ce && m.v > 3.2);
+    m.j.fist = m.name === 'fist' || m.name === 'knees';
     m.led = cut ? 0 : m.led + ((own && (turnsAt(own, ce.t) || m.j.turned > 0) ? 1 : 0) - m.led) * part(dt, own && (turnsAt(own, ce.t) || m.j.turned > 0) ? 0.03 : 0.12);
     m.poise(dt, act, u, air, this.reduced());
     const o = this.about, has = f.ball.owner, play = f.phase === 'play'; o.act = hurry ? null : act; o.glad = m.j.glad; o.mood = hurry ? 'focus' : m.mood; o.effort = m.effort; o.tired = m.tired; o.ready = m.gk && !act ? m.set : 0; o.aims = f.phase === 'pens' && f.ctl.includes(m.i); o.waits = f.phase === 'ready'; o.meets = !!meet; o.near = has === m.i && play ? clamp((46 - Math.hypot((m.side ? 0 : FIELD.w) - m.x, FIELD.h / 2 - m.y)) / 14, 0, 1) : 0; o.turns = Math.abs(m.eyes.head[1]);
