@@ -3406,10 +3406,19 @@ MOM 티켓 1,500 in its DEC-0014 section).
 - **The close-up must not stop the picture** (2026-12-24, the user's "얼굴 확대할떄 렉"): the large face of the scorer is asked for at the goal itself (`show.js` begin → `match-view.js` soon → `heads.js` sharpHead
   with the size the camera ends at), not when the camera is there. The file is fetched and unpacked row by row off the page's own time (`rowsOf`), never cut from an `Image` or from the whole unpacked sheet: the first held the
   picture up for 0.8 to 1.5 s, the second for 0.1 s. His views of the turn are made ahead (`TURN`). A page opened from the disk (one-file build) keeps the old way.
-- 2026-12-23 Eyes (`actors.js watch`, the user's "이동방향을 바라봤다가 공방향 바라봤다가 반복"): who runs looks along his way (0.55-1.1 s) and at the ball
-  (0.7-1.5 s) by turns, the man with the ball ahead and down to it; who stands, acts, or has the ball coming at him watches the ball. The head turns
-  through every angle between, first the head and then the body, never further than 1.45 rad from the chest we see, and does not swing with the shoulders.
-  Whose pass it is (`ball.to`) keeps his eyes on it. Picture only: the match does not know of it.
+- 2026-12-25 Eyes (`view/gaze.js`, the user's "실제 축구처럼 플레이할때 자연스럽게 고개회전하고", and before it "이동방향을 바라봤다가 공방향 바라봤다가 반복"): every man looks
+  somewhere at every moment (`SEES`), as a footballer does. Picture only: the match does not know of it, and nothing in it is changed.
+  - Without the ball: at the ball most of the time; once in 2.6 to 3.9 s (`ROUND`, every man his own) over the shoulder the ball is not on, in the middle nearly
+    every time, or at the opponent he marks; when he runs a look along his way; under a high ball that is not for him at the place where it falls. Who gets a pass looks
+    once at the man he may play it on to, or over his shoulder, and has the ball in his eyes again long before it is there. Who goes for the ball sees nothing else.
+  - With the ball: down at it on the touch (at full speed on every other touch), up between: at a free mate (for a hand: the man its pass would find, `next`), the goal within 46 m,
+    who stands in his way, his way. A leg drawn back: first the goal, then the ball. At the kick the head is over the ball until 0.18 s after the contact, then it follows. A
+    match does not say beforehand that a kick comes (its wind-up is 0.07 s): a replay does (`ahead`, `aheadOf` in `tape.js`), there he sees the goal or his man 0.95 to 0.36 s before it.
+  - The keeper has the ball in his eyes always, but when he holds it: then he looks for a mate. After a chance missed (`chanceOf`: near miss, wood, save) he who had it sees the goal, then the
+    ground, his mates look at him; after a goal all look at the scorer, the beaten ones at the ball in the net, the ground, each other. `stare` (the scorer turns round to us) and `chin` go before all.
+  - The neck (`NECK`): a quick start and a soft landing, 60 degrees at about 290 a second, never by itself over 510 (over 573 not even when the chest takes the head along); what it looks at it holds 0.25 s at least; what moves less than 7
+    degrees is followed by the eyes alone; 74 degrees from the middle of the chest at most, then the chest comes along (`twist`), and in a sharp turn the head goes first (`actors.js SETS_OFF`, `OWL`).
+    Header and dive keep their own tilt (`moves.js` nod). All follows from the ticks of the frames, never from the clock on the wall.
 - 2026-12-23 Replay (`show.js replay`, the user's "리플레이 골대가 반대로 나오는 문제"): every replay is seen from the side of the match, so the ball goes
   into the same goal again. The picture from the stand opposite is gone; the three pictures are close beside the ball, wide with the goal in it, at the goal mouth.
 - 2026-12-23 Packs (`walkout.js packPick`): shop packs and 승리 팩 have the entrance of a draft spin: the new card with the highest OVR, and every 스타 and

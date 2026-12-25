@@ -33,7 +33,7 @@ Work alone in your files. What you need elsewhere goes into your report as a req
 | movement | `live-move.js` `live-input.js` `live-pad.js` `live-loop.js` `live-net.js`; in `live.js` the loop only: the film and the session it makes, `frame() show() left() onBall()`, what the hands ask (`onItsWay stopped padIsMine unpause playsWith padSays`) and the `MatchInput` it makes |
 | brain | `live-ai.js` `live-eyes.js` `live-shape.js` `live-carry.js` `live-tactics.js` `live-stats.js` |
 | the engine's agents together, small careful edits | `live-sim.js` `live-snap.js` `live-base.js` `live-words.js` |
-| figures | `view/match-view.js` `view/figure.js` `view/moves.js` `view/actors.js` |
+| figures | `view/match-view.js` `view/figure.js` `view/moves.js` `view/actors.js` `view/gaze.js` |
 | stadium | `view/scenery.js` `view/venues.js` `view/ground.js` `view/goal.js` `view/stands.js` `view/places.js` `view/fx.js` `view/pen.js` |
 | show | `view/show.js` `view/tape.js` `view/reel.js` `view/camera.js` `highlight.js` `highlight.css` `walkout.js`; the numbers of `STOPS` in `live-sim.js` |
 | sound | `snd/*` `sfx/*` `ui-sound.js`, the audio block of `app.js` |
