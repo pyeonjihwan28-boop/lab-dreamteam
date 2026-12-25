@@ -46,6 +46,12 @@ test('he blinks every two to six seconds, each man in his own time, shut for a m
   for (let s = 0; s < 40; s++) { const l = film(SHOT, 0.75, 60, s / 40); assert.ok(l.filter((q) => q.t > 0.54 && q.t < 0.72).every((q) => q.w[BLINK] < 0.35), `seed ${s / 40}`); }
 });
 
+test('who throws his head round blinks more often than who looks ahead, but not at every turn and never twice within a second for it', () => {
+  const count = (turns) => { let n = 0; for (let s = 0; s < 12; s++) { const l = film((t) => ({ turns: turns(t) }), 60, 60, s / 12 + 0.01); n += l.filter((q, i) => i && q.w[BLINK] > 0.5 && l[i - 1].w[BLINK] <= 0.5).length; } return n; };
+  const still = count(() => 0), quick = count((t) => (t % 1.5 < 0.25 ? 6 : 0)), slow = count((t) => (t % 1.5 < 0.25 ? 1 : 0));
+  assert.equal(slow, still); assert.ok(quick > still * 1.12 && quick < still * 2.2, `${still} ${quick}`);
+});
+
 test('who scores shouts and beams by turns and is never frozen; who lets one in regrets it; two men are not in step', () => {
   const l = film(does('cheer', 6, -1), 6), a = l.filter((q) => q.t > 1); assert.ok(a.some((q) => q.w[JOY] > 0.8) && l.some((q) => q.w[SHOUT] > 0.8)); assert.ok(a.filter((q) => q.w[SHOUT] > 0.5 && q.w[SHOUT] < 0.95).length > 5);
   const b = film(does('cheer', 6, -1, 0.5, 1), 6, 60, 0.2), c = film(does('cheer', 6, -1, 0.5, 1), 6, 60, 0.8); assert.ok(b.filter((q, i) => Math.abs(q.w[SHOUT] - c[i].w[SHOUT]) > 0.3).length > 30, 'not in step');

@@ -18,6 +18,9 @@ const INTO = [0.018, 0.034, 0.06, 0.016, 0.085], OUT_OF = [0.085, 0.1, 0.2, 0.03
 const POWER = { shot: [1, 0.85], volley: [1, 0.85], finesse: [0.88, 0.6], header: [1, 0.55], long: [0.72, 0.4], punt: [0.92, 0.55], punch: [1, 0.6], throw: [0.45, 0.25], pass: [0.3, 0.1] };
 const AT_GOAL = { shot: 1, volley: 1, finesse: 1 };
 
+/** A head that turns this fast (rad/s) is thrown round. */
+const SWING = 3.2;
+
 const lim = (v, a, b) => (v < a ? a : v > b ? b : v), soft = (t) => { const k = lim(t, 0, 1); return k * k * (3 - 2 * k); };
 /** A hill: up from `a` within `up`, down again within `down` before `b`. */
 const hill = (t, a, b, up, down) => soft((t - a) / up) * (1 - soft((t - b + down) / down));
@@ -31,7 +34,7 @@ export class Mien {
   /** A kick-off, a cut: what was on his face is gone, and what belongs there now is there at once. */
   place() {
     this.x.fill(0); this.w.fill(0); this.snap = true; this.kick = ''; this.since = 9; this.breath = 0; this.hurt = 0; this.shown = 0; this.felt = -1; this.feltT = 9; this.feltW = 0; this.feltL = 0;
-    this.begins = 0; this.lids = -1; this.next = 0.4 + 3 * luck(this.seed, this.n += 1); this.whim = -1; this.whimIn = 2 + 6 * luck(this.seed, this.n += 1); this.whimL = 1; this.whimK = 0; this.call = 1 + 6 * luck(this.seed, this.n += 1); this.lungs = this.seed * 9; this.was = '';
+    this.begins = 0; this.lids = -1; this.open = 9; this.swung = false; this.next = 0.4 + 3 * luck(this.seed, this.n += 1); this.whim = -1; this.whimIn = 2 + 6 * luck(this.seed, this.n += 1); this.whimL = 1; this.whimK = 0; this.call = 1 + 6 * luck(this.seed, this.n += 1); this.lungs = this.seed * 9; this.was = '';
   }
 
   /** Something happened that goes to his heart: kind, how much, after how long (s), for how long. A smaller one does not take the place of a greater. */
@@ -41,7 +44,7 @@ export class Mien {
 
   /**
    * dt seconds of the match later. o = what is known of him: { act (of the frame, or null), effort 0..1 how fast he runs, tired 0..1, ready 0..1 (a keeper who sees a
-   * shot coming), aims (kicker or keeper of a penalty), waits (before a kick-off), meets (the ball is almost there), open (his team has the ball and he has not) }.
+   * shot coming), aims (kicker or keeper of a penalty), waits (before a kick-off), meets (the ball is almost there), open (his team has the ball and he has not), turns (how fast his head turns, rad/s) }.
    */
   go(dt, o, calm = false) {
     const T = this.to, a = o.act, kind = a ? a.kind : '', new1 = kind !== this.was || (a && a.t < this.shown - 0.05); T.fill(0); this.shown = a ? a.t : 0; this.was = kind;
@@ -98,6 +101,7 @@ export class Mien {
       if (o.open && !calm) { if ((this.call -= dt) < 0) { if (this.call < -0.55) this.call = 5 + 9 * luck(this.seed, this.n += 1); else this.want(SHOUT, 0.66 * hill(-this.call, 0, 0.55, 0.1, 0.25)); } }
       if (!calm) this.fancy(dt);
     }
+    this.swing(o.turns || 0, calm);
     this.blink(dt, fixed, calm);
     this.follow(dt, calm);
     return this.w;
@@ -128,9 +132,17 @@ export class Mien {
     this.want([EFFORT, SHOUT, REGRET, JOY][this.whimK], [0.2, 0.12, 0.18, 0.24][this.whimK] * hill(this.whim, 0, this.whimL, 0.3, 0.4));
   }
 
+  /** Who throws his head round shuts his eyes on the way, about every second time (the user's "뛰거나 걸을때도 사람처럼 눈 깜빡이게", 2026-12-25). turns = how fast his head turns (rad/s). */
+  swing(turns, calm) {
+    if (turns < SWING * 0.5) { this.swung = false; return; }
+    if (this.swung || turns < SWING) return;
+    this.swung = true; if (!calm && this.open > 1.2 && luck(this.seed, this.n += 1) < 0.5) this.next = 0;
+  }
+
   /** Lids: every 2 to 6 s, now and then twice; not while his eyes are fixed. */
   blink(dt, fixed, calm) {
-    if (this.lids >= 0) { this.lids += dt; if (fixed) this.lids = 1; if (this.lids < 0.085) this.want(BLINK, 1); else this.lids = -1; return; }
+    this.open += dt;
+    if (this.lids >= 0) { this.open = 0; this.lids += dt; if (fixed) this.lids = 1; if (this.lids < 0.085) this.want(BLINK, 1); else this.lids = -1; return; }
     if (fixed) { this.next = Math.max(this.next, 0.25); return; }
     if ((this.next -= dt) > 0) return;
     this.lids = 0; this.want(BLINK, 1); const twice = !calm && luck(this.seed, this.n += 1) < 0.14; this.next = twice ? 0.3 : (2 + 4 * luck(this.seed, this.n += 1)) * (calm ? 1.5 : 1);

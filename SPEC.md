@@ -3408,7 +3408,7 @@ MOM 티켓 1,500 in its DEC-0014 section).
   picture up for 0.8 to 1.5 s, the second for 0.1 s. His views of the turn are made ahead (`TURN`). A page opened from the disk (one-file build) keeps the old way.
 - **Faces that act** (2026-12-25, the user's "슈팅할떄나 이럴때 얼굴 애니메이션 퀄리티 높게 만들어"): `view/faces-act.js` says for every man of the match which expressions he wears and how strongly (`Mien`,
   `j.mien` = effort, shout, regret, lids, joy, 0..1): a shot = brows gather, whole effort from before the contact to 0.1 s after it, then breath, then hope; headers, tackles, dives, falls, sprints, penalties, goals
-  (joy and shouts by turns, regret of the others), what an event does to a man (`Actors.hear`: missed, post, saved, ball lost, penalty), a call for the ball, a blink every 2 to 6 s. It goes by the time of the match, so a
+  (joy and shouts by turns, regret of the others), what an event does to a man (`Actors.hear`: missed, post, saved, ball lost, penalty), a call for the ball, a blink every 2 to 6 s whether he stands, walks or runs, and about every second time he throws his head round. It goes by the time of the match, so a
   replay in slow motion shows the same face slower; at most 0.25 of an expression in one picture; two expressions at most, together one face; no two men in step. "Less motion" (움직임 줄이기): weaker, no turns of joy and shout.
   Picture only: the match does not know of it.
   Pictures of a player for it (`faces-list.js`, all or none; `actBig` may be missing): `act` (9 x 8 cells of 128 px: effort, shout, regret, shut lids x 17 views, 80 left to 80 right; cell = 17e + k), `actBig` (384 px),
