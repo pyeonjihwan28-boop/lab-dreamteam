@@ -14,7 +14,8 @@ import { FIELD, N, SHOTS, STOPS, TICK_HZ, createMatch, frameOf, liveTeam, mixFra
 import { createMatchSound, sceneOf } from '../snd/match-sound.js';
 import { KIT, kitColor } from './figure.js';
 import { KITS, createMatchView } from './match-view.js';
-import { GOAL_S, Glide, createShow } from './show.js';
+import { Glide } from './direct.js';
+import { GOAL_S, createShow } from './show.js';
 import { Tape } from './tape.js';
 
 const FORMS = ['222', '231', '321'];

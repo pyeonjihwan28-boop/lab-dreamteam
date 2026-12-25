@@ -163,7 +163,7 @@ export class Director {
 
   /** The men where the match left them: they come to rest, who stands before man `who` steps aside (and back again: -1). */
   rest(who, dt) {
-    const b = this.base, on = this.reduced(), T = on ? 9 : this.run, e = Math.exp(-T / STOPS_S), q = who >= 0 ? b.players[who] : null, held = this.soft, part = on ? 1 : 1 - Math.exp(-dt / GO.step), out = held || on ? 0 : OUT_S * (1 - Math.exp(-T / OUT_S)), v = held || on ? e : Math.exp(-T / OUT_S);
+    const b = this.base, on = this.reduced(), T = on ? 9 : this.run, e = Math.exp(-T / STOPS_S), q = who >= 0 ? b.players[who] : null, held = this.lead > 0, part = on ? 1 : 1 - Math.exp(-dt / GO.step), out = held || on ? 0 : OUT_S * (1 - Math.exp(-T / OUT_S)), v = held || on ? e : Math.exp(-T / OUT_S);
     return b.players.map((p, i) => {
       let to = 0;
       if (q && i !== who) { const dx = p.x - q.x + (p.vx - q.vx) * out, dy = p.y - q.y + (p.vy - q.vy) * out; if (dy > GO.dy[0] && dy < GO.dy[1] && Math.abs(dx) < GO.dx) to = (dx < 0 || (!dx && i % 2) ? -1 : 1) * (GO.dx - Math.abs(dx)); }
@@ -181,7 +181,7 @@ export class Director {
   }
   /** The ball meanwhile: with whom it is, or it rolls out where it is. */
   ball(players) {
-    const b = this.base.ball, o = b.owner, T = this.run, e = Math.exp(-T / OUT_S), out = this.soft || o >= 0 || this.reduced() ? 0 : OUT_S * (1 - e);
+    const b = this.base.ball, o = b.owner, T = this.run, e = Math.exp(-T / OUT_S), out = this.lead > 0 || o >= 0 || this.reduced() ? 0 : OUT_S * (1 - e);
     if (o >= 0) { const p = this.base.players[o]; return { ...b, x: b.x + players[o].x - p.x, y: b.y + players[o].y - p.y, vx: 0, vy: 0, vz: 0, to: -1 }; }
     return { ...b, x: b.x + b.vx * out, y: b.y + b.vy * out, vx: b.vx * e, vy: b.vy * e, vz: 0, z: b.z * Math.exp(-T / 0.12), to: -1 };
   }

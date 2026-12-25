@@ -11,7 +11,6 @@ import { STADIUMS } from '../league-data.js';
 import { FIELD, N, SHOTS, STOPS, TICK_HZ, bestPlayer, shirtNo } from '../live-sim.js';
 import * as Stats from '../live-stats.js';
 import { BACK_S, Director, GO, GREAT, Glide, HELD, WAYS, WIPE_S, atRest, hasCrowd, isNear, wayFor, worthOf } from './direct.js';
-export { Glide };
 import { Tape } from './tape.js';
 import { SIGN, Title, WORD, leadOf, placeAt, titleOf } from './title.js';
 
