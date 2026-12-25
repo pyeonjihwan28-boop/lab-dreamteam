@@ -54,7 +54,7 @@ button.card:disabled { cursor: not-allowed; }
   min-height: 0;
   margin-top: 9cqw;
 }
-.card-art > svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.card-art > svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; overflow: visible; }
 
 /* OVR big top-left, position top-right */
 .card-top {
@@ -410,13 +410,13 @@ button.card:disabled { cursor: not-allowed; }
   right: 0;
   bottom: calc(max(13px, 18cqw) * 1.15 + 4.8cqw);
   width: 70%;
-  overflow: hidden;
+  clip-path: inset(-60% 0 0 -60%); /* a shoulder may reach over to the left, nothing goes over the name */
   pointer-events: none;
 }
-.mini-art > svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.mini-art > svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; overflow: visible; }
 /* small minis (phones): keep the art clear of the OVR */
 @container mini (max-width: 72px) {
-  .mini-art { top: 28cqw; width: 58%; opacity: .9; }
+  .mini-art { top: 24cqw; width: 64%; }
 }
 .mini-top {
   position: relative;

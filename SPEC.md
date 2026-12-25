@@ -1863,8 +1863,11 @@ export const MOM_BONUS, OVR_ADJUST // the rating knobs of §3.5 (tests read them
 ### 4.2 `art.js` (pure functions returning SVG markup strings; may import from data.js)
 ```js
 export function emblemSVG(labCode, { size = 28 } = {})   // round badge in the lab colour with the 2-char mark (Black Han Sans), black ring; role="img" aria-label=<lab name>
-export function poseSVG(card, { size = 120 } = {})        // halftone silhouette pose by card.pos: GK diving save, DF sliding tackle, MF dribbling, FW volley (like the poster's kicker);
+export function poseSVG(card, { size = 120, man = '', near = false } = {})        // halftone silhouette pose by card.pos: GK diving save, DF sliding tackle, MF dribbling, FW volley (like the poster's kicker);
                                                           // black figure with a lab-colour shirt panel, brush streaks + halftone dot pattern behind; mirror by hashStr(card.person) % 2; NO face details
+                                                          // { man: 'big' | 'small' } puts the player himself in front at the left, head to chest in his lab's shirt (card-men.js, pictures game/men/*.webp,
+                                                          // list card-men-list.js), the figure smaller at the right; near: only the player, closer (pitch cards). The user, 2026-12-25: "기존 카드에서 왼쪽에
+                                                          // 선수 얼굴하고 상체 조금 보이게", "잘리지말고", "좀만 더 짧게", "어깨 좀만 넓게". Not on unowned cards nor on the share image. No picture = as before
 export function silhouetteSVG({ size = 120 } = {})        // unknown card ("?")
 export function cardBackSVG()                             // card back: black with green "///" slashes and "LAB CUP" type
 export function icon(name, { size = 24 } = {})            // currentColor; 'coin' is gold #ffd23f with dark rim

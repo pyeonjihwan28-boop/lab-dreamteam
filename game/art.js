@@ -5,6 +5,7 @@
 // Players are drawn as faceless silhouettes (SPEC 0 / 5): never add facial features.
 
 import { hashStr, mulberry32, LAB } from './data.js';
+import { MAN_BOX, manURL } from './card-men.js';
 
 const INK = '#121212';
 const GREEN = '#1ed760';
@@ -279,7 +280,7 @@ const POSE_PAL = {
  * Black figure with a lab-colour shirt panel, brush streaks + halftone dots behind.
  * Mirrored when hashStr(card.person) % 2 === 1. No facial features, ever.
  */
-export function poseSVG(card, { size = 120 } = {}) {
+export function poseSVG(card, { size = 120, man = '', near = false } = {}) {
   const c = card || {};
   const s = num(size, 120);
   const { key, P, far, body, top, panel, sleeve, gloves } = poseGeom(c.pos);
@@ -305,15 +306,26 @@ export function poseSVG(card, { size = 120 } = {}) {
   const rimW = f1(pal.rw * 2);
   const [dx, dy, dr] = P.disc;
 
-  return `<svg class="pose pose-${key.toLowerCase()}" xmlns="http://www.w3.org/2000/svg" width="${s}" height="${f1(s * 0.88)}" viewBox="0 0 100 88" preserveAspectRatio="xMidYMax meet" aria-hidden="true" focusable="false">`
+  // The player himself (card-men.js): in front at the left; the figure goes smaller to the right (near: not at all, and the picture comes closer).
+  // Nothing of the ground shows through where he fades out: a gap is cut there.
+  const who = man ? manURL(c, man) : '';
+  const B = MAN_BOX;
+  // (always the way round that leads away from him, also for the people whose figure is mirrored)
+  const right = `${mirror ? 'matrix(-1 0 0 1 100 0) ' : ''}${c.mom ? 'translate(35 6) scale(.74)' : key === 'GK' ? 'translate(33 12) scale(.72)' : 'translate(39 16) scale(.76)'}`;
+  const closer = !!who && near;
+
+  return `<svg class="pose pose-${key.toLowerCase()}" xmlns="http://www.w3.org/2000/svg" width="${s}" height="${f1(s * 0.88)}" viewBox="${closer ? '8 20 58 52' : '0 0 100 88'}"${closer ? ' data-box="0 0 100 88"' : ''} preserveAspectRatio="xMidYMax meet" aria-hidden="true" focusable="false">`
     + `<defs>${dotsPattern(`${id}d`, 2.7, 0.72, pal.dot)}`
+    + (who ? `<clipPath id="${id}g"><path clip-rule="evenodd" d="${closer ? 'M8 -14H112V88H8Z' : 'M-12 -14H112V88H-12Z'}M7 78H67L71 84V98H3V84Z"/></clipPath>` : '')
     + `<path id="${id}f" d="${far}"/><path id="${id}b" d="${body}"/></defs>`
+    + (who ? `<g class="man-gap" clip-path="url(#${id}g)">` : '')
     + `<g${mirror ? ' transform="matrix(-1 0 0 1 100 0)"' : ''}>`
     + (pal.disc ? `<circle cx="${dx}" cy="${dy}" r="${dr}" fill="${pal.disc}" opacity="${pal.discOp}"/>` : '')
     + `<circle cx="${dx}" cy="${dy}" r="${dr}" fill="url(#${id}d)" opacity="${pal.dop}"/>`
     + `<path d="${streakD}${groundD}" fill="${pal.streak}" opacity="${pal.so}"/>`
     + (lightD ? `<path d="${lightD}" fill="${pal.light}" opacity="0.9"/>` : '')
     + `<path d="${speckD}${trailD}" fill="${pal.streak}" opacity="${Math.min(1, pal.so + 0.05)}"/>`
+    + (who ? `<g class="man-fig"${closer ? ' display="none"' : ` transform="${right}"`}>` : '')
     + `<use href="#${id}f" fill="${pal.rim}" stroke="${pal.rim}" stroke-width="${rimW}" stroke-linejoin="round"/>`
     + `<use href="#${id}f" fill="${pal.far || INK}"/>`
     + `<use href="#${id}b" fill="${pal.rim}" stroke="${pal.rim}" stroke-width="${rimW}" stroke-linejoin="round"/>`
@@ -323,7 +335,7 @@ export function poseSVG(card, { size = 120 } = {}) {
     + `<path d="${sleeve}" fill="${shirt}"/>`
     + ballSVG(P.ball[0], P.ball[1], P.ball[2])
     + (gloves ? `<path d="${gloves}" fill="${PAPER}" stroke="${INK}" stroke-width="1.2" stroke-linejoin="round"/>` : '')
-    + '</g></svg>';
+    + (who ? `</g></g></g><image class="man" href="${who}" x="${B.x}" y="${B.y}" width="${B.w}" height="${B.h}"/></svg>` : '</g></svg>');
 }
 
 /** Unknown card art: a standing silhouette with a "?" shirt number. */

@@ -36,6 +36,9 @@ for (const f of readdirSync(join(GAME, 'sfx')).filter((x) => /-\d+\.mp3$/.test(x
 // The 3D faces, 'faces/KH1-1a2b3c.webp' (faces-list.js names them all)
 for (const f of readdirSync(join(GAME, 'faces')).filter((x) => /\.webp$/.test(x))) ASSETS[`faces/${f}`] = () => `data:image/webp;base64,${readFileSync(join(GAME, 'faces', f)).toString('base64')}`;
 
+// The players on their cards, 'men/KH1-s-1a2b3c.webp' (card-men-list.js)
+for (const f of readdirSync(join(GAME, 'men')).filter((x) => /\.webp$/.test(x))) ASSETS[`men/${f}`] = () => `data:image/webp;base64,${readFileSync(join(GAME, 'men', f)).toString('base64')}`;
+
 function inlineAssets(text) {
   let out = text;
   for (const [name, uri] of Object.entries(ASSETS)) {

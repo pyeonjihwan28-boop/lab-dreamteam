@@ -172,7 +172,7 @@ function frontFace(card, size, badge, enh) {
   const posk = size === 'lg' ? `<span class="card-posk">${esc(POS_NAME[card.pos] || '')}</span>` : '';
   const ovr = enh ? enh.ovr : card.ovr;
   return '<span class="card-face card-front">'
-    + `<span class="card-art">${poseSVG(card)}</span>`
+    + `<span class="card-art">${poseSVG(card, { man: size === 'lg' || size === 'md' ? 'big' : 'small' })}</span>`
     + '<span class="card-top">'
     + `<span class="card-ovrbox"><span class="card-ovr">${esc(ovr)}</span></span>`
     + `<span class="card-posbox"><span class="card-pos">${esc(card.pos)}</span>${posk}${mom}${styleLogosHTML(card, 'card-styles')}</span>`
@@ -260,7 +260,7 @@ export function miniCardHTML(card, enh = null) {
   const ovr = e ? e.ovr : card.ovr;
   const cls = `mini mini--${tierId}${card.mom ? ' mini--mom' : ''}${e ? ' mini--enh' : ''}${String(ovr).length >= 3 ? ' mini--ovr3' : ''}`;
   return `<span class="${cls}" data-id="${esc(card.id)}">`
-    + `<span class="mini-art" aria-hidden="true">${poseSVG(card)}</span>`
+    + `<span class="mini-art" aria-hidden="true">${poseSVG(card, { man: 'small', near: true })}</span>`
     + '<span class="mini-top">'
     + `<span class="mini-ovr">${esc(ovr)}</span>`
     + `<span class="mini-pos">${esc(card.pos)}</span>`

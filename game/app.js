@@ -15,6 +15,7 @@ import * as L from './logic.js';
 import * as S from './store.js';
 import * as A from './art.js';
 import * as C from './components.js';
+import { warmMen, watchMen } from './card-men.js';
 import * as LB from './lobby.js';
 import { choiceHTML, choose, installKeys, device, setDevice, applyDevice } from './ui.js';
 import { syncSeason, seasonEndText } from './league.js';
@@ -1403,6 +1404,8 @@ async function boot(d) {
   // 자동 새로 고침 (update.js): the game has started (index.html's rescue stands down); a newer version on the
   // server replaces this one now, before the player has done anything, and later only from the lobby
   try { window.__ldtBooted = true; } catch (err) { /* ignore */ }
+  // the players on the cards (card-men.js)
+  try { watchMen(document); setTimeout(warmMen, 600); } catch (err) { console.error('[shell] men', err); }
   // a coach that was running before a reload inside this tab goes on
   try { resumeCoach(app); } catch (err) { console.error('[shell] coach', err); }
   try { mountLab(app); } catch (err) { console.error('[shell] lab', err); }   // 랩, the helper at the lower right (lab.js)

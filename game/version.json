@@ -1,5 +1,5 @@
 {
- "v": "ec96ca91a09b",
+ "v": "0fabeb47ba46",
  "files": [
   "MOTION-CREDITS.txt",
   "TABLER-LICENSE.txt",
@@ -12,6 +12,8 @@
   "base.css",
   "bestxi.js",
   "bgm.js",
+  "card-men-list.js",
+  "card-men.js",
   "cards.css",
   "cloud-firebase.js",
   "coach.js",
