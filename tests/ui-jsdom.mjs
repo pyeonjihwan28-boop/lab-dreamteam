@@ -983,7 +983,10 @@ check('계정: my name and profile, a friend request by code and its answer, cha
   await theirs.doc('inbox/acct-me/items/msg0000000002').set({ k: 'msg', from: 'acct-friend', peer: 'acct-me', text: '거래소 봤어?', t: Date.now() + 50 });
   await fake.forViewer('acct-third', { level: 'interact' }).doc('inbox/acct-me/items/req0000000001').set({ k: 'req', from: 'acct-third', name: '셋째', t: Date.now() + 60 });
   await sleep(300);
-  assert.match(t.$('#lob-mail').textContent, /새 소식 7개/, 'one message, one request, five 공지');
+  // (the 공지 are counted in notices.js: the list grows with the game, 2026-12-25)
+  const nNotices = (readFileSync(join(ROOT, 'game', 'notices.js'), 'utf8').match(/^\s*id: 'n-/gm) || []).length;
+  assert.ok(nNotices >= 5);
+  assert.match(t.$('#lob-mail').textContent, new RegExp(`새 소식 ${nNotices + 2}개`), 'one message, one request, every 공지');
   t.click('#lob-mail'); await sleep(80);
   assert.equal(t.view(), 'mail');
   assert.match(t.$('#view').textContent, /셋째/);
@@ -1847,7 +1850,7 @@ check('직접 조작 온라인 대전: an invitation is declined, then accepted;
   await ask();
   await b.dialogOk();
   await until(() => a.view() === 'live' && b.view() === 'live', 4000, 'both are in the match');
-  await until(() => /지환 \(나\)/.test(a.$('#lv-n0').textContent) && /상대 \(나\)/.test(b.$('#lv-n1').textContent), 3000, 'the match started on both');
+  await until(() => /지환 \(나\)/.test(a.$('#lv-n0').textContent) && /상대 \(나\)/.test(b.$('#lv-n1').textContent), 10000, 'the match started on both');   // (about 5 s on a slow machine, 2026-12-25)
   assert.equal(a.w.__ldtView.drawn().players.length, 14);
   assert.match(b.$('#lv-n0').textContent, /^지환$/);
   assert.ok(!a.stored().league.dl && !b.stored().league.dl, 'an 온라인 대전 is not counted for the league: only a stake moves (2026-12-21)');
@@ -2458,7 +2461,8 @@ check('인트로: a very first visit opens with the intro; presses and keys go t
   assert.equal(d.querySelectorAll('.in-fan .in-card .card').length, 5, 'five real cards');
   assert.equal(d.querySelectorAll('.in-team .in-tok').length, 7, 'seven players');
   noBad(d.textContent, 'intro');
-  for (const el of d.querySelectorAll('svg')) assert.ok(!/NaN|undefined/.test(el.outerHTML));
+  // (a card's face is a picture written out in letters, where "NaN" can stand by chance: it is left out of the check, 2026-12-25)
+  for (const el of d.querySelectorAll('svg')) assert.ok(!/NaN|undefined/.test(el.outerHTML.replace(/data:[a-z]+\/[a-z0-9.+-]+;base64,[A-Za-z0-9+/=]+/g, '')));
   // a press anywhere goes on; so does the right arrow
   d.click(); await sleep(30);
   assert.equal(d.dataset.scene, 'cards');
