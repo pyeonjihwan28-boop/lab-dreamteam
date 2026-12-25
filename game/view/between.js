@@ -156,11 +156,13 @@ float light1(vec3 c) { return dot(c, vec3(0.3, 0.59, 0.11)); }
 // over the crown, laid back on itself and a little aside, as large as it is; far = how far round he is there (rad, 1.57 = the level edge)
 vec4 crown(vec3 q, vec4 c, float up) {
   vec3 v = vec3(q.xy, q.z + 8.0 * yaw.y), b = body(q.xy); float r = length(v.xy), l = length(v), far = atan(r, v.z), e = max(0.0, far - 1.0973);
-  if (e > 0.0 && r > 1.0) {
-    vec2 d = v.xy / r; float to = min(r, l * 0.89); vec4 near = color(d * mix(r, to, up));
+  // (it begins where his hair grows thin before the edge, and is taken from where it is thick: else there was air between his hair and his crown, and that stood round him like a drawn line)
+  float in1 = max(smoothstep(0.0, 0.14, e), smoothstep(0.84, 0.95, b.z));
+  if (in1 > 0.0 && r > 1.0) {
+    vec2 d = v.xy / r; float to = min(min(r, l * 0.89), 0.88 * r / max(b.z, 0.2)); vec4 near = color(d * mix(r, to, up)); near /= max(near.a, 0.2);
     float a = e * 0.3; vec2 g = vec2(d.x * cos(a) - d.y * sin(a), d.x * sin(a) + d.y * cos(a)); vec4 m = color(g * l * (0.89 - 0.5 * min(e, 0.9)));
     // (its strands are taken from there and not its colour: whose hair is short has his brow there)
-    near.rgb *= mix(1.0, clamp(light1(m.rgb) / max(light1(near.rgb), 0.02), 0.45, 1.3), smoothstep(0.0, 0.12, e)); c = mix(c, near, up);
+    near.rgb *= mix(1.0, clamp(light1(m.rgb) / max(light1(near.rgb), 0.02), 0.45, 1.3), smoothstep(0.0, 0.12, e)); c = mix(c, near, up * in1);
   }
   // where the hair meets his edge there is skin, and none behind it: his temple is hair. It is looked for further up along the edge
   float side = max(smoothstep(0.88, 0.97, b.z), smoothstep(2.0, -4.0, q.z - (b.x + b.y) * 0.5)) * smoothstep(12.0, 30.0, q.y) * smoothstep(0.02, 0.2, abs(tip)) * smoothstep(0.17, 0.26, light1(c.rgb) / max(c.a, 0.05));
@@ -171,15 +173,25 @@ vec4 crown(vec3 q, vec4 c, float up) {
   }
   return c;
 }
+// He ends all round as he does on the level picture: as thick as his hair is there as far from the edge as this point is from the edge of the tilted head (deep = how far outside, was = how thick he was there before his crown came)
+vec4 rim(vec4 c, float was, vec3 q, float deep, float up) {
+  if (up <= 0.0) return c;
+  float r = max(length(q.xy), 1.0); return c / max(c.a, 0.1) * mix(was, color(q.xy / r * (r / max(body(q.xy).z, 0.2) + deep)).a, up);
+}
 void main() {
   vec2 p = ((at - room.x) / room.y) * CELL - MID; p = vec2(p.x - aside, -p.y); vec3 q; vec4 c; float back = 0.0;
   if (tip == 0.0) { q = level(vec3(p, body(p).x)); c = color(p); }
   else {
     if (length(p) > 132.0) { gl_FragColor = vec4(0.0); return; }
     float z = 104.0, was = 104.0, best = 1e3, zb = 0.0; bool hit = false;
-    for (int i = 0; i < 18; i++) { float o = off(level(vec3(p, z))); if (o < best) { best = o; zb = z; } if (o < 0.0) { hit = true; break; } was = z; z -= 11.5; }
+    float zz = z; for (int i = 0; i < 18; i++) { float o = off(level(vec3(p, zz))); if (o < best) { best = o; zb = zz; } if (!hit) { if (o < 0.0) hit = true; else was = zz; z = zz; } zz -= 11.5; }
+    // (a thin edge lies between two of these steps: looked for between them, or single points of it are left standing in the air round his hair)
+    if (best < 14.0 && best > -18.0) { float h = 5.75; for (int i = 0; i < 6; i++) { float o1 = off(level(vec3(p, zb + h))), o2 = off(level(vec3(p, zb - h))); if (o1 < best && o1 <= o2) { best = o1; zb += h; } else if (o2 < best) { best = o2; zb -= h; } h *= 0.5; } if (!hit && best < 0.0) { hit = true; z = zb; was = zb + 11.5; } }
     if (hit) { for (int i = 0; i < 6; i++) { float m = (was + z) * 0.5; if (off(level(vec3(p, m))) < 0.0) z = m; else was = m; } q = level(vec3(p, z));
-      float s = body(q.xy).z, up = smoothstep(0.02, 0.25, abs(tip)) * smoothstep(0.42, 0.85, q.y / max(length(q.xy), 1.0)); c = crown(q, color(q.xy), up);
+      vec3 bs = body(q.xy); float s = bs.z, up = smoothstep(0.02, 0.1, abs(tip)) * smoothstep(0.15, 0.5, q.y / max(length(q.xy), 1.0));
+      // (what comes round from behind his edge goes on outwards, thinner and thinner as the loose hair does: taken from the front it was a dark line round the hair, with air between)
+      float behind = smoothstep(1.0, -1.0, q.z - (bs.x + bs.y) * 0.5) * (1.0 - up) * smoothstep(0.8, 0.92, s) * smoothstep(-6.0, 10.0, q.y);
+      c = color(q.xy * mix(1.0, (2.0 - s) / max(s, 0.5), behind)); c = rim(crown(q, c, up), c.a, q, best, up);
       // (at the back of his neck the folds of the picture are evened out across)
       up = step(yaw.y, -0.5) * smoothstep(-26.0, -16.0, under) * smoothstep(8.0, -2.0, under) * smoothstep(0.02, 0.2, abs(tip)) * smoothstep(30.0, 20.0, abs(q.x)); if (up > 0.0) { vec4 o = c; for (int i = 1; i <= 3; i++) { vec2 w = vec2(float(i) * 3.4, 0.0); o += color(q.xy - w) + color(q.xy + w); } c = mix(c, o / 7.0, up * 0.85); }
       // (and under the jaw the skin goes on where on the level picture there was nothing between chin and neck)
@@ -195,7 +207,7 @@ void main() {
       } }
     // (past the edge: what the picture has as far past its own edge, the loose hair and the seam)
     else { q = level(vec3(p, zb)); float r = length(q.xy); vec3 b = body(q.xy); vec3 on = q; if (b.z < 1.0) q.xy *= (r / max(b.z, 0.2) + best) / max(r, 1.0); c = color(q.xy);
-      float up = smoothstep(0.02, 0.25, abs(tip)) * smoothstep(0.42, 0.85, q.y / max(r, 1.0)) * smoothstep(3.0, 0.0, best); c = crown(on, c, up); c *= mix(1.0, smoothstep(7.0, 2.5, best), smoothstep(0.02, 0.25, abs(tip)) * smoothstep(0.42, 0.85, q.y / max(length(q.xy), 1.0))); }
+      float up = smoothstep(0.02, 0.1, abs(tip)) * smoothstep(0.15, 0.5, q.y / max(r, 1.0)) * smoothstep(3.0, 0.0, best); c = rim(crown(on, c, up), c.a, on, best, up); }
     vec3 b = body(q.xy); back = step(q.z, (b.x + b.y) * 0.5);
   }
   if (c.a < 0.004) { gl_FragColor = vec4(0.0); return; }

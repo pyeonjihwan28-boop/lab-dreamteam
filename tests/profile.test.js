@@ -289,6 +289,14 @@ test('순위표: a profile saved before it had `r` and `n` still ranks on the �
   docs.set('acct-test', { ...fp, name: '김연구', tr: 9000, xi }); docs.set('acct-kim', { ...fp, name: '김연구', tr: 8000 });
   const now4 = await ids('tr', { fresh: true });
   assert.equal(now4[0], 'acct-kim'); assert.ok(!now4.includes('acct-test'));
+  // one player under two account ids stands there once, with the row written last; my own row always stays (2026-12-25)
+  const all = Object.fromEntries(db.cards.slice(0, 40).map((c) => [c.id, 2])), seven = { f: '231', ids: db.cards.slice(0, 7).map((c) => c.id), st: [], r: 99 }, me = { ...fp, name: '한사람', tr: 7000, dex: all, n: 40, xi: seven };
+  docs.set('acct-two', me); docs.set('acct-one', { ...me, tr: 6990, t: now - 9e6, dex: Object.fromEntries(Object.entries(all).slice(0, 38)), n: 38 });
+  let l = await ids('tr', { fresh: true }); assert.ok(l.includes('acct-two') && !l.includes('acct-one'));
+  docs.set('acct-one', { ...docs.get('acct-one'), name: '다른사람' }); l = await ids('tr', { fresh: true }); assert.ok(l.includes('acct-one'), 'another name: another player');
+  docs.set('acct-one', { ...docs.get('acct-one'), name: '한사람', xi: { ...seven, ids: db.cards.slice(20, 27).map((c) => c.id) } }); assert.ok((await ids('tr', { fresh: true })).includes('acct-one'), 'another seven: another player');
+  docs.set('acct-one', { ...docs.get('acct-one'), xi: seven, dex: { ...all, [db.cards[0].id]: 5 } }); assert.ok((await ids('tr', { fresh: true })).includes('acct-one'), 'more stars than the newer one: another player');
+  docs.set('acct-me', { ...me, tr: 6990, t: now - 9e6 }); l = await ids('tr', { fresh: true }); assert.ok(l.includes('acct-me') && !l.includes('acct-two'), 'mine stays');
 });
 
 test('the GitHub Pages store keeps profiles too', () => {

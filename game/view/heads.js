@@ -17,6 +17,8 @@ import { AXIS, CELL, CELLS, FINE, FROM, GLAD, JOY_TO, LIGHT, MIDDLE, NOD, PART, 
 const COLS = 9, ROWS = Math.ceil(CELLS / COLS), DEG = 180 / Math.PI;
 /** So far (degrees) from the view he has the head must have turned before another one is taken: nobody flickers who looks along a border. */
 const KEEP = 0.7;
+/** So far (degrees) past the last drawn view in joy he is still glad. */
+const PAST = 14;
 /**
  * The view (between.js) of a man whose joints are j: hx, hy = where he looks on the picture (hy > 0: towards us), glad = he cheers.
  * j.view remembers the last one: asked again without a move, it says the same.
@@ -25,7 +27,8 @@ export function viewOf(j) {
   const a = Math.atan2(j.hx, j.hy) * DEG; let d = a - j.view; d -= 360 * Math.round(d / 360);
   if (!(j.view >= 0) || Math.abs(d) > KEEP) j.view = (Math.round(a) + 360) % 360;
   // (his joy is seen as long as his face is; from the side and from behind he looks as ever)
-  const w = j.view > 180 ? j.view - 360 : j.view; return j.glad && Math.abs(w) <= JOY_TO ? GLAD + JOY_TO + w : j.view;
+  // A little past the last view in joy he keeps that one: his mouth would close while it is still seen.
+  const w = j.view > 180 ? j.view - 360 : j.view; return j.glad && Math.abs(w) <= JOY_TO + PAST ? GLAD + JOY_TO + Math.max(-JOY_TO, Math.min(JOY_TO, w)) : j.view;
 }
 
 /* ------------------------------------------------------------------ up and down, and the light */
@@ -214,22 +217,28 @@ function solidify(h) {
 export const headComing = (person) => { const h = headOf(person); return !!h && !h.ready && !h.lost; };
 /** Fetches the heads and skins of these players ({ id: 'KH01-3' }) ahead of their match. Nobody waits for them. */
 export function warmHeads(players) { for (const p of players || []) { const who = personOf(p && p.id); headOf(who); skinOf(who); } }
-/** The large sheet of a player, for whom the camera comes near (a goal, an entrance): asked for a little ahead. Only two are kept. */
-const NEAR_MOST = 2, NEAR_MS = 700, large = [];
+/** The large sheet of a player, for whom the camera comes near (a goal, an entrance): asked for a little ahead. Only three are kept, two on a small device. */
+const NEAR_MOST = (globalThis.navigator && navigator.deviceMemory <= 4) ? 2 : 3, NEAR_MS = 700, HOLD_MS = 6000, large = [];
 /** px: a cell of the large sheet. */
 const CELL_BIG = 384;
-const oldest = (n) => { let k = 0; for (let i = 1; i < n; i++) if (large[i].big.seen < large[k].big.seen) k = i; return k; };
+/** When it was last wanted: whom the camera is on its way to is wanted until it has been there. The men who came to him took his sheet away in the very moment the picture was near (the user's "득점시 얼굴 클로즈업시 화질 깨짐", 2026-12-25). */
+const wanted = (h) => Math.max(h.big.seen, h.big.hold);
+const oldest = (n) => { let k = 0; for (let i = 1; i < n; i++) if (wanted(large[i]) < wanted(large[k])) k = i; return k; };
+/** How high a row of his large sheet is (px). */
+const highOf = (b) => { const r = b.src.find(Boolean); return r ? r.height : CELL_BIG; };
 /** Whether there is room for one more: a sheet somebody was drawn from a moment ago is not taken away, or three men close by would take it from each other in every picture. */
-const nearRoom = () => large.length < NEAR_MOST || performance.now() - large[oldest(large.length)].big.seen > NEAR_MS;
+const nearRoom = () => large.length < NEAR_MOST || performance.now() - wanted(large[oldest(large.length)]) > NEAR_MS;
 /**
  * The rows of a large sheet, unpacked beside the match and not in it. Cut out of the picture on the page, each of them unpacked all of it anew in the middle of the match,
- * and it stood still for up to a second and a half when the camera went near a scorer (the owner's "얼굴 확대할때 렉", 2026-12-24). still() = he is still wanted.
+ * and it stood still for up to a second and a half when the camera went near a scorer (the owner's "얼굴 확대할때 렉", 2026-12-24). still() = he is still wanted, come(rows) = one more is there.
+ * The rows in joy come first, then those from behind: with them he turns round to us.
  */
-async function rowsOf(url, still) {
+const FIRST = [6, 7, 2, 3, 0, 1, 4, 5];
+async function rowsOf(url, still, come) {
   const got = await fetch(url); if (!got.ok) throw new Error(`${got.status}`);
   // (each row straight from the file, one after the other: cut out of the whole unpacked picture, all 42 MB of that go to the graphics card first, and that is a stop of its own)
   const file = await got.blob(), w = COLS * CELL_BIG, l = [];
-  try { for (let y = 0; y < ROWS && still(); y++) l.push(await createImageBitmap(file, 0, y * CELL_BIG, w, CELL_BIG)); } catch (err) { for (const b of l) b.close(); throw err; }
+  try { for (const y of FIRST) { const b = await createImageBitmap(file, 0, y * CELL_BIG, w, CELL_BIG); l[y] = b; if (!still()) break; come(l); } } catch (err) { l.forEach((b) => b.close()); throw err; }
   return l;
 }
 /** Whether a picture can be fetched as a file here: not from a page that was opened from the disk. */
@@ -239,9 +248,9 @@ const TURN = [62, 61, 63, 60, 64, 59, 65, 58, 66, 57, 67, 56, 68, 55, 69, 54, 70
 /** px (more than 0) = so many device px his body's unit will have when the camera is there: his views are made at once in that size, and not in each one on the way to it. */
 export function sharpHead(person, px = 0) {
   const h = headOf(person); if (!h || !faceURL(person, 'turnBig')) return;
-  const k = (HEAD_H * px) / TALL, want = px > 0 ? LEVELS.find((l) => l >= k) || LEVELS[LEVELS.length - 1] : 0, ready = (b) => { if (b.want && b.src) { const s = Math.min(b.want, b.src[0].height / CELL); for (const i of TURN) ahead(b, i, s); } };
-  if (h.big) { h.big.seen = performance.now(); if (want > h.big.want) { h.big.want = want; ready(h.big); } return; }
-  h.big = { src: null, want, cells: new Map(), asked: new Set(), seen: performance.now() };
+  const k = (HEAD_H * px) / TALL, want = px > 0 ? LEVELS.find((l) => l >= k) || LEVELS[LEVELS.length - 1] : 0, ready = (b) => { if (b.want && b.src) { const s = Math.min(b.want, highOf(b) / CELL); for (const i of TURN) if (b.src[rowOf(i)]) ahead(b, i, s); } };
+  if (h.big) { h.big.seen = performance.now(); if (px > 0) h.big.hold = h.big.seen + HOLD_MS; if (want > h.big.want) { h.big.want = want; ready(h.big); } return; }
+  h.big = { src: null, want, cells: new Map(), asked: new Set(), seen: performance.now(), hold: px > 0 ? performance.now() + HOLD_MS : 0 };
   const big = h.big, plainly = () => { const it = loadFace(person, 'turnBig', (ok) => { if (!ok || !isSheet(it.img) || h.big !== big) return;
     // (unpacked beforehand, away from the match: the first look at so large a picture would hold it up)
     const high = it.img.naturalHeight / ROWS, rows = Array.from({ length: ROWS }, (_, y) => y * high), plain = () => { big.src = rows.map((y) => { const c = sheet(it.img.naturalWidth, high); c.getContext('2d').drawImage(it.img, 0, -y); return c; }); };
@@ -249,9 +258,9 @@ export function sharpHead(person, px = 0) {
     // (row by row: the whole of it is forty million bytes, and only the rows he is seen from go to the graphics card)
     Promise.all(rows.map((y) => createImageBitmap(it.img, 0, y, it.img.naturalWidth, high))).then((l) => { if (h.big === big) big.src = l; else l.forEach((b) => b.close()); }, () => later(plain));
   }); };
-  if (fetches()) rowsOf(faceURL(person, 'turnBig'), () => h.big === big).then((l) => { if (h.big === big) { big.src = l; ready(big); } else l.forEach((b) => b.close()); }, () => { if (h.big === big) plainly(); }); else plainly();
+  if (fetches()) rowsOf(faceURL(person, 'turnBig'), () => h.big === big, (l) => { big.src = l; ready(big); }).then((l) => { if (h.big !== big) l.forEach((b) => b.close()); }, () => { if (h.big === big) { big.src = null; plainly(); } }); else plainly();
   large.push(h);
-  if (large.length > NEAR_MOST) { const o = large.splice(oldest(large.length - 1), 1)[0], b = o.big; o.big = null; if (b) { for (const l of b.cells.values()) if (card) card.drop(l.pic); for (const l of b.src || []) if (l.close) l.close(); b.src = null; } }   // (null: a view of it that was still to be made ahead is not made any more)
+  if (large.length > NEAR_MOST) { const o = large.splice(oldest(large.length - 1), 1)[0], b = o.big; o.big = null; if (b) { for (const l of b.cells.values()) if (card) card.drop(l.pic); for (const l of b.src || []) if (l && l.close) l.close(); b.src = null; } }   // (null: a view of it that was still to be made ahead is not made any more)
 }
 /** The graphics card, which makes the views in between (between.js onCard); null: there is none; undefined: not asked yet, or it has gone (a phone takes it away from a page in the background). */
 let card;
@@ -272,6 +281,7 @@ const keep = (map, key, l) => { map.delete(key); map.set(key, l); if (map.size >
  */
 function largeCell(b, i, s, now = true) {
   const had = b.cells.get(i); if (had && had.s >= s) return now ? keep(b.cells, i, had) : had;
+  if (!b.src[rowOf(i)]) return had || null;   // (its row is still on its way)
   if (now && performance.now() - bakedAt < PAUSE_MS) return had || null;
   if (now) bakedAt = performance.now();
   if (had && card) card.drop(had.pic);
@@ -362,7 +372,7 @@ const take = (pic, s, x, y) => { from = pic; size = s; offX = x; offY = y; since
 function takeLarge(h, v, k) {
   if (!h.big && nearRoom()) sharpHead(h.person);
   const b = h.big; if (b) b.seen = performance.now(); if (!b || !b.src) return false;
-  const most = b.src[0].height / CELL, s = Math.min(most, Math.max(b.want, LEVELS.find((l) => l >= k) || most)), i = FROM[v], o = TO[v];
+  const most = highOf(b) / CELL, s = Math.min(most, Math.max(b.want, LEVELS.find((l) => l >= k) || most)), i = FROM[v], o = TO[v];
   let A = null, B = null; const deep = isDeep(h);
   if ((PART[v] || deep) && card && h.ways) {
     const beside = (n) => (i >= ROUND ? Math.max(ROUND, Math.min(CELLS - 1, n)) : (n + ROUND) % ROUND);

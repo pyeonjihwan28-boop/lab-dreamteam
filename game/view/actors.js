@@ -683,7 +683,9 @@ export class Actors {
     if (legs) m.reach(p, dt); else m.drop = 0;
     for (const s of [LEFT, RIGHT]) if (taken[s]) { const o = FOOT[s], ft = m.feet[s]; ft.f = p[o[0]]; ft.r = p[o[1]]; ft.z = p[o[2]]; ft.h = p[o[3]]; ft.y = p[o[4]]; }
     this.gloves(m, f, act, u, dt, cut);
-    m.j.glad = kind === 'cheer' ? 1 : 0;
+    // (who has been glad stays so as long as the match stands: his arms come down before the picture leaves him, and with them his smile went out like a lamp; the user's "웃다가 기본 표정으로 바뀌어서 이상", 2026-12-25)
+    const stands = (f.phase === 'goal' || f.phase === 'over') && !f.story; if (kind === 'cheer') m.glad = stands; else if (!stands || kind === 'sad') m.glad = false;
+    m.j.glad = kind === 'cheer' || m.glad ? 1 : 0;
     solve(p, m.x + m.shx, m.y + m.shy, m.a, m.j, { tall: m.look.tall, wide: m.look.wide, hands: m.handW > 0.01 ? m.hands : null });
     m.poise(dt, act, u, air, this.reduced());
     if (KICKS.has(kind)) this.bring(m, act, u, m.left ? JOINT.LT : JOINT.RT, BALL_R + 0.12); else if (kind === 'header') this.bring(m, act, u, JOINT.HEAD, BALL_R + 0.5);

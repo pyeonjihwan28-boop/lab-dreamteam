@@ -408,6 +408,7 @@ export function firebaseProblem() {
     if (status.stage === 'sdk') return { kind: 'sdk', code };
     if (/admin-restricted-operation|operation-not-allowed/.test(code)) return { kind: 'anon-off', code };
     if (/api-key|app-not-authorized|unauthorized-domain|requests-from-referer|configuration-not-found|invalid-app/.test(code)) return { kind: 'key', code };
+    if (/store-away/.test(code)) return { kind: 'away', code };
     if (/network-request-failed/.test(code)) return { kind: 'timeout', code };
     return { kind: 'other', code };
   }
@@ -423,6 +424,7 @@ const PROBLEM_TEXT = {
   sdk: ['Firebase를 불러오지 못했어요', '인터넷 연결이나 광고 차단 프로그램이 막았을 수 있어요. 잠시 후 다시 연결해 보세요.'],
   key: ['Firebase 설정값이 맞지 않아요', 'firebase-config.js에 붙여 넣은 설정이 Firebase 콘솔에 보이는 것과 같은지 확인해 주세요. 게임 주인이 바꿀 수 있어요.'],
   timeout: ['Firebase 연결이 너무 오래 걸려요', '인터넷 연결을 확인하고 다시 연결해 보세요.'],
+  away: ['저장된 계정을 읽지 못했어요', '브라우저가 저장 공간을 열지 못했어요. 새 계정을 만들지 않고 기다리고 있어요. 다시 연결하거나 브라우저를 껐다 켜 주세요.'],
   other: ['Firebase에 연결하지 못했어요', '잠시 후 다시 연결해 보세요.'],
 };
 
@@ -446,13 +448,60 @@ async function readConfig() {
 /** Is the page served by this computer itself (a test, a preview)? Such copies left accounts in the 순위표 (2026-12-23). */
 export const onThisPC = (loc) => /^(localhost|127(\.\d+){3}|\[?::1\]?|0\.0\.0\.0|.+\.(test|localhost))$/i.test(String((loc && loc.hostname) || ''));
 
+// One browser, one account (the user's "똑같은 계정이 2개인 문제", 2026-12-25: the 순위표 showed one save under two account ids).
+// The SDK keeps the account in the browser's own store (IndexedDB). When that store does not open at the start, the SDK finds
+// nobody; a new sign-in then makes a second account, and the first one stays in the 순위표 when the store opens again next time.
+// So the page notes which account it had, and a browser that had one is asked again before a new one is made.
+export const ACCOUNT_KEY = 'lab-dreamteam-account-v1';
+/** So many visits in a row without the store before a new account is made after all: a browser may have lost it for good. */
+const AWAY_VISITS = 4;
+const noteOf = (win) => { try { const n = JSON.parse(win.localStorage.getItem(ACCOUNT_KEY)); return isPlain(n) && typeof n.uid === 'string' && n.uid ? n : null; } catch { return null; } };
+const note = (win, uid, away = 0) => { try { win.localStorage.setItem(ACCOUNT_KEY, JSON.stringify({ uid, away })); } catch { /* it cannot be noted: as before */ } };
+
+/** Does the browser's store open at all? true as well where that cannot be asked. */
+function storeOpens(win, ms = 1500) {
+  let idb = null;
+  try { idb = win.indexedDB; } catch { return Promise.resolve(false); }
+  if (!idb || typeof idb.open !== 'function') return Promise.resolve(true);
+  return new Promise((done) => {
+    const t = setTimeout(() => done(false), ms), end = (ok) => { clearTimeout(t); done(ok); };
+    try { const r = idb.open('lab-dreamteam-probe', 1); r.onsuccess = () => { try { r.result.close(); } catch { /* closed */ } end(true); }; r.onerror = () => end(false); } catch { end(false); }
+  });
+}
+
+/** The account of this browser: { u, fbApp }. A new one only where there was none, or where it is gone although the store opens. */
+async function accountOf({ S, cfg, fbApp, win, waitMs }) {
+  let app = fbApp;
+  const look = async () => { const auth = S.getAuth(app); if (typeof auth.authStateReady === 'function') await auth.authStateReady(); return auth; };
+  const work = async () => {
+    let auth = await look();
+    const had = noteOf(win);
+    for (let i = 0; had && !auth.currentUser && i < 3; i++) {
+      await new Promise((r) => setTimeout(r, waitMs * (i + 1)));
+      // the SDK looks into the store only when its app begins, so it begins again
+      if (!auth.currentUser && typeof S.deleteApp === 'function') { await S.deleteApp(app); app = S.initializeApp(cfg); auth = await look(); }
+    }
+    if (!auth.currentUser && had && (Number(had.away) || 0) < AWAY_VISITS && !(await storeOpens(win))) {
+      note(win, had.uid, (Number(had.away) || 0) + 1);
+      throw { code: 'auth/store-away' };
+    }
+    const u = auth.currentUser || (await S.signInAnonymously(auth)).user;
+    if (u && typeof u.uid === 'string' && u.uid) note(win, u.uid);
+    return { u, fbApp: app };
+  };
+  // two tabs opened at once: the second waits, and then finds the account of the first
+  let locks = null;
+  try { locks = win.navigator && win.navigator.locks; } catch { locks = null; }
+  return locks && typeof locks.request === 'function' ? locks.request('lab-dreamteam-account', work) : work();
+}
+
 /**
  * Puts the Firebase stand-in at `win.claude` when the page has no platform and firebase-config.js holds a
  * project. Resolves true when it is in place (within timeoutMs), false otherwise; never rejects. The same
  * promise is given back until `again` (retryFirebaseCloud) asks for a new attempt. A start that was only slow
  * still finishes in the background: firebaseStatus().ok turns true and the next lookup finds the stand-in.
  */
-export function installFirebaseCloud({ win = typeof window !== 'undefined' ? window : null, config, sdk = null, timeoutMs = 8000, storeMs = 4000, again = false } = {}) {
+export function installFirebaseCloud({ win = typeof window !== 'undefined' ? window : null, config, sdk = null, timeoutMs = 8000, storeMs = 4000, accountWaitMs = 450, again = false } = {}) {
   if (installing && !again) return installing;
   lastTry = Date.now();
   const no = ++attempt;
@@ -472,12 +521,10 @@ export function installFirebaseCloud({ win = typeof window !== 'undefined' ? win
         set({ stage: 'signin' });
         // a second attempt on this page finds the app of the first one (initializeApp twice would throw)
         const apps = typeof S.getApps === 'function' ? S.getApps() : [];
-        const fbApp = apps && apps.length ? apps[0] : S.initializeApp(cfg);
-        const auth = S.getAuth(fbApp);
-        if (typeof auth.authStateReady === 'function') await auth.authStateReady();
-        let u = auth.currentUser;
-        if (!u) u = (await S.signInAnonymously(auth)).user;
-        const uid = u && typeof u.uid === 'string' ? u.uid : '';
+        let fbApp = apps && apps.length ? apps[0] : S.initializeApp(cfg);
+        const got = await accountOf({ S, cfg, fbApp, win, waitMs: accountWaitMs });
+        fbApp = got.fbApp;
+        const uid = got.u && typeof got.u.uid === 'string' ? got.u.uid : '';
         if (!uid) throw { code: 'auth/no-user' };
         set({ stage: 'store' });
         const fs = S.getFirestore(fbApp);

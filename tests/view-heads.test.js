@@ -71,7 +71,8 @@ await test('nobody flickers: along a border the head stays as it is, asked again
 
 await test('he is seen in joy while he cheers and shows his face, and only then', () => {
   for (const w of [-80, -33, 0, 7, 80]) assert.equal(H.viewOf(look(w, { glad: 1 })), 440 + w);
-  for (const a of [95, 135, 180, 270]) assert.equal(H.viewOf(look(a, { glad: 1 })), a);
+  for (const [a, w] of [[85, 80], [94, 80], [-90, -80]]) assert.equal(H.viewOf(look((a + 360) % 360, { glad: 1 })), 440 + w, 'a little past it his mouth stays open');
+  for (const a of [95, 135, 180, 265]) assert.equal(H.viewOf(look(a, { glad: 1 })), a);
 });
 
 const ids = ['KH01-0', 'SY02-1', 'KL01-2', 'PP02-3', 'KH01-4', 'SY02-5', 'KL01-6'], team = (l) => ({ players: l.map((id) => ({ id, name: id })) });
@@ -132,27 +133,28 @@ await test('his ways do not come: nothing of him is cut off, and they are asked 
   const n = made.length; H.headOf('PP5'); assert.ok(made.length > n); await come(FACES.PP5.ways, 144, 128); assert.ok(h.ways && h.far);
 });
 
-await test('three men close by do not take the large sheets from each other in every picture', async () => {
+await test('four men close by do not take the large sheets from each other in every picture', async () => {
   let cuts = 0; globalThis.createImageBitmap = async (_i, _x, _y, w, h) => { cuts += 1; return { width: w, height: h, close() {} }; };
-  const l = ['PP4', 'PP6', 'SY3'].map((p) => { const k = F.lookOf('KH01-0', 0, false); k.head = H.headOf(p); return k; });
-  for (const p of ['PP4', 'PP6', 'SY3']) { await come(FACES[p].turn); await come(FACES[p].ways, 144, 128); }
+  const l = ['PP4', 'PP6', 'KL5', 'SY3'].map((p) => { const k = F.lookOf('KH01-0', 0, false); k.head = H.headOf(p); return k; });
+  for (const p of ['PP4', 'PP6', 'KL5', 'SY3']) { await come(FACES[p].turn); await come(FACES[p].ways, 144, 128); }
   await wait(800); for (const k of l) man(k, 66);
-  for (const p of ['PP4', 'PP6']) await come(FACES[p].turnBig, 3456, 3072);
+  for (const p of ['PP4', 'PP6', 'KL5']) await come(FACES[p].turnBig, 3456, 3072);
   for (let i = 0; i < 40; i++) { for (const k of l) man(k, 66); await wait(4); }
-  assert.ok(cuts <= 24, `${cuts} pieces cut`); assert.ok(l[0].head.big && l[0].head.big.src && l[1].head.big.src); assert.equal(l[2].head.big, null);
-  await wait(720); man(l[2], 66); assert.ok(l[2].head.big, 'as soon as one is not needed any more it is his turn'); delete globalThis.createImageBitmap;
+  assert.ok(cuts <= 32, `${cuts} pieces cut`); assert.ok(l[0].head.big && l[0].head.big.src && l[1].head.big.src && l[2].head.big.src); assert.equal(l[3].head.big, null);
+  await wait(720); man(l[3], 66); assert.ok(l[3].head.big, 'as soon as one is not needed any more it is his turn'); delete globalThis.createImageBitmap;
 });
 
+const clock = { skip: 0 }, tick = performance.now.bind(performance); performance.now = () => tick() + clock.skip;
 await test('on a page from the net the large sheet comes row by row straight from the file, and the views of the turn to us are ready before the camera is there', async () => {
   const cuts = []; let asked = 0, open = 0; const file = { file: true };
   document.baseURI = 'https://x.test/'; globalThis.fetch = async () => { asked += 1; return { ok: true, blob: async () => file }; };
   globalThis.createImageBitmap = async (from, x, y, w, h) => { assert.equal(from, file, 'not from a picture on the page'); cuts.push([x, y, w, h]); open += 1; return { width: w, height: h, close() { open -= 1; } }; };
   try {
     const h = H.headOf('SY5'); await come(FACES.SY5.turn); H.sharpHead('SY5', 700); H.sharpHead('SY5', 700); await wait(200);
-    assert.equal(asked, 1); assert.deepEqual(cuts, Array.from({ length: 8 }, (_, y) => [0, y * 384, 3456, 384])); assert.equal(h.big.src.length, 8); assert.ok(h.big.want > 0);
+    assert.equal(asked, 1); assert.deepEqual(cuts, [6, 7, 2, 3, 0, 1, 4, 5].map((y) => [0, y * 384, 3456, 384])); assert.equal(h.big.src.length, 8); assert.ok(h.big.want > 0);
     await wait(900); assert.ok(h.big.cells.size >= 30, `${h.big.cells.size} views ahead`);
     globalThis.fetch = async () => ({ ok: false, status: 404 }); const n = made.length; H.sharpHead('SY4', 700); await wait(); assert.ok(made.slice(n).some((m) => String(m.src).endsWith(FACES.SY4.turnBig)), 'else the plain way');
-    for (const p of ['KH5', 'KH6']) H.sharpHead(p); assert.equal(h.big, null); assert.equal(open, 0, 'nothing is left over');
+    for (const p of ['KH5', 'KH6', 'KH3']) H.sharpHead(p); assert.ok(h.big, 'he the camera goes to keeps his'); clock.skip = 7000; for (const p of ['KH5', 'KH6', 'KH3', 'KH2', 'KH4']) H.sharpHead(p); assert.equal(h.big, null); clock.skip = 0; assert.equal(open, 0, 'nothing is left over');
   } finally { delete document.baseURI; delete globalThis.fetch; delete globalThis.createImageBitmap; }
 });
 

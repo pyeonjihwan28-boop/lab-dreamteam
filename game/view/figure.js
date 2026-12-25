@@ -379,7 +379,6 @@ function trunk(no, seam, px, fine) {
   if (form) { chest(); if (form > 1 || (dots * u > 42 && j.fold > 0.45)) folds(form); }
   if (fine) {
     pen(k.trim[0], 0.045 * u); for (let i = 0; i < HEMLINE.length; i++) sewn(HEMLINE[i], !i); c.lineCap = 'butt'; c.stroke();
-    if (j.up > 0.2) { const h = 0.088 * u * w; pen(k.trim[0], Math.max(0.036 * u, 0.9 / px)); c.ellipse(X[0] + gx * 1.05, Y[0] + gy * 1.05, h * Math.max(0.7, Math.abs(j.sx)), h * 0.52, 0, j.face > 0 ? 0.05 : Math.PI + 0.05, j.face > 0 ? Math.PI - 0.05 : TAU - 0.05); c.stroke(); }
     c.lineCap = 'round';
   }
   // the number, on the cloth: it narrows and leans with the body
@@ -417,10 +416,20 @@ function head(look, away, r, fine) {
   if (cut === 4) { const y0 = y - r * 0.14; c.lineCap = 'butt'; pen(PAPER, r * 0.26); c.moveTo(x - r * 0.95, y0 - j.hx * r * 0.14); c.quadraticCurveTo(x, y0 + r * (j.hy > 0 ? 0.2 : -0.2) * Math.min(1, Math.abs(j.hy) + 0.3), x + r * 0.95, y0 + j.hx * r * 0.14); c.stroke(); c.lineCap = 'round'; }
 }
 
-/** The opening of his shirt for a head that comes from a picture: the skin of his neck goes down into it, and over the neck's root lies the collar. */
-function opening() { const h = 0.088 * u * w; c.fillStyle = (skin ? skin.base : k.skin)[form ? 4 : 1]; c.beginPath(); c.ellipse(X[0] + gx * 1.05, Y[0] + gy * 1.05, h * Math.max(0.7, Math.abs(j.sx)), h * 0.52, 0, 0, TAU); c.fill(); }
+/**
+ * The opening of his shirt for a head that comes from a picture: the skin of his neck goes down into it, and over the neck's root lies the edge of the cloth, in the colour of the
+ * shirt and with a soft shade on the skin: no ring in another ink (the user's "목에 있는 초록색 선 없애고 목이랑 몸이랑 더 자연스럽게 붙어있는 것처럼", 2026-12-25).
+ */
+const HOLE = { wide: 0.089, deep: 0.046, up: 1.12 };
+const mouth = (more, from, to) => c.ellipse(X[0] + gx * HOLE.up, Y[0] + gy * HOLE.up, HOLE.wide * u * w * Math.max(0.74, Math.abs(j.sx)) + more, HOLE.deep * u * w + more, 0, from, to);
+function opening() { c.fillStyle = (skin ? skin.base : k.skin)[form ? 2 : 1]; c.beginPath(); mouth(0, 0, TAU); c.fill(); }
 function collar(px) {
-  const h = 0.088 * u * w; pen(k.trim[0], Math.max(0.036 * u, 0.9 / px)); c.ellipse(X[0] + gx * 1.05, Y[0] + gy * 1.05, h * Math.max(0.7, Math.abs(j.sx)), h * 0.52, 0, 0.05, Math.PI - 0.05); c.stroke();
+  const cloth = k.pat === 'yoke' ? k.ink : k.shirt, rib = Math.max(0.03 * u, 0.9 / px), flat = c.lineCap; c.lineCap = 'butt';
+  // (the shade of the cloth on his neck, in two steps; then the cloth, and its seam)
+  c.strokeStyle = 'rgba(58,22,8,0.1)'; for (const b of [0.034, 0.018]) { c.lineWidth = b * u; c.beginPath(); mouth(-rib * 0.5 - (b * u) / 2, 0.12, Math.PI - 0.12); c.stroke(); }
+  pen(cloth[0], rib); mouth(0, -0.12, Math.PI + 0.12); c.stroke();
+  if (u * px > 60) { c.lineCap = 'butt'; pen(cloth[2], Math.max(0.006 * u, 0.6 / px)); mouth(rib * 0.55, 0.1, Math.PI - 0.1); c.stroke(); }
+  c.lineCap = flat;
 }
 
 const order = [0, 1, 2, 3, 4, 5], depth = new Float64Array(6), nearer = (a, b) => depth[a] - depth[b];

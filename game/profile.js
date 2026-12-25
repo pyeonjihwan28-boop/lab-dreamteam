@@ -343,6 +343,19 @@ export function createProfiles(o = {}) {
   const LEFT = ['김연구|KL04-1 KH01-1 KH01-1 KH03-3 KH01-3 KHB-3 KH01-2', '전설감독|KH01-0 KL04-1 SY02-0 SY02-1 SY03-1 SYB-1 KH01-2'];
   const leftByTests = (q) => !!q.xi && LEFT.includes(`${q.name}|${q.xi.ids.join(' ')}`);
 
+  // One player under two account ids (the user's "똑같은 계정이 2개인 문제", 2026-12-25; cloud-firebase.js says how that came about and no longer lets
+  // it happen): the row not written for longer is left out. Both must have the same name of the player's own, at least DOUBLE_DEX cards of which nine in
+  // ten stand in the newer 도감 too and none with more stars, and five of the seven cards of the 베스트 VII. Nothing is deleted, and nobody's own row is left out.
+  const DOUBLE_DEX = 10;
+  function olderDouble(a, b) {
+    if (a.name !== b.name || a.name === L.cleanName('') || a.dexCount < DOUBLE_DEX || a.dexCount > b.dexCount || a.trophies > b.trophies * 1.25 || !a.xi || !b.xi) return false;
+    const has = new Map(b.dex.map((d) => [d.id, d.stars]));
+    if (a.dex.some((d) => has.has(d.id) && has.get(d.id) < d.stars) || a.dex.filter((d) => has.has(d.id)).length < a.dexCount * 0.9) return false;
+    const seven = b.xi.ids.slice();
+    return a.xi.ids.filter((id) => { const i = seven.indexOf(id); if (i >= 0) seven.splice(i, 1); return i >= 0; }).length >= 5;
+  }
+  const once = (list, me) => list.filter((a) => a.uid === me || !list.some((b) => b !== a && (b.uid === me || b.t > a.t || (b.t === a.t && b.uid < a.uid)) && olderDouble(a, b)));
+
   /** The top accounts by 'tr' (트로피), 'r' (베스트 VII 평점) or 'n' (도감): { ok: true, profiles (ranked) } | { ok: false, reason }. */
   const tops = new Map(); // field -> { list, at }
   const RANK = { tr: (p) => p.trophies, r: (p) => (p.xi ? p.xi.rating : 0), n: (p) => p.dexCount };
@@ -371,6 +384,7 @@ export function createProfiles(o = {}) {
           if (p && !leftByTests(p)) { list.push(p); cache.set(p.uid, { p, at: now() }); }
         }
       }
+      list = once(list, c.uid);
       const val = RANK[field];
       list.sort((a, b) => val(b) - val(a) || b.trophies - a.trophies || (a.uid < b.uid ? -1 : 1));
       list = list.slice(0, n);

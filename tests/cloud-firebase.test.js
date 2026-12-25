@@ -392,6 +392,29 @@ await test('status: the game can say why Firebase did not start, and a later att
   assert.equal(F.firebaseProblem(), null);
 });
 
+await test('one browser, one account: a store that does not open for a moment never makes a second one (2026-12-25)', async () => {
+  const config = { apiKey: 'k', projectId: 'p', appId: 'a' };
+  const page = (idb) => { const m = new Map(); return { localStorage: { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)) }, indexedDB: { open() { const r = { result: { close() {} } }; setTimeout(() => (idb.on ? r.onsuccess() : r.onerror()), 0); return r; } }, m }; };
+  // the SDK as it is: it looks into the store when its app begins, and never again
+  const make = (disk, idb) => { const pr = makeProject(), S = { ...pr.sdk }, st = { ups: 0, apps: [] }; S.getApps = () => st.apps;
+    S.initializeApp = (c) => { const a = { config: c, user: idb.on ? disk.user : null }; st.apps = [a]; return a; }; S.deleteApp = async () => { st.apps = []; };
+    S.getAuth = (a) => ({ get currentUser() { return a.user; }, authStateReady: async () => {}, a });
+    S.signInAnonymously = async (auth) => { st.ups += 1; auth.a.user = { uid: `new${st.ups}` }; if (idb.on) disk.user = auth.a.user; return { user: auth.a.user }; }; return { S, st }; };
+  const go = (win, S) => { delete win.claude; return F.installFirebaseCloud({ win, config, sdk: S, accountWaitMs: 5, again: true }); };
+  const disk = { user: null }, idb = { on: true }, win = page(idb), uid = async () => (await win.claude.use('db')) && JSON.parse(win.m.get(F.ACCOUNT_KEY)).uid;
+  let g = make(disk, idb); assert.equal(await go(win, g.S), true); assert.equal(g.st.ups, 1); assert.equal(await uid(), 'new1');
+  // away for a moment: found on the second look
+  g = make(disk, idb); idb.on = false; setTimeout(() => { idb.on = true; }, 8); assert.equal(await go(win, g.S), true); assert.equal(g.st.ups, 0, 'no second account'); assert.equal(await uid(), 'new1');
+  // away the whole visit: no account is made, the game says why; next time he is himself again
+  g = make(disk, idb); idb.on = false; assert.equal(await go(win, g.S), false); assert.equal(g.st.ups, 0); assert.equal(win.claude, undefined); assert.equal(F.firebaseProblem().kind, 'away'); assert.match(F.firebaseProblemText().title, /계정/);
+  g = make(disk, idb); idb.on = true; assert.equal(await go(win, g.S), true); assert.equal(g.st.ups, 0); assert.equal(await uid(), 'new1');
+  // a browser that has lost its store for good gets a new one after some visits; one whose store opens and is empty gets it at once
+  idb.on = false; let n = 0; for (; n < 9; n++) { g = make(disk, idb); if (await go(win, g.S)) break; } assert.equal(n, 4); assert.equal(g.st.ups, 1);
+  idb.on = true; disk.user = null; g = make(disk, idb); assert.equal(await go(win, g.S), true); assert.equal(g.st.ups, 1);
+  // two tabs at once: one after the other
+  let tail = Promise.resolve(); const locks = { request: (_k, fn) => (tail = tail.then(fn)) }; win.navigator = { locks }; g = make(disk, idb); assert.equal(await go(win, g.S), true); assert.equal(g.st.ups, 0);
+});
+
 // ---- the game's own modules over the adapter -----------------------------------------------------------------
 
 const A = 'KH01-0';
