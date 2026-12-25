@@ -190,6 +190,8 @@ export class MatchInput {
       if (!['pause', 'mic', 'up', 'down', 'left', 'right'].includes(what)) this.skip();   // (who runs on after a goal does not ask for it)
     }
     if (host.pkOpen()) {
+      // (왼쪽 · 오른쪽 of the goal as the kicker sees it: live.js pkSide; the keys up and down still choose the side of the goal that is up or down on the screen)
+      if ((what === 'left' || what === 'right') && host.pkSide) { e.preventDefault(); if (fresh) host.pkSide(what === 'left' ? -1 : 1); return; }
       const k = what === 'up' ? 1 : what === 'kick' ? 2 : what === 'down' ? 3 : 0;
       if (k) { e.preventDefault(); if (fresh) host.pkChoose(k); return; }
     }
@@ -271,7 +273,7 @@ export class MatchInput {
     if (went) { host.first(); if (went & ~(1 << PAD.START)) this.skip(); }
     for (let n = 0; n < 16; n++) { if ((went >> n) & 1) this.button(n, true); else if ((gone >> n) & 1) this.button(n, false); }
     // 승부차기: a stick that was at rest and is pushed up or down now has chosen
-    if (!host.pkOpen()) p.rest = false; else if (!far) p.rest = true; else if (p.rest && Math.abs(g.stick.y) > 0.6) { p.rest = false; host.pkChoose(g.stick.y < 0 ? 1 : 3); }
+    if (!host.pkOpen()) p.rest = false; else if (!far) p.rest = true; else if (p.rest && Math.abs(g.stick.x) > 0.6 && host.pkSide) { p.rest = false; host.pkSide(g.stick.x < 0 ? -1 : 1); } else if (p.rest && Math.abs(g.stick.y) > 0.6) { p.rest = false; host.pkChoose(g.stick.y < 0 ? 1 : 3); }
     const r = Math.hypot(g.right.x, g.right.y);
     if (r > FLICK[0] && !p.flick) { p.flick = true; this.at(this.had() ? 'skill' : 'other'); } else if (r < FLICK[1]) p.flick = false;
     if (Math.abs(g.stick.x - p.mx) + Math.abs(g.stick.y - p.my) > 0.02 || (!g.stick.x && !g.stick.y && (p.mx || p.my))) { p.mx = g.stick.x; p.my = g.stick.y; this.push(); }

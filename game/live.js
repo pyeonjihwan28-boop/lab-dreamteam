@@ -946,10 +946,11 @@ class LiveScreen {
           <p class="lv-pk-h"><b>승부차기</b><span class="num" id="lv-pk-sc"></span></p>
           <p class="lv-pk-marks" id="lv-pk-marks" aria-hidden="true"></p>
           <p class="lv-pk-say" id="lv-pk-say" role="status" aria-live="polite"></p>
+          <p class="lv-pk-view">골대를 정면으로 바라본 방향</p>
           <div class="lv-pk-btns" id="lv-pk-btns">
-            <button type="button" class="lv-pk-b" data-act="pk" data-k="1">위<small>W · ↑</small></button>
-            <button type="button" class="lv-pk-b" data-act="pk" data-k="2">가운데<small>스페이스</small></button>
-            <button type="button" class="lv-pk-b" data-act="pk" data-k="3">아래<small>S · ↓</small></button>
+            <button type="button" class="lv-pk-b" data-act="pk" data-g="-1">왼쪽<small>A · ←</small></button>
+            <button type="button" class="lv-pk-b" data-act="pk" data-g="0">가운데<small>스페이스</small></button>
+            <button type="button" class="lv-pk-b" data-act="pk" data-g="1">오른쪽<small>D · →</small></button>
           </div>
         </div>
         <div class="lv-paused" id="lv-paused" role="status" aria-live="polite" style="max-height:100%;overflow:auto;padding:min(18px,1.2vw) 26px;gap:min(8px,1vw)" hidden><b>일시정지</b><span id="lv-paused-t"></span><div id="lv-vols" style="width:min(340px,70vw)"></div><button type="button" class="btn btn-primary btn-sm" data-act="pause" id="lv-resume">${tabler('player-play', 16)}<span>계속하기</span></button></div>
@@ -995,7 +996,7 @@ class LiveScreen {
       // the card waits for my 확인: the kick key is that button too (not the press that has just brought the card up)
       ok: () => { if (!this.hold) return false; if (this.clock() - shownAt > 500) this.$('#lv-how-ok').click(); return true; },
       pkOpen: () => this.pkOpen,
-      pkChoose: (k) => this.pkChoose(k),
+      pkChoose: (k) => this.pkChoose(k), pkSide: (g) => this.pkSide(g),
       pause: () => this.togglePause(),
       mic: () => { if (!this.voice) return false; this.toggleMic(); return true; },
       plan: (n, again) => { const now = this.input.plan >= 0 ? this.input.plan : L.settingPlan(this.app.save), code = PLANS[again && PLANS[n].code === now ? 0 : n].code; this.setPlan(code); this.pop(`전술 ${planSay(code).name}`, 'plan'); },
@@ -1032,7 +1033,7 @@ class LiveScreen {
       if (b.dataset.act === 'quit') { if (this.ended) this.home(); else this.quit(); }
       else if (b.dataset.act === 'again') this.app.go('live', { practice: true, at: this.at });
       else if (b.dataset.act === 'back') this.home();
-      else if (b.dataset.act === 'pk') this.pkChoose(Number(b.dataset.k));
+      else if (b.dataset.act === 'pk') this.pkSide(Number(b.dataset.g));
     };
   }
 
@@ -1113,7 +1114,11 @@ class LiveScreen {
     if (L.setSetting(this.app.save, 'plan', code)) { try { this.app.commit(); } catch (err) { /* it still holds for this match */ } }
   }
 
-  /** 승부차기: my direction for the kick on the screen (1 위 · 2 가운데 · 3 아래), once. */
+  /** 승부차기: the ways are named as the goal is seen from the pitch, by the one who kicks: 왼쪽 · 가운데 · 오른쪽 (the owner, 2026-12-25: "왼쪽 오른쪽이 위 아래로 표시되는 문제").
+   * g = -1 left, 0 middle, 1 right -> the way the match knows (1 = the side of the goal with the smaller y, 2 the middle, 3 the other). The side that kicks first shoots at the goal on the right: its left is the smaller y. */
+  pkWay(g, pk) { return !g ? 2 : (pk.side === 0) === (g < 0) ? 1 : 3; }
+  pkSide(g) { const pk = this.pkNow; if (pk && (g === -1 || g === 0 || g === 1)) this.pkChoose(this.pkWay(g, pk)); }
+  /** 승부차기: my direction for the kick (1 · 2 가운데 · 3, as the match knows them), once. */
   pkChoose(k) {
     const pk = this.pkNow;
     if (!this.pkOpen || !pk || !(k >= 1 && k <= 3) || this.input.pkN === pk.n) return;
@@ -1137,7 +1142,7 @@ class LiveScreen {
     set('#lv-pk-sc', `나 ${pk.sc[me]} : ${pk.sc[1 - me]} 상대`);
     const marks = (l) => l.map((g) => (g ? '●' : '×')).join(' ') || '·';
     set('#lv-pk-marks', `나 ${marks(pk.log[me])}   상대 ${marks(pk.log[1 - me])}`);
-    const DIR = ['위', '가운데', '아래'];
+    const DIR = [1, 2, 3].map((k) => ['왼쪽', '가운데', '오른쪽'][[-1, 0, 1].find((g) => this.pkWay(g, pk) === k) + 1]);
     let say = '';
     if (pk.stage === 1) {
       const out = pk.goal ? (kicking ? '골!' : '실점') : (kicking ? '막혔어요' : '막았어요!');
@@ -1150,7 +1155,7 @@ class LiveScreen {
     set('#lv-pk-say', say);
     box.dataset.turn = kicking ? 'kick' : 'keep';
     for (const b of box.querySelectorAll('.lv-pk-b')) {
-      const k = Number(b.dataset.k);
+      const k = this.pkWay(Number(b.dataset.g), pk);
       b.disabled = !this.pkOpen;
       b.classList.toggle('is-on', chosen && pk.stage === 0 && this.input.pkK === k);
     }

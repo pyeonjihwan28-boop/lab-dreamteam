@@ -102,6 +102,9 @@ export function stepPens(st, ins) {
     const kp = st.players[pk.kicker], gk = st.players[pk.keeper];
     kp.x = b.x - sg * 0.8;
     startAct(st, pk.kicker, 'shot', { t: ACTS.shot.hit, dir: Math.atan2(b.vy, b.vx) });
+    // (a ball at him that he will hold: his hands go to meet it while it flies - before, he stood still until it was there, and then it hung in the air before him.
+    //  The owner, 2026-12-25: "승부차기떄 가운데로 찼을떄 키퍼 잡을떄 애니메이션 없는 문제")
+    if (pk.gd === 1 && !pk.goal) startAct(st, pk.keeper, 'catch', { hit: fly, len: fly + 0.55, dir: Math.atan2(0, -sg), v: Math.round(z * 10) + 1, hold: true });
     if (pk.gd !== 1) {
       const to = pkY(pk.gd), way = to - Math.sign(to - MID_Y) * PK_REACH - gk.y;
       gk.vy = (way * PK_GLIDE) / (1 - Math.exp(-PK_GLIDE * fly));
@@ -122,7 +125,7 @@ export function stepPens(st, ins) {
     if (!pk.goal) {
       // he has it: held at his body, or pushed away wide and up
       const sg = sgnOf(pk.side), v = Math.round(b.z * 10) + 1;
-      if (pk.gd === 1) { pk.held = 1; b.vx = 0; b.vy = 0; b.vz = 0; startAct(st, pk.keeper, 'catch', { dir: Math.atan2(0, -sg), v }); }
+      if (pk.gd === 1) { pk.held = 1; b.vx = 0; b.vy = 0; b.vz = 0; b.owner = pk.keeper; const a = st.players[pk.keeper].act; if (a && a.kind === 'catch') { a.hit = a.t; a.v = v; } else startAct(st, pk.keeper, 'catch', { dir: Math.atan2(0, -sg), v }); }
       else { b.vx = -sg * (4 + 3 * rnd(st)); b.vy = Math.sign(pk.gd - 1) * (6 + 4 * rnd(st)); b.vz = 3 + 2 * rnd(st); }
     }
     pk.sc[pk.side] += pk.goal;
