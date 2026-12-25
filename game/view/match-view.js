@@ -274,7 +274,8 @@ class MatchView {
       g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'destination-in'; g.translate(k.x, k.y - k.size * 0.03); g.rotate(k.tilt || 0); g.scale(rx, ry);
       const rim = g.createRadialGradient(0, 0, 0.74, 0, 0, 1); rim.addColorStop(0, 'rgba(0,0,0,1)'); rim.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = rim; g.fillRect(-1e4, -1e4, 2e4, 2e4); g.restore();
       c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = e * e * (3 - 2 * e); c.drawImage(p, 0, 0); c.globalAlpha = 1;
-      this.closeups.hands.draw(c, k, W, H, goal, f.near.t * Math.max(1, Math.min(1.18, 1.46 / f.near.s)));
+      // (not before the picture is near him: from far his hands would stand in the grass below him)
+      if (f.near.t > 0) this.closeups.hands.draw(c, k, W, H, goal, f.near.t * Math.max(1, Math.min(1.18, 1.46 / f.near.s)));
       return;
     }
     const u = goal ? Math.max(0, Math.min(1, (a - 0.17) / 0.66)) : a;

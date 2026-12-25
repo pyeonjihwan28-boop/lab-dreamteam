@@ -1,5 +1,5 @@
 {
- "v": "4cbc29f38bd0",
+ "v": "f9f5bee7a5d7",
  "files": [
   "MOTION-CREDITS.txt",
   "TABLER-LICENSE.txt",
@@ -126,6 +126,7 @@
   "view/goal-hands.js",
   "view/goal.js",
   "view/ground.js",
+  "view/hand-sprites.js",
   "view/heads.js",
   "view/match-view.js",
   "view/motion-data.js",

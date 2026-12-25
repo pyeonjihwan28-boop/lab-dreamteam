@@ -33122,6 +33122,7 @@ __def("./view/figure.js", function () {
 // drawing of a man from straight above.
 
 const { esc } = __req("./components.js");
+const { HAND, HAND_LEAST, HAND_LEN, askHands, drawHand, handsOf } = __req("./view/hand-sprites.js");
 const { ASH, FIELD: GREEN, GOLD, INK, KEEPER, LAB, PAPER, SKIN, mix } = __req("./palette.js");
 const { aimHead, headChin, headFace, nearSkin, neckSeen, strap, underChin } = __req("./view/heads.js");
 __req("./palette.js");
@@ -33496,12 +33497,17 @@ function edgeOf(S, seam) {
   const dx = X[S + 1] - X[S], dy = Y[S + 1] - Y[S], l = Math.hypot(dx, dy) || 1, h = (SLEEVE * u * w) / 2, ox = -dy / l, oy = dx / l, x0 = X[S] + dx * 0.16, y0 = Y[S] + dy * 0.16, x1 = X[S] + dx * CUFF, y1 = Y[S] + dy * CUFF, H = h + seam;
   c.fillStyle = deep(k.shirt); c.beginPath(); c.moveTo(x0 + ox * h, y0 + oy * h); c.lineTo(x1 + ox * H, y1 + oy * H); c.lineTo(x1 - ox * H, y1 - oy * H); c.lineTo(x0 - ox * h, y0 - oy * h); c.closePath(); c.fill();
 }
+/** Device pixels a unit of the drawing, for the man that is drawn now (drawMan): a hand is only drawn where it can be seen. */
+let handPx = 1;
 function arm(S, t, look, seam, fine) {
   if (seam) { const own = look.sleeves ? k.shirt : skin ? skin.base : k.skin; pen(deep(own), ARM * u * w + 2 * seam); line(S, S + 1, S + 2); c.stroke(); edgeOf(S, seam); if (k.gloves) { pen(deep(k.gloves), GLOVE * u + 2 * seam); dot(X[S + 2], Y[S + 2]); c.stroke(); } }
   if (look.sleeves) { pen(k.shirt[t], ARM * u * w); line(S, S + 1, S + 2); c.stroke(); } else flesh(S, 1, ARM * u * w, t);
   if (k.gloves || look.sleeves) { pen(k.gloves ? k.gloves[t] : (skin ? skin.base : k.skin)[t], (k.gloves ? GLOVE : ARM) * u); dot(X[S + 2], Y[S + 2]); c.stroke(); }
+  // (a hand of its own on every bare arm that is seen large enough: open, a fist, or so many fingers - view/hand-sprites.js)
+  const palm = !k.gloves && HAND_LEN * u * handPx >= HAND_LEAST ? handsOf((skin ? skin.base : k.skin)[t]) : null;
+  if (palm) { const a = Math.atan2(Y[S + 2] - Y[S + 1], X[S + 2] - X[S + 1]), up = j.fingers && Y[S + 2] <= Math.min(Y[JOINT.LH], Y[JOINT.RH]); drawHand(c, palm, X[S + 2] + Math.cos(a) * 0.05 * u, Y[S + 2] + Math.sin(a) * 0.05 * u, a, HAND_LEN * u, up ? (j.fingers >= 3 ? HAND.three : j.fingers === 2 ? HAND.two : HAND.one) : j.fist ? HAND.fist : HAND.open, S === JOINT.LS); }
   // (who shows a number with his hand: so many fingers, spread, on the arm that is the higher one)
-  if (j.fingers && Y[S + 2] <= Math.min(Y[JOINT.LH], Y[JOINT.RH])) { const dx = X[S + 2] - X[S + 1], dy = Y[S + 2] - Y[S + 1], a = Math.atan2(dy, dx); pen((skin ? skin.base : k.skin)[t], 0.036 * u); for (let n = 0; n < j.fingers; n++) { const b = a + (n - (j.fingers - 1) / 2) * 0.42; c.moveTo(X[S + 2] + Math.cos(b) * 0.02 * u, Y[S + 2] + Math.sin(b) * 0.02 * u); c.lineTo(X[S + 2] + Math.cos(b) * 0.155 * u, Y[S + 2] + Math.sin(b) * 0.155 * u); } c.stroke(); }
+  if (!palm && j.fingers && Y[S + 2] <= Math.min(Y[JOINT.LH], Y[JOINT.RH])) { const dx = X[S + 2] - X[S + 1], dy = Y[S + 2] - Y[S + 1], a = Math.atan2(dy, dx); pen((skin ? skin.base : k.skin)[t], 0.036 * u); for (let n = 0; n < j.fingers; n++) { const b = a + (n - (j.fingers - 1) / 2) * 0.42; c.moveTo(X[S + 2] + Math.cos(b) * 0.02 * u, Y[S + 2] + Math.sin(b) * 0.02 * u); c.lineTo(X[S + 2] + Math.cos(b) * 0.155 * u, Y[S + 2] + Math.sin(b) * 0.155 * u); } c.stroke(); }
   pen(k.shirt[t], SLEEVE * u * w); piece(S, S + 1, 0, 0.42, 0); c.stroke();
   c.lineCap = 'butt'; if (form && !look.sleeves) under(S, S + 1, CUFF, CUFF + 0.14, ARM * u * w); pen(k.shirt[t], SLEEVE * u * w); piece(S, S + 1, 0.2, CUFF, 0); c.stroke();
   if (fine) { pen(k.trim[t], SLEEVE * u * w); piece(S, S + 1, 0.7, CUFF, 0); c.stroke(); }
@@ -33603,6 +33609,7 @@ const order = [0, 1, 2, 3, 4, 5], depth = new Float64Array(6), nearer = (a, b) =
  * and the skin of his player (heads.js).
  */
 function drawMan(brush, man, inks, look, no, px, fine = true) {
+  askHands(); handPx = px > 0 ? px : 1;
   const J = JOINT; c = brush; j = man; X = j.x; Y = j.y; D = j.d; u = j.u; w = j.w; k = inks; skin = look.skin || null; dots = px; form = !lit.on || !fine || u * px < FORM ? 0 : u * px < ROUND ? 1 : 2;
   const s = fine ? Math.max(SEAM * u, 0.5 / px) : 0, r = HEAD * u, away = Math.max(0, Math.min(1, (-j.hy - 0.12) / 0.6));
   gx = X[1] - X[0]; gy = Y[1] - Y[0]; gl = Math.hypot(gx, gy) || 1e-6; nx = gy / gl; ny = -gx / gl;
@@ -33767,6 +33774,57 @@ function playerSVG(a, kit, trim) {
 }
 
 return { mix: __req("./palette.js").mix, MAN, KY, KZ, UNIT, LEG, POSE, AT, poseOf, JOINT, joints, opened, solve, lifted, lowest, KIT, inksOf, hash, CUTS, lookOf, lit, drawMan, SHADE, SHADE_W, SHADOWS, shadowsAt, shadeMan, BALL_R, BALL_PX, ballTurn, rollBall, drawBall, kitColor, trimOf, GK_REACH_X, GK_REACH_Y, playerSVG };
+});
+
+// ---- ./view/hand-sprites.js ----
+__def("./view/hand-sprites.js", function () {
+'use strict';
+// view/hand-sprites.js - the rendered hands of the goal close-up (goal-hands-....webp), small, on every body that figure.js draws: the men of the match, of the entrance and of a pack
+// (the owner, 2026-12-25: "만든 손을 팩이랑 이런 모든 기존 인체에 추가", "경기에도 붙여"). The last stage of each column of the sheet is kept at a third of its size and dyed once per skin colour.
+// Where the sheet does not come (the one file that is sent around has none, a test has no window) the arms end round, as before.
+
+const FILE = 'view/goal-hands-e46a1761.webp', CW = 180, CH = 198, ROW = 7 * 504, K = 1 / 3, W = Math.round(CW * K), H = Math.round(CH * K), MOST = 64;
+/** The columns of the sheet. */
+const HAND = Object.freeze({ fist: 0, beckon: 1, one: 2, two: 3, three: 4, open: 5 });
+/** A hand is drawn from this length on (px): below it the round end of the arm says enough. Its length in the units of figure.js (m). */
+const HAND_LEAST = 6, HAND_LEN = 0.27;
+
+let base = null, asked = false;
+const dyed = new Map();
+
+/** Fetches the sheet, once; nothing happens where that cannot be done. */
+function askHands(win = typeof window === 'undefined' ? null : window) {
+  if (asked) return; asked = true;
+  if (!win || typeof win.fetch !== 'function' || typeof win.createImageBitmap !== 'function' || !win.document) return;
+  win.fetch(FILE).then((r) => { if (!r.ok) throw new Error(`${r.status}`); return r.blob(); }).then((b) => win.createImageBitmap(b, 0, ROW, 6 * CW, CH)).then((pic) => {
+    const c = win.document.createElement('canvas'); c.width = 6 * W; c.height = H;
+    const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(pic, 0, 0, 6 * W, H); pic.close(); base = { c, doc: win.document }; dyed.clear();
+  }).catch(() => {});
+}
+
+/** The six hands in the colour `skin` ('#rrggbb'; none: as they were rendered), or null while they are not here. */
+function handsOf(skin) {
+  if (!base) return null;
+  const key = skin || ''; let c = dyed.get(key); if (c) return c;
+  c = base.doc.createElement('canvas'); c.width = 6 * W; c.height = H;
+  const g = c.getContext('2d'); g.drawImage(base.c, 0, 0);
+  if (skin) {
+    g.globalCompositeOperation = 'color';
+    if (g.globalCompositeOperation === 'color') { g.fillStyle = skin; g.globalAlpha = 0.8; g.fillRect(0, 0, c.width, H); g.globalAlpha = 1; g.globalCompositeOperation = 'destination-in'; g.drawImage(base.c, 0, 0); }
+    g.globalCompositeOperation = 'source-over';
+  }
+  if (dyed.size >= MOST) dyed.delete(dyed.keys().next().value);
+  dyed.set(key, c); return c;
+}
+
+/** Draws one: (x, y) the middle of the hand, a = the way the forearm points (rad), len = its length in px, kind = HAND.*, flip = the other hand. */
+function drawHand(c, sheet, x, y, a, len, kind, flip) {
+  const s = len / H, mid = (kind >= 3 ? 117 : 90) * K;
+  c.save(); c.translate(x, y); c.rotate(a + Math.PI / 2); if (flip) c.scale(-1, 1);
+  c.drawImage(sheet, kind * W, 0, W, H, -mid * s, -H * s * 0.56, W * s, H * s); c.restore();
+}
+
+return { HAND, HAND_LEAST, HAND_LEN, askHands, handsOf, drawHand };
 });
 
 // ---- ./palette.js ----
@@ -35378,7 +35436,7 @@ __def("./version.js", function () {
 'use strict';
 // version.js - written by tools/stamp-version.mjs; do not edit by hand. The version of the files in game/
 // (update.js compares it with version.json on the server).
-const VERSION = '4cbc29f38bd0';
+const VERSION = 'f9f5bee7a5d7';
 
 return { VERSION };
 });
@@ -39464,7 +39522,8 @@ class MatchView {
       g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'destination-in'; g.translate(k.x, k.y - k.size * 0.03); g.rotate(k.tilt || 0); g.scale(rx, ry);
       const rim = g.createRadialGradient(0, 0, 0.74, 0, 0, 1); rim.addColorStop(0, 'rgba(0,0,0,1)'); rim.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = rim; g.fillRect(-1e4, -1e4, 2e4, 2e4); g.restore();
       c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = e * e * (3 - 2 * e); c.drawImage(p, 0, 0); c.globalAlpha = 1;
-      this.closeups.hands.draw(c, k, W, H, goal, f.near.t * Math.max(1, Math.min(1.18, 1.46 / f.near.s)));
+      // (not before the picture is near him: from far his hands would stand in the grass below him)
+      if (f.near.t > 0) this.closeups.hands.draw(c, k, W, H, goal, f.near.t * Math.max(1, Math.min(1.18, 1.46 / f.near.s)));
       return;
     }
     const u = goal ? Math.max(0, Math.min(1, (a - 0.17) / 0.66)) : a;
@@ -41221,6 +41280,8 @@ class Actors {
     solve(p, m.x + m.shx, m.y + m.shy, m.a, m.j, { tall: m.look.tall, wide: m.look.wide, hands: m.handW > 0.01 ? m.hands : null });
     if (own && onGrass(own, ce.t)) lifted(m.j, -lowest(m.j));
     m.j.fingers = ce && ce.three > 0.5 ? 3 : 0;
+    // (his hand, view/hand-sprites.js: a fist when he runs or shows one, open else)
+    m.j.fist = m.name === 'fist' || m.name === 'knees' || (!ce && m.v > 3.2);
     m.led = cut ? 0 : m.led + ((own && (turnsAt(own, ce.t) || m.j.turned > 0) ? 1 : 0) - m.led) * part(dt, own && (turnsAt(own, ce.t) || m.j.turned > 0) ? 0.03 : 0.12);
     m.poise(dt, act, u, air, this.reduced());
     const o = this.about, has = f.ball.owner, play = f.phase === 'play'; o.act = hurry ? null : act; o.glad = m.j.glad; o.mood = hurry ? 'focus' : m.mood; o.effort = m.effort; o.tired = m.tired; o.ready = m.gk && !act ? m.set : 0; o.aims = f.phase === 'pens' && f.ctl.includes(m.i); o.waits = f.phase === 'ready'; o.meets = !!meet; o.near = has === m.i && play ? clamp((46 - Math.hypot((m.side ? 0 : FIELD.w) - m.x, FIELD.h / 2 - m.y)) / 14, 0, 1) : 0; o.turns = Math.abs(m.eyes.head[1]);

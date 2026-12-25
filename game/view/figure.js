@@ -5,6 +5,7 @@
 // drawing of a man from straight above.
 
 import { esc } from '../components.js';
+import { HAND, HAND_LEAST, HAND_LEN, askHands, drawHand, handsOf } from './hand-sprites.js';
 import { ASH, FIELD as GREEN, GOLD, INK, KEEPER, LAB, PAPER, SKIN, mix } from '../palette.js';
 import { aimHead, headChin, headFace, nearSkin, neckSeen, strap, underChin } from './heads.js';
 export { mix } from '../palette.js';
@@ -379,12 +380,17 @@ function edgeOf(S, seam) {
   const dx = X[S + 1] - X[S], dy = Y[S + 1] - Y[S], l = Math.hypot(dx, dy) || 1, h = (SLEEVE * u * w) / 2, ox = -dy / l, oy = dx / l, x0 = X[S] + dx * 0.16, y0 = Y[S] + dy * 0.16, x1 = X[S] + dx * CUFF, y1 = Y[S] + dy * CUFF, H = h + seam;
   c.fillStyle = deep(k.shirt); c.beginPath(); c.moveTo(x0 + ox * h, y0 + oy * h); c.lineTo(x1 + ox * H, y1 + oy * H); c.lineTo(x1 - ox * H, y1 - oy * H); c.lineTo(x0 - ox * h, y0 - oy * h); c.closePath(); c.fill();
 }
+/** Device pixels a unit of the drawing, for the man that is drawn now (drawMan): a hand is only drawn where it can be seen. */
+let handPx = 1;
 function arm(S, t, look, seam, fine) {
   if (seam) { const own = look.sleeves ? k.shirt : skin ? skin.base : k.skin; pen(deep(own), ARM * u * w + 2 * seam); line(S, S + 1, S + 2); c.stroke(); edgeOf(S, seam); if (k.gloves) { pen(deep(k.gloves), GLOVE * u + 2 * seam); dot(X[S + 2], Y[S + 2]); c.stroke(); } }
   if (look.sleeves) { pen(k.shirt[t], ARM * u * w); line(S, S + 1, S + 2); c.stroke(); } else flesh(S, 1, ARM * u * w, t);
   if (k.gloves || look.sleeves) { pen(k.gloves ? k.gloves[t] : (skin ? skin.base : k.skin)[t], (k.gloves ? GLOVE : ARM) * u); dot(X[S + 2], Y[S + 2]); c.stroke(); }
+  // (a hand of its own on every bare arm that is seen large enough: open, a fist, or so many fingers - view/hand-sprites.js)
+  const palm = !k.gloves && HAND_LEN * u * handPx >= HAND_LEAST ? handsOf((skin ? skin.base : k.skin)[t]) : null;
+  if (palm) { const a = Math.atan2(Y[S + 2] - Y[S + 1], X[S + 2] - X[S + 1]), up = j.fingers && Y[S + 2] <= Math.min(Y[JOINT.LH], Y[JOINT.RH]); drawHand(c, palm, X[S + 2] + Math.cos(a) * 0.05 * u, Y[S + 2] + Math.sin(a) * 0.05 * u, a, HAND_LEN * u, up ? (j.fingers >= 3 ? HAND.three : j.fingers === 2 ? HAND.two : HAND.one) : j.fist ? HAND.fist : HAND.open, S === JOINT.LS); }
   // (who shows a number with his hand: so many fingers, spread, on the arm that is the higher one)
-  if (j.fingers && Y[S + 2] <= Math.min(Y[JOINT.LH], Y[JOINT.RH])) { const dx = X[S + 2] - X[S + 1], dy = Y[S + 2] - Y[S + 1], a = Math.atan2(dy, dx); pen((skin ? skin.base : k.skin)[t], 0.036 * u); for (let n = 0; n < j.fingers; n++) { const b = a + (n - (j.fingers - 1) / 2) * 0.42; c.moveTo(X[S + 2] + Math.cos(b) * 0.02 * u, Y[S + 2] + Math.sin(b) * 0.02 * u); c.lineTo(X[S + 2] + Math.cos(b) * 0.155 * u, Y[S + 2] + Math.sin(b) * 0.155 * u); } c.stroke(); }
+  if (!palm && j.fingers && Y[S + 2] <= Math.min(Y[JOINT.LH], Y[JOINT.RH])) { const dx = X[S + 2] - X[S + 1], dy = Y[S + 2] - Y[S + 1], a = Math.atan2(dy, dx); pen((skin ? skin.base : k.skin)[t], 0.036 * u); for (let n = 0; n < j.fingers; n++) { const b = a + (n - (j.fingers - 1) / 2) * 0.42; c.moveTo(X[S + 2] + Math.cos(b) * 0.02 * u, Y[S + 2] + Math.sin(b) * 0.02 * u); c.lineTo(X[S + 2] + Math.cos(b) * 0.155 * u, Y[S + 2] + Math.sin(b) * 0.155 * u); } c.stroke(); }
   pen(k.shirt[t], SLEEVE * u * w); piece(S, S + 1, 0, 0.42, 0); c.stroke();
   c.lineCap = 'butt'; if (form && !look.sleeves) under(S, S + 1, CUFF, CUFF + 0.14, ARM * u * w); pen(k.shirt[t], SLEEVE * u * w); piece(S, S + 1, 0.2, CUFF, 0); c.stroke();
   if (fine) { pen(k.trim[t], SLEEVE * u * w); piece(S, S + 1, 0.7, CUFF, 0); c.stroke(); }
@@ -486,6 +492,7 @@ const order = [0, 1, 2, 3, 4, 5], depth = new Float64Array(6), nearer = (a, b) =
  * and the skin of his player (heads.js).
  */
 export function drawMan(brush, man, inks, look, no, px, fine = true) {
+  askHands(); handPx = px > 0 ? px : 1;
   const J = JOINT; c = brush; j = man; X = j.x; Y = j.y; D = j.d; u = j.u; w = j.w; k = inks; skin = look.skin || null; dots = px; form = !lit.on || !fine || u * px < FORM ? 0 : u * px < ROUND ? 1 : 2;
   const s = fine ? Math.max(SEAM * u, 0.5 / px) : 0, r = HEAD * u, away = Math.max(0, Math.min(1, (-j.hy - 0.12) / 0.6));
   gx = X[1] - X[0]; gy = Y[1] - Y[0]; gl = Math.hypot(gx, gy) || 1e-6; nx = gy / gl; ny = -gx / gl;
