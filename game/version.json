@@ -1,5 +1,5 @@
 {
- "v": "31b5565665c9",
+ "v": "bbe614bcabe7",
  "files": [
   "MOTION-CREDITS.txt",
   "TABLER-LICENSE.txt",
@@ -15,6 +15,7 @@
   "card-men-list.js",
   "card-men.js",
   "cards.css",
+  "closeups-list.js",
   "cloud-firebase.js",
   "coach.js",
   "components.css",
@@ -109,6 +110,7 @@
   "view/actors.js",
   "view/between.js",
   "view/camera.js",
+  "view/closeup.js",
   "view/direct.js",
   "view/faces-act.js",
   "view/figure.js",
