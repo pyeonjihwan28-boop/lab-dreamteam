@@ -68,7 +68,7 @@ export const LOST_MS = 8000;         // silence after which the other side count
 export const PAUSE_MAX = 3;
 export const PAUSE_MS = 30000;
 /** So long at most a 연습 waits for a story of the picture (createPractice hold). */
-export const HOLD_MOST_MS = 2700;
+export const HOLD_MOST_MS = 3000;
 export const OK_WAIT_MS = 30000;     // wait: true - the longest a match waits for the 확인 presses before it kicks off anyway
 // 2026-12-22: a changed host could say 'end' with 9:0 a second after the kick-off and take the stake. The clock of a match
 // never runs ahead of real time, so an 'end' that comes more than this before the guest has counted a whole match is none.

@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { FIELD, N, STOPS, TICK_HZ, createMatch, frameOf, liveTeam, statsOf, step } from '../game/live-sim.js';
 import { HOLD_MOST_MS, createPractice } from '../game/live-net.js';
-import { BACK_S, CUT_BACK_S, Director, FRAMES, GREAT, HELD, WAYS, WIPE_S, atRest, hasCrowd, wayFor, worthOf } from '../game/view/direct.js';
+import { BACK_S, CUT_BACK_S, Director, FRAMES, GREAT, HELD, WAYS, WIPE_S, atRest, isCalm, hasCrowd, wayFor, worthOf } from '../game/view/direct.js';
 import { NEARER } from '../game/view/closeup.js';
 import { Actors } from '../game/view/actors.js';
 import { SEES } from '../game/view/gaze.js';
@@ -40,7 +40,7 @@ test('played by hand: while the match runs the picture is the match; a story is 
     const s = run(seed, 'hand', ({ f, d, s: q, waits }) => {
       if (f.phase !== 'play') return;
       if (!q.held) { runs += 1; assert.ok(!d.cam && !d.story && !d.looks, `seed ${seed} at ${f.clock}`); assert.equal(d.ball.x, f.ball.x); assert.equal(d.tick, f.tick); return; }
-      if (!waits) { assert.ok(atRest(f), 'the ball rests'); assert.ok(Math.abs(f.clock - q.holds.at(-1).clock) < 0.1); }
+      if (!waits) { assert.ok(isCalm(f), 'the ball rests'); assert.ok(Math.abs(f.clock - q.holds.at(-1).clock) < 0.1); }
       if (d.story) told += 1;
     });
     assert.deepEqual(s.st.score, plain(seed).score, 'the same match'); assert.equal(s.st.tick, plain(seed).tick); assert.equal(JSON.stringify(s.st.players.map((p) => [p.x, p.y])), JSON.stringify(plain(seed).players.map((p) => [p.x, p.y])));
@@ -54,7 +54,7 @@ test('no close-up of a man whose large face is not here: the piece again, or not
   let near = 0, slow = 0, late = 0;
   for (const seed of HOLDS) run(seed, 'hand', ({ f, d }) => { if (f.phase !== 'play' || !d.story) return; if (d.looks) near += 1; else slow += 1; }, { sharp: () => false });
   assert.equal(near, 0); assert.ok(slow > 60, `${slow}`);
-  for (const seed of HOLDS) { let rest = 0; run(seed, 'hand', ({ f, d }) => { rest = atRest(f) ? rest + 1 : 0; if (f.phase === 'play' && d.looks) late += 1; }, { sharp: () => rest > 30 }); }
+  for (const seed of HOLDS) { let rest = 0; run(seed, 'hand', ({ f, d }) => { rest = isCalm(f) ? rest + 1 : 0; if (f.phase === 'play' && d.looks) late += 1; }, { sharp: () => rest > 30 }); }
   assert.ok(late > 40, `${late}`);
 });
 
@@ -114,7 +114,7 @@ test('any key ends it in that very picture, the ball is live .4 s later; a busy 
   run(HOLDS[0], 'hand', ({ f, d, s, now }) => {
     if (f.phase !== 'play') return;
     if (d.story && !at) at = now;
-    if (at && !cut && now - at > 500) { cut = now; s.show.stir(); s.stirred = true; return; }
+    if (at && !cut && now - at > (HELD.keep + 0.3) * 1000) { cut = now; s.show.stir(); s.stirred = true; return; }
     if (cut && !live) { assert.ok(!d.story && !d.looks, 'the match at once'); if (!s.held) live = now; }
   });
   assert.ok(cut && live && (live - cut) / 1000 <= CUT_BACK_S + 0.05, `${(live - cut) / 1000} s`);

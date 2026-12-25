@@ -59,7 +59,7 @@ test('every goal that is seen again: the word stands before it, is gone long bef
   run(goalSeed, ({ f, s, word, blade, sign }) => {
     const g = s.goal, x = shiftOf(word), on = word.transform && word.opacity !== '.01';
     if (was !== 'goal' && f.phase === 'goal') goals += 1; was = f.phase;
-    if (!g) { assert.ok(!on && (sign.hidden || s.telling), 'nothing of it while it is played'); return; }
+    if (!g) { if (s.held || s.coming) return; assert.ok(!on && (sign.hidden || s.telling), 'nothing of it while it is played'); return; }
     const r = (f.tick - g.tick) / TICK_HZ - GOAL_S.joy;
     if (on) { seen += 1; assert.ok(r > -leadOf('full') - 0.02 && r < tailOf('full') + 0.02, `${r}`); if (Math.abs(r) < 0.28) { assert.ok(Math.abs(x) < 1.5); assert.ok(Math.abs(shiftOf(blade)) < 0.01); } assert.ok(s.title.text.innerHTML.includes('리플레이')); }
     if (r > 0.02) { assert.equal(sign.hidden, false); assert.ok(sign.innerHTML.includes('리플레이')); } else if (r < -0.02) assert.equal(sign.hidden, true);

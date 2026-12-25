@@ -10,7 +10,7 @@ import { FORMATIONS } from '../data.js';
 import { STADIUMS } from '../league-data.js';
 import { FIELD, N, SHOTS, STOPS, TICK_HZ, bestPlayer, shirtNo } from '../live-sim.js';
 import * as Stats from '../live-stats.js';
-import { BACK_S, Director, GO, GREAT, Glide, HELD, WAYS, WIPE_S, atRest, hasCrowd, isNear, wayFor, worthOf } from './direct.js';
+import { BACK_S, Director, FRAMES, GO, GREAT, Glide, HELD, PICTURE, WAYS, WIPE_S, hasCrowd, isCalm, isNear, wayFor, worthOf } from './direct.js';
 import { Tape } from './tape.js';
 import { SIGN, Title, WORD, leadOf, placeAt, titleOf } from './title.js';
 
@@ -19,7 +19,7 @@ import { SIGN, Title, WORD, leadOf, placeAt, titleOf } from './title.js';
  * his number), from `face` on he turns round to us and the picture goes near a second time, to his head and shoulders, whoever scored (the user's
  * "득점시 2차 카메라 확대도 다시 넣어", 2026-12-24, and "2차 확대 될때 자연스럽게 뒤 돌아보게"), a cut, the replay until the end of the stop.
  */
-export const GOAL_S = Object.freeze({ hit: 0.45, face: 1.8, joy: 3.75, cut: WIPE_S });
+export const GOAL_S = Object.freeze({ hit: 0.45, face: 1.8, pic: 2.45, joy: 3.75, cut: WIPE_S });
 /** The picture of the close-up is at least so wide and so high (m), and its middle so far under the middle of his head. */
 const FACE = Object.freeze({ w: 8, h: 7.2, under: 1.1 });
 /** The parts of the end (s): winners and losers, then the best man. */
@@ -267,7 +267,7 @@ class Show {
     const T = titleOf(s); if (T) { this.off('.sh-chip'); this.title.sign(T.kind, T.small); } else if (!this.goal) this.title.sign('');
     if (s) { if (!this.box.dataset.story) this.box.dataset.story = 'cut'; if (say) this.off('.sh-chip'); } else if (this.box.dataset.story === 'cut') delete this.box.dataset.story;
   }
-  stir() { if (this.last) return; if (this.due) this.cancel(); else if (this.telling) this.dir.drop(); }
+  stir() { if (this.last || (this.held && !this.due && this.time - this.heldFrom < HELD.keep * 1000)) return; if (this.due) this.cancel(); else if (this.telling) this.dir.drop(); }
 
   /** A chance has ended without a goal: how it will be told, if it comes to that, is decided now, and the faces for it are fetched while it is played on. */
   noted(e, f) {
@@ -275,7 +275,7 @@ class Show {
     if (by < 0 || by % N === N - 1) return;
     const act = saved && f.players[e.actor].act, worth = worthOf(e, shot, !!act && act.kind === 'dive'), waits = this.hold !== null;
     if (!waits && !this.self) return;
-    if (waits && (worth < GREAT || !this.may(f))) return;
+    if (waits && (worth < HELD.worth || !this.may(f))) return;
     const c = { e, worth, by, gk: (by < N ? 2 * N : N) - 1, from: shot ? Math.max(shot.tick - 0.12 * TICK_HZ, e.tick - 0.72 * TICK_HZ) : e.tick - 0.6 * TICK_HZ, tick: e.tick, moment: saved ? 'save' : 'miss' }, way = this.way(c.moment, waits ? 'held' : 'free', c, f) || this.plain(c, waits ? 'held' : 'free');
     if (!way) return;
     c.way = way; this.chance = c; this.fetch(way.way, c);
@@ -285,7 +285,9 @@ class Show {
     const used = this.ways[`${moment} ${key}`] || (this.ways[`${moment} ${key}`] = []);
     // (nor one that begins with the kind of shot that was seen last, as long as there is another)
     const can = (w) => w.every(([kind, whom, , mood]) => (isNear(kind) ? this.can(this.whom(whom, c), mood) : kind === 'stand' ? hasCrowd(this.view.venue) : kind === 'two' ? this.dir.canTwo(f, c.by, c.gk) : kind !== 'slow' || c.from > this.tape.from));
-    return wayFor(WAYS[moment][key], used, (w) => w[0][0] !== this.dir.kind && can(w), this.spin) || wayFor(WAYS[moment][key], used, can, this.spin);
+    // (first of all one in which a man is seen from near)
+    const face = (w) => can(w) && w.some(([kind]) => isNear(kind));
+    return wayFor(WAYS[moment][key], used, (w) => w[0][0] !== this.dir.kind && face(w), this.spin) || wayFor(WAYS[moment][key], used, face, this.spin) || wayFor(WAYS[moment][key], used, can, this.spin);
   }
   whom(whom, c) { return whom === 'gk' ? c.gk : whom === 'mate' ? c.mate : c.by; }
   fetch(way, c) { for (const [kind, whom, , mood] of way) if (isNear(kind)) this.soon(this.whom(whom, c), mood); }
@@ -316,16 +318,17 @@ class Show {
   may(f) { return this.heldN < HELD.times && f.clock - this.heldAt >= HELD.apart && f.clock >= HELD.early && this.left(f) > HELD.late && !this.late; }
   /** Played by hand: the story is told when a keeper has the ball in his hands, and the match waits for it. If the hand is busy it is not told. */
   wait(f, now) {
+    if (this.held && this.dir.shows && !this.free()) this.dir.drop();
     const c = this.chance; if (!c || this.hold === null || this.held || this.telling) return;
     if (f.tick - c.tick > HELD.fresh * TICK_HZ) { this.chance = null; return; }
-    this.rests = atRest(f) ? this.rests || f.tick : 0;
+    this.rests = isCalm(f) ? this.rests || f.tick : 0;
     if (!this.rests || f.tick - this.rests < 0.2 * TICK_HZ || f.tick - c.tick < 0.7 * TICK_HZ || !this.free() || !this.may(f)) return;
     // (a face that is still on its way is waited for a moment; then the moment is told without it, or not at all)
     if (this.view.late && f.tick - this.rests < 0.8 * TICK_HZ && c.way.way.some(([kind, whom, , mood]) => isNear(kind) && this.view.late(this.whom(whom, c), mood))) return;
     if (!this.sharp(c.way.way, c)) { if (f.tick - this.rests < 0.8 * TICK_HZ) return; c.way = this.plain(c, 'held'); if (!c.way) { this.chance = null; return; } }
     const shots = this.shots(c.way.way, c), all = (this.reduced() && !titleOf(shots[0]) ? 0 : WIPE_S) + shots.reduce((s, q) => s + q.s, 0) + BACK_S;
     this.chance = null; if (all > HELD.most + 1e-6 || this.hold(HELD.most * 1000 + 100) === false) return;
-    this.held = f; this.heldN += 1; this.heldAt = f.clock; this.ways[`${c.moment} held`].push(c.way.n);
+    this.held = f; this.heldFrom = now; this.heldN += 1; this.heldAt = f.clock; this.ways[`${c.moment} held`].push(c.way.n);
     this.story(shots, f, now, { lead: BACK_S, done: () => { this.held = null; this.hold(0); } });
   }
 
@@ -381,7 +384,7 @@ class Show {
     const own = !!last && last.slot < 0, who = last ? (own ? (1 - side) * N - last.slot - 1 : side * N + last.slot) : -1, tick = ev ? Math.min(ev.tick, f.tick) : f.tick;
     this.goal = { tick, side, own, who, assist: ev && ev.name === 'goal' ? ev.other : -1, minute: last ? last.minute : 0, right: f.ball.x > FIELD.w / 2, eye: new Glide(this.view.eye()), said: false, film: null, again: this.again(f.goals), goals: f.goals };
     this.off('.sh-chip'); this.off('.sh-count'); this.box.dataset.story = 'goal';
-    if (!own && who >= 0 && this.view.soon && !this.reduced()) this.view.soon(who, this.faceZoom());
+    if (!own && who >= 0 && this.view.soon && !this.reduced()) { this.view.soon(who, this.faceZoom()); this.soon(who, 'joy'); }
   }
   /** How near the picture goes for the face of the scorer. */
   faceZoom() { const s = this.view.size(); return Math.max(FACE.w / s.w, FACE.h / s.h); }
@@ -397,8 +400,12 @@ class Show {
     const eye = g.eye, home = { x: g.right ? FIELD.w - 6 : 6, y: FIELD.h / 2, zoom: Math.min(eye.zoom, close * 1.5) };
     if (t < GOAL_S.hit) return { ...f, cam: eye.go({ x: mix(eye.x, home.x, 0.4), y: eye.y, zoom: home.zoom }, dt, 0.5) };
     if (!g.own && g.who >= 0 && t >= GOAL_S.face) {
-      const m = this.view.headOf(g.who);
-      return { ...f, face: 1, cam: eye.go({ x: m.x, y: m.y + FACE.under, zoom: this.faceZoom() }, dt, 0.26) };
+      // (then his close-up over it, as in the director's stories; it is there until the word of the replay, or the cut, covers the stage)
+      const V = this.view, m = V.headOf(g.who), has = !!V.pictured && V.pictured(g.who, 'joy'), end = g.again ? GOAL_S.joy : STOPS.goal, shot = -1000 - g.goals.length;
+      if (has && t < GOAL_S.pic) V.behind(g.who, shot, 'joy');
+      if (has && !g.pic && t >= GOAL_S.pic && end - t > 0.7) g.pic = { i: g.who, shot, mood: 'joy', kind: 'face', from: t };
+      const P = has && g.pic, near = P ? { i: P.i, shot, mood: 'joy', kind: 'face', t: t - P.from, s: end - P.from, a: lim((t - P.from) / PICTURE.in, 0, 1) } : null, F = has ? FRAMES.face : null, s = V.size(), z = F ? Math.max(F.w / s.w, F.h / s.h) : this.faceZoom();
+      return { ...f, face: 1, near, cam: eye.go({ x: m.x + (F ? V.facing(g.who, 'joy') * 0.034 * s.w * z : 0), y: m.y + (F ? F.under : FACE.under), zoom: z }, dt, 0.26) };
     }
     // (an own goal has nobody who runs: the picture stays with the goal, on whoever put it in it does not dwell)
     const i = against ? this.mine * N + N - 1 : g.own ? -1 : g.who, m = i >= 0 ? this.view.standsAt(i) : { x: home.x, y: home.y };

@@ -978,7 +978,7 @@ class LiveScreen {
       cover: () => { const a = this.$('.lv-board').getBoundingClientRect(), b = box.getBoundingClientRect(); return a.height && a.top < b.bottom ? a.bottom - b.top : 0; } });
     // (a match of two people never waits for the picture: only a 연습 can, view/show.js)
     this.story = createShow({ box, view: this.view, sound: this.sound, me: this.me, reduced, stands: () => this.stopped(), left: (f) => this.left(f),
-      hold: this.practice ? (ms) => !!this.session && this.session.hold(ms) : null, free: () => this.clock() - this.stirred > 300 && !this.input.charge });
+      hold: this.practice ? (ms) => !!this.session && this.session.hold(ms) : null, free: () => !this.input.charge });
   }
 
   bind() {

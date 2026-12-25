@@ -34,8 +34,8 @@ const STOPS_S = 0.14, OUT_S = 0.25;
 export const BACK_S = 0.7, CUT_BACK_S = 0.4;
 /** The blade of a cut takes so long to stand over the whole stage, and as long to leave it (s): every story of the director begins and ends behind one, as the replay does (the owner's "리플레이처럼 화면 넘어가는 효과도 넣어 클로즈업시", 2026-12-25). */
 export const WIPE_S = 0.26;
-/** What a held match may cost: a story with its ways in and back (s), and how long (s of the clock) must have gone by since the last one; never in the last seconds, never in the first. */
-export const HELD = Object.freeze({ most: 2.6, apart: 25, late: 16, early: 4, times: 5, fresh: 8 });
+/** What a held match may cost: a story with its ways in and back (s), and how long (s of the clock) must have gone by since the last one; never in the last seconds, never in the first. worth: from which chance on (the owner's "더 자주 되게", 2026-12-25). keep: a key ends it only so long (s) after it began, for whoever plays has a key down all the time; a pass or a shot ends it at once. */
+export const HELD = Object.freeze({ most: 2.9, apart: 9, late: 12, early: 3, times: 12, fresh: 12, worth: 0.16, keep: 1.4 });
 
 const lim = (v, lo, hi) => Math.max(lo, Math.min(hi, v)), mix = (a, b, u) => a + (b - a) * u, smooth = (u) => { const t = lim(u, 0, 1); return t * t * (3 - 2 * t); };
 /** A point that follows another as a heavy camera does: { x, y, zoom } on a spring that never overshoots. */
@@ -76,17 +76,24 @@ export function atRest(f) {
   return x < FIELD.boxX && p.y > FIELD.boxY0 && p.y < FIELD.boxY1 && f.ball.z > 0.25 && !p.act;
 }
 
+/** ... or is it calm enough for a match that waits to be stopped and to go on again: with a keeper, or at the foot of a man who does nothing else and has no opponent within CALM m (the owner's "더 자주 되게", 2026-12-25)? */
+export const CALM = 3.5;
+export function isCalm(f) {
+  if (atRest(f)) return true; const o = f.ball.owner; if (f.phase !== 'play' || o < 0 || f.ball.z > 0.4) return false;
+  const p = f.players[o]; return !p.act && f.players.every((q, i) => sideOf(i) === sideOf(o) || Math.hypot(q.x - p.x, q.y - p.y) > CALM);
+}
+
 /**
  * The ways a moment can be told, the best first: each a list of shots [kind, whom, seconds, mood]. whom: 'by' he who had the chance, 'gk' the keeper, 'mate' one of his side, 'both'.
  * held: in a match that waits for it (played by hand): one shot, so that a face has the time to come nearer and to move (two of 0.8 s each were a flicker). Without: a match that plays by itself.
  */
 export const WAYS = Object.freeze({
-  save: { held: [[['face', 'gk', 1.6, 'joy']], [['slow', 'both', 1.6, '']], [['half', 'by', 1.6, 'regret']]],
-    free: [[['face', 'gk', 1.4, 'joy'], ['half', 'by', 1.4, 'regret']], [['slow', 'both', 1.9, ''], ['face', 'by', 1.4, 'regret']], [['half', 'by', 1.3, 'regret'], ['stand', 'by', 1.2, '']], [['two', 'both', 1.3, 'regret'], ['face', 'gk', 1.4, 'joy']]] },
-  miss: { held: [[['half', 'by', 1.6, 'regret']], [['slow', 'both', 1.6, '']], [['face', 'by', 1.6, 'regret']]],
-    free: [[['half', 'by', 1.6, 'regret'], ['stand', 'by', 1.2, '']], [['slow', 'both', 1.9, ''], ['face', 'by', 1.4, 'regret']], [['face', 'by', 1.5, 'regret'], ['half', 'gk', 1.2, 'focus']]] },
+  save: { held: [[['face', 'gk', 1.9, 'joy']], [['slow', 'both', 1.6, '']], [['half', 'by', 1.9, 'regret']]],
+    free: [[['face', 'gk', 1.7, 'joy'], ['half', 'by', 1.8, 'regret']], [['slow', 'both', 1.9, ''], ['face', 'by', 1.8, 'regret']], [['half', 'by', 1.7, 'regret'], ['stand', 'by', 1.2, '']], [['two', 'both', 1.3, 'regret'], ['face', 'gk', 1.8, 'joy']]] },
+  miss: { held: [[['half', 'by', 1.9, 'regret']], [['slow', 'both', 1.6, '']], [['face', 'by', 1.9, 'regret']]],
+    free: [[['half', 'by', 1.7, 'regret'], ['stand', 'by', 1.2, '']], [['slow', 'both', 1.9, ''], ['face', 'by', 1.8, 'regret']], [['face', 'by', 1.7, 'regret'], ['half', 'gk', 1.7, 'focus']]] },
   // (after its replay, before the next scene: those it went against, or the people it went for)
-  scored: { free: [[['half', 'gk', 1.4, 'regret']], [['stand', 'by', 1.3, '']], [['face', 'mate', 1.4, 'joy']]] },
+  scored: { free: [[['half', 'gk', 1.8, 'regret']], [['stand', 'by', 1.3, '']], [['face', 'mate', 1.8, 'joy']]] },
 });
 
 /** Which way of telling is next: not the one of last time, and of a kind that can be shown here. used = the ways told so far (by their number), can(way) = it can be shown, spin = with which one it begins. */
