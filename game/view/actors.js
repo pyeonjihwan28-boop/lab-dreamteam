@@ -316,7 +316,6 @@ export class Actors {
       g.p[i] = g.plan.at(i, g.t, g.p[i]);
       this.act(this.men[i], g.p[i], f, g.p[i]);
     });
-    if (this.poser) { this.poser.stare = clamp(wrap(Math.PI / 2 - this.poser.a), -1.25, 1.25); (this.stares = this.stares || []).push(this.poser); }
   }
   /** What man m does in a celebration now (o: cele.js plan().at): where he looks, and what flies and is heard: this.marks [{ do, p, i, x, y, dx, dy }]. */
   act(m, o, f, at) {
@@ -335,7 +334,7 @@ export class Actors {
     const s = g && !this.party.led[i] ? { x: g.x, y: g.y, vx: g.vx, vy: g.vy, dir: g.dir, act: p.act, cele: g } : p;
     // (before his photo the scorer turns to us with his whole body and stands, not with his head alone: the photo is taken from the front, and the picture on the pitch ends in the very same view.
     //  The owner's "완전히 같은 구도로", "몸도 완전히 같게 구도가", 2026-12-25)
-    if (this.poser && this.poser.i === i && f.turn > 0) { const k = smooth(f.turn / POSE_S); return { ...s, vx: (s.vx || 0) * (1 - k), vy: (s.vy || 0) * (1 - k), dir: s.dir + wrap(Math.PI / 2 - s.dir) * k }; }
+    // (2026-12-26, the owner: "클로즈업 할떄 구지 정면 인위적으로 안보게 해도 되" - he is not turned to us any more, neither his body here nor his head in party(): he goes on as he was, and the picture comes to him)
     return s;
   }
 

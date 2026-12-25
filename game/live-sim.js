@@ -53,7 +53,7 @@ export const STOPS = Object.freeze({ start: 1.6, goal: 13.8, again: 1.2, extra: 
 /** 건너뛰기: this much (s) is left of the start or of a goal once everybody who plays by hand has asked for it. */
 const CUT_S = 0.4;
 /** ... but not in the first moments (s) of a goal: who still holds or hits his keys then plays, he does not ask (the replay was never seen). */
-const HEARD_S = 3.9;
+const HEARD_S = 3.4;   // (3.9 until 2026-12-26: the replay begins 3.25 s after a goal now, view/show.js GOAL_S.joy, and a press on 건너뛰기 from then on must count)
 
 // The user's words of 2026-12-21: "코인 내기시 안끝나면 연장전".
 /** The 연장전: this long, and its first goal wins. */

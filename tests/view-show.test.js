@@ -58,7 +58,7 @@ test('the goal photo starts on the pitch, with two pulls before the replay', () 
   // (the elbows stand out, the two fists of a roar are not twins, and nothing is left of the hands when they have fallen)
   assert.ok(wrist('roar', 0.6).angle < -0.3 && wrist('roar', 0.6, true).y > wrist('roar', 0.6).y + 0.1);
   for (const g of ['roar', 'pump', 'hurry', 'one', 'two', 'three', 'wave']) { assert.ok(wrist(g, 0).y > 2.2 && wrist(g, 1.9).y > 2.2, g); for (let t = 0; t < 2; t += 0.05) { const f = wrist(g, t).flex; assert.ok(f >= 0 && f <= 1, g); } }
-  assert.ok(GOAL_S.pic + 0.79 < GOAL_S.joy - leadOf('full'));
+  assert.ok(GOAL_S.pic + 0.29 < GOAL_S.joy - leadOf('full'));   // (0.79 until 2026-12-26: the owner found his face held too long, "선수 얼굴 클로즈업이 좀 오랫동안 되는 감이 잇어")
   // (more ways than one for a meaning, in turn; every way has a motion and both hands are away at the end)
   { const a = { side: 0, slot: 3 }, b = { side: 1, slot: 2 }; assert.equal(goalHands([a]), 'one'); assert.equal(goalHands([a, b]), 'pump'); assert.equal(goalHands([a, b, a, b]), 'ear');
     for (const g of Object.values(HAND_WAYS).flat()) { assert.ok(GESTURES.includes(g), g); for (const other of [false, true]) { assert.ok(wrist(g, 0, other).y > 2.2 && wrist(g, 1.95, other).y > 2.2, g); for (let t = 0; t < 2; t += 0.05) { const p = wrist(g, t, other); assert.ok(p.flex >= 0 && p.flex <= 1 && Number.isFinite(p.x + p.y + p.angle + p.scale), g); } } } }
@@ -121,7 +121,7 @@ test('a goal: the breath, the man, the replay from his own passes, all inside th
   assert.ok((seen.has('goal') || seen.has('against')) && seen.has('replay'), [...seen].join());
   assert.ok(near > 0.15 && near < 0.9, `one step nearer after a goal: ${near}`); assert.ok(face > 20, `${face} pictures of his face: the second step`);
   assert.ok(s.cues.length && s.cues.every((e) => e.again === 1 && e.n > 0), 'what is told again says so');
-  assert.ok(GOAL_S.joy + 2 < STOPS.goal && STOPS.goal >= 5 && STOPS.goal <= 14);   // (10.4 since 2026-12-25: the replay runs at 0.75 and 0.5 of life, as the owner asked)
+  assert.ok(GOAL_S.joy + 2 < STOPS.goal && STOPS.goal >= 5 && STOPS.goal <= 14);   // (13.8 since 2026-12-26: the whole replay from above at the speed of life, then HYPERLAB at 0.75 of it, as the owner asked)
 });
 
 test('every picture of the replay is seen from the side of the match: the ball goes into the same goal again', () => {

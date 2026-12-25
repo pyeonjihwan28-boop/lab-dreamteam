@@ -20,7 +20,8 @@ import { SIGN, Title, WORD, leadOf, placeAt, titleOf } from './title.js';
  * his number), from `face` on he turns round to us and the picture goes near a second time, to his head and shoulders, whoever scored (the user's
  * "득점시 2차 카메라 확대도 다시 넣어", 2026-12-24, and "2차 확대 될때 자연스럽게 뒤 돌아보게"), a cut, the replay until the end of the stop.
  */
-export const GOAL_S = Object.freeze({ hit: 0.45, face: 1.62, pic: 2.32, joy: 3.75, cut: WIPE_S });
+// (joy was 3.75 until 2026-12-26: the owner's "선수 얼굴 클로즈업이 좀 오랫동안 되는 감이 잇어" - his face is held half a second less before the replay)
+export const GOAL_S = Object.freeze({ hit: 0.45, face: 1.62, pic: 2.32, joy: 3.25, cut: WIPE_S });
 /** The picture of the close-up is at least so wide and so high (m), and its middle so far under the middle of his head. */
 const FACE = Object.freeze({ w: 8, h: 7.2, under: 1.1 });
 /** The parts of the end (s): winners and losers, then the best man. */
@@ -86,7 +87,10 @@ export const PUSH_IN_S = 0.62;
 /** HYPERLAB before a goal: it begins `lead` s before he gets the ball, at most `most` s before his strike; from `strike` s before the strike on it runs at `slow` of life. */
 export const POV_FROM = Object.freeze({ lead: 0.3, most: 2.4, strike: 0.4 });
 /** How fast a goal is seen again, of life: until the shot (he gets the ball, the passes), and from the action of the shot until the ball is in the net. The owner, 2026-12-25: "공 받는 거는 원래의 0.75배, 슈팅 하는 액션과 골까지는 0.5배", "리플레이도 마찬가지로". */
-export const AGAIN_RATE = Object.freeze({ way: 0.75, shot: 0.5 });
+// (2026-12-26, the owner: "리플레이는 다시 속도 1배로 하고 하이퍼랩은 0.5대신 0.75" - the replay from above runs as life does again, HYPERLAB at LAB_RATE)
+export const AGAIN_RATE = Object.freeze({ way: 1, shot: 1 });
+/** How fast HYPERLAB shows a goal, of life: his way with the ball, and the action of the shot until the ball is in the net. */
+export const LAB_RATE = Object.freeze({ way: 0.75, shot: 0.75 });
 /** A goal is seen again twice: from above for `top` s (the whole replay), then through the scorer's eyes for the rest of the stop. */
 export const AGAIN_S = Object.freeze({ top: 4.2 });
 /** A speed that changes at k s glides there over RAMP_S: how much of the time r counts for the new speed (0 before, r - k long after). */
@@ -573,13 +577,13 @@ class Show {
     const r2 = r - second, room2 = room - second;
     if (!eyes) { if (!g.film2) g.film2 = this.filmOf(g, room2, (kind + 1) % 3, false); return this.above(f, g, g.film2, r2, dt); }
     if (!g.film2) {
-      // (through his eyes: the way with the ball at AGAIN_RATE.way, the action of the shot and the flight at AGAIN_RATE.shot, the net and his run to the joy as they were - or a little
+      // (through his eyes: the way with the ball at LAB_RATE.way, the action of the shot and the flight at LAB_RATE.shot, the net and his run to the joy as they were - or a little
       //  slower, when the way with the ball was short. What does not fit is taken from the way with the ball)
       const P = g.pov, R = { pov: P, label: this.nameOf(g.who) + ' 시점' }; R.net = g.tick + POV_NET.hit * TICK_HZ; R.end = Math.min(P.to, this.tape.last ? this.tape.last.tick : P.to);
       const lead = Math.max(P.from, Math.min(R.net - 1, P.strike - POV_FROM.strike * TICK_HZ)), S = (R.net - lead) / TICK_HZ, after = Math.max(0, R.end - R.net) / TICK_HZ, tail = after / POV_NET.rate;
-      R.rate = Math.max(AGAIN_RATE.shot, S / Math.max(0.5, room2 - tail));
-      const C = Math.max(0, Math.min((lead - P.from) / TICK_HZ, (room2 - tail - S / R.rate) * AGAIN_RATE.way));
-      R.slow = R.from = R.at = P.from = lead - C * TICK_HZ; R.run = AGAIN_RATE.way; R.carry = C / R.run; R.mid = R.carry + S / R.rate;
+      R.rate = Math.max(LAB_RATE.shot, S / Math.max(0.5, room2 - tail));
+      const C = Math.max(0, Math.min((lead - P.from) / TICK_HZ, (room2 - tail - S / R.rate) * LAB_RATE.way));
+      R.slow = R.from = R.at = P.from = lead - C * TICK_HZ; R.run = LAB_RATE.way; R.carry = C / R.run; R.mid = R.carry + S / R.rate;
       R.last = lim(after / Math.max(0.1, room2 - R.mid), 0.62, POV_NET.rate);
       g.film2 = R; this.title.sign('hyperlab', R.label);
     }

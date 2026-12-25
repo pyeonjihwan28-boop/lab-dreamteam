@@ -41,7 +41,7 @@ test('the times: read for 0.5 to 0.8 s before a goal is seen again, and before a
   assert.ok(Math.abs(leadOf('plain') - WIPE_S) < 1e-9 && Math.abs(tailOf('plain') - WIPE_S) < 1e-9); assert.ok(leadOf('short') <= WIPE_S + 1e-9);
   // (he strikes the ball 0.12 s after the piece begins, at 0.45 of its speed: by then the last of the blade is gone)
   let gone = 0; for (let t = 0; t < 1; t += 0.001) { const p = placeAt('short', t); if (p && Math.abs(p.blade * 1.8) < 1.55) gone = t; } assert.ok(gone < 0.12 / 0.45, `${gone} s`);
-  assert.ok(GOAL_S.joy - leadOf('full') > GOAL_S.face + 1.15, 'his face has come near before it');
+  assert.ok(GOAL_S.joy - leadOf('full') > GOAL_S.face + 0.95, 'his face has come near before it');   // (1.15 until 2026-12-26, when the owner asked for a shorter close-up of the face)
 });
 
 test('the blade covers the whole stage at the change of picture and as long as the word stands; the word never leaves it', () => {
