@@ -179,9 +179,9 @@ class Reel {
     this.forms = this.teams.map((t) => t.formation);
     this.cast(this.teams);
     this.base = 0; this.n = 0; this.goals = []; this.score = [0, 0]; this.raf = 0; this.now = null; this.films = []; this.job = null; this.next = null; this.twice = true; this.shown = null; this.turn = 0;
-    this.tap = () => { if (this.next) this.next(); };
-    // any key but those that work a button or leave the page
-    this.key = (e) => { const t = e.target; if (!this.next || e.repeat || e.ctrlKey || e.altKey || e.metaKey || ['Tab', 'Escape', 'Shift'].includes(e.key) || (t && /^(BUTTON|A|INPUT|SELECT|TEXTAREA|SUMMARY)$/.test(t.tagName))) return; if (e.key === ' ') e.preventDefault(); this.next(); };
+    // (2026-12-25: a scene is left with Enter or a press on the words 건너뛰기, not with any key or a press anywhere - who touched a key lost the replay: the owner's "리플레이 바로 넘어가는 문제")
+    this.tap = (e) => { if (this.next && e && e.target && e.target.closest && e.target.closest('.sh-skip')) this.next(); };
+    this.key = (e) => { const t = e.target; if (!this.next || e.repeat || e.ctrlKey || e.altKey || e.metaKey || e.key !== 'Enter' || (t && /^(BUTTON|A|INPUT|SELECT|TEXTAREA|SUMMARY)$/.test(t.tagName))) return; e.preventDefault(); this.next(); };
     this.stage.addEventListener('pointerdown', this.tap); this.win.addEventListener('keydown', this.key);
   }
 

@@ -84,7 +84,7 @@ export class MatchInput {
    *   away()?                    the window lost the keyboard, or the page is not seen any more
    *   turned()?                  the pitch is drawn turned by so many quarters, clockwise (an upright phone: 3, my attack runs up)
    *   stir()?                    any key, finger or button went down, whatever it is for
-   *   story()                    something is told that any key or touch may cut short (view/show.js): it is 건너뛰기 then
+   *   story()                    something is told that Enter, the pad's Back or a press on its words 건너뛰기 may cut short (view/show.js)
    */
   constructor(root, win, host) {
     this.root = root;
@@ -126,7 +126,7 @@ export class MatchInput {
     on(doc, 'visibilitychange', () => { if (doc.hidden) this.leave(); else this.gone = false; });
     on(this.win, 'blur', () => this.leave());
     on(this.win, 'focus', () => { this.gone = false; });
-    on(this.root, 'pointerdown', (e) => { this.gone = false; if (e.pointerType === 'touch') this.use('touch'); if (host.on()) { this.ask('stir'); this.skip(); } });
+    on(this.root, 'pointerdown', (e) => { this.gone = false; if (e.pointerType === 'touch') this.use('touch'); if (host.on()) { this.ask('stir'); if (e.target && e.target.closest && e.target.closest('.sh-skip')) this.skip(); } });   // (a press on the words 건너뛰기 themselves, not anywhere: see skip)
 
     // every finger is its own: what it holds is let go by itself, wherever it leaves the screen
     const hold = (el, down, up, move) => {
@@ -187,7 +187,8 @@ export class MatchInput {
       host.first();
       this.use('keys');
       if ((what === 'kick' || e.code === 'Enter') && this.ask('ok')) { e.preventDefault(); return; }
-      if (!['pause', 'mic', 'up', 'down', 'left', 'right'].includes(what)) this.skip();   // (who runs on after a goal does not ask for it)
+      // (건너뛰기 is Enter alone since 2026-12-25. Any key did it before, and who went on pressing the keys of the match after a goal never saw the replay: the owner's "리플레이 바로 넘어가는 문제")
+      if (e.code === 'Enter' || e.code === 'NumpadEnter') this.skip();
     }
     if (host.pkOpen()) {
       // (왼쪽 · 오른쪽 of the goal as the kicker sees it: live.js pkSide; the keys up and down still choose the side of the goal that is up or down on the screen)
@@ -270,7 +271,7 @@ export class MatchInput {
     const went = g.down & ~was, gone = was & ~g.down, far = Math.hypot(g.stick.x, g.stick.y) > 0.3;
     if (went || far) this.use('pad', g.pad.id);
     if (went || (far && !this.far)) this.ask('stir'); this.far = far;
-    if (went) { host.first(); if (went & ~(1 << PAD.START)) this.skip(); }
+    if (went) { host.first(); if (went & (1 << PAD.BACK)) this.skip(); }   // (on a pad the Back button alone)
     for (let n = 0; n < 16; n++) { if ((went >> n) & 1) this.button(n, true); else if ((gone >> n) & 1) this.button(n, false); }
     // 승부차기: a stick that was at rest and is pushed up or down now has chosen
     if (!host.pkOpen()) p.rest = false; else if (!far) p.rest = true; else if (p.rest && Math.abs(g.stick.x) > 0.6 && host.pkSide) { p.rest = false; host.pkSide(g.stick.x < 0 ? -1 : 1); } else if (p.rest && Math.abs(g.stick.y) > 0.6) { p.rest = false; host.pkChoose(g.stick.y < 0 ? 1 : 3); }

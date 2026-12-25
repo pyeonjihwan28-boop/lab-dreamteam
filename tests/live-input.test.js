@@ -190,11 +190,13 @@ test('a gamepad: found by its first press, the same three things and the rest; w
   set({ x: 1 }); p.pads.length = 0; p.poll(); assert.equal(p.last().mx, 0, 'unplugged');
 });
 
-test('건너뛰기 is any key or touch, only while a story is told; a plan and a way in the 승부차기 go out at once', () => {
+test('건너뛰기 is Enter or a press on its own words, only while a story is told (2026-12-25: no other key, so that who plays on sees the replay); a plan and a way in the 승부차기 go out at once', () => {
   const p = page(); p.is.story = true;
-  p.down('KeyT'); assert.equal(p.last().x, 1);
-  p.down('KeyT', { repeat: true }); p.up('KeyT'); assert.equal(p.last().x, 1);
-  p.root.fire('pointerdown', ev(5, 5)); assert.equal(p.last().x, 2);
+  p.down('KeyT'); p.down('Space'); p.up('Space'); assert.ok(!p.sent.some((s) => s.x), 'the keys of the match do not skip');
+  p.down('Enter'); assert.equal(p.last().x, 1);
+  p.down('Enter', { repeat: true }); p.up('Enter'); assert.equal(p.last().x, 1);
+  p.root.fire('pointerdown', ev(5, 5)); assert.equal(p.last().x, 1, 'nor a press anywhere');
+  p.root.fire('pointerdown', { ...ev(5, 5), target: { closest: (s) => (s === '.sh-skip' ? {} : null) } }); assert.equal(p.last().x, 2);
   p.down('KeyP'); assert.equal(p.last().x, 2, 'P is the pause');
   p.is.story = false; p.down('ArrowLeft'); assert.deepEqual([p.last().x, p.last().mx], [2, -1]);
   p.input.setPlan(134); assert.equal(p.last().t, 134);

@@ -113,8 +113,8 @@ export function goalGesture(goals, over = false) {
   return event.lead > 1 ? 'wave' : 'pump';
 }
 
-const LAYER = `<div class="sh-in"></div><div class="sh-strap" hidden></div>${SIGN}<p class="sh-chip" hidden></p><p class="sh-count num" hidden></p><p class="sh-skip" hidden>아무 키나 누르면 건너뛰기</p><i class="sh-wipe"></i>${WORD}`;
-const LAYER_TOUCH = LAYER.replace('아무 키나 누르면', '화면을 누르면');
+const LAYER = `<div class="sh-in"></div><div class="sh-strap" hidden></div>${SIGN}<p class="sh-chip" hidden></p><p class="sh-count num" hidden></p><p class="sh-skip" hidden>건너뛰기 <b>Enter</b></p><i class="sh-wipe"></i>${WORD}`;
+const LAYER_TOUCH = LAYER.replace('건너뛰기 <b>Enter</b>', '건너뛰기');
 
 /**
  * o = { box (the stage's element), view (createMatchView), sound (createMatchSound), me (0 | 1; -1 a scene of a simulated match, told

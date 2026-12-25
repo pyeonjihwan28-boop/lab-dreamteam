@@ -8004,7 +8004,9 @@ dialog.trd-dlg.is-pick { height: min(760px, calc(100% - 32px)); }
 .sh-chip { left: 50%; top: 6px; transform: translateX(-50%); }
 .sh:has(.sh-count:not([hidden])) .sh-chip { top: clamp(38px, 4cqw, 52px); }
 .sh-count { position: absolute; left: 50%; top: 5px; min-width: 1.7em; padding: 2px 8px 4px; border-radius: 10px; background: rgba(18, 18, 18, .78); color: var(--gold); text-align: center; font: 800 clamp(22px, 3cqw, 36px)/1.05 var(--f-label); transform: translateX(-50%); }
-.sh-skip { position: absolute; right: clamp(8px, 2.4cqw, 28px); bottom: clamp(8px, 3cqh, 20px); color: rgba(255, 255, 255, .82); font: 700 13px/1.3 var(--f-body); text-shadow: 0 1px 3px #000, 0 0 2px #000; }
+/* (it is pressed to skip, so it is a small button: the one thing of the show that takes a press) */
+.sh-skip { position: absolute; right: clamp(8px, 2.4cqw, 28px); bottom: clamp(8px, 3cqh, 20px); margin: 0; padding: 6px 12px; border-radius: 999px; background: rgba(0, 0, 0, .55); border: 1px solid rgba(255, 255, 255, .35); color: rgba(255, 255, 255, .9); font: 700 13px/1.3 var(--f-body); pointer-events: auto; cursor: pointer; }
+.sh-skip b { margin-left: 4px; padding: 1px 6px; border-radius: 5px; background: rgba(255, 255, 255, .16); font-weight: 800; }
 /* a cut: a blade over the whole stage */
 .sh-wipe { position: absolute; left: -40%; top: 0; width: 180%; height: 100%; background: #121212; transform: translateX(-130%); will-change: transform; }
 .sh-wipe::before, .sh-wipe::after { content: ''; position: absolute; top: 0; bottom: 0; left: 0; width: 1.2%; background: var(--green); }
@@ -35470,7 +35472,7 @@ __def("./version.js", function () {
 'use strict';
 // version.js - written by tools/stamp-version.mjs; do not edit by hand. The version of the files in game/
 // (update.js compares it with version.json on the server).
-const VERSION = '830d1572fbb0';
+const VERSION = '30c505a48406';
 
 return { VERSION };
 });
@@ -38776,7 +38778,7 @@ class MatchInput {
    *   away()?                    the window lost the keyboard, or the page is not seen any more
    *   turned()?                  the pitch is drawn turned by so many quarters, clockwise (an upright phone: 3, my attack runs up)
    *   stir()?                    any key, finger or button went down, whatever it is for
-   *   story()                    something is told that any key or touch may cut short (view/show.js): it is 건너뛰기 then
+   *   story()                    something is told that Enter, the pad's Back or a press on its words 건너뛰기 may cut short (view/show.js)
    */
   constructor(root, win, host) {
     this.root = root;
@@ -38818,7 +38820,7 @@ class MatchInput {
     on(doc, 'visibilitychange', () => { if (doc.hidden) this.leave(); else this.gone = false; });
     on(this.win, 'blur', () => this.leave());
     on(this.win, 'focus', () => { this.gone = false; });
-    on(this.root, 'pointerdown', (e) => { this.gone = false; if (e.pointerType === 'touch') this.use('touch'); if (host.on()) { this.ask('stir'); this.skip(); } });
+    on(this.root, 'pointerdown', (e) => { this.gone = false; if (e.pointerType === 'touch') this.use('touch'); if (host.on()) { this.ask('stir'); if (e.target && e.target.closest && e.target.closest('.sh-skip')) this.skip(); } });   // (a press on the words 건너뛰기 themselves, not anywhere: see skip)
 
     // every finger is its own: what it holds is let go by itself, wherever it leaves the screen
     const hold = (el, down, up, move) => {
@@ -38879,7 +38881,8 @@ class MatchInput {
       host.first();
       this.use('keys');
       if ((what === 'kick' || e.code === 'Enter') && this.ask('ok')) { e.preventDefault(); return; }
-      if (!['pause', 'mic', 'up', 'down', 'left', 'right'].includes(what)) this.skip();   // (who runs on after a goal does not ask for it)
+      // (건너뛰기 is Enter alone since 2026-12-25. Any key did it before, and who went on pressing the keys of the match after a goal never saw the replay: the owner's "리플레이 바로 넘어가는 문제")
+      if (e.code === 'Enter' || e.code === 'NumpadEnter') this.skip();
     }
     if (host.pkOpen()) {
       // (왼쪽 · 오른쪽 of the goal as the kicker sees it: live.js pkSide; the keys up and down still choose the side of the goal that is up or down on the screen)
@@ -38962,7 +38965,7 @@ class MatchInput {
     const went = g.down & ~was, gone = was & ~g.down, far = Math.hypot(g.stick.x, g.stick.y) > 0.3;
     if (went || far) this.use('pad', g.pad.id);
     if (went || (far && !this.far)) this.ask('stir'); this.far = far;
-    if (went) { host.first(); if (went & ~(1 << PAD.START)) this.skip(); }
+    if (went) { host.first(); if (went & (1 << PAD.BACK)) this.skip(); }   // (on a pad the Back button alone)
     for (let n = 0; n < 16; n++) { if ((went >> n) & 1) this.button(n, true); else if ((gone >> n) & 1) this.button(n, false); }
     // 승부차기: a stick that was at rest and is pushed up or down now has chosen
     if (!host.pkOpen()) p.rest = false; else if (!far) p.rest = true; else if (p.rest && Math.abs(g.stick.x) > 0.6 && host.pkSide) { p.rest = false; host.pkSide(g.stick.x < 0 ? -1 : 1); } else if (p.rest && Math.abs(g.stick.y) > 0.6) { p.rest = false; host.pkChoose(g.stick.y < 0 ? 1 : 3); }
@@ -45771,8 +45774,8 @@ function goalGesture(goals, over = false) {
   return event.lead > 1 ? 'wave' : 'pump';
 }
 
-const LAYER = `<div class="sh-in"></div><div class="sh-strap" hidden></div>${SIGN}<p class="sh-chip" hidden></p><p class="sh-count num" hidden></p><p class="sh-skip" hidden>아무 키나 누르면 건너뛰기</p><i class="sh-wipe"></i>${WORD}`;
-const LAYER_TOUCH = LAYER.replace('아무 키나 누르면', '화면을 누르면');
+const LAYER = `<div class="sh-in"></div><div class="sh-strap" hidden></div>${SIGN}<p class="sh-chip" hidden></p><p class="sh-count num" hidden></p><p class="sh-skip" hidden>건너뛰기 <b>Enter</b></p><i class="sh-wipe"></i>${WORD}`;
+const LAYER_TOUCH = LAYER.replace('건너뛰기 <b>Enter</b>', '건너뛰기');
 
 /**
  * o = { box (the stage's element), view (createMatchView), sound (createMatchSound), me (0 | 1; -1 a scene of a simulated match, told
@@ -46750,9 +46753,9 @@ class Reel {
     this.forms = this.teams.map((t) => t.formation);
     this.cast(this.teams);
     this.base = 0; this.n = 0; this.goals = []; this.score = [0, 0]; this.raf = 0; this.now = null; this.films = []; this.job = null; this.next = null; this.twice = true; this.shown = null; this.turn = 0;
-    this.tap = () => { if (this.next) this.next(); };
-    // any key but those that work a button or leave the page
-    this.key = (e) => { const t = e.target; if (!this.next || e.repeat || e.ctrlKey || e.altKey || e.metaKey || ['Tab', 'Escape', 'Shift'].includes(e.key) || (t && /^(BUTTON|A|INPUT|SELECT|TEXTAREA|SUMMARY)$/.test(t.tagName))) return; if (e.key === ' ') e.preventDefault(); this.next(); };
+    // (2026-12-25: a scene is left with Enter or a press on the words 건너뛰기, not with any key or a press anywhere - who touched a key lost the replay: the owner's "리플레이 바로 넘어가는 문제")
+    this.tap = (e) => { if (this.next && e && e.target && e.target.closest && e.target.closest('.sh-skip')) this.next(); };
+    this.key = (e) => { const t = e.target; if (!this.next || e.repeat || e.ctrlKey || e.altKey || e.metaKey || e.key !== 'Enter' || (t && /^(BUTTON|A|INPUT|SELECT|TEXTAREA|SUMMARY)$/.test(t.tagName))) return; e.preventDefault(); this.next(); };
     this.stage.addEventListener('pointerdown', this.tap); this.win.addEventListener('keydown', this.key);
   }
 
