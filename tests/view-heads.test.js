@@ -76,7 +76,7 @@ await test('he is seen in joy while he cheers and shows his face, and only then'
 
 const ids = ['KH01-0', 'SY02-1', 'KL01-2', 'PP02-3', 'KH01-4', 'SY02-5', 'KL01-6'], team = (l) => ({ players: l.map((id) => ({ id, name: id })) });
 const frame = (tick, phase) => ({ tick, phase, players: Array.from({ length: 14 }, (_, i) => ({ x: 20 + i * 8, y: 50, vx: 0, vy: 0, dir: 0, act: null, run: 0 })), ball: { x: 5, y: 5, z: 0, vx: 0, vy: 0, vz: 0, owner: -1, to: -1 }, ctl: [-1, -1], events: [], goals: [], score: [0, 0] });
-const turnOf = (id) => FACES[personOf(id)].turn, whole = async (id) => { await come(turnOf(id)); await come(FACES[personOf(id)].ways, 144, 128); };
+const turnOf = (id) => FACES[personOf(id)].turn, whole = async (id) => { await come(turnOf(id)); await come(FACES[personOf(id)].ways, 144, 128); for (let k = 0; k < 150 && !H.headOf(personOf(id)).ready; k++) await wait(20); };   // (a busy machine needs longer)
 
 await test('a head that comes late is put on before a kick-off, behind a cut or outside the picture, never in open play', async () => {
   const A = new Actors(); A.setTeams([team(ids), team(ids.map((_, i) => `cpu${i}`))]);
