@@ -104,6 +104,12 @@ await test('with a head one picture is drawn for it, from the cell of his view; 
   man(l); assert.ok(drawn.filter((d) => d[0] === 'stroke' || d[0] === 'fill').length <= 80);
 });
 
+await test('from every distance and from every side no round has a radius below nothing: a canvas would stop the whole picture', () => {
+  const l = F.lookOf('KH01-0', 0, false); l.head = H.headOf('KH0'); l.skin = H.skinOf('KH0'); let rounds = 0;
+  for (let px = 3; px < 260; px *= 1.12) for (let a = 0; a < 6.28; a += 0.4) { man(l, px, { a }); for (const d of drawn) if (d[0] === 'ellipse' || d[0] === 'arc') { rounds += 1; assert.ok(d[3] >= 0 && (d[0] === 'arc' || d[4] >= 0), `${d[0]} ${d[3]} ${d[4]} at ${px}`); } }
+  assert.ok(rounds > 1000);
+});
+
 const at = (deg) => ({ a: Math.PI / 2 - (deg * Math.PI) / 180 });
 await test('between two drawn views one is made on the graphics card, once, and kept: from the right two cells, so far on as he has turned', async () => {
   const l = F.lookOf('KH01-0', 0, false); l.head = H.headOf('KH0'); assert.ok(l.head.ways); await wait(); card.shots.length = 0;
@@ -154,7 +160,7 @@ await test('on a page from the net the large sheet comes row by row straight fro
     assert.equal(asked, 1); assert.deepEqual(cuts, [6, 7, 2, 3, 0, 1, 4, 5].map((y) => [0, y * 384, 3456, 384])); assert.equal(h.big.src.length, 8); assert.ok(h.big.want > 0);
     await wait(900); assert.ok(h.big.cells.size >= 30, `${h.big.cells.size} views ahead`);
     globalThis.fetch = async () => ({ ok: false, status: 404 }); const n = made.length; H.sharpHead('SY4', 700); await wait(); assert.ok(made.slice(n).some((m) => String(m.src).endsWith(FACES.SY4.turnBig)), 'else the plain way');
-    for (const p of ['KH5', 'KH6', 'KH3']) H.sharpHead(p); assert.ok(h.big, 'he the camera goes to keeps his'); clock.skip = 7000; for (const p of ['KH5', 'KH6', 'KH3', 'KH2', 'KH4']) H.sharpHead(p); assert.equal(h.big, null); clock.skip = 0; assert.equal(open, 0, 'nothing is left over');
+    for (const p of ['KH5', 'KH6', 'KH3']) H.sharpHead(p); assert.ok(h.big, 'he the camera goes to keeps his'); clock.skip = 11000; for (const p of ['KH5', 'KH6', 'KH3', 'KH2', 'KH4']) H.sharpHead(p); assert.equal(h.big, null); clock.skip = 0; assert.equal(open, 0, 'nothing is left over');
   } finally { delete document.baseURI; delete globalThis.fetch; delete globalThis.createImageBitmap; }
 });
 

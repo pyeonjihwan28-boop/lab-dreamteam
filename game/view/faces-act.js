@@ -88,7 +88,7 @@ export class Mien {
       default:
     }
     // who has been glad stays so until the match goes on, and who is shown from near for what he feels, shows it (actors.js: glad, mood)
-    if (kind !== 'cheer' && kind !== 'sad') { if (o.glad || o.mood === 'joy') this.want(JOY, 0.9); else if (o.mood === 'regret') this.want(REGRET, 0.85); else if (o.mood) this.want(EFFORT, 0.4); }
+    if (kind !== 'cheer' && kind !== 'sad') { if (o.glad || o.mood === 'joy') this.want(JOY, 0.96); else if (o.mood === 'regret') this.want(REGRET, 0.85); else if (o.mood) this.want(EFFORT, 0.4); }
     // (down on the grass it hurts, less and less until he has got up)
     if (this.hurt > 0 && kind !== 'cheer') { const h = this.hurt < 1.36 ? soft(this.hurt / 0.6) : 0; this.want(REGRET, 0.95 * h); if (h > 0.5) this.want(SHOUT, 0); }
     // what has just happened to him: it comes a moment late and stays a while

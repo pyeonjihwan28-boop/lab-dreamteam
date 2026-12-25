@@ -420,8 +420,9 @@ function head(look, away, r, fine) {
  * The opening of his shirt for a head that comes from a picture: the skin of his neck goes down into it, and over the neck's root lies the edge of the cloth, in the colour of the
  * shirt and with a soft shade on the skin: no ring in another ink (the user's "목에 있는 초록색 선 없애고 목이랑 몸이랑 더 자연스럽게 붙어있는 것처럼", 2026-12-25).
  */
+// (never less than nothing: from afar the cloth is as wide as the opening, and a canvas stops the whole picture at a radius below 0)
 const HOLE = { wide: 0.089, deep: 0.046, up: 1.12 };
-const mouth = (more, from, to) => c.ellipse(X[0] + gx * HOLE.up, Y[0] + gy * HOLE.up, HOLE.wide * u * w * Math.max(0.74, Math.abs(j.sx)) + more, HOLE.deep * u * w + more, 0, from, to);
+const mouth = (more, from, to) => c.ellipse(X[0] + gx * HOLE.up, Y[0] + gy * HOLE.up, Math.max(0, HOLE.wide * u * w * Math.max(0.74, Math.abs(j.sx)) + more), Math.max(0, HOLE.deep * u * w + more), 0, from, to);
 function opening() { c.fillStyle = (skin ? skin.base : k.skin)[form ? 2 : 1]; c.beginPath(); mouth(0, 0, TAU); c.fill(); }
 function collar(px) {
   const cloth = k.pat === 'yoke' ? k.ink : k.shirt, rib = Math.max(0.03 * u, 0.9 / px), flat = c.lineCap; c.lineCap = 'butt';

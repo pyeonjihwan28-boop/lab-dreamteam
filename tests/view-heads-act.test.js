@@ -54,7 +54,7 @@ const mien = (...w) => Float32Array.from(w);
 let clock = 0; const real = performance.now.bind(performance); performance.now = () => real() + clock;
 
 await test('a player without pictures of it: his face stays as it was, whatever he feels, and joy is his joy as before', async () => {
-  const had = FACES.KH0.act; delete FACES.KH0.act; const h = await here('KH0', 0), l = lookOf('KH0'); FACES.KH0.act = had; assert.ok(h.ready && !h.act);
+  const h = await here('KH0', 0), l = lookOf('KH0'); for (let i = 0; i < 100 && !h.ready; i++) await wait(30); assert.ok(h.ready && !h.act);
   const say = (d) => d.map((q) => q.slice(2).map((v) => (typeof v === 'number' ? Math.round(v * 1e3) / 1e3 : v))); assert.deepEqual(say(man(l, F.joints(), 0, 24, mien(1, 0, 0, 1, 0))), say(man(l, F.joints(), 0, 24, null)));
   const j = F.joints(); man(l, j, 0, 24, mien(0, 0, 0, 0, 1), { glad: 1 }); assert.equal(H.viewOf(j), B.GLAD + B.JOY_TO); assert.ok(card.shots.every((s) => !s.s1));
 });

@@ -368,7 +368,7 @@ function largeActs(h, e, s) {
 const gone = (cells) => { if (card) for (const l of cells.values()) card.drop(l.pic); cells.clear(); };
 
 /** The large sheet of a player, for whom the camera comes near (a goal, an entrance): asked for a little ahead. Only three are kept, two on a small device. */
-const NEAR_MOST = (globalThis.navigator && navigator.deviceMemory <= 4) ? 2 : 3, NEAR_MS = 700, HOLD_MS = 6000, large = [];
+const NEAR_MOST = (globalThis.navigator && navigator.deviceMemory <= 4) ? 2 : 3, NEAR_MS = 700, HOLD_MS = 10000, large = [];
 /** px: a cell of the large sheet. */
 const CELL_BIG = 384;
 /** When it was last wanted: whom the camera is on its way to is wanted until it has been there. The men who came to him took his sheet away in the very moment the picture was near (the user's "득점시 얼굴 클로즈업시 화질 깨짐", 2026-12-25). */

@@ -220,6 +220,8 @@ saving to the browser's localStorage there (`store.js`: any failure, stay local)
 
 ## How it differs from claude.ai
 
+- The browser also keeps its uid in localStorage (`lab-dreamteam-account-v1`: `{uid, away}`). When a known browser finds no signed-in user it opens the store again three times and
+  then says `away` instead of signing up a second account; only after four visits like that does it sign up anew. A profile that was already doubled is hidden from its own owner's ranking (the older one), not deleted.
 - The viewer is the anonymous Firebase user of that browser: another browser or a cleared browser is another
   viewer. Escrow of an open 판매 lives in the save of the browser that posted it, as on claude.ai.
 - No names: `user.profiles()` answers nothing, so sellers show as "동료".

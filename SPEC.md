@@ -3434,6 +3434,13 @@ MOM 티켓 1,500 in its DEC-0014 section).
   - Contact: shoulders that meet (nearer than 1.35 m, closing at over 2.4 m/s) throw both men away from each other by speed and build; beside each other they feel for each other with an arm.
   - Everybody has his own way (`ownWay`): between two of eleven measured runners by a hash of his id, his build and OVR; small lasting differences. Late in the match all run a little heavier (`m.worn`), a good one less.
   - Who waits shifts his weight, moves his arms and now and then a foot. "Reduce motion" makes the swaying smaller; whom the picture does not show keeps his arms still, his feet go on.
+- **Four mends** (2026-12-25, the user's words in brackets), all on top of the entries below:
+  - ("리플레이때 웃다가 표정 기본 표정으로 바뀌어서") Who has been glad after a goal or at the end stays so until the match goes on, also when his arms are down (`m.glad`, view/actors.js; `Mien.go` wants joy for `glad` and `mood`).
+  - ("득점시 얼굴 클로즈업시 화질 깨짐") The large sheet of the man the camera is on its way to is kept for 10 s (`HOLD_MS`, view/heads.js); three of them at once, two on a small device; its rows in joy come first.
+  - ("목에 있는 초록색 선") No ring in the trim's colour round the neck: an opening with skin and a collar in the shirt's colour with a soft shade (`opening`, `collar`, view/figure.js). No radius of it is ever below 0.
+  - ("머리나 몸에 이렇게 테두리 없게") No black round heads and bodies; the edge of a tilted head has the soft alpha of the drawn one (`rim`, view/between.js).
+- **One browser, one account** (2026-12-25, "똑같은 계정이 2개인 문제"): cloud-firebase.js remembers its uid in `lab-dreamteam-account-v1`. When the browser's store of the sign-in cannot be read, it looks again and then waits (problem `away`)
+  instead of signing up anew; the ranking hides the older double of the viewer's own profile (`once`, profile.js). Nothing is deleted on the server.
 - **Faces that act** (2026-12-25, the user's "슈팅할떄나 이럴때 얼굴 애니메이션 퀄리티 높게 만들어"): `view/faces-act.js` says for every man of the match which expressions he wears and how strongly (`Mien`,
   `j.mien` = effort, shout, regret, lids, joy, 0..1): a shot = brows gather, whole effort from before the contact to 0.1 s after it, then breath, then hope; headers, tackles, dives, falls, sprints, penalties, goals
   (joy and shouts by turns, regret of the others), what an event does to a man (`Actors.hear`: missed, post, saved, ball lost, penalty), a call for the ball, a blink every 2 to 6 s whether he stands, walks or runs, and about every second time he throws his head round. It goes by the time of the match, so a
