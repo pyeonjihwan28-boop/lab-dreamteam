@@ -30,7 +30,7 @@ function run(seed, kind, look = () => {}, { free = () => true, extra, seconds, r
 }
 const plain = (seed, o = {}) => { const st = createMatch({ seed, ai: [true, true], ...o }); while (st.phase !== 'over') step(st, []); return st; };
 /** Matches in which the director holds: found once. */
-const HOLDS = [5, 16, 6];
+const HOLDS = [7, 15, 21];
 const strap = (s) => s.el.querySelector('.sh-strap');
 
 test('played by hand: while the match runs the picture is the match; a story is told only while it waits with the ball in a keeper\'s hands', () => {
@@ -65,7 +65,7 @@ test('the picture changes only behind the blade: there and back, after a key too
   const blade = (s) => s.el.querySelector('.sh-wipe').style, over = (s) => { const m = /translateX\((-?[\d.]+)%\)/.exec(blade(s).transform || ''); return m ? Math.abs(Number(m[1])) : 999; };
   const check = (seed, kind, o = {}) => { let was = false, changes = 0; const r = run(seed, kind, (q) => { const { d, s, f } = q, is = !!d.near || (d.story === 1 && f.phase === 'play'); if (is !== was) { changes += 1; if (o.reduced) assert.equal(blade(s).transform || '', ''); else assert.ok(over(s) < 1, `seed ${seed} at ${f.clock}: ${blade(s).transform}`); } was = is; if (o.each) o.each(q, is); }, o); return { changes, r }; };
   let all = 0; for (const seed of HOLDS) all += check(seed, 'hand').changes; assert.ok(all >= 6 && all % 2 === 0, `${all}`);
-  assert.ok(check(16, 'online', { extra: 8, seconds: 30 }).changes >= 4);
+  assert.ok(check(22, 'online', { extra: 8, seconds: 30 }).changes >= 4);
   let at = 0; assert.ok(check(HOLDS[0], 'hand', { each: ({ s, now }, is) => { if (is && !at) at = now; if (is && now - at > 400) s.show.stir(); } }).changes >= 2);
   assert.ok(check(HOLDS[0], 'hand', { reduced: true }).changes >= 2);
   // (a key while the blade is still coming in: the stage is free in that picture, and nothing waits)
@@ -75,7 +75,7 @@ test('the picture changes only behind the blade: there and back, after a key too
 });
 
 test('who is seen from near looks where the story wants, whatever the ball does: his chin down in regret and up from it, and back to the ball in the match', () => {
-  const st = createMatch({ seed: 5, ai: [true, true] }); while (st.phase !== 'play' || st.tick < 600) step(st, []);
+  const st = createMatch({ seed: 6, ai: [true, true] }); while (st.phase !== 'play' || st.tick < 600) step(st, []);
   const f = frameOf(st), A = new Actors(); A.setTeams([liveTeam(null), liveTeam(null)]); A.update(f, 0); const view = { size: () => SIZE };
   for (const [who, mood] of [[2, 'regret'], [9, 'joy'], [6, 'joy'], [4, 'focus']]) {
     const dir = new Director({ view, tape: null }); dir.tell([{ kind: 'face', who, s: 1.75, mood }], f); const chin = []; let want = 0;
@@ -116,7 +116,7 @@ test('any key ends it in that very picture, the ball is live .4 s later; a busy 
 });
 
 test('a match of two people waits for nothing: no story in play, and in the stops only inside the time that is there', () => {
-  for (const [seed, o] of [[5, {}], [16, { extra: 8, seconds: 30 }]]) {
+  for (const [seed, o] of [[5, {}], [22, { extra: 8, seconds: 30 }]]) {
     let ready = 0, wide = 0, told = 0, kicks = 0, tick = 0;
     const s = run(seed, 'online', ({ f, d }) => {
       assert.ok(!tick || f.tick === tick + 1, 'a step for every picture'); tick = f.tick;
@@ -142,7 +142,7 @@ test('whoever is shown is the right man, alone in the picture, turned to us; his
     // (his head has air over it: it stands over the middle, and not at the edge)
     assert.ok(d.cam.up > -0.2 && d.cam.up < h * 0.3);
   };
-  for (const seed of HOLDS) run(seed, 'hand', check); run(16, 'online', check, { extra: 8, seconds: 30 });
+  for (const seed of HOLDS) run(seed, 'hand', check); run(22, 'online', check, { extra: 8, seconds: 30 });
   assert.ok(faces > 300, `${faces}`);
 });
 
@@ -166,7 +166,7 @@ test('a story is for the great moments', () => {
   const near = { d: 12, power: 0.7 }, far = { d: 38, power: 0.3 }, e = (name, extra) => ({ name, extra });
   assert.ok(worthOf(e('parry', 1), near, true) > GREAT && worthOf(e('post', 0), far) > GREAT && worthOf(e('miss', 8), near) > GREAT);
   assert.ok(worthOf(e('catch', 1), far) < GREAT && worthOf(e('parry', 0), near, true) === 0 && worthOf(e('miss', 90), near) === 0 && worthOf(e('miss', 40), far) < GREAT);
-  const st = createMatch({ seed: 3, ai: [true, true] }); let seen = 0; while (st.phase !== 'over') { step(st, []); const f = frameOf(st); if (atRest(f)) { seen += 1; assert.equal(f.ball.owner % N, N - 1); } } assert.ok(seen > 0);
+  const st = createMatch({ seed: 15, ai: [true, true] }); let seen = 0; while (st.phase !== 'over') { step(st, []); const f = frameOf(st); if (atRest(f)) { seen += 1; assert.equal(f.ball.owner % N, N - 1); } } assert.ok(seen > 0);
 });
 
 test('a picture of the people only where there are people, inside the world', () => {

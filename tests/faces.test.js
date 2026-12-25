@@ -18,6 +18,17 @@ await test('every man of a match has a head: all cards by their ids, and the men
   for (let k = 0; k < 50; k++) { const l = cpuFaces(mine); assert.equal(new Set(l).size, 7); for (const p of l) { assert.ok(!mine.includes(p)); assert.equal(personOf(`cpu3:${p}`), p); } }
   assert.equal(personOf('cpu3'), ''); assert.equal(personOf('cpu3:XX'), '');
 });
+await test("the computer's men play where they belong: a keeper in goal and only there, the others in their own line as long as there are enough", () => {
+  const posOf = (id) => db.personById[id].pos, of = (pos) => db.persons.filter((p) => p.pos === pos).map((p) => p.id);
+  const teams = [[], ['KH2', 'KH3', 'KH5', 'KH1', 'KH4', 'SY0', 'KL1'], ['PP6', 'SY1', 'SY4', 'KL6', 'PP1', 'KL0', 'KL1'], db.persons.slice(0, 7).map((p) => p.id)];
+  for (const [name, f] of Object.entries(D.FORMATIONS)) for (const mine of teams) for (let k = 0; k < 10; k++) {
+    const want = f.slots.map((s) => s.pos), l = cpuFaces(mine, want, Math.random, posOf);
+    assert.equal(new Set(l).size, 7); assert.ok(l.every((p) => hasFace(p) && !mine.includes(p)));
+    l.forEach((p, i) => { assert.equal(posOf(p) === 'GK', want[i] === 'GK', `${name} ${l}`); if (want.filter((w) => w === want[i]).length <= of(want[i]).filter((q) => !mine.includes(q)).length) assert.equal(posOf(p), want[i], `${name} ${l}`); });
+  }
+  // all keepers in my team: somebody still stands in goal
+  const l = cpuFaces(of('GK'), D.FORMATIONS['231'].slots.map((s) => s.pos), Math.random, posOf); assert.equal(new Set(l).size, 7); assert.ok(l.every(Boolean));
+});
 await test('the list names players of the game: the round picture, his 71 heads small and large, the ways between them, his skin; all of them there and nothing else in the folder', () => {
   const named = [];
   for (const [id, f] of Object.entries(FACES)) {

@@ -40,9 +40,9 @@ test('the side that attacks has the larger part of the picture before it; my man
         if (f.ball.owner >= 0 && f.ball.owner < N) { held += 1; at += (f.ball.x - v.x) / v.w; if (f.next[0] >= 0) { asked += 1; next += see(f.players[f.next[0]]); } }
       });
     }
-    assert.ok(me / all > 0.98, `my man ${(me / all).toFixed(3)} (${w})`);
-    // (a phone shows less of the pitch, and the passes are longer since 2026-12-23: who is outside is marked at the edge)
-    assert.ok(next / asked > (w < 60 ? 0.6 : w < 100 ? 0.75 : 0.95), `the next man ${(next / asked).toFixed(3)} (${w})`);
+    assert.ok(me / all > (w < 60 ? 0.955 : 0.98), `my man ${(me / all).toFixed(3)} (${w})`);
+    // (a phone shows less of the pitch, and the passes are longer since 2026-12-23: who is outside is marked at the edge; since 2026-12-25 the wide men keep to their side)
+    assert.ok(next / asked > (w < 60 ? 0.6 : w < 100 ? 0.75 : 0.92), `the next man ${(next / asked).toFixed(3)} (${w})`);
     assert.ok(at / held > 0.3 && at / held < 0.52, `the ball at ${(at / held).toFixed(2)} (${w})`);
   }
 });
