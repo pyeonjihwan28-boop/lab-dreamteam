@@ -237,19 +237,19 @@ void main() {
  * points of his face are now; each picture is pushed to there, and only then they are laid over each other. Where a point changes from one picture to the next (blue
  * of the ways) is a matter of its own: a lid comes down as an edge and not as a mist. The third is for the lids alone: it goes over whatever the rest does.
  * a?, b? = its two views on their pictures, v? = the way between them; m?, n? = its ways from the calm face at both; s? = how far from the first view to the second, its part,
- * and how late its picture comes in: a mouth that opens is a slit of the open one from the beginning, no closed one that goes grey.
+ * and how late its picture comes in (s.x more than 2: only the first view, s.x - 10 ways v further round than it was drawn: heads.js BEYOND): a mouth that opens is a slit of the open one from the beginning, no closed one that goes grey.
  */
 const FLAT_FACE = `precision highp float; varying highp vec2 at; uniform sampler2D A, B, ways; uniform vec4 a, b, w; uniform vec2 room; uniform float t;
 vec4 from(sampler2D s, vec4 c, vec2 q) { return q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0 ? vec4(0.0) : texture2D(s, c.xy + q * c.zw); }
 uniform sampler2D C1, D1, C2, D2, C3, D3; uniform vec4 a1, b1, v1, m1, n1, a2, b2, v2, m2, n2, a3, b3, v3, m3, n3; uniform vec3 s1, s2, s3; uniform float fine;
 vec4 at2(vec4 r, vec2 q, float n) { return texture2D(ways, r.xy + clamp(q, 0.5 / n, 1.0 - 0.5 / n) * r.zw); }
 vec2 far2(vec4 v) { return (v.rg * 255.0 - 128.0) / 7.0 / 192.0; }
-vec4 two(sampler2D A2, sampler2D B2, vec4 ra, vec4 rb, vec4 r, float k, vec2 q) { vec2 go = far2(at2(r, q, 16.0)); return from(A2, ra, room.x + (q - go * k) * room.y) * (1.0 - k) + from(B2, rb, room.x + (q + go * (1.0 - k)) * room.y) * k; }
+vec4 two(sampler2D A2, sampler2D B2, vec4 ra, vec4 rb, vec4 r, float k, vec2 q) { vec2 go = far2(at2(r, q, 16.0)); if (k > 2.0) return from(A2, ra, room.x + (q - go * (k - 10.0)) * room.y); return from(A2, ra, room.x + (q - go * k) * room.y) * (1.0 - k) + from(B2, rb, room.x + (q + go * (1.0 - k)) * room.y) * k; }
 // the way of an expression at q, and when that point changes: read where the point is in the middle of its way
-vec3 way2(vec4 m, vec4 n, vec3 s, vec2 q) { vec4 v = mix(at2(m, q, fine), at2(n, q, fine), s.x); v = mix(at2(m, q - far2(v) * (s.y - 0.5), fine), at2(n, q - far2(v) * (s.y - 0.5), fine), s.x); return vec3(far2(v), v.b * s.z); }
+vec3 way2(vec4 m, vec4 n, vec4 r, vec3 s, vec2 q) { if (s.x > 2.0) { q -= far2(at2(r, q, 16.0)) * (s.x - 10.0); s.x = 0.0; } vec4 v = mix(at2(m, q, fine), at2(n, q, fine), s.x); v = mix(at2(m, q - far2(v) * (s.y - 0.5), fine), at2(n, q - far2(v) * (s.y - 0.5), fine), s.x); return vec3(far2(v), v.b * s.z); }
 float turned(float part, float when) { return smoothstep(0.0, 1.0, (part - when * 0.55) / 0.45); }
 vec4 face(vec2 q) {
-  vec3 g1 = s1.y > 0.0 ? way2(m1, n1, s1, q) : vec3(0.0), g2 = s2.y > 0.0 ? way2(m2, n2, s2, q) : vec3(0.0), g3 = s3.y > 0.0 ? way2(m3, n3, s3, q) : vec3(0.0);
+  vec3 g1 = s1.y > 0.0 ? way2(m1, n1, v1, s1, q) : vec3(0.0), g2 = s2.y > 0.0 ? way2(m2, n2, v2, s2, q) : vec3(0.0), g3 = s3.y > 0.0 ? way2(m3, n3, v3, s3, q) : vec3(0.0);
   float eyes = smoothstep(0.375, 0.415, q.y) * smoothstep(0.56, 0.515, q.y); g3.xy *= eyes;
   vec2 p = q - g1.xy * s1.y - g2.xy * s2.y - g3.xy * s3.y; float k1 = s1.y > 0.0 ? turned(s1.y, g1.z) : 0.0, k2 = s2.y > 0.0 ? turned(s2.y, g2.z) : 0.0, k = max(1.0, k1 + k2); k1 /= k; k2 /= k;
   vec4 c = two(A, B, a, b, w, t, p) * (1.0 - k1 - k2);

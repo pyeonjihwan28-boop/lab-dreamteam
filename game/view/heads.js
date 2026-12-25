@@ -220,8 +220,13 @@ export function warmHeads(players) { for (const p of players || []) { const who 
 // (the user's "슈팅할떄나 이럴때 얼굴 애니메이션 퀄리티 높게 만들어", 2026-12-25.) j.mien = the parts of the expressions on his face now (faces-act.js). For whom there is a sheet of them (`act`: four
 // expressions in 17 views each) and the ways from the calm face to each (`actMove`), the card pushes the points of his face to where they are now (between.js FLAT_FACE): that way he
 // purses, opens, shuts, and turns meanwhile. Without them he is as before: calm, and in joy while he cheers. h.act = { ready, lost, sizes (as h.sizes), far (edges), fields, fall }.
-/** So far round (degrees) his face is seen to move: from the first on it goes back to the calm one, at the second it is calm. */
-const SEEN = [68, 80];
+/**
+ * So far round (degrees) his face is seen to move: from the first on it goes back to the calm one, at the second it is calm. (Most who shoot are seen from the side.) Past the last view of an
+ * expression, 80, that one goes on along the ways of the calm head: from the side a face hardly changes with the angle. PLAIN: the same without a graphics card, which has nothing past 80.
+ */
+const SEEN = [86, 100], PLAIN = [68, 80];
+/** The calm way beside the last view on the right and on the left (80 -> 85, 275 -> 280), and what s[0] of a part is more than 2 for: BEYOND + so many steps of 5 degrees along it. */
+const LAST = [16, 37], BEYOND = 10;
 /** Smaller than this (px to a unit) nobody sees his face move, or his lids. */
 const MOVES_FROM = 0.07, LIDS_FROM = 0.13;
 const waiting = []; let asking = false;
@@ -271,7 +276,7 @@ function fieldAt(A, which, i) {
 /** Whether the card can move his face now. */
 const moving = (h) => !!card && !card.soft && !tooSlow && !!h.ways && !!card.faces && card.faces();
 /** The parts of his face now, two expressions and the lids: { e, k = the view before, s = [how far on to the next one, how much, how late its picture comes in], and where they are for the card }. */
-const PARTS = [0, 1, 2].map(() => ({ e: 0, k: 0, s: new Float32Array(3), a: null, b: null, v: null, m: null, n: null })), shown = [null, null, null], told = { fields: null, w: null, parts: shown };
+const PARTS = [0, 1, 2].map(() => ({ e: 0, k: 0, over: 0, s: new Float32Array(3), a: null, b: null, v: null, m: null, n: null })), shown = [null, null, null], told = { fields: null, w: null, parts: shown };
 /** How late each picture comes in on the way (1 = as actMove says). */
 const LATE = [1, 0.3, 0.8, 1, 0.45];
 /** moves = his face is not calm; fall = so far (units) his chin is down for it. */
@@ -282,11 +287,11 @@ function express(j, h) {
   shown[0] = shown[1] = shown[2] = null; moves = false; fall = 0;
   const m = j.mien; if (j.acts !== h || !m || near < MOVES_FROM) return;
   const d = view > 180 ? view - 360 : view, far = Math.abs(d); if (far >= SEEN[1]) return;
-  const g = 1 - soft((far - SEEN[0]) / (SEEN[1] - SEEN[0])), at = (d + JOY_TO) / 10, k = Math.min(ACT_VIEWS - 2, Math.floor(at)); let n = 0;
+  const g = 1 - soft((far - SEEN[0]) / (SEEN[1] - SEEN[0])), over = far > JOY_TO ? (d > 0 ? 1 : -1) * (far - JOY_TO) / 5 : 0, at = over ? (d > 0 ? ACT_VIEWS - 1 : 0) : (d + JOY_TO) / 10, k = over ? at : Math.min(ACT_VIEWS - 2, Math.floor(at)); let n = 0;
   for (let e = 0; e < KINDS; e++) {
     const v = m[e] * g, lids = e === BLINK; if (v < 0.02 || (lids ? near < LIDS_FROM : n > 1)) continue;
-    const q = PARTS[lids ? 2 : n]; q.e = e; q.k = k; q.s[0] = at - k; q.s[1] = Math.min(1, v); q.s[2] = LATE[e]; shown[lids ? 2 : n++] = q; moves = true;
-    if (!lids) { const i = (e === JOY ? 4 : e) * ACT_VIEWS + k, f = h.act.fall; fall += v * (f[i] + (f[i + 1] - f[i]) * q.s[0]); }
+    const q = PARTS[lids ? 2 : n]; q.e = e; q.k = k; q.over = over; q.s[0] = over ? BEYOND + over : at - k; q.s[1] = Math.min(1, v); q.s[2] = LATE[e]; shown[lids ? 2 : n++] = q; moves = true;
+    if (!lids) { const i = (e === JOY ? 4 : e) * ACT_VIEWS + k, f = h.act.fall; fall += v * (over ? f[i] : f[i + 1] * (at - k) + f[i] * (1 - at + k)); }
   }
 }
 /** The number of its first cell: on the sheet of the expressions, or of the calm ones (joy). */
@@ -294,8 +299,8 @@ const cellOfPart = (q) => (q.e === JOY ? ROUND : q.e * ACT_VIEWS) + q.k;
 /** Says where the pictures of the part q are: at the kept size l, or (big) among the large ones as far as they are here. */
 function placed(h, q, l, big) {
   const A = h.act, joy = q.e === JOY, i = cellOfPart(q), from = joy ? l : A.sizes[h.sizes.indexOf(l)], set = big ? (joy ? big.cells : big.acts.has(q.e) ? big.acts.get(q.e).cells : null) : null;
-  q.a = (set && set.get(i)) || cellAt(from, i); q.b = q.s[0] > 0 ? (set && set.get(i + 1)) || cellAt(from, i + 1) : q.a; q.v = fieldAt(A, joy ? 0 : 1, i);
-  const there = !joy || A.fields.rows > ROWS + 1, m = joy ? ACT_CELLS + q.k : i; q.m = fieldAt(A, 2, there ? m : STILL); q.n = fieldAt(A, 2, there ? m + 1 : STILL);
+  q.a = (set && set.get(i)) || cellAt(from, i); q.b = q.s[0] > 0 && !q.over ? (set && set.get(i + 1)) || cellAt(from, i + 1) : q.a; q.v = q.over ? fieldAt(A, 0, LAST[q.over > 0 ? 0 : 1]) : fieldAt(A, joy ? 0 : 1, i);
+  const there = !joy || A.fields.rows > ROWS + 1, m = joy ? ACT_CELLS + q.k : i; q.m = fieldAt(A, 2, there ? m : STILL); q.n = q.over ? q.m : fieldAt(A, 2, there ? m + 1 : STILL);
 }
 /** A cell of the ways in which nothing goes anywhere. */
 const STILL = COLS * ROWS - 1;
@@ -322,7 +327,7 @@ function faceView(h, l, v) {
 /** Without a graphics card: the drawn view of the expression that is strongest laid over the calm one. Small as he is there it does. */
 function plainFace(c) {
   let q = null; for (const p of shown) if (p && (!q || p.s[1] > q.s[1])) q = p;
-  const l = head.sizes.find((z) => near <= z.s) || head.sizes[head.sizes.length - 1], a = soft((q.s[1] - 0.25) / 0.45), k = q.k + (q.s[0] >= 0.5 ? 1 : 0), v = (k * 10 - JOY_TO + 360) % 360;
+  const l = head.sizes.find((z) => near <= z.s) || head.sizes[head.sizes.length - 1], far = Math.abs(view > 180 ? view - 360 : view), a = soft((q.s[1] - 0.25) / 0.45) * (1 - soft((far - PLAIN[0]) / (PLAIN[1] - PLAIN[0]))), k = q.k + (q.s[0] >= 0.5 && !q.over ? 1 : 0), v = (k * 10 - JOY_TO + 360) % 360;
   if (!a) { choose(head, view, near, true); print(c); return; }
   const i = FROM[v], o = cellOfPart(q) - q.k + k; take(l.pic, l.s, colOf(i) * W, rowOf(i) * W); print(c);
   const was = c.globalAlpha; c.globalAlpha = was * a; take((q.e === JOY ? l : head.act.sizes[head.sizes.indexOf(l)]).pic, l.s, colOf(o) * W, rowOf(o) * W); print(c); c.globalAlpha = was;
@@ -334,7 +339,7 @@ function edgeMoved(j, h, e) {
   const A = h.far[FROM[view]], B = h.far[TO[view]], t = PART[view], by = tip ? asideOf(view, tip / DEG) : 0; let x0 = 0, x1 = 0, y0 = 0;
   for (let k = 0; k < RAYS; k++) {
     const calm = A[k] + (B[k] - A[k]) * t; let r = e.far[k];
-    for (let i = 0; i < 2; i++) { const q = shown[i]; if (!q) continue; const F = q.e === JOY ? h.far : h.act.far, c = cellOfPart(q); r += q.s[1] * (F[c][k] + (F[c + 1][k] - F[c][k]) * q.s[0] - calm); }
+    for (let i = 0; i < 2; i++) { const q = shown[i]; if (!q) continue; const F = q.e === JOY ? h.far : h.act.far, c = cellOfPart(q); r += q.s[1] * (q.over ? F[c][k] - h.far[LAST[q.over > 0 ? 0 : 1] + (q.over > 0 ? 0 : 1)][k] : F[c][k] + (F[c + 1][k] - F[c][k]) * q.s[0] - calm); }
     FAR[k] = r; const x = r * COS[k], y = r * SIN[k]; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y;
   }
   const edge = { x0: Math.max(-by, PAD + AXIS + x0 - 9), x1: Math.min(W - by, PAD + AXIS + x1 + 9), y0: Math.max(0, PAD + MIDDLE + y0 - 9), tall: shape(END), cut: shape(Math.max(CHIN, tip ? chinOf(view, tip) : 0) + OUT + fall), far: e.far };
@@ -509,7 +514,7 @@ function takeLarge(h, v, k) {
   if (!h.big && nearRoom()) sharpHead(h.person);
   const b = h.big; if (b) b.seen = performance.now(); if (!b || !b.src) return false;
   const most = b.src[0].height / CELL, s = Math.min(most, Math.max(b.want, LEVELS.find((l) => l >= k) || most)), i = FROM[v], o = TO[v];
-  let A = null, B = null; const deep = isDeep(h), can = !!h.act && h.act.ready && moving(h), face = moves && can; if (can) { largeActs(h, BLINK, s); for (const q of shown) if (q) { if (q.e === JOY) { ahead2(b, ROUND + q.k, s); ahead2(b, ROUND + q.k + 1, s); } else largeActs(h, q.e, s); } }
+  let A = null, B = null; const deep = isDeep(h), can = !!h.act && h.act.ready && moving(h), face = moves && can; if (can) { largeActs(h, BLINK, s); for (const q of shown) if (q) { if (q.e === JOY) { ahead2(b, ROUND + q.k, s); if (!q.over) ahead2(b, ROUND + q.k + 1, s); } else largeActs(h, q.e, s); } }
   if ((PART[v] || deep || face) && card && h.ways) {
     const beside = (n) => (i >= ROUND ? Math.max(ROUND, Math.min(CELLS - 1, n)) : (n + ROUND) % ROUND);
     // (when nothing of the calm face is left, he cheers, its large views are not needed: what is there does)

@@ -16,6 +16,7 @@ export const STEP = 0.2;
 const INTO = [0.018, 0.034, 0.06, 0.016, 0.085], OUT_OF = [0.085, 0.1, 0.2, 0.034, 0.16], FALL = [6, 6, 3.4, 11, 4];
 /** Kicks and the like: how much effort at the contact, and how much voice or breath after it. */
 const POWER = { shot: [1, 0.85], volley: [1, 0.85], finesse: [0.88, 0.6], header: [1, 0.55], long: [0.72, 0.4], punt: [0.92, 0.55], punch: [1, 0.6], throw: [0.45, 0.25], pass: [0.3, 0.1] };
+const HARD = { tackle: 1, slide: 1, dive: 1, block: 1 };
 const AT_GOAL = { shot: 1, volley: 1, finesse: 1 };
 
 /** A head that turns this fast (rad/s) is thrown round. */
@@ -44,7 +45,7 @@ export class Mien {
 
   /**
    * dt seconds of the match later. o = what is known of him: { act (of the frame, or null), effort 0..1 how fast he runs, tired 0..1, ready 0..1 (a keeper who sees a
-   * shot coming), aims (kicker or keeper of a penalty), waits (before a kick-off), meets (the ball is almost there), open (his team has the ball and he has not), turns (how fast his head turns, rad/s) }.
+   * shot coming), aims (kicker or keeper of a penalty), waits (before a kick-off), meets (the ball is almost there), near 0..1 (he has the ball, with the goal before him), open (his team has the ball and he has not), turns (how fast his head turns, rad/s) }.
    */
   go(dt, o, calm = false) {
     const T = this.to, a = o.act, kind = a ? a.kind : '', new1 = kind !== this.was || (a && a.t < this.shown - 0.05); T.fill(0); this.shown = a ? a.t : 0; this.was = kind;
@@ -53,6 +54,8 @@ export class Mien {
     let fixed = 0;   // (his eyes are fixed on something: he does not blink)
     if (new1) { this.n += 1; this.glad = this.sorry = a ? a.t : 0; if (kind) this.breath = 0.55 + 0.45 * luck(this.seed, this.n); } else { this.glad += dt; this.sorry += dt; }
 
+    // (who goes for the next ball has done with the last one: no regret on the face of a man who heads)
+    if (new1 && (POWER[kind] || HARD[kind])) { this.feltW = 0; this.hurt = 0; }
     if (POWER[kind]) { this.kick = kind; this.since = a.t - Math.max(0, a.hit); }
     // (a kick goes on in his face when his legs have done with it, until he does something else)
     else if (kind && kind !== 'getup') this.kick = '';
@@ -93,6 +96,8 @@ export class Mien {
       const run = soft((o.effort - 0.42) / 0.4), air = 0.5 + 0.5 * Math.sin(this.lungs);
       this.want(SHOUT, run * (0.12 + 0.1 * air) + o.tired * (0.14 + 0.12 * air)); this.want(EFFORT, 0.12 * run);
       if (o.meets) this.want(EFFORT, 0.24);
+      // the goal is near and the ball is his: the brows are down before he shoots
+      if (o.near > 0.02) this.want(EFFORT, 0.42 * o.near);
       if (o.ready > 0.02) { this.want(EFFORT, 0.45 * o.ready); if (o.ready > 0.5) fixed = 1; }
       if (o.waits) this.want(EFFORT, 0.14);
       // a penalty: he gathers himself, lets a long breath go and gathers himself again

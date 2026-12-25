@@ -356,7 +356,7 @@ export class Actors {
    */
   hear(ev) {
     const M = this.men, a = M[ev.actor], b = M[ev.other], mates = (m, much) => { if (m) for (const o of M) if (o !== m && o.side === m.side && !o.gk && o.mien.seed > 0.35) o.mien.feel(REGRET, much, 0.2 + 0.3 * o.mien.seed, 0.6); };
-    if (ev.name === 'miss' && a) { const near = ev.extra < 45; a.mien.feel(REGRET, near ? 0.95 : 0.6, 0.12, near ? 1.4 : 0.8); if (near) mates(a, 0.45); }
+    if (ev.name === 'miss' && a) { const near = ev.extra < 45; a.mien.feel(REGRET, near ? 0.95 : 0.75, 0.12, near ? 1.4 : 0.9); if (near) mates(a, 0.45); }
     if ((ev.name === 'post' || ev.name === 'bar') && a) { a.mien.feel(REGRET, 1, 0.1, 1.5); mates(a, 0.6); }
     if ((ev.name === 'catch' || ev.name === 'parry') && ev.extra === 1) { if (a) a.mien.feel(SHOUT, 0.7, 0.45, 0.35); if (b && b.side !== (a ? a.side : -1)) { b.mien.feel(REGRET, 0.85, 0.2, 1.1); } }
     if (ev.name === 'steal' && b) b.mien.feel(REGRET, 0.4, 0.2, 0.4);
@@ -703,7 +703,7 @@ export class Actors {
     m.j.glad = kind === 'cheer' ? 1 : 0;
     solve(p, m.x + m.shx, m.y + m.shy, m.a, m.j, { tall: m.look.tall, wide: m.look.wide, hands: m.handW > 0.01 ? m.hands : null });
     m.poise(dt, act, u, air, this.reduced());
-    const o = this.about, own = f.ball.owner, play = f.phase === 'play'; o.act = act; o.effort = m.effort; o.tired = m.tired; o.ready = m.gk && !act ? m.set : 0; o.aims = f.phase === 'pens' && f.ctl.includes(m.i); o.waits = f.phase === 'ready'; o.meets = !!meet; o.turns = Math.abs(m.head3[1]);
+    const o = this.about, own = f.ball.owner, play = f.phase === 'play'; o.act = act; o.effort = m.effort; o.tired = m.tired; o.ready = m.gk && !act ? m.set : 0; o.aims = f.phase === 'pens' && f.ctl.includes(m.i); o.waits = f.phase === 'ready'; o.meets = !!meet; o.near = own === m.i && play ? clamp((46 - Math.hypot((m.side ? 0 : FIELD.w) - m.x, FIELD.h / 2 - m.y)) / 14, 0, 1) : 0; o.turns = Math.abs(m.head3[1]);
     o.open = play && own >= 0 && own !== m.i && !m.gk && Math.floor(own / N) === m.side && Math.hypot(f.ball.x - m.x, f.ball.y - m.y) < 42; m.mien.go(dt, o, this.reduced());
     if (KICKS.has(kind)) this.bring(m, act, u, m.left ? JOINT.LT : JOINT.RT, BALL_R + 0.12); else if (kind === 'header') this.bring(m, act, u, JOINT.HEAD, BALL_R + 0.5);
   }

@@ -94,4 +94,11 @@ test('the man before his card has a living face too', () => {
   const m = men[0]; m.film('walk', 0.2); assert.equal(m.j.mien.length, KINDS);
 });
 
+await test('with the goal before him his brows go down before he shoots; who goes for the next ball has done with the last one', () => {
+  const m = new Mien(0.3), top = (o, n) => { let e = 0; for (let i = 0; i < n; i++) e = Math.max(e, m.go(1 / 60, { act: null, effort: 0, tired: 0, ready: 0, near: 0, ...o })[EFFORT]); return e; };
+  top({}, 30); assert.ok(top({ near: 1 }, 40) > 0.35);
+  m.feel(REGRET, 1, 0, 2); for (let i = 0; i < 40; i++) m.go(1 / 60, { act: null, effort: 0, tired: 0, ready: 0 }); assert.ok(m.w[REGRET] > 0.8, `${m.w[REGRET]}`);
+  for (let i = 0; i < 14; i++) m.go(1 / 60, { act: { kind: 'header', t: i / 60, len: 0.6, hit: 0.12, dir: 0, v: 0 }, effort: 0, tired: 0, ready: 0 }); assert.ok(m.w[EFFORT] > 0.6 && m.w[REGRET] < 0.3, `${m.w}`);
+});
+
 console.log(`\n${n} passed, ${bad} failed`); if (bad) process.exitCode = 1;

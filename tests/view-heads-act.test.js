@@ -68,8 +68,8 @@ await test('with them the card is told both expressions and the lids, between wh
 });
 
 await test('round to the side it goes back to the calm face, behind that nothing is made; far off neither', async () => {
-  const l = lookOf('KH1'), at = (deg, px) => { const j = F.joints(); man(l, j, deg, px, mien(0, 0, 0, 0, 0)); clock += 40; card.shots.length = 0; man(l, j, deg, px, mien(1, 0, 0, 0, 0)); const s = card.shots.filter((q) => q.s1 && q.s1[1] > 0).at(-1); return s ? s.s1[1] : 0; };
-  assert.equal(at(60, 40), 1); const a = at(72, 40), b = at(77, 40); assert.ok(a < 1 && a > b && b > 0, `${a} ${b}`); for (const d of [80, 95, 180, 270]) { card.set = {}; assert.equal(at(d, 40), 0, `${d}`); } card.set = {}; assert.equal(at(0, 1), 0, 'far off');
+  const l = lookOf('KH1'), at = (deg, px) => { const j = F.joints(); man(l, j, deg, px, mien(0, 0, 0, 0, 0)); clock += 40; card.shots.length = 0; man(l, j, deg, px, mien(1, 0, 0, 0, 0)); const s = card.shots.filter((q) => q.s1 && q.s1[1] > 0).at(-1); part = s ? s.s1[0] : 0; return s ? s.s1[1] : 0; }; let part = 0;
+  assert.equal(at(60, 40), 1); assert.equal(at(-85, 40), 1, 'from the side it still moves'); assert.ok(Math.abs(part - 9) < 1e-5, 'the last view, a step round to the left'); assert.equal(at(85, 40), 1); assert.ok(Math.abs(part - 11) < 1e-5, `to the right ${part}`); const a = at(90, 40), b = at(96, 40); assert.ok(a < 1 && a > b && b > 0, `${a} ${b}`); for (const d of [101, 140, 180, 255]) { card.set = {}; assert.equal(at(d, 40), 0, `${d}`); } card.set = {}; assert.equal(at(0, 1), 0, 'far off');
 });
 
 await test('nothing piles up: a thousand different faces of one man need one picture of his own, and few are made at once', async () => {
