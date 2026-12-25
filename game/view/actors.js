@@ -220,6 +220,8 @@ export class Actors {
 
   /** The state for the frame f; now in ms. A frame that is drawn again changes nothing. */
   update(f, now) {
+    // (a match that waited for a story goes on from where it stood: no cut, though its clock is behind that of the story)
+    if (this.held && !f.held && f.tick <= this.tick) this.tick = f.tick - 1; this.held = f.held;
     let dt = (f.tick - this.tick) / 60;
     const cut = !(dt >= 0) || dt > 0.4 || (f.phase === 'ready' && this.phase !== 'ready' && this.phase !== undefined);
     if (cut) { this.men.forEach((m, i) => m.place(f.players[i])); this.party = null; this.ball.mode = ''; dt = 0; }

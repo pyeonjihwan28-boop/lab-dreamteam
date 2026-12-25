@@ -10,7 +10,8 @@ import { FORMATIONS } from '../data.js';
 import { STADIUMS } from '../league-data.js';
 import { FIELD, N, SHOTS, STOPS, TICK_HZ, bestPlayer, shirtNo } from '../live-sim.js';
 import * as Stats from '../live-stats.js';
-import { BACK_S, Director, GREAT, HELD, WAYS, WIPE_S, atRest, hasCrowd, wayFor, worthOf } from './direct.js';
+import { BACK_S, Director, GO, GREAT, Glide, HELD, WAYS, WIPE_S, atRest, hasCrowd, isNear, wayFor, worthOf } from './direct.js';
+export { Glide };
 import { Tape } from './tape.js';
 
 /**
@@ -66,16 +67,6 @@ export function manWord(goals) {
   return n === 3 ? '해트트릭' : n === 2 ? '멀티골' : n > 3 ? `${n}골` : '';
 }
 
-const isNear = (kind) => kind === 'face' || kind === 'half';
-/** A point that follows another as a heavy camera does: { x, y, zoom } on a spring that never overshoots. */
-export class Glide {
-  constructor(at) { Object.assign(this, { x: at.x, y: at.y, zoom: at.zoom, v: { x: 0, y: 0, zoom: 0 } }); }
-  go(to, dt, s = 0.36) {
-    const o = 2 / s, e = Math.exp(-o * dt);
-    for (const k of ['x', 'y', 'zoom']) { const d = this[k] - to[k], t = (this.v[k] + o * d) * dt; this.v[k] = (this.v[k] - o * t) * e; this[k] = to[k] + (d + t) * e; }
-    return { x: this.x, y: this.y, zoom: this.zoom };
-  }
-}
 
 const LAYER = `<div class="sh-in"></div><div class="sh-strap" hidden></div><p class="sh-tag" hidden></p><p class="sh-chip" hidden></p><p class="sh-count num" hidden></p><i class="sh-wipe"></i><p class="sh-skip" hidden>아무 키나 누르면 건너뛰기</p>`;
 const LAYER_TOUCH = LAYER.replace('아무 키나 누르면', '화면을 누르면');
@@ -136,10 +127,14 @@ class Show {
    * With motion reduced there is no blade, the picture simply changes.
    */
   story(shots, f, now, o = {}) {
+    // (to one man the camera goes from where it is, as after a goal, and there is no cut: the time of the blade is his)
+    if (this.opens(shots[0], f)) return this.dir.tell([{ ...shots[0], s: shots[0].s + WIPE_S }, ...shots.slice(1)], f, { ...o, open: true });
     if (this.reduced() || (this.cutAt !== null && now >= this.cutAt - 20 && now - this.cutAt < 90)) return this.dir.tell(shots, f, o);
     if (this.cutAt === null || this.cutAt < now) this.cutAt = now + WIPE_S * 1000;
     this.due = { at: this.cutAt, shots, o }; return true;
   }
+  /** Can the camera go to the man of this shot out of the picture that is on the stage now? Not out of a replay, nor across the whole pitch, nor while a cut is on. */
+  opens(s, f) { if (!isNear(s.kind) || this.reduced() || this.cutAt !== null || f.phase === 'goal' || !this.there(s)) return false; const e = this.view.eye(), p = f.players[s.who]; return Math.hypot(p.x - e.x, p.y - e.y) < GO.reach; }
   /** The story that is on its way does not come: the stage is free at once. */
   cancel() { const d = this.due; if (!d) return; this.due = null; this.cutAt = null; if (d.o.done) d.o.done(); }
   /** The picture of the director for this moment, or null; the blade stands over the stage in the very picture in which it changes, there and back. */
@@ -147,16 +142,16 @@ class Show {
     // (a picture that has gone meanwhile, whatever the reason, is no shot: never the little man of the match drawn large)
     if (this.due && now >= this.due.at) { const d = this.due, l = d.shots.filter((s) => this.there(s)); if (!l.length) this.cancel(); else { this.due = null; this.cutAt = now; this.dir.tell(l, f, d.o); } }
     if (this.dir.shows && !this.there(this.dir.ahead[0])) this.dir.drop();
-    const calm = this.reduced(); if (this.due) this.ahead();
-    if (!calm && this.dir.shows && this.dir.rest <= WIPE_S && this.cutAt === null && !this.stands()) this.cutAt = now + this.dir.rest * 1000;
-    const out = this.dir.on ? this.dir.frame(f, dt) : null, shows = this.dir.shows; if (this.shown && !shows && !calm) this.cutAt = now; this.shown = shows; return out;
+    const calm = this.reduced(), D = this.dir;
+    // (from one kind of picture into another inside a story: a cut too)
+    if (!calm && D.shows && this.cutAt === null && !this.stands() && D.ahead.length > 1 && isNear(D.ahead[0].kind) !== isNear(D.ahead[1].kind) && D.ahead[0].s - D.t <= WIPE_S) this.cutAt = now + (D.ahead[0].s - D.t) * 1000;
+    if (!calm && !D.soft && this.dir.shows && this.dir.rest <= WIPE_S && this.cutAt === null && !this.stands()) this.cutAt = now + this.dir.rest * 1000;
+    const out = this.dir.on ? this.dir.frame(f, dt) : null, shows = this.dir.shows; if (this.shown && !shows && !calm && !D.soft) this.cutAt = now; this.shown = shows; return out;
   }
   /** Can this shot be shown now? */
   there(s) { return !isNear(s.kind) || this.isSharp(s.who, s.mood); }
   /** The pictures of a story that is told or on its way are needed: they are not let go, however long it is stopped. (Asking for them keeps them, closeup.js.) */
   keep() { for (const s of this.due ? this.due.shots : this.dir.ahead) if (isNear(s.kind)) this.isSharp(s.who, s.mood); }
-  /** What is behind the man of the first shot is painted while the blade comes in, not in the picture he is seen in first. */
-  ahead() { const s = this.due.shots[0]; if (s && isNear(s.kind) && this.view.behind) this.view.behind(s.who, this.dir.number + 1, s.mood); }
 
   frame(f, now) {
     if (!this.on || !this.teams) return f;
@@ -291,7 +286,7 @@ class Show {
   }
   whom(whom, c) { return whom === 'gk' ? c.gk : whom === 'mate' ? c.mate : c.by; }
   fetch(way, c) { for (const [kind, whom, , mood] of way) if (isNear(kind)) this.soon(this.whom(whom, c), mood); }
-  /** The picture of man i from near in this mood (view/closeup.js): there is one; its file is fetched, long before; it is made ready; it is here. Who has none is never shown from near: no blurred face. */
+  /** The picture of man i from near in this mood (his large head in the match, heads.js): he has one; its file is fetched, long before; it is made ready; it is here. Who has none is never shown from near: no blurred face. */
   can(i, mood) { return !!this.view.canNear && this.view.canNear(i, mood); }
   bring(i, mood) { if (this.can(i, mood)) this.view.bring(i, mood); }
   soon(i, mood) { if (this.can(i, mood)) this.view.nearing(i, mood); }
