@@ -5,6 +5,7 @@
 // A sheet is fetched only when a close-up may come, unpacked and dyed beside the page (a worker), handed over picture by picture, and let go soon after it was seen.
 
 import { CLOSEUPS } from '../closeups-list.js';
+import { GoalHands, goalPlace } from './goal-hands.js';
 import { stepper } from './closeup-step.js';
 
 /** How a shot is framed: head = the height of the head in the picture's height, never wider than `wide` of its width; eyes = how far down they stand, `low` at the most (a little lower on a very tall stage, so that his shoulders are seen). */
@@ -124,6 +125,7 @@ export const kitOf = (ink) => ({ shirt: rgb(ink.shirt[0]), ink: rgb(ink.ink[0]),
  */
 export class Closeups {
   constructor({ doc = globalThis.document, list = CLOSEUPS, sheet, now = () => performance.now() } = {}) {
+    this.hands = new GoalHands();
     const win = (doc && doc.defaultView) || globalThis; Object.assign(this, { doc, win, list, sheet, now }); this.files = new Map(); this.sets = new Map(); this.missed = new Map(); this.step = undefined; this.back = null; this.id = 0; this.worker = undefined; this.dead = false;
     // (a page opened from the disk may not read a file beside it, the one-file game has none: nobody is shown from near there)
     this.can = typeof win.fetch === 'function' && typeof win.createImageBitmap === 'function' && /^https?:/.test(String(doc && doc.baseURI));
@@ -233,13 +235,25 @@ export class Closeups {
   draw(c, W, H, near, calm = false) {
     const s = this.sets.get(this.key(near.person, near.mood, near.kit)); if (!s || !s.ready) return false;
     // (seen: it goes soon after this shot)
-    s.at = this.now() - KEEP.ms + KEEP.seen; const e = s.e, at = placeOf(e, W, H, near.kind, near.t, calm, { long: near.s, top: near.top }), look = e.look || 1, q = pairOf(e, near.t);
+    s.at = this.now() - KEEP.ms + KEEP.seen; const e = s.e;
+    const goal = near.anchor && !calm && goalPlace(near.anchor, W, H, near.top || 0, near.t, near.gesture);
+    const look = goal ? goal.side : e.look || 1, scale = goal && goal.size / e.head[2];
+    const at = goal ? { x: -e.head[0] * scale, y: -e.head[1] * scale, s: scale } : placeOf(e, W, H, near.kind, near.t, calm, { long: near.s, top: near.top });
+    const pace = near.gesture === 'roar' ? 1.17 : near.gesture === 'hurry' ? 1.12 : 1;
+    const q = pairOf(e, near.t * pace);
     c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1; c.imageSmoothingEnabled = true;
-    if (this.back) { const m = 1 - 1 / BACK.room, go = calm ? 0 : BEHIND * near.t, big = BACK.room * (1 + go * 0.5 + NEARER.back * nearer(near.t, calm, near.s)), bw = W * big, bh = H * big; c.drawImage(this.back.pic, (W - bw) / 2 - Math.min(m / 2, go) * W * look, (H - bh) / 2, bw, bh); } else { c.fillStyle = '#101614'; c.fillRect(0, 0, W, H); }
+    if (goal && this.back) {
+      const k = 1 + 0.11 * nearer(near.t, false, near.s);
+      c.drawImage(this.back.pic, goal.x * (1 - k), goal.y * (1 - k), W * k, H * k);
+    } else if (this.back) { const m = 1 - 1 / BACK.room, go = calm ? 0 : BEHIND * near.t, big = BACK.room * (1 + go * 0.5 + NEARER.back * nearer(near.t, calm, near.s)), bw = W * big, bh = H * big; c.drawImage(this.back.pic, (W - bw) / 2 - Math.min(m / 2, go) * W * look, (H - bh) / 2, bw, bh); } else { c.fillStyle = '#101614'; c.fillRect(0, 0, W, H); }
     const was = c.imageSmoothingQuality, w = e.w * at.s, h = e.h * at.s; c.imageSmoothingQuality = 'high';
+    if (goal) {
+      c.save(); c.translate(goal.x, goal.y); c.rotate(goal.tilt); c.scale(goal.side * (e.look || 1), 1);
+    }
     const one = s.pics[q.a], two = s.pics[q.b], u = q.u < 0.02 ? 0 : q.u, mid = u && s.move ? this.between(one, two, u, q.a, e.n - 1, s.move, [e.reach / e.w, e.reach / e.h]) : null;
     // (without the graphics card: one picture after the other, laid over each other for a moment only, for two at once show everything double)
     if (mid) c.drawImage(mid, at.x, at.y, w, h); else { const v = Math.max(0, Math.min(1, (u - 0.35) / 0.3)); c.drawImage(v < 1 ? one : two, at.x, at.y, w, h); if (v > 0 && v < 1) { c.globalAlpha = v; c.drawImage(two, at.x, at.y, w, h); c.globalAlpha = 1; } }
+    if (goal) { c.restore(); this.hands.draw(c, goal, W, H, near.gesture, near.t); }
     c.imageSmoothingQuality = was; return true;
   }
   tidy() {

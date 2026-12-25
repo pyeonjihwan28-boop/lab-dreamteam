@@ -18,7 +18,7 @@ import { Closeups, kitOf, sheetOf } from './closeup.js';
 import { FRAMES } from './direct.js';
 import { BALL_PX, KY, MAN, SHADE_W, drawBall, drawMan, inksOf, shadeMan, shadowsAt } from './figure.js';
 import { pitchLines } from './ground.js';
-import { headOf, isSharp, sharpHead } from './heads.js';
+import { headFrame, headOf, isSharp, sharpHead } from './heads.js';
 import { createScenery } from './scenery.js';
 
 /** The shirts, mine and the rival's, when nobody says otherwise. figure.js KIT knows what else belongs to an id. */
@@ -212,17 +212,47 @@ class MatchView {
       g.setTransform(K, 0, 0, K, -cam.x * K, -cam.y * K); g.fillStyle = INK; g.fillRect(cam.x, cam.y, cam.w, cam.h); this.scenery.under(g, cam, this.f, this.t);
     }, mood === undefined ? null : { ...this.who(i), mood });
   }
+  goalFrame(i) { return headFrame(this.actors.men[i].j); }
+  prepareHands(i, gesture) { this.closeups.hands.prepare(this.closeups, this.who(i).person, gesture); }
+
   /** A shot of one man from near, over the whole stage: f.near = { i, shot, mood, kind, t }. */
   portrait(c, f) {
     const w = this.who(f.near.i), n = f.near; this.behind(n.i, n.shot);
     // (what lies over the top of the stage is measured once for a shot, and when the stage has changed)
     const key = `${n.shot} ${this.W} ${this.H}`; if (this.roofed !== key) { this.roofed = key; this.roof = this.cover ? Math.max(0, Math.min(this.H * 0.25, this.cover())) : 0; }
-    return this.closeups.draw(c, this.canvas.width, this.canvas.height, { ...n, ...w, top: this.roof * this.dpr }, this.reduced());
+    // The anchor is measured on the pitch, after solving this frame's joints and camera.
+    // Freeze it as the pitch disappears. Normalised coordinates also survive a DPR change.
+    let anchor;
+    if (n.gesture) {
+      const v = this.see, h = this.goalFrame(n.i), fresh = this.goalShot !== n.shot;
+      if (fresh || n.a < 1) {
+        const side = fresh ? h.side : this.anchor.side;
+        this.goalShot = n.shot;
+        this.anchor = { x: (h.x - v.x) / v.w, y: (h.y - v.y) / v.h, h: h.h / v.h, side, tilt: h.tilt };
+      }
+      anchor = this.anchor;
+    }
+    return this.closeups.draw(c, this.canvas.width, this.canvas.height, { ...n, ...w, anchor, top: this.roof * this.dpr }, this.reduced());
   }
   /** ... and while it comes or goes: laid over the match. */
   over(c, f) {
     const p = this.pass && this.pass.width === this.canvas.width && this.pass.height === this.canvas.height ? this.pass : (this.pass = this.sheet(this.canvas.width, this.canvas.height)), g = p && p.getContext('2d'); if (!g || !this.portrait(g, f)) return;
-    const a = f.near.a; c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = a * a * (3 - 2 * a); c.drawImage(p, 0, 0); c.globalAlpha = 1;
+    const a = f.near.a, goal = f.near.gesture;
+    const u = goal ? Math.max(0, Math.min(1, (a - 0.17) / 0.66)) : a;
+    c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = u * u * (3 - 2 * u); c.drawImage(p, 0, 0); c.globalAlpha = 1;
+    if (goal && a > 0 && a < 1) {
+      // A short focus pull hides the different eye spacing of the two drawings.
+      // Downsample once, with no full-size filter or synchronous pixel readback.
+      const h = 132, w = Math.round(h * p.width / p.height), focus = this.defocus;
+      const small = focus && focus.width === w ? focus : (this.defocus = this.sheet(w, h));
+      const blur = small && small.getContext('2d');
+      if (blur) {
+        blur.imageSmoothingQuality = 'high';
+        blur.filter = 'blur(1.8px)';
+        blur.drawImage(this.canvas, 0, 0, w, h);
+        c.globalAlpha = Math.sin(Math.PI * a) ** 2; c.drawImage(small, 3, 3, w - 6, h - 6, 0, 0, p.width, p.height); c.globalAlpha = 1;
+      }
+    }
   }
   /** The colour of the shirt man i wears (a keeper has one of his own). */
   shirtOf(i) { const p = this.teams && this.teams[Math.floor(i / N)].players[i % N]; return this.ink[Math.floor(i / N)][p && p.pos === 'GK' ? 1 : 0].shirt[0]; }
@@ -281,15 +311,23 @@ class MatchView {
       const list = this.order = this.order || [...A.men], has = f.ball.owner; for (const m of list) m.near = m.y + (m.i === has ? 1.6 : this.me >= 0 && m.i === f.ctl[this.me] ? 1.2 : 0); list.sort((a, b) => a.near - b.near);
       const held = B.mode[0] === 'h', gone = !(B.fast > 0) && Math.hypot(f.ball.vx, f.ball.vy) < 14;
       let done = false; const ball = () => { done = true; this.streak(c, B); drawBall(c, B.X, B.Y, Math.max(B.r, (BALL_PX * this.dpr) / K), B.m); };
+      const focus = f.near && f.near.gesture ? A.men[f.near.i] : null;
       for (const m of list) {
         const his = m.i === has;
         if (!done && (his ? !A.before(m) : !held && B.y < m.y - 1.2)) ball();
         const hides = done && !his && Math.abs(B.X - m.x - m.shx) < 1.7 && B.Y > m.y - 6.8 && B.Y < m.y + 0.4;
         m.hid = hides && gone ? (m.hid || 0) + this.dt : 0; m.clear = Math.max(0, Math.min(1, (m.clear || 0) + (m.hid > 120 ? 1 : -1) * (this.dt / 160)));
-        if (!m.unseen) this.man(c, m, K);
+        if (!m.unseen && m !== focus) this.man(c, m, K);
         if (his && held && !done) ball();
       }
       if (!done) ball();
+      if (focus) {
+        // Preserve the pitch lines and the other men behind him, with no second face in the blur.
+        this.closeups.behind(f.near.shot, this.canvas.width, this.canvas.height, (g) => {
+          g.drawImage(this.canvas, 0, 0, g.canvas.width, g.canvas.height);
+        });
+        this.man(c, focus, K);
+      }
     }
     this.scenery.over(c, v, at, this.t);
     // the last seconds of a close match: the edges of the picture grow dark, what is played stays as it is

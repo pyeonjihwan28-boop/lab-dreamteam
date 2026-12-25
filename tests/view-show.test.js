@@ -1,7 +1,9 @@
 // The stories round the play (view/show.js) and the film they are told with (view/tape.js). node tests/view-show.test.js
 import assert from 'node:assert/strict';
 import { FIELD, N, STOPS, createMatch, frameOf, liveTeam, statsOf, step } from '../game/live-sim.js';
-import { END_S, GOAL_S, createShow, goalWord, manWord, placeName, powerOf, starOf } from '../game/view/show.js';
+import { END_S, GOAL_S, createShow, goalGesture, goalWord, manWord, placeName, powerOf, starOf } from '../game/view/show.js';
+import { goalPlace, wrist } from '../game/view/goal-hands.js';
+import { leadOf } from '../game/view/title.js';
 import { Tape } from '../game/view/tape.js';
 import { VENUES } from '../game/view/venues.js';
 
@@ -25,6 +27,57 @@ function run(seed, look, o = {}) {
   return { ...s, st };
 }
 const goalSeed = [4, 10, 14].find((seed) => { const st = createMatch({ seed, ai: [true, true] }); while (st.phase !== 'over' && !st.goals.length) step(st, []); return st.goals.length; });
+
+test('the score decides how to celebrate, including goals that are also personal milestones', () => {
+  for (const side of [0, 1]) {
+    const a = { side, slot: 2 }, b = { side: 1 - side, slot: 3 };
+    assert.equal(goalGesture([a]), 'one');
+    assert.equal(goalGesture([b, a]), 'pump');
+    assert.equal(goalGesture([b, a, a]), 'roar');
+    assert.equal(goalGesture([a, b, b, b, a]), 'hurry');
+    assert.equal(goalGesture([a, a]), 'two');
+    assert.equal(goalGesture([a, a, a]), 'three');
+    assert.equal(goalGesture([a, { ...a, slot: 4 }]), 'wave');
+    assert.equal(goalGesture([a, b, a], true), 'roar');
+  }
+});
+
+test('the goal photo starts on the pitch, with two pulls before the replay', () => {
+  const frame = { x: 0.55, y: 0.48, h: 0.445, side: -1, tilt: 0.09 };
+  for (const [w, h] of [[1366, 768], [844, 390], [390, 844]]) {
+    const at = goalPlace(frame, w, h, 0, 0, 'roar');
+    assert.deepEqual(at, { x: w * frame.x, y: h * frame.y, size: h * frame.h, side: -1, tilt: frame.tilt });
+  }
+  for (const time of [0.4, 0.69]) {
+    const pull = wrist('hurry', time);
+    assert.equal(pull.flex, 1);
+    assert.ok(pull.x < wrist('hurry', time - 0.14).x && pull.y > wrist('hurry', time - 0.14).y);
+  }
+  assert.ok(wrist('roar', 0.43).y > wrist('roar', 0.32).y);
+  assert.ok(wrist('roar', 0.75).y > wrist('roar', 0.61).y);
+  assert.ok(GOAL_S.pic + 0.79 < GOAL_S.joy - leadOf('full'));
+});
+
+test('the score selects both the hand strip and the expression. A late photo must not pop in', () => {
+  const a = { side: 0, slot: 0 }, b = { side: 1, slot: 0 };
+  for (const [goals, action, expression] of [[[b, b, a], 'hurry', 'focus'], [[b, a, a], 'roar', 'joy']]) {
+    const { show, view } = stage(), f = { ...frameOf(createMatch({ seed: 4 })), tick: 0, phase: 'goal', events: [], goals };
+    let prepared, fetched, ready = false;
+    Object.assign(view, { soon() {}, prepareHands: (i, act) => { prepared = act; }, canNear: () => true, nearing: (i, mood) => { fetched = mood; }, pictured: () => ready, goalFrame: () => ({ x: 81, y: 49, h: 1.4 }) });
+    view.setFrame(f); show.begin(f); show.goal.said = true;
+    assert.deepEqual([prepared, fetched], [action, expression]);
+    const stepAt = (time) => show.scored({ ...f, tick: time * 60 }, time * 1000, 1 / 60);
+    assert.equal(stepAt(2.33).near, null);
+    ready = true;
+    assert.equal(stepAt(2.4).near, null);
+    const d = stepAt(2.6);
+    assert.equal(d.near.gesture, action);
+    assert.equal(d.near.mood, expression);
+    assert.equal(d.near.a, 0);
+    assert.equal(stepAt(2.9).near.a, 1);
+  }
+});
+
 
 test('before the whistle the picture comes down to the kick-off within the stop, and may be cut short', () => {
   let story = 0, end = null, first = null, was = null, jump = 0;

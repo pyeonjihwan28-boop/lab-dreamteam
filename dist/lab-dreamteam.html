@@ -34319,6 +34319,13 @@ function choose(h, v, k, calm = false) {
 const NECK_LEN = 0.265, OUTWARD = ((END - 2 - MIDDLE) * HEAD_H) / TALL / (NECK_LEN * 0.92);
 // where the head of the man that is being printed lies (one man at a time)
 let head = null, view = 0, edge = null, tip = 0, lean = 0, leans = 0, sway = 0, ca = 1, sa = 0, q = 1, mx = 0, my = 0, foot = END, bare = END, near = 1;
+// Same pivot as the printed head, also available before painting for the goal camera.
+function headFrame(j) {
+  const dx = j.x[3] - j.x[1], dy = j.y[3] - j.y[1], roll = j.roll || 0;
+  const x = j.x[1] + (dx * Math.cos(roll) - dy * Math.sin(roll)) * OUTWARD;
+  const y = j.y[1] + (dy * Math.cos(roll) + dx * Math.sin(roll)) * OUTWARD;
+  return { x, y, h: HEAD_H * j.u, side: (Math.abs(j.hx) > 0.05 ? j.hx : j.fx) < 0 ? -1 : 1, tilt: (j.lean || 0) / DEG };
+}
 /** Looks once where his head is: j his joints, h the head, px device pixels a metre of the pitch. */
 function aimHead(j, h, px) {
   const u = j.u, vx = (j.x[3] - j.x[1]) / u, vy = (j.y[3] - j.y[1]) / u, wide = Math.min(1, Math.abs(vx) / NECK_LEN), len = Math.hypot(vx, vy) / NECK_LEN;
@@ -34463,7 +34470,7 @@ function strap(c, skin, x0, y0, x1, y1, wide, dark) {
   c.restore();
 }
 
-return { viewOf, headLight, HEAD_H, headOf, headComing, warmHeads, sharpHead, isSharp, aimHead, underChin, neckSeen, headFace, headChin, inksFrom, skinOf, nearSkin, strap };
+return { viewOf, headLight, HEAD_H, headOf, headComing, warmHeads, sharpHead, isSharp, headFrame, aimHead, underChin, neckSeen, headFace, headChin, inksFrom, skinOf, nearSkin, strap };
 });
 
 // ---- ./view/between.js ----
@@ -35331,7 +35338,7 @@ __def("./version.js", function () {
 'use strict';
 // version.js - written by tools/stamp-version.mjs; do not edit by hand. The version of the files in game/
 // (update.js compares it with version.json on the server).
-const VERSION = 'e12ce907bb90';
+const VERSION = '8136af0d087f';
 
 return { VERSION };
 });
@@ -39161,7 +39168,7 @@ const { Closeups, kitOf, sheetOf } = __req("./view/closeup.js");
 const { FRAMES } = __req("./view/direct.js");
 const { BALL_PX, KY, MAN, SHADE_W, drawBall, drawMan, inksOf, shadeMan, shadowsAt } = __req("./view/figure.js");
 const { pitchLines } = __req("./view/ground.js");
-const { headOf, isSharp, sharpHead } = __req("./view/heads.js");
+const { headFrame, headOf, isSharp, sharpHead } = __req("./view/heads.js");
 const { createScenery } = __req("./view/scenery.js");
 
 /** The shirts, mine and the rival's, when nobody says otherwise. figure.js KIT knows what else belongs to an id. */
@@ -39355,17 +39362,47 @@ class MatchView {
       g.setTransform(K, 0, 0, K, -cam.x * K, -cam.y * K); g.fillStyle = INK; g.fillRect(cam.x, cam.y, cam.w, cam.h); this.scenery.under(g, cam, this.f, this.t);
     }, mood === undefined ? null : { ...this.who(i), mood });
   }
+  goalFrame(i) { return headFrame(this.actors.men[i].j); }
+  prepareHands(i, gesture) { this.closeups.hands.prepare(this.closeups, this.who(i).person, gesture); }
+
   /** A shot of one man from near, over the whole stage: f.near = { i, shot, mood, kind, t }. */
   portrait(c, f) {
     const w = this.who(f.near.i), n = f.near; this.behind(n.i, n.shot);
     // (what lies over the top of the stage is measured once for a shot, and when the stage has changed)
     const key = `${n.shot} ${this.W} ${this.H}`; if (this.roofed !== key) { this.roofed = key; this.roof = this.cover ? Math.max(0, Math.min(this.H * 0.25, this.cover())) : 0; }
-    return this.closeups.draw(c, this.canvas.width, this.canvas.height, { ...n, ...w, top: this.roof * this.dpr }, this.reduced());
+    // The anchor is measured on the pitch, after solving this frame's joints and camera.
+    // Freeze it as the pitch disappears. Normalised coordinates also survive a DPR change.
+    let anchor;
+    if (n.gesture) {
+      const v = this.see, h = this.goalFrame(n.i), fresh = this.goalShot !== n.shot;
+      if (fresh || n.a < 1) {
+        const side = fresh ? h.side : this.anchor.side;
+        this.goalShot = n.shot;
+        this.anchor = { x: (h.x - v.x) / v.w, y: (h.y - v.y) / v.h, h: h.h / v.h, side, tilt: h.tilt };
+      }
+      anchor = this.anchor;
+    }
+    return this.closeups.draw(c, this.canvas.width, this.canvas.height, { ...n, ...w, anchor, top: this.roof * this.dpr }, this.reduced());
   }
   /** ... and while it comes or goes: laid over the match. */
   over(c, f) {
     const p = this.pass && this.pass.width === this.canvas.width && this.pass.height === this.canvas.height ? this.pass : (this.pass = this.sheet(this.canvas.width, this.canvas.height)), g = p && p.getContext('2d'); if (!g || !this.portrait(g, f)) return;
-    const a = f.near.a; c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = a * a * (3 - 2 * a); c.drawImage(p, 0, 0); c.globalAlpha = 1;
+    const a = f.near.a, goal = f.near.gesture;
+    const u = goal ? Math.max(0, Math.min(1, (a - 0.17) / 0.66)) : a;
+    c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = u * u * (3 - 2 * u); c.drawImage(p, 0, 0); c.globalAlpha = 1;
+    if (goal && a > 0 && a < 1) {
+      // A short focus pull hides the different eye spacing of the two drawings.
+      // Downsample once, with no full-size filter or synchronous pixel readback.
+      const h = 132, w = Math.round(h * p.width / p.height), focus = this.defocus;
+      const small = focus && focus.width === w ? focus : (this.defocus = this.sheet(w, h));
+      const blur = small && small.getContext('2d');
+      if (blur) {
+        blur.imageSmoothingQuality = 'high';
+        blur.filter = 'blur(1.8px)';
+        blur.drawImage(this.canvas, 0, 0, w, h);
+        c.globalAlpha = Math.sin(Math.PI * a) ** 2; c.drawImage(small, 3, 3, w - 6, h - 6, 0, 0, p.width, p.height); c.globalAlpha = 1;
+      }
+    }
   }
   /** The colour of the shirt man i wears (a keeper has one of his own). */
   shirtOf(i) { const p = this.teams && this.teams[Math.floor(i / N)].players[i % N]; return this.ink[Math.floor(i / N)][p && p.pos === 'GK' ? 1 : 0].shirt[0]; }
@@ -39424,15 +39461,23 @@ class MatchView {
       const list = this.order = this.order || [...A.men], has = f.ball.owner; for (const m of list) m.near = m.y + (m.i === has ? 1.6 : this.me >= 0 && m.i === f.ctl[this.me] ? 1.2 : 0); list.sort((a, b) => a.near - b.near);
       const held = B.mode[0] === 'h', gone = !(B.fast > 0) && Math.hypot(f.ball.vx, f.ball.vy) < 14;
       let done = false; const ball = () => { done = true; this.streak(c, B); drawBall(c, B.X, B.Y, Math.max(B.r, (BALL_PX * this.dpr) / K), B.m); };
+      const focus = f.near && f.near.gesture ? A.men[f.near.i] : null;
       for (const m of list) {
         const his = m.i === has;
         if (!done && (his ? !A.before(m) : !held && B.y < m.y - 1.2)) ball();
         const hides = done && !his && Math.abs(B.X - m.x - m.shx) < 1.7 && B.Y > m.y - 6.8 && B.Y < m.y + 0.4;
         m.hid = hides && gone ? (m.hid || 0) + this.dt : 0; m.clear = Math.max(0, Math.min(1, (m.clear || 0) + (m.hid > 120 ? 1 : -1) * (this.dt / 160)));
-        if (!m.unseen) this.man(c, m, K);
+        if (!m.unseen && m !== focus) this.man(c, m, K);
         if (his && held && !done) ball();
       }
       if (!done) ball();
+      if (focus) {
+        // Preserve the pitch lines and the other men behind him, with no second face in the blur.
+        this.closeups.behind(f.near.shot, this.canvas.width, this.canvas.height, (g) => {
+          g.drawImage(this.canvas, 0, 0, g.canvas.width, g.canvas.height);
+        });
+        this.man(c, focus, K);
+      }
     }
     this.scenery.over(c, v, at, this.t);
     // the last seconds of a close match: the edges of the picture grow dark, what is played stays as it is
@@ -40192,7 +40237,7 @@ class Actors {
       // (whose ball was won by a tackle goes down every other time)
       m.left = br > 0; if (f.events.some((e) => e.name === 'steal' && e.extra === 1 && e.other === m.i && f.tick - e.tick < 8 && e.n % 2)) m.name = 'tumble';
     }
-    if (act.kind === 'cheer') m.name = act.as || this.joy(m, f, act.v || 0);
+    if (act.kind === 'cheer') m.name = !act.v && f.reaction === 'hurry' ? 'wings' : act.as || this.joy(m, f, act.v || 0);
     if (act.kind === 'sad') m.name = act.as || (m.gk ? 'sit' : ['hips', 'head', 'bent', 'slump'][(hash(`sad${f.goals.length}`) + m.i) % 4]);
     m.wasLeft = m.left;
     if (act.kind === 'dive') {
@@ -40293,6 +40338,20 @@ class Actors {
     if (name === 'skill') this.trick(m, q, act.t / act.len, act.v || 0);
     else if (show) { const T = { fist: 0.66, wings: 1.2, arms: 0.55, sky: 1.5, knees: 0.9, hug: 1, hips: 2.8, head: 2.6, bent: 2.2, slump: 3, sit: 2.4 }[name], n = name === 'knees' && act.t < 0.75 ? 'arms' : name; if (name === 'knees') { if (n === 'arms') { taken[0] = taken[1] = false; } if (m.was !== n) { m.cut = true; m.was = n; } } lay(n, frac(act.t / T + (act.v ? m.seed : 0)), q); for (const s of [LEFT, RIGHT]) if (!taken[s]) { const o = FOOT[s], ft = m.feet[s]; q[o[0]] = ft.f; q[o[1]] = ft.r; q[o[2]] = ft.z; q[o[3]] = ft.h; q[o[4]] = ft.y; } }
     else if (name) lay(name, u, q, { left: m.left, w: meet ? smooth(1 + u) * 0.85 : kind === 'charge' && !on ? 0.6 : 1 });
+    // Finish the turn with elbows down, ready to lift the hands into the close-up.
+    const scorer = f.reaction && this.party && this.party.who === m.i, hurry = scorer && f.reaction === 'hurry';
+    if (scorer && (f.face || hurry)) {
+      const a = smooth((hurry ? this.party.t : f.turn) / 0.48);
+      const lift = !f.near && f.turn > 0.7 ? smooth((f.turn - 0.7) / 0.28) : 0;
+      const pull = 0.5 - 0.5 * Math.cos(Math.max(0, f.turn - 0.7) * 18);
+      for (const [arm, out, elbow] of [[A.la, A.lo, A.le], [A.ra, A.ro, A.re]]) {
+        const up = arm === A.la || f.reaction === 'roar' ? lift : 0;
+        q[arm] = lerp(q[arm], 0.12 + up * (hurry ? 1.14 + 0.48 * pull : 1.76 - 0.48 * pull), a);
+        q[out] = lerp(q[out], 0.34 + up * 0.4, a);
+        q[elbow] = lerp(q[elbow], 1.18 + up * (hurry ? 0.75 * pull : 0.4), a);
+      }
+      q[A.nod] *= 1 - a; q[A.lean] = lerp(q[A.lean], 0.12, a);
+    }
     if (KICKS.has(kind) && u < 0 && act.hit < 0.12) armsOn(m, name, q, m.left); else m.mo.arms = false;
     if (KICKS.has(kind)) through(m, q, u, wrap(facing(act.dir) - m.a), Math.hypot(f.ball.vx, f.ball.vy));
     if (KICKS.has(kind) || kind === 'punt') this.boot(m, q, u, act, f); else if (kind === 'tackle' || kind === 'slide' || kind === 'block' || name === 'trap') this.boot(m, q, u, act, f, true);
@@ -40324,9 +40383,10 @@ class Actors {
     // (who has been glad stays so as long as the match stands: his arms come down before the picture leaves him, and with them his smile went out like a lamp; the user's "웃다가 기본 표정으로 바뀌어서 이상", 2026-12-25)
     const stands = (f.phase === 'goal' || f.phase === 'over') && !f.story; if (kind === 'cheer') m.glad = stands; else if (!stands || kind === 'sad') m.glad = false;
     m.j.glad = kind === 'cheer' || m.glad || m.mood === 'joy' ? 1 : 0;
+    if (hurry) m.j.glad = 0;
     solve(p, m.x + m.shx, m.y + m.shy, m.a, m.j, { tall: m.look.tall, wide: m.look.wide, hands: m.handW > 0.01 ? m.hands : null });
     m.poise(dt, act, u, air, this.reduced());
-    const o = this.about, own = f.ball.owner, play = f.phase === 'play'; o.act = act; o.glad = m.j.glad; o.mood = m.mood; o.effort = m.effort; o.tired = m.tired; o.ready = m.gk && !act ? m.set : 0; o.aims = f.phase === 'pens' && f.ctl.includes(m.i); o.waits = f.phase === 'ready'; o.meets = !!meet; o.near = own === m.i && play ? clamp((46 - Math.hypot((m.side ? 0 : FIELD.w) - m.x, FIELD.h / 2 - m.y)) / 14, 0, 1) : 0; o.turns = Math.abs(m.eyes.head[1]);
+    const o = this.about, own = f.ball.owner, play = f.phase === 'play'; o.act = hurry ? null : act; o.glad = m.j.glad; o.mood = hurry ? 'focus' : m.mood; o.effort = m.effort; o.tired = m.tired; o.ready = m.gk && !act ? m.set : 0; o.aims = f.phase === 'pens' && f.ctl.includes(m.i); o.waits = f.phase === 'ready'; o.meets = !!meet; o.near = own === m.i && play ? clamp((46 - Math.hypot((m.side ? 0 : FIELD.w) - m.x, FIELD.h / 2 - m.y)) / 14, 0, 1) : 0; o.turns = Math.abs(m.eyes.head[1]);
     o.open = play && own >= 0 && own !== m.i && !m.gk && Math.floor(own / N) === m.side && Math.hypot(f.ball.x - m.x, f.ball.y - m.y) < 42; m.mien.go(dt, o, this.reduced());
     if (KICKS.has(kind)) this.bring(m, act, u, m.left ? JOINT.LT : JOINT.RT, BALL_R + 0.12); else if (kind === 'header') this.bring(m, act, u, JOINT.HEAD, BALL_R + 0.5);
   }
@@ -41683,6 +41743,7 @@ __def("./view/closeup.js", function () {
 // A sheet is fetched only when a close-up may come, unpacked and dyed beside the page (a worker), handed over picture by picture, and let go soon after it was seen.
 
 const { CLOSEUPS } = __req("./closeups-list.js");
+const { GoalHands, goalPlace } = __req("./view/goal-hands.js");
 const { stepper } = __req("./view/closeup-step.js");
 
 /** How a shot is framed: head = the height of the head in the picture's height, never wider than `wide` of its width; eyes = how far down they stand, `low` at the most (a little lower on a very tall stage, so that his shoulders are seen). */
@@ -41802,6 +41863,7 @@ const kitOf = (ink) => ({ shirt: rgb(ink.shirt[0]), ink: rgb(ink.ink[0]), trim: 
  */
 class Closeups {
   constructor({ doc = globalThis.document, list = CLOSEUPS, sheet, now = () => performance.now() } = {}) {
+    this.hands = new GoalHands();
     const win = (doc && doc.defaultView) || globalThis; Object.assign(this, { doc, win, list, sheet, now }); this.files = new Map(); this.sets = new Map(); this.missed = new Map(); this.step = undefined; this.back = null; this.id = 0; this.worker = undefined; this.dead = false;
     // (a page opened from the disk may not read a file beside it, the one-file game has none: nobody is shown from near there)
     this.can = typeof win.fetch === 'function' && typeof win.createImageBitmap === 'function' && /^https?:/.test(String(doc && doc.baseURI));
@@ -41911,13 +41973,25 @@ class Closeups {
   draw(c, W, H, near, calm = false) {
     const s = this.sets.get(this.key(near.person, near.mood, near.kit)); if (!s || !s.ready) return false;
     // (seen: it goes soon after this shot)
-    s.at = this.now() - KEEP.ms + KEEP.seen; const e = s.e, at = placeOf(e, W, H, near.kind, near.t, calm, { long: near.s, top: near.top }), look = e.look || 1, q = pairOf(e, near.t);
+    s.at = this.now() - KEEP.ms + KEEP.seen; const e = s.e;
+    const goal = near.anchor && !calm && goalPlace(near.anchor, W, H, near.top || 0, near.t, near.gesture);
+    const look = goal ? goal.side : e.look || 1, scale = goal && goal.size / e.head[2];
+    const at = goal ? { x: -e.head[0] * scale, y: -e.head[1] * scale, s: scale } : placeOf(e, W, H, near.kind, near.t, calm, { long: near.s, top: near.top });
+    const pace = near.gesture === 'roar' ? 1.17 : near.gesture === 'hurry' ? 1.12 : 1;
+    const q = pairOf(e, near.t * pace);
     c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1; c.imageSmoothingEnabled = true;
-    if (this.back) { const m = 1 - 1 / BACK.room, go = calm ? 0 : BEHIND * near.t, big = BACK.room * (1 + go * 0.5 + NEARER.back * nearer(near.t, calm, near.s)), bw = W * big, bh = H * big; c.drawImage(this.back.pic, (W - bw) / 2 - Math.min(m / 2, go) * W * look, (H - bh) / 2, bw, bh); } else { c.fillStyle = '#101614'; c.fillRect(0, 0, W, H); }
+    if (goal && this.back) {
+      const k = 1 + 0.11 * nearer(near.t, false, near.s);
+      c.drawImage(this.back.pic, goal.x * (1 - k), goal.y * (1 - k), W * k, H * k);
+    } else if (this.back) { const m = 1 - 1 / BACK.room, go = calm ? 0 : BEHIND * near.t, big = BACK.room * (1 + go * 0.5 + NEARER.back * nearer(near.t, calm, near.s)), bw = W * big, bh = H * big; c.drawImage(this.back.pic, (W - bw) / 2 - Math.min(m / 2, go) * W * look, (H - bh) / 2, bw, bh); } else { c.fillStyle = '#101614'; c.fillRect(0, 0, W, H); }
     const was = c.imageSmoothingQuality, w = e.w * at.s, h = e.h * at.s; c.imageSmoothingQuality = 'high';
+    if (goal) {
+      c.save(); c.translate(goal.x, goal.y); c.rotate(goal.tilt); c.scale(goal.side * (e.look || 1), 1);
+    }
     const one = s.pics[q.a], two = s.pics[q.b], u = q.u < 0.02 ? 0 : q.u, mid = u && s.move ? this.between(one, two, u, q.a, e.n - 1, s.move, [e.reach / e.w, e.reach / e.h]) : null;
     // (without the graphics card: one picture after the other, laid over each other for a moment only, for two at once show everything double)
     if (mid) c.drawImage(mid, at.x, at.y, w, h); else { const v = Math.max(0, Math.min(1, (u - 0.35) / 0.3)); c.drawImage(v < 1 ? one : two, at.x, at.y, w, h); if (v > 0 && v < 1) { c.globalAlpha = v; c.drawImage(two, at.x, at.y, w, h); c.globalAlpha = 1; } }
+    if (goal) { c.restore(); this.hands.draw(c, goal, W, H, near.gesture, near.t); }
     c.imageSmoothingQuality = was; return true;
   }
   tidy() {
@@ -41945,6 +42019,92 @@ const CLOSEUPS = Object.freeze({
 });
 
 return { CLOSEUPS };
+});
+
+// ---- ./view/goal-hands.js ----
+__def("./view/goal-hands.js", function () {
+'use strict';
+// Transparent forearms rendered from the card player's rig. Six columns, eight stages of
+// finger flexion / wrist turn. All motion below is in units of the on-screen head height.
+const { skinFace } = __req("./faces.js");
+
+const COLUMN = { roar: 0, pump: 0, hurry: 1, one: 2, two: 3, three: 4, wave: 5 };
+const ease = (t) => { const u = Math.max(0, Math.min(1, t)); return u * u * (3 - 2 * u); };
+const pulse = (t, rise, peak, end) => ease((t - rise) / (peak - rise)) - ease((t - peak) / (end - peak));
+
+/** Use the actual location, scale and lean from the end of the push on the pitch.
+ * Keep the same horizontal axis. Give the hands room alongside the face on narrow screens. */
+function goalPlace(frame, W, H, top, t, gesture) {
+  const start = frame.h * H, room = Math.min((H - top) * 0.56, W * 0.59);
+  const u = ease((t - 0.08) / 0.84), beat = gesture === 'roar' ? pulse(t, 0.26, 0.41, 0.56) + 0.6 * pulse(t, 0.6, 0.74, 0.93) : 0;
+  const size = start + (Math.max(start, room) - start) * u + start * 0.025 * beat;
+  const y = frame.y * H, up = Math.max(top + size * 0.57, H * 0.37, H - 1.27 * size);
+  return { x: frame.x * W, y: y + (up - y) * u + size * beat * 0.045, size, side: frame.side, tilt: frame.tilt * (1 - ease(t / 0.42)) };
+}
+
+/** Wrist centre (x away from the face, y down), angle, finger phase and foreshortening.
+ * The two pulls of the hands finish before the replay covers the scorer. */
+function wrist(gesture, sec) {
+  const t = Math.max(0, sec), rest = ease((t - 1.28) / 0.52);
+  const lift = ease((t - 0.05) / (gesture === 'hurry' ? 0.21 : 0.28)) - rest;
+  if (gesture === 'hurry') {
+    const curl = pulse(t, 0.26, 0.4, 0.54) + pulse(t, 0.55, 0.69, 0.88);
+    return { x: 0.84 - 0.02 * lift - 0.09 * curl, y: 1.98 - 1.49 * lift + 0.18 * curl, angle: -0.08 - 0.19 * curl, flex: curl, scale: 1.14 - 0.15 * curl };
+  }
+  if (gesture === 'roar' || gesture === 'pump') {
+    const pull = pulse(t, 0.28, 0.43, 0.61) + (gesture === 'roar' ? 0.85 * pulse(t, 0.6, 0.75, 0.98) : 0);
+    return { x: 0.74 + 0.045 * lift - 0.1 * pull, y: 1.89 - 1.77 * lift + 0.41 * pull, angle: -0.14 - 0.19 * pull, flex: ease(t / 0.3) - 0.22 * rest, scale: 1.03 };
+  }
+  const wave = gesture === 'wave' ? Math.sin((t - 0.36) * 13) * lift : 0;
+  return { x: 0.76 + 0.06 * wave, y: 2.1 - 1.63 * lift + 0.045 * Math.sin(t * 9), angle: 0.07 + 0.23 * wave, flex: lift, scale: 1 };
+}
+
+class GoalHands {
+  constructor() { this.id = 0; }
+  prepare(c, person, gesture) {
+    const id = ++this.id, col = COLUMN[gesture];
+    this.strip = null;
+    if (!c.has(person, gesture === 'hurry' ? 'focus' : 'joy') || col === undefined) return;
+    // Decode only on goals. Keep one tinted strip and share the compressed sheet between goals.
+    c.file('view/goal-hands-e46a1761.webp').then((blob) => c.win.createImageBitmap(blob, col * 180, 0, 180, 4032)).then((pic) => {
+      try {
+        if (c.dead || id !== this.id) return;
+        const strip = c.sheet(180, 4032), g = strip.getContext('2d');
+        g.drawImage(pic, 0, 0);
+        const skin = skinFace(person);
+        if (skin) {
+          g.globalCompositeOperation = 'source-atop';
+          g.fillStyle = skin.shade;
+          g.globalAlpha = 0.12;
+          g.fillRect(0, 0, 180, 4032);
+        }
+        this.strip = strip;
+      } finally { pic.close(); }
+    }).catch(() => {}); // A missing hand sheet must never hold up a goal.
+  }
+
+  draw(c, place, W, H, gesture, t) {
+    if (!this.strip || t > 1.9) return;
+    const { x, y, size, side } = place, col = COLUMN[gesture];
+    const arm = (dir, sec) => {
+      const p = wrist(gesture, sec), room = (dir > 0 ? W - x : x) / size;
+      const fit = Math.max(0, Math.min(1, room / 0.98)), unit = size * p.scale * fit / (24 * 9);
+      const wx = x + dir * size * Math.min(p.x, room - 0.22 * fit);
+      const wy = y + size * (p.y - (1 - fit) * 0.24);
+      c.save(); c.translate(wx, wy); c.scale(dir, 1); c.rotate(p.angle);
+      // Leave the elbow below the crop, even when the fist is high.
+      const length = Math.max(unit, (H - wy + 0.12 * size) / 222);
+      const row = Math.round(7 * p.flex), left = (col >= 3 ? 117 : 90) * unit;
+      c.drawImage(this.strip, 0, row * 504, 180, 198, -left, -198 * unit, 180 * unit, 198 * unit);
+      c.drawImage(this.strip, 0, row * 504 + 198, 180, 300, -left, -0.5, 180 * unit, 300 * length + 0.5);
+      c.restore();
+    };
+    if (gesture === 'roar') arm(-side, t - 0.035);
+    arm(side, t);
+  }
+}
+
+return { goalPlace, wrist, GoalHands };
 });
 
 // ---- ./view/closeup-step.js ----
@@ -43599,7 +43759,7 @@ const { FORMATIONS } = __req("./data.js");
 const { STADIUMS } = __req("./league-data.js");
 const { FIELD, N, SHOTS, STOPS, TICK_HZ, bestPlayer, shirtNo } = __req("./live-sim.js");
 const Stats = __req("./live-stats.js");
-const { BACK_S, Director, FRAMES, GO, GREAT, Glide, HELD, PICTURE, WAYS, WIPE_S, hasCrowd, isCalm, isNear, wayFor, worthOf } = __req("./view/direct.js");
+const { BACK_S, Director, GO, GREAT, Glide, HELD, PICTURE, WAYS, WIPE_S, hasCrowd, isCalm, isNear, wayFor, worthOf } = __req("./view/direct.js");
 const { Tape } = __req("./view/tape.js");
 const { SIGN, Title, WORD, leadOf, placeAt, titleOf } = __req("./view/title.js");
 
@@ -43608,7 +43768,7 @@ const { SIGN, Title, WORD, leadOf, placeAt, titleOf } = __req("./view/title.js")
  * his number), from `face` on he turns round to us and the picture goes near a second time, to his head and shoulders, whoever scored (the user's
  * "득점시 2차 카메라 확대도 다시 넣어", 2026-12-24, and "2차 확대 될때 자연스럽게 뒤 돌아보게"), a cut, the replay until the end of the stop.
  */
-const GOAL_S = Object.freeze({ hit: 0.45, face: 1.8, pic: 2.45, joy: 3.75, cut: WIPE_S });
+const GOAL_S = Object.freeze({ hit: 0.45, face: 1.62, pic: 2.32, joy: 3.75, cut: WIPE_S });
 /** The picture of the close-up is at least so wide and so high (m), and its middle so far under the middle of his head. */
 const FACE = Object.freeze({ w: 8, h: 7.2, under: 1.1 });
 /** The parts of the end (s): winners and losers, then the best man. */
@@ -43656,6 +43816,19 @@ function manWord(goals) {
   return n === 3 ? '해트트릭' : n === 2 ? '멀티골' : n > 3 ? `${n}골` : '';
 }
 
+
+// The score takes precedence over a personal milestone. Both screens use the same goal history.
+function goalGesture(goals, over = false) {
+  const result = goalWord(goals, over);
+  if (result === '만회골') return 'hurry';
+  if (result === '역전골' || result === '결승골') return 'roar';
+  if (result === '동점골') return 'pump';
+  const personal = manWord(goals);
+  if (personal === '해트트릭') return 'three';
+  if (personal === '멀티골') return 'two';
+  if (result === '선제골') return 'one';
+  return result === '추가골' ? 'wave' : 'pump';
+}
 
 const LAYER = `<div class="sh-in"></div><div class="sh-strap" hidden></div>${SIGN}<p class="sh-chip" hidden></p><p class="sh-count num" hidden></p><p class="sh-skip" hidden>아무 키나 누르면 건너뛰기</p><i class="sh-wipe"></i>${WORD}`;
 const LAYER_TOUCH = LAYER.replace('아무 키나 누르면', '화면을 누르면');
@@ -43971,9 +44144,10 @@ class Show {
   begin(f) {
     const ev = f.events.filter((e) => e.name === 'goal' || e.name === 'own').pop(), last = f.goals[f.goals.length - 1], side = last ? last.side : ev ? ev.extra : 0;
     const own = !!last && last.slot < 0, who = last ? (own ? (1 - side) * N - last.slot - 1 : side * N + last.slot) : -1, tick = ev ? Math.min(ev.tick, f.tick) : f.tick;
-    this.goal = { tick, side, own, who, assist: ev && ev.name === 'goal' ? ev.other : -1, minute: last ? last.minute : 0, right: f.ball.x > FIELD.w / 2, eye: new Glide(this.view.eye()), said: false, film: null, again: this.again(f.goals), goals: f.goals };
+    const gesture = goalGesture(f.goals, !!f.et), mood = gesture === 'hurry' ? 'focus' : 'joy';
+    this.goal = { tick, side, own, who, gesture, mood, assist: ev && ev.name === 'goal' ? ev.other : -1, minute: last ? last.minute : 0, right: f.ball.x > FIELD.w / 2, eye: new Glide(this.view.eye()), said: false, film: null, again: this.again(f.goals), goals: f.goals };
     this.off('.sh-chip'); this.off('.sh-count'); this.box.dataset.story = 'goal';
-    if (!own && who >= 0 && this.view.soon && !this.reduced()) { this.view.soon(who, this.faceZoom()); this.soon(who, 'joy'); }
+    if (!own && who >= 0 && this.view.soon && !this.reduced()) { this.view.soon(who, this.faceZoom()); this.soon(who, mood); if (this.view.prepareHands) this.view.prepareHands(who, gesture); }
   }
   /** How near the picture goes for the face of the scorer. */
   faceZoom() { const s = this.view.size(); return Math.max(FACE.w / s.w, FACE.h / s.h); }
@@ -43986,15 +44160,36 @@ class Show {
     if (g.again && t >= GOAL_S.joy - leadOf('full') && !g.cut) { g.cut = true; this.titled(now + Math.max(0, GOAL_S.joy - t) * 1000, 'replay', { form: 'full' }); }
     if (g.again && t >= GOAL_S.joy) return this.replay(f, t - GOAL_S.joy, dt);
     if (this.reduced()) return f;
+    if (!g.own && g.who >= 0) f = { ...f, reaction: g.gesture, turn: t - GOAL_S.face };
     const eye = g.eye, home = { x: g.right ? FIELD.w - 6 : 6, y: FIELD.h / 2, zoom: Math.min(eye.zoom, close * 1.5) };
     if (t < GOAL_S.hit) return { ...f, cam: eye.go({ x: mix(eye.x, home.x, 0.4), y: eye.y, zoom: home.zoom }, dt, 0.5) };
     if (!g.own && g.who >= 0 && t >= GOAL_S.face) {
-      // (then his close-up over it, as in the director's stories; it is there until the word of the replay, or the cut, covers the stage)
-      const V = this.view, m = V.headOf(g.who), has = !!V.pictured && V.pictured(g.who, 'joy'), end = g.again ? GOAL_S.joy : STOPS.goal, shot = -1000 - g.goals.length;
-      if (has && t < GOAL_S.pic) V.behind(g.who, shot, 'joy');
-      if (has && !g.pic && t >= GOAL_S.pic && end - t > 0.7) g.pic = { i: g.who, shot, mood: 'joy', kind: 'face', from: t };
-      const P = has && g.pic, near = P ? { i: P.i, shot, mood: 'joy', kind: 'face', t: t - P.from, s: end - P.from, a: lim((t - P.from) / PICTURE.in, 0, 1) } : null, F = has ? FRAMES.face : null, s = V.size(), z = F ? Math.max(F.w / s.w, F.h / s.h) : this.faceZoom();
-      return { ...f, face: 1, near, cam: eye.go({ x: m.x + (F ? V.facing(g.who, 'joy') * 0.034 * s.w * z : 0), y: m.y + (F ? F.under : FACE.under), zoom: z }, dt, 0.26) };
+      const V = this.view, { mood, gesture } = g, has = V.pictured && V.pictured(g.who, mood);
+      const end = g.again ? GOAL_S.joy : STOPS.goal, s = V.size();
+      const { x, y, h = 1.45 } = V.goalFrame ? V.goalFrame(g.who) : V.headOf(g.who);
+      // Save the scorer's position in the last wide frame, including which side of the
+      // stage he occupies. Leave space for both arms if we started across the pitch.
+      if (!g.start) {
+        const dx = (x - eye.x) / (s.w * eye.zoom), dy = (y - eye.y) / (s.h * eye.zoom);
+        const room = Math.max(0, 0.5 - 0.57 * s.h / s.w);
+        g.start = { dx, dy, zoom: eye.zoom, left: lim(dx, -room, room), down: lim(dy, -0.044, 0.04) };
+      }
+      // Interpolate distance logarithmically and screen position independently. A late
+      // sheet gets the same approach as a warm one before the two images meet.
+      const start = g.start, u = smooth((t - GOAL_S.face) / (GOAL_S.pic - GOAL_S.face + 0.09));
+      if (has && g.ready === undefined && end - t > 0.88) g.ready = t;
+      const detail = has && g.ready !== undefined ? smooth((t - g.ready) / 0.18) : 0;
+      const tight = h / (0.445 * s.h);
+      const z = mix(this.faceZoom(), tight, detail), zoom = start.zoom * (z / start.zoom) ** u;
+      const cam = {
+        x: x - mix(start.dx, start.left * detail, u) * s.w * zoom,
+        y: y - mix(start.dy, start.down * detail, u) * s.h * zoom + FACE.under * u * (1 - detail), zoom,
+      };
+      if (detail > 0.99 && !g.pic && t >= GOAL_S.pic && end - t > 0.7) {
+        g.pic = { i: g.who, shot: -1000 - g.goals.length, mood, gesture, kind: 'face', from: t, s: end - t };
+      }
+      const P = has && g.pic, near = P ? { ...P, t: t - P.from, a: lim((t - P.from) / PICTURE.in, 0, 1) } : null;
+      return { ...f, face: 1, near, cam };
     }
     // (an own goal has nobody who runs: the picture stays with the goal, on whoever put it in it does not dwell)
     const i = against ? this.mine * N + N - 1 : g.own ? -1 : g.who, m = i >= 0 ? this.view.standsAt(i) : { x: home.x, y: home.y };
@@ -44171,7 +44366,7 @@ class Show {
   }
 }
 
-return { GOAL_S, END_S, TOLD_S, placeName, powerOf, starOf, goalWord, manWord, createShow };
+return { GOAL_S, END_S, TOLD_S, placeName, powerOf, starOf, goalWord, manWord, goalGesture, createShow };
 });
 
 // ---- ./view/tape.js ----

@@ -556,6 +556,13 @@ function choose(h, v, k, calm = false) {
 const NECK_LEN = 0.265, OUTWARD = ((END - 2 - MIDDLE) * HEAD_H) / TALL / (NECK_LEN * 0.92);
 // where the head of the man that is being printed lies (one man at a time)
 let head = null, view = 0, edge = null, tip = 0, lean = 0, leans = 0, sway = 0, ca = 1, sa = 0, q = 1, mx = 0, my = 0, foot = END, bare = END, near = 1;
+// Same pivot as the printed head, also available before painting for the goal camera.
+export function headFrame(j) {
+  const dx = j.x[3] - j.x[1], dy = j.y[3] - j.y[1], roll = j.roll || 0;
+  const x = j.x[1] + (dx * Math.cos(roll) - dy * Math.sin(roll)) * OUTWARD;
+  const y = j.y[1] + (dy * Math.cos(roll) + dx * Math.sin(roll)) * OUTWARD;
+  return { x, y, h: HEAD_H * j.u, side: (Math.abs(j.hx) > 0.05 ? j.hx : j.fx) < 0 ? -1 : 1, tilt: (j.lean || 0) / DEG };
+}
 /** Looks once where his head is: j his joints, h the head, px device pixels a metre of the pitch. */
 export function aimHead(j, h, px) {
   const u = j.u, vx = (j.x[3] - j.x[1]) / u, vy = (j.y[3] - j.y[1]) / u, wide = Math.min(1, Math.abs(vx) / NECK_LEN), len = Math.hypot(vx, vy) / NECK_LEN;

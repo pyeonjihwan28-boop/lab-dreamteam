@@ -449,7 +449,7 @@ export class Actors {
       // (whose ball was won by a tackle goes down every other time)
       m.left = br > 0; if (f.events.some((e) => e.name === 'steal' && e.extra === 1 && e.other === m.i && f.tick - e.tick < 8 && e.n % 2)) m.name = 'tumble';
     }
-    if (act.kind === 'cheer') m.name = act.as || this.joy(m, f, act.v || 0);
+    if (act.kind === 'cheer') m.name = !act.v && f.reaction === 'hurry' ? 'wings' : act.as || this.joy(m, f, act.v || 0);
     if (act.kind === 'sad') m.name = act.as || (m.gk ? 'sit' : ['hips', 'head', 'bent', 'slump'][(hash(`sad${f.goals.length}`) + m.i) % 4]);
     m.wasLeft = m.left;
     if (act.kind === 'dive') {
@@ -550,6 +550,20 @@ export class Actors {
     if (name === 'skill') this.trick(m, q, act.t / act.len, act.v || 0);
     else if (show) { const T = { fist: 0.66, wings: 1.2, arms: 0.55, sky: 1.5, knees: 0.9, hug: 1, hips: 2.8, head: 2.6, bent: 2.2, slump: 3, sit: 2.4 }[name], n = name === 'knees' && act.t < 0.75 ? 'arms' : name; if (name === 'knees') { if (n === 'arms') { taken[0] = taken[1] = false; } if (m.was !== n) { m.cut = true; m.was = n; } } lay(n, frac(act.t / T + (act.v ? m.seed : 0)), q); for (const s of [LEFT, RIGHT]) if (!taken[s]) { const o = FOOT[s], ft = m.feet[s]; q[o[0]] = ft.f; q[o[1]] = ft.r; q[o[2]] = ft.z; q[o[3]] = ft.h; q[o[4]] = ft.y; } }
     else if (name) lay(name, u, q, { left: m.left, w: meet ? smooth(1 + u) * 0.85 : kind === 'charge' && !on ? 0.6 : 1 });
+    // Finish the turn with elbows down, ready to lift the hands into the close-up.
+    const scorer = f.reaction && this.party && this.party.who === m.i, hurry = scorer && f.reaction === 'hurry';
+    if (scorer && (f.face || hurry)) {
+      const a = smooth((hurry ? this.party.t : f.turn) / 0.48);
+      const lift = !f.near && f.turn > 0.7 ? smooth((f.turn - 0.7) / 0.28) : 0;
+      const pull = 0.5 - 0.5 * Math.cos(Math.max(0, f.turn - 0.7) * 18);
+      for (const [arm, out, elbow] of [[A.la, A.lo, A.le], [A.ra, A.ro, A.re]]) {
+        const up = arm === A.la || f.reaction === 'roar' ? lift : 0;
+        q[arm] = lerp(q[arm], 0.12 + up * (hurry ? 1.14 + 0.48 * pull : 1.76 - 0.48 * pull), a);
+        q[out] = lerp(q[out], 0.34 + up * 0.4, a);
+        q[elbow] = lerp(q[elbow], 1.18 + up * (hurry ? 0.75 * pull : 0.4), a);
+      }
+      q[A.nod] *= 1 - a; q[A.lean] = lerp(q[A.lean], 0.12, a);
+    }
     if (KICKS.has(kind) && u < 0 && act.hit < 0.12) armsOn(m, name, q, m.left); else m.mo.arms = false;
     if (KICKS.has(kind)) through(m, q, u, wrap(facing(act.dir) - m.a), Math.hypot(f.ball.vx, f.ball.vy));
     if (KICKS.has(kind) || kind === 'punt') this.boot(m, q, u, act, f); else if (kind === 'tackle' || kind === 'slide' || kind === 'block' || name === 'trap') this.boot(m, q, u, act, f, true);
@@ -581,9 +595,10 @@ export class Actors {
     // (who has been glad stays so as long as the match stands: his arms come down before the picture leaves him, and with them his smile went out like a lamp; the user's "웃다가 기본 표정으로 바뀌어서 이상", 2026-12-25)
     const stands = (f.phase === 'goal' || f.phase === 'over') && !f.story; if (kind === 'cheer') m.glad = stands; else if (!stands || kind === 'sad') m.glad = false;
     m.j.glad = kind === 'cheer' || m.glad || m.mood === 'joy' ? 1 : 0;
+    if (hurry) m.j.glad = 0;
     solve(p, m.x + m.shx, m.y + m.shy, m.a, m.j, { tall: m.look.tall, wide: m.look.wide, hands: m.handW > 0.01 ? m.hands : null });
     m.poise(dt, act, u, air, this.reduced());
-    const o = this.about, own = f.ball.owner, play = f.phase === 'play'; o.act = act; o.glad = m.j.glad; o.mood = m.mood; o.effort = m.effort; o.tired = m.tired; o.ready = m.gk && !act ? m.set : 0; o.aims = f.phase === 'pens' && f.ctl.includes(m.i); o.waits = f.phase === 'ready'; o.meets = !!meet; o.near = own === m.i && play ? clamp((46 - Math.hypot((m.side ? 0 : FIELD.w) - m.x, FIELD.h / 2 - m.y)) / 14, 0, 1) : 0; o.turns = Math.abs(m.eyes.head[1]);
+    const o = this.about, own = f.ball.owner, play = f.phase === 'play'; o.act = hurry ? null : act; o.glad = m.j.glad; o.mood = hurry ? 'focus' : m.mood; o.effort = m.effort; o.tired = m.tired; o.ready = m.gk && !act ? m.set : 0; o.aims = f.phase === 'pens' && f.ctl.includes(m.i); o.waits = f.phase === 'ready'; o.meets = !!meet; o.near = own === m.i && play ? clamp((46 - Math.hypot((m.side ? 0 : FIELD.w) - m.x, FIELD.h / 2 - m.y)) / 14, 0, 1) : 0; o.turns = Math.abs(m.eyes.head[1]);
     o.open = play && own >= 0 && own !== m.i && !m.gk && Math.floor(own / N) === m.side && Math.hypot(f.ball.x - m.x, f.ball.y - m.y) < 42; m.mien.go(dt, o, this.reduced());
     if (KICKS.has(kind)) this.bring(m, act, u, m.left ? JOINT.LT : JOINT.RT, BALL_R + 0.12); else if (kind === 'header') this.bring(m, act, u, JOINT.HEAD, BALL_R + 0.5);
   }
