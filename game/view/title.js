@@ -33,7 +33,7 @@ export function phaseOf(form, s) {
 /** The same as places: { blade (parts of its width), word (parts of the stage's width), seen (0 .. 1, with motion reduced: nothing flies, it fades) }, or null. The word rides on the blade. */
 export function placeAt(form, s) {
   const u = phaseOf(form, s); if (u === null) return null;
-  const blade = u ? -AWAY * Math.sign(u) * Math.abs(u) ** 1.4 : 0; return { blade, word: blade * WIDE - s * DRIFT, seen: 1 - Math.abs(u) };
+  const blade = u ? -AWAY * Math.sign(u) * Math.abs(u) ** 1.4 : 0; return { blade, word: blade * WIDE - s * DRIFT, seen: 1 - Math.abs(u), far: Math.abs(u) };
 }
 
 /** The title that goes with a shot of the director: { kind, small } or null. A slow piece is a replay; a shot may name another one (title: 'hyperlab', small: '정하람 시점'). */
@@ -63,11 +63,18 @@ export class Title {
   put(p, calm = false) {
     const s = this.word.style, to = p ? (calm ? 'none' : `translateX(${(p.word * 100).toFixed(2)}%)`) : '', seen = p && calm ? p.seen.toFixed(3) : '';
     if (s.transform !== to) s.transform = to; if (s.opacity !== seen) s.opacity = seen;
+    // (how far it is from its place, 0 .. 1: highlight.css has the word come in wide and large and close up as it arrives, and open again as it leaves - the owner's "등장 애니메이션과 퇴장 애니메이션", 2026-12-25)
+    if (s.setProperty) { const far = p && !calm ? p.far.toFixed(3) : '0'; if (this.far !== far) { this.far = far; s.setProperty('--far', far); } }
   }
   /** Painted once in advance, too thin to be seen (show.js rehearse). */
   rehearse(kind = 'replay') { this.write(kind); this.word.style.transform = 'none'; this.word.style.opacity = '.01'; }
   off() { this.at = null; this.put(null); }
 
   /** The sign in the corner while it runs; without a kind it goes. */
-  sign(kind, small = '') { if (!kind) { if (!this.mark.hidden) this.mark.hidden = true; return; } const h = `<span>${wordHtml(kind, small)}</span>`; if (this.mark.innerHTML !== h) this.mark.innerHTML = h; this.mark.hidden = false; }
+  sign(kind, small = '') {
+    if (!kind) { if (!this.mark.hidden) this.mark.hidden = true; return; }
+    const h = `<span>${wordHtml(kind, small)}</span>`; if (this.mark.innerHTML !== h) this.mark.innerHTML = h;
+    // (was-on: from its first time on it leaves with a motion of its own when it is hidden - highlight.css)
+    if (this.mark.hidden && this.mark.classList) this.mark.classList.add('was-on'); this.mark.hidden = false;
+  }
 }

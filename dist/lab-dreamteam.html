@@ -8,7 +8,7 @@
 <!-- the player's text size and 움직임 줄이기 (ui.js device()) stand before the first picture, so nothing jumps -->
 <script>try { let d = JSON.parse(localStorage.getItem('lab-dreamteam-device')) || {}, r = document.documentElement; if (d.text === 2 || d.text === 3) r.dataset.text = d.text; if (d.still === true) r.dataset.still = ''; } catch (e) { /* as it is */ }</script>
 <meta name="claude:search" content="연구실 드림팀은 연구실 대항 축구대회 4개 연구실 선수 28명으로 7인 드림팀을 뽑는 축구 드래프트 게임입니다. 연구실과 경기를 스핀해 나온 카드 4장 중 하나를 골라 포메이션을 채우고, 같은 연구실끼리 이으면 케미 보너스가 붙습니다. 뽑은 팀은 경기장 리그에 입장료를 내고 출전해 코인과 트로피를 얻고 리그를 오르내립니다. 형광 초록과 검정의 대회 포스터 스타일로 그렸고 실제 대회 순위와 득점 순위도 보여 줍니다. 스쿼드 빌더, 카드 수집 게임과 비슷합니다.">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,700;0,800;0,900;1,900&family=Gothic+A1:wght@400;700;800;900&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,700;0,800;0,900;1,900&family=Gothic+A1:wght@400;700;800;900&family=Black+Han+Sans&family=Anton&display=swap">
 <style>
 /* ---- base.css ---- */
 /* base.css — shell agent.
@@ -8017,9 +8017,29 @@ dialog.trd-dlg.is-pick { height: min(760px, calc(100% - 32px)); }
 .sh-title > p { --s: min(17.2cqw, 40cqh); position: relative; padding-inline: calc(var(--s) * .27); transform: skewX(-16deg); }
 .sh-title > p::before, .sh-title > p::after { content: ''; position: absolute; top: calc(50% - 51cqh); bottom: calc(50% - 51cqh); left: 0; width: clamp(5px, 1.3cqw, 16px); background: var(--green); }
 .sh-title > p::after { left: auto; right: 0; }
-.sh-title b, .sh-sign b { display: block; font: 900 var(--s)/1 var(--f-display); letter-spacing: -.045em; white-space: nowrap; }
+.sh-title b, .sh-sign b { display: block; font: 400 var(--s)/1.04 'Black Han Sans', var(--f-display); letter-spacing: -.01em; white-space: nowrap; text-shadow: .045em .045em 0 var(--green), .09em .09em 0 rgba(0, 0, 0, .4); }
 /* (the narrow capitals are drawn so much larger that they stand as high as the Korean letters) */
-.sh-title .is-latin, .sh-sign .is-latin { font: 900 calc(var(--s) * 1.1)/.91 var(--f-label); letter-spacing: 0; }
+.sh-title .is-latin, .sh-sign .is-latin { font: 400 calc(var(--s) * 1.04)/.95 'Anton', var(--f-label); letter-spacing: .035em; }
+/* the word comes and goes (2026-12-25): --far is how far the blade still is from its place (title.js). Far away the word is larger, wider and pale and its two cuts are short; in its place everything is closed up */
+.sh-title { --far: 0; }
+.sh-title > p > b { transform: scale(calc(1 + var(--far) * .22)); opacity: calc(1 - var(--far) * .6); letter-spacing: calc(-.01em + var(--far) * .16em); transform-origin: 50% 60%; }
+.sh-title > p > .is-latin { letter-spacing: calc(.035em + var(--far) * .2em); }
+.sh-title > p::before, .sh-title > p::after { transform: scaleY(calc(1 - var(--far) * .85)); }
+.sh-title > p > small { opacity: calc(1 - var(--far) * 2.2); transform: translateX(calc(var(--far) * -1.2em)); }
+/* the sign in the corner: it slides in from the left, its word is uncovered from left to right and a light runs over it once; hidden, it goes back the way it came */
+.sh-sign { overflow: hidden; }
+.sh-sign::after { content: ''; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 38%, rgba(255, 255, 255, .34) 50%, transparent 62%); transform: translateX(-130%); pointer-events: none; }
+.sh-sign:not([hidden]) { animation: sh-sign-in .62s cubic-bezier(.16, .84, .24, 1) both; }
+.sh-sign:not([hidden]) b { animation: sh-sign-word .56s .16s cubic-bezier(.2, .8, .2, 1) both; }
+.sh-sign:not([hidden]) small { animation: sh-sign-small .5s .38s ease-out both; }
+.sh-sign:not([hidden])::after { animation: sh-sign-light .8s .46s ease-in-out both; }
+.sh .sh-sign.was-on[hidden] { display: block !important; pointer-events: none; animation: sh-sign-out .56s cubic-bezier(.6, 0, .8, .3) both; }
+@keyframes sh-sign-in { from { transform: translateX(-125%) skewX(-16deg); opacity: 0; } to { transform: skewX(-16deg); opacity: 1; } }
+@keyframes sh-sign-word { from { clip-path: inset(0 100% 0 0); transform: translateX(-.35em); } to { clip-path: inset(-10% -10% -10% -10%); transform: none; } }
+@keyframes sh-sign-small { from { opacity: 0; transform: translateY(.5em); } to { opacity: 1; transform: none; } }
+@keyframes sh-sign-light { from { transform: translateX(-130%); } to { transform: translateX(130%); } }
+@keyframes sh-sign-out { from { transform: skewX(-16deg); opacity: 1; visibility: visible; } to { transform: translateX(-125%) skewX(-16deg); opacity: 0; visibility: hidden; } }
+@media (prefers-reduced-motion: reduce) { .sh-sign:not([hidden]), .sh-sign:not([hidden]) b, .sh-sign:not([hidden]) small, .sh-sign:not([hidden])::after { animation: none; } .sh .sh-sign.was-on[hidden] { display: none !important; animation: none; } }
 .sh-title small { position: absolute; left: calc(var(--s) * .3); top: calc(100% + var(--s) * .1); font: 800 clamp(15px, calc(var(--s) * .2), 36px)/1.25 var(--f-body); white-space: nowrap; }
 .sh-sign { --s: clamp(28px, 3.5cqw, 42px); position: absolute; left: clamp(12px, 2.4cqw, 30px); top: clamp(8px, 3.4cqh, 24px); padding: calc(var(--s) * .19) calc(var(--s) * .36) calc(var(--s) * .19) calc(var(--s) * .4); border-left: calc(var(--s) * .15) solid var(--green); background: rgba(18, 18, 18, .9); transform: skewX(-16deg); }
 .sh-sign small { display: block; margin-top: 2px; font: 800 clamp(13px, calc(var(--s) * .42), 17px)/1.25 var(--f-body); white-space: nowrap; }
@@ -35445,7 +35465,7 @@ __def("./version.js", function () {
 'use strict';
 // version.js - written by tools/stamp-version.mjs; do not edit by hand. The version of the files in game/
 // (update.js compares it with version.json on the server).
-const VERSION = '028de2a290b8';
+const VERSION = 'c933e6bc5511';
 
 return { VERSION };
 });
@@ -46406,7 +46426,7 @@ function phaseOf(form, s) {
 /** The same as places: { blade (parts of its width), word (parts of the stage's width), seen (0 .. 1, with motion reduced: nothing flies, it fades) }, or null. The word rides on the blade. */
 function placeAt(form, s) {
   const u = phaseOf(form, s); if (u === null) return null;
-  const blade = u ? -AWAY * Math.sign(u) * Math.abs(u) ** 1.4 : 0; return { blade, word: blade * WIDE - s * DRIFT, seen: 1 - Math.abs(u) };
+  const blade = u ? -AWAY * Math.sign(u) * Math.abs(u) ** 1.4 : 0; return { blade, word: blade * WIDE - s * DRIFT, seen: 1 - Math.abs(u), far: Math.abs(u) };
 }
 
 /** The title that goes with a shot of the director: { kind, small } or null. A slow piece is a replay; a shot may name another one (title: 'hyperlab', small: '정하람 시점'). */
@@ -46436,13 +46456,20 @@ class Title {
   put(p, calm = false) {
     const s = this.word.style, to = p ? (calm ? 'none' : `translateX(${(p.word * 100).toFixed(2)}%)`) : '', seen = p && calm ? p.seen.toFixed(3) : '';
     if (s.transform !== to) s.transform = to; if (s.opacity !== seen) s.opacity = seen;
+    // (how far it is from its place, 0 .. 1: highlight.css has the word come in wide and large and close up as it arrives, and open again as it leaves - the owner's "등장 애니메이션과 퇴장 애니메이션", 2026-12-25)
+    if (s.setProperty) { const far = p && !calm ? p.far.toFixed(3) : '0'; if (this.far !== far) { this.far = far; s.setProperty('--far', far); } }
   }
   /** Painted once in advance, too thin to be seen (show.js rehearse). */
   rehearse(kind = 'replay') { this.write(kind); this.word.style.transform = 'none'; this.word.style.opacity = '.01'; }
   off() { this.at = null; this.put(null); }
 
   /** The sign in the corner while it runs; without a kind it goes. */
-  sign(kind, small = '') { if (!kind) { if (!this.mark.hidden) this.mark.hidden = true; return; } const h = `<span>${wordHtml(kind, small)}</span>`; if (this.mark.innerHTML !== h) this.mark.innerHTML = h; this.mark.hidden = false; }
+  sign(kind, small = '') {
+    if (!kind) { if (!this.mark.hidden) this.mark.hidden = true; return; }
+    const h = `<span>${wordHtml(kind, small)}</span>`; if (this.mark.innerHTML !== h) this.mark.innerHTML = h;
+    // (was-on: from its first time on it leaves with a motion of its own when it is hidden - highlight.css)
+    if (this.mark.hidden && this.mark.classList) this.mark.classList.add('was-on'); this.mark.hidden = false;
+  }
 }
 
 return { TITLES, FORMS, leadOf, tailOf, phaseOf, placeAt, titleOf, wordHtml, SIGN, WORD, Title };
