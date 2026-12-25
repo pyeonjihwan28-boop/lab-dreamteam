@@ -36,6 +36,13 @@ export class Tape {
     }
   }
 
+  /** Since when man `who` has had the ball without a break, looking back from `tick` (a ball he has just struck is still his for 0.4 s): the tick of the first such frame; `tick` when he never had it. */
+  heldSince(who, tick) {
+    let at = tick, on = false;
+    for (let k = this.n - 1; k >= 0; k--) { const f = this.get(k); if (f.tick > tick) continue; if (f.ball.owner === who) { at = f.tick; on = true; } else if (on || tick - f.tick > 0.4 * TICK_HZ) break; }
+    return at;
+  }
+
   /** The newest kept frame, or null. */
   get last() { return this.n ? this.ring[this.at] : null; }
 
