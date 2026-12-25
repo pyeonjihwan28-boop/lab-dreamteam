@@ -1,3 +1,3 @@
 // version.js - written by tools/stamp-version.mjs; do not edit by hand. The version of the files in game/
 // (update.js compares it with version.json on the server).
-export const VERSION = '012e98462244';
+export const VERSION = 'd226a56ae605';

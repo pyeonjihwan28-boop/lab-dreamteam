@@ -166,7 +166,7 @@ export class Director {
     const b = this.base, on = this.reduced(), T = on ? 9 : this.run, e = Math.exp(-T / STOPS_S), q = who >= 0 ? b.players[who] : null, held = this.soft, part = on ? 1 : 1 - Math.exp(-dt / GO.step), out = held || on ? 0 : OUT_S * (1 - Math.exp(-T / OUT_S)), v = held || on ? e : Math.exp(-T / OUT_S);
     return b.players.map((p, i) => {
       let to = 0;
-      if (q && i !== who) { const dx = p.x - q.x, dy = p.y - q.y; if (dy > GO.dy[0] && dy < GO.dy[1] && Math.abs(dx) < GO.dx) to = (dx < 0 || (!dx && i % 2) ? -1 : 1) * (GO.dx - Math.abs(dx)); }
+      if (q && i !== who) { const dx = p.x - q.x + (p.vx - q.vx) * out, dy = p.y - q.y + (p.vy - q.vy) * out; if (dy > GO.dy[0] && dy < GO.dy[1] && Math.abs(dx) < GO.dx) to = (dx < 0 || (!dx && i % 2) ? -1 : 1) * (GO.dx - Math.abs(dx)); }
       const was = this.off[i], off = this.off[i] = was + (to - was) * part, vx = on || !(dt > 0) ? 0 : (off - was) / dt;
       return { ...p, x: p.x + off + p.vx * out, y: p.y + p.vy * out, vx: p.vx * v + vx, vy: p.vy * v, run: 0, act: i === who || !p.act ? null : p.act };
     });

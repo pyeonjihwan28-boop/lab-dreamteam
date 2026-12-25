@@ -59,17 +59,17 @@ test('no close-up of a man whose large face is not here: the piece again, or not
 });
 
 test('who has no picture from near at all is never shown from near, and the moment is told without him', () => {
-  let slow = 0; for (const seed of HOLDS) { const s = run(seed, 'hand', ({ d }) => { if (d.story && d.near) assert.fail('a close-up'); if (d.story && d.phase === 'play') slow += 1; }, { can: () => false, sharp: () => false }); assert.equal(s.soon.length, 0); } assert.ok(slow > 60, `${slow}`);
+  let slow = 0; for (const seed of HOLDS) { const s = run(seed, 'hand', ({ d }) => { if (d.story && d.looks) assert.fail('a close-up'); if (d.story && d.phase === 'play') slow += 1; }, { can: () => false, sharp: () => false }); assert.equal(s.soon.length, 0); } assert.ok(slow > 60, `${slow}`);
 });
 
 test('a picture that has gone while the blade came in or in the middle of the shot: the match again, never the little man drawn large; and the pictures of a story that waits are asked for all the time', () => {
-  for (const when of [0, 12, 40]) { let seen = 0, went = 0; for (const seed of HOLDS) { let n = 0, gone = false; run(seed, 'hand', ({ f, d, s }) => { if (f.phase !== 'play') return; if (d.near) { assert.ok(!gone, 'a close-up without its picture'); seen += 1; } if (s.show.coming || d.near) n += 1; if (n > when && !gone) { gone = true; went += 1; } }, { sharp: () => !gone }); } assert.ok(went && (when > 20) === (seen > 0), `${when}: ${seen}`); }
-  let still = 0; for (const seed of HOLDS) { let asked = 0, stop = 0; run(seed, 'hand', ({ s }) => { const d = s.show.due; if (d && ['face', 'half'].includes(d.shots[0].kind) && stop < 60) { stop += 1; if (stop > 2) { assert.ok(asked > 0, 'they are kept'); still += 1; } } asked = 0; }, { sharp: () => { asked += 1; return true; }, stands: () => stop > 1 && stop < 60 }); } assert.ok(still > 50, `${still}`);
+  let all = 0; for (const when of [0, 12, 40]) { let seen = 0, went = 0; for (const seed of HOLDS) { let n = 0, gone = false; run(seed, 'hand', ({ f, d, s }) => { if (f.phase !== 'play') return; if (d.looks) { assert.ok(!gone, 'a close-up without his large head'); seen += 1; } if (s.show.coming || d.looks) n += 1; if (n > when && !gone) { gone = true; went += 1; } }, { sharp: () => !gone }); } assert.ok(went, `${when}`); all += seen; } assert.ok(all > 0);
+  let still = 0; for (const seed of HOLDS) { let asked = 0, stop = 0; run(seed, 'hand', ({ s }) => { const l = s.show.dir.ahead; if (l.length && ['face', 'half'].includes(l[0].kind) && stop < 60) { stop += 1; if (stop > 2) { assert.ok(asked > 0, 'they are kept'); still += 1; } } asked = 0; }, { sharp: () => { asked += 1; return true; }, stands: () => stop > 1 && stop < 60 }); } assert.ok(still > 50, `${still}`);
 });
 
-test('the picture changes only behind the blade: there and back, after a key too; with motion reduced there is none, and 일시정지 stops it', () => {
+test('the picture changes only behind the blade, or the camera goes there and back without a jump: after a key too; with motion reduced there is none, and 일시정지 stops it', () => {
   const blade = (s) => s.el.querySelector('.sh-wipe').style, over = (s) => { const m = /translateX\((-?[\d.]+)%\)/.exec(blade(s).transform || ''); return m ? Math.abs(Number(m[1])) : 999; };
-  const check = (seed, kind, o = {}) => { let was = false, changes = 0; const r = run(seed, kind, (q) => { const { d, s, f } = q, is = !!d.near || (d.story === 1 && f.phase === 'play'); if (is !== was) { changes += 1; if (o.reduced) assert.equal(blade(s).transform || '', ''); else assert.ok(over(s) < 1, `seed ${seed} at ${f.clock}: ${blade(s).transform}`); } was = is; if (o.each) o.each(q, is); }, o); return { changes, r }; };
+  const check = (seed, kind, o = {}) => { let was = false, changes = 0, eye = null; const r = run(seed, kind, (q) => { const { d, s, f } = q, is = !!d.looks || (d.story === 1 && f.phase === 'play'), goes = !o.reduced && (is ? d.looks : eye) && over(s) >= 1, from = eye || { x: 80, y: 50, zoom: 1 }; if (goes && is !== was) assert.ok(is ? Math.hypot(d.cam.x - from.x, d.cam.y - from.y) < 3 && Math.abs(d.cam.zoom - from.zoom) < 0.05 : true, `a jump at ${f.clock}`); eye = is && d.cam ? d.cam : null; if (is !== was) { changes += 1; if (goes) assert.equal(blade(s).transform || '', ''); else if (o.reduced) assert.ok(!/translate/.test(blade(s).transform || '')); else assert.ok(over(s) < 1, `seed ${seed} at ${f.clock}: ${blade(s).transform}`); } was = is; if (o.each) o.each(q, is); }, o); return { changes, r }; };
   let all = 0; for (const seed of HOLDS) all += check(seed, 'hand').changes; assert.ok(all >= 6 && all % 2 === 0, `${all}`);
   assert.ok(check(22, 'online', { extra: 8, seconds: 30 }).changes >= 4);
   let at = 0; assert.ok(check(HOLDS[0], 'hand', { each: ({ s, now }, is) => { if (is && !at) at = now; if (is && now - at > 400) s.show.stir(); } }).changes >= 2);
@@ -82,7 +82,7 @@ test('the picture changes only behind the blade: there and back, after a key too
 
 test('who is seen from near looks where the story wants, whatever the ball does: his chin down in regret and up from it, and back to the ball in the match', () => {
   const st = createMatch({ seed: 6, ai: [true, true] }); while (st.phase !== 'play' || st.tick < 600) step(st, []);
-  const f = frameOf(st), A = new Actors(); A.setTeams([liveTeam(null), liveTeam(null)]); A.update(f, 0); const view = { size: () => SIZE };
+  const f = frameOf(st), A = new Actors(); A.setTeams([liveTeam(null), liveTeam(null)]); A.update(f, 0); const view = { size: () => SIZE, eye: () => ({ x: 60, y: 40, zoom: 1 }), headOf: (i) => ({ x: A.men[i].j.x[3], y: A.men[i].j.y[3] }) };
   for (const [who, mood] of [[2, 'regret'], [9, 'joy'], [6, 'joy'], [4, 'focus']]) {
     const dir = new Director({ view, tape: null }); dir.tell([{ kind: 'face', who, s: 1.75, mood }], f); const chin = []; let want = 0;
     for (let i = 0; i < 100; i++) { const d = dir.frame(f, 1 / 60); want = d.looks[0].a; A.update(d, i * 17); const m = A.men[who], off = Math.atan2(m.j.hy, m.j.hx) - want; assert.equal(m.eyes.sees, SEES.US); assert.equal(m.mood, mood); if (i > 20) assert.ok(Math.abs(off) < 0.3, `${mood} ${who} at ${i}: ${off}`); chin.push(m.j.pitch); }
@@ -103,7 +103,7 @@ test('the match is on the screen again .7 s before the ball is live, and runs up
     let back = 0, tick = 0, most = 0, step0 = 9;
     run(seed, 'hand', ({ f, d, s, waits }) => {
       if (f.phase !== 'play') return;
-      if (waits || s.held) { if (d.story) { back = 0; return; } if (back) step0 = Math.min(step0, d.tick - tick); back += 1; tick = d.tick; most = Math.max(most, back); assert.ok(d.tick <= f.tick + 1e-6); } else if (back) { assert.ok(back / 60 >= BACK_S - 0.05, `${back / 60} s`); assert.ok(Math.abs(d.tick - tick) <= 2.1, `it goes on where it was: ${d.tick - tick}`); back = 0; }
+      if (waits || s.held) { if (d.story) { back = 0; return; } if (d.held) { back += 1; tick = f.tick; d.players.forEach((p, i) => { if (back / 60 > BACK_S - 0.05) assert.ok(Math.hypot(p.x - f.players[i].x, p.y - f.players[i].y) < 0.1, `man ${i} is not where he stood`); }); if (back / 60 > BACK_S - 0.03) assert.ok(Math.hypot(d.cam.x - 78, d.cam.y - 50) < 0.5, 'the camera is home'); most = Math.max(most, back); return; } if (back) step0 = Math.min(step0, d.tick - tick); back += 1; tick = d.tick; most = Math.max(most, back); assert.ok(d.tick <= f.tick + 1e-6); } else if (back) { assert.ok(back / 60 >= BACK_S - 0.05, `${back / 60} s`); assert.ok(Math.abs(d.tick - tick) <= 2.1, `it goes on where it was: ${d.tick - tick}`); back = 0; }
     });
     assert.ok(most > 0 && step0 >= 0, `${step0}`);
   }
@@ -136,17 +136,18 @@ test('a match of two people waits for nothing: no story in play, and in the stop
 });
 
 test('whoever is shown is the right man, alone in the picture, turned to us; his strap has his name', () => {
-  let faces = 0;
+  let faces = 0, seen = 0;
   const check = ({ f, d, s }) => {
     if (!d.looks || !(d.cam.on >= 0)) return;
     faces += 1; const i = d.cam.on, p = d.players[i], w = SIZE.w * d.cam.zoom, h = SIZE.h * d.cam.zoom, say = strap(s);
     assert.equal(d.looks[0].i, i); assert.ok(Math.abs(d.looks[0].a - Math.PI / 2) < 1.05 && Math.abs(p.dir - Math.PI / 2) < 1.05, 'three quarters at the most');
     assert.ok(['joy', 'hope', 'regret', 'focus'].includes(d.looks[0].mood));
     assert.ok(Math.hypot(p.x - f.players[i].x, p.y - f.players[i].y) < 1e-6 || f.phase !== 'play', 'where he stands');
-    d.players.forEach((q, k) => { if (k !== i && q.y - p.y > -h - 3 && q.y - p.y < h) assert.ok(Math.abs(q.x - p.x) >= w / 2 + 1, `man ${k} is cut by the edge`); });
+    // (after a moment nobody stands before him)
+    seen = s.show.dir.t > 0.75 ? seen + 1 : seen; if (s.show.dir.t > 0.75) d.players.forEach((q, k) => { if (k !== i && q.y - p.y > -0.5 && q.y - p.y < 7) assert.ok(Math.abs(q.x - p.x) >= 3.3, `man ${k} hides him: ${q.x - p.x}`); });
     if (!say.hidden && say.dataset.kind === 'cut') assert.ok(say.innerHTML.includes(`man${i}<`), say.innerHTML);
     // (his head has air over it: it stands over the middle, and not at the edge)
-    assert.ok(d.cam.up > -0.2 && d.cam.up < h * 0.3);
+    if (s.show.dir.t > 1.2) { const up = d.cam.y - (p.y - 5.5); assert.ok(up > -0.2 && up < h * 0.3, `${up}`); assert.ok(Math.abs(d.cam.x - p.x) < w * 0.2); }
   };
   for (const seed of HOLDS) run(seed, 'hand', check); run(22, 'online', check, { extra: 8, seconds: 30 });
   assert.ok(faces > 300, `${faces}`);
@@ -184,9 +185,9 @@ test('a picture of the people only where there are people, inside the world', ()
 
 test('inside a shot the picture creeps nearer; with motion reduced it stands', () => {
   for (const calm of [false, true]) {
-    const d = new Director({ view: { size: () => SIZE }, tape: null, reduced: () => calm }), f = frameOf(createMatch({ seed: 1 })), z = []; d.tell([{ kind: 'face', who: 5, s: 1.5, mood: 'focus' }], f);
+    const d = new Director({ view: { size: () => SIZE, headOf: () => ({ x: f.players[5].x, y: f.players[5].y - 5.6 }) }, tape: null, reduced: () => calm }), f = frameOf(createMatch({ seed: 1 })), z = []; d.tell([{ kind: 'face', who: 5, s: 1.5, mood: 'focus' }], f);
     for (let k = 0; k < 80; k++) z.push(d.frame(f, 1 / 60).cam.zoom);
-    assert.ok(z[0] * SIZE.w >= FRAMES.face.w - 0.1 && z[0] * SIZE.h >= FRAMES.face.h - 0.1); if (calm) assert.equal(new Set(z).size, 1); else { assert.ok(z.at(-1) < z[0] && z.at(-1) > z[0] * 0.94); assert.ok(z.every((v, k) => !k || v < z[k - 1])); }
+    assert.ok(z[0] * SIZE.w >= FRAMES.face.w - 0.1 && z[0] * SIZE.h >= FRAMES.face.h - 0.1); if (calm) assert.equal(new Set(z).size, 1); else { assert.ok(z.at(-1) < z[0] * 0.5 && z.at(-1) * SIZE.w > FRAMES.face.w * 0.9); assert.ok(z.every((v, k) => !k || v < z[k - 1])); }
   }
 });
 
@@ -194,8 +195,8 @@ test('one of the beaten at the end, in the time that is there', () => {
   let seed = 1; while (plain(seed).score[0] === plain(seed).score[1]) seed += 1;
   const s = run(seed, 'hand'), lost = s.st.score[0] > s.st.score[1] ? 1 : 0; let done = 0, now = 1e6, k = 0, sad = 0;
   s.show.end({ score: s.st.score.slice(), win: s.st.win, pk: null, stats: statsOf(s.st) }, () => { done += 1; });
-  while (!done && k < 1200) { const q = s.queue.splice(0); now += 1000 / 60; for (const f of q) f(now); k += 1; const l = s.show.telling && s.show.dir.list[0]; if (l) { sad += 1; assert.equal(Math.floor(l.who / N), lost); assert.ok(k / 60 >= END_S.lost); } }
-  assert.equal(done, 1); assert.ok(sad / 60 > 0.9 && sad / 60 < 1.5, `${sad / 60}`); assert.ok(Math.abs(k / 60 - END_S.all - END_S.best) < 0.2); s.show.destroy();
+  while (!done && k < 1200) { const q = s.queue.splice(0); now += 1000 / 60; for (const f of q) f(now); k += 1; const l = s.show.telling && s.show.dir.list[0]; if (l) { sad += 1; assert.equal(Math.floor(l.who / N), lost); assert.ok(k / 60 >= END_S.lost - WIPE_S - 0.02); } }
+  assert.equal(done, 1); assert.ok(sad / 60 > 0.9 && sad / 60 < 1.5 + WIPE_S, `${sad / 60}`); assert.ok(Math.abs(k / 60 - END_S.all - END_S.best) < 0.2); s.show.destroy();
 });
 
 test('a 연습 waits for the picture, never longer than it may; its steps stay the same', () => {

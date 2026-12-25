@@ -162,10 +162,8 @@
 .sh-strap[data-kind="won"] b { color: var(--green); }
 .sh-strap[data-kind="won"] b, .sh-strap[data-kind="lost"] b, .sh-strap[data-kind="draw"] b { font-size: clamp(24px, 3.8cqw, 44px); }
 
-/* 다시 보기, a word on a save, the last seconds, how to go on */
-.sh-tag, .sh-chip { position: absolute; display: inline-flex; align-items: center; gap: 7px; padding: 5px 13px; border-radius: 9999px; background: rgba(18, 18, 18, .86); font: 800 clamp(13px, 1.3cqw, 15px)/1.3 var(--f-body); white-space: nowrap; }
-.sh-tag { left: clamp(8px, 2.4cqw, 28px); top: clamp(8px, 3.4cqh, 24px); }
-.sh-tag i { width: 9px; height: 9px; border-radius: 50%; background: var(--green); }
+/* a word on a save, the last seconds, how to go on */
+.sh-chip { position: absolute; display: inline-flex; align-items: center; gap: 7px; padding: 5px 13px; border-radius: 9999px; background: rgba(18, 18, 18, .86); font: 800 clamp(13px, 1.3cqw, 15px)/1.3 var(--f-body); white-space: nowrap; }
 /* (top middle: the names of the men outside the picture stand along the sides, the words of a kick at the foot) */
 .sh-chip { left: 50%; top: 6px; transform: translateX(-50%); }
 .sh:has(.sh-count:not([hidden])) .sh-chip { top: clamp(38px, 4cqw, 52px); }
@@ -175,6 +173,20 @@
 .sh-wipe { position: absolute; left: -40%; top: 0; width: 180%; height: 100%; background: #121212; transform: translateX(-130%); will-change: transform; }
 .sh-wipe::before, .sh-wipe::after { content: ''; position: absolute; top: 0; bottom: 0; left: 0; width: 1.2%; background: var(--green); }
 .sh-wipe::after { left: auto; right: 0; }
+
+/* the large word of a replay and its sign (view/title.js): one template, whatever is written there. The word rides on the blade, between two green cuts of the blade's own slant */
+.sh-title { position: absolute; inset: 0; display: grid; place-items: center; transform: translateX(-250%); will-change: transform; }
+/* (blade and word are put in their place picture by picture: with motion reduced base.css has everything change over .01ms, one picture late) */
+.sh .sh-wipe, .sh .sh-title { transition: none !important; }
+.sh-title > p { --s: min(17.2cqw, 40cqh); position: relative; padding-inline: calc(var(--s) * .27); transform: skewX(-16deg); }
+.sh-title > p::before, .sh-title > p::after { content: ''; position: absolute; top: calc(50% - 51cqh); bottom: calc(50% - 51cqh); left: 0; width: clamp(5px, 1.3cqw, 16px); background: var(--green); }
+.sh-title > p::after { left: auto; right: 0; }
+.sh-title b, .sh-sign b { display: block; font: 900 var(--s)/1 var(--f-display); letter-spacing: -.045em; white-space: nowrap; }
+/* (the narrow capitals are drawn so much larger that they stand as high as the Korean letters) */
+.sh-title .is-latin, .sh-sign .is-latin { font: 900 calc(var(--s) * 1.1)/.91 var(--f-label); letter-spacing: 0; }
+.sh-title small { position: absolute; left: calc(var(--s) * .3); top: calc(100% + var(--s) * .1); font: 800 clamp(15px, calc(var(--s) * .2), 36px)/1.25 var(--f-body); white-space: nowrap; }
+.sh-sign { --s: clamp(28px, 3.5cqw, 42px); position: absolute; left: clamp(12px, 2.4cqw, 30px); top: clamp(8px, 3.4cqh, 24px); padding: calc(var(--s) * .19) calc(var(--s) * .36) calc(var(--s) * .19) calc(var(--s) * .4); border-left: calc(var(--s) * .15) solid var(--green); background: rgba(18, 18, 18, .9); transform: skewX(-16deg); }
+.sh-sign small { display: block; margin-top: 2px; font: 800 clamp(13px, calc(var(--s) * .42), 17px)/1.25 var(--f-body); white-space: nowrap; }
 
 /* before the first whistle: the ground, the two teams */
 .sh-in { position: absolute; inset: 0; }
@@ -214,11 +226,9 @@
 @keyframes sh-drop { from { opacity: 0; transform: translate(-50%, -20px); } }
 @keyframes sh-beat { from { transform: translateX(-50%) scale(1.22); } }
 @keyframes sh-beat2 { from { transform: translateX(-50%) scale(1.22); } }
-@keyframes sh-blink { 50% { opacity: .25; } }
 @media (prefers-reduced-motion: no-preference) {
   .sh-chip { animation: sh-drop .28s var(--ease) both; }
-  .sh-strap, .sh-tag { animation: sh-left .28s var(--ease) both; }
-  .sh-tag i { animation: sh-blink 1s linear infinite; }
+  .sh-strap { animation: sh-left .28s var(--ease) both; }
   .sh-place { animation: sh-drop .35s var(--ease) both; }
   .sh-side.is-home { animation: sh-home .42s var(--ease) .1s both; }
   .sh-side.is-away, .sh-best { animation: sh-away .42s var(--ease) .1s both; }
