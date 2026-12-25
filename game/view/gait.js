@@ -119,7 +119,7 @@ export function steps(m, dt, moved, taken) {
       ft.f = m.F(ft.X, ft.Y); ft.r = m.R(ft.X, ft.Y); ft.y = clamp(sign * wrap(ft.yaw - m.a), -1.3, 1.5); ft.z = 0;
       const phi = phase(s), fwd = Math.max(0, ahead), roll = going && phi <= D + 0.15 ? curve(STAND, step.stand, clamp(phi / D, 0, 1)) * Math.max(fwd, 1 - side) : 0, behind = going ? smooth((-(ft.f * df + ft.r * dr) - 0.24) / 0.3) * fwd : 0;
       ft.h += (Math.max(roll, behind) - ft.h) * part(dt, going ? 0.02 : 0.06);
-      const twist = Math.abs(sign * wrap(ft.yaw - m.a) - 0.1), far = Math.hypot(ft.f, ft.r * 1.1) > 0.6, off = going && !down && phi > D && phi < 0.94;
+      const twist = Math.abs(sign * wrap(ft.yaw - m.a) - 0.1), far = Math.hypot(ft.f, ft.r * 1.1) > 0.6 || (m.haste < 0.15 && -(ft.f * df + ft.r * dr) > 0.45), off = going && !down && phi > D && phi < 0.94;
       if (off || far || (twist > 1.15 && !free(1 - s) && F[1 - s].on)) { m.raise(s); ft.here = true; }
     }
     if (ft.on) continue;

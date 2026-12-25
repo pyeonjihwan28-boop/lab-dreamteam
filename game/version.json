@@ -1,6 +1,7 @@
 {
- "v": "2dfbd915a66a",
+ "v": "fe7b551bbd79",
  "files": [
+  "MOTION-CREDITS.txt",
   "TABLER-LICENSE.txt",
   "advice.js",
   "album.css",
@@ -108,10 +109,13 @@
   "view/camera.js",
   "view/figure.js",
   "view/fx.js",
+  "view/gait.js",
   "view/goal.js",
   "view/ground.js",
   "view/heads.js",
   "view/match-view.js",
+  "view/motion-data.js",
+  "view/motion.js",
   "view/moves.js",
   "view/pen.js",
   "view/places.js",

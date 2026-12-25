@@ -3415,6 +3415,9 @@ MOM 티켓 1,500 in its DEC-0014 section).
     added up, so 60 and 144 pictures a second show the same. The hips stay where the match has him.
   - Acts: what he was runs out into the act with the speed it had (`goOver`), legs first, trunk and arms later. The leg that strikes goes one way from where it is to the ball and is there at the contact (`strike`); how far it goes on
     follows from the speed of the ball and its direction (`through`), and he lands on it.
+  - A kick with less than 0.1 s to its contact has no swing back: leg and arms go straight there (`strike`, `armsOn`). With more time the leg goes back first, as in the entrance of a player (`walkout-man.js`).
+  - The hips do not sit down for a leg in the air: a foot that is too far comes nearer (`Body.reach`), and for a foot that stands they sink at 2.8 m/s at the most (`SINKS`).
+  - A jump (`leap`): his feet are his own steps until he takes off; one leg trails, the other knee goes up, after the contact both come forward under him, and his own steps take over when he lands (`flies`).
   - Contact: shoulders that meet (nearer than 1.35 m, closing at over 2.4 m/s) throw both men away from each other by speed and build; beside each other they feel for each other with an arm.
   - Everybody has his own way (`ownWay`): between two of eleven measured runners by a hash of his id, his build and OVR; small lasting differences. Late in the match all run a little heavier (`m.worn`), a good one less.
   - Who waits shifts his weight, moves his arms and now and then a foot. "Reduce motion" makes the swaying smaller; whom the picture does not show keeps his arms still, his feet go on.

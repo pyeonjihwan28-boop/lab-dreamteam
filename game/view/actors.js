@@ -9,7 +9,7 @@ import { UP, raised } from './camera.js';
 import { AT, BALL_R, JOINT, KY, KZ, LEG, POSE, UNIT, ballTurn, hash, joints, lookOf, poseOf, rollBall, solve } from './figure.js';
 import { STANDS, foot, rested, share, steps } from './gait.js';
 import { headOf, skinOf } from './heads.js';
-import { Motion, carry, goOver, meet, ownWay, runsOut, spotOf, strike, through, weigh } from './motion.js';
+import { Motion, armsOn, carry, goOver, leap, meet, ownWay, runsOut, spotOf, strike, through, weigh } from './motion.js';
 import { clamp, lay, partOf, smooth, takesFoot } from './moves.js';
 export { share, stride } from './gait.js';
 
@@ -47,6 +47,8 @@ export function ease(s, to, w, dt) {
   const c0 = s[0] - to, c1 = s[1] + w * c0, c2 = (s[2] + 2 * w * s[1] + w * w * c0) / 2, e = Math.exp(-w * dt), x = c0 + (c1 + c2 * dt) * dt, v = c1 + 2 * c2 * dt;
   s[0] = to + x * e; s[1] = (v - w * x) * e; s[2] = (2 * c2 - 2 * w * v + w * w * x) * e;
 }
+/** How long a jump goes up before its ball (s), and down again; is he off the ground now? */
+const FALLS_S = 0.3, risesIn = (act) => Math.min(Math.max(0.02, act.hit), 0.26), flies = (act) => !!act && act.t > act.hit - risesIn(act) - 0.01 && act.t < act.hit + FALLS_S;
 /** A push that takes such an s as far as `far` before it comes back (e.g. a landing). */
 const knock = (s, w, far) => { s[2] += (far * w * w) / 0.2707; };
 const FOOT = [[A.lf, A.lr, A.lz, A.lh, A.ly], [A.rf, A.rr, A.rz, A.rh, A.ry]];
@@ -56,6 +58,8 @@ const IS_FOOT = POSE.map((k) => (/^l[frzhy]$/.test(k) ? 0 : /^r[frzhy]$/.test(k)
 const STAND = poseOf();
 /** So far round the head goes on the neck (rad), from the way he faces. */
 const NECK = 1.35;
+/** So far (m of his body) his hips come down for a leg in the air, and so fast (m/s) for one that stands. */
+const GIVES = 0.07, SINKS = 2.8;
 
 /** How fast a body takes over a new act, and how fast it lets go of an old one (s). */
 const INTO = { charge: 0.07, pass: 0.03, long: 0.034, shot: 0.034, finesse: 0.034, volley: 0.04, header: 0.045, trap: 0.045, tackle: 0.045, slide: 0.06, block: 0.045, dive: 0.065, catch: 0.055, parry: 0.04, punch: 0.04, throw: 0.06, punt: 0.05, fall: 0.07, stumble: 0.06, cheer: 0.13, sad: 0.22 };
@@ -211,10 +215,15 @@ class Body {
     const high = p[A.hz], roll = p[A.tilt] * 0.75, Pf = -Math.sin(p[A.hips]), Pr = Math.cos(p[A.hips]) * Math.cos(roll), Pz = -Math.cos(p[A.hips]) * Math.sin(roll);
     for (const s of [LEFT, RIGHT]) {
       const o = FOOT[s], w = (s ? 0.09 : -0.09) * this.look.wide, h = p[o[3]], z = p[o[2]] - Pz * w + 0.075 * Math.cos(h) + 0.12 * Math.sin(Math.max(0, h)), f = p[o[0]] - 0.12 * Math.cos(h) + 0.075 * Math.sin(h) - p[A.hf] - Pf * w, r = p[o[1]] - Pr * w - p[A.hr];
-      const d = f * f + r * r, most = LEG * 0.992;
+      const most = LEG * 0.992; let d = f * f + r * r;
+      // (for a foot in the air he does not sit down: what is too far for his leg comes nearer)
+      if (!this.feet[s].on) {
+        const up = high - GIVES - z, far = Math.sqrt(Math.max(0.09, most * most - up * up)), l = Math.sqrt(d);
+        if (l > far) { p[o[0]] += f * (far / l - 1); p[o[1]] += r * (far / l - 1); d = far * far; }
+      }
       p[A.hz] = Math.min(p[A.hz], z + Math.sqrt(Math.max(0.05, most * most - d)));
     }
-    this.drop = Math.max(high - p[A.hz], this.drop - 2.6 * dt); p[A.hz] = high - this.drop;
+    this.drop = clamp(high - p[A.hz], this.drop - 2.6 * dt, this.drop + SINKS * dt); p[A.hz] = high - this.drop;
   }
 }
 
@@ -547,7 +556,7 @@ export class Actors {
     if (meet && !m.meet) { m.cut = true; m.tau = 0.05; } m.meet = meet;
     const kick = m.left ? LEFT : RIGHT, u = meet ? meet.u : up ? m.rise / RISE_S : act ? partOf(act) : m.lies ? 1 : 0, show = kind === 'cheer' || kind === 'sad', takes = name ? takesFoot(name) : { kick: false, stand: false };
     // an act that wants the feet has them; a leg held back for a shot only while he stands
-    const on = !(kind === 'charge' && m.v > 1.6) && !(show && m.v > 0.9 && name !== 'knees'), was = m.taken || [false, false], jump = m.jump > 0, taken = m.taken = [false, false];
+    const on = !(kind === 'charge' && m.v > 1.6) && !(show && m.v > 0.9 && name !== 'knees'), was = m.taken || [false, false], jump = m.jump > 0 && flies(act), taken = m.taken = [false, false];
     taken[kick] = jump || (on && takes.kick); taken[1 - kick] = jump || (on && takes.stand && !(KICKS.has(kind) || kind === 'punt' || kind === 'throw'));
     for (const s of [LEFT, RIGHT]) if (was[s] && !taken[s]) { const o = FOOT[s], ft = m.feet[s]; ft.f = m.p[o[0]]; ft.r = m.p[o[1]]; ft.z = Math.max(0, m.p[o[2]]); ft.h = m.p[o[3]]; ft.y = m.p[o[4]]; if (ft.z < 0.02 && Math.abs(ft.f) < 0.5) m.lock(s, ft.f, ft.r, ft.y); else m.raise(s); }
     m.touch += ((!act && B.mode === `foot${m.i}` ? 1 : 0) - m.touch) * part(dt, 0.09); m.ballF = m.F(B.x, B.y); m.ballR = m.R(B.x, B.y); weigh(m, dt, this.reduced()); steps(m, dt, m.moved, taken);
@@ -555,11 +564,13 @@ export class Actors {
     if (name === 'skill') this.trick(m, q, act.t / act.len, act.v || 0);
     else if (show) { const T = { fist: 0.66, wings: 1.2, arms: 0.55, sky: 1.5, knees: 0.9, hug: 1, hips: 2.8, head: 2.6, bent: 2.2, slump: 3, sit: 2.4 }[name], n = name === 'knees' && act.t < 0.75 ? 'arms' : name; if (name === 'knees') { if (n === 'arms') { taken[0] = taken[1] = false; } if (m.was !== n) { m.cut = true; m.was = n; } } lay(n, frac(act.t / T + (act.v ? m.seed : 0)), q); for (const s of [LEFT, RIGHT]) if (!taken[s]) { const o = FOOT[s], ft = m.feet[s]; q[o[0]] = ft.f; q[o[1]] = ft.r; q[o[2]] = ft.z; q[o[3]] = ft.h; q[o[4]] = ft.y; } }
     else if (name) lay(name, u, q, { left: m.left, w: meet ? smooth(1 + u) * 0.85 : kind === 'charge' && !on ? 0.6 : 1 });
+    if (KICKS.has(kind) && u < 0 && act.hit < 0.12) armsOn(name, q, m.left);
     if (KICKS.has(kind)) through(m, q, u, wrap(facing(act.dir) - m.a), Math.hypot(f.ball.vx, f.ball.vy));
     if (KICKS.has(kind) || kind === 'punt') this.boot(m, q, u, act, f); else if (kind === 'tackle' || kind === 'slide' || kind === 'block' || name === 'trap') this.boot(m, q, u, act, f, true);
     // off the ground
     let air = 0;
-    if (jump) { const T = act.hit + 0.3, t = act.t, rise = Math.min(Math.max(0.02, act.hit), 0.26); air = m.jump * (t < act.hit ? Math.sin(Math.max(0, (t - act.hit + rise) / rise) * 1.571) : Math.max(0, Math.cos(((t - act.hit) / 0.3) * 1.571))); if (t > T) air = 0; q[A.hz] += air; const k = smooth(air / 0.12), lift = 0.06 * k; q[A.lf] = lerp(0.02, -0.12, k); q[A.lr] = -0.1; q[A.lz] = air + lift; q[A.lh] = 0.9 * k; q[A.rf] = lerp(0.06, 0.02, k); q[A.rr] = 0.1; q[A.rz] = air + lift * 2.2; q[A.rh] = 0.8 * k; }
+    if (jump) { const t = act.t, rise = risesIn(act); air = m.jump * (t < act.hit ? Math.sin(Math.max(0, (t - act.hit + rise) / rise) * 1.571) : Math.max(0, Math.cos(((t - act.hit) / FALLS_S) * 1.571))); q[A.hz] += air; leap(m, q, t - act.hit, air); }
+    if (jump !== !!m.flew) { m.flew = jump; m.cut = true; m.tau = 0.05; }
     if (name === 'shot' && u > 0 && u < 0.6 && m.v > 3) { const hop = 0.05 * Math.sin((u / 0.6) * Math.PI); q[A.hz] += hop; }
     if (act) m.lies = (kind === 'slide' && act.t > 0.08) || (kind === 'fall' && act.t > 0.12) || (kind === 'dive' && act.t > 0.12) || (kind === 'getup' && u < 0.75);
     // what he was a moment ago runs out into what he is now
@@ -600,7 +611,7 @@ export class Actors {
   boot(m, q, u, act, f, still = false) {
     const B = this.ball, o = FOOT[m.left ? LEFT : RIGHT], w = still ? (u <= 0 ? smooth(1 + u) : 1 - smooth(u / 0.55)) : u <= 0 ? smooth((u + 0.6) / 0.6) : 1 - smooth(u / 0.2);
     if (Math.hypot(B.x - m.x, B.y - m.y) > 5.5 || (u > 0 && !(w > 0))) return;
-    if (u <= 0 || still || m.bf === undefined) { const back = BALL_R * 0.98, d = still ? m.a : facing(act.dir), c = Math.cos(d), s = Math.sin(d), l = Math.hypot(c, KY * s) || 1, x = B.x - (c / l) * back, y = B.y - ((KY * s) / l) * back; m.bf = clamp(m.F(x, y), -0.3, 0.8); m.br = clamp(m.R(x, y), -0.45, 0.45); m.bz = clamp((B.z * UP) / (KZ * m.u) + 0.05, 0.03, 0.95); }
+    if (u <= 0 || still || m.bf === undefined) { const back = BALL_R * 0.98, d = still ? m.a : facing(act.dir), c = Math.cos(d), s = Math.sin(d), l = Math.hypot(c, KY * s) || 1, x = B.x - (c / l) * back, y = B.y - ((KY * s) / l) * back; m.bf = clamp(m.F(x, y), -0.3, 0.8); m.br = clamp(m.R(x, y), -0.45, 0.45); const far = still ? 1 : 0.6 / Math.max(0.6, Math.hypot(m.bf, m.br)); m.bf *= far; m.br *= far; m.bz = clamp((B.z * UP) / (KZ * m.u) + 0.05, 0.03, 0.95); }
     q[o[0]] = lerp(q[o[0]], m.bf, w); q[o[1]] = lerp(q[o[1]], m.br, w); q[o[2]] = lerp(q[o[2]], m.bz, w);
   }
 

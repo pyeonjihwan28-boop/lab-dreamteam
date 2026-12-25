@@ -99,6 +99,22 @@ test('a kick: the other foot stands, the boot is at the ball, the arm of the oth
   assert.ok(leg(30) > leg(13) * 1.15, `hard ${leg(30).toFixed(2)}, soft ${leg(13).toFixed(2)}`);
 });
 
+test('nobody sits down at one blow: on his feet his hips never fall by more than 9 cm of his body in a picture', () => {
+  const st = createMatch({ home: TEAMS[0], away: TEAMS[1], seed: 21, ai: [true, true] }), A = new Actors(), was = []; A.setTeams(TEAMS); let worst = 0, at = '';
+  for (let k = 0; k < 9000; k++) {
+    step(st, []); const f = frameOf(st); A.update(f, k * 16.7);
+    A.men.forEach((m, i) => { const kind = f.players[i].act?.kind, ok = f.phase === 'play' && !m.lies && m.name !== 'tumble' && !['dive', 'slide', 'fall', 'getup', 'header'].includes(kind), h = m.p[AT.hz]; if (ok && was[i] > 0 && was[i] - h > worst) { worst = was[i] - h; at = `man ${i} picture ${k} ${kind}`; } was[i] = ok ? h : 0; });
+  }
+  assert.ok(worst < 0.09, `${worst.toFixed(3)} ${at}`);
+});
+
+test('a header: his feet are his own until he takes off, then one knee is up and no foot is on the grass, and he comes down on them', () => {
+  const act = (t) => (t >= 0.6 && t < 1.5 ? { kind: 'header', t: t - 0.6, len: 0.9, hit: 0.36, dir: 0, v: 21 } : null), S = [];
+  walk(2, (t) => ({ ...straight(3)(t), act: act(t) }), (A, m, t) => S.push([t - 0.6, m.feet[0].on || m.feet[1].on, Math.min(m.p[AT.lz], m.p[AT.rz]), Math.abs(m.p[AT.lf] - m.p[AT.rf]), !!m.flew]), { more: (t) => ({ ball: { x: 20 + 3 * 0.96 + 0.4 + 8 * (0.96 - t), y: 51, z: 2.1, vx: -8, vy: 0, vz: 0, spin: { side: 0, back: 0 }, owner: -1, to: -1 } }) });
+  const of = (a, b) => S.filter((s) => s[0] >= a && s[0] <= b);
+  assert.ok(of(0, 0.07).every((s) => !s[4]), 'off the ground before he jumps'); assert.ok(of(0.3, 0.4).every((s) => s[4] && s[2] > 0.1), 'not off the ground at the ball'); assert.ok(Math.max(...of(0.2, 0.36).map((s) => s[3])) > 0.2, 'both legs hang'); assert.ok(of(0.75, 1.3).every((s) => !s[4]) && of(0.8, 1.3).some((s) => s[1]), 'he does not land');
+});
+
 test('an act begins with the speed he has: no part of him changes its speed at one blow', () => {   // (before 2026-12-25: up to 0.52 for a shot at 12 m/s)
   for (const kind of ['pass', 'long', 'shot', 'finesse']) for (const v of [3, 8, 12]) {
     let a = null, b = null, most = 0, k1 = 0;

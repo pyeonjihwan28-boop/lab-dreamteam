@@ -172,11 +172,24 @@ export function strike(m, p, act, name, dt) {
   const M = m.mo, leg = LEGS[m.left ? 0 : 1];
   if (act.t > act.hit) { if (M.kick) { M.kick = null; } return; }
   if (m.bf === undefined || !(act.hit > 0)) return;
+  if (act.hit - act.t > SWINGS) return;     // (with time for it the leg goes back first, as the act has it)
   if (!M.kick) M.kick = { t: act.t - dt, at: leg.map((k) => M.was[k]), v: leg.map((k) => M.v[k]) };
   const K = M.kick, T = Math.max(0.02, act.hit - K.t), g = act.t - K.t; lay(name, 0, AT0, { left: m.left });
   leg.forEach((k, i) => { p[k] = hermite(K.at[i], K.v[i], i === 0 ? m.bf : i === 1 ? m.br : i === 2 ? m.bz : AT0[k], i === 0 ? BOOT : 0, T, g); });
 }
-const BOOT = 5;
+const BOOT = 5, SWINGS = 0.1;
+/**
+ * The legs of a man who jumps, air (m of his body) off the ground, t s after the contact (before it: less than 0): off one foot, that leg trails behind him, the
+ * knee of the other one goes up; with the head through the ball both come forward under him, and he comes down on them.
+ */
+export function leap(m, q, t, air) {
+  const k = smooth(air / 0.14), snap = smooth((t + 0.03) / 0.13), off = LEGS[m.look.left ? 1 : 0], free = LEGS[m.look.left ? 0 : 1], w = m.look.left ? -1 : 1;
+  const set = ([f, r, z, h, y], side, F, Z, H) => { q[f] = F; q[r] = side * w * (0.1 + 0.03 * k); q[z] = air + Z * k; q[h] = H * k; q[y] = 0.15; };
+  set(off, -1, lerp(lerp(-0.16, -0.34, k), lerp(-0.08, 0.06, k), snap), lerp(0.2, 0.08, snap), lerp(1.35, 0.35, snap)); set(free, 1, lerp(lerp(0.08, 0.2, k), lerp(0.1, 0.16, k), snap), lerp(0.34, 0.13, snap), lerp(0.55, 0.15, snap));
+}
+const ARMS = [A.la, A.lo, A.le, A.ra, A.ro, A.re], AT1 = poseOf();
+/** A kick that is there in a few pictures: his arms go straight to where they are at the ball, not back first and then forth again. */
+export function armsOn(name, q, left) { AT1.set(q); lay(name, 0, AT1, { left }); for (const k of ARMS) q[k] = AT1[k]; }
 /** After the contact the leg goes on as hard as he struck it and where he sent it: off = that way against the one he faces (rad), fast = how fast the ball went (m/s). */
 export function through(m, q, u, off, fast) {
   if (u <= 0) { m.mo.hard = 0; return; }

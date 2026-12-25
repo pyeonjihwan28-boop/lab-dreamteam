@@ -58,11 +58,12 @@ const MOVES = {
     [1, { rf: 0.24, rr: 0.06, rz: 0.03, rh: 0, ry: 0.2, lean: 0.1, tilt: 0, turn: 0, hips: 0, la: 0.2, lo: 0.3, ra: 0, ro: 0.3, hz: 0.87, lh: 0 }]],
   // arched back, then through the ball with the forehead (up: actors.js, as high as the ball asks)
   header: [
-    [-0.7, { lean: -0.3, nod: -0.35, la: 1.3, lo: 0.6, le: 0.9, ra: 1.2, ro: 0.7, re: 0.9, hz: 0.86, turn: 0.12 }],
-    [0, { lean: 0.28, nod: 0.3, la: -0.3, lo: 0.8, le: 0.9, ra: -0.4, ro: 0.8, re: 0.9, hz: 0.92, turn: -0.06 }],
-    [0.3, { lean: 0.42, nod: 0.55, la: -0.75, lo: 0.6, le: 0.6, ra: -0.7, ro: 0.6, re: 0.6, hz: 0.9 }],
-    [0.65, { lean: 0.24, nod: 0.25, la: 0.3, lo: 0.7, ra: 0.2, ro: 0.7, hz: 0.76 }],
-    [1, { lean: 0.12, nod: 0.1, la: 0.2, lo: 0.3, ra: 0.2, ro: 0.3, hz: 0.87, turn: 0 }]],
+    [-0.7, { lean: -0.32, nod: -0.3, la: 0.8, lo: 0.7, le: 1.35, ra: 0.6, ro: 0.8, re: 1.45, hz: 0.87, turn: 0.16, hips: -0.08 }],
+    [0, { lean: 0.26, nod: 0.3, la: -0.35, lo: 0.85, le: 1.3, ra: -0.5, ro: 0.85, re: 1.25, hz: 0.92, turn: -0.08, hips: 0.04 }],
+    [0.3, { lean: 0.4, nod: 0.5, la: -0.7, lo: 0.75, le: 0.9, ra: -0.62, ro: 0.8, re: 0.95, hz: 0.91, turn: -0.04 }],
+    [0.6, { lean: 0.2, nod: 0.25, la: 0.1, lo: 0.95, le: 0.6, ra: 0.2, ro: 0.95, re: 0.6, hz: 0.89 }],
+    [0.84, { lean: 0.3, nod: 0.1, la: 0.35, lo: 0.6, le: 0.7, ra: 0.25, ro: 0.6, re: 0.7, hz: 0.76 }],
+    [1, { lean: 0.16, nod: 0.05, la: 0.2, lo: 0.32, le: 0.8, ra: 0.1, ro: 0.32, re: 0.8, hz: 0.85, turn: 0, hips: 0 }]],
   // the first touch: the foot goes back with the ball ...
   trap: [
     [0, { rf: 0.24, rr: 0.09, rz: 0.12, rh: -0.25, ry: 0.9, lean: 0.12, la: 0.3, lo: 0.6, le: 0.5, ra: 0.2, ro: 0.5, re: 0.6, hz: 0.86, nod: 0.35 }],
@@ -187,7 +188,7 @@ const SHOWS = {
   // the scorer
   wings: [[0, { la: 0.12, lo: 1.42, le: 0.08, ra: 0.12, ro: 1.42, re: 0.08, lean: 0.16, tilt: 0.24, nod: -0.25 }], [0.5, { la: 0.12, lo: 1.42, le: 0.08, ra: 0.12, ro: 1.42, re: 0.08, lean: 0.16, tilt: -0.24, nod: -0.25 }], [1, { la: 0.12, lo: 1.42, le: 0.08, ra: 0.12, ro: 1.42, re: 0.08, lean: 0.16, tilt: 0.24, nod: -0.25 }]],
   arms: [[0, { la: 2.6, lo: 0.55, le: 0.25, ra: 2.6, ro: 0.55, re: 0.25, lean: 0.02, nod: -0.35 }], [0.5, { la: 2.9, lo: 0.4, le: 0.1, ra: 2.9, ro: 0.4, re: 0.1, lean: -0.04, nod: -0.4 }], [1, { la: 2.6, lo: 0.55, le: 0.25, ra: 2.6, ro: 0.55, re: 0.25, lean: 0.02, nod: -0.35 }]],
-  fist: [[0, { hz: 0.7, lean: 0.3, la: 0.2, lo: 0.4, le: 1.5, ra: -0.6, ro: 0.3, re: 1.9, nod: 0.1 }], [0.3, { hz: 0.94, lean: -0.1, la: 0.3, lo: 0.5, le: 1.3, ra: 2.7, ro: 0.15, re: 0.35, nod: -0.4, lz: 0.26, lf: 0.05, lh: 0.6, rz: 0.36, rf: -0.12, rh: 1.1 }], [0.6, { hz: 0.94, lean: -0.06, la: 0.3, lo: 0.6, le: 1.2, ra: 2.9, ro: 0.15, re: 0.2, nod: -0.4, lz: 0.22, lf: 0.05, lh: 0.6, rz: 0.3, rf: -0.12, rh: 1.1 }], [0.85, { hz: 0.74, lean: 0.2, la: 0.2, lo: 0.6, le: 1.3, ra: 1.6, ro: 0.3, re: 1.4, nod: 0, lz: 0, lh: 0, rz: 0, rh: 0 }], [1, { hz: 0.7, lean: 0.3, la: 0.2, lo: 0.4, le: 1.5, ra: -0.6, ro: 0.3, re: 1.9, nod: 0.1 }]],
+  fist: [[0, { lr: -0.12, rr: 0.12, hz: 0.7, lean: 0.3, la: 0.2, lo: 0.4, le: 1.5, ra: -0.6, ro: 0.3, re: 1.9, nod: 0.1 }], [0.3, { hz: 0.94, lean: -0.1, la: 0.3, lo: 0.5, le: 1.3, ra: 2.7, ro: 0.15, re: 0.35, nod: -0.4, lz: 0.26, lf: 0.05, lh: 0.6, rz: 0.36, rf: -0.12, rh: 1.1 }], [0.6, { hz: 0.94, lean: -0.06, la: 0.3, lo: 0.6, le: 1.2, ra: 2.9, ro: 0.15, re: 0.2, nod: -0.4, lz: 0.22, lf: 0.05, lh: 0.6, rz: 0.3, rf: -0.12, rh: 1.1 }], [0.85, { hz: 0.74, lean: 0.2, la: 0.2, lo: 0.6, le: 1.3, ra: 1.6, ro: 0.3, re: 1.4, nod: 0, lz: 0, lh: 0, rz: 0, rh: 0 }], [1, { hz: 0.7, lean: 0.3, la: 0.2, lo: 0.4, le: 1.5, ra: -0.6, ro: 0.3, re: 1.9, nod: 0.1 }]],
   sky: [[0, { la: 2.85, lo: 0.12, le: 0.05, ra: 2.85, ro: 0.12, re: 0.05, lean: -0.12, nod: -0.6 }], [0.5, { la: 2.95, lo: 0.2, le: 0.05, ra: 2.95, ro: 0.2, re: 0.05, lean: -0.16, nod: -0.65 }], [1, { la: 2.85, lo: 0.12, le: 0.05, ra: 2.85, ro: 0.12, re: 0.05, lean: -0.12, nod: -0.6 }]],
   knees: [[0, { hz: 0.45, hf: 0, lean: -0.3, nod: -0.35, la: 2.0, lo: 1.0, le: 0.2, ra: 2.0, ro: 1.0, re: 0.2, lf: -0.4, lr: -0.11, lz: 0.02, lh: 1.6, rf: -0.4, rr: 0.11, rz: 0.02, rh: 1.6 }], [0.5, { hz: 0.45, hf: 0, lean: -0.4, nod: -0.45, la: 2.3, lo: 1.1, le: 0.1, ra: 2.3, ro: 1.1, re: 0.1, lf: -0.4, lr: -0.11, lz: 0.02, lh: 1.6, rf: -0.4, rr: 0.11, rz: 0.02, rh: 1.6 }], [1, { hz: 0.45, hf: 0, lean: -0.3, nod: -0.35, la: 2.0, lo: 1.0, le: 0.2, ra: 2.0, ro: 1.0, re: 0.2, lf: -0.4, lr: -0.11, lz: 0.02, lh: 1.6, rf: -0.4, rr: 0.11, rz: 0.02, rh: 1.6 }]],
   // the others around him
