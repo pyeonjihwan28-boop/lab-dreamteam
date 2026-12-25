@@ -12,6 +12,7 @@ import { FIELD, N, SHOTS, STOPS, TICK_HZ, bestPlayer, shirtNo } from '../live-si
 import * as Stats from '../live-stats.js';
 import { BACK_S, Director, GREAT, HELD, WAYS, WIPE_S, atRest, hasCrowd, wayFor, worthOf } from './direct.js';
 import { Tape } from './tape.js';
+import { SIGN, Title, WORD, leadOf, placeAt, titleOf } from './title.js';
 
 /**
  * The parts of a goal's story (s): the ball in the net and a breath, the scorer on his way with the picture near him and his mates (his back and
@@ -77,7 +78,7 @@ export class Glide {
   }
 }
 
-const LAYER = `<div class="sh-in"></div><div class="sh-strap" hidden></div><p class="sh-tag" hidden></p><p class="sh-chip" hidden></p><p class="sh-count num" hidden></p><i class="sh-wipe"></i><p class="sh-skip" hidden>아무 키나 누르면 건너뛰기</p>`;
+const LAYER = `<div class="sh-in"></div><div class="sh-strap" hidden></div>${SIGN}<p class="sh-chip" hidden></p><p class="sh-count num" hidden></p><p class="sh-skip" hidden>아무 키나 누르면 건너뛰기</p><i class="sh-wipe"></i>${WORD}`;
 const LAYER_TOUCH = LAYER.replace('아무 키나 누르면', '화면을 누르면');
 
 /**
@@ -117,12 +118,14 @@ class Show {
     el.className = 'sh'; el.setAttribute('aria-hidden', 'true'); el.innerHTML = doc.defaultView.matchMedia && doc.defaultView.matchMedia('(pointer: coarse)').matches ? LAYER_TOUCH : LAYER;
     box.append(el);
     this.win = doc.defaultView || globalThis;
-    this.$ = (s) => el.querySelector(s);
+    this.$ = (s) => el.querySelector(s); this.title = new Title(el);
     for (const s of [0, 1]) el.style.setProperty(`--sh-${s}`, view.kits[s].shirt);
   }
 
   /** A cut that stands over the whole stage at `at` (ms, the clock of frame): asked for a little before it. */
   cut(at) { if (this.cutAt === null) this.cutAt = at; }
+  /** ... that carries a large word (title.js TITLES): asked for leadOf(form) before it. small = a second line. The sign for the time after it: this.title.sign(kind, small). */
+  titled(at, kind, o) { this.cutAt = at; this.title.arm(kind, at, o); }
   setTeams(teams, names) {
     this.teams = teams; this.names = (names || []).map((n, i) => n || teams[i].name);
   }
@@ -133,18 +136,20 @@ class Show {
 
   /**
    * A story of the director, behind a cut as the replay has it: the blade comes in, and when it stands over the whole stage the picture changes. A cut that stands there already is this one.
-   * With motion reduced there is no blade, the picture simply changes.
+   * With motion reduced there is no blade, the picture simply changes; only the word of a replay fades in and out over the change. A slow piece comes with its word, in no more time.
    */
   story(shots, f, now, o = {}) {
-    if (this.reduced() || (this.cutAt !== null && now >= this.cutAt - 20 && now - this.cutAt < 90)) return this.dir.tell(shots, f, o);
+    const T = titleOf(shots[0]);
+    if ((this.reduced() && !T) || (this.cutAt !== null && now >= this.cutAt - 20 && now - this.cutAt < 90)) return this.dir.tell(shots, f, o);
     if (this.cutAt === null || this.cutAt < now) this.cutAt = now + WIPE_S * 1000;
+    if (T) this.title.arm(T.kind, this.cutAt, { small: T.small });
     this.due = { at: this.cutAt, shots, o }; return true;
   }
   /** The story that is on its way does not come: the stage is free at once. */
   cancel() { const d = this.due; if (!d) return; this.due = null; this.cutAt = null; if (d.o.done) d.o.done(); }
   /** The picture of the director for this moment, or null; the blade stands over the stage in the very picture in which it changes, there and back. */
   direct(f, now, dt) {
-    if (this.due && now >= this.due.at) { const d = this.due; this.due = null; this.cutAt = now; this.dir.tell(d.shots, f, d.o); }
+    if (this.due && now >= this.due.at) { const d = this.due; this.due = null; this.title.move(this.cutAt, now); this.cutAt = now; this.dir.tell(d.shots, f, d.o); }
     const calm = this.reduced(); if (this.due) this.ahead();
     if (!calm && this.dir.shows && this.dir.rest <= WIPE_S && this.cutAt === null && !this.stands()) this.cutAt = now + this.dir.rest * 1000;
     const out = this.dir.on ? this.dir.frame(f, dt) : null, shows = this.dir.shows; if (this.shown && !shows && !calm) this.cutAt = now; this.shown = shows; return out;
@@ -156,7 +161,7 @@ class Show {
     if (!this.on || !this.teams) return f;
     const still = this.stands(), dt = still ? 0 : lim((now - this.time) / 1000, 0, 0.1);
     // (일시정지 stops the blade too, wherever it is)
-    if (still) { if (this.cutAt !== null) this.cutAt += now - this.time; if (this.due) this.due.at += now - this.time; }
+    if (still) { if (this.cutAt !== null) { const at = this.cutAt + now - this.time; this.title.move(this.cutAt, at); this.cutAt = at; } if (this.due) this.due.at += now - this.time; }
     this.time = now;
     if (f.phase !== this.phase) this.turn(f, now);
     if (f.phase === 'play' || (f.phase === 'goal' && this.goal && f.tick - this.goal.tick < TICK_HZ)) this.tape.keep(f);
@@ -179,7 +184,7 @@ class Show {
     this.cancel(); this.dir.stop(); if (this.shown && !this.reduced()) this.cutAt = now; this.shown = false; this.chance = this.shot = this.pk = null; this.rests = 0;
     if (was === 'goal' && this.goal) {
       // a cut hides the way back to the places; asked for early, it comes at once
-      if (this.cutAt === null || Math.abs(this.cutAt - now) > 400) this.cutAt = now;
+      if (this.cutAt === null || Math.abs(this.cutAt - now) > 400 || this.title.at !== null) this.cutAt = now;
       this.goal = null; this.tape.clear(); this.quiet();
     }
     if (was === 'ready') { this.intro = null; this.quiet(); }
@@ -191,7 +196,7 @@ class Show {
   }
 
   /** No word of a story stays. */
-  quiet() { for (const s of ['.sh-strap', '.sh-tag', '.sh-chip', '.sh-count', '.sh-skip']) this.off(s); this.$('.sh-in').innerHTML = ''; delete this.box.dataset.story; this.chipOff = 0; }
+  quiet() { for (const s of ['.sh-strap', '.sh-sign', '.sh-chip', '.sh-count', '.sh-skip']) this.off(s); this.$('.sh-in').innerHTML = ''; delete this.box.dataset.story; this.chipOff = 0; }
   off(s) { const e = this.$(s); if (!e.hidden) e.hidden = true; }
 
   /* ---------------------------------------------------------------- before the first whistle */
@@ -259,8 +264,7 @@ class Show {
   /** The strap of a shot: who is seen and what he has done. It takes away only what it has put there. */
   strap(say, s) {
     if (say) { this.words(say, 'cut'); this.own = true; } else if (this.own) { this.off('.sh-strap'); this.own = false; }
-    const slow = !!s && s.kind === 'slow', tag = this.$('.sh-tag');
-    if (slow) { this.off('.sh-chip'); tag.innerHTML = '<i></i>다시 보기'; tag.hidden = false; } else if (!tag.hidden && !this.goal) tag.hidden = true;
+    const T = titleOf(s); if (T) { this.off('.sh-chip'); this.title.sign(T.kind, T.small); } else if (!this.goal) this.title.sign('');
     if (s) { if (!this.box.dataset.story) this.box.dataset.story = 'cut'; if (say) this.off('.sh-chip'); } else if (this.box.dataset.story === 'cut') delete this.box.dataset.story;
   }
   stir() { if (this.last) return; if (this.due) this.cancel(); else if (this.telling) this.dir.drop(); }
@@ -318,7 +322,7 @@ class Show {
     if (!this.rests || f.tick - this.rests < 0.2 * TICK_HZ || f.tick - c.tick < 0.7 * TICK_HZ || !this.free() || !this.may(f)) return;
     // (a face that is still on its way is waited for a moment; then the moment is told without it, or not at all)
     if (!this.sharp(c.way.way, c)) { if (f.tick - this.rests < 0.8 * TICK_HZ) return; c.way = this.plain(c, 'held'); if (!c.way) { this.chance = null; return; } }
-    const shots = this.shots(c.way.way, c), all = (this.reduced() ? 0 : WIPE_S) + shots.reduce((s, q) => s + q.s, 0) + BACK_S;
+    const shots = this.shots(c.way.way, c), all = (this.reduced() && !titleOf(shots[0]) ? 0 : WIPE_S) + shots.reduce((s, q) => s + q.s, 0) + BACK_S;
     this.chance = null; if (all > HELD.most + 1e-6 || this.hold(HELD.most * 1000 + 100) === false) return;
     this.held = f; this.heldN += 1; this.heldAt = f.clock; this.ways[`${c.moment} held`].push(c.way.n);
     this.story(shots, f, now, { lead: BACK_S, done: () => { this.held = null; this.hold(0); } });
@@ -386,7 +390,7 @@ class Show {
     const g = this.goal, t = (f.tick - g.tick) / TICK_HZ, against = this.me >= 0 && g.side !== this.mine, far = this.view.size().w, close = far > 80 ? 0.54 : 0.74;
     if (!g.said && t > (this.reduced() ? 0 : 0.35)) { g.said = true; this.tell(f, against); }
     if (t >= STOPS.goal - GOAL_S.cut && this.cutAt === null) this.cutAt = now + Math.max(0, STOPS.goal - t) * 1000;
-    if (g.again && t >= GOAL_S.joy - GOAL_S.cut && !g.cut) { g.cut = true; this.cutAt = now + Math.max(0, GOAL_S.joy - t) * 1000; }
+    if (g.again && t >= GOAL_S.joy - leadOf('full') && !g.cut) { g.cut = true; this.titled(now + Math.max(0, GOAL_S.joy - t) * 1000, 'replay', { form: 'full' }); }
     if (g.again && t >= GOAL_S.joy) return this.replay(f, t - GOAL_S.joy, dt);
     if (this.reduced()) return f;
     const eye = g.eye, home = { x: g.right ? FIELD.w - 6 : 6, y: FIELD.h / 2, zoom: Math.min(eye.zoom, close * 1.5) };
@@ -431,7 +435,7 @@ class Show {
       const rate = Math.max(0.4, (end - slow) / TICK_HZ / (room - 1.1)), fast = 1.2, from = Math.max(this.tape.from, slow - (room - (end - slow) / TICK_HZ / rate) * fast * TICK_HZ);
       const kind = calm ? 0 : (g.goals.length + (g.who < 0 ? 0 : g.who)) % 3;
       g.film = { s, end, slow, rate, fast, from, kind, at: from, eye: null, first: (slow - from) / TICK_HZ / fast };
-      this.off('.sh-strap'); const tag = this.$('.sh-tag'); tag.innerHTML = '<i></i>다시 보기'; tag.hidden = false; this.box.dataset.story = 'replay';
+      this.off('.sh-strap'); this.title.sign('replay'); this.box.dataset.story = 'replay';
       if (this.self) { const { c, w } = this.other(f); if (w) this.fetch(w.way, c); }
     }
     const R = g.film, tick = Math.min(R.end, r < R.first ? R.from + r * R.fast * TICK_HZ : R.slow + (r - R.first) * R.rate * TICK_HZ);
@@ -461,19 +465,20 @@ class Show {
    */
   rehearse() {
     const u = this.tried++, el = this.$('.sh-wipe'), st = this.$('.sh-strap'), kept = this.box.dataset.story;
+    if (!u) this.title.write('replay');   // (its letters are fetched with it, long before the first goal)
     if (!u && st.hidden) { this.words(this.card(0, '선방'), 'try'); if (kept) this.box.dataset.story = kept; else delete this.box.dataset.story; st.style.animation = 'none'; st.style.opacity = '.01'; }
-    if (u < 3 && this.cutAt === null) { if (!this.reduced()) { el.style.transform = `translateX(${20 + 30 * u}%) skewX(-16deg)`; el.style.opacity = '.01'; } return true; }
-    this.tried = 9; this.park(el); if (st.dataset.kind === 'try') { this.off('.sh-strap'); delete st.dataset.kind; } st.style.animation = st.style.opacity = ''; return false;
+    if (u < 3 && this.cutAt === null) { if (!this.reduced()) { el.style.transform = `translateX(${20 + 30 * u}%) skewX(-16deg)`; el.style.opacity = '.01'; this.title.rehearse(); } return true; }
+    this.tried = 9; this.park(el); this.title.put(null); if (st.dataset.kind === 'try') { this.off('.sh-strap'); delete st.dataset.kind; } st.style.animation = st.style.opacity = ''; return false;
   }
 
-  /** A cut: a dark blade runs over the stage, and what is behind it has changed when it is gone. */
+  /** A cut: a dark blade runs over the stage, and what is behind it has changed when it is gone. With a word on it it stands there for a moment (title.js). */
   sweep(now) {
-    const el = this.$('.sh-wipe');
-    const u = this.cutAt === null ? 9 : (now - this.cutAt) / (GOAL_S.cut * 1000);
-    if (u > 1) this.cutAt = null;
-    if (u > 1 || u < -1) { this.park(el); return; }
+    const el = this.$('.sh-wipe'), T = this.title, s = this.cutAt === null ? 9 : (now - this.cutAt) / 1000, form = T.of(this.cutAt), p = placeAt(form, s), calm = this.reduced();
+    if (T.at !== null && (form === 'plain' || (!p && s > 0))) T.off();
+    if (!p) { if (s > 0) this.cutAt = null; this.park(el); return; }
     // (it comes in fast, stands over the whole stage at the cut, and leaves on the other side)
-    if (this.reduced()) { el.style.transform = 'none'; el.style.opacity = String(1 - Math.abs(u)); } else el.style.transform = `translateX(${(-130 * Math.sign(u) * Math.abs(u) ** 1.4).toFixed(1)}%) skewX(-16deg)`;
+    if (calm) { el.style.transform = 'none'; el.style.opacity = String(p.seen); } else el.style.transform = `translateX(${(p.blade * 100).toFixed(1)}%) skewX(-16deg)`;
+    if (form !== 'plain') T.put(p, calm);
   }
 
   /* ---------------------------------------------------------------- the end */
@@ -557,7 +562,7 @@ class Show {
     if (!L || L.over) return;
     L.over = true; this.cancel(); this.dir.stop(); this.shown = false;
     this.win.removeEventListener('keydown', L.stop, true); this.box.removeEventListener('pointerdown', L.stop, true);
-    this.quiet(); this.cutAt = null; this.park(this.$('.sh-wipe')); this.box.dataset.story = 'done';
+    this.quiet(); this.cutAt = null; this.title.off(); this.park(this.$('.sh-wipe')); this.box.dataset.story = 'done';
     L.done();
   }
 

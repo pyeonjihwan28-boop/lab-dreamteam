@@ -3501,3 +3501,10 @@ MOM 티켓 1,500 in its DEC-0014 section).
   - First use: the graphics card makes a program for each new way of painting, up to a tenth of a second each. So blade, strap and drawing are rehearsed unseen before the whistle (`Closeups.warm`, `show.js rehearse`).
   - `tools/build-single.mjs` takes the sheets into the one-file game only up to 10 MB of growth; above that the list is empty there and nobody is shown from near.
 - 2026-12-25 The one-file game did not start ("Cannot read properties of undefined (reading 'length')"): of `export const A = .., B = ..` the build passed on only the first name. `declared()` reads them all; a test compares the names of every module.
+- 2026-12-25 The large word of a replay (the owner's "리플레이 할떄 작은 다시보기 텍스트 대신 리플레이 글자 크게 잇는 템플릿만들어서 적용 HYPERLAB도 마찬가지"), `view/title.js` with `.sh-title` and `.sh-sign` in `highlight.css`:
+  - One template: `TITLES` = { replay: 리플레이, hyperlab: HYPERLAB }. The blade of the cut stands over the stage and carries the word (two thirds of the stage's width, between two green cuts of the blade's slant), then
+    it leaves and the replay is seen; meanwhile the same word stands as a sign in the upper left corner (28 to 42 px, the pill "다시 보기" had 13 to 15 and is gone from the match). An optional small second line: whose eyes these are.
+  - `FORMS`: `full` before the replay of a goal, 0.6 s standing, taken from the end of the joy and the fast run-up; `short` before a slow piece of a chance, no earlier than a plain cut, gone before the ball is struck.
+    `STOPS` and what is played on are as before. With motion reduced it fades where it stands, before a chance too.
+  - Used at every replay: `show.titled(at, kind, { form, small })` = a cut with a word, `show.title.sign(kind, small)` = the sign ('' takes it away); a shot of the director brings its own (`titleOf`: 'slow' = 리플레이, or `title`, `small` of the shot).
+  - Prepared before the whistle with blade and strap (`rehearse`); only transform and opacity move. The hint to skip lies under the blade. On a phone held sideways the sign stands under the way back.

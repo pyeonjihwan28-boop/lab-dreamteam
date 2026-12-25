@@ -64,7 +64,7 @@ test('who has no picture from near at all is never shown from near, and the mome
 
 test('the picture changes only behind the blade: there and back, after a key too; with motion reduced there is none, and 일시정지 stops it', () => {
   const blade = (s) => s.el.querySelector('.sh-wipe').style, over = (s) => { const m = /translateX\((-?[\d.]+)%\)/.exec(blade(s).transform || ''); return m ? Math.abs(Number(m[1])) : 999; };
-  const check = (seed, kind, o = {}) => { let was = false, changes = 0; const r = run(seed, kind, (q) => { const { d, s, f } = q, is = !!d.near || (d.story === 1 && f.phase === 'play'); if (is !== was) { changes += 1; if (o.reduced) assert.equal(blade(s).transform || '', ''); else assert.ok(over(s) < 1, `seed ${seed} at ${f.clock}: ${blade(s).transform}`); } was = is; if (o.each) o.each(q, is); }, o); return { changes, r }; };
+  const check = (seed, kind, o = {}) => { let was = false, changes = 0; const r = run(seed, kind, (q) => { const { d, s, f } = q, is = !!d.near || (d.story === 1 && f.phase === 'play'); if (is !== was) { changes += 1; if (o.reduced) assert.ok(!/translate/.test(blade(s).transform || '')); else assert.ok(over(s) < 1, `seed ${seed} at ${f.clock}: ${blade(s).transform}`); } was = is; if (o.each) o.each(q, is); }, o); return { changes, r }; };
   let all = 0; for (const seed of HOLDS) all += check(seed, 'hand').changes; assert.ok(all >= 6 && all % 2 === 0, `${all}`);
   assert.ok(check(16, 'online', { extra: 8, seconds: 30 }).changes >= 4);
   let at = 0; assert.ok(check(HOLDS[0], 'hand', { each: ({ s, now }, is) => { if (is && !at) at = now; if (is && now - at > 400) s.show.stir(); } }).changes >= 2);

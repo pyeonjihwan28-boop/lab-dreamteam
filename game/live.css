@@ -459,6 +459,8 @@
   .lv-btns { gap: 10px; }
   .lv-btn { width: 76px; height: 76px; font-size: 16px; opacity: .88; }
   .lv-btn.is-c { width: 64px; height: 64px; opacity: .8; }
+  /* the sign of a replay stands under the way back, not behind it */
+  .lv-stage .sh-sign { top: 58px; left: max(14px, env(safe-area-inset-left)); }
   /* a close-up is on: the stick and the buttons lie over the man and his name, so they are not seen meanwhile (a finger on them works as ever: it ends the close-up) */
   .lv-pad { transition: opacity .12s; }
   .lv:has(.lv-stage[data-story="cut"]) .lv-pad { opacity: 0; }

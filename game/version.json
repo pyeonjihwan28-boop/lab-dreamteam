@@ -1,5 +1,5 @@
 {
- "v": "8fa57c567c33",
+ "v": "1c7c99eb000d",
  "files": [
   "MOTION-CREDITS.txt",
   "TABLER-LICENSE.txt",
@@ -131,6 +131,7 @@
   "view/show.js",
   "view/stands.js",
   "view/tape.js",
+  "view/title.js",
   "view/venues.js",
   "walkout-man.js",
   "walkout-stage.js",

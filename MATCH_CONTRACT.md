@@ -366,6 +366,7 @@ scenery.destroy();
 - **The cut** to a story and back is the replay's blade (`WIPE_S` 0.26 s in, as long out; none with motion reduced): the picture changes only while the blade stands over the whole stage. `show.coming` = the blade is on its way, `cancel()` = the story does not come, `expect(by, moment)` lets the scenes name the man beforehand so that his sheet is here.
 - `MatchView.soon(i, zoom)` and `sharp(i)` are only for the 2D man of the goal scene: `soon` fetches the large face of man i, `sharp` says whether it is here (true too for a man who has none).
 - `data-story` is `cut` while a shot of its own is on.
+- **The word of a replay** (`view/title.js`): `titled(at, kind, { form: 'full' | 'short', small })` asks for a cut that carries it, `leadOf(form)` s before `at`; `title.sign(kind, small)` for the time after it. A shot with `title` (and `small`) brings both by itself, 'slow' brings 'replay'.
 
 The match itself waits, on both screens alike, for `STOPS` = { start 1.6, goal 6.8, again 1.2, extra 2.2 } seconds: a story must fit into them, so show sets these numbers. A goal: 0.45 s the net and a breath, until 2.7 s the scorer and his mates, then the replay. When everybody who plays by hand has pressed `x`, `start` and `goal` end 0.4 s later; one of two waits for the other.
 
