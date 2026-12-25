@@ -11,7 +11,7 @@ import { AT, BALL_R, JOINT, KY, KZ, LEG, POSE, UNIT, ballTurn, hash, joints, loo
 import { EFFORT, JOY, Mien, REGRET, SHOUT } from './faces-act.js';
 import { STANDS, foot, rested, share, steps } from './gait.js';
 import { headOf, skinOf } from './heads.js';
-import { Motion, armsOn, carry, goOver, leap, meet, ownWay, runsOut, spotOf, strike, through, weigh } from './motion.js';
+import { Motion, armsOn, carry, goOver, leap, meet, ownWay, runsOut, spotOf, strike, strikes, through, weigh } from './motion.js';
 import { clamp, lay, partOf, smooth, takesFoot } from './moves.js';
 export { share, stride } from './gait.js';
 
@@ -111,7 +111,7 @@ class Body {
   lock(s, f, r, y) { const ft = this.feet[s]; ft.on = true; ft.rush = 0; ft.X = this.X(f, r); ft.Y = this.Y(f, r); ft.yaw = this.a + (s ? 1 : -1) * y; ft.f = f; ft.r = r; ft.z = 0; ft.y = y; }
   /** The foot leaves the ground here. Out of its turn it needs time to come down again, and the other one the beginning of its stand. */
   raise(s) {
-    const ft = this.feet[s], o = this.feet[1 - s], phi = frac(this.ph + s * 0.5); ft.on = false; ft.rush = 0;
+    const ft = this.feet[s], o = this.feet[1 - s], phi = frac(this.ph + s * 0.5); ft.on = false; ft.rush = 0; ft.up = false; ft.here = ft.z < 0.001;
     const late = phi > 0.75 ? 0.75 - phi : phi < 0.3 && o.on ? 0.62 - phi : 0;
     if (late) { this.ph += late; if (!o.on) { o.lift = frac(this.ph + (1 - s) * 0.5); o.new = true; } }
     ft.lift = frac(this.ph + s * 0.5); ft.new = true;
@@ -428,8 +428,8 @@ export class Actors {
     const b = f.ball, br = m.R(b.x, b.y), v = (act.v || 0) / 10, kick = KICKS.has(act.kind) || act.kind === 'punt';
     if (kick || act.kind === 'charge') {
       m.turnTo = act.kind === 'pass' ? 1.0 : 1.4;
-      // the leg that is free swings; with both down, his better one; a leg held back for the shot is the one that shoots
-      const best = m.look.left ? LEFT : RIGHT, on = m.feet.map((o) => o.on), leg = before === 'charge' ? (m.wasLeft ? LEFT : RIGHT) : act.kind === 'punt' || act.kind === 'charge' || on[0] === on[1] ? best : on[0] ? RIGHT : LEFT, stand = 1 - leg, ft = m.feet[stand];
+      // the leg that is behind him swings (motion.js strikes()); a leg held back for the shot is the one that shoots
+      const best = m.look.left ? LEFT : RIGHT, leg = before === 'charge' ? (m.wasLeft ? LEFT : RIGHT) : act.kind === 'punt' || act.kind === 'charge' ? best : strikes(m), stand = 1 - leg, ft = m.feet[stand];
       m.left = m.wasLeft = leg === LEFT;
       // the other one carries him: it is at the beginning of its time on the ground, or gets there before the boot meets the ball
       if (kick) { const at = ft.on ? clamp(0.16 - ft.f * 0.5, 0.02, 0.3) : 0.04; m.ph = at - stand * 0.5 + 1; if (!ft.on) ft.rush = Math.max(0.03, (act.hit - act.t) * 0.7); }
@@ -548,7 +548,7 @@ export class Actors {
     if (name === 'skill') this.trick(m, q, act.t / act.len, act.v || 0);
     else if (show) { const T = { fist: 0.66, wings: 1.2, arms: 0.55, sky: 1.5, knees: 0.9, hug: 1, hips: 2.8, head: 2.6, bent: 2.2, slump: 3, sit: 2.4 }[name], n = name === 'knees' && act.t < 0.75 ? 'arms' : name; if (name === 'knees') { if (n === 'arms') { taken[0] = taken[1] = false; } if (m.was !== n) { m.cut = true; m.was = n; } } lay(n, frac(act.t / T + (act.v ? m.seed : 0)), q); for (const s of [LEFT, RIGHT]) if (!taken[s]) { const o = FOOT[s], ft = m.feet[s]; q[o[0]] = ft.f; q[o[1]] = ft.r; q[o[2]] = ft.z; q[o[3]] = ft.h; q[o[4]] = ft.y; } }
     else if (name) lay(name, u, q, { left: m.left, w: meet ? smooth(1 + u) * 0.85 : kind === 'charge' && !on ? 0.6 : 1 });
-    if (KICKS.has(kind) && u < 0 && act.hit < 0.12) armsOn(name, q, m.left);
+    if (KICKS.has(kind) && u < 0 && act.hit < 0.12) armsOn(m, name, q, m.left); else m.mo.arms = false;
     if (KICKS.has(kind)) through(m, q, u, wrap(facing(act.dir) - m.a), Math.hypot(f.ball.vx, f.ball.vy));
     if (KICKS.has(kind) || kind === 'punt') this.boot(m, q, u, act, f); else if (kind === 'tackle' || kind === 'slide' || kind === 'block' || name === 'trap') this.boot(m, q, u, act, f, true);
     // off the ground
@@ -570,6 +570,8 @@ export class Actors {
     }
     // (the leg that strikes goes one way from where it is to the ball, and is there at the contact as fast as a boot is)
     if (KICKS.has(kind) || kind === 'punt') strike(m, p, act, name, dt);
+    // (a foot that goes out to meet the ball is lifted there, not pushed over the grass)
+    if (meet && name === 'trap') { const k = FOOT[kick][2]; p[k] = Math.max(p[k], 0.07 * smooth((1 + u) * 5)); }
     p[A.lz] = Math.max(0, p[A.lz]); p[A.rz] = Math.max(0, p[A.rz]); runsOut(m, p, FASTEST, dt);
     if (legs) m.reach(p, dt); else m.drop = 0;
     for (const s of [LEFT, RIGHT]) if (taken[s]) { const o = FOOT[s], ft = m.feet[s]; ft.f = p[o[0]]; ft.r = p[o[1]]; ft.z = p[o[2]]; ft.h = p[o[3]]; ft.y = p[o[4]]; }

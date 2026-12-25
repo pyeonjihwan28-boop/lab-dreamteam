@@ -53,7 +53,7 @@ export class Motion {
 
 /** What pulls at him, once in a picture, before his steps: sets m.put (where his weight wants the next tread), m.haste, m.short (gait.js). calm = "reduce motion". */
 export function weigh(m, dt, calm) {
-  const M = m.mo, af = m.ca * m.ax + m.sa * m.ay, ar = -m.sa * m.ax + m.ca * m.ay, going = m.v > STANDS || Math.hypot(m.vx, m.vy) > STANDS ? 1 : 0, live = going * smooth((m.pacing + 1) / 4), all = Math.hypot(af, ar), k = part(dt, 0.028);
+  const M = m.mo, af = m.ca * m.ax + m.sa * m.ay, ar = -m.sa * m.ax + m.ca * m.ay, going = m.v > STANDS || Math.hypot(m.vx, m.vy) > STANDS ? 1 : 0, live = going * lerp(0.3, 1, smooth((m.pacing - 1) / 4.5)), all = Math.hypot(af, ar), k = part(dt, 0.028);
   // the lean is made by the feet: they come down on the other side of him than the one he is pulled to
   const side = LIES.side * Math.tanh(ar / LIES.half), fore = af > 0 ? LIES.off * Math.tanh(af / LIES.half) : LIES.stop * Math.tanh(af / LIES.half);
   m.put[0] += (-HIP * Math.tan(fore) * live + 0.3 * M.pf[0] - m.put[0]) * k; m.put[1] += (-HIP * Math.tan(side) * live + 0.34 * M.pr[0] - m.put[1]) * k;
@@ -106,7 +106,7 @@ export function carry(m, dt) {
   q[A.hf] = 0.01 + 0.02 * run;
   q[A.hr] = V[W.hr + 1] * fwd * 0.8 + 0.05 * clamp(M.pr[0], -0.6, 0.6);
   // the trunk goes with the body and comes a moment after it, with a little too much of it
-  spring(M.lean, clamp(af > 0 ? af * 0.0135 : af * 0.0235, -0.55, 0.42) * smooth((m.pacing + 1.5) / 4), 19, 0.66, dt); spring(M.tilt, 0.37 * Math.tanh(ar / 22) * go, 22, 0.7, dt);
+  spring(M.lean, clamp(af > 0 ? af * 0.0135 : af * 0.0235, -0.55, 0.42) * smooth((m.pacing + 1.5) / 4), 19, 0.66, dt); spring(M.tilt, 0.37 * Math.tanh(ar / 22) * go * lerp(0.35, 1, smooth((m.pacing - 1.2) / 4.5)), 22, 0.7, dt);     // (he who goes slowly has nothing to lean against)
   q[A.lean] = lerp(0.03 + own.hang[5] * 0.5, V[W.lean] * Math.max(0, m.ahead) + 0.06 * (1 - Math.max(0, m.ahead)) + own.lean * run, go) + V[W.lean + 1] * fwd + M.lean[0] + 0.27 * g + 0.12 * al + 0.16 * tired + 0.07 * worn + M.pf[0];
   q[A.tilt] = M.tilt[0] + V[W.tilt + 1] * fwd * quiet + own.lame * 0.5 * run * Math.sin(TAU * m.pace) + M.pr[0] + 0.1 * M.near * M.nearR * go;
   // into a turn the hips go first, the shoulders come after them
@@ -158,7 +158,7 @@ export function goOver(m, p, q, dt, cut) {
   if (cut) { o.fill(0); w.fill(0); v.fill(0); M.fix = false; } else if (m.cut) { for (let k = 0; k < o.length; k++) { o[k] = p[k] + v[k] * dt - q[k]; w[k] = v[k]; q1[k] = q[k]; } M.fix = true; } else {
     // (how fast the new thing goes by itself is known a picture later)
     if (M.fix && dt > 0) { for (let k = 0; k < o.length; k++) w[k] -= clamp((q[k] - q1[k]) / dt, -FAST, FAST); M.fix = false; }
-    for (let k = 0; k < o.length; k++) fade(o, w, k, 2.1 / (m.tau * LATER[k]), dt);
+    for (let k = 0; k < o.length; k++) fade(o, w, k, 2.1 / (m.tau * (m.mo.arms && LATER[k] === 2 ? 1.3 : LATER[k])), dt);
   }
   m.cut = false;
 }
@@ -167,17 +167,29 @@ const FAST = 12;
 export function runsOut(m, p, most, dt) { const { was, v } = m.mo; for (let k = 0; k < p.length; k++) { v[k] = dt > 0 && !m.mo.fresh ? clamp((p[k] - was[k]) / dt, -most[k], most[k]) : 0; was[k] = p[k]; } m.mo.fresh = false; }
 
 const LEGS = [[A.lf, A.lr, A.lz, A.lh, A.ly], [A.rf, A.rr, A.rz, A.rh, A.ry]], AT0 = poseOf();
-/** The leg that strikes, up to the contact: from where it was when the act began, as fast as it went, to the ball (m.bf br bz) with the speed of a boot. */
+/**
+ * The leg that strikes, up to the contact: from where it was when the act began, as fast as it went, to the ball (m.bf br bz) with the speed of a boot. The match
+ * leaves five pictures for it: a leg that is behind him swings through from there, one that is not far enough behind is drawn back first, the heel up, just so far
+ * that there is a swing in it.
+ */
 export function strike(m, p, act, name, dt) {
   const M = m.mo, leg = LEGS[m.left ? 0 : 1];
   if (act.t > act.hit) { if (M.kick) { M.kick = null; } return; }
   if (m.bf === undefined || !(act.hit > 0)) return;
   if (act.hit - act.t > SWINGS) return;     // (with time for it the leg goes back first, as the act has it)
   if (!M.kick) M.kick = { t: act.t - dt, at: leg.map((k) => M.was[k]), v: leg.map((k) => M.v[k]) };
-  const K = M.kick, T = Math.max(0.02, act.hit - K.t), g = act.t - K.t; lay(name, 0, AT0, { left: m.left });
-  leg.forEach((k, i) => { p[k] = hermite(K.at[i], K.v[i], i === 0 ? m.bf : i === 1 ? m.br : i === 2 ? m.bz : AT0[k], i === 0 ? BOOT : 0, T, g); });
+  const K = M.kick, T = Math.max(0.02, act.hit - K.t), g = act.t - K.t, S = SWING_OF[name] || SWING_OF.shot; lay(name, 0, AT0, { left: m.left });
+  const to = [m.bf, m.br, m.bz, AT0[leg[3]], AT0[leg[4]]], from = m.bf - S.far, lack = clamp((K.at[0] - from) / 0.3, 0, 1), T1 = T * S.back * smooth(lack * 2);
+  // (far = the way of the boot, up and heel = how it is at its furthest point behind; back = so much of the time goes into getting there)
+  const mid = [Math.min(from, K.at[0]), lerp(K.at[1], m.br, 0.5), Math.max(S.up, K.at[2]), Math.max(S.heel, K.at[3]), K.at[4]], drawn = T1 > 0.008, T2 = drawn ? T - T1 : T, x0 = drawn ? mid[0] : K.at[0], boot = clamp((S.whip * (m.bf - x0)) / T2, 4, BOOT);
+  leg.forEach((k, i) => {
+    if (drawn && g < T1) p[k] = hermite(K.at[i], K.v[i], mid[i], 0, T1, g);
+    else p[k] = hermite(drawn ? mid[i] : K.at[i], drawn ? 0 : K.v[i], to[i], i === 0 ? boot : 0, T2, drawn ? g - T1 : g);
+  });
 }
-const BOOT = 5, SWINGS = 0.1;
+const BOOT = 13, SWINGS = 0.1, SWING_OF = { pass: { far: 0.24, up: 0.12, heel: 0.6, back: 0.42, whip: 1.25 }, long: { far: 0.42, up: 0.24, heel: 1.2, back: 0.42, whip: 1.4 }, shot: { far: 0.44, up: 0.27, heel: 1.4, back: 0.42, whip: 1.45 }, finesse: { far: 0.38, up: 0.24, heel: 1.1, back: 0.42, whip: 1.35 }, volley: { far: 0.4, up: 0.4, heel: 1, back: 0.42, whip: 1.4 }, punt: { far: 0.44, up: 0.3, heel: 1.4, back: 0.42, whip: 1.4 } };
+/** Which leg strikes: the one that is behind him has the swing in it, and the other one is put down beside the ball; between two that are alike the free one, then his better one. */
+export const strikes = (m) => { const at = (s) => m.feet[s].f + (m.feet[s].on ? 0.16 : 0) - ((m.look.left ? 0 : 1) === s ? 0.1 : 0); return at(0) < at(1) ? 0 : 1; };
 /**
  * The legs of a man who jumps, air (m of his body) off the ground, t s after the contact (before it: less than 0): off one foot, that leg trails behind him, the
  * knee of the other one goes up; with the head through the ball both come forward under him, and he comes down on them.
@@ -189,7 +201,7 @@ export function leap(m, q, t, air) {
 }
 const ARMS = [A.la, A.lo, A.le, A.ra, A.ro, A.re], AT1 = poseOf();
 /** A kick that is there in a few pictures: his arms go straight to where they are at the ball, not back first and then forth again. */
-export function armsOn(name, q, left) { AT1.set(q); lay(name, 0, AT1, { left }); for (const k of ARMS) q[k] = AT1[k]; }
+export function armsOn(m, name, q, left) { m.mo.arms = true; AT1.set(q); lay(name, 0, AT1, { left }); for (const k of ARMS) q[k] = AT1[k]; }
 /** After the contact the leg goes on as hard as he struck it and where he sent it: off = that way against the one he faces (rad), fast = how fast the ball went (m/s). */
 export function through(m, q, u, off, fast) {
   if (u <= 0) { m.mo.hard = 0; return; }
