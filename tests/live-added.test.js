@@ -33,7 +33,7 @@ test('the ball changes sides: the whistle goes, in my own half too', () => {
 test('a goal in it counts, and then it is over; nobody holds the ball for ever', () => {
   const st = last([0, 1], 0); run(st, 10);
   Object.assign(st.ball, { owner: -1, x: FIELD.w - 1, y: FIELD.h / 2, vx: 20, vy: 0, last: 0, kick: 0, no: -1 });
-  for (let i = 0; i < TICK_HZ * 12 && st.phase !== 'over'; i++) step(st, []);
+  for (let i = 0; i < TICK_HZ * 18 && st.phase !== 'over'; i++) step(st, []);
   assert.equal(st.phase, 'over'); assert.deepEqual(st.score, [1, 1]); assert.equal(st.goals.at(-1).minute, 90);
   const held = last([0, 1], 0); run(held, TICK_HZ * (ADDED_S + 1)); assert.equal(held.phase, 'over');
 });

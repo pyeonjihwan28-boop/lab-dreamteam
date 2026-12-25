@@ -54,7 +54,7 @@ test('the blade covers the whole stage at the change of picture and as long as t
 });
 
 test('every goal that is seen again: the word stands before it, is gone long before the shot, and the sign stays till the match goes on', () => {
-  assert.deepEqual([STOPS.goal, STOPS.again, STOPS.extra], [10.4, 1.2, 2.2], 'no stop is longer or shorter for it (the goal stop itself is 10.4 s since 2026-12-25, for the slower replay the owner asked for)');
+  assert.deepEqual([STOPS.goal, STOPS.again, STOPS.extra], [13.8, 1.2, 2.2], 'no stop is longer or shorter for it (the goal stop itself is 10.4 s since 2026-12-25, for the slower replay the owner asked for)');
   let goals = 0, seen = 0, films = 0, was = '';
   run(goalSeed, ({ f, s, word, blade, sign }) => {
     const g = s.goal, x = shiftOf(word), on = word.transform && word.opacity !== '.01';

@@ -48,7 +48,8 @@ export { PICTURE_MAX, aheadOf, frameOf, mixFrames, readSnap, snapOf } from './li
 
 /** How long the match stands before the first whistle, after a goal, before the kick-off that follows it, before the 연장전 (s). */
 // (goal: 6.8 until 2026-12-25. The owner then asked for the replay and HYPERLAB to run at 0.75 of life up to the shot and at 0.5 from the shot to the goal, and for HYPERLAB to go on until he runs off to celebrate: that takes 6.65 s after the joy)
-export const STOPS = Object.freeze({ start: 1.6, goal: 10.4, again: 1.2, extra: 2.2 });
+// (13.8 since 2026-12-26: the whole replay from above first, then HYPERLAB - the owner's "리플레이 전처럼 다 나오게")
+export const STOPS = Object.freeze({ start: 1.6, goal: 13.8, again: 1.2, extra: 2.2 });
 /** 건너뛰기: this much (s) is left of the start or of a goal once everybody who plays by hand has asked for it. */
 const CUT_S = 0.4;
 /** ... but not in the first moments (s) of a goal: who still holds or hits his keys then plays, he does not ask (the replay was never seen). */

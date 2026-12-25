@@ -25820,7 +25820,7 @@ const { bodyOf, readBody } = __req("./live-move.js");
 const { cleanCup, isCupId } = __req("./cup4-net.js");
 
 /** The two browsers must speak the same version (13: 60 steps a second, acts, the event ring, plans, statistics). */
-const LIVE_VERSION = 15;
+const LIVE_VERSION = 16;
 /** The lane for what is out of date a moment later: no order, no second try. Both browsers open it by themselves under this number. */
 const QUICK = Object.freeze({ negotiated: true, id: 7, ordered: false, maxRetransmits: 0 });
 /** ... and nothing more goes into it while this much is still waiting there (bytes). */
@@ -26767,7 +26767,8 @@ __req("./live-snap.js");
 
 /** How long the match stands before the first whistle, after a goal, before the kick-off that follows it, before the 연장전 (s). */
 // (goal: 6.8 until 2026-12-25. The owner then asked for the replay and HYPERLAB to run at 0.75 of life up to the shot and at 0.5 from the shot to the goal, and for HYPERLAB to go on until he runs off to celebrate: that takes 6.65 s after the joy)
-const STOPS = Object.freeze({ start: 1.6, goal: 10.4, again: 1.2, extra: 2.2 });
+// (13.8 since 2026-12-26: the whole replay from above first, then HYPERLAB - the owner's "리플레이 전처럼 다 나오게")
+const STOPS = Object.freeze({ start: 1.6, goal: 13.8, again: 1.2, extra: 2.2 });
 /** 건너뛰기: this much (s) is left of the start or of a goal once everybody who plays by hand has asked for it. */
 const CUT_S = 0.4;
 /** ... but not in the first moments (s) of a goal: who still holds or hits his keys then plays, he does not ask (the replay was never seen). */
@@ -35472,7 +35473,7 @@ __def("./version.js", function () {
 'use strict';
 // version.js - written by tools/stamp-version.mjs; do not edit by hand. The version of the files in game/
 // (update.js compares it with version.json on the server).
-const VERSION = '2cfa747b0714';
+const VERSION = '38bf4b2ca0dc';
 
 return { VERSION };
 });
@@ -45780,6 +45781,8 @@ const PUSH_IN_S = 0.62;
 const POV_FROM = Object.freeze({ lead: 0.3, most: 2.4, strike: 0.4 });
 /** How fast a goal is seen again, of life: until the shot (he gets the ball, the passes), and from the action of the shot until the ball is in the net. The owner, 2026-12-25: "공 받는 거는 원래의 0.75배, 슈팅 하는 액션과 골까지는 0.5배", "리플레이도 마찬가지로". */
 const AGAIN_RATE = Object.freeze({ way: 0.75, shot: 0.5 });
+/** A goal is seen again twice: from above for `top` s (the whole replay), then through the scorer's eyes for the rest of the stop. */
+const AGAIN_S = Object.freeze({ top: 4.2 });
 /** A speed that changes at k s glides there over RAMP_S: how much of the time r counts for the new speed (0 before, r - k long after). */
 const RAMP_S = 0.24;
 const ramp = (r, k, w = RAMP_S) => { const u = Math.max(0, Math.min(1, (r - k) / w + 0.5)); return w * (u * u * u - (u * u * u * u) / 2) + Math.max(0, r - k - w / 2); };
@@ -46244,48 +46247,60 @@ class Show {
    * other goal (the user's "리플레이 골대가 반대로 나오는 문제", 2026-12-23). r = seconds since it began.
    */
   replay(f, r, dt) {
-    const g = this.goal, room = STOPS.goal - GOAL_S.joy;
+    const g = this.goal, room = STOPS.goal - GOAL_S.joy, calm = this.reduced(), kind = calm ? 0 : (g.goals.length + (g.who < 0 ? 0 : g.who)) % 3, eyes = !!g.pov && !calm;
+    // (2026-12-26, the owner's "리플레이 전처럼 다 나오게": first the whole replay from above - the passes, the shot slowly, the net - for AGAIN_S.top; only then, after a cut with its word,
+    //  the same goal through his eyes. Before, HYPERLAB took the replay's place a moment after it had begun. Where nobody's eyes can be had, the second part is the replay again, another way)
+    const second = Math.min(room - 2, AGAIN_S.top + leadOf('lab'));
     if (!g.film) {
-      const s = this.tape.story(g.side, g.tick), end = g.tick + 0.42 * TICK_HZ, calm = this.reduced(), slow = Math.max(s.shot - 0.14 * TICK_HZ, g.tick - 1.3 * TICK_HZ);
-      // (the shot at half its speed, the way to it at three quarters: AGAIN_RATE)
-      const rate = Math.max(AGAIN_RATE.shot, (end - slow) / TICK_HZ / (room - 1.1)), fast = AGAIN_RATE.way, from = Math.max(this.tape.from, slow - (room - (end - slow) / TICK_HZ / rate) * fast * TICK_HZ);
-      const kind = calm ? 0 : (g.goals.length + (g.who < 0 ? 0 : g.who)) % 3;
-      g.film = { s, end, slow, rate, fast, from, kind, at: from, eye: null, first: (slow - from) / TICK_HZ / fast };
+      g.film = this.filmOf(g, AGAIN_S.top, kind, true);
       this.off('.sh-strap'); this.title.sign('replay'); this.box.dataset.story = 'replay';
       if (this.self) { const { c, w } = this.other(f); if (w) this.fetch(w.way, c); }
     }
-    const R = g.film;
-    if (g.pov && !this.reduced()) {
-      if (!R.pov) {
-        R.pov = g.pov;
-        // (a long shot leaves less time for the way to it; the shot is slow until the net has the ball, then the net moves as fast as it did)
-        R.net = g.tick + POV_NET.hit * TICK_HZ; R.end = Math.max(R.end, Math.min(g.pov.to, this.tape.last ? this.tape.last.tick : g.pov.to));
-        // (through his eyes: the way with the ball at AGAIN_RATE.way, the action of the shot and the flight at AGAIN_RATE.shot, the net and his run to the joy as they were.
-        //  What does not fit is taken from the way with the ball; what is left over goes to the passes before it, seen from above)
-        { const tail = Math.max(0, R.end - R.net) / TICK_HZ / POV_NET.rate, lead = Math.max(g.pov.from, Math.min(R.net - 1, g.pov.strike - POV_FROM.strike * TICK_HZ)), S = (R.net - lead) / TICK_HZ, least = 0.62;
-          R.rate = Math.max(AGAIN_RATE.shot, S / Math.max(0.5, room - least - tail));
-          const C = Math.max(0, Math.min((lead - g.pov.from) / TICK_HZ, (room - least - tail - S / R.rate) * AGAIN_RATE.way));
-          R.slow = g.pov.from = lead - C * TICK_HZ; R.run = AGAIN_RATE.way; R.carry = C / R.run; R.mid = R.carry + S / R.rate;
-          R.first = Math.max(least, room - tail - R.mid);
-          R.from = R.at = Math.max(this.tape.from, R.slow - TICK_HZ * AGAIN_RATE.way * R.first); R.fast = (R.slow - R.from) / TICK_HZ / R.first; }
-        R.label = this.nameOf(g.who) + ' 시점';
-      }
-      if (r >= R.first - leadOf('lab') && !R.wipe) {
-        R.wipe = true;
-        this.titled(this.time + (R.first - r) * 1000, 'hyperlab', { form: 'lab', small: R.label });
-      }
+    if (!g.cut2 && r >= second - leadOf('lab')) {
+      g.cut2 = true; const at = this.time + (second - r) * 1000;
+      if (eyes) this.titled(at, 'hyperlab', { form: 'lab', small: this.nameOf(g.who) + ' 시점' }); else if (!calm) this.cutAt = at;
     }
-    // (through his eyes the film does not change its speed at once: it glides from one speed to the next)
-    const tick = Math.min(R.end, R.mid ? R.from + (r * R.fast + (R.run - R.fast) * ramp(r, R.first) + (R.rate - R.run) * ramp(r, R.first + R.carry) + (POV_NET.rate - R.rate) * ramp(r, R.first + R.mid)) * TICK_HZ : r < R.first ? R.from + r * R.fast * TICK_HZ : R.slow + (r - R.first) * R.rate * TICK_HZ);
-    const q = this.tape.frame(tick);
+    if (r < second) return this.above(f, g, g.film, r, dt);
+    const r2 = r - second, room2 = room - second;
+    if (!eyes) { if (!g.film2) g.film2 = this.filmOf(g, room2, (kind + 1) % 3, false); return this.above(f, g, g.film2, r2, dt); }
+    if (!g.film2) {
+      // (through his eyes: the way with the ball at AGAIN_RATE.way, the action of the shot and the flight at AGAIN_RATE.shot, the net and his run to the joy as they were - or a little
+      //  slower, when the way with the ball was short. What does not fit is taken from the way with the ball)
+      const P = g.pov, R = { pov: P, label: this.nameOf(g.who) + ' 시점' }; R.net = g.tick + POV_NET.hit * TICK_HZ; R.end = Math.min(P.to, this.tape.last ? this.tape.last.tick : P.to);
+      const lead = Math.max(P.from, Math.min(R.net - 1, P.strike - POV_FROM.strike * TICK_HZ)), S = (R.net - lead) / TICK_HZ, after = Math.max(0, R.end - R.net) / TICK_HZ, tail = after / POV_NET.rate;
+      R.rate = Math.max(AGAIN_RATE.shot, S / Math.max(0.5, room2 - tail));
+      const C = Math.max(0, Math.min((lead - P.from) / TICK_HZ, (room2 - tail - S / R.rate) * AGAIN_RATE.way));
+      R.slow = R.from = R.at = P.from = lead - C * TICK_HZ; R.run = AGAIN_RATE.way; R.carry = C / R.run; R.mid = R.carry + S / R.rate;
+      R.last = lim(after / Math.max(0.1, room2 - R.mid), 0.62, POV_NET.rate);
+      g.film2 = R; this.title.sign('hyperlab', R.label);
+    }
+    const R = g.film2;
+    // (the film does not change its speed at once: it glides from one speed to the next)
+    const tick = Math.min(R.end, R.from + (r2 * R.run + (R.rate - R.run) * ramp(r2, R.carry) + (R.last - R.rate) * ramp(r2, R.mid)) * TICK_HZ), q = this.tape.frame(tick);
     if (!q) return f;
     const events = this.tape.told(R.at, tick);
     for (const e of events) { this.view.cue({ ...e, again: 1 }); if (this.sound) this.sound.event({ ...e, again: 1 }); }
     R.at = tick;
-    if (R.pov && r >= R.first && !this.reduced()) {
-      if (!R.signed) { R.signed = true; this.title.sign('hyperlab', R.label); }
-      return { ...q, story: 1, score: f.score, pov: R.pov, povCues: events };
-    }
+    return { ...q, story: 1, score: f.score, pov: R.pov, povCues: events };
+  }
+
+  /**
+   * A film of the goal from above that lasts `room` s: the last passes at AGAIN_RATE.way of life, from `slow` on - a moment before the shot - at AGAIN_RATE.shot, until the ball has been in the net for a moment.
+   * kind = where the picture stands (0 beside the ball, 1 wide with the goal in it, 2 at the goal mouth). on = it runs on after its end, while the cut to what follows comes in.
+   */
+  filmOf(g, room, kind, on) {
+    const s = this.tape.story(g.side, g.tick), end = g.tick + 0.42 * TICK_HZ, slow = Math.max(s.shot - 0.14 * TICK_HZ, g.tick - 1.3 * TICK_HZ);
+    const rate = Math.max(AGAIN_RATE.shot, (end - slow) / TICK_HZ / Math.max(0.6, room - 1.4)), fast = AGAIN_RATE.way, from = Math.max(this.tape.from, slow - (room - (end - slow) / TICK_HZ / rate) * fast * TICK_HZ);
+    return { s, end: on && this.tape.last ? Math.max(end, Math.min(this.tape.last.tick, g.tick + 1.5 * TICK_HZ)) : end, slow, rate, fast, from, kind, at: from, eye: null, first: (slow - from) / TICK_HZ / fast };
+  }
+
+  /** The picture of the film R (filmOf) r seconds after it began. */
+  above(f, g, R, r, dt) {
+    const tick = Math.min(R.end, r < R.first ? R.from + r * R.fast * TICK_HZ : R.slow + (r - R.first) * R.rate * TICK_HZ), q = this.tape.frame(tick);
+    if (!q) return f;
+    const events = this.tape.told(R.at, tick);
+    for (const e of events) { this.view.cue({ ...e, again: 1 }); if (this.sound) this.sound.event({ ...e, again: 1 }); }
+    R.at = tick;
     const marks = R.s.passes.filter((p) => p.tick <= tick).map((p, i) => ({ n: i + 1, x: p.x, y: p.y, x2: p.x2, y2: p.y2, u: lim((tick - p.tick) / Math.max(1, p.end - p.tick), 0, 1) }));
     // where the picture stands
     const far = this.view.size().w, big = far > 80, near = big ? 0.5 : 0.74, dir = g.right ? 1 : -1, b = q.ball, late = smooth((tick - R.slow) / (0.5 * TICK_HZ)), mouth = g.right ? FIELD.w - 11 : 11;
@@ -46417,7 +46432,7 @@ class Show {
   }
 }
 
-return { GOAL_S, END_S, TOLD_S, placeName, powerOf, starOf, goalWord, manWord, HAND_WAYS, goalHands, CELE_CAM, PUSH_IN_S, POV_FROM, AGAIN_RATE, RAMP_S, ramp, STORY_FACES, FACE_IN_S, DUSK_S, POV_NET, pushIn, goalGesture, createShow };
+return { GOAL_S, END_S, TOLD_S, placeName, powerOf, starOf, goalWord, manWord, HAND_WAYS, goalHands, CELE_CAM, PUSH_IN_S, POV_FROM, AGAIN_RATE, AGAIN_S, RAMP_S, ramp, STORY_FACES, FACE_IN_S, DUSK_S, POV_NET, pushIn, goalGesture, createShow };
 });
 
 // ---- ./view/tape.js ----

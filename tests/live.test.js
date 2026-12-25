@@ -194,7 +194,7 @@ await test('a ball over the goal line between the posts is a goal; the other sid
   assert.deepEqual(st.score, [1, 0]);
   assert.equal(st.phase, 'goal');
   assert.deepEqual(st.goals[0], { side: 0, slot: 2, minute: minuteOf(st.clock) });
-  for (let i = 0; i < TICK_HZ * 12 && st.ball.owner < 0; i++) step(st, []);   // (the celebration and its replay come first)
+  for (let i = 0; i < TICK_HZ * 18 && st.ball.owner < 0; i++) step(st, []);   // (the celebration and its replays come first: 13.8 s since 2026-12-26)
   assert.equal(st.ball.owner, N, 'the away forward kicks off');
   for (let i = 0; i < TICK_HZ * 6 && (st.phase !== 'play' || st.ko > 0); i++) step(st, []);
   assert.equal(st.phase, 'play');
