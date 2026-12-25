@@ -11,12 +11,13 @@ import { venueOf } from './venues.js';
 
 /**
  * How the shots are framed. face: head and chest; half: from the knees up. w, h = the least that must be seen (m), under = how far the middle of the
- * picture lies under the middle of the head: a little air over it. two: this much (m) round two men, and no wider than `most` (of the usual picture).
+ * picture lies under the middle of the head: a little air over it. two: this much (m) round two men, and no wider than `most` (of the usual picture);
+ * they stand beside each other, at least `apart` and not further than `deep` one behind the other: else one head is over the other's.
  * stand: a piece of the crowd over the boards. slow: a short piece of the match again, from nearer.
  */
 export const FRAMES = Object.freeze({
   face: Object.freeze({ w: 5.4, h: 4.9, under: 0.55 }), half: Object.freeze({ w: 8, h: 7.4, under: 1.15 }),
-  two: Object.freeze({ w: 8, h: 9.5, most: 0.42 }), stand: Object.freeze({ w: 38, h: 16, y: -4 }), slow: Object.freeze({ w: 40, h: 25 }),
+  two: Object.freeze({ w: 9, h: 11.5, most: 0.33, apart: 4.5, deep: 2.6 }), stand: Object.freeze({ w: 38, h: 16, y: -4 }), slow: Object.freeze({ w: 40, h: 25 }),
 });
 /** He is never quite still, the man at the camera: so much nearer (part of the picture) it goes in a second, and so far aside (m). */
 const PUSH = 0.028, ASIDE = 0.1;
@@ -128,9 +129,13 @@ export class Director {
     const looks = on.map((i, k) => {
       // (three quarters to us, and past the camera, as a man does who does not know of it: in regret away first)
       const o = s.kind === 'two' ? (b.players[on[1 - k]].x > b.players[i].x ? -1 : 1) : turn, far = s.kind === 'two' ? 0.75 : s.mood === 'regret' ? mix(0.62, 0.3, smooth(t / 1.1)) : mix(0.42, 0.2, smooth(t / 1.5));
-      return { i, a: Math.PI / 2 + o * (calm ? 0.3 : far), mood: k ? '' : s.mood };
+      // (who regrets has his chin down first and comes up from it, who is glad holds it a little up)
+      const up = s.mood === 'regret' ? (calm ? -0.1 : mix(-0.24, -0.04, smooth((t - 0.25) / 1))) : s.mood === 'joy' ? 0.06 : 0;
+      return { i, a: Math.PI / 2 + o * (calm ? 0.3 : far), up, mood: k ? '' : s.mood };
     });
-    const z = this.zoom(FRAMES[s.kind].w, FRAMES[s.kind].h), size = this.view.size(), clear = s.kind === 'two' ? { w: 3.4, h: 6.6 } : { w: (size.w * z) / 2 + 5.5, h: size.h * z };
+    const F = FRAMES[s.kind], z = on.length > 1 ? this.zoom(Math.abs(b.players[on[0]].x - b.players[on[1]].x) + F.w, Math.abs(b.players[on[0]].y - b.players[on[1]].y) + F.h) : this.zoom(F.w, F.h), size = this.view.size(), clear = { w: (size.w * z) / 2 + 5.5, h: size.h * z };
+    // (round the middle of what is seen)
+    const at = on.length > 1 ? [{ x: (b.players[on[0]].x + b.players[on[1]].x) / 2, y: (b.players[on[0]].y + b.players[on[1]].y) / 2 }] : on.map((i) => b.players[i]);
     const players = b.players.map((p, i) => {
       const k = on.indexOf(i);
       if (k >= 0) {
@@ -139,12 +144,12 @@ export class Director {
       }
       // (the others walk on. Whoever would be cut by the edge of the picture, or stand before him, is outside it)
       let x = p.x + (calm ? 0 : Math.cos(p.dir) * 1.1 * t), y = p.y + (calm ? 0 : Math.sin(p.dir) * 1.1 * t);
-      for (const o of on) { const q = b.players[o], dx = x - q.x, dy = y - q.y; if (dy > -clear.h - (s.kind === 'two' ? 0 : 4) && dy < clear.h && Math.abs(dx) < clear.w) x += (dx < 0 ? -1 : 1) * (clear.w - Math.abs(dx)); }
+      for (const q of at) { const dx = x - q.x, dy = y - q.y; if (dy > -clear.h - 4 && dy < clear.h && Math.abs(dx) < clear.w) x += (dx < 0 ? -1 : 1) * (clear.w - Math.abs(dx)); }
       return { ...p, x, y, vx: calm ? 0 : Math.cos(p.dir) * 1.1, vy: calm ? 0 : Math.sin(p.dir) * 1.1, run: 0, act: null };
     });
     const owner = on.includes(b.ball.owner) ? b.ball.owner : -1, ball = { ...b.ball, vx: 0, vy: 0, vz: 0, z: owner >= 0 ? b.ball.z : 0, owner, to: -1 };
     // (a ball nobody has lies outside a picture of one man: half a ball at its edge draws the eye)
-    if (owner < 0 && on.length === 1) { const q = b.players[who], dx = ball.x - q.x; if (Math.abs(dx) < clear.w) ball.x += (dx < 0 ? -1 : 1) * (clear.w - Math.abs(dx)); }
+    if (owner < 0 && at.length) { const q = at[0], dx = ball.x - q.x; if (Math.abs(dx) < clear.w) ball.x += (dx < 0 ? -1 : 1) * (clear.w - Math.abs(dx)); }
     // (a tick far from the one before: every shot is a cut, nobody is seen going into his place)
     return { ...f, tick: b.tick + this.number * 1e5 + t * TICK_HZ, phase: 'over', story: 1, danger: 0, events: [], ctl: [-1, -1], ball, players, looks, cam: this.camera(s, players, turn, calm ? 0 : t) };
   }
@@ -152,12 +157,12 @@ export class Director {
   camera(s, players, turn, t) {
     const near = 1 - PUSH * t, k = FRAMES[s.kind];
     if (s.kind === 'stand') return { x: lim(s.at === undefined ? FIELD.w / 2 : s.at, 20, FIELD.w - 20) + turn * 1.2 * t, y: k.y, zoom: this.zoom(k.w, k.h) * near };
-    if (s.kind === 'two') { const a = players[s.who], b = players[s.with]; return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 - 2.6, zoom: this.zoom(Math.abs(a.x - b.x) + k.w, Math.abs(a.y - b.y) + k.h) * near }; }
+    if (s.kind === 'two') { const a = players[s.who], b = players[s.with]; return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 - 3.3, zoom: this.zoom(Math.abs(a.x - b.x) + k.w, Math.abs(a.y - b.y) + k.h) * near }; }
     // (he looks to one side: there he has more room. Who jumps for joy has more over his head)
     return { on: s.who, shot: this.number, side: -turn * 0.07 * k.h + turn * ASIDE * t, up: (k.under - (s.mood === 'joy' && s.kind === 'half' ? 0.6 : 0)) * near, zoom: this.zoom(k.w, k.h) * near };
   }
   /** Do the two stand near enough to each other for one picture? */
-  canTwo(f, a, b) { const p = f.players[a], q = f.players[b], k = FRAMES.two; return this.zoom(Math.abs(p.x - q.x) + k.w, Math.abs(p.y - q.y) + k.h) <= k.most; }
+  canTwo(f, a, b) { const p = f.players[a], q = f.players[b], k = FRAMES.two; return Math.abs(p.x - q.x) >= k.apart && Math.abs(p.y - q.y) <= k.deep && this.zoom(Math.abs(p.x - q.x) + k.w, Math.abs(p.y - q.y) + k.h) <= k.most; }
 
   /** A short piece of the match again, slowly, from nearer: the ball and the goal it went to. */
   slow(s, f) {

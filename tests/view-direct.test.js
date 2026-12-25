@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { FIELD, N, STOPS, TICK_HZ, createMatch, frameOf, liveTeam, statsOf, step } from '../game/live-sim.js';
 import { HOLD_MOST_MS, createPractice } from '../game/live-net.js';
 import { BACK_S, CUT_BACK_S, Director, FRAMES, GREAT, HELD, WAYS, atRest, hasCrowd, wayFor, worthOf } from '../game/view/direct.js';
+import { Actors } from '../game/view/actors.js';
+import { SEES } from '../game/view/gaze.js';
 import { END_S, createShow } from '../game/view/show.js';
 
 let n = 0, bad = 0;
@@ -13,9 +15,9 @@ const SIZE = { w: 115, h: 56 };
 /**
  * A whole match, picture by picture, 60 a second. kind 'hand' (it waits when it is asked to), 'online' (it never waits). look({ f, d, s, left }) at each picture: f the match, d what is drawn.
  */
-function run(seed, kind, look = () => {}, { free = () => true, extra, seconds, reduced = false, venue = 'bowl' } = {}) {
+function run(seed, kind, look = () => {}, { free = () => true, extra, seconds, reduced = false, venue = 'bowl', sharp } = {}) {
   let last = null, held = 0, now = 0, wait = 0; const queue = [], win = { ...node(), requestAnimationFrame: (f) => queue.push(f), cancelAnimationFrame() { queue.length = 0; } }, box = { ...node(), ownerDocument: { createElement: () => node(), defaultView: win } }, soon = [];
-  const view = { ctx: {}, venue, kits: [{ shirt: '#fff' }, { shirt: '#f70' }], size: () => SIZE, eye: () => ({ x: 80, y: 50, zoom: 1 }), home: () => ({ x: 78, y: 50, zoom: 1 }), standsAt: (i) => last.players[i], headOf: (i) => ({ x: last.players[i].x, y: last.players[i].y - 5.5 }), soon: (i, z) => soon.push([i, z]), setFrame: (f) => { last = view.f = f; }, draw() {}, cue() {} };
+  const view = { ctx: {}, venue, kits: [{ shirt: '#fff' }, { shirt: '#f70' }], size: () => SIZE, eye: () => ({ x: 80, y: 50, zoom: 1 }), home: () => ({ x: 78, y: 50, zoom: 1 }), standsAt: (i) => last.players[i], headOf: (i) => ({ x: last.players[i].x, y: last.players[i].y - 5.5 }), soon: (i, z) => soon.push([i, z]), sharp, setFrame: (f) => { last = view.f = f; }, draw() {}, cue() {} };
   const st = createMatch({ seed, ai: [true, true], decide: !!extra, extra, seconds }), len = seconds || 150, holds = [];
   const show = createShow({ box, view, sound: { event() {} }, me: 0, reduced: () => reduced, left: (f) => len + (f.et ? extra : 0) - f.clock, free, hold: kind === 'hand' ? (ms) => { if (ms > 0) { wait = 0; holds.push({ clock: st.clock / TICK_HZ, s: 0 }); } held = ms; return true; } : null });
   const teams = [liveTeam(null), liveTeam(null)]; teams.forEach((t, s) => t.players.forEach((p, i) => { p.name = `man${s * N + i}`; })); show.setTeams(teams, ['우리', '상대']);
@@ -45,6 +47,32 @@ test('played by hand: while the match runs the picture is the match; a story is 
     for (const [k, h] of s.holds.entries()) { assert.ok(h.s <= HELD.most + 0.02 && h.s > 1, `${h.s} s`); if (k) assert.ok(h.clock - s.holds[k - 1].clock >= HELD.apart); assert.ok(h.clock >= HELD.early && 150 - h.clock > HELD.late - 0.1); }
   }
   assert.ok(told > 200 && runs > 10000, `${told}`);
+});
+
+test('no close-up of a man whose large face is not here: the piece again, or nothing; and one that comes late is waited for a moment', () => {
+  let near = 0, slow = 0, late = 0;
+  for (const seed of HOLDS) run(seed, 'hand', ({ f, d }) => { if (f.phase !== 'play' || !d.story) return; if (d.looks) near += 1; else slow += 1; }, { sharp: () => false });
+  assert.equal(near, 0); assert.ok(slow > 60, `${slow}`);
+  for (const seed of HOLDS) { let rest = 0; run(seed, 'hand', ({ f, d }) => { rest = atRest(f) ? rest + 1 : 0; if (f.phase === 'play' && d.looks) late += 1; }, { sharp: () => rest > 30 }); }
+  assert.ok(late > 60, `${late}`);
+});
+
+test('who is seen from near looks where the story wants, whatever the ball does: his chin down in regret and up from it, and back to the ball in the match', () => {
+  const st = createMatch({ seed: 5, ai: [true, true] }); while (st.phase !== 'play' || st.tick < 600) step(st, []);
+  const f = frameOf(st), A = new Actors(); A.setTeams([liveTeam(null), liveTeam(null)]); A.update(f, 0); const view = { size: () => SIZE };
+  for (const [who, mood] of [[2, 'regret'], [9, 'joy'], [6, 'joy'], [4, 'focus']]) {
+    const dir = new Director({ view, tape: null }); dir.tell([{ kind: 'face', who, s: 1.75, mood }], f); const chin = []; let want = 0;
+    for (let i = 0; i < 100; i++) { const d = dir.frame(f, 1 / 60); want = d.looks[0].a; A.update(d, i * 17); const m = A.men[who], off = Math.atan2(m.j.hy, m.j.hx) - want; assert.equal(m.eyes.sees, SEES.US); assert.equal(m.mood, mood); if (i > 20) assert.ok(Math.abs(off) < 0.3, `${mood} ${who} at ${i}: ${off}`); chin.push(m.j.pitch); }
+    if (mood === 'regret') assert.ok(chin[5] < -0.15 && chin[95] > chin[5] + 0.08, `${chin[5]} ${chin[95]}`); else assert.ok(Math.min(...chin) > -0.2, `${mood} ${Math.min(...chin)}`);
+    A.update({ ...f, tick: f.tick + 1 }, 2000); assert.equal(A.men[who].stare, null); assert.equal(A.men[who].mood, ''); assert.notEqual(A.men[who].eyes.sees, SEES.US);
+  }
+});
+
+test('two men are one picture only side by side: both whole in it, and nobody else', () => {
+  const dir = new Director({ view: { size: () => SIZE }, tape: null }), f = frameOf(createMatch({ seed: 3, ai: [true, true] })), put = (dx, dy) => ({ ...f, players: f.players.map((p, i) => (i === 7 ? { ...p, x: 30 + dx, y: 50 + dy } : i === 6 ? { ...p, x: 30, y: 50 } : i < 5 ? { ...p, x: 26 + i * 3, y: 46 + i * 2 } : p)) });
+  assert.ok(!dir.canTwo(put(1, 7), 7, 6) && !dir.canTwo(put(60, 0), 7, 6) && !dir.canTwo(put(2, 0), 7, 6)); const g = put(9, 2); assert.ok(dir.canTwo(g, 7, 6));
+  dir.tell([{ kind: 'two', s: 1.3, mood: 'regret', who: 7, with: 6 }], g); const d = dir.frame(g, 0.1), w = (SIZE.w * d.cam.zoom) / 2, h = (SIZE.h * d.cam.zoom) / 2, sees = (p, o = 0) => Math.abs(p.x - d.cam.x) < w + o && p.y - 8 > d.cam.y - h - 8 && p.y - 7.6 < d.cam.y + h;
+  for (const i of [6, 7]) { const p = d.players[i]; assert.ok(Math.abs(p.x - d.cam.x) < w - 2 && p.y - 7.6 > d.cam.y - h && p.y < d.cam.y + h, `man ${i}`); } d.players.forEach((p, i) => { if (i !== 6 && i !== 7) assert.ok(!sees(p, 1.5), `man ${i} is in it`); });
 });
 
 test('the match is on the screen again .7 s before the ball is live, and runs up to the point where it waits', () => {

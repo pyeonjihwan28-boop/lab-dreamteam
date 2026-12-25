@@ -15,7 +15,7 @@ import { Actors } from './actors.js';
 import { CAM, Camera, camFor } from './camera.js';
 import { BALL_PX, KY, MAN, SHADE_W, drawBall, drawMan, inksOf, shadeMan, shadowsAt } from './figure.js';
 import { pitchLines } from './ground.js';
-import { sharpHead } from './heads.js';
+import { isSharp, sharpHead } from './heads.js';
 import { createScenery } from './scenery.js';
 
 /** The shirts, mine and the rival's, when nobody says otherwise. figure.js KIT knows what else belongs to an id. */
@@ -185,6 +185,8 @@ class MatchView {
     const h = this.headOf(c.on), a = this.anchor && this.anchor.shot === c.shot ? this.anchor : (this.anchor = { shot: c.shot, ...h }), e = 1 - Math.exp(-this.dt / 260);
     a.x += (h.x - a.x) * e; a.y += (h.y - a.y) * e; return { x: a.x + c.side, y: a.y + c.up, zoom: c.zoom };
   }
+  /** Is the large face of man i here? A close-up of him before that would be a blurred one. */
+  sharp(i) { const m = this.actors.men[i]; return !m || !m.who || isSharp(m.who); }
   /** How much of the pitch the box shows at the usual distance: { w, h } in metres. */
   size() { return this.W && this.H ? { w: this.W / this.k0, h: this.H / this.k0 } : { w: CAM.w, h: CAM.h }; }
   /** For a story: where the picture stands now, as a `cam` { x, y, zoom }; where it will stand when the match itself is shown at the frame f; and where man i is drawn. */

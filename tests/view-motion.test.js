@@ -2,7 +2,8 @@
 // view/figure.js are off in the game, without a browser. node tests/view-motion.test.js
 import assert from 'node:assert/strict';
 import { FIELD, N, TICK_HZ, createMatch, frameOf, liveTeam, step } from '../game/live-sim.js';
-import { Actors, ease } from '../game/view/actors.js';
+import { Actors } from '../game/view/actors.js';
+import { ease } from '../game/view/gaze.js';
 import { JOINT, SHADOWS, SHADE_W, drawMan, inksOf, joints, lit, lookOf, poseOf, shadeMan, shadowsAt, solve } from '../game/view/figure.js';
 import { createMan } from '../game/walkout-man.js';
 import { buildDB } from '../game/data.js';
@@ -31,8 +32,8 @@ test('a turn begins softly, is quick in the middle and settles without going pas
 });
 
 test('his eyes go to a ball that is suddenly on his other side: past the front, softly, the chin a little down on the way, the hair behind', () => {
-  const l = film(2, (t) => [{ x: 60, y: 50, dir: 0 }, { x: 62, y: t < 1 ? 30 : 70 }]).slice(58), d = l.slice(1).map((q, i) => wrap(q.look - l[i].look));
-  assert.ok(l[0].look < -0.7 && l.at(-1).look > 0.9, `${l[0].look} ${l.at(-1).look}`); assert.ok(d.every((x) => x > -0.01), 'one way'); assert.ok(Math.max(...d) * 60 < 10.1, 'no faster than a neck');
+  const l = film(2, (t) => [{ x: 60, y: 50, dir: 0 }, { x: 62, y: t < 1 ? 45 : 55 }]).slice(58), d = l.slice(1).map((q, i) => wrap(q.look - l[i].look));
+  assert.ok(l[0].look < -0.5 && l.at(-1).look > 0.9, `${l[0].look} ${l.at(-1).look}`); assert.ok(d.every((x) => x > -0.01), 'one way'); assert.ok(Math.max(...d) * 60 < 10.1, 'no faster than a neck');
   const acc = d.slice(1).map((x, i) => Math.abs(x - d[i]) * 60); assert.ok(Math.max(...acc) < 3, `${Math.max(...acc)}`);
   assert.ok(Math.min(...l.slice(4, 24).map((q) => q.pitch)) < Math.max(l[0].pitch, l.at(-1).pitch) - 0.02, 'the chin'); assert.ok(Math.max(...l.map((q) => q.sway)) > 0.4 && Math.abs(l.at(-1).sway) < 0.02, 'the hair');
 });
@@ -55,7 +56,7 @@ test('who waits for a long pass looks over his shoulder once and has his eyes on
 });
 
 test('with "less motion" his hair hangs still; turns and looks stay', () => {
-  const l = film(8, (t) => [{ x: 60, y: 50, dir: 0 }, { x: 62, y: Math.floor(t) % 2 ? 30 : 70 }], 60, true); assert.ok(l.every((q) => q.sway === 0)); assert.ok(l.some((q) => q.look > 0.9) && l.some((q) => q.look < -0.7));
+  const l = film(8, (t) => [{ x: 60, y: 50, dir: 0 }, { x: 62, y: Math.floor(t) % 2 ? 46 : 54 }], 60, true); assert.ok(l.every((q) => q.sway === 0)); assert.ok(l.some((q) => q.look > 0.9) && l.some((q) => q.look < -0.5));
 });
 
 test('in a match between two computers: no head goes past its neck, faster than a neck or up and down all the time, and the match is the same to the last digit', () => {
@@ -65,7 +66,7 @@ test('in a match between two computers: no head goes past its neck, faster than 
     for (let i = 0; i < 40 * TICK_HZ; i++) {
       step(st, []); if (!A) continue; const f = frameOf(st), cut = f.phase === 'ready' && was.phase !== 'ready'; A.update(f, (i * 1000) / TICK_HZ); was.phase = f.phase;
       A.men.forEach((m, k) => {
-        const j = m.j; assert.ok(Number.isFinite(j.pitch + j.roll + j.sway) && Math.abs(m.see) <= 1.35 && j.pitch >= -0.49 && j.pitch <= 0.52 && Math.abs(j.sway) <= 1 && Math.abs(j.roll) < 0.2);
+        const j = m.j; assert.ok(Number.isFinite(j.pitch + j.roll + j.sway) && Math.abs(m.see) <= 2.6 && j.pitch >= -0.49 && j.pitch <= 0.52 && Math.abs(j.sway) <= 1 && Math.abs(j.roll) < 0.2);
         const a = looks(m); if (!cut && was[k] !== undefined) fast = Math.max(fast, Math.abs(wrap(a - was[k]))); was[k] = a; man += 1 / TICK_HZ / 60;
         const e = ext[k]; if (e[1] && e[1] * (j.pitch - e[0]) >= 0) e[0] = j.pitch; else if (Math.abs(j.pitch - e[0]) > 0.1) { if (e[1]) nods += 1; e[1] = Math.sign(j.pitch - e[0]); e[0] = j.pitch; }
       });

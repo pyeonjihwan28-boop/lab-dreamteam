@@ -4,6 +4,7 @@
 // steps. Nothing snaps: whatever changes at once in the match is taken over by the body in a few hundredths of a second.
 
 import { personOf } from '../faces.js';
+import { Gaze, NECK, chanceOf, ease, look as gaze } from './gaze.js';
 import { FIELD, N } from '../live-sim.js';
 import { UP, raised } from './camera.js';
 import { AT, BALL_R, JOINT, KY, KZ, LEG, POSE, UNIT, ballTurn, hash, joints, lookOf, poseOf, rollBall, solve } from './figure.js';
@@ -47,28 +48,16 @@ const SHAPE = [[0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0]];
 
 const A = AT, LEFT = 0, RIGHT = 1;
 /**
- * Where a running man looks: now along his way, now at the ball, and again (the user's "이동방향을 바라봤다가 공방향 바라봤다가 반복", 2026-12-23).
- * way, ball: how long each time (s, from .. to); own: the same for the man with the ball at his feet, whose eyes only drop to it; far: so far round
- * the head goes (rad); quick: how briskly it turns, now: to a ball that comes to him, soft at both ends, and never faster than top (rad/s); heavy: so fast it gains and loses speed at the most (rad/s2).
+ * The head on its neck, beside where it turns to (gaze.js): heavy = so fast it gains and loses speed at the most (rad/s2); calm, quick = how briskly the chin goes up
+ * and down, by himself and in an act, own, kicks = with the ball at his feet and at the kick (three soft steps of 1/8 s one after the other, slower than the turn: he turns first and lifts his chin after it, the user's
+ * "고개 올리거나 내릴때 부자연스러워"); high, low = as far as a head goes; dip = how far the chin goes down in the middle of a quick turn; leans = so much of it his trunk takes:
+ * back at a high ball, forward over one at his feet.
  */
-const EYES = { way: [0.55, 1.1], ball: [0.7, 1.5], own: { way: [0.7, 1.3], ball: [0.3, 0.5] }, far: 1.2, quick: 11, now: 16, top: 8.5, heavy: 170, runs: 1.6 };
-/**
- * And up and down (the user's "얼굴이 위도 보고 아래도보게", 2026-12-24), in rad, up is more: high, low = as far as a head goes; own = the man with the ball at his feet
- * [ahead of him, at the ball]; still = so little it may change before he follows, or he would nod at every touch; calm, quick = how briskly, by himself
- * and in an act (three soft steps of 1/8 s one after the other, slower than the turn: he turns first and lifts his chin after it, the user's "고개 올리거나 내릴때
- * 부자연스러워"); dip = how far the chin goes down in the middle of a quick turn; leans = so much of it his trunk takes: back at a high ball, forward over one at his feet.
- */
-const CHIN = { high: 0.5, low: -0.46, own: [-0.13, -0.27], still: 0.09, calm: 8, quick: 11, dip: 0.06, leans: 0.24 };
-/** A look over the shoulder before a pass comes: so long before it at the least (s), and so long it takes (s). */
-const GLANCE = { before: 1.05, takes: 0.42 };
-/**
- * Takes s = [where, how fast, how much faster] on towards `to` in dt seconds: soft at the beginning, quick in the middle, soft at the end, and never past it.
- * (Worked out, not added up: it is the same on a screen with 60 pictures a second, with 144, and in a replay that runs slowly.)
- */
-export function ease(s, to, w, dt) {
-  const c0 = s[0] - to, c1 = s[1] + w * c0, c2 = (s[2] + 2 * w * s[1] + w * w * c0) / 2, e = Math.exp(-w * dt), x = c0 + (c1 + c2 * dt) * dt, v = c1 + 2 * c2 * dt;
-  s[0] = to + x * e; s[1] = (v - w * x) * e; s[2] = (2 * c2 - 2 * w * v + w * w * x) * e;
-}
+const CHIN = { high: 0.5, low: -0.46, calm: 8, quick: 11, own: 12, kicks: 17, dip: 0.06, leans: 0.24, heavy: 170 };
+/** Further than this from the chest as it is drawn no head is seen (rad): then the chest takes it along, so fast at the most (rad/s). */
+const OWL = 1.4, TAKEN = 10;
+/** A body begins to turn no faster than this (rad/s2). */
+const SETS_OFF = 80;
 /** A push that takes such an s as far as `far` before it comes back (e.g. a landing). */
 const knock = (s, w, far) => { s[2] += (far * w * w) / 0.2707; };
 const IDLE_HIPS = [[A.la, -0.5], [A.ra, -0.5], [A.lo, 0.72], [A.ro, 0.72], [A.le, 1.75], [A.re, 1.75]];
@@ -77,9 +66,6 @@ const FOOT = [[A.lf, A.lr, A.lz, A.lh, A.ly], [A.rf, A.rr, A.rz, A.rh, A.ry]];
 const FASTEST = POSE.map((k) => ({ hz: 4.5, hf: 4, hr: 4, lean: 11, tilt: 11, turn: 12, hips: 14, nod: 10, look: 22, la: 15.5, ra: 15.5, lo: 12, ro: 12, le: 19, re: 19, lf: 13, rf: 13, lr: 11, rr: 11, lz: 13, rz: 13, lh: 26, rh: 26, ly: 20, ry: 20 })[k]);
 const IS_FOOT = POSE.map((k) => (/^l[frzhy]$/.test(k) ? 0 : /^r[frzhy]$/.test(k) ? 1 : -1));
 const STAND = poseOf();
-/** So far round the head goes on the neck (rad), from the way he faces. */
-const NECK = 1.35;
-
 /** How fast a body takes over a new act, and how fast it lets go of an old one (s). */
 const INTO = { charge: 0.07, pass: 0.03, long: 0.034, shot: 0.034, finesse: 0.034, volley: 0.04, header: 0.045, trap: 0.045, tackle: 0.045, slide: 0.06, block: 0.045, dive: 0.05, catch: 0.05, parry: 0.04, punch: 0.04, throw: 0.06, punt: 0.05, fall: 0.07, stumble: 0.06, cheer: 0.13, sad: 0.22 };
 const OUT_OF = 0.11;
@@ -105,8 +91,8 @@ class Body {
     this.q = poseOf(); this.p = poseOf(); this.off = new Float64Array(POSE.length); this.tau = OUT_OF;
     this.feet = [0, 1].map(() => ({ on: true, rush: 0, X: 0, Y: 0, yaw: 0, lift: 0, f0: 0, r0: 0, z0: 0, h0: 0, y0: 0, w0: 0, new: false, f: 0, r: 0, z: 0, h: 0, y: 0 })); this.tmp = [0, 0, 0];
     this.hands = [{ x: 0, y: 0, z: 0, w: 0 }, { x: 0, y: 0, z: 0, w: 0 }];
-    this.head3 = new Float64Array(3); this.chin3 = new Float64Array(3); this.jolt = new Float64Array(3); this.side3 = new Float64Array(3); this.chin = null;
-    this.x = NaN; this.seed = hash(`steps${i}`) % 1000 / 1000; this.wear({ id: `m${i}` }, i);
+    this.chin3 = new Float64Array(3); this.jolt = new Float64Array(3); this.side3 = new Float64Array(3); this.chin = null;
+    this.x = NaN; this.seed = hash(`steps${i}`) % 1000 / 1000; this.eyes = new Gaze(i, this.seed); this.wear({ id: `m${i}` }, i);
   }
 
   wear(player, i) { this.look = lookOf(player.id || player.name || String(i), i, this.gk); this.u = UNIT * this.look.tall; this.who = personOf(player.id); this.head = headOf(this.who); this.dress(); }
@@ -122,7 +108,7 @@ class Body {
   /** He stands here at once: a kick-off, a cut. */
   place(p) {
     this.x = p.x; this.y = p.y; this.a = this.aim = facing(p.dir); this.vx = p.vx || 0; this.vy = p.vy || 0; this.ax = 0; this.ay = 0; this.turning = 0;
-    this.ph = this.pace = this.seed; this.dph = 0; this.drop = 0; this.fx = this.fy = 0; this.sx = this.vx; this.sy = this.vy; this.wait = 0; this.wasLeft = false; this.act = null; this.jump = 0; this.turnTo = 0; this.bf = this.hx = undefined; this.name = ''; this.old = ''; this.rise = 9; this.lies = false; this.up = 0; this.hold = 0; this.guard = this.gk ? 0.5 : 0; this.alert = 0; this.nod = 0; this.see = 0; this.stare = null; this.gaze = this.a; this.head3.fill(0); this.chin3.fill(0); this.jolt.fill(0); this.side3.fill(0); this.snap = true; this.lift = 0; this.follows = 0; this.steady = 1; this.waySide = 1; this.glance = 0; this.told = false; this.looked = this.aimed = this.a; this.lookV = 0; this.air = 0; this.braced = false; this.hit = false; this.down = false; this.j.sway = 0; this.eyes = this.seed < 0.5 ? 1 : 0; this.eyeT = 0.2 + this.seed; this.looks = 0; this.farWas = NaN; this.seeSide = 1; this.dive = null; this.cut = true; this.kickW = 0;
+    this.ph = this.pace = this.seed; this.dph = 0; this.drop = 0; this.fx = this.fy = 0; this.sx = this.vx; this.sy = this.vy; this.wait = 0; this.wasLeft = false; this.act = null; this.jump = 0; this.turnTo = 0; this.bf = this.hx = undefined; this.name = ''; this.old = ''; this.rise = 9; this.lies = false; this.up = 0; this.hold = 0; this.guard = this.gk ? 0.5 : 0; this.alert = 0; this.nod = 0; this.see = 0; this.stare = null; this.eyes.place(this.a); this.swung = this.spin = 0; this.chin3.fill(0); this.jolt.fill(0); this.side3.fill(0); this.snap = true; this.lift = 0; this.steady = 1; this.looked = this.aimed = this.a; this.lookV = 0; this.air = 0; this.braced = false; this.hit = false; this.down = false; this.j.sway = 0; this.dive = null; this.cut = true; this.kickW = 0;
     this.gf = 1; this.gr = 0; this.ahead = 0; this.effort = 0; this.half = 0;
     this.brace = 0; this.went = false; this.v = 0; this.run = 0; this.moved = 0; this.ox = this.oy = 0; this.level = 0; this.levelAt = 0; this.guess = null; this.pin = null; this.bx = this.by = 0; this.set = 0; this.hop = 0; this.meet = null; this.wx = 0; this.sideways = 0; this.idle = 0; this.tired = 0; this.lungs = this.seed * 9; this.shx = this.shy = 0; this.handW = 0; this.own = null; this.t = 0;
     this.ca = Math.cos(this.a); this.sa = Math.sin(this.a);
@@ -232,7 +218,7 @@ class Body {
     q[A.lean] = 0.03 + 0.03 * walk + run * (0.1 + 0.12 * e) + clamp(af * 0.0115, -0.42, 0.4) + 0.27 * g + 0.12 * al - 0.05 * Math.max(0, -this.ahead) * (going ? 1 : 0) + 0.16 * tired;
     q[A.tilt] = clamp(ar * 0.0085, -0.32, 0.32) - 0.03 * walk * swing;
     q[A.hips] = (0.1 * walk + 0.16 * run) * swing;
-    q[A.turn] = -(0.12 * walk + (0.2 + 0.14 * e) * run) * swing;
+    q[A.turn] = this.swung = -(0.12 * walk + (0.2 + 0.14 * e) * run) * swing;
     const am = 0.38 * walk + (0.62 + 0.42 * e) * run, bias = 0.06 + 0.12 * run + 0.42 * g + 0.22 * al, bent = 0.32 + 0.35 * walk + (0.95 + 0.25 * e) * run + 0.65 * g + 0.6 * al, out = 0.11 + 0.06 * run + 0.5 * g + 0.22 * al + 0.35 * this.brace + 0.12 * this.sideways + 0.04 * breath + 0.3 * this.set;
     q[A.la] = bias - am * swing; q[A.ra] = bias + am * swing;
     q[A.le] = Math.max(0.1, bent - 0.32 * run * swing); q[A.re] = Math.max(0.1, bent + 0.32 * run * swing);
@@ -245,48 +231,13 @@ class Body {
       } else if (way === 2) { q[A.tilt] -= 0.06 * w; q[A.hr] += 0.03 * w; q[A.lo] += 0.08 * w; }
     }
     if (this.hold > 0) { const h = this.hold; for (const [k, t] of [[A.la, 0.72], [A.ra, 0.72], [A.lo, 0.12], [A.ro, 0.12], [A.le, 1.55], [A.re, 1.55]]) q[k] = lerp(q[k], t, h); }
-    this.watch(dt, ball, mood);
     if (!mood) q[A.lean] -= CHIN.leans * this.chin3[0] * (1 - 0.5 * run);
     // (his head is still while his shoulders swing: figure.js turns it with them by 0.4 of their turn)
-    // (the shoulders come after the head, a moment later and a little of the way)
-    this.follows += (0.16 * this.see * (1 - 0.6 * run) - this.follows) * part(dt, 0.13); q[A.turn] += this.follows;
+    // (the shoulders come after the head, a moment later and a little of the way; further when the neck alone does not reach)
+    q[A.turn] += this.eyes.twist;
     q[A.look] = this.see - 0.34 * q[A.turn]; q[A.nod] = this.nod - q[A.lean] * 0.45;
     // (his hips go up and down with every step, his head hardly: the neck takes a part of it back)
     this.steady += ((mood || this.lies || this.rise < 9 ? 0 : 1) - this.steady) * part(dt, 0.08); this.j.bob = this.steady * (0.018 * run - 0.005 * walk) * beat; this.breath = breath;
-  }
-
-  /** Where he looks: sets see (rad from the way he faces) and nod. Who stands watches the ball; who runs looks along his way and at the ball by turns. */
-  watch(dt, ball, mood) {
-    const bx = ball.x - this.x, by = (ball.y - this.y) / KY, far = Math.hypot(bx, by), own = ball.mode === `foot${this.i}`, his = own || ball.to === this.i, closing = dt > 0 ? (this.farWas - far) / dt : 0; this.farWas = far;
-    let to = far > 0.6 ? wrap(Math.atan2(by, bx) - this.a) : 0;
-    // (a ball right behind him: over the shoulder he looks over already, not round to the other and back)
-    if (Math.abs(to) > 2.3) to = this.seeSide * Math.abs(to); else if (Math.abs(to) > 0.2) this.seeSide = Math.sign(to);
-    const runs = this.v > EYES.runs && !(this.guard > 0.5);
-    const comes = !own && far < 30 && (his || closing > 7);
-    if (!runs || (mood && mood !== 'cheer' && mood !== 'sad') || (comes && far < 18)) { this.eyes = 1; this.eyeT = Math.max(this.eyeT, 0.35); }     // it comes to him, or he does something with it: he does not let it out of his eyes
-    else if ((this.eyeT -= dt) <= 0) {
-      this.eyes = 1 - this.eyes; this.looks += 1;
-      const r = (this.seed * 7.31 + this.looks * 0.618034) % 1, T = (own ? EYES.own : EYES)[this.eyes ? 'ball' : 'way']; this.eyeT = lerp(T[0], T[1], r);
-    }
-    if (this.gk) this.eyes = 1;
-    // whom a pass finds looks over his shoulder once, as long as there is time for it, and has his eyes on the ball again long before it is there
-    if (ball.to !== this.i) this.told = false;
-    else if (!this.told && !mood && !this.gk && far > 9 && closing > 5) { this.told = true; if (far / closing > GLANCE.before) { this.glance = GLANCE.takes; this.over = clamp(to - (to < 0 ? -1.5 : to > 0 ? 1.5 : 1.5 * this.seeSide), -1.15, 1.15); } }
-    if (this.glance > 0) this.glance = mood ? 0 : this.glance - dt;
-    // his way on the picture, when he runs to the side or backwards: a little towards it
-    let way = wrap(this.aim - this.a) + (runs ? clamp(wrap(Math.atan2(this.vy / KY, this.vx) - this.a), -0.7, 0.7) * 0.6 : 0);
-    if (Math.abs(way) > 2.6) way = this.waySide * Math.abs(way); else if (Math.abs(way) > 0.2) this.waySide = Math.sign(way);
-    const want = clamp(mood === 'sad' ? 0 : this.stare !== null ? this.stare : this.glance > 0 ? this.over : this.eyes ? clamp(to, -EYES.far, EYES.far) : way, -NECK, NECK);
-    // his eyes keep to a place on the pitch, not to his chest: into a turn the head goes first and the body comes after it, and a ball he
-    // watches stays in his eyes while he turns under them. From one side to the other always past the front, as a neck does it
-    const h = this.head3, had = wrap(this.gaze - this.a), at = clamp(had, -NECK, NECK), top = EYES.top; h[0] = at; if (at !== had) { h[1] = this.turning; h[2] = 0; }
-    ease(h, want, this.stare !== null ? 34 : comes ? EYES.now : EYES.quick, dt); if (this.snap) { h[0] = want; h[1] = h[2] = 0; }
-    if (Math.abs(h[0] - at) > top * dt && !this.snap) { h[0] = at + Math.sign(h[0] - at) * top * dt; h[1] = clamp(h[1], -top, top); h[2] = 0; }
-    this.see = clamp(h[0], -NECK, NECK); this.gaze = this.a + this.see;
-    // up at a ball that is higher on the picture than his head, down at one that lies near his feet (or hops there: he does not hop with it)
-    const steep = Math.atan2(Math.max(0, (ball.z || 0) - 0.8) * UP - 5, Math.max(2.2, far)), lift = this.chin !== null ? this.chin : mood === 'sad' || mood === 'cheer' || this.stare !== null || this.glance > 0 ? 0 : own && (!mood || mood === 'skill') ? CHIN.own[this.eyes] : !this.eyes ? 0 : steep > 0 ? Math.min(CHIN.high, 1.7 * steep) : Math.max(-0.4, 0.62 * Math.min(0, steep + 0.45));
-    if (this.chin !== null || this.snap) this.lift = lift; else this.lift += Math.sign(lift - this.lift) * Math.max(0, Math.abs(lift - this.lift) - CHIN.still);
-    this.nod += ((far < 4 || own ? (runs && !this.eyes ? 0.04 : own ? 0.3 : 0.22) : 0.02) - this.nod) * part(dt, 0.11);
   }
 
   /**
@@ -295,18 +246,21 @@ class Body {
    * (a landing, a stop, a tackle), the chin that goes down in a quick turn, his breath.
    */
   poise(dt, act, u, air, calm) {
-    const j = this.j, p = this.p, h = this.head3, kind = act ? act.kind : '', w = kind && kind !== 'sad' && kind !== 'cheer' ? CHIN.quick : CHIN.calm, more = p[A.nod] + 0.45 * p[A.lean] - this.nod;
+    const j = this.j, p = this.p, h = this.eyes.head, kind = act ? act.kind : '', w = KICKS.has(kind) ? CHIN.kicks : kind && kind !== 'sad' && kind !== 'cheer' ? CHIN.quick : this.eyes.own ? CHIN.own : CHIN.calm, more = p[A.nod] + 0.45 * p[A.lean] - this.nod;
     const to = clamp(this.lift * (kind === 'header' && u > -0.3 && u < 0.5 ? 0.2 : 1) - (kind === 'cheer' ? 0.4 : 0.8) * Math.sign(more) * Math.max(0, Math.abs(more) - 0.05), CHIN.low, CHIN.high);
     ease(this.chin3, to, w, dt); if (this.snap) { this.chin3[0] = to; this.chin3[1] = this.chin3[2] = 0; }
     const hit = (kind === 'tackle' || kind === 'slide' || kind === 'block' || kind === 'stumble') && u >= 0, down = this.lies && !(this.rise < 9), stops = this.brace > (this.braced ? 0.12 : 0.4);
     if (!calm && !this.snap) { if (this.air > 0.02 && air <= 0.02) knock(this.jolt, 16, -0.11); if (hit && !this.hit) knock(this.jolt, 16, kind === 'stumble' ? 0.1 : -0.08); if (down && !this.down) knock(this.jolt, 16, -0.09); if (stops && !this.braced) knock(this.jolt, 16, -0.07); }
     this.air = air; this.hit = hit; this.down = down; this.braced = stops; ease(this.jolt, 0, 16, dt);
-    // (his chest opens and shuts towards us as he turns, figure.js opened(), and at the end of his neck his head was dragged along in a jerk: a head has a
-    // weight. It follows as fast as a neck can speed it up and stop it again)
-    const look = Math.atan2(j.hy, j.hx);
+    // (his chest swings and opens towards us at every step, figure.js opened(), and at the end of his neck his head was dragged along in a jerk: gaze.js holds it to the
+    // middle of the chest. And a head has a weight: it follows as fast as a neck can speed it up and stop it again)
+    const look = this.eyes.reach(this, j.eyes);
     if (this.snap) { this.looked = this.aimed = look; this.lookV = 0; } else if (dt > 0) {
-      const cap = EYES.top + 1.5, d = wrap(look - this.looked), to2 = clamp(wrap(look - this.aimed) / dt, -cap, cap), s = Math.sqrt(2 * EYES.heavy * Math.abs(d - to2 * dt)); this.aimed = look;
-      this.lookV = clamp(clamp(clamp(d / dt, to2 - s, to2 + s), this.lookV - EYES.heavy * dt, this.lookV + EYES.heavy * dt), -cap, cap); this.looked = wrap(this.looked + this.lookV * dt); j.hx = Math.cos(this.looked); j.hy = Math.sin(this.looked);
+      const cap = NECK.top + 0.5, d = wrap(look - this.looked), to2 = clamp(wrap(look - this.aimed) / dt, -cap, cap), s = Math.sqrt(2 * CHIN.heavy * Math.abs(d - to2 * dt)); this.aimed = look;
+      this.lookV = clamp(clamp(clamp(clamp(d / dt, to2 - s, to2 + s), -cap, cap), this.lookV - CHIN.heavy * dt, this.lookV + CHIN.heavy * dt), -TAKEN, TAKEN); this.looked = wrap(this.looked + this.lookV * dt);
+      // (a chest that turns faster than his neck takes his head along: nobody looks out over his own back)
+      const over = wrap(this.looked - j.chest); if (Math.abs(over) > OWL && !this.lies && !(this.rise < 9)) { const v = clamp(this.lookV - (Math.sign(over) * (Math.abs(over) - OWL)) / dt, Math.max(-TAKEN, this.lookV - CHIN.heavy * dt), Math.min(TAKEN, this.lookV + CHIN.heavy * dt)); this.looked = wrap(this.looked + (v - this.lookV) * dt); this.lookV = v; }
+      j.hx = Math.cos(this.looked); j.hy = Math.sin(this.looked);
     }
     const v = Math.abs(h[1]), dip = CHIN.dip * smooth((v - 2) / 3.5); this.snap = false;
     j.pitch = clamp(this.chin3[0] + this.jolt[0] - dip + (calm ? 0 : 0.009 * (this.breath || 0)), -0.49, 0.52);
@@ -358,20 +312,20 @@ export class Actors {
     this.celebrate(f, dt, cut);
     this.pose(f);
     this.ball.to = f.ball.owner < 0 && f.ball.to >= 0 ? f.ball.to : -1;     // whose pass it is
-    this.space(f, dt, cut);
+    this.chance = chanceOf(f); this.space(f, dt, cut);
     for (const m of this.men) this.move(m, f, dt, cut);
     this.follow(f, dt, cut);
     for (const m of this.men) this.finish(m, f, dt, cut);
   }
 
   /**
-   * Whom a close-up shows (view/direct.js): f.looks = [{ i, a (where on the plan he looks), mood: 'joy' | 'hope' | 'regret' | 'focus' | '' }]. He looks there whatever the ball does.
+   * Whom a close-up shows (view/direct.js): f.looks = [{ i, a (where on the plan he looks), up (rad, how high; none: straight on), mood: 'joy' | 'hope' | 'regret' | 'focus' | '' }]. He looks there whatever the ball does.
    * THE PLACE FOR HIS FACE: `m.mood` is what he feels while he is seen from near, '' for everybody else.
    */
   pose(f) {
     if (!f.looks && !this.posed) return;
-    for (const m of this.posed || []) { m.stare = null; m.mood = ''; }
-    this.posed = f.looks ? f.looks.map((l) => { const m = this.men[l.i]; m.stare = clamp(wrap(l.a - m.a), -1.25, 1.25); m.mood = l.mood; return m; }) : null;
+    for (const m of this.posed || []) { m.stare = null; m.tip = 0; m.mood = ''; }
+    this.posed = f.looks ? f.looks.map((l) => { const m = this.men[l.i]; m.stare = clamp(wrap(l.a - m.a), -1.25, 1.25); m.tip = l.up || 0; m.mood = l.mood; return m; }) : null;
   }
 
   /* ---------------------------------------------------------------- where they stand on the picture */
@@ -492,8 +446,9 @@ export class Actors {
       want = m.levelAt + clamp(wrap(want - m.levelAt), -most, most);
       if (!act && !m.lies && m.rise >= 9) m.level = 0;
     }
-    const d = wrap(want - m.a), was = m.a, top = (key === 'stumble' ? 8 : m.dive || (act && m.turnTo) ? 17 : 13) * dt;
-    m.a += clamp(d * part(dt, m.dive || (act && m.turnTo) ? 0.045 : 0.062), -top, top);
+    const d = wrap(want - m.a), was = m.a, top = (key === 'stumble' ? 8 : m.dive || (act && m.turnTo) ? 17 : 11) * dt;
+    // (the head goes first: a body has to be set going, SETS_OFF)
+    const by = clamp(d * part(dt, m.dive || (act && m.turnTo) ? 0.045 : 0.062), -top, top), gets = act ? Math.abs(by) : (Math.max(0, m.spin * Math.sign(by)) + SETS_OFF * dt) * dt, turn = clamp(by, -gets, gets); m.a += turn; m.spin = dt > 0 ? turn / dt : 0;
     m.turning += ((dt > 0 ? wrap(m.a - was) / dt : 0) - m.turning) * part(dt, 0.06);
     m.ca = Math.cos(m.a); m.sa = Math.sin(m.a);
     const af = m.ca * m.ax + m.sa * m.ay;
@@ -668,7 +623,7 @@ export class Actors {
     const on = !(kind === 'charge' && m.v > 1.6) && !(show && m.v > 0.9 && name !== 'knees'), was = m.taken || [false, false], jump = m.jump > 0, taken = m.taken = [false, false];
     taken[kick] = jump || (on && takes.kick); taken[1 - kick] = jump || (on && takes.stand && !(KICKS.has(kind) || kind === 'punt' || kind === 'throw'));
     for (const s of [LEFT, RIGHT]) if (was[s] && !taken[s]) { const o = FOOT[s], ft = m.feet[s]; ft.f = m.p[o[0]]; ft.r = m.p[o[1]]; ft.z = Math.max(0, m.p[o[2]]); ft.h = m.p[o[3]]; ft.y = m.p[o[4]]; if (ft.z < 0.02 && Math.abs(ft.f) < 0.5) m.lock(s, ft.f, ft.r, ft.y); else m.raise(s); }
-    m.steps(dt, m.moved, taken);
+    m.steps(dt, m.moved, taken); gaze(m, this, f, dt, kind);
     m.carriage(dt, this.now, B, kind);
     if (name === 'skill') this.trick(m, q, act.t / act.len, act.v || 0);
     else if (show) { const T = { fist: 0.66, wings: 1.2, arms: 0.55, sky: 1.5, knees: 0.9, hug: 1, hips: 2.8, head: 2.6, bent: 2.2, slump: 3, sit: 2.4 }[name], n = name === 'knees' && act.t < 0.75 ? 'arms' : name; if (name === 'knees') { if (n === 'arms') { taken[0] = taken[1] = false; } if (m.was !== n) { m.cut = true; m.was = n; } } lay(n, frac(act.t / T + (act.v ? m.seed : 0)), q); for (const s of [LEFT, RIGHT]) if (!taken[s]) { const o = FOOT[s], ft = m.feet[s]; q[o[0]] = ft.f; q[o[1]] = ft.r; q[o[2]] = ft.z; q[o[3]] = ft.h; q[o[4]] = ft.y; } }
