@@ -35331,7 +35331,7 @@ __def("./version.js", function () {
 'use strict';
 // version.js - written by tools/stamp-version.mjs; do not edit by hand. The version of the files in game/
 // (update.js compares it with version.json on the server).
-const VERSION = '3bff97e41223';
+const VERSION = '2f3e3d062fb6';
 
 return { VERSION };
 });
@@ -39157,6 +39157,7 @@ const { personOf } = __req("./faces.js");
 const { STYLE_IDS, styleLogoSVG } = __req("./playstyle.js");
 const { Actors } = __req("./view/actors.js");
 const { CAM, Camera, camFor } = __req("./view/camera.js");
+const { Closeups, kitOf, sheetOf } = __req("./view/closeup.js");
 const { FRAMES } = __req("./view/direct.js");
 const { BALL_PX, KY, MAN, SHADE_W, drawBall, drawMan, inksOf, shadeMan, shadowsAt } = __req("./view/figure.js");
 const { pitchLines } = __req("./view/ground.js");
@@ -39241,12 +39242,14 @@ class MatchView {
     this.ctx = win.CanvasRenderingContext2D ? canvas.getContext('2d', { alpha: false }) : null;
     this.actors = new Actors({ reduced });
     this.camera = new Camera({ reduced, fx, me });
+    this.closeups = new Closeups({ doc, sheet: (w, h) => this.sheet(w, h) }); if (!this.ctx) this.closeups.can = false;
 
     this.stand();
     this.ink = [0, 1].map((s) => [inksOf(kits[s].id || (s ? 'KL' : 'DT'), kits[s].shirt), inksOf(s === Math.max(0, me) ? 'GKme' : 'GKopp')]);
+    this.dyes = this.ink.map((l) => l.map(kitOf));
     this.see = camFor(FIELD.w / 2, FIELD.h / 2);
     // a phone that ran out of memory throws the pictures away and says so when there is room again: everything is painted anew
-    this.back = () => { if (!this.ctx) return; this.scenery.destroy(); this.stand(); this.words.clear(); this.glass = null; this.W = 0; this.resize(); };
+    this.back = () => { if (!this.ctx) return; this.scenery.destroy(); this.stand(); this.closeups.lost(); this.words.clear(); this.glass = null; this.W = 0; this.resize(); };
     if (this.ctx && canvas.addEventListener) canvas.addEventListener('contextrestored', this.back);
     // what was written before the letters had arrived is written again
     this.fresh = () => this.words.clear();
@@ -39301,7 +39304,8 @@ class MatchView {
     this.dt = Math.min(100, Math.max(0, now - this.t)); this.t = now;
     this.actors.update(f, now);
     this.look(f, now);
-    this.paint();
+    if (this.ctx && this.W && this.H && !this.warmed) { this.warmed = true; this.closeups.warm(); }
+    this.paint(); this.closeups.tidy();
     this.dt = 0;
     if (t0) this.pace(performance.now() - t0);
   }
@@ -39331,14 +39335,38 @@ class MatchView {
   /** Is the large face of man i here? A close-up of him before that would be a blurred one. */
   sharp(i) { const m = this.actors.men[i]; return !m || !m.who || isSharp(m.who); }
   /**
-   * Man i from near, in the match itself (direct.js): canNear() he has a head that can be seen from there, bring() fetches its file, nearing() makes it ready in the size it will have, near() it is ready (and is kept).
-   * Without one no story shows him from near.
+   * Man i from near (direct.js): the camera goes to him in the match, then his close-up takes over (closeup.js), in a mood of the director. canNear() he has a head that can be seen from there, bring() fetches the
+   * files, nearing() makes both ready, near() the head is (and is kept), pictured() his close-up is, late() it is still on its way, facing() to which side he looks in it (1 right, -1 left, 0 there is none).
    */
+  who(i) { const t = this.teams && this.teams[Math.floor(i / N)], p = t && t.players[i % N]; return p ? { person: personOf(p.id), kit: this.dyes[Math.floor(i / N)][p.pos === 'GK' ? 1 : 0] } : { person: '', kit: this.dyes[0][0] }; }
   whoIs(i) { const m = this.actors.men[i]; return (m && m.who) || ''; }
   canNear(i) { return !!headOf(this.whoIs(i)); }
-  bring(i) { if (this.whoIs(i)) sharpHead(this.whoIs(i)); }
-  nearing(i) { const s = this.size(); this.soon(i, Math.max(FRAMES.face.w / s.w, FRAMES.face.h / s.h)); }
-  near(i) { const w = this.whoIs(i); if (!w || !isSharp(w)) return false; sharpHead(w); return true; }
+  bring(i, mood) { if (this.whoIs(i)) sharpHead(this.whoIs(i)); if (this.closeups.has(this.who(i).person, mood)) this.closeups.bring(this.who(i).person, mood); }
+  nearing(i, mood) { const s = this.size(), w = this.who(i); this.soon(i, Math.max(FRAMES.face.w / s.w, FRAMES.face.h / s.h)); if (this.closeups.has(w.person, mood)) this.closeups.soon(w.person, mood, w.kit, this.H * this.dpr); }
+  near(i, mood) { const w = this.whoIs(i); if (!w || !isSharp(w)) return false; sharpHead(w); this.pictured(i, mood); return true; }
+  pictured(i, mood) { const w = this.who(i); return this.closeups.has(w.person, mood) && this.closeups.ready(w.person, mood, w.kit); }
+  late(i, mood) { return this.closeups.has(this.who(i).person, mood) && !this.pictured(i, mood); }
+  facing(i, mood) { const e = this.closeups.can && sheetOf(this.who(i).person, mood); return e ? e.look || 1 : 0; }
+  /** What will be behind man i in the shot with this number, a step of it: made while the blade of the cut comes in. Without a mood: all of it, now. */
+  behind(i, shot, mood) {
+    const m = this.actors.men[i]; if (!m || !this.ctx || !this.W || !this.H) return;
+    this.closeups.behind(shot, this.canvas.width, this.canvas.height, (g, s, K) => {
+      const cam = { ...s, x: Math.max(-14, Math.min(FIELD.w + 14 - s.w, m.x - s.w / 2)), y: BACK_Y - s.h / 2 };
+      g.setTransform(K, 0, 0, K, -cam.x * K, -cam.y * K); g.fillStyle = INK; g.fillRect(cam.x, cam.y, cam.w, cam.h); this.scenery.under(g, cam, this.f, this.t);
+    }, mood === undefined ? null : { ...this.who(i), mood });
+  }
+  /** A shot of one man from near, over the whole stage: f.near = { i, shot, mood, kind, t }. */
+  portrait(c, f) {
+    const w = this.who(f.near.i), n = f.near; this.behind(n.i, n.shot);
+    // (what lies over the top of the stage is measured once for a shot, and when the stage has changed)
+    const key = `${n.shot} ${this.W} ${this.H}`; if (this.roofed !== key) { this.roofed = key; this.roof = this.cover ? Math.max(0, Math.min(this.H * 0.25, this.cover())) : 0; }
+    return this.closeups.draw(c, this.canvas.width, this.canvas.height, { ...n, ...w, top: this.roof * this.dpr }, this.reduced());
+  }
+  /** ... and while it comes or goes: laid over the match. */
+  over(c, f) {
+    const p = this.pass && this.pass.width === this.canvas.width && this.pass.height === this.canvas.height ? this.pass : (this.pass = this.sheet(this.canvas.width, this.canvas.height)), g = p && p.getContext('2d'); if (!g || !this.portrait(g, f)) return;
+    const a = f.near.a; c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = a * a * (3 - 2 * a); c.drawImage(p, 0, 0); c.globalAlpha = 1;
+  }
   /** The colour of the shirt man i wears (a keeper has one of his own). */
   shirtOf(i) { const p = this.teams && this.teams[Math.floor(i / N)].players[i % N]; return this.ink[Math.floor(i / N)][p && p.pos === 'GK' ? 1 : 0].shirt[0]; }
   /** How much of the pitch the box shows at the usual distance: { w, h } in metres. */
@@ -39361,9 +39389,13 @@ class MatchView {
 
   /** The picture of the state as it stands: painting it again changes nothing. */
   paint() {
+    this.match(); if (this.f && this.f.near && this.f.near.a < 1 && this.ctx && this.W && this.H) this.over(this.ctx, this.f);
+  }
+  match() {
     const c = this.ctx, f = this.f;
     if (!f) return;
     if (!c || !this.W || !this.H) { this.sign(f, null); return; }
+    if (f.near && f.near.a >= 1 && this.portrait(c, f)) { c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0); this.sign(f, c); return; }
     const v = this.see, K = this.canvas.width / v.w, A = this.actors, B = A.ball;
     c.setTransform(K, 0, 0, K, -v.x * K, -v.y * K); c.globalAlpha = 1;
     // (after a goal the men run in the picture only: the light has to find the scorer where he is drawn)
@@ -39699,7 +39731,7 @@ class MatchView {
     if (this.doc.fonts && this.doc.fonts.removeEventListener) this.doc.fonts.removeEventListener('loadingdone', this.fresh);
     if (this.canvas.removeEventListener) this.canvas.removeEventListener('contextrestored', this.back);
     if (this.win.__ldtView === this.said) delete this.win.__ldtView;
-    this.scenery.destroy(); this.sprites.clear(); this.words.clear(); this.canvas.remove(); this.spot.remove(); this.ctx = null;
+    this.scenery.destroy(); this.closeups.destroy(); this.sprites.clear(); this.words.clear(); this.canvas.remove(); this.spot.remove(); this.ctx = null;
   }
 }
 
@@ -41641,6 +41673,337 @@ function through(m, q, u, off, fast) {
 return { ownWay, spring, Motion, weigh, shove, meet, carry, spotOf, goOver, runsOut, strike, strikes, leap, armsOn, through };
 });
 
+// ---- ./view/closeup.js ----
+__def("./view/closeup.js", function () {
+'use strict';
+// view/closeup.js - a player seen from near, as television shows him (the user's "표정 클로즈업 안좋음 화질이", "화질 좋고 자연스럽게", 2026-12-25): head and chest, sharp at the screen's own points,
+// before a soft, darker piece of the ground the match is played on. The man comes from a sheet of pictures (closeups-list.js), his shirt is dyed in the kit he wears in this match. The match's
+// little figure is not made larger any more: whoever has no sheet, or whose sheet has not come in time, is not shown from near at all (show.js).
+//
+// A sheet is fetched only when a close-up may come, unpacked and dyed beside the page (a worker), handed over picture by picture, and let go soon after it was seen.
+
+const { CLOSEUPS } = __req("./closeups-list.js");
+const { stepper } = __req("./view/closeup-step.js");
+
+/** How a shot is framed: head = the height of the head in the picture's height, never wider than `wide` of its width; eyes = how far down they stand, `low` at the most (a little lower on a very tall stage, so that his shoulders are seen). */
+const SHOTS = Object.freeze({ face: Object.freeze({ head: 0.6 }), half: Object.freeze({ head: 0.49 }) });
+const WIDE = 0.8, EYES = 0.345, LOW = 0.47, LOW_TALL = 0.53;
+/** He looks into the room before him: so far beside the middle he stands (part of the width). On an upright screen there is little to give. */
+const ROOM = 0.085, ROOM_UP = 0.025;
+/** The picture goes nearer (part of it in a second), and he drifts aside against what is behind him. */
+const PUSH = 0.03, DRIFT = 0.004, BEHIND = 0.011;
+/**
+ * He is not there at once at his full size (the owner's "갑자기 보여주지 말고 리플레이처럼 점점 확대하게", 2026-12-25): the shot begins `from` as large, or as far away as the end of his picture
+ * allows with his eyes at `low` of the height, and goes nearer for `s` seconds, softly at both ends; what is behind him comes nearer too, `back` as much.
+ */
+const NEARER = Object.freeze({ from: 0.56, low: 0.56, s: 1.15, back: 0.09 });
+/** How much of that way is behind it, t (s) after the beginning of a shot of `s` seconds: 0..1. (In a short one it is over sooner, so that he is seen from near before the picture changes again.) */
+const nearer = (t, calm = false, s = Infinity) => { const u = calm ? 1 : Math.max(0, Math.min(1, t / Math.min(NEARER.s, s * 0.72))); return u * u * (3 - 2 * u); };
+/** Sheets are kept so long (ms) after they were last asked for or seen, `most` of them; the bare files a little longer. */
+const KEEP = Object.freeze({ ms: 12000, seen: 1500, most: 3, file: 45000, files: 14 });
+/** A file that did not come is asked for again after so long (ms); until then there is no such sheet. */
+const AGAIN = 15000;
+/** The ground behind him: so many metres high, painted `px` points long at the most, and how much darker. */
+const BACK = Object.freeze({ h: 15, px: 288, room: 1.14 });
+
+/** Which sheet tells a mood of the director. */
+const MOOD = Object.freeze({ joy: 'joy', hope: 'joy', regret: 'regret', focus: 'focus', '': 'focus' });
+const sheetOf = (person, mood, list = CLOSEUPS) => { const p = person && Object.prototype.hasOwnProperty.call(list, person) ? list[person] : null; return (p && p[MOOD[mood] || 'focus']) || null; };
+
+/** Where the sheet e stands on a stage of W x H points in a shot of this kind, t (s) after its beginning: { x, y, s } (left, top, points for a px of the sheet). calm: nothing moves but he himself. long = how long the shot is (s); top = so many points of the stage lie under the score: he is framed in what is free below it. */
+function placeOf(e, W, H, kind, t = 0, calm = false, { long = Infinity, top = 0 } = {}) {
+  const [hx, hy, size] = e.head, up = H > W, below = e.h - hy, look = e.look || 1, free = H - top;
+  let s = Math.min((SHOTS[kind] || SHOTS.face).head * free * (top ? 0.94 : 1), WIDE * W) / size, y = Math.max(top + (top ? EYES + 0.035 : EYES) * free, H - below * s);
+  // (the picture of him ends at his chest: its end is never seen)
+  const low = LOW + (LOW_TALL - LOW) * Math.max(0, Math.min(1, (H / W - 1.6) / 0.6)); if (y > low * H) { y = low * H; s = (H - y) / below; }
+  // (both, his size and the height of his eyes, go in one line from the first to the last: so the end of the picture of him stays below the stage all the way)
+  const k = nearer(t, calm, long), s0 = Math.min(s, Math.max(s * NEARER.from, ((1 - NEARER.low) * H) / below)), y0 = Math.max(y, H - below * s0); s = s0 + (s - s0) * k; y = y0 + (y - y0) * k;
+  const near = calm ? 1 : 1 + PUSH * t, x = W * (0.5 - look * (up ? ROOM_UP : ROOM) * (0.4 + 0.6 * k)) + (calm ? 0 : look * DRIFT * W * t);
+  return { x: x - hx * s * near, y: y - hy * s * near, s: s * near };
+}
+/** The two pictures of a sheet at the time t (s), and how much of the second lies over the first. The last one stays. */
+function pairOf(e, t) { const at = Math.max(0, Math.min(e.n - 1, t * e.fps)), a = Math.min(e.n - 1, Math.floor(at)), b = Math.min(e.n - 1, a + 1); return { a, b, u: b > a ? at - a : 0 }; }
+
+/**
+ * Dyes one picture. px = its points (rgba, changed in place), mk = those of its mask (red cloth, green trim), W x H; kit = { shirt, ink, trim ([r, g, b]), pat }; head = [x, y, size] in this
+ * picture; white = how light the grey cloth is where the light falls on it as usual. (It goes to the worker as text: it may use nothing from outside.)
+ */
+function dye(px, mk, W, H, kit, head, white) {
+  const u = head[2], x0 = head[0], y0 = head[1]; let n = 0, sx = 0, sy = 0;
+  // the collar of this very picture carries what is printed: it breathes with him
+  for (let y = Math.max(0, Math.floor(y0 + u * 0.35)), y1 = Math.min(H, Math.ceil(y0 + u * 1.15)); y < y1; y += 2) for (let x = Math.max(0, Math.floor(x0 - u * 0.62)), x1 = Math.min(W, Math.ceil(x0 + u * 0.62)); x < x1; x += 2) { const g = mk[(y * W + x) * 4 + 1]; if (g > 128) { n += 1; sx += x; sy += y; } }
+  const pale = (z) => Math.max(0, Math.min(1, (Math.min(z[0], z[1], z[2]) / 255 - 0.62) / 0.28)), PA = pale(kit.shirt), PB = pale(kit.ink), PT = pale(kit.trim);
+  const cx = n > 20 ? sx / n : x0, cy = n > 20 ? sy / n : y0 + u * 0.7, broad = u * 1.12, soft = 1.6 / u, pat = kit.pat, A = kit.shirt, B = kit.ink, T = kit.trim;
+  const edge = (d) => { const q = d / soft + 0.5; return q < 0 ? 0 : q > 1 ? 1 : q; };
+  for (let y = 0, i = 0; y < H; y++) for (let x = 0; x < W; x++, i += 4) {
+    const a = px[i + 3]; if (!a) continue;
+    let c = mk[i] / 255, r = mk[i + 1] / 255; if (c + r < 0.02) continue;
+    if (c + r > 1) { const q = 1 / (c + r); c *= q; r *= q; }
+    const l = (px[i] * 0.3 + px[i + 1] * 0.59 + px[i + 2] * 0.11) / white; let p = 0;
+    if (pat && c > 0.02) {
+      // (what is printed goes with the cloth: into a fold and out of it again)
+      const f = (Math.max(0.55, Math.min(1.2, l)) - 0.95) * 0.06, s = Math.max(-1, Math.min(1, (x - cx) / broad + f)), v = Math.asin(s), d = (y - cy) / u + f * 0.6;
+      if (pat === 'stripes') p = edge(0.13 - Math.abs(Math.abs(v) - 0.5));
+      else if (pat === 'hoops') { const q = d + 0.2 * (1 - Math.cos(v)), k = q - 0.62 * Math.round((q - 0.42) / 0.62) - 0.42; p = q < 0.1 ? 0 : edge(0.12 - Math.abs(k)); }
+      else if (pat === 'sash') p = edge(0.2 - Math.abs((v * 0.95 + 0.52 - d * 0.8) * 0.8));
+      else if (pat === 'halves') p = edge(v);
+      else if (pat === 'yoke') p = edge(0.17 + 0.16 * Math.abs(v) - d);
+    }
+    const k = l < 1 ? l : 1, hi = l > 1 ? Math.min(0.55, (l - 1) * 0.8) : 0, rest = 1 - c - r;
+    // (white cloth is not white in the picture: its light parts stand a good deal under it, the folds are deeper, and only what shines comes near it. Else it is one bright patch without any shape)
+    const w = PA + (PB - PA) * p, soft1 = 0.87 * l ** 1.5, k1 = k + (Math.min(1, soft1) - k) * w, k2 = k + (Math.min(1, soft1) - k) * PT, h1 = hi * (1 - w), h2 = hi * 0.6 * (1 - PT);
+    for (let q = 0; q < 3; q++) {
+      const cloth = A[q] + (B[q] - A[q]) * p, one = (cloth + 9 * (1 - w)) * k1, two = (T[q] + 9 * (1 - PT)) * k2;
+      px[i + q] = px[i + q] * rest + (one + (255 - one) * h1) * c + (two + (255 - two) * h2) * r;
+    }
+  }
+}
+/** How light the grey cloth is in the light: the upper part of it, so that folds are darker than the kit and not all of it. */
+function whiteOf(px, mk) { const h = new Uint32Array(256); let n = 0; for (let i = 0; i < px.length; i += 16) if (mk[i] > 200 && px[i + 3] > 250) { h[Math.round(px[i] * 0.3 + px[i + 1] * 0.59 + px[i + 2] * 0.11)] += 1; n += 1; } if (!n) return 200; let k = 0, v = 0; while (v < 255 && (k += h[v]) < n * 0.72) v += 1; return Math.max(40, v); }
+
+/** Unpacks a sheet and hands its pictures over one after the other: job = { e, kit, scale }, sheet and mask = pictures, sheetOf(w, h) = an empty canvas, out(i, canvas), rest() = a breath between two. (Goes to the worker as text too.) */
+async function unpack({ e, kit, scale }, pic, mask, empty, out, rest, dyed, light) {
+  const w = Math.max(1, Math.round(e.w * scale)), h = Math.max(1, Math.round(e.h * scale)), side = e.mask === 'side', head = e.head.map((v) => v * scale), o = { willReadFrequently: true };
+  const mc = empty(w, h), m = mc.getContext('2d', o); m.imageSmoothingQuality = 'high'; let white = 0;
+  const kx = side ? 1 : mask ? mask.width / (e.w * e.cols) : 0;
+  for (let i = 0; i < e.n; i++) {
+    const X = (i % e.cols) * e.w, Y = Math.floor(i / e.cols) * e.h, c = empty(w, h), g = c.getContext('2d', o); g.imageSmoothingQuality = 'high';
+    g.drawImage(pic, X, Y, e.w, e.h, 0, 0, w, h);
+    if (kx) {
+      m.globalCompositeOperation = 'copy'; if (side) m.drawImage(pic, X + e.w * e.cols, Y, e.w, e.h, 0, 0, w, h); else m.drawImage(mask, X * kx, Y * kx, e.w * kx, e.h * kx, 0, 0, w, h);
+      const p = g.getImageData(0, 0, w, h), q = m.getImageData(0, 0, w, h).data; white = white || light(p.data, q);
+      dyed(p.data, q, w, h, kit, head, white); g.putImageData(p, 0, 0);
+    }
+    if (await out(i, c) === false) return; await rest();
+  }
+}
+// (each picture goes over a canvas that was never read: so it lies on the graphics card already when it is handed over, and the page does not have to bring it there in the middle of the shot)
+const WORK = () => `const dye = ${dye}, whiteOf = ${whiteOf}, unpack = ${unpack}; const off = new Set();
+onmessage = async ({ data: d }) => { if (d.warm) { const c = new OffscreenCanvas(300, 300); c.getContext('2d').fillRect(20, 20, 200, 200); const p = c.transferToImageBitmap(); postMessage({ warm: p }, [p]); return; } if (d.off) { off.add(d.off); return; } let a = null, b = null; try {
+  a = await createImageBitmap(d.file); b = d.mask ? await createImageBitmap(d.mask) : null;
+  await unpack(d, a, b, (w, h) => new OffscreenCanvas(w, h), (i, c) => { if (off.has(d.id)) return false; const g = new OffscreenCanvas(c.width, c.height); g.getContext('2d').drawImage(c, 0, 0); const p = g.transferToImageBitmap(); postMessage({ id: d.id, i, p }, [p]); }, () => new Promise((f) => setTimeout(f, 0)), dye, whiteOf);
+  if (!off.has(d.id)) postMessage({ id: d.id, done: 1 }); } catch (err) { postMessage({ id: d.id, bad: String(err) }); } finally { if (a) a.close(); if (b) b.close(); off.delete(d.id); } };`;
+
+const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+/** A kit of figure.js (inksOf) as it is dyed here. */
+const kitOf = (ink) => ({ shirt: rgb(ink.shirt[0]), ink: rgb(ink.ink[0]), trim: rgb(ink.trim[0]), pat: ink.pat || '' });
+
+/**
+ * o = { doc, list (closeups-list.js), sheet(w, h) (an empty canvas), now() }. What it can do (person 'KH1', mood of the director, kit of kitOf):
+ *   has(person, mood)              there is such a sheet at all
+ *   bring(person, mood)            fetches its file only, long before
+ *   soon(person, mood, kit, px)    ... and makes it ready; px = points of the stage's height
+ *   ready(person, mood, kit)       it can be shown now, all of it
+ *   behind(shot, W, H, paint, near) makes the shot ready a step at a time, a step in a picture, while the blade comes in: what is behind him (paint(ctx, cam) draws the ground of the match into a
+ *                                  small picture), its softening, his first pictures on the graphics card. Without `near`: all that is still missing of what is behind him, at once
+ *   draw(c, W, H, near, calm)      draws the shot near = { shot, person, mood, kit, kind, t } over the whole stage. False: it is not here
+ *   warm()                         once, before the match: the graphics card and the worker learn what they will have to do
+ *   tidy()                         lets go what nobody has asked for lately (called in every picture)      destroy()
+ */
+class Closeups {
+  constructor({ doc = globalThis.document, list = CLOSEUPS, sheet, now = () => performance.now() } = {}) {
+    const win = (doc && doc.defaultView) || globalThis; Object.assign(this, { doc, win, list, sheet, now }); this.files = new Map(); this.sets = new Map(); this.missed = new Map(); this.step = undefined; this.back = null; this.id = 0; this.worker = undefined; this.dead = false;
+    // (a page opened from the disk may not read a file beside it, the one-file game has none: nobody is shown from near there)
+    this.can = typeof win.fetch === 'function' && typeof win.createImageBitmap === 'function' && /^https?:/.test(String(doc && doc.baseURI));
+  }
+  has(person, mood) { if (!this.can || this.dead) return false; const e = sheetOf(person, mood, this.list); return !!e && !(this.missed.size && this.parts(e).some((u) => this.now() - this.missed.get(u) < AGAIN)); }
+  /** The files of a sheet: his pictures, the mask of the shirt, the ways between the pictures. */
+  parts(e) { return [e.src, e.mask === 'side' ? '' : e.mask, e.move].filter(Boolean); }
+  key(person, mood, kit) { return `${person}|${MOOD[mood] || 'focus'}|${kit.shirt}|${kit.ink}|${kit.trim}|${kit.pat}`; }
+
+  file(url) {
+    let f = this.files.get(url);
+    if (!f) {
+      f = { at: 0, blob: this.win.fetch(url).then((r) => { if (!r.ok) throw new Error(`${r.status}`); return r.blob(); }) };
+      f.blob.then(() => { this.missed.delete(url); }, () => { this.missed.set(url, this.now()); if (this.files.get(url) === f) this.files.delete(url); });     // (asked for again after a while)
+      this.files.set(url, f);
+    }
+    f.at = this.now(); return f.blob;
+  }
+  bring(person, mood) { const e = this.has(person, mood) ? sheetOf(person, mood, this.list) : null; if (e) for (const u of this.parts(e)) this.file(u); }
+
+  soon(person, mood, kit, px) {
+    if (!this.has(person, mood)) return;
+    const key = this.key(person, mood, kit), had = this.sets.get(key), t = this.now();
+    if (had && !had.bad) { had.at = Math.max(had.at, t); return; }
+    const e = sheetOf(person, mood, this.list), scale = Math.min(1, (SHOTS.face.head * px * 1.06) / e.head[2]), set = { key, e, id: (this.id += 1), pics: [], ready: false, bad: false, at: t };
+    this.sets.set(key, set);
+    if (this.sets.size > KEEP.most) { const old = [...this.sets.values()].filter((s) => s !== set).sort((a, b) => a.at - b.at)[0]; this.drop(old); }
+    const lost = () => { set.bad = true; this.drop(set); };
+    const move = e.move ? this.file(e.move).then((b) => this.win.createImageBitmap(b, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' })) : null;
+    Promise.all([this.file(e.src), e.mask && e.mask !== 'side' ? this.file(e.mask) : null, move]).then(([file, mask, ways]) => { if (this.sets.get(key) !== set) { if (ways) ways.close(); return null; } set.move = ways; return this.make(set, { id: set.id, e: { ...e, head: [...e.head] }, kit, scale, file, mask }, lost); }).catch(lost);
+  }
+  /** The worker, or null where there is none: then the pictures are made here, one at a time. */
+  hand() {
+    if (this.worker !== undefined) return this.worker; this.worker = null;
+    try {
+      if (this.win.Worker && this.win.OffscreenCanvas) {
+        const url = this.win.URL.createObjectURL(new this.win.Blob([WORK()], { type: 'text/javascript' })), w = this.worker = new this.win.Worker(url); this.win.URL.revokeObjectURL(url);
+        w.onmessage = ({ data: d }) => { if (d.warm) { this.warmed(d.warm); return; } const s = [...this.sets.values()].find((q) => q.id === d.id); if (!s) { if (d.p) d.p.close(); return; } if (d.p) s.pics[d.i] = d.p; else if (d.done) s.ready = true; else s.lost(); };
+        // (a worker that may not start: from now on without it)
+        w.onerror = () => { this.worker = null; for (const s of [...this.sets.values()]) if (!s.ready && s.job) this.here(s, s.job, s.lost); };
+      }
+    } catch (err) { this.worker = null; }
+    return this.worker;
+  }
+  make(set, job, lost) {
+    set.lost = lost; const w = this.hand(); if (!w) return this.here(set, job, lost);
+    set.job = job; w.postMessage(job); return null;
+  }
+  async here(set, job, lost) {
+    const pics = [job.file, job.mask].map((f) => (f ? this.win.createImageBitmap(f) : null)); let a = null, b = null;
+    try {
+      [a, b] = await Promise.all(pics); const live = () => this.sets.get(set.key) === set;
+      await unpack(job, a, b, this.sheet, async (i, c) => { if (!live()) return false; const p = await this.win.createImageBitmap(c); if (!live()) { p.close(); return false; } set.pics[i] = p; return true; }, () => new Promise((f) => { this.win.setTimeout(f, 20); }), dye, whiteOf);
+      if (live() && set.pics.length === set.e.n) set.ready = true;
+    } catch (err) { lost(); } finally { if (a) a.close(); if (b) b.close(); }
+  }
+  drop(s) { if (!s) return; if (this.sets.get(s.key) === s) this.sets.delete(s.key); if (!s.ready && this.worker) this.worker.postMessage({ off: s.id }); for (const p of s.pics) if (p) p.close(); if (s.move) s.move.close(); s.move = null; if (this.step && s.pics.length) this.step.forget(); s.pics = []; s.job = null; s.ready = false; }
+
+  ready(person, mood, kit) { const s = this.sets.get(this.key(person, mood, kit)); if (s && s.ready) s.at = Math.max(s.at, this.now()); return !!s && s.ready; }
+
+  /** The ground of the match, small and softened once: afterwards it is one picture that is drawn larger. The softening is done by the canvas itself, nothing is read back. */
+  behind(shot, W, H, paint, near = null) {
+    const shape = W / H, B = this.back;
+    if (!B || B.shot !== shot || Math.abs(B.shape - shape) > 0.01) { this.ground(shot, W, H, paint); if (near) return; }
+    if (this.back && !this.back.soft) { this.soften(); return; }
+    if (near && B && B.warm < 2) { const s = this.sets.get(this.key(near.person, near.mood, near.kit)), p = s && s.ready && s.pics[B.warm]; B.warm += 1; if (p && this.spare) this.spare.getContext('2d').drawImage(p, 0, 0, 4, 4); }
+  }
+  ground(shot, W, H, paint) {
+    const k = BACK.px / Math.max(W, H), w = Math.max(8, Math.round(W * k * BACK.room)), h = Math.max(8, Math.round(H * k * BACK.room));
+    let a = this.back && this.back.pic, b = this.spare; if (!a || a.width !== w || a.height !== h) { a = this.sheet(w, h); b = this.spare = this.sheet(w, h); } if (!a || !b) return;
+    const K = h / BACK.h, cam = { w: w / K, h: BACK.h }; let g = a.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; paint(g, cam, K); this.spare = b; this.back = { shot, shape: W / H, pic: a, soft: false, warm: 0 };
+  }
+  soften() {
+    let a = this.back.pic, b = this.spare, g; const w = a.width, h = a.height;
+    for (const d of [1, 2, 4, 1.5]) for (const [dx, dy] of [[d, 0], [0, d]]) {
+      g = b.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.drawImage(a, 0, 0);
+      [-2, -1, 1, 2].forEach((q, i) => { g.globalAlpha = 1 / (i + 2); g.drawImage(a, q * dx, q * dy); }); [a, b] = [b, a];
+    }
+    // (darker, and darkest at the foot and in the corners: the light is on him)
+    g = a.getContext('2d'); g.globalAlpha = 1; g.fillStyle = 'rgba(7,12,14,.4)'; g.fillRect(0, 0, w, h);
+    const r = g.createRadialGradient(w / 2, h * 0.4, h * 0.2, w / 2, h * 0.45, Math.hypot(w, h) * 0.56); r.addColorStop(0, 'rgba(4,8,10,0)'); r.addColorStop(1, 'rgba(4,8,10,.62)'); g.fillStyle = r; g.fillRect(0, 0, w, h);
+    this.spare = b; this.back.pic = a; this.back.soft = true;
+  }
+
+  /**
+   * Before the first whistle: everything a close-up is painted with once, small. The graphics card makes its programs when they are first used, up to
+   * two tenths of a second each (measured 2026-12-25): that belongs here and not into the first shot. The worker is started with it, and the picture comes from there as his pictures do.
+   */
+  warm() {
+    if (!this.can || !Object.keys(this.list).length) return; const w = this.hand(); if (w) w.postMessage({ warm: 1 }); else this.warmed(this.sheet(300, 300));
+  }
+  /** (On a canvas of its own like the stage's: on the stage it would be thrown away unpainted, for the next picture covers it. And it is asked for as a picture, or nobody would ever paint it.) */
+  warmed(p) {
+    const a = this.dead || this.back || !p ? null : this.sheet(500, 400), c = a && a.getContext('2d', { alpha: false }), go = () => { if (p && p.close) p.close(); }; if (!c) { go(); return; }
+    this.ground(-1, 300, 200, (g) => { g.fillStyle = '#123'; g.fillRect(0, 0, 400, 400); }); if (this.back) { this.soften(); c.drawImage(this.back.pic, -4, -4, 500, 400); }
+    c.imageSmoothingQuality = 'high'; for (const [x, s] of [[3.3, 1.37], [3.3, 0.83], [40.3, 1.37], [-70.7, 2.2]]) for (const q of [1, 0.5]) { c.globalAlpha = q; c.drawImage(p, x, x, 300 * s, 300 * s); }   // (inside, over the foot, over all sides: each has a program of its own)
+    const ways = this.sheet(4, 4), m = ways && ways.getContext('2d') && this.between(p, p, 0.5, 0, 1, ways, [0, 0]); if (m) { c.globalAlpha = 1; c.drawImage(m, 3, 3, 200, 200); this.step.forget(); }
+    this.lost(); if (this.win.createImageBitmap) this.win.createImageBitmap(a).then((b) => { b.close(); go(); }, go); else go();
+  }
+
+  /** What stands between two of his pictures (closeup-step.js), made on the graphics card; null where it does not do that. */
+  between(a, b, t, step, steps, move, reach) {
+    if (this.step === undefined) { try { this.step = stepper(this.sheet(8, 8)); } catch (err) { this.step = null; } }
+    const pic = this.step && this.step.draw(a, b, t, step, steps, move, reach); if (this.step && !pic) this.step = undefined; return pic || null;
+  }
+
+  draw(c, W, H, near, calm = false) {
+    const s = this.sets.get(this.key(near.person, near.mood, near.kit)); if (!s || !s.ready) return false;
+    // (seen: it goes soon after this shot)
+    s.at = this.now() - KEEP.ms + KEEP.seen; const e = s.e, at = placeOf(e, W, H, near.kind, near.t, calm, { long: near.s, top: near.top }), look = e.look || 1, q = pairOf(e, near.t);
+    c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1; c.imageSmoothingEnabled = true;
+    if (this.back) { const m = 1 - 1 / BACK.room, go = calm ? 0 : BEHIND * near.t, big = BACK.room * (1 + go * 0.5 + NEARER.back * nearer(near.t, calm, near.s)), bw = W * big, bh = H * big; c.drawImage(this.back.pic, (W - bw) / 2 - Math.min(m / 2, go) * W * look, (H - bh) / 2, bw, bh); } else { c.fillStyle = '#101614'; c.fillRect(0, 0, W, H); }
+    const was = c.imageSmoothingQuality, w = e.w * at.s, h = e.h * at.s; c.imageSmoothingQuality = 'high';
+    const one = s.pics[q.a], two = s.pics[q.b], u = q.u < 0.02 ? 0 : q.u, mid = u && s.move ? this.between(one, two, u, q.a, e.n - 1, s.move, [e.reach / e.w, e.reach / e.h]) : null;
+    // (without the graphics card: one picture after the other, laid over each other for a moment only, for two at once show everything double)
+    if (mid) c.drawImage(mid, at.x, at.y, w, h); else { const v = Math.max(0, Math.min(1, (u - 0.35) / 0.3)); c.drawImage(v < 1 ? one : two, at.x, at.y, w, h); if (v > 0 && v < 1) { c.globalAlpha = v; c.drawImage(two, at.x, at.y, w, h); c.globalAlpha = 1; } }
+    c.imageSmoothingQuality = was; return true;
+  }
+  tidy() {
+    if (!this.sets.size && !this.files.size) return; const t = this.now();
+    for (const s of [...this.sets.values()]) if (t - s.at > KEEP.ms) this.drop(s);
+    for (const [url, f] of this.files) if (t - f.at > KEEP.file || this.files.size > KEEP.files) { this.files.delete(url); break; }
+    if (!this.sets.size && this.back) { this.back.pic.width = 0; if (this.spare) this.spare.width = 0; this.back = this.spare = null; }
+  }
+  /** The graphics card has lost its pictures: what is behind him is made anew. */
+  lost() { this.back = this.spare = null; }
+  destroy() { this.dead = true; for (const s of [...this.sets.values()]) this.drop(s); this.files.clear(); this.lost(); if (this.step) this.step.destroy(); this.step = null; if (this.worker) this.worker.terminate(); this.worker = null; }
+}
+
+return { SHOTS, NEARER, nearer, KEEP, AGAIN, MOOD, sheetOf, placeOf, pairOf, dye, whiteOf, unpack, kitOf, Closeups };
+});
+
+// ---- ./closeups-list.js ----
+__def("./closeups-list.js", function () {
+'use strict';
+// closeups-list.js - the close-ups of the players (game/closeups/): per player and mood one sheet of n pictures, `cols` a row, each w x h px, shown at `fps` a second. The shirt is grey; the mask says what of it is
+// cloth (red) and what trim (green): beside the pictures in the same file ('side') or in one of its own. head = the middle of his head in the first picture and its height, px of the sheet;
+// move = how everything goes from each picture to the next (32 x 32 places a step, red right, green down, 128 stays, 127 more = `reach` px of the sheet; maker/flow.py).
+// look = to which side of the picture he looks. Written by work/closeups/maker/pack.py, never by hand; view/closeup.js shows them.
+const CLOSEUPS = Object.freeze({
+});
+
+return { CLOSEUPS };
+});
+
+// ---- ./view/closeup-step.js ----
+__def("./view/closeup-step.js", function () {
+'use strict';
+// view/closeup-step.js - what stands between two pictures of a close-up (closeup.js). A sheet has 15 a second, the screen shows 60. Laid over each other two neighbours show two rows of teeth and two
+// pairs of brows as soon as the head moves; so both are first pushed to where every point of him is at this very moment, and only then mixed, as between.js does it for the heads of the match.
+//
+// Where everything goes from each picture to the next is measured beforehand (closeups-list.js `move`: WAY x WAY places a step, one step under the other; red = right, green = down, 128 = it stays,
+// 127 more = `reach` px of the sheet). The graphics card does it, on a canvas of the size of one picture; nothing is read back.
+
+const WAY = 32;
+const CORNERS = 'attribute vec2 p; varying highp vec2 at; void main() { at = vec2(p.x, 1.0 - p.y); gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0); }';
+// `far` = the way of this point in one step, part of the picture. It is written down where the point stands in the first picture: so we look twice. `sharp` = four by four points through a curve
+// that does not blur (Catmull-Rom, nine looks). What the mixing of two takes away in the finest things is given back (`around`), or his skin would go soft and clear again 15 times a second.
+const PIXEL = `precision highp float; varying highp vec2 at; uniform sampler2D A, B, ways; uniform vec2 room, reach; uniform float t, nth, all;
+vec2 far(vec2 q) { vec2 g = clamp(q * ${WAY}.0, 0.5, ${WAY}.0 - 0.5); return (texture2D(ways, vec2(g.x / ${WAY}.0, (nth * ${WAY}.0 + g.y) / (all * ${WAY}.0))).rg * 255.0 - 128.0) / 127.0 * reach; }
+vec4 sharp(sampler2D s, vec2 q) {
+  vec2 p = q * room, c = floor(p - 0.5) + 0.5, f = p - c, w0 = f * (-0.5 + f * (1.0 - 0.5 * f)), w1 = 1.0 + f * f * (-2.5 + 1.5 * f), w2 = f * (0.5 + f * (2.0 - 1.5 * f)), w3 = f * f * (-0.5 + 0.5 * f), w = w1 + w2;
+  vec2 a = (c - 1.0) / room, m = (c + w2 / w) / room, z = (c + 2.0) / room;
+  vec4 v = (texture2D(s, vec2(a.x, a.y)) * w0.x + texture2D(s, vec2(m.x, a.y)) * w.x + texture2D(s, vec2(z.x, a.y)) * w3.x) * w0.y
+    + (texture2D(s, vec2(a.x, m.y)) * w0.x + texture2D(s, vec2(m.x, m.y)) * w.x + texture2D(s, vec2(z.x, m.y)) * w3.x) * w.y
+    + (texture2D(s, vec2(a.x, z.y)) * w0.x + texture2D(s, vec2(m.x, z.y)) * w.x + texture2D(s, vec2(z.x, z.y)) * w3.x) * w3.y;
+  v.a = clamp(v.a, 0.0, 1.0); v.rgb = clamp(v.rgb, 0.0, v.a); return v;
+}
+vec4 around(sampler2D s, vec2 q) { vec2 o = 1.0 / room; return (texture2D(s, q + o) + texture2D(s, q - o) + texture2D(s, q + vec2(o.x, -o.y)) + texture2D(s, q + vec2(-o.x, o.y))) * 0.25; }
+void main() {
+  vec2 d = far(at - t * far(at)), a = at - t * d, b = at + (1.0 - t) * d; vec4 v = mix(sharp(A, a), sharp(B, b), t), w = mix(around(A, a), around(B, b), t);
+  v.rgb = clamp(v.rgb + (v.rgb - w.rgb * (v.a / max(w.a, 0.004))) * 0.8 * t * (1.0 - t) * step(0.99, w.a), 0.0, v.a); gl_FragColor = v;
+}`;
+
+/** cv = a canvas of its own; gives { draw(...), destroy() }, or null where the graphics card does not do it (or only the processor would, too slowly). */
+function stepper(cv) {
+  const gl = cv && cv.getContext ? cv.getContext('webgl', { alpha: true, antialias: false, depth: false, stencil: false, failIfMajorPerformanceCaveat: true }) : null; if (!gl || typeof gl.createShader !== 'function') return null;
+  const part = (kind, text) => { const s = gl.createShader(kind); gl.shaderSource(s, text); gl.compileShader(s); return s; }, prog = gl.createProgram();
+  gl.attachShader(prog, part(gl.VERTEX_SHADER, CORNERS)); gl.attachShader(prog, part(gl.FRAGMENT_SHADER, PIXEL)); gl.linkProgram(prog); if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return null;
+  gl.useProgram(prog); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW);
+  const p = gl.getAttribLocation(prog, 'p'); gl.enableVertexAttribArray(p); gl.vertexAttribPointer(p, 2, gl.FLOAT, false, 0, 0);
+  const u = {}; for (const k of ['A', 'B', 'ways', 'room', 'reach', 't', 'nth', 'all']) u[k] = gl.getUniformLocation(prog, k); gl.uniform1i(u.ways, 2);
+  // (three places on the card: two pictures, which change by turns, and the ways)
+  const tex = [0, 1, 2].map((i) => { const x = gl.createTexture(); gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, x); for (const [k, v] of [[gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE], [gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR]]) gl.texParameteri(gl.TEXTURE_2D, k, v); return x; }), has = [null, null, null];
+  const put = (i, pic) => { if (has[i] === pic) return; gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, tex[i]); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, i < 2); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, pic); has[i] = pic; };
+  const seat = (pic, not) => { let i = has.indexOf(pic); if (i < 0 || i > 1) { i = not === 0 ? 1 : not === 1 ? 0 : has[0] ? 1 : 0; put(i, pic); } return i; };
+  return {
+    /** The picture between a and b (t = how far on, 0 .. 1), the step number `step` of `steps`; move = its ways, reach = [x, y] part of the picture at 127. Gives the canvas, to be drawn at once. Null: the card has lost everything. */
+    draw(a, b, t, step, steps, move, reach) {
+      if (gl.isContextLost()) return null; if (cv.width !== a.width || cv.height !== a.height) { cv.width = a.width; cv.height = a.height; }
+      const j = has.indexOf(b), i = seat(a, j === 0 || j === 1 ? j : -1), k = seat(b, i); put(2, move); gl.viewport(0, 0, cv.width, cv.height);
+      gl.uniform1i(u.A, i); gl.uniform1i(u.B, k); gl.uniform2f(u.room, a.width, a.height); gl.uniform2f(u.reach, reach[0], reach[1]); gl.uniform1f(u.t, t); gl.uniform1f(u.nth, step); gl.uniform1f(u.all, steps); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); return cv;
+    },
+    /** What it holds of the pictures goes (they were let go). */
+    forget() { for (const i of [0, 1, 2]) if (has[i]) { has[i] = null; if (!gl.isContextLost()) { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, tex[i]); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, null); } } },
+    destroy() { const x = gl.getExtension('WEBGL_lose_context'); if (x) x.loseContext(); cv.width = cv.height = 0; },
+  };
+}
+
+return { WAY, stepper };
+});
+
 // ---- ./view/direct.js ----
 __def("./view/direct.js", function () {
 'use strict';
@@ -41656,13 +42019,13 @@ const { UP } = __req("./view/camera.js");
 const { venueOf } = __req("./view/venues.js");
 
 /**
- * How the shots are framed. face: head and shoulders, as after a goal; half: a step further away. The camera of the match itself goes to him where he stands (the owner's "표정 보여줄때 경기에서 확대해서 보여주게, 골후 확대처럼", 2026-12-25), no picture of its own takes the stage. w, h = the least that must be seen (m), under = how far the middle of the
+ * How the shots are framed. face: head and shoulders, as after a goal; half: a step further away. The camera of the match itself goes to him where he stands (the owner's "표정 보여줄때 경기에서 확대해서 보여주게, 골후 확대처럼", "확대해서 그 클로즈업 사진을 보여주라고", 2026-12-25), and when it is there his close-up (closeup.js: frame.near) takes over in the same place and size and goes on nearer. w, h = the least that must be seen (m), under = how far the middle of the
  * picture lies under the middle of the head: a little air over it. two: this much (m) round two men, and no wider than `most` (of the usual picture);
  * they stand beside each other, at least `apart` and not further than `deep` one behind the other: else one head is over the other's.
  * stand: a piece of the crowd over the boards. slow: a short piece of the match again, from nearer.
  */
 const FRAMES = Object.freeze({
-  face: Object.freeze({ w: 8, h: 7.2, under: 1.1 }), half: Object.freeze({ w: 9.6, h: 8.8, under: 1.6 }),
+  face: Object.freeze({ w: 5.6, h: 5, under: -0.15 }), half: Object.freeze({ w: 6.9, h: 6.2, under: -0.18 }),
   two: Object.freeze({ w: 9, h: 11.5, most: 0.33, apart: 4.5, deep: 2.6 }), stand: Object.freeze({ w: 38, h: 16, y: -4 }), slow: Object.freeze({ w: 40, h: 25 }),
 });
 /** He is never quite still, the man at the camera: so much nearer (part of the picture) it goes in a second, and so far aside (m). */
@@ -41671,7 +42034,9 @@ const PUSH = 0.028, ASIDE = 0.1;
  * The way to a man: s = how heavy the camera is on it; from = after a cut it begins so many times as wide, `wide` at the most; over = on its way from one man to another it stays so wide that the way (m) is this part of the
  * picture; reach = whoever is further away (m) than this is gone to behind a cut. Who stands before him (dx, dy: m) steps aside, `step` s.
  */
-const GO = Object.freeze({ s: 0.36, from: 3.2, wide: 0.55, over: 0.55, reach: 52, dx: 3.7, dy: [-1.6, 8], step: 0.15 });
+const GO = Object.freeze({ s: 0.24, from: 3.2, wide: 0.55, over: 1.1, reach: 52, dx: 3.7, dy: [-1.6, 8], step: 0.15 });
+/** His close-up comes when the camera is there (its picture no more than `near` times as wide as at the end), `after` .. `till` (s) from when it set off, over `in` s, and leaves over `out` s; with less than `least` left of the shot it does not come. */
+const PICTURE = Object.freeze({ after: 0.5, till: 0.85, near: 1.3, in: 0.2, out: 0.18, least: 0.5 });
 /** A man who is shown stands still so soon (s), and in a match that plays by itself runs out so far (s of his speed). */
 const STOPS_S = 0.14, OUT_S = 0.25;
 /** The match is on the screen again so long (s) before the ball is live; after a key only so long. */
@@ -41747,7 +42112,7 @@ function wayFor(list, used, can, spin = 0) {
 class Director {
   constructor({ view, tape, reduced = () => false, strap = () => {}, again = () => {} }) {
     Object.assign(this, { view, tape, reduced, strap, again }); this.list = []; this.n = 0; this.t = 0; this.base = null; this.lead = 0; this.back = false; this.told = 0; this.done = null; this.number = 0; this.kind = '';
-    this.eye = null; this.run = 0; this.jump = 0; this.open = this.soft = false; this.off = []; this.far = 0;
+    this.eye = null; this.run = 0; this.jump = 0; this.open = this.soft = false; this.off = []; this.pic = null;
   }
   get on() { return !!this.base; }
   /** One of its shots has the picture (not the way back). */
@@ -41760,13 +42125,13 @@ class Director {
   /** Tells `list` from the frame f on. open = the picture of the match goes over into it: no cut, the camera goes to the man from where it is. lead = afterwards the last so many seconds of the match are seen once more, up to f itself (a match that waits); done() when it is over. */
   tell(list, f, { lead = 0, done = null, open = false } = {}) {
     if (!list.length) return false;
-    this.open = open && !this.reduced(); this.soft = this.open && lead > 0 && list.every((s) => isNear(s.kind)); this.eye = this.open ? new Glide(this.view.eye()) : null; this.run = 0; this.jump = 0; this.off = f.players.map(() => 0); this.far = 0;
+    this.open = open && !this.reduced(); this.soft = this.open && lead > 0 && list.every((s) => isNear(s.kind)); this.eye = this.open ? new Glide(this.view.eye()) : null; this.run = 0; this.jump = 0; this.off = f.players.map(() => 0); this.pic = null;
     this.list = list; this.n = 0; this.t = 0; this.base = f; this.lead = lead; this.back = false; this.done = done; this.enter(); return true;
   }
   enter() {
     const s = this.list[this.n], was = this.list[this.n - 1], joined = isNear(s.kind) && (this.n ? isNear(was.kind) : this.open); this.number += 1;
     // (a tick far from the one before is a cut: nobody is seen going into his place)
-    if (!joined) { this.jump = this.number * 1e5; this.eye = null; this.off.fill(0); }
+    if (!joined) { this.jump = this.number * 1e5; this.eye = null; this.off.fill(0); this.pic = null; }
     this.kind = s.kind; this.cut = null; this.told = s.from || 0; this.strap(s.say || null, s);
   }
 
@@ -41820,10 +42185,19 @@ class Director {
 
   /** One man from near, in the match itself: the camera goes to him, he turns round to us and has this moment in his body and in his face. */
   nears(s, f, dt) {
-    const b = this.base, t = this.t, calm = this.reduced(), turn = b.players[s.who].x > FIELD.w / 2 ? 1 : -1, look = this.looksOf(s, t, turn, calm), players = this.rest(s.who, dt), me = players[s.who], holds = b.ball.owner === s.who, dir = Math.PI / 2 + (look.a - Math.PI / 2) * 1.25;
+    const b = this.base, t = this.t, calm = this.reduced(), side = this.view.facing ? this.view.facing(s.who, s.mood) : 0, turn = side ? -side : b.players[s.who].x > FIELD.w / 2 ? 1 : -1, look = this.looksOf(s, t, turn, calm), players = this.rest(s.who, dt), me = players[s.who], holds = b.ball.owner === s.who, dir = Math.PI / 2 + (look.a - Math.PI / 2) * 1.25;
     const act = holds ? null : s.mood === 'regret' ? { kind: 'sad', as: 'hips', t: 0.1 + t, len: 60, hit: -1, dir, v: 1 } : s.mood === 'joy' && s.kind !== 'face' ? { kind: 'cheer', as: 'fist', t: t + 0.1, len: 60, hit: -1, dir, v: 1 } : null;
     players[s.who] = { ...me, dir, act };
-    return { ...f, tick: b.tick + this.jump + this.run * TICK_HZ, phase: 'over', story: 1, held: this.soft ? 1 : 0, danger: 0, events: [], ctl: [-1, -1], ball: this.ball(players), players, looks: [look], cam: this.go(s, me, turn, calm, dt) };
+    return { ...f, tick: b.tick + this.jump + this.run * TICK_HZ, phase: 'over', story: 1, held: this.soft ? 1 : 0, danger: 0, events: [], ctl: [-1, -1], ball: this.ball(players), players, looks: [look], near: this.picture(s, dt, calm), cam: this.go(s, me, turn, calm, dt) };
+  }
+  /** His close-up over the match: { i, shot, mood, kind, t, s, a (how much of it is there, 0 .. 1) }, or null. s = the shot that is on, null: on the way back. */
+  picture(s, dt, calm = false) {
+    const V = this.view, P = this.pic, there = !!s && (!this.eye || this.t >= PICTURE.till || this.eye.zoom <= PICTURE.near * this.zoom(FRAMES[s.kind].w, FRAMES[s.kind].h)), now = !!s && (calm || (this.t >= PICTURE.after && (there || (!!P && P.shot === this.number))));
+    if (s && !now && V.behind) V.behind(s.who, this.number, s.mood);
+    if (now && (!P || P.shot !== this.number) && (!P || P.a <= 0) && s.s - this.t >= PICTURE.least && V.pictured && V.pictured(s.who, s.mood)) this.pic = { i: s.who, shot: this.number, mood: s.mood, kind: s.kind, t: 0, s: s.s - this.t, a: calm ? 1 : 0 };
+    const Q = this.pic; if (!Q) return null;
+    const on = now && Q.shot === this.number && V.pictured(Q.i, Q.mood); Q.t += dt; Q.a = lim(Q.a + (on ? dt / PICTURE.in : -dt / PICTURE.out), 0, 1); if (!on && Q.a <= 0) { this.pic = null; return null; }
+    return { ...Q };
   }
   /** The ball meanwhile: with whom it is, or it rolls out where it is. */
   ball(players) {
@@ -41834,8 +42208,8 @@ class Director {
   /** Where the camera stands on its way to him. */
   go(s, me, turn, calm, dt) {
     const k = FRAMES[s.kind], z = this.zoom(k.w, k.h) * (calm ? 1 : 1 - PUSH * this.t), new1 = !calm && !this.eye, head = new1 || calm ? { x: me.x, y: me.y - 5.6 } : this.view.headOf(s.who);
-    // (he looks to one side: there he has more room. Who jumps for joy has more over his head)
-    const to = { x: head.x - turn * 0.07 * k.h + (calm ? 0 : turn * ASIDE * this.t), y: head.y + k.under - (s.mood === 'joy' && s.kind === 'half' ? 0.6 : 0), zoom: z };
+    // (he looks to one side: there he has more room. The same place his close-up begins in, closeup.js placeOf)
+    const to = { x: head.x - turn * 0.034 * this.view.size().w * z, y: head.y + k.under, zoom: z };
     if (calm) return { ...to, on: s.who };
     if (new1) this.eye = new Glide({ ...to, zoom: Math.max(z, Math.min(GO.wide, z * GO.from)) });
     const way = Math.hypot(to.x - this.eye.x, to.y - this.eye.y) / (this.view.size().w * GO.over);
@@ -41844,7 +42218,7 @@ class Director {
   /** The way back in a match that waits: the men stand where they stood, the camera goes to where it will be when the ball is live. */
   leave(f, dt) {
     const players = this.rest(-1, dt), u = lim(this.t / this.lead, 0, 1), home = this.view.home(f), e = this.eye ? this.eye.go(home, dt, this.lead * 0.36) : home, w = u ** 3;
-    return { ...f, tick: this.base.tick + this.jump + this.run * TICK_HZ, held: 1, events: [], ball: this.ball(players), players, cam: { x: mix(e.x, home.x, w), y: mix(e.y, home.y, w), zoom: mix(e.zoom, home.zoom, w) } };
+    return { ...f, tick: this.base.tick + this.jump + this.run * TICK_HZ, held: 1, events: [], ball: this.ball(players), players, near: this.picture(null, dt), cam: { x: mix(e.x, home.x, w), y: mix(e.y, home.y, w), zoom: mix(e.zoom, home.zoom, w) } };
   }
 
   /** The men stand as the match left them; whom we look at is turned to us, and has this moment in his body and in his face. */
@@ -41898,7 +42272,7 @@ class Director {
   }
 }
 
-return { FRAMES, GO, BACK_S, CUT_BACK_S, WIPE_S, HELD, Glide, isNear, hasCrowd, worthOf, GREAT, atRest, WAYS, wayFor, Director };
+return { FRAMES, GO, PICTURE, BACK_S, CUT_BACK_S, WIPE_S, HELD, Glide, isNear, hasCrowd, worthOf, GREAT, atRest, WAYS, wayFor, Director };
 });
 
 // ---- ./view/scenery.js ----
@@ -43529,6 +43903,7 @@ class Show {
     this.rests = atRest(f) ? this.rests || f.tick : 0;
     if (!this.rests || f.tick - this.rests < 0.2 * TICK_HZ || f.tick - c.tick < 0.7 * TICK_HZ || !this.free() || !this.may(f)) return;
     // (a face that is still on its way is waited for a moment; then the moment is told without it, or not at all)
+    if (this.view.late && f.tick - this.rests < 0.8 * TICK_HZ && c.way.way.some(([kind, whom, , mood]) => isNear(kind) && this.view.late(this.whom(whom, c), mood))) return;
     if (!this.sharp(c.way.way, c)) { if (f.tick - this.rests < 0.8 * TICK_HZ) return; c.way = this.plain(c, 'held'); if (!c.way) { this.chance = null; return; } }
     const shots = this.shots(c.way.way, c), all = (this.reduced() && !titleOf(shots[0]) ? 0 : WIPE_S) + shots.reduce((s, q) => s + q.s, 0) + BACK_S;
     this.chance = null; if (all > HELD.most + 1e-6 || this.hold(HELD.most * 1000 + 100) === false) return;

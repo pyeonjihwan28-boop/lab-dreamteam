@@ -14,6 +14,7 @@ import { personOf } from '../faces.js';
 import { STYLE_IDS, styleLogoSVG } from '../playstyle.js';
 import { Actors } from './actors.js';
 import { CAM, Camera, camFor } from './camera.js';
+import { Closeups, kitOf, sheetOf } from './closeup.js';
 import { FRAMES } from './direct.js';
 import { BALL_PX, KY, MAN, SHADE_W, drawBall, drawMan, inksOf, shadeMan, shadowsAt } from './figure.js';
 import { pitchLines } from './ground.js';
@@ -98,12 +99,14 @@ class MatchView {
     this.ctx = win.CanvasRenderingContext2D ? canvas.getContext('2d', { alpha: false }) : null;
     this.actors = new Actors({ reduced });
     this.camera = new Camera({ reduced, fx, me });
+    this.closeups = new Closeups({ doc, sheet: (w, h) => this.sheet(w, h) }); if (!this.ctx) this.closeups.can = false;
 
     this.stand();
     this.ink = [0, 1].map((s) => [inksOf(kits[s].id || (s ? 'KL' : 'DT'), kits[s].shirt), inksOf(s === Math.max(0, me) ? 'GKme' : 'GKopp')]);
+    this.dyes = this.ink.map((l) => l.map(kitOf));
     this.see = camFor(FIELD.w / 2, FIELD.h / 2);
     // a phone that ran out of memory throws the pictures away and says so when there is room again: everything is painted anew
-    this.back = () => { if (!this.ctx) return; this.scenery.destroy(); this.stand(); this.words.clear(); this.glass = null; this.W = 0; this.resize(); };
+    this.back = () => { if (!this.ctx) return; this.scenery.destroy(); this.stand(); this.closeups.lost(); this.words.clear(); this.glass = null; this.W = 0; this.resize(); };
     if (this.ctx && canvas.addEventListener) canvas.addEventListener('contextrestored', this.back);
     // what was written before the letters had arrived is written again
     this.fresh = () => this.words.clear();
@@ -158,7 +161,8 @@ class MatchView {
     this.dt = Math.min(100, Math.max(0, now - this.t)); this.t = now;
     this.actors.update(f, now);
     this.look(f, now);
-    this.paint();
+    if (this.ctx && this.W && this.H && !this.warmed) { this.warmed = true; this.closeups.warm(); }
+    this.paint(); this.closeups.tidy();
     this.dt = 0;
     if (t0) this.pace(performance.now() - t0);
   }
@@ -188,14 +192,38 @@ class MatchView {
   /** Is the large face of man i here? A close-up of him before that would be a blurred one. */
   sharp(i) { const m = this.actors.men[i]; return !m || !m.who || isSharp(m.who); }
   /**
-   * Man i from near, in the match itself (direct.js): canNear() he has a head that can be seen from there, bring() fetches its file, nearing() makes it ready in the size it will have, near() it is ready (and is kept).
-   * Without one no story shows him from near.
+   * Man i from near (direct.js): the camera goes to him in the match, then his close-up takes over (closeup.js), in a mood of the director. canNear() he has a head that can be seen from there, bring() fetches the
+   * files, nearing() makes both ready, near() the head is (and is kept), pictured() his close-up is, late() it is still on its way, facing() to which side he looks in it (1 right, -1 left, 0 there is none).
    */
+  who(i) { const t = this.teams && this.teams[Math.floor(i / N)], p = t && t.players[i % N]; return p ? { person: personOf(p.id), kit: this.dyes[Math.floor(i / N)][p.pos === 'GK' ? 1 : 0] } : { person: '', kit: this.dyes[0][0] }; }
   whoIs(i) { const m = this.actors.men[i]; return (m && m.who) || ''; }
   canNear(i) { return !!headOf(this.whoIs(i)); }
-  bring(i) { if (this.whoIs(i)) sharpHead(this.whoIs(i)); }
-  nearing(i) { const s = this.size(); this.soon(i, Math.max(FRAMES.face.w / s.w, FRAMES.face.h / s.h)); }
-  near(i) { const w = this.whoIs(i); if (!w || !isSharp(w)) return false; sharpHead(w); return true; }
+  bring(i, mood) { if (this.whoIs(i)) sharpHead(this.whoIs(i)); if (this.closeups.has(this.who(i).person, mood)) this.closeups.bring(this.who(i).person, mood); }
+  nearing(i, mood) { const s = this.size(), w = this.who(i); this.soon(i, Math.max(FRAMES.face.w / s.w, FRAMES.face.h / s.h)); if (this.closeups.has(w.person, mood)) this.closeups.soon(w.person, mood, w.kit, this.H * this.dpr); }
+  near(i, mood) { const w = this.whoIs(i); if (!w || !isSharp(w)) return false; sharpHead(w); this.pictured(i, mood); return true; }
+  pictured(i, mood) { const w = this.who(i); return this.closeups.has(w.person, mood) && this.closeups.ready(w.person, mood, w.kit); }
+  late(i, mood) { return this.closeups.has(this.who(i).person, mood) && !this.pictured(i, mood); }
+  facing(i, mood) { const e = this.closeups.can && sheetOf(this.who(i).person, mood); return e ? e.look || 1 : 0; }
+  /** What will be behind man i in the shot with this number, a step of it: made while the blade of the cut comes in. Without a mood: all of it, now. */
+  behind(i, shot, mood) {
+    const m = this.actors.men[i]; if (!m || !this.ctx || !this.W || !this.H) return;
+    this.closeups.behind(shot, this.canvas.width, this.canvas.height, (g, s, K) => {
+      const cam = { ...s, x: Math.max(-14, Math.min(FIELD.w + 14 - s.w, m.x - s.w / 2)), y: BACK_Y - s.h / 2 };
+      g.setTransform(K, 0, 0, K, -cam.x * K, -cam.y * K); g.fillStyle = INK; g.fillRect(cam.x, cam.y, cam.w, cam.h); this.scenery.under(g, cam, this.f, this.t);
+    }, mood === undefined ? null : { ...this.who(i), mood });
+  }
+  /** A shot of one man from near, over the whole stage: f.near = { i, shot, mood, kind, t }. */
+  portrait(c, f) {
+    const w = this.who(f.near.i), n = f.near; this.behind(n.i, n.shot);
+    // (what lies over the top of the stage is measured once for a shot, and when the stage has changed)
+    const key = `${n.shot} ${this.W} ${this.H}`; if (this.roofed !== key) { this.roofed = key; this.roof = this.cover ? Math.max(0, Math.min(this.H * 0.25, this.cover())) : 0; }
+    return this.closeups.draw(c, this.canvas.width, this.canvas.height, { ...n, ...w, top: this.roof * this.dpr }, this.reduced());
+  }
+  /** ... and while it comes or goes: laid over the match. */
+  over(c, f) {
+    const p = this.pass && this.pass.width === this.canvas.width && this.pass.height === this.canvas.height ? this.pass : (this.pass = this.sheet(this.canvas.width, this.canvas.height)), g = p && p.getContext('2d'); if (!g || !this.portrait(g, f)) return;
+    const a = f.near.a; c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = a * a * (3 - 2 * a); c.drawImage(p, 0, 0); c.globalAlpha = 1;
+  }
   /** The colour of the shirt man i wears (a keeper has one of his own). */
   shirtOf(i) { const p = this.teams && this.teams[Math.floor(i / N)].players[i % N]; return this.ink[Math.floor(i / N)][p && p.pos === 'GK' ? 1 : 0].shirt[0]; }
   /** How much of the pitch the box shows at the usual distance: { w, h } in metres. */
@@ -218,9 +246,13 @@ class MatchView {
 
   /** The picture of the state as it stands: painting it again changes nothing. */
   paint() {
+    this.match(); if (this.f && this.f.near && this.f.near.a < 1 && this.ctx && this.W && this.H) this.over(this.ctx, this.f);
+  }
+  match() {
     const c = this.ctx, f = this.f;
     if (!f) return;
     if (!c || !this.W || !this.H) { this.sign(f, null); return; }
+    if (f.near && f.near.a >= 1 && this.portrait(c, f)) { c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0); this.sign(f, c); return; }
     const v = this.see, K = this.canvas.width / v.w, A = this.actors, B = A.ball;
     c.setTransform(K, 0, 0, K, -v.x * K, -v.y * K); c.globalAlpha = 1;
     // (after a goal the men run in the picture only: the light has to find the scorer where he is drawn)
@@ -556,6 +588,6 @@ class MatchView {
     if (this.doc.fonts && this.doc.fonts.removeEventListener) this.doc.fonts.removeEventListener('loadingdone', this.fresh);
     if (this.canvas.removeEventListener) this.canvas.removeEventListener('contextrestored', this.back);
     if (this.win.__ldtView === this.said) delete this.win.__ldtView;
-    this.scenery.destroy(); this.sprites.clear(); this.words.clear(); this.canvas.remove(); this.spot.remove(); this.ctx = null;
+    this.scenery.destroy(); this.closeups.destroy(); this.sprites.clear(); this.words.clear(); this.canvas.remove(); this.spot.remove(); this.ctx = null;
   }
 }

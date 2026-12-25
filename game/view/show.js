@@ -321,6 +321,7 @@ class Show {
     this.rests = atRest(f) ? this.rests || f.tick : 0;
     if (!this.rests || f.tick - this.rests < 0.2 * TICK_HZ || f.tick - c.tick < 0.7 * TICK_HZ || !this.free() || !this.may(f)) return;
     // (a face that is still on its way is waited for a moment; then the moment is told without it, or not at all)
+    if (this.view.late && f.tick - this.rests < 0.8 * TICK_HZ && c.way.way.some(([kind, whom, , mood]) => isNear(kind) && this.view.late(this.whom(whom, c), mood))) return;
     if (!this.sharp(c.way.way, c)) { if (f.tick - this.rests < 0.8 * TICK_HZ) return; c.way = this.plain(c, 'held'); if (!c.way) { this.chance = null; return; } }
     const shots = this.shots(c.way.way, c), all = (this.reduced() && !titleOf(shots[0]) ? 0 : WIPE_S) + shots.reduce((s, q) => s + q.s, 0) + BACK_S;
     this.chance = null; if (all > HELD.most + 1e-6 || this.hold(HELD.most * 1000 + 100) === false) return;

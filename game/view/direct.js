@@ -10,13 +10,13 @@ import { UP } from './camera.js';
 import { venueOf } from './venues.js';
 
 /**
- * How the shots are framed. face: head and shoulders, as after a goal; half: a step further away. The camera of the match itself goes to him where he stands (the owner's "표정 보여줄때 경기에서 확대해서 보여주게, 골후 확대처럼", 2026-12-25), no picture of its own takes the stage. w, h = the least that must be seen (m), under = how far the middle of the
+ * How the shots are framed. face: head and shoulders, as after a goal; half: a step further away. The camera of the match itself goes to him where he stands (the owner's "표정 보여줄때 경기에서 확대해서 보여주게, 골후 확대처럼", "확대해서 그 클로즈업 사진을 보여주라고", 2026-12-25), and when it is there his close-up (closeup.js: frame.near) takes over in the same place and size and goes on nearer. w, h = the least that must be seen (m), under = how far the middle of the
  * picture lies under the middle of the head: a little air over it. two: this much (m) round two men, and no wider than `most` (of the usual picture);
  * they stand beside each other, at least `apart` and not further than `deep` one behind the other: else one head is over the other's.
  * stand: a piece of the crowd over the boards. slow: a short piece of the match again, from nearer.
  */
 export const FRAMES = Object.freeze({
-  face: Object.freeze({ w: 8, h: 7.2, under: 1.1 }), half: Object.freeze({ w: 9.6, h: 8.8, under: 1.6 }),
+  face: Object.freeze({ w: 5.6, h: 5, under: -0.15 }), half: Object.freeze({ w: 6.9, h: 6.2, under: -0.18 }),
   two: Object.freeze({ w: 9, h: 11.5, most: 0.33, apart: 4.5, deep: 2.6 }), stand: Object.freeze({ w: 38, h: 16, y: -4 }), slow: Object.freeze({ w: 40, h: 25 }),
 });
 /** He is never quite still, the man at the camera: so much nearer (part of the picture) it goes in a second, and so far aside (m). */
@@ -25,7 +25,9 @@ const PUSH = 0.028, ASIDE = 0.1;
  * The way to a man: s = how heavy the camera is on it; from = after a cut it begins so many times as wide, `wide` at the most; over = on its way from one man to another it stays so wide that the way (m) is this part of the
  * picture; reach = whoever is further away (m) than this is gone to behind a cut. Who stands before him (dx, dy: m) steps aside, `step` s.
  */
-export const GO = Object.freeze({ s: 0.36, from: 3.2, wide: 0.55, over: 0.55, reach: 52, dx: 3.7, dy: [-1.6, 8], step: 0.15 });
+export const GO = Object.freeze({ s: 0.24, from: 3.2, wide: 0.55, over: 1.1, reach: 52, dx: 3.7, dy: [-1.6, 8], step: 0.15 });
+/** His close-up comes when the camera is there (its picture no more than `near` times as wide as at the end), `after` .. `till` (s) from when it set off, over `in` s, and leaves over `out` s; with less than `least` left of the shot it does not come. */
+export const PICTURE = Object.freeze({ after: 0.5, till: 0.85, near: 1.3, in: 0.2, out: 0.18, least: 0.5 });
 /** A man who is shown stands still so soon (s), and in a match that plays by itself runs out so far (s of his speed). */
 const STOPS_S = 0.14, OUT_S = 0.25;
 /** The match is on the screen again so long (s) before the ball is live; after a key only so long. */
@@ -101,7 +103,7 @@ export function wayFor(list, used, can, spin = 0) {
 export class Director {
   constructor({ view, tape, reduced = () => false, strap = () => {}, again = () => {} }) {
     Object.assign(this, { view, tape, reduced, strap, again }); this.list = []; this.n = 0; this.t = 0; this.base = null; this.lead = 0; this.back = false; this.told = 0; this.done = null; this.number = 0; this.kind = '';
-    this.eye = null; this.run = 0; this.jump = 0; this.open = this.soft = false; this.off = []; this.far = 0;
+    this.eye = null; this.run = 0; this.jump = 0; this.open = this.soft = false; this.off = []; this.pic = null;
   }
   get on() { return !!this.base; }
   /** One of its shots has the picture (not the way back). */
@@ -114,13 +116,13 @@ export class Director {
   /** Tells `list` from the frame f on. open = the picture of the match goes over into it: no cut, the camera goes to the man from where it is. lead = afterwards the last so many seconds of the match are seen once more, up to f itself (a match that waits); done() when it is over. */
   tell(list, f, { lead = 0, done = null, open = false } = {}) {
     if (!list.length) return false;
-    this.open = open && !this.reduced(); this.soft = this.open && lead > 0 && list.every((s) => isNear(s.kind)); this.eye = this.open ? new Glide(this.view.eye()) : null; this.run = 0; this.jump = 0; this.off = f.players.map(() => 0); this.far = 0;
+    this.open = open && !this.reduced(); this.soft = this.open && lead > 0 && list.every((s) => isNear(s.kind)); this.eye = this.open ? new Glide(this.view.eye()) : null; this.run = 0; this.jump = 0; this.off = f.players.map(() => 0); this.pic = null;
     this.list = list; this.n = 0; this.t = 0; this.base = f; this.lead = lead; this.back = false; this.done = done; this.enter(); return true;
   }
   enter() {
     const s = this.list[this.n], was = this.list[this.n - 1], joined = isNear(s.kind) && (this.n ? isNear(was.kind) : this.open); this.number += 1;
     // (a tick far from the one before is a cut: nobody is seen going into his place)
-    if (!joined) { this.jump = this.number * 1e5; this.eye = null; this.off.fill(0); }
+    if (!joined) { this.jump = this.number * 1e5; this.eye = null; this.off.fill(0); this.pic = null; }
     this.kind = s.kind; this.cut = null; this.told = s.from || 0; this.strap(s.say || null, s);
   }
 
@@ -174,10 +176,19 @@ export class Director {
 
   /** One man from near, in the match itself: the camera goes to him, he turns round to us and has this moment in his body and in his face. */
   nears(s, f, dt) {
-    const b = this.base, t = this.t, calm = this.reduced(), turn = b.players[s.who].x > FIELD.w / 2 ? 1 : -1, look = this.looksOf(s, t, turn, calm), players = this.rest(s.who, dt), me = players[s.who], holds = b.ball.owner === s.who, dir = Math.PI / 2 + (look.a - Math.PI / 2) * 1.25;
+    const b = this.base, t = this.t, calm = this.reduced(), side = this.view.facing ? this.view.facing(s.who, s.mood) : 0, turn = side ? -side : b.players[s.who].x > FIELD.w / 2 ? 1 : -1, look = this.looksOf(s, t, turn, calm), players = this.rest(s.who, dt), me = players[s.who], holds = b.ball.owner === s.who, dir = Math.PI / 2 + (look.a - Math.PI / 2) * 1.25;
     const act = holds ? null : s.mood === 'regret' ? { kind: 'sad', as: 'hips', t: 0.1 + t, len: 60, hit: -1, dir, v: 1 } : s.mood === 'joy' && s.kind !== 'face' ? { kind: 'cheer', as: 'fist', t: t + 0.1, len: 60, hit: -1, dir, v: 1 } : null;
     players[s.who] = { ...me, dir, act };
-    return { ...f, tick: b.tick + this.jump + this.run * TICK_HZ, phase: 'over', story: 1, held: this.soft ? 1 : 0, danger: 0, events: [], ctl: [-1, -1], ball: this.ball(players), players, looks: [look], cam: this.go(s, me, turn, calm, dt) };
+    return { ...f, tick: b.tick + this.jump + this.run * TICK_HZ, phase: 'over', story: 1, held: this.soft ? 1 : 0, danger: 0, events: [], ctl: [-1, -1], ball: this.ball(players), players, looks: [look], near: this.picture(s, dt, calm), cam: this.go(s, me, turn, calm, dt) };
+  }
+  /** His close-up over the match: { i, shot, mood, kind, t, s, a (how much of it is there, 0 .. 1) }, or null. s = the shot that is on, null: on the way back. */
+  picture(s, dt, calm = false) {
+    const V = this.view, P = this.pic, there = !!s && (!this.eye || this.t >= PICTURE.till || this.eye.zoom <= PICTURE.near * this.zoom(FRAMES[s.kind].w, FRAMES[s.kind].h)), now = !!s && (calm || (this.t >= PICTURE.after && (there || (!!P && P.shot === this.number))));
+    if (s && !now && V.behind) V.behind(s.who, this.number, s.mood);
+    if (now && (!P || P.shot !== this.number) && (!P || P.a <= 0) && s.s - this.t >= PICTURE.least && V.pictured && V.pictured(s.who, s.mood)) this.pic = { i: s.who, shot: this.number, mood: s.mood, kind: s.kind, t: 0, s: s.s - this.t, a: calm ? 1 : 0 };
+    const Q = this.pic; if (!Q) return null;
+    const on = now && Q.shot === this.number && V.pictured(Q.i, Q.mood); Q.t += dt; Q.a = lim(Q.a + (on ? dt / PICTURE.in : -dt / PICTURE.out), 0, 1); if (!on && Q.a <= 0) { this.pic = null; return null; }
+    return { ...Q };
   }
   /** The ball meanwhile: with whom it is, or it rolls out where it is. */
   ball(players) {
@@ -188,8 +199,8 @@ export class Director {
   /** Where the camera stands on its way to him. */
   go(s, me, turn, calm, dt) {
     const k = FRAMES[s.kind], z = this.zoom(k.w, k.h) * (calm ? 1 : 1 - PUSH * this.t), new1 = !calm && !this.eye, head = new1 || calm ? { x: me.x, y: me.y - 5.6 } : this.view.headOf(s.who);
-    // (he looks to one side: there he has more room. Who jumps for joy has more over his head)
-    const to = { x: head.x - turn * 0.07 * k.h + (calm ? 0 : turn * ASIDE * this.t), y: head.y + k.under - (s.mood === 'joy' && s.kind === 'half' ? 0.6 : 0), zoom: z };
+    // (he looks to one side: there he has more room. The same place his close-up begins in, closeup.js placeOf)
+    const to = { x: head.x - turn * 0.034 * this.view.size().w * z, y: head.y + k.under, zoom: z };
     if (calm) return { ...to, on: s.who };
     if (new1) this.eye = new Glide({ ...to, zoom: Math.max(z, Math.min(GO.wide, z * GO.from)) });
     const way = Math.hypot(to.x - this.eye.x, to.y - this.eye.y) / (this.view.size().w * GO.over);
@@ -198,7 +209,7 @@ export class Director {
   /** The way back in a match that waits: the men stand where they stood, the camera goes to where it will be when the ball is live. */
   leave(f, dt) {
     const players = this.rest(-1, dt), u = lim(this.t / this.lead, 0, 1), home = this.view.home(f), e = this.eye ? this.eye.go(home, dt, this.lead * 0.36) : home, w = u ** 3;
-    return { ...f, tick: this.base.tick + this.jump + this.run * TICK_HZ, held: 1, events: [], ball: this.ball(players), players, cam: { x: mix(e.x, home.x, w), y: mix(e.y, home.y, w), zoom: mix(e.zoom, home.zoom, w) } };
+    return { ...f, tick: this.base.tick + this.jump + this.run * TICK_HZ, held: 1, events: [], ball: this.ball(players), players, near: this.picture(null, dt), cam: { x: mix(e.x, home.x, w), y: mix(e.y, home.y, w), zoom: mix(e.zoom, home.zoom, w) } };
   }
 
   /** The men stand as the match left them; whom we look at is turned to us, and has this moment in his body and in his face. */
