@@ -55,7 +55,7 @@ const as = { solid: null, sa: null, sb: null, sy: 0, cy: 1, pitch: 0, aside: 0, 
 
 const TALL = 150, CHIN = 162, END = 188;
 /** How high the head is, hair to chin, in metres of his body: as high as the drawn head, and no more (the user's "머리 키우지마", 2026-12-23). */
-export const HEAD_H = 0.43;
+export const HEAD_H = 0.37;
 /** Room round each cell. There is no black round his head (the user's "이제 머리나 몸에 이렇게 테두리 없게", 2026-12-25). */
 const PAD = 6, W = CELL + 2 * PAD;
 /** The sizes that are kept (a cell is a whole number of px in each: 26, 51, 74, 102) and how much light their faces get: small and among flat inks a face looks dull. */
@@ -591,7 +591,9 @@ const rimOff = (j, v) => ((v >= GLAD) !== (j.rimV >= GLAD) ? 999 : Math.max(Math
 /** Loose hair: so far (units) its top is behind at most; it begins to move at this height, and bends a little on the way up. */
 const LOOSE = 6, HANGS = [74, 44];
 const lay = (c) => { c.save(); c.transform(ca * q, sa * q, -sa * q, ca * q, mx, my); };
-/** Whether his neck is seen: then skin is in the opening of his shirt and a collar round it. */
+/** A place [x, y] on the edge of his shirt: where that would be above his chin it goes down to just below it. */
+export function underChin(p) { const v = (-sa * (p[0] - mx) + ca * (p[1] - my)) / q + MIDDLE, more = CHIN + 6 - v; if (more > 0) { p[0] -= sa * more * q; p[1] += ca * more * q; } }
+/** Whether his neck is seen: then the edge of his shirt cuts it off (figure.js neckline). */
 export const neckSeen = () => bare > CHIN + 14;
 /** The head itself. */
 export function headFace(c) {

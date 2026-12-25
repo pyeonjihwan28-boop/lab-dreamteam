@@ -3441,7 +3441,8 @@ MOM 티켓 1,500 in its DEC-0014 section).
 - **Four mends** (2026-12-25, the user's words in brackets), all on top of the entries below:
   - ("리플레이때 웃다가 표정 기본 표정으로 바뀌어서") Who has been glad after a goal or at the end stays so until the match goes on, also when his arms are down (`m.glad`, view/actors.js; `Mien.go` wants joy for `glad` and `mood`).
   - ("득점시 얼굴 클로즈업시 화질 깨짐") The large sheet of the man the camera is on its way to is kept for 10 s (`HOLD_MS`, view/heads.js); three of them at once, two on a small device; its rows in joy come first.
-  - ("목에 있는 초록색 선") No ring in the trim's colour round the neck: an opening with skin and a collar in the shirt's colour with a soft shade (`opening`, `collar`, view/figure.js). No radius of it is ever below 0.
+  - ("목에 있는 초록색 선", "이상한 이 원형 모양 이거 삭제해") Nothing round is laid on the neck or the shoulder: no ring, no hole, no collar. The neck of the picture goes into the shirt, cut off at the edge of the cloth and never above the chin (`neckline`, view/figure.js, `underChin`, view/heads.js); the sleeve's dark edge begins at nothing below the shoulder (`edgeOf`).
+  - ("얼굴 실제 비율에 맞게 좀만 더 작게", 2026-12-25) The head is 0.37 m of his body high, hair to chin (`HEAD_H`; 0.43 before). Its height to its width is the photo's own (measured: four men, 1 % apart on average).
   - ("머리나 몸에 이렇게 테두리 없게") No black round heads and bodies; the edge of a tilted head has the soft alpha of the drawn one (`rim`, view/between.js).
 - **One browser, one account** (2026-12-25, "똑같은 계정이 2개인 문제"): cloud-firebase.js remembers its uid in `lab-dreamteam-account-v1`. When the browser's store of the sign-in cannot be read, it looks again and then waits (problem `away`)
   instead of signing up anew; the ranking hides the older double of the viewer's own profile (`once`, profile.js). Nothing is deleted on the server.

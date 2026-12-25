@@ -6,7 +6,7 @@
 
 import { esc } from '../components.js';
 import { ASH, FIELD as GREEN, GOLD, INK, KEEPER, LAB, PAPER, SKIN, mix } from '../palette.js';
-import { aimHead, headChin, headFace, nearSkin, neckSeen, strap } from './heads.js';
+import { aimHead, headChin, headFace, nearSkin, neckSeen, strap, underChin } from './heads.js';
 export { mix } from '../palette.js';
 
 /* ------------------------------------------------------------------ sizes */
@@ -333,14 +333,24 @@ function leg(P, t, look, seam, fine) {
   pen(k.boots[look.boots][t], BOOT * u); boot(P); c.stroke();
 }
 
+/** The shade on the sleeve begins softly below the shoulder: no round end of it on the shirt. */
+const SOFTLY = [[0.14, 0.25, 0.25], [0.25, 0.36, 0.5], [0.36, 0.47, 0.75], [0.47, CUFF, 1]];
+/**
+ * The dark edge of the sleeve: along the arm only, and out of nothing, thinner and thinner towards the shoulder. Round the shoulder the sleeve and the shirt are one piece of cloth (the
+ * user's "이상한 이 원형 모양 이거 삭제해", 2026-12-25).
+ */
+function edgeOf(S, seam) {
+  const dx = X[S + 1] - X[S], dy = Y[S + 1] - Y[S], l = Math.hypot(dx, dy) || 1, h = (SLEEVE * u * w) / 2, ox = -dy / l, oy = dx / l, x0 = X[S] + dx * 0.16, y0 = Y[S] + dy * 0.16, x1 = X[S] + dx * CUFF, y1 = Y[S] + dy * CUFF, H = h + seam;
+  c.fillStyle = deep(k.shirt); c.beginPath(); c.moveTo(x0 + ox * h, y0 + oy * h); c.lineTo(x1 + ox * H, y1 + oy * H); c.lineTo(x1 - ox * H, y1 - oy * H); c.lineTo(x0 - ox * h, y0 - oy * h); c.closePath(); c.fill();
+}
 function arm(S, t, look, seam, fine) {
-  if (seam) { const own = look.sleeves ? k.shirt : skin ? skin.base : k.skin; pen(deep(own), ARM * u * w + 2 * seam); line(S, S + 1, S + 2); c.stroke(); pen(deep(k.shirt), SLEEVE * u * w + 2 * seam); piece(S, S + 1, 0, 0.62, 0); c.stroke(); if (k.gloves) { pen(deep(k.gloves), GLOVE * u + 2 * seam); dot(X[S + 2], Y[S + 2]); c.stroke(); } }
+  if (seam) { const own = look.sleeves ? k.shirt : skin ? skin.base : k.skin; pen(deep(own), ARM * u * w + 2 * seam); line(S, S + 1, S + 2); c.stroke(); edgeOf(S, seam); if (k.gloves) { pen(deep(k.gloves), GLOVE * u + 2 * seam); dot(X[S + 2], Y[S + 2]); c.stroke(); } }
   if (look.sleeves) { pen(k.shirt[t], ARM * u * w); line(S, S + 1, S + 2); c.stroke(); } else flesh(S, 1, ARM * u * w, t);
   if (k.gloves || look.sleeves) { pen(k.gloves ? k.gloves[t] : (skin ? skin.base : k.skin)[t], (k.gloves ? GLOVE : ARM) * u); dot(X[S + 2], Y[S + 2]); c.stroke(); }
   pen(k.shirt[t], SLEEVE * u * w); piece(S, S + 1, 0, 0.42, 0); c.stroke();
   c.lineCap = 'butt'; if (form && !look.sleeves) under(S, S + 1, CUFF, CUFF + 0.14, ARM * u * w); pen(k.shirt[t], SLEEVE * u * w); piece(S, S + 1, 0.2, CUFF, 0); c.stroke();
   if (fine) { pen(k.trim[t], SLEEVE * u * w); piece(S, S + 1, 0.7, CUFF, 0); c.stroke(); }
-  if (form) { veil(S, S + 1, 0, CUFF, SLEEVE * u * w, true); if (look.sleeves) veil(S + 1, S + 2, 0, 1, ARM * u * w); }
+  if (form) { const all = c.globalAlpha; for (const [t0, t1, a] of SOFTLY) { c.globalAlpha = all * a; veil(S, S + 1, t0, t1, SLEEVE * u * w); } c.globalAlpha = all; if (look.sleeves) veil(S + 1, S + 2, 0, 1, ARM * u * w); }
   c.lineCap = 'round';
 }
 
@@ -417,20 +427,18 @@ function head(look, away, r, fine) {
 }
 
 /**
- * The opening of his shirt for a head that comes from a picture: the skin of his neck goes down into it, and over the neck's root lies the edge of the cloth, in the colour of the
- * shirt and with a soft shade on the skin: no ring in another ink (the user's "목에 있는 초록색 선 없애고 목이랑 몸이랑 더 자연스럽게 붙어있는 것처럼", 2026-12-25).
+ * The neck of a head that comes from a picture goes into his shirt: what of it lies below the edge of the cloth is not drawn. No ring round it, no hole beside it and no seam (the user's
+ * "이상한 이 원형 모양 이거 삭제해", 2026-12-25). The edge is a shallow bow on the middle of the trunk, and never above the cloth; nothing above his chin is ever cut away.
  */
-// (never less than nothing: from afar the cloth is as wide as the opening, and a canvas stops the whole picture at a radius below 0)
-const HOLE = { wide: 0.089, deep: 0.046, up: 1.12 };
-const mouth = (more, from, to) => c.ellipse(X[0] + gx * HOLE.up, Y[0] + gy * HOLE.up, Math.max(0, HOLE.wide * u * w * Math.max(0.74, Math.abs(j.sx)) + more), Math.max(0, HOLE.deep * u * w + more), 0, from, to);
-function opening() { c.fillStyle = (skin ? skin.base : k.skin)[form ? 2 : 1]; c.beginPath(); mouth(0, 0, TAU); c.fill(); }
-function collar(px) {
-  const cloth = k.pat === 'yoke' ? k.ink : k.shirt, rib = Math.max(0.03 * u, 0.9 / px), flat = c.lineCap; c.lineCap = 'butt';
-  // (the shade of the cloth on his neck, in two steps; then the cloth, and its seam)
-  c.strokeStyle = 'rgba(58,22,8,0.1)'; for (const b of [0.034, 0.018]) { c.lineWidth = b * u; c.beginPath(); mouth(-rib * 0.5 - (b * u) / 2, 0.12, Math.PI - 0.12); c.stroke(); }
-  pen(cloth[0], rib); mouth(0, -0.12, Math.PI + 0.12); c.stroke();
-  if (u * px > 60) { c.lineCap = 'butt'; pen(cloth[2], Math.max(0.006 * u, 0.6 / px)); mouth(rib * 0.55, 0.1, Math.PI - 0.1); c.stroke(); }
-  c.lineCap = flat;
+const EDGE = { t: 1.015, bow: 0.055, wide: 0.09, under: 0.025, reach: 0.24, steps: 12 }, spot = [0, 0];
+function neckline() {
+  const x = X[0], y = Y[0], R = EDGE.reach * u; c.beginPath(); c.rect(X[1] - 3 * u, Y[1] - 3 * u, 6 * u, 6 * u);
+  const at = (s, t) => { spot[0] = x + gx * t + nx * s; spot[1] = y + gy * t + ny * s; };
+  for (let i = 0; i <= EDGE.steps; i++) {
+    const s = -R + (2 * R * i) / EDGE.steps, a = Math.abs(s), h0 = half[NC - 2], h1 = Math.min(half[NC - 1], h0 - 1e-6), top = a <= h1 ? CUT[NC - 1][0] : a < h0 ? CUT[NC - 1][0] + ((CUT[NC - 2][0] - CUT[NC - 1][0]) * (a - h1)) / (h0 - h1) : CUT[NC - 2][0] - (a - h0) / u;
+    at(s, Math.min(top - EDGE.under, EDGE.t + EDGE.bow * (s / (EDGE.wide * u)) ** 2)); underChin(spot); if (i) c.lineTo(spot[0], spot[1]); else c.moveTo(spot[0], spot[1]);
+  }
+  at(R, 0.2); c.lineTo(spot[0], spot[1]); at(-R, 0.2); c.lineTo(spot[0], spot[1]); c.closePath();
 }
 
 const order = [0, 1, 2, 3, 4, 5], depth = new Float64Array(6), nearer = (a, b) => depth[a] - depth[b];
@@ -459,7 +467,7 @@ export function drawMan(brush, man, inks, look, no, px, fine = true) {
     if (g === 0) leg(J.LP, tone(dl), look, seam, fine); else if (g === 1) leg(J.RP, tone(dr), look, seam, fine);
     else if (g === 2 || g === 3) { const S = g === 2 ? J.LS : J.RS, z = g === 2 ? al : ar; if (form > 1 && z > 0) across(S); arm(S, tone(z), look, seam, fine); }
     else if (g === 4) trunk(no, seam, px, fine);
-    else if (own) { const neck = j.up > 0.35 && neckSeen(); if (neck) opening(); headFace(c); if (neck && fine) { collar(px); headChin(c); } } else head(look, away, r, fine);
+    else if (own) { if (j.up > 0.35 && neckSeen()) { c.save(); neckline(); c.clip('evenodd'); headFace(c); c.restore(); if (fine) headChin(c); } else headFace(c); } else head(look, away, r, fine);
   }
 }
 
