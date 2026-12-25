@@ -34,7 +34,8 @@ const CAM = { x: -17, y: -16, w: WORLD.w, h: WORLD.h };
 test('every ground is two clean stripes and clear lines; ball, lines and the black outline of every man stand out from it', () => {
   for (const [key, v] of Object.entries(VENUES)) {
     const p = paper(); groundJobs(p.ctx, { venue: key, line: 0.3 }).forEach((job) => job());
-    assert.deepEqual(new Set(p.said.filter((c) => c[0] === '=fillStyle').map((c) => c[1])), new Set([v.shade, v.a, v.b, v.line, ...(v.two ? [v.two] : [])]), `${key} has no ink but its own`);
+    // (since 2026-12-25 the ground has detail over its inks - bands, wear, light - in see-through inks, written rgba(...): the owner's "필드 자체 퀄리티를 높여줘". Its solid inks are still its own alone)
+    assert.deepEqual(new Set(p.said.filter((c) => c[0] === '=fillStyle' && typeof c[1] === 'string' && c[1].startsWith('#')).map((c) => c[1])), new Set([v.shade, v.a, v.b, v.line, ...(v.two ? [v.two] : [])]), `${key} has no ink but its own`);
     assert.ok(!p.count('drawImage') && !p.count('createPattern') && !p.count('=globalAlpha'), `${key} is clean`);
     for (const ink of [v.a, v.b, v.two].filter(Boolean)) {
       assert.ok(ratio(PAPER, ink) >= 3.5, `ball on ${key} ${ink}: ${ratio(PAPER, ink).toFixed(2)}`);

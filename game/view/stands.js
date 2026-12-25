@@ -120,11 +120,35 @@ export function person(g, x, y, u, p, b, c, q) {
   const lift = p === 'up' ? 0.34 : p === 'joy' ? (b ? 0.52 : 0.36) + q * 0.12 : p === 'groan' ? -0.06 : p === 'clap' ? 0.2 : 0, sway = p === 'calm' ? (b ? 0.05 : -0.03) * (q < 0.5 ? 1 : -1) : p === 'up' ? (b ? 0.05 : -0.05) : 0;
   const cx = x + sway * u, cy = y - lift * u, hw = u * 0.41, low = y + u * 0.55;
   g.fillStyle = c.shirt; g.beginPath(); g.moveTo(cx - hw, low); g.lineTo(cx - hw, cy + u * 0.16); g.quadraticCurveTo(cx - hw, cy - u * 0.11, cx, cy - u * 0.11); g.quadraticCurveTo(cx + hw, cy - u * 0.11, cx + hw, cy + u * 0.16); g.lineTo(cx + hw, low); g.fill();
+  // (2026-12-25, the owner's "관중도 디테일한 2D로": with c.px - pixels a metre - he is somebody: hair or a hat, a face, a scarf or a zip, a darker side.
+  //  Without it, and where he is too small for it, he is the head and shoulders he was)
+  const fine = c.px ? c.px * u : 0, kind = Math.floor(q * 10), hair = c.hair || '#17130f';
+  if (fine >= 9) {
+    g.fillStyle = 'rgba(0,0,0,.17)'; g.beginPath(); g.moveTo(cx + hw * 0.3, low); g.lineTo(cx + hw * 0.3, cy + u * 0.02); g.quadraticCurveTo(cx + hw, cy - u * 0.09, cx + hw, cy + u * 0.16); g.lineTo(cx + hw, low); g.fill();
+    if (c.scarf) { g.fillStyle = c.scarf; g.fillRect(cx - hw * 0.8, cy - u * 0.07, hw * 1.6, u * 0.11); g.fillRect(cx + (q < 0.5 ? -1 : 1) * hw * 0.42 - u * 0.055, cy + u * 0.02, u * 0.11, u * 0.3); }
+    else if (kind % 3 === 0) { g.strokeStyle = 'rgba(255,255,255,.2)'; g.lineWidth = u * 0.035; g.lineCap = 'butt'; g.beginPath(); g.moveTo(cx, cy - u * 0.08); g.lineTo(cx, low); g.stroke(); }
+    else if (kind % 3 === 1) { g.fillStyle = 'rgba(255,255,255,.13)'; g.fillRect(cx - hw, cy + u * 0.2, hw * 2, u * 0.09); }
+  }
   const arms = (e, h) => { for (const s of [-1, 1]) { g.strokeStyle = c.shirt; g.lineWidth = u * 0.17; g.lineCap = 'round'; g.beginPath(); g.moveTo(cx + s * hw * 0.8, cy + u * 0.04); g.lineTo(cx + s * u * e[0], cy + u * e[1]); g.stroke(); g.strokeStyle = c.hand; g.lineWidth = u * 0.13; g.beginPath(); g.moveTo(cx + s * u * e[0], cy + u * e[1]); g.lineTo(cx + s * u * h[0], cy + u * h[1]); g.stroke(); } };
   if (p === 'joy') arms([0.5, -0.3], b ? [0.42, -0.78] : [0.56, -0.7]);
   if (p === 'groan' && q < 0.7) arms([0.5, -0.14], [0.2, -0.42]);
   if (p === 'up' && q > 0.82) arms([0.48, -0.26], [0.5, -0.66]);
-  g.fillStyle = c.head; g.beginPath(); g.arc(cx + (p === 'calm' ? (q - 0.5) * 0.05 * u : 0), cy - u * 0.27 + (p === 'groan' ? u * 0.05 : 0), u * 0.215, 0, 6.2832); g.fill();
+  const hx = cx + (p === 'calm' ? (q - 0.5) * 0.05 * u : 0), hy = cy - u * 0.27 + (p === 'groan' ? u * 0.05 : 0), hr = u * 0.215;
+  g.fillStyle = c.back && fine >= 9 ? hair : c.head; g.beginPath(); g.arc(hx, hy, hr, 0, 6.2832); g.fill();
+  if (fine >= 9 && !c.back) {
+    // his hair from the top of his head down to his brow (long hair falls beside his face), or a hat in his colours with its rim
+    const hat = c.hat && kind >= 7;
+    if (!hat && (kind === 4 || kind === 5)) { g.fillStyle = hair; g.fillRect(hx - hr * 1.08, hy - hr * 0.2, hr * 0.36, hr * 1.5); g.fillRect(hx + hr * 0.72, hy - hr * 0.2, hr * 0.36, hr * 1.5); }
+    g.fillStyle = hat ? c.hat : hair; g.beginPath(); g.arc(hx, hy, hr * 1.06, Math.PI, 2 * Math.PI); g.quadraticCurveTo(hx + (kind % 2 ? 0.3 : -0.3) * hr, hy - hr * (hat ? 0.2 : kind === 2 ? 0.95 : 0.55), hx - hr * 1.06, hy); g.fill();
+    if (hat) { g.fillStyle = 'rgba(255,255,255,.3)'; g.fillRect(hx - hr * 1.1, hy - hr * 0.3, hr * 2.2, hr * 0.24); }
+    if (fine >= 14) {
+      g.fillStyle = 'rgba(22,16,13,.82)'; for (const s of [-1, 1]) { g.beginPath(); g.arc(hx + s * hr * 0.36, hy + hr * 0.16, hr * 0.11, 0, 6.2832); g.fill(); }
+      if (p === 'joy') { g.beginPath(); g.ellipse(hx, hy + hr * 0.58, hr * 0.27, hr * 0.21, 0, 0, 6.2832); g.fill(); }
+      else { g.strokeStyle = 'rgba(22,16,13,.7)'; g.lineWidth = hr * 0.11; g.lineCap = 'round'; g.beginPath(); if (p === 'groan') { g.moveTo(hx - hr * 0.22, hy + hr * 0.62); g.lineTo(hx + hr * 0.22, hy + hr * 0.62); } else g.arc(hx, hy + hr * 0.38, hr * 0.26, 0.25 * Math.PI, 0.75 * Math.PI); g.stroke(); }
+    }
+  }
+  // (a scarf held up over his head between his two hands: some of those who cheer for their side)
+  if (fine >= 9 && p === 'joy' && c.scarf && q > 0.7) { const h = b ? [0.42, -0.78] : [0.56, -0.7]; g.strokeStyle = c.scarf; g.lineWidth = u * 0.15; g.lineCap = 'butt'; g.beginPath(); g.moveTo(cx - u * h[0], cy + u * h[1]); g.lineTo(cx + u * h[0], cy + u * h[1]); g.stroke(); g.strokeStyle = c.shirt; g.lineWidth = u * 0.05; g.stroke(); }
   if (p === 'groan' && q < 0.7) { g.fillStyle = c.hand; for (const s of [-1, 1]) { g.beginPath(); g.arc(cx + s * u * 0.19, cy - u * 0.36, u * 0.085, 0, 6.2832); g.fill(); } }
   if (p === 'clap') arms([0.5, 0.2], b ? [0.07, -0.02] : [0.26, -0.1]);
 }
@@ -149,7 +173,11 @@ function shelter(g, x, y, how, ink) {
 const SPELL = { joy: 5200, groan: 1700, clap: 1500, rise: 900 }, RANK = { rise: 0, clap: 1, groan: 2, joy: 3 };
 /** How a block's people are dressed: who = 0 home, 1 both, 2 away. */
 const FANS = [[0.88, 0.06], [0.88, 0.06], [0.46, 0.46], [0.46, 0.46], [0.06, 0.88], [0.06, 0.88]];
-const PLAIN = [RULE, COAL2, '#323833', '#454c46'];
+const PLAIN = [RULE, COAL2, '#323833', '#454c46', '#4a4038', '#2f3a4a', '#5a5a52', '#3d2f3a'];
+/** The faces and the hair of the people, and the plastic of an empty seat. */
+export const SKINS = ['#e6b98f', '#d3a27a', '#bd8a62', '#f0cba6', '#96684a'];
+export const HAIRS = ['#15120f', '#2a1c12', '#3c2a1b', '#5c4733', '#0f0f12', '#77736c'];
+const SEAT = '#3a4652';
 
 /**
  * The people of a place. sets = [{ kind 'far' | 'side' | 'near' | 'bench', w (m along the stand), rows, step, wide (m a person), fill (share
@@ -190,10 +218,17 @@ export class Crowd {
     if (s.kind === 'bench') { this.bench(g, s, look ? 1 : 0, kind, whose, b); g.restore(); return; }
     for (const q of seats(s.kind, s.w, s.rows, s.step, s.wide, s.legs)) {
       const seat = r(), lab = r(), of = r(), pick = r(), own = r(), jx = (r() - 0.5) * 0.24, jy = (r() - 0.5) * 0.14;
-      if (seat > (s.fill ?? this.v.crowd * 0.62 + 0.4)) continue;
+      const sx = s.pad + q.x, sy = s.kind === 'side' ? 1.6 + q.y : s.th - 1 + q.y;
+      if (seat > (s.fill ?? this.v.crowd * 0.62 + 0.4)) {
+        // (an empty place is a seat: its back and its edge, dim)
+        if (k * s.wide >= 9 && !s.legs) { const sw = s.wide * 0.74, shade = s.kind === 'near' ? 0.72 : 0.5 - 0.3 * (1 - q.row / (s.rows + 0.6)); g.fillStyle = mix(SEAT, INK, shade + 0.12); g.fillRect(sx - sw / 2, sy - s.wide * 0.02, sw, s.wide * 0.5); g.fillStyle = mix(SEAT, INK, shade); g.fillRect(sx - sw / 2, sy - s.wide * 0.02, sw, s.wide * 0.1); }
+        continue;
+      }
       const fan = lab < 0.34 + this.v.crowd * 0.3 ? (of < h ? 0 : of < h + a ? 1 : -1) : -1;
       const lit = s.kind === 'near' ? 0.3 : 1 - q.row / (s.rows + 0.6), dark = s.kind === 'near' ? 0.62 : (fan >= 0 ? 0.6 : 0.5) * (1 - lit) + 0.2;
+      const tone = Math.floor(((own * 13) % 1) * SKINS.length), dim = 0.5 * (1 - lit) + (s.kind === 'near' ? 0.5 : 0.16);
       const c = { shirt: mix(fan >= 0 ? this.inks[fan] : PLAIN[Math.floor(pick * PLAIN.length)], INK, dark), head: s.kind === 'near' ? '#141311' : mix(own < 0.5 ? '#8f7c68' : '#6f6052', INK, 0.5 * (1 - lit) + 0.34), hand: mix(SKIN, INK, 0.5 * (1 - lit) + 0.12), legs: s.legs ? (pick < 0.5 ? '#1d2322' : '#2b3036') : '' };
+      if (k * s.wide >= 9) { c.px = k; c.back = s.kind === 'near'; c.head = c.back ? c.head : mix(SKINS[tone], INK, dim); c.hair = mix(HAIRS[Math.floor(((pick * 17) % 1) * HAIRS.length)], INK, c.back ? 0.35 : 0.1 + 0.3 * (1 - lit)); if (fan >= 0) { c.scarf = ((own * 5) % 1) < 0.6 ? mix(mix(this.inks[fan], PAPER, 0.62), INK, dark * 0.55) : ''; c.hat = mix(this.inks[fan], INK, dark * 0.5); } }
       const x = s.pad + q.x + jx * s.wide, y = s.kind === 'side' ? 1.6 + q.y + jy : s.th - 1 + q.y + jy;
       const p = whose < 0 ? kind : fan === whose || (fan < 0 && own < 0.3 && this.v.crowd < 0.95) ? 'joy' : 'calm';
       person(g, x, y, s.wide * 1.04, p, b !== (own > 0.5 && p !== 'groan'), c, (own * 7) % 1);

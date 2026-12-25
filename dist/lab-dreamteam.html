@@ -35470,7 +35470,7 @@ __def("./version.js", function () {
 'use strict';
 // version.js - written by tools/stamp-version.mjs; do not edit by hand. The version of the files in game/
 // (update.js compares it with version.json on the server).
-const VERSION = '03e0f6924736';
+const VERSION = '830d1572fbb0';
 
 return { VERSION };
 });
@@ -40639,7 +40639,10 @@ function groundJobs(g, o) {
       if (sun) { sun.addColorStop(0, 'rgba(255,255,255,.08)'); sun.addColorStop(0.6, 'rgba(255,255,255,0)'); g.fillStyle = sun; g.fillRect(0, 0, W, H); }
     },
     () => { if (v.two) { g.fillStyle = v.two; for (const x of [0, W - FIELD.boxX]) g.fillRect(x, FIELD.boxY0, FIELD.boxX, FIELD.boxY1 - FIELD.boxY0); g.beginPath(); g.arc(W / 2, MY, 9.15 * LINE_K, 0, 6.2832); g.fill(); } },
-    () => drawLines(g, v.line, o.line),
+    // (2026-12-25, the owner's "필드 자체 퀄리티를 높여줘": the two stripes and the clear lines stay, and the ground gets what a real one has -
+    //  the roller's bands across, blades, worn places, chalk that has spread a little, the light of the lamps. Counted chance: the same ground every time)
+    ...detailJobs(g, v, o),
+    () => { const h = /^#[0-9a-f]{6}$/i.test(v.line) ? v.line : '#ffffff'; drawLines(g, `rgba(${parseInt(h.slice(1, 3), 16)},${parseInt(h.slice(3, 5), 16)},${parseInt(h.slice(5, 7), 16)},.2)`, o.line * 2.7); drawLines(g, v.line, o.line); },
     () => {
       g.save(); g.translate(WORLD.x, WORLD.y); g.scale(WORLD.w, WORLD.h);
       const edge = g.createRadialGradient(0.5, 0.46, 0, 0.5, 0.46, 0.78);
@@ -40648,6 +40651,46 @@ function groundJobs(g, o) {
     },
   ];
 }
+/** A counted chance. */
+const chance = (seed) => () => { seed = (seed + 0x6d2b79f5) >>> 0; let t = Math.imul(seed ^ (seed >>> 15), seed | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+/** n short strokes in the box, all in one path: blades of grass (they lean a little, most stand up the picture) or, with len 0, grains. */
+function flecks(g, rnd, n, x0, y0, w, h, ink, wide, len) {
+  g.strokeStyle = ink; g.lineWidth = wide; g.lineCap = 'round'; g.beginPath();
+  for (let i = 0; i < n; i++) { const x = x0 + rnd() * w, y = y0 + rnd() * h, a = (rnd() - 0.5) * 1.2, l = len * (0.45 + rnd()); g.moveTo(x, y); g.lineTo(x + Math.sin(a) * l * 0.7 + 0.01, y - Math.cos(a) * l); }
+  g.stroke();
+}
+/** A soft round patch, flat on the ground: rx, ry its half widths (m). */
+function patch(g, x, y, rx, ry, ink0, ink1) {
+  g.save(); g.translate(x, y); g.scale(rx, ry); const p = g.createRadialGradient(0, 0, 0, 0, 0, 1);
+  if (p) { p.addColorStop(0, ink0); p.addColorStop(1, ink1); g.fillStyle = p; g.fillRect(-1, -1, 2, 2); } g.restore();
+}
+/** What makes the ground of venue v look like a real one: small jobs, as groundJobs wants them. */
+function detailJobs(g, v, o) {
+  const W = FIELD.w, H = FIELD.h, grass = v.ground === 'grass', rnd = chance(20261225), jobs = [];
+  const inPitch = (job) => () => { g.save(); g.beginPath(); g.rect(0, 0, W, H); g.clip(); job(); g.restore(); };
+  if (grass) {
+    // the roller went across too: a second pattern, much fainter than the stripes; and every stripe is a little lighter on one side than on the other
+    jobs.push(() => { g.fillStyle = 'rgba(0,0,0,.05)'; for (let j = 0; j * STRIPE < H; j += 2) g.fillRect(0, j * STRIPE, W, Math.min(STRIPE, H - j * STRIPE)); });
+    jobs.push(() => { for (let i = 0; i * STRIPE < W; i++) { const x = i * STRIPE, roll = g.createLinearGradient(x, 0, x + STRIPE, 0); if (!roll) return; roll.addColorStop(0, 'rgba(255,255,255,.055)'); roll.addColorStop(0.5, 'rgba(255,255,255,0)'); roll.addColorStop(1, 'rgba(0,0,0,.05)'); g.fillStyle = roll; g.fillRect(x, 0, Math.min(STRIPE, W - x), H); } });
+    // blades: light ones and dark ones, on the pitch and round it
+    const n = Math.round((WORLD.w * WORLD.h) / 1.5);
+    for (let q = 0; q < 4; q++) jobs.push(() => flecks(g, rnd, n / 4, WORLD.x, WORLD.y, WORLD.w, WORLD.h, q % 2 ? 'rgba(8,40,16,.16)' : 'rgba(214,255,190,.13)', 0.1, 0.5));
+    // worn: before each goal, at the penalty marks and where the match is kicked off the grass is thin and pale
+    jobs.push(inPitch(() => { const wear = 'rgba(196,186,120,.2)', none = 'rgba(196,186,120,0)', spot = 11 * LINE_K;
+      for (const x of [0, W]) { patch(g, x, MY, 7.5, 11, wear, none); patch(g, x + (x ? -spot : spot), MY, 2.6, 2.2, wear, none); }
+      patch(g, W / 2, MY, 3.4, 2.8, wear, none);
+      for (let i = 0; i < 26; i++) patch(g, rnd() * W, rnd() * H, 4 + rnd() * 9, 3 + rnd() * 6, i % 2 ? 'rgba(255,255,220,.035)' : 'rgba(0,30,10,.05)', 'rgba(0,0,0,0)'); }));
+  } else {
+    // a hard ground: its grain, and where the paint has gone dull
+    const n = Math.round((WORLD.w * WORLD.h) / 2.2);
+    for (let q = 0; q < 2; q++) jobs.push(() => flecks(g, rnd, n / 2, WORLD.x, WORLD.y, WORLD.w, WORLD.h, q ? 'rgba(0,0,0,.1)' : 'rgba(255,255,255,.08)', 0.14, 0));
+    jobs.push(inPitch(() => { for (let i = 0; i < 30; i++) patch(g, rnd() * W, rnd() * H, 5 + rnd() * 12, 3 + rnd() * 7, i % 2 ? 'rgba(255,255,255,.04)' : 'rgba(0,0,0,.06)', 'rgba(0,0,0,0)'); }));
+  }
+  // at night four lamps light it from its corners: brighter pools that meet in the middle
+  if (v.light === 'night') jobs.push(() => { for (const [x, y] of [[0, 0], [W, 0], [0, H], [W, H]]) patch(g, x + (x ? -0.18 : 0.18) * W, y + (y ? -0.2 : 0.2) * H, 0.46 * W, 0.62 * H, 'rgba(255,255,236,.075)', 'rgba(255,255,236,0)'); });
+  return jobs;
+}
+
 /** The ground in its plainest dress, straight onto the picture: for the few pictures until the painted one is there. */
 function plainGround(ctx, { venue, line }) {
   const v = venueOf(venue);
@@ -43268,7 +43311,7 @@ const { ASH, COAL, COAL2, FIELD: GREEN, GOLD, INK, LAB, PAPER, RULE, SKIN } = __
 const { netHit, netPush, ring } = __req("./view/goal.js");
 const { pitchLines } = __req("./view/ground.js");
 const { mix, seeded } = __req("./view/pen.js");
-const { box, person, slashes } = __req("./view/stands.js");
+const { box, person, slashes, SKINS, HAIRS } = __req("./view/stands.js");
 const { NEAR, PITCH, U } = __req("./view/pov-eye.js");
 const { venueOf } = __req("./view/venues.js");
 
@@ -43356,6 +43399,7 @@ class Place {
       const seat = r(), lab = r(), of = r(), pick = r(), own = r(), jx = (r() - 0.5) * 0.12, jy = (r() - 0.5) * 0.06; if (seat > full) continue;
       const fan = lab < 0.3 + v.crowd * 0.32 ? (of < a ? 0 : of < a + b ? 1 : -1) : -1, deep = (j / S.rows) * 0.42 + 0.1, whose = state[3] === '0' ? 0 : 1, joy = kind === 'joy' && (fan === whose || (fan < 0 && own < 0.42)), pose = kind === 'joy' ? (joy ? 'joy' : 'up') : kind === 'groan' && own > 0.6 ? 'calm' : kind;
       const c = { shirt: mix(fan >= 0 ? this.inks[fan] : PLAIN[Math.floor(pick * PLAIN.length)], INK, deep + (fan >= 0 ? 0.12 : 0)), head: mix(own < 0.5 ? '#a18a72' : '#7f6d5b', INK, deep + 0.06), hand: mix(SKIN, INK, deep + 0.05), legs: '' };
+      if (k * S.wide >= 9) { c.px = k; c.head = mix(SKINS[Math.floor(((own * 13) % 1) * SKINS.length)], INK, deep + 0.1); c.hair = mix(HAIRS[Math.floor(((pick * 17) % 1) * HAIRS.length)], INK, deep * 0.6); if (fan >= 0) { c.scarf = ((own * 5) % 1) < 0.6 ? mix(mix(this.inks[fan], PAPER, 0.62), INK, deep * 0.6) : ''; c.hat = mix(this.inks[fan], INK, deep * 0.5); } }
       person(g, (few ? 0.2 : 1) + (i + 0.5 + (j % 2 ? 0.2 : -0.2)) * S.wide + jx, y0 - j * S.step + jy, S.wide * 1.06, pose, second ? own > 0.5 : own < 0.5, c, (own * 7) % 1);
     }
     g.restore();
@@ -43805,11 +43849,35 @@ function person(g, x, y, u, p, b, c, q) {
   const lift = p === 'up' ? 0.34 : p === 'joy' ? (b ? 0.52 : 0.36) + q * 0.12 : p === 'groan' ? -0.06 : p === 'clap' ? 0.2 : 0, sway = p === 'calm' ? (b ? 0.05 : -0.03) * (q < 0.5 ? 1 : -1) : p === 'up' ? (b ? 0.05 : -0.05) : 0;
   const cx = x + sway * u, cy = y - lift * u, hw = u * 0.41, low = y + u * 0.55;
   g.fillStyle = c.shirt; g.beginPath(); g.moveTo(cx - hw, low); g.lineTo(cx - hw, cy + u * 0.16); g.quadraticCurveTo(cx - hw, cy - u * 0.11, cx, cy - u * 0.11); g.quadraticCurveTo(cx + hw, cy - u * 0.11, cx + hw, cy + u * 0.16); g.lineTo(cx + hw, low); g.fill();
+  // (2026-12-25, the owner's "관중도 디테일한 2D로": with c.px - pixels a metre - he is somebody: hair or a hat, a face, a scarf or a zip, a darker side.
+  //  Without it, and where he is too small for it, he is the head and shoulders he was)
+  const fine = c.px ? c.px * u : 0, kind = Math.floor(q * 10), hair = c.hair || '#17130f';
+  if (fine >= 9) {
+    g.fillStyle = 'rgba(0,0,0,.17)'; g.beginPath(); g.moveTo(cx + hw * 0.3, low); g.lineTo(cx + hw * 0.3, cy + u * 0.02); g.quadraticCurveTo(cx + hw, cy - u * 0.09, cx + hw, cy + u * 0.16); g.lineTo(cx + hw, low); g.fill();
+    if (c.scarf) { g.fillStyle = c.scarf; g.fillRect(cx - hw * 0.8, cy - u * 0.07, hw * 1.6, u * 0.11); g.fillRect(cx + (q < 0.5 ? -1 : 1) * hw * 0.42 - u * 0.055, cy + u * 0.02, u * 0.11, u * 0.3); }
+    else if (kind % 3 === 0) { g.strokeStyle = 'rgba(255,255,255,.2)'; g.lineWidth = u * 0.035; g.lineCap = 'butt'; g.beginPath(); g.moveTo(cx, cy - u * 0.08); g.lineTo(cx, low); g.stroke(); }
+    else if (kind % 3 === 1) { g.fillStyle = 'rgba(255,255,255,.13)'; g.fillRect(cx - hw, cy + u * 0.2, hw * 2, u * 0.09); }
+  }
   const arms = (e, h) => { for (const s of [-1, 1]) { g.strokeStyle = c.shirt; g.lineWidth = u * 0.17; g.lineCap = 'round'; g.beginPath(); g.moveTo(cx + s * hw * 0.8, cy + u * 0.04); g.lineTo(cx + s * u * e[0], cy + u * e[1]); g.stroke(); g.strokeStyle = c.hand; g.lineWidth = u * 0.13; g.beginPath(); g.moveTo(cx + s * u * e[0], cy + u * e[1]); g.lineTo(cx + s * u * h[0], cy + u * h[1]); g.stroke(); } };
   if (p === 'joy') arms([0.5, -0.3], b ? [0.42, -0.78] : [0.56, -0.7]);
   if (p === 'groan' && q < 0.7) arms([0.5, -0.14], [0.2, -0.42]);
   if (p === 'up' && q > 0.82) arms([0.48, -0.26], [0.5, -0.66]);
-  g.fillStyle = c.head; g.beginPath(); g.arc(cx + (p === 'calm' ? (q - 0.5) * 0.05 * u : 0), cy - u * 0.27 + (p === 'groan' ? u * 0.05 : 0), u * 0.215, 0, 6.2832); g.fill();
+  const hx = cx + (p === 'calm' ? (q - 0.5) * 0.05 * u : 0), hy = cy - u * 0.27 + (p === 'groan' ? u * 0.05 : 0), hr = u * 0.215;
+  g.fillStyle = c.back && fine >= 9 ? hair : c.head; g.beginPath(); g.arc(hx, hy, hr, 0, 6.2832); g.fill();
+  if (fine >= 9 && !c.back) {
+    // his hair from the top of his head down to his brow (long hair falls beside his face), or a hat in his colours with its rim
+    const hat = c.hat && kind >= 7;
+    if (!hat && (kind === 4 || kind === 5)) { g.fillStyle = hair; g.fillRect(hx - hr * 1.08, hy - hr * 0.2, hr * 0.36, hr * 1.5); g.fillRect(hx + hr * 0.72, hy - hr * 0.2, hr * 0.36, hr * 1.5); }
+    g.fillStyle = hat ? c.hat : hair; g.beginPath(); g.arc(hx, hy, hr * 1.06, Math.PI, 2 * Math.PI); g.quadraticCurveTo(hx + (kind % 2 ? 0.3 : -0.3) * hr, hy - hr * (hat ? 0.2 : kind === 2 ? 0.95 : 0.55), hx - hr * 1.06, hy); g.fill();
+    if (hat) { g.fillStyle = 'rgba(255,255,255,.3)'; g.fillRect(hx - hr * 1.1, hy - hr * 0.3, hr * 2.2, hr * 0.24); }
+    if (fine >= 14) {
+      g.fillStyle = 'rgba(22,16,13,.82)'; for (const s of [-1, 1]) { g.beginPath(); g.arc(hx + s * hr * 0.36, hy + hr * 0.16, hr * 0.11, 0, 6.2832); g.fill(); }
+      if (p === 'joy') { g.beginPath(); g.ellipse(hx, hy + hr * 0.58, hr * 0.27, hr * 0.21, 0, 0, 6.2832); g.fill(); }
+      else { g.strokeStyle = 'rgba(22,16,13,.7)'; g.lineWidth = hr * 0.11; g.lineCap = 'round'; g.beginPath(); if (p === 'groan') { g.moveTo(hx - hr * 0.22, hy + hr * 0.62); g.lineTo(hx + hr * 0.22, hy + hr * 0.62); } else g.arc(hx, hy + hr * 0.38, hr * 0.26, 0.25 * Math.PI, 0.75 * Math.PI); g.stroke(); }
+    }
+  }
+  // (a scarf held up over his head between his two hands: some of those who cheer for their side)
+  if (fine >= 9 && p === 'joy' && c.scarf && q > 0.7) { const h = b ? [0.42, -0.78] : [0.56, -0.7]; g.strokeStyle = c.scarf; g.lineWidth = u * 0.15; g.lineCap = 'butt'; g.beginPath(); g.moveTo(cx - u * h[0], cy + u * h[1]); g.lineTo(cx + u * h[0], cy + u * h[1]); g.stroke(); g.strokeStyle = c.shirt; g.lineWidth = u * 0.05; g.stroke(); }
   if (p === 'groan' && q < 0.7) { g.fillStyle = c.hand; for (const s of [-1, 1]) { g.beginPath(); g.arc(cx + s * u * 0.19, cy - u * 0.36, u * 0.085, 0, 6.2832); g.fill(); } }
   if (p === 'clap') arms([0.5, 0.2], b ? [0.07, -0.02] : [0.26, -0.1]);
 }
@@ -43834,7 +43902,11 @@ function shelter(g, x, y, how, ink) {
 const SPELL = { joy: 5200, groan: 1700, clap: 1500, rise: 900 }, RANK = { rise: 0, clap: 1, groan: 2, joy: 3 };
 /** How a block's people are dressed: who = 0 home, 1 both, 2 away. */
 const FANS = [[0.88, 0.06], [0.88, 0.06], [0.46, 0.46], [0.46, 0.46], [0.06, 0.88], [0.06, 0.88]];
-const PLAIN = [RULE, COAL2, '#323833', '#454c46'];
+const PLAIN = [RULE, COAL2, '#323833', '#454c46', '#4a4038', '#2f3a4a', '#5a5a52', '#3d2f3a'];
+/** The faces and the hair of the people, and the plastic of an empty seat. */
+const SKINS = ['#e6b98f', '#d3a27a', '#bd8a62', '#f0cba6', '#96684a'];
+const HAIRS = ['#15120f', '#2a1c12', '#3c2a1b', '#5c4733', '#0f0f12', '#77736c'];
+const SEAT = '#3a4652';
 
 /**
  * The people of a place. sets = [{ kind 'far' | 'side' | 'near' | 'bench', w (m along the stand), rows, step, wide (m a person), fill (share
@@ -43875,10 +43947,17 @@ class Crowd {
     if (s.kind === 'bench') { this.bench(g, s, look ? 1 : 0, kind, whose, b); g.restore(); return; }
     for (const q of seats(s.kind, s.w, s.rows, s.step, s.wide, s.legs)) {
       const seat = r(), lab = r(), of = r(), pick = r(), own = r(), jx = (r() - 0.5) * 0.24, jy = (r() - 0.5) * 0.14;
-      if (seat > (s.fill ?? this.v.crowd * 0.62 + 0.4)) continue;
+      const sx = s.pad + q.x, sy = s.kind === 'side' ? 1.6 + q.y : s.th - 1 + q.y;
+      if (seat > (s.fill ?? this.v.crowd * 0.62 + 0.4)) {
+        // (an empty place is a seat: its back and its edge, dim)
+        if (k * s.wide >= 9 && !s.legs) { const sw = s.wide * 0.74, shade = s.kind === 'near' ? 0.72 : 0.5 - 0.3 * (1 - q.row / (s.rows + 0.6)); g.fillStyle = mix(SEAT, INK, shade + 0.12); g.fillRect(sx - sw / 2, sy - s.wide * 0.02, sw, s.wide * 0.5); g.fillStyle = mix(SEAT, INK, shade); g.fillRect(sx - sw / 2, sy - s.wide * 0.02, sw, s.wide * 0.1); }
+        continue;
+      }
       const fan = lab < 0.34 + this.v.crowd * 0.3 ? (of < h ? 0 : of < h + a ? 1 : -1) : -1;
       const lit = s.kind === 'near' ? 0.3 : 1 - q.row / (s.rows + 0.6), dark = s.kind === 'near' ? 0.62 : (fan >= 0 ? 0.6 : 0.5) * (1 - lit) + 0.2;
+      const tone = Math.floor(((own * 13) % 1) * SKINS.length), dim = 0.5 * (1 - lit) + (s.kind === 'near' ? 0.5 : 0.16);
       const c = { shirt: mix(fan >= 0 ? this.inks[fan] : PLAIN[Math.floor(pick * PLAIN.length)], INK, dark), head: s.kind === 'near' ? '#141311' : mix(own < 0.5 ? '#8f7c68' : '#6f6052', INK, 0.5 * (1 - lit) + 0.34), hand: mix(SKIN, INK, 0.5 * (1 - lit) + 0.12), legs: s.legs ? (pick < 0.5 ? '#1d2322' : '#2b3036') : '' };
+      if (k * s.wide >= 9) { c.px = k; c.back = s.kind === 'near'; c.head = c.back ? c.head : mix(SKINS[tone], INK, dim); c.hair = mix(HAIRS[Math.floor(((pick * 17) % 1) * HAIRS.length)], INK, c.back ? 0.35 : 0.1 + 0.3 * (1 - lit)); if (fan >= 0) { c.scarf = ((own * 5) % 1) < 0.6 ? mix(mix(this.inks[fan], PAPER, 0.62), INK, dark * 0.55) : ''; c.hat = mix(this.inks[fan], INK, dark * 0.5); } }
       const x = s.pad + q.x + jx * s.wide, y = s.kind === 'side' ? 1.6 + q.y + jy : s.th - 1 + q.y + jy;
       const p = whose < 0 ? kind : fan === whose || (fan < 0 && own < 0.3 && this.v.crowd < 0.95) ? 'joy' : 'calm';
       person(g, x, y, s.wide * 1.04, p, b !== (own > 0.5 && p !== 'groan'), c, (own * 7) % 1);
@@ -43955,7 +44034,7 @@ class Crowd {
   }
 }
 
-return { EDGE, box, inside, PATTERN, slashes, boardInk, LETTERS, HANGUL, say, boards, person, Crowd };
+return { EDGE, box, inside, PATTERN, slashes, boardInk, LETTERS, HANGUL, say, boards, person, SKINS, HAIRS, Crowd };
 });
 
 // ---- ./view/closeup.js ----

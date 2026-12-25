@@ -7,7 +7,7 @@ import { ASH, COAL, COAL2, FIELD as GREEN, GOLD, INK, LAB, PAPER, RULE, SKIN } f
 import { netHit, netPush, ring } from './goal.js';
 import { pitchLines } from './ground.js';
 import { mix, seeded } from './pen.js';
-import { box, person, slashes } from './stands.js';
+import { box, person, slashes, SKINS, HAIRS } from './stands.js';
 import { NEAR, PITCH, U } from './pov-eye.js';
 import { venueOf } from './venues.js';
 
@@ -95,6 +95,7 @@ export class Place {
       const seat = r(), lab = r(), of = r(), pick = r(), own = r(), jx = (r() - 0.5) * 0.12, jy = (r() - 0.5) * 0.06; if (seat > full) continue;
       const fan = lab < 0.3 + v.crowd * 0.32 ? (of < a ? 0 : of < a + b ? 1 : -1) : -1, deep = (j / S.rows) * 0.42 + 0.1, whose = state[3] === '0' ? 0 : 1, joy = kind === 'joy' && (fan === whose || (fan < 0 && own < 0.42)), pose = kind === 'joy' ? (joy ? 'joy' : 'up') : kind === 'groan' && own > 0.6 ? 'calm' : kind;
       const c = { shirt: mix(fan >= 0 ? this.inks[fan] : PLAIN[Math.floor(pick * PLAIN.length)], INK, deep + (fan >= 0 ? 0.12 : 0)), head: mix(own < 0.5 ? '#a18a72' : '#7f6d5b', INK, deep + 0.06), hand: mix(SKIN, INK, deep + 0.05), legs: '' };
+      if (k * S.wide >= 9) { c.px = k; c.head = mix(SKINS[Math.floor(((own * 13) % 1) * SKINS.length)], INK, deep + 0.1); c.hair = mix(HAIRS[Math.floor(((pick * 17) % 1) * HAIRS.length)], INK, deep * 0.6); if (fan >= 0) { c.scarf = ((own * 5) % 1) < 0.6 ? mix(mix(this.inks[fan], PAPER, 0.62), INK, deep * 0.6) : ''; c.hat = mix(this.inks[fan], INK, deep * 0.5); } }
       person(g, (few ? 0.2 : 1) + (i + 0.5 + (j % 2 ? 0.2 : -0.2)) * S.wide + jx, y0 - j * S.step + jy, S.wide * 1.06, pose, second ? own > 0.5 : own < 0.5, c, (own * 7) % 1);
     }
     g.restore();
