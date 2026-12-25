@@ -218,9 +218,19 @@ export class Own {
     const goes = this.gk && (kind === 'dive' || kind === 'parry' || kind === 'punch' || kind === 'catch'), holds = this.gk && f.ball.owner === m.i, u = act ? act.t - act.hit : 9, reach = holds ? 1 : goes ? smooth((u + 0.42) / 0.34) * (1 - smooth((u - 0.16) / 0.4)) : 0; this.reach += (reach - this.reach) * (1 - Math.exp(-dt / 0.035)); if (dt === 0) this.reach = reach;
     const g = this.gk ? 1 : 0, z = this.reach, down = g ? 0 : smooth((-eye.p - 0.5) / 0.22), t = (this.true += (down - this.true) * (1 - Math.exp(-dt / 0.09))), lift = g ? clamp(eye.p + 0.3, 0, 0.8) * 0.5 : clamp(eye.p + 0.42, 0, 0.36) * 0.32, B = men.at, bx = this.aim(eye, B), bd = hypot(B[0] - E[0], B[1] - E[1], B[2] - E[2]) || 1, far = holds ? 0.46 : clamp(bd - 0.06, 0.36, 0.6), er = [eye.Rx, eye.Ry, eye.Rz], ev = [eye.Vx, eye.Vy, eye.Vz];
     const calm = this.gk ? smooth((m.v / UNIT - 2.2) / 1.6) : 0;
+    // (2026-12-26, the owner's "하이퍼랩 동작이나 이런거 훨씬개선": his arms do what a runner's do. The faster he goes the higher his fists come up before him; when he strikes the ball they go out to hold him
+    //  up; and when the net has it they fly up - both fists shaken, then pumped in turn, or his arms spread wide, as he runs off: this.joy 0..1, this.joyT s since the net, this.hit s since the strike)
+    const fast = g ? 0 : smooth((m.v / UNIT - 1.4) / 4.2), hitS = this.hit >= -0.4 && this.hit < 0.9 ? this.hit : 9, bal = g ? 0 : smooth((hitS + 0.3) / 0.22) * (1 - smooth((hitS - 0.22) / 0.5)), joy = g ? 0 : this.joy || 0, jt = this.joyT || 0, way = m.i % 3, late = smooth((jt - 1.15) / 0.5);
     for (let i = 0; i < 2; i++) {
-      const side = i ? 1 : -1, a = this.arm[i], S = i ? J.RS : J.LS, H = i ? J.RH : J.LH, hw = P(H), fwd = clamp(((hw[0] - ch[0]) * cos(m.a) + (hw[1] - ch[1]) * sin(m.a) - 0.04) / 0.3, -1, 1), out = side * (0.2 - 0.05 * max(0, fwd)), run = [0.24 + 0.2 * fwd, out, -0.58 + 0.2 * fwd + lift], ready = [0.47, side * 0.27, -0.4 + lift + 0.012 * sin(f.tick * 0.11 + i)];
-      const at = [0, 1, 2].map((q) => lerp(run[q], ready[q], g * (1 - 0.8 * calm))), sw = P(S), sv = [E[0] + side * 0.2 * R[0] - 0.03 * F[0], E[1] + side * 0.2 * R[1] - 0.03 * F[1], E[2] - 0.34];
+      const side = i ? 1 : -1, a = this.arm[i], S = i ? J.RS : J.LS, H = i ? J.RH : J.LH, hw = P(H), fwd = clamp(((hw[0] - ch[0]) * cos(m.a) + (hw[1] - ch[1]) * sin(m.a) - 0.04) / 0.3, -1, 1), out = side * (0.2 - 0.05 * max(0, fwd)), run = [0.24 + (0.2 + 0.1 * fast) * fwd - 0.04 * bal, out + side * 0.13 * bal, -0.58 + (0.2 + 0.09 * fast) * max(fwd, -0.4) + 0.03 * fast + lift + 0.11 * bal * ((m.left ? i === 1 : i === 0) ? 1 : 0.55)], ready = [0.47, side * 0.27, -0.4 + lift + 0.012 * sin(f.tick * 0.11 + i)];
+      const at = [0, 1, 2].map((q) => lerp(run[q], ready[q], g * (1 - 0.8 * calm))), sw = P(S);
+      if (joy > 0) {
+        // first both fists up beside his face, shaking; then, as he runs: fists pumped in turn (0), arms spread like wings (1), one fist held high (2)
+        const shake = 0.035 * sin(jt * 23 + i * 2.1), first = [0.44, side * 0.21, -0.16 + shake], pump = sin(jt * 11.5 + (i ? Math.PI : 0));
+        const then = way === 1 ? [0.3, side * 0.4, -0.17 + 0.03 * sin(jt * 6 + i)] : way === 2 ? (i === (m.left ? 0 : 1) ? [0.42, side * 0.2, -0.08 + shake] : [0.34, side * 0.28, -0.36 + 0.08 * pump]) : [0.42, side * 0.23, -0.27 + 0.13 * pump];
+        for (let q = 0; q < 3; q++) at[q] = lerp(at[q], lerp(first[q], then[q], late), joy);
+      }
+      const sv = [E[0] + side * 0.2 * R[0] - 0.03 * F[0], E[1] + side * 0.2 * R[1] - 0.03 * F[1], E[2] - 0.34];
       for (let q = 0; q < 3; q++) { a.s[q] = lerp(lerp(sv[q], sw[q], t * 0.35), E[q] + er[q] * side * 0.2 - ev[q] * 0.36, z); a.h[q] = lerp(lerp(E[q] + F[q] * at[0] + R[q] * at[1] + (q === 2 ? at[2] : 0), hw[q], t), E[q] + bx[q] * (far - 0.1) + er[q] * side * lerp(0.17, 0.1, smooth((1.4 - bd) / 0.8)) - ev[q] * 0.085, z); }
       this.bend(a, [0, 1, 2].map((q) => lerp(q === 2 ? -0.8 : R[q] * side * 0.7 - F[q] * 0.25, er[q] * side * 0.7 - ev[q] * 0.8, z)));
       const arm = unit([a.h[0] - a.e[0], a.h[1] - a.e[1], a.h[2] - a.e[2]]), thin = this.look.wide, gloved = this.gk;

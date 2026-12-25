@@ -66,11 +66,19 @@ export function createPov({ venue = 'night', kits, teams, me = 0, reduced = () =
       for (const ev of cues) { place.cue(ev, (ev.tick - start) / 60, fly); if (ev.name === 'net') goalAt = t; } cues.length = 0; fly.vx = f.ball.vx; fly.vy = f.ball.vy; fly.vz = f.ball.vz;   // (how it flew before the net took hold of it)
       // his body first: where his head is comes from it, and his head is where we see from
       men.body(m, eye); const p = f.players[who]; state.x = m.wx0; state.y = m.wy0; state.vx = p.vx / U; state.vy = p.vy / U; state.dir = m.a; state.v = m.act && m.act.kind === 'cheer' ? m.v / UNIT : Math.hypot(state.vx, state.vy); state.ph = m.ph; state.calm = reduced(); state.since = goalAt === goalAt ? t - goalAt : -1;
+      // (for his head and his arms: how long ago he struck the ball, s, or -1; and how much he is beside himself after his goal, 0..1, from the moment the net has it)
+      state.hit = piece.strike === undefined || piece.keep ? -1 : (f.tick - piece.strike) / 60; state.joy = piece.turn !== undefined && goalAt === goalAt ? smooth((t - goalAt - 0.12) / 0.45) : 0; own.joy = state.joy; own.joyT = state.joy > 0 ? t - goalAt : 0; own.hit = state.hit;
       { const k = cut ? 1 : 1 - Math.exp(-dt / 0.5); way.x += (state.vx - way.x) * k; way.y += (state.vy - way.y) * k; }
       gazeOf(look, f, who, cut ? { x: m.wx0, y: m.wy0, z: HEAD.tall, a: m.a } : head, men.at, way, piece.strike === undefined ? null : { tick: piece.strike, side: piece.side }, piece.keep, Math.atan(w / 2 / eye.f), Math.atan(h / 2 / eye.f));
       // (the last moment of a goal: he turns his head away to run off, the way his body goes, and there the piece is cut: show.js POV_NET)
       // (2026-12-25: the piece goes on while he runs off to celebrate. His eyes leave the net and go where his body runs)
-      if (piece.turn !== undefined && f.tick > piece.turn) { const k = smooth((f.tick - piece.turn) / 27); look.a += wrap(m.a - look.a) * k; look.p = lerp(look.p, 0.04, k); look.quick = k < 1 ? 3 : 1; look.soft = 0; }
+      if (piece.turn !== undefined && f.tick > piece.turn) {
+        const k = smooth((f.tick - piece.turn) / 27); look.a += wrap(m.a - look.a) * k; look.p = lerp(look.p, 0.04, k); look.quick = k < 1 ? 3 : 1; look.soft = 0;
+        // (2026-12-26: on his way he looks round for his mates - the nearest of them who comes after him, as far as a neck turns - and the picture ends on them, not on a wall)
+        const back = smooth((f.tick - piece.turn - 44) / 26); let best = null, bd = 26;
+        if (back > 0) for (const o of actors.men) { if (o.i === who || o.side !== m.side || o.gk || !(o.wx0 === o.wx0)) continue; const d = Math.hypot(o.wx0 - m.wx0, o.wy0 - m.wy0); if (d > 1.2 && d < bd) { bd = d; best = o; } }
+        if (best) { const to = Math.atan2(best.wy0 - m.wy0, best.wx0 - m.wx0), d = clamp(wrap(to - m.a), -1.75, 1.75); look.a += wrap(m.a + d - look.a) * back; look.p = lerp(look.p, clamp(-0.04 - 0.3 / bd, -0.3, 0), back); look.quick = 2; }
+      }
       const J = JOINT, W = m.w, act = m.act ? m.act.kind : '', low = W[3 * J.HEAD + 2] + 0.02, down = act === 'dive' || act === 'parry' || act === 'punch' || act === 'catch' || act === 'header' || m.lies; state.z = 0; state.at = null; state.lay = 0;
       if (down) { at.x = W[3 * J.HEAD]; at.y = W[3 * J.HEAD + 1]; at.z = Math.max(0.3, low); state.at = at; const nx = W[3 * J.HEAD] - W[3 * J.CHEST], ny = W[3 * J.HEAD + 1] - W[3 * J.CHEST + 1], nz = W[3 * J.HEAD + 2] - W[3 * J.CHEST + 2], sd = -nx * Math.sin(head.a) + ny * Math.cos(head.a); state.lay = Math.atan2(sd, Math.max(0.12, nz)) * 0.36;
         // (a keeper sees the ball come onto his gloves: his eyes stay an arm's length from it)

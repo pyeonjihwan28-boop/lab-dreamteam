@@ -44,6 +44,8 @@ const BOARD = { high: 0.92, off: 0.75, deep: 2.5, half: 6.2, long: 6.4 }, WHO = 
 /** A stand of a great and of a small ground: rows of people, a person, a row (m), how far behind the line it begins at the ends and along the sides, how high its people begin. */
 const STANDS = { bowl: { rows: 19, wide: 0.64, step: 0.5, end: 9, side: 7.5, low: 1.55, roof: 13.4 }, stand: { rows: 10, wide: 0.64, step: 0.5, end: 9, side: 7.5, low: 1.35, roof: 8.4 }, steps: { rows: 4, wide: 0.66, step: 0.5, end: 8, side: 6.5, low: 0.9, roof: 0 }, few: { rows: 1, wide: 0.72, step: 0.5, end: 5.5, side: 4.6, low: 1.02, roof: 0 } };
 const BLOCK = 7.2, STATES = ['calm', 'calm2', 'up', 'joy0', 'joy1', 'groan'];
+/** So far (m) each row of a stand is behind the one below it. */
+const RAKE = 0.78;
 /** What each place is made of: its people, and what stands behind them at the ends and along the sides (PAINT), so far off and so high (m). */
 const PLACES = {
   bowl: { people: 'bowl' }, final: { people: 'bowl' }, night: { people: 'bowl' }, derby: { people: 'bowl' }, stand: { people: 'stand', masts: true }, track: { people: 'steps', back: ['main', 24, 12], masts: true }, turf: { people: 'steps', back: ['hall', 14, 9], masts: true },
@@ -156,17 +158,25 @@ export class Place {
     const k = this.k, tw = BLOCK * k, th = this.th * k, top = S.low + this.th - 0.55;
     for (const [ax, ay, bx, by, whose, n] of sides) {
       const len = Math.hypot(bx - ax, by - ay), m = Math.round(len / BLOCK), dx = (bx - ax) / m, dy = (by - ay) / m, ix = n === 0 ? -1 : n === 1 ? 1 : 0, iy = n === 2 ? 1 : n === 3 ? -1 : 0;
-      if (S.roof) this.band(c, eye, ax - ix * 1.4, ay - iy * 1.4, bx - ix * 1.4, by - iy * 1.4, 0, S.roof, '#0a0f0e');
+      if (S.roof) { const D = S.rows * RAKE + 1; this.band(c, eye, ax - ix * D, ay - iy * D, bx - ix * D, by - iy * D, 0, S.roof, '#0a0f0e'); }
       for (let i = 0; i < m; i++) {
         const seed = ((i * 7 + n * 3) % 11) / 11, look = whose === 1 ? (i < m / 3 ? (n === 2 ? 0 : 2) : i > (2 * m) / 3 ? (n === 2 ? 2 : 0) : 1) : whose, beat = Math.floor((mood.t || 0) * 0.55 + seed * 5) % 2; let st = beat ? 1 : 0, bob = 0;
         if (mood.joy >= 0 && mood.since > seed * 0.35) { const mine = look === 1 || (look === 0) === (mood.joy === 0); st = mine ? 3 + mood.joy : 5; if (mine) bob = 0.2 * Math.abs(Math.sin((mood.t + seed) * 8.5)); } else if (mood.up > 0.25 + seed * 0.5) st = 2;
         if (mood.calm) bob = 0;
-        this.wall(c, eye, ax + dx * i, ay + dy * i, ax + dx * (i + 1), ay + dy * (i + 1), S.low - 0.55 + bob, top + bob, this.tiles, look * tw, st * th, tw, th);
+        // (2026-12-26, the owner's "관중 옆에서 보면 벽인 문제": the rows stand one behind and above the other, RAKE m each. The picture of a block is laid on in bands of a few rows, the upper ones
+        //  further back, from the back to the front; far off fewer bands do)
+        const cx = ax + dx * (i + 0.5) - eye.x, cy = ay + dy * (i + 0.5) - eye.y, most = S.rows >= 16 ? 5 : S.rows >= 8 ? 3 : S.rows >= 4 ? 2 : 1, bands = cx * cx + cy * cy > 46 * 46 ? Math.ceil(most / 2) : most, y0 = this.th - 0.55;
+        for (let q = bands - 1; q >= 0; q--) {
+          const r0 = Math.round((S.rows * q) / bands), r1 = Math.round((S.rows * (q + 1)) / bands), yt = q === bands - 1 ? 0 : Math.max(0, y0 - (r1 - 1) * S.step - 1), yb = q ? Math.min(this.th, y0 - r0 * S.step + 0.5) : this.th, d = r0 * RAKE;
+          this.wall(c, eye, ax + dx * i - ix * d, ay + dy * i - iy * d, ax + dx * (i + 1) - ix * d, ay + dy * (i + 1) - iy * d, top + bob - yb, top + bob - yt, this.tiles, look * tw, st * th + yt * k, tw, (yb - yt) * k);
+        }
       }
+      // (the two ends of the stand, from its foot at the front up to its back: what was the edge of a wall)
+      if (of.people !== 'few') { const D = S.rows * RAKE + 0.6, p = q12; for (const [ex, ey] of [[ax, ay], [bx, by]]) { p[0] = ex + ix * 0.5; p[1] = ey + iy * 0.5; p[2] = 0; p[3] = ex + ix * 0.5; p[4] = ey + iy * 0.5; p[5] = S.low; p[6] = ex - ix * D; p[7] = ey - iy * D; p[8] = top; p[9] = ex - ix * D; p[10] = ey - iy * D; p[11] = 0; c.fillStyle = '#0d1312'; c.beginPath(); if (eye.shape(c, p, 4)) c.fill(); } p[2] = p[5] = p[8] = p[11] = 0; }
       if (S.roof) {
         // the roof comes forward over the last rows, the lamps along its edge
         const f = 3.4, r0 = S.roof - 2.3, r1 = S.roof, qx0 = ax + ix * f, qy0 = ay + iy * f, qx1 = bx + ix * f, qy1 = by + iy * f, p = q12;
-        p[0] = qx0; p[1] = qy0; p[2] = r0; p[3] = qx1; p[4] = qy1; p[5] = r0; p[6] = bx; p[7] = by; p[8] = r0 - 0.5; p[9] = ax; p[10] = ay; p[11] = r0 - 0.5; c.fillStyle = '#131a19'; c.beginPath(); if (eye.shape(c, p, 4)) c.fill(); p[2] = p[5] = p[8] = p[11] = 0;
+        p[0] = qx0; p[1] = qy0; p[2] = r0; p[3] = qx1; p[4] = qy1; p[5] = r0; { const D = S.rows * RAKE + 1; p[6] = bx - ix * D; p[7] = by - iy * D; p[8] = r1; p[9] = ax - ix * D; p[10] = ay - iy * D; p[11] = r1; } c.fillStyle = '#131a19'; c.beginPath(); if (eye.shape(c, p, 4)) c.fill(); p[2] = p[5] = p[8] = p[11] = 0;
         this.band(c, eye, qx0, qy0, qx1, qy1, r0, r1, '#1e2624'); this.band(c, eye, qx0, qy0, qx1, qy1, r1 - 0.12, r1 + 0.1, mix(PAPER, INK, 0.3));
         const lamps = Math.round(len / 3.6); c.fillStyle = PAPER; c.beginPath(); for (let i = 0; i < lamps; i++) { const t = (i + 0.5) / lamps, x = lerp(qx0, qx1, t), y = lerp(qy0, qy1, t); eye.see(x, y, r0 + 0.42); if (eye.D < 1) continue; const q = eye.per(eye.D), a = 0.95 * q, b = 0.3 * q; c.rect(eye.X - a / 2, eye.Y - b / 2, a, b); } c.fill();
         c.globalCompositeOperation = 'lighter'; for (let i = 0; i < lamps; i += 2) { const t = (i + 1) / lamps, x = lerp(qx0, qx1, t), y = lerp(qy0, qy1, t); eye.see(x, y, r0 + 0.42); if (eye.D < 1) continue; const q = eye.per(eye.D) * 5.4; if (eye.X < -q || eye.X > eye.w + q) continue; c.globalAlpha = 0.42; c.drawImage(this.glow, eye.X - q / 2, eye.Y - q / 2, q, q); } c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';

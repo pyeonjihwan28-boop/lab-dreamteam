@@ -55,7 +55,9 @@ export const lensOf = (w, h, wide = 0) => Math.max(0.64 * Math.sqrt(w * h), 0.55
  * How a head goes. tall = the eyes over the grass (m); turn, tip = how briskly it follows what it looks at (1/s), top, most = never faster (rad/s) sideways, up and down; down, up = as far as it goes (rad);
  * bob, side = what a stride moves the eyes (m); roll = laid into a turn at the most (rad); dive = the same for a keeper in the air.
  */
-export const HEAD = Object.freeze({ tall: 1.68, turn: 9, tip: 8.5, top: 4.2, most: 3, down: -0.98, up: 0.8, bob: 0.017, side: 0.011, roll: 0.045, dive: 0.3, lids: 0.17 });
+// (bob 0.017, side 0.011 until 2026-12-26: the picture stood as still as one from a rail. The owner: "하이퍼랩 동작이나 이런거 훨씬개선". step = what a stride lays the head over and nods it (rad);
+//  kick = how his head goes when he strikes the ball: a nod and a jolt that die away; joy = so much more of all of it when he runs off after his goal)
+export const HEAD = Object.freeze({ tall: 1.68, turn: 9, tip: 8.5, top: 4.2, most: 3, down: -0.98, up: 0.8, bob: 0.028, side: 0.019, roll: 0.045, dive: 0.3, lids: 0.17, step: 0.011, nod: 0.007, kick: 0.024, joy: 0.55 });
 
 /** Takes s = [where, how fast] on to `to` in dt seconds: critically damped, w = how stiff (1/s), never faster than `top`. */
 export function follow(s, to, w, dt, top = Infinity) {
@@ -85,8 +87,8 @@ export class PovHead {
       follow(this.yaw, this.yaw[0] + wrap(want - this.yaw[0]), HEAD.turn * (1 + 0.6 * q) * s, dt, HEAD.top * (1 + 0.5 * q) * s); follow(this.pit, p, HEAD.tip * (1 + 0.4 * q) * (0.5 + s / 2), dt, HEAD.most * (1 + 0.4 * q));
     }
     // a stride: twice up and down, once from side to side; both small, and his neck takes most of it back
-    const go = m.calm ? 0 : smooth((m.v - 0.6) / 4), ph = TAU * m.ph; const up = go * HEAD.bob * Math.cos(2 * ph + 0.6), side = go * HEAD.side * Math.sin(ph);
-    const lay = clamp(m.lay || 0, -HEAD.dive, HEAD.dive) + (m.calm ? 0 : clamp(this.yaw[1] * 0.014, -HEAD.roll, HEAD.roll) + go * 0.0045 * Math.sin(ph)); follow(this.rol, lay, 9, dt); if (cut) this.rol[0] = lay;
+    const joy = m.joy > 0 ? m.joy : 0, go = m.calm ? 0 : smooth((m.v - 0.6) / 4) * (1 + HEAD.joy * joy), ph = TAU * m.ph; const up = go * HEAD.bob * Math.cos(2 * ph + 0.6), side = go * HEAD.side * Math.sin(ph);
+    const lay = clamp(m.lay || 0, -HEAD.dive, HEAD.dive) + (m.calm ? 0 : clamp(this.yaw[1] * 0.014, -HEAD.roll, HEAD.roll) + go * HEAD.step * Math.sin(ph)); follow(this.rol, lay, 9, dt); if (cut) this.rol[0] = lay;
     follow(this.wid, m.at ? 0 : smooth((m.v - 2.6) / 2.6), 4, dt); if (cut) this.wid[0] = 0;
     if (this.lids >= 0) { this.lids += dt; const t = this.lids / HEAD.lids; this.lid = t >= 1 ? 0 : t < 0.38 ? smooth(t / 0.38) : 1 - smooth((t - 0.5) / 0.5); if (t >= 1) this.lids = -1; } else this.lid = 0;
     this.a = this.yaw[0]; this.p = this.pit[0]; this.r = this.rol[0]; this.wide = this.wid[0];
@@ -96,9 +98,12 @@ export class PovHead {
     if (!m.calm) {
       const T = this.T, s = m.since >= 0 ? m.since : -1, hit = s >= 0 ? Math.exp(-s * 5.5) : 0;
       this.a += 0.0042 * Math.sin(1.9 * T) + 0.0024 * Math.sin(4.3 * T + 1.2); this.p += 0.0036 * Math.sin(1.45 * T + 0.7) + 0.011 * hit * Math.sin(s * 31);
-      this.r += 0.006 * Math.sin(1.1 * T + 2) + 0.013 * hit * Math.sin(s * 37 + 1); if (s >= 0) this.wide -= 1.15 * smooth(s / 0.55);
-    }
-    this.x = this.pos[0][0] - Math.sin(this.a) * side; this.y = this.pos[1][0] + Math.cos(this.a) * side; this.z = this.pos[2][0] + up;
+      this.r += 0.006 * Math.sin(1.1 * T + 2) + 0.013 * hit * Math.sin(s * 37 + 1); if (s >= 0) this.wide -= 1.15 * smooth(s / 0.55) * (1 - smooth((s - 0.75) / 0.5));
+      // every stride nods his head a little; the strike goes through him: his head dips into it and comes up after the ball
+      this.p += go * HEAD.nod * Math.sin(2 * ph + 1.5);
+      if (m.hit >= 0 && m.hit < 1.2) { const k = Math.exp(-m.hit * 7); this.p -= HEAD.kick * k * Math.cos(m.hit * 21); this.r += HEAD.kick * 0.55 * k * Math.sin(m.hit * 17 + 0.6); this.kickZ = 0.03 * k * Math.sin(Math.min(1, m.hit / 0.12) * Math.PI); } else this.kickZ = 0;
+    } else this.kickZ = 0;
+    this.x = this.pos[0][0] - Math.sin(this.a) * side; this.y = this.pos[1][0] + Math.cos(this.a) * side; this.z = this.pos[2][0] + up - (this.kickZ || 0);
     return this;
   }
   /** Lays it on an Eye for a canvas of w x h px. */
