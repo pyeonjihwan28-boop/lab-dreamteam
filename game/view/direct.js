@@ -58,10 +58,10 @@ export function atRest(f) {
 
 /**
  * The ways a moment can be told, the best first: each a list of shots [kind, whom, seconds, mood]. whom: 'by' he who had the chance, 'gk' the keeper, 'mate' one of his side, 'both'.
- * held: in a match that waits for it (played by hand): short. Without: a match that plays by itself.
+ * held: in a match that waits for it (played by hand): one shot, so that a face has the time to come nearer and to move (two of 0.8 s each were a flicker). Without: a match that plays by itself.
  */
 export const WAYS = Object.freeze({
-  save: { held: [[['face', 'gk', 1.6, 'joy']], [['slow', 'both', 1.6, '']], [['half', 'by', 0.8, 'regret'], ['face', 'gk', 0.8, 'joy']], [['face', 'by', 1.6, 'regret']]],
+  save: { held: [[['face', 'gk', 1.6, 'joy']], [['slow', 'both', 1.6, '']], [['half', 'by', 1.6, 'regret']]],
     free: [[['face', 'gk', 1.4, 'joy'], ['half', 'by', 1.4, 'regret']], [['slow', 'both', 1.9, ''], ['face', 'by', 1.4, 'regret']], [['half', 'by', 1.3, 'regret'], ['stand', 'by', 1.2, '']], [['two', 'both', 1.3, 'regret'], ['face', 'gk', 1.4, 'joy']]] },
   miss: { held: [[['half', 'by', 1.6, 'regret']], [['slow', 'both', 1.6, '']], [['face', 'by', 1.6, 'regret']]],
     free: [[['half', 'by', 1.6, 'regret'], ['stand', 'by', 1.2, '']], [['slow', 'both', 1.9, ''], ['face', 'by', 1.4, 'regret']], [['face', 'by', 1.5, 'regret'], ['half', 'gk', 1.2, 'focus']]] },

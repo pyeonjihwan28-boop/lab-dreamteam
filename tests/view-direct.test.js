@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { FIELD, N, STOPS, TICK_HZ, createMatch, frameOf, liveTeam, statsOf, step } from '../game/live-sim.js';
 import { HOLD_MOST_MS, createPractice } from '../game/live-net.js';
 import { BACK_S, CUT_BACK_S, Director, FRAMES, GREAT, HELD, WAYS, WIPE_S, atRest, hasCrowd, wayFor, worthOf } from '../game/view/direct.js';
+import { NEARER } from '../game/view/closeup.js';
 import { Actors } from '../game/view/actors.js';
 import { SEES } from '../game/view/gaze.js';
 import { END_S, createShow } from '../game/view/show.js';
@@ -158,7 +159,7 @@ test('no way of telling comes twice running, and none that cannot be shown', () 
     if (list.length < 2) continue; const used = [], seen = new Set(); for (let k = 0; k < 30; k++) { const w = wayFor(list, used, () => true); assert.ok(w); assert.notEqual(w.n, used.at(-1), `${name} ${key}`); used.push(w.n); seen.add(w.n); } assert.equal(seen.size, list.length);
     assert.equal(wayFor(list, [], () => false), null); assert.equal(wayFor(list, [0], (w) => w === list[0]).n, 0, 'the only one is better than none');
     // (a match that waits: the story and its way back stay within what it may cost)
-    if (key === 'held') for (const w of list) { const s = w.reduce((a, q) => a + q[2], 0); assert.ok(WIPE_S + s + BACK_S <= HELD.most + 1e-9, `${s}`); assert.ok(w.filter(([k2]) => k2 === 'face' || k2 === 'half').length <= 2); }
+    if (key === 'held') for (const w of list) { const s = w.reduce((a, q) => a + q[2], 0); assert.ok(WIPE_S + s + BACK_S <= HELD.most + 1e-9, `${s}`); assert.equal(w.length, 1, 'one shot: a face needs its time'); assert.ok(s >= NEARER.s + 0.3); }
   }
 });
 

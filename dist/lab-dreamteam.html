@@ -8550,6 +8550,9 @@ dialog.trd-dlg.is-pick { height: min(760px, calc(100% - 32px)); }
   .lv-btns { gap: 10px; }
   .lv-btn { width: 76px; height: 76px; font-size: 16px; opacity: .88; }
   .lv-btn.is-c { width: 64px; height: 64px; opacity: .8; }
+  /* a close-up is on: the stick and the buttons lie over the man and his name, so they are not seen meanwhile (a finger on them works as ever: it ends the close-up) */
+  .lv-pad { transition: opacity .12s; }
+  .lv:has(.lv-stage[data-story="cut"]) .lv-pad { opacity: 0; }
   /* while a card or the end stands there, nothing lies over it */
   .lv:has(.lv-how:not([hidden]), .lv-end:not([hidden]), .lv-paused:not([hidden]), .lv-pk:not([hidden])) :is(.lv-pad, .lv-board) { visibility: hidden; }
 }
@@ -35297,7 +35300,7 @@ __def("./version.js", function () {
 'use strict';
 // version.js - written by tools/stamp-version.mjs; do not edit by hand. The version of the files in game/
 // (update.js compares it with version.json on the server).
-const VERSION = 'bbe614bcabe7';
+const VERSION = '8fa57c567c33';
 
 return { VERSION };
 });
@@ -38237,13 +38240,15 @@ class LiveScreen {
       const mine = r.score[0], theirs = r.score[1];
       const word = mine > theirs ? '승리' : mine < theirs ? '패배' : '무승부';
       const box = this.$('#lv-end'), text = this.$('#lv-end-text');
-      if (text) text.textContent = `연습 종료 · ${mine} : ${theirs} ${word} · 보상과 기록 없음`;
-      if (box) box.hidden = false;
       const pad = this.$('#lv-pad'), help = this.$('#lv-help');
       if (pad) pad.hidden = true;
       if (help) help.hidden = true;
       this.sfx(mine > theirs ? 'record' : 'stop');
-      this.atEnd();
+      this.lastStory(r, () => {
+        if (text) text.textContent = `연습 종료 · ${mine} : ${theirs} ${word} · 보상과 기록 없음`;
+        if (box) box.hidden = false;
+        this.atEnd();
+      });
       return;
     }
     if (this.cup) {
@@ -38306,6 +38311,12 @@ class LiveScreen {
     if (text) { try { text.focus({ preventScroll: true }); } catch (err) { /* ignore */ } }
   }
 
+  /**
+   * A match against the computer that was played to its end closes as on television (view/show.js end: the winners, one of the beaten, the best man), then done(): the
+   * result. Any key or touch goes there at once. Between two people the result comes as soon as ever.
+   */
+  lastStory(r, done) { if (r.reason !== 'full' || this.app.fast || !this.story) done(); else this.story.end(r, () => { if (this.root.isConnected) done(); }); }
+
   /** The end of a 직접 하는 경기: the played score is booked, once, and the 경기장 screen shows the result. Left in the middle it is a 0:3 defeat. */
   handOver(r) {
     if (this.settled) return;
@@ -38321,10 +38332,11 @@ class LiveScreen {
       else if (!full) app.toast('경기를 나가서 0 : 3 패배', { kind: 'bad' });
     }
     const banner = this.$('#lv-banner');
-    if (banner && full) { banner.hidden = false; banner.textContent = '경기 종료'; banner.dataset.kind = 'over'; }
     this.pkPaint(null);
     if (full) this.sfx(res && res.match && res.match.winner === 'DT' ? 'record' : 'stop');
-    this.later(() => { if (this.root.isConnected) app.go('stadium', { tab, shown: res && res.ok ? res : null }); }, full && !app.fast ? 1600 : 0);
+    const go = (ms) => this.later(() => { if (this.root.isConnected) app.go('stadium', { tab, shown: res && res.ok ? res : null }); }, ms), at = this.clock();
+    // (booked above, before the story: whoever leaves in it loses nothing. Where there is no picture: 1.6 s with the word, as before)
+    this.lastStory(r, () => { const told = this.clock() - at > 200; if (banner && full && !told) { banner.hidden = false; banner.textContent = '경기 종료'; banner.dataset.kind = 'over'; } go(full && !app.fast && !told ? 1600 : 0); });
   }
 
   /**
@@ -43817,10 +43829,10 @@ function atRest(f) {
 
 /**
  * The ways a moment can be told, the best first: each a list of shots [kind, whom, seconds, mood]. whom: 'by' he who had the chance, 'gk' the keeper, 'mate' one of his side, 'both'.
- * held: in a match that waits for it (played by hand): short. Without: a match that plays by itself.
+ * held: in a match that waits for it (played by hand): one shot, so that a face has the time to come nearer and to move (two of 0.8 s each were a flicker). Without: a match that plays by itself.
  */
 const WAYS = Object.freeze({
-  save: { held: [[['face', 'gk', 1.6, 'joy']], [['slow', 'both', 1.6, '']], [['half', 'by', 0.8, 'regret'], ['face', 'gk', 0.8, 'joy']], [['face', 'by', 1.6, 'regret']]],
+  save: { held: [[['face', 'gk', 1.6, 'joy']], [['slow', 'both', 1.6, '']], [['half', 'by', 1.6, 'regret']]],
     free: [[['face', 'gk', 1.4, 'joy'], ['half', 'by', 1.4, 'regret']], [['slow', 'both', 1.9, ''], ['face', 'by', 1.4, 'regret']], [['half', 'by', 1.3, 'regret'], ['stand', 'by', 1.2, '']], [['two', 'both', 1.3, 'regret'], ['face', 'gk', 1.4, 'joy']]] },
   miss: { held: [[['half', 'by', 1.6, 'regret']], [['slow', 'both', 1.6, '']], [['face', 'by', 1.6, 'regret']]],
     free: [[['half', 'by', 1.6, 'regret'], ['stand', 'by', 1.2, '']], [['slow', 'both', 1.9, ''], ['face', 'by', 1.4, 'regret']], [['face', 'by', 1.5, 'regret'], ['half', 'gk', 1.2, 'focus']]] },

@@ -3496,6 +3496,8 @@ MOM 티켓 1,500 in its DEC-0014 section).
     'half'. The grey shirt is dyed with the kit through the mask (red cloth, green trim) with its pattern. The man stands on the upper third with room before him; the shot begins far and goes nearer over 1.15 s (`NEARER`).
   - Behind him: this ground, painted small once per shot, softened and darkened by the canvas itself. A sheet is unpacked in a worker and let go some seconds after it was seen; at most three are kept.
   - The replay's blade covers every change of picture, to the close-up and back, in the matches one plays and in the scenes; with motion reduced there is a plain cut. Without a sheet there is no close-up of that man.
+  - A match that waits (played by hand) is told by one shot of 1.6 s; the way with two faces of 0.8 s each is gone: he was cut off before the picture had come near. On a phone held sideways the stick and the
+    buttons are not seen while a shot is on (`live.css`): they lay over his name; a finger on them ends the shot as before.
   - First use: the graphics card makes a program for each new way of painting, up to a tenth of a second each. So blade, strap and drawing are rehearsed unseen before the whistle (`Closeups.warm`, `show.js rehearse`).
   - `tools/build-single.mjs` takes the sheets into the one-file game only up to 10 MB of growth; above that the list is empty there and nobody is shown from near.
 - 2026-12-25 The one-file game did not start ("Cannot read properties of undefined (reading 'length')"): of `export const A = .., B = ..` the build passed on only the first name. `declared()` reads them all; a test compares the names of every module.
