@@ -351,7 +351,7 @@ scenery.destroy();
 - `setTeams(teams, names)`, `destroy()`
 - `frame(f, now)` → the frame to draw: `f`, or one of its own (kept frames for a replay, a frame with `cam` and `story`). It sees every frame that is drawn. For a replay's events it calls `view.cue(ev)` and `sound.event(ev)` itself, with `again: 1` and the number `n` they had: nothing shakes, no whistle, no word.
 - `skippable`: a story is on that any key or touch cuts short. The press goes out as `x`.
-- `end(r, done)`: the match is over (`r` as `onEnd` has it: `score win pk stats`). It draws by itself: winners and losers 2.3 s, the best man (`bestPlayer`) with what he did 3.2 s; any key or touch cuts it short; then `done()`, once, at once where there is no picture. The result comes in `done`.
+- `end(r, done)`: the match is over (`r` as `onEnd` has it: `score win pk stats`). It draws by itself: winners and losers 2.3 s, the best man (`bestPlayer`) with what he did 3.2 s; any key or touch cuts it short; then `done()`, once, at once where there is no picture. The result comes in `done`. The match screen asks for it in a match against the computer only (`live.js lastStory`), the scenes of a match one watches always.
 - `again(goals)` false = this goal is not shown again (its celebration stays).
 - While a story has words of its own the stage carries `data-story` (`intro goal against replay extra won lost draw best done`), and `.lv-banner` and `.lv-pop` stand back (`highlight.css`, classes `sh-`).
 - The replay works from what this screen has drawn (`view/tape.js`: copies of the last 8 s, made once and written over), so the guest sees his own match and nothing travels for it.

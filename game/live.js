@@ -1357,13 +1357,15 @@ class LiveScreen {
       const mine = r.score[0], theirs = r.score[1];
       const word = mine > theirs ? '승리' : mine < theirs ? '패배' : '무승부';
       const box = this.$('#lv-end'), text = this.$('#lv-end-text');
-      if (text) text.textContent = `연습 종료 · ${mine} : ${theirs} ${word} · 보상과 기록 없음`;
-      if (box) box.hidden = false;
       const pad = this.$('#lv-pad'), help = this.$('#lv-help');
       if (pad) pad.hidden = true;
       if (help) help.hidden = true;
       this.sfx(mine > theirs ? 'record' : 'stop');
-      this.atEnd();
+      this.lastStory(r, () => {
+        if (text) text.textContent = `연습 종료 · ${mine} : ${theirs} ${word} · 보상과 기록 없음`;
+        if (box) box.hidden = false;
+        this.atEnd();
+      });
       return;
     }
     if (this.cup) {
@@ -1426,6 +1428,12 @@ class LiveScreen {
     if (text) { try { text.focus({ preventScroll: true }); } catch (err) { /* ignore */ } }
   }
 
+  /**
+   * A match against the computer that was played to its end closes as on television (view/show.js end: the winners, one of the beaten, the best man), then done(): the
+   * result. Any key or touch goes there at once. Between two people the result comes as soon as ever.
+   */
+  lastStory(r, done) { if (r.reason !== 'full' || this.app.fast || !this.story) done(); else this.story.end(r, () => { if (this.root.isConnected) done(); }); }
+
   /** The end of a 직접 하는 경기: the played score is booked, once, and the 경기장 screen shows the result. Left in the middle it is a 0:3 defeat. */
   handOver(r) {
     if (this.settled) return;
@@ -1441,10 +1449,11 @@ class LiveScreen {
       else if (!full) app.toast('경기를 나가서 0 : 3 패배', { kind: 'bad' });
     }
     const banner = this.$('#lv-banner');
-    if (banner && full) { banner.hidden = false; banner.textContent = '경기 종료'; banner.dataset.kind = 'over'; }
     this.pkPaint(null);
     if (full) this.sfx(res && res.match && res.match.winner === 'DT' ? 'record' : 'stop');
-    this.later(() => { if (this.root.isConnected) app.go('stadium', { tab, shown: res && res.ok ? res : null }); }, full && !app.fast ? 1600 : 0);
+    const go = (ms) => this.later(() => { if (this.root.isConnected) app.go('stadium', { tab, shown: res && res.ok ? res : null }); }, ms), at = this.clock();
+    // (booked above, before the story: whoever leaves in it loses nothing. Where there is no picture: 1.6 s with the word, as before)
+    this.lastStory(r, () => { const told = this.clock() - at > 200; if (banner && full && !told) { banner.hidden = false; banner.textContent = '경기 종료'; banner.dataset.kind = 'over'; } go(full && !app.fast && !told ? 1600 : 0); });
   }
 
   /**

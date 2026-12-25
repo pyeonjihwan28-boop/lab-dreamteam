@@ -3481,10 +3481,12 @@ MOM 티켓 1,500 in its DEC-0014 section).
     match, 5 times at most, not in its first 4 s nor its last 16 s, and not when a key went down in the last 0.3 s or a kick is being gathered. Any key, a direction too, any finger or button ends it at
     once; the ball is live 0.4 s later. `createPractice().hold(ms)`: no step is made meanwhile, 2.7 s at the longest whatever the picture does; the same seed stays the same match.
   - Two people: nothing waits. Told only in stops that are there anyway: 연장전 (1.3 s the main man, or he who made it level; then wide), 승부차기 (after each kick whom it belongs to, from 0.5 s after
-    it until it is shown; never over the choice), the end (one of the beaten from 1.25 s on, then the best man, nearer than before and with his face to us).
+    it until it is shown; never over the choice).
   - Scenes that play by themselves (`reel.js`): every other build-up begins near the man on the ball (1.3 s, wide again at least 2 s before the moment, or at once when the ball gets away); after a save, a miss
     or the wood one or two shots; now and then the other side of a goal; between the halves the stand with the score. A touch or a key goes on.
   - A save or a miss is looked for whose rebound does not go in while the scene still runs (`reel.js search`): a goal the stored match knows nothing of was seen before.
+  - The end of a match against the computer (연습, a 친선 경기 with a friend who is not there, a waiting match of the 경기장): 2.3 s the winners and one of the beaten, 3.2 s the best man, then the result (`live.js lastStory`; until this day the
+    match screen never asked for that scene). Booked is before it, any key or touch goes to the result at once. Between two people the result comes as soon as before: there is no such scene.
   - The game has no throw-in, corner, foul, free kick, half time or substitution: nothing is told of them.
   - With the eyes (`gaze.js`): who is seen from near looks where the story wants and not at the ball; in regret his chin is down first and comes up from it (`looks[].up`), and when the match
     is back he looks as any man of it. No close-up is shown before the large face of its man is here (`MatchView.sharp(i)`): it is waited for up to 0.8 s of the keeper's rest, then the slow piece is
