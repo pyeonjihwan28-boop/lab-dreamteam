@@ -133,6 +133,12 @@ export class Fx {
       this.puff(ev.x, ev.y + 0.2, dirt ? 1.2 + power : 0.7 + power * 0.8, now);
     } else if (dirt && (name === 'pass' || name === 'through')) this.puff(ev.x, ev.y + 0.2, 0.9, now);
     if (name === 'bounce' && power > 0.12) { this.puff(ev.x, ev.y, (dirt ? 0.9 : 0.5) + power * 1.3, now); if (power > 0.3 && ball) this.spray(ev.x, ev.y, ball.vx, ball.vy, Math.round(4 * few), power * 0.6, now); }
+    if (name === 'mark') {                                       // what a celebration does to the grass (cele.js MARKS)
+      const p = ev.p, n = Math.round((ev.do === 'land' ? 10 : 7) * p * few);
+      if (ev.do === 'land') { this.spray(ev.x, ev.y, 1, 0, n, 0.4 * p, now); this.puff(ev.x - 0.7, ev.y + 0.1, dirt ? 1.4 : 0.8, now); this.puff(ev.x + 0.7, ev.y + 0.1, dirt ? 1.4 : 0.8, now); }
+      if (ev.do === 'turf' || ev.do === 'slide') { this.spray(ev.x, ev.y, ev.dx, ev.dy, n, 0.6 * p, now); this.puff(ev.x, ev.y + 0.2, dirt ? 1.5 : 0.7, now); }
+      return;
+    }
     if (name === 'board') this.jolt = { side: ev.extra, x: ev.x, y: ev.y, power: Math.max(0.25, power), t0: now };
   }
 
@@ -148,13 +154,13 @@ export class Fx {
     const j = this.joy, over = f.phase !== 'goal' && (!j || now - j.t0 > 300);          // the match goes on: the light is done
     if (j && over && !j.off) j.off = now;
     f.players.forEach((p, i) => {
-      const a = p.act, down = a && ((a.kind === 'slide' && a.t > 0.06) || (a.kind === 'dive' && a.t > 0.34)), m = this.on.get(i);
+      const a = p.act, down = p.slides || (a && ((a.kind === 'slide' && a.t > 0.06) || (a.kind === 'dive' && a.t > 0.34))), m = this.on.get(i);
       if (down) {
         // a man is drawn far over life size: the mark is as long as his body on the ground, and the way he slides on top of that
         const goes = Math.hypot(p.vx, p.vy) > 1, ux = goes ? p.vx : Math.cos(a.dir), uy = goes ? p.vy : Math.sin(a.dir), d = Math.hypot(ux, uy) || 1, dive = a.kind === 'dive';
         if (!m) this.on.set(i, { ux: ux / d, uy: uy / d, x0: p.x - (ux / d) * (dive ? 0.8 : 1.5), y0: p.y - (uy / d) * (dive ? 0.8 : 1.5), x1: 0, y1: 0, ahead: dive ? 1.8 : 2.7, wide: dive ? 0.74 : 0.6, seed: (this.seed += 1) % 991, t0: now });
         const n = this.on.get(i), grown = calm ? 1 : ease((now - n.t0) / 160); n.x1 = p.x + n.ux * n.ahead * grown; n.y1 = p.y + n.uy * n.ahead * grown;
-        if (!calm && now - (n.fed || 0) > 70 && (dive ? !n.fed : a.t < 0.5)) { n.fed = now; this.spray(n.x1, n.y1, n.ux, n.uy, Math.round((dive ? 6 : 4) * few), 0.6, now); this.puff(n.x1, n.y1 + 0.2, dusty ? 1.6 : 0.8, now); }
+        if (!calm && !p.slides && now - (n.fed || 0) > 70 && (dive ? !n.fed : a.t < 0.5)) { n.fed = now; this.spray(n.x1, n.y1, n.ux, n.uy, Math.round((dive ? 6 : 4) * few), 0.6, now); this.puff(n.x1, n.y1 + 0.2, dusty ? 1.6 : 0.8, now); }
       } else if (m) {
         this.on.delete(i);
         if (!f.story) { this.marks.push(m); if (this.marks.length > MARKS) this.marks.shift(); if (this.g) scar(this.g, m, this.out.scar); }

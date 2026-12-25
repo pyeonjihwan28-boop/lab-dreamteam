@@ -253,7 +253,7 @@ export class Closeups {
     const one = s.pics[q.a], two = s.pics[q.b], u = q.u < 0.02 ? 0 : q.u, mid = u && s.move ? this.between(one, two, u, q.a, e.n - 1, s.move, [e.reach / e.w, e.reach / e.h]) : null;
     // (without the graphics card: one picture after the other, laid over each other for a moment only, for two at once show everything double)
     if (mid) c.drawImage(mid, at.x, at.y, w, h); else { const v = Math.max(0, Math.min(1, (u - 0.35) / 0.3)); c.drawImage(v < 1 ? one : two, at.x, at.y, w, h); if (v > 0 && v < 1) { c.globalAlpha = v; c.drawImage(two, at.x, at.y, w, h); c.globalAlpha = 1; } }
-    if (goal) { c.restore(); this.hands.draw(c, goal, W, H, near.gesture, near.t); }
+    if (goal) { c.restore(); this.hands.draw(c, goal, W, H, near.gesture, near.t * Math.max(1, Math.min(1.18, 1.46 / near.s))); }
     c.imageSmoothingQuality = was; return true;
   }
   tidy() {

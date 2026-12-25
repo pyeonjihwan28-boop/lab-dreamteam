@@ -9,6 +9,8 @@
 //     film: the clip at t seconds, 0 = the moment he plays the ball. Fills j (his joints), root (where he stands), ball.
 import { LABS } from './data.js';
 import { Actors } from './view/actors.js';
+import { solo } from './view/cele.js';
+import { celeOf } from './view/cele-list.js';
 import { JOINT, KZ, ballTurn, hash, inksOf, joints, lookOf, poseOf, solve } from './view/figure.js';
 import { EFFORT, JOY, Mien } from './view/faces-act.js';
 import { headComing, headOf, sharpHead, skinOf } from './view/heads.js';
@@ -75,6 +77,13 @@ export const CLIPS = {
   kneel: (t) => ({ p: { x: 0, y: 0, vx: 0, vy: 0, dir: DOWN, act: { kind: 'cheer', t: t + 1, len: 9, hit: -1, dir: DOWN, v: 0 } }, b: null }),
   fist: (t) => ({ p: { x: 0, y: 0, vx: 0, vy: 0, dir: DOWN, act: { kind: 'cheer', t: t + 1, len: 9, hit: -1, dir: DOWN, v: 0 } }, b: null }),
 };
+/**
+ * A celebration as a clip: 'cele:leapTurn' (to the right; 'cele:leapTurn:-1' to the left), view/cele.js solo(). t = 0: his act begins; at the end he is at the spot and up on his feet
+ * again, facing us. soloOf(name) says how long: { act (his run-up, s), len (from t = 0 until he stands) }.
+ */
+const SOLOS = new Map();
+export function soloOf(name) { if (!SOLOS.has(name)) { const [k, id, s] = String(name).split(':'), c = k === 'cele' ? celeOf(id) : null; SOLOS.set(name, c ? solo(c.group === 'team' ? celeOf(c.alone) : c, { s: s === '-1' ? -1 : 1, rise: 0 }) : null); } return SOLOS.get(name); }
+const clipOf = (name) => { if (CLIPS[name]) return CLIPS[name]; const o = soloOf(name); return o && ((t) => { const q = o.at(t, {}); return { p: { x: q.x, y: q.y, vx: q.vx, vy: q.vy, dir: q.dir, act: { kind: 'cheer', t: t + 2, len: 9, hit: -1, dir: q.dir, v: 0 }, cele: q }, b: null }; }); };
 /** The two great moments of each position: of a 루키 to 에이스, and of a 스타 and a 레전드. */
 const PLAYS = {
   mid: { FW: ['FW', 'FW2'], MF: ['MF', 'MF2'], DF: ['DF', 'DF2'], GK: ['GK', 'GK2'] },
@@ -150,8 +159,8 @@ export function createMan(card) {
   dress();     // (the large picture of his head is asked for when the small one is here: it is not to be in its way)
 
   const frame = (t) => {
-    const s = CLIPS[clip](t, card.pos), q = s.b; body.stare = clip === 'walk' ? walkLook(t) : null; body.chin = clip === 'walk' ? walkChin(t) : null;
-    const own = q && q.own ? 0 : -1, p = { x: O.x + s.p.x, y: O.y + s.p.y, vx: s.p.vx || 0, vy: s.p.vy || 0, dir: s.p.dir, act: s.p.act, run: 0 };
+    const s = clipOf(clip)(t, card.pos), q = s.b; body.stare = clip === 'walk' ? walkLook(t) : null; body.chin = clip === 'walk' ? walkChin(t) : null;
+    const own = q && q.own ? 0 : -1, p = { x: O.x + s.p.x, y: O.y + s.p.y, vx: s.p.vx || 0, vy: s.p.vy || 0, dir: s.p.dir, act: s.p.act, run: 0, cele: s.p.cele || null };
     const far = !q, b = own === 0 ? { x: p.x, y: p.y + 1.2, z: 0, vx: p.vx, vy: p.vy, vz: 0, owner: 0, to: -1 } : far ? { x: O.x, y: O.y + 60, z: 0, vx: 0, vy: 0, vz: 0, owner: -1, to: -1 } : { x: O.x + q.x, y: O.y + q.y, z: q.z, vx: q.vx, vy: q.vy, vz: q.vz, owner: -1, to: q.to ? 0 : -1 };
     return { tick: t * 60, phase: 'play', players: [p], ball: b, ctl: [-1, -1], events: [], goals: [], score: [0, 0], story: 1, seen: !far };
   };
@@ -161,14 +170,14 @@ export function createMan(card) {
     waits: () => headComing(card.person), dress,
     /** The clip `name` at t seconds. Going on it follows in small steps; another clip, or a time before, begins it anew. */
     film(name, t) {
-      if (!CLIPS[name]) return;
+      if (!clipOf(name)) return;
       let f = null;
       if (name !== clip || t < at - 1e-6 || t > at + 1.2) { clip = name; stands = false; dress(); at = t - 0.24; stage.tick = NaN; stage.phase = undefined; f = frame(at); stage.update(f, at * 1000); }
       const n = Math.max(1, Math.ceil((t - at) * 60 - 1e-6)), from = at;
       if (t > at || !f) for (let i = 1; i <= n; i++) { f = frame(from + ((t - from) * i) / n); stage.update(f, (f.tick / 60) * 1000); }
       at = t;
       j.x.set(body.j.x); j.y.set(body.j.y); j.d.set(body.j.d); j.z.set(body.j.z);
-      for (const k of ['u', 'w', 'sx', 'sy', 'tx', 'ty', 'fx', 'fy', 'face', 'hx', 'hy', 'up', 'nod', 'glad', 'pitch', 'roll', 'sway', 'mien']) j[k] = body.j[k];
+      for (const k of ['u', 'w', 'sx', 'sy', 'tx', 'ty', 'fx', 'fy', 'face', 'hx', 'hy', 'up', 'nod', 'glad', 'pitch', 'roll', 'sway', 'mien', 'turned', 'lies', 'tips', 'fingers']) j[k] = body.j[k];
       // how far his body lies from where he stands on the pitch belongs to the picture (a dive goes for the ball)
       root.x = f.players[0].x; root.y = f.players[0].y;
       const B = stage.ball; ball.on = f.seen; ball.X = B.X; ball.Y = B.Y; ball.r = B.r; ball.z = B.z; ball.m = B.m; ball.held = B.mode[0] === 'h'; ball.depth = B.mode[0] === 'h' ? 0 : B.y - root.y; ball.before = stage.before(body); root.sx = root.x - O.x; root.sy = root.y - O.y; root.v = body.v; root.trod = body.trod || 0;

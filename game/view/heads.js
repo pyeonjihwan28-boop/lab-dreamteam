@@ -567,19 +567,21 @@ export function headFrame(j) {
 export function aimHead(j, h, px) {
   const u = j.u, vx = (j.x[3] - j.x[1]) / u, vy = (j.y[3] - j.y[1]) / u, wide = Math.min(1, Math.abs(vx) / NECK_LEN), len = Math.hypot(vx, vy) / NECK_LEN;
   // the angle from the neck to the head. Whoever bends down towards us has a short neck on the picture that points nowhere: then his head stays upright
-  const roll = j.roll || 0, a = Math.atan2(vx, -vy + 0.6 * NECK_LEN * (1 - wide)) + roll;
+  const roll = j.roll || 0, a0 = Math.atan2(vx, -vy + 0.6 * NECK_LEN * (1 - wide)) + roll;
+  // (a man who turns over, head down: his head goes round with him, figure.js upside())
+  const t = j.turned || 0, a = t ? a0 + Math.atan2(Math.sin(j.lies - a0), Math.cos(j.lies - a0)) * t : a0;
   head = h; who = j;
   // (his face begins to move when he is seen for the first time, or else out of a calm moment: nobody changes before our eyes)
   const m = j.mien, acts = !!h.act && h.act.ready && !!m; if (!acts) j.acts = null; else if (j.acts !== h && (j.acts === undefined || (!j.glad && m[EFFORT] + m[SHOUT] + m[2] + m[JOY] < 0.15))) j.acts = h;
-  view = viewOf(j, j.acts === h); ca = Math.cos(a); sa = Math.sin(a); q = (HEAD_H * u) / TALL; near = q * px;
+  view = viewOf(j, j.acts === h); ca = Math.cos(a); sa = Math.sin(a); const less = j.less || 1; q = (HEAD_H * u * less) / TALL; near = q * px;   // (less: seen from the grass his head is as large as a head is, pov-men.js)
   // (leaning sideways he turns about the root of his neck)
   const wx = roll ? vx * Math.cos(roll) - vy * Math.sin(roll) : vx, wy = roll ? vx * Math.sin(roll) + vy * Math.cos(roll) : vy;
-  mx = j.x[1] + wx * u * OUTWARD; my = j.y[1] + wy * u * OUTWARD;
+  mx = j.x[1] + wx * u * OUTWARD * less; my = j.y[1] + wy * u * OUTWARD * less;
   // a short neck goes in behind the chin
   foot = CHIN + 3 + (END - CHIN - 3) * Math.max(0, Math.min(1, (len - 0.5) / 0.32));
   // up or down, in steps as fine as can be seen from here; the light stays where it is however he leans
   let n = levelOf(near); if (n < 0) n = SIZES.length;
-  const p = !j.pitch || !h.solid || !card || !card.deep ? 0 : tilting() * (j.pitch > 0 ? MOST_UP * Math.tanh((j.pitch * DEG) / 24) : -MOST_DOWN * Math.tanh((-j.pitch * DEG) / 22));
+  const chin = t ? j.pitch + (j.tips - j.pitch) * t : j.pitch, p = !chin || !h.solid || !card || !card.deep ? 0 : tilting() * (chin > 0 ? MOST_UP * Math.tanh((chin * DEG) / 24) : -MOST_DOWN * Math.tanh((-chin * DEG) / 22));
   tip = j.tip = p ? stepOf(p, j.tip, FINELY[n]) : 0;
   if (tip < 0) foot = Math.max(foot, Math.min(END, chinOf(view, tip) + 4));
   lean = a; j.lean = stepOf(a * DEG, j.lean, LEANS); leans = lighting ? ((Math.round(j.lean / LEANS) % 12) + 12) % 12 : 0;

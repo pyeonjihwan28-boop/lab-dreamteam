@@ -1244,7 +1244,7 @@ class LiveScreen {
     this.padSays(f);
     this.sound.scene(sceneOf(f, { me: this.me, left: this.left(f), venue: this.venue }));
     this.view.setFrame(this.story.frame(f, now));
-    this.view.draw(now);
+    this.view.draw(now); for (const m of this.view.heard()) this.sound.mark(m);
     this.words(f);
   }
 

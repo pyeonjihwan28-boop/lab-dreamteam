@@ -26,6 +26,7 @@ export function sceneOf(f, { me, left, venue }) {
  *                   runs, m/s, and whether he sprints: his steps), venue, man (which one he is, -1), has (the
  *                   ball is his), men (the players of the frame), ball [x, y], win (the side that has won, -1) }. s.step,
  *                   when the picture counts them: the steps he has made, so that his feet are heard as they come down
+ *   mark(m)         what a body does in a celebration (match-view.js heard)
  *   stop()          the match is over (what sounds sinks by itself) or left (it fades at once)
  */
 export function createMatchSound({ sfx, me = 0 }) {
@@ -123,8 +124,12 @@ export function createMatchSound({ sfx, me = 0 }) {
     if (s.has && foot) play('tap', { power: clamp(s.pace / 14, 0, 1), pan });
   }
 
+  /** What a body does in a celebration (view/cele.js MARKS): m = { do, p, i, x }. */
+  const MARK = { land: ['fall', 'scuff'], slide: ['slide'], turf: ['scuff'], hit: ['clash'], clap: ['catch'] };
+  const mark = (m) => { if (!ended) for (const k of MARK[m.do] || []) play(k, { power: clamp(m.p * 0.7, 0, 1), pan: panOf(m.x), lift: m.do === 'hit' ? -4 : 0 }); };
+
   return {
-    event,
+    event, mark,
     scene(s) {
       const t = clock(), dt = drawn ? Math.min(0.1, (t - drawn) / 1000) : 0;
       const late = drawn && t - drawn > 1200;
