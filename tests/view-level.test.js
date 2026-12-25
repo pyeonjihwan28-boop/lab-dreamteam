@@ -5,8 +5,8 @@ import { createHash } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 
 const other = process.argv[2] === '--print' ? pathToFileURL(`${process.argv[3]}/`).href : new URL('../game/', import.meta.url).href;
-/** Of the live game of 2026-12-24 (f3e3574). It changes only when somebody wants a level man to look different. */
-const BEFORE = '8366684e3f463ad0a7bc9cc7';
+/** Of 2026-12-25, when the black round him was taken away (until then of f3e3574). It changes only when somebody wants a level man to look different. */
+const BEFORE = '3ddd50f3612b21e2af06522d';
 
 let n = 0, bad = 0;
 async function test(name, fn) { try { await fn(); n += 1; console.log(`ok - ${name}`); } catch (e) { bad += 1; console.log(`FAIL - ${name}\n  ${e && e.stack}`); } }

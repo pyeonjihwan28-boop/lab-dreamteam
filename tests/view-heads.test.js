@@ -81,7 +81,7 @@ const turnOf = (id) => FACES[personOf(id)].turn, whole = async (id) => { await c
 await test('a head that comes late is put on before a kick-off, behind a cut or outside the picture, never in open play', async () => {
   const A = new Actors(); A.setTeams([team(ids), team(ids.map((_, i) => `cpu${i}`))]);
   const [m, , k] = A.men; assert.equal(m.late, true); assert.ok(!m.look.head); assert.ok(m.look.skin.base.length, 'his skin needs no picture');
-  A.update(frame(1, 'play'), 0); await whole(ids[0]); await come(turnOf(ids[2])); assert.equal(H.headOf('KL2').ready, false, 'his ways are still to come'); await fail(FACES.KL2.ways); assert.ok(H.headOf('KL2').ready, 'or never: he has the drawn views');
+  A.update(frame(1, 'play'), 0); await whole(ids[0]); await come(turnOf(ids[2])); assert.equal(H.headOf('KL2').ready, false, 'his ways are still to come'); await fail(FACES.KL2.ways); for (let k = 0; k < 100 && !H.headOf('KL2').ready; k++) await new Promise((r) => setTimeout(r, 20)); assert.ok(H.headOf('KL2').ready, 'or never: he has the drawn views');
   A.update(frame(2, 'play'), 17); assert.ok(!m.look.head, 'nobody changes before our eyes');
   k.unseen = true; A.update(frame(3, 'play'), 34); assert.ok(k.look.head, 'he was outside the picture'); assert.ok(!m.look.head);
   A.update(frame(4, 'ready'), 51); assert.ok(m.look.head); assert.equal(m.late, false);
@@ -156,9 +156,9 @@ await test('on a page from the net the large sheet comes row by row straight fro
   } finally { delete document.baseURI; delete globalThis.fetch; delete globalThis.createImageBitmap; }
 });
 
-await test('the size it is drawn from is never blown up and at most twice too large', () => {
+await test('the size it is drawn from is never blown up, a little too large from far away and never so large that it glitters', () => {
   const l = F.lookOf('KH01-0', 0, false); l.head = H.headOf('KH0');
-  for (const px of [5, 8, 12, 24, 40]) { const [d] = man(l, px); const k = d[8] ? (H.HEAD_H * F.UNIT * l.tall * px) / 150 : 0, s = d[4] / d[8]; assert.ok(s >= k * 0.999, `${px} ${s} ${k}`); assert.ok(s <= Math.max(26 / 204, 2 * k), `${px} ${s} ${k}`); }
+  for (const px of [5, 8, 12, 24, 40]) { const [d] = man(l, px); const k = d[8] ? (H.HEAD_H * F.UNIT * l.tall * px) / 150 : 0, s = d[4] / d[8]; assert.ok(s >= k * 0.999, `${px} ${s} ${k}`); assert.ok(s <= Math.max(26 / 204, 2.85 * k), `${px} ${s} ${k}`); }
 });
 
 await test('close by he is drawn from his large sheet, as soon as it is here: one view of it, no larger than it came; until then from the small one', async () => {

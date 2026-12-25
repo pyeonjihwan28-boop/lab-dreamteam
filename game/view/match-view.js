@@ -132,7 +132,7 @@ class MatchView {
 
   /** The box has another size: the canvas, the scale, the pictures of the place. */
   resize() {
-    const W = this.box.clientWidth || 0, H = this.box.clientHeight || 0, dpr = Math.min(DPR_MAX, this.win.devicePixelRatio || 1) * (this.slow > 1 ? 0.7 : 1);
+    const W = this.box.clientWidth || 0, H = this.box.clientHeight || 0, all = Math.min(DPR_MAX, this.win.devicePixelRatio || 1), dpr = this.slow > 1 ? Math.max(Math.min(1, all), all * 0.7) : all;   // (never less than one point to a point of the screen, or the faces are mud)
     if (W === this.W && H === this.H && dpr === this.dpr) return;
     this.W = W; this.H = H; this.dpr = dpr;
     if (!this.ctx || !W || !H) return;

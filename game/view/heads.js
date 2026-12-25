@@ -37,7 +37,7 @@ let lighting = false;
 /** The light of the place on the heads, on or off. Off in the game: light and shade are for the faces of the editor (the user, 2026-12-24); there and to try it, it can be switched on. */
 export function headLight(on) { if (lighting === !!on) return; lighting = !!on; for (const h of heads.values()) for (const l of h.sizes) l.made = []; for (const o of line) bytes -= o.pic.width * o.pic.width * 4; line.length = 0; }
 /** For each kept size and, last, for the large views: how finely he tilts (degrees) and turns, and { how much light and shade, light on the edge of the hair, thrown shade, what counts as neither lit nor shaded }. */
-const FINELY = [3, 1, 0.5, 0.25], TURNS = [3, 2, 1, 1], POWER = [[0.42, 0.04, 0.16, 0.6], [0.55, 0.05, 0.2, 0.6], [0.72, 0.07, 0.21, 0.6], [0.8, 0.08, 0.22, 0.6]].map((l) => new Float32Array(l)), NONE = new Float32Array(4);
+const FINELY = [3, 1, 1, 0.5, 0.25], TURNS = [3, 2, 2, 1, 1], POWER = [[0.42, 0.04, 0.16, 0.6], [0.55, 0.05, 0.2, 0.6], [0.63, 0.06, 0.2, 0.6], [0.72, 0.07, 0.21, 0.6], [0.8, 0.08, 0.22, 0.6]].map((l) => new Float32Array(l)), NONE = new Float32Array(4);
 /** So much of the light goes to the shade of hair and jaw, on the mean of his skin. */
 const SHADED = 0.17;
 /** The furthest he tilts (degrees; he comes near it more and more slowly: the rest is done by his body), and the steps in which the light goes round a man who lies or leans, for the kept views (degrees). */
@@ -52,10 +52,18 @@ const as = { solid: null, sa: null, sb: null, sy: 0, cy: 1, pitch: 0, aside: 0, 
 const TALL = 150, CHIN = 162, END = 188;
 /** How high the head is, hair to chin, in metres of his body: as high as the drawn head, and no more (the user's "머리 키우지마", 2026-12-23). */
 export const HEAD_H = 0.43;
-/** Its outline, thinner than that of the body (figure.js EDGE), and its seam, on the sheet (px); room for the seam round each cell. */
-const OUT = (0.027 / HEAD_H) * TALL, THIN = (0.011 / HEAD_H) * TALL, PAD = 6, W = CELL + 2 * PAD;
-/** The sizes that are kept (a cell is a whole number of px in each: 26, 51, 102), each half of the one before, and how much light their faces get: small and among flat inks a face looks dull. */
-const SIZES = [[26 / W, 0.3], [0.25, 0.26], [0.5, 0.14]];
+/** Room round each cell. There is no black round his head (the user's "이제 머리나 몸에 이렇게 테두리 없게", 2026-12-25). */
+const PAD = 6, W = CELL + 2 * PAD;
+/** The sizes that are kept (a cell is a whole number of px in each: 26, 51, 74, 102) and how much light their faces get: small and among flat inks a face looks dull. */
+const SIZES = [[26 / W, 0.3], [0.25, 0.3], [74 / W, 0.26], [0.5, 0.18]];
+/**
+ * From far away he is taken from a size with more points than are seen (the user's "멀리서도 잘 보이게, 즉 화질", 2026-12-25): laid down turned and between the points of the screen, a picture
+ * of the very size is soft a second time. So many times as large at least, but no more than MANY
+ * times, or it would glitter; and what makes a face - eyes, brows, mouth - is drawn sharper on the small ones (crisp).
+ */
+const KEEN = 1.45, MANY = 2.4, CRISP = [0.7, 1.1, 1, 0.7];
+/** Which of the kept sizes for k device pixels to a unit; -1: none is large enough. */
+const levelOf = (k) => { let n = SIZES.findIndex((z) => k * KEEN <= z[0]); if (n < 0) n = SIZES.length - 1; while (n && SIZES[n][0] > MANY * k && SIZES[n - 1][0] >= k) n -= 1; return SIZES[n][0] >= k ? n : -1; };
 /** The place of cell i on a sheet, in cells. */
 const colOf = (i) => i % COLS, rowOf = (i) => Math.floor(i / COLS);
 /** So many heads are kept: two teams and some more. */
@@ -69,15 +77,23 @@ function later(fn, last = false) {
   const go = () => { const f = jobs.shift() || idle.shift(); try { if (f) f(); } catch (err) { console.error('[heads]', err); } if (jobs.length || idle.length) setTimeout(go, 4); else busy = false; };
   setTimeout(go, 0);
 }
-/** The shape of `src` in black, grown by r px to all sides. What is half seen through (loose hair) has no part in it, or it had a dark cloud. */
-function grown(src, r) {
-  const w = src.width, h = src.height, one = sheet(w, h), q = one.getContext('2d'); q.drawImage(src, 0, 0); q.globalCompositeOperation = 'destination-in'; for (let i = 0; i < 3; i++) q.drawImage(src, 0, 0); q.globalCompositeOperation = 'source-in'; q.fillStyle = INK; q.fillRect(0, 0, w, h);
-  const all = sheet(w, h), g = all.getContext('2d'); g.drawImage(one, 0, 0); for (let i = 0; i < 16; i++) g.drawImage(one, r * Math.cos((i * Math.PI) / 8), r * Math.sin((i * Math.PI) / 8));
-  return all;
+/**
+ * Lifts the small things of a picture: each point goes away from the mean of those round it, most in the middle tones, never on the edge against nothing (there it would get a rim).
+ * r = how far round (px), much = how strongly. A picture that may not be read stays as it is.
+ */
+function crisp(c, much, r) {
+  const w = c.width, h = c.height, g = c.getContext('2d', { willReadFrequently: true }); let img; try { img = g.getImageData(0, 0, w, h); } catch (err) { return; }
+  const d = img.data, n = w * h, l = new Float32Array(n), m = new Float32Array(n), o = new Float32Array(n), N = 2 * r + 1;
+  for (let i = 0; i < n; i++) l[i] = d[4 * i + 3] > 250 ? 0.3 * d[4 * i] + 0.59 * d[4 * i + 1] + 0.11 * d[4 * i + 2] : -1;
+  // (the mean in two goes, along the rows and down; a neighbour that is not there counts as the point itself)
+  for (let y = 0; y < h; y++) for (let x = r; x < w - r; x++) { const i = y * w + x; if (l[i] < 0) { m[i] = -1; continue; } let t = 0; for (let k = -r; k <= r; k++) t += l[i + k] < 0 ? l[i] : l[i + k]; m[i] = t / N; }
+  for (let y = r; y < h - r; y++) for (let x = r; x < w - r; x++) { const i = y * w + x; if (l[i] < 0) continue; let t = 0; for (let k = -r; k <= r; k++) { const v = m[i + k * w]; t += v < 0 ? l[i] : v; } o[i] = Math.max(-46, Math.min(34, (l[i] - t / N) * much)); }
+  for (let i = 0; i < n; i++) if (o[i]) { d[4 * i] += o[i]; d[4 * i + 1] += o[i]; d[4 * i + 2] += o[i]; }
+  g.putImageData(img, 0, 0);
 }
-/** The sheet at the size s (all of it, or the one cell `only`: then src is its row alone), each head with a fine dark seam that ends at the chin: his neck goes into the collar. */
-function bake(src, s, lit = 0, only = -1) {
-  const one = only >= 0, n = one ? 1 : COLS, m = one ? 1 : ROWS, w = W * s, wide = n * w, h = m * w, cw = src.width / COLS, ch = one ? src.height : src.height / ROWS, row = sheet(wide, h), q = row.getContext('2d'); q.imageSmoothingQuality = 'high';
+/** The sheet at the size s (all of it, or the one cell `only`: then src is its row alone), sharp = how much its small things are lifted. */
+function bake(src, s, lit = 0, only = -1, sharp = 0) {
+  const one = only >= 0, n = one ? 1 : COLS, m = one ? 1 : ROWS, w = W * s, wide = n * w, h = m * w, cw = src.width / COLS, ch = one ? src.height : src.height / ROWS, row = sheet(wide, h), q = row.getContext('2d', sharp ? { willReadFrequently: true } : undefined); q.imageSmoothingQuality = 'high';
   for (let i = one ? only : 0; i <= (one ? only : CELLS - 1); i++) q.drawImage(src, colOf(i) * cw, one ? 0 : rowOf(i) * ch, cw, ch, ((one ? 0 : colOf(i)) * W + PAD) * s, ((one ? 0 : rowOf(i)) * W + PAD) * s, CELL * s, CELL * s);
   if (lit) {
     // light on what is light: the face, hardly the hair, and not the neck, which belongs to the rest of his skin
@@ -90,14 +106,9 @@ function bake(src, s, lit = 0, only = -1) {
     }
     q.globalCompositeOperation = 'source-atop'; q.drawImage(o, 0, 0);
   }
-  // (the seam of a large one is made small: it is a shadow, and seventeen large pictures would hold up the match)
-  const t = Math.min(1, s), less = t < s ? sheet(n * W, m * W) : row; if (less !== row) { const z = less.getContext('2d'); z.imageSmoothingQuality = 'high'; z.drawImage(row, 0, 0, n * W, m * W); }
-  const pic = sheet(wide, h), g = pic.getContext('2d'), seam = grown(less, THIN * t), f = seam.getContext('2d'); f.globalCompositeOperation = 'destination-out';
-  for (let y = 0; y < m; y++) {
-    const fade = f.createLinearGradient(0, (y * W + PAD + CHIN - 14) * t, 0, (y * W + PAD + CHIN + 2) * t);
-    fade.addColorStop(0, 'rgba(0,0,0,0)'); fade.addColorStop(1, '#000'); f.fillStyle = fade; f.fillRect(0, y * W * t, seam.width, W * t);
-  }
-  g.imageSmoothingQuality = 'high'; g.drawImage(seam, 0, 0, pic.width, pic.height); g.drawImage(row, 0, 0);
+  if (sharp) crisp(row, sharp, s < 0.3 ? 1 : 2);
+  // (what is read back stays in the memory of the page: the picture that is drawn from belongs to the card)
+  let pic = row; if (sharp) { pic = sheet(wide, h); pic.getContext('2d').drawImage(row, 0, 0); }
   return { s, pic, made: [], at: one ? WHOLE : null, cells: [] };
 }
 
@@ -107,8 +118,7 @@ function half(src, s) { let one = src; for (let w = src.width / 2; w >= COLS * C
 /** A head whose edge is not known (yet): a plain egg. */
 const EGG = Array.from({ length: RAYS }, (_, k) => Math.hypot(58 * Math.cos((k * 2 * Math.PI) / RAYS), 76 * Math.sin((k * 2 * Math.PI) / RAYS)));
 /**
- * The edge of the head h in the view v: { x0, x1, y0 = where something is in its cell (the empty rest costs time too), tall, cut = the black
- * shape behind it, a little larger than it, with its neck and without }. A shape is filled in a fifth of the time a turned picture takes.
+ * The edge of the head h in the view v: { x0, x1, y0 = where something is in its cell (the empty rest costs time too) }.
  */
 function edgeOf(h, v, up = 0) {
   if (up && h.solid) return edgeUp(h, v, up);
@@ -116,7 +126,7 @@ function edgeOf(h, v, up = 0) {
   const A = h.far ? h.far[FROM[v]] : EGG, B = h.far ? h.far[TO[v]] : EGG, t = PART[v]; let x0 = 0, x1 = 0, y0 = 0;
   for (let k = 0; k < RAYS; k++) { const r = (FAR[k] = A[k] + (B[k] - A[k]) * t), x = r * COS[k], y = r * SIN[k]; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; }
   const all = !h.far;   // (nothing of him is cut off when his edge is not known)
-  return (h.edges[v] = { x0: all ? 0 : Math.max(0, PAD + AXIS + x0 - 9), x1: all ? W : Math.min(W, PAD + AXIS + x1 + 9), y0: all ? 0 : Math.max(0, PAD + MIDDLE + y0 - 9), tall: shape(END), cut: shape(CHIN + OUT) });
+  return (h.edges[v] = { x0: all ? 0 : Math.max(0, PAD + AXIS + x0 - 9), x1: all ? W : Math.min(W, PAD + AXIS + x1 + 9), y0: all ? 0 : Math.max(0, PAD + MIDDLE + y0 - 9) });
 }
 /** Rings of the solid: how far out, which side (0: the edge itself, 1: the front, 2: the back), and every how many rays there is a point. */
 const RINGS = [[1, 0, 1], [0.9, 1, 2], [0.9, 2, 2], [0.68, 1, 4], [0.68, 2, 4]];
@@ -145,7 +155,7 @@ function edgeUp(h, v, up) {
     }
   }
   let x0 = 0, x1 = 0, y0 = 0; for (let k = 0; k < RAYS; k++) { const x = FAR[k] * COS[k], y = FAR[k] * SIN[k]; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; }
-  const by = asideOf(v, p); return (h.edges[key] = { x0: Math.max(-by, PAD + AXIS + x0 - 9), x1: Math.min(W - by, PAD + AXIS + x1 + 9), y0: Math.max(0, PAD + MIDDLE + y0 - 9), tall: shape(END), cut: shape(Math.max(CHIN, chinOf(v, up)) + OUT) });
+  const by = asideOf(v, p); return (h.edges[key] = { x0: Math.max(-by, PAD + AXIS + x0 - 9), x1: Math.min(W - by, PAD + AXIS + x1 + 9), y0: Math.max(0, PAD + MIDDLE + y0 - 9) });
 }
 /** How many degrees to the right the view v is. */
 const degOf = (v) => (v >= GLAD ? v - GLAD - JOY_TO : v);
@@ -155,16 +165,7 @@ const AT = new Float64Array(3);
 /** Who tilts his head seen from the side would lean out of his cell: so far (units) the other way he is put in it. */
 const asideOf = (v, pitch) => (pitch ? 60 * Math.sin(degOf(v) / DEG) * Math.sin(pitch) : 0);
 // (plain loops: when two teams turn, fourteen of these are made in one picture)
-const COS = Float64Array.from({ length: RAYS }, (_, k) => Math.cos((k * 2 * Math.PI) / RAYS)), SIN = Float64Array.from({ length: RAYS }, (_, k) => Math.sin((k * 2 * Math.PI) / RAYS)), FAR = new Float64Array(RAYS), EX = new Float64Array(RAYS), EY = new Float64Array(RAYS);
-/** The round shape through the ends of the rays FAR, OUT further out, not below `low`. */
-function shape(low) {
-  const p = new Path2D(), n = RAYS - 1;
-  for (let k = 0; k < RAYS; k++) { const z = SIN[k], m = Math.min(FAR[k] + OUT, z > 0.05 ? (low - MIDDLE) / z : 999); EX[k] = m * COS[k]; EY[k] = m * z; }
-  p.moveTo((EX[n] + EX[0]) / 2, (EY[n] + EY[0]) / 2);
-  for (let k = 0; k < RAYS; k++) { const o = k < n ? k + 1 : 0; p.quadraticCurveTo(EX[k], EY[k], (EX[k] + EX[o]) / 2, (EY[k] + EY[o]) / 2); }
-  p.closePath(); return p;
-}
-
+const COS = Float64Array.from({ length: RAYS }, (_, k) => Math.cos((k * 2 * Math.PI) / RAYS)), SIN = Float64Array.from({ length: RAYS }, (_, k) => Math.sin((k * 2 * Math.PI) / RAYS)), FAR = new Float64Array(RAYS);
 const heads = new Map();
 const isSheet = (img) => img.naturalWidth > 0 && img.naturalWidth * ROWS === img.naturalHeight * COLS;
 /** The head of a player ('KH1'): { ready, sizes } - drawn as soon as it is ready -, or null when he has none. Asking fetches it. */
@@ -175,7 +176,7 @@ export function headOf(person) {
   const it = loadFace(person, 'turn', (ok) => {
     if (!ok || !isSheet(it.img)) { h.lost = true; return; }
     // (one size at a time: together they would hold up a phone)
-    const sizes = []; for (const [s, lit] of SIZES) { let less = null; later(() => { less = half(it.img, s); }); later(() => { sizes.push(bake(less, s, lit)); less = null; }); }
+    const sizes = []; for (const [s, lit] of SIZES) { let less = null; later(() => { less = half(it.img, s); }); later(() => { sizes.push(bake(less, s, lit, -1, CRISP[sizes.length])); less = null; }); }
     later(() => { h.sizes = sizes; h.done(); if (!h.solid) { h.sheet = it.img; later(() => solidify(h), true); } });
   });
   if (!it) return null;
@@ -207,7 +208,7 @@ function solidify(h) {
   } catch (err) { /* as above */ }
   h.sheet = h.body = null;
   // (a first one of each size for nothing, away from the match: the card is slow with what it has never seen)
-  if (h.solid) for (const l of h.sizes.slice(0, 2)) later(() => { const c = cellAt(l, 0); if (card && card.deep && !card.soft) between(h, 0, Math.round(W * l.s), c, c, lay3(0, 5, 0)); }, true);
+  if (h.solid) for (const l of h.sizes.slice(0, 3)) later(() => { const c = cellAt(l, 0); if (card && card.deep && !card.soft) between(h, 0, Math.round(W * l.s), c, c, lay3(0, 5, 0)); }, true);
 }
 /** Whether his head is still on its way: he has one, and it is neither here nor lost. */
 export const headComing = (person) => { const h = headOf(person); return !!h && !h.ready && !h.lost; };
@@ -290,7 +291,7 @@ const partOf = (i) => new Float32Array([colOf(i) / COLS, rowOf(i) / ROWS, 1 / CO
 const cellAt = (l, i) => l.cells[i] || (l.cells[i] = { pic: l.pic, at: partOf(i) });
 
 /** Small views in between are kept, so many bytes of them; the canvas of the oldest one is used again. */
-const MADE_MOST = 24e6, line = []; let bytes = 0;
+const MADE_MOST = 32e6, line = []; let bytes = 0;
 /** So many of them are made in one picture of the match; when more men turn at once, the others wait at the nearest degree there is. */
 const AT_ONCE = 3; let made = 0, madeAt = -1e9;
 function room() { const t = performance.now(); if (t - madeAt > PAUSE_MS) made = 0; if (made >= AT_ONCE) return false; made += 1; madeAt = t; return true; }
@@ -376,7 +377,7 @@ function takeLarge(h, v, k) {
 }
 /** Chooses it for k device pixels to a unit of the sheet: never shrunk to less than half and, when his large sheet is here, not blown up. */
 function choose(h, v, k) {
-  let l = h.sizes.find((o) => k <= o.s); if (!l) { if (takeLarge(h, v, k)) return; l = h.sizes[h.sizes.length - 1]; }
+  let l = h.sizes[levelOf(k)]; if (!l) { if (takeLarge(h, v, k)) return; l = h.sizes[h.sizes.length - 1]; }
   const p = isDeep(h) ? deepView(h, l, v) : PART[v] ? smallView(h, l, v) : null; if (p) { take(p, l.s, p.aside || 0, 0); return; }
   const i = nearest(v); take(l.pic, l.s, colOf(i) * W, rowOf(i) * W);
 }
@@ -399,13 +400,13 @@ export function aimHead(j, h, px) {
   // a short neck goes in behind the chin
   foot = CHIN + 3 + (END - CHIN - 3) * Math.max(0, Math.min(1, (len - 0.5) / 0.32));
   // up or down, in steps as fine as can be seen from here; the light stays where it is however he leans
-  let n = SIZES.findIndex((z) => near <= z[0]); if (n < 0) n = SIZES.length;
+  let n = levelOf(near); if (n < 0) n = SIZES.length;
   const p = !j.pitch || !h.solid || !card || !card.deep ? 0 : tilting() * (j.pitch > 0 ? MOST_UP * Math.tanh((j.pitch * DEG) / 24) : -MOST_DOWN * Math.tanh((-j.pitch * DEG) / 22));
   tip = j.tip = p ? stepOf(p, j.tip, FINELY[n]) : 0;
   if (tip < 0) foot = Math.max(foot, Math.min(END, chinOf(view, tip) + 4));
   lean = a; j.lean = stepOf(a * DEG, j.lean, LEANS); leans = lighting ? ((Math.round(j.lean / LEANS) % 12) + 12) % 12 : 0;
   edge = edgeNow(j, tip ? turnOf(view, n) : view);
-  sway = n > 1 && j.sway ? Math.max(-1, Math.min(1, j.sway)) * LOOSE : 0;
+  sway = n > 2 && j.sway ? Math.max(-1, Math.min(1, j.sway)) * LOOSE : 0;
 }
 /** His edge now. So many new tilted ones are made in one picture; the others keep theirs until the next, as long as it is not further off than this (degrees). */
 const RIMS_AT_ONCE = 5, RIM_OFF = 5; let rims = 0, rimAt = -1e9;
@@ -418,8 +419,6 @@ const rimOff = (j, v) => ((v >= GLAD) !== (j.rimV >= GLAD) ? 999 : Math.max(Math
 /** Loose hair: so far (units) its top is behind at most; it begins to move at this height, and bends a little on the way up. */
 const LOOSE = 6, HANGS = [74, 44];
 const lay = (c) => { c.save(); c.transform(ca * q, sa * q, -sa * q, ca * q, mx, my); };
-/** The black behind him, a little larger than his head: with it he stands off the grass as the rest of him does. */
-export function headEdge(c) { const e = edge; lay(c); c.fillStyle = INK; c.fill(foot > (CHIN + END) / 2 ? e.tall : e.cut); c.restore(); }
 /** Whether his neck is seen: then skin is in the opening of his shirt and a collar round it. */
 export const neckSeen = () => foot > CHIN + 14;
 /** The head itself. */
