@@ -79,7 +79,8 @@ export function goalHands(goals, over = false) {
   return ways[before % ways.length];
 }
 /** While he celebrates the picture is this near: so many metres round him alone, or round him and his mates; up = how far above his feet its middle is; push = nearer by this part a second; s = how heavy the camera is. */
-export const CELE_CAM = Object.freeze({ solo: Object.freeze({ w: 14.5, h: 11.5, up: 3 }), team: Object.freeze({ w: 19, h: 13.5, up: 2.8 }), push: 0.035, s: 0.34 });
+// (2026-12-26, the owner's "세레머니할떄 몸 클로즈업해서 하게": nearer still - his body fills most of the picture - and the camera is there sooner. Before: solo 14.5 x 11.5, team 19 x 13.5, s 0.34)
+export const CELE_CAM = Object.freeze({ solo: Object.freeze({ w: 10.4, h: 8.7, up: 3.1 }), team: Object.freeze({ w: 13.6, h: 10.2, up: 3 }), push: 0.03, s: 0.2 });
 /** The way from there to his face takes so long (s) before he has turned to us ... */
 export const PUSH_IN_S = 0.62;
 /** HYPERLAB before a goal: it begins `lead` s before he gets the ball, at most `most` s before his strike; from `strike` s before the strike on it runs at `slow` of life. */
@@ -149,7 +150,7 @@ class Show {
     this.teams = null; this.names = ['', '']; this.phase = ''; this.tick = NaN; this.seen = 0; this.tape = new Tape(); this.kick = 0;
     this.intro = null; this.goal = null; this.last = null; this.late = null; this.chipOff = 0; this.cutAt = null; this.time = 0; this.tried = 0;
     this.chance = null; this.shot = null; this.rests = 0; this.held = null; this.due = null; this.shown = false; this.heldN = 0; this.heldAt = -Infinity; this.pk = null; this.own = false; this.ways = {};
-    this.slowCount = { save: 0, miss: 0 };
+    this.slowCount = { save: 0, miss: 0 }; this.labN = 0;
     this.spin = Math.floor(Math.random() * 4);   // (a match has a story or two: they shall not begin with the same one in every match)
     if (!this.on) return;
     this.dir = new Director({ view, tape: this.tape, reduced, strap: (say, s) => this.strap(say, s), again: (e) => { view.cue(e); if (sound) sound.event(e); } });
@@ -366,7 +367,7 @@ class Show {
         const slow = { kind, s, from: c.from, rate: 0.45, at: x };
         const keep = c.moment === 'save', who = keep ? c.gk : c.by;
         if (this.view.preparePov && !this.reduced() && c.strike != null && c.strike >= this.tape.from &&
-            c.tick - c.strike <= 1.8 * TICK_HZ && ++this.slowCount[c.moment]) {
+            c.tick - c.strike <= 1.8 * TICK_HZ && ++this.slowCount[c.moment] && this.labTurn()) {
           const from = Math.max(this.tape.from, c.strike - 0.22 * TICK_HZ);
           const pov = { who, keep, strike: c.strike, side: right ? 1 : 0, from, to: c.tick };
           this.view.preparePov(pov);
@@ -465,7 +466,7 @@ class Show {
     if (g.again && !g.own && g.who >= 0 && !this.reduced() && this.view.preparePov && !g.checked && t >= 0) {
       g.checked = true;
       const shot = this.tape.events.findLast(e => e.tick <= g.tick && SHOTS.includes(e.name));
-      if (shot && shot.actor === g.who && g.tick - shot.tick < 1.8 * TICK_HZ && shot.tick - this.tape.from >= 0.9 * TICK_HZ) {
+      if (shot && shot.actor === g.who && g.tick - shot.tick < 1.8 * TICK_HZ && shot.tick - this.tape.from >= 0.9 * TICK_HZ && this.labTurn()) {
         // (the owner, 2026-12-25: "하이퍼랩은 공이 골대에 출렁이는것까지 보여줘", "세레머니하러 고개 돌릴떄 딱 끊어 느낌있게": the piece goes on while the net moves, and in its last moment he turns his head away)
         const to = g.tick + POV_NET.till * TICK_HZ;
         // (it begins when he gets the ball, a moment before: the owner's "하이퍼랩 공받는 거 부터", 2026-12-25. Not longer ago than POV_FROM.most, and at least as early as before)
@@ -527,6 +528,9 @@ class Show {
     }
     return { ...f, cam: eye.go({ x: m.x, y: m.y - 1.5, zoom: against ? close * 1.12 : close }, dt, against ? 0.6 : 0.42) };
   }
+
+  /** HYPERLAB comes every second time there is a moment for it - a goal, a save, a miss alike - beginning with the first (the owner, 2026-12-26: "하이퍼랩은 나올 상황 발생하면 2번중에 1번만"). */
+  labTurn() { return this.labN++ % 2 === 0; }
 
   /** Name, minute, assist, and what the goal meant. */
   tell(f, against) {

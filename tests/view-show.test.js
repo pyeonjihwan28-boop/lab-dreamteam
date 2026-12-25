@@ -204,11 +204,12 @@ test('eligible slow pieces choose the keeper for saves, shooter for misses',()=>
   view.preparePov=()=>{};
   show.tape.keep({...frameOf(createMatch({seed:3})),tick:300});
   const shot=(moment,strike=320)=>show.shots([['slow','both',1.6,'']],{by:1,gk:13,tick:348,strike,from:314,moment,e:{name:'miss'}})[0];
-  // (every one of them now, not every second: the owner's "HYPERLAB 거의 안나오는 거 수정해", 2026-12-25)
+  // (every second moment that could have it, from the first on, goals, saves and misses counted together: the owner's "하이퍼랩은 나올 상황 발생하면 2번중에 1번만", 2026-12-26)
   assert.equal(shot('save').pov.who,13);
-  assert.equal(shot('save').pov.who,13);
+  assert.ok(!shot('save').pov, 'the second time it is the plain slow piece');
   assert.equal(shot('miss').pov.who,1);
   assert.ok(!shot('miss',null).pov);
+  assert.ok(!shot('miss').pov); assert.equal(shot('save').pov.who,13);
 });
 console.log(`\n${n} passed, ${bad} failed`);
 if (bad) process.exitCode = 1;

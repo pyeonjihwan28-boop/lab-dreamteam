@@ -70,6 +70,8 @@ export function createPov({ venue = 'night', kits, teams, me = 0, reduced = () =
       state.hit = piece.strike === undefined || piece.keep ? -1 : (f.tick - piece.strike) / 60; state.joy = piece.turn !== undefined && goalAt === goalAt ? smooth((t - goalAt - 0.12) / 0.45) : 0; own.joy = state.joy; own.joyT = state.joy > 0 ? t - goalAt : 0; own.hit = state.hit;
       { const k = cut ? 1 : 1 - Math.exp(-dt / 0.5); way.x += (state.vx - way.x) * k; way.y += (state.vy - way.y) * k; }
       gazeOf(look, f, who, cut ? { x: m.wx0, y: m.wy0, z: HEAD.tall, a: m.a } : head, men.at, way, piece.strike === undefined ? null : { tick: piece.strike, side: piece.side }, piece.keep, Math.atan(w / 2 / eye.f), Math.atan(h / 2 / eye.f));
+      // (승부차기, before he has struck the ball: he stands behind it and looks at the goal, the ball at the lower edge of what he sees - reel.js stand)
+      if (piece.aim && piece.strike === undefined) { look.a = Math.atan2(PITCH.mid - m.wy0, (piece.side ? PITCH.w : 0) - m.wx0); look.p = -0.29; look.quick = 0; look.soft = 0; }
       // (the last moment of a goal: he turns his head away to run off, the way his body goes, and there the piece is cut: show.js POV_NET)
       // (2026-12-25: the piece goes on while he runs off to celebrate. His eyes leave the net and go where his body runs)
       if (piece.turn !== undefined && f.tick > piece.turn) {

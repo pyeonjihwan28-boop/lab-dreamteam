@@ -311,13 +311,22 @@ class Reel {
 
   /* ---------------------------------------------------------------- 승부차기 */
 
+  /** Is the 승부차기 seen through our man's eyes (then its ways are left and right)? */
+  get eyes() { return !this.reduced() && !!this.view.ctx; }
+
   stand(side, nth) {
     if (!this.st) { this.st = createMatch({ home: this.teams[0], away: this.teams[1], ai: [true, true] }); this.st.phase = 'pens'; this.st.pk = { n: 0, side, sc: [0, 0], log: [[], []], gd: 1, kd: 1, goal: 0 }; this.el.classList.add('is-pens'); }
     const st = this.st; toSpot(st, side, nth); st.pk.n += 1; this.base += 60;
     this.now = null; const now = performance.now();
-    const f = frameOf(st); f.pk = null; f.tick += this.base; this.view.setFrame(f); this.view.draw(now);
-    // (the ground is painted a little in every picture)
-    return this.run((t) => { this.view.draw(t); return !this.view.scenery.busy; });
+    const f = frameOf(st); f.pk = null; f.tick += this.base;
+    // (2026-12-26, the owner's "여기서 위아래말고 왼쪽 오른쪽으로": the kick is seen through the eyes of our man - who kicks it, or who keeps our goal - so that left is left on the screen.
+    //  The home side is ours: its man is st.ctl[0] either way. Where motion is reduced it stays the picture from above)
+    this.piece = this.eyes ? { who: st.ctl[0], side: side ? 0 : 1, keep: side === 1, aim: side === 0, from: f.tick } : null; if (this.piece) { f.pov = this.piece; f.povCues = []; }
+    this.stood = f; this.view.setFrame(f); this.view.draw(now);
+    // (the ground is painted a little in every picture, and so is what he sees of himself)
+    // (... but never for long: a face that does not come must not hold the kick up)
+    let since = -1;
+    return this.run((t) => { if (since < 0) since = t; if (this.piece && this.view.loadingPov) this.view.setFrame(f); this.view.draw(t); return (!this.view.scenery.busy && !(this.piece && this.view.loadingPov)) || t - since > 1600; });
   }
 
   kick(k, still = false) {
@@ -329,14 +338,15 @@ class Reel {
       // a kick past the post: the engine knows none, so the ball is sent there and the kick is neither in nor held
       if (k.miss && !off && pk.stage === 1) { off = true; pk.done = 1; pk.goal = 0; const fly = (up > 0 ? FIELD.w - st.ball.x : st.ball.x) / Math.abs(st.ball.vx || 1); st.ball.vy = (Math.sign(k.aim - 1 || 1) * 13.5) / fly; }
       const l = st.ev.list.filter((e) => e.n > before); if (off && st.tick - t0 === 30) l.push({ n: st.ev.n + 0.5, name: 'miss', tick: st.tick, actor: pk.kicker, other: pk.keeper, x: st.ball.x, y: st.ball.y, z: 1, power: 0.6, extra: 60 });
-      for (const e of l) { this.view.cue(e); this.sound.event({ ...e, n: 1e6 + st.tick }); }
+      for (const e of l) { this.view.cue(e); this.sound.event({ ...e, n: 1e6 + st.tick }); if (this.piece) { if (e.name === 'shot') this.piece.strike = e.tick + this.base; seen.push({ ...e, tick: e.tick + this.base }); } }
     };
-    if (still) { for (let i = 0; i < 1.2 * TICK_HZ; i++) one(); const f = frameOf(st); f.pk = null; f.tick += this.base; this.view.setFrame(f); this.view.draw(performance.now()); return Promise.resolve(); }
+    const seen = [], eyes = (f) => { if (this.piece) { f.pov = this.piece; f.povCues = seen.splice(0); } return f; };
+    if (still) { for (let i = 0; i < 1.2 * TICK_HZ; i++) one(); const f = frameOf(st); f.pk = null; f.tick += this.base; this.view.setFrame(eyes(f)); this.view.draw(performance.now()); return Promise.resolve(); }
     this.now = null;
     return this.run((now, dt) => {
       t += dt; while (b.tick < t0 + t * TICK_HZ) { a = b; one(); b = frameOf(st); }
       const f = { ...(a.tick === b.tick ? b : mixFrames(a, b, lim(1 - (b.tick - t0 - t * TICK_HZ) / (b.tick - a.tick), 0, 1))) }; f.tick += this.base; f.pk = null; f.phase = 'pens';
-      this.view.setFrame(f); this.view.draw(now);
+      this.view.setFrame(eyes(f)); this.view.draw(now);
       return t > 1.95;   // (the stroke of the shot has dried by then: nothing half gone stays in the still picture)
     });
   }

@@ -1269,7 +1269,9 @@ class Screen {
     const line = say || `${st.sudden ? '서든데스 · ' : ''}${st.no}번째 킥 · 찰 방향을 골라 주세요`;
     // the picture of the match, kept from kick to kick; where nothing can be drawn the goal from the front (then the aims are left and right)
     const kept = this.pens && this.pens.el, seen = !!kept || (this.pens === undefined && !!document.createElement('canvas').getContext && !!window.CanvasRenderingContext2D);
-    const aims = seen ? [['위', 'chev-left', 90], ['가운데', ''], ['아래', 'chev-left', -90]] : [['왼쪽', 'chev-left'], ['가운데', ''], ['오른쪽', 'chev-right']];
+    // (2026-12-26: the picture is seen through the kicker's eyes, reel.js stand - so the ways are left and right there too. Only with motion reduced it is still the picture from above, with up and down)
+    const above = seen && (this.pens ? !this.pens.eyes : !!this.app.reducedMotion);
+    const aims = above ? [['위', 'chev-left', 90], ['가운데', ''], ['아래', 'chev-left', -90]] : [['왼쪽', 'chev-left'], ['가운데', ''], ['오른쪽', 'chev-right']];
     box.hidden = false;
     box.innerHTML = `<div class="st-pk" id="st-pk-box">
       <p class="st-pk-h">승부차기</p>

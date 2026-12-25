@@ -35473,7 +35473,7 @@ __def("./version.js", function () {
 'use strict';
 // version.js - written by tools/stamp-version.mjs; do not edit by hand. The version of the files in game/
 // (update.js compares it with version.json on the server).
-const VERSION = '38bf4b2ca0dc';
+const VERSION = '6164cbf696a4';
 
 return { VERSION };
 });
@@ -40053,6 +40053,8 @@ function createPov({ venue = 'night', kits, teams, me = 0, reduced = () => false
       state.hit = piece.strike === undefined || piece.keep ? -1 : (f.tick - piece.strike) / 60; state.joy = piece.turn !== undefined && goalAt === goalAt ? smooth((t - goalAt - 0.12) / 0.45) : 0; own.joy = state.joy; own.joyT = state.joy > 0 ? t - goalAt : 0; own.hit = state.hit;
       { const k = cut ? 1 : 1 - Math.exp(-dt / 0.5); way.x += (state.vx - way.x) * k; way.y += (state.vy - way.y) * k; }
       gazeOf(look, f, who, cut ? { x: m.wx0, y: m.wy0, z: HEAD.tall, a: m.a } : head, men.at, way, piece.strike === undefined ? null : { tick: piece.strike, side: piece.side }, piece.keep, Math.atan(w / 2 / eye.f), Math.atan(h / 2 / eye.f));
+      // (승부차기, before he has struck the ball: he stands behind it and looks at the goal, the ball at the lower edge of what he sees - reel.js stand)
+      if (piece.aim && piece.strike === undefined) { look.a = Math.atan2(PITCH.mid - m.wy0, (piece.side ? PITCH.w : 0) - m.wx0); look.p = -0.29; look.quick = 0; look.soft = 0; }
       // (the last moment of a goal: he turns his head away to run off, the way his body goes, and there the piece is cut: show.js POV_NET)
       // (2026-12-25: the piece goes on while he runs off to celebrate. His eyes leave the net and go where his body runs)
       if (piece.turn !== undefined && f.tick > piece.turn) {
@@ -45774,7 +45776,8 @@ function goalHands(goals, over = false) {
   return ways[before % ways.length];
 }
 /** While he celebrates the picture is this near: so many metres round him alone, or round him and his mates; up = how far above his feet its middle is; push = nearer by this part a second; s = how heavy the camera is. */
-const CELE_CAM = Object.freeze({ solo: Object.freeze({ w: 14.5, h: 11.5, up: 3 }), team: Object.freeze({ w: 19, h: 13.5, up: 2.8 }), push: 0.035, s: 0.34 });
+// (2026-12-26, the owner's "세레머니할떄 몸 클로즈업해서 하게": nearer still - his body fills most of the picture - and the camera is there sooner. Before: solo 14.5 x 11.5, team 19 x 13.5, s 0.34)
+const CELE_CAM = Object.freeze({ solo: Object.freeze({ w: 10.4, h: 8.7, up: 3.1 }), team: Object.freeze({ w: 13.6, h: 10.2, up: 3 }), push: 0.03, s: 0.2 });
 /** The way from there to his face takes so long (s) before he has turned to us ... */
 const PUSH_IN_S = 0.62;
 /** HYPERLAB before a goal: it begins `lead` s before he gets the ball, at most `most` s before his strike; from `strike` s before the strike on it runs at `slow` of life. */
@@ -45844,7 +45847,7 @@ class Show {
     this.teams = null; this.names = ['', '']; this.phase = ''; this.tick = NaN; this.seen = 0; this.tape = new Tape(); this.kick = 0;
     this.intro = null; this.goal = null; this.last = null; this.late = null; this.chipOff = 0; this.cutAt = null; this.time = 0; this.tried = 0;
     this.chance = null; this.shot = null; this.rests = 0; this.held = null; this.due = null; this.shown = false; this.heldN = 0; this.heldAt = -Infinity; this.pk = null; this.own = false; this.ways = {};
-    this.slowCount = { save: 0, miss: 0 };
+    this.slowCount = { save: 0, miss: 0 }; this.labN = 0;
     this.spin = Math.floor(Math.random() * 4);   // (a match has a story or two: they shall not begin with the same one in every match)
     if (!this.on) return;
     this.dir = new Director({ view, tape: this.tape, reduced, strap: (say, s) => this.strap(say, s), again: (e) => { view.cue(e); if (sound) sound.event(e); } });
@@ -46061,7 +46064,7 @@ class Show {
         const slow = { kind, s, from: c.from, rate: 0.45, at: x };
         const keep = c.moment === 'save', who = keep ? c.gk : c.by;
         if (this.view.preparePov && !this.reduced() && c.strike != null && c.strike >= this.tape.from &&
-            c.tick - c.strike <= 1.8 * TICK_HZ && ++this.slowCount[c.moment]) {
+            c.tick - c.strike <= 1.8 * TICK_HZ && ++this.slowCount[c.moment] && this.labTurn()) {
           const from = Math.max(this.tape.from, c.strike - 0.22 * TICK_HZ);
           const pov = { who, keep, strike: c.strike, side: right ? 1 : 0, from, to: c.tick };
           this.view.preparePov(pov);
@@ -46160,7 +46163,7 @@ class Show {
     if (g.again && !g.own && g.who >= 0 && !this.reduced() && this.view.preparePov && !g.checked && t >= 0) {
       g.checked = true;
       const shot = this.tape.events.findLast(e => e.tick <= g.tick && SHOTS.includes(e.name));
-      if (shot && shot.actor === g.who && g.tick - shot.tick < 1.8 * TICK_HZ && shot.tick - this.tape.from >= 0.9 * TICK_HZ) {
+      if (shot && shot.actor === g.who && g.tick - shot.tick < 1.8 * TICK_HZ && shot.tick - this.tape.from >= 0.9 * TICK_HZ && this.labTurn()) {
         // (the owner, 2026-12-25: "하이퍼랩은 공이 골대에 출렁이는것까지 보여줘", "세레머니하러 고개 돌릴떄 딱 끊어 느낌있게": the piece goes on while the net moves, and in its last moment he turns his head away)
         const to = g.tick + POV_NET.till * TICK_HZ;
         // (it begins when he gets the ball, a moment before: the owner's "하이퍼랩 공받는 거 부터", 2026-12-25. Not longer ago than POV_FROM.most, and at least as early as before)
@@ -46222,6 +46225,9 @@ class Show {
     }
     return { ...f, cam: eye.go({ x: m.x, y: m.y - 1.5, zoom: against ? close * 1.12 : close }, dt, against ? 0.6 : 0.42) };
   }
+
+  /** HYPERLAB comes every second time there is a moment for it - a goal, a save, a miss alike - beginning with the first (the owner, 2026-12-26: "하이퍼랩은 나올 상황 발생하면 2번중에 1번만"). */
+  labTurn() { return this.labN++ % 2 === 0; }
 
   /** Name, minute, assist, and what the goal meant. */
   tell(f, against) {
@@ -46933,13 +46939,22 @@ class Reel {
 
   /* ---------------------------------------------------------------- 승부차기 */
 
+  /** Is the 승부차기 seen through our man's eyes (then its ways are left and right)? */
+  get eyes() { return !this.reduced() && !!this.view.ctx; }
+
   stand(side, nth) {
     if (!this.st) { this.st = createMatch({ home: this.teams[0], away: this.teams[1], ai: [true, true] }); this.st.phase = 'pens'; this.st.pk = { n: 0, side, sc: [0, 0], log: [[], []], gd: 1, kd: 1, goal: 0 }; this.el.classList.add('is-pens'); }
     const st = this.st; toSpot(st, side, nth); st.pk.n += 1; this.base += 60;
     this.now = null; const now = performance.now();
-    const f = frameOf(st); f.pk = null; f.tick += this.base; this.view.setFrame(f); this.view.draw(now);
-    // (the ground is painted a little in every picture)
-    return this.run((t) => { this.view.draw(t); return !this.view.scenery.busy; });
+    const f = frameOf(st); f.pk = null; f.tick += this.base;
+    // (2026-12-26, the owner's "여기서 위아래말고 왼쪽 오른쪽으로": the kick is seen through the eyes of our man - who kicks it, or who keeps our goal - so that left is left on the screen.
+    //  The home side is ours: its man is st.ctl[0] either way. Where motion is reduced it stays the picture from above)
+    this.piece = this.eyes ? { who: st.ctl[0], side: side ? 0 : 1, keep: side === 1, aim: side === 0, from: f.tick } : null; if (this.piece) { f.pov = this.piece; f.povCues = []; }
+    this.stood = f; this.view.setFrame(f); this.view.draw(now);
+    // (the ground is painted a little in every picture, and so is what he sees of himself)
+    // (... but never for long: a face that does not come must not hold the kick up)
+    let since = -1;
+    return this.run((t) => { if (since < 0) since = t; if (this.piece && this.view.loadingPov) this.view.setFrame(f); this.view.draw(t); return (!this.view.scenery.busy && !(this.piece && this.view.loadingPov)) || t - since > 1600; });
   }
 
   kick(k, still = false) {
@@ -46951,14 +46966,15 @@ class Reel {
       // a kick past the post: the engine knows none, so the ball is sent there and the kick is neither in nor held
       if (k.miss && !off && pk.stage === 1) { off = true; pk.done = 1; pk.goal = 0; const fly = (up > 0 ? FIELD.w - st.ball.x : st.ball.x) / Math.abs(st.ball.vx || 1); st.ball.vy = (Math.sign(k.aim - 1 || 1) * 13.5) / fly; }
       const l = st.ev.list.filter((e) => e.n > before); if (off && st.tick - t0 === 30) l.push({ n: st.ev.n + 0.5, name: 'miss', tick: st.tick, actor: pk.kicker, other: pk.keeper, x: st.ball.x, y: st.ball.y, z: 1, power: 0.6, extra: 60 });
-      for (const e of l) { this.view.cue(e); this.sound.event({ ...e, n: 1e6 + st.tick }); }
+      for (const e of l) { this.view.cue(e); this.sound.event({ ...e, n: 1e6 + st.tick }); if (this.piece) { if (e.name === 'shot') this.piece.strike = e.tick + this.base; seen.push({ ...e, tick: e.tick + this.base }); } }
     };
-    if (still) { for (let i = 0; i < 1.2 * TICK_HZ; i++) one(); const f = frameOf(st); f.pk = null; f.tick += this.base; this.view.setFrame(f); this.view.draw(performance.now()); return Promise.resolve(); }
+    const seen = [], eyes = (f) => { if (this.piece) { f.pov = this.piece; f.povCues = seen.splice(0); } return f; };
+    if (still) { for (let i = 0; i < 1.2 * TICK_HZ; i++) one(); const f = frameOf(st); f.pk = null; f.tick += this.base; this.view.setFrame(eyes(f)); this.view.draw(performance.now()); return Promise.resolve(); }
     this.now = null;
     return this.run((now, dt) => {
       t += dt; while (b.tick < t0 + t * TICK_HZ) { a = b; one(); b = frameOf(st); }
       const f = { ...(a.tick === b.tick ? b : mixFrames(a, b, lim(1 - (b.tick - t0 - t * TICK_HZ) / (b.tick - a.tick), 0, 1))) }; f.tick += this.base; f.pk = null; f.phase = 'pens';
-      this.view.setFrame(f); this.view.draw(now);
+      this.view.setFrame(eyes(f)); this.view.draw(now);
       return t > 1.95;   // (the stroke of the shot has dried by then: nothing half gone stays in the still picture)
     });
   }
@@ -58016,7 +58032,9 @@ class Screen {
     const line = say || `${st.sudden ? '서든데스 · ' : ''}${st.no}번째 킥 · 찰 방향을 골라 주세요`;
     // the picture of the match, kept from kick to kick; where nothing can be drawn the goal from the front (then the aims are left and right)
     const kept = this.pens && this.pens.el, seen = !!kept || (this.pens === undefined && !!document.createElement('canvas').getContext && !!window.CanvasRenderingContext2D);
-    const aims = seen ? [['위', 'chev-left', 90], ['가운데', ''], ['아래', 'chev-left', -90]] : [['왼쪽', 'chev-left'], ['가운데', ''], ['오른쪽', 'chev-right']];
+    // (2026-12-26: the picture is seen through the kicker's eyes, reel.js stand - so the ways are left and right there too. Only with motion reduced it is still the picture from above, with up and down)
+    const above = seen && (this.pens ? !this.pens.eyes : !!this.app.reducedMotion);
+    const aims = above ? [['위', 'chev-left', 90], ['가운데', ''], ['아래', 'chev-left', -90]] : [['왼쪽', 'chev-left'], ['가운데', ''], ['오른쪽', 'chev-right']];
     box.hidden = false;
     box.innerHTML = `<div class="st-pk" id="st-pk-box">
       <p class="st-pk-h">승부차기</p>
