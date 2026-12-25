@@ -90,6 +90,14 @@ export class PovHead {
     follow(this.wid, m.at ? 0 : smooth((m.v - 2.6) / 2.6), 4, dt); if (cut) this.wid[0] = 0;
     if (this.lids >= 0) { this.lids += dt; const t = this.lids / HEAD.lids; this.lid = t >= 1 ? 0 : t < 0.38 ? smooth(t / 0.38) : 1 - smooth((t - 0.5) / 0.5); if (t >= 1) this.lids = -1; } else this.lid = 0;
     this.a = this.yaw[0]; this.p = this.pit[0]; this.r = this.rol[0]; this.wide = this.wid[0];
+    // (nobody holds his head as still as a tripod: he breathes; and when the net takes the ball his eyes are on it, the picture goes a little nearer and shakes once.
+    //  The owner's "하이퍼모션 더 자연스럽게", 2026-12-25)
+    this.T = cut ? 0 : (this.T || 0) + dt;
+    if (!m.calm) {
+      const T = this.T, s = m.since >= 0 ? m.since : -1, hit = s >= 0 ? Math.exp(-s * 5.5) : 0;
+      this.a += 0.0042 * Math.sin(1.9 * T) + 0.0024 * Math.sin(4.3 * T + 1.2); this.p += 0.0036 * Math.sin(1.45 * T + 0.7) + 0.011 * hit * Math.sin(s * 31);
+      this.r += 0.006 * Math.sin(1.1 * T + 2) + 0.013 * hit * Math.sin(s * 37 + 1); if (s >= 0) this.wide -= 1.15 * smooth(s / 0.55);
+    }
     this.x = this.pos[0][0] - Math.sin(this.a) * side; this.y = this.pos[1][0] + Math.cos(this.a) * side; this.z = this.pos[2][0] + up;
     return this;
   }

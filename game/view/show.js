@@ -82,6 +82,9 @@ export function goalHands(goals, over = false) {
 export const CELE_CAM = Object.freeze({ solo: Object.freeze({ w: 14.5, h: 11.5, up: 3 }), team: Object.freeze({ w: 19, h: 13.5, up: 2.8 }), push: 0.035, s: 0.34 });
 /** The way from there to his face takes so long (s) before he has turned to us ... */
 export const PUSH_IN_S = 0.62;
+/** A speed that changes at k s glides there over RAMP_S: how much of the time r counts for the new speed (0 before, r - k long after). */
+export const RAMP_S = 0.24;
+export const ramp = (r, k, w = RAMP_S) => { const u = Math.max(0, Math.min(1, (r - k) / w + 0.5)); return w * (u * u * u - (u * u * u * u) / 2) + Math.max(0, r - k - w / 2); };
 /** So long before his photo the pitch round him begins to get darker (match-view.js dusk). */
 export const DUSK_S = 0.45;
 /** HYPERLAB after a goal: the ball is in the net `hit` s after the goal, the piece ends `till` s after it and runs at `rate` of life from the net on; in its last `turn` s on the screen he turns his head away. */
@@ -557,7 +560,8 @@ class Show {
         this.titled(this.time + (R.first - r) * 1000, 'hyperlab', { form: 'short', small: R.label });
       }
     }
-    const tick = Math.min(R.end, r < R.first ? R.from + r * R.fast * TICK_HZ : R.mid && r >= R.first + R.mid ? R.net + (r - R.first - R.mid) * POV_NET.rate * TICK_HZ : R.slow + (r - R.first) * R.rate * TICK_HZ);
+    // (through his eyes the film does not change its speed at once: it glides from one speed to the next)
+    const tick = Math.min(R.end, R.mid ? R.from + (r * R.fast + (R.rate - R.fast) * ramp(r, R.first) + (POV_NET.rate - R.rate) * ramp(r, R.first + R.mid)) * TICK_HZ : r < R.first ? R.from + r * R.fast * TICK_HZ : R.slow + (r - R.first) * R.rate * TICK_HZ);
     const q = this.tape.frame(tick);
     if (!q) return f;
     const events = this.tape.told(R.at, tick);

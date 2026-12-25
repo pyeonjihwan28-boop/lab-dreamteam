@@ -65,7 +65,7 @@ export function createPov({ venue = 'night', kits, teams, me = 0, reduced = () =
       if (cut || dt > 0 || fresh) men.roll(cut ? 0 : dt);
       for (const ev of cues) { place.cue(ev, (ev.tick - start) / 60, fly); if (ev.name === 'net') goalAt = t; } cues.length = 0; fly.vx = f.ball.vx; fly.vy = f.ball.vy; fly.vz = f.ball.vz;   // (how it flew before the net took hold of it)
       // his body first: where his head is comes from it, and his head is where we see from
-      men.body(m, eye); const p = f.players[who]; state.x = m.wx0; state.y = m.wy0; state.vx = p.vx / U; state.vy = p.vy / U; state.dir = m.a; state.v = m.act && m.act.kind === 'cheer' ? m.v / UNIT : Math.hypot(state.vx, state.vy); state.ph = m.ph; state.calm = reduced();
+      men.body(m, eye); const p = f.players[who]; state.x = m.wx0; state.y = m.wy0; state.vx = p.vx / U; state.vy = p.vy / U; state.dir = m.a; state.v = m.act && m.act.kind === 'cheer' ? m.v / UNIT : Math.hypot(state.vx, state.vy); state.ph = m.ph; state.calm = reduced(); state.since = goalAt === goalAt ? t - goalAt : -1;
       { const k = cut ? 1 : 1 - Math.exp(-dt / 0.5); way.x += (state.vx - way.x) * k; way.y += (state.vy - way.y) * k; }
       gazeOf(look, f, who, cut ? { x: m.wx0, y: m.wy0, z: HEAD.tall, a: m.a } : head, men.at, way, piece.strike === undefined ? null : { tick: piece.strike, side: piece.side }, piece.keep, Math.atan(w / 2 / eye.f), Math.atan(h / 2 / eye.f));
       // (the last moment of a goal: he turns his head away to run off, the way his body goes, and there the piece is cut: show.js POV_NET)
