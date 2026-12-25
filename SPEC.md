@@ -3469,6 +3469,8 @@ MOM 티켓 1,500 in its DEC-0014 section).
   first picture waits in the dark for his head, 2.5 s at most (`HEAD_WAIT`), so that he has it from his first step on; the entrance of a pack goes at 0.74 of the
   speed of the draft (`PACK_PACE`, the user's "팩 애니메이션 좀 느리게").
 - 2026-12-23 The men of the computer (친선 경기 against 컴퓨터) have the heads and the names of seven players who are not in my team (`faces.js cpuFaces`, id `cpu2:KH3`): the user's "상대 얼굴도 경기시에 되게". Other rivals are cards and have their own.
+- 2026-12-25 The players on the cards keep the mouth shut (the user's "선수 카드 사진은 입을 다물고 있게"): `men/` drawn again, nothing else of the cards changed.
+- 2026-12-25 The user: "키퍼아닌 애가 키퍼하는 듯 상대 AI가 포지션 경계가 없는 문제". `cpuFaces` now picks by position (a keeper in goal and only there, the others in their own line while there are enough). `live-shape.js` SHAPE: `mouth`/`mouthW` (the ground in front of our goal is the keeper's, but for a man who has his opponent there), `lane`/`laneBy`/`follow` (pressing, covering and marking go to the man of that lane; a marker hands his man over), the man who waits up front stays on his side. Measured over 12 matches of the computer against itself: outfield men in the goal mouth 1.4 % -> 0.3 % of a defender's time, wide midfielders on the wrong side 16 % -> 7 %, goals a match 3.5 -> 3.4.
 - 2026-12-23 Shift and the dribble (the user's "shift 누르는거 처리되는데 드리블 안되는 경우"): the press of the run key is one dribble and waits (`live-move.js
   GO_KEPT_S`): while the key is down and 0.35 s after, it begins as soon as an opponent is there to be passed, the wait of the last dribble is over
   and he has the ball under control. A kick or the lost ball ends the waiting. Before, it counted only in the very tick of the press.
@@ -3500,7 +3502,7 @@ MOM 티켓 1,500 in its DEC-0014 section).
   - A white shirt stands under white where the light is as usual, so that its folds are seen (`dye`, `pale`); stripes go a little with the folds. The number in the strap has the colour of the shirt he wears, a keeper's too.
   - Where the score lies over the stage (a phone held sideways) he is framed in what is free below it (`cover` of the match view, `top` in `placeOf`).
   - The pictures of a story that is told or on its way are not let go, however long the match is stopped (`show.js keep`); a shot whose pictures are gone all the same is left out: never the little man of the match drawn
-    large. A file that did not come is asked for again after 15 s (`AGAIN`), not in every picture. In a short shot he is near sooner; after a penalty the shot is 1.15 s long.
+    large. A file that did not come is asked for again after 15 s (`AGAIN`), not in every picture. In a short shot (after a penalty) he is near sooner.
   - A key in the end scene ends all of it: no blade and no best man behind the result.
   - Behind him: this ground, painted small once per shot, softened and darkened by the canvas itself. A sheet is unpacked in a worker and let go some seconds after it was seen; at most three are kept.
   - The replay's blade covers every change of picture, to the close-up and back, in the matches one plays and in the scenes; with motion reduced there is a plain cut. Without a sheet there is no close-up of that man.

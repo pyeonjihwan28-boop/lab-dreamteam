@@ -1,5 +1,5 @@
 {
- "v": "8fa57c567c33",
+ "v": "012e98462244",
  "files": [
   "MOTION-CREDITS.txt",
   "TABLER-LICENSE.txt",
@@ -110,6 +110,7 @@
   "view/actors.js",
   "view/between.js",
   "view/camera.js",
+  "view/closeup-step.js",
   "view/closeup.js",
   "view/direct.js",
   "view/faces-act.js",

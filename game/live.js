@@ -33,7 +33,7 @@ import { BET_CHOICES, cleanBet, createCalls, createSession, createPractice } fro
 import { tabler } from './tabler.js';
 import { ET_SECONDS, N, PK_PICK_S, minuteOf, liveResult, liveTeam, cleanLabel } from './live-sim.js';
 import { bestPlayer } from './live-stats.js';
-import { LAB } from './data.js';
+import { FORMATIONS, LAB } from './data.js';
 import { MatchInput, HOLD_MS } from './live-input.js';
 import { feltOf, padMenus, rumble } from './live-pad.js';
 import { PLANS, planSay } from './live-tactics.js';
@@ -537,7 +537,7 @@ class LiveScreen {
     } else if (this.practice) {
       // the computer's team: my own formation, strength and 플레이스타일, so the match is level
       // (its men are players who are not in mine, by head and by name: the user's "상대 얼굴도 경기시에 되게", "선수 이름 사용", 2026-12-23)
-      const heads = cpuFaces(team.players.map((p) => p.person), N);
+      const heads = cpuFaces(team.players.map((p) => p.person), FORMATIONS[team.formation].slots.map((s) => s.pos), Math.random, (id) => (app.db.personById[id] || {}).pos);
       const rival = { name: '컴퓨터', formation: team.formation, players: team.players.map((p, i) => ({ id: heads[i] ? `cpu${i}:${heads[i]}` : `cpu${i}`, person: p.person, name: (app.db.personById[heads[i]] || {}).name || `컴퓨터 ${i + 1}`, pos: p.pos, ovr: p.ovr })) };
       warmHeads(rival.players);
       this.session = createPractice({ ...common, rival, rivalName: '컴퓨터', level: L.settingLevel(app.save) });

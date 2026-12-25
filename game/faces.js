@@ -21,11 +21,22 @@ export const faceURL = (person, kind = 'small') => { const f = hasFace(person) ?
  * wears the head of one of the players ('cpu2:KH3', cpuFaces()).
  */
 export const personOf = (cardId) => { const s = String(cardId || ''), m = /^([A-Z]{2})[A-Z0-9]*-(\d)$/.exec(s) || /^cpu\d+:([A-Z]{2})(\d)$/.exec(s); return m ? m[1] + m[2] : ''; };
-/** n players who are not among `mine` (persons), in another order every time (rnd = 0 .. 1): the heads of the computer's men. */
-export function cpuFaces(mine, n = 7, rnd = Math.random) {
+/** Who else plays there when nobody of a line is left. */
+const NEAR = { GK: ['GK'], DF: ['DF', 'MF', 'FW'], MF: ['MF', 'DF', 'FW'], FW: ['FW', 'MF', 'DF'] };
+/**
+ * The computer's men: players who are not among `mine` (persons), others every time (rnd = 0 .. 1). want = how many, or the positions of the
+ * places; then posOf(person) says where he plays, and a keeper stands in goal and nobody else does (the user's "키퍼아닌 애가 키퍼하는 듯", 2026-12-25).
+ */
+export function cpuFaces(mine, want = 7, rnd = Math.random, posOf = null) {
   const l = Object.keys(FACES).filter((p) => !mine.includes(p));
   for (let i = l.length - 1; i > 0; i--) { const k = Math.floor(rnd() * (i + 1)); [l[i], l[k]] = [l[k], l[i]]; }
-  return l.slice(0, n);
+  if (!Array.isArray(want)) return l.slice(0, want);
+  const out = want.map(() => ''), take = (i, k) => { if (k >= 0) [out[i]] = l.splice(k, 1); };
+  // first everybody in his own position, then the nearest line, a keeper outside his goal (or a man in it) only when there is nobody else
+  want.forEach((pos, i) => take(i, l.findIndex((p) => posOf(p) === pos)));
+  want.forEach((pos, i) => { for (const near of NEAR[pos] || []) if (!out[i]) take(i, l.findIndex((p) => posOf(p) === near)); });
+  want.forEach((pos, i) => { if (!out[i]) take(i, 0); });
+  return out;
 }
 
 const got = new Map();

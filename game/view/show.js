@@ -25,7 +25,7 @@ const FACE = Object.freeze({ w: 8, h: 7.2, under: 1.1 });
 /** ... with one of the beaten seen from near, from `lost` on. */
 export const END_S = Object.freeze({ all: 2.3, best: 3.2, lost: 1.25 });
 /** 연장전: so long (s) the main man before the picture is wide again. 승부차기: so long after a kick is in or held whom it belongs to is seen, and till when at most. */
-export const TOLD_S = Object.freeze({ extra: 1.3, pens: 0.5, kick: 1.15 });
+export const TOLD_S = Object.freeze({ extra: 1.3, pens: 0.5, kick: 0.85 });
 /** The last seconds of a close match are counted from here on. */
 const COUNT_FROM = 10;
 const CHIP_S = 1.4;
