@@ -110,7 +110,7 @@ test('the end: its best man, a result once, and any key cuts it short', () => {
   for (const cut of [false, true]) {
     const s = run(goalSeed, () => {}); let done = 0, now = 1e6, frames = 0, tick = 0;
     s.show.end({ score: s.st.score.slice(), win: s.st.win, pk: null, stats: statsOf(s.st) }, () => { done += 1; });
-    while (!done && frames < 1200) { const q = s.queue.splice(0); assert.ok(q.length); now += 1000 / 60; for (const f of q) f(now); frames += 1; assert.ok(s.view.f.tick >= tick); tick = s.view.f.tick; if (cut && frames === 60) s.win.on.keydown({ key: 'a' }); }
+    while (!done && frames < 1200) { const q = s.queue.splice(0); assert.ok(q.length); now += 1000 / 60; for (const f of q) f(now); frames += 1; if (!s.view.f.looks || s.view.f.cam.on === undefined) { assert.ok(s.view.f.tick >= tick); tick = s.view.f.tick; } if (cut && frames === 60) s.win.on.keydown({ key: 'a' }); }
     assert.equal(done, 1); assert.ok(cut ? frames <= 61 : Math.abs(frames / 60 - END_S.all - END_S.best) < 0.2, `${frames / 60} s`);
     assert.ok(!s.win.on.keydown); s.show.destroy();
   }

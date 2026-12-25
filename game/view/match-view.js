@@ -179,7 +179,12 @@ class MatchView {
    * The camera says what shows: as much of the pitch as CAM on a screen with room, less on a small one, where the men would be
    * ants. The picture stays inside the world.
    */
-  look(f, now) { const s = this.size(); this.see = this.camera.follow(f, now, s.w, s.h); }
+  look(f, now) { const s = this.size(); this.see = this.camera.follow(f.cam && f.cam.on >= 0 ? { ...f, cam: this.onHead(f.cam) } : f, now, s.w, s.h); }
+  /** A story whose picture stands by the head of a man: cam = { on (the man), shot (its number: a new one is a cut), side, up (m from his head to the middle), zoom }. It breathes less than he does. */
+  onHead(c) {
+    const h = this.headOf(c.on), a = this.anchor && this.anchor.shot === c.shot ? this.anchor : (this.anchor = { shot: c.shot, ...h }), e = 1 - Math.exp(-this.dt / 260);
+    a.x += (h.x - a.x) * e; a.y += (h.y - a.y) * e; return { x: a.x + c.side, y: a.y + c.up, zoom: c.zoom };
+  }
   /** How much of the pitch the box shows at the usual distance: { w, h } in metres. */
   size() { return this.W && this.H ? { w: this.W / this.k0, h: this.H / this.k0 } : { w: CAM.w, h: CAM.h }; }
   /** For a story: where the picture stands now, as a `cam` { x, y, zoom }; where it will stand when the match itself is shown at the frame f; and where man i is drawn. */

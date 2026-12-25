@@ -153,6 +153,8 @@
 .sh-score { padding-left: clamp(8px, 1.3cqw, 18px); font: 800 clamp(28px, 4cqw, 48px)/1 var(--f-label); white-space: nowrap; }
 .sh-score i { padding: 0 .12em; color: #8a8a8a; font-style: normal; }
 .sh-strap[data-kind="goal"] { border-color: var(--gold); }
+/* (the name under a face is smaller than that of a goal) */
+.sh-strap[data-kind="cut"] .sh-who b { font-size: clamp(17px, 2.1cqw, 25px); }
 .sh-strap[data-kind="goal"] em { color: var(--gold); }
 .sh-strap[data-kind="against"] { border-color: #7c7c7c; background: rgba(18, 18, 18, .86); }
 .sh-strap[data-kind="against"] em, .sh-strap[data-kind="lost"] b { color: #b3b3b3; }
@@ -194,6 +196,7 @@
 
 /* the best man */
 .sh-best { position: absolute; right: clamp(10px, 7cqw, 90px); top: 50%; width: min(46cqw, 400px); padding: clamp(10px, 3cqh, 24px) clamp(12px, 2cqw, 26px); border-radius: 12px; border-top: 4px solid var(--gold); background: rgba(18, 18, 18, .92); box-shadow: var(--shadow-2); transform: translateY(-50%); }
+.sh-best.is-left { right: auto; left: clamp(10px, 7cqw, 90px); }
 .sh-best > p { color: var(--gold); font: 800 clamp(13px, 1.4cqw, 16px)/1.35 var(--f-body); }
 .sh-best h3 { display: flex; align-items: center; gap: 10px; margin: 4px 0; font: 900 clamp(20px, 3.2cqw, 36px)/1.2 var(--f-body); }
 .sh-best h3 b { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -233,6 +236,7 @@
   .sh-side.is-away { right: 5px; }
   .sh-side li { font-size: 13px; line-height: 1.26; }
   .sh-best { right: 8px; width: 52cqw; }
+  .sh-best.is-left { right: auto; left: 8px; }
   .sh-skip { top: 11px; bottom: auto; }
   .sh-place { left: 8px; padding-inline: 11px; transform: none; animation: none; }
   .sh-best dl { gap: 12px; }

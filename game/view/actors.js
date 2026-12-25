@@ -356,11 +356,22 @@ export class Actors {
     for (const m of this.men) if (m.late && (cut || f.phase === 'ready' || m.unseen)) m.dress();
     if (!cut && dt === 0) return;
     this.celebrate(f, dt, cut);
+    this.pose(f);
     this.ball.to = f.ball.owner < 0 && f.ball.to >= 0 ? f.ball.to : -1;     // whose pass it is
     this.space(f, dt, cut);
     for (const m of this.men) this.move(m, f, dt, cut);
     this.follow(f, dt, cut);
     for (const m of this.men) this.finish(m, f, dt, cut);
+  }
+
+  /**
+   * Whom a close-up shows (view/direct.js): f.looks = [{ i, a (where on the plan he looks), mood: 'joy' | 'hope' | 'regret' | 'focus' | '' }]. He looks there whatever the ball does.
+   * THE PLACE FOR HIS FACE: `m.mood` is what he feels while he is seen from near, '' for everybody else.
+   */
+  pose(f) {
+    if (!f.looks && !this.posed) return;
+    for (const m of this.posed || []) { m.stare = null; m.mood = ''; }
+    this.posed = f.looks ? f.looks.map((l) => { const m = this.men[l.i]; m.stare = clamp(wrap(l.a - m.a), -1.25, 1.25); m.mood = l.mood; return m; }) : null;
   }
 
   /* ---------------------------------------------------------------- where they stand on the picture */
@@ -561,8 +572,8 @@ export class Actors {
       // (whose ball was won by a tackle goes down every other time)
       m.left = br > 0; if (f.events.some((e) => e.name === 'steal' && e.extra === 1 && e.other === m.i && f.tick - e.tick < 8 && e.n % 2)) m.name = 'tumble';
     }
-    if (act.kind === 'cheer') m.name = this.joy(m, f, act.v || 0);
-    if (act.kind === 'sad') m.name = m.gk ? 'sit' : ['hips', 'head', 'bent', 'slump'][(hash(`sad${f.goals.length}`) + m.i) % 4];
+    if (act.kind === 'cheer') m.name = act.as || this.joy(m, f, act.v || 0);
+    if (act.kind === 'sad') m.name = act.as || (m.gk ? 'sit' : ['hips', 'head', 'bent', 'slump'][(hash(`sad${f.goals.length}`) + m.i) % 4]);
     m.wasLeft = m.left;
     if (act.kind === 'dive') {
       // the way he goes, but laid out on the picture: along our line of sight a man who flies is only a head, so he lies no steeper than
@@ -683,7 +694,7 @@ export class Actors {
     if (legs) m.reach(p, dt); else m.drop = 0;
     for (const s of [LEFT, RIGHT]) if (taken[s]) { const o = FOOT[s], ft = m.feet[s]; ft.f = p[o[0]]; ft.r = p[o[1]]; ft.z = p[o[2]]; ft.h = p[o[3]]; ft.y = p[o[4]]; }
     this.gloves(m, f, act, u, dt, cut);
-    m.j.glad = kind === 'cheer' ? 1 : 0;
+    m.j.glad = kind === 'cheer' || m.mood === 'joy' ? 1 : 0;
     solve(p, m.x + m.shx, m.y + m.shy, m.a, m.j, { tall: m.look.tall, wide: m.look.wide, hands: m.handW > 0.01 ? m.hands : null });
     m.poise(dt, act, u, air, this.reduced());
     if (KICKS.has(kind)) this.bring(m, act, u, m.left ? JOINT.LT : JOINT.RT, BALL_R + 0.12); else if (kind === 'header') this.bring(m, act, u, JOINT.HEAD, BALL_R + 0.5);

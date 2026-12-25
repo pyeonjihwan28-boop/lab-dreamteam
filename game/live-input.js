@@ -83,6 +83,7 @@ export class MatchInput {
    *   device(kind, names)?       'keys' | 'touch' | 'pad' is in use from now on, and what its buttons are called (namesOf)
    *   away()?                    the window lost the keyboard, or the page is not seen any more
    *   turned()?                  the pitch is drawn turned by so many quarters, clockwise (an upright phone: 3, my attack runs up)
+   *   stir()?                    any key, finger or button went down, whatever it is for
    *   story()                    something is told that any key or touch may cut short (view/show.js): it is 건너뛰기 then
    */
   constructor(root, win, host) {
@@ -125,7 +126,7 @@ export class MatchInput {
     on(doc, 'visibilitychange', () => { if (doc.hidden) this.leave(); else this.gone = false; });
     on(this.win, 'blur', () => this.leave());
     on(this.win, 'focus', () => { this.gone = false; });
-    on(this.root, 'pointerdown', (e) => { this.gone = false; if (e.pointerType === 'touch') this.use('touch'); if (host.on()) this.skip(); });
+    on(this.root, 'pointerdown', (e) => { this.gone = false; if (e.pointerType === 'touch') this.use('touch'); if (host.on()) { this.ask('stir'); this.skip(); } });
 
     // every finger is its own: what it holds is let go by itself, wherever it leaves the screen
     const hold = (el, down, up, move) => {
@@ -182,6 +183,7 @@ export class MatchInput {
     }
     if (fresh) {
       this.gone = false;
+      this.ask('stir');
       host.first();
       this.use('keys');
       if ((what === 'kick' || e.code === 'Enter') && this.ask('ok')) { e.preventDefault(); return; }
@@ -265,6 +267,7 @@ export class MatchInput {
     if (still) return;
     const went = g.down & ~was, gone = was & ~g.down, far = Math.hypot(g.stick.x, g.stick.y) > 0.3;
     if (went || far) this.use('pad', g.pad.id);
+    if (went || (far && !this.far)) this.ask('stir'); this.far = far;
     if (went) { host.first(); if (went & ~(1 << PAD.START)) this.skip(); }
     for (let n = 0; n < 16; n++) { if ((went >> n) & 1) this.button(n, true); else if ((gone >> n) & 1) this.button(n, false); }
     // 승부차기: a stick that was at rest and is pushed up or down now has chosen

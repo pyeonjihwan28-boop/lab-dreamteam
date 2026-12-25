@@ -3422,3 +3422,17 @@ MOM 티켓 1,500 in its DEC-0014 section).
 - 2026-12-23 Shift and the dribble (the user's "shift 누르는거 처리되는데 드리블 안되는 경우"): the press of the run key is one dribble and waits (`live-move.js
   GO_KEPT_S`): while the key is down and 0.35 s after, it begins as soon as an opponent is there to be passed, the wait of the last dribble is over
   and he has the ball under control. A kick or the lost ball ends the waiting. Before, it counted only in the very tick of the press.
+- 2026-12-25 The broadcast (`view/direct.js`, the user's "실제 축구 중계 처럼 선수 얼굴이나 경기화면 보여주고 클로즈업"): one director says what is seen while the ball rests:
+  a face (head and chest), a man from the knees up, two men, the stand, a slow piece of the match again; hard cuts between them, a slow push in inside them, a strap with name and
+  what he did. Whoever is shown stands three quarters to us, with room over his head and where he looks to, and nobody else is cut by the edge. `WAYS` has the ways to tell a moment; never the
+  same twice running.
+  - Played by hand (연습, 친선 against 컴퓨터, 경기장): while the ball is played the picture stays the match, always. After a great save, a big chance missed or the wood (`worthOf` >= `GREAT`) the match
+    waits when within 8 s a keeper has the ball in his hands: at most 1.75 s of story and 0.7 s of the wide picture, which runs up to the point where it waits. Not oftener than every 25 s of the
+    match, 5 times at most, not in its first 4 s nor its last 16 s, and not when a key went down in the last 0.3 s or a kick is being gathered. Any key, a direction too, any finger or button ends it at
+    once; the ball is live 0.4 s later. `createPractice().hold(ms)`: no step is made meanwhile, 2.7 s at the longest whatever the picture does; the same seed stays the same match.
+  - Two people: nothing waits. Told only in stops that are there anyway: 연장전 (1.3 s the main man, or he who made it level; then wide), 승부차기 (after each kick whom it belongs to, from 0.5 s after
+    it until it is shown; never over the choice), the end (one of the beaten from 1.25 s on, then the best man, nearer than before and with his face to us).
+  - Scenes that play by themselves (`reel.js`): every other build-up begins near the man on the ball (1.3 s, wide again at least 2 s before the moment, or at once when the ball gets away); after a save, a miss
+    or the wood one or two shots; now and then the other side of a goal; between the halves the stand with the score. A touch or a key goes on.
+  - A save or a miss is looked for whose rebound does not go in while the scene still runs (`reel.js search`): a goal the stored match knows nothing of was seen before.
+  - The game has no throw-in, corner, foul, free kick, half time or substitution: nothing is told of them.

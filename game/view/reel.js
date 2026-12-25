@@ -14,7 +14,7 @@ import { FIELD, N, STOPS, TICK_HZ, createMatch, frameOf, liveTeam, mixFrames, st
 import { createMatchSound, sceneOf } from '../snd/match-sound.js';
 import { KIT, kitColor } from './figure.js';
 import { KITS, createMatchView } from './match-view.js';
-import { GOAL_S, createShow } from './show.js';
+import { GOAL_S, Glide, createShow } from './show.js';
 import { Tape } from './tape.js';
 
 const FORMS = ['222', '231', '321'];
@@ -24,6 +24,11 @@ const ODDS = [[93, 77], [96, 72], [99, 66]];
 const BEFORE = 5.4, AFTER = 1.15;
 /** An attack that takes longer than this is no scene (s). */
 const LONGEST = 9;
+/**
+ * The build-up begins near the man on the ball: for so long (s), at least so long before the moment the picture is wide again, at least so much (m) is seen, and the ball is
+ * never nearer to the edge than `edge` (part of the picture), or it is wide at once.
+ */
+const NEAR = Object.freeze({ s: 1.3, before: 2, w: 36, h: 23, edge: 0.13 });
 const lim = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 /** Chance that is the same every time for the same number. */
 export const dice = (seed) => { let r = ((Math.abs(Math.trunc(seed)) % 2147483000) * 7919 + 13) % 2147483647 || 1; const next = () => { r = (r * 16807) % 2147483647; return r / 2147483647; }; next(); next(); return next; };
@@ -75,7 +80,7 @@ function press(st, D) {
 }
 
 /** One step of an attack; what it told is in st.ev as ever. */
-const go = (A) => { const ins = [{}, {}]; ins[A.D.side] = press(A.st, A.D); step(A.st, ins); };
+export const go = (A) => { const ins = [{}, {}]; ins[A.D.side] = press(A.st, A.D); step(A.st, ins); };
 
 /** What the attack A has come to in its last step: 'goal' 'save' 'post' 'miss' 'lost' or ''. A.seen, A.lost: kept in it. */
 function outcome(A) {
@@ -107,6 +112,8 @@ export function* search({ side, goal, seed, forms = null, tries = 260 }) {
     if (goal ? kind !== 'goal' : !['save', 'post', 'miss'].includes(kind)) continue;
     const at = A.st.tick, last = A.st.goals[A.st.goals.length - 1], found = { side, seed: seed + k * 101, odds, forms, kind, at, from: Math.max(start, at - BEFORE * TICK_HZ), slot: goal ? last.slot : -1 };
     if (goal && (last.slot < 0 || A.st.players[side * N + last.slot].pos === 'GK')) continue;
+    // (a save whose rebound goes in while the scene still runs is no save: the stored match knows nothing of that goal)
+    if (!goal) { while (A.st.tick < at + (AFTER + 0.2) * TICK_HZ && A.st.phase === 'play') go(A); if (A.st.phase !== 'play') continue; }
     // a goal that came from a pass is the better scene; a man's way alone will do when no other comes soon
     if (!goal || at - start > 2.2 * TICK_HZ && tape.story(side, at).passes.length) return found;
     plain = plain || found;
@@ -165,11 +172,11 @@ class Reel {
     this.kits = [KITS[0], { id, shirt: away.color ? kitColor(away.color) : KITS[1].shirt }];
     this.view = createMatchView(this.stage, { me: -1, kits: this.kits, venue, cup, quality: 'auto', reduced, fx: () => !reduced() });
     this.sound = createMatchSound({ sfx, me: 0 });
-    this.show = createShow({ box: this.stage, view: this.view, sound: this.sound, me: 0, reduced, again: () => this.twice });
+    this.show = createShow({ box: this.stage, view: this.view, sound: this.sound, me: 0, self: true, reduced, again: () => this.twice });
     this.teams = [home, away].map((t) => liveTeam({ name: t.name, ...lineOf(t.players, t.formation) }));
     this.forms = this.teams.map((t) => t.formation);
     this.cast(this.teams);
-    this.base = 0; this.n = 0; this.goals = []; this.score = [0, 0]; this.raf = 0; this.now = null; this.films = []; this.job = null; this.next = null; this.twice = true;
+    this.base = 0; this.n = 0; this.goals = []; this.score = [0, 0]; this.raf = 0; this.now = null; this.films = []; this.job = null; this.next = null; this.twice = true; this.shown = null; this.turn = 0;
     this.tap = () => { if (this.next) this.next(); };
     // any key but those that work a button or leave the page
     this.key = (e) => { const t = e.target; if (!this.next || e.repeat || e.ctrlKey || e.altKey || e.metaKey || ['Tab', 'Escape', 'Shift'].includes(e.key) || (t && /^(BUTTON|A|INPUT|SELECT|TEXTAREA|SUMMARY)$/.test(t.tagName))) return; if (e.key === ' ') e.preventDefault(); this.next(); };
@@ -177,7 +184,7 @@ class Reel {
   }
 
   /** Who is on the pitch. The numbers on the backs stay with the men, wherever a scene puts them. */
-  cast(teams) { this.view.setTeams(teams); this.show.setTeams(teams, this.names); this.shown = teams; if (!this.nos) this.nos = new Map(this.teams.flatMap((t, s) => t.players.map((p, i) => [p, this.view.nos[s * N + i]]))); this.view.nos = teams.flatMap((t) => t.players.map((p) => this.nos.get(p))); }
+  cast(teams) { this.view.setTeams(teams); this.show.setTeams(teams, this.names); if (!this.nos) this.nos = new Map(this.teams.flatMap((t, s) => t.players.map((p, i) => [p, this.view.nos[s * N + i]]))); this.view.nos = teams.flatMap((t) => t.players.map((p) => this.nos.get(p))); }
 
   /** Runs `fn(now, dt)` before every picture until it says true (or the reel is over). */
   run(fn) {
@@ -205,9 +212,11 @@ class Reel {
   }
 
   /** A frame of the engine as a frame of this match: its score, its clock, its place in the time of the reel. */
-  put(f, sc, now) {
+  put(f, sc, now, cam) {
     const shift = this.base, events = f.events.map((e) => ({ ...e, n: e.n + this.n, tick: e.tick + shift, other: e.name === 'goal' ? -1 : e.other }));
     const q = { ...f, tick: f.tick + shift, clock: sc ? (sc.minute / 90) * 150 : 0, events, score: this.score.slice(), goals: this.goals, et: 0 };
+    if (cam) q.cam = cam;
+    this.shown = q;
     for (const e of events) if (e.n > (this.told || 0) && e.tick <= q.tick) { this.told = e.n; this.view.cue(e); this.sound.event(e); }
     this.sound.scene(sceneOf(q, { me: 0, left: 60, venue: this.venue }));
     this.view.setFrame(this.show.frame(q, now)); this.view.draw(now);
@@ -226,7 +235,10 @@ class Reel {
       const film = this.films[i];
       // (two goals at most are shown twice: the last one, and an only other one)
       this.twice = i === last || list.filter((s) => s.kind === 'goal').length < 3;
+      if (film && i && list[i - 1].minute <= 45 && sc.minute > 45) await this.tells((f) => this.show.half(f));
       if (film) await this.scene(sc, film, side, pace, goal); else if (sc.kind === 'goal') { this.count(sc, side, 0); goal(sc.goal); }
+      // (now and then the other side of a goal: not after the last scene, nor where the half-time picture comes)
+      const on = list[i + 1]; if (film && film.kind === 'goal' && this.goals.length % 2 && on && !(sc.minute <= 45 && on.minute > 45)) await this.tells((f) => this.show.after(f));
     }
   }
 
@@ -251,19 +263,43 @@ class Reel {
     this.n = (this.told || 0) + 1000; this.told = this.n + A.st.ev.n;
     this.say(sc, `${this.names[side]}의 공격`, '');
     this.next = () => { left = true; };
+    // (every other build-up, when there is time for it)
+    let near = !this.reduced() && film.at - first > (NEAR.s * pace + NEAR.before) * TICK_HZ && this.turn++ % 2 === 0 ? {} : null;
     const seen = () => { if (at) return; at = t; this.say(sc, WORD[film.kind], film.kind === 'goal' ? team.players[s].name : ''); if (film.kind === 'goal') { this.count(sc, side, film.slot); this.goals[this.goals.length - 1].man = team.players[s]; goal(sc.goal); } };
+    const wide = () => { this.base += b.tick - first + 90 * TICK_HZ; this.next = null; return true; };
     return this.run((now, dt) => {
+      // (what is told of the chance: the scene stands still behind it)
+      if (this.show.telling) { if (left) this.show.stir(); this.put(b, sc, now); this.look(5); return this.show.telling ? false : wide(); }
       const slow = at ? 1 : pace; t += dt * slow;
       while (b.tick < first + t * TICK_HZ) { a = b; go(A); b = frameOf(A.st); if (A.st.tick >= film.at) seen(); if (A.st.phase === 'ready') break; }
       const f = b.tick === a.tick ? b : mixFrames(a, b, lim(1 - (b.tick - first - t * TICK_HZ) / (b.tick - a.tick), 0, 1));
       const all = !at ? Infinity : film.kind !== 'goal' ? at + AFTER : at + (this.twice ? STOPS.goal : GOAL_S.joy);
-      this.put(f, sc, now);
+      const cam = near && !at && t < NEAR.s * pace && !left ? this.close(f, near, dt) : null; if (!cam) near = null;
+      this.put(f, sc, now, cam);
       this.look(at ? 5 : 2);
-      if (!cut && all - t < GOAL_S.cut) { cut = true; this.show.cut(now + (all - t) * 1000); }
+      if (!cut && film.kind === 'goal' && all - t < GOAL_S.cut) { cut = true; this.show.cut(now + (all - t) * 1000); }
       if (left) { seen(); this.show.cut(now); }
       if (!left && t < all) return false;
-      this.base += b.tick - first + 90 * TICK_HZ; this.next = null; return true;
+      if (!left && film.kind !== 'goal' && this.show.react(this.shown)) return false;
+      return wide();
     });
+  }
+
+  /** The director tells something about what was shown last (show.js), and the scenes wait. A touch or a key goes on. */
+  tells(what) {
+    if (this.dead || !this.shown) return Promise.resolve();
+    const q = { ...this.shown, phase: 'play', events: [], cam: undefined }; let told = false; this.next = () => { this.show.stir(); };
+    return this.run((now) => {
+      if (!told) { told = true; this.show.frame(q, now); if (!what(q)) { this.next = null; return true; } }
+      this.view.setFrame(this.show.frame(q, now)); this.view.draw(now); this.look(3); if (this.show.telling) return false; this.next = null; return true;
+    });
+  }
+
+  /** The first moments of a build-up from near: { x, y, zoom } for the frame f, or null when it is time for the wide picture, or the ball gets away. */
+  close(f, go, dt) {
+    const s = this.view.size(), zoom = Math.max(NEAR.w / s.w, NEAR.h / s.h), b = f.ball, who = b.owner >= 0 ? f.players[b.owner] : b, to = { x: b.x + lim(who.vx, -6, 6) * 0.7, y: b.y - 2 + lim(who.vy, -6, 6) * 0.3, zoom };
+    const at = go.eye ? go.eye.go(to, dt, 0.4) : ((go.eye = new Glide(to)), to), w = s.w * zoom * (0.5 - NEAR.edge), h = s.h * zoom * (0.5 - NEAR.edge);
+    return zoom > 0.85 || Math.abs(b.x - at.x) > w || Math.abs(b.y - at.y) > h ? null : at;
   }
 
   end(r) { this.say(null, '경기 종료', ''); this.next = null; return new Promise((done) => { this.over = done; if (this.dead) done(); else { this.sound.event({ n: 1e9, name: 'end', actor: -1, other: -1, x: FIELD.w / 2, y: FIELD.h / 2, z: 0, power: 1, extra: 0, tick: 0 }); this.show.end(r, done); } }); }
