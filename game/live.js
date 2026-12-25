@@ -973,7 +973,9 @@ class LiveScreen {
     howCount();
     const box = this.$('#lv-stage'), reduced = () => !!this.app.reducedMotion;
     if (this.app.volumeSliders) this.app.volumeSliders(this.$('#lv-vols'), 'lv');   // 음악 · 관중 · 효과음 · 화면 소리 (snd/volumes.js)
-    this.view = createMatchView(box, { me: this.me, kits: this.kits, venue: this.venue, quality: 'auto', reduced, fx: () => this.fxOn() });
+    this.view = createMatchView(box, { me: this.me, kits: this.kits, venue: this.venue, quality: 'auto', reduced, fx: () => this.fxOn(),
+      // (a phone held sideways: the score lies over the top of the stage)
+      cover: () => { const a = this.$('.lv-board').getBoundingClientRect(), b = box.getBoundingClientRect(); return a.height && a.top < b.bottom ? a.bottom - b.top : 0; } });
     // (a match of two people never waits for the picture: only a 연습 can, view/show.js)
     this.story = createShow({ box, view: this.view, sound: this.sound, me: this.me, reduced, stands: () => this.stopped(), left: (f) => this.left(f),
       hold: this.practice ? (ms) => !!this.session && this.session.hold(ms) : null, free: () => this.clock() - this.stirred > 300 && !this.input.charge });

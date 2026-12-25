@@ -5,6 +5,7 @@
 // A sheet is fetched only when a close-up may come, unpacked and dyed beside the page (a worker), handed over picture by picture, and let go soon after it was seen.
 
 import { CLOSEUPS } from '../closeups-list.js';
+import { stepper } from './closeup-step.js';
 
 /** How a shot is framed: head = the height of the head in the picture's height, never wider than `wide` of its width; eyes = how far down they stand, `low` at the most (a little lower on a very tall stage, so that his shoulders are seen). */
 export const SHOTS = Object.freeze({ face: Object.freeze({ head: 0.6 }), half: Object.freeze({ head: 0.49 }) });
@@ -18,10 +19,12 @@ const PUSH = 0.03, DRIFT = 0.004, BEHIND = 0.011;
  * allows with his eyes at `low` of the height, and goes nearer for `s` seconds, softly at both ends; what is behind him comes nearer too, `back` as much.
  */
 export const NEARER = Object.freeze({ from: 0.56, low: 0.56, s: 1.15, back: 0.09 });
-/** How much of that way is behind it, t (s) after the beginning of the shot: 0..1. */
-export const nearer = (t, calm = false) => { const u = calm ? 1 : Math.max(0, Math.min(1, t / NEARER.s)); return u * u * (3 - 2 * u); };
+/** How much of that way is behind it, t (s) after the beginning of a shot of `s` seconds: 0..1. (In a short one it is over sooner, so that he is seen from near before the picture changes again.) */
+export const nearer = (t, calm = false, s = Infinity) => { const u = calm ? 1 : Math.max(0, Math.min(1, t / Math.min(NEARER.s, s * 0.72))); return u * u * (3 - 2 * u); };
 /** Sheets are kept so long (ms) after they were last asked for or seen, `most` of them; the bare files a little longer. */
-export const KEEP = Object.freeze({ ms: 12000, seen: 1500, most: 3, file: 45000, files: 8 });
+export const KEEP = Object.freeze({ ms: 12000, seen: 1500, most: 3, file: 45000, files: 14 });
+/** A file that did not come is asked for again after so long (ms); until then there is no such sheet. */
+export const AGAIN = 15000;
 /** The ground behind him: so many metres high, painted `px` points long at the most, and how much darker. */
 const BACK = Object.freeze({ h: 15, px: 288, room: 1.14 });
 
@@ -29,14 +32,14 @@ const BACK = Object.freeze({ h: 15, px: 288, room: 1.14 });
 export const MOOD = Object.freeze({ joy: 'joy', hope: 'joy', regret: 'regret', focus: 'focus', '': 'focus' });
 export const sheetOf = (person, mood, list = CLOSEUPS) => { const p = person && Object.prototype.hasOwnProperty.call(list, person) ? list[person] : null; return (p && p[MOOD[mood] || 'focus']) || null; };
 
-/** Where the sheet e stands on a stage of W x H points in a shot of this kind, t (s) after its beginning: { x, y, s } (left, top, points for a px of the sheet). calm: nothing moves but he himself. */
-export function placeOf(e, W, H, kind, t = 0, calm = false) {
-  const [hx, hy, size] = e.head, up = H > W, below = e.h - hy, look = e.look || 1;
-  let s = Math.min((SHOTS[kind] || SHOTS.face).head * H, WIDE * W) / size, y = Math.max(EYES * H, H - below * s);
+/** Where the sheet e stands on a stage of W x H points in a shot of this kind, t (s) after its beginning: { x, y, s } (left, top, points for a px of the sheet). calm: nothing moves but he himself. long = how long the shot is (s); top = so many points of the stage lie under the score: he is framed in what is free below it. */
+export function placeOf(e, W, H, kind, t = 0, calm = false, { long = Infinity, top = 0 } = {}) {
+  const [hx, hy, size] = e.head, up = H > W, below = e.h - hy, look = e.look || 1, free = H - top;
+  let s = Math.min((SHOTS[kind] || SHOTS.face).head * free * (top ? 0.94 : 1), WIDE * W) / size, y = Math.max(top + (top ? EYES + 0.035 : EYES) * free, H - below * s);
   // (the picture of him ends at his chest: its end is never seen)
   const low = LOW + (LOW_TALL - LOW) * Math.max(0, Math.min(1, (H / W - 1.6) / 0.6)); if (y > low * H) { y = low * H; s = (H - y) / below; }
   // (both, his size and the height of his eyes, go in one line from the first to the last: so the end of the picture of him stays below the stage all the way)
-  const k = nearer(t, calm), s0 = Math.min(s, Math.max(s * NEARER.from, ((1 - NEARER.low) * H) / below)), y0 = Math.max(y, H - below * s0); s = s0 + (s - s0) * k; y = y0 + (y - y0) * k;
+  const k = nearer(t, calm, long), s0 = Math.min(s, Math.max(s * NEARER.from, ((1 - NEARER.low) * H) / below)), y0 = Math.max(y, H - below * s0); s = s0 + (s - s0) * k; y = y0 + (y - y0) * k;
   const near = calm ? 1 : 1 + PUSH * t, x = W * (0.5 - look * (up ? ROOM_UP : ROOM) * (0.4 + 0.6 * k)) + (calm ? 0 : look * DRIFT * W * t);
   return { x: x - hx * s * near, y: y - hy * s * near, s: s * near };
 }
@@ -51,25 +54,29 @@ export function dye(px, mk, W, H, kit, head, white) {
   const u = head[2], x0 = head[0], y0 = head[1]; let n = 0, sx = 0, sy = 0;
   // the collar of this very picture carries what is printed: it breathes with him
   for (let y = Math.max(0, Math.floor(y0 + u * 0.35)), y1 = Math.min(H, Math.ceil(y0 + u * 1.15)); y < y1; y += 2) for (let x = Math.max(0, Math.floor(x0 - u * 0.62)), x1 = Math.min(W, Math.ceil(x0 + u * 0.62)); x < x1; x += 2) { const g = mk[(y * W + x) * 4 + 1]; if (g > 128) { n += 1; sx += x; sy += y; } }
+  const pale = (z) => Math.max(0, Math.min(1, (Math.min(z[0], z[1], z[2]) / 255 - 0.62) / 0.28)), PA = pale(kit.shirt), PB = pale(kit.ink), PT = pale(kit.trim);
   const cx = n > 20 ? sx / n : x0, cy = n > 20 ? sy / n : y0 + u * 0.7, broad = u * 1.12, soft = 1.6 / u, pat = kit.pat, A = kit.shirt, B = kit.ink, T = kit.trim;
   const edge = (d) => { const q = d / soft + 0.5; return q < 0 ? 0 : q > 1 ? 1 : q; };
   for (let y = 0, i = 0; y < H; y++) for (let x = 0; x < W; x++, i += 4) {
     const a = px[i + 3]; if (!a) continue;
     let c = mk[i] / 255, r = mk[i + 1] / 255; if (c + r < 0.02) continue;
     if (c + r > 1) { const q = 1 / (c + r); c *= q; r *= q; }
-    let p = 0;
+    const l = (px[i] * 0.3 + px[i + 1] * 0.59 + px[i + 2] * 0.11) / white; let p = 0;
     if (pat && c > 0.02) {
-      const s = Math.max(-1, Math.min(1, (x - cx) / broad)), v = Math.asin(s), d = (y - cy) / u;
+      // (what is printed goes with the cloth: into a fold and out of it again)
+      const f = (Math.max(0.55, Math.min(1.2, l)) - 0.95) * 0.06, s = Math.max(-1, Math.min(1, (x - cx) / broad + f)), v = Math.asin(s), d = (y - cy) / u + f * 0.6;
       if (pat === 'stripes') p = edge(0.13 - Math.abs(Math.abs(v) - 0.5));
       else if (pat === 'hoops') { const q = d + 0.2 * (1 - Math.cos(v)), k = q - 0.62 * Math.round((q - 0.42) / 0.62) - 0.42; p = q < 0.1 ? 0 : edge(0.12 - Math.abs(k)); }
       else if (pat === 'sash') p = edge(0.2 - Math.abs((v * 0.95 + 0.52 - d * 0.8) * 0.8));
       else if (pat === 'halves') p = edge(v);
       else if (pat === 'yoke') p = edge(0.17 + 0.16 * Math.abs(v) - d);
     }
-    const l = (px[i] * 0.3 + px[i + 1] * 0.59 + px[i + 2] * 0.11) / white, k = l < 1 ? l : 1, hi = l > 1 ? Math.min(0.55, (l - 1) * 0.8) : 0, rest = 1 - c - r;
+    const k = l < 1 ? l : 1, hi = l > 1 ? Math.min(0.55, (l - 1) * 0.8) : 0, rest = 1 - c - r;
+    // (white cloth is not white in the picture: its light parts stand a good deal under it, the folds are deeper, and only what shines comes near it. Else it is one bright patch without any shape)
+    const w = PA + (PB - PA) * p, soft1 = 0.87 * l ** 1.5, k1 = k + (Math.min(1, soft1) - k) * w, k2 = k + (Math.min(1, soft1) - k) * PT, h1 = hi * (1 - w), h2 = hi * 0.6 * (1 - PT);
     for (let q = 0; q < 3; q++) {
-      const cloth = A[q] + (B[q] - A[q]) * p, one = cloth * k + 9 * k, two = T[q] * k + 9 * k;
-      px[i + q] = px[i + q] * rest + (one + (255 - one) * hi) * c + (two + (255 - two) * hi * 0.6) * r;
+      const cloth = A[q] + (B[q] - A[q]) * p, one = (cloth + 9 * (1 - w)) * k1, two = (T[q] + 9 * (1 - PT)) * k2;
+      px[i + q] = px[i + q] * rest + (one + (255 - one) * h1) * c + (two + (255 - two) * h2) * r;
     }
   }
 }
@@ -117,23 +124,25 @@ export const kitOf = (ink) => ({ shirt: rgb(ink.shirt[0]), ink: rgb(ink.ink[0]),
  */
 export class Closeups {
   constructor({ doc = globalThis.document, list = CLOSEUPS, sheet, now = () => performance.now() } = {}) {
-    const win = (doc && doc.defaultView) || globalThis; Object.assign(this, { doc, win, list, sheet, now }); this.files = new Map(); this.sets = new Map(); this.back = null; this.id = 0; this.worker = undefined; this.dead = false;
+    const win = (doc && doc.defaultView) || globalThis; Object.assign(this, { doc, win, list, sheet, now }); this.files = new Map(); this.sets = new Map(); this.missed = new Map(); this.step = undefined; this.back = null; this.id = 0; this.worker = undefined; this.dead = false;
     // (a page opened from the disk may not read a file beside it, the one-file game has none: nobody is shown from near there)
     this.can = typeof win.fetch === 'function' && typeof win.createImageBitmap === 'function' && /^https?:/.test(String(doc && doc.baseURI));
   }
-  has(person, mood) { return this.can && !this.dead && !!sheetOf(person, mood, this.list); }
+  has(person, mood) { if (!this.can || this.dead) return false; const e = sheetOf(person, mood, this.list); return !!e && !(this.missed.size && this.parts(e).some((u) => this.now() - this.missed.get(u) < AGAIN)); }
+  /** The files of a sheet: his pictures, the mask of the shirt, the ways between the pictures. */
+  parts(e) { return [e.src, e.mask === 'side' ? '' : e.mask, e.move].filter(Boolean); }
   key(person, mood, kit) { return `${person}|${MOOD[mood] || 'focus'}|${kit.shirt}|${kit.ink}|${kit.trim}|${kit.pat}`; }
 
   file(url) {
     let f = this.files.get(url);
     if (!f) {
       f = { at: 0, blob: this.win.fetch(url).then((r) => { if (!r.ok) throw new Error(`${r.status}`); return r.blob(); }) };
-      f.blob.catch(() => { if (this.files.get(url) === f) this.files.delete(url); });     // (asked for again the next time)
+      f.blob.then(() => { this.missed.delete(url); }, () => { this.missed.set(url, this.now()); if (this.files.get(url) === f) this.files.delete(url); });     // (asked for again after a while)
       this.files.set(url, f);
     }
     f.at = this.now(); return f.blob;
   }
-  bring(person, mood) { const e = this.has(person, mood) ? sheetOf(person, mood, this.list) : null; if (!e) return; this.file(e.src); if (e.mask && e.mask !== 'side') this.file(e.mask); }
+  bring(person, mood) { const e = this.has(person, mood) ? sheetOf(person, mood, this.list) : null; if (e) for (const u of this.parts(e)) this.file(u); }
 
   soon(person, mood, kit, px) {
     if (!this.has(person, mood)) return;
@@ -143,7 +152,8 @@ export class Closeups {
     this.sets.set(key, set);
     if (this.sets.size > KEEP.most) { const old = [...this.sets.values()].filter((s) => s !== set).sort((a, b) => a.at - b.at)[0]; this.drop(old); }
     const lost = () => { set.bad = true; this.drop(set); };
-    Promise.all([this.file(e.src), e.mask && e.mask !== 'side' ? this.file(e.mask) : null]).then(([file, mask]) => { if (this.sets.get(key) === set) return this.make(set, { id: set.id, e: { ...e, head: [...e.head] }, kit, scale, file, mask }, lost); return null; }).catch(lost);
+    const move = e.move ? this.file(e.move).then((b) => this.win.createImageBitmap(b, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' })) : null;
+    Promise.all([this.file(e.src), e.mask && e.mask !== 'side' ? this.file(e.mask) : null, move]).then(([file, mask, ways]) => { if (this.sets.get(key) !== set) { if (ways) ways.close(); return null; } set.move = ways; return this.make(set, { id: set.id, e: { ...e, head: [...e.head] }, kit, scale, file, mask }, lost); }).catch(lost);
   }
   /** The worker, or null where there is none: then the pictures are made here, one at a time. */
   hand() {
@@ -170,7 +180,7 @@ export class Closeups {
       if (live() && set.pics.length === set.e.n) set.ready = true;
     } catch (err) { lost(); } finally { if (a) a.close(); if (b) b.close(); }
   }
-  drop(s) { if (!s) return; if (this.sets.get(s.key) === s) this.sets.delete(s.key); if (!s.ready && this.worker) this.worker.postMessage({ off: s.id }); for (const p of s.pics) if (p) p.close(); s.pics = []; s.job = null; s.ready = false; }
+  drop(s) { if (!s) return; if (this.sets.get(s.key) === s) this.sets.delete(s.key); if (!s.ready && this.worker) this.worker.postMessage({ off: s.id }); for (const p of s.pics) if (p) p.close(); if (s.move) s.move.close(); s.move = null; if (this.step && s.pics.length) this.step.forget(); s.pics = []; s.job = null; s.ready = false; }
 
   ready(person, mood, kit) { const s = this.sets.get(this.key(person, mood, kit)); if (s && s.ready) s.at = Math.max(s.at, this.now()); return !!s && s.ready; }
 
@@ -210,17 +220,26 @@ export class Closeups {
     const a = this.dead || this.back || !p ? null : this.sheet(500, 400), c = a && a.getContext('2d', { alpha: false }), go = () => { if (p && p.close) p.close(); }; if (!c) { go(); return; }
     this.ground(-1, 300, 200, (g) => { g.fillStyle = '#123'; g.fillRect(0, 0, 400, 400); }); if (this.back) { this.soften(); c.drawImage(this.back.pic, -4, -4, 500, 400); }
     c.imageSmoothingQuality = 'high'; for (const [x, s] of [[3.3, 1.37], [3.3, 0.83], [40.3, 1.37], [-70.7, 2.2]]) for (const q of [1, 0.5]) { c.globalAlpha = q; c.drawImage(p, x, x, 300 * s, 300 * s); }   // (inside, over the foot, over all sides: each has a program of its own)
+    const ways = this.sheet(4, 4), m = ways && ways.getContext('2d') && this.between(p, p, 0.5, 0, 1, ways, [0, 0]); if (m) { c.globalAlpha = 1; c.drawImage(m, 3, 3, 200, 200); this.step.forget(); }
     this.lost(); if (this.win.createImageBitmap) this.win.createImageBitmap(a).then((b) => { b.close(); go(); }, go); else go();
+  }
+
+  /** What stands between two of his pictures (closeup-step.js), made on the graphics card; null where it does not do that. */
+  between(a, b, t, step, steps, move, reach) {
+    if (this.step === undefined) { try { this.step = stepper(this.sheet(8, 8)); } catch (err) { this.step = null; } }
+    const pic = this.step && this.step.draw(a, b, t, step, steps, move, reach); if (this.step && !pic) this.step = undefined; return pic || null;
   }
 
   draw(c, W, H, near, calm = false) {
     const s = this.sets.get(this.key(near.person, near.mood, near.kit)); if (!s || !s.ready) return false;
     // (seen: it goes soon after this shot)
-    s.at = this.now() - KEEP.ms + KEEP.seen; const e = s.e, at = placeOf(e, W, H, near.kind, near.t, calm), look = e.look || 1, q = pairOf(e, near.t);
+    s.at = this.now() - KEEP.ms + KEEP.seen; const e = s.e, at = placeOf(e, W, H, near.kind, near.t, calm, { long: near.s, top: near.top }), look = e.look || 1, q = pairOf(e, near.t);
     c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1; c.imageSmoothingEnabled = true;
-    if (this.back) { const m = 1 - 1 / BACK.room, go = calm ? 0 : BEHIND * near.t, big = BACK.room * (1 + go * 0.5 + NEARER.back * nearer(near.t, calm)), bw = W * big, bh = H * big; c.drawImage(this.back.pic, (W - bw) / 2 - Math.min(m / 2, go) * W * look, (H - bh) / 2, bw, bh); } else { c.fillStyle = '#101614'; c.fillRect(0, 0, W, H); }
+    if (this.back) { const m = 1 - 1 / BACK.room, go = calm ? 0 : BEHIND * near.t, big = BACK.room * (1 + go * 0.5 + NEARER.back * nearer(near.t, calm, near.s)), bw = W * big, bh = H * big; c.drawImage(this.back.pic, (W - bw) / 2 - Math.min(m / 2, go) * W * look, (H - bh) / 2, bw, bh); } else { c.fillStyle = '#101614'; c.fillRect(0, 0, W, H); }
     const was = c.imageSmoothingQuality, w = e.w * at.s, h = e.h * at.s; c.imageSmoothingQuality = 'high';
-    c.drawImage(s.pics[q.a], at.x, at.y, w, h); if (q.u > 0.02) { c.globalAlpha = q.u; c.drawImage(s.pics[q.b], at.x, at.y, w, h); c.globalAlpha = 1; }
+    const one = s.pics[q.a], two = s.pics[q.b], u = q.u < 0.02 ? 0 : q.u, mid = u && s.move ? this.between(one, two, u, q.a, e.n - 1, s.move, [e.reach / e.w, e.reach / e.h]) : null;
+    // (without the graphics card: one picture after the other, laid over each other for a moment only, for two at once show everything double)
+    if (mid) c.drawImage(mid, at.x, at.y, w, h); else { const v = Math.max(0, Math.min(1, (u - 0.35) / 0.3)); c.drawImage(v < 1 ? one : two, at.x, at.y, w, h); if (v > 0 && v < 1) { c.globalAlpha = v; c.drawImage(two, at.x, at.y, w, h); c.globalAlpha = 1; } }
     c.imageSmoothingQuality = was; return true;
   }
   tidy() {
@@ -231,5 +250,5 @@ export class Closeups {
   }
   /** The graphics card has lost its pictures: what is behind him is made anew. */
   lost() { this.back = this.spare = null; }
-  destroy() { this.dead = true; for (const s of [...this.sets.values()]) this.drop(s); this.files.clear(); this.lost(); if (this.worker) this.worker.terminate(); this.worker = null; }
+  destroy() { this.dead = true; for (const s of [...this.sets.values()]) this.drop(s); this.files.clear(); this.lost(); if (this.step) this.step.destroy(); this.step = null; if (this.worker) this.worker.terminate(); this.worker = null; }
 }

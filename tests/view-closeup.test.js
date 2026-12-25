@@ -5,7 +5,8 @@ import { existsSync, readdirSync, statSync } from 'node:fs';
 import { CLOSEUPS } from '../game/closeups-list.js';
 import { FACES } from '../game/faces-list.js';
 import { KIT, inksOf } from '../game/view/figure.js';
-import { Closeups, KEEP, MOOD, NEARER, SHOTS, dye, kitOf, pairOf, placeOf, sheetOf, whiteOf } from '../game/view/closeup.js';
+import { WAY } from '../game/view/closeup-step.js';
+import { AGAIN, Closeups, KEEP, MOOD, NEARER, SHOTS, dye, kitOf, pairOf, placeOf, sheetOf, whiteOf } from '../game/view/closeup.js';
 
 const at = (p) => new URL(`../game/${p}`, import.meta.url), MOODS = ['joy', 'regret', 'focus'];
 /** The size of a WebP, read from its head. */
@@ -16,10 +17,11 @@ test('the list and the folder are the same; every sheet holds what the list says
   for (const [id, moods] of Object.entries(CLOSEUPS)) {
     assert.ok(FACES[id], id); assert.deepEqual(Object.keys(moods).sort(), [...MOODS].sort(), `${id}: all three moods, or none of him`);
     for (const [mood, e] of Object.entries(moods)) {
-      const files = [e.src, ...(e.mask && e.mask !== 'side' ? [e.mask] : [])], rows = Math.ceil(e.n / e.cols), wide = e.cols * e.w * (e.mask === 'side' ? 2 : 1); let kb = 0;
-      for (const f of files) { assert.match(f, new RegExp(`^closeups/${id}-${mood}(-m|-mask)?-[0-9a-f]{6,}\\.webp$`)); assert.ok(existsSync(at(f)), f); kb += statSync(at(f)).size; named.push(f.slice(9)); }
+      assert.ok(e.move && e.reach > 0 && e.reach < 60, `${id} ${mood}: how it goes from picture to picture (maker/flow.py)`); assert.deepEqual(await sizeOf(e.move), [WAY, WAY * (e.n - 1)], `${id} ${mood}`);
+      const files = [e.src, ...(e.mask && e.mask !== 'side' ? [e.mask] : []), e.move], rows = Math.ceil(e.n / e.cols), wide = e.cols * e.w * (e.mask === 'side' ? 2 : 1); let kb = 0;
+      for (const f of files) { assert.match(f, new RegExp(`^closeups/${id}-${mood}(-m|-mask|-f)?-[0-9a-f]{6,}\\.webp$`)); assert.ok(existsSync(at(f)), f); kb += statSync(at(f)).size; named.push(f.slice(9)); }
       all += kb; assert.ok(kb < 720e3, `${id} ${mood}: ${kb}`); assert.deepEqual(await sizeOf(e.src), [wide, rows * e.h], `${id} ${mood}`);
-      if (files[1]) { const [w, h] = await sizeOf(files[1]); assert.ok(Math.abs(w / wide - h / (rows * e.h)) < 0.01, `${id} ${mood}: the mask has the same cells`); }
+      if (files[2]) { const [w, h] = await sizeOf(files[1]); assert.ok(Math.abs(w / wide - h / (rows * e.h)) < 0.01, `${id} ${mood}: the mask has the same cells`); }
       assert.ok(e.n >= 12 && e.n / e.fps > 1.4 && e.n / e.fps < 2.6 && e.fps >= 12); assert.ok(e.head[2] >= 330 && e.h - e.head[1] > e.head[2] * 1.05, `${id} ${mood}: head ${e.head}`); assert.ok(e.look === undefined || Math.abs(e.look) === 1);
     }
   }
@@ -45,6 +47,11 @@ test('on every stage: his eyes in the upper part, the end of the picture never s
   assert.ok(placeOf(E, 1366, 768, 'face').s > placeOf(E, 1366, 768, 'half').s * 1.1 && SHOTS.face.head > SHOTS.half.head);
 });
 
+test('the score over the stage does not lie over his hair; in a short shot he is near in time', () => {
+  for (const kind of ['face', 'half']) for (const t of [0.4, 0.8, 1.2, 1.6]) { const top = 44, e = { ...E, head: [402, 219, 394], w: 768, h: 758 }, p = placeOf(e, 844, 390, kind, t, false, { top }), hair = p.y + (219 - 394 * 0.53) * p.s; assert.ok(hair > top, `${kind} ${t}: ${hair}`); assert.ok(p.y + e.h * p.s >= 390 - 0.01); }
+  assert.ok(placeOf(E, 1366, 768, 'half', 0.83, false, { long: 1.15 }).s > placeOf(E, 1366, 768, 'half', 3).s * 0.93); assert.deepEqual(placeOf(E, 1366, 768, 'face', 0.7, false, { long: 1.6 }), placeOf(E, 1366, 768, 'face', 0.7));
+});
+
 test('from picture to picture without a step, and the last one stays', () => {
   let was = 0; for (let t = 0; t < 3; t += 1 / 60) { const q = pairOf(E, t), v = q.a + q.u; assert.ok(q.a >= 0 && q.b < E.n && q.u >= 0 && q.u < 1 && v >= was && v - was < 0.3); was = v; } assert.deepEqual(pairOf(E, 9), { a: E.n - 1, b: E.n - 1, u: 0 }); assert.equal(was, E.n - 1);
 });
@@ -55,7 +62,8 @@ test('the shirt has the colours of the kit he plays in, its folds stay, his skin
   for (const id of Object.keys(KIT)) {
     const kit = kitOf(inksOf(id)), q = small(), white = whiteOf(q.px, q.mk); assert.equal(white, 200); dye(q.px, q.mk, q.W, q.H, kit, [30, 15, 25], white);
     const near = (a, b, d = 14) => b.every((v, i) => Math.abs(a[i] - v) <= d); assert.deepEqual(q.at(30, 10), [220, 170, 140, 255]); assert.equal(q.at(0, 50)[3], 0); assert.ok(near(q.at(30, 31), kit.trim, 18), `${id} trim ${q.at(30, 31)}`);
-    const seen = new Set(); let cloth = 0; for (let y = 34; y < 60; y++) for (let x = 8; x < 52; x++) { const p = q.at(x, y); if (near(p, kit.shirt)) { seen.add('shirt'); cloth += 1; } else if (near(p, kit.ink)) seen.add('ink'); }
+    const lit = (z) => (Math.min(...z) > 225 ? z.map((v) => v * 0.87) : z);     // (white cloth stands under white where the light is as usual: it has folds then, and is no bright patch)
+    const seen = new Set(); let cloth = 0; for (let y = 34; y < 60; y++) for (let x = 8; x < 52; x++) { const p = q.at(x, y); if (near(p, lit(kit.shirt))) { seen.add('shirt'); cloth += 1; } else if (near(p, kit.ink)) seen.add('ink'); }
     assert.ok(cloth > 26 * 44 * 0.3, `${id}: ${cloth}`); assert.equal(seen.has('ink'), !!kit.pat, id); const fold = q.at(5, 40), flat = q.at(6, 40); assert.ok(fold[0] + fold[1] + fold[2] < (flat[0] + flat[1] + flat[2]) * 0.8, id);
   }
   const other = kitOf(inksOf('KL', '#123456')); assert.deepEqual(other.shirt, [0x12, 0x34, 0x56]);
@@ -66,8 +74,11 @@ const LIST = { KH1: { joy: { ...E, n: 1, w: 4, h: 4, src: 'a.webp', mask: 'b.web
 test('only who has a sheet, and only where files can be fetched; each file once, and again when it did not come', async () => {
   assert.equal(sheetOf('KH1', 'hope', LIST).src, 'a.webp'); assert.equal(sheetOf('KH1', '', LIST).src, 'd.webp'); assert.equal(sheetOf('constructor', 'joy', LIST), null); assert.equal(sheetOf('', 'joy', LIST), null); assert.deepEqual([...new Set(Object.values(MOOD))].sort(), ['focus', 'joy', 'regret']);
   const disk = new Closeups({ doc: page({ base: 'file:///x.html' }).doc, list: LIST, sheet: () => null }); assert.equal(disk.has('KH1', 'joy'), false); disk.soon('KH1', 'joy', KITTED, 700); assert.equal(disk.sets.size, 0);
-  const p = page({ fetch: (u, n) => (n <= 2 ? Promise.reject(new Error('no line')) : Promise.resolve({ ok: false, status: 404 })) }), c = new Closeups({ doc: p.doc, list: LIST, sheet: () => null }); assert.equal(c.has('KH1', 'joy'), true); assert.equal(c.has('PP6', 'joy'), false);
-  c.soon('KH1', 'joy', KITTED, 700); c.soon('KH1', 'joy', KITTED, 700); assert.deepEqual(p.asked, ['a.webp', 'b.webp']); await tick(); assert.equal(c.ready('KH1', 'joy', KITTED), false); assert.equal(c.sets.size, 0); c.soon('KH1', 'joy', KITTED, 700); assert.equal(p.asked.length, 4); await tick(); assert.equal(c.ready('KH1', 'joy', KITTED), false); c.destroy(); assert.equal(c.has('KH1', 'joy'), false);
+  let clock = 0; const p = page({ fetch: (u, n) => (n <= 2 ? Promise.reject(new Error('no line')) : Promise.resolve({ ok: false, status: 404 })) }), c = new Closeups({ doc: p.doc, list: LIST, sheet: () => null, now: () => clock }); assert.equal(c.has('KH1', 'joy'), true); assert.equal(c.has('PP6', 'joy'), false);
+  c.soon('KH1', 'joy', KITTED, 700); c.soon('KH1', 'joy', KITTED, 700); assert.deepEqual(p.asked, ['a.webp', 'b.webp']); await tick(); assert.equal(c.ready('KH1', 'joy', KITTED), false); assert.equal(c.sets.size, 0);
+  // (a line that is gone is not asked in every picture)
+  assert.equal(c.has('KH1', 'joy'), false); assert.equal(c.has('KH1', 'regret'), true); for (let i = 0; i < 50; i++) c.soon('KH1', 'joy', KITTED, 700); assert.equal(p.asked.length, 2); clock += AGAIN + 1;
+  c.soon('KH1', 'joy', KITTED, 700); assert.equal(p.asked.length, 4); await tick(); assert.equal(c.ready('KH1', 'joy', KITTED), false); c.destroy(); assert.equal(c.has('KH1', 'joy'), false);
 });
 
 test('it is let go: soon after it was seen, after a while when it was not, and all of it at the end', async () => {

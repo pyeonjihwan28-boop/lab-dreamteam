@@ -25,7 +25,7 @@ const FACE = Object.freeze({ w: 8, h: 7.2, under: 1.1 });
 /** ... with one of the beaten seen from near, from `lost` on. */
 export const END_S = Object.freeze({ all: 2.3, best: 3.2, lost: 1.25 });
 /** 연장전: so long (s) the main man before the picture is wide again. 승부차기: so long after a kick is in or held whom it belongs to is seen, and till when at most. */
-export const TOLD_S = Object.freeze({ extra: 1.3, pens: 0.5, kick: 0.85 });
+export const TOLD_S = Object.freeze({ extra: 1.3, pens: 0.5, kick: 1.15 });
 /** The last seconds of a close match are counted from here on. */
 const COUNT_FROM = 10;
 const CHIP_S = 1.4;
@@ -144,11 +144,17 @@ class Show {
   cancel() { const d = this.due; if (!d) return; this.due = null; this.cutAt = null; if (d.o.done) d.o.done(); }
   /** The picture of the director for this moment, or null; the blade stands over the stage in the very picture in which it changes, there and back. */
   direct(f, now, dt) {
-    if (this.due && now >= this.due.at) { const d = this.due; this.due = null; this.cutAt = now; this.dir.tell(d.shots, f, d.o); }
+    // (a picture that has gone meanwhile, whatever the reason, is no shot: never the little man of the match drawn large)
+    if (this.due && now >= this.due.at) { const d = this.due, l = d.shots.filter((s) => this.there(s)); if (!l.length) this.cancel(); else { this.due = null; this.cutAt = now; this.dir.tell(l, f, d.o); } }
+    if (this.dir.shows && !this.there(this.dir.ahead[0])) this.dir.drop();
     const calm = this.reduced(); if (this.due) this.ahead();
     if (!calm && this.dir.shows && this.dir.rest <= WIPE_S && this.cutAt === null && !this.stands()) this.cutAt = now + this.dir.rest * 1000;
     const out = this.dir.on ? this.dir.frame(f, dt) : null, shows = this.dir.shows; if (this.shown && !shows && !calm) this.cutAt = now; this.shown = shows; return out;
   }
+  /** Can this shot be shown now? */
+  there(s) { return !isNear(s.kind) || this.isSharp(s.who, s.mood); }
+  /** The pictures of a story that is told or on its way are needed: they are not let go, however long it is stopped. (Asking for them keeps them, closeup.js.) */
+  keep() { for (const s of this.due ? this.due.shots : this.dir.ahead) if (isNear(s.kind)) this.isSharp(s.who, s.mood); }
   /** What is behind the man of the first shot is painted while the blade comes in, not in the picture he is seen in first. */
   ahead() { const s = this.due.shots[0]; if (s && isNear(s.kind) && this.view.behind) this.view.behind(s.who, this.dir.number + 1, s.mood); }
 
@@ -157,7 +163,7 @@ class Show {
     const still = this.stands(), dt = still ? 0 : lim((now - this.time) / 1000, 0, 0.1);
     // (일시정지 stops the blade too, wherever it is)
     if (still) { if (this.cutAt !== null) this.cutAt += now - this.time; if (this.due) this.due.at += now - this.time; }
-    this.time = now;
+    this.time = now; this.keep();
     if (f.phase !== this.phase) this.turn(f, now);
     if (f.phase === 'play' || (f.phase === 'goal' && this.goal && f.tick - this.goal.tick < TICK_HZ)) this.tape.keep(f);
     let out = f;
@@ -306,7 +312,7 @@ class Show {
       const who = this.whom(whom, c); return { kind, s, mood, who, say: this.card(who, words[whom === 'gk' ? 0 : whom === 'by' ? 1 : 2] || '') };
     });
   }
-  card(i, head) { return { kit: Math.floor(i / N), no: this.numberOf(i), big: this.nameOf(i), head }; }
+  card(i, head) { return { kit: Math.floor(i / N), ink: this.view.shirtOf && this.view.shirtOf(i), no: this.numberOf(i), big: this.nameOf(i), head }; }
 
   /** May a match played by hand wait for a story now? Seldom, and never when it is nearly over. */
   may(f) { return this.heldN < HELD.times && f.clock - this.heldAt >= HELD.apart && f.clock >= HELD.early && this.left(f) > HELD.late && !this.late; }
@@ -414,7 +420,7 @@ class Show {
   words(w, kind) {
     const el = this.$('.sh-strap');
     el.dataset.kind = kind;
-    el.innerHTML = `${w.kit === undefined ? '' : `<span class="sh-shirt num" style="background:${this.view.kits[w.kit].shirt}">${w.no || ''}</span>`}<span class="sh-who">${w.head ? `<em>${esc(w.head)}</em>` : ''}<b>${esc(w.big)}</b>${w.small ? `<small>${esc(w.small)}</small>` : ''}</span>${w.score ? `<span class="sh-score num">${w.score[0]}<i>:</i>${w.score[1]}</span>` : ''}`;
+    el.innerHTML = `${w.kit === undefined ? '' : `<span class="sh-shirt num" style="background:${w.ink || this.view.kits[w.kit].shirt}">${w.no || ''}</span>`}<span class="sh-who">${w.head ? `<em>${esc(w.head)}</em>` : ''}<b>${esc(w.big)}</b>${w.small ? `<small>${esc(w.small)}</small>` : ''}</span>${w.score ? `<span class="sh-score num">${w.score[0]}<i>:</i>${w.score[1]}</span>` : ''}`;
     el.hidden = false; this.box.dataset.story = kind;
   }
 
@@ -503,10 +509,10 @@ class Show {
 
   /** One picture of the end. The men are walked here: the match has stopped. */
   close(now) {
-    const L = this.last, dt = L.at === null ? 0 : lim((now - L.at) / 1000, 0, 0.05); L.at = now; L.t += dt;
+    this.keep(); const L = this.last, dt = L.at === null ? 0 : lim((now - L.at) / 1000, 0, 0.05); L.at = now; L.t += dt;
     const t = L.t, calm = this.reduced(), all = END_S.all, show = L.best >= 0 ? L.best : -1;
-    if (show >= 0 && t >= all && L.told < 1) { L.told = 1; this.cutAt = now + GOAL_S.cut * 1000; }
-    if (L.told === 1 && t >= all + GOAL_S.cut) {
+    if (show >= 0 && t >= all && L.told < 1 && !L.over) { L.told = 1; this.cutAt = now + GOAL_S.cut * 1000; }
+    if (L.told === 1 && !L.over && t >= all + GOAL_S.cut) {
       L.told = 2; const m = this.view.standsAt(show), at = L.men[show];
       // (behind the cut: nobody stands before the best man or half behind him, and the ball lies away from him)
       const off = (o, w) => { const dx = o.x - at.x; if (Math.abs(dx) < w && o.y - at.y > -3 && o.y - at.y < 11) { const to = at.x + (dx < 0 ? -w : w); o.x = to < 4 ? at.x + w : to > FIELD.w - 4 ? at.x - w : to; } }; L.men.forEach((o, i) => { if (i !== show) { off(o, 6.5); o.vx = o.vy = 0; } }); off(L.ball, 9);
@@ -531,7 +537,7 @@ class Show {
     if (L.told > 1) { const m = this.view.standsAt(show); cam = L.eye.go({ x: m.x + this.aside(), y: m.y - 2.6, zoom: this.near() * CLOSER }, dt, 0.8); } else cam = L.eye.go({ x: L.mid.x, y: L.mid.y - 2, zoom: this.near() * (L.won === L.side ? 1.35 : 1.7) }, dt, 0.7);
     if (calm) cam = L.told > 1 ? { x: this.view.standsAt(show).x, y: this.view.standsAt(show).y - 2, zoom: this.near() * CLOSER } : undefined;
     const frame = { ...far, tick: far.tick + t * TICK_HZ, phase: 'over', story: 1, cam, looks: L.told > 1 ? [{ i: show, a: Math.PI / 2 + (L.flip ? 0.3 : -0.3), mood: 'joy' }] : undefined, ball: { ...far.ball, ...L.ball, z: Math.max(0, far.ball.z - 4.9 * t * t), vx: 0, vy: 0, vz: 0, owner: -1 }, players, danger: 0 };
-    if (L.sorry >= 0 && t >= END_S.lost - (calm ? 0 : WIPE_S) && t < all - 0.6 && show >= 0 && this.isSharp(L.sorry, 'regret')) { const who = L.sorry; L.sorry = -1; this.story([{ kind: 'half', who, s: all + (calm ? GOAL_S.cut : 0) - t, mood: 'regret' }], frame, now); }
+    if (L.sorry >= 0 && !L.over && t >= END_S.lost - (calm ? 0 : WIPE_S) && t < all - 0.6 && show >= 0 && this.isSharp(L.sorry, 'regret')) { const who = L.sorry; L.sorry = -1; this.story([{ kind: 'half', who, s: all + (calm ? GOAL_S.cut : 0) - t, mood: 'regret' }], frame, now); }
     this.view.setFrame(this.direct(frame, now, dt) || frame); this.view.draw(now); this.sweep(now);
     if (!L.over && t >= all + (show >= 0 ? END_S.best : 0)) this.finish();
     // (the crowd goes on for a while behind the result, then the picture stands)

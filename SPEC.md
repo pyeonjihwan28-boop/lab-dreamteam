@@ -3494,6 +3494,14 @@ MOM 티켓 1,500 in its DEC-0014 section).
 - 2026-12-25 Close-ups from drawn sheets (the user's "표정 클로즈업 안좋음 화질이", "온라인 경기도 화질 좋고 자연스럽게 하면 상관없어", "리플레이처럼 화면 넘어가는 효과도 넣어 클로즈업시", "갑자기 보여주지 말고 리플레이처럼 점점 확대하게"):
   - `view/closeup.js` shows `game/closeups/<person>-<mood>-<hash>.webp` (moods joy, regret, focus; the list is `closeups-list.js`, written by the maker's `pack.py`; 'hope' takes joy). One sheet serves 'face' and
     'half'. The grey shirt is dyed with the kit through the mask (red cloth, green trim) with its pattern. The man stands on the upper third with room before him; the shot begins far and goes nearer over 1.15 s (`NEARER`).
+  - Between two pictures of a sheet (15 a second) nothing is faded over a standing one, that showed two rows of teeth and two pairs of brows: `view/closeup-step.js` pushes both to where every point is at this very moment
+    and mixes them then, on the graphics card, as `between.js` does for the heads. How everything goes from picture to picture lies beside each sheet (`<person>-<mood>-f-<hash>.webp`, `move` and `reach` in the list, 32 x 32 places a
+    step), measured by the maker's `flow.py`, which runs after `pack.py`. Without a graphics card: one picture after the other with a very short fade.
+  - A white shirt stands under white where the light is as usual, so that its folds are seen (`dye`, `pale`); stripes go a little with the folds. The number in the strap has the colour of the shirt he wears, a keeper's too.
+  - Where the score lies over the stage (a phone held sideways) he is framed in what is free below it (`cover` of the match view, `top` in `placeOf`).
+  - The pictures of a story that is told or on its way are not let go, however long the match is stopped (`show.js keep`); a shot whose pictures are gone all the same is left out: never the little man of the match drawn
+    large. A file that did not come is asked for again after 15 s (`AGAIN`), not in every picture. In a short shot he is near sooner; after a penalty the shot is 1.15 s long.
+  - A key in the end scene ends all of it: no blade and no best man behind the result.
   - Behind him: this ground, painted small once per shot, softened and darkened by the canvas itself. A sheet is unpacked in a worker and let go some seconds after it was seen; at most three are kept.
   - The replay's blade covers every change of picture, to the close-up and back, in the matches one plays and in the scenes; with motion reduced there is a plain cut. Without a sheet there is no close-up of that man.
   - A match that waits (played by hand) is told by one shot of 1.6 s; the way with two faces of 0.8 s each is gone: he was cut off before the picture had come near. On a phone held sideways the stick and the

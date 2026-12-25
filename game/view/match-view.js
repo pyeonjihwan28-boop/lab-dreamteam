@@ -83,9 +83,9 @@ const TAU = Math.PI * 2;
 export function createMatchView(box, options = {}) { return new MatchView(box, options); }
 
 class MatchView {
-  constructor(box, { me = 0, kits = KITS, venue = 'night', cup = false, quality = 'auto', reduced = () => false, fx = () => true } = {}) {
+  constructor(box, { me = 0, kits = KITS, venue = 'night', cup = false, quality = 'auto', reduced = () => false, fx = () => true, cover = null } = {}) {
     const doc = this.doc = box.ownerDocument, win = this.win = doc.defaultView || globalThis;
-    this.box = box; this.me = me; this.kits = kits; this.venue = venue; this.cup = cup; this.quality = quality; this.reduced = reduced; this.fx = fx;
+    this.box = box; this.me = me; this.kits = kits; this.venue = venue; this.cup = cup; this.quality = quality; this.reduced = reduced; this.fx = fx; this.cover = cover; this.roof = 0; this.roofed = '';
     this.teams = null; this.f = null; this.cues = []; this.logos = []; this.flash = null; this.hidden = false; this.t = 0; this.dt = 0; this.boxes = []; this.marked = {};
     this.fine = quality !== 'low'; this.slow = 0; this.sprites = new Map(); this.words = new Map(); this.places = {}; this.thin = []; this.nos = Array(2 * N).fill(0);
     this.bodies = Array.from({ length: 2 * N }, () => [0, 0, 0, 0, 0]);
@@ -213,7 +213,14 @@ class MatchView {
     }, mood === undefined ? null : { ...this.who(i), mood });
   }
   /** A shot of one man from near, over the whole stage: f.near = { i, shot, mood, kind, t }. */
-  portrait(c, f) { const w = this.who(f.near.i); this.behind(f.near.i, f.near.shot); return this.closeups.draw(c, this.canvas.width, this.canvas.height, { ...f.near, ...w }, this.reduced()); }
+  portrait(c, f) {
+    const w = this.who(f.near.i), n = f.near; this.behind(n.i, n.shot);
+    // (what lies over the top of the stage is measured once for a shot, and when the stage has changed)
+    const key = `${n.shot} ${this.W} ${this.H}`; if (this.roofed !== key) { this.roofed = key; this.roof = this.cover ? Math.max(0, Math.min(this.H * 0.25, this.cover())) : 0; }
+    return this.closeups.draw(c, this.canvas.width, this.canvas.height, { ...n, ...w, top: this.roof * this.dpr }, this.reduced());
+  }
+  /** The colour of the shirt man i wears (a keeper has one of his own). */
+  shirtOf(i) { const p = this.teams && this.teams[Math.floor(i / N)].players[i % N]; return this.ink[Math.floor(i / N)][p && p.pos === 'GK' ? 1 : 0].shirt[0]; }
   /** How much of the pitch the box shows at the usual distance: { w, h } in metres. */
   size() { return this.W && this.H ? { w: this.W / this.k0, h: this.H / this.k0 } : { w: CAM.w, h: CAM.h }; }
   /** For a story: where the picture stands now, as a `cam` { x, y, zoom }; where it will stand when the match itself is shown at the frame f; and where man i is drawn. */

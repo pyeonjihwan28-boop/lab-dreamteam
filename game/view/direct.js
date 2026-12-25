@@ -87,6 +87,8 @@ export class Director {
   get on() { return !!this.base; }
   /** One of its shots has the picture (not the way back). */
   get shows() { return !!this.base && !this.back; }
+  /** The shots that are still to come, the one that is on now first. */
+  get ahead() { return this.shows ? this.list.slice(this.n) : []; }
   /** So long (s) until the last of them is over. */
   get rest() { return this.shows ? this.list.slice(this.n).reduce((s, q) => s + q.s, 0) - this.t : 0; }
 
@@ -155,7 +157,7 @@ export class Director {
     // (a ball nobody has lies outside a picture of one man: half a ball at its edge draws the eye)
     if (owner < 0 && at.length) { const q = at[0], dx = ball.x - q.x; if (Math.abs(dx) < clear.w) ball.x += (dx < 0 ? -1 : 1) * (clear.w - Math.abs(dx)); }
     // (a tick far from the one before: every shot is a cut, nobody is seen going into his place)
-    return { ...f, tick: b.tick + this.number * 1e5 + t * TICK_HZ, phase: 'over', story: 1, danger: 0, events: [], ctl: [-1, -1], ball, players, looks, near: s.kind === 'face' || s.kind === 'half' ? { i: who, shot: this.number, mood: s.mood, kind: s.kind, t } : null, cam: this.camera(s, players, turn, calm ? 0 : t) };
+    return { ...f, tick: b.tick + this.number * 1e5 + t * TICK_HZ, phase: 'over', story: 1, danger: 0, events: [], ctl: [-1, -1], ball, players, looks, near: s.kind === 'face' || s.kind === 'half' ? { i: who, shot: this.number, mood: s.mood, kind: s.kind, t, s: s.s } : null, cam: this.camera(s, players, turn, calm ? 0 : t) };
   }
 
   camera(s, players, turn, t) {
