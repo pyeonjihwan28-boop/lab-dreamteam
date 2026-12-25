@@ -52,26 +52,13 @@ test('a spin: the highest OVR also when the team has no place for him; he who ca
   assert.deepEqual(W.rollPick([r, l], () => false, { seen: only(l) }), PICK(l, { again: true }), 'a 레전드 never waits');
 });
 
-test('what comes again in a draft is short, a 스타 and a 레전드 never', () => {
-  assert.equal(W.quickly(PICK(card('rook', 78)), 0), false); assert.equal(W.quickly(PICK(card('reg', 84)), 1), true); assert.equal(W.quickly(PICK(card('ace', 88)), 5), false);
-  assert.equal(W.quickly(PICK(card('ace', 88), { place: false }), 0), true); assert.equal(W.quickly(PICK(card('ace', 88), { again: true }), 0), true);
-  for (const t of ['star', 'leg']) assert.equal(W.quickly(PICK(card(t, 95), { place: false, again: true }), 5), false);
-  assert.equal(W.quickly(null, 3), false);
-  for (const t of ['rook', 'reg', 'ace']) {
-    const p = plan(t, { quick: true }), cues = p.steps.flatMap((s) => s.cues.map((c) => c.do)), n = (k) => cues.filter((c) => c === k).length;
-    assert.deepEqual(p.steps.map((s) => s.k), ['lab', 'face', 'final']); assert.equal(p.open, 900); assert.ok(p.end <= 1700, `${p.end}`);
-    assert.equal(n('lamp'), MEANS[t].lamps); for (const k of ['slam', 'hit', 'burst', 'light', 'tint', 'sweep']) assert.equal(n(k), 1, `${t} ${k}`);
-  }
-  for (const t of ['star', 'leg']) assert.equal(plan(t, { quick: true }).open, plan(t).open);
-});
-
 test('the clues can be read: 연구실 stands at least 350 ms, 포지션 stays on its plate beside it', () => {
   for (const t of GRADES) { const s = plan(t).steps, pos = s.find((q) => q.k === 'pos'), lab = s.find((q) => q.k === 'lab'); assert.ok(lab.ms - W.CLUE_IN.hit - W.CLUE_IN.out >= 350, t); assert.equal(lab.at, pos.at + pos.ms); assert.ok(pos.ms + lab.ms >= 900, t); }
 });
 
 test('where he is shown from somewhere else the picture is shut over the cut, and nowhere else', () => {
   for (const t of GRADES) { const p = plan(t); p.steps.forEach((s, i) => {
-    assert.equal(s.cut, s.k === 'joy' || (s.k === 'act' && t === 'star'), `${t} ${s.k}`);
+    assert.equal(s.cut, s.k === 'joy', `${t} ${s.k}`);
     if (s.cut) { assert.equal(W.cutAt(p, i, 0), 0); assert.equal(W.cutAt(p, i - 1, p.steps[i - 1].ms - 10), -10); assert.equal(W.cutAt(p, i, CUT.open + 1), null); }
     assert.equal(W.cutAt(p, i, s.ms / 2), null);
   }); }
@@ -112,13 +99,6 @@ test('a pack: of its new cards the highest OVR, and every 스타 and 레전드 e
   assert.equal(W.packPick([], () => null), null); assert.equal(W.packPick(null, () => null), null); assert.equal(pick('x+'), null);
 });
 
-test('packs one after the other: the first 루키 or 주전 comes in whole, the next ones short; a 스타 and a 레전드 always whole; after a rest it begins anew', () => {
-  const all = Object.fromEntries(['rook', 'reg', 'ace', 'star', 'leg'].map((t) => [t, { ...card(t, 80), id: t }])), row = { at: -1e12, low: 0 };
-  const quick = (t, at) => W.packPick([{ id: t, isNew: true }], (id) => all[id], row, at).quick;
-  assert.deepEqual([quick('rook', 0), quick('reg', 1e4), quick('ace', 2e4), quick('star', 3e4), quick('leg', 4e4), quick('rook', 5e4)], [false, true, false, false, false, true]);
-  assert.equal(quick('rook', 5e4 + 4 * 60000), false);
-});
-
 test('two clues, 포지션 and then 연구실; nothing about age', () => {
   const lab = LABS[1], clues = W.walkoutClues(card('leg', 95, { pos: 'GK', lab: lab.code }));
   assert.deepEqual(clues.map((q) => [q.k, q.label, q.big, q.sub]), [['pos', '포지션', 'GK', '골키퍼'], ['lab', '연구실', lab.mark, lab.name]]);
@@ -146,24 +126,22 @@ test('every grade: 포지션, 연구실, his face, the last picture, in this ord
     for (const k of ['hit', 'burst', 'light', 'tint', 'sweep']) assert.equal(n(k), 1, `${t} ${k}`);
     assert.equal(n('slam'), 2);
   }
-  assert.ok(plan('leg').steps.some((s) => s.k === 'dark'), 'the dark is only for a 레전드');
-  assert.ok(!plan('star').steps.some((s) => s.k === 'dark'));
 });
 
-test('every grade is longer than the one below and has no less of anything', () => {
-  let open = 0, end = 0, was = null;
+test('every grade has the whole scene of a 레전드, as long as his, and no less light than the one below', () => {
+  const leg = plan('leg'), clock = (p) => p.steps.map((s) => [s.k, s.at, s.ms, !!s.cut]); let was = null;
+  assert.deepEqual(leg.steps.map((s) => s.k), ['lights', 'pos', 'lab', 'dark', 'act', 'joy', 'face', 'final']);
+  assert.ok(leg.open >= 5000 && leg.open <= 6500, `${leg.open}`);
   for (const t of GRADES) {
     const p = plan(t), m = MEANS[t];
-    assert.ok(p.open > open * 1.2 && p.end > end, t);
-    if (was) { for (const k of ['lamps', 'crowd', 'sparks', 'rays', 'rings', 'haze', 'flashes', 'shake']) assert.ok(m[k] >= was[k], `${t} ${k}`); assert.ok(m.sparks > was.sparks || t === 'reg'); }
-    open = p.open; end = p.end; was = m;
+    assert.deepEqual(clock(p), clock(leg), t); assert.deepEqual([p.open, p.end, p.walk, p.face], [leg.open, leg.end, leg.walk, leg.face], t);
+    if (was) for (const k of ['lamps', 'crowd', 'sparks', 'rays', 'rings', 'haze', 'flashes', 'shake']) assert.ok(m[k] >= was[k], `${t} ${k}`);
+    assert.equal(m.gold, t === 'leg'); was = m;
   }
-  const near = (t, a, b) => { const o = plan(t).open; assert.ok(o >= a && o <= b, `${t} ${o}`); };
-  near('rook', 1400, 1550); near('reg', 1700, 1900); near('ace', 2500, 2700); near('star', 3500, 4500); near('leg', 5000, 6500);
-  assert.equal(plan('rook').end - plan('rook').open, 700, 'a 루키 goes by itself after 0.7 s');
+  assert.ok(MEANS.leg.sparks > MEANS.star.sparks && MEANS.star.sparks > MEANS.ace.sparks);
 });
 
-test('beside the guide the last picture goes on by itself as soon as that of a 루키', () => {
+test('beside the guide the last picture goes on by itself after 0.7 s', () => {
   for (const t of GRADES) { const a = plan(t), b = plan(t, { brief: true }); assert.equal(b.open, a.open); assert.equal(b.end - b.open, 700); for (const s of b.steps) for (const c of s.cues) assert.ok(c.at < s.ms); }
 });
 
@@ -182,8 +160,8 @@ test('every sound of it is one the game has', () => {
 });
 
 test('his movement: he plays the ball at the cue, time never runs back, and he does not play behind his face and his card', () => {
-  for (const t of GRADES) for (const pos of POS) for (const move of [0, 1]) for (const quick of [false, true]) {
-    const p = plan(t, { move, quick }), clips = clipsOf(t, pos, move);
+  for (const t of GRADES) for (const pos of POS) for (const move of [0, 1]) {
+    const p = plan(t, { move }), clips = clipsOf(t, pos, move);
     assert.ok(CLIPS[clips.act] && CLIPS[clips.joy], `${t} ${pos}`);
     p.steps.forEach((s, i) => {
       const hit = s.cues.find((c) => c.do === 'hit');
@@ -211,7 +189,7 @@ test('in every window the card stands whole, he covers less than a fifth of it, 
     let last = f(from), left = 0, right = 0; for (let t = from; t <= to + 1e-9; t += dt) { const a = f(t); assert.ok(Math.abs(a - last) < most, `${name}: ${Math.abs(a - last).toFixed(2)} rad in one picture`); left = Math.max(left, a); right = Math.min(right, a); last = a; }
     assert.ok(left > 0.7 && (name === 'face' || right < -0.5), name); assert.ok(Math.abs(last) < 0.01, `${name} ends with us`);
   }
-  for (const t of GRADES) for (const o of [{}, { brief: true }, { quick: true }]) {
+  for (const t of GRADES) for (const o of [{}, { brief: true }]) {
     const p = plan(t, o), stay = p.end - p.open, dt = 1000 / 60, where = `${t} ${JSON.stringify(o)}`; let was = faceLook(0, p.face), far = 0;
     for (let ms = dt; ms < p.face + dt; ms += dt) { const a = faceLook(ms / p.face, p.face); assert.ok(Math.abs(a - was) < 0.125, `${where}: his face turns ${Math.abs(a - was).toFixed(2)} rad in one picture`); was = a; }
     for (let ms = 0; ms <= stay; ms += dt) far = Math.max(far, Math.abs(standLook(ms, stay)));
@@ -240,7 +218,7 @@ test('nothing plays without a page, with reduced motion or 빠른 공개', async
 });
 
 test('an entrance cannot be skipped: a press closes it only once he has stood before his card', () => {
-  for (const tier of ['rook', 'reg', 'ace', 'star', 'leg']) for (const o of [{}, { quick: true }, { brief: true }]) {
+  for (const tier of ['rook', 'reg', 'ace', 'star', 'leg']) for (const o of [{}, { brief: true }]) {
     const plan = W.walkoutPlan(tier, W.walkoutClues({ pos: 'MF', lab: 'KH', tier }), o), last = plan.steps.length - 1;
     for (let i = 0; i < last; i++) assert.equal(W.closes(plan, i, 1e6), false, `${tier} step ${i}`);
     assert.equal(W.closes(plan, last, plan.turn + W.LOOK_MS - 1), false);

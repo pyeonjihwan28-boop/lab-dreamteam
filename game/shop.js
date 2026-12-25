@@ -348,9 +348,6 @@ function revealDialog(app, { title, en, items, summary, actions, open = null }) 
   });
 }
 
-/** The packs that were opened one after the other (walkout.js packPick). */
-const packRow = { at: -1e12, low: 0 };
-
 /**
  * The pack result: every card is in the 도감 now - a card new to it says NEW, a card it already
  * had says "×N" (its copies after this pack). No coins come back for copies (the user's rule).
@@ -369,7 +366,7 @@ function packReveal(app, res, itemId) {
     ? [{ label: `한 팩 더 (${fmt(item.price)})`, kind: 'ghost', value: 'again' }, { label: '확인', kind: 'primary', value: 'ok' }]
     : [{ label: '확인', kind: 'primary', value: 'ok' }];
   // the best of its new cards, or a 스타 or 레전드, comes out first, before his card (walkout.js); then the whole pack
-  const best = isFast(app) ? null : packPick(pack, (id) => app.db.byId[id], packRow, Date.now());
+  const best = isFast(app) ? null : packPick(pack, (id) => app.db.byId[id]);
   let came = null; // whose entrance it was: his card lies open already
   const open = () => revealDialog(app, {
     title: item ? item.name : '카드 팩',
@@ -399,7 +396,7 @@ function winPackModal(app, res) {
   }).join('');
   const fresh = res.pack.filter((p) => p.isNew).length;
   // the best of its new cards, or a 스타 or 레전드, comes out first, before his card (walkout.js); then the whole pack
-  const best = isFast(app) ? null : packPick(res.pack, (id) => app.db.byId[id], packRow, Date.now());
+  const best = isFast(app) ? null : packPick(res.pack, (id) => app.db.byId[id]);
   const show = () => app.dialog({
     title: res.name,
     en: 'WIN PACK',

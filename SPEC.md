@@ -3346,12 +3346,13 @@ MOM 티켓 1,500 in its DEC-0014 section).
     on his knees. He is the man of the hand-played match (`game/walkout-man.js` moves the bodies of `view/actors.js`, `view/figure.js` draws them):
     same kit and number, no face, as everywhere. His look goes by the person (`lookKey`), so his three cards show one man; the match still asks by
     card and place and takes the same key when `face.js` comes.
-  - **The ladder** (`WALKOUT_MS`, `MEANS`; seconds until the last picture): 루키 1.5 (one lamp, a touch of the ball), 주전 1.8 (two lamps, his
-    movement), 에이스 2.6 (four lamps, green light, a crowd, the net, he is glad), 스타 4.3 (floodlights strike one by one, he comes out of the tunnel,
-    his great moment slowed down), 레전드 6.4 (gold, six lamps, a beat of dark and silence, light through a crack, gold rain). It then closes by itself after 0.7 s
-    (루키) to 5.2 s (레전드); while the guide of the first draft is up after 0.7 s for every grade.
-  - **What comes again is shorter** (`quickly`, `QUICK_MS`): from the second 루키 or 주전 of a draft on, for him who came in already and for a man
-    without a place both clues stand together ("DF 강현"), and he is before his card after 0.9 s. Never for a 스타 or 레전드. Not saved.
+  - **One length for every grade** (2026-12-25, the owner's "팩이나 드래프트에서 선수 등장 애니메이션이 레전드급으로 나머지 카드도 다 길게"; before it
+    only a 레전드 had all of it, and a 루키 was before his card after 1.5 s). `WALKOUT_MS`: floodlights strike one by one, he comes out of the tunnel
+    with 포지션 and 연구실, a beat of dark and silence, light through a crack, his great moment slowed down, he is glad, his face, his card: 6.5 s
+    until the last picture, 5.2 s more until it closes by itself (0.7 s while the guide of the first draft is up); a pack is slower by `PACK_PACE`.
+    There is no short entrance any more, also not for him who came in already or has no free place. What a grade has more of is `MEANS` and `SOUND`:
+    lamps, a fuller stand, sparks, rays, haze, flashes, louder sounds, its colour; the gold rain and the fountains only for a 레전드. 루키 to 에이스 play
+    the movements of `PLAYS.mid`, 스타 and 레전드 those of `PLAYS.top`.
   - **Presses.** It cannot be skipped (the user's "그리고 스킵 안되게"): no press, key or 뒤로 does anything until he has stood before his card for
     0.4 s (`closes`, "눌러서 계속"); then one closes it. A press while the reel turns (바로 공개, a key, the reel) ends only the turning: whoever is due
     comes in all the same, so every 스타 and 레전드 does, owned or not (`due`, draft.js). After the entrance the player's presses do nothing in

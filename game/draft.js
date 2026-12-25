@@ -22,7 +22,7 @@ import * as C from './components.js';
 import * as A from './art.js';
 import * as D from './data.js';
 import * as L from './logic.js';
-import { playWalkout, quickly, rollPick, warmWalkout } from './walkout.js';
+import { playWalkout, rollPick, warmWalkout } from './walkout.js';
 
 const SLOT_COUNT = 7;
 const REEL_MS = 1100;
@@ -37,8 +37,8 @@ const LEG_CHARGE_MS = 240;
 const RARE_FX_MS = 1500;
 /** So long after an entrance, or a press that opened the cards, the player's presses do nothing (hold). */
 const HOLD_MS = 450, AGAIN_MS = 300;
-/** Who came in already in this draft (walkout.js), and how many of them were a 루키 or 주전. Not saved: a page loaded anew begins anew. */
-const came = { of: 0, ids: new Set(), low: 0 };
+/** Who came in already in this draft (walkout.js). Not saved: a page loaded anew begins anew. */
+const came = { of: 0, ids: new Set() };
 
 const esc = (s) => C.esc(s == null ? '' : String(s));
 const fmt = (n) => C.fmt(n);
@@ -1181,7 +1181,7 @@ class DraftScreen {
   // 오버롤 가장 높은거 하나만", "스타하고 레전드는 새로운 카드 아니여도 뜰때마다", 2026-12-23). Then the four cards as always.
   comer(roll) {
     const cur = this.app.save.current;
-    if (came.of !== cur.startedAt) { came.of = cur.startedAt; came.ids.clear(); came.low = 0; }
+    if (came.of !== cur.startedAt) { came.of = cur.startedAt; came.ids.clear(); }
     try {
       return rollPick((roll.cards || []).map((id) => this.card(id)).filter(Boolean), (c) => L.has(this.app.save, c.id),
         { place: (c) => L.openSlotsFor(this.app.save, c.id).length > 0, seen: (c) => came.ids.has(c.id) });
@@ -1190,18 +1190,16 @@ class DraftScreen {
 
   /**
    * Plays the entrance that is due (nothing is, when the roll has nobody for it). Whether the spin goes on after it. While the guide of
-   * the first draft is up it goes on by itself sooner. What comes again in a draft is shorter: he who came in already, a 루키 or 주전
-   * after the first one, a man without a free place.
+   * the first draft is up it goes on by itself sooner.
    */
   async entrance(run) {
     const best = this.due;
     this.due = null;
     if (!best) return this.run === run;
-    const guide = typeof this.app.coachActive === 'function' && this.app.coachActive(), quick = quickly(best, came.low);
+    const guide = typeof this.app.coachActive === 'function' && this.app.coachActive();
     came.ids.add(best.card.id);
-    if (best.card.tier === 'rook' || best.card.tier === 'reg') came.low += 1;
     let how = null;
-    try { how = await playWalkout(this.app, best.card, { fresh: best.fresh, full: !best.place, quick, brief: guide }); } catch (err) { console.error('[draft] walkout', err); }
+    try { how = await playWalkout(this.app, best.card, { fresh: best.fresh, full: !best.place, brief: guide }); } catch (err) { console.error('[draft] walkout', err); }
     if (how) this.hold();
     if (how && best.card.tier === 'leg') this.cheer.fanfare = true; // it has sounded with him: his card does not play it again
     return this.run === run;

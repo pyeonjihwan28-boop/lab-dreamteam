@@ -21,15 +21,15 @@ export const LIGHT = Object.freeze({
   star: { ink: FIELD, hot: '#d6ffe2', deep: '#0b6b31' }, leg: { ink: GOLD, hot: '#fff0b8', deep: '#8a5a08' },
 });
 /**
- * What each grade has: lamps that strike, how full the stand is seen, the tunnel he comes out of, how many sparks fly off the ball,
- * how strong the rays behind his card are, rings, the net before us, haze, flashes in the crowd, gold.
+ * What each grade has: lamps that strike, how full the stand is seen, how many sparks fly off the ball, how strong the rays behind his
+ * card are, rings, haze, flashes in the crowd, gold. The tunnel he comes out of and the net before us are there for everybody.
  */
 export const MEANS = Object.freeze({
-  rook: { lamps: 1, crowd: 0, door: false, sparks: 0, rays: 0, rings: 0, net: false, haze: 0, flashes: 0, gold: false, shake: 0.25 },
-  reg: { lamps: 2, crowd: 0.35, door: false, sparks: 12, rays: 0.16, rings: 0, net: false, haze: 0, flashes: 0, gold: false, shake: 0.45 },
-  ace: { lamps: 4, crowd: 0.8, door: false, sparks: 34, rays: 0.45, rings: 1, net: true, haze: 3, flashes: 10, gold: false, shake: 0.7 },
-  star: { lamps: 4, crowd: 1, door: true, sparks: 64, rays: 0.8, rings: 1, net: true, haze: 7, flashes: 20, gold: false, shake: 1 },
-  leg: { lamps: 6, crowd: 1, door: true, sparks: 96, rays: 1, rings: 2, net: true, haze: 7, flashes: 34, gold: true, shake: 1.35 },
+  rook: { lamps: 2, crowd: 0.6, sparks: 24, rays: 0.3, rings: 1, haze: 5, flashes: 8, gold: false, shake: 0.7 },
+  reg: { lamps: 4, crowd: 0.75, sparks: 34, rays: 0.45, rings: 1, haze: 5, flashes: 12, gold: false, shake: 0.8 },
+  ace: { lamps: 4, crowd: 0.9, sparks: 48, rays: 0.62, rings: 1, haze: 7, flashes: 16, gold: false, shake: 0.9 },
+  star: { lamps: 4, crowd: 1, sparks: 64, rays: 0.8, rings: 1, haze: 7, flashes: 20, gold: false, shake: 1 },
+  leg: { lamps: 6, crowd: 1, sparks: 96, rays: 1, rings: 2, haze: 7, flashes: 34, gold: true, shake: 1.35 },
 });
 
 /* ------------------------------------------------------------------ where things stand */
@@ -74,9 +74,9 @@ export function layoutOf(w, h, { clues = [1, 1], fz = 1, lamps = 4, wide = 6 } =
   const hf = Math.min(h - (tall ? 56 : side ? 8 : 30) * fz, card.y + card.h / 2 + card.h * 0.085), tallness = hf - (card.y - card.h / 2 + card.h * 0.288), hero = { x: card.x + card.w * 0.37 + tallness * BESIDE, feet: hf, h: tallness };
   // the face: his head this large, a little above the middle
   const face = { r: tall ? Math.min(w * 0.2, h * 0.13) : h * (side ? 0.17 : 0.155), x: w / 2, y: h * (tall ? 0.4 : 0.42) };
-  const row = { 1: [0.5], 2: [0.2, 0.8], 4: tall ? [0.15, 0.85, 0.39, 0.61] : [0.12, 0.88, 0.32, 0.68], 6: tall ? [0.13, 0.87, 0.29, 0.71, 0.43, 0.57] : [0.1, 0.9, 0.23, 0.77, 0.365, 0.635] }[lamps] || [0.5];
+  const row = { 2: [0.2, 0.8], 4: tall ? [0.15, 0.85, 0.39, 0.61] : [0.12, 0.88, 0.32, 0.68], 6: tall ? [0.13, 0.87, 0.29, 0.71, 0.43, 0.57] : [0.1, 0.9, 0.23, 0.77, 0.365, 0.635] }[lamps];
   // struck from the outside in: left, right, left, right
-  const list = row.map((x) => { const out = Math.abs(x - 0.5) * 2; return { x: x * w, y: h * (lamps === 1 ? 0.035 : lerp(tall ? 0.085 : 0.07, tall ? 0.15 : side ? 0.17 : 0.15, out)), r: k * lerp(lamps === 6 ? 17 : 21, lamps === 6 ? 25 : 27, out) }; });
+  const list = row.map((x) => { const out = Math.abs(x - 0.5) * 2; return { x: x * w, y: h * (lerp(tall ? 0.085 : 0.07, tall ? 0.15 : side ? 0.17 : 0.15, out)), r: k * lerp(lamps === 6 ? 17 : 21, lamps === 6 ? 25 : 27, out) }; });
   return { w, h, k, tall, side, ground, eye, feet, man, mouth: { x: w / 2, w: mw, h: mh, y: ground }, words, bar, barH, card, hero, face, type, lamps: list };
 }
 
@@ -161,7 +161,7 @@ function stadium(g, L, lit, M) {
   g.beginPath(); g.moveTo(cx - 1.6 * k, ground + 8 * k); g.lineTo(cx + 1.6 * k, ground + 8 * k); g.lineTo(cx + 13 * k, h); g.lineTo(cx - 13 * k, h); g.fill();
   g.strokeStyle = g.fillStyle; g.lineWidth = 5 * k; g.beginPath(); g.ellipse(cx, h * 1.06, w * (L.tall ? 0.78 : 0.42), H * 0.52, 0, Math.PI, TAU); g.stroke();
   // the way out: a dark frame with an edge of green
-  if (M.door) {
+  {
     const m = mouth, x0 = cx - m.w / 2, y0 = ground - m.h, e = 13 * k;
     g.fillStyle = lit ? '#0a100d' : '#030504'; g.fillRect(x0 - e, y0 - e * 1.6, m.w + 2 * e, m.h + e * 1.6);
     g.fillStyle = rgba(FIELD, lit ? 0.9 : 0.12); g.fillRect(x0 - e, y0 - e * 1.6, m.w + 2 * e, 3 * k);
@@ -196,12 +196,12 @@ const PIXELS = 1.9e6;   // of a canvas, at most: beyond that a big screen shows 
 /** Where the ball goes that he has played: into the net before us, past us (parts of the picture; near = how large it gets), or it stays on the plan. */
 const AIM = {
   FW: { x: 0.57, y: 0.36, net: true, s: 0.26 }, FW2: { x: 0.42, y: 0.34, net: true, s: 0.28 }, FW9: { x: 0.56, y: 0.37, net: true, s: 0.27 }, FW8: { x: 0.44, y: 0.5, net: true, s: 0.27 },
-  MF: { x: 1.12, y: 0.16, s: 0.3 }, MF2: { x: -0.12, y: 0.12, s: 0.32 }, MF9: { x: -0.1, y: 0.14, s: 0.3 }, DF9: { x: 1.16, y: 0.46, s: 0.34, near: 4 }, DF2: { x: -0.16, y: 0.5, s: 0.32, near: 3.4 }, DF3: { x: -0.18, y: 0.54, s: 0.34, near: 3 }, GK2: { x: -0.16, y: 0.36, s: 0.32, near: 3.4 },
+  MF: { x: 1.12, y: 0.16, s: 0.3 }, MF2: { x: -0.12, y: 0.12, s: 0.32 }, MF9: { x: -0.1, y: 0.14, s: 0.3 }, DF9: { x: 1.16, y: 0.46, s: 0.34, near: 4 }, DF2: { x: -0.16, y: 0.5, s: 0.32, near: 3.4 }, GK2: { x: -0.16, y: 0.36, s: 0.32, near: 3.4 },
 };
 /** Balls that come from us: from where, and how long they are on their way (s). Never from the side on which he stands. */
-const FROM = { GK1: { x: 0.8, y: 0.2, s: 0.42 }, GK3: { x: 0.86, y: 0.9, s: 0.42 }, GK: { x: 0.93, y: 0.86, s: 0.4 }, GK2: { x: 0.06, y: 0.84, s: 0.42, near: 3.6 }, GK9: { x: 0.94, y: 0.8, s: 0.42 }, DF9: { x: 0.96, y: 0.94, s: 0.6, near: 4 }, DF2: { x: 0.04, y: 0.94, s: 0.55, near: 3.6 }, DF3: { x: 0.02, y: 0.92, s: 0.5, near: 3 }, FW8: { x: 0.97, y: 0.9, s: 0.55, near: 4 } };
+const FROM = { GK: { x: 0.93, y: 0.86, s: 0.4 }, GK2: { x: 0.06, y: 0.84, s: 0.42, near: 3.6 }, GK9: { x: 0.94, y: 0.8, s: 0.42 }, DF9: { x: 0.96, y: 0.94, s: 0.6, near: 4 }, DF2: { x: 0.04, y: 0.94, s: 0.55, near: 3.6 }, FW8: { x: 0.97, y: 0.9, s: 0.55, near: 4 } };
 /** Movements that end in a leap with the head at the ball: on which side of it (1 = the right) the ball is. */
-const HEADERS = { DF9: 1, DF2: -1, DF3: -1, FW8: 1 };
+const HEADERS = { DF9: 1, DF2: -1, FW8: 1 };
 /** So many metres his movement needs beside him, by position. */
 export const ROOM = Object.freeze({ GK: 9.4, DF: 7.6, MF: 6.4, FW: 6 });
 
@@ -210,7 +210,7 @@ export function createStage(back, front, { tier, card, plan }) {
   if (!g || !v) throw new Error('no canvas');
   const C = LIGHT[tier], M = MEANS[tier], leg = tier === 'leg', top = leg || tier === 'star', WHITE = '#e9f5ee', gk = card.pos === 'GK';
   const man = createMan(card), J = JOINT, lab = LAB[card.lab] || C.ink;
-  const S = { white: glowOf(WHITE), ink: glowOf(C.ink), hot: glowOf(C.hot, 3), lab: glowOf(lab), disc: discOf(C.ink), beam: beamOf(WHITE), beamInk: M.lamps > 2 ? beamOf(C.ink) : null, haze: M.haze ? [0, 1, 2].map((q) => hazeOf(WHITE, q)) : null, hazeInk: M.haze ? [0, 1, 2].map((q) => hazeOf(C.ink, q)) : null };
+  const S = { white: glowOf(WHITE), ink: glowOf(C.ink), hot: glowOf(C.hot, 3), lab: glowOf(lab), disc: discOf(C.ink), beam: beamOf(WHITE), beamInk: beamOf(C.ink), haze: M.haze ? [0, 1, 2].map((q) => hazeOf(WHITE, q)) : null, hazeInk: M.haze ? [0, 1, 2].map((q) => hazeOf(C.ink, q)) : null };
   let L = null, k = 1, dark = null, lit = null, tun = null, tunInk = null, body = null, tint = null, bg = null, tg = null, budget = PIXELS;
   let now = 0, slow = 0, frames = 0, trod = 0, hitAt = null, hitBall = null, last = '';
   // what the cues have set off: the moment of each (ms of this stage's own clock; null = not yet. A cue that is passed over lies a second
@@ -224,7 +224,7 @@ export function createStage(back, front, { tier, card, plan }) {
     for (const c of [back, front]) { c.width = Math.round(w * k); c.height = Math.round(h * k); }
     const layer = (f) => { const c = sheet(w * k, h * k), q = c.getContext('2d'); q.setTransform(k, 0, 0, k, 0, 0); f(q); return c; };
     dark = layer((q) => stadium(q, L, false, M)); lit = layer((q) => stadium(q, L, true, M));
-    if (M.door) { // (the tunnel is only as large as its mouth)
+    { // (the tunnel is only as large as its mouth)
       const m = L.mouth, part = (a, b, c2) => { const c = sheet(m.w * k, m.h * k), q = c.getContext('2d'); q.setTransform(k, 0, 0, k, -(m.x - m.w / 2) * k, -(m.y - m.h) * k); tunnel(q, L, a, b, c2); return c; };
       tun = part('#8fa79a', '#f4fbf6', '#1d2a23'); tunInk = part(C.ink, C.hot, C.deep);
     }
@@ -328,7 +328,7 @@ export function createStage(back, front, { tier, card, plan }) {
   }
   /** The blow itself, for a few pictures: spikes of light round the ball. */
   function blow(c, x, y, t, r) {
-    if (t < 0 || t > 190 || tier === 'rook') return;
+    if (t < 0 || t > 190) return;
     const u = t / 190, n = top ? 14 : 10; c.globalAlpha = 1 - u * u; c.fillStyle = C.hot; c.beginPath();
     for (let i = 0; i < n * 2; i++) { const a = (i / (n * 2)) * TAU + 0.2, q = hash(`blow${i}`) % 100 / 100, d = i % 2 ? r * lerp(0.5, 0.9, u) : r * (1.5 + 1.3 * q) * lerp(0.75, 1.25, outCubic(u)); c.lineTo(x + Math.cos(a) * d, y + Math.sin(a) * d * 0.92); }
     c.closePath(); c.fill(); c.globalAlpha = 1;
@@ -401,24 +401,23 @@ export function createStage(back, front, { tier, card, plan }) {
       if (budget === PIXELS && frames > 6 && frames < 70 && dt > 26) { slow += 1; if (slow > 12) { budget = PIXELS * 0.42; paintAll(); } }
       const { w, h, mouth, ground, eye } = L, final = kind === 'final', face = kind === 'face', isDark = kind === 'dark', close = face || (final && s < turn), play = !final && !face && !isDark;
       const spot0 = play && film && film.clip !== 'walk' ? (man.film(film.clip, film.t), spotOf(film.clip, kind === 'joy')) : null;
-      const cx = w / 2, on = lamp.map((q) => burning(since(q))), struck = on.reduce((a, q) => a + Math.min(1, q), 0) / on.length, tinge = tier === 'rook' ? 1 : smooth(since(T.tint) / 260), hit = since(T.hit), burst = since(T.burst), slam = now - T.slam, here = slam <= s ? slam : -1;   // (here = since the blow of this very step's word)
+      const cx = w / 2, on = lamp.map((q) => burning(since(q))), struck = on.reduce((a, q) => a + Math.min(1, q), 0) / on.length, tinge = smooth(since(T.tint) / 260), hit = since(T.hit), burst = since(T.burst), slam = now - T.slam, here = slam <= s ? slam : -1;   // (here = since the blow of this very step's word)
       const kick = slam < 400 ? Math.exp(-slam / 90) * punch : 0, thump = hit >= 0 && hit < 500 ? Math.exp(-hit / 110) : 0, boom = burst >= 0 && burst < 600 ? Math.exp(-burst / 130) : 0;
       // how much of the ground is seen: all of it while he plays, nothing in the dark, a breath of it behind his face, and again behind the card
       const pull = final ? smooth(s / turn) : 0, seen = play ? 1 : isDark ? clamp(1 - s / 70) : face ? 0.1 : lerp(0.1, 1, pull), act = kind === 'act';
-      const amb = struck * seen * (play ? (act ? lerp(leg ? 0.42 : 0.74, 0.95, smooth(hit / 160)) : 0.74) : final ? 0.66 : 1);
+      const amb = struck * seen * (play ? (act ? lerp(0.42, 0.95, smooth(hit / 160)) : 0.74) : final ? 0.66 : 1);
       const Z = play ? 1.085 + 0.03 * clamp(s / ms) + 0.018 * kick + 0.05 * thump + (kind === 'joy' ? 0.2 : 0) : final ? lerp(1.35, 1.06, pull) + 0.03 * boom : 1.35;
       reset(g); g.fillStyle = '#010201'; g.fillRect(0, 0, back.width, back.height);
       g.setTransform(k * Z, 0, 0, k * Z, k * (cx * (1 - Z) - (spot0 ? spot0.pan : 0)), k * eye * (1 - Z));
       if (seen > 0.01) { g.globalAlpha = seen; g.drawImage(dark, 0, 0, w, h); if (amb > 0.004) { g.globalAlpha = Math.min(1, amb); g.drawImage(lit, 0, 0, w, h); } }
-      // the light behind him: the tunnel for the highest two, for the others a glow low over the pitch
-      const from = play ? smooth((now - (M.door ? 200 : 0)) / (M.door ? 700 : 160)) : final ? pull * 0.35 : isDark ? seen : 0, breathe = 1 + 0.05 * Math.sin(now / 420), my = ground - mouth.h / 2;
+      // the light behind him: the tunnel
+      const from = play ? smooth((now - 200) / 700) : final ? pull * 0.35 : isDark ? seen : 0, breathe = 1 + 0.05 * Math.sin(now / 420), my = ground - mouth.h / 2;
       if (from > 0.003) {
-        if (M.door) { g.globalAlpha = from; g.drawImage(tun, cx - mouth.w / 2, ground - mouth.h, mouth.w, mouth.h); if (tinge) { g.globalAlpha = from * tinge; g.drawImage(tunInk, cx - mouth.w / 2, ground - mouth.h, mouth.w, mouth.h); } }
+        { g.globalAlpha = from; g.drawImage(tun, cx - mouth.w / 2, ground - mouth.h, mouth.w, mouth.h); if (tinge) { g.globalAlpha = from * tinge; g.drawImage(tunInk, cx - mouth.w / 2, ground - mouth.h, mouth.w, mouth.h); } }
         g.globalCompositeOperation = 'lighter';
-        if (M.door) for (const [img, a] of [[S.beam, 1 - tinge], [S.beamInk, tinge]]) put(g, img, cx, ground + (h - ground) * 0.62, mouth.w * 3.1, (h - ground) * 1.5, a * from * 0.75 * breathe);
-        const big = M.door ? 1 : tier === 'ace' ? 1.35 : 1.15, pw = M.door ? 0.5 : tier === 'rook' ? 0.42 : tier === 'reg' ? 0.44 : 0.62;
-        for (const [img, a] of [[S.white, 1 - tinge], [S.ink, tinge]]) { put(g, img, cx, my + mouth.h * 0.12, mouth.w * 2.5 * big, mouth.h * 2.3 * big, a * from * (pw + 0.35 * kick) * breathe); put(g, img, cx, ground, mouth.w * 3.6 * big, mouth.h * 0.5, a * from * 0.42); }
-        if (M.lamps > 2) rays(cx, my + mouth.h * 0.1, mouth.w * (M.door ? 1.9 : 2.3), now * 3, from * tinge * (0.45 + 0.4 * kick));
+        for (const [img, a] of [[S.beam, 1 - tinge], [S.beamInk, tinge]]) put(g, img, cx, ground + (h - ground) * 0.62, mouth.w * 3.1, (h - ground) * 1.5, a * from * 0.75 * breathe);
+        for (const [img, a] of [[S.white, 1 - tinge], [S.ink, tinge]]) { put(g, img, cx, my + mouth.h * 0.12, mouth.w * 2.5, mouth.h * 2.3, a * from * (0.5 + 0.35 * kick) * breathe); put(g, img, cx, ground, mouth.w * 3.6, mouth.h * 0.5, a * from * 0.42); }
+        rays(cx, my + mouth.h * 0.1, mouth.w * 1.9, now * 3, from * tinge * (0.45 + 0.4 * kick));
         for (let q = 0; q < M.haze; q++) { const n = hash(`h${q}`), way = q % 2 ? 1 : -1, u = ((n % 100) / 100 + now * 0.00007 * (1 + (n % 3) * 0.4)) % 1, a = Math.sin(Math.PI * u) * from, x = cx + way * (u - 0.35) * mouth.w * (1.1 + (n % 7) / 7), y = ground - mouth.h * (0.04 + 0.5 * (((n >>> 6) % 100) / 100) * (1 - u)), sz = mouth.w * (0.9 + 0.5 * u); put(g, S.haze[q % 3], x, y, sz, sz * 0.42, a * 0.3 * (1 - tinge)); put(g, S.hazeInk[q % 3], x, y, sz, sz * 0.42, a * 0.34 * tinge); }
         // the second clue throws its lab's ink over the ground
         if (kind === 'lab' && here >= 0) put(g, S.lab, cx, ground, w * 0.9, h * 0.8, 0.5 * Math.exp(-here / 260));
@@ -426,7 +425,7 @@ export function createStage(back, front, { tier, card, plan }) {
         g.globalCompositeOperation = 'source-over';
       }
       // the floodlights: a bank of lamps, its flash, its beam to the middle of the pitch
-      const own = final && M.lamps > 2 ? 1 : 0, power = play ? (act ? lerp(leg ? 0.6 : 1, 1, smooth(hit / 160)) : 1) : isDark ? seen : face ? 0 : pull;
+      const own = final ? 1 : 0, power = play ? (act ? lerp(0.6, 1, smooth(hit / 160)) : 1) : isDark ? seen : face ? 0 : pull;
       if (power > 0.01) L.lamps.forEach((q, n) => {
         const b = on[n] * power, sd = q.x < cx - 1 ? -1 : q.x > cx + 1 ? 1 : 0, cw = q.r * 2.5, ch = q.r * 1.25;
         g.globalAlpha = seen; g.fillStyle = '#020403'; if (sd) g.fillRect(q.x - 2.4 * L.k, q.y, 4.8 * L.k, ground * 0.62 - q.y); g.fillRect(q.x - cw / 2 - 3 * L.k, q.y - ch / 2 - 3 * L.k, cw + 6 * L.k, ch + 6 * L.k);
@@ -437,7 +436,7 @@ export function createStage(back, front, { tier, card, plan }) {
         // (a long flat streak in the moment it strikes)
         if (flare > 0.02) put(g, S.white, q.x, q.y, q.r * 34, q.r * 1.1, flare * 1.3);
         const tx = cx + sd * w * 0.06, ty = h * 0.92, ang = Math.atan2(ty - q.y, tx - q.x) - Math.PI / 2, len = Math.hypot(tx - q.x, ty - q.y) * 1.12;
-        g.save(); g.translate(q.x, q.y); g.rotate(ang + (sd ? 0.012 * Math.sin(now / 900 + n * 2) : 0)); g.globalAlpha = clamp(b * ((final ? 0.2 : 0.26) * (M.lamps === 1 ? 1.7 : M.lamps === 2 ? 1.25 : 1) + 0.24 * flare)); g.drawImage(own ? S.beamInk : S.beam, -len * 0.2, 0, len * 0.4, len); g.restore();
+        g.save(); g.translate(q.x, q.y); g.rotate(ang + (sd ? 0.012 * Math.sin(now / 900 + n * 2) : 0)); g.globalAlpha = clamp(b * ((final ? 0.2 : 0.26) * (M.lamps === 2 ? 1.25 : 1) + 0.24 * flare)); g.drawImage(own ? S.beamInk : S.beam, -len * 0.2, 0, len * 0.4, len); g.restore();
         g.globalCompositeOperation = 'source-over';
       });
 
@@ -483,20 +482,20 @@ export function createStage(back, front, { tier, card, plan }) {
         const spot = blowAt || { x: X, y: Y - 100 };
         if (hit >= 0 && !walk && !joy) blow(v, spot.x, spot.y, hit, spot.r * 1.5);
         // the light on him: a shape against the light; with the second clue his lab's kit is seen; after the blow all of him
-        const lightOn = joy ? 1 : act ? lerp(leg ? 0.12 : 0.8, 1, smooth(hit / 120)) : kind === 'lab' ? (here < 0 ? 0.03 : smooth((here - 10) / 140)) * (top ? 0.8 : 0.95) : tier === 'rook' ? 0.1 : 0.03;
-        const rim = M.door ? smooth((now - 260) / 500) : 1;
+        const lightOn = joy ? 1 : act ? lerp(0.12, 1, smooth(hit / 120)) : kind === 'lab' ? (here < 0 ? 0.03 : smooth((here - 10) / 140)) * 0.8 : 0.03;
+        const rim = smooth((now - 260) / 500);
         v.globalCompositeOperation = 'lighter'; put(v, tinge > 0.5 ? S.ink : S.white, X, Y - px * 3, px * 9, px * 9, (0.2 + 0.3 * kick) * from * (1 - 0.6 * lightOn)); v.globalCompositeOperation = 'source-over';
-        const NETS = M.net && AIM[film.clip] && AIM[film.clip].net, inNet = NETS && hitAt !== null;
+        const NETS = AIM[film.clip] && AIM[film.clip].net, inNet = NETS && hitAt !== null;
         hero({ X, Y, px, lightOn, rim: rim * (0.85 + 0.15 * tinge), tinge, shadow: 0.85, floor, ball: ball && !inNet && ball.r < h ? ball : null });
         v.setTransform(k, 0, 0, k, 0, 0);
-        if (hit >= 0 && !walk) { sparks(v, spot.x, spot.y, hit, Math.min(w, h) * (top ? 0.62 : 0.42), tier === 'ace' || top ? C.ink : C.hot); if (M.rings && hit < 420 && !joy) { const u = hit / 420; v.globalAlpha = (1 - u) ** 1.6; v.strokeStyle = C.hot; v.lineWidth = 8 * L.k * (1 - u) + 1; v.beginPath(); v.ellipse(spot.x, spot.y, L.man * (0.1 + 0.62 * outCubic(u)), L.man * (0.08 + 0.5 * outCubic(u)), 0, 0, TAU); v.stroke(); v.globalAlpha = 1; } }
+        if (hit >= 0 && !walk) { sparks(v, spot.x, spot.y, hit, Math.min(w, h) * (top ? 0.62 : 0.42), tier === 'ace' || top ? C.ink : C.hot); if (hit < 420 && !joy) { const u = hit / 420; v.globalAlpha = (1 - u) ** 1.6; v.strokeStyle = C.hot; v.lineWidth = 8 * L.k * (1 - u) + 1; v.beginPath(); v.ellipse(spot.x, spot.y, L.man * (0.1 + 0.62 * outCubic(u)), L.man * (0.08 + 0.5 * outCubic(u)), 0, 0, TAU); v.stroke(); v.globalAlpha = 1; } }
         if (NETS) {
           const a = AIM[film.clip];
           if (inNet && ball) { reset(v); v.save(); v.translate(ball.x * k, ball.y * k); const q = (ball.r / B.r) * k; v.scale(q, q); drawBall(v, 0, 0, B.r, B.m); v.restore(); v.setTransform(k, 0, 0, k, 0, 0); }
           if (kind === 'act' || kind === 'lab') net((kind === 'lab' ? 0.3 * smooth((here - 60) / 120) : 0.3 * smooth(s / 140)) + (inNet ? 0.3 * Math.exp(-(now - hitAt) / 500) : 0), inNet ? now - hitAt : -1, a.x * w, a.y * h);
         }
         // a hard light for the blink of an eye
-        if (hit >= 0 && hit < 200 && M.lamps > 2 && !joy) { const a = (top ? 0.4 : 0.25) * (1 - hit / 200) ** 2; v.globalAlpha = a * 0.15; v.fillStyle = C.hot; v.fillRect(0, 0, w, h); put(v, S.hot, spot.x, spot.y, w * 0.9, h * 1.2, a * 1.8); v.globalAlpha = 1; }
+        if (hit >= 0 && hit < 200 && !joy) { const a = (top ? 0.4 : 0.25) * (1 - hit / 200) ** 2; v.globalAlpha = a * 0.15; v.fillStyle = C.hot; v.fillRect(0, 0, w, h); put(v, S.hot, spot.x, spot.y, w * 0.9, h * 1.2, a * 1.8); v.globalAlpha = 1; }
       }
 
       /* -------------------------------------------------------------- the dark, and a crack of light in it */
@@ -533,7 +532,7 @@ export function createStage(back, front, { tier, card, plan }) {
           put(g, S.ink, c.x, c.y, c.w * (tier === 'rook' ? 2.1 : tier === 'reg' ? 2.4 : 2.9), c.h * (tier === 'rook' ? 1.6 : 2), pull * ({ rook: 0.22, reg: 0.36, ace: 0.55, star: 0.62, leg: 0.6 }[tier] + 0.35 * boom)); put(g, S.ink, c.x, c.y + c.h * 0.52, c.w * 2.4, c.h * 0.24, pull * 0.45);
           if (M.rays) rays(c.x, c.y, R, now, open * M.rays * clamp(burst / 120) * (0.62 + 0.38 * Math.exp(-Math.max(0, burst) / 900)));
           if (burst >= 0 && burst < 900) for (let d = 0; d < M.rings; d++) { const u = (burst - d * 130) / 620; if (u <= 0 || u >= 1) continue; g.globalAlpha = (1 - u) ** 1.5; g.strokeStyle = d ? C.hot : C.ink; g.lineWidth = (d ? 4 : 9) * L.k * (1 - u) + 1; g.beginPath(); g.arc(c.x, c.y, c.h * (0.3 + 1.15 * outCubic(u)), 0, TAU); g.stroke(); }
-          if (tier !== 'reg') sparks(g, c.x, c.y, burst, Math.min(w, h) * (leg ? 0.85 : 0.72));
+          sparks(g, c.x, c.y, burst, Math.min(w, h) * (leg ? 0.85 : 0.72));
           if (M.gold && burst >= 0) { // two fountains of gold, left and right, for a second and a half
             const f = clamp(burst / 80) * clamp((1700 - burst) / 500), side = L.tall ? 0.42 : 0.4;
             if (f > 0) for (const sd of [-1, 1]) { put(g, S.ink, cx + sd * w * side, h, 420 * L.k, 520 * L.k, f * 0.7); for (let q = 0; q < 46; q++) { const n = hash(`f${sd}${q}`), u = ((n % 100) / 100 + now * 0.0014) % 1, vx = (((n >>> 7) % 100) / 100 - 0.5) * (L.tall ? 0.22 : 0.13), hgt = h * (0.42 + 0.3 * (((n >>> 14) % 100) / 100)), bx = cx + sd * w * side, yy = (z) => h - hgt * (2.1 * z - 1.5 * z * z), z = Math.max(0, u - 0.05); g.globalAlpha = f * (1 - u); g.strokeStyle = q % 3 ? C.ink : C.hot; g.lineWidth = (2.4 + (n % 3)) * L.k; g.beginPath(); g.moveTo(bx + vx * w * u, yy(u)); g.lineTo(bx + vx * w * z, yy(z)); g.stroke(); } }
@@ -554,12 +553,12 @@ export function createStage(back, front, { tier, card, plan }) {
         if (final) {
           rain(v, burst, true);
           // the one flash that fills the picture
-          const F2 = { rook: 0, reg: 0.22, ace: 0.36, star: 0.55, leg: 0.8 }[tier]; if (F2 && burst >= 0 && burst < 420) { const a = (1 - burst / 420) ** 2.4; v.globalAlpha = F2 * a * 0.3; v.fillStyle = C.hot; v.fillRect(0, 0, w, h); put(v, S.hot, L.card.x, L.card.y, w * 1.5, h * 1.9, Math.min(1, F2 * a * 1.5)); v.globalAlpha = 1; }
+          const F2 = { rook: 0.15, reg: 0.22, ace: 0.36, star: 0.55, leg: 0.8 }[tier]; if (burst >= 0 && burst < 420) { const a = (1 - burst / 420) ** 2.4; v.globalAlpha = F2 * a * 0.3; v.fillStyle = C.hot; v.fillRect(0, 0, w, h); put(v, S.hot, L.card.x, L.card.y, w * 1.5, h * 1.9, Math.min(1, F2 * a * 1.5)); v.globalAlpha = 1; }
         }
       }
 
       // dust in the light
-      if (M.lamps > 1) { v.globalCompositeOperation = 'lighter'; const n = { reg: 10, ace: 20, star: 30, leg: 34 }[tier]; for (let q = 0; q < n; q++) { const z = hash(`d${q}`), u = ((z % 1000) / 1000 + now * 0.00003 * (1 + (z % 4))) % 1, x = ((z >>> 8) % 1000) / 1000 + 0.012 * Math.sin(now / 1300 + q), r = (1 + (z % 3)) * 2.2 * L.k; put(v, tinge > 0.5 ? S.hot : S.white, x * w, (1 - u) * h, r * 2, r * 2, Math.sin(Math.PI * u) * 0.6 * (isDark ? 0.4 : 0.35 + 0.5 * struck)); } }
+      { v.globalCompositeOperation = 'lighter'; const n = { rook: 12, reg: 16, ace: 22, star: 30, leg: 34 }[tier]; for (let q = 0; q < n; q++) { const z = hash(`d${q}`), u = ((z % 1000) / 1000 + now * 0.00003 * (1 + (z % 4))) % 1, x = ((z >>> 8) % 1000) / 1000 + 0.012 * Math.sin(now / 1300 + q), r = (1 + (z % 3)) * 2.2 * L.k; put(v, tinge > 0.5 ? S.hot : S.white, x * w, (1 - u) * h, r * 2, r * 2, Math.sin(Math.PI * u) * 0.6 * (isDark ? 0.4 : 0.35 + 0.5 * struck)); } }
       // a cut: a slanted slab shuts the picture from the left and opens it again on the new one
       if (cut !== null) {
         v.globalCompositeOperation = 'source-over'; v.globalAlpha = 1;

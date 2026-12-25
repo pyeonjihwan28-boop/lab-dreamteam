@@ -40,12 +40,7 @@ const fly = (t, x, y, z, [vx, vy, vz], g = 9.8) => ({ x: x + vx * t, y: y + vy *
  * +x = to the right, +y = towards us. The ball flies past the picture, into the net before it, or comes from us.
  */
 export const CLIPS = {
-  // 루키: a run-on and a touch
-  FW1: (t) => ({ p: { ...run(t, 7.5, 0.6, 0.8, 0.3), dir: 0.93, act: act('pass', t, -0.2, 0.2, 0.62, DOWN - 0.25) }, b: t < 0 ? { x: 0.75 + 5 * 0.6 * t, y: 1.4 + 5 * 0.8 * t, z: 0, vx: 3, vy: 4, vz: 0 } : fly(t, 0.75, 1.4, 0, [5, 13, 0]) }),
-  MF1: (t) => ({ p: { ...run(t, 3.4, 0.35, 0.94, 0.2), dir: t < 0.12 ? 2.2 : 1.5, act: act('trap', t, 0, 0, 0.45, 2.4, 1) }, b: t < 0 ? { x: -1.1 + 15 * t, y: 1.5 - 5 * t * 0.4, z: 0, vx: 15, vy: -2, vz: 0, to: 1 } : { x: -1.1 + roll(3.2, t, 0.25), y: 1.5 + roll(2.6, t, 0.3), z: 0, vx: 2, vy: 2, vz: 0 } }),
-  DF1: (t) => ({ p: { ...run(t, 7, 0.86, 0.5, 0.2), dir: 0.53, act: act('tackle', t, -0.12, 0.12, 0.6, 0.6) }, b: t < 0 ? { x: 2.3 - 5 * t, y: 1.1 - 1 * t, z: 0, vx: -5, vy: -1, vz: 0 } : fly(t, 2.3, 1.1, 0, [13, 7, 0]) }),
-  GK1: (t) => ({ p: { x: 1.2 * smooth((t + 0.5) / 0.5), y: 0, vx: t < 0 ? 2 : 0, vy: 0, dir: DOWN, act: act('catch', t, -0.2, 0.2, 0.75, DOWN, 12) }, b: t < 0 ? { x: 1.2 + 2 * t, y: 1.6 - 26 * t, z: 1.2 - 2.2 * t, vx: 2, vy: -26, vz: 0 } : { own: 1 } }),
-  // 주전 and 에이스: the movement of his position
+  // 루키 to 에이스: the movement of his position
   FW: (t) => ({ p: { ...run(t, 8.4, 0.62, 0.78, 0.26), dir: 0.9, act: act('shot', t, -0.34, 0.34, 0.95, DOWN - 0.12) }, b: t < 0 ? { x: 0.85 + 5.6 * 0.62 * t, y: 1.55 + 5.6 * 0.78 * t, z: 0, vx: 3.5, vy: 4.4, vz: 0 } : fly(t, 0.85, 1.55, 0, [2.2, 31, 6.5]) }),
   MF: (t) => {
     // the ball comes in from the left, he kills it, turns with it and strikes it round
@@ -56,10 +51,6 @@ export const CLIPS = {
   DF: (t) => ({ p: { ...run(t, 9.2, 0.95, 0.31, 0.34), dir: 0.32, act: act('slide', t, -0.3, 0.3, 1.4, 0.32) }, b: t < 0 ? { x: 3.1 - 4.5 * t, y: 1.0 - 1.4 * t, z: 0, vx: -4.5, vy: -1.4, vz: 0 } : fly(t, 3.1, 1.0, 0, [15, 13, 4.5]) }),
   GK: (t) => ({ p: { x: -1.6 + 1.7 * smooth((t + 0.42) / 0.42) + roll(3, Math.max(0, t), 0.12), y: 0, vx: 0, vy: 0, dir: DOWN, act: act('dive', t, -0.34, 0.34, 1.5, 0, 16) }, b: t < 0 ? { x: 4.6 + 3 * t, y: 1.2 - 27 * t, z: 1.6 - 3 * t, vx: 3, vy: -27, vz: 0 } : { own: 1 } }),
   // the second movement of each position, so that two men of one position do not come in alike (moveOf)
-  FW3: (t) => ({ p: { ...run(t, 3.6, -0.38, 0.92, 0.2), dir: 1.95, act: act('trap', t, 0, 0, 0.5, 1.95, 8) }, b: t < 0 ? { x: 0.5 - 9 * t, y: 1.0 - 2 * t, z: 0.9 - 4 * t - 4.9 * t * t, vx: -9, vy: -2, vz: -4, to: 1 } : { x: 0.5 - roll(1.2, t, 0.3), y: 1.0 + roll(2.2, t, 0.3), z: Math.max(0, 0.9 + 0.8 * t - 4.9 * t * t), vx: -1, vy: 2, vz: 0 } }),
-  MF3: (t) => ({ p: { ...run(t, 6.6, -0.6, 0.8, 0.3), dir: 2.21, act: act('pass', t, -0.2, 0.2, 0.62, DOWN + 0.3) }, b: t < 0 ? { x: -0.75 - 3 * t, y: 1.4 + 4 * t, z: 0, vx: -3, vy: 4, vz: 0 } : fly(t, -0.75, 1.4, 0, [-8, 12, 0]) }),
-  DF3: (t) => ({ p: { ...run(t, 4.4, -0.3, 0.95, 0.24), dir: 1.87, act: act('header', t, -0.36, 0.36, 0.95, DOWN + 0.1, 21) }, b: t < 0 ? { x: -0.25 + 5 * t, y: 1.35 - 10 * t, z: 2.1 - 3.4 * t - 4.9 * t * t, vx: 5, vy: -10, vz: -3 } : fly(t, -0.25, 1.35, 2.1, [-4.5, 22, 4.5]) }),
-  GK3: (t) => ({ p: { x: -1.1 * (1 - smooth((t + 0.5) / 0.5)), y: 0, vx: t < 0 ? 2 : 0, vy: 0, dir: DOWN, act: act('catch', t, -0.24, 0.24, 0.85, DOWN, 21) }, b: t < 0 ? { x: 2 * t, y: 1.5 - 25 * t, z: 2.1 - 2.4 * t, vx: 2, vy: -25, vz: 0 } : { own: 1 } }),
   FW2: (t) => ({ p: { ...run(t, 8.2, -0.6, 0.8, 0.26), dir: 2.21, act: act('finesse', t, -0.34, 0.34, 0.95, DOWN + 0.12) }, b: t < 0 ? { x: -0.85 - 3.4 * t, y: 1.55 + 4.4 * t, z: 0, vx: -3.4, vy: 4.4, vz: 0 } : fly(t, -0.85, 1.55, 0, [-2.4, 29, 7]) }),
   MF2: (t) => ({ p: { ...run(t, 7.2, 0.4, 0.92, 0.28), dir: 1.16, act: act('long', t, -0.36, 0.36, 1, DOWN - 0.1) }, b: t < 0 ? { x: 0.8 + 2.2 * t, y: 1.5 + 4.6 * t, z: 0, vx: 2.2, vy: 4.6, vz: 0 } : fly(t, 0.8, 1.5, 0, [-3, 27, 9]) }),
   DF2: (t) => ({ p: { ...run(t, 5.4, -0.3, 0.95, 0.26), dir: 1.87, act: act('header', t, -0.4, 0.4, 1.05, DOWN + 0.1, 23) }, b: t < 0 ? { x: -0.25 + 5 * t, y: 1.35 - 11 * t, z: 2.3 - 3.6 * t - 4.9 * t * t, vx: 5, vy: -11, vz: -3 } : fly(t, -0.25, 1.35, 2.3, [-4.5, 25, 5.5]) }),
@@ -84,9 +75,8 @@ export const CLIPS = {
   kneel: (t) => ({ p: { x: 0, y: 0, vx: 0, vy: 0, dir: DOWN, act: { kind: 'cheer', t: t + 1, len: 9, hit: -1, dir: DOWN, v: 0 } }, b: null }),
   fist: (t) => ({ p: { x: 0, y: 0, vx: 0, vy: 0, dir: DOWN, act: { kind: 'cheer', t: t + 1, len: 9, hit: -1, dir: DOWN, v: 0 } }, b: null }),
 };
-/** The two movements of each position: of a 루키, of a 주전 and an 에이스, the great moment of a 스타 and a 레전드. */
+/** The two great moments of each position: of a 루키 to 에이스, and of a 스타 and a 레전드. */
 const PLAYS = {
-  low: { FW: ['FW1', 'FW3'], MF: ['MF1', 'MF3'], DF: ['DF1', 'DF3'], GK: ['GK1', 'GK3'] },
   mid: { FW: ['FW', 'FW2'], MF: ['MF', 'MF2'], DF: ['DF', 'DF2'], GK: ['GK', 'GK2'] },
   top: { FW: ['FW9', 'FW8'], MF: ['MF9', 'MF'], DF: ['DF9', 'DF'], GK: ['GK9', 'GK2'] },
 };
@@ -94,7 +84,7 @@ const PLAYS = {
 const JOYS = { DF: 'kneel', GK: 'kneel', GK9: 'kneel', DF2: 'fist', DF9: 'fist', GK2: 'fist', MF: 'arms', MF2: 'arms', MF9: 'arms' };
 /** Which clips a grade plays: { act, joy } by position; move = 0 or 1, which of the two (moveOf). */
 export function clipsOf(tier, pos, move = 0) {
-  const top = tier === 'star' || tier === 'leg', of = PLAYS[tier === 'rook' ? 'low' : top ? 'top' : 'mid'], a = (of[pos] || of.FW)[move ? 1 : 0];
+  const top = tier === 'star' || tier === 'leg', of = PLAYS[top ? 'top' : 'mid'], a = (of[pos] || of.FW)[move ? 1 : 0];
   return { act: a, joy: JOYS[a] || (tier === 'leg' ? 'knees' : 'wings') };
 }
 /** Which of the two movements a card has: by its id, but never the one that the last man of his position had (last = 0, 1 or undefined). */

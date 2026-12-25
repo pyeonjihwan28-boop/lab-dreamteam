@@ -1291,7 +1291,6 @@ dialog.dlg.tut-dlg { width: min(620px, calc(100% - 24px)); }
 .wo-half.is-l { grid-column: 1; justify-content: flex-end; transform-origin: 100% 50%; }
 .wo-half.is-r { grid-column: 3; justify-content: flex-start; transform-origin: 0 50%; }
 .wo-clue.is-lab .wo-half { color: var(--wo-lab, #fff); }
-.wo-clue.is-both .wo-half.is-l { color: #fff; }
 .wo-bars { position: absolute; left: 12px; right: 12px; top: var(--wo-by); display: flex; justify-content: center; align-items: flex-start; gap: 8px; pointer-events: none; }
 .is-tall .wo-bars { flex-direction: column; align-items: center; gap: 6px; }
 .wo-bar {
@@ -35167,7 +35166,7 @@ __def("./version.js", function () {
 'use strict';
 // version.js - written by tools/stamp-version.mjs; do not edit by hand. The version of the files in game/
 // (update.js compares it with version.json on the server).
-const VERSION = '9627c142bef7';
+const VERSION = 'ec96ca91a09b';
 
 return { VERSION };
 });
@@ -46977,7 +46976,7 @@ const C = __req("./components.js");
 const A = __req("./art.js");
 const D = __req("./data.js");
 const L = __req("./logic.js");
-const { playWalkout, quickly, rollPick, warmWalkout } = __req("./walkout.js");
+const { playWalkout, rollPick, warmWalkout } = __req("./walkout.js");
 
 const SLOT_COUNT = 7;
 const REEL_MS = 1100;
@@ -46992,8 +46991,8 @@ const LEG_CHARGE_MS = 240;
 const RARE_FX_MS = 1500;
 /** So long after an entrance, or a press that opened the cards, the player's presses do nothing (hold). */
 const HOLD_MS = 450, AGAIN_MS = 300;
-/** Who came in already in this draft (walkout.js), and how many of them were a 루키 or 주전. Not saved: a page loaded anew begins anew. */
-const came = { of: 0, ids: new Set(), low: 0 };
+/** Who came in already in this draft (walkout.js). Not saved: a page loaded anew begins anew. */
+const came = { of: 0, ids: new Set() };
 
 const esc = (s) => C.esc(s == null ? '' : String(s));
 const fmt = (n) => C.fmt(n);
@@ -48136,7 +48135,7 @@ class DraftScreen {
   // 오버롤 가장 높은거 하나만", "스타하고 레전드는 새로운 카드 아니여도 뜰때마다", 2026-12-23). Then the four cards as always.
   comer(roll) {
     const cur = this.app.save.current;
-    if (came.of !== cur.startedAt) { came.of = cur.startedAt; came.ids.clear(); came.low = 0; }
+    if (came.of !== cur.startedAt) { came.of = cur.startedAt; came.ids.clear(); }
     try {
       return rollPick((roll.cards || []).map((id) => this.card(id)).filter(Boolean), (c) => L.has(this.app.save, c.id),
         { place: (c) => L.openSlotsFor(this.app.save, c.id).length > 0, seen: (c) => came.ids.has(c.id) });
@@ -48145,18 +48144,16 @@ class DraftScreen {
 
   /**
    * Plays the entrance that is due (nothing is, when the roll has nobody for it). Whether the spin goes on after it. While the guide of
-   * the first draft is up it goes on by itself sooner. What comes again in a draft is shorter: he who came in already, a 루키 or 주전
-   * after the first one, a man without a free place.
+   * the first draft is up it goes on by itself sooner.
    */
   async entrance(run) {
     const best = this.due;
     this.due = null;
     if (!best) return this.run === run;
-    const guide = typeof this.app.coachActive === 'function' && this.app.coachActive(), quick = quickly(best, came.low);
+    const guide = typeof this.app.coachActive === 'function' && this.app.coachActive();
     came.ids.add(best.card.id);
-    if (best.card.tier === 'rook' || best.card.tier === 'reg') came.low += 1;
     let how = null;
-    try { how = await playWalkout(this.app, best.card, { fresh: best.fresh, full: !best.place, quick, brief: guide }); } catch (err) { console.error('[draft] walkout', err); }
+    try { how = await playWalkout(this.app, best.card, { fresh: best.fresh, full: !best.place, brief: guide }); } catch (err) { console.error('[draft] walkout', err); }
     if (how) this.hold();
     if (how && best.card.tier === 'leg') this.cheer.fanfare = true; // it has sounded with him: his card does not play it again
     return this.run === run;
@@ -48898,9 +48895,8 @@ __def("./walkout.js", function () {
 // 가장 높은거 하나만", "등급별로 더 화려하게", "카드 대신 선수 애니메이션 경기 만들떄 사용한 애니메이션 활용", "뒤에 선수 카드 잇고 앞에
 // 선수 서있게", "포지션 => 연구실 => 선수 얼굴 이순으로", "나이 뺴". So, for every grade: 포지션, 연구실, his face, and he stands before his
 // card. While the clues stand there he is a shape against the light and does what his position does; with the 연구실 the light finds
-// his kit. The higher the grade, the more there is of it and the longer it is.
+// his kit. Every grade has the whole scene, as long as a 레전드's; the higher the grade, the more light and sound there is in it.
 //   rollPick(), packPick()      which one card of a spin, of a pack            walkoutClues()   the two clues
-//   quickly()                   whether he gets the short entrance: what comes again in a draft is shorter, and in packs one after the other
 //   walkoutPlan(), filmAt()     when what happens, and how far his movement is: pure, one clock drives all of it
 //   walkout-stage.js            the picture (two canvases); walkout-man.js the player in it. Words and card are elements of the page.
 // One press goes to the last picture, the next one closes; Escape closes. Nothing plays with reduced motion or 빠른 공개.
@@ -48935,33 +48931,15 @@ function rollPick(cards, owned = () => false, { place = () => true, seen = () =>
   }
   return best;
 }
-/** So long after a pack the next one belongs to the same row (ms). */
-const ROW_MS = 180000;
 /**
  * The one card of a pack that gets it (the user's "그리고 팩 깔때도 이런거 다", 2026-12-23): the rule of a spin, new = as the pack says it
- * (its cards are in the 도감 already). pack = [{ id, isNew }], find = (id) -> card. row = { at, low } goes along from pack to pack: in a row of
- * packs the first 루키 or 주전 has his whole entrance and the next ones the short one; a 스타 and a 레전드 always have theirs.
- * Returns { card, fresh, quick } or null.
+ * (its cards are in the 도감 already). pack = [{ id, isNew }], find = (id) -> card. Returns { card, fresh } or null.
  */
-function packPick(pack, find, row = {}, now = 0) {
+function packPick(pack, find) {
   const l = (Array.isArray(pack) ? pack : []).filter((p) => p && find(p.id));
-  if (!(now - row.at < ROW_MS)) row.low = 0;
-  row.at = now;
   const best = rollPick(l.map((p) => find(p.id)), (c) => !l.some((p) => p.id === c.id && p.isNew));
-  if (!best) return null;
-  const quick = quickly(best, row.low);
-  if (RANK[best.card.tier] < 2) row.low += 1;
-  return { card: best.card, fresh: best.fresh, quick };
+  return best && { card: best.card, fresh: best.fresh };
 }
-/**
- * Whether the short entrance is enough (never for a 스타 or 레전드): he came in already in this draft, the team has no place for him, or he
- * is a 루키 or 주전 and not the first of them in this draft (low = how many there were).
- */
-function quickly(pick, low = 0) {
-  if (!pick || WALKOUT_TIERS.includes(pick.card.tier)) return false;
-  return pick.again || !pick.place || (RANK[pick.card.tier] < 2 && low > 0);
-}
-
 /** An entrance cannot be skipped (the user's "그리고 스킵 안되게"): a press closes it once he has stood before his card this long. */
 const LOOK_MS = 400;
 const closes = (plan, i, s) => i >= plan.steps.length - 1 && s >= plan.turn + LOOK_MS;
@@ -48979,58 +48957,53 @@ function walkoutClues(card) {
 /* ------------------------------------------------------------------ when */
 
 /**
- * How long each part is (ms), by grade: the floodlights strike; the two clues; [star, leg: his great moment, for a 레전드 after a beat of
- * dark]; he is glad; his face; back from it to the last picture (pull); how long that stays by itself (stay).
+ * How long each part is (ms), the same for every grade (the owner's "선수 등장 애니메이션이 레전드급으로 나머지 카드도 다 길게", 2026-12-25): the
+ * floodlights strike; the two clues; a beat of dark; his great moment; he is glad; his face; back from it to the last picture (pull); how
+ * long that stays by itself (stay). What a grade has more of is light, colour, sparks and sound (walkout-stage.js MEANS, SOUND), not time.
  */
-const WALKOUT_MS = Object.freeze({
-  rook: { lights: 0, pos: 350, lab: 570, dark: 0, act: 0, joy: 0, face: 320, pull: 240, stay: 700 },
-  reg: { lights: 0, pos: 440, lab: 600, dark: 0, act: 0, joy: 0, face: 430, pull: 320, stay: 1100 },
-  ace: { lights: 260, pos: 460, lab: 600, dark: 0, act: 0, joy: 440, face: 480, pull: 380, stay: 1800 },
-  star: { lights: 700, pos: 660, lab: 660, dark: 0, act: 820, joy: 400, face: 580, pull: 460, stay: 3200 },
-  leg: { lights: 1000, pos: 840, lab: 840, dark: 760, act: 1080, joy: 540, face: 800, pull: 620, stay: 5200 },
-});
-/** The short entrance: both clues together, one on each side of him, his face, his card. */
-const QUICK_MS = Object.freeze({ lights: 0, pos: 0, lab: 520, dark: 0, act: 0, joy: 0, face: 180, pull: 200, stay: 700 });
+const WALKOUT_MS = Object.freeze({ lights: 1000, pos: 840, lab: 840, dark: 760, act: 1080, joy: 540, face: 800, pull: 620, stay: 5200 });
+/** Beside the guide of the first draft the last picture stays only so long (ms): it waits behind him. */
+const BRIEF_MS = 700;
 /** In a clue the word comes in from both sides and stands at `hit`; it leaves in the last `out` ms. The plate of the first clue stays with the second. */
 const CLUE_IN = Object.freeze({ hit: 130, out: 90 });
 /** The blow: when in his great moment he plays the ball (ms), how long the picture then holds its breath, how fast it goes on. */
-const BLOW = Object.freeze({ rook: { hold: 34, on: 1 }, reg: { hold: 50, on: 0.95 }, ace: { hold: 70, on: 0.9 }, star: { at: 330, hold: 90, on: 0.72 }, leg: { at: 400, hold: 130, on: 0.66 } });
-const LAMPS = Object.freeze({ rook: [0], reg: [0, 110], ace: [0, 70, 145, 215], star: [80, 230, 380, 530], leg: [90, 230, 370, 510, 650, 790] });
+const BLOW = Object.freeze({ at: 400, hold: 130, on: 0.66 });
+/** When the floodlights strike, by how many there are (MEANS.lamps), and when the light takes the grade's colour. */
+const LAMPS = Object.freeze({ 2: [90, 510], 4: [90, 300, 510, 720], 6: [90, 230, 370, 510, 650, 790] }), TINT_MS = 860;
 
 /**
  * When what happens. { tier, steps: [{ k, at, ms, cues }], open, turn, end, walk, face }: k = 'lights' | 'pos' | 'lab' | 'dark' | 'act' | 'joy' |
  * 'face' | 'final', at = ms from the start, cues = [{ at (ms in the step), do, p }] - `do` names a sound or a light of that very moment -,
  * open = when he stands before his card (turn ms into the last step), end = when it closes by itself. A step with `cut` shows him from
  * somewhere else or in another movement: the picture is shut and opened over its first moment (walkout-stage.js CUT). brief = the last
- * picture stays as short as a 루키's (the guide of the first draft waits behind it), quick = the short entrance (루키 to 에이스),
- * move = which of the two movements of his position (walkout-man.js).
+ * picture stays only BRIEF_MS (the guide of the first draft waits behind it), move = which of the two movements of his position
+ * (walkout-man.js).
  */
-function walkoutPlan(tier, clues = [], { brief = false, quick = false, move = 0 } = {}) {
-  const id = tier in WALKOUT_MS ? tier : 'rook', q = quick && !WALKOUT_TIERS.includes(id) && clues.length > 1, T = q ? QUICK_MS : WALKOUT_MS[id], steps = [], lamps = LAMPS[id].map((t, i) => ({ at: t, do: 'lamp', p: i }));
+function walkoutPlan(tier, clues = [], { brief = false, move = 0 } = {}) {
+  const id = tier in RANK ? tier : 'rook', T = WALKOUT_MS, steps = [];
   let at = 0;
   const add = (k, ms, cues) => { if (ms > 0) { steps.push({ k, at, ms, cues: cues.filter((c) => c.at < ms).sort((a, b) => a.at - b.at) }); at += ms; } };
-  const early = [...lamps, { at: { rook: 0, reg: 0, ace: q ? 60 : 200, star: 560, leg: 860 }[id], do: 'tint', p: 0 }];
-  add('lights', T.lights, early);
-  (q ? clues.filter((c) => c.k === 'lab') : clues).forEach((c, i) => add(c.k, T[c.k], [...(T.lights || i ? [] : early), { at: 10, do: 'rush', p: i }, { at: CLUE_IN.hit, do: 'slam', p: i }, ...(c.k === 'lab' && !T.act ? [{ at: CLUE_IN.hit, do: 'hit', p: 0 }] : [])]));
+  add('lights', T.lights, [...LAMPS[MEANS[id].lamps].map((t, i) => ({ at: t, do: 'lamp', p: i })), { at: TINT_MS, do: 'tint', p: 0 }]);
+  clues.forEach((c, i) => add(c.k, T[c.k], [{ at: 10, do: 'rush', p: i }, { at: CLUE_IN.hit, do: 'slam', p: i }]));
   add('dark', T.dark, [{ at: 0, do: 'dark', p: 0 }, { at: Math.round(T.dark * 0.5), do: 'crack', p: 0 }]);
-  add('act', T.act, [{ at: BLOW[id].at || 0, do: 'hit', p: 1 }]);
+  add('act', T.act, [{ at: BLOW.at, do: 'hit', p: 1 }]);
   add('joy', T.joy, [{ at: 40, do: 'cheer', p: 0 }]);
   add('face', T.face, [{ at: 20, do: 'light', p: 0 }]);
-  const open = at + T.pull, stay = brief ? Math.min(T.stay, WALKOUT_MS.rook.stay) : T.stay;
+  const open = at + T.pull, stay = brief ? BRIEF_MS : T.stay;
   add('final', T.pull + stay, [{ at: 0, do: 'rise', p: 0 }, { at: T.pull, do: 'burst', p: 0 }, { at: T.pull + Math.min(480, stay * 0.25), do: 'sweep', p: 0 }]);
   const len = (k) => (steps.find((s) => s.k === k) || { ms: 0 }).ms;
-  steps.forEach((s, i) => { s.cut = i > 0 && (s.k === 'joy' || (s.k === 'act' && steps[i - 1].k !== 'dark')); });
-  return { tier: id, quick: q, move, steps, open, turn: T.pull, end: at, walk: len('lights') + len('pos') + len('lab'), face: T.face };
+  steps.forEach((s, i) => { s.cut = i > 0 && s.k === 'joy'; });
+  return { tier: id, move, steps, open, turn: T.pull, end: at, walk: len('lights') + len('pos') + len('lab'), face: T.face };
 }
 /** How far his movement is, s ms into step i: { clip, t } (walkout-man.js; t = 0 the moment he plays the ball), or null where he only stands. */
 function filmAt(plan, i, s, pos) {
-  const st = plan.steps[i], clips = clipsOf(plan.tier, pos, plan.move), B = BLOW[plan.tier], great = plan.steps.some((q) => q.k === 'act');
+  const st = plan.steps[i], clips = clipsOf(plan.tier, pos, plan.move), B = BLOW;
   if (!st || ['dark', 'face', 'final'].includes(st.k)) return null;
   if (st.k === 'joy') return { clip: clips.joy, t: 0.12 + s / 1000 };
   const lab = plan.steps.find((q) => q.k === 'lab') || st;
-  if (great && st.k !== 'act') return { clip: 'walk', t: (st.at + s - lab.at) / 1000 };
+  if (st.k !== 'act') return { clip: 'walk', t: (st.at + s - lab.at) / 1000 };
   // up to the ball in its own time, a few still pictures on it, and on a little slower
-  const hit = st.k === 'act' ? st.at + B.at : lab.at + CLUE_IN.hit, d = st.at + s - hit;
+  const d = s - B.at;
   return { clip: clips.act, t: d <= 0 ? d / 1000 : (Math.max(0, d - B.hold) / 1000) * B.on };
 }
 
@@ -49051,21 +49024,20 @@ function halves(word) {
 
 /** The ball, by his movement (walkout-man.js CLIPS): its sound (snd/sounds.js) and how hard. */
 const BALL = {
-  FW1: ['pass', 0.4], FW3: ['touch', 0.5], MF1: ['touch', 0.4], MF3: ['pass', 0.45], DF1: ['tackle', 0.4], DF3: ['header', 0.45], GK1: ['catch', 0.4], GK3: ['catch', 0.5],
   FW: ['shot', 0.62], FW2: ['finesse', 0.62], MF: ['finesse', 0.6], MF2: ['long', 0.65], DF: ['tackle', 0.7], DF2: ['header', 0.7], GK: ['catch', 0.75], GK2: ['parry', 0.8],
   FW9: ['volley', 0.8], FW8: ['header', 0.85], MF9: ['volley', 0.75], DF9: ['header', 0.8], GK9: ['catch', 0.95],
 };
 /** Each moment by its name: (rank of the grade 0..4, p, his movement) -> [[name, options], ...]. The crowd has its own volume. */
 const SOUND = {
   lamp: (r, p) => [['lamp', { power: Math.min(1, 0.16 * r + 0.1 * p) }]],
-  tint: (r) => (r < 3 ? [] : [['glow', { power: r > 3 ? 1 : 0.5 }]]),
-  rush: (r) => (r < 1 ? [] : [['rush', { power: 0.2 * r }]]),
+  tint: (r) => [['glow', { power: [0.3, 0.35, 0.4, 0.5, 1][r] }]],
+  rush: (r) => [['rush', { power: 0.2 * Math.max(1, r) }]],
   slam: (r, p) => [['slam', { power: Math.min(1, 0.12 + 0.17 * r + 0.12 * p) }]],
-  hit: (r, p, clip) => { const [n, power] = BALL[clip] || BALL.FW; return [[n, { power }], ...(clip === 'DF' ? [['slide']] : []), ...(r > 2 ? [['burst', { power: r > 3 ? 0.8 : 0.45 }]] : []), ...(r > 3 ? [['crowdGoal', { lift: -2 }]] : r > 2 ? [['crowdGoal', { lift: -6 }]] : r > 1 ? [['crowdExtra', {}]] : [])]; },
+  hit: (r, p, clip) => { const [n, power] = BALL[clip] || BALL.FW; return [[n, { power }], ...(clip === 'DF' ? [['slide']] : []), ...(r > 2 ? [['burst', { power: r > 3 ? 0.8 : 0.45 }]] : []), ...(r > 3 ? [['crowdGoal', { lift: -2 }]] : r > 2 ? [['crowdGoal', { lift: -6 }]] : [['crowdExtra', {}]])]; },
   dark: () => [['blackout']],
   crack: () => [['crack']],
   light: (r) => [['glow', { power: 0.15 + 0.15 * r }]],
-  rise: (r) => (r < 3 ? [['flip']] : [['rush', { power: 0.8 }]]),
+  rise: () => [['rush', { power: 0.8 }]],
   burst: (r) => [[['place']], [['place'], ['reveal', { lift: -4 }]], [['burst', { power: 0.3 }], ['reveal']], [['burst', { power: 0.6 }], ['record'], ['crowdExtra', { lift: 3 }]], [['burst', { power: 1 }], ['fanfare'], ['crowdKick', { mine: true, lift: 2 }]]][r],
   sweep: (r) => (r < 2 ? [] : [['shine', { power: 0.25 * r }]]),
 };
@@ -49128,15 +49100,15 @@ function warmWalkout(app, card) {
 /**
  * Plays the entrance of one card and resolves when it is over: 'done' | 'skip' | null (nothing to play: no card, reduced motion,
  * 빠른 공개, no document, or one is already playing). o = { fresh (the card is new: it says so), full (the team has no place for him: it
- * says so), brief, quick (see walkoutPlan), pace (1 = as in the draft; PACK_PACE) }.
+ * says so), brief (see walkoutPlan), pace (1 = as in the draft; PACK_PACE) }.
  */
 function playWalkout(app, card, o = {}) {
   if (playing || typeof document === 'undefined' || !card || !(card.tier in RANK)) return Promise.resolve(null);
   if (app && (app.reducedMotion || app.fast === true)) return Promise.resolve(null);
-  const clues = walkoutClues(card), move = moved[card.pos] = moveOf(card, moved[card.pos]), plan = walkoutPlan(card.tier, clues, { brief: o.brief, quick: o.quick, move }), clip = clipsOf(card.tier, card.pos, move).act, steps = plan.steps, lastStep = steps.length - 1;
+  const clues = walkoutClues(card), move = moved[card.pos] = moveOf(card, moved[card.pos]), plan = walkoutPlan(card.tier, clues, { brief: o.brief, move }), clip = clipsOf(card.tier, card.pos, move).act, steps = plan.steps, lastStep = steps.length - 1;
   const tier = plan.tier, rank = RANK[tier], pace = o.pace > 0 ? o.pace : 1, tierName = WALKOUT_NAME[tier], before = document.activeElement;
-  // the words round him: one after the other, or in the short entrance both at once, 포지션 on his left and 연구실 on his right
-  const words = plan.quick ? [{ k: 'lab', l: clues[0].big, r: clues[1].big, color: clues[1].color, both: true }] : clues.map((q) => { const [l, r] = halves(q.big); return { k: q.k, l, r, color: q.color }; });
+  // the words round him, one after the other
+  const words = clues.map((q) => { const [l, r] = halves(q.big); return { k: q.k, l, r, color: q.color }; });
   // (his card and its lines are there from the start, unseen: painted in the dark of the first pictures, not when he comes to them)
   const d = document.createElement('dialog');
   d.className = `wo is-${tier}`;
@@ -49144,7 +49116,7 @@ function playWalkout(app, card, o = {}) {
   d.setAttribute('aria-label', `${tierName} 선수 등장`);
   d.innerHTML = `<div class="wo-stage" id="wo-stage">
       <canvas class="wo-art" id="wo-art" aria-hidden="true"></canvas>
-      ${words.map((q) => `<div class="wo-clue is-${q.k}${q.both ? ' is-both' : ''}" aria-hidden="true"${q.color ? ` style="--wo-lab:${esc(q.color)}"` : ''}><div class="wo-word"><b class="wo-half is-l">${esc(q.l)}</b><b class="wo-half is-r">${esc(q.r)}</b></div></div>`).join('')}
+      ${words.map((q) => `<div class="wo-clue is-${q.k}" aria-hidden="true"${q.color ? ` style="--wo-lab:${esc(q.color)}"` : ''}><div class="wo-word"><b class="wo-half is-l">${esc(q.l)}</b><b class="wo-half is-r">${esc(q.r)}</b></div></div>`).join('')}
       <div class="wo-bars" aria-hidden="true">${clues.map((q) => `<p class="wo-bar"><small>${esc(q.label)}</small><span>${esc(q.sub || q.big)}</span></p>`).join('')}</div>
       <p class="sr-only" id="wo-now" role="status" aria-live="polite"></p>
       <div class="wo-card" id="wo-card" aria-hidden="true"><div class="wo-card-in" id="wo-card-in">${cardHTML(card, { size: 'lg' })}<i class="wo-dim" id="wo-dim"></i></div></div>
@@ -49208,7 +49180,7 @@ function playWalkout(app, card, o = {}) {
     const st = steps[n], q = words.findIndex((c) => c.k === st.k);
     d.dataset.step = st.k;
     el.clues.forEach((c, m) => { c.box.style.visibility = m === q ? 'visible' : 'hidden'; });
-    if (q >= 0) el.now.textContent = (words[q].both ? clues : [clues[q]]).map((c) => `${c.label} ${c.sub || c.big}`).join(' · ');
+    if (q >= 0) el.now.textContent = `${clues[q].label} ${clues[q].sub || clues[q].big}`;
     if (st.k === 'dark') hush(0.12);
     if (st.k === 'final') {
       el.card.removeAttribute('aria-hidden');
@@ -49233,17 +49205,17 @@ function playWalkout(app, card, o = {}) {
     }
     // the plates: the first stays while the second comes, so that both are read together; they go with the last word
     el.bars.forEach((p, n) => {
-      const both = q >= 0 && words[q].both, here = q >= 0 && (both || n <= q), old = !both && n < q, b = old ? 1 : (s - CLUE_IN.hit * 0.4 - (both ? 60 * n : 0)) / 130;
-      const gone = q === words.length - 1 ? clamp((s - st.ms + CLUE_IN.out) / CLUE_IN.out) : 0, x = p.dx * (both || old ? 1 - (both ? 1 : outCubic(s / 170)) : 1);
+      const here = q >= 0 && n <= q, old = n < q, b = old ? 1 : (s - CLUE_IN.hit * 0.4) / 130;
+      const gone = q === words.length - 1 ? clamp((s - st.ms + CLUE_IN.out) / CLUE_IN.out) : 0, x = p.dx * (old ? 1 - outCubic(s / 170) : 1);
       p.b.style.opacity = here ? (clamp(b * 2) * (1 - gone)).toFixed(3) : 0;
       if (here) p.b.style.transform = `translate3d(${x.toFixed(1)}px,${((1 - outCubic(b)) * -18 * L.k).toFixed(1)}px,0)`;
     });
     if (final) {
       // his card stands up behind him, a dark plate against the light; with the burst the light finds it
-      const t = plan.turn, u = clamp(s / t), after = s - t, blow = after > 0 ? Math.exp(-after / 110) : 0, great = rank > 2, open = clamp((after + (great ? 0 : t * 0.45)) / (great ? 150 : 180));
-      const up = 1 - (1 - u) ** 3, size = (great ? 1.34 - 0.34 * u * u : 0.94 + 0.06 * up) * (1 + (0.012 + 0.014 * rank) * blow), y = (1 - up) * [7, 9, 20, 0, 0][rank];
+      const t = plan.turn, u = clamp(s / t), after = s - t, blow = after > 0 ? Math.exp(-after / 110) : 0, open = clamp(after / 150);
+      const size = (1.34 - 0.34 * u * u) * (1 + (0.012 + 0.014 * rank) * blow);
       el.cardIn.style.opacity = clamp(u * 2.2).toFixed(3);
-      el.cardIn.style.transform = `translate3d(-50%,${(-50 + y).toFixed(2)}%,0) scale(${size.toFixed(4)})`;
+      el.cardIn.style.transform = `translate3d(-50%,-50%,0) scale(${size.toFixed(4)})`;
       el.dim.style.opacity = (1 - outCubic(open)).toFixed(3);
       el.lines.forEach((e, n) => {
         if (!e) return;
@@ -49312,7 +49284,7 @@ function playWalkout(app, card, o = {}) {
   return p;
 }
 
-return { WALKOUT_TIERS, WALKOUT_NAME, rollPick, packPick, quickly, LOOK_MS, closes, walkoutClues, WALKOUT_MS, QUICK_MS, CLUE_IN, walkoutPlan, filmAt, cutAt, halves, SOUND, walkoutUp, PACK_PACE, warmWalkout, playWalkout };
+return { WALKOUT_TIERS, WALKOUT_NAME, rollPick, packPick, LOOK_MS, closes, walkoutClues, WALKOUT_MS, CLUE_IN, walkoutPlan, filmAt, cutAt, halves, SOUND, walkoutUp, PACK_PACE, warmWalkout, playWalkout };
 });
 
 // ---- ./walkout-stage.js ----
@@ -49341,15 +49313,15 @@ const LIGHT = Object.freeze({
   star: { ink: FIELD, hot: '#d6ffe2', deep: '#0b6b31' }, leg: { ink: GOLD, hot: '#fff0b8', deep: '#8a5a08' },
 });
 /**
- * What each grade has: lamps that strike, how full the stand is seen, the tunnel he comes out of, how many sparks fly off the ball,
- * how strong the rays behind his card are, rings, the net before us, haze, flashes in the crowd, gold.
+ * What each grade has: lamps that strike, how full the stand is seen, how many sparks fly off the ball, how strong the rays behind his
+ * card are, rings, haze, flashes in the crowd, gold. The tunnel he comes out of and the net before us are there for everybody.
  */
 const MEANS = Object.freeze({
-  rook: { lamps: 1, crowd: 0, door: false, sparks: 0, rays: 0, rings: 0, net: false, haze: 0, flashes: 0, gold: false, shake: 0.25 },
-  reg: { lamps: 2, crowd: 0.35, door: false, sparks: 12, rays: 0.16, rings: 0, net: false, haze: 0, flashes: 0, gold: false, shake: 0.45 },
-  ace: { lamps: 4, crowd: 0.8, door: false, sparks: 34, rays: 0.45, rings: 1, net: true, haze: 3, flashes: 10, gold: false, shake: 0.7 },
-  star: { lamps: 4, crowd: 1, door: true, sparks: 64, rays: 0.8, rings: 1, net: true, haze: 7, flashes: 20, gold: false, shake: 1 },
-  leg: { lamps: 6, crowd: 1, door: true, sparks: 96, rays: 1, rings: 2, net: true, haze: 7, flashes: 34, gold: true, shake: 1.35 },
+  rook: { lamps: 2, crowd: 0.6, sparks: 24, rays: 0.3, rings: 1, haze: 5, flashes: 8, gold: false, shake: 0.7 },
+  reg: { lamps: 4, crowd: 0.75, sparks: 34, rays: 0.45, rings: 1, haze: 5, flashes: 12, gold: false, shake: 0.8 },
+  ace: { lamps: 4, crowd: 0.9, sparks: 48, rays: 0.62, rings: 1, haze: 7, flashes: 16, gold: false, shake: 0.9 },
+  star: { lamps: 4, crowd: 1, sparks: 64, rays: 0.8, rings: 1, haze: 7, flashes: 20, gold: false, shake: 1 },
+  leg: { lamps: 6, crowd: 1, sparks: 96, rays: 1, rings: 2, haze: 7, flashes: 34, gold: true, shake: 1.35 },
 });
 
 /* ------------------------------------------------------------------ where things stand */
@@ -49394,9 +49366,9 @@ function layoutOf(w, h, { clues = [1, 1], fz = 1, lamps = 4, wide = 6 } = {}) {
   const hf = Math.min(h - (tall ? 56 : side ? 8 : 30) * fz, card.y + card.h / 2 + card.h * 0.085), tallness = hf - (card.y - card.h / 2 + card.h * 0.288), hero = { x: card.x + card.w * 0.37 + tallness * BESIDE, feet: hf, h: tallness };
   // the face: his head this large, a little above the middle
   const face = { r: tall ? Math.min(w * 0.2, h * 0.13) : h * (side ? 0.17 : 0.155), x: w / 2, y: h * (tall ? 0.4 : 0.42) };
-  const row = { 1: [0.5], 2: [0.2, 0.8], 4: tall ? [0.15, 0.85, 0.39, 0.61] : [0.12, 0.88, 0.32, 0.68], 6: tall ? [0.13, 0.87, 0.29, 0.71, 0.43, 0.57] : [0.1, 0.9, 0.23, 0.77, 0.365, 0.635] }[lamps] || [0.5];
+  const row = { 2: [0.2, 0.8], 4: tall ? [0.15, 0.85, 0.39, 0.61] : [0.12, 0.88, 0.32, 0.68], 6: tall ? [0.13, 0.87, 0.29, 0.71, 0.43, 0.57] : [0.1, 0.9, 0.23, 0.77, 0.365, 0.635] }[lamps];
   // struck from the outside in: left, right, left, right
-  const list = row.map((x) => { const out = Math.abs(x - 0.5) * 2; return { x: x * w, y: h * (lamps === 1 ? 0.035 : lerp(tall ? 0.085 : 0.07, tall ? 0.15 : side ? 0.17 : 0.15, out)), r: k * lerp(lamps === 6 ? 17 : 21, lamps === 6 ? 25 : 27, out) }; });
+  const list = row.map((x) => { const out = Math.abs(x - 0.5) * 2; return { x: x * w, y: h * (lerp(tall ? 0.085 : 0.07, tall ? 0.15 : side ? 0.17 : 0.15, out)), r: k * lerp(lamps === 6 ? 17 : 21, lamps === 6 ? 25 : 27, out) }; });
   return { w, h, k, tall, side, ground, eye, feet, man, mouth: { x: w / 2, w: mw, h: mh, y: ground }, words, bar, barH, card, hero, face, type, lamps: list };
 }
 
@@ -49481,7 +49453,7 @@ function stadium(g, L, lit, M) {
   g.beginPath(); g.moveTo(cx - 1.6 * k, ground + 8 * k); g.lineTo(cx + 1.6 * k, ground + 8 * k); g.lineTo(cx + 13 * k, h); g.lineTo(cx - 13 * k, h); g.fill();
   g.strokeStyle = g.fillStyle; g.lineWidth = 5 * k; g.beginPath(); g.ellipse(cx, h * 1.06, w * (L.tall ? 0.78 : 0.42), H * 0.52, 0, Math.PI, TAU); g.stroke();
   // the way out: a dark frame with an edge of green
-  if (M.door) {
+  {
     const m = mouth, x0 = cx - m.w / 2, y0 = ground - m.h, e = 13 * k;
     g.fillStyle = lit ? '#0a100d' : '#030504'; g.fillRect(x0 - e, y0 - e * 1.6, m.w + 2 * e, m.h + e * 1.6);
     g.fillStyle = rgba(FIELD, lit ? 0.9 : 0.12); g.fillRect(x0 - e, y0 - e * 1.6, m.w + 2 * e, 3 * k);
@@ -49516,12 +49488,12 @@ const PIXELS = 1.9e6;   // of a canvas, at most: beyond that a big screen shows 
 /** Where the ball goes that he has played: into the net before us, past us (parts of the picture; near = how large it gets), or it stays on the plan. */
 const AIM = {
   FW: { x: 0.57, y: 0.36, net: true, s: 0.26 }, FW2: { x: 0.42, y: 0.34, net: true, s: 0.28 }, FW9: { x: 0.56, y: 0.37, net: true, s: 0.27 }, FW8: { x: 0.44, y: 0.5, net: true, s: 0.27 },
-  MF: { x: 1.12, y: 0.16, s: 0.3 }, MF2: { x: -0.12, y: 0.12, s: 0.32 }, MF9: { x: -0.1, y: 0.14, s: 0.3 }, DF9: { x: 1.16, y: 0.46, s: 0.34, near: 4 }, DF2: { x: -0.16, y: 0.5, s: 0.32, near: 3.4 }, DF3: { x: -0.18, y: 0.54, s: 0.34, near: 3 }, GK2: { x: -0.16, y: 0.36, s: 0.32, near: 3.4 },
+  MF: { x: 1.12, y: 0.16, s: 0.3 }, MF2: { x: -0.12, y: 0.12, s: 0.32 }, MF9: { x: -0.1, y: 0.14, s: 0.3 }, DF9: { x: 1.16, y: 0.46, s: 0.34, near: 4 }, DF2: { x: -0.16, y: 0.5, s: 0.32, near: 3.4 }, GK2: { x: -0.16, y: 0.36, s: 0.32, near: 3.4 },
 };
 /** Balls that come from us: from where, and how long they are on their way (s). Never from the side on which he stands. */
-const FROM = { GK1: { x: 0.8, y: 0.2, s: 0.42 }, GK3: { x: 0.86, y: 0.9, s: 0.42 }, GK: { x: 0.93, y: 0.86, s: 0.4 }, GK2: { x: 0.06, y: 0.84, s: 0.42, near: 3.6 }, GK9: { x: 0.94, y: 0.8, s: 0.42 }, DF9: { x: 0.96, y: 0.94, s: 0.6, near: 4 }, DF2: { x: 0.04, y: 0.94, s: 0.55, near: 3.6 }, DF3: { x: 0.02, y: 0.92, s: 0.5, near: 3 }, FW8: { x: 0.97, y: 0.9, s: 0.55, near: 4 } };
+const FROM = { GK: { x: 0.93, y: 0.86, s: 0.4 }, GK2: { x: 0.06, y: 0.84, s: 0.42, near: 3.6 }, GK9: { x: 0.94, y: 0.8, s: 0.42 }, DF9: { x: 0.96, y: 0.94, s: 0.6, near: 4 }, DF2: { x: 0.04, y: 0.94, s: 0.55, near: 3.6 }, FW8: { x: 0.97, y: 0.9, s: 0.55, near: 4 } };
 /** Movements that end in a leap with the head at the ball: on which side of it (1 = the right) the ball is. */
-const HEADERS = { DF9: 1, DF2: -1, DF3: -1, FW8: 1 };
+const HEADERS = { DF9: 1, DF2: -1, FW8: 1 };
 /** So many metres his movement needs beside him, by position. */
 const ROOM = Object.freeze({ GK: 9.4, DF: 7.6, MF: 6.4, FW: 6 });
 
@@ -49530,7 +49502,7 @@ function createStage(back, front, { tier, card, plan }) {
   if (!g || !v) throw new Error('no canvas');
   const C = LIGHT[tier], M = MEANS[tier], leg = tier === 'leg', top = leg || tier === 'star', WHITE = '#e9f5ee', gk = card.pos === 'GK';
   const man = createMan(card), J = JOINT, lab = LAB[card.lab] || C.ink;
-  const S = { white: glowOf(WHITE), ink: glowOf(C.ink), hot: glowOf(C.hot, 3), lab: glowOf(lab), disc: discOf(C.ink), beam: beamOf(WHITE), beamInk: M.lamps > 2 ? beamOf(C.ink) : null, haze: M.haze ? [0, 1, 2].map((q) => hazeOf(WHITE, q)) : null, hazeInk: M.haze ? [0, 1, 2].map((q) => hazeOf(C.ink, q)) : null };
+  const S = { white: glowOf(WHITE), ink: glowOf(C.ink), hot: glowOf(C.hot, 3), lab: glowOf(lab), disc: discOf(C.ink), beam: beamOf(WHITE), beamInk: beamOf(C.ink), haze: M.haze ? [0, 1, 2].map((q) => hazeOf(WHITE, q)) : null, hazeInk: M.haze ? [0, 1, 2].map((q) => hazeOf(C.ink, q)) : null };
   let L = null, k = 1, dark = null, lit = null, tun = null, tunInk = null, body = null, tint = null, bg = null, tg = null, budget = PIXELS;
   let now = 0, slow = 0, frames = 0, trod = 0, hitAt = null, hitBall = null, last = '';
   // what the cues have set off: the moment of each (ms of this stage's own clock; null = not yet. A cue that is passed over lies a second
@@ -49544,7 +49516,7 @@ function createStage(back, front, { tier, card, plan }) {
     for (const c of [back, front]) { c.width = Math.round(w * k); c.height = Math.round(h * k); }
     const layer = (f) => { const c = sheet(w * k, h * k), q = c.getContext('2d'); q.setTransform(k, 0, 0, k, 0, 0); f(q); return c; };
     dark = layer((q) => stadium(q, L, false, M)); lit = layer((q) => stadium(q, L, true, M));
-    if (M.door) { // (the tunnel is only as large as its mouth)
+    { // (the tunnel is only as large as its mouth)
       const m = L.mouth, part = (a, b, c2) => { const c = sheet(m.w * k, m.h * k), q = c.getContext('2d'); q.setTransform(k, 0, 0, k, -(m.x - m.w / 2) * k, -(m.y - m.h) * k); tunnel(q, L, a, b, c2); return c; };
       tun = part('#8fa79a', '#f4fbf6', '#1d2a23'); tunInk = part(C.ink, C.hot, C.deep);
     }
@@ -49648,7 +49620,7 @@ function createStage(back, front, { tier, card, plan }) {
   }
   /** The blow itself, for a few pictures: spikes of light round the ball. */
   function blow(c, x, y, t, r) {
-    if (t < 0 || t > 190 || tier === 'rook') return;
+    if (t < 0 || t > 190) return;
     const u = t / 190, n = top ? 14 : 10; c.globalAlpha = 1 - u * u; c.fillStyle = C.hot; c.beginPath();
     for (let i = 0; i < n * 2; i++) { const a = (i / (n * 2)) * TAU + 0.2, q = hash(`blow${i}`) % 100 / 100, d = i % 2 ? r * lerp(0.5, 0.9, u) : r * (1.5 + 1.3 * q) * lerp(0.75, 1.25, outCubic(u)); c.lineTo(x + Math.cos(a) * d, y + Math.sin(a) * d * 0.92); }
     c.closePath(); c.fill(); c.globalAlpha = 1;
@@ -49721,24 +49693,23 @@ function createStage(back, front, { tier, card, plan }) {
       if (budget === PIXELS && frames > 6 && frames < 70 && dt > 26) { slow += 1; if (slow > 12) { budget = PIXELS * 0.42; paintAll(); } }
       const { w, h, mouth, ground, eye } = L, final = kind === 'final', face = kind === 'face', isDark = kind === 'dark', close = face || (final && s < turn), play = !final && !face && !isDark;
       const spot0 = play && film && film.clip !== 'walk' ? (man.film(film.clip, film.t), spotOf(film.clip, kind === 'joy')) : null;
-      const cx = w / 2, on = lamp.map((q) => burning(since(q))), struck = on.reduce((a, q) => a + Math.min(1, q), 0) / on.length, tinge = tier === 'rook' ? 1 : smooth(since(T.tint) / 260), hit = since(T.hit), burst = since(T.burst), slam = now - T.slam, here = slam <= s ? slam : -1;   // (here = since the blow of this very step's word)
+      const cx = w / 2, on = lamp.map((q) => burning(since(q))), struck = on.reduce((a, q) => a + Math.min(1, q), 0) / on.length, tinge = smooth(since(T.tint) / 260), hit = since(T.hit), burst = since(T.burst), slam = now - T.slam, here = slam <= s ? slam : -1;   // (here = since the blow of this very step's word)
       const kick = slam < 400 ? Math.exp(-slam / 90) * punch : 0, thump = hit >= 0 && hit < 500 ? Math.exp(-hit / 110) : 0, boom = burst >= 0 && burst < 600 ? Math.exp(-burst / 130) : 0;
       // how much of the ground is seen: all of it while he plays, nothing in the dark, a breath of it behind his face, and again behind the card
       const pull = final ? smooth(s / turn) : 0, seen = play ? 1 : isDark ? clamp(1 - s / 70) : face ? 0.1 : lerp(0.1, 1, pull), act = kind === 'act';
-      const amb = struck * seen * (play ? (act ? lerp(leg ? 0.42 : 0.74, 0.95, smooth(hit / 160)) : 0.74) : final ? 0.66 : 1);
+      const amb = struck * seen * (play ? (act ? lerp(0.42, 0.95, smooth(hit / 160)) : 0.74) : final ? 0.66 : 1);
       const Z = play ? 1.085 + 0.03 * clamp(s / ms) + 0.018 * kick + 0.05 * thump + (kind === 'joy' ? 0.2 : 0) : final ? lerp(1.35, 1.06, pull) + 0.03 * boom : 1.35;
       reset(g); g.fillStyle = '#010201'; g.fillRect(0, 0, back.width, back.height);
       g.setTransform(k * Z, 0, 0, k * Z, k * (cx * (1 - Z) - (spot0 ? spot0.pan : 0)), k * eye * (1 - Z));
       if (seen > 0.01) { g.globalAlpha = seen; g.drawImage(dark, 0, 0, w, h); if (amb > 0.004) { g.globalAlpha = Math.min(1, amb); g.drawImage(lit, 0, 0, w, h); } }
-      // the light behind him: the tunnel for the highest two, for the others a glow low over the pitch
-      const from = play ? smooth((now - (M.door ? 200 : 0)) / (M.door ? 700 : 160)) : final ? pull * 0.35 : isDark ? seen : 0, breathe = 1 + 0.05 * Math.sin(now / 420), my = ground - mouth.h / 2;
+      // the light behind him: the tunnel
+      const from = play ? smooth((now - 200) / 700) : final ? pull * 0.35 : isDark ? seen : 0, breathe = 1 + 0.05 * Math.sin(now / 420), my = ground - mouth.h / 2;
       if (from > 0.003) {
-        if (M.door) { g.globalAlpha = from; g.drawImage(tun, cx - mouth.w / 2, ground - mouth.h, mouth.w, mouth.h); if (tinge) { g.globalAlpha = from * tinge; g.drawImage(tunInk, cx - mouth.w / 2, ground - mouth.h, mouth.w, mouth.h); } }
+        { g.globalAlpha = from; g.drawImage(tun, cx - mouth.w / 2, ground - mouth.h, mouth.w, mouth.h); if (tinge) { g.globalAlpha = from * tinge; g.drawImage(tunInk, cx - mouth.w / 2, ground - mouth.h, mouth.w, mouth.h); } }
         g.globalCompositeOperation = 'lighter';
-        if (M.door) for (const [img, a] of [[S.beam, 1 - tinge], [S.beamInk, tinge]]) put(g, img, cx, ground + (h - ground) * 0.62, mouth.w * 3.1, (h - ground) * 1.5, a * from * 0.75 * breathe);
-        const big = M.door ? 1 : tier === 'ace' ? 1.35 : 1.15, pw = M.door ? 0.5 : tier === 'rook' ? 0.42 : tier === 'reg' ? 0.44 : 0.62;
-        for (const [img, a] of [[S.white, 1 - tinge], [S.ink, tinge]]) { put(g, img, cx, my + mouth.h * 0.12, mouth.w * 2.5 * big, mouth.h * 2.3 * big, a * from * (pw + 0.35 * kick) * breathe); put(g, img, cx, ground, mouth.w * 3.6 * big, mouth.h * 0.5, a * from * 0.42); }
-        if (M.lamps > 2) rays(cx, my + mouth.h * 0.1, mouth.w * (M.door ? 1.9 : 2.3), now * 3, from * tinge * (0.45 + 0.4 * kick));
+        for (const [img, a] of [[S.beam, 1 - tinge], [S.beamInk, tinge]]) put(g, img, cx, ground + (h - ground) * 0.62, mouth.w * 3.1, (h - ground) * 1.5, a * from * 0.75 * breathe);
+        for (const [img, a] of [[S.white, 1 - tinge], [S.ink, tinge]]) { put(g, img, cx, my + mouth.h * 0.12, mouth.w * 2.5, mouth.h * 2.3, a * from * (0.5 + 0.35 * kick) * breathe); put(g, img, cx, ground, mouth.w * 3.6, mouth.h * 0.5, a * from * 0.42); }
+        rays(cx, my + mouth.h * 0.1, mouth.w * 1.9, now * 3, from * tinge * (0.45 + 0.4 * kick));
         for (let q = 0; q < M.haze; q++) { const n = hash(`h${q}`), way = q % 2 ? 1 : -1, u = ((n % 100) / 100 + now * 0.00007 * (1 + (n % 3) * 0.4)) % 1, a = Math.sin(Math.PI * u) * from, x = cx + way * (u - 0.35) * mouth.w * (1.1 + (n % 7) / 7), y = ground - mouth.h * (0.04 + 0.5 * (((n >>> 6) % 100) / 100) * (1 - u)), sz = mouth.w * (0.9 + 0.5 * u); put(g, S.haze[q % 3], x, y, sz, sz * 0.42, a * 0.3 * (1 - tinge)); put(g, S.hazeInk[q % 3], x, y, sz, sz * 0.42, a * 0.34 * tinge); }
         // the second clue throws its lab's ink over the ground
         if (kind === 'lab' && here >= 0) put(g, S.lab, cx, ground, w * 0.9, h * 0.8, 0.5 * Math.exp(-here / 260));
@@ -49746,7 +49717,7 @@ function createStage(back, front, { tier, card, plan }) {
         g.globalCompositeOperation = 'source-over';
       }
       // the floodlights: a bank of lamps, its flash, its beam to the middle of the pitch
-      const own = final && M.lamps > 2 ? 1 : 0, power = play ? (act ? lerp(leg ? 0.6 : 1, 1, smooth(hit / 160)) : 1) : isDark ? seen : face ? 0 : pull;
+      const own = final ? 1 : 0, power = play ? (act ? lerp(0.6, 1, smooth(hit / 160)) : 1) : isDark ? seen : face ? 0 : pull;
       if (power > 0.01) L.lamps.forEach((q, n) => {
         const b = on[n] * power, sd = q.x < cx - 1 ? -1 : q.x > cx + 1 ? 1 : 0, cw = q.r * 2.5, ch = q.r * 1.25;
         g.globalAlpha = seen; g.fillStyle = '#020403'; if (sd) g.fillRect(q.x - 2.4 * L.k, q.y, 4.8 * L.k, ground * 0.62 - q.y); g.fillRect(q.x - cw / 2 - 3 * L.k, q.y - ch / 2 - 3 * L.k, cw + 6 * L.k, ch + 6 * L.k);
@@ -49757,7 +49728,7 @@ function createStage(back, front, { tier, card, plan }) {
         // (a long flat streak in the moment it strikes)
         if (flare > 0.02) put(g, S.white, q.x, q.y, q.r * 34, q.r * 1.1, flare * 1.3);
         const tx = cx + sd * w * 0.06, ty = h * 0.92, ang = Math.atan2(ty - q.y, tx - q.x) - Math.PI / 2, len = Math.hypot(tx - q.x, ty - q.y) * 1.12;
-        g.save(); g.translate(q.x, q.y); g.rotate(ang + (sd ? 0.012 * Math.sin(now / 900 + n * 2) : 0)); g.globalAlpha = clamp(b * ((final ? 0.2 : 0.26) * (M.lamps === 1 ? 1.7 : M.lamps === 2 ? 1.25 : 1) + 0.24 * flare)); g.drawImage(own ? S.beamInk : S.beam, -len * 0.2, 0, len * 0.4, len); g.restore();
+        g.save(); g.translate(q.x, q.y); g.rotate(ang + (sd ? 0.012 * Math.sin(now / 900 + n * 2) : 0)); g.globalAlpha = clamp(b * ((final ? 0.2 : 0.26) * (M.lamps === 2 ? 1.25 : 1) + 0.24 * flare)); g.drawImage(own ? S.beamInk : S.beam, -len * 0.2, 0, len * 0.4, len); g.restore();
         g.globalCompositeOperation = 'source-over';
       });
 
@@ -49803,20 +49774,20 @@ function createStage(back, front, { tier, card, plan }) {
         const spot = blowAt || { x: X, y: Y - 100 };
         if (hit >= 0 && !walk && !joy) blow(v, spot.x, spot.y, hit, spot.r * 1.5);
         // the light on him: a shape against the light; with the second clue his lab's kit is seen; after the blow all of him
-        const lightOn = joy ? 1 : act ? lerp(leg ? 0.12 : 0.8, 1, smooth(hit / 120)) : kind === 'lab' ? (here < 0 ? 0.03 : smooth((here - 10) / 140)) * (top ? 0.8 : 0.95) : tier === 'rook' ? 0.1 : 0.03;
-        const rim = M.door ? smooth((now - 260) / 500) : 1;
+        const lightOn = joy ? 1 : act ? lerp(0.12, 1, smooth(hit / 120)) : kind === 'lab' ? (here < 0 ? 0.03 : smooth((here - 10) / 140)) * 0.8 : 0.03;
+        const rim = smooth((now - 260) / 500);
         v.globalCompositeOperation = 'lighter'; put(v, tinge > 0.5 ? S.ink : S.white, X, Y - px * 3, px * 9, px * 9, (0.2 + 0.3 * kick) * from * (1 - 0.6 * lightOn)); v.globalCompositeOperation = 'source-over';
-        const NETS = M.net && AIM[film.clip] && AIM[film.clip].net, inNet = NETS && hitAt !== null;
+        const NETS = AIM[film.clip] && AIM[film.clip].net, inNet = NETS && hitAt !== null;
         hero({ X, Y, px, lightOn, rim: rim * (0.85 + 0.15 * tinge), tinge, shadow: 0.85, floor, ball: ball && !inNet && ball.r < h ? ball : null });
         v.setTransform(k, 0, 0, k, 0, 0);
-        if (hit >= 0 && !walk) { sparks(v, spot.x, spot.y, hit, Math.min(w, h) * (top ? 0.62 : 0.42), tier === 'ace' || top ? C.ink : C.hot); if (M.rings && hit < 420 && !joy) { const u = hit / 420; v.globalAlpha = (1 - u) ** 1.6; v.strokeStyle = C.hot; v.lineWidth = 8 * L.k * (1 - u) + 1; v.beginPath(); v.ellipse(spot.x, spot.y, L.man * (0.1 + 0.62 * outCubic(u)), L.man * (0.08 + 0.5 * outCubic(u)), 0, 0, TAU); v.stroke(); v.globalAlpha = 1; } }
+        if (hit >= 0 && !walk) { sparks(v, spot.x, spot.y, hit, Math.min(w, h) * (top ? 0.62 : 0.42), tier === 'ace' || top ? C.ink : C.hot); if (hit < 420 && !joy) { const u = hit / 420; v.globalAlpha = (1 - u) ** 1.6; v.strokeStyle = C.hot; v.lineWidth = 8 * L.k * (1 - u) + 1; v.beginPath(); v.ellipse(spot.x, spot.y, L.man * (0.1 + 0.62 * outCubic(u)), L.man * (0.08 + 0.5 * outCubic(u)), 0, 0, TAU); v.stroke(); v.globalAlpha = 1; } }
         if (NETS) {
           const a = AIM[film.clip];
           if (inNet && ball) { reset(v); v.save(); v.translate(ball.x * k, ball.y * k); const q = (ball.r / B.r) * k; v.scale(q, q); drawBall(v, 0, 0, B.r, B.m); v.restore(); v.setTransform(k, 0, 0, k, 0, 0); }
           if (kind === 'act' || kind === 'lab') net((kind === 'lab' ? 0.3 * smooth((here - 60) / 120) : 0.3 * smooth(s / 140)) + (inNet ? 0.3 * Math.exp(-(now - hitAt) / 500) : 0), inNet ? now - hitAt : -1, a.x * w, a.y * h);
         }
         // a hard light for the blink of an eye
-        if (hit >= 0 && hit < 200 && M.lamps > 2 && !joy) { const a = (top ? 0.4 : 0.25) * (1 - hit / 200) ** 2; v.globalAlpha = a * 0.15; v.fillStyle = C.hot; v.fillRect(0, 0, w, h); put(v, S.hot, spot.x, spot.y, w * 0.9, h * 1.2, a * 1.8); v.globalAlpha = 1; }
+        if (hit >= 0 && hit < 200 && !joy) { const a = (top ? 0.4 : 0.25) * (1 - hit / 200) ** 2; v.globalAlpha = a * 0.15; v.fillStyle = C.hot; v.fillRect(0, 0, w, h); put(v, S.hot, spot.x, spot.y, w * 0.9, h * 1.2, a * 1.8); v.globalAlpha = 1; }
       }
 
       /* -------------------------------------------------------------- the dark, and a crack of light in it */
@@ -49853,7 +49824,7 @@ function createStage(back, front, { tier, card, plan }) {
           put(g, S.ink, c.x, c.y, c.w * (tier === 'rook' ? 2.1 : tier === 'reg' ? 2.4 : 2.9), c.h * (tier === 'rook' ? 1.6 : 2), pull * ({ rook: 0.22, reg: 0.36, ace: 0.55, star: 0.62, leg: 0.6 }[tier] + 0.35 * boom)); put(g, S.ink, c.x, c.y + c.h * 0.52, c.w * 2.4, c.h * 0.24, pull * 0.45);
           if (M.rays) rays(c.x, c.y, R, now, open * M.rays * clamp(burst / 120) * (0.62 + 0.38 * Math.exp(-Math.max(0, burst) / 900)));
           if (burst >= 0 && burst < 900) for (let d = 0; d < M.rings; d++) { const u = (burst - d * 130) / 620; if (u <= 0 || u >= 1) continue; g.globalAlpha = (1 - u) ** 1.5; g.strokeStyle = d ? C.hot : C.ink; g.lineWidth = (d ? 4 : 9) * L.k * (1 - u) + 1; g.beginPath(); g.arc(c.x, c.y, c.h * (0.3 + 1.15 * outCubic(u)), 0, TAU); g.stroke(); }
-          if (tier !== 'reg') sparks(g, c.x, c.y, burst, Math.min(w, h) * (leg ? 0.85 : 0.72));
+          sparks(g, c.x, c.y, burst, Math.min(w, h) * (leg ? 0.85 : 0.72));
           if (M.gold && burst >= 0) { // two fountains of gold, left and right, for a second and a half
             const f = clamp(burst / 80) * clamp((1700 - burst) / 500), side = L.tall ? 0.42 : 0.4;
             if (f > 0) for (const sd of [-1, 1]) { put(g, S.ink, cx + sd * w * side, h, 420 * L.k, 520 * L.k, f * 0.7); for (let q = 0; q < 46; q++) { const n = hash(`f${sd}${q}`), u = ((n % 100) / 100 + now * 0.0014) % 1, vx = (((n >>> 7) % 100) / 100 - 0.5) * (L.tall ? 0.22 : 0.13), hgt = h * (0.42 + 0.3 * (((n >>> 14) % 100) / 100)), bx = cx + sd * w * side, yy = (z) => h - hgt * (2.1 * z - 1.5 * z * z), z = Math.max(0, u - 0.05); g.globalAlpha = f * (1 - u); g.strokeStyle = q % 3 ? C.ink : C.hot; g.lineWidth = (2.4 + (n % 3)) * L.k; g.beginPath(); g.moveTo(bx + vx * w * u, yy(u)); g.lineTo(bx + vx * w * z, yy(z)); g.stroke(); } }
@@ -49874,12 +49845,12 @@ function createStage(back, front, { tier, card, plan }) {
         if (final) {
           rain(v, burst, true);
           // the one flash that fills the picture
-          const F2 = { rook: 0, reg: 0.22, ace: 0.36, star: 0.55, leg: 0.8 }[tier]; if (F2 && burst >= 0 && burst < 420) { const a = (1 - burst / 420) ** 2.4; v.globalAlpha = F2 * a * 0.3; v.fillStyle = C.hot; v.fillRect(0, 0, w, h); put(v, S.hot, L.card.x, L.card.y, w * 1.5, h * 1.9, Math.min(1, F2 * a * 1.5)); v.globalAlpha = 1; }
+          const F2 = { rook: 0.15, reg: 0.22, ace: 0.36, star: 0.55, leg: 0.8 }[tier]; if (burst >= 0 && burst < 420) { const a = (1 - burst / 420) ** 2.4; v.globalAlpha = F2 * a * 0.3; v.fillStyle = C.hot; v.fillRect(0, 0, w, h); put(v, S.hot, L.card.x, L.card.y, w * 1.5, h * 1.9, Math.min(1, F2 * a * 1.5)); v.globalAlpha = 1; }
         }
       }
 
       // dust in the light
-      if (M.lamps > 1) { v.globalCompositeOperation = 'lighter'; const n = { reg: 10, ace: 20, star: 30, leg: 34 }[tier]; for (let q = 0; q < n; q++) { const z = hash(`d${q}`), u = ((z % 1000) / 1000 + now * 0.00003 * (1 + (z % 4))) % 1, x = ((z >>> 8) % 1000) / 1000 + 0.012 * Math.sin(now / 1300 + q), r = (1 + (z % 3)) * 2.2 * L.k; put(v, tinge > 0.5 ? S.hot : S.white, x * w, (1 - u) * h, r * 2, r * 2, Math.sin(Math.PI * u) * 0.6 * (isDark ? 0.4 : 0.35 + 0.5 * struck)); } }
+      { v.globalCompositeOperation = 'lighter'; const n = { rook: 12, reg: 16, ace: 22, star: 30, leg: 34 }[tier]; for (let q = 0; q < n; q++) { const z = hash(`d${q}`), u = ((z % 1000) / 1000 + now * 0.00003 * (1 + (z % 4))) % 1, x = ((z >>> 8) % 1000) / 1000 + 0.012 * Math.sin(now / 1300 + q), r = (1 + (z % 3)) * 2.2 * L.k; put(v, tinge > 0.5 ? S.hot : S.white, x * w, (1 - u) * h, r * 2, r * 2, Math.sin(Math.PI * u) * 0.6 * (isDark ? 0.4 : 0.35 + 0.5 * struck)); } }
       // a cut: a slanted slab shuts the picture from the left and opens it again on the new one
       if (cut !== null) {
         v.globalCompositeOperation = 'source-over'; v.globalAlpha = 1;
@@ -49944,12 +49915,7 @@ const fly = (t, x, y, z, [vx, vy, vz], g = 9.8) => ({ x: x + vx * t, y: y + vy *
  * +x = to the right, +y = towards us. The ball flies past the picture, into the net before it, or comes from us.
  */
 const CLIPS = {
-  // 루키: a run-on and a touch
-  FW1: (t) => ({ p: { ...run(t, 7.5, 0.6, 0.8, 0.3), dir: 0.93, act: act('pass', t, -0.2, 0.2, 0.62, DOWN - 0.25) }, b: t < 0 ? { x: 0.75 + 5 * 0.6 * t, y: 1.4 + 5 * 0.8 * t, z: 0, vx: 3, vy: 4, vz: 0 } : fly(t, 0.75, 1.4, 0, [5, 13, 0]) }),
-  MF1: (t) => ({ p: { ...run(t, 3.4, 0.35, 0.94, 0.2), dir: t < 0.12 ? 2.2 : 1.5, act: act('trap', t, 0, 0, 0.45, 2.4, 1) }, b: t < 0 ? { x: -1.1 + 15 * t, y: 1.5 - 5 * t * 0.4, z: 0, vx: 15, vy: -2, vz: 0, to: 1 } : { x: -1.1 + roll(3.2, t, 0.25), y: 1.5 + roll(2.6, t, 0.3), z: 0, vx: 2, vy: 2, vz: 0 } }),
-  DF1: (t) => ({ p: { ...run(t, 7, 0.86, 0.5, 0.2), dir: 0.53, act: act('tackle', t, -0.12, 0.12, 0.6, 0.6) }, b: t < 0 ? { x: 2.3 - 5 * t, y: 1.1 - 1 * t, z: 0, vx: -5, vy: -1, vz: 0 } : fly(t, 2.3, 1.1, 0, [13, 7, 0]) }),
-  GK1: (t) => ({ p: { x: 1.2 * smooth((t + 0.5) / 0.5), y: 0, vx: t < 0 ? 2 : 0, vy: 0, dir: DOWN, act: act('catch', t, -0.2, 0.2, 0.75, DOWN, 12) }, b: t < 0 ? { x: 1.2 + 2 * t, y: 1.6 - 26 * t, z: 1.2 - 2.2 * t, vx: 2, vy: -26, vz: 0 } : { own: 1 } }),
-  // 주전 and 에이스: the movement of his position
+  // 루키 to 에이스: the movement of his position
   FW: (t) => ({ p: { ...run(t, 8.4, 0.62, 0.78, 0.26), dir: 0.9, act: act('shot', t, -0.34, 0.34, 0.95, DOWN - 0.12) }, b: t < 0 ? { x: 0.85 + 5.6 * 0.62 * t, y: 1.55 + 5.6 * 0.78 * t, z: 0, vx: 3.5, vy: 4.4, vz: 0 } : fly(t, 0.85, 1.55, 0, [2.2, 31, 6.5]) }),
   MF: (t) => {
     // the ball comes in from the left, he kills it, turns with it and strikes it round
@@ -49960,10 +49926,6 @@ const CLIPS = {
   DF: (t) => ({ p: { ...run(t, 9.2, 0.95, 0.31, 0.34), dir: 0.32, act: act('slide', t, -0.3, 0.3, 1.4, 0.32) }, b: t < 0 ? { x: 3.1 - 4.5 * t, y: 1.0 - 1.4 * t, z: 0, vx: -4.5, vy: -1.4, vz: 0 } : fly(t, 3.1, 1.0, 0, [15, 13, 4.5]) }),
   GK: (t) => ({ p: { x: -1.6 + 1.7 * smooth((t + 0.42) / 0.42) + roll(3, Math.max(0, t), 0.12), y: 0, vx: 0, vy: 0, dir: DOWN, act: act('dive', t, -0.34, 0.34, 1.5, 0, 16) }, b: t < 0 ? { x: 4.6 + 3 * t, y: 1.2 - 27 * t, z: 1.6 - 3 * t, vx: 3, vy: -27, vz: 0 } : { own: 1 } }),
   // the second movement of each position, so that two men of one position do not come in alike (moveOf)
-  FW3: (t) => ({ p: { ...run(t, 3.6, -0.38, 0.92, 0.2), dir: 1.95, act: act('trap', t, 0, 0, 0.5, 1.95, 8) }, b: t < 0 ? { x: 0.5 - 9 * t, y: 1.0 - 2 * t, z: 0.9 - 4 * t - 4.9 * t * t, vx: -9, vy: -2, vz: -4, to: 1 } : { x: 0.5 - roll(1.2, t, 0.3), y: 1.0 + roll(2.2, t, 0.3), z: Math.max(0, 0.9 + 0.8 * t - 4.9 * t * t), vx: -1, vy: 2, vz: 0 } }),
-  MF3: (t) => ({ p: { ...run(t, 6.6, -0.6, 0.8, 0.3), dir: 2.21, act: act('pass', t, -0.2, 0.2, 0.62, DOWN + 0.3) }, b: t < 0 ? { x: -0.75 - 3 * t, y: 1.4 + 4 * t, z: 0, vx: -3, vy: 4, vz: 0 } : fly(t, -0.75, 1.4, 0, [-8, 12, 0]) }),
-  DF3: (t) => ({ p: { ...run(t, 4.4, -0.3, 0.95, 0.24), dir: 1.87, act: act('header', t, -0.36, 0.36, 0.95, DOWN + 0.1, 21) }, b: t < 0 ? { x: -0.25 + 5 * t, y: 1.35 - 10 * t, z: 2.1 - 3.4 * t - 4.9 * t * t, vx: 5, vy: -10, vz: -3 } : fly(t, -0.25, 1.35, 2.1, [-4.5, 22, 4.5]) }),
-  GK3: (t) => ({ p: { x: -1.1 * (1 - smooth((t + 0.5) / 0.5)), y: 0, vx: t < 0 ? 2 : 0, vy: 0, dir: DOWN, act: act('catch', t, -0.24, 0.24, 0.85, DOWN, 21) }, b: t < 0 ? { x: 2 * t, y: 1.5 - 25 * t, z: 2.1 - 2.4 * t, vx: 2, vy: -25, vz: 0 } : { own: 1 } }),
   FW2: (t) => ({ p: { ...run(t, 8.2, -0.6, 0.8, 0.26), dir: 2.21, act: act('finesse', t, -0.34, 0.34, 0.95, DOWN + 0.12) }, b: t < 0 ? { x: -0.85 - 3.4 * t, y: 1.55 + 4.4 * t, z: 0, vx: -3.4, vy: 4.4, vz: 0 } : fly(t, -0.85, 1.55, 0, [-2.4, 29, 7]) }),
   MF2: (t) => ({ p: { ...run(t, 7.2, 0.4, 0.92, 0.28), dir: 1.16, act: act('long', t, -0.36, 0.36, 1, DOWN - 0.1) }, b: t < 0 ? { x: 0.8 + 2.2 * t, y: 1.5 + 4.6 * t, z: 0, vx: 2.2, vy: 4.6, vz: 0 } : fly(t, 0.8, 1.5, 0, [-3, 27, 9]) }),
   DF2: (t) => ({ p: { ...run(t, 5.4, -0.3, 0.95, 0.26), dir: 1.87, act: act('header', t, -0.4, 0.4, 1.05, DOWN + 0.1, 23) }, b: t < 0 ? { x: -0.25 + 5 * t, y: 1.35 - 11 * t, z: 2.3 - 3.6 * t - 4.9 * t * t, vx: 5, vy: -11, vz: -3 } : fly(t, -0.25, 1.35, 2.3, [-4.5, 25, 5.5]) }),
@@ -49988,9 +49950,8 @@ const CLIPS = {
   kneel: (t) => ({ p: { x: 0, y: 0, vx: 0, vy: 0, dir: DOWN, act: { kind: 'cheer', t: t + 1, len: 9, hit: -1, dir: DOWN, v: 0 } }, b: null }),
   fist: (t) => ({ p: { x: 0, y: 0, vx: 0, vy: 0, dir: DOWN, act: { kind: 'cheer', t: t + 1, len: 9, hit: -1, dir: DOWN, v: 0 } }, b: null }),
 };
-/** The two movements of each position: of a 루키, of a 주전 and an 에이스, the great moment of a 스타 and a 레전드. */
+/** The two great moments of each position: of a 루키 to 에이스, and of a 스타 and a 레전드. */
 const PLAYS = {
-  low: { FW: ['FW1', 'FW3'], MF: ['MF1', 'MF3'], DF: ['DF1', 'DF3'], GK: ['GK1', 'GK3'] },
   mid: { FW: ['FW', 'FW2'], MF: ['MF', 'MF2'], DF: ['DF', 'DF2'], GK: ['GK', 'GK2'] },
   top: { FW: ['FW9', 'FW8'], MF: ['MF9', 'MF'], DF: ['DF9', 'DF'], GK: ['GK9', 'GK2'] },
 };
@@ -49998,7 +49959,7 @@ const PLAYS = {
 const JOYS = { DF: 'kneel', GK: 'kneel', GK9: 'kneel', DF2: 'fist', DF9: 'fist', GK2: 'fist', MF: 'arms', MF2: 'arms', MF9: 'arms' };
 /** Which clips a grade plays: { act, joy } by position; move = 0 or 1, which of the two (moveOf). */
 function clipsOf(tier, pos, move = 0) {
-  const top = tier === 'star' || tier === 'leg', of = PLAYS[tier === 'rook' ? 'low' : top ? 'top' : 'mid'], a = (of[pos] || of.FW)[move ? 1 : 0];
+  const top = tier === 'star' || tier === 'leg', of = PLAYS[top ? 'top' : 'mid'], a = (of[pos] || of.FW)[move ? 1 : 0];
   return { act: a, joy: JOYS[a] || (tier === 'leg' ? 'knees' : 'wings') };
 }
 /** Which of the two movements a card has: by its id, but never the one that the last man of his position had (last = 0, 1 or undefined). */
@@ -52620,9 +52581,6 @@ function revealDialog(app, { title, en, items, summary, actions, open = null }) 
   });
 }
 
-/** The packs that were opened one after the other (walkout.js packPick). */
-const packRow = { at: -1e12, low: 0 };
-
 /**
  * The pack result: every card is in the 도감 now - a card new to it says NEW, a card it already
  * had says "×N" (its copies after this pack). No coins come back for copies (the user's rule).
@@ -52641,7 +52599,7 @@ function packReveal(app, res, itemId) {
     ? [{ label: `한 팩 더 (${fmt(item.price)})`, kind: 'ghost', value: 'again' }, { label: '확인', kind: 'primary', value: 'ok' }]
     : [{ label: '확인', kind: 'primary', value: 'ok' }];
   // the best of its new cards, or a 스타 or 레전드, comes out first, before his card (walkout.js); then the whole pack
-  const best = isFast(app) ? null : packPick(pack, (id) => app.db.byId[id], packRow, Date.now());
+  const best = isFast(app) ? null : packPick(pack, (id) => app.db.byId[id]);
   let came = null; // whose entrance it was: his card lies open already
   const open = () => revealDialog(app, {
     title: item ? item.name : '카드 팩',
@@ -52671,7 +52629,7 @@ function winPackModal(app, res) {
   }).join('');
   const fresh = res.pack.filter((p) => p.isNew).length;
   // the best of its new cards, or a 스타 or 레전드, comes out first, before his card (walkout.js); then the whole pack
-  const best = isFast(app) ? null : packPick(res.pack, (id) => app.db.byId[id], packRow, Date.now());
+  const best = isFast(app) ? null : packPick(res.pack, (id) => app.db.byId[id]);
   const show = () => app.dialog({
     title: res.name,
     en: 'WIN PACK',
