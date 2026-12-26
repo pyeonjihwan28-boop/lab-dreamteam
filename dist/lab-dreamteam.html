@@ -1355,7 +1355,6 @@ dialog.dlg.tut-dlg { width: min(620px, calc(100% - 24px)); }
 .in-stands i { position: absolute; left: var(--x); top: var(--y); width: 5px; height: 5px; border-radius: 50%; background: #fff; box-shadow: 0 0 12px 4px rgba(255, 255, 255, .8); opacity: 0; }
 .in-sc.is-on .in-stands i { animation: in-twinkle 2s var(--d) ease-in-out infinite; }
 @keyframes in-twinkle { 0%, 86%, 100% { opacity: 0; transform: scale(.4); } 90% { opacity: 1; transform: scale(1.5); } }
-.in-card { position: relative; }
 .in-sheen { position: absolute; inset: 0; border-radius: 10px; background: linear-gradient(105deg, transparent 38%, rgba(255, 255, 255, .6) 50%, transparent 62%); background-size: 260% 100%; background-position: 130% 0; mix-blend-mode: screen; pointer-events: none; opacity: 0; }
 .in-sc.is-on .in-sheen { animation: in-sheen 1.1s calc(var(--i) * .12s + 1s) ease-out both; }
 @keyframes in-sheen { from { opacity: 1; background-position: 130% 0; } to { opacity: 1; background-position: -40% 0; } }
@@ -36165,7 +36164,7 @@ __def("./version.js", function () {
 'use strict';
 // version.js - written by tools/stamp-version.mjs; do not edit by hand. The version of the files in game/
 // (update.js compares it with version.json on the server).
-const VERSION = '893b28c39f4e';
+const VERSION = '806433b9d49f';
 
 return { VERSION };
 });
