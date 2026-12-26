@@ -6,12 +6,6 @@
 
 export const NOTICES = Object.freeze([
   Object.freeze({
-    id: 'n-20261225-faces',
-    t: Date.UTC(2026, 11, 25, 2, 42, 0),
-    title: '선수 카드에 3D 얼굴 추가',
-    text: '선수 카드에 3D로 만든 얼굴이 들어갔어요. 사진 샘플이 없는 선수는 실제 얼굴과 다를 수 있어요. 괜찮으시면 본인 얼굴 사진을 디스코드 DM으로 보내 주세요. 보내 주신 사진으로 더 닮게 고칠게요.',
-  }),
-  Object.freeze({
     id: 'n-20261223-trophy',
     t: Date.UTC(2026, 11, 23, 2, 0, 0),
     title: '트로피 단위 변경',
