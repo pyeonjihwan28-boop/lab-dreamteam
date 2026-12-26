@@ -29,6 +29,12 @@ test('it finds a goal of the side that scored, by a man of the field, and shows 
   }
 });
 
+test('the scenes are those they were before the teams walked out: the count of a scene begins at 0', () => {
+  for (const [side, goal, seed, ...want] of [[1, true, 9176, 9277, 'goal', 0, 330], [0, true, 18352, 19059, 'goal', 0, 170], [1, false, 27528, 27528, 'save', -1, 171], [0, true, 36704, 36906, 'goal', 0, 177]]) {
+    const { film } = find({ side, goal, seed }); assert.deepEqual([film.seed, film.kind, film.slot, film.at], want); assert.ok(attack(side, film.seed).st.tick >= 0);
+  }
+});
+
 test('a chance is no goal', () => { for (const side of [0, 1]) { const { film } = find({ side, goal: false, seed: 11 + side }); assert.ok(film && ['save', 'post', 'miss'].includes(film.kind)); assert.equal(film.slot, -1); } });
 
 test('a chance that is no goal stays none as long as it is seen: no rebound goes in', () => {

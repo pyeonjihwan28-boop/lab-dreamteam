@@ -280,7 +280,7 @@
   .sh-in.is-under .sh-side li { line-height: 1.08; }
 }
 /* (the lists of the two teams reach down to the foot of a low stage: 건너뛰기 stands between them) */
-@media (pointer: coarse), (hover: none) { @container (max-height: 430px) and (min-width: 481px) { [data-story="intro"] .sh-skip { right: 50%; transform: translateX(50%); } } }
+@media (pointer: coarse), (hover: none) { @container (max-height: 430px) and (min-width: 481px) { [data-story="intro"]:not([data-row]) .sh-skip { right: 50%; transform: translateX(50%); } } }
 @container (max-width: 480px) {
   .sh-side { width: calc(50cqw - 9px); }
   .sh-side.is-home { left: 5px; }

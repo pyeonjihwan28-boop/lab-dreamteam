@@ -72,7 +72,7 @@ export function viewOf(st, side) {
   if (!v) v = views[side] = { st: null, tick: -1, side, X: new Float64Array(2 * N), Y: new Float64Array(2 * N), VX: new Float64Array(2 * N), VY: new Float64Array(2 * N), b: null, mine: [], foes: [], last: 0 };
   if (v.st === st && v.tick === st.tick) return v;
   v.st = st; v.tick = st.tick;
-  const f = sgnOf(side), old = st.past[0], age = old ? (st.tick % GAP + (st.past.length - 1) * GAP) * DT : 0;
+  const f = sgnOf(side), old = st.past[0], age = old ? (((st.tick % GAP) + GAP) % GAP + (st.past.length - 1) * GAP) * DT : 0;
   v.mine.length = 0; v.foes.length = 0; v.last = 0;
   for (let i = 0; i < 2 * N; i++) {
     const p = st.players[i];

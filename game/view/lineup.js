@@ -20,11 +20,11 @@ export const MID = FIELD.w / 2;
  * The row and the files. On the pitch (m): gap = from man to man in the row, mid = so much more between the two teams, y = where the row stands, two = so far a file goes beside the middle, from = where the first two
  * are when the picture begins, fan = where a file begins to open. In metres and seconds of a body: file = from man to man in the file, pace = how fast they walk, stop = so long he takes to come to rest, turn = to turn round to us.
  */
-export const ROW = Object.freeze({ gap: 3.5, mid: 0.8, y: 7.2, two: 2.2, from: 3.7, fan: 3.4, file: 0.88, pace: 1.74, stop: 0.6, turn: 0.55 });
+export const ROW = Object.freeze({ gap: 3.5, mid: 0.8, y: 7.2, two: 2.2, from: 4.2, fan: 3.9, file: 0.88, pace: 1.78, stop: 0.6, turn: 0.55 });
 /** The mouth of the tunnel: its foot (m), and how wide and high it is inside. */
 export const GATE = Object.freeze({ x: MID, y: -1.3, w: 9.6, h: 7.8 });
-/** The times (s): near the first two until `back`, the picture goes back until `wide` and holds until `near`, goes to the left end of the row (`left`) and along it until `right`; the two teams are named from `names` until `end`; kick = so long before the whistle the men stand at their kick-off places. */
-export const TIMES = Object.freeze({ back: 0.8, wide: 2.55, names: 2.3, end: 4.6, near: 4.4, left: 5.45, right: 7.6, kick: 0.7 });
+/** The times (s): near the first two until `back`, the picture goes back until `wide` and holds until `near`, goes to the left end of the row (`left`) and along it until `right`; the two teams are named from `names` until `end`, each man from `each` on; kick = so long before the whistle the men stand at their kick-off places. */
+export const TIMES = Object.freeze({ back: 0.8, wide: 2.5, names: 2.3, end: 4.75, near: 4.6, each: 5.1, left: 5.6, right: 7.65, kick: 0.7 });
 
 /** The men of a team in the order in which they come out: the captain, the keeper, then the others from the front backwards. */
 export function fileOf(team, captain) {
@@ -59,11 +59,11 @@ export function planLineup(teams, captains) {
   const men = Array(2 * N), files = teams.map((t, s) => fileOf(t, captains[s]));
   teams.forEach((t, s) => files[s].forEach((slot, k) => {
     const p = t.players[slot], key = `${p.id || p.name || slot}`, r = (n) => (hash(`${n} walks out ${key}`) % 1000) / 1000, w = wayOf(k, s ? 1 : -1);
-    // (nobody keeps the time of another: he is a little faster or slower for a while, never so much that he comes near the one before him)
-    men[s * N + slot] = { ...w, r: r('a'), sway: 0.02 + 0.03 * r('b'), beat: 0.4 + 0.2 * r('c'), ph: r('d') * TAU, glance: r('f'), stops: w.len / ROW.pace + ROW.stop / 2 };
+    // (step: so far he is in his double step when the picture opens, the two of a pair and the one behind each at another part of it. Nobody keeps the time of another: he is a little faster or slower for a while, never so much that he comes near the one before him)
+    men[s * N + slot] = { ...w, r: r('a'), sway: 0.02 + 0.03 * r('b'), beat: 0.4 + 0.2 * r('c'), ph: r('d') * TAU, step: 1 + ((0.25 * s + 0.19 * k + 0.06 * r('e')) % 1), glance: r('f'), stops: w.len / ROW.pace + ROW.stop / 2 };
   }));
   // (the captain of the home side lifts his hand to the people when the picture comes to him, one of the others nods)
-  return { men, files, wave: files[0][0], nod: N + files[1][3], still: Math.max(...men.map((m) => m.stops)) };
+  return { men, files, lead: captains.slice(), wave: files[0][0], nod: N + files[1][3], still: Math.max(...men.map((m) => m.stops)) };
 }
 
 /** How far a man has gone t s after the picture began (m of a body), and how fast he goes. */
@@ -74,7 +74,7 @@ function gone(m, t) {
   return { s: s + m.sway * calm * Math.sin(a), v: pace * u * u * (3 - 2 * u) };
 }
 
-/** Man i at the time t (s; it may be a little before 0: he is under way already): { x, y, dir, stroll (his steps are those of a walk at the size he is drawn, gait.js), look (where on the plan he looks), up, mood, pose }. */
+/** Man i at the time t (s; it may be a little before 0: he is under way already): { x, y, dir, stroll (his steps are those of a walk at the size he is drawn, and 1 less than it = how far he is in a double step at the first picture, gait.js underWay), look (where on the plan he looks), up, mood, pose }. */
 export function manAt(plan, i, t) {
   const m = plan.men[i], g = gone(m, t), p = onWay(m, g.s);
   // round to us: the head first (look), the body after it
@@ -84,7 +84,7 @@ export function manAt(plan, i, t) {
   const at = lim((t - plan.still - 0.2 - 1.4 * m.glance) / 1, 0, 1), aside = m.r > 0.4 ? Math.sin(Math.PI * glide(at)) * (m.r > 0.7 ? 0.5 : -0.5) : 0, look = mix(way, US + drift * 0.7 + aside, sees);
   let up = 0.03 * Math.sin(0.9 * t + m.ph), pose = null; if (plan.nod === i) up -= 0.16 * Math.sin(Math.PI * lim((t - TIMES.right + 0.75) / 0.7, 0, 1)) ** 2;
   if (plan.wave === i) { const a = t - TIMES.left + 0.85, w = glide(a / 0.4) * (1 - glide((a - 1.35) / 0.5)), s = Math.sin(TAU * 1.7 * a); if (w > 0) pose = { w, k: { ra: 2.5, ro: 0.55 + 0.2 * s, re: 0.75 - 0.3 * s } }; }
-  return { x: p.x, y: p.y, dir, stroll: 1, look, up, mood: '', pose };
+  return { x: p.x, y: p.y, dir, stroll: m.step, look, up, mood: '', pose };
 }
 
 /** All fourteen, with their speeds: the players of a frame. */
@@ -93,19 +93,21 @@ export function menAt(plan, t) {
   return plan.men.map((_, i) => { const m = manAt(plan, i, t), a = manAt(plan, i, t - h), b = manAt(plan, i, t + h); return { ...m, vx: (b.x - a.x) / (2 * h), vy: (b.y - a.y) / (2 * h), run: 0, act: null }; });
 }
 
+/** The grass under the row, on a small stage (건너뛰기 stands over the men there) and on the others. */
+export const FOOT = Object.freeze({ small: 2, wide: 3.3 });
 /**
- * Where the picture stands at t (s): { x, y (its middle), zoom }. size = the metres it shows at zoom 1 (match-view.js size()). Three pictures and the ways between them, each way a glide: near the first two and back with them, all of
+ * Where the picture stands at t (s): { x, y (its middle), zoom }. size = the metres it shows at zoom 1 (match-view.js size()); foot = so much grass (m) is under the row while it goes along it: the names stand there and, on a stage that is not small, 건너뛰기 under them. Three pictures and the ways between them, each way a glide: near the first two and back with them, all of
  * it, along the row at the height of the faces.
  */
-export function cameraAt(t, size) {
-  const { back, wide, near, left, right } = TIMES, tall = size.h / size.w, fit = (w, h) => Math.max(w / size.w, h / size.h), edge = ROW.mid / 2 + ROW.gap * (N - 0.5), a = glide((t - back) / (wide - back)), b = glide((t - near) / (left + 0.15 - near));
-  // near the first two; all of it, the row a little over the middle and the lists of the teams on the grass under it; along the row, the boards over their heads
-  const z0 = fit(15.5, 13.6), z1 = fit(2 * edge + 6, 30), z2 = fit(12.8, 10.4), first = onWay(LEADER, gone(LEADER, t).s);
+export function cameraAt(t, size, foot = FOOT.wide) {
+  const { back, wide, near, left, right } = TIMES, tall = size.h / size.w, fit = (w, h) => Math.max(w / size.w, h / size.h), edge = ROW.mid / 2 + ROW.gap * (N - 0.5), a = glide((t - back) / (wide - back)), b = glide((t - near) / (left + 0.2 - near));
+  // near the first two (further away where the scoreboard lies over a low picture); all of it, the row a little over the middle and the lists of the teams on the grass under it; along the row, the boards over their heads
+  const z0 = fit(15.5, size.w > 2 * size.h ? 18 : 15.6), z1 = fit(2 * edge + 6, 30), z2 = fit(13.5, 12.8), first = onWay(LEADER, gone(LEADER, t).s);
   // (going back it keeps the first two in the picture, however narrow the stage is)
   const z = Math.exp(mix(mix(Math.log(z0), Math.log(z1), a), Math.log(z2), b)), both = (2 * (first.x - MID) + 5) / size.w * (1 - b), zoom = both > 0 ? (z ** 12 + both ** 12) ** (1 / 12) : z, h = size.h * zoom;
-  const end = Math.max(0, edge + 3.1 - (size.w * z2) / 2), x = mix(MID, MID - end + 2 * end * along((t - left) / (right - left)), b);
+  const end = Math.max(0, edge + 2.6 - (size.w * z2) / 2), x = mix(MID, MID - end + 2 * end * along((t - left) / (right - left)), b);
   // (what lies at which height of the picture: the boots of the first two at its foot, then the row)
-  const y = mix(mix(first.y + 1.4, ROW.y, a), ROW.y + 1.2, b) + h * mix(mix(-0.5, 0.05, a), tall > 1 ? -0.62 : -0.5, b);
+  const y = mix(mix(first.y + 1.4, ROW.y, a), ROW.y + foot, b) + h * mix(mix(-0.5, 0.05, a), tall > 1 ? -0.62 : -0.5, b);
   return { x, y: Math.max(-16 + h / 2, y), zoom };
 }
 /** How far down the stage (0 .. 1) the grass under the row begins in the picture of all of it: there the lists of the teams stand. */

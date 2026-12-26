@@ -53,6 +53,8 @@ export { PICTURE_MAX, aheadOf, frameOf, mixFrames, readSnap, snapOf } from './li
 export const STOPS = Object.freeze({ start: 8.5, goal: 13.8, again: 1.2, extra: 2.2 });
 /** The steps of a match are counted so that the first whistle, when nobody cuts the way in short, is always step WHISTLE_AT: much that the men do hangs on the count, and with a longer way in every match of every seed would have become another one. */
 const WHISTLE_AT = 1.6;
+/** ... so it begins with this step: how far the teams have come is counted from here on every screen, also on one that opens late. */
+export const START_TICK = T(WHISTLE_AT) - T(STOPS.start);
 /** 건너뛰기: this much (s) is left of the start or of a goal once everybody who plays by hand has asked for it. */
 const CUT_S = 0.4;
 /** ... but not in the first moments (s) of a goal: who still holds or hits his keys then plays, he does not ask (the replay was never seen). */
@@ -123,7 +125,7 @@ export function createMatch({ home, away, seed = 1, ai = [false, false], kick = 
     }
   }
   const st = {
-    v: 1, tick: T(WHISTLE_AT) - T(STOPS.start), clock: 0, len: T(clamp(Number(seconds) || MATCH_SECONDS, 2, 600)), phase: 'ready', phaseT: T(STOPS.start), score: [0, 0], goals: [],
+    v: 1, tick: START_TICK, clock: 0, len: T(clamp(Number(seconds) || MATCH_SECONDS, 2, 600)), phase: 'ready', phaseT: T(STOPS.start), score: [0, 0], goals: [],
     teams, players, ball: { x: MID_X, y: MID_Y, z: 0, vx: 0, vy: 0, vz: 0, spin: { side: 0, back: 0 }, owner: -1, to: -1, last: -1, kick: -1, born: 0, eye: 0, shot: -1, shotT: 0, thru: 0, thruT: 0, dead: 0, deadBy: -1, no: -1, noT: 0, safe: 0, held: 0, spot: null, rcv: null },
     ctl: [0, N], next: [-1, -1], swT: [0, 0], seen: [null, null], ai: [!!ai[0], !!ai[1]],
     // plan: each side's (a code of live-tactics.js); lv: how strong the computer plays (a place in LEVELS)
@@ -143,6 +145,7 @@ export function createMatch({ home, away, seed = 1, ai = [false, false], kick = 
   st.etLen = T(clamp(Number(extra) || ET_SECONDS, 1, 600));   // tests play a shorter 연장전
   st.kick0 = st.kick;
   if (isObj(from)) goOn(st, from);
+  if (st.clock || st.goals.length) { st.tick = 0; st.phaseT = T(WHISTLE_AT); }   // (이어서 하기: the teams have walked out long ago)
   kickoff(st, st.kick);
   return st;
 }

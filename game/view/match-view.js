@@ -9,7 +9,7 @@ import { createPov } from './pov.js';
 // could keep a planted foot on its blade of grass. (The SVG before this was 24 KB of markup for shapes without legs.)
 
 import { FIELD, HAND_R, N, TACKLE_R, landing, shirtNo } from '../live-sim.js';
-import { GATE } from './lineup.js';
+import { GATE, ROW } from './lineup.js';
 import { inTunnel, tunnelBack, tunnelFront, tunnelShade } from './tunnel.js';
 import { CHARGE_MS, HOLD_MS } from '../live-input.js';
 import { GOLD, FIELD as GREEN, INK, LAB, PAPER } from '../palette.js';
@@ -78,7 +78,7 @@ const TAU = Math.PI * 2, NONE = [];
  *   setFrame(frame)         the moment to draw next. Beside what frameOf() gives, a frame may carry: hand = the kick being
  *                           gathered { power 0..1, shot }, cam = where a story's picture stands { x, y, zoom }, story = 1:
  *                           a story is told, nothing marks my men, marks = the passes of a replay [{ n, x, y, x2, y2, u (0..1 how far)}],
- *                           tense = 0..1 the last seconds of a close match, gate = 1: the tunnel at the far touchline stands there (lineup.js)
+ *                           tense = 0..1 the last seconds of a close match, gate = 1: the tunnel at the far touchline stands there, names = 0..1 and stars = [who leads each side]: their names under the boots of the row (lineup.js)
  *   cue(event)              something happened at the moment that is drawn (an event of the frame, told once)
  *   draw(now)               paints it (now in ms); phase 'over' is painted at rest: nothing moves by itself any more
  *   resize()                the box has another size      destroy()  takes everything away again
@@ -404,7 +404,8 @@ class MatchView {
   /** The tunnel the teams come out of before a match (f.gate, lineup.js), and those who are still in it. */
   gate(c, list, K) {
     if (GATE.y < this.see.y || GATE.y - GATE.h - 6 > this.see.y + this.see.h) return;
-    tunnelBack(c); c.save(); inTunnel(c); for (const m of list) if (!m.unseen && m.y < GATE.y) this.man(c, m, K); tunnelShade(c); c.restore();
+    tunnelBack(c); c.save(); inTunnel(c); let y = -Infinity; for (const m of [...list].sort((a, b) => a.y - b.y)) if (m.y < GATE.y) { if (y > -Infinity) tunnelShade(c, m.y - y); y = m.y; if (!m.unseen) this.man(c, m, K); }
+    if (y > -Infinity) tunnelShade(c, GATE.y - y); c.restore();
     tunnelFront(c, this.kits.map((k) => k.shirt));
   }
 
@@ -507,6 +508,7 @@ class MatchView {
     this.boxes = [];
     const said = this.marked = { mine: '', opp: '', next: '', offs: [], gauge: null };
     if (this.hidden || !this.teams) { this.spot.hidden = true; return; }
+    if (c && f.names > 0) this.row(c, f, k);
     if (me < 0 || f.story || f.phase === 'over') { this.spot.hidden = true; if (c && !f.story) this.styles(c, f, k, [0, 0, 0, 0]); return; }
     const own = f.ball.owner, mine = f.ctl[me], ours = own >= 0 && Math.floor(own / N) === me, next = f.phase === 'play' && ours ? f.next[me] : -1, name = (i) => this.teams[Math.floor(i / N)].players[i % N].name;
     said.mine = name(mine); said.opp = own >= 0 && !ours ? name(own) : ''; said.next = next >= 0 && next !== mine ? name(next) : '';
@@ -523,6 +525,17 @@ class MatchView {
     } else this.spot.hidden = true;
     if (f.phase === 'play') this.away(c, f, said, size, ball);
     if (c) this.styles(c, f, k, ball);
+  }
+
+  /** The names of those who stand in the row before the match, each under his boots, while the picture goes along them (f.names = how full they show, lineup.js). Where it is narrow the name alone, without his place. */
+  row(c, f, k) {
+    const size = this.W >= ROOM ? Math.round(Math.min(21, Math.max(14, this.W / 92))) : 13, room = ROW.gap * k - 4; c.globalAlpha = f.names;
+    this.actors.men.forEach((m, i) => {
+      const x = this.px(m.x), y = this.py(m.y) + 0.85 * k; if (x < -room || x > this.W + room) return;
+      const p = this.teams[m.side].players[i % N], ink = i === f.stars[m.side] ? GOLD : '#ffffff'; let s = this.word(`${p.pos} ${p.name}`, ink, PLATE, size); if (s.w > room) s = this.word(p.name, ink, PLATE, size);
+      const w = Math.min(s.w, room); c.drawImage(s.pic, x - w / 2, Math.min(y, this.H - s.h - 3), w, s.h);
+    });
+    c.globalAlpha = 1;
   }
 
   arrow(c, x, y, s, ink) {

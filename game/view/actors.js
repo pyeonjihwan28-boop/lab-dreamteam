@@ -11,7 +11,7 @@ import { hasFeet, layExtra, layPart, lookOfPart, onGrass, plan, slidesAt, turnsA
 import { celeOf, pick } from './cele-list.js';
 import { AT, BALL_R, JOINT, KY, KZ, LEG, POSE, UNIT, ballTurn, hash, joints, lifted, lookOf, lowest, poseOf, rollBall, solve } from './figure.js';
 import { EFFORT, JOY, Mien, REGRET, SHOUT } from './faces-act.js';
-import { STANDS, foot, rested, share, steps } from './gait.js';
+import { STANDS, foot, rested, share, steps, underWay } from './gait.js';
 import { headOf, skinOf } from './heads.js';
 import { Motion, armsOn, carry, goOver, leap, meet, ownWay, runsOut, spotOf, strike, strikes, through, weigh } from './motion.js';
 import { clamp, lay, layOn, partOf, smooth, takesFoot } from './moves.js';
@@ -228,7 +228,7 @@ export class Actors {
     if (this.held && !f.held && f.tick <= this.tick) this.tick = f.tick - 1; this.held = f.held;
     let dt = (f.tick - this.tick) / 60;
     const cut = !(dt >= 0) || dt > 0.4 || (f.phase === 'ready' && this.phase !== 'ready' && this.phase !== undefined);
-    if (cut) { this.men.forEach((m, i) => m.place(f.players[i])); this.party = null; this.ball.mode = ''; dt = 0; }
+    if (cut) { this.men.forEach((m, i) => { const p = f.players[i]; m.place(p); if (p.stroll) { m.stroll = true; underWay(m, p.stroll - 1); } }); this.party = null; this.ball.mode = ''; dt = 0; }
     this.tick = f.tick; this.phase = f.phase; this.now = now;
     for (const m of this.men) if (m.late && (cut || f.phase === 'ready' || m.unseen)) m.dress();
     if (!cut && dt === 0) return;

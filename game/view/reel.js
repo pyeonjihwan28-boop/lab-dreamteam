@@ -40,7 +40,7 @@ export function attack(side, seed, [oa, od] = ODDS[0], forms = null) {
   const rnd = dice(seed), some = () => FORMS[Math.floor(rnd() * FORMS.length)], shape = [some(), some()].map((f, i) => (forms && forms[i]) || f);
   const team = (o, formation) => ({ name: '', formation, players: Array.from({ length: N }, () => ({ name: '', ovr: o })) });
   const st = createMatch({ home: team(side ? od : oa, shape[0]), away: team(side ? oa : od, shape[1]), seed: (seed % 1e9) + 1, ai: [side === 1, side === 0], seconds: 600 });
-  st.phaseT = 1;
+  st.tick = 0; st.phaseT = 1;   // (no way in: the steps count from 0)
   for (let i = 0; i < 4 * TICK_HZ && !(st.phase === 'play' && !(st.ko > 0)); i++) step(st, []);
   // everybody where he would be when an attack comes over the halfway line; d = metres from the goal that is attacked
   const up = side ? -1 : 1, gx = side ? 0 : FIELD.w, near = (n) => (rnd() - 0.5) * n, deep = 44 + rnd() * 20;

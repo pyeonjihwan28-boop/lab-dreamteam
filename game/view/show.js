@@ -12,7 +12,7 @@ import { FIELD, N, SHOTS, STOPS, TICK_HZ, bestPlayer, shirtNo } from '../live-si
 import * as Stats from '../live-stats.js';
 import { BACK_S, Director, GO, GREAT, Glide, HELD, PICTURE, WAYS, WIPE_S, hasCrowd, isCalm, isNear, wayFor, worthOf } from './direct.js';
 import { meaning } from './cele-list.js';
-import { GATE, TIMES, cameraAt, menAt, planLineup, underRow } from './lineup.js';
+import { FOOT, GATE, TIMES, cameraAt, glide, menAt, planLineup, underRow } from './lineup.js';
 import { Tape } from './tape.js';
 import { SIGN, SIGN_OUT_S, Title, WORD, leadOf, placeAt, titleOf } from './title.js';
 
@@ -143,6 +143,7 @@ const LAYER_TOUCH = LAYER.replace('건너뛰기 <b>Enter</b>', '건너뛰기');
  *   stir()                   any key, touch or button: what the director shows is over at once
  *   react(f), after(f), half(f)   for the scenes of a match that plays by itself (reel.js, `self`): the chance that has just ended, a goal, the two halves
  *                            `ask()` presses 건너뛰기 for him: with motion reduced nobody waits before a still picture until the whistle (in a match of two both must want it, as ever)
+ *                            `begins` = the step a match begins with (live-sim.js START_TICK): a screen that opens late has the teams where they are on every other one; left out, the first picture is the beginning
  *   skippable                a story is on that any key or touch may cut short. The match waits for it only as long as
  *                            live-sim.js STOPS says, and in a match of two people both must ask (readInput x)
  *   end(r, done)             the match is over (r = { score, win, pk, stats } as onEnd has them): winners and losers, then the best
@@ -153,9 +154,9 @@ const LAYER_TOUCH = LAYER.replace('건너뛰기 <b>Enter</b>', '건너뛰기');
 export function createShow(o) { return new Show(o); }
 
 class Show {
-  constructor({ box, view, sound, me = 0, reduced = () => false, again = () => true, self = false, hold = null, free = () => true, left = () => Infinity, stands = () => false, ask = () => {}, faces = STORY_FACES } = {}) {
+  constructor({ box, view, sound, me = 0, reduced = () => false, again = () => true, self = false, hold = null, free = () => true, left = () => Infinity, stands = () => false, ask = () => {}, begins = null, faces = STORY_FACES } = {}) {
     this.faces = !!faces;
-    Object.assign(this, { self, hold, free, left, stands, ask });
+    Object.assign(this, { self, hold, free, left, stands, ask, begins });
     this.box = box; this.view = view; this.sound = sound; this.me = me; this.reduced = reduced; this.again = again; this.mine = Math.max(0, me);
     // (jsdom, or a canvas nobody gives us: no picture, no story)
     this.on = !!(box && view && view.ctx);
@@ -257,7 +258,7 @@ class Show {
       this.goal = null; this.tape.clear(); this.quiet();
     }
     if (was === 'ready') this.entered();
-    if (f.phase === 'ready' && !f.clock && !f.goals.length && !this.intro) { this.intro = { tick: f.tick, plan: null, shown: false, open: false }; this.box.dataset.story = 'intro'; }
+    if (f.phase === 'ready' && !f.clock && !f.goals.length && !this.intro) { if (this.begins !== null) this.stood = this.begins; this.intro = { tick: this.stood, plan: null, shown: false, open: false, size: null }; this.box.dataset.story = 'intro'; }
     else if (f.phase === 'ready' && f.et && was !== 'goal') { this.words({ big: '연장전', small: '먼저 넣으면 승리' }, 'extra'); this.cutAt = now; this.extra(f, now); }
     if (f.phase === 'goal') this.begin(f);
     if (f.phase === 'pens') { this.quiet(); this.cutAt = now; }
@@ -274,7 +275,7 @@ class Show {
   }
 
   /** No word of a story stays. */
-  quiet() { this.title.gone(); for (const s of ['.sh-strap', '.sh-chip', '.sh-count', '.sh-skip']) this.off(s); this.$('.sh-in').innerHTML = ''; delete this.box.dataset.story; this.chipOff = 0; }
+  quiet() { this.title.gone(); for (const s of ['.sh-strap', '.sh-chip', '.sh-count', '.sh-skip']) this.off(s); this.$('.sh-in').innerHTML = ''; delete this.box.dataset.story; delete this.box.dataset.row; this.chipOff = 0; }
   off(s) { const e = this.$(s); if (!e.hidden) e.hidden = true; }
 
   /* ---------------------------------------------------------------- before the first whistle */
@@ -293,15 +294,17 @@ class Show {
       g.plan = planLineup(this.teams, this.teams.map(starOf)); this.$('.sh-skip').hidden = false;
       if (!calm) { const ev = { name: 'lineup', actor: -1, other: -1, x: GATE.x, y: 0, z: 0, power: 0, extra: 0 }; this.view.cue(ev); if (this.sound) this.sound.event(ev); if (this.view.fronts) this.view.fronts(g.plan.files[0].flatMap((slot, k) => [slot, N + g.plan.files[1][k]])); }
     }
-    if (!g.shown && t >= names[0] && t < names[1]) { g.shown = true; this.line(calm ? 0 : underRow(this.view.size())); }
-    if (g.shown && t > names[1]) el.classList.add('is-out');
+    if (!g.shown && t >= names[0] && t < names[1]) { g.shown = true; g.size = this.view.size(); this.line(calm ? 0 : underRow(g.size)); }
+    // (the phone was turned while the lists stand there: they go where the row is now)
+    if (g.shown && !calm) { const s = this.view.size(); if (s.w !== g.size.w || s.h !== g.size.h) { g.size = s; el.style.setProperty('--sh-under', `${(underRow(s) * 100).toFixed(1)}%`); } }
+    if (g.shown && t > names[1]) { el.classList.add('is-out'); this.box.dataset.row = '1'; }
     // (motion reduced: the men stand at their places from the beginning, the teams are named, and then it is quiet until the whistle)
     if (calm) { if (t < CALM_S) return { ...f, story: 1, cam: this.view.home(f) }; if (this.box.dataset.story) { delete this.box.dataset.story; this.ask(); } return f; }
     // (the picture opens as every cut does, the men on their way already and every face there)
     if (!g.open) { this.cutAt = now; g.open = !(t < COVER_S && this.view.waits && this.view.waits()); }
     if (kick - t <= WIPE_S) this.cut(now + (kick - t) * 1000);
     const men = menAt(g.plan, t);
-    return { ...f, story: 1, gate: 1, cam: cameraAt(t, this.view.size()), players: men, looks: men.map((m, i) => ({ i, a: m.look, up: m.up, mood: m.mood })) };
+    return { ...f, story: 1, gate: 1, cam: cameraAt(t, this.view.size(), this.view.W <= 480 ? FOOT.small : FOOT.wide), names: glide((t - TIMES.each) / 0.4), stars: g.plan.lead, players: men, looks: men.map((m, i) => ({ i, a: m.look, up: m.up, mood: m.mood })) };
   }
 
   /** The way in is over: no word of it stays, the faces from near are let go. */

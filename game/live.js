@@ -31,7 +31,7 @@ import { icon } from './art.js';
 import { onDuelLine, sendDuelLine } from './hub.js';
 import { BET_CHOICES, cleanBet, createCalls, createSession, createPractice } from './live-net.js';
 import { tabler } from './tabler.js';
-import { ET_SECONDS, N, PK_PICK_S, minuteOf, liveResult, liveTeam, cleanLabel } from './live-sim.js';
+import { ET_SECONDS, N, PK_PICK_S, START_TICK, minuteOf, liveResult, liveTeam, cleanLabel } from './live-sim.js';
 import { bestPlayer } from './live-stats.js';
 import { FORMATIONS, LAB } from './data.js';
 import { MatchInput, HOLD_MS } from './live-input.js';
@@ -981,7 +981,7 @@ class LiveScreen {
       // (a phone held sideways: the score lies over the top of the stage)
       cover: () => { const a = this.$('.lv-board').getBoundingClientRect(), b = box.getBoundingClientRect(); return a.height && a.top < b.bottom ? a.bottom - b.top : 0; } });
     // (a match of two people never waits for the picture: only a 연습 can, view/show.js)
-    this.story = createShow({ box, view: this.view, sound: this.sound, me: this.me, reduced, stands: () => this.stopped(), left: (f) => this.left(f), ask: () => this.input.skip(),
+    this.story = createShow({ box, view: this.view, sound: this.sound, me: this.me, reduced, stands: () => this.stopped(), left: (f) => this.left(f), ask: () => this.input.skip(), begins: START_TICK,
       hold: this.practice ? (ms) => !!this.session && this.session.hold(ms) : null, free: () => !this.input.charge });
   }
 

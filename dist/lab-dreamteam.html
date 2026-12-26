@@ -8244,7 +8244,7 @@ dialog.trd-dlg.is-pick { height: min(760px, calc(100% - 32px)); }
   .sh-in.is-under .sh-side li { line-height: 1.08; }
 }
 /* (the lists of the two teams reach down to the foot of a low stage: 건너뛰기 stands between them) */
-@media (pointer: coarse), (hover: none) { @container (max-height: 430px) and (min-width: 481px) { [data-story="intro"] .sh-skip { right: 50%; transform: translateX(50%); } } }
+@media (pointer: coarse), (hover: none) { @container (max-height: 430px) and (min-width: 481px) { [data-story="intro"]:not([data-row]) .sh-skip { right: 50%; transform: translateX(50%); } } }
 @container (max-width: 480px) {
   .sh-side { width: calc(50cqw - 9px); }
   .sh-side.is-home { left: 5px; }
@@ -27408,6 +27408,8 @@ __req("./live-snap.js");
 const STOPS = Object.freeze({ start: 8.5, goal: 13.8, again: 1.2, extra: 2.2 });
 /** The steps of a match are counted so that the first whistle, when nobody cuts the way in short, is always step WHISTLE_AT: much that the men do hangs on the count, and with a longer way in every match of every seed would have become another one. */
 const WHISTLE_AT = 1.6;
+/** ... so it begins with this step: how far the teams have come is counted from here on every screen, also on one that opens late. */
+const START_TICK = T(WHISTLE_AT) - T(STOPS.start);
 /** 건너뛰기: this much (s) is left of the start or of a goal once everybody who plays by hand has asked for it. */
 const CUT_S = 0.4;
 /** ... but not in the first moments (s) of a goal: who still holds or hits his keys then plays, he does not ask (the replay was never seen). */
@@ -27478,7 +27480,7 @@ function createMatch({ home, away, seed = 1, ai = [false, false], kick = 0, seco
     }
   }
   const st = {
-    v: 1, tick: T(WHISTLE_AT) - T(STOPS.start), clock: 0, len: T(clamp(Number(seconds) || MATCH_SECONDS, 2, 600)), phase: 'ready', phaseT: T(STOPS.start), score: [0, 0], goals: [],
+    v: 1, tick: START_TICK, clock: 0, len: T(clamp(Number(seconds) || MATCH_SECONDS, 2, 600)), phase: 'ready', phaseT: T(STOPS.start), score: [0, 0], goals: [],
     teams, players, ball: { x: MID_X, y: MID_Y, z: 0, vx: 0, vy: 0, vz: 0, spin: { side: 0, back: 0 }, owner: -1, to: -1, last: -1, kick: -1, born: 0, eye: 0, shot: -1, shotT: 0, thru: 0, thruT: 0, dead: 0, deadBy: -1, no: -1, noT: 0, safe: 0, held: 0, spot: null, rcv: null },
     ctl: [0, N], next: [-1, -1], swT: [0, 0], seen: [null, null], ai: [!!ai[0], !!ai[1]],
     // plan: each side's (a code of live-tactics.js); lv: how strong the computer plays (a place in LEVELS)
@@ -27498,6 +27500,7 @@ function createMatch({ home, away, seed = 1, ai = [false, false], kick = 0, seco
   st.etLen = T(clamp(Number(extra) || ET_SECONDS, 1, 600));   // tests play a shorter 연장전
   st.kick0 = st.kick;
   if (isObj(from)) goOn(st, from);
+  if (st.clock || st.goals.length) { st.tick = 0; st.phaseT = T(WHISTLE_AT); }   // (이어서 하기: the teams have walked out long ago)
   kickoff(st, st.kick);
   return st;
 }
@@ -27761,7 +27764,7 @@ function liveResult(teams, score, goals, me) {
   return { gf: n(sc[side]), ga: n(sc[1 - side]), scorers };
 }
 
-return { ACTS: __req("./live-words.js").ACTS, ACT_KINDS: __req("./live-words.js").ACT_KINDS, EVENTS: __req("./live-words.js").EVENTS, PASSES: __req("./live-words.js").PASSES, PHASES: __req("./live-words.js").PHASES, SHOTS: __req("./live-words.js").SHOTS, EV_KEEP: __req("./live-base.js").EV_KEEP, FIELD: __req("./live-base.js").FIELD, FIELD_K: __req("./live-base.js").FIELD_K, HARD: __req("./live-base.js").HARD, MATCH_SECONDS: __req("./live-base.js").MATCH_SECONDS, MATCH_TICKS: __req("./live-base.js").MATCH_TICKS, N: __req("./live-base.js").N, OVR_FX: __req("./live-base.js").OVR_FX, PS: __req("./live-base.js").PS, TICK_HZ: __req("./live-base.js").TICK_HZ, dangerOf: __req("./live-base.js").dangerOf, ARC_H: __req("./live-ball.js").ARC_H, BALL_R: __req("./live-ball.js").BALL_R, BOARD_H: __req("./live-ball.js").BOARD_H, BOARD_IN: __req("./live-ball.js").BOARD_IN, CATCH_R: __req("./live-ball.js").CATCH_R, FRAME_R: __req("./live-ball.js").FRAME_R, HAND_R: __req("./live-ball.js").HAND_R, landing: __req("./live-ball.js").landing, AIM_RANGE: __req("./live-kick.js").AIM_RANGE, PIERCE_R: __req("./live-kick.js").PIERCE_R, PIERCE_S: __req("./live-kick.js").PIERCE_S, RECEIVE_S: __req("./live-kick.js").RECEIVE_S, SHOT_POWER: __req("./live-kick.js").SHOT_POWER, WINDUP: __req("./live-kick.js").WINDUP, DRIBBLE_CD: __req("./live-move.js").DRIBBLE_CD, DRIBBLE_K: __req("./live-move.js").DRIBBLE_K, DRIBBLE_S: __req("./live-move.js").DRIBBLE_S, FIRST_TIME_S: __req("./live-move.js").FIRST_TIME_S, SPRINT_K: __req("./live-move.js").SPRINT_K, SPRINT_S: __req("./live-move.js").SPRINT_S, TACKLE_R: __req("./live-move.js").TACKLE_R, ROLE_KEEP: __req("./live-ai.js").ROLE_KEEP, keepRole: __req("./live-ai.js").keepRole, whyOf: __req("./live-ai.js").whyOf, PK_KICKS: __req("./live-pens.js").PK_KICKS, PK_LEAD_S: __req("./live-pens.js").PK_LEAD_S, PK_MAX: __req("./live-pens.js").PK_MAX, PK_PICK_S: __req("./live-pens.js").PK_PICK_S, PK_SHOW_S: __req("./live-pens.js").PK_SHOW_S, pensWinner: __req("./live-pens.js").pensWinner, COUNTS: __req("./live-stats.js").COUNTS, bestPlayer: __req("./live-stats.js").bestPlayer, packStats: __req("./live-stats.js").packStats, ratingOf: __req("./live-stats.js").ratingOf, ratingsOf: __req("./live-stats.js").ratingsOf, readStats: __req("./live-stats.js").readStats, statsOf: __req("./live-stats.js").statsOf, PICTURE_MAX: __req("./live-snap.js").PICTURE_MAX, aheadOf: __req("./live-snap.js").aheadOf, frameOf: __req("./live-snap.js").frameOf, mixFrames: __req("./live-snap.js").mixFrames, readSnap: __req("./live-snap.js").readSnap, snapOf: __req("./live-snap.js").snapOf, STOPS, ET_SECONDS, cleanLabel, liveTeam, shirtNo, createMatch, ADDED_S, readInput, LATE_S, step, minuteOf, liveResult };
+return { ACTS: __req("./live-words.js").ACTS, ACT_KINDS: __req("./live-words.js").ACT_KINDS, EVENTS: __req("./live-words.js").EVENTS, PASSES: __req("./live-words.js").PASSES, PHASES: __req("./live-words.js").PHASES, SHOTS: __req("./live-words.js").SHOTS, EV_KEEP: __req("./live-base.js").EV_KEEP, FIELD: __req("./live-base.js").FIELD, FIELD_K: __req("./live-base.js").FIELD_K, HARD: __req("./live-base.js").HARD, MATCH_SECONDS: __req("./live-base.js").MATCH_SECONDS, MATCH_TICKS: __req("./live-base.js").MATCH_TICKS, N: __req("./live-base.js").N, OVR_FX: __req("./live-base.js").OVR_FX, PS: __req("./live-base.js").PS, TICK_HZ: __req("./live-base.js").TICK_HZ, dangerOf: __req("./live-base.js").dangerOf, ARC_H: __req("./live-ball.js").ARC_H, BALL_R: __req("./live-ball.js").BALL_R, BOARD_H: __req("./live-ball.js").BOARD_H, BOARD_IN: __req("./live-ball.js").BOARD_IN, CATCH_R: __req("./live-ball.js").CATCH_R, FRAME_R: __req("./live-ball.js").FRAME_R, HAND_R: __req("./live-ball.js").HAND_R, landing: __req("./live-ball.js").landing, AIM_RANGE: __req("./live-kick.js").AIM_RANGE, PIERCE_R: __req("./live-kick.js").PIERCE_R, PIERCE_S: __req("./live-kick.js").PIERCE_S, RECEIVE_S: __req("./live-kick.js").RECEIVE_S, SHOT_POWER: __req("./live-kick.js").SHOT_POWER, WINDUP: __req("./live-kick.js").WINDUP, DRIBBLE_CD: __req("./live-move.js").DRIBBLE_CD, DRIBBLE_K: __req("./live-move.js").DRIBBLE_K, DRIBBLE_S: __req("./live-move.js").DRIBBLE_S, FIRST_TIME_S: __req("./live-move.js").FIRST_TIME_S, SPRINT_K: __req("./live-move.js").SPRINT_K, SPRINT_S: __req("./live-move.js").SPRINT_S, TACKLE_R: __req("./live-move.js").TACKLE_R, ROLE_KEEP: __req("./live-ai.js").ROLE_KEEP, keepRole: __req("./live-ai.js").keepRole, whyOf: __req("./live-ai.js").whyOf, PK_KICKS: __req("./live-pens.js").PK_KICKS, PK_LEAD_S: __req("./live-pens.js").PK_LEAD_S, PK_MAX: __req("./live-pens.js").PK_MAX, PK_PICK_S: __req("./live-pens.js").PK_PICK_S, PK_SHOW_S: __req("./live-pens.js").PK_SHOW_S, pensWinner: __req("./live-pens.js").pensWinner, COUNTS: __req("./live-stats.js").COUNTS, bestPlayer: __req("./live-stats.js").bestPlayer, packStats: __req("./live-stats.js").packStats, ratingOf: __req("./live-stats.js").ratingOf, ratingsOf: __req("./live-stats.js").ratingsOf, readStats: __req("./live-stats.js").readStats, statsOf: __req("./live-stats.js").statsOf, PICTURE_MAX: __req("./live-snap.js").PICTURE_MAX, aheadOf: __req("./live-snap.js").aheadOf, frameOf: __req("./live-snap.js").frameOf, mixFrames: __req("./live-snap.js").mixFrames, readSnap: __req("./live-snap.js").readSnap, snapOf: __req("./live-snap.js").snapOf, STOPS, START_TICK, ET_SECONDS, cleanLabel, liveTeam, shirtNo, createMatch, ADDED_S, readInput, LATE_S, step, minuteOf, liveResult };
 });
 
 // ---- ./live-base.js ----
@@ -30662,7 +30665,7 @@ function viewOf(st, side) {
   if (!v) v = views[side] = { st: null, tick: -1, side, X: new Float64Array(2 * N), Y: new Float64Array(2 * N), VX: new Float64Array(2 * N), VY: new Float64Array(2 * N), b: null, mine: [], foes: [], last: 0 };
   if (v.st === st && v.tick === st.tick) return v;
   v.st = st; v.tick = st.tick;
-  const f = sgnOf(side), old = st.past[0], age = old ? (st.tick % GAP + (st.past.length - 1) * GAP) * DT : 0;
+  const f = sgnOf(side), old = st.past[0], age = old ? (((st.tick % GAP) + GAP) % GAP + (st.past.length - 1) * GAP) * DT : 0;
   v.mine.length = 0; v.foes.length = 0; v.last = 0;
   for (let i = 0; i < 2 * N; i++) {
     const p = st.players[i];
@@ -30762,7 +30765,7 @@ const ordersNow = (st, side) => ordersOf(st.plan[side], moodOf(st.score[side] - 
 /** One tick of both sides' thinking. */
 function think(st) {
   for (let side = 0; side < 2; side++) {
-    const turn = (st.tick + side * 3) % 7;
+    const turn = (((st.tick + side * 3) % 7) + 7) % 7;   // (the count is below 0 before the first whistle, and after it when the way in was cut short)
     if (turn === 0) assign(st, side); else place(st, side, turn - 1);
   }
 }
@@ -36162,7 +36165,7 @@ __def("./version.js", function () {
 'use strict';
 // version.js - written by tools/stamp-version.mjs; do not edit by hand. The version of the files in game/
 // (update.js compares it with version.json on the server).
-const VERSION = '8eea8eb733ae';
+const VERSION = '893b28c39f4e';
 
 return { VERSION };
 });
@@ -38475,7 +38478,7 @@ function attack(side, seed, [oa, od] = ODDS[0], forms = null) {
   const rnd = dice(seed), some = () => FORMS[Math.floor(rnd() * FORMS.length)], shape = [some(), some()].map((f, i) => (forms && forms[i]) || f);
   const team = (o, formation) => ({ name: '', formation, players: Array.from({ length: N }, () => ({ name: '', ovr: o })) });
   const st = createMatch({ home: team(side ? od : oa, shape[0]), away: team(side ? oa : od, shape[1]), seed: (seed % 1e9) + 1, ai: [side === 1, side === 0], seconds: 600 });
-  st.phaseT = 1;
+  st.tick = 0; st.phaseT = 1;   // (no way in: the steps count from 0)
   for (let i = 0; i < 4 * TICK_HZ && !(st.phase === 'play' && !(st.ko > 0)); i++) step(st, []);
   // everybody where he would be when an attack comes over the halfway line; d = metres from the goal that is attacked
   const up = side ? -1 : 1, gx = side ? 0 : FIELD.w, near = (n) => (rnd() - 0.5) * n, deep = 44 + rnd() * 20;
@@ -38983,7 +38986,7 @@ const { createPov } = __req("./view/pov.js");
 // could keep a planted foot on its blade of grass. (The SVG before this was 24 KB of markup for shapes without legs.)
 
 const { FIELD, HAND_R, N, TACKLE_R, landing, shirtNo } = __req("./live-sim.js");
-const { GATE } = __req("./view/lineup.js");
+const { GATE, ROW } = __req("./view/lineup.js");
 const { inTunnel, tunnelBack, tunnelFront, tunnelShade } = __req("./view/tunnel.js");
 const { CHARGE_MS, HOLD_MS } = __req("./live-input.js");
 const { GOLD, FIELD: GREEN, INK, LAB, PAPER } = __req("./palette.js");
@@ -39052,7 +39055,7 @@ const TAU = Math.PI * 2, NONE = [];
  *   setFrame(frame)         the moment to draw next. Beside what frameOf() gives, a frame may carry: hand = the kick being
  *                           gathered { power 0..1, shot }, cam = where a story's picture stands { x, y, zoom }, story = 1:
  *                           a story is told, nothing marks my men, marks = the passes of a replay [{ n, x, y, x2, y2, u (0..1 how far)}],
- *                           tense = 0..1 the last seconds of a close match, gate = 1: the tunnel at the far touchline stands there (lineup.js)
+ *                           tense = 0..1 the last seconds of a close match, gate = 1: the tunnel at the far touchline stands there, names = 0..1 and stars = [who leads each side]: their names under the boots of the row (lineup.js)
  *   cue(event)              something happened at the moment that is drawn (an event of the frame, told once)
  *   draw(now)               paints it (now in ms); phase 'over' is painted at rest: nothing moves by itself any more
  *   resize()                the box has another size      destroy()  takes everything away again
@@ -39378,7 +39381,8 @@ class MatchView {
   /** The tunnel the teams come out of before a match (f.gate, lineup.js), and those who are still in it. */
   gate(c, list, K) {
     if (GATE.y < this.see.y || GATE.y - GATE.h - 6 > this.see.y + this.see.h) return;
-    tunnelBack(c); c.save(); inTunnel(c); for (const m of list) if (!m.unseen && m.y < GATE.y) this.man(c, m, K); tunnelShade(c); c.restore();
+    tunnelBack(c); c.save(); inTunnel(c); let y = -Infinity; for (const m of [...list].sort((a, b) => a.y - b.y)) if (m.y < GATE.y) { if (y > -Infinity) tunnelShade(c, m.y - y); y = m.y; if (!m.unseen) this.man(c, m, K); }
+    if (y > -Infinity) tunnelShade(c, GATE.y - y); c.restore();
     tunnelFront(c, this.kits.map((k) => k.shirt));
   }
 
@@ -39481,6 +39485,7 @@ class MatchView {
     this.boxes = [];
     const said = this.marked = { mine: '', opp: '', next: '', offs: [], gauge: null };
     if (this.hidden || !this.teams) { this.spot.hidden = true; return; }
+    if (c && f.names > 0) this.row(c, f, k);
     if (me < 0 || f.story || f.phase === 'over') { this.spot.hidden = true; if (c && !f.story) this.styles(c, f, k, [0, 0, 0, 0]); return; }
     const own = f.ball.owner, mine = f.ctl[me], ours = own >= 0 && Math.floor(own / N) === me, next = f.phase === 'play' && ours ? f.next[me] : -1, name = (i) => this.teams[Math.floor(i / N)].players[i % N].name;
     said.mine = name(mine); said.opp = own >= 0 && !ours ? name(own) : ''; said.next = next >= 0 && next !== mine ? name(next) : '';
@@ -39497,6 +39502,17 @@ class MatchView {
     } else this.spot.hidden = true;
     if (f.phase === 'play') this.away(c, f, said, size, ball);
     if (c) this.styles(c, f, k, ball);
+  }
+
+  /** The names of those who stand in the row before the match, each under his boots, while the picture goes along them (f.names = how full they show, lineup.js). Where it is narrow the name alone, without his place. */
+  row(c, f, k) {
+    const size = this.W >= ROOM ? Math.round(Math.min(21, Math.max(14, this.W / 92))) : 13, room = ROW.gap * k - 4; c.globalAlpha = f.names;
+    this.actors.men.forEach((m, i) => {
+      const x = this.px(m.x), y = this.py(m.y) + 0.85 * k; if (x < -room || x > this.W + room) return;
+      const p = this.teams[m.side].players[i % N], ink = i === f.stars[m.side] ? GOLD : '#ffffff'; let s = this.word(`${p.pos} ${p.name}`, ink, PLATE, size); if (s.w > room) s = this.word(p.name, ink, PLATE, size);
+      const w = Math.min(s.w, room); c.drawImage(s.pic, x - w / 2, Math.min(y, this.H - s.h - 3), w, s.h);
+    });
+    c.globalAlpha = 1;
   }
 
   arrow(c, x, y, s, ink) {
@@ -40476,7 +40492,7 @@ const { hasFeet, layExtra, layPart, lookOfPart, onGrass, plan, slidesAt, turnsAt
 const { celeOf, pick } = __req("./view/cele-list.js");
 const { AT, BALL_R, JOINT, KY, KZ, LEG, POSE, UNIT, ballTurn, hash, joints, lifted, lookOf, lowest, poseOf, rollBall, solve } = __req("./view/figure.js");
 const { EFFORT, JOY, Mien, REGRET, SHOUT } = __req("./view/faces-act.js");
-const { STANDS, foot, rested, share, steps } = __req("./view/gait.js");
+const { STANDS, foot, rested, share, steps, underWay } = __req("./view/gait.js");
 const { headOf, skinOf } = __req("./view/heads.js");
 const { Motion, armsOn, carry, goOver, leap, meet, ownWay, runsOut, spotOf, strike, strikes, through, weigh } = __req("./view/motion.js");
 const { clamp, lay, layOn, partOf, smooth, takesFoot } = __req("./view/moves.js");
@@ -40693,7 +40709,7 @@ class Actors {
     if (this.held && !f.held && f.tick <= this.tick) this.tick = f.tick - 1; this.held = f.held;
     let dt = (f.tick - this.tick) / 60;
     const cut = !(dt >= 0) || dt > 0.4 || (f.phase === 'ready' && this.phase !== 'ready' && this.phase !== undefined);
-    if (cut) { this.men.forEach((m, i) => m.place(f.players[i])); this.party = null; this.ball.mode = ''; dt = 0; }
+    if (cut) { this.men.forEach((m, i) => { const p = f.players[i]; m.place(p); if (p.stroll) { m.stroll = true; underWay(m, p.stroll - 1); } }); this.party = null; this.ball.mode = ''; dt = 0; }
     this.tick = f.tick; this.phase = f.phase; this.now = now;
     for (const m of this.men) if (m.late && (cut || f.phase === 'ready' || m.unseen)) m.dress();
     if (!cut && dt === 0) return;
@@ -42446,6 +42462,16 @@ function steps(m, dt, moved, taken) {
   m.hurry = hurry;
   if (dt > 0) for (const ft of F) for (let i = 0; i < 5; i++) { const x = ft[FIVE[i]]; ft.v[i] = clamp((x - ft.was[i]) / dt, -MOST[i], MOST[i]); ft.was[i] = x; }
 }
+/**
+ * He is under way already when the picture opens (lineup.js): he has walked here for a while, so his feet are somewhere in a step and he does not set off with all the others. part = 0 .. 1, how much further in his double step
+ * he is than who has 0.
+ */
+function underWay(m, part) {
+  const v = Math.hypot(m.vx, m.vy), x = m.x, y = m.y, trod = m.trod, dt = 1 / 40, n = Math.round((1.2 + (part * 1.86 * m.way.step) / rate(Math.hypot(m.vx, m.vy / KY) * (REAL / m.u))) / dt); if (v < STANDS) return;
+  m.x = x - m.vx * n * dt; m.y = y - m.vy * n * dt; for (const s of [LEFT, RIGHT]) { const t = m.rest(s); m.lock(s, t[0], t[1], t[2]); rested(m.feet[s]); }
+  for (let k = n - 1; k >= 0; k--) { m.x = x - m.vx * k * dt; m.y = y - m.vy * k * dt; steps(m, dt, v * dt, [false, false]); }
+  m.pace = m.ph; m.trod = trod;
+}
 /** After T seconds at x1 with the speed v1, now at x0 with v0: where it is in g seconds. */
 function hermite(x0, v0, x1, v1, T, g) { const x = clamp(g / T, 0, 1), x2 = x * x, x3 = x2 * x; return (2 * x3 - 3 * x2 + 1) * x0 + (x3 - 2 * x2 + x) * v0 * T + (3 * x2 - 2 * x3) * x1 + (x3 - x2) * v1 * T; }
 
@@ -42469,7 +42495,7 @@ function way(Z, g, out) {
   out[2] = Math.max(0, lift); out[3] = curve(SWING, step.heel, g) * lerp(1, own.heel, run) * lerp(0.45, 1, fwd) + 0; out[4] = 0.1 + own.toe + sign * clamp(wrap(m.aim - m.a) * 0.6, -0.6, 0.6);
 }
 
-return { REAL, share, stride, STANDS, step, wavesAt, curve, foot, rested, fade, steps, hermite };
+return { REAL, share, stride, STANDS, step, wavesAt, curve, foot, rested, fade, steps, underWay, hermite };
 });
 
 // ---- ./view/motion-data.js ----
@@ -43810,11 +43836,11 @@ const MID = FIELD.w / 2;
  * The row and the files. On the pitch (m): gap = from man to man in the row, mid = so much more between the two teams, y = where the row stands, two = so far a file goes beside the middle, from = where the first two
  * are when the picture begins, fan = where a file begins to open. In metres and seconds of a body: file = from man to man in the file, pace = how fast they walk, stop = so long he takes to come to rest, turn = to turn round to us.
  */
-const ROW = Object.freeze({ gap: 3.5, mid: 0.8, y: 7.2, two: 2.2, from: 3.7, fan: 3.4, file: 0.88, pace: 1.74, stop: 0.6, turn: 0.55 });
+const ROW = Object.freeze({ gap: 3.5, mid: 0.8, y: 7.2, two: 2.2, from: 4.2, fan: 3.9, file: 0.88, pace: 1.78, stop: 0.6, turn: 0.55 });
 /** The mouth of the tunnel: its foot (m), and how wide and high it is inside. */
 const GATE = Object.freeze({ x: MID, y: -1.3, w: 9.6, h: 7.8 });
-/** The times (s): near the first two until `back`, the picture goes back until `wide` and holds until `near`, goes to the left end of the row (`left`) and along it until `right`; the two teams are named from `names` until `end`; kick = so long before the whistle the men stand at their kick-off places. */
-const TIMES = Object.freeze({ back: 0.8, wide: 2.55, names: 2.3, end: 4.6, near: 4.4, left: 5.45, right: 7.6, kick: 0.7 });
+/** The times (s): near the first two until `back`, the picture goes back until `wide` and holds until `near`, goes to the left end of the row (`left`) and along it until `right`; the two teams are named from `names` until `end`, each man from `each` on; kick = so long before the whistle the men stand at their kick-off places. */
+const TIMES = Object.freeze({ back: 0.8, wide: 2.5, names: 2.3, end: 4.75, near: 4.6, each: 5.1, left: 5.6, right: 7.65, kick: 0.7 });
 
 /** The men of a team in the order in which they come out: the captain, the keeper, then the others from the front backwards. */
 function fileOf(team, captain) {
@@ -43849,11 +43875,11 @@ function planLineup(teams, captains) {
   const men = Array(2 * N), files = teams.map((t, s) => fileOf(t, captains[s]));
   teams.forEach((t, s) => files[s].forEach((slot, k) => {
     const p = t.players[slot], key = `${p.id || p.name || slot}`, r = (n) => (hash(`${n} walks out ${key}`) % 1000) / 1000, w = wayOf(k, s ? 1 : -1);
-    // (nobody keeps the time of another: he is a little faster or slower for a while, never so much that he comes near the one before him)
-    men[s * N + slot] = { ...w, r: r('a'), sway: 0.02 + 0.03 * r('b'), beat: 0.4 + 0.2 * r('c'), ph: r('d') * TAU, glance: r('f'), stops: w.len / ROW.pace + ROW.stop / 2 };
+    // (step: so far he is in his double step when the picture opens, the two of a pair and the one behind each at another part of it. Nobody keeps the time of another: he is a little faster or slower for a while, never so much that he comes near the one before him)
+    men[s * N + slot] = { ...w, r: r('a'), sway: 0.02 + 0.03 * r('b'), beat: 0.4 + 0.2 * r('c'), ph: r('d') * TAU, step: 1 + ((0.25 * s + 0.19 * k + 0.06 * r('e')) % 1), glance: r('f'), stops: w.len / ROW.pace + ROW.stop / 2 };
   }));
   // (the captain of the home side lifts his hand to the people when the picture comes to him, one of the others nods)
-  return { men, files, wave: files[0][0], nod: N + files[1][3], still: Math.max(...men.map((m) => m.stops)) };
+  return { men, files, lead: captains.slice(), wave: files[0][0], nod: N + files[1][3], still: Math.max(...men.map((m) => m.stops)) };
 }
 
 /** How far a man has gone t s after the picture began (m of a body), and how fast he goes. */
@@ -43864,7 +43890,7 @@ function gone(m, t) {
   return { s: s + m.sway * calm * Math.sin(a), v: pace * u * u * (3 - 2 * u) };
 }
 
-/** Man i at the time t (s; it may be a little before 0: he is under way already): { x, y, dir, stroll (his steps are those of a walk at the size he is drawn, gait.js), look (where on the plan he looks), up, mood, pose }. */
+/** Man i at the time t (s; it may be a little before 0: he is under way already): { x, y, dir, stroll (his steps are those of a walk at the size he is drawn, and 1 less than it = how far he is in a double step at the first picture, gait.js underWay), look (where on the plan he looks), up, mood, pose }. */
 function manAt(plan, i, t) {
   const m = plan.men[i], g = gone(m, t), p = onWay(m, g.s);
   // round to us: the head first (look), the body after it
@@ -43874,7 +43900,7 @@ function manAt(plan, i, t) {
   const at = lim((t - plan.still - 0.2 - 1.4 * m.glance) / 1, 0, 1), aside = m.r > 0.4 ? Math.sin(Math.PI * glide(at)) * (m.r > 0.7 ? 0.5 : -0.5) : 0, look = mix(way, US + drift * 0.7 + aside, sees);
   let up = 0.03 * Math.sin(0.9 * t + m.ph), pose = null; if (plan.nod === i) up -= 0.16 * Math.sin(Math.PI * lim((t - TIMES.right + 0.75) / 0.7, 0, 1)) ** 2;
   if (plan.wave === i) { const a = t - TIMES.left + 0.85, w = glide(a / 0.4) * (1 - glide((a - 1.35) / 0.5)), s = Math.sin(TAU * 1.7 * a); if (w > 0) pose = { w, k: { ra: 2.5, ro: 0.55 + 0.2 * s, re: 0.75 - 0.3 * s } }; }
-  return { x: p.x, y: p.y, dir, stroll: 1, look, up, mood: '', pose };
+  return { x: p.x, y: p.y, dir, stroll: m.step, look, up, mood: '', pose };
 }
 
 /** All fourteen, with their speeds: the players of a frame. */
@@ -43883,19 +43909,21 @@ function menAt(plan, t) {
   return plan.men.map((_, i) => { const m = manAt(plan, i, t), a = manAt(plan, i, t - h), b = manAt(plan, i, t + h); return { ...m, vx: (b.x - a.x) / (2 * h), vy: (b.y - a.y) / (2 * h), run: 0, act: null }; });
 }
 
+/** The grass under the row, on a small stage (건너뛰기 stands over the men there) and on the others. */
+const FOOT = Object.freeze({ small: 2, wide: 3.3 });
 /**
- * Where the picture stands at t (s): { x, y (its middle), zoom }. size = the metres it shows at zoom 1 (match-view.js size()). Three pictures and the ways between them, each way a glide: near the first two and back with them, all of
+ * Where the picture stands at t (s): { x, y (its middle), zoom }. size = the metres it shows at zoom 1 (match-view.js size()); foot = so much grass (m) is under the row while it goes along it: the names stand there and, on a stage that is not small, 건너뛰기 under them. Three pictures and the ways between them, each way a glide: near the first two and back with them, all of
  * it, along the row at the height of the faces.
  */
-function cameraAt(t, size) {
-  const { back, wide, near, left, right } = TIMES, tall = size.h / size.w, fit = (w, h) => Math.max(w / size.w, h / size.h), edge = ROW.mid / 2 + ROW.gap * (N - 0.5), a = glide((t - back) / (wide - back)), b = glide((t - near) / (left + 0.15 - near));
-  // near the first two; all of it, the row a little over the middle and the lists of the teams on the grass under it; along the row, the boards over their heads
-  const z0 = fit(15.5, 13.6), z1 = fit(2 * edge + 6, 30), z2 = fit(12.8, 10.4), first = onWay(LEADER, gone(LEADER, t).s);
+function cameraAt(t, size, foot = FOOT.wide) {
+  const { back, wide, near, left, right } = TIMES, tall = size.h / size.w, fit = (w, h) => Math.max(w / size.w, h / size.h), edge = ROW.mid / 2 + ROW.gap * (N - 0.5), a = glide((t - back) / (wide - back)), b = glide((t - near) / (left + 0.2 - near));
+  // near the first two (further away where the scoreboard lies over a low picture); all of it, the row a little over the middle and the lists of the teams on the grass under it; along the row, the boards over their heads
+  const z0 = fit(15.5, size.w > 2 * size.h ? 18 : 15.6), z1 = fit(2 * edge + 6, 30), z2 = fit(13.5, 12.8), first = onWay(LEADER, gone(LEADER, t).s);
   // (going back it keeps the first two in the picture, however narrow the stage is)
   const z = Math.exp(mix(mix(Math.log(z0), Math.log(z1), a), Math.log(z2), b)), both = (2 * (first.x - MID) + 5) / size.w * (1 - b), zoom = both > 0 ? (z ** 12 + both ** 12) ** (1 / 12) : z, h = size.h * zoom;
-  const end = Math.max(0, edge + 3.1 - (size.w * z2) / 2), x = mix(MID, MID - end + 2 * end * along((t - left) / (right - left)), b);
+  const end = Math.max(0, edge + 2.6 - (size.w * z2) / 2), x = mix(MID, MID - end + 2 * end * along((t - left) / (right - left)), b);
   // (what lies at which height of the picture: the boots of the first two at its foot, then the row)
-  const y = mix(mix(first.y + 1.4, ROW.y, a), ROW.y + 1.2, b) + h * mix(mix(-0.5, 0.05, a), tall > 1 ? -0.62 : -0.5, b);
+  const y = mix(mix(first.y + 1.4, ROW.y, a), ROW.y + foot, b) + h * mix(mix(-0.5, 0.05, a), tall > 1 ? -0.62 : -0.5, b);
   return { x, y: Math.max(-16 + h / 2, y), zoom };
 }
 /** How far down the stage (0 .. 1) the grass under the row begins in the picture of all of it: there the lists of the teams stand. */
@@ -43905,14 +43933,14 @@ const LEADER = (() => { const w = wayOf(0, 1); return { ...w, sway: 0, beat: 1, 
 /** Along the row: soft away, even past the faces, soft at the end. */
 function along(t) { const u = lim(t, 0, 1), e = 0.16, k = 1 / (1 - e); return k * (u < e ? (u * u) / (2 * e) : u > 1 - e ? 1 - e - ((1 - u) * (1 - u)) / (2 * e) : u - e / 2); }
 
-return { glide, LONG, DEEP, apart, MID, ROW, GATE, TIMES, fileOf, placeOf, planLineup, manAt, menAt, cameraAt, underRow };
+return { glide, LONG, DEEP, apart, MID, ROW, GATE, TIMES, fileOf, placeOf, planLineup, manAt, menAt, FOOT, cameraAt, underRow };
 });
 
 // ---- ./view/tunnel.js ----
 __def("./view/tunnel.js", function () {
 'use strict';
 // view/tunnel.js - the tunnel the teams come out of before a match (lineup.js): a dark tent at the middle of the far touchline, between the two benches, the same on every ground. It stands there only while they walk out.
-// Three layers: what is behind the men in it (back), the dark that lies over those who are still inside (shade), its frame (front).
+// Three layers: what is behind the men in it (back), the dark that lies between those who are still inside (shade), its frame (front).
 
 const { FIELD: GREEN, INK } = __req("./palette.js");
 const { GATE } = __req("./view/lineup.js");
@@ -43931,8 +43959,8 @@ function tunnelBack(c) {
 }
 /** From here on what is drawn is in the tunnel: nothing of it is seen beside the opening. */
 function inTunnel(c) { mouth(c); c.clip(); }
-/** The dark over those who are still inside: none at the foot of the opening. */
-function tunnelShade(c) { const { x, y, w, h } = GATE, g = c.createLinearGradient(0, y - h, 0, y); g.addColorStop(0, 'rgba(8,8,8,.82)'); g.addColorStop(0.7, 'rgba(8,8,8,.5)'); g.addColorStop(1, 'rgba(8,8,8,.12)'); c.fillStyle = g; c.fillRect(x - w / 2, y - h, w, h); }
+/** The dark between two men who are `deep` m of the pitch behind each other: laid over all that is drawn already, so that each of them comes out of the dark the nearer he is to the opening, and whose head its top would cut off is hardly seen. */
+function tunnelShade(c, deep) { if (!(deep > 0.02)) return; const { x, y, w, h } = GATE; c.fillStyle = `rgba(8,8,8,${(1 - Math.exp(-deep / 1.1)).toFixed(3)})`; c.fillRect(x - w / 2, y - h, w, h); }
 /** Its frame; inks = the shirts of the two sides, a stripe of each on its leg. */
 function tunnelFront(c, inks) {
   const { x, y, w, h } = GATE;
@@ -46186,7 +46214,7 @@ const { FIELD, N, SHOTS, STOPS, TICK_HZ, bestPlayer, shirtNo } = __req("./live-s
 const Stats = __req("./live-stats.js");
 const { BACK_S, Director, GO, GREAT, Glide, HELD, PICTURE, WAYS, WIPE_S, hasCrowd, isCalm, isNear, wayFor, worthOf } = __req("./view/direct.js");
 const { meaning } = __req("./view/cele-list.js");
-const { GATE, TIMES, cameraAt, menAt, planLineup, underRow } = __req("./view/lineup.js");
+const { FOOT, GATE, TIMES, cameraAt, glide, menAt, planLineup, underRow } = __req("./view/lineup.js");
 const { Tape } = __req("./view/tape.js");
 const { SIGN, SIGN_OUT_S, Title, WORD, leadOf, placeAt, titleOf } = __req("./view/title.js");
 
@@ -46317,6 +46345,7 @@ const LAYER_TOUCH = LAYER.replace('건너뛰기 <b>Enter</b>', '건너뛰기');
  *   stir()                   any key, touch or button: what the director shows is over at once
  *   react(f), after(f), half(f)   for the scenes of a match that plays by itself (reel.js, `self`): the chance that has just ended, a goal, the two halves
  *                            `ask()` presses 건너뛰기 for him: with motion reduced nobody waits before a still picture until the whistle (in a match of two both must want it, as ever)
+ *                            `begins` = the step a match begins with (live-sim.js START_TICK): a screen that opens late has the teams where they are on every other one; left out, the first picture is the beginning
  *   skippable                a story is on that any key or touch may cut short. The match waits for it only as long as
  *                            live-sim.js STOPS says, and in a match of two people both must ask (readInput x)
  *   end(r, done)             the match is over (r = { score, win, pk, stats } as onEnd has them): winners and losers, then the best
@@ -46327,9 +46356,9 @@ const LAYER_TOUCH = LAYER.replace('건너뛰기 <b>Enter</b>', '건너뛰기');
 function createShow(o) { return new Show(o); }
 
 class Show {
-  constructor({ box, view, sound, me = 0, reduced = () => false, again = () => true, self = false, hold = null, free = () => true, left = () => Infinity, stands = () => false, ask = () => {}, faces = STORY_FACES } = {}) {
+  constructor({ box, view, sound, me = 0, reduced = () => false, again = () => true, self = false, hold = null, free = () => true, left = () => Infinity, stands = () => false, ask = () => {}, begins = null, faces = STORY_FACES } = {}) {
     this.faces = !!faces;
-    Object.assign(this, { self, hold, free, left, stands, ask });
+    Object.assign(this, { self, hold, free, left, stands, ask, begins });
     this.box = box; this.view = view; this.sound = sound; this.me = me; this.reduced = reduced; this.again = again; this.mine = Math.max(0, me);
     // (jsdom, or a canvas nobody gives us: no picture, no story)
     this.on = !!(box && view && view.ctx);
@@ -46431,7 +46460,7 @@ class Show {
       this.goal = null; this.tape.clear(); this.quiet();
     }
     if (was === 'ready') this.entered();
-    if (f.phase === 'ready' && !f.clock && !f.goals.length && !this.intro) { this.intro = { tick: f.tick, plan: null, shown: false, open: false }; this.box.dataset.story = 'intro'; }
+    if (f.phase === 'ready' && !f.clock && !f.goals.length && !this.intro) { if (this.begins !== null) this.stood = this.begins; this.intro = { tick: this.stood, plan: null, shown: false, open: false, size: null }; this.box.dataset.story = 'intro'; }
     else if (f.phase === 'ready' && f.et && was !== 'goal') { this.words({ big: '연장전', small: '먼저 넣으면 승리' }, 'extra'); this.cutAt = now; this.extra(f, now); }
     if (f.phase === 'goal') this.begin(f);
     if (f.phase === 'pens') { this.quiet(); this.cutAt = now; }
@@ -46448,7 +46477,7 @@ class Show {
   }
 
   /** No word of a story stays. */
-  quiet() { this.title.gone(); for (const s of ['.sh-strap', '.sh-chip', '.sh-count', '.sh-skip']) this.off(s); this.$('.sh-in').innerHTML = ''; delete this.box.dataset.story; this.chipOff = 0; }
+  quiet() { this.title.gone(); for (const s of ['.sh-strap', '.sh-chip', '.sh-count', '.sh-skip']) this.off(s); this.$('.sh-in').innerHTML = ''; delete this.box.dataset.story; delete this.box.dataset.row; this.chipOff = 0; }
   off(s) { const e = this.$(s); if (!e.hidden) e.hidden = true; }
 
   /* ---------------------------------------------------------------- before the first whistle */
@@ -46467,15 +46496,17 @@ class Show {
       g.plan = planLineup(this.teams, this.teams.map(starOf)); this.$('.sh-skip').hidden = false;
       if (!calm) { const ev = { name: 'lineup', actor: -1, other: -1, x: GATE.x, y: 0, z: 0, power: 0, extra: 0 }; this.view.cue(ev); if (this.sound) this.sound.event(ev); if (this.view.fronts) this.view.fronts(g.plan.files[0].flatMap((slot, k) => [slot, N + g.plan.files[1][k]])); }
     }
-    if (!g.shown && t >= names[0] && t < names[1]) { g.shown = true; this.line(calm ? 0 : underRow(this.view.size())); }
-    if (g.shown && t > names[1]) el.classList.add('is-out');
+    if (!g.shown && t >= names[0] && t < names[1]) { g.shown = true; g.size = this.view.size(); this.line(calm ? 0 : underRow(g.size)); }
+    // (the phone was turned while the lists stand there: they go where the row is now)
+    if (g.shown && !calm) { const s = this.view.size(); if (s.w !== g.size.w || s.h !== g.size.h) { g.size = s; el.style.setProperty('--sh-under', `${(underRow(s) * 100).toFixed(1)}%`); } }
+    if (g.shown && t > names[1]) { el.classList.add('is-out'); this.box.dataset.row = '1'; }
     // (motion reduced: the men stand at their places from the beginning, the teams are named, and then it is quiet until the whistle)
     if (calm) { if (t < CALM_S) return { ...f, story: 1, cam: this.view.home(f) }; if (this.box.dataset.story) { delete this.box.dataset.story; this.ask(); } return f; }
     // (the picture opens as every cut does, the men on their way already and every face there)
     if (!g.open) { this.cutAt = now; g.open = !(t < COVER_S && this.view.waits && this.view.waits()); }
     if (kick - t <= WIPE_S) this.cut(now + (kick - t) * 1000);
     const men = menAt(g.plan, t);
-    return { ...f, story: 1, gate: 1, cam: cameraAt(t, this.view.size()), players: men, looks: men.map((m, i) => ({ i, a: m.look, up: m.up, mood: m.mood })) };
+    return { ...f, story: 1, gate: 1, cam: cameraAt(t, this.view.size(), this.view.W <= 480 ? FOOT.small : FOOT.wide), names: glide((t - TIMES.each) / 0.4), stars: g.plan.lead, players: men, looks: men.map((m, i) => ({ i, a: m.look, up: m.up, mood: m.mood })) };
   }
 
   /** The way in is over: no word of it stays, the faces from near are let go. */
@@ -47763,7 +47794,7 @@ const { icon } = __req("./art.js");
 const { onDuelLine, sendDuelLine } = __req("./hub.js");
 const { BET_CHOICES, cleanBet, createCalls, createSession, createPractice } = __req("./live-net.js");
 const { tabler } = __req("./tabler.js");
-const { ET_SECONDS, N, PK_PICK_S, minuteOf, liveResult, liveTeam, cleanLabel } = __req("./live-sim.js");
+const { ET_SECONDS, N, PK_PICK_S, START_TICK, minuteOf, liveResult, liveTeam, cleanLabel } = __req("./live-sim.js");
 const { bestPlayer } = __req("./live-stats.js");
 const { FORMATIONS, LAB } = __req("./data.js");
 const { MatchInput, HOLD_MS } = __req("./live-input.js");
@@ -48713,7 +48744,7 @@ class LiveScreen {
       // (a phone held sideways: the score lies over the top of the stage)
       cover: () => { const a = this.$('.lv-board').getBoundingClientRect(), b = box.getBoundingClientRect(); return a.height && a.top < b.bottom ? a.bottom - b.top : 0; } });
     // (a match of two people never waits for the picture: only a 연습 can, view/show.js)
-    this.story = createShow({ box, view: this.view, sound: this.sound, me: this.me, reduced, stands: () => this.stopped(), left: (f) => this.left(f), ask: () => this.input.skip(),
+    this.story = createShow({ box, view: this.view, sound: this.sound, me: this.me, reduced, stands: () => this.stopped(), left: (f) => this.left(f), ask: () => this.input.skip(), begins: START_TICK,
       hold: this.practice ? (ms) => !!this.session && this.session.hold(ms) : null, free: () => !this.input.charge });
   }
 

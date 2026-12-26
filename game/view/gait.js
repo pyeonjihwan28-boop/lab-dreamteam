@@ -152,6 +152,16 @@ export function steps(m, dt, moved, taken) {
   m.hurry = hurry;
   if (dt > 0) for (const ft of F) for (let i = 0; i < 5; i++) { const x = ft[FIVE[i]]; ft.v[i] = clamp((x - ft.was[i]) / dt, -MOST[i], MOST[i]); ft.was[i] = x; }
 }
+/**
+ * He is under way already when the picture opens (lineup.js): he has walked here for a while, so his feet are somewhere in a step and he does not set off with all the others. part = 0 .. 1, how much further in his double step
+ * he is than who has 0.
+ */
+export function underWay(m, part) {
+  const v = Math.hypot(m.vx, m.vy), x = m.x, y = m.y, trod = m.trod, dt = 1 / 40, n = Math.round((1.2 + (part * 1.86 * m.way.step) / rate(Math.hypot(m.vx, m.vy / KY) * (REAL / m.u))) / dt); if (v < STANDS) return;
+  m.x = x - m.vx * n * dt; m.y = y - m.vy * n * dt; for (const s of [LEFT, RIGHT]) { const t = m.rest(s); m.lock(s, t[0], t[1], t[2]); rested(m.feet[s]); }
+  for (let k = n - 1; k >= 0; k--) { m.x = x - m.vx * k * dt; m.y = y - m.vy * k * dt; steps(m, dt, v * dt, [false, false]); }
+  m.pace = m.ph; m.trod = trod;
+}
 /** After T seconds at x1 with the speed v1, now at x0 with v0: where it is in g seconds. */
 export function hermite(x0, v0, x1, v1, T, g) { const x = clamp(g / T, 0, 1), x2 = x * x, x3 = x2 * x; return (2 * x3 - 3 * x2 + 1) * x0 + (x3 - 2 * x2 + x) * v0 * T + (3 * x2 - 2 * x3) * x1 + (x3 - x2) * v1 * T; }
 

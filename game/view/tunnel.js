@@ -1,5 +1,5 @@
 // view/tunnel.js - the tunnel the teams come out of before a match (lineup.js): a dark tent at the middle of the far touchline, between the two benches, the same on every ground. It stands there only while they walk out.
-// Three layers: what is behind the men in it (back), the dark that lies over those who are still inside (shade), its frame (front).
+// Three layers: what is behind the men in it (back), the dark that lies between those who are still inside (shade), its frame (front).
 
 import { FIELD as GREEN, INK } from '../palette.js';
 import { GATE } from './lineup.js';
@@ -18,8 +18,8 @@ export function tunnelBack(c) {
 }
 /** From here on what is drawn is in the tunnel: nothing of it is seen beside the opening. */
 export function inTunnel(c) { mouth(c); c.clip(); }
-/** The dark over those who are still inside: none at the foot of the opening. */
-export function tunnelShade(c) { const { x, y, w, h } = GATE, g = c.createLinearGradient(0, y - h, 0, y); g.addColorStop(0, 'rgba(8,8,8,.82)'); g.addColorStop(0.7, 'rgba(8,8,8,.5)'); g.addColorStop(1, 'rgba(8,8,8,.12)'); c.fillStyle = g; c.fillRect(x - w / 2, y - h, w, h); }
+/** The dark between two men who are `deep` m of the pitch behind each other: laid over all that is drawn already, so that each of them comes out of the dark the nearer he is to the opening, and whose head its top would cut off is hardly seen. */
+export function tunnelShade(c, deep) { if (!(deep > 0.02)) return; const { x, y, w, h } = GATE; c.fillStyle = `rgba(8,8,8,${(1 - Math.exp(-deep / 1.1)).toFixed(3)})`; c.fillRect(x - w / 2, y - h, w, h); }
 /** Its frame; inks = the shirts of the two sides, a stripe of each on its leg. */
 export function tunnelFront(c, inks) {
   const { x, y, w, h } = GATE;

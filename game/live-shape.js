@@ -72,7 +72,7 @@ export const ordersNow = (st, side) => ordersOf(st.plan[side], moodOf(st.score[s
 /** One tick of both sides' thinking. */
 export function think(st) {
   for (let side = 0; side < 2; side++) {
-    const turn = (st.tick + side * 3) % 7;
+    const turn = (((st.tick + side * 3) % 7) + 7) % 7;   // (the count is below 0 before the first whistle, and after it when the way in was cut short)
     if (turn === 0) assign(st, side); else place(st, side, turn - 1);
   }
 }

@@ -1,9 +1,10 @@
 // The two teams before the first whistle (view/lineup.js, view/show.js enter): out of the tunnel in two files, one row, face by face, a cut, the kick-off. node tests/view-lineup.test.js
 import assert from 'node:assert/strict';
-import { FIELD, N, STOPS, TICK_HZ, createMatch, frameOf, liveTeam, readSnap, snapOf, step } from '../game/live-sim.js';
+import { FIELD, N, START_TICK, STOPS, TICK_HZ, createMatch, frameOf, liveTeam, readSnap, snapOf, step } from '../game/live-sim.js';
 import { FORMATIONS } from '../game/data.js';
 import { GATE, MID, ROW, TIMES, apart, cameraAt, fileOf, manAt, menAt, placeOf, planLineup, underRow } from '../game/view/lineup.js';
 import { CALM_S, COVER_S, HANDS_S, createShow, starOf } from '../game/view/show.js';
+import { Actors } from '../game/view/actors.js';
 import { short } from './tools/way-in.mjs';
 
 let n = 0, bad = 0;
@@ -19,11 +20,12 @@ const plans = [...PAIRS.map((t) => planLineup(t, t.map(starOf))), planLineup(PAI
 /* a stage without a browser: elements that remember what they are told */
 const node = () => { const kids = {}; return { hidden: true, dataset: {}, textContent: '', innerHTML: '', className: '', style: { setProperty() {} }, classList: { add() {}, remove() {}, toggle() {} }, setAttribute() {}, append() {}, remove() {}, querySelector: (s) => (kids[s] = kids[s] || node()), addEventListener() {}, removeEventListener() {} }; };
 function stage(o = {}) {
-  let last = null; const win = { ...node(), requestAnimationFrame: () => 1, cancelAnimationFrame() {} }, cues = [], heard = [], fronts = [], asked = [];
+  let last = null; const props = {}, win = { ...node(), requestAnimationFrame: () => 1, cancelAnimationFrame() {} }, cues = [], heard = [], fronts = [], asked = [];   // (props: what the lists were told of their place)
   const box = { ...node(), ownerDocument: { createElement: () => node(), defaultView: win } };
   const view = { ctx: {}, venue: 'bowl', kits: [{ shirt: '#fff' }, { shirt: '#f70' }], size: () => SIZES.pc, eye: () => ({ x: 80, y: 50, zoom: 1 }), home: () => ({ x: 78, y: 50, zoom: 1 }), standsAt: (i) => last.players[i], headOf: (i) => last.players[i], fronts: (l) => fronts.push(l), cue: (e) => cues.push(e), setFrame(f) { last = this.f = f; }, draw() {} };
   const show = createShow({ box, view, sound: { event: (e) => heard.push(e) }, me: 0, ask: () => asked.push(1), ...o }); show.setTeams([liveTeam(null), liveTeam(null)], ['우리', '상대']);
-  return { box, view, show, cues, heard, fronts, asked };
+  show.el.querySelector('.sh-in').style.setProperty = (k, v) => { props[k] = v; };
+  return { box, view, show, cues, heard, fronts, asked, props };
 }
 const wipe = (s) => s.show.el.querySelector('.sh-wipe').style.transform || '';
 const over = (s) => { const m = /translateX\((-?[\d.]+)%\)/.exec(wipe(s)); return m ? Math.abs(Number(m[1])) : 999; };
@@ -69,9 +71,9 @@ test('the picture glides, shows every face large on its way along the row, and t
   for (const [name, size] of Object.entries(SIZES)) {
     let a = cameraAt(0, size), was = 0; const h = 1 / 60, seen = new Set(), row = menAt(plans[0], TIMES.right);
     for (let t = h; t <= KICK; t += h) {
-      const c = cameraAt(t, size), w = size.w * c.zoom, v = Math.hypot(c.x - a.x, c.y - a.y) / Math.max(w, size.h * c.zoom), z = Math.abs(Math.log(c.zoom / a.zoom));
+      const c = cameraAt(t, size), w = size.w * c.zoom, h0 = size.h * c.zoom, v = Math.hypot(c.x - a.x, c.y - a.y) / Math.max(w, size.h * c.zoom), z = Math.abs(Math.log(c.zoom / a.zoom));
       assert.ok(v < 0.03 && z < 0.045, `${name} at ${t.toFixed(2)} s: ${v.toFixed(3)} of the picture, ${z.toFixed(3)} nearer`); assert.ok(Math.abs(v - was) < 0.004, `${name} at ${t.toFixed(2)} s: a jerk`); was = v; a = c;
-      if (t > TIMES.left && t < TIMES.right + 0.05) row.forEach((m, i) => { if (Math.abs(m.x - c.x) < w / 2 - 1.2 && w < 24) seen.add(i); });
+      if (t > TIMES.left && t < TIMES.right + 0.05) row.forEach((m, i) => { if (Math.abs(m.x - c.x) < w / 2 - 1.2 && h0 < 13.6) seen.add(i); });
     }
     assert.equal(seen.size, 2 * N, `${name}: every face from near`);
     const u = underRow(size); assert.ok(u > 0.4 && u < 0.8, `${name}: ${u}`);
@@ -120,6 +122,47 @@ test('it is a picture and no more: the same seed plays the same match, seen or n
     for (let k = 0; k < 3000 && a.phase !== 'over'; k++) { step(a, []); step(b, []); step(c, []); if (k % 100 === 0) { assert.equal(key(b), key(a), `${k}`); assert.equal(key(c), key(a), `${k}`); } }
     assert.equal(key(b), key(a)); assert.equal(key(c), key(a));
   }
+});
+
+test('nobody walks in step with the others: when the picture opens every man is at another part of his step, and no foot that is down is drawn along', () => {
+  for (const p of plans.slice(0, 4)) {
+    const A = new Actors(), base = frameOf(createMatch({ seed: 1 })), first = Array(2 * N).fill(0); A.setTeams(PAIRS[0]); let was = null;
+    for (let k = 0; k <= 90; k++) {
+      const t = k / 60; A.update({ ...base, tick: START_TICK + k, story: 1, gate: 1, players: menAt(p, t) }, t * 1000);
+      const now = A.men.map((m) => m.feet.map((q) => ({ on: q.on, X: q.X, Y: q.Y })));
+      if (was) now.forEach((l, i) => l.forEach((q, s) => { const o = was[i][s]; if (q.on && o.on) assert.ok(Math.hypot(q.X - o.X, q.Y - o.Y) < 1e-9, `man ${i} at ${t.toFixed(2)} s`); if (q.on && !o.on && !first[i]) first[i] = t; })); was = now;
+    }
+    const l = first.slice().sort((a, b) => a - b); assert.ok(l[0] > 0 && l.at(-1) - l[0] > 0.3, `the first treads from ${l[0].toFixed(2)} to ${l.at(-1).toFixed(2)} s`);
+    // (a step is about 0.43 s: in no tenth of a second do more than half of them tread. When they all set off together at the first picture, nine did)
+    for (const a of l) assert.ok(l.filter((b) => b >= a && b < a + 0.099).length <= N, `${l.map((v) => v.toFixed(2))}`);
+    assert.ok(Math.abs(first[p.files[0][0]] - first[N + p.files[1][0]]) > 0.06, 'the two who lead are no mirror of each other');
+  }
+});
+
+test('a way in that was cut short leaves nothing in the play: the men run from the whistle on, at whatever step it comes', () => {
+  // (the count of the steps is below 0 then; until 2026-12-26 nobody had a job before it was 0)
+  const run = (seed, at) => {
+    const st = createMatch({ home: team('집'), away: team('손님', '312'), seed, ai: [false, true] }); if (at === null) short(st); let k = 0, way = 0;
+    while (st.phase === 'ready') { k += 1; step(st, [{ x: at !== null && k / TICK_HZ >= at ? 1 : 0 }]); } if (at !== null) assert.ok(st.tick < 0);
+    for (let i = 0; i < 4 * TICK_HZ; i++) { const was = st.players.map((p) => [p.x, p.y]); step(st, [{ x: 1 }]); st.players.forEach((p, j) => { way += Math.hypot(p.x - was[j][0], p.y - was[j][1]) / (2 * N); }); }
+    return way;
+  };
+  for (const at of [0.3, 1, 4]) { let a = 0, b = 0; for (let seed = 1; seed <= 8; seed++) { a += run(seed, at); b += run(seed, null); } assert.ok(Math.abs(a / b - 1) < 0.12, `cut short at ${at} s they run ${(a / 8).toFixed(1)} m in 4 s, else ${(b / 8).toFixed(1)} m`); }
+});
+
+test('a match that goes on where it broke off has no way in: the whistle after 1.6 s', () => {
+  for (const from of [{ clock: 60, goals: [] }, { clock: 30, goals: [{ side: 1, slot: 2, minute: 20 }] }]) {
+    const s = stage({ begins: START_TICK }), st = createMatch({ seed: 5, ai: [false, true], from }); let k = 0;
+    while (st.phase === 'ready') { step(st, []); k += 1; const f = frameOf(st), d = s.show.frame(f, (k * 1000) / 60); s.view.setFrame(d); assert.ok(!d.gate); } assert.equal(k, Math.round(1.6 * TICK_HZ)); assert.equal(st.tick, k);
+  }
+  assert.equal(createMatch({ seed: 5, from: { clock: 0, goals: [] } }).tick, START_TICK);
+});
+
+test('a screen that opens late has the teams where the other one has them; a stage that is turned puts the lists under the row again', () => {
+  const s = stage({ begins: START_TICK }), st = createMatch({ seed: 3 }); for (let k = 0; k < 180; k++) step(st, []);
+  let d = s.show.frame(frameOf(st), 1000); s.view.setFrame(d); assert.deepEqual(d.players[3], menAt(planLineup(s.show.teams, s.show.teams.map(starOf)), 3)[3]);
+  const was = s.props['--sh-under']; assert.equal(was, `${(underRow(SIZES.pc) * 100).toFixed(1)}%`); s.view.size = () => SIZES.up; step(st, []); d = s.show.frame(frameOf(st), 1017);
+  assert.equal(s.props['--sh-under'], `${(underRow(SIZES.up) * 100).toFixed(1)}%`); assert.notEqual(was, s.props['--sh-under']);
 });
 
 test('with motion reduced: the men at their places, the teams are named, nothing moves, and nobody waits longer than that', () => {
