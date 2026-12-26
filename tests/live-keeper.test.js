@@ -159,6 +159,27 @@ test('a high ball in a crowd he punches, and the ball goes far away', () => {
   assert.ok(fists >= 5, `${fists} of 14`);
 });
 
+test('a high ball that comes to him he jumps for: his feet leave the ground before it is there, and the catch is the top of the jump; a low one he takes standing, a mate\'s ball not with his hands', () => {
+  // (2026-12-26, the owner: "골키퍼도 점프해서 ... 공 잡기")
+  const lob = (z, vz, by = 0) => {
+    const st = duel(60, 0, { seed: 3 }), b = st.ball, k = st.players[G];
+    Object.assign(b, { owner: -1, x: k.x - 8, y: k.y - 0.3, z, vx: 12, vy: 0.45, vz, last: by, kick: by, to: -1, born: st.tick - 60, no: 0, noT: 30 });
+    let rose = 0, hit = -1;
+    for (let t = 0; t < T(1.2) && b.owner < 0 && st.phase === 'play'; t++) { step(st, [{}, {}]); const a = k.act; if (a && a.kind === 'catch' && b.owner < 0 && a.t < a.hit) rose += 1; }
+    const a = k.act;
+    if (b.owner === G && a && a.kind === 'catch') hit = a.hit - a.t;
+    return { by: b.owner, rose, hit, v: a ? a.v : 0, held: b.held > 0 };
+  };
+  const high = lob(2.6, 3.2);
+  assert.equal(high.by, G, 'he has it'); assert.ok(high.held, 'in his hands');
+  assert.ok(high.rose >= T(0.1), `he was in the air for ${high.rose} ticks before it came`);
+  assert.equal(high.hit, 0, 'the contact is the tick of the catch'); assert.ok(high.v > 19, `as high as ${high.v / 10} m: the view lets him jump`);
+  const low = lob(0.9, 1.2);
+  assert.equal(low.by, G); assert.equal(low.rose, 0, 'no jump for a ball at his chest');
+  const mate = lob(2.6, 3.2, G - 1);
+  assert.equal(mate.rose, 0, 'not for what his own side kicked'); assert.equal(mate.held, false);
+});
+
 test('after a dive he is on the ground, gets up and is back in his place; a rebound he can still go for', () => {
   let checked = 0;
   for (let s = 0; s < 30 && checked < 8; s++) {
