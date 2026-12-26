@@ -266,6 +266,26 @@
   .lv-help { font-size: 13px; }
   .lv-help-k { display: none; }   /* the keys: the 조작법 card has the words for fingers */
 }
+/* 첫 경기 (first.js): the one thing to do now, over the pitch, its control lit; and the card that leads to the draft */
+.lv-word {
+  position: absolute; left: 50%; top: 10px; z-index: 4; transform: translateX(-50%); margin: 0; padding: 7px 16px; max-width: calc(100% - 20px);
+  border-radius: 9999px; background: rgba(18, 18, 18, .88); color: #fff; font: 800 16px/1.3 var(--f-body); text-align: center; white-space: nowrap; pointer-events: none;
+}
+.lv-word[hidden] { display: none; }
+.lv-word b { color: var(--green, #1ed760); font-weight: 900; }
+.lv:has(.lv-word:not([hidden])) .lv-keysig { top: 54px; }
+.lv:has(.lv-paused:not([hidden]), .lv-how:not([hidden])) .lv-word { visibility: hidden; }
+@media (max-width: 480px) { .lv-word { font-size: 15px; padding: 7px 12px; } }
+.is-lit { outline: 4px solid #ffd23f; outline-offset: 3px; animation: lv-lit 1s ease-in-out infinite alternate; }
+@keyframes lv-lit { to { outline-color: rgba(255, 210, 63, .35); } }
+.is-reduced-motion .is-lit { animation: none; }
+@media (prefers-reduced-motion: reduce) { .is-lit { animation: none; } }
+.lv:has(.lv-end.is-first:not([hidden])) :is(.lv-banner, .lv-pop) { display: none; }
+.lv-end.is-first .lv-end-text { display: grid; gap: 6px; }
+.lv-first-n { font-size: 28px; line-height: 1.2; color: var(--green, #1ed760); }
+.lv-first-h { font-size: 22px; line-height: 1.3; }
+.lv-first-w { font-size: 15px; font-weight: 700; color: #cfcfcf; }
+.lv-first-w b { display: block; font-weight: 800; color: #fff; }
 @media (max-width: 480px) {
   .lv-board { padding: 6px 10px; gap: 8px; }
   .lv-team { font-size: 14px; }
@@ -463,6 +483,7 @@
   }
   :root[data-pad="2"] .lv-pad { max-width: none; }
   .lv-stick, .lv-btn { pointer-events: auto; }
+  .lv-word { top: 54px; }
   .lv-stick { background: rgba(18, 18, 18, .34); border-color: rgba(255, 255, 255, .5); }
   .lv-btns { gap: 10px; }
   .lv-btn { width: 76px; height: 76px; font-size: 16px; opacity: .88; }

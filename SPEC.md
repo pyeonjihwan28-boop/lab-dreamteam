@@ -42,6 +42,7 @@ Root = the folder that contains this SPEC.md. `package.json` there says `"type":
 | `game/sim.js`, `tests/sim.test.js` | the match engine (§4.9). The 9경기 cup functions are still in it and still tested, but no screen calls them since 2026-12-19 |
 | `game/league-data.js`, `game/league.js`, `tests/league.test.js` | the 경기장 리그 rules: tables + save schema, then the rules (§3.19, §4.10; DEC-0016). No DOM |
 | `game/stadium.js`, `game/stadium.css` | the 경기장 리그 screen (§4.10; classes `st-`). Took the place of `cup.js` / `cup.css`, which are gone |
+| `game/first.js`, `tests/first.test.js` | 첫 경기: the short match with a borrowed team before the first draft (beside **인트로** in §3) |
 | `game/lobby.js`, `game/lobby.css` | the game-style lobby (§4.6b; classes `lob-`; DEC-0017). app.js keeps the view and the dialogs |
 | `game/faces.js`, `game/faces-list.js`, `game/faces/`, `tests/faces.test.js` | the 3D faces of the players (the user's "일단 지금 한 6명 게임에 적용해봐", 2026-12-23): who has one shows it in the round picture of an account, in the close-up of the entrance and on the man before his card, and after his goal; who has none is drawn as before. The list and the pictures are written by a tool outside the repo, a picture's name carries a mark of its bytes |
 | `game/man.js`, `game/avatar.js`, `tests/avatar.test.js` | one player outside a match: the standing 대표 선수 and the heads (`man.js`), and the round picture of every account (`avatar.js`; 2026-12-23 at the end) |
@@ -1523,6 +1524,25 @@ restate them differently here), DEC-0011 and DEC-0015; this section says how the
   first thing in the lobby's greeting, before the name request and the hands-on tutorial; 설정 > 인트로 보기 plays it
   again. With reduced motion only the title scene shows, still. Every animated element's own style is its last
   state, so nothing is lost where animations do not run.
+- **첫 경기** (2026-12-26, the owner's "플러스로 작업하나해봐": from the link to the first ball it took a newcomer two minutes, because
+  every match needs a drafted team). `game/first.js`, styles in base.css (`.in-play`) and live.css (`.lv-word`, `.lv-end.is-first`). On the
+  very first visit (`greet()` calls `playIntro(app, { play: true })`) every scene of the intro carries **바로 한 경기** (`#in-play`);
+  건너뛰기 and the title's button (there 팀부터 뽑기) lead on as ever: name, lobby, tutorial, draft. With the button on it the title waits
+  for a press. `OFFER_KEY` (localStorage) says 'open' from then on and 'done' once the card at the end was reached: while it is open and no
+  draft has begun (`offerDue`), the next greeting shows the title alone with the same two ways - after the match was left, a reload, a new
+  tab. A save from before has no mark and never sees it. 바로 한 경기 opens
+  `go('live', { first: true })`: the ordinary match by hand with the ordinary way in, 빌린 팀 (the two lab squads of the intro's goal,
+  `introTeams`) against another lab, the computer on 쉬움 and the title says so, no 조작법 card (asked for, the match stands still under it).
+  `Guide` says one thing at a time over the pitch and lights its control (달리기, 오른쪽 골대로, 슛, 패스, 태클) until it was done once
+  (`LEARNT`), for keys, fingers or a gamepad. It ends (`firstDone`) when the story of my goal is over; a first goal before `FIRST_LEAST` = 25 s
+  of the clock lets it go on until my next one, or while I lead until `FIRST_MORE` = 40 s with the ball away from the goals; at the latest after
+  `FIRST_S` = 75 s (a last attack is played out as in every match). A goal against ends nothing and is told short: the joy, no replay, the
+  kick-off (`AGAINST_S`: 건너뛰기 pressed for him; 5 s instead of 15). My goal keeps its whole story, and the card comes in the cut after it,
+  not over a kick-off. The card: the score as it is, "이제 내 팀을 뽑아요", the man who scored (without a goal the best of the borrowed seven by
+  활약) and that the draft has him, 내 팀 뽑기 (the draft, with the tutorial beside it) or 한 번 더 뛰기. The name is asked when the lobby shows
+  the next time.
+  Nothing of it is kept: no coins, trophies, cards, records, not even the plan chosen in it. `firstOpen`: a save that has
+  drafted, or stands in a draft, never gets it. Tests: `tests/first.test.js`.
 - **A new player's tutorial is the hands-on one** (the user's "처음 사용자한테는 그 화면 튜토리얼 자동으로 하게",
   2026-12-21; this stands over "the tutorial dialog opens once for a new player"). In the lobby's greeting
   (`app.js greet`) a new player (`tutorialDue`: never seen, no draft yet) is first asked for a name, then the
@@ -3618,6 +3638,13 @@ MOM 티켓 1,500 in its DEC-0014 section).
 - 줄을 따라가는 동안 건너뛰기는 이름 아래(오른쪽 아래)에 있고, 작은 무대에서는 머리 위(오른쪽 위)에 있다.
 - 자동 경기의 작은 무대(폰)에서는 명단이 두 줄로 줄어 줄 아래에 다 들어간다. 게임을 처음 켤 때의 소개 필름(`intro.js`)은 시간이 없어 등장 없이 시작한다(`reel.play way: false`).
 - 관중은 `lineup` 소리로 맞이한다. 새 녹음은 없다. 테스트: `tests/view-lineup.test.js`. 경기만 보는 테스트는 `tests/tools/way-in.mjs short()`로 등장을 줄인다.
+
+### 골대 기둥에 걸린 공 (2026-12-27)
+
+- 몰고 가던 공이 기둥에 걸리면 공은 그 자리에 있고 선수만 달려 나갔다. 공의 임자가 그대로라 멀리 가도 아무도 찰 수 없었고, 경기가 끝날 때까지 그런 적도 있다. 이제 선수가 공에서 2.3 m(`live-ball.js LEFT_R`)보다 멀어지면 임자 없는 공이 되어 누구나 잡는다. 공은 옮기지 않는다.
+- 더 가까이(1.35~2.3 m) 서서 킥을 누른 선수는 기둥 너머의 공을 기다리며 다리를 든 채 끝없이 서 있을 수 있었다(그동안 공은 아무도 못 뺏음). 이제 0.5초(`live-ball.js LATE_S`)를 기다려도 안 오면 킥은 없던 일이 되고 공은 임자가 없다.
+- 직접 하는 경기에만 있던 일이다. 골, 슛 세기, 골키퍼는 손대지 않았다. 경기는 여는 쪽 브라우저가 셈하고 상대는 그림을 받으므로 `LIVE_VERSION`은 20 그대로다(옛 판이 경기를 열면 그 경기에는 옛 흠이 남는다).
+- 시험: `tests/live-ball.test.js`(두 골대, 네 기둥).
 
 ### 온라인: 접속자 수와 읽기 (2026-12-26)
 

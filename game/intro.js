@@ -149,8 +149,9 @@ function sceneHTML(s, db) {
 let playing = null;
 
 /**
- * Plays the intro over the page. app: { sfx, reducedMotion }. o.at: a scene id to begin at (tests).
- * Resolves 'done' (시작하기 or the title's own end) or 'skip' (건너뛰기, Esc); null when it is already up.
+ * Plays the intro over the page. app: { sfx, reducedMotion }. o.at: a scene id to begin at (tests). o.play: with the button
+ * 바로 한 경기 on every scene (first.js; until the first match or a draft): then the title waits for a press, it does not go on by itself.
+ * Resolves 'done' (시작하기 or the title's own end), 'skip' (건너뛰기, Esc) or 'play' (바로 한 경기); null when it is already up.
  */
 export function playIntro(app, o = {}) {
   if (playing || typeof document === 'undefined') return Promise.resolve(null);
@@ -159,7 +160,8 @@ export function playIntro(app, o = {}) {
   let db = null;
   try { db = (app && app.db) || buildDB(); } catch { db = { cards: [] }; }
   const d = document.createElement('dialog');
-  d.className = `intro${still ? ' is-still' : ''}`;
+  const play = o.play === true;
+  d.className = `intro${still ? ' is-still' : ''}${play ? ' has-play' : ''}`;
   d.id = 'intro';
   d.setAttribute('aria-labelledby', 'in-title');
   d.innerHTML = `<div class="in-stage" id="in-stage">
@@ -167,7 +169,9 @@ export function playIntro(app, o = {}) {
     </div>
     <p class="in-cap" id="in-cap" aria-live="polite"></p>
     <div class="in-dots" aria-hidden="true">${INTRO_SCENES.map((s) => `<i data-sc="${s.id}"></i>`).join('')}</div>
-    <button type="button" class="btn btn-ghost btn-sm in-skip" id="in-skip">건너뛰기</button>`;
+    <button type="button" class="btn btn-ghost btn-sm in-skip" id="in-skip">건너뛰기</button>${play ? '<button type="button" class="btn btn-primary in-play" id="in-play" autofocus><b>바로 한 경기</b><small>빌린 팀으로 직접 뛰기</small></button>' : ''}`;
+  // two ways on: the loud one is the match, the title's own button says where the other one leads
+  if (play) { const b = d.querySelector('#in-start'); b.textContent = '팀부터 뽑기'; b.classList.replace('btn-primary', 'btn-ghost'); }
   let at = -1;
   let timer = 0;
   let rate = 0;
@@ -246,9 +250,9 @@ export function playIntro(app, o = {}) {
     if (s.id === 'goal') { if (startFilm()) { timer = setTimeout(() => show(at + 1), INTRO_FILM_MS); return; } sfx('stop'); }
     if (s.id === 'title') {
       sfx('fanfare');
-      const b = d.querySelector('#in-start');
+      const b = d.querySelector(play ? '#in-play' : '#in-start');
       try { if (b) b.focus({ preventScroll: true }); } catch { /* ignore */ }
-      timer = setTimeout(() => finish('done'), INTRO_TITLE_MS);
+      if (!play) timer = setTimeout(() => finish('done'), INTRO_TITLE_MS);
       return;
     }
     timer = setTimeout(() => show(at + 1), s.ms);
@@ -256,12 +260,13 @@ export function playIntro(app, o = {}) {
   d.addEventListener('cancel', (e) => { e.preventDefault(); finish('skip'); });
   d.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') { e.preventDefault(); finish('skip'); return; }
-    if ((e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowRight') && !(e.target instanceof Element && e.target.closest('button'))) { e.preventDefault(); if (at >= INTRO_SCENES.length - 1) finish('done'); else show(at + 1); }
+    if ((e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowRight') && !(e.target instanceof Element && e.target.closest('button'))) { e.preventDefault(); if (at < INTRO_SCENES.length - 1) show(at + 1); else if (!play) finish('done'); else if (e.key !== 'ArrowRight') finish('play'); }
     e.stopPropagation();
   });
   d.addEventListener('click', (e) => {
     const b = e.target instanceof Element ? e.target.closest('button') : null;
     if (b && b.id === 'in-skip') { finish('skip'); return; }
+    if (b && b.id === 'in-play') { sfx('click'); finish('play'); return; }
     if (b && b.id === 'in-start') { sfx('click'); finish('done'); return; }
     if (at < INTRO_SCENES.length - 1) show(at + 1);
   });

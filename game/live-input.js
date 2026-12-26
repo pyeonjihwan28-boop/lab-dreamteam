@@ -363,6 +363,9 @@ export class MatchInput {
     return { power: Math.min(1, ms / CHARGE_MS), shot: ms >= HOLD_MS };
   }
 
+  /** A way is held, on any device. */
+  get moving() { return this.keys.size > 0 || !!(this.finger.mx || this.finger.my) || !!(this.pad.mx || this.pad.my); }
+
   /** The window lost the keyboard, or the page is not seen: nobody knows any more what is held. */
   leave() { this.gone = true; if (this.host.on()) { this.letGo(); this.ask('away'); } }
   /** Nothing is pressed any more (the window lost the keyboard, a question stands over the match). No kick comes of it. */

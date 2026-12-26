@@ -92,6 +92,7 @@ st.ball = { x: 88.2, y: 40.1, z: 1.3, vx: 17, vy: -4, vz: 2.1, spin: { side: 0, 
 **The ball** (`live-ball.js`; the only place where it moves)
 - Gravity 9.81, air drag with the square of the speed (0.47 up to 10 m/s, 0.22 from 16), side and back spin bend and carry it, the grass takes 1 m/s² off a rolling ball and lets it bounce to about .7 m from 2 m. `wayOf(st)` is its way from now on, for anybody: `const j = way.at(k)`, `way.x[j] y z vx vy vz` in `k` ticks (at most 2.5 s; worked out once, cheap to ask again). `meeting(st, i)` where man `i` first gets to it, `comesIn(st, i)` in how many ticks it is at his foot, `crossing scores landing rollFor` try out a kick.
 - It is drawn to a foot at 7.8 m/s, never put there, and runs 0.95 m in front of him; round other men, not through them. In a keeper's hands it is at `z` 1.05.
+- A post holds back the ball he runs with. Once he is `LEFT_R` 2.3 m from it (more than he could take it up from) it is nobody's and lies where it is: `owner` -1, anybody may take it. So it is when his kick has waited `LATE_S` 0.5 s for it (`job.late`, live-kick.js).
 - A body in its way stops it. Whom a ball is not meant for needs 0.2 s to see it; then his leg goes out to a shot (0.6 m at most), and to a pass he steps at 4.5 m/s, up to the yellow circle.
 
 **Kicks** (`live-kick.js`)

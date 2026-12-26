@@ -29,6 +29,7 @@ import { openTutorial, tutorialDue } from './tutorial.js';
 import { mountLab, openLab, labOpen } from './lab.js';
 import { mountWorld } from './world.js';
 import { playIntro, introDue } from './intro.js';
+import { noteOffer, offerDue } from './first.js';
 import { startCoach, resumeCoach, coachActive } from './coach.js';
 import { startHub } from './hub.js';
 import { liveView, startLive, askLeave, callBusy } from './live.js';
@@ -1109,14 +1110,22 @@ function greetSoon() {
   // a very first visit opens with the intro at once; other greetings let the lobby settle first
   setTimeout(() => {
     greet().catch((err) => console.error('[shell] greet', err));
-  }, introDue(save, safe(() => window.localStorage, null)) ? 0 : 450);
+  }, introDue(save, safe(() => window.localStorage, null)) || offerDue(save, safe(() => window.localStorage, null)) ? 0 : 450);
 }
 async function greet() {
   const quiet = () => app.viewId === 'lobby' && !document.querySelector('dialog[open]');
   if (!quiet()) { greeted = false; return; } // something else is up: the next time the lobby shows
   const first = tutorialDue(save);
   // the very first visit: the intro (intro.js), before anything is asked
-  if (introDue(save, safe(() => window.localStorage, null))) { try { await playIntro(app); } catch (err) { console.error('[shell] intro', err); } }
+  const ls = safe(() => window.localStorage, null), due = introDue(save, ls);
+  // (seen, but the match it offers was left before its end, or the page was closed: its title once more, with the same two ways)
+  if (due || offerDue(save, ls)) {
+    let how = '';
+    noteOffer(window, 'open');
+    try { how = await playIntro(app, { play: true, at: due ? undefined : 'title' }); } catch (err) { console.error('[shell] intro', err); }
+    // 바로 한 경기 (first.js): the match first; the name is asked when the lobby shows the next time
+    if (how === 'play') { greeted = false; go('live', { first: true }); return; }
+  }
   if (!L.profileName(save)) {
     if (!quiet()) { greeted = false; return; }
     if (await renameMe(app, { first: true })) {

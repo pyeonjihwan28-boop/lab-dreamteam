@@ -94,7 +94,7 @@ export function strikes(st) {
     if (job.jump) { a.job = null; continue; }                 // (it came down to his foot after all: he has it)
     turnTo(p, a.dir, TURN_IN * DT);
     // (until the next tick's turn, whoever is first in it; a ball that is still on its way to his foot he waits for)
-    if (a.t < a.hit || (!job.first && hyp(b.x - p.x, b.y - p.y) > KICK_R)) { b.safe = Math.max(b.safe, 2); continue; }
+    if (a.t < a.hit || (!job.first && hyp(b.x - p.x, b.y - p.y) > KICK_R)) { if (a.t >= a.hit) job.late = (job.late || 0) + 1; b.safe = Math.max(b.safe, 2); continue; }   // (late: a post may keep it from him, live-ball.js LATE_S)
     a.job = null;
     if (job.how === 'shot' && !b.held) shoot(st, i, job.mx, job.my, job.p, !!job.first, job.turn); else pass(st, i, job.mx, job.my, job.how === 'shot' ? 'lob' : job.how, job.to);
     if (p.act) p.act.dir = Math.atan2(b.vy, b.vx);

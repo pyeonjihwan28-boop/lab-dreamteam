@@ -12,7 +12,7 @@
 // than a post is thick), so nothing is passed through however hard it is hit. Who meets whom:
 //   the ball in play     the grass, the frame, the boards, every man but the one who has just played it (no), one who lies
 //                        down, and those a shot from close by goes past (thru: live-kick.js PIERCE_R)
-//   the ball at a foot   no other man (it is kept beside him), the frame, the lines
+//   the ball at a foot   no other man (it is kept beside him), the frame (left behind a post it is nobody's: LEFT_R), the lines
 //   the ball in the net  the grass and the cords
 
 import { DT, FIELD, HARD, MID_X, N, OVR_FX, PS, T, busy, clamp, event, goalXOf, has, hyp, inTick, kicking, maxSpeed, psFx, rnd, startAct } from './live-base.js';
@@ -51,6 +51,11 @@ export const ARC_H = 3;
 const CLOSE = 1.0;
 /** Where the ball runs in front of him (m) and how fast it can be drawn there (m/s, on top of his own speed). */
 const FOOT = 0.95, DRAW_V = 7.8;
+/** A post holds back the ball a man runs with; once he is further from it than this (m: more than he could take it up from) he has lost it. */
+const LEFT_R = HAND_R + 0.3;
+/** ... and so he has when his kick has waited this long (s) for a ball the post keeps from his foot: he would stand there with his leg drawn back for ever. */
+const LATE_S = 0.5;
+const waits = (p) => !!(p.act && p.act.job && p.act.job.late > T(LATE_S));
 /** It goes round his own legs, not nearer to his middle than this (m); one he has just kicked goes past them when it is faster than this (m/s, seen by him). */
 const LEGS = 0.36, PAST_V = 6;
 /** In a keeper's hands: how far in front of him, how high (m). */
@@ -607,10 +612,14 @@ export function moveBall(st, hands) {
     const p = st.players[b.owner];
     if (p.stun <= 0) {
       const side = carry(st);
-      if (side < 0 && !hands.smother(st)) nick(st);
-      return side;
-    }
-    b.owner = -1; b.vx = p.vx * 0.5; b.vy = p.vy * 0.5; b.to = -1; b.held = 0;
+      if (side >= 0) return side;
+      const late = waits(p);
+      if (W.kind !== POST || (!late && hyp(b.x - p.x, b.y - p.y) <= LEFT_R)) { if (!hands.smother(st)) nick(st); return -1; }
+      // he has run on past a post and the ball lies behind it: anybody's. (It stayed his until 2026-12-27, wherever he was, and nobody could play it.)
+      b.vx = 0; b.vy = 0;
+      if (late) { b.no = b.owner; b.noT = T(0.5); }          // (he stands near enough to have it back at once)
+    } else { b.vx = p.vx * 0.5; b.vy = p.vy * 0.5; }
+    b.owner = -1; b.to = -1; b.held = 0;
     turned(st);
   }
   seg.x0 = b.x; seg.y0 = b.y; seg.z0 = b.z;

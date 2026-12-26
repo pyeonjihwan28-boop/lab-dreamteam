@@ -2,7 +2,7 @@
 // off the round frame and the boards, is held by the net, is passed through by nothing, and is never put anywhere.
 // node tests/live-ball.test.js
 import assert from 'node:assert/strict';
-import { FIELD, N, TICK_HZ, createMatch, step } from '../game/live-sim.js';
+import { FIELD, N, TICK_HZ, createMatch, readSnap, snapOf, step } from '../game/live-sim.js';
 import { DT } from '../game/live-base.js';
 import { BALL_R, BOARD_H, BOARD_IN, FRAME_R, crossing, landing, moveBallFree, rollFor, scores, wayOf } from '../game/live-ball.js';
 
@@ -202,6 +202,47 @@ test('its way is known beforehand, whoever asks and however often: a match goes 
   go(c, 1.5);
   assert.ok(hyp(c.ball.x - x, c.ball.y - y, c.ball.z - z) < 1e-9);
   assert.ok(!scores({ x: 60, y: MY, z: 0, vx: 5, vy: 0, vz: 0 }, FIELD.w) && scores({ x: 140, y: MY, z: 0, vx: 25, vy: 0, vz: 1 }, FIELD.w));
+});
+
+test('a ball that a post holds back does not stay the man\'s who has run on without it: it is loose, still where it was, and the next one plays it', () => {
+  for (const side of [0, 1]) for (const low of [0, 1]) {
+    // on the run along the goal line he has just passed the post; the ball is still on its other side, between post and line
+    const line = side ? 0 : FIELD.w, out = side ? 1 : -1, to = low ? -1 : 1, post = low ? FIELD.gy1 + FRAME_R : FIELD.gy0 - FRAME_R, i = side * N, foe = (1 - side) * N, name = `side ${side}, ${low ? 'lower' : 'upper'} post`;
+    const st = lab({ x: line + out * 0.3, y: post - to * 0.36, owner: i, last: i, kick: i }, { [i]: { x: line + out * 0.7, y: post + to * 0.3, vy: to * 7, dx: 0, dy: to } }), b = st.ball, hand = [{}, {}];
+    st.ctl[side] = i; hand[side] = { mx: 0, my: to };
+    let far = 0, hop = 0, x = b.x, y = b.y, free = -1;
+    go(st, 2, (q, t) => {
+      hop = Math.max(hop, hyp(q.x - x, q.y - y)); x = q.x; y = q.y;
+      if (q.owner === i) far = Math.max(far, hyp(q.x - st.players[i].x, q.y - st.players[i].y)); else if (free < 0) free = t;
+      return false;
+    }, hand);
+    assert.ok(free > 0 && b.owner === -1, `${name}: nobody's`);
+    assert.ok(far < 2.6, `${name}: his while he was ${far.toFixed(1)} m away`);
+    assert.ok(hop < 0.2, `${name}: it is put nowhere (${hop.toFixed(2)} m in a tick)`);
+    assert.ok(hyp(b.x - line, b.y - post) < 0.6 && speed(b) === 0 && st.phase === 'play', `${name}: it lies at the post`);
+    // the other browser is told so in the picture it has always read
+    assert.equal(readSnap(snapOf(st)).ball.owner, -1);
+    // an opponent who comes for it has it
+    Object.assign(st.players[foe], { x: line + out * 6, y: post - to * 3, stun: 0 }); st.ctl[1 - side] = foe;
+    hand[side] = {}; hand[1 - side] = { mx: -out * 0.9, my: to * 0.4 };
+    go(st, 2, (q) => q.owner === foe, hand);
+    assert.equal(b.owner, foe, `${name}: the next one plays it`);
+  }
+});
+
+test('a kick does not wait for ever for a ball that a post keeps from his foot: he stands two metres away with his leg drawn back, and after half a second it is anybody\'s', () => {
+  for (const side of [0, 1]) for (const low of [0, 1]) {
+    const line = side ? 0 : FIELD.w, out = side ? 1 : -1, to = low ? -1 : 1, post = low ? FIELD.gy1 + FRAME_R : FIELD.gy0 - FRAME_R, i = side * N, name = `side ${side}, ${low ? 'lower' : 'upper'} post`;
+    const st = lab({ x: line + out * 0.01, y: post - to * (FRAME_R + BALL_R + 0.002), owner: i, last: i, kick: i }, { [i]: { x: line + out * 0.6, y: post + to * 1.5, dx: 0, dy: to } }), b = st.ball, hand = [{}, {}];
+    st.ctl[side] = i;
+    go(st, 0.1, undefined, hand);
+    hand[side] = { b: 1, p: 70 };
+    const t = go(st, 3, (q) => q.owner < 0, hand);
+    assert.ok(b.owner === -1 && t * DT < 1.2, `${name}: loose after ${(t * DT).toFixed(1)} s`);
+    assert.ok(hyp(b.x - line, b.y - post) < 0.6 && st.phase === 'play', `${name}: it lies at the post`);
+    go(st, 0.1, undefined, hand);
+    assert.ok(b.owner === -1 && !(st.players[i].act && st.players[i].act.job), `${name}: his kick has come to nothing`);
+  }
 });
 
 console.log(`\n${n} passed, ${bad} failed`);

@@ -865,6 +865,12 @@ body.has-tagbar:not([data-view="lobby"], [data-view="live"]) .bgm-now-t i { flex
 .in-dots i.is-on { background: var(--green, #1ed760); }
 .in-skip { position: absolute; right: 16px; top: 16px; min-height: 44px; }
 .in-skip[hidden] { display: none; }
+/* a very first visit: 바로 한 경기, on every scene (first.js); the scene's words stand over it */
+.in-play { position: absolute; left: 50%; bottom: max(8vh, 52px); display: grid; gap: 3px; justify-items: center; min-width: 232px; min-height: 64px; padding: 10px 28px; transform: translateX(-50%); }
+.in-play b { font: 900 calc(20px * var(--fz))/1.2 var(--f-body); }
+.in-play small { font: 700 calc(14px * var(--fz))/1.2 var(--f-body); }
+.intro.has-play .in-cap { bottom: calc(max(8vh, 52px) + 84px); }
+@media (max-height: 519px) { .in-play { left: auto; right: 16px; bottom: 16px; transform: none; } .intro.has-play .in-cap { bottom: max(8vh, 52px); right: 264px; } }
 @keyframes in-rise { from { opacity: 0; transform: translateY(16px); } }
 @keyframes in-draw { from { stroke-dashoffset: 1; } }
 /* 1 the floodlights and the pitch that draws itself */

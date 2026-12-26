@@ -1,5 +1,5 @@
 {
- "v": "afc8e929e019",
+ "v": "159c09bb6c80",
  "files": [
   "MOTION-CREDITS.txt",
   "TABLER-LICENSE.txt",
@@ -34,6 +34,7 @@
   "faces-list.js",
   "faces.js",
   "firebase-config.js",
+  "first.js",
   "fx.css",
   "goal-data.js",
   "goal-rules.js",
