@@ -2456,3 +2456,115 @@ export function playLabCup(save, rng = Math.random, now) {
     labcup: { stage: out.stage, name: out.name, prize: out.prize, done: out.done, place: out.place, champion: out.champion },
   };
 }
+
+/* ------------------------------------------------------------------ 드래프트 대회 */
+/* 2026-12-26, the owner: "라운드를 3개로 나눌거야 즉 7개 뽑고 선택하지 않은 연구실 하나랑 붙고 다시 뽑고 또 붙고(다른 연구실) 이런식으로 해서 예선 끝나면 3,4위전 하고 거기서 이긴팀
+ * 2,3위전 또 거기서 이긴뒤 1,2위전해서 우승팀 결정", "기존의 드래프트는 뽑고 한번 붙으면 끝이지만 이제는 한 판을 하는 느낌", "그 판에서 승리하면 라운드별로 코인주고(경기 성적 반영해서)
+ * 그 코인으로 강화도 되게(여기서는 카드 하나만 있으면 강화 1 가능(5강화까지 카드 5개), 그리고 강화 비용 배율로 증가)".
+ * A run (save.league.dc) is a 연구실 대회 (lc*) played with drafted teams: every 예선 match wants a team drafted for it, the play-offs are played with the last one.
+ * The three labs are the ones the 선호 연구실 is not. No entry: a draft has its own cost. Decided here: the prizes are shares of half the 입장료 of the stadium the
+ * first team's 경기력 fits (DRAFTCUP.unit); 판 안 강화 costs coins only - one star at a time on a card of the team, the first DRAFTCUP.enh of the unit and twice as much
+ * for every star the run has given that card already - holds for this run alone, and stands on top of the 도감's stars, five together at most. */
+export const DRAFTCUP = Object.freeze({ id: 'draftcup', name: '드래프트 대회', unit: 0.5, enh: 0.25 });
+const dcOf = (save) => (isObj(save) && isObj(save.league) && isObj(save.league.dc) ? save.league.dc : null);
+const dcTeamOk = (t) => isObj(t) && typeof t.formation === 'string' && Array.isArray(t.ids) && t.ids.length === 7 && t.ids.every((id) => DB.byId[id]);
+/** The drafted team of a run as it plays: teamPower's shape with the run's stars on top of the 도감's (once per card, five at most). */
+function dcPower(save, dc, t) {
+  const base = teamPower(save, t.formation, t.ids), run = isObj(dc && dc.enh) ? dc.enh : {}, seen = new Set();
+  const stars = t.ids.map((id, i) => { const first = !seen.has(id); seen.add(id); return first ? Math.min(L.ENH_MAX, base.stars[i] + (Math.trunc(Number(run[id])) || 0)) : base.stars[i]; });
+  const boosts = t.ids.map((id, i) => stars[i] * L.enhGain(id)), team = dreamTeam(t.ids, DB, { chemBonus: base.chemBonus, boosts });
+  return { team, power: Math.round(meanOvr(team.players)), chemBonus: base.chemBonus, stars, boosts };
+}
+/** A finished draft that has not played in the run yet: { formation, ids, at } or null. */
+function dcFresh(save, dc) {
+  const r = isObj(save) && isObj(save.lastResult) ? save.lastResult : null;
+  if (!r || !dcTeamOk(r) || !(Number(r.at) > 0) || (dc && Number(dc.at) === Number(r.at))) return null;
+  return { formation: r.formation, ids: r.ids.slice(), at: Number(r.at) };
+}
+/** What a star more on card id costs in the run now, or 0 when it can get none. */
+function dcEnhCost(save, dc, id) {
+  const run = Math.trunc(Number(dc.enh && dc.enh[id])) || 0;
+  if (!DB.byId[id] || L.enhLevel(save, id) + run >= L.ENH_MAX) return 0;
+  return Math.max(1, Math.round((dc.unit || 0) * DRAFTCUP.enh)) * 2 ** run;
+}
+/**
+ * The run for the screens: null without one, else lcView's shape and { fav, group (the 예선 is not over), needDraft (the next match wants a new draft first),
+ *   team: { formation, ids, power, stars: [7], cards: [{ id, stars, run, cost (0 = no more) }] } | null (the team the next match is played with), fresh (that team is a draft not yet played with) }.
+ */
+export function draftCup(save) {
+  const dc = dcOf(save);
+  if (!dc) return null;
+  let v;
+  try { v = lcView(dc); } catch { return null; }
+  const group = dc.my.length < 3, fresh = group ? dcFresh(save, dc) : null, used = dcTeamOk(dc.team) ? dc.team : null;
+  const t = v.done ? used : group ? (fresh || (dc.at ? null : used)) : used;
+  let team = null;
+  if (t) {
+    const p = dcPower(save, dc, t), seen = new Set();
+    team = { formation: t.formation, ids: t.ids.slice(), power: p.power, stars: p.stars, cards: t.ids.map((id, i) => { const first = !seen.has(id); seen.add(id); return { id, stars: p.stars[i], run: first ? (Math.trunc(Number(dc.enh[id])) || 0) : 0, cost: first && !v.done ? dcEnhCost(save, dc, id) : 0 }; }) };
+  }
+  return { ...v, fav: dc.fav || null, group, needDraft: !v.done && group && !team, team, fresh: !!fresh, spent: dc.spent || 0 };
+}
+/** Begins a run with the draft that has just been finished (save.lastResult): { ok: true } or { ok: false, reason }. A finished run is replaced. */
+export function startDraftCup(save, rng = Math.random) {
+  if (!isObj(save)) return { ok: false, reason: '저장 데이터가 없어요' };
+  const g = lg(save), old = dcOf(save);
+  if (old && !old.out) return { ok: false, reason: '진행 중인 드래프트 대회가 있어요' };
+  const t = dcFresh(save, null);
+  if (!t) return { ok: false, reason: '먼저 드래프트로 팀을 완성해 주세요' };
+  const fav = typeof save.lastResult.fav === 'string' && LAB[save.lastResult.fav] ? save.lastResult.fav : homeLab(t.ids);
+  const labs = Object.keys(LAB).filter((c) => c !== fav).slice(0, 3), r = mulberry32(newSeed(rng));
+  for (let i = labs.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [labs[i], labs[j]] = [labs[j], labs[i]]; }
+  const power = teamPower(save, t.formation, t.ids).power;
+  g.dc = { ...lcNew({ labs, power, seed: Math.floor(r() * 4294967296) >>> 0, unit: Math.round(lcStadium(power).fee * DRAFTCUP.unit) }), fav, team: { formation: t.formation, ids: t.ids }, at: 0, enh: {}, spent: 0 };
+  return { ok: true };
+}
+/** The run is given up: what it paid stays. */
+export function quitDraftCup(save) {
+  if (!dcOf(save)) return { ok: false, reason: '진행 중인 드래프트 대회가 없어요' };
+  save.league.dc = null;
+  return { ok: true };
+}
+/** 판 안 강화: one star more on a card of the run's team, for coins. { ok: true, cost, stars (the run's on that card) } or { ok: false, reason }. */
+export function draftCupEnhance(save, cardId) {
+  const dc = dcOf(save), v = dc ? draftCup(save) : null;
+  if (!v || v.done) return { ok: false, reason: '진행 중인 드래프트 대회가 없어요' };
+  const card = v.team ? v.team.cards.find((c) => c.id === cardId && c.cost > 0) : null;
+  if (!card) return { ok: false, reason: v.team && v.team.ids.includes(cardId) ? '이 카드는 더 강화할 수 없어요' : '이번 대회 팀의 카드가 아니에요' };
+  const coins = Math.floor(Number(save.coins) || 0);
+  if (coins < card.cost) return { ok: false, reason: '코인이 부족해요' };
+  save.coins = coins - card.cost;
+  dc.enh[cardId] = (Math.trunc(Number(dc.enh[cardId])) || 0) + 1;
+  dc.spent = (dc.spent || 0) + card.cost;
+  return { ok: true, cost: card.cost, stars: dc.enh[cardId] };
+}
+/**
+ * The next match of the run: a 예선 match with the draft just finished (each draft plays one), a play-off with the last drafted team. The prize is paid at once.
+ * { ok: false, reason, needDraft? } or playLabCup's shape with labcup.draft = true and labcup.needDraft (the next match wants a new draft).
+ */
+export function playDraftCup(save, rng = Math.random) {
+  if (!isObj(save)) return { ok: false, reason: '저장 데이터가 없어요' };
+  if (waits(save)) return { ok: false, reason: waits(save) };
+  const g = lg(save), dc = dcOf(save);
+  if (!dc || dc.out) return { ok: false, reason: '진행 중인 드래프트 대회가 없어요' };
+  if (dc.my.length < 3) {
+    const fresh = dcFresh(save, dc);
+    if (fresh) { dc.team = { formation: fresh.formation, ids: fresh.ids }; dc.at = fresh.at; }
+    else if (dc.at) return { ok: false, needDraft: true, reason: '다음 예선은 새로 드래프트한 팀으로 해요' };
+    else dc.at = Number(isObj(save.lastResult) ? save.lastResult.at : 0) || 1;
+  }
+  if (!dcTeamOk(dc.team)) return { ok: false, reason: '대회에 나갈 팀이 없어요' };
+  const t = dc.team, mine = dcPower(save, dc, t), before = leagueInfo(save);
+  const out = lcPlay(dc, mine, rng);
+  if (!out) return { ok: false, reason: '진행 중인 드래프트 대회가 없어요' };
+  g.stat.p += 1;
+  if (out.result === 'W') g.stat.w += 1; else if (out.result === 'L') g.stat.l += 1; else g.stat.d += 1;
+  if (out.prize) { addCoins(save, out.prize); earned(save, out.prize); g.stat.won += out.prize; }
+  return {
+    ok: true, kind: 'l', def: { id: DRAFTCUP.id, name: `${DRAFTCUP.name} · ${out.name}`, art: out.stage === 'po' && out.step === 2 ? 'final' : 'stand' }, twist: '',
+    team: { at: dc.at, formation: t.formation, ids: t.ids.slice(), power: mine.power, stars: mine.stars, players: mine.team.players },
+    opp: oppOut(out.opp), match: out.pm, result: out.result, fee: 0, coins: out.prize, trophies: 0, half: true, prize: out.prize,
+    before, after: leagueInfo(save), promoted: 0, relegated: false, shieldUsed: false, pack: null, goals: null,
+    labcup: { stage: out.stage, name: out.name, prize: out.prize, done: out.done, place: out.place, champion: out.champion, draft: true, needDraft: !out.done && dc.my.length < 3 },
+  };
+}

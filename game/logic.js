@@ -2042,6 +2042,7 @@ export function finishDraft(save, now) {
   };
   if (offer.replaced) result.bestXIFrom = offer.from; // the update notice: "베스트 VII 86 → 88" (P4)
   result.spinSpent = spentOf(cur); // coins paid for the spins (the net is total - spinSpent)
+  if (typeof cur.fav === 'string' && LAB[cur.fav]) result.fav = cur.fav;   // the 선호 연구실 of the draft (league.js startDraftCup)
   save.lastResult = result;
   save.current = null;
   return result;
@@ -3575,6 +3576,7 @@ function migrateResult(lr) {
   // at most SPIN_SPENT_MAX); results saved before spins cost coins have none and keep none.
   const spent = toNum(get(lr, 'spinSpent'));
   if (spent >= 0) out.spinSpent = Math.min(SPIN_SPENT_MAX, Math.floor(spent)) || 0;
+  { let fav = null; try { fav = get(lr, 'fav'); } catch { fav = null; } if (typeof fav === 'string' && LAB[fav]) out.fav = fav; }
   return out;
 }
 

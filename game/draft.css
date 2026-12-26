@@ -1262,3 +1262,17 @@ dialog.dlg:has(> .dlg-body > .dr-fpick) { width: min(640px, calc(100% - 32px)); 
 }
 .card.flip:not(.is-revealed) .dr-startag { opacity: 0; }
 .dr-fav { align-self: center; padding: 4px 10px; border-radius: 999px; background: rgba(245, 179, 1, .16); color: #ffd866; font: 700 calc(13px * var(--fz, 1))/1.3 var(--f-body); white-space: nowrap; }
+
+/* 드래프트 대회 (2026-12-26) */
+.dr-cup { display: grid; gap: 10px; }
+.dr-cup-t, .dr-cup-s { margin: 0; font: 600 calc(15px * var(--fz, 1))/1.45 var(--f-body); }
+.dr-cup-s { font-size: calc(13px * var(--fz, 1)); opacity: .8; }
+.dr-cup-table { width: 100%; border-collapse: collapse; font: 600 calc(14px * var(--fz, 1))/1.3 var(--f-body); }
+.dr-cup-table th, .dr-cup-table td { padding: 6px 4px; text-align: center; border-bottom: 1px solid rgba(128, 128, 128, .3); }
+.dr-cup-table th:nth-child(2), .dr-cup-table td:nth-child(2) { text-align: left; }
+.dr-cup-table tr.is-me td { font-weight: 900; color: var(--accent, #1ed760); }
+.dr-cup-team { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.dr-cup-team li { display: grid; grid-template-columns: 1fr auto auto; gap: 8px; align-items: center; font: 600 calc(14px * var(--fz, 1))/1.3 var(--f-body); }
+.dr-cup-st { color: #ffd866; font-weight: 800; white-space: nowrap; }
+.dr-cup-max { min-width: 2em; text-align: right; opacity: .7; }
+.dr-cup-quit { justify-self: end; }
