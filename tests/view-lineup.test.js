@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { FIELD, N, STOPS, TICK_HZ, createMatch, frameOf, liveTeam, readSnap, snapOf, step } from '../game/live-sim.js';
 import { FORMATIONS } from '../game/data.js';
 import { GATE, MID, ROW, TIMES, apart, cameraAt, fileOf, manAt, menAt, placeOf, planLineup, underRow } from '../game/view/lineup.js';
-import { CALM_S, HANDS_S, createShow, starOf } from '../game/view/show.js';
+import { CALM_S, COVER_S, HANDS_S, createShow, starOf } from '../game/view/show.js';
 import { short } from './tools/way-in.mjs';
 
 let n = 0, bad = 0;
@@ -87,6 +87,13 @@ test('it ends before the whistle, behind the blade, and the men are where the ma
   }
   assert.ok(Math.abs(end - KICK) < 0.05 && STOPS.start - end > HANDS_S, `${end} s`); assert.ok(STOPS.start >= 7 && STOPS.start <= 8.5);
   assert.deepEqual(s.cues.map((e) => e.name), ['lineup']); assert.deepEqual(s.heard.filter((e) => e.name === 'lineup').length, 1); assert.equal(s.fronts[0].length, 2 * N); assert.deepEqual(s.fronts.at(-1), [], 'the faces are let go');
+});
+
+test('the picture opens when every face is there, and does not wait for ever for one', () => {
+  for (const [here, opens] of [[0, 0], [0.4, 0.4], [99, COVER_S]]) {
+    const s = stage(), st = createMatch({ seed: 3 }); let now = 0; s.view.waits = () => now / 1000 < here;
+    for (let k = 1; k < 120; k++) { step(st, []); now += 1000 / 60; const t = k / 60, d = s.show.frame(frameOf(st), now); s.view.setFrame(d); assert.equal(d.gate, 1); if (t < opens - 0.02) assert.ok(over(s) < 1, `${here}: open at ${t}`); if (t > opens + 0.32) assert.equal(wipe(s), '', `${here}: still shut at ${t}`); }
+  }
 });
 
 test('it may be cut short at any moment: a cut at once, the places of the kick-off, nothing left of it', () => {

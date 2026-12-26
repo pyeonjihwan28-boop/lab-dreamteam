@@ -37,6 +37,8 @@ const CHIP_S = 1.4;
 export const HANDS_S = 0.45;
 /** Before the first whistle with motion reduced: so long (s) the teams are named. */
 export const CALM_S = 3.4;
+/** ... and without: the blade of the cut stands over the stage until the faces of all fourteen are here, so long (s) at the most. */
+export const COVER_S = 0.9;
 /** The best man is seen from so much nearer than the others at the end. */
 const CLOSER = 0.74;
 
@@ -255,7 +257,7 @@ class Show {
       this.goal = null; this.tape.clear(); this.quiet();
     }
     if (was === 'ready') this.entered();
-    if (f.phase === 'ready' && !f.clock && !f.goals.length && !this.intro) { this.intro = { tick: f.tick, plan: null, shown: false }; this.box.dataset.story = 'intro'; }
+    if (f.phase === 'ready' && !f.clock && !f.goals.length && !this.intro) { this.intro = { tick: f.tick, plan: null, shown: false, open: false }; this.box.dataset.story = 'intro'; }
     else if (f.phase === 'ready' && f.et && was !== 'goal') { this.words({ big: '연장전', small: '먼저 넣으면 승리' }, 'extra'); this.cutAt = now; this.extra(f, now); }
     if (f.phase === 'goal') this.begin(f);
     if (f.phase === 'pens') { this.quiet(); this.cutAt = now; }
@@ -284,7 +286,7 @@ class Show {
   enter(f, now) {
     const g = this.intro, t = (f.tick - g.tick) / TICK_HZ, kick = STOPS.start - TIMES.kick, calm = this.reduced(), names = calm ? [0.05, CALM_S - 0.4] : [TIMES.names, TIMES.end], el = this.$('.sh-in');
     if (f.soon || t >= kick) {
-      if (!calm && (this.cutAt === null || Math.abs(this.cutAt - now) > 60)) this.cutAt = now;
+      if (!calm && (f.soon || this.cutAt === null || Math.abs(this.cutAt - now) > 60)) this.cutAt = now;
       this.entered(); return f;
     }
     if (!g.plan) {
@@ -295,6 +297,8 @@ class Show {
     if (g.shown && t > names[1]) el.classList.add('is-out');
     // (motion reduced: the men stand at their places from the beginning, the teams are named, and then it is quiet until the whistle)
     if (calm) { if (t < CALM_S) return { ...f, story: 1, cam: this.view.home(f) }; if (this.box.dataset.story) { delete this.box.dataset.story; this.ask(); } return f; }
+    // (the picture opens as every cut does, the men on their way already and every face there)
+    if (!g.open) { this.cutAt = now; g.open = !(t < COVER_S && this.view.waits && this.view.waits()); }
     if (kick - t <= WIPE_S) this.cut(now + (kick - t) * 1000);
     const men = menAt(g.plan, t);
     return { ...f, story: 1, gate: 1, cam: cameraAt(t, this.view.size()), players: men, looks: men.map((m, i) => ({ i, a: m.look, up: m.up, mood: m.mood })) };
@@ -666,7 +670,9 @@ class Show {
     const u = this.tried++, el = this.$('.sh-wipe'), st = this.$('.sh-strap'), kept = this.box.dataset.story;
     if (!u) this.title.write('replay');   // (its letters are fetched with it, long before the first goal)
     if (!u && st.hidden) { this.words(this.card(0, '선방'), 'try'); if (kept) this.box.dataset.story = kept; else delete this.box.dataset.story; st.style.animation = 'none'; st.style.opacity = '.01'; }
-    if (u < 3 && this.cutAt === null) { if (!this.reduced()) { el.style.transform = `translateX(${20 + 30 * u}%) skewX(-16deg)`; el.style.opacity = '.01'; this.title.rehearse(); } return true; }
+    // (before a match the blade stands over the stage itself: only the words are left to try)
+    const calm = this.reduced(), there = !!this.intro && !calm;
+    if (u < 3 && (there || this.cutAt === null)) { if (!calm) { if (!there) { el.style.transform = `translateX(${20 + 30 * u}%) skewX(-16deg)`; el.style.opacity = '.01'; } this.title.rehearse(); } return !there; }
     this.tried = 9; this.park(el); this.title.put(null); if (st.dataset.kind === 'try') { this.off('.sh-strap'); delete st.dataset.kind; } st.style.animation = st.style.opacity = ''; return false;
   }
 

@@ -74,11 +74,11 @@ const colOf = (i) => i % COLS, rowOf = (i) => Math.floor(i / COLS);
 const MOST = 20;
 
 const sheet = (w, h) => { const c = document.createElement('canvas'); c.width = Math.round(w); c.height = Math.round(h); return c; };
-const jobs = [], idle = []; let busy = false;
-/** Work that may wait: one piece after the other, each in a moment of its own, so that no picture of the match comes late; last = after all that is not. */
-function later(fn, last = false) {
-  (last ? idle : jobs).push(fn); if (busy) return; busy = true;
-  const go = () => { const f = jobs.shift() || idle.shift(); try { if (f) f(); } catch (err) { console.error('[heads]', err); } if (jobs.length || idle.length) setTimeout(go, 4); else busy = false; };
+const jobs = [], fronts = [], idle = []; let busy = false;
+/** Work that may wait: one piece after the other, each in a moment of its own (of the heads themselves as many as fit into 3 ms), so that no picture of the match comes late; last = after all that is not, front = between the two (frontHeads). */
+function later(fn, last = false, front = false) {
+  (last ? idle : front ? fronts : jobs).push(fn); if (busy) return; busy = true;
+  const go = () => { const t = performance.now(); do { const f = jobs.shift() || fronts.shift() || idle.shift(); try { if (f) f(); } catch (err) { console.error('[heads]', err); } } while (jobs.length && performance.now() - t < 3); if (jobs.length || fronts.length || idle.length) setTimeout(go, 4); else busy = false; };
   setTimeout(go, 0);
 }
 /**
@@ -423,8 +423,8 @@ export function frontHeads(people) {
     const h = headOf(person); if (!h || h.mid) continue;
     const mid = h.mid = { s: 1, pic: null, made: [], at: null, cells: [] }, rows = [], it = loadFace(person, 'turn', (ok) => {
       if (!ok || !isSheet(it.img)) return; const w = it.img.naturalWidth, high = it.img.naturalHeight / ROWS;
-      for (const i of FRONT) later(() => { if (h.mid !== mid) return; const y = rowOf(i); if (!rows[y]) { rows[y] = sheet(w, high); rows[y].getContext('2d').drawImage(it.img, 0, -y * high); } mid.cells[i] = bake(rows[y], 1, 0.12, i); });
-      later(() => { rows.length = 0; });
+      for (const i of FRONT) later(() => { if (h.mid !== mid) return; const y = rowOf(i); if (!rows[y]) { rows[y] = sheet(w, high); rows[y].getContext('2d').drawImage(it.img, 0, -y * high); } mid.cells[i] = bake(rows[y], 1, 0.12, i); }, false, true);
+      later(() => { rows.length = 0; }, false, true);
     });
   }
 }

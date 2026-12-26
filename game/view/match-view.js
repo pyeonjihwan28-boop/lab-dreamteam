@@ -21,7 +21,7 @@ import { Closeups, kitOf, sheetOf } from './closeup.js';
 import { FRAMES } from './direct.js';
 import { BALL_PX, KY, MAN, SHADE_W, drawBall, drawMan, inksOf, shadeMan, shadowsAt } from './figure.js';
 import { pitchLines } from './ground.js';
-import { frontHeads, headFrame, headOf, isSharp, sharpHead } from './heads.js';
+import { frontHeads, headComing, headFrame, headOf, isSharp, sharpHead } from './heads.js';
 import { createScenery } from './scenery.js';
 
 /** The shirts, mine and the rival's, when nobody says otherwise. figure.js KIT knows what else belongs to an id. */
@@ -314,6 +314,8 @@ class MatchView {
   soon(i, zoom) { const m = this.actors.men[i]; if (m && m.who && zoom > 0) sharpHead(m.who, (m.u * this.k0 * this.dpr) / zoom); }
   /** These men will be seen from the front and from near, all of them (lineup.js): their faces are made ready, the first ones first; nobody: they are let go again. */
   fronts(men) { frontHeads(men.map((i) => this.whoIs(i)).filter(Boolean)); }
+  /** Somebody's head is still on its way: until it is here he is drawn without his face. */
+  waits() { return this.actors.men.some((m) => m.who && headComing(m.who)); }
   /** The middle of the head of man i as drawn. */
   headOf(i) { const j = this.actors.men[i].j; return { x: j.x[3], y: j.y[3] }; }
   /** From the pitch to the box (px). */

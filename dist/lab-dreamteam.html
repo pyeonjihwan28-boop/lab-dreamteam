@@ -34468,11 +34468,11 @@ const colOf = (i) => i % COLS, rowOf = (i) => Math.floor(i / COLS);
 const MOST = 20;
 
 const sheet = (w, h) => { const c = document.createElement('canvas'); c.width = Math.round(w); c.height = Math.round(h); return c; };
-const jobs = [], idle = []; let busy = false;
-/** Work that may wait: one piece after the other, each in a moment of its own, so that no picture of the match comes late; last = after all that is not. */
-function later(fn, last = false) {
-  (last ? idle : jobs).push(fn); if (busy) return; busy = true;
-  const go = () => { const f = jobs.shift() || idle.shift(); try { if (f) f(); } catch (err) { console.error('[heads]', err); } if (jobs.length || idle.length) setTimeout(go, 4); else busy = false; };
+const jobs = [], fronts = [], idle = []; let busy = false;
+/** Work that may wait: one piece after the other, each in a moment of its own (of the heads themselves as many as fit into 3 ms), so that no picture of the match comes late; last = after all that is not, front = between the two (frontHeads). */
+function later(fn, last = false, front = false) {
+  (last ? idle : front ? fronts : jobs).push(fn); if (busy) return; busy = true;
+  const go = () => { const t = performance.now(); do { const f = jobs.shift() || fronts.shift() || idle.shift(); try { if (f) f(); } catch (err) { console.error('[heads]', err); } } while (jobs.length && performance.now() - t < 3); if (jobs.length || fronts.length || idle.length) setTimeout(go, 4); else busy = false; };
   setTimeout(go, 0);
 }
 /**
@@ -34817,8 +34817,8 @@ function frontHeads(people) {
     const h = headOf(person); if (!h || h.mid) continue;
     const mid = h.mid = { s: 1, pic: null, made: [], at: null, cells: [] }, rows = [], it = loadFace(person, 'turn', (ok) => {
       if (!ok || !isSheet(it.img)) return; const w = it.img.naturalWidth, high = it.img.naturalHeight / ROWS;
-      for (const i of FRONT) later(() => { if (h.mid !== mid) return; const y = rowOf(i); if (!rows[y]) { rows[y] = sheet(w, high); rows[y].getContext('2d').drawImage(it.img, 0, -y * high); } mid.cells[i] = bake(rows[y], 1, 0.12, i); });
-      later(() => { rows.length = 0; });
+      for (const i of FRONT) later(() => { if (h.mid !== mid) return; const y = rowOf(i); if (!rows[y]) { rows[y] = sheet(w, high); rows[y].getContext('2d').drawImage(it.img, 0, -y * high); } mid.cells[i] = bake(rows[y], 1, 0.12, i); }, false, true);
+      later(() => { rows.length = 0; }, false, true);
     });
   }
 }
@@ -35991,7 +35991,7 @@ __def("./version.js", function () {
 'use strict';
 // version.js - written by tools/stamp-version.mjs; do not edit by hand. The version of the files in game/
 // (update.js compares it with version.json on the server).
-const VERSION = 'ecbfd50c5b47';
+const VERSION = '5e573d78de9b';
 
 return { VERSION };
 });
@@ -39859,7 +39859,7 @@ const { Closeups, kitOf, sheetOf } = __req("./view/closeup.js");
 const { FRAMES } = __req("./view/direct.js");
 const { BALL_PX, KY, MAN, SHADE_W, drawBall, drawMan, inksOf, shadeMan, shadowsAt } = __req("./view/figure.js");
 const { pitchLines } = __req("./view/ground.js");
-const { frontHeads, headFrame, headOf, isSharp, sharpHead } = __req("./view/heads.js");
+const { frontHeads, headComing, headFrame, headOf, isSharp, sharpHead } = __req("./view/heads.js");
 const { createScenery } = __req("./view/scenery.js");
 
 /** The shirts, mine and the rival's, when nobody says otherwise. figure.js KIT knows what else belongs to an id. */
@@ -40152,6 +40152,8 @@ class MatchView {
   soon(i, zoom) { const m = this.actors.men[i]; if (m && m.who && zoom > 0) sharpHead(m.who, (m.u * this.k0 * this.dpr) / zoom); }
   /** These men will be seen from the front and from near, all of them (lineup.js): their faces are made ready, the first ones first; nobody: they are let go again. */
   fronts(men) { frontHeads(men.map((i) => this.whoIs(i)).filter(Boolean)); }
+  /** Somebody's head is still on its way: until it is here he is drawn without his face. */
+  waits() { return this.actors.men.some((m) => m.who && headComing(m.who)); }
   /** The middle of the head of man i as drawn. */
   headOf(i) { const j = this.actors.men[i].j; return { x: j.x[3], y: j.y[3] }; }
   /** From the pitch to the box (px). */
@@ -46469,6 +46471,8 @@ const CHIP_S = 1.4;
 const HANDS_S = 0.45;
 /** Before the first whistle with motion reduced: so long (s) the teams are named. */
 const CALM_S = 3.4;
+/** ... and without: the blade of the cut stands over the stage until the faces of all fourteen are here, so long (s) at the most. */
+const COVER_S = 0.9;
 /** The best man is seen from so much nearer than the others at the end. */
 const CLOSER = 0.74;
 
@@ -46687,7 +46691,7 @@ class Show {
       this.goal = null; this.tape.clear(); this.quiet();
     }
     if (was === 'ready') this.entered();
-    if (f.phase === 'ready' && !f.clock && !f.goals.length && !this.intro) { this.intro = { tick: f.tick, plan: null, shown: false }; this.box.dataset.story = 'intro'; }
+    if (f.phase === 'ready' && !f.clock && !f.goals.length && !this.intro) { this.intro = { tick: f.tick, plan: null, shown: false, open: false }; this.box.dataset.story = 'intro'; }
     else if (f.phase === 'ready' && f.et && was !== 'goal') { this.words({ big: '연장전', small: '먼저 넣으면 승리' }, 'extra'); this.cutAt = now; this.extra(f, now); }
     if (f.phase === 'goal') this.begin(f);
     if (f.phase === 'pens') { this.quiet(); this.cutAt = now; }
@@ -46716,7 +46720,7 @@ class Show {
   enter(f, now) {
     const g = this.intro, t = (f.tick - g.tick) / TICK_HZ, kick = STOPS.start - TIMES.kick, calm = this.reduced(), names = calm ? [0.05, CALM_S - 0.4] : [TIMES.names, TIMES.end], el = this.$('.sh-in');
     if (f.soon || t >= kick) {
-      if (!calm && (this.cutAt === null || Math.abs(this.cutAt - now) > 60)) this.cutAt = now;
+      if (!calm && (f.soon || this.cutAt === null || Math.abs(this.cutAt - now) > 60)) this.cutAt = now;
       this.entered(); return f;
     }
     if (!g.plan) {
@@ -46727,6 +46731,8 @@ class Show {
     if (g.shown && t > names[1]) el.classList.add('is-out');
     // (motion reduced: the men stand at their places from the beginning, the teams are named, and then it is quiet until the whistle)
     if (calm) { if (t < CALM_S) return { ...f, story: 1, cam: this.view.home(f) }; if (this.box.dataset.story) { delete this.box.dataset.story; this.ask(); } return f; }
+    // (the picture opens as every cut does, the men on their way already and every face there)
+    if (!g.open) { this.cutAt = now; g.open = !(t < COVER_S && this.view.waits && this.view.waits()); }
     if (kick - t <= WIPE_S) this.cut(now + (kick - t) * 1000);
     const men = menAt(g.plan, t);
     return { ...f, story: 1, gate: 1, cam: cameraAt(t, this.view.size()), players: men, looks: men.map((m, i) => ({ i, a: m.look, up: m.up, mood: m.mood })) };
@@ -47098,7 +47104,9 @@ class Show {
     const u = this.tried++, el = this.$('.sh-wipe'), st = this.$('.sh-strap'), kept = this.box.dataset.story;
     if (!u) this.title.write('replay');   // (its letters are fetched with it, long before the first goal)
     if (!u && st.hidden) { this.words(this.card(0, '선방'), 'try'); if (kept) this.box.dataset.story = kept; else delete this.box.dataset.story; st.style.animation = 'none'; st.style.opacity = '.01'; }
-    if (u < 3 && this.cutAt === null) { if (!this.reduced()) { el.style.transform = `translateX(${20 + 30 * u}%) skewX(-16deg)`; el.style.opacity = '.01'; this.title.rehearse(); } return true; }
+    // (before a match the blade stands over the stage itself: only the words are left to try)
+    const calm = this.reduced(), there = !!this.intro && !calm;
+    if (u < 3 && (there || this.cutAt === null)) { if (!calm) { if (!there) { el.style.transform = `translateX(${20 + 30 * u}%) skewX(-16deg)`; el.style.opacity = '.01'; } this.title.rehearse(); } return !there; }
     this.tried = 9; this.park(el); this.title.put(null); if (st.dataset.kind === 'try') { this.off('.sh-strap'); delete st.dataset.kind; } st.style.animation = st.style.opacity = ''; return false;
   }
 
@@ -47207,7 +47215,7 @@ class Show {
   }
 }
 
-return { GOAL_S, END_S, TOLD_S, HANDS_S, CALM_S, placeName, powerOf, starOf, goalWord, manWord, HAND_WAYS, goalHands, CELE_CAM, PUSH_IN_S, POV_FROM, AGAIN_RATE, LAB_RATE, AGAIN_S, RAMP_S, ramp, STORY_FACES, FACE_IN_S, DUSK_S, POV_NET, pushIn, goalGesture, createShow };
+return { GOAL_S, END_S, TOLD_S, HANDS_S, CALM_S, COVER_S, placeName, powerOf, starOf, goalWord, manWord, HAND_WAYS, goalHands, CELE_CAM, PUSH_IN_S, POV_FROM, AGAIN_RATE, LAB_RATE, AGAIN_S, RAMP_S, ramp, STORY_FACES, FACE_IN_S, DUSK_S, POV_NET, pushIn, goalGesture, createShow };
 });
 
 // ---- ./view/tape.js ----
