@@ -11,23 +11,23 @@ import { buildDB } from '../game/data.js';
 const at = (p) => new URL(`../game/${p}`, import.meta.url);
 const cards = buildDB().cards;
 
-test('28 players, two pictures each, all there, none left over, light', () => {
+test('the players who agreed, two pictures each, all there, none left over, light', () => {
   const named = [];
-  assert.equal(Object.keys(MEN).length, 28);
   for (const [id, e] of Object.entries(MEN)) for (const [k, tag] of [['big', 'b'], ['small', 's']]) {
     assert.match(e[k], new RegExp(`^men/${id}-${tag}-[0-9a-f]{6}\\.webp$`));
     assert.ok(existsSync(at(e[k])), e[k]);
     assert.ok(statSync(at(e[k])).size < (k === 'big' ? 110e3 : 25e3), `${e[k]} is heavy`);
     named.push(e[k].slice(4));
   }
-  assert.deepEqual(readdirSync(at('men')).sort(), named.sort());
+  assert.deepEqual(existsSync(at('men')) ? readdirSync(at('men')).sort() : [], named.sort());
 });
 
-test('every card shows its own player, the figure stays at the right, texts as before', () => {
+test('every card of a player with a picture shows him, the figure stays at the right, texts as before', () => {
   assert.equal(cards.length, 84);
   for (const c of cards) {
     const u = manURL(c, 'big');
-    assert.ok(u, c.id);
+    assert.equal(!!u, c.person in MEN, c.id);
+    if (!u) { assert.ok(!cardHTML(c, { size: 'lg' }).includes('class="man"'), c.id); continue; }
     const h = cardHTML(c, { size: 'lg' });
     assert.ok(h.includes(`href="${u}"`), c.id);
     assert.equal((h.match(/class="man"/g) || []).length, 1);
