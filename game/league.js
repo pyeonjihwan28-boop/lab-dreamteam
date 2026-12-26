@@ -838,6 +838,8 @@ export function shootout(save) {
     kind: pk.k, def, roundName: run ? run.roundName : '', gf: pk.gf, ga: pk.ga,
     my: pk.my.slice(), op: pk.op.slice(), score: [sum01(pk.my), sum01(pk.op)],
     no: pk.my.length + 1, sudden: pk.my.length >= PK_ROUNDS,
+    // (2026-12-26: 'keep' = the player's kick of this pair is taken and the opponent's waits for the way the player's keeper goes, shootoutDive)
+    turn: pk.my.length > pk.op.length ? 'keep' : 'kick',
   };
 }
 
@@ -887,22 +889,45 @@ function kickOf(aim, dive, rng) {
  * { ok: true, aim, dive (their keeper), miss (wide), goal, opp: { aim, dive (my keeper), miss, goal } | null, score: [mine, theirs],
  *   done, state (shootout) | null, final (the settled match, as playStadium / playCupRound return it) | null }.
  */
-export function shootoutKick(save, aim, rng = Math.random, now) {
+export function shootoutKick(save, aim, rng = Math.random, now, opts = null) {
   const p = pkOf(save);
   if (!p) return { ok: false, reason: '진행 중인 승부차기가 없어요' };
   const { pk } = p;
+  if (pk.my.length > pk.op.length) return { ok: false, reason: '키퍼가 막을 방향을 골라 주세요' };
   const pick = typeof aim === 'number' ? aim : typeof aim === 'string' && aim.trim() !== '' ? Number(aim) : NaN;
   if (pick !== 0 && pick !== 1 && pick !== 2) return { ok: false, reason: '방향을 골라 주세요' };
   const mine = kickOf(pick, side3(rand(rng)), rng);
   pk.my.push(mine.goal ? 1 : 0);
   let res = pkDecided(pk);
   let opp = null;
-  if (!res) {
+  // (opts.hold: the opponent's kick of the pair is not played here - the player chooses the way of his keeper first, shootoutDive.
+  //  The owner, 2026-12-26: "키퍼도 방향 설정해서 막을수 잇게". Without it both kicks are played at once, as before)
+  if (!res && !(opts && opts.hold === true)) {
     opp = kickOf(side3(rand(rng)), side3(rand(rng)), rng);
     pk.op.push(opp.goal ? 1 : 0);
     res = pkDecided(pk);
   }
   const out = { ok: true, aim: mine.aim, dive: mine.dive, miss: mine.miss, goal: mine.goal, opp, score: [sum01(pk.my), sum01(pk.op)], done: !!res, state: null, final: null };
+  if (res) out.final = settlePk(save, p, res, now);
+  else out.state = shootout(save);
+  return out;
+}
+/**
+ * The opponent's kick of a pair whose first kick was taken with opts.hold: the player's keeper goes `dive` (0 left / 1 centre / 2 right, the same ways as an aim:
+ * he holds the kick that comes his way). { ok: false, reason } when no such kick waits or with a bad way; else
+ * { ok: true, aim (theirs), dive, miss, goal, score: [mine, theirs], done, state | null, final | null }.
+ */
+export function shootoutDive(save, dive, rng = Math.random, now) {
+  const p = pkOf(save);
+  if (!p) return { ok: false, reason: '진행 중인 승부차기가 없어요' };
+  const { pk } = p;
+  if (pk.my.length <= pk.op.length) return { ok: false, reason: '먼저 찰 방향을 골라 주세요' };
+  const pick = typeof dive === 'number' ? dive : typeof dive === 'string' && dive.trim() !== '' ? Number(dive) : NaN;
+  if (pick !== 0 && pick !== 1 && pick !== 2) return { ok: false, reason: '방향을 골라 주세요' };
+  const opp = kickOf(side3(rand(rng)), pick, rng);
+  pk.op.push(opp.goal ? 1 : 0);
+  const res = pkDecided(pk);
+  const out = { ok: true, aim: opp.aim, dive: opp.dive, miss: opp.miss, goal: opp.goal, score: [sum01(pk.my), sum01(pk.op)], done: !!res, state: null, final: null };
   if (res) out.final = settlePk(save, p, res, now);
   else out.state = shootout(save);
   return out;
@@ -926,14 +951,18 @@ export function shootoutOdds(save) {
     }
     return sum;
   };
-  const ones = (n, k) => Array.from({ length: n }, (_, i) => (i < k ? 1 : 0)), n = Math.round(100 * win(p.pk.my.length, sum01(p.pk.my), sum01(p.pk.op)));
+  const ones = (n, k) => Array.from({ length: n }, (_, i) => (i < k ? 1 : 0)), A = p.pk.op.length, M = sum01(p.pk.my), O = sum01(p.pk.op);
+  // (when only the opponent's kick of the pair is left - the player chooses his keeper's way first - the chance is taken from after that kick)
+  const whole = p.pk.my.length > A ? [[O + 1, theirs], [O, 1 - theirs]].reduce((n, [y, p2]) => { const r = pkDecided({ my: ones(A + 1, M), op: ones(A + 1, y), seed: p.pk.seed }); return n + p2 * (r ? (r === 'W' ? 1 : 0) : win(A + 1, M, y)); }, 0) : win(A, M, O);
+  const n = Math.round(100 * whole);
   return { kick: Math.round(100 * mine), theirs: Math.round(100 * theirs), win: Math.max(1, Math.min(99, n)) };
 }
 /** Plays the waiting shootout to its end with random aims (tests, and a way out for a screen that cannot show it): the settled match or null. */
 export function autoShootout(save, rng = Math.random, now) {
   for (let i = 0; i < PK_MAX + 2; i++) {
-    if (!shootout(save)) return null;
-    const r = shootoutKick(save, Math.min(2, Math.floor(rand(rng) * 3)), rng, now);
+    const st = shootout(save);
+    if (!st) return null;
+    const r = st.turn === 'keep' ? shootoutDive(save, side3(rand(rng)), rng, now) : shootoutKick(save, Math.min(2, Math.floor(rand(rng) * 3)), rng, now);
     if (!r.ok) return null;
     if (r.done) return r.final;
   }

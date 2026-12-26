@@ -694,7 +694,7 @@ check('승부차기: a level tournament round waits for the player\'s kicks, sur
   await sleep(10);
   const st1 = t.stored();
   assert.equal(st1.league.pk.my.length, 1, 'my kick is stored');
-  assert.equal(st1.league.pk.op.length, 1, 'and the opponent\'s kick of the pair');
+  assert.equal(st1.league.pk.op.length, 0, 'the opponent\'s kick of the pair waits for the way of my keeper (2026-12-26: "키퍼도 방향 설정해서 막을수 잇게")');
   assert.ok([...t.d.querySelectorAll('.st-pk-aim [data-aim]')].every((b) => b.disabled));
   assert.equal(st1.league.stat.p, 0, 'the match is not booked yet');
   // leave and come back mid-shootout: it is still there, with the kicks taken
@@ -702,7 +702,10 @@ check('승부차기: a level tournament round waits for the player\'s kicks, sur
   t.click('#tile-stadium'); await sleep(40);
   assert.ok(t.$('#st-pk-box'));
   assert.equal(t.d.querySelectorAll('#st-pk-my i.is-goal, #st-pk-my i.is-miss').length, 1);
-  assert.match(t.$('#st-pk-say').textContent, /2번째 킥/);
+  assert.match(t.$('#st-pk-say').textContent, /상대 1번째 킥 · 막을 방향을 골라 주세요/);
+  assert.equal(t.d.querySelectorAll('.st-pk-aim.is-keep [data-aim]').length, 3);
+  t.click('#st-pk-2'); await sleep(10);
+  assert.equal(t.stored().league.pk.op.length, 1, 'the opponent\'s kick is stored at once');
   t.close();
   // a reload with the fast setting: kick to the end
   const t2 = await boot(st1);

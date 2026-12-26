@@ -511,8 +511,8 @@ function normOnline(raw, teamOk) {
 
 /**
  * The shootout that waits: { k: 's' | 'x' | 'c' | 'o', id, at, formation, ids, seed, opp, gf, ga, fee, my: [0 | 1], op: [0 | 1] }
- * (+ bx: true for the 베스트 VII) or null. gf = ga (it was level); `my` and `op` are equally long (kicks are stored
- * in pairs). A tournament's shootout needs its run (`run`: the normalized run), an 온라인 토너먼트's its run (`on`).
+ * (+ bx: true for the 베스트 VII) or null. gf = ga (it was level); `my` and `op` are equally long, or `my` one longer (kicks are stored
+ * in pairs; between the two kicks of a pair the opponent's waits for the way of the player's keeper). A tournament's shootout needs its run (`run`: the normalized run), an 온라인 토너먼트's its run (`on`).
  */
 const PK_KICKS_MAX = 30;
 function normPk(raw, teamOk, run, on) {
@@ -536,9 +536,9 @@ function normPk(raw, teamOk, run, on) {
   // kicks come in pairs (the player's, then the opponent's): a stored half pair is dropped
   let my = kicks(get(raw, 'my'));
   let op = kicks(get(raw, 'op'));
-  const n = Math.min(my.length, op.length);
-  my = my.slice(0, n);
-  op = op.slice(0, n);
+  // (equally long, or mine one longer: since 2026-12-26 the opponent's kick of a pair waits for the way the player's keeper goes, league.js shootoutDive)
+  op = op.slice(0, my.length);
+  my = my.slice(0, op.length + 1);
   const out = {
     k, id, at: int(get(raw, 'at'), 0, 0, COUNT_MAX), formation: String(formation), ids,
     seed: int(get(raw, 'seed'), 0, 0, 0xffffffff), opp, gf, ga: gf, fee: int(get(raw, 'fee'), 0, 0, COUNT_MAX), my, op,

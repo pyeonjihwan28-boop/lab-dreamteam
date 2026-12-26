@@ -905,6 +905,17 @@ test('승부차기: a level knockout waits for the player\'s kicks; five each th
   assert.equal(k1.done, false); assert.equal(k1.state.no, 2); assert.equal(k1.final, null);
   assert.equal(JSON.stringify(L.migrate(JSON.parse(JSON.stringify(s)))), JSON.stringify(s));
 
+  // (2026-12-26, "키퍼도 방향 설정해서 막을수 잇게") with hold my kick alone is played; the opponent's waits for the way of my keeper, and he holds what comes his way
+  { const h = clone(s1); assert.equal(G.shootout(h).turn, 'kick'); assert.equal(G.shootoutDive(h, 1, seeded(2), NOW).ok, false);
+    const a = G.shootoutKick(h, 2, seeded(5), NOW, { hold: true }); assert.equal(a.ok, true); assert.equal(a.opp, null); assert.equal(a.state.turn, 'keep');
+    assert.equal(h.league.pk.my.length, 1); assert.equal(h.league.pk.op.length, 0); assert.equal(G.shootoutKick(h, 1, seeded(2), NOW).ok, false);
+    assert.equal(JSON.stringify(L.migrate(JSON.parse(JSON.stringify(h)))), JSON.stringify(h)); assert.ok(G.shootoutOdds(h).win >= 1);
+    for (const bad of [3, -1, 'x', null]) assert.equal(G.shootoutDive(h, bad, seeded(1), NOW).ok, false);
+    const d = G.shootoutDive(h, 0, seeded(7), NOW); assert.equal(d.ok, true); assert.equal(d.dive, 0); assert.equal(d.goal, !d.miss && d.aim !== 0);
+    assert.deepEqual(h.league.pk.op, [d.goal ? 1 : 0]); assert.equal(d.state.turn, 'kick'); assert.equal(d.state.no, 2);
+    let held = 0, n = 0; for (let i = 1; i <= 300; i++) { const t = clone(s1); G.shootoutKick(t, 1, seeded(i), NOW, { hold: true }); if (!G.shootout(t)) continue; const r = G.shootoutDive(t, i % 3, seeded(i * 7), NOW); n += 1; if (!r.goal && !r.miss) { held += 1; assert.equal(r.aim, i % 3); } }
+    assert.ok(held > n * 0.2 && held < n * 0.5, `held ${held} of ${n}`);
+    const e = clone(s1); G.shootoutKick(e, 0, seeded(3), NOW, { hold: true }); const fin = G.autoShootout(e, seeded(9), NOW); assert.ok(fin && fin.ok); assert.equal(e.league.pk, null); }
   // every way it can go, over many seeds: decided as early as it can be, never a level end, booked like any round
   let wins = 0, losses = 0, sudden = 0, early = 0, goalsMine = 0, goalsOpp = 0, kicksMine = 0, kicksOpp = 0;
   for (let n = 1; n <= 400; n++) {
@@ -1008,7 +1019,11 @@ test('승부차기: a level knockout waits for the player\'s kicks; five each th
   }
   assert.equal(L.migrate({ ...j, league: { ...j.league, run: null } }).league.pk, null, 'a tournament shootout without its run');
   const half = L.migrate({ ...j, league: { ...j.league, pk: { ...j.league.pk, my: [1, 0, 1], op: [1, 'x'] } } }).league.pk;
-  assert.deepEqual([half.my, half.op], [[1, 0], [1, 0]], 'kicks are kept in pairs');
+  assert.deepEqual([half.my, half.op], [[1, 0, 1], [1, 0]], 'kicks are kept in pairs, or mine one more: the opponent\'s waits for my keeper (2026-12-26)');
+  const more = L.migrate({ ...j, league: { ...j.league, pk: { ...j.league.pk, my: [1, 0, 1, 1], op: [1, 0, 1, 1, 0] } } }).league.pk;
+  assert.deepEqual([more.my, more.op], [[1, 0, 1, 1], [1, 0, 1, 1]], 'never more of theirs than of mine');
+  const long = L.migrate({ ...j, league: { ...j.league, pk: { ...j.league.pk, my: [1, 0, 1, 1], op: [1] } } }).league.pk;
+  assert.deepEqual([long.my, long.op], [[1, 0], [1]], 'and of mine one more at most');
 });
 
 // ---------------------------------------------------------------------------

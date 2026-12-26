@@ -1266,7 +1266,9 @@ class Screen {
     if (!box || !st) return;
     const r = this.res;
     const oppName = r && r.opp ? r.opp.short : '상대';
-    const line = say || `${st.sudden ? '서든데스 · ' : ''}${st.no}번째 킥 · 찰 방향을 골라 주세요`;
+    // (2026-12-26, the owner's "키퍼도 방향 설정해서 막을수 잇게": after the player's kick the same three buttons ask which way his keeper goes for the opponent's kick of the pair)
+    const keep = st.turn === 'keep';
+    const line = say || (keep ? `상대 ${st.op.length + 1}번째 킥 · 막을 방향을 골라 주세요` : `${st.sudden ? '서든데스 · ' : ''}${st.no}번째 킥 · 찰 방향을 골라 주세요`);
     // the picture of the match, kept from kick to kick; where nothing can be drawn the goal from the front (then the aims are left and right)
     const kept = this.pens && this.pens.el, seen = !!kept || (this.pens === undefined && !!document.createElement('canvas').getContext && !!window.CanvasRenderingContext2D);
     // (2026-12-26: the picture is seen through the kicker's eyes, reel.js stand - so the ways are left and right there too. Only with motion reduced it is still the picture from above, with up and down)
@@ -1281,15 +1283,15 @@ class Screen {
       </div>
       <div class="st-pk-scene${seen ? ' is-film' : ''}" id="st-pk-scene">${seen ? '' : goalSceneSVG()}</div>
       <p class="st-pk-say" id="st-pk-say" role="status" aria-live="polite">${esc(line)}</p>
-      <div class="st-pk-aim" role="group" aria-label="슛 방향">
+      <div class="st-pk-aim${keep ? ' is-keep' : ''}" role="group" aria-label="${keep ? '막을 방향' : '슛 방향'}">
         ${aims.map(([name, mark, turn], i) => `<button type="button" id="st-pk-${i}" class="btn btn-primary" data-act="pk" data-aim="${i}">${mark ? `<i class="st-pk-to"${turn ? ` style="rotate:${turn}deg"` : ''}>${ic(mark, 18)}</i>` : ''}<span>${name}</span></button>`).join('\n        ')}
       </div>
-      <p class="st-hint">방향을 골라 차기 · 5번씩, 동점이면 한 번씩 더</p>
+      <p class="st-hint">${keep ? '상대가 차는 쪽으로 뛰면 막아요 · 키퍼 눈으로 본 방향' : '방향을 골라 차기 · 5번씩, 동점이면 한 번씩 더'}</p>
     </div>`;
     const scene = this.$('#st-pk-scene');
     if (kept) scene.append(kept);
     else if (seen) this.pens = this.reelFor(scene);
-    if (this.pens) this.pens.stand(0, st.my.length); else if (seen) { this.pens = null; this.drawShootout(say); } else prepGoalScene(box);
+    if (this.pens) this.pens.stand(keep ? 1 : 0, keep ? st.op.length : st.my.length); else if (seen) { this.pens = null; this.drawShootout(say); } else prepGoalScene(box);
   }
 
   /** The picture of the 승부차기 goes. */
@@ -1301,9 +1303,11 @@ class Screen {
     const app = this.app;
     const box = this.$('#st-pk-box');
     if (!box) return;
+    const now0 = G.shootout(app.save);
+    if (now0 && now0.turn === 'keep') { this.keep(aim); return; }
     this.busy = true;
     try {
-      const out = G.shootoutKick(app.save, aim, Math.random, app.now());
+      const out = G.shootoutKick(app.save, aim, Math.random, app.now(), { hold: true });
       if (!out.ok) { this.sfx('error'); app.toast(out.reason, { kind: 'bad' }); this.res = null; this.draw(); return; }
       try { app.store.save(app.save); } catch (err) { console.error('[stadium] store.save', err); }
       this.dirty = true;
@@ -1351,6 +1355,41 @@ class Screen {
         this.drawMatch();
         return;
       }
+      this.drawShootout();
+      const first = this.$('#st-pk-1');
+      if (first) { try { first.focus({ preventScroll: true }); } catch (err) { /* ignore */ } }
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  /** The opponent's kick of the pair: the player's keeper goes `dive`; stored before anything moves. */
+  async keep(dive) {
+    if (this.busy) return;
+    const app = this.app, box = this.$('#st-pk-box');
+    if (!box) return;
+    this.busy = true;
+    try {
+      const out = G.shootoutDive(app.save, dive, Math.random, app.now());
+      if (!out.ok) { this.sfx('error'); app.toast(out.reason, { kind: 'bad' }); this.draw(); return; }
+      try { app.store.save(app.save); } catch (err) { console.error('[stadium] store.save', err); }
+      this.dirty = true;
+      const still = !!app.reducedMotion || app.fast === true;
+      const wait = (ms) => new Promise((done) => { if (still) done(); else this.later(done, ms); });
+      const say = (text, cls) => { const el = this.$('#st-pk-say'); if (el) { el.textContent = text; el.className = `st-pk-say${cls ? ` ${cls}` : ''}`; } };
+      box.querySelectorAll('[data-aim]').forEach((b) => { b.disabled = true; if (Number(b.dataset.aim) === dive) b.classList.add('is-aim'); });
+      this.sfx('click');
+      say('상대가 차요');
+      if (this.pens) await this.pens.kick(out, still); else { animateShot(box, out, still); await wait(PK_T.shot); }
+      if (!this.root.isConnected) return;
+      this.sfx(out.goal ? 'tick' : 'save');
+      say(out.goal ? '상대 골' : out.miss ? '상대 킥이 빗나갔어요' : '막았어요!', out.goal ? 'is-miss' : 'is-goal');
+      const st1 = out.state || null, row = this.$('#st-pk-op'), num = this.$('#st-pk-o');
+      if (row && st1) row.innerHTML = pkDotsHTML(st1.op);
+      if (num) num.textContent = String(out.score[1]);
+      await wait(PK_T.end);
+      if (!this.root.isConnected) return;
+      if (out.done) { this.endPens(); this.res = out.final; this.revealed = true; this.drawMatch(); return; }
       this.drawShootout();
       const first = this.$('#st-pk-1');
       if (first) { try { first.focus({ preventScroll: true }); } catch (err) { /* ignore */ } }

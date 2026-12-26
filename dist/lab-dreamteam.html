@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="ko">
-<!-- 연구실 드림팀 · 한 파일 버전 (2026-12-25 빌드, game/ 에서 tools/build-single.mjs 로 생성). 이 파일만 열면 실행돼요. 저장은 이 브라우저에만 남아요. -->
+<!-- 연구실 드림팀 · 한 파일 버전 (2026-12-26 빌드, game/ 에서 tools/build-single.mjs 로 생성). 이 파일만 열면 실행돼요. 저장은 이 브라우저에만 남아요. -->
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -16885,8 +16885,8 @@ function normOnline(raw, teamOk) {
 
 /**
  * The shootout that waits: { k: 's' | 'x' | 'c' | 'o', id, at, formation, ids, seed, opp, gf, ga, fee, my: [0 | 1], op: [0 | 1] }
- * (+ bx: true for the 베스트 VII) or null. gf = ga (it was level); `my` and `op` are equally long (kicks are stored
- * in pairs). A tournament's shootout needs its run (`run`: the normalized run), an 온라인 토너먼트's its run (`on`).
+ * (+ bx: true for the 베스트 VII) or null. gf = ga (it was level); `my` and `op` are equally long, or `my` one longer (kicks are stored
+ * in pairs; between the two kicks of a pair the opponent's waits for the way of the player's keeper). A tournament's shootout needs its run (`run`: the normalized run), an 온라인 토너먼트's its run (`on`).
  */
 const PK_KICKS_MAX = 30;
 function normPk(raw, teamOk, run, on) {
@@ -16910,9 +16910,9 @@ function normPk(raw, teamOk, run, on) {
   // kicks come in pairs (the player's, then the opponent's): a stored half pair is dropped
   let my = kicks(get(raw, 'my'));
   let op = kicks(get(raw, 'op'));
-  const n = Math.min(my.length, op.length);
-  my = my.slice(0, n);
-  op = op.slice(0, n);
+  // (equally long, or mine one longer: since 2026-12-26 the opponent's kick of a pair waits for the way the player's keeper goes, league.js shootoutDive)
+  op = op.slice(0, my.length);
+  my = my.slice(0, op.length + 1);
   const out = {
     k, id, at: int(get(raw, 'at'), 0, 0, COUNT_MAX), formation: String(formation), ids,
     seed: int(get(raw, 'seed'), 0, 0, 0xffffffff), opp, gf, ga: gf, fee: int(get(raw, 'fee'), 0, 0, COUNT_MAX), my, op,
@@ -20985,6 +20985,8 @@ function shootout(save) {
     kind: pk.k, def, roundName: run ? run.roundName : '', gf: pk.gf, ga: pk.ga,
     my: pk.my.slice(), op: pk.op.slice(), score: [sum01(pk.my), sum01(pk.op)],
     no: pk.my.length + 1, sudden: pk.my.length >= PK_ROUNDS,
+    // (2026-12-26: 'keep' = the player's kick of this pair is taken and the opponent's waits for the way the player's keeper goes, shootoutDive)
+    turn: pk.my.length > pk.op.length ? 'keep' : 'kick',
   };
 }
 
@@ -21034,22 +21036,45 @@ function kickOf(aim, dive, rng) {
  * { ok: true, aim, dive (their keeper), miss (wide), goal, opp: { aim, dive (my keeper), miss, goal } | null, score: [mine, theirs],
  *   done, state (shootout) | null, final (the settled match, as playStadium / playCupRound return it) | null }.
  */
-function shootoutKick(save, aim, rng = Math.random, now) {
+function shootoutKick(save, aim, rng = Math.random, now, opts = null) {
   const p = pkOf(save);
   if (!p) return { ok: false, reason: '진행 중인 승부차기가 없어요' };
   const { pk } = p;
+  if (pk.my.length > pk.op.length) return { ok: false, reason: '키퍼가 막을 방향을 골라 주세요' };
   const pick = typeof aim === 'number' ? aim : typeof aim === 'string' && aim.trim() !== '' ? Number(aim) : NaN;
   if (pick !== 0 && pick !== 1 && pick !== 2) return { ok: false, reason: '방향을 골라 주세요' };
   const mine = kickOf(pick, side3(rand(rng)), rng);
   pk.my.push(mine.goal ? 1 : 0);
   let res = pkDecided(pk);
   let opp = null;
-  if (!res) {
+  // (opts.hold: the opponent's kick of the pair is not played here - the player chooses the way of his keeper first, shootoutDive.
+  //  The owner, 2026-12-26: "키퍼도 방향 설정해서 막을수 잇게". Without it both kicks are played at once, as before)
+  if (!res && !(opts && opts.hold === true)) {
     opp = kickOf(side3(rand(rng)), side3(rand(rng)), rng);
     pk.op.push(opp.goal ? 1 : 0);
     res = pkDecided(pk);
   }
   const out = { ok: true, aim: mine.aim, dive: mine.dive, miss: mine.miss, goal: mine.goal, opp, score: [sum01(pk.my), sum01(pk.op)], done: !!res, state: null, final: null };
+  if (res) out.final = settlePk(save, p, res, now);
+  else out.state = shootout(save);
+  return out;
+}
+/**
+ * The opponent's kick of a pair whose first kick was taken with opts.hold: the player's keeper goes `dive` (0 left / 1 centre / 2 right, the same ways as an aim:
+ * he holds the kick that comes his way). { ok: false, reason } when no such kick waits or with a bad way; else
+ * { ok: true, aim (theirs), dive, miss, goal, score: [mine, theirs], done, state | null, final | null }.
+ */
+function shootoutDive(save, dive, rng = Math.random, now) {
+  const p = pkOf(save);
+  if (!p) return { ok: false, reason: '진행 중인 승부차기가 없어요' };
+  const { pk } = p;
+  if (pk.my.length <= pk.op.length) return { ok: false, reason: '먼저 찰 방향을 골라 주세요' };
+  const pick = typeof dive === 'number' ? dive : typeof dive === 'string' && dive.trim() !== '' ? Number(dive) : NaN;
+  if (pick !== 0 && pick !== 1 && pick !== 2) return { ok: false, reason: '방향을 골라 주세요' };
+  const opp = kickOf(side3(rand(rng)), pick, rng);
+  pk.op.push(opp.goal ? 1 : 0);
+  const res = pkDecided(pk);
+  const out = { ok: true, aim: opp.aim, dive: opp.dive, miss: opp.miss, goal: opp.goal, score: [sum01(pk.my), sum01(pk.op)], done: !!res, state: null, final: null };
   if (res) out.final = settlePk(save, p, res, now);
   else out.state = shootout(save);
   return out;
@@ -21073,14 +21098,18 @@ function shootoutOdds(save) {
     }
     return sum;
   };
-  const ones = (n, k) => Array.from({ length: n }, (_, i) => (i < k ? 1 : 0)), n = Math.round(100 * win(p.pk.my.length, sum01(p.pk.my), sum01(p.pk.op)));
+  const ones = (n, k) => Array.from({ length: n }, (_, i) => (i < k ? 1 : 0)), A = p.pk.op.length, M = sum01(p.pk.my), O = sum01(p.pk.op);
+  // (when only the opponent's kick of the pair is left - the player chooses his keeper's way first - the chance is taken from after that kick)
+  const whole = p.pk.my.length > A ? [[O + 1, theirs], [O, 1 - theirs]].reduce((n, [y, p2]) => { const r = pkDecided({ my: ones(A + 1, M), op: ones(A + 1, y), seed: p.pk.seed }); return n + p2 * (r ? (r === 'W' ? 1 : 0) : win(A + 1, M, y)); }, 0) : win(A, M, O);
+  const n = Math.round(100 * whole);
   return { kick: Math.round(100 * mine), theirs: Math.round(100 * theirs), win: Math.max(1, Math.min(99, n)) };
 }
 /** Plays the waiting shootout to its end with random aims (tests, and a way out for a screen that cannot show it): the settled match or null. */
 function autoShootout(save, rng = Math.random, now) {
   for (let i = 0; i < PK_MAX + 2; i++) {
-    if (!shootout(save)) return null;
-    const r = shootoutKick(save, Math.min(2, Math.floor(rand(rng) * 3)), rng, now);
+    const st = shootout(save);
+    if (!st) return null;
+    const r = st.turn === 'keep' ? shootoutDive(save, side3(rand(rng)), rng, now) : shootoutKick(save, Math.min(2, Math.floor(rand(rng) * 3)), rng, now);
     if (!r.ok) return null;
     if (r.done) return r.final;
   }
@@ -22254,7 +22283,7 @@ function matchShareText(res) {
   }
 }
 
-return { relegationLine, leagueInfo, promoteNow, seasonNo, seasonName, afterSeason, seasonRank, syncSeason, seasonEndText, seasonInfo, seasonDue, seasonLog, finishedTeams, BESTXI_AT, halfPrize, BESTXI_HALVES, bestXITeam, entryTeams, openTeam, openTeamCount, teamPower, RIVAL_STARS, rivalStars, lockText, currentSpecial, countdownText, feeOf, lossAt, stadiumList, specialNow, bestXIDay, BESTXI_DAY_MSG, playStadium, oppFor, cupOppFor, trialMatch, PK_ROUNDS, PK_MAX, shootout, pendingMatch, shootoutKick, shootoutOdds, autoShootout, HAND_OPENS, HAND_WIN, HAND_LOSS, handEdge, handMatch, startHandMatch, handPlace, handKept, handBack, resumeHandMatch, finishHandMatch, forfeitHandMatch, handFriendly, finishHandFriendly, packWaitText, addWinPack, packSlots, openWinPack, cupOffers, cupRun, cupDay, cupList, refreshCup, startCup, playCupRound, xiTeam, playFriendly, REC_WIN, CUP_REC_WIN, winOdds, teamOdds, teamCupOdds, oppRange, recOvr, cupOdds, cupRec, duelRivals, duelRival, duelOffer, playDuel, liveDuelTeam, practiceTeam, startLiveDuel, liveDuelPending, finishLiveDuel, forfeitLiveDuel, onlineSeats, ONLINE_ME, onlineRun, onlineOffer, startOnline, playOnlineRound, leagueSummary, matchShareText };
+return { relegationLine, leagueInfo, promoteNow, seasonNo, seasonName, afterSeason, seasonRank, syncSeason, seasonEndText, seasonInfo, seasonDue, seasonLog, finishedTeams, BESTXI_AT, halfPrize, BESTXI_HALVES, bestXITeam, entryTeams, openTeam, openTeamCount, teamPower, RIVAL_STARS, rivalStars, lockText, currentSpecial, countdownText, feeOf, lossAt, stadiumList, specialNow, bestXIDay, BESTXI_DAY_MSG, playStadium, oppFor, cupOppFor, trialMatch, PK_ROUNDS, PK_MAX, shootout, pendingMatch, shootoutKick, shootoutDive, shootoutOdds, autoShootout, HAND_OPENS, HAND_WIN, HAND_LOSS, handEdge, handMatch, startHandMatch, handPlace, handKept, handBack, resumeHandMatch, finishHandMatch, forfeitHandMatch, handFriendly, finishHandFriendly, packWaitText, addWinPack, packSlots, openWinPack, cupOffers, cupRun, cupDay, cupList, refreshCup, startCup, playCupRound, xiTeam, playFriendly, REC_WIN, CUP_REC_WIN, winOdds, teamOdds, teamCupOdds, oppRange, recOvr, cupOdds, cupRec, duelRivals, duelRival, duelOffer, playDuel, liveDuelTeam, practiceTeam, startLiveDuel, liveDuelPending, finishLiveDuel, forfeitLiveDuel, onlineSeats, ONLINE_ME, onlineRun, onlineOffer, startOnline, playOnlineRound, leagueSummary, matchShareText };
 });
 
 // ---- ./sim.js ----
@@ -35473,7 +35502,7 @@ __def("./version.js", function () {
 'use strict';
 // version.js - written by tools/stamp-version.mjs; do not edit by hand. The version of the files in game/
 // (update.js compares it with version.json on the server).
-const VERSION = '25314ba760cb';
+const VERSION = '23fae60fe150';
 
 return { VERSION };
 });
@@ -58045,7 +58074,9 @@ class Screen {
     if (!box || !st) return;
     const r = this.res;
     const oppName = r && r.opp ? r.opp.short : '상대';
-    const line = say || `${st.sudden ? '서든데스 · ' : ''}${st.no}번째 킥 · 찰 방향을 골라 주세요`;
+    // (2026-12-26, the owner's "키퍼도 방향 설정해서 막을수 잇게": after the player's kick the same three buttons ask which way his keeper goes for the opponent's kick of the pair)
+    const keep = st.turn === 'keep';
+    const line = say || (keep ? `상대 ${st.op.length + 1}번째 킥 · 막을 방향을 골라 주세요` : `${st.sudden ? '서든데스 · ' : ''}${st.no}번째 킥 · 찰 방향을 골라 주세요`);
     // the picture of the match, kept from kick to kick; where nothing can be drawn the goal from the front (then the aims are left and right)
     const kept = this.pens && this.pens.el, seen = !!kept || (this.pens === undefined && !!document.createElement('canvas').getContext && !!window.CanvasRenderingContext2D);
     // (2026-12-26: the picture is seen through the kicker's eyes, reel.js stand - so the ways are left and right there too. Only with motion reduced it is still the picture from above, with up and down)
@@ -58060,15 +58091,15 @@ class Screen {
       </div>
       <div class="st-pk-scene${seen ? ' is-film' : ''}" id="st-pk-scene">${seen ? '' : goalSceneSVG()}</div>
       <p class="st-pk-say" id="st-pk-say" role="status" aria-live="polite">${esc(line)}</p>
-      <div class="st-pk-aim" role="group" aria-label="슛 방향">
+      <div class="st-pk-aim${keep ? ' is-keep' : ''}" role="group" aria-label="${keep ? '막을 방향' : '슛 방향'}">
         ${aims.map(([name, mark, turn], i) => `<button type="button" id="st-pk-${i}" class="btn btn-primary" data-act="pk" data-aim="${i}">${mark ? `<i class="st-pk-to"${turn ? ` style="rotate:${turn}deg"` : ''}>${ic(mark, 18)}</i>` : ''}<span>${name}</span></button>`).join('\n        ')}
       </div>
-      <p class="st-hint">방향을 골라 차기 · 5번씩, 동점이면 한 번씩 더</p>
+      <p class="st-hint">${keep ? '상대가 차는 쪽으로 뛰면 막아요 · 키퍼 눈으로 본 방향' : '방향을 골라 차기 · 5번씩, 동점이면 한 번씩 더'}</p>
     </div>`;
     const scene = this.$('#st-pk-scene');
     if (kept) scene.append(kept);
     else if (seen) this.pens = this.reelFor(scene);
-    if (this.pens) this.pens.stand(0, st.my.length); else if (seen) { this.pens = null; this.drawShootout(say); } else prepGoalScene(box);
+    if (this.pens) this.pens.stand(keep ? 1 : 0, keep ? st.op.length : st.my.length); else if (seen) { this.pens = null; this.drawShootout(say); } else prepGoalScene(box);
   }
 
   /** The picture of the 승부차기 goes. */
@@ -58080,9 +58111,11 @@ class Screen {
     const app = this.app;
     const box = this.$('#st-pk-box');
     if (!box) return;
+    const now0 = G.shootout(app.save);
+    if (now0 && now0.turn === 'keep') { this.keep(aim); return; }
     this.busy = true;
     try {
-      const out = G.shootoutKick(app.save, aim, Math.random, app.now());
+      const out = G.shootoutKick(app.save, aim, Math.random, app.now(), { hold: true });
       if (!out.ok) { this.sfx('error'); app.toast(out.reason, { kind: 'bad' }); this.res = null; this.draw(); return; }
       try { app.store.save(app.save); } catch (err) { console.error('[stadium] store.save', err); }
       this.dirty = true;
@@ -58130,6 +58163,41 @@ class Screen {
         this.drawMatch();
         return;
       }
+      this.drawShootout();
+      const first = this.$('#st-pk-1');
+      if (first) { try { first.focus({ preventScroll: true }); } catch (err) { /* ignore */ } }
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  /** The opponent's kick of the pair: the player's keeper goes `dive`; stored before anything moves. */
+  async keep(dive) {
+    if (this.busy) return;
+    const app = this.app, box = this.$('#st-pk-box');
+    if (!box) return;
+    this.busy = true;
+    try {
+      const out = G.shootoutDive(app.save, dive, Math.random, app.now());
+      if (!out.ok) { this.sfx('error'); app.toast(out.reason, { kind: 'bad' }); this.draw(); return; }
+      try { app.store.save(app.save); } catch (err) { console.error('[stadium] store.save', err); }
+      this.dirty = true;
+      const still = !!app.reducedMotion || app.fast === true;
+      const wait = (ms) => new Promise((done) => { if (still) done(); else this.later(done, ms); });
+      const say = (text, cls) => { const el = this.$('#st-pk-say'); if (el) { el.textContent = text; el.className = `st-pk-say${cls ? ` ${cls}` : ''}`; } };
+      box.querySelectorAll('[data-aim]').forEach((b) => { b.disabled = true; if (Number(b.dataset.aim) === dive) b.classList.add('is-aim'); });
+      this.sfx('click');
+      say('상대가 차요');
+      if (this.pens) await this.pens.kick(out, still); else { animateShot(box, out, still); await wait(PK_T.shot); }
+      if (!this.root.isConnected) return;
+      this.sfx(out.goal ? 'tick' : 'save');
+      say(out.goal ? '상대 골' : out.miss ? '상대 킥이 빗나갔어요' : '막았어요!', out.goal ? 'is-miss' : 'is-goal');
+      const st1 = out.state || null, row = this.$('#st-pk-op'), num = this.$('#st-pk-o');
+      if (row && st1) row.innerHTML = pkDotsHTML(st1.op);
+      if (num) num.textContent = String(out.score[1]);
+      await wait(PK_T.end);
+      if (!this.root.isConnected) return;
+      if (out.done) { this.endPens(); this.res = out.final; this.revealed = true; this.drawMatch(); return; }
       this.drawShootout();
       const first = this.$('#st-pk-1');
       if (first) { try { first.focus({ preventScroll: true }); } catch (err) { /* ignore */ } }
