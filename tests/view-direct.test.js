@@ -60,7 +60,7 @@ test('no close-up of a man whose large face is not here: the piece again, or not
 });
 
 test('who has no picture from near at all is never shown from near, and the moment is told without him', () => {
-  let slow = 0; for (const seed of HOLDS) { const s = run(seed, 'hand', ({ d }) => { if (d.story && d.looks) assert.fail('a close-up'); if (d.story && d.phase === 'play') slow += 1; }, { can: () => false, sharp: () => false }); assert.equal(s.soon.length, 0); } assert.ok(slow > 60, `${slow}`);
+  let slow = 0; for (const seed of HOLDS) { const s = run(seed, 'hand', ({ d }) => { if (d.story && d.looks && !d.gate) assert.fail('a close-up'); if (d.story && d.phase === 'play') slow += 1; }, { can: () => false, sharp: () => false }); assert.equal(s.soon.length, 0); } assert.ok(slow > 60, `${slow}`);
 });
 
 test('a picture that has gone while the blade came in or in the middle of the shot: the match again, never the little man drawn large; and the pictures of a story that waits are asked for all the time', () => {
@@ -70,7 +70,7 @@ test('a picture that has gone while the blade came in or in the middle of the sh
 
 test('the picture changes only behind the blade, or the camera goes there and back without a jump: after a key too; with motion reduced there is none, and 일시정지 stops it', () => {
   const blade = (s) => s.el.querySelector('.sh-wipe').style, over = (s) => { const m = /translateX\((-?[\d.]+)%\)/.exec(blade(s).transform || ''); return m ? Math.abs(Number(m[1])) : 999; };
-  const check = (seed, kind, o = {}) => { let was = false, changes = 0, eye = null; const r = run(seed, kind, (q) => { const { d, s, f } = q, is = !!d.looks || (d.story === 1 && f.phase === 'play'), goes = !o.reduced && (is ? d.looks : eye) && over(s) >= 1, from = eye || { x: 80, y: 50, zoom: 1 }; if (goes && is !== was) assert.ok(is ? Math.hypot(d.cam.x - from.x, d.cam.y - from.y) < 3 && Math.abs(d.cam.zoom - from.zoom) < 0.05 : true, `a jump at ${f.clock}`); eye = is && d.cam ? d.cam : null; if (is !== was) { changes += 1; if (goes) assert.equal(blade(s).transform || '', ''); else if (o.reduced) assert.ok(!/translate/.test(blade(s).transform || '')); else assert.ok(over(s) < 1, `seed ${seed} at ${f.clock}: ${blade(s).transform}`); } was = is; if (o.each) o.each(q, is); }, o); return { changes, r }; };
+  const check = (seed, kind, o = {}) => { let was = false, changes = 0, eye = null; const r = run(seed, kind, (q) => { const { d, s, f } = q, is = (!!d.looks && !d.gate) || (d.story === 1 && f.phase === 'play'), goes = !o.reduced && (is ? d.looks : eye) && over(s) >= 1, from = eye || { x: 80, y: 50, zoom: 1 }; if (goes && is !== was) assert.ok(is ? Math.hypot(d.cam.x - from.x, d.cam.y - from.y) < 3 && Math.abs(d.cam.zoom - from.zoom) < 0.05 : true, `a jump at ${f.clock}`); eye = is && d.cam ? d.cam : null; if (is !== was) { changes += 1; if (goes) assert.equal(blade(s).transform || '', ''); else if (o.reduced) assert.ok(!/translate/.test(blade(s).transform || '')); else assert.ok(over(s) < 1, `seed ${seed} at ${f.clock}: ${blade(s).transform}`); } was = is; if (o.each) o.each(q, is); }, o); return { changes, r }; };
   let all = 0; for (const seed of HOLDS) all += check(seed, 'hand').changes; assert.ok(all >= 6 && all % 2 === 0, `${all}`);
   assert.ok(check(22, 'online', { extra: 8, seconds: 30 }).changes >= 4);
   let at = 0; assert.ok(check(HOLDS[0], 'hand', { each: ({ s, now }, is) => { if (is && !at) at = now; if (is && now - at > 400) s.show.stir(); } }).changes >= 2);
@@ -204,7 +204,7 @@ test('a 연습 waits for the picture, never longer than it may; its steps stay t
   const clock = { now: 0 }; let later = null;
   const timers = { now: () => clock.now, setTimeout: (f) => { later = f; return 1; }, clearTimeout() {}, setInterval: () => 1, clearInterval() {} }, frames = [], p = createPractice({ seed: 9, timers, onFrame: (f) => frames.push(f) });
   later(); const go = (ms) => { for (let k = 0; k < ms / 10; k++) { clock.now += 10; p.pump(); } };
-  go(1000); assert.equal(p.hold(1000), false, 'only while it is played'); go(3000); const at = frames.at(-1).tick;
+  go(1000); assert.equal(p.hold(1000), false, 'only while it is played'); go(2400 + STOPS.start * 1000); const at = frames.at(-1).tick;
   assert.equal(p.hold(1500), true); assert.ok(p.held); go(1400); assert.equal(frames.at(-1).tick, at); go(300); assert.ok(!p.held && frames.at(-1).tick > at && frames.at(-1).tick - at < 20, 'it goes on by itself, and makes nothing up');
   const b = frames.at(-1).tick; p.hold(1e9); go(HOLD_MOST_MS - 50); assert.equal(frames.at(-1).tick, b); go(200); assert.ok(frames.at(-1).tick > b, 'whoever forgets it');
   const c = frames.at(-1).tick; p.hold(2000); go(200); p.hold(0); go(100); assert.ok(frames.at(-1).tick > c);

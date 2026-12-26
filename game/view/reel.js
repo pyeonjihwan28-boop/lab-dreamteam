@@ -15,7 +15,8 @@ import { createMatchSound, sceneOf } from '../snd/match-sound.js';
 import { KIT, kitColor } from './figure.js';
 import { KITS, createMatchView } from './match-view.js';
 import { Glide } from './direct.js';
-import { GOAL_S, createShow } from './show.js';
+import { CALM_S, GOAL_S, createShow } from './show.js';
+import { TIMES } from './lineup.js';
 import { Tape } from './tape.js';
 
 const FORMS = ['222', '231', '321'];
@@ -246,9 +247,10 @@ class Reel {
 
   /** The two teams before the first scene; the looking for the scenes goes on behind it. */
   async enter() {
-    const st = createMatch({ home: this.teams[0], away: this.teams[1], ai: [true, true] }); let t = 0; this.next = () => { t = Math.max(t, STOPS.start - 0.3); };
+    const st = createMatch({ home: this.teams[0], away: this.teams[1], ai: [true, true] }); const all = this.reduced() ? CALM_S : STOPS.start - TIMES.kick; let t = 0, left = false; this.next = () => { left = true; };
     this.say(null, this.names.join(' : '), '');
-    await this.run((now, dt) => { t += dt; const f = frameOf(st); f.tick += t * TICK_HZ; this.put(f, null, now); if (t > STOPS.start - GOAL_S.cut) this.show.cut(now + (STOPS.start - t) * 1000); this.look(5); return t >= STOPS.start; });
+    await this.run((now, dt) => { t += dt; const f = frameOf(st); f.tick += Math.min(t, all - 0.001) * TICK_HZ; this.put(f, null, now); this.look(5); if (left) this.show.cut(now); else if (t > all - GOAL_S.cut) this.show.cut(now + (all - t) * 1000); return left || t >= all; });
+    this.next = null;
     this.base += (STOPS.start + 20) * TICK_HZ;
   }
 

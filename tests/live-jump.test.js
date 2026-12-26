@@ -1,7 +1,10 @@
 // 점프 헤딩 (live-kick.js jump, 2026-12-23, the user's "헤딩도 되게하고 수비시 스페이스바 누르면 점프되게 (단 공중볼 일때만)") and the keeper who
 // gives the ball to nobody who is marked (live-carry.js unmarked). node tests/live-jump.test.js
 import assert from 'node:assert/strict';
-import { FIELD, N, TICK_HZ, createMatch, step } from '../game/live-sim.js';
+import { FIELD, N, TICK_HZ, createMatch as createWhole, step } from '../game/live-sim.js';
+import { short } from './tools/way-in.mjs';
+
+const createMatch = (o) => short(createWhole(o));
 
 let n = 0, bad = 0;
 function test(name, fn) { try { fn(); n += 1; console.log(`ok - ${name}`); } catch (e) { bad += 1; console.log(`FAIL - ${name}\n  ${e && e.stack}`); } }

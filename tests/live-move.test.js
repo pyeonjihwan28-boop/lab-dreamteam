@@ -1,8 +1,11 @@
 // The bodies and the hands of the hand-played match (live-move.js, 2026-12-23): starting, braking, turning, 전력 질주 and the
 // breath it costs, shoulders, the lunge, who is steered and who is next, what a press means. node tests/live-move.test.js
 import assert from 'node:assert/strict';
-import { DRIBBLE_K, DRIBBLE_S, FIELD, N, SPRINT_K, SPRINT_S, TACKLE_R, TICK_HZ, createMatch, readInput, step } from '../game/live-sim.js';
+import { DRIBBLE_K, DRIBBLE_S, FIELD, N, SPRINT_K, SPRINT_S, TACKLE_R, TICK_HZ, createMatch as createWhole, readInput, step } from '../game/live-sim.js';
+import { short } from './tools/way-in.mjs';
 import { maxSpeed } from '../game/live-base.js';
+
+const createMatch = (o) => short(createWhole(o));
 
 let n = 0, bad = 0;
 function test(name, fn) { try { fn(); n += 1; console.log(`ok - ${name}`); } catch (e) { bad += 1; console.log(`FAIL - ${name}\n  ${e && e.stack}`); } }

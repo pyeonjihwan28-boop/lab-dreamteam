@@ -9,6 +9,8 @@ import { createPov } from './pov.js';
 // could keep a planted foot on its blade of grass. (The SVG before this was 24 KB of markup for shapes without legs.)
 
 import { FIELD, HAND_R, N, TACKLE_R, landing, shirtNo } from '../live-sim.js';
+import { GATE } from './lineup.js';
+import { inTunnel, tunnelBack, tunnelFront, tunnelShade } from './tunnel.js';
 import { CHARGE_MS, HOLD_MS } from '../live-input.js';
 import { GOLD, FIELD as GREEN, INK, LAB, PAPER } from '../palette.js';
 import { personOf } from '../faces.js';
@@ -19,7 +21,7 @@ import { Closeups, kitOf, sheetOf } from './closeup.js';
 import { FRAMES } from './direct.js';
 import { BALL_PX, KY, MAN, SHADE_W, drawBall, drawMan, inksOf, shadeMan, shadowsAt } from './figure.js';
 import { pitchLines } from './ground.js';
-import { headFrame, headOf, isSharp, sharpHead } from './heads.js';
+import { frontHeads, headFrame, headOf, isSharp, sharpHead } from './heads.js';
 import { createScenery } from './scenery.js';
 
 /** The shirts, mine and the rival's, when nobody says otherwise. figure.js KIT knows what else belongs to an id. */
@@ -76,7 +78,7 @@ const TAU = Math.PI * 2, NONE = [];
  *   setFrame(frame)         the moment to draw next. Beside what frameOf() gives, a frame may carry: hand = the kick being
  *                           gathered { power 0..1, shot }, cam = where a story's picture stands { x, y, zoom }, story = 1:
  *                           a story is told, nothing marks my men, marks = the passes of a replay [{ n, x, y, x2, y2, u (0..1 how far)}],
- *                           tense = 0..1 the last seconds of a close match
+ *                           tense = 0..1 the last seconds of a close match, gate = 1: the tunnel at the far touchline stands there (lineup.js)
  *   cue(event)              something happened at the moment that is drawn (an event of the frame, told once)
  *   draw(now)               paints it (now in ms); phase 'over' is painted at rest: nothing moves by itself any more
  *   resize()                the box has another size      destroy()  takes everything away again
@@ -310,6 +312,8 @@ class MatchView {
   heard() { return this.noises.length ? this.noises.splice(0) : NONE; }
   /** The camera goes near man i soon, as far as `zoom`: what is needed for his face is made meanwhile. */
   soon(i, zoom) { const m = this.actors.men[i]; if (m && m.who && zoom > 0) sharpHead(m.who, (m.u * this.k0 * this.dpr) / zoom); }
+  /** These men will be seen from the front and from near, all of them (lineup.js): their faces are made ready, the first ones first; nobody: they are let go again. */
+  fronts(men) { frontHeads(men.map((i) => this.whoIs(i)).filter(Boolean)); }
   /** The middle of the head of man i as drawn. */
   headOf(i) { const j = this.actors.men[i].j; return { x: j.x[3], y: j.y[3] }; }
   /** From the pitch to the box (px). */
@@ -349,7 +353,7 @@ class MatchView {
       c.lineCap = c.lineJoin = 'round';
       for (const [w, a, top] of shadowsAt(K, this.fine)) {
         c.strokeStyle = `rgba(0,0,0,${a})`; c.lineWidth = SHADE_W * w; c.beginPath();
-        for (const m of A.men) if (!m.unseen) shadeMan(c, m.j, top);
+        for (const m of A.men) if (!m.unseen && !(f.gate && m.y < GATE.y)) shadeMan(c, m.j, top);
         for (const [dy, l] of [[-0.2, 0.5], [0, 0.72], [0.2, 0.5]]) { c.moveTo(sx - l * wide, sy + dy * wide); c.lineTo(sx + l * wide, sy + dy * wide); }
         c.stroke();
       }
@@ -359,6 +363,7 @@ class MatchView {
       // in its way for longer is seen through.
       const list = this.order = this.order || [...A.men], has = f.ball.owner; for (const m of list) m.near = m.y + (m.i === has ? 1.6 : this.me >= 0 && m.i === f.ctl[this.me] ? 1.2 : 0); list.sort((a, b) => a.near - b.near);
       const held = B.mode[0] === 'h', gone = !(B.fast > 0) && Math.hypot(f.ball.vx, f.ball.vy) < 14;
+      if (f.gate) this.gate(c, list, K);
       let done = false; const ball = () => { done = true; this.streak(c, B); drawBall(c, B.X, B.Y, Math.max(B.r, (BALL_PX * this.dpr) / K), B.m); };
       const focus = f.near && f.near.gesture ? A.men[f.near.i] : null;
       for (const m of list) {
@@ -366,7 +371,7 @@ class MatchView {
         if (!done && (his ? !A.before(m) : !held && B.y < m.y - 1.2)) ball();
         const hides = done && !his && Math.abs(B.X - m.x - m.shx) < 1.7 && B.Y > m.y - 6.8 && B.Y < m.y + 0.4;
         m.hid = hides && gone ? (m.hid || 0) + this.dt : 0; m.clear = Math.max(0, Math.min(1, (m.clear || 0) + (m.hid > 120 ? 1 : -1) * (this.dt / 160)));
-        if (!m.unseen && m !== focus) this.man(c, m, K);
+        if (!m.unseen && m !== focus && !(f.gate && m.y < GATE.y)) this.man(c, m, K);
         if (his && held && !done) ball();
       }
       if (!done) ball();
@@ -392,6 +397,13 @@ class MatchView {
     }
     c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     this.sign(f, c);
+  }
+
+  /** The tunnel the teams come out of before a match (f.gate, lineup.js), and those who are still in it. */
+  gate(c, list, K) {
+    if (GATE.y < this.see.y || GATE.y - GATE.h - 6 > this.see.y + this.see.h) return;
+    tunnelBack(c); c.save(); inTunnel(c); for (const m of list) if (!m.unseen && m.y < GATE.y) this.man(c, m, K); tunnelShade(c); c.restore();
+    tunnelFront(c, this.kits.map((k) => k.shirt));
   }
 
   /** One man; who stands before the ball (m.clear, 0..1) is painted beside the picture first and has a soft hole there: the ball shows, he stays himself. */

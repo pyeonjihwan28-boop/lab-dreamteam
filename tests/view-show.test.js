@@ -4,6 +4,7 @@ import { FIELD, N, STOPS, createMatch, frameOf, liveTeam, statsOf, step } from '
 import { END_S, GOAL_S, HANDS_S, HAND_WAYS, createShow, goalGesture, goalHands, goalWord, manWord, placeName, powerOf, starOf } from '../game/view/show.js';
 import { GESTURES, goalPlace, wrist } from '../game/view/goal-hands.js';
 import { leadOf } from '../game/view/title.js';
+import { TIMES } from '../game/view/lineup.js';
 import { Tape } from '../game/view/tape.js';
 import { VENUES } from '../game/view/venues.js';
 
@@ -86,16 +87,14 @@ test('the score selects both the hand strip and the expression. A late photo mus
 });
 
 
-test('before the whistle the picture comes down to the kick-off within the stop, and may be cut short', () => {
-  let story = 0, end = null, first = null, was = null, jump = 0;
+test('before the whistle the two teams walk out and stand in a row, then the men are at their places; it may be cut short until then', () => {
+  let story = 0, quiet = 0;
   const s = run(1, (f, d, q) => {
     if (f.phase !== 'ready' || f.clock || f.goals.length) return;
-    story += 1; assert.ok(q.show.skippable); assert.equal(d.story, 1); first = first || d.cam;
-    if (was) jump = Math.max(jump, Math.hypot(d.cam.x - was.x, d.cam.y - was.y)); was = end = d.cam;
+    if (d === f) { quiet += 1; assert.ok(!q.show.skippable && q.box.dataset.story === undefined); return; }
+    story += 1; assert.equal(quiet, 0, 'it does not come again'); assert.ok(q.show.skippable); assert.equal(d.story, 1); assert.equal(d.gate, 1); assert.equal(q.box.dataset.story, 'intro'); assert.equal(d.looks.length, 2 * N);
   });
-  assert.ok(story / 60 > 1.4 && story / 60 <= 4, `${story / 60} s`);
-  assert.ok(Math.hypot(end.x - 78, end.y - 50) < 0.5 && Math.abs(end.zoom - 1) < 0.02, JSON.stringify(end));
-  assert.ok(first.zoom > 1 && jump < 1.5, `${jump}`);
+  assert.ok(Math.abs(story / 60 - (STOPS.start - TIMES.kick)) < 0.05, `${story / 60} s`); assert.ok(Math.abs(quiet / 60 - TIMES.kick) < 0.05, `${quiet / 60} s`);
   assert.equal(s.show.skippable, false);
 });
 
@@ -120,6 +119,7 @@ test('a goal: the breath, the man, the replay from his own passes, all inside th
   assert.ok(shown > 120 && lead > 0, `${shown} pictures of replays`);
   assert.ok((seen.has('goal') || seen.has('against')) && seen.has('replay'), [...seen].join());
   assert.ok(near > 0.15 && near < 0.9, `one step nearer after a goal: ${near}`); assert.ok(face > 20, `${face} pictures of his face: the second step`);
+  assert.equal(s.cues.shift().name, 'lineup', 'the people greet the two teams');
   assert.ok(s.cues.length && s.cues.every((e) => e.again === 1 && e.n > 0), 'what is told again says so');
   assert.ok(GOAL_S.joy + 2 < STOPS.goal && STOPS.goal >= 5 && STOPS.goal <= 14);   // (13.8 since 2026-12-26: the whole replay from above at the speed of life, then HYPERLAB at 0.75 of it, as the owner asked)
 });

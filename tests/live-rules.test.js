@@ -2,6 +2,7 @@
 // the events, what is pressed, the plans, the counting. node tests/live-rules.test.js
 import assert from 'node:assert/strict';
 import { ACTS, ACT_KINDS, COUNTS, DRIBBLE_S, EVENTS, EV_KEEP, FIELD, LATE_S, N, PASSES, PHASES, SHOTS, STOPS, TICK_HZ, WINDUP, bestPlayer, createMatch, frameOf, packStats, readInput, readStats, shirtNo, statsOf, step } from '../game/live-sim.js';
+import { short } from './tools/way-in.mjs';
 import { startAct } from '../game/live-base.js';
 import { botInput } from '../game/live-ai.js';
 import { AXES, LEVELS, LEVEL_EVEN, MOODS, MOOD_NAMES, MOOD_S, PLANS, PLAN_CODES, PLAN_EVEN, isLevel, moodOf, planCode, planOf, planSay, presetOf } from '../game/live-tactics.js';
@@ -129,7 +130,7 @@ test("the computer's player takes a kick of the other side in no sooner than a m
   const lags = [];
   for (let seed = 1; seed <= 12; seed++) {
     const run = (press) => {
-      const st = createMatch({ home: team(), away: team(), seed, ai: [false, true] }), way = [];
+      const st = short(createMatch({ home: team(), away: team(), seed, ai: [false, true] })), way = [];
       let at = false;
       for (let i = 0; i < T(9); i++) {
         // (with the ball at his foot: the key is a pass)

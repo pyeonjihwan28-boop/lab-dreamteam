@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { ADDED_S, FIELD, N, TICK_HZ, createMatch, frameOf, landing, liveTeam, step } from '../game/live-sim.js';
 import { mixFrames } from '../game/live-snap.js';
 import { fallOf } from '../game/view/match-view.js';
+import { short } from './tools/way-in.mjs';
 
 let n = 0, bad = 0;
 function test(name, fn) { try { fn(); n += 1; console.log(`ok - ${name}`); } catch (e) { bad += 1; console.log(`FAIL - ${name}\n  ${e && e.stack}`); } }
@@ -49,7 +50,7 @@ test('every match of the computer ends, by ADDED_S after its time', () => {
 test('the mark of a high ball stays where it is while the ball flies', () => {
   let flights = 0, most = 0, raw = 0, miss = 0;
   for (const seed of [3, 7, 11]) {
-    const st = createMatch({ seed, ai: [true, true] }); let a = frameOf(st), land = null, old = null, lastRaw = null;
+    const st = short(createMatch({ seed, ai: [true, true] })); let a = frameOf(st), land = null, old = null, lastRaw = null;
     for (let i = 0; i < TICK_HZ * 60; i++) {
       step(st, []); const b = frameOf(st), f = mixFrames(a, b, 0.3 + 0.6 * ((i * 7) % 10) / 10); a = b;
       const own = st.ball.owner >= 0 || f.phase !== 'play'; land = own ? null : fallOf(land, f.ball, 1000 / 60);

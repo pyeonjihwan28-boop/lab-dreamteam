@@ -49,7 +49,10 @@ export { PICTURE_MAX, aheadOf, frameOf, mixFrames, readSnap, snapOf } from './li
 /** How long the match stands before the first whistle, after a goal, before the kick-off that follows it, before the 연장전 (s). */
 // (goal: 6.8 until 2026-12-25. The owner then asked for the replay and HYPERLAB to run at 0.75 of life up to the shot and at 0.5 from the shot to the goal, and for HYPERLAB to go on until he runs off to celebrate: that takes 6.65 s after the joy)
 // (13.8 since 2026-12-26: the whole replay from above first, then HYPERLAB - the owner's "리플레이 전처럼 다 나오게")
-export const STOPS = Object.freeze({ start: 1.6, goal: 13.8, again: 1.2, extra: 2.2 });
+// (start: 1.6 until 2026-12-26: the two teams walk out and stand in a row, view/lineup.js; the owner's "처음 등장할떄 경기장에 나란히 서는 것도 추가")
+export const STOPS = Object.freeze({ start: 8.5, goal: 13.8, again: 1.2, extra: 2.2 });
+/** The steps of a match are counted so that the first whistle, when nobody cuts the way in short, is always step WHISTLE_AT: much that the men do hangs on the count, and with a longer way in every match of every seed would have become another one. */
+const WHISTLE_AT = 1.6;
 /** 건너뛰기: this much (s) is left of the start or of a goal once everybody who plays by hand has asked for it. */
 const CUT_S = 0.4;
 /** ... but not in the first moments (s) of a goal: who still holds or hits his keys then plays, he does not ask (the replay was never seen). */
@@ -120,7 +123,7 @@ export function createMatch({ home, away, seed = 1, ai = [false, false], kick = 
     }
   }
   const st = {
-    v: 1, tick: 0, clock: 0, len: T(clamp(Number(seconds) || MATCH_SECONDS, 2, 600)), phase: 'ready', phaseT: T(STOPS.start), score: [0, 0], goals: [],
+    v: 1, tick: T(WHISTLE_AT) - T(STOPS.start), clock: 0, len: T(clamp(Number(seconds) || MATCH_SECONDS, 2, 600)), phase: 'ready', phaseT: T(STOPS.start), score: [0, 0], goals: [],
     teams, players, ball: { x: MID_X, y: MID_Y, z: 0, vx: 0, vy: 0, vz: 0, spin: { side: 0, back: 0 }, owner: -1, to: -1, last: -1, kick: -1, born: 0, eye: 0, shot: -1, shotT: 0, thru: 0, thruT: 0, dead: 0, deadBy: -1, no: -1, noT: 0, safe: 0, held: 0, spot: null, rcv: null },
     ctl: [0, N], next: [-1, -1], swT: [0, 0], seen: [null, null], ai: [!!ai[0], !!ai[1]],
     // plan: each side's (a code of live-tactics.js); lv: how strong the computer plays (a place in LEVELS)

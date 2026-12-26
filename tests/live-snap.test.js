@@ -1,8 +1,11 @@
 // What the screen gets of a hand-played match (live-snap.js, live-loop.js): the frame, the small picture that travels, the
 // moments in between, and when which of them is drawn. node tests/live-snap.test.js
 import assert from 'node:assert/strict';
-import { ACT_KINDS, EVENTS, FIELD, MATCH_TICKS, N, PHASES, PICTURE_MAX, TICK_HZ, aheadOf, createMatch, frameOf, mixFrames, readSnap, snapOf, step } from '../game/live-sim.js';
+import { ACT_KINDS, EVENTS, FIELD, MATCH_TICKS, N, PHASES, PICTURE_MAX, TICK_HZ, aheadOf, createMatch as createWhole, frameOf, mixFrames, readSnap, snapOf, step } from '../game/live-sim.js';
+import { short } from './tools/way-in.mjs';
 import { CATCH_UP_S, Film, GUEST_BEHIND, GuestFilm, Ticker } from '../game/live-loop.js';
+
+const createMatch = (o) => short(createWhole(o));
 
 let n = 0, bad = 0;
 function test(name, fn) { try { fn(); n += 1; console.log(`ok - ${name}`); } catch (e) { bad += 1; console.log(`FAIL - ${name}\n  ${e && e.stack}`); } }

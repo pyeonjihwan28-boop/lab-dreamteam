@@ -273,7 +273,7 @@ export function demoFeed(note) {
     const next = m.ctl.map((i, sd) => { const k = ball.owner >= 0 ? ball.owner : ball.to, on = k >= 0 && side(k) === sd ? men[k] : null; return on ? nearest(men, sd, { x: on.x + Math.cos(on.dir) * 15, y: on.y + Math.sin(on.dir) * 15 }, k) : nearest(men, sd, ball, i); });
     const act = (p) => (p.act ? { kind: p.act.kind, t: Math.round((t - p.act.t0) * TICK_HZ) * STEP, len: p.act.len, hit: p.act.hit, dir: p.act.dir ?? p.dir, v: p.act.v } : null);
     frames.push({
-      tick: f, clock: m.clock, phase: m.phase, score: m.score.slice(), et: m.et, win: m.win,
+      tick: f, clock: m.clock, phase: m.phase, score: m.score.slice(), et: m.et, soon: 0, win: m.win,
       ball: { ...ball, spin: { ...ball.spin } },
       players: men.map((p) => ({ x: p.x, y: p.y, vx: p.vx, vy: p.vy, dir: p.dir, run: p.run, act: act(p) })),
       ctl: m.ctl.slice(), next, drb: m.drb.slice(), sta: m.sta.slice(), plan: m.plan.slice(), mood: m.et ? ['', ''] : [moodOf(lead, left), moodOf(-lead, left)],

@@ -71,7 +71,8 @@ export const fade = (o, w, i, k, dt) => { const c = w[i] + k * o[i], e = Math.ex
  * m.haste 0..1 = how much he needs a foot on the ground at once.
  */
 export function steps(m, dt, moved, taken) {
-  const v = Math.hypot(m.vx, m.vy), going = v > STANDS, u = m.u, F = m.feet, soft = m.cut ? 1 : part(dt, 0.06), own = m.way, put = m.put;
+  // (m.stroll: a walk that is looked at from near, before the match. Then his speed is that of the body as it is drawn, nearly four times life size, and not that of the match: long calm steps, not the quick short ones that suit the pitch)
+  const goes = Math.hypot(m.vx, m.vy), v = m.stroll ? Math.hypot(m.vx, m.vy / KY) * (REAL / m.u) : goes, going = v > STANDS, u = m.u, F = m.feet, soft = m.cut ? 1 : part(dt, 0.06), own = m.way, put = m.put;
   const vf = (m.ca * m.vx + (m.sa * m.vy) / KY) / u, vr = (-m.sa * m.vx + (m.ca * m.vy) / KY) / u, vb = Math.hypot(vf, vr) || 1e-6;
   // the way he goes, seen from his body: straight ahead (1, 0), to his right (0, 1), backwards (-1, 0). A man stopped by a shoulder
   // has the legs of a runner for a moment more: the shape of a step follows his speed, it does not jump with it
@@ -80,9 +81,9 @@ export function steps(m, dt, moved, taken) {
   m.ahead += ((going ? df : 0) - m.ahead) * soft; const ahead = m.ahead, side = m.sideways = Math.abs(dr);
   m.run += (clamp((v - 2.4) / 3, 0, 1) * Math.max(0, ahead) - m.run) * soft; m.effort += (clamp((v - 2.2) / 7.5, 0, 1) - m.effort) * soft; m.pacing += (v - m.pacing) * soft;
   // (short quick steps when he stops, turns hard or sets off; his own length of step)
-  const D = share(v), L = (stride(v) * own.step * (1 - 0.24 * m.short) * (1 - 0.05 * (m.worn || 0))) / (1 + 0.5 * Math.max(0, m.tired) * 0.12);
+  const D = share(v), L = ((m.stroll ? (v > 0.4 ? (1.86 * goes) / rate(v) : 0.9) : stride(v)) * own.step * (1 - 0.24 * m.short) * (1 - 0.05 * (m.worn || 0))) / (1 + 0.5 * Math.max(0, m.tired) * 0.12);
   // a foot comes down this far ahead of him and leaves the ground as far behind him
-  m.half += ((going ? Math.min(0.5, (vb * D * L) / (2 * v)) : 0) - m.half) * soft;
+  m.half += ((going ? Math.min(0.5, (vb * D * L) / (2 * goes)) : 0) - m.half) * soft;
   m.v = v; const run = m.run, half = m.half; mix(Math.max(m.pacing, 0) / REAL, Math.max(0, -ahead), side); m.cadence = L;
   const lane = (s) => (s ? 1 : -1) * lerp(lerp(0.12 + 0.05 * m.alert + 0.08 * m.guard + 0.05 * m.set + own.wide, 0.055 + own.lane, run), 0.17, side * 0.8);
   const phase = (s) => frac(m.ph + s * 0.5), free = (s) => !F[s].on && !taken[s];

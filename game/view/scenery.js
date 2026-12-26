@@ -46,6 +46,7 @@ function moodOf(ev, f) {
     case 'through': case 'long': case 'lob': return Math.min(ev.x, FIELD.w - ev.x) < 58 ? ['rise', -1, { reach: 70, ms: 1300 }] : null;
     case 'dribble': return ['clap', by, { ms: 800, reach: 45 }];
     case 'slide': case 'steal': return ev.extra ? ['clap', by, { ms: 1000, reach: 60 }] : null;
+    case 'lineup': return ['clap', -1, { ms: 4600 }];
     case 'whistle': return ev.extra ? ['clap', -1] : null;
     case 'end': { const w = !f ? -1 : f.win >= 0 ? f.win : f.score[0] === f.score[1] ? -1 : f.score[1] > f.score[0] ? 1 : 0; return w < 0 ? ['clap', -1, { ms: 4000 }] : ['joy', w, { ms: 9000 }]; }
     default: return null;

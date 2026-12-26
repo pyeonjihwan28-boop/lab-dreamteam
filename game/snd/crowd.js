@@ -12,7 +12,7 @@
 import { along } from './sounds.js';
 
 /** The names its answers have for the rest of the game (sound.js play). */
-export const ANSWERS = Object.freeze({ crowdBegin: 'begin', crowdShot: 'shot', crowdNear: 'near', crowdWide: 'wide', crowdFrame: 'frame', crowdSave: 'save', crowdGoal: 'goal', crowdAgainst: 'against', crowdFine: 'fine', crowdLate: 'late', crowdExtra: 'extra', crowdPens: 'pens', crowdKick: 'kick', crowdEnd: 'end' });
+export const ANSWERS = Object.freeze({ crowdLineup: 'lineup', crowdBegin: 'begin', crowdShot: 'shot', crowdNear: 'near', crowdWide: 'wide', crowdFrame: 'frame', crowdSave: 'save', crowdGoal: 'goal', crowdAgainst: 'against', crowdFine: 'fine', crowdLate: 'late', crowdExtra: 'extra', crowdPens: 'pens', crowdKick: 'kick', crowdEnd: 'end' });
 
 const TICK = 120;                 // ms between two looks at it
 const CALM = -39.3;               // LUFS of the murmur of a full ground with nothing going on
@@ -129,6 +129,8 @@ export function createCrowd(win, mixer, sounds) {
 
   /** What the ground answers. o = { mine (it is good for my side), power, near (0..1: how close it was), won (1, 0, -1), lift (dB) } */
   const SAY = {
+    // the teams come out: the ground gets up and claps them all the way to the row
+    lineup() { applaud(-30, 3.6, 2.4); voices('roar', 'cheerFew', -31, { span: 3.6, fall: 2.4 }); rise(0.55, 5); },
     begin() { applaud(-32, 1.4, 1.6); voices(null, 'cheerFew', -33, { span: 3, fall: 2 }); rise(0.35, 4); },
     shot(o) { voices('gasp', 'oohFew', -34 + 6 * o.power + (o.mine ? 1 : 0), { span: 1.4, fall: 0.9 }); rise(0.62, 2.2); },
     near(o) { voices('ooh', 'oohFew', -26 + 4.5 * o.near + (o.mine ? 1 : -1), { fall: 1.2 }); rise(0.5, 3); if (o.near > 0.45) applaud(-36, 0.9, 1.4); },

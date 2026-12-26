@@ -184,7 +184,7 @@ export function headOf(person) {
     later(() => { h.sizes = sizes; h.done(); if (!h.solid) { h.sheet = it.img; later(() => solidify(h), true); } wantActs(h); });
   });
   if (!it) return null;
-  heads.set(person, (h = { person, ready: false, lost: false, sizes: [], far: null, solid: null, body: null, sheet: null, mean: null, edges: [], edged: 0, ways: null, at: [], told: false, asks: false, big: null, px: null, act: null, done() { h.ready = h.told && h.sizes.length > 0; } }));
+  heads.set(person, (h = { person, ready: false, lost: false, sizes: [], far: null, solid: null, body: null, sheet: null, mean: null, edges: [], edged: 0, ways: null, at: [], told: false, asks: false, big: null, mid: null, px: null, act: null, done() { h.ready = h.told && h.sizes.length > 0; } }));
   askWays(h);
   if (heads.size > MOST) heads.delete(heads.keys().next().value);
   return h;
@@ -302,7 +302,7 @@ function express(j, h) {
 const cellOfPart = (q) => (q.e === JOY ? ROUND : q.e * ACT_VIEWS) + q.k;
 /** Says where the pictures of the part q are: at the kept size l, or (big) among the large ones as far as they are here. */
 function placed(h, q, l, big) {
-  const A = h.act, joy = q.e === JOY, i = cellOfPart(q), from = joy ? l : A.sizes[h.sizes.indexOf(l)], set = big ? (joy ? big.cells : big.acts.has(q.e) ? big.acts.get(q.e).cells : null) : null;
+  const A = h.act, joy = q.e === JOY, i = cellOfPart(q), from = (joy ? h : A).sizes[rankOf(h, l)], set = big ? (joy ? big.cells : big.acts.has(q.e) ? big.acts.get(q.e).cells : null) : null;
   q.a = (set && set.get(i)) || cellAt(from, i); q.b = q.s[0] > 0 && !q.over ? (set && set.get(i + 1)) || cellAt(from, i + 1) : q.a; q.v = q.over ? fieldAt(A, 0, LAST[q.over > 0 ? 0 : 1]) : fieldAt(A, joy ? 0 : 1, i);
   const there = !joy || A.fields.rows > ROWS + 1, m = joy ? ACT_CELLS + q.k : i; q.m = fieldAt(A, 2, there ? m : STILL); q.n = q.over ? q.m : fieldAt(A, 2, there ? m + 1 : STILL);
 }
@@ -317,7 +317,7 @@ function acting(h, v, parts = shown) { told.fields = h.act.fields; told.w = fiel
  */
 const FACES_AT_ONCE = 4, FINE_PARTS = [6, 12, 16, 20]; let facesMade = 0, facesAt = -1e9;
 function faceView(h, l, v) {
-  const k = h.sizes.indexOf(l), w = tip ? turnOf(v, k) : v, n = Math.round(W * l.s), j = who, o = j.own || (j.own = { pic: null, h: null, n: 0, key: -1, w: 0, tip: 0, at: 0, late: 0, aside: 0 }), t = performance.now();
+  const k = rankOf(h, l), w = tip ? turnOf(v, k) : v, n = Math.round(W * l.s), j = who, o = j.own || (j.own = { pic: null, h: null, n: 0, key: -1, w: 0, tip: 0, at: 0, late: 0, aside: 0 }), t = performance.now();
   let key = 0; for (let i = 0; i < 3; i++) { const q = shown[i]; key = key * 128 + (q ? 1 + q.e * 21 + Math.round(q.s[1] * FINE_PARTS[k]) : 0); } key = key * VIEWS * TIPS * 13 + deepKey(w, tip, leans);
   const same = o.h === h && o.n === n && t - o.at < 120, show = () => { o.at = t; take(o.pic, l.s, o.aside, 0); return true; };
   if (same && o.key === key) return show();
@@ -412,6 +412,26 @@ export function sharpHead(person, px = 0) {
   large.push(h);
   if (large.length > NEAR_MOST) { const o = large.splice(oldest(large.length - 1), 1)[0], b = o.big; o.big = null; if (b) { gone(b.cells); for (const l of b.acts.values()) gone(l.cells); b.acts.clear(); b.file = null; for (const l of b.src || []) if (l && l.close) l.close(); b.src = null; } }   // (null: a view of it that was still to be made ahead is not made any more)
 }
+/**
+ * Both teams in one row before a match (lineup.js): fourteen faces from near, one after the other, all from the front. Their large sheets would be fourteen megabytes to fetch and six hundred in the memory; the front of the
+ * sheet everybody has already, as large as it came, is as sharp as they are seen there. people = who is wanted from the front now, the first ones first; nobody: all of it is let go again.
+ */
+const FRONT = [0, 1, 53, 2, 52, 3, 51, 4, 50, 5, 49, 6, 48, 7, 47, 8, 46];
+export function frontHeads(people) {
+  const on = new Set(people); for (const h of heads.values()) if (h.mid && !on.has(h.person)) { for (const c of h.mid.cells) if (c && card) card.drop(c.pic); h.mid = null; }
+  for (const person of on) {
+    const h = headOf(person); if (!h || h.mid) continue;
+    const mid = h.mid = { s: 1, pic: null, made: [], at: null, cells: [] }, rows = [], it = loadFace(person, 'turn', (ok) => {
+      if (!ok || !isSheet(it.img)) return; const w = it.img.naturalWidth, high = it.img.naturalHeight / ROWS;
+      for (const i of FRONT) later(() => { if (h.mid !== mid) return; const y = rowOf(i); if (!rows[y]) { rows[y] = sheet(w, high); rows[y].getContext('2d').drawImage(it.img, 0, -y * high); } mid.cells[i] = bake(rows[y], 1, 0.12, i); });
+      later(() => { rows.length = 0; });
+    });
+  }
+}
+/** The front of h as large as it came, if there is all that the view v is made of. */
+const frontOf = (h, v) => (h.mid && !(h.big && h.big.src) && h.mid.cells[FROM[v]] && h.mid.cells[TO[v]] ? h.mid : null);
+/** Which of the kept sizes l is; the front counts as the largest. */
+const rankOf = (h, l) => (l === h.mid ? h.sizes.length - 1 : h.sizes.indexOf(l));
 /** Whether nobody would see him blurred from near: his large sheet is here, or he has none that could come. */
 export const isSharp = (person) => { const h = headOf(person); return !h || h.lost || !faceURL(person, 'turnBig') || !!(h.big && h.big.src); };
 /** The graphics card, which makes the views in between (between.js onCard); null: there is none; undefined: not asked yet, or it has gone (a phone takes it away from a page in the background). */
@@ -501,7 +521,7 @@ const turnOf = (v, k) => { const f = TURNS[k]; return v >= GLAD ? GLAD + Math.mi
 const deepKey = (v, up, lean) => v + VIEWS * ((Math.round(up * 4) + TIPS) % TIPS + TIPS * lean);
 /** The view v as a solid at the kept size l: made once, and then there. */
 function deepView(h, l, v) {
-  const k = h.sizes.indexOf(l), w = turnOf(v, k), key = deepKey(w, tip, leans);
+  const k = rankOf(h, l), w = turnOf(v, k), key = deepKey(w, tip, leans);
   if (l.made[key]) return l.made[key];
   const next = deepNext(l, w, tip, leans, k); if (!deepRoom(!next)) return next;
   const t = performance.now(), n = Math.round(W * l.s), pic = between(h, w, n, cellAt(l, FROM[w]), cellAt(l, TO[w]), lay3(k, tip, (leans * LEANS) / DEG)); if (!pic) return null; const o = kept(l, key, n, pic); o.aside = as.aside; took(performance.now() - t); return o;
@@ -524,7 +544,7 @@ let from = null, size = 1, offX = 0, offY = 0, since = 0;
 const take = (pic, s, x, y) => { from = pic; size = s; offX = x; offY = y; since = 0; };
 /** Takes the view v from his large sheet at k device pixels to a unit; false while there is nothing of it. */
 function takeLarge(h, v, k) {
-  if (!h.big && nearRoom()) sharpHead(h.person);
+  if (!h.big && !h.mid && nearRoom()) sharpHead(h.person);
   const b = h.big; if (b) b.seen = performance.now(); if (!b || !b.src) return false;
   const most = highOf(b) / CELL, s = Math.min(most, Math.max(b.want, LEVELS.find((l) => l >= k) || most)), i = FROM[v], o = TO[v];
   let A = null, B = null; const deep = isDeep(h), can = !!h.act && h.act.ready && moving(h), face = moves && can; if (can) { largeActs(h, BLINK, s); for (const q of shown) if (q) { if (q.e === JOY) { ahead2(b, ROUND + q.k, s); if (!q.over) ahead2(b, ROUND + q.k + 1, s); } else largeActs(h, q.e, s); } }
@@ -544,10 +564,10 @@ function takeLarge(h, v, k) {
 }
 /** Chooses it for k device pixels to a unit of the sheet: never shrunk to less than half and, when his large sheet is here, not blown up. */
 function choose(h, v, k, calm = false) {
-  let l = h.sizes[levelOf(k)]; if (!l) { if (takeLarge(h, v, k)) return; l = h.sizes[h.sizes.length - 1]; }
+  let l = h.sizes[levelOf(k)] || frontOf(h, v); if (!l) { if (takeLarge(h, v, k)) return; l = h.sizes[h.sizes.length - 1]; }
   if (moves && !calm && faceView(h, l, v)) return;
   const p = isDeep(h) ? deepView(h, l, v) : PART[v] ? smallView(h, l, v) : null; if (p) { take(p, l.s, p.aside || 0, 0); return; }
-  const i = nearest(v); take(l.pic, l.s, colOf(i) * W, rowOf(i) * W);
+  const i = nearest(v); if (l === h.mid) take(l.cells[i].pic, l.s, 0, 0); else take(l.pic, l.s, colOf(i) * W, rowOf(i) * W);
 }
 
 /* ------------------------------------------------------------------ the head on its neck */

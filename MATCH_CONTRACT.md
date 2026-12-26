@@ -241,7 +241,7 @@ One message per side, whole every time, read by `readInput()` (strict, bounded; 
 
 ```js
 { tick: 789, clock: 11.55, phase: 'play',              // 'ready' 'play' 'goal' 'over' 'pens'; clock = seconds played
-  score: [0, 0], et: 0, win: -1,                       // et 1 = 연장전; win = side that won, -1 = by the score
+  score: [0, 0], et: 0, soon: 0, win: -1,              // et 1 = 연장전; soon 1 = the first whistle is less than 0.45 s away; win = side that won, -1 = by the score
   ball: { x: 132.09, y: 49.69, z: 0, vx: 16.8, vy: 0, vz: 0, spin: { side: 0, back: 0 }, owner: -1, to: -1 },
   players: [ /* 14 x */ { x: 130.93, y: 49.69, vx: 7.75, vy: -0.28, dir: -0.036, run: 0,
     act: { kind: 'pass', t: 0.067, len: 0.333, hit: 0.067, dir: 0, v: 0 } } ],     // dir = where he looks; act or null
@@ -256,7 +256,7 @@ One message per side, whole every time, read by `readInput()` (strict, bounded; 
 - Read only. The guest's newest frame has speeds 0; the drawn one has them.
 - A frame is drawn between ticks: `tick` and `act.t` are not whole. Interpolate nothing yourself.
 - `live.js` adds `hand` (the kick being gathered). A story may add `cam: { x, y, zoom }` (the pitch's point in the middle of the picture; zoom 1 = the usual size, less = closer), `story: 1` (no ring, names, gauges, marks), `marks: [{ n, x, y, x2, y2, u }]` (the numbered passes of a replay, drawn as far as `u` 0..1) and `tense` 0..1 (the edges of the picture grow dark: the last seconds of a close match).
-- Who makes frames himself (scenes of simulated matches) gives every field: `next [-1, -1]`, `drb [1, 1]`, `sta [1, 1]`, `plan [121, 121]`, `mood ['', '']`, `danger 0`, `et 0`, `win -1`, `goals []`, `events []`, `pk null`, `run 0`, `act null` where he knows nothing.
+- Who makes frames himself (scenes of simulated matches) gives every field: `next [-1, -1]`, `drb [1, 1]`, `sta [1, 1]`, `plan [121, 121]`, `mood ['', '']`, `danger 0`, `et 0`, `soon 0`, `win -1`, `goals []`, `events []`, `pk null`, `run 0`, `act null` where he knows nothing.
 
 ## 10. The picture: a frame on the line
 
@@ -269,7 +269,7 @@ One message per side, whole every time, read by `readInput()` (strict, bounded; 
 
 | Field | Holds | Letters |
 |---|---|---|
-| `n c ph sc` | tick, clock in ticks, [phase, et, win], score | up to 50 |
+| `n c ph sc` | tick + 600 (the steps are counted from before 0, below), clock in ticks, [phase, et + 2 x soon, win], score | up to 50 |
 | `p h` | 14 x (x, y in cm, 3 letters each); 14 x direction (2 letters, 0.28°) | 126 |
 | `b` | ball x y z in cm, owner, to, spin side and back in % | up to 38 |
 | `ct g r` | steered and next; dribble and stamina in %; who sprints, bits | up to 50 |
@@ -368,7 +368,7 @@ scenery.destroy();
 - `data-story` is `cut` while a shot of its own is on.
 - **The word of a replay** (`view/title.js`): `titled(at, kind, { form: 'full' | 'short', small })` asks for a cut that carries it, `leadOf(form)` s before `at`; `title.sign(kind, small)` for the time after it. A shot with `title` (and `small`) brings both by itself, 'slow' brings 'replay'.
 
-The match itself waits, on both screens alike, for `STOPS` = { start 1.6, goal 13.8, again 1.2, extra 2.2 } seconds (goal was 6.8 until 2026-12-25, then 10.4, and is 13.8 since 2026-12-26, `LIVE_VERSION` 16, so that the whole replay from above is seen before HYPERLAB; `LIVE_VERSION` 18, the same day: a keeper does not take a ball into his hands that a man of his own side kicked to him (live-keeper.js save; `LIVE_VERSION` 19, the same day: a keeper jumps for a ball that comes to his hands above 1.9 m, 0.26 s before it is there, and in the air his hands are 0.35 m higher, so the same seed plays another match); `LIVE_VERSION` 17, the same day: the replay begins 3.25 s after a goal and a press of `x` counts from 3.4 s on (3.9 before), the replay from above runs at the speed of life again and HYPERLAB at 0.75 of it; `LIVE_VERSION` 15: the owner asked for the replay and HYPERLAB at 0.75 of life up to the shot and 0.5 from the shot to the goal, and for HYPERLAB to go on until the scorer runs off): a story must fit into them, so show sets these numbers. A goal: 0.45 s the net and a breath, until 2.7 s the scorer and his mates, then the replay. When everybody who plays by hand has pressed `x`, `start` and `goal` end 0.4 s later; one of two waits for the other.
+The match itself waits, on both screens alike, for `STOPS` = { start 8.5, goal 13.8, again 1.2, extra 2.2 } seconds (start was 1.6 until 2026-12-26, `LIVE_VERSION` 20: the two teams walk out and stand in a row, view/lineup.js. The steps of a match are counted from -414 on, so that the whistle after the whole way in is step 96 as before and every seed plays the match it played; `soon` tells the picture that somebody has cut the way in short; goal was 6.8 until 2026-12-25, then 10.4, and is 13.8 since 2026-12-26, `LIVE_VERSION` 16, so that the whole replay from above is seen before HYPERLAB; `LIVE_VERSION` 18, the same day: a keeper does not take a ball into his hands that a man of his own side kicked to him (live-keeper.js save; `LIVE_VERSION` 19, the same day: a keeper jumps for a ball that comes to his hands above 1.9 m, 0.26 s before it is there, and in the air his hands are 0.35 m higher, so the same seed plays another match); `LIVE_VERSION` 17, the same day: the replay begins 3.25 s after a goal and a press of `x` counts from 3.4 s on (3.9 before), the replay from above runs at the speed of life again and HYPERLAB at 0.75 of it; `LIVE_VERSION` 15: the owner asked for the replay and HYPERLAB at 0.75 of life up to the shot and 0.5 from the shot to the goal, and for HYPERLAB to go on until the scorer runs off): a story must fit into them, so show sets these numbers. A goal: 0.45 s the net and a breath, until 2.7 s the scorer and his mates, then the replay. When everybody who plays by hand has pressed `x`, `start` and `goal` end 0.4 s later; one of two waits for the other.
 
 **The camera** (`view/camera.js`): `Camera({ reduced, fx, me }).follow(f, now, w, h)` → the part of the world, for a stage that shows w x h metres at zoom 1. The side with the ball has three fifths of the picture before it; my man and the man my pass goes to are kept in it; `ZOOM` 1.09 in the build-up, 0.85 at the goal. `fx()` = how much shaking is wanted: 0 off, 0.5 weak, 1 normal (true and false count as 1 and 0). The view's `eye()` = where it stands, `home(f)` = where it would stand for this frame, `size()` = the metres at zoom 1, `standsAt(i)` = where man i is drawn, `steps(i)` = how often a foot of his has come down so far (for `s.step` of the sound).
 

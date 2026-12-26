@@ -8075,8 +8075,9 @@ dialog.trd-dlg.is-pick { height: min(760px, calc(100% - 32px)); }
 .sh:has(.sh-count:not([hidden])) .sh-chip { top: clamp(38px, 4cqw, 52px); }
 .sh-count { position: absolute; left: 50%; top: 5px; min-width: 1.7em; padding: 2px 8px 4px; border-radius: 10px; background: rgba(18, 18, 18, .78); color: var(--gold); text-align: center; font: 800 clamp(22px, 3cqw, 36px)/1.05 var(--f-label); transform: translateX(-50%); }
 /* (it is pressed to skip, so it is a small button: the one thing of the show that takes a press) */
+.sh .sh-skip { padding: 6px 12px; }
 .sh-skip { position: absolute; right: clamp(8px, 2.4cqw, 28px); bottom: clamp(8px, 3cqh, 20px); margin: 0; padding: 6px 12px; border-radius: 999px; background: rgba(0, 0, 0, .55); border: 1px solid rgba(255, 255, 255, .35); color: rgba(255, 255, 255, .9); font: 700 13px/1.3 var(--f-body); pointer-events: auto; cursor: pointer; }
-@media (pointer: coarse), (hover: none) { .sh-skip { display: grid; place-items: center; min-width: 96px; min-height: 44px; padding: 0 18px; font-size: 15px; } }
+@media (pointer: coarse), (hover: none) { .sh-skip { display: grid; place-items: center; min-width: 96px; min-height: 44px; padding: 0 18px; font-size: 15px; } .sh .sh-skip { padding: 0 18px; } }
 .sh-skip b { margin-left: 4px; padding: 1px 6px; border-radius: 5px; background: rgba(255, 255, 255, .16); font-weight: 800; }
 /* a cut: a blade over the whole stage */
 .sh-wipe { position: absolute; left: -40%; top: 0; width: 180%; height: 100%; background: #121212; transform: translateX(-130%); will-change: transform; }
@@ -8121,6 +8122,8 @@ dialog.trd-dlg.is-pick { height: min(760px, calc(100% - 32px)); }
 .sh-in { position: absolute; inset: 0; }
 .sh-place { position: absolute; left: 50%; top: clamp(5px, 2.6cqh, 20px); padding: 4px 16px; border-radius: 9999px; background: rgba(18, 18, 18, .86); font: 800 clamp(13px, 1.7cqw, 19px)/1.35 var(--f-body); white-space: nowrap; transform: translateX(-50%); }
 .sh-side { position: absolute; top: 54%; width: min(31cqw, 340px); padding: clamp(6px, 2.2cqh, 18px) clamp(8px, 1.5cqw, 18px); border-radius: 12px; background: rgba(18, 18, 18, .9); box-shadow: var(--shadow-2); transform: translateY(-50%); }
+.sh-in.is-under .sh-side { --sh-up: 0px; top: var(--sh-under); transform: none; }
+.sh-in.is-under .sh-place { top: var(--sh-under); padding: 4px 16px; }
 .sh-side.is-home { left: clamp(6px, 2.6cqw, 30px); }
 .sh-side.is-away { right: clamp(6px, 2.6cqw, 30px); }
 .sh-side h3 { display: flex; align-items: center; gap: 8px; font: 900 clamp(15px, 2cqw, 23px)/1.25 var(--f-body); }
@@ -8150,8 +8153,8 @@ dialog.trd-dlg.is-pick { height: min(760px, calc(100% - 32px)); }
 .sh-best dd { font: 800 clamp(24px, 3.2cqw, 38px)/1.05 var(--f-label); }
 
 @keyframes sh-left { from { opacity: 0; transform: translate(-36px, 0); } }
-@keyframes sh-home { from { opacity: 0; transform: translate(-60px, -50%); } }
-@keyframes sh-away { from { opacity: 0; transform: translate(60px, -50%); } }
+@keyframes sh-home { from { opacity: 0; transform: translate(-60px, var(--sh-up, -50%)); } }
+@keyframes sh-away { from { opacity: 0; transform: translate(60px, var(--sh-up, -50%)); } }
 @keyframes sh-drop { from { opacity: 0; transform: translate(-50%, -20px); } }
 @keyframes sh-beat { from { transform: translateX(-50%) scale(1.22); } }
 @keyframes sh-beat2 { from { transform: translateX(-50%) scale(1.22); } }
@@ -8169,6 +8172,8 @@ dialog.trd-dlg.is-pick { height: min(760px, calc(100% - 32px)); }
 .is-reduced-motion .sh *, .is-reduced-motion .sh { animation: none; transition: none; }
 /* a low stage: a phone held sideways; a small one: an upright phone */
 @container (max-height: 430px) { .sh-side li { line-height: 1.24; } .sh-side { top: 55%; } }
+/* (the lists of the two teams reach down to the foot of a low stage: 건너뛰기 stands between them) */
+@media (pointer: coarse), (hover: none) { @container (max-height: 430px) and (min-width: 481px) { [data-story="intro"] .sh-skip { right: 50%; transform: translateX(50%); } } }
 @container (max-width: 480px) {
   .sh-side { width: calc(50cqw - 9px); }
   .sh-side.is-home { left: 5px; }
@@ -8178,6 +8183,7 @@ dialog.trd-dlg.is-pick { height: min(760px, calc(100% - 32px)); }
   .sh-best.is-left { right: auto; left: 8px; }
   .sh-skip { top: 11px; bottom: auto; }
   .sh-place { left: 8px; padding-inline: 11px; transform: none; animation: none; }
+  .sh-in.is-under .sh-place { top: clamp(5px, 2.6cqh, 20px); padding: 4px 11px; }
   .sh-best dl { gap: 12px; }
   .sh-best dl > :nth-child(3) { display: none; }   /* (three labels of 13 px do not fit beside each other) */
 }
@@ -26273,7 +26279,7 @@ const { bodyOf, readBody } = __req("./live-move.js");
 const { cleanCup, isCupId } = __req("./cup4-net.js");
 
 /** The two browsers must speak the same version (13: 60 steps a second, acts, the event ring, plans, statistics). */
-const LIVE_VERSION = 19;
+const LIVE_VERSION = 20;
 /** The lane for what is out of date a moment later: no order, no second try. Both browsers open it by themselves under this number. */
 const QUICK = Object.freeze({ negotiated: true, id: 7, ordered: false, maxRetransmits: 0 });
 /** ... and nothing more goes into it while this much is still waiting there (bytes). */
@@ -27221,7 +27227,10 @@ __req("./live-snap.js");
 /** How long the match stands before the first whistle, after a goal, before the kick-off that follows it, before the 연장전 (s). */
 // (goal: 6.8 until 2026-12-25. The owner then asked for the replay and HYPERLAB to run at 0.75 of life up to the shot and at 0.5 from the shot to the goal, and for HYPERLAB to go on until he runs off to celebrate: that takes 6.65 s after the joy)
 // (13.8 since 2026-12-26: the whole replay from above first, then HYPERLAB - the owner's "리플레이 전처럼 다 나오게")
-const STOPS = Object.freeze({ start: 1.6, goal: 13.8, again: 1.2, extra: 2.2 });
+// (start: 1.6 until 2026-12-26: the two teams walk out and stand in a row, view/lineup.js; the owner's "처음 등장할떄 경기장에 나란히 서는 것도 추가")
+const STOPS = Object.freeze({ start: 8.5, goal: 13.8, again: 1.2, extra: 2.2 });
+/** The steps of a match are counted so that the first whistle, when nobody cuts the way in short, is always step WHISTLE_AT: much that the men do hangs on the count, and with a longer way in every match of every seed would have become another one. */
+const WHISTLE_AT = 1.6;
 /** 건너뛰기: this much (s) is left of the start or of a goal once everybody who plays by hand has asked for it. */
 const CUT_S = 0.4;
 /** ... but not in the first moments (s) of a goal: who still holds or hits his keys then plays, he does not ask (the replay was never seen). */
@@ -27292,7 +27301,7 @@ function createMatch({ home, away, seed = 1, ai = [false, false], kick = 0, seco
     }
   }
   const st = {
-    v: 1, tick: 0, clock: 0, len: T(clamp(Number(seconds) || MATCH_SECONDS, 2, 600)), phase: 'ready', phaseT: T(STOPS.start), score: [0, 0], goals: [],
+    v: 1, tick: T(WHISTLE_AT) - T(STOPS.start), clock: 0, len: T(clamp(Number(seconds) || MATCH_SECONDS, 2, 600)), phase: 'ready', phaseT: T(STOPS.start), score: [0, 0], goals: [],
     teams, players, ball: { x: MID_X, y: MID_Y, z: 0, vx: 0, vy: 0, vz: 0, spin: { side: 0, back: 0 }, owner: -1, to: -1, last: -1, kick: -1, born: 0, eye: 0, shot: -1, shotT: 0, thru: 0, thruT: 0, dead: 0, deadBy: -1, no: -1, noT: 0, safe: 0, held: 0, spot: null, rcv: null },
     ctl: [0, N], next: [-1, -1], swT: [0, 0], seen: [null, null], ai: [!!ai[0], !!ai[1]],
     // plan: each side's (a code of live-tactics.js); lv: how strong the computer plays (a place in LEVELS)
@@ -31641,7 +31650,7 @@ const MEN = N * 2;
 function frameOf(st) {
   const b = st.ball, left = (st.len - st.clock) * SECOND, lead = st.score[0] - st.score[1];
   return {
-    tick: st.tick, clock: st.clock * SECOND, phase: st.phase, score: [st.score[0], st.score[1]], et: st.et ? 1 : 0, win: st.win,
+    tick: st.tick, clock: st.clock * SECOND, phase: st.phase, score: [st.score[0], st.score[1]], et: st.et ? 1 : 0, soon: soonOf(st), win: st.win,
     ball: { x: b.x, y: b.y, z: b.z, vx: b.vx, vy: b.vy, vz: b.vz, spin: { side: b.spin.side, back: b.spin.back }, owner: b.owner, to: b.to },
     players: st.players.map((p) => ({ x: p.x, y: p.y, vx: p.vx, vy: p.vy, dir: Math.atan2(p.dy, p.dx), run: p.run, act: p.act ? actOf(p.act) : null })),
     ctl: [st.ctl[0], st.ctl[1]], next: [st.next[0], st.next[1]],
@@ -31651,6 +31660,8 @@ function frameOf(st) {
     events: st.ev.list.map((e) => ({ ...e })), pk: st.pk ? readPk(packPk(st.pk)) : null,
   };
 }
+/** The first whistle is less than SOON_S away (so it is at once when the way in is cut short): the picture has to be at the kick-off now (view/show.js enter). */
+const SOON_S = 0.45, soonOf = (st) => (st.phase === 'ready' && !st.clock && !st.et && st.phaseT <= T(SOON_S) ? 1 : 0);
 const actOf = (a) => ({ kind: a.kind, t: a.t * SECOND, len: a.len * SECOND, hit: a.hit < 0 ? -1 : a.hit * SECOND, dir: a.dir, v: a.v });
 
 /**
@@ -31676,6 +31687,8 @@ function readPk(raw) {
 
 /* ------------------------------------------------------------------ the picture that travels */
 
+/** A match counts its steps from before 0 (live-sim.js WHISTLE_AT); a picture carries them from this much earlier, so that they are never below 0. */
+const FROM_TICK = T(10);
 /** The longest picture (letters of JSON); tests/live-snap.test.js builds the worst one. */
 const PICTURE_MAX = 650;
 /** Numbers are written in base 36 with a fixed number of letters each, so a field's length says how many there are. */
@@ -31706,7 +31719,7 @@ function snapOf(st) {
   });
   const events = st.ev.list.filter((e) => st.tick - e.tick <= T(EV_BACK_S)).slice(st.pk ? -EV_PENS : -EV_MAX);
   const o = {
-    n: st.tick, c: st.clock, ph: [PHASES.indexOf(st.phase), st.et ? 1 : 0, st.win], sc: [st.score[0], st.score[1]],
+    n: st.tick + FROM_TICK, c: st.clock, ph: [PHASES.indexOf(st.phase), (st.et ? 1 : 0) + 2 * soonOf(st), st.win], sc: [st.score[0], st.score[1]],
     p, h, b: [Math.round(b.x * 100), Math.round(b.y * 100), Math.round(b.z * 100), b.owner, b.to, pct(b.spin.side), pct(b.spin.back)],
     ct: [st.ctl[0], st.ctl[1], st.next[0], st.next[1]], g: [pct(f.drb[0]), pct(f.drb[1]), pct(f.sta[0]), pct(f.sta[1])].map((v) => Math.max(0, v)), r, a,
     e: [st.ev.n, events.map((e) => put(st.tick - e.tick, 1) + put(EVENTS.indexOf(e.name), 2) + put(e.actor < 0 ? NOBODY : e.actor, 1) + put(e.other < 0 ? NOBODY : e.other, 1) + put(cm(e.x), 3) + put(cm(e.y), 3) + put(e.z * 100, 2) + put(e.power * 100, 2) + put(e.extra, 3)).join('')],
@@ -31731,7 +31744,7 @@ function readSnap(raw) {
   if (!isObj(raw)) return null;
   const man = [-1, MEN - 1], bit = [0, 1], cent = [0, 100];
   const head = ints([raw.n, raw.c, raw.r], [[0, 1e9], [0, T(1300)], [0, 2 ** MEN - 1]]);
-  const ph = ints(raw.ph, [[0, PHASES.length - 1], bit, [-1, 1]]), sc = ints(raw.sc, [[0, 99], [0, 99]]);
+  const ph = ints(raw.ph, [[0, PHASES.length - 1], [0, 3], [-1, 1]]), sc = ints(raw.sc, [[0, 99], [0, 99]]);
   const p = letters(raw.p, 6 * MEN, 1), h = letters(raw.h, 2 * MEN, 1);
   const b = ints(raw.b, [[-EDGE * 100, (FIELD.w + EDGE) * 100], [-EDGE * 100, (FIELD.h + EDGE) * 100], [0, 9999], man, man, [-100, 100], [-100, 100]]);
   const ct = ints(raw.ct, [[0, N - 1], [N, MEN - 1], man, man]), g = ints(raw.g, [cent, cent, cent, cent]);
@@ -31753,7 +31766,7 @@ function readSnap(raw) {
   const events = [], many = es.length / EV_L, who = (v) => (v < MEN ? v : -1);
   for (let j = 0; j < many; j++) {
     const k = j * EV_L, name = EVENTS[get(es, k + 1, 2)];
-    if (name) events.push({ n: raw.e[0] - (many - 1 - j), tick: raw.n - get(es, k, 1), name, actor: who(get(es, k + 3, 1)), other: who(get(es, k + 4, 1)), x: get(es, k + 5, 3) / 100 - EDGE, y: get(es, k + 8, 3) / 100 - EDGE, z: get(es, k + 11, 2) / 100, power: Math.min(100, get(es, k + 13, 2)) / 100, extra: get(es, k + 15, 3) });
+    if (name) events.push({ n: raw.e[0] - (many - 1 - j), tick: raw.n - FROM_TICK - get(es, k, 1), name, actor: who(get(es, k + 3, 1)), other: who(get(es, k + 4, 1)), x: get(es, k + 5, 3) / 100 - EDGE, y: get(es, k + 8, 3) / 100 - EDGE, z: get(es, k + 11, 2) / 100, power: Math.min(100, get(es, k + 13, 2)) / 100, extra: get(es, k + 15, 3) });
   }
   const goals = [];
   for (let k = 0; k < gl.length; k += GOAL_L) {
@@ -31761,7 +31774,7 @@ function readSnap(raw) {
     if (v < MEN * 2) goals.push({ side: v < MEN ? 0 : 1, slot: (v % MEN) - N, minute: clamp(get(gl, k + 1, 2), 1, 90) });
   }
   return {
-    tick: raw.n, clock: raw.c * SECOND, phase: PHASES[ph[0]], score: sc.slice(), et: ph[1], win: ph[2],
+    tick: raw.n - FROM_TICK, clock: raw.c * SECOND, phase: PHASES[ph[0]], score: sc.slice(), et: ph[1] & 1, soon: ph[1] >> 1, win: ph[2],
     ball: { x: b[0] / 100, y: b[1] / 100, z: b[2] / 100, vx: 0, vy: 0, vz: 0, spin: { side: b[5] / 100, back: b[6] / 100 }, owner: b[3], to: b[4] },
     players, ctl: [ct[0], ct[1]], next: [ct[2], ct[3]], drb: [g[0] / 100, g[1] / 100], sta: [g[2] / 100, g[3] / 100],
     plan: [t[0], t[1]], mood: [MOODS[t[2]] || '', MOODS[t[3]] || ''], danger: t[4] / 100, goals, events, pk,
@@ -34565,7 +34578,7 @@ function headOf(person) {
     later(() => { h.sizes = sizes; h.done(); if (!h.solid) { h.sheet = it.img; later(() => solidify(h), true); } wantActs(h); });
   });
   if (!it) return null;
-  heads.set(person, (h = { person, ready: false, lost: false, sizes: [], far: null, solid: null, body: null, sheet: null, mean: null, edges: [], edged: 0, ways: null, at: [], told: false, asks: false, big: null, px: null, act: null, done() { h.ready = h.told && h.sizes.length > 0; } }));
+  heads.set(person, (h = { person, ready: false, lost: false, sizes: [], far: null, solid: null, body: null, sheet: null, mean: null, edges: [], edged: 0, ways: null, at: [], told: false, asks: false, big: null, mid: null, px: null, act: null, done() { h.ready = h.told && h.sizes.length > 0; } }));
   askWays(h);
   if (heads.size > MOST) heads.delete(heads.keys().next().value);
   return h;
@@ -34683,7 +34696,7 @@ function express(j, h) {
 const cellOfPart = (q) => (q.e === JOY ? ROUND : q.e * ACT_VIEWS) + q.k;
 /** Says where the pictures of the part q are: at the kept size l, or (big) among the large ones as far as they are here. */
 function placed(h, q, l, big) {
-  const A = h.act, joy = q.e === JOY, i = cellOfPart(q), from = joy ? l : A.sizes[h.sizes.indexOf(l)], set = big ? (joy ? big.cells : big.acts.has(q.e) ? big.acts.get(q.e).cells : null) : null;
+  const A = h.act, joy = q.e === JOY, i = cellOfPart(q), from = (joy ? h : A).sizes[rankOf(h, l)], set = big ? (joy ? big.cells : big.acts.has(q.e) ? big.acts.get(q.e).cells : null) : null;
   q.a = (set && set.get(i)) || cellAt(from, i); q.b = q.s[0] > 0 && !q.over ? (set && set.get(i + 1)) || cellAt(from, i + 1) : q.a; q.v = q.over ? fieldAt(A, 0, LAST[q.over > 0 ? 0 : 1]) : fieldAt(A, joy ? 0 : 1, i);
   const there = !joy || A.fields.rows > ROWS + 1, m = joy ? ACT_CELLS + q.k : i; q.m = fieldAt(A, 2, there ? m : STILL); q.n = q.over ? q.m : fieldAt(A, 2, there ? m + 1 : STILL);
 }
@@ -34698,7 +34711,7 @@ function acting(h, v, parts = shown) { told.fields = h.act.fields; told.w = fiel
  */
 const FACES_AT_ONCE = 4, FINE_PARTS = [6, 12, 16, 20]; let facesMade = 0, facesAt = -1e9;
 function faceView(h, l, v) {
-  const k = h.sizes.indexOf(l), w = tip ? turnOf(v, k) : v, n = Math.round(W * l.s), j = who, o = j.own || (j.own = { pic: null, h: null, n: 0, key: -1, w: 0, tip: 0, at: 0, late: 0, aside: 0 }), t = performance.now();
+  const k = rankOf(h, l), w = tip ? turnOf(v, k) : v, n = Math.round(W * l.s), j = who, o = j.own || (j.own = { pic: null, h: null, n: 0, key: -1, w: 0, tip: 0, at: 0, late: 0, aside: 0 }), t = performance.now();
   let key = 0; for (let i = 0; i < 3; i++) { const q = shown[i]; key = key * 128 + (q ? 1 + q.e * 21 + Math.round(q.s[1] * FINE_PARTS[k]) : 0); } key = key * VIEWS * TIPS * 13 + deepKey(w, tip, leans);
   const same = o.h === h && o.n === n && t - o.at < 120, show = () => { o.at = t; take(o.pic, l.s, o.aside, 0); return true; };
   if (same && o.key === key) return show();
@@ -34793,6 +34806,26 @@ function sharpHead(person, px = 0) {
   large.push(h);
   if (large.length > NEAR_MOST) { const o = large.splice(oldest(large.length - 1), 1)[0], b = o.big; o.big = null; if (b) { gone(b.cells); for (const l of b.acts.values()) gone(l.cells); b.acts.clear(); b.file = null; for (const l of b.src || []) if (l && l.close) l.close(); b.src = null; } }   // (null: a view of it that was still to be made ahead is not made any more)
 }
+/**
+ * Both teams in one row before a match (lineup.js): fourteen faces from near, one after the other, all from the front. Their large sheets would be fourteen megabytes to fetch and six hundred in the memory; the front of the
+ * sheet everybody has already, as large as it came, is as sharp as they are seen there. people = who is wanted from the front now, the first ones first; nobody: all of it is let go again.
+ */
+const FRONT = [0, 1, 53, 2, 52, 3, 51, 4, 50, 5, 49, 6, 48, 7, 47, 8, 46];
+function frontHeads(people) {
+  const on = new Set(people); for (const h of heads.values()) if (h.mid && !on.has(h.person)) { for (const c of h.mid.cells) if (c && card) card.drop(c.pic); h.mid = null; }
+  for (const person of on) {
+    const h = headOf(person); if (!h || h.mid) continue;
+    const mid = h.mid = { s: 1, pic: null, made: [], at: null, cells: [] }, rows = [], it = loadFace(person, 'turn', (ok) => {
+      if (!ok || !isSheet(it.img)) return; const w = it.img.naturalWidth, high = it.img.naturalHeight / ROWS;
+      for (const i of FRONT) later(() => { if (h.mid !== mid) return; const y = rowOf(i); if (!rows[y]) { rows[y] = sheet(w, high); rows[y].getContext('2d').drawImage(it.img, 0, -y * high); } mid.cells[i] = bake(rows[y], 1, 0.12, i); });
+      later(() => { rows.length = 0; });
+    });
+  }
+}
+/** The front of h as large as it came, if there is all that the view v is made of. */
+const frontOf = (h, v) => (h.mid && !(h.big && h.big.src) && h.mid.cells[FROM[v]] && h.mid.cells[TO[v]] ? h.mid : null);
+/** Which of the kept sizes l is; the front counts as the largest. */
+const rankOf = (h, l) => (l === h.mid ? h.sizes.length - 1 : h.sizes.indexOf(l));
 /** Whether nobody would see him blurred from near: his large sheet is here, or he has none that could come. */
 const isSharp = (person) => { const h = headOf(person); return !h || h.lost || !faceURL(person, 'turnBig') || !!(h.big && h.big.src); };
 /** The graphics card, which makes the views in between (between.js onCard); null: there is none; undefined: not asked yet, or it has gone (a phone takes it away from a page in the background). */
@@ -34882,7 +34915,7 @@ const turnOf = (v, k) => { const f = TURNS[k]; return v >= GLAD ? GLAD + Math.mi
 const deepKey = (v, up, lean) => v + VIEWS * ((Math.round(up * 4) + TIPS) % TIPS + TIPS * lean);
 /** The view v as a solid at the kept size l: made once, and then there. */
 function deepView(h, l, v) {
-  const k = h.sizes.indexOf(l), w = turnOf(v, k), key = deepKey(w, tip, leans);
+  const k = rankOf(h, l), w = turnOf(v, k), key = deepKey(w, tip, leans);
   if (l.made[key]) return l.made[key];
   const next = deepNext(l, w, tip, leans, k); if (!deepRoom(!next)) return next;
   const t = performance.now(), n = Math.round(W * l.s), pic = between(h, w, n, cellAt(l, FROM[w]), cellAt(l, TO[w]), lay3(k, tip, (leans * LEANS) / DEG)); if (!pic) return null; const o = kept(l, key, n, pic); o.aside = as.aside; took(performance.now() - t); return o;
@@ -34905,7 +34938,7 @@ let from = null, size = 1, offX = 0, offY = 0, since = 0;
 const take = (pic, s, x, y) => { from = pic; size = s; offX = x; offY = y; since = 0; };
 /** Takes the view v from his large sheet at k device pixels to a unit; false while there is nothing of it. */
 function takeLarge(h, v, k) {
-  if (!h.big && nearRoom()) sharpHead(h.person);
+  if (!h.big && !h.mid && nearRoom()) sharpHead(h.person);
   const b = h.big; if (b) b.seen = performance.now(); if (!b || !b.src) return false;
   const most = highOf(b) / CELL, s = Math.min(most, Math.max(b.want, LEVELS.find((l) => l >= k) || most)), i = FROM[v], o = TO[v];
   let A = null, B = null; const deep = isDeep(h), can = !!h.act && h.act.ready && moving(h), face = moves && can; if (can) { largeActs(h, BLINK, s); for (const q of shown) if (q) { if (q.e === JOY) { ahead2(b, ROUND + q.k, s); if (!q.over) ahead2(b, ROUND + q.k + 1, s); } else largeActs(h, q.e, s); } }
@@ -34925,10 +34958,10 @@ function takeLarge(h, v, k) {
 }
 /** Chooses it for k device pixels to a unit of the sheet: never shrunk to less than half and, when his large sheet is here, not blown up. */
 function choose(h, v, k, calm = false) {
-  let l = h.sizes[levelOf(k)]; if (!l) { if (takeLarge(h, v, k)) return; l = h.sizes[h.sizes.length - 1]; }
+  let l = h.sizes[levelOf(k)] || frontOf(h, v); if (!l) { if (takeLarge(h, v, k)) return; l = h.sizes[h.sizes.length - 1]; }
   if (moves && !calm && faceView(h, l, v)) return;
   const p = isDeep(h) ? deepView(h, l, v) : PART[v] ? smallView(h, l, v) : null; if (p) { take(p, l.s, p.aside || 0, 0); return; }
-  const i = nearest(v); take(l.pic, l.s, colOf(i) * W, rowOf(i) * W);
+  const i = nearest(v); if (l === h.mid) take(l.cells[i].pic, l.s, 0, 0); else take(l.pic, l.s, colOf(i) * W, rowOf(i) * W);
 }
 
 /* ------------------------------------------------------------------ the head on its neck */
@@ -35090,7 +35123,7 @@ function strap(c, skin, x0, y0, x1, y1, wide, dark) {
   c.restore();
 }
 
-return { viewOf, headLight, HEAD_H, headOf, headComing, warmHeads, sharpHead, isSharp, headFrame, aimHead, underChin, neckSeen, headFace, headChin, inksFrom, skinOf, nearSkin, strap };
+return { viewOf, headLight, HEAD_H, headOf, headComing, warmHeads, sharpHead, frontHeads, isSharp, headFrame, aimHead, underChin, neckSeen, headFace, headChin, inksFrom, skinOf, nearSkin, strap };
 });
 
 // ---- ./view/between.js ----
@@ -35958,7 +35991,7 @@ __def("./version.js", function () {
 'use strict';
 // version.js - written by tools/stamp-version.mjs; do not edit by hand. The version of the files in game/
 // (update.js compares it with version.json on the server).
-const VERSION = 'bf8a28da8a54';
+const VERSION = 'ecbfd50c5b47';
 
 return { VERSION };
 });
@@ -38522,7 +38555,7 @@ class LiveScreen {
       // (a phone held sideways: the score lies over the top of the stage)
       cover: () => { const a = this.$('.lv-board').getBoundingClientRect(), b = box.getBoundingClientRect(); return a.height && a.top < b.bottom ? a.bottom - b.top : 0; } });
     // (a match of two people never waits for the picture: only a 연습 can, view/show.js)
-    this.story = createShow({ box, view: this.view, sound: this.sound, me: this.me, reduced, stands: () => this.stopped(), left: (f) => this.left(f),
+    this.story = createShow({ box, view: this.view, sound: this.sound, me: this.me, reduced, stands: () => this.stopped(), left: (f) => this.left(f), ask: () => this.input.skip(),
       hold: this.practice ? (ms) => !!this.session && this.session.hold(ms) : null, free: () => !this.input.charge });
   }
 
@@ -39814,6 +39847,8 @@ const { createPov } = __req("./view/pov.js");
 // could keep a planted foot on its blade of grass. (The SVG before this was 24 KB of markup for shapes without legs.)
 
 const { FIELD, HAND_R, N, TACKLE_R, landing, shirtNo } = __req("./live-sim.js");
+const { GATE } = __req("./view/lineup.js");
+const { inTunnel, tunnelBack, tunnelFront, tunnelShade } = __req("./view/tunnel.js");
 const { CHARGE_MS, HOLD_MS } = __req("./live-input.js");
 const { GOLD, FIELD: GREEN, INK, LAB, PAPER } = __req("./palette.js");
 const { personOf } = __req("./faces.js");
@@ -39824,7 +39859,7 @@ const { Closeups, kitOf, sheetOf } = __req("./view/closeup.js");
 const { FRAMES } = __req("./view/direct.js");
 const { BALL_PX, KY, MAN, SHADE_W, drawBall, drawMan, inksOf, shadeMan, shadowsAt } = __req("./view/figure.js");
 const { pitchLines } = __req("./view/ground.js");
-const { headFrame, headOf, isSharp, sharpHead } = __req("./view/heads.js");
+const { frontHeads, headFrame, headOf, isSharp, sharpHead } = __req("./view/heads.js");
 const { createScenery } = __req("./view/scenery.js");
 
 /** The shirts, mine and the rival's, when nobody says otherwise. figure.js KIT knows what else belongs to an id. */
@@ -39881,7 +39916,7 @@ const TAU = Math.PI * 2, NONE = [];
  *   setFrame(frame)         the moment to draw next. Beside what frameOf() gives, a frame may carry: hand = the kick being
  *                           gathered { power 0..1, shot }, cam = where a story's picture stands { x, y, zoom }, story = 1:
  *                           a story is told, nothing marks my men, marks = the passes of a replay [{ n, x, y, x2, y2, u (0..1 how far)}],
- *                           tense = 0..1 the last seconds of a close match
+ *                           tense = 0..1 the last seconds of a close match, gate = 1: the tunnel at the far touchline stands there (lineup.js)
  *   cue(event)              something happened at the moment that is drawn (an event of the frame, told once)
  *   draw(now)               paints it (now in ms); phase 'over' is painted at rest: nothing moves by itself any more
  *   resize()                the box has another size      destroy()  takes everything away again
@@ -40115,6 +40150,8 @@ class MatchView {
   heard() { return this.noises.length ? this.noises.splice(0) : NONE; }
   /** The camera goes near man i soon, as far as `zoom`: what is needed for his face is made meanwhile. */
   soon(i, zoom) { const m = this.actors.men[i]; if (m && m.who && zoom > 0) sharpHead(m.who, (m.u * this.k0 * this.dpr) / zoom); }
+  /** These men will be seen from the front and from near, all of them (lineup.js): their faces are made ready, the first ones first; nobody: they are let go again. */
+  fronts(men) { frontHeads(men.map((i) => this.whoIs(i)).filter(Boolean)); }
   /** The middle of the head of man i as drawn. */
   headOf(i) { const j = this.actors.men[i].j; return { x: j.x[3], y: j.y[3] }; }
   /** From the pitch to the box (px). */
@@ -40154,7 +40191,7 @@ class MatchView {
       c.lineCap = c.lineJoin = 'round';
       for (const [w, a, top] of shadowsAt(K, this.fine)) {
         c.strokeStyle = `rgba(0,0,0,${a})`; c.lineWidth = SHADE_W * w; c.beginPath();
-        for (const m of A.men) if (!m.unseen) shadeMan(c, m.j, top);
+        for (const m of A.men) if (!m.unseen && !(f.gate && m.y < GATE.y)) shadeMan(c, m.j, top);
         for (const [dy, l] of [[-0.2, 0.5], [0, 0.72], [0.2, 0.5]]) { c.moveTo(sx - l * wide, sy + dy * wide); c.lineTo(sx + l * wide, sy + dy * wide); }
         c.stroke();
       }
@@ -40164,6 +40201,7 @@ class MatchView {
       // in its way for longer is seen through.
       const list = this.order = this.order || [...A.men], has = f.ball.owner; for (const m of list) m.near = m.y + (m.i === has ? 1.6 : this.me >= 0 && m.i === f.ctl[this.me] ? 1.2 : 0); list.sort((a, b) => a.near - b.near);
       const held = B.mode[0] === 'h', gone = !(B.fast > 0) && Math.hypot(f.ball.vx, f.ball.vy) < 14;
+      if (f.gate) this.gate(c, list, K);
       let done = false; const ball = () => { done = true; this.streak(c, B); drawBall(c, B.X, B.Y, Math.max(B.r, (BALL_PX * this.dpr) / K), B.m); };
       const focus = f.near && f.near.gesture ? A.men[f.near.i] : null;
       for (const m of list) {
@@ -40171,7 +40209,7 @@ class MatchView {
         if (!done && (his ? !A.before(m) : !held && B.y < m.y - 1.2)) ball();
         const hides = done && !his && Math.abs(B.X - m.x - m.shx) < 1.7 && B.Y > m.y - 6.8 && B.Y < m.y + 0.4;
         m.hid = hides && gone ? (m.hid || 0) + this.dt : 0; m.clear = Math.max(0, Math.min(1, (m.clear || 0) + (m.hid > 120 ? 1 : -1) * (this.dt / 160)));
-        if (!m.unseen && m !== focus) this.man(c, m, K);
+        if (!m.unseen && m !== focus && !(f.gate && m.y < GATE.y)) this.man(c, m, K);
         if (his && held && !done) ball();
       }
       if (!done) ball();
@@ -40197,6 +40235,13 @@ class MatchView {
     }
     c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     this.sign(f, c);
+  }
+
+  /** The tunnel the teams come out of before a match (f.gate, lineup.js), and those who are still in it. */
+  gate(c, list, K) {
+    if (GATE.y < this.see.y || GATE.y - GATE.h - 6 > this.see.y + this.see.h) return;
+    tunnelBack(c); c.save(); inTunnel(c); for (const m of list) if (!m.unseen && m.y < GATE.y) this.man(c, m, K); tunnelShade(c); c.restore();
+    tunnelFront(c, this.kits.map((k) => k.shirt));
   }
 
   /** One man; who stands before the ball (m.clear, 0..1) is painted beside the picture first and has a soft hole there: the ball shows, he stays himself. */
@@ -41546,7 +41591,7 @@ class Actors {
     for (const m of M) {
       const k = P[m.i].act && P[m.i].act.kind, back = cut ? 0 : Math.exp(-dt / 0.45);
       if (cut) m.ox = m.oy = 0;
-      m.firm = f.ball.owner === m.i || (P[m.i].cele && P[m.i].cele.firm) ? 0 : k && (AT_BALL.has(k) || k === 'dive') ? 0.2 : m.gk ? 0.4 : f.ctl[m.side] === m.i ? 0.25 : 1;
+      m.firm = P[m.i].stroll || f.ball.owner === m.i || (P[m.i].cele && P[m.i].cele.firm) ? 0 : k && (AT_BALL.has(k) || k === 'dive') ? 0.2 : m.gk ? 0.4 : f.ctl[m.side] === m.i ? 0.25 : 1;
       m.tx = m.ox * back; m.ty = m.oy * back;
     }
     for (let go = 0; go < (cut ? 6 : 3); go++) for (let i = 0; i < P.length; i++) for (let k = i + 1; k < P.length; k++) {
@@ -41636,7 +41681,7 @@ class Actors {
       // (what he feels is how the match moves him, not that he is drawn a step aside; and never more than a man can bear)
       const j = part(dt, 0.05), sx = s.vx || 0, sy = s.vy || 0, gx = (sx - m.sx) / dt, gy = (sy - m.sy) / dt, g = Math.min(1, 60 / (Math.hypot(gx, gy) || 1)); m.ax += (gx * g - m.ax) * j; m.ay += (gy * g - m.ay) * j; m.sx = sx; m.sy = sy;
     }
-    m.moved = moved > 2.5 + 16 * dt ? 0 : moved;
+    m.moved = moved > 2.5 + 16 * dt ? 0 : moved; m.stroll = !!s.stroll;
     // what the match says he does
     // (who is in the air or on the way down when the goal is given lands first, and mourns then)
     const last = m.act, lands = sure && (sure.kind === 'sad' || sure.kind === 'cheer') && last && (last.kind === 'dive' || last.kind === 'fall' || last.kind === 'slide') && m.t + dt < last.len;
@@ -41649,7 +41694,7 @@ class Actors {
     let want = facing(s.dir); m.aim += wrap(want - m.aim) * part(dt, 0.045);
     if (act && m.turnTo) { const d = wrap(facing(act.dir) - want); want += clamp(d, -m.turnTo, m.turnTo); }
     if (m.dive) want = m.dive.a;
-    if (!act && !m.gk) want += toUs(want) * (1 - m.run) * (1 - m.sideways);
+    if (!act && (!m.gk || m.stroll)) want += toUs(want) * (1 - m.run) * (1 - m.sideways);
     if (m.level) {
       const g = m.rise < 9 ? m.rise / RISE_S : key === 'getup' ? partOf(act) : key === 'slide' ? clamp((partOf(act) - 0.6) / 0.4, 0, 1) : 0, most = lerp(m.level, Math.PI, g * g);
       want = m.levelAt + clamp(wrap(want - m.levelAt), -most, most);
@@ -41667,9 +41712,9 @@ class Actors {
     m.brace += (clamp((-af - 8) / 24, 0, 1) * clamp(Math.hypot(m.vx, m.vy) / 3, 0, 1) - m.brace) * part(dt, 0.05); if (!(m.brace >= 0)) m.brace = 0;
     // how he waits: a keeper on his toes when the ball is near, a defender with his knees bent
     const b = f.ball, live = f.phase === 'play' || f.phase === 'pens' || f.phase === 'ready', goalX = m.side ? FIELD.w : 0, near = Math.hypot(b.x - goalX, b.y - FIELD.h / 2), dist = Math.hypot(b.x - m.x, b.y - m.y), theirs = b.owner >= 0 ? Math.floor(b.owner / N) !== m.side : true;
-    const guard = m.gk && live && b.owner !== m.i ? clamp((62 - near) / 26, 0.15, 1) : 0, alert = !m.gk && live && f.phase !== 'ready' && dist < 26 ? (theirs ? 1 : 0.45) * clamp((26 - dist) / 10, 0, 1) : 0;
+    const guard = m.gk && live && !m.stroll && b.owner !== m.i ? clamp((62 - near) / 26, 0.15, 1) : 0, alert = !m.gk && live && f.phase !== 'ready' && dist < 26 ? (theirs ? 1 : 0.45) * clamp((26 - dist) / 10, 0, 1) : 0;
     m.guard += (guard - m.guard) * part(dt, 0.18); m.alert += (alert - m.alert) * part(dt, 0.2);
-    const waits = !m.gk && !act && m.v < STANDS && b.owner !== m.i && (f.phase === 'ready' || f.phase === 'over' || dist > 40) && f.ctl[m.side] !== m.i ? 1 : 0; m.idle += (waits - m.idle) * part(dt, waits ? 0.3 : 0.08); if (cut) m.idle = waits;
+    const waits = (!m.gk || m.stroll) && !act && m.v < STANDS && b.owner !== m.i && (f.phase === 'ready' || f.phase === 'over' || dist > 40) && (m.stroll || f.ctl[m.side] !== m.i) ? 1 : 0; m.idle += (waits - m.idle) * part(dt, waits ? 0.3 : 0.08); if (cut) m.idle = waits;
     // (of those who are steered the match says how much breath they have left)
     const spent = f.ctl[m.side] === m.i && f.sta ? clamp((0.35 - f.sta[m.side]) / 0.3, 0, 1) : 0; m.tired += (spent - m.tired) * part(dt, 0.4);
     // (and late in the match everybody runs a little heavier, a good one less)
@@ -41847,6 +41892,7 @@ class Actors {
       layPart(own, ce.t, q, ce.left, ce.power, ce.len); if (ce.rise > 0) layOn(ce.up.tracks, ce.rise, q, { left: ce.left }); layExtra(q, ce);
       for (const s of [LEFT, RIGHT]) if (!taken[s]) { const o = FOOT[s], ft = m.feet[s]; q[o[0]] = ft.f; q[o[1]] = ft.r; q[o[2]] = ft.z; q[o[3]] = ft.h; q[o[4]] = ft.y; }
     } else if (show) { const T = { fist: 0.66, wings: 1.2, arms: 0.55, sky: 1.5, knees: 0.9, hug: 1, hips: 2.8, head: 2.6, bent: 2.2, slump: 3, sit: 2.4 }[name], n = name === 'knees' && !his && act.t < 0.75 ? 'arms' : name; if (name === 'knees') { if (n === 'arms') { taken[0] = taken[1] = false; } if (m.was !== n) { m.cut = true; m.was = n; } } lay(n, this.reduced() && kind === 'cheer' ? 0.25 : frac(act.t / T + (act.v ? m.seed : 0)), q); if (ce) layExtra(q, ce); for (const s of [LEFT, RIGHT]) if (!taken[s]) { const o = FOOT[s], ft = m.feet[s]; q[o[0]] = ft.f; q[o[1]] = ft.r; q[o[2]] = ft.z; q[o[3]] = ft.h; q[o[4]] = ft.y; } }
+    else if (f.players[m.i].pose) { const o = f.players[m.i].pose; for (const k in o.k) q[A[k]] = lerp(q[A[k]], o.k[k], o.w); }   // (lineup.js: an arm lifted to the people)
     else if (name) lay(name, u, q, { left: m.left, w: meet ? smooth(1 + u) * 0.85 : kind === 'charge' && !on ? 0.6 : 1 });
     // Finish the turn with elbows down, ready to lift the hands into the close-up.
     const scorer = f.reaction && this.party && this.party.who === m.i, hurry = scorer && f.reaction === 'hurry';
@@ -43181,7 +43227,8 @@ const fade = (o, w, i, k, dt) => { const c = w[i] + k * o[i], e = Math.exp(-k * 
  * m.haste 0..1 = how much he needs a foot on the ground at once.
  */
 function steps(m, dt, moved, taken) {
-  const v = Math.hypot(m.vx, m.vy), going = v > STANDS, u = m.u, F = m.feet, soft = m.cut ? 1 : part(dt, 0.06), own = m.way, put = m.put;
+  // (m.stroll: a walk that is looked at from near, before the match. Then his speed is that of the body as it is drawn, nearly four times life size, and not that of the match: long calm steps, not the quick short ones that suit the pitch)
+  const goes = Math.hypot(m.vx, m.vy), v = m.stroll ? Math.hypot(m.vx, m.vy / KY) * (REAL / m.u) : goes, going = v > STANDS, u = m.u, F = m.feet, soft = m.cut ? 1 : part(dt, 0.06), own = m.way, put = m.put;
   const vf = (m.ca * m.vx + (m.sa * m.vy) / KY) / u, vr = (-m.sa * m.vx + (m.ca * m.vy) / KY) / u, vb = Math.hypot(vf, vr) || 1e-6;
   // the way he goes, seen from his body: straight ahead (1, 0), to his right (0, 1), backwards (-1, 0). A man stopped by a shoulder
   // has the legs of a runner for a moment more: the shape of a step follows his speed, it does not jump with it
@@ -43190,9 +43237,9 @@ function steps(m, dt, moved, taken) {
   m.ahead += ((going ? df : 0) - m.ahead) * soft; const ahead = m.ahead, side = m.sideways = Math.abs(dr);
   m.run += (clamp((v - 2.4) / 3, 0, 1) * Math.max(0, ahead) - m.run) * soft; m.effort += (clamp((v - 2.2) / 7.5, 0, 1) - m.effort) * soft; m.pacing += (v - m.pacing) * soft;
   // (short quick steps when he stops, turns hard or sets off; his own length of step)
-  const D = share(v), L = (stride(v) * own.step * (1 - 0.24 * m.short) * (1 - 0.05 * (m.worn || 0))) / (1 + 0.5 * Math.max(0, m.tired) * 0.12);
+  const D = share(v), L = ((m.stroll ? (v > 0.4 ? (1.86 * goes) / rate(v) : 0.9) : stride(v)) * own.step * (1 - 0.24 * m.short) * (1 - 0.05 * (m.worn || 0))) / (1 + 0.5 * Math.max(0, m.tired) * 0.12);
   // a foot comes down this far ahead of him and leaves the ground as far behind him
-  m.half += ((going ? Math.min(0.5, (vb * D * L) / (2 * v)) : 0) - m.half) * soft;
+  m.half += ((going ? Math.min(0.5, (vb * D * L) / (2 * goes)) : 0) - m.half) * soft;
   m.v = v; const run = m.run, half = m.half; mix(Math.max(m.pacing, 0) / REAL, Math.max(0, -ahead), side); m.cadence = L;
   const lane = (s) => (s ? 1 : -1) * lerp(lerp(0.12 + 0.05 * m.alert + 0.08 * m.guard + 0.05 * m.set + own.wide, 0.055 + own.lane, run), 0.17, side * 0.8);
   const phase = (s) => frac(m.ph + s * 0.5), free = (s) => !F[s].on && !taken[s];
@@ -44600,6 +44647,169 @@ class Crowd {
 return { EDGE, box, inside, PATTERN, slashes, boardInk, LETTERS, HANGUL, say, boards, person, SKINS, HAIRS, Crowd };
 });
 
+// ---- ./view/lineup.js ----
+__def("./view/lineup.js", function () {
+'use strict';
+// view/lineup.js - before the first whistle: two files of seven come out of the tunnel at the far touchline, side by side, the captain first and the keeper behind him; on the pitch they fan out, one file to the
+// left and one to the right, until all fourteen stand in ONE row, turned to us; then the picture goes along the row, face by face (the owner, 2026-12-26: "처음 등장할때 경기장에 나란히 서는 것도 추가",
+// "걸어나와서 나란히 서게"). Numbers only: the time goes in, places, ways, looks and the picture come out. It knows nothing of the match and the match nothing of it; show.js enter() asks for a moment, actors.js
+// walks the men there, tunnel.js draws where they come from.
+
+const { FIELD, N } = __req("./live-base.js");
+const { KY, UNIT, hash } = __req("./view/figure.js");
+
+const TAU = Math.PI * 2, US = Math.PI / 2, lim = (v, lo, hi) => Math.max(lo, Math.min(hi, v)), mix = (a, b, u) => a + (b - a) * u, wrap = (a) => a - TAU * Math.round(a / TAU);
+/** 0 .. 1 without a jerk at either end. */
+const glide = (u) => { const v = lim(u, 0, 1); return v * v * v * (v * (v * 6 - 15) + 10); };
+/** Bodies are drawn nearly four times life size and seen from a raised angle: so many metres of the pitch are one metre of a body, along the touchline and into the pitch. */
+const LONG = UNIT, DEEP = UNIT * KY;
+/** How far apart two places are for the bodies (m of a body): nobody stands in another as long as that is more than half a metre. */
+const apart = (a, b) => Math.hypot((a.x - b.x) / LONG, (a.y - b.y) / DEEP);
+
+/** The middle of the row, and of the tunnel. */
+const MID = FIELD.w / 2;
+/**
+ * The row and the files. On the pitch (m): gap = from man to man in the row, mid = so much more between the two teams, y = where the row stands, two = so far a file goes beside the middle, from = where the first two
+ * are when the picture begins, fan = where a file begins to open. In metres and seconds of a body: file = from man to man in the file, pace = how fast they walk, stop = so long he takes to come to rest, turn = to turn round to us.
+ */
+const ROW = Object.freeze({ gap: 3.5, mid: 0.8, y: 7.2, two: 2.2, from: 3.7, fan: 3.4, file: 0.88, pace: 1.74, stop: 0.6, turn: 0.55 });
+/** The mouth of the tunnel: its foot (m), and how wide and high it is inside. */
+const GATE = Object.freeze({ x: MID, y: -1.3, w: 9.6, h: 7.8 });
+/** The times (s): near the first two until `back`, the picture goes back until `wide` and holds until `near`, goes to the left end of the row (`left`) and along it until `right`; the two teams are named from `names` until `end`; kick = so long before the whistle the men stand at their kick-off places. */
+const TIMES = Object.freeze({ back: 0.8, wide: 2.55, names: 2.3, end: 4.6, near: 4.4, left: 5.45, right: 7.6, kick: 0.7 });
+
+/** The men of a team in the order in which they come out: the captain, the keeper, then the others from the front backwards. */
+function fileOf(team, captain) {
+  const all = team.players.map((_, i) => i), gk = N - 1, rest = all.filter((i) => i !== captain && i !== gk).reverse();
+  return captain === gk ? [gk, ...rest] : [captain, gk, ...rest];
+}
+/** The place of the k-th of a file in the row; side -1 left, 1 right: the captain stands furthest out. */
+const placeOf = (k, side) => ({ x: MID + side * (ROW.mid / 2 + ROW.gap * (N - 0.5 - k)), y: ROW.y });
+
+const STEPS = 48;
+/** The way of the k-th of a file: down from the tunnel, then in his own bow to his place. A table of points with how far (m of a body) it is to each: { at, len }. */
+function wayOf(k, side) {
+  const to = placeOf(k, side), x0 = MID + side * ROW.two, y0 = ROW.from - k * ROW.file * DEEP, yb = Math.max(ROW.fan, y0), far = Math.abs(to.x - x0), wide = Math.min(1, far / 14), at = [{ x: x0, y: y0 - 6, s: -6 / DEEP }, { x: x0, y: y0, s: 0 }];
+  if (yb > y0) at.push({ x: x0, y: yb, s: (yb - y0) / DEEP });
+  // (who has far to go bows out and comes along the row, who has his place before him goes there straight)
+  const b = [[x0, yb], [x0, mix(yb, to.y, 0.55)], [to.x - (to.x - x0) * 0.62, to.y - (to.y - yb) * 0.3 * (1 - wide)], [to.x, to.y]];
+  for (let n = 1; n <= STEPS; n++) {
+    const u = n / STEPS, v = 1 - u, w = [v * v * v, 3 * v * v * u, 3 * v * u * u, u * u * u], p = { x: 0, y: 0, s: 0 }, l = at[at.length - 1];
+    b.forEach((q, i) => { p.x += q[0] * w[i]; p.y += q[1] * w[i]; }); p.s = l.s + apart(l, p); at.push(p);
+  }
+  return { side, k, at, len: at[at.length - 1].s };
+}
+/** Where one is who has gone s of his way, and which way that goes there. */
+function onWay(w, s) {
+  const l = w.at; let i = 1; while (i < l.length - 1 && l[i].s < s) i++;
+  const head = (n) => Math.atan2(l[n].y - l[n - 1].y, l[n].x - l[n - 1].x), a = l[i - 1], b = l[i], u = lim((s - a.s) / (b.s - a.s || 1), 0, 1), d = head(i), e = u > 0.5 ? head(Math.min(l.length - 1, i + 1)) : head(Math.max(1, i - 1));
+  return { x: mix(a.x, b.x, u), y: mix(a.y, b.y, u), dir: d + wrap(e - d) * Math.abs(u - 0.5) };
+}
+
+/** What the fourteen will do: teams = [home, away] (live-sim.js liveTeam), captains = who leads each file (0 .. 6). It follows from who they are alone, so both screens of a match see the same. */
+function planLineup(teams, captains) {
+  const men = Array(2 * N), files = teams.map((t, s) => fileOf(t, captains[s]));
+  teams.forEach((t, s) => files[s].forEach((slot, k) => {
+    const p = t.players[slot], key = `${p.id || p.name || slot}`, r = (n) => (hash(`${n} walks out ${key}`) % 1000) / 1000, w = wayOf(k, s ? 1 : -1);
+    // (nobody keeps the time of another: he is a little faster or slower for a while, never so much that he comes near the one before him)
+    men[s * N + slot] = { ...w, r: r('a'), sway: 0.02 + 0.03 * r('b'), beat: 0.4 + 0.2 * r('c'), ph: r('d') * TAU, glance: r('f'), stops: w.len / ROW.pace + ROW.stop / 2 };
+  }));
+  // (the captain of the home side lifts his hand to the people when the picture comes to him, one of the others nods)
+  return { men, files, wave: files[0][0], nod: N + files[1][3], still: Math.max(...men.map((m) => m.stops)) };
+}
+
+/** How far a man has gone t s after the picture began (m of a body), and how fast he goes. */
+function gone(m, t) {
+  const { pace, stop } = ROW, left = m.stops - t, u = lim(left / stop, 0, 1), calm = glide(left / 1.4);
+  // (he comes to rest exactly on his place: his speed goes down softly, this is what is left of the way)
+  const s = m.len - pace * (left > stop ? left - stop / 2 : stop * (u * u * u - (u * u * u * u) / 2)), a = TAU * m.beat * t + m.ph;
+  return { s: s + m.sway * calm * Math.sin(a), v: pace * u * u * (3 - 2 * u) };
+}
+
+/** Man i at the time t (s; it may be a little before 0: he is under way already): { x, y, dir, stroll (his steps are those of a walk at the size he is drawn, gait.js), look (where on the plan he looks), up, mood, pose }. */
+function manAt(plan, i, t) {
+  const m = plan.men[i], g = gone(m, t), p = onWay(m, g.s);
+  // round to us: the head first (look), the body after it
+  const turns = glide((t - (m.stops - ROW.turn * 0.8)) / ROW.turn), dir = p.dir + wrap(US - p.dir) * turns;
+  // where he looks: on the way before him and to us, along the row past the camera; in the row at us, with a look to a mate and back now and then
+  const sees = glide((t - (m.stops - 0.8)) / 0.6), drift = 0.14 * Math.sin(1.1 * t + m.ph) + 0.06 * Math.sin(2.3 * t + 2 * m.ph), way = p.dir + wrap(US - p.dir) * 0.6 + drift * 1.4;
+  const at = lim((t - plan.still - 0.2 - 1.4 * m.glance) / 1, 0, 1), aside = m.r > 0.4 ? Math.sin(Math.PI * glide(at)) * (m.r > 0.7 ? 0.5 : -0.5) : 0, look = mix(way, US + drift * 0.7 + aside, sees);
+  let up = 0.03 * Math.sin(0.9 * t + m.ph), pose = null; if (plan.nod === i) up -= 0.16 * Math.sin(Math.PI * lim((t - TIMES.right + 0.75) / 0.7, 0, 1)) ** 2;
+  if (plan.wave === i) { const a = t - TIMES.left + 0.85, w = glide(a / 0.4) * (1 - glide((a - 1.35) / 0.5)), s = Math.sin(TAU * 1.7 * a); if (w > 0) pose = { w, k: { ra: 2.5, ro: 0.55 + 0.2 * s, re: 0.75 - 0.3 * s } }; }
+  return { x: p.x, y: p.y, dir, stroll: 1, look, up, mood: '', pose };
+}
+
+/** All fourteen, with their speeds: the players of a frame. */
+function menAt(plan, t) {
+  const h = 1 / 120;
+  return plan.men.map((_, i) => { const m = manAt(plan, i, t), a = manAt(plan, i, t - h), b = manAt(plan, i, t + h); return { ...m, vx: (b.x - a.x) / (2 * h), vy: (b.y - a.y) / (2 * h), run: 0, act: null }; });
+}
+
+/**
+ * Where the picture stands at t (s): { x, y (its middle), zoom }. size = the metres it shows at zoom 1 (match-view.js size()). Three pictures and the ways between them, each way a glide: near the first two and back with them, all of
+ * it, along the row at the height of the faces.
+ */
+function cameraAt(t, size) {
+  const { back, wide, near, left, right } = TIMES, tall = size.h / size.w, fit = (w, h) => Math.max(w / size.w, h / size.h), edge = ROW.mid / 2 + ROW.gap * (N - 0.5), a = glide((t - back) / (wide - back)), b = glide((t - near) / (left + 0.15 - near));
+  // near the first two; all of it, the row a little over the middle and the lists of the teams on the grass under it; along the row, the boards over their heads
+  const z0 = fit(15.5, 13.6), z1 = fit(2 * edge + 6, 30), z2 = fit(12.8, 10.4), first = onWay(LEADER, gone(LEADER, t).s);
+  // (going back it keeps the first two in the picture, however narrow the stage is)
+  const z = Math.exp(mix(mix(Math.log(z0), Math.log(z1), a), Math.log(z2), b)), both = (2 * (first.x - MID) + 5) / size.w * (1 - b), zoom = both > 0 ? (z ** 12 + both ** 12) ** (1 / 12) : z, h = size.h * zoom;
+  const end = Math.max(0, edge + 3.1 - (size.w * z2) / 2), x = mix(MID, MID - end + 2 * end * along((t - left) / (right - left)), b);
+  // (what lies at which height of the picture: the boots of the first two at its foot, then the row)
+  const y = mix(mix(first.y + 1.4, ROW.y, a), ROW.y + 1.2, b) + h * mix(mix(-0.5, 0.05, a), tall > 1 ? -0.62 : -0.5, b);
+  return { x, y: Math.max(-16 + h / 2, y), zoom };
+}
+/** How far down the stage (0 .. 1) the grass under the row begins in the picture of all of it: there the lists of the teams stand. */
+function underRow(size) { const c = cameraAt((TIMES.wide + TIMES.near) / 2, size), h = size.h * c.zoom; return (ROW.y + 1.1 - c.y) / h + 0.5; }
+/** He who leads a file, as the picture follows him. */
+const LEADER = (() => { const w = wayOf(0, 1); return { ...w, sway: 0, beat: 1, ph: 0, stops: w.len / ROW.pace + ROW.stop / 2 }; })();
+/** Along the row: soft away, even past the faces, soft at the end. */
+function along(t) { const u = lim(t, 0, 1), e = 0.16, k = 1 / (1 - e); return k * (u < e ? (u * u) / (2 * e) : u > 1 - e ? 1 - e - ((1 - u) * (1 - u)) / (2 * e) : u - e / 2); }
+
+return { glide, LONG, DEEP, apart, MID, ROW, GATE, TIMES, fileOf, placeOf, planLineup, manAt, menAt, cameraAt, underRow };
+});
+
+// ---- ./view/tunnel.js ----
+__def("./view/tunnel.js", function () {
+'use strict';
+// view/tunnel.js - the tunnel the teams come out of before a match (lineup.js): a dark tent at the middle of the far touchline, between the two benches, the same on every ground. It stands there only while they walk out.
+// Three layers: what is behind the men in it (back), the dark that lies over those who are still inside (shade), its frame (front).
+
+const { FIELD: GREEN, INK } = __req("./palette.js");
+const { GATE } = __req("./view/lineup.js");
+
+const T = 1, TOP = 1.5;
+/** The opening: as a path. */
+function mouth(c, grow = 0) {
+  const { x, y, w, h } = GATE, l = x - w / 2 - grow, r = x + w / 2 + grow, t = y - h - grow, q = TOP + grow;
+  c.beginPath(); c.moveTo(l, y); c.lineTo(l, t + q); c.quadraticCurveTo(l, t, l + q, t); c.lineTo(r - q, t); c.quadraticCurveTo(r, t, r, t + q); c.lineTo(r, y); c.closePath();
+}
+/** Its roof as it goes back (no further up than the big board of a great ground begins, places.js screen: the score stays free), and the dark in it with a floor that is lit from outside. */
+function tunnelBack(c) {
+  const { x, y, w, h } = GATE, back = 1.5;
+  c.fillStyle = '#1c1c1c'; c.beginPath(); c.moveTo(x - w / 2 - T, y - 1); c.lineTo(x - w / 2 - T + 0.7, y - h - back); c.lineTo(x + w / 2 + T - 0.7, y - h - back); c.lineTo(x + w / 2 + T, y - 1); c.closePath(); c.fill();
+  mouth(c); const g = c.createLinearGradient(0, y - h, 0, y); g.addColorStop(0, '#0b0b0b'); g.addColorStop(0.62, '#101211'); g.addColorStop(1, '#24332a'); c.fillStyle = g; c.fill();
+}
+/** From here on what is drawn is in the tunnel: nothing of it is seen beside the opening. */
+function inTunnel(c) { mouth(c); c.clip(); }
+/** The dark over those who are still inside: none at the foot of the opening. */
+function tunnelShade(c) { const { x, y, w, h } = GATE, g = c.createLinearGradient(0, y - h, 0, y); g.addColorStop(0, 'rgba(8,8,8,.82)'); g.addColorStop(0.7, 'rgba(8,8,8,.5)'); g.addColorStop(1, 'rgba(8,8,8,.12)'); c.fillStyle = g; c.fillRect(x - w / 2, y - h, w, h); }
+/** Its frame; inks = the shirts of the two sides, a stripe of each on its leg. */
+function tunnelFront(c, inks) {
+  const { x, y, w, h } = GATE;
+  mouth(c, T); mouthHole(c); c.fillStyle = INK; c.fill('evenodd');
+  c.lineWidth = 0.22; c.strokeStyle = GREEN; mouth(c, 0.12); c.stroke();
+  inks.forEach((ink, s) => { c.fillStyle = ink; c.fillRect(s ? x + w / 2 + 0.36 : x - w / 2 - 0.36 - 0.34, y - h * 0.72, 0.34, h * 0.72 - 0.35); });
+}
+function mouthHole(c) {
+  const { x, y, w, h } = GATE, l = x - w / 2, r = x + w / 2, t = y - h, q = TOP;
+  c.moveTo(l, y); c.lineTo(l, t + q); c.quadraticCurveTo(l, t, l + q, t); c.lineTo(r - q, t); c.quadraticCurveTo(r, t, r, t + q); c.lineTo(r, y); c.closePath();
+}
+
+return { tunnelBack, inTunnel, tunnelShade, tunnelFront };
+});
+
 // ---- ./view/closeup.js ----
 __def("./view/closeup.js", function () {
 'use strict';
@@ -45423,6 +45633,7 @@ function moodOf(ev, f) {
     case 'through': case 'long': case 'lob': return Math.min(ev.x, FIELD.w - ev.x) < 58 ? ['rise', -1, { reach: 70, ms: 1300 }] : null;
     case 'dribble': return ['clap', by, { ms: 800, reach: 45 }];
     case 'slide': case 'steal': return ev.extra ? ['clap', by, { ms: 1000, reach: 60 }] : null;
+    case 'lineup': return ['clap', -1, { ms: 4600 }];
     case 'whistle': return ev.extra ? ['clap', -1] : null;
     case 'end': { const w = !f ? -1 : f.win >= 0 ? f.win : f.score[0] === f.score[1] ? -1 : f.score[1] > f.score[0] ? 1 : 0; return w < 0 ? ['clap', -1, { ms: 4000 }] : ['joy', w, { ms: 9000 }]; }
     default: return null;
@@ -46233,6 +46444,7 @@ const { FIELD, N, SHOTS, STOPS, TICK_HZ, bestPlayer, shirtNo } = __req("./live-s
 const Stats = __req("./live-stats.js");
 const { BACK_S, Director, GO, GREAT, Glide, HELD, PICTURE, WAYS, WIPE_S, hasCrowd, isCalm, isNear, wayFor, worthOf } = __req("./view/direct.js");
 const { meaning } = __req("./view/cele-list.js");
+const { GATE, TIMES, cameraAt, menAt, planLineup, underRow } = __req("./view/lineup.js");
 const { Tape } = __req("./view/tape.js");
 const { SIGN, SIGN_OUT_S, Title, WORD, leadOf, placeAt, titleOf } = __req("./view/title.js");
 
@@ -46255,6 +46467,8 @@ const COUNT_FROM = 10;
 const CHIP_S = 1.4;
 /** So long (s) before the whistle the stick and the buttons are there again. */
 const HANDS_S = 0.45;
+/** Before the first whistle with motion reduced: so long (s) the teams are named. */
+const CALM_S = 3.4;
 /** The best man is seen from so much nearer than the others at the end. */
 const CLOSER = 0.74;
 
@@ -46358,6 +46572,7 @@ const LAYER_TOUCH = LAYER.replace('건너뛰기 <b>Enter</b>', '건너뛰기');
  *   coming                   ... or will have it in a moment: the blade of the cut is on its way
  *   stir()                   any key, touch or button: what the director shows is over at once
  *   react(f), after(f), half(f)   for the scenes of a match that plays by itself (reel.js, `self`): the chance that has just ended, a goal, the two halves
+ *                            `ask()` presses 건너뛰기 for him: with motion reduced nobody waits before a still picture until the whistle (in a match of two both must want it, as ever)
  *   skippable                a story is on that any key or touch may cut short. The match waits for it only as long as
  *                            live-sim.js STOPS says, and in a match of two people both must ask (readInput x)
  *   end(r, done)             the match is over (r = { score, win, pk, stats } as onEnd has them): winners and losers, then the best
@@ -46368,9 +46583,9 @@ const LAYER_TOUCH = LAYER.replace('건너뛰기 <b>Enter</b>', '건너뛰기');
 function createShow(o) { return new Show(o); }
 
 class Show {
-  constructor({ box, view, sound, me = 0, reduced = () => false, again = () => true, self = false, hold = null, free = () => true, left = () => Infinity, stands = () => false, faces = STORY_FACES } = {}) {
+  constructor({ box, view, sound, me = 0, reduced = () => false, again = () => true, self = false, hold = null, free = () => true, left = () => Infinity, stands = () => false, ask = () => {}, faces = STORY_FACES } = {}) {
     this.faces = !!faces;
-    Object.assign(this, { self, hold, free, left, stands });
+    Object.assign(this, { self, hold, free, left, stands, ask });
     this.box = box; this.view = view; this.sound = sound; this.me = me; this.reduced = reduced; this.again = again; this.mine = Math.max(0, me);
     // (jsdom, or a canvas nobody gives us: no picture, no story)
     this.on = !!(box && view && view.ctx);
@@ -46449,7 +46664,7 @@ class Show {
       this.tape.keep(led && led.some(Boolean) ? { ...f, players: f.players.map((p, i) => { const q = led[i]; if (!q) return p; const vx = q.vx || 0, vy = q.vy || 0; return { ...p, x: q.x, y: q.y, vx, vy, dir: q.dir === undefined ? p.dir : q.dir, act: Math.hypot(vx, vy) > 0.6 ? null : p.act }; }) } : f);
     }
     let out = f;
-    if (this.intro) out = this.enter(f, dt);
+    if (this.intro) out = this.enter(f, now);
     else if (this.goal) out = this.scored(f, now, dt);
     else if (f.phase === 'play') out = this.playing(f, now);
     else if (f.phase === 'pens') this.kicks(f, now);
@@ -46471,8 +46686,8 @@ class Show {
       if (this.cutAt === null || Math.abs(this.cutAt - now) > 400 || this.title.at !== null) this.cutAt = now;
       this.goal = null; this.tape.clear(); this.quiet();
     }
-    if (was === 'ready') { this.intro = null; this.quiet(); }
-    if (f.phase === 'ready' && !f.clock && !f.goals.length && !this.intro) { this.intro = { tick: f.tick, way: Math.floor(Math.random() * 3), shown: false }; this.box.dataset.story = 'intro'; }
+    if (was === 'ready') this.entered();
+    if (f.phase === 'ready' && !f.clock && !f.goals.length && !this.intro) { this.intro = { tick: f.tick, plan: null, shown: false }; this.box.dataset.story = 'intro'; }
     else if (f.phase === 'ready' && f.et && was !== 'goal') { this.words({ big: '연장전', small: '먼저 넣으면 승리' }, 'extra'); this.cutAt = now; this.extra(f, now); }
     if (f.phase === 'goal') this.begin(f);
     if (f.phase === 'pens') { this.quiet(); this.cutAt = now; }
@@ -46494,32 +46709,42 @@ class Show {
 
   /* ---------------------------------------------------------------- before the first whistle */
 
-  /** The whole ground, the two teams, then the picture comes down to the kick-off. */
-  enter(f, dt) {
-    const g = this.intro, t = (f.tick - g.tick) / TICK_HZ, all = STOPS.start, wide = this.view.size(), calm = this.reduced();
-    if (!g.shown && t > 0.05) { g.shown = true; this.line(); }
-    if (g.shown && t > all - 0.75) this.$('.sh-in').classList.add('is-out');
-    const home = this.view.home(f);
-    if (calm) return { ...f, story: 1, cam: home };
-    // three ways in, one of them by chance: from high over the middle, from the left end, from the right end
-    const from = [{ x: FIELD.w / 2, y: FIELD.h / 2 - 6, zoom: 1.7 }, { x: 24, y: 34, zoom: 1.05 }, { x: FIELD.w - 24, y: 34, zoom: 1.05 }][g.way];
-    const over = [{ x: from.x, y: from.y + 3, zoom: 1.55 }, { x: 44, y: 40, zoom: 1.12 }, { x: FIELD.w - 44, y: 40, zoom: 1.12 }][g.way];
-    const u = lim(t / (all - 0.1), 0, 1), a = u / 0.62, down = smooth((u - 0.5) / 0.5), big = 115 / wide.w;
-    const x = mix(from.x, over.x, a), y = mix(from.y, over.y, a), z = mix(from.zoom, over.zoom, a) * big;
-    return { ...f, story: 1, cam: { x: mix(x, home.x, down), y: mix(y, home.y, down), zoom: mix(z, home.zoom, down) } };
+  /**
+   * The two teams walk out, stand in a row and are seen one by one (lineup.js), a cut, and the men stand at their places for the kick-off. The match knows nothing of it: only the frame that is drawn has them there.
+   * Cut short (f.soon: the whistle is near all at once), the cut comes at once.
+   */
+  enter(f, now) {
+    const g = this.intro, t = (f.tick - g.tick) / TICK_HZ, kick = STOPS.start - TIMES.kick, calm = this.reduced(), names = calm ? [0.05, CALM_S - 0.4] : [TIMES.names, TIMES.end], el = this.$('.sh-in');
+    if (f.soon || t >= kick) {
+      if (!calm && (this.cutAt === null || Math.abs(this.cutAt - now) > 60)) this.cutAt = now;
+      this.entered(); return f;
+    }
+    if (!g.plan) {
+      g.plan = planLineup(this.teams, this.teams.map(starOf)); this.$('.sh-skip').hidden = false;
+      if (!calm) { const ev = { name: 'lineup', actor: -1, other: -1, x: GATE.x, y: 0, z: 0, power: 0, extra: 0 }; this.view.cue(ev); if (this.sound) this.sound.event(ev); if (this.view.fronts) this.view.fronts(g.plan.files[0].flatMap((slot, k) => [slot, N + g.plan.files[1][k]])); }
+    }
+    if (!g.shown && t >= names[0] && t < names[1]) { g.shown = true; this.line(calm ? 0 : underRow(this.view.size())); }
+    if (g.shown && t > names[1]) el.classList.add('is-out');
+    // (motion reduced: the men stand at their places from the beginning, the teams are named, and then it is quiet until the whistle)
+    if (calm) { if (t < CALM_S) return { ...f, story: 1, cam: this.view.home(f) }; if (this.box.dataset.story) { delete this.box.dataset.story; this.ask(); } return f; }
+    if (kick - t <= WIPE_S) this.cut(now + (kick - t) * 1000);
+    const men = menAt(g.plan, t);
+    return { ...f, story: 1, gate: 1, cam: cameraAt(t, this.view.size()), players: men, looks: men.map((m, i) => ({ i, a: m.look, up: m.up, mood: m.mood })) };
   }
 
-  /** Both teams beside each other: badge, name, strength and formation, the seven with their main man. */
-  line() {
+  /** The way in is over: no word of it stays, the faces from near are let go. */
+  entered() { if (this.intro && this.intro.plan && this.view.fronts) this.view.fronts([]); this.intro = null; this.quiet(); }
+
+  /** Both teams beside each other (under = where the grass under the row begins, 0 .. 1: they stand there and cover nobody): badge, name, strength and formation, the seven with their main man. */
+  line(under = 0) {
     const side = (s) => {
       const t = this.teams[s], star = starOf(t), form = FORMATIONS[t.formation];
       const men = t.players.map((p, i) => `<li${i === star ? ' class="is-star"' : ''}><i>${p.pos}</i><b>${esc(p.name)}</b><em class="num">${p.ovr}</em></li>`).join('');
       return `<section class="sh-side is-${s ? 'away' : 'home'}"><h3><i class="sh-kit" style="background:${this.view.kits[s].shirt}"></i><b>${esc(this.names[s])}</b></h3><p>전력 <b class="num">${powerOf(t)}</b> · <span class="num">${form ? form.name : ''}</span></p><ol>${men}</ol></section>`;
     };
     const place = placeName(this.view.venue), el = this.$('.sh-in');
-    el.classList.remove('is-out');
+    el.classList.remove('is-out'); el.classList.toggle('is-under', under > 0); el.style.setProperty('--sh-under', `${(under * 100).toFixed(1)}%`);
     el.innerHTML = `${place ? `<p class="sh-place">${esc(place)}</p>` : ''}${side(0)}${side(1)}`;
-    this.$('.sh-skip').hidden = false;
   }
 
   /* ---------------------------------------------------------------- while it is played */
@@ -46892,7 +47117,7 @@ class Show {
   end(r, done = () => {}) {
     const f = this.view && this.view.f;
     if (!this.on || !this.teams || !f || !r || !Array.isArray(r.score) || this.last) { done(); return; }
-    this.cancel(); this.dir.stop(); this.shown = false; this.intro = null; this.goal = null; this.quiet();
+    this.cancel(); this.dir.stop(); this.shown = false; this.entered(); this.goal = null;
     const [a, b] = r.score, pk = Array.isArray(r.pk) ? r.pk : null, won = a !== b ? (a > b ? 0 : 1) : pk && pk[0] !== pk[1] ? (pk[0] > pk[1] ? 0 : 1) : r.win >= 0 ? r.win : -1;
     const best = r.stats && Array.isArray(r.stats.men) ? bestPlayer(r.stats) : -1, mine = this.me < 0 ? 0 : this.me;
     const L = this.last = { f, won, best, r, done, t: 0, told: 0, at: null, over: false, men: f.players.map((p) => ({ x: p.x, y: p.y, vx: 0, vy: 0, dir: p.dir })), ball: { x: f.ball.x, y: f.ball.y }, eye: new Glide(this.view.eye()) };
@@ -46976,12 +47201,13 @@ class Show {
   destroy() {
     const L = this.last;
     if (L) { this.win.cancelAnimationFrame(L.raf); this.win.removeEventListener('keydown', L.stop, true); this.box.removeEventListener('pointerdown', L.stop, true); this.last = null; }
+    if (this.intro && this.intro.plan && this.view.fronts) this.view.fronts([]);
     if (this.el) { this.el.remove(); delete this.box.dataset.story; delete this.box.dataset.hands; }
     this.on = false;
   }
 }
 
-return { GOAL_S, END_S, TOLD_S, HANDS_S, placeName, powerOf, starOf, goalWord, manWord, HAND_WAYS, goalHands, CELE_CAM, PUSH_IN_S, POV_FROM, AGAIN_RATE, LAB_RATE, AGAIN_S, RAMP_S, ramp, STORY_FACES, FACE_IN_S, DUSK_S, POV_NET, pushIn, goalGesture, createShow };
+return { GOAL_S, END_S, TOLD_S, HANDS_S, CALM_S, placeName, powerOf, starOf, goalWord, manWord, HAND_WAYS, goalHands, CELE_CAM, PUSH_IN_S, POV_FROM, AGAIN_RATE, LAB_RATE, AGAIN_S, RAMP_S, ramp, STORY_FACES, FACE_IN_S, DUSK_S, POV_NET, pushIn, goalGesture, createShow };
 });
 
 // ---- ./view/tape.js ----
@@ -47190,7 +47416,8 @@ const { createMatchSound, sceneOf } = __req("./snd/match-sound.js");
 const { KIT, kitColor } = __req("./view/figure.js");
 const { KITS, createMatchView } = __req("./view/match-view.js");
 const { Glide } = __req("./view/direct.js");
-const { GOAL_S, createShow } = __req("./view/show.js");
+const { CALM_S, GOAL_S, createShow } = __req("./view/show.js");
+const { TIMES } = __req("./view/lineup.js");
 const { Tape } = __req("./view/tape.js");
 
 const FORMS = ['222', '231', '321'];
@@ -47421,9 +47648,10 @@ class Reel {
 
   /** The two teams before the first scene; the looking for the scenes goes on behind it. */
   async enter() {
-    const st = createMatch({ home: this.teams[0], away: this.teams[1], ai: [true, true] }); let t = 0; this.next = () => { t = Math.max(t, STOPS.start - 0.3); };
+    const st = createMatch({ home: this.teams[0], away: this.teams[1], ai: [true, true] }); const all = this.reduced() ? CALM_S : STOPS.start - TIMES.kick; let t = 0, left = false; this.next = () => { left = true; };
     this.say(null, this.names.join(' : '), '');
-    await this.run((now, dt) => { t += dt; const f = frameOf(st); f.tick += t * TICK_HZ; this.put(f, null, now); if (t > STOPS.start - GOAL_S.cut) this.show.cut(now + (STOPS.start - t) * 1000); this.look(5); return t >= STOPS.start; });
+    await this.run((now, dt) => { t += dt; const f = frameOf(st); f.tick += Math.min(t, all - 0.001) * TICK_HZ; this.put(f, null, now); this.look(5); if (left) this.show.cut(now); else if (t > all - GOAL_S.cut) this.show.cut(now + (all - t) * 1000); return left || t >= all; });
+    this.next = null;
     this.base += (STOPS.start + 20) * TICK_HZ;
   }
 
@@ -47611,6 +47839,7 @@ function createMatchSound({ sfx, me = 0 }) {
         if (near > 0) { play('whiz', o); play('crowdNear', { near, mine: mine(ev.actor) }); } else play('crowdWide', { mine: mine(ev.actor) });
         return;
       }
+      case 'lineup': play('crowdLineup'); return;
       case 'whistle': play(ev.extra ? 'whistleStart' : 'whistleAgain'); if (ev.extra) play('crowdBegin', { power: 1 }); return;
       case 'net': play('net', o); return;
       case 'goal': case 'own': {
@@ -52114,7 +52343,7 @@ __def("./snd/crowd.js", function () {
 const { along } = __req("./snd/sounds.js");
 
 /** The names its answers have for the rest of the game (sound.js play). */
-const ANSWERS = Object.freeze({ crowdBegin: 'begin', crowdShot: 'shot', crowdNear: 'near', crowdWide: 'wide', crowdFrame: 'frame', crowdSave: 'save', crowdGoal: 'goal', crowdAgainst: 'against', crowdFine: 'fine', crowdLate: 'late', crowdExtra: 'extra', crowdPens: 'pens', crowdKick: 'kick', crowdEnd: 'end' });
+const ANSWERS = Object.freeze({ crowdLineup: 'lineup', crowdBegin: 'begin', crowdShot: 'shot', crowdNear: 'near', crowdWide: 'wide', crowdFrame: 'frame', crowdSave: 'save', crowdGoal: 'goal', crowdAgainst: 'against', crowdFine: 'fine', crowdLate: 'late', crowdExtra: 'extra', crowdPens: 'pens', crowdKick: 'kick', crowdEnd: 'end' });
 
 const TICK = 120;                 // ms between two looks at it
 const CALM = -39.3;               // LUFS of the murmur of a full ground with nothing going on
@@ -52231,6 +52460,8 @@ function createCrowd(win, mixer, sounds) {
 
   /** What the ground answers. o = { mine (it is good for my side), power, near (0..1: how close it was), won (1, 0, -1), lift (dB) } */
   const SAY = {
+    // the teams come out: the ground gets up and claps them all the way to the row
+    lineup() { applaud(-30, 3.6, 2.4); voices('roar', 'cheerFew', -31, { span: 3.6, fall: 2.4 }); rise(0.55, 5); },
     begin() { applaud(-32, 1.4, 1.6); voices(null, 'cheerFew', -33, { span: 3, fall: 2 }); rise(0.35, 4); },
     shot(o) { voices('gasp', 'oohFew', -34 + 6 * o.power + (o.mine ? 1 : 0), { span: 1.4, fall: 0.9 }); rise(0.62, 2.2); },
     near(o) { voices('ooh', 'oohFew', -26 + 4.5 * o.near + (o.mine ? 1 : -1), { fall: 1.2 }); rise(0.5, 3); if (o.near > 0.45) applaud(-36, 0.9, 1.4); },

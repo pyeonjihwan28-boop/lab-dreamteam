@@ -22,7 +22,7 @@ const MEN = N * 2;
 export function frameOf(st) {
   const b = st.ball, left = (st.len - st.clock) * SECOND, lead = st.score[0] - st.score[1];
   return {
-    tick: st.tick, clock: st.clock * SECOND, phase: st.phase, score: [st.score[0], st.score[1]], et: st.et ? 1 : 0, win: st.win,
+    tick: st.tick, clock: st.clock * SECOND, phase: st.phase, score: [st.score[0], st.score[1]], et: st.et ? 1 : 0, soon: soonOf(st), win: st.win,
     ball: { x: b.x, y: b.y, z: b.z, vx: b.vx, vy: b.vy, vz: b.vz, spin: { side: b.spin.side, back: b.spin.back }, owner: b.owner, to: b.to },
     players: st.players.map((p) => ({ x: p.x, y: p.y, vx: p.vx, vy: p.vy, dir: Math.atan2(p.dy, p.dx), run: p.run, act: p.act ? actOf(p.act) : null })),
     ctl: [st.ctl[0], st.ctl[1]], next: [st.next[0], st.next[1]],
@@ -32,6 +32,8 @@ export function frameOf(st) {
     events: st.ev.list.map((e) => ({ ...e })), pk: st.pk ? readPk(packPk(st.pk)) : null,
   };
 }
+/** The first whistle is less than SOON_S away (so it is at once when the way in is cut short): the picture has to be at the kick-off now (view/show.js enter). */
+const SOON_S = 0.45, soonOf = (st) => (st.phase === 'ready' && !st.clock && !st.et && st.phaseT <= T(SOON_S) ? 1 : 0);
 const actOf = (a) => ({ kind: a.kind, t: a.t * SECOND, len: a.len * SECOND, hit: a.hit < 0 ? -1 : a.hit * SECOND, dir: a.dir, v: a.v });
 
 /**
@@ -57,6 +59,8 @@ function readPk(raw) {
 
 /* ------------------------------------------------------------------ the picture that travels */
 
+/** A match counts its steps from before 0 (live-sim.js WHISTLE_AT); a picture carries them from this much earlier, so that they are never below 0. */
+const FROM_TICK = T(10);
 /** The longest picture (letters of JSON); tests/live-snap.test.js builds the worst one. */
 export const PICTURE_MAX = 650;
 /** Numbers are written in base 36 with a fixed number of letters each, so a field's length says how many there are. */
@@ -87,7 +91,7 @@ export function snapOf(st) {
   });
   const events = st.ev.list.filter((e) => st.tick - e.tick <= T(EV_BACK_S)).slice(st.pk ? -EV_PENS : -EV_MAX);
   const o = {
-    n: st.tick, c: st.clock, ph: [PHASES.indexOf(st.phase), st.et ? 1 : 0, st.win], sc: [st.score[0], st.score[1]],
+    n: st.tick + FROM_TICK, c: st.clock, ph: [PHASES.indexOf(st.phase), (st.et ? 1 : 0) + 2 * soonOf(st), st.win], sc: [st.score[0], st.score[1]],
     p, h, b: [Math.round(b.x * 100), Math.round(b.y * 100), Math.round(b.z * 100), b.owner, b.to, pct(b.spin.side), pct(b.spin.back)],
     ct: [st.ctl[0], st.ctl[1], st.next[0], st.next[1]], g: [pct(f.drb[0]), pct(f.drb[1]), pct(f.sta[0]), pct(f.sta[1])].map((v) => Math.max(0, v)), r, a,
     e: [st.ev.n, events.map((e) => put(st.tick - e.tick, 1) + put(EVENTS.indexOf(e.name), 2) + put(e.actor < 0 ? NOBODY : e.actor, 1) + put(e.other < 0 ? NOBODY : e.other, 1) + put(cm(e.x), 3) + put(cm(e.y), 3) + put(e.z * 100, 2) + put(e.power * 100, 2) + put(e.extra, 3)).join('')],
@@ -112,7 +116,7 @@ export function readSnap(raw) {
   if (!isObj(raw)) return null;
   const man = [-1, MEN - 1], bit = [0, 1], cent = [0, 100];
   const head = ints([raw.n, raw.c, raw.r], [[0, 1e9], [0, T(1300)], [0, 2 ** MEN - 1]]);
-  const ph = ints(raw.ph, [[0, PHASES.length - 1], bit, [-1, 1]]), sc = ints(raw.sc, [[0, 99], [0, 99]]);
+  const ph = ints(raw.ph, [[0, PHASES.length - 1], [0, 3], [-1, 1]]), sc = ints(raw.sc, [[0, 99], [0, 99]]);
   const p = letters(raw.p, 6 * MEN, 1), h = letters(raw.h, 2 * MEN, 1);
   const b = ints(raw.b, [[-EDGE * 100, (FIELD.w + EDGE) * 100], [-EDGE * 100, (FIELD.h + EDGE) * 100], [0, 9999], man, man, [-100, 100], [-100, 100]]);
   const ct = ints(raw.ct, [[0, N - 1], [N, MEN - 1], man, man]), g = ints(raw.g, [cent, cent, cent, cent]);
@@ -134,7 +138,7 @@ export function readSnap(raw) {
   const events = [], many = es.length / EV_L, who = (v) => (v < MEN ? v : -1);
   for (let j = 0; j < many; j++) {
     const k = j * EV_L, name = EVENTS[get(es, k + 1, 2)];
-    if (name) events.push({ n: raw.e[0] - (many - 1 - j), tick: raw.n - get(es, k, 1), name, actor: who(get(es, k + 3, 1)), other: who(get(es, k + 4, 1)), x: get(es, k + 5, 3) / 100 - EDGE, y: get(es, k + 8, 3) / 100 - EDGE, z: get(es, k + 11, 2) / 100, power: Math.min(100, get(es, k + 13, 2)) / 100, extra: get(es, k + 15, 3) });
+    if (name) events.push({ n: raw.e[0] - (many - 1 - j), tick: raw.n - FROM_TICK - get(es, k, 1), name, actor: who(get(es, k + 3, 1)), other: who(get(es, k + 4, 1)), x: get(es, k + 5, 3) / 100 - EDGE, y: get(es, k + 8, 3) / 100 - EDGE, z: get(es, k + 11, 2) / 100, power: Math.min(100, get(es, k + 13, 2)) / 100, extra: get(es, k + 15, 3) });
   }
   const goals = [];
   for (let k = 0; k < gl.length; k += GOAL_L) {
@@ -142,7 +146,7 @@ export function readSnap(raw) {
     if (v < MEN * 2) goals.push({ side: v < MEN ? 0 : 1, slot: (v % MEN) - N, minute: clamp(get(gl, k + 1, 2), 1, 90) });
   }
   return {
-    tick: raw.n, clock: raw.c * SECOND, phase: PHASES[ph[0]], score: sc.slice(), et: ph[1], win: ph[2],
+    tick: raw.n - FROM_TICK, clock: raw.c * SECOND, phase: PHASES[ph[0]], score: sc.slice(), et: ph[1] & 1, soon: ph[1] >> 1, win: ph[2],
     ball: { x: b[0] / 100, y: b[1] / 100, z: b[2] / 100, vx: 0, vy: 0, vz: 0, spin: { side: b[5] / 100, back: b[6] / 100 }, owner: b[3], to: b[4] },
     players, ctl: [ct[0], ct[1]], next: [ct[2], ct[3]], drb: [g[0] / 100, g[1] / 100], sta: [g[2] / 100, g[3] / 100],
     plan: [t[0], t[1]], mood: [MOODS[t[2]] || '', MOODS[t[3]] || ''], danger: t[4] / 100, goals, events, pk,

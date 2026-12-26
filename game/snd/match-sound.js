@@ -68,6 +68,7 @@ export function createMatchSound({ sfx, me = 0 }) {
         if (near > 0) { play('whiz', o); play('crowdNear', { near, mine: mine(ev.actor) }); } else play('crowdWide', { mine: mine(ev.actor) });
         return;
       }
+      case 'lineup': play('crowdLineup'); return;
       case 'whistle': play(ev.extra ? 'whistleStart' : 'whistleAgain'); if (ev.extra) play('crowdBegin', { power: 1 }); return;
       case 'net': play('net', o); return;
       case 'goal': case 'own': {

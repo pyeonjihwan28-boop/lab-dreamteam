@@ -264,7 +264,7 @@ export class Actors {
     for (const m of M) {
       const k = P[m.i].act && P[m.i].act.kind, back = cut ? 0 : Math.exp(-dt / 0.45);
       if (cut) m.ox = m.oy = 0;
-      m.firm = f.ball.owner === m.i || (P[m.i].cele && P[m.i].cele.firm) ? 0 : k && (AT_BALL.has(k) || k === 'dive') ? 0.2 : m.gk ? 0.4 : f.ctl[m.side] === m.i ? 0.25 : 1;
+      m.firm = P[m.i].stroll || f.ball.owner === m.i || (P[m.i].cele && P[m.i].cele.firm) ? 0 : k && (AT_BALL.has(k) || k === 'dive') ? 0.2 : m.gk ? 0.4 : f.ctl[m.side] === m.i ? 0.25 : 1;
       m.tx = m.ox * back; m.ty = m.oy * back;
     }
     for (let go = 0; go < (cut ? 6 : 3); go++) for (let i = 0; i < P.length; i++) for (let k = i + 1; k < P.length; k++) {
@@ -354,7 +354,7 @@ export class Actors {
       // (what he feels is how the match moves him, not that he is drawn a step aside; and never more than a man can bear)
       const j = part(dt, 0.05), sx = s.vx || 0, sy = s.vy || 0, gx = (sx - m.sx) / dt, gy = (sy - m.sy) / dt, g = Math.min(1, 60 / (Math.hypot(gx, gy) || 1)); m.ax += (gx * g - m.ax) * j; m.ay += (gy * g - m.ay) * j; m.sx = sx; m.sy = sy;
     }
-    m.moved = moved > 2.5 + 16 * dt ? 0 : moved;
+    m.moved = moved > 2.5 + 16 * dt ? 0 : moved; m.stroll = !!s.stroll;
     // what the match says he does
     // (who is in the air or on the way down when the goal is given lands first, and mourns then)
     const last = m.act, lands = sure && (sure.kind === 'sad' || sure.kind === 'cheer') && last && (last.kind === 'dive' || last.kind === 'fall' || last.kind === 'slide') && m.t + dt < last.len;
@@ -367,7 +367,7 @@ export class Actors {
     let want = facing(s.dir); m.aim += wrap(want - m.aim) * part(dt, 0.045);
     if (act && m.turnTo) { const d = wrap(facing(act.dir) - want); want += clamp(d, -m.turnTo, m.turnTo); }
     if (m.dive) want = m.dive.a;
-    if (!act && !m.gk) want += toUs(want) * (1 - m.run) * (1 - m.sideways);
+    if (!act && (!m.gk || m.stroll)) want += toUs(want) * (1 - m.run) * (1 - m.sideways);
     if (m.level) {
       const g = m.rise < 9 ? m.rise / RISE_S : key === 'getup' ? partOf(act) : key === 'slide' ? clamp((partOf(act) - 0.6) / 0.4, 0, 1) : 0, most = lerp(m.level, Math.PI, g * g);
       want = m.levelAt + clamp(wrap(want - m.levelAt), -most, most);
@@ -385,9 +385,9 @@ export class Actors {
     m.brace += (clamp((-af - 8) / 24, 0, 1) * clamp(Math.hypot(m.vx, m.vy) / 3, 0, 1) - m.brace) * part(dt, 0.05); if (!(m.brace >= 0)) m.brace = 0;
     // how he waits: a keeper on his toes when the ball is near, a defender with his knees bent
     const b = f.ball, live = f.phase === 'play' || f.phase === 'pens' || f.phase === 'ready', goalX = m.side ? FIELD.w : 0, near = Math.hypot(b.x - goalX, b.y - FIELD.h / 2), dist = Math.hypot(b.x - m.x, b.y - m.y), theirs = b.owner >= 0 ? Math.floor(b.owner / N) !== m.side : true;
-    const guard = m.gk && live && b.owner !== m.i ? clamp((62 - near) / 26, 0.15, 1) : 0, alert = !m.gk && live && f.phase !== 'ready' && dist < 26 ? (theirs ? 1 : 0.45) * clamp((26 - dist) / 10, 0, 1) : 0;
+    const guard = m.gk && live && !m.stroll && b.owner !== m.i ? clamp((62 - near) / 26, 0.15, 1) : 0, alert = !m.gk && live && f.phase !== 'ready' && dist < 26 ? (theirs ? 1 : 0.45) * clamp((26 - dist) / 10, 0, 1) : 0;
     m.guard += (guard - m.guard) * part(dt, 0.18); m.alert += (alert - m.alert) * part(dt, 0.2);
-    const waits = !m.gk && !act && m.v < STANDS && b.owner !== m.i && (f.phase === 'ready' || f.phase === 'over' || dist > 40) && f.ctl[m.side] !== m.i ? 1 : 0; m.idle += (waits - m.idle) * part(dt, waits ? 0.3 : 0.08); if (cut) m.idle = waits;
+    const waits = (!m.gk || m.stroll) && !act && m.v < STANDS && b.owner !== m.i && (f.phase === 'ready' || f.phase === 'over' || dist > 40) && (m.stroll || f.ctl[m.side] !== m.i) ? 1 : 0; m.idle += (waits - m.idle) * part(dt, waits ? 0.3 : 0.08); if (cut) m.idle = waits;
     // (of those who are steered the match says how much breath they have left)
     const spent = f.ctl[m.side] === m.i && f.sta ? clamp((0.35 - f.sta[m.side]) / 0.3, 0, 1) : 0; m.tired += (spent - m.tired) * part(dt, 0.4);
     // (and late in the match everybody runs a little heavier, a good one less)
@@ -565,6 +565,7 @@ export class Actors {
       layPart(own, ce.t, q, ce.left, ce.power, ce.len); if (ce.rise > 0) layOn(ce.up.tracks, ce.rise, q, { left: ce.left }); layExtra(q, ce);
       for (const s of [LEFT, RIGHT]) if (!taken[s]) { const o = FOOT[s], ft = m.feet[s]; q[o[0]] = ft.f; q[o[1]] = ft.r; q[o[2]] = ft.z; q[o[3]] = ft.h; q[o[4]] = ft.y; }
     } else if (show) { const T = { fist: 0.66, wings: 1.2, arms: 0.55, sky: 1.5, knees: 0.9, hug: 1, hips: 2.8, head: 2.6, bent: 2.2, slump: 3, sit: 2.4 }[name], n = name === 'knees' && !his && act.t < 0.75 ? 'arms' : name; if (name === 'knees') { if (n === 'arms') { taken[0] = taken[1] = false; } if (m.was !== n) { m.cut = true; m.was = n; } } lay(n, this.reduced() && kind === 'cheer' ? 0.25 : frac(act.t / T + (act.v ? m.seed : 0)), q); if (ce) layExtra(q, ce); for (const s of [LEFT, RIGHT]) if (!taken[s]) { const o = FOOT[s], ft = m.feet[s]; q[o[0]] = ft.f; q[o[1]] = ft.r; q[o[2]] = ft.z; q[o[3]] = ft.h; q[o[4]] = ft.y; } }
+    else if (f.players[m.i].pose) { const o = f.players[m.i].pose; for (const k in o.k) q[A[k]] = lerp(q[A[k]], o.k[k], o.w); }   // (lineup.js: an arm lifted to the people)
     else if (name) lay(name, u, q, { left: m.left, w: meet ? smooth(1 + u) * 0.85 : kind === 'charge' && !on ? 0.6 : 1 });
     // Finish the turn with elbows down, ready to lift the hands into the close-up.
     const scorer = f.reaction && this.party && this.party.who === m.i, hurry = scorer && f.reaction === 'hurry';

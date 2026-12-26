@@ -1,7 +1,8 @@
 // live.test.js - the hand-played 온라인 대전: the simulation (live-sim.js) and the two browsers' talk (live-net.js).
 // Run: node tests/live.test.js
 import assert from 'node:assert/strict';
-import { FRAME_R, createMatch as createMatchKo, step, snapOf, readSnap, mixFrames, PASSES, SHOTS, PHASES, liveTeam, liveResult, minuteOf, cleanLabel, FIELD, MATCH_TICKS, TICK_HZ, N, AIM_RANGE, PIERCE_R, DRIBBLE_S, DRIBBLE_CD, SHOT_POWER, PS, OVR_FX, ET_SECONDS, PK_PICK_S, PK_LEAD_S, PK_SHOW_S, PK_KICKS, PK_MAX, pensWinner, ROLE_KEEP, keepRole, FIRST_TIME_S, RECEIVE_S } from '../game/live-sim.js';
+import { FRAME_R, STOPS, createMatch as createWhole, step, snapOf, readSnap, mixFrames, PASSES, SHOTS, PHASES, liveTeam, liveResult, minuteOf, cleanLabel, FIELD, MATCH_TICKS, TICK_HZ, N, AIM_RANGE, PIERCE_R, DRIBBLE_S, DRIBBLE_CD, SHOT_POWER, PS, OVR_FX, ET_SECONDS, PK_PICK_S, PK_LEAD_S, PK_SHOW_S, PK_KICKS, PK_MAX, pensWinner, ROLE_KEEP, keepRole, FIRST_TIME_S, RECEIVE_S } from '../game/live-sim.js';
+import { short } from './tools/way-in.mjs';
 import { PLAYSTYLES, STYLE_IDS, BY_PERSON, STYLES_MAX, stylesOf, cleanStyles, styleInfo, stylesOfCard, styleLogoSVG, styleLogosHTML } from '../game/playstyle.js';
 import { cardHTML } from '../game/components.js';
 import { buildDB } from '../game/data.js';
@@ -16,6 +17,7 @@ import * as G from '../game/league.js';
 // The opening kick-off goes back to a team-mate by itself (2026-12-20). The tests below were written with the
 // kicker keeping the ball at the start, so they start from a match whose opening kick-off is left to him; the
 // kick-offs after goals, and the tests of the kick-off itself (createMatchKo), play it as the game does.
+const createMatchKo = (o) => short(createWhole(o));
 const createMatch = (o) => { const st = createMatchKo(o); st.ko = 0; return st; };
 
 let passed = 0, failed = 0;
@@ -645,6 +647,8 @@ await test('a match over the line: both start, the guest sees pictures, its pres
   assert.ok(s.host.snaps > 60, `the host draws every tick (${s.host.snaps})`);
   assert.ok(s.host.snaps > 2.7 * TICK_HZ * 0.9, `sixty steps a second (${s.host.snaps} in about 3 s)`);
   assert.ok(s.guest.snaps > s.host.snaps * 0.95, `and the guest gets every one of them (${s.guest.snaps} of ${s.host.snaps})`);
+  assert.equal(s.guest.last.phase, 'ready', 'the teams walk out');
+  await timers.advance((STOPS.start - 1) * 1000, 11);
   assert.equal(s.guest.last.phase, 'play');
   // the guest runs to the left: its steered player moves left on the host's pitch
   const c = s.guest.last.ctl[1];
