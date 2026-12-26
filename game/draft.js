@@ -23,6 +23,7 @@ import * as A from './art.js';
 import * as D from './data.js';
 import * as L from './logic.js';
 import { playWalkout, rollPick, warmWalkout } from './walkout.js';
+import { createReel } from './view/reel.js';
 
 const SLOT_COUNT = 7;
 const REEL_MS = 1100;
@@ -1696,6 +1697,23 @@ class DraftScreen {
         <button type="button" id="pk-2" class="btn btn-primary" data-aim="2"><span>오른쪽</span>${ic('chev-right', 18)}</button>
       </div>
       <div class="dr-pk-out" id="pk-out" aria-live="polite"></div>`;
+    // (2026-12-26, the owner's "이것도 3D로": the kick is seen through the kicker's eyes on the pitch of the matches - view/reel.js, as the 승부차기 of a match is.
+    //  His drafted seven against a lab none of them is from. Where no picture can be drawn, or motion is reduced, the flat goal stays)
+    const scene = body.querySelector('.dr-pk-scene');
+    let film = null;
+    if (!app.reducedMotion && scene) {
+      try {
+        const mine = res.ids.map((id) => this.card(id)).filter(Boolean), labs = new Set(mine.map((c) => c.lab));
+        const sq = app.db.squads.find((s) => !labs.has(this.card(s.cardIds[0]).lab)) || app.db.squads[0], theirs = sq.cardIds.slice(0, 7).map((id) => this.card(id));
+        if (mine.length === 7 && theirs.length === 7) {
+          scene.innerHTML = ''; scene.classList.add('is-film');
+          film = createReel({ box: scene, home: { name: '드림팀', players: mine, formation: res.formation }, away: { name: '상대', players: theirs, lab: theirs[0].lab, formation: res.formation }, venue: 'final', cup: true, sfx: (name) => this.sfx(name), reduced: () => false });
+          if (film && film.eyes) film.stand(0, 0); else { if (film) film.destroy(); film = null; }
+        }
+      } catch (err) { console.error('[draft] penalty film', err); if (film) { try { film.destroy(); } catch (e) { /* ignore */ } } film = null; }
+      if (!film) { scene.classList.remove('is-film'); scene.innerHTML = A.goalSceneSVG(); }
+    }
+    body.pkFilm = film;
     prepGoalScene(body);
     let taken = false;
     body.addEventListener('click', (ev) => {
@@ -1712,6 +1730,7 @@ class DraftScreen {
       actions: [{ label: '나중에', kind: 'ghost', value: 'later', id: 'pk-later' }],
     });
     Promise.resolve(p).then(() => {
+      if (body.pkFilm) { try { body.pkFilm.destroy(); } catch (err) { /* ignore */ } body.pkFilm = null; }
       if (!this.alive || this.mode !== 'result') return;
       this.renderResultPanel();
       this.focusNext();
@@ -1747,8 +1766,8 @@ class DraftScreen {
     if (this.alive && this.mode === 'result') this.renderResultPanel();
     this.sfx('click');
     const reduced = !!app.reducedMotion;
-    animateShot(body, aim, out, reduced);
-    await new Promise((r) => setTimeout(r, reduced ? 0 : 900));
+    if (body.pkFilm) { try { await body.pkFilm.kick({ aim, dive: out.dive, goal: out.goal, miss: out.miss }, false); } catch (err) { console.error('[draft] penalty film', err); } }
+    else { animateShot(body, aim, out, reduced); await new Promise((r) => setTimeout(r, reduced ? 0 : 900)); }
     this.sfx(out.goal ? 'goal' : out.miss ? 'miss' : 'save');
     const o = body.querySelector('#pk-out');
     if (o) {
