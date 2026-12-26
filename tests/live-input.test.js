@@ -53,6 +53,17 @@ test('whatever goes down is told at once, for the picture to come back (view/sho
   const q = page(); q.down('KeyK');     // (a screen that knows nothing of it)
 });
 
+test('a story is told on a phone: the stick is not seen and feels the thumb all the same; 건너뛰기 counts where it lies under the stick, and nowhere else', () => {
+  const p = page(), skip = p.el('.sh-skip'), at = (inside, x, y) => ({ pointerType: 'touch', clientX: x, clientY: y, target: { closest: (s) => (s === inside ? {} : null) } }); skip.hidden = false; skip.getBoundingClientRect = () => ({ left: 700, right: 800, top: 300, bottom: 344, width: 100, height: 44 });
+  p.is.story = true;
+  p.root.fire('pointerdown', at('.sh-skip', 1, 1)); assert.equal(p.last().x, 1, 'the words themselves');
+  p.root.fire('pointerdown', at('.lv-pad', 750, 320)); assert.equal(p.last().x, 2, 'under the stick of a left-handed one');
+  p.root.fire('pointerdown', at('.lv-pad', 60, 320)); p.root.fire('pointerdown', at('.lv-stage', 750, 320)); assert.equal(p.last().x, 2);
+  p.is.story = false; p.root.fire('pointerdown', at('.lv-pad', 750, 320)); assert.equal(p.last().x, 2, 'nothing is told: the stick is the stick');
+  // the thumb came down while the goal was told and rests there: the match has his way before it goes on, no new touch is needed
+  p.is.story = true; p.on('#lv-stick', 'pointerdown', ev(50, 50)); p.on('#lv-stick', 'pointermove', ev(100, 50)); p.is.story = false; assert.ok(p.last().mx > 0.9, `${p.last().mx}`);
+});
+
 test('a message has every field the match reads, and nothing it does not know', () => {
   const p = page();
   p.down('ArrowRight');

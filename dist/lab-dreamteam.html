@@ -8076,6 +8076,7 @@ dialog.trd-dlg.is-pick { height: min(760px, calc(100% - 32px)); }
 .sh-count { position: absolute; left: 50%; top: 5px; min-width: 1.7em; padding: 2px 8px 4px; border-radius: 10px; background: rgba(18, 18, 18, .78); color: var(--gold); text-align: center; font: 800 clamp(22px, 3cqw, 36px)/1.05 var(--f-label); transform: translateX(-50%); }
 /* (it is pressed to skip, so it is a small button: the one thing of the show that takes a press) */
 .sh-skip { position: absolute; right: clamp(8px, 2.4cqw, 28px); bottom: clamp(8px, 3cqh, 20px); margin: 0; padding: 6px 12px; border-radius: 999px; background: rgba(0, 0, 0, .55); border: 1px solid rgba(255, 255, 255, .35); color: rgba(255, 255, 255, .9); font: 700 13px/1.3 var(--f-body); pointer-events: auto; cursor: pointer; }
+@media (pointer: coarse), (hover: none) { .sh-skip { display: grid; place-items: center; min-width: 96px; min-height: 44px; padding: 0 18px; font-size: 15px; } }
 .sh-skip b { margin-left: 4px; padding: 1px 6px; border-radius: 5px; background: rgba(255, 255, 255, .16); font-weight: 800; }
 /* a cut: a blade over the whole stage */
 .sh-wipe { position: absolute; left: -40%; top: 0; width: 180%; height: 100%; background: #121212; transform: translateX(-130%); will-change: transform; }
@@ -8622,6 +8623,12 @@ dialog.trd-dlg.is-pick { height: min(760px, calc(100% - 32px)); }
   .lv-how-touch { order: 0; color: #fff; font-size: 15px; }
 }
 
+/* a story is told (a goal, the way onto the pitch, the end: view/show.js hands): the stick and the buttons stand back, nothing on them plays. The stick still feels a finger, unseen: who rests his thumb there
+   runs at once when the ball is live. A press on 건너뛰기 is one, whatever lies over it (live-input.js) */
+.lv-pad { transition: opacity .14s; }
+.lv:has(.lv-stage[data-hands="away"]) .lv-pad { opacity: 0; }
+.lv:has(.lv-stage[data-hands="away"]) .lv-btn { pointer-events: none; }
+
 /* ---------- a phone held sideways: the pitch is the whole screen, the scoreboard and the controls lie on it ---------- */
 @media (max-height: 519px) and (orientation: landscape) and (pointer: coarse), (max-height: 519px) and (orientation: landscape) and (hover: none) {
   body[data-view="live"] #hdr, body[data-view="live"] .bgm-now { display: none; }
@@ -8657,7 +8664,6 @@ dialog.trd-dlg.is-pick { height: min(760px, calc(100% - 32px)); }
   /* the sign of a replay stands under the way back, not behind it */
   .lv-stage .sh-sign { top: 58px; left: max(14px, env(safe-area-inset-left)); }
   /* a close-up is on: the stick and the buttons lie over the man and his name, so they are not seen meanwhile (a finger on them works as ever: it ends the close-up) */
-  .lv-pad { transition: opacity .12s; }
   .lv:has(.lv-stage[data-story="cut"]) .lv-pad { opacity: 0; }
   /* while a card or the end stands there, nothing lies over it */
   .lv:has(.lv-how:not([hidden]), .lv-end:not([hidden]), .lv-paused:not([hidden]), .lv-pk:not([hidden])) :is(.lv-pad, .lv-board) { visibility: hidden; }
@@ -35952,7 +35958,7 @@ __def("./version.js", function () {
 'use strict';
 // version.js - written by tools/stamp-version.mjs; do not edit by hand. The version of the files in game/
 // (update.js compares it with version.json on the server).
-const VERSION = '2ede292eb2d5';
+const VERSION = 'bf8a28da8a54';
 
 return { VERSION };
 });
@@ -39321,7 +39327,7 @@ class MatchInput {
     on(doc, 'visibilitychange', () => { if (doc.hidden) this.leave(); else this.gone = false; });
     on(this.win, 'blur', () => this.leave());
     on(this.win, 'focus', () => { this.gone = false; });
-    on(this.root, 'pointerdown', (e) => { this.gone = false; if (e.pointerType === 'touch') this.use('touch'); if (host.on()) { this.ask('stir'); if (e.target && e.target.closest && e.target.closest('.sh-skip')) this.skip(); } });   // (a press on the words 건너뛰기 themselves, not anywhere: see skip)
+    on(this.root, 'pointerdown', (e) => { this.gone = false; if (e.pointerType === 'touch') this.use('touch'); if (host.on()) { this.ask('stir'); if (this.onSkip(e)) this.skip(); } });   // (a press on the words 건너뛰기 themselves, not anywhere: see skip)
 
     // every finger is its own: what it holds is let go by itself, wherever it leaves the screen
     const hold = (el, down, up, move) => {
@@ -39571,6 +39577,12 @@ class MatchInput {
     if (!this.drop()) { this.push(); this.host.gauge(); }
   }
 
+  /** Is this press on the words 건너뛰기? They may lie under the stick, which is not seen while a story is told (left-handed, a phone held sideways). */
+  onSkip(e) {
+    const t = e.target; if (!t || !t.closest) return false; if (t.closest('.sh-skip')) return true;
+    if (!t.closest('.lv-pad') || !this.host.story()) return false;
+    const w = this.$('.sh-skip'), r = w && !w.hidden && w.getBoundingClientRect(); return !!r && r.width > 0 && e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+  }
   /** 건너뛰기, while there is something to cut short. */
   skip() { if (this.host.story()) { this.press.x += 1; this.push(); } }
 
@@ -46222,7 +46234,7 @@ const Stats = __req("./live-stats.js");
 const { BACK_S, Director, GO, GREAT, Glide, HELD, PICTURE, WAYS, WIPE_S, hasCrowd, isCalm, isNear, wayFor, worthOf } = __req("./view/direct.js");
 const { meaning } = __req("./view/cele-list.js");
 const { Tape } = __req("./view/tape.js");
-const { SIGN, Title, WORD, leadOf, placeAt, titleOf } = __req("./view/title.js");
+const { SIGN, SIGN_OUT_S, Title, WORD, leadOf, placeAt, titleOf } = __req("./view/title.js");
 
 /**
  * The parts of a goal's story (s): the ball in the net and a breath, the scorer on his way with the picture near him and his mates (his back and
@@ -46241,6 +46253,8 @@ const TOLD_S = Object.freeze({ extra: 1.3, pens: 0.5, kick: 0.85 });
 /** The last seconds of a close match are counted from here on. */
 const COUNT_FROM = 10;
 const CHIP_S = 1.4;
+/** So long (s) before the whistle the stick and the buttons are there again. */
+const HANDS_S = 0.45;
 /** The best man is seen from so much nearer than the others at the end. */
 const CLOSER = 0.74;
 
@@ -46413,6 +46427,7 @@ class Show {
     // (from one kind of picture into another inside a story: a cut too)
     if (!calm && D.shows && this.cutAt === null && !this.stands() && D.ahead.length > 1 && isNear(D.ahead[0].kind) !== isNear(D.ahead[1].kind) && D.ahead[0].s - D.t <= WIPE_S) this.cutAt = now + (D.ahead[0].s - D.t) * 1000;
     if (!calm && !D.soft && this.dir.shows && this.dir.rest <= WIPE_S && this.cutAt === null && !this.stands()) this.cutAt = now + this.dir.rest * 1000;
+    if (D.shows && !D.soft && !calm && D.ahead[0].s - D.t <= SIGN_OUT_S && !this.stands()) this.title.sign('');
     const out = this.dir.on ? this.dir.frame(f, dt) : null, shows = this.dir.shows; if (this.shown && !shows && !calm && !D.soft) this.cutAt = now; this.shown = shows; return out;
   }
   /** Can this shot be shown now? */
@@ -46442,13 +46457,14 @@ class Show {
     if (this.held && Math.abs(f.tick - this.held.tick) > 1.5) { this.cancel(); this.dir.stop(); }
     out = this.direct(out, now, dt) || out;
     if (this.tried > 3 || !this.rehearse()) this.sweep(now);
+    this.hands(f);
     this.phase = f.phase; this.tick = f.tick;
     return out;
   }
 
   /** The match goes from one part into the next. */
   turn(f, now) {
-    const was = this.phase;
+    const was = this.phase; this.stood = f.tick;
     this.cancel(); this.dir.stop(); if (this.shown && !this.reduced()) this.cutAt = now; this.shown = false; this.chance = this.shot = this.pk = null; this.rests = 0;
     if (was === 'goal' && this.goal) {
       // a cut hides the way back to the places; asked for early, it comes at once
@@ -46463,8 +46479,17 @@ class Show {
     if (f.phase !== 'play') this.off('.sh-count');
   }
 
+  /**
+   * The stick and the buttons of a touch screen stand back while a story is told (the owner's goal on a phone, 2026-12-26: the stick lay over the scorer's name; live.css data-hands): before the ball is live they are there
+   * again, HANDS_S before the whistle at the latest. A close-up in the middle of play ('cut') hides them too, but a finger on them ends it, as ever.
+   */
+  hands(f) {
+    const k = this.box.dataset.story, stop = f.phase === 'ready' ? (f.et ? STOPS.extra : STOPS.start) : Infinity, away = !!k && k !== 'cut' && !(f.phase === 'ready' && (f.tick - this.stood) / TICK_HZ > stop - HANDS_S);
+    if (away !== (this.box.dataset.hands === 'away')) { if (away) this.box.dataset.hands = 'away'; else delete this.box.dataset.hands; }
+  }
+
   /** No word of a story stays. */
-  quiet() { for (const s of ['.sh-strap', '.sh-sign', '.sh-chip', '.sh-count', '.sh-skip']) this.off(s); this.$('.sh-in').innerHTML = ''; delete this.box.dataset.story; this.chipOff = 0; }
+  quiet() { this.title.gone(); for (const s of ['.sh-strap', '.sh-chip', '.sh-count', '.sh-skip']) this.off(s); this.$('.sh-in').innerHTML = ''; delete this.box.dataset.story; this.chipOff = 0; }
   off(s) { const e = this.$(s); if (!e.hidden) e.hidden = true; }
 
   /* ---------------------------------------------------------------- before the first whistle */
@@ -46532,7 +46557,7 @@ class Show {
   /** The strap of a shot: who is seen and what he has done. It takes away only what it has put there. */
   strap(say, s) {
     if (say) { this.words(say, 'cut'); this.own = true; } else if (this.own) { this.off('.sh-strap'); this.own = false; }
-    const T = titleOf(s); if (T) { this.off('.sh-chip'); this.title.sign(T.kind, T.small); } else if (!this.goal) this.title.sign('');
+    const T = titleOf(s); if (T) { this.off('.sh-chip'); this.title.sign(T.kind, T.small); } else if (!this.goal) this.title.gone();
     if (s) { if (!this.box.dataset.story) this.box.dataset.story = 'cut'; if (say) this.off('.sh-chip'); } else if (this.box.dataset.story === 'cut') delete this.box.dataset.story;
   }
   stir() { if (this.last || (this.held && !this.due && this.time - this.heldFrom < HELD.keep * 1000)) return; if (this.due) this.cancel(); else if (this.telling) this.dir.drop(); }
@@ -46690,6 +46715,7 @@ class Show {
       }
     }
     if (!g.said && t > (this.reduced() ? 0 : 0.35)) { g.said = true; this.tell(f, against); }
+    if (t >= STOPS.goal - SIGN_OUT_S && !this.reduced()) this.title.sign('');   // (it leaves before the cut, not over the kick-off)
     if (t >= STOPS.goal - GOAL_S.cut && this.cutAt === null) this.cutAt = now + Math.max(0, STOPS.goal - t) * 1000;
     if (g.again && t >= GOAL_S.joy - leadOf('full') && !g.cut) { g.cut = true; this.titled(now + Math.max(0, GOAL_S.joy - t) * 1000, 'replay', { form: 'full' }); }
     if (g.again && t >= GOAL_S.joy) return this.replay(f, t - GOAL_S.joy, dt);
@@ -46871,6 +46897,7 @@ class Show {
     const best = r.stats && Array.isArray(r.stats.men) ? bestPlayer(r.stats) : -1, mine = this.me < 0 ? 0 : this.me;
     const L = this.last = { f, won, best, r, done, t: 0, told: 0, at: null, over: false, men: f.players.map((p) => ({ x: p.x, y: p.y, vx: 0, vy: 0, dir: p.dir })), ball: { x: f.ball.x, y: f.ball.y }, eye: new Glide(this.view.eye()) };
     const word = won < 0 ? '무승부' : this.me < 0 ? `${this.names[won]} 승리` : won === mine ? '승리' : '패배';
+    this.box.dataset.hands = 'away';
     this.words({ big: word, small: pk ? `승부차기 ${pk[0]} : ${pk[1]}` : this.names.join(' · '), score: r.score }, won < 0 ? 'draw' : won === mine ? 'won' : 'lost');
     // whom the picture goes to: my own men whatever happened, the winners in a scene
     const side = this.me < 0 && won >= 0 ? won : mine; L.side = side;
@@ -46949,12 +46976,12 @@ class Show {
   destroy() {
     const L = this.last;
     if (L) { this.win.cancelAnimationFrame(L.raf); this.win.removeEventListener('keydown', L.stop, true); this.box.removeEventListener('pointerdown', L.stop, true); this.last = null; }
-    if (this.el) { this.el.remove(); delete this.box.dataset.story; }
+    if (this.el) { this.el.remove(); delete this.box.dataset.story; delete this.box.dataset.hands; }
     this.on = false;
   }
 }
 
-return { GOAL_S, END_S, TOLD_S, placeName, powerOf, starOf, goalWord, manWord, HAND_WAYS, goalHands, CELE_CAM, PUSH_IN_S, POV_FROM, AGAIN_RATE, LAB_RATE, AGAIN_S, RAMP_S, ramp, STORY_FACES, FACE_IN_S, DUSK_S, POV_NET, pushIn, goalGesture, createShow };
+return { GOAL_S, END_S, TOLD_S, HANDS_S, placeName, powerOf, starOf, goalWord, manWord, HAND_WAYS, goalHands, CELE_CAM, PUSH_IN_S, POV_FROM, AGAIN_RATE, LAB_RATE, AGAIN_S, RAMP_S, ramp, STORY_FACES, FACE_IN_S, DUSK_S, POV_NET, pushIn, goalGesture, createShow };
 });
 
 // ---- ./view/tape.js ----
@@ -47079,6 +47106,8 @@ const tailOf = (form) => FORMS[form].after + FORMS[form].out;
 
 /** So far (parts of its own width) the blade goes aside, and it is so much wider than the stage. */
 const AWAY = 1.3, WIDE = 1.8;
+/** The sign goes away by itself in so long (s; highlight.css sh-sign-out): it sets off so long before the cut, or it would still lie over the next picture. */
+const SIGN_OUT_S = 0.56;
 /** The word is never quite still while it stands: so much of the stage's width in a second. */
 const DRIFT = 0.022;
 
@@ -47134,9 +47163,11 @@ class Title {
     // (was-on: from its first time on it leaves with a motion of its own when it is hidden - highlight.css)
     if (this.mark.hidden && this.mark.classList) this.mark.classList.add('was-on'); this.mark.hidden = false;
   }
+  /** It is gone at once: the picture has changed under it, or was cut short. */
+  gone() { if (!this.mark.hidden) this.mark.hidden = true; if (this.mark.classList) this.mark.classList.remove('was-on'); }
 }
 
-return { TITLES, FORMS, leadOf, tailOf, phaseOf, placeAt, titleOf, wordHtml, SIGN, WORD, Title };
+return { TITLES, FORMS, leadOf, tailOf, SIGN_OUT_S, phaseOf, placeAt, titleOf, wordHtml, SIGN, WORD, Title };
 });
 
 // ---- ./view/reel.js ----

@@ -126,7 +126,7 @@ export class MatchInput {
     on(doc, 'visibilitychange', () => { if (doc.hidden) this.leave(); else this.gone = false; });
     on(this.win, 'blur', () => this.leave());
     on(this.win, 'focus', () => { this.gone = false; });
-    on(this.root, 'pointerdown', (e) => { this.gone = false; if (e.pointerType === 'touch') this.use('touch'); if (host.on()) { this.ask('stir'); if (e.target && e.target.closest && e.target.closest('.sh-skip')) this.skip(); } });   // (a press on the words 건너뛰기 themselves, not anywhere: see skip)
+    on(this.root, 'pointerdown', (e) => { this.gone = false; if (e.pointerType === 'touch') this.use('touch'); if (host.on()) { this.ask('stir'); if (this.onSkip(e)) this.skip(); } });   // (a press on the words 건너뛰기 themselves, not anywhere: see skip)
 
     // every finger is its own: what it holds is let go by itself, wherever it leaves the screen
     const hold = (el, down, up, move) => {
@@ -376,6 +376,12 @@ export class MatchInput {
     if (!this.drop()) { this.push(); this.host.gauge(); }
   }
 
+  /** Is this press on the words 건너뛰기? They may lie under the stick, which is not seen while a story is told (left-handed, a phone held sideways). */
+  onSkip(e) {
+    const t = e.target; if (!t || !t.closest) return false; if (t.closest('.sh-skip')) return true;
+    if (!t.closest('.lv-pad') || !this.host.story()) return false;
+    const w = this.$('.sh-skip'), r = w && !w.hidden && w.getBoundingClientRect(); return !!r && r.width > 0 && e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+  }
   /** 건너뛰기, while there is something to cut short. */
   skip() { if (this.host.story()) { this.press.x += 1; this.push(); } }
 

@@ -4,7 +4,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { STOPS, TICK_HZ, createMatch, frameOf, liveTeam, step } from '../game/live-sim.js';
 import { HELD, WAYS, WIPE_S } from '../game/view/direct.js';
 import { GOAL_S, createShow } from '../game/view/show.js';
-import { FORMS, TITLES, Title, leadOf, phaseOf, placeAt, tailOf, titleOf, wordHtml } from '../game/view/title.js';
+import { FORMS, SIGN_OUT_S, TITLES, Title, leadOf, phaseOf, placeAt, tailOf, titleOf, wordHtml } from '../game/view/title.js';
 
 let n = 0, bad = 0;
 function test(name, fn) { try { fn(); n += 1; console.log(`ok - ${name}`); } catch (e) { bad += 1; console.log(`FAIL - ${name}\n  ${e && e.stack}`); } }
@@ -53,7 +53,7 @@ test('the blade covers the whole stage at the change of picture and as long as t
   }
 });
 
-test('every goal that is seen again: the word stands before it, is gone long before the shot, and the sign stays till the match goes on', () => {
+test('every goal that is seen again: the word stands before it, is gone long before the shot, and the sign stays until it leaves with the cut to the kick-off', () => {
   assert.deepEqual([STOPS.goal, STOPS.again, STOPS.extra], [13.8, 1.2, 2.2], 'no stop is longer or shorter for it (the goal stop itself is 10.4 s since 2026-12-25, for the slower replay the owner asked for)');
   let goals = 0, seen = 0, films = 0, was = '';
   run(goalSeed, ({ f, s, word, blade, sign }) => {
@@ -62,7 +62,8 @@ test('every goal that is seen again: the word stands before it, is gone long bef
     if (!g) { if (s.held || s.coming) return; assert.ok(!on && (sign.hidden || s.telling), 'nothing of it while it is played'); return; }
     const r = (f.tick - g.tick) / TICK_HZ - GOAL_S.joy;
     if (on) { seen += 1; assert.ok(r > -leadOf('full') - 0.02 && r < tailOf('full') + 0.02, `${r}`); if (Math.abs(r) < 0.28) { assert.ok(Math.abs(x) < 1.5); assert.ok(Math.abs(shiftOf(blade)) < 0.01); } assert.ok(s.title.text.innerHTML.includes('리플레이')); }
-    if (r > 0.02) { assert.equal(sign.hidden, false); assert.ok(sign.innerHTML.includes('리플레이')); } else if (r < -0.02) assert.equal(sign.hidden, true);
+    if (r > STOPS.goal - GOAL_S.joy - SIGN_OUT_S - 0.02) { if (r > STOPS.goal - GOAL_S.joy - SIGN_OUT_S + 0.02) assert.equal(sign.hidden, true, 'it sets off before the cut: nothing of it lies over the kick-off'); }
+    else if (r > 0.02) { assert.equal(sign.hidden, false); assert.ok(sign.innerHTML.includes('리플레이')); } else if (r < -0.02) assert.equal(sign.hidden, true);
     if (g.film && !g.film.told) { g.film.told = 1; films += 1; assert.ok(g.film.first >= 1.09, 'the slow part has the time it had'); assert.ok(tailOf('full') < g.film.first - 0.4, 'some of the run-up is seen'); }
   });
   assert.ok(goals > 0 && films === goals, `${films} of ${goals}`); assert.ok(seen / films > 60, `${seen} pictures`);
@@ -75,7 +76,8 @@ test('every chance that is seen again has them too, in no more time; with motion
     for (const seed of [5, 16, 6]) { let prev = null; run(seed, ({ f, s, word, sign }) => {
       if (s.goal || f.phase !== 'play') { prev = null; return; }
       const is = s.dir.shows && s.dir.list[s.dir.n].kind === 'slow', on = !!word.transform && word.opacity !== '.01';
-      assert.equal(sign.hidden, !is, `seed ${seed} at ${f.clock}`); if (is) slow += 1; if (on) { words += 1; assert.ok(s.held, 'only in the stop'); }
+      const left = is ? s.dir.list[s.dir.n].s - s.dir.t : 0, leaves = !reduced && is && left < SIGN_OUT_S + 0.04;
+      if (!leaves) assert.equal(sign.hidden, !is, `seed ${seed} at ${f.clock}`); else if (left < SIGN_OUT_S - 0.02) assert.equal(sign.hidden, true, 'it has set off before the cut'); if (is) slow += 1; if (on) { words += 1; assert.ok(s.held, 'only in the stop'); }
       if (on && reduced) { assert.equal(word.transform, 'none'); assert.ok(Number(word.opacity) >= 0 && Number(word.opacity) <= 1); }
       if (is && !prev) { full += 1; assert.ok(on, 'the picture changes behind the word'); assert.ok(reduced ? Number(word.opacity) === 1 : Math.abs(shiftOf(word)) < 1); }
       prev = is;
@@ -109,6 +111,7 @@ test('no small "다시 보기" is left in the match, and the look has the templa
   const dir = new URL('../game/view/', import.meta.url), read = (f) => readFileSync(new URL(f, dir), 'utf8');
   for (const f of [...readdirSync(dir).filter((x) => x.endsWith('.js')), '../live.js', '../highlight.js', '../highlight.css', '../live.css']) { assert.ok(!read(f).includes('다시 보기'), f); assert.ok(!/sh-tag/.test(read(f)), f); }
   const css = read('../highlight.css'); for (const k of ['.sh-title', '.sh-sign', '.is-latin']) assert.ok(css.includes(k), k);
+  assert.ok(css.includes(`sh-sign-out ${String(SIGN_OUT_S).replace('0.', '.')}s`), 'the sign is away when the cut comes');
 });
 
 console.log(`\n${n} passed, ${bad} failed`);

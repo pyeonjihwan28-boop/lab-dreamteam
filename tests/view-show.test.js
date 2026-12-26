@@ -1,7 +1,7 @@
 // The stories round the play (view/show.js) and the film they are told with (view/tape.js). node tests/view-show.test.js
 import assert from 'node:assert/strict';
 import { FIELD, N, STOPS, createMatch, frameOf, liveTeam, statsOf, step } from '../game/live-sim.js';
-import { END_S, GOAL_S, HAND_WAYS, createShow, goalGesture, goalHands, goalWord, manWord, placeName, powerOf, starOf } from '../game/view/show.js';
+import { END_S, GOAL_S, HANDS_S, HAND_WAYS, createShow, goalGesture, goalHands, goalWord, manWord, placeName, powerOf, starOf } from '../game/view/show.js';
 import { GESTURES, goalPlace, wrist } from '../game/view/goal-hands.js';
 import { leadOf } from '../game/view/title.js';
 import { Tape } from '../game/view/tape.js';
@@ -122,6 +122,19 @@ test('a goal: the breath, the man, the replay from his own passes, all inside th
   assert.ok(near > 0.15 && near < 0.9, `one step nearer after a goal: ${near}`); assert.ok(face > 20, `${face} pictures of his face: the second step`);
   assert.ok(s.cues.length && s.cues.every((e) => e.again === 1 && e.n > 0), 'what is told again says so');
   assert.ok(GOAL_S.joy + 2 < STOPS.goal && STOPS.goal >= 5 && STOPS.goal <= 14);   // (13.8 since 2026-12-26: the whole replay from above at the speed of life, then HYPERLAB at 0.75 of it, as the owner asked)
+});
+
+test('the stick and the buttons of a phone stand back in every story and are there again before the ball is live (data-hands, live.css)', () => {
+  let goal = 0, intro = 0, back = 0, since = -1, was = '';
+  const s = run(goalSeed, (f, d, q) => {
+    const away = q.box.dataset.hands === 'away'; if (f.phase !== was) since = f.tick; was = f.phase; const t = (f.tick - since) / 60;
+    if (f.phase === 'goal') { goal += 1; assert.ok(away, `a goal, ${t} s`); }
+    if (f.phase === 'play' && !away) back += 1; if (f.phase === 'play') assert.ok(!away, 'the ball is live');
+    if (f.phase === 'ready' && !f.clock && !f.goals.length) { intro += away; if (t > STOPS.start - HANDS_S + 0.02) assert.ok(!away, `${t} s`); }
+    if (f.phase === 'ready' && f.goals.length && !f.et) assert.ok(!away, 'the kick-off after a goal');
+  });
+  assert.ok(goal > 60 && intro > 30 && back > 600, `${goal} ${intro} ${back}`);
+  s.show.end({ score: s.st.score, win: s.st.win, pk: null, stats: statsOf(s.st) }); assert.equal(s.box.dataset.hands, 'away', 'the end'); s.show.destroy(); assert.equal(s.box.dataset.hands, undefined);
 });
 
 test('every picture of the replay is seen from the side of the match: the ball goes into the same goal again', () => {

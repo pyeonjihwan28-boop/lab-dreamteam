@@ -22,6 +22,8 @@ export const tailOf = (form) => FORMS[form].after + FORMS[form].out;
 
 /** So far (parts of its own width) the blade goes aside, and it is so much wider than the stage. */
 const AWAY = 1.3, WIDE = 1.8;
+/** The sign goes away by itself in so long (s; highlight.css sh-sign-out): it sets off so long before the cut, or it would still lie over the next picture. */
+export const SIGN_OUT_S = 0.56;
 /** The word is never quite still while it stands: so much of the stage's width in a second. */
 const DRIFT = 0.022;
 
@@ -77,4 +79,6 @@ export class Title {
     // (was-on: from its first time on it leaves with a motion of its own when it is hidden - highlight.css)
     if (this.mark.hidden && this.mark.classList) this.mark.classList.add('was-on'); this.mark.hidden = false;
   }
+  /** It is gone at once: the picture has changed under it, or was cut short. */
+  gone() { if (!this.mark.hidden) this.mark.hidden = true; if (this.mark.classList) this.mark.classList.remove('was-on'); }
 }

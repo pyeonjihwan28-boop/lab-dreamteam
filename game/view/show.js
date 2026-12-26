@@ -13,7 +13,7 @@ import * as Stats from '../live-stats.js';
 import { BACK_S, Director, GO, GREAT, Glide, HELD, PICTURE, WAYS, WIPE_S, hasCrowd, isCalm, isNear, wayFor, worthOf } from './direct.js';
 import { meaning } from './cele-list.js';
 import { Tape } from './tape.js';
-import { SIGN, Title, WORD, leadOf, placeAt, titleOf } from './title.js';
+import { SIGN, SIGN_OUT_S, Title, WORD, leadOf, placeAt, titleOf } from './title.js';
 
 /**
  * The parts of a goal's story (s): the ball in the net and a breath, the scorer on his way with the picture near him and his mates (his back and
@@ -32,6 +32,8 @@ export const TOLD_S = Object.freeze({ extra: 1.3, pens: 0.5, kick: 0.85 });
 /** The last seconds of a close match are counted from here on. */
 const COUNT_FROM = 10;
 const CHIP_S = 1.4;
+/** So long (s) before the whistle the stick and the buttons are there again. */
+export const HANDS_S = 0.45;
 /** The best man is seen from so much nearer than the others at the end. */
 const CLOSER = 0.74;
 
@@ -204,6 +206,7 @@ class Show {
     // (from one kind of picture into another inside a story: a cut too)
     if (!calm && D.shows && this.cutAt === null && !this.stands() && D.ahead.length > 1 && isNear(D.ahead[0].kind) !== isNear(D.ahead[1].kind) && D.ahead[0].s - D.t <= WIPE_S) this.cutAt = now + (D.ahead[0].s - D.t) * 1000;
     if (!calm && !D.soft && this.dir.shows && this.dir.rest <= WIPE_S && this.cutAt === null && !this.stands()) this.cutAt = now + this.dir.rest * 1000;
+    if (D.shows && !D.soft && !calm && D.ahead[0].s - D.t <= SIGN_OUT_S && !this.stands()) this.title.sign('');
     const out = this.dir.on ? this.dir.frame(f, dt) : null, shows = this.dir.shows; if (this.shown && !shows && !calm && !D.soft) this.cutAt = now; this.shown = shows; return out;
   }
   /** Can this shot be shown now? */
@@ -233,13 +236,14 @@ class Show {
     if (this.held && Math.abs(f.tick - this.held.tick) > 1.5) { this.cancel(); this.dir.stop(); }
     out = this.direct(out, now, dt) || out;
     if (this.tried > 3 || !this.rehearse()) this.sweep(now);
+    this.hands(f);
     this.phase = f.phase; this.tick = f.tick;
     return out;
   }
 
   /** The match goes from one part into the next. */
   turn(f, now) {
-    const was = this.phase;
+    const was = this.phase; this.stood = f.tick;
     this.cancel(); this.dir.stop(); if (this.shown && !this.reduced()) this.cutAt = now; this.shown = false; this.chance = this.shot = this.pk = null; this.rests = 0;
     if (was === 'goal' && this.goal) {
       // a cut hides the way back to the places; asked for early, it comes at once
@@ -254,8 +258,17 @@ class Show {
     if (f.phase !== 'play') this.off('.sh-count');
   }
 
+  /**
+   * The stick and the buttons of a touch screen stand back while a story is told (the owner's goal on a phone, 2026-12-26: the stick lay over the scorer's name; live.css data-hands): before the ball is live they are there
+   * again, HANDS_S before the whistle at the latest. A close-up in the middle of play ('cut') hides them too, but a finger on them ends it, as ever.
+   */
+  hands(f) {
+    const k = this.box.dataset.story, stop = f.phase === 'ready' ? (f.et ? STOPS.extra : STOPS.start) : Infinity, away = !!k && k !== 'cut' && !(f.phase === 'ready' && (f.tick - this.stood) / TICK_HZ > stop - HANDS_S);
+    if (away !== (this.box.dataset.hands === 'away')) { if (away) this.box.dataset.hands = 'away'; else delete this.box.dataset.hands; }
+  }
+
   /** No word of a story stays. */
-  quiet() { for (const s of ['.sh-strap', '.sh-sign', '.sh-chip', '.sh-count', '.sh-skip']) this.off(s); this.$('.sh-in').innerHTML = ''; delete this.box.dataset.story; this.chipOff = 0; }
+  quiet() { this.title.gone(); for (const s of ['.sh-strap', '.sh-chip', '.sh-count', '.sh-skip']) this.off(s); this.$('.sh-in').innerHTML = ''; delete this.box.dataset.story; this.chipOff = 0; }
   off(s) { const e = this.$(s); if (!e.hidden) e.hidden = true; }
 
   /* ---------------------------------------------------------------- before the first whistle */
@@ -323,7 +336,7 @@ class Show {
   /** The strap of a shot: who is seen and what he has done. It takes away only what it has put there. */
   strap(say, s) {
     if (say) { this.words(say, 'cut'); this.own = true; } else if (this.own) { this.off('.sh-strap'); this.own = false; }
-    const T = titleOf(s); if (T) { this.off('.sh-chip'); this.title.sign(T.kind, T.small); } else if (!this.goal) this.title.sign('');
+    const T = titleOf(s); if (T) { this.off('.sh-chip'); this.title.sign(T.kind, T.small); } else if (!this.goal) this.title.gone();
     if (s) { if (!this.box.dataset.story) this.box.dataset.story = 'cut'; if (say) this.off('.sh-chip'); } else if (this.box.dataset.story === 'cut') delete this.box.dataset.story;
   }
   stir() { if (this.last || (this.held && !this.due && this.time - this.heldFrom < HELD.keep * 1000)) return; if (this.due) this.cancel(); else if (this.telling) this.dir.drop(); }
@@ -481,6 +494,7 @@ class Show {
       }
     }
     if (!g.said && t > (this.reduced() ? 0 : 0.35)) { g.said = true; this.tell(f, against); }
+    if (t >= STOPS.goal - SIGN_OUT_S && !this.reduced()) this.title.sign('');   // (it leaves before the cut, not over the kick-off)
     if (t >= STOPS.goal - GOAL_S.cut && this.cutAt === null) this.cutAt = now + Math.max(0, STOPS.goal - t) * 1000;
     if (g.again && t >= GOAL_S.joy - leadOf('full') && !g.cut) { g.cut = true; this.titled(now + Math.max(0, GOAL_S.joy - t) * 1000, 'replay', { form: 'full' }); }
     if (g.again && t >= GOAL_S.joy) return this.replay(f, t - GOAL_S.joy, dt);
@@ -662,6 +676,7 @@ class Show {
     const best = r.stats && Array.isArray(r.stats.men) ? bestPlayer(r.stats) : -1, mine = this.me < 0 ? 0 : this.me;
     const L = this.last = { f, won, best, r, done, t: 0, told: 0, at: null, over: false, men: f.players.map((p) => ({ x: p.x, y: p.y, vx: 0, vy: 0, dir: p.dir })), ball: { x: f.ball.x, y: f.ball.y }, eye: new Glide(this.view.eye()) };
     const word = won < 0 ? '무승부' : this.me < 0 ? `${this.names[won]} 승리` : won === mine ? '승리' : '패배';
+    this.box.dataset.hands = 'away';
     this.words({ big: word, small: pk ? `승부차기 ${pk[0]} : ${pk[1]}` : this.names.join(' · '), score: r.score }, won < 0 ? 'draw' : won === mine ? 'won' : 'lost');
     // whom the picture goes to: my own men whatever happened, the winners in a scene
     const side = this.me < 0 && won >= 0 ? won : mine; L.side = side;
@@ -740,7 +755,7 @@ class Show {
   destroy() {
     const L = this.last;
     if (L) { this.win.cancelAnimationFrame(L.raf); this.win.removeEventListener('keydown', L.stop, true); this.box.removeEventListener('pointerdown', L.stop, true); this.last = null; }
-    if (this.el) { this.el.remove(); delete this.box.dataset.story; }
+    if (this.el) { this.el.remove(); delete this.box.dataset.story; delete this.box.dataset.hands; }
     this.on = false;
   }
 }
