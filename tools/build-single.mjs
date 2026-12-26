@@ -33,11 +33,11 @@ const ASSETS = {
 // The packed sounds, 'sfx/pitch-1.mp3': the number is their edition. What else lies in the folder is not the game's.
 for (const f of readdirSync(join(GAME, 'sfx')).filter((x) => /-\d+\.mp3$/.test(x))) ASSETS[`sfx/${f}`] = () => `data:audio/mpeg;base64,${readFileSync(join(GAME, 'sfx', f)).toString('base64')}`;
 
-// The 3D faces, 'faces/KH1-1a2b3c.webp' (faces-list.js names them all)
-for (const f of readdirSync(join(GAME, 'faces')).filter((x) => /\.webp$/.test(x))) ASSETS[`faces/${f}`] = () => `data:image/webp;base64,${readFileSync(join(GAME, 'faces', f)).toString('base64')}`;
+// The 3D faces, 'faces/KH1-1a2b3c.webp' (faces-list.js names them all). No folder: nobody has agreed to be shown (tests/consent.test.js)
+for (const f of (existsSync(join(GAME, 'faces')) ? readdirSync(join(GAME, 'faces')) : []).filter((x) => /\.webp$/.test(x))) ASSETS[`faces/${f}`] = () => `data:image/webp;base64,${readFileSync(join(GAME, 'faces', f)).toString('base64')}`;
 
 // The players on their cards, 'men/KH1-s-1a2b3c.webp' (card-men-list.js)
-for (const f of readdirSync(join(GAME, 'men')).filter((x) => /\.webp$/.test(x))) ASSETS[`men/${f}`] = () => `data:image/webp;base64,${readFileSync(join(GAME, 'men', f)).toString('base64')}`;
+for (const f of (existsSync(join(GAME, 'men')) ? readdirSync(join(GAME, 'men')) : []).filter((x) => /\.webp$/.test(x))) ASSETS[`men/${f}`] = () => `data:image/webp;base64,${readFileSync(join(GAME, 'men', f)).toString('base64')}`;
 
 // The players from near, 'closeups/KH1-joy-1a2b3c.webp' (closeups-list.js). Together they are far larger than all the rest: a file of MOST_CLOSEUPS more is too much for a page that is sent around.
 // Then the list is empty in the one file, and nobody is shown from near there (view/show.js tells the moment another way).

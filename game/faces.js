@@ -25,10 +25,10 @@ export const personOf = (cardId) => { const s = String(cardId || ''), m = /^([A-
 const NEAR = { GK: ['GK'], DF: ['DF', 'MF', 'FW'], MF: ['MF', 'DF', 'FW'], FW: ['FW', 'MF', 'DF'] };
 /**
  * The computer's men: players who are not among `mine` (persons), others every time (rnd = 0 .. 1). want = how many, or the positions of the
- * places; then posOf(person) says where he plays, and a keeper stands in goal and nobody else does (the user's "키퍼아닌 애가 키퍼하는 듯", 2026-12-25).
+ * places; pool = who may play for him, with or without a face; then posOf(person) says where he plays, and a keeper stands in goal and nobody else does (the user's "키퍼아닌 애가 키퍼하는 듯", 2026-12-25).
  */
-export function cpuFaces(mine, want = 7, rnd = Math.random, posOf = null) {
-  const l = Object.keys(FACES).filter((p) => !mine.includes(p));
+export function cpuFaces(mine, want = 7, rnd = Math.random, posOf = null, pool = Object.keys(FACES)) {
+  const l = pool.filter((p) => !mine.includes(p));
   for (let i = l.length - 1; i > 0; i--) { const k = Math.floor(rnd() * (i + 1)); [l[i], l[k]] = [l[k], l[i]]; }
   if (!Array.isArray(want)) return l.slice(0, want);
   const out = want.map(() => ''), take = (i, k) => { if (k >= 0) [out[i]] = l.splice(k, 1); };

@@ -8,6 +8,10 @@ const other = process.argv[2] === '--print' ? pathToFileURL(`${process.argv[3]}/
 /** Of 2026-12-25, when the black round him and the ring round his neck were taken away (until then of f3e3574). It changes only when somebody wants a level man to look different. */
 const BEFORE = 'e31ddaba6ff205d7026fcb88';
 
+const { FACES } = await import(`${other}faces-list.js`);
+// (this file looks at real entries of the list; in a version in which nobody has agreed to be shown there is nothing to look at)
+if (!Object.keys(FACES).length) { console.log('ok - nobody has a face in this version'); process.exit(0); }
+
 let n = 0, bad = 0;
 async function test(name, fn) { try { await fn(); n += 1; console.log(`ok - ${name}`); } catch (e) { bad += 1; console.log(`FAIL - ${name}\n  ${e && e.stack}`); } }
 
