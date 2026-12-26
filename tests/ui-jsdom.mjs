@@ -332,6 +332,40 @@ check('아레나: the tile beside 친구 opens it; a round asks first, costs not
   t.close();
 });
 
+check('연구실 대회: its tab on the 경기장 screen; the entry is asked about and paid; group matches and play-offs with the table until the run is over, each one of the day\'s fifty', async () => {
+  const save = L.newSave();
+  let now = Date.now() - 3600000 * 5;
+  finish(save, 'KL04', new Date(now += 60000));
+  for (const id of db.squadById.KL04.cardIds) save.enh[id] = 5;
+  save.coins = 3000000;
+  const t = await boot(save);
+  t.click('#tile-stadium'); await sleep(120);
+  t.click('#st-tab-labcup'); await sleep(40);
+  assert.equal(t.$('#st-tab-labcup').getAttribute('aria-selected'), 'true');
+  assert.match(t.$('.st-lc').textContent, /참가비/); assert.equal(t.d.querySelectorAll('.st-lc-prizes li').length, 5);
+  noBad(t.$('#view').textContent, 'labcup offer');
+  const offer = G.labCupOffer(t.stored(), new Date()), had = t.stored().coins;
+  t.click('#st-lc-start'); await t.dialogOk(); await sleep(80);
+  assert.equal(t.stored().coins, had - offer.fee); assert.ok(t.stored().league.lc, 'the run is stored');
+  assert.equal(t.d.querySelectorAll('.st-lc-table tbody tr').length, 4); assert.equal(t.d.querySelectorAll('.st-lc-table tr.is-me').length, 1);
+  assert.match(t.$('#st-lc-next').textContent, /예선 1차전/);
+  let played = 0;
+  for (let k = 0; k < 6 && !t.stored().league.lc.out; k++) {
+    const coins = t.stored().coins;
+    t.click('#st-lc-next'); await sleep(250);
+    played += 1;
+    assert.ok(t.$('.st-res'), 'the result stands on the screen'); assert.match(t.$('.view-head h1').textContent, /연구실 대회/);
+    assert.ok(t.stored().coins >= coins);   // (the day's count is tests/labcup.test.js: this play-through runs without a day limit)
+    noBad(t.$('#view').textContent, `labcup match ${played}`);
+    if (!t.stored().league.lc.out && k === 0) { t.click('#st-list'); await sleep(60); assert.equal(t.$('#st-tab-labcup').getAttribute('aria-selected'), 'true'); assert.match(t.$('#st-lc-next').textContent, /예선 2차전/); }
+  }
+  assert.ok(t.stored().league.lc.out >= 1 && played >= 3, `${played} matches`);
+  assert.equal(t.$('#st-lc-next'), null, 'no next match after the end'); assert.match(t.$('.st-res').textContent, /우승|준우승|3위|4위/);
+  t.click('#st-list'); await sleep(60);
+  assert.match(t.$('.st-lc-last').textContent, /지난 대회/); assert.ok(t.$('#st-lc-start'));
+  t.close();
+});
+
 check('lobby with waiting teams, league movement on screen, records, tournament run', async () => {
   const save = L.newSave();
   let now = Date.now() - 3600000 * 5;
@@ -1447,7 +1481,7 @@ check('온라인 대전, 온라인 토너먼트와 친선 경기: the lobby tile
   t.click('#tile-stadium'); await sleep(120);
   assert.equal(t.view(), 'stadium');
   assert.deepEqual([...t.d.querySelectorAll('.st-tabs [data-act="tab"]')].map((b) => [b.dataset.tab, b.textContent.replace(/\d.*$/, '').trim()]),
-    [['stadium', '경기장'], ['special', '스페셜'], ['cup', '토너먼트'], ['online', '온라인 대전']]);
+    [['stadium', '경기장'], ['special', '스페셜'], ['cup', '토너먼트'], ['labcup', '연구실 대회'], ['online', '온라인 대전']]);
   // 추천 오버롤 on every stadium (2026-12-20)
   assert.equal(t.d.querySelectorAll('.st-card .st-rec').length, 9);
   assert.match(t.$('.st-card .st-rec').textContent, /추천 오버롤\s*\d+ 이상/);

@@ -490,3 +490,19 @@ small.st-half { margin-left: 6px; padding: 1px 7px; border: 1px solid currentCol
 .ar-day { margin-left: auto; padding: 4px 10px; border-radius: 999px; background: #2a2a2a; font: 800 calc(14px * var(--fz, 1))/1.2 var(--f-body); color: var(--paper, #fff); }
 .ar-day.is-out { background: #5a1f27; color: #ffb3bb; }
 .ar-live { margin: 0; font: 700 calc(14px * var(--fz, 1))/1.3 var(--f-body); color: var(--muted, #b3b3b3); }
+
+/* 연구실 대회 (베스트 VII) */
+.st-lc { display: grid; gap: 12px; }
+.st-lc-fee, .st-lc-last { margin: 0; font: 700 calc(16px * var(--fz, 1))/1.4 var(--f-body); }
+.st-lc-prizes { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+.st-lc-prizes li { display: flex; justify-content: space-between; gap: 8px; align-items: center; padding: 10px 12px; border-radius: 12px; background: rgba(255, 255, 255, .06); font: 700 calc(14px * var(--fz, 1))/1.2 var(--f-body); }
+.st-lc-table { width: 100%; border-collapse: collapse; font: 600 calc(15px * var(--fz, 1))/1.3 var(--f-body); }
+.st-lc-table th, .st-lc-table td { padding: 8px 6px; text-align: center; border-bottom: 1px solid rgba(255, 255, 255, .1); }
+.st-lc-table th:nth-child(2), .st-lc-table td:nth-child(2) { text-align: left; }
+.st-lc-table tr.is-me td { color: var(--accent, #1ed760); font-weight: 800; }
+.st-lc-days { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.st-lc-days li { display: grid; grid-template-columns: 7em 1fr 1fr; gap: 8px; align-items: center; padding: 8px 12px; border-radius: 12px; background: rgba(255, 255, 255, .05); font: 600 calc(14px * var(--fz, 1))/1.3 var(--f-body); }
+.st-lc-days .st-lc-no { opacity: .75; }
+.st-lc-days .is-me { color: var(--accent, #1ed760); }
+.st-lc-days i { font-style: normal; opacity: .6; }
+@media (max-width: 640px) { .st-lc-days li { grid-template-columns: 1fr; } }
