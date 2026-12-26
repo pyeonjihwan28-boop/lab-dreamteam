@@ -1,0 +1,9 @@
+# screenshots and caches made by the tests
+tests/shots/
+tests/review-*/
+tests/verify-*/
+tests/__pycache__/
+tests/ref/
+*.pyc
+node_modules/
+.claude/

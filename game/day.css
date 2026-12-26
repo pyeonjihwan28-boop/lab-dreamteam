@@ -1,0 +1,207 @@
+/* day.css - 오늘의 드래프트 (day.js). Classes are prefixed td-. Colours, buttons, heads, cards and the pitch are the game's own; here is only where things stand.
+   Three pictures: td-open (news, today's board, the seven days before), td-pick (fits the window, nothing scrolls), td-table. */
+
+.td-facts { display: flex; margin: 0; }
+.td-facts dt { color: var(--muted); font: 700 calc(13px * var(--fz))/1.2 var(--f-body); white-space: nowrap; }
+.td-facts dd { margin: 0; color: var(--paper); }
+.td-sub { margin: 0; color: var(--muted); font: 700 calc(14px * var(--fz))/1.4 var(--f-body); }
+.td-sub b { color: var(--paper); font-size: calc(16px * var(--fz)); }
+.td-say { margin: 0; color: var(--green); font: 800 calc(15px * var(--fz))/1.4 var(--f-body); }
+.td-word { margin: 0; color: var(--paper); font: 900 calc(26px * var(--fz))/1.2 var(--f-display); letter-spacing: -.01em; }
+
+/* ---------- open ---------- */
+.td-last { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px; border-radius: 8px; background: var(--panel); box-shadow: inset 0 0 0 2px var(--green); }
+.td-last-tx { display: grid; gap: 3px; min-width: 0; }
+.td-last h2 { color: var(--green); font: 800 calc(14px * var(--fz))/1.2 var(--f-body); }
+.td-last .td-word { font-size: calc(21px * var(--fz)); }
+.td-last .btn { flex: none; }
+.td-today { display: grid; grid-template-columns: minmax(96px, 34%) minmax(0, 1fr); align-items: center; gap: 16px; padding: 16px; border-radius: 8px; background: var(--panel); }
+.td-today-pitch { align-self: start; }
+.td-today-tx { display: grid; gap: 12px; justify-items: start; min-width: 0; }
+.td-today h2 { font: 900 calc(22px * var(--fz))/1.15 var(--f-display); }
+.td-today .td-facts { flex-wrap: wrap; gap: 6px 22px; }
+.td-today .td-facts dd { font-size: calc(28px * var(--fz)); line-height: 1.1; }
+.td-today .btn { min-width: 160px; }
+.td-facts .td-task { flex: 1 0 100%; }
+.td-today .td-task dd { color: var(--green); font: 900 calc(20px * var(--fz))/1.25 var(--f-display); }
+.td-rule { margin: 0; color: var(--muted); font: 700 calc(14px * var(--fz))/1.3 var(--f-body); text-align: center; }
+.td-rule b { color: var(--green); font-weight: 800; }
+.td-how { display: grid; gap: 5px; margin: 0; padding: 0 0 0 18px; color: var(--ink); font: 700 calc(14px * var(--fz))/1.4 var(--f-body); }
+.td-how li::marker { color: var(--green); font-weight: 900; }
+.td-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
+.td-day { display: grid; align-content: center; justify-items: center; gap: 3px; width: 100%; min-height: 64px; padding: 6px 4px; border: 0; border-radius: 8px; background: transparent; box-shadow: inset 0 0 0 1px var(--line-2); color: var(--muted); cursor: pointer; }
+.td-day b { color: var(--paper); font-size: calc(19px * var(--fz)); line-height: 1.1; }
+.td-day span { font: 700 calc(13px * var(--fz))/1.2 var(--f-body); text-align: center; }
+.td-day.is-done { background: var(--panel); box-shadow: none; }
+.td-day.is-done span { color: var(--green); }
+.td-day:hover:not(:disabled) { background: #2a2a2a; }
+.td-day:disabled { opacity: .5; cursor: default; }
+
+/* ---------- pick: the whole draft stands in the window ---------- */
+.td.td-pick { --vh: calc(100vh - var(--hdr-h)); gap: 10px; height: var(--vh); min-height: 420px; padding-top: 8px; }
+@supports (height: 100svh) { .td.td-pick { --vh: calc(100svh - var(--hdr-h)); } }
+.td-top { flex: none; display: flex; align-items: center; gap: 10px; }
+.td-back { flex: none; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: var(--panel-2); color: var(--ink); cursor: pointer; }
+.td-back:hover { background: var(--line); }
+.td-now { flex: 1 1 auto; min-width: 0; display: grid; grid-template-columns: repeat(4, minmax(0, auto)); justify-content: space-between; gap: 8px; }
+.td-now > div { display: grid; gap: 1px; align-content: start; }
+.td-now dd { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 6px; }
+.td-now b { font-size: calc(23px * var(--fz)); line-height: 1.1; white-space: nowrap; }
+.td-now small { color: var(--muted); font: 700 calc(13px * var(--fz))/1.2 var(--f-body); white-space: nowrap; }
+.td-now .is-next b { color: var(--green); }
+.td-play { flex: 1 1 0; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr) auto; gap: 12px; }
+.td-field { min-height: 0; container-type: size; display: grid; place-items: center; }
+.td-field > .pitch { width: min(100cqw, 100cqh / 1.2); }
+.td-side { display: grid; gap: 12px; align-content: end; min-width: 0; }
+.td-hand { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; padding-top: 6px; }
+.td-c { position: relative; min-width: 0; }
+.td-c > .card { display: block; width: 100%; }
+.td-over { position: absolute; z-index: 5; left: 50%; top: 50%; transform: translate(-50%, -50%); padding: 4px 7px; border-radius: 5px; background: var(--black); color: var(--paper); font: 800 13px/1.15 var(--f-body); white-space: nowrap; pointer-events: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .is-next-round .td-c { animation: td-in .2s var(--ease) both; }
+  .is-next-round .td-c:nth-child(2) { animation-delay: .03s; } .is-next-round .td-c:nth-child(3) { animation-delay: .06s; } .is-next-round .td-c:nth-child(4) { animation-delay: .09s; }
+}
+@keyframes td-in { from { opacity: 0; transform: translateY(10px); } }
+
+/* ---------- table ---------- */
+.td-res { display: grid; gap: 18px; }
+.td-mine { display: grid; grid-template-columns: minmax(0, 1fr) minmax(104px, 32%); align-items: center; gap: 14px; }
+.td-mine-tx { display: grid; gap: 6px; min-width: 0; }
+.td-mine-tx .td-sub span { display: inline-block; }
+.td-best { display: grid; justify-items: start; gap: 2px; width: 100%; min-height: 44px; margin-top: 2px; padding: 8px 12px; border: 0; border-radius: 8px; background: var(--panel); color: var(--ink); font: 800 calc(15px * var(--fz))/1.25 var(--f-body); text-align: left; cursor: pointer; }
+.td-best:hover { background: #2a2a2a; }
+.td-best small { color: var(--muted); font: 700 calc(13px * var(--fz))/1.25 var(--f-body); }
+.td-best small:first-child { color: var(--green); }
+.td-best b { color: var(--paper); font-size: calc(18px * var(--fz)); }
+/* the results come in: the match of the moment over the table */
+.is-show .td-mine { grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 10px; padding: 14px 16px; border-radius: 8px; background: var(--panel); }
+.td-live { display: grid; align-content: center; justify-items: center; gap: 4px; width: 100%; min-height: calc(62px * var(--fz)); }
+.td-live .td-score b { color: var(--paper); font-size: calc(38px * var(--fz)); }
+.td-live .td-score.is-won b, .td-live .is-mine { color: var(--green); }
+.is-show .td-row { cursor: default; }
+/* the goal that decided the match of the day: the picture has the place to itself */
+.td-film { width: 100%; }
+/* ... and before that it is made ready out of sight */
+.td-film.is-coming { position: fixed; left: 0; top: 0; opacity: .001; pointer-events: none; }   /* (not visibility: then nothing is painted before it is seen, and it would begin with a stop) */
+.td-film .hl { max-width: min(860px, max(320px, calc((100vh - var(--hdr-h) - 300px) * 115 / 74))); }
+.td-film :is(.hl-cap, .sh-skip) { display: none; }
+.td-res.is-film { grid-template-columns: minmax(0, 1fr); }
+.is-film .td-tb { display: none; }
+.td-tb { display: grid; gap: 8px; min-width: 0; }
+.td-cols, .td-row { display: grid; grid-template-columns: 26px calc(34px * var(--fz)) minmax(0, 1fr) calc(52px * var(--fz)) calc(44px * var(--fz)) calc(34px * var(--fz)); align-items: center; gap: 8px; }
+.td-cols { margin: 0; padding: 0 10px; color: var(--muted); font: 700 calc(13px * var(--fz))/1.2 var(--f-body); }
+.td-cols > span { text-align: center; white-space: nowrap; }
+.td-cols > span:first-child { grid-column: 1 / 4; text-align: left; }
+.td-rows { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.td-row { width: 100%; min-height: 54px; padding: 6px 10px; border: 0; border-radius: 8px; background: var(--panel); color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.td-row:hover { background: #2a2a2a; }
+.td-row.is-me { box-shadow: inset 0 0 0 2px var(--green); }
+.td-row > .num { text-align: center; font-size: calc(18px * var(--fz)); }
+.td-row > .td-k { color: var(--muted); }
+.td-row > .td-pt { font-size: calc(21px * var(--fz)); }
+.td-row > .td-gd { color: var(--muted); }
+.td-em { display: grid; place-items: center; }
+.td-row .so-av { width: 32px; height: 32px; font-size: 15px; }
+.td-nm { display: grid; gap: 1px; min-width: 0; }
+.td-nm b { overflow: hidden; font: 900 calc(16px * var(--fz))/1.2 var(--f-display); text-overflow: ellipsis; white-space: nowrap; }
+.td-word span { display: inline-block; max-width: 100%; }
+.td-vs, .td-gd, .td-pt { white-space: nowrap; }
+.td-nm i { margin-left: 2px; color: var(--muted); font: 700 calc(13px * var(--fz))/1 var(--f-body); }
+.td-nm small { overflow: hidden; color: var(--muted); font: 700 calc(13px * var(--fz))/1.2 var(--f-body); text-overflow: ellipsis; white-space: nowrap; }
+.td-vs.is-won { color: var(--green); }
+.td-vs.is-lost { color: var(--muted); }
+.td-gap { color: var(--muted); font-weight: 900; line-height: 1; text-align: center; }
+.td-gap.is-low { padding: 6px 10px 0; font: 700 calc(13px * var(--fz))/1.3 var(--f-body); text-align: left; }
+.td-blank { height: 54px; border-radius: 8px; background: var(--panel); opacity: .55; }
+.td-tail { text-align: center; }
+.td-btns { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin: 4px 0 0; }
+.td-btns .btn { flex: 1 1 140px; max-width: 260px; }
+.td-tb > .btn { justify-self: center; }
+.td-team { display: grid; justify-items: center; gap: 12px; }
+.td-score { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 14px; width: 100%; margin: 0; font: 900 calc(17px * var(--fz))/1.2 var(--f-display); }
+.td-score span:first-child { text-align: right; }
+.td-score b { color: var(--green); font-size: calc(32px * var(--fz)); line-height: 1; white-space: nowrap; }
+.td-goals { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; width: 100%; font: 700 calc(14px * var(--fz))/1.5 var(--f-body); }
+.td-goals ul { margin: 0; padding: 0; list-style: none; }
+.td-goals ul:first-child { text-align: right; }
+.td-goals b { color: var(--muted); }
+.td-duel { display: grid; gap: 6px; width: 100%; margin: 0; }
+.td-duel > div { display: grid; grid-template-columns: minmax(0, 1fr) 44px 44px minmax(0, 1fr); align-items: baseline; gap: 6px; }
+.td-duel dt { color: var(--muted); font: 700 calc(14px * var(--fz))/1.3 var(--f-body); }
+.td-duel dt:first-child { text-align: right; }
+.td-duel dd { margin: 0; color: var(--muted); font-size: calc(20px * var(--fz)); text-align: center; }
+.td-duel .is-up { color: var(--green); }
+.td-team-pitch { width: min(100%, 300px, 52vh); }
+
+/* the song's tag and 랩's button stand in the lower corners: not on a phone, where they lay on the buttons and on my own row; on a computer the tag stays beside the
+   draft and wherever the page is wide enough to have it next to the lists. 랩 says nothing over this screen, and a message of the game stands over the top row, not on the buttons */
+body[data-view="day"] .lab-say { display: none; }
+body[data-view="day"] .toasts { inset: 3px 0 auto 0; }
+.td.mt-wrap { padding-bottom: 84px; }
+@media (max-width: 760px) {
+  body[data-view="day"] .bgm-now, body[data-view="day"] .lab-fab { display: none; }
+  .td.mt-wrap { padding-bottom: 24px; }
+  .td.td-pick { padding-bottom: 14px; }
+}
+@media (max-width: 1599px) { body[data-view="day"]:has([data-td="open"], [data-td="table"]) .bgm-now { display: none; } }
+.td-open .view-head, .td-table .view-head { padding-top: 14px; }
+
+@media (min-width: 900px) {
+  .td-open { max-width: 900px; }
+  .td-today { grid-template-columns: 260px minmax(0, 1fr); gap: 32px; padding: 24px; }
+  .td-word { font-size: calc(30px * var(--fz)); }
+}
+/* wide enough for two halves: the pitch on the left, the hand on the right */
+@media (min-width: 700px), (max-height: 519px) {
+  .td-res { grid-template-columns: minmax(0, min(380px, 34%)) minmax(0, 1fr); align-items: start; gap: 28px; }
+  .td-mine { grid-template-columns: minmax(0, 1fr); }
+  .td-mine-pitch { width: min(100%, (100vh - var(--hdr-h) - 220px) / 1.2); min-width: 170px; }
+  .td-play { grid-template: minmax(0, 1fr) / minmax(0, 1fr) minmax(300px, 46%); gap: 24px; }
+  .td-side { align-content: center; }
+  .td-now { justify-content: start; gap: 34px; }
+}
+@media (max-width: 479px) {
+  .td .view-head .en { display: none; }
+  .td .view-head h1 { font-size: calc(28px * var(--fz)); white-space: nowrap; }
+  .td-days { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .td-hand { gap: 6px; }
+  .td-over { padding: 3px 5px; letter-spacing: -.04em; }
+}
+@media (max-width: 479px) and (min-height: 520px) { .td-today { grid-template-columns: minmax(0, 1fr); } .td-today-pitch { display: none; } .td-today .btn { width: 100%; } }
+/* a phone lying down */
+@media (max-height: 519px) {
+  .td.mt-wrap { gap: 10px; }
+  .td .view-head { padding: 2px 0 0; }
+  .td .view-head h1, .td .view-head .en { font-size: calc(22px * var(--fz)); }
+  .td-today { grid-template-columns: 178px minmax(0, 1fr); padding: 12px 16px; gap: 20px; }
+  /* 시작 stands beside the words: under them it was cut by the edge of the window */
+  .td-today-tx { grid-template-columns: minmax(0, 1fr) auto; gap: 7px 16px; }
+  .td-today-tx > * { grid-column: 1; }
+  .td-today-tx > .btn { grid-column: 2; grid-row: 1 / span 7; align-self: center; min-width: 140px; }
+  .td-word { font-size: calc(21px * var(--fz)); }
+  .td-mine { gap: 8px; }
+  .is-film .td-mine { grid-template: 'f l' auto 'f b' auto / minmax(0, 1fr) minmax(200px, 34%); align-items: center; }
+  .td-film { grid-area: f; }
+  .td-film .hl { max-width: min(100%, calc((100vh - var(--hdr-h) - 96px) * 115 / 74)); }
+  body[data-view="day"] .bgm-now, body[data-view="day"] .lab-fab { display: none; }
+  .td-last { padding: 6px 14px; }
+  .td-last-tx { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; }
+  .td-last .btn { min-height: 44px; }
+  .td .mt-wrap, .td.td-open, .td.td-table { padding-bottom: 20px; }
+  .td.td-pick { gap: 4px; min-height: 270px; padding-block: 2px 6px; }
+  .td-now b { font-size: calc(20px * var(--fz)); }
+  .td-side { gap: 8px; }
+  .td-pick .btn-lg { min-height: 46px; }
+}
+@media (max-height: 519px) and (max-width: 639px) { .td-today { grid-template-columns: minmax(0, 1fr); } .td-today-pitch { display: none; } }
+/* an upright phone: 골득실 gives its room to what the match was like */
+@media (max-width: 479px) {
+  .td-cols, .td-row { grid-template-columns: 20px 32px minmax(0, 1fr) calc(48px * var(--fz)) calc(32px * var(--fz)); gap: 6px; }
+  .td-row > .td-gd, .td-cols > span:nth-child(3) { display: none; }
+}
+/* the four facts do not fit side by side there: the round is seen on the pitch */
+@media (max-width: 339px) { .td-now { grid-template-columns: repeat(3, auto); } .td-now > div:first-child { display: none; } }
+@media (max-width: 479px) { :root[data-text="3"] .td-now { grid-template-columns: repeat(3, auto); } :root[data-text="3"] .td-now > div:first-child { display: none; } }
+@media (max-width: 379px) { .td-nm small { white-space: normal; } }
+@media (max-width: 479px) { :root[data-text="3"] .td-nm small { white-space: normal; } }
+@media (max-width: 339px) { .td-nm i { display: none; } .td-row.is-lab small::before { content: '컴퓨터 · '; } }

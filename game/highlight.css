@@ -1,0 +1,304 @@
+/* highlight.css — 경기 주요 장면 (highlight.js): the 2D pitch, the name tags over it, the banner and the caption.
+   Classes are prefixed hl-. Every text is HTML (13 px or more at any width); the pitch itself is one SVG that scales.
+   --hl-away (set by highlight.js) is the away kit's colour. */
+
+.hl { width: 100%; max-width: 1040px;   /* larger since 2026-12-20 (the user's "이거 더 크세": 620 px before) */ margin-inline: auto; display: grid; gap: 8px; --hl-away: #ff5a36; }
+.hl-stage {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 108 / 84;
+  overflow: hidden;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: #1b6a31;
+  box-shadow: var(--shadow-2);
+  container-type: inline-size;   /* 100cqw / 108 = one pitch unit */
+  isolation: isolate;
+}
+.hl-pitch { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+.hl-p-ring { opacity: .95; }
+
+/* ---------- name tags: under their player, or over him with data-at="above" ---------- */
+.hl-tags { position: absolute; inset: 0; pointer-events: none; }
+.hl-tag {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  margin-top: 22px;
+  margin-top: calc(3.2 * var(--hl-zoom, 1) * 100cqw / 108 + 12px);   /* just clear of the player, at any size and zoom */
+  max-width: 46%;
+  overflow: hidden;
+  padding: 1px 8px;
+  border-radius: 9999px;
+  background: rgba(18, 18, 18, .84);
+  color: #fff;
+  font: 800 13px/1.4 var(--f-body);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  box-shadow: rgba(0, 0, 0, .45) 0 1px 4px;
+}
+.hl-tag[data-at="above"] { margin-top: -22px; margin-top: calc(-3.2 * var(--hl-zoom, 1) * 100cqw / 108 - 12px); }
+.hl-tag[hidden] { display: none; }
+.hl-tag.is-shooter { background: var(--gold); color: #121212; }
+.hl-tag.is-keeper { border: 1px solid rgba(255, 255, 255, .55); }
+
+/* ---------- the banner: 골! / 선방 / 골대 / 빗나감 ---------- */
+.hl-banner {
+  position: absolute;
+  left: 50%;
+  top: 47%;
+  margin: 0;
+  transform: translate(-50%, -50%);
+  color: #fff;
+  font: 900 46px/1 var(--f-display);
+  font-size: clamp(36px, 13cqw, 80px);
+  letter-spacing: -.01em;
+  white-space: nowrap;
+  text-shadow: #121212 0 3px 0, rgba(0, 0, 0, .6) 0 0 26px;
+  pointer-events: none;
+}
+.hl-banner[hidden] { display: none; }
+.hl.is-goal .hl-banner { color: var(--gold); }
+.hl.is-save .hl-banner,
+.hl.is-post .hl-banner,
+.hl.is-wide .hl-banner { top: 54%; font-size: 30px; font-size: clamp(26px, 8cqw, 50px); }
+.hl.is-save .hl-banner { color: #8fdcff; }
+.hl.is-wide .hl-banner { color: #e6e6e6; }
+
+@keyframes hl-pop {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(.4) rotate(-6deg); }
+  55% { opacity: 1; transform: translate(-50%, -50%) scale(1.18) rotate(2deg); }
+  100% { opacity: 1; transform: translate(-50%, -50%) scale(1) rotate(0); }
+}
+@keyframes hl-rise {
+  from { opacity: 0; transform: translate(-50%, -15%); }
+  to { opacity: 1; transform: translate(-50%, -50%); }
+}
+@keyframes hl-shake {
+  0%, 100% { transform: translate(0, 0); }
+  20% { transform: translate(0, -3px); }
+  40% { transform: translate(2px, 2px); }
+  60% { transform: translate(-2px, 1px); }
+  80% { transform: translate(1px, -1px); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .hl.is-goal .hl-banner { animation: hl-pop .9s var(--ease) both; }
+  .hl.is-save .hl-banner,
+  .hl.is-post .hl-banner,
+  .hl.is-wide .hl-banner { animation: hl-rise .6s var(--ease) both; }
+  .hl.is-goal .hl-pitch { animation: hl-shake .45s linear both; }
+}
+.is-reduced-motion .hl-banner,
+.is-reduced-motion .hl-pitch { animation: none; }
+
+/* ---------- the caption under the pitch ---------- */
+.hl-cap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px 8px;
+  min-height: 36px;
+  margin: 0;
+  padding: 5px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--ink);
+  font: 700 14px/1.35 var(--f-body);
+  text-align: center;
+}
+.hl-cap-min { min-width: 2.2em; color: var(--muted); font: 800 16px/1 var(--f-label); letter-spacing: .02em; }
+.hl-cap-what { display: inline-flex; align-items: center; gap: 6px; font-size: 15px; font-weight: 900; }
+.hl-cap-what::before {
+  content: '';
+  flex: none;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  border: 2px solid #121212;
+  background: #fff;
+  box-shadow: rgba(255, 255, 255, .5) 0 0 0 1px;
+}
+.hl[data-side="away"] .hl-cap-what::before { background: var(--hl-away); }
+.hl-cap-who { color: var(--muted); font-size: 14px; }
+.hl[data-state="goal"] .hl-cap { border-color: var(--gold); }
+.hl[data-state="goal"] .hl-cap-what { color: var(--gold); }
+.hl[data-state="goal"] .hl-cap-who { color: var(--ink); }
+.hl[data-state="save"] .hl-cap-what { color: #8fdcff; }
+.hl[data-state="post"] .hl-cap-what { color: var(--danger); }
+
+/* ================= the stories round the play (view/show.js), on the stage of a match and of the scenes =================
+   One layer of words over the picture; --sh-0 and --sh-1 are the shirts of the two sides. Sizes follow the stage (cqw, cqh). */
+.sh { position: absolute; inset: 0; z-index: 3; overflow: hidden; pointer-events: none; container-type: size; color: #fff; font-family: var(--f-body); }
+.sh p, .sh h3, .sh ol, .sh dl, .sh dd { margin: 0; padding: 0; }
+.sh [hidden] { display: none; }
+/* while a story has words of its own the ones of the match stand back */
+[data-story] > .lv-banner, [data-story]:not([data-story="done"]) > .lv-pop { display: none; }
+.sh-shirt { flex: none; display: grid; place-items: center; width: 2.1em; height: 2.1em; border-radius: 50%; color: #121212; font: 800 1em/1 var(--f-label); box-shadow: inset 0 0 0 2px rgba(18, 18, 18, .35); }
+.sh-kit { flex: none; display: inline-block; width: 12px; height: 12px; border-radius: 50%; }
+
+/* the strap of a goal, of the 연장전, of the result: lower left */
+.sh-strap {
+  position: absolute; left: clamp(8px, 2.4cqw, 28px); bottom: clamp(8px, 4.4cqh, 32px); display: flex; align-items: center; gap: clamp(8px, 1.2cqw, 16px);
+  max-width: calc(100% - 16px); padding: clamp(7px, 1.4cqh, 12px) clamp(10px, 1.6cqw, 20px); border-radius: 12px; background: rgba(18, 18, 18, .92); box-shadow: var(--shadow-2);
+  border-left: 5px solid var(--green); font-size: clamp(13px, 1.5cqw, 17px);
+}
+.sh-strap .sh-shirt { font-size: clamp(16px, 2cqw, 23px); }
+.sh-who { display: grid; min-width: 0; }
+.sh-who em { color: var(--green); font: 800 clamp(13px, 1.35cqw, 16px)/1.2 var(--f-label); font-style: normal; letter-spacing: .04em; }
+.sh-who b { overflow: hidden; font: 900 clamp(19px, 2.7cqw, 32px)/1.15 var(--f-body); white-space: nowrap; text-overflow: ellipsis; }
+.sh-who small { color: #dedede; font: 700 clamp(13px, 1.3cqw, 15px)/1.35 var(--f-body); white-space: nowrap; }
+.sh-score { padding-left: clamp(8px, 1.3cqw, 18px); font: 800 clamp(28px, 4cqw, 48px)/1 var(--f-label); white-space: nowrap; }
+.sh-score i { padding: 0 .12em; color: #8a8a8a; font-style: normal; }
+.sh-strap[data-kind="goal"] { border-color: var(--gold); }
+/* (the name under a face is smaller than that of a goal) */
+.sh-strap[data-kind="cut"] .sh-who b { font-size: clamp(17px, 2.1cqw, 25px); }
+.sh-strap[data-kind="goal"] em { color: var(--gold); }
+.sh-strap[data-kind="against"] { border-color: #7c7c7c; background: rgba(18, 18, 18, .86); }
+.sh-strap[data-kind="against"] em, .sh-strap[data-kind="lost"] b { color: #b3b3b3; }
+.sh-strap[data-kind="lost"] { border-color: #7c7c7c; }
+.sh-strap[data-kind="won"] b { color: var(--green); }
+.sh-strap[data-kind="won"] b, .sh-strap[data-kind="lost"] b, .sh-strap[data-kind="draw"] b { font-size: clamp(24px, 3.8cqw, 44px); }
+
+/* a word on a save, the last seconds, how to go on */
+.sh-chip { position: absolute; display: inline-flex; align-items: center; gap: 7px; padding: 5px 13px; border-radius: 9999px; background: rgba(18, 18, 18, .86); font: 800 clamp(13px, 1.3cqw, 15px)/1.3 var(--f-body); white-space: nowrap; }
+/* (top middle: the names of the men outside the picture stand along the sides, the words of a kick at the foot) */
+.sh-chip { left: 50%; top: 6px; transform: translateX(-50%); }
+.sh:has(.sh-count:not([hidden])) .sh-chip { top: clamp(38px, 4cqw, 52px); }
+.sh-count { position: absolute; left: 50%; top: 5px; min-width: 1.7em; padding: 2px 8px 4px; border-radius: 10px; background: rgba(18, 18, 18, .78); color: var(--gold); text-align: center; font: 800 clamp(22px, 3cqw, 36px)/1.05 var(--f-label); transform: translateX(-50%); }
+/* (it is pressed to skip, so it is a small button: the one thing of the show that takes a press) */
+.sh .sh-skip { padding: 6px 12px; }
+.sh-skip { position: absolute; right: clamp(8px, 2.4cqw, 28px); bottom: clamp(8px, 3cqh, 20px); margin: 0; padding: 6px 12px; border-radius: 999px; background: rgba(0, 0, 0, .55); border: 1px solid rgba(255, 255, 255, .35); color: rgba(255, 255, 255, .9); font: 700 13px/1.3 var(--f-body); pointer-events: auto; cursor: pointer; }
+@media (pointer: coarse), (hover: none) { .sh-skip { display: grid; place-items: center; min-width: 96px; min-height: 44px; padding: 0 18px; font-size: 15px; } .sh .sh-skip { padding: 0 18px; } }
+.sh-skip b { margin-left: 4px; padding: 1px 6px; border-radius: 5px; background: rgba(255, 255, 255, .16); font-weight: 800; }
+/* a cut: a blade over the whole stage */
+.sh-wipe { position: absolute; left: -40%; top: 0; width: 180%; height: 100%; background: #121212; transform: translateX(-130%); will-change: transform; }
+.sh-wipe::before, .sh-wipe::after { content: ''; position: absolute; top: 0; bottom: 0; left: 0; width: 1.2%; background: var(--green); }
+.sh-wipe::after { left: auto; right: 0; }
+
+/* the large word of a replay and its sign (view/title.js): one template, whatever is written there. The word rides on the blade, between two green cuts of the blade's own slant */
+.sh-title { position: absolute; inset: 0; display: grid; place-items: center; transform: translateX(-250%); will-change: transform; }
+/* (blade and word are put in their place picture by picture: with motion reduced base.css has everything change over .01ms, one picture late) */
+.sh .sh-wipe, .sh .sh-title { transition: none !important; }
+.sh-title > p { --s: min(17.2cqw, 40cqh); position: relative; padding-inline: calc(var(--s) * .27); transform: skewX(-16deg); }
+.sh-title > p::before, .sh-title > p::after { content: ''; position: absolute; top: calc(50% - 51cqh); bottom: calc(50% - 51cqh); left: 0; width: clamp(5px, 1.3cqw, 16px); background: var(--green); }
+.sh-title > p::after { left: auto; right: 0; }
+.sh-title b, .sh-sign b { display: block; font: 400 var(--s)/1.04 'Black Han Sans', var(--f-display); letter-spacing: -.01em; white-space: nowrap; text-shadow: .045em .045em 0 var(--green), .09em .09em 0 rgba(0, 0, 0, .4); }
+/* (the narrow capitals are drawn so much larger that they stand as high as the Korean letters) */
+.sh-title .is-latin, .sh-sign .is-latin { font: 400 calc(var(--s) * 1.04)/.95 'Anton', var(--f-label); letter-spacing: .035em; }
+/* the word comes and goes (2026-12-25): --far is how far the blade still is from its place (title.js). Far away the word is larger, wider and pale and its two cuts are short; in its place everything is closed up */
+.sh-title { --far: 0; }
+.sh-title > p > b { transform: scale(calc(1 + var(--far) * .22)); opacity: calc(1 - var(--far) * .6); letter-spacing: calc(-.01em + var(--far) * .16em); transform-origin: 50% 60%; }
+.sh-title > p > .is-latin { letter-spacing: calc(.035em + var(--far) * .2em); }
+.sh-title > p::before, .sh-title > p::after { transform: scaleY(calc(1 - var(--far) * .85)); }
+.sh-title > p > small { opacity: calc(1 - var(--far) * 2.2); transform: translateX(calc(var(--far) * -1.2em)); }
+/* the sign in the corner: it slides in from the left, its word is uncovered from left to right and a light runs over it once; hidden, it goes back the way it came */
+.sh-sign { overflow: hidden; }
+.sh-sign::after { content: ''; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 38%, rgba(255, 255, 255, .34) 50%, transparent 62%); transform: translateX(-130%); pointer-events: none; }
+.sh-sign:not([hidden]) { animation: sh-sign-in .62s cubic-bezier(.16, .84, .24, 1) both; }
+.sh-sign:not([hidden]) b { animation: sh-sign-word .56s .16s cubic-bezier(.2, .8, .2, 1) both; }
+.sh-sign:not([hidden]) small { animation: sh-sign-small .5s .38s ease-out both; }
+.sh-sign:not([hidden])::after { animation: sh-sign-light .8s .46s ease-in-out both; }
+.sh .sh-sign.was-on[hidden] { display: block !important; pointer-events: none; animation: sh-sign-out .56s cubic-bezier(.6, 0, .8, .3) both; }
+@keyframes sh-sign-in { from { transform: translateX(-125%) skewX(-16deg); opacity: 0; } to { transform: skewX(-16deg); opacity: 1; } }
+@keyframes sh-sign-word { from { clip-path: inset(0 100% 0 0); transform: translateX(-.35em); } to { clip-path: inset(-10% -10% -10% -10%); transform: none; } }
+@keyframes sh-sign-small { from { opacity: 0; transform: translateY(.5em); } to { opacity: 1; transform: none; } }
+@keyframes sh-sign-light { from { transform: translateX(-130%); } to { transform: translateX(130%); } }
+@keyframes sh-sign-out { from { transform: skewX(-16deg); opacity: 1; visibility: visible; } to { transform: translateX(-125%) skewX(-16deg); opacity: 0; visibility: hidden; } }
+@media (prefers-reduced-motion: reduce) { .sh-sign:not([hidden]), .sh-sign:not([hidden]) b, .sh-sign:not([hidden]) small, .sh-sign:not([hidden])::after { animation: none; } .sh .sh-sign.was-on[hidden] { display: none !important; animation: none; } }
+.sh-title small { position: absolute; left: calc(var(--s) * .3); top: calc(100% + var(--s) * .1); font: 800 clamp(15px, calc(var(--s) * .2), 36px)/1.25 var(--f-body); white-space: nowrap; }
+.sh-sign { --s: clamp(28px, 3.5cqw, 42px); position: absolute; left: clamp(12px, 2.4cqw, 30px); top: clamp(8px, 3.4cqh, 24px); padding: calc(var(--s) * .19) calc(var(--s) * .36) calc(var(--s) * .19) calc(var(--s) * .4); border-left: calc(var(--s) * .15) solid var(--green); background: rgba(18, 18, 18, .9); transform: skewX(-16deg); }
+.sh-sign small { display: block; margin-top: 2px; font: 800 clamp(13px, calc(var(--s) * .42), 17px)/1.25 var(--f-body); white-space: nowrap; }
+
+/* before the first whistle: the ground, the two teams */
+.sh-in { position: absolute; inset: 0; }
+.sh-place { position: absolute; left: 50%; top: clamp(5px, 2.6cqh, 20px); padding: 4px 16px; border-radius: 9999px; background: rgba(18, 18, 18, .86); font: 800 clamp(13px, 1.7cqw, 19px)/1.35 var(--f-body); white-space: nowrap; transform: translateX(-50%); }
+.sh-side { position: absolute; top: 54%; width: min(31cqw, 340px); padding: clamp(6px, 2.2cqh, 18px) clamp(8px, 1.5cqw, 18px); border-radius: 12px; background: rgba(18, 18, 18, .9); box-shadow: var(--shadow-2); transform: translateY(-50%); }
+.sh-in.is-under .sh-side { --sh-up: 0px; top: var(--sh-under); transform: none; }
+.sh-in.is-under .sh-place { top: var(--sh-under); padding: 4px 16px; }
+.sh-side.is-home { left: clamp(6px, 2.6cqw, 30px); }
+.sh-side.is-away { right: clamp(6px, 2.6cqw, 30px); }
+.sh-side h3 { display: flex; align-items: center; gap: 8px; font: 900 clamp(15px, 2cqw, 23px)/1.25 var(--f-body); }
+.sh-side h3 b { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.sh-side h3 .sh-kit { width: .95em; height: .95em; }
+.sh-side p { color: #b3b3b3; font: 700 clamp(13px, 1.35cqw, 15px)/1.4 var(--f-body); }
+.sh-side p b, .sh-side p span { color: #fff; font: 800 1.12em/1 var(--f-label); }
+.sh-side ol { margin-top: clamp(2px, 1cqh, 8px); list-style: none; }
+.sh-side li { display: grid; grid-template-columns: 2.1em minmax(0, 1fr) auto; align-items: baseline; gap: 4px; font: 700 clamp(13px, 1.5cqw, 17px)/1.55 var(--f-body); }
+.sh-side li i { color: #9a9a9a; font: 700 .86em/1 var(--f-label); font-style: normal; }
+.sh-side li b { overflow: hidden; font-weight: 800; white-space: nowrap; text-overflow: ellipsis; }
+.sh-side li em { font: 800 1.06em/1 var(--f-label); font-style: normal; }
+.sh-side li.is-star b, .sh-side li.is-star em { color: var(--gold); }
+
+/* the best man */
+.sh-best { position: absolute; right: clamp(10px, 7cqw, 90px); top: 50%; width: min(46cqw, 400px); padding: clamp(10px, 3cqh, 24px) clamp(12px, 2cqw, 26px); border-radius: 12px; border-top: 4px solid var(--gold); background: rgba(18, 18, 18, .92); box-shadow: var(--shadow-2); transform: translateY(-50%); }
+.sh-best.is-left { right: auto; left: clamp(10px, 7cqw, 90px); }
+.sh-best > p { color: var(--gold); font: 800 clamp(13px, 1.4cqw, 16px)/1.35 var(--f-body); }
+.sh-best h3 { display: flex; align-items: center; gap: 10px; margin: 4px 0; font: 900 clamp(20px, 3.2cqw, 36px)/1.2 var(--f-body); }
+.sh-best h3 b { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.sh-best .sh-shirt { font-size: clamp(15px, 1.9cqw, 21px); }
+.sh-best .sh-from { color: #dedede; font-weight: 700; }
+.sh-best .sh-from b { color: var(--gold); font: 800 1.2em/1 var(--f-label); }
+.sh-best dl { display: flex; gap: clamp(12px, 2.2cqw, 28px); margin-top: clamp(6px, 1.6cqh, 14px); }
+.sh-best dl div { display: flex; flex-direction: column-reverse; }
+.sh-best dt { color: #b3b3b3; font: 700 13px/1.35 var(--f-body); white-space: nowrap; }
+.sh-best dd { font: 800 clamp(24px, 3.2cqw, 38px)/1.05 var(--f-label); }
+
+@keyframes sh-left { from { opacity: 0; transform: translate(-36px, 0); } }
+@keyframes sh-home { from { opacity: 0; transform: translate(-60px, var(--sh-up, -50%)); } }
+@keyframes sh-away { from { opacity: 0; transform: translate(60px, var(--sh-up, -50%)); } }
+@keyframes sh-drop { from { opacity: 0; transform: translate(-50%, -20px); } }
+@keyframes sh-beat { from { transform: translateX(-50%) scale(1.22); } }
+@keyframes sh-beat2 { from { transform: translateX(-50%) scale(1.22); } }
+@media (prefers-reduced-motion: no-preference) {
+  .sh-chip { animation: sh-drop .28s var(--ease) both; }
+  .sh-strap { animation: sh-left .28s var(--ease) both; }
+  .sh-place { animation: sh-drop .35s var(--ease) both; }
+  .sh-side.is-home { animation: sh-home .42s var(--ease) .1s both; }
+  .sh-side.is-away, .sh-best { animation: sh-away .42s var(--ease) .1s both; }
+  .sh-count { animation: sh-beat .3s ease-out; }
+  .sh-count.is-odd { animation-name: sh-beat2; }
+  .sh-in > * { transition: opacity .26s linear; }
+}
+.sh-in.is-out > * { opacity: 0; animation: none; }
+.is-reduced-motion .sh *, .is-reduced-motion .sh { animation: none; transition: none; }
+/* a low stage: a phone held sideways; a small one: an upright phone */
+@container (max-height: 430px) { .sh-side li { line-height: 1.24; } .sh-side { top: 55%; } }
+/* (a stage that is low and narrow, the scenes of an upright phone: the seven stand in two columns, all of them over its foot) */
+@container (max-height: 300px) and (max-width: 480px) {
+  .sh-in.is-under .sh-side { padding: 5px 8px; }
+  .sh-in.is-under .sh-side ol { display: grid; grid-template-columns: 1fr 1fr; column-gap: 8px; margin-top: 2px; }
+  .sh-in.is-under .sh-side li { grid-template-columns: minmax(0, 1fr) auto; line-height: 1.2; }
+  .sh-in.is-under .sh-side li i { display: none; }
+}
+@container (max-height: 225px) and (max-width: 480px) {
+  .sh-in.is-under .sh-side { padding: 2px 8px 3px; }
+  .sh-in.is-under .sh-side h3, .sh-in.is-under .sh-side p { line-height: 1.12; }
+  .sh-in.is-under .sh-side ol { margin-top: 1px; }
+  .sh-in.is-under .sh-side li { line-height: 1.08; }
+}
+/* (the lists of the two teams reach down to the foot of a low stage: 건너뛰기 stands between them) */
+@media (pointer: coarse), (hover: none) { @container (max-height: 430px) and (min-width: 481px) { [data-story="intro"]:not([data-row]) .sh-skip { right: 50%; transform: translateX(50%); } } }
+@container (max-width: 480px) {
+  .sh-side { width: calc(50cqw - 9px); }
+  .sh-side.is-home { left: 5px; }
+  .sh-side.is-away { right: 5px; }
+  .sh-side li { font-size: 13px; line-height: 1.26; }
+  .sh-best { right: 8px; width: 52cqw; }
+  .sh-best.is-left { right: auto; left: 8px; }
+  .sh-skip { top: 11px; bottom: auto; }
+  .sh-place { left: 8px; padding-inline: 11px; transform: none; animation: none; }
+  .sh-in.is-under .sh-place { top: clamp(5px, 2.6cqh, 20px); padding: 4px 11px; }
+  .sh-best dl { gap: 12px; }
+  .sh-best dl > :nth-child(3) { display: none; }   /* (three labels of 13 px do not fit beside each other) */
+}
+
+/* the scenes of a match that was not played by hand, and the kicks of its 승부차기, in the picture of a match (view/reel.js) */
+.hl-film .hl-stage { container-type: normal; aspect-ratio: 115 / 74; cursor: pointer; touch-action: manipulation; }
+.st-hl .hl.hl-film { max-width: min(1150px, max(320px, calc((100vh - 220px) * 115 / 74))); }
+:is(.st-pk-scene, .dr-pk-scene).is-film { width: min(100%, calc(46vh * 115 / 74)); aspect-ratio: 115 / 74; }
+:is(.st-pk-scene, .dr-pk-scene) .hl-film { max-width: none; height: 100%; }
+:is(.st-pk-scene, .dr-pk-scene) .hl-film .hl-stage { height: 100%; aspect-ratio: auto; border: 0; border-radius: 0; box-shadow: none; cursor: default; }
+:is(.st-pk-scene, .dr-pk-scene) .hl-film .hl-cap { display: none; }

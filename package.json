@@ -1,0 +1,6 @@
+{
+  "name": "lab-dreamteam",
+  "private": true,
+  "type": "module",
+  "description": "연구실 드림팀: a browser football card-draft game (static ES modules in game/)."
+}

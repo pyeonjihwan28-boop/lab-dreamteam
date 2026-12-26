@@ -1,0 +1,138 @@
+/* components.css - tier and lab tokens, coin, tier badge, lab chip, title badge, the list under a <select>.
+   Card, mini card, board, stars and penalty scene stand in cards.css. */
+
+:root {
+  --tier-rook-bg: #2a2a2a; --tier-rook-ink: #ffffff;
+  --tier-reg-bg: #ffffff; --tier-reg-ink: #121212;
+  --tier-ace-bg: #1ed760; --tier-ace-ink: #121212;
+  --tier-star-bg: #121212; --tier-star-ink: #ffffff; --tier-star-num: #1ed760;
+  --tier-leg-bg: linear-gradient(135deg, #1ed760 0%, #a8fb51 52%, #e6ff4a 100%); --tier-leg-ink: #121212;
+  --lab-KH: #1ed760; --lab-SY: #ffd23f; --lab-KL: #ff6b3d; --lab-PP: #5cc8ff;
+  --cmp-num: 'Barlow Condensed', 'Arial Narrow', system-ui, sans-serif;
+  --cmp-ko: 'Gothic A1', system-ui, sans-serif;
+  --cmp-band: 'Barlow Condensed', 'Gothic A1', system-ui, -apple-system, 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif;
+  --cmp-body: 'Gothic A1', system-ui, -apple-system, 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif;
+}
+
+/* ---------- small pieces ---------- */
+.coin {
+  display: inline-flex;
+  align-items: center;
+  gap: .28em;
+  white-space: nowrap;
+  font-family: var(--cmp-num);
+  font-weight: 800;
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+.coin > .icon { flex: none; width: 1.2em; height: 1.2em; }
+.coin-n { padding-right: .06em; }
+
+.tier-badge {
+  display: inline-block;
+  padding: 3px 10px 2px;
+  border-radius: 9999px;
+  font-family: var(--cmp-ko);
+  font-weight: 900;
+  font-size: calc(13px * var(--fz));
+  line-height: 1.15;
+  letter-spacing: .02em;
+  white-space: nowrap;
+  transform: none;
+}
+.tier-badge--rook { background: #2a2a2a; color: #ffffff; box-shadow: inset 0 0 0 1px #4d4d4d; }
+.tier-badge--reg { background: #ffffff; color: #121212; }
+.tier-badge--ace { background: #1ed760; color: #121212; }
+.tier-badge--star { background: #121212; color: #1ed760; box-shadow: inset 0 0 0 1.5px #1ed760; }
+.tier-badge--leg { background: var(--tier-leg-bg); color: #121212; }
+
+.lab-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 100%;
+  font-family: var(--cmp-body);
+  font-weight: 800;
+  font-size: calc(14px * var(--fz));
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.lab-chip > .emblem { flex: none; }
+.lab-chip-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+
+/* ---------- 칭호 (DEC-0014): a black slanted tab with a gold crown and gold type, like the poster's
+   black "MOM" boxes; the same badge on the 베스트 VII band, the lobby tile and 미션 ---------- */
+.title-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: fit-content;
+  max-width: 100%;
+  padding: 5px 16px 5px 9px;
+  background: #121212;
+  color: #ffd23f;
+  box-shadow: inset 0 0 0 1.5px rgba(255, 210, 63, .55);
+  font: 900 calc(15px * var(--fz))/1.15 var(--cmp-body);
+  white-space: nowrap;
+  clip-path: none; border-radius: 9999px;
+}
+.title-badge-ic { display: inline-flex; flex: none; line-height: 0; }
+.title-badge-k {
+  flex: none;
+  padding: 2px 6px 1px;
+  background: #ffd23f;
+  color: #121212;
+  font: 900 calc(13px * var(--fz))/1.1 var(--cmp-body);
+  transform: none;
+}
+.title-badge-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-family: var(--cmp-ko); font-weight: 900; font-size: calc(16px * var(--fz)); letter-spacing: .01em; }
+/* the lobby's 베스트 VII tile: its own row under the name, left aligned */
+
+/* ---------- the game's own list under a <select> (select-menu.js, 2026-12-20) ---------- */
+.sel-menu {
+  position: fixed;
+  z-index: 2000;
+  box-sizing: border-box;
+  display: grid;
+  gap: 2px;
+  padding: 6px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 0;
+  border-radius: 8px;
+  background: #282828;
+  box-shadow: rgba(0, 0, 0, .5) 0 8px 24px;
+  color: var(--paper);
+  font: 700 calc(15px * var(--fz))/1.25 var(--f-body);
+  outline: none;
+  transform-origin: 50% 0;
+  animation: sel-menu-in .14s var(--ease, ease-out) both;
+  scrollbar-width: thin;
+  scrollbar-color: #3e3e3e transparent;
+}
+.sel-menu.is-up { transform-origin: 50% 100%; }
+@keyframes sel-menu-in {
+  from { opacity: 0; transform: translateY(-6px) scale(.98); }
+  to { opacity: 1; transform: none; }
+}
+.sel-opt {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  min-height: 44px;
+  padding: 0 12px 0 14px;
+  border-radius: 4px;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+}
+.sel-opt-tx { overflow: hidden; text-overflow: ellipsis; }
+.sel-opt-mark { flex: none; width: 9px; height: 15px; margin: -3px 5px 0 0; opacity: 0; border: solid var(--green); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.sel-opt.is-active { background: #3e3e3e; }
+.sel-opt.is-on { background: transparent; color: var(--green); font-weight: 700; }
+.sel-opt.is-on .sel-opt-mark { opacity: 1; }
+.sel-opt.is-on.is-active { background: #3e3e3e; }
+.sel-opt[aria-disabled="true"] { color: #727272; cursor: default; }
+@media (prefers-reduced-motion: reduce) { .sel-menu { animation: none; } }
