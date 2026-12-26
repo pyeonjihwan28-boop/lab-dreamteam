@@ -8219,6 +8219,19 @@ dialog.trd-dlg.is-pick { height: min(760px, calc(100% - 32px)); }
 .is-reduced-motion .sh *, .is-reduced-motion .sh { animation: none; transition: none; }
 /* a low stage: a phone held sideways; a small one: an upright phone */
 @container (max-height: 430px) { .sh-side li { line-height: 1.24; } .sh-side { top: 55%; } }
+/* (a stage that is low and narrow, the scenes of an upright phone: the seven stand in two columns, all of them over its foot) */
+@container (max-height: 300px) and (max-width: 480px) {
+  .sh-in.is-under .sh-side { padding: 5px 8px; }
+  .sh-in.is-under .sh-side ol { display: grid; grid-template-columns: 1fr 1fr; column-gap: 8px; margin-top: 2px; }
+  .sh-in.is-under .sh-side li { grid-template-columns: minmax(0, 1fr) auto; line-height: 1.2; }
+  .sh-in.is-under .sh-side li i { display: none; }
+}
+@container (max-height: 225px) and (max-width: 480px) {
+  .sh-in.is-under .sh-side { padding: 2px 8px 3px; }
+  .sh-in.is-under .sh-side h3, .sh-in.is-under .sh-side p { line-height: 1.12; }
+  .sh-in.is-under .sh-side ol { margin-top: 1px; }
+  .sh-in.is-under .sh-side li { line-height: 1.08; }
+}
 /* (the lists of the two teams reach down to the foot of a low stage: 건너뛰기 stands between them) */
 @media (pointer: coarse), (hover: none) { @container (max-height: 430px) and (min-width: 481px) { [data-story="intro"] .sh-skip { right: 50%; transform: translateX(50%); } } }
 @container (max-width: 480px) {
@@ -36200,7 +36213,7 @@ __def("./version.js", function () {
 'use strict';
 // version.js - written by tools/stamp-version.mjs; do not edit by hand. The version of the files in game/
 // (update.js compares it with version.json on the server).
-const VERSION = '343bab78aa7b';
+const VERSION = '52d963a20e79';
 
 return { VERSION };
 });
@@ -37176,7 +37189,7 @@ function playIntro(app, o = {}) {
       if (!reel) { box.hidden = true; return false; }
       d.classList.add('has-film');
       const mine = reel;
-      mine.play(scenes, { seed: 20261226, goal: () => {
+      mine.play(scenes, { seed: 20261226, way: false, goal: () => {
         if (done || reel !== mine) return;
         d.classList.add('is-scored');
         clearTimeout(timer);
@@ -38700,10 +38713,11 @@ class Reel {
 
   say(sc, what, who) { const $ = (s) => this.el.querySelector(s); $('.hl-cap-min').textContent = sc ? `${sc.minute}'` : ''; $('.hl-cap-what').textContent = what; $('.hl-cap-who').textContent = who; }
 
-  async play(list, { goal = () => {}, seed = 1 } = {}) {
+  /** way = false: the teams do not walk out before the first scene (the film in the game's own opening, intro.js: it has no time for it). */
+  async play(list, { goal = () => {}, seed = 1, way = true } = {}) {
     this.list = list; this.seed = Math.abs(Math.trunc(seed)) % 1e9; this.films = list.map(() => undefined); this.want();
     const last = list.map((s) => s.kind).lastIndexOf('goal'), pace = list.length > 5 ? 1.25 : 1;
-    await this.enter();
+    await this.enter(way);
     for (let i = 0; i < list.length && !this.dead; i++) {
       const sc = list[i], side = sc.side === 'home' ? 0 : 1;
       if (this.films[i] === undefined) { this.say(sc, `${this.names[side]}의 공격`, ''); await this.run(() => { this.look(12); return this.films[i] !== undefined; }); }
@@ -38719,10 +38733,10 @@ class Reel {
   }
 
   /** The two teams before the first scene; the looking for the scenes goes on behind it. */
-  async enter() {
-    const st = createMatch({ home: this.teams[0], away: this.teams[1], ai: [true, true] }); const all = this.reduced() ? CALM_S : STOPS.start - TIMES.kick; let t = 0, left = false; this.next = () => { left = true; };
+  async enter(way = true) {
+    const st = createMatch({ home: this.teams[0], away: this.teams[1], ai: [true, true] }); const all = !way ? 1.2 : this.reduced() ? CALM_S : STOPS.start - TIMES.kick; let t = 0, left = false; this.next = () => { left = true; };
     this.say(null, this.names.join(' : '), '');
-    await this.run((now, dt) => { t += dt; const f = frameOf(st); f.tick += Math.min(t, all - 0.001) * TICK_HZ; this.put(f, null, now); this.look(5); if (left) this.show.cut(now); else if (t > all - GOAL_S.cut) this.show.cut(now + (all - t) * 1000); return left || t >= all; });
+    await this.run((now, dt) => { t += dt; const f = frameOf(st); f.tick += Math.min(t, all - 0.001) * TICK_HZ; if (!way) f.soon = 1; this.put(f, null, now); this.look(5); if (left) this.show.cut(now); else if (t > all - GOAL_S.cut) this.show.cut(now + (all - t) * 1000); return left || t >= all; });
     this.next = null;
     this.base += (STOPS.start + 20) * TICK_HZ;
   }

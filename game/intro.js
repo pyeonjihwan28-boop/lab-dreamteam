@@ -196,7 +196,7 @@ export function playIntro(app, o = {}) {
       if (!reel) { box.hidden = true; return false; }
       d.classList.add('has-film');
       const mine = reel;
-      mine.play(scenes, { seed: 20261226, goal: () => {
+      mine.play(scenes, { seed: 20261226, way: false, goal: () => {
         if (done || reel !== mine) return;
         d.classList.add('is-scored');
         clearTimeout(timer);

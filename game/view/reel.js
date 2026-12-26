@@ -227,10 +227,11 @@ class Reel {
 
   say(sc, what, who) { const $ = (s) => this.el.querySelector(s); $('.hl-cap-min').textContent = sc ? `${sc.minute}'` : ''; $('.hl-cap-what').textContent = what; $('.hl-cap-who').textContent = who; }
 
-  async play(list, { goal = () => {}, seed = 1 } = {}) {
+  /** way = false: the teams do not walk out before the first scene (the film in the game's own opening, intro.js: it has no time for it). */
+  async play(list, { goal = () => {}, seed = 1, way = true } = {}) {
     this.list = list; this.seed = Math.abs(Math.trunc(seed)) % 1e9; this.films = list.map(() => undefined); this.want();
     const last = list.map((s) => s.kind).lastIndexOf('goal'), pace = list.length > 5 ? 1.25 : 1;
-    await this.enter();
+    await this.enter(way);
     for (let i = 0; i < list.length && !this.dead; i++) {
       const sc = list[i], side = sc.side === 'home' ? 0 : 1;
       if (this.films[i] === undefined) { this.say(sc, `${this.names[side]}의 공격`, ''); await this.run(() => { this.look(12); return this.films[i] !== undefined; }); }
@@ -246,10 +247,10 @@ class Reel {
   }
 
   /** The two teams before the first scene; the looking for the scenes goes on behind it. */
-  async enter() {
-    const st = createMatch({ home: this.teams[0], away: this.teams[1], ai: [true, true] }); const all = this.reduced() ? CALM_S : STOPS.start - TIMES.kick; let t = 0, left = false; this.next = () => { left = true; };
+  async enter(way = true) {
+    const st = createMatch({ home: this.teams[0], away: this.teams[1], ai: [true, true] }); const all = !way ? 1.2 : this.reduced() ? CALM_S : STOPS.start - TIMES.kick; let t = 0, left = false; this.next = () => { left = true; };
     this.say(null, this.names.join(' : '), '');
-    await this.run((now, dt) => { t += dt; const f = frameOf(st); f.tick += Math.min(t, all - 0.001) * TICK_HZ; this.put(f, null, now); this.look(5); if (left) this.show.cut(now); else if (t > all - GOAL_S.cut) this.show.cut(now + (all - t) * 1000); return left || t >= all; });
+    await this.run((now, dt) => { t += dt; const f = frameOf(st); f.tick += Math.min(t, all - 0.001) * TICK_HZ; if (!way) f.soon = 1; this.put(f, null, now); this.look(5); if (left) this.show.cut(now); else if (t > all - GOAL_S.cut) this.show.cut(now + (all - t) * 1000); return left || t >= all; });
     this.next = null;
     this.base += (STOPS.start + 20) * TICK_HZ;
   }
