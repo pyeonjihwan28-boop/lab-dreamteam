@@ -464,6 +464,7 @@ class DraftScreen {
           <div class="dr-cards" id="dr-cards" role="group" tabindex="-1" aria-label="이번 라운드 카드"></div>
           <div class="dr-hint" id="dr-hint" aria-live="polite"></div>
           <div class="dr-foot">
+            ${this.app.save.current && this.app.save.current.fav && D.LAB[this.app.save.current.fav] ? `<span class="dr-fav" id="dr-fav">선호 연구실 <b>${esc(D.LAB[this.app.save.current.fav].short)}</b></span>` : ''}
             <span class="dr-foot-gap" aria-hidden="true"></span>
             <button type="button" class="btn btn-ghost btn-sm" data-act="odds">${ic('odds', 18)}<span>확률표</span></button>
             <button type="button" class="btn btn-ghost btn-sm" data-act="home">${ic('home', 18)}<span>로비로</span></button>
@@ -836,7 +837,10 @@ class DraftScreen {
     const cls = ['dr-cs', dis && 'is-dis', sel && 'is-sel', c.mom && 'is-mom', tier && `is-rare is-${tier}`, final && 'is-final', !L.has(this.app.save, id) && 'is-fresh']
       .filter(Boolean).join(' ');
     const badge = dis ? '자리 없음' : final ? `평점 ${imp.rating}` : '';
-    let card = C.cardHTML(c, { size: this.cardSize, button: true, flip: true, state, badge, cls: 'dr-card' });
+    // a 강화 카드 (2026-12-26): it shows the stars it comes with and the OVR they make
+    const roll = this.app.save.current && this.app.save.current.roll, came = roll && Array.isArray(roll.stars) ? (roll.stars[(roll.cards || []).indexOf(id)] | 0) : 0;
+    let card = C.cardHTML(c, { size: this.cardSize, button: true, flip: true, state, badge, cls: 'dr-card', enh: came > 0 ? { level: came, ovr: c.ovr + came * L.enhGain(c.id), base: c.ovr } : null });
+    if (came > 0) card = intoButton(card, `<span class="dr-startag" aria-hidden="true">강화 ★${came}</span><span class="dr-sr">, 강화 ${came}단계로 나온 카드</span>`);
     if (tier) card = intoButton(card, tierTagHTML(tier));
     // a card that is not in the 도감 yet wears a NEW tab here too (the user's request of 2026-12-20)
     const fresh = !L.has(this.app.save, id);
@@ -1874,12 +1878,27 @@ function formationOptionHTML(app, fid, on, tag) {
   </button>`;
 }
 
-function startWith(app, fid) {
+/** 선호 연구실 (2026-12-26, the owner: "포메이션 선택하는 건 같고 그 다음에 선호 연구실 선택"): asked after the formation; its good cards and 강화 카드 come more often. A lab's code, or null. */
+async function askFav(app) {
+  if (L.LEGACY_RULES || typeof app.dialog !== 'function') return null;
+  const last = app.save && app.save.settings ? app.save.settings.favLab : null;
+  try {
+    const v = await app.dialog({
+      title: '선호 연구실', en: 'FAVOURITE LAB',
+      body: `<p class="dlg-text">이번 드래프트에서 밀어줄 연구실을 골라 주세요. 그 연구실의 에이스 이상 카드와 강화 카드가 더 자주 나와요.</p>`,
+      actions: [...D.LABS.map((lab) => ({ label: `${lab.short}${lab.code === last ? ' · 지난번' : ''}`, kind: lab.code === last ? 'primary' : 'ghost', value: lab.code })), { label: '고르지 않기', kind: 'ghost', value: 'none' }],
+    });
+    return typeof v === 'string' && D.LAB[v] ? v : null;
+  } catch (err) { console.error('[draft] fav', err); return null; }
+}
+
+function startWith(app, fid, fav = null) {
   try {
     const save = app.save;
     if (save.current) { app.go('draft'); return true; }
     if (save.lastResult) L.clearResult(save);
-    L.startDraft(save, fid);
+    L.startDraft(save, fid, undefined, { fav });
+    if (fav && save.settings) save.settings.favLab = fav;
     if (!save.current) throw new Error('startDraft did not start a draft');
     if (typeof L.setSetting !== 'function' || !L.setSetting(save, 'formation', fid)) {
       if (save.settings) save.settings.formation = fid;
@@ -1945,6 +1964,8 @@ export function openFormationPicker(app) {
   });
   return Promise.resolve(p).then((v) => {
     const fid = chosen || (typeof v === 'string' && D.FORMATIONS[v] ? v : null);
-    return fid ? startWith(app, fid) : false;
+    if (!fid) return false;
+    if (app.save.current) return startWith(app, fid);
+    return askFav(app).then((fav) => startWith(app, fid, fav));
   });
 }

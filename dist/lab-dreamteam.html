@@ -3395,6 +3395,15 @@ dialog.dlg:has(> .dlg-body > .dr-fpick) { width: min(640px, calc(100% - 32px)); 
 .card:disabled .dr-newtag { opacity: .8; }
 .fly-clone .dr-newtag { display: none; }
 
+/* a 강화 카드 among the cards of a spin (2026-12-26) */
+.dr-startag {
+  position: absolute; z-index: 3; left: 50%; bottom: 4%; transform: translateX(-50%); padding: 2px 8px; border-radius: 999px; white-space: nowrap;
+  background: linear-gradient(180deg, #ffe27a, #f5b301); color: #2a1c00; font: 800 calc(12px * var(--fz, 1))/1.3 var(--f-body);
+  box-shadow: 0 2px 10px rgba(245, 179, 1, .55); pointer-events: none;
+}
+.card.flip:not(.is-revealed) .dr-startag { opacity: 0; }
+.dr-fav { align-self: center; padding: 4px 10px; border-radius: 999px; background: rgba(245, 179, 1, .16); color: #ffd866; font: 700 calc(13px * var(--fz, 1))/1.3 var(--f-body); white-space: nowrap; }
+
 
 /* ---- meta.css ---- */
 /* meta.css - 도감 / 상점 / 기록실 / 미션 views and the daily, codes, odds, card, pack modals
@@ -11063,6 +11072,8 @@ const CHARM_TEMP = 2;
 // are. The tests of the rules keep the first amounts by setting globalThis.__LAB_COIN_LEGACY__ before the game
 // loads (tests/coin-legacy.js); tests/coin-scale.test.js checks the amounts the game really pays.
 const COIN_LEGACY = (() => { try { return globalThis.__LAB_COIN_LEGACY__ === true; } catch { return false; } })();
+/** The rule tests' first amounts are on (the screens skip what those tests never knew: the 선호 연구실 question). */
+const LEGACY_RULES = COIN_LEGACY;
 const COIN_SCALE = COIN_LEGACY ? 1 : 10;
 const REWARD = { base: 40 * COIN_SCALE, floor: 72, perRating: 6 * COIN_SCALE, perChem: 10 * COIN_SCALE, perFresh: 6 * COIN_SCALE, record: 100 * COIN_SCALE };
 const HISTORY_MAX = 12;
@@ -12645,8 +12656,10 @@ function spentOf(cur) {
  * (playtest data H3 / H4; a draft saved by an older build has neither key). freshIds lists the
  * picked cards that were new to the 도감 (pick adds them right away; finishDraft pays them once).
  */
-function startDraft(save, formationId, now) {
+function startDraft(save, formationId, now, opts = null) {
   const formation = formationOf(formationId) || '321';
+  // 선호 연구실 (2026-12-26, the owner: "선호 연구실 선택하는데 선택한 그 연구실은 좋은 카드 뜰 확률 더 높아짐"): opts.fav = a lab's code
+  const fav = isObj(opts) && typeof opts.fav === 'string' && LAB[opts.fav] ? opts.fav : null;
   let charm = false;
   if ((save.inv.charm | 0) > 0) {
     charm = true;
@@ -12656,6 +12669,7 @@ function startDraft(save, formationId, now) {
     formation, slots: Array(7).fill(null), freeRerolls: 1, charm, roll: null, spins: 0, spinSpent: 0,
     startedAt: toDate(now).getTime(), sawLegend: false, freshIds: [],
   };
+  if (fav) save.current.fav = fav;
   save.lastResult = null;
   save.settings.formation = formation;
   noteDay(save, now);
@@ -12694,7 +12708,22 @@ function draftLuck(save) {
   return DRAFT_LUCK[Math.max(1, Math.min(DRAFT_LUCK.length - 1, lv))];
 }
 let spinLuck = 1; // the factor of the spin (or the odds table) being worked out
-const spinWeight = (id) => drawWeight(id) * (spinLuck > 1 && LUCK_TIERS.has(DB.byId[id].tier) ? spinLuck : 1);
+/**
+ * 선호 연구실: in a draft with a favourite lab (current.fav) the draw weight of that lab's cards of 에이스 or better is multiplied by FAV_LUCK on top of the league's luck.
+ * 드래프트의 강화 카드 ("드래프트에서도 강화된 카드뜰수 잇게 팩 처럼(연구실 선택 여기에도 적용되)"): each card a spin shows comes with stars as a pack's card does
+ * (PACK_STAR_ODDS), a card of the favourite lab as often as in a pack and any other DRAFT_STAR_K times as often; who picks it gets it into the 도감 with those stars
+ * (the higher of what the card had and what came, addPackCard's rule). The rule tests, on the first amounts (COIN_LEGACY), draw without stars.
+ */
+const FAV_LUCK = 2, DRAFT_STAR_K = 0.5;
+let spinFav = null;
+const spinWeight = (id) => drawWeight(id) * (LUCK_TIERS.has(DB.byId[id].tier) ? (spinLuck > 1 ? spinLuck : 1) * (spinFav && DB.byId[id].lab === spinFav ? FAV_LUCK : 1) : 1);
+function draftStars(rng, fav) {
+  if (!PACK_STAR_ODDS.length) return 0;
+  let x = rand(rng);
+  const k = fav ? 1 : DRAFT_STAR_K;
+  for (let n = PACK_STAR_ODDS.length; n >= 1; n--) { x -= PACK_STAR_ODDS[n - 1] * k; if (x < 0) return Math.min(ENH_MAX, n); }
+  return 0;
+}
 const withLuck = (luck, fn) => {
   const before = spinLuck;
   spinLuck = Number.isFinite(luck) && luck > 1 ? luck : 1;
@@ -12756,7 +12785,9 @@ function momOrder(squads, rng) {
 }
 
 function doSpin(save, mode, rng) {
-  return withLuck(draftLuck(save), () => doSpinNow(save, mode, rng));
+  const before = spinFav;
+  spinFav = save.current && typeof save.current.fav === 'string' && LAB[save.current.fav] ? save.current.fav : null;
+  try { return withLuck(draftLuck(save), () => doSpinNow(save, mode, rng)); } finally { spinFav = before; }
 }
 function doSpinNow(save, mode, rng) {
   const cur = save.current;
@@ -12791,9 +12822,12 @@ function doSpinNow(save, mode, rng) {
 
   if (mode === 'mom') save.inv.mom -= 1;
   cur.roll = { squad: squad.id, cards, mom: mode === 'mom' };
+  // (after the draw, so that the cards are the ones the same dice gave before)
+  const stars = PACK_STAR_ODDS.length ? cards.map((id) => draftStars(rng, !!cur.fav && DB.byId[id].lab === cur.fav)) : null;
+  if (stars && stars.some((n) => n > 0)) cur.roll.stars = stars;
   cur.spins = (cur.spins | 0) + 1;
   if (cards.some(isLegendId)) cur.sawLegend = true; // playtest data (H4)
-  return { squad: squad.id, cards: cards.slice(), mom: mode === 'mom' };
+  return { squad: squad.id, cards: cards.slice(), mom: mode === 'mom', ...(cur.roll.stars ? { stars: cur.roll.stars.slice() } : {}) };
 }
 
 /**
@@ -12889,6 +12923,7 @@ function pick(save, cardId, slotIndex) {
   }
   const legend = cur.roll.cards.some(isLegendId);
   // The same card may already be on the team: repeats are allowed (SPEC 3.6).
+  const came = Array.isArray(cur.roll.stars) ? Math.max(0, Math.min(ENH_MAX, Math.trunc(Number(cur.roll.stars[cur.roll.cards.indexOf(c.id)])) || 0)) : 0;
   cur.slots[i] = c.id;
   cur.roll = null;
   if (legend) cur.sawLegend = true; // also for a pack restored from an older save (H4)
@@ -12898,7 +12933,10 @@ function pick(save, cardId, slotIndex) {
   if (got.isNew && !cur.freshIds.includes(c.id)) cur.freshIds.push(c.id);
   bump(save, 'picks');
   if (c.ovr < top) bump(save, 'nonTopPicks');
-  return { ok: true, complete: isComplete(cur), isNew: got.isNew, copies: got.copies };
+  // a 강화 카드: the 도감's card gets its stars when they are more than it had
+  let raised = false;
+  if (came > enhLevel(save, c.id)) { if (!isObj(save.enh)) save.enh = {}; save.enh[c.id] = came; raised = true; }
+  return { ok: true, complete: isComplete(cur), isNew: got.isNew, copies: got.copies, ...(came ? { stars: came, raised } : {}) };
 }
 
 // ---------------------------------------------------------------------------
@@ -14465,6 +14503,7 @@ function migrateCurrent(rc) {
     roll: null,
     spins: int(get(rc, 'spins'), 0, 0, MAX),
   };
+  { let fav = null; try { fav = get(rc, 'fav'); } catch { fav = null; } if (typeof fav === 'string' && LAB[fav]) cur.fav = fav; }
   // Coins paid for this draft's spins (SPIN_COST each, nothing for a free spin or a reroll): an
   // integer >= 0 that can never exceed every spin at full price. A draft saved before spins cost
   // coins has no such key and gets 0 (its earlier spins were free).
@@ -14496,6 +14535,8 @@ function migrateCurrent(rc) {
       // Keep the roll only if it cannot soft-lock the draft (something fits an open slot).
       if (ok && ids.some((id) => open.has(DB.byId[id].pos))) {
         cur.roll = { squad: sq.id, cards: ids, mom: bool(get(rr, 'mom'), false) };
+        let rs = null; try { rs = get(rr, 'stars'); } catch { rs = null; }
+        if (Array.isArray(rs) && rs.length === ids.length) { const st = rs.map((n) => Math.max(0, Math.min(ENH_MAX, Math.trunc(Number(n)) || 0))); if (st.some((n) => n > 0)) cur.roll.stars = st; }
       }
     }
   }
@@ -14983,7 +15024,7 @@ function tradeLedger(save) {
 }
 
 
-return { SAVE_VERSION, COIN_SCALE, COPIES_MAX, SPIN_COST, todayKey, yesterdayKey, START_COINS, newSave, NAME_MAX, FRIENDS_MAX, cleanName, normalizeSocial, writeNote, profileName, setProfileName, friendList, isFriend, addFriend, noteRequestSent, isRequested, clearRequest, chatSeenAt, markChatSeen, isNoticeSeen, markNoticesSeen, removeFriend, setFriendAlias, friendAlias, noteFriendName, isTitle, noteCupRun, metricsText, isOwned, has, copiesOf, totalCopies, addCopy, addOwned, squadOwnedCount, ownedCount, ownedIds, ENH_MAX, ENH_COPIES, ENH_COINS, ENH_STEP_COINS, enhCoins, ENH_RATE, ENH_OVR_BY_TIER, enhLevel, totalStars, enhGain, enhBonus, enhancedOvr, enhanceInfo, enhance, ENH_MAT_MAX, ENH_MAT_BONUS_MAX, ENH_MAT_GAP, enhMatPoints, enhMatMinOvr, enhMatBonus, enhRateWith, enhMaterialList, usePick, bestXIStats, autoXIStats, slotStars, bestXIView, bestXICandidates, replaceBestXI, bestXILineupOk, bestXISwapList, swapBestXI, resetBestXIAuto, bestXIFormationPreview, setBestXIFormation, autoBestXISlots, syncBestXI, autoBestXIPreview, setAutoBestXIFormation, BEST_XI_GOAL_IDS, bestXIGoals, shareBestXIText, GIFTS, takeGifts, clearNewIds, settingPlan, settingLevel, settingVolume, setSetting, startDraft, DRAFT_LUCK, draftLuck, MOM_LEG_SHARE, spinCost, spin, canReroll, reroll, openSlotsFor, pick, teamStats, finishDraft, abandonDraft, penalty, pkChance, penaltyOffer, clearResult, shareText, SHOP_SCALE, ITEM_SCALE, PACK_SCALE, SHOP_ITEMS, drawPack, packOdds, PACK_STAR_ODDS, packStars, addPackCard, buy, featured, featuredStatus, buyFeatured, DAILY_REWARDS, dailyStatus, claimDaily, MISSION_DEFS, missionsToday, claimMission, ACHIEVEMENT_DEFS, TITLE_DEFS, TITLE_NONE, achTitle, titlesOf, titleChoice, titleOf, titleList, setTitle, starCard, facesOf, faceChoice, faceCard, setFace, achievementList, claimAchievement, noteLeagueMatch, noteHandMatch, weekSet, claimWeek, claimableBreakdown, claimableCount, redeemCode, oddsTable, albumBestTeam, storedSave, exportCode, importCode, migrate, tradeBank, TRADE_PRICE, tradePriceRange, autoSellPrice, autoSell, tradeSellInfo, tradeReceiveInfo, tradeLedger };
+return { SAVE_VERSION, LEGACY_RULES, COIN_SCALE, COPIES_MAX, SPIN_COST, todayKey, yesterdayKey, START_COINS, newSave, NAME_MAX, FRIENDS_MAX, cleanName, normalizeSocial, writeNote, profileName, setProfileName, friendList, isFriend, addFriend, noteRequestSent, isRequested, clearRequest, chatSeenAt, markChatSeen, isNoticeSeen, markNoticesSeen, removeFriend, setFriendAlias, friendAlias, noteFriendName, isTitle, noteCupRun, metricsText, isOwned, has, copiesOf, totalCopies, addCopy, addOwned, squadOwnedCount, ownedCount, ownedIds, ENH_MAX, ENH_COPIES, ENH_COINS, ENH_STEP_COINS, enhCoins, ENH_RATE, ENH_OVR_BY_TIER, enhLevel, totalStars, enhGain, enhBonus, enhancedOvr, enhanceInfo, enhance, ENH_MAT_MAX, ENH_MAT_BONUS_MAX, ENH_MAT_GAP, enhMatPoints, enhMatMinOvr, enhMatBonus, enhRateWith, enhMaterialList, usePick, bestXIStats, autoXIStats, slotStars, bestXIView, bestXICandidates, replaceBestXI, bestXILineupOk, bestXISwapList, swapBestXI, resetBestXIAuto, bestXIFormationPreview, setBestXIFormation, autoBestXISlots, syncBestXI, autoBestXIPreview, setAutoBestXIFormation, BEST_XI_GOAL_IDS, bestXIGoals, shareBestXIText, GIFTS, takeGifts, clearNewIds, settingPlan, settingLevel, settingVolume, setSetting, startDraft, DRAFT_LUCK, draftLuck, FAV_LUCK, DRAFT_STAR_K, MOM_LEG_SHARE, spinCost, spin, canReroll, reroll, openSlotsFor, pick, teamStats, finishDraft, abandonDraft, penalty, pkChance, penaltyOffer, clearResult, shareText, SHOP_SCALE, ITEM_SCALE, PACK_SCALE, SHOP_ITEMS, drawPack, packOdds, PACK_STAR_ODDS, packStars, addPackCard, buy, featured, featuredStatus, buyFeatured, DAILY_REWARDS, dailyStatus, claimDaily, MISSION_DEFS, missionsToday, claimMission, ACHIEVEMENT_DEFS, TITLE_DEFS, TITLE_NONE, achTitle, titlesOf, titleChoice, titleOf, titleList, setTitle, starCard, facesOf, faceChoice, faceCard, setFace, achievementList, claimAchievement, noteLeagueMatch, noteHandMatch, weekSet, claimWeek, claimableBreakdown, claimableCount, redeemCode, oddsTable, albumBestTeam, storedSave, exportCode, importCode, migrate, tradeBank, TRADE_PRICE, tradePriceRange, autoSellPrice, autoSell, tradeSellInfo, tradeReceiveInfo, tradeLedger };
 });
 
 // ---- ./trade-net.js ----
@@ -35952,7 +35993,7 @@ __def("./version.js", function () {
 'use strict';
 // version.js - written by tools/stamp-version.mjs; do not edit by hand. The version of the files in game/
 // (update.js compares it with version.json on the server).
-const VERSION = '2ede292eb2d5';
+const VERSION = 'bb90c3b77e2e';
 
 return { VERSION };
 });
@@ -52894,6 +52935,7 @@ class DraftScreen {
           <div class="dr-cards" id="dr-cards" role="group" tabindex="-1" aria-label="이번 라운드 카드"></div>
           <div class="dr-hint" id="dr-hint" aria-live="polite"></div>
           <div class="dr-foot">
+            ${this.app.save.current && this.app.save.current.fav && D.LAB[this.app.save.current.fav] ? `<span class="dr-fav" id="dr-fav">선호 연구실 <b>${esc(D.LAB[this.app.save.current.fav].short)}</b></span>` : ''}
             <span class="dr-foot-gap" aria-hidden="true"></span>
             <button type="button" class="btn btn-ghost btn-sm" data-act="odds">${ic('odds', 18)}<span>확률표</span></button>
             <button type="button" class="btn btn-ghost btn-sm" data-act="home">${ic('home', 18)}<span>로비로</span></button>
@@ -53266,7 +53308,10 @@ class DraftScreen {
     const cls = ['dr-cs', dis && 'is-dis', sel && 'is-sel', c.mom && 'is-mom', tier && `is-rare is-${tier}`, final && 'is-final', !L.has(this.app.save, id) && 'is-fresh']
       .filter(Boolean).join(' ');
     const badge = dis ? '자리 없음' : final ? `평점 ${imp.rating}` : '';
-    let card = C.cardHTML(c, { size: this.cardSize, button: true, flip: true, state, badge, cls: 'dr-card' });
+    // a 강화 카드 (2026-12-26): it shows the stars it comes with and the OVR they make
+    const roll = this.app.save.current && this.app.save.current.roll, came = roll && Array.isArray(roll.stars) ? (roll.stars[(roll.cards || []).indexOf(id)] | 0) : 0;
+    let card = C.cardHTML(c, { size: this.cardSize, button: true, flip: true, state, badge, cls: 'dr-card', enh: came > 0 ? { level: came, ovr: c.ovr + came * L.enhGain(c.id), base: c.ovr } : null });
+    if (came > 0) card = intoButton(card, `<span class="dr-startag" aria-hidden="true">강화 ★${came}</span><span class="dr-sr">, 강화 ${came}단계로 나온 카드</span>`);
     if (tier) card = intoButton(card, tierTagHTML(tier));
     // a card that is not in the 도감 yet wears a NEW tab here too (the user's request of 2026-12-20)
     const fresh = !L.has(this.app.save, id);
@@ -54304,12 +54349,27 @@ function formationOptionHTML(app, fid, on, tag) {
   </button>`;
 }
 
-function startWith(app, fid) {
+/** 선호 연구실 (2026-12-26, the owner: "포메이션 선택하는 건 같고 그 다음에 선호 연구실 선택"): asked after the formation; its good cards and 강화 카드 come more often. A lab's code, or null. */
+async function askFav(app) {
+  if (L.LEGACY_RULES || typeof app.dialog !== 'function') return null;
+  const last = app.save && app.save.settings ? app.save.settings.favLab : null;
+  try {
+    const v = await app.dialog({
+      title: '선호 연구실', en: 'FAVOURITE LAB',
+      body: `<p class="dlg-text">이번 드래프트에서 밀어줄 연구실을 골라 주세요. 그 연구실의 에이스 이상 카드와 강화 카드가 더 자주 나와요.</p>`,
+      actions: [...D.LABS.map((lab) => ({ label: `${lab.short}${lab.code === last ? ' · 지난번' : ''}`, kind: lab.code === last ? 'primary' : 'ghost', value: lab.code })), { label: '고르지 않기', kind: 'ghost', value: 'none' }],
+    });
+    return typeof v === 'string' && D.LAB[v] ? v : null;
+  } catch (err) { console.error('[draft] fav', err); return null; }
+}
+
+function startWith(app, fid, fav = null) {
   try {
     const save = app.save;
     if (save.current) { app.go('draft'); return true; }
     if (save.lastResult) L.clearResult(save);
-    L.startDraft(save, fid);
+    L.startDraft(save, fid, undefined, { fav });
+    if (fav && save.settings) save.settings.favLab = fav;
     if (!save.current) throw new Error('startDraft did not start a draft');
     if (typeof L.setSetting !== 'function' || !L.setSetting(save, 'formation', fid)) {
       if (save.settings) save.settings.formation = fid;
@@ -54375,7 +54435,9 @@ function openFormationPicker(app) {
   });
   return Promise.resolve(p).then((v) => {
     const fid = chosen || (typeof v === 'string' && D.FORMATIONS[v] ? v : null);
-    return fid ? startWith(app, fid) : false;
+    if (!fid) return false;
+    if (app.save.current) return startWith(app, fid);
+    return askFav(app).then((fav) => startWith(app, fid, fav));
   });
 }
 

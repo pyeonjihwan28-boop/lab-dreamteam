@@ -1253,3 +1253,12 @@ dialog.dlg:has(> .dlg-body > .dr-fpick) { width: min(640px, calc(100% - 32px)); 
 .card.flip:not(.is-revealed) .dr-newtag { opacity: 0; }
 .card:disabled .dr-newtag { opacity: .8; }
 .fly-clone .dr-newtag { display: none; }
+
+/* a 강화 카드 among the cards of a spin (2026-12-26) */
+.dr-startag {
+  position: absolute; z-index: 3; left: 50%; bottom: 4%; transform: translateX(-50%); padding: 2px 8px; border-radius: 999px; white-space: nowrap;
+  background: linear-gradient(180deg, #ffe27a, #f5b301); color: #2a1c00; font: 800 calc(12px * var(--fz, 1))/1.3 var(--f-body);
+  box-shadow: 0 2px 10px rgba(245, 179, 1, .55); pointer-events: none;
+}
+.card.flip:not(.is-revealed) .dr-startag { opacity: 0; }
+.dr-fav { align-self: center; padding: 4px 10px; border-radius: 999px; background: rgba(245, 179, 1, .16); color: #ffd866; font: 700 calc(13px * var(--fz, 1))/1.3 var(--f-body); white-space: nowrap; }
