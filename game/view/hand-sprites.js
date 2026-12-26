@@ -6,7 +6,8 @@ const FILE = 'view/goal-hands-e46a1761.webp', CW = 180, CH = 198, ROW = 7 * 504,
 /** The columns of the sheet. */
 export const HAND = Object.freeze({ fist: 0, beckon: 1, one: 2, two: 3, three: 4, open: 5 });
 /** A hand is drawn from this length on (px): below it the round end of the arm says enough. Its length in the units of figure.js (m). */
-export const HAND_LEAST = 5, HAND_LEN = 0.23;
+// (HAND_LEAST was 5 until 2026-12-26: the owner's "평범한 경기장면에서도 손 적용되게" - the men of an ordinary match scene have hands too, not only the large ones of a close-up)
+export const HAND_LEAST = 2.2, HAND_LEN = 0.23;
 /** The palm opens while the hand rises from `from` to `to` above the shoulder (m); below that the hand is loosely closed. */
 export const HAND_OPENS = Object.freeze({ from: 0.12, to: 0.32 });
 

@@ -32,7 +32,7 @@ function run(seed, kind, look = () => {}, { free = () => true, extra, seconds, r
 }
 const plain = (seed, o = {}) => { const st = createMatch({ seed, ai: [true, true], ...o }); while (st.phase !== 'over') step(st, []); return st; };
 /** Matches in which the director holds: found once. */
-const HOLDS = [7, 15, 21];
+const HOLDS = process.env.HOLDS ? process.env.HOLDS.split(',').map(Number) : [7, 15, 4];   // (21 until 2026-12-26: with the keeper's feet for a team-mate's pass its match has no such hold any more)
 const strap = (s) => s.el.querySelector('.sh-strap');
 
 test('played by hand: while the match runs the picture is the match; a story is told only while it waits with the ball in a keeper\'s hands', () => {
